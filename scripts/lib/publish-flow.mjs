@@ -847,6 +847,14 @@ export const PUBLISH_STEPS = [
   { key: 'release', label: '发布' },
 ];
 
+// REQ-20260929-004 六步形态：上架目标为 App Store 时，「内测」页签插在「文档合并」之后、
+//「发布」之前（五步变六步）；publishStepsFor 按目标取步骤清单（none = 既有五步，零回归）。
+export const BETA_STEP = { key: 'beta', label: '内测' };
+export const PUBLISH_STEPS_BETA = [...PUBLISH_STEPS.slice(0, 4), BETA_STEP, PUBLISH_STEPS[4]];
+export function publishStepsFor(releaseTarget) {
+  return releaseTarget === 'app-store' ? PUBLISH_STEPS_BETA : PUBLISH_STEPS;
+}
+
 const DOCS_GATE_TEXT = {
   none: '文档尚未编写提交（文档合并前置：所需文档已审核并最新提交）',
   uncommitted: '文档有未提交修改，不得合并（请先提交文档）',
@@ -866,7 +874,13 @@ const DOCS_GATE_TEXT = {
 // BUG-20260928-015：可选第三参 released（服务端以 isReleased(v, dataDir) 兜底口径传入）——
 // 确认对应的发布运行以失败 / 取消终态结束时该确认不构成正式发布（门禁不锁范围）；缺省按
 // confirmedAt 现状判定（只读求值不读运行账本，旧调用零回归）。
-export function publishStepsState(v, docsEval, releasedOverride) {
+// REQ-20260929-004 第四参 opts = { releaseTarget = 'none', betaDone = false }：
+//   - releaseTarget='app-store' 时步骤清单为六步（PUBLISH_STEPS_BETA），「内测」门禁 =
+//     文档合并已落账（v.docsMerge.commitHash，与 release 步的文档合并前置同口径），
+//     「发布」追加内测完成门禁（betaDone = v.beta.completedAt 由服务端装配传入）；
+//   - 缺省 / 'none' 时输出与既有三参调用完全一致（零回归，测试锁定）。
+export function publishStepsState(v, docsEval, releasedOverride, opts) {
+  const { releaseTarget = 'none', betaDone = false } = opts || {};
   const items = Array.isArray(v?.items) ? v.items : [];
   const status = v?.status || 'draft';
   const released = typeof releasedOverride === 'boolean' ? releasedOverride : !!(v?.release && v?.release.confirmedAt);
@@ -874,7 +888,7 @@ export function publishStepsState(v, docsEval, releasedOverride) {
   const legacyDocs = !!(v?.docs && v?.docs.commitHash); // 旧流程（先文档后合并）已有提交记录
   const anyMerged = status === 'merged' || items.some((x) => x.mergedAt);
   const scopeLocked = () => (status === 'merging' ? '合并执行中' : '已正式发布，范围锁定（如需调整请新建版本）');
-  return PUBLISH_STEPS.map((s) => {
+  return publishStepsFor(releaseTarget).map((s) => {
     let locked = false;
     let reason = '';
     if (s.key === 'merge') {
@@ -890,10 +904,15 @@ export function publishStepsState(v, docsEval, releasedOverride) {
         locked = true;
         reason = (docsEval && DOCS_GATE_TEXT[docsEval.overall]) || '文档尚未编写提交';
       }
+    } else if (s.key === 'beta') {
+      // REQ-20260929-004 内测门禁：文档合并完成（落账口径）后解锁；merging / 已发布锁定。
+      if (status === 'merging' || released) { locked = true; reason = scopeLocked(); }
+      else if (!docsMerged) { locked = true; reason = '发布文档合并入 main 完成后才能内测（先完成「文档合并」）'; }
     } else if (s.key === 'release') {
       if (!released) {
         if (status !== 'merged') { locked = true; reason = '挑选合并完成后才能发布'; }
         else if (!docsMerged) { locked = true; reason = '发布文档合并入 main 完成后才能发布（先完成「文档合并」）'; }
+        else if (releaseTarget === 'app-store' && !betaDone) { locked = true; reason = '先完成「内测」步（内测完成后才能发布）'; }
       }
     }
     return { ...s, locked, reason };

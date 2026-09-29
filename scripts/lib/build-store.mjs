@@ -151,6 +151,15 @@ export function readVersion(dataDir, id) {
   return migrateVersion(v);
 }
 
+// REQ-20260929-004：版本记录局部更新入口（内测 v.beta / 上架 v.storefront 落账）——
+// 读改写整份 version.json（与 saveInfo / recordDocsMerge 等同原子写口径）；fn 直接改写
+// 传入的版本对象（如 r.beta = {...}），返回写回后的记录。
+export function mutateVersion(dataDir, id, fn) {
+  const v = readVersion(dataDir, id);
+  if (typeof fn === 'function') fn(v);
+  return writeVersion(dataDir, v);
+}
+
 // BUG-20260914-004：跨版本占用索引——itemId → 所在版本 id（任一状态：draft/merging/merged/failed
 // 均视为占用）。excludeVersionId 用于「添加条目」路径排除目标版本自身（条目已在本版本中的
 // 重复添加由 normalizeItems 既有口径报「已在本版本中」）。

@@ -12,6 +12,7 @@ import { MAIN_BRANCH, resolveMainBranch } from './git-flow.mjs';
 import * as store from './build-publish-store.mjs';
 import * as buildStore from './build-store.mjs';
 import * as flow from './publish-flow.mjs';
+import * as betaFlow from './beta-flow.mjs';
 import * as docsSummary from './docs-summary-store.mjs';
 import * as docsTranslate from './docs-translate-store.mjs';
 const exec=promisify(execFile);
@@ -96,10 +97,35 @@ function unpickedDoneItems(dataDir){
   return listItems(dataDir).filter((i)=>i.status==='done'&&!occupied.has(i.id)).map((i)=>i.id);
  }catch{return[];}
 }
-export async function precheck(dataDir,root,id){
+// REQ-20260929-004 上架目标 / ASC 适配器缺省解析：precheck / plan 的可选 opts 注入（测试
+// 用模拟适配器）；生产缺省按全局配置按项目读取（releaseTargetOf），适配器用真实实现
+//（外部系统隔离）。目标为「不涉及」时输出与现状完全一致（零回归）。
+const resolveTargetOf=(root,releaseTarget)=>{
+ if(releaseTarget!=null)return releaseTarget==='app-store'?'app-store':'none';
+ try{return store.releaseTargetOf(store.readConfig(),path.basename(root||''));}catch{return 'none';}
+};
+// 必选③（REQ-20260929-004，仅目标为 App Store 时）：ASC 上架状态——版本在 ASC 上架成功
+//（已上线 / READY_FOR_SALE）才通过；未通过给出当前 ASC 状态与处理指引（阻塞发布）。
+async function assertStorefrontLive(dataDir,run,adapter){
+ const v=buildStore.readVersion(dataDir,run.bldId); // 版本记录缺失 → 未内测，安全侧不通过
+ const beta=v.beta||{};
+ if(!beta.sku)throw new AtbError('尚未完成内测推送（未定位到应用）：请先在「内测」页签推送本版构建到 TestFlight');
+ const cred=await adapter.checkCredentials();
+ if(!cred.configured){
+  throw new AtbError(`ASC 凭据未配置：${(cred.issues||[]).join('；')||'未找到凭据'}。请参考 ~/.appstoreconnect/config.json 完成配置（凭据内容不会进入看板数据或日志）`);
+ }
+ const st=await adapter.fetchReleaseStatus({sku:beta.sku,version:run.version});
+ if(!st||st.reviewState!=='released'){
+  const label=(st&&(st.reviewStateLabel||st.reviewState))||'未知';
+  const entry=(st&&st.ascEntry)||'https://appstoreconnect.apple.com';
+  throw new AtbError(`ASC 上架未完成（当前状态：${label}）：请在 App Store Connect 完成提审与上架（${entry}）；上架成功（已上线 / Ready for Sale）后才能发布`);
+ }
+}
+export async function precheck(dataDir,root,id,opts={}){
  assertIdle(dataDir,id);
  let run=store.readRun(dataDir,id);
  if(!['draft','failed','canceled'].includes(run.status))throw new AtbError('当前状态不可预检');
+ const releaseTarget=resolveTargetOf(root,opts.releaseTarget);
  const key=`${dataDir}:${id}`;active.set(key,true);
  store.updateRun(dataDir,id,r=>{r.status='prechecking';});
  const checks=[];
@@ -114,6 +140,10 @@ export async function precheck(dataDir,root,id){
    // 按版本计划当前清单核验（运行冻结后补入的条目同样覆盖；版本记录缺失回退冻结快照）
    await assertItemsIncluded(root,v?.items?.length?v.items:run.frozen.items,await git(root,'rev-parse',mainRef(root)),v?.merge?.replays||run.frozen.replays||[]);
   });
+  if(releaseTarget==='app-store'){
+   const adapter=opts.adapter||betaFlow.createBetaAdapter();
+   await check('ASC 上架状态',()=>assertStorefrontLive(dataDir,run,adapter));
+  }
   const remind=unpickedDoneItems(dataDir);
   if(remind.length)checks.push({label:'已完成未挑选条目',ok:true,advisory:true,detail:`存在 ${remind.length} 个已完成但未纳入任何版本计划的条目：${remind.join('、')}（不阻塞本次发布，可考虑纳入后续版本）`});
   return store.updateRun(dataDir,id,r=>{
@@ -131,12 +161,17 @@ export async function refreeze(dataDir,root,id){
  const extra=await git(root,'log',current.mainSha,'--not',...itemCommitsAll(run.frozen.items),...(run.frozen.replays||[]).map(r=>r.replayed),'--format=%H %s');
  return store.updateRun(dataDir,id,r=>{r.frozen={...r.frozen,...current,extraCommits:extra.split('\n').filter(Boolean)};r.precheck=null;r.status='draft';});
 }
-export async function plan(dataDir,root,id){
+export async function plan(dataDir,root,id,opts={}){
  const run=store.readRun(dataDir,id),current=await inputs(root,run);
  if(!run.precheck?.ok||run.precheck.fingerprint!==store.fingerprint(current))throw new AtbError('预检未通过或已失效，请重新预检');
  // REQ-20260929-002：发布计划收敛为 1 条——确认后仅更新版本计划状态（原 3 条：原子推送
  // master/dev、构建 Web App 并本机回验、官网仓库 npm install / npm run build 并回验，全删）。
- return {token:run.precheck.fingerprint,frozen:run.frozen,steps:[`将版本计划 ${run.bldName||run.bldId} 状态更新为「已发布」（v${run.version}；发布时间取确认时点，不推送远端、不构建官网仓库）`],warning:run.frozen.extraCommits?.length?`冻结范围含额外提交：${run.frozen.extraCommits.join('；')}`:null};
+ // REQ-20260929-004：目标为 App Store 时追加 1 条上架状态说明行（二次确认弹窗与发布计划
+ // 呈现上架状态说明；检测结果以预检「ASC 上架状态」项为准，本行只做口径说明不重复检测）。
+ const releaseTarget=resolveTargetOf(root,opts.releaseTarget);
+ const steps=[`将版本计划 ${run.bldName||run.bldId} 状态更新为「已发布」（v${run.version}；发布时间取确认时点，不推送远端、不构建官网仓库）`];
+ if(releaseTarget==='app-store')steps.push('上架状态说明：上架目标为 App Store，发布检测已确认 ASC 上架成功（已上线 / Ready for Sale；上架信息随发布结果保留在版本计划）');
+ return {token:run.precheck.fingerprint,frozen:run.frozen,steps,warning:run.frozen.extraCommits?.length?`冻结范围含额外提交：${run.frozen.extraCommits.join('；')}`:null};
 }
 // BUG-20260928-015 确认锁回退：发布运行以失败 / 取消终态收尾时调用（取消 ≠ 发布成功）。
 // 仅当该运行的确认仍挂账（confirmedRunId 匹配）且按失败口径判定时清除确认锁（成功不可逆）；

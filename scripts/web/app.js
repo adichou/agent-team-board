@@ -8712,12 +8712,79 @@ function paintSettingsView(view) {
     <div class="drawer-body settings-body">
       ${dispatchSettingsAreaHtml()}
       ${homepageSettingsHtml()}
+      ${releaseTargetSettingsHtml()}
       ${taskSettingsAreaHtml()}
       ${gitWorkflowAreaHtml()}
       ${layoutMigrationAreaHtml()}
     </div>`;
   bindSettingsView(view);
   bindHomepageSettings(view);
+  bindReleaseTargetSettings(view);
+}
+
+// REQ-20260929-004 设置页「上架目标」分区：当前项目的上架目标位置（App Store / 不涉及，
+// 默认不涉及），按项目保存（全局配置 releaseTargets 映射，经 /api/build-publish/config
+// 读写）；保存后版本计划页签（五步 / 六步）与发布检查（ASC 上架状态检测项）即时联动。
+// ASC 凭据未配置（缺 ~/.appstoreconnect/config.json）时给一次性引导提示（只检测存在性，
+// 不读内容；不阻塞保存「不涉及」）。
+const releaseTargetSettings = { value: 'none', loaded: false, busy: false, error: null, message: '', ascConfigured: true, seq: 0 };
+function releaseTargetSettingsHtml() {
+  const rt = releaseTargetSettings;
+  const opt = (val, label, desc) => `
+      <label class="rt-opt"><input type="radio" name="releaseTarget" value="${val}"${rt.value === val ? ' checked' : ''}${!rt.loaded || rt.busy ? ' disabled' : ''}>
+        <span class="rt-opt-body"><strong>${label}</strong><span class="muted small">${desc}</span></span></label>`;
+  return `<section class="cx-config release-target"><h4>上架目标</h4>
+    <p class="muted small">当前项目的上架目标位置（按项目保存，保存后版本计划页签与发布检查即时按新目标生效）。</p>
+    ${!rt.loaded && !rt.error ? '<p role="status">正在读取上架目标…</p>' : ''}
+    <div class="rt-opts">
+      ${opt('app-store', 'App Store', '版本计划变为六步（「文档合并」后插入「内测」）；发布页出现上架区域，发布检查增加「ASC 上架状态」检测项（已上线才通过）')}
+      ${opt('none', '不涉及', '版本计划保持五步，发布页无上架区域、发布检查与现状一致（默认）')}
+    </div>
+    ${rt.loaded && !rt.ascConfigured ? '<p class="muted small">⚠ 未检测到 ASC 凭据（~/.appstoreconnect/config.json）：目标为 App Store 时，内测与上架前需先完成配置（凭据内容不会进入看板数据或日志）。</p>' : ''}
+    <div class="dep-toolbar">
+      <button type="button" class="btn primary" id="rtSave"${!rt.loaded || rt.busy ? ' disabled' : ''}>${rt.busy ? '保存中…' : '保存'}</button>
+      ${rt.error ? '<button type="button" class="btn" id="rtRetry">重新读取</button>' : ''}
+      <span class="muted small" role="status">${esc(rt.error || rt.message)}</span>
+    </div>
+  </section>`;
+}
+async function loadReleaseTargetSettings() {
+  const rt = releaseTargetSettings, seq = ++rt.seq;
+  rt.error = null;
+  try {
+    const r = await api('/api/build-publish/config');
+    if (seq !== rt.seq) return;
+    rt.value = r.projectReleaseTarget || 'none';
+    rt.ascConfigured = !!r.ascConfigured;
+    rt.loaded = true;
+  } catch (e) { if (seq === rt.seq) rt.error = `上架目标读取失败：${e.message}`; }
+}
+function bindReleaseTargetSettings(view) {
+  const rt = releaseTargetSettings;
+  view.querySelectorAll('input[name="releaseTarget"]').forEach((el) => {
+    el.addEventListener('change', () => {
+      rt.value = el.value;
+      rt.message = '有未保存的更改';
+      paintSettingsView(view);
+    });
+  });
+  view.querySelector('#rtRetry')?.addEventListener('click', async () => { await loadReleaseTargetSettings(); paintSettingsView(view); });
+  view.querySelector('#rtSave')?.addEventListener('click', async () => {
+    if (rt.busy) return;
+    const sel = view.querySelector('input[name="releaseTarget"]:checked');
+    if (sel) rt.value = sel.value;
+    rt.busy = true;
+    rt.error = null;
+    paintSettingsView(view);
+    try {
+      const r = await api('/api/build-publish/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ releaseTarget: rt.value }) });
+      rt.value = r.projectReleaseTarget || 'none';
+      rt.ascConfigured = !!r.ascConfigured;
+      rt.message = '已保存。版本计划页签与发布检查按新目标即时生效。';
+    } catch (e) { rt.error = `保存失败：${e.message}`; }
+    rt.busy = false;
+    paintSettingsView(view);
+  });
 }
 
 // REQ-20260916-007「数据布局迁移」分区：旧布局项目（docs/agent-team-board/）一键迁移到
@@ -8795,12 +8862,14 @@ async function renderSettingsView() {
   state.layout = { loading: true, data: null, error: null, busy: false }; // REQ-20260916-007
   paintSettingsView(view);
   const homepageLoad = loadHomepageSettings();
+  const releaseTargetLoad = loadReleaseTargetSettings(); // REQ-20260929-004：上架目标分区并行加载
   const gitLoad = refreshGitState(); // REQ-20260911-009：Git 状态与任务设置并行加载
   const layoutLoad = refreshLayoutState(); // REQ-20260916-007：布局检测并行加载
   await loadDispatchSettings(); // BUG-20260920-001：失败局部记录，不再中断整页渲染
   await ensureTaskSettings(true); // REQ-20260908-020：批量任务分区随设置视图实时读取（失败记录于 state.tasks.error）
   await gitLoad;
   await homepageLoad;
+  await releaseTargetLoad;
   await layoutLoad;
   paintSettingsView(view); // 阶段二：就绪渲染——各分区加载失败各自就近显示原因与重试，互不吞并
 }

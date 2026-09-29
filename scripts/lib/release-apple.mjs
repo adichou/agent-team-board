@@ -377,7 +377,8 @@ function runTool(cmd, args, { timeoutMs = 120000 } = {}) {
 }
 
 // ASC JWT（ES256，node:crypto 原生签名；无第三方依赖）
-function makeAscJwt({ keyId, issuerId, privateKeyPem }) {
+// REQ-20260929-004：导出供 beta-flow（版本计划内测 / 上架）复用同一签名与请求口径。
+export function makeAscJwt({ keyId, issuerId, privateKeyPem }) {
   const enc = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
   const header = enc({ alg: 'ES256', kid: keyId, typ: 'JWT' });
   const now = Math.floor(Date.now() / 1000);
@@ -386,7 +387,7 @@ function makeAscJwt({ keyId, issuerId, privateKeyPem }) {
   return `${header}.${payload}.${signature}`;
 }
 
-function ascGet(host, jwt, urlPath) {
+export function ascGet(host, jwt, urlPath) {
   return new Promise((resolve, reject) => {
     const req = https.request({
       hostname: host, path: urlPath, method: 'GET',
@@ -403,6 +404,34 @@ function ascGet(host, jwt, urlPath) {
     });
     req.on('error', reject);
     req.on('timeout', () => { req.destroy(); reject(new Error('ASC API 超时')); });
+    req.end();
+  });
+}
+
+// REQ-20260929-004：ASC 写请求助手（POST / PATCH / DELETE，与 ascGet 同响应形态）——
+// beta-flow 的版本创建 / 元信息填写 / 加密声明 / 构建关联经此调用；错误不吞（如实回报）。
+export function ascRequest(host, jwt, urlPath, method, body) {
+  return new Promise((resolve, reject) => {
+    const payload = body == null ? '' : JSON.stringify(body);
+    const req = https.request({
+      hostname: host, path: urlPath, method,
+      headers: {
+        Authorization: `Bearer ${jwt}`,
+        ...(payload ? { 'Content-Type': 'application/json' } : {}),
+      },
+      timeout: 20000,
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        let json = null;
+        try { json = JSON.parse(Buffer.concat(chunks).toString() || '{}'); } catch { /* 非 JSON */ }
+        resolve({ status: res.statusCode, json });
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => { req.destroy(); reject(new Error('ASC API 超时')); });
+    if (payload) req.write(payload);
     req.end();
   });
 }
