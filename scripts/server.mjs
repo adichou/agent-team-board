@@ -24,6 +24,8 @@ import * as buildStore from './lib/build-store.mjs';
 import * as buildGit from './lib/build-git.mjs';
 import * as buildPublishStore from './lib/build-publish-store.mjs';
 import * as flow from './lib/publish-flow.mjs';
+// REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
+import * as betaFlow from './lib/beta-flow.mjs';
 import * as prelStore from './lib/product-release-store.mjs';
 import * as prelGit from './lib/product-release-git.mjs';
 import * as prelMaterials from './lib/site-materials.mjs';
@@ -2559,6 +2561,69 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
       return sendJson(res, 200, buildStore.deleteVersion(board, String(body.id || '')));
     });
   }
+
+  /* ---------- REQ-20260929-004 版本计划内测（TestFlight）与上架（ASC）流程 ----------
+     仅上架目标为 App Store 时有意义（目标为「不涉及」时推送 / 自动配置接口直接 400 提示）。
+     推送为 fire-and-forget 异步执行（内存 active 防重复触发），进度经 publish-plan 轮询读取
+    （状态落版本记录，服务重启后 recover 置 failed 可重试，不重复执行已开始的阶段）。
+     已发布锁定由 runPost 的 assertUnpublished 统一承担（body.id → 409）。 */
+
+  const betaTargetOf = () => {
+    let config = {};
+    try { config = buildPublishStore.readConfig(); } catch { /* 配置读取失败按默认 none */ }
+    return buildPublishStore.releaseTargetOf(config, path.basename(root || ''));
+  };
+
+  if (req.method === 'POST' && pathname === '/api/build/version/beta/push') {
+    return runPost((body) => {
+      const board = requireBoard();
+      const v = buildStore.readVersion(board, String(body.id || ''));
+      if (betaTargetOf() !== 'app-store') throw new core.AtbError('上架目标位置为「不涉及」，无需内测（设置 → 上架目标切换为 App Store）');
+      const version = String(body.version ?? v.version ?? '').trim() || String(flow.versionNumberOf(v.id) || '');
+      if (!version) throw new core.AtbError('请填写内测版本号（默认带入发行版本号）');
+      // 异步启动（不 await）：进度与结果经 publish-plan 轮询读取；阶段失败已由 runBetaPush 落
+      // v.beta.error（不 reject），此处兜底捕获防未处理拒绝。
+      void betaFlow.runBetaPush({
+        dataDir: board, verId: v.id, projectRoot: root,
+        version, build: body.build ?? null, whatsNew: body.whatsNew ?? null,
+        adapter: betaFlow.createBetaAdapter(),
+      }).catch(() => {});
+      return sendJson(res, 200, { ok: true, beta: betaFlow.betaView(buildStore.readVersion(board, v.id)) });
+    });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/build/version/beta/info') {
+    return runPost(async (body) => {
+      const board = requireBoard();
+      const v = buildStore.readVersion(board, String(body.id || ''));
+      const version = String(body.version ?? v.beta?.version ?? '').trim();
+      if (!version) throw new core.AtbError('请填写内测版本号');
+      const beta = await betaFlow.syncBetaInfo({
+        dataDir: board, verId: v.id, version, whatsNew: body.whatsNew ?? null,
+        adapter: betaFlow.createBetaAdapter(),
+      });
+      return sendJson(res, 200, { ok: true, beta });
+    });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/build/version/beta/complete') {
+    return runPost((body) => {
+      const board = requireBoard();
+      const v = betaFlow.completeBeta(board, String(body.id || ''));
+      return sendJson(res, 200, { ok: true, version: v, beta: betaFlow.betaView(v) });
+    });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/build/version/storefront/run') {
+    return runPost(async (body) => {
+      const board = requireBoard();
+      const v = buildStore.readVersion(board, String(body.id || ''));
+      if (betaTargetOf() !== 'app-store') throw new core.AtbError('上架目标位置为「不涉及」，无需自动配置上架（设置 → 上架目标切换为 App Store）');
+      const storefront = await betaFlow.runStorefront({ dataDir: board, verId: v.id, adapter: betaFlow.createBetaAdapter() });
+      return sendJson(res, 200, { ok: true, storefront });
+    });
+  }
+
   // BUG-20260914-011：同步 = 先 fetch 再 push（旧 /api/build/fetch 仅拉取、语义名不副实，随本单移除）
   if (req.method === 'POST' && pathname === '/api/build/sync') {
     return runPost(() => sendJson(res, 200, buildGit.syncRemote(root)));
@@ -2607,7 +2672,10 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   // 按需生成——须带回执 runId）。
   if (req.method === 'GET' && pathname === '/api/build/publish-plan') {
     const board = requireBoard();
-    const v = buildStore.readVersion(board, String(u.searchParams.get('id') || ''));
+    // REQ-20260929-004 内测中断恢复（惰性）：pushing / processing 且无内存活动 → 置 failed
+    //（可重试；重试先查询已有上传，不重复上传），再读最新版本记录装配。
+    try { betaFlow.recoverBeta(board); } catch { /* 恢复失败不阻塞总览（版本记录读取由下方兜底） */ }
+    let v = buildStore.readVersion(board, String(u.searchParams.get('id') || ''));
     const docsEval = flow.evaluateDocsState(v, docReadFile);
     let mergeAnalysis = null;
     let analysisError = null;
@@ -2616,6 +2684,11 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
     const branches = buildGit.listBranches(root);
     let config = {};
     try { config = buildPublishStore.readConfig(); } catch { /* 配置读取失败不阻塞总览 */ }
+    // REQ-20260929-004 上架目标：按项目读取全局配置（缺省 none，行为与现状一致）；目标为
+    // App Store 时页签为六步（内测）并透出内测 / 上架状态视图供前端渲染。恢复可能已改写
+    // 版本记录（v.beta 状态），重读一次再装配。
+    const releaseTarget = buildPublishStore.releaseTargetOf(config, path.basename(root || ''));
+    v = buildStore.readVersion(board, v.id);
     return sendJson(res, 200, {
       version: v,
       // REQ-20260922-006：版本号优先取计划的 x.y.z 字段；存量计划（无 version 字段）
@@ -2624,8 +2697,16 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
       langs: flow.docLangsOf(v), // REQ-20260921-010 文档语言集（缺省 cn,en）
       customDocs: flow.customDocsOf(v), // REQ-20260922-003 自定义文档清单（缺省空，回显）
       // BUG-20260928-015：门禁 released 以 isReleased(v, board) 兜底口径传入（确认运行
-      // failed / canceled 不锁范围）。
-      steps: flow.publishStepsState(v, docsEval, buildStore.isReleased(v, board)),
+      // failed / canceled 不锁范围）；REQ-20260929-004 第四参：六步门禁（App Store 目标）
+      // + 内测完成门禁（v.beta.completedAt）。
+      steps: flow.publishStepsState(v, docsEval, buildStore.isReleased(v, board), {
+        releaseTarget,
+        betaDone: !!(v.beta && v.beta.completedAt),
+      }),
+      // REQ-20260929-004：上架目标 / 内测任务视图 / 上架区域视图（六步联动数据源）。
+      releaseTarget,
+      beta: betaFlow.betaView(v),
+      storefront: betaFlow.storefrontView(v),
       docs: docsEval,
       docsFlow: docsFlowOf(dataDir, v),
       summary: docsSummary.summaryRunView(docsSummary.latestSummaryRun(dataDir, v.id)),

@@ -1,0 +1,514 @@
+// REQ-20260929-004 版本计划内测（TestFlight）与上架（App Store Connect）流程 —— beta-flow。
+// 把 Apple 系应用的内测 / 上架能力接入版本计划（六步页签「内测」+ 发布页上架区域）：
+//   - 内测状态机（v.beta，版本记录落账，服务重启可恢复）：
+//     idle → pushing（构建 → 上传）→ processing（等待 ASC 处理）→ testing（VALID）
+//     → done（用户点击「内测完成」，completedAt 落账）；任一阶段失败 → failed（原因保留、
+//     uploadId 保留——重试先查询已有上传，不重复上传）；
+//   - 上架自动化（v.storefront）：ASC API 可自动化的配置项清单逐项执行（重试只执行未完成项），
+//     全项完成后经 fetchReleaseStatus 刷新上架状态（仅已上线 / READY_FOR_SALE 视为成功）；
+//   - 外部系统（xcodebuild / ASC API）全部经适配器隔离；模拟适配器运行显式标注 simulated，
+//     不表述为真实上传成功；凭据只引用 ~/.appstoreconnect/config.json（内容不落盘、不进日志，
+//     scrubSecrets 兜底脱敏）；最终 Submit for Review 由用户在 ASC 手动操作，模块不调用提审接口。
+// 数据落点：版本记录（build-store 的 version.json，runtime 应用数据），随版本计划保留。
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { AtbError } from './core.mjs';
+import * as buildStore from './build-store.mjs';
+import { scrubSecrets } from './release-store.mjs';
+import { createRealAdapter as createRealAppleAdapter, makeAscJwt, ascGet, ascRequest } from './release-apple.mjs';
+
+const nowIso = () => new Date().toISOString();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const head = (s, n = 4) => String(s || '').trim().split('\n').filter(Boolean).slice(0, n).join('\n');
+const defaultBuildNo = () => String(Math.floor(Date.now() / 1000));
+
+// 模块级活动执行索引（防重复触发；服务重启即空 → recoverBeta 判定中断）。
+const active = new Set();
+
+/* ---------- 状态与标签（前端复用同口径渲染） ---------- */
+
+export const BETA_STATUS_LABEL = {
+  idle: '未开始', pushing: '推送中', processing: '等待处理', testing: '内测中', done: '已完成', failed: '失败',
+};
+export const BETA_STAGE_LABEL = { build: '构建', upload: '上传', wait: 'ASC 处理' };
+
+// 上架自动化配置项清单（依 app-store-release skill 流程划分的 API 可自动化部分）。
+export const STOREFRONT_ITEMS = [
+  { key: 'version-create', label: '创建 ASC 版本并填写元信息' },
+  { key: 'encryption', label: '加密合规声明' },
+  { key: 'privacy', label: 'App 隐私信息' },
+  { key: 'build-link', label: '构建关联' },
+];
+export const STOREFRONT_STATUS_LABEL = {
+  idle: '未上架', running: '配置中', partial: '部分失败', ready: '待提审', released: '已上线',
+};
+
+const betaLinks = (b) => ({
+  ascEntry: b?.ascEntry || 'https://appstoreconnect.apple.com',
+  testFlight: b?.testFlightUrl || 'https://appstoreconnect.apple.com',
+});
+
+// 内测任务视图（纯函数求值，publish-plan 装配 / 前端渲染共用）。
+export function betaView(v) {
+  const b = v?.beta || null;
+  if (!b) {
+    return {
+      status: 'idle', statusLabel: BETA_STATUS_LABEL.idle, stage: null, stageLabel: null,
+      version: null, build: null, whatsNew: null, uploadId: null, sku: null,
+      simulated: false, startedAt: null, completedAt: null, error: null,
+      button: 'push', canComplete: false, infoSync: null, links: betaLinks(null),
+    };
+  }
+  const status = b.status || 'idle';
+  // 主按钮：未开始 / 失败 → 推送（失败即重试）；内测中（VALID）→ 内测完成；其余（推送中 /
+  // 等待处理 / 已完成）→ 无按钮（完成态不可重复提交）。
+  const button = status === 'testing' ? 'complete' : (status === 'idle' || status === 'failed') ? 'push' : 'none';
+  return {
+    status,
+    statusLabel: BETA_STATUS_LABEL[status] || status,
+    stage: b.stage || null,
+    stageLabel: b.stage ? (BETA_STAGE_LABEL[b.stage] || b.stage) : null,
+    version: b.version || null,
+    build: b.build || null,
+    whatsNew: b.whatsNew || null,
+    uploadId: b.uploadId || null,
+    sku: b.sku || null,
+    simulated: b.simulated === true,
+    startedAt: b.startedAt || null,
+    completedAt: b.completedAt || null,
+    error: b.error?.message || null,
+    button,
+    canComplete: status === 'testing',
+    infoSync: b.infoSync || null,
+    links: betaLinks(b),
+  };
+}
+
+// 上架区域视图（纯函数求值）。
+export function storefrontView(v) {
+  const s = v?.storefront || null;
+  const emptyItems = STOREFRONT_ITEMS.map((x) => ({ ...x, state: 'pending', detail: null }));
+  if (!s) {
+    return {
+      status: 'idle', statusLabel: STOREFRONT_STATUS_LABEL.idle, simulated: false,
+      items: emptyItems, ascEntry: null, reviewState: null, reviewStateLabel: null, updatedAt: null,
+    };
+  }
+  return {
+    status: s.status || 'idle',
+    statusLabel: STOREFRONT_STATUS_LABEL[s.status] || s.status || STOREFRONT_STATUS_LABEL.idle,
+    simulated: s.simulated === true,
+    items: Array.isArray(s.items) && s.items.length ? s.items : emptyItems,
+    ascEntry: s.ascEntry || null,
+    reviewState: s.reviewState || null,
+    reviewStateLabel: s.reviewStateLabel || null,
+    updatedAt: s.updatedAt || null,
+  };
+}
+
+/* ---------- 内测推送（TestFlight） ---------- */
+
+// 推送前校验：执行中防重复触发；已完成不可再推。
+export function assertBetaIdle(dataDir, verId) {
+  if (active.has(`${dataDir}:${verId}`)) throw new AtbError('内测推送执行中，请勿重复触发');
+  const b = buildStore.readVersion(dataDir, verId).beta;
+  if (b?.completedAt) throw new AtbError('内测任务已完成，不可重复推送');
+}
+
+// 推送本版构建到 ASC TestFlight 并等待处理结果。resolve { ok, beta }（阶段失败不 reject，
+// 失败详情落 v.beta.error，供前端轮询读取）；仅入参 / 状态机错误 reject。
+// 恢复语义：已有 uploadId（上次推送已上传）时跳过构建与上传，直接查询处理结果——重试
+// 不重复上传；等待超时同样保持可恢复（uploadId 保留）。
+export async function runBetaPush({
+  dataDir, verId, projectRoot, version, build = null, whatsNew = null, adapter,
+  wait = { pollMs: 2000, maxMs: 600000 },
+}) {
+  if (!adapter) adapter = createBetaAdapter();
+  assertBetaIdle(dataDir, verId);
+  const prev = buildStore.readVersion(dataDir, verId).beta || {};
+  const ver = String(version ?? prev.version ?? '').trim();
+  if (!ver) throw new AtbError('请填写内测版本号（默认带入发行版本号）');
+  const buildNo = String(build || prev.build || defaultBuildNo());
+  const patch = (fn) => buildStore.mutateVersion(dataDir, verId, (r) => {
+    if (!r.beta) r.beta = {};
+    fn(r.beta);
+  });
+  const readBeta = () => buildStore.readVersion(dataDir, verId).beta;
+  const fail = (e) => {
+    const msg = scrubSecrets(String(e?.message || e));
+    patch((b) => { b.status = 'failed'; b.error = { message: msg, at: nowIso() }; });
+    return { ok: false, beta: readBeta() };
+  };
+
+  const key = `${dataDir}:${verId}`;
+  active.add(key);
+  try {
+    patch((b) => {
+      b.status = prev.uploadId ? 'processing' : 'pushing';
+      b.stage = prev.uploadId ? 'wait' : 'build';
+      b.version = ver;
+      b.build = buildNo;
+      if (whatsNew != null) b.whatsNew = String(whatsNew);
+      b.error = null;
+      b.startedAt = b.startedAt || nowIso();
+      b.simulated = adapter.real === true ? false : true; // 模拟运行显式标注 simulated
+    });
+    if (!prev.uploadId) {
+      const cred = await adapter.checkCredentials();
+      if (!cred.configured) {
+        return fail(new AtbError(`ASC 凭据未配置：${(cred.issues || []).join('；') || '未找到凭据'}。请参考 ~/.appstoreconnect/config.json（含 key id / issuer id / 私钥路径）完成配置；凭据内容不会进入看板数据或日志`));
+      }
+      const info = await adapter.locateApp({ projectRoot, config: {} });
+      const targets = Array.isArray(info.targets) ? info.targets : [];
+      if (!targets.length) {
+        return fail(new AtbError('未在工程中定位到任何 target（Bundle ID 解析失败）：无法推送 TestFlight，请确认工程为 Apple 应用工程'));
+      }
+      const chosen = targets[0];
+      const sku = info.matchedSku || chosen.bundleId;
+      patch((b) => {
+        b.sku = sku;
+        b.bundleId = chosen.bundleId;
+      });
+      patch((b) => { b.stage = 'upload'; });
+      const up = await adapter.pushBetaBuild({ projectRoot, version: ver, build: buildNo, sku, scheme: chosen.name });
+      patch((b) => {
+        b.uploadId = up.uploadId;
+        b.stage = 'wait';
+        if (up.ascEntry) b.ascEntry = up.ascEntry;
+        if (up.testFlightUrl) b.testFlightUrl = up.testFlightUrl;
+      });
+    }
+    patch((b) => { b.status = 'processing'; b.stage = 'wait'; });
+    const cur = readBeta();
+    const { pollMs = 2000, maxMs = 600000 } = wait || {};
+    const deadline = Date.now() + maxMs;
+    for (;;) {
+      const q = await adapter.queryBetaProcessing({ sku: cur.sku, version: ver, build: buildNo, uploadId: cur.uploadId });
+      if (q.state === 'VALID') {
+        patch((b) => { b.status = 'testing'; b.stage = null; });
+        return { ok: true, beta: readBeta() };
+      }
+      if (q.state === 'INVALID') {
+        return fail(new AtbError(`ASC 处理失败（INVALID）：${q.reason || '未知原因（详见 ASC 后台）'}`));
+      }
+      if (Date.now() >= deadline) {
+        return fail(new AtbError('等待 ASC 处理超时：保持可恢复状态，可重试（重试将先查询已有上传，不重复上传）'));
+      }
+      await sleep(pollMs);
+    }
+  } catch (e) {
+    return fail(e);
+  } finally {
+    active.delete(key);
+  }
+}
+
+// 内测完成：仅本版构建处理为 VALID（testing）后可点击；点击后任务结束并记录完成时点；
+// done 幂等（重复调用不抛错、不重复改写时点）。
+export function completeBeta(dataDir, verId) {
+  const v = buildStore.readVersion(dataDir, verId);
+  const b = v.beta;
+  if (b?.completedAt) return v; // 幂等
+  if (!b || b.status !== 'testing') {
+    throw new AtbError('本版构建处理为 VALID（内测中）后才能点击「内测完成」');
+  }
+  return buildStore.mutateVersion(dataDir, verId, (r) => {
+    r.beta.status = 'done';
+    r.beta.completedAt = nowIso();
+  });
+}
+
+// 版本信息同步到 ASC（版本号 / What's New 等）：成功 / 失败反馈落 v.beta.infoSync。
+export async function syncBetaInfo({ dataDir, verId, version, whatsNew, adapter }) {
+  if (!adapter) adapter = createBetaAdapter();
+  const v0 = buildStore.readVersion(dataDir, verId);
+  const b0 = v0.beta || {};
+  const ver = String(version ?? b0.version ?? '').trim();
+  if (!ver) throw new AtbError('请填写内测版本号');
+  const patch = (fn) => buildStore.mutateVersion(dataDir, verId, (r) => {
+    if (!r.beta) r.beta = {};
+    fn(r.beta);
+  });
+  if (!b0.sku) {
+    patch((b) => {
+      b.version = ver;
+      if (whatsNew != null) b.whatsNew = String(whatsNew);
+      b.infoSync = { state: 'failed', error: '尚未定位到应用：请先「推送到 TestFlight」完成构建上传后再同步版本信息', at: nowIso() };
+    });
+    return buildStore.readVersion(dataDir, verId).beta;
+  }
+  patch((b) => {
+    b.version = ver;
+    if (whatsNew != null) b.whatsNew = String(whatsNew);
+    b.infoSync = { state: 'syncing', at: nowIso() };
+  });
+  const cur = buildStore.readVersion(dataDir, verId).beta;
+  try {
+    const r = await adapter.updateBetaInfo({ sku: b0.sku, version: ver, build: cur.build, whatsNew: cur.whatsNew });
+    if (r && r.ok) {
+      patch((b) => { b.infoSync = { state: 'synced', at: nowIso() }; });
+    } else {
+      const err = (r && Array.isArray(r.issues) && r.issues.length ? r.issues.join('；') : '未知原因');
+      patch((b) => { b.infoSync = { state: 'failed', error: `同步失败：${err}`, at: nowIso() }; });
+    }
+  } catch (e) {
+    patch((b) => { b.infoSync = { state: 'failed', error: `同步失败：${scrubSecrets(String(e?.message || e))}`, at: nowIso() }; });
+  }
+  return buildStore.readVersion(dataDir, verId).beta;
+}
+
+// 服务重启恢复：pushing / processing 且无内存活动（服务重启后 active 为空）→ 置 failed
+//（服务中断，可重试；uploadId 保留，重试不重复上传）；不自动重跑已开始的阶段。
+export function recoverBeta(dataDir) {
+  for (const v of buildStore.listVersions(dataDir)) {
+    const b = v.beta;
+    if (b && (b.status === 'pushing' || b.status === 'processing') && !active.has(`${dataDir}:${v.id}`)) {
+      buildStore.mutateVersion(dataDir, v.id, (r) => {
+        r.beta.status = 'failed';
+        r.beta.error = { message: '服务中断，请重试内测推送（重试将先查询已有上传，不重复上传）', at: nowIso() };
+      });
+    }
+  }
+}
+
+/* ---------- 上架自动化（App Store Connect） ---------- */
+
+// 自动配置上架：逐项执行 ASC 可自动化配置项（STOREFRONT_ITEMS），逐项落 pending → running →
+// done / failed；重试只执行未完成项（已 done 项不重复操作）；全项完成后经 fetchReleaseStatus
+// 刷新上架状态（released → 已上线；否则按审核状态展示「待提审」等，最终提审仍由用户在 ASC
+// 手动操作）。执行前须已完成内测推送（v.beta.sku 定位应用）。
+export async function runStorefront({ dataDir, verId, adapter }) {
+  if (!adapter) adapter = createBetaAdapter();
+  const key = `${dataDir}:${verId}:sf`;
+  if (active.has(key)) throw new AtbError('上架自动化执行中，请勿重复触发');
+  const v0 = buildStore.readVersion(dataDir, verId);
+  const beta = v0.beta || {};
+  if (!beta.sku) throw new AtbError('尚未定位到应用：请先完成「内测」推送（推送到 TestFlight）后再自动配置上架');
+  active.add(key);
+  const patch = (fn) => buildStore.mutateVersion(dataDir, verId, (r) => {
+    if (!r.storefront) r.storefront = {};
+    fn(r.storefront);
+  });
+  try {
+    // 初始化清单：保留既有 done 项（只重试未完成项）
+    patch((s) => {
+      const prev = new Map((s.items || []).map((x) => [x.key, x]));
+      s.status = 'running';
+      s.simulated = adapter.real === true ? false : true; // 模拟运行显式标注 simulated
+      s.updatedAt = nowIso();
+      s.items = STOREFRONT_ITEMS.map((it) => {
+        const p = prev.get(it.key);
+        return p && p.state === 'done'
+          ? { ...it, state: 'done', detail: p.detail || null }
+          : { ...it, state: 'pending', detail: null };
+      });
+    });
+    for (const item of STOREFRONT_ITEMS) {
+      const cur = buildStore.readVersion(dataDir, verId).storefront;
+      const slot = (cur.items || []).find((x) => x.key === item.key);
+      if (slot && slot.state === 'done') continue; // 已成功项不重复操作
+      patch((s) => {
+        const t = s.items.find((x) => x.key === item.key);
+        t.state = 'running';
+      });
+      try {
+        const r = await adapter.runStorefrontItem({ key: item.key, sku: beta.sku, version: beta.version, build: beta.build, ascEntry: cur.ascEntry });
+        patch((s) => {
+          const t = s.items.find((x) => x.key === item.key);
+          t.state = 'done';
+          t.detail = (r && r.detail) || null;
+          if (r && r.ascEntry) s.ascEntry = r.ascEntry;
+        });
+      } catch (e) {
+        patch((s) => {
+          const t = s.items.find((x) => x.key === item.key);
+          t.state = 'failed';
+          t.detail = scrubSecrets(String(e?.message || e));
+        });
+      }
+      patch((s) => { s.updatedAt = nowIso(); });
+    }
+    // 全项执行完刷新上架状态（released 才算成功）
+    let review = null;
+    try {
+      review = await adapter.fetchReleaseStatus({ sku: beta.sku, version: beta.version });
+    } catch { /* 状态刷新失败不改变清单结果，状态按清单汇总 */ }
+    let status;
+    let final = buildStore.readVersion(dataDir, verId).storefront;
+    const allDone = (final.items || []).every((x) => x.state === 'done');
+    if (!allDone) status = 'partial';
+    else status = review && review.reviewState === 'released' ? 'released' : 'ready';
+    patch((s) => {
+      s.status = status;
+      s.updatedAt = nowIso();
+      if (review) {
+        s.reviewState = review.reviewState || null;
+        s.reviewStateLabel = review.reviewStateLabel || review.reviewState || null;
+        if (review.ascEntry) s.ascEntry = review.ascEntry;
+      }
+    });
+    final = buildStore.readVersion(dataDir, verId).storefront;
+    return storefrontView({ storefront: final });
+  } finally {
+    active.delete(key);
+  }
+}
+
+/* ---------- 真实适配器（用户环境执行；测试注入模拟适配器） ---------- */
+
+const ASC_HOST = 'api.appstoreconnect.apple.com';
+const ASC_CONFIG_PATH = path.join(os.homedir(), '.appstoreconnect', 'config.json');
+
+function ascJwtOf() {
+  // 只读取必要字段生成 JWT；内容永不进入看板数据或日志
+  try {
+    const cfg = JSON.parse(fs.readFileSync(ASC_CONFIG_PATH, 'utf8'));
+    const keyPath = cfg.keyFile || cfg.key_path || cfg.privateKeyPath;
+    const pem = keyPath && fs.existsSync(keyPath) ? fs.readFileSync(keyPath, 'utf8') : (cfg.key || cfg.privateKey);
+    if (!pem || !cfg.keyId || !cfg.issuerId) return null;
+    return makeAscJwt({ keyId: cfg.keyId, issuerId: cfg.issuerId, privateKeyPem: pem });
+  } catch {
+    return null;
+  }
+}
+
+// 按应用定位（bundleId == sku 优先，找不到报错——不误选第一个之外静默继续）。
+async function ascFindApp(jwt, sku) {
+  const r = await ascGet(ASC_HOST, jwt, '/v1/apps?limit=200');
+  if (r.status !== 200 || !r.json?.data) throw new Error(`ASC 应用查询失败（HTTP ${r.status}）`);
+  const app = r.json.data.find((a) => a.attributes && a.attributes.bundleId === sku);
+  if (!app) throw new Error(`未在 ASC 定位到应用（Bundle ID ${sku}）：请检查 SKU 与 Bundle ID 映射`);
+  return app;
+}
+
+// 按版本号 + build 号查构建（内测 What's New / 加密声明 / 构建关联共用）。
+async function ascFindBuild(jwt, { version, build }) {
+  const r = await ascGet(ASC_HOST, jwt, `/v1/builds?filter[preReleaseVersion.version]=${encodeURIComponent(version)}&filter[version]=${encodeURIComponent(build)}&limit=1`);
+  if (r.status !== 200) throw new Error(`ASC 构建查询失败（HTTP ${r.status}）`);
+  return r.json?.data?.[0] || null;
+}
+
+// 真实适配器：包装既有 Apple 流水线适配器（凭据 / 定位 / 构建 / 上传 / 处理轮询 / 审核状态
+// 复用同一实现），补版本计划内测 / 上架所需的 ASC 写操作（版本创建 / What's New / 加密声明 /
+// 构建关联，经 ascRequest）；所有失败如实回报，绝不表述为成功。
+export function createBetaAdapter() {
+  const apple = createRealAppleAdapter();
+  return {
+    real: apple.real === true,
+
+    checkCredentials: (args) => apple.checkCredentials(args),
+    locateApp: (args) => apple.locateApp(args),
+
+    async pushBetaBuild({ projectRoot, version, build, sku, scheme }) {
+      // exportOptionsPlist 默认取项目根 ExportOptions.plist（存在即用；缺失时 export 阶段
+      // 如实报错并提示补齐——不伪造导出成功）。
+      const eop = path.join(projectRoot || '.', 'ExportOptions.plist');
+      const b = await apple.build({
+        config: { projectPath: '.', scheme, version, build, platform: 'IOS', exportOptionsPlist: fs.existsSync(eop) ? eop : undefined },
+        sourceOid: 'beta', sku,
+      });
+      if (!b.ok) throw new Error(`构建失败：\n- ${(b.issues || []).join('\n- ') || '未知问题'}`);
+      const up = await apple.upload({ artifact: b.artifact, config: {}, sku });
+      // 链接：构建归属应用的 ASC 入口（查询失败不阻塞推送，链接回退通用入口）
+      let ascEntry = null;
+      try {
+        const jwt = ascJwtOf();
+        if (jwt) {
+          const app = await ascFindApp(jwt, sku);
+          ascEntry = `https://appstoreconnect.apple.com/apps/${app.id}`;
+        }
+      } catch { /* 链接缺失不阻塞 */ }
+      return { uploadId: up.uploadId, ascEntry, testFlightUrl: ascEntry ? `${ascEntry}/testflight` : null };
+    },
+
+    queryBetaProcessing: (args) => apple.queryProcessing(args),
+
+    async updateBetaInfo({ sku, version, build, whatsNew }) {
+      const jwt = ascJwtOf();
+      if (!jwt) return { ok: false, issues: ['ASC 凭据不可用（无法写入版本信息）'] };
+      if (build == null || whatsNew == null || String(whatsNew).trim() === '') {
+        return { ok: true, issues: [] }; // 无可写内容视为同步成功（不产生空写）
+      }
+      try {
+        const bd = await ascFindBuild(jwt, { version, build });
+        if (!bd) return { ok: false, issues: [`未在 ASC 查到构建 ${version} (${build})：请先推送构建`] };
+        const rel = bd.relationships?.betaBuildDetails?.data;
+        if (!rel?.id) return { ok: false, issues: ['构建无 TestFlight 明细资源（稍后重试）'] };
+        const r = await ascRequest(ASC_HOST, jwt, `/v1/betaBuildDetails/${rel.id}`, 'PATCH', {
+          data: { type: 'betaBuildDetails', id: rel.id, attributes: { whatsNew: String(whatsNew) } },
+        });
+        if (r.status !== 200 && r.status !== 201) {
+          return { ok: false, issues: [`写入 What's New 失败（HTTP ${r.status}）：可在 ASC TestFlight 页人工填写`] };
+        }
+        return { ok: true, issues: [] };
+      } catch (e) {
+        return { ok: false, issues: [head(e.message, 2)] };
+      }
+    },
+
+    async runStorefrontItem({ key, sku, version, build }) {
+      const jwt = ascJwtOf();
+      if (!jwt) throw new Error('ASC 凭据不可用：请先配置 ~/.appstoreconnect/config.json');
+      const app = await ascFindApp(jwt, sku);
+      const appEntry = `https://appstoreconnect.apple.com/apps/${app.id}`;
+      // 版本记录（创建 / 复用）
+      const ensureVersion = async () => {
+        const vr = await ascGet(ASC_HOST, jwt, `/v1/apps/${app.id}/appStoreVersions?filter[version]=${encodeURIComponent(version)}&limit=1`);
+        if (vr.status !== 200) throw new Error(`版本查询失败（HTTP ${vr.status}）`);
+        let vid = vr.json?.data?.[0]?.id || null;
+        let created = false;
+        if (!vid) {
+          const cr = await ascRequest(ASC_HOST, jwt, `/v1/apps/${app.id}/appStoreVersions`, 'POST', {
+            data: { type: 'appStoreVersions', attributes: { version, platform: 'IOS' } },
+          });
+          if (cr.status !== 201 || !cr.json?.data?.id) {
+            throw new Error(`创建版本 ${version} 失败（HTTP ${cr.status}）：可到 ASC 版本页人工创建（${appEntry}）`);
+          }
+          vid = cr.json.data.id;
+          created = true;
+        }
+        return { vid, created };
+      };
+      if (key === 'version-create') {
+        const { vid, created } = await ensureVersion();
+        return { ok: true, detail: created ? `版本 ${version} 已创建（元信息基线就位；What's New 经内测「同步到 ASC」维护）` : `版本 ${version} 复用已存在（What's New 经内测「同步到 ASC」维护）`, ascEntry: appEntry, versionId: vid };
+      }
+      if (key === 'encryption') {
+        const bd = await ascFindBuild(jwt, { version, build });
+        if (!bd) throw new Error(`未查到构建 ${version} (${build})：加密声明需构建就位后执行`);
+        const r = await ascRequest(ASC_HOST, jwt, `/v1/builds/${bd.id}`, 'PATCH', {
+          data: { type: 'builds', id: bd.id, attributes: { usesNonStandardEncryption: false } },
+        });
+        if (r.status !== 200 && r.status !== 201) {
+          throw new Error(`加密合规声明失败（HTTP ${r.status}）：请在 ASC 版本页人工声明（${appEntry}）`);
+        }
+        return { ok: true, detail: '已声明不含非标准加密（usesNonStandardEncryption=false）', ascEntry: appEntry };
+      }
+      if (key === 'privacy') {
+        const url = app.attributes?.privacyPolicyUrl;
+        if (url) return { ok: true, detail: `隐私政策 URL 已配置（${url}）`, ascEntry: appEntry };
+        throw new Error(`隐私政策 URL 未配置：请在 ASC App 信息页填写后重试（${appEntry}/app-information）`);
+      }
+      if (key === 'build-link') {
+        const bd = await ascFindBuild(jwt, { version, build });
+        if (!bd) throw new Error(`未查到构建 ${version} (${build})：请先完成内测推送`);
+        const { vid } = await ensureVersion();
+        const vr = await ascGet(ASC_HOST, jwt, `/v1/appStoreVersions/${vid}?include=builds`);
+        const bound = (vr.json?.included || []).some((b) => b.id === bd.id);
+        if (bound) return { ok: true, detail: `构建 ${build} 已关联到版本 ${version}`, ascEntry: appEntry };
+        const r = await ascRequest(ASC_HOST, jwt, `/v1/appStoreVersions/${vid}`, 'PATCH', {
+          data: { type: 'appStoreVersions', id: vid, relationships: { builds: { data: [{ type: 'builds', id: bd.id }] } } },
+        });
+        if (r.status !== 200 && r.status !== 201) {
+          throw new Error(`构建关联失败（HTTP ${r.status}）：请在 ASC 版本页人工选择构建（${appEntry}）`);
+        }
+        return { ok: true, detail: `构建 ${build} 已关联到版本 ${version}`, ascEntry: appEntry };
+      }
+      throw new Error(`未知上架自动化配置项：${key}`);
+    },
+
+    fetchReleaseStatus: (args) => apple.fetchReleaseStatus(args),
+  };
+}

@@ -3174,6 +3174,22 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
    取 inprogress 橙系淡 tint（同 .flag.warn 既有写法，深浅色随系统） */
 .rel-check-advisory { color: var(--inprogress); }
 @media (max-width: 900px) { .bld-rel-split { grid-template-columns: minmax(0, 1fr); } }
+/* REQ-20260929-004 内测页签（App Store 目标六步）：任务卡阶段进度行、版本信息表单与
+   发布页「上架（App Store Connect）」区域卡片（状态徽标 + 逐项清单） */
+.bld-beta-pane { display: flex; flex-direction: column; gap: 10px; }
+.bld-beta-card, .bld-beta-info, .bld-beta-links, .bld-sf-card { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.bld-beta-card h4, .bld-beta-info h4, .bld-beta-links h4, .bld-sf-card h4 { margin: 2px 0 8px; }
+.bld-beta-stages { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0; font-size: 12.5px; }
+.bld-beta-stage { color: var(--muted); }
+.bld-beta-stage.active { color: var(--text); font-weight: 600; }
+.bld-beta-stage.done { color: var(--ok-text); }
+.bld-sf-card ul.bld-sf-items { margin: 4px 0 6px; padding-left: 4px; list-style: none; }
+.bld-sf-item { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin: 2px 0; }
+/* REQ-20260929-004 设置页「上架目标」分区：单选组纵向排列，选项标签与说明两行 */
+.rt-opts { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.rt-opt { display: flex; align-items: flex-start; gap: 8px; }
+.rt-opt input { margin-top: 3px; }
+.rt-opt-body { display: flex; flex-direction: column; gap: 2px; }
 /* 面板内条目选择（全选 / 全不选） */
 .bld-pick-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 /* REQ-20260927-002：候选行改为「复选框行 + 勾选后行内展开只读关联提交区块」纵向结构

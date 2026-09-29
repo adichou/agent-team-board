@@ -41,6 +41,32 @@ export function saveProductId(projectName,productId){
  const cfg={...old,productIds:map};
  fs.mkdirSync(path.dirname(configFile()),{recursive:true});writeJsonAtomic(configFile(),cfg);return cfg;
 }
+// REQ-20260929-004 上架目标位置：设置界面按项目保存，仅 App Store / 不涉及，默认不涉及。
+// 存储与 productIds 同模式（全局共享配置内按项目目录名映射）；取值 none 不落盘（清除映射，
+// 回到默认），非法值整体拒绝（不产生半截配置）。「不涉及」时版本计划 / 发布检查行为与现状
+// 完全一致（零回归）。
+export const RELEASE_TARGETS=['app-store','none'];
+export const RELEASE_TARGET_LABEL={'app-store':'App Store',none:'不涉及'};
+export function releaseTargetOf(config,projectName){
+ const t=(config&&config.releaseTargets?config.releaseTargets[projectName]:null);
+ return RELEASE_TARGETS.includes(t)?t:'none';
+}
+export function saveReleaseTarget(projectName,target){
+ if(!RELEASE_TARGETS.includes(target)){
+  throw new AtbError(`上架目标位置非法：${target}（只能是 ${RELEASE_TARGETS.map((x)=>`${x}（${RELEASE_TARGET_LABEL[x]}）`).join(' / ')}）`);
+ }
+ const name=String(projectName||'').trim();
+ if(!name)throw new AtbError('缺少项目上下文，无法保存上架目标位置');
+ const old=readConfig(),map={...(old.releaseTargets||{})};
+ if(target==='none')delete map[name];else map[name]=target;
+ const cfg={...old,releaseTargets:map};
+ fs.mkdirSync(path.dirname(configFile()),{recursive:true});writeJsonAtomic(configFile(),cfg);return cfg;
+}
+// ASC 凭据仅做存在性检测（设置界面一次性引导提示用）：只判断 ~/.appstoreconnect/config.json
+// 是否存在，不读内容（凭据内容不出现在界面与日志）。
+export function ascConfigured(){
+ try{return fs.existsSync(path.join(os.homedir(),'.appstoreconnect','config.json'));}catch{return false;}
+}
 export const runsRoot=dataDir=>path.join(dataDir,'runtime','builds','publish-runs'); // REQ-20260916-007：应用数据
 export function runDir(dataDir,id){if(!/^BPUB-[a-f0-9-]{36}$/.test(id))throw new AtbError('构建发布运行编号非法');return path.join(runsRoot(dataDir),id);}
 export function readRun(dataDir,id){try{return JSON.parse(fs.readFileSync(path.join(runDir(dataDir,id),'run.json'),'utf8'));}catch(e){throw new AtbError(`构建发布运行读取失败：${e.message}`);}}

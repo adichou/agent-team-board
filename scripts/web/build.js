@@ -1801,6 +1801,10 @@ const ATBBuild = (() => {
       // BUG-20260925-004 关闭编辑界面后的后台静默同步失败信息（轻量横幅 + 重试入口的
       // 数据；成功同步 / 常规强刷成功清空，窗格内容与 phase 不受失败影响）
       syncErr: null,
+      // REQ-20260929-004 内测（App Store 目标六步形态）：betaForm = 版本信息表单草稿
+      //{ version, whatsNew }（重渲染不丢字）；betaBusy = 推送 / 完成 / 同步请求进行中
+      //防重复触发；betaConfirm = 「内测完成」二次确认弹窗开关；sfBusy = 上架自动化请求进行中。
+      betaForm: null, betaBusy: false, betaConfirm: false, sfBusy: false,
     };
   }
 
@@ -2473,16 +2477,20 @@ const ATBBuild = (() => {
 
   // REQ-20260920-003 五步导航切换：步进 / 回退均为浏览位置，数据按需拉取；进入「正式发布」
   // REQ-20260921-008：docs 步驻留期间启动 AI 总结进度轮询（15 秒一轮），离开即停。
+  // REQ-20260929-004：合法步键含 beta（内测，App Store 目标六步形态）；进入内测步按需拉取
+  // plan 并启动内测轮询（推送 / 等待处理期间 5 秒一轮），离开即停。
   function setStep(step) {
-    const s = ['plan', 'merge', 'docs', 'docmerge', 'release'].includes(step) ? step : 'plan';
+    const s = STEP_KEYS_ALL.includes(step) ? step : 'plan';
     // REQ-20260921-014：切换步骤丢弃概况页签未保存编辑（同一步骤重复点击不丢草稿）
     if (s !== state.step) state.planEdit = null;
     state.step = s;
     stopSummaryTimer();
     stopReleasePoll(); // BUG-20260928-012：离开发布步停止执行轮询（返回由 render 自愈重启）
+    stopBetaPoll(); // REQ-20260929-004：离开内测步停止内测轮询
     render();
-    if (s === 'docs' || s === 'merge' || s === 'docmerge' || s === 'release') ensurePublishPlan();
+    if (s === 'docs' || s === 'merge' || s === 'docmerge' || s === 'beta' || s === 'release') ensurePublishPlan();
     if (s === 'docs') startSummaryTimer();
+    if (s === 'beta') ensureBetaPoll();
     if (s === 'release') {
       ensureReleaseData(); // BUG-20260928-012：发布数据就绪后自愈执行轮询（含恢复场景）
     }
@@ -2574,9 +2582,11 @@ const ATBBuild = (() => {
   // 直线流程出结果——成功：发布时间（本地时区格式化）+ 标签更新与锁定说明；执行中：无中间
   // 进度界面（人工口径，仅按钮「发布中…」）；失败：错误信息 + 「重试」；空闲：直线流程说明。
   // draft / canceled 运行不上屏（内部草稿复用机制保留，无取消草稿入口）。
+  // REQ-20260929-004：目标为 App Store 时页签顶部渲染「上架（App Store Connect）」区域卡片
+  //（上架状态徽标 + 自动化配置项清单逐项反馈 + 自动配置 / 重试失败项 + ASC 版本页链接）。
   function renderReleasePane(v) {
     const rel = relOf(v);
-    const pane = (body) => `<div class="bld-rel-pane" data-rel-ver="${esc(v.id)}">${renderPublishActions(v, rel)}${body}</div>`;
+    const pane = (body) => `<div class="bld-rel-pane" data-rel-ver="${esc(v.id)}">${renderStorefrontCard(v)}${renderPublishActions(v, rel)}${body}</div>`;
     if (!rel || rel.phase === 'loading') {
       return pane('<p class="muted" role="status">正在加载发布记录…</p>'); // 页签与版本选择仍可用，不以旧记录顶替
     }
@@ -2607,6 +2617,291 @@ const ATBBuild = (() => {
     }
     // REQ-20260929-002：发布不再执行推送 / 构建——确认后即更新版本计划状态（空闲说明同步）。
     return pane(`<p class="muted small">尚未发布。点击「发布」：先按检查规则检查，有不通过项会明确提示且不进入发布；全部通过并二次确认后，版本计划状态即更新为「已发布」（不推送远端、不构建官网仓库），发布时间取确认时点。${v.status !== 'merged' ? '当前版本未合并，请先完成合并入 main。' : ''}</p>`);
+  }
+
+  /* ---------- REQ-20260929-004 内测页签与发布页上架区域（App Store 目标） ---------- */
+
+  // 内测阶段进度行（构建 → 上传 → ASC 处理 → 内测）：已完成段打 ✓、当前段高亮。
+  const BETA_STAGES = [['build', '构建'], ['upload', '上传'], ['wait', 'ASC 处理'], ['test', '内测']];
+  function betaStageIndexOf(beta) {
+    if (!beta) return -1;
+    if (beta.status === 'testing' || beta.status === 'done') return 3;
+    if (beta.status === 'processing') return 2;
+    if (beta.status === 'pushing') return beta.stage === 'upload' ? 1 : 0;
+    return -1;
+  }
+
+  // 发布页上架区域卡片（仅目标为 App Store 时出现）：上架状态徽标（未上架 / 配置中 /
+  // 部分失败 / 待提审 / 已上线）、自动化配置项清单（逐项 ✓ / ✕ / 执行中）、「自动配置上架」
+  // 与「重试失败项」按钮、ASC 版本页链接（新窗口）；模拟运行显式标注 simulated；最终提审
+  // 由用户在 ASC 手动操作（本看板不调用提审接口）。
+  function renderStorefrontCard(v) {
+    const pf = pfOf(v);
+    const plan = pf?.plan;
+    if (!plan || plan.releaseTarget !== 'app-store') return '';
+    const sf = plan.storefront || { status: 'idle', statusLabel: '未上架', items: [] };
+    const running = sf.status === 'running';
+    const partial = sf.status === 'partial';
+    const busy = running || pf?.sfBusy;
+    const cls = (st) => (st === 'done' ? 'st-ok' : st === 'failed' ? 'st-fail' : st === 'running' ? 'st-run' : 'st-mute');
+    const mark = (st) => (st === 'done' ? '✓' : st === 'failed' ? '✕' : st === 'running' ? '…' : '○');
+    const items = (sf.items || []).map((it) => `<li class="bld-sf-item"><span class="st ${cls(it.state)}">${mark(it.state)}</span> <strong>${esc(it.label)}</strong>${it.detail ? `<span class="muted small">${esc(it.detail)}</span>` : ''}</li>`).join('');
+    return `<section class="bld-sf-card" data-sf-ver="${esc(v.id)}">
+      <h4>上架（App Store Connect）${sf.simulated ? ' <span class="st st-wait">simulated</span>' : ''}</h4>
+      <p class="small"><span class="st ${sf.status === 'released' ? 'st-ok' : partial ? 'st-fail' : running ? 'st-run' : 'st-mute'}">${esc(sf.statusLabel || '未上架')}</span>${sf.reviewStateLabel && sf.status !== 'released' ? ` <span class="muted small">当前 ASC 状态：${esc(sf.reviewStateLabel)}</span>` : ''}</p>
+      <ul class="bld-sf-items">${items}</ul>
+      <div class="dep-toolbar">
+        <button type="button" class="btn small primary" data-sf-run="${esc(v.id)}"${busy ? ' disabled' : ''}>${running ? '配置中…' : '自动配置上架'}</button>
+        ${partial ? `<button type="button" class="btn small" data-sf-run="${esc(v.id)}"${busy ? ' disabled' : ''}>重试失败项</button>` : ''}
+        ${sf.ascEntry ? `<a class="btn small quiet" href="${esc(sf.ascEntry)}" target="_blank" rel="noreferrer">ASC 版本页 ↗</a>` : ''}
+      </div>
+      <p class="muted small">自动执行 ASC 可自动化配置项（逐项反馈结果；重试只执行未完成项，不重复已成功操作）。最终「Submit for Review」提审由你在 ASC 手动操作，本看板不调用提审接口；上架成功（已上线）才能通过发布检查。</p>
+    </section>`;
+  }
+
+  // 内测页签（App Store 目标六步第五步）：内测任务卡（状态徽标 + 阶段进度 + 主按钮）+
+  // 版本信息表单（版本号默认发行版本号、What's New、同步到 ASC）+ ASC 链接区；「内测完成」
+  // 弹二次确认防误触。
+  function renderBetaPane(v) {
+    const pf = pfOf(v);
+    const wrap = (body) => `<div class="bld-beta-pane" data-beta-ver="${esc(v.id)}">${body}${renderBetaConfirm(v)}</div>`;
+    if (!pf || pf.phase === 'loading' || !pf.plan) {
+      return wrap('<p class="muted" role="status">正在读取内测记录…</p>');
+    }
+    if (pf.phase === 'error') {
+      return wrap(`<p class="rel-form-err" role="alert">内测记录读取失败：${esc(pf.error || '未知原因')}</p>
+        <p><button type="button" class="btn small" data-pf-retry>重试</button>
+          <span class="muted small">重试只重新读取记录，不执行任何内测操作。</span></p>`);
+    }
+    const plan = pf.plan;
+    if (plan.releaseTarget !== 'app-store') {
+      return wrap('<p class="muted">当前上架目标为「不涉及」：无内测任务（可在「设置 → 上架目标」切换为 App Store）。</p>');
+    }
+    const beta = plan.beta || { status: 'idle', statusLabel: '未开始', button: 'push' };
+    const form = pf.betaForm || {};
+    const verVal = form.version != null ? form.version : String(beta.version || plan.versionNumber || '');
+    const wnVal = form.whatsNew != null ? form.whatsNew : String(beta.whatsNew || '');
+    const done = beta.status === 'done';
+    const busy = pf.betaBusy;
+    const stageIdx = betaStageIndexOf(beta);
+    const stagesHtml = BETA_STAGES.map((s, i) => `<span class="bld-beta-stage${i === stageIdx ? ' active' : ''}${i < stageIdx ? ' done' : ''}">${i < stageIdx ? '✓ ' : ''}${s[1]}</span>`).join('<span class="muted" aria-hidden="true">→</span>');
+    let mainBtn;
+    if (beta.button === 'complete') {
+      mainBtn = `<button type="button" class="btn primary" data-beta-complete="${esc(v.id)}"${busy ? ' disabled' : ''}>内测完成</button>`;
+    } else if (beta.button === 'push') {
+      mainBtn = `<button type="button" class="btn primary" data-beta-push="${esc(v.id)}"${busy ? ' disabled' : ''}>${beta.status === 'failed' ? '重试推送' : '推送到 TestFlight'}</button>`;
+    } else {
+      mainBtn = `<button type="button" class="btn" disabled>${beta.status === 'processing' ? '等待 ASC 处理…' : beta.status === 'pushing' ? '推送中…' : '已完成'}</button>`;
+    }
+    const info = beta.infoSync;
+    const infoNote = info?.state === 'syncing' ? '<span class="muted small" role="status">同步中…</span>'
+      : info?.state === 'synced' ? '<span class="st st-ok small">✓ 已同步</span>'
+        : info?.state === 'failed' ? `<span class="rel-form-err small" role="alert">✕ ${esc(info.error)}（可重试）</span>` : '';
+    return wrap(`
+      <section class="bld-beta-card">
+        <h4>内测任务 <span class="st ${beta.status === 'testing' || done ? 'st-ok' : beta.status === 'failed' ? 'st-fail' : ['pushing', 'processing'].includes(beta.status) ? 'st-run' : 'st-mute'}">${esc(beta.statusLabel)}</span>${beta.simulated ? ' <span class="st st-wait">simulated</span>' : ''}</h4>
+        <p class="bld-beta-stages" aria-label="内测阶段进度">${stagesHtml}</p>
+        <div class="dep-toolbar">
+          ${mainBtn}
+          ${beta.error ? `<span class="rel-form-err small" role="alert">✕ ${esc(beta.error)}</span>` : ''}
+          ${done && beta.completedAt ? `<span class="muted small">完成于 ${esc(fmtTimeLocal(beta.completedAt))}（本地时间）</span>` : ''}
+        </div>
+        ${!done ? '' : '<p class="muted small">内测任务已结束（完成时点已记录）；「发布」步已随内测完成解锁。</p>'}
+      </section>
+      <section class="bld-beta-info">
+        <h4>版本信息（App Store Connect）</h4>
+        <label class="field">版本号（默认带入发行版本号，可编辑）
+          <input id="bldBetaVersion" value="${esc(verVal)}" placeholder="如 1.0.1"${done || busy ? ' disabled' : ''}></label>
+        <label class="field">What's New（本次更新说明，同步到 TestFlight）
+          <textarea id="bldBetaWhatsNew" rows="3" placeholder="本次版本的变化说明"${done || busy ? ' disabled' : ''}>${esc(wnVal)}</textarea></label>
+        <div class="dep-toolbar">
+          <button type="button" class="btn" data-beta-info="${esc(v.id)}"${done || busy ? ' disabled' : ''}>同步到 ASC</button>
+          ${infoNote}
+        </div>
+      </section>
+      <section class="bld-beta-links">
+        <h4>相关链接</h4>
+        <p><a href="${esc(beta.links?.ascEntry || 'https://appstoreconnect.apple.com')}" target="_blank" rel="noreferrer">App Store Connect 版本页 ↗</a>
+           · <a href="${esc(beta.links?.testFlight || 'https://appstoreconnect.apple.com')}" target="_blank" rel="noreferrer">TestFlight ↗</a></p>
+      </section>`);
+  }
+
+  // 「内测完成」二次确认弹窗（防误触）：说明完成后内测任务结束并记录时点。
+  function renderBetaConfirm(v) {
+    const pf = pfOf(v);
+    if (!pf?.betaConfirm) return '';
+    return `
+      <div class="rel-modal-wrap" id="bldBetaWrap" role="dialog" aria-label="内测完成确认">
+        <div class="rel-modal">
+          <h3>内测完成确认（${esc(v.id)}）</h3>
+          <div class="rel-modal-body">
+            <p>本版构建已处理为 VALID（内测中）。确认完成后内测任务结束并记录完成时点，「发布」步将解锁；完成后不可重复提交。</p>
+          </div>
+          <footer class="modal-foot">
+            <button type="button" class="btn" id="bldBetaCancel"${pf.betaBusy ? ' disabled' : ''}>取消</button>
+            <button type="button" class="btn primary" id="bldBetaConfirmGo"${pf.betaBusy ? ' disabled' : ''}>${pf.betaBusy ? '提交中…' : '确认完成'}</button>
+          </footer>
+        </div>
+      </div>`;
+  }
+
+  /* ----- REQ-20260929-004 内测 / 上架动作与轮询 ----- */
+
+  // 推送（或失败后重试推送）本版构建到 TestFlight：异步执行，进度经 publish-plan 轮询展示。
+  async function doBetaPush() {
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    if (blockPublished(v) || !pf || pf.betaBusy || !state.project || pf.phase !== 'ready') return;
+    const plan = pf.plan || {};
+    if (plan.releaseTarget !== 'app-store') { toast('✕ 上架目标为「不涉及」，无需内测', true); return; }
+    const view = $('#buildView');
+    const version = String(view?.querySelector('#bldBetaVersion')?.value ?? (plan.beta?.version || plan.versionNumber || '')).trim();
+    const whatsNew = String(view?.querySelector('#bldBetaWhatsNew')?.value ?? plan.beta?.whatsNew ?? '');
+    if (!version) { toast('✕ 请填写内测版本号（默认带入发行版本号）', true); return; }
+    pf.betaForm = { version, whatsNew };
+    pf.betaBusy = true;
+    render();
+    try {
+      const r = await fetch(`/api/build/version/beta/push?project=${encodeURIComponent(state.project)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: v.id, version, whatsNew }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `启动失败（${r.status}）`);
+      toast('✓ 内测推送已开始：阶段进度在本页轮询展示');
+      await ensurePublishPlan(true);
+      ensureBetaPoll();
+    } catch (e) {
+      toast(`✕ 内测推送启动失败：${e.message}`, true);
+    } finally {
+      pf.betaBusy = false;
+      if (state.pf === pf) render();
+    }
+  }
+
+  // 同步版本信息（版本号 / What's New）到 ASC：成功 / 失败就近反馈（role=alert）。
+  async function doBetaInfoSync() {
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    if (blockPublished(v) || !pf || pf.betaBusy || !state.project || pf.phase !== 'ready') return;
+    const plan = pf.plan || {};
+    const view = $('#buildView');
+    const version = String(view?.querySelector('#bldBetaVersion')?.value ?? (plan.beta?.version || plan.versionNumber || '')).trim();
+    const whatsNew = String(view?.querySelector('#bldBetaWhatsNew')?.value ?? '');
+    if (!version) { toast('✕ 请填写内测版本号', true); return; }
+    pf.betaForm = { version, whatsNew };
+    pf.betaBusy = true;
+    render();
+    try {
+      const r = await fetch(`/api/build/version/beta/info?project=${encodeURIComponent(state.project)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: v.id, version, whatsNew }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `同步失败（${r.status}）`);
+      const st = data.beta?.infoSync?.state;
+      toast(st === 'synced' ? '✓ 版本信息已同步到 ASC' : `✕ 同步失败：${data.beta?.infoSync?.error || '未知原因'}`, st !== 'synced');
+      await ensurePublishPlan(true);
+    } catch (e) {
+      toast(`✕ 版本信息同步失败：${e.message}`, true);
+    } finally {
+      pf.betaBusy = false;
+      if (state.pf === pf) render();
+    }
+  }
+
+  // 「内测完成」：二次确认后落账（服务端仅 testing 可完成；完成后按钮转完成态不可重复提交）。
+  async function doBetaComplete() {
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    if (blockPublished(v) || !pf || pf.betaBusy || !state.project) return;
+    pf.betaConfirm = true;
+    render();
+  }
+
+  async function submitBetaComplete() {
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    if (!pf || !pf.betaConfirm || pf.betaBusy || !state.project) return;
+    pf.betaBusy = true;
+    render();
+    try {
+      const r = await fetch(`/api/build/version/beta/complete?project=${encodeURIComponent(state.project)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: v.id }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `完成失败（${r.status}）`);
+      pf.betaConfirm = false;
+      toast('✓ 内测任务已完成：完成时点已记录，「发布」步已解锁');
+      await ensurePublishPlan(true);
+    } catch (e) {
+      toast(`✕ 内测完成失败：${e.message}`, true);
+    } finally {
+      pf.betaBusy = false;
+      if (state.pf === pf) render();
+    }
+  }
+
+  // 自动配置上架（含「重试失败项」——服务端只执行未完成项）。
+  async function doStorefrontRun() {
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    if (blockPublished(v) || !pf || pf.sfBusy || !state.project || pf.phase !== 'ready') return;
+    const plan = pf.plan || {};
+    if (plan.releaseTarget !== 'app-store') { toast('✕ 上架目标为「不涉及」，无需自动配置上架', true); return; }
+    pf.sfBusy = true;
+    render();
+    try {
+      const r = await fetch(`/api/build/version/storefront/run?project=${encodeURIComponent(state.project)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: v.id }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `执行失败（${r.status}）`);
+      const sf = data.storefront || {};
+      const failed = (sf.items || []).filter((x) => x.state === 'failed').length;
+      toast(failed ? `△ 上架自动化完成：${failed} 项失败（可「重试失败项」）` : '✓ 上架自动化配置完成', !!failed);
+      await ensurePublishPlan(true);
+    } catch (e) {
+      toast(`✕ 上架自动化执行失败：${e.message}`, true);
+    } finally {
+      pf.sfBusy = false;
+      if (state.pf === pf) render();
+    }
+  }
+
+  // 内测 / 上架轮询：推送中 / 等待处理 / 同步中 / 上架配置中每 5 秒静默刷新 publish-plan
+  //（不置 loading，直达状态落定）；离开发布相关步 / 切版本即停，返回由 render 自愈重启。
+  const BETA_POLL_MS = 5000;
+  function stopBetaPoll() {
+    if (state.betaPollTimer) { clearInterval(state.betaPollTimer); state.betaPollTimer = null; }
+  }
+  function betaPollActive(plan) {
+    return !!plan && (['pushing', 'processing'].includes(plan.beta?.status)
+      || plan.beta?.infoSync?.state === 'syncing'
+      || plan.storefront?.status === 'running');
+  }
+  function ensureBetaPoll() {
+    if (state.betaPollTimer || typeof setInterval !== 'function') return; // 测试沙箱无定时器：跳过
+    if (state.step !== 'beta' && state.step !== 'release') return;
+    const pf = state.pf;
+    if (!pf || pf.phase !== 'ready' || !betaPollActive(pf.plan)) return;
+    state.betaPollTimer = setInterval(() => { betaPollTick(); }, BETA_POLL_MS);
+  }
+  async function betaPollTick() {
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    if (!pf || !state.project || (state.step !== 'beta' && state.step !== 'release')) { stopBetaPoll(); return; }
+    try {
+      const r = await fetch(`/api/build/publish-plan?project=${encodeURIComponent(state.project)}&id=${encodeURIComponent(v.id)}`);
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) return; // 单轮失败静默，下轮再试
+      if (state.pf !== pf) { stopBetaPoll(); return; }
+      pf.plan = data;
+      if (!betaPollActive(data)) stopBetaPoll();
+      render();
+    } catch { /* 网络异常下轮再试 */ }
   }
 
   /* ---------- 分支浏览与同步 ---------- */
@@ -2699,8 +2994,9 @@ const ATBBuild = (() => {
   function snapshot() {
     // BUG-20260915-014：详情页签进快照（刷新后保留正确页签；运行选中不持久化，
     // 重进发布页签自动选最新一条，不混入其他版本记录——README「待确认」最低要求）；
-    // REQ-20260920-003：改为五步流程 step（仅认合法值；轮询句柄不进快照，重进自愈恢复）
-    const steps = ['plan', 'merge', 'docs', 'docmerge', 'release'];
+    // REQ-20260920-003：改为五步流程 step（仅认合法值；轮询句柄不进快照，重进自愈恢复）；
+    // REQ-20260929-004：合法值含 beta（内测，App Store 目标六步形态）。
+    const steps = STEP_KEYS_ALL;
     return { tab: state.tab, selVerId: state.selVerId, logBranch: state.logBranch, step: steps.includes(state.step) ? state.step : 'plan' };
   }
 
@@ -2717,8 +3013,9 @@ const ATBBuild = (() => {
     resetItemsList(); // REQ-20260915-003：恢复浏览位置视为重新选中版本，清空关联列表搜索回第一页
     state.rel = null; // BUG-20260915-014：恢复视为重新选中版本，发布数据按需重载
     state.pf = null;  // REQ-20260920-003：发布流程数据按需重载
-    // REQ-20260926-002：仅认新五步键；旧快照 link（关联条目与提交）归一为 plan（并入第一步）
-    state.step = ['plan', 'merge', 'docs', 'docmerge', 'release'].includes(snap.step)
+    // REQ-20260926-002：仅认新五步键；旧快照 link（关联条目与提交）归一为 plan（并入第一步）；
+    // REQ-20260929-004：合法值含 beta（内测，App Store 目标六步形态）。
+    state.step = STEP_KEYS_ALL.includes(snap.step)
       ? snap.step
       : (snap.step && LEGACY_STEP_KEY[snap.step]) || 'plan';
     state.logBranch = typeof snap.logBranch === 'string' ? snap.logBranch : null;
@@ -2906,7 +3203,11 @@ const ATBBuild = (() => {
   // 「关联条目与提交」并入第一步（link 键移除，快照恢复归一 link → plan）；最后一步「发布」
   //（REQ-20260929-002：收敛为「检查 → 二次确认 → 更新版本计划状态」，原推送远端 / 官网
   // 资料更新两动作区已删除）。
-  const STEP_LABEL = { plan: '选择条目与提交', merge: '挑选合并', docs: '文档与翻译', docmerge: '文档合并', release: '发布' };
+  // REQ-20260929-004 六步形态：上架目标为 App Store 时「内测」插在「文档合并」之后（步骤键
+  // 列表优先取服务端 plan.steps，未加载回退五步——renderStepNav / setStep / snapshot 同口径）。
+  const STEP_LABEL = { plan: '选择条目与提交', merge: '挑选合并', docs: '文档与翻译', docmerge: '文档合并', beta: '内测', release: '发布' };
+  const DEFAULT_STEP_KEYS = ['plan', 'merge', 'docs', 'docmerge', 'release'];
+  const STEP_KEYS_ALL = ['plan', 'merge', 'docs', 'docmerge', 'beta', 'release'];
   // 旧快照步骤键归一（link 步并入第一步）
   const LEGACY_STEP_KEY = { link: 'plan' };
   // REQ-20260921-008 文档流水线状态（与 publish-flow.DOCS_FLOW_LABEL 同口径的唯一前端事实源）：
@@ -3020,11 +3321,14 @@ const ATBBuild = (() => {
 
   function renderStepNav(v) {
     const pf = pfOf(v);
-    const steps = pf?.plan?.steps || null;
+    // REQ-20260929-004：步骤键优先取服务端装配（上架目标 App Store 时为六步含「内测」），
+    // 未加载（无 plan）回退五步；锁定页签置灰并带悬浮原因（title）。
+    const serverKeys = (pf?.plan?.steps || []).map((s) => s.key).filter((k) => STEP_KEYS_ALL.includes(k));
+    const keys = serverKeys.length ? serverKeys : DEFAULT_STEP_KEYS;
     return `
-        <nav class="rel-tabs bld-detail-tabs" role="tablist" aria-label="发布五步流程">
-          ${['plan', 'merge', 'docs', 'docmerge', 'release'].map((k) => {
-            const gate = steps?.find((s) => s.key === k) || null;
+        <nav class="rel-tabs bld-detail-tabs" role="tablist" aria-label="发布流程步骤">
+          ${keys.map((k) => {
+            const gate = (pf?.plan?.steps || []).find((s) => s.key === k) || null;
             // 步骤只改变浏览位置；执行门禁由各步动作保留，避免文档加载后导航突然失效。
             const locked = !!gate?.locked;
             return `<button type="button" class="rel-tab${state.step === k ? ' active' : ''}" data-step="${k}" role="tab" aria-selected="${state.step === k}"${locked ? ` title="${esc(gate.reason || '前置条件未满足')}"` : ''}>${STEP_LABEL[k]}</button>`;
@@ -4338,6 +4642,7 @@ ${langsField}
     if (state.step === 'docs') stepBody = renderDocsPane(v);
     else if (state.step === 'merge') stepBody = renderMergePane(v);
     else if (state.step === 'docmerge') stepBody = renderDocMergePane(v);
+    else if (state.step === 'beta') stepBody = renderBetaPane(v); // REQ-20260929-004：内测步（App Store 目标六步形态）
     else if (state.step === 'release') stepBody = renderReleasePane(v); // REQ-20260929-002：发布步收敛为发布动作区 + 结果面板（推送 / 官网动作区已删除）
     // REQ-20260926-002：第一步「选择条目与提交」= 概况（信息编辑 / AI 完善）+ 条目与提交关联
     //（原 link 步内容并入；同时展示条目、去重后的提交及关联）
@@ -4712,12 +5017,15 @@ ${langsField}
     // loading 态，重入 render 不再触发（无请求循环）
     if (state.tab === 'versions' && d?.isRepo) {
       const v0 = selVersion();
-      const needPf = v0 && ['docs', 'merge', 'release'].includes(state.step) && (!state.pf || state.pf.verId !== v0.id);
+      const needPf = v0 && ['docs', 'merge', 'beta', 'release'].includes(state.step) && (!state.pf || state.pf.verId !== v0.id);
       if (needPf) ensurePublishPlan();
       // BUG-20260928-012：正式发布步同时自愈加载产品发布数据与执行轮询（含恢复场景：
       // 进入时已有 running 运行则轮询至结果态）
       if (v0 && state.step === 'release' && (!state.rel || state.rel.verId !== v0.id)) ensureReleaseData();
       ensureReleasePoll();
+      // REQ-20260929-004：内测 / 上架轮询自愈（处于内测或发布步且推送 / 等待 / 同步 / 配置
+      // 进行中时启动；离开由 setStep 停止，返回自愈重启）
+      ensureBetaPoll();
       // REQ-20260921-008：AI 总结进度轮询自愈（处于文档编写步且未启动时启动；离开由 setStep / selectVersion 停止）
       if (v0 && state.step === 'docs' && !state.summaryTimer) startSummaryTimer();
     }
@@ -4742,6 +5050,7 @@ ${langsField}
     '[data-chk-edit]', '[data-chk-accept]', '[data-chk-reject]', '[data-chk-retry]', '[data-edit-save]', '[data-edit-keep]',
     '[data-edit-mode="edit"]', '[data-license-confirm]', '[data-license-skip]',
     '[data-rel-publish]', '[data-rel-retry-publish]', '#bldRelGo',
+    '[data-beta-push]', '[data-beta-complete]', '[data-beta-info]', '[data-sf-run]', '#bldBetaConfirmGo', '#bldBetaVersion', '#bldBetaWhatsNew',
   ].join(',');
   function controlVersion(el) {
     const card = el.closest?.('[data-ver-id]');
@@ -5023,6 +5332,36 @@ ${langsField}
     for (const el of view.querySelectorAll('[data-step]')) {
       el.addEventListener('click', () => setStep(el.dataset.step));
     }
+    // REQ-20260929-004 内测 / 上架动作：推送（含失败重试）→ doBetaPush；「内测完成」二次确认
+    // → doBetaComplete（弹窗确认 / 取消）；版本信息同步 → doBetaInfoSync；上架自动化（含重试
+    // 失败项）→ doStorefrontRun；表单输入即时回写草稿（重渲染不丢字）。
+    for (const el of view.querySelectorAll('[data-beta-push]')) {
+      el.addEventListener('click', () => doBetaPush());
+    }
+    for (const el of view.querySelectorAll('[data-beta-complete]')) {
+      el.addEventListener('click', () => doBetaComplete());
+    }
+    for (const el of view.querySelectorAll('[data-beta-info]')) {
+      el.addEventListener('click', () => doBetaInfoSync());
+    }
+    for (const el of view.querySelectorAll('[data-sf-run]')) {
+      el.addEventListener('click', () => doStorefrontRun());
+    }
+    q('#bldBetaCancel')?.addEventListener('click', () => {
+      const pf = state.pf;
+      if (pf?.betaConfirm && !pf.betaBusy) { pf.betaConfirm = false; render(); }
+    });
+    q('#bldBetaConfirmGo')?.addEventListener('click', () => submitBetaComplete());
+    q('#bldBetaVersion')?.addEventListener('input', (e) => {
+      const pf = state.pf;
+      if (!pf) return;
+      pf.betaForm = { ...(pf.betaForm || {}), version: e.target.value };
+    });
+    q('#bldBetaWhatsNew')?.addEventListener('input', (e) => {
+      const pf = state.pf;
+      if (!pf) return;
+      pf.betaForm = { ...(pf.betaForm || {}), whatsNew: e.target.value };
+    });
     for (const el of view.querySelectorAll('[data-pf-retry]')) {
       el.addEventListener('click', () => ensurePublishPlan(true));
     }
