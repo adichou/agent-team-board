@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20260929-004 界面演示 — Apple 应用内测与上架流程</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #dcdfe6; --text: #24292f; --muted: #6a737d;
+    --accent: #0969da; --accent-weak: #ddf4ff; --ok: #1a7f37; --ok-bg: #dafbe1;
+    --warn: #9a6700; --warn-bg: #fff8c5; --err: #cf222e; --err-bg: #ffebe9;
+    --disabled: #eaeef2; --radius: 8px;
+  }
+  [data-theme="dark"] {
+    --bg: #0d1117; --card: #161b22; --line: #30363d; --text: #e6edf3; --muted: #8b949e;
+    --accent: #4493f8; --accent-weak: #121d2f; --ok: #3fb950; --ok-bg: #143c22;
+    --warn: #d29922; --warn-bg: #3a2d00; --err: #f85149; --err-bg: #3d1418;
+    --disabled: #21262d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.6 -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--text); padding: 20px; }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  header.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 12.5px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+  .card h4 { margin: 0 0 10px; font-size: 15px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12.5px; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
+    border-radius: 6px; padding: 5px 14px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { opacity: .88; color: #fff; }
+  button:disabled { background: var(--disabled); color: var(--muted); cursor: not-allowed; border-color: var(--line); }
+  button.small { padding: 2px 10px; font-size: 12.5px; }
+  input[type="text"], textarea { font: inherit; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--card); color: var(--text); padding: 5px 10px; }
+  textarea { width: 100%; min-height: 56px; resize: vertical; }
+  label.radio { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; padding: 4px 10px;
+    border: 1px solid var(--line); border-radius: 999px; }
+  label.radio.on { border-color: var(--accent); background: var(--accent-weak); color: var(--accent); }
+  .chip { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); }
+  .chip.ok { color: var(--ok); background: var(--ok-bg); border-color: transparent; }
+  .chip.err { color: var(--err); background: var(--err-bg); border-color: transparent; }
+  .chip.warn { color: var(--warn); background: var(--warn-bg); border-color: transparent; }
+  .chip.info { color: var(--accent); background: var(--accent-weak); border-color: transparent; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; flex-wrap: wrap; }
+  .tab { border: none; background: none; border-radius: 6px 6px 0 0; padding: 6px 14px; color: var(--muted); }
+  .tab.active { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+  .tab.locked { opacity: .45; }
+  .steps-line { display: flex; gap: 6px; align-items: center; margin: 10px 0 2px; flex-wrap: wrap; }
+  .steps-line .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--disabled); }
+  .steps-line .dot.on { background: var(--ok); }
+  .steps-line .dot.doing { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
+  .list { list-style: none; padding: 0; margin: 8px 0; }
+  .list li { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+  .list li:last-child { border-bottom: none; }
+  .field { margin: 8px 0; }
+  .field .t { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 3px; }
+  .banner { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+  .banner.err { border-color: var(--err); background: var(--err-bg); color: var(--err); }
+  .banner.ok { border-color: var(--ok); background: var(--ok-bg); color: var(--ok); }
+  .banner.info { border-color: var(--accent); background: var(--accent-weak); color: var(--accent); }
+  .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none;
+    align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+  .modal-mask.show { display: flex; }
+  .modal { background: var(--card); color: var(--text); border-radius: 10px; max-width: 560px; width: 100%;
+    padding: 18px; max-height: 84vh; overflow: auto; }
+  .modal h3 { margin: 0 0 10px; font-size: 16px; }
+  .modal .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 24px; z-index: 60;
+    background: var(--card); border: 1px solid var(--line); color: var(--text); border-radius: 8px;
+    padding: 8px 16px; box-shadow: 0 4px 16px rgba(0,0,0,.18); display: none; }
+  .skeleton { border-radius: 6px; background: linear-gradient(90deg, var(--disabled) 25%, var(--line) 50%, var(--disabled) 75%);
+    background-size: 200% 100%; animation: sweep 1s infinite linear; height: 14px; margin: 8px 0; }
+  @keyframes sweep { to { background-position: -200% 0; } }
+  .area { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 12px; }
+  .area h5 { margin: 0 0 8px; font-size: 13.5px; color: var(--muted); font-weight: 600; }
+  .ghost-note { border: 1px dashed var(--line); border-radius: var(--radius); padding: 14px; color: var(--muted); text-align: center; }
+  a { color: var(--accent); }
+  .spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid var(--line);
+    border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .sim-tag { font-size: 11px; color: var(--warn); border: 1px solid var(--warn); border-radius: 4px; padding: 0 5px; margin-left: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>REQ-20260929-004 界面演示 — Apple 系应用的内测与上架流程</h1>
+      <div class="sub">模拟「设置 → 上架目标」「版本计划详情（内测页签）」「发布页签（上架区域 + 发布检查）」。所有数据均为本地模拟，不访问网络。</div>
+    </div>
+    <button id="themeBtn" class="small" title="切换深浅色">🌗 深浅色</button>
+  </header>
+
+  <!-- 模拟：设置界面 · 上架目标分区 -->
+  <section class="card" aria-label="设置界面 上架目标分区">
+    <h4>设置 · 上架目标 <span class="muted small">（当前项目）</span></h4>
+    <div class="row">
+      <label class="radio" id="optAppStore"><input type="radio" name="target" value="appstore"> App Store</label>
+      <label class="radio" id="optNone"><input type="radio" name="target" value="none"> 不涉及</label>
+      <button class="primary" id="settingsSave">保存</button>
+      <span class="small" id="settingsStatus" role="status"></span>
+    </div>
+    <p class="muted small" style="margin:8px 0 0">「App Store」：版本计划在「文档合并」后出现「内测」页签，发布页签出现上架区域，发布检查增加 ASC 上架检测；「不涉及」：保持现有五步，与现状完全一致。默认「不涉及」。</p>
+    <p class="small" id="ascCredHint" style="margin:6px 0 0"></p>
+  </section>
+
+  <!-- 模拟：版本计划详情 -->
+  <section class="card" aria-label="版本计划详情">
+    <div class="row" style="justify-content:space-between">
+      <h4 style="margin:0">版本计划 V1.2.0 <span class="chip info" id="verStatus">未发布</span></h4>
+      <span class="small muted">演示辅助：</span>
+    </div>
+    <div class="banner info small" style="margin-top:10px">
+      演示辅助开关（真实产品不存在，仅用于演示门禁与状态流转）：
+      <label style="margin-left:8px"><input type="checkbox" id="simDocMerge"> 「文档合并」已完成</label>
+      <label style="margin-left:8px"><input type="checkbox" id="simAscLive"> ASC 已上架（已上线 / Ready for Sale）</label>
+      <label style="margin-left:8px"><input type="checkbox" id="simStoreFail"> 上架自动化第 4 项模拟失败</label>
+    </div>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="发布流程步骤"></nav>
+    <div id="tabBody" aria-live="polite"></div>
+  </section>
+
+  <p class="muted small">对应条目文档：<a href="./README.md">README.md</a>（界面布局 / 交互行为 / 状态反馈三节为文字规范，本页为其可交互演示）。</p>
+</div>
+
+<!-- 弹窗 -->
+<div class="modal-mask" id="modalMask">
+  <div class="modal" role="dialog" aria-modal="true" id="modalBox"></div>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+'use strict';
+/* ================= 演示状态（全部本地模拟，simplified） ================= */
+var S = {
+  target: 'none',          // 已保存的上架目标：none | appstore
+  draftTarget: 'none',     // 单选草稿
+  settingsPhase: 'idle',   // idle | saving | saved | error
+  docMerged: false,        // 演示：文档合并完成
+  ascLive: false,          // 演示：ASC 已上线
+  simStoreFail: false,     // 演示：上架自动化第 4 项失败
+  tab: 'plan',
+  loading: false,
+  beta: { phase: 'idle', doneAt: null, err: '' }, // idle|building|uploading|waiting|failed|testing|done
+  info: { version: '1.2.0', whatsNew: '', sync: 'idle' }, // sync: idle|syncing|ok|error
+  store: { phase: 'idle', items: [], err: '' },   // phase: idle|running|partial|done
+  released: false,
+  releaseFlow: null        // { phase: 'checking'|'confirm'|'faillist'|'done', checks: [] }
+};
+
+var STEPS = [
+  { key: 'plan', label: '选择条目与提交' },
+  { key: 'merge', label: '挑选合并' },
+  { key: 'docs', label: '文档与翻译' },
+  { key: 'docmerge', label: '文档合并' },
+  { key: 'beta', label: '内测' },
+  { key: 'release', label: '发布' }
+];
+var STORE_ITEMS = ['版本创建与版本信息（What’s New 等）', 'App 隐私信息', '加密合规声明（出口合规）', '构建关联（选择已上传构建）', '定价与可用性'];
+var $ = function (s) { return document.querySelector(s); };
+var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+
+function toast(msg) {
+  var t = $('#toast'); t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toast._h); toast._h = setTimeout(function () { t.style.display = 'none'; }, 2600);
+}
+
+/* ================= 门禁求值（与 README 口径一致） ================= */
+function betaGate() { // 内测页签门禁：仅目标为 App Store 时存在
+  if (S.target !== 'appstore') return null;
+  if (!S.docMerged) return { locked: true, reason: '发布文档合并入 main 完成后才能内测（先完成「文档合并」）' };
+  return { locked: false, reason: '' };
+}
+function releaseGate() {
+  if (S.tabLockBase()) return { locked: true, reason: '挑选合并完成后才能发布（先完成「挑选合并」与「文档合并」）' };
+  if (S.target === 'appstore' && S.beta.phase !== 'done') return { locked: true, reason: '上架目标为 App Store：请先在「内测」页签完成内测任务' };
+  return { locked: false, reason: '' };
+}
+S.tabLockBase = function () { return !S.docMerged; }; // 演示简化：以「文档合并已完成」代表前四步就绪
+
+/* ================= 渲染 ================= */
+function renderTabs() {
+  var html = '';
+  STEPS.forEach(function (s) {
+    if (s.key === 'beta' && S.target !== 'appstore') return; // 目标「不涉及」：五步，无内测页签
+    var gate = null, locked = false, title = '';
+    if (s.key === 'beta') { gate = betaGate(); locked = gate.locked; title = gate.reason; }
+    if (s.key === 'release') { var g = releaseGate(); locked = S.released ? false : g.locked; title = g.reason; }
+    html += '<button class="tab' + (S.tab === s.key ? ' active' : '') + (locked ? ' locked' : '') +
+      '" data-tab="' + s.key + '"' + (locked ? ' title="' + title + '"' : '') + '>' + s.label +
+      (locked ? ' 🔒' : '') + '</button>';
+  });
+  $('#tabs').innerHTML = html;
+  Array.prototype.forEach.call($('#tabs').querySelectorAll('.tab'), function (b) {
+    b.addEventListener('click', function () {
+      var key = b.getAttribute('data-tab');
+      var locked = b.classList.contains('locked');
+      if (locked) { toast('页签已锁定：' + (b.getAttribute('title') || '前置条件未满足')); return; }
+      switchTab(key);
+    });
+  });
+}
+
+function switchTab(key) {
+  S.tab = key; S.loading = true; renderTabs(); renderBody();
+  setTimeout(function () { S.loading = false; renderBody(); }, 420); // 演示加载态
+}
+
+function renderBody() {
+  var el = $('#tabBody');
+  if (S.loading) {
+    el.innerHTML = '<div class="skeleton" style="width:46%"></div><div class="skeleton" style="width:88%"></div><div class="skeleton" style="width:72%"></div><p class="muted small">正在读取…</p>';
+    return;
+  }
+  if (S.tab === 'plan' || S.tab === 'merge' || S.tab === 'docs') {
+    el.innerHTML = '<div class="ghost-note">「' + stepLabel(S.tab) + '」非本条目改动范围，演示略（保持现状）。<br>请勾选上方演示开关「文档合并已完成」解锁后续步骤。</div>';
+  } else if (S.tab === 'docmerge') {
+    el.innerHTML = '<div class="ghost-note">' + (S.docMerged
+      ? '✓ 文档合并已完成：审核通过的发布文档已单独提交并合入 main（合入事实已记录）。目标为 App Store 时，下一步进入「内测」。'
+      : '文档合并尚未完成：所需文档审核通过并最新提交后才能合并入 main。') + '</div>';
+  } else if (S.tab === 'beta') {
+    renderBeta(el);
+  } else if (S.tab === 'release') {
+    renderRelease(el);
+  }
+}
+function stepLabel(key) {
+  for (var i = 0; i < STEPS.length; i++) if (STEPS[i].key === key) return STEPS[i].label;
+  return key;
+}
+
+/* ---------- 内测页签 ---------- */
+function betaChip() {
+  var p = S.beta.phase;
+  var map = {
+    idle:    ['未开始', ''],
+    building:['推送中 · 构建', 'info'],
+    uploading:['推送中 · 上传', 'info'],
+    waiting: ['等待 ASC 处理', 'info'],
+    failed:  ['失败', 'err'],
+    testing: ['内测中', 'ok'],
+    done:    ['已完成', 'ok']
+  };
+  var m = map[p];
+  return '<span class="chip ' + m[1] + '">' + m[0] + '</span>';
+}
+function betaStageDots() {
+  // 阶段：构建 → 上传 → ASC 处理 → 内测
+  var p = S.beta.phase;
+  var idx = { idle: -1, building: 0, uploading: 1, waiting: 2, failed: -1, testing: 3, done: 4 }[p];
+  var names = ['构建', '上传', 'ASC 处理', '内测'];
+  return '<div class="steps-line">' + names.map(function (n, i) {
+    var cls = i < idx ? 'on' : (i === idx ? 'doing' : '');
+    return '<span class="dot ' + cls + '"></span><span class="small ' + (i <= idx ? '' : 'muted') + '">' + n + '</span>';
+  }).join('') + '</div>';
+}
+function renderBeta(el) {
+  var gate = betaGate();
+  var b = S.beta;
+  var mainBtn = '';
+  if (['idle', 'failed'].indexOf(b.phase) >= 0) {
+    mainBtn = '<button class="primary" id="betaPush">推送到 TestFlight（推送版本到 ASC）</button>';
+  } else if (b.phase === 'testing') {
+    mainBtn = '<button class="primary" id="betaDone">内测完成</button>';
+  } else if (['building', 'uploading', 'waiting'].indexOf(b.phase) >= 0) {
+    mainBtn = '<button class="primary" disabled><span class="spinner"></span> 推送中…</button>';
+  } else if (b.phase === 'done') {
+    mainBtn = '<button disabled>内测已完成</button> <span class="muted small">完成于 ' + (b.doneAt || '') + '（本地时间）</span>';
+  }
+  var syncBtn = '';
+  if (S.info.sync === 'idle') syncBtn = '<button id="infoSync">同步到 ASC</button>';
+  else if (S.info.sync === 'syncing') syncBtn = '<button disabled><span class="spinner"></span> 同步中…</button>';
+  else if (S.info.sync === 'ok') syncBtn = '<span class="chip ok">✓ 已同步</span> <button class="small" id="infoSync">重新同步</button>';
+  else syncBtn = '<span class="chip err">同步失败</span> <button class="small" id="infoSync">重试</button>';
+
+  el.innerHTML =
+    (gate.locked
+      ? '<div class="ghost-note">🔒 内测页签已锁定：' + gate.reason + '</div>'
+      : '<div class="area"><h5>内测任务（App Store Connect · TestFlight）' + (b.phase !== 'idle' ? '<span class="sim-tag">simulated</span>' : '') + '</h5>' +
+        '<div class="row" style="justify-content:space-between"><div>' + betaChip() + '</div><div>' + mainBtn + '</div></div>' +
+        betaStageDots() +
+        (b.phase === 'failed' ? '<div class="banner err" role="alert">✕ 推送失败：' + (b.err || '未知原因') + '（重试只执行未完成阶段，不重复上传已有构建）</div>' : '') +
+        (b.phase === 'waiting' ? '<div class="banner info">已上传，等待 ASC 处理（VALID / INVALID）…</div>' : '') +
+        (b.phase === 'testing' ? '<div class="banner ok">✓ ASC 处理结果：VALID，构建可用于内测。</div>' : '') +
+        (b.phase === 'done' ? '<div class="banner ok">✓ 内测任务已结束：由用户点击「内测完成」收口，「发布」步已解锁（上架目标 App Store）。</div>' : '') +
+        '</div>') +
+    '<div class="area"><h5>版本信息（填写并同步到 ASC）</h5>' +
+    '<div class="field"><span class="t">版本号（默认带入发行版本号）</span><input type="text" id="infoVersion" value="' + S.info.version + '"' + (S.info.sync === 'syncing' ? ' disabled' : '') + '></div>' +
+    '<div class="field"><span class="t">What’s New（本版更新说明，zh-Hans；其余 locale 字段清单开发阶段依 skill 定稿）</span>' +
+    '<textarea id="infoWhatsNew" placeholder="例如：新增发布模块内测与上架流程支持…"' + (S.info.sync === 'syncing' ? ' disabled' : '') + '>' + S.info.whatsNew + '</textarea></div>' +
+    '<div class="row">' + syncBtn + '<span class="small muted" id="syncStatus"></span></div></div>' +
+    '<div class="area"><h5>ASC 相关链接</h5>' +
+    '<p class="small"><a href="https://appstoreconnect.apple.com/apps" target="_blank" rel="noopener">App Store Connect · 版本页（TestFlight）</a> · <a href="https://appstoreconnect.apple.com/apps" target="_blank" rel="noopener">TestFlight 构建页</a><br>' +
+    '<span class="muted">凭据沿用 ~/.appstoreconnect/config.json，密钥内容不出现在界面与日志。</span></p></div>';
+
+  var push = el.querySelector('#betaPush');
+  if (push) push.addEventListener('click', betaPush);
+  var done = el.querySelector('#betaDone');
+  if (done) done.addEventListener('click', confirmBetaDone);
+  var sync = el.querySelector('#infoSync');
+  if (sync) sync.addEventListener('click', infoSync);
+  var iv = el.querySelector('#infoVersion'); if (iv) iv.addEventListener('input', function (e) { S.info.version = e.target.value; });
+  var iw = el.querySelector('#infoWhatsNew'); if (iw) iw.addEventListener('input', function (e) { S.info.whatsNew = e.target.value; });
+}
+
+async function betaPush() {
+  S.beta.phase = 'building'; S.beta.err = ''; renderBeta($('#tabBody'));
+  await sleep(900);
+  S.beta.phase = 'uploading'; renderBeta($('#tabBody'));
+  await sleep(1100);
+  S.beta.phase = 'waiting'; renderBeta($('#tabBody'));
+  await sleep(1200);
+  // 演示：版本号缺失时失败
+  if (!S.info.version.trim()) {
+    S.beta.phase = 'failed'; S.beta.err = '版本号为空：请先填写版本信息再推送';
+    renderBeta($('#tabBody')); toast('✕ 推送失败（失败原因见内测任务卡）'); return;
+  }
+  S.beta.phase = 'testing'; renderBeta($('#tabBody'));
+  toast('✓ 推送成功：ASC 处理结果 VALID，可开始内测');
+}
+async function infoSync() {
+  S.info.sync = 'syncing'; renderBeta($('#tabBody'));
+  await sleep(900);
+  S.info.sync = 'ok'; renderBeta($('#tabBody'));
+  toast('✓ 版本信息已同步到 ASC');
+}
+
+/* ---------- 发布页签（上架区域 + 发布直线流程） ---------- */
+function storeChip() {
+  var st = S.store;
+  if (!S.ascLive && st.phase !== 'done') {
+    if (st.phase === 'partial') return '<span class="chip err">部分失败</span>';
+    if (st.phase === 'running') return '<span class="chip info">配置中…</span>';
+    if (st.phase === 'done') return '<span class="chip warn">已配置 · 待上架</span>';
+    return '<span class="chip">未上架</span>';
+  }
+  return '<span class="chip ok">✓ 已上线（Ready for Sale）</span>';
+}
+function renderRelease(el) {
+  var hasStore = S.target === 'appstore';
+  var gate = releaseGate();
+  var st = S.store;
+  var storeArea = '';
+  if (hasStore) {
+    var items = STORE_ITEMS.map(function (name, i) {
+      var it = st.items[i] || { status: 'pending' };
+      var mark = it.status === 'ok' ? '✓' : it.status === 'running' ? '<span class="spinner"></span>' : it.status === 'fail' ? '✕' : '·';
+      return '<li><span>' + mark + '</span><span>' + name + (it.status === 'fail' ? ' <span class="small" style="color:var(--err)">（执行失败：API 超时）</span>' : '') + '</span></li>';
+    }).join('');
+    var btns = '';
+    if (st.phase === 'idle' || st.phase === 'partial') {
+      btns = '<button class="primary" id="storeRun">' + (st.phase === 'partial' ? '重试失败项' : '自动配置上架') + '</button>';
+    } else if (st.phase === 'running') {
+      btns = '<button class="primary" disabled><span class="spinner"></span> 执行中…</button>';
+    }
+    storeArea = '<div class="area"><h5>上架（App Store Connect）' + (st.phase !== 'idle' ? '<span class="sim-tag">simulated</span>' : '') + '</h5>' +
+      '<div class="row" style="justify-content:space-between"><div>' + storeChip() + '</div><div>' + btns + '</div></div>' +
+      '<ul class="list">' + items + '</ul>' +
+      '<p class="small muted">按 app-store-release skill 流程划分，把 ASC API 可自动化的配置自动执行，逐项反馈；失败项可重试（只重试失败项）。模拟适配器运行显式标注 simulated。' +
+      '最终提审默认沿用现有边界（用户在 ASC 手动 Submit for Review，模块不调用最终提审接口）——待人工确认。<br>' +
+      '<a href="https://appstoreconnect.apple.com/apps" target="_blank" rel="noopener">ASC 版本页链接</a></p></div>';
+  }
+  var actionHtml;
+  if (S.released) {
+    actionHtml = '<div class="banner ok">✓ 发布成功（v1.2.0' + (hasStore ? ' · ASC 已上线' : '') + '）</div>' +
+      '<p class="small muted">发布时间：' + (S.releasedAt || '') + '（本地时间）。版本计划已锁定：关联条目与提交 / 合并入 main / 文档合并' + (hasStore ? ' / 内测记录' : '') + ' 不可再调整，如需调整请新建版本。</p>';
+  } else {
+    var reason = gate.locked ? gate.reason : '';
+    actionHtml = '<p><button class="primary" id="btnPublish"' + (reason ? ' disabled' : '') + '>发布</button>' +
+      (reason ? ' <span class="muted small">' + reason + '</span>' : '') + '</p>' +
+      '<p class="muted small">点击「发布」：先按检查规则检查' + (hasStore ? '（含 ASC 上架状态检测）' : '') + '，有不通过项会明确提示且不进入发布；全部通过并二次确认后，版本计划状态更新为「已发布」。</p>';
+  }
+  el.innerHTML = storeArea + '<div class="area"><h5>发布</h5>' + actionHtml + '</div>';
+  var run = el.querySelector('#storeRun');
+  if (run) run.addEventListener('click', storeRunFn);
+  var pub = el.querySelector('#btnPublish');
+  if (pub) pub.addEventListener('click', publishCheck);
+}
+async function storeRunFn() {
+  var st = S.store; st.phase = 'running';
+  if (!st.items.length) st.items = STORE_ITEMS.map(function () { return { status: 'pending' }; });
+  for (var i = 0; i < STORE_ITEMS.length; i++) {
+    if (st.items[i].status === 'ok') continue; // 只执行未完成项
+    st.items[i].status = 'running'; renderRelease($('#tabBody'));
+    await sleep(750);
+    st.items[i].status = (S.simStoreFail && i === 3) ? 'fail' : 'ok';
+    renderRelease($('#tabBody'));
+  }
+  var hasFail = st.items.some(function (x) { return x.status === 'fail'; });
+  st.phase = hasFail ? 'partial' : 'done';
+  renderRelease($('#tabBody'));
+  toast(hasFail ? '✕ 上架自动化部分失败：可点击「重试失败项」' : '✓ 上架自动化配置完成（等待提审 / 审核，状态以 ASC 为准）');
+}
+
+/* ---------- 发布直线流程：检查 → 二次确认 → 完成 ---------- */
+function buildChecks() {
+  var checks = [
+    { label: '发布文档', ok: S.docMerged, detail: S.docMerged ? '' : '发布文档尚未合并入 main（演示：勾选「文档合并已完成」）' },
+    { label: '挑选条目', ok: true, detail: '' },
+    { label: '已完成未挑选条目', ok: true, advisory: true, detail: '存在 1 个已完成但未纳入任何版本计划的条目（不阻塞本次发布，可考虑纳入后续版本）' }
+  ];
+  if (S.target === 'appstore') {
+    checks.push({
+      label: 'ASC 上架状态',
+      ok: S.ascLive,
+      detail: S.ascLive ? '已上线（Ready for Sale）' : '当前状态：' + (S.store.phase === 'done' ? '已配置 · 审核中' : '未上架') + '——请先在上方「上架」区域完成自动配置并在 ASC 完成提审，待版本上线后重试（演示：可勾选「ASC 已上架」）'
+    });
+  }
+  return checks;
+}
+function checksHtml(checks) {
+  return '<ul class="list">' + checks.map(function (c) {
+    var cls = !c.ok ? ' style="color:var(--err)"' : '';
+    var mark = c.ok ? (c.advisory ? '△' : '✓') : '✕';
+    return '<li' + cls + '><span>' + mark + '</span><span><strong>' + c.label + '</strong>' + (c.detail ? ' <span class="muted small">' + c.detail + '</span>' : '') + '</span></li>';
+  }).join('') + '</ul>';
+}
+function openModal(html) { $('#modalBox').innerHTML = html; $('#modalMask').classList.add('show'); }
+function closeModal() { $('#modalMask').classList.remove('show'); }
+async function publishCheck() {
+  S.releaseFlow = { phase: 'checking', checks: [] };
+  openModal('<h3>发布前检查</h3><div class="modal-body"><p class="muted"><span class="spinner"></span> 正在按检查规则检查…</p></div>');
+  await sleep(1100);
+  var checks = buildChecks();
+  var allOk = checks.every(function (c) { return c.ok; });
+  if (!allOk) {
+    S.releaseFlow = { phase: 'faillist', checks: checks };
+    openModal('<h3>检查未通过</h3>' + checksHtml(checks) +
+      '<p class="small">存在不通过项，本次不进入发布；请处理后重新点击「发布」。</p>' +
+      '<div class="foot"><button id="mBack">返回</button></div>');
+    $('#mBack').addEventListener('click', closeModal);
+    return;
+  }
+  S.releaseFlow = { phase: 'confirm', checks: checks };
+  var steps = ['将版本计划 V1.2.0 状态更新为「已发布」（v1.2.0；发布时间取确认时点，不推送远端、不构建官网仓库）'];
+  if (S.target === 'appstore') steps.push('上架信息随版本计划归档：ASC 上架状态 = 已上线（Ready for Sale）');
+  openModal('<h3>发布二次确认（V1.2.0）</h3>' + checksHtml(checks) +
+    '<p>检查已全部通过。即将发布版本 v1.2.0。</p>' +
+    '<div class="banner info small"><strong>发布计划</strong><ol style="margin:4px 0 0 18px">' + steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol></div>' +
+    '<div class="foot"><button id="mCancel">取消</button><button class="primary" id="mGo">确认发布</button></div>');
+  $('#mCancel').addEventListener('click', closeModal);
+  $('#mGo').addEventListener('click', async function () {
+    closeModal();
+    toast('发布中…');
+    await sleep(1000);
+    S.released = true;
+    S.releasedAt = new Date().toLocaleString('zh-CN', { hour12: false });
+    var vs = $('#verStatus'); if (vs) { vs.textContent = '已发布'; vs.className = 'chip ok'; }
+    renderTabs(); renderBody();
+    toast('✓ 发布成功：版本计划已标记为「已发布」并锁定');
+  });
+}
+
+/* ---------- 设置分区 ---------- */
+function renderSettings() {
+  $('#optAppStore').classList.toggle('on', S.draftTarget === 'appstore');
+  $('#optNone').classList.toggle('on', S.draftTarget === 'none');
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="target"]'), function (r) {
+    r.checked = (r.value === S.draftTarget);
+  });
+  var st = $('#settingsStatus');
+  if (S.settingsPhase === 'saving') st.textContent = '保存中…';
+  else if (S.settingsPhase === 'saved') st.textContent = '已保存';
+  else if (S.settingsPhase === 'error') st.textContent = '保存失败：演示模拟错误（可重试）';
+  $('#ascCredHint').innerHTML = S.target === 'appstore'
+    ? '<span class="chip warn">ASC 凭据已检测</span> <span class="muted">沿用 ~/.appstoreconnect/config.json（key id / issuer id / 私钥路径），密钥内容不落盘、不进日志（演示环境为模拟提示）。</span>'
+    : '';
+}
+$('#settingsSave').addEventListener('click', async function () {
+  S.settingsPhase = 'saving'; renderSettings();
+  await sleep(600);
+  var changed = S.draftTarget !== S.target;
+  S.target = S.draftTarget; S.settingsPhase = 'saved'; renderSettings();
+  toast(changed ? '✓ 已保存上架目标：' + (S.target === 'appstore' ? 'App Store（内测页签与上架区域已出现）' : '不涉及（恢复五步流程）') : '✓ 已保存（未变更）');
+  if (changed) {
+    // 切换目标后：回到合法页签并复位相关演示状态
+    S.tab = 'plan'; S.beta = { phase: 'idle', doneAt: null, err: '' };
+    S.store = { phase: 'idle', items: [], err: '' };
+    S.releaseFlow = null;
+  }
+  renderTabs(); switchTab(S.tab);
+});
+
+/* ---------- 演示辅助开关 ---------- */
+$('#simDocMerge').addEventListener('change', function (e) {
+  S.docMerged = e.target.checked;
+  if (!S.docMerged && (S.tab === 'beta' || S.tab === 'release')) S.tab = 'docmerge';
+  renderTabs(); switchTab(S.tab);
+  toast(S.docMerged ? '已模拟「文档合并」完成：内测 / 发布页签解锁' : '已模拟「文档合并」未完成：后续页签锁定');
+});
+$('#simAscLive').addEventListener('change', function (e) {
+  S.ascLive = e.target.checked;
+  if (S.tab === 'release') renderRelease($('#tabBody'));
+  toast(S.ascLive ? '已模拟 ASC 上线（Ready for Sale）：上架检测可通过' : '已模拟 ASC 未上线：上架检测将阻塞发布');
+});
+$('#simStoreFail').addEventListener('change', function (e) {
+  S.simStoreFail = e.target.checked;
+  toast(S.simStoreFail ? '上架自动化第 4 项（构建关联）将模拟失败' : '上架自动化不再模拟失败');
+});
+
+/* ---------- 主题切换 ---------- */
+$('#themeBtn').addEventListener('click', function () {
+  var cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', cur);
+});
+
+/* ---------- 弹窗：内测完成二次确认 ---------- */
+function confirmBetaDone() {
+  openModal('<h3>结束内测任务？</h3><p>确认后内测任务将标记为「已完成」（记录完成时点），本版本进入发布阶段（上架目标 App Store）。</p>' +
+    '<div class="foot"><button id="mCancel">取消</button><button class="primary" id="mGo">确认完成内测</button></div>');
+  $('#mCancel').addEventListener('click', closeModal);
+  $('#mGo').addEventListener('click', function () {
+    closeModal();
+    S.beta.phase = 'done'; S.beta.doneAt = new Date().toLocaleString('zh-CN', { hour12: false });
+    renderBeta($('#tabBody')); renderTabs();
+    toast('✓ 内测任务已完成：「发布」页签已解锁');
+  });
+}
+$('#modalMask').addEventListener('click', function (e) { if (e.target === e.currentTarget) closeModal(); });
+
+/* ---------- 初始化 ---------- */
+Array.prototype.forEach.call(document.querySelectorAll('input[name="target"]'), function (r) {
+  r.addEventListener('change', function () {
+    S.draftTarget = r.value; S.settingsPhase = 'idle';
+    $('#settingsStatus').textContent = '有未保存的更改';
+    renderSettings();
+  });
+});
+renderSettings(); renderTabs(); switchTab('plan');
+</script>
+</body>
+</html>
