@@ -4,13 +4,16 @@
 
 ## 引入来源（源单）
 
-本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
-
-- 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
-- 引入来源：未定位（排查过程：…）
-- （登记时暂空：尚未排查）
+- 引入来源：REQ-20260930-003（经 `atb show` 核验存在）——引入「What's New 自动取 CHANGELOG 同步」：构建 VALID 后 `syncWhatsNewFromChangelog` 以 fire-and-forget 方式执行且仅执行一次，失败只落账 `infoSync.state=failed`，无重试（scripts/lib/beta-flow.mjs runBetaPush / syncWhatsNewFromChangelog）。
+- 引入来源：BUG-20260930-008（经 `atb show` 核验存在）——删除内测页 What's New 展示区与手动「同步到 ASC」按钮后，`infoSync` 失败状态在前端无任何展示，原先的失败可见性与手动重试入口一并消失（scripts/web/build.js 展示区整体删除；服务端 `POST /api/build/version/beta/info` 重试通路仍在，scripts/server.mjs）。
 
 ## 根因分析
+
+1. **时序窗口**：`runBetaPush` 在 `queryBetaProcessing` 首次返回 VALID 时立刻触发 `syncWhatsNewFromChangelog`（beta-flow.mjs:412，void fire-and-forget）。此刻 ASC 侧构建的 `betaBuildDetails` 明细资源可能尚未创建（实测 cam-media-man BLD-20260930-001：构建 1790731970 于 2026-09-30T08:36 同步，报「构建无 TestFlight 明细资源（稍后重试）」，即 updateBetaInfo 中 `bd.relationships?.betaBuildDetails?.data` 为空，beta-flow.mjs:871）。
+2. **一次性执行无重试**：同步失败后没有任何后续重试机制（无定时重试、无下次轮询兜底），失败即终态。
+3. **失败不可见、无人工补救入口**：BUG-20260930-008 删除展示区与手动同步按钮后，前端仅在 `betaPollActive` 里用 `infoSync.state === 'syncing'` 决定是否续轮询（build.js:3030），failed/missing 状态无任何展示；用户无从得知失败，只能直接在 ASC 手工填写。
+
+三条叠加：写入落在时序窗口内失败 → 不重试 → 无人看见也无法触发补写，ASC「测试内容」最终留空。另注意 What to Test 为按构建字段，重新上传（REQ-20260930-004）的新构建初始为空，同样依赖该同步。
 
 ## 方案
 
