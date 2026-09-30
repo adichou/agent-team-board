@@ -607,6 +607,71 @@ function syncProjectUrl() {
 function setProjectList(list) {
   state.projects = Array.isArray(list) ? list : [];
   state.projectsState = state.projects.length ? 'ok' : 'empty';
+  renderNewProjBanner(); // REQ-20260930-006：项目注册表变化统一同步新建面板目标条（面板关闭时 no-op）
+}
+
+// REQ-20260930-006：新建面板「目标项目」确认口径——与顶栏选择器同源（state.project /
+// state.projectsState），项目列表就绪（ok）且存在当前项目才算确认；加载中 / 失败 / 无当前
+// 项目一律未确认：面板如实呈现边界态并禁用提交，不显示猜测性项目名、不静默提交到过期项目值
+function newProjTargetConfirmed() {
+  return state.projectsState === 'ok' && !!state.project;
+}
+
+// REQ-20260930-006：新建侧拉面板常驻「目标项目」条——头部下方醒目显示提交目标（短名 +
+// 完整路径悬浮可达），打开全程所见即所提交；面板开着顶栏切换项目时由 switchProject 携
+// flash 即时同步（已填内容保留）；加载 / 失败边界如实占位并禁用「创建 / 创建并接受」。
+// 面板关闭时 no-op（refreshHealth / setProjectList 等入口随处可调，不误伤按钮状态）
+function renderNewProjBanner({ flash = false } = {}) {
+  const wrap = $('#modalWrap');
+  if (!wrap || wrap.classList.contains('hidden')) return;
+  const banner = $('#newProjBanner');
+  if (!banner) return;
+  const submit = $('#fSubmit');
+  const accept = $('#fSubmitAccept');
+  const note = $('#fSubmitNote');
+  const setSubmit = (on) => {
+    if (submit) submit.disabled = !on;
+    if (accept) accept.disabled = !on;
+    if (note) note.textContent = on ? '提交目标以上方项目条为准' : '目标项目未确认，提交已禁用';
+  };
+  banner.classList.remove('loading', 'error');
+  if (state.projectsState === 'loading') {
+    banner.classList.add('loading');
+    banner.innerHTML =
+      '<span class="proj-banner-ico proj-banner-spin" aria-hidden="true"></span>' +
+      '<div class="proj-banner-main">' +
+      '<div class="proj-banner-cap">正在确认目标项目…</div>' +
+      '<div class="proj-banner-path">项目列表加载中，暂不显示猜测性项目名</div>' +
+      '</div>';
+    setSubmit(false);
+    return;
+  }
+  if (!newProjTargetConfirmed()) {
+    banner.classList.add('error');
+    banner.innerHTML =
+      '<span class="proj-banner-ico" aria-hidden="true">⚠</span>' +
+      '<div class="proj-banner-main">' +
+      '<div class="proj-banner-cap">无法确认目标项目（项目列表加载失败）</div>' +
+      '<div class="proj-banner-path">请在顶栏项目选择器重试后继续；提交已暂停，不会静默创建到旧项目</div>' +
+      '</div>';
+    setSubmit(false);
+    return;
+  }
+  const p = state.project;
+  banner.innerHTML =
+    '<span class="proj-banner-ico" aria-hidden="true">▣</span>' +
+    '<div class="proj-banner-main">' +
+    '<div class="proj-banner-cap">将创建到项目</div>' +
+    `<div class="proj-banner-name" title="${esc(p)}">${esc(shortProject(p))}</div>` +
+    `<div class="proj-banner-path" title="${esc(p)}">${esc(p)}</div>` +
+    (flash ? '<div class="proj-banner-switched">目标已切换（已填内容保留）</div>' : '') +
+    '</div>';
+  setSubmit(true);
+  if (flash) {
+    banner.classList.remove('flash');
+    void banner.offsetWidth; // 重启动画：面板开着连续切换，每次都有高亮
+    banner.classList.add('flash');
+  }
 }
 
 // BUG-20260921-011：项目选择器四态渲染（loading / ok / empty / error）——刷新首帧到数据
@@ -662,6 +727,7 @@ async function refreshHealth() {
   // 不隐藏；失败与空态区分，成功后由 renderProjectSel 恢复列表与切换能力
   state.projectsState = 'loading';
   renderProjectSel();
+  renderNewProjBanner(); // REQ-20260930-006：面板开着时同步目标条（加载中态，未确认禁提交）
   try {
     const h = await api('/api/health');
     setProjectList(h.projects || []);
@@ -669,6 +735,7 @@ async function refreshHealth() {
     state.projectsState = 'error';
   }
   renderProjectSel();
+  renderNewProjBanner(); // REQ-20260930-006：终态（ok/empty/error）同步目标条（含失败重试指引）
 }
 
 // BUG-20260921-011：项目选择器 change 统一入口——失败态时选择器即重试入口（重拉项目
@@ -692,6 +759,7 @@ function onProjectSelChange(e) {
 async function switchProject(p) {
   if (!p || p === state.project) return;
   state.project = p;
+  renderNewProjBanner({ flash: true }); // REQ-20260930-006：面板开着切项目，目标条即时同步 + 高亮（已填内容保留）
   state.acceptance = { selected: new Set(), pending: false, message: '', failures: [] };
   state.impl = { selected: new Set(), pending: false, message: '', failures: [] }; // BUG-20260909-006：范围推送链路移除，勾选按项目隔离重置
   state.plan = { selected: new Set(), pending: false, message: '', failures: [] }; // REQ-20260908-018：按项目隔离
@@ -5486,6 +5554,7 @@ function openModal(type) {
   }
   $('#modalWrap').classList.remove('hidden');
   $('#btnNew')?.setAttribute('aria-expanded', 'true'); // REQ-20260910-014：入口开合联动
+  renderNewProjBanner(); // REQ-20260930-006：打开即渲染常驻目标项目条（置于按钮复位后，未确认态的禁用不被覆盖）
   $('#fTitle').focus(); // 焦点进入面板首控件（沿弹窗先例：标题输入框）
 }
 
@@ -5536,6 +5605,10 @@ async function submitNew(e, { accept = false } = {}) {
   e.preventDefault();
   const btn = $('#fSubmit');
   if (btn.disabled || $('#fSubmitAccept')?.disabled) return; // 提交中防重复（REQ-20260907-004）
+  if (!newProjTargetConfirmed()) { // REQ-20260930-006：目标项目未确认不得创建（与面板目标条同源，防御 Enter 直提）
+    toast('目标项目未确认，无法创建', true);
+    return;
+  }
   const type = $('#fType').value;
   const title = $('#fTitle').value.trim();
   const desc = $('#fDesc').value.trim();
@@ -5619,6 +5692,7 @@ async function submitNew(e, { accept = false } = {}) {
       acceptBtn.disabled = false;
       acceptBtn.textContent = '创建并接受';
     }
+    renderNewProjBanner(); // REQ-20260930-006：失败重开可重试时按当前目标状态复位按钮（成功路径面板已关，no-op）
   }
 }
 
