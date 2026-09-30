@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as core from '../lib/core.mjs';
 import * as store from '../lib/release-store.mjs';
-import { runApplePipeline } from '../lib/release-apple.mjs';
+import { runApplePipeline, createRealAdapter, resolveAscKeyPath } from '../lib/release-apple.mjs';
 
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
@@ -311,6 +311,60 @@ t('A8 跟踪状态区分：被拒保留原因 / 待开发者发布不可提前�
   let out3 = await drive(env, run3.id, fakeAdapter());
   out3 = await runApplePipeline({ dataDir: env.dataDir, projectRoot: env.work, runId: run3.id, adapter, refreshTrack: true });
   assert.equal(out3.status, 'succeeded', '仅确认商店上线才标成功');
+});
+
+// BUG-20260930-001 ASC 凭据读取兼容下划线字段名与 ~ 前缀私钥路径（真实适配器纯函数级）
+t('A9 resolveAscKeyPath：~ / ~/ 前缀展开 homedir、相对路径锚定 config 所在目录、绝对路径原样、空值 null', () => {
+  const home = os.homedir();
+  const cfg = path.join('/any', 'dir', 'config.json');
+  assert.equal(resolveAscKeyPath(cfg, '~/AuthKey.p8'), path.join(home, 'AuthKey.p8'), '~/ 前缀展开');
+  assert.equal(resolveAscKeyPath(cfg, '~'), home, '裸 ~ 展开 homedir');
+  assert.equal(resolveAscKeyPath(cfg, 'AuthKey.p8'), path.join('/any', 'dir', 'AuthKey.p8'), '相对路径按 config 目录解析');
+  assert.equal(resolveAscKeyPath(cfg, '/abs/AuthKey.p8'), '/abs/AuthKey.p8', '绝对路径原样返回');
+  assert.equal(resolveAscKeyPath(cfg, ''), null, '空串返回 null');
+  assert.equal(resolveAscKeyPath(cfg, null), null, 'null/undefined 返回 null');
+  assert.equal(resolveAscKeyPath(cfg, undefined), null, 'undefined 返回 null');
+});
+
+// BUG-20260930-001：真实适配器 checkCredentials 的字段别名与路径形态（临时目录，不触真实 ASC）
+t('A10 下划线字段 + 相对 / ~ 路径 config.json 凭据校验通过；驼峰 keyFile 与内联 key 不回归；字段缺失仍 false', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'atb-asc-cfg-'));
+  const pem = '-----BEGIN PRIVATE KEY-----\nZm9v\n-----END PRIVATE KEY-----\n';
+  const writeCfg = (name, obj) => {
+    fs.writeFileSync(path.join(tmp, name), JSON.stringify(obj));
+    return path.join(tmp, name);
+  };
+  // 下划线命名 + 相对 key_path（锚定 config.json 所在目录）
+  fs.writeFileSync(path.join(tmp, 'AuthKey_REL.p8'), pem);
+  const underRel = writeCfg('under-rel.json', { key_id: 'KID-REL', issuer_id: 'ISS-REL', key_path: 'AuthKey_REL.p8' });
+  assert.equal((await createRealAdapter({ ascConfigPath: underRel }).checkCredentials()).configured, true,
+    '下划线 + 相对路径 → configured');
+
+  // 下划线 + 绝对路径（~ 展开在 A9 纯函数级覆盖，此处用绝对路径走真实 fs.existsSync）
+  fs.writeFileSync(path.join(tmp, 'AuthKey_ABS.p8'), pem);
+  const underAbs = writeCfg('under-abs.json', { key_id: 'KID-ABS', issuer_id: 'ISS-ABS', key_path: path.join(tmp, 'AuthKey_ABS.p8') });
+  assert.equal((await createRealAdapter({ ascConfigPath: underAbs }).checkCredentials()).configured, true,
+    '下划线 + 绝对 key_path → configured');
+
+  // 既有驼峰 keyFile（绝对路径）不回归
+  const camel = writeCfg('camel.json', { keyId: 'KID-CAM', issuerId: 'ISS-CAM', keyFile: path.join(tmp, 'AuthKey_ABS.p8') });
+  assert.equal((await createRealAdapter({ ascConfigPath: camel }).checkCredentials()).configured, true,
+    '驼峰 keyFile → configured 不回归');
+
+  // 驼峰 + 内联 key（无路径）不回归
+  const inline = writeCfg('inline.json', { keyId: 'KID-INL', issuerId: 'ISS-INL', key: pem });
+  assert.equal((await createRealAdapter({ ascConfigPath: inline }).checkCredentials()).configured, true,
+    '内联 key → configured 不回归');
+
+  // 字段缺失（只有 key_id，无 issuer）→ 仍 false，不误判
+  const missing = writeCfg('missing.json', { key_id: 'KID-ONLY' });
+  assert.equal((await createRealAdapter({ ascConfigPath: missing }).checkCredentials()).configured, false,
+    '缺 issuer / 私钥 → configured:false');
+
+  // 路径指向不存在文件且无内联 key → false
+  const ghost = writeCfg('ghost.json', { key_id: 'KID-G', issuer_id: 'ISS-G', key_path: '~/AuthKey_NOT_EXIST.p8' });
+  assert.equal((await createRealAdapter({ ascConfigPath: ghost }).checkCredentials()).configured, false,
+    '~ 指向不存在文件 → configured:false');
 });
 
 let failed = 0;
