@@ -17,7 +17,7 @@ import path from 'node:path';
 import { AtbError } from './core.mjs';
 import * as buildStore from './build-store.mjs';
 import { scrubSecrets } from './release-store.mjs';
-import { createRealAdapter as createRealAppleAdapter, findXcodeProject, makeAscJwt, ascGet, ascRequest } from './release-apple.mjs';
+import { createRealAdapter as createRealAppleAdapter, findXcodeProject, makeAscJwt, ascGet, ascRequest, deriveDefaultExportOptions, pruneBetaBuildDirs } from './release-apple.mjs';
 
 const nowIso = () => new Date().toISOString();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -397,8 +397,11 @@ async function ascFindBuild(jwt, { version, build }) {
 // 真实适配器：包装既有 Apple 流水线适配器（凭据 / 定位 / 构建 / 上传 / 处理轮询 / 审核状态
 // 复用同一实现），补版本计划内测 / 上架所需的 ASC 写操作（版本创建 / What's New / 加密声明 /
 // 构建关联，经 ascRequest）；所有失败如实回报，绝不表述为成功。
-export function createBetaAdapter() {
-  const apple = createRealAppleAdapter();
+// REQ-20260930-001：可选注入 appleAdapter（build/upload 桩）与 ascJwtProvider（JWT 桩）——
+// 供测试隔离 xcodebuild 与 ASC 网络（生产调用不传，行为不变）。
+export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null } = {}) {
+  const apple = appleAdapter || createRealAppleAdapter();
+  const jwtOf = ascJwtProvider || ascJwtOf;
   return {
     real: apple.real === true,
 
@@ -406,22 +409,40 @@ export function createBetaAdapter() {
     locateApp: (args) => apple.locateApp(args),
 
     async pushBetaBuild({ projectRoot, project, version, build, sku, scheme }) {
-      // exportOptionsPlist 默认取项目根 ExportOptions.plist（存在即用；缺失时 export 阶段
-      // 如实报错并提示补齐——不伪造导出成功）。
+      // REQ-20260930-001：exportOptionsPlist 显式文件优先（项目根 ExportOptions.plist 存在即用、
+      // 内容透传——手动签名 profile / Enterprise 分发等特殊场景保持显式覆盖入口）；缺失时从
+      // 工程信息推导缺省 ExportOptions（teamID / signingStyle 取所选 target 的 pbxproj 配置，
+      // teamID 无法解析时如实报错——不静默生成错误配置），由 build 写入构建临时目录（与
+      // xcarchive 同目录，不进使用方项目）。
       const eop = path.join(projectRoot || '.', 'ExportOptions.plist');
+      const explicit = fs.existsSync(eop) ? eop : null;
+      const exportOptions = explicit
+        ? null
+        : await deriveDefaultExportOptions({ projectRoot: projectRoot || '.', project: project || null, scheme });
+      // REQ-20260930-001：构建临时目录卫生——本次构建开始前清理更早的失败目录（保留最近一次
+      // 供排查）；本次目录在上传成功后清理（ipa 已上送 ASC）。
+      pruneBetaBuildDirs();
       // BUG-20260930-002：xcodebuild -project 必须指向 .xcodeproj 路径（locate 发现结果优先；
       // 缺失时在项目根就地重新发现；仍找不到回退 '.' 由 xcodebuild 如实报错——不伪造工程路径）
       const xcodeproj = project || findXcodeProject(projectRoot || '.') || '.';
       const b = await apple.build({
-        config: { projectPath: xcodeproj, scheme, version, build, platform: 'IOS', exportOptionsPlist: fs.existsSync(eop) ? eop : undefined },
+        config: {
+          projectPath: xcodeproj, scheme, version, build, platform: 'IOS',
+          exportOptionsPlist: explicit || undefined,
+          exportOptions: exportOptions || undefined,
+        },
         sourceOid: 'beta', sku,
       });
       if (!b.ok) throw new Error(`构建失败：\n- ${(b.issues || []).join('\n- ') || '未知问题'}`);
       const up = await apple.upload({ artifact: b.artifact, config: {}, sku });
+      // 上传成功：本次构建临时目录使命完成（ipa 已上送 ASC）→ 即时清理；失败目录保留供排查。
+      if (b.outDir) {
+        try { fs.rmSync(b.outDir, { recursive: true, force: true }); } catch { /* 清理失败不阻塞结果 */ }
+      }
       // 链接：构建归属应用的 ASC 入口（查询失败不阻塞推送，链接回退通用入口）
       let ascEntry = null;
       try {
-        const jwt = ascJwtOf();
+        const jwt = jwtOf();
         if (jwt) {
           const app = await ascFindApp(jwt, sku);
           ascEntry = `https://appstoreconnect.apple.com/apps/${app.id}`;
@@ -433,7 +454,7 @@ export function createBetaAdapter() {
     queryBetaProcessing: (args) => apple.queryProcessing(args),
 
     async updateBetaInfo({ sku, version, build, whatsNew }) {
-      const jwt = ascJwtOf();
+      const jwt = jwtOf();
       if (!jwt) return { ok: false, issues: ['ASC 凭据不可用（无法写入版本信息）'] };
       if (build == null || whatsNew == null || String(whatsNew).trim() === '') {
         return { ok: true, issues: [] }; // 无可写内容视为同步成功（不产生空写）
@@ -456,7 +477,7 @@ export function createBetaAdapter() {
     },
 
     async runStorefrontItem({ key, sku, version, build }) {
-      const jwt = ascJwtOf();
+      const jwt = jwtOf();
       if (!jwt) throw new Error('ASC 凭据不可用：请先配置 ~/.appstoreconnect/config.json');
       const app = await ascFindApp(jwt, sku);
       const appEntry = `https://appstoreconnect.apple.com/apps/${app.id}`;

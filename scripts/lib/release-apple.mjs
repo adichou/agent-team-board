@@ -520,8 +520,10 @@ function pbxprojGuidList(body, key) {
 //   第二遍解析 XCBuildConfiguration 段取 GUID → PRODUCT_BUNDLE_IDENTIFIER / SDKROOT（真实
 //   格式中两字段均位于 XCBuildConfiguration 段，不在 target 块内），经 XCConfigurationList 段
 //   的 buildConfigurations 列表关联到 target（Release 配置优先，其次第一个）。
-// 返回 [{ name, bundleId, productType, sdk }]，app target（productType
-// com.apple.product-type.application）优先排序，同类保持文件出现顺序；解析不到返回空。
+//   REQ-20260930-001：一并取 DEVELOPMENT_TEAM / CODE_SIGN_STYLE（同一 Release 优先配置，
+//   供 export 阶段缺省自动生成 ExportOptions）。
+// 返回 [{ name, bundleId, productType, sdk, developmentTeam, signingStyle }]，app target
+// （productType com.apple.product-type.application）优先排序，同类保持文件出现顺序；解析不到返回空。
 export function parsePbxprojTargets(text) {
   const src = String(text || '');
   const nativeTargets = pbxprojEntries(pbxprojSection(src, 'PBXNativeTarget')).map((e) => ({
@@ -532,10 +534,14 @@ export function parsePbxprojTargets(text) {
   const buildCfgBundle = {};
   const buildCfgName = {};
   const buildCfgSdk = {};
+  const buildCfgTeam = {};
+  const buildCfgStyle = {};
   for (const e of pbxprojEntries(pbxprojSection(src, 'XCBuildConfiguration'))) {
     buildCfgBundle[e.guid] = pbxprojValue(e.body, 'PRODUCT_BUNDLE_IDENTIFIER');
     buildCfgSdk[e.guid] = pbxprojValue(e.body, 'SDKROOT');
     buildCfgName[e.guid] = pbxprojValue(e.body, 'name') || e.label;
+    buildCfgTeam[e.guid] = pbxprojValue(e.body, 'DEVELOPMENT_TEAM');
+    buildCfgStyle[e.guid] = pbxprojValue(e.body, 'CODE_SIGN_STYLE');
   }
   const configLists = {};
   for (const e of pbxprojEntries(pbxprojSection(src, 'XCConfigurationList'))) {
@@ -549,10 +555,101 @@ export function parsePbxprojTargets(text) {
       bundleId: pick ? (buildCfgBundle[pick] || null) : null,
       productType: tt.productType,
       sdk: pick ? (buildCfgSdk[pick] || null) : null,
+      developmentTeam: pick ? (buildCfgTeam[pick] || null) : null,
+      signingStyle: pick ? (buildCfgStyle[pick] || null) : null,
     };
   });
   const isApp = (tt) => tt.productType === 'com.apple.product-type.application';
   return [...parsed.filter(isApp), ...parsed.filter((tt) => !isApp(tt))];
+}
+
+/* ---------- REQ-20260930-001：export 阶段缺省 ExportOptions 自动生成（显式文件优先） ---------- */
+
+// 缺省 ExportOptions 内容序列化（固定五键的 XML plist；开源选型见条目 design.md——引入 plist
+// 库的成本高于十余行确定性序列化，自研）。值经最小 XML 转义。
+function exportOptionsPlistXml({ method, signingStyle, teamID, uploadSymbols = true, destination = 'export' }) {
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+    '<plist version="1.0">',
+    '<dict>',
+    `\t<key>method</key><string>${esc(method)}</string>`,
+    `\t<key>signingStyle</key><string>${esc(signingStyle)}</string>`,
+    `\t<key>teamID</key><string>${esc(teamID)}</string>`,
+    `\t<key>uploadSymbols</key><${uploadSymbols ? 'true' : 'false'}/>`,
+    `\t<key>destination</key><string>${esc(destination)}</string>`,
+    '</dict>',
+    '</plist>',
+    '',
+  ].join('\n');
+}
+
+// method 分发方式取值：app-store-connect 为 Xcode 15.3+ 值，旧版 xcodebuild 不识别——探测本机
+// 版本回退旧值 app-store；探测失败按现代缺省值（export 仍由 xcodebuild 如实执行与报错）。
+async function resolveExportMethod() {
+  const v = await runTool('xcodebuild', ['-version'], { timeoutMs: 30000 });
+  const m = v.code === 0 ? (v.stdout.split('\n')[0] || '').match(/Xcode\s+(\d+)(?:\.(\d+))?/) : null;
+  if (!m) return 'app-store-connect';
+  const major = Number(m[1]);
+  const minor = Number(m[2] || 0);
+  return major > 15 || (major === 15 && minor >= 3) ? 'app-store-connect' : 'app-store';
+}
+
+// 从工程信息推导缺省 ExportOptions（项目根显式 ExportOptions.plist 缺失时的兜底）：
+//   - teamID 取所选 target 的 DEVELOPMENT_TEAM、signingStyle 取 CODE_SIGN_STYLE（缺省
+//     automatic），与 pbxproj Release 配置一致（parsePbxprojTargets 同一解析口径）；
+//   - DEVELOPMENT_TEAM 无法解析时如实报错（提示补显式文件或工程签名配置），不静默生成错误配置；
+//   - uploadSymbols=true、destination=export；method 见 resolveExportMethod。
+// 生成的文件由适配器 build 写入构建临时目录（与 xcarchive 同目录，不进使用方项目）。
+export async function deriveDefaultExportOptions({ projectRoot, project, scheme }) {
+  const base = project || projectRoot || '.';
+  const abs = path.isAbsolute(base) ? base : path.resolve(projectRoot || '.', base);
+  const xcodeproj = findXcodeProject(abs);
+  const pbxPath = xcodeproj && path.join(xcodeproj, 'project.pbxproj');
+  if (!pbxPath || !fs.existsSync(pbxPath)) {
+    throw new Error('未定位到 Xcode 工程（project.pbxproj）：无法自动生成 ExportOptions。请在项目根添加显式 ExportOptions.plist（含签名与分发方式）');
+  }
+  const targets = parsePbxprojTargets(fs.readFileSync(pbxPath, 'utf8'));
+  const tt = targets.find((x) => x.name === scheme)
+    || targets.find((x) => x.productType === 'com.apple.product-type.application')
+    || targets[0]
+    || null;
+  if (!tt) {
+    throw new Error('工程未解析出任何 target：无法自动生成 ExportOptions。请在项目根添加显式 ExportOptions.plist（含签名与分发方式）');
+  }
+  const teamID = String(tt.developmentTeam || '').trim();
+  if (!teamID) {
+    throw new Error(`target「${tt.name}」未配置 DEVELOPMENT_TEAM：无法自动生成 ExportOptions。请在项目根添加显式 ExportOptions.plist（手动签名 / 特殊分发场景保持显式覆盖），或在工程 Signing & Capabilities 配置开发团队`);
+  }
+  const signingStyle = String(tt.signingStyle || '').trim().toLowerCase() || 'automatic';
+  const method = await resolveExportMethod();
+  return { method, signingStyle, teamID, uploadSymbols: true, destination: 'export' };
+}
+
+// REQ-20260930-001：beta 构建临时目录卫生（$TMPDIR/atb-release-xc-beta-*）——每次 beta 构建开始
+// 前调用：失败遗留目录保留最近一次供排查，更早的清理；只动 beta 目录，不动发布流水线留本地
+// 追溯的构建产物目录（atb-release-xc-<ts>，无 -beta- 标记）。上传成功后的本次目录由
+// pushBetaBuild 即时清理。tmpDir 参数供测试注入隔离目录。
+export function pruneBetaBuildDirs({ tmpDir = os.tmpdir() } = {}) {
+  let entries;
+  try {
+    entries = fs.readdirSync(tmpDir, { withFileTypes: true });
+  } catch {
+    return; // 临时目录不可读：清理失败不阻塞构建
+  }
+  const dirs = [];
+  for (const e of entries) {
+    if (!e.isDirectory() || !/^atb-release-xc-beta-\d+$/.test(e.name)) continue;
+    const p = path.join(tmpDir, e.name);
+    try {
+      dirs.push({ p, mtime: fs.statSync(p).mtimeMs });
+    } catch { /* 已消失 */ }
+  }
+  dirs.sort((a, b) => b.mtime - a.mtime);
+  for (const d of dirs.slice(1)) { // 保留最近一次（供排查），更早清理
+    try { fs.rmSync(d.p, { recursive: true, force: true }); } catch { /* 清理失败不阻塞 */ }
+  }
 }
 
 export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPath = ASC_CONFIG_PATH } = {}) {
@@ -592,7 +689,10 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
       const apps = parsed.filter((tt) => tt.productType === 'com.apple.product-type.application');
       const iosApps = apps.filter((tt) => tt.sdk === 'iphoneos');
       const pool = iosApps.length ? iosApps : (apps.length ? apps : parsed);
-      const targets = pool.map((tt) => ({ name: tt.name, bundleId: tt.bundleId, productType: tt.productType, sdk: tt.sdk }));
+      const targets = pool.map((tt) => ({
+        name: tt.name, bundleId: tt.bundleId, productType: tt.productType, sdk: tt.sdk,
+        developmentTeam: tt.developmentTeam || null, signingStyle: tt.signingStyle || null,
+      }));
       const map = appYamlBundleMap();
       const matched = targets.length === 1 ? (map[targets[0].bundleId] || null) : null;
       return { targets, matchedSku: matched, project: xcodeproj };
@@ -664,7 +764,9 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
     },
 
     async build({ config, sourceOid, sku }) {
-      const outDir = path.join(os.tmpdir(), `atb-release-xc-${Date.now()}`);
+      // REQ-20260930-001：构建临时目录——beta 链路目录带 -beta- 标记（卫生清理只作用于 beta
+      // 目录，不动发布流水线留本地追溯的构建产物目录）。
+      const outDir = path.join(os.tmpdir(), `${sourceOid === 'beta' ? 'atb-release-xc-beta' : 'atb-release-xc'}-${Date.now()}`);
       fs.mkdirSync(outDir, { recursive: true });
       const archive = path.join(outDir, `${config.scheme}.xcarchive`);
       const r = await runTool('xcodebuild', [
@@ -673,21 +775,32 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
         `CURRENT_PROJECT_VERSION=${config.build}`, `MARKETING_VERSION=${config.version}`,
         'archive',
       ], { timeoutMs: 1800000 });
-      if (r.code !== 0) return { ok: false, issues: [head(scrubSecrets(r.stderr || r.stdout), 6)], artifact: null };
+      if (r.code !== 0) return { ok: false, issues: [head(scrubSecrets(r.stderr || r.stdout), 6)], artifact: null, outDir };
+      // REQ-20260930-001：exportOptionsPlist 显式文件优先（存在即用、内容透传）；缺失且带
+      // exportOptions（缺省自动生成兜底，见 deriveDefaultExportOptions）时写入构建临时目录
+      //（与 xcarchive 同目录，不进使用方项目）后使用。
+      let eop = config.exportOptionsPlist || null;
+      if (!eop && config.exportOptions) {
+        eop = path.join(outDir, 'ExportOptions.plist');
+        fs.writeFileSync(eop, exportOptionsPlistXml(config.exportOptions));
+      }
       const ipaDir = path.join(outDir, 'export');
       const e = await runTool('xcodebuild', [
         '-exportArchive', '-archivePath', archive, '-exportPath', ipaDir,
-        '-exportOptionsPlist', config.exportOptionsPlist || '/dev/null',
+        '-exportOptionsPlist', eop || '/dev/null',
       ], { timeoutMs: 900000 });
-      if (e.code !== 0) return { ok: false, issues: ['export 失败：需要 exportOptionsPlist（含签名与分发方式）'], artifact: null };
+      if (e.code !== 0) {
+        const detail = head(scrubSecrets(e.stderr || e.stdout), 4);
+        return { ok: false, issues: [`export 失败：${detail || '需要 exportOptionsPlist（含签名与分发方式）'}`], artifact: null, outDir };
+      }
       const ipa = fs.readdirSync(ipaDir).map((f) => path.join(ipaDir, f)).find((f) => f.endsWith('.ipa'));
-      if (!ipa) return { ok: false, issues: ['export 未产出 .ipa'], artifact: null };
+      if (!ipa) return { ok: false, issues: ['export 未产出 .ipa'], artifact: null, outDir };
       const buf = fs.readFileSync(ipa);
       return {
         ok: true,
         artifact: { path: ipa, digest: `sha256:${crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16)}`, sizeBytes: buf.length },
         issues: [],
-        sourceOid, sku,
+        sourceOid, sku, outDir,
       };
     },
 
