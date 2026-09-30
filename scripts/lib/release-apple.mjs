@@ -378,12 +378,49 @@ function runTool(cmd, args, { timeoutMs = 120000 } = {}) {
 
 // ASC JWT（ES256，node:crypto 原生签名；无第三方依赖）
 // REQ-20260929-004：导出供 beta-flow（版本计划内测 / 上架）复用同一签名与请求口径。
+// BUG-20260930-003：node:crypto 对 EC 密钥输出 ASN.1 DER 签名（SEQUENCE 包 r/s 两个
+// INTEGER），而 RFC 7518 §3.4 规定 JWS ES256 签名为 raw 格式（r‖s 各 32 字节大端拼接，
+// 共 64 字节）——Apple 服务端按规范校验，DER 直接 401。纯函数导出供测试。
+export function derToJwsRaw(der) {
+  const buf = Buffer.isBuffer(der) ? der : Buffer.from(der);
+  let off = 0;
+  const expectTag = (tag, what) => {
+    if (off >= buf.length || buf[off] !== tag) throw new Error(`ES256 DER 解析失败：期望 ${what}`);
+  };
+  const readLength = () => {
+    const first = buf[off++];
+    if (first < 0x80) return first;
+    if (first === 0x81) return buf[off++];
+    if (first === 0x82) { const n = (buf[off] << 8) | buf[off + 1]; off += 2; return n; }
+    throw new Error('ES256 DER 解析失败：不支持的长度编码');
+  };
+  expectTag(0x30, 'SEQUENCE 头');
+  off += 1;
+  readLength(); // SEQUENCE 总长（读取推进偏移即可，边界由各 INTEGER 自校验）
+  const parts = [];
+  for (let i = 0; i < 2; i += 1) {
+    expectTag(0x02, 'INTEGER 标签');
+    off += 1;
+    const len = readLength();
+    if (off + len > buf.length) throw new Error('ES256 DER 解析失败：INTEGER 截断');
+    let v = buf.subarray(off, off + len);
+    off += len;
+    while (v.length > 0 && v[0] === 0) v = v.subarray(1); // DER 最小编码 / 高位补零
+    if (v.length > 32) throw new Error('ES256 DER 解析失败：INTEGER 超过 32 字节');
+    const padded = Buffer.alloc(32); // 左填充至 32 字节大端
+    v.copy(padded, 32 - v.length);
+    parts.push(padded);
+  }
+  return Buffer.concat(parts);
+}
+
 export function makeAscJwt({ keyId, issuerId, privateKeyPem }) {
   const enc = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
   const header = enc({ alg: 'ES256', kid: keyId, typ: 'JWT' });
   const now = Math.floor(Date.now() / 1000);
   const payload = enc({ iss: issuerId, iat: now, exp: now + 1200, aud: 'appstoreconnect-v1' });
-  const signature = crypto.createSign('SHA256').update(`${header}.${payload}`).sign(privateKeyPem, 'base64url');
+  const der = crypto.createSign('SHA256').update(`${header}.${payload}`).sign(privateKeyPem);
+  const signature = derToJwsRaw(der).toString('base64url'); // DER → JWS raw（64 字节）
   return `${header}.${payload}.${signature}`;
 }
 
