@@ -2727,6 +2727,9 @@ const ATBBuild = (() => {
         </div>` : '';
     // BUG-20260930-008：What's New 同步状态与摘要展示区整体删除（原 REQ-20260930-003 的
     // 同步状态 / 小节摘要 / 手动同步入口不再上界面；CHANGELOG 自动同步仍由服务端进行）。
+    // BUG-20260930-009：同步失败 / 自动重试中恢复可见——仅异常态上界面（常态 synced /
+    // missing 仍不展示），failed 附手动重试入口（BUG-20260930-009 根因 3）。
+    const wnSyncHtml = renderBetaWnSync(beta, busy);
     // REQ-20260930-002：签名错误指引首屏（guide 优先），原始错误在 details 展开（不吞不改写）
     const errFirst = beta.errorGuide || beta.error;
     const errHtml = errFirst
@@ -2745,6 +2748,7 @@ const ATBBuild = (() => {
         </div>
         ${rebuildHint}
         ${nextStepHtml}
+        ${wnSyncHtml}
         ${beta.capabilityCheck?.state === 'degraded' && beta.capabilityCheck.warning ? `<p class="muted small" role="status">△ ${esc(beta.capabilityCheck.warning)}</p>` : ''}
         ${capFixHtml}
         ${!done ? '' : '<p class="muted small">内测任务已结束（完成时点已记录）；「发布」步已随内测完成解锁。</p>'}
@@ -2762,6 +2766,28 @@ const ATBBuild = (() => {
         <p><a href="${esc(beta.links?.ascEntry || 'https://appstoreconnect.apple.com')}" target="_blank" rel="noreferrer">App Store Connect 版本页 ↗</a>
            · <a href="${esc(beta.links?.testFlight || 'https://appstoreconnect.apple.com')}" target="_blank" rel="noreferrer">TestFlight ↗</a></p>
       </section>`);
+  }
+
+  // BUG-20260930-009：What's New 同步异常态展示（常态不上界面，沿用 BUG-20260930-008 口径）——
+  // failed：失败原因 + 「重试同步」手动入口（经 /beta/info 复用服务端 CHANGELOG 驱动同步）；
+  // syncing 且带 retry：服务端延迟自动重试进度（等待期 infoSync 保持 syncing，轮询持续刷新）。
+  // 标识全新（bld-beta-sync / data-beta-wn-retry），不与 BUG-20260930-008 删除的旧入口混同。
+  function renderBetaWnSync(beta, busy) {
+    const info = beta?.infoSync;
+    if (!info) return '';
+    if (info.state === 'failed') {
+      return `<div class="bld-beta-sync" role="alert">
+          <span class="rel-form-err small">✕ ${esc(`What's New 自动同步未完成：${info.error || '未知原因'}`)}</span>
+          <button type="button" class="btn small" data-beta-wn-retry${busy ? ' disabled' : ''}>重试同步</button>
+        </div>`;
+    }
+    if (info.state === 'syncing' && info.retry) {
+      const r = info.retry;
+      return `<div class="bld-beta-sync" role="status">
+          <span class="muted small">△ ${esc(`What's New 自动同步重试中（第 ${r.attempt ?? '?'}/${r.maxAttempts ?? '?'} 次）：上次失败：${r.lastError || info.error || '未知原因'}`)}</span>
+        </div>`;
+    }
+    return '';
   }
 
   // 「内测完成」二次确认弹窗（防误触）：说明完成后内测任务结束并记录时点。
@@ -2887,6 +2913,39 @@ const ATBBuild = (() => {
 
   // BUG-20260930-008：手动同步 / 重试 What's New 到 ASC 的前端动作随界面按钮删除；
   // /beta/info 服务端路由与 CHANGELOG 自动同步保留（不经界面触发不再有前端调用）。
+  // BUG-20260930-009：同步失败恢复可见后，「重试同步」入口恢复（新动作 doBetaWnSync，标识与
+  // 已删旧入口完全不同）——经 /beta/info 复用服务端 CHANGELOG 驱动同步（版本号服务端锁定
+  // 版本计划），按 infoSync 终态如实反馈（synced / missing / failed），完成后刷新 publish-plan。
+  async function doBetaWnSync() {
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    if (blockPublished(v) || !pf || pf.betaBusy || !state.project) return;
+    pf.betaBusy = true;
+    render();
+    try {
+      const r = await fetch(`/api/build/version/beta/info?project=${encodeURIComponent(state.project)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: v.id }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `重试失败（${r.status}）`);
+      const st = data.beta?.infoSync?.state;
+      const err = data.beta?.infoSync?.error || '';
+      if (st === 'synced') {
+        toast(`✓ What's New 已重新写入 ASC（内容取自 CHANGELOG 当前版本小节）`);
+      } else if (st === 'missing') {
+        toast(`△ What's New 未写入：${err}`, true);
+      } else {
+        toast(`✕ What's New 重试未成功：${err || '未知原因'}（可稍后重试）`, true);
+      }
+      await ensurePublishPlan(true);
+    } catch (e) {
+      toast(`✕ What's New 重试请求失败：${e.message}`, true);
+    } finally {
+      pf.betaBusy = false;
+      if (state.pf === pf) render();
+    }
+  }
 
   // 「内测完成」：二次确认后落账（服务端仅 testing 可完成；完成后按钮转完成态不可重复提交）。
   async function doBetaComplete() {
@@ -5484,8 +5543,12 @@ ${langsField}
     // REQ-20260929-004 内测 / 上架动作：推送（含失败重试）→ doBetaPush；「内测完成」二次确认
     // → doBetaComplete（弹窗确认 / 取消）；上架自动化（含重试失败项）→ doStorefrontRun。
     // BUG-20260930-008：What's New 手动同步入口及事件绑定已随展示区删除。
+    // BUG-20260930-009：同步失败提示区的「重试同步」→ doBetaWnSync（复用 /beta/info 路由）。
     for (const el of view.querySelectorAll('[data-beta-push]')) {
       el.addEventListener('click', () => doBetaPush());
+    }
+    for (const el of view.querySelectorAll('[data-beta-wn-retry]')) {
+      el.addEventListener('click', () => doBetaWnSync());
     }
     for (const el of view.querySelectorAll('[data-beta-complete]')) {
       el.addEventListener('click', () => doBetaComplete());

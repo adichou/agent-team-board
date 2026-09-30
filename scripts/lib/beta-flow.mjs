@@ -130,7 +130,7 @@ export function parseChangelogSection(md, version) {
 // 小节，经既有 syncBetaInfo / updateBetaInfo 链路写入 ASC What to Test。结果全部落
 // v.beta.infoSync（不抛错、不阻塞推送主流程）：synced（含 source 来源标注）/ missing
 //（CHANGELOG 缺失或无对应版本小节——如实提示、不写空文本）/ failed（含错误摘要，可重试）。
-export async function syncWhatsNewFromChangelog({ dataDir, verId, projectRoot, version, adapter }) {
+export async function syncWhatsNewFromChangelog({ dataDir, verId, projectRoot, version, adapter, retryMark }) {
   if (!adapter) adapter = createBetaAdapter();
   const v0 = buildStore.readVersion(dataDir, verId);
   const b0 = v0.beta || {};
@@ -164,7 +164,54 @@ export async function syncWhatsNewFromChangelog({ dataDir, verId, projectRoot, v
     dataDir, verId, version: ver, whatsNew: parsed.text,
     source: `CHANGELOG · ${ver} 小节`,
     adapter,
+    ...(retryMark ? { retryMark } : {}),
   });
+}
+
+// BUG-20260930-009：瞬时型同步失败判定——「未在 ASC 查到构建」（构建刚上传时 ASC 索引延迟，
+// 暂不可查）与网络 / 5xx 类（ASC API 超时、连接失败、HTTP 5xx）等待后重试即可成功；
+// 鉴权失败、4xx 写入拒绝、CHANGELOG 缺小节（missing）等如实终态不在此列（重试无益，交人工
+// 判断 / 手动重试）。注：主因端点修正后（What's New 经 betaBuildLocalizations 写入，见
+// updateBetaInfo），旧缺陷错误「构建无 TestFlight 明细资源」不再产生、不列入瞬时集合。
+const WN_TRANSIENT_RE = /未在 ASC 查到构建|HTTP 5\d\d|超时|ECONNRESET|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT|EPIPE/;
+// What to Test 写入 locale：内容来自中文 CHANGELOG → zh-Hans（无既有 zh-Hans localization 时
+// 创建用；已有其他语种时更新既有展示位，见 updateBetaInfo）。
+const WN_LOCALE = 'zh-Hans';
+export function transientWhatsNewFailure(info) {
+  return !!info && info.state === 'failed' && WN_TRANSIENT_RE.test(String(info.error || ''));
+}
+
+// BUG-20260930-009：What's New 自动同步带延迟重试——首次失败若属瞬时型（构建暂不可查 /
+// 网络·5xx，见 transientWhatsNewFailure），按固定间隔自动补写（默认共 6 次、间隔 30s，
+// 约 2.5 分钟窗口）。
+// 瞬时失败经 syncBetaInfo 的 retryMark 直接落 syncing + retry 进度（attempt / maxAttempts /
+// lastError）——中间失败不落终态 failed（否则前端轮询会在微任务间隙读到 failed 提前停摆），
+// 前端据 state==='syncing' 持续轮询、进度与结果均可见；成功 → synced；非瞬时失败 / missing
+// 不重试（如实终态）；重试耗尽仍瞬时失败 → 收口落 failed（错误为上次原因，可经界面手动重试）。
+// sleep 可注入（测试用小间隔）；attempts 含首次，<1 视为 1。
+export async function autoSyncWhatsNew({
+  dataDir, verId, projectRoot, version, adapter,
+  attempts = 6, intervalMs = 30000, sleep: sleepFn = sleep,
+}) {
+  const maxAttempts = Math.max(1, Number(attempts) || 1);
+  const run = (nextAttempt) => syncWhatsNewFromChangelog({
+    dataDir, verId, projectRoot, version, adapter,
+    retryMark: (lastError) => ({ attempt: nextAttempt, maxAttempts, lastError, at: nowIso() }),
+  });
+  let beta = await run(2);
+  for (let attempt = 2; attempt <= maxAttempts && beta.infoSync?.state === 'syncing' && beta.infoSync?.retry; attempt += 1) {
+    await sleepFn(intervalMs);
+    beta = await run(attempt + 1);
+  }
+  if (beta.infoSync?.state === 'syncing' && beta.infoSync?.retry) {
+    const error = String(beta.infoSync.retry.lastError || '同步失败（重试耗尽）');
+    buildStore.mutateVersion(dataDir, verId, (r) => {
+      if (!r.beta) r.beta = {};
+      r.beta.infoSync = { state: 'failed', error, at: nowIso() };
+    });
+    beta = buildStore.readVersion(dataDir, verId).beta;
+  }
+  return beta;
 }
 
 
@@ -300,6 +347,9 @@ function capabilityPrecheckMessage(bundleId, missing) {
 export async function runBetaPush({
   dataDir, verId, projectRoot, version, build = null, whatsNew = null, rebuild = false, adapter,
   wait = { pollMs: 2000, maxMs: 600000 },
+  // BUG-20260930-009：What's New 自动同步重试配置（attempts / intervalMs / sleep），透传
+  // autoSyncWhatsNew；缺省走内置默认（6 次 / 30s）。
+  syncRetry,
 }) {
   if (!adapter) adapter = createBetaAdapter();
   if (rebuild) assertBetaRebuildable(dataDir, verId);
@@ -409,7 +459,13 @@ export async function runBetaPush({
         // REQ-20260930-003：处理完成后自动从 CHANGELOG 同步 What's New——fire-and-forget
         //（不阻塞推送返回；结果落 v.beta.infoSync 经 publish-plan 轮询透出，失败不影响已推送
         // 构建；函数自身不抛错，此处 catch 仅兜底防未处理拒绝）。
-        void syncWhatsNewFromChangelog({ dataDir, verId, projectRoot, version: ver, adapter }).catch(() => {});
+        // BUG-20260930-009：一次性同步升级为带延迟重试（autoSyncWhatsNew）——构建刚转 VALID
+        // 时 ASC 侧构建记录可能暂不可查（索引延迟，瞬时失败），自动按间隔补写，等待与结果均
+        // 落 infoSync 透出。
+        void autoSyncWhatsNew({
+          dataDir, verId, projectRoot, version: ver, adapter,
+          ...(syncRetry || {}),
+        }).catch(() => {});
         return { ok: true, beta: readBeta() };
       }
       if (q.state === 'INVALID') {
@@ -445,7 +501,11 @@ export function completeBeta(dataDir, verId) {
 // 版本信息同步到 ASC（版本号 / What's New 等）：成功 / 失败反馈落 v.beta.infoSync。
 // REQ-20260930-003：可选 source——同步来源标注（CHANGELOG 自动同步传「CHANGELOG · <版本号>
 // 小节」），synced 时落 infoSync.source 供前端展示；未传不落字段。
-export async function syncBetaInfo({ dataDir, verId, version, whatsNew, source = null, adapter }) {
+// BUG-20260930-009：可选 retryMark(error)——autoSyncWhatsNew 自动重试链路传入；结果为瞬时型
+// 失败时不落终态 failed，而是落 syncing + retry 进度（自动重试的中间失败对轮询不可见，前端
+// 据 syncing 持续刷新直至 synced / 重试耗尽落 failed）；未传（手动 /beta/info）瞬时失败照常
+// 落 failed（即时反馈，可手动重试）。
+export async function syncBetaInfo({ dataDir, verId, version, whatsNew, source = null, adapter, retryMark }) {
   if (!adapter) adapter = createBetaAdapter();
   const v0 = buildStore.readVersion(dataDir, verId);
   const b0 = v0.beta || {};
@@ -474,11 +534,20 @@ export async function syncBetaInfo({ dataDir, verId, version, whatsNew, source =
     if (r && r.ok) {
       patch((b) => { b.infoSync = { state: 'synced', at: nowIso(), ...(source ? { source } : {}) }; });
     } else {
-      const err = (r && Array.isArray(r.issues) && r.issues.length ? r.issues.join('；') : '未知原因');
-      patch((b) => { b.infoSync = { state: 'failed', error: `同步失败：${err}`, at: nowIso() }; });
+      const error = `同步失败：${(r && Array.isArray(r.issues) && r.issues.length ? r.issues.join('；') : '未知原因')}`;
+      if (typeof retryMark === 'function' && WN_TRANSIENT_RE.test(error)) {
+        patch((b) => { b.infoSync = { state: 'syncing', at: nowIso(), retry: retryMark(error) }; });
+      } else {
+        patch((b) => { b.infoSync = { state: 'failed', error, at: nowIso() }; });
+      }
     }
   } catch (e) {
-    patch((b) => { b.infoSync = { state: 'failed', error: `同步失败：${scrubSecrets(String(e?.message || e))}`, at: nowIso() }; });
+    const error = `同步失败：${scrubSecrets(String(e?.message || e))}`;
+    if (typeof retryMark === 'function' && WN_TRANSIENT_RE.test(error)) {
+      patch((b) => { b.infoSync = { state: 'syncing', at: nowIso(), retry: retryMark(error) }; });
+    } else {
+      patch((b) => { b.infoSync = { state: 'failed', error, at: nowIso() }; });
+    }
   }
   return buildStore.readVersion(dataDir, verId).beta;
 }
@@ -691,10 +760,16 @@ async function ascFindApp(jwt, sku) {
 }
 
 // 按版本号 + build 号查构建（内测 What's New / 加密声明 / 构建关联共用）。
-async function ascFindBuild(jwt, { version, build }) {
-  const r = await ascGet(ASC_HOST, jwt, `/v1/builds?filter[preReleaseVersion.version]=${encodeURIComponent(version)}&filter[version]=${encodeURIComponent(build)}&limit=1`);
+// BUG-20260930-009：抽出可注入 getter 版本（updateBetaInfo 经适配器 ascHttp 走注入端点，
+// 测试可隔离 ASC 网络；默认实现与 ascFindBuild 等价）。
+async function ascFindBuildVia(get, { version, build }) {
+  const r = await get(`/v1/builds?filter[preReleaseVersion.version]=${encodeURIComponent(version)}&filter[version]=${encodeURIComponent(build)}&limit=1`);
   if (r.status !== 200) throw new Error(`ASC 构建查询失败（HTTP ${r.status}）`);
   return r.json?.data?.[0] || null;
+}
+
+async function ascFindBuild(jwt, { version, build }) {
+  return ascFindBuildVia((p) => ascGet(ASC_HOST, jwt, p), { version, build });
 }
 
 // 真实适配器：包装既有 Apple 流水线适配器（凭据 / 定位 / 构建 / 上传 / 处理轮询 / 审核状态
@@ -865,15 +940,38 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, 
         return { ok: true, issues: [] }; // 无可写内容视为同步成功（不产生空写）
       }
       try {
-        const bd = await ascFindBuild(jwt, { version, build });
+        // BUG-20260930-009 根因修正：What to Test 的正确通路是 betaBuildLocalizations
+        //（attributes: locale / whatsNew）——ASC Build 资源上不存在本实现曾误用的
+        // betaBuildDetails relationship（恒失败、What's New 永远写不进 ASC，实测证据见条目
+        // design.md 根因分析）。构建查询与本地化读写均经可注入 ascHttp（测试隔离 ASC 网络）。
+        const bd = await ascFindBuildVia(http.get, { version, build });
         if (!bd) return { ok: false, issues: [`未在 ASC 查到构建 ${version} (${build})：请先推送构建`] };
-        const rel = bd.relationships?.betaBuildDetails?.data;
-        if (!rel?.id) return { ok: false, issues: ['构建无 TestFlight 明细资源（稍后重试）'] };
-        const r = await ascRequest(ASC_HOST, jwt, `/v1/betaBuildDetails/${rel.id}`, 'PATCH', {
-          data: { type: 'betaBuildDetails', id: rel.id, attributes: { whatsNew: String(whatsNew) } },
+        const lr = await http.get(`/v1/builds/${bd.id}/betaBuildLocalizations`);
+        if (lr.status !== 200 || !lr.json || !Array.isArray(lr.json.data)) {
+          return { ok: false, issues: [`查询构建 TestFlight 本地化失败（HTTP ${lr.status}）：可在 ASC TestFlight 页人工填写`] };
+        }
+        // 既有 localization 命中规则：zh-Hans 优先（内容来自中文 CHANGELOG），无中文取首个——
+        // 更新既有展示位，不另建重复 localization；集合为空才 POST 创建（locale 取 zh-Hans）。
+        const locs = lr.json.data;
+        const hit = locs.find((x) => x.attributes?.locale === WN_LOCALE) || locs[0] || null;
+        if (hit && hit.id) {
+          const r = await http.request(`/v1/betaBuildLocalizations/${hit.id}`, 'PATCH', {
+            data: { type: 'betaBuildLocalizations', id: hit.id, attributes: { whatsNew: String(whatsNew) } },
+          });
+          if (r.status !== 200 && r.status !== 201) {
+            return { ok: false, issues: [`写入 What's New 失败（HTTP ${r.status}）：可在 ASC TestFlight 页人工填写`] };
+          }
+          return { ok: true, issues: [] };
+        }
+        const r = await http.request('/v1/betaBuildLocalizations', 'POST', {
+          data: {
+            type: 'betaBuildLocalizations',
+            attributes: { locale: WN_LOCALE, whatsNew: String(whatsNew) },
+            relationships: { build: { data: { type: 'builds', id: bd.id } } },
+          },
         });
         if (r.status !== 200 && r.status !== 201) {
-          return { ok: false, issues: [`写入 What's New 失败（HTTP ${r.status}）：可在 ASC TestFlight 页人工填写`] };
+          return { ok: false, issues: [`创建 What's New 本地化失败（HTTP ${r.status}）：可在 ASC TestFlight 页人工填写`] };
         }
         return { ok: true, issues: [] };
       } catch (e) {

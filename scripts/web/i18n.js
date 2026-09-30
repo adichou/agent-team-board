@@ -1530,6 +1530,9 @@ const EN = {
   '（自动生成，只读）': '(auto-generated, read-only)',
   '打开 TestFlight ↗': 'Open TestFlight ↗',
   '打开 App Store Connect ↗': 'Open App Store Connect ↗',
+  // BUG-20260930-009 内测 What's New 同步失败恢复可见：「重试同步」按钮复用既有词条；
+  // 手动重试成功 toast（常态 synced / missing 仍不上界面，沿用 BUG-20260930-008 口径）。
+  "✓ What's New 已重新写入 ASC（内容取自 CHANGELOG 当前版本小节）": "✓ What's New has been rewritten to the ASC (content taken from the current version section of CHANGELOG)",
   // REQ-20260930-004 内测任务重新上传（新构建号）：testing / failed 双入口按钮、构建历史
   // 展示、结果 toast 与失败态双入口区分说明（插值句见 EN_DYNAMIC）。
   '重新上传新构建': 'Re-upload a new build',
@@ -2304,7 +2307,14 @@ const EN_DYNAMIC = {
   '上次修复：◇': 'Last fix: $1',
   // REQ-20260930-003 内测任务流程收敛：下一步指引（◇ = 构建号）。BUG-20260930-008：
   // What's New 同步来源 / 失败反馈词条随界面展示区删除（自动同步不再上界面）。
+  // BUG-20260930-009：同步异常态恢复可见（常态仍不上界面）——失败提示 + 自动重试进度 +
+  // 手动重试反馈 toast（◇ = 错误 / 次数等数据，不译）。
   '▶ 下一步：到 TestFlight 把构建 ◇ 加入相应测试组': '▶ Next step: add build $1 to a test group in TestFlight',
+  "✕ What's New 自动同步未完成：◇": "✕ What's New auto-sync did not finish: $1",
+  "△ What's New 自动同步重试中（第 ◇/◇ 次）：上次失败：◇": "△ What's New auto-sync retrying (attempt $1/$2): last failure: $3",
+  "△ What's New 未写入：◇": "△ What's New was not written: $1",
+  "✕ What's New 重试未成功：◇（可稍后重试）": "✕ What's New retry did not succeed: $1 (retry later)",
+  "✕ What's New 重试请求失败：◇": "✕ What's New retry request failed: $1",
   // REQ-20260930-004 内测任务重新上传：二次确认弹窗（标题 / 预览与影响说明 / 失败 toast）。
   '重新上传新构建确认（◇）': 'Re-upload confirmation ($1)',
   '将重新构建并生成新构建号（预览 ◇，以实际执行时自动生成为准，必不同于当前 ◇）；构建耗时数分钟，期间阶段进度将回退重走。': 'A fresh build will start and generate a new build number (preview $1; the actual number is auto-generated at run time and always differs from the current $2); building takes a few minutes and the stage progress will rewind and re-run.',
