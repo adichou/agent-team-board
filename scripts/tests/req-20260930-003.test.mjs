@@ -307,7 +307,7 @@ t('G4a betaView.nextStep：processing/testing 且有 build → 指引数据；�
   }
 });
 
-t('G4b 前端装配：指引与 TestFlight 入口（缺失回退 ASC）；版本号只读无输入控件；What\'s New 状态展示与重试入口；手填 textarea 移除', () => {
+t('G4b 前端装配：指引与 TestFlight 入口（缺失回退 ASC）；版本号只读无输入控件；手填 textarea 移除；BUG-20260930-008 What\'s New 展示区与手动同步入口移除', () => {
   assert.match(buildJs, /到 TestFlight 把构建/, '下一步指引文案');
   assert.match(buildJs, /nextStep/, '渲染 nextStep 数据');
   assert.match(buildJs, /data-beta-nextstep/, '指引块容器标注');
@@ -316,27 +316,23 @@ t('G4b 前端装配：指引与 TestFlight 入口（缺失回退 ASC）；版本
   assert.match(buildJs, /取自版本计划，只读/, '版本号只读标注');
   assert.doesNotMatch(buildJs, /bldBetaVersion/, '版本号输入控件已移除');
   assert.doesNotMatch(buildJs, /bldBetaWhatsNew/, 'What\'s New 手填 textarea 已移除');
-  assert.match(buildJs, /已同步（来源：/, '已同步展示来源');
-  assert.match(buildJs, /未找到 CHANGELOG 对应版本小节/, '未命中如实提示');
-  assert.match(buildJs, /data-beta-info/, '同步 / 重试入口保留');
-  assert.match(buildJs, /重试同步/, '失败态重试按钮');
+  // BUG-20260930-008：What's New 状态展示、摘要与手动同步 / 重试入口随界面删除。
+  assert.doesNotMatch(buildJs, /已同步（来源：/, 'BUG-20260930-008 已同步展示删除');
+  assert.doesNotMatch(buildJs, /未找到 CHANGELOG 对应版本小节/, 'BUG-20260930-008 未命中提示删除');
+  assert.doesNotMatch(buildJs, /data-beta-info/, 'BUG-20260930-008 同步 / 重试入口删除');
+  assert.doesNotMatch(buildJs, /同步 What's New 到 ASC/, 'BUG-20260930-008 按钮文案删除');
   assert.doesNotMatch(buildJs, /默认带入发行版本号，可编辑/, '旧可编辑文案清理');
   assert.doesNotMatch(buildJs, />\s*同步到 ASC</, '旧「同步到 ASC」按钮文案清理');
 });
 
-t('G4c i18n 中英同步：新增词条入 EN / EN_DYNAMIC（◇ 句走动态词典）；移除词条不再被引用', async () => {
+t('G4c i18n 中英同步：新增词条入 EN / EN_DYNAMIC（◇ 句走动态词典）；移除词条不再被引用；BUG-20260930-008 展示区词条清理', async () => {
   const { EN, EN_DYNAMIC } = I18N._dict;
   const needEN = [
     '（取自版本计划，只读）', '（推送时自动生成）', '（自动生成，只读）', '构建号', '版本号',
-    "What's New（自动取 CHANGELOG 同步到 TestFlight）", "同步 What's New 到 ASC", '重试同步',
     '打开 TestFlight ↗', '打开 App Store Connect ↗',
-    "What's New 将在构建处理完成后自动取 CHANGELOG 同步",
-    "✓ What's New 已同步到 ASC", '△ 未找到 CHANGELOG 对应版本小节（不写空文本）',
   ];
   const needDyn = [
     '▶ 下一步：到 TestFlight 把构建 ◇ 加入相应测试组',
-    '✓ 已同步（来源：◇）',
-    "✕ What's New 同步失败：◇",
   ];
   const missing = [...needEN.filter((k) => !(k in EN)), ...needDyn.filter((k) => !(k in EN_DYNAMIC))];
   assert.deepEqual(missing, [], `缺少词条：${missing.join('、')}`);
@@ -346,10 +342,20 @@ t('G4c i18n 中英同步：新增词条入 EN / EN_DYNAMIC（◇ 句走动态词
   for (const gone of ['版本号（默认带入发行版本号，可编辑）', "What's New（本次更新说明，同步到 TestFlight）", '同步到 ASC', '✓ 版本信息已同步到 ASC', '✕ 请填写内测版本号（默认带入发行版本号）', '✕ 请填写内测版本号']) {
     assert.ok(!(gone in EN), `旧词条应随界面移除清理：${gone}`);
   }
+  // BUG-20260930-008：What's New 展示区与手动同步按钮删除，相关词条随界面清理。
+  const gone308EN = [
+    "What's New（自动取 CHANGELOG 同步到 TestFlight）", "同步 What's New 到 ASC",
+    "What's New 将在构建处理完成后自动取 CHANGELOG 同步", "✓ What's New 已同步到 ASC",
+    '△ 未找到 CHANGELOG 对应版本小节（不写空文本）',
+  ];
+  const gone308Dyn = ['✓ 已同步（来源：◇）', "✕ What's New 同步失败：◇", '✕ 版本信息同步失败：◇'];
+  for (const gone of gone308EN) assert.ok(!(gone in EN), `BUG-20260930-008 展示区词条应清理：${gone}`);
+  for (const gone of gone308Dyn) assert.ok(!(gone in EN_DYNAMIC), `BUG-20260930-008 展示区动态词条应清理：${gone}`);
   assert.ok(!buildJs.includes('版本号（默认带入发行版本号，可编辑）'));
   assert.ok(!buildJs.includes("What's New（本次更新说明"));
   assert.ok(!buildJs.includes('✓ 版本信息已同步到 ASC'));
   assert.ok(!buildJs.includes('请填写内测版本号'));
+  assert.ok(!buildJs.includes("What's New（自动取 CHANGELOG"), 'BUG-20260930-008 展示区标题行清理');
   assert.ok(i18nSrc.includes('REQ-20260930-003'), 'i18n 有本条目注释锚点');
 });
 
