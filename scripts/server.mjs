@@ -2614,6 +2614,30 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
     });
   }
 
+  // REQ-20260930-002 签名能力预检失败的一键修复：显式确认门槛（confirm=true 由前端确认弹窗
+  // 带出，流程函数内再校验——无确认不发生任何账号变更）；修复后自动重跑预检，通过且无人工项
+  // 才自动续跑内测推送（沿用上次推送的版本号 / build / What's New）。
+  if (req.method === 'POST' && pathname === '/api/build/version/beta/fix-capabilities') {
+    return runPost(async (body) => {
+      const board = requireBoard();
+      const v = buildStore.readVersion(board, String(body.id || ''));
+      if (betaTargetOf() !== 'app-store') throw new core.AtbError('上架目标位置为「不涉及」，无需内测（设置 → 上架目标切换为 App Store）');
+      const fix = await betaFlow.fixBetaCapabilities({
+        dataDir: board, verId: v.id, projectRoot: root, confirm: body.confirm === true,
+        adapter: betaFlow.createBetaAdapter(),
+      });
+      if (fix.autoContinue === true) {
+        const prev = buildStore.readVersion(board, v.id).beta || {};
+        void betaFlow.runBetaPush({
+          dataDir: board, verId: v.id, projectRoot: root,
+          version: prev.version, build: prev.build ?? null, whatsNew: prev.whatsNew ?? null,
+          adapter: betaFlow.createBetaAdapter(),
+        }).catch(() => {});
+      }
+      return sendJson(res, 200, { ok: true, fix, beta: betaFlow.betaView(buildStore.readVersion(board, v.id)) });
+    });
+  }
+
   if (req.method === 'POST' && pathname === '/api/build/version/storefront/run') {
     return runPost(async (body) => {
       const board = requireBoard();

@@ -1513,6 +1513,19 @@ const EN = {
   '✓ 内测任务已完成：完成时点已记录，「发布」步已解锁': '✓ Beta task finished: completion time recorded; "Release" step unlocked',
   '✓ 上架自动化配置完成': '✓ Store setup automation completed',
   'ASC 上架状态': 'ASC release status',
+  // REQ-20260930-002 beta 推送签名能力预检与签名错误指引：预检失败修复区（缺失清单 /
+  // 一键修复入口与说明）、修复确认弹窗、指引首屏与原始错误展开（动态句见 EN_DYNAMIC）
+  '签名能力预检未通过：App ID 缺失下列能力': 'Signing capability precheck failed: the App ID lacks the following capabilities',
+  '可经 ASC API 自动启用': 'Can be enabled automatically via the ASC API',
+  '需人工处理': 'Requires manual action',
+  '一键修复（确认后经 ASC API 启用）': 'One-click fix (enable via the ASC API after confirmation)',
+  '一键修复仅启用 ASC API 支持的能力且需确认执行；iCloud 容器注册与关联、App Groups 等无 API 项须人工处理（Xcode Signing & Capabilities 或网页 Identifiers 勾选）。': 'The one-click fix only enables capabilities the ASC API supports and requires explicit confirmation; items with no API (iCloud container registration & association, App Groups, etc.) must be handled manually (Xcode Signing & Capabilities or the Identifiers page on the web).',
+  '一键修复确认': 'One-click fix confirmation',
+  '即将修改开发者账号：为该 App ID 启用上列 ASC API 可修复能力（仅白名单内）。iCloud 容器注册与关联、App Groups 等无 API 项仍需人工处理；不会静默执行任何其他账号变更。': 'This will modify your developer account: the API-fixable capabilities listed above will be enabled for the App ID (whitelist only). Items with no API (iCloud container registration & association, App Groups, etc.) still need manual action; no other account changes are made silently.',
+  '确认修复': 'Confirm fix',
+  '修复中…': 'Fixing…',
+  '查看原始错误详情': 'View raw error details',
+  '已执行': 'Executed',
 };
 
 // 命令注册表词条（REQ-20260920-004，scripts/lib/cli-registry.mjs 数据：分组名 / 说明 / 参数
@@ -2272,6 +2285,11 @@ const EN_DYNAMIC = {
   '✕ 上架自动化执行失败：◇': '✕ Store setup automation failed: $1',
   '△ 上架自动化完成：◇ 项失败（可「重试失败项」）': '△ Store setup finished: $1 item(s) failed (use "Retry failed items")',
   '同步失败：◇': 'Sync failed: $1',
+  // REQ-20260930-002 签名能力预检 / 一键修复动态拼接句（弹窗标题、修复结果反馈）
+  '一键修复确认（◇）': 'One-click fix confirmation ($1)',
+  '✓ 一键修复完成：◇': '✓ One-click fix finished: $1',
+  '✕ 一键修复失败：◇': '✕ One-click fix failed: $1',
+  '上次修复：◇': 'Last fix: $1',
 };
 
 // ---------- 豁免清单（不翻译的源码中文片段：键 = 片段，值 = 豁免原因） ----------
