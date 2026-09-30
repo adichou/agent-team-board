@@ -5,8 +5,26 @@
 
 ## 描述
 
-现状：pushBetaBuild 仅取项目根 ExportOptions.plist，缺失时 export 阶段如实报错（使用方 cam-media-man 已手工补文件兜底）。该文件内容可从工程与分发场景推导：method 对 TestFlight 固定为 app-store-connect（Xcode 15.3+）、signingStyle/teamID 取 pbxproj 的 CODE_SIGN_STYLE/DEVELOPMENT_TEAM、uploadSymbols=true。需求：exportOptionsPlist 缺失时由插件自动生成临时 ExportOptions 到构建临时目录并使用，项目根显式文件存在时仍优先（覆盖手动签名/Enterprise 等特殊场景）。对齐业界惯例（Xcode GUI/fastlane 均为工具内部生成，不要求用户手工维护）。
+### 背景
+
+beta（TestFlight）推送链路中，`pushBetaBuild` 仅取项目根 `ExportOptions.plist`（beta-flow.mjs，存在即用），缺失时向 `xcodebuild -exportArchive` 传空文件并如实报错『export 失败：需要 exportOptionsPlist（含签名与分发方式）』。使用方项目 cam-media-man（BLD-20260930-001）已手工补文件兜底，但该文件并非需要长期维护的资产——它是命令行导出 ipa 的接口要求（`-exportOptionsPlist` 为 `xcodebuild -exportArchive` 必选参数），内容可从工程与分发场景完全推导；Xcode GUI 向导与 fastlane 均为工具内部生成，不要求用户手工维护。
+
+### 需求
+
+- `exportOptionsPlist` 缺失时，由插件从 locate 阶段已解析的工程信息自动生成缺省 ExportOptions，写入构建临时目录（与 xcarchive 同目录，不进项目仓库）后使用：
+  - `method = app-store-connect`（TestFlight/App Store 分发；Xcode 15.3+ 值，旧值 `app-store` 的兼容在实现时评估是否需要探测 xcodebuild 版本）；
+  - `signingStyle` 取 pbxproj `CODE_SIGN_STYLE`（缺省 automatic）；
+  - `teamID` 取所选 target 的 `DEVELOPMENT_TEAM`；
+  - `uploadSymbols = true`、`destination = export`；
+- 项目根显式 `ExportOptions.plist` 存在时**仍优先**使用，自动生成仅作兜底——手动签名 profile、Enterprise 分发等特殊场景保持显式覆盖入口；
+- 自动生成的文件只在构建临时目录，随临时目录生命周期清理，不在使用方项目产生任何新文件。
 
 ## 验收标准
 
-- [ ] （待补充）
+- [ ] 无项目根 `ExportOptions.plist` 的标准自动签名工程，beta 推送可走通 export 阶段（产出 ipa），不再报『需要 exportOptionsPlist』；
+- [ ] 项目根存在显式 `ExportOptions.plist` 时行为不变（优先使用，内容透传）；
+- [ ] 自动生成内容包含 method / signingStyle / teamID / uploadSymbols / destination，且 teamID、signingStyle 与所选 target 的 pbxproj 配置一致；
+- [ ] locate 无法解析出 DEVELOPMENT_TEAM / CODE_SIGN_STYLE 时有明确报错（提示补显式文件或工程签名配置），不静默生成错误配置；
+- [ ] 构建临时目录（`$TMPDIR/atb-release-xc-*`）卫生：上传成功后清理本次构建临时目录；失败的构建目录保留最近一次供排查，更早的失败目录清理；
+- [ ] 测试覆盖：缺省生成路径、显式覆盖路径、team 缺失报错路径；既有 release-apple / beta-flow 用例不回归。
+
