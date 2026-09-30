@@ -49,6 +49,9 @@ function extractFn(source, name) {
 
 const FNS = [
   extractFn(appJs, 'shortProject'),
+  extractFn(appJs, 'esc'),
+  extractFn(appJs, 'newProjTargetConfirmed'),
+  extractFn(appJs, 'renderNewProjBanner'),
   extractFn(appJs, 'setProjectList'),
   extractFn(appJs, 'renderProjectSel'),
   extractFn(appJs, 'refreshHealth'),
@@ -97,11 +100,26 @@ function makeSelect() {
 
 /* ---------- 沙箱：fresh state + 可控 api / switchProject ---------- */
 
+// REQ-20260930-006 起 setProjectList / refreshHealth 会驱动新建面板目标条
+// （renderNewProjBanner）：$ 由兜底单元素改为按 id 映射——#modalWrap 恒 hidden，
+// 项目条渲染在面板关闭时 no-op，本组用例（选择器行为）不受影响
+function makeBannerSides() {
+  const wrapClasses = new Set(['hidden']);
+  return {
+    '#modalWrap': { classList: { contains: (v) => wrapClasses.has(v) } },
+    '#newProjBanner': { classList: { add() {}, remove() {}, contains: () => false }, innerHTML: '', offsetWidth: 0 },
+    '#fSubmit': { disabled: false },
+    '#fSubmitAccept': { disabled: false },
+    '#fSubmitNote': { textContent: '' },
+  };
+}
+
 function makeCtx({ apiImpl } = {}) {
   const sel = makeSelect();
+  const sides = makeBannerSides();
   const ctx = {
     state: { project: null, projects: [], projectsState: 'loading' },
-    $: () => sel,
+    $: (s) => (s === '#projectSel' ? sel : sides[s] || null),
     document: { createElement: () => makeOption() },
     window: {},
     api: apiImpl || (async () => { throw new Error('api 未注入'); }),
