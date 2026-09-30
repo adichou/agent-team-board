@@ -447,14 +447,31 @@ export function analyzePublishIsolation(root, items = [], { langs, customDocs } 
       try {
         // REQ-20260921-015：intermediates 附提交时间 %cI（date）；字段向后兼容（既有调用方不读）。
         // REQ-20260927-004：每行附 docOnly（发布文档提交分类，静态判定）。
-        const out = gitOk(root, ['log', `${targetBranch}..${commit}`, '--format=%H%x09%cI%x09%s'], '读取范围提交');
+        // BUG-20260930-006：--name-only 随同一 git log 一并带回各提交的变更文件——旧实现为
+        // 每个未选祖先再起一个 git diff-tree 子进程，祖先多时（publish-plan 求值：内测页签等
+        // 六步装配）git 进程数与耗时线性膨胀；分类口径不变（merge / 空提交两种取法下均无
+        // 文件清单 → docOnly=false，与 diff-tree 不带 -m 的行为一致）。--no-renames 关闭
+        // porcelain 默认 rename 折叠（遵守用户 diff.renames 配置会改变文件清单口径），
+        // 重命名按删除 + 新增两路径展开，与 diff-tree（不带 -M）一致。
+        const out = gitOk(root, ['log', `${targetBranch}..${commit}`, '--format=%H%x09%cI%x09%s', '--name-only', '--no-renames'], '读取范围提交');
+        // 输出按提交分块：<hash>\t<date>\t<subject> 行后跟空行与逐行文件名（文件行不含原始
+        // 制表符——git 对含特殊字符路径按 C 风格转义输出，元信息行可凭 40-64 位 hash + \t 识别）。
+        const logged = [];
+        let cur = null;
         for (const line of out.split('\n')) {
-          if (!line.trim()) continue;
-          const [hash, date, ...rest] = line.split('\t');
-          const h = String(hash || '').toLowerCase();
-          if (selected.has(h) || seen.has(h)) continue;
-          seen.add(h);
-          intermediates.push({ hash: h, date: date || '', subject: rest.join('\t'), docOnly: isReleaseDocCommit(root, h, docNames) });
+          const meta = /^([0-9a-f]{40,64})\t(.*)$/.exec(line);
+          if (meta) {
+            const rest = meta[2].split('\t');
+            cur = { hash: meta[1], date: rest[0] || '', subject: rest.slice(1).join('\t'), files: [] };
+            logged.push(cur);
+          } else if (cur && line.trim()) {
+            cur.files.push(line.trim());
+          }
+        }
+        for (const c of logged) {
+          if (selected.has(c.hash) || seen.has(c.hash)) continue;
+          seen.add(c.hash);
+          intermediates.push({ hash: c.hash, date: c.date, subject: c.subject, docOnly: isReleaseDocCommit(c.files, docNames) });
         }
       } catch { /* 单条读取失败不阻塞整体分析（执行前 precheckMerge 兜底） */ }
     }
@@ -497,13 +514,12 @@ function publishRootDocNames(langs, customDocs) {
   return names;
 }
 
-// REQ-20260927-004：发布文档提交静态判定（只读）——diff-tree -r 列出提交变更文件，全部为
-// 根第一层发布文档时为真（文件名精确匹配 = 只认根第一层，子目录同名不算）；无文件输出
-//（合并提交）或读取异常按不分类处理（不阻塞分析，按现状展示）。
-function isReleaseDocCommit(root, hash, docNames) {
-  const out = String(gitRaw(root, ['diff-tree', '--no-commit-id', '--name-only', '-r', hash]).stdout || '');
-  const files = out.split('\n').map((s) => s.trim()).filter(Boolean);
-  if (!files.length) return false;
+// REQ-20260927-004：发布文档提交静态判定（纯函数）——变更文件全部为根第一层发布文档时为真
+//（文件名精确匹配 = 只认根第一层，子目录同名不算）；无文件清单（merge / 空提交）按不分类
+// 处理（不阻塞分析，按现状展示）。BUG-20260930-006：入参改为已取回的文件清单（随
+// git log --name-only 批量带回），不再为每个提交单独起 git diff-tree 子进程。
+function isReleaseDocCommit(files, docNames) {
+  if (!files || !files.length) return false;
   return files.every((f) => docNames.has(f));
 }
 
