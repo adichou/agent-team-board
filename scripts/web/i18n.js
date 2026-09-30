@@ -1521,19 +1521,15 @@ const EN = {
   '查看原始错误详情': 'View raw error details',
   '已执行': 'Executed',
   // REQ-20260930-003 内测任务流程收敛：上传后下一步指引（动态句见 EN_DYNAMIC）、版本号
-  // 锁定版本计划（只读展示）、What's New 自动取 CHANGELOG 同步状态与重试入口。
+  // 锁定版本计划（只读展示）。BUG-20260930-008：What's New 展示区与手动同步按钮删除，
+  // 相关词条（标题行 / 按钮与提示 / 同步结果 toast）随界面清理。
   '版本号': 'Version',
   '构建号': 'Build number',
   '（取自版本计划，只读）': '(from the version plan, read-only)',
   '（推送时自动生成）': '(auto-generated on push)',
   '（自动生成，只读）': '(auto-generated, read-only)',
-  "What's New（自动取 CHANGELOG 同步到 TestFlight）": "What's New (auto-synced to TestFlight from CHANGELOG)",
-  "同步 What's New 到 ASC": "Sync What's New to ASC",
   '打开 TestFlight ↗': 'Open TestFlight ↗',
   '打开 App Store Connect ↗': 'Open App Store Connect ↗',
-  "What's New 将在构建处理完成后自动取 CHANGELOG 同步": "What's New will be auto-synced from CHANGELOG once the build finishes processing",
-  "✓ What's New 已同步到 ASC": "✓ What's New synced to ASC",
-  '△ 未找到 CHANGELOG 对应版本小节（不写空文本）': '△ No matching CHANGELOG section found (no empty text written)',
 };
 
 // 命令注册表词条（REQ-20260920-004，scripts/lib/cli-registry.mjs 数据：分组名 / 说明 / 参数
@@ -2287,7 +2283,6 @@ const EN_DYNAMIC = {
   '当前 ASC 状态：◇': 'Current ASC status: $1',
   '✕ 同步失败：◇（可重试）': '✕ Sync failed: $1 (retryable)',
   '✕ 内测推送启动失败：◇': '✕ Failed to start the beta push: $1',
-  '✕ 版本信息同步失败：◇': '✕ Failed to sync version info: $1',
   '✕ 内测完成失败：◇': '✕ Failed to finish the beta task: $1',
   '✕ 上架自动化执行失败：◇': '✕ Store setup automation failed: $1',
   '△ 上架自动化完成：◇ 项失败（可「重试失败项」）': '△ Store setup finished: $1 item(s) failed (use "Retry failed items")',
@@ -2297,11 +2292,9 @@ const EN_DYNAMIC = {
   '✓ 一键修复完成：◇': '✓ One-click fix finished: $1',
   '✕ 一键修复失败：◇': '✕ One-click fix failed: $1',
   '上次修复：◇': 'Last fix: $1',
-  // REQ-20260930-003 内测任务流程收敛：下一步指引（◇ = 构建号）、What's New 同步来源与
-  // 失败反馈（◇ = 来源标注 / 错误摘要，为数据不译）。
+  // REQ-20260930-003 内测任务流程收敛：下一步指引（◇ = 构建号）。BUG-20260930-008：
+  // What's New 同步来源 / 失败反馈词条随界面展示区删除（自动同步不再上界面）。
   '▶ 下一步：到 TestFlight 把构建 ◇ 加入相应测试组': '▶ Next step: add build $1 to a test group in TestFlight',
-  '✓ 已同步（来源：◇）': '✓ Synced (source: $1)',
-  "✕ What's New 同步失败：◇": "✕ What's New sync failed: $1",
 };
 
 // ---------- 豁免清单（不翻译的源码中文片段：键 = 片段，值 = 豁免原因） ----------

@@ -2663,8 +2663,9 @@ const ATBBuild = (() => {
   }
 
   // 内测页签（App Store 目标六步第五步）：内测任务卡（状态徽标 + 阶段进度 + 主按钮 +
-  // REQ-20260930-003 上传成功后的下一步指引）+ 版本信息区（版本号 / 构建号只读展示、
-  // What's New 自动取 CHANGELOG 同步状态）+ ASC 链接区；「内测完成」弹二次确认防误触。
+  // REQ-20260930-003 上传成功后的下一步指引）+ 版本信息区（版本号 / 构建号只读展示）+
+  // ASC 链接区；「内测完成」弹二次确认防误触。BUG-20260930-008：What's New 展示区与
+  // 其下方的手动同步按钮删除（自动同步仍在服务端静默进行，界面不再展示）。
   function renderBetaPane(v) {
     const pf = pfOf(v);
     const wrap = (body) => `<div class="bld-beta-pane" data-beta-ver="${esc(v.id)}">${body}${renderBetaConfirm(v)}${renderBetaFixConfirm(v)}</div>`;
@@ -2703,19 +2704,8 @@ const ATBBuild = (() => {
           <p class="small"><strong>▶ 下一步：到 TestFlight 把构建 ${esc(ns.build)} 加入相应测试组</strong></p>
           <p><a class="btn small primary" href="${esc(ns.testFlightUrl || ns.ascEntry || 'https://appstoreconnect.apple.com')}" target="_blank" rel="noreferrer">${ns.testFlightUrl ? '打开 TestFlight ↗' : '打开 App Store Connect ↗'}</a></p>
         </div>` : '';
-    // REQ-20260930-003：What's New 同步状态（CHANGELOG 驱动）——已同步（含来源）/
-    // 未找到对应版本小节（如实提示，不写空文本）/ 失败（错误摘要，可重试）。
-    const info = beta.infoSync;
-    const infoNote = info?.state === 'syncing' ? '<span class="muted small" role="status">同步中…</span>'
-      : info?.state === 'synced'
-        ? info.source
-          ? `<span class="st st-ok small">✓ 已同步（来源：${esc(info.source)}）</span>`
-          : '<span class="st st-ok small">✓ 已同步</span>'
-        : info?.state === 'missing' ? `<span class="st st-wait small" role="status">△ ${esc(info.error || '未找到 CHANGELOG 对应版本小节')}</span>`
-          : info?.state === 'failed' ? `<span class="rel-form-err small" role="alert">✕ ${esc(info.error)}（可重试）</span>` : '';
-    const wnFirstLine = String(beta.whatsNew || '').split('\n').map((x) => x.trim()).find(Boolean) || '';
-    const wnBrief = wnFirstLine.length > 120 ? `${wnFirstLine.slice(0, 119)}…` : wnFirstLine;
-    const wnSummary = beta.whatsNew && wnBrief ? `<blockquote class="bld-beta-wn-text small">${esc(wnBrief)}</blockquote>` : '';
+    // BUG-20260930-008：What's New 同步状态与摘要展示区整体删除（原 REQ-20260930-003 的
+    // 同步状态 / 小节摘要 / 手动同步入口不再上界面；CHANGELOG 自动同步仍由服务端进行）。
     // REQ-20260930-002：签名错误指引首屏（guide 优先），原始错误在 details 展开（不吞不改写）
     const errFirst = beta.errorGuide || beta.error;
     const errHtml = errFirst
@@ -2742,14 +2732,6 @@ const ATBBuild = (() => {
           <div><dt>版本号</dt><dd><strong>${esc(verVal || '—')}</strong> <span class="muted small">（取自版本计划，只读）</span></dd></div>
           <div><dt>构建号</dt><dd>${beta.build ? `<strong>${esc(beta.build)}</strong> <span class="muted small">（自动生成，只读）</span>` : '<span class="muted">—</span> <span class="muted small">（推送时自动生成）</span>'}</dd></div>
         </dl>
-        <div class="bld-beta-wn">
-          <p class="small">What's New（自动取 CHANGELOG 同步到 TestFlight）${infoNote ? `&ensp;${infoNote}` : ''}</p>
-          ${wnSummary}
-          ${info?.state === 'syncing' ? '' : `<div class="dep-toolbar">
-            <button type="button" class="btn small" data-beta-info="${esc(v.id)}"${done || busy ? ' disabled' : ''}>${info?.state === 'failed' ? '重试同步' : '同步 What\'s New 到 ASC'}</button>
-            ${!infoNote ? '<span class="muted small">What\'s New 将在构建处理完成后自动取 CHANGELOG 同步</span>' : ''}
-          </div>`}
-        </div>
       </section>
       <section class="bld-beta-links">
         <h4>相关链接</h4>
@@ -2853,33 +2835,8 @@ const ATBBuild = (() => {
     }
   }
 
-  // 同步 / 重试 What's New 到 ASC（REQ-20260930-003：CHANGELOG 驱动）：服务端解析项目根
-  // CHANGELOG.md 当前版本小节写入；未找到小节如实提示（不写空文本），失败可重试。
-  async function doBetaInfoSync() {
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (blockPublished(v) || !pf || pf.betaBusy || !state.project || pf.phase !== 'ready') return;
-    pf.betaBusy = true;
-    render();
-    try {
-      const r = await fetch(`/api/build/version/beta/info?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `同步失败（${r.status}）`);
-      const st = data.beta?.infoSync?.state;
-      toast(st === 'synced' ? "✓ What's New 已同步到 ASC"
-        : st === 'missing' ? '△ 未找到 CHANGELOG 对应版本小节（不写空文本）'
-          : `✕ What's New 同步失败：${data.beta?.infoSync?.error || '未知原因'}`, st !== 'synced');
-      await ensurePublishPlan(true);
-    } catch (e) {
-      toast(`✕ 版本信息同步失败：${e.message}`, true);
-    } finally {
-      pf.betaBusy = false;
-      if (state.pf === pf) render();
-    }
-  }
+  // BUG-20260930-008：手动同步 / 重试 What's New 到 ASC 的前端动作随界面按钮删除；
+  // /beta/info 服务端路由与 CHANGELOG 自动同步保留（不经界面触发不再有前端调用）。
 
   // 「内测完成」：二次确认后落账（服务端仅 testing 可完成；完成后按钮转完成态不可重复提交）。
   async function doBetaComplete() {
@@ -5156,7 +5113,7 @@ ${langsField}
     '[data-chk-edit]', '[data-chk-accept]', '[data-chk-reject]', '[data-chk-retry]', '[data-edit-save]', '[data-edit-keep]',
     '[data-edit-mode="edit"]', '[data-license-confirm]', '[data-license-skip]',
     '[data-rel-publish]', '[data-rel-retry-publish]', '#bldRelGo',
-    '[data-beta-push]', '[data-beta-complete]', '[data-beta-info]', '[data-sf-run]', '#bldBetaConfirmGo',
+    '[data-beta-push]', '[data-beta-complete]', '[data-sf-run]', '#bldBetaConfirmGo',
     '[data-beta-fixcap]', '#bldBetaFixGo',
   ].join(',');
   function controlVersion(el) {
@@ -5440,16 +5397,13 @@ ${langsField}
       el.addEventListener('click', () => setStep(el.dataset.step));
     }
     // REQ-20260929-004 内测 / 上架动作：推送（含失败重试）→ doBetaPush；「内测完成」二次确认
-    // → doBetaComplete（弹窗确认 / 取消）；What's New 同步 / 重试（REQ-20260930-003 CHANGELOG
-    // 驱动，无表单输入）→ doBetaInfoSync；上架自动化（含重试失败项）→ doStorefrontRun。
+    // → doBetaComplete（弹窗确认 / 取消）；上架自动化（含重试失败项）→ doStorefrontRun。
+    // BUG-20260930-008：What's New 手动同步入口及事件绑定已随展示区删除。
     for (const el of view.querySelectorAll('[data-beta-push]')) {
       el.addEventListener('click', () => doBetaPush());
     }
     for (const el of view.querySelectorAll('[data-beta-complete]')) {
       el.addEventListener('click', () => doBetaComplete());
-    }
-    for (const el of view.querySelectorAll('[data-beta-info]')) {
-      el.addEventListener('click', () => doBetaInfoSync());
     }
     for (const el of view.querySelectorAll('[data-sf-run]')) {
       el.addEventListener('click', () => doStorefrontRun());
