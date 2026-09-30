@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { AtbError } from './core.mjs';
 import * as buildStore from './build-store.mjs';
+import { versionNumberOf } from './publish-flow.mjs';
 import { scrubSecrets } from './release-store.mjs';
 import { createRealAdapter as createRealAppleAdapter, findXcodeProject, makeAscJwt, ascGet, ascRequest, readAscCredentials, deriveDefaultExportOptions, pruneBetaBuildDirs, parsePbxprojTargets, parseEntitlementsCapabilities, reconcileCapabilities, ASC_FIXABLE_CAPABILITIES } from './release-apple.mjs';
 
@@ -50,6 +51,107 @@ const betaLinks = (b) => ({
   testFlight: b?.testFlightUrl || 'https://appstoreconnect.apple.com',
 });
 
+// REQ-20260930-003：版本计划版本号（单一来源）——x.y.z 字段优先，存量计划回退计划编号
+// 派生口径（与 publish-plan 的 versionNumber 同链）；均无 → null（调用方明确报错指引先
+// 在版本计划填写版本号，不再提供手填入口）。
+export function planVersionOf(v) {
+  const ver = String(v?.version ?? '').trim();
+  if (ver) return ver;
+  return versionNumberOf(v?.id) || null;
+}
+
+// REQ-20260930-003：推送 / 同步请求的版本号锁定——请求体携带非空 version 且与版本计划
+// 值不同 → 拒绝（服务端强制取计划值，防绕过界面直改）；一致 / 缺省 / 空串放行。
+export function assertPlanVersion({ given, plan }) {
+  const g = String(given ?? '').trim();
+  if (g && g !== plan) {
+    throw new AtbError(`内测版本号已锁定为版本计划值 ${plan}：请求携带的版本号（${g}）不一致，已拒绝`);
+  }
+}
+
+// REQ-20260930-003：CHANGELOG 小节解析（纯函数，规则见条目 design.md）——
+//   标题层级：ATX `#`~`###`（1–3 级）行首匹配；
+//   版本 token：标题文本中允许 `v` 前缀 / 可选方括号 `[1.1.0]`，前后边界为非
+//     [A-Za-z0-9._-] 字符（1.1.0 不误命中 11.1.0 / 1.1.0-beta.1 / 1.1.01）；
+//   小节文本：命中标题之后到下一个 ≤ 该层级标题之前（更深层子标题保留），剥离尾部
+//     空行与 Markdown 链接引用定义（`[x]: url`）；多处命中取首个；空小节视为未命中；
+//   长度上限 4000 字符（ASC whatsNew 字段上限），超出截断加省略号。
+const CHANGELOG_HEADING_RE = /^(#{1,3})\s+(.+?)\s*$/;
+const CHANGELOG_LINK_DEF_RE = /^\[[^\]]+\]:\s*\S/;
+export const WHATS_NEW_MAX = 4000;
+
+export function parseChangelogSection(md, version) {
+  const ver = String(version ?? '').trim();
+  if (!ver || !md) return { found: false, text: null };
+  const esc = ver.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const tokenRe = new RegExp(`(?<![\\w.-])v?\\[?${esc}\\]?(?![\\w.-])`);
+  const lines = String(md).split('\n');
+  let start = -1;
+  let level = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const m = CHANGELOG_HEADING_RE.exec(lines[i]);
+    if (!m) continue;
+    if (tokenRe.test(m[2])) { start = i; level = m[1].length; break; }
+  }
+  if (start < 0) return { found: false, text: null };
+  const out = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    const m = CHANGELOG_HEADING_RE.exec(lines[i]);
+    if (m && m[1].length <= level) break;
+    out.push(lines[i]);
+  }
+  while (out.length) {
+    const last = out[out.length - 1];
+    if (!last.trim() || CHANGELOG_LINK_DEF_RE.test(last)) out.pop();
+    else break;
+  }
+  const text = out.join('\n').trim();
+  if (!text) return { found: false, text: null };
+  return { found: true, text: text.length > WHATS_NEW_MAX ? `${text.slice(0, WHATS_NEW_MAX - 1)}…` : text };
+}
+
+// REQ-20260930-003：What's New 自动取 CHANGELOG 同步——解析项目根 CHANGELOG.md 当前版本
+// 小节，经既有 syncBetaInfo / updateBetaInfo 链路写入 ASC What to Test。结果全部落
+// v.beta.infoSync（不抛错、不阻塞推送主流程）：synced（含 source 来源标注）/ missing
+//（CHANGELOG 缺失或无对应版本小节——如实提示、不写空文本）/ failed（含错误摘要，可重试）。
+export async function syncWhatsNewFromChangelog({ dataDir, verId, projectRoot, version, adapter }) {
+  if (!adapter) adapter = createBetaAdapter();
+  const v0 = buildStore.readVersion(dataDir, verId);
+  const b0 = v0.beta || {};
+  const ver = String(version ?? b0.version ?? '').trim() || planVersionOf(v0);
+  if (!ver) throw new AtbError('版本计划缺少版本号（x.y.z），无法同步 What\'s New');
+  const patch = (fn) => buildStore.mutateVersion(dataDir, verId, (r) => {
+    if (!r.beta) r.beta = {};
+    fn(r.beta);
+  });
+  if (!b0.sku) {
+    patch((b) => {
+      b.infoSync = { state: 'failed', error: '尚未定位到应用：请先「推送到 TestFlight」完成构建上传后再同步 What\'s New', at: nowIso() };
+    });
+    return buildStore.readVersion(dataDir, verId).beta;
+  }
+  let md = null;
+  try {
+    md = fs.readFileSync(path.join(projectRoot || '.', 'CHANGELOG.md'), 'utf8');
+  } catch {
+    md = null;
+  }
+  const parsed = md ? parseChangelogSection(md, ver) : { found: false, text: null };
+  if (!parsed.found) {
+    const error = md
+      ? `未找到 CHANGELOG 对应版本小节（版本 ${ver}）：不写空文本；可在项目根 CHANGELOG.md 增加 ${ver} 小节后重试`
+      : '未找到项目根 CHANGELOG.md（What\'s New 自动同步依赖该文件）：请先创建 CHANGELOG.md';
+    patch((b) => { b.infoSync = { state: 'missing', error, at: nowIso() }; });
+    return buildStore.readVersion(dataDir, verId).beta;
+  }
+  return syncBetaInfo({
+    dataDir, verId, version: ver, whatsNew: parsed.text,
+    source: `CHANGELOG · ${ver} 小节`,
+    adapter,
+  });
+}
+
+
 // 内测任务视图（纯函数求值，publish-plan 装配 / 前端渲染共用）。
 export function betaView(v) {
   const b = v?.beta || null;
@@ -60,12 +162,19 @@ export function betaView(v) {
       simulated: false, startedAt: null, completedAt: null, error: null,
       errorGuide: null, errorDetail: null, capabilityCheck: null, capabilityFix: null,
       button: 'push', canComplete: false, infoSync: null, links: betaLinks(null),
+      nextStep: null,
     };
   }
   const status = b.status || 'idle';
   // 主按钮：未开始 / 失败 → 推送（失败即重试）；内测中（VALID）→ 内测完成；其余（推送中 /
   // 等待处理 / 已完成）→ 无按钮（完成态不可重复提交）。
   const button = status === 'testing' ? 'complete' : (status === 'idle' || status === 'failed') ? 'push' : 'none';
+  // REQ-20260930-003：上传成功后的下一步指引——构建已上传（processing）/ 处理完成
+  //（testing）且 build 已知时透出（原始记录值，不做兜底拼接；入口回退由前端 links 口径
+  // 处理）；done（内测完成）后隐藏。
+  const nextStep = (status === 'processing' || status === 'testing') && b.build
+    ? { build: b.build, testFlightUrl: b.testFlightUrl || null, ascEntry: b.ascEntry || null }
+    : null;
   return {
     status,
     statusLabel: BETA_STATUS_LABEL[status] || status,
@@ -90,6 +199,7 @@ export function betaView(v) {
     canComplete: status === 'testing',
     infoSync: b.infoSync || null,
     links: betaLinks(b),
+    nextStep,
   };
 }
 
@@ -242,6 +352,10 @@ export async function runBetaPush({
       const q = await adapter.queryBetaProcessing({ sku: cur.sku, version: ver, build: buildNo, uploadId: cur.uploadId });
       if (q.state === 'VALID') {
         patch((b) => { b.status = 'testing'; b.stage = null; });
+        // REQ-20260930-003：处理完成后自动从 CHANGELOG 同步 What's New——fire-and-forget
+        //（不阻塞推送返回；结果落 v.beta.infoSync 经 publish-plan 轮询透出，失败不影响已推送
+        // 构建；函数自身不抛错，此处 catch 仅兜底防未处理拒绝）。
+        void syncWhatsNewFromChangelog({ dataDir, verId, projectRoot, version: ver, adapter }).catch(() => {});
         return { ok: true, beta: readBeta() };
       }
       if (q.state === 'INVALID') {
@@ -275,7 +389,9 @@ export function completeBeta(dataDir, verId) {
 }
 
 // 版本信息同步到 ASC（版本号 / What's New 等）：成功 / 失败反馈落 v.beta.infoSync。
-export async function syncBetaInfo({ dataDir, verId, version, whatsNew, adapter }) {
+// REQ-20260930-003：可选 source——同步来源标注（CHANGELOG 自动同步传「CHANGELOG · <版本号>
+// 小节」），synced 时落 infoSync.source 供前端展示；未传不落字段。
+export async function syncBetaInfo({ dataDir, verId, version, whatsNew, source = null, adapter }) {
   if (!adapter) adapter = createBetaAdapter();
   const v0 = buildStore.readVersion(dataDir, verId);
   const b0 = v0.beta || {};
@@ -302,7 +418,7 @@ export async function syncBetaInfo({ dataDir, verId, version, whatsNew, adapter 
   try {
     const r = await adapter.updateBetaInfo({ sku: b0.sku, version: ver, build: cur.build, whatsNew: cur.whatsNew });
     if (r && r.ok) {
-      patch((b) => { b.infoSync = { state: 'synced', at: nowIso() }; });
+      patch((b) => { b.infoSync = { state: 'synced', at: nowIso(), ...(source ? { source } : {}) }; });
     } else {
       const err = (r && Array.isArray(r.issues) && r.issues.length ? r.issues.join('；') : '未知原因');
       patch((b) => { b.infoSync = { state: 'failed', error: `同步失败：${err}`, at: nowIso() }; });

@@ -1801,12 +1801,13 @@ const ATBBuild = (() => {
       // BUG-20260925-004 关闭编辑界面后的后台静默同步失败信息（轻量横幅 + 重试入口的
       // 数据；成功同步 / 常规强刷成功清空，窗格内容与 phase 不受失败影响）
       syncErr: null,
-      // REQ-20260929-004 内测（App Store 目标六步形态）：betaForm = 版本信息表单草稿
-      //{ version, whatsNew }（重渲染不丢字）；betaBusy = 推送 / 完成 / 同步请求进行中
-      //防重复触发；betaConfirm = 「内测完成」二次确认弹窗开关；sfBusy = 上架自动化请求进行中。
+      // REQ-20260929-004 内测（App Store 目标六步形态）：betaBusy = 推送 / 完成 / 同步请求
+      //进行中防重复触发；betaConfirm = 「内测完成」二次确认弹窗开关；sfBusy = 上架自动化请求
+      //进行中。REQ-20260930-003：版本号 / What's New 输入控件移除（版本锁定版本计划、
+      //What's New 自动取 CHANGELOG），betaForm 表单草稿随之取消。
       // REQ-20260930-002：betaFixConfirm = 签名能力「一键修复」二次确认弹窗开关（修复动作
       //修改开发者账号，必须经用户显式确认）。
-      betaForm: null, betaBusy: false, betaConfirm: false, sfBusy: false, betaFixConfirm: false,
+      betaBusy: false, betaConfirm: false, sfBusy: false, betaFixConfirm: false,
     };
   }
 
@@ -2661,9 +2662,9 @@ const ATBBuild = (() => {
     </section>`;
   }
 
-  // 内测页签（App Store 目标六步第五步）：内测任务卡（状态徽标 + 阶段进度 + 主按钮）+
-  // 版本信息表单（版本号默认发行版本号、What's New、同步到 ASC）+ ASC 链接区；「内测完成」
-  // 弹二次确认防误触。
+  // 内测页签（App Store 目标六步第五步）：内测任务卡（状态徽标 + 阶段进度 + 主按钮 +
+  // REQ-20260930-003 上传成功后的下一步指引）+ 版本信息区（版本号 / 构建号只读展示、
+  // What's New 自动取 CHANGELOG 同步状态）+ ASC 链接区；「内测完成」弹二次确认防误触。
   function renderBetaPane(v) {
     const pf = pfOf(v);
     const wrap = (body) => `<div class="bld-beta-pane" data-beta-ver="${esc(v.id)}">${body}${renderBetaConfirm(v)}${renderBetaFixConfirm(v)}</div>`;
@@ -2680,9 +2681,8 @@ const ATBBuild = (() => {
       return wrap('<p class="muted">当前上架目标为「不涉及」：无内测任务（可在「设置 → 上架目标」切换为 App Store）。</p>');
     }
     const beta = plan.beta || { status: 'idle', statusLabel: '未开始', button: 'push' };
-    const form = pf.betaForm || {};
-    const verVal = form.version != null ? form.version : String(beta.version || plan.versionNumber || '');
-    const wnVal = form.whatsNew != null ? form.whatsNew : String(beta.whatsNew || '');
+    // REQ-20260930-003：版本号锁定版本计划（只读展示，与 publish-plan versionNumber 同源）
+    const verVal = String(plan.versionNumber || beta.version || '');
     const done = beta.status === 'done';
     const busy = pf.betaBusy;
     const stageIdx = betaStageIndexOf(beta);
@@ -2695,10 +2695,27 @@ const ATBBuild = (() => {
     } else {
       mainBtn = `<button type="button" class="btn" disabled>${beta.status === 'processing' ? '等待 ASC 处理…' : beta.status === 'pushing' ? '推送中…' : '已完成'}</button>`;
     }
+    // REQ-20260930-003：下一步指引——构建已上传 / 处理完成且 build 已知时展示，直至
+    //「内测完成」；入口 testFlightUrl 缺失回退 ASC 入口（再缺失回退通用入口，文案随目标切换）。
+    const ns = beta.nextStep || null;
+    const nextStepHtml = ns ? `
+        <div class="bld-beta-nextstep" data-beta-nextstep role="note">
+          <p class="small"><strong>▶ 下一步：到 TestFlight 把构建 ${esc(ns.build)} 加入相应测试组</strong></p>
+          <p><a class="btn small primary" href="${esc(ns.testFlightUrl || ns.ascEntry || 'https://appstoreconnect.apple.com')}" target="_blank" rel="noreferrer">${ns.testFlightUrl ? '打开 TestFlight ↗' : '打开 App Store Connect ↗'}</a></p>
+        </div>` : '';
+    // REQ-20260930-003：What's New 同步状态（CHANGELOG 驱动）——已同步（含来源）/
+    // 未找到对应版本小节（如实提示，不写空文本）/ 失败（错误摘要，可重试）。
     const info = beta.infoSync;
     const infoNote = info?.state === 'syncing' ? '<span class="muted small" role="status">同步中…</span>'
-      : info?.state === 'synced' ? '<span class="st st-ok small">✓ 已同步</span>'
-        : info?.state === 'failed' ? `<span class="rel-form-err small" role="alert">✕ ${esc(info.error)}（可重试）</span>` : '';
+      : info?.state === 'synced'
+        ? info.source
+          ? `<span class="st st-ok small">✓ 已同步（来源：${esc(info.source)}）</span>`
+          : '<span class="st st-ok small">✓ 已同步</span>'
+        : info?.state === 'missing' ? `<span class="st st-wait small" role="status">△ ${esc(info.error || '未找到 CHANGELOG 对应版本小节')}</span>`
+          : info?.state === 'failed' ? `<span class="rel-form-err small" role="alert">✕ ${esc(info.error)}（可重试）</span>` : '';
+    const wnFirstLine = String(beta.whatsNew || '').split('\n').map((x) => x.trim()).find(Boolean) || '';
+    const wnBrief = wnFirstLine.length > 120 ? `${wnFirstLine.slice(0, 119)}…` : wnFirstLine;
+    const wnSummary = beta.whatsNew && wnBrief ? `<blockquote class="bld-beta-wn-text small">${esc(wnBrief)}</blockquote>` : '';
     // REQ-20260930-002：签名错误指引首屏（guide 优先），原始错误在 details 展开（不吞不改写）
     const errFirst = beta.errorGuide || beta.error;
     const errHtml = errFirst
@@ -2714,19 +2731,24 @@ const ATBBuild = (() => {
           ${errHtml}
           ${done && beta.completedAt ? `<span class="muted small">完成于 ${esc(fmtTimeLocal(beta.completedAt))}（本地时间）</span>` : ''}
         </div>
+        ${nextStepHtml}
         ${beta.capabilityCheck?.state === 'degraded' && beta.capabilityCheck.warning ? `<p class="muted small" role="status">△ ${esc(beta.capabilityCheck.warning)}</p>` : ''}
         ${capFixHtml}
         ${!done ? '' : '<p class="muted small">内测任务已结束（完成时点已记录）；「发布」步已随内测完成解锁。</p>'}
       </section>
       <section class="bld-beta-info">
         <h4>版本信息（App Store Connect）</h4>
-        <label class="field">版本号（默认带入发行版本号，可编辑）
-          <input id="bldBetaVersion" value="${esc(verVal)}" placeholder="如 1.0.1"${done || busy ? ' disabled' : ''}></label>
-        <label class="field">What's New（本次更新说明，同步到 TestFlight）
-          <textarea id="bldBetaWhatsNew" rows="3" placeholder="本次版本的变化说明"${done || busy ? ' disabled' : ''}>${esc(wnVal)}</textarea></label>
-        <div class="dep-toolbar">
-          <button type="button" class="btn" data-beta-info="${esc(v.id)}"${done || busy ? ' disabled' : ''}>同步到 ASC</button>
-          ${infoNote}
+        <dl class="bld-beta-facts">
+          <div><dt>版本号</dt><dd><strong>${esc(verVal || '—')}</strong> <span class="muted small">（取自版本计划，只读）</span></dd></div>
+          <div><dt>构建号</dt><dd>${beta.build ? `<strong>${esc(beta.build)}</strong> <span class="muted small">（自动生成，只读）</span>` : '<span class="muted">—</span> <span class="muted small">（推送时自动生成）</span>'}</dd></div>
+        </dl>
+        <div class="bld-beta-wn">
+          <p class="small">What's New（自动取 CHANGELOG 同步到 TestFlight）${infoNote ? `&ensp;${infoNote}` : ''}</p>
+          ${wnSummary}
+          ${info?.state === 'syncing' ? '' : `<div class="dep-toolbar">
+            <button type="button" class="btn small" data-beta-info="${esc(v.id)}"${done || busy ? ' disabled' : ''}>${info?.state === 'failed' ? '重试同步' : '同步 What\'s New 到 ASC'}</button>
+            ${!infoNote ? '<span class="muted small">What\'s New 将在构建处理完成后自动取 CHANGELOG 同步</span>' : ''}
+          </div>`}
         </div>
       </section>
       <section class="bld-beta-links">
@@ -2803,23 +2825,20 @@ const ATBBuild = (() => {
   /* ----- REQ-20260929-004 内测 / 上架动作与轮询 ----- */
 
   // 推送（或失败后重试推送）本版构建到 TestFlight：异步执行，进度经 publish-plan 轮询展示。
+  // REQ-20260930-003：只发 id——版本号服务端强制取版本计划值（界面只读展示），What's New
+  // 由构建处理完成后自动取 CHANGELOG 同步（无需表单输入）。
   async function doBetaPush() {
     const v = selVersion();
     const pf = v ? pfOf(v) : null;
     if (blockPublished(v) || !pf || pf.betaBusy || !state.project || pf.phase !== 'ready') return;
     const plan = pf.plan || {};
     if (plan.releaseTarget !== 'app-store') { toast('✕ 上架目标为「不涉及」，无需内测', true); return; }
-    const view = $('#buildView');
-    const version = String(view?.querySelector('#bldBetaVersion')?.value ?? (plan.beta?.version || plan.versionNumber || '')).trim();
-    const whatsNew = String(view?.querySelector('#bldBetaWhatsNew')?.value ?? plan.beta?.whatsNew ?? '');
-    if (!version) { toast('✕ 请填写内测版本号（默认带入发行版本号）', true); return; }
-    pf.betaForm = { version, whatsNew };
     pf.betaBusy = true;
     render();
     try {
       const r = await fetch(`/api/build/version/beta/push?project=${encodeURIComponent(state.project)}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id, version, whatsNew }),
+        body: JSON.stringify({ id: v.id }),
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.error || `启动失败（${r.status}）`);
@@ -2834,28 +2853,25 @@ const ATBBuild = (() => {
     }
   }
 
-  // 同步版本信息（版本号 / What's New）到 ASC：成功 / 失败就近反馈（role=alert）。
+  // 同步 / 重试 What's New 到 ASC（REQ-20260930-003：CHANGELOG 驱动）：服务端解析项目根
+  // CHANGELOG.md 当前版本小节写入；未找到小节如实提示（不写空文本），失败可重试。
   async function doBetaInfoSync() {
     const v = selVersion();
     const pf = v ? pfOf(v) : null;
     if (blockPublished(v) || !pf || pf.betaBusy || !state.project || pf.phase !== 'ready') return;
-    const plan = pf.plan || {};
-    const view = $('#buildView');
-    const version = String(view?.querySelector('#bldBetaVersion')?.value ?? (plan.beta?.version || plan.versionNumber || '')).trim();
-    const whatsNew = String(view?.querySelector('#bldBetaWhatsNew')?.value ?? '');
-    if (!version) { toast('✕ 请填写内测版本号', true); return; }
-    pf.betaForm = { version, whatsNew };
     pf.betaBusy = true;
     render();
     try {
       const r = await fetch(`/api/build/version/beta/info?project=${encodeURIComponent(state.project)}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id, version, whatsNew }),
+        body: JSON.stringify({ id: v.id }),
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.error || `同步失败（${r.status}）`);
       const st = data.beta?.infoSync?.state;
-      toast(st === 'synced' ? '✓ 版本信息已同步到 ASC' : `✕ 同步失败：${data.beta?.infoSync?.error || '未知原因'}`, st !== 'synced');
+      toast(st === 'synced' ? "✓ What's New 已同步到 ASC"
+        : st === 'missing' ? '△ 未找到 CHANGELOG 对应版本小节（不写空文本）'
+          : `✕ What's New 同步失败：${data.beta?.infoSync?.error || '未知原因'}`, st !== 'synced');
       await ensurePublishPlan(true);
     } catch (e) {
       toast(`✕ 版本信息同步失败：${e.message}`, true);
@@ -5140,7 +5156,7 @@ ${langsField}
     '[data-chk-edit]', '[data-chk-accept]', '[data-chk-reject]', '[data-chk-retry]', '[data-edit-save]', '[data-edit-keep]',
     '[data-edit-mode="edit"]', '[data-license-confirm]', '[data-license-skip]',
     '[data-rel-publish]', '[data-rel-retry-publish]', '#bldRelGo',
-    '[data-beta-push]', '[data-beta-complete]', '[data-beta-info]', '[data-sf-run]', '#bldBetaConfirmGo', '#bldBetaVersion', '#bldBetaWhatsNew',
+    '[data-beta-push]', '[data-beta-complete]', '[data-beta-info]', '[data-sf-run]', '#bldBetaConfirmGo',
     '[data-beta-fixcap]', '#bldBetaFixGo',
   ].join(',');
   function controlVersion(el) {
@@ -5424,8 +5440,8 @@ ${langsField}
       el.addEventListener('click', () => setStep(el.dataset.step));
     }
     // REQ-20260929-004 内测 / 上架动作：推送（含失败重试）→ doBetaPush；「内测完成」二次确认
-    // → doBetaComplete（弹窗确认 / 取消）；版本信息同步 → doBetaInfoSync；上架自动化（含重试
-    // 失败项）→ doStorefrontRun；表单输入即时回写草稿（重渲染不丢字）。
+    // → doBetaComplete（弹窗确认 / 取消）；What's New 同步 / 重试（REQ-20260930-003 CHANGELOG
+    // 驱动，无表单输入）→ doBetaInfoSync；上架自动化（含重试失败项）→ doStorefrontRun。
     for (const el of view.querySelectorAll('[data-beta-push]')) {
       el.addEventListener('click', () => doBetaPush());
     }
@@ -5452,16 +5468,6 @@ ${langsField}
       if (pf?.betaFixConfirm && !pf.betaBusy) { pf.betaFixConfirm = false; render(); }
     });
     q('#bldBetaFixGo')?.addEventListener('click', () => submitBetaFixCap());
-    q('#bldBetaVersion')?.addEventListener('input', (e) => {
-      const pf = state.pf;
-      if (!pf) return;
-      pf.betaForm = { ...(pf.betaForm || {}), version: e.target.value };
-    });
-    q('#bldBetaWhatsNew')?.addEventListener('input', (e) => {
-      const pf = state.pf;
-      if (!pf) return;
-      pf.betaForm = { ...(pf.betaForm || {}), whatsNew: e.target.value };
-    });
     for (const el of view.querySelectorAll('[data-pf-retry]')) {
       el.addEventListener('click', () => ensurePublishPlan(true));
     }

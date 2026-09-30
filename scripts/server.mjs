@@ -2579,13 +2579,16 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
       const board = requireBoard();
       const v = buildStore.readVersion(board, String(body.id || ''));
       if (betaTargetOf() !== 'app-store') throw new core.AtbError('上架目标位置为「不涉及」，无需内测（设置 → 上架目标切换为 App Store）');
-      const version = String(body.version ?? v.version ?? '').trim() || String(flow.versionNumberOf(v.id) || '');
-      if (!version) throw new core.AtbError('请填写内测版本号（默认带入发行版本号）');
+      // REQ-20260930-003：版本号锁定版本计划——服务端强制取计划值，请求携带不同 version
+      // 一律拒绝（防绕过界面直改）；不再接收外部 whatsNew（What's New 由 CHANGELOG 自动同步）。
+      const version = betaFlow.planVersionOf(v);
+      if (!version) throw new core.AtbError('版本计划缺少版本号（x.y.z），无法推送内测：请先在版本计划中填写版本号');
+      betaFlow.assertPlanVersion({ given: body.version, plan: version });
       // 异步启动（不 await）：进度与结果经 publish-plan 轮询读取；阶段失败已由 runBetaPush 落
       // v.beta.error（不 reject），此处兜底捕获防未处理拒绝。
       void betaFlow.runBetaPush({
         dataDir: board, verId: v.id, projectRoot: root,
-        version, build: body.build ?? null, whatsNew: body.whatsNew ?? null,
+        version, build: body.build ?? null,
         adapter: betaFlow.createBetaAdapter(),
       }).catch(() => {});
       return sendJson(res, 200, { ok: true, beta: betaFlow.betaView(buildStore.readVersion(board, v.id)) });
@@ -2596,13 +2599,17 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
     return runPost(async (body) => {
       const board = requireBoard();
       const v = buildStore.readVersion(board, String(body.id || ''));
-      const version = String(body.version ?? v.beta?.version ?? '').trim();
-      if (!version) throw new core.AtbError('请填写内测版本号');
-      const beta = await betaFlow.syncBetaInfo({
-        dataDir: board, verId: v.id, version, whatsNew: body.whatsNew ?? null,
+      // REQ-20260930-003：版本信息同步改为 CHANGELOG 驱动——版本号服务端强制取版本计划值
+      //（拒不同值），What's New 自动解析项目根 CHANGELOG.md 当前版本小节写入 ASC（未找到
+      // 小节如实提示、不写空文本；失败可重试）。
+      const version = betaFlow.planVersionOf(v);
+      if (!version) throw new core.AtbError('版本计划缺少版本号（x.y.z），无法同步版本信息：请先在版本计划中填写版本号');
+      betaFlow.assertPlanVersion({ given: body.version, plan: version });
+      await betaFlow.syncWhatsNewFromChangelog({
+        dataDir: board, verId: v.id, projectRoot: root, version,
         adapter: betaFlow.createBetaAdapter(),
       });
-      return sendJson(res, 200, { ok: true, beta });
+      return sendJson(res, 200, { ok: true, beta: betaFlow.betaView(buildStore.readVersion(board, v.id)) });
     });
   }
 
@@ -2628,9 +2635,11 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
       });
       if (fix.autoContinue === true) {
         const prev = buildStore.readVersion(board, v.id).beta || {};
+        // REQ-20260930-003：续跑版本号同取版本计划值（锁定口径）；build 沿用上次构建号。
+        const resumeVersion = betaFlow.planVersionOf(v) || prev.version;
         void betaFlow.runBetaPush({
           dataDir: board, verId: v.id, projectRoot: root,
-          version: prev.version, build: prev.build ?? null, whatsNew: prev.whatsNew ?? null,
+          version: resumeVersion, build: prev.build ?? null,
           adapter: betaFlow.createBetaAdapter(),
         }).catch(() => {});
       }

@@ -1491,9 +1491,6 @@ const EN = {
   '本版构建已处理为 VALID（内测中）。确认完成后内测任务结束并记录完成时点，「发布」步将解锁；完成后不可重复提交。': 'The build for this version has been processed as VALID (in beta). Confirming ends the beta task and records the completion time, unlocking the "Release" step; it cannot be submitted again afterwards.',
   '内测任务已结束（完成时点已记录）；「发布」步已随内测完成解锁。': 'The beta task has ended (completion time recorded); the "Release" step is unlocked accordingly.',
   '版本信息（App Store Connect）': 'Version info (App Store Connect)',
-  '版本号（默认带入发行版本号，可编辑）': 'Version (defaults to the release version, editable)',
-  'What\'s New（本次更新说明，同步到 TestFlight）': 'What\'s New (release notes, synced to TestFlight)',
-  '同步到 ASC': 'Sync to ASC',
   '同步中…': 'Syncing…',
   '✓ 已同步': '✓ Synced',
   '相关链接': 'Related links',
@@ -1505,11 +1502,8 @@ const EN = {
   'ASC 版本页 ↗': 'ASC version page ↗',
   '自动执行 ASC 可自动化配置项（逐项反馈结果；重试只执行未完成项，不重复已成功操作）。最终「Submit for Review」提审由你在 ASC 手动操作，本看板不调用提审接口；上架成功（已上线）才能通过发布检查。': 'Runs the ASC-automatable setup items one by one (per-item results; retry executes only unfinished items and never repeats succeeded ones). The final "Submit for Review" is done manually in ASC — this board never calls the submission API; publishing checks pass only when the app is live on the store.',
   '✓ 内测推送已开始：阶段进度在本页轮询展示': '✓ Beta push started: stage progress is polled on this page',
-  '✕ 请填写内测版本号（默认带入发行版本号）': '✕ Enter the beta version (defaults to the release version)',
-  '✕ 请填写内测版本号': '✕ Enter the beta version',
   '✕ 上架目标为「不涉及」，无需内测': '✕ Release target is "Not involved"; no beta needed',
   '✕ 上架目标为「不涉及」，无需自动配置上架': '✕ Release target is "Not involved"; no store automation needed',
-  '✓ 版本信息已同步到 ASC': '✓ Version info synced to ASC',
   '✓ 内测任务已完成：完成时点已记录，「发布」步已解锁': '✓ Beta task finished: completion time recorded; "Release" step unlocked',
   '✓ 上架自动化配置完成': '✓ Store setup automation completed',
   'ASC 上架状态': 'ASC release status',
@@ -1526,6 +1520,20 @@ const EN = {
   '修复中…': 'Fixing…',
   '查看原始错误详情': 'View raw error details',
   '已执行': 'Executed',
+  // REQ-20260930-003 内测任务流程收敛：上传后下一步指引（动态句见 EN_DYNAMIC）、版本号
+  // 锁定版本计划（只读展示）、What's New 自动取 CHANGELOG 同步状态与重试入口。
+  '版本号': 'Version',
+  '构建号': 'Build number',
+  '（取自版本计划，只读）': '(from the version plan, read-only)',
+  '（推送时自动生成）': '(auto-generated on push)',
+  '（自动生成，只读）': '(auto-generated, read-only)',
+  "What's New（自动取 CHANGELOG 同步到 TestFlight）": "What's New (auto-synced to TestFlight from CHANGELOG)",
+  "同步 What's New 到 ASC": "Sync What's New to ASC",
+  '打开 TestFlight ↗': 'Open TestFlight ↗',
+  '打开 App Store Connect ↗': 'Open App Store Connect ↗',
+  "What's New 将在构建处理完成后自动取 CHANGELOG 同步": "What's New will be auto-synced from CHANGELOG once the build finishes processing",
+  "✓ What's New 已同步到 ASC": "✓ What's New synced to ASC",
+  '△ 未找到 CHANGELOG 对应版本小节（不写空文本）': '△ No matching CHANGELOG section found (no empty text written)',
 };
 
 // 命令注册表词条（REQ-20260920-004，scripts/lib/cli-registry.mjs 数据：分组名 / 说明 / 参数
@@ -2278,7 +2286,6 @@ const EN_DYNAMIC = {
   '完成于 ◇（本地时间）': 'Finished at $1 (local time)',
   '当前 ASC 状态：◇': 'Current ASC status: $1',
   '✕ 同步失败：◇（可重试）': '✕ Sync failed: $1 (retryable)',
-  '✕ 同步失败：◇': '✕ Sync failed: $1',
   '✕ 内测推送启动失败：◇': '✕ Failed to start the beta push: $1',
   '✕ 版本信息同步失败：◇': '✕ Failed to sync version info: $1',
   '✕ 内测完成失败：◇': '✕ Failed to finish the beta task: $1',
@@ -2290,6 +2297,11 @@ const EN_DYNAMIC = {
   '✓ 一键修复完成：◇': '✓ One-click fix finished: $1',
   '✕ 一键修复失败：◇': '✕ One-click fix failed: $1',
   '上次修复：◇': 'Last fix: $1',
+  // REQ-20260930-003 内测任务流程收敛：下一步指引（◇ = 构建号）、What's New 同步来源与
+  // 失败反馈（◇ = 来源标注 / 错误摘要，为数据不译）。
+  '▶ 下一步：到 TestFlight 把构建 ◇ 加入相应测试组': '▶ Next step: add build $1 to a test group in TestFlight',
+  '✓ 已同步（来源：◇）': '✓ Synced (source: $1)',
+  "✕ What's New 同步失败：◇": "✕ What's New sync failed: $1",
 };
 
 // ---------- 豁免清单（不翻译的源码中文片段：键 = 片段，值 = 豁免原因） ----------
