@@ -3185,6 +3185,15 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
 .bld-beta-stage.done { color: var(--ok-text); }
 .bld-sf-card ul.bld-sf-items { margin: 4px 0 6px; padding-left: 4px; list-style: none; }
 .bld-sf-item { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin: 2px 0; }
+/* REQ-20260930-003 内测页签：上传成功后的下一步指引块、版本信息只读事实行、
+   What's New 同步状态与摘要引用 */
+.bld-beta-nextstep { margin: 6px 0 2px; padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--ok-text); border-radius: 8px; }
+.bld-beta-nextstep p { margin: 4px 0; }
+dl.bld-beta-facts { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; }
+dl.bld-beta-facts > div { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+dl.bld-beta-facts dt { color: var(--muted); min-width: 52px; font-size: 12.5px; }
+dl.bld-beta-facts dd { margin: 0; }
+.bld-beta-wn-text { margin: 4px 0 6px; padding: 4px 10px; border-left: 3px solid var(--border); color: var(--muted); overflow-wrap: anywhere; }
 /* REQ-20260929-004 设置页「上架目标」分区：单选组纵向排列，选项标签与说明两行 */
 .rt-opts { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 .rt-opt { display: flex; align-items: flex-start; gap: 8px; }
