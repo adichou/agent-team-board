@@ -448,6 +448,113 @@ function parseAppYaml(text) {
   return map;
 }
 
+/* ---------- BUG-20260930-002：真实 pbxproj 只读发现与解析 ---------- */
+
+// 在 projDir 内发现 Xcode 工程（返回 .xcodeproj 目录路径）：
+//   - projDir 显式指向 .xcodeproj 目录或 pbxproj 文件本身时直接用（不擅自换工程；
+//     指向的 pbxproj 缺失由调用方如实报「未定位到任何 target」）；
+//   - 否则在 projDir 一层目录内搜 *.xcodeproj/project.pbxproj（按名排序，确定性取第一个）；
+//   - 找不到返回 null——不静默降级。
+export function findXcodeProject(projDir) {
+  const dir = String(projDir || '');
+  if (!dir) return null;
+  // 显式 .xcodeproj 目录
+  if (/\.xcodeproj$/.test(dir) && fs.existsSync(dir)) return dir;
+  // 显式 project.pbxproj 文件 → 归位到所在 .xcodeproj 目录
+  if (/project\.pbxproj$/.test(dir) && fs.existsSync(dir)) return path.dirname(dir);
+  // 一层目录内发现（排除 build 等产物目录：非 .xcodeproj 后缀天然排除）
+  try {
+    const names = fs.readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && e.name.endsWith('.xcodeproj'))
+      .map((e) => e.name)
+      .sort();
+    for (const name of names) {
+      if (fs.existsSync(path.join(dir, name, 'project.pbxproj'))) return path.join(dir, name);
+    }
+  } catch { /* 目录不存在或不可读 → null */ }
+  return null;
+}
+
+// 取 pbxproj 一级段落文本（真实格式为 /* Begin <Name> section */ … /* End <Name> section */）
+function pbxprojSection(text, name) {
+  const m = String(text || '').match(new RegExp(`/\\* Begin ${name} section \\*/([\\s\\S]*?)/\\* End ${name} section \\*/`));
+  return m ? m[1] : '';
+}
+
+// 段落内顶层条目切分：GUID /* label */ = { … }（花括号计数，容忍 buildSettings 等嵌套块）
+function pbxprojEntries(sectionText) {
+  const text = String(sectionText || '');
+  const out = [];
+  const re = /([0-9A-Fa-f]{24})\s*\/\* (.*?) \*\/\s*=\s*\{/g;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const start = re.lastIndex;
+    let depth = 1;
+    let i = start;
+    for (; i < text.length && depth > 0; i += 1) {
+      const ch = text[i];
+      if (ch === '{') depth += 1;
+      else if (ch === '}') depth -= 1;
+    }
+    out.push({ guid: m[1], label: m[2], body: text.slice(start, Math.max(start, i - 1)) });
+    re.lastIndex = i; // 从闭合括号之后继续（嵌套条目不计入顶层）
+  }
+  return out;
+}
+
+// 条目体内取 `key = value;`（引号剥离；value 可带行尾 /* 注释 */）
+function pbxprojValue(body, key) {
+  const m = String(body || '').match(new RegExp(`(?:^|[;\\n])\\s*${key}\\s*=\\s*("[^"]*"|[^;]+);`));
+  return m ? m[1].trim().replace(/^"|"$/g, '') : null;
+}
+
+// 条目体内取 `key = ( GUID /* label */, … );` 列表
+function pbxprojGuidList(body, key) {
+  const m = String(body || '').match(new RegExp(`${key}\\s*=\\s*\\(([\\s\\S]*?)\\);`));
+  if (!m) return [];
+  return [...m[1].matchAll(/([0-9A-Fa-f]{24})\s*\/\* (.*?) \*\//g)].map((x) => x[1]);
+}
+
+// 真实 pbxproj 两遍只读解析（target 名 + Bundle ID，自研理由见条目 design.md 开源选型）：
+//   第一遍解析 PBXNativeTarget 段取 name / productType / buildConfigurationList GUID；
+//   第二遍解析 XCBuildConfiguration 段取 GUID → PRODUCT_BUNDLE_IDENTIFIER / SDKROOT（真实
+//   格式中两字段均位于 XCBuildConfiguration 段，不在 target 块内），经 XCConfigurationList 段
+//   的 buildConfigurations 列表关联到 target（Release 配置优先，其次第一个）。
+// 返回 [{ name, bundleId, productType, sdk }]，app target（productType
+// com.apple.product-type.application）优先排序，同类保持文件出现顺序；解析不到返回空。
+export function parsePbxprojTargets(text) {
+  const src = String(text || '');
+  const nativeTargets = pbxprojEntries(pbxprojSection(src, 'PBXNativeTarget')).map((e) => ({
+    name: pbxprojValue(e.body, 'name') || e.label,
+    productType: pbxprojValue(e.body, 'productType'),
+    configList: (pbxprojValue(e.body, 'buildConfigurationList') || '').split(/\s+/)[0] || null,
+  }));
+  const buildCfgBundle = {};
+  const buildCfgName = {};
+  const buildCfgSdk = {};
+  for (const e of pbxprojEntries(pbxprojSection(src, 'XCBuildConfiguration'))) {
+    buildCfgBundle[e.guid] = pbxprojValue(e.body, 'PRODUCT_BUNDLE_IDENTIFIER');
+    buildCfgSdk[e.guid] = pbxprojValue(e.body, 'SDKROOT');
+    buildCfgName[e.guid] = pbxprojValue(e.body, 'name') || e.label;
+  }
+  const configLists = {};
+  for (const e of pbxprojEntries(pbxprojSection(src, 'XCConfigurationList'))) {
+    configLists[e.guid] = pbxprojGuidList(e.body, 'buildConfigurations');
+  }
+  const parsed = nativeTargets.map((tt) => {
+    const guids = (tt.configList && configLists[tt.configList]) || [];
+    const pick = guids.find((g) => buildCfgName[g] === 'Release') || guids[0] || null;
+    return {
+      name: tt.name,
+      bundleId: pick ? (buildCfgBundle[pick] || null) : null,
+      productType: tt.productType,
+      sdk: pick ? (buildCfgSdk[pick] || null) : null,
+    };
+  });
+  const isApp = (tt) => tt.productType === 'com.apple.product-type.application';
+  return [...parsed.filter(isApp), ...parsed.filter((tt) => !isApp(tt))];
+}
+
 export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPath = ASC_CONFIG_PATH } = {}) {
   const readAscCredentials = () => {
     // 只读取必要字段生成 JWT；内容永不进入看板数据或日志
@@ -472,20 +579,23 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
     async locateApp({ projectRoot, config }) {
       const projDir = config.projectPath && path.isAbsolute(config.projectPath)
         ? config.projectPath : path.join(projectRoot, config.projectPath || '.');
-      const pbx = path.join(projDir, 'project.pbxproj');
-      if (!fs.existsSync(pbx)) return { targets: [], matchedSku: null };
-      const text = fs.readFileSync(pbx, 'utf8');
-      const targets = [];
-      // 最小化解析：target 块内的 PRODUCT_BUNDLE_IDENTIFIER
-      for (const m of text.matchAll(/\/* Begin PBXNativeTarget \*\/[\s\S]*?name = ([^;]+);[\s\S]*?End PBXNativeTarget \*\//g)) {
-        const name = m[1].trim();
-        const ids = [...m[0].matchAll(/PRODUCT_BUNDLE_IDENTIFIER = "([^"]+)"/g)].map((x) => x[1]);
-        const uniq = [...new Set(ids)];
-        if (uniq.length) targets.push({ name, bundleId: uniq[0] });
-      }
+      // BUG-20260930-002：真实工程 pbxproj 位于 *.xcodeproj/ 子目录——先发现工程再读 pbxproj
+      const xcodeproj = findXcodeProject(projDir);
+      const pbxPath = xcodeproj ? path.join(xcodeproj, 'project.pbxproj') : null;
+      if (!pbxPath || !fs.existsSync(pbxPath)) return { targets: [], matchedSku: null };
+      const text = fs.readFileSync(pbxPath, 'utf8');
+      const parsed = parsePbxprojTargets(text).filter((tt) => tt.bundleId);
+      // 推送目标只取 app target（productType application；测试 / widget 扩展不作为推送目标）；
+      // 多 app target（iOS + macOS + watch 同为 application 类型）时按 SDKROOT 只取 iOS app
+      // （内测 / 上架链路为 TestFlight iOS）；无 iOS app 时如实带回全部 app target（歧义
+      // 由上层显式选择，不静默吞掉）；全无 app target 时带回全部解析结果供报错列举
+      const apps = parsed.filter((tt) => tt.productType === 'com.apple.product-type.application');
+      const iosApps = apps.filter((tt) => tt.sdk === 'iphoneos');
+      const pool = iosApps.length ? iosApps : (apps.length ? apps : parsed);
+      const targets = pool.map((tt) => ({ name: tt.name, bundleId: tt.bundleId, productType: tt.productType, sdk: tt.sdk }));
       const map = appYamlBundleMap();
       const matched = targets.length === 1 ? (map[targets[0].bundleId] || null) : null;
-      return { targets, matchedSku: matched };
+      return { targets, matchedSku: matched, project: xcodeproj };
     },
 
     async checkEnv() {
