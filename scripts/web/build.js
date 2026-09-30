@@ -1804,7 +1804,9 @@ const ATBBuild = (() => {
       // REQ-20260929-004 内测（App Store 目标六步形态）：betaForm = 版本信息表单草稿
       //{ version, whatsNew }（重渲染不丢字）；betaBusy = 推送 / 完成 / 同步请求进行中
       //防重复触发；betaConfirm = 「内测完成」二次确认弹窗开关；sfBusy = 上架自动化请求进行中。
-      betaForm: null, betaBusy: false, betaConfirm: false, sfBusy: false,
+      // REQ-20260930-002：betaFixConfirm = 签名能力「一键修复」二次确认弹窗开关（修复动作
+      //修改开发者账号，必须经用户显式确认）。
+      betaForm: null, betaBusy: false, betaConfirm: false, sfBusy: false, betaFixConfirm: false,
     };
   }
 
@@ -2664,7 +2666,7 @@ const ATBBuild = (() => {
   // 弹二次确认防误触。
   function renderBetaPane(v) {
     const pf = pfOf(v);
-    const wrap = (body) => `<div class="bld-beta-pane" data-beta-ver="${esc(v.id)}">${body}${renderBetaConfirm(v)}</div>`;
+    const wrap = (body) => `<div class="bld-beta-pane" data-beta-ver="${esc(v.id)}">${body}${renderBetaConfirm(v)}${renderBetaFixConfirm(v)}</div>`;
     if (!pf || pf.phase === 'loading' || !pf.plan) {
       return wrap('<p class="muted" role="status">正在读取内测记录…</p>');
     }
@@ -2697,15 +2699,23 @@ const ATBBuild = (() => {
     const infoNote = info?.state === 'syncing' ? '<span class="muted small" role="status">同步中…</span>'
       : info?.state === 'synced' ? '<span class="st st-ok small">✓ 已同步</span>'
         : info?.state === 'failed' ? `<span class="rel-form-err small" role="alert">✕ ${esc(info.error)}（可重试）</span>` : '';
+    // REQ-20260930-002：签名错误指引首屏（guide 优先），原始错误在 details 展开（不吞不改写）
+    const errFirst = beta.errorGuide || beta.error;
+    const errHtml = errFirst
+      ? `<span class="rel-form-err small" role="alert">✕ ${esc(errFirst)}</span>${beta.errorGuide && (beta.error || beta.errorDetail) ? `<details class="bld-beta-err-detail small"><summary>查看原始错误详情</summary><pre>${esc(beta.errorDetail || beta.error)}</pre></details>` : ''}`
+      : '';
+    const capFixHtml = renderBetaCapFix(v, beta);
     return wrap(`
       <section class="bld-beta-card">
         <h4>内测任务 <span class="st ${beta.status === 'testing' || done ? 'st-ok' : beta.status === 'failed' ? 'st-fail' : ['pushing', 'processing'].includes(beta.status) ? 'st-run' : 'st-mute'}">${esc(beta.statusLabel)}</span>${beta.simulated ? ' <span class="st st-wait">simulated</span>' : ''}</h4>
         <p class="bld-beta-stages" aria-label="内测阶段进度">${stagesHtml}</p>
         <div class="dep-toolbar">
           ${mainBtn}
-          ${beta.error ? `<span class="rel-form-err small" role="alert">✕ ${esc(beta.error)}</span>` : ''}
+          ${errHtml}
           ${done && beta.completedAt ? `<span class="muted small">完成于 ${esc(fmtTimeLocal(beta.completedAt))}（本地时间）</span>` : ''}
         </div>
+        ${beta.capabilityCheck?.state === 'degraded' && beta.capabilityCheck.warning ? `<p class="muted small" role="status">△ ${esc(beta.capabilityCheck.warning)}</p>` : ''}
+        ${capFixHtml}
         ${!done ? '' : '<p class="muted small">内测任务已结束（完成时点已记录）；「发布」步已随内测完成解锁。</p>'}
       </section>
       <section class="bld-beta-info">
@@ -2740,6 +2750,51 @@ const ATBBuild = (() => {
           <footer class="modal-foot">
             <button type="button" class="btn" id="bldBetaCancel"${pf.betaBusy ? ' disabled' : ''}>取消</button>
             <button type="button" class="btn primary" id="bldBetaConfirmGo"${pf.betaBusy ? ' disabled' : ''}>${pf.betaBusy ? '提交中…' : '确认完成'}</button>
+          </footer>
+        </div>
+      </div>`;
+  }
+
+  // REQ-20260930-002：签名能力预检失败修复区——缺失能力清单（可自动启用 / 需人工分标）+
+  // 「一键修复」入口（经确认弹窗执行）；修复结果（capabilityFix.note）就近展示。仅预检
+  // failed 且任务未完成时出现；iCloud 容器注册与关联、App Groups 等无 API 项如实标注人工。
+  function renderBetaCapFix(v, beta) {
+    const cap = beta.capabilityCheck;
+    if (!cap || cap.state !== 'failed') return '';
+    const missing = cap.missing || [];
+    if (!missing.length) return '';
+    const fixable = missing.filter((m) => m.fixable);
+    const rows = missing.map((m) => `<li><strong>${esc(m.label || m.capability)}</strong>${m.values?.length ? `（${esc(m.values.join('、'))}）` : ''} — ${m.fixable ? '<span class="st st-wait">可经 ASC API 自动启用</span>' : '<span class="st st-fail">需人工处理</span>'}</li>`).join('');
+    const fixNote = beta.capabilityFix?.note ? `<p class="muted small" role="status">上次修复：${esc(beta.capabilityFix.note)}</p>` : '';
+    return `<div class="bld-beta-fix">
+      <p class="small">签名能力预检未通过：App ID 缺失下列能力</p>
+      <ul class="bld-sf-items">${rows}</ul>
+      <div class="dep-toolbar">
+        ${fixable.length ? `<button type="button" class="btn small primary" data-beta-fixcap="${esc(v.id)}"${beta.status === 'pushing' || beta.status === 'processing' ? ' disabled' : ''}>一键修复（确认后经 ASC API 启用）</button>` : ''}
+      </div>
+      <p class="muted small">一键修复仅启用 ASC API 支持的能力且需确认执行；iCloud 容器注册与关联、App Groups 等无 API 项须人工处理（Xcode Signing &amp; Capabilities 或网页 Identifiers 勾选）。</p>
+      ${fixNote}
+    </div>`;
+  }
+
+  // 「一键修复」二次确认弹窗：修复动作修改开发者账号（为 App ID 启用能力），必须显式确认。
+  function renderBetaFixConfirm(v) {
+    const pf = pfOf(v);
+    if (!pf?.betaFixConfirm) return '';
+    const cap = pf.plan?.beta?.capabilityCheck;
+    const fixable = (cap?.missing || []).filter((m) => m.fixable);
+    const rows = fixable.map((m) => `<li><strong>${esc(m.label || m.capability)}</strong>（${esc(m.capability)}）</li>`).join('');
+    return `
+      <div class="rel-modal-wrap" id="bldBetaFixWrap" role="dialog" aria-label="一键修复确认">
+        <div class="rel-modal">
+          <h3>一键修复确认（${esc(v.id)}）</h3>
+          <div class="rel-modal-body">
+            <p>即将修改开发者账号：为该 App ID 启用上列 ASC API 可修复能力（仅白名单内）。iCloud 容器注册与关联、App Groups 等无 API 项仍需人工处理；不会静默执行任何其他账号变更。</p>
+            ${rows ? `<ul>${rows}</ul>` : ''}
+          </div>
+          <footer class="modal-foot">
+            <button type="button" class="btn" id="bldBetaFixCancel"${pf.betaBusy ? ' disabled' : ''}>取消</button>
+            <button type="button" class="btn primary" id="bldBetaFixGo"${pf.betaBusy ? ' disabled' : ''}>${pf.betaBusy ? '修复中…' : '确认修复'}</button>
           </footer>
         </div>
       </div>`;
@@ -2837,6 +2892,41 @@ const ATBBuild = (() => {
       await ensurePublishPlan(true);
     } catch (e) {
       toast(`✕ 内测完成失败：${e.message}`, true);
+    } finally {
+      pf.betaBusy = false;
+      if (state.pf === pf) render();
+    }
+  }
+
+  // REQ-20260930-002 签名能力一键修复：打开二次确认弹窗（防误触）；确认后提交
+  //（confirm: true 由弹窗带出——服务端与流程函数双重校验，无确认不发生账号变更）。
+  function doBetaFixCap() {
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    if (blockPublished(v) || !pf || pf.betaBusy || !state.project) return;
+    pf.betaFixConfirm = true;
+    render();
+  }
+
+  async function submitBetaFixCap() {
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    if (!pf || !pf.betaFixConfirm || pf.betaBusy || !state.project) return;
+    pf.betaBusy = true;
+    render();
+    try {
+      const r = await fetch(`/api/build/version/beta/fix-capabilities?project=${encodeURIComponent(state.project)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: v.id, confirm: true }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `修复失败（${r.status}）`);
+      pf.betaFixConfirm = false;
+      toast(`✓ 一键修复完成：${data.fix?.note || '已执行'}`);
+      await ensurePublishPlan(true);
+      ensureBetaPoll(); // 修复通过自动续跑推送时轮询进度
+    } catch (e) {
+      toast(`✕ 一键修复失败：${e.message}`, true);
     } finally {
       pf.betaBusy = false;
       if (state.pf === pf) render();
@@ -5051,6 +5141,7 @@ ${langsField}
     '[data-edit-mode="edit"]', '[data-license-confirm]', '[data-license-skip]',
     '[data-rel-publish]', '[data-rel-retry-publish]', '#bldRelGo',
     '[data-beta-push]', '[data-beta-complete]', '[data-beta-info]', '[data-sf-run]', '#bldBetaConfirmGo', '#bldBetaVersion', '#bldBetaWhatsNew',
+    '[data-beta-fixcap]', '#bldBetaFixGo',
   ].join(',');
   function controlVersion(el) {
     const card = el.closest?.('[data-ver-id]');
@@ -5347,11 +5438,20 @@ ${langsField}
     for (const el of view.querySelectorAll('[data-sf-run]')) {
       el.addEventListener('click', () => doStorefrontRun());
     }
+    // REQ-20260930-002 签名能力一键修复：入口 → 确认弹窗；确认 / 取消提交。
+    for (const el of view.querySelectorAll('[data-beta-fixcap]')) {
+      el.addEventListener('click', () => doBetaFixCap());
+    }
     q('#bldBetaCancel')?.addEventListener('click', () => {
       const pf = state.pf;
       if (pf?.betaConfirm && !pf.betaBusy) { pf.betaConfirm = false; render(); }
     });
     q('#bldBetaConfirmGo')?.addEventListener('click', () => submitBetaComplete());
+    q('#bldBetaFixCancel')?.addEventListener('click', () => {
+      const pf = state.pf;
+      if (pf?.betaFixConfirm && !pf.betaBusy) { pf.betaFixConfirm = false; render(); }
+    });
+    q('#bldBetaFixGo')?.addEventListener('click', () => submitBetaFixCap());
     q('#bldBetaVersion')?.addEventListener('input', (e) => {
       const pf = state.pf;
       if (!pf) return;

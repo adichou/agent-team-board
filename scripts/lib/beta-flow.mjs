@@ -17,7 +17,7 @@ import path from 'node:path';
 import { AtbError } from './core.mjs';
 import * as buildStore from './build-store.mjs';
 import { scrubSecrets } from './release-store.mjs';
-import { createRealAdapter as createRealAppleAdapter, findXcodeProject, makeAscJwt, ascGet, ascRequest, deriveDefaultExportOptions, pruneBetaBuildDirs } from './release-apple.mjs';
+import { createRealAdapter as createRealAppleAdapter, findXcodeProject, makeAscJwt, ascGet, ascRequest, deriveDefaultExportOptions, pruneBetaBuildDirs, parsePbxprojTargets, parseEntitlementsCapabilities, reconcileCapabilities, ASC_FIXABLE_CAPABILITIES } from './release-apple.mjs';
 
 const nowIso = () => new Date().toISOString();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -58,6 +58,7 @@ export function betaView(v) {
       status: 'idle', statusLabel: BETA_STATUS_LABEL.idle, stage: null, stageLabel: null,
       version: null, build: null, whatsNew: null, uploadId: null, sku: null,
       simulated: false, startedAt: null, completedAt: null, error: null,
+      errorGuide: null, errorDetail: null, capabilityCheck: null, capabilityFix: null,
       button: 'push', canComplete: false, infoSync: null, links: betaLinks(null),
     };
   }
@@ -79,6 +80,12 @@ export function betaView(v) {
     startedAt: b.startedAt || null,
     completedAt: b.completedAt || null,
     error: b.error?.message || null,
+    // REQ-20260930-002：签名错误指引（guide 首屏、原文不改写）与原始错误详情（可展开）
+    errorGuide: b.error?.guide || null,
+    errorDetail: b.error?.detail || null,
+    // REQ-20260930-002：签名能力预检状态（failed 含缺失清单 → 前端一键修复入口）与修复结果
+    capabilityCheck: b.capabilityCheck || null,
+    capabilityFix: b.capabilityFix || null,
     button,
     canComplete: status === 'testing',
     infoSync: b.infoSync || null,
@@ -117,6 +124,22 @@ export function assertBetaIdle(dataDir, verId) {
   if (b?.completedAt) throw new AtbError('内测任务已完成，不可重复推送');
 }
 
+// REQ-20260930-002：能力预检失败信息（首屏指引）——缺失能力 / 容器名 + 两条处理路径。
+function capabilityPrecheckMessage(bundleId, missing) {
+  const lines = missing.map((m) => {
+    const vals = (m.values || []).filter(Boolean);
+    return `- ${m.label || m.capability}（${m.capability}）${vals.length ? `：${vals.join('、')}` : ''}`;
+  });
+  return [
+    `签名能力预检未通过：App ID（${bundleId}）未启用工程 entitlements 声明的能力：`,
+    ...lines,
+    '处理路径（二选一）：',
+    '1. Xcode → 选中 target → Signing & Capabilities → 添加对应 Capability（自动签名会自动注册 iCloud 容器）；',
+    '2. developer.apple.com → Certificates, Identifiers & Profiles → Identifiers → 选中该 App ID → 开启对应能力并勾选容器。',
+    '预检为只读对账（未修改开发者账号任何配置）；ASC API 可修复能力可在内测页经确认后一键修复并自动重试。',
+  ].join('\n');
+}
+
 // 推送本版构建到 ASC TestFlight 并等待处理结果。resolve { ok, beta }（阶段失败不 reject，
 // 失败详情落 v.beta.error，供前端轮询读取）；仅入参 / 状态机错误 reject。
 // 恢复语义：已有 uploadId（上次推送已上传）时跳过构建与上传，直接查询处理结果——重试
@@ -138,7 +161,14 @@ export async function runBetaPush({
   const readBeta = () => buildStore.readVersion(dataDir, verId).beta;
   const fail = (e) => {
     const msg = scrubSecrets(String(e?.message || e));
-    patch((b) => { b.status = 'failed'; b.error = { message: msg, at: nowIso() }; });
+    // REQ-20260930-002：签名错误指引不吞不改写——message 恒为原始错误；guide（首屏指引）与
+    // detail（原始 stderr，详情展开）独立落账（未携带则不写字段）。
+    const guide = e?.guide ? scrubSecrets(String(e.guide)) : null;
+    const detail = e?.detail ? scrubSecrets(String(e.detail)) : null;
+    patch((b) => {
+      b.status = 'failed';
+      b.error = { message: msg, ...(guide ? { guide } : {}), ...(detail ? { detail } : {}), at: nowIso() };
+    });
     return { ok: false, beta: readBeta() };
   };
 
@@ -173,7 +203,27 @@ export async function runBetaPush({
       patch((b) => {
         b.sku = sku;
         b.bundleId = chosen.bundleId;
+        b.target = chosen.name; // REQ-20260930-002：记录所选 target（预检失败后一键修复重新定位用）
       });
+      // REQ-20260930-002：签名能力预检（凭据 / locate 之后、build 之前）——所选 target 的
+      // entitlements 能力声明 vs App ID（bundleIdCapabilities）已启用能力只读对账；不一致即在
+      // 构建开始前失败（不浪费数分钟 archive），错误含缺失能力 / 容器名与两条处理路径；ASC API
+      // 不可达降级为警告不阻塞（保持离线可用性）；预检不产生任何 ASC 变更。适配器未实现该
+      // 方法（既有模拟适配器）→ 跳过（零回归）。
+      if (typeof adapter.checkSigningCapabilities === 'function') {
+        const cap = await adapter.checkSigningCapabilities({
+          projectRoot, project: info.project || null, target: chosen, bundleId: chosen.bundleId,
+        });
+        if (cap && cap.ok === false) {
+          patch((b) => { b.capabilityCheck = { state: 'failed', missing: cap.missing || [], checkedAt: nowIso() }; });
+          return fail(new AtbError(capabilityPrecheckMessage(chosen.bundleId, cap.missing || [])));
+        }
+        patch((b) => {
+          b.capabilityCheck = cap && cap.degraded
+            ? { state: 'degraded', warning: cap.warning || '签名能力预检降级为警告（ASC 不可核验，风险自担）', checkedAt: nowIso() }
+            : { state: 'passed', checkedAt: nowIso() };
+        });
+      }
       patch((b) => { b.stage = 'upload'; });
       // BUG-20260930-002：locate 发现的 .xcodeproj 路径带回给构建（xcodebuild -project 指向工程）
       const up = await adapter.pushBetaBuild({ projectRoot, project: info.project || null, version: ver, build: buildNo, sku, scheme: chosen.name });
@@ -261,6 +311,88 @@ export async function syncBetaInfo({ dataDir, verId, version, whatsNew, adapter 
     patch((b) => { b.infoSync = { state: 'failed', error: `同步失败：${scrubSecrets(String(e?.message || e))}`, at: nowIso() }; });
   }
   return buildStore.readVersion(dataDir, verId).beta;
+}
+
+// REQ-20260930-002：缺失能力一键修复（经用户显式确认执行，confirm !== true 一律拒绝——
+// 不默认静默修改开发者账号）。流程：重新预检取当前缺失清单 → 仅 bundleIdCapabilities 白名单
+// 内能力 POST 启用 → 自动重跑预检；iCloud 容器注册与关联（无 API）与 APP_GROUPS 等枚举外
+// 能力如实标注需人工（needsManual / unfixable），指引 Xcode Signing & Capabilities 或网页
+// Identifiers 勾选；预检通过且无人工项 / 失败项才置 autoContinue（服务端据此自动续跑推送，
+// 避免容器未关联时 export 阶段再失败）。结果落 v.beta.capabilityFix / 更新 capabilityCheck。
+export async function fixBetaCapabilities({ dataDir, verId, projectRoot, confirm, adapter }) {
+  if (confirm !== true) {
+    throw new AtbError('一键修复将修改开发者账号（为 App ID 启用能力）：需在看板确认弹窗中显式确认后执行，不默认静默修改');
+  }
+  if (!adapter) adapter = createBetaAdapter();
+  const v0 = buildStore.readVersion(dataDir, verId);
+  const b0 = v0.beta || {};
+  if (!b0.bundleId) throw new AtbError('尚未定位到应用（bundleId）：请先发起内测推送，预检失败后再一键修复');
+  const patch = (fn) => buildStore.mutateVersion(dataDir, verId, (r) => {
+    if (!r.beta) r.beta = {};
+    fn(r.beta);
+  });
+  const info = await adapter.locateApp({ projectRoot, config: {} });
+  const capArgs = {
+    projectRoot, project: info.project || null,
+    target: { name: b0.target || null, bundleId: b0.bundleId }, bundleId: b0.bundleId,
+  };
+  const pre = typeof adapter.checkSigningCapabilities === 'function'
+    ? await adapter.checkSigningCapabilities(capArgs)
+    : { ok: true, note: '适配器不支持预检' };
+  if (!pre || pre.ok !== false) {
+    // 当前已通过（或不可复核）：如实说明，不做任何 ASC 写操作
+    patch((b) => {
+      b.capabilityCheck = pre && pre.degraded
+        ? { state: 'degraded', warning: pre.warning || '签名能力预检降级为警告', checkedAt: nowIso() }
+        : { state: 'passed', checkedAt: nowIso() };
+    });
+    return { enabled: [], failed: [], unfixable: [], needsManual: [], recheck: pre, autoContinue: false, note: '预检当前已通过（或不可复核）：无需修复，可直接重试推送。' };
+  }
+  const missing = pre.missing || [];
+  const fixable = missing.filter((m) => m.fixable);
+  const unfixable = missing.filter((m) => !m.fixable);
+  const enabled = [];
+  const failed = [];
+  if (fixable.length) {
+    const r = await adapter.enableBundleCapabilities({ bundleId: b0.bundleId, capabilities: fixable.map((m) => m.capability) });
+    enabled.push(...(r?.enabled || []));
+    failed.push(...(r?.failed || []));
+  }
+  // 修复后自动重跑预检（只读）
+  const recheck = typeof adapter.checkSigningCapabilities === 'function'
+    ? await adapter.checkSigningCapabilities(capArgs)
+    : { ok: true, note: '适配器不支持预检' };
+  // iCloud 容器注册与关联无 ASC API：能力级启用后容器仍需人工关联——如实告知，不自动续跑
+  const needsManual = fixable
+    .filter((m) => m.capability === 'ICLOUD' && (m.values || []).length)
+    .map((m) => ({
+      capability: m.capability,
+      reason: `iCloud 容器注册与关联无 ASC API：${m.values.join('、')} 需经 Xcode Signing & Capabilities 或网页 Identifiers 勾选关联`,
+    }));
+  const recheckOk = recheck && recheck.ok === true;
+  const autoContinue = recheckOk && !needsManual.length && !failed.length;
+  const noteParts = [];
+  if (enabled.length) noteParts.push(`已启用：${enabled.join('、')}`);
+  if (failed.length) noteParts.push(`启用失败（如实回报）：${failed.map((f) => `${f.capability}（${f.error}）`).join('；')}`);
+  if (needsManual.length) noteParts.push(`仍需人工：${needsManual.map((m) => m.reason).join('；')}`);
+  if (unfixable.length) noteParts.push(`API 不可修复（走 Xcode Signing & Capabilities 或网页 Identifiers 人工开启）：${unfixable.map((m) => m.label || m.capability).join('、')}`);
+  if (autoContinue) noteParts.push('预检通过：已自动继续内测推送');
+  else if (recheckOk) noteParts.push('能力级预检已通过：上列人工项完成后点「重试推送」继续');
+  else noteParts.push('预检仍未通过：处理上列人工项后重试推送');
+  const note = `${noteParts.join('；')}。`;
+  patch((b) => {
+    b.capabilityCheck = recheck && recheck.ok === false
+      ? { state: 'failed', missing: recheck.missing || [], checkedAt: nowIso() }
+      : recheck && recheck.degraded
+        ? { state: 'degraded', warning: recheck.warning || '签名能力预检降级为警告', checkedAt: nowIso() }
+        : { state: 'passed', checkedAt: nowIso() };
+    b.capabilityFix = {
+      at: nowIso(), enabled, failed,
+      unfixable: unfixable.map((m) => ({ capability: m.capability, label: m.label || m.capability })),
+      needsManual, note,
+    };
+  });
+  return { enabled, failed, unfixable, needsManual, recheck, autoContinue, note };
 }
 
 // 服务重启恢复：pushing / processing 且无内存活动（服务重启后 active 为空）→ 置 failed
@@ -399,14 +531,105 @@ async function ascFindBuild(jwt, { version, build }) {
 // 构建关联，经 ascRequest）；所有失败如实回报，绝不表述为成功。
 // REQ-20260930-001：可选注入 appleAdapter（build/upload 桩）与 ascJwtProvider（JWT 桩）——
 // 供测试隔离 xcodebuild 与 ASC 网络（生产调用不传，行为不变）。
-export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null } = {}) {
+// REQ-20260930-002：新增可选注入 ascHttp（ASC HTTP 桩：get(path) / request(path, method, body)，
+// 与 ascGet / ascRequest 同响应形态）——供测试隔离签名能力预检 / 一键修复的 ASC 网络调用。
+export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, ascHttp = null } = {}) {
   const apple = appleAdapter || createRealAppleAdapter();
   const jwtOf = ascJwtProvider || ascJwtOf;
+  const http = ascHttp || {
+    get: (p) => ascGet(ASC_HOST, jwtOf(), p),
+    request: (p, method, body) => ascRequest(ASC_HOST, jwtOf(), p, method, body),
+  };
+  // App ID（bundleId）定位：identifier 过滤查询（只读）。
+  const bundleIdIdOf = async (bundleId) => {
+    const r = await http.get(`/v1/bundleIds?filter[identifier]=${encodeURIComponent(bundleId)}`);
+    if (r.status !== 200 || !r.json?.data) throw new Error(`ASC App ID 查询失败（HTTP ${r.status}）`);
+    const rec = r.json.data.find((x) => x.attributes?.identifier === bundleId);
+    if (!rec) throw new Error(`未在 ASC 定位到 App ID（${bundleId}）：请确认 App ID 已注册`);
+    return rec.id;
+  };
+  // App ID 已启用能力（bundleIdCapabilities 关系端点；不支持 limit 参数——2026-09-30 现场验证，
+  // 不带分页参数）。
+  const bundleCapabilitiesOf = async (bundleId) => {
+    const id = await bundleIdIdOf(bundleId);
+    const r = await http.get(`/v1/bundleIds/${id}/bundleIdCapabilities`);
+    if (r.status !== 200 || !r.json?.data) throw new Error(`ASC 能力查询失败（HTTP ${r.status}）`);
+    return r.json.data.map((d) => d.attributes?.capabilityType).filter(Boolean);
+  };
   return {
     real: apple.real === true,
 
     checkCredentials: (args) => apple.checkCredentials(args),
     locateApp: (args) => apple.locateApp(args),
+
+    // REQ-20260930-002：签名能力预检（只读对账，不产生任何 ASC 变更）——
+    //   1) 解析所选 target 的 CODE_SIGN_ENTITLEMENTS（与 locate 同一 pbxproj 解析口径，
+    //      Release 配置优先），提取能力类声明（iCloud 容器 / App Groups / Push 等，容器 /
+    //      组名随行保留）；路径相对 SRCROOT（.xcodeproj 所在目录）；
+    //   2) 经 ASC bundleIdCapabilities 查询 App ID 实际已启用能力并对账；
+    //   3) 无能力类声明 → 直通（不查 ASC）；ASC 凭据不可用 / API 不可达 → 降级为警告不阻塞
+    //      （ok=true + degraded + warning，风险自担，保持离线可用性）；
+    //   4) 不一致 → ok=false + missing（含 fixable 标注），由调用方在 build 前失败。
+    async checkSigningCapabilities({ projectRoot, project, target, bundleId }) {
+      const base = project || projectRoot || '.';
+      const abs = path.isAbsolute(base) ? base : path.resolve(projectRoot || '.', base);
+      const xcodeproj = findXcodeProject(abs);
+      const pbxPath = xcodeproj && path.join(xcodeproj, 'project.pbxproj');
+      let declared = [];
+      if (pbxPath && fs.existsSync(pbxPath)) {
+        const targets = parsePbxprojTargets(fs.readFileSync(pbxPath, 'utf8'));
+        const tt = (target?.name && targets.find((x) => x.name === target.name))
+          || targets.find((x) => x.bundleId === bundleId)
+          || null;
+        const entRel = tt?.entitlements;
+        if (entRel) {
+          const entPath = path.resolve(path.dirname(xcodeproj), entRel);
+          if (fs.existsSync(entPath)) declared = parseEntitlementsCapabilities(fs.readFileSync(entPath, 'utf8'));
+        }
+      }
+      if (!declared.length) return { ok: true, declared: [], note: '未声明能力类 entitlements：预检直通' };
+      const jwt = jwtOf();
+      if (!jwt) {
+        return { ok: true, degraded: true, warning: 'ASC 凭据不可用：签名能力预检降级为警告（App ID 能力未核验，风险自担）', declared };
+      }
+      let enabled = null;
+      try {
+        enabled = await bundleCapabilitiesOf(bundleId);
+      } catch (e) {
+        return { ok: true, degraded: true, warning: `ASC API 不可达：签名能力预检降级为警告（${head(e.message, 1)}，风险自担）`, declared };
+      }
+      const missing = reconcileCapabilities({ declared, enabled });
+      if (missing.length) return { ok: false, missing, declared, enabled };
+      return { ok: true, declared, enabled };
+    },
+
+    // REQ-20260930-002：缺失能力一键修复（写操作，必须经用户显式确认后由 fixBetaCapabilities
+    // 调用）——仅 bundleIdCapabilities 白名单内能力 POST 启用；白名单外（APP_GROUPS 等）不
+    // 发请求、如实标注需人工；API 拒绝如实回报，不误报成功。iCloud 容器注册与关联无 API
+    //（cloudContainers 不可用），由流程层如实告知需人工路径。
+    async enableBundleCapabilities({ bundleId, capabilities }) {
+      const jwt = jwtOf();
+      if (!jwt) throw new Error('ASC 凭据不可用：无法自动启用能力（请检查 ~/.appstoreconnect/config.json 与 API 密钥权限）');
+      const id = await bundleIdIdOf(bundleId);
+      const enabled = [];
+      const failed = [];
+      for (const capability of capabilities || []) {
+        if (!ASC_FIXABLE_CAPABILITIES.includes(capability)) {
+          failed.push({ capability, error: '不在 ASC API 可自动修复白名单（bundleIdCapabilities 枚举外）：请走 Xcode Signing & Capabilities 或网页 Identifiers 人工开启' });
+          continue;
+        }
+        const r = await http.request('/v1/bundleIdCapabilities', 'POST', {
+          data: {
+            type: 'bundleIdCapabilities',
+            attributes: { capabilityType: capability, settings: [] },
+            relationships: { bundleId: { data: { type: 'bundleIds', id } } },
+          },
+        });
+        if (r.status === 201 || r.status === 200) enabled.push(capability);
+        else failed.push({ capability, error: `ASC API 拒绝（HTTP ${r.status}）：请检查 API 密钥权限，或走 Xcode / 网页 Identifiers 人工开启` });
+      }
+      return { enabled, failed };
+    },
 
     async pushBetaBuild({ projectRoot, project, version, build, sku, scheme }) {
       // REQ-20260930-001：exportOptionsPlist 显式文件优先（项目根 ExportOptions.plist 存在即用、
@@ -433,7 +656,18 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null }
         },
         sourceOid: 'beta', sku,
       });
-      if (!b.ok) throw new Error(`构建失败：\n- ${(b.issues || []).join('\n- ') || '未知问题'}`);
+      if (!b.ok) {
+        // REQ-20260930-002：签名错误翻译指引——message 保留原始错误（不吞不改写）；guide
+        //（命中常见签名错误模式的中文操作指引，首屏展示）与 detail（原始 stderr，详情展开）
+        // 独立附带，由 runBetaPush 落 v.beta.error。
+        const issues = b.issues || [];
+        const err = new Error(`构建失败：\n- ${issues.join('\n- ') || '未知问题'}`);
+        if (b.guide) {
+          err.guide = b.guide;
+          err.detail = issues.join('\n') || null;
+        }
+        throw err;
+      }
       const up = await apple.upload({ artifact: b.artifact, config: {}, sku });
       // 上传成功：本次构建临时目录使命完成（ipa 已上送 ASC）→ 即时清理；失败目录保留供排查。
       if (b.outDir) {

@@ -545,6 +545,100 @@ function pbxprojValue(body, key) {
   return m ? m[1].trim().replace(/^"|"$/g, '') : null;
 }
 
+/* ---------- REQ-20260930-002：entitlements 能力声明解析与签名错误指引 ---------- */
+
+// entitlements 键 → ASC bundleIdCapabilities 能力映射（对账口径；keys 按序尝试，命中即止）。
+// 声明的值（容器 / 组 / 域名等）随行保留，供预检错误信息与修复指引引用。
+export const ENTITLEMENT_CAPABILITY_RULES = [
+  { keys: ['com.apple.developer.icloud-container-identifiers', 'com.apple.developer.icloud-services', 'com.apple.developer.ubiquity-container-identifiers', 'com.apple.developer.ubiquity-kvstore-identifier'], capability: 'ICLOUD', label: 'iCloud' },
+  { keys: ['aps-environment'], capability: 'PUSH_NOTIFICATIONS', label: '推送通知（Push Notifications）' },
+  { keys: ['com.apple.developer.associated-domains'], capability: 'ASSOCIATED_DOMAINS', label: '关联域名（Associated Domains）' },
+  { keys: ['com.apple.developer.siri'], capability: 'SIRIKIT', label: 'Siri' },
+  { keys: ['com.apple.developer.pass-type-ids'], capability: 'WALLET', label: 'Wallet' },
+  { keys: ['com.apple.security.application-groups'], capability: 'APP_GROUPS', label: 'App Groups' },
+  { keys: ['com.apple.developer.applesignin'], capability: 'SIGN_IN_WITH_APPLE', label: 'Sign in with Apple' },
+];
+
+// bundleIdCapabilities 枚举内、可经 POST 启用的能力白名单（2026-09-30 现场实测口径：
+// POST 启用 ICLOUD 返回 201；枚举含 ICLOUD / PUSH_NOTIFICATIONS / ASSOCIATED_DOMAINS /
+// SIRIKIT / WALLET 等）。APP_GROUPS 等不在枚举内——指引网页 / Xcode 人工开启。
+export const ASC_FIXABLE_CAPABILITIES = ['ICLOUD', 'PUSH_NOTIFICATIONS', 'ASSOCIATED_DOMAINS', 'SIRIKIT', 'WALLET'];
+
+const escapeRegExp = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const unescapeXml = (s) => String(s)
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+  .replace(/&amp;/g, '&');
+
+// XML plist 最小取值：<key>k</key> 后的 <string>v</string> / <array><string>…</string></array> /
+// <true/>（bool，视为存在但无值）。自研理由（开源选型）：entitlements 只需这三种形态的
+// 确定性取值（约二十行），引入 plist 库的成本与依赖面高于自研（见条目 design.md）。
+function plistEntryOf(text, key) {
+  const km = String(text || '').match(new RegExp(`<key>\\s*${escapeRegExp(key)}\\s*</key>\\s*([\\s\\S]*?)(?=<key>|</dict>|$)`, 'i'));
+  if (!km) return null;
+  const body = km[1];
+  const arr = body.match(/<array>([\s\S]*?)<\/array>/i);
+  if (arr) {
+    const vals = [...arr[1].matchAll(/<string>([\s\S]*?)<\/string>/gi)].map((m) => unescapeXml(m[1].trim())).filter(Boolean);
+    return vals.length ? vals : [];
+  }
+  const st = body.match(/<string>([\s\S]*?)<\/string>/i);
+  if (st) {
+    const v = unescapeXml(st[1].trim());
+    return v ? [v] : [];
+  }
+  if (/<true\s*\/>/i.test(body)) return [];
+  return null;
+}
+
+// 解析 entitlements 文本为能力类声明清单：[{ capability, label, values }]（values = 声明的
+// 容器 / 组 / 域名等；非能力类键与无法解析的文本一律返回空——预检直通，不虚构）。
+export function parseEntitlementsCapabilities(text) {
+  const out = [];
+  for (const rule of ENTITLEMENT_CAPABILITY_RULES) {
+    for (const key of rule.keys) {
+      const v = plistEntryOf(text, key);
+      if (v == null) continue;
+      out.push({ capability: rule.capability, label: rule.label, values: v });
+      break; // 同一能力多键命中即止（不重复计）
+    }
+  }
+  return out;
+}
+
+// 能力对账（纯函数）：entitlements 声明 vs App ID 已启用能力（大小写不敏感）→ 缺失清单，
+// 逐项标注是否可经 ASC API（bundleIdCapabilities 白名单）自动修复。
+export function reconcileCapabilities({ declared, enabled }) {
+  const enabledSet = new Set((enabled || []).map((x) => String(x).toUpperCase()));
+  return (declared || [])
+    .filter((d) => !enabledSet.has(String(d.capability).toUpperCase()))
+    .map((d) => ({ capability: d.capability, label: d.label || d.capability, values: d.values || [], fixable: ASC_FIXABLE_CAPABILITIES.includes(d.capability) }));
+}
+
+// xcodebuild 常见签名错误模式匹配 → 中文操作指引（只追加，不改写不吞掉原始错误；未命中返回
+// null 不误加）。四类模式（现场口径）：
+//   1) doesn't include the X capability / … entitlements（App ID 未启用对应能力）；
+//   2) No profiles for 'X' were found（自动签名 / Team / 账号 membership）；
+//   3) No signing certificate … found（证书安装与信任）；
+//   4) requires … iCloudContainerEnvironment（ExportOptions 缺 iCloud 环境值）。
+export function signingErrorGuide(text) {
+  const src = String(text || '');
+  if (!src) return null;
+  if (/doesn't include .{0,160}?(capability|entitlements)/i.test(src) || /doesn't support .{0,160}?entitlements/i.test(src)) {
+    return '操作指引：工程 entitlements 声明的能力未包含在 App ID / 描述文件中——请到 Xcode → 选中 target → Signing & Capabilities 添加对应 Capability（自动签名会自动注册 iCloud 容器），或 developer.apple.com → Certificates, Identifiers & Profiles → Identifiers → 选中该 App ID 开启能力并勾选容器；完成后重试推送。';
+  }
+  if (/No profiles for ['"].+?['"] were found/i.test(src)) {
+    return '操作指引：未找到匹配的描述文件——请检查 Xcode 自动签名（Automatically manage signing）与 Team 选择，并确认开发者账号 membership（App ID 是否注册在本 Team 名下）。';
+  }
+  if (/No signing certificate.{0,240}?(found|available)/i.test(src)) {
+    return '操作指引：未找到可用的签名证书——请在钥匙串安装并信任证书（排查命令：security find-identity -v -p codesigning），确认证书属于所选 Team 且未过期。';
+  }
+  if (/iCloudContainerEnvironment/i.test(src) && /(requires|missing|value for the key)/i.test(src)) {
+    return '操作指引：ExportOptions 缺少 iCloud 容器环境值——请在项目根 ExportOptions.plist 指定 iCloudContainerEnvironment（按需 Development / Production）后重试。';
+  }
+  return null;
+}
+
 // 条目体内取 `key = ( GUID /* label */, … );` 列表
 function pbxprojGuidList(body, key) {
   const m = String(body || '').match(new RegExp(`${key}\\s*=\\s*\\(([\\s\\S]*?)\\);`));
@@ -559,7 +653,9 @@ function pbxprojGuidList(body, key) {
 //   的 buildConfigurations 列表关联到 target（Release 配置优先，其次第一个）。
 //   REQ-20260930-001：一并取 DEVELOPMENT_TEAM / CODE_SIGN_STYLE（同一 Release 优先配置，
 //   供 export 阶段缺省自动生成 ExportOptions）。
-// 返回 [{ name, bundleId, productType, sdk, developmentTeam, signingStyle }]，app target
+//   REQ-20260930-002：一并取 CODE_SIGN_ENTITLEMENTS（相对 SRCROOT 的 entitlements 路径，
+//   供 build 前签名能力预检解析能力类声明）。
+// 返回 [{ name, bundleId, productType, sdk, developmentTeam, signingStyle, entitlements }]，app target
 // （productType com.apple.product-type.application）优先排序，同类保持文件出现顺序；解析不到返回空。
 export function parsePbxprojTargets(text) {
   const src = String(text || '');
@@ -573,12 +669,14 @@ export function parsePbxprojTargets(text) {
   const buildCfgSdk = {};
   const buildCfgTeam = {};
   const buildCfgStyle = {};
+  const buildCfgEnt = {};
   for (const e of pbxprojEntries(pbxprojSection(src, 'XCBuildConfiguration'))) {
     buildCfgBundle[e.guid] = pbxprojValue(e.body, 'PRODUCT_BUNDLE_IDENTIFIER');
     buildCfgSdk[e.guid] = pbxprojValue(e.body, 'SDKROOT');
     buildCfgName[e.guid] = pbxprojValue(e.body, 'name') || e.label;
     buildCfgTeam[e.guid] = pbxprojValue(e.body, 'DEVELOPMENT_TEAM');
     buildCfgStyle[e.guid] = pbxprojValue(e.body, 'CODE_SIGN_STYLE');
+    buildCfgEnt[e.guid] = pbxprojValue(e.body, 'CODE_SIGN_ENTITLEMENTS');
   }
   const configLists = {};
   for (const e of pbxprojEntries(pbxprojSection(src, 'XCConfigurationList'))) {
@@ -594,6 +692,7 @@ export function parsePbxprojTargets(text) {
       sdk: pick ? (buildCfgSdk[pick] || null) : null,
       developmentTeam: pick ? (buildCfgTeam[pick] || null) : null,
       signingStyle: pick ? (buildCfgStyle[pick] || null) : null,
+      entitlements: pick ? (buildCfgEnt[pick] || null) : null,
     };
   });
   const isApp = (tt) => tt.productType === 'com.apple.product-type.application';
@@ -745,6 +844,8 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
       const targets = pool.map((tt) => ({
         name: tt.name, bundleId: tt.bundleId, productType: tt.productType, sdk: tt.sdk,
         developmentTeam: tt.developmentTeam || null, signingStyle: tt.signingStyle || null,
+        // REQ-20260930-002：entitlements 路径（相对 SRCROOT）一并透出，供签名能力预检解析
+        entitlements: tt.entitlements || null,
       }));
       const map = appYamlBundleMap();
       const matched = targets.length === 1 ? (map[targets[0].bundleId] || null) : null;
@@ -828,7 +929,9 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
         `CURRENT_PROJECT_VERSION=${config.build}`, `MARKETING_VERSION=${config.version}`,
         'archive',
       ], { timeoutMs: 1800000 });
-      if (r.code !== 0) return { ok: false, issues: [head(scrubSecrets(r.stderr || r.stdout), 6)], artifact: null, outDir };
+      // REQ-20260930-002：签名错误翻译指引——原始错误保留在 issues（不改写不吞掉），guide
+      //（命中常见签名错误模式时的中文操作指引）独立注入，由上层首屏展示。
+      if (r.code !== 0) return { ok: false, issues: [head(scrubSecrets(r.stderr || r.stdout), 6)], artifact: null, outDir, guide: signingErrorGuide(r.stderr || r.stdout) || undefined };
       // REQ-20260930-001：exportOptionsPlist 显式文件优先（存在即用、内容透传）；缺失且带
       // exportOptions（缺省自动生成兜底，见 deriveDefaultExportOptions）时写入构建临时目录
       //（与 xcarchive 同目录，不进使用方项目）后使用。
@@ -844,7 +947,7 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
       ], { timeoutMs: 900000 });
       if (e.code !== 0) {
         const detail = head(scrubSecrets(e.stderr || e.stdout), 4);
-        return { ok: false, issues: [`export 失败：${detail || '需要 exportOptionsPlist（含签名与分发方式）'}`], artifact: null, outDir };
+        return { ok: false, issues: [`export 失败：${detail || '需要 exportOptionsPlist（含签名与分发方式）'}`], artifact: null, outDir, guide: signingErrorGuide(e.stderr || e.stdout) || undefined };
       }
       const ipa = fs.readdirSync(ipaDir).map((f) => path.join(ipaDir, f)).find((f) => f.endsWith('.ipa'));
       if (!ipa) return { ok: false, issues: ['export 未产出 .ipa'], artifact: null, outDir };
