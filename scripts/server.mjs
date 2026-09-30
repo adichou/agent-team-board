@@ -2595,6 +2595,29 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
     });
   }
 
+  // REQ-20260930-004 重新上传新构建（testing / failed 态）：前置校验同步执行（未推送过 /
+  // 已完成 / 执行中 → 4xx 明确反馈，不静默吞掉——fire-and-forget 的异步错误不进响应），
+  // 版本号锁定版本计划与 push 同口径；不接收外部 build（构建号自动生成、必异于上一构建号）。
+  if (req.method === 'POST' && pathname === '/api/build/version/beta/rebuild') {
+    return runPost((body) => {
+      const board = requireBoard();
+      const v = buildStore.readVersion(board, String(body.id || ''));
+      if (betaTargetOf() !== 'app-store') throw new core.AtbError('上架目标位置为「不涉及」，无需内测（设置 → 上架目标切换为 App Store）');
+      const version = betaFlow.planVersionOf(v);
+      if (!version) throw new core.AtbError('版本计划缺少版本号（x.y.z），无法推送内测：请先在版本计划中填写版本号');
+      betaFlow.assertPlanVersion({ given: body.version, plan: version });
+      betaFlow.assertBetaRebuildable(board, v.id);
+      // 异步启动（不 await）：阶段进度经 publish-plan 轮询读取；上一构建号 / uploadId 由
+      // runBetaPush 轮替成功时落 v.beta.buildHistory 留痕。
+      void betaFlow.runBetaPush({
+        dataDir: board, verId: v.id, projectRoot: root,
+        version, rebuild: true,
+        adapter: betaFlow.createBetaAdapter(),
+      }).catch(() => {});
+      return sendJson(res, 200, { ok: true, beta: betaFlow.betaView(buildStore.readVersion(board, v.id)) });
+    });
+  }
+
   if (req.method === 'POST' && pathname === '/api/build/version/beta/info') {
     return runPost(async (body) => {
       const board = requireBoard();
