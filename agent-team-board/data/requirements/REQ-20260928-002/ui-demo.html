@@ -1,0 +1,162 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UI demo 拖拽修改能力 · 交互演示</title>
+<style>
+:root{--bg:#f3f5f9;--panel:#ffffff;--ink:#202c3e;--muted:#65748a;--line:#d9e0ea;--soft:#f4f7fc;--primary:#285dd4;--ok:#21673b;--err:#ac2934;--accent:#285dd4}
+@media (prefers-color-scheme:dark){:root{--bg:#161c26;--panel:#1f2733;--ink:#e6ecf5;--muted:#9aa8bc;--line:#37424f;--soft:#26303e;--primary:#5b8ae6;--ok:#7cc79a;--err:#e08a92;--accent:#5b8ae6}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+main{max-width:860px;margin:40px auto;padding:0 20px 48px}
+h1{font-size:25px;margin:0 0 4px}
+h2{font-size:18px;margin:0 0 10px}
+.muted{color:var(--muted);font-size:14px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin:16px 0}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.controls label{display:flex;align-items:center;gap:6px;font-size:14px}
+button,select{font:inherit;border:1px solid var(--line);border-radius:7px;padding:7px 13px;background:var(--panel);color:inherit;cursor:pointer}
+button.primary{background:var(--primary);color:#fff;border-color:var(--primary)}
+button:disabled{opacity:.45;cursor:default}
+.bar{display:flex;gap:10px;align-items:center;margin-bottom:10px;min-height:26px}
+.badge{font-size:13px;border-radius:99px;padding:2px 10px;border:1px solid var(--line);background:var(--soft)}
+.badge.edit{background:var(--accent);border-color:var(--accent);color:#fff}
+.badge.dirty{background:#b7791f;border-color:#b7791f;color:#fff}
+#canvas{position:relative;height:360px;border:1.5px dashed var(--line);border-radius:10px;background:var(--soft);overflow:hidden;touch-action:none}
+#canvas.editing{border-color:var(--accent)}
+#canvas .hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);text-align:center;padding:0 24px}
+.el{position:absolute;border:1px solid var(--line);border-radius:9px;background:var(--panel);padding:8px 12px;font-size:14px;user-select:none;box-shadow:0 1px 3px #0001;display:flex;align-items:center;justify-content:center;text-align:center}
+#canvas.editing .el{cursor:grab;border-style:dashed;border-color:var(--accent)}
+#canvas.editing .el.drag{cursor:grabbing;box-shadow:0 6px 16px #0003;border-style:solid;opacity:.92;z-index:9}
+.feedback{margin-top:10px;min-height:24px;font-size:14px;color:var(--ok);white-space:pre-line}
+.feedback.error{color:var(--err)}
+.notice{margin:6px 0 0;font-size:13px;color:var(--muted)}
+</style></head><body>
+<main>
+<h1>UI demo 拖拽修改能力</h1>
+<p class="muted">REQ-20260928-002 · 交互规格演示：示意「在演示页内拖拽调整界面元素并保存修改」的目标能力，不修改业务源码、不写条目状态。尺寸/顺序调整与保存形态属设计阶段决策，本演示仅示意位置拖拽与浏览器本地保存。</p>
+
+<section class="controls">
+  <label>演示场景 <select id="scenario">
+    <option value="normal">正常：画布有元素</option>
+    <option value="empty">空态：画布无元素</option>
+    <option value="loading">布局加载中</option>
+    <option value="error">布局加载失败</option>
+  </select></label>
+  <label><input type="checkbox" id="editMode"> 编辑模式（允许拖拽）</label>
+  <label><input type="checkbox" id="failSave"> 模拟保存失败</label>
+  <button class="primary" id="save">保存布局</button>
+  <button id="reset">恢复初始布局</button>
+</section>
+
+<section>
+  <div class="bar"><span class="badge" id="modeBadge">浏览模式</span><span class="badge dirty" id="dirtyBadge" hidden>有未保存调整</span></div>
+  <div id="canvas"></div>
+  <div class="feedback" id="feedback" role="status"></div>
+  <p class="notice">拖拽仅在「编辑模式 + 正常场景」下生效；保存把元素位置写入浏览器 localStorage，刷新本页后仍保留，可实际验证持久化。</p>
+</section>
+</main>
+
+<script>
+'use strict';
+var KEY='atb-req-20260928-002-layout';
+var canvas=document.querySelector('#canvas'),fb=document.querySelector('#feedback'),modeBadge=document.querySelector('#modeBadge'),dirtyBadge=document.querySelector('#dirtyBadge');
+var scenario=document.querySelector('#scenario'),editBox=document.querySelector('#editMode'),failSave=document.querySelector('#failSave');
+var saveBtn=document.querySelector('#save'),resetBtn=document.querySelector('#reset');
+var INITIAL=[
+  {id:'top',label:'顶栏示例',x:20,y:16,w:520,h:48},
+  {id:'cardA',label:'统计卡片 A',x:20,y:80,w:250,h:110},
+  {id:'cardB',label:'统计卡片 B',x:290,y:80,w:250,h:110},
+  {id:'actions',label:'操作按钮组',x:20,y:206,w:250,h:64},
+  {id:'note',label:'提示条',x:290,y:206,w:250,h:64}
+];
+var els=INITIAL.map(function(e){return Object.assign({},e)});
+var dirty=false,drag=null;
+
+function byId(id){for(var i=0;i<els.length;i++)if(els[i].id===id)return els[i];return null}
+function setFb(msg,isErr){fb.textContent=msg;fb.className='feedback'+(isErr?' error':'')}
+function syncBadges(){
+  var editing=editBox.checked&&scenario.value==='normal';
+  modeBadge.textContent=editBox.checked?(editing?'编辑模式':'编辑模式（当前场景不可拖拽）'):'浏览模式';
+  modeBadge.className='badge'+(editing?' edit':'');
+  dirtyBadge.hidden=!dirty;
+  canvas.className=editing?'editing':'';
+  canvas.id='canvas';
+  saveBtn.disabled=!(editing&&dirty);
+  resetBtn.disabled=scenario.value!=='normal';
+}
+function render(){
+  canvas.innerHTML='';
+  var s=scenario.value;
+  if(s==='loading'){canvas.innerHTML='<div class="hint">布局加载中…<br><button id="loaded" style="margin-top:10px">模拟加载完成</button></div>';document.querySelector('#loaded').onclick=function(){scenario.value='normal';setFb('布局加载完成。');render()};syncBadges();return}
+  if(s==='error'){canvas.innerHTML='<div class="hint">布局加载失败：无法读取已存布局。<br><button id="retry" style="margin-top:10px">重试</button></div>';document.querySelector('#retry').onclick=function(){scenario.value='loading';render();setTimeout(function(){if(scenario.value==='loading'){scenario.value='normal';setFb('重试成功，布局已加载。');render()}},700)};syncBadges();return}
+  if(s==='empty'){canvas.innerHTML='<div class="hint">空态：画布暂无可调整元素。</div>';syncBadges();return}
+  els.forEach(function(e){
+    var d=document.createElement('div');d.className='el';d.textContent=e.label;
+    d.style.left=e.x+'px';d.style.top=e.y+'px';d.style.width=e.w+'px';d.style.height=e.h+'px';
+    d.dataset.id=e.id;canvas.appendChild(d);
+  });
+  syncBadges();
+}
+function clamp(e){
+  var maxX=canvas.clientWidth-e.w-2,maxY=canvas.clientHeight-e.h-2;
+  e.x=Math.max(2,Math.min(e.x,maxX));e.y=Math.max(2,Math.min(e.y,maxY));
+}
+canvas.addEventListener('pointerdown',function(ev){
+  var t=ev.target;
+  if(!editBox.checked||scenario.value!=='normal'||!t.classList.contains('el'))return;
+  var e=byId(t.dataset.id);if(!e)return;
+  ev.preventDefault();
+  drag={e:e,dx:ev.clientX-e.x,dy:ev.clientY-e.y,node:t};
+  t.classList.add('drag');
+  if(t.setPointerCapture){try{t.setPointerCapture(ev.pointerId)}catch(_){}}
+});
+canvas.addEventListener('pointermove',function(ev){
+  if(!drag)return;
+  drag.e.x=ev.clientX-drag.dx;drag.e.y=ev.clientY-drag.dy;
+  clamp(drag.e);
+  drag.node.style.left=drag.e.x+'px';drag.node.style.top=drag.e.y+'px';
+});
+function endDrag(){
+  if(!drag)return;
+  drag.node.classList.remove('drag');
+  var label=drag.e.label;drag=null;
+  if(!dirty){dirty=true}
+  setFb('已移动「'+label+'」，存在未保存调整，记得点击「保存布局」。');
+  syncBadges();
+}
+canvas.addEventListener('pointerup',endDrag);
+canvas.addEventListener('pointercancel',endDrag);
+
+saveBtn.onclick=function(){
+  if(!editBox.checked||scenario.value!=='normal')return;
+  saveBtn.disabled=true;setFb('正在保存…');
+  setTimeout(function(){
+    if(failSave.checked){setFb('保存失败（模拟）：本地存储不可用，布局未保存，可重试。',true);saveBtn.disabled=false;return}
+    try{
+      var pos={};els.forEach(function(e){pos[e.id]={x:e.x,y:e.y}});
+      localStorage.setItem(KEY,JSON.stringify({pos:pos,savedAt:new Date().toISOString()}));
+      dirty=false;setFb('已保存：布局已写入浏览器 localStorage（'+new Date().toLocaleTimeString()+'），刷新页面后仍保留。');
+    }catch(err){setFb('保存失败：'+err.message,true);saveBtn.disabled=false}
+    syncBadges();
+  },500);
+};
+resetBtn.onclick=function(){
+  if(scenario.value!=='normal')return;
+  try{localStorage.removeItem(KEY)}catch(_){/* 本地存储不可用时仅还原内存布局 */}
+  els=INITIAL.map(function(e){return Object.assign({},e)});
+  dirty=false;render();
+  setFb('已恢复初始布局，未保存的调整与已保存数据一并清除。');
+};
+editBox.onchange=function(){setFb(editBox.checked?'编辑模式已开启：按住元素即可拖拽调整位置。':'已回到浏览模式：元素只读。');syncBadges()};
+scenario.onchange=function(){setFb('演示场景：'+scenario.options[scenario.selectedIndex].text);render()};
+
+// 启动：尝试恢复上次保存的布局，验证「保存后刷新仍保留」
+(function boot(){
+  var raw=null;try{raw=localStorage.getItem(KEY)}catch(_){/* 无痕/禁用存储时按初始布局演示 */}
+  if(raw){
+    try{
+      var data=JSON.parse(raw),hit=0;
+      els.forEach(function(e){var p=data.pos&&data.pos[e.id];if(p){e.x=p.x;e.y=p.y;hit++}});
+      if(hit)setFb('已恢复上次保存的布局（保存于 '+(data.savedAt||'未知时间').replace('T',' ').slice(0,19)+'）。可刷新页面再次验证。');
+    }catch(_){/* 数据损坏时忽略，按初始布局演示 */}
+  }
+  render();
+})();
+</script>
+</body></html>
