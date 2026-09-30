@@ -251,6 +251,9 @@
       </div>
       <button type="button" class="icon-btn" id="modalClose" aria-label="关闭新建面板" title="关闭（Esc）">✕</button>
     </header>
+    <!-- REQ-20260930-006 目标项目条：面板打开全程常驻醒目显示提交目标项目（与顶栏选择器同源，
+         所见即所提交）；正常 / 加载中 / 无法确认三态由 app.js renderNewProjBanner 渲染 -->
+    <div id="newProjBanner" class="proj-banner" role="status"></div>
     <div class="side-panel-body">
       <form id="newForm">
         <label class="field">类型
@@ -283,6 +286,8 @@
           <p id="fShotError" class="shot-error hidden" role="alert"></p>
         </div>
         <footer class="modal-foot">
+          <!-- REQ-20260930-006 底栏注：提交目标锚定上方项目条；目标未确认时文案随项目条切换 -->
+          <span class="muted small proj-foot-note" id="fSubmitNote">提交目标以上方项目条为准</span>
           <button type="button" class="btn" id="modalCancel">取消</button>
           <!-- REQ-20260910-015 创建并接受：需求 / Bug 一步直达 accepted（结果与分步接受等价）；
                讨论无接受概念，随 syncNewFormFields 隐藏 -->

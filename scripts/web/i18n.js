@@ -1543,6 +1543,17 @@ const EN = {
   '（当前）': ' (current)',
   '✓ 重新上传已开始：将生成新构建号，阶段进度在本页轮询展示': '✓ Re-upload started: a new build number will be generated; stage progress is polled on this page',
   '重试推送＝查询既有上传（不重复上传，适用等待超时 / 服务中断恢复）；重新构建上传＝生成新构建号（适用 ASC 处理失败 INVALID 等旧构建已失效场景）。': 'Retry = queries the existing upload (no re-upload; for wait-timeout / service-interruption recovery); rebuild & upload = generates a new build number (for cases where the old build is no longer usable, e.g. ASC processing failed with INVALID).',
+  // REQ-20260930-006 新建面板常驻「目标项目」条：正常 / 加载中 / 无法确认三态文案、
+  // 切换提示、底栏注与提交拒绝 toast（短名 / 路径为数据不译，悬浮 title 不进词典）
+  '将创建到项目': 'Will be created in project',
+  '正在确认目标项目…': 'Confirming target project…',
+  '项目列表加载中，暂不显示猜测性项目名': 'Project list is loading; no guessed project name is shown',
+  '无法确认目标项目（项目列表加载失败）': 'Cannot confirm the target project (project list failed to load)',
+  '请在顶栏项目选择器重试后继续；提交已暂停，不会静默创建到旧项目': 'Retry from the project selector in the top bar to continue; submitting is paused and nothing will be silently created in a stale project',
+  '目标已切换（已填内容保留）': 'Target switched (entered content kept)',
+  '提交目标以上方项目条为准': 'Submissions go to the project shown in the banner above',
+  '目标项目未确认，提交已禁用': 'Target project unconfirmed — submitting is disabled',
+  '目标项目未确认，无法创建': 'Target project unconfirmed; cannot create',
 };
 
 // 命令注册表词条（REQ-20260920-004，scripts/lib/cli-registry.mjs 数据：分组名 / 说明 / 参数

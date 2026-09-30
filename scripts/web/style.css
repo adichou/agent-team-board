@@ -896,6 +896,66 @@ span.state { color: var(--sc); font-weight: 650; }
   .side-panel-body { padding: 10px 10px 24px; }
 }
 
+/* ---------- REQ-20260930-006 新建面板常驻「目标项目」条 ---------- */
+/* 头部下方醒目常驻：强调色左条 + 浅底卡片，视觉强度明显高于普通说明文字，填写全程可见；
+   加载 / 失败边界如实呈现（灰底占位 / 警示样式）；短名与路径行 ellipsis 截断，悬浮 title
+   看完整路径（路径行 rtl：截首保尾，末段项目名恒可见，对齐顶栏选择器口径） */
+.proj-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: none;
+  margin: 12px 16px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--info-text);
+  border-left: 4px solid var(--info-text); /* 粗左条：醒目程度明显高于普通说明文字 */
+  border-radius: 8px;
+  background: var(--info-bg);
+}
+.proj-banner-ico { font-size: 15px; line-height: 1.5; color: var(--info-text); flex: none; }
+.proj-banner-main { min-width: 0; flex: 1; }
+.proj-banner-cap { font-size: 12px; color: var(--muted); }
+.proj-banner-name {
+  font-weight: 600;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.proj-banner-path {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl; /* 长路径截首保尾：悬浮 title 可看完整路径 */
+  text-align: left;
+}
+.proj-banner-switched { margin-top: 2px; font-size: 12px; color: var(--info-text); }
+.proj-banner.loading { border-color: var(--border); background: var(--panel); }
+.proj-banner.loading .proj-banner-ico { color: var(--muted); }
+.proj-banner.error { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 7%, var(--panel)); }
+.proj-banner.error .proj-banner-ico { color: var(--warn); }
+.proj-banner.error .proj-banner-cap { color: var(--warn); font-weight: 600; }
+.proj-banner.flash { animation: proj-banner-flash 0.9s ease-out 1; }
+@keyframes proj-banner-flash {
+  0% { box-shadow: 0 0 0 4px var(--viewrail-accent-soft); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.proj-banner-spin {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--muted);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: proj-banner-rot 1s linear infinite;
+}
+@keyframes proj-banner-rot { to { transform: rotate(360deg); } }
+/* 底栏注（REQ-20260930-006）：提交目标锚定上方项目条，目标未确认时文案随项目条切换 */
+.proj-foot-note { margin-right: auto; align-self: center; }
+@media (max-width: 640px) { .proj-banner { margin: 10px 10px 0; } }
+
 /* ---------- REQ-20260911-001 待接受条目编辑侧拉面板（容器几何复用上方 .side-panel） ---------- */
 /* 容器、头部、内容区滚动、窄屏断点全部沿用 .side-panel（对齐「＋ 新建」）；这里只补面板专属的
    三态文案样式：读取提示、反馈消息（含错误态）、读取失败原因。颜色一律走主题变量（深浅色随动）。 */
