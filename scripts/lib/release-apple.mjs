@@ -424,6 +424,22 @@ export function makeAscJwt({ keyId, issuerId, privateKeyPem }) {
   return `${header}.${payload}.${signature}`;
 }
 
+// BUG-20260930-007：ASC builds 处理状态判定（纯函数导出供测试）——ASC 已将 processed
+// 布尔迁移为 processingState 枚举（2026-09-30 实测 VALID 构建响应无 processed 字段），
+// 完成判定以 processingState 为准：VALID → 成功；INVALID → 失败（带 processingError）；
+// 其余（含 PROCESSING / 未知枚举 / 缺字段）→ 继续等待；查询不到构建（非 200 / 空列表）
+// 维持「尚不可见」等待语义。
+export function ascBuildProcessingState(r) {
+  if (!r || r.status !== 200 || !r.json || !r.json.data || !r.json.data.length) {
+    return { state: 'PROCESSING', note: `尚不可见（HTTP ${r ? r.status : 0}）` };
+  }
+  const attrs = (r.json.data[0] && r.json.data[0].attributes) || {};
+  const st = attrs.processingState;
+  return st === 'VALID'
+    ? { state: 'VALID' }
+    : { state: st === 'INVALID' ? 'INVALID' : 'PROCESSING', reason: st === 'INVALID' ? (attrs.processingError || 'Apple 处理失败') : null };
+}
+
 export function ascGet(host, jwt, urlPath) {
   return new Promise((resolve, reject) => {
     const req = https.request({
@@ -827,7 +843,8 @@ export function readAscCredentials(ascConfigPath) {
   return { keyId, issuerId, privateKeyPem };
 }
 
-export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPath = ASC_CONFIG_PATH, runToolFn = runTool } = {}) {
+// BUG-20260930-007：ascGetFn 为 ASC 查询响应桩注入点（与 runToolFn 同模式，供测试）。
+export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPath = ASC_CONFIG_PATH, runToolFn = runTool, ascGetFn = ascGet } = {}) {
   // BUG-20260930-005：凭据读取走统一导出的 readAscCredentials（返回 privateKeyPem，与
   // makeAscJwt 参数名对齐，整对象透传即正确签名）
   const readCred = () => readAscCredentials(ascConfigPath);
@@ -998,18 +1015,13 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
     },
 
     async queryProcessing({ sku, version, build }) {
+      // BUG-20260930-007：完成判定改按 processingState 枚举（ASC 已废弃 processed 布尔，
+      // 实测 VALID 响应无该字段，旧判定恒等待至超时）；判定收敛于 ascBuildProcessingState。
       const jwt = ascJwt();
       if (!jwt) throw new Error('ASC 凭据不可用');
-      const r = await ascGet('api.appstoreconnect.apple.com', jwt, `/v1/builds?filter[preReleaseVersion.version]=${encodeURIComponent(version)}&filter[version]=${encodeURIComponent(build)}&limit=1`);
-      if (r.status !== 200 || !r.json.data || !r.json.data.length) {
-        return { state: 'PROCESSING', note: `尚不可见（HTTP ${r.status}）` };
-      }
-      const attrs = r.json.data[0].attributes || {};
-      const processed = attrs.processed === true;
+      const r = await ascGetFn('api.appstoreconnect.apple.com', jwt, `/v1/builds?filter[preReleaseVersion.version]=${encodeURIComponent(version)}&filter[version]=${encodeURIComponent(build)}&limit=1`);
       void sku;
-      return processed
-        ? { state: 'VALID' }
-        : { state: attrs.processingState === 'INVALID' ? 'INVALID' : 'PROCESSING', reason: attrs.processingState === 'INVALID' ? (attrs.processingError || 'Apple 处理失败') : null };
+      return ascBuildProcessingState(r);
     },
 
     async checkSubmissionReadiness({ sku }) {
