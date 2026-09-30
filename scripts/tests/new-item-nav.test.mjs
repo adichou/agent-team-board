@@ -60,6 +60,10 @@ function setup() {
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
+  // REQ-20260930-006：新建面板目标条与提交守卫同源 state.projectsState——健康已完成是
+  // 打开新建面板的现实前置（board.initialized 守卫同理），沙箱补 ok 态
+  state.projects = ['/project/a'];
+  state.projectsState = 'ok';
   state.board = { initialized: true, items: [] };
   sandbox.recordNotice = (message, error) => notices.push({ message, error });
   sandbox.recordOpen = (id) => { opened.push(id); state.drawer.id = id; };

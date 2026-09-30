@@ -142,7 +142,8 @@ t('W6 统一新建：同一弹窗支持 需求/Bug（REQ-20260909-013：讨论�
 });
 
 t('W7 新建返回列表与防重（REQ-20260908-017）：三类成功进入对应模块不再自动打开详情；提交中禁用；失败保留输入', () => {
-  assert.match(js, /submitNew[\s\S]{0,400}disabled = true/, '提交中应禁用提交按钮防重');
+  // REQ-20260930-006：submitNew 头部新增目标项目守卫，在途禁用（disabled = true）距离放宽 400 → 700
+  assert.match(js, /submitNew[\s\S]{0,700}disabled = true/, '提交中应禁用提交按钮防重');
   assert.match(js, /setView\('status'\)/, '需求/Bug 创建成功进入需求模块');
   // REQ-20260909-013：讨论创建分支保留（类型入口暂隐藏后不可达；setView('oncall') 由兜底回落需求模块，恢复即生效）
   assert.match(js, /setView\('oncall'\)/, '讨论单创建跳转分支保留待恢复（入口已暂隐藏）');
