@@ -800,7 +800,15 @@ export function resolveAscKeyPath(ascConfigPath, keyPath) {
   return path.resolve(path.dirname(String(ascConfigPath || '.')), raw);
 }
 
-export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPath = ASC_CONFIG_PATH } = {}) {
+// BUG-20260930-004：altool 上传命令参数组装（纯函数导出供测试）——必须显式带 API Key
+// 认证 `--api-key <KEYID> --api-issuer <ISSUERID>`；仅指定 KEYID（不带路径）时 altool 才会在
+// ./private_keys、~/private_keys、~/.private_keys、~/.appstoreconnect/private_keys 自动查找
+// AuthKey_<KEYID>.p8，故不显式传 key 文件路径。
+export function altoolUploadArgs({ artifactPath, keyId, issuerId }) {
+  return ['altool', '--upload-app', '-f', artifactPath, '--type', 'ios', '--api-key', keyId, '--api-issuer', issuerId];
+}
+
+export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPath = ASC_CONFIG_PATH, runToolFn = runTool } = {}) {
   const readAscCredentials = () => {
     // 只读取必要字段生成 JWT；内容永不进入看板数据或日志
     // BUG-20260930-001：兼容社区常见下划线命名（key_id / issuer_id / key_path）；
@@ -961,7 +969,16 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
     },
 
     async upload({ artifact }) {
-      const r = await runTool('xcrun', ['altool', '--upload-app', '-f', artifact.path, '--type', 'ios'], { timeoutMs: 1800000 });
+      // BUG-20260930-004：altool 需显式 API Key 认证（--api-key/--api-issuer，key 文件由
+      // altool 从 ~/.appstoreconnect/private_keys 等标准目录自动发现）；凭据缺失（config.json
+      // 缺失 / 解析失败 / 字段不全）一律前置失败，不裸调 altool。keyId/issuerId 值不进日志
+      // 与错误信息（altool 输出经 scrubSecrets 脱敏兜底）；runToolFn 为测试命令捕获桩。
+      let cred = null;
+      try {
+        cred = readAscCredentials();
+      } catch { /* config.json 缺失或解析失败按未配置处理，不外抛细节 */ }
+      if (!cred) throw new Error('ASC 凭据未配置：无法上传（需 config.json 提供 keyId/issuerId 与私钥）');
+      const r = await runToolFn('xcrun', altoolUploadArgs({ artifactPath: artifact.path, keyId: cred.keyId, issuerId: cred.issuerId }), { timeoutMs: 1800000 });
       if (r.code !== 0) throw new Error(`上传失败：${head(scrubSecrets(r.stderr || r.stdout), 4)}`);
       return { uploadId: `ipa:${path.basename(artifact.path)}:${Date.now()}` };
     },
