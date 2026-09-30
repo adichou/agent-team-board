@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20260930-004 内测任务支持重新上传 · 界面演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --line: #d9dee5; --text: #1f2430; --muted: #6b7280;
+    --primary: #2563eb; --primary-weak: rgba(37, 99, 235, .1);
+    --ok: #16a34a; --ok-weak: rgba(22, 163, 74, .12);
+    --warn: #d97706; --warn-weak: rgba(217, 119, 6, .12);
+    --err: #dc2626; --err-weak: rgba(220, 38, 38, .1);
+    --chip: #eef1f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11151c; --panel: #1a2029; --line: #333c48; --text: #e6e9ee; --muted: #98a2b3;
+      --primary: #60a5fa; --primary-weak: rgba(96, 165, 250, .15);
+      --ok: #4ade80; --ok-weak: rgba(74, 222, 128, .15);
+      --warn: #fbbf24; --warn-weak: rgba(251, 191, 36, .15);
+      --err: #f87171; --err-weak: rgba(248, 113, 113, .15);
+      --chip: #242c37;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 20px 16px 56px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 12.5px; margin: 0 0 14px; }
+  .note { background: var(--primary-weak); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 12px; font-size: 12.5px; margin-bottom: 14px; }
+  section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px; margin-bottom: 14px; }
+  h2 { font-size: 14px; margin: 0 0 10px; }
+  h4 { font-size: 14px; margin: 0 0 8px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+
+  /* 演示控制 */
+  .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .filter-chip { border: 1px solid var(--line); background: var(--chip); color: var(--text);
+    border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer; }
+  .filter-chip.active { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  .ctrl-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .toggle { font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+
+  /* 六步页签 */
+  .steps { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .step { border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+    border-radius: 6px; padding: 3px 10px; font-size: 12.5px; }
+  .step.active { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  .step.done { color: var(--ok); }
+
+  /* 状态徽标 */
+  .st { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 600; }
+  .st-ok { background: var(--ok-weak); color: var(--ok); }
+  .st-run { background: var(--primary-weak); color: var(--primary); }
+  .st-fail { background: var(--err-weak); color: var(--err); }
+  .st-mute { background: var(--chip); color: var(--muted); }
+
+  /* 阶段进度行 */
+  .stages { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; font-size: 13px; }
+  .stage { padding: 1px 8px; border-radius: 999px; background: var(--chip); color: var(--muted); }
+  .stage.done { color: var(--ok); }
+  .stage.active { background: var(--primary-weak); color: var(--primary); font-weight: 600; }
+  .arrow { color: var(--muted); }
+
+  .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+  .btn { border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    border-radius: 6px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+  .btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover:not(:disabled) { color: #fff; opacity: .9; }
+
+  .err { color: var(--err); font-size: 12.5px; }
+  details.err-detail { font-size: 12px; margin-top: 4px; }
+  details.err-detail pre { background: var(--chip); border-radius: 6px; padding: 8px;
+    white-space: pre-wrap; margin: 6px 0 0; font-size: 11.5px; }
+
+  .nextstep { background: var(--primary-weak); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 12px; margin-top: 8px; }
+  .nextstep p { margin: 2px 0; }
+
+  .facts { display: grid; grid-template-columns: 96px 1fr; gap: 4px 10px; margin: 0; font-size: 13px; }
+  .facts dt { color: var(--muted); }
+  .facts dd { margin: 0; }
+  .hist { font-size: 12.5px; }
+  .hist .old { color: var(--muted); text-decoration: line-through; }
+  .hist .cur { color: var(--ok); font-weight: 600; }
+
+  /* 弹窗 */
+  .mask { position: fixed; inset: 0; background: rgba(15, 20, 28, .45); display: flex;
+    align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+  .mask[hidden] { display: none; }
+  .modal { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    max-width: 460px; width: 100%; padding: 16px; }
+  .modal h3 { margin: 0 0 8px; font-size: 15px; }
+  .modal .body { font-size: 13px; margin-bottom: 14px; }
+  .modal .body b { color: var(--primary); }
+  .modal .acts { display: flex; justify-content: flex-end; gap: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>REQ-20260930-004 内测任务支持重新上传（新构建号）· 界面演示</h1>
+  <p class="sub">看板 · 版本计划 · 内测页签（App Store 目标六步第五步）——演示「重新上传新构建」入口、失败态双入口与全流程状态切换。数据均为模拟（构建号按真实口径取时间戳自动生成）。</p>
+  <p class="note">建议体验路径：① 点「内测中」态按钮 <b>重新上传新构建</b> → 二次确认 → 观察阶段进度回退重走并轮替出新构建号；② 勾选「模拟 ASC 处理失败」后再次重新上传 → 进入失败态，对比 <b>重试推送</b>（查询既有上传，仍失败）与 <b>重新构建上传</b>（出新构建）的分叉；③ 点「内测完成」看 done 态收起入口。</p>
+
+  <section class="card">
+    <h2>演示控制（状态快照速览）</h2>
+    <div class="filter-bar" id="chips"></div>
+    <div class="ctrl-row">
+      <label class="toggle"><input type="checkbox" id="failToggle"> 模拟下一次 ASC 处理失败（INVALID）——演示失败态双入口</label>
+      <button type="button" class="btn" id="resetBtn">重置演示</button>
+    </div>
+  </section>
+
+  <div class="steps" id="steps" aria-label="版本计划六步"></div>
+  <div id="pane"></div>
+
+  <div class="mask" id="mask" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+      <h3 id="mTitle"></h3>
+      <div class="body" id="mBody"></div>
+      <div class="acts">
+        <button type="button" class="btn" id="mCancel">取消</button>
+        <button type="button" class="btn primary" id="mGo">确认</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const VERSION = '1.1.1';
+const STEPS = ['构建', '文档', '合并', '文档合并', '内测', '发布'];
+const STAGES = [['build', '构建'], ['upload', '上传'], ['wait', 'ASC 处理'], ['test', '内测']];
+const STATUS_LABEL = { idle: '未开始', pushing: '推送中', processing: '等待处理', testing: '内测中', failed: '失败', done: '已完成' };
+const genBuild = () => String(Math.floor(Date.now() / 1000));
+
+const PRESETS = {
+  idle: { status: 'idle', stage: null, build: null, history: [], error: null, completedAt: null, lastInvalid: false },
+  pushing: { status: 'pushing', stage: 'upload', build: '1790731970', history: [], error: null, completedAt: null, lastInvalid: false },
+  processing: { status: 'processing', stage: 'wait', build: '1790731970', history: [], error: null, completedAt: null, lastInvalid: false },
+  testing: { status: 'testing', stage: null, build: '1790731970', history: [], error: null, completedAt: null, lastInvalid: false },
+  'failed-invalid': {
+    status: 'failed', stage: null, build: '1790731970', history: [], completedAt: null, lastInvalid: true,
+    error: { message: 'ASC 处理失败（INVALID）：ITMS-90186 无效签名（示例）', guide: 'ASC 处理失败（INVALID）后该构建已不可用：请点「重新构建上传」出新构建（重试推送只会重复查询既有上传）。' },
+  },
+  'failed-timeout': {
+    status: 'failed', stage: null, build: '1790731970', history: [], completedAt: null, lastInvalid: false,
+    error: { message: '等待 ASC 处理超时：保持可恢复状态，可重试（重试将先查询已有上传，不重复上传）', guide: null },
+  },
+  done: { status: 'done', stage: null, build: '1790731970', history: [], error: null, completedAt: new Date(), lastInvalid: false },
+};
+const CHIP_LABEL = { idle: '未开始', pushing: '推送中', processing: '等待处理', testing: '内测中', 'failed-invalid': '失败 · INVALID', 'failed-timeout': '失败 · 超时', done: '已完成' };
+
+let S = null;
+let timers = [];
+let seq = 0;
+
+const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
+const after = (ms, fn) => timers.push(setTimeout(fn, ms));
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmtTime = (d) => new Date(d).toLocaleString('zh-CN', { hour12: false });
+
+function jump(name) {
+  clearTimers(); seq++;
+  S = JSON.parse(JSON.stringify(PRESETS[name]));
+  if (S.completedAt) S.completedAt = new Date();
+  render(name);
+}
+
+function stageIndexOf(s) {
+  if (s.status === 'testing' || s.status === 'done') return 3;
+  if (s.status === 'processing') return 2;
+  if (s.status === 'pushing') return s.stage === 'upload' ? 1 : 0;
+  return -1;
+}
+
+function render(activeChip) {
+  const s = S;
+  const idx = stageIndexOf(s);
+  document.getElementById('steps').innerHTML = STEPS.map((t, i) =>
+    `<span class="step${i === 4 ? ' active' : i < 4 ? ' done' : ''}">${i < 4 ? '✓ ' : ''}${t}</span>`).join('<span class="arrow muted" aria-hidden="true">›</span>');
+  const stagesHtml = STAGES.map((st, i) =>
+    `<span class="stage${i === idx ? ' active' : i < idx ? ' done' : ''}">${i < idx ? '✓ ' : ''}${st[1]}</span>`)
+    .join('<span class="arrow" aria-hidden="true">→</span>');
+
+  const badgeCls = (s.status === 'testing' || s.status === 'done') ? 'st-ok' : s.status === 'failed' ? 'st-fail' : ['pushing', 'processing'].includes(s.status) ? 'st-run' : 'st-mute';
+
+  let toolbar = '';
+  if (s.status === 'idle') {
+    toolbar = `<button type="button" class="btn primary" data-act="push">推送到 TestFlight</button>`;
+  } else if (s.status === 'pushing') {
+    toolbar = `<button type="button" class="btn" disabled>推送中…</button><span class="muted small">${s.stage === 'upload' ? '正在上传 ipa…' : '正在构建（xcodebuild archive）…'}</span>`;
+  } else if (s.status === 'processing') {
+    toolbar = `<button type="button" class="btn" disabled>等待 ASC 处理…</button><span class="muted small">轮询中（重试先查询既有上传，不重复上传）</span>`;
+  } else if (s.status === 'testing') {
+    toolbar = `<button type="button" class="btn primary" data-act="complete">内测完成</button>
+      <button type="button" class="btn" data-act="reupload">重新上传新构建</button>`;
+  } else if (s.status === 'failed') {
+    toolbar = `<button type="button" class="btn primary" data-act="retry">重试推送</button>
+      <button type="button" class="btn" data-act="rebuild">重新构建上传</button>
+      <span class="muted small">「重试推送」查询既有上传（不重复上传）；旧构建已失效（INVALID）时须「重新构建上传」出新构建。</span>`;
+  } else {
+    toolbar = `<button type="button" class="btn" disabled>已完成</button>
+      <span class="muted small">完成于 ${esc(fmtTime(s.completedAt || new Date()))}（本地时间）</span>`;
+  }
+
+  const errHtml = s.error ? `
+    <p class="err" role="alert">✕ ${esc(s.error.guide || s.error.message)}</p>
+    ${s.error.guide && s.error.message ? `<details class="err-detail"><summary class="muted">查看原始错误详情</summary><pre>${esc(s.error.message)}</pre></details>` : ''}` : '';
+
+  const nextHtml = s.status === 'testing' ? `
+    <div class="nextstep" role="note">
+      <p class="small"><strong>▶ 下一步：到 TestFlight 把构建 ${esc(s.build)} 加入相应测试组</strong></p>
+      <p><a class="btn small primary" href="#" onclick="return false">打开 TestFlight ↗</a></p>
+    </div>` : '';
+
+  const doneNote = s.status === 'done' ? '<p class="muted small">内测任务已结束（完成时点已记录）；「发布」步已随内测完成解锁。重新上传入口已收起——内测完成后重开内测：待确认。</p>' : '';
+
+  const histHtml = s.history.length ? `<div style="grid-column: 1 / -1;" class="hist">构建历史：
+    ${s.history.map((b) => `<span class="old">${esc(b)}</span>（已轮替，ASC 后台保留）`).join(' → ')} → <span class="cur">${esc(s.build)}</span>（当前）</div>` : '';
+
+  document.getElementById('pane').innerHTML = `
+    <section class="card">
+      <h4>内测任务 <span class="st ${badgeCls}">${STATUS_LABEL[s.status]}</span></h4>
+      <div class="stages" aria-label="内测阶段进度">${stagesHtml}</div>
+      <div class="toolbar">${toolbar}</div>
+      ${errHtml}
+      ${nextHtml}
+      ${doneNote}
+    </section>
+    <section class="card">
+      <h4>版本信息（App Store Connect）</h4>
+      <dl class="facts">
+        <dt>版本号</dt><dd><strong>${VERSION}</strong> <span class="muted small">（取自版本计划，只读——重新上传不改变版本号）</span></dd>
+        <dt>构建号</dt><dd>${s.build ? `<strong>${esc(s.build)}</strong> <span class="muted small">（自动生成，只读）</span>` : '<span class="muted">—</span> <span class="muted small">（推送时自动生成）</span>'}</dd>
+        ${histHtml}
+      </dl>
+    </section>
+    <section class="card">
+      <h4>相关链接</h4>
+      <p><a href="#" onclick="return false">App Store Connect 版本页 ↗</a> · <a href="#" onclick="return false">TestFlight ↗</a></p>
+    </section>`;
+
+  document.getElementById('chips').innerHTML = Object.keys(PRESETS).map((k) =>
+    `<button type="button" class="filter-chip${k === activeChip ? ' active' : ''}" data-chip="${k}">${CHIP_LABEL[k]}</button>`).join('');
+}
+
+/* ---------- 确认弹窗 ---------- */
+let confirmFn = null;
+function confirmDialog({ title, body, go }) {
+  document.getElementById('mTitle').textContent = title;
+  document.getElementById('mBody').innerHTML = body;
+  document.getElementById('mGo').textContent = go.label;
+  confirmFn = go.fn;
+  document.getElementById('mask').hidden = false;
+}
+function closeModal() { document.getElementById('mask').hidden = true; confirmFn = null; }
+document.getElementById('mCancel').addEventListener('click', closeModal);
+document.getElementById('mGo').addEventListener('click', () => { const f = confirmFn; closeModal(); if (f) f(); });
+
+/* ---------- 流程模拟 ---------- */
+function nextBuildDifferent(old) {
+  let b = genBuild();
+  if (b === old) b = String(Number(b) + 1);
+  return b;
+}
+
+// 重新上传 / 首次推送：完整 构建 → 上传 → 等待处理 → testing / failed
+function runFullFlow({ archive }) {
+  const my = ++seq;
+  clearTimers();
+  if (archive && S.build) S.history.push(S.build);
+  if (archive) S.build = nextBuildDifferent(S.build);
+  S.status = 'pushing'; S.stage = 'build'; S.error = null; S.completedAt = null;
+  render();
+  after(1500, () => { if (my !== seq) return; S.stage = 'upload'; render(); });
+  after(3000, () => { if (my !== seq) return; S.status = 'processing'; S.stage = 'wait'; render(); });
+  after(5000, () => {
+    if (my !== seq) return;
+    if (document.getElementById('failToggle').checked) {
+      S.status = 'failed';
+      S.lastInvalid = true;
+      S.error = {
+        message: 'ASC 处理失败（INVALID）：ITMS-90186 无效签名（示例，原始错误详见 ASC 后台）',
+        guide: 'ASC 处理失败（INVALID）后该构建已不可用：请点「重新构建上传」出新构建（重试推送只会重复查询既有上传）。',
+      };
+    } else {
+      S.status = 'testing'; S.stage = null; S.lastInvalid = false;
+    }
+    render();
+  });
+}
+
+// 重试推送：只查询既有上传，不重复上传
+function runRetry() {
+  const my = ++seq;
+  clearTimers();
+  S.status = 'processing'; S.stage = 'wait'; S.error = null;
+  render();
+  after(2200, () => {
+    if (my !== seq) return;
+    if (S.lastInvalid) {
+      S.status = 'failed';
+      S.error = {
+        message: 'ASC 处理失败（INVALID）：查询到既有上传仍为 INVALID（未重新构建）',
+        guide: '既有上传已失效（INVALID），重试无法恢复：请点「重新构建上传」出新构建。',
+      };
+    } else {
+      S.status = 'testing'; S.stage = null;
+    }
+    render();
+  });
+}
+
+/* ---------- 事件 ---------- */
+document.body.addEventListener('click', (e) => {
+  const chip = e.target.closest('[data-chip]');
+  if (chip) { jump(chip.dataset.chip); return; }
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const act = btn.dataset.act;
+  if (act === 'push') runFullFlow({ archive: false });
+  if (act === 'reupload' || act === 'rebuild') {
+    const fromFailed = act === 'rebuild';
+    const next = nextBuildDifferent(S.build);
+    confirmDialog({
+      title: fromFailed ? '确认重新构建上传？' : '确认重新上传新构建？',
+      body: fromFailed
+        ? `旧构建 <b>${esc(S.build)}</b> 已失效（ASC 处理 INVALID），将放弃查询既有上传，重新构建并上传新构建 <b>${esc(next)}</b>（预览，自动生成）。<br>版本号 <b>${VERSION}</b> 保持不变；构建耗时约数分钟；旧构建在 ASC 后台保留。`
+        : `将停止跟踪当前上传，重新构建并上传新构建 <b>${esc(next)}</b>（预览，自动生成）。<br>版本号 <b>${VERSION}</b> 保持不变；构建耗时约数分钟；旧构建 <b>${esc(S.build)}</b> 在 ASC 后台保留、构建历史留痕。`,
+      go: { label: fromFailed ? '确认重新构建上传' : '确认重新上传', fn: () => runFullFlow({ archive: true }) },
+    });
+  }
+  if (act === 'retry') runRetry();
+  if (act === 'complete') {
+    confirmDialog({
+      title: '确认内测完成？',
+      body: `完成后本版内测任务结束（记录完成时点），「发布」步解锁。<br>当前构建 <b>${esc(S.build)}</b>；重新上传入口将收起（内测完成后重开内测：待确认）。`,
+      go: { label: '确认完成', fn: () => { clearTimers(); seq++; S.status = 'done'; S.completedAt = new Date(); render(); } },
+    });
+  }
+});
+document.getElementById('resetBtn').addEventListener('click', () => { document.getElementById('failToggle').checked = false; jump('testing'); });
+
+jump('testing');
+</script>
+</body>
+</html>
