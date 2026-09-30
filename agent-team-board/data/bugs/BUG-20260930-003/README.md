@@ -2,14 +2,25 @@
 
 - 状态：submitted（待人工接受）
 - 归属：独立 Bug（引入来源见 design.md）
+- 引入来源：REQ-20260929-004（引入 makeAscJwt 及 ascGet/ascFindApp/queryProcessing 等 ASC API 调用链）
 - 创建：2026-09-30T04:27:45.147Z
 
 ## 现象
 
-实测证据：用 makeAscJwt 同款实现（crypto.createSign().sign(pem,'base64url')，DER 输出）直接调 GET /v1/bundleIds 返回 401 NOT_AUTHORIZED；改为 JWS 要求的 raw r||s 各 32 字节格式后同请求 200。根因：Node crypto 的 ECDSA 签名默认 DER 编码，RFC 7518 ES256 要求 raw 格式，Apple 拒绝 DER 签名。影响范围（均未在真实流程暴露过）：beta 上传后的 queryProcessing（等待 ASC 处理轮询将一直 401→视为尚不可见→轮询超时）、pushBetaBuild 的 ascEntry/ascFindApp（被 catch 吞掉）、compareBuild、updateBetaInfo（写 whatsNew）。修复：签名后做 DER→raw 转换（解析 SEQUENCE 两个 INTEGER，各左填充至 32 字节拼接）。
+`makeAscJwt` 生成的 JWT 调 ASC API 一律 401 NOT_AUTHORIZED（Authentication credentials are missing or invalid）。该函数此前从未在真实链路成功过——`pushBetaBuild` 里 `ascFindApp` 被 try/catch 吞掉（ascEntry 缺失不报错），`queryProcessing` / `compareBuild` / `updateBetaInfo` 尚未走到。使用方 cam-media-man 的 beta 推送一旦上传成功进入"等待 ASC 处理"，轮询将持续 401 → 每 2 秒判"尚不可见" → 10 分钟超时失败。
 
 ## 复现步骤
 
-1.
+1. 用 `makeAscJwt({ keyId, issuerId, privateKeyPem })` 生成 JWT；
+2. `GET https://api.appstoreconnect.apple.com/v1/bundleIds?filter[identifier]=...` 带该 Bearer；
+3. 返回 401 NOT_AUTHORIZED（同一 keyId/issuerId/私钥，改为 raw 签名后 200）。
 
 ## 期望行为
+
+`makeAscJwt` 产出 RFC 7518 合规的 ES256 签名（JWS raw 格式：r‖s 各 32 字节），ASC API 请求返回 200。
+
+## 验收标准
+
+- `makeAscJwt` 输出的 JWT 签名段 base64url 解码后固定 64 字节；
+- 单元测试：对已知输入断言签名长度与 r/s 解析正确（不依赖网络）；
+- 实测（人工）：真实凭据下 `/v1/bundleIds` 查询返回 200。
