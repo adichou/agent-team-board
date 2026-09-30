@@ -1530,6 +1530,16 @@ const EN = {
   '（自动生成，只读）': '(auto-generated, read-only)',
   '打开 TestFlight ↗': 'Open TestFlight ↗',
   '打开 App Store Connect ↗': 'Open App Store Connect ↗',
+  // REQ-20260930-004 内测任务重新上传（新构建号）：testing / failed 双入口按钮、构建历史
+  // 展示、结果 toast 与失败态双入口区分说明（插值句见 EN_DYNAMIC）。
+  '重新上传新构建': 'Re-upload a new build',
+  '重新构建上传': 'Rebuild & upload',
+  '确认重新上传': 'Confirm re-upload',
+  '构建历史': 'Build history',
+  '（已轮替）': ' (retired)',
+  '（当前）': ' (current)',
+  '✓ 重新上传已开始：将生成新构建号，阶段进度在本页轮询展示': '✓ Re-upload started: a new build number will be generated; stage progress is polled on this page',
+  '重试推送＝查询既有上传（不重复上传，适用等待超时 / 服务中断恢复）；重新构建上传＝生成新构建号（适用 ASC 处理失败 INVALID 等旧构建已失效场景）。': 'Retry = queries the existing upload (no re-upload; for wait-timeout / service-interruption recovery); rebuild & upload = generates a new build number (for cases where the old build is no longer usable, e.g. ASC processing failed with INVALID).',
 };
 
 // 命令注册表词条（REQ-20260920-004，scripts/lib/cli-registry.mjs 数据：分组名 / 说明 / 参数
@@ -2295,6 +2305,11 @@ const EN_DYNAMIC = {
   // REQ-20260930-003 内测任务流程收敛：下一步指引（◇ = 构建号）。BUG-20260930-008：
   // What's New 同步来源 / 失败反馈词条随界面展示区删除（自动同步不再上界面）。
   '▶ 下一步：到 TestFlight 把构建 ◇ 加入相应测试组': '▶ Next step: add build $1 to a test group in TestFlight',
+  // REQ-20260930-004 内测任务重新上传：二次确认弹窗（标题 / 预览与影响说明 / 失败 toast）。
+  '重新上传新构建确认（◇）': 'Re-upload confirmation ($1)',
+  '将重新构建并生成新构建号（预览 ◇，以实际执行时自动生成为准，必不同于当前 ◇）；构建耗时数分钟，期间阶段进度将回退重走。': 'A fresh build will start and generate a new build number (preview $1; the actual number is auto-generated at run time and always differs from the current $2); building takes a few minutes and the stage progress will rewind and re-run.',
+  '版本号保持版本计划值不变（◇）；旧构建在 ASC 后台保留，构建历史会留痕。': 'The version number stays at the version-plan value ($1); the old build is kept in ASC and remains in the build history.',
+  '✕ 重新上传启动失败：◇': '✕ Failed to start the re-upload: $1',
 };
 
 // ---------- 豁免清单（不翻译的源码中文片段：键 = 片段，值 = 豁免原因） ----------

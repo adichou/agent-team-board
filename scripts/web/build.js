@@ -1807,7 +1807,9 @@ const ATBBuild = (() => {
       //What's New 自动取 CHANGELOG），betaForm 表单草稿随之取消。
       // REQ-20260930-002：betaFixConfirm = 签名能力「一键修复」二次确认弹窗开关（修复动作
       //修改开发者账号，必须经用户显式确认）。
-      betaBusy: false, betaConfirm: false, sfBusy: false, betaFixConfirm: false,
+      // REQ-20260930-004：betaRebuildConfirm = 「重新上传新构建」二次确认弹窗开关（出新构建
+      //号耗数分钟，防误触）。
+      betaBusy: false, betaConfirm: false, sfBusy: false, betaFixConfirm: false, betaRebuildConfirm: false,
     };
   }
 
@@ -2634,6 +2636,15 @@ const ATBBuild = (() => {
     return -1;
   }
 
+  // REQ-20260930-004 新构建号预览（确认弹窗展示用）：与服务端 beta-flow.nextBuildNoOf 同
+  // 口径（时间戳秒，与当前构建号相同则 +1）；实际构建号以推送执行时自动生成为准（必不同
+  // 于当前构建号）。
+  function previewNextBuild(cur) {
+    let n = String(Math.floor(Date.now() / 1000));
+    if (String(cur || '') === n) n = String(Number(n) + 1);
+    return n;
+  }
+
   // 发布页上架区域卡片（仅目标为 App Store 时出现）：上架状态徽标（未上架 / 配置中 /
   // 部分失败 / 待提审 / 已上线）、自动化配置项清单（逐项 ✓ / ✕ / 执行中）、「自动配置上架」
   // 与「重试失败项」按钮、ASC 版本页链接（新窗口）；模拟运行显式标注 simulated；最终提审
@@ -2663,12 +2674,13 @@ const ATBBuild = (() => {
   }
 
   // 内测页签（App Store 目标六步第五步）：内测任务卡（状态徽标 + 阶段进度 + 主按钮 +
-  // REQ-20260930-003 上传成功后的下一步指引）+ 版本信息区（版本号 / 构建号只读展示）+
-  // ASC 链接区；「内测完成」弹二次确认防误触。BUG-20260930-008：What's New 展示区与
-  // 其下方的手动同步按钮删除（自动同步仍在服务端静默进行，界面不再展示）。
+  // REQ-20260930-003 上传成功后的下一步指引）+ 版本信息区（版本号 / 构建号只读展示 +
+  // REQ-20260930-004 构建历史轮替展示）+ ASC 链接区；「内测完成」「重新上传新构建」均弹二次
+  // 确认防误触。BUG-20260930-008：What's New 展示区与其下方的手动同步按钮删除（自动同步
+  // 仍在服务端静默进行，界面不再展示）。
   function renderBetaPane(v) {
     const pf = pfOf(v);
-    const wrap = (body) => `<div class="bld-beta-pane" data-beta-ver="${esc(v.id)}">${body}${renderBetaConfirm(v)}${renderBetaFixConfirm(v)}</div>`;
+    const wrap = (body) => `<div class="bld-beta-pane" data-beta-ver="${esc(v.id)}">${body}${renderBetaConfirm(v)}${renderBetaFixConfirm(v)}${renderBetaRebuildConfirm(v)}</div>`;
     if (!pf || pf.phase === 'loading' || !pf.plan) {
       return wrap('<p class="muted" role="status">正在读取内测记录…</p>');
     }
@@ -2696,6 +2708,15 @@ const ATBBuild = (() => {
     } else {
       mainBtn = `<button type="button" class="btn" disabled>${beta.status === 'processing' ? '等待 ASC 处理…' : beta.status === 'pushing' ? '推送中…' : '已完成'}</button>`;
     }
+    // REQ-20260930-004 重新上传入口：testing（内测中发现 bug 修复后换新构建再测）与 failed
+    //（旧构建已失效 / 明确想换构建）双态提供，与主按钮并存；执行中（pushing / processing）
+    // rebuildable 为 false 不出现，busy 期间禁用防重复触发。
+    const rebuildBtn = beta.rebuildable
+      ? `<button type="button" class="btn" data-beta-rebuild="${esc(v.id)}"${busy ? ' disabled' : ''}>${beta.status === 'failed' ? '重新构建上传' : '重新上传新构建'}</button>`
+      : '';
+    const rebuildHint = beta.status === 'failed' && beta.rebuildable
+      ? '<p class="muted small">重试推送＝查询既有上传（不重复上传，适用等待超时 / 服务中断恢复）；重新构建上传＝生成新构建号（适用 ASC 处理失败 INVALID 等旧构建已失效场景）。</p>'
+      : '';
     // REQ-20260930-003：下一步指引——构建已上传 / 处理完成且 build 已知时展示，直至
     //「内测完成」；入口 testFlightUrl 缺失回退 ASC 入口（再缺失回退通用入口，文案随目标切换）。
     const ns = beta.nextStep || null;
@@ -2718,9 +2739,11 @@ const ATBBuild = (() => {
         <p class="bld-beta-stages" aria-label="内测阶段进度">${stagesHtml}</p>
         <div class="dep-toolbar">
           ${mainBtn}
+          ${rebuildBtn}
           ${errHtml}
           ${done && beta.completedAt ? `<span class="muted small">完成于 ${esc(fmtTimeLocal(beta.completedAt))}（本地时间）</span>` : ''}
         </div>
+        ${rebuildHint}
         ${nextStepHtml}
         ${beta.capabilityCheck?.state === 'degraded' && beta.capabilityCheck.warning ? `<p class="muted small" role="status">△ ${esc(beta.capabilityCheck.warning)}</p>` : ''}
         ${capFixHtml}
@@ -2731,6 +2754,7 @@ const ATBBuild = (() => {
         <dl class="bld-beta-facts">
           <div><dt>版本号</dt><dd><strong>${esc(verVal || '—')}</strong> <span class="muted small">（取自版本计划，只读）</span></dd></div>
           <div><dt>构建号</dt><dd>${beta.build ? `<strong>${esc(beta.build)}</strong> <span class="muted small">（自动生成，只读）</span>` : '<span class="muted">—</span> <span class="muted small">（推送时自动生成）</span>'}</dd></div>
+          ${(beta.buildHistory || []).length ? `<div><dt>构建历史</dt><dd>${beta.buildHistory.map((h) => `<span class="muted">${esc(h.build || '—')}（已轮替）</span>`).join(' <span class="muted" aria-hidden="true">→</span> ')} <span class="muted" aria-hidden="true">→</span> <strong>${esc(beta.build || '—')}</strong>（当前）</dd></div>` : ''}
         </dl>
       </section>
       <section class="bld-beta-links">
@@ -2804,6 +2828,32 @@ const ATBBuild = (() => {
       </div>`;
   }
 
+  // REQ-20260930-004「重新上传新构建」二次确认弹窗：预览新构建号（以实际执行时自动生成为
+  // 准、必不同于当前构建号）与影响说明（重新构建耗时数分钟、版本号保持版本计划值不变、
+  // 旧构建在 ASC 后台保留、构建历史留痕）；确认后才发起重新上传。
+  function renderBetaRebuildConfirm(v) {
+    const pf = pfOf(v);
+    if (!pf?.betaRebuildConfirm) return '';
+    const beta = pf.plan?.beta || {};
+    const cur = String(beta.build || '');
+    const next = previewNextBuild(cur);
+    const verVal = String(pf.plan?.versionNumber || beta.version || '');
+    return `
+      <div class="rel-modal-wrap" id="bldBetaRebuildWrap" role="dialog" aria-label="重新上传新构建确认">
+        <div class="rel-modal">
+          <h3>重新上传新构建确认（${esc(v.id)}）</h3>
+          <div class="rel-modal-body">
+            <p>将重新构建并生成新构建号（预览 ${esc(next)}，以实际执行时自动生成为准，必不同于当前 ${esc(cur || '—')}）；构建耗时数分钟，期间阶段进度将回退重走。</p>
+            <p>版本号保持版本计划值不变（${esc(verVal || '—')}）；旧构建在 ASC 后台保留，构建历史会留痕。</p>
+          </div>
+          <footer class="modal-foot">
+            <button type="button" class="btn" id="bldBetaRebuildCancel"${pf.betaBusy ? ' disabled' : ''}>取消</button>
+            <button type="button" class="btn primary" id="bldBetaRebuildGo"${pf.betaBusy ? ' disabled' : ''}>${pf.betaBusy ? '提交中…' : '确认重新上传'}</button>
+          </footer>
+        </div>
+      </div>`;
+  }
+
   /* ----- REQ-20260929-004 内测 / 上架动作与轮询 ----- */
 
   // 推送（或失败后重试推送）本版构建到 TestFlight：异步执行，进度经 publish-plan 轮询展示。
@@ -2865,6 +2915,41 @@ const ATBBuild = (() => {
       await ensurePublishPlan(true);
     } catch (e) {
       toast(`✕ 内测完成失败：${e.message}`, true);
+    } finally {
+      pf.betaBusy = false;
+      if (state.pf === pf) render();
+    }
+  }
+
+  // REQ-20260930-004 重新上传新构建（testing / failed 双入口共用）：打开二次确认弹窗；确认后
+  // 只发 id——版本号服务端强制取版本计划值、构建号自动生成（必异于当前），进度经轮询展示。
+  function doBetaRebuild() {
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    if (blockPublished(v) || !pf || pf.betaBusy || !state.project) return;
+    pf.betaRebuildConfirm = true;
+    render();
+  }
+
+  async function submitBetaRebuild() {
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    if (!pf || !pf.betaRebuildConfirm || pf.betaBusy || !state.project) return;
+    pf.betaBusy = true;
+    render();
+    try {
+      const r = await fetch(`/api/build/version/beta/rebuild?project=${encodeURIComponent(state.project)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: v.id }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `启动失败（${r.status}）`);
+      pf.betaRebuildConfirm = false;
+      toast('✓ 重新上传已开始：将生成新构建号，阶段进度在本页轮询展示');
+      await ensurePublishPlan(true);
+      ensureBetaPoll();
+    } catch (e) {
+      toast(`✕ 重新上传启动失败：${e.message}`, true);
     } finally {
       pf.betaBusy = false;
       if (state.pf === pf) render();
@@ -5114,7 +5199,7 @@ ${langsField}
     '[data-edit-mode="edit"]', '[data-license-confirm]', '[data-license-skip]',
     '[data-rel-publish]', '[data-rel-retry-publish]', '#bldRelGo',
     '[data-beta-push]', '[data-beta-complete]', '[data-sf-run]', '#bldBetaConfirmGo',
-    '[data-beta-fixcap]', '#bldBetaFixGo',
+    '[data-beta-fixcap]', '#bldBetaFixGo', '[data-beta-rebuild]', '#bldBetaRebuildGo',
   ].join(',');
   function controlVersion(el) {
     const card = el.closest?.('[data-ver-id]');
@@ -5412,6 +5497,16 @@ ${langsField}
     for (const el of view.querySelectorAll('[data-beta-fixcap]')) {
       el.addEventListener('click', () => doBetaFixCap());
     }
+    // REQ-20260930-004 重新上传新构建：入口（testing / failed 双态共用）→ 确认弹窗；
+    // 确认 / 取消提交。
+    for (const el of view.querySelectorAll('[data-beta-rebuild]')) {
+      el.addEventListener('click', () => doBetaRebuild());
+    }
+    q('#bldBetaRebuildCancel')?.addEventListener('click', () => {
+      const pf = state.pf;
+      if (pf?.betaRebuildConfirm && !pf.betaBusy) { pf.betaRebuildConfirm = false; render(); }
+    });
+    q('#bldBetaRebuildGo')?.addEventListener('click', () => submitBetaRebuild());
     q('#bldBetaCancel')?.addEventListener('click', () => {
       const pf = state.pf;
       if (pf?.betaConfirm && !pf.betaBusy) { pf.betaConfirm = false; render(); }

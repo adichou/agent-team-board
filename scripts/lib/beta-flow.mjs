@@ -4,6 +4,9 @@
 //     idle → pushing（构建 → 上传）→ processing（等待 ASC 处理）→ testing（VALID）
 //     → done（用户点击「内测完成」，completedAt 落账）；任一阶段失败 → failed（原因保留、
 //     uploadId 保留——重试先查询已有上传，不重复上传）；
+//   - REQ-20260930-004 重新上传（新构建号）：testing / failed 态经 rebuild 语义重新走完整
+//     「构建 → 上传 → 等待处理」流程（构建号必异于旧值、上一构建号 / uploadId 落
+//     v.beta.buildHistory 留痕）；「重试推送」的既有恢复语义（查询既有上传、不重复上传）不变；
 //   - 上架自动化（v.storefront）：ASC API 可自动化的配置项清单逐项执行（重试只执行未完成项），
 //     全项完成后经 fetchReleaseStatus 刷新上架状态（仅已上线 / READY_FOR_SALE 视为成功）；
 //   - 外部系统（xcodebuild / ASC API）全部经适配器隔离；模拟适配器运行显式标注 simulated，
@@ -24,6 +27,19 @@ const nowIso = () => new Date().toISOString();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const head = (s, n = 4) => String(s || '').trim().split('\n').filter(Boolean).slice(0, n).join('\n');
 const defaultBuildNo = () => String(Math.floor(Date.now() / 1000));
+
+// REQ-20260930-004：重新上传的新构建号——沿用时间戳秒口径自动生成（不提供手填），且必不
+// 同于上一构建号：同一秒内重传（生成值恰等于 prevBuild）时数字 +1 递增直至不同；prevBuild
+// 缺省 / 非数字时直接取当前时间戳（必然不同）。
+export function nextBuildNoOf(prevBuild) {
+  let n = defaultBuildNo();
+  const prev = String(prevBuild ?? '');
+  if (prev && prev === n) {
+    const base = Number(prev);
+    n = Number.isFinite(base) ? String(base + 1) : `${n}1`;
+  }
+  return n;
+}
 
 // 模块级活动执行索引（防重复触发；服务重启即空 → recoverBeta 判定中断）。
 const active = new Set();
@@ -162,7 +178,7 @@ export function betaView(v) {
       simulated: false, startedAt: null, completedAt: null, error: null,
       errorGuide: null, errorDetail: null, capabilityCheck: null, capabilityFix: null,
       button: 'push', canComplete: false, infoSync: null, links: betaLinks(null),
-      nextStep: null,
+      nextStep: null, rebuildable: false, buildHistory: [],
     };
   }
   const status = b.status || 'idle';
@@ -175,6 +191,12 @@ export function betaView(v) {
   const nextStep = (status === 'processing' || status === 'testing') && b.build
     ? { build: b.build, testFlightUrl: b.testFlightUrl || null, ascEntry: b.ascEntry || null }
     : null;
+  // REQ-20260930-004：重新上传入口口径——testing（内测中发现 bug 修复后换新构建再测）/ failed
+  //（ASC 处理失败 INVALID 等旧构建已失效、或明确想换构建）且推送过（有 build 或 uploadId）、
+  // 未完成（done 后不提供，按条目默认口径）才透出 rebuildable；idle 直接首推、pushing /
+  // processing 执行中防重复、done 已结束。
+  const rebuildable = (status === 'testing' || status === 'failed')
+    && !b.completedAt && !!(b.build || b.uploadId);
   return {
     status,
     statusLabel: BETA_STATUS_LABEL[status] || status,
@@ -200,6 +222,10 @@ export function betaView(v) {
     infoSync: b.infoSync || null,
     links: betaLinks(b),
     nextStep,
+    rebuildable,
+    // REQ-20260930-004：构建历史留痕（重新上传轮替的上一构建号 / uploadId），界面展示当前
+    // 有效构建号（build 字段），历史仅透传不参与状态判定。
+    buildHistory: Array.isArray(b.buildHistory) ? b.buildHistory : [],
   };
 }
 
@@ -234,6 +260,18 @@ export function assertBetaIdle(dataDir, verId) {
   if (b?.completedAt) throw new AtbError('内测任务已完成，不可重复推送');
 }
 
+// REQ-20260930-004 重新上传前校验（服务端路由与 runBetaPush 双重执行，防绕过界面直调）：
+// 执行中拒绝（与推送同一把 active 锁互斥）；已完成拒绝（done 后不提供重新上传——条目默认
+// 口径）；从未推送过（无 build 且无 uploadId）拒绝并指引直接首推（无「重新」可言）。
+export function assertBetaRebuildable(dataDir, verId) {
+  if (active.has(`${dataDir}:${verId}`)) throw new AtbError('内测推送执行中，请勿重复触发');
+  const b = buildStore.readVersion(dataDir, verId).beta;
+  if (b?.completedAt) throw new AtbError('内测任务已完成，不可重新上传（如需再测请新建版本计划）');
+  if (!b || (!b.build && !b.uploadId)) {
+    throw new AtbError('尚未推送过构建：无需重新上传，请直接「推送到 TestFlight」');
+  }
+}
+
 // REQ-20260930-002：能力预检失败信息（首屏指引）——缺失能力 / 容器名 + 两条处理路径。
 function capabilityPrecheckMessage(bundleId, missing) {
   const lines = missing.map((m) => {
@@ -254,16 +292,22 @@ function capabilityPrecheckMessage(bundleId, missing) {
 // 失败详情落 v.beta.error，供前端轮询读取）；仅入参 / 状态机错误 reject。
 // 恢复语义：已有 uploadId（上次推送已上传）时跳过构建与上传，直接查询处理结果——重试
 // 不重复上传；等待超时同样保持可恢复（uploadId 保留）。
+// REQ-20260930-004：rebuild=true 走「重新上传新构建」——忽略既有 uploadId 的跳过语义，
+// 重新走完整「构建 → 上传 → 等待处理」流程；新构建号经 nextBuildNoOf 自动生成（必异于
+// 上一构建号，忽略外部 build 参数）；新构建号延迟到上传成功才写账（构建 / 上传失败时
+// b.build / b.uploadId 仍指向旧构建，与「重试推送」语义自洽，不展示未上 ASC 的构建号）；
+// 上一构建号 / uploadId 在轮替成功时落 v.beta.buildHistory 留痕（不静默丢弃）。
 export async function runBetaPush({
-  dataDir, verId, projectRoot, version, build = null, whatsNew = null, adapter,
+  dataDir, verId, projectRoot, version, build = null, whatsNew = null, rebuild = false, adapter,
   wait = { pollMs: 2000, maxMs: 600000 },
 }) {
   if (!adapter) adapter = createBetaAdapter();
-  assertBetaIdle(dataDir, verId);
+  if (rebuild) assertBetaRebuildable(dataDir, verId);
+  else assertBetaIdle(dataDir, verId);
   const prev = buildStore.readVersion(dataDir, verId).beta || {};
   const ver = String(version ?? prev.version ?? '').trim();
   if (!ver) throw new AtbError('请填写内测版本号（默认带入发行版本号）');
-  const buildNo = String(build || prev.build || defaultBuildNo());
+  const buildNo = rebuild ? nextBuildNoOf(prev.build) : String(build || prev.build || defaultBuildNo());
   const patch = (fn) => buildStore.mutateVersion(dataDir, verId, (r) => {
     if (!r.beta) r.beta = {};
     fn(r.beta);
@@ -285,17 +329,18 @@ export async function runBetaPush({
   const key = `${dataDir}:${verId}`;
   active.add(key);
   try {
+    const skipBuildUpload = prev.uploadId && !rebuild;
     patch((b) => {
-      b.status = prev.uploadId ? 'processing' : 'pushing';
-      b.stage = prev.uploadId ? 'wait' : 'build';
+      b.status = skipBuildUpload ? 'processing' : 'pushing';
+      b.stage = skipBuildUpload ? 'wait' : 'build';
       b.version = ver;
-      b.build = buildNo;
+      if (!rebuild) b.build = buildNo; // rebuild：新构建号延迟到上传成功写账（失败不错位）
       if (whatsNew != null) b.whatsNew = String(whatsNew);
       b.error = null;
       b.startedAt = b.startedAt || nowIso();
       b.simulated = adapter.real === true ? false : true; // 模拟运行显式标注 simulated
     });
-    if (!prev.uploadId) {
+    if (!skipBuildUpload) {
       const cred = await adapter.checkCredentials();
       if (!cred.configured) {
         return fail(new AtbError(`ASC 凭据未配置：${(cred.issues || []).join('；') || '未找到凭据'}。请参考 ~/.appstoreconnect/config.json（含 key id / issuer id / 私钥路径）完成配置；凭据内容不会进入看板数据或日志`));
@@ -338,6 +383,15 @@ export async function runBetaPush({
       // BUG-20260930-002：locate 发现的 .xcodeproj 路径带回给构建（xcodebuild -project 指向工程）
       const up = await adapter.pushBetaBuild({ projectRoot, project: info.project || null, version: ver, build: buildNo, sku, scheme: chosen.name });
       patch((b) => {
+        // REQ-20260930-004：重新上传轮替成功——上一构建号 / uploadId 落 buildHistory 留痕
+        //（不静默丢弃），当前有效构建号 / uploadId 切到新构建（此时才写账，失败不错位）。
+        if (rebuild && (prev.build || prev.uploadId)) {
+          b.buildHistory = [
+            ...(Array.isArray(prev.buildHistory) ? prev.buildHistory : []),
+            { ...(prev.build ? { build: prev.build } : {}), ...(prev.uploadId ? { uploadId: prev.uploadId } : {}), replacedAt: nowIso() },
+          ];
+        }
+        b.build = buildNo;
         b.uploadId = up.uploadId;
         b.stage = 'wait';
         if (up.ascEntry) b.ascEntry = up.ascEntry;
