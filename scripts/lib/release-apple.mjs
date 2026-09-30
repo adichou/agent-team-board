@@ -652,14 +652,30 @@ export function pruneBetaBuildDirs({ tmpDir = os.tmpdir() } = {}) {
   }
 }
 
+// BUG-20260930-001：ASC 私钥路径规范化（导出纯函数供测试）——`~` / `~/` 前缀展开到
+// os.homedir()（不做 shell 级 tilde-expansion，如 ~user/，与主流工具一致）；相对路径
+// 锚定 config.json 所在目录解析（原先按进程 cwd，行为不可预期）；绝对路径原样；空值 null。
+export function resolveAscKeyPath(ascConfigPath, keyPath) {
+  const raw = String(keyPath == null ? '' : keyPath).trim();
+  if (!raw) return null;
+  if (raw === '~') return os.homedir();
+  if (raw.startsWith('~/')) return path.join(os.homedir(), raw.slice(2));
+  if (path.isAbsolute(raw)) return raw;
+  return path.resolve(path.dirname(String(ascConfigPath || '.')), raw);
+}
+
 export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPath = ASC_CONFIG_PATH } = {}) {
   const readAscCredentials = () => {
     // 只读取必要字段生成 JWT；内容永不进入看板数据或日志
+    // BUG-20260930-001：兼容社区常见下划线命名（key_id / issuer_id / key_path）；
+    // 既有 keyFile / key_path / privateKeyPath 优先级与内联 key / privateKey 兜底不变
     const cfg = JSON.parse(fs.readFileSync(ascConfigPath, 'utf8'));
-    const keyPath = cfg.keyFile || cfg.key_path || (cfg.privateKeyPath);
+    const keyId = cfg.keyId || cfg.key_id;
+    const issuerId = cfg.issuerId || cfg.issuer_id;
+    const keyPath = resolveAscKeyPath(ascConfigPath, cfg.keyFile || cfg.key_path || cfg.privateKeyPath);
     const pem = keyPath && fs.existsSync(keyPath) ? fs.readFileSync(keyPath, 'utf8') : (cfg.key || cfg.privateKey);
-    if (!pem || !cfg.keyId || !cfg.issuerId) return null;
-    return { keyId: cfg.keyId, issuerId: cfg.issuerId, pem };
+    if (!pem || !keyId || !issuerId) return null;
+    return { keyId, issuerId, pem };
   };
   const ascJwt = () => {
     const cred = readAscCredentials();
