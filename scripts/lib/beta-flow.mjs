@@ -17,7 +17,7 @@ import path from 'node:path';
 import { AtbError } from './core.mjs';
 import * as buildStore from './build-store.mjs';
 import { scrubSecrets } from './release-store.mjs';
-import { createRealAdapter as createRealAppleAdapter, makeAscJwt, ascGet, ascRequest } from './release-apple.mjs';
+import { createRealAdapter as createRealAppleAdapter, findXcodeProject, makeAscJwt, ascGet, ascRequest } from './release-apple.mjs';
 
 const nowIso = () => new Date().toISOString();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -165,14 +165,18 @@ export async function runBetaPush({
       if (!targets.length) {
         return fail(new AtbError('未在工程中定位到任何 target（Bundle ID 解析失败）：无法推送 TestFlight，请确认工程为 Apple 应用工程'));
       }
-      const chosen = targets[0];
+      // 多 target 按 app 优先规则选取（productType application 且优先 iOS——内测为 TestFlight
+      // iOS 链路；测试 / watch / widget 扩展不作为推送目标；无 sdk 信息时视为可选）
+      const apps = targets.filter((tt) => tt.productType === 'com.apple.product-type.application');
+      const chosen = apps.find((tt) => !tt.sdk || tt.sdk === 'iphoneos') || apps[0] || targets[0];
       const sku = info.matchedSku || chosen.bundleId;
       patch((b) => {
         b.sku = sku;
         b.bundleId = chosen.bundleId;
       });
       patch((b) => { b.stage = 'upload'; });
-      const up = await adapter.pushBetaBuild({ projectRoot, version: ver, build: buildNo, sku, scheme: chosen.name });
+      // BUG-20260930-002：locate 发现的 .xcodeproj 路径带回给构建（xcodebuild -project 指向工程）
+      const up = await adapter.pushBetaBuild({ projectRoot, project: info.project || null, version: ver, build: buildNo, sku, scheme: chosen.name });
       patch((b) => {
         b.uploadId = up.uploadId;
         b.stage = 'wait';
@@ -401,12 +405,15 @@ export function createBetaAdapter() {
     checkCredentials: (args) => apple.checkCredentials(args),
     locateApp: (args) => apple.locateApp(args),
 
-    async pushBetaBuild({ projectRoot, version, build, sku, scheme }) {
+    async pushBetaBuild({ projectRoot, project, version, build, sku, scheme }) {
       // exportOptionsPlist 默认取项目根 ExportOptions.plist（存在即用；缺失时 export 阶段
       // 如实报错并提示补齐——不伪造导出成功）。
       const eop = path.join(projectRoot || '.', 'ExportOptions.plist');
+      // BUG-20260930-002：xcodebuild -project 必须指向 .xcodeproj 路径（locate 发现结果优先；
+      // 缺失时在项目根就地重新发现；仍找不到回退 '.' 由 xcodebuild 如实报错——不伪造工程路径）
+      const xcodeproj = project || findXcodeProject(projectRoot || '.') || '.';
       const b = await apple.build({
-        config: { projectPath: '.', scheme, version, build, platform: 'IOS', exportOptionsPlist: fs.existsSync(eop) ? eop : undefined },
+        config: { projectPath: xcodeproj, scheme, version, build, platform: 'IOS', exportOptionsPlist: fs.existsSync(eop) ? eop : undefined },
         sourceOid: 'beta', sku,
       });
       if (!b.ok) throw new Error(`构建失败：\n- ${(b.issues || []).join('\n- ') || '未知问题'}`);
