@@ -2,14 +2,34 @@
 
 - 状态：submitted（待人工接受）
 - 归属：独立 Bug（引入来源见 design.md）
+- 引入来源：REQ-20260929-004（引入 upload 的 altool 调用，未带认证参数；此前仅模拟适配器验证）
 - 创建：2026-09-30T05:39:25.463Z
 
 ## 现象
 
-使用方 cam-media-man BLD-20260930-001 现场实证：beta 推送走到 upload 阶段，altool 报 'Either JWT (--api-issuer and --api-key) or username and app password authentication is required'。根因：release-apple.mjs 的 upload 实现为 xcrun altool --upload-app -f <ipa> --type ios，未传任何认证参数；altool 的 private_keys 自动发现仅在显式指定 --api-key <KEYID>（不带路径）时生效，完全不传参数直接失败。修复：upload 从 readAscCredentials 已有凭据取 keyId/issuerId，追加 --api-key <keyId> --api-issuer <issuerId>（altool 将自动在 ~/.appstoreconnect/private_keys 等目录发现 AuthKey_<KEYID>.p8；该目录现状已存在）。凭据值不落盘、不进日志（同源单纪律）。与 BUG-20260930-003（makeAscJwt DER 401）同属 REQ-20260929-004 引入、此前仅经模拟适配器验证的真实链路缺陷。
+使用方 cam-media-man 的 BLD-20260930-001 beta 推送走到 upload 阶段失败：
+
+```
+ERROR: [altool] Either JWT (--api-issuer and --api-key) or username and app
+password (--username, --app-password and --provider-public-id) authentication
+is required.
+```
+
+而 `~/.appstoreconnect/` 下凭据完整（config.json 含 keyId/issuerId，`private_keys/AuthKey_L7L3Y45XHR.p8` 存在）。
 
 ## 复现步骤
 
-1.
+1. 凭据就绪的项目跑 beta 推送（构建、导出已成功）；
+2. upload 阶段 `xcrun altool --upload-app -f <ipa> --type ios`（无认证参数）；
+3. altool 报 AuthenticationFailure。
 
 ## 期望行为
+
+upload 使用 ASC API Key 认证（`--api-key <keyId> --api-issuer <issuerId>`，key 文件由 altool 从 `~/.appstoreconnect/private_keys/` 等标准目录自动发现），上传成功。
+
+## 验收标准
+
+- 真实凭据下 beta 推送 upload 阶段通过认证并完成上传（人工验收）；
+- 凭据缺失时 upload 前置校验明确报"ASC 凭据未配置"，不裸调 altool；
+- keyId/issuerId 值不出现在看板数据、日志与错误信息中（凭据纪律）；
+- 单元测试：命令组装断言（含 --api-key/--api-issuer 与 ipa 路径），凭据缺失路径报错；既有用例不回归。
