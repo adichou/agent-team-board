@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20260930-006 演示 · 新建条目突出显示目标项目</title>
+<style>
+  /* ---- 深浅色变量：默认跟随系统，可手动切换（演示可选增强） ---- */
+  :root {
+    --bg: #f5f6f8; --bg-card: #ffffff; --bg-inset: #eef0f3;
+    --fg: #1c2430; --fg-muted: #64708220; --fg-soft: #5b6779;
+    --line: #d9dee6; --accent: #2563eb; --accent-soft: #e5edff;
+    --ok: #15803d; --ok-soft: #e3f5e9; --warn: #b45309; --warn-soft: #fdf0dc;
+    --danger: #b91c1c; --danger-soft: #fde8e8;
+    --shadow: 0 10px 30px rgba(15, 23, 42, .18);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+      --bg: #171b22; --bg-card: #1f2530; --bg-inset: #262d3a;
+      --fg: #e7ecf3; --fg-soft: #a3aeba; --line: #364050;
+      --accent: #7aa2ff; --accent-soft: #24314d;
+      --ok: #6fd493; --ok-soft: #1d3528; --warn: #f0b35e; --warn-soft: #3b2f18;
+      --danger: #f08b8b; --danger-soft: #42221f;
+      --shadow: 0 10px 30px rgba(0, 0, 0, .5);
+    }
+  }
+  :root[data-theme='dark'] {
+    --bg: #171b22; --bg-card: #1f2530; --bg-inset: #262d3a;
+    --fg: #e7ecf3; --fg-soft: #a3aeba; --line: #364050;
+    --accent: #7aa2ff; --accent-soft: #24314d;
+    --ok: #6fd493; --ok-soft: #1d3528; --warn: #f0b35e; --warn-soft: #3b2f18;
+    --danger: #f08b8b; --danger-soft: #42221f;
+    --shadow: 0 10px 30px rgba(0, 0, 0, .5);
+  }
+  :root[data-theme='light'] {
+    --bg: #f5f6f8; --bg-card: #ffffff; --bg-inset: #eef0f3;
+    --fg: #1c2430; --fg-soft: #5b6779; --line: #d9dee6;
+    --accent: #2563eb; --accent-soft: #e5edff;
+    --ok: #15803d; --ok-soft: #e3f5e9; --warn: #b45309; --warn-soft: #fdf0dc;
+    --danger: #b91c1c; --danger-soft: #fde8e8;
+    --shadow: 0 10px 30px rgba(15, 23, 42, .18);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--fg); min-height: 100vh;
+    font: 14px/1.6 -apple-system, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  button { font: inherit; cursor: pointer; }
+  input, select, textarea { font: inherit; color: var(--fg); }
+  .hidden { display: none !important; }
+
+  /* ---- 演示说明工具条（非产品界面） ---- */
+  .demo-head {
+    background: var(--bg-inset); border-bottom: 1px dashed var(--line);
+    padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
+  }
+  .demo-head .tag {
+    background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn);
+    border-radius: 4px; padding: 1px 8px; font-size: 12px; font-weight: 600;
+  }
+  .demo-head .hint { color: var(--fg-soft); font-size: 12.5px; flex: 1 1 320px; min-width: 260px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg-card); }
+  .seg button { border: 0; background: transparent; padding: 4px 10px; color: var(--fg-soft); font-size: 12.5px; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .demo-head label.chk { display: inline-flex; gap: 5px; align-items: center; font-size: 12.5px; color: var(--fg-soft); }
+  .demo-head .mini { border: 1px solid var(--line); background: var(--bg-card); border-radius: 6px; padding: 3px 9px; font-size: 12.5px; color: var(--fg-soft); }
+
+  /* ---- 顶栏（模拟产品结构：REQ-20260910-012 / 014） ---- */
+  .topbar {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    background: var(--bg-card); border-bottom: 1px solid var(--line); padding: 8px 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  .brand .logo { color: var(--accent); font-size: 18px; }
+  .brand small { color: var(--fg-soft); font-weight: 400; }
+  .tabs { display: flex; gap: 2px; }
+  .tabs button { border: 0; background: transparent; color: var(--fg-soft); padding: 5px 10px; border-radius: 6px; }
+  .tabs button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .top-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--line); background: var(--bg-card); color: var(--fg); border-radius: 8px; padding: 5px 12px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .project-sel { min-width: 190px; max-width: 300px; border: 1px solid var(--line); background: var(--bg-card); border-radius: 8px; padding: 5px 8px; }
+  .project-sel:disabled { opacity: .65; }
+
+  /* ---- 背景看板占位 ---- */
+  .board { padding: 16px; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+  .card { background: var(--bg-card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .card .id { font-weight: 700; font-size: 13px; }
+  .card .chip { font-size: 11px; border-radius: 4px; padding: 0 6px; margin-left: 6px; background: var(--bg-inset); color: var(--fg-soft); }
+  .card .t { margin: 4px 0 6px; }
+  .card .m { color: var(--fg-soft); font-size: 12px; }
+  .card.fresh { border-color: var(--ok); box-shadow: 0 0 0 2px var(--ok-soft); }
+
+  /* ---- 新建侧拉面板（右侧贴边通高，REQ-20260910-014 范式；无遮罩不压暗主界面） ---- */
+  .side-panel {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 94vw);
+    background: var(--bg-card); border-left: 1px solid var(--line); box-shadow: var(--shadow);
+    display: flex; flex-direction: column; z-index: 30;
+  }
+  .side-panel-head { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+  .side-panel-head h3 { margin: 0; font-size: 16px; }
+  .icon-btn { margin-left: auto; border: 1px solid var(--line); background: transparent; color: var(--fg-soft); border-radius: 6px; width: 28px; height: 28px; }
+  .side-panel-body { padding: 14px 16px; overflow: auto; flex: 1; }
+
+  /* ==== 本需求核心：头部下方常驻「目标项目」条（醒目 > 普通说明文字） ==== */
+  .proj-banner {
+    display: flex; gap: 10px; align-items: flex-start; margin: 0 16px 10px;
+    border: 1px solid var(--accent); background: var(--accent-soft);
+    border-left-width: 4px; border-radius: 8px; padding: 8px 10px;
+  }
+  .proj-banner .ico { font-size: 16px; line-height: 1.4; }
+  .proj-banner .cap { color: var(--fg-soft); font-size: 12px; }
+  .proj-banner .name { font-weight: 700; font-size: 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .proj-banner .path { color: var(--fg-soft); font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+  .proj-banner.flash { animation: flash .9s ease-out 1; }
+  @keyframes flash { 0% { box-shadow: 0 0 0 4px var(--accent-soft); } 100% { box-shadow: 0 0 0 0 transparent; } }
+  .proj-banner.switched-note { color: var(--accent); font-size: 12px; margin-top: 2px; }
+  .proj-banner.loading { border-color: var(--line); background: var(--bg-inset); }
+  .proj-banner.error { border-color: var(--warn); background: var(--warn-soft); }
+  .proj-banner.error .cap { color: var(--warn); }
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--fg-soft); border-top-color: transparent; border-radius: 50%; vertical-align: -2px; animation: rot 1s linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+
+  .field { display: block; margin: 0 0 12px; color: var(--fg-soft); font-size: 13px; }
+  .field select, .field input, .field textarea {
+    display: block; width: 100%; margin-top: 4px; background: var(--bg-card);
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px;
+  }
+  .field textarea { resize: vertical; min-height: 72px; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .modal-foot .spacer { margin-right: auto; align-self: center; color: var(--fg-soft); font-size: 12px; }
+  .btn.accent { background: var(--ok); border-color: var(--ok); color: #fff; }
+
+  /* ---- toast ---- */
+  .toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+    background: var(--fg); color: var(--bg-card); border-radius: 8px; padding: 8px 16px;
+    box-shadow: var(--shadow); z-index: 60; max-width: 80vw; font-size: 13.5px;
+  }
+  .toast.err { background: var(--danger); color: #fff; }
+</style>
+</head>
+<body>
+
+  <!-- 演示工具条：非产品界面，仅用于驱动各状态 -->
+  <div class="demo-head">
+    <span class="tag">可交互演示</span>
+    <span class="hint">这是 REQ-20260930-006 的界面演示（非真实看板服务）。重点看：① 点右上「＋ 新建」，面板头部新增的目标项目条；② 面板开着时切换顶栏项目，项目条即时同步；③ 用「模拟项目来源状态」切换 正常 / 加载中 / 失败 / 无项目，看边界表现；④ 选长名项目看截断与悬浮完整路径；⑤ 不填标题提交、或勾选「模拟创建失败」看反馈。</span>
+    <span class="seg" id="srcSeg" role="group" aria-label="模拟项目来源状态">
+      <button type="button" data-st="ok" class="on">正常</button>
+      <button type="button" data-st="loading">加载中</button>
+      <button type="button" data-st="error">列表失败</button>
+      <button type="button" data-st="empty">无项目</button>
+    </span>
+    <label class="chk"><input type="checkbox" id="failChk"> 模拟创建失败</label>
+    <button type="button" class="mini" id="themeBtn" title="切换深浅色（演示增强）">深浅色</button>
+  </div>
+
+  <!-- 顶栏：结构对齐产品（品牌 + 页签 + 项目选择器 + ＋ 新建） -->
+  <header class="topbar">
+    <div class="brand"><span class="logo">▦</span> 智能体团队看板 <small>（演示）</small></div>
+    <nav class="tabs" aria-label="模块导航">
+      <button type="button" class="on">需求</button><button type="button">发布</button>
+      <button type="button">任务</button><button type="button">命令</button><button type="button">设置</button>
+    </nav>
+    <div class="top-actions">
+      <select id="projectSel" class="project-sel" title="切换项目看板" aria-label="项目选择器"></select>
+      <button type="button" class="btn" disabled title="演示占位">管理项目</button>
+      <button type="button" class="btn" disabled title="演示占位">全局</button>
+      <button type="button" class="btn primary" id="btnNew" aria-haspopup="dialog" aria-expanded="false">＋ 新建</button>
+    </div>
+  </header>
+
+  <!-- 背景看板占位（表示面板打开时主界面仍可交互、无遮罩） -->
+  <main class="board" id="board">
+    <div class="card"><div class="id">REQ-20260930-003 <span class="chip">已计划</span></div><div class="t">示例条目：批量完善排队接续优化。</div><div class="m">🛠 1 · 2 小时前</div></div>
+    <div class="card"><div class="id">BUG-20260929-012 <span class="chip">待接受</span></div><div class="t">示例条目：列表排序在某些宽度下换行。</div><div class="m">🛠 0 · 昨天</div></div>
+    <div class="card"><div class="id">REQ-20260929-001 <span class="chip">已完成</span></div><div class="t">示例条目：版本计划纳入暂无关联提交条目。</div><div class="m">🛠 3 · 3 天前</div></div>
+  </main>
+
+  <!-- 新建条目侧拉面板：头部下方新增常驻「目标项目」条（本需求改动点） -->
+  <aside class="side-panel hidden" id="panel" role="dialog" aria-label="新建条目（演示）">
+    <header class="side-panel-head">
+      <div>
+        <h3>新建条目</h3>
+        <div style="color:var(--fg-soft);font-size:12px;">需求 / Bug 同一表单，按类型切换字段</div>
+      </div>
+      <button type="button" class="icon-btn" id="panelClose" aria-label="关闭新建面板" title="关闭（Esc）">✕</button>
+    </header>
+    <!-- 目标项目条：三种状态形态（正常 / 加载中 / 无法确定）由 JS 渲染 -->
+    <div id="projBanner" class="proj-banner" role="status"></div>
+    <div class="side-panel-body">
+      <form id="newForm">
+        <label class="field">类型
+          <select id="fType"><option value="req">需求（REQ）</option><option value="bug">Bug（BUG）</option></select>
+        </label>
+        <label class="field">标题
+          <input id="fTitle" maxlength="120" placeholder="一句话说清这条需求 / Bug">
+        </label>
+        <label class="field">描述
+          <textarea id="fDesc" rows="3" placeholder="验收标准、现象与复现步骤等（可留空）"></textarea>
+        </label>
+        <div class="field">截图（可选）
+          <div style="border:1px dashed var(--line);border-radius:8px;padding:10px;text-align:center;color:var(--fg-soft);font-size:12px;">演示省略：上传 / ⌘V 粘贴区，现状不变</div>
+        </div>
+      </form>
+    </div>
+    <footer class="modal-foot">
+      <span class="spacer" id="footNote">提交目标以上方项目条为准</span>
+      <button type="button" class="btn" id="cancelBtn">取消</button>
+      <button type="button" class="btn accent" id="acceptBtn">创建并接受</button>
+      <button type="submit" class="btn primary" id="submitBtn" form="newForm">创建</button>
+    </footer>
+  </aside>
+
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+  /* ---------- 模拟数据与状态 ---------- */
+  var PROJECTS = [
+    '/Users/adichou/Documents/src/agent-team-board',
+    '/Users/adichou/Documents/src/ios-notes-app',
+    '/Volumes/Work/very-long-organization-directory/some-extremely-long-project-name-ai-platform'
+  ];
+  var srcState = 'ok';            // 项目来源状态（演示工具条驱动）：ok / loading / error / empty
+  var current = PROJECTS[0];      // 顶栏当前项目（对齐产品：state.project）
+  var seq = 100;
+  var panelOpen = false;
+  var switchTimer = null;
+
+  var $ = function (s) { return document.querySelector(s); };
+  var sel = $('#projectSel'), banner = $('#projBanner'), panel = $('#panel');
+
+  function short(p) { var a = String(p).split('/').filter(Boolean); return a.length ? a[a.length - 1] : String(p); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  /* ---------- toast ---------- */
+  var toastEl = $('#toast'), toastTimer = null;
+  function toast(msg, isErr) {
+    toastEl.textContent = msg;
+    toastEl.classList.toggle('err', !!isErr);
+    toastEl.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.add('hidden'); }, 2800);
+  }
+
+  /* ---------- 顶栏项目选择器（对齐产品四态：loading / ok / empty / error，BUG-20260921-011） ---------- */
+  function renderSel() {
+    sel.innerHTML = '';
+    sel.disabled = false;
+    if (srcState === 'loading') {
+      var o = document.createElement('option');
+      o.textContent = current ? short(current) + '（加载中…）' : '加载项目中…';
+      o.title = current || '正在加载项目列表…';
+      sel.appendChild(o); sel.disabled = true; sel.title = current || '正在加载项目列表…';
+    } else if (srcState === 'error') {
+      var e = document.createElement('option');
+      e.textContent = '加载失败，点此重试'; e.value = '__retry__';
+      sel.appendChild(e); sel.title = '项目列表加载失败，点击本选择器重试';
+    } else if (srcState === 'empty') {
+      var n = document.createElement('option');
+      n.textContent = '暂无项目';
+      sel.appendChild(n); sel.disabled = true; sel.title = '暂无项目：打开「管理项目」初始化或导入';
+    } else {
+      PROJECTS.forEach(function (p) {
+        var o = document.createElement('option');
+        o.value = p; o.textContent = short(p); o.title = p;
+        o.selected = p === current;
+        sel.appendChild(o);
+      });
+      sel.title = current;
+    }
+  }
+
+  /* ---------- 目标项目条渲染（本需求核心） ---------- */
+  function renderBanner(opts) {
+    var flash = opts && opts.flash;
+    var note = opts && opts.note;
+    banner.classList.remove('loading', 'error');
+    if (srcState === 'loading') {
+      banner.classList.add('loading');
+      banner.innerHTML = '<span class="ico"><span class="spin"></span></span><div><div class="cap">正在确认目标项目…</div>' +
+        '<div class="path">项目列表加载中，暂不显示猜测性项目名</div></div>';
+      setSubmitEnabled(false);
+    } else if (srcState === 'error' || !current) {
+      banner.classList.add('error');
+      banner.innerHTML = '<span class="ico">⚠️</span><div><div class="cap">无法确认目标项目（项目列表加载失败）</div>' +
+        '<div class="path">请在顶栏项目选择器重试后继续；提交已暂停，不会静默创建到旧项目</div></div>';
+      setSubmitEnabled(false);
+    } else {
+      banner.innerHTML = '<span class="ico">▣</span><div style="min-width:0;">' +
+        '<div class="cap">将创建到项目</div>' +
+        '<div class="name" title="' + esc(current) + '">将创建到项目：<b>' + esc(short(current)) + '</b></div>' +
+        '<div class="path" title="' + esc(current) + '">' + esc(current) + '</div>' +
+        (note ? '<div class="switched-note">↻ 目标已切换（已填内容保留）</div>' : '') +
+        '</div>';
+      setSubmitEnabled(true);
+      if (flash) { banner.classList.remove('flash'); void banner.offsetWidth; banner.classList.add('flash'); }
+    }
+  }
+  function setSubmitEnabled(on) {
+    $('#submitBtn').disabled = !on;
+    $('#acceptBtn').disabled = !on;
+    $('#footNote').textContent = on ? '提交目标以上方项目条为准' : '目标项目未确认，提交已禁用';
+  }
+
+  /* ---------- 面板开合 ---------- */
+  function openPanel() {
+    if (panelOpen) return;
+    if (srcState === 'empty') { toast('请先初始化看板', true); return; } // 对齐 openModal 现有守卫
+    panelOpen = true;
+    panel.classList.remove('hidden');
+    $('#btnNew').setAttribute('aria-expanded', 'true');
+    renderBanner();
+    $('#fTitle').focus();
+  }
+  function closePanel() {
+    panelOpen = false;
+    panel.classList.add('hidden');
+    $('#btnNew').setAttribute('aria-expanded', 'false');
+    $('#btnNew').focus();
+  }
+
+  /* ---------- 提交（模拟） ---------- */
+  function submit(accept) {
+    if (!panelOpen) return;
+    if (srcState !== 'ok' || !current) { toast('目标项目未确认，无法创建', true); return; }
+    var title = $('#fTitle').value.trim();
+    if (!title) { toast('标题不能为空', true); return; }
+    var type = $('#fType').value;
+    if ($('#failChk').checked) {
+      toast('创建失败：模拟服务端错误（演示）。表单与项目条保留，可重试', true);
+      return;
+    }
+    var id = (type === 'bug' ? 'BUG-' : 'REQ-') + '20260930-' + (seq++);
+    closePanel();
+    toast(accept ? '✓ 已创建 ' + id + '（已接受）' : '✓ 已创建 ' + id + '（待接受）');
+    var card = document.createElement('div');
+    card.className = 'card fresh';
+    card.innerHTML = '<div class="id">' + esc(id) + ' <span class="chip">' + (accept ? '已接受' : '待接受') + '</span></div>' +
+      '<div class="t">' + esc(title) + '</div>' +
+      '<div class="m">创建于项目：' + esc(short(current)) + '（演示）</div>';
+    $('#board').prepend(card);
+    $('#fTitle').value = ''; $('#fDesc').value = '';
+    setTimeout(function () { card.classList.remove('fresh'); }, 1600);
+  }
+
+  /* ---------- 事件绑定 ---------- */
+  $('#btnNew').addEventListener('click', openPanel);
+  $('#panelClose').addEventListener('click', closePanel);
+  $('#cancelBtn').addEventListener('click', closePanel);
+  $('#submitBtn').addEventListener('click', function (e) { e.preventDefault(); submit(false); });
+  $('#acceptBtn').addEventListener('click', function () { submit(true); });
+  $('#newForm').addEventListener('submit', function (e) { e.preventDefault(); submit(false); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && panelOpen) closePanel();
+  });
+
+  // 面板打开期间顶栏切换项目 → 项目条即时同步（所见即所提交）
+  sel.addEventListener('change', function () {
+    if (srcState === 'error') {
+      // 对齐产品：失败态选择器本身即重试入口
+      srcState = 'loading'; renderSel(); if (panelOpen) renderBanner();
+      switchTimer = setTimeout(function () { srcState = 'ok'; renderSel(); if (panelOpen) renderBanner({ flash: true, note: true }); }, 1000);
+      return;
+    }
+    if (sel.value === '__retry__') return;
+    current = sel.value;
+    renderSel();
+    if (panelOpen) renderBanner({ flash: true, note: true });
+  });
+
+  // 演示工具条：切换项目来源状态
+  $('#srcSeg').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-st]'); if (!b) return;
+    clearTimeout(switchTimer);
+    srcState = b.getAttribute('data-st');
+    document.querySelectorAll('#srcSeg button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    renderSel();
+    if (panelOpen) {
+      if (srcState === 'empty') { closePanel(); toast('请先初始化看板（无项目状态下面板不打开，演示已关闭）', true); }
+      else renderBanner();
+    }
+  });
+
+  // 深浅色手动切换（演示增强）：auto → light → dark 循环
+  var themeSeq = [null, 'light', 'dark'], themeIdx = 0;
+  $('#themeBtn').addEventListener('click', function () {
+    themeIdx = (themeIdx + 1) % themeSeq.length;
+    var t = themeSeq[themeIdx];
+    if (t) document.documentElement.setAttribute('data-theme', t);
+    else document.documentElement.removeAttribute('data-theme');
+  });
+
+  renderSel();
+})();
+</script>
+</body>
+</html>
