@@ -17,7 +17,7 @@ import path from 'node:path';
 import { AtbError } from './core.mjs';
 import * as buildStore from './build-store.mjs';
 import { scrubSecrets } from './release-store.mjs';
-import { createRealAdapter as createRealAppleAdapter, findXcodeProject, makeAscJwt, ascGet, ascRequest, deriveDefaultExportOptions, pruneBetaBuildDirs, parsePbxprojTargets, parseEntitlementsCapabilities, reconcileCapabilities, ASC_FIXABLE_CAPABILITIES } from './release-apple.mjs';
+import { createRealAdapter as createRealAppleAdapter, findXcodeProject, makeAscJwt, ascGet, ascRequest, readAscCredentials, deriveDefaultExportOptions, pruneBetaBuildDirs, parsePbxprojTargets, parseEntitlementsCapabilities, reconcileCapabilities, ASC_FIXABLE_CAPABILITIES } from './release-apple.mjs';
 
 const nowIso = () => new Date().toISOString();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -497,14 +497,15 @@ export async function runStorefront({ dataDir, verId, adapter }) {
 const ASC_HOST = 'api.appstoreconnect.apple.com';
 const ASC_CONFIG_PATH = path.join(os.homedir(), '.appstoreconnect', 'config.json');
 
-function ascJwtOf() {
+// BUG-20260930-005：复用 release-apple 统一凭据读取（readAscCredentials）——此前此处是
+// 独立重复实现（只认驼峰 cfg.keyId / cfg.issuerId，未走 ~ / 相对路径规范化），收敛后下划线
+// 字段（key_id / issuer_id / key_path）与路径规范化同步生效，消除两处漂移隐患；
+// config 路径可注入（默认 ~/.appstoreconnect/config.json）供测试隔离真实用户目录。
+export function ascJwtOf(ascConfigPath = ASC_CONFIG_PATH) {
   // 只读取必要字段生成 JWT；内容永不进入看板数据或日志
   try {
-    const cfg = JSON.parse(fs.readFileSync(ASC_CONFIG_PATH, 'utf8'));
-    const keyPath = cfg.keyFile || cfg.key_path || cfg.privateKeyPath;
-    const pem = keyPath && fs.existsSync(keyPath) ? fs.readFileSync(keyPath, 'utf8') : (cfg.key || cfg.privateKey);
-    if (!pem || !cfg.keyId || !cfg.issuerId) return null;
-    return makeAscJwt({ keyId: cfg.keyId, issuerId: cfg.issuerId, privateKeyPem: pem });
+    const cred = readAscCredentials(ascConfigPath);
+    return cred ? makeAscJwt(cred) : null;
   } catch {
     return null;
   }

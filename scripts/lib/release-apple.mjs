@@ -808,21 +808,31 @@ export function altoolUploadArgs({ artifactPath, keyId, issuerId }) {
   return ['altool', '--upload-app', '-f', artifactPath, '--type', 'ios', '--api-key', keyId, '--api-issuer', issuerId];
 }
 
+// BUG-20260930-005：ASC 凭据读取统一入口（自 createRealAdapter 抽出导出，供 beta-flow 等
+// 复用，消除重复实现的漂移隐患）。只读取必要字段；内容永不进入看板数据或日志。
+// 返回字段名与 makeAscJwt 参数对齐（privateKeyPem）——此前返回 pem 而 makeAscJwt 解构
+// privateKeyPem，ascJwt 整对象透传令 sign(undefined) 抛 ERR_CRYPTO_SIGN_KEY_REQUIRED
+// （现场：beta 上传成功后 wait 轮询即挂）。
+// BUG-20260930-001：兼容社区常见下划线命名（key_id / issuer_id / key_path）；既有
+// keyFile / key_path / privateKeyPath 优先级与内联 key / privateKey 兜底不变；私钥路径经
+// resolveAscKeyPath 规范化（~ 前缀展开、相对路径锚定 config 所在目录）。
+// 字段不全返回 null；config 缺失 / 解析失败抛出（兜底口径由调用方决定）。
+export function readAscCredentials(ascConfigPath) {
+  const cfg = JSON.parse(fs.readFileSync(ascConfigPath, 'utf8'));
+  const keyId = cfg.keyId || cfg.key_id;
+  const issuerId = cfg.issuerId || cfg.issuer_id;
+  const keyPath = resolveAscKeyPath(ascConfigPath, cfg.keyFile || cfg.key_path || cfg.privateKeyPath);
+  const privateKeyPem = keyPath && fs.existsSync(keyPath) ? fs.readFileSync(keyPath, 'utf8') : (cfg.key || cfg.privateKey);
+  if (!privateKeyPem || !keyId || !issuerId) return null;
+  return { keyId, issuerId, privateKeyPem };
+}
+
 export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPath = ASC_CONFIG_PATH, runToolFn = runTool } = {}) {
-  const readAscCredentials = () => {
-    // 只读取必要字段生成 JWT；内容永不进入看板数据或日志
-    // BUG-20260930-001：兼容社区常见下划线命名（key_id / issuer_id / key_path）；
-    // 既有 keyFile / key_path / privateKeyPath 优先级与内联 key / privateKey 兜底不变
-    const cfg = JSON.parse(fs.readFileSync(ascConfigPath, 'utf8'));
-    const keyId = cfg.keyId || cfg.key_id;
-    const issuerId = cfg.issuerId || cfg.issuer_id;
-    const keyPath = resolveAscKeyPath(ascConfigPath, cfg.keyFile || cfg.key_path || cfg.privateKeyPath);
-    const pem = keyPath && fs.existsSync(keyPath) ? fs.readFileSync(keyPath, 'utf8') : (cfg.key || cfg.privateKey);
-    if (!pem || !keyId || !issuerId) return null;
-    return { keyId, issuerId, pem };
-  };
+  // BUG-20260930-005：凭据读取走统一导出的 readAscCredentials（返回 privateKeyPem，与
+  // makeAscJwt 参数名对齐，整对象透传即正确签名）
+  const readCred = () => readAscCredentials(ascConfigPath);
   const ascJwt = () => {
-    const cred = readAscCredentials();
+    const cred = readCred();
     return cred ? makeAscJwt(cred) : null;
   };
   const appYamlBundleMap = () => {
@@ -832,6 +842,10 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
 
   return {
     real: true,
+
+    // BUG-20260930-005：暴露 ascJwt（真实凭据 → ASC JWT，仅本地签名不触网络；供包装链
+    // 对接处测试与上层复用——修复前该链路 pem/privateKeyPem 脱钩从未被测到）
+    ascJwt,
 
     async locateApp({ projectRoot, config }) {
       const projDir = config.projectPath && path.isAbsolute(config.projectPath)
@@ -873,7 +887,7 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
         return { configured: false, issues: [`未找到 ${ascConfigPath}`], reference: ascConfigPath };
       }
       try {
-        const cred = readAscCredentials();
+        const cred = readCred();
         if (!cred) return { configured: false, issues: ['config.json 缺少 keyId / issuerId / 私钥'], reference: ascConfigPath };
         return { configured: true, issues: [], reference: ascConfigPath };
       } catch (e) {
@@ -975,7 +989,7 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
       // 与错误信息（altool 输出经 scrubSecrets 脱敏兜底）；runToolFn 为测试命令捕获桩。
       let cred = null;
       try {
-        cred = readAscCredentials();
+        cred = readCred();
       } catch { /* config.json 缺失或解析失败按未配置处理，不外抛细节 */ }
       if (!cred) throw new Error('ASC 凭据未配置：无法上传（需 config.json 提供 keyId/issuerId 与私钥）');
       const r = await runToolFn('xcrun', altoolUploadArgs({ artifactPath: artifact.path, keyId: cred.keyId, issuerId: cred.issuerId }), { timeoutMs: 1800000 });
