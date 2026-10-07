@@ -19,6 +19,11 @@
 //                            文档：pathspec 全为豁免文档 + 主题「类型: 描述 单号」合规；参数文本
 //                            中的 git+commit 字样不再误拦——按命令位语义识别真实提交命令）
 // 放行条件（源码保护）：当前项目看板 .locks/ 下存在未过期（24h）认领锁。
+// REQ-20261008-001（分支豁免）：写目标所属的实际插件 Git 工作区在明确的非 dev/main
+// 本地分支（如 codex/tdd-mock）时，豁免该写目标的认领锁要求（file 与 Bash 同一口径，
+// 分支按写目标归一落点实时判定，不取调用方 cwd 分支，不跨工具调用缓存）；dev/main、
+// 非 Git、detached HEAD 与分支判定失败继续按认领锁门禁保守处理。仅放宽源码写入的
+// 锁要求——runtime/status 直写、人工专属状态、git 提交门禁与锁语义不变。
 // 锁生命周期（BUG-20260903-002）：claim 创建 → report / 确认完成 / 驳回 即释放，
 // 残留锁可用 atb prune-locks 清理——「有锁=确有会话在开发中」的放行条件因此重新收紧。
 // 退出码：0 放行；2 拒绝（stderr 原因会反馈给 Agent）；其他非零视为错误。
@@ -113,10 +118,12 @@ function isExemptRootDocName(name) {
   return typeof name === 'string' && exemptRootDocNames().has(name);
 }
 
-// 归一路径为「插件根内相对 posix 路径」：目标已存在直接 realpath；目标不存在（新建文件 /
-// 写新图）取最近存在祖先 realpath 再拼接剩余段（BUG-20260908-001 同口径，BUG-20260927-001
-// 抽取为写入侧与提交侧共用实现）。返回 null = 插件根之外或解析失败；返回 '' = 目标即插件根。
-function pluginRootRelPosixOf(absPath) {
+// 归一路径为「插件根内绝对路径 + 相对 posix 路径」：目标已存在直接 realpath；目标不存在
+// （新建文件 / 写新图）取最近存在祖先 realpath 再拼接剩余段（BUG-20260908-001 同口径，
+// BUG-20260927-001 抽取为写入侧与提交侧共用实现）。返回 null = 插件根之外或解析失败；
+// relPosix 为 '' = 目标即插件根。absNorm 是归一后的绝对落点（realpath / 祖先 realpath +
+// 剩余段），REQ-20261008-001 分支豁免按它定位写目标实际所属的 Git 工作区。
+function pluginRootNormOf(absPath) {
   let abs = path.resolve(absPath);
   const suffix = [];
   for (;;) {
@@ -126,9 +133,16 @@ function pluginRootRelPosixOf(absPath) {
         const rel = path.relative(PLUGIN_ROOT, real);
         if (rel.startsWith('..') || path.isAbsolute(rel)) return null; // 插件根之外
         const relPosix = rel.split(path.sep).join('/');
-        if (suffix.length === 0) return relPosix; // 目标本身存在
+        if (suffix.length === 0) {
+          // 目标本身存在：relPosix 即目标相对路径（'' = 目标即插件根）
+          return { relPosix, absNorm: real };
+        }
         // 祖先即插件根：剩余段即相对路径；祖先在根内：祖先相对路径 + 剩余段
-        return relPosix === '' ? suffix.join('/') : `${relPosix}/${suffix.join('/')}`;
+        const joined = suffix.join('/');
+        return {
+          relPosix: relPosix === '' ? joined : `${relPosix}/${joined}`,
+          absNorm: relPosix === '' ? path.join(PLUGIN_ROOT, ...suffix) : path.join(real, ...suffix),
+        };
       } catch {
         return null;
       }
@@ -140,16 +154,31 @@ function pluginRootRelPosixOf(absPath) {
   }
 }
 
-function realpathAncestralHitsPluginRoot(absPath) {
-  const relPosix = pluginRootRelPosixOf(absPath);
-  if (!relPosix) return false; // 插件根之外 / 解析失败 / 祖先即插件根（剩余段见下）
+function pluginRootRelPosixOf(absPath) {
+  const n = pluginRootNormOf(absPath);
+  return n ? n.relPosix : null;
+}
+
+// REQ-20261008-001：合并判定——路径归一后命中插件源码保护范围时返回归一绝对落点（供
+// 分支豁免按实际工作区判定），否则返回 null。豁免口径与原 realpathAncestralHitsPluginRoot
+// 完全一致（docs/ 板根 / 根第一层发布文档 / 引用图片不放行范围）。
+function pluginSourceHitAbsOf(absPath) {
+  const n = pluginRootNormOf(absPath);
+  if (!n) return null;
+  const { relPosix, absNorm } = n;
+  if (relPosix === '') return null; // 目标即插件根本身：与原 !relPosix 口径一致，不计入源码命中
   // 看板数据目录豁免（docs/ 历史前缀 + agent-team-board/ 板根，REQ-20260916-007）
   if (relPosix === 'docs' || relPosix.startsWith('docs/')
-    || relPosix === 'agent-team-board' || relPosix.startsWith('agent-team-board/')) return false;
+    || relPosix === 'agent-team-board' || relPosix.startsWith('agent-team-board/')) return null;
   // 插件根第一层豁免发布文档（REQ-20260918-002 / REQ-20260923-001），豁免精确到单文件
-  if (relPosix.split('/').length === 1 && isExemptRootDocName(relPosix)) return false;
+  if (relPosix.split('/').length === 1 && isExemptRootDocName(relPosix)) return null;
   // BUG-20260927-001：发布文档正文引用的本地图片与文档同为纯资源，无锁写入放行
-  return !isReferencedRootDocImageRel(relPosix);
+  if (isReferencedRootDocImageRel(relPosix)) return null;
+  return absNorm;
+}
+
+function realpathAncestralHitsPluginRoot(absPath) {
+  return pluginSourceHitAbsOf(absPath) !== null;
 }
 
 // ---------- BUG-20260927-001：发布文档引用的本地图片 ----------
@@ -255,9 +284,76 @@ function hasValidClaimLock(cwd) {
   }
 }
 
+// ---------- REQ-20261008-001：非 dev/main 分支的插件源码写入豁免 ----------
+// 写目标所属的实际插件 Git 工作区（按归一落点最近上溯 .git，worktree 的 .git 文件重定向
+// 到其私有 gitdir）在明确的本地符号分支且不叫 dev/main 时，豁免该写目标的认领锁要求。
+// dev/main 为精确分支名（codex/dev-tool、main-refactor、develop 均按其他分支豁免）；
+// 非 Git、detached HEAD、HEAD 损坏 / 缺失 / 不可读一律不豁免（fail-closed）。
+// 分支查询用纯 fs 读取（.git / .git 文件 / HEAD），无子进程查询面；每次工具调用都是
+// 新守卫进程，结果只在进程内按工作区根去重，绝不跨工具调用复用旧分支。
+
+const PLUGIN_PROTECTED_BRANCHES = new Set(['dev', 'main']);
+
+// Git refname 禁用形态（git check-ref-format 子集，取保守判定：不合法 → 不豁免）
+function isValidGitBranchName(name) {
+  return typeof name === 'string' && name.length > 0
+    && !name.startsWith('-') && !name.startsWith('/') && !name.endsWith('/')
+    && !name.endsWith('.lock') && name !== '@'
+    && !name.includes('..') && !name.includes('//') && !name.includes('@{')
+    && !/[\s~^:?*[\]\\]/.test(name);
+}
+
+// 按工作区根（.git 所在目录）缓存本进程内的分支判定；null 表示该工作区不可豁免。
+const branchByWsRoot = new Map();
+function gitBranchOfPluginWorkspace(absNormTarget) {
+  try {
+    let dir = path.resolve(absNormTarget);
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) dir = path.dirname(dir);
+    for (;;) {
+      const dotGit = path.join(dir, '.git');
+      if (fs.existsSync(dotGit)) {
+        if (branchByWsRoot.has(dir)) return branchByWsRoot.get(dir);
+        let branch = null;
+        try {
+          const st = fs.statSync(dotGit);
+          let headPath;
+          if (st.isDirectory()) headPath = path.join(dotGit, 'HEAD');
+          else {
+            // 独立 worktree：.git 是「gitdir: <路径>」文件（相对路径按其所在目录归一）
+            const m = /^gitdir:\s*(\S.*)$/.exec(fs.readFileSync(dotGit, 'utf8').trim());
+            if (!m) throw new Error('bad .git file');
+            headPath = path.join(path.resolve(dir, m[1].trim()), 'HEAD');
+          }
+          const head = fs.readFileSync(headPath, 'utf8').trim();
+          const rm = /^ref:\s*refs\/heads\/(\S.*)$/.exec(head);
+          const name = rm ? rm[1].trim() : '';
+          branch = isValidGitBranchName(name) ? name : null; // detached HEAD / 异常内容 → null
+        } catch {
+          branch = null; // HEAD 缺失 / 不可读 / 损坏：保守不豁免
+        }
+        branchByWsRoot.set(dir, branch);
+        return branch;
+      }
+      const parent = path.dirname(dir);
+      if (parent === dir) return null; // 非 Git：不豁免
+      dir = parent;
+    }
+  } catch {
+    return null; // 判定失败：不豁免
+  }
+}
+
+// 该写目标是否因「目标工作区在非 dev/main 明确分支」而豁免认领锁要求。
+function pluginSourceBranchExempt(absNormTarget) {
+  const branch = gitBranchOfPluginWorkspace(absNormTarget);
+  return branch !== null && !PLUGIN_PROTECTED_BRANCHES.has(branch);
+}
+
 function denyIfSourceLocked(absNorm) {
   // BUG-20260908-001：不再要求目标已存在——新建文件经祖先回溯同样判定（与 Bash 侧同口径）。
-  if (realpathAncestralHitsPluginRoot(absNorm) && !hasValidClaimLock(hook.cwd)) {
+  const hit = pluginSourceHitAbsOf(absNorm);
+  // REQ-20261008-001：写目标工作区在非 dev/main 明确分支时豁免锁要求（fail-closed 不变）。
+  if (hit !== null && !hasValidClaimLock(hook.cwd) && !pluginSourceBranchExempt(hit)) {
     deny(`插件源码受保护（${absNorm}）。${CODE_GUARD_HINT}`);
   }
 }
@@ -546,13 +642,19 @@ function hasRewriteIntent(segment) {
 // 路径 token 须再做符号链接归一化：token 解析为绝对路径后 realpath；目标尚不存在
 // （写新文件）时向上取最近存在的祖先做 realpath，落在插件根内（docs/ 豁免同上）即命中。
 // 选项 / 环境变量 / URL 形态 token 跳过，避免把非路径操作数误判为源码目标。
-function tokenRealpathHitsPluginRoot(token) {
+// REQ-20261008-001：token 命中插件源码时返回归一绝对落点（供分支豁免按实际工作区判定），
+// 未命中返回 null——与 tokenRealpathHitsPluginRoot 同一归一与豁免口径。
+function tokenPluginSourceHitAbs(token) {
   const t = token.replace(/^(>{1,2})+/, '').replace(/[,:;]+$/, ''); // 吸附的重定向操作符与尾标点
-  if (!t || t.startsWith('-') || t.startsWith('$') || t.includes('://')) return false;
+  if (!t || t.startsWith('-') || t.startsWith('$') || t.includes('://')) return null;
   const expanded = t.startsWith('~') ? path.join(os.homedir(), t.slice(1)) : t;
-  if (!expanded.includes('/')) return false; // 非路径形态（裸命令名等）
+  if (!expanded.includes('/')) return null; // 非路径形态（裸命令名等）
   // 含目标不存在（写新文件）时的最近存在祖先回溯（BUG-20260908-001 抽取为公共实现）
-  return realpathAncestralHitsPluginRoot(path.resolve(hook.cwd || process.cwd(), expanded));
+  return pluginSourceHitAbsOf(path.resolve(hook.cwd || process.cwd(), expanded));
+}
+
+function tokenRealpathHitsPluginRoot(token) {
+  return tokenPluginSourceHitAbs(token) !== null;
 }
 
 function hitsPluginSource(seg) {
@@ -665,11 +767,16 @@ function rewriteTargetTokens(tokens) {
 }
 
 // 无锁 Bash 改写插件源码判定：写目标语义关联（BUG-20260907-013）。
+// REQ-20261008-001：多个写目标逐一核验——任一目标命中插件源码且其所属工作区不在
+// 非 dev/main 明确分支（无豁免）时拦截；全部命中的目标均获分支豁免才放行。
 function bashRewritesPluginSource(seg, norm) {
   if (!hasRewriteIntent(seg) || !hitsPluginSource(norm)) return false;
   const targets = rewriteTargetTokens(shellTokens(seg));
   if (targets.length === 0) return true; // 目标不可静态解析：回退段级检测保守拦截
-  return targets.some((t) => tokenRealpathHitsPluginRoot(t));
+  return targets.some((t) => {
+    const hit = tokenPluginSourceHitAbs(t);
+    return hit !== null && !pluginSourceBranchExempt(hit);
+  });
 }
 
 // ---------- REQ-20260911-009 + REQ-20260917-002 流程外 git commit 拦截（仅看板项目内） ----------
@@ -1029,6 +1136,8 @@ if (mode === 'bash') {
     // (4) 无有效认领锁时改写插件源码（sed/tee/重定向等；只读放行）。
     //     BUG-20260907-013：改写意图与插件源码按「写目标」语义关联——插件路径仅作为
     //     读取/执行/遍历来源出现时放行，仅当写动作落盘目标在插件内才拦。
+    //     REQ-20261008-001：写目标所属工作区在非 dev/main 明确分支时按目标豁免锁要求
+    //     （bashRewritesPluginSource 内逐目标核验，与 file 模式同一判定）。
     //     hasRewriteIntent 用原始 seg（引号感知）；hitsPluginSource 用 norm（路径可被引号拆词）。
     if (!hasValidClaimLock(hook.cwd) && bashRewritesPluginSource(seg, norm)) {
       deny(`插件源码受看板流程保护，禁止无认领锁时用 Bash 改写（命令片段：${seg.trim()}）。${CODE_GUARD_HINT}`);
