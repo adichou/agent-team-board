@@ -28,3 +28,9 @@ beta（TestFlight）推送链路中，`pushBetaBuild` 仅取项目根 `ExportOpt
 - [ ] 构建临时目录（`$TMPDIR/atb-release-xc-*`）卫生：上传成功后清理本次构建临时目录；失败的构建目录保留最近一次供排查，更早的失败目录清理；
 - [ ] 测试覆盖：缺省生成路径、显式覆盖路径、team 缺失报错路径；既有 release-apple / beta-flow 用例不回归。
 
+### 实施注意（2026-09-30 cam-media-man 现场实证）
+
+- 声明了 iCloud entitlements（`ubiquity-container-identifiers` 等具体容器）的工程，**Xcode 云端自动管理的分发 profile（"iOS Team Store Provisioning Profile"）对 ubiquity 一律给团队通配 `TEAMID.*`，与 entitlements 字面校验必不匹配**——automatic 云端签名路线对此类工程不可用；缺省自动生成需检测到 iCloud entitlements 时提示走手动签名（需 Apple Distribution 证书 + 手动 App Store profile，可经 Profiles API 辅助创建）；
+- App ID 的 iCloud capability 存在 `ICLOUD_VERSION` 模式（XCODE_5 兼容 / XCODE_6 现代）：**XCODE_5 模式下 profile 的 ubiquity 恒为通配**（无论容器关联），必须 XCODE_6——经 API 启用 ICLOUD 时勿默认传 XCODE_5（2026-09-30 现场踩坑：API 启用时按文档模板传 XCODE_5 导致持续签名失败，切换 XCODE_6 后 profile 立即带具体容器）；
+- 带 iCloud 的 app-store 导出必须显式提供 `iCloudContainerEnvironment`（TestFlight 用 Production）。
+
