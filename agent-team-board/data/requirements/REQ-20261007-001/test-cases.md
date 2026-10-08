@@ -30,7 +30,7 @@
 
 ## 首个可执行用例：创建需求（2026-10-08 用户指定）
 
-用例文件：`scripts/tests/reqirement/create-requirement-req-20261007-001.test.mjs`。使用仓库现有 `scripts/tests` 目录，并保留用户指定的 `reqirement` 拼写。
+用例文件：`scripts/tests/reqirement/create-requirement.mjs`。使用仓库现有 `scripts/tests` 目录，并保留用户指定的 `reqirement` 拼写。
 
 用户最新指示为不依赖 Playwright，改从 `/api/new` 进入。本轮一个成功场景，后续再添加创建失败等独立用例。该用例不覆盖 UI 控件状态。
 
@@ -54,18 +54,18 @@
 
 条目仍为 submitted。本轮按 REQ-20261008-001 的特性分支源码免锁例外创建测试，不改状态、不 claim、不 report 或执行开发收口提交。
 
-现有 run-all.mjs 只发现 scripts/tests 根下的 .test.mjs；已增加 create-requirement-req-20261007-001.test.mjs 聚合入口启动子目录用例并提供 VM 模块开关。正常用例通过；故障注入核验成功断言会识别真实的 500 写入失败。全量回归结果在执行结束后补充。
+现有 run-all.mjs 只发现 scripts/tests 根下的 .test.mjs；已增加 scripts/tests/action.test.mjs 聚合入口：自动发现子目录用例文件（utils.mjs 除外），逐个经 --experimental-vm-modules 子进程并锁定 Asia/Shanghai 时区执行，结束时汇总跨文件用例统计。正常用例通过；故障注入核验成功断言会识别真实的 500 写入失败。全量回归结果在执行结束后补充。
 
 ## 红绿证据
 
-- 已新增 scripts/tests/create-requirement-req-20261007-001.test.mjs 聚合入口。
+- 已新增 scripts/tests/action.test.mjs 聚合入口。
 - 正常 API 用例通过；额外写入故障注入核验得到 500 并触发 201 断言失败，撤除故障后正常用例通过。不将已有行为基线描述为生产缺陷修复的红绿记录。
 - 本轮仅创建首个 API 用例，生产分层尚未实施；条目仍 submitted，不 report、不执行开发收口提交。全量 npm test 的实际结果执行后补充。
 - 本文件为测试规格，不能替代真实可执行测试与 test-report。
 
 ## 本轮验证结果（2026-10-08）
 
-- `node scripts/tests/create-requirement-req-20261007-001.test.mjs`：通过；真实 POST /api/new、内存状态与三份文档、两次 GET /api/board 及单次创建请求断言均通过。
+- `node scripts/tests/action.test.mjs`：通过；真实 POST /api/new、内存状态与三份文档、两次 GET /api/board 及单次创建请求断言均通过。
 - 两个 Mock 实例的隔离核验：A 创建需求后 B 仍为空，双方模块、数据、时钟和服务独立；清理断言通过。
 - 状态写入故障注入：真实响应为 500，成功用例的 201 断言失败；证明不会用固定成功响应或静默异常掩盖写入错误。
 - 新增文件语法与 git diff --check：通过；package.json、package-lock.json 和测试代码没有 Playwright 依赖。
