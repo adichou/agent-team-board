@@ -31,12 +31,23 @@ function initialAtbBoardData(filesystem) {
 export const failOnStatusWrite = (target) => typeof target === 'string' && target.includes('/runtime/status/');
 
 export function bootAtbEnvironment(options = {}) {
+  // seed：用例级补充播种（fixture 文件、第二项目等），在标准看板初始数据之后执行。
+  // uninitializedBoard：跳过标准看板铺设（/api/init 等初始化链路用例用）——世界从
+  // 「空项目目录、未注册、未初始化」开始，仅保证项目根存在（resolveProjectPath 需要）。
+  const { seed, uninitializedBoard = false, ...rest } = options;
   return buildMockEnvironment({
     projectRoot: PROJECT_ROOT,
     srcRoot: atbServerFile,
     env: { ATB_HOST: '127.0.0.1', ATB_PORT: '8888', ATB_REGISTRY: '/mock/registry.json' },
-    initialData: initialAtbBoardData,
-    ...options,
+    initialData: (filesystem) => {
+      if (uninitializedBoard) {
+        filesystem.mkdirSync(PROJECT_ROOT, { recursive: true });
+      } else {
+        initialAtbBoardData(filesystem);
+      }
+      if (seed) seed(filesystem);
+    },
+    ...rest,
   });
 }
 
