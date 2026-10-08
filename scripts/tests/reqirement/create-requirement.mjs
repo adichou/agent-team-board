@@ -5,7 +5,7 @@ import {
 } from './utils.mjs';
 
 /**
- * 场景：初始空看板查询——服务启动后未经任何写操作，从 GET /api/board 进入。
+ * 场景：初始空看板基线查询——服务启动后未经任何写操作，从 GET /api/board 进入。
  * 输入：环境装配（零写操作）后 GET /api/board（project 查询参数由 request 包装注入）。
  * 预期：
  *   - 返回 200、initialized 为 true、items 为空数组
@@ -37,7 +37,7 @@ async function boardStartsEmpty() {
 }
 
 /**
- * 场景：通过 POST /api/new 创建需求，随后两次 GET /api/board 重新查询。
+ * 场景：端到端创建需求并重查持久化——通过 POST /api/new 创建需求，随后两次 GET /api/board 重新查询。
  * 输入：POST /api/new { type: 'req', title: '首个端到端创建需求', description, attachments: [] }；随后 GET /api/board ×2。
  * 预期：
  *   - 创建返回 201 与确定性单号 REQ-20261008-001，状态 submitted

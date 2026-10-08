@@ -5,7 +5,7 @@ const boardRootOf = () => `${PROJECT_ROOT}/agent-team-board`;
 const configOf = (environment) => JSON.parse(environment.fs.readTextFile(`${boardRootOf()}/runtime/config.json`));
 
 /**
- * 场景：创建需求后通过 DELETE /api/item/:id 删除待接受条目，随后重查看板。
+ * 场景：删除待接受条目并复核落盘——创建需求后通过 DELETE /api/item/:id 删除待接受条目，随后重查看板。
  * 输入：先 POST /api/new 创建 REQ-20261008-001（submitted）；再 DELETE /api/item/REQ-20261008-001；最后 GET /api/board。
  * 预期：
  *   - 删除返回 200：ok 为 true，回显单号 / 标题 / 类型，gitCommit 为 committed
@@ -72,7 +72,7 @@ async function deleteSubmittedRequirement() {
 }
 
 /**
- * 场景：删除守卫——已接受条目与未知单号的删除请求均应被拒绝。
+ * 场景：删除守卫：非待接受与未知单号拒绝——已接受条目与未知单号的删除请求均应被拒绝。
  * 输入：POST /api/new 创建 REQ-20261008-001 后 POST /api/item/:id/status { to: 'accepted' }；
  *   再分别 DELETE /api/item/REQ-20261008-001 与 DELETE /api/item/REQ-20261008-999。
  * 预期：
