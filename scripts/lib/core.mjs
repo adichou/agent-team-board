@@ -1319,3 +1319,19 @@ export function boardData(cwd) {
     items: listItems(dataDir),
   };
 }
+
+// ---------- 看板列表排序（下沉服务端：View 只传排序键，组装与排序都在 API 层完成） ----------
+
+// 排序键枚举（与前端排序下拉同口径）；时间键同值回退单号，稳定且不改入参。
+export const BOARD_SORTS = ['updated-desc', 'updated-asc', 'created-desc', 'created-asc', 'id-asc'];
+
+export function sortBoardItems(items, sortKey) {
+  if (!BOARD_SORTS.includes(sortKey)) return items;
+  const timeKey = sortKey === 'created-asc' || sortKey === 'created-desc' ? 'createdAt' : 'updatedAt';
+  const dir = sortKey === 'updated-asc' || sortKey === 'created-asc' ? 1 : -1;
+  return [...items].sort((a, b) => {
+    if (sortKey === 'id-asc') return String(a.id || '').localeCompare(String(b.id || ''));
+    const d = String(a[timeKey] || '').localeCompare(String(b[timeKey] || '')) * dir;
+    return d !== 0 ? d : String(a.id || '').localeCompare(String(b.id || ''));
+  });
+}

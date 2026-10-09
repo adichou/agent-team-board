@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // REQ-20260908-002 列表排序与已完成档默认截断 —— 需求视图（app.js）与讨论视图（oncall.js）。
-// 覆盖：排序比较器五键、默认最新更新降序、已完成档默认截断 100 与计数提示、搜索期间不截断、
-// 排序控件契约与 localStorage 记忆（非法值回退默认）、签名重绘、讨论列表排序。
+// REQ-20261007-001 起排序下沉服务端（/api/board?sort= → core.sortBoardItems）：本文件只测
+// View 层残存契约——下沉守卫、保序过滤渲染、已完成档截断、搜索期间不截断、排序控件契约与
+// localStorage 记忆、讨论列表排序；五键方向 / 同值回退 / 切键重取重绘经 action 口径覆盖
+// （web-actions/board-sort.mjs，从 action 层穿透服务端）。
 // 用法：node scripts/tests/list-sort.test.mjs
 
 import assert from 'node:assert/strict';
@@ -92,56 +94,42 @@ function setupOncall({ storage = makeStorage(), board } = {}) {
 
 /* ---------- 需求视图 ---------- */
 
-t('T1 排序比较器 sortReqItems：五键方向正确、同值回退单号、不改入参', () => {
-  const h = setupApp();
-  const src = [
-    { id: 'REQ-20990101-002', createdAt: at(10), updatedAt: at(30) },
-    { id: 'REQ-20990101-001', createdAt: at(0), updatedAt: at(20) },
-    { id: 'REQ-20990101-003', createdAt: at(20), updatedAt: at(10) },
-  ];
-  h.sandbox.testItems = src;
-  // vm 沙箱数组与宿主 realm 原型不同（assert/strict 的 deepEqual 会比较原型），统一展开回宿主数组
-  const ids = (key) => [...h.run(`sortReqItems(testItems, ${JSON.stringify(key)}).map((x) => x.id)`)];
-  assert.deepEqual(ids('updated-desc'), ['REQ-20990101-002', 'REQ-20990101-001', 'REQ-20990101-003'], '最新更新应在前');
-  assert.deepEqual(ids('updated-asc'), ['REQ-20990101-003', 'REQ-20990101-001', 'REQ-20990101-002'], '最早更新应在前');
-  assert.deepEqual(ids('created-desc'), ['REQ-20990101-003', 'REQ-20990101-002', 'REQ-20990101-001'], '最新创建应在前');
-  assert.deepEqual(ids('created-asc'), ['REQ-20990101-001', 'REQ-20990101-002', 'REQ-20990101-003'], '最早创建应在前');
-  assert.deepEqual(ids('id-asc'), ['REQ-20990101-001', 'REQ-20990101-002', 'REQ-20990101-003'], '单号升序');
-  // 同值回退单号，保证稳定
-  h.sandbox.testTied = [
-    { id: 'REQ-20990101-002', createdAt: at(5), updatedAt: at(5) },
-    { id: 'REQ-20990101-001', createdAt: at(5), updatedAt: at(5) },
-  ];
-  assert.deepEqual(
-    [...h.run('sortReqItems(testTied, "updated-desc").map((x) => x.id)')],
-    ['REQ-20990101-001', 'REQ-20990101-002'],
-    '同值按单号稳定排序'
-  );
-  assert.deepEqual([...h.run('testItems.map((x) => x.id)')], src.map((x) => x.id), '入参数组顺序不可被改');
+t('T1 排序下沉守卫：app.js 不再有前端排序器，五键由 /api/board?sort= 经 core.sortBoardItems 承接', () => {
+  const coreSource = fs.readFileSync(path.join(pluginRoot, 'scripts', 'lib', 'core.mjs'), 'utf8');
+  const serverSource = fs.readFileSync(path.join(pluginRoot, 'scripts', 'server.mjs'), 'utf8');
+  assert.doesNotMatch(appSource, /sortReqItems/, 'View 层不得保留前端排序器（组装与排序都在 API 层完成）');
+  assert.match(appSource, /\/api\/board\?sort=/, '看板拉取应携带排序键（state.reqSort 透传）');
+  for (const key of ['updated-desc', 'updated-asc', 'created-desc', 'created-asc', 'id-asc']) {
+    assert.ok(coreSource.includes(`'${key}'`), `服务端排序枚举应含 ${key}`);
+  }
+  assert.match(serverSource, /core\.sortBoardItems\(data\.items, sort\)/, '服务端应按 ?sort= 排序看板条目');
+  assert.match(coreSource, /return \[\.\.\.items\]\.sort\(/, '服务端排序不得改入参');
 });
 
-t('T2 需求列表默认排序：已完成档默认按更新时间降序（最新活跃在最上）', () => {
+t('T2 需求列表保序渲染：visibleItems 只过滤档位不排序，按服务端给定顺序呈现', () => {
   const h = setupApp();
-  // updatedAt 与 id 序刻意相反：id 越小更新越早（默认键下应倒序呈现）
-  const items = [mkItem(0, { updatedShift: 0 }), mkItem(1, { updatedShift: 2 }), mkItem(2, { updatedShift: 4 })];
+  // 服务端已按默认键（updated-desc）排好：updatedAt 与 id 序刻意相反
+  const items = [mkItem(2, { updatedShift: 4 }), mkItem(1, { updatedShift: 2 }), mkItem(0, { updatedShift: 0 })];
   h.state.board = { initialized: true, dataDir: '/x', items };
   h.state.reqFilter = 'done';
   const ids = [...h.run('visibleItems().map((x) => x.id)')];
-  assert.deepEqual(ids, ['REQ-20990101-003', 'REQ-20990101-002', 'REQ-20990101-001'], '默认最新更新在前');
+  assert.deepEqual(ids, ['REQ-20990101-003', 'REQ-20990101-002', 'REQ-20990101-001'], '按服务端给定顺序呈现（最新更新在前）');
+  // 前端切键不改本地顺序：重排只发生在服务端（action 重取后才随新序重绘）
   h.state.reqSort = 'created-asc';
-  assert.deepEqual([...h.run('visibleItems().map((x) => x.id)')], ['REQ-20990101-001', 'REQ-20990101-002', 'REQ-20990101-003'], '切键后按创建升序');
+  assert.deepEqual([...h.run('visibleItems().map((x) => x.id)')], ['REQ-20990101-003', 'REQ-20990101-002', 'REQ-20990101-001'], '前端不再排序，切键不改本地顺序');
 });
 
 t('T3 已完成档默认截断 100：150 条渲染 100 行、计数 100 / 150 且带搜索引导；其他档不截断', () => {
   const h = setupApp();
-  const done = Array.from({ length: 150 }, (_, i) => mkItem(i));
+  // 服务端序：updatedAt 降序 = id 降序（mkItem 的 updatedAt 随 i 递增），倒序铺入
+  const done = Array.from({ length: 150 }, (_, i) => mkItem(149 - i));
   const submitted = Array.from({ length: 130 }, (_, i) => mkItem(i, { status: 'submitted' }));
   h.state.board = { initialized: true, dataDir: '/x', items: [...done, ...submitted] };
   h.state.reqFilter = 'done';
   h.run('renderBoard()');
   const list = h.document.querySelector('#reqList');
   assert.equal(list.children.length, 100, '已完成档默认只渲染 100 行');
-  assert.equal(list.children[0].dataset.id, 'REQ-20990101-150', '截断后首行为最新更新条目');
+  assert.equal(list.children[0].dataset.id, 'REQ-20990101-150', '截断后首行为服务端序首条（最新更新）');
   assert.match(h.document.querySelector('#reqCount').textContent, /100 \/ 150/, '计数展示 100 / 150');
   assert.match(h.document.querySelector('#reqCount').textContent, /搜索/, '计数行提示可用搜索获取更早条目');
   // 其他档不截断（130 条待接受全量渲染，计数无截断提示）
@@ -178,29 +166,9 @@ t('T5 排序控件契约：#reqSort 五选项默认最新更新；change 绑定�
   // 功能：非法存储值回退默认
   const bad = setupApp({ storage: makeStorage({ 'atb.req.sort': 'bogus' }) });
   assert.equal(bad.state.reqSort, 'updated-desc', '非法存储值回退默认档');
-  // 功能：合法存储值生效（渲染首行为 id 最小的条目，即 id-asc 序）
+  // 功能：合法存储值生效于状态容器（记忆键随请求下发的契约由 action 口径覆盖：web-actions/board-sort.mjs）
   const h = setupApp({ storage: makeStorage({ 'atb.req.sort': 'id-asc' }) });
   assert.equal(h.state.reqSort, 'id-asc', '存储值合法时生效');
-  const items = [mkItem(2, { updatedShift: 4 }), mkItem(0, { updatedShift: 0 }), mkItem(1, { updatedShift: 2 })];
-  h.state.board = { initialized: true, dataDir: '/x', items };
-  h.state.reqFilter = 'done';
-  h.run('renderBoard()');
-  assert.equal(h.document.querySelector('#reqList').children[0].dataset.id, 'REQ-20990101-001', '记忆的排序键参与默认渲染');
-});
-
-t('T6 签名重绘：排序键纳入列表内容签名，数据不变切键仍触发重渲染', () => {
-  const h = setupApp();
-  // id 越小更新越早：默认最新更新在前应为 002 → 001，切 id-asc 后为 001 → 002
-  const items = [mkItem(0, { updatedShift: 0 }), mkItem(1, { updatedShift: 4 })];
-  h.state.board = { initialized: true, dataDir: '/x', items };
-  h.state.reqFilter = 'done';
-  h.run('renderBoard()');
-  const before = h.document.querySelector('#reqList').children.map((el) => el.dataset.id);
-  h.state.reqSort = 'id-asc'; // 数据不变，仅切排序键
-  h.run('renderBoard()');
-  const after = h.document.querySelector('#reqList').children.map((el) => el.dataset.id);
-  assert.deepEqual(before, ['REQ-20990101-002', 'REQ-20990101-001'], '默认最新更新在前');
-  assert.notDeepEqual(after, before, '切排序键后必须重渲染');
 });
 
 /* ---------- 讨论视图（REQ-20260909-004：开放式讨论，列表固定按最近更新排序，排序控件已移除） ---------- */

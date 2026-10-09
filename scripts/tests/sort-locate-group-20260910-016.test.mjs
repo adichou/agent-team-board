@@ -172,8 +172,9 @@ t('S3 显隐同步：status+initialized 可见；切 oncall/files/runs 隐藏；
   assert.equal(hidden(h, '#reqSort'), true, '无项目：排序菜单隐藏');
 });
 
-// S4 排序交互不回退：change 记忆偏好并触发重排；不清空搜索词、不改变状态筛选档
-t('S4 交互不回退：change 更新 state.reqSort 并写入 localStorage、触发 renderBoard 重排；state.search.q 与 state.reqFilter 不变', () => {
+// S4 排序交互不回退：change 记忆偏好并触发 poll 重取（排序下沉服务端，REQ-20261007-001）；
+// 不清空搜索词、不改变状态筛选档、不同步重绘（重取返回后才随新序重绘）
+t('S4 交互不回退：change 更新 state.reqSort 并写入 localStorage、触发 poll 重取看板（携带新排序键）；state.search.q 与 state.reqFilter 不变', async () => {
   const h = setup({ storage: makeStorage() });
   // 挂接真实绑定片段（事件绑定区内 #reqSort 的 change 处理器原样执行）
   const bind = source.match(/const reqSortSel = \$\('#reqSort'\);[\s\S]*?\n\}/);
@@ -183,15 +184,20 @@ t('S4 交互不回退：change 更新 state.reqSort 并写入 localStorage、触
   sel.value = 'id-asc';
   let rendered = 0;
   h.run('renderBoard = () => { globalThis.__rendered = (globalThis.__rendered || 0) + 1; };');
+  const urls = [];
+  h.sandbox.fetch = async (input) => { urls.push(String(input)); return { ok: true, json: async () => ({}) }; };
   h.state.view = 'status';
   h.state.reqFilter = 'done';
   h.state.search.q = 'REQ-20990101';
   sel.fire('change');
   assert.equal(h.state.reqSort, 'id-asc', 'change 后排序键更新');
   assert.equal(h.storage.store['atb.req.sort'], 'id-asc', '排序偏好写入 localStorage');
-  assert.equal(h.sandbox.__rendered, 1, '切换排序触发列表重排');
+  assert.equal(h.sandbox.__rendered, undefined, '排序切换不同步重绘（排序在服务端，重取由 poll 异步完成）');
   assert.equal(h.state.search.q, 'REQ-20990101', '切换排序不得清空搜索词');
   assert.equal(h.state.reqFilter, 'done', '切换排序不得改变状态筛选档');
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.ok(urls.some((u) => u.includes('/api/board?sort=id-asc')), '切键后应向服务端重取看板（携带新排序键）');
+  assert.equal(h.sandbox.__rendered, 1, '重取返回后按新序重绘');
   // 非法值回退默认（不因移动控件新增副作用）
   sel.value = 'bogus';
   sel.fire('change');

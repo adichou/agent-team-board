@@ -4178,6 +4178,9 @@ async function handleApi(req, res, u, pathname) {
         }
       }
     }
+    // 列表排序下沉服务端：?sort=<core.BOARD_SORTS 枚举>；缺省或非法值保持原有顺序（向后兼容）
+    const sort = u.searchParams.get('sort') || '';
+    if (core.BOARD_SORTS.includes(sort)) data.items = core.sortBoardItems(data.items, sort);
     return sendJson(res, 200, data);
   }
 

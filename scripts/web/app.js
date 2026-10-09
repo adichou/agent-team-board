@@ -29,6 +29,7 @@ function laneOf(it) {
 // 六档即 LANES 派生分类（待接受/已接受/已计划/开发中/待测试/已完成），默认选中第一档「待接受」。
 const REQ_FILTERS = LANES.map((lane) => ({ key: lane, label: LANE_LABEL[lane] }));
 // REQ-20260908-002：所有列表提供排序——需求视图五档列表共用一组排序键；
+// 排序下沉服务端：/api/board?sort=<key> 返回已排序列表，前端仅保留键枚举（下拉选项）与偏好记忆。
 // 「已完成」档默认（未搜索时）仅显示最新 REQ_DONE_LIST_LIMIT 项，更早条目用搜索获取
 // （/api/search 覆盖全量条目，截断不影响可检索性）。
 const REQ_SORTS = [
@@ -50,16 +51,6 @@ function loadReqSort() {
 }
 function isReqSortKey(v) {
   return REQ_SORTS.some(([k]) => k === v);
-}
-// 稳定排序：时间键同值回退单号；返回新数组，不改入参
-function sortReqItems(items, key = state.reqSort) {
-  const timeKey = key === 'created-asc' || key === 'created-desc' ? 'createdAt' : 'updatedAt';
-  const dir = key === 'updated-asc' || key === 'created-asc' ? 1 : -1;
-  return [...items].sort((a, b) => {
-    if (key === 'id-asc') return String(a.id || '').localeCompare(String(b.id || ''));
-    const d = String(a[timeKey] || '').localeCompare(String(b[timeKey] || '')) * dir;
-    return d !== 0 ? d : String(a.id || '').localeCompare(String(b.id || ''));
-  });
 }
 // REQ-20260907-005：上报未确认（待测试）角标。agentCompletedAt 在人工确认完成后保留
 // （上报事实记录，仅人工驳回 done→in-progress 时清空），已完成界面不再渲染该角标与上报提示。
@@ -1983,7 +1974,7 @@ function detectNewItem(b) {
 async function poll() {
   const project = state.project;
   try {
-    const b = await api('/api/board');
+    const b = await api(`/api/board?sort=${encodeURIComponent(state.reqSort)}`);
     if (state.project !== project) return;
     $('#pollState').textContent = '●';
     $('#pollState').title = '实时连接：每 2 秒自动刷新';
@@ -2038,10 +2029,11 @@ function applyReqFilter(items) {
   return items.filter((it) => laneOf(it) === state.reqFilter);
 }
 
-// REQ-20260908-002：可见条目管线 = 档位过滤 → 搜索过滤 → 排序 → 已完成档默认截断。
+// REQ-20260908-002：可见条目管线 = 档位过滤 → 搜索过滤 → 已完成档默认截断。
+// 排序由 /api/board?sort= 服务端完成，过滤保序，前端不再排序。
 // 截断仅在「未搜索」时生效（搜索词一出现即恢复全量池，避免老条目在防抖窗口内被截断而无法命中）。
 function visibleItems() {
-  const sorted = sortReqItems(searchVisibleItems(applyReqFilter(state.board?.items || [])), state.reqSort);
+  const sorted = searchVisibleItems(applyReqFilter(state.board?.items || []));
   if (state.reqFilter === 'done' && !state.search.q && sorted.length > REQ_DONE_LIST_LIMIT) {
     return sorted.slice(0, REQ_DONE_LIST_LIMIT);
   }
@@ -8576,7 +8568,7 @@ if (reqSortSel) {
   reqSortSel.addEventListener('change', () => {
     state.reqSort = isReqSortKey(reqSortSel.value) ? reqSortSel.value : REQ_SORT_DEFAULT;
     try { localStorage.setItem(REQ_SORT_STORAGE_KEY, state.reqSort); } catch { /* 记忆失败不阻塞排序 */ }
-    renderBoard(); // 签名含 reqSort，切键即时按新序重绘
+    poll(); // 排序由服务端完成，切键立即重新拉取看板（响应回来后按新序重绘）
   });
 }
 
