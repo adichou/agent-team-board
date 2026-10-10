@@ -56,7 +56,7 @@ export function bootAtbEnvironment(options = {}) {
 // 前端 action 模块清单（随环境附加入口加载，经 environment.exports.<key> 取用）。
 const actionModule = (name) => fileURLToPath(new URL(`../../web/actions/${name}.mjs`, import.meta.url));
 const ACTION_MODULES = [
-  'board', 'items', 'git', 'project', 'settings', 'batch', 'refine', 'holds', 'confirms', 'release',
+  'board', 'items', 'git', 'project', 'settings', 'tasks', 'holds', 'confirms', 'release',
 ].map((key) => ({ key, file: actionModule(key) }));
 
 // 装配带 action 附加入口的看板环境：服务端主入口不变，全部 action 模块同 VM 加载。

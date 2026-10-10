@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { installBoardActions } from './view-board-actions.mjs';
 
 const source = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
 const cases = [];
@@ -71,6 +72,7 @@ function setup({ search = '', boardOnline = true } = {}) {
     },
   };
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(source, sandbox, { filename: 'app.js' }); // 模块求值即触发 boot()
   const run = (code) => vm.runInContext(code, sandbox);
   const dom = (sel) => document.querySelector(sel);

@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { installBoardActions } from './view-board-actions.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const js = fs.readFileSync(path.join(root, 'scripts', 'web', 'app.js'), 'utf8');
@@ -31,6 +32,7 @@ function element() {
   return {
     dataset: {}, innerHTML: '', textContent: '', title: '', disabled: false, checked: false,
     value: '', children: [], listeners: {},
+    closest: () => null, // boot 异步推进到 runSearch 的 loading 标记路径（沙箱无 .global-search 祖先）
     classList: { add: (v) => classes.add(v), remove: (v) => classes.delete(v), contains: (v) => classes.has(v), toggle: (v, on) => on ? classes.add(v) : classes.delete(v) },
     addEventListener(event, fn) { this.listeners[event] = fn; },
     querySelector(selector) { if (!nodes.has(selector)) nodes.set(selector, element()); return nodes.get(selector); },
@@ -52,7 +54,10 @@ function setupUI() {
     fetch: async () => ({ ok: true, json: async () => ({}) }),
   };
   vm.createContext(sandbox);
-  vm.runInContext(js.split('\nboot();')[0], sandbox, { filename: 'app.js' });
+  // 桥注入放在求值之后：本用例直测渲染函数、不需要 boot——求值时桥未挂载，
+  // 启动段走 atb:actions-ready 等待分支（沙箱不派发该事件，boot 不启动）。
+  vm.runInContext(js, sandbox, { filename: 'app.js' });
+  if (sandbox.window) installBoardActions(sandbox);
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/p';

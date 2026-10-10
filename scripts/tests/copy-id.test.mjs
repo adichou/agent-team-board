@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { installBoardActions } from './view-board-actions.mjs';
 const source = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
@@ -58,6 +59,7 @@ function setup(writeText = async () => {}, fallback = () => false) {
     location: { pathname: '/', search: '' }, history: { replaceState() {} }, localStorage: { setItem() {} }, window: { addEventListener() {} },
   };
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox);
   const run = s => vm.runInContext(s, sandbox), state = run('state');
   sandbox.notice = s => notices.push(s); sandbox.open = id => opened.push(id);

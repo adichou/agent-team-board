@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { installBoardActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const appSource = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
@@ -60,6 +61,7 @@ function setupApp({ storage = makeStorage() } = {}) {
     fetch: async () => ({ ok: true, json: async () => ({}) }),
   };
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(appSource.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
@@ -88,6 +90,7 @@ function setupOncall({ storage = makeStorage(), board } = {}) {
     fetch: async () => ({ ok: true, json: async () => board }),
   };
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(oncallSource, sandbox, { filename: 'oncall.js' });
   return { sandbox, document, storage };
 }
@@ -161,13 +164,17 @@ t('T5 排序控件契约：#reqSort 五选项默认最新更新；change 绑定�
     ['created-desc', '最新创建'], ['created-asc', '最早创建'], ['id-asc', '单号'],
   ]) assert.ok(html.includes(`value="${key}"`) && html.includes(`>${label}<`), `应有选项 ${label}`);
   assert.match(appSource, /\$\('#reqSort'\)[\s\S]{0,300}?addEventListener\('change'/, '应绑定 change 重排');
-  assert.match(appSource, /localStorage\.setItem\(REQ_SORT_STORAGE_KEY/, '切换排序应记忆 localStorage');
-  assert.match(appSource, /atb\.req\.sort/, '排序存储键为 atb.req.sort');
-  // 功能：非法存储值回退默认
+  // 记忆落点随 View–Action 迁移收敛于 action（View 切换经 setReqSort 委托）
+  const boardActionSource = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'board.mjs'), 'utf8');
+  assert.match(boardActionSource, /localStorage\.setItem\(REQ_SORT_STORAGE_KEY/, '切换排序应记忆 localStorage（action 直连）');
+  assert.match(boardActionSource, /atb\.req\.sort/, '排序存储键为 atb.req.sort');
+  // 功能：非法存储值回退默认（恢复发生在 boot 首行，沙箱显式走同一恢复口）
   const bad = setupApp({ storage: makeStorage({ 'atb.req.sort': 'bogus' }) });
+  bad.run('state.reqSort = loadReqSort()'); // 与 boot() 首行同口径
   assert.equal(bad.state.reqSort, 'updated-desc', '非法存储值回退默认档');
   // 功能：合法存储值生效于状态容器（记忆键随请求下发的契约由 action 口径覆盖：web-actions/board-sort.mjs）
   const h = setupApp({ storage: makeStorage({ 'atb.req.sort': 'id-asc' }) });
+  h.run('state.reqSort = loadReqSort()');
   assert.equal(h.state.reqSort, 'id-asc', '存储值合法时生效');
 });
 

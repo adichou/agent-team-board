@@ -11,16 +11,8 @@ const ACTION_LABEL = { accepted: '接受', done: '确认完成', 'in-progress': 
 // in-progress 且 agentCompletedAt（Agent 已上报）归 confirming，其余 in-progress 归 developing；
 // 状态机为 submitted → accepted → planned → in-progress → done，列只是分组视图。
 // 档位派生 / 筛选业务随 View–Action 迁入 actions/board.mjs（REQ-20261007-001：fetchBoard 拉取 +
-// laneOf/filterBoardItems/laneCounts/setReqFilter 筛选，行为覆盖见 web-actions/board-filter.mjs）；
-// 以下为桥未就绪时的同口径降级实现（新前端 + 旧常驻服务进程不识别 .mjs MIME 的边缘态），
-// 仅保证看板列表照常渲染与筛选，桥就绪后一律委托 action。
-const FALLBACK_LANES = ['submitted', 'accepted', 'planned', 'developing', 'confirming', 'done'];
-const FALLBACK_LANE_LABEL = { submitted: '待接受', accepted: '已接受', planned: '已计划', developing: '开发中', confirming: '待测试', done: '已完成' };
-const FALLBACK_REQ_FILTERS = FALLBACK_LANES.map((lane) => ({ key: lane, label: FALLBACK_LANE_LABEL[lane] }));
-function fallbackLaneOf(it) {
-  if (it.status === 'in-progress') return it.agentCompletedAt ? 'confirming' : 'developing';
-  return it.status;
-}
+// laneOf/filterBoardItems/laneCounts/setReqFilter 筛选，行为覆盖见 web-actions/board-filter.mjs），
+// View 一律委托 action，不做降级。
 function boardActions() {
   return window.ATBActions?.board || null;
 }
@@ -34,13 +26,10 @@ function itemsActions() {
 function holdsActions() {
   return window.ATBActions?.holds || null;
 }
-// 任务模块域 action 访问口（批量开发 / 批量完善收敛与建轮 / 暂停 / 终止，契约见
-// actions/batch.mjs 与 actions/refine.mjs）；桥未就绪走原实现降级（web-actions/batch-flow.mjs 覆盖）。
-function batchActions() {
-  return window.ATBActions?.batch || null;
-}
-function refineActions() {
-  return window.ATBActions?.refine || null;
+// 任务模块域 action 访问口（批量开发轮 / 批量完善轮收敛与建轮 / 暂停 / 终止，AI 总结 /
+// 翻译子面板收敛，契约见 actions/tasks.mjs）；桥未就绪走原实现降级（web-actions/batch-flow.mjs 覆盖）。
+function tasksActions() {
+  return window.ATBActions?.tasks || null;
 }
 // 挂起确认域 action 访问口（清单收敛 / 详情 / 核验触发与任务态 / 保留挂起 / 草稿作答 /
 // 确认继续 / 差异 / 原因归类，契约见 actions/confirms.mjs）；桥未就绪走原实现降级
@@ -57,12 +46,11 @@ function settingsActions() {
 function gitActions() {
   return window.ATBActions?.git || null;
 }
-// 发布域 action 访问口（发布文档 AI 总结 / 翻译收敛，契约见 actions/release.mjs）。
+// 发布域 action 访问口（发布运行账本 / 版本计划通道，契约见 actions/release.mjs）。
 function releaseActions() {
   return window.ATBActions?.release || null;
 }
-// 任务模块收敛回调组件（契约见 actions/batch.mjs / refine.mjs / release.mjs）：
-// 面板渲染全经回调，action 不组装 DOM。
+// 任务模块收敛回调组件（契约见 actions/tasks.mjs）：面板渲染全经回调，action 不组装 DOM。
 function taskComponents() {
   return { state, renderBatchDrawer };
 }
@@ -93,12 +81,10 @@ function batchComponents() {
   };
 }
 function laneOf(it) {
-  const b = boardActions();
-  return b ? b.laneOf(it) : fallbackLaneOf(it);
+  return boardActions().laneOf(it);
 }
 function reqFilters() {
-  const b = boardActions();
-  return b ? b.REQ_FILTERS : FALLBACK_REQ_FILTERS;
+  return boardActions().REQ_FILTERS;
 }
 // REQ-20260907-004：上报未确认（待测试）角标。agentCompletedAt 在人工确认完成后保留
 // （上报事实记录，仅人工驳回 done→in-progress 时清空），已完成界面不再渲染该角标与上报提示。
@@ -115,52 +101,29 @@ const LANE_HINT = {
 // BUG-20260907-016（归属 REQ-20260907-006）：恢复 REQ-20260907-004 第四行状态筛选条，
 // 但去掉「全部」档——用户原意是去掉名为「全部」的过滤条件，而非整条移除筛选条。
 // 六档即 LANES 派生分类（待接受/已接受/已计划/开发中/待测试/已完成），默认选中第一档「待接受」。
-// REQ_FILTERS 定义在 actions/board.mjs（View 经 reqFilters() 委托获取，降级见文件头）。
+// REQ_FILTERS 定义在 actions/board.mjs（View 经 reqFilters() 委托获取）。
 // REQ-20260908-002：所有列表提供排序——需求视图五档列表共用一组排序键；
 // 排序下沉服务端：/api/board?sort=<key> 返回已排序列表，前端仅保留键枚举（下拉选项）与偏好记忆。
 // 「已完成」档默认（未搜索时）仅显示最新 REQ_DONE_LIST_LIMIT 项，更早条目用搜索获取
 // （/api/search 覆盖全量条目，截断不影响可检索性）。
-// 排序键枚举随 View–Action 迁入 actions/board.mjs（REQ_FILTERS 同源单一事实源）；
-// 以下为桥未就绪时的同口径降级枚举，桥就绪后经 reqSorts()/reqSortDefault()/isReqSortKey() 委托。
-const FALLBACK_REQ_SORTS = [
-  ['updated-desc', '最新更新'],
-  ['updated-asc', '最早更新'],
-  ['created-desc', '最新创建'],
-  ['created-asc', '最早创建'],
-  ['id-asc', '单号'],
-];
-const FALLBACK_REQ_SORT_DEFAULT = 'updated-desc';
+// 排序键枚举随 View–Action 迁入 actions/board.mjs（REQ_FILTERS 同源单一事实源），
+// 一律经 reqSorts()/reqSortDefault()/isReqSortKey() 委托 action，不做降级。
 const REQ_DONE_LIST_LIMIT = 100;
-const REQ_SORT_STORAGE_KEY = 'atb.req.sort';
 function reqSorts() {
-  const b = boardActions();
-  return b ? b.REQ_SORTS : FALLBACK_REQ_SORTS;
+  return boardActions().REQ_SORTS;
 }
 function reqSortDefault() {
-  const b = boardActions();
-  return b ? b.REQ_SORT_DEFAULT : FALLBACK_REQ_SORT_DEFAULT;
+  return boardActions().REQ_SORT_DEFAULT;
 }
 function isReqSortKey(v) {
-  const b = boardActions();
-  return b ? b.isReqSortKey(v) : FALLBACK_REQ_SORTS.some(([k]) => k === v);
+  return boardActions().isReqSortKey(v);
 }
 function loadReqSort() {
-  const b = boardActions();
-  if (b) return b.loadReqSort({ state }); // 偏好恢复委托 action
-  try {
-    const v = localStorage.getItem(REQ_SORT_STORAGE_KEY);
-    if (isReqSortKey(v)) return v;
-  } catch { /* localStorage 不可用（隐私模式等）回退默认 */ }
-  return reqSortDefault();
+  return boardActions().loadReqSort({ state }); // 偏好恢复委托 action
 }
 // 切换排序键委托 action（非法值回退默认键 + 偏好记忆由 action 直连 localStorage）。
 function setReqSort(key) {
-  const b = boardActions();
-  if (b) return b.setReqSort({ state }, key);
-  const k = isReqSortKey(key) ? key : reqSortDefault();
-  state.reqSort = k;
-  try { localStorage.setItem(REQ_SORT_STORAGE_KEY, k); } catch { /* 记忆失败不阻塞排序 */ }
-  return k;
+  return boardActions().setReqSort({ state }, key);
 }
 // REQ-20260907-005：上报未确认（待测试）角标。agentCompletedAt 在人工确认完成后保留
 // （上报事实记录，仅人工驳回 done→in-progress 时清空），已完成界面不再渲染该角标与上报提示。
@@ -368,7 +331,7 @@ const state = {
   projectsState: 'loading',
   view: 'status', // status | oncall | runs | files | settings（REQ-20260907-004 五模块）
   reqFilter: 'submitted', // 需求状态筛选档（BUG-20260907-016：五档无「全部」，默认第一档「待接受」）
-  reqSort: loadReqSort(), // REQ-20260908-002：列表排序键（localStorage 记忆，非法值回退默认）
+  reqSort: null, // REQ-20260908-002：列表排序键（boot 等桥就绪后经 action 恢复 localStorage 记忆）
   listSig: '',   // 列表内容签名（增量渲染，替代原看板列签名）
   search: { q: '', seq: 0, res: null, resQ: '', timer: null, loading: false, error: null }, // 模块搜索（REQ-20260906-015 起；REQ-20260907-004 移至第三行随模块解释；REQ-20260910-009 增 resQ 结果对应词与 error 持久失败态）
   banner: { initialized: false, layers: [], entriesByPath: {}, activeFile: null, refreshing: false }, // 文件横幅层栈（REQ-20260906-007）
@@ -2021,39 +1984,16 @@ function detectNewItem(b) {
 async function poll() {
   const project = state.project;
   try {
-    let b;
-    const board = boardActions();
-    if (board) {
-      // 拉取委托 action（fetchBoard）：连接标记 / 签名比对（generatedAt 除外）/ 渲染回调由 action 驱动
-      const result = await board.fetchBoard({
-        state,
-        pollState: $('#pollState'),
-        renderBoard,
-        onNewItem: detectNewItem,
-        refreshDrawer,
-      });
-      if (result.offline || result.stale) return;
-      b = result.board;
-    } else {
-      // 桥未就绪：同口径降级拉取（保证边缘态看板照常刷新）
-      b = await api(`/api/board?sort=${encodeURIComponent(state.reqSort)}`);
-      if (state.project !== project) return;
-      $('#pollState').textContent = '●';
-      $('#pollState').title = '实时连接：每 2 秒自动刷新';
-      $('#pollState').classList.remove('off');
-      // generatedAt 每次响应都变，须排除后再比较，否则每 2 秒全量重渲染，
-      // 点击/拖拽会因节点被替换而随机失效
-      const j = JSON.stringify(b, (k, v) => (k === 'generatedAt' ? undefined : v));
-      if (j !== state.boardJson) {
-        state.board = b;
-        state.boardJson = j;
-        detectNewItem(b); // REQ-20260908-017：只登记基线；新单不自动跳转、不弹「已定位」提示，列表由下方渲染刷新
-        renderBoard();
-        if (state.drawer.id) {
-          refreshDrawer();
-        }
-      }
-    }
+    // 拉取委托 action（fetchBoard）：连接标记 / 签名比对（generatedAt 除外）/ 渲染回调由 action 驱动
+    const result = await boardActions().fetchBoard({
+      state,
+      pollState: $('#pollState'),
+      renderBoard,
+      onNewItem: detectNewItem,
+      refreshDrawer,
+    });
+    if (result.offline || result.stale) return;
+    const b = result.board;
     // 批量开发抽屉随主轮询刷新（签名无变化不重渲染）
     if (state.batch.open && state.batch.mode === 'summary') await refreshSummary(); // REQ-20260921-008：AI 总结面板
     if (state.batch.open && state.batch.mode === 'translate') await refreshTranslate(); // REQ-20260921-012：AI 翻译面板
@@ -2089,8 +2029,7 @@ async function poll() {
 // BUG-20260907-016：第四行状态筛选条恢复为五档（无「全部」），列表按当前档过滤，
 // 与第三行搜索叠加（REQ-20260907-006 曾整条移除，本 Bug 修正为仅去掉「全部」档）
 function applyReqFilter(items) {
-  const b = boardActions();
-  return b ? b.filterBoardItems({ state }, items) : items.filter((it) => fallbackLaneOf(it) === state.reqFilter);
+  return boardActions().filterBoardItems({ state }, items);
 }
 
 // REQ-20260908-002：可见条目管线 = 档位过滤 → 搜索过滤 → 已完成档默认截断。
@@ -2108,10 +2047,8 @@ function renderFilterBar() {
   const bar = $('#filterBar');
   if (!bar) return;
   const items = state.board?.items || [];
-  const b = boardActions();
-  // chips 数据由 action 提供（key/label/count/active）；降级时按 View 常量同口径计数
-  const chips = b ? b.laneCounts({ state }, items)
-    : reqFilters().map(({ key, label }) => ({ key, label, count: items.filter((it) => fallbackLaneOf(it) === key).length }));
+  // chips 数据由 action 提供（key/label/count/active）
+  const chips = boardActions().laneCounts({ state }, items);
   bar.innerHTML = chips.map(({ key, label, count }) =>
     `<button type="button" class="filter-chip${state.reqFilter === key ? ' active' : ''}" data-filter="${key}">${label} <span class="filter-count">${count}</span></button>`).join('');
 }
@@ -6604,7 +6541,7 @@ async function refreshBatch() {
     }
     // 批量开发（develop；旧 'zcode' 入口已归一；REQ-20260911-010：'commit' 面板已回退）
     state.batch.mode = 'develop';
-    const b = batchActions();
+    const b = tasksActions();
     if (b) {
       // 委托 action：当前轮收敛（签名变化才重绘）；确认区随轮询刷新（独立于批次签名）
       await b.refreshBatchData(taskComponents());
@@ -7608,7 +7545,7 @@ function renderZcodeBatchPanel() {
 // REQ-20260908-026：记录固定展示最近 2 次（服务端带 recordsTotal 与 attempt），分页加载已随上限移除
 async function refreshRefine() {
   try {
-    const rf = refineActions();
+    const rf = tasksActions();
     if (rf) {
       await rf.refreshRefineData(taskComponents()); // 当前轮 + 候选拼装收敛（签名变化才重绘）
       await refreshConfirms(); // REQ-20260914-001：挂起确认区随轮询刷新（独立签名）
@@ -7771,7 +7708,7 @@ function renderRefinePanel() {
 // 签名剪枝：进度 / 状态无变化不重渲染；失败保留上次数据并 toast（下一轮自动重试）。
 async function refreshSummary() {
   try {
-    const rl = releaseActions();
+    const rl = tasksActions();
     if (rl) {
       await rl.refreshDocsSummaryData(taskComponents()); // 收敛 + 签名变化才重绘（仅总结子面板）
       return;
@@ -7844,7 +7781,7 @@ function renderSummaryPanel() {
 // 求值）。签名剪枝：进度 / 状态无变化不重渲染；失败保留上次数据并 toast（下一轮自动重试）。
 async function refreshTranslate() {
   try {
-    const rl = releaseActions();
+    const rl = tasksActions();
     if (rl) {
       await rl.refreshDocsTranslateData(taskComponents()); // 收敛 + 签名变化才重绘（仅翻译子面板）
       return;
@@ -7942,7 +7879,7 @@ async function createRefineBatchAndCopy(opts = {}) {
   // （面板打开时由轮询吸收新任务），复制失败指引指向任务页「提示词」页签
   const fromLane = opts.fromLane === true;
   try {
-    const rf = refineActions();
+    const rf = tasksActions();
     const res = rf
       ? await rf.createRefineBatchFlow({ state }) // 建轮委托 action（幂等返回与复制归 View）
       : await api('/api/refine/create', {
@@ -7970,7 +7907,7 @@ async function toggleRefinePause() {
   const b = state.refine.data?.batch;
   if (!b) return;
   try {
-    const rf = refineActions();
+    const rf = tasksActions();
     if (rf) await rf.pauseRefineFlow({ state }, !b.pauseRequested);
     else {
       await api('/api/refine/pause', {
@@ -7999,7 +7936,7 @@ async function abortRefineTask() {
   });
   if (!ok) return;
   try {
-    const rf = refineActions();
+    const rf = tasksActions();
     const r = rf
       ? await rf.abortRefineFlow({ state }) // 终止委托 action（确认框归 View）
       : await api('/api/refine/abort', {
@@ -8027,7 +7964,7 @@ async function abortDevTask() {
   });
   if (!ok) return;
   try {
-    const b2 = batchActions();
+    const b2 = tasksActions();
     const r = b2
       ? await b2.abortBatchFlow({ state }) // 终止委托 action（确认框归 View）
       : await api('/api/batch/abort', {
@@ -8394,7 +8331,7 @@ async function createBatchAndCopy(opts = {}) {
   const fromLane = opts.fromLane === true;
   const ids = (opts.ids && opts.ids.length) ? [...opts.ids] : null;
   try {
-    const b2 = batchActions();
+    const b2 = tasksActions();
     // 建轮请求归 action（缺省即已计划队列全量候选）；复制提示词 / toast / 面板刷新归 View
     const res = b2
       ? await b2.createBatchFlow({ state }, ids)
@@ -8442,7 +8379,7 @@ async function toggleBatchPause() {
   const b = state.batchData?.batch;
   if (!b) return;
   try {
-    const b2 = batchActions();
+    const b2 = tasksActions();
     if (b2) await b2.pauseBatchFlow({ state }, !b.pauseRequested);
     else {
       await api('/api/batch/pause', {
@@ -8764,8 +8701,7 @@ $('#filterBar')?.addEventListener('click', (e) => {
   const chip = e.target.closest?.('.filter-chip');
   if (!chip) return;
   // 切档委托 action（setReqFilter：非法档位拒绝）；渲染与快照仍归 View
-  const b = boardActions();
-  const lane = b ? b.setReqFilter({ state }, chip.dataset.filter) : chip.dataset.filter;
+  const lane = boardActions().setReqFilter({ state }, chip.dataset.filter);
   if (!lane) return;
   state.reqFilter = lane;
   renderBoard(); // 签名含 reqFilter，切档即时重绘列表与 chips 选中态
@@ -9302,6 +9238,7 @@ function bindSettingsView(view) {
 /* ---------- 启动 ---------- */
 
 async function boot() {
+  state.reqSort = loadReqSort(); // 排序偏好恢复委托 action（桥已就绪；REQ-20260908-002）
   // 项目定位：URL 深链（/board 带入的会话项目）> 上次选择 > 服务端默认项目
   const urlParams = new URLSearchParams(location.search);
   const fromUrl = urlParams.get('project');
@@ -9378,26 +9315,14 @@ window.addEventListener('atb:goto-view', (e) => {
   if (e.detail && e.detail.product) window.ATBRelease?.showProduct?.();
 });
 
-/* ---------- 启动时序与 action 桥兜底（REQ-20261007-001） ---------- */
+/* ---------- 启动时序（REQ-20261007-001 起看板域无条件委托桥） ---------- */
 
 // actions/*.mjs 经 index.html 的 type=module 桥（actions/bridge.mjs）挂载 window.ATBActions；
-// module 桥是 deferred，晚于本 classic 脚本执行。boot 不等桥、立即启动：看板轮询与既有
-// 界面不依赖桥；首轮注册表重拉在桥未就绪时降级空过（projectActions() 返回 null），选择器
-// 保持 loading 占位。桥挂载完成派发 atb:actions-ready，此处补拉注册表并按 boot 同一口径
-// 补齐默认项目定位（无 URL 深链 / 上次选择时取服务端默认）。
-// 桥不可用属边缘部署态（新前端 + 旧常驻服务进程不识别 .mjs MIME）：项目管理操作经
-// projectActions() 守卫降级 no-op，其余界面照常可用；服务重启（atb serve）即自愈。
-boot();
-if (!window.ATBActions) {
-  window.addEventListener('atb:actions-ready', async () => {
-    const h = await refreshHealth();
-    if (!state.project && h?.defaultProject) {
-      state.project = h.defaultProject;
-      localStorage.setItem('atb.project', state.project);
-      renderProjectSel(); // 补齐定位后按默认项目重绘选择器
-    }
-  }, { once: true });
-}
+// module 桥是 deferred，晚于本 classic 脚本执行，而看板域已无条件委托 action（View 无降级实现），
+// boot 必须等桥挂载完成（atb:actions-ready）再启动。桥不可用属边缘部署态（新前端 + 旧常驻
+// 服务进程不识别 .mjs MIME）：重跑 bin/atb serve 自动重启过旧服务、刷新页面即自愈。
+if (window.ATBActions) boot();
+else window.addEventListener('atb:actions-ready', boot, { once: true });
 
 // REQ-20260907-008：讨论模块头部新建按钮删除后，window.ATBApp.openNewModal 接缝无消费者，已移除；
 // 新建（需求/Bug/讨论单）统一由顶栏「＋ 新建」openModal 承接。

@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { installBoardActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const webRoot = path.join(pluginRoot, 'scripts', 'web');
@@ -161,6 +162,7 @@ function setup({ search = '' } = {}) {
   };
   sandbox.window = sandbox; // banner.js 挂 window.ATBBanner；app.js 读 window.*（含可选链）
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(bannerJs, sandbox, { filename: 'banner.js' });
   vm.runInContext(app, sandbox, { filename: 'app.js' }); // 模块求值即触发 boot()
   const run = (code) => vm.runInContext(code, sandbox);
@@ -252,6 +254,7 @@ t('H7 页签失效回落：隐藏态 disc 页签无效，激活 / 恢复 tab=dis
   const src = `${hiddenConst[0]}\n${consts[0]}\n${fnSrc(app, 'drawerDocTabs')}\n${fnSrc(app, 'drawerTabValid')}\n__r = [drawerTabValid('disc', { docs: [] }), drawerTabValid('info', {}), drawerTabValid('README.md', { docs: ['README.md'] })];`;
   const sandbox = { __r: null };
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(src, sandbox);
   assert.deepEqual([...sandbox.__r], [false, true, true], 'disc 无效；info 与存在文档页签仍有效');
 });

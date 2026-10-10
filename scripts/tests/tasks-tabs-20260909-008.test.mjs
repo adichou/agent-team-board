@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { installBoardActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
@@ -53,6 +54,7 @@ function setupUI() {
     fetch: async (url, opts) => { requests.push({ url: String(url), opts }); return { ok: true, json: async () => ({}) }; },
   };
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(js.split('\nboot();')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
@@ -244,6 +246,7 @@ function runActivate(scope, pane) {
     __pane: pane,
   };
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(src, sandbox);
   return { tabs, panes, state, requests };
 }

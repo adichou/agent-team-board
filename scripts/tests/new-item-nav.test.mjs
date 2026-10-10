@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { installBoardActions } from './view-board-actions.mjs';
 
 const source = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
 const cases = [];
@@ -56,6 +57,7 @@ function setup() {
     fetch: async (url, opts) => { requests.push({ url, opts }); return { ok: true, json: async () => ({}) }; },
   };
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
@@ -200,7 +202,7 @@ t('N8 静态契约：poll 接线 detectNewItem 仅登记基线不导航；submit
     return source.slice(start, end + 2);
   };
   const pollBlock = topFn('async function poll()');
-  assert.match(pollBlock, /detectNewItem\(/, 'poll 内应调用 detectNewItem（基线登记保留）');
+  assert.match(pollBlock, /onNewItem: detectNewItem/, 'poll 接线 onNewItem 基线登记（仅登记不导航，登记时机由 action 驱动）');
   assert.doesNotMatch(pollBlock, /openDrawer\(/, 'poll 不得再调用 openDrawer（REQ-20260908-017）');
   assert.doesNotMatch(source, /已定位新建条目/, '「已定位新建条目」提示应整体移除');
   const submitBlock = topFn('async function submitNew');

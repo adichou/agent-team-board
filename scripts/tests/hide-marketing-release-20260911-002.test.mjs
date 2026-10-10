@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { installBoardActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const webRoot = path.join(pluginRoot, 'scripts', 'web');
@@ -198,6 +199,7 @@ function setup({ search = '', snapshot = null } = {}) {
     },
   };
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(app, sandbox, { filename: 'app.js' }); // 模块求值即触发 boot()
   const run = (code) => vm.runInContext(code, sandbox);
   sandbox.__notice = (message) => notices.push({ message });

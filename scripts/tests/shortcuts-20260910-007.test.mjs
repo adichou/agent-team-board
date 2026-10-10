@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { installBoardActions } from './view-board-actions.mjs';
 
 const webRoot = new URL('../web/', import.meta.url);
 const app = fs.readFileSync(new URL('app.js', webRoot), 'utf8');
@@ -119,6 +120,7 @@ function setup({ board = defaultBoard() } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(bannerJs, sandbox, { filename: 'banner.js' });
   vm.runInContext(app, sandbox, { filename: 'app.js' }); // 模块求值即 boot()
   const run = (code) => vm.runInContext(code, sandbox);

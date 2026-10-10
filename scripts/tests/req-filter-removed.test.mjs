@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installBoardActions } from './view-board-actions.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
@@ -56,6 +57,7 @@ function setup() {
     fetch: async () => ({ ok: true, json: async () => ({}) }),
   };
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(js.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
@@ -139,9 +141,9 @@ t('T4 行为：零结果空态文案恢复区分筛选与搜索', () => {
 });
 
 t('T5 行不再渲染档位状态 chip（BUG-20260909-004）；讨论模块筛选不受影响', () => {
-  // LANE_LABEL 定义随 View–Action 迁移移入 actions/board.mjs（app.js 保留同口径降级标签）
+  // LANE_LABEL 定义随 View–Action 迁移收敛于 actions/board.mjs（View 降级标签已删除，无第二事实源）
   assert.match(boardJs, /export const LANE_LABEL = \{[\s\S]*?confirming: '待测试'[\s\S]*?\}/, '派生分类标签应保留（筛选条与悬停提示仍用）');
-  assert.match(js, /confirming: '待测试'/, '降级标签同口径保留（桥缺失边缘态）');
+  assert.doesNotMatch(js, /confirming: '待测试'/, 'View 不再保留降级标签（桥必经，标签唯一事实源在 action）');
   const h = setup();
   h.state.board = { initialized: true, items: sample() };
   h.sandbox.testItem = item('R1', 'in-progress', { agentCompletedAt: '2026-09-06T08:00:00.000Z' });

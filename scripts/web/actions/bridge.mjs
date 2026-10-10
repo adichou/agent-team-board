@@ -6,12 +6,11 @@ import * as project from './project.mjs';
 import * as board from './board.mjs';
 import * as items from './items.mjs';
 import * as holds from './holds.mjs';
-import * as batch from './batch.mjs';
-import * as refine from './refine.mjs';
+import * as tasks from './tasks.mjs';
 import * as confirms from './confirms.mjs';
 import * as settings from './settings.mjs';
 import * as git from './git.mjs';
 import * as release from './release.mjs';
 
-window.ATBActions = { project, board, items, holds, batch, refine, confirms, settings, git, release };
+window.ATBActions = { project, board, items, holds, tasks, confirms, settings, git, release };
 window.dispatchEvent(new Event('atb:actions-ready'));

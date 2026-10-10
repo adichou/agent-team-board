@@ -157,7 +157,7 @@ t('R5 前端无「待对齐」档与「对齐」按钮（REQ-20260907-004 布局
     /export const REQ_FILTERS = LANES\.map/,
     '需求状态筛选条应恢复且由五档 LANES 派生（BUG-20260907-016；View–Action 迁移后定义在 action 层）',
   );
-  assert.match(js, /confirming: '待测试'/, 'lane 派生标签保留（行状态展示用）');
+  assert.doesNotMatch(js, /confirming: '待测试'/, 'View 不再保留降级标签（标签唯一事实源在 action 层）');
   assert.match(css, /\.req-split\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/, '需求工作区应为列表双栏网格');
 });
 

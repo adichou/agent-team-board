@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { installBoardActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
@@ -46,11 +47,12 @@ function setupUI() {
   const document = element();
   document.createElement = element;
   document.querySelector = (selector) => { if (!document.nodes.has(selector)) document.nodes.set(selector, element()); return document.nodes.get(selector); };
-  const sandbox = { document, URLSearchParams, console, setTimeout: () => 0, clearTimeout() {},
+  const sandbox = { document, URLSearchParams, console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0,
     location: { pathname: '/', search: '' }, history: { replaceState() {} }, localStorage: { setItem() {}, getItem: () => null, removeItem() {} },
     window: { addEventListener() {}, matchMedia: () => ({ matches: true }) },
     fetch: async () => ({ ok: true, json: async () => ({}) }) };
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(js.split('\nboot();')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
@@ -248,6 +250,7 @@ t('H7 探测失败：显示检测失败说明 + 「重新检测」链接 + 手�
     const state = { project: '/p', workspaceApps: { zcode: undefined, codex: undefined, loaded: false, probing: false, failed: true } };
     const sandbox = { state, api: apiImpl, renderBatchDrawer: () => { renders.n++; } };
     vm.createContext(sandbox);
+    if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
     return sandbox;
   };
   const call = (sandbox, force) => vm.runInContext(`(async () => { ${src}\n await refreshWorkspaceApps(${force ? 'true' : ''}); })();`, sandbox);
@@ -342,6 +345,7 @@ t('H12 refreshWorkspaceApps：探测中置 probing；成功置 loaded 并重渲�
     const state = { project: '/p', workspaceApps: { zcode: undefined, codex: undefined, loaded: false, probing: false, failed: false } };
     const sandbox = { state, api: apiImpl, renderBatchDrawer: () => { renders.n++; } };
     vm.createContext(sandbox);
+    if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
     return { sandbox, renders, state };
   };
   // 成功：loaded + probing 复位 + 恰好一次重渲染（正在检测 → 链接）
@@ -432,6 +436,7 @@ function bindHeader(linkSpecs, { project, apps }) {
     openDrawer: () => {},
   };
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(`let sessionEntryBusy = false;\n${src}\nbindBatchDrawer();`, sandbox);
   const clicks = {};
   linkSpecs.forEach((s, i) => {

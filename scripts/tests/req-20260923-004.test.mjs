@@ -17,6 +17,7 @@ import vm from 'node:vm';
 import * as core from '../lib/core.mjs';
 import * as gitFlow from '../lib/git-flow.mjs';
 import { validateCommitSubject } from '../lib/commit-store.mjs';
+import { installBoardActions } from './view-board-actions.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = path.join(PLUGIN_ROOT, 'scripts', 'server.mjs');
@@ -272,6 +273,7 @@ function uiSetup() {
     fetch: async (url, opts) => { requests.push({ url, opts }); return { ok: true, json: async () => ({}) }; },
   };
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(APP_JS.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');

@@ -54,7 +54,7 @@ async function seedAcceptedCandidate(items, state, index) {
 async function devBatchLifecycle() {
   const environment = await bootBoardActionEnvironment();
   try {
-    const batch = environment.exports.batch;
+    const batch = environment.exports.tasks;
     const items = environment.exports.items;
     const components = createTaskComponents();
 
@@ -108,7 +108,7 @@ async function devBatchLifecycle() {
 async function refineBatchLifecycle() {
   const environment = await bootBoardActionEnvironment();
   try {
-    const refine = environment.exports.refine;
+    const refine = environment.exports.tasks;
     const items = environment.exports.items;
     const components = createTaskComponents();
 
@@ -152,7 +152,7 @@ async function refineBatchLifecycle() {
 async function docsConverge() {
   const environment = await bootBoardActionEnvironment();
   try {
-    const release = environment.exports.release;
+    const release = environment.exports.tasks;
     const components = createTaskComponents();
 
     let r = await release.refreshDocsSummaryData(components);

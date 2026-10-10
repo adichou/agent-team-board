@@ -570,8 +570,8 @@ t('D12 UI 静态断言：设置页 Git 工作流分区 + 待测试条目已提�
   // REQ-20260920-002：主操作与反馈改为切换导向表达（接口与按需创建 + 切损能力不变）
   assert.match(app, /切换至 dev 分支/, '主按钮应为切换导向文案');
   assert.match(app, /正在切换至 dev 分支…/, '应有切换执行中反馈文案');
-  // 待测试（in-progress 已上报）条目同样展示已提交徽标
-  assert.match(app, /agentCompletedAt \? .*(commitBadge|已提交)|commitBadge[^\n]*agentCompletedAt/s, '徽标条件应覆盖待测试条目');
+  // 待测试（in-progress 已上报）条目同样展示已提交徽标（条件在 commitBadgeHtml 内）
+  assert.match(app, /it\.status === 'in-progress' && it\.agentCompletedAt/, '徽标条件应覆盖待测试条目');
   const badgeFn = app.slice(app.indexOf('function commitBadgeHtml'), app.indexOf('function commitStatusDetailHtml'));
   assert.match(badgeFn, /agentCompletedAt/, 'commitBadgeHtml 应放行待测试条目');
 

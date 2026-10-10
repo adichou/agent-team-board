@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installBoardActions } from './view-board-actions.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
@@ -66,6 +67,7 @@ function setup() {
     fetch: async (url, opts) => { requests.push({ url, opts }); return { ok: true, json: async () => ({}) }; },
   };
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
@@ -104,7 +106,7 @@ t('T1 LANES 契约：六列顺序含 planned 与 confirming（REQ-20260908-010 /
     assert.doesNotMatch(labelDef(source, block), /待确认/, '状态/分栏标签不得残留「待确认」文案');
   }
   assert.doesNotMatch(labelDef(boardSource, /export const LANE_LABEL = \{[\s\S]*?\};/), /待确认/, '分栏标签不得残留「待确认」文案');
-  assert.match(source, /developing: '开发中'/, 'developing 列标签应为「开发中」');
+  assert.match(boardSource, /developing: '开发中'/, 'developing 列标签应为「开发中」（标签唯一事实源在 actions/board.mjs）');
   assert.match(source, /'in-progress': '开发中'/, 'STATE_LABEL 状态机文案不变（in-progress 仍为开发中）');
   assert.doesNotMatch(source, /pending-alignment/, '不得引入已回退的待对齐分类');
 });

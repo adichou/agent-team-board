@@ -76,13 +76,12 @@ t('T3 配色契约不回归：在线 .poll 绿 var(--done)、离线 .poll.off �
   assert.match(rule('.poll.off'), /color:\s*var\(--muted\)/, '「○」应为灰色');
 });
 
-t('T4 JS 行为不变：仍按 #pollState 更新 ●/○、title 与 off class，无位置相关改动', () => {
-  assert.match(js, /pollState'\)\.textContent = '●'/, '在线仅保留圆点图标');
-  assert.match(js, /pollState'\)\.textContent = '○'/, '离线仅保留空心圆图标');
-  assert.match(js, /pollState'\)\.classList\.remove\('off'\)/, '在线应移除 off');
-  assert.match(js, /pollState'\)\.classList\.add\('off'\)/, '离线应加 off');
-  assert.match(js, /pollState'\)\.title = '实时连接：每 2 秒自动刷新'/, '在线 title 提示保留');
-  assert.match(js, /pollState'\)\.title = '服务离线：数据停止刷新'/, '离线 title 提示保留');
+t('T4 JS 行为不变：连接标记统一由 action markConnection 按 #pollState 更新 ●/○、title 与 off class', () => {
+  const boardJs = fs.readFileSync(path.join(webRoot, 'actions', 'board.mjs'), 'utf8');
+  assert.match(boardJs, /el\.textContent = online \? '●' : '○'/, '在线仅保留圆点图标，离线空心圆');
+  assert.match(boardJs, /el\.classList\.toggle\('off', !online\)/, 'off class 随在线状态切换');
+  assert.match(boardJs, /el\.title = online \? '实时连接：每 2 秒自动刷新' : '服务离线：数据停止刷新'/, '在线/离线 title 提示保留');
+  assert.doesNotMatch(js, /pollState'\)\.textContent = '●'/, 'View 不再直写在线连接标记（连接/离线标记由 action 驱动，View 仅保留轮询异常的离线兜底）');
 });
 
 let failed = 0;

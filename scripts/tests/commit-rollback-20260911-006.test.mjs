@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import * as core from '../lib/core.mjs';
 import * as taskSettings from '../lib/task-settings.mjs';
 import * as commitStore from '../lib/commit-store.mjs';
+import { installBoardActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ATB = path.join(pluginRoot, 'scripts', 'atb.mjs');
@@ -231,6 +232,7 @@ function setupUi() {
   };
   sandbox.__posted = posted;
   vm.createContext(sandbox);
+  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(APP_JS.split('/* ---------- 启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');

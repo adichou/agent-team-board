@@ -12,6 +12,7 @@ const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'w
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
 const js = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const boardJs = fs.readFileSync(path.join(webRoot, 'actions', 'board.mjs'), 'utf8');
 
 // 压平：去注释、压缩空白，便于对声明做正则断言
 const flat = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
@@ -100,8 +101,8 @@ t('T9 抽屉/弹窗宽度带 vw 上限', () => {
 t('T10 连接指示配色：在线绿、离线灰，仅保留图标（REQ-20260903-002 验收反馈）', () => {
   assert.match(rule('.poll'), /color:\s*var\(--done\)/, '「●」应为绿色');
   assert.match(rule('.poll.off'), /color:\s*var\(--muted\)/, '「○」应为灰色');
-  assert.match(js, /pollState'\)\.textContent = '●'/, '在线仅保留圆点图标');
-  assert.match(js, /pollState'\)\.textContent = '○'/, '离线仅保留空心圆图标');
+  assert.match(boardJs, /el\.textContent = online \? '●' : '○'/, '在线仅保留圆点图标（连接标记由 action markConnection 驱动）');
+  assert.match(boardJs, /title = online \? '实时连接：每 2 秒自动刷新' : '服务离线：数据停止刷新'/, '说明放 title 悬停提示');
   assert.doesNotMatch(js, /textContent = '[●○] /, '图标后不得再跟文字（说明放 title 悬停提示）');
 });
 
