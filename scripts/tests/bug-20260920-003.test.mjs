@@ -91,6 +91,8 @@ function setup() {
     toast: (text) => calls.toasts.push(String(text)),
     confirmPanelMsg: (text) => calls.msgs.push(String(text)),
     watchConfirmTask: async () => null,
+    // 委托头降级：VM 片段无 action 桥，工厂返回 null 走原实现
+    confirmsActions: () => null,
   };
   vm.createContext(ctx);
   const start = appSource.indexOf(FRAG_START);

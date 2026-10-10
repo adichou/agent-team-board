@@ -261,6 +261,8 @@ function runRenderFragment(detail) {
     },
     confirmAttrOf: () => null,
     bindConfirmFormActions: () => {},
+    // 委托头降级：VM 片段无 action 桥，工厂返回 null 走原实现
+    confirmsActions: () => null,
   });
   const start = appSource.indexOf('function renderConfirmForm(');
   const end = appSource.indexOf('function bindConfirmFormActions(');

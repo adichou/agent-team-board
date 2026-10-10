@@ -54,7 +54,6 @@ async function prelFromBuildFreezeChain() {
   } });
   const { createBuildVersion, deleteBuildVersion, fetchProductReleasePlan, fetchProductReleaseRun, fetchReleaseState, freezeFromBuild } = environment.exports.release;
   const { initDevBoard } = environment.exports.git;
-  const { createItem } = environment.exports.items;
   const components = createComponents();
   try {
     const state = await environment.exports.release.fetchReleaseState(components);
@@ -62,10 +61,10 @@ async function prelFromBuildFreezeChain() {
 
     const devReady = await environment.exports.git.initDevBoard(components);
     assert.equal(devReady.status, 200, '基线：dev 分支应就绪');
-    const created = await environment.exports.items.createItem(components, {
+    const created = await environment.exports.items.submitNewItem(components, {
       type: 'req', title: '版本计划关联条目', description: '产生真实提交供冻结校验', attachments: [],
     });
-    assert.equal(created.status, 201, '基线创建应返回 201');
+    assert.equal(created.item.status, 'submitted', '基线创建应为待接受');
     const hash = environment.git.log()[0].hash;
     const mainRebuilt = await environment.exports.git.initDevBoard(components);
     assert.equal(mainRebuilt.status, 200, '基线：幂等 init-dev 应补建 main');
@@ -135,7 +134,6 @@ async function prelRunGuards() {
   const environment = await bootBoardActionEnvironment({ seed: (fs) => seedDoneItem(fs, { id: DONE_ID, title: '已完成条目' }) });
   const { createBuildVersion, deleteBuildVersion, fetchProductReleasePlan, fetchProductReleaseRun, fetchReleaseState, freezeFromBuild } = environment.exports.release;
   const { initDevBoard } = environment.exports.git;
-  const { createItem } = environment.exports.items;
   const components = createComponents();
   try {
     const detail = await environment.exports.release.fetchProductReleaseRun(components, 'PREL-20261008-999');

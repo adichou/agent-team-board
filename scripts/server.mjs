@@ -77,6 +77,7 @@ const PORT = Number(process.env.ATB_PORT) || DEFAULT_PORT;
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8', // ES module（web/actions/ 桥与 action 层，浏览器按 JS MIME 执行）
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',

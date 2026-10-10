@@ -123,6 +123,8 @@ function setupPanel(apiImpl) {
     confirmSide: { open: true, busy: false, id: 'BUG-1', seq: 2, detail: null, attr: new Map(), needsReverify: false, opener: null },
     state: { confirms: { detail: new Map() } },
     api: async (url) => { calls.api.push(String(url)); return apiImpl(String(url)); },
+    // 委托头降级：VM 片段无 action 桥，工厂返回 null 走原实现
+    confirmsActions: () => null,
     renderConfirmForm: () => {},
   });
   vm.runInContext(PANEL_FRAG, ctx, { filename: 'app-frag-panel-core.js' });
@@ -172,6 +174,7 @@ t('F1 busy=true 时点底部「关闭」按钮仍调用 closeConfirmPanel', () =
     esc: (s) => String(s ?? ''),
     confirmSide: { open: true, busy: true, id: 'BUG-1', seq: 1, attr: new Map(), needsReverify: false },
     closeConfirmPanel: () => closeCalls.push(1),
+    confirmsActions: () => null,
     confirmKeepAction: async () => {},
     verifyConfirmItem: async () => {},
     confirmDraftAction: async () => {},
@@ -193,6 +196,7 @@ function setupWatch(apiImpl, shouldStop) {
   const ctx = vm.createContext({
     api: async (url) => { calls.api.push(String(url)); return apiImpl(String(url)); },
     setTimeout,
+    confirmsActions: () => null,
   });
   vm.runInContext(WATCH_FRAG, ctx, { filename: 'app-frag-watch.js' });
   return { ctx, calls, run: (code) => vm.runInContext(code, ctx) };
@@ -240,6 +244,7 @@ function actionCtx({ confirmSide, apiImpl, watchImpl }) {
     collectAnalysisAnswers: () => [{ q: 'Q1', text: '按推荐执行' }],
     watchConfirmTask: async (...args) => { calls.watch.push(args); return watchImpl(...args); },
     fetchAndCopyResumePrompt: async () => {},
+    confirmsActions: () => null,
   });
   vm.runInContext(PANEL_FRAG, ctx, { filename: 'app-frag-panel-core.js' });
   vm.runInContext(ACTION_FRAG, ctx, { filename: 'app-frag-action.js' });
@@ -341,6 +346,7 @@ t('B3 旧动作迟到 finally 不复位重开面板上新动作的 busy（面板
     state: { confirms: { detail: new Map(), busyId: null } },
     CSS: { escape: (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, '\\$&') },
     AbortSignal: { timeout: (ms) => ({ aborted: false, __stub: true, __ms: ms }) },
+    confirmsActions: () => null,
     api: async (url, opts) => {
       calls.api.push({ url: String(url), opts });
       if (url.includes('/keep')) return keepGate;

@@ -124,6 +124,35 @@ function setup({
     },
   };
   sandbox.window = sandbox; // banner.js 挂 window.ATBBanner；app.js 读 window.*（含可选链）
+  // View–Action 迁移（REQ-20261007-001）：boot 的注册表重拉委托 project action（ES module）。
+  // 经典 vm 上下文无法加载 ESM——按 action 契约提供最小桩：走沙箱 fetch 桩拉 /api/health，
+  // 收敛注册表状态并驱动回调；状态机行为覆盖见 web-actions/project-manage.mjs
+  // refreshProjectRegistryStateTransitions。
+  sandbox.ATBActions = {
+    project: {
+      refreshProjectRegistry: async (components) => {
+        const { state } = components;
+        state.projectsState = 'loading';
+        components.renderProjectSel?.();
+        components.renderNewProjBanner?.();
+        let health = null;
+        try {
+          const r = await sandbox.fetch('/api/health', {});
+          const j = await r.json();
+          if (!r.ok) throw new Error(j.error || 'health failed');
+          health = j;
+          state.projects = j.projects || [];
+          state.projectsState = state.projects.length ? 'ok' : 'empty';
+          components.renderNewProjBanner?.();
+        } catch {
+          state.projectsState = 'error';
+        }
+        components.renderProjectSel?.();
+        components.renderNewProjBanner?.();
+        return health;
+      },
+    },
+  };
   vm.createContext(sandbox);
   vm.runInContext(bannerJs, sandbox, { filename: 'banner.js' });
   vm.runInContext(app, sandbox, { filename: 'app.js' }); // 模块求值即触发 boot()

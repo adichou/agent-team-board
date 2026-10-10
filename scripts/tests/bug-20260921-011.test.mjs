@@ -12,11 +12,12 @@
 //   T3 加载成功：选项列表与选中项正确、恢复可交互、title 为当前项目全路径；
 //   T4 空态：显示「暂无项目」占位、可见不隐藏、禁用（管理项目入口不受影响）；
 //   T5 失败态：显示「加载失败，点此重试」、可交互（不冒充空态、不隐藏）；
-//   T6 失败态重试：change 触发 refreshHealth 重拉；仍失败回到失败态且不切换项目；
-//   T7 重试成功：恢复列表渲染（ok），期间不调用 switchProject；
-//   T8 refreshHealth 状态机：成功非空→ok、成功空→empty、失败→error，全程选择器不隐藏；
-//   T9 setProjectList 统一入口：非空→ok、空→empty；app.js 不再绕过（无 state.projects = 裸赋值）；
-//   T10 boot 首帧时序：health await 之前已置 loading 并 renderProjectSel；catch 置 error；
+//   T6 失败态重试接线：change 触发注册表重拉（委托 action）恰好一次，不切换项目；
+//   T7 注册表重拉状态机 / 重试恢复：已迁移 action 口径（web-actions/project-manage.mjs
+//      refreshProjectRegistryStateTransitions：ok/empty/error 三态 + 失败保全旧值）；
+//   T8 同上（原 refreshHealth 状态机用例随 View–Action 迁移并入 action 用例）；
+//   T9 注册表赋值统一入口：app.js 无 state.projects = 裸赋值（收敛语义在 action.applyProjectList）；
+//   T10 boot 首帧时序：loading 占位与选择器渲染先于注册表重拉（refreshHealth 委托 action）；
 //   T11 静态首帧占位：index.html #projectSel 内置「加载项目中…」option 且初始 disabled；
 //   T12 样式稳定宽度：.project-sel 固定 200px（原 max-width 移除）；≤640px 沿用自适应 + 最小占位；
 //   T13 i18n：新增占位词条双语齐备（静态 + 动态「◇（加载中…）」）；
@@ -52,7 +53,6 @@ const FNS = [
   extractFn(appJs, 'esc'),
   extractFn(appJs, 'newProjTargetConfirmed'),
   extractFn(appJs, 'renderNewProjBanner'),
-  extractFn(appJs, 'setProjectList'),
   extractFn(appJs, 'renderProjectSel'),
   extractFn(appJs, 'refreshHealth'),
   extractFn(appJs, 'onProjectSelChange'),
@@ -166,7 +166,7 @@ t('T2 加载中（已知项目）：显示项目名+（加载中…），仍禁�
 t('T3 加载成功：列表与选中项正确、恢复可交互、title 为当前项目全路径', () => {
   CTX = makeCtx();
   vm.runInContext(
-    'setProjectList(["/w/alpha", "/w/beta"]); state.project = "/w/beta"; renderProjectSel();',
+    'state.projects = ["/w/alpha", "/w/beta"]; state.projectsState = "ok"; state.project = "/w/beta"; renderProjectSel();',
     CTX,
   );
   assert.deepEqual(texts(), ['alpha', 'beta']);
@@ -180,7 +180,7 @@ t('T3 加载成功：列表与选中项正确、恢复可交互、title 为当�
 
 t('T4 空态：显示「暂无项目」占位、可见不隐藏、禁用', () => {
   CTX = makeCtx();
-  vm.runInContext('setProjectList([]); renderProjectSel();', CTX);
+  vm.runInContext('state.projects = []; state.projectsState = "empty"; renderProjectSel();', CTX);
   assert.equal(texts()[0], '暂无项目');
   assert.equal(CTX.sel.disabled, true, '空态无可选项，禁用但不隐藏');
   assert.equal(CTX.sel.classList.contains('hidden'), false, '空态保留占位（原实现隐藏导致塌缩）');
@@ -198,79 +198,47 @@ t('T5 失败态：显示「加载失败，点此重试」，可交互、与空�
   assert.equal(CTX.sel.classList.contains('hidden'), false);
 });
 
-/* ---------- T6/T7 失败态重试 ---------- */
+/* ---------- T6 失败态重试接线（重拉状态机已迁移 action 口径） ---------- */
 
-t('T6 失败态重试：change 触发重拉；仍失败回到失败态且不切换项目', async () => {
-  let calls = 0;
-  CTX = makeCtx({ apiImpl: async () => { calls += 1; throw new Error('网络错误'); } });
+t('T6 失败态重试接线：change 触发注册表重拉恰好一次（委托 action），不切换项目', async () => {
+  CTX = makeCtx();
+  CTX.registryReloads = 0;
+  // 注册表重拉的状态机（ok/empty/error 三态与失败保全）已迁移 action
+  // （web-actions/project-manage.mjs refreshProjectRegistryStateTransitions），此处桩只验证接线
+  vm.runInContext('refreshHealth = async () => { registryReloads += 1; return null; };', CTX, 'reload-stub');
   vm.runInContext('state.project = "/w/keep"; state.projectsState = "error"; renderProjectSel();', CTX);
   vm.runInContext('onProjectSelChange({ target: { value: "__retry__" } });', CTX);
   await tick();
-  assert.equal(calls, 1, '失败态 change 应重新请求 /api/health');
-  assert.equal(CTX.state.projectsState, 'error', '重试失败仍为失败态');
+  assert.equal(CTX.registryReloads, 1, '失败态 change 应重新触发注册表重拉（委托 action）');
   assert.equal(CTX.state.project, '/w/keep', '失败重试不得切换项目');
   assert.deepEqual(CTX.switchProjectCalls, [], '失败重试不触发 switchProject');
 });
 
-t('T7 重试成功：恢复 ok 列表渲染，期间不调用 switchProject', async () => {
-  CTX = makeCtx({ apiImpl: async () => ({ projects: ['/w/alpha', '/w/beta'] }) });
-  vm.runInContext('state.project = "/w/beta"; state.projectsState = "error"; renderProjectSel();', CTX);
-  vm.runInContext('onProjectSelChange({ target: { value: "__retry__" } });', CTX);
-  await tick();
-  assert.equal(CTX.state.projectsState, 'ok');
-  assert.deepEqual(texts(), ['alpha', 'beta']);
-  assert.equal(CTX.sel.children[1].selected, true);
-  assert.deepEqual(CTX.switchProjectCalls, [], '重试只恢复列表，不当成一次项目切换');
-});
+/* ---------- T9 注册表赋值统一入口 ---------- */
 
-/* ---------- T8 refreshHealth 状态机 ---------- */
-
-t('T8 refreshHealth 状态机：成功非空→ok、成功空→empty、失败→error，全程不隐藏', async () => {
-  CTX = makeCtx({ apiImpl: async () => ({ projects: ['/w/a'] }) });
-  await vm.runInContext('refreshHealth();', CTX);
-  assert.equal(CTX.state.projectsState, 'ok');
-  assert.deepEqual(texts(), ['a']);
-
-  CTX = makeCtx({ apiImpl: async () => ({ projects: [] }) });
-  await vm.runInContext('refreshHealth();', CTX);
-  assert.equal(CTX.state.projectsState, 'empty', '确认没有项目是空态，不是失败');
-
-  CTX = makeCtx({ apiImpl: async () => { throw new Error('down'); } });
-  vm.runInContext('state.project = "/w/keep";', CTX);
-  await vm.runInContext('refreshHealth();', CTX);
-  assert.equal(CTX.state.projectsState, 'error', '请求失败是失败态，不伪装空态');
-  assert.equal(CTX.state.project, '/w/keep');
-  assert.equal(CTX.sel.classList.contains('hidden'), false);
-  assert.equal(texts()[0], '加载失败，点此重试');
-});
-
-/* ---------- T9 setProjectList 统一入口 ---------- */
-
-t('T9 setProjectList：非空→ok、空→empty；app.js 无 state.projects 裸赋值', () => {
+t('T9 注册表赋值统一入口：app.js 无 state.projects 裸赋值（收敛语义在 action.applyProjectList）', () => {
   CTX = makeCtx();
-  vm.runInContext('setProjectList(["/w/x"]);', CTX);
-  assert.equal(CTX.state.projectsState, 'ok');
-  vm.runInContext('setProjectList(null);', CTX);
-  assert.equal(CTX.state.projects.length, 0);
-  assert.equal(CTX.state.projectsState, 'empty');
   const bare = appJs.match(/state\.projects\s*=[^=]/g) || [];
-  assert.equal(bare.length, 1, '项目注册表赋值只允许出现在 setProjectList 内（防局部路径残留旧状态）');
+  assert.equal(bare.length, 0, '项目注册表赋值只允许出现在 action.applyProjectList 内（防局部路径残留旧状态）');
 });
 
 /* ---------- T10 boot 首帧时序（源码断言） ---------- */
 
-t('T10 boot 首帧：health await 前已置 loading 并 renderProjectSel；catch 置 error', () => {
+t('T10 boot 首帧：loading 占位与选择器渲染先于注册表重拉（refreshHealth 委托 action）', () => {
   const boot = extractFn(appJs, 'boot');
   const firstRender = boot.indexOf('renderProjectSel()');
-  const healthAwait = boot.indexOf("await api('/api/health')");
-  assert.ok(firstRender >= 0 && healthAwait >= 0, 'boot 应包含 health 请求与选择器渲染');
-  assert.ok(firstRender < healthAwait, '首帧占位渲染必须先于健康检查等待（否则刷新期间空白塌缩）');
+  const healthAwait = boot.indexOf('await refreshHealth()');
+  assert.ok(firstRender >= 0 && healthAwait >= 0, 'boot 应包含注册表重拉与选择器渲染');
+  assert.ok(firstRender < healthAwait, '首帧占位渲染必须先于注册表重拉等待（否则刷新期间空白塌缩）');
   assert.ok(
     boot.indexOf("state.projectsState = 'loading'") < healthAwait,
     'boot 应在等待数据前进入 loading 态',
   );
-  assert.match(boot, /state\.projectsState = 'error'/, 'health 失败应置 error（与空态区分）');
-  assert.match(boot, /setProjectList\(h\.projects \|\| \[\]\)/, '成功后走统一入口按列表区分 ok/empty');
+  assert.match(
+    extractFn(appJs, 'refreshHealth'),
+    /projectActions\(\)/,
+    'refreshHealth 应委托 action（重拉状态机的 error 分支由 action 承接，见 web-actions/project-manage.mjs）',
+  );
 });
 
 /* ---------- T11 静态首帧占位（index.html） ---------- */
@@ -313,12 +281,12 @@ t('T13 i18n：新增占位词条双语齐备（静态 + 动态）', () => {
 
 t('T14 回归：常态 change 直切 switchProject；营销未保存时仍走守卫', async () => {
   CTX = makeCtx();
-  vm.runInContext('setProjectList(["/w/a", "/w/b"]); state.project = "/w/a"; renderProjectSel();', CTX);
+  vm.runInContext('state.projects = ["/w/a", "/w/b"]; state.projectsState = "ok"; state.project = "/w/a"; renderProjectSel();', CTX);
   await vm.runInContext('onProjectSelChange({ target: { value: "/w/b" } });', CTX);
   assert.deepEqual(CTX.switchProjectCalls, ['/w/b'], '常态切换行为不变');
 
   CTX = makeCtx();
-  vm.runInContext('setProjectList(["/w/a", "/w/b"]); state.project = "/w/a"; renderProjectSel();', CTX);
+  vm.runInContext('state.projects = ["/w/a", "/w/b"]; state.projectsState = "ok"; state.project = "/w/a"; renderProjectSel();', CTX);
   vm.runInContext(
     'window.ATBMarketing = { hasUnsaved: () => true, guardProjectSwitch: (n, go) => { guarded.push(n); go(); } };',
     CTX,

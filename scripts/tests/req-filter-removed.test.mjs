@@ -15,6 +15,8 @@ import { fileURLToPath } from 'node:url';
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
 const js = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+// View–Action 迁移（REQ-20261007-001）：档位派生 / 筛选业务移入 actions/board.mjs
+const boardJs = fs.readFileSync(path.join(webRoot, 'actions', 'board.mjs'), 'utf8');
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
 const oncall = fs.readFileSync(path.join(webRoot, 'oncall.js'), 'utf8');
 
@@ -76,14 +78,16 @@ const t = (name, fn) => cases.push([name, fn]);
 
 t('T1 静态契约：筛选条恢复（html/js/css 三处）且无「全部」档', () => {
   assert.match(html, /id="filterBar"/, 'index.html 应有 #filterBar 容器');
-  for (const token of ['REQ_FILTERS', 'renderFilterBar', 'state.reqFilter', 'applyReqFilter']) {
+  for (const token of ['renderFilterBar', 'state.reqFilter', 'applyReqFilter']) {
     assert.ok(js.includes(token), `app.js 应含 ${token}`);
   }
+  assert.ok(boardJs.includes('REQ_FILTERS'), 'board action 应含 REQ_FILTERS（档位定义单一事实源）');
   for (const sel of ['.filter-bar', '.filter-chip', '.filter-count']) {
     assert.ok(css.includes(sel), `style.css 应含 ${sel} 规则`);
   }
   // 档位来源：REQ_FILTERS 直接派生自 LANES 五档（待接受/已接受/开发中/待测试/已完成），不含 all/「全部」
-  assert.match(js, /const REQ_FILTERS = LANES\.map\(\(lane\) => \(\{ key: lane, label: LANE_LABEL\[lane\] \}\)\);/, 'REQ_FILTERS 应由 LANES 五档派生且无其余档');
+  // （View–Action 迁移后定义在 actions/board.mjs，app.js 经 reqFilters() 委托获取）
+  assert.match(boardJs, /export const REQ_FILTERS = LANES\.map\(\(lane\) => \(\{ key: lane, label: LANE_LABEL\[lane\] \}\)\);/, 'REQ_FILTERS 应由 LANES 五档派生且无其余档');
   const barSeg = js.slice(js.indexOf('function renderFilterBar'), js.indexOf('function reqRowEl'));
   assert.doesNotMatch(barSeg, /全部|'all'/, 'chips 渲染不得出现「全部」档');
   assert.match(js, /\$\('#filterBar'\)\?\.addEventListener\('click'/, '应绑定 #filterBar 点击事件委托');
@@ -135,7 +139,9 @@ t('T4 行为：零结果空态文案恢复区分筛选与搜索', () => {
 });
 
 t('T5 行不再渲染档位状态 chip（BUG-20260909-004）；讨论模块筛选不受影响', () => {
-  assert.match(js, /const LANE_LABEL = \{[\s\S]*?confirming: '待测试'[\s\S]*?\}/, '派生分类标签应保留（筛选条与悬停提示仍用）');
+  // LANE_LABEL 定义随 View–Action 迁移移入 actions/board.mjs（app.js 保留同口径降级标签）
+  assert.match(boardJs, /export const LANE_LABEL = \{[\s\S]*?confirming: '待测试'[\s\S]*?\}/, '派生分类标签应保留（筛选条与悬停提示仍用）');
+  assert.match(js, /confirming: '待测试'/, '降级标签同口径保留（桥缺失边缘态）');
   const h = setup();
   h.state.board = { initialized: true, items: sample() };
   h.sandbox.testItem = item('R1', 'in-progress', { agentCompletedAt: '2026-09-06T08:00:00.000Z' });

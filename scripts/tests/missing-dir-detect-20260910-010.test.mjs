@@ -290,8 +290,10 @@ t('F1 前端结构契约：检测条 + 批量确认区 + 行内文字状态 + �
 
 t('F2 前端交互契约：扫描/批量移出接口、候选计数与禁用、确认语义、结果分项、busy、联动刷新', () => {
   const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
-  assert.match(js, /\/api\/project\/scan/, '应调用检测接口');
-  assert.match(js, /\/api\/project\/remove-missing/, '应调用批量移出接口');
+  // View–Action 迁移（REQ-20261007-001）：扫描/批量移出的接口调用与编排移入 actions/project.mjs
+  const actionsJs = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'project.mjs'), 'utf8');
+  assert.match(actionsJs, /\/api\/project\/scan/, '应调用检测接口（action 层）');
+  assert.match(actionsJs, /\/api\/project\/remove-missing/, '应调用批量移出接口（action 层）');
   assert.match(js, /移出所有不存在目录（\$\{/, '批量入口应显示候选数量');
   assert.match(js, /未发现不存在的目录/, '无候选时应明确提示');
   // 检测失败不沿用旧结果提交批量
@@ -302,7 +304,7 @@ t('F2 前端交互契约：扫描/批量移出接口、候选计数与禁用、�
   // 取消不变更
   assert.match(js, /已取消，项目列表未变更/, '取消应明确不变更');
   // 结果分项：成功/跳过（原因）/失败（路径），失败不显示全部成功
-  assert.match(js, /成功 \$\{removed\.length\} 项，跳过 \$\{skipped\.length\} 项，失败 \$\{failed\.length\} 项/, '结果应分项计数');
+  assert.match(js, /成功 \$\{removed\.length\} 项，跳过 \${skipped\.length} 项，失败 \$\{failed\.length\} 项/, '结果应分项计数');
   assert.match(js, /跳过 \$\{s\.path\}（\$\{s\.reason\}）/, '跳过项应列路径与原因');
   assert.match(js, /失败 \$\{f\.path\}（\$\{f\.reason\}）/, '失败项应列路径与原因');
   assert.match(js, /可重新检测后重试/, '失败项应引导重试');
@@ -310,8 +312,10 @@ t('F2 前端交互契约：扫描/批量移出接口、候选计数与禁用、�
   for (const id of ['projScanBtn', 'projRemoveMissingBtn', 'projBatchOk', 'projBatchCancel']) {
     assert.ok(js.includes(`\$('#${id}')`), `busy 管理应覆盖 #${id}`);
   }
-  // 当前项目被移出：剩余首项 / 无项目空态（沿用单项移出逻辑）
-  assert.match(js, /removed\.includes\(state\.project\)[\s\S]{0,400}clearProjectState/, '移出当前项目应回落到空态引导');
+  // 当前项目被移出的切换/清空落位已迁移 action（settleAfterRemoval），行为断言见
+  // web-actions/project-manage.mjs removeProjectFlow / scanAndRemoveMissingFlow；
+  // 此处锚定 View 委托接线（confirmBatchRemove / confirmRemoveProject 均走 projectActions）。
+  assert.match(js, /projectActions\(\)/, '移出类操作应委托 project action（落位在 action 内）');
   // 列表与切换器同步更新
   assert.match(js, /renderProjectSel\(\)/, '完成后应刷新项目切换器');
 });

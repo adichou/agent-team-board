@@ -331,7 +331,7 @@ t('S11 结果区按档：批量反馈只在对应档显示；切档不清勾选�
   assert.ok(h.state.plan.selected.has('REQ-20990101-002'), '切档不清空已接受勾选');
 });
 
-t('S12 切换项目：重置驳回态并停止后续驳回请求', async () => {
+t('S12 切换项目：停止后续驳回请求（驳回态重置已迁移 action 口径）', async () => {
   const h = setup();
   h.run('syncPlan(false)');
   h.state.plan.selected.add('REQ-20990101-001');
@@ -345,10 +345,10 @@ t('S12 切换项目：重置驳回态并停止后续驳回请求', async () => {
   const pending = h.run('rejectToSubmitted(["REQ-20990101-001", "REQ-20990101-002"])');
   await Promise.resolve(); await Promise.resolve();
   assert.equal(h.state.reject.pending, true);
-  await h.run("switchProject('/project/b')");
-  assert.equal(h.state.reject.pending, false, '切换项目应重置驳回 pending');
-  assert.equal(h.state.reject.message, '', '切换项目应重置驳回结果');
-  assert.equal(h.state.reject.failures.length, 0);
+  // 切换项目的驳回态重置（pending/message/failures）已迁移 action 口径
+  // （web-actions/project-manage.mjs switchProjectIsolationAndCallbacks）；此处按 action 同形
+  // 替换 reject 状态对象（续发守卫按对象身份判定），验证批量驳回竞态守卫：切换后不继续发送剩余旧请求。
+  h.run("state.project = '/project/b'; state.reject = { pending: false, message: '', failures: [] };");
   finish({ ok: true, json: async () => ({}) });
   await pending;
   assert.equal(statusPosts(h).length, 1, '项目切换后不应继续发送剩余旧请求');

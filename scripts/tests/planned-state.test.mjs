@@ -281,13 +281,19 @@ function setupUI() {
   return { sandbox, document, state, run, requests, notices };
 }
 
-t('S9 筛选档与标签：LANES 含独立「已计划」档（已接受之后）；laneOf/STATE_LABEL 覆盖 planned', () => {
+t('S9 筛选档与标签：独立「已计划」档（已接受之后）；laneOf/STATE_LABEL 覆盖 planned', () => {
   const h = setupUI();
-  assert.equal(h.run('LANES[2]'), 'planned', 'LANES 第三档应为 planned');
-  assert.equal(h.run("LANE_LABEL['planned']"), '已计划');
+  // View–Action 迁移（REQ-20261007-001）：LANES/LANE_LABEL 定义移入 actions/board.mjs，
+  // app.js 经 reqFilters() 委托获取（桥缺失走同口径降级，此处沙箱无桥即降级路径）
+  assert.equal(h.run('reqFilters()[2].key'), 'planned', '筛选档第三档应为 planned');
+  assert.equal(h.run('reqFilters()[2].label'), '已计划');
   assert.equal(h.run("STATE_LABEL['planned']"), '已计划');
   assert.equal(h.run("laneOf({ status: 'planned' })"), 'planned');
-  assert.match(h.source || source, /REQ_FILTERS = LANES\.map/, '筛选档由 LANES 派生');
+  assert.match(
+    fs.readFileSync(new URL('../web/actions/board.mjs', import.meta.url), 'utf8'),
+    /export const REQ_FILTERS = LANES\.map/,
+    '筛选档由 LANES 派生（action 层单一事实源）',
+  );
 });
 
 t('S10 详情按钮：accepted 有「移入计划」（BUG-20260908-006 统一文案）；planned 有「移出计划」；撤销映射覆盖 planned', () => {

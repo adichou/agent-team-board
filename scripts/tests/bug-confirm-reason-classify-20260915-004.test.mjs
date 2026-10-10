@@ -119,7 +119,8 @@ const incidentFull = `fatal: Unable to create '${'/Users/adichou/Documents/src/a
   + 'Another git process seems to be running in this repository, e.g.\nan editor opened by "git commit".';
 
 t('C2a classifySuspendReason：index.lock 现场归「瞬时冲突可重试」，附下一步指引', () => {
-  const ctx = vm.createContext({ esc });
+  // 委托头降级：VM 片段无 action 桥，工厂返回 null 走原实现
+  const ctx = vm.createContext({ esc, confirmsActions: () => null });
   loadClassifyFragment(ctx);
   const r = vm.runInContext(`classifySuspendReason(${JSON.stringify(incidentFull)})`, ctx);
   assert.equal(r.kind, 'index-lock', `应归类 index-lock：${JSON.stringify(r)}`);
@@ -129,7 +130,7 @@ t('C2a classifySuspendReason：index.lock 现场归「瞬时冲突可重试」�
 });
 
 t('C2b classifySuspendReason：未知错误兜底「原因未知，附原始输出」；空输入不抛错', () => {
-  const ctx = vm.createContext({ esc });
+  const ctx = vm.createContext({ esc, confirmsActions: () => null });
   loadClassifyFragment(ctx);
   const r = vm.runInContext(`classifySuspendReason(${JSON.stringify('自动提交失败：exit 128（其余未知错误）')})`, ctx);
   assert.equal(r.kind, 'unknown');
@@ -158,6 +159,7 @@ function runRenderFragment(detail) {
     confirmScopeText: (c) => `待提交：${c.pendingCount} 个路径`,
     confirmAttrOf: () => null,
     bindConfirmFormActions: () => {},
+    confirmsActions: () => null,
   });
   loadClassifyFragment(context); // BUG-20260915-004：面板引用的归类条助手
   const start = appSource.indexOf('function renderConfirmForm(');
@@ -213,6 +215,7 @@ function runCardFragment(card) {
     fmtTime: () => '12:00',
     shortOwner: (s) => String(s || ''),
     state: { confirms: { busyId: null } },
+    confirmsActions: () => null,
   });
   const start = appSource.indexOf('function confirmKindChip(');
   const end = appSource.indexOf('function renderConfirmArea(');
@@ -222,7 +225,7 @@ function runCardFragment(card) {
 }
 
 function runBannerFragment(items) {
-  const context = vm.createContext({ esc, state: { confirms: { data: { items } } } });
+  const context = vm.createContext({ esc, state: { confirms: { data: { items } } }, confirmsActions: () => null });
   const start = appSource.indexOf('function confirmQueueBannerHtml(');
   const end = appSource.indexOf('async function verifyConfirmItem(');
   assert.ok(start > 0 && end > start, 'app.js 应包含横幅渲染片段');

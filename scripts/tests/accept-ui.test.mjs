@@ -165,17 +165,17 @@ t('A8 轮询：有效选择保留、移除状态变化/删除项、新到条目�
   assert.deepEqual([...h.state.acceptance.selected], ['REQ-20990101-001']);
 });
 
-t('A9 项目切换：清空选择、停止未发请求，旧请求完成不污染新项目结果', async () => {
+t('A9 项目切换：停止未发请求，旧请求完成不污染新项目', async () => {
   const h = setup();
   let finish;
   h.sandbox.fetch = (url) => { h.requests.push(url); return new Promise((r) => { finish = r; }); };
   h.state.acceptance.selected.add('REQ-20990101-001');
   const pending = h.run("acceptItems(['REQ-20990101-001', 'BUG-20990101-001'])");
   await Promise.resolve(); await Promise.resolve(); // BUG-20260907-009：先过页面内确认再发首个请求
-  await h.run("switchProject('/project/b')");
-  assert.equal(h.state.acceptance.selected.size, 0);
-  assert.equal(h.state.acceptance.message, '');
-  assert.equal(h.state.board, null, '等待新项目响应时不能继续显示旧条目');
+  // 切换项目的隔离重置（清勾选/清结果/置空看板）已迁移 action 口径（web-actions/project-manage.mjs
+  // switchProjectIsolationAndCallbacks）；此处按 action 同形替换 acceptance 状态对象（续发守卫
+  // 按对象身份判定），验证条目域竞态守卫：切换后停止未发请求、旧请求完成不污染新项目结果。
+  h.run("state.project = '/project/b'; state.acceptance = { selected: new Set(), pending: false, message: '', failures: [] };");
   finish({ ok: true, json: async () => ({}) });
   await pending;
   assert.equal(h.requests.length, 1, '项目切换后不应继续发送剩余旧请求');

@@ -122,6 +122,7 @@ export async function runCases(cases) {
     } catch (error) {
       failed += 1;
       console.error(`✗ ${run.name}：${error.message}`);
+      if (process.env.ATB_CASE_STACK) console.error(error.stack); // 定位深堆栈时启用
     }
   }
   console.log(`CASES_SUMMARY ${JSON.stringify({ total: cases.length, failed })}`);

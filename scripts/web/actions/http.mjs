@@ -8,16 +8,33 @@ function apiUrl(pathname, project) {
   return `${pathname}${pathname.includes('?') ? '&' : '?'}project=${encodeURIComponent(project)}`;
 }
 
+// 请求体归一：普通对象 body 序列化为 JSON 文本并补 Content-Type（浏览器 fetch 不接受对象
+// body）；字符串 / 其他形态原样透传（调用方已自行序列化或为非 JSON 载荷）。
+function apiOpts(opts = {}) {
+  if (opts.body && typeof opts.body === 'object') {
+    return {
+      ...opts,
+      body: JSON.stringify(opts.body),
+      headers: { 'Content-Type': 'application/json', ...opts.headers },
+    };
+  }
+  return opts;
+}
+
+// 非 2xx 抛错文案口径（fetchApi 与原始响应收敛共用）：服务端 error 文案优先；
+// 常驻服务版本过旧导致的「未知接口」404 附加自愈指引（BUG-20260907-017）。
+export function apiError(status, statusText, body) {
+  if (typeof body?.error === 'string' && body.error.startsWith('未知接口：')) {
+    return new Error(`${body.error}。看板服务版本过旧：请在终端运行 atb serve 自动重启过旧服务，然后刷新页面`);
+  }
+  return new Error(body?.error || `${status} ${statusText}`);
+}
+
 export async function fetchApi(pathname, opts = {}, project) {
-  const r = await fetch(apiUrl(pathname, project), opts);
+  const r = await fetch(apiUrl(pathname, project), apiOpts(opts));
   let j = {};
   try { j = await r.json(); } catch {}
-  if (!r.ok) {
-    if (typeof j.error === 'string' && j.error.startsWith('未知接口：')) {
-      throw new Error(`${j.error}。看板服务版本过旧：请在终端运行 atb serve 自动重启过旧服务，然后刷新页面`);
-    }
-    throw new Error(j.error || `${r.status} ${r.statusText}`);
-  }
+  if (!r.ok) throw apiError(r.status, r.statusText, j);
   return j;
 }
 
@@ -25,7 +42,7 @@ export async function fetchApi(pathname, opts = {}, project) {
 // headers }，让调用方（编排或用例）自行判定契约（创建 201、守卫 400/403/404、二进制附件等）。
 // body 的 JSON 解析用响应对象的 json()（宿主侧替身预解析，保证 realm 一致），本模块不做本地 parse。
 export async function fetchApiResponse(pathname, opts = {}, project) {
-  const r = await fetch(apiUrl(pathname, project), opts);
+  const r = await fetch(apiUrl(pathname, project), apiOpts(opts));
   let body = {};
   let text;
   try {
@@ -33,5 +50,12 @@ export async function fetchApiResponse(pathname, opts = {}, project) {
   } catch {
     try { text = await r.text(); } catch { /* 无响应体 */ }
   }
-  return { status: r.status, ok: r.ok, body, text, headers: { ...r.headers } };
+  return { status: r.status, statusText: r.statusText, ok: r.ok, body, text, headers: { ...r.headers } };
+}
+
+// 原始响应收敛（薄壳之上业务编排用）：非 2xx 按 fetchApi 同款口径抛错，2xx 解包 body——
+// 业务 action 收归数据薄壳时保持前端错误文案契约不回归。
+export function unwrapApiResponse(res) {
+  if (!res.ok) throw apiError(res.status, res.statusText, res.body);
+  return res.body;
 }

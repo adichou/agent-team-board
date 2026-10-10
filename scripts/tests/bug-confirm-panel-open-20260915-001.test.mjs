@@ -33,6 +33,8 @@ function setup(api) {
     confirmSide: { seq: 0, open: false },
     state: { confirms: { detail: new Map() } },
     api: async url => { calls.push(url); return api(url); },
+    // 委托头降级：VM 片段无 action 桥，工厂返回 null 走原实现
+    confirmsActions: () => null,
     renderConfirmForm: d => { element('confirmPanelMsg'); nodes.get('#confirmForm').textContent = d.itemId; },
   });
   vm.runInContext(fragment, context);

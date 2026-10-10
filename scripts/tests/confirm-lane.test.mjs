@@ -16,6 +16,8 @@ import { fileURLToPath } from 'node:url';
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
 const source = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+// View–Action 迁移（REQ-20261007-001）：LANES/LANE_LABEL/laneOf/REQ_FILTERS 定义移入 actions/board.mjs
+const boardSource = fs.readFileSync(path.join(webRoot, 'actions', 'board.mjs'), 'utf8');
 
 // 压平 CSS（去注释/空白），同 layout.test.mjs
 const flat = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
@@ -88,19 +90,20 @@ const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
 
 t('T1 LANES 契约：六列顺序含 planned 与 confirming（REQ-20260908-010 / REQ-20260907-005 更名待测试）', () => {
-  assert.match(source, /const LANES = \['submitted', 'accepted', 'planned', 'developing', 'confirming', 'done'\]/,
-    '应定义六列 LANES，顺序：待接受/已接受/已计划/开发中/待测试/已完成');
-  assert.match(source, /confirming: '待测试'/, 'confirming 列标签应为「待测试」（REQ-20260907-005）');
+  assert.match(boardSource, /export const LANES = \['submitted', 'accepted', 'planned', 'developing', 'confirming', 'done'\]/,
+    '应定义六列 LANES，顺序：待接受/已接受/已计划/开发中/待测试/已完成（action 层单一事实源）');
+  assert.match(boardSource, /confirming: '待测试'/, 'confirming 列标签应为「待测试」（REQ-20260907-005）');
   // REQ-20260907-005 意图收窄（REQ-20260909-015）：状态/分栏标签不得再用「待确认」；
   // 开源许可页签未知许可的「待确认」标识是 licenses.md 警示新域文案，不在本口径内。
-  const labelDef = (re) => {
-    const m = source.match(re);
+  const labelDef = (src, re) => {
+    const m = src.match(re);
     assert.ok(m, `应存在标签定义 ${re}`);
     return m[0];
   };
-  for (const block of [/const STATE_LABEL = \{[\s\S]*?\};/, /const LANE_LABEL = \{[\s\S]*?\};/, /const LANE_HINT = \{[\s\S]*?\};/]) {
-    assert.doesNotMatch(labelDef(block), /待确认/, '状态/分栏标签不得残留「待确认」文案');
+  for (const block of [/const STATE_LABEL = \{[\s\S]*?\};/, /const LANE_HINT = \{[\s\S]*?\};/]) {
+    assert.doesNotMatch(labelDef(source, block), /待确认/, '状态/分栏标签不得残留「待确认」文案');
   }
+  assert.doesNotMatch(labelDef(boardSource, /export const LANE_LABEL = \{[\s\S]*?\};/), /待确认/, '分栏标签不得残留「待确认」文案');
   assert.match(source, /developing: '开发中'/, 'developing 列标签应为「开发中」');
   assert.match(source, /'in-progress': '开发中'/, 'STATE_LABEL 状态机文案不变（in-progress 仍为开发中）');
   assert.doesNotMatch(source, /pending-alignment/, '不得引入已回退的待对齐分类');
@@ -121,7 +124,7 @@ t('T3 筛选档位恢复五档无「全部」（BUG-20260907-016）：renderFilt
   const h = setup();
   h.state.board = { initialized: true, items: sample() };
   assert.ok('renderFilterBar' in h.sandbox, 'renderFilterBar 应随筛选条恢复');
-  assert.match(source, /const REQ_FILTERS = LANES\.map\(\(lane\) => \(\{ key: lane, label: LANE_LABEL\[lane\] \}\)\);/, 'REQ_FILTERS 由六档 LANES 派生且无其余档');
+  assert.match(boardSource, /export const REQ_FILTERS = LANES\.map\(\(lane\) => \(\{ key: lane, label: LANE_LABEL\[lane\] \}\)\);/, 'REQ_FILTERS 由六档 LANES 派生且无其余档（action 层单一事实源）');
   const barSeg = source.slice(source.indexOf('function renderFilterBar'), source.indexOf('function reqRowEl'));
   assert.doesNotMatch(barSeg, /全部|'all'/, 'chips 渲染不得含「全部」档');
   // 列表行不再渲染与档位重复的状态 chip：档位语义由筛选条承载，悬停提示仍按 laneOf 派生（T6）

@@ -22,14 +22,14 @@ const boardRootOf = () => `${PROJECT_ROOT}/agent-team-board`;
  */
 async function initUninitializedProject() {
   const environment = await bootBoardActionEnvironment({ uninitializedBoard: true });
-  const { createItem, fetchBoardData } = environment.exports.items;
+  const items = environment.exports.items;
+  const board = environment.exports.board;
   const { initBoard } = environment.exports.project;
   const { fetchBranchState } = environment.exports.git;
   const components = createComponents();
   try {
-    const baseline = await environment.exports.items.fetchBoardData(components);
-    assert.equal(baseline.status, 200, '未初始化看板读取应成功');
-    assert.equal(baseline.body.initialized, false, '变体世界应从未初始化开始');
+    const baseline = await board.loadBoard(components);
+    assert.equal(baseline.initialized, false, '变体世界应从未初始化开始');
 
     const initialized = await environment.exports.project.initBoard(components, { path: PROJECT_ROOT });
     assert.equal(initialized.status, 200, `初始化应返回 200，实际响应：${JSON.stringify(initialized.body)}`);
@@ -51,11 +51,10 @@ async function initUninitializedProject() {
     assert.equal(branchState.body.branch, 'dev', '初始化工作流应把工作区切到 dev');
     assert.equal(branchState.body.devExists, true, 'dev 应视为已就绪（未出生亦算）');
 
-    const created = await environment.exports.items.createItem(components, {
+    const created = await items.submitNewItem(components, {
       type: 'req', title: '初始化后首条需求', description: '验证初始化后业务立即可用', attachments: [],
     });
-    assert.equal(created.status, 201, '初始化后应可正常创建条目');
-    assert.equal(created.body.id, 'REQ-20261008-001', '单号应从确定性起点开始');
+    assert.equal(created.item.id, 'REQ-20261008-001', '单号应从确定性起点开始');
     assert.equal(readRequirements(environment).length, 1, '创建应落盘一条需求');
 
     const duplicate = await environment.exports.project.initBoard(components, { path: PROJECT_ROOT });

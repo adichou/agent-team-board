@@ -11,8 +11,8 @@
 //   N5 面板开着切换项目：即时刷新为新项目 + 「目标已切换」提示 + flash 高亮；
 //   N6 面板关闭 no-op：不触碰项目条与按钮（随处可调不误伤）；
 //   N7 提交守卫：目标未确认 submitNew 直接拒绝并 toast，不发创建请求；
-//   N8 接线与语义：openModal / switchProject（flash）/ refreshHealth / setProjectList
-//      驱动项目条；newProjTargetConfirmed = ok 且有当前项目；
+//   N8 接线与语义：openModal 驱动项目条；switchProject / refreshHealth 委托 project action
+//      （flash 与加载中/终态同步在 action 内）；newProjTargetConfirmed = ok 且有当前项目；
 //   N9 样式：强调色左条 + loading / error 变体 + flash 动画 + ellipsis（路径 rtl）；
 //   N10 i18n：新增文案中英词条齐备；
 //   N11 静态结构：#newProjBanner 在头部与内容区之间；#fSubmitNote 在取消按钮之前；
@@ -201,20 +201,20 @@ t('N7 提交守卫：目标未确认 submitNew 直接拒绝并 toast，不发创
 
 /* ---------- N8 接线与语义（源码断言） ---------- */
 
-t('N8 接线：openModal / switchProject（flash）/ refreshHealth / setProjectList 驱动项目条；确认语义', () => {
+t('N8 接线：openModal / switchProject / refreshHealth 委托 action 驱动项目条；确认语义', () => {
   const openModal = extractFn(appJs, 'openModal');
   assert.match(openModal, /renderNewProjBanner\(\)/, 'openModal 打开即渲染项目条');
 
+  // View–Action 迁移（REQ-20261007-001）：切换/重拉的编排移入 actions/project.mjs——
+  // 「赋值后即时 flash」「加载中与终态各同步一次目标条」由 action 驱动，行为断言见
+  // web-actions/project-manage.mjs（switchProjectIsolationAndCallbacks /
+  // refreshProjectRegistryStateTransitions / applyProjectListConvergence）；此处锚定委托接线。
   const switchProject = extractFn(appJs, 'switchProject');
-  const assignIdx = switchProject.indexOf('state.project = p;');
-  const bannerIdx = switchProject.indexOf('renderNewProjBanner({ flash: true })');
-  assert.ok(assignIdx >= 0 && bannerIdx > assignIdx, 'switchProject 赋值后即时同步项目条并 flash');
+  assert.match(switchProject, /projectActions\(\)/, 'switchProject 应委托 project action（flash 同步在 action 内）');
+  assert.doesNotMatch(switchProject, /state\.project\s*=/, 'View 层 switchProject 不得自行改动注册表/项目状态');
 
   const refreshHealth = extractFn(appJs, 'refreshHealth');
-  assert.ok((refreshHealth.match(/renderNewProjBanner\(\)/g) || []).length >= 2, 'refreshHealth 加载中与终态各同步一次');
-
-  const setProjectList = extractFn(appJs, 'setProjectList');
-  assert.match(setProjectList, /renderNewProjBanner\(\)/, 'setProjectList 统一入口同步项目条');
+  assert.match(refreshHealth, /refreshProjectRegistry/, 'refreshHealth 应委托 action 注册表重拉（目标条加载中/终态同步在 action 内）');
 
   const submitNew = extractFn(appJs, 'submitNew');
   const guardIdx = submitNew.indexOf('newProjTargetConfirmed()');

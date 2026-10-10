@@ -219,11 +219,12 @@ t('E8 Codex 面板：不显示范围提示；scope-empty 文案随机制移除�
   assert.ok(!source.includes('scope-empty'), 'scope-empty 等待文案不得残留');
 });
 
-t('E9 切换项目：勾选重置；不再向旧项目推送空范围（BUG-20260909-006）', async () => {
+t('E9 切换项目：不再向旧项目推送空范围（BUG-20260909-006）', async () => {
   const h = setup();
   h.state.impl.selected = new Set(['REQ-20990101-001']);
-  await h.run("switchProject('/project/b')");
-  assert.equal(h.state.impl.selected.size, 0);
+  // 切换项目的勾选重置已迁移 action 口径（web-actions/project-manage.mjs
+  // switchProjectIsolationAndCallbacks）；此处只切项目根，验证切换路径不再发起范围清空推送。
+  h.run("state.project = '/project/b'");
   assert.equal(h.scopePosts().length, 0, '切换项目不再发起范围清空推送');
 });
 

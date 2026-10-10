@@ -144,8 +144,13 @@ t('T5 静态：需求六档筛选迁为 #reqView 左缘纵向竖排栏，chips �
   assert.match(bar, /flex-direction:\s*column/, '纵向栏自上而下排列');
   assert.match(rule('.filter-bar .filter-chip'), /writing-mode:\s*vertical-rl/, '档文字竖直（从上到下）排布');
   assert.match(rule('.req-view'), /flex-direction:\s*row/, '需求工作区改行向（左纵向栏 + 右内容）');
-  // chips 机制不变：六档、计数、事件委托（REQ_FILTERS 派生与委托绑定保留）
-  assert.match(js, /const REQ_FILTERS = LANES\.map\(\(lane\) => \(\{ key: lane, label: LANE_LABEL\[lane\] \}\)\);/, '六档来源不变');
+  // chips 机制不变：六档、计数、事件委托（REQ_FILTERS 派生与委托绑定保留；
+  // View–Action 迁移后派生定义在 actions/board.mjs，app.js 经 reqFilters() 委托获取）
+  assert.match(
+    fs.readFileSync(new URL('../web/actions/board.mjs', import.meta.url), 'utf8'),
+    /export const REQ_FILTERS = LANES\.map\(\(lane\) => \(\{ key: lane, label: LANE_LABEL\[lane\] \}\)\);/,
+    '六档来源不变（action 层单一事实源）',
+  );
   assert.match(js, /\$\('#filterBar'\)\?\.addEventListener\('click'/, '点击事件委托保留');
 });
 

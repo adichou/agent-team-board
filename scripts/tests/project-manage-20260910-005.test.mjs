@@ -82,7 +82,7 @@ function request(method, url, body) {
         res.on('end', () => {
           let json = {};
           try { json = JSON.parse(data || '{}'); } catch {}
-          resolve({ status: res.statusCode, json });
+          resolve({ status: res.statusCode, json, headers: res.headers });
         });
       }
     );
@@ -236,6 +236,8 @@ t('P12 移出最后一项：defaultProject=null、无参 board 返回 noProject�
 t('P13 静态契约：入口按钮 / 弹窗骨架 / 确认文案 / 提交前校验 / busy 禁用 / 空态清理', () => {
   const html = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'index.html'), 'utf8');
   const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+  // View–Action 迁移（REQ-20261007-001）：初始化/导入/移出/预检的接口调用移入 actions/project.mjs
+  const actionsJs = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'project.mjs'), 'utf8');
   const css = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'style.css'), 'utf8');
   // 顶栏入口 + 弹窗骨架
   assert.match(html, /id="btnProjManage"/, '顶栏应有「管理项目」按钮');
@@ -246,7 +248,7 @@ t('P13 静态契约：入口按钮 / 弹窗骨架 / 确认文案 / 提交前校�
   assert.ok(html.includes('id="initCard"') && html.includes('id="noProjectCard"'), '空态应区分「未初始化」与「暂无项目」');
   // 移出确认文案与语义
   assert.match(js, /仅从列表移出，目录及需求、Bug 文档保留/, '移出确认须说明保留语义');
-  assert.match(js, /\/api\/project\/remove/, '应调用移出接口');
+  assert.match(actionsJs, /\/api\/project\/remove/, '应调用移出接口（action 层）');
   // 提交前校验：空路径与相对路径
   assert.match(js, /请输入项目根目录的绝对路径/, '空路径应提交前提示');
   assert.match(js, /路径必须是绝对路径/, '相对路径应提交前提示');
@@ -255,17 +257,28 @@ t('P13 静态契约：入口按钮 / 弹窗骨架 / 确认文案 / 提交前校�
   assert.match(js, /projSetBusy/, '应有 busy 态管理');
   assert.match(js, /projSubmit/, 'busy 应控制提交按钮');
   // 初始化两步走：先 preview 展示实际写入位置再确认
-  assert.match(js, /api\/project\/preview/, '初始化应先解析目标位置');
+  assert.match(actionsJs, /api\/project\/preview/, '初始化应先解析目标位置（action 层）');
   assert.match(js, /将写入/, '应展示实际将写入的目标位置');
   // 导入：未初始化目录由服务端反馈（requireInitialized）
-  assert.match(js, /requireInitialized: true/, '导入应校验已有看板数据');
-  // 无项目空态：清记忆与 URL、渲染引导
-  assert.match(js, /clearProjectState/, '移出最后一项应清理当前项目状态');
+  assert.match(actionsJs, /requireInitialized: true/, '导入应校验已有看板数据（action 层）');
+  // 无项目空态：清记忆与 URL、渲染引导（清空落位编排委托 action.resetToNoProject）
+  assert.match(js, /projectActions\(\)/, '项目管理业务应委托 project action（清空落位在 action 内）');
   assert.match(js, /localStorage\.removeItem\('atb\.project'\)/, '应清除记忆的当前项目');
   assert.match(js, /noProject/, '前端应识别 noProject 载荷');
   // 列表行布局：路径可换行不截断
   assert.match(css, /\.proj-path/, '应有项目路径样式');
   assert.match(css, /\.proj-path[^{]*\{[^}]*overflow-wrap:\s*anywhere/, '路径须可换行不被截断');
+});
+
+t('P16 前端 action 桥：index.html 经 type=module 桥接线；服务以 JS MIME 提供 actions/*.mjs', async () => {
+  const html = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'index.html'), 'utf8');
+  assert.match(html, /<script type="module" src="\/actions\/bridge\.mjs"><\/script>/, 'app.js 之前应有 action 桥 module 标签');
+  const bridge = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'bridge.mjs'), 'utf8');
+  assert.match(bridge, /ATBActions/, '桥应挂载 window.ATBActions');
+  assert.match(bridge, /atb:actions-ready/, '桥就绪应派发事件（app.js 启动段等待）');
+  const mime = await request('GET', `${base}/actions/bridge.mjs`);
+  assert.equal(mime.status, 200, '桥模块应可经服务端获取');
+  assert.match(mime.headers['content-type'] || '', /text\/javascript/, '.mjs 必须按 JS MIME 下发（否则浏览器拒绝执行模块）');
 });
 
 t('P14 回归：multi-project.test.mjs 全量通过', () => {

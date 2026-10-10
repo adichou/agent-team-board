@@ -118,7 +118,13 @@ t('W4 需求工作区：宽屏列表与详情并排；详情容器位于 split �
 
 t('W5 状态筛选（BUG-20260907-016 修订）：#filterBar 五档无「全部」；laneOf 支撑筛选与行状态', () => {
   assert.match(html, /id="filterBar"/, '第四行筛选容器应存在');
-  assert.match(js, /const REQ_FILTERS = LANES\.map\(\(lane\) => \(\{ key: lane, label: LANE_LABEL\[lane\] \}\)\);/, 'REQ_FILTERS 应由 LANES 五档派生（待接受/已接受/开发中/待测试/已完成），无其余档');
+  // View–Action 迁移（REQ-20261007-001）：REQ_FILTERS 派生移入 actions/board.mjs（单一事实源），
+  // app.js 经 reqFilters() 委托获取并保留桥缺失降级
+  assert.match(
+    fs.readFileSync(new URL('../web/actions/board.mjs', import.meta.url), 'utf8'),
+    /export const REQ_FILTERS = LANES\.map\(\(lane\) => \(\{ key: lane, label: LANE_LABEL\[lane\] \}\)\);/,
+    'REQ_FILTERS 应由 LANES 五档派生（待接受/已接受/开发中/待测试/已完成），无其余档',
+  );
   const barSeg = js.slice(js.indexOf('function renderFilterBar'), js.indexOf('function reqRowEl'));
   assert.doesNotMatch(barSeg, /全部|'all'/, 'chips 渲染不得含「全部」档');
   assert.match(js, /renderFilterBar|applyReqFilter|reqFilter/, '筛选条机制存在');

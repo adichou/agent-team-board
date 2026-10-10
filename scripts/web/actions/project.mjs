@@ -1,10 +1,20 @@
 // 项目与全局域 action：健康探测、工作区扫描、文件浏览、注册表闭环、看板迁移与初始化。
-import { fetchApiResponse } from './http.mjs';
+// 两层形态：
+// - 数据薄壳（fetchHealth / scanProjects / registerProject / previewProject / removeProject /
+//   removeMissingProjects / initBoard / migrateBoard / browse* / read*）：透传原始响应
+//   { status, ok, body, text, headers }，由调用方判定契约（API 口径用例与轻调用方）。
+// - 业务 action（View–Action 架构，样板见 board.mjs fetchBoard）：以 components（状态容器 +
+//   界面回调）为参编排完整业务流——注册表状态收敛、切换隔离重置、移出后自动切换/清空、
+//   初始化/导入后落位新项目。action 感知并修改组件状态、经自身通道调用 API，不组装 DOM
+//   结构（布局与 DOM 映射归 View），浏览器副作用（localStorage / URL / 渲染）一律经回调。
+import { fetchApi, fetchApiResponse } from './http.mjs';
 
 const call = (components, pathname, opts = {}) =>
   fetchApiResponse(pathname, opts, components.state.project);
 const post = (components, pathname, payload) => call(components, pathname, { method: 'POST', body: payload ?? {} });
 const withQuery = (pathname, key, value) => (value == null ? pathname : `${pathname}?${key}=${encodeURIComponent(value)}`);
+
+// ---------- 数据薄壳（API 口径） ----------
 
 export const fetchHealth = (components) => call(components, '/api/health');
 export const fetchWorkspaceApps = (components) => call(components, '/api/workspace/apps');
@@ -18,3 +28,225 @@ export const removeProject = (components, payload) => post(components, '/api/pro
 export const removeMissingProjects = (components, payload) => post(components, '/api/project/remove-missing', payload);
 export const migrateBoard = (components, payload) => post(components, '/api/migrate', payload);
 export const initBoard = (components, payload) => post(components, '/api/init', payload);
+
+// ---------- 业务 action（components 契约） ----------
+
+// 注册表统一收敛入口：赋值同时同步加载状态（非空 ok / 空 empty），并驱动新建面板目标条
+// 回调（面板关闭时由调用方 no-op）。各业务路径（移出 / 初始化 / 导入 / 注册表重拉 / boot
+// 首帧）不得绕过，防止局部路径残留旧注册表状态。
+export function applyProjectList(components, list) {
+  const { state } = components;
+  state.projects = Array.isArray(list) ? list : [];
+  state.projectsState = state.projects.length ? 'ok' : 'empty';
+  components.renderNewProjBanner?.();
+}
+
+// 注册表重拉（带状态机）：loading 占位 → 就绪（ok/empty）或失败（error，选择器即重试入口）。
+// components 契约：renderProjectSel()（选择器重绘）、renderNewProjBanner(opts)（目标条同步）。
+// 返回 /api/health 载荷（boot 提取 defaultProject 用）；失败返回 null（error 态已就地收敛）。
+export async function refreshProjectRegistry(components) {
+  const { state } = components;
+  state.projectsState = 'loading';
+  components.renderProjectSel?.();
+  components.renderNewProjBanner?.();
+  let health = null;
+  try {
+    health = await fetchApi('/api/health', {}, state.project);
+    applyProjectList(components, health.projects || []);
+  } catch {
+    state.projectsState = 'error';
+  }
+  components.renderProjectSel?.();
+  components.renderNewProjBanner?.();
+  return health;
+}
+
+// 无项目空态收敛（移出最后一项）：清理当前项目选择与旧项目画面残留，回到需求模块引导卡。
+// components 契约：forgetProjectChoice()（清除记忆选择）、renderSearchHits()、closeDrawer()、
+// closeBatchDrawer()、renderProjectSel()、setView(view)、renderBoard()、poll()。
+async function resetToNoProject(components) {
+  const { state } = components;
+  state.project = null;
+  if (!state.projects.length) state.projectsState = 'empty';
+  components.forgetProjectChoice?.();
+  state.board = { noProject: true, initialized: false, dataDir: null, projectRoot: null, items: [] };
+  state.boardJson = '';
+  state.listSig = '';
+  state.knownIds = null;
+  state.search.res = null;
+  state.search.resQ = '';
+  state.search.error = null;
+  components.renderSearchHits?.();
+  components.closeDrawer?.();
+  components.closeBatchDrawer?.();
+  state.batchData = null;
+  state.batchSig = '';
+  components.renderProjectSel?.();
+  components.setView?.('status');
+  components.renderBoard?.();
+  await components.poll?.(); // 服务器空态 /api/board → noProject 载荷，与本地合成态一致
+}
+
+// 切换项目：按项目隔离重置全部业务态 → 注册表重拉 → 跨模块重置 → 首轮刷新与快照覆盖。
+// components 契约（除 state 外全部可选）：
+//   renderNewProjBanner(opts)        新建面板目标条同步（切换即时 flash 高亮，已填内容保留）
+//   newBannerState()                 文件横幅初值工厂
+//   hideBoard()                      旧板画面先隐藏（#board 显隐归 View）
+//   rememberProject(p)               记忆选择（localStorage 口径归 View）
+//   syncProjectUrl()                 URL 同步
+//   closeDrawer() / closeBatchDrawer()  详情抽屉与任务面板随项目关闭
+//   renderSearchHits() / runSearch() 搜索结果失效重绘；非空关键词按新项目重发
+//   resetModulesForProject(p)        跨模块钩子聚合（oncall 关抽屉 / 营销、发布重置 / 命令、讨论按需重载）
+//   renderProjectSel()               项目选择器重绘（随注册表重拉）
+//   poll()                           主轮询（新项目首轮数据）
+//   saveViewSnapshot()               重置后的默认态覆盖新项目快照
+// 返回 { switched: true } | { skipped: true }（空目标或与当前项目同名）。
+export async function switchProject(components, next) {
+  const { state } = components;
+  if (!next || next === state.project) return { skipped: true };
+  state.project = next;
+  components.renderNewProjBanner?.({ flash: true });
+  // 批量勾选与任务面板态按项目隔离重置（跨项目不串数据）
+  state.acceptance = { selected: new Set(), pending: false, message: '', failures: [] };
+  state.impl = { selected: new Set(), pending: false, message: '', failures: [] };
+  state.plan = { selected: new Set(), pending: false, message: '', failures: [] };
+  state.reject = { pending: false, message: '', failures: [] };
+  state.refine = { mode: 'zcode', data: null, sig: '' };
+  state.summary = { data: null, sig: '' };
+  state.translate = { data: null, sig: '' };
+  state.commitStatus = { map: {}, sig: '', loading: false, error: null };
+  state.board = null;
+  state.banner = components.newBannerState ? components.newBannerState() : null;
+  components.hideBoard?.();
+  state.listSig = '';
+  components.rememberProject?.(next);
+  components.syncProjectUrl?.();
+  components.closeDrawer?.();
+  components.closeBatchDrawer?.();
+  state.batchData = null;
+  state.batchSig = '';
+  state.boardJson = ''; // 强制整板重渲染
+  state.knownIds = null; // 基线随项目重置：新项目首轮播种（既有条目不算新建）
+  state.search.res = null; // 旧项目搜索结果失效：结果先清，关键词保留并按新项目重新解释
+  state.search.resQ = '';
+  state.search.error = null;
+  components.renderSearchHits?.();
+  if (state.search?.q) components.runSearch?.();
+  await refreshProjectRegistry(components);
+  await components.resetModulesForProject?.(next);
+  await components.poll?.();
+  components.saveViewSnapshot?.();
+  return { switched: true };
+}
+
+// 「移出/切换落位」共用：当前项目不在注册表时自动切到剩余首项或进入无项目空态。
+async function settleAfterRemoval(components) {
+  const { state } = components;
+  const next = state.projects[0] ?? null;
+  if (next) {
+    await switchProject(components, next);
+    return { switchedTo: next, cleared: false };
+  }
+  await resetToNoProject(components);
+  return { switchedTo: null, cleared: true };
+}
+
+// 预检（初始化两步走 · 第一步）：解析路径并返回实际将写入的目标位置（不落盘）。
+// 注册表级端点：目标由 body.path 显式指定，不带 ?project=（不受当前项目影响）。
+// 返回 { ok, initialized, root, dataDir, wouldWrite } | { ok: false, error }。
+export async function previewInit(components, raw) {
+  try {
+    const r = await fetchApi('/api/project/preview', { method: 'POST', body: { path: raw } });
+    return { ok: true, initialized: !!r.initialized, root: r.root, dataDir: r.dataDir, wouldWrite: r.wouldWrite };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+// 初始化（第二步）：创建看板数据并加入注册表，随后落位新项目（注册表收敛 + 切换 + 首轮刷新）。
+// 初始化是目录状态变化：基线无条件重置，同名早退路径（初始化的就是当前项目）也生效。
+// 返回 { ok, root, dataDir } | { ok: false, error }。
+export async function initProject(components, raw) {
+  const { state } = components;
+  try {
+    const r = await fetchApi('/api/init', { method: 'POST', body: { path: raw } });
+    applyProjectList(components, r.projects || []);
+    state.knownIds = null;
+    const switched = await switchProject(components, r.root);
+    if (switched.skipped) await components.poll?.(); // 初始化的就是当前项目：切换早退，主动刷新
+    return { ok: true, root: r.root, dataDir: r.dataDir };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+// 导入：加入已有看板数据的项目并落位；未初始化目录由服务端拒绝（requireInitialized 语义）。
+// 返回 { ok, root, dataDir, existed } | { ok: false, error }。
+export async function importProject(components, raw) {
+  const { state } = components;
+  try {
+    const r = await fetchApi('/api/register', { method: 'POST', body: { path: raw, requireInitialized: true } });
+    const existed = state.projects.includes(r.root);
+    applyProjectList(components, r.projects || []);
+    const switched = await switchProject(components, r.root);
+    if (switched.skipped) await components.poll?.(); // 已在列表的重复导入：切换早退，主动刷新
+    return { ok: true, root: r.root, dataDir: r.dataDir, existed };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+// 移出（仅从列表移出，目录与文档保留）：若移出的是当前项目，自动切到剩余首项或进入无项目空态。
+// 返回 { ok, removed, projects, switchedTo, cleared } | { ok: false, error }。
+export async function removeProjectFromList(components, path) {
+  const { state } = components;
+  try {
+    const r = await fetchApi('/api/project/remove', { method: 'POST', body: { path } });
+    applyProjectList(components, r.projects || []);
+    components.renderProjectSel?.(); // 列表与项目切换器同步更新（不走注册表重拉）
+    const settled = path === state.project ? await settleAfterRemoval(components) : {};
+    return { ok: true, removed: path, projects: r.projects, switchedTo: null, cleared: false, ...settled };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+// 目录扫描：注册表逐项存在性检测（只读）。扫描态（phase/rows/error）写入
+// components.projPanel.scan 供面板行内呈现（rows 为 Map<path, row>，与面板交互态同构）；
+// 整体失败时置 error 并保留原因——不沿用旧结果继续批量操作。
+// components 契约：projPanel（面板交互态容器）、onScanStart({ silent })（旧确认区失效与
+// 检测中提示/重绘；silent=true 为移出后的静默复扫，不出「检测中」提示）。
+// 返回 { ok, rows, summary, defaultProject } | { ok: false, error }。
+export async function scanProjectDirectories(components, { silent = false } = {}) {
+  const panel = components.projPanel;
+  if (panel) panel.scan = { phase: 'scanning', rows: null, error: '' };
+  components.onScanStart?.({ silent });
+  try {
+    const r = await fetchApi('/api/project/scan', { method: 'POST', body: {} });
+    const rows = r.projects || [];
+    if (panel) panel.scan = { phase: 'done', rows: new Map(rows.map((row) => [row.path, row])), error: '' };
+    return { ok: true, rows, summary: r.summary, defaultProject: r.defaultProject };
+  } catch (e) {
+    if (panel) panel.scan = { phase: 'error', rows: null, error: e.message };
+    return { ok: false, error: e.message };
+  }
+}
+
+// 批量移出失效目录：服务端确认时逐项重新核实候选（已恢复存在/已不在列表/状态无法确定一律
+// 跳过并说明原因）；当前项目被移出时自动切换到剩余首项或进入无项目空态。
+// 返回 { ok, removed, skipped, failed, switchedTo, cleared } | { ok: false, error }。
+export async function removeMissingDirectories(components, paths) {
+  const { state } = components;
+  try {
+    const r = await fetchApi('/api/project/remove-missing', { method: 'POST', body: { paths } });
+    applyProjectList(components, r.projects || []);
+    components.renderProjectSel?.();
+    const settled = (r.removed || []).includes(state.project) ? await settleAfterRemoval(components) : {};
+    return {
+      ok: true, removed: r.removed || [], skipped: r.skipped || [], failed: r.failed || [],
+      switchedTo: null, cleared: false, ...settled,
+    };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}

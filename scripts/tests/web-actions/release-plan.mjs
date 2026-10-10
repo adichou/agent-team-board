@@ -154,10 +154,10 @@ async function productReleaseStateAndConfig() {
     assert.equal(rejected.status, 400, '无 HEAD 时官网仓库配置应被拒绝');
     assert.match(String(rejected.body.error), /缺少 main 分支/, '错误信息应说明缺少 main 分支');
 
-    const created = await environment.exports.items.createItem(components, {
+    const created = await environment.exports.items.submitNewItem(components, {
       type: 'req', title: '产生初始提交的需求', description: '使沙盒 HEAD 存在', attachments: [],
     });
-    assert.equal(created.status, 201, '基线创建应返回 201');
+    assert.equal(created.item.status, 'submitted', '基线创建应为待接受');
     assert.equal(environment.git.log().length, 1, '创建留痕提交应产生 HEAD');
 
     const configured = await environment.exports.release.saveProductReleaseConfig(components, {

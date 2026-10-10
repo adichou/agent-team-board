@@ -152,7 +152,11 @@ t('R5 前端无「待对齐」档与「对齐」按钮（REQ-20260907-004 布局
   assert.match(js, /「移入计划」排入开发计划/, 'accepted 提示应指引移入计划（REQ-20260908-010；BUG-20260908-006 统一文案）');
   assert.ok(!css.includes('s-pending-alignment'), 'css 待对齐配色应移除');
   // 布局契约：REQ-20260907-004 后为需求列表+详情双栏；BUG-20260907-016 恢复状态筛选条（五档无「全部」，laneOf 派生保留）
-  assert.match(js, /const REQ_FILTERS = LANES\.map/, '需求状态筛选条应恢复且由五档 LANES 派生（BUG-20260907-016）');
+  assert.match(
+    fs.readFileSync(new URL('../web/actions/board.mjs', import.meta.url), 'utf8'),
+    /export const REQ_FILTERS = LANES\.map/,
+    '需求状态筛选条应恢复且由五档 LANES 派生（BUG-20260907-016；View–Action 迁移后定义在 action 层）',
+  );
   assert.match(js, /confirming: '待测试'/, 'lane 派生标签保留（行状态展示用）');
   assert.match(css, /\.req-split\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/, '需求工作区应为列表双栏网格');
 });

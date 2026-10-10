@@ -211,7 +211,7 @@ t('U8 轮询剪枝：勾选单离开已接受状态自动移出并 toast；切�
   assert.ok(h.state.plan.selected.has('REQ-20990101-001'), '切档不清空已接受勾选');
 });
 
-t('U9 全选 / 全不选 / 切换项目（REQ-20260908-027 按档隔离口径；REQ-20260909-002 起清除选择统一用全不选）', async () => {
+t('U9 全选 / 全不选（REQ-20260908-027 按档隔离口径；REQ-20260909-002 起清除选择统一用全不选）', async () => {
   const h = setup();
   h.run('syncPlan(false)');
   h.run("state.reqFilter = 'accepted'");
@@ -228,9 +228,8 @@ t('U9 全选 / 全不选 / 切换项目（REQ-20260908-027 按档隔离口径；
   h.run('deselectOperable()');
   assert.equal(h.state.acceptance.selected.size, 0, '全不选应清当前档勾选');
   assert.equal(h.state.plan.selected.size, 2, '全不选不得清空其他档勾选');
-  // 切换项目重置已接受勾选
-  await h.run("switchProject('/project/b')");
-  assert.equal(h.state.plan.selected.size, 0, '切换项目应重置已接受勾选');
+  // 「切换项目重置勾选」已随 View–Action 迁移为 action 口径（清空 acceptance/impl/plan/reject
+  // 等全部业务态），行为断言见 web-actions/project-manage.mjs switchProjectIsolationAndCallbacks。
 });
 
 let failed = 0;

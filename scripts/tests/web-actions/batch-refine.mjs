@@ -9,17 +9,15 @@ import {
 
 // 基线动作：创建条目并推进到指定状态（网页端人工通道），返回单号。
 async function createItemTo(environment, components, to) {
-  const created = await environment.exports.items.createItem(components, {
+  const items = environment.exports.items;
+  const created = await items.submitNewItem(components, {
     type: 'req', title: '批量流程验证需求', description: '验证批量任务与批量完善的账本生命周期', attachments: [],
   });
-  assert.equal(created.status, 201, '基线创建应返回 201');
-  const id = created.body.id;
+  const id = created.item.id;
   if (to === 'submitted') return id;
-  const accepted = await environment.exports.items.transitionItem(components, `${id}`, { to: 'accepted' });
-  assert.equal(accepted.status, 200, '基线：应允许 submitted → accepted');
+  await items.postTransition(components, `${id}`, 'accepted');
   if (to === 'accepted') return id;
-  const planned = await environment.exports.items.transitionItem(components, `${id}`, { to: 'planned' });
-  assert.equal(planned.status, 200, '基线：应允许 accepted → planned');
+  await items.postTransition(components, `${id}`, 'planned');
   return id;
 }
 
