@@ -17,7 +17,7 @@ import * as core from '../lib/core.mjs';
 import * as batch from '../lib/batch.mjs';
 import * as refine from '../lib/refine-store.mjs';
 import * as dispatch from '../lib/dispatch.mjs';
-import { installBoardActions } from './view-board-actions.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
@@ -143,7 +143,7 @@ function setupUI() {
     window: { addEventListener() {}, matchMedia: () => ({ matches: true }) },
     fetch: async () => ({ ok: true, json: async () => ({}) }) };
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(js.split('\nboot();')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
@@ -296,7 +296,7 @@ function bindClicks(entries, projectPath) {
     openDrawer: () => {}, renderBatchDrawer: () => {}, refreshBatch: async () => {}, refreshWorkspaceApps: async () => {},
   };
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(`let sessionEntryBusy = false;\n${src}\nbindBatchDrawer();`, sandbox);
   return { location };
 }
@@ -339,7 +339,7 @@ t('W10 refreshWorkspaceApps：loaded 防重只请求一次；成功/失败均重
     const state = { workspaceApps: { zcode: undefined, codex: undefined, loaded: false, probing: false, failed: false }, project: '/p' };
     const sandbox = { state, api: async () => { calls++; return { zcode: true, codex: true }; }, renderBatchDrawer: () => { rendered++; } };
     vm.createContext(sandbox);
-    if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+    if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
     await vm.runInContext(`(async () => { ${src}\n await refreshWorkspaceApps(); await refreshWorkspaceApps(); })();`, sandbox);
     assert.equal(calls, 1, 'loaded 防重：只请求一次');
     assert.equal(rendered, 1, '探测结束重渲染一次（刷出链接态）');
@@ -353,7 +353,7 @@ t('W10 refreshWorkspaceApps：loaded 防重只请求一次；成功/失败均重
     const state = { workspaceApps: { zcode: undefined, codex: undefined, loaded: false, probing: false, failed: false }, project: '/p' };
     const sandbox = { state, api: async () => ({ zcode: true, codex: false }), renderBatchDrawer: () => { rendered++; } };
     vm.createContext(sandbox);
-    if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+    if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
     await vm.runInContext(`(async () => { ${src}\n await refreshWorkspaceApps(); })();`, sandbox);
     assert.equal(rendered, 1, '探测结束应重渲染刷出禁用态');
     assert.equal(state.workspaceApps.codex, false);
@@ -363,7 +363,7 @@ t('W10 refreshWorkspaceApps：loaded 防重只请求一次；成功/失败均重
     const state = { workspaceApps: { zcode: undefined, codex: undefined, loaded: false, probing: false, failed: false }, project: '/p' };
     const sandbox = { state, api: async () => { throw new Error('探测失败'); }, renderBatchDrawer: () => {} };
     vm.createContext(sandbox);
-    if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+    if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
     await vm.runInContext(`(async () => { ${src}\n await refreshWorkspaceApps(); })();`, sandbox);
     assert.equal(state.workspaceApps.loaded, false, '失败不置 loaded');
     assert.equal(state.workspaceApps.failed, true, '失败应置 failed（供重试态渲染）');

@@ -33,7 +33,9 @@ t('U1 入口与骨架（REQ-20260909-013：讨论 tab 随讨论模块暂态隐�
 });
 
 t('U2 新建与提示词：创建走 /api/discussion（标题必填 + 背景可选，无附件/关联需求）；复制含手动回退', () => {
-  assert.match(app, /\/api\/discussion'/, '统一新建 ask 类型应调 /api/discussion 创建接口');
+  // 创建通道已收归 action（items.mjs submitNewItem ask 路径）
+  const itemsActions = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'items.mjs'), 'utf8');
+  assert.match(itemsActions, /\/api\/discussion/, '统一新建 ask 类型应调 /api/discussion 创建接口');
   assert.ok(!html.includes('id="fAttach"'), '新建弹窗不再有截图上传');
   assert.ok(!html.includes('id="fReq"'), '新建弹窗不再有关联需求输入');
   assert.match(app, /ATBOncall\?\.reveal/, '创建成功应 reveal 定位并展示启动提示词');

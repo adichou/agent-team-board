@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { installBoardActions } from './view-board-actions.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
@@ -54,7 +54,7 @@ function setupUI() {
     fetch: async (url, opts) => { requests.push({ url: String(url), opts }); return { ok: true, json: async () => ({}) }; },
   };
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(js.split('\nboot();')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
@@ -246,7 +246,7 @@ function runActivate(scope, pane) {
     __pane: pane,
   };
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(src, sandbox);
   return { tabs, panes, state, requests };
 }
@@ -392,10 +392,14 @@ t('N11 存量 Codex 执行记录深链：renderBatchDrawer 保留 codex 分支�
 // ---------- N12 轮询与绑定契约 ----------
 
 t('N12 轮询签名机制与页签绑定契约：重渲染按记忆恢复、切换走 activateTaskPane', () => {
+  // 签名剪枝已收归 action（tasks.mjs 收敛 + 变化才重绘）；View 轮询只做委托编排
+  const tasksActions = fs.readFileSync(new URL('./../web/actions/tasks.mjs', import.meta.url), 'utf8');
+  assert.match(tasksActions, /sig !== state\.batchSig/, '开发面板签名比对保留（action，无变化不重渲染）');
+  assert.match(tasksActions, /sig !== state\.refine\.sig/, '完善面板签名比对保留（action）');
   const rb = fnSrc('refreshBatch');
-  assert.match(rb, /sig === state\.batchSig/, '开发面板签名比对保留（无变化不重渲染）');
+  assert.match(rb, /refreshBatchData/, '开发轮询委托 action 收敛');
   const rr = fnSrc('refreshRefine');
-  assert.match(rr, /sig === state\.refine\.sig/, '完善面板签名比对保留');
+  assert.match(rr, /refreshRefineData/, '完善轮询委托 action 收敛');
   const bind = fnSrc('bindBatchDrawer');
   assert.match(bind, /querySelectorAll\('\.task-pane-tab'\)/, '应绑定二级页签点击');
   assert.match(bind, /activateTaskPane\(b\.dataset\.taskScope, b\.dataset\.taskPane\)/, '点击切换走 activateTaskPane');

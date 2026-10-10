@@ -562,8 +562,10 @@ t('D4 设置页接口：branch-state / init-dev 幂等创建切换；非 git 项
 t('D12 UI 静态断言：设置页 Git 工作流分区 + 待测试条目已提交徽标 + hooks 文案同步', () => {
   const app = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
   assert.match(app, /Git 工作流/, '设置页应有 Git 工作流分区');
-  assert.match(app, /\/api\/git\/branch-state/, '应请求分支状态接口');
-  assert.match(app, /\/api\/git\/init-dev/, '应请求初始化 dev 接口');
+  // 分支状态读取通道已收归 action（git.mjs refreshBranchState → fetchApi branch-state）
+  const gitActions = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'git.mjs'), 'utf8');
+  assert.match(gitActions, /\/api\/git\/branch-state/, '应请求分支状态接口（git action）');
+  assert.match(gitActions, /\/api\/git\/init-dev/, '应请求初始化 dev 接口（git action）');
   assert.match(app, /id="gwInit"/, '应有初始化按钮（gwInit）');
   assert.match(app, /已在 dev 分支/, '应有已在 dev 就绪态文案');
   assert.match(app, /当前分支：/, '应有当前分支状态行');

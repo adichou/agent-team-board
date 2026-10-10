@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
 const js = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const ITEMS_ACTIONS = fs.readFileSync(path.join(webRoot, 'actions', 'items.mjs'), 'utf8');
 const oncall = fs.readFileSync(path.join(webRoot, 'oncall.js'), 'utf8');
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
 
@@ -143,8 +144,9 @@ t('W6 统一新建：同一弹窗支持 需求/Bug（REQ-20260909-013：讨论�
   // REQ-20260909-004：讨论为标题 + 背景（可选），截图附件与关联需求入口移除
   assert.ok(!html.includes('id="fAttach"'), '讨论不再有截图上传（旧单附件只读保留）');
   assert.ok(!js.includes('addNewAttachFiles'), 'app.js 不再有附件读取机制');
-  assert.match(js, /\/api\/discussion'/, '讨论走开放式讨论创建接口（ask 分支保留待恢复）');
-  assert.match(js, /\/api\/new/, '需求/Bug 走现有创建接口');
+  // 创建通道已收归 action（items.mjs submitNewItem 的 ask 与 req/bug 分支）
+  assert.match(ITEMS_ACTIONS, /\/api\/discussion/, '讨论走开放式讨论创建接口（ask 分支保留待恢复）');
+  assert.match(ITEMS_ACTIONS, /\/api\/new/, '需求/Bug 走现有创建接口');
 });
 
 t('W7 新建返回列表与防重（REQ-20260908-017）：三类成功进入对应模块不再自动打开详情；提交中禁用；失败保留输入', () => {

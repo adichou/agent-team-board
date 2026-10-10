@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const TASKS_ACTIONS = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'tasks.mjs'), 'utf8');
 
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
@@ -41,7 +42,9 @@ t('N3 复用创建流程：同一创建函数与接口，缺省不带 ids（候�
   // 窗口 2200：REQ-20260906-025 入队分支使函数变长，契约看行为不看长度
   const fn = js.match(/async function createBatchAndCopy[\s\S]{0,2200}/);
   assert.ok(fn, '应有创建函数');
-  assert.match(fn[0], /\/api\/batch\/create/, '沿用创建接口');
+  // 建轮通道已收归 action（tasks.mjs createBatchFlow）；View 委托并承接复制 / 反馈
+  assert.match(fn[0], /createBatchFlow\(\{ state \}, ids\)/, '建轮委托 action');
+  assert.match(TASKS_ACTIONS, /\/api\/batch\/create/, '沿用创建接口（tasks action）');
   // BUG-20260909-006：列表勾选集合回退已移除——ids 仅为 opts.ids 显式范围（REQ-20260908-026 单条目重试）
   assert.match(fn[0], /\(opts\.ids && opts\.ids\.length\) \? \[\.\.\.opts\.ids\] : null/, 'opts.ids 显式范围优先（单条目重试）');
   assert.ok(!fn[0].includes('m.selected'), '创建不得再读取列表勾选集合');

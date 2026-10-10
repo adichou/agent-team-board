@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import * as core from '../lib/core.mjs';
 import * as holdStore from '../lib/hold-store.mjs';
 import '../web/i18n.js';
-import { installBoardActions } from './view-board-actions.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const GUARD = path.join(PLUGIN_ROOT, 'scripts', 'state-guard.mjs');
@@ -267,7 +267,7 @@ function setupUI(items) {
     fetch: async (url, opts) => { requests.push({ url, opts }); return { ok: true, json: async () => ({}) } },
   };
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');

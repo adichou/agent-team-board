@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { installBoardActions } from './view-board-actions.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const source = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
@@ -63,7 +63,7 @@ function setup() {
     fetch: async (url, opts) => { requests.push({ url, opts }); return { ok: true, json: async () => ({}) }; },
   };
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
@@ -90,7 +90,9 @@ t('U1 静态：讨论类型为背景（可选）；无关联需求与截图附�
   assert.match(syncBlock, /可留空，后续补充/, '需求 / Bug 描述 placeholder 不动');
   const submitBlock = source.slice(source.indexOf('async function submitNew'), source.indexOf('/* ---------- 批量'));
   assert.ok(!/type === 'ask' && !desc/.test(submitBlock), 'submitNew 不得按 ask+空背景拦截');
-  assert.match(submitBlock, /background: desc/, '讨论提交透传 background（空串可创建，store 不回退）');
+  // 讨论提交透传 background 的组装已收归 action（submitNewItem ask 路径）
+  const itemsActions = fs.readFileSync(new URL('./../web/actions/items.mjs', import.meta.url), 'utf8');
+  assert.match(itemsActions, /background: desc/, '讨论提交透传 background（空串可创建，store 不回退）');
   assert.doesNotMatch(submitBlock, /\/api\/oncall\/ticket/, '讨论创建不再走旧 oncall 接口');
   // HTML：弹窗无关联需求与截图附件字段；描述 placeholder 保持（type=req 初始态）
   assert.ok(!html.includes('id="fReq"'), '弹窗不应再有关联需求输入');

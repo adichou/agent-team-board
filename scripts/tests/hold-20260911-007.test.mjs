@@ -476,8 +476,10 @@ t('U1 UI 静态契约：聚合区 / 侧拉决策面板 / 复工禁用 / 确认�
 
   const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
   assert.ok(/renderHolds/.test(js), 'app.js 应有 renderHolds 渲染函数');
-  assert.ok(/\/api\/holds/.test(js), 'app.js 应拉取 /api/holds');
-  assert.ok(/\/api\/hold\//.test(js), 'app.js 应调用 hold 作答/复工接口');
+  // hold 读取 / 作答 / 复工通道已收归 action（holds.mjs refreshHoldList / saveHoldAnswers / resumeHoldItem）
+  const holdsActions = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'holds.mjs'), 'utf8');
+  assert.ok(/\/api\/holds/.test(holdsActions), 'holds action 应拉取 /api/holds');
+  assert.ok(/\/api\/hold\//.test(holdsActions), 'holds action 应调用 hold 作答/复工接口');
   assert.ok(/等人工决策/.test(js), '开发中条目应有等人工决策角标');
   // 复工按钮缺项禁用：渲染处依据 unanswered 禁用并给出缺项提示
   assert.ok(/data-hold-resume/.test(js), '复工按钮应有 data-hold-resume 绑定');

@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { installViewActions } from './view-board-actions.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const appSource = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
@@ -91,10 +92,15 @@ function setup() {
     toast: (text) => calls.toasts.push(String(text)),
     confirmPanelMsg: (text) => calls.msgs.push(String(text)),
     watchConfirmTask: async () => null,
-    // 委托头降级：VM 片段无 action 桥，工厂返回 null 走原实现
-    confirmsActions: () => null,
+    window: { addEventListener() {} },
   };
   vm.createContext(ctx);
+  // View 无条件委托 action（降级已删）：沙箱自带桥——真 confirms action 经 api 替身通道取数
+  ctx.fetch = async (url, opts) => {
+    const body = await ctx.api(url, opts);
+    return { ok: true, status: 200, statusText: '', json: async () => body };
+  };
+  installViewActions(ctx, ['confirms']);
   const start = appSource.indexOf(FRAG_START);
   const end = appSource.indexOf(FRAG_END);
   assert.ok(start > 0 && end > start, 'app.js 应包含确认继续 + 续跑提示词片段');

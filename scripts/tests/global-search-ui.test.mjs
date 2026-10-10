@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
 const js = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const ITEMS_ACTIONS = fs.readFileSync(path.join(webRoot, 'actions', 'items.mjs'), 'utf8');
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
 const flat = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
 
@@ -38,7 +39,8 @@ t('U1 第三行含模块搜索输入框（.global-search 容器 + #searchInput�
 
 t('U2 输入防抖 250ms 调 /api/search，seq 竞态防护', () => {
   assert.match(js, /SEARCH_DEBOUNCE_MS\s*=\s*250/, '需定义 250ms 防抖常量');
-  assert.match(js, /\/api\/search\?q=/, '需调用 /api/search');
+  // 搜索通道已收归 action（items.mjs searchItems）
+  assert.match(ITEMS_ACTIONS, /\/api\/search\?q=/, '需调用 /api/search（items action）');
   assert.match(js, /search\.seq|seq:\s*\d|state\.search\.seq/, '搜索状态需含 seq 序号');
   assert.match(js, /setTimeout[^\n]*SEARCH_DEBOUNCE_MS/, '防抖用 setTimeout + 常量');
 });

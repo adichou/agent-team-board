@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const ITEMS_ACTIONS = fs.readFileSync(path.join(webRoot, 'actions', 'items.mjs'), 'utf8');
 const oncallJs = fs.readFileSync(path.join(webRoot, 'oncall.js'), 'utf8');
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
 
@@ -160,7 +161,8 @@ t('U6 新建：弹窗仅标题（必填）+ 背景（可选）；保存后定位
   assert.doesNotMatch(html, /id="fReq"/, '弹窗不应再有关联需求字段');
   assert.doesNotMatch(html, /id="fAttach"/, '弹窗不应再有截图附件字段');
   assert.match(app, /背景（可选）|背景/, '描述字段按讨论类型改标为背景');
-  assert.match(app, /\/api\/discussion'/, '讨论创建应走 /api/discussion');
+  // 创建通道已收归 action（items.mjs submitNewItem ask 路径）
+  assert.match(ITEMS_ACTIONS, /\/api\/discussion/, '讨论创建应走 /api/discussion');
   assert.match(app, /ATBOncall\?\.reveal|ATBOncall\.reveal/, '创建成功应定位新讨论');
   assert.match(oncallJs, /reveal/, '模块应导出 reveal 定位并展示启动提示词');
   assert.match(app, /标题不能为空/, '标题为空应阻止保存并就地提示');

@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installViewActions } from './view-board-actions.mjs';
 import vm from 'node:vm';
 import * as core from '../lib/core.mjs';
 import * as batch from '../lib/batch.mjs';
@@ -261,9 +262,9 @@ function runRenderFragment(detail) {
     },
     confirmAttrOf: () => null,
     bindConfirmFormActions: () => {},
-    // 委托头降级：VM 片段无 action 桥，工厂返回 null 走原实现
-    confirmsActions: () => null,
+    window: {},
   });
+  installViewActions(context, ['confirms']);
   const start = appSource.indexOf('function renderConfirmForm(');
   const end = appSource.indexOf('function bindConfirmFormActions(');
   assert.ok(start > 0 && end > start, 'app.js 应包含 renderConfirmForm 片段');

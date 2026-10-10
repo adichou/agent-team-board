@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { installBoardActions } from './view-board-actions.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 
 const webRoot = new URL('../web/', import.meta.url);
 const app = fs.readFileSync(new URL('app.js', webRoot), 'utf8');
@@ -155,7 +155,7 @@ function setup({
     },
   };
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(bannerJs, sandbox, { filename: 'banner.js' });
   vm.runInContext(app, sandbox, { filename: 'app.js' }); // 模块求值即触发 boot()
   const run = (code) => vm.runInContext(code, sandbox);
@@ -438,7 +438,7 @@ function setupOncall({ detail = null, detailOk = true } = {}) {
   sandbox.window = sandbox;
   sandbox.addEventListener = () => {};
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(oncallJs, sandbox, { filename: 'oncall.js' });
   return { sandbox, document, dispatched };
 }

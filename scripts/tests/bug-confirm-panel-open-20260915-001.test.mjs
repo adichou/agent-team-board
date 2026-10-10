@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { installViewActions } from './view-board-actions.mjs';
 const cases = [];
 const test = (name, fn) => cases.push([name, fn]);
 
@@ -33,10 +34,17 @@ function setup(api) {
     confirmSide: { seq: 0, open: false },
     state: { confirms: { detail: new Map() } },
     api: async url => { calls.push(url); return api(url); },
-    // 委托头降级：VM 片段无 action 桥，工厂返回 null 走原实现
-    confirmsActions: () => null,
     renderConfirmForm: d => { element('confirmPanelMsg'); nodes.get('#confirmForm').textContent = d.itemId; },
   });
+  // View 无条件委托 action（降级已删）：沙箱自带桥——真 action 经 api 替身通道取数；
+  // api 抛错按 HTTP 500 + error 载荷传播（对齐 fetchApi 的非 2xx 抛错口径）
+  context.window = { addEventListener() {} };
+  context.fetch = async (url) => {
+    // api 替身抛错 → fetch reject（对齐真实 fetch 传输异常语义）
+    const body = await context.api(url);
+    return { ok: true, status: 200, statusText: '', json: async () => body };
+  };
+  installViewActions(context, ['confirms']);
   vm.runInContext(fragment, context);
   return { context, nodes, calls, run: code => vm.runInContext(code, context), hidden: id => nodes.get(`#${id}`).classList.contains('hidden') };
 }

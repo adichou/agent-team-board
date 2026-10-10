@@ -134,7 +134,9 @@ async function detailAnswerKeep() {
     assert.equal(d.itemId, ITEM_ID, '详情应回带条目号');
     assert.equal(d.kind, 'develop', '详情应回带类别');
     assert.match(String(d.blockTypeLabel || ''), /./, '详情应回带阻塞形态标签');
-    assert.equal(components.state.confirms.detail.get(ITEM_ID).itemId, ITEM_ID, '详情应写入 detail 映射');
+    // detail 映射落账归 View（面板 seq 迟到守卫后写入）；action 纯读返回载荷
+    components.state.confirms.detail.set(ITEM_ID, d);
+    assert.equal(components.state.confirms.detail.get(ITEM_ID).itemId, ITEM_ID, 'View 落账后 detail 映射可读');
 
     await confirms.keepPending(components, ITEM_ID, '先放着');
     const d2 = await confirms.loadConfirmDetailData(components, ITEM_ID);

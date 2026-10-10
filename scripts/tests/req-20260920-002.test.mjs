@@ -75,7 +75,8 @@ t('T4 执行与结果：忙碌提示 + 禁用防重复；成功刷新状态反�
   assert.ok(bindRegion.includes(BUSY), '执行中应提示「正在切换至 dev 分支…」');
   assert.match(bindRegion, /state\.git\.busy = true;/, '忙碌标记置位（防重复提交）');
   assert.match(bindRegion, /gwInit\.disabled = true;/, '执行期间按钮禁用');
-  assert.match(bindRegion, /await api\('\/api\/git\/init-dev', \{ method: 'POST' \}\);/, '确认后请求切换接口');
+  // 切换通道已收归 action（git.mjs switchDevBranch → fetchApi init-dev）
+  assert.match(bindRegion, /switchDevBranch\(\{ state \}\)/, '确认后委托 action 切换');
   assert.match(bindRegion, /await refreshGitState\(\);/, '成功后重新获取 Git 状态');
   assert.ok(bindRegion.includes(TOAST_OK), '成功反馈应为「已切换至 dev 分支」口径');
   assert.ok(bindRegion.includes(FAIL_DYN_KEY.replaceAll('◇', '${e.message}')), '失败显示真实原因与可重试提示（不谎报成功）');
@@ -83,7 +84,8 @@ t('T4 执行与结果：忙碌提示 + 禁用防重复；成功刷新状态反�
 });
 
 t('T5 能力保留：仍调用 /api/git/init-dev，按需创建 + 切换语义不重命名', () => {
-  assert.match(app, /\/api\/git\/init-dev/, '切换仍走既有 init-dev 接口（本单不改 API）');
+  const gitActions = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'git.mjs'), 'utf8');
+  assert.match(gitActions, /\/api\/git\/init-dev/, '切换仍走既有 init-dev 接口（git action，本单不改 API）');
   const flow = fs.readFileSync(path.join(pluginRoot, 'scripts', 'lib', 'git-flow.mjs'), 'utf8');
   assert.match(flow, /export function ensureDevWorkflow\(/, 'ensureDevWorkflow 能力保留');
   assert.match(flow, /switch', '-q', '-c', DEV_BRANCH/, 'dev 不存在时先创建再切换能力保留');

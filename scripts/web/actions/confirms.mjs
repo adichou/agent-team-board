@@ -44,20 +44,27 @@ export async function refreshConfirmList(components, { force = false } = {}) {
   return { ok: !state.confirms.error };
 }
 
-// 详情加载：GET → 写入 confirms.detail 映射并返回载荷（面板 seq 迟到丢弃 / 表单渲染归 View；
-// 非 2xx 抛错，View 就近显示读取失败并给重试）。
-export async function loadConfirmDetailData(components, id) {
-  const { state } = components;
-  const d = await fetchApi(`/api/confirms/${encodeURIComponent(id)}`, {}, state.project);
-  state.confirms.detail.set(id, d);
-  return d;
+// 详情纯读：GET 返回载荷（detail 映射写入归 View——迟到丢弃由面板 seq 守卫在 View 判定后
+// 才落账；非 2xx 抛错，View 就近显示读取失败并给重试）。
+export function loadConfirmDetailData(components, id) {
+  return fetchApi(`/api/confirms/${encodeURIComponent(id)}`, {}, components.state.project);
 }
+
+// 面板动作请求统一 60 秒客户端超时（BUG-20260923-001：请求悬挂时忙标志与按钮不会永久
+// 停在「进行中」；服务端稍后实际完成的结论由轮询回填）。环境无 AbortSignal.timeout
+//（旧浏览器 / 测试沙箱）时优雅降级为无超时，不阻断动作。超时错误的人话归一归 View。
+const CONFIRM_REQ_TIMEOUT_MS = 60_000;
+const reqOpts = (opts = {}) => (
+  typeof AbortSignal === 'undefined' || !AbortSignal.timeout
+    ? opts
+    : { ...opts, signal: AbortSignal.timeout(CONFIRM_REQ_TIMEOUT_MS) }
+);
 
 // 重新核验触发：POST 立即返回任务句柄（服务端异步跑核验与测试，不冻结面板）；
 // accepted false 表示未启动（error 说明原因）。观察循环归 View（watchConfirmTask）。
 export async function triggerVerify(components, id) {
   const { state } = components;
-  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/verify`, { method: 'POST', body: {} }, state.project);
+  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/verify`, reqOpts({ method: 'POST', body: {} }), state.project);
 }
 
 // 核验 / 确认任务运行态读取（观察循环轮询通道）：返回 { task }（task 为 null 表示句柄未落账）。
@@ -69,19 +76,19 @@ export async function fetchTaskState(components, id) {
 // 保持挂起：现场与队列暂停保留（note 可选）。
 export async function keepPending(components, id, note = '') {
   const { state } = components;
-  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/keep`, { method: 'POST', body: { note } }, state.project);
+  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/keep`, reqOpts({ method: 'POST', body: { note } }), state.project);
 }
 
 // 分析草稿作答：保存不解除阻塞；返回 { ready, missing? }（齐备提示归 View）。
 export async function answerPending(components, id, answers) {
   const { state } = components;
-  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/answer`, { method: 'POST', body: { answers } }, state.project);
+  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/answer`, reqOpts({ method: 'POST', body: { answers } }), state.project);
 }
 
 // 确认并继续：开发侧（fingerprint + note + include）为异步任务句柄，分析侧（version）同步确认。
 export async function continuePending(components, id, body) {
   const { state } = components;
-  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/continue`, { method: 'POST', body }, state.project);
+  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/continue`, reqOpts({ method: 'POST', body }), state.project);
 }
 
 // 差异读取：返回 { diff }（空差异 = 工作区与 Git 基线一致；语义渲染归 View）。

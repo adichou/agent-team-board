@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { installViewActions } from './view-board-actions.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const appSource = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
@@ -123,10 +124,16 @@ function setupPanel(apiImpl) {
     confirmSide: { open: true, busy: false, id: 'BUG-1', seq: 2, detail: null, attr: new Map(), needsReverify: false, opener: null },
     state: { confirms: { detail: new Map() } },
     api: async (url) => { calls.api.push(String(url)); return apiImpl(String(url)); },
-    // 委托头降级：VM 片段无 action 桥，工厂返回 null 走原实现
-    confirmsActions: () => null,
     renderConfirmForm: () => {},
   });
+  // View 无条件委托 action（降级已删）：沙箱自带桥——真 confirms action 经 api 替身通道取数
+  ctx.window = { addEventListener() {} };
+  ctx.fetch = async (url, opts) => {
+    // api 替身抛错 → fetch reject（对齐真实 fetch 传输异常语义，保留错误名如 TimeoutError）
+    const body = await ctx.api(url, opts);
+    return { ok: true, status: 200, statusText: '', json: async () => body };
+  };
+  installViewActions(ctx, ['confirms']);
   vm.runInContext(PANEL_FRAG, ctx, { filename: 'app-frag-panel-core.js' });
   return { ctx, nodes, calls, run: (code) => vm.runInContext(code, ctx), hidden: (id) => nodes.get(`#${id}`).classList.contains('hidden') };
 }
@@ -174,7 +181,7 @@ t('F1 busy=true 时点底部「关闭」按钮仍调用 closeConfirmPanel', () =
     esc: (s) => String(s ?? ''),
     confirmSide: { open: true, busy: true, id: 'BUG-1', seq: 1, attr: new Map(), needsReverify: false },
     closeConfirmPanel: () => closeCalls.push(1),
-    confirmsActions: () => null,
+    window: { addEventListener() {} },
     confirmKeepAction: async () => {},
     verifyConfirmItem: async () => {},
     confirmDraftAction: async () => {},
@@ -196,8 +203,15 @@ function setupWatch(apiImpl, shouldStop) {
   const ctx = vm.createContext({
     api: async (url) => { calls.api.push(String(url)); return apiImpl(String(url)); },
     setTimeout,
-    confirmsActions: () => null,
   });
+  // View 无条件委托 action（降级已删）：沙箱自带桥——真 confirms action 经 api 替身通道取数
+  ctx.window = { addEventListener() {} };
+  ctx.fetch = async (url, opts) => {
+    // api 替身抛错 → fetch reject（对齐真实 fetch 传输异常语义，保留错误名如 TimeoutError）
+    const body = await ctx.api(url, opts);
+    return { ok: true, status: 200, statusText: '', json: async () => body };
+  };
+  installViewActions(ctx, ['confirms']);
   vm.runInContext(WATCH_FRAG, ctx, { filename: 'app-frag-watch.js' });
   return { ctx, calls, run: (code) => vm.runInContext(code, ctx) };
 }
@@ -244,8 +258,15 @@ function actionCtx({ confirmSide, apiImpl, watchImpl }) {
     collectAnalysisAnswers: () => [{ q: 'Q1', text: '按推荐执行' }],
     watchConfirmTask: async (...args) => { calls.watch.push(args); return watchImpl(...args); },
     fetchAndCopyResumePrompt: async () => {},
-    confirmsActions: () => null,
   });
+  // View 无条件委托 action（降级已删）：沙箱自带桥——真 confirms action 经 api 替身通道取数
+  ctx.window = { addEventListener() {} };
+  ctx.fetch = async (url, opts) => {
+    // api 替身抛错 → fetch reject（对齐真实 fetch 传输异常语义，保留错误名如 TimeoutError）
+    const body = await ctx.api(url, opts);
+    return { ok: true, status: 200, statusText: '', json: async () => body };
+  };
+  installViewActions(ctx, ['confirms']);
   vm.runInContext(PANEL_FRAG, ctx, { filename: 'app-frag-panel-core.js' });
   vm.runInContext(ACTION_FRAG, ctx, { filename: 'app-frag-action.js' });
   // 片段内的真实 confirmPanelMsg 会因消息节点不存在而静默返回——覆盖回记录桩
@@ -346,7 +367,6 @@ t('B3 旧动作迟到 finally 不复位重开面板上新动作的 busy（面板
     state: { confirms: { detail: new Map(), busyId: null } },
     CSS: { escape: (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, '\\$&') },
     AbortSignal: { timeout: (ms) => ({ aborted: false, __stub: true, __ms: ms }) },
-    confirmsActions: () => null,
     api: async (url, opts) => {
       calls.api.push({ url: String(url), opts });
       if (url.includes('/keep')) return keepGate;
@@ -360,6 +380,14 @@ t('B3 旧动作迟到 finally 不复位重开面板上新动作的 busy（面板
     poll: async () => {},
     watchConfirmTask: async () => null,
   });
+  // View 无条件委托 action（降级已删）：沙箱自带桥——真 confirms action 经 api 替身通道取数
+  ctx.window = { addEventListener() {} };
+  ctx.fetch = async (url, opts) => {
+    // api 替身抛错 → fetch reject（对齐真实 fetch 传输异常语义，保留错误名如 TimeoutError）
+    const body = await ctx.api(url, opts);
+    return { ok: true, status: 200, statusText: '', json: async () => body };
+  };
+  installViewActions(ctx, ['confirms']);
   vm.runInContext(PANEL_FRAG, ctx, { filename: 'app-frag-panel-core.js' });
   vm.runInContext(KEEP_FRAG, ctx, { filename: 'app-frag-keep.js' });
   vm.runInContext(ACTION_FRAG, ctx, { filename: 'app-frag-action.js' });

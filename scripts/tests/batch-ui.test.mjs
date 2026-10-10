@@ -52,7 +52,9 @@ t('U5 模式入口：Zcode 批次与 Codex 自动派发并列；Codex 页由 REQ
 });
 
 t('U6 创建与状态：候选/受阻计数、无上限输入（REQ-20260908-019）、启动并复制提示词（REQ-20260908-026 文案「启动」）', () => {
-  assert.match(js, /\/api\/batch\/create/, '应调用创建接口');
+  // 建轮通道已收归 action（tasks.mjs createBatchFlow → fetchApi /api/batch/create）
+  const tasksActions = fs.readFileSync(new URL('./../web/actions/tasks.mjs', import.meta.url), 'utf8');
+  assert.match(tasksActions, /\/api\/batch\/create/, '应调用创建接口（tasks action）');
   assert.match(js, /id="devStart"[^>]*>启动</, '启动区应有「启动」按钮');
   assert.match(js, /受依赖阻塞/, '应显示受阻计数');
   assert.ok(!js.includes('batchLimit'), '上限输入框应随上限设置移除');
@@ -74,7 +76,9 @@ t('U8 复制失败恢复：重新复制同一批次，不产生新批次', () =>
 });
 
 t('U9 中部信息与操作区：暂停后续领取/续接提示词/本轮处理记录（REQ-20260908-026 最近两条口径）', () => {
-  assert.match(js, /\/api\/batch\/pause/, '应调用暂停接口');
+  // 暂停通道已收归 action（tasks.mjs pauseBatchFlow → fetchApi /api/batch/pause）
+  const tasksActions = fs.readFileSync(new URL('./../web/actions/tasks.mjs', import.meta.url), 'utf8');
+  assert.match(tasksActions, /\/api\/batch\/pause/, '应调用暂停接口（tasks action）');
   assert.match(js, /暂停后续领取/, '应有「暂停后续领取」按钮');
   assert.match(js, /复制续接提示词/, '应有续接提示词按钮');
   assert.match(js, /本轮处理记录/, '应有本轮处理记录区（最近 2 次）');

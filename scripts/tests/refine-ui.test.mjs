@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const web = path.join(pluginRoot, 'scripts', 'web');
 const js = fs.readFileSync(path.join(web, 'app.js'), 'utf8');
+const TASKS_ACTIONS = fs.readFileSync(path.join(web, 'actions', 'tasks.mjs'), 'utf8');
 const html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(web, 'style.css'), 'utf8');
 
@@ -42,8 +43,9 @@ t('R12-2 任务模块（REQ-20260908-020）：子面板为「批量完善 / 批�
   assert.ok(refresh, '应存在 refreshBatch');
   assert.match(refresh[0], /mode === 'refine'/, 'refreshBatch 应分发 refine 模式');
   assert.match(js, /async function refreshRefine\(\)/, '应有 refreshRefine 数据拉取');
-  assert.match(js, /\/api\/refine\/current/, '应拉取 current 接口');
-  assert.match(js, /\/api\/refine\/candidates/, '应拉取 candidates 接口');
+  // current / candidates 拉取通道已收归 action（tasks.mjs refreshRefineData）
+   assert.match(TASKS_ACTIONS, /\/api\/refine\/current/, '应拉取 current 接口（tasks action）');
+   assert.match(TASKS_ACTIONS, /\/api\/refine\/candidates/, '应拉取 candidates 接口（tasks action）');
 });
 
 t('R12-3 启动区：候选=已接受未完善 + 缺失原因；启动按钮（REQ-20260909-011：无执行 Agent 选择；REQ-20260910-027：开发人员输入移除）；创建调用接口', () => {
@@ -85,8 +87,9 @@ t('R12-4 运行面板：当前处理详情（单号+标题/子代理会话/开�
   assert.match(panel, /id="refinePause"/, '暂停按钮');
   assert.match(panel, /id="refineAbort"/, '终止按钮');
   assert.match(panel, /id="refinePrompt"/, '主调度提示词块');
-  assert.match(js, /\/api\/refine\/pause/, '暂停调用接口');
-  assert.match(js, /\/api\/refine\/abort/, '终止调用接口');
+  // 暂停 / 终止通道已收归 action（tasks.mjs pauseRefineFlow / abortRefineFlow）
+   assert.match(TASKS_ACTIONS, /\/api\/refine\/pause/, '暂停调用接口（tasks action）');
+   assert.match(TASKS_ACTIONS, /\/api\/refine\/abort/, '终止调用接口（tasks action）');
   assert.match(js, /function abortRefineTask[\s\S]*?uiConfirm/, '终止须二次确认（uiConfirm）');
   assert.match(js, /REFINE_RESULT_LABEL/, '结果中文标签');
 });
@@ -120,7 +123,8 @@ t('R12-7（REQ-20260909-011）设置模块「批量任务」分区精简：通�
   assert.match(fn, /id="tsAutoPlan"/, '完善完成后自动转入计划开关保留');
   assert.match(fn, /子代理模式/, '说明含子代理模式口径');
   assert.match(fn, /跟随主调度会话/, '说明含默认跟随语义');
-  assert.match(js, /\/api\/tasks\/settings/, '设置读写调用 /api/tasks/settings');
+  // 设置读写通道已收归 action（settings.mjs refreshTaskSettingsData / saveTaskSettingsFlow）
+  assert.match(fs.readFileSync(new URL('./../web/actions/settings.mjs', import.meta.url), 'utf8'), /\/api\/tasks\/settings/, '设置读写调用 /api/tasks/settings（settings action）');
   assert.match(js, /保存批量任务设置/, '保存按钮');
   // 按 Agent 配置已移除：无表格 / 隐藏复选框 / 来源下拉 / 全部隐藏提示
   assert.doesNotMatch(fn, /<table/, '无表格');

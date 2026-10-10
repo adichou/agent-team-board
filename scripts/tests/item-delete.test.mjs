@@ -13,12 +13,13 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import * as core from '../lib/core.mjs';
-import { installBoardActions } from './view-board-actions.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = path.join(PLUGIN_ROOT, 'scripts', 'server.mjs');
 const ATB_CLI = fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'atb.mjs'), 'utf8');
 const APP_JS = fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'web', 'app.js'), 'utf8');
+const ITEMS_ACTIONS = fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'web', 'actions', 'items.mjs'), 'utf8');
 
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
@@ -191,7 +192,8 @@ t('U1 UI 静态：submitted 卡片与详情页渲染删除按钮（仅 submitted
   const drawerBtn = APP_JS.match(/function drawerActionsButtonHtml\(it\) \{[\s\S]*?\n\}/)?.[0] || '';
   assert.match(drawerBtn, /case 'submitted':[\s\S]*data-act="accepted"[\s\S]*data-delete-id=/, '详情页 submitted 应有删除按钮');
   assert.match(APP_JS, /function deleteItem\(/, '应存在删除提交函数');
-  assert.match(APP_JS, /method: 'DELETE'/, '提交应使用 DELETE 方法');
+  // 提交通道已收归 action（deleteItemFlow → fetchApi DELETE），View 只承接确认与反馈
+  assert.match(ITEMS_ACTIONS, /method: 'DELETE'/, '提交应使用 DELETE 方法（items action）');
   assert.match(APP_JS, /bindDeleteButtons/, '应绑定删除按钮事件');
 });
 
@@ -239,7 +241,7 @@ function uiSetup() {
     fetch: async (url, opts) => { requests.push({ url, opts }); return { ok: true, json: async () => ({}) }; },
   };
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');

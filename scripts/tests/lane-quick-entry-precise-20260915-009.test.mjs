@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { installBoardActions } from './view-board-actions.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const source = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
@@ -76,7 +76,7 @@ function setup() {
     },
   };
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
@@ -193,10 +193,12 @@ t('R4 gotoRuns 导航口径与共用链路不回退：进入无 /api/batch/creat
   assert.equal(h.state.batchSig, devSig, '开发面板数据保持稳态');
 });
 
-// R5 既有机制不回退（静态契约）：轮询签名剪枝保留（不打断面板内输入）；手动页签切换仍无条件重渲染
+// R5 既有机制不回退（静态契约）：轮询签名剪枝保留在 action（tasks.mjs 收敛 + 剪枝）；
+// 手动页签切换仍无条件重渲染（View 编排）
 t('R5 既有机制不回退：refreshRefine/refreshBatch 签名剪枝保留；bindBatchDrawer 手动页签切换仍无条件 renderBatchDrawer + 即时拉取', () => {
-  assert.match(source, /if \(sig === state\.refine\.sig\) return;/, 'refine 轮询剪枝保留');
-  assert.match(source, /if \(sig === state\.batchSig\) return;/, 'develop 轮询剪枝保留');
+  const tasksActions = fs.readFileSync(new URL('./../web/actions/tasks.mjs', import.meta.url), 'utf8');
+  assert.match(tasksActions, /const changed = sig !== state\.refine\.sig;/, 'refine 轮询剪枝保留（action）');
+  assert.match(tasksActions, /const changed = sig !== state\.batchSig;/, 'develop 轮询剪枝保留（action）');
   const bind = source.match(/function bindBatchDrawer\(\)[\s\S]{0,1100}/);
   assert.ok(bind, '应存在 bindBatchDrawer');
   assert.match(bind[0], /state\.batch\.mode = b\.dataset\.bmode;/, '页签点击切换 mode');
