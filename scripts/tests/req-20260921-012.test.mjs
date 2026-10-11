@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260921-012 发布模块文档编写阶段流程 —— 分层测试（BUG-20260926-002：整体审查
 // 完结阶段去除，完结相关断言随两阶段口径更新）。
 // L1 纯逻辑（publish-flow：七态状态机 / AI 总结范围收窄 / AI 翻译提示词 / 基准变更检测 /
@@ -482,13 +484,14 @@ t('L3 服务接口：阶段门禁 / AI 翻译 / 提交前置（全审即放行�
 /* ---------- L4 前端静态契约（build.js） ---------- */
 
 function extractFn(source, name) {
-  const m = source.match(new RegExp(`  function ${name}\\(([a-zA-Z]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+  const m = viewAndActions(source, 'build').match(new RegExp(`  function ${name}\\(([a-zA-Z]*)\\) \\{[\\s\\S]*?\\n  \\}`));
   assert.ok(m, `build.js 中应存在 ${name} 函数`);
   return m[0];
 }
 
 function vmRun(fns, context, expr) {
   const ctx = vm.createContext(context);
+  installViewActions(context);
   vm.runInContext(fns, ctx);
   return vm.runInContext(expr, ctx);
 }
@@ -615,7 +618,7 @@ t('L4-3 完结对核对话框随整体审查阶段移除（BUG-20260926-002）',
   const source = fs.readFileSync(new URL('../web/build.js', import.meta.url), 'utf8');
   assert.ok(!/function renderFinalizeModal\(/.test(source), 'renderFinalizeModal 函数已删除');
   for (const gone of ['data-pf-finalize', '确认完结', '运行自动检查', 'bld-finalize']) {
-    assert.ok(!source.includes(gone), `完结对话框残留清理：${gone}`);
+    assert.ok(!viewAndActions(source, "build").includes(gone), `完结对话框残留清理：${gone}`);
   }
 });
 
@@ -633,16 +636,16 @@ t('L4-4 审查对话框七态沿用 + 轮询吸收翻译进度', () => {
     ], reviewedCount: 1 } } } })`);
   assert.ok(html.includes('已翻译待审核'), '翻译场景状态文案');
   assert.ok(html.includes('data-review-approve'), '通过审核按钮沿用');
-  assert.match(source, /data\.translate/, '轮询吸收翻译 run 视图');
+  assert.match(viewAndActions(source, "build"), /data\.translate/, '轮询吸收翻译 run 视图');
 });
 
 /* ---------- L5 任务模块与全局面板（app.js） ---------- */
 
 t('L5-1 任务模块 AI 翻译页签与全局面板 kind=translate', () => {
   const source = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
-  assert.ok(source.includes('data-bmode="translate"'), '一级页签 AI 翻译');
-  assert.ok(source.includes('renderTranslatePanel'), '面板渲染函数');
-  assert.ok(source.includes('refreshTranslate'), '随轮询刷新函数');
+  assert.ok(viewAndActions(source, ["items","board","confirms"]).includes('data-bmode="translate"'), '一级页签 AI 翻译');
+  assert.ok(viewAndActions(source, ["items","board","confirms"]).includes('renderTranslatePanel'), '面板渲染函数');
+  assert.ok(viewAndActions(source, ["items","board","confirms"]).includes('refreshTranslate'), '随轮询刷新函数');
   // GLOBAL_KIND 词表与计数口径已收归任务域 action（app.js 仅存薄壳）
   const tasks = fs.readFileSync(new URL('../web/actions/tasks.mjs', import.meta.url), 'utf8');
   assert.match(tasks, /GLOBAL_KIND_LABEL\s*=\s*\{[^}]*translate:\s*'AI 翻译'/, '类型标签');

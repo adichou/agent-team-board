@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260914-006 分支浏览「无远端分支」空态缺解释：远端仓库为空与本地未同步不可区分。
 // B1–B2：build-git listBranches 返回已配置远端名 remotes（真实临时 git 仓库，本地读非网络）；
 // U1–U5：build.js 远端分组空态三分支（未配置远端 / 已配置未同步 / 同步成功后仍为空）与
@@ -114,6 +115,7 @@ function setup({ branches, state = statePayload(), fetchResult } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return { sandbox, toasts, document, run: (code) => vm.runInContext(code, sandbox) };
 }

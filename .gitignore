@@ -2,5 +2,6 @@ node_modules/
 *.log
 .DS_Store
 dist/
+coverage/
 .env
 agent-team-board/runtime/

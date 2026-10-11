@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
 // BUG-20260920-003 AI 分析人工确认续跑闭环：确认成功自动复制一次当前分析批次的续跑提示词，
 // 面板常驻「去 AI Agent 粘贴发送」引导卡；复制失败 / 获取失败 / 空提示词如实分态反馈。
 // —— F 组：vm 片段（confirmContinueAction + 续跑提示词卡状态机）驱动真实源码；
@@ -251,8 +252,8 @@ t('F8 获取 / 复制进行中防重复触发：在途点击直接忽略（单�
 /* ---------- S 组：静态契约 ---------- */
 
 t('S1 分析确认面板挂载续跑提示词卡容器并渲染（开发确认不受影响）', () => {
-  assert.ok(appSource.includes('<div id="confirmResumeCard"></div>'), '分析确认表单应含 #confirmResumeCard 挂载点');
-  assert.match(appSource, /bindConfirmFormActions\(d\);\s*\r?\n\s*renderConfirmResumeCard\(d\);/, '表单渲染后回填续跑提示词卡');
+  assert.ok(viewAndActions(appSource, ["items","board","confirms"]).includes('<div id="confirmResumeCard"></div>'), '分析确认表单应含 #confirmResumeCard 挂载点');
+  assert.match(viewAndActions(appSource, ["items","board","confirms"]), /bindConfirmFormActions\(d\);\s*\r?\n\s*renderConfirmResumeCard\(d\);/, '表单渲染后回填续跑提示词卡');
 });
 
 t('S2 保存草稿 / 保持挂起不触发续跑复制：相关函数不含续跑复制调用', () => {
@@ -265,7 +266,7 @@ t('S2 保存草稿 / 保持挂起不触发续跑复制：相关函数不含续�
 });
 
 t('S3 自动复制仅由确认成功分支触发一次（队列 / 轮询刷新链路无自动复制）', () => {
-  const trigger = appSource.match(/void fetchAndCopyResumePrompt\(d, r\.batchId \|\| d\.batchId \|\| null\)/);
+  const trigger = viewAndActions(appSource, ["items","board","confirms"]).match(/void fetchAndCopyResumePrompt\(d, r\.batchId \|\| d\.batchId \|\| null\)/);
   assert.ok(trigger, '确认成功分支应触发一次自动复制（携带批次号）');
   const occurrences = [...appSource.matchAll(/fetchAndCopyResumePrompt\(/g)].length;
   assert.ok(occurrences >= 1, '函数存在');

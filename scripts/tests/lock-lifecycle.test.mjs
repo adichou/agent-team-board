@@ -3,6 +3,7 @@
 // 根因：锁只在人工驳回时释放（core.mjs），guard 放行条件「存在未过期锁」被恒真残留锁架空。
 // 用法：node scripts/tests/lock-lifecycle.test.mjs
 
+import { createProtectedPluginFixture } from './lib/protected-plugin-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -11,7 +12,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as core from '../lib/core.mjs';
 
-const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const sourcePluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const pluginRoot = createProtectedPluginFixture(sourcePluginRoot);
 const guard = path.join(pluginRoot, 'scripts', 'state-guard.mjs');
 const atbCli = path.join(pluginRoot, 'scripts', 'atb.mjs');
 const SRC = path.join(pluginRoot, 'scripts', 'web', 'app.js'); // 受保护源码样本（与 code-guard 一致）

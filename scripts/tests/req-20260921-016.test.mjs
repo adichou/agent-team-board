@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260921-016 版本计划列表中的操作按钮优化——列表卡片精简（移除 AI 完善 / 合并入 main
 // （含失败重试）/ 创建并预检 / 查看发布记录四键与 card-acts 操作行），「删除」迁至卡片标题行
 // 右端；详情概况「AI 完善」紧邻「编辑」左边。BUG-20260921-016 布局再调整：两键同排于概况
@@ -74,6 +76,7 @@ function setup({ versions = [ver('BLD-DRAFT', 'd1'), ver('BLD-MERGING', 'm1', 'm
   sandbox.window = sandbox;
   sandbox.toast = () => {};
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
   return {
@@ -257,16 +260,16 @@ t('T8 i18n 词条沿用：AI 完善 / 编辑 / 删除与禁用说明词条均已
 });
 
 t('S1 静态契约：renderVersionList 不再产出合并 / 发布入口与 card-acts；data-ver-release-view 按钮与绑定移除；其余行为标记绑定保留；CSS 新增标题行删除与描述头操作组样式', () => {
-  const listFn = buildJs.match(/function renderVersionList\(\) \{[\s\S]*?\n  \}/);
+  const listFn = [functionSource(buildJs, "build", 'renderVersionList')];
   assert.ok(listFn, '缺少 renderVersionList');
   for (const k of ['data-ver-merge', 'data-rel-publish', 'data-ver-release-view', 'class="card-acts"', 'data-ver-answer']) {
     assert.ok(!listFn[0].includes(k), `renderVersionList 不再渲染 ${k}`);
   }
   assert.ok(listFn[0].includes('data-ver-delete'), 'renderVersionList 仍渲染删除键（标题行）');
   assert.ok(listFn[0].includes('state.mergeBusy'), 'mergeBusy 期间删除键一并禁用（全局口径保留）');
-  assert.ok(!buildJs.includes('data-ver-release-view'), '查看发布记录按钮模板与绑定整体移除');
+  assert.ok(!viewAndActions(buildJs, "build").includes('data-ver-release-view'), '查看发布记录按钮模板与绑定整体移除');
   for (const k of ['data-ver-answer', 'data-ver-merge', 'data-ver-delete', 'data-rel-publish']) {
-    assert.match(buildJs, new RegExp(`view\\.querySelectorAll\\('\\[${k}\\]'\\)`), `bindCommon 循环绑定 ${k} 保留`);
+    assert.match(viewAndActions(buildJs, "build"), new RegExp(`view\\.querySelectorAll\\('\\[${k}\\]'\\)`), `bindCommon 循环绑定 ${k} 保留`);
   }
   // CSS：卡片标题行删除右端对齐；概况操作行样式（BUG-20260921-016 恢复 bld-plan-acts，
   // 描述块头部行 bld-desc-block-head / bld-desc-block-acts 移除）；rel-card card-acts 样式移除

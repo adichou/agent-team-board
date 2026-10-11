@@ -1,6 +1,6 @@
 // 挂起确认域业务用例（web-actions）：清单收敛与防打断守卫 / 详情与保留挂起与草稿作答 /
-// 挂起原因归类。核验与确认继续的异步任务观察循环归 View（watchConfirmTask），由 UI 测试覆盖，
-// 此处不重复；空态守卫见 holds-confirms.mjs。
+// 挂起原因归类。核验与确认继续的异步任务观察循环见 confirm-lifecycle-migration.mjs，
+// 此处覆盖服务端通道；空态守卫见 holds-confirms.mjs。
 import assert from 'node:assert/strict';
 import { bootBoardActionEnvironment, runCases } from './utils.mjs';
 

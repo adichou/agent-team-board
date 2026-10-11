@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260922-005 AI 总结时弹框选择开源协议（表格：定义 / 官网 / 优劣）—— 分层测试。
 // 口径（design.md 定稿）：触发点 = 点击「AI 总结」且 LICENSE.md 为 unwritten（002 口径 B 下
 // LICENSE 永不被 AI 总结，按按钮时点解读）；选中协议 → 以 SPDX 标准文本经既有
@@ -220,7 +222,7 @@ t('L3-2 端到端写入链路：目录 MIT 文本经 /api/build/docs/save 写入
 /* ---------- L4 前端静态契约（build.js） ---------- */
 
 function extractFn(source, name) {
-  const m = source.match(new RegExp(`  (?:async )?function ${name}\\(([a-zA-Z]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+  const m = viewAndActions(source, 'build').match(new RegExp(`  (?:async )?function ${name}\\(([a-zA-Z]*)\\) \\{[\\s\\S]*?\\n  \\}`));
   assert.ok(m, `build.js 中应存在 ${name} 函数`);
   return m[0];
 }
@@ -412,14 +414,14 @@ t('L4-4 confirmLicensePick / skipLicensePick / closeLicensePicker 行为', async
 
 t('L4-5 挂载与事件绑定源码契约：render() 挂载 renderLicenseModal；bindCommon 绑定弹框操作；Esc 关闭', () => {
   const source = fs.readFileSync(new URL('../web/build.js', import.meta.url), 'utf8');
-  assert.ok(source.includes('${renderLicenseModal(selVersion())}'), 'render() 挂载弹框');
-  assert.ok(source.includes("q('[data-license-confirm]')?.addEventListener('click', confirmLicensePick)"), '确认按钮绑定');
-  assert.ok(source.includes("q('[data-license-skip]')?.addEventListener('click', skipLicensePick)"), '暂不选择按钮绑定');
-  assert.ok(source.includes("q('[data-license-close]')?.addEventListener('click', closeLicensePicker)"), '关闭按钮绑定');
-  assert.ok(source.includes("q('[data-license-retry]')"), '重试按钮绑定');
+  assert.ok(viewAndActions(source, "build").includes('${renderLicenseModal(selVersion())}'), 'render() 挂载弹框');
+  assert.ok(viewAndActions(source, "build").includes("q('[data-license-confirm]')?.addEventListener('click', confirmLicensePick)"), '确认按钮绑定');
+  assert.ok(viewAndActions(source, "build").includes("q('[data-license-skip]')?.addEventListener('click', skipLicensePick)"), '暂不选择按钮绑定');
+  assert.ok(viewAndActions(source, "build").includes("q('[data-license-close]')?.addEventListener('click', closeLicensePicker)"), '关闭按钮绑定');
+  assert.ok(viewAndActions(source, "build").includes("q('[data-license-retry]')"), '重试按钮绑定');
   assert.ok(/data-license-row[\s\S]{0,200}addEventListener\('click'/.test(source), '行选中绑定');
-  assert.ok(source.includes('if (state.pf?.license?.open) { closeLicensePicker(); return; }'), 'Esc 关闭（不启动总结）');
-  assert.ok(source.includes('confirmLicensePick, skipLicensePick, closeLicensePicker,'), '行为接缝导出（测试与交互共用）');
+  assert.ok(viewAndActions(source, "build").includes('if (state.pf?.license?.open) { closeLicensePicker(); return; }'), 'Esc 关闭（不启动总结）');
+  assert.ok(viewAndActions(source, "build").includes('confirmLicensePick, skipLicensePick, closeLicensePicker,'), '行为接缝导出（测试与交互共用）');
 });
 
 /* ---------- L6 i18n ---------- */

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260914-004 已纳入版本的条目不应再出现在其他版本的关联列表或新建版本的关联列表中。
 // 引入来源：REQ-20260913-001（构建模块「版本计划」实现时，候选接口 /api/build/candidates 只按
 // done 收窄（BUG-20260913-001），始终缺「已被任一版本占用」维度；数据层 normalizeItems 去重也只
@@ -381,6 +382,7 @@ function setup({ candidates = mixedCandidates(), versions = [] } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return { sandbox, run: (code) => vm.runInContext(code, sandbox) };
 }

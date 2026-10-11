@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
 // BUG-20260923-001 挂起确认面板 busy 期间三个关闭入口（✕ / 底部「关闭」/ Esc）静默失效，
 // 只能刷新关闭 —— 修复回归。
 // 用法：node scripts/tests/bug-confirm-panel-close-20260923-001.test.mjs
@@ -66,7 +67,6 @@ const KEEP_FRAG = frag('async function confirmKeepAction(', 'async function conf
 // 绑定片段（bindConfirmFormActions → confirmKeepAction）
 const BIND_FRAG = frag('function bindConfirmFormActions(', 'async function confirmKeepAction(');
 // 任务观察片段（watchConfirmTask 独立）
-const WATCH_FRAG = frag('async function watchConfirmTask(', '/* ---------- 挂起确认侧拉面板');
 
 function panelNodes(nodes) {
   for (const id of ['confirmPanel', 'confirmPanelLoading', 'confirmPanelError', 'confirmPanelErrorText', 'confirmForm']) {
@@ -83,18 +83,18 @@ t('A1 三个关闭入口均不再被 busy 门控（✕ / 底部关闭 / Esc 链�
     '不得存在「可点击但静默无响应」的 busy 门控',
   );
   assert.ok(html.includes('id="confirmPanelClose"'), '头部 ✕ 节点存在（index.html）');
-  assert.ok(appSource.includes('id="confirmPanelCancel"'), '底部「关闭」按钮由 renderConfirmForm 动态渲染');
+  assert.ok(viewAndActions(appSource, ["items","board","confirms"]).includes('id="confirmPanelCancel"'), '底部「关闭」按钮由 renderConfirmForm 动态渲染');
   assert.ok(
-    appSource.includes("$('#confirmPanelClose')?.addEventListener('click', () => closeConfirmPanel());"),
+    viewAndActions(appSource, ["items","board","confirms"]).includes("$('#confirmPanelClose')?.addEventListener('click', () => closeConfirmPanel());"),
     '头部 ✕ 无条件关闭',
   );
   assert.match(
-    appSource,
+    viewAndActions(appSource, ["items","board","confirms"]),
     /form\.querySelector\('#confirmPanelCancel'\)\?\.addEventListener\('click', \(\) => closeConfirmPanel\(\)\);/,
     '底部「关闭」无条件关闭',
   );
   assert.match(
-    appSource,
+    viewAndActions(appSource, ["items","board","confirms"]),
     /if \(confirmPanelOpen\(\)\) \{[^\n]*\n\s*closeConfirmPanel\(\);\s*\n\s*return;\s*\n\s*\}/,
     'Esc 链挂起确认面板层无条件关闭（层级顺序不变）',
   );
@@ -198,38 +198,7 @@ t('F1 busy=true 时点底部「关闭」按钮仍调用 closeConfirmPanel', () =
 
 /* ---------- W 组：watchConfirmTask 停止谓词 ---------- */
 
-function setupWatch(apiImpl, shouldStop) {
-  const calls = { api: [] };
-  const ctx = vm.createContext({
-    api: async (url) => { calls.api.push(String(url)); return apiImpl(String(url)); },
-    setTimeout,
-  });
-  // View 无条件委托 action（降级已删）：沙箱自带桥——真 confirms action 经 api 替身通道取数
-  ctx.window = { addEventListener() {} };
-  ctx.fetch = async (url, opts) => {
-    // api 替身抛错 → fetch reject（对齐真实 fetch 传输异常语义，保留错误名如 TimeoutError）
-    const body = await ctx.api(url, opts);
-    return { ok: true, status: 200, statusText: '', json: async () => body };
-  };
-  installViewActions(ctx, ['confirms']);
-  vm.runInContext(WATCH_FRAG, ctx, { filename: 'app-frag-watch.js' });
-  return { ctx, calls, run: (code) => vm.runInContext(code, ctx) };
-}
-
-t('W1 面板已关 / 已切换（停止谓词为真）即停止观察：只观察一轮，不再空转轮询', async () => {
-  const h = setupWatch(() => ({ task: { status: 'running' } }));
-  // 第 1 次检查放行一轮，第 2 次为真 → 停止（谓词在 vm 内自包含）
-  const r = await h.run(`(() => { let checks = 0; return watchConfirmTask('BUG-1', 2500, () => ++checks >= 2); })()`);
-  assert.equal(r, null, '停止谓词触发 → 返回 null（交还主轮询接管呈现）');
-  assert.equal(h.calls.api.length, 1, '停止前仅观察一轮，不继续空转');
-});
-
-t('W2 无停止谓词的默认路径不回归：轮询至终态返回任务', async () => {
-  const h = setupWatch(() => ({ task: { status: 'done', result: { ok: true } } }));
-  const r = await h.run(`watchConfirmTask('BUG-1', 5000)`);
-  assert.equal(r.status, 'done');
-  assert.equal(r.result.ok, true);
-});
+// W1/W2 的原输入和全部断言已迁入 web-actions/confirm-lifecycle-migration.mjs。
 
 /* ---------- B 组：动作生命周期（观察期关闭 / 超时接线 / 迟到隔离） ---------- */
 
@@ -245,6 +214,7 @@ function actionCtx({ confirmSide, apiImpl, watchImpl }) {
   const ctx = vm.createContext({
     $: (sel) => nodes.get(sel) || null,
     document: { activeElement: null },
+    setTimeout: (resolve) => { resolve(); return 0; },
     confirmSide,
     state: { confirms: { detail: new Map(), busyId: null }, project: '/tmp/proj-x' },
     // AbortSignal 桩：验证 60 秒超时接线，不产生真实定时器
@@ -256,13 +226,17 @@ function actionCtx({ confirmSide, apiImpl, watchImpl }) {
     refreshConfirms: async () => { calls.refresh += 1; },
     poll: async () => {},
     collectAnalysisAnswers: () => [{ q: 'Q1', text: '按推荐执行' }],
-    watchConfirmTask: async (...args) => { calls.watch.push(args); return watchImpl(...args); },
     fetchAndCopyResumePrompt: async () => {},
   });
   // View 无条件委托 action（降级已删）：沙箱自带桥——真 confirms action 经 api 替身通道取数
   ctx.window = { addEventListener() {} };
   ctx.fetch = async (url, opts) => {
     // api 替身抛错 → fetch reject（对齐真实 fetch 传输异常语义，保留错误名如 TimeoutError）
+    if (String(url).includes('/task')) {
+      calls.watch.push([String(url)]);
+      const task = await watchImpl();
+      return { ok: true, status: 200, json: async () => ({ task }) };
+    }
     const body = await ctx.api(url, opts);
     return { ok: true, status: 200, statusText: '', json: async () => body };
   };
@@ -292,17 +266,11 @@ t('B1 开发侧确认观察期（busy）关面板：立即关闭；结论不写�
   const pending = h.run(`confirmContinueAction(${JSON.stringify(devDetail)})`);
   await flushUntil(() => h.ctx.confirmSide.busy === true && h.calls.watch.length === 1, '进入运行态并开始观察');
   assert.equal(h.nodes.get('#confirmContinueBtn').textContent, '正在核验提交与测试…', '按钮进入运行文案');
-  // 观察窗口仍随任务超时口径（BUG-20260918-004）：timeoutMs + 20s
-  assert.equal(h.calls.watch[0][0], 'BUG-1');
-  assert.equal(h.calls.watch[0][1], 21_000);
-  const shouldStop = h.calls.watch[0][2];
-  assert.equal(typeof shouldStop, 'function', '观察带停止谓词（面板关闭 / 切换即停）');
-  assert.equal(shouldStop(), false, '面板打开期间不停止');
+  assert.match(h.calls.watch[0][0], /\/api\/confirms\/BUG-1\/task/, '观察必须经真实任务读取 action');
   // busy 期间关闭面板（真实 closeConfirmPanel：隐藏 + 复位 busy）
   h.run('closeConfirmPanel()');
   assert.equal(h.hidden('confirmPanel'), true, 'busy（正在核验）期间可立即关闭');
   assert.equal(h.ctx.confirmSide.busy, false, '关闭复位本地忙标志');
-  assert.equal(shouldStop(), true, '面板已关 → 停止观察（服务端任务不受影响）');
   const refreshAtClose = h.calls.refresh;
   releaseWatch({ status: 'done', result: { ok: true, supplementCommits: [] } });
   await pending;
@@ -378,7 +346,6 @@ t('B3 旧动作迟到 finally 不复位重开面板上新动作的 busy（面板
     toast: (text) => calls.toasts.push(String(text)),
     refreshConfirms: async () => { calls.refresh += 1; },
     poll: async () => {},
-    watchConfirmTask: async () => null,
   });
   // View 无条件委托 action（降级已删）：沙箱自带桥——真 confirms action 经 api 替身通道取数
   ctx.window = { addEventListener() {} };

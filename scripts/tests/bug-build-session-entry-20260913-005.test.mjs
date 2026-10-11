@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260913-005 版本回填弹窗（AI 完善）上段补「去新建 Zcode / Codex 会话」入口——
 // 参照任务面板头部口径（BUG-20260910-005 / REQ-20260911-008）：先复制本弹窗版本提示词
 // （buildPrompt(v)）再跳深链；状态机同款（检测中 / 失败可重试 / 未检测到禁用 / 未选项目禁用）；
@@ -115,6 +116,7 @@ function setup({
   sandbox.window = sandbox;
   sandbox.window.location = sandbox.location;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   // 假 DOM 契约：bindCommon 以 view.querySelectorAll('[data-bld-new-session]') 循环绑定，
   // 并读 el.dataset.bldNewSession（真实 DOM 由属性解析而来）——桩在此模拟两链接节点与 dataset

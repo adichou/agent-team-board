@@ -5,6 +5,7 @@
 // 静态核验回归（未引用图片 / 源码夹带 / 裸提交 / --amend / 主题不合规 / magic·glob）、
 // 端到端真实落库不夹带 staged 源码。
 
+import { createProtectedPluginFixture } from './lib/protected-plugin-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -12,7 +13,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const sourcePluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const pluginRoot = createProtectedPluginFixture(sourcePluginRoot);
 const GUARD = path.join(pluginRoot, 'scripts', 'state-guard.mjs');
 const ID = 'BUG-20260927-001';
 

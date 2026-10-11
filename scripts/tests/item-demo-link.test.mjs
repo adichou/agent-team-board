@@ -1,10 +1,12 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
 // BUG-20260908-021 集成测试 —— 条目详情里的相对 .html 演示链接在看板内可打开
 // 用法：node scripts/tests/item-demo-link.test.mjs
 // 覆盖 test-cases.md 的 D1–D7（端点行为）与 U1–U4（前端接线契约/行为）。
 // 方案：新增只读端点 /api/item/:id/demo/:name（按条目目录定位 .html，CSP 收敛沙箱）；
 // 前端 loadDoc 渲染后经 linkupDocDemo 把「单文件名 .html/.htm」相对链接改写到该端点。
 
+import { installViewActions } from './view-board-actions.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -234,7 +236,7 @@ t('D8 未命中 API：浏览器导航得人读过旧指引页，fetch 形态仍�
 
 // 函数本体已收归条目域 action（items.mjs 文档增强小节）；View 只经桥委托（components 口径）
 function fnSrcDemo(name) {
-  const src = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'items.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'doc-view.js'), 'utf8');
   const m = src.match(new RegExp(`^(?:export )?function ${name}\\([\\s\\S]*?^\\}`, 'm'));
   assert.ok(m, `items action 应存在 ${name} 函数`);
   return m[0].replace(/^export\s+/, '');
@@ -243,15 +245,15 @@ function fnSrcDemo(name) {
 t('U1 结构契约：loadDoc 渲染后委托 items action linkupDocDemo 接管 #docView 内相对链接', () => {
   const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
   assert.match(
-    js,
-    /view\.innerHTML = renderMd\(res\.content\);\s*\n\s*window\.ATBActions\.items\.linkupDocDemo\(\{ state, toast \}, view, state\.drawer\.id\)/,
+    viewAndActions(js, ["items","board","confirms"]),
+    /view\.innerHTML = renderMd\(res\.content\);\s*\n\s*window\.ATBDocView\.linkupDocDemo\(\{ state, toast \}, view, state\.drawer\.id\)/,
     'loadDoc 渲染 markdown 后应委托 items action linkupDocDemo（携带当前条目号）',
   );
 });
 
 t('U2 结构契约：仅接管单文件名 .html/.htm，改写到条目演示端点并携带当前 project', () => {
   const fn = [fnSrcDemo('linkupDocDemo')];
-  assert.match(fn[0], /a\.href = apiUrl\(`\/api\/item\/\$\{encodeURIComponent\(itemId\)\}\/demo\//, '应改写到 /api/item/<id>/demo/ 并经 apiUrl 携带 project');
+  assert.match(fn[0], /a\.href = itemsOf\(components\)\.docDemoUrl\(components, itemId, name\)/, '应改写到 /api/item/<id>/demo/ 并经 apiUrl 携带 project');
   assert.match(fn[0], /\(html\|htm\)/i, '后缀白名单应含 html 与 htm');
   assert.match(fn[0], /startsWith\('#'\)/, '锚点链接应跳过');
   assert.match(fn[0], /\[a-z\]\[a-z0-9\+\.-\]\*:/i, '协议绝对链接（http(s) 等）应跳过');
@@ -305,6 +307,8 @@ t('U5 vm 行为：演示链接点击预检——过旧给指引、正常 noopene
     view, itemId: 'REQ-20260908-026',
   };
   vm.createContext(sandbox);
+  installViewActions(sandbox);
+  sandbox.itemsOf = () => sandbox.window.ATBActions.items;
   sandbox.__view = view;
   vm.runInContext(
     `${guardFn[0]}\n${linkFn[0]}\nlinkupDocDemo({ state: { project: '/tmp/p1' }, toast: (m, e) => toast(m, e) }, __view, itemId)`,

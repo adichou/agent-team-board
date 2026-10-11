@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
 // REQ-20260829-001 布局契约测试 —— 零依赖（node:assert），静态断言 index.html / style.css / app.js
 // 用法：node scripts/tests/layout.test.mjs
 // 对应 test-cases.md 的 T1–T9；T10 为浏览器多尺寸人工核验。
@@ -12,7 +13,7 @@ const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'w
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
 const js = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
-const boardJs = fs.readFileSync(path.join(webRoot, 'actions', 'board.mjs'), 'utf8');
+const boardJs = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
 
 // 压平：去注释、压缩空白，便于对声明做正则断言
 const flat = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
@@ -67,7 +68,7 @@ t('T5 列表容器 flex column + .req-list 内滚动 + app.js 挂载', () => {
   assert.match(list, /flex:\s*1/);
   assert.match(list, /min-height:\s*0/);
   assert.match(list, /overflow-y:\s*auto/);
-  assert.match(js, /reqList/, 'app.js 需要把行渲染进 #reqList 容器');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /reqList/, 'app.js 需要把行渲染进 #reqList 容器');
 });
 
 t('T6 详情右栏 2fr 随视口伸缩，列表 : 详情恒定 1 : 2（BUG-20260910-002 取代固定 460px 上限口径）', () => {
@@ -103,7 +104,7 @@ t('T10 连接指示配色：在线绿、离线灰，仅保留图标（REQ-202609
   assert.match(rule('.poll.off'), /color:\s*var\(--muted\)/, '「○」应为灰色');
   assert.match(boardJs, /el\.textContent = online \? '●' : '○'/, '在线仅保留圆点图标（连接标记由 action markConnection 驱动）');
   assert.match(boardJs, /title = online \? '实时连接：每 2 秒自动刷新' : '服务离线：数据停止刷新'/, '说明放 title 悬停提示');
-  assert.doesNotMatch(js, /textContent = '[●○] /, '图标后不得再跟文字（说明放 title 悬停提示）');
+  assert.doesNotMatch(viewAndActions(js, ["items","board","confirms"]), /textContent = '[●○] /, '图标后不得再跟文字（说明放 title 悬停提示）');
 });
 
 let failed = 0;

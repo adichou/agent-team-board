@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
 // BUG-20260930-009 内测 What's New 同步 ASC 失败后无重试且界面无提示 —— 测试：
 //   G0 根因修正（主因 REQ-20260929-004）：真实适配器 updateBetaInfo 改走
 //      betaBuildLocalizations（What to Test 的正确存放资源；ASC Build 资源上不存在
@@ -324,22 +325,22 @@ t('G2 runBetaPush VALID 后自动同步带重试：首次瞬时失败 → 等待
 /* ---------- G3 界面失败可见与手动重试入口 ---------- */
 
 t('G3a build.js 失败状态行与重试入口：failed 提示 + data-beta-wn-retry 按钮渲染；syncing+retry 进度行；doBetaWnSync 动作与事件绑定恢复', () => {
-  assert.match(buildJs, /renderBetaWnSync/, '同步状态行渲染函数');
-  assert.match(buildJs, /What's New 自动同步未完成：/, 'failed 提示文案');
-  assert.match(buildJs, /data-beta-wn-retry/, '手动重试按钮（全新标识，不复用已删除的 data-beta-info）');
-  assert.match(buildJs, /What's New 自动同步重试中（第/, '自动重试进度行');
-  assert.match(buildJs, /doBetaWnSync/, '重试动作函数');
-  assert.match(buildJs, /\/api\/build\/version\/beta\/info/, '复用服务端 /beta/info 路由（界面入口恢复）');
-  assert.match(buildJs, /\[data-beta-wn-retry\]/, '事件绑定接线');
+  assert.match(viewAndActions(buildJs, "build"), /renderBetaWnSync/, '同步状态行渲染函数');
+  assert.match(viewAndActions(buildJs, "build"), /What's New 自动同步未完成：/, 'failed 提示文案');
+  assert.match(viewAndActions(buildJs, "build"), /data-beta-wn-retry/, '手动重试按钮（全新标识，不复用已删除的 data-beta-info）');
+  assert.match(viewAndActions(buildJs, "build"), /What's New 自动同步重试中（第/, '自动重试进度行');
+  assert.match(viewAndActions(buildJs, "build"), /doBetaWnSync/, '重试动作函数');
+  assert.match(viewAndActions(buildJs, "build"), /\/api\/build\/version\/beta\/info/, '复用服务端 /beta/info 路由（界面入口恢复）');
+  assert.match(viewAndActions(buildJs, "build"), /\[data-beta-wn-retry\]/, '事件绑定接线');
 });
 
 t('G3b BUG-20260930-008 删除断言不回退：旧容器 / 旧动作 / 旧文案不复活', () => {
-  assert.ok(!buildJs.includes('bld-beta-wn'), 'bld-beta-wn 容器不复活');
-  assert.ok(!buildJs.includes('data-beta-info'), 'data-beta-info 不复活');
-  assert.ok(!buildJs.includes('doBetaInfoSync'), 'doBetaInfoSync 不复活');
-  assert.ok(!buildJs.includes("同步 What's New 到 ASC"), '旧按钮文案不复活');
-  assert.ok(!buildJs.includes('已同步（来源：'), '常态 synced 展示不复活（BUG-20260930-008 口径：常态不上界面）');
-  assert.ok(!buildJs.includes('版本信息同步失败'), '旧 toast 文案不复活');
+  assert.ok(!viewAndActions(buildJs, "build").includes('bld-beta-wn'), 'bld-beta-wn 容器不复活');
+  assert.ok(!viewAndActions(buildJs, "build").includes('data-beta-info'), 'data-beta-info 不复活');
+  assert.ok(!viewAndActions(buildJs, "build").includes('doBetaInfoSync'), 'doBetaInfoSync 不复活');
+  assert.ok(!viewAndActions(buildJs, "build").includes("同步 What's New 到 ASC"), '旧按钮文案不复活');
+  assert.ok(!viewAndActions(buildJs, "build").includes('已同步（来源：'), '常态 synced 展示不复活（BUG-20260930-008 口径：常态不上界面）');
+  assert.ok(!viewAndActions(buildJs, "build").includes('版本信息同步失败'), '旧 toast 文案不复活');
 });
 
 t('G3c betaView 透传 infoSync.retry（进度字段原样透出前端）', () => {

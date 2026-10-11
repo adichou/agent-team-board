@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260925-005 二次编辑界面的编辑和预览功能要和审查界面保持一致 —— 分层测试。
 // L1 源码契约（build.js：#bldEditWrap 预览接入 ATBMdRich.enhance，与审查对话框同口径）；
 // L2 行为（focusEditIssue：选区 + 聚焦 + 滚动 + 落点闪烁 2 秒移除；无行号 / 空内容兜底不闪烁）；
@@ -24,13 +26,14 @@ const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
 
 function extractFn(source, name) {
-  const m = source.match(new RegExp(`  (?:async )?function ${name}\\(([^)]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+  const m = viewAndActions(source, 'build').match(new RegExp(`  (?:async )?function ${name}\\(([^)]*)\\) \\{[\\s\\S]*?\\n  \\}`));
   assert.ok(m, `build.js 中应存在 ${name} 函数`);
   return m[0];
 }
 
 function vmRun(fns, context, expr) {
   const ctx = vm.createContext(context);
+  installViewActions(context);
   vm.runInContext(fns, ctx);
   return vm.runInContext(expr, ctx);
 }
@@ -74,14 +77,14 @@ const L4_CTX = {
 /* ---------- L1 源码契约：二次编辑预览接入富媒体增强 ---------- */
 
 t('L1-1 #bldEditWrap 预览容器纳入 ATBMdRich.enhance：选择器与审查对话框同口径（.bld-review-preview.md），可选链调用静默降级', () => {
-  assert.match(BUILD, /const editWrap = q\('#bldEditWrap'\);/, '弹窗元素绑定段存在');
+  assert.match(viewAndActions(BUILD, "build"), /const editWrap = q\('#bldEditWrap'\);/, '弹窗元素绑定段存在');
   // 二次编辑弹窗的增强调用：editWrap 容器内 .bld-review-preview.md 逐个 enhance
-  assert.match(BUILD, /editWrap\.querySelectorAll\('\.bld-review-preview\.md'\)/, '弹窗预览容器纳入增强选择器');
-  const editEnhance = BUILD.match(/if \(editWrap\) \{\s*\n\s*for \(const el of editWrap\.querySelectorAll\('\.bld-review-preview\.md'\)\) \{\s*\n\s*window\.ATBMdRich\?\.enhance\(el, \{ imgBase: state\.project \? \(raw\) => `\/api\/fs\/raw\?path=\$\{encodeURIComponent\(raw\)\}&project=\$\{encodeURIComponent\(state\.project\)\}` : null \}\);\s*\n\s*\}\s*\n\s*\}/);
+  assert.match(viewAndActions(BUILD, "build"), /editWrap\.querySelectorAll\('\.bld-review-preview\.md'\)/, '弹窗预览容器纳入增强选择器');
+  const editEnhance = viewAndActions(BUILD, "build").match(/if \(editWrap\) \{\s*\n\s*for \(const el of editWrap\.querySelectorAll\('\.bld-review-preview\.md'\)\) \{\s*\n\s*window\.ATBMdRich\?\.enhance\(el, \{ imgBase: state\.project \? \(raw\) => `\/api\/fs\/raw\?path=\$\{encodeURIComponent\(raw\)\}&project=\$\{encodeURIComponent\(state\.project\)\}` : null \}\);\s*\n\s*\}\s*\n\s*\}/);
   assert.ok(editEnhance, '增强调用为 if (editWrap) 守卫 + 可选链 + 白名单端点 imgBase（与审查对话框逐字同口径）');
   // 审查对话框既有增强不回退
-  assert.match(BUILD, /reviewWrap\.querySelectorAll\('\.bld-review-preview\.md'\)/, '审查对话框增强保留');
-  const endpointCount = (BUILD.match(/\/api\/fs\/raw\?path=\$\{encodeURIComponent\(raw\)\}&project=\$\{encodeURIComponent\(state\.project\)\}/g) || []).length;
+  assert.match(viewAndActions(BUILD, "build"), /reviewWrap\.querySelectorAll\('\.bld-review-preview\.md'\)/, '审查对话框增强保留');
+  const endpointCount = (viewAndActions(BUILD, "build").match(/\/api\/fs\/raw\?path=\$\{encodeURIComponent\(raw\)\}&project=\$\{encodeURIComponent\(state\.project\)\}/g) || []).length;
   assert.ok(endpointCount >= 2, `白名单端点锚点至少两处（审查 + 二次编辑），实际 ${endpointCount}`);
 });
 
@@ -121,7 +124,7 @@ function focusCtx(box) {
   };
 }
 
-const FOCUS_FNS = () => extractFn(SOURCE(), 'focusEditIssue');
+const FOCUS_FNS = () => extractFn(viewAndActions(SOURCE(), "build"), 'focusEditIssue');
 
 t('L2-1 定位行：选区 + 聚焦 + 滚动 + 描边闪烁（bld-review-focus-flash，2 秒移除）；pendingFocus 一次性消费', () => {
   const box = fakeBox('l1\nl2\nl3-content\nl4');
@@ -195,7 +198,7 @@ function editModalFns(source) {
 }
 
 t('L4-1 renderSecondaryEditModal 预览态输出 .bld-review-preview.md（data-i18n-skip）：与 L1-1 增强选择器逐字命中；编辑态输出 .bld-edit-editor', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   const fns = editModalFns(source);
   const markedStub = { parse: (md) => `<p>${md}</p>` };
   const ctx = { ...L4_CTX, window: { marked: markedStub } };
@@ -220,7 +223,7 @@ t('L4-1 renderSecondaryEditModal 预览态输出 .bld-review-preview.md（data-i
 });
 
 t('L4-2 空文档 / 读取失败 / 挂起三动作既有形态不回退', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   const fns = editModalFns(source);
   const ctx = { ...L4_CTX, window: { marked: { parse: (md) => `<p>${md}</p>` } } };
   const pf = {

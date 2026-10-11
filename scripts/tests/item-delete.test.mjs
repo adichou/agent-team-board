@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
 // REQ-20260908-003 待接受条目删除（需求与 Bug，仅 submitted；需求有下属 Bug 时拒绝）
 // 用法：node scripts/tests/item-delete.test.mjs
 // 覆盖 test-cases.md 的 D1–D7、U1–U3。
@@ -186,26 +187,26 @@ t('D7 CLI：atb delete 子命令登记于 usage 并调用 core.deleteItem', () =
 // ---------- UI 静态契约（U1/U2） ----------
 
 t('U1 UI 静态：submitted 卡片与详情页渲染删除按钮（仅 submitted 分支内），提交走 DELETE /api/item/:id', () => {
-  const row = APP_JS.match(/function reqRowEl\(it\) \{[\s\S]*?\n\}/)?.[0] || '';
+  const row = [functionSource(APP_JS, ["items","board","confirms"], 'reqRowEl')]?.[0] || '';
   const onlySubmitted = row.match(/\$\{it\.status === 'submitted' \? `([^`]*)` : ''\}/g) || [];
   assert.ok(onlySubmitted.some((s) => s.includes('data-delete-id')), '删除按钮应在 submitted 条件分支内（卡片）');
-  const drawerBtn = APP_JS.match(/function drawerActionsButtonHtml\(it\) \{[\s\S]*?\n\}/)?.[0] || '';
+  const drawerBtn = [functionSource(APP_JS, ["items","board","confirms"], 'drawerActionsButtonHtml')]?.[0] || '';
   assert.match(drawerBtn, /case 'submitted':[\s\S]*data-act="accepted"[\s\S]*data-delete-id=/, '详情页 submitted 应有删除按钮');
-  assert.match(APP_JS, /function deleteItem\(/, '应存在删除提交函数');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /function deleteItem\(/, '应存在删除提交函数');
   // 提交通道已收归 action（deleteItemFlow → fetchApi DELETE），View 只承接确认与反馈
   assert.match(ITEMS_ACTIONS, /method: 'DELETE'/, '提交应使用 DELETE 方法（items action）');
-  assert.match(APP_JS, /bindDeleteButtons/, '应绑定删除按钮事件');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /bindDeleteButtons/, '应绑定删除按钮事件');
 });
 
 t('U2 UI 静态：deleteItem 用页面内 danger 确认（不用 window.confirm），成功后刷新并关闭被删条目抽屉', () => {
-  const fn = APP_JS.match(/async function deleteItem\(id\) \{[\s\S]*?\n\}/)?.[0] || '';
+  const fn = [functionSource(APP_JS, ["items","board","confirms"], 'deleteItem')]?.[0] || '';
   assert.ok(fn, '应存在 deleteItem 函数');
   assert.match(fn, /uiConfirm\(/, '删除应弹页面内确认对话框');
   assert.match(fn, /danger: true/, '确认对话框应为 danger 样式');
   assert.doesNotMatch(fn, /window\.confirm/, 'IAB 内禁用同步 confirm（BUG-20260907-009）');
   assert.match(fn, /await poll\(\)/, '删除成功后应刷新看板');
   assert.match(fn, /closeDrawer\(\)/, '抽屉展示被删条目时应关闭');
-  assert.match(APP_JS, /function uiConfirm\(/, '应提供 uiConfirm');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /function uiConfirm\(/, '应提供 uiConfirm');
 });
 
 // ---------- UI 沙箱（U3：提交流程） ----------

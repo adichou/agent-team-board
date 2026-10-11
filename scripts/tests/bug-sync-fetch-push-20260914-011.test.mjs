@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260914-011 「和远端同步」只 fetch 不 push——语义改为先 fetch 后 push，
 // 使本地与远端记录一致（推送范围 = 除 main 外的全部本地分支，main 归发布模块）。
 // B1–B5：build-git syncRemote（真实临时 git 仓库 + 本地 bare 远端）——核心场景 / 稳态幂等 /
@@ -213,6 +215,7 @@ function setup({ branches, state = statePayload(), syncResult } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return { sandbox, toasts, document, calls, run: (code) => vm.runInContext(code, sandbox) };
 }
@@ -386,12 +389,12 @@ t('W1 词典收录新空态解释（静态整句），中英往返；未同步�
 /* ---------- S1：源码旧口径无残留 ---------- */
 
 t('S1 源码：前端不再调用 /api/build/fetch，服务端无该路由残留（语义入口统一为 /api/build/sync）', () => {
-  assert.ok(!buildJs.includes("post('/fetch'"), '前端不得再调用 /fetch');
-  assert.ok(buildJs.includes("post('/sync'"), '前端应调用 /sync');
+  assert.ok(!viewAndActions(buildJs, "build").includes("post('/fetch'"), '前端不得再调用 /fetch');
+  assert.ok(viewAndActions(buildJs, "build").includes("post('/sync'"), '前端应调用 /sync');
   assert.ok(!serverJs.includes("'/api/build/fetch'"), '服务端不得残留 /api/build/fetch 路由');
   assert.ok(serverJs.includes("'/api/build/sync'"), '服务端应有 /api/build/sync 路由');
-  assert.ok(buildJs.includes('同步中…'), '执行中文案维持现状');
-  assert.ok(buildJs.includes('✕ 同步远端失败：'), 'fetch 失败 toast 维持现状');
+  assert.ok(viewAndActions(buildJs, "build").includes('同步中…'), '执行中文案维持现状');
+  assert.ok(viewAndActions(buildJs, "build").includes('✕ 同步远端失败：'), 'fetch 失败 toast 维持现状');
 });
 
 /* ---------- 执行 ---------- */

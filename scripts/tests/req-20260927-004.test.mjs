@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260927-004 合并视图区分对合入 main 无影响的提交（发布文档提交单独折叠展示）。
 // L3 Git 层（build-git：analyzePublishIsolation 按变更文件静态分类发布文档提交，X/M 分开计数）；
 // F 前端（build.js：汇总行合并句 + 发布文档折叠行默认收起 + 源码祖先明细行为不变）；
@@ -234,6 +236,7 @@ function setup({ versions, plans = {} } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   sandbox.toast = (m, isErr) => toasts.push([m, !!isErr]);
   const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -353,7 +356,7 @@ t('F5 截断上限分别生效：源码祖先与发布文档折叠行各按 50 �
 /* ================= S 静态契约与 i18n 中英同步 ================= */
 
 t('S1 静态契约：renderMergePane 含发布文档折叠行与徽标；旧汇总行/尾部说明源码移除；读取失败态 rel-form-err 不回归', () => {
-  const mergePane = buildJs.match(/function renderMergePane\(v\) \{[\s\S]*?\n  \}/);
+  const mergePane = [functionSource(buildJs, "build", 'renderMergePane')];
   assert.ok(mergePane, '缺少 renderMergePane');
   assert.ok(mergePane[0].includes('bld-iso-docs'), '发布文档折叠行存在');
   assert.ok(mergePane[0].includes('发布文档提交'), '徽标文字存在');

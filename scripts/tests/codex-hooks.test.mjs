@@ -5,6 +5,7 @@
 // schema 在 Codex 0.153.4 报 unknown variant `process`；且 Codex 文件编辑经 apply_patch
 // 下发（路径在 patch 文本中，tool_input 无 file_path），file 模式原实现会直接放行。
 
+import { createProtectedPluginFixture } from './lib/protected-plugin-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -12,7 +13,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const sourcePluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const pluginRoot = createProtectedPluginFixture(sourcePluginRoot);
 const guard = path.join(pluginRoot, 'scripts', 'state-guard.mjs');
 
 // ---------- 静态契约：Codex 侧配置 ----------

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260909-012 讨论详情多页签布局 —— 静态契约 + vm 行为测试
 // REQ-20260910-018 调整：页签收敛为「讨论纪要 / 交流记录 / 后续行动」三页签——
 // 概况元信息并入详情头部、提示词改由顶部操作区承载（页签行下可折叠块，无提示词页签）。
@@ -20,9 +22,7 @@ const t = (name, fn) => cases.push([name, fn]);
 function fnSrc(name) {
   // oncall.js 函数位于 IIFE 内缩进两格（不同于 app.js 顶层函数）：起始允许行首空白，
   // 结束锚定两格缩进的闭括号（函数体内部的块闭合缩进 ≥4 格，不会提前截断）
-  const m = oncallJs.match(new RegExp(`^[ \\t]*(?:async )?function ${name}\\([\\s\\S]*?^  \\}`, 'm'));
-  assert.ok(m, `应存在 ${name} 函数`);
-  return m[0];
+  return functionSource(oncallJs, 'discussion', name);
 }
 
 /* ---------- vm 接缝（discussion-ui.test.mjs 同法） ---------- */
@@ -71,6 +71,7 @@ function setup({ board, detail }) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(oncallJs, sandbox, { filename: 'oncall.js' });
   return sandbox;
 }
@@ -165,14 +166,14 @@ t('T3 操作区四入口：启动提示词/复制继续讨论提示词/整理结
   const head = rd.slice(0, rd.indexOf('<div class="drawer-body">'));
   assert.ok(!head.includes('disc-prompt'), '头部不应再插入提示词浮层');
   // 复制继续讨论提示词：直接复制 continuePrompt（不展开折叠块）
-  const cp = oncallJs.match(/#ocCopyContinue'\)\?\.addEventListener\('click'[\s\S]*?\}\);/);
+  const cp = viewAndActions(oncallJs, "discussion").match(/#ocCopyContinue'\)\?\.addEventListener\('click'[\s\S]*?\}\);/);
   assert.ok(cp, '应存在复制继续讨论提示词处理');
   assert.match(cp[0], /continuePrompt/, '复制内容为继续讨论提示词');
   assert.match(cp[0], /copyPlain/, '复制走双回退');
   // 复制双回退保留
-  assert.match(oncallJs, /navigator\.clipboard\.writeText/, '剪贴板优先');
-  assert.match(oncallJs, /execCommand\('copy'\)/, 'execCommand 回退');
-  assert.match(oncallJs, /⌘C \/ Ctrl\+C/, '全选手动复制提示保留');
+  assert.match(viewAndActions(oncallJs, "discussion"), /navigator\.clipboard\.writeText/, '剪贴板优先');
+  assert.match(viewAndActions(oncallJs, "discussion"), /execCommand\('copy'\)/, 'execCommand 回退');
+  assert.match(viewAndActions(oncallJs, "discussion"), /⌘C \/ Ctrl\+C/, '全选手动复制提示保留');
 });
 
 // ---------- T4 讨论纪要分区 ----------
@@ -221,12 +222,12 @@ t('T5 交流记录渲染 roundsHtml；后续行动保留 #ocPane（bindDrafts �
 // ---------- T6 页签记忆与重置 ----------
 
 t('T6 openItem/closeDetail 重置默认页签 minutes；detailSig 含 tab 与 prompt；无效页签回落默认', () => {
-  const m = oncallJs.match(/const DISC_TABS = \[[^\]]*\]/);
+  const m = viewAndActions(oncallJs, "discussion").match(/const DISC_TABS = \[[^\]]*\]/);
   assert.ok(m, '应存在 DISC_TABS 常量');
   assert.match(m[0], /key: 'minutes'/);
   assert.match(m[0], /key: 'rounds'/);
   assert.match(m[0], /key: 'actions'/);
-  assert.match(oncallJs, /DISC_DEFAULT_TAB = 'minutes'/, '默认页签应为讨论纪要');
+  assert.match(viewAndActions(oncallJs, "discussion"), /DISC_DEFAULT_TAB = 'minutes'/, '默认页签应为讨论纪要');
   const dto = fnSrc('discTabOf');
   assert.match(dto, /DISC_TABS\.some/, '无效页签应回落默认页签（旧快照 overview/drafts/prompt 同样回落）');
   const open = fnSrc('openItem');
@@ -275,7 +276,7 @@ t('T8 行为：openItem 后详情含 tablist 三页签与三分区；页签切�
   assert.match(html, /创建勾选的条目/, '后续行动分区含批量创建按钮');
   assert.match(html, /复制继续讨论提示词/, '操作区含复制继续讨论提示词');
   // 页签切换处理器：纯前端，不发起请求
-  const sw = oncallJs.match(/for \(const b of wrap\.querySelectorAll\('\[data-tab\]'\)\) \{[\s\S]*?\n    \}/);
+  const sw = viewAndActions(oncallJs, "discussion").match(/for \(const b of wrap\.querySelectorAll\('\[data-tab\]'\)\) \{[\s\S]*?\n    \}/);
   assert.ok(sw, '应存在页签切换处理器');
   assert.doesNotMatch(sw[0], /\bapi\(|fetch\(/, '页签切换不得发起请求');
   assert.match(sw[0], /state\.tab = b\.dataset\.tab/, '切换应写入 state.tab');
@@ -292,13 +293,13 @@ t('T9 样式契约：.drawer-tabs（含 flex-wrap）；.disc-pane 布局保留�
   assert.match(css, /\.disc-rounds-history \{/, '历史轮次折叠样式存在');
   assert.match(css, /\.disc-last-summary \{/, '列表最新回复摘要样式存在');
   // #ocBack 复用 .drawer-back（BUG-20260909-007 口径不回归）
-  assert.match(oncallJs, /class="btn drawer-back" id="ocBack"/, '#ocBack 应仍复用 .drawer-back');
+  assert.match(viewAndActions(oncallJs, "discussion"), /class="btn drawer-back" id="ocBack"/, '#ocBack 应仍复用 .drawer-back');
   // 旧四页签文案不再作为页签；内容渲染函数保留
   assert.doesNotMatch(fnSrc('renderDetail'), />概况</, '不再有「概况」页签文案');
   assert.doesNotMatch(fnSrc('renderDetail'), />提示词</, '不再有「提示词」页签文案');
-  assert.match(oncallJs, /function minutesHtml/, 'minutesHtml 渲染函数保留');
-  assert.match(oncallJs, /function draftsHtml/, 'draftsHtml 渲染函数保留');
-  assert.match(oncallJs, /function roundsHtml/, 'roundsHtml 渲染函数存在（REQ-20260910-018）');
+  assert.match(viewAndActions(oncallJs, "discussion"), /function minutesHtml/, 'minutesHtml 渲染函数保留');
+  assert.match(viewAndActions(oncallJs, "discussion"), /function draftsHtml/, 'draftsHtml 渲染函数保留');
+  assert.match(viewAndActions(oncallJs, "discussion"), /function roundsHtml/, 'roundsHtml 渲染函数存在（REQ-20260910-018）');
 });
 
 let failed = 0;

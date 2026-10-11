@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260928-001 版本计划的「已合并」标签应在文档与翻译合并后再显示。
 // 现象：挑选合并完成（status = merged）即显示绿色「已合并」（st-ok），早于「文档合并」步
 // （v.docsMerge 落账），与发布门禁「发布文档尚未合并入 main」自相矛盾。
@@ -44,6 +46,7 @@ function loadBuild() {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return sandbox.window.ATBBuild;
 }
@@ -113,10 +116,10 @@ t('A5 中间态标签文本与四态标签（计划中 / 合并中 / 已合并 /
 /* ---------- B 组：三处渲染位收敛（源级契约：不再有直连 statusChip(v.status) 的调用点） ---------- */
 
 t('B1 列表卡片 / 详情标题 / 删除确认弹窗三处统一走 statusChipFor（v），不再直读 status', () => {
-  assert.ok(!buildJs.includes('statusChip(v.status)'), '不应残留 statusChip(v.status) 直连调用（三处均已换 statusChipFor）');
-  assert.ok(buildJs.includes('function statusChipFor('), '暴露 statusChipFor 纯函数接缝');
+  assert.ok(!viewAndActions(buildJs, "build").includes('statusChip(v.status)'), '不应残留 statusChip(v.status) 直连调用（三处均已换 statusChipFor）');
+  assert.ok(viewAndActions(buildJs, "build").includes('function statusChipFor('), '暴露 statusChipFor 纯函数接缝');
   // 卡片 meta「阶段」与标签口径一致：merged 阶段文案经 stageOf 计算
-  assert.ok(buildJs.includes('function stageOf(') || buildJs.includes('const stageOf ='), '阶段文案纯函数 stageOf 接缝');
+  assert.ok(viewAndActions(buildJs, "build").includes('function stageOf(') || viewAndActions(buildJs, "build").includes('const stageOf ='), '阶段文案纯函数 stageOf 接缝');
 });
 
 t('B2 阶段文案与标签口径一致：merged 无 docsMerge 不再显示「正式发布」，与中间态同文案；docsMerge 落账后维持「正式发布」', () => {

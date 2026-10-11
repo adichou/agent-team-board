@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260922-002 自定义文档支持删除、添加一次随语言集自动展开 —— 分层测试。
 // 引入来源：REQ-20260922-003（自定义文档能力的「默认语言单份、不随语言集展开、
 // 不进 AI 翻译」实现口径即本单缺陷；该需求 README「待确认 2/3」由本单落定为
@@ -13,6 +14,7 @@
 // L1 纯逻辑（publish-flow）；L2 数据层（build-store + 账本）；L3 服务接口；L4 前端契约；L6 i18n。
 // 用法：node scripts/tests/bug-20260922-002.test.mjs
 
+import { viewAndActions } from './view-action-source.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';
@@ -436,13 +438,14 @@ t('L3 服务接口：添加一次全语种展开 → 全审 → AI 翻译含自�
 /* ---------- L4 前端静态契约（build.js） ---------- */
 
 function extractFn(source, name) {
-  const m = source.match(new RegExp(`  function ${name}\\([a-zA-Z, ]*\\) \\{[\\s\\S]*?\\n  \\}`));
+  const m = viewAndActions(source, 'build').match(new RegExp(`  function ${name}\\([a-zA-Z, ]*\\) \\{[\\s\\S]*?\\n  \\}`));
   assert.ok(m, `build.js 中应存在 ${name} 函数`);
   return m[0];
 }
 
 function vmRun(fns, context, expr) {
   const ctx = vm.createContext(context);
+  installViewActions(context);
   vm.runInContext(fns, ctx);
   return vm.runInContext(expr, ctx);
 }
@@ -475,20 +478,8 @@ const filesStub = (states, customs = ['MIGRATION']) => flow.publishDocFiles(['cn
   state: states[f.file] || (f.custom ? (f.lang === 'cn' ? 'unsummarized' : 'untranslated') : f.single ? 'unwritten' : f.lang === 'cn' ? 'unsummarized' : 'untranslated'),
 }));
 
-t('L4-1 docFilesOf 镜像展开 + customDocKeyOfFile 反推 + validateCustomDocName 冲突镜像', () => {
-  const source = fs.readFileSync(new URL('../web/build.js', import.meta.url), 'utf8');
-  const ctx = vm.createContext({ ...FLOW_STUB, CUSTOM_DOC_KEY_MAX: 40, CUSTOM_DOC_MAX: 20 });
-  vm.runInContext([
-    extractFn(source, 'docFilesOf'), extractFn(source, 'customDocKeyOfFile'), extractFn(source, 'validateCustomDocName'),
-  ].join('\n'), ctx);
-  const files = vmRun('', ctx, `docFilesOf(['cn','en'], ['MIGRATION'])`);
-  assert.ok(files.some((f) => f.file === 'MIGRATION.md' && f.lang === 'cn' && f.custom), '镜像：默认语言份');
-  assert.ok(files.some((f) => f.file === 'MIGRATION_en.md' && f.lang === 'en' && f.custom), '镜像：其余语言份');
-  assert.equal(vmRun('', ctx, `customDocKeyOfFile({ langs: ['cn','en'], customDocs: ['MIGRATION'] }, 'MIGRATION_en.md')`), 'MIGRATION', '从展开文件名反推整份 KEY');
-  assert.equal(vmRun('', ctx, `customDocKeyOfFile({ langs: ['cn','en'], customDocs: ['MIGRATION'] }, 'README_en.md')`), null, '非自定义文件返回 null');
-  assert.match(vmRun('', ctx, `validateCustomDocName('MIGRATION_EN', ['MIGRATION'], ['cn','en']).error`), /重复/, '客户端镜像：展开重名拦截');
-  assert.equal(vmRun('', ctx, `validateCustomDocName('SECURITY', ['MIGRATION'], ['cn','en']).key`), 'SECURITY', '常规命名放行');
-});
+// bug-20260922-002 的业务用例已移入 web-actions/build-doc-rules-migration.mjs，保留其原断言。
+
 
 t('L4-2 renderDocsPane：自定义行出现在每个语言页签；en 行走翻译态 chip；移除按钮挂 KEY 反推', () => {
   const source = fs.readFileSync(new URL('../web/build.js', import.meta.url), 'utf8');

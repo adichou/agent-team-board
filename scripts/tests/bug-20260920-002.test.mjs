@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260920-002 main 分支的 git log 显示优化（main ∪ dev 双支并集 + 分支头标签 +
 // 分支配色 + merge-base 汇聚标注）
 // —— BUG-20260921-008：数据层已回退并集——所有分支（含 main / master 回退）一律单支口径，
@@ -260,6 +262,7 @@ function loadBuild() {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return sandbox.window.ATBBuild;
 }
@@ -339,6 +342,7 @@ function setup() {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return { sandbox, run: (code) => vm.runInContext(code, sandbox) };
 }
@@ -498,10 +502,10 @@ t('S1 style.css：分支头标签 / Merge-base 标注 / 并集提示样式类存
 });
 
 t('S2 build.js 静态契约：treeData 消费 heads（双支身份）/ 渲染读取 mergeBase / side', () => {
-  assert.match(buildJs, /function treeData\(/, 'treeData 数据适配纯函数');
-  assert.match(buildJs, /heads = Array\.isArray\(state\.branchLog\?\.heads\)/, '渲染读取 heads');
-  assert.match(buildJs, /state\.branchLog\?\.mergeBase/, '渲染读取 mergeBase');
-  assert.match(buildJs, /c\.side/, '渲染使用 side 分类');
+  assert.match(viewAndActions(buildJs, "build"), /function treeData\(/, 'treeData 数据适配纯函数');
+  assert.match(viewAndActions(buildJs, "build"), /heads = Array\.isArray\(state\.branchLog\?\.heads\)/, '渲染读取 heads');
+  assert.match(viewAndActions(buildJs, "build"), /state\.branchLog\?\.mergeBase/, '渲染读取 mergeBase');
+  assert.match(viewAndActions(buildJs, "build"), /c\.side/, '渲染使用 side 分类');
 });
 
 t('S3 server.mjs 口径注释同步（branch-log 双支并集说明）', () => {

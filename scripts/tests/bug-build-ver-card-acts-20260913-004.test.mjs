@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260913-004 版本卡片行内操作按钮——「提示词与回答回填 / 合并入 main」两键从右侧详情底部
 // 迁入左侧版本列表每张卡片（参照需求列表 row-acts 口径），文案更名「AI 完善」，i18n 同步。
 // REQ-20260921-016 适配：列表卡片合并 / 发布键再迁回右侧详情对应步骤（合并步 / 正式发布步），
@@ -75,6 +77,7 @@ function setup({ versions = [ver('BLD-A', 'v1.0'), ver('BLD-B', 'v2.0 后备')],
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return {
     sandbox, run: (code) => vm.runInContext(code, sandbox),
@@ -232,17 +235,17 @@ t('B7 BUG-20260914-020 / BUG-20260920-005：推送完成（正式发布）后不
 /* ---------- 静态契约 ---------- */
 
 t('S1 静态：按 data-ver-* 循环绑定；copyPrompt 以 answer.verId 定位；doMerge 以 mergeConfirm.verId 定位；mergeBusy 全局禁用口径', () => {
-  assert.match(buildJs, /view\.querySelectorAll\('\[data-ver-answer\]'\)/, 'bindCommon 循环绑定 data-ver-answer');
-  assert.match(buildJs, /view\.querySelectorAll\('\[data-ver-merge\]'\)/, 'bindCommon 循环绑定 data-ver-merge');
-  assert.doesNotMatch(buildJs, /#bldAnswerBtn|#bldMergeBtn/, '旧单实例 id 绑定移除');
-  const copyPrompt = buildJs.match(/async function copyPrompt\(\) \{[\s\S]*?\n  \}/);
+  assert.match(viewAndActions(buildJs, "build"), /view\.querySelectorAll\('\[data-ver-answer\]'\)/, 'bindCommon 循环绑定 data-ver-answer');
+  assert.match(viewAndActions(buildJs, "build"), /view\.querySelectorAll\('\[data-ver-merge\]'\)/, 'bindCommon 循环绑定 data-ver-merge');
+  assert.doesNotMatch(viewAndActions(buildJs, "build"), /#bldAnswerBtn|#bldMergeBtn/, '旧单实例 id 绑定移除');
+  const copyPrompt = [functionSource(buildJs, "build", 'copyPrompt')];
   assert.ok(copyPrompt, '缺少 copyPrompt');
   assert.match(copyPrompt[0], /const a = state\.answer;/, 'copyPrompt 以弹窗记录的 answer 为准');
   assert.match(copyPrompt[0], /findVersion\(a\.verId\)/, 'copyPrompt 应以 answer.verId 定位版本');
-  const doMerge = buildJs.match(/async function doMerge\(\) \{[\s\S]*?\n  \}/);
+  const doMerge = [functionSource(buildJs, "build", 'doMerge')];
   assert.ok(doMerge, '缺少 doMerge');
   assert.match(doMerge[0], /state\.mergeConfirm\?\.verId/, 'doMerge 应以 mergeConfirm.verId 定位版本');
-  const listFn = buildJs.match(/function renderVersionList\(\) \{[\s\S]*?\n  \}/);
+  const listFn = [functionSource(buildJs, "build", 'renderVersionList')];
   assert.ok(listFn, '缺少 renderVersionList');
   assert.match(listFn[0], /state\.mergeBusy/, '合并执行中（mergeBusy）应禁用所有卡片合并键');
 });

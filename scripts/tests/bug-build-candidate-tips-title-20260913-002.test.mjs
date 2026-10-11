@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260913-002 优化：新建版本 / 添加条目候选行 tips 只显示标题，不含单号。
 // 引入来源：REQ-20260913-001（构建模块候选行渲染时未带 title 属性，长标题截断后
 // 悬停无提示；BUG-20260913-002 初版口径为 tips 含「单号 + 标题」，人工优化为仅标题，
@@ -69,6 +70,7 @@ function setup({ candidates, versions = [] } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return { sandbox, run: (code) => vm.runInContext(code, sandbox) };
 }

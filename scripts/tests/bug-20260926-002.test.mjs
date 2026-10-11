@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260926-002 文档编写去除「整体审查」阶段 —— 分层测试。
 // 缺陷：REQ-20260921-012 三阶段模型在「全部已审核」之上叠加「整体审查完结」人工确认与
 // 提交门禁（canCommit = canFinalize && 完结有效），完结不修改内容、自动检查只读不设门禁，
@@ -105,8 +107,8 @@ t('L3-1 完结设施整体移除：finalize / review-checks 路由与前端 fetc
   assert.ok(!serverSrc.includes('recordDocsFinalize'), 'server 不再调用 recordDocsFinalize');
   assert.ok(!serverSrc.includes('docs-review-checks'), 'server 不再引用 docs-review-checks 库');
   const buildSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'build.js'), 'utf8');
-  assert.ok(!buildSrc.includes('api/build/docs/finalize'), '前端不再请求 finalize');
-  assert.ok(!buildSrc.includes('api/build/docs/review-checks'), '前端不再请求 review-checks');
+  assert.ok(!viewAndActions(buildSrc, "build").includes('api/build/docs/finalize'), '前端不再请求 finalize');
+  assert.ok(!viewAndActions(buildSrc, "build").includes('api/build/docs/review-checks'), '前端不再请求 review-checks');
   assert.ok(
     !fs.existsSync(path.join(pluginRoot, 'scripts', 'lib', 'docs-review-checks.mjs')),
     'docs-review-checks.mjs 随唯一入口移除（不留死库）',
@@ -122,7 +124,7 @@ t('L3-2 提交端点门禁回归：错误分支只看审核缺口与基准变更
 /* ---------- L4 前端渲染与行为（vm 提取，同 bug-20260926-001 口径） ---------- */
 
 function extractFn(source, name) {
-  const m = source.match(new RegExp(`  (?:async )?function ${name}\\(([^)]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+  const m = viewAndActions(source, 'build').match(new RegExp(`  (?:async )?function ${name}\\(([^)]*)\\) \\{[\\s\\S]*?\\n  \\}`));
   assert.ok(m, `build.js 中应存在 ${name} 函数`);
   return m[0];
 }
@@ -208,11 +210,11 @@ function panePlan({ files = null, canCommit = false } = {}) {
 }
 
 function paneHtml(plan, pfExtra = {}) {
-  return vmRun(paneFns(SOURCE()), L4_CTX, `renderDocsPane({ id: 'V', pf: ${JSON.stringify({ phase: 'ready', plan, ...pfExtra })} })`);
+  return vmRun(paneFns(viewAndActions(SOURCE(), "build")), L4_CTX, `renderDocsPane({ id: 'V', pf: ${JSON.stringify({ phase: 'ready', plan, ...pfExtra })} })`);
 }
 
 t('L4-1 完结对核对话框与阶段条 ③ 入口整体移除：无渲染路径、无钩子、无守卫函数', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   for (const fn of ['openFinalize', 'closeFinalize', 'confirmFinalize', 'runReviewChecks', 'renderFinalizeModal', 'editFromProofread']) {
     assert.ok(!new RegExp(`function ${fn}\\(`).test(source), `${fn} 函数应删除`);
   }
@@ -250,7 +252,7 @@ t('L4-4 未全审：提交禁用 + title 只列审核缺口（不指向完结）
   assert.match(html, /data-pf-commit[^>]*title="还需 1 个文件通过审查：README\.md（已总结待审核）"/, 'title 列缺口明细');
   assert.ok(!html.includes('整体审查未完结'), '缺口口径不再出现完结句');
   // 行为：commitDocs 缺口 toast 只列文件明细，不发请求
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   const fns = [extractFn(source, 'commitDocs'), extractFn(source, 'normalizeFlowEval')].join('\n');
   const calls = { toast: [], posts: [] };
   const v = { id: 'V' };
@@ -273,7 +275,7 @@ t('L4-4 未全审：提交禁用 + title 只列审核缺口（不指向完结）
 });
 
 t('L4-5 加载 / 失败态与既有能力不回退：单行操作条恒渲染；审查 / 刷新 / 五步钩子齐备；校对建议栏与语言页签保留', () => {
-  const loading = vmRun(paneFns(SOURCE()), L4_CTX, `renderDocsPane({ id: 'V', pf: ${JSON.stringify({ phase: 'loading', plan: null })} })`);
+  const loading = vmRun(paneFns(viewAndActions(SOURCE(), "build")), L4_CTX, `renderDocsPane({ id: 'V', pf: ${JSON.stringify({ phase: 'loading', plan: null })} })`);
   for (const k of ['bld-docs-sub', 'data-pf-refresh', 'data-pf-review', 'data-pf-summary', 'data-pf-edit', 'data-pf-proofstep', 'data-pf-translate', 'data-pf-commit']) {
     assert.ok(loading.includes(k), `加载态渲染 ${k}`);
   }
@@ -285,7 +287,7 @@ t('L4-5 加载 / 失败态与既有能力不回退：单行操作条恒渲染；
 });
 
 t('L4-6 翻译跳过提示去「整体审查」：单语言版本 title / toast 改「直接进行提交」', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   assert.ok(!source.includes('直接进行整体审查与提交'), '旧提法清理');
   assert.ok(source.includes('语言集只有一个语言：无翻译目标，可跳过翻译（直接进行提交）'), '新口径落位（title 与 toast 两处）');
   const single = flow.publishDocFiles(['cn'], []).map((f) => ({ ...f, state: 'reviewed' }));
@@ -293,7 +295,7 @@ t('L4-6 翻译跳过提示去「整体审查」：单语言版本 title / toast 
   plan.langs = ['cn'];
   plan.docsFlow.canTranslate = false; // 单语言版本无翻译目标（走跳过说明分支）
   plan.docsFlow.restFiles = [];
-  const html = vmRun(paneFns(SOURCE()), L4_CTX, `renderDocsPane({ id: 'V', pf: ${JSON.stringify({ phase: 'ready', plan })} })`);
+  const html = vmRun(paneFns(viewAndActions(SOURCE(), "build")), L4_CTX, `renderDocsPane({ id: 'V', pf: ${JSON.stringify({ phase: 'ready', plan })} })`);
   assert.match(html, /title="语言集只有一个语言：无翻译目标，可跳过翻译（直接进行提交）"/, '④ title 新口径');
 });
 
@@ -365,7 +367,7 @@ t('L6-1 i18n：完结对核对话框与自动检查词条清理；门禁条 / �
 });
 
 t('L6-2 词典与界面同源：build.js 渲染面不再产生含「整体审查 / 完结 / 运行自动检查」的待译中文', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   const cleaned = source
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/(^|[^:])\/\/[^\n]*/g, '$1');

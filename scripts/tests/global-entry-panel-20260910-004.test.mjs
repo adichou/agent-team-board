@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
 // BUG-20260910-004 全局模块入口移到右上角「管理项目」右边 —— 零依赖（node:assert），
 // 静态断言 index.html / app.js / style.css（沿用 view-tabs-right.test.mjs 契约风格）。
 // 用法：node scripts/tests/global-entry-panel-20260910-004.test.mjs
@@ -90,8 +91,8 @@ t('B3 面板结构：右侧面板常驻节点 = 标题 + 跨项目说明 + 关�
 });
 
 t('B4 开合交互：打开幂等不叠加、aria 同步、焦点进入；关闭隐藏并归还焦点给入口', () => {
-  assert.match(js, /function openGlobalPanel\(/, '应有 openGlobalPanel');
-  assert.match(js, /function closeGlobalPanel\(/, '应有 closeGlobalPanel');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /function openGlobalPanel\(/, '应有 openGlobalPanel');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /function closeGlobalPanel\(/, '应有 closeGlobalPanel');
   const open = fnBody(js, 'openGlobalPanel');
   assert.match(open, /state\.global\.open\)[^;]*;?\s*return|state\.global\.open[^;\n]*return/, '重复打开应幂等守卫（不叠加面板）');
   assert.match(open, /classList\.remove\('hidden'\)/, '打开移除 hidden');
@@ -102,27 +103,27 @@ t('B4 开合交互：打开幂等不叠加、aria 同步、焦点进入；关闭
   assert.match(close, /aria-expanded', 'false'/, '关闭同步入口 aria-expanded=false');
   assert.match(close, /#btnGlobal.*focus|focus\(\)/, '关闭后焦点返回入口 #btnGlobal');
   // 入口与关闭按钮接线
-  assert.match(js, /\$\('#btnGlobal'\)\?\.addEventListener\('click', openGlobalPanel\)/, '顶栏入口点击应打开面板');
-  assert.match(js, /\$\('#globalPanelClose'\)\?\.addEventListener\('click', \(\) => closeGlobalPanel\(\)\)/, '关闭按钮点击应关闭面板');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /\$\('#btnGlobal'\)\?\.addEventListener\('click', openGlobalPanel\)/, '顶栏入口点击应打开面板');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /\$\('#globalPanelClose'\)\?\.addEventListener\('click', \(\) => closeGlobalPanel\(\)\)/, '关闭按钮点击应关闭面板');
 });
 
 t('B5 打开面板不切换模块：global 不再是主视图，旧深链 / 快照 / 回放收敛为打开面板', () => {
-  assert.match(js, /const VIEWS = \['status', 'oncall', 'build', 'runs', 'files', 'marketing', 'release', 'commands', 'settings'\]/, 'VIEWS 不应再含 global（主视图收敛为模块列表；REQ-20260910-019 增 marketing；REQ-20260913-001 增 build）');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /const VIEWS = \['status', 'oncall', 'build', 'runs', 'files', 'marketing', 'release', 'commands', 'settings'\]/, 'VIEWS 不应再含 global（主视图收敛为模块列表；REQ-20260910-019 增 marketing；REQ-20260913-001 增 build）');
   const setV = fnBody(js, 'setView');
   assert.match(setV, /v === 'global'[\s\S]{0,200}openGlobalPanel\(\)/, "setView('global') 应收敛为打开面板");
   const beforeGuard = setV.slice(0, setV.indexOf('openGlobalPanel'));
   assert.doesNotMatch(beforeGuard, /state\.view = v/, '打开面板不得改写 state.view（不切换当前模块）');
   // 深链与浏览器回放兼容
-  assert.match(js, /viewRaw === 'global'/, 'boot 应将旧 view=global 深链视为有效入口（打开面板）');
-  assert.match(js, /VIEWS\.includes\(v\) \|\| v === 'global'/, 'popstate 回放应兼容 view=global（打开面板）');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /viewRaw === 'global'/, 'boot 应将旧 view=global 深链视为有效入口（打开面板）');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /VIEWS\.includes\(v\) \|\| v === 'global'/, 'popstate 回放应兼容 view=global（打开面板）');
   // 模块搜索不再解释全局（全局改用面板内独立搜索）
-  const ph = js.match(/const SEARCH_PLACEHOLDER\s*=\s*\{([\s\S]*?)\};/);
+  const ph = viewAndActions(js, ["items","board","confirms"]).match(/const SEARCH_PLACEHOLDER\s*=\s*\{([\s\S]*?)\};/);
   assert.ok(ph, '缺少 SEARCH_PLACEHOLDER');
   assert.doesNotMatch(ph[1], /\bglobal:/, '模块搜索占位符不应再含 global（面板有独立搜索）');
-  const scope = js.match(/const SEARCH_SCOPE\s*=\s*\{([\s\S]*?)\};/);
+  const scope = viewAndActions(js, ["items","board","confirms"]).match(/const SEARCH_SCOPE\s*=\s*\{([\s\S]*?)\};/);
   assert.ok(scope, '缺少 SEARCH_SCOPE');
   assert.doesNotMatch(scope[1], /\bglobal:/, '模块搜索范围标签不应再含 global');
-  const sub = js.match(/const MODULE_SUB\s*=\s*\{([\s\S]*?)\};/);
+  const sub = viewAndActions(js, ["items","board","confirms"]).match(/const MODULE_SUB\s*=\s*\{([\s\S]*?)\};/);
   assert.ok(sub, '缺少 MODULE_SUB');
   assert.doesNotMatch(sub[1], /\bglobal:/, '第三行模块副标题不应再含 global');
 });
@@ -141,12 +142,12 @@ t('B6 面板独立搜索：词存 state.global.q，防抖复用常量，不写�
 });
 
 t('B7 数据链路：拉取与轮询以「面板打开」为条件，渲染进面板内容区', () => {
-  assert.match(js, /if \(state\.global\.open\) await refreshGlobal\(\)/, '主轮询应随面板打开刷新全局数据');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /if \(state\.global\.open\) await refreshGlobal\(\)/, '主轮询应随面板打开刷新全局数据');
   const refresh = fnBody(js, 'refreshGlobal');
   assert.match(refresh, /if \(!state\.global\.open\) return;/, 'refreshGlobal 守卫应为面板打开（不再是主视图）');
   const render = fnBody(js, 'renderGlobalView');
   assert.match(render, /\$\('#globalPanelBody'\)/, '渲染应写入 #globalPanelBody（头部与搜索不随内容重渲染）');
-  assert.doesNotMatch(js, /\$\('#globalView'\)/, '旧 #globalView 容器引用应移除');
+  assert.doesNotMatch(viewAndActions(js, ["items","board","confirms"]), /\$\('#globalView'\)/, '旧 #globalView 容器引用应移除');
   assert.doesNotMatch(html, /id="globalView"/, 'index.html 不应再有 #globalView 主视图容器');
 });
 
@@ -176,11 +177,11 @@ t('B10 状态反馈保持：骨架 / 无项目引导 / 已收尾 / 无匹配 / �
   assert.match(render, /刷新失败，正在重试/, '刷新失败应提示已保留上次数据');
   // 筛选 chips 与任务行由 renderGlobalView 调用的辅助函数产出（globalFilterChipsHtml / globalTaskRowHtml）
   assert.match(render, /globalFilterChipsHtml\(\)/, '渲染应组装筛选 chips（globalFilterChipsHtml）');
-  const chips = js.match(/function globalFilterChipsHtml[\s\S]*?\n\}/);
+  const chips = [functionSource(js, ["items","board","confirms"], 'globalFilterChipsHtml')];
   assert.ok(chips, '缺少 globalFilterChipsHtml');
   assert.match(chips[0], /data-gfilter/, '筛选 chips 挂点保留（前端过滤）');
   assert.match(render, /globalTaskRowHtml/, '渲染应组装任务行（globalTaskRowHtml）');
-  const row = js.match(/function globalTaskRowHtml[\s\S]*?\n\}/);
+  const row = [functionSource(js, ["items","board","confirms"], 'globalTaskRowHtml')];
   assert.ok(row, '缺少 globalTaskRowHtml');
   assert.match(row[0], /进入项目任务/, '保留「进入项目任务」跳转操作');
 });

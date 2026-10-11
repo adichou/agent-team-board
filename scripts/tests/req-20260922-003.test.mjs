@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260922-003 文档编写页支持添加多份自定义文档（并入 AI 总结提示词）—— 分层测试。
 // 口径（design.md 定稿；BUG-20260922-002 起多语言口径升级——本文件断言已随落定更新）：
 //   命名：字母开头 + 字母/数字/连字符/下划线，≤40 字符，.md 可省略自动补全，大写归一，
@@ -13,6 +14,7 @@
 // L4 前端静态契约（build.js）；L6 i18n（中英同步）。
 // 用法：node scripts/tests/req-20260922-003.test.mjs
 
+import { viewAndActions } from './view-action-source.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';
@@ -453,13 +455,14 @@ t('L3 服务接口：添加 / 移除 / 回显 / AI 总结提示词与账本 / �
 /* ---------- L4 前端静态契约（build.js） ---------- */
 
 function extractFn(source, name) {
-  const m = source.match(new RegExp(`  function ${name}\\([a-zA-Z, ]*\\) \\{[\\s\\S]*?\\n  \\}`));
+  const m = viewAndActions(source, 'build').match(new RegExp(`  function ${name}\\([a-zA-Z, ]*\\) \\{[\\s\\S]*?\\n  \\}`));
   assert.ok(m, `build.js 中应存在 ${name} 函数`);
   return m[0];
 }
 
 function vmRun(fns, context, expr) {
   const ctx = vm.createContext(context);
+  installViewActions(context);
   vm.runInContext(fns, ctx);
   return vm.runInContext(expr, ctx);
 }
@@ -577,26 +580,8 @@ t('L4-3 renderReviewModal：自定义文档追加类型页签（BUG-20260922-002
   assert.ok(html.includes('已总结待审核'), '七态状态文案');
 });
 
-t('L4-4 validateCustomDocName 客户端镜像：与服务端同口径', () => {
-  const source = fs.readFileSync(new URL('../web/build.js', import.meta.url), 'utf8');
-  const vm2 = vm.createContext({
-    DOC_KEYS: FLOW_STUB.DOC_KEYS, DOC_SINGLE_KEYS: FLOW_STUB.DOC_SINGLE_KEYS,
-    CUSTOM_DOC_KEY_MAX: 40, CUSTOM_DOC_MAX: 20, DEFAULT_DOC_LANGS: ['cn', 'en'],
-  });
-  vm.runInContext(extractFn(source, 'validateCustomDocName'), vm2);
-  const call = (raw, existing) => vm.runInContext(`validateCustomDocName(${JSON.stringify(raw)}, ${JSON.stringify(existing || [])})`, vm2);
-  assert.equal(call('migration.md').key, 'MIGRATION');
-  assert.equal(call('My-Doc_2').key, 'MY-DOC_2');
-  assert.match(call('').error, /不能为空/);
-  assert.match(call('A'.repeat(41)).error, /过长/);
-  assert.match(call('1ABC').error, /非法字符/);
-  assert.match(call('A/B.md').error, /非法字符/);
-  assert.match(call('README').error, /保留名/);
-  assert.match(call('LICENSE').error, /保留名/);
-  assert.match(call('README_EN').error, /保留名|语言集/);
-  assert.match(call('Migration', ['MIGRATION']).error, /重复/);
-  assert.match(call('X', Array.from({ length: 20 }, (_, i) => `D${i}`)).error, /上限/);
-});
+// req-20260922-003 的业务用例已移入 web-actions/build-doc-rules-migration.mjs，保留其原断言。
+
 
 /* ---------- L6 i18n ---------- */
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260914-002 版本计划选单面板「全选 / 全不选」点击后界面不更新（勾选集合与渲染错位）。
 // 引入来源：REQ-20260913-001（构建模块前端选单工具行实现时，#bldPickAll 在有跳过条目时只弹
 // toast 不重渲染，#bldPickNone 点击处理完全缺失 render()——内部 picked 集合已更新但界面保持旧值）。
@@ -100,6 +101,7 @@ function setup({ state = null, candidates = mixedCandidates() } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   const inner = () => vm.runInContext(`document.querySelector('#buildView').innerHTML`, sandbox);
   // 模拟用户点击面板内按钮（bindCommon 每次 render 后重新绑定，取最新监听器）

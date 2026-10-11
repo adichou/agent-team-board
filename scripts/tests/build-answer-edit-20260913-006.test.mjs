@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260913-006 AI 完善弹窗回填可编辑——vm 行为测试 E1~E7。
 // 加载实际 build.js（假 DOM 接缝同 build-ui.test.mjs），fetch stub 桩
 // /api/build/state 与 /api/build/version/save；经绑定的 click / input 监听
@@ -81,6 +82,7 @@ function setup() {
   sandbox.window = sandbox;
   sandbox.toast = (m, isErr) => toasts.push({ m, isErr });
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const view = () => run(`document.querySelector('#buildView')`);

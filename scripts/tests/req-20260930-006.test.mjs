@@ -19,6 +19,8 @@
 //      openModal 既有「请先初始化看板」守卫不变。
 // 用法：node scripts/tests/req-20260930-006.test.mjs
 
+import { installViewActions } from './view-board-actions.mjs';
+import { functionSource } from './view-action-source.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -188,7 +190,10 @@ t('N7 提交守卫：目标未确认 submitNew 直接拒绝并 toast，不发创
   };
   ctx.toast = (msg, isErr) => ctx.toasts.push({ msg, isErr });
   ctx.api = async (url, opts) => { ctx.requests.push({ url, opts }); return { id: 'REQ-20990101-001' }; };
+  Object.assign(ctx, { window: {}, closeModal() {}, setView() {}, poll() {}, setNewFormBusy() {} });
+  ctx.fetch = async (url, opts) => { ctx.requests.push({ url, opts }); throw new Error('目标未确认时不得请求'); };
   vm.createContext(ctx);
+  installViewActions(ctx);
   vm.runInContext(FNS, ctx);
   vm.runInContext(submitNew, ctx);
   await vm.runInContext('submitNew({ preventDefault() {} });', ctx);
@@ -217,9 +222,9 @@ t('N8 接线：openModal / switchProject / refreshHealth 委托 action 驱动项
   assert.match(refreshHealth, /refreshProjectRegistry/, 'refreshHealth 应委托 action 注册表重拉（目标条加载中/终态同步在 action 内）');
 
   const submitNew = extractFn(appJs, 'submitNew');
-  const guardIdx = submitNew.indexOf('newProjTargetConfirmed()');
-  const titleCheckIdx = submitNew.indexOf("$('#fTitle')");
-  assert.ok(guardIdx >= 0 && guardIdx < titleCheckIdx, 'submitNew 在读表单前先校验目标已确认');
+  assert.match(submitNew, /targetConfirmed: newProjTargetConfirmed\(\)/, 'View 采集目标确认状态');
+  const submit = functionSource(appJs, ['items'], 'submit');
+  assert.ok(submit.indexOf('if (!targetConfirmed)') < submit.indexOf('if (!title)'), 'Action 先校验目标，再校验表单');
 
   const ctx = makeCtx();
   assert.equal(vm.runInContext('newProjTargetConfirmed();', ctx), true, 'ok + 有项目 = 已确认');

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-012 语言集移到文档编写三阶段的右侧对齐 —— 前端布局契约测试。
 // 缺陷：renderDocsPane 的 langsField（.bld-docs-langset）拼接在副标题条 .bld-docs-sub 之后
 // 独占一行（REQ-20260921-010 引入）；修复后语言集控件并入顶部条（不再独占一行）。
@@ -28,7 +30,7 @@ const t = (name, fn) => cases.push([name, fn]);
 function renderWith(pfOverrides) {
   const source = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'build.js'), 'utf8');
   const pick = (name) => {
-    const m = source.match(new RegExp(`  function ${name}\\(([a-zA-Z]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+    const m = viewAndActions(source, "build").match(new RegExp(`  function ${name}\\(([a-zA-Z]*)\\) \\{[\\s\\S]*?\\n  \\}`));
     assert.ok(m, `build.js 中应存在 ${name} 函数`);
     return m[0];
   };
@@ -46,6 +48,7 @@ function renderWith(pfOverrides) {
     docFilesOf: (langs) => flow.publishDocFiles(Array.isArray(langs) && langs.length ? langs : ['cn', 'en']),
   };
   const context = vm.createContext(ctx);
+  installViewActions(ctx);
   vm.runInContext([
     pick('summaryBtnText'), pick('translateBtnText'), pick('normalizeFlowEval'), pick('translateBtnHtml'),
     pick('commitBtnHtml'), pick('docsStageBar'), pick('renderDocsPane'), // finalizeBtnHtml 随 BUG-20260926-001 删除（入口落阶段条）

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
 // REQ-20260920-004 命令模块（atb 命令界面按钮下发）—— 注册表 / 服务端 / 前端契约 / i18n 测试 C1~C4。
 // C1：注册表与 atb.mjs 命令面双向一致（无虚构无遗漏）、排除三组恒不出现、高危/禁用清单、白名单校验。
 // C2：服务端全链路（清单 / 白名单拒绝 / 真实执行成功与失败 / 同项目在途互斥 / run-status / 静态资源）。
@@ -281,18 +282,18 @@ t('C3a index.html：命令页签位于任务与设置之间；容器与加载顺
 
 t('C3b app.js 接线：VIEWS / setView 联动 / 副标题 / 全局搜索隐藏 / `/` 聚焦模块搜索', () => {
   const app = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
-  assert.match(app, /VIEWS = \[[^\]]*'commands'/, 'VIEWS 应含 commands');
-  assert.match(app, /ATBCommands\?\.enter/, 'setView 应联动 ATBCommands.enter');
-  assert.match(app, /MODULE_SUB[\s\S]*?commands:/, 'MODULE_SUB 应含命令模块副标题');
-  assert.match(app, /state\.view === 'commands'/, '命令模块应隐藏全局搜索框（updatePageHead 分支）');
-  assert.match(app, /ATBCommands\?\.focusSearch/, '`/` 快捷键在命令模块应聚焦模块内搜索框');
+  assert.match(viewAndActions(app, ["items","board","confirms"]), /VIEWS = \[[^\]]*'commands'/, 'VIEWS 应含 commands');
+  assert.match(viewAndActions(app, ["items","board","confirms"]), /ATBCommands\?\.enter/, 'setView 应联动 ATBCommands.enter');
+  assert.match(viewAndActions(app, ["items","board","confirms"]), /MODULE_SUB[\s\S]*?commands:/, 'MODULE_SUB 应含命令模块副标题');
+  assert.match(viewAndActions(app, ["items","board","confirms"]), /state\.view === 'commands'/, '命令模块应隐藏全局搜索框（updatePageHead 分支）');
+  assert.match(viewAndActions(app, ["items","board","confirms"]), /ATBCommands\?\.focusSearch/, '`/` 快捷键在命令模块应聚焦模块内搜索框');
 });
 
 t('C3c commands.js 行为标记：竖排页签 / 平铺列表 / 高危确认 / serve 告知 / cli 指引 / 历史 20 / 去重 10 / 必填 / 预览 / 初始化引导', () => {
   const js = fs.readFileSync(path.join(webRoot, 'commands.js'), 'utf8');
-  assert.match(js, /window\.ATBCommands/, '应挂载 window.ATBCommands');
-  assert.ok(js.includes('最近执行') && js.includes('全部命令'), '左缘竖排页签两项');
-  assert.ok(js.includes('vertical-rl') || fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8').includes('vertical-rl'), '竖排页签形态（CSS）');
+  assert.match(viewAndActions(js, "commands"), /window\.ATBCommands/, '应挂载 window.ATBCommands');
+  assert.ok(viewAndActions(js, "commands").includes('最近执行') && viewAndActions(js, "commands").includes('全部命令'), '左缘竖排页签两项');
+  assert.ok(viewAndActions(js, "commands").includes('vertical-rl') || fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8').includes('vertical-rl'), '竖排页签形态（CSS）');
   for (const mark of [
     '需确认',            // 高危按钮文字标识（不只靠颜色）
     '确认执行',          // 高危二次确认框
@@ -305,14 +306,14 @@ t('C3c commands.js 行为标记：竖排页签 / 平铺列表 / 高危确认 / s
     '初始化看板',        // 未初始化项目引导（needsBoard）
     '附加参数',          // 常用选项入口
   ]) {
-    assert.ok(js.includes(mark), `commands.js 应包含行为标记「${mark}」`);
+    assert.ok(viewAndActions(js, "commands").includes(mark), `commands.js 应包含行为标记「${mark}」`);
   }
-  assert.match(js, /20/, '执行历史上限 20 出现于源码');
-  assert.match(js, /> 20|>= 20|length = 20|splice\(20|slice\(0, ?20\)/, '历史超 20 淘汰最旧');
-  assert.match(js, /> 10|>= 10|length = 10|splice\(10|slice\(0, ?10\)/, '最近执行去重上限 10');
-  assert.match(js, /exitCode === 0|code === 0/, '最近执行仅成功（退出码 0）计入');
-  assert.match(js, /run-status/, '应轮询 run-status');
-  assert.doesNotMatch(js, /清空历史/, '不提供「清空历史」入口');
+  assert.match(viewAndActions(js, "commands"), /20/, '执行历史上限 20 出现于源码');
+  assert.match(viewAndActions(js, "commands"), /> 20|>= 20|length = 20|splice\(20|slice\(0, ?20\)/, '历史超 20 淘汰最旧');
+  assert.match(viewAndActions(js, "commands"), /> 10|>= 10|length = 10|splice\(10|slice\(0, ?10\)/, '最近执行去重上限 10');
+  assert.match(viewAndActions(js, "commands"), /exitCode === 0|code === 0/, '最近执行仅成功（退出码 0）计入');
+  assert.match(viewAndActions(js, "commands"), /run-status/, '应轮询 run-status');
+  assert.doesNotMatch(viewAndActions(js, "commands"), /清空历史/, '不提供「清空历史」入口');
 });
 
 t('C3d style.css：命令模块样式存在', () => {

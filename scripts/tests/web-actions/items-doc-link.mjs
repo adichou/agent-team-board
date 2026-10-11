@@ -1,3 +1,4 @@
+import '../../web/doc-view.js';
 import assert from 'node:assert/strict';
 import { bootBoardActionEnvironment, runCases } from './utils.mjs';
 
@@ -34,7 +35,7 @@ const image = (src) => ({
 async function demoLinkForms() {
   const environment = await bootBoardActionEnvironment();
   try {
-    const items = environment.exports.items;
+    const items = globalThis.ATBDocView;
     const links = {
       dot: anchor('./ui-demo.html'),
       bare: anchor('ui-demo.html'),
@@ -49,7 +50,7 @@ async function demoLinkForms() {
       query: anchor('ui-demo.html?x=1'),
     };
     const view = { querySelectorAll: (sel) => (sel === 'a[href]' ? Object.values(links) : []) };
-    items.linkupDocDemo({ state: { project: '/mock/project' } }, view, 'REQ-20260908-026');
+    items.linkupDocDemo({ state: { project: '/mock/project' }, items: environment.exports.items }, view, 'REQ-20260908-026');
 
     const rewritten = (a) => decodeURIComponent(a.href);
     assert.match(rewritten(links.dot), /\/api\/item\/REQ-20260908-026\/demo\/ui-demo\.html\?project=/, './ 前缀应改写并带 project');
@@ -83,7 +84,7 @@ async function demoLinkForms() {
 async function docImageForms() {
   const environment = await bootBoardActionEnvironment();
   try {
-    const items = environment.exports.items;
+    const items = globalThis.ATBDocView;
     const lightboxImg = { src: '' };
     const lightbox = {
       querySelector: (sel) => (sel === 'img' ? lightboxImg : null),
@@ -101,7 +102,7 @@ async function docImageForms() {
     const rootAbs = image('/static/a.png');
     const view = { querySelectorAll: (sel) => (sel === 'img' ? [rel, relDot, sub, http, data, rootAbs] : []) };
     // 文档对象经 components.doc 注入（浏览器缺省用全局 document；VM 用例显式提供）
-    items.linkupDocImages({ state: { project: '/mock/project' }, doc: document }, view, 'REQ-20990101-001');
+    items.linkupDocImages({ state: { project: '/mock/project' }, doc: document, items: environment.exports.items }, view, 'REQ-20990101-001');
 
       const want = (name) => `/api/item/REQ-20990101-001/attachment/${encodeURIComponent(name)}?project=%2Fmock%2Fproject`;
       assert.equal(rel.src, want('a b.png'), '相对引用应改写为条目附件端点（解码后重编码）');

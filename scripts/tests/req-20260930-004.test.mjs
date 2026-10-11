@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
 // REQ-20260930-004 内测任务支持重新上传（新构建号）—— 测试 G1~G4：
 //   G1 状态机：testing 态重新上传全程 / failed（INVALID）出新构建 / 双入口分叉 /
 //      构建号必异 / 构建失败不错位 / 并发防重复 / 留痕多轮累积 / 前置校验 / 恢复语义；
@@ -436,22 +437,22 @@ t('G3a 服务端接线：/api/build/version/beta/rebuild 路由——目标校�
 });
 
 t('G3b 前端装配：data-beta-rebuild 双入口按钮（testing「重新上传新构建」/ failed「重新构建上传」）、二次确认弹窗（新构建号预览 + 影响说明）、构建历史展示、busy 禁用', () => {
-  assert.match(buildJs, /data-beta-rebuild/, '重新上传按钮动作');
-  assert.match(buildJs, /重新上传新构建/, 'testing 态按钮文案');
-  assert.match(buildJs, /重新构建上传/, 'failed 态按钮文案');
-  assert.match(buildJs, /重试推送.*查询既有上传|查询既有上传/, '双入口区分说明（重试=查询既有上传）');
-  assert.match(buildJs, /renderBetaRebuildConfirm/, '二次确认弹窗渲染');
-  assert.match(buildJs, /bldBetaRebuildGo/, '确认按钮');
-  assert.match(buildJs, /bldBetaRebuildCancel/, '取消按钮');
-  assert.match(buildJs, /previewNextBuild/, '新构建号预览（前端同口径纯函数）');
-  assert.match(buildJs, /必不同于当前/, '预览注明必不同于当前构建号');
-  assert.match(buildJs, /构建耗时数分钟/, '影响说明（构建耗时）');
-  assert.match(buildJs, /版本号保持版本计划值不变/, '影响说明（版本号不变）');
-  assert.match(buildJs, /旧构建在 ASC 后台保留/, '影响说明（旧构建保留）');
-  assert.match(buildJs, /buildHistory/, '构建历史数据渲染');
-  assert.match(buildJs, /已轮替/, '已轮替标注');
-  assert.match(buildJs, /beta\/rebuild/, '提交到 /beta/rebuild 接口');
-  assert.match(buildJs, /betaRebuildConfirm/, '弹窗开关状态');
+  assert.match(viewAndActions(buildJs, "build"), /data-beta-rebuild/, '重新上传按钮动作');
+  assert.match(viewAndActions(buildJs, "build"), /重新上传新构建/, 'testing 态按钮文案');
+  assert.match(viewAndActions(buildJs, "build"), /重新构建上传/, 'failed 态按钮文案');
+  assert.match(viewAndActions(buildJs, "build"), /重试推送.*查询既有上传|查询既有上传/, '双入口区分说明（重试=查询既有上传）');
+  assert.match(viewAndActions(buildJs, "build"), /renderBetaRebuildConfirm/, '二次确认弹窗渲染');
+  assert.match(viewAndActions(buildJs, "build"), /bldBetaRebuildGo/, '确认按钮');
+  assert.match(viewAndActions(buildJs, "build"), /bldBetaRebuildCancel/, '取消按钮');
+  assert.match(viewAndActions(buildJs, "build"), /previewNextBuild/, '新构建号预览（前端同口径纯函数）');
+  assert.match(viewAndActions(buildJs, "build"), /必不同于当前/, '预览注明必不同于当前构建号');
+  assert.match(viewAndActions(buildJs, "build"), /构建耗时数分钟/, '影响说明（构建耗时）');
+  assert.match(viewAndActions(buildJs, "build"), /版本号保持版本计划值不变/, '影响说明（版本号不变）');
+  assert.match(viewAndActions(buildJs, "build"), /旧构建在 ASC 后台保留/, '影响说明（旧构建保留）');
+  assert.match(viewAndActions(buildJs, "build"), /buildHistory/, '构建历史数据渲染');
+  assert.match(viewAndActions(buildJs, "build"), /已轮替/, '已轮替标注');
+  assert.match(viewAndActions(buildJs, "build"), /beta\/rebuild/, '提交到 /beta/rebuild 接口');
+  assert.match(viewAndActions(buildJs, "build"), /betaRebuildConfirm/, '弹窗开关状态');
   // busy 禁用（rebuild 按钮随 busy 禁用防重复触发）
   const btnRe = /data-beta-rebuild="\$\{esc\(v\.id\)\}"\$\{busy \? ' disabled' : ''\}/;
   assert.ok(btnRe.test(buildJs), '重新上传按钮随 busy 禁用');

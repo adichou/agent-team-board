@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-009 命令模块的最近执行没有显示 —— 根因：commands.js 的 render() 整体重建
 // #commandsView DOM（含「最近执行」列表容器）但只调用 renderList / renderDetail / renderOutput /
 //   renderHistory，漏调 renderRecent；renderRecent 仅在点选命令（bindCmdPick）与执行收敛
@@ -139,6 +140,7 @@ function setup() {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(commandsJs, sandbox, { filename: 'commands.js' });
   const recentHost = () => document.querySelector('#commandsView .cmd-list[aria-label^="最近执行列表"]');
   const allHost = () => document.querySelector('#commandsView .cmd-list[aria-label="命令列表"]');

@@ -3,6 +3,7 @@
 // 用法：node scripts/tests/code-guard.test.mjs
 // 覆盖 design G1–G6；锁放行用临时项目看板（ATB_GUARD_TEST_* 环境变量注入 cwd 与锁目录）。
 
+import { createProtectedPluginFixture } from './lib/protected-plugin-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,7 +11,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const sourcePluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const pluginRoot = createProtectedPluginFixture(sourcePluginRoot);
 const guard = path.join(pluginRoot, 'scripts', 'state-guard.mjs');
 
 // 临时项目（含看板），用于锁存在性测试

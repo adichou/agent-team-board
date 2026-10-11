@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260928-005 推送完成即判定已正式发布并锁定范围，未以用户点击发布按钮并二次确认为准 ——
 // 正式发布判定换基准：release.confirmedAt（发布按钮二次确认后一键发布链路 start 落账）才锁定；
 // 推送（pushedAt）只落推送事实，不锁定。D1~D4 数据层 / 五步门禁 / 发布链路接线；
@@ -180,6 +181,7 @@ function setup({ versions = [], plans = {} } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return {
     sandbox, run: (code) => vm.runInContext(code, sandbox),

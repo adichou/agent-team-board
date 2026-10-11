@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
 // REQ-20260909-003 需求文档引用讨论、纪要归档与说明同步 —— 前端静态契约测试（U1）
 // 覆盖：index.html 引入 req-disc.js；app.js 挂载区块并随主轮询刷新；
 // req-disc.js 含操作条/提示词复制兜底/阅读模式源行映射与复制引用/纪要等待·失败·重试/
@@ -28,37 +29,37 @@ t('U1 UI 静态契约：脚本引入 / 挂载与轮询 / 关键交互与状态�
   assert.ok(posApp > posReq, 'req-disc.js 应先于 app.js 加载');
 
   // app.js 挂载与刷新（随主轮询自动检测发布）
-  assert.match(app, /reqDocDisc/, 'app.js 应渲染 reqDocDisc 区块容器');
-  assert.match(app, /ATBReqDisc\??\.mount/, 'renderDrawer 应挂载讨论区块');
-  assert.match(app, /ATBReqDisc\??\.refresh/, 'poll 应随主轮询刷新讨论区块（自动检测发布）');
+  assert.match(viewAndActions(app, ["items","board","confirms"]), /reqDocDisc/, 'app.js 应渲染 reqDocDisc 区块容器');
+  assert.match(viewAndActions(app, ["items","board","confirms"]), /ATBReqDisc\??\.mount/, 'renderDrawer 应挂载讨论区块');
+  assert.match(viewAndActions(app, ["items","board","confirms"]), /ATBReqDisc\??\.refresh/, 'poll 应随主轮询刷新讨论区块（自动检测发布）');
 
   // 操作条与阶段反馈
   for (const word of ['开始讨论', '启动提示词', '讨论完毕', '再次查看收尾提示词', '等待纪要与草稿', '正在读取', '读取失败', '重试']) {
-    assert.ok(js.includes(word), `req-disc.js 应含「${word}」`);
+    assert.ok(viewAndActions(js, "reqDiscussion").includes(word), `req-disc.js 应含「${word}」`);
   }
-  assert.match(js, /不感知|不代表.*已连接|请在 Agent 会话执行/, '应提示复制不代表已连接/需在 Agent 会话执行');
-  assert.match(js, /手工复制/, '复制失败应保留文本并说明手工复制');
+  assert.match(viewAndActions(js, "reqDiscussion"), /不感知|不代表.*已连接|请在 Agent 会话执行/, '应提示复制不代表已连接/需在 Agent 会话执行');
+  assert.match(viewAndActions(js, "reqDiscussion"), /手工复制/, '复制失败应保留文本并说明手工复制');
 
   // 提示词 API
-  assert.match(js, /\/api\/req-disc/, '应调用 /api/req-disc 接口');
-  assert.match(js, /startPrompt/, '应展示启动提示词');
-  assert.match(js, /finishPrompt/, '应展示收尾提示词');
+  assert.match(viewAndActions(js, "reqDiscussion"), /\/api\/req-disc/, '应调用 /api/req-disc 接口');
+  assert.match(viewAndActions(js, "reqDiscussion"), /startPrompt/, '应展示启动提示词');
+  assert.match(viewAndActions(js, "reqDiscussion"), /finishPrompt/, '应展示收尾提示词');
 
   // 阅读模式：源行映射 + 复制引用 + 快照
-  assert.match(js, /pre-line/, '段落应保留源换行（pre-line）以便选文映射源行');
-  assert.match(js, /复制引用/, '应提供复制引用');
-  assert.match(js, /我的问题/, '引用文本应带追问尾巴');
-  assert.match(js, /引用快照|已保存的引用/, '应展示已保存引用快照');
-  assert.match(js, /请点击.*行号|整段/, '不可精确映射时应引导点击行号引用整段');
+  assert.match(viewAndActions(js, "reqDiscussion"), /pre-line/, '段落应保留源换行（pre-line）以便选文映射源行');
+  assert.match(viewAndActions(js, "reqDiscussion"), /复制引用/, '应提供复制引用');
+  assert.match(viewAndActions(js, "reqDiscussion"), /我的问题/, '引用文本应带追问尾巴');
+  assert.match(viewAndActions(js, "reqDiscussion"), /引用快照|已保存的引用/, '应展示已保存引用快照');
+  assert.match(viewAndActions(js, "reqDiscussion"), /请点击.*行号|整段/, '不可精确映射时应引导点击行号引用整段');
 
   // 纪要：归档/继续讨论/逐项应用
   for (const word of ['确认归档', '继续讨论', '确认应用', '未选择修改', '本次无说明修改', '已归档', '已应用']) {
-    assert.ok(js.includes(word), `req-disc.js 应含「${word}」`);
+    assert.ok(viewAndActions(js, "reqDiscussion").includes(word), `req-disc.js 应含「${word}」`);
   }
-  assert.match(js, /alreadyApplied/, '重复应用应按幂等展示不重复写入');
-  assert.match(js, /beforeVersion|afterVersion|保留/, '应用结果应展示前后版本与旧版保留');
-  assert.match(js, /checkbox|勾选/, '草稿修改项应可逐项勾选');
-  assert.match(js, /说明已变化/, '基线不符错误应向用户展示（服务端 400 透传）');
+  assert.match(viewAndActions(js, "reqDiscussion"), /alreadyApplied/, '重复应用应按幂等展示不重复写入');
+  assert.match(viewAndActions(js, "reqDiscussion"), /beforeVersion|afterVersion|保留/, '应用结果应展示前后版本与旧版保留');
+  assert.match(viewAndActions(js, "reqDiscussion"), /checkbox|勾选/, '草稿修改项应可逐项勾选');
+  assert.match(viewAndActions(js, "reqDiscussion"), /说明已变化/, '基线不符错误应向用户展示（服务端 400 透传）');
 
   // 样式
   assert.match(css, /\.rd-/, 'style.css 应有 rd-* 讨论区块样式');

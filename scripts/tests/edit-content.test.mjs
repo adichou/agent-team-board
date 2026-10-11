@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
 // REQ-20260908-011 待接受条目编辑标题 + 描述（一次改完 + 按钮文案消歧）
 // BUG-20260908-022：「修改提示词」功能整体下线——U4/U5 改写为下线契约，新增 C12 报错文案口径
 // BUG-20260909-003：入口可见文案统一「✎ 修改」——U1 断言更新，新增 U6 文案统一契约
@@ -297,10 +298,10 @@ t('C12 非 submitted 报错文案不再引导「修改提示词」，且仍拒�
 // ---------- UI 静态契约（U1/U2/U4/U5） ----------
 
 t('U1 UI 静态：submitted 卡片与详情页渲染编辑入口（覆盖标题 + 描述），非 submitted 不渲染', () => {
-  const row = APP_JS.match(/function reqRowEl\(it\) \{[\s\S]*?\n\}/)?.[0] || '';
+  const row = [functionSource(APP_JS, ["items","board","confirms"], 'reqRowEl')]?.[0] || '';
   assert.match(row, /\$\{it\.status === 'submitted' \? `[^`]*data-rename-id=/, 'submitted 卡片应有编辑入口');
   assert.match(row, /✎/, '卡片编辑入口应显示 ✎ 图标（BUG-20260910-007 图标化）');
-  const drawerBtn = APP_JS.match(/function drawerActionsButtonHtml\(it\) \{[\s\S]*?\n\}/)?.[0] || '';
+  const drawerBtn = [functionSource(APP_JS, ["items","board","confirms"], 'drawerActionsButtonHtml')]?.[0] || '';
   assert.match(drawerBtn, /case 'submitted':[\s\S]*data-act="accepted"[\s\S]*data-rename-id=/, '详情页 submitted 应有编辑入口');
   assert.match(drawerBtn, /✎ 修改/, '详情页编辑入口文案应为「✎ 修改」（BUG-20260909-003）');
   assert.match(drawerBtn, /aria-label="编辑 \$\{esc\(it\.id\)\} 标题与描述"/, 'aria-label 应覆盖标题 + 描述');
@@ -309,37 +310,37 @@ t('U1 UI 静态：submitted 卡片与详情页渲染编辑入口（覆盖标题 
 // ---------- UI 静态契约（U6，BUG-20260909-003：入口文案统一「✎ 修改」） ----------
 
 t('U6 UI 静态：卡片编辑入口图标化、抽屉保留「✎ 修改」文案，旧文案「改标题/描述」全部下线；悬停与无障碍名称保留标题/描述与仅待接受语义（BUG-20260909-003；BUG-20260910-007 卡片图标化）', () => {
-  assert.ok(!APP_JS.includes('改标题/描述'), '旧入口文案「改标题/描述」应全部下线');
-  const row = APP_JS.match(/function reqRowEl\(it\) \{[\s\S]*?\n\}/)?.[0] || '';
+  assert.ok(!viewAndActions(APP_JS, ["items","board","confirms"]).includes('改标题/描述'), '旧入口文案「改标题/描述」应全部下线');
+  const row = [functionSource(APP_JS, ["items","board","confirms"], 'reqRowEl')]?.[0] || '';
   assert.match(row, />✎<\/button>/, '卡片编辑入口应仅显示 ✎ 图标（BUG-20260910-007）');
   assert.match(row, /aria-label="编辑 \$\{esc\(it\.id\)\} 标题与描述"/, '卡片 aria-label 应含条目编号并保留标题与描述语义');
   assert.match(row, /title="编辑标题与描述（仅待接受）"/, '卡片悬停说明应保留仅待接受限制');
-  const drawerBtn = APP_JS.match(/function drawerActionsButtonHtml\(it\) \{[\s\S]*?\n\}/)?.[0] || '';
+  const drawerBtn = [functionSource(APP_JS, ["items","board","confirms"], 'drawerActionsButtonHtml')]?.[0] || '';
   assert.match(drawerBtn, />✎ 修改<\/button>/, '详情抽屉编辑入口应显示「✎ 修改」');
   assert.match(drawerBtn, /aria-label="编辑 \$\{esc\(it\.id\)\} 标题与描述"/, '抽屉 aria-label 应含条目编号并保留标题与描述语义');
   assert.match(drawerBtn, /title="编辑标题与描述（仅待接受）"/, '抽屉悬停说明应保留仅待接受限制');
 });
 
 t('U2 UI 静态：REQ-20260911-001 编辑侧拉面板 + editItem 预填与提交契约', () => {
-  assert.doesNotMatch(APP_JS, /window\.prompt\(/, 'IAB 内禁用同步 prompt');
-  assert.match(APP_JS, /function extractDocSection\(/, '应有描述节截取辅助');
+  assert.doesNotMatch(viewAndActions(APP_JS, ["items","board","confirms"]), /window\.prompt\(/, 'IAB 内禁用同步 prompt');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /function extractDocSection\(/, '应有描述节截取辅助');
   // 通道归 items action：README 预读与内容提交的字面在 actions/items.mjs（loadItemDoc / editItemContent）
   const itemsActions = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'actions', 'items.mjs'), 'utf8');
   assert.match(itemsActions, /\/api\/item\/\$\{encodeURIComponent\(id\)\}\/doc\/\$\{encodeURIComponent\(name\)\}/, '预填应经 README 全文接口拉取（items action loadItemDoc）');
   assert.match(itemsActions, /\/api\/item\/\$\{encodeURIComponent\(id\)\}\/content/, '提交应走 /api/item/:id/content（items action editItemContent）');
-  assert.match(APP_JS, /async function editItem\(/, '应存在编辑提交函数');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /async function editItem\(/, '应存在编辑提交函数');
   // REQ-20260911-001：居中 uiEditForm 弹窗下线，改为 #editModalWrap 侧拉面板（详见 edit-side-panel 测试）
-  assert.ok(!APP_JS.includes('uiEditForm'), '居中编辑弹窗应随 REQ-20260911-001 下线');
-  assert.match(APP_JS, /\$\('#editModalWrap'\)/, '应操作编辑侧拉面板');
+  assert.ok(!viewAndActions(APP_JS, ["items","board","confirms"]).includes('uiEditForm'), '居中编辑弹窗应随 REQ-20260911-001 下线');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /\$\('#editModalWrap'\)/, '应操作编辑侧拉面板');
   // 失败不丢输入：submitEditPanel 捕获保存异常写入面板反馈，恢复可编辑并保留草稿重试
-  const module = APP_JS.slice(APP_JS.indexOf('const editSide ='), APP_JS.indexOf('function bindRenameButtons'));
+  const module = viewAndActions(APP_JS, ['items']);
   assert.match(module, /catch \(e\) \{[\s\S]*?setEditBusy\(false\)/, '保存异常应被捕获并恢复可编辑');
   assert.match(module, /保存失败：\$\{e\.message\}/, '失败原因应写入面板反馈');
   assert.match(module, /保存中…/, '保存期间按钮应切换保存中态');
 });
 
 t('U3 UI 静态：Esc 取消且不发请求；点击面板外不关闭；Enter 在标题框提交、在文本域换行', () => {
-  const chain = APP_JS.match(/function onGlobalKeydown\([\s\S]*?\n\}/)?.[0] || '';
+  const chain = [functionSource(APP_JS, ["items","board","confirms"], 'onGlobalKeydown')]?.[0] || '';
   assert.match(chain, /editPanelOpen\(\)[\s\S]{0,120}closeEditPanel\(\)/, 'Esc 应取消编辑面板（一次只关一层）');
   const wiring = APP_JS.slice(APP_JS.indexOf('/* ---------- 事件绑定与启动 ---------- */'));
   assert.doesNotMatch(wiring, /\$\('#editModalWrap'\)\.addEventListener\('click'/, '无遮罩：点击面板外不关闭');
@@ -348,23 +349,23 @@ t('U3 UI 静态：Esc 取消且不发请求；点击面板外不关闭；Enter �
 
 t('U4 UI 静态：「修改提示词」功能整体下线，app.js / style.css 无残留（BUG-20260908-022）', () => {
   for (const sym of ['editableStatus', 'editBtnHtml', 'bindEditButtons', 'itemDirRel', 'fetchItemEditPrompt', 'copyEditPrompt', 'data-edit-id', '修改提示词']) {
-    assert.ok(!APP_JS.includes(sym), `app.js 不应残留 ${sym}`);
+    assert.ok(!viewAndActions(APP_JS, ["items","board","confirms"]).includes(sym), `app.js 不应残留 ${sym}`);
   }
   assert.ok(!STYLE_CSS.includes('card-edit-btn'), 'style.css 不应残留 .card-edit-btn 样式');
-  const row = APP_JS.match(/function reqRowEl\(it\) \{[\s\S]*?\n\}/)?.[0] || '';
+  const row = [functionSource(APP_JS, ["items","board","confirms"], 'reqRowEl')]?.[0] || '';
   assert.ok(!row.includes('>修改</button>'), '卡片不应保留旧「修改」文案');
   // 详情抽屉操作区占位回退不依赖 editBtnHtml，仍保留「—」兜底（无操作按钮的状态不出空白）
-  assert.match(APP_JS, /drawerActionsButtonHtml\(it\) \|\| '<span class="muted" style="font-size:12px">—<\/span>'/, '抽屉操作区应保留占位兜底');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /drawerActionsButtonHtml\(it\) \|\| '<span class="muted" style="font-size:12px">—<\/span>'/, '抽屉操作区应保留占位兜底');
 });
 
 t('U5 UI 静态：删除 / 接受 / 单号复制 / 改标题描述等既有入口与共用能力保留', () => {
-  assert.match(APP_JS, /async function copyPlain\(/, 'copyPlain 共用复制能力应保留');
-  assert.match(APP_JS, /data-copy-id=/, '单号复制入口应保留');
-  assert.match(APP_JS, /data-delete-id=/, '删除入口应保留');
-  assert.match(APP_JS, /data-accept-id=/, '接受入口应保留');
-  assert.match(APP_JS, /data-rename-id=/, '「✎ 修改」入口应保留');
-  assert.match(APP_JS, /bindDeleteButtons\(drawer\)/, '详情页删除绑定应保留');
-  assert.match(APP_JS, /bindCopyIdButtons\(drawer\)/, '详情页单号复制绑定应保留');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /async function copyPlain\(/, 'copyPlain 共用复制能力应保留');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /data-copy-id=/, '单号复制入口应保留');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /data-delete-id=/, '删除入口应保留');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /data-accept-id=/, '接受入口应保留');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /data-rename-id=/, '「✎ 修改」入口应保留');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /bindDeleteButtons\(drawer\)/, '详情页删除绑定应保留');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /bindCopyIdButtons\(drawer\)/, '详情页单号复制绑定应保留');
 });
 
 // ---------- UI 沙箱（U2/U3 后半：编辑提交流程） ----------

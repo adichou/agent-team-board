@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-007 分支浏览提交树翻页修复（第 3 页起无数据 / 第 2 页起 dev 泳道变蓝）
 // —— T 组：treeData 纯函数（双支 side 锚定 + 同侧链改写 / 单支 parents 保真 + 页外断层续锚 /
 //   mergeParents 口径）；V 组：vendor 可达性镜像（gitgraph import 渲染过滤语义：分支锚首父链 ∪
@@ -65,6 +67,7 @@ function setup(extra = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return { sandbox, run: (code) => vm.runInContext(code, sandbox) };
 }
@@ -345,9 +348,9 @@ t('R3 双支翻页树数据：import 数据携带每侧锚（第 2 页起 dev/ma
 /* ---------- S 组：静态契约 ---------- */
 
 t('S1 build.js 静态契约：side 锚定 / 续锚 / 泳道序比较器 / 异步保底注释均以 BUG-20260921-007 归因', () => {
-  assert.match(buildJs, /BUG-20260921-007/, '修复点归因注释');
-  assert.match(buildJs, /compareBranchesOrder/, '泳道序比较器接入 createGitgraph');
-  assert.match(buildJs, /function treeData\(/, 'treeData 纯函数仍在（导出接缝不变）');
+  assert.match(viewAndActions(buildJs, "build"), /BUG-20260921-007/, '修复点归因注释');
+  assert.match(viewAndActions(buildJs, "build"), /compareBranchesOrder/, '泳道序比较器接入 createGitgraph');
+  assert.match(viewAndActions(buildJs, "build"), /function treeData\(/, 'treeData 纯函数仍在（导出接缝不变）');
 });
 
 /* ---------- 执行 ---------- */

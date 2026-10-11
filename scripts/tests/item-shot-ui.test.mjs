@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
 // REQ-20260909-009 新建需求 / Bug 描述支持截图 —— 前端测试 U1–U6。
 // 加载实际 app.js / index.html（参照 new-item-nav.test.mjs 的 vm + 模拟 DOM 方式）。
 // 用法：node scripts/tests/item-shot-ui.test.mjs
@@ -135,9 +136,9 @@ t('U3 提交：需求 / Bug 请求体按添加顺序携带 attachments[{name,dat
   const askBody = JSON.parse(askCall.opts.body);
   assert.equal('attachments' in askBody, false, '无截图讨论不带 attachments（REQ-20260910-028 带截图路径见 discussion-shot 测试）');
   // 静态契约：submitNew 提交期间置 shotBusy（添加/移除入口失效防竞态），收尾复位
-  const submitBlock = source.slice(source.indexOf('async function submitNew'), source.indexOf('\n}', source.indexOf('async function submitNew')));
-  assert.match(submitBlock, /shotBusy = true/, '提交期间应置 shotBusy');
-  assert.match(submitBlock, /shotBusy = false/, '收尾应复位 shotBusy');
+  const submitBlock = functionSource(source, ['items'], 'submit');
+  assert.match(submitBlock, /components\.setBusy\(true\)/, '提交期间应置 shotBusy');
+  assert.match(submitBlock, /components\.setBusy\(false\)/, '收尾应复位 shotBusy');
 });
 
 t('U4 本地即时校验：非图片 / 超 8MB / 达上限被拒并就地提示，不进列表；移除后计数回落', () => {
@@ -192,7 +193,7 @@ t('U6 抽屉 README 图片接管：相对 attachments/ 改写为条目附件端�
   for (const el of [rel, relDot, sub, http, data, rootAbs]) el.src = el.getAttribute('src');
   h.sandbox.__view = view;
   // 本体收归条目域 action（items.mjs 文档增强小节）：经桥以 components 口径调用真实实现
-  h.run('window.ATBActions.items.linkupDocImages({ state }, __view, "REQ-20990101-001")');
+  h.run('window.ATBDocView.linkupDocImages({ state }, __view, "REQ-20990101-001")');
 
   const want = (name) => `/api/item/REQ-20990101-001/attachment/${encodeURIComponent(name)}?project=${encodeURIComponent('/project/a')}`;
   assert.equal(rel.src, want('a b.png'), '相对引用应改写为条目附件端点（解码后重新编码）');
@@ -214,7 +215,7 @@ t('U6 抽屉 README 图片接管：相对 attachments/ 改写为条目附件端�
   assert.match(String(relDot.replacedWith[0].textContent), /无法加载/, '占位应说明加载失败');
 
   // 渲染接线静态契约：loadDoc 渲染与 docCache 回填都调用图片接管（至少两处）
-  const hits = source.match(/linkupDocImages\(\{ state \}, view, state\.drawer\.id\)/g) || [];
+  const hits = viewAndActions(source, ["items","board","confirms"]).match(/linkupDocImages\(\{ state \}, view, state\.drawer\.id\)/g) || [];
   assert.ok(hits.length >= 2, `loadDoc 渲染与 docCache 回填都应接管相对图片（命中 ${hits.length} 处）`);
 });
 
@@ -226,8 +227,8 @@ t('U7 粘贴命名：剪贴板图片自动获得合法文件名（paste-<时间�
   assert.match(h.run("shotPasteName({ name: '', type: '' })"), /^paste-\d+\.png$/, '未知 MIME 兜底 png');
   assert.match(h.run("shotPasteName({ name: 'blob', type: 'image/png' })"), /^paste-\d+\.png$/, '无后缀名取 MIME 后缀');
   // 粘贴入口静态契约：弹窗打开期间监听 paste，读剪贴板图片项
-  assert.match(source, /addEventListener\('paste'/, '应监听 paste 事件');
-  assert.match(source, /clipboardData/, '应读取剪贴板图片项');
+  assert.match(viewAndActions(source, ["items","board","confirms"]), /addEventListener\('paste'/, '应监听 paste 事件');
+  assert.match(viewAndActions(source, ["items","board","confirms"]), /clipboardData/, '应读取剪贴板图片项');
 });
 
 // BUG-20260909-010 U8：带截图提交前预检附件端点——服务过旧（旧进程无条目附件路由，静态前端
@@ -308,8 +309,8 @@ t('U8 提交预检：带截图 + 服务过旧 → 拒绝提交给指引不丢数
   assert.ok(d.requests.some((r) => String(r.url).includes('/api/new')), '无截图应直接创建');
 
   // U8e 静态契约：submitNew 带附件路径调用预检（防回归静默丢数据）
-  const submitBlock = source.slice(source.indexOf('async function submitNew'), source.indexOf('\n}', source.indexOf('async function submitNew')));
-  assert.match(submitBlock, /shotServeSupportsAttachments/, 'submitNew 应经预检函数拦截过旧服务');
+  const submitBlock = functionSource(source, ['items'], 'submit');
+  assert.match(submitBlock, /itemAttachmentSupport/, 'submitNew 应经预检函数拦截过旧服务');
 });
 
 let failed = 0;

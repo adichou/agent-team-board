@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260914-012 分支浏览「本地」分组 main 行渲染了多余的「推送」按钮：
 // main 推远端归发布模块受控动作（REQ-20260913-001 语义边界；同步推送 BUG-20260914-011 起亦排除 main），
 // 分支浏览不为 main 渲染推送入口；行本身保留（只读浏览不变），其余分支按钮 / attn 高亮 / 推送链路不变。
@@ -65,6 +67,7 @@ function setup({ branches, state = statePayload(), fetchResult } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return { sandbox, toasts, document, run: (code) => vm.runInContext(code, sandbox) };
 }
@@ -111,9 +114,9 @@ t('U3 BUG-20260914-006 回归：同步成功后远端仍空 → 非 main 分支�
 });
 
 t('S1 源码：推送链路仅收敛渲染条件——[data-push] 委托绑定与确认弹窗 / 执行入口保持存在', () => {
-  assert.match(buildJs, /querySelectorAll\('\[data-push\]'\)/, '[data-push] 点击委托绑定仍在（按钮行为链路未动）');
-  assert.match(buildJs, /renderPushConfirm/, '推送确认弹窗渲染仍在');
-  assert.match(buildJs, /post\('\/push'/, '推送执行接口调用仍在（服务端能力口径见 design.md：不封禁）');
+  assert.match(viewAndActions(buildJs, "build"), /querySelectorAll\('\[data-push\]'\)/, '[data-push] 点击委托绑定仍在（按钮行为链路未动）');
+  assert.match(viewAndActions(buildJs, "build"), /renderPushConfirm/, '推送确认弹窗渲染仍在');
+  assert.match(viewAndActions(buildJs, "build"), /post\('\/push'/, '推送执行接口调用仍在（服务端能力口径见 design.md：不封禁）');
 });
 
 /* ---------- 执行 ---------- */

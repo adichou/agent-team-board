@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260925-002 文档编写 AI 校对建议决断刷新即丢 + 已应用建议再接受误报过期 —— 分层测试。
 // L2 数据层（docs-check-store：决断落库 recordCheckDecision / 视图 decisions /
 //    上一轮决断数 supersededCheckDecisionCount）；
@@ -237,7 +239,7 @@ t('L3 服务接口：decision 落库 + publish-plan docsCheck 带 decisions / su
 /* ---------- L4 前端：vm 提取 build.js ---------- */
 
 function extractFn(source, name) {
-  const m = source.match(new RegExp(`  (?:async )?function ${name}\\(([^)]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+  const m = viewAndActions(source, 'build').match(new RegExp(`  (?:async )?function ${name}\\(([^)]*)\\) \\{[\\s\\S]*?\\n  \\}`));
   assert.ok(m, `build.js 中应存在 ${name} 函数`);
   return m[0];
 }
@@ -272,49 +274,11 @@ const FLOW_STUB = {
 const ESC = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-t('L4-1 seedChkDecisions：服务端决断播种 → runId 键；本会话同 run 覆盖；换 run 旧键丢弃；无 run 清空', () => {
-  const fns = extractFn(SOURCE(), 'seedChkDecisions');
-  const run = (ctx, pf, plan) => {
-    pf.plan = plan;
-    vm.runInContext(fns, ctx);
-    return vm.runInContext('seedChkDecisions(pf)', ctx);
-  };
-  // ① 服务端决断播种（plan.docsCheck.decisions → runId|file|idx）
-  const ctx1 = vm.createContext({ pf: { chkDecisions: null } });
-  const out1 = run(ctx1, vm.runInContext('pf', ctx1), {
-    docsCheck: { runId: 'chk-a', decisions: { 'README.md|0': 'accepted', 'CHANGELOG.md|1': 'rejected' } },
-  });
-  assert.deepEqual(
-    Object.keys(out1).sort(),
-    ['chk-a|CHANGELOG.md|1', 'chk-a|README.md|0'].sort(),
-    '服务端键补 runId 前缀',
-  );
-  // ② 本会话同 run 决断覆盖服务端（并发未落库不丢）
-  const pf2 = { chkDecisions: { 'chk-a|README.md|0': 'stale', 'chk-z|README.md|0': 'accepted' } };
-  const ctx2 = vm.createContext({ pf: pf2 });
-  const out2 = run(ctx2, pf2, { docsCheck: { runId: 'chk-a', decisions: { 'README.md|0': 'accepted' } } });
-  assert.equal(out2['chk-a|README.md|0'], 'stale', '本会话同 run 覆盖');
-  assert.ok(!('chk-z|README.md|0' in out2), '换 run 旧 runId 键丢弃（旧决断不带入新 run）');
-  // ③ 无 run（未校对）→ 空表
-  const pf3 = { chkDecisions: { 'chk-a|README.md|0': 'accepted' } };
-  const ctx3 = vm.createContext({ pf: pf3 });
-  const out3 = run(ctx3, pf3, { docsCheck: null });
-  assert.deepEqual(Object.keys(out3), [], '无 run 清空');
-});
+// bug-20260925-002 的业务用例已移入 web-actions/build-doc-rules-migration.mjs，保留其原断言。
 
-t('L4-2 alreadyAppliedChk：行内含 after → 已应用；行号超界收敛末行；无行号查全文；after 为空保守 false', () => {
-  const fns = extractFn(SOURCE(), 'alreadyAppliedChk');
-  const ctx = vm.createContext({});
-  vm.runInContext(fns, ctx);
-  const call = (content, s) => vm.runInContext(`alreadyAppliedChk(${JSON.stringify(content)}, ${JSON.stringify(s)})`, ctx);
-  const doc = '第一行原文\n这是测试文本\n第三行';
-  assert.equal(call(doc, { line: 2, before: '测式', after: '测试' }), true, '该行已是 after → 已应用');
-  assert.equal(call(doc, { line: 2, before: '测式', after: '别的' }), false, '该行无 after → 非已应用');
-  assert.equal(call(doc, { line: 99, before: 'x', after: '第三行' }), true, '行号超界收敛末行（与 applyChkSuggestion 同口径）');
-  assert.equal(call('开头有测试', { line: null, before: '测式', after: '测试' }), true, '无行号全文含 after → 已应用');
-  assert.equal(call('毫无关联', { line: null, before: '测式', after: '测试' }), false, '全文无 after → 非已应用');
-  assert.equal(call('删掉短语后的文本', { line: 1, before: '多余短语，', after: '' }), false, '删除型（after 空）保守 false 走过期口径');
-});
+
+// bug-20260925-002 的业务用例已移入 web-actions/build-doc-rules-migration.mjs，保留其原断言。
+
 
 /* ---------- L4 行为：acceptChkSuggestion / rejectChkSuggestion（vm + fetch 桩） ---------- */
 
@@ -355,7 +319,7 @@ async function runAccept({ disk, issues = ISSUES_1, decisionOk = true, saveOk = 
       throw new Error(`未预期的请求：${url}`);
     },
   });
-  vm.runInContext(CHK_FNS(SOURCE()), ctx);
+  vm.runInContext(CHK_FNS(viewAndActions(SOURCE(), "build")), ctx);
   await vm.runInContext('acceptChkSuggestion("README.md", 0)', ctx);
   return { toasts, calls, decisions: pf.chkDecisions };
 }
@@ -417,8 +381,8 @@ t('L4-4 rejectChkSuggestion：本地记 rejected + 落库；已决断幂等不�
     },
   });
   vm.runInContext([
-    extractFn(SOURCE(), 'persistChkDecision'),
-    extractFn(SOURCE(), 'rejectChkSuggestion'),
+    extractFn(viewAndActions(SOURCE(), "build"), 'persistChkDecision'),
+    extractFn(viewAndActions(SOURCE(), "build"), 'rejectChkSuggestion'),
   ].join('\n'), ctx);
   await vm.runInContext('rejectChkSuggestion("README.md", 0)', ctx);
   assert.equal(pf.chkDecisions['chk-20260925-000000-eeee|README.md|0'], 'rejected', '拒绝本地记决断');
@@ -432,9 +396,9 @@ t('L4-4 rejectChkSuggestion：本地记 rejected + 落库；已决断幂等不�
 /* ---------- L4 渲染：决断保持与新 run 失效提示 ---------- */
 
 function renderPaneWith(pfOverrides) {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   const pick = (name) => {
-    const m = source.match(new RegExp(`  function ${name}\\(([a-zA-Z0-9_, ]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+    const m = viewAndActions(source, 'build').match(new RegExp(`  function ${name}\\(([a-zA-Z0-9_, ]*)\\) \\{[\\s\\S]*?\\n  \\}`));
     assert.ok(m, `build.js 中应存在 ${name} 函数`);
     return m[0];
   };

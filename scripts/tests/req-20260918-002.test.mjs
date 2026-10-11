@@ -4,6 +4,7 @@
 // 覆盖 test-cases.md R1–R3 / X1–X3 / C1–C4 / L1 / E1（D1 文档口径用例已按 BUG-20260922-003
 // 人工决策移除：测试用例不校验 README / AGENTS 等文档内容）。
 
+import { createProtectedPluginFixture } from './lib/protected-plugin-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -11,7 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const sourcePluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const pluginRoot = createProtectedPluginFixture(sourcePluginRoot);
 const GUARD = path.join(pluginRoot, 'scripts', 'state-guard.mjs');
 const README = path.join(pluginRoot, 'README.md');
 const SRC = path.join(pluginRoot, 'scripts', 'web', 'app.js'); // 受保护源码样本

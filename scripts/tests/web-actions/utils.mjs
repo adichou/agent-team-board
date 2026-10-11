@@ -104,6 +104,11 @@ export function createBoardComponents(overrides = {}) {
   const components = {
     state,
     pollState: createElement('span'),
+    onConnection(online) {
+      this.pollState.textContent = online ? '●' : '○';
+      this.pollState.title = online ? '实时连接：每 2 秒自动刷新' : '服务离线：数据停止刷新';
+      this.pollState.classList.toggle('off', !online);
+    },
     renderBoard: () => { calls.renderBoard += 1; },
     onNewItem: () => { calls.onNewItem += 1; },
     refreshDrawer: () => { calls.refreshDrawer += 1; },

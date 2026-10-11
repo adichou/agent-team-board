@@ -101,14 +101,6 @@ export function loadReqSort(components) {
 
 // ---------- 拉取数据（主轮询的看板通道） ----------
 
-// 连接状态标记：只修改元素状态属性（文本/悬停提示/类名），不动 DOM 结构。
-function markConnection(el, online) {
-  if (!el) return;
-  el.textContent = online ? '●' : '○';
-  el.title = online ? '实时连接：每 2 秒自动刷新' : '服务离线：数据停止刷新';
-  el.classList.toggle('off', !online);
-}
-
 // 看板纯读：GET /api/board?sort=<当前键>，返回看板载荷（非 2xx 抛错）——不经渲染回调的
 // 轻读取（用例基线 / 详情补拉），主轮询仍走 fetchBoard。排序键缺省补默认，非法键原样透传
 // （服务端对未知键不排序，保持聚合基线顺序）。
@@ -120,7 +112,7 @@ export function loadBoard(components) {
 // 拉取看板并同步到组件状态：签名比较（generatedAt 除外）决定是否驱动渲染回调。
 // components 契约（界面组件引用）：
 //   state          状态容器（project / reqSort / board / boardJson / drawer）
-//   pollState      连接状态元素引用（可为 null：不关心连接标记的调用方）
+//   onConnection?(online) 连接状态展示回调（action 不访问元素）
 //   renderBoard()  View 渲染回调（数据变化时由 action 驱动）
 //   onNewItem?(board)   新条目基线登记回调（可选）
 //   refreshDrawer?()    详情抽屉刷新回调（可选，仅抽屉打开时驱动）
@@ -131,7 +123,7 @@ export async function fetchBoard(components) {
   try {
     const board = await loadBoard(components);
     if (state.project !== project) return { stale: true };
-    markConnection(components.pollState, true);
+    components.onConnection?.(true);
     const signature = JSON.stringify(board, (key, value) => (key === 'generatedAt' ? undefined : value));
     const changed = signature !== state.boardJson;
     if (changed) {
@@ -144,7 +136,7 @@ export async function fetchBoard(components) {
     return { changed, board };
   } catch {
     if (state.project !== project) return { stale: true };
-    markConnection(components.pollState, false);
+    components.onConnection?.(false);
     return { offline: true };
   }
 }
@@ -237,4 +229,160 @@ export function buildViewSnapshot(components) {
       mdSource: !!state.banner.mdSource,
     } : null,
   };
+}
+
+// REQ-20261007-001：主页面board交互流程，View 注入输入收集与展示回调。
+export function createBoardInteractionActions(components) {
+  const {
+    HIDDEN_VIEWS,
+    clearSearchInput,
+    detectNewItem,
+    markConnection,
+    readSearchQuery,
+    refreshBatch,
+    refreshCodexPending,
+    refreshCommitStatus,
+    refreshGlobal,
+    refreshHolds,
+    refreshReqDiscussions,
+    refreshSummary,
+    refreshTranslate,
+    renderBatchDrawer,
+    renderBoard,
+    renderSearchHits,
+    setSearchLoading,
+    state,
+    syncSearchClearBtn
+  } = components;
+
+  // 主轮询计时器归业务生命周期管理；重复启动与停止均幂等。
+  let pollTimer = null;
+  function startPolling() {
+    if (pollTimer === null) pollTimer = setInterval(poll, 2000);
+  }
+  function stopPolling() {
+    if (pollTimer === null) return;
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+
+  function clearSearch() {
+    const s = state.search;
+    if (s.timer) { clearTimeout(s.timer); s.timer = null; }
+    s.q = '';
+    s.seq++; // 在途响应作废：清空后迟到的旧结果不得覆盖恢复后的模块内容
+    s.res = null;
+    s.resQ = '';
+    s.loading = false;
+    s.error = null;
+    clearSearchInput();
+    syncSearchClearBtn();
+    window.ATBActions.board.saveViewSnapshot({ state }); // REQ-20260910-001：清空后的空关键词进入快照
+    // 讨论/任务/构建为前端过滤：清空即时恢复全量
+    if (state.view === 'oncall') window.ATBOncall?.setQuery('');
+    if (state.view === 'build') window.ATBBuild?.setQuery('');
+    if (state.view === 'runs' && state.batchData) { state.batchSig = ''; renderBatchDrawer(); }
+    renderSearchHits();
+    renderBoard();
+  }
+
+  async function runSearch() {
+    const q = readSearchQuery();
+    const s = state.search;
+    s.q = q;
+    s.error = null; // 新一轮搜索开始：上一次失败说明不再保留（重试成功的口径一致）
+    syncSearchClearBtn();
+    window.ATBActions.board.saveViewSnapshot({ state }); // REQ-20260910-001：关键词落定即进入快照（结果不进快照，恢复后按模块重新解释）
+    // REQ-20260907-004：讨论按标题/编号前端过滤；任务按编号/标题/执行器前端过滤，不发 API；
+    // REQ-20260913-001：构建按版本名 / 单号前端过滤，不发 API
+    if (state.view === 'oncall') {
+      window.ATBOncall?.setQuery(q);
+      renderSearchHits();
+      return;
+    }
+    if (state.view === 'build') {
+      window.ATBBuild?.setQuery(q);
+      renderSearchHits();
+      return;
+    }
+    if (state.view === 'runs') {
+      if (state.batchData) { state.batchSig = ''; renderBatchDrawer(); }
+      renderSearchHits();
+      return;
+    }
+    if (!q) {
+      s.res = null;
+      s.resQ = '';
+      s.loading = false;
+      setSearchLoading(false);
+      renderSearchHits();
+      renderBoard();
+      return;
+    }
+    const seq = ++s.seq;
+    s.loading = true;
+    setSearchLoading(true);
+    renderSearchHits(); // 反馈条先进入「正在搜索」，旧结果保留并标注为旧结果
+    try {
+      // 搜索请求归 action（三路命中载荷收敛归 View 状态）；失败文案两种通道同口径
+      const res = await window.ATBActions.items.searchItems({ state }, q);
+      if (s.seq !== seq) return; // 竞态防护：旧响应不覆盖新输入
+      s.res = res;
+      s.resQ = q; // 结果对应的关键词：加载 / 切模块期间据此判断是否为旧结果
+      s.loading = false;
+      setSearchLoading(false);
+      renderSearchHits();
+      renderBoard();
+    } catch (e) {
+      if (s.seq !== seq) return;
+      s.loading = false;
+      s.error = e.message; // REQ-20260910-009：失败持久显示在反馈条内（含重试入口），关键词保留
+      setSearchLoading(false);
+      renderSearchHits();
+    }
+  }
+
+  async function poll() {
+    const project = state.project;
+    try {
+      // 拉取委托 action（fetchBoard）：连接标记 / 签名比对（generatedAt 除外）/ 渲染回调由 action 驱动
+      const result = await window.ATBActions.board.fetchBoard({
+        state,
+        onConnection: markConnection,
+        renderBoard,
+        onNewItem: detectNewItem,
+        refreshDrawer,
+      });
+      if (result.offline || result.stale) return;
+      const b = result.board;
+      // 批量开发抽屉随主轮询刷新（签名无变化不重渲染）
+      if (state.batch.open && state.batch.mode === 'summary') await refreshSummary(); // REQ-20260921-008：AI 总结面板
+      if (state.batch.open && state.batch.mode === 'translate') await refreshTranslate(); // REQ-20260921-012：AI 翻译面板
+      else if (state.batch.open) await refreshBatch();
+      // REQ-20260911-007：待人工确认聚合区随主轮询刷新（独立请求；失败保留上次数据并显示错误条 + 重试）
+      if (b?.initialized) await refreshHolds();
+      // BUG-20260910-014（REQ-20260911-010 换源保留）：已完成条目提交状态随主轮询刷新
+      // （独立请求 /api/commit/item-status，源为 REQ-20260911-009 索引；失败保留上次数据并
+      // 提示重试，不伪装成未提交）；仅初始化项目拉取
+      if (b?.initialized) await refreshCommitStatus();
+      // BUG-20260910-004：全局任务面板随主轮询刷新（面板打开才拉取；内部签名剪枝；新任务出现 / 收尾移出自动反映）
+      if (state.global.open) await refreshGlobal();
+      // REQ-20260907-001：Oncall 咨询视图随主轮询刷新（内部按签名去重；codex 回传后状态自动流转）
+      if (state.view === 'oncall') await window.ATBOncall?.poll(project);
+      // REQ-20260908-022：需求抽屉「需求讨论」区块随主轮询刷新（讨论状态不在 /api/board 响应内）；
+      // REQ-20260909-013：讨论模块暂隐藏——隐藏态不发起讨论相关请求（机制保留待恢复）
+      if (!HIDDEN_VIEWS.has('oncall') && state.drawer.id && state.drawer.item?.type === 'requirement') await refreshReqDiscussions();
+      // REQ-20260909-003：文档讨论区块随主轮询刷新（内部按签名去重；发布标记出现后自动展示纪要与草稿）；
+      // REQ-20260909-013：同上，隐藏态不发起 /api/req-disc 请求
+      if (!HIDDEN_VIEWS.has('oncall') && state.drawer.id && state.drawer.item?.type === 'requirement') await window.ATBReqDisc?.refresh();
+      // REQ-20260906-024：待处理记录随主轮询刷新（顶栏徽标 + 卡片标记 + Codex 面板待处理区）
+      const pendingChanged = await refreshCodexPending();
+      if (pendingChanged && state.batch.open && state.batch.mode === 'codex') renderBatchDrawer();
+    } catch {
+      if (state.project !== project) return;
+      markConnection(false);
+    }
+  }
+
+  return { clearSearch, runSearch, poll, startPolling, stopPolling };
 }

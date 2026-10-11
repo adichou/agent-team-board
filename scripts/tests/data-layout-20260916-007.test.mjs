@@ -8,6 +8,7 @@
 //   · state-guard 新布局拦截（file/bash 两模式）；
 //   · report 自动收口提交不含任何 runtime/ 路径。
 
+import { createProtectedPluginFixture } from './lib/protected-plugin-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -16,7 +17,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as core from '../lib/core.mjs';
 
-const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const sourcePluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const pluginRoot = createProtectedPluginFixture(sourcePluginRoot);
 const ATB = path.join(pluginRoot, 'scripts', 'atb.mjs');
 const GUARD = path.join(pluginRoot, 'scripts', 'state-guard.mjs');
 

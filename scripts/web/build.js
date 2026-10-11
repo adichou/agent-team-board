@@ -34,6 +34,53 @@
 //（idle → loading → ready | error，详情 detailPhase 单独管理）。
 
 const ATBBuild = (() => {
+  // View 仅注入状态与展示能力，业务实现由 action 工厂持有。
+  let actionInstance;
+  function buildActions() {
+    if (!actionInstance) actionInstance = window.ATBActions.build.createBuildActions({
+      focusPlanEditor: () => { try { $('#bldPlanNameInput')?.focus(); } catch {} },
+      applyPendingRestore: (...args) => applyPendingRestore(...args),
+      BETA_POLL_MS,
+      CUSTOM_DOC_KEY_MAX,
+      CUSTOM_DOC_MAX,
+      DEFAULT_DOC_LANGS,
+      DOCS_FLOW_LABEL,
+      DOC_KEYS,
+      DOC_SINGLE_KEYS,
+      HASH_RE,
+      INFO_DESC_MAX,
+      INFO_NAME_MAX,
+      MERGE_PARTIAL_LABEL,
+      PUBLISHED_READ_ONLY,
+      RELEASE_POLL_MS,
+      SUMMARY_POLL_MS,
+      closeEditDialog: (...args) => closeEditDialog(...args),
+      copyText: (...args) => copyText(...args),
+      doEditRefresh: (...args) => doEditRefresh(...args),
+      doEditSwitch: (...args) => doEditSwitch(...args),
+      focusPlanError: (...args) => focusPlanError(...args),
+      openLicensePicker: (...args) => openLicensePicker(...args),
+      openPublishConfirm: (...args) => openPublishConfirm(...args),
+      readPublishVersion: (...args) => readPublishVersion(...args),
+      readPushRemote: (...args) => readPushRemote(...args),
+      render: (...args) => render(...args),
+      renderPreservingDocsScroll: (...args) => renderPreservingDocsScroll(...args),
+      resetItemsList: (...args) => resetItemsList(...args),
+      selectBranch: (...args) => selectBranch(...args),
+      selectVersion: (...args) => selectVersion(...args),
+      short: (...args) => short(...args),
+      state,
+      syncAnswerDraft: (...args) => syncAnswerDraft(...args),
+      syncPlanEditDraft: (...args) => syncPlanEditDraft(...args),
+      toast: (...args) => toast(...args)
+    });
+    return actionInstance;
+  }
+
+  function readPublishVersion() { return $('#buildView')?.querySelector('#bldRelVersion')?.value; }
+  function focusPlanError(field) { try { $(field === 'name' ? '#bldPlanNameInput' : '#bldPlanDescInput')?.focus(); } catch {} }
+  function readPushRemote() { return $('.bld-push-remote', $('#buildView'))?.value; }
+
   const $ = (s, el = document) => el.querySelector(s);
 
   const STATUS_LABEL = { draft: '计划中', merging: '合并中', merged: '已合并', failed: '失败' };
@@ -154,48 +201,35 @@ const ATBBuild = (() => {
   const toast = (m, isErr) => { try { if (typeof window !== 'undefined' && window.toast) window.toast(m, isErr); } catch { /* 测试环境无 toast */ } };
 
   function api(path, opts = {}) {
-    const sep = path.includes('?') ? '&' : '?';
-    const project = state.project ? `${sep}project=${encodeURIComponent(state.project)}` : '';
-    return fetch(`/api/build${path}${project}`, opts);
+    return buildActions().api(...arguments);
   }
-  const post = (path, body) => api(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body || {}),
-  });
-  const errOf = async (r, fallback) => {
-    const data = await r.json().catch(() => ({}));
-    return data.error || `${fallback}（${r.status}）`;
-  };
+  const post = (...args) => buildActions().post(...args);
+  const errOf = (...args) => buildActions().errOf(...args);
 
   /* ---------- 纯函数（导出供测试与面板复用） ---------- */
 
   // BUG-20260913-001 口径：仅已完成（done）条目可纳入版本——候选接口已在后端收窄，
   // 前端再过滤一次防御旧缓存 / 混杂数据，保证界面与数据口径一致。
   function doneCandidates(items) {
-    return (items || []).filter((x) => x.status === 'done');
+    return buildActions().doneCandidates(...arguments);
   }
 
   // BUG-20260914-004 口径：一条目至多纳入一个版本——已纳入任一版本（draft/merging/merged/
   // failed 任一状态）的条目视为占用。候选接口已在后端源头收窄，前端据 state.data.versions
   // 再过滤一次防御旧缓存 / 混杂数据（占用状态可跨版本任一状态成立，与版本状态机无关）。
   function occupiedItemIds(versions) {
-    const set = new Set();
-    for (const v of versions || []) {
-      for (const it of v.items || []) set.add(it.itemId);
-    }
-    return set;
+    return buildActions().occupiedItemIds(...arguments);
   }
 
   // REQ-20260929-001：全部已完成候选均可纳入版本，空提交不影响条目选择。
   function selectableCandidates(items) {
-    return doneCandidates(items);
+    return buildActions().selectableCandidates(...arguments);
   }
 
   // BUG-20260921-015：版本条目多提交口径（纯函数）——条目关联的全部提交 = commits 数组
   //（服务端补齐），旧单提交形态兜底 [commit]；关联列表 / 搜索 / 合并确认清单均按此展开。
   function commitsOf(it) {
-    return Array.isArray(it?.commits) && it.commits.length ? it.commits : (it?.commit ? [it.commit] : []);
+    return buildActions().commitsOf(...arguments);
   }
 
   // REQ-20260927-002（纯函数，渲染 / payload / 测试共用）：条目的整组自动关联提交集。
@@ -206,37 +240,13 @@ const ATBBuild = (() => {
   // 已知全部 commits（无位置信息，不做「最新 1 个」裁剪避免丢提交）。恒返回
   // [{ hash, subject, source }]，hash 小写 40 位。
   function autoAssociationOf(it) {
-    const meta = (Array.isArray(it?.commitMeta) ? it.commitMeta : [])
-      .filter((m) => m && HASH_RE.test(String(m.hash || '')));
-    if (meta.length) {
-      return meta.map((m) => ({
-        hash: String(m.hash).toLowerCase(),
-        subject: String(m.subject || ''),
-        source: m.source === 'attribution' ? 'attribution' : 'ledger',
-      }));
-    }
-    const broad = (Array.isArray(it?.broadCommits) ? it.broadCommits : [])
-      .filter((m) => m && HASH_RE.test(String(m.hash || '')))
-      .map((m) => ({ hash: String(m.hash).toLowerCase(), subject: String(m.subject || '') }));
-    const legacy = broad.length
-      ? broad
-      : (Array.isArray(it?.commits) ? it.commits : [])
-        .filter((h) => HASH_RE.test(String(h || '')))
-        .map((h) => ({ hash: String(h).toLowerCase(), subject: '', source: 'fallback' }));
-    if (Array.isArray(it?.broadCommits)) {
-      // 正常链路：自动集为空且存在宽口径命中 → 回退关联最新 1 个（旧→新数组的末位）
-      const pick = legacy[legacy.length - 1];
-      return pick ? [{ ...pick, source: 'fallback' }] : [];
-    }
-    return legacy; // 旧形态防御：已知提交整组关联
+    return buildActions().autoAssociationOf(...arguments);
   }
 
   // REQ-20260927-002（纯函数）：宽口径命中（未进自动关联集）——「另有 N 个宽口径命中未
   // 关联」折叠行只读展示数据源，不参与自动关联与保存 payload。
   function broadHitsOf(it) {
-    return (Array.isArray(it?.broadCommits) ? it.broadCommits : [])
-      .filter((m) => m && HASH_RE.test(String(m.hash || '')))
-      .map((m) => ({ hash: String(m.hash).toLowerCase(), subject: String(m.subject || '') }));
+    return buildActions().broadHitsOf(...arguments);
   }
 
   // REQ-20260915-003：关联条目联合行过滤（纯函数，渲染与测试共用）——一条关联单及其全部
@@ -245,10 +255,7 @@ const ATBBuild = (() => {
   // 字段间以 \t 分隔，避免标题结尾与哈希开头在拼接边界串出假词误命中。
   // BUG-20260921-015：多提交条目按全部提交哈希参与匹配。
   function filterVersionItems(items, q) {
-    const list = items || [];
-    const kw = String(q || '').trim().toLowerCase();
-    if (!kw) return list;
-    return list.filter((it) => `${it.itemId}\t${it.title || ''}\t${commitsOf(it).join('\t')}`.toLowerCase().includes(kw));
+    return buildActions().filterVersionItems(...arguments);
   }
 
   // REQ-20260915-003：关联列表分页（纯函数）——页码从 1 起；页码越界回落最后有效页
@@ -308,59 +315,18 @@ const ATBBuild = (() => {
   // 随版本变化的值（版本号 / 当前名称描述 / 关联条目清单）收敛到尾部「运行参数」区——
   // 不同版本的提示词共享逐字一致的公共前缀。回答格式约定与 parseAnswer 解析口径不变。
   function buildPrompt(v) {
-    const lines = [];
-    lines.push('请为看板版本（版本号与素材见运行参数）生成「版本名称」与「版本描述」。');
-    lines.push('请综合运行参数给出的当前信息与关联条目，给出更完整的版本名称与描述；只按以下格式回答，不要附加其他内容：');
-    lines.push('版本名称：<一行>');
-    lines.push('版本描述：<可多行>');
-    lines.push('');
-    lines.push('运行参数（随版本变化，占位符以本区实际值为准）：');
-    lines.push(`看板版本：${v.id}`);
-    lines.push(`当前信息：名称「${v.name || '（空）'}」；描述「${v.description || '（空）'}」。`);
-    lines.push('关联条目：');
-    for (const it of v.items || []) lines.push(`- ${it.itemId} ${it.title || ''}（${commitsOf(it).length ? `commit ${commitsOf(it).map((h) => short(h)).join(' ')}` : '暂无关联提交'}）`);
-    return lines.join('\n');
+    return buildActions().buildPrompt(...arguments);
   }
 
   // 解析 Agent 回答（约定：以「版本名称：」「版本描述：」起行；名称必含，描述可空）
   function parseAnswer(text) {
-    const raw = String(text || '');
-    const nameM = raw.match(/(?:^|\n)\s*版本名称\s*[:：]\s*(.*)/);
-    if (!nameM) {
-      return { ok: false, error: '未解析到「版本名称：」行：请检查回答是否按提示词约定格式（版本名称：… / 版本描述：…），或关闭弹窗改用手动编辑。' };
-    }
-    const descM = raw.match(/(?:^|\n)\s*版本描述\s*[:：]\s*\n?([\s\S]*)/);
-    return {
-      ok: true,
-      name: nameM[1].trim(),
-      description: descM ? descM[1].replace(/\s+$/, '') : '',
-    };
+    return buildActions().parseAnswer(...arguments);
   }
 
   /* ---------- 数据 ---------- */
 
   async function refresh() {
-    const prevSel = state.selVerId;
-    try {
-      const r = await api('/state');
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
-      state.data = data;
-      state.phase = 'ready';
-      state.error = null;
-      // 选中版本失效回落：无选中或已删除 → 取列表最新（缓存仍在时恢复浏览态）
-      const ids = new Set((data.versions || []).map((v) => v.id));
-      if (!state.selVerId || !ids.has(state.selVerId)) {
-        state.selVerId = (data.versions || [])[0]?.id || null;
-      }
-    } catch (e) {
-      state.phase = state.data ? 'ready' : 'error';
-      state.error = e.message;
-    }
-    // REQ-20260915-003：选中版本变化（回落 / 删除后失效）时按切换版本口径重置关联列表；
-    // 同版本刷新（移出条目等数据操作后）保留搜索条件，仅由渲染层校正越界页码
-    if (state.selVerId !== prevSel) resetItemsList();
-    render();
+    return buildActions().refresh(...arguments);
   }
 
   // REQ-20260915-003：切换选中版本——清空关联列表搜索（关键词与草稿）并回第一页
@@ -368,90 +334,27 @@ const ATBBuild = (() => {
   // BUG-20260915-014：一并清空发布页签数据（旧版本记录 / 选中运行 / 错误不带入新版本）。
   // REQ-20260920-003：五步流程数据与轮询一并重置（step 回「版本计划」，旧版本轮询停止）。
   function selectVersion(id) {
-    state.selVerId = id;
-    state.edit = null;
-    state.planEdit = null; // REQ-20260921-014：切换版本丢弃概况页签未保存编辑（不误保存）
-    state.rel = null;
-    state.pf = null;
-    stopSummaryTimer(); // REQ-20260921-008：旧版本 AI 总结进度轮询停止
-    stopReleasePoll(); // BUG-20260928-012：旧版本发布执行轮询停止
-    resetItemsList();
+    return buildActions().selectVersion(...arguments);
   }
 
   // REQ-20260915-003：重置关联列表搜索与分页状态（切换版本 / 切换项目 / 恢复快照时）
   function resetItemsList() {
-    state.itemsQuery = '';
-    state.itemsQueryInput = '';
-    state.itemsPage = 1;
+    return buildActions().resetItemsList(...arguments);
   }
 
   async function enter(project) {
-    const changed = project !== state.project;
-    if (changed) {
-      Object.assign(state, {
-        project: project ?? null, phase: 'loading', error: null, data: null, tab: 'versions',
-        selVerId: null, edit: null, createPanel: null, addPanel: null, answer: null,
-        planEdit: null, // REQ-20260921-014：切换项目丢弃概况页签未保存编辑
-        itemsQuery: '', itemsQueryInput: '', itemsPage: 1, // REQ-20260915-003：关联列表搜索分页随项目切换重置
-        // BUG-20260915-014：详情页签与发布数据随项目切换重置（页签回概况，旧项目记录不串用）；
-        // REQ-20260920-003：五步流程与官网轮询随项目切换重置（step 回 plan）
-        step: 'plan', rel: null, pf: null,
-        releaseFlow: null, // BUG-20260928-012：发布直线流程弹窗随项目切换关闭（链路按 flow 身份自行中止）
-        mergeConfirm: null, pushConfirm: null, mergeBusy: false,
-        deleteConfirm: null, deleteBusy: false,
-        branches: null, branchesPhase: 'idle', branchesError: null,
-        logBranch: null, branchLog: null, logPhase: 'idle', logError: null,
-        logPage: 1, logPageSize: 50, logRetryTarget: null, // BUG-20260914-009：分页状态随项目切换重置
-        logQuery: '', logQueryInput: '', // REQ-20260914-002：搜索状态随项目切换重置
-        logSelected: null, // REQ-20260920-001：拓扑图选中节点随项目切换重置
-        syncBusy: false, pushBusy: false,
-        remoteSynced: false, // BUG-20260914-006：本会话是否已成功同步远端——空态区分依据
-        lastSync: null, // BUG-20260914-011：同步结果明细（pushed/failed/skipped）随项目切换重置
-        rendered: false, pendingRestore: state.pendingRestore,
-      });
-      stopReleasePoll(); // BUG-20260928-012：切换项目停止旧项目发布执行轮询
-      render(); // 拉取前先呈现加载态
-    }
-    refreshWorkspaceApps(); // BUG-20260913-005：宿主探测预热（fire-and-forget，loaded 后为 no-op）
-    if (!state.data || changed) {
-      await refresh();
-      if (state.pendingRestore && state.phase === 'ready') {
-        applyPendingRestore();
-        render();
-      }
-      return;
-    }
-    if (!state.rendered) render();
+    return buildActions().enter(...arguments);
   }
 
   async function loadBranches() {
-    state.branchesPhase = 'loading';
-    state.branchesError = null;
-    render();
-    try {
-      const r = await api('/branches');
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
-      state.branches = data;
-      state.branchesPhase = 'idle';
-    } catch (e) {
-      state.branchesPhase = 'error';
-      state.branchesError = e.message;
-    }
-    render();
+    return buildActions().loadBranches(...arguments);
   }
 
   // BUG-20260914-009：选中分支查看提交记录（分页）——切换分支重置回第一页（page 可省略）。
   // REQ-20260914-002：切换分支同时重置搜索（关键词与草稿清空、回默认列表）；同分支重载
   //（「⟳ 和远端同步」后 doSync 内本函数同名重载链路）不重置，保持关键词口径重查。
   function selectBranch(branch, page = 1) {
-    if (branch !== state.logBranch) {
-      state.logQuery = '';
-      state.logQueryInput = '';
-      state.logSelected = null; // REQ-20260920-001：切分支清空拓扑图选中节点
-    }
-    state.logBranch = branch;
-    return loadLog(page);
+    return buildActions().selectBranch(...arguments);
   }
 
   // 加载指定页提交记录：请求带 limit/offset；翻页失败保留已加载内容（页码回退）+
@@ -459,83 +362,36 @@ const ATBBuild = (() => {
   // REQ-20260914-002：logQuery 非空时请求附加 q（服务端全量匹配分页，能命中当前页之外的提交）。
   // REQ-20260921-002：搜索请求附 mode（highlight = 数据集不变 + 命中清单；filter = 祖先闭包保留集）。
   async function loadLog(page = 1) {
-    const branch = state.logBranch;
-    if (!branch) return;
-    const prev = { page: state.logPage, data: state.branchLog, branch: state.branchLog?.branch };
-    state.logPage = Math.max(1, Math.floor(page) || 1);
-    state.logPhase = 'loading';
-    state.logError = null;
-    render();
-    try {
-      const size = state.logPageSize;
-      const q = state.logQuery ? `&q=${encodeURIComponent(state.logQuery)}&mode=${state.logSearchMode}` : '';
-      const r = await api(`/branch-log?branch=${encodeURIComponent(branch)}&limit=${size}&offset=${(state.logPage - 1) * size}${q}`);
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
-      state.branchLog = data;
-      state.logPhase = 'idle';
-      state.logRetryTarget = null;
-    } catch (e) {
-      state.logError = e.message;
-      if (prev.data && prev.branch === branch) {
-        // 翻页/换页失败：保留已加载页内容与页码，重试重发目标页
-        state.logPage = prev.page;
-        state.logPhase = 'idle';
-        state.logRetryTarget = Math.max(1, Math.floor(page) || 1);
-      } else {
-        state.branchLog = null;
-        state.logPhase = 'error';
-      }
-    }
-    render();
+    return buildActions().loadLog(...arguments);
   }
 
   // REQ-20260921-002：切换搜索模式——radio change 触发；已有生效关键词时带词重查回第一页
   //（两模式服务端口径不同：闭包保留集 vs 命中清单），无关键词仅切视图。
   function setLogSearchMode(mode) {
-    const m = mode === 'filter' ? 'filter' : 'highlight';
-    if (m === state.logSearchMode) return;
-    state.logSearchMode = m;
-    if (state.logQuery) return loadLog(1);
-    render();
+    return buildActions().setLogSearchMode(...arguments);
   }
 
   // REQ-20260914-002：提交搜索——提交当前输入框草稿为生效关键词并回第一页；
   // 空白关键词等同清除（恢复默认列表）；执行中（loading）忽略重复触发。
   function submitLogSearch() {
-    if (state.logPhase === 'loading') return;
-    state.logQuery = String(state.logQueryInput || '').trim();
-    return loadLog(1);
+    return buildActions().submitLogSearch(...arguments);
   }
 
   // REQ-20260914-002：清除搜索——关键词与草稿清空，回默认全量分页列表第一页。
   function clearLogSearch() {
-    if (state.logPhase === 'loading') return;
-    state.logQuery = '';
-    state.logQueryInput = '';
-    return loadLog(1);
+    return buildActions().clearLogSearch(...arguments);
   }
 
   function gotoLogPage(page) {
-    if (!state.logBranch) return;
-    const total = Number(state.branchLog?.total ?? 0);
-    const pages = Math.max(1, Math.ceil(total / state.logPageSize));
-    const p = Math.max(1, Math.min(pages, Math.floor(page) || 1));
-    if (p === state.logPage && state.logPhase === 'idle' && !state.logError) return;
-    loadLog(p);
+    return buildActions().gotoLogPage(...arguments);
   }
 
   function retryLogPage() {
-    const target = state.logRetryTarget;
-    state.logRetryTarget = null;
-    loadLog(target ?? state.logPage);
+    return buildActions().retryLogPage(...arguments);
   }
 
   function setLogPageSize(size) {
-    const n = [20, 50, 100].includes(Number(size)) ? Number(size) : 50;
-    if (n === state.logPageSize && !state.logError) return;
-    state.logPageSize = n;
-    if (state.logBranch) loadLog(1); // 换每页条数回第一页
+    return buildActions().setLogPageSize(...arguments);
   }
 
   /* ---------- REQ-20260921-002 提交树（vendored @gitgraph/js 渲染 + 数据适配纯函数） ---------- */
@@ -886,116 +742,43 @@ const ATBBuild = (() => {
   // REQ-20260922-006：建议版本号预填值——既有版本中最大 x.y.z 的 patch+1（无历史 0.1.0）。
   // 仅作表单预填建议，实际分配以服务端校验为准（空 / 重复 / 非法由服务端报错回显）。
   function suggestNextVersion() {
-    let best = null;
-    for (const v of state.data?.versions || []) {
-      const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v.version || ''));
-      if (!m) continue;
-      const cur = [Number(m[1]), Number(m[2]), Number(m[3])];
-      if (!best
-        || cur[0] > best[0]
-        || (cur[0] === best[0] && (cur[1] > best[1] || (cur[1] === best[1] && cur[2] > best[2])))) best = cur;
-    }
-    return best ? `${best[0]}.${best[1]}.${best[2] + 1}` : '0.1.0';
+    return buildActions().suggestNextVersion(...arguments);
   }
 
   async function openCreatePanel() {
-    // REQ-20260927-002：关联提交整组自动关联——勾选即关联该条目全部自动口径提交（候选行
-    // commitMeta 直读），无逐个提交默认选中逻辑（旧 commits[it.itemId] = it.commits[0] 移除）。
-    state.createPanel = { candidates: null, picked: new Set(), broadOpen: new Set(), name: '', version: suggestNextVersion(), totalDone: null, busy: false, error: null, loadError: null };
-    render();
-    try {
-      const r = await api('/candidates');
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
-      const occupied = occupiedItemIds(state.data?.versions); // BUG-20260914-004：已纳入任一版本的条目不进候选
-      state.createPanel.candidates = doneCandidates(data.items || []).filter((x) => !occupied.has(x.itemId)); // BUG-20260913-001：仅 done 条目进候选
-      state.createPanel.totalDone = Number.isInteger(data.totalDone) ? data.totalDone : null;
-    } catch (e) {
-      state.createPanel.loadError = e.message;
-    }
-    render();
+    return buildActions().openCreatePanel(...arguments);
   }
 
   function pickItem(panelKey, itemId, on) {
-    const p = state[panelKey];
-    if (!p) return;
-    if (on) p.picked.add(itemId); else p.picked.delete(itemId);
-    render();
+    return buildActions().pickItem(...arguments);
   }
 
   // 全选 / 全不选：对全部已完成候选生效。
   // BUG-20260914-002：与 pickItem 同口径在内部统一 render——点击后复选框 / 「已选 N 项」计数 /
   // 关联提交展开区立即同步，避免内部 picked 集合与界面显示错位。
   function pickAll(panelKey, on) {
-    const p = state[panelKey];
-    if (!p || !p.candidates) return 0;
-    const selectable = selectableCandidates(p.candidates);
-    for (const it of selectable) {
-      if (on) p.picked.add(it.itemId); else p.picked.delete(it.itemId);
-    }
-    render();
-    return p.candidates.length - selectable.length;
+    return buildActions().pickAll(...arguments);
   }
 
   // REQ-20260927-002：宽口径命中折叠行展开 / 收起（只读，不影响勾选集合与保存 payload）。
   function toggleBroadHits(panelKey, itemId) {
-    const p = state[panelKey];
-    if (!p) return;
-    if (p.broadOpen.has(itemId)) p.broadOpen.delete(itemId); else p.broadOpen.add(itemId);
-    render();
+    return buildActions().toggleBroadHits(...arguments);
   }
 
   async function submitCreate() {
-    const p = state.createPanel;
-    if (!p) return;
-    // REQ-20260927-002：payload 条目 commits 为整组自动关联提交数组（每项 40 位 hash），
-    // 不再有单值 commit 选择；两面板（创建版本 / 添加条目）行为一致。
-    const items = [...p.picked].map((itemId) => ({
-      itemId,
-      commits: autoAssociationOf((p.candidates || []).find((x) => x.itemId === itemId)).map((m) => m.hash),
-    }));
-    if (!items.length) {
-      p.error = '请至少勾选一个条目';
-      render();
-      return;
-    }
-    p.busy = true;
-    p.error = null;
-    render();
-    try {
-      const r = await post('/version', { name: p.name, version: String(p.version || '').trim(), items });
-      if (!r.ok) throw new Error(await errOf(r, '创建失败'));
-      state.createPanel = null;
-      state.selVerId = null; // refresh 后自动选中最新（即刚创建的）
-      toast('✓ 版本计划已创建');
-      await refresh();
-    } catch (e) {
-      p.busy = false;
-      p.error = e.message;
-      render();
-    }
+    return buildActions().submitCreate(...arguments);
   }
 
   function findVersion(id) {
-    return (state.data?.versions || []).find((v) => v.id === id) || null;
+    return buildActions().findVersion(...arguments);
   }
 
   function selVersion() {
-    return findVersion(state.selVerId);
+    return buildActions().selVersion(...arguments);
   }
 
   async function saveInfo(id, patch) {
-    if (blockPublished(findVersion(id))) return;
-    try {
-      const r = await post('/version/save', { id, ...patch });
-      if (!r.ok) throw new Error(await errOf(r, '保存失败'));
-      toast('✓ 已保存版本信息');
-      await refresh();
-      return true;
-    } catch (e) {
-      toast(`✕ 保存失败：${e.message}`, true); // ✕ 前缀为失败口径：错误样式（REQ-20260913-006 与弹窗反馈一致）
-      return false;
-    }
+    return buildActions().saveInfo(...arguments);
   }
 
   /* ---------- REQ-20260921-014 概况页签显式编辑版本名称与描述 ---------- */
@@ -1005,39 +788,24 @@ const ATBBuild = (() => {
   // 返回 { field: 'name'|'desc', error } 或 null（合法）。仅就地拦截不发请求，
   // 数据层校验兜底双保险（沿用 AI 完善表单 REQ-20260913-006 口径）。
   function validateVersionInfo(name, description) {
-    const n = String(name ?? '').trim();
-    const d = String(description ?? '');
-    if (!n) return { field: 'name', error: '版本名称不能为空' };
-    if (n.length > INFO_NAME_MAX) return { field: 'name', error: `版本名称不超过 ${INFO_NAME_MAX} 字` };
-    if (d.length > INFO_DESC_MAX) return { field: 'desc', error: `版本描述不超过 ${INFO_DESC_MAX} 字` };
-    return null;
+    return buildActions().validateVersionInfo(...arguments);
   }
 
   // 当前选中版本的概况页签编辑态（版本不匹配返回 null，旧表单自然失效不渲染）
   function planEditOf(v) {
-    return state.planEdit && state.planEdit.id === v?.id ? state.planEdit : null;
+    return buildActions().planEditOf(...arguments);
   }
 
   // 打开概况页签就地编辑表单：预填当前名称与描述，焦点落名称输入框；merging 锁定不放行
   //（入口按钮已禁用，此处为防御路径并 toast 原因）。与遗留行内编辑（state.edit 单字段）
   // 互斥：打开表单即收起行内编辑。
   function openPlanEdit() {
-    if (blockPublished(selVersion())) return;
-    const v = selVersion();
-    if (!v) return;
-    if (v.status === 'merging') { toast('版本合并中，暂不可修改', true); return; }
-    state.edit = null;
-    state.planEdit = { id: v.id, name: v.name ?? '', description: v.description ?? '', error: null, busy: false };
-    render();
-    try { $('#bldPlanNameInput')?.focus(); } catch { /* 测试环境无 DOM focus */ }
+    return buildActions().openPlanEdit(...arguments);
   }
 
   // 取消：放弃未保存修改回展示态（保存中不响应，按钮已禁用、此处防御）
   function cancelPlanEdit() {
-    const pe = state.planEdit;
-    if (!pe || pe.busy) return;
-    state.planEdit = null;
-    render();
+    return buildActions().cancelPlanEdit(...arguments);
   }
 
   // 重渲染前把表单输入框当前值回写 state.planEdit（与 syncAnswerDraft 同口径），
@@ -1058,99 +826,19 @@ const ATBBuild = (() => {
   // 聚焦出错字段）；保存中按钮禁用防重复提交；失败（网络 / 服务端错误含 merging 409）就地
   // 显示原因 + toast，表单内容保留可重试或取消
   async function submitPlanEdit() {
-    if (blockPublished(selVersion())) return;
-    const pe = state.planEdit;
-    if (!pe || pe.busy) return;
-    syncPlanEditDraft();
-    const bad = validateVersionInfo(pe.name, pe.description);
-    if (bad) {
-      pe.error = bad.error;
-      render();
-      try { $(bad.field === 'name' ? '#bldPlanNameInput' : '#bldPlanDescInput')?.focus(); } catch { /* 测试环境无 DOM focus */ }
-      return;
-    }
-    pe.busy = true;
-    pe.error = null;
-    render();
-    try {
-      const r = await post('/version/save', { id: pe.id, name: pe.name, description: pe.description });
-      if (!r.ok) throw new Error(await errOf(r, '保存失败'));
-      state.planEdit = null;
-      toast('✓ 已保存版本信息');
-      await refresh(); // 成功就地刷新：详情头部 / 概况页签 / 左侧版本列表同步更新
-    } catch (e) {
-      pe.busy = false;
-      pe.error = e.message;
-      render();
-      toast(`✕ 保存失败：${e.message}`, true);
-    }
+    return buildActions().submitPlanEdit(...arguments);
   }
 
   async function itemAction(action, payload) {
-    if (blockPublished(selVersion())) return;
-    const v = selVersion();
-    if (!v) return;
-    try {
-      const r = await post('/version/items', { id: v.id, action, ...payload });
-      if (!r.ok) throw new Error(await errOf(r, '操作失败'));
-      toast(action === 'remove' ? '✓ 已移出条目' : action === 'add' ? '✓ 已添加条目' : '✓ 已更新 commit 关联');
-      await refresh();
-    } catch (e) {
-      toast(`✕ ${e.message}`);
-    }
+    return buildActions().itemAction(...arguments);
   }
 
   async function openAddPanel() {
-    if (blockPublished(selVersion())) return;
-    const v = selVersion();
-    if (!v) return;
-    // REQ-20260927-002：与创建面板同口径——整组自动关联，无逐个提交默认选中逻辑。
-    state.addPanel = { verId: v.id, candidates: null, picked: new Set(), broadOpen: new Set(), totalDone: null, busy: false, error: null, loadError: null };
-    render();
-    try {
-      const r = await api('/candidates');
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
-      const have = new Set(v.items.map((x) => x.itemId));
-      const occupied = occupiedItemIds(state.data?.versions); // BUG-20260914-004：其他版本占用条目同样排除
-      // BUG-20260913-001：与新建版本同口径——仅 done 条目进候选，且排除已在本版本中的条目；
-      // BUG-20260914-004：再排除已纳入任一版本（含本版本与其他版本）的条目
-      state.addPanel.candidates = doneCandidates(data.items || []).filter((x) => !have.has(x.itemId) && !occupied.has(x.itemId));
-      state.addPanel.totalDone = Number.isInteger(data.totalDone) ? data.totalDone : null;
-    } catch (e) {
-      state.addPanel.loadError = e.message;
-    }
-    render();
+    return buildActions().openAddPanel(...arguments);
   }
 
   async function submitAdd() {
-    if (blockPublished(selVersion())) return;
-    const p = state.addPanel;
-    if (!p) return;
-    // REQ-20260927-002：与创建面板一致——payload 条目 commits 为整组自动关联提交数组。
-    const items = [...p.picked].map((itemId) => ({
-      itemId,
-      commits: autoAssociationOf((p.candidates || []).find((x) => x.itemId === itemId)).map((m) => m.hash),
-    }));
-    if (!items.length) {
-      p.error = '请至少勾选一个条目';
-      render();
-      return;
-    }
-    p.busy = true;
-    p.error = null;
-    render();
-    try {
-      const r = await post('/version/items', { id: p.verId, action: 'add', items });
-      if (!r.ok) throw new Error(await errOf(r, '添加失败'));
-      state.addPanel = null;
-      toast('✓ 已添加条目');
-      await refresh();
-    } catch (e) {
-      p.busy = false;
-      p.error = e.message;
-      render();
-    }
+    return buildActions().submitAdd(...arguments);
   }
 
   /* ---------- AI 完善（提示词与回答回填，同一弹窗两段式） ---------- */
@@ -1161,13 +849,7 @@ const ATBBuild = (() => {
   //（卡片按钮已禁用），此处对带参直调与无参回落两条路径兜底校验（merging 同步收口），锁定态
   // 一律不弹窗；merged（含已推送未确认）放开，可完整走通复制 → 解析 → 应用回填。
   function openAnswerModal(verId) {
-    if (blockPublished(verId ? findVersion(verId) : selVersion())) return;
-    const v = verId ? findVersion(verId) : selVersion();
-    if (!v) return;
-    if (v.status === 'merging' || releasedOf(v)) return;
-    state.answer = { verId: v.id, text: '', parsed: null, draft: null, error: null, busy: false, copied: false };
-    render();
-    refreshWorkspaceApps(); // BUG-20260913-005：入口探测（fire-and-forget；loaded / 进行中 / 已失败不重探）
+    return buildActions().openAnswerModal(...arguments);
   }
 
   // BUG-20260913-005：剪贴板写入，返回布尔（与任务面板 copyDispatchText 同口径）；
@@ -1229,24 +911,7 @@ const ATBBuild = (() => {
   // 失败置 failed 且不置 loaded（保持未知，不当作未安装），重试走 force（「重新检测」）。
   // 探测异步 fire-and-forget，结束仅在弹窗打开时重渲染刷出最终态，不阻断复制与回填。
   async function refreshWorkspaceApps(force = false) {
-    const w = state.workspaceApps;
-    if (w.loaded || w.probing || (w.failed && !force)) return;
-    w.probing = true;
-    w.failed = false;
-    try {
-      const r = await fetch('/api/workspace/apps'); // 全局只读接口（不挂 /api/build 前缀）
-      if (!r.ok) throw new Error(`探测失败（${r.status}）`);
-      const d = await r.json();
-      w.zcode = !!d.zcode;
-      w.codex = !!d.codex;
-      w.loaded = true;
-    } catch {
-      w.failed = true; // 保持未知：不置 loaded、不当作未安装；手动「重新检测」恢复
-    } finally {
-      w.probing = false;
-      // 入口只在回填弹窗内：仅在弹窗打开时刷最终态；刷前先保留未解析草稿防丢输入
-      if (state.answer) { syncAnswerDraft(); render(); }
-    }
+    return buildActions().refreshWorkspaceApps(...arguments);
   }
 
   // 探测结束重渲染前，把回答框当前值同步回 state.answer.text，避免丢用户已粘贴未解析的草稿；
@@ -1326,47 +991,13 @@ const ATBBuild = (() => {
   }
 
   function parseAnswerPreview() {
-    const a = state.answer;
-    if (!a || a.busy) return;
-    a.text = ($('.bld-answer-input', $('#buildView'))?.value) ?? a.text;
-    const r = parseAnswer(a.text);
-    if (!r.ok) {
-      a.parsed = null;
-      a.draft = null;
-      a.error = r.error; // 原文保留在输入框，可在弹窗内修改重试
-    } else {
-      a.parsed = r;
-      // REQ-20260913-006：以最新解析结果预填编辑表单，覆盖未保存的手工修改——
-      // 回答原文是唯一解析来源，避免两处编辑互相覆盖产生歧义
-      a.draft = { name: r.name, description: r.description };
-      a.error = null;
-    }
-    // 解析结果即最新事实：跳过草稿回同步，防止旧 DOM 输入值覆盖刚解析的预填值
-    render(false);
+    return buildActions().parseAnswerPreview($('.bld-answer-input', $('#buildView'))?.value);
   }
 
   // REQ-20260913-006：「应用」保存编辑后的名称与描述（未修改时即解析原值）；名称空由前端
   // 即时校验拦截不发请求，数据层 saveInfo「版本名称不能为空」校验兜底双保险
   async function applyParsed() {
-    if (blockPublished(findVersion(state.answer?.verId))) return;
-    const a = state.answer;
-    if (!a?.parsed || a.busy) return;
-    syncAnswerDraft(); // 以编辑框当前值为准（含测试直调等未触发 input 事件的路径）
-    const name = String(a.draft?.name ?? '');
-    if (!name.trim()) {
-      render(); // 显即时错误并禁用应用，不发保存请求
-      return;
-    }
-    a.busy = true;
-    render();
-    const ok = await saveInfo(a.verId, { name, description: String(a.draft?.description ?? '') });
-    if (ok) {
-      state.answer = null;
-      toast('✓ 已应用回填：版本名称与描述已更新');
-    } else {
-      a.busy = false; // 失败：弹窗与编辑内容保留，可修改后重试
-    }
-    render();
+    return buildActions().applyParsed(...arguments);
   }
 
   /* ---------- 合并入 main ---------- */
@@ -1380,69 +1011,18 @@ const ATBBuild = (() => {
   // REQ-20260921-015：末档增补混合提交（mergeAnalysis.blocked）——服务端合并前置确定性
   // 阻止，装配已加载时纳入 title / toast 归因（截断首条；完整原因见隔离分析单行 title）。
   function mergeBlockReason(v) {
-    if (!v) return '';
-    if (state.mergeBusy || v.status === 'merging') return '合并中，请勿重复触发';
-    if (releasedOf(v)) return '已正式发布，不可再合并（如需调整请新建版本）';
-    const p = pfOf(v)?.plan || null;
-    const gate = p ? (p.steps || []).find((s) => s.key === 'merge') : null;
-    if (gate?.locked) return gate.reason || '前置条件未满足';
-    if (p && p.currentBranch !== 'dev') {
-      return p.currentBranch
-        ? `当前分支是 ${p.currentBranch}，不在 dev：请自行切换回 dev 后重试（不自动切分支）`
-        : '当前处于 detached HEAD，不在 dev：请自行切换回 dev 后重试（不自动切分支）';
-    }
-    return '';
+    return buildActions().mergeBlockReason(...arguments);
   }
 
   // 打开合并确认弹窗。BUG-20260920-006：守卫分支不再静默——版本不存在（如另一标签页
   // 已删除、本页按钮残留）提示刷新；不可合并（含全局合并执行中）toast 真实原因
   //（口径同 mergeBlockReason），点击不再「消失」。
   function openMergeConfirm(verId) {
-    const v = verId ? findVersion(verId) : selVersion();
-    if (!v) {
-      toast('未找到该版本（可能已被删除）：请刷新页面后重试', true);
-      return;
-    }
-    const reason = mergeBlockReason(v);
-    if (reason) {
-      toast(reason, true);
-      return;
-    }
-    state.mergeConfirm = { verId: v.id };
-    render();
+    return buildActions().openMergeConfirm(...arguments);
   }
 
   async function doMerge() {
-    // BUG-20260920-006：先查全局合并执行中（防重复触发的真实保护仍在此状态守卫）——
-    // 执行中再点（含确认键双击）提示勿重复触发，不再静默；
-    // 确认时版本已不存在（删除后残留触发）关闭弹窗并提示刷新。
-    if (state.mergeBusy) {
-      toast('合并中，请勿重复触发', true);
-      return;
-    }
-    const v = findVersion(state.mergeConfirm?.verId);
-    if (!v) {
-      state.mergeConfirm = null;
-      toast('未找到该版本（可能已被删除）：请刷新页面后重试', true);
-      render();
-      return;
-    }
-    state.mergeConfirm = null;
-    state.mergeBusy = true;
-    render();
-    try {
-      const r = await post('/version/merge', { id: v.id });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `合并失败（${r.status}）`);
-      if (data.version?.status === 'merged') toast(`✓ 已合并入 main（${v.id}）`);
-      else toast(`✕ 合并失败：${data.version?.merge?.error || '详见版本详情'}`);
-      if (data.version?.mergeWarnings?.length) toast(`⚠ ${data.version.mergeWarnings[0]}`);
-    } catch (e) {
-      toast(`✕ 合并失败：${e.message}`);
-    } finally {
-      state.mergeBusy = false;
-      await refresh();
-    }
+    return buildActions().doMerge(...arguments);
   }
 
   /* ---------- REQ-20260926-002 文档合并（第四步动作） ---------- */
@@ -1451,38 +1031,7 @@ const ATBBuild = (() => {
   // 触发；merging / 已正式发布点击 toast 真实原因不静默；重试幂等（已合入的文档提交不重复
   // 执行，alreadyIncluded 如实反馈）；失败 toast 原因可重试，已完成结果保留。
   async function doDocsMerge(verId) {
-    if (blockPublished(selVersion())) return;
-    const v = verId ? findVersion(verId) : selVersion();
-    if (!v) {
-      toast('未找到该版本（可能已被删除）：请刷新页面后重试', true);
-      return;
-    }
-    const pf = pfOf(v);
-    if (!pf || pf.dmBusy) return;
-    if (v.status === 'merging') {
-      toast('合并中，请勿重复触发', true);
-      return;
-    }
-    if (releasedOf(v)) {
-      toast('已正式发布，范围锁定（如需调整请新建版本）', true);
-      return;
-    }
-    pf.dmBusy = true;
-    render();
-    try {
-      const r = await post('/docs/merge', { id: v.id });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `文档合并失败（${r.status}）`);
-      if (data.alreadyIncluded) toast(`✓ 文档已合并入 main（重试幂等，不重复执行；${v.id}）`);
-      else toast(`✓ 文档已合并入 main（${v.id}）`);
-    } catch (e) {
-      toast(`✕ 文档合并失败：${e.message}`, true);
-    } finally {
-      pf.dmBusy = false;
-      await refresh();
-      await ensurePublishPlan(true);
-      if (state.pf) render();
-    }
+    return buildActions().doDocsMerge(...arguments);
   }
 
   /* ---------- 删除版本（REQ-20260913-004） ---------- */
@@ -1490,35 +1039,14 @@ const ATBBuild = (() => {
   // 打开删除确认弹窗：按所在卡片版本定位（无参回落当前选中，向后兼容）；
   // 已有删除弹窗 / 删除执行中 / 合并执行中不再开新弹窗（弹窗打开期间列表不可再触发其他删除）。
   function openDeleteConfirm(verId) {
-    if (blockPublished(verId ? findVersion(verId) : selVersion())) return;
-    const v = verId ? findVersion(verId) : selVersion();
-    if (!v || state.deleteConfirm || state.deleteBusy || state.mergeBusy) return;
-    state.deleteConfirm = { verId: v.id };
-    render();
+    return buildActions().openDeleteConfirm(...arguments);
   }
 
   // 确认删除：执行期间弹窗保持展示、确认键禁用防重复触发；成功关闭弹窗、刷新列表
   // （选中失效回落既有规则：取列表最新，空则显示空态）；失败关闭弹窗、toast 错误、
   // 数据保持原状（版本仍留在列表，可重新打开弹窗重试）。
   async function doDelete() {
-    if (blockPublished(findVersion(state.deleteConfirm?.verId))) return;
-    const v = findVersion(state.deleteConfirm?.verId);
-    if (!v || state.deleteBusy) return;
-    state.deleteBusy = true;
-    render();
-    try {
-      const r = await post('/version/delete', { id: v.id });
-      if (!r.ok) throw new Error(await errOf(r, '删除失败'));
-      state.deleteConfirm = null;
-      toast(`✓ 已删除版本（${v.id}）`);
-      await refresh();
-    } catch (e) {
-      state.deleteConfirm = null;
-      toast(`✕ 删除失败：${e.message}`, true);
-    } finally {
-      state.deleteBusy = false;
-      render();
-    }
+    return buildActions().doDelete(...arguments);
   }
 
   /* ---------- REQ-20260915-002 产品发布入口 ---------- */
@@ -1528,121 +1056,52 @@ const ATBBuild = (() => {
   //（BUG-20260915-014 的列表卡片 + 运行详情）已删除，草稿降级为内部机制不再上屏；
   // 不新增「取消草稿」清理入口。守卫沿用：仅 merged、须配置官网仓库、发布中不重复触发。
   // 存量计划无 version 字段时先弹「发行版本号」补填（REQ-20260922-006 预填口径保留）。
-  function openPublishConfirm(verId) {
-    if (blockPublished(verId ? findVersion(verId) : selVersion())) return;
-    const v = verId ? findVersion(verId) : selVersion();
-    if (!v) return;
-    if (v.status !== 'merged') {
-      toast('仅已合并（merged）的版本计划可发布：请先完成「合并入 main」', true);
-      return;
-    }
-    if (state.releaseFlow) return; // 直线流程弹窗已开（检查 / 确认 / 未通过反馈中）
-    const rel = relOf(v);
-    if ((rel?.runs || []).some((r) => ['running', 'prechecking'].includes(r.status))) return; // 已在发布执行中
-    // REQ-20260929-002：发布不再要求配置官网仓库（「未配置官网仓库」守卫与提示删除）。
-    const version = v.version ? String(v.version).replace(/^v/, '') : '';
-    // busy 由 doPublishCheck 自管（请求进行中防重复）；此处只定 phase：有版本号直接检查
-    state.releaseFlow = { verId: v.id, version, phase: version ? 'checking' : 'version', checks: null, runId: null, fingerprint: null, planSteps: null, error: null, busy: false };
-    render();
-    if (version) doPublishCheck();
+  function openPublishConfirm() {
+    return buildActions().openPublishConfirm(...arguments);
   }
 
   // 直线流程失败面板「重试」：重新走同一发布流程（检查 → 确认 → 执行，不跳过确认）
   function retryPublish() {
-    const v = selVersion();
-    if (!v) return;
-    return openPublishConfirm(v.id);
+    return buildActions().retryPublish(...arguments);
   }
 
   // 直线流程弹窗关闭（取消 / 遮罩 / Esc / 检查未通过「返回」）；检查 / 执行 busy 中不可关
   function closePublishFlow() {
-    const flow = state.releaseFlow;
-    if (!flow || flow.busy) return;
-    state.releaseFlow = null;
-    render();
+    return buildActions().closePublishFlow(...arguments);
   }
 
   // BUG-20260928-012：发布页签数据（以 verId 归属隔离）——运行记录不再上屏展示（模块删除），
   // runs 仅驱动结果面板（成功 / 失败）、发布按钮态与内部草稿复用；config 为官网配置快照；
   // publishError 就近反馈二次确认后执行失败的服务端原因（role=alert）。
   function defaultRel(verId) {
-    return {
-      verId, seq: 0, phase: 'idle', error: null, runs: null, config: null,
-      publishError: null,
-    };
+    return buildActions().defaultRel(...arguments);
   }
 
   // 当前版本对应的发布页签数据（版本不匹配视为未加载——切换版本 / 项目后整体替换）
   function relOf(v) {
-    return state.rel && state.rel.verId === v.id ? state.rel : null;
+    return buildActions().relOf(...arguments);
   }
 
   // 拉取当前版本的发布记录（GET state 后前端按 bldId 过滤；只读）。
   // force 用于重试 / 执行结束后的刷新；静默丢弃迟到响应：闭包对象与 state.rel 身份
   // 不一致（切换版本 / 项目已重置）或 seq 已前进（新一轮加载）即放弃。
   async function ensureReleaseData(force = false) {
-    const v = selVersion();
-    if (!v || !state.project) return;
-    let rel = relOf(v);
-    if (!rel) { rel = defaultRel(v.id); state.rel = rel; }
-    if (!force && (rel.phase === 'loading' || (rel.phase === 'ready' && rel.runs))) return;
-    const seq = ++rel.seq;
-    rel.phase = 'loading';
-    rel.error = null;
-    render();
-    try {
-      const r = await fetch(`/api/build-publish/state?project=${encodeURIComponent(state.project)}`);
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
-      if (state.rel !== rel || rel.seq !== seq) return;
-      rel.config = data.config || {};
-      rel.runs = (data.runs || []).filter((x) => x.bldId === v.id);
-      rel.phase = 'ready';
-    } catch (e) {
-      if (state.rel !== rel || rel.seq !== seq) return;
-      rel.runs = null;
-      rel.phase = 'error';
-      rel.error = e.message;
-      render();
-      return;
-    }
-    render();
-    ensureReleasePoll(); // BUG-20260928-012：发现活动发布（含恢复场景）即启动执行轮询
+    return buildActions().ensureReleaseData(...arguments);
   }
 
   // BUG-20260928-012 发布执行轮询：执行期间无中间进度界面（仅按钮「发布中…」），3 秒一轮
   // 读活动运行状态；结束（succeeded / failed / canceled）直接刷新出结果面板。离开发布步 /
   // 切换版本 / 切换项目即停止，返回发布步由 render 自愈重启。
   function stopReleasePoll() {
-    if (state.releasePollTimer) { clearInterval(state.releasePollTimer); state.releasePollTimer = null; }
+    return buildActions().stopReleasePoll(...arguments);
   }
 
   function ensureReleasePoll() {
-    if (state.releasePollTimer || typeof setInterval !== 'function') return; // 测试沙箱无定时器：跳过
-    if (state.step !== 'release') return;
-    const rel = state.rel;
-    if (!rel || rel.phase !== 'ready' || !(rel.runs || []).some((r) => ['running', 'prechecking'].includes(r.status))) return;
-    state.releasePollTimer = setInterval(() => { releasePoll(); }, RELEASE_POLL_MS);
+    return buildActions().ensureReleasePoll(...arguments);
   }
 
   async function releasePoll() {
-    const rel = state.rel;
-    const v = selVersion();
-    const active = (rel?.runs || []).find((r) => ['running', 'prechecking'].includes(r.status));
-    if (!rel || !v || rel.verId !== v.id || !active || state.step !== 'release' || !state.project) {
-      stopReleasePoll();
-      return;
-    }
-    try {
-      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(active.id)}?project=${encodeURIComponent(state.project)}`);
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) return; // 单轮失败静默，下轮再试
-      if (state.rel !== rel) return; // 迟到响应：版本 / 项目已切换
-      if (['running', 'prechecking'].includes(data.run?.status)) return; // 仍在执行
-      stopReleasePoll();
-      await ensureReleaseData(true);
-      await refresh(); // 构建列表「已发布」标识随最新发布状态更新（单轮显式刷新，不额外轮询）
-    } catch { /* 网络异常下轮再试 */ }
+    return buildActions().releasePoll(...arguments);
   }
 
   // BUG-20260928-012 直线流程第一步：按检查规则检查（服务端预检单一事实源，BUG-20260928-011
@@ -1650,200 +1109,34 @@ const ATBBuild = (() => {
   // 有不通过项 → 「检查未通过」弹窗明确提示，不进入二次确认、不发 start；全部通过 → 进入
   // 二次确认弹窗（token = 预检指纹，确认后才执行）。
   async function doPublishCheck() {
-    if (blockPublished(findVersion(state.releaseFlow?.verId))) return;
-    const flow = state.releaseFlow;
-    if (!flow || flow.busy) return;
-    const view = $('#buildView');
-    if (flow.phase === 'version') {
-      const input = view?.querySelector('#bldRelVersion');
-      const val = (input?.value || flow.version || '').trim();
-      if (!val) { flow.error = '请填写发行版本号（如 1.2.0）'; render(); return; }
-      flow.version = val;
-      flow.error = null;
-    }
-    if (flow.phase !== 'version' && flow.phase !== 'checking') return;
-    const project = state.project;
-    flow.phase = 'checking';
-    flow.busy = true;
-    flow.checks = null;
-    flow.error = null;
-    render();
-    try {
-      const v = findVersion(flow.verId);
-      if (!v) throw new Error('版本计划不存在或已删除');
-      // 复用同发行版本号的可续跑草稿（draft/failed/canceled），否则创建新草稿（内部机制）
-      const rel = relOf(v);
-      let target = (rel?.runs || []).find((r) => r.version === flow.version && ['draft', 'failed', 'canceled'].includes(r.status));
-      if (!target) {
-        const sep = project ? `?project=${encodeURIComponent(project)}` : '';
-        const r = await fetch(`/api/build-publish/from-build${sep}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ bldId: v.id, version: flow.version }),
-        });
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(data.error || `创建失败（${r.status}）`);
-        target = data.run;
-      }
-      if (state.releaseFlow !== flow) return; // 弹窗已被关闭（防御；busy 中本不可关）
-      const q = `?project=${encodeURIComponent(project)}`;
-      const pr = await fetch(`/api/build-publish/run/${encodeURIComponent(target.id)}/precheck${q}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{}',
-      });
-      const pdata = await pr.json().catch(() => ({}));
-      if (!pr.ok) throw new Error(pdata.error || `预检失败（${pr.status}）`);
-      if (state.releaseFlow !== flow) return;
-      const precheck = pdata.run?.precheck || {};
-      flow.runId = target.id;
-      flow.checks = precheck.checks || [];
-      flow.fingerprint = precheck.fingerprint;
-      if (!precheck.ok) {
-        flow.phase = 'failed-check';
-        toast('✕ 检查未通过，未进入发布', true);
-      } else {
-        // REQ-20260929-002：检查通过后拉取发布计划（服务端步骤数据，现仅 1 条）供二次确认展示。
-        const lr = await fetch(`/api/build-publish/run/${encodeURIComponent(target.id)}/plan${q}`);
-        const ldata = await lr.json().catch(() => ({}));
-        if (!lr.ok) throw new Error(ldata.error || `发布计划读取失败（${lr.status}）`);
-        if (state.releaseFlow !== flow) return;
-        flow.planSteps = ldata.plan?.steps || [];
-        flow.phase = 'confirm';
-        toast('✓ 检查已全部通过，请二次确认');
-      }
-    } catch (e) {
-      flow.phase = 'failed-check';
-      flow.error = e.message;
-      toast(`✕ 发布检查失败：${e.message}`, true);
-    } finally {
-      flow.busy = false;
-      render();
-    }
+    return buildActions().doPublishCheck(...arguments);
   }
 
   // BUG-20260928-012 直线流程第三步：二次确认后执行（POST start，token = 预检指纹，服务端
   // 守卫与 BUG-20260928-005 正式发布确认落账口径不变）。执行期间无中间进度界面，仅「发布」
   // 按钮禁用显示「发布中…」；执行结束由 releasePoll 直接出结果面板。
   async function doPublishConfirm() {
-    if (blockPublished(findVersion(state.releaseFlow?.verId))) return;
-    const flow = state.releaseFlow;
-    if (!flow || flow.phase !== 'confirm' || flow.busy) return;
-    const v = findVersion(flow.verId);
-    if (!v) { state.releaseFlow = null; render(); return; }
-    const project = state.project;
-    flow.busy = true;
-    flow.error = null;
-    render();
-    try {
-      const q = `?project=${encodeURIComponent(project)}`;
-      const sr = await fetch(`/api/build-publish/run/${encodeURIComponent(flow.runId)}/start${q}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: flow.fingerprint }),
-      });
-      const sdata = await sr.json().catch(() => ({}));
-      if (!sr.ok) throw new Error(sdata.error || `发布启动失败（${sr.status}）`);
-      state.releaseFlow = null;
-      toast('✓ 发布已开始，执行结束后在本页显示结果');
-      if (state.selVerId !== v.id) selectVersion(v.id);
-      state.step = 'release';
-      render();
-      await ensureReleaseData(true); // 立即以 running 态驱动按钮（轮询随之自愈启动）
-      await refresh(); // 构建状态（已发布标签等）随发布进展更新
-    } catch (e) {
-      state.releaseFlow = null;
-      const relNow = relOf(v);
-      if (relNow && state.project === project) relNow.publishError = `发布中止：${e.message}`;
-      toast(`✕ 发布中止：${e.message}`, true);
-      render();
-    }
+    return buildActions().doPublishConfirm(...arguments);
   }
 
   function refreshReleasePane() {
-    return ensureReleaseData(true).finally(() => refresh());
+    return buildActions().refreshReleasePane(...arguments);
   }
 
   /* ---------- REQ-20260920-003 发布流程数据（publish-plan / docs / release）；
      REQ-20260921-008 文档编写页三段式流水线（总结 → 审查 → 提交） ---------- */
 
   function defaultPf(verId) {
-    return {
-      verId, seq: 0, phase: 'idle', error: null, plan: null,
-      busy: false, commitMsg: null, refreshing: false,
-      // AI 总结：start 后的提示词预览 { text }（复制到剪贴板交给 AI Agent 执行）
-      prompt: null,
-      // REQ-20260921-010 语言集输入：langsInput（输入中草稿，重渲染不丢字）、langsErr
-      //（行内校验 / 保存错误）、langsBusy（保存中禁用）
-      langsInput: null, langsErr: null, langsBusy: false,
-      // REQ-20260922-003 自定义文档：addDoc = 内联添加行 { open, input, err, busy, focus }
-      //（草稿重渲染不丢字）；docBusy = 移除请求进行中防重复触发
-      addDoc: null, docBusy: false,
-      // 审查对话框（BUG-20260925-006 起只读核对 + 通过审核，编辑一律走「② 二次编辑」弹窗）：
-      // { open, key（文档类型页签）, contents: { file: 文本 }, busy }
-      review: null,
-      // REQ-20260922-005 选择开源协议弹框：{ open, sel(选中 SPDX id), busy(写入中),
-      // loading(目录加载中), error(加载失败), list(协议目录，含标准文本) }
-      license: null,
-      // REQ-20260924-006 二次编辑弹窗（默认语言单语言）：edit = { open, file, mode:
-      // 'edit'|'preview', content(草稿), disk(最近已知磁盘内容，null=读取中/读取失败),
-      // busy(保存中), loadErr, pending(未保存保护挂起动作), savedNote, pendingFocus }
-      edit: null,
-      // REQ-20260924-006 AI 校对建议：chkFile（侧栏选中文件）、chkDecisions（决断会话态
-      //'runId|file|idx' → accepted/rejected/stale——BUG-20260925-002：从 plan.docsCheck.decisions
-      // 播种并逐条落库持久化，见 seedChkDecisions / persistChkDecision）、chkBusy（接受请求进行中）
-      chkFile: null, chkDecisions: null, chkBusy: null,
-      // BUG-20260925-001 滚动保留：chkAnchor（接受 / 拒绝后待锚定的条目 { runId, file, idx }，
-      // 决断渲染一次性消费；busy 中间渲染保留）、chkScrollReset（主动换文件后列表从顶部开始）
-      chkAnchor: null, chkScrollReset: false,
-      // REQ-20260926-002 文档合并步：dmBusy 执行中防重复触发（按钮「合并中…」）
-      dmBusy: false,
-      // BUG-20260925-004 关闭编辑界面后的后台静默同步失败信息（轻量横幅 + 重试入口的
-      // 数据；成功同步 / 常规强刷成功清空，窗格内容与 phase 不受失败影响）
-      syncErr: null,
-      // REQ-20260929-004 内测（App Store 目标六步形态）：betaBusy = 推送 / 完成 / 同步请求
-      //进行中防重复触发；betaConfirm = 「内测完成」二次确认弹窗开关；sfBusy = 上架自动化请求
-      //进行中。REQ-20260930-003：版本号 / What's New 输入控件移除（版本锁定版本计划、
-      //What's New 自动取 CHANGELOG），betaForm 表单草稿随之取消。
-      // REQ-20260930-002：betaFixConfirm = 签名能力「一键修复」二次确认弹窗开关（修复动作
-      //修改开发者账号，必须经用户显式确认）。
-      // REQ-20260930-004：betaRebuildConfirm = 「重新上传新构建」二次确认弹窗开关（出新构建
-      //号耗数分钟，防误触）。
-      betaBusy: false, betaConfirm: false, sfBusy: false, betaFixConfirm: false, betaRebuildConfirm: false,
-    };
+    return buildActions().defaultPf(...arguments);
   }
 
-  const pfOf = (v) => (state.pf && state.pf.verId === v.id ? state.pf : null);
+  const pfOf = (...args) => buildActions().pfOf(...args);
 
   // 拉取五步装配（GET publish-plan，只读；steps 门禁 / 文档四态与提交状态 / AI 总结进度 /
   // 官网提示词 / 影响分析 / 发布状态）。force 用于动作完成后的刷新（「刷新」按钮同此入口）；
   // 迟到响应按闭包身份 + seq 丢弃。
   async function ensurePublishPlan(force = false) {
-    const v = selVersion();
-    if (!v || !state.project) return;
-    let pf = pfOf(v);
-    if (!pf) { pf = defaultPf(v.id); state.pf = pf; }
-    if (!force && (pf.phase === 'loading' || (pf.phase === 'ready' && pf.plan))) return;
-    const seq = ++pf.seq;
-    pf.phase = 'loading';
-    pf.error = null;
-    render();
-    try {
-      const r = await fetch(`/api/build/publish-plan?project=${encodeURIComponent(state.project)}&id=${encodeURIComponent(v.id)}`);
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
-      if (state.pf !== pf || pf.seq !== seq) return;
-      pf.plan = data;
-      pf.phase = 'ready';
-      pf.syncErr = null; // BUG-20260925-004：常规加载成功即撤后台同步失败横幅
-      seedChkDecisions(pf); // BUG-20260925-002：决断从服务端账本重播种（刷新 / 切版本重进不丢）
-    } catch (e) {
-      if (state.pf !== pf || pf.seq !== seq) return;
-      pf.plan = null;
-      pf.phase = 'error';
-      pf.error = e.message;
-    }
-    render();
+    return buildActions().ensurePublishPlan(...arguments);
   }
 
   // BUG-20260925-004 关闭编辑界面（审查对话框 / ② 二次编辑弹窗）后的重渲染保持 #buildView
@@ -1866,95 +1159,20 @@ const ATBBuild = (() => {
   // - 失败：保留现有内容（plan / phase 不动，不进整页 error 态），pf.syncErr 轻量横幅 +
   //   重试入口；迟到响应按闭包身份 + seq 丢弃（与 ensurePublishPlan 同口径）。
   async function syncDocsPlanSilently() {
-    const v = selVersion();
-    if (!v || !state.project) return;
-    const pf = pfOf(v);
-    if (!pf) return;
-    if (pf.phase !== 'ready' || !pf.plan) { await ensurePublishPlan(true); return; }
-    const seq = ++pf.seq;
-    try {
-      const r = await fetch(`/api/build/publish-plan?project=${encodeURIComponent(state.project)}&id=${encodeURIComponent(v.id)}`);
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
-      if (state.pf !== pf || pf.seq !== seq) return;
-      if (JSON.stringify(pf.plan) === JSON.stringify(data)) {
-        if (pf.syncErr) { pf.syncErr = null; renderPreservingDocsScroll(); } // 仅撤失败横幅，内容不动
-        return;
-      }
-      pf.plan = data;
-      pf.syncErr = null;
-      seedChkDecisions(pf); // 数据替换后决断重播种（BUG-20260925-002 口径不回归）
-      renderPreservingDocsScroll();
-    } catch (e) {
-      if (state.pf !== pf || pf.seq !== seq) return;
-      pf.syncErr = e.message; // 轻量提示（renderDocsPane 横幅 + 重试），内容与 phase 保持
-      renderPreservingDocsScroll();
-    }
+    return buildActions().syncDocsPlanSilently(...arguments);
   }
 
   // REQ-20260921-008「刷新」：重新从磁盘读取全部文件内容与状态（外部 IDE 修改后取回最新）；
   // 加载期间按钮禁用 + 列表读取中反馈；失败走 pf.phase=error（副标题按钮保留 + 错误横幅 + 重试）
   async function refreshDocsPane() {
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf || pf.refreshing) return;
-    pf.refreshing = true;
-    render();
-    try {
-      await ensurePublishPlan(true);
-      if (pf.review?.open) await loadReviewPair(pf.review.key);
-      const n = (pf.plan?.docsFlow?.files || []).length || docFilesOf(pf.plan?.langs, pf.plan?.customDocs).length;
-      toast(`已刷新：${n} 个文件已同步为磁盘最新内容`);
-    } finally {
-      pf.refreshing = false;
-      if (state.pf === pf) render();
-    }
+    return buildActions().refreshDocsPane(...arguments);
   }
 
   // REQ-20260921-010「语言集」应用（回车 / 失焦确认）：客户端镜像校验先行（非法就地报错、
   // 不发请求、界面保持上次有效状态），合法则保存到版本记录并强制刷新五步装配——文件列表、
   // 门禁、审查对话框列、AI 总结提示词全部按新语言集联动。
   async function applyDocLangs(raw) {
-    if (blockPublished(selVersion())) return;
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf || pf.langsBusy || !state.project || pf.phase !== 'ready') return;
-    const cur = (pf.plan?.langs || DEFAULT_DOC_LANGS).join(',');
-    const r = validateLangSetInput(raw);
-    if (r.error) {
-      pf.langsErr = r.error; // 不应用非法值，界面保持上次有效状态
-      if (state.pf === pf) render();
-      toast(`✕ 语言集未应用：${r.error}`, true);
-      return;
-    }
-    pf.langsErr = null;
-    const next = r.langs.join(',');
-    if (next === cur) {
-      pf.langsInput = null;
-      if (state.pf === pf) render();
-      return;
-    }
-    pf.langsBusy = true;
-    render();
-    try {
-      const resp = await fetch(`/api/build/docs/langs?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id, langs: next }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data.error || `保存失败（${resp.status}）`);
-      pf.langsInput = null;
-      if (pf.review?.open) { pf.review.contents = {}; } // 语言集变化：对话框按新清单重建（只读预览，无编辑草稿）
-      await ensurePublishPlan(true);
-      if (pf.review?.open) await loadReviewPair(pf.review.key);
-      toast(`✓ 语言集已应用：${next}（文档清单 4 类 × ${r.langs.length} 语言 + LICENSE 单文件）`);
-    } catch (e) {
-      pf.langsErr = e.message; // 保存失败：保持上次有效语言集，可改后重试
-      toast(`✕ 语言集保存失败：${e.message}`, true);
-    } finally {
-      pf.langsBusy = false;
-      if (state.pf === pf) render();
-    }
+    return buildActions().applyDocLangs(...arguments);
   }
 
   // REQ-20260921-008「AI 总结」：启动一轮逐文件总结（独立锁）+ 复制提示词到剪贴板；
@@ -1963,22 +1181,13 @@ const ATBBuild = (() => {
   // 002 口径 B 下 LICENSE 不进 AI 总结，按「AI 总结」按钮时点拦截引导人工选择）——
   // 选中写入标准文本或暂不选择后再继续原启动；关闭（✕ / Esc / 遮罩）不启动。
   function startSummary() {
-    if (blockPublished(selVersion())) return;
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf || pf.busy || !state.project || pf.phase !== 'ready') return;
-    if (licenseGuardNeeded()) { openLicensePicker(); return; }
-    doStartSummary();
+    return buildActions().startSummary(...arguments);
   }
 
   // 弹框触发条件：当前版本文档清单里 LICENSE.md（单文件类，002 A1 口径）状态 = 未编写
   //（在盘（待审核 / 已审核）不弹框，用户改协议 = 审查对话框人工编辑，不走快捷入口）。
   function licenseGuardNeeded() {
-    const pf = state.pf;
-    if (!pf || pf.phase !== 'ready' || !pf.plan) return false;
-    const flowEval = normalizeFlowEval(pf.plan);
-    const lic = (flowEval.files || []).find((f) => f.single && !f.custom && f.file === 'LICENSE.md');
-    return !!lic && lic.state === 'unwritten';
+    return buildActions().licenseGuardNeeded(...arguments);
   }
 
   function openLicensePicker() {
@@ -1992,65 +1201,19 @@ const ATBBuild = (() => {
 
   // 协议目录拉取（弹框打开时一次；迟到响应按 pf 身份 + 弹框状态丢弃）
   async function loadDocLicenses() {
-    const pf = state.pf;
-    if (!pf?.license?.open || !state.project) return;
-    const stamp = ++pf.seq;
-    try {
-      const r = await fetch(`/api/build/doc-licenses?project=${encodeURIComponent(state.project)}`);
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
-      if (state.pf !== pf || !pf.license?.open || pf.seq !== stamp) return;
-      pf.license.list = Array.isArray(data.licenses) ? data.licenses : [];
-      pf.license.loading = false;
-      pf.license.error = null;
-    } catch (e) {
-      if (state.pf !== pf || !pf.license?.open) return;
-      pf.license.loading = false;
-      pf.license.error = e.message;
-    }
-    if (state.pf === pf) render();
+    return buildActions().loadDocLicenses(...arguments);
   }
 
   // 确认所选协议：以目录标准文本走既有 /api/build/docs/save 白名单通道写入 LICENSE.md
   //（002 口径：状态转「待审核」，人工在「审查」中通过审核；本单不新增写入口径）→
   // 关框后继续原 AI 总结启动。
   async function confirmLicensePick() {
-    if (blockPublished(selVersion())) return;
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    const lic = pf?.license;
-    if (!lic?.open || lic.busy || !state.project) return;
-    const entry = (lic.list || []).find((x) => x.id === lic.sel);
-    if (!entry || !entry.text) return;
-    lic.busy = true;
-    render();
-    try {
-      const r = await fetch(`/api/build/docs/save?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id, file: 'LICENSE.md', content: entry.text }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `保存失败（${r.status}）`);
-      if (data.docsFlow) pf.plan = { ...(pf.plan || {}), docsFlow: data.docsFlow };
-      pf.license = null;
-      toast(`✓ LICENSE.md 已写入（${entry.name} 标准文本）：转为「待审核」，请在「审查」中人工确认`);
-      await doStartSummary();
-    } catch (e) {
-      toast(`✕ 写入 LICENSE.md 失败：${e.message}（弹框保留，可重试或暂不选择）`, true);
-    } finally {
-      if (pf.license) lic.busy = false;
-      if (state.pf === pf) render();
-    }
+    return buildActions().confirmLicensePick(...arguments);
   }
 
   // 暂不选择：不写盘，关框后照常启动 AI 总结（LICENSE 本不在总结范围，不冲突）。
   function skipLicensePick() {
-    if (blockPublished(selVersion())) return;
-    const pf = state.pf;
-    if (!pf?.license || pf.license.busy) return;
-    pf.license = null;
-    render();
-    doStartSummary();
+    return buildActions().skipLicensePick(...arguments);
   }
 
   // ✕ / Esc / 遮罩关闭：不写盘也不启动（再点「AI 总结」可重来）。
@@ -2062,84 +1225,14 @@ const ATBBuild = (() => {
   }
 
   async function doStartSummary() {
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf || pf.busy || !state.project || pf.phase !== 'ready') return;
-    pf.busy = true;
-    render();
-    try {
-      const r = await fetch(`/api/build/docs-summary/start?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `启动失败（${r.status}）`);
-      pf.prompt = { text: data.prompt };
-      pf.plan = { ...(pf.plan || {}), summary: data.run };
-      const ok = await copyText(data.prompt);
-      if (ok) toast('✓ AI 总结提示词已复制：交给 AI Agent 逐文件执行，进度在本页与任务模块自动刷新');
-      else toast('提示词已生成但复制失败：请在下方提示词文本框中全选（⌘A）并手动复制', true);
-      render();
-    } catch (e) {
-      toast(`✕ AI 总结启动失败：${e.message}`, true);
-    } finally {
-      pf.busy = false;
-      if (state.pf === pf) render();
-    }
+    return buildActions().doStartSummary(...arguments);
   }
 
   // REQ-20260921-012「AI 翻译」：启动一轮逐文件翻译（独立锁 translate.lock）+ 复制提示词到
   // 剪贴板；默认语言 4/4 已审核前服务端 400 明确提示（提示词仍可从预览复制）；启动前服务端
   // 已做基准变更检测——响应带 baselineShift 时提示「基准已更新，按最新基准翻译」。
   async function startTranslation() {
-    if (blockPublished(selVersion())) return;
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf || pf.busy || !state.project || pf.phase !== 'ready') return;
-    // REQ-20260924-006 ④ 步门禁：最新校对轮未处理的建议先逐条接受 / 拒绝（阻止误以为
-    // 校对结束；翻译基准取处理完建议并保存后的最新默认语言文档）。旧提取口径兼容：typeof
-    // 守卫使 vm 中未提取 chkPendingCount 的既有单测按 0 处理。
-    const pendingChk = typeof chkPendingCount === 'function' ? chkPendingCount(pf.plan, pf.chkDecisions) : 0;
-    if (pendingChk > 0) {
-      toast(`AI 翻译未解锁：尚有 ${pendingChk} 条校对建议未处理（逐条接受或拒绝后解锁，见右侧校对建议栏）`, true);
-      return;
-    }
-    // aria-disabled 按钮（HTML disabled 不派发 click）：点击给真实缺口反馈
-    const flowEval = normalizeFlowEval(pf.plan || {});
-    if (flowEval.canTranslate !== true) {
-      const gap = (flowEval.translateMissing || []).map((m) => `${m.file}（${DOCS_FLOW_LABEL[m.state] || m.state}）`).join('、');
-      // REQ-20260924-006 单语言版本：默认语言全审且无剩余语言 → 无翻译目标，明确可跳过
-      if (!gap && !(flowEval.restFiles || []).length) {
-        toast('语言集只有一个语言：无翻译目标，可跳过翻译（直接进行提交）');
-        return;
-      }
-      toast(`AI 翻译未解锁：默认语言尚缺 ${(flowEval.translateMissing || []).length} 个文件审核（${gap || '无文件'}）`, true);
-      return;
-    }
-    pf.busy = true;
-    render();
-    try {
-      const r = await fetch(`/api/build/docs-translate/start?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `启动失败（${r.status}）`);
-      pf.translatePrompt = { text: data.prompt };
-      pf.plan = { ...(pf.plan || {}), translate: data.run };
-      const ok = await copyText(data.prompt);
-      if (ok) toast('✓ AI 翻译提示词已复制：交给 AI Agent 以已审核默认语言文档为基准逐文件翻译，进度在本页与任务模块自动刷新');
-      else toast('提示词已生成但复制失败：请在下方提示词文本框中全选（⌘A）并手动复制', true);
-      if (data.baselineShift && data.baselineShift.length) {
-        toast(`基准已更新：${data.baselineShift.length} 个翻译文档将按最新基准重新翻译`, true);
-      }
-      render();
-    } catch (e) {
-      toast(`✕ AI 翻译启动失败：${e.message}`, true);
-    } finally {
-      pf.busy = false;
-      if (state.pf === pf) render();
-    }
+    return buildActions().startTranslation(...arguments);
   }
 
   // 「AI 校对」：启动默认语言文档核查（提示词覆盖链接有效性 / 错别字 / 语法与行文规范）；
@@ -2147,30 +1240,7 @@ const ATBBuild = (() => {
   // 右侧建议栏）。REQ-20260924-006：③ 步入口直接可用；BUG-20260926-002：整体审查阶段与
   // 完结对核对话框去除后，本入口与右侧建议栏是校对结果的唯一呈现位。
   async function startProofread() {
-    if (blockPublished(selVersion())) return;
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf || pf.phase !== 'ready' || pf.proofBusy || !state.project) return;
-    pf.proofBusy = true;
-    render();
-    try {
-      const r = await fetch(`/api/build/docs-proofread/start?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `启动失败（${r.status}）`);
-      pf.plan = { ...(pf.plan || {}), docsCheck: data.run };
-      seedChkDecisions(pf); // BUG-20260925-002：新 run 决断从空账本播种（旧 run 决断不带入）
-      const ok = await copyText(data.prompt);
-      if (ok) toast('✓ AI 校对提示词已复制：交给 AI Agent 逐文件核查默认语言文档（错别字与行文规范），结果自动回执');
-      else toast('提示词已生成但复制失败：请在下方提示词文本框中全选（⌘A）并手动复制', true);
-    } catch (e) {
-      toast(`✕ AI 校对启动失败：${e.message}`, true);
-    } finally {
-      pf.proofBusy = false;
-      if (state.pf === pf) render();
-    }
+    return buildActions().startProofread(...arguments);
   }
 
   /* ---------- REQ-20260922-003 自定义文档：添加 / 移除（清单随版本记录持久化） ---------- */
@@ -2198,39 +1268,7 @@ const ATBBuild = (() => {
   // 持久化；成功后强制刷新五步装配——文件列表（每个语言页签各一行）、表头与页签计数、
   // 门禁条、AI 总结 / AI 翻译提示词预览全部按新清单联动（其余语言文件由「AI 翻译」产出）。
   async function submitAddDoc() {
-    if (blockPublished(selVersion())) return;
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf?.addDoc?.open || pf.addDoc.busy || !state.project || pf.phase !== 'ready') return;
-    const existing = pf.plan?.customDocs || [];
-    // BUG-20260922-002：语言集参与展开重名比对（与服务端同口径）
-    const r = validateCustomDocName(pf.addDoc.input, existing, pf.plan?.langs);
-    if (r.error) {
-      pf.addDoc.err = r.error; // 行内报错，不应用非法值
-      if (state.pf === pf) render();
-      toast(`✕ 添加失败：${r.error}`, true);
-      return;
-    }
-    pf.addDoc.err = null;
-    pf.addDoc.busy = true;
-    render();
-    try {
-      const resp = await fetch(`/api/build/docs/custom?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id, op: 'add', name: pf.addDoc.input }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data.error || `添加失败（${resp.status}）`);
-      pf.addDoc = null;
-      await ensurePublishPlan(true);
-      const langCount = (data.docsFlow?.files || []).filter((f) => f.custom).length
-        || (pf.plan?.langs || DEFAULT_DOC_LANGS).length;
-      toast(`✓ 已添加 ${r.key}.md（随语言集自动展开 ${langCount} 个语言文件，其余语言由「AI 翻译」产出）`);
-    } catch (e) {
-      if (pf.addDoc) { pf.addDoc.busy = false; pf.addDoc.err = e.message; }
-      toast(`✕ 添加失败：${e.message}`, true);
-      if (state.pf === pf) render();
-    }
+    return buildActions().submitAddDoc(...arguments);
   }
 
   // 移除自定义文档（BUG-20260922-002 起整份移除）：AI 总结运行中禁用（按钮 disabled +
@@ -2238,36 +1276,7 @@ const ATBBuild = (() => {
   // 「移除」都按整份 KEY 生效——服务端同步删除该 KEY 全部语言文件（removedFiles 回传提示）
   // 并清理审核留痕，成功后联动刷新（清单 / 计数 / 提示词 / 门禁）。
   async function removeCustomDocFile(file) {
-    if (blockPublished(selVersion())) return;
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf || pf.phase !== 'ready' || !state.project || pf.docBusy) return;
-    if (pf.plan?.summary?.phase === 'running') {
-      toast('✕ AI 总结运行中，暂不可移除自定义文档', true);
-      return;
-    }
-    const key = customDocKeyOfFile(pf.plan, file); // 展开文件名（KEY_<lang>.md）→ 整份 KEY
-    if (!key) {
-      toast(`✕ 移除失败：${file} 不是自定义文档文件`, true);
-      return;
-    }
-    pf.docBusy = true;
-    render();
-    try {
-      const resp = await fetch(`/api/build/docs/custom?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id, op: 'remove', key }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data.error || `移除失败（${resp.status}）`);
-      await ensurePublishPlan(true);
-      toast(`已移除自定义文档 ${key}（已删除 ${(data.removedFiles || []).length} 个磁盘文件）`);
-    } catch (e) {
-      toast(`✕ 移除失败：${e.message}`, true);
-    } finally {
-      pf.docBusy = false;
-      if (state.pf === pf) render();
-    }
+    return buildActions().removeCustomDocFile(...arguments);
   }
 
   /* ---------- REQ-20260921-008 审查对话框（中英双栏同步滚动；010 起 N 栏） ---------- */
@@ -2311,24 +1320,7 @@ const ATBBuild = (() => {
   // 读取某类型页签的全语言文件（GET docs；content null 显示读取中）；REQ-20260921-010 起
   // 列随语言集动态（原中英双栏泛化为 N 栏）
   async function loadReviewPair(key) {
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf?.review?.open || !state.project) return;
-    const pair = docFilesOf(pf.plan?.langs, pf.plan?.customDocs).filter((f) => f.key === key);
-    const stamp = ++pf.seq;
-    await Promise.all(pair.map(async (f) => {
-      try {
-        const r = await fetch(`/api/build/docs?project=${encodeURIComponent(state.project)}&id=${encodeURIComponent(v.id)}&file=${encodeURIComponent(f.file)}`);
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
-        if (state.pf !== pf || pf.seq !== stamp || !pf.review?.open || pf.review.key !== key) return;
-        pf.review.contents[f.file] = data.content == null ? '' : data.content;
-      } catch (e) {
-        toast(`✕ ${f.file} 读取失败：${e.message}`, true);
-        if (state.pf === pf && pf.review?.open) pf.review.contents[f.file] = '';
-      }
-    }));
-    if (state.pf === pf && pf.review?.open && pf.review.key === key) render();
+    return buildActions().loadReviewPair(...arguments);
   }
 
   // 「通过审核」：直接以磁盘内容为审核基准记录（BUG-20260925-006：对话框内已无编辑草稿，
@@ -2336,29 +1328,7 @@ const ATBBuild = (() => {
   // 改动保存后回退待审核再重新通过审核）；此后内容再变自动回退待审核（服务端每次求值读盘
   // 比对，口径不变）。
   async function approveReviewFile(file) {
-    if (blockPublished(selVersion())) return;
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf?.review?.open || pf.review.busy || !state.project) return;
-    pf.review.busy = true;
-    render();
-    try {
-      const r = await fetch(`/api/build/docs/review?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id, file }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `审核失败（${r.status}）`);
-      if (data.docsFlow) pf.plan = { ...(pf.plan || {}), docsFlow: data.docsFlow };
-      const n = data.docsFlow?.reviewedCount ?? 0;
-      const total = data.docsFlow?.files?.length || docFilesOf(pf.plan?.langs, pf.plan?.customDocs).length;
-      toast(`✓ ${file} 已通过审核（${n}/${total}）`);
-    } catch (e) {
-      toast(`✕ 审核失败：${e.message}`, true);
-    } finally {
-      if (pf.review) pf.review.busy = false;
-      if (state.pf === pf) render();
-    }
+    return buildActions().approveReviewFile(...arguments);
   }
 
   // 双栏同步滚动：各栏同步内容区——按 scrollHeight 比例跟随，
@@ -2394,47 +1364,7 @@ const ATBBuild = (() => {
   /* ---------- REQ-20260921-008 提交（八文件全已审核门禁 + dev 前置） ---------- */
 
   async function commitDocs() {
-    if (blockPublished(selVersion())) return;
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf || pf.busy || !state.project || pf.phase !== 'ready') return;
-    // aria-disabled 按钮（HTML disabled 不派发 click）：点击给真实缺口反馈
-    const flowEval = normalizeFlowEval(pf.plan || {});
-    if (pf.plan?.docs?.overall === 'committed' && pf.plan?.docs?.commitHash) {
-      toast(`已提交到本地 dev 分支（${short(pf.plan.docs.commitHash)}）：满足「合并入 main」前置`);
-      return;
-    }
-    if (flowEval.canCommit !== true) {
-      const missing = flowEval.missing || [];
-      if (missing.length) {
-        toast(`尚不可提交：还需 ${missing.length} 个文件通过审查（${missing.map((m) => `${m.file}（${DOCS_FLOW_LABEL[m.state] || m.state}）`).join('、')}）`, true);
-      } else if ((flowEval.baselineShift || []).length) {
-        toast(`尚不可提交：默认语言文档已更新（基准变更），${flowEval.baselineShift.length} 个翻译文档需重新 AI 翻译并审核`, true);
-      }
-      return;
-    }
-    pf.busy = true;
-    pf.commitMsg = null;
-    render();
-    try {
-      const r = await fetch(`/api/build/docs/commit?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `提交失败（${r.status}）`);
-      pf.commitMsg = data.noop
-        ? '文档没有变化，未制造空提交'
-        : `已提交到本地 dev 分支（${String(data.commitHash || '').slice(0, 12)}；范围：${(data.files || []).join('、')}）`;
-      toast(data.noop ? '文档无变化，未空提交' : `✓ 文档已提交到本地 dev 分支（${String(data.commitHash || '').slice(0, 8)}）`);
-      await Promise.all([ensurePublishPlan(true), refresh()]);
-    } catch (e) {
-      pf.commitMsg = `提交失败：${e.message}（内容已保留，可重试）`;
-      toast(`✕ 文档提交失败：${e.message}`, true);
-    } finally {
-      pf.busy = false;
-      if (state.pf === pf) render();
-    }
+    return buildActions().commitDocs(...arguments);
   }
 
   /* ---------- REQ-20260921-008 AI 总结进度轮询（docs 步驻留期间 15s 一轮；离开即停） ---------- */
@@ -2442,42 +1372,17 @@ const ATBBuild = (() => {
   const SUMMARY_POLL_MS = 15_000;
 
   function stopSummaryTimer() {
-    if (state.summaryTimer) { clearInterval(state.summaryTimer); state.summaryTimer = null; }
+    return buildActions().stopSummaryTimer(...arguments);
   }
 
   function startSummaryTimer() {
-    stopSummaryTimer();
-    if (typeof setInterval !== 'function') return; // 测试沙箱无定时器：跳过（浏览器正常轮询）
-    state.summaryTimer = setInterval(() => { summaryPoll(); }, SUMMARY_POLL_MS);
+    return buildActions().startSummaryTimer(...arguments);
   }
 
   // 轻量轮询：只取当前版本 AI 总结 / AI 翻译 run + 阶段求值（不动 git 分析），驱动列表 /
   // 按钮进度 / 阶段门禁 / 基准变更刷新（REQ-20260921-012：响应带 translate，单次轮询同吸两 run）
   async function summaryPoll() {
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf || !state.project || state.step !== 'docs' || pf.phase !== 'ready') return;
-    try {
-      const r = await fetch(`/api/build/docs-summary/current?project=${encodeURIComponent(state.project)}&id=${encodeURIComponent(v.id)}`);
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) return; // 轮询失败静默（下一轮重试；显式动作另有 toast）
-      if (state.pf !== pf || state.step !== 'docs') return;
-      const prev = pf.plan?.summary || null;
-      const prevTr = pf.plan?.translate || null;
-      const prevChk = pf.plan?.docsCheck || null;
-      const next = data.run || null;
-      const nextTr = data.translate || null;
-      const nextChk = data.docsCheck || null;
-      const changed = JSON.stringify(prev) !== JSON.stringify(next)
-        || JSON.stringify(prevTr) !== JSON.stringify(nextTr)
-        || JSON.stringify(prevChk) !== JSON.stringify(nextChk)
-        || JSON.stringify(pf.plan?.docsFlow || null) !== JSON.stringify(data.docsFlow || null);
-      if (!changed) return;
-      // REQ-20260924-001：docsCheck（AI 校对 run）随单次轮询同吸——校对建议栏结果自动刷新
-      pf.plan = { ...(pf.plan || {}), summary: next, translate: nextTr, ...(data.docsFlow ? { docsFlow: data.docsFlow } : {}), docsCheck: nextChk };
-      seedChkDecisions(pf); // BUG-20260925-002：docsCheck 替换后决断重播种（服务端账本 + 本会话同 run 覆盖）
-      render();
-    } catch { /* 轮询网络异常静默 */ }
+    return buildActions().summaryPoll(...arguments);
   }
 
   // REQ-20260920-003 五步导航切换：步进 / 回退均为浏览位置，数据按需拉取；进入「正式发布」
@@ -2485,20 +1390,7 @@ const ATBBuild = (() => {
   // REQ-20260929-004：合法步键含 beta（内测，App Store 目标六步形态）；进入内测步按需拉取
   // plan 并启动内测轮询（推送 / 等待处理期间 5 秒一轮），离开即停。
   function setStep(step) {
-    const s = STEP_KEYS_ALL.includes(step) ? step : 'plan';
-    // REQ-20260921-014：切换步骤丢弃概况页签未保存编辑（同一步骤重复点击不丢草稿）
-    if (s !== state.step) state.planEdit = null;
-    state.step = s;
-    stopSummaryTimer();
-    stopReleasePoll(); // BUG-20260928-012：离开发布步停止执行轮询（返回由 render 自愈重启）
-    stopBetaPoll(); // REQ-20260929-004：离开内测步停止内测轮询
-    render();
-    if (s === 'docs' || s === 'merge' || s === 'docmerge' || s === 'beta' || s === 'release') ensurePublishPlan();
-    if (s === 'docs') startSummaryTimer();
-    if (s === 'beta') ensureBetaPoll();
-    if (s === 'release') {
-      ensureReleaseData(); // BUG-20260928-012：发布数据就绪后自愈执行轮询（含恢复场景）
-    }
+    return buildActions().setStep(...arguments);
   }
 
   // 「查看发布记录」程序化激活入口：选中所在卡片版本并进入「发布」步（不跳隐藏模块）
@@ -2629,20 +1521,14 @@ const ATBBuild = (() => {
   // 内测阶段进度行（构建 → 上传 → ASC 处理 → 内测）：已完成段打 ✓、当前段高亮。
   const BETA_STAGES = [['build', '构建'], ['upload', '上传'], ['wait', 'ASC 处理'], ['test', '内测']];
   function betaStageIndexOf(beta) {
-    if (!beta) return -1;
-    if (beta.status === 'testing' || beta.status === 'done') return 3;
-    if (beta.status === 'processing') return 2;
-    if (beta.status === 'pushing') return beta.stage === 'upload' ? 1 : 0;
-    return -1;
+    return buildActions().betaStageIndexOf(...arguments);
   }
 
   // REQ-20260930-004 新构建号预览（确认弹窗展示用）：与服务端 beta-flow.nextBuildNoOf 同
   // 口径（时间戳秒，与当前构建号相同则 +1）；实际构建号以推送执行时自动生成为准（必不同
   // 于当前构建号）。
   function previewNextBuild(cur) {
-    let n = String(Math.floor(Date.now() / 1000));
-    if (String(cur || '') === n) n = String(Number(n) + 1);
-    return n;
+    return buildActions().previewNextBuild(...arguments);
   }
 
   // 发布页上架区域卡片（仅目标为 App Store 时出现）：上架状态徽标（未上架 / 配置中 /
@@ -2886,29 +1772,7 @@ const ATBBuild = (() => {
   // REQ-20260930-003：只发 id——版本号服务端强制取版本计划值（界面只读展示），What's New
   // 由构建处理完成后自动取 CHANGELOG 同步（无需表单输入）。
   async function doBetaPush() {
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (blockPublished(v) || !pf || pf.betaBusy || !state.project || pf.phase !== 'ready') return;
-    const plan = pf.plan || {};
-    if (plan.releaseTarget !== 'app-store') { toast('✕ 上架目标为「不涉及」，无需内测', true); return; }
-    pf.betaBusy = true;
-    render();
-    try {
-      const r = await fetch(`/api/build/version/beta/push?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `启动失败（${r.status}）`);
-      toast('✓ 内测推送已开始：阶段进度在本页轮询展示');
-      await ensurePublishPlan(true);
-      ensureBetaPoll();
-    } catch (e) {
-      toast(`✕ 内测推送启动失败：${e.message}`, true);
-    } finally {
-      pf.betaBusy = false;
-      if (state.pf === pf) render();
-    }
+    return buildActions().doBetaPush(...arguments);
   }
 
   // BUG-20260930-008：手动同步 / 重试 What's New 到 ASC 的前端动作随界面按钮删除；
@@ -2917,198 +1781,57 @@ const ATBBuild = (() => {
   // 已删旧入口完全不同）——经 /beta/info 复用服务端 CHANGELOG 驱动同步（版本号服务端锁定
   // 版本计划），按 infoSync 终态如实反馈（synced / missing / failed），完成后刷新 publish-plan。
   async function doBetaWnSync() {
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (blockPublished(v) || !pf || pf.betaBusy || !state.project) return;
-    pf.betaBusy = true;
-    render();
-    try {
-      const r = await fetch(`/api/build/version/beta/info?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `重试失败（${r.status}）`);
-      const st = data.beta?.infoSync?.state;
-      const err = data.beta?.infoSync?.error || '';
-      if (st === 'synced') {
-        toast(`✓ What's New 已重新写入 ASC（内容取自 CHANGELOG 当前版本小节）`);
-      } else if (st === 'missing') {
-        toast(`△ What's New 未写入：${err}`, true);
-      } else {
-        toast(`✕ What's New 重试未成功：${err || '未知原因'}（可稍后重试）`, true);
-      }
-      await ensurePublishPlan(true);
-    } catch (e) {
-      toast(`✕ What's New 重试请求失败：${e.message}`, true);
-    } finally {
-      pf.betaBusy = false;
-      if (state.pf === pf) render();
-    }
+    return buildActions().doBetaWnSync(...arguments);
   }
 
   // 「内测完成」：二次确认后落账（服务端仅 testing 可完成；完成后按钮转完成态不可重复提交）。
   async function doBetaComplete() {
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (blockPublished(v) || !pf || pf.betaBusy || !state.project) return;
-    pf.betaConfirm = true;
-    render();
+    return buildActions().doBetaComplete(...arguments);
   }
 
   async function submitBetaComplete() {
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf || !pf.betaConfirm || pf.betaBusy || !state.project) return;
-    pf.betaBusy = true;
-    render();
-    try {
-      const r = await fetch(`/api/build/version/beta/complete?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `完成失败（${r.status}）`);
-      pf.betaConfirm = false;
-      toast('✓ 内测任务已完成：完成时点已记录，「发布」步已解锁');
-      await ensurePublishPlan(true);
-    } catch (e) {
-      toast(`✕ 内测完成失败：${e.message}`, true);
-    } finally {
-      pf.betaBusy = false;
-      if (state.pf === pf) render();
-    }
+    return buildActions().submitBetaComplete(...arguments);
   }
 
   // REQ-20260930-004 重新上传新构建（testing / failed 双入口共用）：打开二次确认弹窗；确认后
   // 只发 id——版本号服务端强制取版本计划值、构建号自动生成（必异于当前），进度经轮询展示。
   function doBetaRebuild() {
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (blockPublished(v) || !pf || pf.betaBusy || !state.project) return;
-    pf.betaRebuildConfirm = true;
-    render();
+    return buildActions().doBetaRebuild(...arguments);
   }
 
   async function submitBetaRebuild() {
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf || !pf.betaRebuildConfirm || pf.betaBusy || !state.project) return;
-    pf.betaBusy = true;
-    render();
-    try {
-      const r = await fetch(`/api/build/version/beta/rebuild?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `启动失败（${r.status}）`);
-      pf.betaRebuildConfirm = false;
-      toast('✓ 重新上传已开始：将生成新构建号，阶段进度在本页轮询展示');
-      await ensurePublishPlan(true);
-      ensureBetaPoll();
-    } catch (e) {
-      toast(`✕ 重新上传启动失败：${e.message}`, true);
-    } finally {
-      pf.betaBusy = false;
-      if (state.pf === pf) render();
-    }
+    return buildActions().submitBetaRebuild(...arguments);
   }
 
   // REQ-20260930-002 签名能力一键修复：打开二次确认弹窗（防误触）；确认后提交
   //（confirm: true 由弹窗带出——服务端与流程函数双重校验，无确认不发生账号变更）。
   function doBetaFixCap() {
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (blockPublished(v) || !pf || pf.betaBusy || !state.project) return;
-    pf.betaFixConfirm = true;
-    render();
+    return buildActions().doBetaFixCap(...arguments);
   }
 
   async function submitBetaFixCap() {
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf || !pf.betaFixConfirm || pf.betaBusy || !state.project) return;
-    pf.betaBusy = true;
-    render();
-    try {
-      const r = await fetch(`/api/build/version/beta/fix-capabilities?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id, confirm: true }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `修复失败（${r.status}）`);
-      pf.betaFixConfirm = false;
-      toast(`✓ 一键修复完成：${data.fix?.note || '已执行'}`);
-      await ensurePublishPlan(true);
-      ensureBetaPoll(); // 修复通过自动续跑推送时轮询进度
-    } catch (e) {
-      toast(`✕ 一键修复失败：${e.message}`, true);
-    } finally {
-      pf.betaBusy = false;
-      if (state.pf === pf) render();
-    }
+    return buildActions().submitBetaFixCap(...arguments);
   }
 
   // 自动配置上架（含「重试失败项」——服务端只执行未完成项）。
   async function doStorefrontRun() {
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (blockPublished(v) || !pf || pf.sfBusy || !state.project || pf.phase !== 'ready') return;
-    const plan = pf.plan || {};
-    if (plan.releaseTarget !== 'app-store') { toast('✕ 上架目标为「不涉及」，无需自动配置上架', true); return; }
-    pf.sfBusy = true;
-    render();
-    try {
-      const r = await fetch(`/api/build/version/storefront/run?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `执行失败（${r.status}）`);
-      const sf = data.storefront || {};
-      const failed = (sf.items || []).filter((x) => x.state === 'failed').length;
-      toast(failed ? `△ 上架自动化完成：${failed} 项失败（可「重试失败项」）` : '✓ 上架自动化配置完成', !!failed);
-      await ensurePublishPlan(true);
-    } catch (e) {
-      toast(`✕ 上架自动化执行失败：${e.message}`, true);
-    } finally {
-      pf.sfBusy = false;
-      if (state.pf === pf) render();
-    }
+    return buildActions().doStorefrontRun(...arguments);
   }
 
   // 内测 / 上架轮询：推送中 / 等待处理 / 同步中 / 上架配置中每 5 秒静默刷新 publish-plan
   //（不置 loading，直达状态落定）；离开发布相关步 / 切版本即停，返回由 render 自愈重启。
   const BETA_POLL_MS = 5000;
   function stopBetaPoll() {
-    if (state.betaPollTimer) { clearInterval(state.betaPollTimer); state.betaPollTimer = null; }
+    return buildActions().stopBetaPoll(...arguments);
   }
   function betaPollActive(plan) {
-    return !!plan && (['pushing', 'processing'].includes(plan.beta?.status)
-      || plan.beta?.infoSync?.state === 'syncing'
-      || plan.storefront?.status === 'running');
+    return buildActions().betaPollActive(...arguments);
   }
   function ensureBetaPoll() {
-    if (state.betaPollTimer || typeof setInterval !== 'function') return; // 测试沙箱无定时器：跳过
-    if (state.step !== 'beta' && state.step !== 'release') return;
-    const pf = state.pf;
-    if (!pf || pf.phase !== 'ready' || !betaPollActive(pf.plan)) return;
-    state.betaPollTimer = setInterval(() => { betaPollTick(); }, BETA_POLL_MS);
+    return buildActions().ensureBetaPoll(...arguments);
   }
   async function betaPollTick() {
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf || !state.project || (state.step !== 'beta' && state.step !== 'release')) { stopBetaPoll(); return; }
-    try {
-      const r = await fetch(`/api/build/publish-plan?project=${encodeURIComponent(state.project)}&id=${encodeURIComponent(v.id)}`);
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) return; // 单轮失败静默，下轮再试
-      if (state.pf !== pf) { stopBetaPoll(); return; }
-      pf.plan = data;
-      if (!betaPollActive(data)) stopBetaPoll();
-      render();
-    } catch { /* 网络异常下轮再试 */ }
+    return buildActions().betaPollTick(...arguments);
   }
 
   /* ---------- 分支浏览与同步 ---------- */
@@ -3117,37 +1840,7 @@ const ATBBuild = (() => {
   // 逐分支收集结果）。fetch 失败整体报错（口径不变）；推送结果不静默：部分失败时错误 toast
   // 列明失败分支与首个原因（可重试），成功 toast 汇总两步；lastSync 供远端空态细分。
   async function doSync() {
-    if (state.syncBusy) return;
-    state.syncBusy = true;
-    render();
-    try {
-      const r = await post('/sync', {});
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `同步失败（${r.status}）`);
-      const pushed = data.pushed || [];
-      const failed = data.failed || [];
-      state.remoteSynced = true; // fetch 成功（BUG-20260914-006：空态区分依据；细分见 lastSync）
-      state.lastSync = { pushed, failed, skipped: data.skipped || [], remote: data.remote || 'origin' };
-      // BUG-20260914-017：main 被跳过必须在结果反馈中明示（不静默）——直接用服务端 skipped
-      // 数据判断，本地无 main（skipped 不含 main）时不误报。
-      const mainNote = state.lastSync.skipped.includes('main') ? '；main 已跳过，请通过发布流程推送' : '';
-      if (failed.length) {
-        toast(`✕ 同步完成但部分推送失败：${failed.map((f) => f.branch).join('、')}（${failed[0].error || '未知原因'}）${mainNote}`, true);
-      } else if (pushed.length) {
-        toast(`✓ 已同步远端：fetch 完成，已推送 ${pushed.map((p) => p.branch).join('、')} → ${state.lastSync.remote}${mainNote}`);
-      } else if (mainNote) {
-        toast('✓ 已同步远端：fetch 完成，没有可推送的开发分支；main 必须通过发布流程推送');
-      } else {
-        toast('✓ 已同步远端：fetch 完成，无可推送的开发分支');
-      }
-      await loadBranches();
-      if (state.logBranch) await selectBranch(state.logBranch);
-    } catch (e) {
-      toast(`✕ 同步远端失败：${e.message}`);
-    } finally {
-      state.syncBusy = false;
-      render();
-    }
+    return buildActions().doSync(...arguments);
   }
 
   function openPushConfirm(branch) {
@@ -3157,45 +1850,21 @@ const ATBBuild = (() => {
   }
 
   async function doPush() {
-    const p = state.pushConfirm;
-    if (!p || state.pushBusy) return;
-    state.pushConfirm = null;
-    state.pushBusy = true;
-    render();
-    try {
-      const remote = $('.bld-push-remote', $('#buildView'))?.value || 'origin';
-      const r = await post('/push', { remote, branch: p.branch });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `推送失败（${r.status}）`);
-      toast(`✓ 已推送 ${p.branch} → ${data.remoteBranch || remote}${data.setUpstream ? '（已建立上游跟踪）' : ''}`);
-      await loadBranches();
-    } catch (e) {
-      toast(`✕ 推送失败：${e.message}`);
-    } finally {
-      state.pushBusy = false;
-      render();
-    }
+    return buildActions().doPush(...arguments);
   }
 
   /* ---------- 搜索 / 快照 ---------- */
 
   function filteredVersions() {
-    const q = state.query.trim().toLowerCase();
-    const versions = state.data?.versions || [];
-    if (!q) return versions;
-    return versions.filter((v) => `${v.id} ${v.name} ${(v.items || []).map((x) => x.itemId).join(' ')}`.toLowerCase().includes(q));
+    return buildActions().filteredVersions(...arguments);
   }
 
   function setQuery(q) {
-    state.query = String(q || '');
-    render();
+    return buildActions().setQuery(...arguments);
   }
 
   function searchStats() {
-    const q = state.query.trim().toLowerCase();
-    const all = state.data?.versions || [];
-    if (!q) return null;
-    return { matched: filteredVersions().length, total: all.length };
+    return buildActions().searchStats(...arguments);
   }
 
   function snapshot() {
@@ -3249,7 +1918,7 @@ const ATBBuild = (() => {
   // 与发布门禁（docsMerge 落账前推送被拦）口径一致。列表卡片 / 详情标题 / 删除确认弹窗
   // 三处状态标签共用本纯函数；状态机与门禁不变（只收敛显示）。
   const MERGE_PARTIAL_LABEL = '代码已并入 · 文档与翻译未合并';
-  const docsMergedOf = (v) => !!(v && v.docsMerge && v.docsMerge.commitHash);
+  const docsMergedOf = (...args) => buildActions().docsMergedOf(...args);
   function statusChipFor(v) {
     if (v?.release?.published) return publishedChip(v);
     if (v && v.status === 'merged' && !docsMergedOf(v)) {
@@ -3261,18 +1930,14 @@ const ATBBuild = (() => {
   // 卡片 meta 行「阶段」与状态标签同口径（BUG-20260928-001）：merged 且 docsMerge 无落账
   // 显示中间态文案（不再提前显示「正式发布」）；docsMerge 落账后维持既有「正式发布」。
   function stageOf(v) {
-    const s = v && v.status;
-    if (s === 'merged') return docsMergedOf(v) ? '正式发布' : MERGE_PARTIAL_LABEL;
-    if (s === 'merging') return '合并中';
-    if (s === 'failed') return '失败（可重试）';
-    return '计划中';
+    return buildActions().stageOf(...arguments);
   }
 
   // BUG-20260928-005：锁定基准 = 发布确认（正式发布）——「关联条目与提交 / 合并入 main /
   // AI 完善」三类操作的锁定以「发布」按钮二次确认后一键发布链路启动为准
   //（/api/build/state 随版本附带 released，version.json release.confirmedAt 落盘）；
   // 仅推送（pushedAt）不锁定，merged（含已推送未确认）三类操作全部可用。
-  const releasedOf = (v) => !!(v && (v.released || v.release?.published));
+  const releasedOf = (...args) => buildActions().releasedOf(...args);
 
   // BUG-20260917-001：左侧版本卡片状态标签——该版本存在发布成功（succeeded）的运行时
   //（/api/build/state 附带的 release.published，任一成功运行即成立），以绿色「已发布」
@@ -3325,11 +1990,7 @@ const ATBBuild = (() => {
   // REQ-20260927-002：面板操作条计数——M = 已选条目整组自动关联提交数之和（回退提交计入；
   // 宽口径命中不计入）。
   function pickedCommitCount(p) {
-    let n = 0;
-    for (const id of p.picked) {
-      n += autoAssociationOf((p.candidates || []).find((x) => x.itemId === id)).length;
-    }
-    return n;
+    return buildActions().pickedCommitCount(...arguments);
   }
 
   function renderCandidateRows(p, panelKey) {
@@ -3456,74 +2117,24 @@ const ATBBuild = (() => {
   // + 自定义文档（REQ-20260922-003：plan.customDocs 回显；BUG-20260922-002 起逐 KEY 随语言集
   // 展开——默认语言 KEY.md + 其余 KEY_<lang>.md，末尾追加；与服务端 publishDocFiles 镜像）
   function docFilesOf(langs, customDocs) {
-    const ls = Array.isArray(langs) && langs.length ? langs : DEFAULT_DOC_LANGS;
-    const cus = [];
-    const seen = Object.create(null);
-    for (const raw of Array.isArray(customDocs) ? customDocs : []) {
-      const k = String(raw ?? '').trim().toUpperCase();
-      if (!k || !/^[A-Z][A-Z0-9_-]*$/.test(k) || k.length > CUSTOM_DOC_KEY_MAX || seen[k]) continue;
-      seen[k] = true;
-      ls.forEach((lang, i) => cus.push({ key: k, lang, file: `${k}${i === 0 ? '' : `_${lang}`}.md`, custom: true }));
-    }
-    return [
-      ...DOC_KEYS.flatMap((key) => ls.map((lang, i) => ({ key, lang, file: `${key}${i === 0 ? '' : `_${lang}`}.md` }))),
-      ...DOC_SINGLE_KEYS.map((key) => ({ key, lang: null, file: `${key}.md`, single: true, isDefault: true })),
-      ...cus,
-    ];
+    return buildActions().docFilesOf(...arguments);
   }
   // BUG-20260922-002：自定义文档按语言展开后，移除按钮携带的是行文件名（KEY[_lang].md）——
   // 反推该文件所属的整份自定义 KEY（非自定义文件返回 null），移除按整份 KEY 生效。
   function customDocKeyOfFile(plan, file) {
-    const f = docFilesOf(plan?.langs, plan?.customDocs).find((x) => x.custom && x.file === String(file || ''));
-    return f ? f.key : null;
+    return buildActions().customDocKeyOfFile(...arguments);
   }
   // REQ-20260922-003 自定义文档命名客户端镜像校验（与服务端 normalizeCustomDocName 同口径）：
   // 先行拦截不发请求（非法值不应用、界面保持上次有效状态）；服务端仍为权威校验。
   // BUG-20260922-002：langs 参与展开重名比对（MIGRATION_EN 与 MIGRATION 的 MIGRATION_en.md
   // 重名即拦截——添加一次即自动展开，手工逐语种 workaround 不再可行）。
   function validateCustomDocName(raw, existing, langs) {
-    let name = String(raw ?? '').trim();
-    const emptyErr = { error: '文件名不能为空（如 MIGRATION.md）' };
-    if (!name) return emptyErr;
-    if (/\.md$/i.test(name)) name = name.slice(0, -3);
-    if (!name) return emptyErr;
-    if (name.length > CUSTOM_DOC_KEY_MAX) return { error: `文件名过长（上限 ${CUSTOM_DOC_KEY_MAX} 字符）` };
-    if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(name)) return { error: '存在非法字符：仅允许字母开头，字母 / 数字 / 连字符 / 下划线（.md 后缀可省略，自动补全；不支持子目录）' };
-    const key = name.toUpperCase();
-    if (/^(?:README|CHANGELOG|FEATURES|AGENTS|LICENSE)(?:_[A-Za-z]{2,3})?$/.test(key)) {
-      return { error: `与标准发布文档重名：${key}（README / CHANGELOG / FEATURES / AGENTS / LICENSE 及 _语言 后缀为保留名）` };
-    }
-    const have = (Array.isArray(existing) ? existing : []).map((x) => String(x ?? '').trim().toUpperCase());
-    if (have.includes(key)) return { error: `自定义文档重复：${key}.md 已在清单中` };
-    if (have.length >= CUSTOM_DOC_MAX) return { error: `超出自定义文档数量上限（${CUSTOM_DOC_MAX} 份）` };
-    const ls = Array.isArray(langs) && langs.length ? langs : DEFAULT_DOC_LANGS;
-    const expand = (k) => ls.map((l, i) => `${k}${i === 0 ? '' : `_${l}`}.md`);
-    const mine = expand(key).map((f) => f.toLowerCase());
-    for (const other of have) {
-      for (const f of expand(other)) {
-        if (mine.includes(f.toLowerCase())) {
-          return { error: `自定义文档重复：${key}.md 展开后与自定义文档 ${other} 的 ${f} 重名（自定义文档添加一次即随语言集自动展开）` };
-        }
-      }
-    }
-    return { key };
+    return buildActions().validateCustomDocName(...arguments);
   }
   // 语言集客户端校验镜像（与服务端 normalizeDocLangs 同口径）：空值 / 空项 / 非 2–3 字母 /
   // 重复项拦截，不应用非法值、界面保持上次有效状态。
   function validateLangSetInput(raw) {
-    const s = String(raw ?? '').trim();
-    if (!s) return { error: '语言集不能为空（至少一个语言缩写，如 cn,en）' };
-    const parts = s.split(',').map((x) => x.trim());
-    const seen = {};
-    for (let i = 0; i < parts.length; i++) {
-      const p = parts[i];
-      if (!p) return { error: `存在空的语言项（连续逗号）：第 ${i + 1} 项为空` };
-      if (!/^[a-zA-Z]{2,3}$/.test(p)) return { error: `存在非法缩写「${p.slice(0, 20)}」：语言缩写以国际规范为准（2–3 个字母，如 cn / zh / en / fr / ja）` };
-      const low = p.toLowerCase();
-      if (seen[low]) return { error: `语言重复：「${low}」出现多次` };
-      seen[low] = true;
-    }
-    return { langs: parts.map((x) => x.toLowerCase()) };
+    return buildActions().validateLangSetInput(...arguments);
   }
 
   function renderStepNav(v) {
@@ -3854,31 +2465,7 @@ ${langsField}
   //（服务端求值为完整口径，此处只兜底展示，不引入第二事实源）。REQ-20260922-002：单文件类
   //（lang=null / single）归默认语言组（isDefault=true）。
   function normalizeFlowEval(p) {
-    const langs = Array.isArray(p?.langs) && p.langs.length ? p.langs : DEFAULT_DOC_LANGS;
-    const files = ((p?.docsFlow && p.docsFlow.files) || docFilesOf(langs, p?.customDocs))
-      .map((f) => ({ ...f, isDefault: f.isDefault != null ? !!f.isDefault : (f.lang == null ? true : f.lang === langs[0]) }));
-    const defaultFiles = files.filter((f) => f.isDefault);
-    const restFiles = files.filter((f) => !f.isDefault);
-    const reviewedOf = (list) => list.filter((f) => f.state === 'reviewed').length;
-    const missingOf = (list) => list.filter((f) => f.state !== 'reviewed').map((f) => ({ file: f.file, state: f.state }));
-    const base = p?.docsFlow || {};
-    const defaultReviewedCount = base.defaultReviewedCount != null ? base.defaultReviewedCount : reviewedOf(defaultFiles);
-    const restReviewedCount = base.restReviewedCount != null ? base.restReviewedCount : reviewedOf(restFiles);
-    return {
-      ...base,
-      files,
-      defaultFiles,
-      restFiles,
-      reviewedCount: base.reviewedCount != null ? base.reviewedCount : defaultReviewedCount + restReviewedCount,
-      defaultReviewedCount,
-      restReviewedCount,
-      missing: base.missing != null ? base.missing : missingOf(files),
-      translateMissing: base.translateMissing != null ? base.translateMissing : missingOf(defaultFiles),
-      canTranslate: base.canTranslate != null ? base.canTranslate === true : defaultFiles.length > 0 && defaultReviewedCount === defaultFiles.length && restFiles.length > 0,
-      baselineShift: base.baselineShift || [],
-      canCommit: base.canCommit === true,
-      scopeStale: !!base.scopeStale,
-    };
+    return buildActions().normalizeFlowEval(...arguments);
   }
 
   // 阶段条（两阶段推进视图，BUG-20260926-002 回归两阶段）：① 默认语言先行（默认语言 4/4
@@ -4049,19 +2636,13 @@ ${langsField}
   // 账本仍存整段文本——兼容既有 run）：按换行拆分、trim、去空行、保序；无换行的整段返回
   // 单条整段（不丢内容）；空文本返回空数组（渲染端兜底整段一条）。
   function splitProofreadIssues(text) {
-    const rows = String(text || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-    return rows.length ? rows : [String(text || '').trim()].filter(Boolean);
+    return buildActions().splitProofreadIssues(...arguments);
   }
 
   // REQ-20260924-004 行号解析（启发式，解析不到不算缺陷——跳转兜底为仅打开编辑态）：
   // 优先命中「第 N 行」形态；其次行首「N. / N、 / N: / N： / N) / L N:」序号形态。
   function parseIssueLineNo(text) {
-    const s = String(text || '');
-    let m = s.match(/第\s*(\d{1,5})\s*行/);
-    if (m) return Math.max(1, parseInt(m[1], 10));
-    m = s.match(/^\s*(?:L\s*)?(\d{1,5})\s*[.、:：)）]/);
-    if (m) return Math.max(1, parseInt(m[1], 10));
-    return null;
+    return buildActions().parseIssueLineNo(...arguments);
   }
 
   /* ---------- REQ-20260924-006 AI 校对建议（③ 步）纯函数：解析 / 分类 / 应用 / 计数 ---------- */
@@ -4071,64 +2652,27 @@ ${langsField}
   // 「…」→ 建议「…」捕获组（无「原文」前缀亦可）；applicable = 前后对存在且 before 非空且
   // 前后不同（after 可为空 = 删除型建议）。解析不出前后对的条目只展示，走「✎ 修改」人工处理。
   function parseChkSuggestion(text) {
-    const s = String(text || '');
-    const m = s.match(/「([^「」]*)」\s*(?:→|->)\s*(?:建议\s*)?「([^「」]*)」/);
-    const before = m ? m[1] : null;
-    const after = m ? m[2] : null;
-    return {
-      line: parseIssueLineNo(s),
-      before,
-      after,
-      applicable: !!m && before !== '' && before !== after,
-    };
+    return buildActions().parseChkSuggestion(...arguments);
   }
 
   // 问题类型启发式分类（回执无结构化类型字段——REQ 待确认口径，本层按文本特征尽力归类，
   // 只影响展示标签不影响应用）：「待确认」优先（无法验证的链接不得判成有效或确定失效）；
   // 其后链接 / 错别字 / 语法标点；默认行文规范。
   function classifyChkIssue(text) {
-    const s = String(text || '');
-    if (s.includes('待确认') || (s.includes('无法') && (s.includes('验证') || s.includes('确认')))) return '待确认';
-    if (/链接|死链|超链|可达|https?:\/\/|www\./.test(s)) return '链接';
-    if (/错别字|同音|形近|多字|漏字|笔误|应为/.test(s)) return '错别字';
-    if (/语法|标点|句读|主语|搭配|残缺/.test(s)) return '语法';
-    return '行文规范';
+    return buildActions().classifyChkIssue(...arguments);
   }
 
   // 建议应用（纯文本定位替换，不修改入参）：有行号先按行定位（该行包含 before 才替换，
   // 行号超界收敛末行）；行内不含或全文找不到 before → stale（建议基于的文本已变化，不覆盖
   // 人工修改）；无行号全文首处定位。before 为空 / 前后相同 → error（调用方先拦截，双保险）。
   function applyChkSuggestion(content, s) {
-    const before = String(s?.before ?? '');
-    const after = String(s?.after ?? '');
-    if (!before || before === after) return { error: '无可应用文本' };
-    const text = String(content ?? '');
-    if (s?.line != null && s.line >= 1) {
-      const lines = text.split('\n');
-      const idx = Math.min(s.line, lines.length) - 1;
-      if (!lines[idx].includes(before)) return { stale: true };
-      lines[idx] = lines[idx].replace(before, after);
-      return { content: lines.join('\n') };
-    }
-    const at = text.indexOf(before);
-    if (at === -1) return { stale: true };
-    return { content: text.slice(0, at) + after + text.slice(at + before.length) };
+    return buildActions().applyChkSuggestion(...arguments);
   }
 
   // 未处理建议计数（AI 翻译 ④ 步门禁）：最新 done run 的 issues 按行计待处理；决断
   // accepted / rejected / stale 均视为已处理（stale 不可应用，不阻塞）；非 done 或无 run 计 0。
   function chkPendingCount(plan, decisions) {
-    const run = plan?.docsCheck;
-    if (!run || run.phase !== 'done') return 0;
-    const dec = decisions || {};
-    let n = 0;
-    for (const [file, text] of Object.entries(run.issues || {})) {
-      splitProofreadIssues(text).forEach((row, i) => {
-        const st = dec[`${run.runId}|${file}|${i}`];
-        if (!st || st === 'pending') n += 1;
-      });
-    }
-    return n;
+    return buildActions().chkPendingCount(...arguments);
   }
 
   // BUG-20260925-002 决断播种：plan.docsCheck.decisions（服务端校对账本事实源，键 'file|idx'）
@@ -4136,16 +2680,7 @@ ${langsField}
   // 换 run（新一轮校对新 runId）旧键自然丢弃（旧决断不带入新 run，侧栏另有失效提示）。
   // 拉取 / 轮询替换 pf.plan(.docsCheck) 后调用——整页刷新与版本切换重进即重播种，决断不丢。
   function seedChkDecisions(pf) {
-    const run = pf?.plan?.docsCheck;
-    const out = {};
-    if (run && run.runId) {
-      for (const [k, st] of Object.entries(run.decisions || {})) out[`${run.runId}|${k}`] = st;
-      for (const [k, st] of Object.entries(pf.chkDecisions || {})) {
-        if (k.startsWith(`${run.runId}|`)) out[k] = st;
-      }
-    }
-    pf.chkDecisions = out;
-    return out;
+    return buildActions().seedChkDecisions(...arguments);
   }
 
   // BUG-20260925-002 已应用识别（纯函数）：接受定位失败（stale）时区分「此前已应用」与
@@ -4153,22 +2688,14 @@ ${langsField}
   // 超界收敛末行；无行号查全文）能找到 after ⇒ 已应用；after 为空（删除型）无法从内容可靠
   // 区分，保守返回 false（走过期口径，「不一致不覆盖人工修改」的既有保护不回退）。
   function alreadyAppliedChk(content, s) {
-    const after = String(s?.after ?? '');
-    if (!after) return false;
-    const text = String(content ?? '');
-    if (s?.line != null && s.line >= 1) {
-      const lines = text.split('\n');
-      const idx = Math.min(s.line, lines.length) - 1;
-      return lines[idx].includes(after);
-    }
-    return text.includes(after);
+    return buildActions().alreadyAppliedChk(...arguments);
   }
 
   /* ---------- REQ-20260924-006 ② 二次编辑弹窗（默认语言单语言）与 ③ 建议接受 / 拒绝 ---------- */
 
   // 未保存判定：disk 已知（读取成功或保存成功回写）且草稿与磁盘不一致。
   function editUnsaved(pf) {
-    return !!(pf?.edit?.open && pf.edit.disk != null && pf.edit.content != null && pf.edit.content !== pf.edit.disk);
+    return buildActions().editUnsaved(...arguments);
   }
 
   // 打开二次编辑弹窗（target = { file, line }：建议栏「✎ 修改」跳入定位；无参默认首个默认
@@ -4202,25 +2729,7 @@ ${langsField}
   // 读取弹窗当前文件磁盘内容（迟到响应按 pf 身份 + seq + 文件丢弃；失败给原因与重试，
   // 不丢已输入草稿——content 仅在读取成功时覆盖）。
   async function loadEditFile(file) {
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf?.edit?.open || pf.edit.file !== file || !state.project) return;
-    const stamp = ++pf.seq;
-    try {
-      const r = await fetch(`/api/build/docs?project=${encodeURIComponent(state.project)}&id=${encodeURIComponent(v.id)}&file=${encodeURIComponent(file)}`);
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
-      if (state.pf !== pf || pf.seq !== stamp || !pf.edit?.open || pf.edit.file !== file) return;
-      pf.edit.content = data.content == null ? '' : data.content;
-      pf.edit.disk = pf.edit.content;
-      pf.edit.loadErr = null;
-    } catch (e) {
-      if (state.pf !== pf || !pf.edit?.open || pf.edit.file !== file) return;
-      pf.edit.loadErr = e.message; // content/disk 保持：读取失败不覆盖已有输入
-    }
-    // BUG-20260925-004：渲染只服务弹窗内容落点——弹窗已关（关闭动作与读取竞态）不再
-    // 重渲染窗格（避免「随即关闭」仍触发整块重建与滚动回顶）。
-    if (state.pf === pf && pf.edit?.open) render();
+    return buildActions().loadEditFile(...arguments);
   }
 
   // 定位突出建议行（弹窗内容加载完成后一次性消费 pendingFocus）：选区该行首尾 + 聚焦 +
@@ -4308,65 +2817,20 @@ ${langsField}
   // 挂起动作裁决：cancel 留在当前文件；discard 放弃草稿执行挂起动作；save 先保存（成功才
   // 执行挂起动作，失败保留输入留在原文件）。返回值：save 路径透传保存结果。
   async function resolveEditPending(action) {
-    const pf = state.pf;
-    const pending = pf?.edit?.pending;
-    if (!pending || pf.edit.busy) return false;
-    const perform = () => {
-      if (pending.kind === 'switch') doEditSwitch(pending.file);
-      else if (pending.kind === 'refresh') doEditRefresh();
-      else closeEditDialog();
-    };
-    if (action === 'cancel') { pf.edit.pending = null; render(); return false; }
-    if (action === 'discard') { perform(); return true; }
-    const ok = await saveEditFile();
-    if (ok) perform();
-    return ok;
+    return buildActions().resolveEditPending(...arguments);
   }
 
   // 保存弹窗当前文件（沿用 /api/build/docs/save 白名单 + ≤2MiB 口径）；成功回写 disk 与
   // 成功反馈（已保存 ≠ 已提交），失败保留输入不误标（savedNote 不设置）。
   async function saveEditFile() {
-    if (blockPublished(selVersion())) return;
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    if (!pf?.edit?.open || pf.edit.busy || !state.project || pf.edit.content == null) return false;
-    pf.edit.busy = true;
-    pf.edit.savedNote = null;
-    pf.edit.pending = null;
-    render();
-    try {
-      const r = await fetch(`/api/build/docs/save?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id, file: pf.edit.file, content: String(pf.edit.content ?? '') }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `保存失败（${r.status}）`);
-      if (data.docsFlow) pf.plan = { ...(pf.plan || {}), docsFlow: data.docsFlow };
-      pf.edit.disk = String(pf.edit.content ?? '');
-      pf.edit.savedNote = '已保存 ✓（未提交：需审核通过并「提交」后进入本地 dev；默认语言变化会使翻译基准失效）';
-      toast(`✓ 已保存 ${pf.edit.file}（未提交：需审核通过并「提交」后进入本地 dev）`);
-      return true;
-    } catch (e) {
-      toast(`✕ 保存失败：${e.message}（内容已保留在编辑框中，可重试）`, true);
-      return false;
-    } finally {
-      if (pf.edit) pf.edit.busy = false;
-      if (state.pf === pf) render();
-    }
+    return buildActions().saveEditFile(...arguments);
   }
 
   // BUG-20260925-002 决断落库：接受 / 拒绝 / 过期逐条 POST 到服务端校对账本（run.json
   // decisions），刷新 / 切版本重进后重播种不丢；持久化失败不阻塞会话内决断（降级回内存
   // 口径，刷新后由 alreadyAppliedChk 已应用识别兜底不误报）。
   async function persistChkDecision(pf, run, file, idx, decision) {
-    if (!state.project) return false;
-    try {
-      const r = await fetch(`/api/build/docs-check/decision?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: pf.verId, runId: run.runId, file, idx, decision }),
-      });
-      return r.ok;
-    } catch { return false; }
+    return buildActions().persistChkDecision(...arguments);
   }
 
   // ③ 建议接受：取磁盘最新内容 → 定位替换（applyChkSuggestion，行级 / 全文包含校验）→
@@ -4374,72 +2838,13 @@ ${langsField}
   //「此前已应用」（after 已在磁盘——BUG-20260925-002：决断丢失后重复接受不误报过期，标
   // accepted 计已处理）与「原文被人工改过」（仍标过期不覆盖人工修改）；决断逐条落库持久化。
   async function acceptChkSuggestion(file, idx) {
-    if (blockPublished(selVersion())) return;
-    const v = selVersion();
-    const pf = v ? pfOf(v) : null;
-    const run = pf?.plan?.docsCheck;
-    if (!pf || pf.phase !== 'ready' || !state.project || !run || run.phase !== 'done') return;
-    if (!pf.chkDecisions) pf.chkDecisions = {};
-    const key = `${run.runId}|${file}|${idx}`;
-    const cur = pf.chkDecisions[key];
-    if (cur === 'accepted' || cur === 'rejected' || cur === 'stale') return; // 幂等不重复应用
-    if (pf.chkBusy) return;
-    const sug = parseChkSuggestion(splitProofreadIssues((run.issues || {})[file] || '')[idx] || '');
-    if (!sug || !sug.applicable) return;
-    pf.chkBusy = key;
-    // BUG-20260925-001：锚定刚操作的条目（busy 中间渲染保留，决断渲染消费滚动到该条）
-    pf.chkAnchor = { runId: run.runId, file, idx };
-    render();
-    try {
-      const r0 = await fetch(`/api/build/docs?project=${encodeURIComponent(state.project)}&id=${encodeURIComponent(v.id)}&file=${encodeURIComponent(file)}`);
-      const d0 = await r0.json().catch(() => ({}));
-      if (!r0.ok) throw new Error(d0.error || `读取失败（${r0.status}）`);
-      const applied = applyChkSuggestion(d0.content == null ? '' : d0.content, sug);
-      if (applied.stale || applied.error) {
-        // BUG-20260925-002：定位失败先识别「此前已应用」（after 已在磁盘内容中——刷新丢
-        // 决断后重复接受给非失败反馈，不误报「文本已变化」）；「原文被人工改过」仍标过期。
-        const wasApplied = applied.stale ? alreadyAppliedChk(d0.content == null ? '' : d0.content, sug) : false;
-        pf.chkDecisions[key] = wasApplied ? 'accepted' : 'stale';
-        await persistChkDecision(pf, run, file, idx, wasApplied ? 'accepted' : 'stale');
-        if (wasApplied) toast('✓ 该建议此前已应用：当前内容已是建议后的文本，无需重复操作');
-        else toast('✕ 建议已过期：建议基于的文本已变化，未覆盖当前内容（请重新校对或点「✎ 修改」手动处理）', true);
-        return;
-      }
-      const r = await fetch(`/api/build/docs/save?project=${encodeURIComponent(state.project)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: v.id, file, content: applied.content }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `保存失败（${r.status}）`);
-      if (data.docsFlow) pf.plan = { ...(pf.plan || {}), docsFlow: data.docsFlow };
-      pf.chkDecisions[key] = 'accepted';
-      await persistChkDecision(pf, run, file, idx, 'accepted');
-      toast(`✓ 已接受并保存 ${file} 的建议：文件回到待审核，翻译基准已更新`);
-    } catch (e) {
-      toast(`✕ 接受失败：${e.message}（文档未修改，可重试）`, true);
-    } finally {
-      pf.chkBusy = null;
-      if (state.pf === pf) render();
-    }
+    return buildActions().acceptChkSuggestion(...arguments);
   }
 
   // ③ 建议拒绝：仅记「已拒绝」，原文不动（与接受结果可区分；已决断幂等）；决断落库持久化
   //（BUG-20260925-002），刷新 / 切版本重进后不再回到待处理。
   async function rejectChkSuggestion(file, idx) {
-    if (blockPublished(selVersion())) return;
-    const pf = state.pf;
-    const run = pf?.plan?.docsCheck;
-    if (!run || pf.chkBusy) return;
-    if (!pf.chkDecisions) pf.chkDecisions = {};
-    const key = `${run.runId}|${file}|${idx}`;
-    const cur = pf.chkDecisions[key];
-    if (cur === 'accepted' || cur === 'rejected' || cur === 'stale') return;
-    pf.chkDecisions[key] = 'rejected';
-    // BUG-20260925-001：拒绝同样锚定当前条目（重渲染后视图不跳回第一条）
-    pf.chkAnchor = { runId: run.runId, file, idx };
-    toast('已拒绝该条建议：原文保持不变');
-    render();
-    await persistChkDecision(pf, run, file, idx, 'rejected');
+    return buildActions().rejectChkSuggestion(...arguments);
   }
 
   // BUG-20260925-001 校对建议列表滚动保留：render() 全量重建「文档编写」窗格 DOM，建议列表
@@ -5240,11 +3645,9 @@ ${langsField}
   }
 
   const PUBLISHED_READ_ONLY = '已发布，版本计划仅可查看；如需调整请新建版本';
-  const publishedOf = (v) => !!v?.release?.published;
+  const publishedOf = (...args) => buildActions().publishedOf(...args);
   function blockPublished(v) {
-    if (!publishedOf(v)) return false;
-    toast(PUBLISHED_READ_ONLY, true);
-    return true;
+    return buildActions().blockPublished(...arguments);
   }
   // 修改入口集中列举；导航、搜索、复制、关闭与新建其他版本保持可用。
   const VERSION_WRITE_CONTROLS = [

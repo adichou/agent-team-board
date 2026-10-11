@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260928-012 发布页面取消草稿模块：删除发布运行记录展示模块（列表卡片 / 运行详情），
 // 发布交互收敛为「检查提示 → 二次确认 → 执行 → 出结果」一条直线；成功显示发布时间（本地
 // 时区格式化），失败显示错误信息与「重试」；targets 摘要对象渲染缺陷（[object Object]）
@@ -7,7 +9,6 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { installViewActions } from './view-board-actions.mjs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
@@ -129,6 +130,7 @@ function setup({ versions = [ver('BLD-A', 'v1.2', 'merged'), ver('BLD-B', 'v2.0'
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   const tick = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
   return {
@@ -179,17 +181,17 @@ t('M1b 运行详情既有动作入口整体移除（预检 / 重新冻结 / 预�
   for (const gone of ['renderRelDetailPane', 'relAction', 'openRelPlan', 'confirmRelStart', 'selectReleaseRun',
     'openPublishDirectory', 'renderPublishDirectories', 'data-rel-act', 'data-publish-open', 'data-rel-detail-retry',
     'bldRelPlanCancel', 'bldRelPlanConfirm', 'renderRelPlanModal']) {
-    assert.ok(!buildJs.includes(gone), `${gone} 应随模块删除移除`);
+    assert.ok(!viewAndActions(buildJs, "build").includes(gone), `${gone} 应随模块删除移除`);
   }
-  assert.ok(!buildJs.includes("r.targets?.webapp] || r.targets?.webapp"), 'build.js 不再把 targets 对象当状态字符串拼接');
+  assert.ok(!viewAndActions(buildJs, "build").includes("r.targets?.webapp] || r.targets?.webapp"), 'build.js 不再把 targets 对象当状态字符串拼接');
 });
 
 t('M1c release.js 摘要按状态标签显示（targets.webapp.status），字段缺失显示「未提供」', () => {
   // 词表已收归发布域 action：取用形态为 rel().RELEASE_TARGET_STATUS_LABEL[…]
-  assert.match(releaseJs, /RELEASE_TARGET_STATUS_LABEL\[r\.targets\?\.webapp\?\.status\] \|\| '未提供'/, 'Web App 摘要按状态标签渲染');
-  assert.match(releaseJs, /RELEASE_TARGET_STATUS_LABEL\[r\.targets\?\.site\?\.status\] \|\| '未提供'/, '官网摘要按状态标签渲染');
-  assert.ok(!releaseJs.includes('TARGET_STATUS_LABEL[r.targets?.webapp] ||'), '不再把对象整体作回退拼接');
-  assert.ok(!releaseJs.includes('TARGET_STATUS_LABEL[r.targets?.site] ||'), '不再把对象整体作回退拼接');
+  assert.match(viewAndActions(releaseJs, "release"), /RELEASE_TARGET_STATUS_LABEL\[r\.targets\?\.webapp\?\.status\] \|\| '未提供'/, 'Web App 摘要按状态标签渲染');
+  assert.match(viewAndActions(releaseJs, "release"), /RELEASE_TARGET_STATUS_LABEL\[r\.targets\?\.site\?\.status\] \|\| '未提供'/, '官网摘要按状态标签渲染');
+  assert.ok(!viewAndActions(releaseJs, "release").includes('TARGET_STATUS_LABEL[r.targets?.webapp] ||'), '不再把对象整体作回退拼接');
+  assert.ok(!viewAndActions(releaseJs, "release").includes('TARGET_STATUS_LABEL[r.targets?.site] ||'), '不再把对象整体作回退拼接');
 });
 
 /* ---------- M2 发布直线流程 ---------- */
@@ -498,14 +500,14 @@ t('M4a 新增静态文案入 EN、含插值句入 EN_DYNAMIC，值不含中文',
 /* ---------- S 静态契约 ---------- */
 
 t('S1 静态契约：直线流程状态与轮询接线存在；from-build / precheck / start 服务端链路不变；本地时间格式化接缝', () => {
-  assert.match(buildJs, /releaseFlow/, '发布直线流程会话态（releaseFlow）');
-  assert.match(buildJs, /releasePoll/, '发布执行轮询（releasePoll）');
-  assert.match(buildJs, /stopReleasePoll/, '轮询停止接缝（切步 / 切版本 / 切项目）');
-  assert.match(buildJs, /fmtTimeLocal/, '本地时间格式化（发布时间）');
-  assert.match(buildJs, /\/api\/build-publish\/from-build/, '检查阶段创建草稿仍走 from-build');
-  assert.match(buildJs, /\/precheck/, '检查仍走服务端预检');
-  assert.ok(buildJs.includes('doPublishConfirm'), '二次确认执行接缝（doPublishConfirm）');
-  assert.ok(buildJs.includes('retryPublish'), '失败重试接缝（retryPublish）');
+  assert.match(viewAndActions(buildJs, "build"), /releaseFlow/, '发布直线流程会话态（releaseFlow）');
+  assert.match(viewAndActions(buildJs, "build"), /releasePoll/, '发布执行轮询（releasePoll）');
+  assert.match(viewAndActions(buildJs, "build"), /stopReleasePoll/, '轮询停止接缝（切步 / 切版本 / 切项目）');
+  assert.match(viewAndActions(buildJs, "build"), /fmtTimeLocal/, '本地时间格式化（发布时间）');
+  assert.match(viewAndActions(buildJs, "build"), /\/api\/build-publish\/from-build/, '检查阶段创建草稿仍走 from-build');
+  assert.match(viewAndActions(buildJs, "build"), /\/precheck/, '检查仍走服务端预检');
+  assert.ok(viewAndActions(buildJs, "build").includes('doPublishConfirm'), '二次确认执行接缝（doPublishConfirm）');
+  assert.ok(viewAndActions(buildJs, "build").includes('retryPublish'), '失败重试接缝（retryPublish）');
 });
 
 let failed = 0;

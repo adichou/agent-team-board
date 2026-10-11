@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260921-006 契约测试 —— 四条 AI 流水线提示词重组提升提示词缓存命中率：
 // 不变内容（角色/规则/流程/约束/回执语义/质量门槛）构成稳定静态前缀；随调用变化的值
 // （项目根、atbPath、条目信息、runId、计划号/版本号、关联清单、开关态说明）收敛至尾部
@@ -181,6 +182,7 @@ function loadBuildModule() {
   sandbox.window = sandbox;
   sandbox.window.location = sandbox.location;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return sandbox.window.ATBBuild;
 }

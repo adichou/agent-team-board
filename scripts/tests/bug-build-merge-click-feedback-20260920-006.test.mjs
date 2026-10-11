@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260920-006 版本计划「合并入 main」入口点击无响应——三路径修复的行为测试：
 // 1) 详情页主按钮与卡片行内按钮统一改 aria-disabled（可点击捕获），禁用 title 归因与
 //    真实原因一一对应（mergeBusy / merging / 已正式发布 / 文档门禁 / 暂无关联条目 / 不在 dev），
@@ -110,6 +112,7 @@ function setup({ versions, plans = {}, mergeRespond = null } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
   return {
@@ -304,13 +307,13 @@ t('M7 i18n：新增 title / toast 文案中英同步（静态 + 动态分支句�
 });
 
 t('S1 静态契约：mergeBlockReason 由详情主按钮与守卫共用；合并按钮不再输出 HTML disabled；CSS 禁用样式覆盖 aria-disabled', () => {
-  const reasonFn = buildJs.match(/function mergeBlockReason\(v\) \{[\s\S]*?\n  \}/);
+  const reasonFn = [functionSource(buildJs, "build", 'mergeBlockReason')];
   assert.ok(reasonFn, '缺少 mergeBlockReason');
   // REQ-20260921-016：列表卡片合并键移除，renderVersionList 不再调用 mergeBlockReason
-  const listFn = buildJs.match(/function renderVersionList\(\) \{[\s\S]*?\n  \}/);
+  const listFn = [functionSource(buildJs, "build", 'renderVersionList')];
   assert.ok(listFn, '缺少 renderVersionList');
   assert.ok(!listFn[0].includes('data-ver-merge'), 'renderVersionList 不再渲染合并键（REQ-20260921-016）');
-  const mergePane = buildJs.match(/function renderMergePane\(v\) \{[\s\S]*?\n  \}/);
+  const mergePane = [functionSource(buildJs, "build", 'renderMergePane')];
   assert.ok(mergePane, '缺少 renderMergePane');
   assert.match(mergePane[0], /mergeBlockReason\(v\)/, '详情主按钮共用 mergeBlockReason');
   assert.match(mergePane[0], /aria-disabled="true"/, '详情主按钮以 aria-disabled 呈现禁用');
@@ -318,8 +321,8 @@ t('S1 静态契约：mergeBlockReason 由详情主按钮与守卫共用；合并
   const btnTpls = [...buildJs.matchAll(/data-ver-merge="\$\{esc\(v\.id\)\}"[\s\S]{0,220}?<\/button>/g)].map((m) => m[0]);
   assert.ok(btnTpls.length >= 1, '应找到合并按钮模板');
   for (const tpl of btnTpls) assert.doesNotMatch(tpl, /\sdisabled/, '合并按钮模板不输出 HTML disabled');
-  assert.match(buildJs, /openMergeConfirm[\s\S]{0,400}?mergeBlockReason\(v\)/, 'openMergeConfirm 守卫引用真实原因');
-  assert.match(buildJs, /async function doMerge\(\) \{[\s\S]{0,600}?(state\.mergeBusy|GONE|未找到该版本)/, 'doMerge 守卫补反馈');
+  assert.match(viewAndActions(buildJs, "build"), /openMergeConfirm[\s\S]{0,400}?mergeBlockReason\(v\)/, 'openMergeConfirm 守卫引用真实原因');
+  assert.match(viewAndActions(buildJs, "build"), /async function doMerge\(\) \{[\s\S]{0,600}?(state\.mergeBusy|GONE|未找到该版本)/, 'doMerge 守卫补反馈');
   assert.match(styleCss, /\.btn\[aria-disabled="true"\]/, '.btn 禁用样式覆盖 aria-disabled（点击可捕获仍呈禁用视觉）');
 });
 

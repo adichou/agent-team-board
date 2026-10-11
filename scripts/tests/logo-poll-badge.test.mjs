@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
 // REQ-20260906-009 契约测试 —— 实时状态标志移动到左侧 logo 右上角叠加显示。
 // 用法：node scripts/tests/logo-poll-badge.test.mjs
 // 覆盖 test-cases.md 的 T1–T4；B1 为浏览器实测。
@@ -76,12 +77,12 @@ t('T3 配色契约不回归：在线 .poll 绿 var(--done)、离线 .poll.off �
   assert.match(rule('.poll.off'), /color:\s*var\(--muted\)/, '「○」应为灰色');
 });
 
-t('T4 JS 行为不变：连接标记统一由 action markConnection 按 #pollState 更新 ●/○、title 与 off class', () => {
-  const boardJs = fs.readFileSync(path.join(webRoot, 'actions', 'board.mjs'), 'utf8');
-  assert.match(boardJs, /el\.textContent = online \? '●' : '○'/, '在线仅保留圆点图标，离线空心圆');
-  assert.match(boardJs, /el\.classList\.toggle\('off', !online\)/, 'off class 随在线状态切换');
-  assert.match(boardJs, /el\.title = online \? '实时连接：每 2 秒自动刷新' : '服务离线：数据停止刷新'/, '在线/离线 title 提示保留');
-  assert.doesNotMatch(js, /pollState'\)\.textContent = '●'/, 'View 不再直写在线连接标记（连接/离线标记由 action 驱动，View 仅保留轮询异常的离线兜底）');
+t('T4 JS 行为不变：连接标记由 View markConnection 按 #pollState 更新 ●/○、title 与 off class', () => {
+  const boardJs = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+  assert.match(viewAndActions(boardJs, ["items","board","confirms"]), /el\.textContent = online \? '●' : '○'/, '在线仅保留圆点图标，离线空心圆');
+  assert.match(viewAndActions(boardJs, ["items","board","confirms"]), /el\.classList\.toggle\('off', !online\)/, 'off class 随在线状态切换');
+  assert.match(viewAndActions(boardJs, ["items","board","confirms"]), /el\.title = online \? '实时连接：每 2 秒自动刷新' : '服务离线：数据停止刷新'/, '在线/离线 title 提示保留');
+  assert.doesNotMatch(viewAndActions(js, ["items","board","confirms"]), /pollState'\)\.textContent = '●'/, '连接标记统一由 View markConnection 回调更新');
 });
 
 let failed = 0;

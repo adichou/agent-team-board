@@ -4,6 +4,7 @@
 // 用法：node scripts/tests/req-20260923-001.test.mjs
 // 覆盖 test-cases.md R1–R4 / X1–X3 / C1–C3 / L1 / E1（B1 基线修订由 req-20260918-002 套件回归覆盖）。
 
+import { createProtectedPluginFixture } from './lib/protected-plugin-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -11,7 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const sourcePluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const pluginRoot = createProtectedPluginFixture(sourcePluginRoot);
 const GUARD = path.join(pluginRoot, 'scripts', 'state-guard.mjs');
 const ID = 'REQ-20260923-001';
 

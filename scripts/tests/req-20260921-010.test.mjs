@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260921-010 文档编写界面提供一个输入框，允许输入国际化语言集 —— 分层测试。
 // L1 纯逻辑（publish-flow：normalizeDocLangs / docLangsOf / publishDocFiles / docFileOf /
 //    isPublishDocFile / readmeDocLinks / buildDocSummaryPrompt / evaluateDocsState /
@@ -394,7 +396,7 @@ t('L3 服务接口：langs 保存 / publish-plan 回显 / save / review / commit
 t('L4-1/L4-2/L4-3 renderDocsPane / renderReviewModal / validateLangSetInput：语言集输入框 + 动态列表 + 全语言列 + 客户端校验', () => {
   const source = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'build.js'), 'utf8');
   const pick = (name) => {
-    const m = source.match(new RegExp(`  function ${name}\\(([a-zA-Z]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+    const m = viewAndActions(source, "build").match(new RegExp(`  function ${name}\\(([a-zA-Z]*)\\) \\{[\\s\\S]*?\\n  \\}`));
     assert.ok(m, `build.js 中应存在 ${name} 函数`);
     return m[0];
   };
@@ -414,6 +416,7 @@ t('L4-1/L4-2/L4-3 renderDocsPane / renderReviewModal / validateLangSetInput：�
     docFilesOf: (langs) => flow.publishDocFiles(Array.isArray(langs) && langs.length ? langs : ['cn', 'en']),
   };
   const context = vm.createContext(ctx);
+  installViewActions(ctx);
   vm.runInContext([
     pick('summaryBtnText'), pick('translateBtnText'), pick('normalizeFlowEval'), pick('translateBtnHtml'),
     pick('commitBtnHtml'), pick('docsStageBar'), pick('renderDocsPane'),

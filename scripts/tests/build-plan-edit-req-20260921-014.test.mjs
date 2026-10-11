@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260921-014 概况页签（详情第 1 步「版本计划」）显式编辑版本名称与描述 —— vm 行为测试
 // E1~E10。加载实际 build.js（假 DOM 接缝同 build-answer-edit-20260913-006.test.mjs），
 // fetch stub 桩 /api/build/state 与 /api/build/version/save；经绑定的 click / input 监听
@@ -88,6 +89,7 @@ function setup({ emptyDesc = false } = {}) {
   sandbox.window = sandbox;
   sandbox.toast = (m, isErr) => toasts.push({ m, isErr });
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const view = () => run(`document.querySelector('#buildView')`);

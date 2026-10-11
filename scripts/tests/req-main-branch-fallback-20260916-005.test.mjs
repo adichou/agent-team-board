@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260916-005 主分支解析回退（本地 main 不存在而 master 存在 → 以 master 为主分支）
 // —— 真实临时 git 仓库（三类夹具：仅 master / main+master 并存 / 两者皆无 + main 回归）
 // + product-release exec 注入 + 前端源码/载荷断言（设置页描述文案、build.js mainHint）。
@@ -410,6 +411,7 @@ async function branchesInner(branches) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   await vm.runInContext(`window.ATBBuild.enter('/p/a')`, sandbox);
   await vm.runInContext(`window.ATBBuild.setTab('branches')`, sandbox);

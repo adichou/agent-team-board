@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
 // REQ-20260909-006 详情抽屉页签式布局 —— 静态契约 + vm 行为测试
 // 用法：node scripts/tests/drawer-tabs-20260909-006.test.mjs
 // 覆盖 test-cases.md 的 T1–T11（1020px 两形态与深浅色目检为人工浏览器实测）。
@@ -18,7 +19,7 @@ const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
 
 function fnSrc(name) {
-  const m = js.match(new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^\\}`, 'm'));
+  const m = viewAndActions(js, ["items","board","confirms"]).match(new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^\\}`, 'm'));
   assert.ok(m, `应存在 ${name} 函数`);
   return m[0];
 }
@@ -65,7 +66,7 @@ t('T1 头部下方固定页签栏：页签顺序 基本信息→说明→设计�
 // ---------- T2 默认页签与切换重置 ----------
 
 t('T2 打开/关闭/初始均重置 tab=info 与 docCache：切换条目回基本信息、旧文档缓存不串显', () => {
-  assert.match(js, /drawer: \{ id: null, item: null, doc: null, navIds: null,[^}]*tab: 'info'[^}]*\}/, '初始 state.drawer 应含 tab: info');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /drawer: \{ id: null, item: null, doc: null, navIds: null,[^}]*tab: 'info'[^}]*\}/, '初始 state.drawer 应含 tab: info');
   const open = fnSrc('openDrawer');
   assert.match(open, /state\.drawer = \{ id, item: null, doc: null, navIds[^}]*tab: 'info'/, 'openDrawer 应重置 tab 为 info');
   assert.match(open, /docCache: \{\}/, 'openDrawer 应重建文档缓存（旧条目不串显）');
@@ -105,7 +106,7 @@ t('T4 文档页签共用 #docView：loadDoc 渲染后 linkupDocDemo 接管演示
   assert.match(docTpl, /id="docView"/, '文档页签内容区应为 #docView');
   assert.match(docTpl, /class="md"/, '沿用 markdown 渲染样式');
   // BUG-20260908-021 前端接线契约保持（与 item-demo-link U1 同口径；本体收归 items action，View 经桥委托）
-  assert.match(js, /view\.innerHTML = renderMd\(res\.content\);\s*\n\s*window\.ATBActions\.items\.linkupDocDemo\(\{ state, toast \}, view, state\.drawer\.id\)/, 'loadDoc 渲染后应委托 items action linkupDocDemo');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /view\.innerHTML = renderMd\(res\.content\);\s*\n\s*window\.ATBDocView\.linkupDocDemo\(\{ state, toast \}, view, state\.drawer\.id\)/, 'loadDoc 渲染后应委托 items action linkupDocDemo');
   // 页签绑定
   assert.match(rd, /querySelectorAll\('\.drawer-tab'\)/, 'renderDrawer 应绑定 drawer-tab 点击');
   assert.match(rd, /activateDrawerTab\(b\.dataset\.tab\)/, '页签点击应切换 activateDrawerTab');
@@ -129,7 +130,7 @@ function mkClassEl(init = '') {
 // 提取 activateDrawerTab 及其依赖（常量 + HIDDEN_VIEWS 开关 + drawerDocTabs + drawerTabValid），DOM/api 以桩注入
 // REQ-20260909-013：drawerTabValid 引用 HIDDEN_VIEWS（disc 页签随讨论模块暂隐藏 → 无效），需一并提取
 function runActivate(tab, { docs = ['README.md', 'design.md'], doc = null, cache = {} } = {}) {
-  const hidden = js.match(/const HIDDEN_VIEWS = [^\n]+;/);
+  const hidden = viewAndActions(js, ["items","board","confirms"]).match(/const HIDDEN_VIEWS = [^\n]+;/);
   assert.ok(hidden, '应存在 HIDDEN_VIEWS 暂态隐藏开关（REQ-20260909-013）');
   const fixed = ITEMS_ACTIONS.match(/const DRAWER_FIXED_DOC_TABS = \[[^\]]*\];/);
   assert.ok(fixed, '应存在固定文档页签常量（items action）');
@@ -137,7 +138,7 @@ function runActivate(tab, { docs = ['README.md', 'design.md'], doc = null, cache
   const docLabel = ITEMS_ACTIONS.match(/const DOC_LABEL = \{[\s\S]*?\n\};/);
   assert.ok(docLabel, '应存在页签文案常量（items action）');
   // 桥内 linkup 桩以宿主闭包经沙箱属性注入（跨 realm 闭包记录，避开沙箱内建数组的 realm 原型差异）
-  const src = `${hidden[0]}\n${docLabel[0]}\n${fixed[0]}\n${fnSrcItems('drawerDocTabs')}\n${fnSrcItems('drawerTabValid')}\nconst window = { ATBActions: { items: { drawerDocTabs, drawerTabValid, DOC_LABEL, linkupDocDemo: __linkupDemo, linkupDocImages: __linkupImages }, board: { saveViewSnapshot: () => {} } } };\n${fnSrc('activateDrawerTab')}\nactivateDrawerTab(__tab);`;
+  const src = `${hidden[0]}\n${docLabel[0]}\n${fixed[0]}\n${fnSrcItems('drawerDocTabs')}\n${fnSrcItems('drawerTabValid')}\nconst window = { ATBDocView: { linkupDocDemo: __linkupDemo, linkupDocImages: __linkupImages }, ATBActions: { items: { drawerDocTabs, drawerTabValid, DOC_LABEL, linkupDocDemo: __linkupDemo, linkupDocImages: __linkupImages }, board: { saveViewSnapshot: () => {} } } };\n${fnSrc('activateDrawerTab')}\nactivateDrawerTab(__tab);`;
   const tabs = ['info', 'README.md', 'design.md', 'test-cases.md', 'test-report.md', 'disc'].map((k) => ({ k, el: mkClassEl('tab drawer-tab') }));
   const panes = ['info', 'doc', 'disc'].map((k) => ({ k, el: mkClassEl('drawer-pane') }));
   const view = { innerHTML: '' };
@@ -261,7 +262,7 @@ t('T10 页签栏可换行、无横向滚动', () => {
 // ---------- T11 搜索命中定位 ----------
 
 t('T11 文档搜索命中点击后仍 loadDoc(hitDoc, true) 切到对应文档页签', () => {
-  assert.match(js, /await openDrawer\(b\.dataset\.hitId\);\s*\n\s*loadDoc\(b\.dataset\.hitDoc, true\)/, '搜索命中定位调用不回归');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /await openDrawer\(b\.dataset\.hitId\);\s*\n\s*loadDoc\(b\.dataset\.hitDoc, true\)/, '搜索命中定位调用不回归');
   const ld = fnSrc('loadDoc');
   assert.match(ld, /if \(setActive\) activateDrawerTab\(name\);/, 'setActive 应经 activateDrawerTab 切换页签');
 });

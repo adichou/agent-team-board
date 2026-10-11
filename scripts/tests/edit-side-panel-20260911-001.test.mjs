@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
 // REQ-20260911-001 待接受条目「✎ 修改」居中弹窗迁右侧侧拉面板（对齐「＋ 新建」）
 // 用法：node scripts/tests/edit-side-panel-20260911-001.test.mjs
 // 覆盖 test-cases.md 的 E1–E12（E12 的既有迁移断言含 edit-content / rename-reject 契约改写与沙箱隐藏桩）。
@@ -61,14 +62,14 @@ t('E1 静态：index.html 常驻 #editModalWrap 侧拉面板（三态内容区 +
 });
 
 t('E2 静态：uiEditForm / promptActive 居中弹窗整体下线，editItem 驱动侧拉面板', () => {
-  assert.ok(!APP_JS.includes('uiEditForm'), 'app.js 不应残留 uiEditForm 居中编辑弹窗');
-  assert.ok(!APP_JS.includes('promptActive'), 'app.js 不应残留 promptActive 旧互斥机制');
-  assert.doesNotMatch(APP_JS, /window\.prompt\(/, 'IAB 内禁用同步 prompt');
+  assert.ok(!viewAndActions(APP_JS, ["items","board","confirms"]).includes('uiEditForm'), 'app.js 不应残留 uiEditForm 居中编辑弹窗');
+  assert.ok(!viewAndActions(APP_JS, ["items","board","confirms"]).includes('promptActive'), 'app.js 不应残留 promptActive 旧互斥机制');
+  assert.doesNotMatch(viewAndActions(APP_JS, ["items","board","confirms"]), /window\.prompt\(/, 'IAB 内禁用同步 prompt');
   for (const sym of ['editPanelOpen', 'openEditPanel', 'loadEditContent', 'closeEditPanel', 'submitEditPanel', 'setEditBusy', '标题不能为空', '标题与描述均无变化', '保存中…']) {
-    assert.ok(APP_JS.includes(sym), `app.js 应包含 ${sym}`);
+    assert.ok(viewAndActions(APP_JS, ["items","board","confirms"]).includes(sym), `app.js 应包含 ${sym}`);
   }
   assert.ok(INDEX_HTML.includes('正在读取描述…'), 'index.html 应常驻读取中提示文案');
-  assert.match(APP_JS, /\$\('#editModalWrap'\)/, '应操作 #editModalWrap 面板');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /\$\('#editModalWrap'\)/, '应操作 #editModalWrap 面板');
   // 入口不变：卡片/详情仍 data-rename-id + stopPropagation（点卡片编辑不误开详情）
   const bind = fnBody(APP_JS, 'bindRenameButtons');
   assert.match(bind, /data-rename-id/, '入口仍按 data-rename-id 绑定');
@@ -397,9 +398,9 @@ t('E9 沙箱：保存成功关闭面板、toast 提示、poll 刷新、详情打
 });
 
 t('E12 沙箱：同屏互斥旧机制下线后 uiConfirm 居中确认不受影响（删除等入口保留）', () => {
-  assert.match(APP_JS, /function uiConfirm\(/, 'uiConfirm 应保留');
-  assert.match(APP_JS, /confirmActive/, 'uiConfirm 自身互斥机制应保留');
-  assert.match(APP_JS, /data-delete-id=/, '删除入口保留');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /function uiConfirm\(/, 'uiConfirm 应保留');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /confirmActive/, 'uiConfirm 自身互斥机制应保留');
+  assert.match(viewAndActions(APP_JS, ["items","board","confirms"]), /data-delete-id=/, '删除入口保留');
 });
 
 let failed = 0;

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260914-005 分支浏览同步按钮文案「⟳ 同步远端」→「⟳ 和远端同步」。
 // U1–U4：build.js 分支浏览渲染（vm，载荷注入）——默认态文案 / 远端空态指称 /
 // 执行中禁用与成功失败 toast 维持现状；W1：i18n 词典新词条（含 ⟳ 前缀全文命中）与
@@ -73,6 +75,7 @@ function setup({ branches, state = statePayload(), fetchResult } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return {
     sandbox, toasts, document,
@@ -173,12 +176,12 @@ t('W1 词典收录新文案（键含 ⟳ 前缀全文命中），中英往返，
 /* ---------- S1：源码旧文案无残留 ---------- */
 
 t('S1 build.js 源码：旧按钮文案「⟳ 同步远端」无残留，现状串（同步中…/失败 toast/成功汇总）保持', () => {
-  assert.ok(!buildJs.includes('⟳ 同步远端'), '源码不得残留旧按钮文案');
-  assert.ok(buildJs.includes('⟳ 和远端同步'), '源码应包含新按钮文案');
-  assert.ok(buildJs.includes('先「和远端同步」或推送本地分支'), '空态指称应更新');
-  assert.ok(buildJs.includes('同步中…'), '执行中文案维持现状');
-  assert.ok(buildJs.includes('✓ 已同步远端：fetch 完成，已推送 '), '成功 toast 为两步汇总口径（BUG-20260914-011）');
-  assert.ok(buildJs.includes('✕ 同步远端失败：'), '失败 toast 维持现状');
+  assert.ok(!viewAndActions(buildJs, "build").includes('⟳ 同步远端'), '源码不得残留旧按钮文案');
+  assert.ok(viewAndActions(buildJs, "build").includes('⟳ 和远端同步'), '源码应包含新按钮文案');
+  assert.ok(viewAndActions(buildJs, "build").includes('先「和远端同步」或推送本地分支'), '空态指称应更新');
+  assert.ok(viewAndActions(buildJs, "build").includes('同步中…'), '执行中文案维持现状');
+  assert.ok(viewAndActions(buildJs, "build").includes('✓ 已同步远端：fetch 完成，已推送 '), '成功 toast 为两步汇总口径（BUG-20260914-011）');
+  assert.ok(viewAndActions(buildJs, "build").includes('✕ 同步远端失败：'), '失败 toast 维持现状');
 });
 
 /* ---------- 执行 ---------- */

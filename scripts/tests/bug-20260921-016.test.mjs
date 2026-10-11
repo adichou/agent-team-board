@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-016 删除概况页签下方的描述标签与计划号等元信息标签，「AI 完善」与
 // 「编辑」合并同一行——概况内容区仅剩顶部一行右对齐操作行（.bld-plan-acts，AI 完善 →
 // 编辑）+ 描述正文；元信息行（计划号 · 版本号 · 目标分支 · 来源分支）与「描述」标签删除
@@ -81,6 +83,7 @@ function setup({ versions = [DRAFT, MERGING, MERGED, PUSHED, FAILED] } = {}) {
   sandbox.window = sandbox;
   sandbox.toast = () => {};
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
   return {
@@ -199,14 +202,14 @@ t('T6 i18n 词条沿用：被删标签不误删既有键（描述 / AI 完善 / 
 });
 
 t('S1 静态契约：renderDetail 概况模板不再产出元信息行；bld-desc-block-head / bld-desc-block-acts 模板与样式移除；.bld-plan-acts 操作行样式恢复', () => {
-  const detailFn = buildJs.match(/function renderDetail\(v\) \{[\s\S]*?\n  \}/);
+  const detailFn = [functionSource(buildJs, "build", 'renderDetail')];
   assert.ok(detailFn, '缺少 renderDetail');
   // 元信息行模板特征（esc 表达式）不再产出；注释中的说明性文字不算
   for (const k of ['计划号 ${esc(', '目标分支 ${esc(', '来源分支 ${esc(', 'bld-desc-block-head', 'bld-desc-block-acts']) {
     assert.ok(!detailFn[0].includes(k), `renderDetail 不再渲染 ${JSON.stringify(k)}`);
   }
   assert.ok(detailFn[0].includes('bld-plan-acts'), 'renderDetail 渲染 bld-plan-acts 操作行');
-  assert.ok(!buildJs.includes('bld-desc-block-head') && !buildJs.includes('bld-desc-block-acts'), 'build.js 全文无描述块头部模板残留');
+  assert.ok(!viewAndActions(buildJs, "build").includes('bld-desc-block-head') && !viewAndActions(buildJs, "build").includes('bld-desc-block-acts'), 'build.js 全文无描述块头部模板残留');
   assert.match(styleCss, /\.bld-plan-acts \{[^}]*justify-content: flex-end/, 'bld-plan-acts 右对齐样式存在');
   assert.match(styleCss, /\.bld-plan-acts \{[^}]*flex-wrap: wrap/, 'bld-plan-acts 窄屏自动换行（既有口径）');
   assert.ok(!styleCss.includes('.bld-desc-block-head') && !styleCss.includes('.bld-desc-block-acts'), '描述块头部样式移除');

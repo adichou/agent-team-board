@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
 // REQ-20260910-028 新建讨论时支持上传截图 —— 数据层 S1~S3 / 服务层 H1 / 前端 U1~U4。
 // 覆盖：createDiscussion 附件落盘与整单拒绝、POST /api/discussion 透传与附件端点、
 // 新建表单讨论类型显示截图区并携带附件提交、过旧服务预检、讨论详情背景截图接管。
@@ -370,8 +371,8 @@ t('U3 过旧服务预检：带截图 +「未知接口」404 → 拒绝提交给 
   assert.ok(d.requests.some((r) => r.opts && r.opts.body), '无截图直接创建');
 
   // U3e 静态契约：submitNew 讨论路径调用预检（防回归静默丢数据）
-  const fn = appSrc.slice(appSrc.indexOf('async function submitNew'), appSrc.indexOf('/* ---------- 批量开发抽屉'));
-  assert.match(fn, /discussionServeSupportsAttachments/, '讨论提交应经预检函数拦截过旧服务');
+  const fn = functionSource(appSrc, ['items'], 'submit');
+  assert.match(fn, /discussionAttachmentSupport/, '讨论提交应经预检函数拦截过旧服务');
 });
 
 /* ================= 前端 U4（oncall.js vm 接缝，discussion-ui.test.mjs 同法） ================= */
@@ -488,7 +489,7 @@ t('U4 讨论详情背景截图接管：相对 attachments/ 改写为讨论附件
   assert.equal(o.wrap.querySelectorAll('img').length, 0, '旧讨论无图不受影响');
 
   // 静态契约：renderDetail 渲染后调用接管（背景 markdown 相对图必经此路径）
-  assert.match(oncallSrc, /function linkupDiscImages/, 'oncall.js 应提供讨论截图接管函数');
+  assert.match(viewAndActions(oncallSrc, "discussion"), /function linkupDiscImages/, 'oncall.js 应提供讨论截图接管函数');
   const rd = oncallSrc.slice(oncallSrc.indexOf('function renderDetail'), oncallSrc.indexOf('function minutesHtml'));
   assert.match(rd, /linkupDiscImages/, 'renderDetail 应调用接管函数');
 });

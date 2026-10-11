@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260910-018 讨论逐轮持久化、文档资产展示与跨会话续聊 —— 数据层 / 服务 / CLI / 前端测试
 // 覆盖 test-cases.md 的 R1~R8、H1、C1~C2、U1~U6（宽窄屏双形态与深浅色为人工浏览器实测）。
 // 用法：node scripts/tests/discussion-rounds-20260910-018.test.mjs
@@ -392,7 +394,7 @@ t('C2 atb disc minutes / show：版本更新、冲突非零退出、show 输出�
 /* ================= 前端（U1~U6） ================= */
 
 function fnSrc(name) {
-  const m = oncallJs.match(new RegExp(`^[ \\t]*(?:async )?function ${name}\\([\\s\\S]*?^  \\}`, 'm'));
+  const m = viewAndActions(oncallJs, "discussion").match(new RegExp(`^[ \\t]*(?:async )?function ${name}\\([\\s\\S]*?^  \\}`, 'm'));
   assert.ok(m, `应存在 ${name} 函数`);
   return m[0];
 }
@@ -441,6 +443,7 @@ function setup({ board, detail }) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(oncallJs, sandbox, { filename: 'oncall.js' });
   return sandbox;
 }
@@ -465,7 +468,7 @@ const discCard = (id, over = {}) => ({
 });
 
 t('U1 页签结构：三页签 讨论纪要/交流记录/后续行动；默认讨论纪要；旧 tab 值回落默认', () => {
-  const m = oncallJs.match(/const DISC_TABS = \[[^\]]*\]/);
+  const m = viewAndActions(oncallJs, "discussion").match(/const DISC_TABS = \[[^\]]*\]/);
   assert.ok(m, '应存在 DISC_TABS 常量');
   assert.match(m[0], /key: 'minutes'/);
   assert.match(m[0], /key: 'rounds'/);
@@ -474,7 +477,7 @@ t('U1 页签结构：三页签 讨论纪要/交流记录/后续行动；默认�
   assert.match(m[0], /交流记录/);
   assert.match(m[0], /后续行动/);
   assert.doesNotMatch(m[0], /overview|prompt|drafts/, '不再有概况/提示词/成果页签');
-  assert.match(oncallJs, /DISC_DEFAULT_TAB = 'minutes'/, '默认页签为讨论纪要');
+  assert.match(viewAndActions(oncallJs, "discussion"), /DISC_DEFAULT_TAB = 'minutes'/, '默认页签为讨论纪要');
   const dto = fnSrc('discTabOf');
   assert.match(dto, /DISC_TABS\.some/, '无效页签回落默认');
 });
@@ -484,7 +487,7 @@ t('U2 头部操作区与提示词块：启动提示词/复制继续讨论提示�
   for (const word of ['启动提示词', '复制继续讨论提示词', '整理结论']) {
     assert.match(rd, new RegExp(word), `操作区应有「${word}」`);
   }
-  assert.match(oncallJs, /归档讨论|继续讨论/, '归档/继续讨论操作保留');
+  assert.match(viewAndActions(oncallJs, "discussion"), /归档讨论|继续讨论/, '归档/继续讨论操作保留');
   assert.ok(!rd.includes('讨论完毕'), '「讨论完毕」不再出现在详情操作区（改为整理结论）');
   assert.ok(!rd.includes('data-pane="prompt"'), '不再有提示词页签');
   assert.ok(!rd.includes('data-pane="overview"'), '不再有概况页签');
@@ -494,13 +497,13 @@ t('U2 头部操作区与提示词块：启动提示词/复制继续讨论提示�
   const firstPane = rd.indexOf('data-pane="minutes"');
   assert.ok(bodyPos >= 0 && promptPos > bodyPos && promptPos < firstPane, '提示词块应在 drawer-body 内、分区之前');
   assert.match(fnSrc('promptHtml'), /ocPromptText/, '提示词块沿用只读 textarea');
-  assert.match(oncallJs, /navigator\.clipboard\.writeText/, '剪贴板优先');
-  assert.match(oncallJs, /execCommand\('copy'\)/, 'execCommand 回退保留');
+  assert.match(viewAndActions(oncallJs, "discussion"), /navigator\.clipboard\.writeText/, '剪贴板优先');
+  assert.match(viewAndActions(oncallJs, "discussion"), /execCommand\('copy'\)/, 'execCommand 回退保留');
   // 整理结论展示整理提示词（kind 区分），不终止讨论
-  assert.match(oncallJs, /kind: 'organize'/, '整理结论应展示整理提示词');
+  assert.match(viewAndActions(oncallJs, "discussion"), /kind: 'organize'/, '整理结论应展示整理提示词');
   assert.match(fnSrc('promptHtml'), /整理结论|整理提示词/, '整理提示词条幅');
   // 复制继续讨论提示词：直接复制 continuePrompt 并反馈
-  const cp = oncallJs.match(/#ocCopyContinue'\)\?\.addEventListener\('click'[\s\S]*?\}\);/);
+  const cp = viewAndActions(oncallJs, "discussion").match(/#ocCopyContinue'\)\?\.addEventListener\('click'[\s\S]*?\}\);/);
   assert.ok(cp, '应有复制继续讨论提示词按钮处理');
   assert.match(cp[0], /continuePrompt/, '复制内容为继续讨论提示词');
 });
@@ -546,7 +549,7 @@ t('U4 纪要页签：背景+最新纪要渲染；纪要待更新徽标；失败�
   const html = h.document.querySelector('#ocDetail').innerHTML;
   assert.match(html, /纪要待更新/, '纪要落后时显示待更新徽标');
   assert.match(html, /讨论背景/, '纪要页签含背景');
-  assert.match(oncallJs, /ocReread/, '读取失败重试入口保留');
+  assert.match(viewAndActions(oncallJs, "discussion"), /ocReread/, '读取失败重试入口保留');
 });
 
 t('U5 列表卡片：已保存轮数与最新回复摘要；阶段提示逐轮记录中', async () => {
@@ -558,7 +561,7 @@ t('U5 列表卡片：已保存轮数与最新回复摘要；阶段提示逐轮�
   const rows = [h.document.querySelector('#ocList').innerHTML, ...(h.document.querySelector('#ocList').children || []).map((c) => c.innerHTML || '')].join('\n');
   assert.match(rows, /2 轮|轮数 2|已保存 2/, '卡片轮数展示');
   assert.match(rows, /最新回复摘要/, '卡片最新摘要展示');
-  const hint = oncallJs.match(/recording: '([^']+)'/);
+  const hint = viewAndActions(oncallJs, "discussion").match(/recording: '([^']+)'/);
   assert.ok(hint && hint[1].includes('记录'), '阶段提示含逐轮记录中');
 });
 

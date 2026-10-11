@@ -539,6 +539,7 @@
   <!-- View–Action 桥（REQ-20261007-001）：type=module 为 deferred，晚于下方 classic app.js 执行；
        桥挂载 window.ATBActions 并派发 atb:actions-ready，app.js 启动段等该事件再 boot -->
   <script type="module" src="/actions/bridge.mjs"></script>
+  <script src="/doc-view.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

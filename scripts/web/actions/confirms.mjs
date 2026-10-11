@@ -5,7 +5,7 @@
 //   fetchConfirmTask / triggerConfirmVerify / confirmContinue）：透传原始响应，调用方判定契约。
 // - 业务 action（View–Action 契约，行为覆盖见 web-actions/confirms-flow.mjs）：清单收敛
 //   （busyId 防打断 / 失败保留旧值）、详情写入、核验触发与任务态读取、保留挂起、草稿作答、
-//   挂起原因归类。面板交互编排（seq 迟到丢弃 / busy / 确认归属显式选择）归 View。
+//   挂起原因归类。面板业务编排（seq 迟到丢弃 / busy / 显式归属校验）归本模块；DOM 归 View。
 import { fetchApi, fetchApiResponse } from './http.mjs';
 
 const call = (components, pathname, opts = {}) =>
@@ -52,8 +52,14 @@ export function loadConfirmDetailData(components, id) {
 
 // 面板动作请求统一 60 秒客户端超时（BUG-20260923-001：请求悬挂时忙标志与按钮不会永久
 // 停在「进行中」；服务端稍后实际完成的结论由轮询回填）。环境无 AbortSignal.timeout
-//（旧浏览器 / 测试沙箱）时优雅降级为无超时，不阻断动作。超时错误的人话归一归 View。
+//（旧浏览器 / 测试沙箱）时优雅降级为无超时，不阻断动作。超时错误统一由 action 格式化。
 const CONFIRM_REQ_TIMEOUT_MS = 60_000;
+export function confirmRequestError(e) {
+  if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
+    return `请求超时（${Math.round(CONFIRM_REQ_TIMEOUT_MS / 1000)} 秒无响应）`;
+  }
+  return e?.message || String(e);
+}
 const reqOpts = (opts = {}) => (
   typeof AbortSignal === 'undefined' || !AbortSignal.timeout
     ? opts
@@ -61,7 +67,7 @@ const reqOpts = (opts = {}) => (
 );
 
 // 重新核验触发：POST 立即返回任务句柄（服务端异步跑核验与测试，不冻结面板）；
-// accepted false 表示未启动（error 说明原因）。观察循环归 View（watchConfirmTask）。
+// accepted false 表示未启动（error 说明原因）。观察循环由本模块 watchConfirmTask 管理。
 export async function triggerVerify(components, id) {
   const { state } = components;
   return fetchApi(`/api/confirms/${encodeURIComponent(id)}/verify`, reqOpts({ method: 'POST', body: {} }), state.project);
@@ -125,4 +131,236 @@ export function confirmScopeText(c) {
   const base = `待提交：${c.pendingCount} 个路径`;
   if (c.attributedCount == null || c.uncertainCount == null) return base;
   return `${base}（本单可归属 ${c.attributedCount} · 归属待确认 ${c.uncertainCount}）`;
+}
+
+// REQ-20261007-001：主页面confirms交互流程，View 注入输入收集与展示回调。
+export function createConfirmInteractionActions(components) {
+  const {
+    beginConfirmContinue,
+    collectAnalysisAnswers,
+    confirmAttrOf = (path) => components.confirmSide.attr?.get(path) || null,
+    confirmComponents = () => components,
+    confirmPanelMsg,
+    confirmReqErr = confirmRequestError,
+    confirmSide,
+    endConfirmContinue,
+    fetchAndCopyResumePrompt,
+    loadConfirmDetail,
+    poll,
+    readConfirmNote,
+    refreshConfirms,
+    setConfirmButtonsDisabled,
+    state,
+    toast
+  } = components;
+
+  async function verifyConfirmItem(id, disabled = false) {
+    if (disabled || state.confirms.busyId) return;
+    let r;
+    try {
+      r = await window.ATBActions.confirms.triggerVerify(confirmComponents(), id); // 任务句柄解析在 action
+    } catch (e) {
+      toast(`核验未启动：${e.message}`, true);
+      return;
+    }
+    if (!r.accepted) {
+      toast(`核验未启动：${r.error || '未知原因'}`, true);
+      await refreshConfirms(true);
+      return;
+    }
+    await refreshConfirms(true); // 立即渲染运行中进度条
+    if (confirmSide.open && confirmSide.id === id) await loadConfirmDetail(true); // 面板同步进入运行态
+    // BUG-20260918-004：观察窗口随任务超时口径（不再固定 600 秒时代余量）
+    const task = await watchConfirmTask(id, r.task?.timeoutMs ? r.task.timeoutMs + 20_000 : undefined);
+    if (!task) return; // 观察超时：进度条与结论由主轮询自然回填，不再叠 toast
+    if (task.status === 'failed') {
+      toast(`核验失败：${task.error || '未知错误'}`, true);
+    } else if (task.status === 'interrupted') {
+      toast(`核验已中断：${task.reason || '服务重启'}，请重新核验`, true);
+    } else {
+      const res = task.result || {};
+      if (res.ok) toast(`✓ ${id} 核验通过：提交完整${res.test && !res.test.skipped ? '，测试通过' : ''}`);
+      else toast(`核验未通过：${(res.reasons || [])[0] || '见卡片与面板明细'}`, true);
+    }
+    // 重新核验 = 人工重新核对最新差异：内容/范围变化的拦截解除，确认绑定最新所见
+    confirmSide.needsReverify = false;
+    await refreshConfirms(true);
+    if (confirmSide.open && confirmSide.id === id) await loadConfirmDetail(true);
+  }
+
+  async function watchConfirmTask(id, timeoutMs = 60 * 60_000 + 20_000, shouldStop = null) {
+    const deadline = Date.now() + timeoutMs;
+    let missingSince = 0;
+    while (Date.now() < deadline) {
+      if (shouldStop && shouldStop()) return null;
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      let task = null;
+      try {
+        task = await window.ATBActions.confirms.fetchTaskState(confirmComponents(), id); // 任务态读取委托 action
+      } catch { task = null; }
+      if (!task) {
+        // 任务句柄尚未落账（刚触发）或服务瞬断：10 秒内容忍轮询，之后放弃观察
+        if (!missingSince) missingSince = Date.now();
+        else if (Date.now() - missingSince > 10_000) return null;
+        continue;
+      }
+      missingSince = 0;
+      if (task.status !== 'running') return task;
+    }
+    return null;
+  }
+
+  async function confirmDraftAction(d) {
+    if (confirmSide.busy) return;
+    // BUG-20260923-001：面板代 token——同 confirmKeepAction 的迟到隔离口径
+    const token = confirmSide.seq;
+    const mine = () => confirmSide.open && confirmSide.seq === token && confirmSide.id === d.itemId;
+    const answers = collectAnalysisAnswers();
+    if (!answers.length) {
+      confirmPanelMsg('请至少填写或选择一项再保存草稿', true);
+      return;
+    }
+    confirmSide.busy = true;
+    setConfirmButtonsDisabled(true);
+    try {
+      const r = await window.ATBActions.confirms.answerPending(confirmComponents(), d.itemId, answers); // 草稿作答委托 action
+      if (mine()) {
+        if (r.ready) confirmPanelMsg('草稿已保存：必答已齐，可「确认并继续」');
+        else confirmPanelMsg(`草稿已保存（缺 ${(r.missing || []).join('、')}）：保存草稿不解除阻塞`);
+      }
+      await refreshConfirms(true);
+      if (mine()) await loadConfirmDetail(true);
+    } catch (e) {
+      if (mine()) confirmPanelMsg(`草稿保存失败：${confirmReqErr(e)}（输入已保留，可重试）`, true);
+    } finally {
+      if (mine()) {
+        confirmSide.busy = false;
+        setConfirmButtonsDisabled(false);
+      }
+    }
+  }
+
+  async function confirmContinueAction(d) {
+    if (confirmSide.busy) return;
+    // BUG-20260923-001：面板代 token——busy 期间面板随时可关；关闭/重开/切换条目（seq 变化）
+    // 后旧动作的迟到回包只保留全局刷新（卡片/看板），不写面板局部状态、不复位新面板的忙标志。
+    const token = confirmSide.seq;
+    const stillMine = () => confirmSide.open && confirmSide.seq === token && confirmSide.id === d.itemId;
+    const isDev = d.kind === 'develop';
+    let include = null;
+    // 必答校验（就地提示，禁用继续）：推荐选项不自动视为已答
+    if (!isDev) {
+      const answers = collectAnalysisAnswers();
+      const answeredIds = new Set(answers.map((a) => a.q));
+      const missing = (d.questions || []).filter((q) => q.required && !answeredIds.has(q.id)).map((q) => q.id);
+      if (missing.length) {
+        confirmPanelMsg(`必答项未完成（缺 ${missing.join('、')}）：完成作答后才能确认并继续`, true);
+        return;
+      }
+      if (!answers.length) {
+        confirmPanelMsg('请完成作答后再确认', true);
+        return;
+      }
+      // 先保存答案再确认（确认绑定当前作答）
+      confirmSide.busy = true;
+      setConfirmButtonsDisabled(true);
+      try {
+        await window.ATBActions.confirms.answerPending(confirmComponents(), d.itemId, answers);
+      } catch (e) {
+        if (stillMine()) {
+          confirmPanelMsg(`作答保存失败：${confirmReqErr(e)}`, true);
+          confirmSide.busy = false;
+          setConfirmButtonsDisabled(false);
+        }
+        return;
+      }
+    } else {
+      // BUG-20260915-003：归属待确认逐项显式选择后才能确认——全局文件不得静默整批归为本单；
+      // include 携带「计入本次补交」的路径（排除项保留在工作区）。
+      const undet = (d.files || []).filter((f) => (f.group || 'own') === 'undetermined' && f.state !== '已入库');
+      const unresolved = undet.filter((f) => !confirmAttrOf(f.path));
+      if (unresolved.length) {
+        confirmPanelMsg(`确认被拦截：归属待确认项未处理（${unresolved.map((f) => f.path).join('、')}）——每个路径须显式选择「计入本次补交 / 排除」，全局文件不得静默整批归为本单`, true);
+        return;
+      }
+      include = undet.filter((f) => confirmAttrOf(f.path) === 'include').map((f) => f.path);
+      confirmSide.busy = true;
+      setConfirmButtonsDisabled(true);
+    }
+    const prev = beginConfirmContinue(isDev);
+    try {
+      const body = isDev
+        ? {
+          fingerprint: d.fingerprint,
+          note: readConfirmNote(),
+          include,
+        }
+        : { version: d.questionsVersion };
+      // BUG-20260915-008：开发侧确认改异步任务——POST 立即返回任务句柄（补交后的测试复验
+      // 不再冻结面板），此处轮询至终态后按结果回填；分析侧维持同步确认。
+      let r = await window.ATBActions.confirms.continuePending(confirmComponents(), d.itemId, body); // 确认继续委托 action
+      if (isDev && r.accepted) {
+        await refreshConfirms(true); // 卡片/面板立即显示运行中进度
+        // BUG-20260918-004：观察窗口随任务超时口径（不再固定 600 秒时代余量）；
+        // BUG-20260923-001：面板关闭/切换即停止观察——服务端任务照常执行，结论由主轮询回填
+        const task = await watchConfirmTask(d.itemId, r.task?.timeoutMs ? r.task.timeoutMs + 20_000 : undefined, () => !stillMine());
+        if (!stillMine()) return; // 面板已关/已切换：不写已关面板，全局状态交由主轮询
+        if (!task) {
+          confirmPanelMsg('确认任务仍在运行：进度见任务页卡片，完成后结论自动回填（本面板稍后自动刷新）');
+          return;
+        }
+        if (task.status === 'failed') {
+          confirmPanelMsg(`确认失败：${task.error || '未知错误'}（可重试）`, true);
+          await refreshConfirms(true);
+          await loadConfirmDetail(true);
+          return;
+        }
+        if (task.status === 'interrupted') {
+          confirmPanelMsg(`确认已中断：${task.reason || '服务重启'}，请重新确认`, true);
+          await refreshConfirms(true);
+          await loadConfirmDetail(true);
+          return;
+        }
+        r = task.result || { ok: false, reasons: ['任务完成但未返回结论'] };
+      }
+      if (r.ok) {
+        if (isDev) {
+          const n = (r.supplementCommits || []).length;
+          confirmPanelMsg(`已确认恢复：${n ? `补交 ${n} 组提交` : '无需补交（已完整入库）'}，核验通过，队列已恢复；条目验收仍走「确认完成」`);
+          toast(`✓ ${d.itemId} 已确认恢复：队列继续`);
+        } else {
+          // BUG-20260920-003：不再宣称「正在继续当前条目分析」——确认只是答案回传 + 进入续跑
+          // 队列；Agent 侧续跑要等人工把续跑提示词粘贴发送到调度会话后才发生（见下方自动复制）
+          confirmPanelMsg('已确认并加入续跑队列：正在自动复制续跑提示词，请按下方引导到 AI Agent 会话粘贴发送');
+          toast(`✓ ${d.itemId} 已确认：答案回传续跑`);
+        }
+        await refreshConfirms(true);
+        await loadConfirmDetail(true);
+        await poll();
+        // BUG-20260920-003：分析确认且排队成功 → 自动复制一次当前分析批次的完整续跑提示词
+        //（来源 = /api/refine/current?batchId=，与批量完善面板「提示词」页签同一事实源，不新建
+        // 批次）；确认失败 / 草稿 / 保持挂起不触发；轮询 / 刷新 / 重开面板不自动覆盖剪贴板；
+        // BUG-20260923-001：面板已被关闭/切换时不自动复制（重开面板走显式复制入口）
+        if (stillMine() && !isDev && d.itemId) void fetchAndCopyResumePrompt(d, r.batchId || d.batchId || null);
+      } else {
+        // BUG-20260915-003：内容或候选范围变化 → 确认键停用直至「重新核验」重新核对
+        if ((r.reasons || []).some((x) => /内容已变|重新核验|内容指纹/.test(String(x)))) {
+          confirmSide.needsReverify = true;
+        }
+        confirmPanelMsg(`确认未通过，保持挂起：\n· ${(r.reasons || ['未知原因']).join('\n· ')}`, true);
+        await refreshConfirms(true);
+        await loadConfirmDetail(true);
+      }
+    } catch (e) {
+      if (stillMine()) confirmPanelMsg(`确认失败：${confirmReqErr(e)}（可重试）`, true);
+    } finally {
+      if (stillMine()) {
+        confirmSide.busy = false;
+        setConfirmButtonsDisabled(false);
+        endConfirmContinue(prev, confirmSide.needsReverify === true);
+      }
+    }
+  }
+
+  return { watchConfirmTask, verifyConfirmItem, confirmDraftAction, confirmContinueAction };
 }

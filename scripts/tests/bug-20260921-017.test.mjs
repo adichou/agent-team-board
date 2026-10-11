@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-017 文档编写页面布局优化，去掉无用的文案提示 —— 前端布局契约测试。
 // 缺陷：renderDocsPane 顶部副标题条 .bld-docs-sub 为三行纵向（标题行「文档编写 · 三阶段」+
 // 语言集 → 副标题说明行 → 六按钮行，REQ-20260921-012 引入文案、BUG-20260921-012 落位）；
@@ -29,7 +31,7 @@ const t = (name, fn) => cases.push([name, fn]);
 function renderWith(pfOverrides) {
   const source = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'build.js'), 'utf8');
   const pick = (name) => {
-    const m = source.match(new RegExp(`  function ${name}\\(([a-zA-Z]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+    const m = viewAndActions(source, "build").match(new RegExp(`  function ${name}\\(([a-zA-Z]*)\\) \\{[\\s\\S]*?\\n  \\}`));
     assert.ok(m, `build.js 中应存在 ${name} 函数`);
     return m[0];
   };
@@ -47,6 +49,7 @@ function renderWith(pfOverrides) {
     docFilesOf: (langs) => flow.publishDocFiles(Array.isArray(langs) && langs.length ? langs : ['cn', 'en']),
   };
   const context = vm.createContext(ctx);
+  installViewActions(ctx);
   vm.runInContext([
     pick('summaryBtnText'), pick('translateBtnText'), pick('normalizeFlowEval'), pick('translateBtnHtml'),
     pick('commitBtnHtml'), pick('docsStageBar'), pick('renderDocsPane'), // finalizeBtnHtml 随 BUG-20260926-001 删除（入口落阶段条）

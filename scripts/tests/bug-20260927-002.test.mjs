@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260927-002 二次编辑弹窗底部「关闭」按钮无响应 —— 分层测试。
 // 根因：bindCommon 用 q('[data-edit-close]')（querySelector 只命中 DOM 顺序第一个，
 // 即头部「✕ 关闭」）单绑定，底部「关闭」从未挂上监听，点击无任何反应。
@@ -22,7 +24,7 @@ const t = (name, fn) => cases.push([name, fn]);
 const SOURCE = () => fs.readFileSync(new URL('../web/build.js', import.meta.url), 'utf8');
 
 function extractFn(source, name) {
-  const m = source.match(new RegExp(`  (?:async )?function ${name}\\(([^)]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+  const m = viewAndActions(source, 'build').match(new RegExp(`  (?:async )?function ${name}\\(([^)]*)\\) \\{[\\s\\S]*?\\n  \\}`));
   assert.ok(m, `build.js 中应存在 ${name} 函数`);
   return m[0];
 }
@@ -51,10 +53,10 @@ function extractEditCloseBinding(source) {
 
 function modalNodes(pfEdit) {
   const fns = [
-    extractFn(SOURCE(), 'sanitizeHtml'),
-    extractFn(SOURCE(), 'renderMd'),
-    extractFn(SOURCE(), 'normalizeFlowEval'),
-    extractFn(SOURCE(), 'renderSecondaryEditModal'),
+    extractFn(viewAndActions(SOURCE(), "build"), 'sanitizeHtml'),
+    extractFn(viewAndActions(SOURCE(), "build"), 'renderMd'),
+    extractFn(viewAndActions(SOURCE(), "build"), 'normalizeFlowEval'),
+    extractFn(viewAndActions(SOURCE(), "build"), 'renderSecondaryEditModal'),
   ].join('\n');
   const ctx = vm.createContext({
     pfOf: (v) => v.pf,
@@ -116,7 +118,7 @@ t('L4-1 渲染：弹窗恰有两个 data-edit-close 关闭按钮（头部 ✕ ar
 /* ---------- L4 行为：真实绑定源码 + 假 view，两个按钮均可关闭 ---------- */
 
 t('L4-2 绑定行为：以 bindCommon 中 data-edit-close 的真实绑定语句，在「querySelector 只回首个 / querySelectorAll 回全部」的假 view 上执行——头部与底部按钮点击均须触发 requestEditClose（缺陷态只绑头部，本例必红）', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   const bind = extractEditCloseBinding(source);
   const { nodes } = modalNodes(EDIT_CLEAN);
   assert.equal(nodes.length, 2, '前置：弹窗两个关闭按钮');
@@ -135,9 +137,9 @@ t('L4-2 绑定行为：以 bindCommon 中 data-edit-close 的真实绑定语句�
 
 t('L4-3 requestEditClose 语义不回归：busy 直接 return；未保存进挂起态（kind=close）不直接关；干净内容直接关闭（底部按钮复用同一入口即得同语义）', async () => {
   const fns = [
-    extractFn(SOURCE(), 'requestEditClose'),
-    extractFn(SOURCE(), 'closeEditDialog'),
-    extractFn(SOURCE(), 'editUnsaved'),
+    extractFn(viewAndActions(SOURCE(), "build"), 'requestEditClose'),
+    extractFn(viewAndActions(SOURCE(), "build"), 'closeEditDialog'),
+    extractFn(viewAndActions(SOURCE(), "build"), 'editUnsaved'),
   ].join('\n');
   const run = (edit, extra = {}) => {
     let closed = 0;
@@ -169,7 +171,7 @@ t('L4-3 requestEditClose 语义不回归：busy 直接 return；未保存进挂�
 /* ---------- L1 契约：绑定范式固化与不回归 ---------- */
 
 t('L1-1 绑定契约：data-edit-close 用 view.querySelectorAll 循环绑定（与 data-review-close 审查对话框同口径），q 单绑定移除；遮罩点击关闭（busy 守卫）与 Esc 挂起撤条分支不回归', () => {
-  const src = SOURCE();
+  const src = viewAndActions(SOURCE(), "build");
   assert.match(
     src,
     /for \(const el of view\.querySelectorAll\('\[data-edit-close\]'\)\) \{\s*\n\s*el\.addEventListener\('click', requestEditClose\);\s*\n\s*\}/,

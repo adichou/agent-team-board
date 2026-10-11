@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260927-002 版本计划添加条目时自动关联该条目的全部提交（多提交整组、一次生效）。
 // 覆盖（test-cases.md）：U=后端 lib 单元（autoAssociationIndex 三口径）/ S=服务端接口
 // （候选元数据 + commits 数组整组落盘与校验）/ F=前端 vm（两面板整组自动关联、回退、
@@ -398,6 +399,7 @@ function panelSetup({ candidates = candidatesPayload(), versions = [] } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   const inner = () => vm.runInContext(`document.querySelector('#buildView').innerHTML`, sandbox);
   const click = (sel) => vm.runInContext(

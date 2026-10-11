@@ -1,3 +1,5 @@
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260929-002：发布模块删除 Web App 构建目标，不再校验任何构建目标——
 // 「构建」模块发布直线流程删除全部执行阶段（sync-source / webapp-build / webapp-verify /
 // site-deploy / site-verify）与构建识别（profile），发布收敛为「检查 → 二次确认 → 更新版本
@@ -265,7 +267,7 @@ t('E9 build.js：发布步无官网配置禁用 / 前往设置 / 推送主分支
     'startSiteTimer',
     'bld-push-main-remote',
   ]) {
-    assert.ok(!buildJs.includes(gone), `build.js 不应再含「${gone}」`);
+    assert.ok(!viewAndActions(buildJs, "build").includes(gone), `build.js 不应再含「${gone}」`);
   }
 });
 
@@ -354,6 +356,7 @@ function setup({ versions = [ver('BLD-A', 'v1.2', 'merged'), ver('BLD-B', 'v2.0'
   sandbox.window = sandbox;
   sandbox.window.toast = (msg) => toasts.push(String(msg));
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   const tick = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
   return {

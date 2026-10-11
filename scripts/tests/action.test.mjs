@@ -7,10 +7,11 @@
 // 结束时汇总所有文件的用例统计：子用例经 utils runCases 的 CASES_SUMMARY 行回报，
 // 本入口解析累加；未回报（崩溃 / spawn 失败）或统计行损坏按文件失败计。
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const dirs = ['web-actions'];
+const migrationLedger = JSON.parse(readFileSync(new URL('./lib/action-migration-ledger.json', import.meta.url), 'utf8'));
 const caseFiles = dirs.flatMap((dir) => {
   const dirUrl = new URL(`./${dir}/`, import.meta.url);
   return readdirSync(fileURLToPath(dirUrl))
@@ -47,6 +48,17 @@ for (const { dir, name } of caseFiles) {
   if (result.error) console.error(result.error);
 
   const summary = casesSummaryOf(result.stdout);
+  // 动态注册的场景也按执行结果核对来源，不能仅靠文件存在或静态注释冒充迁移。
+  if (name.endsWith('-migration.mjs')) {
+    const line = String(result.stdout || '').split('\n').find((value) => value.startsWith('MIGRATION_CASES '));
+    const expected = migrationLedger.cases.filter((c) => c.destination === name).map(({ name, sources }) => ({ name, sources }));
+    let actual;
+    try { actual = JSON.parse(line?.slice('MIGRATION_CASES '.length)); } catch {}
+    if (JSON.stringify(actual) !== JSON.stringify(expected) || summary?.total !== expected.length) {
+      console.error(`迁移登记与实际执行场景不一致：${name}`);
+      stats.failedFiles += 1;
+    }
+  }
   if (summary) {
     stats.cases += summary.total;
     stats.failedCases += summary.failed;

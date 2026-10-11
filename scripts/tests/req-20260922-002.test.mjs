@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260922-002 发布看板「文档编写」页支持 LICENSE.md —— 分层测试。
 // 口径（design.md 定稿）：A1 单文件 LICENSE.md（不随语言集展开）；B 不进 AI 总结 / AI 翻译
 //（提示词与账本不含 LICENSE，仅人工在审查对话框编写）；C 必选（进 canFinalize / canCommit
@@ -14,6 +15,7 @@
 // L6 i18n（新增文案中英同步；往返不变形）。
 // 用法：node scripts/tests/req-20260922-002.test.mjs
 
+import { viewAndActions } from './view-action-source.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';
@@ -390,13 +392,14 @@ t('L3 服务接口：清单 / 白名单 / 门禁 / pathspec / AI 翻译解锁', 
 /* ---------- L4 前端静态契约（build.js） ---------- */
 
 function extractFn(source, name) {
-  const m = source.match(new RegExp(`  function ${name}\\(([a-zA-Z]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+  const m = viewAndActions(source, 'build').match(new RegExp(`  function ${name}\\(([a-zA-Z]*)\\) \\{[\\s\\S]*?\\n  \\}`));
   assert.ok(m, `build.js 中应存在 ${name} 函数`);
   return m[0];
 }
 
 function vmRun(fns, context, expr) {
   const ctx = vm.createContext(context);
+  installViewActions(context);
   vm.runInContext(fns, ctx);
   return vm.runInContext(expr, ctx);
 }

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
 // BUG-20260910-009 任务模块搜索不过滤批量完善/批量开发面板 —— 静态契约 + vm 全源码渲染测试
 // （参照 tasks-panel-26 / search-module-20260910-009 风格；覆盖 test-cases.md F1–F4 / L1–L3 / C1–C3）。
 // 用法：node scripts/tests/batch-search-filter-20260910-009.test.mjs
@@ -67,6 +68,7 @@ function setupUI() {
 
 // 取函数体（从 `function name(` 起到下一个顶层 `\n}` 止）
 const fnBody = (src, name) => {
+  src = viewAndActions(src, ['board', 'items', 'confirms', 'discussion', 'build']);
   const m = src.match(new RegExp(`(?:async )?function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\}`));
   assert.ok(m, `未找到函数 ${name}`);
   return m[1];
@@ -88,10 +90,10 @@ const devBatch = (extra = {}) => ({
 // ---------- F 接线与面板消费 ----------
 
 t('F1 两面板保持空参签名并消费 state.search?.q；renderBatchDrawer 仍传 renderCodexPanel(q)；runSearch runs 分支清签名重渲染', () => {
-  const refine = js.match(/function renderRefinePanel\(\)[\s\S]*?\n\}/);
+  const refine = [functionSource(js, ["items","board","confirms"], 'renderRefinePanel')];
   assert.ok(refine, 'renderRefinePanel 应保持空参签名（既有契约测试按空参正则提取）');
   assert.match(refine[0], /state\.search\?\.q/, 'renderRefinePanel 需消费 state.search?.q（可选链兼容最小桩 state）');
-  const dev = js.match(/function renderZcodeBatchPanel\(\)[\s\S]*?\n\}/);
+  const dev = [functionSource(js, ["items","board","confirms"], 'renderZcodeBatchPanel')];
   assert.ok(dev, 'renderZcodeBatchPanel 应保持空参签名');
   assert.match(dev[0], /state\.search\?\.q/, 'renderZcodeBatchPanel 需消费 state.search?.q');
   const drawer = fnBody(js, 'renderBatchDrawer');
@@ -280,14 +282,14 @@ t('L3 排队批次节已移除（REQ-20260913-003）：队列分区仅实时待�
 t('C1 反馈条 runs 分支文案与真实过滤口径一致（编号 / 标题 / 执行器，仍声明不发请求）', () => {
   const feed = fnBody(js, 'renderSearchFeedback');
   assert.ok(
-    js.includes('关键词在下方面板内前端过滤（编号 / 标题 / 执行器），不发请求'),
+    viewAndActions(js, ["items","board","confirms"]).includes('关键词在下方面板内前端过滤（编号 / 标题 / 执行器），不发请求'),
     'runs 分支文案需与实际过滤字段一致（REQ-20260913-003 去排队批次口径）',
   );
   assert.match(feed, /前端过滤/, '反馈条保留前端过滤口径说明');
 });
 
 t('C2 Codex 深链过滤零改动（renderCodexPanel(q) / renderCxRuns 既有行为不回退）', () => {
-  assert.ok(js.includes('renderCodexPanel(q)'), 'renderBatchDrawer 仍向 Codex 面板传 q');
+  assert.ok(viewAndActions(js, ["items","board","confirms"]).includes('renderCodexPanel(q)'), 'renderBatchDrawer 仍向 Codex 面板传 q');
   const runs = fnBody(js, 'renderCxRuns');
   assert.match(runs, /没有匹配的执行记录，清空搜索恢复。/, 'renderCxRuns 无匹配空态保留');
   assert.match(runs, /条被搜索过滤/, 'renderCxRuns 过滤标注保留');

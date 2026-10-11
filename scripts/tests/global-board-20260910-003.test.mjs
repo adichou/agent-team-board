@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
 // REQ-20260910-003 全局任务看板集成测试 —— 真实起 server（随机端口 + 临时注册表 + 多临时项目）
 // 用法：node scripts/tests/global-board-20260910-003.test.mjs
 // 覆盖 test-cases.md 的 G1–G7（G6/G7 为前端静态契约；浏览器交互按验收标准人工核对）。
@@ -229,24 +230,24 @@ t('G6 前端静态契约：顶栏入口 + 右侧面板 / 拉取 / 跳转 / 样�
   const css = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'style.css'), 'utf8');
   assert.match(html, /id="btnGlobal"/, '顶栏应有「全局」入口按钮（管理项目右侧）');
   assert.match(html, /id="globalPanel"/, '应有 #globalPanel 侧边面板容器');
-  assert.match(js, /const VIEWS = \['status', 'oncall', 'build', 'runs', 'files', 'marketing', 'release', 'commands', 'settings'\]/, 'VIEWS 不再含 global（BUG-20260910-004：非主视图；REQ-20260910-019 增 marketing；REQ-20260913-001 增 build）');
-  assert.match(js, /function openGlobalPanel\(/, '应有 openGlobalPanel 面板开合');
-  assert.match(js, /function refreshGlobal\(/, '应有 refreshGlobal 数据拉取');
-  assert.match(js, /function renderGlobalView\(/, '应有 renderGlobalView 渲染');
-  assert.match(js, /if \(state\.global\.open\) await refreshGlobal\(\)/, '主轮询应随面板打开联动全局数据');
-  assert.match(js, /gotoRuns\(/, '任务跳转应复用 gotoRuns 进入对应项目任务模块');
-  assert.match(js, /switchProject\(/, '跳转应切换顶栏项目（switchProject）');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /const VIEWS = \['status', 'oncall', 'build', 'runs', 'files', 'marketing', 'release', 'commands', 'settings'\]/, 'VIEWS 不再含 global（BUG-20260910-004：非主视图；REQ-20260910-019 增 marketing；REQ-20260913-001 增 build）');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /function openGlobalPanel\(/, '应有 openGlobalPanel 面板开合');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /function refreshGlobal\(/, '应有 refreshGlobal 数据拉取');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /function renderGlobalView\(/, '应有 renderGlobalView 渲染');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /if \(state\.global\.open\) await refreshGlobal\(\)/, '主轮询应随面板打开联动全局数据');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /gotoRuns\(/, '任务跳转应复用 gotoRuns 进入对应项目任务模块');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /switchProject\(/, '跳转应切换顶栏项目（switchProject）');
   assert.match(css, /\.global-panel/, '样式应有 .global-panel（双主题 CSS 变量）');
 });
 
 t('G7 前端分支契约：空态 / 引导 / 错误行 / 筛选 / 快照', () => {
   const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
-  assert.match(js, /无注册项目/, '无注册项目应有引导空态');
-  assert.match(js, /均已收尾|无在工作的批量任务/, '全部收尾应有空态说明');
-  assert.match(js, /读取失败/, '项目读取失败应有错误行文案');
-  assert.match(js, /data-ggoto-runs|data-ggoto-item|globalGoto/, '任务行 / 条目编号应有跳转挂点');
-  assert.match(js, /globalStatus/, '全局状态筛选应有独立状态键');
-  assert.match(js, /globalKind/, '全局类型筛选应有独立状态键');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /无注册项目/, '无注册项目应有引导空态');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /均已收尾|无在工作的批量任务/, '全部收尾应有空态说明');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /读取失败/, '项目读取失败应有错误行文案');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /data-ggoto-runs|data-ggoto-item|globalGoto/, '任务行 / 条目编号应有跳转挂点');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /globalStatus/, '全局状态筛选应有独立状态键');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /globalKind/, '全局类型筛选应有独立状态键');
 });
 
 // ---------- 执行 ----------

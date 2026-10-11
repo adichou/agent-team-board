@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
 // REQ-20260910-009 搜索模块优化 —— 零依赖（node:assert）静态契约测试，
 // 断言 index.html / app.js / oncall.js / style.css 与条目 ui-demo.html（参照 global-search-ui.test.mjs 风格）。
 // 用法：node scripts/tests/search-module-20260910-009.test.mjs
@@ -31,6 +32,7 @@ const t = (name, fn) => {
 
 // 取函数体（从 `function name(` 起到下一个顶层 `\n}` 止）
 const fnBody = (src, name) => {
+  src = viewAndActions(src, ['board', 'items', 'confirms', 'discussion', 'build']);
   const m = src.match(new RegExp(`(?:async )?function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\}`));
   assert.ok(m, `未找到函数 ${name}`);
   return m[1];
@@ -42,7 +44,7 @@ t('S1 搜索组含常显范围标签 #searchScope；SEARCH_SCOPE 五模块与 SE
   assert.match(pageHead[1], /class="global-search module-search"/, '搜索组容器类名保持（旧契约）');
   assert.match(pageHead[1], /id="searchScope"/, '搜索组内需有范围标签 #searchScope');
   assert.match(pageHead[1], /id="searchInput"[^>]*aria-describedby="searchScope"/, '输入框 aria-describedby 指向范围标签');
-  const scopeDef = js.match(/const SEARCH_SCOPE\s*=\s*\{([\s\S]*?)\};/);
+  const scopeDef = viewAndActions(js, ["items","board","confirms"]).match(/const SEARCH_SCOPE\s*=\s*\{([\s\S]*?)\};/);
   assert.ok(scopeDef, '需定义 SEARCH_SCOPE 范围标签映射');
   // BUG-20260910-004：全局不再是模块视图，模块搜索不再解释全局（面板内有独立搜索 #globalSearchInput）
   // REQ-20260909-013：讨论 / 文件模块随入口暂态隐藏，其范围标签键移出（恢复时按条目 design.md 加回）
@@ -66,13 +68,14 @@ t('S2 显式清除按钮 #searchClear；clearSearch 焦点回输入框且不关�
   const bind = fnBody(js, 'bindSearchOnce');
   assert.match(bind, /#searchClear/, 'bindSearchOnce 需绑定 #searchClear');
   const clear = fnBody(js, 'clearSearch');
-  assert.match(clear, /\.focus\(\)/, 'clearSearch 后焦点留在输入框');
+  assert.match(clear, /clearSearchInput\(\)/, '清空 action 应触发 View 的输入框更新');
+  assert.match(fnBody(js, 'clearSearchInput'), /\.focus\(\)/, 'clearSearch 后焦点留在输入框');
   assert.doesNotMatch(clear, /closeDrawer\(/, '清空搜索不得关闭已打开详情');
-  assert.match(js, /function syncSearchClearBtn/, '需有清除按钮显隐同步函数');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /function syncSearchClearBtn/, '需有清除按钮显隐同步函数');
 });
 
 t('S3 Enter 立即搜索（清防抖定时器）；Esc 清空且 stopPropagation；防抖 250ms 保留', () => {
-  assert.match(js, /SEARCH_DEBOUNCE_MS\s*=\s*250/, '防抖常量 250ms');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /SEARCH_DEBOUNCE_MS\s*=\s*250/, '防抖常量 250ms');
   const bind = fnBody(js, 'bindSearchOnce');
   const enter = bind.match(/e\.key === 'Enter'[\s\S]*?\n\s*\}/);
   assert.ok(enter, '输入框 keydown 需处理 Enter');
@@ -102,9 +105,9 @@ t('S4 统一反馈条 #searchFeedback 紧邻 #pageHead 之后、#filterBar 之�
 });
 
 t('S5 需求结果分「条目」「文档」两组；文件 / 需求跨模块入口 data-goto-view 保留关键词；点击打开对应内容', () => {
-  assert.match(js, /function renderSearchFeedback/, '需有统一反馈条渲染函数');
-  assert.match(js, /function renderDocHits/, '需求分组构建函数保留名称（旧契约）');
-  assert.match(js, /function renderFileHits/, '文件分组构建函数保留名称（旧契约）');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /function renderSearchFeedback/, '需有统一反馈条渲染函数');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /function renderDocHits/, '需求分组构建函数保留名称（旧契约）');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /function renderFileHits/, '文件分组构建函数保留名称（旧契约）');
   const docs = fnBody(js, 'renderDocHits');
   assert.match(docs, /hits-group-title[^\n]*条目/, '需有「条目」分组标题');
   assert.match(docs, /hits-group-title[^\n]*文档/, '需有「文档」分组标题');
@@ -123,8 +126,8 @@ t('S5 需求结果分「条目」「文档」两组；文件 / 需求跨模块�
 });
 
 t('S6 状态机：error / resQ；失败持久显示 + 重试；加载 / 旧结果 / 空结果文案互不混淆；不再仅用 toast', () => {
-  assert.match(js, /search:\s*\{[^}]*error:/, 'state.search 需含 error');
-  assert.match(js, /search:\s*\{[^}]*resQ:/, 'state.search 需含 resQ（结果对应的关键词）');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /search:\s*\{[^}]*error:/, 'state.search 需含 error');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /search:\s*\{[^}]*resQ:/, 'state.search 需含 resQ（结果对应的关键词）');
   const run = fnBody(js, 'runSearch');
   assert.match(run, /s\.error\s*=\s*e\.message|s\.error\s*=\s*String\(e/, '失败时记录 s.error');
   assert.doesNotMatch(run, /toast\(`搜索失败/, '失败不再只用 toast 提示');
@@ -136,7 +139,7 @@ t('S6 状态机：error / resQ；失败持久显示 + 重试；加载 / 旧结�
   assert.match(feed, /未找到匹配结果/, '空结果文案');
   assert.match(feed, /搜索失败/, '失败说明');
   assert.match(feed, /仅显示部分结果/, '截断提示');
-  assert.match(js, /function retrySearch/, '需有重试函数');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /function retrySearch/, '需有重试函数');
   assert.match(fnBody(js, 'retrySearch'), /runSearch\(\)/, '重试用当前关键词重新搜索');
 });
 
@@ -151,7 +154,7 @@ t('S8 竞态守卫与重解释：seq 保留；clearSearch 递增 seq；setView �
   const run = fnBody(js, 'runSearch');
   assert.match(run, /s\.seq !== seq/, 'seq 竞态守卫保留');
   assert.match(fnBody(js, 'clearSearch'), /s\.seq\+\+|s\.seq \+= 1/, 'clearSearch 需递增 seq 让在途响应作废');
-  assert.match(js, /function ensureSearchForView/, '需有按视图补发搜索的函数');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /function ensureSearchForView/, '需有按视图补发搜索的函数');
   assert.match(fnBody(js, 'setView'), /ensureSearchForView\(\)/, 'setView 需调用 ensureSearchForView');
   const ensure = fnBody(js, 'ensureSearchForView');
   assert.match(ensure, /resQ/, '按 resQ 判断是否已有本词结果');
@@ -163,8 +166,8 @@ t('S8 竞态守卫与重解释：seq 保留；clearSearch 递增 seq；setView �
 });
 
 t('S9 讨论 / 全局前端计数：oncall.js 导出 searchStats；全局面板搜索用 globalTaskMatches 前端过滤；前端模块不发 /api/search', () => {
-  assert.match(oncall, /function searchStats/, 'oncall.js 需有 searchStats');
-  assert.match(oncall, /return \{[^}]*searchStats/, 'ATBOncall 需导出 searchStats');
+  assert.match(viewAndActions(oncall, "discussion"), /function searchStats/, 'oncall.js 需有 searchStats');
+  assert.match(viewAndActions(oncall, "discussion"), /return \{[^}]*searchStats/, 'ATBOncall 需导出 searchStats');
   const feed = fnBody(js, 'renderSearchFeedback');
   assert.match(feed, /searchStats/, '讨论视图从 ATBOncall.searchStats 取计数');
   assert.doesNotMatch(feed, /\/api\/search/, '反馈条渲染不得发起请求');

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260926-001 文档编写界面去掉整体审查按钮，五步按钮上移到审查那一行 —— 分层测试。
 // 缺陷：REQ-20260924-006 起顶部操作区两行堆叠（第一行辅助动作含「整体审查」独立按钮 +
 // 第二行五步操作条），主流程按钮低于辅助按钮一行，纵向占用高、主次颠倒。
@@ -30,7 +32,7 @@ const t = (name, fn) => cases.push([name, fn]);
 /* ---------- vm 提取（同 req-20260924-006 paneFns 口径，finalizeBtnHtml 已随本单删除） ---------- */
 
 function extractFn(source, name) {
-  const m = source.match(new RegExp(`  (?:async )?function ${name}\\(([^)]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+  const m = viewAndActions(source, 'build').match(new RegExp(`  (?:async )?function ${name}\\(([^)]*)\\) \\{[\\s\\S]*?\\n  \\}`));
   assert.ok(m, `build.js 中应存在 ${name} 函数`);
   return m[0];
 }
@@ -116,13 +118,13 @@ function panePlan({ files = null, finalized = null, canCommit = false } = {}) {
 }
 
 function paneHtml(plan, pfExtra = {}) {
-  return vmRun(paneFns(SOURCE()), L4_CTX, `renderDocsPane({ id: 'V', pf: ${JSON.stringify({ phase: 'ready', plan, ...pfExtra })} })`);
+  return vmRun(paneFns(viewAndActions(SOURCE(), "build")), L4_CTX, `renderDocsPane({ id: 'V', pf: ${JSON.stringify({ phase: 'ready', plan, ...pfExtra })} })`);
 }
 
 /* ---------- L1 渲染结构：一行操作条 ---------- */
 
 t('L1-1 单行操作条：.bld-docs-sub 内 语言集 → 刷新/审查 → 五步（「五步：」+ ①–⑤ 钩子顺序）；「整体审查」独立按钮移除；五步不再独立成行', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   // finalizeBtnHtml 函数随本单删除（入口落阶段条）
   assert.ok(!/function finalizeBtnHtml\(/.test(source), 'finalizeBtnHtml 函数应删除');
   const html = paneHtml(panePlan());
@@ -159,13 +161,13 @@ t('L1-1 单行操作条：.bld-docs-sub 内 语言集 → 刷新/审查 → 五�
 });
 
 t('L1-2 加载 / 失败态：一行操作条恒渲染（按钮不隐藏），失败给错误横幅与重试；阶段条不渲染（完结入口随阶段条）', () => {
-  const loading = vmRun(paneFns(SOURCE()), L4_CTX, `renderDocsPane({ id: 'V', pf: ${JSON.stringify({ phase: 'loading', plan: null })} })`);
+  const loading = vmRun(paneFns(viewAndActions(SOURCE(), "build")), L4_CTX, `renderDocsPane({ id: 'V', pf: ${JSON.stringify({ phase: 'loading', plan: null })} })`);
   for (const k of ['bld-docs-sub', 'data-pf-refresh', 'data-pf-review', 'data-pf-summary', 'data-pf-edit', 'data-pf-proofstep', 'data-pf-translate', 'data-pf-commit']) {
     assert.ok(loading.includes(k), `加载态渲染 ${k}`);
   }
   assert.ok(!loading.includes('bld-docs-stages'), '加载态无阶段条（完结入口不出现）');
   assert.ok(loading.includes('正在加载发布流程数据…'), '加载态提示');
-  const failed = vmRun(paneFns(SOURCE()), L4_CTX, `renderDocsPane({ id: 'V', pf: ${JSON.stringify({ phase: 'error', error: 'boom', plan: null })} })`);
+  const failed = vmRun(paneFns(viewAndActions(SOURCE(), "build")), L4_CTX, `renderDocsPane({ id: 'V', pf: ${JSON.stringify({ phase: 'error', error: 'boom', plan: null })} })`);
   for (const k of ['bld-docs-sub', 'data-pf-refresh', 'data-pf-summary', 'data-pf-commit', 'data-pf-retry']) {
     assert.ok(failed.includes(k), `失败态渲染 ${k}`);
   }
@@ -203,7 +205,7 @@ t('L2-3 未全审：提交禁用且 title 只列审核缺口（不指向完结�
 /* ---------- L3 行为：提交缺口反馈与放行 ---------- */
 
 t('L3-1 commitDocs：未全审点击提交 toast 列文件缺口且不发请求（无完结兜底句）；全审则发提交请求', async () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   const fns = [extractFn(source, 'commitDocs'), extractFn(source, 'normalizeFlowEval')].join('\n');
   const calls = { toast: [], posts: [] };
   const v = { id: 'V' };

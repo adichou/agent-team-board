@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
 // REQ-20260906-014 契约测试 —— 详情页操作按钮免二次确认 + 撤销按钮。
 // 用法：node scripts/tests/drawer-undo.test.mjs
 // 覆盖 test-cases.md 的 T1–T7；M1 为浏览器人工核验。
@@ -148,15 +149,15 @@ t('T5 点击撤销：POST 反向状态并刷新；失败错误提示不假成功
 });
 
 t('T6 静态契约：抽屉 [data-act] 换绑 drawerAction；attemptTransition 保留二次确认（BUG-20260907-009 起为页面内 uiConfirm）', async () => {
-  const bind = source.match(/for \(const b of drawer\.querySelectorAll\('\[data-act\]'\)\)[\s\S]{0,300}?\n  \}/);
+  const bind = viewAndActions(source, ["items","board","confirms"]).match(/for \(const b of drawer\.querySelectorAll\('\[data-act\]'\)\)[\s\S]{0,300}?\n  \}/);
   assert.ok(bind, '抽屉应存在 [data-act] 按钮绑定');
   assert.match(bind[0], /drawerAction\(/, '详情页按钮应绑定 drawerAction（免确认）');
   assert.doesNotMatch(bind[0], /attemptTransition\(/, '详情页按钮不得再走 attemptTransition');
-  const fn = source.match(/async function attemptTransition[\s\S]*?\n}/);
+  const fn = [functionSource(source, ["items","board","confirms"], 'attemptTransition')];
   assert.ok(fn, 'attemptTransition 应保留（换列/卡片路径）');
   assert.match(fn[0], /await uiConfirm\(/, '卡片/换列路径的二次确认不应回归丢失（页面内对话框）');
   assert.doesNotMatch(fn[0], /window\.confirm\(/, '不得使用阻塞式 window.confirm');
-  assert.match(source, /acceptItems\(\[id\], \{ single: true \}\)/, '详情页接受应走单条路径（免确认 + toast 撤销，REQ-20260910-011）');
+  assert.match(viewAndActions(source, ["items","board","confirms"]), /acceptItems\(\[id\], \{ single: true \}\)/, '详情页接受应走单条路径（免确认 + toast 撤销，REQ-20260910-011）');
 });
 
 t('T7 CSS：.toast 行内按钮布局与 .toast-act 样式', () => {

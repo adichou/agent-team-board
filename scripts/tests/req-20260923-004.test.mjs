@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
 // REQ-20260923-004 删除待接受条目同步产生 git 提交（CLI 与网页端同口径）—— 分层测试。
 // L1 git-flow 收口内核 commitItemDeletion（真实 git 临时仓库）：G1–G6
 // L2 服务端 DELETE /api/item/:id 同口径（真实服务 + git 临时仓库）：G7
@@ -234,7 +235,7 @@ t('G8 CLI 与服务端接线：delete 分支在 core.deleteItem 后调用 commit
 /* ---------- L4 UI 静态与沙箱（U4 / U5） ---------- */
 
 t('U4 UI 静态：确认文案说明同步 git 提交；反馈按 gitCommit.status 分支', () => {
-  const fn = APP_JS.match(/async function deleteItem\(id\) \{[\s\S]*?\n\}/)?.[0] || '';
+  const fn = [functionSource(APP_JS, ["items","board","confirms"], 'deleteItem')]?.[0] || '';
   assert.ok(fn, '应存在 deleteItem 函数');
   assert.match(fn, /同步产生一条 git 提交/, '确认文案应说明将同步产生 git 提交');
   assert.match(fn, /gitCommit/, '应读取响应 gitCommit 反馈');

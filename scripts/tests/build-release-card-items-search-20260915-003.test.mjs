@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260915-003 构建模块布局调整——产品发布入口迁入左侧版本卡片按钮区、
 // 「关联条目与 commit」联合列表支持搜索与分页、「＋ 新建版本」上移至页签工具行右端。
 // R1~R10 vm 行为 + 纯函数 + 静态契约（假 DOM 口径同 build-ui.test.mjs）。
@@ -84,6 +86,7 @@ function setup({ versions = [ver('BLD-20260915-001', 'v1.0', 'merged'), ver('BLD
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return {
     sandbox, live,
@@ -124,7 +127,7 @@ t('R2 状态口径 + 按版本绑定（BUG-20260928-002 起唯一入口为发布
   await h.enter(); // 选中首个 BLD-DRAFT
   // 状态口径经发布条模板核验（REQ-20260921-016 列表卡片入口移除后唯一入口；口径与原
   // 创建入口一致：仅 merged 可用，其余禁用并就近说明前置条件）
-  const pubBarFn = buildJs.match(/function renderPublishActions\(v, rel\) \{[\s\S]*?\n  \}/);
+  const pubBarFn = [functionSource(buildJs, "build", 'renderPublishActions')];
   assert.ok(pubBarFn, '缺少 renderPublishActions（发布条唯一入口）');
   assert.match(pubBarFn[0], /v\.status !== 'merged'/, '非 merged 锁定（draft / merging / failed 一并禁用）');
   assert.match(pubBarFn[0], /请先完成合并入 main/, '禁用就近说明「请先完成合并入 main」');
@@ -151,9 +154,9 @@ t('R2 状态口径 + 按版本绑定（BUG-20260928-002 起唯一入口为发布
   assert.match(relInner, /data-step="release"[^>]*aria-selected="true"/, '就地激活「正式发布」步（REQ-20260920-003 五步）');
   // 卡片按钮静态契约：bindCommon 循环绑定 data-rel-publish（正式发布步唯一入口）保留；
   // 旧创建入口（data-rel-create / data-ver-release）与查看记录键随收敛 / 精简移除
-  assert.match(buildJs, /view\.querySelectorAll\('\[data-rel-publish\]'\)/, 'bindCommon 循环绑定 data-rel-publish');
-  assert.ok(!buildJs.includes('data-ver-release-view'), 'data-ver-release-view 按钮与绑定移除（REQ-20260921-016）');
-  assert.ok(!buildJs.includes('data-rel-create'), 'data-rel-create（创建并预检入口）移除（BUG-20260928-002）');
+  assert.match(viewAndActions(buildJs, "build"), /view\.querySelectorAll\('\[data-rel-publish\]'\)/, 'bindCommon 循环绑定 data-rel-publish');
+  assert.ok(!viewAndActions(buildJs, "build").includes('data-ver-release-view'), 'data-ver-release-view 按钮与绑定移除（REQ-20260921-016）');
+  assert.ok(!viewAndActions(buildJs, "build").includes('data-rel-create'), 'data-rel-create（创建并预检入口）移除（BUG-20260928-002）');
 });
 
 /* ---------- R3 新建版本上移页签工具行 ---------- */
@@ -426,22 +429,22 @@ t('R9 i18n：新增静态文案入 EN、动态文案入 EN_DYNAMIC（值无中�
 /* ---------- R10 静态契约 ---------- */
 
 t('R10 静态契约：搜索/清空/分页绑定与样式类存在；发布按钮迁出详情（renderDetail 无 data-rel-publish）', () => {
-  assert.match(buildJs, /#bldItemsSearchInput/, 'bindCommon 绑定搜索输入框（草稿回写 + 回车提交）');
-  assert.match(buildJs, /#bldItemsSearchGo/, 'bindCommon 绑定搜索按钮');
-  assert.match(buildJs, /view\.querySelectorAll\('\[data-items-search-clear\]'\)/, 'bindCommon 循环绑定清空入口');
-  assert.match(buildJs, /view\.querySelectorAll\('\[data-items-pg\]'\)/, 'bindCommon 循环绑定分页按钮');
+  assert.match(viewAndActions(buildJs, "build"), /#bldItemsSearchInput/, 'bindCommon 绑定搜索输入框（草稿回写 + 回车提交）');
+  assert.match(viewAndActions(buildJs, "build"), /#bldItemsSearchGo/, 'bindCommon 绑定搜索按钮');
+  assert.match(viewAndActions(buildJs, "build"), /view\.querySelectorAll\('\[data-items-search-clear\]'\)/, 'bindCommon 循环绑定清空入口');
+  assert.match(viewAndActions(buildJs, "build"), /view\.querySelectorAll\('\[data-items-pg\]'\)/, 'bindCommon 循环绑定分页按钮');
   // REQ-20260921-016：发布入口自列表卡片迁至详情「正式发布」步（renderDetail 本身不拼模板，
   // 由 renderReleasePane → renderPublishActions 渲染）；BUG-20260928-002 起收敛为唯一
   //「发布」主按钮（data-rel-publish）；renderVersionList 不再渲染发布按钮
-  const detailFn = buildJs.match(/function renderDetail\(v\) \{[\s\S]*?\n  \}/);
+  const detailFn = [functionSource(buildJs, "build", 'renderDetail')];
   assert.ok(detailFn, '缺少 renderDetail');
   assert.doesNotMatch(detailFn[0], /data-rel-publish/, 'renderDetail 不直接渲染发布按钮（经正式发布步子函数）');
-  const listFn = buildJs.match(/function renderVersionList\(\) \{[\s\S]*?\n  \}/);
+  const listFn = [functionSource(buildJs, "build", 'renderVersionList')];
   assert.ok(listFn, '缺少 renderVersionList');
   assert.doesNotMatch(listFn[0], /data-rel-publish/, 'renderVersionList 不再渲染发布按钮（REQ-20260921-016 迁正式发布步）');
-  const pubBarFn = buildJs.match(/function renderPublishActions\(v, rel\) \{[\s\S]*?\n  \}/);
+  const pubBarFn = [functionSource(buildJs, "build", 'renderPublishActions')];
   assert.ok(pubBarFn && /data-rel-publish/.test(pubBarFn[0]), '正式发布步发布条（renderPublishActions）渲染唯一「发布」按钮');
-  assert.doesNotMatch(buildJs, /bld-toolbar/, '独立工具栏容器移除');
+  assert.doesNotMatch(viewAndActions(buildJs, "build"), /bld-toolbar/, '独立工具栏容器移除');
   const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
   assert.match(css, /\.bld-tabs-tools/, 'style.css 含页签行工具容器样式');
   assert.match(css, /\.bld-items-search/, 'style.css 含搜索控件样式');

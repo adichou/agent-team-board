@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260921-015 「合并入 main」页：去掉隔离分析红色长文 + 一键加入所有依赖提交。
 // 后端（B*）：POST /api/build/version/add-dependencies —— 服务端现算隔离分析、按
 // itemCommitStatusIndex 反查归属、沿用 addItems 校验与 scopeStale 联动；跳过项有清单不静默。
@@ -253,6 +255,7 @@ function setup({ versions, plans = {}, addDeps = null } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   sandbox.toast = (m, isErr) => toasts.push([m, !!isErr]);
   const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -386,14 +389,14 @@ t('F6 合并主按钮锁定态沿用：merging / 已正式发布 aria-disabled +
 });
 
 t('S1 静态契约（REQ-20260926-002 修订）：renderMergePane 仅读取失败态保留 rel-form-err；混合阻断 / 一键加入源码清理；i18n 中英同步', async () => {
-  const mergePane = buildJs.match(/function renderMergePane\(v\) \{[\s\S]*?\n  \}/);
+  const mergePane = [functionSource(buildJs, "build", 'renderMergePane')];
   assert.ok(mergePane, '缺少 renderMergePane');
   assert.equal((mergePane[0].match(/rel-form-err/g) || []).length, 1, 'rel-form-err 仅保留读取失败态一处');
   assert.ok(!mergePane[0].includes('普通 merge 会一并带入 main'), '源码不再含逐条目重复长句');
   assert.ok(!mergePane[0].includes('blocked') && !mergePane[0].includes('exempted'), '混合阻断 / 豁免渲染随流程移除');
   assert.ok(!mergePane[0].includes('data-iso-add-deps'), '一键加入行为标记随流程移除');
   assert.ok(mergePane[0].includes('an.shared'), '共享提交说明保留（按 hash 去重只执行一次）');
-  const reasonFn = buildJs.match(/function mergeBlockReason\(v\) \{[\s\S]*?\n  \}/);
+  const reasonFn = [functionSource(buildJs, "build", 'mergeBlockReason')];
   assert.ok(reasonFn, '缺少 mergeBlockReason');
   assert.ok(!reasonFn[0].includes('blocked'), 'mergeBlockReason 的 blocked 档随混合阻断移除');
   // i18n：隔离分析只读措辞词条保留、一键纳入与混合阻断词条移除（BUG-20260912-001 口径）

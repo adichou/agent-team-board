@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-014 「合并入 main」页签首屏「发布范围」区块与页面其余信息完全重复——移除测试：
 // 1) 有 / 无关联条目、failed（部分合并）、merged（含文档提交 hash）各状态下合并页签均不再渲染
 //    「发布范围」区块（含空态提示「（无关联条目：回到「关联条目与提交」步骤关联）」与
@@ -99,6 +101,7 @@ function setup({ versions, plans = {} } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
   return {
@@ -231,13 +234,13 @@ t('M4 信息不丢失：关联页签仍展示条目 + commit + 合并状态；�
 });
 
 t('S1 静态契约：renderMergePane 源码不再含发布范围区块 / 死变量；i18n 词典同步清理无半语言残留', async () => {
-  const mergePane = buildJs.match(/function renderMergePane\(v\) \{[\s\S]*?\n  \}/);
+  const mergePane = [functionSource(buildJs, "build", 'renderMergePane')];
   assert.ok(mergePane, '缺少 renderMergePane');
   assert.ok(!mergePane[0].includes('<strong>发布范围</strong>'), 'renderMergePane 源码不应再含「发布范围」区块');
   assert.ok(!mergePane[0].includes('scopeRows'), '死变量 scopeRows 应一并移除');
   assert.ok(!mergePane[0].includes('只随本版发布最新文档提交'), 'renderMergePane 源码不应残留文档提交行');
   assert.ok(!mergePane[0].includes('（无关联条目：回到「关联条目与提交」步骤关联）'), 'renderMergePane 源码不应残留空态提示');
-  assert.ok(!buildJs.includes('<strong>发布范围</strong>'), 'build.js 不应残留发布范围标题');
+  assert.ok(!viewAndActions(buildJs, "build").includes('<strong>发布范围</strong>'), 'build.js 不应残留发布范围标题');
   // i18n：静态 / 动态词典均无「发布范围」死词条（BUG-20260912-001 口径：中英一并清理）
   await import('../web/i18n.js');
   const { EN, EN_DYNAMIC } = globalThis.ATBI18N._dict;

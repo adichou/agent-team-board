@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260921-008 发布模块的文档编写页面优化 —— 分层测试。
 // L1 纯逻辑（publish-flow：四态状态机求值 evaluateDocsFlow / AI 总结提示词 buildDocSummaryPrompt；
 // REQ-20260921-012 起总结范围收窄为默认语言 4 文件、剩余语言初始「未翻译」；
@@ -414,13 +416,14 @@ t('L3 服务接口：AI 总结流水线 / 审查 / 提交门禁与 dev 前置 / 
 /* ---------- L4 前端静态契约（build.js） ---------- */
 
 function extractFn(source, name) {
-  const m = source.match(new RegExp(`  function ${name}\\(([a-zA-Z]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+  const m = viewAndActions(source, 'build').match(new RegExp(`  function ${name}\\(([a-zA-Z]*)\\) \\{[\\s\\S]*?\\n  \\}`));
   assert.ok(m, `build.js 中应存在 ${name} 函数`);
   return m[0];
 }
 
 function vmRun(fnSource, context, expr) {
   const context2 = vm.createContext(context);
+  installViewActions(context);
   vm.runInContext(fnSource, context2);
   return vm.runInContext(expr, context2);
 }
@@ -545,19 +548,19 @@ t('L4-3 审查对话框：四类型页签 × 中英双栏 / 只读预览（BUG-2
   assert.match(html, /data-i18n-skip/, '文件名 data-i18n-skip 豁免');
 
   // 同步滚动实现契约：按 scrollHeight 比例 + 互斥标志防回环
-  assert.match(source, /syncReviewScroll|scrollRatio/, '存在同步滚动绑定函数');
-  assert.match(source, /scrollHeight/, '按滚动高度比例跟随');
+  assert.match(viewAndActions(source, "build"), /syncReviewScroll|scrollRatio/, '存在同步滚动绑定函数');
+  assert.match(viewAndActions(source, "build"), /scrollHeight/, '按滚动高度比例跟随');
 });
 
 t('L4-4 文案更名与轮询：docs 页签「AI 写作」清零、官网侧已随 REQ-20260921-007 统一更名；AI 总结进度轮询存在', () => {
   const source = fs.readFileSync(new URL('../web/build.js', import.meta.url), 'utf8');
-  const pane = source.match(/  function renderDocsPane\(v\) \{[\s\S]*?\n  \}/)[0];
+  const pane = [functionSource(source, "build", 'renderDocsPane')][0];
   assert.ok(!pane.includes('AI 写作'), '文档编写页签内 AI 写作清零');
   // 008 当时官网侧保留不在本单范围；REQ-20260921-007 起随统一更名清理；REQ-20260929-002
   // 起发布步两动作区（推送远端 / 官网资料更新）整体删除——无「官网资料更新」与「官网 AI 写作」
-  assert.ok(!source.includes('官网资料更新'), 'REQ-20260929-002：发布步官网资料更新动作已随两动作区删除');
-  assert.ok(!source.includes('官网 AI 写作'), '正式发布步官网旧文案无残留');
-  assert.ok(source.includes('docs-summary/current'), 'docs 步轮询 AI 总结进度');
+  assert.ok(!viewAndActions(source, "build").includes('官网资料更新'), 'REQ-20260929-002：发布步官网资料更新动作已随两动作区删除');
+  assert.ok(!viewAndActions(source, "build").includes('官网 AI 写作'), '正式发布步官网旧文案无残留');
+  assert.ok(viewAndActions(source, "build").includes('docs-summary/current'), 'docs 步轮询 AI 总结进度');
   assert.ok(/summaryTimer|SUMMARY_POLL/.test(source), '轮询定时器管理存在');
 });
 
@@ -565,10 +568,10 @@ t('L4-4 文案更名与轮询：docs 页签「AI 写作」清零、官网侧已�
 
 t('L5-1 任务模块：AI 总结页签与面板渲染（进度/当前文件/独立锁/失败/空态）', () => {
   const source = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
-  assert.ok(source.includes('data-bmode="summary"'), '一级页签 AI 总结');
-  assert.ok(source.includes('renderSummaryPanel'), '面板渲染函数');
-  assert.ok(source.includes('refreshSummary'), '随轮询刷新函数');
-  for (const s of ['独立锁', '当前：', 'AI 总结']) assert.ok(source.includes(s), `面板文案 ${s}`);
+  assert.ok(viewAndActions(source, ["items","board","confirms"]).includes('data-bmode="summary"'), '一级页签 AI 总结');
+  assert.ok(viewAndActions(source, ["items","board","confirms"]).includes('renderSummaryPanel'), '面板渲染函数');
+  assert.ok(viewAndActions(source, ["items","board","confirms"]).includes('refreshSummary'), '随轮询刷新函数');
+  for (const s of ['独立锁', '当前：', 'AI 总结']) assert.ok(viewAndActions(source, ["items","board","confirms"]).includes(s), `面板文案 ${s}`);
 });
 
 t('L5-2 全局任务面板：kind=summary 标签 / 筛选 / 前缀兜底 / 计数口径', () => {

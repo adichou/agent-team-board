@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-008 main 分支的提交历史只显示 main 分支的（单支口径），不再与 dev 并集显示
 // —— 回退 BUG-20260920-002 为 main 引入的 main∪dev 双支并集：branchLog / branchSearchLog
 //   对所有分支（含主分支 main / master 回退）一律单支可达集合（等价 git log <branch>），
@@ -231,6 +232,7 @@ function setup() {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return { sandbox, run: (code) => vm.runInContext(code, sandbox) };
 }

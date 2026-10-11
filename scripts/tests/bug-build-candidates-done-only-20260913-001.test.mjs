@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260913-001 版本创建候选范围收窄：仅已完成（done）条目可纳入版本计划。
 // 引入来源：REQ-20260913-001（构建模块实现时，候选接口 /api/build/candidates 与前端
 // 候选列表均未按状态过滤——非 done 条目只要有关联 commit 即可被勾选纳入版本）。
@@ -264,6 +265,7 @@ function setup({ candidates = mixedCandidates(), versions = [] } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return { sandbox, run: (code) => vm.runInContext(code, sandbox) };
 }

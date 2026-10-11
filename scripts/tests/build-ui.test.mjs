@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260913-001 构建模块（版本管理）—— 前端契约 + 行为测试 N1~N8。
 // N1~N6 静态契约（index.html / app.js / i18n）；N7 vm 行为（加载实际 build.js，
 // fetch stub 返回 state / candidates 汇总）；N8 i18n 词典覆盖。
@@ -37,7 +39,7 @@ t('N1 顶栏导航：页签顺序 需求→构建→任务→设置；「构建�
 });
 
 t('N2 app.js：VIEWS 含 build（需求与任务之间）；setView 支持 build 容器显隐与 enter；隐藏模块兜底不回退', () => {
-  const views = app.match(/const VIEWS = \[[^\]]*\];/);
+  const views = viewAndActions(app, ["items","board","confirms"]).match(/const VIEWS = \[[^\]]*\];/);
   assert.ok(views, '应存在 VIEWS');
   assert.match(views[0], /'build'/, 'VIEWS 应含 build');
   const seq = views[0].match(/'([a-z]+)'/g).map((s) => s.slice(1, -1));
@@ -46,13 +48,13 @@ t('N2 app.js：VIEWS 含 build（需求与任务之间）；setView 支持 build
   for (const k of ['oncall', 'runs', 'files', 'marketing', 'release', 'settings']) {
     assert.match(views[0], new RegExp(`'${k}'`), `VIEWS 既有序列保留 ${k}`);
   }
-  const hidden = app.match(/const HIDDEN_VIEWS = new Set\(\[[^\]]*\]\);/);
+  const hidden = viewAndActions(app, ["items","board","confirms"]).match(/const HIDDEN_VIEWS = new Set\(\[[^\]]*\]\);/);
   assert.ok(hidden, '应存在 HIDDEN_VIEWS');
   assert.doesNotMatch(hidden[0], /'build'/, 'build 不在隐藏集合');
   for (const k of ['oncall', 'files', 'marketing', 'release']) {
     assert.match(hidden[0], new RegExp(`'${k}'`), `隐藏集合保留 ${k}`);
   }
-  const setV = app.match(/^(?:async )?function setView\(v\) \{[\s\S]*?^\}/m);
+  const setV = [functionSource(app, ["items","board","confirms"], 'setView')];
   assert.ok(setV, '缺少 setView 函数');
   assert.match(setV[0], /#buildView/, 'setView 应切换 #buildView 显隐');
   assert.match(setV[0], /ATBBuild\?\.enter/, 'setView 进入 build 时应调用 ATBBuild.enter');
@@ -64,13 +66,13 @@ t('N3 静态：#buildView 容器 + build.js 引用（app.js 之前加载）+ app
   const iApp = html.indexOf('<script src="/app.js">');
   assert.ok(iBuild !== -1 && iBuild < iApp, 'build.js 应在 app.js 之前加载');
   assert.match(boardActions, /build:\s*window\.ATBBuild\?\.snapshot\?\.\(\) \|\| null/, '快照应保存 build 子状态（board action schema）');
-  assert.match(app, /snap\.build[\s\S]{0,120}ATBBuild\?\.restoreView/, '快照恢复应委托 ATBBuild.restoreView');
-  assert.match(app, /ATBBuild\?\.setQuery/, '模块搜索应接 ATBBuild.setQuery');
-  const sub = app.match(/const MODULE_SUB = \{[\s\S]*?\};/);
+  assert.match(viewAndActions(app, ["items","board","confirms"]), /snap\.build[\s\S]{0,120}ATBBuild\?\.restoreView/, '快照恢复应委托 ATBBuild.restoreView');
+  assert.match(viewAndActions(app, ["items","board","confirms"]), /ATBBuild\?\.setQuery/, '模块搜索应接 ATBBuild.setQuery');
+  const sub = viewAndActions(app, ["items","board","confirms"]).match(/const MODULE_SUB = \{[\s\S]*?\};/);
   assert.match(sub[0], /build:\s*'/, 'MODULE_SUB 应含 build 副标题');
-  const scope = app.match(/const SEARCH_SCOPE = \{[\s\S]*?\};/);
+  const scope = viewAndActions(app, ["items","board","confirms"]).match(/const SEARCH_SCOPE = \{[\s\S]*?\};/);
   assert.match(scope[0], /build:\s*'发布'/, 'SEARCH_SCOPE 应含 build=发布（REQ-20260920-003 更名）');
-  const ph = app.match(/const SEARCH_PLACEHOLDER = \{[\s\S]*?\};/);
+  const ph = viewAndActions(app, ["items","board","confirms"]).match(/const SEARCH_PLACEHOLDER = \{[\s\S]*?\};/);
   assert.match(ph[0], /build:\s*'/, 'SEARCH_PLACEHOLDER 应含 build 占位符');
 });
 
@@ -149,6 +151,7 @@ function setup({ state = statePayload(), candidates = candidatesPayload() } = {}
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return { sandbox, requests, run: (code) => vm.runInContext(code, sandbox) };
 }
@@ -327,11 +330,11 @@ t('N7e 提交记录分页：默认 50/offset 请求、页码与进度渲染、�
 });
 
 t('N7f 分页静态契约：data-pg / 每页条数下拉 / 重试按钮在 bindCommon 绑定；分页条与末页反馈样式类存在', () => {
-  assert.match(buildJs, /view\.querySelectorAll\('\[data-pg\]'\)/, 'bindCommon 循环绑定 data-pg 分页按钮');
-  assert.match(buildJs, /#bldLogSize/, 'bindCommon 绑定每页条数下拉');
-  assert.match(buildJs, /#bldLogRetry/, 'bindCommon 绑定翻页失败重试按钮');
-  assert.match(buildJs, /bld-log-pager/, '渲染分页条容器类');
-  assert.match(buildJs, /bld-log-eof/, '渲染末页反馈类');
+  assert.match(viewAndActions(buildJs, "build"), /view\.querySelectorAll\('\[data-pg\]'\)/, 'bindCommon 循环绑定 data-pg 分页按钮');
+  assert.match(viewAndActions(buildJs, "build"), /#bldLogSize/, 'bindCommon 绑定每页条数下拉');
+  assert.match(viewAndActions(buildJs, "build"), /#bldLogRetry/, 'bindCommon 绑定翻页失败重试按钮');
+  assert.match(viewAndActions(buildJs, "build"), /bld-log-pager/, '渲染分页条容器类');
+  assert.match(viewAndActions(buildJs, "build"), /bld-log-eof/, '渲染末页反馈类');
   const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
   assert.match(css, /\.bld-log-pager/, 'style.css 含分页条样式');
   assert.match(css, /\.bld-log-eof/, 'style.css 含末页反馈样式');
@@ -567,13 +570,13 @@ t('N7g 提交记录搜索：双模式控件渲染（BUG-20260914-016 与分支�
 });
 
 t('N7i 搜索静态契约：搜索输入 / 按钮 / 清除在 bindCommon 绑定；搜索控件并入头部行（BUG-20260914-016）与命中计数样式类存在', () => {
-  assert.match(buildJs, /#bldLogSearchInput/, 'bindCommon 绑定搜索输入框（草稿回写 + 回车提交）');
-  assert.match(buildJs, /#bldLogSearchGo/, 'bindCommon 绑定搜索按钮');
-  assert.match(buildJs, /view\.querySelectorAll\('\[data-log-search-clear\]'\)/, 'bindCommon 循环绑定 data-log-search-clear 清除入口');
-  assert.match(buildJs, /bld-log-search/, '渲染搜索控件容器类');
-  assert.match(buildJs, /bld-log-count/, '渲染命中计数行类');
+  assert.match(viewAndActions(buildJs, "build"), /#bldLogSearchInput/, 'bindCommon 绑定搜索输入框（草稿回写 + 回车提交）');
+  assert.match(viewAndActions(buildJs, "build"), /#bldLogSearchGo/, 'bindCommon 绑定搜索按钮');
+  assert.match(viewAndActions(buildJs, "build"), /view\.querySelectorAll\('\[data-log-search-clear\]'\)/, 'bindCommon 循环绑定 data-log-search-clear 清除入口');
+  assert.match(viewAndActions(buildJs, "build"), /bld-log-search/, '渲染搜索控件容器类');
+  assert.match(viewAndActions(buildJs, "build"), /bld-log-count/, '渲染命中计数行类');
   // 搜索控件渲染进 bld-log-head 头部行（build.js 模板：strong 后接 searchRow、行内收尾刷新）
-  assert.match(buildJs, /<div class="bld-log-head"><strong>\$\{esc\(state\.logBranch \|\| '提交记录'\)\}<\/strong>\$\{searchRow\}/,
+  assert.match(viewAndActions(buildJs, "build"), /<div class="bld-log-head"><strong>\$\{esc\(state\.logBranch \|\| '提交记录'\)\}<\/strong>\$\{searchRow\}/,
     '搜索控件模板注入头部行（与分支名同一行）');
   const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
   assert.match(css, /\.bld-log-search/, 'style.css 含搜索控件样式');
@@ -645,11 +648,11 @@ t('N9a 版本卡片删除键（REQ-20260921-016 迁卡片标题行右端）：qu
   assert.match(inner, /data-ver-delete="BLD-20260913-003" aria-label/, 'merged 删除键可用');
   assert.match(inner, /data-ver-delete="BLD-20260913-004" aria-label/, 'failed 删除键可用');
   // 静态契约：mergeBusy 全局禁用口径覆盖删除键；按 data-ver-delete 循环绑定
-  const listFn = buildJs.match(/function renderVersionList\(\) \{[\s\S]*?\n  \}/);
+  const listFn = [functionSource(buildJs, "build", 'renderVersionList')];
   assert.ok(listFn, '缺少 renderVersionList');
   assert.ok(listFn[0].includes('data-ver-delete'), 'renderVersionList 应渲染删除键');
   assert.ok(listFn[0].includes('state.mergeBusy'), 'mergeBusy 期间删除键应一并禁用');
-  assert.match(buildJs, /view\.querySelectorAll\('\[data-ver-delete\]'\)/, 'bindCommon 循环绑定 data-ver-delete');
+  assert.match(viewAndActions(buildJs, "build"), /view\.querySelectorAll\('\[data-ver-delete\]'\)/, 'bindCommon 循环绑定 data-ver-delete');
 });
 
 t('N9b 删除确认弹窗：标题带版本号；正文列名称 / 状态 / 关联单数；状态差异化提示；弹窗打开期间不重复开其他删除', async () => {

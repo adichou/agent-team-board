@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260924-004（BUG-20260926-002：完结对核对话框移除，原对话框 ③ 项渲染契约转为移除断言，
 // 校对明细呈现由右侧建议栏与决断卡片承载）
 // REQ-20260924-004 整体审核界面的 AI 校对逐项增加修改按钮 —— 分层测试。
@@ -22,13 +24,14 @@ const t = (name, fn) => cases.push([name, fn]);
 
 function extractFn(source, name) {
   // 参数列表放宽至 [^)]*（本单 editFromProofread(file, line) 双参；其余既有单测为单参口径）
-  const m = source.match(new RegExp(`  function ${name}\\(([^)]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+  const m = viewAndActions(source, 'build').match(new RegExp(`  function ${name}\\(([^)]*)\\) \\{[\\s\\S]*?\\n  \\}`));
   assert.ok(m, `build.js 中应存在 ${name} 函数`);
   return m[0];
 }
 
 function vmRun(fns, context, expr) {
   const ctx = vm.createContext(context);
+  installViewActions(context);
   vm.runInContext(fns, ctx);
   return vm.runInContext(expr, ctx);
 }
@@ -90,43 +93,11 @@ t('L1-1 AI 校对提示词回执格式约束：--issues 每条独立一行、行
 
 /* ---------- L4 纯函数：拆分与行号解析 ---------- */
 
-t('L4-1 splitProofreadIssues：多行拆逐条（trim + 去空行、保序）；无换行整段作单条不丢内容；空文本空数组', () => {
-  const fns = [extractFn(SOURCE(), 'splitProofreadIssues')].join('\n');
-  const ctx = vm.createContext({});
-  vm.runInContext(fns, ctx);
-  const run = (expr) => vm.runInContext(expr, ctx);
-  const j = (expr) => JSON.stringify(run(expr)); // vm 跨 realm 数组：序列化比对
-  // 多行：逐条 + 去空行 + trim + 保序，内容逐字保留
-  const multi = '第 12 行：「部署到生产坏境」→ 建议「部署到生产环境」\n\n  第 37 行：「的的生成」→ 建议「的生成」  \r\n第 40 行：长句建议拆分';
-  assert.equal(j(`splitProofreadIssues(${JSON.stringify(multi)})`), JSON.stringify([
-    '第 12 行：「部署到生产坏境」→ 建议「部署到生产环境」',
-    '第 37 行：「的的生成」→ 建议「的生成」',
-    '第 40 行：长句建议拆分',
-  ]), '多行按行拆分、去空行、trim、保序');
-  // 无换行整段：单条整段（不丢内容）
-  const single = '第 3 行：错别字「测式」应为「测试」；第 7 行：长句建议拆分';
-  assert.equal(j(`splitProofreadIssues(${JSON.stringify(single)})`), JSON.stringify([single]), '整段无换行作单条');
-  // 空文本：空数组
-  assert.equal(j('splitProofreadIssues("")'), '[]', '空文本空数组');
-  assert.equal(j('splitProofreadIssues(null)'), '[]', 'null 安全');
-});
+// req-20260924-004 的业务用例已移入 web-actions/build-doc-rules-migration.mjs，保留其原断言。
 
-t('L4-2 parseIssueLineNo：第 N 行优先；行首 N. / N、 / N: / L N: 次之；无行号返回 null', () => {
-  const fns = [extractFn(SOURCE(), 'parseIssueLineNo')].join('\n');
-  const ctx = vm.createContext({});
-  vm.runInContext(fns, ctx);
-  const p = (s) => vm.runInContext(`parseIssueLineNo(${JSON.stringify(s)})`, ctx);
-  assert.equal(p('第 12 行：「坏境」→ 建议「环境」'), 12, '第 N 行');
-  assert.equal(p('第3行：测式'), 3, '第 N 行无空格');
-  assert.equal(p('第 105 行 标点残缺'), 105, '第 N 行（无冒号）');
-  assert.equal(p('1. 第 3 行：序号行内也带第 N 行——以第 N 行为准'), 3, '第 N 行优先于行首序号');
-  assert.equal(p('7、句尾缺标点'), 7, '行首 N、');
-  assert.equal(p('12: colon 开头'), 12, '行首 N:');
-  assert.equal(p('L9: L 前缀'), 9, '行首 L N:');
-  assert.equal(p('（无行号）：全文语感建议'), null, '无行号条目 null');
-  assert.equal(p('长句建议拆分'), null, '无任何数字 null');
-  assert.equal(p(''), null, '空串 null');
-});
+
+// req-20260924-004 的业务用例已移入 web-actions/build-doc-rules-migration.mjs，保留其原断言。
+
 
 /* ---------- L4 renderFinalizeModal ③ 项逐条渲染 + 修改按钮 ---------- */
 
@@ -152,7 +123,7 @@ function finalizePf(docsCheck, extraChecks = null) {
 }
 
 t('L4-3 renderFinalizeModal 随完结对核对话框移除（BUG-20260926-002）；校对明细由建议栏逐条卡片承载', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   assert.ok(!/function renderFinalizeModal\(/.test(source), 'renderFinalizeModal 函数已删除');
   for (const gone of ['bld-finalize', 'data-proof-edit', 'data-pf-checks', '确认完结']) {
     assert.ok(!source.includes(gone), `完结对话框残留清理：${gone}`);
@@ -166,7 +137,7 @@ t('L4-3 renderFinalizeModal 随完结对核对话框移除（BUG-20260926-002）
 });
 
 t('L4-4 完结对核对话框移除后校对态呈现迁移：running / failed / done 态由右侧建议栏与全局面板承载', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   assert.ok(source.includes('校对进行中'), 'running 进度提示（建议栏）保留');
   assert.ok(source.includes('AI 校对中断'), 'failed 中断态（建议栏）保留');
   assert.ok(source.includes('data-chk-retry'), '重试 AI 校对入口保留');
@@ -175,7 +146,7 @@ t('L4-4 完结对核对话框移除后校对态呈现迁移：running / failed /
 });
 
 t('L4-8 完结对核对话框移除（BUG-20260926-002）后 ①② 检查项与完结动作不残留（003 契约收口）', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   for (const gone of ['各语言内容语义一致（以已审核默认语言为基准）', '所有文档内链接真实可达', '默认语言错别字与行文规范（AI 校对自动上报）']) {
     assert.ok(!source.includes(gone), `检查项随对话框移除：${gone.slice(0, 10)}…`);
   }
@@ -223,30 +194,30 @@ function behaviorFns(source) {
 
 t('L4-5 openReview：BUG-20260925-006 起恒 README 页签全栏只读（无参数化跳转、无 modes / pendingFocus）；未就绪 toast 不开', async () => {
   const { ctx, calls, v } = behaviorCtx();
-  await vmRun(behaviorFns(SOURCE()), ctx, 'openReview()');
+  await vmRun(behaviorFns(viewAndActions(SOURCE(), "build")), ctx, 'openReview()');
   assert.equal(v.pf.review.key, 'README', '默认 README 页签');
   assert.ok(!('modes' in v.pf.review), '无 modes（审查侧编辑态形态已移除）');
   assert.ok(!('pendingFocus' in v.pf.review), '无 pendingFocus（行定位迁至②二次编辑）');
   assert.equal(Object.keys(v.pf.review.contents).length, 0, 'contents 初始为空');
   assert.deepEqual(calls.load, ['README'], '加载 README 页签');
   // 历史跳转参数不再被消费（落点已迁至②二次编辑弹窗）
-  await vmRun(behaviorFns(SOURCE()), ctx, 'openReview({ file: "CHANGELOG.md", line: 12 })');
+  await vmRun(behaviorFns(viewAndActions(SOURCE(), "build")), ctx, 'openReview({ file: "CHANGELOG.md", line: 12 })');
   assert.equal(v.pf.review.key, 'README', '跳转参数不再切页签');
   // 未就绪：toast 且不开
   v.pf.phase = 'loading';
   v.pf.review = null;
-  await vmRun(behaviorFns(SOURCE()), ctx, 'openReview()');
+  await vmRun(behaviorFns(viewAndActions(SOURCE(), "build")), ctx, 'openReview()');
   assert.equal(v.pf.review, null, '未就绪不打开');
   assert.equal(calls.toast.length, 1, '未就绪 toast 提示');
 });
 
 t('L4-6 editFromProofread 随完结对核对话框移除（BUG-20260926-002）：函数与落点断言更新', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   assert.ok(!/function editFromProofread\(/.test(source), 'editFromProofread 函数随宿主对话框删除');
 });
 
 t('L4-7 审查侧行定位随编辑入口移除：focusReviewIssue 无定义、无导出；「✎ 修改」行定位职责由②二次编辑 focusEditIssue 承接（editFromProofread 随 BUG-20260926-002 删除，data-chk-edit 直跳）', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   assert.ok(!source.includes('focusReviewIssue'), 'focusReviewIssue 已随 BUG-20260925-006 审查去编辑化移除');
   assert.match(source, /function focusEditIssue\(/, '②二次编辑 focusEditIssue 保留（承接行定位）');
   assert.match(source, /pendingFocus/, '定位链数据保留（openSecondaryEdit { file, line } → focusEditIssue）');

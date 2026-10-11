@@ -1,4 +1,5 @@
 // 已发布版本的状态、写入边界与交互锁回归。
+import { installViewActions } from './view-board-actions.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -38,7 +39,9 @@ try {
   assert.equal(build.saveInfo(dataDir, other.id, { name: '允许修改' }).name, '允许修改');
   const sandbox = { console, URLSearchParams, document: { addEventListener() {}, querySelector() { return null; } }, localStorage: { getItem() {} }, setTimeout() {}, clearTimeout() {} };
   sandbox.window = sandbox;
-  vm.runInNewContext(fs.readFileSync(new URL('../web/build.js', import.meta.url), 'utf8').replace('    enter, refresh,', '    state, lockPublishedControls, enter, refresh,'), sandbox);
+  vm.createContext(sandbox);
+  installViewActions(sandbox);
+  vm.runInContext(fs.readFileSync(new URL('../web/build.js', import.meta.url), 'utf8').replace('    enter, refresh,', '    state, lockPublishedControls, enter, refresh,'), sandbox);
   assert.match(sandbox.ATBBuild.statusChipFor({ ...v, release: { published: true } }), /已发布/);
   assert.doesNotMatch(sandbox.ATBBuild.statusChipFor({ ...v, release: { published: false } }), /已发布/);
   const ui = sandbox.ATBBuild;

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-006 分支浏览 dev 只显示 dev 可达提交（dev 单支口径；BUG-20260921-008 起
 // main 同为单支口径——B2/B6/B7 的 main 侧断言随之同步为单支）
 // —— B 组：build-git 真实临时仓库（dev 单支 / 无并集载荷字段 / main 不回归 / 搜索双模式 /
@@ -219,6 +220,7 @@ function setup() {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return { sandbox, run: (code) => vm.runInContext(code, sandbox) };
 }

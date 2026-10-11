@@ -1,4 +1,113 @@
 'use strict';
+function clearSearchInput() {
+  const input = $('#searchInput');
+  if (!input) return;
+  input.value = '';
+  input.closest('.global-search')?.classList.remove('loading');
+  input.focus();
+}
+// 新建业务工厂：UI 忙态与跨模块定位由 View 回调承接。
+let newFormActionsInstance;
+function newFormActions() {
+  if (!newFormActionsInstance) newFormActionsInstance = window.ATBActions.items.createNewFormActions({
+    state,
+    toast: (...args) => toast(...args),
+    closeModal: (...args) => closeModal(...args),
+    setView: (...args) => setView(...args),
+    poll: (...args) => poll(...args),
+    setBusy: setNewFormBusy,
+    revealDiscussion: (id) => window.ATBOncall?.reveal(id)
+  });
+  return newFormActionsInstance;
+}
+
+// 业务工厂惰性装配，等待 action 桥就绪后由 View 操作入口调用。
+let itemInteractionActionsInstance;
+function itemInteractionActions() {
+  if (!itemInteractionActionsInstance) itemInteractionActionsInstance = window.ATBActions.items.createItemInteractionActions({
+    focusEditTitle: (...args) => focusEditTitle(...args),
+    acceptItems: (...args) => acceptItems(...args),
+    closeDrawer: (...args) => closeDrawer(...args),
+    closeEditPanel: (...args) => closeEditPanel(...args),
+    confirmDoneGuard: (...args) => confirmDoneGuard(...args),
+    editMsg: (...args) => editMsg(...args),
+    editSide,
+    openEditPanel: (...args) => openEditPanel(...args),
+    poll: (...args) => poll(...args),
+    postTransition: (...args) => postTransition(...args),
+    readEditInput: (...args) => readEditInput(...args),
+    refreshAfterTransition: (...args) => refreshAfterTransition(...args),
+    refreshDrawer: (...args) => refreshDrawer(...args),
+    removeFromPlan: (...args) => removeFromPlan(...args),
+    restoreEditFocus: (...args) => restoreEditFocus(...args),
+    setEditBusy: (...args) => setEditBusy(...args),
+    state,
+    toast: (...args) => toast(...args),
+    uiConfirm: (...args) => uiConfirm(...args)
+  });
+  return itemInteractionActionsInstance;
+}
+
+// 业务工厂惰性装配，等待 action 桥就绪后由 View 操作入口调用。
+let confirmInteractionActionsInstance;
+function confirmInteractionActions() {
+  if (!confirmInteractionActionsInstance) confirmInteractionActionsInstance = window.ATBActions.confirms.createConfirmInteractionActions({
+    beginConfirmContinue: (...args) => beginConfirmContinue(...args),
+    collectAnalysisAnswers: (...args) => collectAnalysisAnswers(...args),
+    confirmAttrOf: (...args) => confirmAttrOf(...args),
+    confirmComponents: (...args) => confirmComponents(...args),
+    confirmPanelMsg: (...args) => confirmPanelMsg(...args),
+    confirmReqErr: (...args) => confirmReqErr(...args),
+    confirmSide,
+    endConfirmContinue: (...args) => endConfirmContinue(...args),
+    fetchAndCopyResumePrompt: (...args) => fetchAndCopyResumePrompt(...args),
+    loadConfirmDetail: (...args) => loadConfirmDetail(...args),
+    poll: (...args) => poll(...args),
+    readConfirmNote: (...args) => readConfirmNote(...args),
+    refreshConfirms: (...args) => refreshConfirms(...args),
+    setConfirmButtonsDisabled: (...args) => setConfirmButtonsDisabled(...args),
+    state,
+    toast: (...args) => toast(...args)
+  });
+  return confirmInteractionActionsInstance;
+}
+
+// 业务工厂惰性装配，等待 action 桥就绪后由 View 操作入口调用。
+let boardInteractionActionsInstance;
+function boardInteractionActions() {
+  if (!boardInteractionActionsInstance) boardInteractionActionsInstance = window.ATBActions.board.createBoardInteractionActions({
+    clearSearchInput: (...args) => clearSearchInput(...args),
+    HIDDEN_VIEWS,
+    detectNewItem: (...args) => detectNewItem(...args),
+    markConnection: (...args) => markConnection(...args),
+    readSearchQuery: (...args) => readSearchQuery(...args),
+    refreshBatch: (...args) => refreshBatch(...args),
+    refreshCodexPending: (...args) => refreshCodexPending(...args),
+    refreshCommitStatus: (...args) => refreshCommitStatus(...args),
+    refreshGlobal: (...args) => refreshGlobal(...args),
+    refreshHolds: (...args) => refreshHolds(...args),
+    refreshReqDiscussions: (...args) => refreshReqDiscussions(...args),
+    refreshSummary: (...args) => refreshSummary(...args),
+    refreshTranslate: (...args) => refreshTranslate(...args),
+    renderBatchDrawer: (...args) => renderBatchDrawer(...args),
+    renderBoard: (...args) => renderBoard(...args),
+    renderSearchHits: (...args) => renderSearchHits(...args),
+    setSearchLoading: (...args) => setSearchLoading(...args),
+    state,
+    syncSearchClearBtn: (...args) => syncSearchClearBtn(...args)
+  });
+  return boardInteractionActionsInstance;
+}
+
+function readEditInput() { return { title: String($('#eTitle').value || '').trim(), desc: String($('#eDesc').value || '') }; }
+function focusEditTitle() { $('#eTitle').focus(); }
+function readSearchQuery() { return ($('#searchInput')?.value || '').trim(); }
+function setSearchLoading(loading) { $('#searchInput')?.closest('.global-search')?.classList.toggle('loading', loading); }
+function markConnection(online) { const el = $('#pollState'); if (!el) return; el.textContent = online ? '●' : '○'; el.title = online ? '实时连接：每 2 秒自动刷新' : '服务离线：数据停止刷新'; el.classList.toggle('off', !online); }
+function readConfirmNote() { return $('#confirmForm #confirmNote')?.value?.trim() || ''; }
+function beginConfirmContinue(isDev) { const btn = $('#confirmContinueBtn'); const prev = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = isDev ? '正在核验提交与测试…' : '确认中…'; } return prev; }
+function endConfirmContinue(prev, disabled) { const btn = $('#confirmContinueBtn'); if (btn) { btn.disabled = disabled; btn.textContent = prev || '确认并继续'; } }
+
 // Status Board 前端 —— 每 2 秒轮询 /api/board；人工操作走 POST API。
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -1110,86 +1219,10 @@ function searchVisibleItems(items) {
   return window.ATBActions.items.searchVisibleItems({ state }, items);
 }
 
-function clearSearch() {
-  const s = state.search;
-  if (s.timer) { clearTimeout(s.timer); s.timer = null; }
-  s.q = '';
-  s.seq++; // 在途响应作废：清空后迟到的旧结果不得覆盖恢复后的模块内容
-  s.res = null;
-  s.resQ = '';
-  s.loading = false;
-  s.error = null;
-  const input = $('#searchInput');
-  if (input) {
-    input.value = '';
-    input.closest('.global-search')?.classList.remove('loading');
-    input.focus(); // 焦点留在输入框：清空后可继续输入新关键词（不关闭已打开详情）
-  }
-  syncSearchClearBtn();
-  window.ATBActions.board.saveViewSnapshot({ state }); // REQ-20260910-001：清空后的空关键词进入快照
-  // 讨论/任务/构建为前端过滤：清空即时恢复全量
-  if (state.view === 'oncall') window.ATBOncall?.setQuery('');
-  if (state.view === 'build') window.ATBBuild?.setQuery('');
-  if (state.view === 'runs' && state.batchData) { state.batchSig = ''; renderBatchDrawer(); }
-  renderSearchHits();
-  renderBoard();
-}
+function clearSearch() { return boardInteractionActions().clearSearch(); }
 
 async function runSearch() {
-  const input = $('#searchInput');
-  const q = (input?.value || '').trim();
-  const s = state.search;
-  s.q = q;
-  s.error = null; // 新一轮搜索开始：上一次失败说明不再保留（重试成功的口径一致）
-  syncSearchClearBtn();
-  window.ATBActions.board.saveViewSnapshot({ state }); // REQ-20260910-001：关键词落定即进入快照（结果不进快照，恢复后按模块重新解释）
-  // REQ-20260907-004：讨论按标题/编号前端过滤；任务按编号/标题/执行器前端过滤，不发 API；
-  // REQ-20260913-001：构建按版本名 / 单号前端过滤，不发 API
-  if (state.view === 'oncall') {
-    window.ATBOncall?.setQuery(q);
-    renderSearchHits();
-    return;
-  }
-  if (state.view === 'build') {
-    window.ATBBuild?.setQuery(q);
-    renderSearchHits();
-    return;
-  }
-  if (state.view === 'runs') {
-    if (state.batchData) { state.batchSig = ''; renderBatchDrawer(); }
-    renderSearchHits();
-    return;
-  }
-  if (!q) {
-    s.res = null;
-    s.resQ = '';
-    s.loading = false;
-    input?.closest('.global-search')?.classList.remove('loading');
-    renderSearchHits();
-    renderBoard();
-    return;
-  }
-  const seq = ++s.seq;
-  s.loading = true;
-  input?.closest('.global-search')?.classList.add('loading');
-  renderSearchHits(); // 反馈条先进入「正在搜索」，旧结果保留并标注为旧结果
-  try {
-    // 搜索请求归 action（三路命中载荷收敛归 View 状态）；失败文案两种通道同口径
-    const res = await window.ATBActions.items.searchItems({ state }, q);
-    if (s.seq !== seq) return; // 竞态防护：旧响应不覆盖新输入
-    s.res = res;
-    s.resQ = q; // 结果对应的关键词：加载 / 切模块期间据此判断是否为旧结果
-    s.loading = false;
-    input?.closest('.global-search')?.classList.remove('loading');
-    renderSearchHits();
-    renderBoard();
-  } catch (e) {
-    if (s.seq !== seq) return;
-    s.loading = false;
-    s.error = e.message; // REQ-20260910-009：失败持久显示在反馈条内（含重试入口），关键词保留
-    input?.closest('.global-search')?.classList.remove('loading');
-    renderSearchHits();
-  }
+  return boardInteractionActions().runSearch(...arguments);
 }
 
 // REQ-20260910-009：失败重试——用当前关键词再搜一次，成功后 runSearch 清除 error
@@ -1704,47 +1737,7 @@ function detectNewItem(b) {
 }
 
 async function poll() {
-  const project = state.project;
-  try {
-    // 拉取委托 action（fetchBoard）：连接标记 / 签名比对（generatedAt 除外）/ 渲染回调由 action 驱动
-    const result = await window.ATBActions.board.fetchBoard({
-      state,
-      pollState: $('#pollState'),
-      renderBoard,
-      onNewItem: detectNewItem,
-      refreshDrawer,
-    });
-    if (result.offline || result.stale) return;
-    const b = result.board;
-    // 批量开发抽屉随主轮询刷新（签名无变化不重渲染）
-    if (state.batch.open && state.batch.mode === 'summary') await refreshSummary(); // REQ-20260921-008：AI 总结面板
-    if (state.batch.open && state.batch.mode === 'translate') await refreshTranslate(); // REQ-20260921-012：AI 翻译面板
-    else if (state.batch.open) await refreshBatch();
-    // REQ-20260911-007：待人工确认聚合区随主轮询刷新（独立请求；失败保留上次数据并显示错误条 + 重试）
-    if (b?.initialized) await refreshHolds();
-    // BUG-20260910-014（REQ-20260911-010 换源保留）：已完成条目提交状态随主轮询刷新
-    // （独立请求 /api/commit/item-status，源为 REQ-20260911-009 索引；失败保留上次数据并
-    // 提示重试，不伪装成未提交）；仅初始化项目拉取
-    if (b?.initialized) await refreshCommitStatus();
-    // BUG-20260910-004：全局任务面板随主轮询刷新（面板打开才拉取；内部签名剪枝；新任务出现 / 收尾移出自动反映）
-    if (state.global.open) await refreshGlobal();
-    // REQ-20260907-001：Oncall 咨询视图随主轮询刷新（内部按签名去重；codex 回传后状态自动流转）
-    if (state.view === 'oncall') await window.ATBOncall?.poll(project);
-    // REQ-20260908-022：需求抽屉「需求讨论」区块随主轮询刷新（讨论状态不在 /api/board 响应内）；
-    // REQ-20260909-013：讨论模块暂隐藏——隐藏态不发起讨论相关请求（机制保留待恢复）
-    if (!HIDDEN_VIEWS.has('oncall') && state.drawer.id && state.drawer.item?.type === 'requirement') await refreshReqDiscussions();
-    // REQ-20260909-003：文档讨论区块随主轮询刷新（内部按签名去重；发布标记出现后自动展示纪要与草稿）；
-    // REQ-20260909-013：同上，隐藏态不发起 /api/req-disc 请求
-    if (!HIDDEN_VIEWS.has('oncall') && state.drawer.id && state.drawer.item?.type === 'requirement') await window.ATBReqDisc?.refresh();
-    // REQ-20260906-024：待处理记录随主轮询刷新（顶栏徽标 + 卡片标记 + Codex 面板待处理区）
-    const pendingChanged = await refreshCodexPending();
-    if (pendingChanged && state.batch.open && state.batch.mode === 'codex') renderBatchDrawer();
-  } catch {
-    if (state.project !== project) return;
-    $('#pollState').textContent = '○';
-    $('#pollState').title = '服务离线：数据停止刷新';
-    $('#pollState').classList.add('off');
-  }
+  return boardInteractionActions().poll(...arguments);
 }
 
 // REQ-20260907-004 需求列表：列表行 + 选择工具条（替代原五列看板）；
@@ -2462,7 +2455,7 @@ async function loadEditContent() {
     editSide.origDesc = desc;
     $('#editSave').disabled = false;
     setEditView('form');
-    $('#eTitle').focus(); // 读取完成聚焦标题，Enter 保存 / Esc 取消可达
+    focusEditTitle(); // 读取完成聚焦标题，Enter 保存 / Esc 取消可达
   } catch (e) {
     if (!editSide.open || token !== editSide.seq) return;
     $('#editErrorText').textContent = `读取描述失败：${e.message}`;
@@ -2483,45 +2476,11 @@ function closeEditPanel({ focus = true } = {}) {
 }
 
 async function submitEditPanel() {
-  if (!editSide.open || editSide.busy) return;
-  const { id, project } = editSide;
-  const title = String($('#eTitle').value || '').trim();
-  const desc = String($('#eDesc').value || '');
-  if (!title) {
-    editMsg('标题不能为空', true); // 面板内反馈，不发写请求
-    $('#eTitle').focus();
-    return;
-  }
-  if (title === editSide.origTitle && desc.trim() === editSide.origDesc.trim()) {
-    editMsg('标题与描述均无变化'); // 明确提示，不发写请求，面板保持
-    return;
-  }
-  setEditBusy(true);
-  editMsg('保存中…');
-  try {
-    await window.ATBActions.items.editItemContent({ state }, id, { title, description: desc.trim() }, project);
-  } catch (e) {
-    setEditBusy(false); // 失败恢复操作且保留草稿，可重试或取消
-    editMsg(`保存失败：${e.message}`, true);
-    return;
-  }
-  const opener = editSide.opener;
-  closeEditPanel({ focus: false });
-  toast(`✓ ${id} 标题与描述已更新`);
-  await poll();
-  if (state.drawer.id === id) await refreshDrawer(); // 详情打开该条目：编辑层关闭后详情仍保留并刷新
-  restoreEditFocus(opener, id); // 看板已重渲染：入口失联时按编号回落找回
+  return itemInteractionActions().submitEditPanel(...arguments);
 }
 
 async function editItem(id, opener = null) {
-  const it = (state.board?.items || []).find((x) => x.id === id) || state.drawer.item;
-  if (!it || it.status !== 'submitted') return;
-  if (editSide.busy) {
-    toast('正在保存上一条编辑，请稍候', true); // 保存中不得被静默覆盖（草稿取舍待确认口径下的保守策略）
-    return;
-  }
-  if (editSide.open && editSide.id === id) return; // 重复点击同一入口不叠加面板、不重置草稿
-  await openEditPanel(id, it, opener);
+  return itemInteractionActions().editItem(...arguments);
 }
 
 function bindRenameButtons(root) {
@@ -2540,32 +2499,7 @@ function bindRenameButtons(root) {
 // REQ-20260923-004：删除即留痕——服务端同步提交被删目录差异，反馈按 gitCommit.status
 // 分支（committed 含提交短号 / failed 转警示样式给人工补提交指引 / skipped 说明原因）。
 async function deleteItem(id) {
-  const it = (state.board?.items || []).find((x) => x.id === id) || state.drawer.item;
-  if (!it || it.status !== 'submitted') return;
-  const ok = await uiConfirm({
-    title: `删除 ${id}？`,
-    message: `「${it.title}」仍在待接受阶段；删除将移除整个条目目录（含全部文档），看板层面不可恢复，并将同步产生一条 git 提交留痕。`,
-    confirmText: '删除',
-    danger: true,
-  });
-  if (!ok) return;
-  try {
-    // 删除委托 action（gitCommit 留痕反馈归一：committed/failed/skipped/null）
-    const gc = await window.ATBActions.items.deleteItemFlow({ state }, id);
-    if (gc && gc.status === 'failed') {
-      toast(`已删除 ${id}，但${gc.reason || '同步提交失败：请在终端人工补提交该删除差异'}`, true);
-    } else if (gc && gc.status === 'committed') {
-      toast(`✓ 已删除 ${id}（提交 ${gc.shortHash}）`);
-    } else if (gc) {
-      toast(`✓ 已删除 ${id}（${gc.reason || '已跳过同步提交'}）`);
-    } else {
-      toast(`✓ 已删除 ${id}`); // 旧服务无提交反馈：保持旧文案
-    }
-    if (state.drawer.id === id) closeDrawer();
-    await poll();
-  } catch (e) {
-    toast(e.message, true);
-  }
+  return itemInteractionActions().deleteItem(...arguments);
 }
 
 function bindDeleteButtons(root) {
@@ -2592,28 +2526,7 @@ async function refreshAfterTransition() {
 // BUG-20260918-002：确认完成只做状态流转（mgt 反馈块 / 失败 toast / 重试入口已随
 // REQ-20260914-007 闭环下线一并移除）。
 async function attemptTransition(id, to, label) {
-  if (to === 'accepted') {
-    const cur = (state.board?.items || []).find((x) => x.id === id);
-    if (cur && cur.status === 'planned') return removeFromPlan([id]); // 已计划 → 已接受 = 移出计划
-    return acceptItems([id]);
-  }
-  label = label || window.ATBActions.items.ACTION_LABEL[to] || to;
-  // BUG-20260907-009：window.confirm 冻结内置浏览器，改页面内异步确认对话框
-  if (!await uiConfirm({ title: `确定「${label}」 ${id}？`, confirmText: label })) return;
-  try {
-    if (to === 'done') {
-      // REQ-20260911-007：确认完成再经待人工决策防呆（未答项二次确认 → force）
-      const guard = await confirmDoneGuard(id);
-      if (!guard.proceed) return;
-      await postTransition(id, to, { force: guard.force });
-    } else {
-      await postTransition(id, to);
-    }
-    toast(`✓ ${id} 已${label}`);
-    await refreshAfterTransition();
-  } catch (e) {
-    toast(e.message, true);
-  }
+  return itemInteractionActions().attemptTransition(...arguments);
 }
 
 /* ---------- 详情页免二次确认 + 撤销（REQ-20260906-014） ---------- */
@@ -2635,56 +2548,18 @@ const ACTION_UNDO = {
 // 指定回退目标的撤销动作：移出计划（planned → accepted）的撤销是重新移入计划（accepted →
 // planned），与「接受」同样落到 accepted 但回退目标不同，故由调用方显式传入 undoTo。
 function undoActionTo(id, undoTo) {
-  return {
-    label: '撤销',
-    run: async () => {
-      try {
-        await postTransition(id, undoTo);
-        toast(`↩ 已撤销 ${id}，状态已回退`);
-        await refreshAfterTransition();
-      } catch (e) {
-        // 常见：超过撤销窗口后状态已被其他操作变更，服务端按状态机拒绝
-        toast(`撤销失败：${e.message}`, true);
-      }
-    },
-  };
+  return itemInteractionActions().undoActionTo(...arguments);
 }
 
 function undoActionFor(id, to) {
-  // 撤销映射委托 action（undoTargetFor）
-  const undoTo = window.ATBActions.items.undoTargetFor(to);
-  return undoTo ? undoActionTo(id, undoTo) : null;
+  return itemInteractionActions().undoActionFor(...arguments);
 }
 
 // 详情页（抽屉）操作按钮：点击立即执行，不再二次确认；可回退操作附带撤销按钮
 // REQ-20260911-007：确认完成（done）先经待人工决策防呆——未答项时显式二次确认，确认后带 force 提交
 // BUG-20260918-002：确认完成请求不再含 mgt 提交（无提交中态与失败反馈）
 async function drawerAction(id, to, label) {
-  label = label || window.ATBActions.items.ACTION_LABEL[to] || to;
-  try {
-    if (to === 'accepted') {
-      // accepted 目标有两种来源：待接受「接受」走批量接受；已计划「移出计划」走批量移入（REQ-20260910-011）
-      // REQ-20260910-011：批量函数本身已免确认；single 让成功 toast 附「撤销」按钮
-      const cur = (state.board?.items || []).find((x) => x.id === id) || state.drawer.item;
-      if (cur && cur.status === 'planned') return await removeFromPlan([id], { single: true });
-      return await acceptItems([id], { single: true });
-    }
-    if (to === 'done') {
-      const guard = await confirmDoneGuard(id);
-      if (!guard.proceed) return;
-      await postTransition(id, to, { force: guard.force });
-    } else {
-      await postTransition(id, to);
-    }
-    // REQ-20260927-003：退回已计划（in-progress → planned）首版不附撤销——撤销需把单重新
-    // 置回开发中并恢复占用，语义复杂；「移入计划」（accepted → planned）的撤销口径不变。
-    const cur = (state.board?.items || []).find((x) => x.id === id) || state.drawer.item;
-    const undo = (to === 'planned' && cur && cur.status === 'in-progress') ? null : undoActionFor(id, to);
-    toast(`✓ ${id} 已${label}`, false, undo);
-    await refreshAfterTransition();
-  } catch (e) {
-    toast(e.message, true);
-  }
+  return itemInteractionActions().drawerAction(...arguments);
 }
 
 /* ---------- 待人工决策承接（REQ-20260911-007）：持久聚合区 + 决策侧拉面板 + 复工 + 确认完成防呆 ---------- */
@@ -3203,37 +3078,7 @@ function confirmQueueBannerHtml(kind) {
 // 跑核验与测试（事件循环保持响应，面板轮询与其他操作不被冻结）；此处轮询任务到终态
 // 后回填结论。期间按钮由卡片运行态禁用（互斥防重复触发），进度条随主轮询刷新。
 async function verifyConfirmItem(id, btn) {
-  if (btn?.disabled || state.confirms.busyId) return;
-  let r;
-  try {
-    r = await window.ATBActions.confirms.triggerVerify(confirmComponents(), id); // 任务句柄解析在 action
-  } catch (e) {
-    toast(`核验未启动：${e.message}`, true);
-    return;
-  }
-  if (!r.accepted) {
-    toast(`核验未启动：${r.error || '未知原因'}`, true);
-    await refreshConfirms(true);
-    return;
-  }
-  await refreshConfirms(true); // 立即渲染运行中进度条
-  if (confirmSide.open && confirmSide.id === id) await loadConfirmDetail(true); // 面板同步进入运行态
-  // BUG-20260918-004：观察窗口随任务超时口径（不再固定 600 秒时代余量）
-  const task = await watchConfirmTask(id, r.task?.timeoutMs ? r.task.timeoutMs + 20_000 : undefined);
-  if (!task) return; // 观察超时：进度条与结论由主轮询自然回填，不再叠 toast
-  if (task.status === 'failed') {
-    toast(`核验失败：${task.error || '未知错误'}`, true);
-  } else if (task.status === 'interrupted') {
-    toast(`核验已中断：${task.reason || '服务重启'}，请重新核验`, true);
-  } else {
-    const res = task.result || {};
-    if (res.ok) toast(`✓ ${id} 核验通过：提交完整${res.test && !res.test.skipped ? '，测试通过' : ''}`);
-    else toast(`核验未通过：${(res.reasons || [])[0] || '见卡片与面板明细'}`, true);
-  }
-  // 重新核验 = 人工重新核对最新差异：内容/范围变化的拦截解除，确认绑定最新所见
-  confirmSide.needsReverify = false;
-  await refreshConfirms(true);
-  if (confirmSide.open && confirmSide.id === id) await loadConfirmDetail(true);
+  return confirmInteractionActions().verifyConfirmItem(id, !!btn?.disabled);
 }
 
 // 轮询核验/确认任务至终态（done / failed / interrupted）；服务瞬断继续重试，
@@ -3242,25 +3087,7 @@ async function verifyConfirmItem(id, btn) {
 // BUG-20260923-001：可选 shouldStop 停止谓词——面板已关 / 已切换即停止观察（服务端任务
 // 不受影响，进度与结论由主轮询回填），不再空转轮询到观察窗口上限。
 async function watchConfirmTask(id, timeoutMs = 60 * 60_000 + 20_000, shouldStop = null) {
-  const deadline = Date.now() + timeoutMs;
-  let missingSince = 0;
-  while (Date.now() < deadline) {
-    if (shouldStop && shouldStop()) return null;
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    let task = null;
-    try {
-      task = await window.ATBActions.confirms.fetchTaskState(confirmComponents(), id); // 任务态读取委托 action
-    } catch { task = null; }
-    if (!task) {
-      // 任务句柄尚未落账（刚触发）或服务瞬断：10 秒内容忍轮询，之后放弃观察
-      if (!missingSince) missingSince = Date.now();
-      else if (Date.now() - missingSince > 10_000) return null;
-      continue;
-    }
-    missingSince = 0;
-    if (task.status !== 'running') return task;
-  }
-  return null;
+  return confirmInteractionActions().watchConfirmTask(...arguments);
 }
 
 /* ---------- 挂起确认侧拉面板（统一入口：提交核验 / 分析表单按阻塞类型分形态） ---------- */
@@ -3609,160 +3436,11 @@ function collectAnalysisAnswers() {
 }
 
 async function confirmDraftAction(d) {
-  if (confirmSide.busy) return;
-  // BUG-20260923-001：面板代 token——同 confirmKeepAction 的迟到隔离口径
-  const token = confirmSide.seq;
-  const mine = () => confirmSide.open && confirmSide.seq === token && confirmSide.id === d.itemId;
-  const answers = collectAnalysisAnswers();
-  if (!answers.length) {
-    confirmPanelMsg('请至少填写或选择一项再保存草稿', true);
-    return;
-  }
-  confirmSide.busy = true;
-  setConfirmButtonsDisabled(true);
-  try {
-    const r = await window.ATBActions.confirms.answerPending(confirmComponents(), d.itemId, answers); // 草稿作答委托 action
-    if (mine()) {
-      if (r.ready) confirmPanelMsg('草稿已保存：必答已齐，可「确认并继续」');
-      else confirmPanelMsg(`草稿已保存（缺 ${(r.missing || []).join('、')}）：保存草稿不解除阻塞`);
-    }
-    await refreshConfirms(true);
-    if (mine()) await loadConfirmDetail(true);
-  } catch (e) {
-    if (mine()) confirmPanelMsg(`草稿保存失败：${confirmReqErr(e)}（输入已保留，可重试）`, true);
-  } finally {
-    if (mine()) {
-      confirmSide.busy = false;
-      setConfirmButtonsDisabled(false);
-    }
-  }
+  return confirmInteractionActions().confirmDraftAction(...arguments);
 }
 
 async function confirmContinueAction(d) {
-  if (confirmSide.busy) return;
-  // BUG-20260923-001：面板代 token——busy 期间面板随时可关；关闭/重开/切换条目（seq 变化）
-  // 后旧动作的迟到回包只保留全局刷新（卡片/看板），不写面板局部状态、不复位新面板的忙标志。
-  const token = confirmSide.seq;
-  const stillMine = () => confirmSide.open && confirmSide.seq === token && confirmSide.id === d.itemId;
-  const isDev = d.kind === 'develop';
-  let include = null;
-  // 必答校验（就地提示，禁用继续）：推荐选项不自动视为已答
-  if (!isDev) {
-    const answers = collectAnalysisAnswers();
-    const answeredIds = new Set(answers.map((a) => a.q));
-    const missing = (d.questions || []).filter((q) => q.required && !answeredIds.has(q.id)).map((q) => q.id);
-    if (missing.length) {
-      confirmPanelMsg(`必答项未完成（缺 ${missing.join('、')}）：完成作答后才能确认并继续`, true);
-      return;
-    }
-    if (!answers.length) {
-      confirmPanelMsg('请完成作答后再确认', true);
-      return;
-    }
-    // 先保存答案再确认（确认绑定当前作答）
-    confirmSide.busy = true;
-    setConfirmButtonsDisabled(true);
-    try {
-      await window.ATBActions.confirms.answerPending(confirmComponents(), d.itemId, answers);
-    } catch (e) {
-      if (stillMine()) {
-        confirmPanelMsg(`作答保存失败：${confirmReqErr(e)}`, true);
-        confirmSide.busy = false;
-        setConfirmButtonsDisabled(false);
-      }
-      return;
-    }
-  } else {
-    // BUG-20260915-003：归属待确认逐项显式选择后才能确认——全局文件不得静默整批归为本单；
-    // include 携带「计入本次补交」的路径（排除项保留在工作区）。
-    const undet = (d.files || []).filter((f) => (f.group || 'own') === 'undetermined' && f.state !== '已入库');
-    const unresolved = undet.filter((f) => !confirmAttrOf(f.path));
-    if (unresolved.length) {
-      confirmPanelMsg(`确认被拦截：归属待确认项未处理（${unresolved.map((f) => f.path).join('、')}）——每个路径须显式选择「计入本次补交 / 排除」，全局文件不得静默整批归为本单`, true);
-      return;
-    }
-    include = undet.filter((f) => confirmAttrOf(f.path) === 'include').map((f) => f.path);
-    confirmSide.busy = true;
-    setConfirmButtonsDisabled(true);
-  }
-  const btn = $('#confirmContinueBtn');
-  const prev = btn?.textContent;
-  if (btn) { btn.disabled = true; btn.textContent = isDev ? '正在核验提交与测试…' : '确认中…'; }
-  try {
-    const body = isDev
-      ? {
-        fingerprint: d.fingerprint,
-        note: $('#confirmForm #confirmNote')?.value?.trim() || '',
-        include,
-      }
-      : { version: d.questionsVersion };
-    // BUG-20260915-008：开发侧确认改异步任务——POST 立即返回任务句柄（补交后的测试复验
-    // 不再冻结面板），此处轮询至终态后按结果回填；分析侧维持同步确认。
-    let r = await window.ATBActions.confirms.continuePending(confirmComponents(), d.itemId, body); // 确认继续委托 action
-    if (isDev && r.accepted) {
-      await refreshConfirms(true); // 卡片/面板立即显示运行中进度
-      // BUG-20260918-004：观察窗口随任务超时口径（不再固定 600 秒时代余量）；
-      // BUG-20260923-001：面板关闭/切换即停止观察——服务端任务照常执行，结论由主轮询回填
-      const task = await watchConfirmTask(d.itemId, r.task?.timeoutMs ? r.task.timeoutMs + 20_000 : undefined, () => !stillMine());
-      if (!stillMine()) return; // 面板已关/已切换：不写已关面板，全局状态交由主轮询
-      if (!task) {
-        confirmPanelMsg('确认任务仍在运行：进度见任务页卡片，完成后结论自动回填（本面板稍后自动刷新）');
-        return;
-      }
-      if (task.status === 'failed') {
-        confirmPanelMsg(`确认失败：${task.error || '未知错误'}（可重试）`, true);
-        await refreshConfirms(true);
-        await loadConfirmDetail(true);
-        return;
-      }
-      if (task.status === 'interrupted') {
-        confirmPanelMsg(`确认已中断：${task.reason || '服务重启'}，请重新确认`, true);
-        await refreshConfirms(true);
-        await loadConfirmDetail(true);
-        return;
-      }
-      r = task.result || { ok: false, reasons: ['任务完成但未返回结论'] };
-    }
-    if (r.ok) {
-      if (isDev) {
-        const n = (r.supplementCommits || []).length;
-        confirmPanelMsg(`已确认恢复：${n ? `补交 ${n} 组提交` : '无需补交（已完整入库）'}，核验通过，队列已恢复；条目验收仍走「确认完成」`);
-        toast(`✓ ${d.itemId} 已确认恢复：队列继续`);
-      } else {
-        // BUG-20260920-003：不再宣称「正在继续当前条目分析」——确认只是答案回传 + 进入续跑
-        // 队列；Agent 侧续跑要等人工把续跑提示词粘贴发送到调度会话后才发生（见下方自动复制）
-        confirmPanelMsg('已确认并加入续跑队列：正在自动复制续跑提示词，请按下方引导到 AI Agent 会话粘贴发送');
-        toast(`✓ ${d.itemId} 已确认：答案回传续跑`);
-      }
-      await refreshConfirms(true);
-      await loadConfirmDetail(true);
-      await poll();
-      // BUG-20260920-003：分析确认且排队成功 → 自动复制一次当前分析批次的完整续跑提示词
-      //（来源 = /api/refine/current?batchId=，与批量完善面板「提示词」页签同一事实源，不新建
-      // 批次）；确认失败 / 草稿 / 保持挂起不触发；轮询 / 刷新 / 重开面板不自动覆盖剪贴板；
-      // BUG-20260923-001：面板已被关闭/切换时不自动复制（重开面板走显式复制入口）
-      if (stillMine() && !isDev && d.itemId) void fetchAndCopyResumePrompt(d, r.batchId || d.batchId || null);
-    } else {
-      // BUG-20260915-003：内容或候选范围变化 → 确认键停用直至「重新核验」重新核对
-      if ((r.reasons || []).some((x) => /内容已变|重新核验|内容指纹/.test(String(x)))) {
-        confirmSide.needsReverify = true;
-      }
-      confirmPanelMsg(`确认未通过，保持挂起：\n· ${(r.reasons || ['未知原因']).join('\n· ')}`, true);
-      await refreshConfirms(true);
-      await loadConfirmDetail(true);
-    }
-  } catch (e) {
-    if (stillMine()) confirmPanelMsg(`确认失败：${confirmReqErr(e)}（可重试）`, true);
-  } finally {
-    if (stillMine()) {
-      confirmSide.busy = false;
-      setConfirmButtonsDisabled(false);
-      if (btn) {
-        btn.disabled = confirmSide.needsReverify === true;
-        btn.textContent = prev || '确认并继续';
-      }
-    }
-  }
+  return confirmInteractionActions().confirmContinueAction(...arguments);
 }
 
 function setConfirmButtonsDisabled(disabled) {
@@ -3778,10 +3456,7 @@ function setConfirmButtonsDisabled(disabled) {
 // 沙箱）时优雅降级为无超时，不阻断动作。
 const CONFIRM_REQ_TIMEOUT_MS = 60_000;
 function confirmReqErr(e) {
-  if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
-    return `请求超时（${Math.round(CONFIRM_REQ_TIMEOUT_MS / 1000)} 秒无响应）`;
-  }
-  return e?.message || String(e);
+  return window.ATBActions.confirms.confirmRequestError(e);
 }
 
 /* ---------- BUG-20260920-003 分析确认续跑提示词（确认成功自动复制一次 + 面板常驻引导卡） ----------
@@ -4287,8 +3962,8 @@ function activateDrawerTab(tab) {
   if (cached != null) { // 再次激活：缓存回填（linkupDocDemo / linkupDocImages 需对回填内容重新接管）
     state.drawer.doc = tab;
     view.innerHTML = cached;
-    window.ATBActions.items.linkupDocDemo({ state, toast }, view, state.drawer.id);
-    window.ATBActions.items.linkupDocImages({ state }, view, state.drawer.id); // REQ-20260909-009：回填内容重新接管相对截图
+    window.ATBDocView.linkupDocDemo({ state, toast }, view, state.drawer.id);
+    window.ATBDocView.linkupDocImages({ state }, view, state.drawer.id); // REQ-20260909-009：回填内容重新接管相对截图
     // BUG-20260923-002：回填内容重新增强（缓存可能停留在「渲染中」占位，md-rich 对 data-pending 重跑）
     globalThis.ATBMdRich?.enhance(view);
     return;
@@ -4368,8 +4043,8 @@ async function loadDoc(name, setActive) {
     let html = renderMd(res.content);
     const view = $('#docView');
     if (view) view.innerHTML = renderMd(res.content);
-    window.ATBActions.items.linkupDocDemo({ state, toast }, view, state.drawer.id); // BUG-20260908-021：接管相对 .html 演示链接（防站点根 404）
-    window.ATBActions.items.linkupDocImages({ state }, view, state.drawer.id); // REQ-20260909-009：接管相对截图引用（防站点根 404 + 点击放大）
+    window.ATBDocView.linkupDocDemo({ state, toast }, view, state.drawer.id); // BUG-20260908-021：接管相对 .html 演示链接（防站点根 404）
+    window.ATBDocView.linkupDocImages({ state }, view, state.drawer.id); // REQ-20260909-009：接管相对截图引用（防站点根 404 + 点击放大）
     // BUG-20260923-002 条目文档富媒体增强：mermaid 渲染 / plantuml 降级 + 图片失败占位
     //（attachments/ 截图仍由 linkupDocImages 接管带灯箱；其余相对路径无端点语义不改写）
     globalThis.ATBMdRich?.enhance(view);
@@ -4937,79 +4612,23 @@ async function discussionServeSupportsAttachments() {
 // 与普通创建共用标题校验、截图预检、防重复提交与失败保留口径（仅请求体多 accept 标记、toast 文案不同）
 async function submitNew(e, { accept = false } = {}) {
   e.preventDefault();
-  const btn = $('#fSubmit');
-  if (btn.disabled || $('#fSubmitAccept')?.disabled) return; // 提交中防重复（REQ-20260907-004）
-  if (!newProjTargetConfirmed()) { // REQ-20260930-006：目标项目未确认不得创建（与面板目标条同源，防御 Enter 直提）
-    toast('目标项目未确认，无法创建', true);
-    return;
-  }
-  const type = $('#fType').value;
-  const title = $('#fTitle').value.trim();
-  const desc = $('#fDesc').value.trim();
-  if (!title) {
-    toast('标题不能为空', true);
-    return;
-  }
-  btn.disabled = true;
-  btn.textContent = '创建中…';
-  const acceptBtn = $('#fSubmitAccept'); // REQ-20260910-015：两按钮同步进入在途态（防重复互斥）
-  if (acceptBtn) {
-    acceptBtn.disabled = true;
-    acceptBtn.textContent = '创建中…';
-  }
-  shotBusy = true; // 创建中禁用截图添加 / 移除入口（防竞态）
-  renderShots();
-  try {
-    if (type === 'ask') {
-      // 开放式讨论（REQ-20260909-004）：走 /api/discussion 创建（独立 ASK 序列，两态：讨论中/已归档），
-      // 保存后进入讨论模块定位新讨论并直接展示启动提示词（复制到 Agent 新会话）。
-      // REQ-20260910-028：讨论与需求 / Bug 同口径支持截图——带截图先预检讨论附件端点（过旧服务
-      // 拒绝提交保留弹窗与附件，不静默丢截图）；无截图不预检，兼容早于本功能的服务。
-      if (newShots.length) {
-        const served = await discussionServeSupportsAttachments();
-        if (!served) {
-          toast('创建失败：看板服务版本过旧，提交会丢弃截图。请在终端运行 atb serve 自动重启过旧服务，然后重试', true);
-          return;
-        }
-      }
-      // 创建业务委托 action（payload 组装与 dataBase64 映射在 action 内；预检已在上方完成）
-      const r = await window.ATBActions.items.submitNewItem({ state }, { type, title, description: desc, attachments: newShots });
-      closeModal();
-      toast(`✓ 已创建 ${r.discussion.id}（讨论中，无关联需求），请复制启动提示词到 Agent 新会话`);
-      setView('oncall');
-      await window.ATBOncall?.reveal(r.discussion.id); // 刷新列表并定位新讨论 + 启动提示词
-    } else {
-      // BUG-20260909-010：带截图先预检服务能力，过旧服务拒绝提交（保留弹窗与附件供重启后重试），
-      // 不再静默丢数据；无截图走旧口径创建，不预检（兼容早于截图功能的服务）。
-      if (newShots.length) {
-        const served = await shotServeSupportsAttachments();
-        if (!served) {
-          toast('创建失败：看板服务版本过旧，提交会丢弃截图。请在终端运行 atb serve 自动重启过旧服务，然后重试', true);
-          return;
-        }
-      }
-      // 创建业务委托 action（accept 路径由 action 携带标记一次直达 accepted）
-      const r = await window.ATBActions.items.submitNewItem({ state }, { type, title, description: desc, attachments: newShots }, { accept });
-      closeModal();
-      toast(accept ? `✓ 已创建 ${r.item.id}（已接受）` : `✓ 已创建 ${r.item.id}（待接受）`);
-      if (state.view !== 'status') setView('status'); // REQ-20260908-017：进入需求模块返回列表即可，不再自动打开详情
-      await poll(); // 刷新列表使新单出现；此前手动打开的详情走常规刷新，不切换不关闭
-    }
-  } catch (err) {
-    // 失败保留已填写内容与附件，明确提示后可重试（REQ-20260907-004）；不产生重复条目（服务端整单拒绝）
-    toast(`创建失败：${err.message}`, true);
-  } finally {
-    shotBusy = false;
-    renderShots();
-    btn.disabled = false;
-    btn.textContent = '创建';
-    if (acceptBtn) {
-      acceptBtn.disabled = false;
-      acceptBtn.textContent = '创建并接受';
-    }
-    renderNewProjBanner(); // REQ-20260930-006：失败重开可重试时按当前目标状态复位按钮（成功路径面板已关，no-op）
-  }
+  return newFormActions().submit({
+    type: $('#fType').value, title: $('#fTitle').value.trim(), description: $('#fDesc').value.trim(),
+    attachments: newShots.slice(), targetConfirmed: newProjTargetConfirmed(),
+  }, { accept });
 }
+
+function setNewFormBusy(busy) {
+  shotBusy = busy;
+  renderShots();
+  const btn = $('#fSubmit');
+  btn.disabled = busy;
+  btn.textContent = busy ? '创建中…' : '创建';
+  const acceptBtn = $('#fSubmitAccept');
+  if (acceptBtn) { acceptBtn.disabled = busy; acceptBtn.textContent = busy ? '创建中…' : '创建并接受'; }
+  if (!busy) renderNewProjBanner();
+}
+
 
 /* ---------- 批量开发抽屉（REQ-20260906-002；REQ-20260908-010 改名） ---------- */
 
@@ -8072,7 +7691,7 @@ async function boot() {
   setView(viewParam);
   renderProjectSel();
   if (restored.search) runSearch(); // 恢复的搜索词按当前模块重新解释（需求/文件重发 /api/search）
-  setInterval(poll, 2000);
+  boardInteractionActions().startPolling();
 }
 
 // REQ-20260908-022：讨论侧「归属需求」徽标跳回需求详情（oncall.js 派发自定义事件，避免暴露全局对象）

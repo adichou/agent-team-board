@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260921-002 分支浏览提交树可视化（@gitgraph/js vendor 渲染）+ 双模式搜索
 // —— B 组：build-git 真实临时仓库（tags 附着 / filter 祖先闭包 / highlight 匹配清单 / 分支名与
 // tag 匹配 / 双支并集两模式 / 边界回退）；T 组：treeData 纯函数（git2json 适配：refs / 页内截断 /
@@ -281,6 +283,7 @@ function setup(st = ST, extra = {}) {
   sandbox.clearTimeout = () => {};
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return { sandbox, run: (code) => vm.runInContext(code, sandbox) };
 }
@@ -503,7 +506,7 @@ t('S1 index.html 在 build.js 之前引入 /gitgraph.umd.min.js；vendor 文件�
   const bundle = fs.readFileSync(path.join(webRoot, 'gitgraph.umd.min.js'), 'utf8');
   assert.ok(bundle.includes('GitgraphJS'), 'UMD 暴露 GitgraphJS 全局');
   assert.ok(bundle.length > 30000, '官方 min bundle 体积量级（约 36KB）');
-  assert.match(buildJs, /window\.GitgraphJS/, 'build.js 检测 GitgraphJS（vendor 加载失败走降级）');
+  assert.match(viewAndActions(buildJs, "build"), /window\.GitgraphJS/, 'build.js 检测 GitgraphJS（vendor 加载失败走降级）');
 });
 
 t('S2 style.css：树容器 / 模式控件 / 命中高亮（浅深两套）/ 选中 / 合并标识样式类', () => {
@@ -516,16 +519,16 @@ t('S2 style.css：树容器 / 模式控件 / 命中高亮（浅深两套）/ 选
 });
 
 t('S3 build.js 静态契约：treeData / mountTree 导出接缝；server.mjs mode 透传注释同步', () => {
-  assert.match(buildJs, /function treeData\(/, 'treeData 纯函数');
-  assert.match(buildJs, /treeData,/, '经 window.ATBBuild 导出');
-  assert.match(buildJs, /function mountTree\(/, 'mountTree 渲染入口');
+  assert.match(viewAndActions(buildJs, "build"), /function treeData\(/, 'treeData 纯函数');
+  assert.match(viewAndActions(buildJs, "build"), /treeData,/, '经 window.ATBBuild 导出');
+  assert.match(viewAndActions(buildJs, "build"), /function mountTree\(/, 'mountTree 渲染入口');
   const server = fs.readFileSync(path.join(pluginRoot, 'scripts', 'server.mjs'), 'utf8');
   assert.match(server, /searchParams\.get\('mode'\)/, 'branch-log 路由透传 mode');
 });
 
 t('S4 旧渲染清理：自研行内轨道（logGraph/graphSvg）不再存在；licenses.md 维护 vendor 口径', () => {
-  assert.doesNotMatch(buildJs, /function logGraph\(/, '自研轨道纯函数移除（渲染层归 gitgraph）');
-  assert.doesNotMatch(buildJs, /function graphSvg\(/, '行内 SVG 渲染移除');
+  assert.doesNotMatch(viewAndActions(buildJs, "build"), /function logGraph\(/, '自研轨道纯函数移除（渲染层归 gitgraph）');
+  assert.doesNotMatch(viewAndActions(buildJs, "build"), /function graphSvg\(/, '行内 SVG 渲染移除');
   const lic = fs.readFileSync(path.join(pluginRoot, 'agent-team-board', 'data', 'requirements', 'REQ-20260921-002', 'licenses.md'), 'utf8');
   for (const s of ['@gitgraph/js', '1.4.0', 'vendor', 'MIT', 'github.com/nicoespeon/gitgraph.js']) {
     assert.ok(lic.includes(s), `licenses.md 含 ${s}`);

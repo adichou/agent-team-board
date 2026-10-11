@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260920-005 已经合并入 main 的版本计划允许重新关联条目和提交 —— 锁定时机从
 // 「merged（已合并入 main）」后移到「正式发布」。BUG-20260928-005 起正式发布口径再修订：
 // 以「发布」按钮二次确认后一键发布链路落账（release.confirmedAt）为准，仅推送（pushedAt）
@@ -181,6 +182,7 @@ function setup({ versions = [ver('BLD-MERGED', 'm', 'merged'), ver('BLD-PUSHED',
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return {
     sandbox, run: (code) => vm.runInContext(code, sandbox),

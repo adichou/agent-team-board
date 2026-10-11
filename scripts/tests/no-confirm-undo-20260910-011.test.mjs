@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
 // REQ-20260910-011 契约测试 —— 接受 / 驳回待接受 / 移入计划 / 移出计划四个可回退流转
 // 去二次确认（免确认 + toast 撤销范式从详情页扩展到卡片与批量入口）；删除等不可撤销
 // 操作的确认保留。用法：node scripts/tests/no-confirm-undo-20260910-011.test.mjs
@@ -17,7 +18,7 @@ const source = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
 
 // 取整个函数源码块（含函数头，止于列首 }）：静态契约用
 function fnBlock(name) {
-  const m = source.match(new RegExp(`(?:async )?function ${name}\\([\\s\\S]*?\\n\\}`));
+  const m = viewAndActions(source, ["items","board","confirms"]).match(new RegExp(`(?:async )?function ${name}\\([\\s\\S]*?\\n\\}`));
   assert.ok(m, `应存在函数 ${name}`);
   return m[0];
 }
@@ -180,7 +181,7 @@ t('N7 drawerAction accepted 分支：两种来源均走单条（single）路径�
   assert.match(fn, /acceptItems\(\[id\], \{ single: true \}\)/, '待接受来源应走单条接受（带撤销）');
   assert.doesNotMatch(fn, /skipConfirm/, 'skipConfirm 参数应随确认一并移除');
   // 卡片「✓ 接受」也是单条入口：走 single 路径获得撤销
-  const row = source.match(/function reqRowEl\(it\) \{[\s\S]*?\n\}/)?.[0] || '';
+  const row = [functionSource(source, ["items","board","confirms"], 'reqRowEl')]?.[0] || '';
   assert.match(row, /acceptItems\(\[it\.id\], \{ single: true \}\)/, '卡片接受应走单条路径');
 });
 
@@ -207,12 +208,12 @@ t('N9 其余确认框零回归（静态）：终止批量完善与开发 / 停�
   for (const name of ['abortRefineTask', 'abortDevTask']) {
     assert.match(fnBlock(name), /uiConfirm\(/, `${name} 的二次确认不得丢失`);
   }
-  const stop = source.match(/const stop = drawer\.querySelector\('#cxStopCurrent'\)[\s\S]{0,800}?\n  \}\);/);
+  const stop = viewAndActions(source, ["items","board","confirms"]).match(/const stop = drawer\.querySelector\('#cxStopCurrent'\)[\s\S]{0,800}?\n  \}\);/);
   assert.ok(stop, '应存在 #cxStopCurrent 点击绑定');
   assert.match(stop[0], /await uiConfirm\(/, '停止执行确认不得丢失');
   // 项目面板：移出项目 / 批量移出不存在目录的确认步函数保持
   for (const name of ['showRemoveConfirm', 'showBatchRemoveConfirm', 'confirmRemoveProject', 'confirmBatchRemove']) {
-    assert.ok(source.includes(`function ${name}`), `项目面板确认入口 ${name} 不得丢失`);
+    assert.ok(viewAndActions(source, ["items","board","confirms"]).includes(`function ${name}`), `项目面板确认入口 ${name} 不得丢失`);
   }
 });
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
 // REQ-20260907-004 看板整体布局优化 —— 统一工作台四行布局契约测试（W1–W12）
 // 静态断言 index.html / app.js / oncall.js / style.css；视觉与多尺寸核验按 test-cases.md UI-13 人工执行。
 // 用法：node scripts/tests/workbench-layout.test.mjs
@@ -94,9 +95,9 @@ t('W2 模块导航（REQ-20260911-002 口径）：需求 → 任务，末位「�
 t('W3 需求默认列表：默认激活 status；无列表/看板切换；看板机制移除', () => {
   assert.match(html, /class="view-tab active" data-view="status"/, '需求 tab 默认激活');
   assert.doesNotMatch(html, /data-layout/, '不得保留列表/看板切换控件');
-  assert.doesNotMatch(js, /board-tabs|scrollToCol|markActiveTab|updateBoardTabs/, '看板列 tab 与滚动机制应移除');
-  assert.doesNotMatch(js, /LANE_DROP_STATUS/, '看板拖拽换列映射应随看板移除');
-  assert.match(js, /laneOf/, 'laneOf 派生分类保留（筛选与状态展示用）');
+  assert.doesNotMatch(viewAndActions(js, ["items","board","confirms"]), /board-tabs|scrollToCol|markActiveTab|updateBoardTabs/, '看板列 tab 与滚动机制应移除');
+  assert.doesNotMatch(viewAndActions(js, ["items","board","confirms"]), /LANE_DROP_STATUS/, '看板拖拽换列映射应随看板移除');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /laneOf/, 'laneOf 派生分类保留（筛选与状态展示用）');
 });
 
 t('W4 需求工作区：宽屏列表与详情并排；详情容器位于 split 内；窄屏单列覆盖抽屉，关闭收敛为 ✕（BUG-20260909-007）', () => {
@@ -111,9 +112,9 @@ t('W4 需求工作区：宽屏列表与详情并排；详情容器位于 split �
   assert.match(mid, /grid-template-columns:\s*minmax\(0,\s*1fr\)|grid-template-columns:\s*1fr/, '窄屏 split 应退化为单列');
   // BUG-20260909-007：窄屏「← 返回」与「✕」行为完全相同（同一 closeDrawer），需求侧返回按钮移除；
   // .drawer-back 样式保留给讨论模块 #ocBack（该处无并存 ✕，返回是唯一出口）
-  assert.doesNotMatch(js, /drawerBack/, '需求详情不得再提供窄屏返回入口（冗余出口已移除）');
-  assert.match(js, /id="drawerClose"/, '关闭出口唯一收敛为既有 ✕ 按钮');
-  assert.match(oncall, /id="ocBack"/, '讨论模块返回入口保留（唯一出口，未受波及）');
+  assert.doesNotMatch(viewAndActions(js, ["items","board","confirms"]), /drawerBack/, '需求详情不得再提供窄屏返回入口（冗余出口已移除）');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /id="drawerClose"/, '关闭出口唯一收敛为既有 ✕ 按钮');
+  assert.match(viewAndActions(oncall, "discussion"), /id="ocBack"/, '讨论模块返回入口保留（唯一出口，未受波及）');
   assert.match(css, /\.drawer-back/, '.drawer-back 样式保留（讨论模块使用，宽屏隐藏）');
 });
 
@@ -128,10 +129,10 @@ t('W5 状态筛选（BUG-20260907-016 修订）：#filterBar 五档无「全部�
   );
   const barSeg = js.slice(js.indexOf('function renderFilterBar'), js.indexOf('function reqRowEl'));
   assert.doesNotMatch(barSeg, /全部|'all'/, 'chips 渲染不得含「全部」档');
-  assert.match(js, /renderFilterBar|applyReqFilter|reqFilter/, '筛选条机制存在');
-  assert.match(js, /laneOf/, 'laneOf 派生分类保留（筛选与行状态展示用）');
-  assert.match(js, /\$\('#reqList'\)/, '应有需求列表容器挂载渲染');
-  assert.match(js, /reqRowEl/, '应有需求列表行渲染');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /renderFilterBar|applyReqFilter|reqFilter/, '筛选条机制存在');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /laneOf/, 'laneOf 派生分类保留（筛选与行状态展示用）');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /\$\('#reqList'\)/, '应有需求列表容器挂载渲染');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /reqRowEl/, '应有需求列表行渲染');
 });
 
 t('W6 统一新建：同一弹窗支持 需求/Bug（REQ-20260909-013：讨论类型随讨论入口暂态隐藏移除，/api/discussion 服务端与 ask 分支保留待恢复）；Bug 一律独立（REQ-20260908-009 / REQ-20260909-004）', () => {
@@ -143,7 +144,7 @@ t('W6 统一新建：同一弹窗支持 需求/Bug（REQ-20260909-013：讨论�
   assert.doesNotMatch(html, /id="fParent"/, 'Bug 不再有归属需求选择（一律独立，源单写 design.md 引入来源）');
   // REQ-20260909-004：讨论为标题 + 背景（可选），截图附件与关联需求入口移除
   assert.ok(!html.includes('id="fAttach"'), '讨论不再有截图上传（旧单附件只读保留）');
-  assert.ok(!js.includes('addNewAttachFiles'), 'app.js 不再有附件读取机制');
+  assert.ok(!viewAndActions(js, ["items","board","confirms"]).includes('addNewAttachFiles'), 'app.js 不再有附件读取机制');
   // 创建通道已收归 action（items.mjs submitNewItem 的 ask 与 req/bug 分支）
   assert.match(ITEMS_ACTIONS, /\/api\/discussion/, '讨论走开放式讨论创建接口（ask 分支保留待恢复）');
   assert.match(ITEMS_ACTIONS, /\/api\/new/, '需求/Bug 走现有创建接口');
@@ -151,19 +152,19 @@ t('W6 统一新建：同一弹窗支持 需求/Bug（REQ-20260909-013：讨论�
 
 t('W7 新建返回列表与防重（REQ-20260908-017）：三类成功进入对应模块不再自动打开详情；提交中禁用；失败保留输入', () => {
   // REQ-20260930-006：submitNew 头部新增目标项目守卫，在途禁用（disabled = true）距离放宽 400 → 700
-  assert.match(js, /submitNew[\s\S]{0,700}disabled = true/, '提交中应禁用提交按钮防重');
-  assert.match(js, /setView\('status'\)/, '需求/Bug 创建成功进入需求模块');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /function setNewFormBusy[\s\S]{0,700}btn\.disabled = busy/, '提交中应禁用提交按钮防重');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /setView\('status'\)/, '需求/Bug 创建成功进入需求模块');
   // REQ-20260909-013：讨论创建分支保留（类型入口暂隐藏后不可达；setView('oncall') 由兜底回落需求模块，恢复即生效）
-  assert.match(js, /setView\('oncall'\)/, '讨论单创建跳转分支保留待恢复（入口已暂隐藏）');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /setView\('oncall'\)/, '讨论单创建跳转分支保留待恢复（入口已暂隐藏）');
   // REQ-20260908-017：需求/Bug 创建成功只返回列表不自动打开详情；
   // REQ-20260909-004：讨论创建成功 reveal 定位新讨论并展示启动提示词（模块内选中，非详情抽屉跳转）
   const submitStart = js.indexOf('async function submitNew');
   assert.ok(submitStart >= 0, '缺少 submitNew');
   const submitSeg = js.slice(submitStart, js.indexOf('\n}', submitStart) + 2);
   assert.doesNotMatch(submitSeg, /openDrawer\(/, 'submitNew 不得自动打开需求/Bug 详情');
-  assert.match(oncall, /reveal\s*\(/, 'REQ-20260909-004：ATBOncall 暴露 reveal（创建后展示启动提示词）');
+  assert.match(viewAndActions(oncall, "discussion"), /reveal\s*\(/, 'REQ-20260909-004：ATBOncall 暴露 reveal（创建后展示启动提示词）');
   // 失败不关弹窗：submitNew 的 catch 分支不得调用 closeModal（保留输入）
-  const seg = js.match(/async function submitNew[\s\S]*?\n\}/);
+  const seg = [functionSource(js, ['items'], 'submit')];
   assert.ok(seg, '缺少 submitNew');
   const catchSeg = seg[0].slice(seg[0].indexOf('catch'));
   assert.doesNotMatch(catchSeg, /closeModal/, '失败分支不得关闭弹窗（保留输入）');
@@ -171,21 +172,21 @@ t('W7 新建返回列表与防重（REQ-20260908-017）：三类成功进入对�
 });
 
 t('W8 模块搜索：第三行搜索按模块更新占位符（REQ-20260909-013：讨论 / 文件占位符随入口暂态隐藏移出，恢复时按条目 design.md 加回）；任务前端过滤；设置无搜索', () => {
-  assert.match(js, /搜需求 \/ Bug \/ 文档/, '需求模块搜索占位符');
-  assert.match(js, /搜任务|搜执行/, '任务模块搜索占位符');
-  assert.doesNotMatch(js, /搜讨论/, '讨论模块搜索占位符随入口隐藏移出（视图经 setView 兜底不可达）');
-  assert.doesNotMatch(js, /搜文件/, '文件模块搜索占位符随入口隐藏移出');
-  assert.match(oncall, /setQuery/, '讨论模块搜索词过滤机制保留（待恢复）');
-  assert.match(js, /settings[\s\S]{0,120}hidden|module-search/, '设置视图应隐藏搜索框');
-  assert.match(js, /updateSearchPlaceholder/, '占位符随模块同步');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /搜需求 \/ Bug \/ 文档/, '需求模块搜索占位符');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /搜任务|搜执行/, '任务模块搜索占位符');
+  assert.doesNotMatch(viewAndActions(js, ["items","board","confirms"]), /搜讨论/, '讨论模块搜索占位符随入口隐藏移出（视图经 setView 兜底不可达）');
+  assert.doesNotMatch(viewAndActions(js, ["items","board","confirms"]), /搜文件/, '文件模块搜索占位符随入口隐藏移出');
+  assert.match(viewAndActions(oncall, "discussion"), /setQuery/, '讨论模块搜索词过滤机制保留（待恢复）');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /settings[\s\S]{0,120}hidden|module-search/, '设置视图应隐藏搜索框');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /updateSearchPlaceholder/, '占位符随模块同步');
 });
 
 t('W9 更名：面向用户文案统一 讨论；ASK 编号沿用不迁移（REQ-20260909-004 开放式讨论；REQ-20260909-013：讨论类型入口暂态隐藏）', () => {
-  assert.doesNotMatch(oncall, /咨询单/, '咨询单应更名为讨论');
-  assert.doesNotMatch(oncall, /Oncall 咨询/, 'Oncall 咨询字样应移除');
-  assert.match(oncall, /讨论/, '应使用讨论文案');
-  assert.match(oncall, /\/api\/oncall\/ticket\/.+attachment/, '旧单附件仍用 oncall 内部 API 路径（兼容旧数据）');
-  assert.match(js, /\/api\/discussion/, '新交互走 /api/discussion（分支保留待恢复）');
+  assert.doesNotMatch(viewAndActions(oncall, "discussion"), /咨询单/, '咨询单应更名为讨论');
+  assert.doesNotMatch(viewAndActions(oncall, "discussion"), /Oncall 咨询/, 'Oncall 咨询字样应移除');
+  assert.match(viewAndActions(oncall, "discussion"), /讨论/, '应使用讨论文案');
+  assert.match(viewAndActions(oncall, "discussion"), /\/api\/oncall\/ticket\/.+attachment/, '旧单附件仍用 oncall 内部 API 路径（兼容旧数据）');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /\/api\/discussion/, '新交互走 /api/discussion（分支保留待恢复）');
   assert.doesNotMatch(html, /<option value="ask">/, '新建入口类型暂收敛为需求 / Bug 两项（REQ-20260909-013；「讨论（ASK）」option 待恢复时按 BUG-20260910-013 口径加回）');
   assert.doesNotMatch(html, /讨论（开放式）/, '新建入口类型文案不再带「（开放式）」后缀（BUG-20260910-006）');
 });
@@ -195,33 +196,33 @@ t('W10 任务模块：setView 支持 runs；批量面板渲染进任务视图；
   const runsSeg = html.slice(html.indexOf('id="runsView"'), html.indexOf('</section>', html.indexOf('id="runsView"')));
   assert.match(runsSeg, /id="batchDrawer"/, '批量面板应位于任务视图容器内');
   assert.doesNotMatch(html, /id="batchMask"/, '批量面板不得再用独立遮罩（页面化）');
-  assert.match(js, /'runs'/, 'setView 应支持 runs');
-  assert.match(js, /state\.view === 'runs'/, '任务视图随主轮询刷新');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /'runs'/, 'setView 应支持 runs');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /state\.view === 'runs'/, '任务视图随主轮询刷新');
 });
 
 t('W11 设置模块：setView 支持 settings；渲染派发默认值并保存', () => {
   assert.match(html, /id="settingsView"/, '应有设置视图容器');
-  assert.match(js, /'settings'/, 'setView 应支持 settings');
-  assert.match(js, /renderSettingsView/, '应有设置视图渲染');
-  assert.match(js, /\/api\/dispatch\/settings/, '设置保存走派发设置接口');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /'settings'/, 'setView 应支持 settings');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /renderSettingsView/, '应有设置视图渲染');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /\/api\/dispatch\/settings/, '设置保存走派发设置接口');
 });
 
 t('W12 深链兼容：view 参数解析保留全部模块旧值（REQ-20260909-013：oncall / files 深链经 setView 兜底回落需求模块，不空白不报错）', () => {
-  assert.match(js, /viewParam/, 'boot 应解析 view 参数');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /viewParam/, 'boot 应解析 view 参数');
   for (const v of ['files', 'oncall', 'runs', 'settings']) {
-    assert.ok(js.includes(`'${v}'`), `view 参数应支持 ${v}`);
+    assert.ok(viewAndActions(js, ["items","board","confirms"]).includes(`'${v}'`), `view 参数应支持 ${v}`);
   }
-  assert.match(js, /const HIDDEN_VIEWS = [^\n]*'oncall'[^\n]*'files'[^\n]*;/, '隐藏模块兜底开关应含 oncall 与 files');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /const HIDDEN_VIEWS = [^\n]*'oncall'[^\n]*'files'[^\n]*;/, '隐藏模块兜底开关应含 oncall 与 files');
 });
 
 t('W13 副标题：第三行按模块展示一句副标题（REQ-20260909-013：讨论 / 文件副标题随入口暂态隐藏移出，恢复时按条目 design.md 加回）', () => {
-  assert.match(js, /从想法到验收，跟进每一项工作/, '需求副标题');
-  assert.match(js, /进度、队列与结果集中在这里/, '任务副标题');
-  assert.doesNotMatch(js, /开放式讨论，看板沉淀成果/, '讨论副标题随入口隐藏移出（视图经 setView 兜底不可达）');
-  assert.doesNotMatch(js, /项目资料与源码，专注阅读/, '文件副标题随入口隐藏移出');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /从想法到验收，跟进每一项工作/, '需求副标题');
+  assert.match(viewAndActions(js, ["items","board","confirms"]), /进度、队列与结果集中在这里/, '任务副标题');
+  assert.doesNotMatch(viewAndActions(js, ["items","board","confirms"]), /开放式讨论，看板沉淀成果/, '讨论副标题随入口隐藏移出（视图经 setView 兜底不可达）');
+  assert.doesNotMatch(viewAndActions(js, ["items","board","confirms"]), /项目资料与源码，专注阅读/, '文件副标题随入口隐藏移出');
   // BUG-20260909-013：同口径文案全前端仅第三行副标题一处，筛选条行末提示删除
-  assert.doesNotMatch(oncall, /看板沉淀成果/, '筛选条行末提示文案已删（同屏重复）');
-  assert.doesNotMatch(oncall, /disc-filter-tip/, 'oncall.js 不再渲染行末提示节点');
+  assert.doesNotMatch(viewAndActions(oncall, "discussion"), /看板沉淀成果/, '筛选条行末提示文案已删（同屏重复）');
+  assert.doesNotMatch(viewAndActions(oncall, "discussion"), /disc-filter-tip/, 'oncall.js 不再渲染行末提示节点');
   assert.doesNotMatch(css, /disc-filter-tip/, 'style.css 死样式 .disc-filter-tip 已删');
 });
 

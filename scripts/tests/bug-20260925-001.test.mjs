@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260925-001 校对建议列表接受 / 拒绝 / 轮询重渲染后滚动位置丢失（跳回第一条）
 // —— 分层测试。
 // L4 纯函数（build.js：captureChkScroll / restoreChkListScroll / applyChkScrollAfterRender）；
@@ -17,7 +19,7 @@ const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
 
 function extractFn(source, name) {
-  const m = source.match(new RegExp(`  (?:async )?function ${name}\\(([^)]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+  const m = viewAndActions(source, 'build').match(new RegExp(`  (?:async )?function ${name}\\(([^)]*)\\) \\{[\\s\\S]*?\\n  \\}`));
   assert.ok(m, `build.js 中应存在 ${name} 函数`);
   return m[0];
 }
@@ -82,7 +84,7 @@ function scrollFns(source) {
 /* ---------- L4 纯函数：滚动位置记忆 / 恢复 ---------- */
 
 t('L4-1 captureChkScroll：重渲染前抓 .bld-chk-list 滚动位置（scrollTop 210 → {top:210}；scrollTop 0 也返回 {top:0}）；无列表返回 null', () => {
-  const fns = scrollFns(SOURCE());
+  const fns = scrollFns(viewAndActions(SOURCE(), "build"));
   const ctx = vm.createContext({ captureView: mkView({ scrollTop: 210 }), zeroView: mkView({ scrollTop: 0 }), noneView: mkView(null) });
   vm.runInContext(fns, ctx);
   // 返回对象在 vm realm 内创建（跨 realm 原型不同），按字段断言
@@ -95,7 +97,7 @@ t('L4-1 captureChkScroll：重渲染前抓 .bld-chk-list 滚动位置（scrollTo
 });
 
 t('L4-2 restoreChkListScroll：恢复记忆位置；锚点卡片按 nearest 口径微调（上方露出→上移贴顶 / 下方越界→下移贴底 / 可见→不动）；锚点卡片缺失回落纯恢复；listEl null 安全', () => {
-  const fns = scrollFns(SOURCE());
+  const fns = scrollFns(viewAndActions(SOURCE(), "build"));
   const run = (listEl, saved, anchor) => {
     const ctx = vm.createContext({ listEl });
     vm.runInContext(fns, ctx);
@@ -120,7 +122,7 @@ t('L4-2 restoreChkListScroll：恢复记忆位置；锚点卡片按 nearest 口�
 });
 
 t('L4-3 applyChkScrollAfterRender：决断渲染消费锚点（清空 pf.chkAnchor 并滚到该条）；busy 中间渲染不消费（锚点保留到决断渲染）；换 run 锚点丢弃；主动换文件 chkScrollReset 从顶部开始且标志复位；无列表安全', () => {
-  const fns = scrollFns(SOURCE());
+  const fns = scrollFns(viewAndActions(SOURCE(), "build"));
   const mkPf = (extra = {}) => ({
     plan: { docsCheck: { runId: 'chk-9', phase: 'done', files: {}, issues: {} } },
     chkBusy: null, chkAnchor: null, chkScrollReset: false, ...extra,
@@ -213,7 +215,7 @@ function paneFns(source) {
 }
 
 t('L4-4 renderDocsPane 建议卡片带 data-chk-idx 锚点钩子（0 基连续；既有 li.bld-chk-issue 结构与接受 / 拒绝钩子不变）', () => {
-  const fns = paneFns(SOURCE());
+  const fns = paneFns(viewAndActions(SOURCE(), "build"));
   const issues = ['第 12 行：原文「坏境」→ 建议「环境」', '第 20 行：原文「测式」→ 建议「测试」', '第 37 行：原文「的的生成」→ 建议「的生成」'].join('\n');
   const doneRun = {
     runId: 'chk-9', phase: 'done',
@@ -296,7 +298,7 @@ function errJson(status, error) {
 }
 
 t('L4-5 接受 / 拒绝置锚点：pf.chkAnchor = { runId, file, idx }（决断渲染前就位并跨 busy 中间渲染保留）；保存失败同样置锚点（保留在当前条目可重试）；重复决断幂等不置锚点', async () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   const fns = chkFns(source);
   const doneRun = {
     runId: 'chk-9', phase: 'done',
@@ -355,7 +357,7 @@ t('L4-5 接受 / 拒绝置锚点：pf.chkAnchor = { runId, file, idx }（决断�
 });
 
 t('L4-6 render() 接线：captureChkScroll 在重建前调用、applyChkScrollAfterRender 在 bindCommon 后调用（渲染主路径接线存在）', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   assert.ok(source.includes('captureChkScroll(view)'), 'render 重建前记忆滚动位置');
   assert.ok(source.includes('applyChkScrollAfterRender(view,'), 'render 重建后恢复 / 锚定');
   // defaultPf 声明 chkAnchor / chkScrollReset 会话态（初始 null / false）

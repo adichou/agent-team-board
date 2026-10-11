@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260920-001 分支浏览 Git 历史拓扑图（合并记录图形化，替代平铺）
 // —— B 组：build-git 真实临时仓库 parents 数据（单父 / 双父合并 / octopus / 已删除分支 / 搜索与分页）；
 // G 组：logGraph 纯函数轨道布局（线性 / 合并 / 多父 / 断档虚线 / 页边界桩 / 去重）；
@@ -154,6 +156,7 @@ function loadBuild() {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return sandbox.window.ATBBuild;
 }
@@ -331,6 +334,7 @@ function setup(st = ST) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return { sandbox, run: (code) => vm.runInContext(code, sandbox) };
 }
@@ -469,11 +473,11 @@ t('S1 style.css：轨道调色板浅 / 深两套 + 树容器 / 行按钮 / 合�
 });
 
 t('S2 build.js 静态契约：treeData 纯函数导出 + bindCommon 绑定 data-log-row（click / focus）与树挂载', () => {
-  assert.match(buildJs, /function treeData\(/, 'treeData 纯函数（git2json 适配）');
-  assert.match(buildJs, /treeData,/, '经 window.ATBBuild 导出（测试接缝）');
-  assert.match(buildJs, /function mountTree\(/, 'mountTree 树挂载入口');
-  assert.match(buildJs, /view\.querySelectorAll\('\[data-log-row\]'\)/, 'bindCommon 循环绑定节点按钮');
-  assert.match(buildJs, /selectLogRow/, '选择行为接缝');
+  assert.match(viewAndActions(buildJs, "build"), /function treeData\(/, 'treeData 纯函数（git2json 适配）');
+  assert.match(viewAndActions(buildJs, "build"), /treeData,/, '经 window.ATBBuild 导出（测试接缝）');
+  assert.match(viewAndActions(buildJs, "build"), /function mountTree\(/, 'mountTree 树挂载入口');
+  assert.match(viewAndActions(buildJs, "build"), /view\.querySelectorAll\('\[data-log-row\]'\)/, 'bindCommon 循环绑定节点按钮');
+  assert.match(viewAndActions(buildJs, "build"), /selectLogRow/, '选择行为接缝');
 });
 
 /* ---------- I 组：i18n 中英同步 ---------- */

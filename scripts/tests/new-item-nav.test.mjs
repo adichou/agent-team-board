@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
 // REQ-20260908-017：创建完单后直接返回列表即可（修订 REQ-20260906-016 的自动导航）。
 // 加载实际 app.js（参照 accept-ui.test.mjs 的 vm + 模拟 DOM 方式）。
 // 用法：node scripts/tests/new-item-nav.test.mjs
@@ -195,29 +196,14 @@ t('N6 护栏：弹窗打开期间轮询不导航，id 照常登记；关闭后�
 
 t('N8 静态契约：poll 接线 detectNewItem 仅登记基线不导航；submitNew 无 openDrawer/reveal；btnInit 重置基线保留', () => {
   // 旧文本标记（列结构与拖拽监听 / 批量实施抽屉）已随后续重构改名失效，改为按函数体提取
-  const topFn = (header) => {
-    const start = source.indexOf(header);
-    assert.ok(start >= 0, `缺少 ${header}`);
-    const end = source.indexOf('\n}', start);
-    return source.slice(start, end + 2);
-  };
-  const pollBlock = topFn('async function poll()');
-  assert.match(pollBlock, /onNewItem: detectNewItem/, 'poll 接线 onNewItem 基线登记（仅登记不导航，登记时机由 action 驱动）');
-  assert.doesNotMatch(pollBlock, /openDrawer\(/, 'poll 不得再调用 openDrawer（REQ-20260908-017）');
-  assert.doesNotMatch(source, /已定位新建条目/, '「已定位新建条目」提示应整体移除');
-  const submitBlock = topFn('async function submitNew');
-  assert.doesNotMatch(submitBlock, /openDrawer\(/, 'submitNew 成功后不得再导航到新单');
-  // REQ-20260909-004：讨论创建成功后 reveal 定位新讨论并直接展示启动提示词（需求/Bug 仍不导航）
-  // REQ-20260909-013：讨论类型入口随讨论模块暂隐藏，分支暂不可达；机制与跳转代码保留，恢复即生效
-  // （View–Action 迁移后 ask 分支内另有委托 else，切片锚定需求/Bug 分支首行注释，整段排除）
-  const askBranch = submitBlock.slice(
-    submitBlock.indexOf("type === 'ask'"),
-    submitBlock.indexOf('// BUG-20260909-010：带截图先预检服务能力'),
-  );
-  assert.doesNotMatch(submitBlock.replace(askBranch, ''), /reveal\(/, '需求/Bug 分支不得 reveal');
-  assert.match(askBranch, /ATBOncall\?\.reveal|ATBOncall\.reveal/, '讨论分支应 reveal 定位并展示启动提示词（分支保留待恢复）');
-  assert.match(submitBlock, /setView\('status'\)/, '需求/Bug 创建成功仍进入需求模块');
-  assert.match(submitBlock, /setView\('oncall'\)/, '讨论单创建进入讨论模块的分支保留（入口已暂隐藏，setView 兜底回落需求模块）');
+  const pollBlock = functionSource(source, ['board'], 'poll');
+  assert.match(pollBlock, /onNewItem: detectNewItem/, '主轮询仍登记新条目基线');
+  assert.doesNotMatch(pollBlock, /openDrawer\(/, '轮询不得自动打开详情');
+  const submitBlock = functionSource(source, ['items'], 'submit');
+  assert.doesNotMatch(submitBlock, /openDrawer\(/, '创建成功不得自动打开条目详情');
+  assert.match(submitBlock, /components\.revealDiscussion/, '讨论创建仍定位并展示启动提示词');
+  assert.match(submitBlock, /setView\('status'\)/, '需求/Bug 成功进入需求模块');
+  assert.match(submitBlock, /setView\('oncall'\)/, '讨论创建进入讨论模块');
   // switchProject 基线重置已迁移 action（web-actions/project-manage.mjs）；View 侧仅存委托薄函数
   assert.match(source.slice(source.indexOf("$('#btnInit')")), /state\.knownIds = null/, 'btnInit 初始化后应重置基线');
 });

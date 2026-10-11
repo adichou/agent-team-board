@@ -13,6 +13,10 @@ import * as git from './git.mjs';
 import * as release from './release.mjs';
 import * as dispatch from './dispatch.mjs';
 import * as marketing from './marketing.mjs';
+import * as build from './build.mjs';
+import * as commands from './commands.mjs';
+import * as discussion from './discussion.mjs';
+import * as reqDiscussion from './reqDiscussion.mjs';
 
-window.ATBActions = { project, board, items, holds, tasks, confirms, settings, git, release, dispatch, marketing };
+window.ATBActions = { project, board, items, holds, tasks, confirms, settings, git, release, dispatch, marketing, build, commands, discussion, reqDiscussion };
 window.dispatchEvent(new Event('atb:actions-ready'));

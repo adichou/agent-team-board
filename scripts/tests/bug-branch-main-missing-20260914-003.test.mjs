@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260914-003 本地 main 从未出生（分支浏览只见 dev + 「（无其他本地分支）」，
 // 「合并入 main」报 main 分支不存在）—— 根因修复 + UI 可解释性测试。
 // G1–G4：git-flow ensureDevWorkflow 幂等补建 main（真实临时 git 仓库）；
@@ -161,6 +162,7 @@ function setup({ branches, state = statePayload() } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return { sandbox, run: (code) => vm.runInContext(code, sandbox) };
 }

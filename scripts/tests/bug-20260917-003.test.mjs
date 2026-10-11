@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
 // BUG-20260917-003 挂起确认面板「归属待确认」路径缺少批量计入/排除操作，大量路径时须逐项选择 —— 修复回归。
 // 用法：node scripts/tests/bug-20260917-003.test.mjs
 // 覆盖（README 验收说明）：
@@ -211,7 +212,7 @@ t('T5 服务端口径：拦截与 include 仍逐路径显式构建（已入库�
   const contStart = appSource.indexOf('async function confirmContinueAction(');
   const contEnd = appSource.indexOf('function setConfirmButtonsDisabled(');
   assert.ok(contStart > 0 && contEnd > contStart, '应存在 confirmContinueAction 片段');
-  const cont = appSource.slice(contStart, contEnd);
+  const cont = functionSource(appSource, ['confirms'], 'confirmContinueAction');
   assert.ok(cont.includes("=== 'undetermined' && f.state !== '已入库'"), '拦截判定应继续排除已入库行');
   assert.ok(cont.includes("confirmAttrOf(f.path) === 'include'"), 'include 应继续由逐路径显式选择构建');
   assert.ok(cont.includes('全局文件不得静默整批归为本单'), '拦截文案口径不得弱化');
@@ -241,7 +242,7 @@ t('T6 i18n 双语：批量条新增文案均有英文词条（值不含中文）
   const zhInVal = zh.filter((k) => /[\u4e00-\u9fff]/.test(EN[k]));
   assert.deepEqual(zhInVal, [], `英文值不得含中文：${zhInVal.join('；')}`);
   // app.js 中的批量条文案与词典键逐字一致（防键形态漂移）
-  for (const k of zh.slice(0, 2)) assert.ok(appSource.includes(`>${k}</button>`), `按钮文案应精确为词典键：${k}`);
+  for (const k of zh.slice(0, 2)) assert.ok(viewAndActions(appSource, ["items","board","confirms"]).includes(`>${k}</button>`), `按钮文案应精确为词典键：${k}`);
 });
 
 let failed = 0;

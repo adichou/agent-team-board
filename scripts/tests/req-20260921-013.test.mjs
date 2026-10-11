@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260921-013 「AI 完善」按钮从左侧版本卡片迁入右侧详情第一个页签（概况）内容区，
 // 首个页签「版本计划」更名「概况」（内部 plan 标识与五步顺序不变，外层模块导航不动）。
 // T1~T9 vm 行为（加载实际 build.js，假 DOM 口径同 bug-build-ver-card-acts-20260913-004）
@@ -72,6 +73,7 @@ function setup({ versions = [ver('BLD-DRAFT', 'd1'), ver('BLD-MERGING', 'm1', 'm
   sandbox.window = sandbox;
   sandbox.toast = () => {};
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
   return {

@@ -13,6 +13,29 @@
 // 文案中英同步：静态中文原文入 scripts/web/i18n.js（BUG-20260912-001），命令名与参数保持 CLI 原文。
 
 const ATBCommands = (() => {
+  // View 仅注入状态与展示能力，业务实现由 action 工厂持有。
+  let actionInstance;
+  function commandsActions() {
+    if (!actionInstance) actionInstance = window.ATBActions.commands.createCommandsActions({
+      renderList: (...args) => renderList(...args),
+      confirmCommand: (...args) => confirmCommand(...args),
+      POLL_MS,
+      RECENT_LIMIT,
+      nowTime: (...args) => nowTime(...args),
+      recentKey: (...args) => recentKey(...args),
+      render: (...args) => render(...args),
+      renderDetail: (...args) => renderDetail(...args),
+      renderHistory: (...args) => renderHistory(...args),
+      renderOutput: (...args) => renderOutput(...args),
+      renderRecent: (...args) => renderRecent(...args),
+      setDetailFeedback: (...args) => setDetailFeedback(...args),
+      state
+    });
+    return actionInstance;
+  }
+
+
+
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
@@ -50,23 +73,11 @@ const ATBCommands = (() => {
   const recentKey = (project) => `atb.cmd.recents:${project}`;
 
   function loadRecents(project) {
-    if (!project) return [];
-    try {
-      const raw = localStorage.getItem(recentKey(project));
-      const data = raw ? JSON.parse(raw) : [];
-      if (!Array.isArray(data)) return [];
-      return data
-        .filter((r) => r && typeof r === 'object' && typeof r.name === 'string'
-          && r.vals && typeof r.vals === 'object' && !Array.isArray(r.vals)
-          && Object.values(r.vals).every((v) => typeof v === 'string')
-          && typeof r.extra === 'string' && typeof r.at === 'string')
-        .slice(0, RECENT_LIMIT);
-    } catch { return []; } // localStorage 不可用 / JSON 损坏：回退空（会话内口径）
+    return commandsActions().loadRecents(...arguments);
   }
 
   function saveRecents(project, recents) {
-    if (!project) return;
-    try { localStorage.setItem(recentKey(project), JSON.stringify(recents)); } catch { /* 记忆失败不阻塞执行 */ }
+    return commandsActions().saveRecents(...arguments);
   }
 
   const toast = (m, isErr) => { try { if (typeof window !== 'undefined' && window.toast) window.toast(m, isErr); } catch { /* app.js 未加载 */ } };
@@ -74,94 +85,43 @@ const ATBCommands = (() => {
   const nowTime = () => new Date().toLocaleTimeString();
 
   function findCmd(name) {
-    for (const g of state.groups) {
-      const c = (g.commands || []).find((x) => x.name === name);
-      if (c) return { ...c, groupLabel: g.label };
-    }
-    return null;
+    return commandsActions().findCmd(...arguments);
   }
   const flatCmds = () => state.groups.flatMap((g) => (g.commands || []).map((c) => ({ ...c, groupLabel: g.label })));
 
   // ---------- 纯函数（命令预览 / 参数装配 / 必填校验，展示与下发同一口径） ----------
 
   function argValue(spec, a) {
-    return String(state.vals[`${spec.name}|${a.label}`] ?? '').trim();
+    return commandsActions().argValue(...arguments);
   }
 
   // 实际下发参数：位置参数与带值旗标按表单值装配 + 附加参数逐 token 透传（不经 shell 拼接）
   function buildArgs(spec) {
-    const args = [];
-    for (const a of spec.args || []) {
-      const v = argValue(spec, a);
-      if (!v) continue;
-      if (a.flag) args.push(a.flag, v);
-      else args.push(v);
-    }
-    for (const tok of String(state.extra || '').split(/\s+/).filter(Boolean)) args.push(tok);
-    return args;
+    return commandsActions().buildArgs(...arguments);
   }
 
   // 命令预览：与实际下发内容一致（含服务端注入的 --dir 项目根）
   function previewText(spec) {
-    const parts = ['atb', spec.name];
-    for (const a of spec.args || []) {
-      const v = argValue(spec, a);
-      parts.push(a.flag ? `${a.flag} ${v || `<${a.label}>`}` : (v || `<${a.label}>`));
-    }
-    for (const tok of String(state.extra || '').split(/\s+/).filter(Boolean)) parts.push(tok);
-    if (state.project) parts.push('--dir', state.project);
-    return `$ ${parts.join(' ')}`;
+    return commandsActions().previewText(...arguments);
   }
 
   function missingRequired(spec) {
-    return (spec.args || []).filter((a) => a.required && !argValue(spec, a)).map((a) => a.label);
+    return commandsActions().missingRequired(...arguments);
   }
 
   // ---------- 数据加载 ----------
 
   async function enter(project) {
-    state.project = project ?? null;
-    state.tab = 'recent'; // 每次进入命令模块默认显示「最近执行」页签
-    // 持久化恢复（BUG-20260921-010）：页面刷新 / 切换项目时从 localStorage 恢复该项目
-    // 最近执行；同一会话内重复进入不覆盖（内存态含未落盘的降级数据，见 loadRecents 注释）
-    if (state.recentsProject !== (state.project || '')) {
-      state.recents = loadRecents(state.project);
-      state.recentsProject = state.project || '';
-    }
-    if (state.phase === 'loading') { render(); return; }
-    if (state.phase !== 'ready' || state.loadedProject !== project) await loadCatalog(true);
-    else refreshBoardState();
-    render();
+    return commandsActions().enter(...arguments);
   }
 
   async function loadCatalog(force = false) {
-    if (!force && state.phase === 'ready') return;
-    state.phase = 'loading';
-    state.error = null;
-    render();
-    try {
-      const r = await fetch('/api/cli/commands');
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
-      state.groups = data.groups || [];
-      state.phase = 'ready';
-      state.loadedProject = state.project;
-      refreshBoardState();
-    } catch (e) {
-      state.phase = 'error';
-      state.error = e && e.message ? e.message : String(e);
-    }
-    render();
+    return commandsActions().loadCatalog(...arguments);
   }
 
   // 当前项目看板初始化状态（needsBoard 命令初始化引导依据；读取失败不阻塞清单）
   async function refreshBoardState() {
-    if (!state.project) { state.initialized = false; return; }
-    try {
-      const r = await fetch(`/api/board?project=${encodeURIComponent(state.project)}`);
-      const data = await r.json().catch(() => ({}));
-      state.initialized = !!data.initialized;
-    } catch { state.initialized = false; }
+    return commandsActions().refreshBoardState(...arguments);
   }
 
   // ---------- 渲染 ----------
@@ -284,15 +244,7 @@ const ATBCommands = (() => {
       return cmdBtnHtml(c, `<small>${esc(r.at)}</small>`);
     }).join('');
     $$('.cmd-item', host).forEach((b) => b.addEventListener('click', () => {
-      const r = visible.find((x) => x.name === b.dataset.c);
-      if (!r) return;
-      state.sel = r.name;
-      state.vals = { ...r.vals }; // 回填该命令最近一次成功执行的参数
-      state.extra = r.extra;
-      renderRecent();
-      renderList();
-      renderDetail();
-      setDetailFeedback('cmd-fb warn', '已回填该命令最近一次执行参数，核对后可直接执行。');
+      commandsActions().selectRecent(b.dataset.c);
     }));
   }
 
@@ -359,144 +311,35 @@ const ATBCommands = (() => {
 
   // ---------- 执行（白名单下发 + 轮询收敛 + serve 断连预期态） ----------
 
-  function onRun(spec) {
-    const miss = missingRequired(spec);
-    if (miss.length) { setDetailFeedback('cmd-fb warn', `必填项缺失：${miss.join('、')}`); return; }
-    if (spec.danger) { // 高危命令二次确认：展示完整命令；取消回表单且参数保留
-      state.confirmPending = { spec };
-      $('#cmdConfirmCmd').textContent = previewText(spec);
-      $('#commandsView .cmd-confirm-wrap').classList.remove('hidden');
-      $('#cmdConfirmNo').onclick = () => {
-        $('#commandsView .cmd-confirm-wrap').classList.add('hidden');
-        state.confirmPending = null;
-        setDetailFeedback('cmd-fb warn', '已取消：高危命令未执行，参数保留。');
-      };
-      $('#cmdConfirmYes').onclick = () => {
-        $('#commandsView .cmd-confirm-wrap').classList.add('hidden');
-        state.confirmPending = null;
-        doRun(spec);
-      };
-      return;
-    }
-    doRun(spec);
+  function onRun(spec) { return commandsActions().onRun(spec); }
+
+  function confirmCommand(preview, accept, cancel) {
+    $('#cmdConfirmCmd').textContent = preview;
+    const wrap = $('#commandsView .cmd-confirm-wrap');
+    wrap.classList.remove('hidden');
+    $('#cmdConfirmNo').onclick = () => { wrap.classList.add('hidden'); cancel(); };
+    $('#cmdConfirmYes').onclick = () => { wrap.classList.add('hidden'); return accept(); };
   }
 
   async function doRun(spec) {
-    const args = buildArgs(spec);
-    const preview = previewText(spec);
-    state.running = true;
-    renderDetail();
-    setDetailFeedback('cmd-fb', `已下发：${preview}`);
-    try {
-      const r = await fetch(`/api/cli/run?project=${encodeURIComponent(state.project || '')}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ command: spec.name, args }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        state.running = false;
-        renderDetail();
-        setDetailFeedback('cmd-fb err', data.error || `下发失败：HTTP ${r.status}`);
-        return;
-      }
-      await pollResult(spec);
-    } catch (e) {
-      state.running = false;
-      renderDetail();
-      setDetailFeedback('cmd-fb err', `下发失败：${e && e.message ? e.message : e}`);
-    }
+    return commandsActions().doRun(...arguments);
   }
 
-  function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+  function sleep(ms) {
+    return commandsActions().sleep(...arguments);
+  }
 
   async function pollResult(spec) {
-    const P = `?project=${encodeURIComponent(state.project || '')}`;
-    for (;;) {
-      let r = null;
-      let networkFail = false;
-      try {
-        r = await fetch(`/api/cli/run-status${P}`);
-      } catch {
-        networkFail = true;
-      }
-      if (networkFail) {
-        // 服务不可达：serve 自动重启（承载本次请求的进程被 kill）属预期——提示重启中并等待恢复
-        if (spec.serve) {
-          setDetailFeedback('cmd-fb warn', '服务重启中，稍后自动恢复（serve 自动重启，界面短暂断连属预期）');
-          await sleep(2000);
-          continue;
-        }
-        withUnknown(spec, '服务不可达或已重启，执行结果未知，可重试。');
-        return;
-      }
-      if (r.status === 404) {
-        // 记录丢失（服务重启）：serve → 服务已恢复即成功口径；其余命令 → 结果未知
-        if (spec.serve) {
-          withDone(spec, { exitCode: 0, stdout: '', stderr: '', durationMs: null, recovered: true });
-        } else {
-          withUnknown(spec, '服务已重启，执行结果未知（记录丢失），可重试或到终端核实。');
-        }
-        return;
-      }
-      const job = await r.json().catch(() => ({}));
-      if (!job.running) {
-        withDone(spec, job);
-        return;
-      }
-      setDetailFeedback('cmd-fb', '执行中…');
-      await sleep(POLL_MS);
-    }
+    return commandsActions().pollResult(...arguments);
   }
 
   // 以结果收敛（渲染详情 / 最近执行 / 输出区 / 历史）
   function withDone(spec, job) {
-    state.running = false;
-    const ok = job.exitCode === 0 && !job.spawnError;
-    const rec = {
-      cmd: (job.argv || []).join(' '),
-      at: nowTime(),
-      ok,
-      exitCode: job.exitCode,
-      signal: job.signal || null,
-      stdout: job.stdout || '',
-      stderr: job.stderr || '',
-      spawnError: job.spawnError || null,
-      durationMs: job.durationMs,
-      recovered: !!job.recovered,
-    };
-    state.result = rec;
-    state.history.unshift(rec);
-    if (state.history.length > 20) state.history.length = 20; // 超出 20 自动淘汰最旧
-    if (ok) {
-      // 最近执行：按命令去重（重复只占 1 条并刷新到最前），仅成功执行计入
-      state.recents = state.recents.filter((x) => x.name !== spec.name);
-      state.recents.unshift({ name: spec.name, vals: { ...state.vals }, extra: state.extra, at: nowTime() });
-      if (state.recents.length > 10) state.recents.length = 10;
-      saveRecents(state.project, state.recents); // 持久化（BUG-20260921-010）：刷新后仍可见
-    }
-    renderDetail();
-    renderRecent();
-    renderOutput();
-    renderHistory();
-    if (rec.recovered) setDetailFeedback('cmd-fb warn', '服务已恢复（serve 重启完成；本次输出经重启丢失属预期）。');
-    return null;
+    return commandsActions().withDone(...arguments);
   }
 
   function withUnknown(spec, message) {
-    state.running = false;
-    const rec = {
-      cmd: previewText(spec), at: nowTime(), ok: false, exitCode: null, signal: null,
-      stdout: '', stderr: '', spawnError: null, durationMs: null, unknown: true,
-    };
-    state.result = rec;
-    state.history.unshift(rec);
-    if (state.history.length > 20) state.history.length = 20;
-    renderDetail();
-    setDetailFeedback('cmd-fb err', message);
-    renderOutput();
-    renderHistory();
-    return null;
+    return commandsActions().withUnknown(...arguments);
   }
 
   // ---------- 输出区与执行历史 ----------
@@ -567,8 +410,7 @@ const ATBCommands = (() => {
   }
 
   function retryRun() {
-    const spec = state.sel ? findCmd(state.sel) : null;
-    if (spec && !state.running) doRun(spec); // 失败就地重试：同命令同参数，表单参数不丢
+    return commandsActions().retryRun(...arguments);
   }
 
   return {

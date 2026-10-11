@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260907-008 讨论视图精简契约已由 REQ-20260909-004 开放式讨论重构更新。
 // 本文件保留并更新为：视图无头部说明区与派单工具条（死规则不复活）、仅「讨论中 / 已归档」
 // 两档 filter-chip（无「全部」、无旧四态）、阶段提示不成为筛选项、空态指向顶栏「＋ 新建」。
@@ -59,6 +61,7 @@ function setup(board) {
   };
   sandbox.window = sandbox; // oncall.js 末尾 window.ATBOncall = ATBOncall
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(oncallJs, sandbox, { filename: 'oncall.js' });
   return sandbox;
 }
@@ -72,9 +75,9 @@ const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
 
 t('T1 静态契约：头部与派单工具条不复活，无死样式引用', () => {
-  assert.doesNotMatch(oncallJs, /oncall-head/, 'oncall.js 不应再有头部 oncall-head 区块');
-  assert.doesNotMatch(oncallJs, /新建讨论单/, 'oncall.js 不应再有模块内「新建讨论单」按钮');
-  assert.doesNotMatch(oncallJs, /oncall-toolbar|批量派单|ocMode/, '看板代答工具条（模式选择/客服人员/批量派单）应删除');
+  assert.doesNotMatch(viewAndActions(oncallJs, "discussion"), /oncall-head/, 'oncall.js 不应再有头部 oncall-head 区块');
+  assert.doesNotMatch(viewAndActions(oncallJs, "discussion"), /新建讨论单/, 'oncall.js 不应再有模块内「新建讨论单」按钮');
+  assert.doesNotMatch(viewAndActions(oncallJs, "discussion"), /oncall-toolbar|批量派单|ocMode/, '看板代答工具条（模式选择/客服人员/批量派单）应删除');
   for (const rule of ['.oncall-head', '.oncall-title', '.oc-filter']) {
     assert.doesNotMatch(css, new RegExp(`${rule.replace('.', '\\.')}\\s*\\{`), `style.css 应无死规则 ${rule}`);
   }
@@ -100,7 +103,7 @@ t('T2 行为：仅「讨论中 / 已归档」两档 chip，缺省「讨论中」
 });
 
 t('T3 行为与契约：阶段提示（等待纪要等）不成为筛选项；读取失败仅为行内徽标', async () => {
-  assert.doesNotMatch(oncallJs, /state\.filter = 'waiting'|data-filter="waiting"/, '等待纪要不得成为筛选项');
+  assert.doesNotMatch(viewAndActions(oncallJs, "discussion"), /state\.filter = 'waiting'|data-filter="waiting"/, '等待纪要不得成为筛选项');
   const h = setup({ initialized: true, discussions: [
     disc('ASK-20990101-001', { phase: 'error' }),
     disc('ASK-20990101-002', { phase: 'waiting' }),
@@ -113,8 +116,8 @@ t('T3 行为与契约：阶段提示（等待纪要等）不成为筛选项；�
 });
 
 t('T4 行为与契约：列表无 all 过滤分支，空态文案指向顶栏「＋ 新建」', async () => {
-  assert.doesNotMatch(oncallJs, /filter === 'all'/, 'renderList 不应保留 all 全量分支');
-  assert.match(oncallJs, /filter: 'discussing'/, 'state.filter 缺省应为「讨论中」');
+  assert.doesNotMatch(viewAndActions(oncallJs, "discussion"), /filter === 'all'/, 'renderList 不应保留 all 全量分支');
+  assert.match(viewAndActions(oncallJs, "discussion"), /filter: 'discussing'/, 'state.filter 缺省应为「讨论中」');
   const h = setup({ initialized: true, discussions: [] });
   await h.ATBOncall.poll('/p', true);
   const empty = h.document.querySelector('#ocList').innerHTML;

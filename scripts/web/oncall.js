@@ -11,6 +11,28 @@
 // 三页签——概况元信息并入详情头部，提示词改由顶部操作区承载（页签行下可折叠块）。
 
 const ATBOncall = (() => {
+  // View 仅注入状态与展示能力，业务实现由 action 工厂持有。
+  let actionInstance;
+  function discussionActions() {
+    if (!actionInstance) actionInstance = window.ATBActions.discussion.createDiscussionActions({
+      PHASE_HINT,
+      closeDetail: (...args) => closeDetail(...args),
+      detailEditing: (...args) => detailEditing(...args),
+      draftKey: (...args) => draftKey(...args),
+      emitState: (...args) => emitState(...args),
+      openItem: (...args) => openItem(...args),
+      renderDetail: (...args) => renderDetail(...args),
+      renderDetailNoticeOnly: (...args) => renderDetailNoticeOnly(...args),
+      renderList: (...args) => renderList(...args),
+      renderView: (...args) => renderView(...args),
+      state,
+      toast: (...args) => toast(...args)
+    });
+    return actionInstance;
+  }
+
+
+
   const $ = (s, el = document) => el.querySelector(s);
 
   const STATUS_LABEL = { discussing: '讨论中', archived: '已归档' };
@@ -91,17 +113,11 @@ const ATBOncall = (() => {
   }
 
   function apiUrl(pathname) {
-    const p = state.project;
-    if (!p) return pathname;
-    return `${pathname}${pathname.includes('?') ? '&' : '?'}project=${encodeURIComponent(p)}`;
+    return discussionActions().apiUrl(...arguments);
   }
 
   async function api(pathname, opts) {
-    const r = await fetch(apiUrl(pathname), opts);
-    let j = {};
-    try { j = await r.json(); } catch {}
-    if (!r.ok) throw new Error(j.error || `${r.status} ${r.statusText}`);
-    return j;
+    return discussionActions().api(...arguments);
   }
 
   function toast(msg, isErr = false) {
@@ -141,8 +157,7 @@ const ATBOncall = (() => {
   /* ---------- 列表视图 ---------- */
 
   function phaseHintOf(d) {
-    if (d.status === 'archived') return PHASE_HINT.archived;
-    return PHASE_HINT[d.phase] || PHASE_HINT.none;
+    return discussionActions().phaseHintOf(...arguments);
   }
 
   function renderView() {
@@ -185,21 +200,12 @@ const ATBOncall = (() => {
   }
 
   function setQuery(q) {
-    state.q = String(q || '').trim();
-    if (state.board) renderList();
+    return discussionActions().setQuery(...arguments);
   }
 
   // REQ-20260910-009：只读搜索统计（供 app.js 统一反馈条呈现「命中 N / 共 T」，不改变列表行为）
   function searchStats() {
-    const discs = state.board?.discussions || [];
-    const ql = (state.q || '').toLowerCase();
-    const matched = discs.filter((x) => !ql || `${x.id} ${x.title}`.toLowerCase().includes(ql));
-    return {
-      q: state.q,
-      matched: matched.length,
-      visible: matched.filter((x) => x.status === state.filter).length,
-      total: discs.length,
-    };
+    return discussionActions().searchStats(...arguments);
   }
 
   function renderList() {
@@ -324,30 +330,7 @@ const ATBOncall = (() => {
   }
 
   async function refreshDetail({ force = false, loading = false, restore = false } = {}) {
-    if (!state.selectedId) return;
-    const id = state.selectedId;
-    if (loading) {
-      state.reading = true;
-      renderDetailNoticeOnly();
-    }
-    try {
-      const res = await api(`/api/discussion/${encodeURIComponent(id)}`);
-      if (state.selectedId !== id) return; // 已切走，丢弃过期响应
-      state.reading = false;
-      state.detail = res.discussion;
-      const sig = JSON.stringify([res.discussion, state.prompt?.kind, state.tab, state.createResults, state.draftEdits]);
-      if (!force && sig === state.detailSig) return;
-      state.detailSig = sig;
-      renderDetail();
-    } catch (e) {
-      state.reading = false;
-      // REQ-20260910-001：恢复路径的失效回落——讨论在刷新间隙被删时静默回列表（不报错、不卡死）
-      if (restore) {
-        closeDetail();
-        return;
-      }
-      toast(e.message, true);
-    }
+    return discussionActions().refreshDetail(...arguments);
   }
 
   // 仅刷新通知条（读取中反馈），不动正文避免闪烁
@@ -384,16 +367,7 @@ const ATBOncall = (() => {
   // 草稿编辑值：纪要草稿为基线，叠加用户编辑（按 讨论编号/草稿id 记录，切换记录不丢）
   const draftKey = (discId, draftId) => `${discId}/${draftId}`;
   function editOf(d, draft) {
-    const base = {
-      selected: true,
-      title: draft.title || '',
-      description: draft.description || '',
-      repro: draft.repro || '',
-      actual: draft.actual || '',
-      expected: draft.expected || '',
-      acceptance: draft.acceptance || '',
-    };
-    return { ...base, ...(state.draftEdits[draftKey(d.id, draft.id)] || {}) };
+    return discussionActions().editOf(...arguments);
   }
 
   // 提示词折叠块（REQ-20260910-018：无提示词页签；启动/整理结论两类，常驻页签行之下、
@@ -738,126 +712,30 @@ const ATBOncall = (() => {
   // 整理结论（原「讨论完毕」，REQ-20260910-018）：生成整理提示词重整纪要与可选候选草稿；
   // 纯前端展示，不改变状态、不终止讨论、不是交流保存的前提。
   function doOrganize() {
-    const d = state.detail;
-    if (!d) return;
-    state.prompt = { kind: 'organize' };
-    renderDetail();
-    toast('已生成整理结论提示词：复制到 Agent 会话重整纪要与可选候选草稿；整理不终止讨论。');
+    return discussionActions().doOrganize(...arguments);
   }
 
   function doArchiveToggle() {
-    const d = state.detail;
-    if (!d) return;
-    const action = d.status === 'archived' ? 'resume' : 'archive';
-    api(`/api/discussion/${encodeURIComponent(d.id)}/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-      .then((res) => {
-        state.detail = res.discussion;
-        state.filter = res.discussion.status; // 归档/恢复后筛选跟随
-        emitState(); // REQ-20260910-001：筛选跟随变化通知 app.js 落盘快照
-        renderView();
-        toast(res.discussion.status === 'archived'
-          ? '讨论已归档（无须先生成条目）；纪要与已创建成果仍保留展示。'
-          : '讨论已恢复「讨论中」；此前纪要与已生成条目不丢失。');
-        poll(state.project, true);
-      })
-      .catch((e) => toast(e.message, true));
+    return discussionActions().doArchiveToggle(...arguments);
   }
 
   function doReread() {
-    const id = state.selectedId;
-    if (!id) return;
-    api(`/api/discussion/${encodeURIComponent(id)}/reread`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-      .then(() => refreshDetail({ force: true, loading: true }))
-      .catch((e) => toast(e.message, true));
+    return discussionActions().doReread(...arguments);
   }
 
   function doCreate(drafts) {
-    const d = state.detail;
-    if (!d || state.creating) return;
-    const payload = [];
-    const problems = [];
-    for (const dr of drafts) {
-      const e = editOf(d, dr);
-      if (!e.selected) continue;
-      if (!e.title.trim() || !e.description.trim()) {
-        problems.push(`「${dr.title || dr.id}」的标题与描述为必填`);
-        continue;
-      }
-      payload.push({
-        id: dr.id, type: dr.type, title: e.title.trim(), description: e.description,
-        repro: e.repro, actual: e.actual, expected: e.expected, acceptance: e.acceptance,
-      });
-    }
-    if (problems.length) {
-      toast(`请先补全勾选条目的必填字段：${problems.join('；')}`, true);
-      if (!payload.length) return;
-    }
-    if (!payload.length) {
-      toast('请先勾选候选条目。');
-      return;
-    }
-    state.creating = true;
-    renderDetail();
-    api(`/api/discussion/${encodeURIComponent(d.id)}/create-items`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items: payload }),
-    })
-      .then((res) => {
-        state.creating = false;
-        state.detail = res.discussion;
-        state.createResults = Object.fromEntries((res.results || []).map((r) => [draftKey(d.id, r.draftId), r]));
-        state.tab = 'actions'; // 创建完成后回到「后续行动」分区
-        renderDetail();
-        const ok = (res.results || []).filter((r) => r.ok).length;
-        const fail = (res.results || []).length - ok;
-        toast(fail
-          ? `创建完成：成功 ${ok} 条，失败 ${fail} 条；失败项可单独重试，成功项不会重复创建。`
-          : `创建完成：成功 ${ok} 条，均为待接受；刷新或重试不会重复创建。`, fail > 0);
-        poll(state.project, true);
-      })
-      .catch((e) => {
-        state.creating = false;
-        toast(`创建失败：${e.message}`, true);
-        renderDetail();
-      });
+    return discussionActions().doCreate(...arguments);
   }
 
   // 创建成功后定位新讨论（app.js 统一新建入口调用）：选中并展示启动提示词（页签行下折叠块）
   async function reveal(id) {
-    state.filter = 'discussing';
-    await poll(state.project, true);
-    if (state.selectedId !== id) openItem(id);
-    state.prompt = { kind: 'start' };
-    renderDetail();
+    return discussionActions().reveal(...arguments);
   }
 
   /* ---------- 轮询（由 app.js 主循环在 view=oncall 时驱动） ---------- */
 
   async function poll(project, force = false) {
-    state.project = project || state.project;
-    if (project) state.project = project;
-    try {
-      const b = await api('/api/discussion/board');
-      const sig = JSON.stringify([b.initialized, b.discussions]);
-      if (!force && sig === state.boardSig) {
-        if (state.selectedId && !detailEditing()) await refreshDetail();
-        else if (state.selectedId) state.pendingRefresh = true;
-        return;
-      }
-      state.board = b;
-      state.boardSig = sig;
-      if (detailEditing()) {
-        // 草稿编辑中：只更新列表行（不重建详情 DOM，避免打断输入）；失焦后再整体重绘
-        renderList();
-        state.pendingRefresh = true;
-        return;
-      }
-      renderView();
-      if (state.selectedId) await refreshDetail();
-    } catch {
-      /* 主轮询已有离线指示 */
-    }
+    return discussionActions().poll(...arguments);
   }
 
   function init() {

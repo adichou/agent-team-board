@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260915-014 构建模块「查看发布记录 / 创建发布」不再跳转被隐藏的发布模块——
 // 右侧版本详情就地激活「正式发布」步，发布数据按项目 + 版本（bldId）隔离加载。
 // BUG-20260928-012 起发布运行记录展示模块（列表卡片 / 运行详情 / 动作区）删除，本文件
@@ -111,6 +113,7 @@ function setup({ versions = [ver('BLD-A', 'v1.0', 'merged'), ver('BLD-B', 'v2.0'
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   const tick = async (n = 2) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
   return {
@@ -426,11 +429,11 @@ t('R6 运行详情动作入口不再渲染：预检 / 重新冻结 / 预览发�
   assert.ok(!inner.includes('取消后续阶段'), '「取消后续阶段」按钮不再渲染');
   assert.ok(!inner.includes('刷新状态'), '「刷新状态」按钮不再渲染');
   // 检查 / 执行动作收口到直线流程（检查弹窗与失败重试），服务端能力不变
-  assert.match(buildJs, /doPublishCheck/, '检查接缝（doPublishCheck）');
-  assert.match(buildJs, /doPublishConfirm/, '确认执行接缝（doPublishConfirm）');
-  assert.match(buildJs, /retryPublish/, '失败重试接缝（retryPublish）');
-  assert.ok(!buildJs.includes('function relAction'), 'relAction（详情动作分发）移除');
-  assert.ok(!buildJs.includes('function openRelPlan'), 'openRelPlan（计划确认）移除');
+  assert.match(viewAndActions(buildJs, "build"), /doPublishCheck/, '检查接缝（doPublishCheck）');
+  assert.match(viewAndActions(buildJs, "build"), /doPublishConfirm/, '确认执行接缝（doPublishConfirm）');
+  assert.match(viewAndActions(buildJs, "build"), /retryPublish/, '失败重试接缝（retryPublish）');
+  assert.ok(!viewAndActions(buildJs, "build").includes('function relAction'), 'relAction（详情动作分发）移除');
+  assert.ok(!viewAndActions(buildJs, "build").includes('function openRelPlan'), 'openRelPlan（计划确认）移除');
 });
 
 /* ---------- R7 i18n ---------- */
@@ -459,14 +462,14 @@ t('R7a 就地发布区文案入 EN、含插值句入 EN_DYNAMIC（值无中文�
 /* ---------- 静态契约 ---------- */
 
 t('S1 静态契约：五步导航 / 发布入口 / 读取重试绑定存在；运行选择与动作绑定移除；不再派发跨模块跳转', () => {
-  assert.match(buildJs, /view\.querySelectorAll\('\[data-step\]'\)/, 'bindCommon 绑定五步导航切换');
-  assert.match(buildJs, /view\.querySelectorAll\('\[data-rel-publish\]'\)/, 'bindCommon 绑定唯一「发布」入口');
-  assert.match(buildJs, /view\.querySelectorAll\('\[data-rel-retry-publish\]'\)/, 'bindCommon 绑定失败重试入口');
-  assert.match(buildJs, /#bldRelRetry/, 'bindCommon 绑定读取重试');
-  assert.ok(!buildJs.includes("querySelectorAll('[data-rel-run]')"), '运行选择绑定移除（模块删除）');
-  assert.ok(!buildJs.includes("querySelectorAll('[data-rel-act]')"), '发布动作绑定移除（模块删除）');
-  assert.ok(!buildJs.includes("querySelectorAll('[data-publish-open]')"), '目录打开绑定移除（模块删除）');
-  assert.doesNotMatch(buildJs, /atb:goto-view/, 'build.js 不再派发跨模块跳转（缺陷根因移除）');
+  assert.match(viewAndActions(buildJs, "build"), /view\.querySelectorAll\('\[data-step\]'\)/, 'bindCommon 绑定五步导航切换');
+  assert.match(viewAndActions(buildJs, "build"), /view\.querySelectorAll\('\[data-rel-publish\]'\)/, 'bindCommon 绑定唯一「发布」入口');
+  assert.match(viewAndActions(buildJs, "build"), /view\.querySelectorAll\('\[data-rel-retry-publish\]'\)/, 'bindCommon 绑定失败重试入口');
+  assert.match(viewAndActions(buildJs, "build"), /#bldRelRetry/, 'bindCommon 绑定读取重试');
+  assert.ok(!viewAndActions(buildJs, "build").includes("querySelectorAll('[data-rel-run]')"), '运行选择绑定移除（模块删除）');
+  assert.ok(!viewAndActions(buildJs, "build").includes("querySelectorAll('[data-rel-act]')"), '发布动作绑定移除（模块删除）');
+  assert.ok(!viewAndActions(buildJs, "build").includes("querySelectorAll('[data-publish-open]')"), '目录打开绑定移除（模块删除）');
+  assert.doesNotMatch(viewAndActions(buildJs, "build"), /atb:goto-view/, 'build.js 不再派发跨模块跳转（缺陷根因移除）');
   const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
   assert.match(css, /\.bld-detail-tabs/, '样式：详情页签');
   assert.match(css, /\.bld-rel-pane/, '样式：发布区容器');

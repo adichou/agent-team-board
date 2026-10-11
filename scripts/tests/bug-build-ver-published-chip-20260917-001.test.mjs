@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260917-001 版本计划发布成功后，左侧版本列表卡片显示「已发布」标签——
 // P1 数据层（publishedByBld 按 bldId 汇总）；P2 服务接口（真实 spawn /api/build/state 附
 // release 汇总与读取降级）；P3~P5 vm 行为（假 DOM 口径同 build-ui.test.mjs：标签替换、
@@ -231,6 +233,7 @@ function setup({ versions = [ver('BLD-A', 'v1.0', 'merged'), ver('BLD-B', 'v2.0'
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   const tick = async (n = 2) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
   return {
@@ -336,26 +339,26 @@ t('P4 发布数据刷新 / 执行结束轮询后重取构建 state：卡片标�
 /* ---------- P5 静态契约 ---------- */
 
 t('P5 静态契约：卡片标签经 versionChip（发布成功替换）；发布执行结束与发布数据刷新后刷新构建 state；发布页签既有绑定不回归', () => {
-  const listFn = buildJs.match(/function renderVersionList\(\) \{[\s\S]*?\n  \}/);
+  const listFn = [functionSource(buildJs, "build", 'renderVersionList')];
   assert.ok(listFn, '缺少 renderVersionList');
   assert.ok(listFn[0].includes('versionChip(v)'), '卡片标题行标签应经 versionChip(v) 渲染');
   // BUG-20260928-012：运行详情动作（relAction）随模块删除；执行结束轮询（releasePoll）与
   // 确认执行（doPublishConfirm）完成后刷新构建 state 的联动口径保留
-  const pollFn = buildJs.match(/async function releasePoll\(\) \{[\s\S]*?\n  \}/);
+  const pollFn = [functionSource(buildJs, "build", 'releasePoll')];
   assert.ok(pollFn, '缺少 releasePoll');
   assert.match(pollFn[0], /await refresh\(\)/, '执行结束轮询应刷新构建 state');
-  const confirmFn = buildJs.match(/async function doPublishConfirm\(\) \{[\s\S]*?\n  \}/);
+  const confirmFn = [functionSource(buildJs, "build", 'doPublishConfirm')];
   assert.ok(confirmFn, '缺少 doPublishConfirm');
   assert.match(confirmFn[0], /await refresh\(\)/, '确认执行完成后应刷新构建 state');
-  const paneFn = buildJs.match(/function refreshReleasePane\(\) \{[\s\S]*?\n  \}/);
+  const paneFn = [functionSource(buildJs, "build", 'refreshReleasePane')];
   assert.ok(paneFn, '缺少 refreshReleasePane');
   assert.match(paneFn[0], /refresh\(\)/, '发布数据刷新入口应一并刷新构建 state');
   // REQ-20260921-016：「查看发布记录」卡片按钮及其绑定移除（发布数据直接驱动正式发布步，
   // openReleaseTab 仍为程序化激活入口）；BUG-20260928-002 起唯一「发布」入口；
   // BUG-20260928-012：运行详情动作区（data-rel-act）随模块删除
-  assert.ok(!buildJs.includes('data-ver-release-view'), '查看发布记录卡片按钮与绑定移除（REQ-20260921-016）');
-  assert.ok(!buildJs.includes('data-rel-act'), '运行详情动作区随模块删除（BUG-20260928-012）');
-  assert.match(buildJs, /view\.querySelectorAll\('\[data-rel-publish\]'\)/, '唯一「发布」入口（正式发布步）绑定不回归');
+  assert.ok(!viewAndActions(buildJs, "build").includes('data-ver-release-view'), '查看发布记录卡片按钮与绑定移除（REQ-20260921-016）');
+  assert.ok(!viewAndActions(buildJs, "build").includes('data-rel-act'), '运行详情动作区随模块删除（BUG-20260928-012）');
+  assert.match(viewAndActions(buildJs, "build"), /view\.querySelectorAll\('\[data-rel-publish\]'\)/, '唯一「发布」入口（正式发布步）绑定不回归');
 });
 
 let failed = 0;

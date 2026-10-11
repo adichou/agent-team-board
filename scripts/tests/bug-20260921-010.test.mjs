@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-010 刷新后，最近执行的命令看不见了 —— 根因：commands.js 的 state.recents
 // （最近执行）为模块级内存态，浏览器刷新后 JS 上下文重建、recents 归零；服务端
 // /api/cli/run-status 仅存单槽内存 job（会话内口径，重启即丢），无可恢复的最近执行清单。
@@ -155,6 +156,7 @@ function setup({ storage = makeStorage(), injectStorage = true } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(commandsJs, sandbox, { filename: 'commands.js' });
   const recentHost = () => document.querySelector('#commandsView .cmd-list[aria-label^="最近执行列表"]');
   const allHost = () => document.querySelector('#commandsView .cmd-list[aria-label="命令列表"]');

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
 // REQ-20260930-002 beta 推送签名能力预检与签名错误指引增强 —— 测试 C1~C7（C8 回归由全量
 // npm test 覆盖）：
 //   C1 entitlements 解析（pbxproj CODE_SIGN_ENTITLEMENTS + XML plist 最小取值 + 规则映射）；
@@ -619,12 +620,12 @@ t('C5e ASC API 拒绝 / 凭据不可用 → failed 如实回报，不误报成�
 /* ---------- C6 前端与服务端 / i18n ---------- */
 
 t('C6a 前端与服务端接线：修复入口与确认弹窗、指引首屏与原始错误展开、降级警告、修复端点与确认门槛', () => {
-  assert.match(buildJs, /data-beta-fixcap/, '一键修复按钮动作');
-  assert.match(buildJs, /renderBetaFixConfirm/, '修复确认弹窗（防误触）');
-  assert.match(buildJs, /查看原始错误详情/, '原始错误可展开（details）');
-  assert.match(buildJs, /errorGuide/, '指引首屏渲染依据');
-  assert.match(buildJs, /capabilityCheck/, '预检状态渲染依据');
-  assert.match(buildJs, /fix-capabilities/, '前端调用修复端点');
+  assert.match(viewAndActions(buildJs, "build"), /data-beta-fixcap/, '一键修复按钮动作');
+  assert.match(viewAndActions(buildJs, "build"), /renderBetaFixConfirm/, '修复确认弹窗（防误触）');
+  assert.match(viewAndActions(buildJs, "build"), /查看原始错误详情/, '原始错误可展开（details）');
+  assert.match(viewAndActions(buildJs, "build"), /errorGuide/, '指引首屏渲染依据');
+  assert.match(viewAndActions(buildJs, "build"), /capabilityCheck/, '预检状态渲染依据');
+  assert.match(viewAndActions(buildJs, "build"), /fix-capabilities/, '前端调用修复端点');
   assert.match(serverSrc, /beta\/fix-capabilities/, '服务端修复端点');
   assert.match(serverSrc, /fixBetaCapabilities/, '服务端接流程函数');
   assert.match(serverSrc, /confirm: body\.confirm === true/, '确认门槛透传（无确认不发生账号变更）');

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260914-008 新建版本 / 添加条目面板空态口径重复：同一候选口径在单个面板内只出现一次。
 // 引入来源：BUG-20260913-001（提交 87a2fca 在空态正文中新增口径句，而面板头部副标题本就
 // 承载同一口径——空态分支从此口径出现两次；BUG-20260914-004 仅加 totalDone 分支未消除重复）。
@@ -79,6 +80,7 @@ function setup({ candidates = { items: [], totalDone: 0 }, versions = [] } = {})
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return { sandbox, run: (code) => vm.runInContext(code, sandbox) };
 }

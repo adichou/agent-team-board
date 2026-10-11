@@ -67,7 +67,7 @@ t('G2 内容区高度利用：body 撑满抽屉（flex:1 + min-height:0 + 纵向
 
 t('G3 交互接线不回退：linkupDocImages 仍接管类名 / lazy / lightbox / 失败占位', () => {
   // 接线本体已收归条目域 action（items.mjs 文档增强小节），断言随迁
-  const items = fs.readFileSync(path.join(webRoot, 'actions', 'items.mjs'), 'utf8');
+  const items = fs.readFileSync(path.join(webRoot, 'doc-view.js'), 'utf8');
   assert.match(items, /classList\.add\('doc-shot'\)/, '仍添加 doc-shot 类');
   assert.match(items, /loading = 'lazy'/, '仍懒加载');
   assert.match(items, /\$oncallLightbox|#oncallLightbox/, '点击放大仍复用 #oncallLightbox');

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-004：构建 → 版本计划 → 文档编写步「类型」下拉在中文界面把 README 显示成「说明」。
 // 根因：i18n 反向词典（en→zh 往返）由 EN 词条 '说明': 'README'（条目详情抽屉文档页签）生成
 // 精确逆映射 README → 说明；renderDocsPane 类型下拉 option 文本用裸键 README，MutationObserver
@@ -52,7 +54,7 @@ t('B1 词典层：四个 .md 文件名 zh 反复重翻不变形（反向词典�
 t('B2 渲染层：文档编写页文件名标识声明 data-i18n-skip（列表行 + 审查对话框双栏）', () => {
   const source = fs.readFileSync(new URL('../web/build.js', import.meta.url), 'utf8');
   const pick = (name) => {
-    const m = source.match(new RegExp(`  function ${name}\\(([a-zA-Z]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+    const m = viewAndActions(source, "build").match(new RegExp(`  function ${name}\\(([a-zA-Z]*)\\) \\{[\\s\\S]*?\\n  \\}`));
     assert.ok(m, `build.js 中应存在 ${name} 函数`);
     return m[0];
   };
@@ -75,6 +77,7 @@ t('B2 渲染层：文档编写页文件名标识声明 data-i18n-skip（列表�
     ]).slice(0, Array.isArray(langs) && langs.length ? langs.length * 4 : 8),
   };
   const context = vm.createContext(ctx);
+  installViewActions(ctx);
   // REQ-20260921-012：renderDocsPane 新增依赖（阶段条 / AI 翻译 / 整体审查 / 分组求值兜底）
   vm.runInContext([pick('summaryBtnText'), pick('translateBtnText'), pick('normalizeFlowEval'), pick('translateBtnHtml'), pick('commitBtnHtml'), pick('docsStageBar'), pick('renderDocsPane'), pick('renderReviewModal')].join('\n'), context);
   const html = vm.runInContext(`renderDocsPane({

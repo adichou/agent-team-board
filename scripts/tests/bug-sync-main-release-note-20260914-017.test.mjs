@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260914-017 分支同步界面缺少「main 必须经过发布流程推送」的规则说明——
 // 推送范围排除 main（BUG-20260914-011 落定）只存在于悬停提示与设计文档，界面无常驻说明。
 // 修复口径（仅展示层，syncRemote 排除 main 行为不变）：
@@ -80,6 +82,7 @@ function setup({ branches, state = statePayload(), syncResult } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   return { sandbox, toasts, document, run: (code) => vm.runInContext(code, sandbox) };
 }
@@ -142,7 +145,7 @@ t('U2 main 行标识已删（当前 dev）：main 行无「通过发布流程推
   assert.doesNotMatch(featRow[0], /bld-main-flag/, '非 main 行不渲染 main 标识');
   assert.match(featRow[0], /data-push="feat"/, '非 main 行「推送」按钮不受影响');
   // main 行点击查看提交记录的交互保留（data-branch 委托不变）
-  assert.match(buildJs, /querySelectorAll\('\[data-branch\]'\)/, '[data-branch] 点击委托绑定保持');
+  assert.match(viewAndActions(buildJs, "build"), /querySelectorAll\('\[data-branch\]'\)/, '[data-branch] 点击委托绑定保持');
 });
 
 t('U2b main 为当前分支：以「当前」行渲染，同样无「通过发布流程推送」标识（两处一并删除）', async () => {
@@ -278,7 +281,7 @@ t('S1 不越界：徽标代码 / 样式无残留，main 行无任何推送入口
   const styleCss = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
   assert.ok(!/bld-main-flag/.test(styleCss), 'style.css 不得残留 .bld-main-flag 样式（死代码清理）');
   // 展示层：main 行不渲染 data-push（行为断言见 U2，此处源码双保险）
-  const m = buildJs.match(/x === 'main' \? [\s\S]{0,400}? :/);
+  const m = viewAndActions(buildJs, "build").match(/x === 'main' \? [\s\S]{0,400}? :/);
   assert.ok(m, 'main 行渲染分支应存在');
   assert.ok(!/data-push/.test(m[0]), 'main 行渲染分支不得包含推送入口');
   // 服务端：syncRemote 仍排除主分支（REQ-20260916-005 起跳过名单与主分支解析结果一致，

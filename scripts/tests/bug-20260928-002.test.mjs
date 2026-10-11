@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260928-002 「正式发布」步发布区收敛：唯一「发布」主按钮（堆叠创建入口删除）。
 // BUG-20260928-012 起发布交互为直线流程（点击「发布」→ 按检查规则提示 → 二次确认 →
 // 执行 → 出结果；运行记录展示模块删除），本文件断言按该口径维护：唯一入口、检查 /
@@ -137,6 +139,7 @@ function setup({ versions = [ver('BLD-A', 'v1.2', 'merged'), ver('BLD-B', 'v2.0'
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   const tick = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
   return {
@@ -179,7 +182,7 @@ t('R1a 空态：堆叠区域删除，「发布」为唯一发布入口（唯一�
   const inner = hh.inner();
   assert.ok(!inner.includes('data-rel-create'), '空态不再有「创建并预检」入口（data-rel-create）');
   assert.ok(!inner.includes('创建并预检'), '空态不再出现「创建并预检」文案');
-  assert.doesNotMatch(buildJs, />本版本发布</, '不再渲染「本版本发布」标题（随区域收敛移除）');
+  assert.doesNotMatch(viewAndActions(buildJs, "build"), />本版本发布</, '不再渲染「本版本发布」标题（随区域收敛移除）');
   const pubBtns = inner.match(/data-rel-publish="[^"]*"/g) || [];
   assert.equal(pubBtns.length, 1, '同屏「发布」按钮唯一');
   assert.match(pubBtns[0], /data-rel-publish="BLD-A"/, '发布按钮绑定当前版本');
@@ -449,13 +452,13 @@ t('R4a 直线流程文案入 EN、含插值句入 EN_DYNAMIC，值不含中文',
 /* ---------- S 静态契约 ---------- */
 
 t('S1 静态契约：唯一发布入口绑定存在；重复「创建并预检」入口与旧堆叠模板整体移除；链路仍走独立 from-build', () => {
-  assert.match(buildJs, /view\.querySelectorAll\('\[data-rel-publish\]'\)/, 'bindCommon 绑定唯一「发布」入口');
-  assert.ok(!buildJs.includes('relCreateBtnHtml'), 'relCreateBtnHtml（重复创建入口模板）移除');
-  assert.ok(!buildJs.includes('data-rel-create'), 'data-rel-create 行为标记移除');
-  assert.ok(!buildJs.includes('data-ver-release'), 'data-ver-release（旧创建入口键）移除');
-  assert.ok(!buildJs.includes('请先创建并预检'), '「请先创建并预检」不再作为发布按钮前置原因');
-  assert.ok(!buildJs.includes('请重新预检并处理阻塞项'), '旧预检类原因文案移除（检查反馈在直线流程弹窗）');
-  assert.match(buildJs, /\/api\/build-publish\/from-build/, '检查阶段创建草稿仍走独立 from-build 接口（服务端链路不变）');
+  assert.match(viewAndActions(buildJs, "build"), /view\.querySelectorAll\('\[data-rel-publish\]'\)/, 'bindCommon 绑定唯一「发布」入口');
+  assert.ok(!viewAndActions(buildJs, "build").includes('relCreateBtnHtml'), 'relCreateBtnHtml（重复创建入口模板）移除');
+  assert.ok(!viewAndActions(buildJs, "build").includes('data-rel-create'), 'data-rel-create 行为标记移除');
+  assert.ok(!viewAndActions(buildJs, "build").includes('data-ver-release'), 'data-ver-release（旧创建入口键）移除');
+  assert.ok(!viewAndActions(buildJs, "build").includes('请先创建并预检'), '「请先创建并预检」不再作为发布按钮前置原因');
+  assert.ok(!viewAndActions(buildJs, "build").includes('请重新预检并处理阻塞项'), '旧预检类原因文案移除（检查反馈在直线流程弹窗）');
+  assert.match(viewAndActions(buildJs, "build"), /\/api\/build-publish\/from-build/, '检查阶段创建草稿仍走独立 from-build 接口（服务端链路不变）');
 });
 
 let failed = 0;

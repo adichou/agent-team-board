@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 const actionsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'actions');
 
 // View 委托涉及的 action 域（bridge.mjs 挂载口径一致）。
-const VIEW_ACTION_DOMAINS = ['items', 'board', 'holds', 'tasks', 'confirms', 'settings', 'git', 'project', 'dispatch', 'release', 'marketing'];
+const VIEW_ACTION_DOMAINS = ['items', 'board', 'holds', 'tasks', 'confirms', 'settings', 'git', 'project', 'dispatch', 'release', 'marketing', 'build', 'commands', 'discussion', 'reqDiscussion'];
 
 // ESM → 沙箱 IIFE：剥掉 import 声明与 export 关键字，包进立即执行函数——各域模块的顶层
 // 助手（call/post 等）留在 IIFE 作用域内互不冲突，导出名经 return 收敛为域对象。
@@ -45,6 +45,7 @@ export function installViewActions(sandbox, domains = VIEW_ACTION_DOMAINS) {
     mounted[domain] = vm.runInContext(mod.body, sandbox, { filename: `actions/${domain}.mjs` });
   }
   sandbox.window.ATBActions = mounted;
+  vm.runInContext(fs.readFileSync(path.join(actionsDir, "..", "doc-view.js"), "utf8"), sandbox, { filename: "doc-view.js" });
   // 组件工厂兜底：片段可能引用 confirmComponents / taskComponents 等（真定义在 app.js 顶部）。
   // 整源场景 var || 声明保留函数声明（提升的真工厂优先）；片段场景落到 no-op 回调 + 沙箱
   // state 的最小组件，数据与回调断言仍可表达。
@@ -52,6 +53,32 @@ export function installViewActions(sandbox, domains = VIEW_ACTION_DOMAINS) {
     .map((n) => `var ${n} = typeof ${n} !== 'undefined' && ${n} ? ${n} : function(){ return { state: (typeof state === 'undefined' ? {} : state), renderConfirmArea: () => {}, renderBatchDrawer: () => {}, renderHolds: () => {}, renderBoard: () => {}, poll: () => {} }; };`)
     .join('\n');
   vm.runInContext(compDefaults, sandbox, { filename: 'actions/bridge-factories.js' });
+  // 片段夹具仍通过生产工厂执行业务，未使用的界面能力可以缺省。
+  const appSource = fs.readFileSync(path.join(actionsDir, '..', 'app.js'), 'utf8');
+  for (const name of ['clearSearchInput', 'beginConfirmContinue', 'endConfirmContinue', 'readConfirmNote', 'readSearchQuery', 'setSearchLoading', 'readEditInput', 'focusEditTitle', 'markConnection']) {
+    const start = appSource.indexOf(`function ${name}(`);
+    if (start < 0) throw new Error(`缺少 View 展示回调：${name}`);
+    const line = appSource.slice(start, appSource.indexOf('\n', start));
+    // 兼容单行和多行的纯 UI 回调，避免只取声明首行形成不完整函数。
+    const fn = line.trimEnd().endsWith('}') ? line : appSource.slice(start, appSource.indexOf('\n}', start) + 2);
+    vm.runInContext(`var ${name} = typeof ${name} !== 'undefined' ? ${name} : ${fn};`, sandbox);
+  }
+  const busySetter = appSource.match(/function setNewFormBusy\(busy\) \{[\s\S]*?\n}/)[0];
+  vm.runInContext(`var setNewFormBusy = typeof setNewFormBusy !== 'undefined' ? setNewFormBusy : ${busySetter};
+    var newFormActions = typeof newFormActions !== 'undefined' ? newFormActions : function() {
+      if (!newFormActions.instance) newFormActions.instance = window.ATBActions.items.createNewFormActions({
+        state, toast, closeModal, setView, poll, setBusy: setNewFormBusy,
+        revealDiscussion: (id) => window.ATBOncall?.reveal(id),
+      });
+      return newFormActions.instance;
+    };`, sandbox);
+  for (const name of ['itemInteractionActions', 'confirmInteractionActions', 'boardInteractionActions']) {
+    const match = appSource.match(new RegExp(`function ${name}\\(\\) \\{[\\s\\S]*?\\n}`));
+    if (!match) throw new Error(`缺少生产工厂装配：${name}`);
+    const call = match[0].match(/window\.ATBActions\.(\w+)\.(\w+)\(\{([\s\S]*?)\}\)/);
+    const fields = call[3].split(/,\s*/).map((field) => field.split(':')[0].trim()).map((key) => `${key}: typeof ${key} === 'undefined' ? undefined : ${key}`).join(', ');
+    vm.runInContext(`var ${name} = typeof ${name} !== 'undefined' ? ${name} : function() { return window.ATBActions.${call[1]}.${call[2]}({ ${fields} }); };`, sandbox);
+  }
   return mounted;
 }
 

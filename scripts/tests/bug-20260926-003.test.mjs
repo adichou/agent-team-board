@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260926-003 发布隔离分析将标题引用单号误判为混合归属，祖先提交统称依赖导致一键纳入受阻。
 // 后端（B*）：/api/build/version/add-dependencies 归因改为证据链——（a）提交账本 →（b）主题归属
 // 单号（括号外最后一个单号，正文引用不算）→（c）实际变更路径（单一条目目录兜底）；仅账本多单号
@@ -284,6 +285,7 @@ function setup({ versions, plans = {}, addDeps = null } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(buildJs, sandbox, { filename: 'build.js' });
   sandbox.toast = (m, isErr) => toasts.push([m, !!isErr]);
   const tick = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };

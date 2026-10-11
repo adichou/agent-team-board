@@ -302,104 +302,60 @@ export async function loadItemAttachment(components, id, name) {
 
 // ---------- 条目文档增强（已渲染文档的业务性接管；BUG-20260908-021 / BUG-20260909-005 / REQ-20260909-009） ----------
 
-// BUG-20260908-021：条目文档里的相对 .html 演示链接（./ui-demo.html 约定，REQ-20260908-021）在看板内解析。
-// 看板是 SPA（页面路径恒为 /），相对链接若不接管会按页面 URL 解析到站点根而必然 404。条目文档均平铺
-// 于条目目录，这里只接管「单文件名 .html/.htm」形态（./ 前缀与裸文件名），改写到条目演示端点
-// /api/item/:id/demo/:name（服务端按条目目录定位 + CSP 收敛沙箱），并新开标签打开
-// （noopener：演示页拿不到看板页引用）。其余链接——http(s) 等协议绝对地址、# 锚点、带子目录或
-// 越出条目的相对路径——保持原有行为不动；条目 markdown 源（含 ./ui-demo.html 写法）不改。
-// components = { state, toast? }：URL 拼接取当前项目，过旧指引经 toast 回调（见 guardDemoLinkClick）。
-export function linkupDocDemo(components, view, itemId) {
-  if (!view || !itemId) return;
-  for (const a of view.querySelectorAll('a[href]')) {
-    const raw = a.getAttribute('href') || '';
-    if (!raw || raw.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(raw)) continue;
-    const name = raw.replace(/^\.\//, '');
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.(html|htm)$/i.test(name)) continue;
-    a.href = apiUrl(`/api/item/${encodeURIComponent(itemId)}/demo/${encodeURIComponent(name)}`, components.state.project);
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    if (!a.title) a.title = '在新标签页打开交互演示';
-    // BUG-20260909-005：点击预检接管（见 guardDemoLinkClick）——新标签直接导航不经
-    // action 通道（actions/http.mjs），服务过旧的「未知接口」指引会丢失，这里先同步占位再预检分流。
-    a.addEventListener('click', (e) => guardDemoLinkClick(components, e, a.href));
-  }
+// 文档资源路径规则与链接能力预检：返回数据，不接收 DOM 节点。
+export function docDemoUrl(components, itemId, name) {
+  return apiUrl(`/api/item/${encodeURIComponent(itemId)}/demo/${encodeURIComponent(name)}`, components.state.project);
 }
+export function docAttachmentUrl(components, itemId, name) {
+  return apiUrl(`/api/item/${encodeURIComponent(itemId)}/attachment/${encodeURIComponent(name)}`, components.state.project);
+}
+export function probeDemoLink(href) { return fetch(href); }
 
-// BUG-20260909-005：演示链接点击预检。演示链接是 target=_blank 直接导航，绕过 action 通道——
-// 当常驻服务进程早于演示端点（BUG-20260908-021 引入）启动时，路由缺失落入「未知接口」JSON
-// 兜底，用户只会看到新标签里的裸报错（版本错配类型归纳见 BUG-20260907-017）。静态前端实时
-// 读盘、永远最新，因此在最前端补一道预检：
-// - 点击时同步开 about:blank 占位标签（保住用户手势，避免异步后再 window.open 被弹窗拦截）；
-// - 预检 2xx → 编程式 noopener（tab.opener = null，等效 rel=noopener 防护）后真实导航，
-//   由浏览器加载服务端带 CSP 沙箱的响应（不用 document.write，CSP 不走样）；
-// - 预检命中「未知接口」类 JSON 404（服务过旧）→ 关闭占位标签，components.toast 给出
-//   atb serve 自愈指引；
-// - 预检网络异常等 → 兜底直接导航占位标签（服务端人读提示页/演示页，与旧版直开等价）。
-// 仅拦截普通左键；中键/修饰键点击保留浏览器原生行为。弹窗被拦（tab 为 null）时交还默认导航。
-function guardDemoLinkClick(components, e, href) {
-  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  const tab = window.open('about:blank', '_blank');
-  if (!tab) return; // 占位标签拿不到：不拦截默认导航，按原生 target=_blank 打开
-  e.preventDefault();
-  const nav = () => {
-    tab.opener = null; // 编程式 noopener：演示页拿不到看板页引用（同 rel=noopener 口径）
-    tab.location.href = href;
-  };
-  return fetch(href)
-    .then((r) => {
-      if (!r.ok && (r.headers.get('content-type') || '').includes('application/json')) {
-        return r.json().then((j) => {
-          if (typeof j.error === 'string' && j.error.startsWith('未知接口：')) {
-            tab.close(); // 不给用户留下裸 JSON 新标签
-            components.toast(`${j.error}。看板服务版本过旧：请在终端运行 atb serve 自动重启过旧服务，然后重试`, true);
-            return;
-          }
-          nav();
-        });
+// 新建表单的业务入口：校验、附件能力预检和防重复提交统一处理。
+// View 提供输入值与界面回调；请求固定使用开始提交时的项目，切项目后不改新页面。
+export function createNewFormActions(components) {
+  let busy = false;
+  async function submit(input, { accept = false } = {}) {
+    if (busy) return;
+    const { type, title, description, attachments = [], targetConfirmed } = input;
+    if (!targetConfirmed) { components.toast('目标项目未确认，无法创建', true); return; }
+    if (!title) { components.toast('标题不能为空', true); return; }
+    const project = components.state.project;
+    const requestComponents = { state: { project } };
+    const current = () => components.state.project === project;
+    busy = true;
+    components.setBusy(true);
+    try {
+      if (attachments.length) {
+        const supported = type === 'ask'
+          ? await discussionAttachmentSupport(requestComponents)
+          : await itemAttachmentSupport(requestComponents);
+        if (!current()) return;
+        if (!supported) {
+          components.toast('创建失败：看板服务版本过旧，提交会丢弃截图。请在终端运行 atb serve 自动重启过旧服务，然后重试', true);
+          return;
+        }
       }
-      nav();
-    })
-    .catch(nav);
-}
-
-// REQ-20260909-009：条目文档里的相对截图引用（attachments/<文件名>，创建时写入 README
-// 描述节）在看板内解析。看板是 SPA（页面路径恒为 /），相对图片若不接管会按页面 URL
-// 解析到站点根而必然 404（接管方式参照 linkupDocDemo 先例）。只接管「attachments/ 单
-// 文件名」形态（./ 前缀与裸相对均可），改写到条目附件端点 /api/item/:id/attachment/:name
-// （端点口径对齐讨论单附件：白名单 MIME + nosniff + 收敛 CSP + no-store + 8MB）；
-// http(s)/data: 等协议绝对地址、根相对路径、子目录形态保持原有行为不动。
-// 点击放大复用 #oncallLightbox（点击任意处 / Esc 关闭，对齐讨论单交互）；加载失败就地
-// 替换为占位说明，不渲染空白破图。
-export function linkupDocImages(components, view, itemId) {
-  if (!view || !itemId) return;
-  const doc = components.doc || (typeof document !== 'undefined' ? document : null);
-  for (const img of view.querySelectorAll('img')) {
-    const raw = img.getAttribute('src') || '';
-    if (!raw || raw.startsWith('#') || raw.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(raw)) continue;
-    const m = /^(?:\.\/)?attachments\/([^/]+)$/.exec(raw);
-    if (!m) continue;
-    let name = m[1];
-    try { name = decodeURIComponent(name); } catch { /* 保留原样 */ }
-    const url = apiUrl(`/api/item/${encodeURIComponent(itemId)}/attachment/${encodeURIComponent(name)}`, components.state.project);
-    img.src = url;
-    img.loading = 'lazy';
-    img.classList.add('doc-shot');
-    img.addEventListener('click', () => {
-      if (!doc) return;
-      const box = doc.querySelector('#oncallLightbox');
-      if (!box) return;
-      box.querySelector('img').src = url;
-      box.classList.remove('hidden');
-    });
-    img.addEventListener('error', () => {
-      if (!doc) return;
-      const p = doc.createElement('p');
-      p.className = 'muted small';
-      p.textContent = `截图 ${name} 无法加载（文件可能被移动、删除或超过 8MB 上限）`;
-      img.replaceWith(p);
-    });
+      const result = await submitNewItem(requestComponents, { type, title, description, attachments }, { accept });
+      if (!current()) return;
+      components.closeModal();
+      if (type === 'ask') {
+        components.toast(`✓ 已创建 ${result.discussion.id}（讨论中，无关联需求），请复制启动提示词到 Agent 新会话`);
+        components.setView('oncall');
+        await components.revealDiscussion(result.discussion.id);
+      } else {
+        components.toast(accept ? `✓ 已创建 ${result.item.id}（已接受）` : `✓ 已创建 ${result.item.id}（待接受）`);
+        if (components.state.view !== 'status') components.setView('status');
+        await components.poll();
+      }
+    } catch (error) {
+      if (current()) components.toast(`创建失败：${error.message}`, true);
+    } finally {
+      busy = false;
+      components.setBusy(false);
+    }
   }
+  return { submit };
 }
 
 // ---------- 条目域纯规则（无状态数据 / 文案 / 解析规则；View 留同名薄壳委托） ----------
@@ -785,4 +741,176 @@ export function drawerTabValid(tab, it, { oncallVisible = false } = {}) {
 // 全局搜索：条目 / 文档 / 文件三路命中；返回搜索载荷。
 export function searchItems(components, q) {
   return fetchApi(`/api/search?q=${encodeURIComponent(q ?? '')}`, {}, components.state.project);
+}
+
+// REQ-20261007-001：主页面items交互流程，View 注入输入收集与展示回调。
+export function createItemInteractionActions(components) {
+  const {
+    focusEditTitle,
+    acceptItems,
+    closeDrawer,
+    closeEditPanel,
+    confirmDoneGuard,
+    editMsg,
+    editSide,
+    openEditPanel,
+    poll,
+    postTransition,
+    readEditInput,
+    refreshAfterTransition,
+    refreshDrawer,
+    removeFromPlan,
+    restoreEditFocus,
+    setEditBusy,
+    state,
+    toast,
+    uiConfirm
+  } = components;
+
+  async function submitEditPanel() {
+    if (!editSide.open || editSide.busy) return;
+    const { id, project } = editSide;
+    const { title, desc } = readEditInput();
+    if (!title) {
+      editMsg('标题不能为空', true); // 面板内反馈，不发写请求
+      focusEditTitle();
+      return;
+    }
+    if (title === editSide.origTitle && desc.trim() === editSide.origDesc.trim()) {
+      editMsg('标题与描述均无变化'); // 明确提示，不发写请求，面板保持
+      return;
+    }
+    setEditBusy(true);
+    editMsg('保存中…');
+    try {
+      await window.ATBActions.items.editItemContent({ state }, id, { title, description: desc.trim() }, project);
+    } catch (e) {
+      setEditBusy(false); // 失败恢复操作且保留草稿，可重试或取消
+      editMsg(`保存失败：${e.message}`, true);
+      return;
+    }
+    const opener = editSide.opener;
+    closeEditPanel({ focus: false });
+    toast(`✓ ${id} 标题与描述已更新`);
+    await poll();
+    if (state.drawer.id === id) await refreshDrawer(); // 详情打开该条目：编辑层关闭后详情仍保留并刷新
+    restoreEditFocus(opener, id); // 看板已重渲染：入口失联时按编号回落找回
+  }
+
+  async function editItem(id, opener = null) {
+    const it = (state.board?.items || []).find((x) => x.id === id) || state.drawer.item;
+    if (!it || it.status !== 'submitted') return;
+    if (editSide.busy) {
+      toast('正在保存上一条编辑，请稍候', true); // 保存中不得被静默覆盖（草稿取舍待确认口径下的保守策略）
+      return;
+    }
+    if (editSide.open && editSide.id === id) return; // 重复点击同一入口不叠加面板、不重置草稿
+    await openEditPanel(id, it, opener);
+  }
+
+  async function deleteItem(id) {
+    const it = (state.board?.items || []).find((x) => x.id === id) || state.drawer.item;
+    if (!it || it.status !== 'submitted') return;
+    const ok = await uiConfirm({
+      title: `删除 ${id}？`,
+      message: `「${it.title}」仍在待接受阶段；删除将移除整个条目目录（含全部文档），看板层面不可恢复，并将同步产生一条 git 提交留痕。`,
+      confirmText: '删除',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      // 删除委托 action（gitCommit 留痕反馈归一：committed/failed/skipped/null）
+      const gc = await window.ATBActions.items.deleteItemFlow({ state }, id);
+      if (gc && gc.status === 'failed') {
+        toast(`已删除 ${id}，但${gc.reason || '同步提交失败：请在终端人工补提交该删除差异'}`, true);
+      } else if (gc && gc.status === 'committed') {
+        toast(`✓ 已删除 ${id}（提交 ${gc.shortHash}）`);
+      } else if (gc) {
+        toast(`✓ 已删除 ${id}（${gc.reason || '已跳过同步提交'}）`);
+      } else {
+        toast(`✓ 已删除 ${id}`); // 旧服务无提交反馈：保持旧文案
+      }
+      if (state.drawer.id === id) closeDrawer();
+      await poll();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function attemptTransition(id, to, label) {
+    if (to === 'accepted') {
+      const cur = (state.board?.items || []).find((x) => x.id === id);
+      if (cur && cur.status === 'planned') return removeFromPlan([id]); // 已计划 → 已接受 = 移出计划
+      return acceptItems([id]);
+    }
+    label = label || window.ATBActions.items.ACTION_LABEL[to] || to;
+    // BUG-20260907-009：window.confirm 冻结内置浏览器，改页面内异步确认对话框
+    if (!await uiConfirm({ title: `确定「${label}」 ${id}？`, confirmText: label })) return;
+    try {
+      if (to === 'done') {
+        // REQ-20260911-007：确认完成再经待人工决策防呆（未答项二次确认 → force）
+        const guard = await confirmDoneGuard(id);
+        if (!guard.proceed) return;
+        await postTransition(id, to, { force: guard.force });
+      } else {
+        await postTransition(id, to);
+      }
+      toast(`✓ ${id} 已${label}`);
+      await refreshAfterTransition();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  function undoActionTo(id, undoTo) {
+    return {
+      label: '撤销',
+      run: async () => {
+        try {
+          await postTransition(id, undoTo);
+          toast(`↩ 已撤销 ${id}，状态已回退`);
+          await refreshAfterTransition();
+        } catch (e) {
+          // 常见：超过撤销窗口后状态已被其他操作变更，服务端按状态机拒绝
+          toast(`撤销失败：${e.message}`, true);
+        }
+      },
+    };
+  }
+
+  function undoActionFor(id, to) {
+    // 撤销映射委托 action（undoTargetFor）
+    const undoTo = window.ATBActions.items.undoTargetFor(to);
+    return undoTo ? undoActionTo(id, undoTo) : null;
+  }
+
+  async function drawerAction(id, to, label) {
+    label = label || window.ATBActions.items.ACTION_LABEL[to] || to;
+    try {
+      if (to === 'accepted') {
+        // accepted 目标有两种来源：待接受「接受」走批量接受；已计划「移出计划」走批量移入（REQ-20260910-011）
+        // REQ-20260910-011：批量函数本身已免确认；single 让成功 toast 附「撤销」按钮
+        const cur = (state.board?.items || []).find((x) => x.id === id) || state.drawer.item;
+        if (cur && cur.status === 'planned') return await removeFromPlan([id], { single: true });
+        return await acceptItems([id], { single: true });
+      }
+      if (to === 'done') {
+        const guard = await confirmDoneGuard(id);
+        if (!guard.proceed) return;
+        await postTransition(id, to, { force: guard.force });
+      } else {
+        await postTransition(id, to);
+      }
+      // REQ-20260927-003：退回已计划（in-progress → planned）首版不附撤销——撤销需把单重新
+      // 置回开发中并恢复占用，语义复杂；「移入计划」（accepted → planned）的撤销口径不变。
+      const cur = (state.board?.items || []).find((x) => x.id === id) || state.drawer.item;
+      const undo = (to === 'planned' && cur && cur.status === 'in-progress') ? null : undoActionFor(id, to);
+      toast(`✓ ${id} 已${label}`, false, undo);
+      await refreshAfterTransition();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  return { submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction };
 }

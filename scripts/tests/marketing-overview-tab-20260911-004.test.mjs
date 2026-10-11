@@ -135,7 +135,8 @@ t('U1 契约：render 写入 data-mkt-pane，setTab 读取同名 dataset 键（�
   assert.match(mktJs, /data-mkt-pane="(overview|positioning|channels|review)"/, 'render() 写入 data-mkt-pane 属性');
   const setTabSrc = mktJs.slice(mktJs.indexOf('function setTab'), mktJs.indexOf('function selectVersion'));
   assert.ok(setTabSrc.length > 0, '应存在 setTab 函数');
-  assert.match(setTabSrc, /dataset\?\.mktPane/, 'setTab 应读取 dataset.mktPane（与 data-mkt-pane 对应）');
+  assert.match(setTabSrc, /marketingActions\(\)\.setTab/, '页签事件应委托真实 action');
+  assert.match(mktJs, /applyTab:\s*\(tab\)\s*=>\s*\{[\s\S]*?dataset\?\.mktPane/, 'View 的 applyTab 应读取 dataset.mktPane（与 data-mkt-pane 对应）');
 });
 
 /* ---------- vm 行为 ---------- */

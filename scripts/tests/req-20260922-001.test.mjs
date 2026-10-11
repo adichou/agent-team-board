@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260922-001 命令看板隐藏 AI Agent 工作流命令 —— 注册表标记 / API 过滤与拒绝 / 前端残留过滤测试。
 // C1：注册表 agentOnly 标记与 visibleGroups 过滤口径（注册表命令面不变，C1 同步校验不回归）。
 // C2：服务端 /api/cli/commands 只下发可见分组；/api/cli/run 对 agentOnly 命令拒绝（防绕过界面直接调接口）。
@@ -321,6 +322,7 @@ function setup({ storage = makeStorage() } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(commandsJs, sandbox, { filename: 'commands.js' });
   const recentHost = () => document.querySelector('#commandsView .cmd-list[aria-label^="最近执行列表"]');
   const allHost = () => document.querySelector('#commandsView .cmd-list[aria-label="命令列表"]');

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260925-006 文档编写的审查界面要删除编辑功能 —— 分层回归测试。
 // L2 renderReviewModal 静态契约：审查对话框只读核对 + 通过审核（无 编辑/预览 切换、无保存、
 //    无 textarea；栏内容恒为预览态：读取中 / 空文档占位 / Markdown 富文本；类型页签、
@@ -22,7 +24,7 @@ const SOURCE = () => fs.readFileSync(new URL('../web/build.js', import.meta.url)
 
 function extractFn(source, name) {
   // async 函数允许 async 前缀（本单行为接缝含 async：approveReviewFile）
-  const m = source.match(new RegExp(`  (?:async )?function ${name}\\(([^)]*)\\) \\{[\\s\\S]*?\\n  \\}`));
+  const m = viewAndActions(source, 'build').match(new RegExp(`  (?:async )?function ${name}\\(([^)]*)\\) \\{[\\s\\S]*?\\n  \\}`));
   assert.ok(m, `build.js 中应存在 ${name} 函数`);
   return m[0];
 }
@@ -80,7 +82,7 @@ function renderModal(review, plan = { langs: ['cn', 'en'], customDocs: [], docsF
     ...FLOW_STUB,
   };
   vm.runInContext('var window = globalThis;', vm.createContext(ctx)); // marked 未加载：renderMd 回退 <pre>，不影响类契约断言
-  return vmRun(modalFns(SOURCE()), ctx, `renderReviewModal(${JSON.stringify({ id: 'V', pf: { review, plan } })})`);
+  return vmRun(modalFns(viewAndActions(SOURCE(), "build")), ctx, `renderReviewModal(${JSON.stringify({ id: 'V', pf: { review, plan } })})`);
 }
 
 t('L2-1 只读核对：任何栏均无 编辑/预览 切换、无保存按钮、无可输入 textarea；栏头操作仅「通过审核」', () => {
@@ -130,17 +132,17 @@ t('L2-3 核对能力保留：类型页签（含 LICENSE 不分语言 / 自定义
 });
 
 t('L2-4 同步滚动绑定只覆盖预览容器（编辑态 textarea 已随编辑入口移除），比例跟随口径不变', () => {
-  const fn = extractFn(SOURCE(), 'bindReviewSyncScroll');
+  const fn = extractFn(viewAndActions(SOURCE(), "build"), 'bindReviewSyncScroll');
   assert.ok(fn.includes('bld-review-preview'), '预览容器纳入绑定');
   assert.ok(!fn.includes('textarea'), '编辑态 textarea 不再在绑定选择器内（形态已移除）');
   assert.ok(fn.includes('scrollHeight'), '按滚动高度比例跟随保留');
-  assert.match(SOURCE(), /bindReviewSyncScroll\(reviewWrap\)/, '对话框渲染后仍调用同步滚动绑定');
+  assert.match(viewAndActions(SOURCE(), "build"), /bindReviewSyncScroll\(reviewWrap\)/, '对话框渲染后仍调用同步滚动绑定');
 });
 
 /* ---------- L4 行为 ---------- */
 
 t('L4-1 openReview：恒 README 页签、全栏只读（无 modes / pendingFocus）；未就绪 toast 不开', async () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   const fn = extractFn(source, 'openReview');
   const v = { id: 'V', pf: null };
   const calls = { toast: [], render: 0, load: [] };
@@ -172,7 +174,7 @@ t('L4-1 openReview：恒 README 页签、全栏只读（无 modes / pendingFocus
 });
 
 t('L4-2 approveReviewFile：直接以磁盘内容为审核基准（无「先保存草稿再审核」的读盘比对与保存过渡），成功反馈计数', async () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   const fn = extractFn(source, 'approveReviewFile');
   const v = { id: 'V' };
   const fetches = [];
@@ -207,7 +209,7 @@ t('L4-2 approveReviewFile：直接以磁盘内容为审核基准（无「先保�
 });
 
 t('L4-3 editFromProofread 随完结对核对话框移除（BUG-20260926-002）：函数 / 钩子不再存在，校对「✎ 修改」由建议栏 data-chk-edit 直跳「② 二次编辑」', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   assert.ok(!/function editFromProofread\(/.test(source), 'editFromProofread 函数随完结对话框移除');
   assert.ok(!source.includes('data-proof-edit'), '完结对话框专用 data-proof-edit 钩子移除');
   assert.ok(source.includes("data-chk-edit="), '建议栏「✎ 修改」保留 data-chk-edit 钩子');
@@ -215,7 +217,7 @@ t('L4-3 editFromProofread 随完结对核对话框移除（BUG-20260926-002）�
 });
 
 t('L4-4 closeReview：关闭为轻量本地操作（摘元素 + 静默同步），不再回同步编辑草稿', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   const fn = extractFn(source, 'closeReview');
   const calls = { removed: 0, silent: 0 };
   const pf = { phase: 'ready', plan: { langs: ['cn', 'en'] }, review: { open: true, key: 'README', contents: {}, busy: false } };
@@ -234,7 +236,7 @@ t('L4-4 closeReview：关闭为轻量本地操作（摘元素 + 静默同步）�
 });
 
 t('L4-5 编辑专属死代码路径全量移除：syncReviewDrafts / saveReviewFile / focusReviewFile 无定义、无调用、无导出；render / 切页签 / 刷新 / 语言集应用不再引用', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   for (const name of ['syncReviewDrafts', 'saveReviewFile', 'focusReviewIssue']) {
     assert.ok(!source.includes(name), `${name} 应随 BUG-20260925-006 审查去编辑化全量移除（含定义 / 调用 / 导出）`);
   }
@@ -251,7 +253,7 @@ t('L4-5 编辑专属死代码路径全量移除：syncReviewDrafts / saveReviewF
 /* ---------- L5 文案与 i18n ---------- */
 
 t('L5-1 审查按钮 title 去掉「编辑 / 保存」表述；i18n 中英同步（新键齐备、旧键不再被源引用）', () => {
-  const source = SOURCE();
+  const source = viewAndActions(SOURCE(), "build");
   assert.ok(!source.includes('逐文件编辑 / 保存 / 通过审核'), '审查按钮 title 不再含编辑 / 保存表述');
   assert.match(source, /data-pf-review[^>]*title="打开审查对话框：[^"]*逐文件通过审核[^"]*"/, 'title 收敛为逐文件通过审核');
   const I = globalThis.ATBI18N;
