@@ -236,7 +236,7 @@ t('T10 boot 首帧：loading 占位与选择器渲染先于注册表重拉（ref
   );
   assert.match(
     extractFn(appJs, 'refreshHealth'),
-    /projectActions\(\)/,
+    /window\.ATBActions\.project/,
     'refreshHealth 应委托 action（重拉状态机的 error 分支由 action 承接，见 web-actions/project-manage.mjs）',
   );
 });

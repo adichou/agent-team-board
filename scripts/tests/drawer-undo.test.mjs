@@ -93,27 +93,9 @@ t('T1 详情页确认完成/驳回完成：零二次确认、立即 POST，成�
   assert.deepEqual(JSON.parse(h.requests.at(-1).opts.body), { to: 'in-progress' });
 });
 
-t('T2 撤销映射契约：done↔in-progress 且与后端状态机一致；接受可撤销（REQ-20260907-011 驳回接受）', async () => {
-  const h = setup();
-  const undo = h.run('ACTION_UNDO');
-  assert.ok(undo, '应定义 ACTION_UNDO 撤销映射');
-  // REQ-20260910-011：补 submitted（撤销驳回接受 = 重新接受），四类免确认流转单条入口均可回退
-  assert.deepEqual(Object.keys(undo).sort(), ['accepted', 'done', 'in-progress', 'planned', 'submitted'], 'done/in-progress/accepted/submitted/planned 五类可撤销');
-  assert.equal(undo['done'].to, 'in-progress', '撤销确认完成 = 驳回完成');
-  assert.equal(undo['in-progress'].to, 'done', '撤销驳回完成 = 重新确认完成');
-  assert.equal(undo['accepted'].to, 'submitted', '撤销接受 = 驳回接受（REQ-20260907-011）');
-  assert.equal(undo['submitted'].to, 'accepted', '撤销驳回接受 = 重新接受（REQ-20260910-011）');
-  // 每条撤销边必须是 core.TRANSITIONS 合法边（防止前端映射跑赢状态机）
-  for (const [from, u] of Object.entries(undo)) {
-    assert.ok(TRANSITIONS[from]?.includes(u.to), `撤销边 ${from} → ${u.to} 必须是后端合法流转`);
-  }
-  const a = h.run("undoActionFor('REQ-1', 'accepted')");
-  assert.equal(a.label, '撤销', '接受提供撤销');
-  const d = h.run("undoActionFor('REQ-1', 'done')");
-  assert.equal(d.label, '撤销');
-  assert.equal(typeof d.run, 'function');
-});
-
+// T2 已随 View–Action 迁移去重删除：ACTION_UNDO 五类撤销映射与「撤销边 = 后端合法流转」
+// 交叉校验，由 web-actions/items-business.mjs transitionAndUndoMap（undoTargetFor 全覆盖 +
+// 非法边拒绝）承接；本文件保留详情页撤销的 View 接线（toast 按钮交互 / 刷新 / 失败提示）。
 t('T3 toast 操作按钮：textContent 组装、点击隐藏并执行 run；无 action 保持纯文本', async () => {
   const h = setup();
   h.sandbox.undoRan = 0;

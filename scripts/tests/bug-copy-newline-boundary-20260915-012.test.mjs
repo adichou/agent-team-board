@@ -3,11 +3,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+// buildDocRef 本体已收归 items action（app.js 仅存薄壳）；copyPlain 仍在 app.js
 const source = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+const itemsActions = fs.readFileSync(new URL('../web/actions/items.mjs', import.meta.url), 'utf8');
 const functions = ['buildDocRef', 'copyPlain'].map(name => {
-  const match = source.match(new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^\\}`, 'm'));
+  const src = name === 'buildDocRef' ? itemsActions : source;
+  const match = src.match(new RegExp(`^(?:export )?(?:async )?function ${name}\\([\\s\\S]*?^\\}`, 'm'));
   assert.ok(match, `应能提取 ${name}`);
-  return match[0];
+  return match[0].replace(/^export\s+/, '');
 }).join('\n');
 for (const fallback of [false, true]) {
   let written, removed = false, selected = false;

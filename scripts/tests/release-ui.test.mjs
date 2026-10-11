@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { installViewActions } from './view-board-actions.mjs';
 import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +15,8 @@ const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'w
 const itemDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'agent-team-board', 'data', 'requirements', 'REQ-20260910-029');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+// 快照载荷 schema 已收归 board action（REQ-20261007-001 View–Action 收敛）：静态断言从 action 源取
+const boardActions = fs.readFileSync(path.join(webRoot, 'actions', 'board.mjs'), 'utf8');
 const relJs = fs.readFileSync(path.join(webRoot, 'release.js'), 'utf8');
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
 const demo = fs.readFileSync(path.join(itemDir, 'ui-demo.html'), 'utf8');
@@ -134,6 +137,7 @@ function setup({ state, detail, post = {} } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox); // 桥注入：词表 / 筛选薄壳委托 release 域
   vm.runInContext(relJs, sandbox, { filename: 'release.js' });
   return { ...sandbox, calls };
 }
@@ -161,7 +165,7 @@ t('U2 app.js / style.css 契约：VIEWS、setView、快照、项目切换重置�
   assert.match(app, /\$\('#releaseView'\)\.classList\.toggle\('hidden', v !== 'release'\)/, 'setView 切换发布容器');
   assert.match(app, /ATBRelease\?\.enter\(/, '进入发布视图时激活模块');
   assert.match(app, /ATBRelease\?\.reset\?\.\(/, '切换项目重置发布模块');
-  assert.match(app, /release: window\.ATBRelease\?\.snapshot\?\.\(\)/, '刷新快照含 release 节');
+  assert.match(boardActions, /release: window\.ATBRelease\?\.snapshot\?\.\(\)/, '刷新快照含 release 节（board action schema）');
   assert.match(app, /ATBRelease\?\.restoreView\?/, '快照恢复委托发布模块');
   // REQ-20260911-002：发布入口暂态隐藏——MODULE_SUB 键移出，视图经 setView 兜底回落（恢复见条目 design.md）
   assert.match(app, /HIDDEN_VIEWS = new Set\(\[[^\]]*'release'/, '发布视图进 HIDDEN_VIEWS 暂态隐藏开关');

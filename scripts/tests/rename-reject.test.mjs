@@ -13,7 +13,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import * as core from '../lib/core.mjs';
-import { installBoardActions } from './view-board-actions.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = path.join(PLUGIN_ROOT, 'scripts', 'server.mjs');
@@ -215,14 +215,18 @@ t('U1 UI 静态：submitted 卡片与详情页渲染改标题按钮（REQ-202609
   // REQ-20260908-011：前端入口升级为标题 + 描述编辑，提交走 /content（editItem 详见 edit-content.test.mjs；
   // REQ-20260911-001 起容器为 #editModalWrap 侧拉面板，editItem 增加 opener 焦点锚点参数）
   assert.match(APP_JS, /async function editItem\(/, '应存在编辑提交函数');
-  assert.match(APP_JS, /\/api\/item\/\$\{encodeURIComponent\(id\)\}\/content/, '提交应走 /api/item/:id/content');
+  // 通道归 items action：内容提交字面在 actions/items.mjs（editItemContent）
+  const itemsActions = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'actions', 'items.mjs'), 'utf8');
+  assert.match(itemsActions, /\/api\/item\/\$\{encodeURIComponent\(id\)\}\/content/, '提交应走 /api/item/:id/content（items action）');
 });
 
 t('U2 UI 静态：详情页 accepted 渲染驳回接受按钮；标签与撤销覆盖 accepted → submitted', () => {
   const drawerBtn = APP_JS.match(/function drawerActionsButtonHtml\(it\) \{[\s\S]*?\n\}/)?.[0] || '';
   assert.match(drawerBtn, /case 'accepted':[\s\S]*data-act="submitted"/, '详情页 accepted 应有驳回接受按钮');
-  assert.match(APP_JS, /'submitted': '驳回接受/, 'ACTION_LABEL 应含驳回接受');
-  assert.match(APP_JS, /ACTION_UNDO = \{[\s\S]*?accepted: \{ to: 'submitted' \}/, '接受操作应支持撤销为驳回');
+  // View–Action 迁移（REQ-20261007-001 续）：ACTION_LABEL / ACTION_UNDO 词表归 actions/items.mjs
+  const itemsActions = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'actions', 'items.mjs'), 'utf8');
+  assert.match(itemsActions, /'submitted': '驳回接受/, 'ACTION_LABEL 应含驳回接受（items action 单一事实源）');
+  assert.match(itemsActions, /ACTION_UNDO = \{[\s\S]*?accepted: \{ to: 'submitted' \}/, '接受操作应支持撤销为驳回');
 });
 
 t('U3 UI 静态：页内异步输入面板（不用同步 window.prompt），非 submitted 无改标题按钮', () => {
@@ -268,7 +272,7 @@ function uiSetup() {
     fetch: async (url, opts) => { requests.push({ url, opts }); return { ok: true, json: async () => ({}) }; },
   };
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 action（编辑链路走 items 域）
   vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');

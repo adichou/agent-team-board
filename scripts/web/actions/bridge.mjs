@@ -11,6 +11,8 @@ import * as confirms from './confirms.mjs';
 import * as settings from './settings.mjs';
 import * as git from './git.mjs';
 import * as release from './release.mjs';
+import * as dispatch from './dispatch.mjs';
+import * as marketing from './marketing.mjs';
 
-window.ATBActions = { project, board, items, holds, tasks, confirms, settings, git, release };
+window.ATBActions = { project, board, items, holds, tasks, confirms, settings, git, release, dispatch, marketing };
 window.dispatchEvent(new Event('atb:actions-ready'));

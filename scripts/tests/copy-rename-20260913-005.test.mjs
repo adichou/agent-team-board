@@ -71,9 +71,14 @@ t('W1b app.js 用户可见文案：页签/筛选档/徽标/弹窗/toast/空态/�
     ['终止批量完善任务？', '终止 AI 分析任务？'],
     ['终止批量开发任务？', '终止 AI 开发任务？'],
   ];
+  // GLOBAL_KIND 词表家族已收归任务域 action：相关文案对 tasks.mjs 断言，其余仍对 app.js
+  const tasksSrc = read('web', 'actions', 'tasks.mjs');
   for (const [oldS, newS] of pairs) {
-    assert.ok(!appJs.includes(oldS), `app.js 旧文案应删除：${oldS}`);
-    assert.ok(appJs.includes(newS), `app.js 新文案应存在：${newS}`);
+    const inTasks = oldS.includes('GLOBAL_KIND') || oldS.includes("{ key: 'develop'") || oldS.includes("{ key: 'refine'");
+    const target = inTasks ? tasksSrc : appJs;
+    const label = inTasks ? 'tasks.mjs' : 'app.js';
+    assert.ok(!target.includes(oldS), `${label} 旧文案应删除：${oldS}`);
+    assert.ok(target.includes(newS), `${label} 新文案应存在：${newS}`);
   }
   // 标识符不动：内部取值 / 深链 / API 契约保留
   for (const id of ['data-bmode="refine"', 'data-bmode="develop"', "gotoRuns('refine')", "gotoRuns('develop')"]) {

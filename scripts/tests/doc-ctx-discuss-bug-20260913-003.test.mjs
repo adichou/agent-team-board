@@ -13,11 +13,18 @@ import vm from 'node:vm';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const ITEMS_ACTIONS = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'items.mjs'), 'utf8');
 
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
 
+// docRefPath 已收归 items action（app.js 仅存同名薄壳）：行为断言取 action 真实现
 function fnSrc(name) {
+  if (name === 'docRefPath') {
+    const m = ITEMS_ACTIONS.match(/^export function docRefPath\([\s\S]*?^\}/m);
+    assert.ok(m, 'items action 应存在 docRefPath');
+    return m[0].replace(/^export\s+/, '');
+  }
   const m = js.match(new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^\\}`, 'm'));
   assert.ok(m, `应存在 ${name} 函数`);
   return m[0];

@@ -15,7 +15,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import * as core from '../lib/core.mjs';
-import { installBoardActions } from './view-board-actions.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = path.join(PLUGIN_ROOT, 'scripts', 'server.mjs');
@@ -323,8 +323,10 @@ t('U6 UI 静态：卡片编辑入口图标化、抽屉保留「✎ 修改」文�
 t('U2 UI 静态：REQ-20260911-001 编辑侧拉面板 + editItem 预填与提交契约', () => {
   assert.doesNotMatch(APP_JS, /window\.prompt\(/, 'IAB 内禁用同步 prompt');
   assert.match(APP_JS, /function extractDocSection\(/, '应有描述节截取辅助');
-  assert.match(APP_JS, /\/api\/item\/\$\{encodeURIComponent\(id\)\}\/doc\/README\.md/, '预填应经 README 全文接口拉取');
-  assert.match(APP_JS, /\/api\/item\/\$\{encodeURIComponent\(id\)\}\/content/, '提交应走 /api/item/:id/content');
+  // 通道归 items action：README 预读与内容提交的字面在 actions/items.mjs（loadItemDoc / editItemContent）
+  const itemsActions = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'actions', 'items.mjs'), 'utf8');
+  assert.match(itemsActions, /\/api\/item\/\$\{encodeURIComponent\(id\)\}\/doc\/\$\{encodeURIComponent\(name\)\}/, '预填应经 README 全文接口拉取（items action loadItemDoc）');
+  assert.match(itemsActions, /\/api\/item\/\$\{encodeURIComponent\(id\)\}\/content/, '提交应走 /api/item/:id/content（items action editItemContent）');
   assert.match(APP_JS, /async function editItem\(/, '应存在编辑提交函数');
   // REQ-20260911-001：居中 uiEditForm 弹窗下线，改为 #editModalWrap 侧拉面板（详见 edit-side-panel 测试）
   assert.ok(!APP_JS.includes('uiEditForm'), '居中编辑弹窗应随 REQ-20260911-001 下线');
@@ -406,7 +408,7 @@ function uiSetup() {
     },
   };
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 action（编辑链路走 items 域）
   vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');

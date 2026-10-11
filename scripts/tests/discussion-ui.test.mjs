@@ -180,8 +180,10 @@ t('U8 兼容：旧单按讨论中展示且历史问答只读保留；新模块�
   assert.doesNotMatch(oncallJs, /批量派单|提交追问/, '不应再有派单/追问入口');
   assert.match(oncallJs, /历史问答|旧/, '旧单历史问答应只读保留');
   assert.match(oncallJs, /\/api\/oncall\/ticket\/.+\/attachment/, '旧单附件仍经 oncall 附件端点展示');
-  assert.match(app, /'讨论中'|>讨论中</, '需求抽屉旧绑定讨论按两态口径展示');
-  assert.match(app, /'已归档'|>已归档</, '需求抽屉旧绑定讨论按两态口径展示');
+  assert.match(app, /discStatusLabel/, '需求抽屉旧绑定讨论走两态口径（薄壳）');
+  // 两态词表本体已收归 items action
+  assert.match(ITEMS_ACTIONS, /'讨论中'/, '需求抽屉旧绑定讨论按两态口径展示');
+  assert.match(ITEMS_ACTIONS, /'已归档'/, '需求抽屉旧绑定讨论按两态口径展示');
 });
 
 t('U9 行为：未初始化项目空态引导', async () => {

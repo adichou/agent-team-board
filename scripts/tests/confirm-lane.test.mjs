@@ -17,8 +17,10 @@ import { installViewActions } from './view-board-actions.mjs';
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
 const source = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
-// View–Action 迁移（REQ-20261007-001）：LANES/LANE_LABEL/laneOf/REQ_FILTERS 定义移入 actions/board.mjs
+// View–Action 迁移（REQ-20261007-001）：LANES/LANE_LABEL/laneOf/REQ_FILTERS/LANE_HINT 定义移入 actions/board.mjs
 const boardSource = fs.readFileSync(path.join(webRoot, 'actions', 'board.mjs'), 'utf8');
+// View–Action 迁移（REQ-20261007-001 续）：STATE_LABEL/ACTION_LABEL 状态机词表移入 actions/items.mjs
+const itemsSource = fs.readFileSync(path.join(webRoot, 'actions', 'items.mjs'), 'utf8');
 
 // 压平 CSS（去注释/空白），同 layout.test.mjs
 const flat = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
@@ -102,18 +104,17 @@ t('T1 LANES 契约：六列顺序含 planned 与 confirming（REQ-20260908-010 /
     assert.ok(m, `应存在标签定义 ${re}`);
     return m[0];
   };
-  for (const block of [/const STATE_LABEL = \{[\s\S]*?\};/, /const LANE_HINT = \{[\s\S]*?\};/]) {
-    assert.doesNotMatch(labelDef(source, block), /待确认/, '状态/分栏标签不得残留「待确认」文案');
-  }
+  assert.doesNotMatch(labelDef(itemsSource, /export const STATE_LABEL = \{[\s\S]*?\};/), /待确认/, '状态标签不得残留「待确认」文案');
+  assert.doesNotMatch(labelDef(boardSource, /export const LANE_HINT = \{[\s\S]*?\};/), /待确认/, '档位提示不得残留「待确认」文案');
   assert.doesNotMatch(labelDef(boardSource, /export const LANE_LABEL = \{[\s\S]*?\};/), /待确认/, '分栏标签不得残留「待确认」文案');
   assert.match(boardSource, /developing: '开发中'/, 'developing 列标签应为「开发中」（标签唯一事实源在 actions/board.mjs）');
-  assert.match(source, /'in-progress': '开发中'/, 'STATE_LABEL 状态机文案不变（in-progress 仍为开发中）');
+  assert.match(itemsSource, /'in-progress': '开发中'/, 'STATE_LABEL 状态机文案不变（in-progress 仍为开发中；唯一事实源在 actions/items.mjs）');
   assert.doesNotMatch(source, /pending-alignment/, '不得引入已回退的待对齐分类');
 });
 
 t('T2 laneOf 分组：上报与否决定 confirming/developing，其余状态原样', () => {
   const h = setup();
-  const probe = (it) => { h.sandbox.testItem = it; return h.run('laneOf(testItem)'); };
+  const probe = (it) => { h.sandbox.testItem = it; return h.run('window.ATBActions.board.laneOf(testItem)'); };
   assert.equal(probe(item('R1', 'in-progress', { agentCompletedAt: '2026-09-06T08:00:00.000Z' })), 'confirming');
   assert.equal(probe(item('R2', 'in-progress', { agentCompletedAt: null })), 'developing');
   assert.equal(probe(item('R3', 'in-progress')), 'developing');
@@ -157,7 +158,7 @@ t('T5 筛选按档过滤（BUG-20260907-016）：默认待接受档，各 lane �
   assert.equal(h.state.reqFilter, 'submitted', '默认选中第一档「待接受」');
   assert.equal(h.run('visibleItems().length'), 1, '默认档下仅待接受条目可见');
   assert.equal(h.run('visibleItems()[0].status'), 'submitted');
-  const probe = (it) => { h.sandbox.testItem = it; return h.run('laneOf(testItem)'); };
+  const probe = (it) => { h.sandbox.testItem = it; return h.run('window.ATBActions.board.laneOf(testItem)'); };
   assert.equal(probe(item('REQ-20990101-004', 'in-progress', { agentCompletedAt: '2026-09-06T08:00:00.000Z' })), 'confirming', '上报条目仍派生 confirming（行状态展示）');
   assert.equal(probe(item('REQ-20990101-003', 'in-progress')), 'developing', '未上报条目仍派生 developing');
 });

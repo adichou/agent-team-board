@@ -14,6 +14,8 @@ const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 const webRoot = path.join(pluginRoot, 'scripts', 'web');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+// 快照载荷 schema 已收归 board action（REQ-20261007-001 View–Action 收敛）：静态断言从 action 源取
+const boardActions = fs.readFileSync(path.join(webRoot, 'actions', 'board.mjs'), 'utf8');
 const buildJs = fs.readFileSync(path.join(webRoot, 'build.js'), 'utf8');
 
 const cases = [];
@@ -61,7 +63,7 @@ t('N3 静态：#buildView 容器 + build.js 引用（app.js 之前加载）+ app
   const iBuild = html.indexOf('<script src="/build.js">');
   const iApp = html.indexOf('<script src="/app.js">');
   assert.ok(iBuild !== -1 && iBuild < iApp, 'build.js 应在 app.js 之前加载');
-  assert.match(app, /build:\s*window\.ATBBuild\?\.snapshot\?\.\(\) \|\| null/, '快照应保存 build 子状态');
+  assert.match(boardActions, /build:\s*window\.ATBBuild\?\.snapshot\?\.\(\) \|\| null/, '快照应保存 build 子状态（board action schema）');
   assert.match(app, /snap\.build[\s\S]{0,120}ATBBuild\?\.restoreView/, '快照恢复应委托 ATBBuild.restoreView');
   assert.match(app, /ATBBuild\?\.setQuery/, '模块搜索应接 ATBBuild.setQuery');
   const sub = app.match(/const MODULE_SUB = \{[\s\S]*?\};/);

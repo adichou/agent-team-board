@@ -12,21 +12,10 @@
 const ATBRelease = (() => {
   const $ = (s, el = document) => el.querySelector(s);
 
-  const TARGETS = [
-    { key: 'git', label: 'Git 远端', enabled: true },
-    { key: 'apple', label: 'Apple App Store', enabled: true },
-    { key: 'electron', label: '桌面应用（Electron）', enabled: true },
-    { key: 'web', label: '网站', enabled: false },
-    { key: 'storage', label: '网络存储', enabled: false },
-  ];
-  const TARGET_LABEL = Object.fromEntries(TARGETS.map((x) => [x.key, x.label]));
-  const PLATFORM_LABEL = { mac: 'macOS', win: 'Windows' };
-  const chipClass = (target) => (target === 'git' ? 'git' : target === 'apple' ? 'apple' : target === 'electron' ? 'electron' : 'web');
-  const STATUS_LABEL = {
-    draft: '草稿', prechecking: '预检', running: '进行中', 'waiting-manual': '等待人工',
-    succeeded: '成功', failed: '失败', canceled: '已取消',
-  };
-  const STATUS_ORDER = ['draft', 'prechecking', 'running', 'waiting-manual', 'succeeded', 'failed', 'canceled'];
+  // 词表 / 目标表 / 筛选口径已收归发布域 action（actions/release.mjs RELEASE_* 家族）：
+  // rel() 经桥取用（调用期桥已挂载），View 不再持有词表副本。页签表（TABS / P_TABS）为
+  // 纯界面结构，保留 View。
+
   const TABS = [['overview', '概览'], ['logs', '阶段日志'], ['artifacts', '产物'], ['history', '操作历史']];
 
   const state = {
@@ -59,6 +48,7 @@ const ATBRelease = (() => {
     const p = (n) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
   };
+  const rel = () => window.ATBActions.release;
 
   function api(path, opts = {}) {
     const project = state.project ? `?project=${encodeURIComponent(state.project)}` : '';
@@ -125,12 +115,8 @@ const ATBRelease = (() => {
 
   /* ---------- REQ-20260915-002 产品发布（PREL）---------- */
 
-  const P_STATUS_LABEL = {
-    draft: '草稿', prechecking: '预检', running: '进行中', 'waiting-manual': '等待人工',
-    succeeded: '已发布', failed: '失败', canceled: '已取消',
-  };
+  // PREL 运行状态 / 产物目标状态词表已收归发布域 action（见 rel() 口径说明）。
   const P_TABS = [['overview', '概览'], ['materials', '材料与差异'], ['logs', '日志与证据'], ['links', '发布链接']];
-  const TARGET_STATUS_LABEL = { pending: '待执行', running: '进行中', done: '已完成', failed: '失败', canceled: '已取消' };
 
   const pToast = (m, isErr) => { try { if (typeof window !== 'undefined' && window.toast) window.toast(m, isErr); } catch { /* 测试环境无 toast */ } };
 
@@ -263,9 +249,9 @@ const ATBRelease = (() => {
 
   function pStatusChip(status) {
     const cls = { succeeded: 'st-ok', failed: 'st-fail', running: 'st-run', 'waiting-manual': 'st-wait', prechecking: 'st-run', canceled: 'st-mute' }[status] || 'st-mute';
-    return `<span class="st ${cls}">${esc(P_STATUS_LABEL[status] || status)}</span>`;
+    return `<span class="st ${cls}">${esc(rel().RELEASE_PRODUCT_STATUS_LABEL[status] || status)}</span>`;
   }
-  const tChip = (st) => `<span class="st ${st === 'done' ? 'st-ok' : st === 'failed' ? 'st-fail' : 'st-mute'}">${esc(TARGET_STATUS_LABEL[st] || st)}</span>`;
+  const tChip = (st) => `<span class="st ${st === 'done' ? 'st-ok' : st === 'failed' ? 'st-fail' : 'st-mute'}">${esc(rel().RELEASE_TARGET_STATUS_LABEL[st] || st)}</span>`;
 
   function renderProductConfig() {
     const p = state.product || {};
@@ -308,7 +294,7 @@ const ATBRelease = (() => {
         <div class="t">
           <strong>${esc(r.productId)} · v${esc(r.version)}</strong> ${pStatusChip(r.status)}
         </div>
-        <div class="meta">来源 ${esc(r.bldId)} · Web App ${esc(TARGET_STATUS_LABEL[r.targets?.webapp?.status] || '未提供')} · 官网 ${esc(TARGET_STATUS_LABEL[r.targets?.site?.status] || '未提供')}${r.extraCount ? ` · 额外提交 ${r.extraCount}` : ''}</div>
+        <div class="meta">来源 ${esc(r.bldId)} · Web App ${esc(rel().RELEASE_TARGET_STATUS_LABEL[r.targets?.webapp?.status] || '未提供')} · 官网 ${esc(rel().RELEASE_TARGET_STATUS_LABEL[r.targets?.site?.status] || '未提供')}${r.extraCount ? ` · 额外提交 ${r.extraCount}` : ''}</div>
         ${r.error?.message ? `<div class="meta err">${esc(String(r.error.message).slice(0, 120))}</div>` : ''}
       </div>`).join('');
   }
@@ -357,7 +343,7 @@ const ATBRelease = (() => {
           <dt>冻结 dev</dt><dd><code>${esc(String(frozen.devSha || '').slice(0, 12))}</code></dd>
           <dt>源码远端</dt><dd>${esc(frozen.remote || '—')} → ${esc(frozen.remoteUrl || '—')}（main/dev 一次原子推送）</dd>
           <dt>官网目标</dt><dd>${esc(frozen.homepage?.contentDir || '（未配置）')} · 分支 ${esc(frozen.homepage?.branch || 'main')}</dd>
-          <dt>整体状态</dt><dd>${esc(P_STATUS_LABEL[run.status] || run.status)}（Web App 已发布 / 官网已上线分开判定，两目标 + 源码同步全部通过才整体已发布）</dd>
+          <dt>整体状态</dt><dd>${esc(rel().RELEASE_PRODUCT_STATUS_LABEL[run.status] || run.status)}（Web App 已发布 / 官网已上线分开判定，两目标 + 源码同步全部通过才整体已发布）</dd>
         </dl>
         ${run.precheck ? `<div class="rel-plan"><h4>预检结果（${run.precheck.ok ? '通过' : '未通过'} · ${esc(fmtTime(run.precheck.ranAt))}）</h4>
           <ul>${(run.precheck.checks || []).map((c) => `<li class="${c.ok ? '' : 'err'}">${c.ok ? '✓' : '✕'} ${esc(c.label)}：${esc(c.detail)}</li>`).join('')}</ul></div>` : ''}`,
@@ -474,13 +460,12 @@ const ATBRelease = (() => {
 
   function statusChip(status) {
     const cls = { succeeded: 'st-ok', failed: 'st-fail', running: 'st-run', 'waiting-manual': 'st-wait', prechecking: 'st-run', canceled: 'st-mute' }[status] || 'st-mute';
-    return `<span class="st ${cls}">${esc(STATUS_LABEL[status] || status)}</span>`;
+    return `<span class="st ${cls}">${esc(rel().RELEASE_STATUS_LABEL[status] || status)}</span>`;
   }
 
+  // 运行列表筛选（目标 + 状态双维口径归发布域 action，薄壳）
   function filteredRuns() {
-    const runs = state.data?.runs || [];
-    return runs.filter((r) => (!state.targetFilter || r.target === state.targetFilter)
-      && (!state.statusFilter || r.status === state.statusFilter));
+    return rel().filterReleaseRuns({ state }, state.data?.runs || []);
   }
 
   function renderList() {
@@ -491,7 +476,7 @@ const ATBRelease = (() => {
     return runs.map((r) => `
       <div class="rel-card${r.id === state.runId ? ' sel' : ''}" data-run-id="${esc(r.id)}" role="button" tabindex="0">
         <div class="t">
-          <span class="chip ${chipClass(r.target)}">${esc(TARGET_LABEL[r.target] || r.target)}</span>
+          <span class="chip ${rel().RELEASE_CHIP_CLASS(r.target)}">${esc(rel().RELEASE_TARGET_LABEL[r.target] || r.target)}</span>
           <strong>${esc(r.label || r.id)}</strong>
           ${statusChip(r.status)}
           ${r.simulated ? '<span class="chip sim" title="适配器模拟运行（不表述为真实上传成功）">模拟</span>' : ''}
@@ -547,10 +532,10 @@ const ATBRelease = (() => {
     const tabBody = {
       overview: `
         <dl class="rel-kv">
-          <dt>目标</dt><dd>${esc(TARGET_LABEL[run.target] || run.target)}${run.simulated ? '（适配器模拟运行，不表述为真实上传成功）' : ''}</dd>
+          <dt>目标</dt><dd>${esc(rel().RELEASE_TARGET_LABEL[run.target] || run.target)}${run.simulated ? '（适配器模拟运行，不表述为真实上传成功）' : ''}</dd>
           <dt>${run.target === 'git' ? '源提交' : run.target === 'electron' ? '源提交 / 版本' : '版本'}</dt><dd>${esc(run.target === 'git' ? (run.frozen?.sourceOid || '—') : run.target === 'electron' ? `${run.frozen?.sourceOid || '—'} / ${run.frozen?.version || run.config.version || '—'}` : `${run.config.version} (${run.config.build})`)}</dd>
-          ${run.target === 'electron' ? `<dt>平台与架构</dt><dd>${esc((run.config.platforms || []).map((p) => PLATFORM_LABEL[p] || p).join(' + '))} · mac ${esc(run.frozen?.macArch || run.config.macArch || '自动')} / win x64 · 输出 ${esc(run.config.outDir || 'dist')}</dd>` : ''}
-          <dt>状态</dt><dd>${esc(STATUS_LABEL[run.status] || run.status)}</dd>
+          ${run.target === 'electron' ? `<dt>平台与架构</dt><dd>${esc((run.config.platforms || []).map((p) => rel().RELEASE_PLATFORM_LABEL[p] || p).join(' + '))} · mac ${esc(run.frozen?.macArch || run.config.macArch || '自动')} / win x64 · 输出 ${esc(run.config.outDir || 'dist')}</dd>` : ''}
+          <dt>状态</dt><dd>${esc(rel().RELEASE_STATUS_LABEL[run.status] || run.status)}</dd>
           <dt>创建时间</dt><dd>${esc(fmtTime(run.createdAt))}</dd>
           ${run.parentId ? `<dt>关联运行</dt><dd>${esc(run.parentId)}（被拒修订）</dd>` : ''}
         </dl>
@@ -570,7 +555,7 @@ const ATBRelease = (() => {
           return `<ul class="rel-arts">${arts.map((a) => `
             <li>
               <div class="rel-art-name">${esc(a.fileName)} <span class="chip sim" title="未配置签名证书（首期不做签名 / 公证）">未签名</span></div>
-              <div class="meta">${esc(PLATFORM_LABEL[a.platform] || a.platform)} ${esc(a.arch || '')} · ${fmtSize(a.sizeBytes || 0)} · sha256 ${esc(String(a.sha256 || '').slice(0, 12))}…</div>
+              <div class="meta">${esc(rel().RELEASE_PLATFORM_LABEL[a.platform] || a.platform)} ${esc(a.arch || '')} · ${fmtSize(a.sizeBytes || 0)} · sha256 ${esc(String(a.sha256 || '').slice(0, 12))}…</div>
               <div class="meta">源提交 ${esc(String(a.sourceOid || '').slice(0, 10))} · electron ${esc(a.electronVersion || '?')} · electron-builder ${esc(a.builderVersion || '?')}</div>
               <div class="meta small">${esc(a.path)}</div>
             </li>`).join('')}</ul>`;
@@ -589,7 +574,7 @@ const ATBRelease = (() => {
       <div class="rel-detail">
         <header class="rel-detail-head">
           <div>
-            <h3><span class="chip ${chipClass(run.target)}">${esc(TARGET_LABEL[run.target] || run.target)}</span> ${esc(runLabel(run))} ${statusChip(run.status)}</h3>
+            <h3><span class="chip ${rel().RELEASE_CHIP_CLASS(run.target)}">${esc(rel().RELEASE_TARGET_LABEL[run.target] || run.target)}</span> ${esc(runLabel(run))} ${statusChip(run.status)}</h3>
             <p class="muted small">${esc(runSummaryLine(run))}</p>
           </div>
         </header>
@@ -604,7 +589,7 @@ const ATBRelease = (() => {
     if (run.target === 'git') return `${run.config.remote || '?'} → ${run.config.targetBranch || '?'}`;
     if (run.target === 'electron') {
       const name = run.frozen?.appName || run.config.appName || '桌面应用';
-      const plats = (run.config.platforms || []).map((p) => PLATFORM_LABEL[p] || p).join(' + ');
+      const plats = (run.config.platforms || []).map((p) => rel().RELEASE_PLATFORM_LABEL[p] || p).join(' + ');
       return `${name} ${run.frozen?.version || run.config.version || '?'}${plats ? ` · ${plats}` : ''}`;
     }
     return `${run.config.version || '?'} (${run.config.build || '?'})`;
@@ -680,7 +665,7 @@ const ATBRelease = (() => {
         <div class="rel-panel-body">
           <label class="field">目标类型
             <select id="relNewType">
-              ${TARGETS.map((t) => `<option value="${t.key}"${p.type === t.key ? ' selected' : ''}${t.enabled ? '' : ' disabled'}>${t.label}${t.enabled ? '' : '（首期未开放）'}</option>`).join('')}
+              ${rel().RELEASE_TARGETS.map((t) => `<option value="${t.key}"${p.type === t.key ? ' selected' : ''}${t.enabled ? '' : ' disabled'}>${t.label}${t.enabled ? '' : '（首期未开放）'}</option>`).join('')}
             </select></label>
           <div id="relNewFields">${fields}</div>
           ${p.error ? `<p class="rel-form-err" role="alert">${esc(p.error)}</p>` : ''}
@@ -710,7 +695,7 @@ const ATBRelease = (() => {
       body = `<p>版本 <strong>${esc(run.config.version)} (${esc(run.config.build)})</strong> · ${esc(run.config.scheme)}（${esc(run.config.platform)}）</p>
            <p class="muted small">将执行构建、上传 TestFlight、提审前检查与审核数据准备；完成后停在「待人工提审」，最终提审由你在 ASC 手动操作。</p>`;
     } else if (run && electronReady) {
-      const plats = (run.frozen?.platforms || run.config.platforms || []).map((p) => PLATFORM_LABEL[p] || p);
+      const plats = (run.frozen?.platforms || run.config.platforms || []).map((p) => rel().RELEASE_PLATFORM_LABEL[p] || p);
       const macArch = run.frozen?.macArch || run.config.macArch || 'arm64';
       body = `<p>${esc(run.frozen?.appName || run.config.appName || '桌面应用')} <strong>${esc(run.frozen?.version || run.config.version || '?')}</strong> · ${plats.map((p) => `<strong>${esc(p)}</strong>`).join(' + ')}</p>
            <p class="muted small">mac 架构 ${esc(macArch)} · Windows x64 · 输出目录 ${esc(run.config.outDir || 'dist')}；冻结源提交 ${esc(String(run.frozen?.sourceOid || '').slice(0, 10))}（在冻结提交的隔离工作目录安装依赖并构建）。</p>
@@ -780,11 +765,11 @@ const ATBRelease = (() => {
       <div class="release-toolbar">
         <select id="relFilterTarget" title="按目标类型筛选" aria-label="目标类型筛选">
           <option value="">全部目标</option>
-          ${TARGETS.filter((t) => t.enabled).map((t) => `<option value="${t.key}"${state.targetFilter === t.key ? ' selected' : ''}>${t.label}</option>`).join('')}
+          ${rel().RELEASE_TARGETS.filter((t) => t.enabled).map((t) => `<option value="${t.key}"${state.targetFilter === t.key ? ' selected' : ''}>${t.label}</option>`).join('')}
         </select>
         <select id="relFilterStatus" title="按状态筛选" aria-label="状态筛选">
           <option value="">全部状态</option>
-          ${STATUS_ORDER.map((s) => `<option value="${s}"${state.statusFilter === s ? ' selected' : ''}>${STATUS_LABEL[s]}</option>`).join('')}
+          ${rel().RELEASE_STATUS_ORDER.map((s) => `<option value="${s}"${state.statusFilter === s ? ' selected' : ''}>${rel().RELEASE_STATUS_LABEL[s]}</option>`).join('')}
         </select>
         <button type="button" class="btn primary" id="relNewBtn">＋ 新建发布</button>
       </div>

@@ -15,6 +15,7 @@ import { buildWorkerPrompt } from '../lib/scheduler.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const APP_JS = fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'web', 'app.js'), 'utf8');
+const ITEMS_ACTIONS = fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'web', 'actions', 'items.mjs'), 'utf8');
 const STYLE_CSS = fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'web', 'style.css'), 'utf8');
 const DEV_MD = fs.readFileSync(path.join(PLUGIN_ROOT, 'commands', 'dev.md'), 'utf8');
 const SKILL_MD = fs.readFileSync(path.join(PLUGIN_ROOT, 'skills', 'agent-team-board', 'SKILL.md'), 'utf8');
@@ -26,6 +27,11 @@ function fnSrc(name) {
   const m = APP_JS.match(new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^\\}`, 'm'));
   assert.ok(m, `应存在 ${name} 函数`);
   return m[0];
+}
+function fnSrcItems(name) {
+  const m = ITEMS_ACTIONS.match(new RegExp(`^(?:export )?(?:async )?function ${name}\\([\\s\\S]*?^\\}`, 'm'));
+  assert.ok(m, `items action 应存在 ${name} 函数`);
+  return m[0].replace(/^export\s+/, '');
 }
 
 function tempProject(tag) {
@@ -82,13 +88,14 @@ t('A4 指引落点：commands/dev.md 与 SKILL.md TDD 流程含同口径牵引�
 // ---------- B 线：开源许可页签 ----------
 
 t('B1 DOC_LABEL：licenses.md 页签文案为「开源许可」', () => {
-  assert.match(APP_JS, /'licenses\.md':\s*'开源许可'/, 'DOC_LABEL 应含 licenses.md → 开源许可');
+  // 页签展示规则已收归 action（items.mjs DOC_LABEL / DRAWER_FIXED_DOC_TABS / drawerDocTabs）
+  assert.match(ITEMS_ACTIONS, /'licenses\.md':\s*'开源许可'/, 'DOC_LABEL 应含 licenses.md → 开源许可');
 });
 
 function runDrawerDocTabs(docs) {
-  const consts = APP_JS.match(/const DRAWER_TAB_LABEL = \{[\s\S]*?\};\s*\nconst DRAWER_FIXED_DOC_TABS = \[[^\]]*\];/);
+  const consts = ITEMS_ACTIONS.match(/const DRAWER_FIXED_DOC_TABS = \[[^\]]*\];/);
   assert.ok(consts, '应存在页签常量定义');
-  const src = `${consts[0]}\n${fnSrc('drawerDocTabs')}\n${fnSrc('drawerTabValid')}\n__out = drawerDocTabs({ docs: ${JSON.stringify(docs)} });`;
+  const src = `${consts[0]}\n${fnSrcItems('drawerDocTabs')}\n${fnSrcItems('drawerTabValid')}\n__out = drawerDocTabs({ docs: ${JSON.stringify(docs)} });`;
   const sandbox = { __out: null };
   vm.createContext(sandbox);
   vm.runInContext(src, sandbox);
@@ -103,13 +110,13 @@ t('B2 drawerDocTabs：licenses.md 存在时插在 design.md 之后、test-cases.
   assert.deepEqual(onlyLic, ['README.md', 'design.md', 'licenses.md', 'test-cases.md'], '无测试报告时不应追加该页签');
   const none = runDrawerDocTabs(['README.md', 'design.md', 'test-cases.md']);
   assert.deepEqual(none, ['README.md', 'design.md', 'test-cases.md'], 'licenses.md 不存在时页签列表不应包含它');
-  const fixed = APP_JS.match(/const DRAWER_FIXED_DOC_TABS = \[[^\]]*\]/)[0];
+  const fixed = ITEMS_ACTIONS.match(/const DRAWER_FIXED_DOC_TABS = \[[^\]]*\]/)[0];
   assert.ok(!fixed.includes('licenses.md'), 'licenses.md 不得进固定页签常量（条件插入）');
 });
 
 t('B3 drawerTabValid：licenses.md 存在时页签有效；被删后失效（回落基本信息口径不回归）', () => {
-  const consts = APP_JS.match(/const DRAWER_TAB_LABEL = \{[\s\S]*?\};\s*\nconst DRAWER_FIXED_DOC_TABS = \[[^\]]*\];/);
-  const src = `${consts[0]}\n${fnSrc('drawerDocTabs')}\n${fnSrc('drawerTabValid')}`;
+  const consts = ITEMS_ACTIONS.match(/const DRAWER_FIXED_DOC_TABS = \[[^\]]*\];/);
+  const src = `${consts[0]}\n${fnSrcItems('drawerDocTabs')}\n${fnSrcItems('drawerTabValid')}`;
   const ctx = (docs, tab) => {
     const sandbox = { __ok: null };
     vm.createContext(sandbox);

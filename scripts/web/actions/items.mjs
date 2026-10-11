@@ -2,9 +2,11 @@
 // 为参编排完整业务流——新建条目、状态流转与撤销映射、四域批量流转、详情加载与删除、
 // 改标题 / 编辑内容 / 文档与附件读取 / 搜索。action 感知并修改组件状态、经自身通道调用 API，
 // 不组装 DOM；界面副作用（渲染 / toast / 撤销按钮）一律经 components 回调。
+// 例外是「条目文档增强」小节（linkupDocDemo / guardDemoLinkClick / linkupDocImages）：对 View
+// 已渲染文档内容做业务性接管改写（链接 / 截图指向本域端点），不承担文档渲染本身。
 // API 通道统一 fetchApi 语义：成功返回解析后载荷，非 2xx 抛错（服务端 error 文案优先），
 // 错误由调用方承接（View toast、批量失败清单都依赖抛错语义）。行为覆盖见 web-actions/items-business.mjs。
-import { fetchApi, fetchApiResponse, apiError } from './http.mjs';
+import { fetchApi, fetchApiResponse, apiError, apiUrl } from './http.mjs';
 
 // ---------- 创建（REQ-20260910-015 创建并接受 / REQ-20260909-009 截图 / REQ-20260910-028 讨论单） ----------
 
@@ -56,6 +58,16 @@ export const ACTION_UNDO = {
 export function undoTargetFor(to) {
   return ACTION_UNDO[to]?.to ?? null;
 }
+
+// 原始状态机词表（状态机 submitted → accepted → planned → in-progress → done 的行内文案，
+// 详情页「状态」字段共用；档位派生展示词表见 board.mjs LANE_LABEL）
+export const STATE_LABEL = {
+  submitted: '待接受', accepted: '已接受', planned: '已计划', 'in-progress': '开发中', done: '已完成',
+};
+// 流转动作词表（attemptTransition / drawerAction 的默认按钮标签）
+export const ACTION_LABEL = {
+  accepted: '接受', done: '确认完成', 'in-progress': '驳回完成（退回开发）', 'submitted': '驳回接受（退回待接受）',
+};
 
 // 状态流转 POST：force 仅为确认完成越过未答决策的显式口径（服务端仍校验状态机）；
 // 非 2xx 抛错（非法边 / 守卫拒绝均抛服务端 error 文案）。
@@ -236,16 +248,44 @@ export function renameItemTitle(components, id, title) {
 }
 
 // 编辑内容：部分更新（title / description 至少其一）；返回更新后条目。
-export function editItemContent(components, id, payload) {
+// project 可选：条目编辑侧栏可跨项目编辑他项目条目（缺省用当前项目）。
+export function editItemContent(components, id, payload, project) {
   return fetchApi(`/api/item/${encodeURIComponent(id)}/content`, {
+    method: 'POST',
+    body: payload ?? {},
+  }, project ?? components.state.project);
+}
+
+// 文档读取：仅条目目录白名单文档（服务端守卫）；返回文档载荷。
+// project 可选：同上（编辑侧栏预读他项目条目 README）。
+export function loadItemDoc(components, id, name, project) {
+  return fetchApi(`/api/item/${encodeURIComponent(id)}/doc/${encodeURIComponent(name)}`, {}, project ?? components.state.project);
+}
+
+// 条目执行策略（依赖 + 模型选择）：GET 读取 / POST 部分保存（服务端校验自依赖与环）。
+export function fetchItemPolicy(components, id) {
+  return fetchApi(`/api/item/${encodeURIComponent(id)}/policy`, {}, components.state.project);
+}
+export function saveItemPolicy(components, id, payload) {
+  return fetchApi(`/api/item/${encodeURIComponent(id)}/policy`, {
     method: 'POST',
     body: payload ?? {},
   }, components.state.project);
 }
 
-// 文档读取：仅条目目录白名单文档（服务端守卫）；返回文档载荷。
-export function loadItemDoc(components, id, name) {
-  return fetchApi(`/api/item/${encodeURIComponent(id)}/doc/${encodeURIComponent(name)}`, {}, components.state.project);
+// 条目关联讨论票据（需求详情「讨论纪要」区数据源；讨论模块暂隐藏，模板与机制保留）。
+export function fetchItemTickets(components, id) {
+  return fetchApi(`/api/oncall/tickets?req=${encodeURIComponent(id)}`, {}, components.state.project);
+}
+
+// 服务版本预检探针（BUG-20260909-010 / REQ-20260910-028）：GET 占位附件端点，原始响应形态
+// （不抛错）。命中「未知接口：」404 = 服务进程早于截图功能上线；保守放行口径（2xx / 业务
+// 4xx / 网络异常）归 View 判定。
+export function probeItemAttachmentRoute(components) {
+  return fetchApiResponse('/api/item/REQ-20990101-999/attachment/probe.png', {}, components.state.project);
+}
+export function probeDiscussionAttachmentRoute(components) {
+  return fetchApiResponse('/api/discussion/ASK-20990101-999/attachment/probe.png', {}, components.state.project);
 }
 
 // 附件读取：收敛为 { contentType, content }（View 展示图片 / 下载所需最小元数据）；
@@ -258,6 +298,488 @@ export async function loadItemAttachment(components, id, name) {
   );
   if (!res.ok) throw apiError(res.status, res.statusText, res.body);
   return { contentType: res.headers['Content-Type'], content: res.text ?? '' };
+}
+
+// ---------- 条目文档增强（已渲染文档的业务性接管；BUG-20260908-021 / BUG-20260909-005 / REQ-20260909-009） ----------
+
+// BUG-20260908-021：条目文档里的相对 .html 演示链接（./ui-demo.html 约定，REQ-20260908-021）在看板内解析。
+// 看板是 SPA（页面路径恒为 /），相对链接若不接管会按页面 URL 解析到站点根而必然 404。条目文档均平铺
+// 于条目目录，这里只接管「单文件名 .html/.htm」形态（./ 前缀与裸文件名），改写到条目演示端点
+// /api/item/:id/demo/:name（服务端按条目目录定位 + CSP 收敛沙箱），并新开标签打开
+// （noopener：演示页拿不到看板页引用）。其余链接——http(s) 等协议绝对地址、# 锚点、带子目录或
+// 越出条目的相对路径——保持原有行为不动；条目 markdown 源（含 ./ui-demo.html 写法）不改。
+// components = { state, toast? }：URL 拼接取当前项目，过旧指引经 toast 回调（见 guardDemoLinkClick）。
+export function linkupDocDemo(components, view, itemId) {
+  if (!view || !itemId) return;
+  for (const a of view.querySelectorAll('a[href]')) {
+    const raw = a.getAttribute('href') || '';
+    if (!raw || raw.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(raw)) continue;
+    const name = raw.replace(/^\.\//, '');
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.(html|htm)$/i.test(name)) continue;
+    a.href = apiUrl(`/api/item/${encodeURIComponent(itemId)}/demo/${encodeURIComponent(name)}`, components.state.project);
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    if (!a.title) a.title = '在新标签页打开交互演示';
+    // BUG-20260909-005：点击预检接管（见 guardDemoLinkClick）——新标签直接导航不经
+    // action 通道（actions/http.mjs），服务过旧的「未知接口」指引会丢失，这里先同步占位再预检分流。
+    a.addEventListener('click', (e) => guardDemoLinkClick(components, e, a.href));
+  }
+}
+
+// BUG-20260909-005：演示链接点击预检。演示链接是 target=_blank 直接导航，绕过 action 通道——
+// 当常驻服务进程早于演示端点（BUG-20260908-021 引入）启动时，路由缺失落入「未知接口」JSON
+// 兜底，用户只会看到新标签里的裸报错（版本错配类型归纳见 BUG-20260907-017）。静态前端实时
+// 读盘、永远最新，因此在最前端补一道预检：
+// - 点击时同步开 about:blank 占位标签（保住用户手势，避免异步后再 window.open 被弹窗拦截）；
+// - 预检 2xx → 编程式 noopener（tab.opener = null，等效 rel=noopener 防护）后真实导航，
+//   由浏览器加载服务端带 CSP 沙箱的响应（不用 document.write，CSP 不走样）；
+// - 预检命中「未知接口」类 JSON 404（服务过旧）→ 关闭占位标签，components.toast 给出
+//   atb serve 自愈指引；
+// - 预检网络异常等 → 兜底直接导航占位标签（服务端人读提示页/演示页，与旧版直开等价）。
+// 仅拦截普通左键；中键/修饰键点击保留浏览器原生行为。弹窗被拦（tab 为 null）时交还默认导航。
+function guardDemoLinkClick(components, e, href) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const tab = window.open('about:blank', '_blank');
+  if (!tab) return; // 占位标签拿不到：不拦截默认导航，按原生 target=_blank 打开
+  e.preventDefault();
+  const nav = () => {
+    tab.opener = null; // 编程式 noopener：演示页拿不到看板页引用（同 rel=noopener 口径）
+    tab.location.href = href;
+  };
+  return fetch(href)
+    .then((r) => {
+      if (!r.ok && (r.headers.get('content-type') || '').includes('application/json')) {
+        return r.json().then((j) => {
+          if (typeof j.error === 'string' && j.error.startsWith('未知接口：')) {
+            tab.close(); // 不给用户留下裸 JSON 新标签
+            components.toast(`${j.error}。看板服务版本过旧：请在终端运行 atb serve 自动重启过旧服务，然后重试`, true);
+            return;
+          }
+          nav();
+        });
+      }
+      nav();
+    })
+    .catch(nav);
+}
+
+// REQ-20260909-009：条目文档里的相对截图引用（attachments/<文件名>，创建时写入 README
+// 描述节）在看板内解析。看板是 SPA（页面路径恒为 /），相对图片若不接管会按页面 URL
+// 解析到站点根而必然 404（接管方式参照 linkupDocDemo 先例）。只接管「attachments/ 单
+// 文件名」形态（./ 前缀与裸相对均可），改写到条目附件端点 /api/item/:id/attachment/:name
+// （端点口径对齐讨论单附件：白名单 MIME + nosniff + 收敛 CSP + no-store + 8MB）；
+// http(s)/data: 等协议绝对地址、根相对路径、子目录形态保持原有行为不动。
+// 点击放大复用 #oncallLightbox（点击任意处 / Esc 关闭，对齐讨论单交互）；加载失败就地
+// 替换为占位说明，不渲染空白破图。
+export function linkupDocImages(components, view, itemId) {
+  if (!view || !itemId) return;
+  const doc = components.doc || (typeof document !== 'undefined' ? document : null);
+  for (const img of view.querySelectorAll('img')) {
+    const raw = img.getAttribute('src') || '';
+    if (!raw || raw.startsWith('#') || raw.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(raw)) continue;
+    const m = /^(?:\.\/)?attachments\/([^/]+)$/.exec(raw);
+    if (!m) continue;
+    let name = m[1];
+    try { name = decodeURIComponent(name); } catch { /* 保留原样 */ }
+    const url = apiUrl(`/api/item/${encodeURIComponent(itemId)}/attachment/${encodeURIComponent(name)}`, components.state.project);
+    img.src = url;
+    img.loading = 'lazy';
+    img.classList.add('doc-shot');
+    img.addEventListener('click', () => {
+      if (!doc) return;
+      const box = doc.querySelector('#oncallLightbox');
+      if (!box) return;
+      box.querySelector('img').src = url;
+      box.classList.remove('hidden');
+    });
+    img.addEventListener('error', () => {
+      if (!doc) return;
+      const p = doc.createElement('p');
+      p.className = 'muted small';
+      p.textContent = `截图 ${name} 无法加载（文件可能被移动、删除或超过 8MB 上限）`;
+      img.replaceWith(p);
+    });
+  }
+}
+
+// ---------- 条目域纯规则（无状态数据 / 文案 / 解析规则；View 留同名薄壳委托） ----------
+
+// 描述节标题：需求 / Bug 的 README 首节数据口径（编辑面板读取与保存共用）。
+export function descHeadingOf(it) {
+  return it.type === 'bug' ? '## 现象' : '## 描述';
+}
+
+// 从 README 全文截取描述节原文（去首尾空行）；缺节返回 null。
+export function extractDocSection(text, heading) {
+  const lines = String(text ?? '').split('\n');
+  const start = lines.findIndex((l) => l.trim() === heading);
+  if (start === -1) return null;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^##\s/.test(lines[i])) { end = i; break; }
+  }
+  return lines.slice(start + 1, end).join('\n').replace(/^\n+/, '').replace(/\n+$/, '');
+}
+
+// 讨论状态徽标（两态口径；旧执行状态 pending/answering/answered/failed 归一为讨论中）。
+export function discStatusLabel(status) {
+  return status === 'archived' ? '已归档' : '讨论中';
+}
+
+// 1 基源行块解析（适配自 req-disc parseBlocks，为与 marked 顶层节点 1:1 配对做了 CommonMark 化增强：
+// 松散列表跨空行合并、缩进续行/嵌套栅栏并入、段后未缩进懒续行并入、围栏按开栏记号长度收束、
+// 引用跨空行分块、异族列表相邻分块。返回 {kind, start, end, text}，start/end 为 1 基闭区间）
+export function docKindOfLine(l) {
+  if (/^\s*(```|~~~)/.test(l)) return 'fence';
+  if (/^#{1,6}\s+\S/.test(l)) return 'heading';
+  if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) return 'list';
+  if (/^>/.test(l)) return 'quote';
+  if (/^\s*\|.*\|/.test(l)) return 'table';
+  if (/^(---|\*\*\*|___)\s*$/.test(l)) return 'hr';
+  if (/^<\/?\w+/.test(String(l).trim())) return 'html';
+  return 'para';
+}
+
+export function parseDocBlocks(md) {
+  const lines = String(md ?? '').split('\n');
+  const blocks = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (!lines[i].trim()) { i++; continue; }
+    const start = i; // 0 基
+    const kind = docKindOfLine(lines[i]);
+    if (kind === 'fence') {
+      const open = /^\s*(`{3,}|~{3,})/.exec(lines[i])[1];
+      i++;
+      while (i < lines.length) {
+        const cl = /^\s*(`{3,}|~{3,})\s*$/.exec(lines[i]);
+        if (cl && cl[1][0] === open[0] && cl[1].length >= open.length) { i++; break; } // 同字符且不短于开栏记号
+        i++;
+      }
+      blocks.push({ kind, start: start + 1, end: i, text: lines.slice(start, i).join('\n') });
+      continue;
+    }
+    if (kind === 'heading' || kind === 'hr') {
+      blocks.push({ kind, start: start + 1, end: start + 1, text: lines[start] });
+      i++;
+      continue;
+    }
+    if (kind === 'list' || kind === 'quote') {
+      const fam = (l) => (/^\s*\d+[.)]\s/.test(l) ? 'ol' : 'ul'); // 列表族（有序/无序）
+      const family = fam(lines[start]);
+      let last = lines[start]; // 上一吸收行：懒续行只跟在段文本后，不跟在围栏收束行后
+      i++;
+      while (i < lines.length) {
+        const l = lines[i];
+        if (!l.trim()) {
+          // 空行前瞻：松散列表跨空行合并同类同族行/缩进续行；引用跨空行即分块（marked 同口径）
+          if (kind === 'quote') break;
+          let j = i;
+          while (j < lines.length && !lines[j].trim()) j++;
+          if (j < lines.length && ((docKindOfLine(lines[j]) === 'list' && fam(lines[j]) === family) || /^\s+\S/.test(lines[j]))) { i = j; last = lines[j - 1]; continue; }
+          break;
+        }
+        const lk = docKindOfLine(l);
+        if (/^\s+\S/.test(l)) { i++; last = l; continue; } // 缩进续行（含嵌套栅栏/子列表）
+        if (lk === kind && fam(l) === family) { i++; last = l; continue; } // 同族同类行
+        if (lk === 'para' && last.trim() && docKindOfLine(last) !== 'fence') { i++; last = l; continue; } // 懒续行
+        break; // 其余（异族列表/标题/围栏/表格等）：顶层新块
+      }
+      blocks.push({ kind, start: start + 1, end: i, text: lines.slice(start, i).join('\n') });
+      continue;
+    }
+    // para / table / html：连续同类非空行合并
+    i++;
+    while (i < lines.length && lines[i].trim() && docKindOfLine(lines[i]) === kind) i++;
+    blocks.push({ kind, start: start + 1, end: i, text: lines.slice(start, i).join('\n') });
+  }
+  return blocks;
+}
+
+// 配对校验：渲染元素文本应是块源文本（仅留字母数字后）的子序列——marked 只删改标记不改字符顺序
+export function docBlockMatches(elText, blockText) {
+  const hay = String(blockText ?? '').replace(/[^\p{L}\p{N}]/gu, '');
+  const needle = String(elText ?? '').replace(/[^\p{L}\p{N}]/gu, '');
+  if (!needle) return true; // hr 等无文本元素
+  let k = 0;
+  for (const ch of hay) {
+    if (ch === needle[k] && ++k >= needle.length) return true;
+  }
+  return false;
+}
+
+// 选区 → 源行范围换算（段内/围栏内精确到行，其余取整块）。
+export function docSelLines(blockStart, blockEnd, kind, beforeText, selText) {
+  if (kind !== 'para' && kind !== 'fence') return { start: blockStart, end: blockEnd };
+  const off = kind === 'fence' ? 1 : 0; // 围栏渲染文本不含首行 ``` 围栏
+  const start = blockStart + off + beforeText.split('\n').length - 1;
+  const end = Math.min(blockEnd - off, start + selText.split('\n').length - 1);
+  return { start, end };
+}
+
+// 文档讨论引用的磁盘路径：需求单 / 独立 Bug / 归属需求 Bug 三态；无项目根给相对路径。
+export function docRefPath(projectRoot, itemId, name, parent = null) {
+  let rel;
+  if (itemId.startsWith('REQ-')) {
+    rel = `agent-team-board/data/requirements/${itemId}/${name}`;
+  } else if (parent) {
+    rel = `agent-team-board/data/requirements/${parent}/bugs/${itemId}/${name}`;
+  } else {
+    rel = `agent-team-board/data/bugs/${itemId}/${name}`;
+  }
+  return projectRoot ? `${projectRoot}/${rel}` : rel;
+}
+
+// 组装剪贴板文本：自包含（分区标记+单号+文档名+行范围+路径[+原文]），Agent 不打开看板也能定位；
+// REQ-20260914-004 追加「讨论要求」：改文件同轮同步 commit、message 含单号+问题摘要+回答摘要、
+// 回显本轮 commit log 与 commit 号（约定层面，看板不校验执行结果）；
+// BUG-20260914-019 末尾恰追加一个换行：用户粘贴后光标已在新行，随后输入的问题与提示词明确分行
+export function buildDocRef({ id, name, path, start, end, text }) {
+  const lines = [
+    '【文档讨论引用】',
+    `${id} / ${name} ${start === end ? `第 ${start} 行` : `第 ${start}–${end} 行`}`,
+    `文档：${path}`,
+  ];
+  if (text != null && text !== '') lines.push('原文：', text);
+  lines.push(
+    '',
+    '【讨论要求】请在本轮及后续讨论中遵守：',
+    '1. 围绕上方引用（文档路径 + 源码行范围）展开讨论与修改。',
+    '2. 每轮回答中如需修改相关文件：修改完成后同轮同步执行 git commit，不留未提交改动。',
+    `3. commit message 须包含：条目单号（如 ${id}）、本轮用户问题摘要、本轮回答（改动）摘要。`,
+    '4. 每轮回答回显本轮 commit log 与 commit 号（短哈希即可）。',
+  );
+  return lines.join('\n') + '\n';
+}
+
+// ---------- 截图本地规则（新建表单；白名单 / 命名 / 大小与张数上限归条目域） ----------
+
+export const SHOT_MAX_COUNT = 9;               // 张数上限（design.md 定稿：README 建议 ≤9）
+export const SHOT_MAX_BYTES = 8 * 1024 * 1024; // 单张上限，与 core.ATTACHMENT_MAX_BYTES / /api/fs/raw 一致
+export const SHOT_IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico', 'bmp', 'avif'];
+export const SHOT_MIME_EXT = {
+  'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp',
+  'image/svg+xml': 'svg', 'image/x-icon': 'ico', 'image/bmp': 'bmp', 'image/avif': 'avif',
+};
+
+export function shotExtOf(name) {
+  const m = /\.([a-z0-9]+)$/i.exec(String(name || '').trim());
+  return m ? m[1].toLowerCase() : '';
+}
+
+// 粘贴的剪贴板图片自动命名：paste-<毫秒时间戳>.<后缀>（MIME 推断，未知兜底 png；无路径、白名单后缀）
+export function shotPasteName(file) {
+  const fromName = shotExtOf(file.name);
+  const ext = SHOT_IMAGE_EXT.includes(fromName)
+    ? fromName
+    : (SHOT_MIME_EXT[String(file.type || '').toLowerCase()] || 'png');
+  return `paste-${Date.now()}.${ext}`;
+}
+
+export function shotSizeText(n) {
+  return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`;
+}
+
+// 本地即时校验规则：返回错误文案或 null。count 为当前已入列张数（View 状态经参传入，
+// action 不持有列表状态）；不合法的项不进入缩略图列表，单张失败不影响其余。
+export function shotValidate(name, size, count) {
+  if (!SHOT_IMAGE_EXT.includes(shotExtOf(name))) return `仅支持 ${SHOT_IMAGE_EXT.join(' / ')}：${name}`;
+  if (size > SHOT_MAX_BYTES) return `截图 ${(size / 1024 / 1024).toFixed(1)}MB 超过 8MB 上限（${name}）`;
+  if (count >= SHOT_MAX_COUNT) return `截图最多 ${SHOT_MAX_COUNT} 张，已达上限`;
+  return null;
+}
+
+// ---------- 附件端点版本预检（BUG-20260909-010 / REQ-20260910-028 判定口径收归本域） ----------
+
+// 带截图提交前的服务能力预检：探针（probeItemAttachmentRoute / probeDiscussionAttachmentRoute）
+// 命中「未知接口」= 服务进程早于附件功能上线 → false（View 拒绝提交给自愈指引，不静默丢截图）；
+// 保守放行口径：2xx / 业务 4xx / 网络异常一律 true，不放大误伤面。
+export async function itemAttachmentSupport(components) {
+  try {
+    const r = await probeItemAttachmentRoute(components);
+    if (r.ok) return true;
+    return !(typeof r.body?.error === 'string' && r.body.error.startsWith('未知接口：'));
+  } catch {
+    return true; // 预检网络异常等：放行，不放大误伤面
+  }
+}
+
+export async function discussionAttachmentSupport(components) {
+  try {
+    const r = await probeDiscussionAttachmentRoute(components);
+    if (r.ok) return true;
+    return !(typeof r.body?.error === 'string' && r.body.error.startsWith('未知接口：'));
+  } catch {
+    return true; // 预检网络异常等：放行，不放大误伤面
+  }
+}
+
+// ---------- 需求文档讨论区块（req-disc.js 宿主）纯业务：阶段推导 / 轮次查询 / 源行块解析 ----------
+
+// 讨论阶段推导：published → review；error → error；末轮已给收尾提示词 → waiting；否则 active。
+export function reqDiscPhase(components) {
+  const data = components.state.data;
+  if (!data) return 'idle';
+  const r = data.rounds[data.rounds.length - 1];
+  if (data.outcome?.state === 'published') return 'review';
+  if (data.outcome?.state === 'error') return 'error';
+  if (r?.finishPromptAt) return 'waiting';
+  return 'active';
+}
+
+export function reqDiscLatestRound(components) {
+  const data = components.state.data;
+  return data?.rounds?.[data.rounds.length - 1] || null;
+}
+
+// 行种类判定（req-disc 简化口径：与 docKindOfLine 同词表，但块解析规则为 0 基简化版，
+// 不做松散列表合并 / 懒续行并入——讨论阅读器按源行定位，块边界从宽即可）。
+export function reqDiscKindOfLine(l) {
+  if (/^\s*(```|~~~)/.test(l)) return 'fence';
+  if (/^#{1,6}\s+\S/.test(l)) return 'heading';
+  if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) return 'list';
+  if (/^>/.test(l)) return 'quote';
+  if (/^\s*\|.*\|/.test(l)) return 'table';
+  if (/^(---|\*\*\*|___)\s*$/.test(l)) return 'hr';
+  if (/^<\/?\w+/.test(String(l).trim())) return 'html';
+  return 'para';
+}
+
+// 1 基行号语境下的源行块解析（req-disc 简化版）：start/end 为 0 基闭区间，供阅读器标注选区。
+export function reqDiscParseBlocks(md) {
+  const lines = String(md ?? '').split('\n');
+  const blocks = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (!lines[i].trim()) { i++; continue; }
+    const start = i;
+    const kind = reqDiscKindOfLine(lines[i]);
+    if (kind === 'fence') {
+      const fence = lines[i].trim().startsWith('```') ? '```' : '~~~';
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith(fence)) i++;
+      if (i < lines.length) i++; // 收束栅栏（或 EOF）
+      blocks.push({ kind, start, end: i - 1, text: lines.slice(start, i).join('\n') });
+      continue;
+    }
+    if (kind === 'heading' || kind === 'hr') {
+      blocks.push({ kind, start, end: i, text: lines[i] });
+      i++;
+      continue;
+    }
+    if (kind === 'para') {
+      i++;
+      while (i < lines.length && lines[i].trim() && reqDiscKindOfLine(lines[i]) === 'para') i++;
+    } else {
+      i++;
+      while (i < lines.length && lines[i].trim() && reqDiscKindOfLine(lines[i]) === kind) i++;
+    }
+    blocks.push({ kind, start, end: i - 1, text: lines.slice(start, i).join('\n') });
+  }
+  return blocks;
+}
+
+// ---------- 条目列表状态查询 / 资格口径（读 components.state，无 DOM；View 留同名薄壳委托） ----------
+
+// 搜索叠加：有词且有命中索引时，列表与勾选池收窄到命中条目（REQ-20260906-015）。
+export function searchVisibleItems(components, items) {
+  const s = components.state.search || {};
+  if (!s.q || !s.res) return items;
+  const hit = new Set((s.res.items || []).map((it) => it.id));
+  return items.filter((it) => hit.has(it.id));
+}
+
+// 待接受池：批量接受只作用于搜索可见行；档位不收窄勾选资格（REQ-20260906-015 / BUG-20260907-016：
+// 否则默认待接受档下待接受勾选与可实施勾选无法并存，切档即丢选择）。
+export function submittedItems(components) {
+  return searchVisibleItems(components, components.state.board?.items || []).filter((it) => it.status === 'submitted');
+}
+
+// 已接受池（批量移入计划 / 驳回待接受的资格口径）。
+export function planCandidates(components) {
+  return searchVisibleItems(components, components.state.board?.items || []).filter((it) => it.status === 'accepted');
+}
+
+// 已计划未认领池（批量移出计划 / 开发启动的资格口径）。
+export function implCandidates(components) {
+  return searchVisibleItems(components, components.state.board?.items || []).filter((it) => it.status === 'planned' && !it.owner);
+}
+
+// 开发启动队列预览：已计划未认领，最旧（创建时间）优先，与调度口径一致（REQ-20260908-010）。
+export function plannedQueue(components) {
+  return [...(components.state.board?.items || [])]
+    .filter((it) => it.status === 'planned' && !it.owner)
+    .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id).localeCompare(String(b.id)));
+}
+
+// REQ-20260908-027 选择按档隔离：当前筛选档 → 勾选集合模块映射；
+// 开发中 / 待测试 / 已完成档无可勾选条目，不参与工具条计数与操作。
+export const LANE_SELECTION = { submitted: 'acceptance', accepted: 'plan', planned: 'impl' };
+export function currentLaneSelection(components) {
+  const key = LANE_SELECTION[components.state.reqFilter];
+  return key ? components.state[key].selected : null;
+}
+
+// 详情导航：同状态遍历范围（打开时刻冻结，scopeIdsFor 供 openDrawer 落快照）。
+export function scopeIdsFor(components, id) {
+  const all = components.state.board?.items || [];
+  const me = all.find((it) => it.id === id);
+  if (!me) return null;
+  return all.filter((it) => it.status === me.status).map((it) => it.id);
+}
+
+// 相邻条目计算：优先用打开时冻结的快照（状态流转后导航不漂移，BUG-20260903-001）；
+// 快照里的单号可能已被删除，按存活条目剔除防点空；快照缺失回退实时同状态过滤。
+export function drawerNeighbors(components) {
+  const { state } = components;
+  const all = state.board?.items || [];
+  const me = all.find((it) => it.id === state.drawer.id);
+  if (!me) return { idx: -1, prev: null, next: null, total: 0 };
+  const fallback = all.filter((it) => it.status === me.status).map((it) => it.id);
+  const alive = new Set(all.map((it) => it.id));
+  const ids = (state.drawer.navIds?.length ? state.drawer.navIds : fallback).filter((id) => alive.has(id));
+  const idx = ids.indexOf(me.id);
+  const at = (i) => all.find((it) => it.id === ids[i]) || null;
+  return {
+    idx,
+    total: ids.length,
+    prev: idx > 0 ? at(idx - 1) : null,
+    next: idx >= 0 && idx < ids.length - 1 ? at(idx + 1) : null,
+  };
+}
+
+// ---------- 条目详情抽屉：文档页签展示规则（规则归 action，View 只按规则渲染） ----------
+
+// 页签文案（页签名 → 中文标签）：固定页签（info/disc）与文档页签统一归 action 管理
+export const DOC_LABEL = {
+  info: '基本信息',
+  disc: '讨论纪要', // REQ-20260909-013：页签随讨论模块暂态隐藏（模板与数据机制保留，恢复见条目 design.md）
+  'README.md': '说明',
+  'design.md': '设计',
+  'licenses.md': '开源许可', // REQ-20260909-015：条目引用开源库时维护 licenses.md，页签插在「设计」之后
+  'test-cases.md': '测试用例',
+  'test-report.md': '测试报告',
+};
+// 固定文档页签（三份必显；缺失时渲染层给空态提示，不隐藏）。
+export const DRAWER_FIXED_DOC_TABS = ['README.md', 'design.md', 'test-cases.md'];
+
+// 文档页签序列：固定三份 + 条件附加——licenses.md 插「设计」之后；test-report.md 排末位
+//（REQ-20260909-015：存在才显示，同 test-report 口径）。
+export function drawerDocTabs(it) {
+  const tabs = [...DRAWER_FIXED_DOC_TABS];
+  if ((it.docs || []).includes('licenses.md')) {
+    tabs.splice(tabs.indexOf('design.md') + 1, 0, 'licenses.md');
+  }
+  if ((it.docs || []).includes('test-report.md')) tabs.push('test-report.md');
+  return tabs;
+}
+
+// 页签激活态有效性：info 恒有效；disc（讨论纪要）由 View 传入模块可见性（oncallVisible，
+// REQ-20260909-013 随讨论模块暂态隐藏）；文档页签以当前序列为准，失效由 View 回落「基本信息」。
+export function drawerTabValid(tab, it, { oncallVisible = false } = {}) {
+  if (tab === 'info') return true;
+  if (tab === 'disc') return oncallVisible;
+  return drawerDocTabs(it).includes(tab);
 }
 
 // 全局搜索：条目 / 文档 / 文件三路命中；返回搜索载荷。

@@ -3,7 +3,8 @@
 // 由调用方传入后拼进 URL（相对路径 fetch 即同源，无须拼接 origin）。
 // 错误语义对齐看板前端契约：非 2xx 抛 Error（服务端 error 文案优先）；常驻服务版本过旧
 // 导致的「未知接口」404 附加自愈指引（BUG-20260907-017）。
-function apiUrl(pathname, project) {
+// 拼接公共 project 查询参数：本模块 fetch 通道与 items 文档增强（链接/截图改写）共用同一口径
+export function apiUrl(pathname, project) {
   if (!project) return pathname;
   return `${pathname}${pathname.includes('?') ? '&' : '?'}project=${encodeURIComponent(project)}`;
 }

@@ -643,10 +643,12 @@ t('L5-1 任务模块 AI 翻译页签与全局面板 kind=translate', () => {
   assert.ok(source.includes('data-bmode="translate"'), '一级页签 AI 翻译');
   assert.ok(source.includes('renderTranslatePanel'), '面板渲染函数');
   assert.ok(source.includes('refreshTranslate'), '随轮询刷新函数');
-  assert.match(source, /GLOBAL_KIND_LABEL\s*=\s*\{[^}]*translate:\s*'AI 翻译'/, '类型标签');
-  assert.match(source, /GLOBAL_KIND_FILTERS[\s\S]*?\{ key: 'translate', label: 'AI 翻译' \}/, '类型筛选档');
-  assert.match(source, /\['tr-', 'translate'\]/, '前缀兜底');
-  assert.match(source, /kind === 'translate'/, '计数口径分支');
+  // GLOBAL_KIND 词表与计数口径已收归任务域 action（app.js 仅存薄壳）
+  const tasks = fs.readFileSync(new URL('../web/actions/tasks.mjs', import.meta.url), 'utf8');
+  assert.match(tasks, /GLOBAL_KIND_LABEL\s*=\s*\{[^}]*translate:\s*'AI 翻译'/, '类型标签');
+  assert.match(tasks, /GLOBAL_KIND_FILTERS[\s\S]*?\{ key: 'translate', label: 'AI 翻译' \}/, '类型筛选档');
+  assert.match(tasks, /\['tr-', 'translate'\]/, '前缀兜底');
+  assert.match(tasks, /kind === 'translate'/, '计数口径分支');
 });
 
 /* ---------- L6 i18n ---------- */

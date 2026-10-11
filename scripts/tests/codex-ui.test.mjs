@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const dispatchActions = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'dispatch.mjs'), 'utf8');
 const css = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'style.css'), 'utf8');
 const html = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'index.html'), 'utf8');
 
@@ -52,8 +53,10 @@ t('U4 当前执行：会话 ID 未获得时显示等待，不显示假 ID；停�
 
 t('U5 执行记录与日志：分页加载、字节偏移增量读取、大日志不整载', () => {
   assert.match(js, /id="cxMoreRuns"/, '执行记录应有加载更多（分页）');
-  assert.match(js, /offset=\$\{d\.logOffset\}/, '日志应按 offset 增量读取');
-  assert.match(js, /增量读取，不整载全量/, '应标注增量读取');
+  // View–Action 迁移（REQ-20261007-001 续）：增量收敛（offset 累积 / eof）移入 actions/dispatch.mjs appendRunLogData
+  assert.match(dispatchActions, /appendRunLogData/, '日志增量收敛归 dispatch action');
+  assert.match(dispatchActions, /offset=\$\{encodeURIComponent\(offset\)\}/, '日志接口按字节偏移增量读取（dispatch action）');
+  assert.match(dispatchActions, /增量/, '应标注增量读取');
   assert.match(js, /尚无最终回复/, '日志无结果时明确显示尚无最终回复');
 });
 
@@ -68,10 +71,11 @@ t('U7 条目设置：批量执行设置区显示最近 Codex 执行结果入口'
   assert.match(js, /lastCodexRun/, '应消费服务端 lastCodexRun 字段');
 });
 
-t('U8 空队列与等待文案：等待已计划条目（REQ-20260908-010）/项目占用/全局串行', () => {
-  assert.match(js, /等待已计划条目/);
-  assert.match(js, /项目被占用/);
-  assert.match(js, /全局执行中/);
+t('U8 空队列与等待文案：等待已计划条目（REQ-20260908-010）/项目占用/全局串行（文案规则归 dispatch action）', () => {
+  // View–Action 迁移（REQ-20261007-001 续）：等待原因词表与文案移入 actions/dispatch.mjs
+  assert.match(dispatchActions, /等待已计划条目/);
+  assert.match(dispatchActions, /项目被占用/);
+  assert.match(dispatchActions, /全局执行中/);
 });
 
 t('U9 样式：cx 面板样式存在且沿用抽屉主题变量', () => {
@@ -126,7 +130,7 @@ t('U16 待处理入口：顶栏计数徽标 + 条目卡片标记 + 面板待处�
   assert.match(js, /cxPendingBadge/, 'app 应绑定徽标');
   assert.match(js, /模型配置待处理/, '卡片/详情应有待处理标记');
   assert.match(js, /renderCxPendingSection/, 'Codex 面板应有待处理区');
-  assert.match(js, /\/api\/dispatch\/pending/, '应消费待处理接口');
+  assert.match(dispatchActions, /\/api\/dispatch\/pending/, '应消费待处理接口（dispatch action）');
 });
 
 t('U17 执行记录模型信息：当前执行与详情展示模型/强度/来源；历史缺快照如实展示', () => {
@@ -141,7 +145,7 @@ t('U18 新配置重试：执行详情有表单与按钮，旁列目标/参数；
   assert.match(js, /id="cxRetryItem"/, '重试按钮');
   assert.match(js, /cxRetryTarget/, '按钮旁展示目标与参数');
   assert.match(js, /btn\.disabled = true; \/\/ 双击期间禁用/, '双击期间禁用按钮');
-  assert.match(js, /codex\/retry-item/, '应调用重试接口');
+  assert.match(dispatchActions, /codex\/retry-item/, '应调用重试接口（dispatch action）');
   assert.match(js, /原执行（.*）与记录保留|原执行.*与记录保留/, '应说明原记录保留');
 });
 
@@ -150,12 +154,13 @@ t('U19 恢复本项沿用原配置：按钮文案与提示强调原配置快照'
   assert.match(js, /原配置快照|确切会话 ID 与原配置/, '提示应说明使用原快照');
 });
 
-t('U11 依赖阻塞文案：与队列已空明确区分并指出前置条目（BUG-20260906-005）', () => {
-  assert.match(js, /'deps-blocked'/, 'cxWaitingText 应处理 deps-blocked 等待类型');
-  assert.match(js, /依赖阻塞：/, '应显示依赖阻塞原因');
-  assert.match(js, /前置未完成/, '应指出需完成的前置条目');
-  assert.match(js, /这与队列已空不同/, '必须与空队列文案明确区分');
-  const emptyLabel = js.match(/empty: '[^']+'/) || [];
+t('U11 依赖阻塞文案：与队列已空明确区分并指出前置条目（BUG-20260906-005；文案规则归 dispatch action）', () => {
+  // View–Action 迁移（REQ-20261007-001 续）：cxWaitingText / cxDepBlockedText 与等待词表移入 actions/dispatch.mjs
+  assert.match(dispatchActions, /'deps-blocked'/, 'cxWaitingText 应处理 deps-blocked 等待类型');
+  assert.match(dispatchActions, /依赖阻塞：/, '应显示依赖阻塞原因');
+  assert.match(dispatchActions, /前置未完成/, '应指出需完成的前置条目');
+  assert.match(dispatchActions, /这与队列已空不同/, '必须与空队列文案明确区分');
+  const emptyLabel = dispatchActions.match(/empty: '[^']+'/) || [];
   assert.ok(!/依赖/.test(emptyLabel[0] || ''), '空队列文案不得混入依赖语义');
 });
 
@@ -163,8 +168,8 @@ t('U12 恢复本项请求必须绑定当前详情 runId（BUG-20260906-008）', 
   assert.match(js, /id="cxResumeItem"/, '应有恢复本项按钮');
   assert.match(
     js,
-    /codex\/resume-item'[\s\S]{0,400}?body: JSON\.stringify\(\{ runId: state\.codex\.detail\.runId \}\)/,
-    '恢复请求体必须携带当前查看的 runId',
+    /resumeDispatchItem\(\{ state \}, state\.codex\.detail\.runId\)/,
+    '恢复请求必须绑定当前查看的 runId（dispatch action 传参）',
   );
   const empty = js.match(/codex\/resume-item'[\s\S]{0,300}?body: '\{\}'/);
   assert.equal(empty, null, '不得再发送空请求体（服务端会拒绝，旧行为会恢复成别的执行）');

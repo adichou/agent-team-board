@@ -14,6 +14,15 @@ export const LANES = ['submitted', 'accepted', 'planned', 'developing', 'confirm
 export const LANE_LABEL = {
   submitted: '待接受', accepted: '已接受', planned: '已计划', developing: '开发中', confirming: '待测试', done: '已完成',
 };
+// 档位悬停提示文案（列表行 chip / picked 行 title 与详情抽屉状态字段共用）
+export const LANE_HINT = {
+  submitted: '新条目，等待人工接受',
+  accepted: '已接受，可在详情页「移入计划」排入开发计划',
+  planned: '已排入开发计划，开发启动后最旧优先处理',
+  developing: 'Agent 开发中（未上报）',
+  confirming: 'Agent 已上报完成，等待人工测试',
+  done: '已人工确认完成',
+};
 export const REQ_FILTERS = LANES.map((lane) => ({ key: lane, label: LANE_LABEL[lane] }));
 export function laneOf(it) {
   if (it.status === 'in-progress') return it.agentCompletedAt ? 'confirming' : 'developing';
@@ -38,9 +47,20 @@ export function laneCounts(components, items) {
 
 // 切换筛选档：非法档位拒绝（返回 null），合法则写入状态并回传档位。
 export function setReqFilter(components, lane) {
-  if (!REQ_FILTERS.some(({ key }) => key === lane)) return null;
+  if (!reqFilterValid(lane)) return null;
   components.state.reqFilter = lane;
   return lane;
+}
+
+// 档位合法性（REQ-20260910-001 快照恢复等场景共用）：是否为 REQ_FILTERS 已定义档位。
+export function reqFilterValid(key) {
+  return REQ_FILTERS.some(({ key: k }) => k === key);
+}
+
+// 快照搜索词恢复判定（REQ-20260910-001）：仅非空字符串有效，返回生效词或空串——
+// View 据此回填输入框并标记需重发模块搜索（请求在 setView 之后由 boot 统一解释）。
+export function snapshotSearchQ(snap) {
+  return typeof snap?.searchQ === 'string' && snap.searchQ ? snap.searchQ : '';
 }
 
 // ---------- 列表排序（REQ-20260908-002） ----------
@@ -127,4 +147,94 @@ export async function fetchBoard(components) {
     markConnection(components.pollState, false);
     return { offline: true };
   }
+}
+
+// ---------- 看板纯规则：新条目基线登记（REQ-20260906-016 / REQ-20260908-017） ----------
+
+// 基线登记规则：首轮播种（已有条目不算新建）、之后只增不删；仅登记不导航——何时点开
+// 详情由人决定。fetchBoard 的 onNewItem 挂点经 View 注入本规则（View 留薄壳回调）。
+export function registerItemBaseline(components, board) {
+  const items = board?.items || [];
+  if (!components.state.knownIds) {
+    components.state.knownIds = new Set(items.map((it) => it.id));
+    return;
+  }
+  for (const it of items) components.state.knownIds.add(it.id);
+}
+
+// ---------- 看板浏览状态快照协议（REQ-20260910-001：Cmd+R 刷新回到刷新前界面） ----------
+
+// 通道选型见条目 design.md：sessionStorage 会话级（刷新恢复、新开窗口回默认），
+// 键按项目根绝对路径隔离（switchProject 按项目重置的既有先例），URL ?project=/?view=
+// 深链优先于快照（REQ-20260907-004 深链能力不回归）。
+
+export const VIEW_SNAPSHOT_VERSION = 1;
+
+// 快照键：按项目根绝对路径隔离
+export function viewSnapshotStorageKey(project) {
+  return `atb.viewstate:${project}`;
+}
+
+// 读取 + 版本校验 + 容错：存储不可用 / JSON 损坏 / 版本不符均按无快照处理，不阻塞 boot
+export function readViewSnapshot(project) {
+  if (!project) return null;
+  try {
+    const raw = sessionStorage.getItem(viewSnapshotStorageKey(project));
+    if (!raw) return null;
+    const snap = JSON.parse(raw);
+    if (!snap || snap.v !== VIEW_SNAPSHOT_VERSION) return null; // 版本不符：视为无快照
+    return snap;
+  } catch {
+    return null; // 存储不可用 / JSON 损坏：按无快照处理，不阻塞 boot
+  }
+}
+
+// 写入 + 容错：存储不可用（隐私模式等）放弃记忆，不影响功能
+export function writeViewSnapshot(project, snap) {
+  try {
+    sessionStorage.setItem(viewSnapshotStorageKey(project), JSON.stringify(snap));
+  } catch { /* 存储不可用（隐私模式等）：放弃记忆，不影响功能 */ }
+}
+
+// 快照落盘（单一写者）：各交互挂点（切模块/筛选/抽屉/页签/搜索/任务页签/目录/文件/讨论事件）
+// 经 View 即时调用；项目切换收口（switchProject）亦经此以重置后的默认态覆盖新项目快照。
+// 讨论模块状态经 atb:oncall-state 事件驱动（oncall.js 内部 state 不外露，同 atb:open-req 先例）。
+export function saveViewSnapshot(components) {
+  const snap = buildViewSnapshot(components);
+  if (snap) writeViewSnapshot(components.state.project, snap);
+}
+
+// 快照载荷 schema：哪些浏览态进快照（README 边界：表单草稿、勾选集合、toast、列表滚动位置、
+// 深浅色不进快照）。各交互挂点（切模块/筛选/抽屉/页签/搜索/任务页签/目录/文件/讨论事件）
+// 经 app.js saveViewSnapshot 即时采集落盘。
+export function buildViewSnapshot(components) {
+  const { state } = components;
+  if (!state.project) return null;
+  return {
+    v: VIEW_SNAPSHOT_VERSION,
+    view: state.view,
+    reqFilter: state.reqFilter,
+    searchQ: state.search.q || '',
+    drawer: state.drawer.id ? { id: state.drawer.id, tab: state.drawer.tab } : null,
+    batchMode: state.batch.mode,
+    batchPane: state.batch.pane,
+    refinePane: state.refine.pane,
+    // REQ-20260910-003：全局总览筛选档（状态 / 类型）随快照恢复
+    // BUG-20260910-004：面板内独立搜索词一并入快照（面板为临时层，刷新后不自动打开，重开恢复词与档位）
+    globalStatus: state.global.statusFilter,
+    globalKind: state.global.kindFilter,
+    globalQ: state.global.q || '',
+    oncall: window.ATBOncall?.snapshot?.() || null,
+    // REQ-20260910-019：营销模块浏览态（页签 / 选中版本；表单草稿与未保存内容不进快照）
+    marketing: window.ATBMarketing?.snapshot?.() || null,
+    // REQ-20260910-029：发布模块浏览态（选中运行 / 页签 / 筛选）
+    release: window.ATBRelease?.snapshot?.() || null,
+    // REQ-20260913-001：构建模块浏览态（子页签 / 选中版本 / 当前分支）
+    build: window.ATBBuild?.snapshot?.() || null,
+    files: state.banner.layers.length ? {
+      layers: state.banner.layers,
+      activeFile: state.banner.activeFile,
+      mdSource: !!state.banner.mdSource,
+    } : null,
+  };
 }

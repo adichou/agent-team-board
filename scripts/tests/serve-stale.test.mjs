@@ -150,12 +150,12 @@ t('T3 服务不旧时 atb serve 照常复用、不误杀', async () => {
   }
 });
 
-// T4 前端 api() 对「未知接口」错误附加重启指引（版本漂移时用户得到可操作提示）
+// T4 前端 API 通道（actions/http.mjs）对「未知接口」错误附加重启指引（版本漂移时用户得到可操作提示）
 t('T4 前端对未知接口错误给出重启指引', async () => {
   const src = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
-  const apiFn = src.slice(src.indexOf('async function api('), src.indexOf('async function api(') + 900);
-  assert.match(apiFn, /未知接口/, 'api() 应识别「未知接口」错误');
-  assert.match(apiFn, /atb serve|重启/, '应指引重启看板服务');
+  const httpSrc = fs.readFileSync(new URL('../web/actions/http.mjs', import.meta.url), 'utf8');
+  assert.match(httpSrc, /未知接口/, 'API 通道应识别「未知接口」错误（http.mjs apiError）');
+  assert.match(httpSrc, /atb serve/, '应指引重启看板服务');
 });
 
 // T5 老形态服务（health 无 startedAt/pid，即用户现场）：serve 借助 lsof 定位并替换

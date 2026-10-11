@@ -416,7 +416,7 @@ const ATBOncall = (() => {
   // REQ-20260910-028：讨论背景（question.md）里的相对截图引用（attachments/<文件名>，创建讨论时
   // 随背景一次性写入）在看板内解析。看板是 SPA（页面路径恒为 /），相对图片不接管会按页面 URL
   // 解析到站点根而必然 404。只接管「attachments/ 单文件名」形态（./ 前缀与裸相对均可），改写到
-  // 讨论附件端点 /api/discussion/:id/attachment/:name（口径对齐 app.js linkupDocImages 条目文档图片
+  // 讨论附件端点 /api/discussion/:id/attachment/:name（口径对齐 items action linkupDocImages 条目文档图片
   // 先例）；http(s)/data: 等协议绝对地址、根相对路径、子目录形态保持原有行为不动（旧单轮次附件
   // 本就走绝对端点地址，不受影响）。点击放大复用 #oncallLightbox；加载失败就地替换为占位说明，
   // 不渲染空白破图。旧讨论（背景无引用行）无相对图可接管，展示不变。

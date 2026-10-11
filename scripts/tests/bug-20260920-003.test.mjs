@@ -100,7 +100,7 @@ function setup() {
     const body = await ctx.api(url, opts);
     return { ok: true, status: 200, statusText: '', json: async () => body };
   };
-  installViewActions(ctx, ['confirms']);
+  installViewActions(ctx, ['confirms', 'tasks']);
   const start = appSource.indexOf(FRAG_START);
   const end = appSource.indexOf(FRAG_END);
   assert.ok(start > 0 && end > start, 'app.js 应包含确认继续 + 续跑提示词片段');

@@ -262,7 +262,7 @@ t('P13 静态契约：入口按钮 / 弹窗骨架 / 确认文案 / 提交前校�
   // 导入：未初始化目录由服务端反馈（requireInitialized）
   assert.match(actionsJs, /requireInitialized: true/, '导入应校验已有看板数据（action 层）');
   // 无项目空态：清记忆与 URL、渲染引导（清空落位编排委托 action.resetToNoProject）
-  assert.match(js, /projectActions\(\)/, '项目管理业务应委托 project action（清空落位在 action 内）');
+  assert.match(js, /window\.ATBActions\.project/, '项目管理业务应委托 project action（清空落位在 action 内）');
   assert.match(js, /localStorage\.removeItem\('atb\.project'\)/, '应清除记忆的当前项目');
   assert.match(js, /noProject/, '前端应识别 noProject 载荷');
   // 列表行布局：路径可换行不截断

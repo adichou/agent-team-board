@@ -7,6 +7,7 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { installViewActions } from './view-board-actions.mjs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
@@ -184,8 +185,9 @@ t('M1b 运行详情既有动作入口整体移除（预检 / 重新冻结 / 预�
 });
 
 t('M1c release.js 摘要按状态标签显示（targets.webapp.status），字段缺失显示「未提供」', () => {
-  assert.match(releaseJs, /TARGET_STATUS_LABEL\[r\.targets\?\.webapp\?\.status\] \|\| '未提供'/, 'Web App 摘要按状态标签渲染');
-  assert.match(releaseJs, /TARGET_STATUS_LABEL\[r\.targets\?\.site\?\.status\] \|\| '未提供'/, '官网摘要按状态标签渲染');
+  // 词表已收归发布域 action：取用形态为 rel().RELEASE_TARGET_STATUS_LABEL[…]
+  assert.match(releaseJs, /RELEASE_TARGET_STATUS_LABEL\[r\.targets\?\.webapp\?\.status\] \|\| '未提供'/, 'Web App 摘要按状态标签渲染');
+  assert.match(releaseJs, /RELEASE_TARGET_STATUS_LABEL\[r\.targets\?\.site\?\.status\] \|\| '未提供'/, '官网摘要按状态标签渲染');
   assert.ok(!releaseJs.includes('TARGET_STATUS_LABEL[r.targets?.webapp] ||'), '不再把对象整体作回退拼接');
   assert.ok(!releaseJs.includes('TARGET_STATUS_LABEL[r.targets?.site] ||'), '不再把对象整体作回退拼接');
 });

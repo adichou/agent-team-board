@@ -173,7 +173,8 @@ t('U1 retryRunFromRecord 终态分支：blocked 记录先走续接接口，成�
   assert.ok(f, '应存在 retryRunFromRecord');
   const body = f[0];
   assert.match(body, /rec\.result === 'blocked'/, '终态分支须先识别 blocked 记录');
-  assert.match(body, /\/api\/batch\/continue/, '应调用续接接口');
+  const tasksActions = fs.readFileSync(new URL('../web/actions/tasks.mjs', import.meta.url), 'utf8');
+  assert.match(tasksActions, /\/api\/batch\/continue/, '应调用续接接口（tasks action）');
   assert.match(body, /state\.batchContinue/, '成功后保存续接提示词状态');
   assert.match(body, /copyDispatchText\(c\.prompt\)/, '自动复制续接提示词');
   assert.match(body, /!copied/, '复制失败不得宣称已复制');
@@ -185,7 +186,8 @@ t('U2 前端回退口径：fallback=none 直接给指引；fallback=rebuild 落�
   assert.match(body, /fallback === 'none'/, '在途等场景直接 toast 指引');
   assert.match(body, /fallback === 'rebuild'/, '条件不符回退重建路径');
   assert.match(body, /createBatchAndCopy\(\{ ids: \[rec\.itemId\] \}\)/, '原重建调用保留');
-  assert.match(body, /\/api\/refine\/create/, 'refine 终态分支维持原路径');
+  const tasksActionsU2 = fs.readFileSync(new URL('../web/actions/tasks.mjs', import.meta.url), 'utf8');
+  assert.match(tasksActionsU2, /\/api\/refine\/create/, 'refine 终态分支维持原路径（tasks action）');
 });
 
 t('U3 续接提示词面板：记录分区表格下方常驻展示，支持重新复制', () => {

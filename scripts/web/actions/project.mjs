@@ -8,6 +8,7 @@
 //   初始化/导入后落位新项目。action 感知并修改组件状态、经自身通道调用 API，不组装 DOM
 //   结构（布局与 DOM 映射归 View），浏览器副作用（localStorage / URL / 渲染）一律经回调。
 import { fetchApi, fetchApiResponse } from './http.mjs';
+import { saveViewSnapshot } from './board.mjs';
 
 const call = (components, pathname, opts = {}) =>
   fetchApiResponse(pathname, opts, components.state.project);
@@ -28,6 +29,59 @@ export const removeProject = (components, payload) => post(components, '/api/pro
 export const removeMissingProjects = (components, payload) => post(components, '/api/project/remove-missing', payload);
 export const migrateBoard = (components, payload) => post(components, '/api/migrate', payload);
 export const initBoard = (components, payload) => post(components, '/api/init', payload);
+
+// ---------- 文件浏览与探测散点通道（View 直调；fetchApi 语义：解析载荷 + 非 2xx 抛错） ----------
+
+// 目录条目列表（目录在前、文件在后，服务端排序）
+export function fetchDirEntries(components, path) {
+  return fetchApi(withQuery('/api/fs', 'path', path), {}, components.state.project);
+}
+
+// 项目文件内容（文本读取）
+export function fetchProjectFile(components, path) {
+  return fetchApi(withQuery('/api/fs/file', 'path', path), {}, components.state.project);
+}
+
+// 工作区工具探测（Zcode / Codex CLI 是否可用）
+export function probeWorkspaceApps(components) {
+  return fetchApi('/api/workspace/apps', {}, components.state.project);
+}
+
+// 看板初始化（当前项目缺 agent-team-board/ 时一键创建）
+export function runBoardInit(components) {
+  return fetchApi('/api/init', { method: 'POST' }, components.state.project);
+}
+
+// 数据布局迁移（旧布局 → data/ 与 runtime/ 分离；不带 project 参数——跨布局操作）
+export function migrateLayout(components, path) {
+  return fetchApi('/api/migrate', { method: 'POST', body: { path } }, null);
+}
+
+// 深链宿主 app 探测收敛（GET /api/workspace/apps，只读存在性检查；REQ-20260910-002 /
+// BUG-20260910-005 补 probing/failed 状态机）：force 防重入（loaded / probing 中 /
+// 失败未 force 均跳过）；失败置 failed 且不置 loaded（保持未知，不当作未安装），重试走
+// force。探测结束（成功/失败）都驱动渲染回调，把「正在检测」刷成链接 / 禁用 / 失败重试态；
+// 探测通道故障不得砍掉功能入口，且探测不阻断页签与提示词复制（异步 fire-and-forget）。
+// components 契约：state.workspaceApps（zcode / codex / loaded / probing / failed）+
+// renderBatchDrawer?() 渲染回调（刷出头部入口最终态）。
+export async function refreshWorkspaceApps(components, { force = false } = {}) {
+  const w = components.state.workspaceApps;
+  if (w.loaded || w.probing || (w.failed && !force)) return { skipped: true };
+  w.probing = true;
+  w.failed = false;
+  try {
+    const r = await probeWorkspaceApps(components);
+    w.zcode = !!r.zcode;
+    w.codex = !!r.codex;
+    w.loaded = true;
+  } catch {
+    w.failed = true; // 保持未知：不置 loaded、不当作未安装；下次绑定不自动重试（手动「重新检测」）
+  } finally {
+    w.probing = false;
+    components.renderBatchDrawer?.();
+  }
+  return { done: true, failed: w.failed };
+}
 
 // ---------- 业务 action（components 契约） ----------
 
@@ -99,7 +153,7 @@ async function resetToNoProject(components) {
 //   resetModulesForProject(p)        跨模块钩子聚合（oncall 关抽屉 / 营销、发布重置 / 命令、讨论按需重载）
 //   renderProjectSel()               项目选择器重绘（随注册表重拉）
 //   poll()                           主轮询（新项目首轮数据）
-//   saveViewSnapshot()               重置后的默认态覆盖新项目快照
+//   （切换收口直接调 board action saveViewSnapshot：重置后的默认态覆盖新项目快照）
 // 返回 { switched: true } | { skipped: true }（空目标或与当前项目同名）。
 export async function switchProject(components, next) {
   const { state } = components;
@@ -135,7 +189,7 @@ export async function switchProject(components, next) {
   await refreshProjectRegistry(components);
   await components.resetModulesForProject?.(next);
   await components.poll?.();
-  components.saveViewSnapshot?.();
+  saveViewSnapshot(components); // 切换收口：重置后的默认态覆盖新项目快照
   return { switched: true };
 }
 

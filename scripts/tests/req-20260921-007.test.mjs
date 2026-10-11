@@ -75,8 +75,10 @@ t('L3-1 回归：文档编写步无「AI 写作」；任务模块 AI 总结页�
   assert.ok(build.includes('data-pf-summary'), '「AI 总结」启动按钮仍在（008 三阶段视图）');
   const app = readWeb('app.js');
   assert.ok(app.includes('data-bmode="summary"'), '任务模块 AI 总结一级页签（008）');
-  assert.match(app, /GLOBAL_KIND_LABEL\s*=\s*\{[^}]*summary:\s*'AI 总结'/, '全局类型标签 summary（008）');
-  assert.match(app, /\['sum-', 'summary'\]/, 'sum- 前缀兜底（008）');
+  // GLOBAL_KIND 词表已收归任务域 action（app.js 仅存薄壳）
+  const tasks = readWeb('actions/tasks.mjs');
+  assert.match(tasks, /GLOBAL_KIND_LABEL\s*=\s*\{[^}]*summary:\s*'AI 总结'/, '全局类型标签 summary（008）');
+  assert.match(tasks, /\['sum-', 'summary'\]/, 'sum- 前缀兜底（008）');
 });
 
 /* ---------- 执行 ---------- */

@@ -1,18 +1,20 @@
 #!/usr/bin/env node
+// 【迁移】自 scripts/tests/file-splitter.test.mjs 整体收编（纯模块直测归 action 用例目录；runCases 契约）。
 // REQ-20260906-004 File Board 分隔条拖拽调宽并记忆 —— 纯函数单测 + 静态契约（零依赖 node:assert），
-// 单测风格参照 view-tabs-style.test.mjs（压平 CSS 正则断言），纯函数经 CommonJS 通道 require('../web/splitter.js')。
+// 单测风格参照 view-tabs-style.test.mjs（压平 CSS 正则断言），纯函数经 CommonJS 通道 require('../../web/splitter.js')。
 // 用法：node scripts/tests/file-splitter.test.mjs
 // 对应 test-cases.md 的 S1–S4；M1 为浏览器人工核验。
 // REQ-20260906-007（目录树改横幅呈现）：分隔条随树退役。splitter.js 模块与其纯函数保留
 // （S1–S4 继续有效），S5–S7 原接线契约改写为退役守卫：不再被 index.html/app.js/style.css 引用。
 
 import assert from 'node:assert/strict';
+import { runCases } from './utils.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
+const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'web');
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
 const js = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
@@ -155,15 +157,5 @@ t('S7 退役守卫（REQ-20260906-007）：app.js 不再接线分隔条与树宽
   assert.doesNotMatch(js, /reclampTreeWidth/, '不应再有树宽重夹取');
 });
 
-let failed = 0;
-for (const [name, fn] of cases) {
-  try {
-    fn();
-    console.log(`✓ ${name}`);
-  } catch (e) {
-    failed++;
-    console.error(`✗ ${name}\n    ${String(e.message).split('\n')[0]}`);
-  }
-}
-console.log(failed ? `\n${failed} 个用例未通过` : '\n全部通过');
-process.exit(failed ? 1 : 0);
+// 适配 web-actions 聚合契约：runCases 吃异步函数数组，[name, fn] 元组在此解包并保留用例名
+await runCases(cases.map(([name, fn]) => { const wrapped = async () => { await fn(); console.log(`✓ ${name}`); }; Object.defineProperty(wrapped, 'name', { value: name }); return wrapped; }));

@@ -285,4 +285,78 @@ async function drawerLoadAndDelete() {
   }
 }
 
-await runCases([submitNewItemFlows, transitionAndUndoMap, batchTransitions, drawerLoadAndDelete]);
+/**
+ * 场景：批量域边界路径（自 plan-batch-move / selection-lane-scope View 用例移植）。
+ * 输入：已接受单若干；分别以「无可移入条目」「并发第二次调用（pending 防重入）」
+ *   「服务端拒绝（非法边）」三种边界驱动批量域。
+ * 预期：
+ *   - 无资格候选 → 静默过滤后空选，emptyNotice toast（没有可移入计划的已接受条目），零请求
+ *   - pending 期间第二次调用直接返回（不发请求、不重置计数），首条完成后才可再次发起
+ *   - 单条被服务端状态机拒绝 → 进 failures（含服务端 error 文案）、失败单保留勾选、
+ *     成功单移出勾选，完成消息分列成功 / 失败计数
+ * 单号：REQ-20260908-018 / REQ-20260910-011 / REQ-20260908-027（移植自 View 用例 U5/U6/U7、S5 口径）
+ */
+async function batchEdgePaths() {
+  const environment = await bootBoardActionEnvironment();
+  try {
+    const items = environment.exports.items;
+    const state = {
+      project: PROJECT_ROOT, drawer: {},
+      acceptance: { selected: new Set(), pending: false, message: '', failures: [] },
+      plan: { selected: new Set(), pending: false, message: '', failures: [] },
+      impl: { selected: new Set(), pending: false, message: '', failures: [] },
+      reject: { selected: new Set(), pending: false, message: '', failures: [] },
+    };
+    const toasts = [];
+    const calls = { syncAcceptance: 0, syncPlan: 0, poll: 0 };
+    const components = batchTestComponents(items, environment.exports.board, state, toasts, calls);
+    const mk = (title) => items.submitNewItem(components, { type: 'req', title, description: '', attachments: [] });
+    const a = await mk('边界样本一');
+    const b = await mk('边界样本二');
+    await items.postTransition(components, a.item.id, 'accepted');
+    await items.postTransition(components, b.item.id, 'accepted');
+    await components.refresh();
+    const statusPosts = () => environment.http.requests.filter(
+      (r) => r.method === 'POST' && /\/api\/item\/[^/]+\/status/.test(r.path)).length;
+
+    // 无资格：候选全部被资格过滤 → emptyNotice 文案、零请求
+    const beforeEmpty = statusPosts();
+    await items.moveToPlanItems(components, []);
+    assert.equal(statusPosts() - beforeEmpty, 0, '空候选不得发起流转');
+    assert.ok(
+      toasts.some((t) => /没有可移入计划的已接受条目/.test(t.msg) && t.isErr),
+      '无资格应给出 emptyNotice 错误提示（plan 域口径）',
+    );
+
+    // pending 防重入：首条在途时第二次调用直接返回，不追加请求
+    state.acceptance.selected = new Set([a.item.id, b.item.id]);
+    await items.acceptItems(components, [a.item.id]); // 建立已接受档两单
+    await components.refresh();
+    state.plan.selected = new Set([a.item.id, b.item.id]);
+    const beforePending = statusPosts();
+    const first = items.moveToPlanItems(components, [a.item.id, b.item.id]);
+    const second = items.moveToPlanItems(components, [a.item.id]);
+    assert.equal(await second, undefined, 'pending 期间第二次调用应直接返回');
+    await first;
+    assert.equal(statusPosts() - beforePending, 2, '防重入不吞首条请求（两单各一次）');
+
+    // 失败路径：候选快照过期（快照仍 submitted，服务端已 accepted）→ 服务端状态机拒绝进失败清单
+    const c = await mk('失败路径样本');
+    await components.refresh(); // 快照纳入 c（submitted）；随后服务端单方面流转，快照保持过期
+    await items.postTransition(components, c.item.id, 'accepted'); // 服务端已流转，快照不刷新
+    state.acceptance.selected = new Set([c.item.id]);
+    const beforeFail = statusPosts();
+    await items.acceptItems(components, [c.item.id]); // submitted → accepted 在服务端已是同态，拒绝
+    assert.equal(statusPosts() - beforeFail, 1, '失败路径应实际尝试流转');
+    assert.equal(state.acceptance.failures.length, 1, '被拒单应进失败清单');
+    assert.equal(state.acceptance.failures[0].id, c.item.id, '失败清单应含被拒单号');
+    assert.ok(String(state.acceptance.failures[0].error).length > 0, '失败清单应携带服务端 error 文案');
+    assert.equal(state.acceptance.selected.has(c.item.id), true, '失败单保留勾选便于重试');
+    assert.match(state.acceptance.message, /失败 1 条/, '完成消息应分列失败计数');
+    console.log('✓ 批量域边界：空候选 emptyNotice、pending 防重入、失败清单与勾选保留');
+  } finally {
+    await environment.dispose();
+  }
+}
+
+await runCases([submitNewItemFlows, transitionAndUndoMap, batchTransitions, drawerLoadAndDelete, batchEdgePaths]);

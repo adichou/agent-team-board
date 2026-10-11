@@ -60,6 +60,8 @@ function runCardFragment(card) {
   const context = vm.createContext({
     esc, fmtElapsed: () => '1 分', fmtTime: () => '12:00', shortOwner: (s) => String(s || ''),
     state: { confirms: { busyId: null } },
+    // confirmScopeText 已收归确认域 action（片段内是薄壳）：给最小桥桩供薄壳委托
+    window: { ATBActions: { confirms: { confirmScopeText: (c) => `待提交：${c.pendingCount} 个路径` } } },
   });
   const start = appSource.indexOf('function confirmKindChip(');
   const end = appSource.indexOf('function renderConfirmArea(');

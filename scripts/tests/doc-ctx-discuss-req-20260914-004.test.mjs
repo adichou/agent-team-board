@@ -12,11 +12,21 @@ import vm from 'node:vm';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const ITEMS_ACTIONS = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'items.mjs'), 'utf8');
 
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
 
+// docRefPath / buildDocRef 已收归 items action（app.js 仅存同名薄壳）：行为断言取 action 真实现；
+// T6/T8 的「app.js 单点调用 / 薄壳无后端调用」结构断言仍取 app.js。
+const MIGRATED_TO_ITEMS = new Set(['docRefPath', 'buildDocRef']);
+
 function fnSrc(name) {
+  if (MIGRATED_TO_ITEMS.has(name)) {
+    const m = ITEMS_ACTIONS.match(new RegExp(`^export function ${name}\\([\\s\\S]*?^\\}`, 'm'));
+    assert.ok(m, `items action 应存在 ${name}`);
+    return m[0].replace(/^export\s+/, '');
+  }
   const m = js.match(new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^\\}`, 'm'));
   assert.ok(m, `应存在 ${name} 函数`);
   return m[0];
@@ -108,7 +118,8 @@ t('T5 整体为单次复制纯文本：无 Markdown 渲染符号混入；条目�
 // ---------- T6 唯一组装点：三份页签与 Bug 抽屉同口径 ----------
 
 t('T6 buildDocRef 为唯一组装点且不按文档名分支（README/design/test-cases 与 Bug 抽屉同口径）', () => {
-  assert.equal((js.match(/buildDocRef/g) || []).length, 2, 'buildDocRef 应仅有定义 + onDocCtxMenu 单点调用两处');
+  // 本体收归 items action 后 app.js 共三处：薄壳定义 + 薄壳内委托 + onDocCtxMenu 单点调用
+  assert.equal((js.match(/buildDocRef/g) || []).length, 3, 'buildDocRef 应仅有薄壳定义 + 委托 + onDocCtxMenu 单点调用三处');
   assert.match(js, /text: buildDocRef\(\{ id: state\.drawer\.id, name, path/, 'onDocCtxMenu 仍单点调用 buildDocRef');
   const b = fnSrc('buildDocRef');
   assert.doesNotMatch(b, /name === ['"]/, '组装不得按文档名分支（同口径全部生效）');

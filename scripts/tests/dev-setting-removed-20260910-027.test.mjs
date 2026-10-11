@@ -179,7 +179,9 @@ t('D4 前端：三启动区无开发人员输入框与初值函数；无 atb.bat
 });
 
 t('D5 前端展示/搜索：无「开发人员」片段；globalTaskMatches 与排队批次过滤字段无 developer', () => {
-  const m = source.app.match(/function globalTaskMatches\(task, projRow, q\)[\s\S]*?\n\}/);
+  // 过滤口径已收归任务域 action（app.js 仅存薄壳）
+  const tasksSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'tasks.mjs'), 'utf8');
+  const m = tasksSrc.match(/export function globalTaskMatches\(task, projRow, q\)[\s\S]*?\n\}/);
   assert.ok(m, '应存在 globalTaskMatches');
   assert.doesNotMatch(m[0], /developer/, '全局搜索过滤字段不应含 developer');
   // REQ-20260913-003：排队批次过滤已随批次排队概念移除（不得残留，也不含 developer）

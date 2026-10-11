@@ -28,16 +28,22 @@ const appJs = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'),
 // ---------- 从 app.js 提取纯函数 / 常量（前端无 DOM 测试基建，行为用例经提取求值覆盖） ----------
 
 // 括号配对截取（函数体 / 常量字面量均按深度配对，字符串内不含未配对括号字符）
+// GLOBAL_KIND 词表家族与 globalTaskKind / globalCountsParts 已收归任务域 action（tasks.mjs，
+// 剥 export 前缀后同形态提取）；其余仍取 app.js。
+const tasksJs = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'tasks.mjs'), 'utf8')
+  .replace(/^export\s+/gm, '');
+
 function extractBlock(startMarker, open, close) {
-  const start = appJs.indexOf(startMarker);
-  assert.ok(start >= 0, `app.js 应包含 ${startMarker.trim()}`);
-  let i = appJs.indexOf(open, start);
+  const src = tasksJs.includes(startMarker) ? tasksJs : appJs;
+  const start = src.indexOf(startMarker);
+  assert.ok(start >= 0, `应有 ${startMarker.trim()}（tasks.mjs / app.js）`);
+  let i = src.indexOf(open, start);
   let depth = 0;
-  for (; i < appJs.length; i++) {
-    if (appJs[i] === open) depth++;
-    else if (appJs[i] === close) {
+  for (; i < src.length; i++) {
+    if (src[i] === open) depth++;
+    else if (src[i] === close) {
       depth--;
-      if (depth === 0) return appJs.slice(start, i + 1);
+      if (depth === 0) return src.slice(start, i + 1);
     }
   }
   assert.fail(`无法截取 ${startMarker.trim()}：括号未配对`);
@@ -45,9 +51,10 @@ function extractBlock(startMarker, open, close) {
 
 const extractFn = (name) => extractBlock(`function ${name}(`, '{', '}');
 const extractConst = (name) => {
-  const m = appJs.match(new RegExp(`const ${name} = `));
-  assert.ok(m, `app.js 应定义常量 ${name}`);
-  const rest = appJs.slice(m.index);
+  const src = tasksJs.includes(`const ${name} = `) ? tasksJs : appJs;
+  const m = src.match(new RegExp(`const ${name} = `));
+  assert.ok(m, `应定义常量 ${name}（tasks.mjs / app.js）`);
+  const rest = src.slice(m.index);
   const openCh = rest[rest.search(/[[{]/)];
   return extractBlock(`const ${name} = `, openCh, openCh === '[' ? ']' : '}') + ';';
 };

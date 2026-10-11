@@ -68,7 +68,8 @@ function setupClick({
     $: (s) => (s === '#batchDrawer' ? drawer : null),
     state: sandboxState,
     location,
-    api: async (...a) => { calls.api++; events.push('api'); return apiImpl(...a); },
+    // 开发口径提示词取材走 tasks action（fetchDevelopPrompt）→ fetch 桩计数并回 apiImpl 载荷
+    fetch: async (url, opts) => { calls.api++; events.push('api'); const body = await apiImpl(String(url), opts); return { ok: true, json: async () => body }; },
     copyDispatchText: async (text) => { calls.copy++; calls.copyTexts.push(text); events.push('copy'); return copyImpl(text); },
     toast: (msg, isErr) => { sandbox.__toast = msg; sandbox.__err = isErr; },
     saveViewSnapshot: () => {}, activateTaskPane: () => {},
@@ -80,8 +81,9 @@ function setupClick({
     toggleRefinePause: async () => {}, abortRefineTask: async () => {}, abortDevTask: async () => {},
     bindCommitWidgets: () => {}, openDrawer: () => {},
   };
+  sandbox.window = sandbox;
   vm.createContext(sandbox);
-  if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 action
   vm.runInContext(`let sessionEntryBusy = false;\n${copySrc}\n${bindSrc}\nbindBatchDrawer();`, sandbox);
   const tick = () => new Promise((r) => setTimeout(r, 0));
   const flush = async () => { for (let i = 0; i < 8; i++) await tick(); };
@@ -131,7 +133,7 @@ t('C3 成功-开发：取材 GET /api/batch/prompt（同「重新复制」口径
   const h = setupClick({ mode: 'develop', apiImpl: async (p) => { asked = p; return { prompt: '开发面板主调度提示词' }; } });
   const r = await h.click('zcode');
   assert.equal(h.calls.api, 1, '开发面板应请求一次提示词接口');
-  assert.equal(asked, '/api/batch/prompt', '取材走 GET /api/batch/prompt（不新建批次）');
+  assert.ok(String(asked).startsWith('/api/batch/prompt'), '取材走 GET /api/batch/prompt（不新建批次；URL 附带 project 公共参数）');
   assert.deepEqual(h.calls.copyTexts, ['开发面板主调度提示词'], '复制接口返回的提示词');
   assert.match(r.toast, /已复制提示词并请求打开 Zcode 工作区/);
   // 存量 codex 深链面板（待确认项定案：同批量开发口径）→ 同样走 GET

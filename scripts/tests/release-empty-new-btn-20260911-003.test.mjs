@@ -17,6 +17,7 @@
 //   T5 条目目录 ui-demo.html 离线自包含且提供缺陷/修复对比与状态切换
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { installViewActions } from './view-board-actions.mjs';
 import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -94,6 +95,7 @@ function setup({ state } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox); // 桥注入：词表薄壳委托 release 域
   vm.runInContext(relSrc, sandbox, { filename: 'release.js' });
   return { view, calls, ATBRelease: sandbox.ATBRelease };
 }

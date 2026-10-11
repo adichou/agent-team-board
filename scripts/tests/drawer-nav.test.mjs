@@ -11,10 +11,18 @@ import { fileURLToPath } from 'node:url';
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const web = path.join(pluginRoot, 'scripts', 'web');
 const js = fs.readFileSync(path.join(web, 'app.js'), 'utf8');
+// scopeIdsFor / drawerNeighbors 本体已收归 items action（app.js 仅存薄壳）：口径断言取 action 真实现
+const itemsActions = fs.readFileSync(path.join(web, 'actions', 'items.mjs'), 'utf8');
 const css = fs.readFileSync(path.join(web, 'style.css'), 'utf8');
 
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
+
+function fnSrc(name) {
+  const m = itemsActions.match(new RegExp(`^export function ${name}\\([\\s\\S]*?^\\}`, 'm'));
+  assert.ok(m, `items action 应存在 ${name}`);
+  return m[0].replace(/^export\s+/, '');
+}
 
 t('D1 导航两翼化：按钮在底部 .drawer-actions 两侧，与操作按钮行对齐；说明文字独立成行不受影响（2026-09-01 三次修订）', () => {
   assert.match(js, /drawer-nav-btn/, '应存在导航按钮样式类');
@@ -35,20 +43,19 @@ t('D1 导航两翼化：按钮在底部 .drawer-actions 两侧，与操作按钮
 });
 
 t('D2 切换复用 openDrawer 且重置文档页签；同状态遍历范围在打开时冻结（2026-09-05 五次修订，BUG-20260903-001）', () => {
-  const scopeFn = js.match(/function scopeIdsFor[\s\S]{0,400}/);
-  assert.ok(scopeFn, '应存在导航范围快照函数 scopeIdsFor');
-  assert.match(scopeFn[0], /filter\(/, '应按条件过滤条目列表');
-  assert.match(scopeFn[0], /\.status === me\.status/, '范围应为打开时刻的同状态条目');
+  const scopeFn = fnSrc('scopeIdsFor');
+  assert.match(scopeFn, /filter\(/, '应按条件过滤条目列表');
+  assert.match(scopeFn, /\.status === me\.status/, '范围应为打开时刻的同状态条目');
+  assert.match(js, /scopeIdsFor\(/, 'View 应保留薄壳调用（范围冻结入口）');
   assert.match(js, /openDrawer\(/, '切换应复用 openDrawer');
   // openDrawer 重置 doc（抽屉状态初始化 doc: null），并落盘冻结的导航范围
   assert.match(js, /state\.drawer = \{ id, item: null, doc: null, navIds/, 'openDrawer 应重置 doc 并写入导航范围');
 });
 
 t('B1 范围冻结：drawerNeighbors 优先用打开时快照，状态流转后导航不漂移（BUG-20260903-001）', () => {
-  const navFn = js.match(/function drawerNeighbors[\s\S]{0,800}/);
-  assert.ok(navFn, '应存在 drawerNeighbors 函数');
-  assert.match(navFn[0], /state\.drawer\.navIds/, '应优先使用打开时冻结的导航范围');
-  assert.match(navFn[0], /\.status === me\.status/, '快照缺失时回退实时同状态过滤');
+  const navFn = fnSrc('drawerNeighbors');
+  assert.match(navFn, /state\.drawer\.navIds/, '应优先使用打开时冻结的导航范围');
+  assert.match(navFn, /\.status === me\.status/, '快照缺失时回退实时同状态过滤');
 });
 
 t('B2 导航沿用范围：prev/next 不重算；点卡片/跳转链接才按新条目重算（BUG-20260903-001）', () => {
@@ -58,8 +65,8 @@ t('B2 导航沿用范围：prev/next 不重算；点卡片/跳转链接才按新
 });
 
 t('B3 快照剔除失效条目：被删单号不产生打不开的相邻项（BUG-20260903-001）', () => {
-  const navFn = js.match(/function drawerNeighbors[\s\S]{0,800}/);
-  assert.match(navFn[0], /alive/, '应按存活条目剔除快照失效项');
+  const navFn = fnSrc('drawerNeighbors');
+  assert.match(navFn, /alive/, '应按存活条目剔除快照失效项');
 });
 
 t('D3 键盘 ArrowLeft/Right 切换，输入态与弹窗让位', () => {

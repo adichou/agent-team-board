@@ -115,3 +115,14 @@ export function classifySuspendReason(text) {
     hint: '展开完整原始输出结合现场判断，再选择重新核验 / 确认并继续 / 保持挂起',
   };
 }
+
+// BUG-20260915-003 待提交范围文案（卡片/面板共用）：计数与文件表/最近核验同源；
+// 无法扫描显示「待核对」，不显示误导性 0。纯文案规则，View 留同名薄壳委托。
+export function confirmScopeText(c) {
+  if (c.scopeUnknown || c.pendingCount == null) {
+    return '待提交：待核对（无法扫描工作区，不显示误导性 0）';
+  }
+  const base = `待提交：${c.pendingCount} 个路径`;
+  if (c.attributedCount == null || c.uncertainCount == null) return base;
+  return `${base}（本单可归属 ${c.attributedCount} · 归属待确认 ${c.uncertainCount}）`;
+}

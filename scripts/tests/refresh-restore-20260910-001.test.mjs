@@ -14,6 +14,7 @@ const webRoot = new URL('../web/', import.meta.url);
 const app = fs.readFileSync(new URL('app.js', webRoot), 'utf8');
 const oncallJs = fs.readFileSync(new URL('oncall.js', webRoot), 'utf8');
 const bannerJs = fs.readFileSync(new URL('banner.js', webRoot), 'utf8');
+const boardActions = fs.readFileSync(new URL('actions/board.mjs', webRoot), 'utf8');
 const electronDir = new URL('../../electron/', import.meta.url);
 
 const cases = [];
@@ -254,7 +255,7 @@ t('R4 讨论恢复接缝（REQ-20260909-013：讨论模块暂隐藏——隐藏�
     restoreView: (s) => { restored = s; },
     setQuery() {}, poll: async () => {}, closeDrawer() {}, openItem() {}, reveal: async () => {},
   };
-  await h.run('applyViewSnapshot(readViewSnapshot(state.project))');
+  await h.run('applyViewSnapshot(window.ATBActions.board.readViewSnapshot(state.project))');
   assert.equal(restored, null, '隐藏态不应委托恢复讨论浏览态');
   // 委托接缝保留：恢复 HIDDEN_VIEWS（移除 oncall）后即恢复原行为
   assert.match(app, /window\.ATBOncall\?\.restoreView\?\.\(snap\.oncall\)/, 'restoreView 委托代码保留');
@@ -340,7 +341,7 @@ t('R9 快照写入：模块/筛选/抽屉/页签/搜索/任务页签/目录/文�
   const read = () => JSON.parse(h.sessionStorage.getItem('atb.viewstate:/project/a') || 'null');
   h.run("setView('runs')"); // 讨论 / 文件模块暂隐藏，切模块样本改用任务模块
   assert.equal(read().view, 'runs', '切模块应写入快照');
-  h.run("state.reqFilter = 'done'; renderBoard(); saveViewSnapshot()");
+  h.run("state.reqFilter = 'done'; renderBoard(); window.ATBActions.board.saveViewSnapshot({ state })");
   assert.equal(read().reqFilter, 'done', '筛选档应写入快照');
   await h.run("openDrawer('REQ-20990101-001')");
   assert.deepEqual(read().drawer, { id: 'REQ-20990101-001', tab: 'info' }, '打开抽屉应写入快照');
@@ -388,9 +389,10 @@ t('R11 损坏快照容错：非法 JSON / 未知版本按无快照处理，boot 
 });
 
 t('R12 静态契约：sessionStorage 通道 + boot 恢复时序 + 深链优先 + electron 零改动', () => {
-  assert.match(app, /atb\.viewstate:/, '快照键应含项目路径前缀 atb.viewstate:');
-  assert.match(app, /sessionStorage\.getItem\(viewSnapshotStorageKey\(/, '读取应走 sessionStorage');
-  assert.match(app, /sessionStorage\.setItem\(viewSnapshotStorageKey\(/, '写入应走 sessionStorage');
+  // 快照协议规则已收归 action（board.mjs）：键前缀与读写通道从 action 源断言
+  assert.match(boardActions, /atb\.viewstate:/, '快照键应含项目路径前缀 atb.viewstate:');
+  assert.match(boardActions, /sessionStorage\.getItem\(viewSnapshotStorageKey\(/, '读取应走 sessionStorage');
+  assert.match(boardActions, /sessionStorage\.setItem\(viewSnapshotStorageKey\(/, '写入应走 sessionStorage');
   const bootSeg = app.slice(app.indexOf('async function boot()'), app.indexOf('boot();'));
   assert.ok(bootSeg, '缺少 boot 函数');
   assert.match(bootSeg, /await poll\(\)[\s\S]*?applyViewSnapshot/, '恢复应发生在首轮 poll 之后（数据到位再判定失效回落）');

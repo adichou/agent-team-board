@@ -380,12 +380,13 @@ t('RT-09 前端静态契约：面板/全局视图/条目详情/搜索/i18n 无�
   // 概况与全局视图不得渲染批次号
   assert.ok(!/class="cid">\$\{esc\(b\.batchId\)\}/.test(js), '运行概况不得渲染批次号 chip');
   assert.ok(!/class="cid">\$\{esc\(task\.batchId\)\}/.test(js), '全局任务行不得渲染批次号');
-  // 状态词表不得再有「排队中」
-  const statusFn = js.match(/function batchStatusLabel[\s\S]{0,400}/);
+  // 状态词表与全局汇总已收归任务域 action（app.js 仅存薄壳）
+  const tasksSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'tasks.mjs'), 'utf8');
+  const statusFn = tasksSrc.match(/export function batchStatusLabel[\s\S]{0,400}/);
   assert.ok(statusFn, '应有状态映射');
   assert.ok(!statusFn[0].includes('排队中'), '状态映射不得再有排队中');
   // 全局汇总条不再统计排队中
-  const summaryFn = js.match(/function globalSummaryText[\s\S]{0,400}/);
+  const summaryFn = tasksSrc.match(/export function globalSummaryText[\s\S]{0,400}/);
   assert.ok(summaryFn && !summaryFn[0].includes('排队'), '全局汇总条不得再统计排队中');
   // 全局搜索占位去批次号
   assert.match(html, /搜项目 \/ 条目编号…/, '全局搜索占位应去批次号');

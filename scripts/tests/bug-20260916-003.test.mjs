@@ -192,14 +192,17 @@ t('D5 取消范围：manual-<ID> 记录与未收尾 run 不受影响；重复确
 // ---------- 前端 / 服务端 / i18n 静态契约 ----------
 
 t('U1 面板记录行展示取消标注，已取消记录不再提供「重新执行」入口', () => {
-  assert.match(appJs, /已取消（随条目完成关闭）/, '应包含「已取消（随条目完成关闭）」标注文案');
-  assert.match(appJs, /已取消（条目已完成）/, '应包含存量 legacy 标注文案');
+  // View–Action 迁移（REQ-20261007-001 续）：取消标注词表与可重试资格口径迁入 actions/tasks.mjs
+  const tasksActions = fs.readFileSync(path.join(repoRoot, 'scripts', 'web', 'actions', 'tasks.mjs'), 'utf8');
+  assert.match(tasksActions, /已取消（随条目完成关闭）/, '应包含「已取消（随条目完成关闭）」标注文案（tasks action 单一事实源）');
+  assert.match(tasksActions, /已取消（条目已完成）/, '应包含存量 legacy 标注文案');
+  const rule = tasksActions.match(/export function runRecordRetryable\(r\) \{[\s\S]*?\n\}/);
+  assert.ok(rule, '应存在 runRecordRetryable 资格口径（tasks action）');
+  assert.match(rule[0], /!r\.cancelled/, '已取消记录不显示「重新执行」（对 done 条目必然报均不可入队）');
   const seg = appJs.slice(appJs.indexOf('function runAttemptsHtml'));
   const body = seg.slice(0, seg.indexOf('\nfunction '));
   assert.match(body, /r\.cancelled/, '记录行按 cancelled 字段渲染标注');
-  const retryLine = body.match(/const retryable = [^\n]*/);
-  assert.ok(retryLine, 'runAttemptsHtml 应保留 retryable 判定');
-  assert.match(retryLine[0], /!r\.cancelled/, '已取消记录不显示「重新执行」（对 done 条目必然报均不可入队）');
+  assert.match(body, /runRecordRetryable/, 'runAttemptsHtml 资格判定委托 tasks action');
 });
 
 t('U2 服务端异常口径 blockedRuns 仍由 counts.blocked 单点收敛（修复后自动不再计入已取消回执）', () => {

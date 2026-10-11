@@ -11,6 +11,7 @@ import vm from 'node:vm';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const ITEMS_ACTIONS = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'items.mjs'), 'utf8');
 const css = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'style.css'), 'utf8');
 
 const cases = [];
@@ -20,6 +21,13 @@ function fnSrc(name) {
   const m = js.match(new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^\\}`, 'm'));
   assert.ok(m, `应存在 ${name} 函数`);
   return m[0];
+}
+
+// 页签展示规则已收归 action（items.mjs drawerDocTabs / drawerTabValid / DOC_LABEL / 常量）
+function fnSrcItems(name) {
+  const m = ITEMS_ACTIONS.match(new RegExp(`^(?:export )?(?:async )?function ${name}\\([\\s\\S]*?^\\}`, 'm'));
+  assert.ok(m, `items action 应存在 ${name} 函数`);
+  return m[0].replace(/^export\s+/, ''); // 剥 export 前缀（VM 片段非模块）
 }
 
 // ---------- T1 页签栏结构 ----------
@@ -34,15 +42,18 @@ t('T1 头部下方固定页签栏：页签顺序 基本信息→说明→设计�
   const order = ['data-tab="info"', 'drawerDocTabs(it)', 'data-tab="disc"'].map((s) => rd.indexOf(s, posTabs));
   assert.ok(order.every((p) => p > 0), '页签栏应含 info/文档/讨论纪要页签');
   assert.ok(order[0] < order[1] && order[1] < order[2], '页签顺序应为 基本信息 → 文档 → 讨论纪要');
-  assert.match(rd, /data-tab="info"[^<]*>基本信息</, '首页签文案为「基本信息」');
-  assert.match(rd, /data-tab="disc"[^<]*>讨论纪要</, '末页签文案为「讨论纪要」');
+  // 页签文案归 action（DOC_LABEL）：View 模板从 action 取值渲染
+  assert.match(rd, /data-tab="info"[^<]*>\$\{esc\(window\.ATBActions\.items\.DOC_LABEL\.info\)\}/, '首页签文案取自 action（DOC_LABEL.info）');
+  assert.match(rd, /data-tab="disc"[^<]*>\$\{esc\(window\.ATBActions\.items\.DOC_LABEL\.disc\)\}/, '末页签文案取自 action（DOC_LABEL.disc）');
+  assert.match(ITEMS_ACTIONS, /info: '基本信息'/, 'info 文案定义在 action');
+  assert.match(ITEMS_ACTIONS, /disc: '讨论纪要'/, 'disc 文案定义在 action');
   // 文档页签口径：三份固定 + licenses.md / test-report.md 条件附加
-  const docTabs = js.match(/const DRAWER_FIXED_DOC_TABS = \[[^\]]*\]/);
-  assert.ok(docTabs, '应存在固定文档页签常量');
+  const docTabs = ITEMS_ACTIONS.match(/const DRAWER_FIXED_DOC_TABS = \[[^\]]*\]/);
+  assert.ok(docTabs, '应存在固定文档页签常量（items action）');
   assert.match(docTabs[0], /'README\.md'/);
   assert.match(docTabs[0], /'design\.md'/);
   assert.match(docTabs[0], /'test-cases\.md'/);
-  const docTabsFn = fnSrc('drawerDocTabs');
+  const docTabsFn = fnSrcItems('drawerDocTabs');
   assert.match(docTabsFn, /test-report\.md/, 'test-report.md 应为条件追加的附加页签');
   assert.match(docTabsFn, /includes\('test-report\.md'\)/, '仅文件存在时出现测试报告页签');
   // REQ-20260909-015：licenses.md 条件插入「设计」之后，不进固定页签常量
@@ -93,8 +104,8 @@ t('T4 文档页签共用 #docView：loadDoc 渲染后 linkupDocDemo 接管演示
   const docTpl = rd.slice(pDoc, pDisc);
   assert.match(docTpl, /id="docView"/, '文档页签内容区应为 #docView');
   assert.match(docTpl, /class="md"/, '沿用 markdown 渲染样式');
-  // BUG-20260908-021 前端接线契约保持（与 item-demo-link U1 同口径）
-  assert.match(js, /view\.innerHTML = renderMd\(res\.content\);\s*\n\s*linkupDocDemo\(view, state\.drawer\.id\)/, 'loadDoc 渲染后应调用 linkupDocDemo');
+  // BUG-20260908-021 前端接线契约保持（与 item-demo-link U1 同口径；本体收归 items action，View 经桥委托）
+  assert.match(js, /view\.innerHTML = renderMd\(res\.content\);\s*\n\s*window\.ATBActions\.items\.linkupDocDemo\(\{ state, toast \}, view, state\.drawer\.id\)/, 'loadDoc 渲染后应委托 items action linkupDocDemo');
   // 页签绑定
   assert.match(rd, /querySelectorAll\('\.drawer-tab'\)/, 'renderDrawer 应绑定 drawer-tab 点击');
   assert.match(rd, /activateDrawerTab\(b\.dataset\.tab\)/, '页签点击应切换 activateDrawerTab');
@@ -120,9 +131,13 @@ function mkClassEl(init = '') {
 function runActivate(tab, { docs = ['README.md', 'design.md'], doc = null, cache = {} } = {}) {
   const hidden = js.match(/const HIDDEN_VIEWS = [^\n]+;/);
   assert.ok(hidden, '应存在 HIDDEN_VIEWS 暂态隐藏开关（REQ-20260909-013）');
-  const consts = js.match(/const DRAWER_TAB_LABEL = \{[\s\S]*?\};\s*\nconst DRAWER_FIXED_DOC_TABS = \[[^\]]*\];/);
-  assert.ok(consts, '应存在页签常量定义');
-  const src = `${hidden[0]}\n${consts[0]}\n${fnSrc('drawerDocTabs')}\n${fnSrc('drawerTabValid')}\n${fnSrc('activateDrawerTab')}\nactivateDrawerTab(__tab);`;
+  const fixed = ITEMS_ACTIONS.match(/const DRAWER_FIXED_DOC_TABS = \[[^\]]*\];/);
+  assert.ok(fixed, '应存在固定文档页签常量（items action）');
+  // activateDrawerTab 经桥调规则（window.ATBActions.items.*）——沙箱内以顶层规则函数组装同形桥
+  const docLabel = ITEMS_ACTIONS.match(/const DOC_LABEL = \{[\s\S]*?\n\};/);
+  assert.ok(docLabel, '应存在页签文案常量（items action）');
+  // 桥内 linkup 桩以宿主闭包经沙箱属性注入（跨 realm 闭包记录，避开沙箱内建数组的 realm 原型差异）
+  const src = `${hidden[0]}\n${docLabel[0]}\n${fixed[0]}\n${fnSrcItems('drawerDocTabs')}\n${fnSrcItems('drawerTabValid')}\nconst window = { ATBActions: { items: { drawerDocTabs, drawerTabValid, DOC_LABEL, linkupDocDemo: __linkupDemo, linkupDocImages: __linkupImages }, board: { saveViewSnapshot: () => {} } } };\n${fnSrc('activateDrawerTab')}\nactivateDrawerTab(__tab);`;
   const tabs = ['info', 'README.md', 'design.md', 'test-cases.md', 'test-report.md', 'disc'].map((k) => ({ k, el: mkClassEl('tab drawer-tab') }));
   const panes = ['info', 'doc', 'disc'].map((k) => ({ k, el: mkClassEl('drawer-pane') }));
   const view = { innerHTML: '' };
@@ -136,12 +151,12 @@ function runActivate(tab, { docs = ['README.md', 'design.md'], doc = null, cache
   const sandbox = {
     $: (s) => (s === '#drawer' ? drawer : s === '#docView' ? view : null),
     state,
-    linkupDocDemo: (v, id) => calls.linkup.push([v, id]),
-    // REQ-20260909-009：缓存回填同样需要重新接管相对截图引用
-    linkupDocImages: (v, id) => calls.linkupImg.push([v, id]),
+    toast: () => {}, // 缓存回填分支经 components 携带 toast（真定义在 app.js，此处仅桩）
     loadDoc: (...a) => calls.loadDoc.push(a),
+    // linkup 桩（components 口径）：宿主闭包记录，collectors 保持宿主 realm
+    __linkupDemo: (c, v, id) => calls.linkup.push([v, id]),
+    __linkupImages: (c, v, id) => calls.linkupImg.push([v, id]),
     closeDocCtxMenu: () => {}, // REQ-20260909-014：切换页签收起右键菜单（此处仅桩）
-    saveViewSnapshot: () => {}, // REQ-20260910-001：页签切换落盘刷新快照（纯本地存储），此处仅桩
     __tab: tab,
   };
   vm.createContext(sandbox);
@@ -214,7 +229,7 @@ t('T7 disc pane 含关联讨论列表与 #reqDocDisc 挂载点（REQ-20260909-01
 
 t('T8 renderDrawer 按 state.drawer.tab 恢复页签；文档消失的当前页签回落基本信息', () => {
   const rd = fnSrc('renderDrawer');
-  assert.match(rd, /drawerTabValid\(state\.drawer\.tab, it\)/, '渲染前应校验页签有效性');
+  assert.match(rd, /items\.drawerTabValid\(state\.drawer\.tab, it/, '渲染前应校验页签有效性（经桥调 action 规则）');
   assert.match(rd, /state\.drawer\.tab = 'info';/, '失效页签应回落 info');
   assert.match(rd, /\btab === 'info'/, '应按当前页签渲染 active/hidden');
   const rf = fnSrc('refreshDrawer');

@@ -572,7 +572,8 @@ t('L5-1 任务模块：AI 总结页签与面板渲染（进度/当前文件/独�
 });
 
 t('L5-2 全局任务面板：kind=summary 标签 / 筛选 / 前缀兜底 / 计数口径', () => {
-  const source = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+  // GLOBAL_KIND 词表与计数口径已收归任务域 action（app.js 仅存薄壳）
+  const source = fs.readFileSync(new URL('../web/actions/tasks.mjs', import.meta.url), 'utf8');
   assert.match(source, /GLOBAL_KIND_LABEL\s*=\s*\{[^}]*summary:\s*'AI 总结'/, '类型标签');
   assert.match(source, /GLOBAL_KIND_FILTERS[\s\S]*?\{ key: 'summary', label: 'AI 总结' \}/, '类型筛选档');
   assert.match(source, /\['sum-', 'summary'\]/, '前缀兜底');

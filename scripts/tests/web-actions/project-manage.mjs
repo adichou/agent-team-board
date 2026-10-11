@@ -57,6 +57,10 @@ function createProjectComponents(overrides = {}) {
     listSig: 'stale',
     knownIds: new Set(['REQ-1']),
     banner: 'stale-banner',
+    // 快照读取面（buildViewSnapshot 依赖）：切换收口直调 board action saveViewSnapshot
+    drawer: {},
+    batch: {},
+    global: { q: '' },
     acceptance: { selected: new Set(['a']), pending: true, message: 'm', failures: ['f'] },
     impl: { selected: new Set(['b']), pending: true, message: 'm', failures: ['f'] },
     plan: { selected: new Set(['c']), pending: true, message: 'm', failures: ['f'] },
@@ -72,12 +76,12 @@ function createProjectComponents(overrides = {}) {
   const calls = {
     renderNewProjBanner: [], hideBoard: 0, rememberProject: [], syncProjectUrl: 0,
     closeDrawer: 0, closeBatchDrawer: 0, renderSearchHits: 0, runSearch: 0,
-    resetModulesForProject: [], poll: 0, saveViewSnapshot: 0,
+    resetModulesForProject: [], poll: 0,
     renderProjectSel: 0, renderBoard: 0, setView: [], forgetProjectChoice: 0, onScanStart: 0,
   };
   const components = {
     state,
-    newBannerState: () => 'fresh-banner',
+    newBannerState: () => ({ layers: [], fresh: true }), // 工厂初值（含快照读取面 layers）
     renderNewProjBanner: (opts) => { calls.renderNewProjBanner.push(opts); },
     hideBoard: () => { calls.hideBoard += 1; },
     rememberProject: (p) => { calls.rememberProject.push(p); },
@@ -88,7 +92,6 @@ function createProjectComponents(overrides = {}) {
     runSearch: () => { calls.runSearch += 1; },
     resetModulesForProject: (p) => { calls.resetModulesForProject.push(p); },
     poll: async () => { calls.poll += 1; },
-    saveViewSnapshot: () => { calls.saveViewSnapshot += 1; },
     renderProjectSel: () => { calls.renderProjectSel += 1; },
     renderBoard: () => { calls.renderBoard += 1; },
     setView: (v) => { calls.setView.push(v); },
@@ -136,7 +139,7 @@ async function switchProjectIsolationAndCallbacks() {
     assert.equal(components.state.boardJson, '', '看板签名应失效以强制整板重渲染');
     assert.equal(components.state.listSig, '', '列表签名应失效');
     assert.equal(components.state.knownIds, null, '新单基线应随项目重置');
-    assert.equal(components.state.banner, 'fresh-banner', '文件横幅应取自工厂初值');
+    assert.equal(components.state.banner.fresh, true, '文件横幅应取自工厂初值（含快照读取面）');
     assert.equal(components.state.batchData, null, '批次账本应清空');
     assert.equal(components.state.batchSig, '', '批次签名应失效');
     assert.equal(components.state.search.res, null, '旧项目搜索结果应失效');
@@ -153,7 +156,10 @@ async function switchProjectIsolationAndCallbacks() {
     assert.equal(components.calls.runSearch, 1, '非空搜索词应按新项目重发');
     assert.deepEqual(components.calls.resetModulesForProject, [SECOND], '跨模块钩子应收到新项目');
     assert.equal(components.calls.poll, 1, '主轮询应恰好驱动一次');
-    assert.equal(components.calls.saveViewSnapshot, 1, '重置后的默认态应覆盖新项目快照');
+    // 切换收口直接调 board action saveViewSnapshot：重置后的默认态覆盖新项目快照
+    const snapRaw = environment.sessionStorage.getItem(`atb.viewstate:${SECOND}`);
+    assert.ok(snapRaw, '切换收口应落盘新项目快照');
+    assert.equal(JSON.parse(snapRaw).view, 'status', '覆盖写入的应为默认需求模块浏览态');
     assert.ok(components.calls.renderProjectSel >= 2, '选择器应经历 loading 占位与终态重绘');
     assert.equal(components.state.projectsState, 'ok', '注册表重拉后应回到就绪态');
     assert.deepEqual(components.state.projects, [PROJECT_ROOT, SECOND], '注册表应重拉为双项目');

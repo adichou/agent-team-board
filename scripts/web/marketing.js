@@ -182,15 +182,13 @@ const ATBMarketing = (() => {
 
   /* ---------- 草稿 ---------- */
 
+  // 空白形态工厂已收归营销域 action（actions/marketing.mjs），View 留薄壳。
   function blankPackage() {
-    return { name: '', benefits: '', price: '' };
+    return window.ATBActions.marketing.blankPackage();
   }
 
   function blankPricing() {
-    return {
-      model: 'free', currency: '', cycle: '', packages: [blankPackage()],
-      costBasis: '', competitorBasis: '', validationMethod: '',
-    };
+    return window.ATBActions.marketing.blankPricing();
   }
 
   function buildDraft() {
@@ -232,17 +230,13 @@ const ATBMarketing = (() => {
     if (!state.versionSel) state.versionSel = defaultVersionSel();
   }
 
+  // 版本选择默认值 / 当前版本查询（口径归营销域 action，薄壳）
   function defaultVersionSel() {
-    if (!state.data) return null;
-    if (state.data.current) return state.data.current;
-    const vs = state.data.versions || [];
-    return vs.length ? vs[vs.length - 1].version : null;
+    return window.ATBActions.marketing.defaultVersionSel({ state });
   }
 
   function currentVersion() {
-    const cur = state.data?.current;
-    if (!cur) return null;
-    return (state.data?.versions || []).find((v) => v.version === cur) || null;
+    return window.ATBActions.marketing.currentVersion({ state });
   }
 
   /* ---------- 读取 / 初始化 ---------- */
@@ -299,17 +293,9 @@ const ATBMarketing = (() => {
 
   /* ---------- 保存（定位 + 证据） ---------- */
 
-  // 客户端只拦「确定非法且常见」的（负数、缺币种 / 缺订阅周期）；其余交服务端权威校验回显
+  // 客户端只拦「确定非法且常见」的（负数、缺币种 / 缺订阅周期）；规则本体归营销域 action（薄壳）
   function clientValidate() {
-    const errs = {};
-    const p = state.draft?.positioning || {};
-    for (const [k, label] of [['budget', '预算'], ['weeklyHours', '每周可投入工时']]) {
-      const v = p[k];
-      if (v == null || v === '') continue;
-      const n = typeof v === 'number' ? v : Number(v);
-      if (Number.isFinite(n) && n < 0) errs[`positioning.${k}`] = `${label}不能为负数（未知请留空）`;
-    }
-    return errs;
+    return window.ATBActions.marketing.clientValidate(state.draft?.positioning || {});
   }
 
   async function saveNow() {
@@ -392,22 +378,9 @@ const ATBMarketing = (() => {
 
   /* ---------- 定价候选（保存恒新建版本） ---------- */
 
+  // 定价候选校验规则归营销域 action（薄壳）
   function clientValidatePricing() {
-    const errs = {};
-    const d = state.priceDraft || {};
-    if (d.model && d.model !== 'free' && !String(d.currency || '').trim()) {
-      errs.currency = '收费定价必须填写币种（如 CNY / USD）';
-    }
-    if (d.model === 'subscription' && !String(d.cycle || '').trim()) {
-      errs.cycle = '订阅模式必须填写收费周期';
-    }
-    (d.packages || []).forEach((p, i) => {
-      const v = p?.price;
-      if (v == null || v === '') return;
-      const n = typeof v === 'number' ? v : Number(v);
-      if (Number.isFinite(n) && n < 0) errs[`packages.${i}.price`] = '候选价格不能为负数（未知请留空）';
-    });
-    return errs;
+    return window.ATBActions.marketing.clientValidatePricing(state.priceDraft || {});
   }
 
   async function savePricingNow() {
@@ -557,13 +530,9 @@ const ATBMarketing = (() => {
 
   /* ---------- 未保存切换项目守卫（弹窗在 index.html #mktSwitchWrap） ---------- */
 
+  // 未保存判定（口径归营销域 action，薄壳）
   function hasUnsaved() {
-    return state.phase === 'ready' && !!(
-      state.dirty
-      || state.priceDirty
-      || state.drawer?.dirty // 抽屉编辑（内容 / 素材 / 登记信息）
-      || state.modal // 新建 / 编辑弹窗中的填写内容
-    );
+    return window.ATBActions.marketing.hasUnsaved({ state });
   }
 
   function discardDraft() {
@@ -839,15 +808,16 @@ const ATBMarketing = (() => {
    * REQ-20260910-021 效果与复盘
    * ================================================================ */
 
+  // 效果数据查询族（口径归营销域 action，薄壳）
   function effectData() {
-    return state.effect && state.effect.initialized === true ? state.effect : null;
+    return window.ATBActions.marketing.effectData({ state });
   }
-  function effCard(metricKey) { return (effectData()?.cards || []).find((c) => c.metricKey === metricKey) || null; }
-  function metricNameOf(key) { return (effectData()?.definitions || []).find((d) => d.key === key)?.name || key; }
+  function effCard(metricKey) { return window.ATBActions.marketing.effCard({ state }, metricKey); }
+  function metricNameOf(key) { return window.ATBActions.marketing.metricNameOf({ state }, key); }
   function channelLabelOf(id) {
-    return id ? ((effectData()?.channels || []).find((c) => c.id === id)?.platform || id) : '未指定归属';
+    return window.ATBActions.marketing.channelLabelOf({ state }, id);
   }
-  function expLabelOf(id) { return (effectData()?.experiments || []).find((x) => x.id === id)?.hypothesis || id; }
+  function expLabelOf(id) { return window.ATBActions.marketing.expLabelOf({ state }, id); }
 
   function ensureEffect() {
     if (state.effectPhase === 'idle' || state.effectPhase === 'error') refreshEffect();
@@ -890,18 +860,14 @@ const ATBMarketing = (() => {
     render();
   }
 
+  // 千分位格式化归营销域 action（薄壳）
   function fmtNum(n) {
-    if (n == null) return '';
-    const num = Number(n);
-    return Number.isFinite(num) ? num.toLocaleString() : String(n);
+    return window.ATBActions.marketing.fmtNum(n);
   }
 
-  // 客户端日历校验（与服务端一致：2026-02-30 / 09-32 拒绝）
+  // 客户端日历校验（与服务端一致：2026-02-30 / 09-32 拒绝；规则归营销域 action，薄壳）
   function isValidDateStr(s) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))) return false;
-    const [y, m, d] = String(s).split('-').map(Number);
-    const dt = new Date(Date.UTC(y, m - 1, d));
-    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+    return window.ATBActions.marketing.isValidDateStr(s);
   }
 
   /* ---------- 渲染 ---------- */
@@ -1172,10 +1138,9 @@ const ATBMarketing = (() => {
 
   /* ---------- 提交 ---------- */
 
+  // CSV 列映射规则归营销域 action（薄壳）
   function importMappingOf(m) {
-    const mapping = {};
-    for (const [i, f] of Object.entries(m.colFields || {})) if (f) mapping[f] = Number(i);
-    return mapping;
+    return window.ATBActions.marketing.importMappingOf(m);
   }
 
   async function importNext() {
@@ -1500,12 +1465,13 @@ const ATBMarketing = (() => {
    * REQ-20260910-020 渠道与行动看板
    * ================================================================ */
 
+  // 看板数据查询族（口径归营销域 action，薄壳）
   function boardData() {
-    return state.board && state.board.initialized === true ? state.board : null;
+    return window.ATBActions.marketing.boardData({ state });
   }
-  function boardChannel(id) { return (boardData()?.channels || []).find((c) => c.id === id) || null; }
-  function boardExperiment(id) { return (boardData()?.experiments || []).find((e) => e.id === id) || null; }
-  function boardActivity(id) { return (boardData()?.activities || []).find((a) => a.id === id) || null; }
+  function boardChannel(id) { return window.ATBActions.marketing.boardChannel({ state }, id); }
+  function boardExperiment(id) { return window.ATBActions.marketing.boardExperiment({ state }, id); }
+  function boardActivity(id) { return window.ATBActions.marketing.boardActivity({ state }, id); }
 
   function ensureBoard() {
     if (state.boardPhase === 'idle' || state.boardPhase === 'error') refreshBoard();
@@ -1673,41 +1639,14 @@ const ATBMarketing = (() => {
     }
   }
 
+  // 推进校验 / 载荷拆分规则归营销域 action（薄壳）
   function drawerClientCheck(to) {
-    const errs = {};
-    const g = state.drawer?.draft || {};
-    if (to === 'pending' && !String(g.contentDraft || '').trim()) {
-      errs.contentDraft = '标记待发布前需要内容草稿';
-    }
-    if (to === 'published') {
-      if (!String(g.publishedAt || '').trim()) errs.publishedAt = '请登记发布时间';
-      if (!String(g.publishUrl || '').trim() && !String(g.publishCredential || '').trim()) {
-        errs.publishUrl = '必须填写发布链接；无法提供公开链接时填写发布凭据说明';
-      }
-    }
-    if (to === 'reviewed') {
-      if (!String(g.reviewBasis || '').trim()) errs.reviewBasis = '复盘需记录结果依据';
-      if (!g.decision) errs.decision = '请选择决策（数据不足可选「暂不能判断」）';
-    }
-    if (to === 'stopped' && !String(g.stoppedReason || '').trim()) {
-      errs.stopReason = '停止需记录原因';
-    }
-    return errs;
+    return window.ATBActions.marketing.drawerClientCheck(state.drawer?.draft || {}, to);
   }
 
   // 推进请求只带目标状态需要的登记信息，不携带内容正文（文案不经状态接口发送）
   function advancePayload(to) {
-    const g = state.drawer?.draft || {};
-    if (to === 'published') {
-      return { publishedAt: g.publishedAt, publishUrl: g.publishUrl, publishCredential: g.publishCredential };
-    }
-    if (to === 'reviewed') {
-      return { reviewBasis: g.reviewBasis, decision: g.decision || null };
-    }
-    if (to === 'stopped') {
-      return { stopReason: g.stoppedReason };
-    }
-    return {};
+    return window.ATBActions.marketing.advancePayload(state.drawer?.draft || {}, to);
   }
 
   async function drawerTransition(to, endpoint = '/api/marketing/activity/status', extra = {}) {
@@ -1815,11 +1754,9 @@ const ATBMarketing = (() => {
 
   /* ---------- 看板渲染 ---------- */
 
+  // 逾期规则归营销域 action（薄壳）
   function isOverdue(a) {
-    if (a.status !== 'draft' && a.status !== 'pending') return false;
-    if (!a.plannedAt) return false;
-    const t = new Date(a.plannedAt);
-    return !Number.isNaN(t.getTime()) && t.getTime() < Date.now();
+    return window.ATBActions.marketing.isOverdue(a);
   }
 
   function cardHeadline(a) {
@@ -1914,11 +1851,9 @@ const ATBMarketing = (() => {
     return `<div class="mkt-exp-strip" aria-label="实验">${chips}</div>`;
   }
 
+  // 活动列表筛选（口径归营销域 action，薄壳）
   function filteredActivities() {
-    const b = boardData();
-    return (b.activities || []).filter((a) => a.corrupt !== true)
-      .filter((a) => !state.chanFilter || a.channelId === state.chanFilter)
-      .filter((a) => !state.expFilter || a.experimentId === state.expFilter);
+    return window.ATBActions.marketing.filteredActivities({ state });
   }
 
   function activityCardHtml(a) {
@@ -2532,8 +2467,9 @@ const ATBMarketing = (() => {
     review: '复盘已创建（依据固定为保存时观察快照）',
   };
 
+  // 增长数据查询（口径归营销域 action，薄壳）
   function growthData() {
-    return state.growth && state.growth.initialized === true ? state.growth : null;
+    return window.ATBActions.marketing.growthData({ state });
   }
 
   function ensureGrowth() {
@@ -3560,10 +3496,9 @@ const ATBMarketing = (() => {
     n.textContent = d.dirty ? '有未保存的修改' : '';
   }
 
+  // 当日字符串（口径归营销域 action，薄壳）
   function todayStr() {
-    const d = new Date();
-    const p = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    return window.ATBActions.marketing.todayStr();
   }
 
   function markDirty() {

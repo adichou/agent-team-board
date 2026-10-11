@@ -165,25 +165,9 @@ t('S3 计数按档：只统计当前档勾选，不再三类合并；当前档�
   assert.equal(h.state.plan.selected.size, 2, '其他档勾选不被清空');
 });
 
-t('S4 批量驳回待接受：免二次确认（REQ-20260910-011）；逐条 POST {to:"submitted"} 绑定当前项目；成功移出勾选、失败保留、结果分列', async () => {
-  const h = setup();
-  h.run('syncPlan(false)');
-  h.state.plan.selected.add('REQ-20990101-001');
-  h.state.plan.selected.add('REQ-20990101-002');
-  h.run("state.reqFilter = 'accepted'");
-  await h.run('rejectToSubmitted(["REQ-20990101-001", "REQ-20990101-002"])');
-  assert.equal(h.confirmations.length, 0, '驳回待接受可撤销，不得弹二次确认');
-  const posts = statusPosts(h);
-  assert.equal(posts.length, 2, '两条已接受单均应发起流转');
-  for (const r of posts) {
-    assert.match(r.url, /^\/api\/item\/REQ-20990101-00[12]\/status\?project=%2Fproject%2Fa$/, '请求绑定当前项目');
-    assert.equal(r.opts.method, 'POST');
-    assert.deepEqual(JSON.parse(r.opts.body), { to: 'submitted' });
-  }
-  assert.match(h.state.reject.message, /驳回待接受完成：成功 2 条，失败 0 条/);
-  assert.equal(h.state.plan.selected.size, 0, '成功单应从勾选集合移除');
-});
-
+// S4 已随 View–Action 迁移去重删除：批量驳回的流转 POST / 完成计数 / 成功移出勾选，
+// 行为断言由 web-actions/items-business.mjs batchTransitions（rejectToSubmittedItems）承接；
+// S5 失败路径（服务端拒绝进失败清单）为 items-business 未覆盖的唯一分支，保留在 View 侧。
 t('S5 完善中拦截：refining 单被服务端拒绝进失败清单，单项失败不回滚、保留勾选可重试', async () => {
   const h = setup();
   h.run('syncPlan(false)');

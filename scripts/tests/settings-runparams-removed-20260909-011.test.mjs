@@ -178,7 +178,8 @@ t('T4 静态契约：bindSettingsView 不再绑定运行参数保存；renderSet
   // BUG-20260920-001：读取动作移入 loadDispatchSettings（失败局部显示，不再整页替换）
   const loader = source.match(/async function loadDispatchSettings\(\)[\s\S]*?\n\}/);
   assert.ok(loader, '应存在 loadDispatchSettings');
-  assert.match(loader[0], /\/api\/dispatch\/settings/, '仍读取项目设置（取值来源待确认，保留既有落盘配置，服务端消费照常）');
+  const dispatchActions = fs.readFileSync(new URL('../web/actions/dispatch.mjs', import.meta.url), 'utf8');
+  assert.match(dispatchActions, /\/api\/dispatch\/settings/, '仍读取项目设置（取值来源待确认，保留既有落盘配置，服务端消费照常；通道归 dispatch action）');
   // 旧保存入口的操作反馈文案随分区删除，不残留死文案
   assert.doesNotMatch(source, /已保存项目设置（用于后续新执行）/, '运行参数保存 toast 文案应随入口删除');
 });

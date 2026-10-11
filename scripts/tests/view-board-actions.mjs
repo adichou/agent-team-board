@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url';
 
 const actionsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'actions');
 
-// View 委托涉及的 action 域（bridge.mjs 挂载口径一致；release 域为纯薄壳通道，视图测试按需再扩）。
-const VIEW_ACTION_DOMAINS = ['items', 'board', 'holds', 'tasks', 'confirms', 'settings', 'git', 'project'];
+// View 委托涉及的 action 域（bridge.mjs 挂载口径一致）。
+const VIEW_ACTION_DOMAINS = ['items', 'board', 'holds', 'tasks', 'confirms', 'settings', 'git', 'project', 'dispatch', 'release', 'marketing'];
 
 // ESM → 沙箱 IIFE：剥掉 import 声明与 export 关键字，包进立即执行函数——各域模块的顶层
 // 助手（call/post 等）留在 IIFE 作用域内互不冲突，导出名经 return 收敛为域对象。
@@ -45,18 +45,13 @@ export function installViewActions(sandbox, domains = VIEW_ACTION_DOMAINS) {
     mounted[domain] = vm.runInContext(mod.body, sandbox, { filename: `actions/${domain}.mjs` });
   }
   sandbox.window.ATBActions = mounted;
-  // 与 app.js 同名的域访问口工厂：源码片段测试只截取函数区段（不含 app.js 顶部工厂定义），
-  // 这里补齐同名工厂（转接 window.ATBActions），整源加载场景重复声明无害且口径一致。
-  const factories = Object.keys(mounted)
-    .map((d) => `function ${d}Actions(){ return window.ATBActions.${d}; }`)
-    .join('\n');
-  // 组件工厂兜底：片段同样可能引用 confirmComponents / taskComponents 等（真定义在 app.js
-  // 顶部）。整源场景 var || 声明保留函数声明（提升的真工厂优先）；片段场景落到 no-op 回调 +
-  // 沙箱 state 的最小组件，数据与回调断言仍可表达。
+  // 组件工厂兜底：片段可能引用 confirmComponents / taskComponents 等（真定义在 app.js 顶部）。
+  // 整源场景 var || 声明保留函数声明（提升的真工厂优先）；片段场景落到 no-op 回调 + 沙箱
+  // state 的最小组件，数据与回调断言仍可表达。
   const compDefaults = ['confirmComponents', 'taskComponents', 'holdComponents', 'batchComponents', 'projectComponents']
     .map((n) => `var ${n} = typeof ${n} !== 'undefined' && ${n} ? ${n} : function(){ return { state: (typeof state === 'undefined' ? {} : state), renderConfirmArea: () => {}, renderBatchDrawer: () => {}, renderHolds: () => {}, renderBoard: () => {}, poll: () => {} }; };`)
     .join('\n');
-  vm.runInContext(`${factories}\n${compDefaults}`, sandbox, { filename: 'actions/bridge-factories.js' });
+  vm.runInContext(compDefaults, sandbox, { filename: 'actions/bridge-factories.js' });
   return mounted;
 }
 

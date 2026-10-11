@@ -210,7 +210,7 @@ t('N8 接线：openModal / switchProject / refreshHealth 委托 action 驱动项
   // web-actions/project-manage.mjs（switchProjectIsolationAndCallbacks /
   // refreshProjectRegistryStateTransitions / applyProjectListConvergence）；此处锚定委托接线。
   const switchProject = extractFn(appJs, 'switchProject');
-  assert.match(switchProject, /projectActions\(\)/, 'switchProject 应委托 project action（flash 同步在 action 内）');
+  assert.match(switchProject, /window\.ATBActions\.project/, 'switchProject 应委托 project action（flash 同步在 action 内）');
   assert.doesNotMatch(switchProject, /state\.project\s*=/, 'View 层 switchProject 不得自行改动注册表/项目状态');
 
   const refreshHealth = extractFn(appJs, 'refreshHealth');

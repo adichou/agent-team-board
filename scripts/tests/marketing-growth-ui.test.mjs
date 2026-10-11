@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { installViewActions } from './view-board-actions.mjs';
 import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -192,6 +193,7 @@ function setup({
   sandbox.window = sandbox;
   sandbox.navigator = sandbox.navigator; // 保持单例
   vm.createContext(sandbox);
+  installViewActions(sandbox); // 桥注入：校验 / 查询薄壳委托 marketing 域
   vm.runInContext(mktJs, sandbox, { filename: 'marketing.js' });
   const tick = () => new Promise((r) => setTimeout(r, 0));
   return {

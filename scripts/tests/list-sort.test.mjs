@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { installBoardActions } from './view-board-actions.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const appSource = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
@@ -61,7 +61,7 @@ function setupApp({ storage = makeStorage() } = {}) {
     fetch: async () => ({ ok: true, json: async () => ({}) }),
   };
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：勾选资格薄壳委托 items 域，须全量注入 // 桥注入：View 无条件委托真实 board action
   vm.runInContext(appSource.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
@@ -90,7 +90,7 @@ function setupOncall({ storage = makeStorage(), board } = {}) {
     fetch: async () => ({ ok: true, json: async () => board }),
   };
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：勾选资格薄壳委托 items 域，须全量注入 // 桥注入：View 无条件委托真实 board action
   vm.runInContext(oncallSource, sandbox, { filename: 'oncall.js' });
   return { sandbox, document, storage };
 }
@@ -170,11 +170,11 @@ t('T5 排序控件契约：#reqSort 五选项默认最新更新；change 绑定�
   assert.match(boardActionSource, /atb\.req\.sort/, '排序存储键为 atb.req.sort');
   // 功能：非法存储值回退默认（恢复发生在 boot 首行，沙箱显式走同一恢复口）
   const bad = setupApp({ storage: makeStorage({ 'atb.req.sort': 'bogus' }) });
-  bad.run('state.reqSort = loadReqSort()'); // 与 boot() 首行同口径
+  bad.run('state.reqSort = window.ATBActions.board.loadReqSort({ state })'); // 与 boot() 首行同口径
   assert.equal(bad.state.reqSort, 'updated-desc', '非法存储值回退默认档');
   // 功能：合法存储值生效于状态容器（记忆键随请求下发的契约由 action 口径覆盖：web-actions/board-sort.mjs）
   const h = setupApp({ storage: makeStorage({ 'atb.req.sort': 'id-asc' }) });
-  h.run('state.reqSort = loadReqSort()');
+  h.run('state.reqSort = window.ATBActions.board.loadReqSort({ state })');
   assert.equal(h.state.reqSort, 'id-asc', '存储值合法时生效');
 });
 

@@ -286,11 +286,12 @@ function setupUI() {
 t('S9 筛选档与标签：独立「已计划」档（已接受之后）；laneOf/STATE_LABEL 覆盖 planned', () => {
   const h = setupUI();
   // View–Action 迁移（REQ-20261007-001）：LANES/LANE_LABEL 定义移入 actions/board.mjs，
-  // app.js 经 reqFilters() 委托获取（桥缺失走同口径降级，此处沙箱无桥即降级路径）
-  assert.equal(h.run('reqFilters()[2].key'), 'planned', '筛选档第三档应为 planned');
-  assert.equal(h.run('reqFilters()[2].label'), '已计划');
-  assert.equal(h.run("STATE_LABEL['planned']"), '已计划');
-  assert.equal(h.run("laneOf({ status: 'planned' })"), 'planned');
+  // REQ_FILTERS 经桥取用（window.ATBActions.board）
+  assert.equal(h.run('window.ATBActions.board.REQ_FILTERS[2].key'), 'planned', '筛选档第三档应为 planned');
+  assert.equal(h.run('window.ATBActions.board.REQ_FILTERS[2].label'), '已计划');
+  // View–Action 迁移（REQ-20261007-001 续）：STATE_LABEL 状态机词表移入 actions/items.mjs
+  assert.equal(h.run("window.ATBActions.items.STATE_LABEL['planned']"), '已计划');
+  assert.equal(h.run("window.ATBActions.board.laneOf({ status: 'planned' })"), 'planned');
   assert.match(
     fs.readFileSync(new URL('../web/actions/board.mjs', import.meta.url), 'utf8'),
     /export const REQ_FILTERS = LANES\.map/,
@@ -344,7 +345,9 @@ t('S16 改名检查：web 面向用户文案无「批量实施」残留；已计
   }
   assert.ok(!htmlSrc.includes('implGo'), '「进入批量开发」按钮应随 BUG-20260909-006 移除（批量开发入口唯一收敛任务模块）');
   assert.match(htmlSrc, /id="planRemove"/, '选择工具条应有移出计划按钮');
-  assert.match(source, /implCandidates[\s\S]*?status === 'planned'/, '列表勾选资格应改为已计划条目');
+  // implCandidates 资格口径已收归 items action（app.js 仅存薄壳）
+  const itemsSrc = fs.readFileSync(path.join(webRoot, 'actions', 'items.mjs'), 'utf8');
+  assert.match(itemsSrc, /function implCandidates[\s\S]*?status === 'planned'/, '列表勾选资格应改为已计划条目');
 });
 
 t('S17 回归：五档排序/勾选行为不破坏——planned 行出现选择框，accepted 行不再有', () => {

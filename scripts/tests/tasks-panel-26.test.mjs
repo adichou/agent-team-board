@@ -10,10 +10,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { installBoardActions } from './view-board-actions.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const tasksActions = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'tasks.mjs'), 'utf8');
 const css = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'style.css'), 'utf8');
 const srv = fs.readFileSync(path.join(pluginRoot, 'scripts', 'server.mjs'), 'utf8');
 
@@ -51,7 +52,7 @@ function setupUI() {
     fetch: async (url, opts) => { requests.push({ url: String(url), opts }); return { ok: true, json: async () => ({}) }; },
   };
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：状态词表薄壳委托 tasks 域，须全量注入
   // 加载全部源码（含设置模块渲染），仅排除末尾 boot() 自执行
   vm.runInContext(js.split('\nboot();')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
@@ -213,8 +214,8 @@ t('K7 记录区分需求 / Bug、显示第 N 次与异常原因；异常/已中�
 });
 
 t('K8 重试交互：活跃任务走 /api/{batch,refine}/retry；终态任务以 ids 重建新任务并复制提示词', () => {
-  assert.match(js, /\/api\/batch\/retry/, '开发重试接口');
-  assert.match(js, /\/api\/refine\/retry/, '完善重试接口');
+  assert.match(tasksActions, /\/api\/batch\/retry/, '开发重试接口（tasks action）');
+  assert.match(tasksActions, /\/api\/refine\/retry/, '完善重试接口（tasks action）');
   assert.match(js, /data-retry-run/, '记录行绑定重试');
   const fn = js.match(/async function retryRunFromRecord[\s\S]*?\n\}/);
   assert.ok(fn, '应有统一重试处理函数');

@@ -1,22 +1,24 @@
 #!/usr/bin/env node
+// 【迁移】自 scripts/tests/req-20260916-006.test.mjs 整体收编（diff-view 纯函数直测为主；T8-T10 结构契约随迁）。
 // REQ-20260916-006 挂起确认面板「查看差异」语义渲染 —— 解析 / 折叠 / 新文件 / 统一并排 /
 // 字符级高亮 / 挂载行为 / i18n / 接线契约 测试。
 // 用法：node scripts/tests/req-20260916-006.test.mjs
 
 import assert from 'node:assert/strict';
+import { runCases } from './utils.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { makeScanner, extractFragments } from './lib/js-string-scanner.mjs';
-import '../web/i18n.js';
+import { makeScanner, extractFragments } from '../lib/js-string-scanner.mjs';
+import '../../web/i18n.js';
 
-const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
+const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'web');
 const diffViewSrc = fs.readFileSync(path.join(webRoot, 'diff-view.js'), 'utf8');
 const appJs = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
 const indexHtml = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
 const styleCss = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
-const serverJs = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server.mjs'), 'utf8');
+const serverJs = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'server.mjs'), 'utf8');
 
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
@@ -340,15 +342,5 @@ t('T10 深浅色两套 dv-* 配色；长行横向滚动不换行', () => {
   assert.ok(/dv-body[^}]*overflow[^}]*auto/.test(styleCss) || styleCss.includes('.dv-scroll'), '差异内容区横向滚动');
 });
 
-let failed = 0;
-for (const [name, fn] of cases) {
-  try {
-    await fn();
-    console.log(`✓ ${name}`);
-  } catch (e) {
-    failed++;
-    console.error(`✗ ${name}\n    ${String(e.message).split('\n')[0]}`);
-  }
-}
-console.log(failed ? `\n${failed} 个用例未通过` : '\n全部通过');
-process.exit(failed ? 1 : 0);
+// 适配 web-actions 聚合契约：runCases 吃异步函数数组，[name, fn] 元组在此解包并保留用例名
+await runCases(cases.map(([name, fn]) => { const wrapped = async () => { await fn(); console.log(`✓ ${name}`); }; Object.defineProperty(wrapped, 'name', { value: name }); return wrapped; }));

@@ -10,8 +10,10 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const itemsActions = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'items.mjs'), 'utf8');
 const html = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'index.html'), 'utf8');
 const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const tasksActionsSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'tasks.mjs'), 'utf8');
 const css = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'style.css'), 'utf8');
 
 const cases = [];
@@ -64,7 +66,8 @@ t('U6 创建与状态：候选/受阻计数、无上限输入（REQ-20260908-019
 });
 
 t('U7 待启动/执行中区分：有效运行登记后才显示执行中', () => {
-  const f = js.match(/function batchStatusLabel[\s\S]{0,500}/);
+  // 状态词表已收归任务域 action（app.js 仅存薄壳）
+  const f = tasksActionsSrc.match(/export function batchStatusLabel[\s\S]{0,500}/);
   assert.ok(f, '应有批次状态映射');
   assert.match(f[0], /prepared[\s\S]{0,200}待启动/, 'prepared → 待启动');
   assert.match(f[0], /running[\s\S]{0,200}执行中/, 'running → 执行中');
@@ -97,7 +100,7 @@ t('U10 Zcode 工作区辅助入口：不声称自动新建会话', () => {
 t('U11 条目详情批量执行设置：折叠、依赖多选、保存校验就地反馈', () => {
   assert.match(js, /批量执行设置/, '应有批量执行设置区块');
   assert.match(js, /details/, '应使用折叠容器');
-  assert.match(js, /\/api\/item\/.+\/policy/, '应读写策略接口');
+  assert.match(itemsActions, /\/api\/item\/\$\{encodeURIComponent\(id\)\}\/policy/, '应读写策略接口（items action）');
   assert.match(js, /前置条目人工验收完成后才自动实施/, '应说明依赖语义');
 });
 

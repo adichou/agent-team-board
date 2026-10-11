@@ -14,6 +14,7 @@
 //   C5 ui-demo 离线自包含守护：条目目录演示含修复后文案，无外网资源引用
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { installViewActions } from './view-board-actions.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -66,11 +67,13 @@ t('C3 其他模块副标题保持原有含义：status/runs 文案不变，setti
   assert.match(seg, /settings:\s*''/, 'settings 副标题保持空串（键保留）');
 });
 
-// C4 文案变更不触碰目标能力：release.js 目标列表仍含三项目标与桌面应用入口
+// C4 文案变更不触碰目标能力：目标表已收归发布域 action（release.mjs RELEASE_TARGETS），三项目标与桌面应用入口保留
 t('C4 release.js 目标列表保留 git / apple / electron 三项，「桌面应用（Electron）」入口不变', () => {
-  assert.match(relSrc, /\{ key: 'git', label: 'Git 远端', enabled: true \}/, 'git 目标保留');
-  assert.match(relSrc, /\{ key: 'apple', label: 'Apple App Store', enabled: true \}/, 'apple 目标保留');
-  assert.match(relSrc, /\{ key: 'electron', label: '桌面应用（Electron）', enabled: true \}/, 'electron 桌面应用目标保留');
+  const relActions = fs.readFileSync(path.join(root, 'scripts', 'web', 'actions', 'release.mjs'), 'utf8');
+  assert.match(relActions, /\{ key: 'git', label: 'Git 远端', enabled: true \}/, 'git 目标保留');
+  assert.match(relActions, /\{ key: 'apple', label: 'Apple App Store', enabled: true \}/, 'apple 目标保留');
+  assert.match(relActions, /\{ key: 'electron', label: '桌面应用（Electron）', enabled: true \}/, 'electron 桌面应用目标保留');
+  assert.match(relSrc, /rel\(\)\.RELEASE_TARGETS\./, 'View 经桥取用目标表渲染入口');
 });
 
 // C5 条目目录 ui-demo 离线自包含且展示修复后文案（验收：演示可直接打开、对照缺陷/修复）

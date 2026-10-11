@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { installViewActions } from './view-board-actions.mjs';
 import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+// 快照载荷 schema 已收归 board action（REQ-20261007-001 View–Action 收敛）：静态断言从 action 源取
+const boardActions = fs.readFileSync(path.join(webRoot, 'actions', 'board.mjs'), 'utf8');
 const mktJs = fs.readFileSync(path.join(webRoot, 'marketing.js'), 'utf8');
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
 
@@ -105,6 +108,7 @@ function setup({ state, initResponse, profileResponse } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox); // 桥注入：校验 / 查询薄壳委托 marketing 域
   vm.runInContext(mktJs, sandbox, { filename: 'marketing.js' });
   return { ...sandbox, calls };
 }
@@ -137,7 +141,7 @@ t('U2 app.js 契约：VIEWS 注册、setView 容器切换、快照节、项目�
   assert.match(app, /VIEWS = \[[^\]]*'marketing'/, 'VIEWS 含 marketing');
   assert.match(app, /\$\('#marketingView'\)\.classList\.toggle\('hidden', v !== 'marketing'\)/, 'setView 切换营销容器');
   assert.match(app, /ATBMarketing\?\.enter\(/, '进入营销视图时激活模块');
-  assert.match(app, /marketing: window\.ATBMarketing\?\.snapshot\?\.\(\)/, '刷新快照含 marketing 节');
+  assert.match(boardActions, /marketing: window\.ATBMarketing\?\.snapshot\?\.\(\)/, '刷新快照含 marketing 节（board action schema）');
   assert.match(app, /ATBMarketing\?\.restoreView\?/, '快照恢复委托营销模块');
   assert.match(app, /ATBMarketing\?\.reset\?\.\(/, '切换项目重置营销模块');
   assert.match(app, /ATBMarketing\?\.hasUnsaved\?\.\(\)/, '项目切换前询问未保存状态');

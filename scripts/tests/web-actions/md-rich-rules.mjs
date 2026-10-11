@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// 【迁移】自 scripts/tests/bug-20260923-002.test.mjs 整体收编（md-rich 纯函数 / 增强层行为为主；vendor 与接线契约随迁）。
 // BUG-20260923-002 审查界面预览图片与 mermaid/plantuml 补齐 —— 分层测试。
 // L1 vendor 与静态接线（mermaid 懒加载 / md-rich 引入 / licenses.md）；
 // L2 relFrom 相对路径拼接纯函数；
@@ -11,12 +12,13 @@
 // 用法：node scripts/tests/bug-20260923-002.test.mjs
 
 import assert from 'node:assert/strict';
+import { runCases } from './utils.mjs';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import '../web/i18n.js';
+import '../../web/i18n.js';
 
-const webUrl = new URL('../web/', import.meta.url);
+const webUrl = new URL('../../web/', import.meta.url);
 const read = (p) => fs.readFileSync(new URL(p, webUrl), 'utf8');
 const BUILD = read('build.js');
 const APP = read('app.js');
@@ -25,7 +27,7 @@ const ONCALL = read('oncall.js');
 const CSS = read('style.css');
 const INDEX = read('index.html');
 const MD_RICH_SRC = read('md-rich.js');
-const ITEM_DIR = new URL('../../agent-team-board/data/bugs/BUG-20260923-002/', import.meta.url);
+const ITEM_DIR = new URL('../../../agent-team-board/data/bugs/BUG-20260923-002/', import.meta.url);
 
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
@@ -132,7 +134,7 @@ const countNodes = (root, pred) => descendants(root).concat([root]).filter(pred)
 /* ---------- L1 vendor 与静态接线 ---------- */
 
 t('L1-1 mermaid vendor 产物：官方 IIFE 构建（全局暴露 + 版本串），licenses.md 记录 11.17.2 / MIT', () => {
-  const buf = fs.readFileSync(new URL('../web/mermaid.min.js', webUrl));
+  const buf = fs.readFileSync(new URL('mermaid.min.js', webUrl));
   assert.ok(buf.length > 1_000_000, `应为完整 bundle（>1MB），实际 ${buf.length} 字节`);
   const src = buf.toString('utf8');
   assert.match(src, /globalThis\["mermaid"\]/, '官方 IIFE 尾部全局暴露标记');
@@ -152,7 +154,7 @@ t('L1-2 懒加载而非静态引入：index.html 引 /md-rich.js 且不新增 me
 /* ---------- L2 relFrom 纯函数 ---------- */
 
 t('L2-1 relFrom：空基归一 / 基目录拼接 / ../ 轻归一且越层原样交端点拒绝', async () => {
-  await import('../web/md-rich.js');
+  await import('../../web/md-rich.js');
   const { relFrom } = globalThis.ATBMdRich;
   assert.equal(relFrom('', './x.png'), 'x.png', '空基 + ./ 归一');
   assert.equal(relFrom('', 'x.png'), 'x.png', '空基直传');
@@ -351,9 +353,9 @@ t('L4-2 app.js File Board：md 渲染视图增强，图片按 md 文件所在目
   assert.match(APP, /\/api\/fs\/raw\?path=\$\{encodeURIComponent\(/, '走白名单图片端点');
 });
 
-t('L4-3 app.js 条目文档：loadDoc 与页签缓存回填两处增强；attachments 仍走 linkupDocImages（灯箱保留）', () => {
+t('L4-3 app.js 条目文档：loadDoc 与页签缓存回填两处增强；attachments 仍走 items action linkupDocImages（灯箱保留）', () => {
   assert.ok((APP.match(/ATBMdRich\?\.enhance\(view\)/g) || []).length >= 2, 'loadDoc + 缓存回填两处');
-  assert.match(APP, /linkupDocImages\(view, state\.drawer\.id\)/, 'attachments 接管保留');
+  assert.match(APP, /linkupDocImages\(\{ state \}, view, state\.drawer\.id\)/, 'attachments 接管保留（经桥委托 items action）');
 });
 
 t('L4-4 req-disc.js / oncall.js：渲染后增强（图表 + 失败占位，无图片锚点改写）', () => {
@@ -404,8 +406,5 @@ t('L6-1 新增文案中英齐备：静态词条精确、◇ 动态插值命中�
   assert.equal(I.t(en), '图片 https://e/x.png 加载失败（外链不可达、路径不存在或格式不受支持）', '中英往返不变形');
 });
 
-for (const [name, fn] of cases) {
-  await fn();
-  console.log(`✓ ${name}`);
-}
-console.log(`\n共 ${cases.length} 例，全部通过`);
+// 适配 web-actions 聚合契约：runCases 吃异步函数数组，[name, fn] 元组在此解包并保留用例名
+await runCases(cases.map(([name, fn]) => { const wrapped = async () => { await fn(); console.log(`✓ ${name}`); }; Object.defineProperty(wrapped, 'name', { value: name }); return wrapped; }));

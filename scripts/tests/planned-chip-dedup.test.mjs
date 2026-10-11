@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installBoardActions } from './view-board-actions.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const source = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
@@ -46,7 +46,7 @@ function setup() {
     fetch: async () => ({ ok: true, json: async () => ({}) }),
   };
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
@@ -109,11 +109,11 @@ t('T2b 样式清理：reqRowEl 不再输出 .state chip 后，style.css 移除�
   assert.doesNotMatch(css, /\.req-row \.state\s*\{/, '.req-row .state 规则失去引用应删除（详情抽屉 .state 由通用 span.state 承载）');
 });
 
-t('T3 行悬停提示保留：planned 行 title 仍为 LANE_HINT.planned（状态语义不丢失）', () => {
+t('T3 行悬停提示保留：planned 行 title 仍为 LANE_HINT.planned（状态语义不丢失；词表已迁 actions/board.mjs）', () => {
   const h = setup();
   setItem(h, item('REQ-20990101-007', 'planned'));
   const row = h.run('reqRowEl(testItem)');
-  assert.equal(row.title, h.run('LANE_HINT["planned"]'), 'planned 行悬停提示应保留');
+  assert.equal(row.title, h.run('window.ATBActions.board.LANE_HINT["planned"]'), 'planned 行悬停提示应保留');
   assert.match(row.title, /已排入开发计划/, '悬停提示应仍说明已计划语义');
 });
 

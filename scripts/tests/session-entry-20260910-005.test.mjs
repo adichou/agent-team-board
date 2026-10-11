@@ -248,9 +248,11 @@ t('H7 探测失败：显示检测失败说明 + 「重新检测」链接 + 手�
   const src = fnSrc('refreshWorkspaceApps');
   const mkSandbox = (apiImpl, renders) => {
     const state = { project: '/p', workspaceApps: { zcode: undefined, codex: undefined, loaded: false, probing: false, failed: true } };
-    const sandbox = { state, api: apiImpl, renderBatchDrawer: () => { renders.n++; } };
+    const sandbox = { state, renderBatchDrawer: () => { renders.n++; } };
+    sandbox.fetch = async () => { const body = await apiImpl(); return { ok: true, json: async () => body }; }; // 计数在 apiImpl
+    sandbox.window = sandbox;
     vm.createContext(sandbox);
-    if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
+    if (sandbox.window) installViewActions(sandbox); // 桥注入：探测走真实 project action（fetch 桩计数）
     return sandbox;
   };
   const call = (sandbox, force) => vm.runInContext(`(async () => { ${src}\n await refreshWorkspaceApps(${force ? 'true' : ''}); })();`, sandbox);
@@ -338,14 +340,18 @@ t('H11 旧底部入口清除：workspaceOpenRowHtml/data-open-ws/旧按钮 id �
 
 // ---------- H12 探测状态机 refreshWorkspaceApps ----------
 
-t('H12 refreshWorkspaceApps：探测中置 probing；成功置 loaded 并重渲染刷出链接；失败置 failed 不抛错不置 loaded；成功/失败均恰好重渲染一次', async () => {
-  const src = fnSrc('refreshWorkspaceApps');
+t('H12 refreshWorkspaceApps（project action）：探测中置 probing；成功置 loaded 并重渲染刷出链接；失败置 failed 不抛错不置 loaded；成功/失败均恰好重渲染一次', async () => {
+  // View–Action 迁移（REQ-20261007-001 续）：探测状态机收敛移入 actions/project.mjs，
+  // 行为用例直达 action（View 薄壳仅转发组件引用与 force）。
+  const src = 'const refreshWorkspaceApps = (force) => window.ATBActions.project.refreshWorkspaceApps({ state, renderBatchDrawer }, force ? { force: true } : {});';
   const mkSandbox = (apiImpl) => {
     const renders = { n: 0 };
     const state = { project: '/p', workspaceApps: { zcode: undefined, codex: undefined, loaded: false, probing: false, failed: false } };
-    const sandbox = { state, api: apiImpl, renderBatchDrawer: () => { renders.n++; } };
+    const sandbox = { state, renderBatchDrawer: () => { renders.n++; } };
+    sandbox.fetch = async () => { const body = await apiImpl(); return { ok: true, json: async () => body }; };
+    sandbox.window = sandbox;
     vm.createContext(sandbox);
-    if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
+    if (sandbox.window) installViewActions(sandbox); // 桥注入：探测走真实 project action（apiImpl 抛错 = 探测失败）
     return { sandbox, renders, state };
   };
   // 成功：loaded + probing 复位 + 恰好一次重渲染（正在检测 → 链接）

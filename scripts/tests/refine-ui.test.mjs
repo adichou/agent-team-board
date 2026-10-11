@@ -11,6 +11,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const tasksActions = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'tasks.mjs'), 'utf8');
 const web = path.join(pluginRoot, 'scripts', 'web');
 const js = fs.readFileSync(path.join(web, 'app.js'), 'utf8');
 const TASKS_ACTIONS = fs.readFileSync(path.join(web, 'actions', 'tasks.mjs'), 'utf8');
@@ -66,7 +67,7 @@ t('R12-3 启动区：候选=已接受未完善 + 缺失原因；启动按钮（R
   assert.doesNotMatch(src, /id="refineDev"/, '不得出现开发人员输入');
   assert.doesNotMatch(src, /开发人员/, '启动区不再出现开发人员');
   assert.match(src, /id="refineCreate"/, '启动按钮');
-  assert.match(js, /\/api\/refine\/create/, '创建应调用 /api/refine/create');
+  assert.match(tasksActions, /\/api\/refine\/create/, '创建应调用 /api/refine/create（tasks action）');
   assert.match(js, /copyDispatchText\(res\.prompt\)/, '创建成功应复制主调度提示词');
 });
 
@@ -91,7 +92,7 @@ t('R12-4 运行面板：当前处理详情（单号+标题/子代理会话/开�
    assert.match(TASKS_ACTIONS, /\/api\/refine\/pause/, '暂停调用接口（tasks action）');
    assert.match(TASKS_ACTIONS, /\/api\/refine\/abort/, '终止调用接口（tasks action）');
   assert.match(js, /function abortRefineTask[\s\S]*?uiConfirm/, '终止须二次确认（uiConfirm）');
-  assert.match(js, /REFINE_RESULT_LABEL/, '结果中文标签');
+  assert.match(TASKS_ACTIONS, /REFINE_RESULT_LABEL/, '结果中文标签（词表归任务域 action）');
 });
 
 t('R12-5 样式与多选联动：候选/记录/徽标样式存在；选择工具条不再同步 refine 入口（REQ-20260908-027）', () => {
@@ -284,9 +285,14 @@ t('R12-11（REQ-20260908-026）执行记录最近两条：四列表格只显示�
   const recs = js.match(/function runAttemptsHtml\([^)]*\)[\s\S]*?\n\}/);
   assert.ok(recs, '应存在 runAttemptsHtml 渲染函数');
   const render = (records, total, kind = 'refine') => {
+    // View–Action 迁移（REQ-20261007-001 续）：词表 / 资格口径经 window.ATBActions.tasks 取用，沙箱注入等价替身
     const ctx = {
       esc: String, fmtTime: String, shortOwner: String, itemKindLabel: () => '需求',
-      ATTEMPT_RESULT_LABEL: { done: '已处理', failed: '异常' },
+      window: { ATBActions: { tasks: {
+        ATTEMPT_RESULT_LABEL: { done: '已处理', failed: '异常' },
+        CANCELLED_NOTE_LABEL: {},
+        runRecordRetryable: (r) => ['failed', 'interrupted', 'blocked'].includes(r.result) && !r.cancelled,
+      } } },
     };
     vm.createContext(ctx);
     return vm.runInContext(`${recs[0]}\nrunAttemptsHtml(${JSON.stringify(records)}, ${total}, '${kind}')`, ctx);

@@ -205,10 +205,12 @@ t('B11 样式：右侧固定面板覆盖主工作区、低于弹窗；头部常�
 });
 
 t('B12 快照：面板筛选档与搜索词随快照记忆（面板本身为临时层，刷新后不自动打开）', () => {
-  const save = fnBody(js, 'saveViewSnapshot');
-  assert.match(save, /globalStatus/, '筛选档（状态）仍入快照');
-  assert.match(save, /globalKind/, '筛选档（类型）仍入快照');
-  assert.match(save, /globalQ/, '面板搜索词入快照');
+  // 快照载荷 schema 已收归 action（board.mjs buildViewSnapshot）：从 action 源断言
+  const boardActions = fs.readFileSync(path.join(webRoot, 'actions', 'board.mjs'), 'utf8');
+  const build = fnBody(boardActions, 'buildViewSnapshot');
+  assert.match(build, /globalStatus/, '筛选档（状态）仍入快照');
+  assert.match(build, /globalKind/, '筛选档（类型）仍入快照');
+  assert.match(build, /globalQ/, '面板搜索词入快照');
   const apply = fnBody(js, 'applyViewSnapshot');
   assert.match(apply, /globalQ/, '快照恢复应回填面板搜索词');
   assert.match(apply, /#globalSearchInput/, '恢复时同步面板搜索输入框');

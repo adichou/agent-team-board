@@ -68,13 +68,14 @@ t('U7 加载失败：显示「提交状态加载失败」+ 重试入口，不伪
   const sig = js.match(/const sig = JSON\.stringify\(\[state\.search\.q[\s\S]*?\]\)/);
   assert.ok(sig, '应存在列表签名');
   assert.match(sig[0], /commitStatus|commitParts/, '列表签名应含提交状态数据');
-  // 拉取失败保留已加载数据（不伪装、不抹掉）
-  const fn = js.match(/async function refreshCommitStatus\(\)[\s\S]*?\n\}/);
-  assert.ok(fn, '应存在 refreshCommitStatus');
+  // 拉取失败保留已加载数据（不伪装、不抹掉）——收敛迁 git action（View–Action 迁移，REQ-20261007-001 续）
+  const gitActions = fs.readFileSync(path.join(web, 'actions', 'git.mjs'), 'utf8');
+  const fn = gitActions.match(/async function refreshCommitStatusData\(components\)[\s\S]*?\n\}/);
+  assert.ok(fn, '应存在 refreshCommitStatusData（git action 收敛）');
   assert.match(fn[0], /cs\.error = e\.message/, '失败记录错误信息');
   assert.doesNotMatch(fn[0], /catch[\s\S]*?cs\.map\s*=\s*\{\}/, '失败不得清空已加载的提交状态');
-  // 数据源：/api/commit/item-status（REQ-20260911-010 换源后的唯一取数口）
-  assert.match(fn[0], /\/api\/commit\/item-status/, '取数走 /api/commit/item-status');
+  // 数据源：/api/commit/item-status（REQ-20260911-010 换源后的唯一取数口；通道归 git action）
+  assert.match(gitActions, /\/api\/commit\/item-status/, '取数走 /api/commit/item-status（git action）');
 });
 
 /* ---------- U8 详情页提交状态 ---------- */

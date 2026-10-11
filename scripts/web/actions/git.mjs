@@ -38,3 +38,28 @@ export async function switchDevBranch(components) {
   const { state } = components;
   return fetchApi('/api/git/init-dev', { method: 'POST', body: {} }, state.project);
 }
+
+// 已完成条目提交状态收敛（BUG-20260910-014 换源保留部分）：失败保留上次数据（error 记录，
+// 不伪装成未提交）；签名（error + map）变化才驱动渲染回调——列表徽标随提交状态刷新
+// （列表签名内部剪枝），详情打开时同步详情提交状态字段。
+// components 契约：state.commitStatus（map / sig / loading / error）/ state.drawer +
+// renderBoard() 渲染回调 + renderDrawer?() 详情同步回调。
+export async function refreshCommitStatusData(components) {
+  const cs = components.state.commitStatus;
+  cs.loading = true;
+  try {
+    const r = await fetchApi('/api/commit/item-status', {}, components.state.project);
+    cs.loading = false;
+    cs.error = null;
+    cs.map = r.statuses || {};
+  } catch (e) {
+    cs.loading = false;
+    cs.error = e.message; // 保留上一次数据：已有成功记录不因后续失败消失
+  }
+  const sig = JSON.stringify([cs.error, cs.map]);
+  if (sig === cs.sig) return { changed: false };
+  cs.sig = sig;
+  components.renderBoard?.();
+  if (components.state.drawer?.id && components.state.drawer.item) components.renderDrawer?.();
+  return { changed: true };
+}

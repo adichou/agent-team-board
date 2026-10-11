@@ -191,7 +191,8 @@ t('U6 抽屉 README 图片接管：相对 attachments/ 改写为条目附件端�
   // 模拟 DOM 的 src 属性反射（property ↔ attribute），未接管项便于断言原值不变
   for (const el of [rel, relDot, sub, http, data, rootAbs]) el.src = el.getAttribute('src');
   h.sandbox.__view = view;
-  h.run('linkupDocImages(__view, "REQ-20990101-001")');
+  // 本体收归条目域 action（items.mjs 文档增强小节）：经桥以 components 口径调用真实实现
+  h.run('window.ATBActions.items.linkupDocImages({ state }, __view, "REQ-20990101-001")');
 
   const want = (name) => `/api/item/REQ-20990101-001/attachment/${encodeURIComponent(name)}?project=${encodeURIComponent('/project/a')}`;
   assert.equal(rel.src, want('a b.png'), '相对引用应改写为条目附件端点（解码后重新编码）');
@@ -213,7 +214,7 @@ t('U6 抽屉 README 图片接管：相对 attachments/ 改写为条目附件端�
   assert.match(String(relDot.replacedWith[0].textContent), /无法加载/, '占位应说明加载失败');
 
   // 渲染接线静态契约：loadDoc 渲染与 docCache 回填都调用图片接管（至少两处）
-  const hits = source.match(/linkupDocImages\(view, state\.drawer\.id\)/g) || [];
+  const hits = source.match(/linkupDocImages\(\{ state \}, view, state\.drawer\.id\)/g) || [];
   assert.ok(hits.length >= 2, `loadDoc 渲染与 docCache 回填都应接管相对图片（命中 ${hits.length} 处）`);
 });
 

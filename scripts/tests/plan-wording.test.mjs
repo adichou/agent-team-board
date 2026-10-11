@@ -7,11 +7,13 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { installBoardActions } from './view-board-actions.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => fs.readFileSync(path.join(PLUGIN_ROOT, rel), 'utf8');
 const appSrc = read('scripts/web/app.js');
+// View–Action 迁移（REQ-20261007-001 续）：LANE_HINT 档位提示词表迁入 actions/board.mjs
+const boardSrc = read('scripts/web/actions/board.mjs');
 const batchSrc = read('scripts/lib/batch.mjs');
 const devMd = read('commands/dev.md');
 const skillMd = read('skills/agent-team-board/SKILL.md');
@@ -45,7 +47,7 @@ t('W1 详情按钮：accepted 档按钮为「➤ 移入计划」，data-act/data
     fetch: async () => ({ ok: true, json: async () => ({}) }),
   };
   vm.createContext(sandbox);
-  if (sandbox.window) installBoardActions(sandbox); // 桥注入：View 无条件委托真实 board action
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：状态查询薄壳委托 items 域，须全量注入 // 桥注入：View 无条件委托真实 board action
   vm.runInContext(appSrc.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   run('state.project = "/project/p";');
@@ -63,8 +65,8 @@ t('W2 插件源码不再出现「改为已计划」（用例 2）', () => {
   }
 });
 
-t('W3 指引文案统一「移入计划」：LANE_HINT、未入批次提示、详情未入计划 notice、批量开发空态（用例 3）', () => {
-  assert.match(appSrc, /「移入计划」排入开发计划/, 'LANE_HINT/未入批次提示应指引「移入计划」');
+t('W3 指引文案统一「移入计划」：LANE_HINT（board action）、未入批次提示、详情未入计划 notice、批量开发空态（用例 3）', () => {
+  assert.match(boardSrc, /「移入计划」排入开发计划/, 'LANE_HINT 档位提示应指引「移入计划」（词表单一事实源在 actions/board.mjs）');
   assert.match(appSrc, /可点「移入计划」排入开发计划/, '详情未入计划 notice 应用「移入计划」');
   assert.match(appSrc, /详情页「移入计划」/, '批量开发空态提示应指向详情页「移入计划」');
 });

@@ -159,7 +159,7 @@ t('S8 竞态守卫与重解释：seq 保留；clearSearch 递增 seq；setView �
   // 切换项目重发搜索已随 View–Action 迁移为 action 口径（switchProject 经 components.runSearch
   // 回调重发），行为断言见 web-actions/project-manage.mjs switchProjectIsolationAndCallbacks；
   // 此处锚定 View 委托接线：switchProject 只委托 project action，不再内联重发编排。
-  assert.match(fnBody(js, 'switchProject'), /projectActions\(\)/, '切换项目业务委托 project action（重发搜索在 action 内）');
+  assert.match(fnBody(js, 'switchProject'), /window\.ATBActions\.project/, '切换项目业务委托 project action（重发搜索在 action 内）');
 });
 
 t('S9 讨论 / 全局前端计数：oncall.js 导出 searchStats；全局面板搜索用 globalTaskMatches 前端过滤；前端模块不发 /api/search', () => {

@@ -21,9 +21,10 @@ const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
 
 function fnSrc(src, name) {
-  const m = src.match(new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^\\}`, 'm'));
+  // 兼容 action 源（items.mjs 等带 export 前缀）——VM 片段非模块，剥掉
+  const m = src.match(new RegExp(`^(?:export )?(?:async )?function ${name}\\([\\s\\S]*?^\\}`, 'm'));
   assert.ok(m, `应存在 ${name} 函数`);
-  return m[0];
+  return m[0].replace(/^export\s+/, '');
 }
 
 /* ---------- 静态契约 ---------- */
@@ -249,9 +250,12 @@ t('H7 页签失效回落：隐藏态 disc 页签无效，激活 / 恢复 tab=dis
   // 静态口径：drawerTabValid 依赖开关判定
   const hiddenConst = app.match(/const HIDDEN_VIEWS = [^\n]+;/);
   assert.ok(hiddenConst, '缺少 HIDDEN_VIEWS 开关');
-  const consts = app.match(/const DRAWER_TAB_LABEL = \{[\s\S]*?\};\s*\nconst DRAWER_FIXED_DOC_TABS = \[[^\]]*\];/);
-  assert.ok(consts, '应存在页签常量定义');
-  const src = `${hiddenConst[0]}\n${consts[0]}\n${fnSrc(app, 'drawerDocTabs')}\n${fnSrc(app, 'drawerTabValid')}\n__r = [drawerTabValid('disc', { docs: [] }), drawerTabValid('info', {}), drawerTabValid('README.md', { docs: ['README.md'] })];`;
+  // 页签展示规则已收归 action（items.mjs）：文案 / FIXED 常量与规则函数均从 action 源提取
+  const items = fs.readFileSync(path.join(webRoot, 'actions', 'items.mjs'), 'utf8');
+  const tabLabel = items.match(/const DOC_LABEL = \{[\s\S]*?\n\};/);
+  const fixed = items.match(/const DRAWER_FIXED_DOC_TABS = \[[^\]]*\];/);
+  assert.ok(tabLabel && fixed, '页签文案与常量定义应归 action（items.mjs）');
+  const src = `${hiddenConst[0]}\n${fixed[0]}\n${fnSrc(items, 'drawerDocTabs')}\n${fnSrc(items, 'drawerTabValid')}\n__r = [drawerTabValid('disc', { docs: [] }), drawerTabValid('info', {}), drawerTabValid('README.md', { docs: ['README.md'] })];`;
   const sandbox = { __r: null };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action

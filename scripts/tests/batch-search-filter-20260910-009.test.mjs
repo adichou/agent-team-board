@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { installBoardActions } from './view-board-actions.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const js = fs.readFileSync(path.join(root, 'scripts', 'web', 'app.js'), 'utf8');
@@ -57,7 +57,7 @@ function setupUI() {
   // 桥注入放在求值之后：本用例直测渲染函数、不需要 boot——求值时桥未挂载，
   // 启动段走 atb:actions-ready 等待分支（沙箱不派发该事件，boot 不启动）。
   vm.runInContext(js, sandbox, { filename: 'app.js' });
-  if (sandbox.window) installBoardActions(sandbox);
+  if (sandbox.window) installViewActions(sandbox); // 桥注入：状态词表薄壳委托 tasks 域，须全量注入
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/p';

@@ -331,15 +331,19 @@ t('W9 点击行为：zcode 走 workspace/open（既有零回归）、codex 走 t
 
 // ---------- W10 refreshWorkspaceApps 行为（BUG-20260910-005：结束后总是重渲染刷出链接态） ----------
 
-t('W10 refreshWorkspaceApps：loaded 防重只请求一次；成功/失败均重渲染一次；api 失败置 failed 且不抛错', async () => {
-  const src = fnSrc('refreshWorkspaceApps');
+t('W10 refreshWorkspaceApps（project action）：loaded 防重只请求一次；成功/失败均重渲染一次；api 失败置 failed 且不抛错', async () => {
+  // View–Action 迁移（REQ-20261007-001 续）：探测状态机收敛移入 actions/project.mjs，
+  // 行为用例直达 action（View 薄壳仅转发组件引用与 force）。
+  const src = 'const refreshWorkspaceApps = (force) => window.ATBActions.project.refreshWorkspaceApps({ state, renderBatchDrawer }, force ? { force: true } : {});';
   // 用例 1：两宿主均存在 → 只请求一次、重渲染一次（正在检测 → 链接）
   {
     let calls = 0; let rendered = 0;
     const state = { workspaceApps: { zcode: undefined, codex: undefined, loaded: false, probing: false, failed: false }, project: '/p' };
-    const sandbox = { state, api: async () => { calls++; return { zcode: true, codex: true }; }, renderBatchDrawer: () => { rendered++; } };
+    const sandbox = { state, renderBatchDrawer: () => { rendered++; },
+      fetch: async () => { calls++; return { ok: true, json: async () => ({ zcode: true, codex: true }) }; } };
+    sandbox.window = sandbox;
     vm.createContext(sandbox);
-    if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
+    if (sandbox.window) installViewActions(sandbox); // 桥注入：探测走真实 project action（fetch 桩计数）
     await vm.runInContext(`(async () => { ${src}\n await refreshWorkspaceApps(); await refreshWorkspaceApps(); })();`, sandbox);
     assert.equal(calls, 1, 'loaded 防重：只请求一次');
     assert.equal(rendered, 1, '探测结束重渲染一次（刷出链接态）');
@@ -351,9 +355,11 @@ t('W10 refreshWorkspaceApps：loaded 防重只请求一次；成功/失败均重
   {
     let rendered = 0;
     const state = { workspaceApps: { zcode: undefined, codex: undefined, loaded: false, probing: false, failed: false }, project: '/p' };
-    const sandbox = { state, api: async () => ({ zcode: true, codex: false }), renderBatchDrawer: () => { rendered++; } };
+    const sandbox = { state, renderBatchDrawer: () => { rendered++; },
+      fetch: async () => ({ ok: true, json: async () => ({ zcode: true, codex: false }) }) };
+    sandbox.window = sandbox;
     vm.createContext(sandbox);
-    if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
+    if (sandbox.window) installViewActions(sandbox); // 桥注入：探测走真实 project action
     await vm.runInContext(`(async () => { ${src}\n await refreshWorkspaceApps(); })();`, sandbox);
     assert.equal(rendered, 1, '探测结束应重渲染刷出禁用态');
     assert.equal(state.workspaceApps.codex, false);
@@ -361,9 +367,10 @@ t('W10 refreshWorkspaceApps：loaded 防重只请求一次；成功/失败均重
   // 用例 3：端点失败 → 置 failed、保持未知、不抛错、loaded 不置位
   {
     const state = { workspaceApps: { zcode: undefined, codex: undefined, loaded: false, probing: false, failed: false }, project: '/p' };
-    const sandbox = { state, api: async () => { throw new Error('探测失败'); }, renderBatchDrawer: () => {} };
+    const sandbox = { state, renderBatchDrawer: () => {}, fetch: async () => { throw new Error('探测失败'); } };
+    sandbox.window = sandbox;
     vm.createContext(sandbox);
-    if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
+    if (sandbox.window) installViewActions(sandbox); // 桥注入：fetch 桩抛错 = 探测失败
     await vm.runInContext(`(async () => { ${src}\n await refreshWorkspaceApps(); })();`, sandbox);
     assert.equal(state.workspaceApps.loaded, false, '失败不置 loaded');
     assert.equal(state.workspaceApps.failed, true, '失败应置 failed（供重试态渲染）');

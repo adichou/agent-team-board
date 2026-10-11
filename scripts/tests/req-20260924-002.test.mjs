@@ -249,7 +249,9 @@ t('L5 终止交互与绑定：uiConfirm 危险二次确认 + abort 接口 + 面�
     assert.ok(body.includes(`title: '${title}'`), '确认弹层标题按总结 / 翻译适配');
     assert.ok(body.includes('confirmText: \'终止任务\''), '确认文案');
     assert.ok(body.includes('在途'), '确认文案提示在途子代理需人工停止');
-    assert.ok(body.includes(apiPath), `确认后调用 ${apiPath}`);
+    // 通道归 tasks action：abort 接口字面在 actions/tasks.mjs（abortDocsSummaryRun / abortDocsTranslateRun）
+    const tasksActions = fs.readFileSync(new URL('../web/actions/tasks.mjs', import.meta.url), 'utf8');
+    assert.ok(tasksActions.includes(apiPath), `确认后调用 ${apiPath}（tasks action）`);
     assert.ok(body.includes('refresh'), '终止后刷新面板视图');
   }
   // 按钮绑定进 bindBatchDrawer

@@ -105,17 +105,13 @@ const ATBReqDisc = (() => {
 
   /* ---------- 阶段推导 ---------- */
 
+  // 阶段推导归条目域 action（items.mjs），View 留薄壳
   function phaseOf() {
-    if (!state.data) return 'idle';
-    const r = state.data.rounds[state.data.rounds.length - 1];
-    if (state.data.outcome?.state === 'published') return 'review';
-    if (state.data.outcome?.state === 'error') return 'error';
-    if (r?.finishPromptAt) return 'waiting';
-    return 'active';
+    return window.ATBActions.items.reqDiscPhase({ state });
   }
 
   function latestRound() {
-    return state.data?.rounds?.[state.data.rounds.length - 1] || null;
+    return window.ATBActions.items.reqDiscLatestRound({ state }); // 薄壳
   }
 
   /* ---------- 挂载与刷新（app.js renderDrawer / poll 调用） ---------- */
@@ -561,50 +557,16 @@ const ATBReqDisc = (() => {
     }
   }
 
-  /* ---------- Markdown 源行块解析（1 基行号，源码行而非视觉行） ---------- */
+  /* ---------- Markdown 源行块解析（1 基行号，源码行而非视觉行）----------
+     解析规则已收归条目域 action（items.mjs reqDiscParseBlocks / reqDiscKindOfLine，0 基简化口径），
+     本处仅留薄壳供渲染与选区标注消费。 */
 
   function kindOfLine(l) {
-    if (/^\s*(```|~~~)/.test(l)) return 'fence';
-    if (/^#{1,6}\s+\S/.test(l)) return 'heading';
-    if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) return 'list';
-    if (/^>/.test(l)) return 'quote';
-    if (/^\s*\|.*\|/.test(l)) return 'table';
-    if (/^(---|\*\*\*|___)\s*$/.test(l)) return 'hr';
-    if (/^<\/?\w+/.test(String(l).trim())) return 'html';
-    return 'para';
+    return window.ATBActions.items.reqDiscKindOfLine(l); // 薄壳
   }
 
   function parseBlocks(md) {
-    const lines = String(md ?? '').split('\n');
-    const blocks = [];
-    let i = 0;
-    while (i < lines.length) {
-      if (!lines[i].trim()) { i++; continue; }
-      const start = i;
-      const kind = kindOfLine(lines[i]);
-      if (kind === 'fence') {
-        const fence = lines[i].trim().startsWith('```') ? '```' : '~~~';
-        i++;
-        while (i < lines.length && !lines[i].trim().startsWith(fence)) i++;
-        if (i < lines.length) i++; // 收束栅栏（或 EOF）
-        blocks.push({ kind, start, end: i - 1, text: lines.slice(start, i).join('\n') });
-        continue;
-      }
-      if (kind === 'heading' || kind === 'hr') {
-        blocks.push({ kind, start, end: i, text: lines[i] });
-        i++;
-        continue;
-      }
-      if (kind === 'para') {
-        i++;
-        while (i < lines.length && lines[i].trim() && kindOfLine(lines[i]) === 'para') i++;
-      } else {
-        i++;
-        while (i < lines.length && lines[i].trim() && kindOfLine(lines[i]) === kind) i++;
-      }
-      blocks.push({ kind, start, end: i - 1, text: lines.slice(start, i).join('\n') });
-    }
-    return blocks;
+    return window.ATBActions.items.reqDiscParseBlocks(md); // 薄壳
   }
 
   /* ---------- 讨论纪要：空态 / 等待 / 失败 / 成果（归档 + 逐项应用） ---------- */

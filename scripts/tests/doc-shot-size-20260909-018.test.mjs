@@ -66,10 +66,12 @@ t('G2 内容区高度利用：body 撑满抽屉（flex:1 + min-height:0 + 纵向
 });
 
 t('G3 交互接线不回退：linkupDocImages 仍接管类名 / lazy / lightbox / 失败占位', () => {
-  assert.match(js, /classList\.add\('doc-shot'\)/, '仍添加 doc-shot 类');
-  assert.match(js, /loading = 'lazy'/, '仍懒加载');
-  assert.match(js, /\$oncallLightbox|#oncallLightbox/, '点击放大仍复用 #oncallLightbox');
-  assert.match(js, /无法加载/, '失败占位文案保留');
+  // 接线本体已收归条目域 action（items.mjs 文档增强小节），断言随迁
+  const items = fs.readFileSync(path.join(webRoot, 'actions', 'items.mjs'), 'utf8');
+  assert.match(items, /classList\.add\('doc-shot'\)/, '仍添加 doc-shot 类');
+  assert.match(items, /loading = 'lazy'/, '仍懒加载');
+  assert.match(items, /\$oncallLightbox|#oncallLightbox/, '点击放大仍复用 #oncallLightbox');
+  assert.match(items, /无法加载/, '失败占位文案保留');
 });
 
 t('G4 讨论模块豁免：.oncall-fig img 维持 260px 上限（本单不调整，理由见 design.md）', () => {

@@ -11,12 +11,21 @@ import vm from 'node:vm';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const ITEMS_ACTIONS = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'items.mjs'), 'utf8');
 const css = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'style.css'), 'utf8');
 
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
 
+// 已收归 items action 的纯函数（app.js 仅存同名薄壳）：行为断言取 action 真实现
+const MIGRATED_TO_ITEMS = new Set(['docKindOfLine', 'parseDocBlocks', 'docBlockMatches', 'docSelLines', 'docRefPath', 'buildDocRef']);
+
 function fnSrc(name) {
+  if (MIGRATED_TO_ITEMS.has(name)) {
+    const m = ITEMS_ACTIONS.match(new RegExp(`^export function ${name}\\([\\s\\S]*?^\\}`, 'm'));
+    assert.ok(m, `items action 应存在 ${name}`);
+    return m[0].replace(/^export\s+/, '');
+  }
   const m = js.match(new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^\\}`, 'm'));
   assert.ok(m, `应存在 ${name} 函数`);
   return m[0];

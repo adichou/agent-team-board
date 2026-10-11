@@ -232,20 +232,25 @@ t('D8 未命中 API：浏览器导航得人读过旧指引页，fetch 形态仍�
 
 // ---------- 前端接线契约 ----------
 
-t('U1 结构契约：loadDoc 渲染后调用 linkupDocDemo 接管 #docView 内相对链接', () => {
+// 函数本体已收归条目域 action（items.mjs 文档增强小节）；View 只经桥委托（components 口径）
+function fnSrcDemo(name) {
+  const src = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'items.mjs'), 'utf8');
+  const m = src.match(new RegExp(`^(?:export )?function ${name}\\([\\s\\S]*?^\\}`, 'm'));
+  assert.ok(m, `items action 应存在 ${name} 函数`);
+  return m[0].replace(/^export\s+/, '');
+}
+
+t('U1 结构契约：loadDoc 渲染后委托 items action linkupDocDemo 接管 #docView 内相对链接', () => {
   const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
-  assert.match(js, /function linkupDocDemo\(/, '应定义 linkupDocDemo');
   assert.match(
     js,
-    /view\.innerHTML = renderMd\(res\.content\);\s*\n\s*linkupDocDemo\(view, state\.drawer\.id\)/,
-    'loadDoc 渲染 markdown 后应调用 linkupDocDemo（携带当前条目号）',
+    /view\.innerHTML = renderMd\(res\.content\);\s*\n\s*window\.ATBActions\.items\.linkupDocDemo\(\{ state, toast \}, view, state\.drawer\.id\)/,
+    'loadDoc 渲染 markdown 后应委托 items action linkupDocDemo（携带当前条目号）',
   );
 });
 
 t('U2 结构契约：仅接管单文件名 .html/.htm，改写到条目演示端点并携带当前 project', () => {
-  const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
-  const fn = js.match(/^function linkupDocDemo[\s\S]*?^\}/m);
-  assert.ok(fn, '应能提取 linkupDocDemo 函数源码');
+  const fn = [fnSrcDemo('linkupDocDemo')];
   assert.match(fn[0], /a\.href = apiUrl\(`\/api\/item\/\$\{encodeURIComponent\(itemId\)\}\/demo\//, '应改写到 /api/item/<id>/demo/ 并经 apiUrl 携带 project');
   assert.match(fn[0], /\(html\|htm\)/i, '后缀白名单应含 html 与 htm');
   assert.match(fn[0], /startsWith\('#'\)/, '锚点链接应跳过');
@@ -255,75 +260,23 @@ t('U2 结构契约：仅接管单文件名 .html/.htm，改写到条目演示端
 
 t('U3 结构契约：接管链接新标签打开且带 noopener', () => {
   {
-    const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
-    const fn = js.match(/^function linkupDocDemo[\s\S]*?^\}/m);
-    assert.ok(fn, '应能提取 linkupDocDemo 函数源码');
+    const fn = [fnSrcDemo('linkupDocDemo')];
     assert.match(fn[0], /a\.target = '_blank'/, '应设 target=_blank');
     assert.match(fn[0], /a\.rel = 'noopener noreferrer'/, '应设 rel=noopener noreferrer（演示页拿不到看板页引用）');
   }
 });
 
-t('U4 vm 行为：linkupDocDemo 对各形态链接逐条断言改写/跳过', () => {
-  const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
-  const fn = js.match(/^function linkupDocDemo[\s\S]*?^\}/m);
-  assert.ok(fn, '应能提取 linkupDocDemo 函数源码');
-  const mkA = (href) => {
-    const a = {
-      href, target: '', rel: '', title: '', listeners: {},
-      getAttribute: (k) => (k === 'href' ? href : null),
-      addEventListener: (type, handler) => { a.listeners[type] = handler; },
-    };
-    return a;
-  };
-  const links = {
-    dot: mkA('./ui-demo.html'),
-    bare: mkA('ui-demo.html'),
-    htm: mkA('layout-demo.htm'),
-    http: mkA('https://example.com/page.html'),
-    anchor: mkA('#section'),
-    subdir: mkA('sub/page.html'),
-    parent: mkA('../other.html'),
-    rootAbs: mkA('/abs.html'),
-    empty: mkA(''),
-    md: mkA('./notes.md'),
-    query: mkA('ui-demo.html?x=1'),
-  };
-  const view = { querySelectorAll: (sel) => (sel === 'a[href]' ? Object.values(links) : []) };
-  const sandbox = {
-    apiUrl: (p) => `http://board.test${p}${p.includes('?') ? '&' : '?'}project=/tmp/p1`,
-    view, itemId: 'REQ-20260908-026',
-  };
-  vm.createContext(sandbox);
-  sandbox.__view = view;
-  vm.runInContext(`${fn[0]}\nlinkupDocDemo(__view, itemId)`, sandbox);
-  const rewritten = (a) => decodeURIComponent(a.href);
-  assert.match(rewritten(links.dot), /\/api\/item\/REQ-20260908-026\/demo\/ui-demo\.html\?project=/, './ui-demo.html 应改写到条目演示端点并带 project');
-  assert.match(rewritten(links.bare), /\/demo\/ui-demo\.html/, '裸文件名同样接管');
-  assert.match(rewritten(links.htm), /\/demo\/layout-demo\.htm\?/, '.htm 后缀同样接管');
-  for (const [key, a] of Object.entries(links)) {
-    if (['dot', 'bare', 'htm'].includes(key)) continue;
-    assert.equal(a.href, a.getAttribute('href'), `${key}（${a.getAttribute('href')}）应保持原值不接管`);
-    assert.equal(a.target, '', `${key} 不应设 target`);
-  }
-  for (const a of [links.dot, links.bare, links.htm]) {
-    assert.equal(a.target, '_blank', '接管链接应新标签打开');
-    assert.match(a.rel, /noopener/, '接管链接应带 noopener');
-    assert.equal(typeof a.listeners.click, 'function', '接管链接应挂 click 预检监听（BUG-20260909-005）');
-  }
-  for (const [key, a] of Object.entries(links)) {
-    if (['dot', 'bare', 'htm'].includes(key)) continue;
-    assert.equal(a.listeners.click, undefined, `${key} 不应挂演示预检监听`);
-  }
-});
+// U4 已随 action 收敛移植删除：linkupDocDemo 十一种链接形态取舍由
+// web-actions/items-doc-link.mjs 直调 items action 真实现承接。
+// U5（guardDemoLinkClick 点击预检）依赖 window.open / 浏览器导航语义，无法进 VM 环境用例，
+// 行为断言保留在 View 侧（提取 items action 真实现源码直测）。
 
 // BUG-20260909-005 U5：演示链接点击预检 guardDemoLinkClick——服务过旧关占位标签给自愈指引，
 // 正常则以编程式 noopener 导航，网络异常兜底导航，弹窗拦截/非左键不拦截默认行为。
 t('U5 vm 行为：演示链接点击预检——过旧给指引、正常 noopener 导航、异常兜底', async () => {
-  const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
-  const linkFn = js.match(/^function linkupDocDemo[\s\S]*?^\}/m);
-  const guardFn = js.match(/^function guardDemoLinkClick[\s\S]*?^\}/m);
-  assert.ok(linkFn, '应能提取 linkupDocDemo 函数源码');
-  assert.ok(guardFn, '应定义 guardDemoLinkClick（点击预检）');
+  // 两个函数本体均已在 items action（linkupDocDemo 导出 / guardDemoLinkClick 模块私有）
+  const linkFn = [fnSrcDemo('linkupDocDemo')];
+  const guardFn = [fnSrcDemo('guardDemoLinkClick')];
   assert.match(linkFn[0], /guardDemoLinkClick/, 'linkupDocDemo 应为接管链接挂预检回调');
   const mkA5 = (href) => {
     const a = {
@@ -353,7 +306,10 @@ t('U5 vm 行为：演示链接点击预检——过旧给指引、正常 noopene
   };
   vm.createContext(sandbox);
   sandbox.__view = view;
-  vm.runInContext(`${guardFn[0]}\n${linkFn[0]}\nlinkupDocDemo(__view, itemId)`, sandbox);
+  vm.runInContext(
+    `${guardFn[0]}\n${linkFn[0]}\nlinkupDocDemo({ state: { project: '/tmp/p1' }, toast: (m, e) => toast(m, e) }, __view, itemId)`,
+    sandbox,
+  );
   assert.equal(typeof dot.listeners.click, 'function', '接管链接应挂 click 监听');
 
   // U5b 过旧：404 JSON「未知接口」→ 关占位标签 + 错误 toast 自愈指引，不导航

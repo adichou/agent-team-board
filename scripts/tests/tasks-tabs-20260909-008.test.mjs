@@ -241,7 +241,8 @@ function runActivate(scope, pane) {
     $: (s) => (s === '#batchDrawer' ? drawer : null),
     state,
     fetch: async (url) => { requests.push(String(url)); return { ok: true, json: async () => ({}) }; },
-    saveViewSnapshot: () => {}, // REQ-20260910-001：页签切换落盘刷新快照（纯本地存储），此处仅桩
+    // 页签切换落盘刷新快照（REQ-20260910-001）：落盘归 board action，片段沙箱给桥替身
+    window: { ATBActions: { board: { saveViewSnapshot: () => {} } } },
     __scope: scope,
     __pane: pane,
   };

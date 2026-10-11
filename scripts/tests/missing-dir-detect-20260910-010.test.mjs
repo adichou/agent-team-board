@@ -315,7 +315,7 @@ t('F2 前端交互契约：扫描/批量移出接口、候选计数与禁用、�
   // 当前项目被移出的切换/清空落位已迁移 action（settleAfterRemoval），行为断言见
   // web-actions/project-manage.mjs removeProjectFlow / scanAndRemoveMissingFlow；
   // 此处锚定 View 委托接线（confirmBatchRemove / confirmRemoveProject 均走 projectActions）。
-  assert.match(js, /projectActions\(\)/, '移出类操作应委托 project action（落位在 action 内）');
+  assert.match(js, /window\.ATBActions\.project/, '移出类操作应委托 project action（落位在 action 内）');
   // 列表与切换器同步更新
   assert.match(js, /renderProjectSel\(\)/, '完成后应刷新项目切换器');
 });

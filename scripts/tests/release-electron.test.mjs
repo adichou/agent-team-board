@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { installViewActions } from './view-board-actions.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -484,6 +485,7 @@ function setupEl({ state, detail } = {}) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  installViewActions(sandbox); // 桥注入：词表 / 筛选薄壳委托 release 域
   vm.runInContext(relJs, sandbox, { filename: 'release.js' });
   return { ...sandbox, calls };
 }

@@ -199,38 +199,7 @@ t('F7/B3/B4 横幅结构契约（REQ-20260906-007）：横幅容器 + 查看器�
 
 const B = createRequire(import.meta.url)(path.join(pluginRoot, 'scripts', 'web', 'banner.js'));
 
-t('B1 层栈状态机：openLayer 追加/截断，truncateTo 回跳，均纯函数不改动原栈', () => {
-  const root = B.openLayer([], '');
-  assert.deepEqual(root, [''], '空栈进入根目录应得到仅含根层的栈');
-  let layers = B.openLayer(root, 'docs');
-  assert.deepEqual(layers, ['', 'docs'], '进入子目录应追加一层');
-  layers = B.openLayer(layers, 'docs/agent-team-board');
-  assert.deepEqual(layers, ['', 'docs', 'docs/agent-team-board'], '继续下钻继续追加');
-  const snapshot = layers.slice();
-  const truncated = B.openLayer(layers, 'docs');
-  assert.deepEqual(truncated, ['', 'docs'], '重复打开已在栈中的目录应截断到该层（含）');
-  assert.deepEqual(layers, snapshot, 'openLayer 不得改动原栈（纯函数）');
-  assert.deepEqual(B.truncateTo(layers, 'docs'), ['', 'docs'], '面包屑回跳应截断到该层（含）');
-  assert.deepEqual(B.truncateTo(layers, ''), [''], '回跳根应只剩根层');
-  assert.deepEqual(B.truncateTo(layers, 'not/in/stack'), layers, '回跳未知路径应原样返回');
-  assert.deepEqual(B.openLayer(layers, ''), [''], '进入根目录等同于截断到根层');
-});
-
-t('B2 面包屑派生：crumbOf 逐段产出，首段为根；DEFAULT_PATH 保持 agent-team-board/data', () => {
-  assert.equal(B.DEFAULT_PATH, 'agent-team-board/data', '默认展开路径应与旧树行为一致');
-  const layers = ['', 'agent-team-board', 'agent-team-board/data'];
-  const crumb = B.crumbOf(layers, '项目');
-  assert.deepEqual(
-    crumb,
-    [
-      { name: '项目', path: '' },
-      { name: 'agent-team-board', path: 'agent-team-board' },
-      { name: 'data', path: 'agent-team-board/data' },
-    ],
-    '面包屑应逐段派生，段名取路径末段，根段用注入的项目名',
-  );
-});
-
+// B1 / B2 已收编至 web-actions/banner-stack.mjs（banner 层栈状态机纯函数直测）。
 t('B5 接线契约：app.js 用 ATBBanner 状态机渲染，chip 事件委托分发，新层滚入视野', () => {
   const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
   assert.match(js, /ATBBanner\.openLayer/, '进入目录应经状态机 openLayer');

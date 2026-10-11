@@ -127,30 +127,14 @@ t('U3 列表头右组按档计数（REQ-20260908-027/20260909-002）：#selCount
   assert.match(h.document.querySelector('#selCount').textContent, /^已选 1 项$/, '待接受档只统计待接受勾选');
 });
 
-t('U4 批量移入计划：免二次确认（REQ-20260910-011）；逐条 POST {to:"planned"} 且绑定当前项目；完成反馈成功计数', async () => {
+// U4 / U5 已随 View–Action 迁移去重删除：批量移入计划的流转 POST / 完成计数 / 资格过滤 /
+// 重复 id 去重，行为断言由 web-actions/items-business.mjs batchTransitions 承接（含竞态中止）；
+// 本文件保留 View 接线契约（按钮绑定 / 免确认 / 防重入 / 失败分列渲染 / 轮询剪枝 / 按档全选）。
+t('U4 免确认接线：moveToPlan 直发流转不弹确认（行为断言见 web-actions/items-business.mjs）', async () => {
   const h = setup();
   await h.run('moveToPlan(["REQ-20990101-001", "REQ-20990101-002"])');
   assert.equal(h.confirmations.length, 0, '移入计划可撤销，不得弹二次确认');
-  const posts = statusPosts(h);
-  assert.equal(posts.length, 2, '两条已接受单均应发起流转');
-  for (const r of posts) {
-    assert.match(r.url, /^\/api\/item\/REQ-20990101-00[12]\/status\?project=%2Fproject%2Fa$/, '请求绑定当前项目');
-    assert.equal(r.opts.method, 'POST');
-    assert.deepEqual(JSON.parse(r.opts.body), { to: 'planned' });
-  }
-  assert.match(h.state.plan.message, /移入计划完成：成功 2 条，失败 0 条/);
-  assert.ok(h.notices.some((n) => /成功 2 条/.test(n.message)), '应 toast 成功计数');
-  assert.equal(h.state.plan.selected.size, 0, '成功单应从勾选集合移除');
-});
-
-t('U5 资格过滤：待接受/已计划/开发中单混入不发请求并提示；重复 id 去重', async () => {
-  const h = setup();
-  await h.run('moveToPlan(["REQ-20990101-003", "REQ-20990101-004", "REQ-20990101-005"])');
-  assert.equal(statusPosts(h).length, 0, '非已接受单不得发起流转');
-  assert.ok(h.notices.some((n) => /没有可移入计划/.test(n.message)), '应提示无可移入条目');
-  h.requests.length = 0;
-  await h.run('moveToPlan(["REQ-20990101-001", "REQ-20990101-001"])');
-  assert.equal(statusPosts(h).length, 1, '重复 id 应去重为一次');
+  assert.equal(statusPosts(h).length, 2, '两条已接受单均应发起流转');
 });
 
 t('U6 免确认立即发请求（REQ-20260910-011）；pending 期间防重入', async () => {
