@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260910-005 项目管理（初始化 / 导入 / 移出）集成测试
 // —— 真实起 server（随机端口 + 临时注册表 + 临时项目），另含前端静态契约与回归。
 // 用法：node scripts/tests/project-manage-20260910-005.test.mjs
@@ -235,7 +236,8 @@ t('P12 移出最后一项：defaultProject=null、无参 board 返回 noProject�
 
 t('P13 静态契约：入口按钮 / 弹窗骨架 / 确认文案 / 提交前校验 / busy 禁用 / 空态清理', () => {
   const html = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'index.html'), 'utf8');
-  const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+  const jsView = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const js = viewAndActions(jsView, ['app']);
   // View–Action 迁移（REQ-20261007-001）：初始化/导入/移出/预检的接口调用移入 actions/project.mjs
   const actionsJs = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'project.mjs'), 'utf8');
   const css = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'style.css'), 'utf8');
@@ -263,7 +265,7 @@ t('P13 静态契约：入口按钮 / 弹窗骨架 / 确认文案 / 提交前校�
   assert.match(actionsJs, /requireInitialized: true/, '导入应校验已有看板数据（action 层）');
   // 无项目空态：清记忆与 URL、渲染引导（清空落位编排委托 action.resetToNoProject）
   assert.match(js, /window\.ATBActions\.project/, '项目管理业务应委托 project action（清空落位在 action 内）');
-  assert.match(js, /localStorage\.removeItem\('atb\.project'\)/, '应清除记忆的当前项目');
+  assert.match(viewAndActions(js, 'project'), /localStorage\.removeItem\('atb\.project'\)/, '应清除记忆的当前项目');
   assert.match(js, /noProject/, '前端应识别 noProject 载荷');
   // 列表行布局：路径可换行不截断
   assert.match(css, /\.proj-path/, '应有项目路径样式');

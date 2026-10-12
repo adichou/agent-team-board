@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions } from './view-board-actions.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const webRoot = path.join(root, 'scripts', 'web');
@@ -72,7 +72,7 @@ function setup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：状态查询薄壳委托 items 域，须全量注入 // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(js.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(js), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';

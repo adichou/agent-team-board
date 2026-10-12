@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260925-006 文档编写的审查界面要删除编辑功能 —— 分层回归测试。
 // L2 renderReviewModal 静态契约：审查对话框只读核对 + 通过审核（无 编辑/预览 切换、无保存、
@@ -32,6 +32,7 @@ function extractFn(source, name) {
 function vmRun(fns, context, expr) {
   // 单函数沙箱补齐成功发布守卫依赖；本组夹具均为未发布版本。
   const ctx = vm.createContext({ blockPublished: v => !!v?.release?.published, ...context });
+  installViewActions(ctx);
   vm.runInContext(fns, ctx);
   return vm.runInContext(expr, ctx);
 }
@@ -147,10 +148,10 @@ t('L4-1 openReview：恒 README 页签、全栏只读（无 modes / pendingFocus
   const v = { id: 'V', pf: null };
   const calls = { toast: [], render: 0, load: [] };
   const ctx = {
-    state: { pf: null }, selVersion: () => v, pfOf: (x) => (x === v ? v.pf : null),
+    state: { pf: null, project: 'proj-x' }, selVersion: () => v, pfOf: (x) => (x === v ? v.pf : null),
     docFilesOf: FLOW_STUB.docFilesOf, DEFAULT_DOC_LANGS: FLOW_STUB.DEFAULT_DOC_LANGS,
     esc: ESC, toast: (m, e) => calls.toast.push([m, e]), render: () => { calls.render += 1; },
-    loadReviewPair: (key) => { calls.load.push(key); return Promise.resolve(); },
+    fetch: async (url) => { calls.load.push(String(url)); return {ok:true,json:async()=>({content:'正文'})}; },
     ...FLOW_STUB,
   };
   v.pf = { verId: 'V', phase: 'ready', plan: { langs: ['cn', 'en'] }, review: null };
@@ -161,7 +162,8 @@ t('L4-1 openReview：恒 README 页签、全栏只读（无 modes / pendingFocus
   assert.ok(!('modes' in v.pf.review), 'review 状态无 modes（编辑态形态移除）');
   assert.ok(!('pendingFocus' in v.pf.review), 'review 状态无 pendingFocus（审查侧行定位移除）');
   assert.equal(Object.keys(v.pf.review.contents).length, 0, 'contents 初始为空（加载后填充预览）');
-  assert.deepEqual(calls.load, ['README'], '加载 README 页签');
+  assert.equal(calls.load.length, 2, '读取 README 两个语言文件');
+  assert.ok(calls.load.every(url => /file=README(?:_en)?\.md/.test(url)), '加载 README 页签');
   // 传参调用（历史跳转形态）不再被消费：仍是 README 只读
   await vmRun(fn, ctx, 'openReview({ file: "CHANGELOG.md", line: 12 })');
   assert.equal(v.pf.review.key, 'README', '跳转参数不再切页签（落点已迁至二次编辑弹窗）');
@@ -220,12 +222,12 @@ t('L4-4 closeReview：关闭为轻量本地操作（摘元素 + 静默同步）�
   const source = viewAndActions(SOURCE(), "build");
   const fn = extractFn(source, 'closeReview');
   const calls = { removed: 0, silent: 0 };
-  const pf = { phase: 'ready', plan: { langs: ['cn', 'en'] }, review: { open: true, key: 'README', contents: {}, busy: false } };
+  const pf = { verId: 'V1', phase: 'ready', plan: { langs: ['cn', 'en'] }, review: { open: true, key: 'README', contents: {}, busy: false } };
   const ctx = {
-    state: { pf },
+    state: { pf, project: 'proj-x' },
     syncReviewDrafts: () => { throw new Error('审查对话框已只读，不应再有草稿回同步'); },
     $: (sel) => (sel === '#bldReviewWrap' ? { remove() { calls.removed += 1; } } : null),
-    syncDocsPlanSilently: () => { calls.silent += 1; },
+    fetch: async () => { calls.silent += 1; return { ok: true, json: async () => pf.plan }; },
     ensurePublishPlan: () => { throw new Error('不应触发整块刷新'); },
     render: () => { throw new Error('不应整块重渲染'); },
   };

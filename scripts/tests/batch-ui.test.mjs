@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260906-002 Zcode 批量实施 —— 前端静态契约测试
 // 覆盖：Z06 待启动/执行中区分、重复制不建新批次；Z16 入口/抽屉/依赖设置的静态结构
 // 用法：node scripts/tests/batch-ui.test.mjs
@@ -75,7 +77,7 @@ t('U7 待启动/执行中区分：有效运行登记后才显示执行中', () =
 
 t('U8 复制失败恢复：重新复制同一批次，不产生新批次', () => {
   assert.match(js, /重新复制/, '应有重新复制按钮');
-  assert.match(js, /\/api\/batch\/prompt/, '重复制应走 prompt 接口而非再 create');
+  assert.match(viewAndActions(js, 'tasks'), /\/api\/batch\/prompt/, '重复制应走 prompt 接口而非再 create');
 });
 
 t('U9 中部信息与操作区：暂停后续领取/续接提示词/本轮处理记录（REQ-20260908-026 最近两条口径）', () => {
@@ -90,7 +92,7 @@ t('U9 中部信息与操作区：暂停后续领取/续接提示词/本轮处理
 });
 
 t('U10 Zcode 工作区辅助入口：不声称自动新建会话', () => {
-  assert.match(js, /zcode:\/\/workspace\/open/, '应保留工作区深链');
+  assert.match(viewAndActions(js, 'app'), /zcode:\/\/workspace\/open/, '应保留工作区深链');
   // REQ-20260910-002：标题允许否定式说明（「深链不会自动新建或发送」「不会自动发送」），
   // 剔除否定式后不得残留肯定式「自动新建会话 / 自动发送」声称
   const affirmative = js.replace(/不(会)?自动(新建|发送)/g, '');
@@ -105,8 +107,8 @@ t('U11 条目详情批量执行设置：折叠、依赖多选、保存校验就�
 });
 
 t('U12 面板轮询：打开时随主轮询刷新批次摘要', () => {
-  assert.match(js, /\/api\/batch\/current/, '应拉取批次摘要');
-  assert.match(js, /batchSig|batchJson/, '应有变更签名避免全量重渲染');
+  assert.match(viewAndActions(js, 'tasks'), /\/api\/batch\/current/, '应拉取批次摘要');
+  assert.match(viewAndActions(js, 'tasks'), /batchSig|batchJson/, '应有变更签名避免全量重渲染');
 });
 
 t('U13 打开 Zcode 工作区与关闭说明：立即停止需原生界面', () => {
@@ -121,7 +123,7 @@ t('U14 REQ-20260910-027 开发人员设置移除：创建区无输入框、无 l
   assert.doesNotMatch(js, /开发人员 \$\{/, '面板不应再展示「开发人员 <值>」片段');
   assert.doesNotMatch(js, /未指定/, '「未指定」回退文案应随展示移除');
   // 提交创建时不再携带 developer 字段
-  const createFn = js.match(/async function createBatchAndCopy[\s\S]{0,900}/);
+  const createFn = [functionSource(js, 'tasks', 'createBatchAndCopy')];
   assert.ok(createFn, '应有 createBatchAndCopy 函数');
   assert.doesNotMatch(createFn[0], /developer/, '创建请求体不应携带 developer');
 });
@@ -160,7 +162,9 @@ t('U16（BUG-20260908-023）终态批次不再提供「暂停后续」入口：�
       workspaceOpenRowHtml: () => '',
       localStorage: { getItem: () => '' },
     };
+    ctx.window ||= { addEventListener() {} };
     vm.createContext(ctx);
+    installViewActions(ctx);
     return vm.runInContext(`${panel[0]}\nrenderZcodeBatchPanel()`, ctx);
   };
   const batch = (extra = {}) => ({

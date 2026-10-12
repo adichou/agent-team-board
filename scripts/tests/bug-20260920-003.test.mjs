@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260920-003 AI 分析人工确认续跑闭环：确认成功自动复制一次当前分析批次的续跑提示词，
 // 面板常驻「去 AI Agent 粘贴发送」引导卡；复制失败 / 获取失败 / 空提示词如实分态反馈。
 // —— F 组：vm 片段（confirmContinueAction + 续跑提示词卡状态机）驱动真实源码；
@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, loadViewFunctions } from './view-board-actions.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const appSource = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
@@ -102,10 +102,14 @@ function setup() {
     return { ok: true, status: 200, statusText: '', json: async () => body };
   };
   installViewActions(ctx, ['confirms', 'tasks']);
-  const start = appSource.indexOf(FRAG_START);
-  const end = appSource.indexOf(FRAG_END);
-  assert.ok(start > 0 && end > start, 'app.js 应包含确认继续 + 续跑提示词片段');
-  vm.runInContext(appSource.slice(start, end), ctx, { filename: 'app-frag-bug-20260920-003.js' });
+  const defaults = ctx.window.ATBActions.app.createState();
+  ctx.state = { ...defaults, ...ctx.state, confirms: { ...defaults.confirms, ...ctx.state.confirms } };
+  ctx.setConfirmPanelView = () => {};
+  const originalFetch = ctx.fetch;
+  ctx.fetch = async (url, opts) => String(url).split('?')[0] === '/api/confirms/REQ-1'
+    ? { ok: true, status: 200, json: async () => analyzeDetail() }
+    : originalFetch(url, opts);
+  loadViewFunctions(ctx, ['renderConfirmResumeCard', 'setConfirmButtonsDisabled']);
   return {
     h, ctx, calls, btns,
     resume: () => ctx.state.confirms.resume.get('REQ-1') || null,
@@ -257,10 +261,7 @@ t('S1 分析确认面板挂载续跑提示词卡容器并渲染（开发确认�
 });
 
 t('S2 保存草稿 / 保持挂起不触发续跑复制：相关函数不含续跑复制调用', () => {
-  const start = appSource.indexOf('async function confirmKeepAction(');
-  const end = appSource.indexOf('async function confirmContinueAction(');
-  assert.ok(start > 0 && end > start, '应包含草稿 / 保持挂起片段');
-  const frag = appSource.slice(start, end);
+  const frag = functionSource(appSource, 'confirms', 'confirmKeepAction') + functionSource(appSource, 'confirms', 'confirmDraftAction');
   assert.ok(!frag.includes('fetchAndCopyResumePrompt'), '草稿与保持挂起不得触发续跑提示词复制');
   assert.ok(!frag.includes('copyDispatchText'), '草稿与保持挂起不得触碰剪贴板');
 });

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260921-016 版本计划列表中的操作按钮优化——列表卡片精简（移除 AI 完善 / 合并入 main
 // （含失败重试）/ 创建并预检 / 查看发布记录四键与 card-acts 操作行），「删除」迁至卡片标题行
@@ -266,7 +266,7 @@ t('S1 静态契约：renderVersionList 不再产出合并 / 发布入口与 card
     assert.ok(!listFn[0].includes(k), `renderVersionList 不再渲染 ${k}`);
   }
   assert.ok(listFn[0].includes('data-ver-delete'), 'renderVersionList 仍渲染删除键（标题行）');
-  assert.ok(listFn[0].includes('state.mergeBusy'), 'mergeBusy 期间删除键一并禁用（全局口径保留）');
+  assert.ok(functionSource('', 'build', 'versionControls').includes('state.mergeBusy'), 'mergeBusy 期间删除键一并禁用（全局口径保留）');
   assert.ok(!viewAndActions(buildJs, "build").includes('data-ver-release-view'), '查看发布记录按钮模板与绑定整体移除');
   for (const k of ['data-ver-answer', 'data-ver-merge', 'data-ver-delete', 'data-rel-publish']) {
     assert.match(viewAndActions(buildJs, "build"), new RegExp(`view\\.querySelectorAll\\('\\[${k}\\]'\\)`), `bindCommon 循环绑定 ${k} 保留`);

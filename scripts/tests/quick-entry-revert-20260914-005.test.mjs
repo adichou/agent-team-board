@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260914-005 回退 BUG-20260914-015 + 快捷入口按钮去「开始」 —— 回退契约与新文案测试
 // 覆盖 test-cases.md 用例 R1-R5（R6 由同步改词后的存量测试与全量套件守）：
 //   R1 服务端 /api/tasks/state 移除（404）
@@ -14,7 +15,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const atb = path.join(pluginRoot, 'scripts', 'atb.mjs');
@@ -92,7 +93,7 @@ t('R2 app.js 回退契约：taskRun / refreshTaskRunState / /api/tasks/state / �
   for (const gone of ['state.taskRun', 'taskRun:', 'refreshTaskRunState', '/api/tasks/state', 'AI 分析中', 'AI 开发中']) {
     assert.ok(!source.includes(gone), `BUG-20260914-015 符号不得残留：${gone}`);
   }
-  const syncFn = source.slice(source.indexOf('function syncAcceptance()'), source.indexOf('function syncAcceptance()') + 5000);
+  const syncFn = functionSource(source, 'app', 'syncAcceptance') + functionSource(source, 'app', 'laneQuickModel');
   // REQ-20260917-001：快捷入口就地创建——批量操作进行中仍不禁用（互不相干），
   // 禁用只看「创建请求进行中（laneQuick.pending）或无候选（!conf.ok）」
   assert.match(syncFn, /quick\.disabled = state\.laneQuick\.pending \|\| !conf\.ok;/, '禁用口径：创建进行中或无候选禁用');
@@ -101,10 +102,10 @@ t('R2 app.js 回退契约：taskRun / refreshTaskRunState / /api/tasks/state / �
   const swFn = source.slice(source.indexOf('async function switchProject('), source.indexOf('async function switchProject(') + 3000);
   assert.ok(!swFn.includes('taskRun'), 'switchProject() 不得残留 taskRun 重置');
   // 文案落入快捷入口配置（REQ-20260917-001 新语义 title：点击即创建任务并复制提示词，不跳任务页）
-  assert.ok(source.includes("'▶ AI 分析'"), '已接受档文案应为「▶ AI 分析」');
-  assert.ok(source.includes("'▶ AI 开发'"), '已计划档文案应为「▶ AI 开发」');
-  assert.ok(source.includes('点击即创建 AI 分析任务并复制主调度提示词（不跳转任务页）：范围为全部已接受未完善条目，与勾选无关'), '已接受档 title 应为就地创建语义');
-  assert.ok(source.includes('点击即创建 AI 开发任务并复制主调度提示词（不跳转任务页）：范围为已计划队列（最旧优先），与勾选无关'), '已计划档 title 应为就地创建语义');
+  assert.ok(viewAndActions(source, 'app').includes("'▶ AI 分析'"), '已接受档文案应为「▶ AI 分析」');
+  assert.ok(viewAndActions(source, 'app').includes("'▶ AI 开发'"), '已计划档文案应为「▶ AI 开发」');
+  assert.ok(viewAndActions(source, 'app').includes('点击即创建 AI 分析任务并复制主调度提示词（不跳转任务页）：范围为全部已接受未完善条目，与勾选无关'), '已接受档 title 应为就地创建语义');
+  assert.ok(viewAndActions(source, 'app').includes('点击即创建 AI 开发任务并复制主调度提示词（不跳转任务页）：范围为已计划队列（最旧优先），与勾选无关'), '已计划档 title 应为就地创建语义');
   assert.ok(!source.includes('▶ 开始 AI 分析') && !source.includes('▶ 开始 AI 开发'), '旧文案不得残留');
   assert.ok(!source.includes('进入任务模块 AI 分析面板') && !source.includes('进入任务模块 AI 开发面板'), '旧导航 title 不得残留');
 });
@@ -153,7 +154,7 @@ function setup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：状态查询薄壳委托 items 域，须全量注入 // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(source), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';

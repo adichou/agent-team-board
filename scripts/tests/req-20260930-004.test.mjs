@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260930-004 内测任务支持重新上传（新构建号）—— 测试 G1~G4：
 //   G1 状态机：testing 态重新上传全程 / failed（INVALID）出新构建 / 双入口分叉 /
 //      构建号必异 / 构建失败不错位 / 并发防重复 / 留痕多轮累积 / 前置校验 / 恢复语义；

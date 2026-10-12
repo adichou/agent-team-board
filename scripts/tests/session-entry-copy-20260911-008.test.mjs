@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260911-008 去新建 Zcode / Codex 会话自动拷贝最新提示词 —— 点击行为两步并一步测试
 // 覆盖 README 期望行为（交互 1-7 / 状态反馈）：复制取材随面板、先复制后跳转、失败/空态
 // 不静默、守卫不回退、防重复点击、零回归（详见条目 test-cases.md C1-C15）。
@@ -18,6 +19,7 @@ const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
 
 function fnSrc(name) {
+  if (name === "copyPromptAndOpenSession") return functionSource(js, "tasks", name);
   const m = js.match(new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^\\}`, 'm'));
   assert.ok(m, `应存在 ${name} 函数`);
   return m[0];
@@ -41,7 +43,7 @@ function setupClick({
   copyImpl = async () => true,
 } = {}) {
   const bindSrc = fnSrc('bindBatchDrawer');
-  const copySrc = fnSrc('copyPromptAndOpenSession');
+  const copySrc = functionSource(js, 'tasks', 'copyPromptAndOpenSession');
   const els = [element(), element()];
   els[0].dataset.newSession = 'zcode';
   els[1].dataset.newSession = 'codex';
@@ -84,7 +86,7 @@ function setupClick({
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 action
-  vm.runInContext(`let sessionEntryBusy = false;\n${copySrc}\n${bindSrc}\nbindBatchDrawer();`, sandbox);
+  vm.runInContext(`let sessionEntryBusy = false;\n${bindSrc}\nbindBatchDrawer();`, sandbox);
   const tick = () => new Promise((r) => setTimeout(r, 0));
   const flush = async () => { for (let i = 0; i < 8; i++) await tick(); };
   const elOf = (agent) => els[agent === 'codex' ? 1 : 0];

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260910-010 项目管理：自动检测不存在的目录并支持一键移出 —— 集成测试
 // —— 真实起 server（随机端口 + 临时注册表 + 临时项目），另含前端静态契约与 ui-demo 离线检查。
 // 用法：node scripts/tests/missing-dir-detect-20260910-010.test.mjs
@@ -274,13 +275,14 @@ t('S3 空注册表：scan 返回空列表零计数；health defaultProject=null�
 
 t('F1 前端结构契约：检测条 + 批量确认区 + 行内文字状态 + 打开面板自动检测', () => {
   const html = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'index.html'), 'utf8');
-  const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+  const jsView = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const js = viewAndActions(jsView, ['app']);
   for (const id of ['projScanBar', 'projScanSummary', 'projScanBtn', 'projRemoveMissingBtn', 'projBatchConfirm', 'projBatchText', 'projBatchOk', 'projBatchCancel']) {
     assert.ok(html.includes(`id="${id}"`), `index.html 缺少 #${id}`);
   }
   assert.match(html, /id="projScanBtn"[^>]*>重新检测/, '「重新检测」按钮');
   // 打开面板即自动检测（openProjPanel 内触发扫描）
-  assert.match(js, /async function openProjPanel\(\)[\s\S]{0,900}scanProjPanel\(/, 'openProjPanel 应自动触发检测');
+  assert.match(js, /async function openProjectManagement\(\)[\s\S]{0,900}scanProjPanel\(/, 'openProjPanel 应自动触发检测');
   // 行内文字状态：存在 / 不存在 / 检测中 / 检测失败（待检测），不能仅靠颜色区分
   for (const word of ['存在', '不存在', '检测中', '检测失败', '待检测']) {
     assert.ok(js.includes(`'${word}'`) || js.includes(`"${word}"`), `app.js 应包含文字状态「${word}」`);
@@ -289,12 +291,12 @@ t('F1 前端结构契约：检测条 + 批量确认区 + 行内文字状态 + �
 });
 
 t('F2 前端交互契约：扫描/批量移出接口、候选计数与禁用、确认语义、结果分项、busy、联动刷新', () => {
-  const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+  const js = viewAndActions(fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8'), ['app']);
   // View–Action 迁移（REQ-20261007-001）：扫描/批量移出的接口调用与编排移入 actions/project.mjs
   const actionsJs = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'project.mjs'), 'utf8');
   assert.match(actionsJs, /\/api\/project\/scan/, '应调用检测接口（action 层）');
   assert.match(actionsJs, /\/api\/project\/remove-missing/, '应调用批量移出接口（action 层）');
-  assert.match(js, /移出所有不存在目录（\$\{/, '批量入口应显示候选数量');
+  assert.match(js, /移出所有不存在目录（\$\{missing\.length\}/, '批量入口应显示候选数量');
   assert.match(js, /未发现不存在的目录/, '无候选时应明确提示');
   // 检测失败不沿用旧结果提交批量
   assert.match(js, /scan\.phase !== 'done'/, '批量候选仅来自成功完成的扫描');

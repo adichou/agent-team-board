@@ -6,7 +6,7 @@ export function createReqDiscussionActions(components) {
   const {
     copyPlain,
     latestRound = () => window.ATBActions.items.reqDiscLatestRound({ state: components.state }),
-    openPrompt,
+    openPrompt: showPrompt,
     parseBlocks = (md) => window.ATBActions.items.reqDiscParseBlocks(md),
     readerActive,
     render,
@@ -256,7 +256,41 @@ export function createReqDiscussionActions(components) {
     }
   }
 
-  return {
+  function mount(reqId, project, isSame) {
+    if (!isSame) {
+      // 新抽屉/切需求：完整重置；同一需求重渲染（条目变化触发 renderDrawer）保留页签、勾选与提示词
+      state.data = null;
+      state.sig = '';
+      state.tab = 'doc';
+      state.prompt = null;
+      state.busy = false;
+      state.actionError = null;
+      state.checked = new Set();
+      state.checkedSig = '';
+      state.quote = null;
+      state.reader = { blocks: null, sig: '', error: null, loading: false };
+    }
+    state.reqId = reqId;
+    state.project = project || null;
+    refresh(true);
+  }
+  function setChecked(id, on) { if (state.busy) return; if (on) state.checked.add(String(id)); else state.checked.delete(String(id)); }
+
+  function openPrompt(kind, quoteText) {
+    const d = state.data;
+    if (kind === 'start') {
+      state.prompt = { kind, title: '启动提示词 · 复制到 Agent 新会话', text: d?.startPrompt || '' };
+    } else if (kind === 'finish') {
+      state.prompt = { kind, title: '收尾提示词 · 复制到原 Agent 会话', text: d?.finishPrompt || '', hint: '请在原 Agent 会话执行；要求同时落盘纪要与说明修改草稿并最后写发布标记。' };
+    } else {
+      state.prompt = { kind: 'quote', title: '文档引用 · 复制到原会话', text: quoteText || '', hint: '自动复制失败时请手工复制（⌘C / Ctrl+C）。' };
+    }
+    render();
+    showPrompt?.(kind, quoteText);
+  }
+  function setQuote(quote) { state.quote = quote; render(); }
+  function clearQuote() { state.quote = null; }
+  return { openPrompt, setQuote, clearQuote, mount, setChecked,
     refresh,
     apiUrl,
     api,

@@ -396,3 +396,303 @@ export const GLOBAL_STATUS_FILTERS = [
   { key: 'paused', label: '已暂停' },
   { key: 'needs_attention', label: '待核对' },
 ];
+
+// View 只提供输入、确认和展示能力；业务分支与请求收敛由 action 管理。
+export function createTaskInteractionActions(components) {
+  const { requestSessionOpen, setQuickEntryBusy, syncAcceptance, state, toast, copyDispatchText, uiConfirm, refreshBatch, refreshRefine, refreshSummary, refreshTranslate, renderGlobalView } = components;
+  async function retryRunFromRecord(runId, kind) {
+    if (!runId) return;
+    const isRefine = kind === 'refine';
+    const b = isRefine ? state.refine.data?.batch : state.batchData?.batch;
+    const terminal = !!(b && (b.aborted || b.status === 'finished'));
+    try {
+      if (terminal) {
+        const rec = (isRefine ? state.refine.data?.records : state.batchData?.records || []).find((x) => x.runId === runId);
+        if (!rec) { toast('未找到该执行记录，请刷新后重试', true); return; }
+        if (isRefine) {
+          // REQ-20260909-011：去 Agent 化——重建只带条目（提示词单一通用版，mode 不再提交）；
+          // REQ-20260910-027：开发人员设置已移除，请求不再携带该值
+          const res = await window.ATBActions.tasks.createRefineForItems({ state }, [rec.itemId]);
+          const copied = await copyDispatchText(res.prompt);
+          toast(copied
+            ? `任务已创建、提示词已复制，请在对应项目会话粘贴发送（条目 ${rec.itemId}；状态：待启动）`
+            : '任务已创建，但复制失败：请展开提示词手动复制', !copied);
+        } else {
+          // BUG-20260916-002：blocked 终态记录且条目仍被原认领身份持有（in-progress）→ 生成续接
+          // 提示词（同 owner 幂等续认 + 单项 /dev 流程承接），不再走普通新批次重建入队——该路径
+          // 经 createBatch「已计划且未认领」候选过滤，对已认领条目必然报「均不可入队」。
+          // 不满足续接条件时由后端指示回退：fallback=none（在途防线）直接给指引；
+          // fallback=rebuild（人工已处理 / 身份变化）维持既有重建路径与报错口径。
+          if (rec.result === 'blocked') {
+            const c = await window.ATBActions.tasks.continueBlockedBatch({ state }, runId);
+            if (c.ok) {
+              state.batchContinue = { runId: c.runId, itemId: c.itemId, title: c.title, owner: c.owner, prompt: c.prompt };
+              const copied = await copyDispatchText(c.prompt);
+              toast(copied
+                ? `✓ 已复制续接提示词（条目 ${c.itemId}，沿用原认领身份 ${c.owner}）：请先确认旧子代理已停止，再到原项目会话粘贴发送`
+                : '已生成续接提示词，但复制失败：请在「记录」分区的续接提示词面板手动复制', !copied);
+              return;
+            }
+            if (c.fallback === 'none') { toast(c.message, true); return; }
+            // fallback === 'rebuild'：条件不符，走下方既有重建路径
+          }
+          await createBatchAndCopy({ ids: [rec.itemId] });
+        }
+        return;
+      }
+      const r = await (isRefine
+        ? window.ATBActions.tasks.retryRefineRun({ state }, runId)
+        : window.ATBActions.tasks.retryDevelopRun({ state }, runId));
+      toast(`✓ ${r.notice || '已加入本轮重试队列'}`);
+    } catch (e) {
+      toast(e.message, true); // 不可重试：后端给出具体原因与人工处理指引
+    } finally {
+      if (isRefine) { state.refine.sig = ''; await refreshRefine(); }
+      else { state.batchSig = ''; await refreshBatch(); }
+    }
+  }
+
+  async function createRefineBatchAndCopy(opts = {}) {
+    // REQ-20260917-001：fromLane = 需求页快捷入口就地创建——不切视图、不刷任务面板
+    // （面板打开时由轮询吸收新任务），复制失败指引指向任务页「提示词」页签
+    const fromLane = opts.fromLane === true;
+    try {
+      // 建轮委托 action（幂等返回与复制归 View）
+      const res = await window.ATBActions.tasks.createRefineBatchFlow({ state });
+      if (res.created === false) {
+        const copied = await copyDispatchText(res.prompt);
+        toast(`未新建完善任务：已有未结束的完善任务（幂等返回）${copied ? '，已复制其提示词' : ''}`, true);
+      } else {
+        const copied = await copyDispatchText(res.prompt);
+        // REQ-20260908-026：统一成功口径——任务已创建、提示词已复制（复制成功 ≠ 执行中）
+        if (copied) toast(`✓ 任务已创建、提示词已复制，请在对应项目会话粘贴发送（候选 ${res.counts.candidates}，子代理模式；状态：待启动）`);
+        else if (fromLane) toast('任务已创建，但复制失败：请到「任务」页 AI 分析面板「提示词」页签手动复制（不会产生新任务）', true);
+        else toast('任务已创建，但复制失败：请展开提示词手动复制，或点「重新复制」（不会创建新任务）', true);
+      }
+      if (!fromLane) { state.refine.sig = ''; await refreshRefine(); }
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function createBatchAndCopy(opts = {}) {
+    // REQ-20260908-019：上限设置已移除，创建请求只带范围
+    // REQ-20260909-011：去 Agent 化——不再提交执行 Agent（提示词单一通用版，可在任意一种
+    // Agent 会话粘贴执行；服务端忽略遗留的 agent 入参）
+    // REQ-20260910-027：开发人员设置已移除——不再提交该值、无 localStorage 记忆回退
+    // REQ-20260908-026：opts.ids 显式范围（终态任务重试以单条目重建新任务）；
+    // BUG-20260909-006：列表勾选集合回退已移除——缺省即为已计划队列全量候选
+    // REQ-20260913-003：去批次概念——重复启动由服务端 400 明确提示（同一时间只有一轮执行），
+    // 不再存在排队/幂等返回分支；成功回执不携带批次号。
+    // REQ-20260917-001：opts.fromLane = 需求页快捷入口就地创建（不刷任务面板、复制失败
+    // 指引指向任务页「提示词」页签），详见 laneQuickCreate 注释。
+    const fromLane = opts.fromLane === true;
+    const ids = (opts.ids && opts.ids.length) ? [...opts.ids] : null;
+    try {
+      // 建轮请求归 action（缺省即已计划队列全量候选）；复制提示词 / toast / 面板刷新归 View
+      const res = await window.ATBActions.tasks.createBatchFlow({ state }, ids);
+      if (res.created === false) {
+        // 幂等返回旧轮（并发窗口）：如实说明未新建，不宣称「已创建」（REQ-20260906-022）
+        const copied0 = await copyDispatchText(res.prompt);
+        toast(`未新建任务：当前任务尚未结束${copied0 ? '，已复制其提示词' : '；复制失败请在下方手动复制'}`, true);
+      } else {
+        const copied = await copyDispatchText(res.prompt);
+        if (copied) {
+          // REQ-20260908-026：统一成功口径——任务已创建、提示词已复制
+          toast(`✓ 任务已创建、提示词已复制，请在对应项目会话粘贴发送（候选 ${res.counts.candidates}，受阻 ${res.counts.blocked}；状态：待启动）`);
+        } else if (fromLane) {
+          toast('任务已创建，但复制失败：请到「任务」页 AI 开发面板「提示词」页签手动复制（不会产生新任务）', true);
+        } else {
+          toast('任务已创建，但复制失败：请在下方选中提示词手动复制，或点「重新复制」（不会产生新任务）', true);
+        }
+      }
+      if (!fromLane) { state.batchSig = ''; await refreshBatch(); }
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function copyBatchPrompt(okMsg) {
+    try {
+      const res = await window.ATBActions.tasks.fetchDevelopPrompt({ state }); // 重复获取同一轮任务提示词，不新建任务
+      const copied = await copyDispatchText(res.prompt);
+      if (copied) toast(`✓ ${okMsg}`);
+      else toast('复制失败：请手动选中提示词文本复制', true);
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function toggleRefinePause() {
+    const b = state.refine.data?.batch;
+    if (!b) return;
+    try {
+      // REQ-20260913-003：缺省解析队首账本，前端不再传批次号
+      await window.ATBActions.tasks.pauseRefineFlow({ state }, !b.pauseRequested);
+      state.refine.sig = '';
+      await refreshRefine();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function toggleBatchPause() {
+    const b = state.batchData?.batch;
+    if (!b) return;
+    try {
+      // REQ-20260913-003：缺省解析队首账本，前端不再传批次号
+      await window.ATBActions.tasks.pauseBatchFlow({ state }, !b.pauseRequested);
+      state.batchSig = '';
+      await refreshBatch();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function abortRefineTask() {
+    const b = state.refine.data?.batch;
+    if (!b) return;
+    const ok = await uiConfirm({
+      title: '终止 AI 分析任务？',
+      message: '确认后停止派发后续项：账本剩余未领取项标记出局，在途项标记人工终止并释放占用；本轮全部处理记录保留。在途子代理需在对应 Agent 会话人工停止。终止后可立即「启动新一轮」。',
+      confirmText: '终止任务',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      // 终止委托 action（确认框归 View）
+      const r = await window.ATBActions.tasks.abortRefineFlow({ state });
+      toast(`✓ 已终止完善任务：${r.notice || ''}`);
+      state.refine.sig = '';
+      await refreshRefine();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function abortDevTask() {
+    const b = state.batchData?.batch;
+    if (!b) return;
+    const ok = await uiConfirm({
+      title: '终止 AI 开发任务？',
+      message: '确认后停止派发后续项：账本剩余未领取项标记出局，在途项标记人工终止并释放项目占用（已认领条目的业务状态不动，由人工后续处理）；本轮全部处理记录保留。在途子代理需在对应 Agent 会话人工停止。终止后可立即「启动新一轮」。',
+      confirmText: '终止任务',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      // 终止委托 action（确认框归 View）
+      const r = await window.ATBActions.tasks.abortBatchFlow({ state });
+      toast(`✓ 已终止开发任务：${r.notice || ''}`);
+      state.batchSig = '';
+      await refreshBatch();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function abortSummaryTask() {
+    const run = state.summary.data?.run;
+    if (!run || run.phase !== 'running') return;
+    const ok = await uiConfirm({
+      title: '终止 AI 总结任务？',
+      message: '确认后本轮任务中断收尾：残留「正在总结」回退待处理、已总结文件保留，独立锁释放，可立即重新启动续跑。在途执行子代理需在对应 Agent 会话人工停止。',
+      confirmText: '终止任务',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      const r = await window.ATBActions.tasks.abortDocsSummaryRun({ state }, run.runId);
+      toast(`✓ 已终止 AI 总结任务：${r.notice || ''}`);
+      state.summary.sig = '';
+      await refreshSummary();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function abortTranslateTask() {
+    const run = state.translate.data?.run;
+    if (!run || run.phase !== 'running') return;
+    const ok = await uiConfirm({
+      title: '终止 AI 翻译任务？',
+      message: '确认后本轮任务中断收尾：残留「正在翻译」回退待处理、已翻译文件保留，独立锁释放，可立即重新启动续跑。在途执行子代理需在对应 Agent 会话人工停止。',
+      confirmText: '终止任务',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      const r = await window.ATBActions.tasks.abortDocsTranslateRun({ state }, run.runId);
+      toast(`✓ 已终止 AI 翻译任务：${r.notice || ''}`);
+      state.translate.sig = '';
+      await refreshTranslate();
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function refreshGlobal() {
+    if (!state.global.open) return;
+    if (!state.global.data) {
+      state.global.loading = true; // 首载先渲染骨架占位（不阻塞面板关闭）
+      renderGlobalView();
+    }
+    try {
+      const data = await window.ATBActions.tasks.fetchGlobalBatchOverview({ state });
+      state.global.loading = false;
+      state.global.error = null;
+      state.global.data = data;
+      renderGlobalView();
+    } catch (e) {
+      state.global.loading = false;
+      state.global.error = e.message; // 保留上一次数据（#pollState 口径），下一轮轮询自动重试
+      renderGlobalView();
+    }
+  }
+  async function copyPromptAndOpenSession(agent, url) {
+    if (state.sessionEntryBusy) return;
+    state.sessionEntryBusy = true;
+    try {
+      const label = agent === 'codex' ? 'Codex 新会话' : 'Zcode 工作区';
+      let prompt = null;
+      let fetchErr = null;
+      if (state.batch.mode === 'refine') {
+        prompt = state.refine.data?.batch?.prompt || null;
+      } else {
+        try {
+          const res = await window.ATBActions.tasks.fetchDevelopPrompt({ state }); // 同「重新复制」：重复获取同一批次提示词，不新建批次
+          prompt = res?.prompt || null;
+        } catch (e) {
+          fetchErr = e;
+        }
+      }
+      if (fetchErr) {
+        requestSessionOpen(url);
+        toast(`提示词获取失败（${fetchErr.message}）：已请求打开 ${label}，请回任务面板点「重新复制」后再粘贴`, true);
+        return;
+      }
+      if (!prompt) {
+        requestSessionOpen(url);
+        toast(`当前面板暂无任务提示词，请先创建任务；已请求打开 ${label}（${state.project}），可稍后从提示词分区「重新复制」`);
+        return;
+      }
+      const copied = await copyDispatchText(prompt); // 失败时其 toast 由下方完整指引覆盖
+      requestSessionOpen(url);
+      if (copied) {
+        toast(`✓ 已复制提示词并请求打开 ${label}（${state.project}）：请在新建会话中粘贴发送`);
+      } else {
+        toast(`复制失败：已请求打开 ${label}（${state.project}），请回任务面板点「重新复制」后再粘贴`, true);
+      }
+    } finally {
+      state.sessionEntryBusy = false;
+    }
+  }
+
+  async function laneQuickCreate(disabled = false) {
+    if (disabled || state.laneQuick.pending || !['accepted','planned'].includes(state.reqFilter)) return;
+    state.laneQuick.pending = true; setQuickEntryBusy(true);
+    try { if (state.reqFilter === 'accepted') await createRefineBatchAndCopy({ fromLane: true }); else await createBatchAndCopy({ fromLane: true }); }
+    finally { state.laneQuick.pending = false; setQuickEntryBusy(false); syncAcceptance(); }
+  }
+  return { copyPromptAndOpenSession, laneQuickCreate, retryRunFromRecord, createRefineBatchAndCopy, createBatchAndCopy, copyBatchPrompt, toggleRefinePause, toggleBatchPause, abortRefineTask, abortDevTask, abortSummaryTask, abortTranslateTask, refreshGlobal };
+}

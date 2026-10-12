@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions, scriptBoardReads } from './view-board-actions.mjs';
 
 const source = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
@@ -60,7 +60,7 @@ function setup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(source), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -71,7 +71,8 @@ function setup() {
   state.board = { initialized: true, items: [] };
   sandbox.recordNotice = (message, error) => notices.push({ message, error });
   run('toast = recordNotice; setView = () => {}; poll = async () => {}; renderBoard = () => {}; renderDrawer = () => {}; refreshDrawer = async () => {}; updateBoardTabs = () => {};');
-  return { sandbox, document, state, run, requests, notices };
+  const reads = scriptBoardReads(sandbox);
+  return { sandbox, document, state, run, requests, notices, reads };
 }
 
 t('U1 静态契约与类型联动：底栏「取消 | 创建并接受 | 创建」，.btn.accent 样式存在；讨论隐藏、需求 / Bug 显示', () => {

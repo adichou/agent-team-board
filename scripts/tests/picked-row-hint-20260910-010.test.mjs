@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260910-010：列表行「详情打开中」标记（.picked）原为主题蓝边框 + 视图栏
 // 靛紫左缘条（--primary / --viewrail-accent），界面零解释且深色下与「待测试」档紫
 // 极易混淆。修复契约（README 期望方向 1）：
@@ -13,10 +14,11 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions } from './view-board-actions.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
-const js = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const jsView = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const js = viewAndActions(jsView, ['app']);
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
 
 const PICKED_HINT = '详情打开中（右侧抽屉正展示此条目）';
@@ -60,7 +62,7 @@ function setup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：状态查询薄壳委托 items 域，须全量注入 // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(js.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(jsView), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -111,7 +113,7 @@ t('T3 行为：picked class 恒与抽屉当前条目同步', () => {
 t('T4 防回归：listSig 含 drawer.id（关抽屉即重渲染去 picked）；勾选行仍无主题蓝边框', () => {
   // renderBoard 列表签名含 state.drawer.id：openDrawer/closeDrawer 均重置 listSig 强制重算，
   // 抽屉关闭后 picked 标记随重渲染消失（无需新逻辑，静态断言防回归）
-  const sigSeg = js.slice(js.indexOf('const sig = JSON.stringify'), js.indexOf('const sig = JSON.stringify') + 300);
+  const sigSeg = functionSource(js, 'app', 'boardRenderSignature');
   assert.match(sigSeg, /state\.drawer\.id/, '列表重渲染签名应包含 state.drawer.id');
   assert.match(js, /function closeDrawer\(\)\s*\{[\s\S]*?state\.listSig = ''/, 'closeDrawer 应重置 listSig 强制重算行选中态');
   // REQ-20260908-027 口径不变：勾选行不得恢复主题蓝边框规则

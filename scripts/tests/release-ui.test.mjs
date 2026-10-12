@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260910-029 发布模块 —— 前端契约 + 行为测试 U1~U5、D1
 // U1/U2/U8 为源码静态契约（index.html / app.js / release.js / style.css / ui-demo.html），
 // U3~U5 为 vm 行为（加载实际 release.js，fetch stub 返回列表 / 详情 / 操作端点）。
@@ -14,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const itemDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'agent-team-board', 'data', 'requirements', 'REQ-20260910-029');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
-const app = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const appView = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const app = viewAndActions(appView, ['app']);
 // 快照载荷 schema 已收归 board action（REQ-20261007-001 View–Action 收敛）：静态断言从 action 源取
 const boardActions = fs.readFileSync(path.join(webRoot, 'actions', 'board.mjs'), 'utf8');
 const relJs = fs.readFileSync(path.join(webRoot, 'release.js'), 'utf8');
@@ -166,7 +168,7 @@ t('U2 app.js / style.css 契约：VIEWS、setView、快照、项目切换重置�
   assert.match(app, /ATBRelease\?\.enter\(/, '进入发布视图时激活模块');
   assert.match(app, /ATBRelease\?\.reset\?\.\(/, '切换项目重置发布模块');
   assert.match(boardActions, /release: window\.ATBRelease\?\.snapshot\?\.\(\)/, '刷新快照含 release 节（board action schema）');
-  assert.match(app, /ATBRelease\?\.restoreView\?/, '快照恢复委托发布模块');
+  assert.match(viewAndActions(app, 'board'), /restoreModule\('release', snap\.release\)/, '快照恢复委托发布模块');
   // REQ-20260911-002：发布入口暂态隐藏——MODULE_SUB 键移出，视图经 setView 兜底回落（恢复见条目 design.md）
   assert.match(app, /HIDDEN_VIEWS = new Set\(\[[^\]]*'release'/, '发布视图进 HIDDEN_VIEWS 暂态隐藏开关');
   assert.doesNotMatch(app.match(/const MODULE_SUB = \{[\s\S]*?\};/)[0], /release:\s*'/, 'release 副标题键随入口暂隐藏移出');

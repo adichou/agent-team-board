@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { runCases } from './utils.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'web');
-const B = createRequire(import.meta.url)(path.join(webRoot, 'banner.js'));
+import * as B from '../../web/actions/files.mjs';
 
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);

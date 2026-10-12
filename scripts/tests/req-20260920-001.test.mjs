@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260920-001 分支浏览 Git 历史拓扑图（合并记录图形化，替代平铺）
 // —— B 组：build-git 真实临时仓库 parents 数据（单父 / 双父合并 / octopus / 已删除分支 / 搜索与分页）；

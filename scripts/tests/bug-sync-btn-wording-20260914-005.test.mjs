@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260914-005 分支浏览同步按钮文案「⟳ 同步远端」→「⟳ 和远端同步」。
 // U1–U4：build.js 分支浏览渲染（vm，载荷注入）——默认态文案 / 远端空态指称 /

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260914-001 AI 分析遇到必须人工确认的问题 —— 分析侧核心回归
 // 用法：node scripts/tests/confirm-analyze-20260914-001.test.mjs
 // 覆盖（test-cases C15–C21 分析侧）：
@@ -316,7 +318,7 @@ t('C21 分析与开发阻塞共享同一清单入口，分别按 blockType 呈�
   const app = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
   assert.ok(app.includes('function renderConfirmArea'), '任务页应渲染挂起确认区');
   assert.ok(app.includes('function openConfirmPanel'), '应提供统一侧拉确认面板入口');
-  assert.ok(app.includes("d.kind === 'develop'") && app.includes('confirmDraftBtn'), '面板应按阻塞类型分形态（提交核验 / 分析表单）');
+  assert.ok(functionSource(app, 'app', 'confirmPresentation').includes("c.kind === 'develop'") && app.includes('confirmDraftBtn'), '面板应按阻塞类型分形态（提交核验 / 分析表单）');
   assert.ok(app.includes('confirmQueueBannerHtml'), '队列区应显示暂停横幅');
   assert.ok(app.includes('待确认提交') && app.includes('待确认分析'), '看板行应区分两种挂起徽标');
   const html = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'index.html'), 'utf8');

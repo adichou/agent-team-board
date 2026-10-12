@@ -34,27 +34,7 @@ const ATBRelease = (() => {
 
   const TABS = [['overview', '概览'], ['logs', '阶段日志'], ['artifacts', '产物'], ['history', '操作历史']];
 
-  const state = {
-    project: null,
-    phase: 'loading', // loading | ready | error
-    error: null,
-    data: null,       // /api/release/state 最近成功响应
-    runId: null,      // 当前选中运行
-    tab: 'overview',
-    targetFilter: '',
-    statusFilter: '',
-    detail: null,     // /api/release/run/:id 最近成功响应 { run, logs }
-    detailPhase: 'idle',
-    newPanel: null,   // { type, values, busy, error, precheckRun }
-    planModal: null,  // { runId } 计划确认（用户确认即授权该明确计划）
-    pollTimer: null,
-    rendered: false,
-    pendingRestore: null,
-    // REQ-20260915-002 产品发布二级页签（PREL 运行）：与发布流水线共用 #releaseView，
-    // 数据独立拉取（/api/product-release/*），互不复用筛选与选中态
-    subTab: 'pipeline', // pipeline | product
-    product: null,      // { phase, data, error, runId, detail, detailPhase, tab, configOpen, configBusy, configError, planModal }
-  };
+  const state = window.ATBActions?.release?.createReleaseState() || {};
 
   const esc = (s) => String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -195,16 +175,16 @@ const ATBRelease = (() => {
     const precheckOk = !!run.precheck?.ok;
 
     const acts = [];
-    if (run.status === 'draft') {
+    if (releaseActions().runControls(run).draft) {
       acts.push('<button type="button" class="btn" id="relProdPrecheck">预检</button>');
       acts.push(`<button type="button" class="btn" id="relProdRefreeze" title="main 已前进时按当前 main 重新冻结（旧预检失效后须重新预检）">重新冻结</button>`);
       acts.push(`<button type="button" class="btn primary" id="relProdPlanShow" ${precheckOk ? '' : 'disabled title="请先预检（预检不推送 / 不部署）"'}>预览发布计划</button>`);
     }
-    if (run.status === 'failed') {
+    if (releaseActions().runControls(run).retryable) {
       acts.push('<button type="button" class="btn warn" id="relProdRetry">重试失败阶段</button>');
       acts.push('<button type="button" class="btn" id="relProdRefreeze">重新冻结</button>');
     }
-    if (['prechecking', 'running'].includes(run.status)) {
+    if (releaseActions().runControls(run).cancelable) {
       acts.push('<button type="button" class="btn" id="relProdCancel">取消后续阶段</button>');
     }
     acts.push('<button type="button" class="btn" id="relProdRefresh">刷新状态</button>');
@@ -318,15 +298,7 @@ const ATBRelease = (() => {
   }
 
   async function showProduct() {
-    state.subTab = 'product';
-    const p = ensureProduct();
-    if (p.phase === 'idle' || p.phase === 'error') {
-      p.phase = 'loading';
-      render();
-      await refreshProduct();
-    } else {
-      render();
-    }
+    return releaseActions().showProduct(...arguments);
   }
 
   /* ---------- 渲染 ---------- */
@@ -396,16 +368,14 @@ const ATBRelease = (() => {
 
     // 底部操作区按状态出现
     const acts = [];
-    if (run.status === 'draft') {
+    if (releaseActions().runControls(run).draft) {
       acts.push('<button type="button" class="btn" id="relActPrecheck">预检</button>');
-      const planReady = run.stages.find((s) => s.key === 'plan')?.status === 'done'
-        || (run.target === 'apple' && run.stages.find((s) => s.key === 'materials')?.status === 'done')
-        || (run.target === 'electron' && run.stages.find((s) => s.key === 'local-precheck')?.status === 'done');
+      const planReady = releaseActions().runControls(run).startReady;
       acts.push(`<button type="button" class="btn primary" id="relActStart" ${planReady ? '' : 'disabled'} title="${planReady ? '启动前展示发布 / 推送 / 构建计划供确认' : '请先预检（预检不推送 / 不上传 / 不构建）'}">启动发布</button>`);
     }
-    if (run.status === 'failed') acts.push('<button type="button" class="btn warn" id="relActRetry">重试失败阶段</button>');
-    if (['prechecking', 'running'].includes(run.status)) acts.push('<button type="button" class="btn" id="relActCancel">取消后续阶段</button>');
-    if (run.target === 'apple' && (run.status === 'waiting-manual' || run.status === 'succeeded')) {
+    if (releaseActions().runControls(run).retryable) acts.push('<button type="button" class="btn warn" id="relActRetry">重试失败阶段</button>');
+    if (releaseActions().runControls(run).cancelable) acts.push('<button type="button" class="btn" id="relActCancel">取消后续阶段</button>');
+    if (releaseActions().runControls(run).ascVisible) {
       const url = (track?.ascEntry || rd?.ascEntry || 'https://appstoreconnect.apple.com');
       acts.push(`<a class="btn" id="relActAsc" href="${esc(url)}" target="_blank" rel="noreferrer">打开 ASC</a>`);
     }
@@ -566,8 +536,7 @@ const ATBRelease = (() => {
     // 节点常驻（关闭时 hidden）：计划确认弹层——启动前展示推送 / 发布 / 构建计划，确认即授权该明确计划
     const run = state.planModal?.run || null;
     const plan = run?.stages?.find((s) => s.key === 'plan')?.result;
-    const appleReady = run && run.stages.filter((s) => ['locate', 'env-credentials', 'materials'].includes(s.key)).every((s) => s.status === 'done');
-    const electronReady = run && run.target === 'electron' && run.stages.find((s) => s.key === 'local-precheck')?.status === 'done';
+    const { appleReady, electronReady } = releaseActions().planPresentation(run);
     let body = '<p class="muted">计划尚不完整（请先预检）</p>';
     if (run && run.target === 'git' && plan) {
       body = `<ul>${(plan.commits || []).map((c) => `<li>${esc(c)}</li>`).join('') || '<li>无待推送提交</li>'}</ul>
@@ -679,22 +648,18 @@ const ATBRelease = (() => {
     q('#relRetryLoad')?.addEventListener('click', () => refresh());
     // 新建发布双入口（BUG-20260911-003）：工具栏 #relNewBtn 与空态卡 #relEmptyNewBtn 是两个节点，
     // 绑定同一打开动作。此前两处重复输出同一 id 且 querySelector 只绑文档序首个，空态入口点击无反应。
-    const openNewPanel = () => {
-      state.newPanel = { type: 'git', values: { sourceBranch: state.data?.env?.git?.currentBranch || '' }, busy: false, error: null, precheckRun: null };
-      render();
-    };
+    const openNewPanel = () => releaseActions().openNewPanel();
     q('#relNewBtn')?.addEventListener('click', openNewPanel);
     q('#relEmptyNewBtn')?.addEventListener('click', openNewPanel);
     const selT = q('#relFilterTarget');
-    selT?.addEventListener('change', () => { state.targetFilter = selT.value; render(); });
+    selT?.addEventListener('change', () => { releaseActions().setFilter('target', selT.value); });
     const selS = q('#relFilterStatus');
-    selS?.addEventListener('change', () => { state.statusFilter = selS.value; render(); });
+    selS?.addEventListener('change', () => { releaseActions().setFilter('status', selS.value); });
     const list = q('.rel-list');
     list?.addEventListener('click', (e) => {
       const card = e.target?.closest?.('[data-run-id]');
       if (card?.dataset?.runId) {
-        state.tab = 'overview';
-        fetchDetail(card.dataset.runId);
+        releaseActions().selectRun(card.dataset.runId);
       }
     });
 
@@ -702,24 +667,13 @@ const ATBRelease = (() => {
     q('#relActPrecheck')?.addEventListener('click', () => actionRun(state.runId, 'precheck'));
     q('#relActStart')?.addEventListener('click', () => openPlanModal(state.runId));
     q('#relActRetry')?.addEventListener('click', () => actionRun(state.runId, 'retry'));
-    q('#relActCancel')?.addEventListener('click', async () => {
-      if (!state.runId) return;
-      await post('/run/cancel', { id: state.runId });
-      await refresh({ keepDetail: true });
-      if (state.runId) await fetchDetail(state.runId);
-    });
-    q('#relActRefresh')?.addEventListener('click', async () => {
-      if (!state.runId) return;
-      await post('/run/refresh', { id: state.runId });
-      await fetchDetail(state.runId);
-      await refresh({ keepDetail: true });
-    });
+    q('#relActCancel')?.addEventListener('click', () => releaseActions().cancelRun());
+    q('#relActRefresh')?.addEventListener('click', () => releaseActions().refreshRun());
 
     // 详情页签
     for (const [k] of TABS) {
       q(`[data-rel-tab="${k}"]`)?.addEventListener('click', () => {
-        state.tab = k;
-        render();
+        releaseActions().setTab(k);
       });
     }
 
@@ -727,79 +681,47 @@ const ATBRelease = (() => {
     q('#relNewClose')?.addEventListener('click', closePanel);
     q('#relPanelMask')?.addEventListener('click', closePanel);
     const typeSel = q('#relNewType');
-    typeSel?.addEventListener('change', () => {
-      state.newPanel.type = typeSel.value;
-      state.newPanel.values = {};
-      state.newPanel.precheckRun = null;
-      render();
-    });
+    typeSel?.addEventListener('change', () => releaseActions().changeNewType(typeSel.value));
     q('#relNewSave')?.addEventListener('click', () => submitNew('save'));
     q('#relNewPrecheck')?.addEventListener('click', () => submitNew('precheck'));
-    q('#relNewStart')?.addEventListener('click', () => {
-      const p = state.newPanel;
-      if (!p?.precheckRun) return;
-      state.planModal = { run: p.precheckRun };
-      render();
-    });
+    q('#relNewStart')?.addEventListener('click', () => releaseActions().openNewPlan());
 
     // REQ-20260915-002 产品发布页签与操作
     for (const el of view.querySelectorAll('[data-rel-subtab]')) {
       el.addEventListener('click', () => {
         const tab = el.dataset.relSubtab;
-        state.subTab = tab;
-        if (tab === 'product' && (!state.product || ['idle', 'error'].includes(state.product.phase))) {
-          showProduct();
-        } else {
-          render();
-        }
+        releaseActions().setSubTab(tab);
       });
     }
-    q('#relProdRetryLoad')?.addEventListener('click', () => { const p = ensureProduct(); p.phase = 'loading'; render(); refreshProduct(); });
-    q('#relProdConfigBtn')?.addEventListener('click', () => { const p = ensureProduct(); p.configOpen = true; p.configError = null; render(); });
+    q('#relProdRetryLoad')?.addEventListener('click', () => { releaseActions().retryProduct(); });
+    q('#relProdConfigBtn')?.addEventListener('click', () => { releaseActions().toggleProductConfig(true); });
     q('#relProdConfigSave')?.addEventListener('click', saveProductConfig);
-    q('#relProdConfigCancel')?.addEventListener('click', () => { const p = ensureProduct(); p.configOpen = false; p.configError = null; render(); });
+    q('#relProdConfigCancel')?.addEventListener('click', () => { releaseActions().toggleProductConfig(false); });
     const plist = q('.rel-prod-list');
     plist?.addEventListener('click', (e) => {
       const card = e.target?.closest?.('[data-prel-id]');
       if (card?.dataset?.prelId) {
-        const p = ensureProduct();
-        p.tab = 'overview';
-        fetchProductDetail(card.dataset.prelId);
+        releaseActions().selectRun(card.dataset.prelId, true);
       }
     });
     for (const [k] of P_TABS) {
-      q(`[data-rel-ptab="${k}"]`)?.addEventListener('click', () => { state.product.tab = k; render(); });
+      q(`[data-rel-ptab="${k}"]`)?.addEventListener('click', () => { releaseActions().setTab(k, true); });
     }
     q('#relProdPrecheck')?.addEventListener('click', () => productAction(state.product?.runId, 'precheck'));
     q('#relProdRefreeze')?.addEventListener('click', () => productAction(state.product?.runId, 'refreeze'));
     q('#relProdRetry')?.addEventListener('click', () => productAction(state.product?.runId, 'retry'));
     q('#relProdCancel')?.addEventListener('click', () => productAction(state.product?.runId, 'cancel'));
-    q('#relProdRefresh')?.addEventListener('click', () => { const id = state.product?.runId; if (id) fetchProductDetail(id); refreshProduct(); });
+    q('#relProdRefresh')?.addEventListener('click', () => { releaseActions().refreshSelectedProduct(); });
     q('#relProdPlanShow')?.addEventListener('click', () => openProductPlan(state.product?.runId));
-    q('#relProdPlanCancel')?.addEventListener('click', () => { state.product.planModal = null; render(); });
+    q('#relProdPlanCancel')?.addEventListener('click', () => { releaseActions().cancelPlan(true); });
     q('#relProdPlanConfirm')?.addEventListener('click', () => confirmProductStart(state.product?.runId));
 
     // 计划确认（用户确认即授权该明确计划）
-    q('#relPlanCancel')?.addEventListener('click', () => { state.planModal = null; render(); });
-    q('#relPlanConfirm')?.addEventListener('click', async () => {
-      const target = state.planModal?.run?.id;
-      state.planModal = null;
-      if (!target) return;
-      const r = await post('/run/start', { id: target });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        state.error = data.error || '启动失败';
-      }
-      state.runId = target;
-      await refresh({ keepDetail: true });
-      await fetchDetail(target);
-    });
+    q('#relPlanCancel')?.addEventListener('click', () => { releaseActions().cancelPlan(); });
+    q('#relPlanConfirm')?.addEventListener('click', () => releaseActions().confirmPlanStart());
   }
 
-  function closePanel() {
-    state.newPanel = null;
-    render();
-  }
+  function closePanel() { return releaseActions().closeNewPanel(); }
 
   function collectNewValues() {
     const view = $('#releaseView');
@@ -807,11 +729,11 @@ const ATBRelease = (() => {
     const p = state.newPanel;
     if (p.type === 'git') {
       return {
-        remote: q('#relNewRemote')?.value?.trim() || '',
-        sourceBranch: q('#relNewSourceBranch')?.value?.trim() || '',
-        targetBranch: q('#relNewTargetBranch')?.value?.trim() || '',
-        tagName: q('#relNewTagName')?.value?.trim() || '',
-        checkCommand: q('#relNewCheckCommand')?.value?.trim() || '',
+        remote: q('#relNewRemote')?.value || '',
+        sourceBranch: q('#relNewSourceBranch')?.value || '',
+        targetBranch: q('#relNewTargetBranch')?.value || '',
+        tagName: q('#relNewTagName')?.value || '',
+        checkCommand: q('#relNewCheckCommand')?.value || '',
       };
     }
     if (p.type === 'electron') {
@@ -822,18 +744,18 @@ const ATBRelease = (() => {
       return {
         platforms,
         macArch: q('#relNewMacArch')?.value || '',
-        version: q('#relNewVersion')?.value?.trim() || '',
-        outDir: q('#relNewOutDir')?.value?.trim() || 'dist',
+        version: q('#relNewVersion')?.value || '',
+        outDir: q('#relNewOutDir')?.value || '',
         appName: state.data?.env?.electron?.appName || '',
       };
     }
     return {
-      projectPath: q('#relNewProject')?.value?.trim() || '',
-      scheme: q('#relNewScheme')?.value?.trim() || '',
-      platform: q('#relNewPlatform')?.value || 'ios',
-      target: q('#relNewTarget')?.value?.trim() || '',
-      version: q('#relNewVersion')?.value?.trim() || '',
-      build: q('#relNewBuild')?.value?.trim() || '',
+      projectPath: q('#relNewProject')?.value || '',
+      scheme: q('#relNewScheme')?.value || '',
+      platform: q('#relNewPlatform')?.value || '',
+      target: q('#relNewTarget')?.value || '',
+      version: q('#relNewVersion')?.value || '',
+      build: q('#relNewBuild')?.value || '',
     };
   }
 
@@ -864,35 +786,20 @@ const ATBRelease = (() => {
   }
 
   function snapshot() {
-    return {
-      runId: state.runId,
-      tab: state.tab,
-      targetFilter: state.targetFilter,
-      statusFilter: state.statusFilter,
-    };
+    return releaseActions().snapshot(...arguments);
   }
 
   function restoreView(snap) {
-    state.pendingRestore = snap && typeof snap === 'object' ? snap : null;
+    return releaseActions().restoreView(...arguments);
   }
 
   function applyPendingRestore() {
-    const snap = state.pendingRestore;
-    if (!snap) return;
-    if (typeof snap.tab === 'string' && TABS.some(([k]) => k === snap.tab)) state.tab = snap.tab;
-    if (typeof snap.targetFilter === 'string') state.targetFilter = snap.targetFilter;
-    if (typeof snap.statusFilter === 'string') state.statusFilter = snap.statusFilter;
-    const known = (state.data?.runs || []).some((r) => r.id === snap.runId);
-    state.runId = known ? snap.runId : null;
-    state.pendingRestore = null;
-    if (state.runId) fetchDetail(state.runId);
+    return releaseActions().applyPendingRestore(...arguments);
   }
 
   document.addEventListener?.('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (state.product?.planModal) { state.product.planModal = null; render(); return; }
-    if (state.planModal) { state.planModal = null; render(); return; }
-    if (state.newPanel) closePanel();
+    releaseActions().dismissOverlay();
   });
   // 浏览态变化落快照（app.js 统一监听本事件持久化）
   const notify = () => window.dispatchEvent?.(new CustomEvent('atb:release-state'));
@@ -900,7 +807,7 @@ const ATBRelease = (() => {
   return {
     enter, refresh, reset, snapshot, restoreView,
     selectRun: (id) => fetchDetail(id),
-    setTab: (t) => { state.tab = t; render(); },
+    setTab: (t) => releaseActions().setTab(t),
     // REQ-20260915-002：切到「产品发布」页签（构建模块「查看发布记录」跨模块跳转承接）
     showProduct,
     selectProduct: (id) => fetchProductDetail(id),

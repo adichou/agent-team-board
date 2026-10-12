@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260910-001：app 场景 Cmd+R 刷新后回到刷新前的界面。
 // 行为测试：vm 全量加载 app.js（模块求值即 boot()），sessionStorage 桩跨「刷新」保留，
 // 模拟整页重载 = 同一 storage 下重新求值 app.js；断言各模块浏览状态按快照恢复与失效回落。
@@ -11,7 +12,8 @@ import vm from 'node:vm';
 import { installViewActions } from './view-board-actions.mjs';
 
 const webRoot = new URL('../web/', import.meta.url);
-const app = fs.readFileSync(new URL('app.js', webRoot), 'utf8');
+const appView = fs.readFileSync(new URL('app.js', webRoot), 'utf8');
+const app = viewAndActions(appView, ['app']);
 const oncallJs = fs.readFileSync(new URL('oncall.js', webRoot), 'utf8');
 const bannerJs = fs.readFileSync(new URL('banner.js', webRoot), 'utf8');
 const boardActions = fs.readFileSync(new URL('actions/board.mjs', webRoot), 'utf8');
@@ -158,7 +160,7 @@ function setup({
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(bannerJs, sandbox, { filename: 'banner.js' });
-  vm.runInContext(app, sandbox, { filename: 'app.js' }); // 模块求值即触发 boot()
+  vm.runInContext(appView, sandbox, { filename: 'app.js' }); // 模块求值即触发 boot()
   const run = (code) => vm.runInContext(code, sandbox);
   const dom = (sel) => document.querySelector(sel);
   return { sandbox, document, run, dom, requests, windowListeners, sessionStorage };
@@ -258,8 +260,8 @@ t('R4 讨论恢复接缝（REQ-20260909-013：讨论模块暂隐藏——隐藏�
   await h.run('applyViewSnapshot(window.ATBActions.board.readViewSnapshot(state.project))');
   assert.equal(restored, null, '隐藏态不应委托恢复讨论浏览态');
   // 委托接缝保留：恢复 HIDDEN_VIEWS（移除 oncall）后即恢复原行为
-  assert.match(app, /window\.ATBOncall\?\.restoreView\?\.\(snap\.oncall\)/, 'restoreView 委托代码保留');
-  assert.match(app, /!HIDDEN_VIEWS\.has\('oncall'\)[^\n]*snap\.oncall/, '讨论快照落位由 HIDDEN_VIEWS 门控');
+  assert.match(viewAndActions(app, 'board'), /restoreModule\('oncall', snap\.oncall\)/, 'restoreView 委托代码保留');
+  assert.match(viewAndActions(app, 'board'), /!HIDDEN_VIEWS\.has\('oncall'\)[^\n]*snap\.oncall/, '讨论快照落位由 HIDDEN_VIEWS 门控');
 });
 
 t('R5 需求抽屉失效回落：条目被删不打开抽屉、无报错；页签文档被删回落基本信息', async () => {
@@ -393,10 +395,10 @@ t('R12 静态契约：sessionStorage 通道 + boot 恢复时序 + 深链优先 +
   assert.match(boardActions, /atb\.viewstate:/, '快照键应含项目路径前缀 atb.viewstate:');
   assert.match(boardActions, /sessionStorage\.getItem\(viewSnapshotStorageKey\(/, '读取应走 sessionStorage');
   assert.match(boardActions, /sessionStorage\.setItem\(viewSnapshotStorageKey\(/, '写入应走 sessionStorage');
-  const bootSeg = app.slice(app.indexOf('async function boot()'), app.indexOf('boot();'));
+  const bootSeg = functionSource(appView, 'app', 'boot');
   assert.ok(bootSeg, '缺少 boot 函数');
   assert.match(bootSeg, /await poll\(\)[\s\S]*?applyViewSnapshot/, '恢复应发生在首轮 poll 之后（数据到位再判定失效回落）');
-  assert.match(bootSeg, /if \(!viewParam\) viewParam = restored\.view/, '无 URL 深链时采用快照模块（深链优先于快照）');
+  assert.match(bootSeg, /bootActions\.resolveInitialView\(urlParams, restored\)/, '无 URL 深链时采用快照模块（深链优先于快照）');
   const electronSrc = ['main.mjs', 'service.mjs', 'shell-css.mjs']
     .map((f) => fs.readFileSync(new URL(f, electronDir), 'utf8')).join('');
   assert.ok(!electronSrc.includes('atb.viewstate'), 'electron/ 壳层不应参与快照（恢复由页面完成，壳层零改动）');

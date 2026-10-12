@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260908-022 需求绑定讨论 —— 测试（R1~R7）
 // 覆盖：createTicket reqId 关联与校验、listTickets 按需求过滤、需求文档上下文注入（readTicketFull /
 // codex worker 提示词 / oncall show）、CLI --req 参数、serve API、前端静态契约（双向可见）
@@ -286,10 +287,10 @@ t('R7 UI：REQ-20260909-004 起讨论不绑定需求——需求抽屉旧绑定�
   // 需求详情抽屉：旧绑定讨论记录区块（只读保留，创建入口已移除）
   assert.match(app, /关联讨论（旧绑定记录）/, '需求抽屉应有「关联讨论（旧绑定记录）」区块');
   assert.ok(!app.includes('id="reqDiscNew"'), '不再提供「＋ 发起讨论」入口（新讨论不绑定需求）');
-  assert.match(app, /\/api\/oncall\/tickets/, '仍调用按需求过滤端点读取旧绑定讨论');
+  assert.match(viewAndActions(app, 'app'), /\/api\/oncall\/tickets/, '仍调用按需求过滤端点读取旧绑定讨论');
   assert.match(app, /无关联讨论记录/, '应有空态说明（引导改用文档讨论区块）');
   assert.match(app, /atb:open-req/, '应监听讨论侧跳回需求的事件');
-  assert.match(app, /ATBOncall\??\.openItem/, '需求区块应能打开讨论详情（openItem）');
+  assert.match(viewAndActions(app, 'app'), /ATBOncall\??\.openItem/, '需求区块应能打开讨论详情（openItem）');
   assert.match(app, /discStatusLabel/, '旧绑定讨论按两态口径（讨论中/已归档）展示');
 
   // 讨论侧：旧单归属徽标与跳回接缝保留（新讨论不绑定）

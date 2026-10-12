@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260930-009 内测 What's New 同步 ASC 失败后无重试且界面无提示 —— 测试：
 //   G0 根因修正（主因 REQ-20260929-004）：真实适配器 updateBetaInfo 改走
 //      betaBuildLocalizations（What to Test 的正确存放资源；ASC Build 资源上不存在

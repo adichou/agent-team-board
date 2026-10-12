@@ -20,7 +20,7 @@
 // 用法：node scripts/tests/req-20260930-006.test.mjs
 
 import { installViewActions } from './view-board-actions.mjs';
-import { functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,7 +30,8 @@ import '../web/i18n.js';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const webDir = path.join(pluginRoot, 'scripts', 'web');
-const appJs = fs.readFileSync(path.join(webDir, 'app.js'), 'utf8');
+const appJsView = fs.readFileSync(path.join(webDir, 'app.js'), 'utf8');
+const appJs = viewAndActions(appJsView, ['app']);
 const indexHtml = fs.readFileSync(path.join(webDir, 'index.html'), 'utf8');
 const styleCss = fs.readFileSync(path.join(webDir, 'style.css'), 'utf8');
 
@@ -39,16 +40,11 @@ const t = (name, fn) => cases.push([name, fn]);
 
 /* ---------- vm 提取真实函数（顶函数体：列 0 起止） ---------- */
 
-function extractFn(source, name) {
-  const m = source.match(new RegExp(`^(?:async )?function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`, 'm'));
-  assert.ok(m, `app.js 中应存在顶函数 ${name}`);
-  return m[0];
-}
+function extractFn(source, name) { return functionSource(appJsView, [], name, 'view'); }
 
 const FNS = [
   extractFn(appJs, 'shortProject'),
   extractFn(appJs, 'esc'),
-  extractFn(appJs, 'newProjTargetConfirmed'),
   extractFn(appJs, 'renderNewProjBanner'),
 ].join('\n');
 
@@ -79,10 +75,12 @@ function makeCtx({ open = true } = {}) {
   const ctx = {
     state: { project: '/w/agent-team-board', projects: ['/w/agent-team-board', '/w/ios-notes'], projectsState: 'ok' },
     $: (sel) => els[sel] || null,
+    window: {},
     toasts: [],
   };
   ctx.toast = (msg, isErr) => ctx.toasts.push({ msg, isErr });
   vm.createContext(ctx);
+  installViewActions(ctx);
   vm.runInContext(FNS, ctx);
   ctx.els = els;
   return ctx;
@@ -185,8 +183,9 @@ t('N7 提交守卫：目标未确认 submitNew 直接拒绝并 toast，不发创
   const ctx = {
     state: { project: '/w/a', projects: [], projectsState: 'error' },
     $: (sel) => els[sel] || null,
+    window: {},
     toasts: [], requests: [],
-    newShots: [],
+
   };
   ctx.toast = (msg, isErr) => ctx.toasts.push({ msg, isErr });
   ctx.api = async (url, opts) => { ctx.requests.push({ url, opts }); return { id: 'REQ-20990101-001' }; };
@@ -207,22 +206,23 @@ t('N7 提交守卫：目标未确认 submitNew 直接拒绝并 toast，不发创
 /* ---------- N8 接线与语义（源码断言） ---------- */
 
 t('N8 接线：openModal / switchProject / refreshHealth 委托 action 驱动项目条；确认语义', () => {
-  const openModal = extractFn(appJs, 'openModal');
+  const openModal = extractFn(appJs, 'openModal') + functionSource(appJs, 'app', 'canOpenNewForm');
   assert.match(openModal, /renderNewProjBanner\(\)/, 'openModal 打开即渲染项目条');
 
   // View–Action 迁移（REQ-20261007-001）：切换/重拉的编排移入 actions/project.mjs——
   // 「赋值后即时 flash」「加载中与终态各同步一次目标条」由 action 驱动，行为断言见
   // web-actions/project-manage.mjs（switchProjectIsolationAndCallbacks /
   // refreshProjectRegistryStateTransitions / applyProjectListConvergence）；此处锚定委托接线。
-  const switchProject = extractFn(appJs, 'switchProject');
+  const switchProject = functionSource(appJsView, 'application', 'switchProject', 'createApplicationActions');
   assert.match(switchProject, /window\.ATBActions\.project/, 'switchProject 应委托 project action（flash 同步在 action 内）');
   assert.doesNotMatch(switchProject, /state\.project\s*=/, 'View 层 switchProject 不得自行改动注册表/项目状态');
 
-  const refreshHealth = extractFn(appJs, 'refreshHealth');
+  const refreshHealth = functionSource(appJsView, 'project', 'refreshProjectRegistry');
   assert.match(refreshHealth, /refreshProjectRegistry/, 'refreshHealth 应委托 action 注册表重拉（目标条加载中/终态同步在 action 内）');
 
   const submitNew = extractFn(appJs, 'submitNew');
-  assert.match(submitNew, /targetConfirmed: newProjTargetConfirmed\(\)/, 'View 采集目标确认状态');
+  assert.match(submitNew, /applicationActions\(\)\.app\.submitNew\(/, 'View 只采集输入并委托创建');
+  assert.match(functionSource(appJsView, ['app'], 'submitNew', 'createAppActions'), /targetConfirmed: newProjTargetConfirmed\(\)/, '目标项目确认口径由 action 持有');
   const submit = functionSource(appJs, ['items'], 'submit');
   assert.ok(submit.indexOf('if (!targetConfirmed)') < submit.indexOf('if (!title)'), 'Action 先校验目标，再校验表单');
 
@@ -282,7 +282,7 @@ t('N11 静态结构：#newProjBanner 位于头部与内容区之间；#fSubmitNo
   const cancelIdx = indexHtml.indexOf('id="modalCancel"');
   assert.ok(noteIdx > 0 && cancelIdx > noteIdx, '底栏注应在取消按钮之前（左侧常驻说明）');
 
-  const openModal = extractFn(appJs, 'openModal');
+  const openModal = extractFn(appJs, 'openModal') + functionSource(appJs, 'app', 'canOpenNewForm');
   assert.match(openModal, /请先初始化看板/, 'openModal 既有未初始化守卫不变');
 });
 

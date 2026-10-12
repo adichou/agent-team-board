@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260909-009 新建需求 / Bug 描述支持截图 —— 前端测试 U1–U6。
 // 加载实际 app.js / index.html（参照 new-item-nav.test.mjs 的 vm + 模拟 DOM 方式）。
 // 用法：node scripts/tests/item-shot-ui.test.mjs
@@ -7,7 +7,7 @@ import { viewAndActions, functionSource } from './view-action-source.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions, scriptBoardReads } from './view-board-actions.mjs';
 
 const source = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
@@ -59,7 +59,7 @@ function setup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(source), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -69,8 +69,9 @@ function setup() {
   state.projectsState = 'ok';
   state.board = { initialized: true, items: [] };
   sandbox.recordNotice = (message, error) => notices.push({ message, error });
-  run('toast = recordNotice; setView = () => {}; poll = async () => {}; renderBoard = () => {}; renderDrawer = () => {}; refreshDrawer = async () => {}; updateBoardTabs = () => {};');
-  return { sandbox, document, state, run, requests, notices };
+  run('toast = recordNotice; setView = () => {};  renderBoard = () => {}; renderDrawer = () => {};  updateBoardTabs = () => {};');
+  const reads = scriptBoardReads(sandbox);
+  return { sandbox, document, state, run, requests, notices, reads };
 }
 
 const fire = (el, event) => {
@@ -123,11 +124,11 @@ t('U3 提交：需求 / Bug 请求体按添加顺序携带 attachments[{name,dat
     { name: 'a.png', dataBase64: 'QUJD' },
     { name: 'b.jpg', dataBase64: 'Qg==' },
   ], '附件应按添加顺序、dataURL 去前缀携带');
-  assert.equal(h.run('shotBusy'), false, '提交结束应恢复添加/移除入口');
+  assert.equal(h.run('state.newForm.busy'), false, '提交结束应恢复添加/移除入口');
 
   h.requests.length = 0;
   h.run("openModal('ask')");
-  assert.equal(h.run('newShots.length'), 0, 'openModal 应清空');
+  assert.equal(h.run('state.newForm.shots.length'), 0, 'openModal 应清空');
   h.document.querySelector('#fType').value = 'ask';
   h.document.querySelector('#fTitle').value = '讨论';
   await h.run("submitNew({ preventDefault() {} })");
@@ -135,33 +136,33 @@ t('U3 提交：需求 / Bug 请求体按添加顺序携带 attachments[{name,dat
   assert.ok(askCall, '讨论应走 /api/discussion');
   const askBody = JSON.parse(askCall.opts.body);
   assert.equal('attachments' in askBody, false, '无截图讨论不带 attachments（REQ-20260910-028 带截图路径见 discussion-shot 测试）');
-  // 静态契约：submitNew 提交期间置 shotBusy（添加/移除入口失效防竞态），收尾复位
+  // 静态契约：submitNew 提交期间置 state.newForm.busy（添加/移除入口失效防竞态），收尾复位
   const submitBlock = functionSource(source, ['items'], 'submit');
-  assert.match(submitBlock, /components\.setBusy\(true\)/, '提交期间应置 shotBusy');
-  assert.match(submitBlock, /components\.setBusy\(false\)/, '收尾应复位 shotBusy');
+  assert.match(submitBlock, /components\.setBusy\(true\)/, '提交期间应置 state.newForm.busy');
+  assert.match(submitBlock, /components\.setBusy\(false\)/, '收尾应复位 state.newForm.busy');
 });
 
 t('U4 本地即时校验：非图片 / 超 8MB / 达上限被拒并就地提示，不进列表；移除后计数回落', () => {
   const h = setup();
   assert.equal(h.run("shotAddFile({ name: 'evil.txt', size: 1, dataUrl: 'data:text/plain;base64,eA==' })"), false, '非图片应拒绝');
   assert.match(h.document.querySelector('#fShotError').textContent, /仅支持/, '应就地提示白名单口径');
-  assert.equal(h.run('newShots.length'), 0, '被拒项不进入列表');
+  assert.equal(h.run('state.newForm.shots.length'), 0, '被拒项不进入列表');
 
   h.run(`shotAddFile({ name: 'big.png', size: 9 * 1024 * 1024, dataUrl: ${JSON.stringify(PNG)} })`);
   assert.match(h.document.querySelector('#fShotError').textContent, /8MB/, '超限应提示 8MB 上限');
-  assert.equal(h.run('newShots.length'), 0);
+  assert.equal(h.run('state.newForm.shots.length'), 0);
 
   for (let i = 0; i < 9; i++) {
     assert.equal(h.run(`shotAddFile({ name: 's${i}.png', size: 1, dataUrl: ${JSON.stringify(PNG)} })`), true, `第 ${i + 1} 张应成功`);
   }
-  assert.equal(h.run('newShots.length'), 9);
+  assert.equal(h.run('state.newForm.shots.length'), 9);
   assert.match(h.document.querySelector('#fShotCount').textContent, /9 \/ 9/, '计数应显示 n / 上限');
   h.run(`shotAddFile({ name: 'tenth.png', size: 1, dataUrl: ${JSON.stringify(PNG)} })`);
   assert.match(h.document.querySelector('#fShotError').textContent, /最多|上限/, '达上限应明确提示');
-  assert.equal(h.run('newShots.length'), 9, '第 10 张不得进入');
+  assert.equal(h.run('state.newForm.shots.length'), 9, '第 10 张不得进入');
 
   h.run('shotRemove(0)');
-  assert.equal(h.run('newShots.length'), 8, '移除后计数回落');
+  assert.equal(h.run('state.newForm.shots.length'), 8, '移除后计数回落');
   assert.equal(h.run(`shotAddFile({ name: 'again.png', size: 1, dataUrl: ${JSON.stringify(PNG)} })`), true, '移除后可再添加');
 });
 
@@ -169,7 +170,7 @@ t('U5 重新打开弹窗清空上次截图（openModal 重置口径）', () => {
   const h = setup();
   h.run(`shotAddFile({ name: 'left.png', size: 1, dataUrl: ${JSON.stringify(PNG)} });`);
   h.run("openModal('req')");
-  assert.equal(h.run('newShots.length'), 0, '重开弹窗应清空截图');
+  assert.equal(h.run('state.newForm.shots.length'), 0, '重开弹窗应清空截图');
   assert.match(h.document.querySelector('#fShotCount').textContent, /^0 \/ 9$/, '计数应归零');
 });
 
@@ -259,8 +260,8 @@ t('U8 提交预检：带截图 + 服务过旧 → 拒绝提交给指引不丢数
   assert.match(String(a.notices[0].message), /atb serve/, '应给出 atb serve 自愈指引');
   assert.match(String(a.notices[0].message), /截图/, '应说明截图会被丢弃');
   assert.equal(a.notices[0].error, true, 'toast 应为错误样式');
-  assert.equal(a.run('newShots.length'), 1, '失败应保留截图供重试');
-  assert.equal(a.run('shotBusy'), false, '收尾应恢复添加/移除入口');
+  assert.equal(a.run('state.newForm.shots.length'), 1, '失败应保留截图供重试');
+  assert.equal(a.run('state.newForm.busy'), false, '收尾应恢复添加/移除入口');
   assert.equal(a.document.querySelector('#fSubmit').disabled, false, '收尾应恢复创建按钮');
   assert.equal(a.document.querySelector('#modalWrap').classList.contains('hidden'), false, '弹窗应保留（未关闭）');
 

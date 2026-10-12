@@ -15,7 +15,7 @@ import { installViewActions } from './view-board-actions.mjs';
 // L6 i18n（新增文案中英同步；往返不变形）。
 // 用法：node scripts/tests/req-20260922-002.test.mjs
 
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260910-018 排序下拉组件没有和搜索框平齐 —— 定位组内「左右相邻不堆叠」结构契约测试
 // （沿用 sort-search-align-20260910-025.test.mjs 的静态契约模式）
 // 覆盖用例 B1–B6：
@@ -92,7 +93,7 @@ t('B5 行为契约不回退：定位组内 #reqSort 位于 #searchInput 之前�
     ['created-desc', '最新创建'], ['created-asc', '最早创建'], ['id-asc', '单号'],
   ]) assert.ok(sortSel[0].includes(`value="${v}"`) && sortSel[0].includes(`>${label}<`), `排序选项 ${label} 保留`);
   assert.match(jsSrc, /function syncReqSortVisibility\(\)/, '显隐同步函数保留');
-  assert.match(jsSrc.match(/function setView\(v\) \{[\s\S]*?\n\}/)[0], /syncReqSortVisibility\(\)/, 'setView 仍调用显隐同步');
+  assert.match(functionSource(jsSrc, 'app', 'setView') + functionSource(jsSrc, 'app', 'paintView'), /syncReqSortVisibility\(\)/, 'setView 仍调用显隐同步');
   assert.match(jsSrc.match(/function renderBoard\(\) \{[\s\S]*?if \(!b\.initialized\) return;/)[0], /syncReqSortVisibility\(\)/, 'renderBoard 初始化早退前仍调用显隐同步');
   const iHeadEnd = htmlSrc.indexOf('</section>', htmlSrc.indexOf('<section id="pageHead"'));
   assert.ok(htmlSrc.indexOf('<section id="searchFeedback"') > iHeadEnd, '#searchFeedback 仍在 #pageHead 之后');

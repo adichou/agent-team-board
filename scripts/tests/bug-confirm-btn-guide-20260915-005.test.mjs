@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260915-005 挂起确认面板「保持挂起 / 重新核验 / 确认并继续」按钮缺少使用场景说明 —— 修复回归。
 // 用法：node scripts/tests/bug-confirm-btn-guide-20260915-005.test.mjs
 // 覆盖（README 验收标准）：
@@ -51,6 +52,8 @@ function runRenderFragment(detail, { needsReverify = false } = {}) {
   const start = appSource.indexOf('function renderConfirmForm(');
   const end = appSource.indexOf('function bindConfirmFormActions(');
   assert.ok(start > 0 && end > start, 'app.js 应包含 renderConfirmForm 片段');
+  context.window ||= { addEventListener() {} };
+  installViewActions(context);
   vm.runInContext(appSource.slice(start, end), context);
   vm.runInContext(`renderConfirmForm(${JSON.stringify(detail)})`, context);
   return nodes.get('#confirmForm').innerHTML;
@@ -66,6 +69,8 @@ function runCardFragment(card) {
   const start = appSource.indexOf('function confirmKindChip(');
   const end = appSource.indexOf('function renderConfirmArea(');
   assert.ok(start > 0 && end > start, 'app.js 应包含卡片渲染片段');
+  context.window ||= { addEventListener() {} };
+  installViewActions(context);
   vm.runInContext(appSource.slice(start, end), context);
   return vm.runInContext(`confirmCardHtml(${JSON.stringify(card)})`, context);
 }

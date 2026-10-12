@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260906-015 全局搜索 UI 契约测试 —— 零依赖（node:assert），
 // 静态断言 index.html / app.js / style.css（参照 view-tabs-style.test.mjs 风格）。
 // 用法：node scripts/tests/global-search-ui.test.mjs
@@ -38,18 +40,21 @@ t('U1 第三行含模块搜索输入框（.global-search 容器 + #searchInput�
 });
 
 t('U2 输入防抖 250ms 调 /api/search，seq 竞态防护', () => {
-  assert.match(js, /SEARCH_DEBOUNCE_MS\s*=\s*250/, '需定义 250ms 防抖常量');
+  assert.match(viewAndActions(js, 'app'), /SEARCH_DEBOUNCE_MS\s*=\s*250/, '需定义 250ms 防抖常量');
   // 搜索通道已收归 action（items.mjs searchItems）
   assert.match(ITEMS_ACTIONS, /\/api\/search\?q=/, '需调用 /api/search（items action）');
-  assert.match(js, /search\.seq|seq:\s*\d|state\.search\.seq/, '搜索状态需含 seq 序号');
-  assert.match(js, /setTimeout[^\n]*SEARCH_DEBOUNCE_MS/, '防抖用 setTimeout + 常量');
+  assert.match(functionSource(js, 'app', 'createState'), /search:\s*\{[^\n]*seq:\s*0/, '搜索序号由 action 状态初始化');
+  const search = functionSource(js, ['board'], 'runSearch', 'createBoardInteractionActions');
+  assert.match(search, /\+\+s\.seq/, '每次远端搜索递增序号');
+  assert.match(search, /s\.seq !== seq/, '迟到搜索响应必须丢弃');
+  assert.match(functionSource(js, 'app', 'scheduleSearch'), /setTimeout[\s\S]*?,\s*searchDebounceMs/, '防抖用 setTimeout + 常量');
 });
 
 t('U3 需求视图按 items id 集合过滤看板卡片，列签名包含 q；docs 命中渲染条带并可定位文档', () => {
-  assert.match(js, /searchHitIds|searchVisible|searchFilter/, '需有按搜索结果过滤卡片的逻辑');
+  assert.match(viewAndActions(js, ['app', 'items']), /searchHitIds|searchVisible|searchFilter/, '需有按搜索结果过滤卡片的逻辑');
   assert.match(js, /docHits|renderDocHits/, '需渲染文档命中条带');
   assert.match(js, /loadDoc\(/, '点击文档命中需定位到文档（loadDoc）');
-  const sigSource = js.match(/const sig = JSON\.stringify\(([^)]*)\)/);
+  const sigSource = functionSource(js, 'app', 'boardRenderSignature').match(/const sig = JSON\.stringify\(([^)]*)\)/);
   assert.ok(sigSource, '未找到列签名逻辑');
   assert.match(sigSource[1], /search|state\.search|q\b/, `列签名需包含搜索关键词（实际：${sigSource[1]}）`);
 });

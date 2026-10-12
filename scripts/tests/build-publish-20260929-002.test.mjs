@@ -1,4 +1,4 @@
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260929-002：发布模块删除 Web App 构建目标，不再校验任何构建目标——
 // 「构建」模块发布直线流程删除全部执行阶段（sync-source / webapp-build / webapp-verify /

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260909-004 开放式讨论模块重构 —— 前端契约 + 行为测试（U1~U8）
 // U1/U2/U6/U7/U8 为源码静态契约（index.html / app.js / oncall.js / style.css），

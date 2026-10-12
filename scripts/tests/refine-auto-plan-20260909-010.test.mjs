@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260909-010 —— 完善完成后自动转入计划（配置，默认关闭=手动）契约测试
 // 覆盖：默认零回归 / 开启流转（status+history+候选+回执+CLI）/ 条件流转（人工提前移入计划）/
 //       其他状态仍拒绝 / 仅 done 触发 / 失败不丢单 / 设置存储 / server 双路径同口径 /
@@ -22,7 +23,8 @@ import { installViewActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ATB = path.join(pluginRoot, 'scripts', 'atb.mjs');
-const source = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const sourceView = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const source = viewAndActions(sourceView, ['app']);
 const srv = fs.readFileSync(path.join(pluginRoot, 'scripts', 'server.mjs'), 'utf8');
 
 const cases = [];
@@ -351,7 +353,7 @@ function setup() {
   sandbox.__ctl = ctl;
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(sourceView.split('/* ---------- 启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';

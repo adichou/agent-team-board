@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260920-006 版本计划「合并入 main」入口点击无响应——三路径修复的行为测试：
 // 1) 详情页主按钮与卡片行内按钮统一改 aria-disabled（可点击捕获），禁用 title 归因与

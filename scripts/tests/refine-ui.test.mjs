@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260907-003 需求完善 —— 前端静态契约测试（R12）
 // REQ-20260908-020 起改造：任务模块子面板为「批量完善 / 批量开发」；完善面向已接受单；
 // 面板含启动区（执行 Agent）/ 当前处理详情 / 操作（暂停、终止）/ 执行记录；看板已接受单三态徽标。
@@ -13,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const tasksActions = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'tasks.mjs'), 'utf8');
 const web = path.join(pluginRoot, 'scripts', 'web');
-const js = fs.readFileSync(path.join(web, 'app.js'), 'utf8');
+const jsView = fs.readFileSync(path.join(web, 'app.js'), 'utf8');
+const js = viewAndActions(jsView, ['app']);
 const TASKS_ACTIONS = fs.readFileSync(path.join(web, 'actions', 'tasks.mjs'), 'utf8');
 const html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(web, 'style.css'), 'utf8');
@@ -68,17 +71,17 @@ t('R12-3 启动区：候选=已接受未完善 + 缺失原因；启动按钮（R
   assert.doesNotMatch(src, /开发人员/, '启动区不再出现开发人员');
   assert.match(src, /id="refineCreate"/, '启动按钮');
   assert.match(tasksActions, /\/api\/refine\/create/, '创建应调用 /api/refine/create（tasks action）');
-  assert.match(js, /copyDispatchText\(res\.prompt\)/, '创建成功应复制主调度提示词');
+  assert.match(viewAndActions(js, 'tasks'), /copyDispatchText\(res\.prompt\)/, '创建成功应复制主调度提示词');
 });
 
 t('R12-4 运行面板：当前处理详情（单号+标题/子代理会话/开始时间/最近回执/计数）、终止、暂停、提示词块、执行记录', () => {
   const panel = js.match(/function renderRefinePanel\(\)[\s\S]*?\n\}/)[0];
   assert.match(panel, /当前条目/, '当前处理详情区');
-  assert.match(panel, /等待领取下一项/, '无进行中项显示等待领取');
+  assert.match(functionSource(jsView, 'app', 'refinePanelModel'), /等待领取下一项/, '无进行中项显示等待领取');
   assert.match(panel, /子代理会话/, '子代理会话标识');
   assert.match(panel, /开始时间/, '开始时间');
   assert.match(panel, /最近回执/, '最近回执摘要');
-  assert.match(panel, /counts\.done \?\? 0/, '展示完成计数');
+  assert.match(functionSource(jsView, 'app', 'refinePanelModel'), /counts\.done \?\? 0/, '展示完成计数');
   assert.match(panel, /data-goto-item/, '记录条目可跳转文档');
   // REQ-20260908-026：记录渲染改由共用 runAttemptsHtml（四列表格、最近 2 次）承接
   assert.match(js, /function runAttemptsHtml\(/, '应存在记录渲染函数');
@@ -106,7 +109,8 @@ t('R12-5 样式与多选联动：候选/记录/徽标样式存在；选择工具
 });
 
 t('R12-6（REQ-20260908-020）看板徽标：已接受单渲染三态徽标，点击跳任务模块批量完善面板；完善中禁驳', () => {
-  assert.match(js, /REFINE_BADGE/, '应有三态徽标定义');
+  assert.match(viewAndActions(jsView, 'items'), /REFINE_BADGE/, 'items action 应有三态徽标定义');
+  assert.match(jsView, /ATBActions\.items\.refineBadgeInfo\(it\)/, '徽标渲染必须采用 action 的三态与回退结果');
   assert.match(js, /未完善/, '未完善文案');
   assert.match(js, /完善中/, '完善中文案');
   assert.match(js, /已完善/, '已完善文案');
@@ -152,7 +156,10 @@ t('R12-8（BUG-20260908-014）终止收尾后面板显示「启动新任务」�
       workspaceOpenRowHtml: () => '',
       localStorage: { getItem: () => '' },
     };
+    ctx.window ||= { addEventListener() {} };
+    ctx.state ||= { search: { q: '' } };
     vm.createContext(ctx);
+    installViewActions(ctx);
     return vm.runInContext(`${panel}\nrenderRefinePanel()`, ctx);
   };
   const batch = (extra = {}) => ({
@@ -198,7 +205,10 @@ t('R12-9（BUG-20260908-015）终态批次不再提供「暂停后续」入口�
       workspaceOpenRowHtml: () => '',
       localStorage: { getItem: () => '' },
     };
+    ctx.window ||= { addEventListener() {} };
+    ctx.state ||= { search: { q: '' } };
     vm.createContext(ctx);
+    installViewActions(ctx);
     return vm.runInContext(`${panel}\nrenderRefinePanel()`, ctx);
   };
   const batch = (extra = {}) => ({
@@ -242,7 +252,10 @@ t('R12-10（REQ-20260909-011）收尾「启动新任务」与创建面板去 Age
       workspaceOpenRowHtml: () => '',
       localStorage: { getItem: () => '' },
     };
+    ctx.window ||= { addEventListener() {} };
+    ctx.state ||= { search: { q: '' } };
     vm.createContext(ctx);
+    installViewActions(ctx);
     return vm.runInContext(`${panel}\nrenderRefinePanel()`, ctx);
   };
   const batch = (extra = {}) => ({
@@ -294,7 +307,10 @@ t('R12-11（REQ-20260908-026）执行记录最近两条：四列表格只显示�
         runRecordRetryable: (r) => ['failed', 'interrupted', 'blocked'].includes(r.result) && !r.cancelled,
       } } },
     };
+    ctx.window ||= { addEventListener() {} };
+    ctx.state ||= { search: { q: '' } };
     vm.createContext(ctx);
+    installViewActions(ctx);
     return vm.runInContext(`${recs[0]}\nrunAttemptsHtml(${JSON.stringify(records)}, ${total}, '${kind}')`, ctx);
   };
   const mk = (n, result = 'done') => Array.from({ length: n }, (_, i) => ({ runId: `RUN-${i}`, itemId: `REQ-20990101-00${i}`, result, owner: 'w', at: '2026-01-01T00:00:00.000Z', summary: 's', attempt: i + 1 }));

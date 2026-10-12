@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260909-016 契约测试 —— 设置「批量任务」分区描述精简（仅改文案、不改行为）
 // 引入来源：REQ-20260909-011（分区通用说明两长句）+ REQ-20260909-010（开关长说明与 title 提示）。
 // 覆盖（README 期望行为 1–4 / 验收说明）：
@@ -20,7 +21,8 @@ import { fileURLToPath } from 'node:url';
 import { installViewActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const source = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const sourceView = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const source = viewAndActions(sourceView, ['app']);
 
 // 精简后文案（README 期望行为建议形态，与条目 ui-demo.html 验收示意一致）
 const DESC = '两类批量任务均为子代理模式，子代理模型跟随主调度会话；保存仅对后续新任务生效。';
@@ -81,7 +83,7 @@ function setup() {
   sandbox.__ctl = ctl;
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(sourceView.split('/* ---------- 启动 ---------- */')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -235,7 +237,7 @@ t('T5 无精简遗留：旧三段长文案不残留在 app.js；「可在任意�
   // 口径迁移：「可在任意一种 Agent 会话粘贴执行」不在设置分区函数内，但在批量开发 / 批量完善页签说明保留（信息不丢失）
   const fn = source.match(/function taskSettingsHtml\([\s\S]*?\n\}/)[0];
   assert.doesNotMatch(fn, /可在任意一种 Agent 会话粘贴执行/, '设置分区不再承载提示词通用口径');
-  const occurrences = source.split('可在任意一种 Agent 会话粘贴执行').length - 1;
+  const occurrences = sourceView.split('可在任意一种 Agent 会话粘贴执行').length - 1;
   assert.ok(occurrences >= 2, `批量开发 / 批量完善页签启动说明仍保留该口径（实际 ${occurrences} 处）`);
   // 无空段落、无空 title
   const h = setup();

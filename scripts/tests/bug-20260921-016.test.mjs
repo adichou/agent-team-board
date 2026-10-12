@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-016 删除概况页签下方的描述标签与计划号等元信息标签，「AI 完善」与
 // 「编辑」合并同一行——概况内容区仅剩顶部一行右对齐操作行（.bld-plan-acts，AI 完善 →

@@ -76,3 +76,73 @@ export function holdUnanswered(components, id) {
   const it = (components.state.board?.items || []).find((x) => x.id === id);
   return it?.hold?.unanswered ?? 0;
 }
+
+// 决策面板只收集输入和展示结果；请求归属、忙态和迟到隔离由 action 管理。
+export function createHoldInteractionActions(components) {
+  const { state, holdSide, collectHoldAnswers, holdPanelMsg, setHoldSaveBusy, setHoldPanelView,
+    renderHoldQuestions, renderHoldProgress, refreshHolds, poll, refreshAfterTransition, toast, uiConfirm } = components;
+  async function loadHoldQuestions() {
+    const token = holdSide.seq;
+    const { id, project } = holdSide;
+    setHoldPanelView('loading');
+    try {
+      const detail = await loadHoldDetail({ state }, id, project);
+      if (!holdSide.open || token !== holdSide.seq) return;
+      renderHoldQuestions(detail);
+      setHoldPanelView('form');
+    } catch (e) {
+      if (!holdSide.open || token !== holdSide.seq) return;
+      holdPanelMsg(`决策项读取失败：${e.message}`, true);
+      setHoldPanelView('error', e.message);
+    }
+  }
+  async function saveHoldAnswers() {
+    if (holdSide.busy) return;
+    const { id, project, seq } = holdSide;
+    const mine = () => holdSide.open && holdSide.seq === seq && holdSide.id === id;
+    const answers = collectHoldAnswers();
+    if (!answers.length) { holdPanelMsg('请至少填写一项答复再保存', true); return; }
+    holdSide.busy = true;
+    setHoldSaveBusy(true);
+    try {
+      const result = await window.ATBActions.holds.saveHoldAnswers({ state }, id, answers, project);
+      if (mine()) {
+        if (result.unanswered > 0) {
+          holdPanelMsg(`草稿已保存，尚缺 ${result.unanswered} 项（${(result.missing || []).join('、')}），复工保持禁用`);
+          toast(`草稿已保存，尚缺 ${result.unanswered} 项`);
+        } else { holdPanelMsg('决策已齐备，可复工（回到已计划队列）'); toast('决策已齐备，可复工'); }
+        renderHoldProgress(result.unanswered, result.total);
+      }
+      await refreshHolds();
+      await poll();
+    } catch (e) {
+      if (mine()) holdPanelMsg(`保存失败：${e.message}（输入已保留，可重试）`, true);
+    } finally {
+      if (mine()) { holdSide.busy = false; setHoldSaveBusy(false); }
+    }
+  }
+  async function resumeHoldItem(id, { disabled = false, setBusy = () => {} } = {}) {
+    if (disabled) return;
+    setBusy(true);
+    try {
+      await window.ATBActions.holds.resumeHoldItem({ state }, id);
+      toast(`已复工 ${id}：回到已计划队列，可被 AI 开发重新取单`);
+      await refreshAfterTransition();
+    } catch (e) { toast(`复工失败：${e.message}`, true); await refreshHolds(); }
+    finally { setBusy(false); }
+  }
+  async function confirmDoneGuard(id) {
+    const n = holdUnanswered({ state }, id);
+    if (!n) return { proceed: true, force: false };
+    const ok = await uiConfirm({ title: `尚有 ${n} 项决策未答，仍要确认完成吗？`,
+      message: '常规路径是补齐决策并复工；确认后将越过未答决策完成条目（留痕写入 agent-team-board/runtime/holds/decisions/）。',
+      confirmText: '仍要确认完成', danger: true });
+    return ok ? { proceed: true, force: true } : { proceed: false };
+  }
+  return { loadHoldQuestions, saveHoldAnswers, resumeHoldItem, confirmDoneGuard };
+}
+
+// 决策草稿只保存非空答复，答复与补充说明采用同一去空白口径。
+export function normalizeHoldAnswers(inputs) {
+  return inputs.map(row => ({ q: row.q, text: String(row.text || '').trim(), note: String(row.note || '').trim() })).filter(row => row.text);
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260908-003 待接受条目删除（需求与 Bug，仅 submitted；需求有下属 Bug 时拒绝）
 // 用法：node scripts/tests/item-delete.test.mjs
 // 覆盖 test-cases.md 的 D1–D7、U1–U3。
@@ -14,7 +14,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import * as core from '../lib/core.mjs';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions, scriptBoardReads } from './view-board-actions.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = path.join(PLUGIN_ROOT, 'scripts', 'server.mjs');
@@ -188,7 +188,7 @@ t('D7 CLI：atb delete 子命令登记于 usage 并调用 core.deleteItem', () =
 
 t('U1 UI 静态：submitted 卡片与详情页渲染删除按钮（仅 submitted 分支内），提交走 DELETE /api/item/:id', () => {
   const row = [functionSource(APP_JS, ["items","board","confirms"], 'reqRowEl')]?.[0] || '';
-  const onlySubmitted = row.match(/\$\{it\.status === 'submitted' \? `([^`]*)` : ''\}/g) || [];
+  const onlySubmitted = row.match(/\$\{im\.submitted \? `([^`]*)` : ''\}/g) || [];
   assert.ok(onlySubmitted.some((s) => s.includes('data-delete-id')), '删除按钮应在 submitted 条件分支内（卡片）');
   const drawerBtn = [functionSource(APP_JS, ["items","board","confirms"], 'drawerActionsButtonHtml')]?.[0] || '';
   assert.match(drawerBtn, /case 'submitted':[\s\S]*data-act="accepted"[\s\S]*data-delete-id=/, '详情页 submitted 应有删除按钮');
@@ -241,9 +241,11 @@ function uiSetup() {
     window: { addEventListener() {}, removeEventListener() {}, confirm: () => true },
     fetch: async (url, opts) => { requests.push({ url, opts }); return { ok: true, json: async () => ({}) }; },
   };
+  sandbox.window ||= { addEventListener() {} };
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(source), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -251,8 +253,9 @@ function uiSetup() {
     { id: 'REQ-20990101-001', type: 'requirement', status: 'submitted', title: '待接受删除' },
     { id: 'REQ-20990101-002', type: 'requirement', status: 'accepted', title: '已接受' },
   ] };
-  run('toast = () => {}; updateBoardTabs = () => {}; markActiveTab = () => {}; refreshHealth = async () => {}; refreshDrawer = async () => {}; poll = async () => {};');
-  return { sandbox, state, run, requests };
+  run('toast = () => {}; updateBoardTabs = () => {}; markActiveTab = () => {}; refreshHealth = async () => {};  ');
+  const reads = scriptBoardReads(sandbox);
+  return { sandbox, state, run, requests, reads };
 }
 
 t('U3 沙箱：deleteItem 确认后发一次 DELETE 请求；取消确认不发请求', async () => {

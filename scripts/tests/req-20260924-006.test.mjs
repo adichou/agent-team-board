@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260924-006 文档编写流程优化（五步：AI 总结 → 二次编辑 → AI 校对 → AI 翻译 → 提交）
 // —— 分层测试。
@@ -31,6 +31,7 @@ function extractFn(source, name) {
 function vmRun(fns, context, expr) {
   // 已发布守卫依赖；此组验证未发布版本的既有编辑流程。
   const ctx = vm.createContext({ blockPublished: v => !!v?.release?.published, ...context });
+  installViewActions(ctx);
   vm.runInContext(fns, ctx);
   return vm.runInContext(expr, ctx);
 }

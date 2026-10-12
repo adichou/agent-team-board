@@ -13,7 +13,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import * as core from '../lib/core.mjs';
 import * as batch from '../lib/batch.mjs';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions } from './view-board-actions.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const GUARD = path.join(PLUGIN_ROOT, 'scripts', 'state-guard.mjs');
@@ -264,7 +264,7 @@ function setupUI() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(source), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/p';
@@ -307,7 +307,7 @@ t('S10 详情按钮：accepted 有「移入计划」（BUG-20260908-006 统一�
   const pl = h.run('drawerActionsButtonHtml({ id: "REQ-20990101-1", status: "planned", title: "t" })');
   assert.match(pl, /data-act="accepted"/, 'planned 详情应有移出计划按钮');
   assert.match(pl, /移出计划/);
-  assert.ok(h.run('ACTION_UNDO["planned"]'), '置计划应可撤销（撤销=移出计划）');
+  assert.ok(h.run('window.ATBActions.items.ACTION_UNDO["planned"]'), '置计划应可撤销（撤销=移出计划）');
 });
 
 t('S11 批量移出计划：勾选 planned 逐条退回 accepted；in-progress 不可移出并单独反馈失败', async () => {

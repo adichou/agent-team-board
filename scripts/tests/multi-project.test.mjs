@@ -153,8 +153,10 @@ t('M7 前端项目切换与带参调用（静态契约）', () => {
   const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
   assert.match(html, /id="projectSel"/, 'index.html 需要项目选择器');
   assert.match(js, /URLSearchParams/, 'app.js 需要从 URL 读取 project');
-  assert.match(js, /localStorage/, 'app.js 需要记住当前项目');
-  assert.match(js, /project=/, 'app.js 的 API 调用需带 project 参数');
+  const projectAction = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'project.mjs'), 'utf8');
+  assert.match(projectAction, /localStorage/, '项目 action 需要记住当前项目');
+  const httpAction = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'http.mjs'), 'utf8');
+  assert.match(httpAction, /project=\$\{encodeURIComponent\(project\)\}/, 'action 的 API 通道需带 project 参数');
 });
 
 t('M8 /board 命令与 SKILL.md 使用项目深链（静态契约）', () => {

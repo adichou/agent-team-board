@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260916-003 条目人工确认完成后未取消其受阻回执，批次计数永久残留受阻
 // 覆盖：核心复现（blocked → 手工通道上报 → 确认 done → counts.blocked 归零 + 留痕）、
 //       不误清（条目未完成时计数保持）、存量兜底（条目已 done 的未标记 run 读时口径归零
@@ -201,8 +202,10 @@ t('U1 面板记录行展示取消标注，已取消记录不再提供「重新�
   assert.match(rule[0], /!r\.cancelled/, '已取消记录不显示「重新执行」（对 done 条目必然报均不可入队）');
   const seg = appJs.slice(appJs.indexOf('function runAttemptsHtml'));
   const body = seg.slice(0, seg.indexOf('\nfunction '));
-  assert.match(body, /r\.cancelled/, '记录行按 cancelled 字段渲染标注');
-  assert.match(body, /runRecordRetryable/, 'runAttemptsHtml 资格判定委托 tasks action');
+  assert.match(body, /attemptPresentation\(/, '记录行委托 action 计算取消标注与重试资格');
+  const presentation = functionSource(appJs, ['app'], 'attemptPresentation', 'createAppActions');
+  assert.match(presentation, /record\.cancelled/, '取消标注规则由 action 持有');
+  assert.match(presentation, /runRecordRetryable/, '资格判定仍使用 tasks 唯一事实源');
 });
 
 t('U2 服务端异常口径 blockedRuns 仍由 counts.blocked 单点收敛（修复后自动不再计入已取消回执）', () => {

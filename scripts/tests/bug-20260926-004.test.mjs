@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260926-004 发布范围变化（scopeStale）后逐文件通过审核永不生效，审查与提交门禁互相死锁。
 // 缺陷：REQ-20260921-008 的求值判定 approved = !scopeStale && hash 一致，把「范围变化后需重新
 // 核对」这一过程性要求实现成「重新核对动作本身无效」——scopeStale 期间逐文件「通过审核」永远
@@ -238,6 +239,7 @@ function extractFn(source, name) {
 }
 function vmRun(fns, context, expr) {
   const ctx = vm.createContext(context);
+  installViewActions(ctx);
   vm.runInContext(fns, ctx);
   return vm.runInContext(expr, ctx);
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-017 文档编写页面布局优化，去掉无用的文案提示 —— 前端布局契约测试。
 // 缺陷：renderDocsPane 顶部副标题条 .bld-docs-sub 为三行纵向（标题行「文档编写 · 三阶段」+

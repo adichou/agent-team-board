@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260907-002：浏览器手动刷新需求界面无数据，切换到其他栏目再切回来才有数据。
 // 根因：boot() 对默认 status 视图不调 setView，#reqView 保持 index.html 初始 hidden，
 // renderBoard 只切换其子容器 #board/#emptyState，整个需求工作区不可见；切换栏目再
@@ -11,7 +12,8 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { installViewActions } from './view-board-actions.mjs';
 
-const source = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+const sourceView = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+const source = viewAndActions(sourceView, ['app']);
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
 
@@ -73,7 +75,7 @@ function setup({ search = '', boardOnline = true } = {}) {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source, sandbox, { filename: 'app.js' }); // 模块求值即触发 boot()
+  vm.runInContext(sourceView, sandbox, { filename: 'app.js' }); // 模块求值即触发 boot()
   const run = (code) => vm.runInContext(code, sandbox);
   const dom = (sel) => document.querySelector(sel);
   async function waitBoot() { // 等 boot() 的 await 链推进完毕（状态稳定：board 已写入或明确失败）
@@ -133,7 +135,7 @@ t('R4 首轮服务离线：boot 仍应初始化视图容器，显示空态引导
 });
 
 t('R5 静态契约：boot 对默认视图必须无条件调用 setView 初始化容器显隐', () => {
-  const bootSeg = source.slice(source.indexOf('async function boot()'), source.indexOf('boot();'));
+  const bootSeg = functionSource(sourceView, 'app', 'boot');
   assert.ok(bootSeg, '缺少 boot 函数');
   assert.match(bootSeg, /setView\(viewParam\)/, 'boot 应对解析后的视图统一调用 setView（含默认 status）');
   assert.doesNotMatch(bootSeg, /viewParam !== 'status'/, '不得按视图分支跳过 setView——正是该分支导致默认视图刷新后 #reqView 保持 hidden');

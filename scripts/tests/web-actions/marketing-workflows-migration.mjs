@@ -4,14 +4,12 @@ import { migratedCase, runMigratedCases } from '../lib/migrated-cases.mjs';
 const activity = { id: 'act-1', revision: 1, title: '演示视频', status: 'draft', contentDraft: '' };
 const board = (item = activity) => ({ initialized: true, channels: [], experiments: [], activities: [item] });
 async function fixture(options = {}) {
-  return actionFixture({ domain: 'marketing', state: { project: '/p', board: board(), effectPhase: 'idle', boardPhase: 'ready', ...options.state },
-    components: options.components || {}, routes: { 'GET /api/marketing/board': reply(board()),
-      'GET /api/marketing/effect': reply({ initialized: true, channels: [], experiments: [], cards: [] }),
-      'GET /api/marketing/growth': reply({ initialized: true, runs: [] }), ...options.routes } });
+    return actionFixture({ domain: 'marketing', state: { project: '/p', board: board(), effectPhase: 'idle', boardPhase: 'ready', ...options.state },
+        seed(fs, root) { const dir = root + '/agent-team-board/runtime/marketing'; fs.mkdirSync(dir + '/activities', { recursive: true }); fs.mkdirSync(dir + '/channels', { recursive: true }); fs.writeFileSync(dir + '/profile.json', JSON.stringify({ schemaVersion: 1, revision: 1, positioning: {}, evidence: [], currentPricing: null })); fs.writeFileSync(dir + '/channels/chan-1.json', JSON.stringify({ id: 'chan-1', revision: 1, name: '测试渠道' })); fs.writeFileSync(dir + '/activities/act-1.json', JSON.stringify({ ...activity, channelId: 'chan-1', contentDraft: '正式文案', revision: options.conflict ? 7 : 1 })); }, setup(env,exports,root){if(options.observation)exports['marketing-store'].recordObservation(root+'/agent-team-board',{data:{metricKey:'subsNew',value:2,dateStart:'2026-09-01',dateEnd:'2026-09-07',source:'手工记录',timezone:'UTC+8'}});},components: options.components || {}, routes: { ...options.routes } });
 }
 const cases = [], add = (source, name, fn) => cases.push(migratedCase(source, name, fn));
 add('marketing-board-ui.test.mjs#W4', 'activityTransitionValidatesAndDoesNotSendContent', async () => {
-  const f = await fixture({ routes: { 'POST /api/marketing/activity/status': (r) => reply({ activity, board: board({ ...activity, status: r.body.to, revision: 2 }) }) } });
+  const f = await fixture();
   try {
     f.action.openDrawer('act-1'); assert.equal(await f.action.drawerTransition('pending'), false);
     assert.equal(f.requests.length, 0); assert.match(f.state.drawer.fieldErrors.contentDraft, /内容|草稿/);
@@ -25,16 +23,16 @@ add('marketing-board-ui.test.mjs#W4', 'activityTransitionValidatesAndDoesNotSend
   } finally { await f.dispose(); }
 });
 add('marketing-board-ui.test.mjs#W8', 'activityConflictReloadsBaselineWithoutOverwritingDraft', async () => {
-  const f = await fixture({ routes: { 'POST /api/marketing/activity/save': reply({ error: '版本冲突' }, 409), 'GET /api/marketing/board': reply(board({ ...activity, revision: 7 })) } });
+  const f = await fixture({conflict:true});
   try {
     f.action.openDrawer('act-1'); f.state.drawer.draft.title = '本地草稿'; f.action.drawerMarkDirty(); const draft = f.state.drawer.draft;
-    assert.equal(await f.action.saveDrawerNow(), false); assert.equal(f.state.drawer.conflict, true); assert.equal(f.state.drawer.saving, false);
+    assert.equal(await f.action.saveDrawerNow(), false); assert.equal(f.state.drawer.conflict, true); assert.equal(f.state.drawer.saving, false);assert.equal(f.requests[0].serverResponse.status,409,'实际修订冲突由存储规则产生');
     await f.action.drawerReload(); assert.equal(f.state.drawer.baseRevision, 7); assert.equal(f.state.drawer.draft, draft);
     assert.equal(f.state.drawer.draft.title, '本地草稿'); assert.equal(f.state.drawer.dirty, true); assert.equal(f.state.drawer.conflict, false);
   } finally { await f.dispose(); }
 });
 add('marketing-metrics-ui.test.mjs#U3', 'observationValidationAndRevisionRetryKeepInputs', async () => {
-  const f = await fixture({ routes: { 'POST /api/marketing/observation': reply({ error: '观察记录校验失败', fields: { reason: '该观察已存在：修订数值需填写修改理由' } }, 400) } });
+  const f = await fixture({observation:true});
   try {
     const m = f.action.blankObservationModal(); f.state.modal = m;
     Object.assign(m, { metricKey: 'subsNew', value: '-1', dateStart: '2026-09-01', dateEnd: '2026-09-07' });
@@ -43,8 +41,8 @@ add('marketing-metrics-ui.test.mjs#U3', 'observationValidationAndRevisionRetryKe
     m.dateEnd = '2026-09-07'; await f.action.submitObservationModal();
     assert.equal(f.requests[0].body.data.metricKey, 'subsNew'); assert.equal(f.requests[0].body.data.value, 3); assert.equal(f.requests[0].body.data.dateStart, '2026-09-01');
     assert.equal(f.state.modal, m); assert.equal(m.saving, false); assert.match(m.fieldErrors.reason, /修改理由/);
-    m.value = '5'; m.reason = '重新统计'; f.routes['POST /api/marketing/observation'] = reply({ revised: true, observation: { id: 'obs-1' } });
-    await f.action.submitObservationModal(); assert.equal(f.requests.filter((r) => r.method === 'POST').length, 2); assert.equal(f.state.modal, null);
+    m.value = '5'; m.reason = '重新统计'; delete f.routes['POST /api/marketing/observation'];
+    await f.action.submitObservationModal(); assert.equal(f.requests.filter((r) => r.method === 'POST').length, 2); assert.equal(f.state.modal, null);assert.equal(f.requests.filter(r=>r.path==='/api/marketing/observation').at(-1).response.json.revised,true);assert.equal(f.requests.filter(r=>r.path==='/api/marketing/observation').at(-1).response.json.observation.revision,2,'真实观察记录完成修订');
   } finally { await f.dispose(); }
 });
 add('marketing-metrics-ui.test.mjs#U6', 'effectQueryPreservesEveryFilterAndProject', async () => {
@@ -56,8 +54,6 @@ add('marketing-metrics-ui.test.mjs#U6', 'effectQueryPreservesEveryFilterAndProje
 });
 add('marketing-growth-ui.test.mjs#U2', 'aiRegistrationCopiesPromptAndNeverExecutesIt', async () => {
   const copied = []; const f = await fixture({ components: { copyTextGrowth: (text, label) => copied.push({ text, label }) }, routes: {
-    'GET /api/marketing/growth/inputs': reply({ inputs: [{ path: 'profile.json', version: 2 }] }),
-    'POST /api/marketing/growth/run': reply({ run: { id: 'MKT-1', status: 'waiting' }, prompt: 'project-growth\ngrowth receipt' }),
   } });
   try {
     f.action.openAiPanel('positioning'); await f.until(() => f.state.aiPanel.inputsPhase === 'ready');

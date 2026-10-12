@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260923-001 挂起确认面板 busy 期间三个关闭入口（✕ / 底部「关闭」/ Esc）静默失效，
 // 只能刷新关闭 —— 修复回归。
 // 用法：node scripts/tests/bug-confirm-panel-close-20260923-001.test.mjs
@@ -24,17 +24,18 @@ import { fileURLToPath } from 'node:url';
 import { installViewActions } from './view-board-actions.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
-const appSource = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const appSourceView = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const appSource = viewAndActions(appSourceView, ['app']);
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
 
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
 
 const frag = (start, end) => {
-  const s = appSource.indexOf(start);
-  const e = appSource.indexOf(end);
-  assert.ok(s > 0 && e > s, `app.js 应包含片段 ${start.slice(0, 40)}…`);
-  return appSource.slice(s, e);
+  const name = start.match(/function (\w+)\(/)?.[1];
+  if (['confirmContinueAction', 'confirmKeepAction'].includes(name)) return '';
+  if (['closeConfirmPanel', 'openConfirmPanel'].includes(name)) return functionSource(appSourceView, 'app', name);
+  return functionSource(appSourceView, [], name, 'view');
 };
 const flushUntil = async (cond, label) => {
   for (let i = 0; i < 200 && !cond(); i++) await new Promise((r) => setTimeout(r, 5));
@@ -85,17 +86,17 @@ t('A1 三个关闭入口均不再被 busy 门控（✕ / 底部关闭 / Esc 链�
   assert.ok(html.includes('id="confirmPanelClose"'), '头部 ✕ 节点存在（index.html）');
   assert.ok(viewAndActions(appSource, ["items","board","confirms"]).includes('id="confirmPanelCancel"'), '底部「关闭」按钮由 renderConfirmForm 动态渲染');
   assert.ok(
-    viewAndActions(appSource, ["items","board","confirms"]).includes("$('#confirmPanelClose')?.addEventListener('click', () => closeConfirmPanel());"),
+    viewAndActions(appSource, ["items","board","confirms"]).includes("$('#confirmPanelClose')?.addEventListener('click', () => applicationActions().app.closeConfirmPanel());"),
     '头部 ✕ 无条件关闭',
   );
   assert.match(
     viewAndActions(appSource, ["items","board","confirms"]),
-    /form\.querySelector\('#confirmPanelCancel'\)\?\.addEventListener\('click', \(\) => closeConfirmPanel\(\)\);/,
+    /form\.querySelector\('#confirmPanelCancel'\)\?\.addEventListener\('click', \(\) => applicationActions\(\)\.app\.closeConfirmPanel\(\)\);/,
     '底部「关闭」无条件关闭',
   );
   assert.match(
     viewAndActions(appSource, ["items","board","confirms"]),
-    /if \(confirmPanelOpen\(\)\) \{[^\n]*\n\s*closeConfirmPanel\(\);\s*\n\s*return;\s*\n\s*\}/,
+    /if \(confirmPanelOpen\(\)\) \{[^\n]*\n\s*applicationActions\(\)\.app\.closeConfirmPanel\(\);\s*\n\s*return;\s*\n\s*\}/,
     'Esc 链挂起确认面板层无条件关闭（层级顺序不变）',
   );
 });
@@ -180,7 +181,8 @@ t('F1 busy=true 时点底部「关闭」按钮仍调用 closeConfirmPanel', () =
     $: (sel) => nodes.get(sel) || null,
     esc: (s) => String(s ?? ''),
     confirmSide: { open: true, busy: true, id: 'BUG-1', seq: 1, attr: new Map(), needsReverify: false },
-    closeConfirmPanel: () => closeCalls.push(1),
+    hideConfirmPanel: () => closeCalls.push(1),
+    state: {},
     window: { addEventListener() {} },
     confirmKeepAction: async () => {},
     verifyConfirmItem: async () => {},
@@ -190,6 +192,7 @@ t('F1 busy=true 时点底部「关闭」按钮仍调用 closeConfirmPanel', () =
     updateConfirmScopeSummary: () => {},
     toast: () => {},
   });
+  installViewActions(ctx);
   vm.runInContext(BIND_FRAG, ctx, { filename: 'app-frag-bind.js' });
   vm.runInContext('bindConfirmFormActions({ itemId: "BUG-1", kind: "develop", files: [] })', ctx);
   cancel.listeners.click();
@@ -370,6 +373,7 @@ t('B3 旧动作迟到 finally 不复位重开面板上新动作的 busy（面板
   assert.equal(ctx.confirmSide.busy, false, '关闭复位 busy');
   // 2) 重开面板并启动新动作（保存草稿）
   await run('openConfirmPanel("BUG-1")');
+  ctx.collectAnalysisAnswers = () => [{ q: 'Q1', text: '按推荐执行' }];
   const draftP = run(`confirmDraftAction(${JSON.stringify({ itemId: 'BUG-1', kind: 'analyze', state: 'waiting' })})`);
   await flushUntil(() => ctx.confirmSide.busy === true, '保存草稿进入 busy');
   // 3) 旧动作迟到收尾：不得复位新动作的 busy，也不向新面板写旧消息

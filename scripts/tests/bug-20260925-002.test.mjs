@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260925-002 文档编写 AI 校对建议决断刷新即丢 + 已应用建议再接受误报过期 —— 分层测试。
 // L2 数据层（docs-check-store：决断落库 recordCheckDecision / 视图 decisions /
@@ -319,6 +319,7 @@ async function runAccept({ disk, issues = ISSUES_1, decisionOk = true, saveOk = 
       throw new Error(`未预期的请求：${url}`);
     },
   });
+  installViewActions(ctx);
   vm.runInContext(CHK_FNS(viewAndActions(SOURCE(), "build")), ctx);
   await vm.runInContext('acceptChkSuggestion("README.md", 0)', ctx);
   return { toasts, calls, decisions: pf.chkDecisions };
@@ -380,6 +381,7 @@ t('L4-4 rejectChkSuggestion：本地记 rejected + 落库；已决断幂等不�
       return { ok: true, json: async () => ({}) };
     },
   });
+  installViewActions(ctx);
   vm.runInContext([
     extractFn(viewAndActions(SOURCE(), "build"), 'persistChkDecision'),
     extractFn(viewAndActions(SOURCE(), "build"), 'rejectChkSuggestion'),
@@ -410,6 +412,7 @@ function renderPaneWith(pfOverrides) {
     ...FLOW_STUB,
   };
   const context = vm.createContext({ blockPublished: v => !!v?.release?.published, selVersion: () => null, ...ctx });
+  installViewActions(context);
   vm.runInContext([
     pick('summaryBtnText'), pick('translateBtnText'), pick('normalizeFlowEval'), pick('translateBtnHtml'),
     pick('commitBtnHtml'), pick('docsStageBar'), pick('renderDocsPane'),

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260926-001 文档编写界面去掉整体审查按钮，五步按钮上移到审查那一行 —— 分层测试。
 // 缺陷：REQ-20260924-006 起顶部操作区两行堆叠（第一行辅助动作含「整体审查」独立按钮 +
@@ -40,6 +40,7 @@ function extractFn(source, name) {
 function vmRun(fns, context, expr) {
   // 单函数沙箱补齐成功发布守卫依赖；本组夹具均为未发布版本。
   const ctx = vm.createContext({ blockPublished: v => !!v?.release?.published, ...context });
+  installViewActions(ctx);
   vm.runInContext(fns, ctx);
   return vm.runInContext(expr, ctx);
 }

@@ -13,9 +13,8 @@ function linkupDocDemo(components, view, itemId) {
   if (!view || !itemId) return;
   for (const a of view.querySelectorAll('a[href]')) {
     const raw = a.getAttribute('href') || '';
-    if (!raw || raw.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(raw)) continue;
-    const name = raw.replace(/^\.\//, '');
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.(html|htm)$/i.test(name)) continue;
+    const name = itemsOf(components).docDemoName(raw);
+    if (!name) continue;
     a.href = itemsOf(components).docDemoUrl(components, itemId, name);
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
@@ -46,21 +45,10 @@ function guardDemoLinkClick(components, e, href) {
     tab.opener = null; // 编程式 noopener：演示页拿不到看板页引用（同 rel=noopener 口径）
     tab.location.href = href;
   };
-  return itemsOf(components).probeDemoLink(href)
-    .then((r) => {
-      if (!r.ok && (r.headers.get('content-type') || '').includes('application/json')) {
-        return r.json().then((j) => {
-          if (typeof j.error === 'string' && j.error.startsWith('未知接口：')) {
-            tab.close(); // 不给用户留下裸 JSON 新标签
-            components.toast(`${j.error}。看板服务版本过旧：请在终端运行 atb serve 自动重启过旧服务，然后重试`, true);
-            return;
-          }
-          nav();
-        });
-      }
-      nav();
-    })
-    .catch(nav);
+  return itemsOf(components).demoNavigation(href).then((result) => {
+    if (result.navigate) nav();
+    else { tab.close(); components.toast(result.error, true); }
+  });
 }
 
 // REQ-20260909-009：条目文档里的相对截图引用（attachments/<文件名>，创建时写入 README
@@ -76,10 +64,8 @@ function linkupDocImages(components, view, itemId) {
   const doc = components.doc || (typeof document !== 'undefined' ? document : null);
   for (const img of view.querySelectorAll('img')) {
     const raw = img.getAttribute('src') || '';
-    if (!raw || raw.startsWith('#') || raw.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(raw)) continue;
-    const m = /^(?:\.\/)?attachments\/([^/]+)$/.exec(raw);
-    if (!m) continue;
-    let name = m[1];
+    let name = itemsOf(components).docImageName(raw);
+    if (!name) continue;
     try { name = decodeURIComponent(name); } catch { /* 保留原样 */ }
     const url = itemsOf(components).docAttachmentUrl(components, itemId, name);
     img.src = url;

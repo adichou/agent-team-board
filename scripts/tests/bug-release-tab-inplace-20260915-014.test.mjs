@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260915-014 构建模块「查看发布记录 / 创建发布」不再跳转被隐藏的发布模块——
 // 右侧版本详情就地激活「正式发布」步，发布数据按项目 + 版本（bldId）隔离加载。

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260829-001 布局契约测试 —— 零依赖（node:assert），静态断言 index.html / style.css / app.js
 // 用法：node scripts/tests/layout.test.mjs
 // 对应 test-cases.md 的 T1–T9；T10 为浏览器多尺寸人工核验。

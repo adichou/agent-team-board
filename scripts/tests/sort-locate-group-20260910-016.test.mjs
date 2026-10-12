@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260910-016 排序菜单放到搜索框左侧 —— 定位控件组（排序 → 搜索）布局与交互契约
 // （沿用 caption-toolbar-20260910-008.test.mjs 的 vm 模拟 DOM 模式）
 // 覆盖 test-cases.md 用例 S1-S6：
@@ -13,10 +14,11 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const source = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const sourceView = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const source = viewAndActions(sourceView, ['app']);
 const htmlSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'index.html'), 'utf8');
 const cssSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'style.css'), 'utf8');
 const itemDir = path.join(pluginRoot, 'agent-team-board', 'data', 'requirements', 'REQ-20260910-016');
@@ -66,7 +68,7 @@ function setup({ storage = makeStorage() } = {}) {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：状态查询薄壳委托 items 域，须全量注入 // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(sourceView), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -143,7 +145,7 @@ t('S2 CSS 契约：.locate-group flex + align-items:center + flex-wrap:nowrap（
 t('S3 显隐同步：status+initialized 可见；切 oncall/files/runs 隐藏；切回 status 恢复且当前排序值保留；未初始化与无项目隐藏；setView 与 renderBoard 均调用同步函数（静态契约）', () => {
   // 静态契约：同步函数存在且被 setView / renderBoard 接入
   assert.match(source, /function syncReqSortVisibility\(\)/, '应有 syncReqSortVisibility 显隐同步函数');
-  const setViewBody = source.match(/function setView\(v\) \{[\s\S]*?\n\}/);
+  const setViewBody = [functionSource(source, 'app', 'setView') + functionSource(source, 'app', 'paintView')];
   assert.ok(setViewBody, '应存在 setView');
   assert.match(setViewBody[0], /syncReqSortVisibility\(\)/, 'setView 需调用 syncReqSortVisibility（切模块隐藏/恢复需求排序）');
   const boardBody = source.match(/function renderBoard\(\) \{[\s\S]*?if \(!b\.initialized\) return;/);
@@ -181,7 +183,7 @@ t('S4 交互不回退：change 更新 state.reqSort 并写入 localStorage、触
   // 挂接真实绑定片段（事件绑定区内 #reqSort 的 change 处理器原样执行）
   const bind = source.match(/const reqSortSel = \$\('#reqSort'\);[\s\S]*?\n\}/);
   assert.ok(bind, 'app.js 应保留 #reqSort change 绑定');
-  h.run(bind[0]);
+  h.run(bind[0].replace(/^const reqSortSel[^\n]*\n/, ''));
   const sel = h.document.querySelector('#reqSort');
   sel.value = 'id-asc';
   let rendered = 0;

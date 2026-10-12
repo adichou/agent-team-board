@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260907-009 契约测试 —— 内置浏览器中同步 window.confirm 冻结整页：
 // 三处二次确认改页面内异步对话框 uiConfirm（Promise 化，不阻塞主线程与轮询）。
 // 用法：node scripts/tests/confirm-dialog.test.mjs
@@ -9,10 +10,11 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions, scriptBoardReads } from './view-board-actions.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
-const source = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const sourceView = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const source = viewAndActions(sourceView, ['app']);
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
 
 const flat = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
@@ -65,12 +67,13 @@ function setup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(sourceView), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
-  run('toast = () => {}; poll = async () => {}; refreshDrawer = async () => {};');
-  return { sandbox, document, state, run, requests, keydowns };
+  run('toast = () => {};  ');
+  const reads = scriptBoardReads(sandbox);
+  return { sandbox, document, state, run, requests, keydowns, reads };
 }
 
 const item = (id, status = 'submitted') => ({ id, type: 'requirement', status, parent: null, title: id });
@@ -163,6 +166,7 @@ t('C4 批量/单卡接受集成：REQ-20260910-011 起免二次确认，点击�
 
 t('C5 流转按钮集成：attemptTransition 确认后 POST，取消无请求', async () => {
   const h = setup();
+  h.state.board = { initialized: true, items: [] };
   const pCancel = h.run("attemptTransition('REQ-1', 'done', '确认完成')");
   const d = currentDialog(h);
   assert.match(d.box.children[0].textContent, /确认完成.*REQ-1/, '标题应含动作与条目');
@@ -178,7 +182,7 @@ t('C5 流转按钮集成：attemptTransition 确认后 POST，取消无请求', 
 });
 
 t('C6 停止执行入口：#cxStopCurrent 改用 uiConfirm（危险确认），不再 window.confirm', () => {
-  const seg = source.match(/const stop = drawer\.querySelector\('#cxStopCurrent'\)[\s\S]{0,800}?\n  \}\);/);
+  const seg = [functionSource(sourceView, 'app', 'stopCodex')];
   assert.ok(seg, '应存在 #cxStopCurrent 点击绑定');
   assert.match(seg[0], /await uiConfirm\(/, '停止执行应走页面内确认 uiConfirm');
   assert.doesNotMatch(seg[0], /window\.confirm\(/, '不得使用阻塞式 window.confirm');

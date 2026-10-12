@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260907-016（归属 REQ-20260907-006）：用户澄清「去掉全部需求的过滤条件」实为
 // 去掉筛选条里的「全部」这一档，而非整条移除。本文件由 REQ-20260907-006 的「移除」
 // 契约改写为「恢复五档筛选、无『全部』档」契约 + 行为测试：
@@ -11,11 +12,12 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions } from './view-board-actions.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
-const js = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const jsView = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const js = viewAndActions(jsView, ['app']);
 // View–Action 迁移（REQ-20261007-001）：档位派生 / 筛选业务移入 actions/board.mjs
 const boardJs = fs.readFileSync(path.join(webRoot, 'actions', 'board.mjs'), 'utf8');
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
@@ -58,7 +60,7 @@ function setup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：勾选资格薄壳委托 items 域，须全量注入 // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(js.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(jsView), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -143,7 +145,7 @@ t('T4 行为：零结果空态文案恢复区分筛选与搜索', () => {
 t('T5 行不再渲染档位状态 chip（BUG-20260909-004）；讨论模块筛选不受影响', () => {
   // LANE_LABEL 定义随 View–Action 迁移收敛于 actions/board.mjs（View 降级标签已删除，无第二事实源）
   assert.match(boardJs, /export const LANE_LABEL = \{[\s\S]*?confirming: '待测试'[\s\S]*?\}/, '派生分类标签应保留（筛选条与悬停提示仍用）');
-  assert.doesNotMatch(js, /confirming: '待测试'/, 'View 不再保留降级标签（桥必经，标签唯一事实源在 action）');
+  assert.doesNotMatch(jsView, /confirming: '待测试'/, 'View 不再保留降级标签（桥必经，标签唯一事实源在 action）');
   const h = setup();
   h.state.board = { initialized: true, items: sample() };
   h.sandbox.testItem = item('R1', 'in-progress', { agentCompletedAt: '2026-09-06T08:00:00.000Z' });

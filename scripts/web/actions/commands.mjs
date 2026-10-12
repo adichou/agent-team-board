@@ -1,8 +1,28 @@
+// 业务初始值由 action 持有，经典脚本在桥就绪后补齐空容器。
+export function createCommandsState() { return {
+    project: null,
+    phase: 'idle',    // idle | loading | ready | error
+    error: null,
+    groups: [],
+    initialized: false, // 当前项目看板初始化状态（needsBoard 命令初始化引导依据）
+    tab: 'recent',    // recent | all —— 每次进入命令模块默认 recent
+    query: '',
+    sel: null,        // 当前选中命令名（切换命令参数重置）
+    vals: {},         // 参数表单值：'<命令名>|<参数label>' → 字符串
+    extra: '',        // 附加参数（空白分隔，逐 token 透传）
+    running: false,   // 本模块有在途执行（详情执行 / 轮询中）
+    result: null,     // 输出区当前展示的执行结果
+    history: [],      // { cmd, at, ok, exitCode, signal, stdout, stderr, durationMs }
+    recents: [],      // { name, vals, extra, at } —— 按命令去重，成功执行后刷新
+    confirmPending: null, // 高危待确认 { spec, preview }
+  }; }
+
 // 前端业务 action。
 
 // REQ-20261007-001：commands 业务流程。状态与显示回调显式传入，DOM 和控件事件留在 View。
 // 工厂只建立闭包；API、计时器与持久化均在用户操作或刷新时执行。
 export function createCommandsActions(components) {
+  if (components.state && Object.keys(components.state).length === 0) Object.assign(components.state, createCommandsState());
   const {
     confirmCommand,
     POLL_MS = 1000,
@@ -277,7 +297,21 @@ export function createCommandsActions(components) {
     if (spec && !state.running) doRun(spec); // 失败就地重试：同命令同参数，表单参数不丢
   }
 
-  return {
+  function setQuery(raw) { state.query = String(raw ?? ''); renderList(); }
+  function switchTab(tab) { if (state.tab === tab) return; state.tab = tab; render(); }
+  function selectCommand(name) {
+    if (state.sel !== name) { state.vals = {}; state.extra = ''; }
+    state.sel = name; renderList(); renderRecent(); renderDetail();
+  }
+  function updateArgument(name, key, raw) { state.vals[`${name}|${key}`] = raw; }
+  function updateExtra(raw) { state.extra = String(raw ?? '').trim(); }
+  function selectHistory(index) { state.result = state.history[Number(index)] || null; renderOutput(); }
+  function flatCommands() { return state.groups.flatMap(g => (g.commands || []).map(c => ({ ...c, groupLabel: g.label }))); }
+  function catalogModel() { const q=String(state.query || '').trim().toLowerCase(); return state.groups.map(g=>({...g,commands:(g.commands || []).filter(c=>!q||`${c.name} ${c.desc || ''}`.toLowerCase().includes(q))})).filter(g=>g.commands.length); }
+  function recentModel() { return state.recents.filter(r=>findCmd(r.name)); }
+  function commandControls(spec) { const missing=missingRequired(spec),needInit=spec.needsBoard!==false&&!state.initialized; return { missing, needInit, disabled:!!(missing.length||state.running||needInit) }; }
+
+  return { setQuery, switchTab, selectCommand, updateArgument, updateExtra, selectHistory, flatCommands, catalogModel, recentModel, commandControls,
     selectRecent,
     onRun,
     loadRecents,

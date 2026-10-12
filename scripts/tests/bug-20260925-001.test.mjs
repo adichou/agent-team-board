@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260925-001 校对建议列表接受 / 拒绝 / 轮询重渲染后滚动位置丢失（跳回第一条）
 // —— 分层测试。
@@ -27,6 +27,7 @@ function extractFn(source, name) {
 function vmRun(fns, context, expr) {
   // 单函数沙箱补齐成功发布守卫依赖；本组夹具均为未发布版本。
   const ctx = vm.createContext({ blockPublished: v => !!v?.release?.published, ...context });
+  installViewActions(ctx);
   vm.runInContext(fns, ctx);
   return vm.runInContext(expr, ctx);
 }
@@ -86,6 +87,7 @@ function scrollFns(source) {
 t('L4-1 captureChkScroll：重渲染前抓 .bld-chk-list 滚动位置（scrollTop 210 → {top:210}；scrollTop 0 也返回 {top:0}）；无列表返回 null', () => {
   const fns = scrollFns(viewAndActions(SOURCE(), "build"));
   const ctx = vm.createContext({ captureView: mkView({ scrollTop: 210 }), zeroView: mkView({ scrollTop: 0 }), noneView: mkView(null) });
+  installViewActions(ctx);
   vm.runInContext(fns, ctx);
   // 返回对象在 vm realm 内创建（跨 realm 原型不同），按字段断言
   const r210 = vm.runInContext('captureChkScroll(captureView)', ctx);
@@ -100,6 +102,7 @@ t('L4-2 restoreChkListScroll：恢复记忆位置；锚点卡片按 nearest 口�
   const fns = scrollFns(viewAndActions(SOURCE(), "build"));
   const run = (listEl, saved, anchor) => {
     const ctx = vm.createContext({ listEl });
+  installViewActions(ctx);
     vm.runInContext(fns, ctx);
     vm.runInContext(`restoreChkListScroll(listEl, ${JSON.stringify(saved)}, ${JSON.stringify(anchor)})`, ctx);
     return listEl ? listEl.scrollTop : null;
@@ -129,6 +132,7 @@ t('L4-3 applyChkScrollAfterRender：决断渲染消费锚点（清空 pf.chkAnch
   });
   const apply = (pf, view, saved) => {
     const ctx = vm.createContext({ state: { pf }, view });
+  installViewActions(ctx);
     vm.runInContext(fns, ctx);
     return vm.runInContext(`applyChkScrollAfterRender(view, ${JSON.stringify(saved)})`, ctx);
   };
@@ -174,6 +178,7 @@ t('L4-3 applyChkScrollAfterRender：决断渲染消费锚点（清空 pf.chkAnch
   // state.pf 缺席（非文档编写步 / 未加载）：安全
   assert.doesNotThrow(() => {
     const ctx = vm.createContext({ state: {}, view: mkView(mkList()) });
+  installViewActions(ctx);
     vm.runInContext(fns, ctx);
     vm.runInContext('applyChkScrollAfterRender(view, { top: 5 })', ctx);
   }, 'state.pf 缺席安全');

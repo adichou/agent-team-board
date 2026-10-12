@@ -14,7 +14,7 @@ import { installViewActions } from './view-board-actions.mjs';
 // L1 纯逻辑（publish-flow）；L2 数据层（build-store + 账本）；L3 服务接口；L4 前端契约；L6 i18n。
 // 用法：node scripts/tests/bug-20260922-002.test.mjs
 
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';

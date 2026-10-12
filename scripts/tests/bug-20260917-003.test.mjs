@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260917-003 挂起确认面板「归属待确认」路径缺少批量计入/排除操作，大量路径时须逐项选择 —— 修复回归。
 // 用法：node scripts/tests/bug-20260917-003.test.mjs
 // 覆盖（README 验收说明）：
@@ -74,6 +75,8 @@ function buildPanel(detail, { busyId = null } = {}) {
     confirmAttrOf: (p) => (confirmSide.attr instanceof Map ? confirmSide.attr.get(p) || null : null),
     bindConfirmFormActions: () => {}, // 渲染阶段先占位，交互前替换为真实片段
   });
+  ctx.window ||= { addEventListener() {} };
+  installViewActions(ctx);
   const start = appSource.indexOf('function renderConfirmForm(');
   const mid = appSource.indexOf('function bindConfirmFormActions(');
   const end = appSource.indexOf('async function loadConfirmDiff(');
@@ -209,9 +212,6 @@ t('T4 覆盖关系：批量后逐项改一行摘要即时反映；再次批量�
 
 t('T5 服务端口径：拦截与 include 仍逐路径显式构建（已入库不参与），批量不引入静默并入', () => {
   // 确认并继续的拦截 / include 构建保持既有口径：按 state !== '已入库' 过滤 + confirmAttrOf 逐路径读取
-  const contStart = appSource.indexOf('async function confirmContinueAction(');
-  const contEnd = appSource.indexOf('function setConfirmButtonsDisabled(');
-  assert.ok(contStart > 0 && contEnd > contStart, '应存在 confirmContinueAction 片段');
   const cont = functionSource(appSource, ['confirms'], 'confirmContinueAction');
   assert.ok(cont.includes("=== 'undetermined' && f.state !== '已入库'"), '拦截判定应继续排除已入库行');
   assert.ok(cont.includes("confirmAttrOf(f.path) === 'include'"), 'include 应继续由逐路径显式选择构建');

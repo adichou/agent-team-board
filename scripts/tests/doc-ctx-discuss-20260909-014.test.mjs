@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { installViewActions, loadViewFunctions } from './view-board-actions.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260909-014 需求详情抽屉文档页签右键「讨论」 —— 静态契约 + vm 纯函数测试
 // 用法：node scripts/tests/doc-ctx-discuss-20260909-014.test.mjs
 // 覆盖 test-cases.md 的 T1–T10（菜单视觉定位/深浅色/窄屏形态为人工浏览器目检，见 test-report.md）。
@@ -10,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const jsView = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const js = viewAndActions(jsView, ['app']);
 const ITEMS_ACTIONS = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'items.mjs'), 'utf8');
 const css = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'style.css'), 'utf8');
 
@@ -33,9 +36,10 @@ function fnSrc(name) {
 
 // 在 vm 沙箱里提取源码中的纯函数（无 DOM 依赖，桩对象注入）
 function loadFns(names) {
-  const sandbox = {};
+  const sandbox = { window: {} };
   vm.createContext(sandbox);
-  vm.runInContext(names.map(fnSrc).join('\n'), sandbox);
+  installViewActions(sandbox);
+  loadViewFunctions(sandbox, names);
   return sandbox;
 }
 
@@ -240,10 +244,11 @@ t('T4 buildDocRef：有选中＝单号/文档名/行范围/路径/原文；无�
 t('T5 contextmenu 文档级委托绑定；仅 #docView 内且条件满足才 preventDefault，其余放行原生', () => {
   assert.match(js, /document\.addEventListener\('contextmenu', onDocCtxMenu\)/, '应文档级委托绑定一次');
   const h = fnSrc('onDocCtxMenu');
+  const rule = functionSource(js, ['app'], 'docContextAvailable', 'createAppActions');
   assert.match(h, /view\.contains\(e\.target\)/, '应校验落点在 #docView 内');
-  assert.match(h, /dtype !== 'requirement' && dtype !== 'bug'\) return/, '需求与 Bug 详情抽屉启用（BUG-20260913-003 放开 Bug 单）');
+  assert.match(rule, /d\.item\?\.type === 'requirement' \|\| d\.item\?\.type === 'bug'/, '需求与 Bug 详情抽屉启用（BUG-20260913-003 放开 Bug 单）');
   assert.match(h, /closest\('a, img'\)/, '链接/图片右键应放行原生菜单');
-  assert.match(h, /state\.drawer\.tab !== name/, '加载中/未创建/失败态（doc 与页签不一致）不弹菜单');
+  assert.match(rule, /!!d\.doc && d\.tab === d\.doc/, '加载中/未创建/失败态（doc 与页签不一致）不弹菜单');
   assert.match(h, /e\.preventDefault\(\)/, '拦截原生菜单应发生在全部前置校验之后');
   assert.match(h, /openDocCtxMenu\(e\.clientX, e\.clientY/, '菜单出现在右键坐标处');
 });
@@ -268,10 +273,10 @@ t('T5 选文映射实现：段落/代码内 cloneRange 换行计数，跨块/富
 // ---------- T6 标注接线与缓存（静态） ----------
 
 t('T6 loadDoc 渲染后调 annotateDocLines，docCache 存标注后 HTML（回填保留行标注）', () => {
-  const ld = fnSrc('loadDoc');
-  const posRender = ld.indexOf('view.innerHTML = renderMd(res.content)');
-  const posAnnotate = ld.indexOf('annotateDocLines(view, res.content)');
-  const posCache = ld.indexOf('state.drawer.docCache[name] = html');
+  const ld = fnSrc('renderItemDoc');
+  const posRender = ld.indexOf('view.innerHTML = renderMd(content)');
+  const posAnnotate = ld.indexOf('annotateDocLines(view, content)');
+  const posCache = ld.indexOf('applicationActions().app.cacheDrawerDocument(name, html)');
   assert.ok(posRender >= 0, '应保留渲染语句');
   assert.ok(posAnnotate > posRender, '标注应在渲染之后');
   assert.ok(posCache > posAnnotate, '缓存应在标注之后写入（存标注后 HTML）');
@@ -318,7 +323,7 @@ t('T7 收起通道：外部 pointerdown/Esc/任意滚动/resize 关闭且不执�
 // ---------- T8 复制链路（静态） ----------
 
 t('T8 复制走 copyPlain 双回退；成功 toast 已复制引用摘要；失败页内手动复制引导', () => {
-  const d = fnSrc('onDocCtxDiscuss');
+  const d = fnSrc('onDocCtxDiscuss') + functionSource(jsView, 'app', 'copyDocumentReference');
   assert.match(d, /await copyPlain\(/, '应走 copyPlain（navigator.clipboard + execCommand 双回退）');
   assert.match(d, /已复制 引用：/, '成功 toast 应含「已复制 引用：」摘要');
   assert.match(d, /uiCopyBox\(/, '失败应给页内自绘手动复制引导');

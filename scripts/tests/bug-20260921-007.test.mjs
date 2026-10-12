@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-007 分支浏览提交树翻页修复（第 3 页起无数据 / 第 2 页起 dev 泳道变蓝）
 // —— T 组：treeData 纯函数（双支 side 锚定 + 同侧链改写 / 单支 parents 保真 + 页外断层续锚 /

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260925-005 二次编辑界面的编辑和预览功能要和审查界面保持一致 —— 分层测试。
 // L1 源码契约（build.js：#bldEditWrap 预览接入 ATBMdRich.enhance，与审查对话框同口径）；

@@ -1,3 +1,26 @@
+// 业务初始值由 action 持有，经典脚本在桥就绪后补齐空容器。
+export function createReleaseState() { return {
+    project: null,
+    phase: 'loading', // loading | ready | error
+    error: null,
+    data: null,       // /api/release/state 最近成功响应
+    runId: null,      // 当前选中运行
+    tab: 'overview',
+    targetFilter: '',
+    statusFilter: '',
+    detail: null,     // /api/release/run/:id 最近成功响应 { run, logs }
+    detailPhase: 'idle',
+    newPanel: null,   // { type, values, busy, error, precheckRun }
+    planModal: null,  // { runId } 计划确认（用户确认即授权该明确计划）
+    pollTimer: null,
+    rendered: false,
+    pendingRestore: null,
+    // REQ-20260915-002 产品发布二级页签（PREL 运行）：与发布流水线共用 #releaseView，
+    // 数据独立拉取（/api/product-release/*），互不复用筛选与选中态
+    subTab: 'pipeline', // pipeline | product
+    product: null,      // { phase, data, error, runId, detail, detailPhase, tab, configOpen, configBusy, configError, planModal }
+  }; }
+
 // 发布域 action：版本计划发布运行账本、SKU 映射、产品发布状态与配置、冻结链路与构建版本
 // 账本的读取与写入通道（任务模块子面板的 AI 总结 / 翻译收敛已收归 actions/tasks.mjs）。
 import { fetchApi, fetchApiResponse } from './http.mjs';
@@ -65,8 +88,9 @@ export function filterReleaseRuns(components, runs) {
 // REQ-20261007-001：release 业务流程。状态与显示回调显式传入，DOM 和控件事件留在 View。
 // 工厂只建立闭包；API、计时器与持久化均在用户操作或刷新时执行。
 export function createReleaseActions(components) {
+  if (components.state && Object.keys(components.state).length === 0) Object.assign(components.state, createReleaseState());
   const {
-    applyPendingRestore,
+    TABS = [['overview'], ['logs'], ['artifacts'], ['history']],
     collectNewValues,
     pToast,
     readHomepageRoot,
@@ -264,7 +288,7 @@ export function createReleaseActions(components) {
   async function submitNew(mode) {
     const p = state.newPanel;
     if (!p || p.busy) return;
-    p.values = collectNewValues();
+    p.values = normalizeNewValues(p.type, collectNewValues());
     p.busy = true;
     p.error = null;
     render();
@@ -367,7 +391,84 @@ export function createReleaseActions(components) {
     render();
   }
 
-  return {
+
+  async function cancelRun() { if (!state.runId) return; await post('/run/cancel', { id: state.runId }); await refresh({ keepDetail: true }); if (state.runId) await fetchDetail(state.runId); }
+  async function refreshRun() { if (!state.runId) return; await post('/run/refresh', { id: state.runId }); await fetchDetail(state.runId); await refresh({ keepDetail: true }); }
+  async function confirmPlanStart() {
+    const target = state.planModal?.run?.id;
+    state.planModal = null;
+    if (!target) return;
+    const r = await post('/run/start', { id: target });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) state.error = data.error || '启动失败';
+    state.runId = target;
+    await refresh({ keepDetail: true }); await fetchDetail(target);
+  }
+  function openNewPanel() { state.newPanel = { type: 'git', values: { sourceBranch: state.data?.env?.git?.currentBranch || '' }, busy: false, error: null, precheckRun: null }; render(); }
+  function changeNewType(type) { if (!state.newPanel || state.newPanel.busy) return; Object.assign(state.newPanel, { type, values: {}, precheckRun: null }); render(); }
+  function openNewPlan() { if (!state.newPanel?.precheckRun) return; state.planModal = { run: state.newPanel.precheckRun }; render(); }
+
+  function snapshot() {
+    return {
+      runId: state.runId,
+      tab: state.tab,
+      targetFilter: state.targetFilter,
+      statusFilter: state.statusFilter,
+    };
+  }
+
+  function restoreView(snap) {
+    state.pendingRestore = snap && typeof snap === 'object' ? snap : null;
+  }
+
+  function applyPendingRestore() {
+    const snap = state.pendingRestore;
+    if (!snap) return;
+    if (typeof snap.tab === 'string' && TABS.some(([k]) => k === snap.tab)) state.tab = snap.tab;
+    if (typeof snap.targetFilter === 'string') state.targetFilter = snap.targetFilter;
+    if (typeof snap.statusFilter === 'string') state.statusFilter = snap.statusFilter;
+    const known = (state.data?.runs || []).some((r) => r.id === snap.runId);
+    state.runId = known ? snap.runId : null;
+    state.pendingRestore = null;
+    if (state.runId) fetchDetail(state.runId);
+  }
+
+  async function showProduct() {
+    state.subTab = 'product';
+    const p = ensureProduct();
+    if (p.phase === 'idle' || p.phase === 'error') {
+      p.phase = 'loading';
+      render();
+      await refreshProduct();
+    } else {
+      render();
+    }
+  }
+  function runControls(run) {
+    const stages=run?.stages || [], status=run?.status;
+    return { draft:status==='draft', retryable:status==='failed', cancelable:['prechecking','running'].includes(status),
+      startReady:stages.find(s=>s.key==='plan')?.status==='done'||(run?.target==='apple'&&stages.find(s=>s.key==='materials')?.status==='done')||(run?.target==='electron'&&stages.find(s=>s.key==='local-precheck')?.status==='done'),
+      ascVisible:run?.target==='apple'&&['waiting-manual','succeeded'].includes(status) };
+  }
+  function planPresentation(run) { return { appleReady:run&&(run.stages || []).filter(s=>['locate','env-credentials','materials'].includes(s.key)).every(s=>s.status==='done'),electronReady:run&&run.target==='electron'&&(run.stages || []).find(s=>s.key==='local-precheck')?.status==='done' }; }
+  function normalizeNewValues(type, raw) {
+    const value={...raw}; for(const key of Object.keys(value)) if(typeof value[key]==='string'&&!['platform','macArch'].includes(key)) value[key]=value[key].trim();
+    if(type==='electron') { if(!value.outDir) value.outDir='dist';value.macArch=raw.macArch||'';value.appName=state.data?.env?.electron?.appName||''; }
+    else if(type!=='git') value.platform=raw.platform||'ios';
+    return value;
+  }
+  function setFilter(key,value) { if(key==='target'||key==='status')state[`${key}Filter`]=value;render(); }
+  function setTab(tab, product=false) { if(product)ensureProduct().tab=tab;else state.tab=tab;render(); }
+  function selectRun(id, product=false) { if(product){ensureProduct().tab='overview';return fetchProductDetail(id);}state.tab='overview';return fetchDetail(id); }
+  function setSubTab(tab) { state.subTab=tab;if(tab==='product'&&(!state.product||['idle','error'].includes(state.product.phase)))return showProduct();render(); }
+  function retryProduct() { ensureProduct().phase='loading';render();return refreshProduct(); }
+  function toggleProductConfig(open) {const p=ensureProduct();p.configOpen=open;p.configError=null;render();}
+  function refreshSelectedProduct() {const id=state.product?.runId;if(id)fetchProductDetail(id);return refreshProduct();}
+  function cancelPlan(product=false) {if(product)ensureProduct().planModal=null;else state.planModal=null;render();}
+  function closeNewPanel() {if(!state.newPanel||state.newPanel.busy)return false;state.newPanel=null;render();return true;}
+  function dismissOverlay() {if(state.product?.planModal){cancelPlan(true);return true;}if(state.planModal){cancelPlan();return true;}return closeNewPanel();}
+
+  return { runControls, planPresentation, normalizeNewValues, setFilter, setTab, selectRun, setSubTab, retryProduct, toggleProductConfig, refreshSelectedProduct, cancelPlan, closeNewPanel, dismissOverlay, cancelRun, refreshRun, confirmPlanStart, openNewPanel, changeNewType, openNewPlan, snapshot, restoreView, applyPendingRestore, showProduct,
     saveProductConfig,
     api,
     refresh,

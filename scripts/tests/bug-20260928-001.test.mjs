@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260928-001 版本计划的「已合并」标签应在文档与翻译合并后再显示。
 // 现象：挑选合并完成（status = merged）即显示绿色「已合并」（st-ok），早于「文档合并」步

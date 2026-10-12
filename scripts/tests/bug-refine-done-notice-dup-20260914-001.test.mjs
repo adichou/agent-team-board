@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260914-001 —— AI 分析（批量完善）概况页收尾提示重复渲染修复
 // 现象：批次正常收尾（finished、未终止、剩余 0）时，服务端 notice（含「均」、无句号）
 // 与前端硬编码 ok 条（无「均」、带句号）同屏各渲染一次，且措辞不一致。
@@ -40,7 +41,9 @@ function renderPanel(data) {
     workspaceOpenRowHtml: () => '',
     localStorage: { getItem: () => '' },
   };
+  ctx.window ||= { addEventListener() {} };
   vm.createContext(ctx);
+  installViewActions(ctx);
   return vm.runInContext(`${panel}\nrenderRefinePanel()`, ctx);
 }
 

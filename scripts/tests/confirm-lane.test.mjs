@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260906-013 契约测试 —— 在开发中和已完成之间增加待确认分类。
 // REQ-20260907-005：分类文案「待确认」更名「待测试」，已完成（done）视图去掉角标与上报提示。
 // BUG-20260907-010：T8 原「上报未确认行保留角标」断言随卡片去重调整——lane 状态 chip 已表达待测试，
@@ -12,7 +13,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions, scriptBoardReads } from './view-board-actions.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
@@ -70,14 +71,16 @@ function setup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(source), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
+  state.board = { initialized: true, items: [] };
   sandbox.recordNotice = (message, error) => notices.push({ message, error });
   // 只压掉拖放链路尾部的刷新副作用；tab/计数函数保持真实实现
   // BUG-20260907-009：二次确认改页面内异步 uiConfirm；测试 stub 视为确认通过
   run('toast = recordNotice; poll = async () => {}; refreshDrawer = async () => {}; uiConfirm = async () => true;');
+  scriptBoardReads(sandbox);
   return { sandbox, document, state, run, requests, confirmations, notices, seed, board };
 }
 
@@ -141,7 +144,7 @@ t('T4 状态流转：看板拖拽已随布局移除；流转走详情按钮路�
   // REQ-20260907-004：列表模式无拖拽换列；confirming 仍只能由 Agent 上报进入
   assert.doesNotMatch(source, /LANE_DROP_STATUS/, '不得恢复看板拖拽换列映射');
   assert.doesNotMatch(source, /addEventListener\('drop'/, '不得残留列 drop 监听');
-  assert.match(source, /function attemptTransition/, '状态流转仍经 attemptTransition（详情按钮路径）');
+  assert.match(viewAndActions(source, 'items'), /function attemptTransition/, '状态流转仍经 attemptTransition（详情按钮路径）');
   const h = setup();
   await h.run("attemptTransition('REQ-20990101-004', 'in-progress')");
   assert.equal(h.requests.length, 1);

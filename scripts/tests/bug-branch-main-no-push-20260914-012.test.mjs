@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260914-012 分支浏览「本地」分组 main 行渲染了多余的「推送」按钮：
 // main 推远端归发布模块受控动作（REQ-20260913-001 语义边界；同步推送 BUG-20260914-011 起亦排除 main），

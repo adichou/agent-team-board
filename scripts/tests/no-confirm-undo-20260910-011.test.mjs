@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260910-011 契约测试 —— 接受 / 驳回待接受 / 移入计划 / 移出计划四个可回退流转
 // 去二次确认（免确认 + toast 撤销范式从详情页扩展到卡片与批量入口）；删除等不可撤销
 // 操作的确认保留。用法：node scripts/tests/no-confirm-undo-20260910-011.test.mjs
@@ -11,10 +11,11 @@ import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TRANSITIONS } from '../lib/core.mjs';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions, scriptBoardReads } from './view-board-actions.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
-const source = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const sourceView = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const source = viewAndActions(sourceView, ['app']);
 
 // 取整个函数源码块（含函数头，止于列首 }）：静态契约用
 function fnBlock(name) {
@@ -59,7 +60,7 @@ function setup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(sourceView), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -73,6 +74,7 @@ function setup() {
   sandbox.recordConfirm = (o) => confirmations.push(o);
   run('uiConfirm = (o) => { recordConfirm(o); return uiConfirmResult; }; uiConfirmResult = true;');
   run('poll = async () => {}; refreshDrawer = async () => {}; updateBoardTabs = () => {}; markActiveTab = () => {}; refreshHealth = async () => {};');
+  scriptBoardReads(sandbox);
   return { sandbox, document, state, run, requests, confirmations, seed, toastEl };
 }
 
@@ -162,7 +164,7 @@ t('N5 单条移出计划：toast「✓ {单号} 已移出计划」带撤销（�
 
 t('N6 驳回接受单条：ACTION_UNDO 覆盖 submitted → accepted 合法边；toast 带撤销并重新接受', async () => {
   const h = setup();
-  const undoMap = h.run('ACTION_UNDO');
+  const undoMap = h.run('window.ATBActions.items.ACTION_UNDO');
   assert.equal(undoMap['submitted']?.to, 'accepted', '撤销驳回接受 = 重新接受');
   for (const [from, u] of Object.entries(undoMap)) {
     assert.ok(TRANSITIONS[from]?.includes(u.to), `撤销边 ${from} → ${u.to} 必须是后端合法流转`);
@@ -208,8 +210,9 @@ t('N9 其余确认框零回归（静态）：终止批量完善与开发 / 停�
   for (const name of ['abortRefineTask', 'abortDevTask']) {
     assert.match(fnBlock(name), /uiConfirm\(/, `${name} 的二次确认不得丢失`);
   }
-  const stop = viewAndActions(source, ["items","board","confirms"]).match(/const stop = drawer\.querySelector\('#cxStopCurrent'\)[\s\S]{0,800}?\n  \}\);/);
-  assert.ok(stop, '应存在 #cxStopCurrent 点击绑定');
+  const stop = [functionSource(sourceView, 'app', 'stopCodex')];
+  assert.match(sourceView, /querySelector\('#cxStopCurrent'\)\?\.addEventListener\('click', \(\) => applicationActions\(\)\.app\.stopCodex\(\)\)/, '停止按钮应绑定应用 action');
+  assert.ok(stop, '应存在停止执行的应用 action');
   assert.match(stop[0], /await uiConfirm\(/, '停止执行确认不得丢失');
   // 项目面板：移出项目 / 批量移出不存在目录的确认步函数保持
   for (const name of ['showRemoveConfirm', 'showBatchRemoveConfirm', 'confirmRemoveProject', 'confirmBatchRemove']) {

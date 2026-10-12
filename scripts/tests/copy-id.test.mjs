@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions } from './view-board-actions.mjs';
 const source = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
@@ -60,10 +60,10 @@ function setup(writeText = async () => {}, fallback = () => false) {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox);
+  vm.runInContext(viewDefinitions(source), sandbox);
   const run = s => vm.runInContext(s, sandbox), state = run('state');
   sandbox.notice = s => notices.push(s); sandbox.open = id => opened.push(id);
-  run('toast=notice; openDrawer=open; syncAcceptance=()=>{}; batchSettingsHtml=()=>""; bindBatchSettings=()=>{};');
+  run('toast=notice; syncAcceptance=()=>{}; batchSettingsHtml=()=>""; bindBatchSettings=()=>{};');
   const item = { id: 'REQ-20990101-001', type: 'requirement', status: 'in-progress', title: '需求', docs: [], bugs: [] };
   state.board = { items: [item] }; state.drawer.item = item; state.drawer.id = item.id;
   sandbox.testItem = item;
@@ -84,9 +84,10 @@ t('C1 卡片有可见原生按钮，单号本身不再复制', async () => {
   assert.match(b.attributes, /aria-label="复制单号 REQ-20990101-001"/);
   assert.match(b.attributes, /title="复制单号 REQ-20990101-001"/);
   assert.doesNotMatch(h.card.innerHTML, /class="cid link"|点击复制单号/);
-  h.card.querySelector('.cid').click();
+  h.run('renderDrawer=()=>{}');
+  const open = h.card.querySelector('.cid').click();
   assert.equal(h.copied.length, 0, '单号点击不能调用剪贴板');
-  assert.deepEqual(h.opened, [h.item.id], '卡片正常打开行为保留');
+  assert.equal(h.state.drawer.id, h.item.id, '卡片正常打开行为保留');
 });
 
 t('C2 卡片复制正确且不冒泡，反馈只改按钮并恢复', async () => {

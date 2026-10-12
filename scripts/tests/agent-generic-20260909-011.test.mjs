@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260909-011 契约测试 —— 批量完善/批量开发提示词通用化（不再区分 Agent）+ 设置去 Agent 配置
 // 覆盖（test-cases.md A–G）：
 //   提示词：单一通用版本（无执行端字样）、调度要素保留、FOLLOW 行措辞通用化
@@ -416,7 +417,7 @@ t('E2 设置保存载荷：仅提交 refine 流转开关（不含 agents/models�
 t('E3 开发启动区与终态：无执行 Agent 下拉与隐藏禁用提示；无候选禁用并说明；启动请求体不带 agent', () => {
   const h = setupUi();
   // 有候选：可直接启动
-  h.run('plannedQueue = () => [{ id: "REQ-1", title: "t" }];');
+  h.state.board = { items: [{ id: "REQ-1", title: "t", status: "planned", owner: null }] };
   const bar = h.run('renderDevStartBar()');
   assert.doesNotMatch(bar, /id="devMode"/, '启动区不得出现执行 Agent 下拉');
   assert.doesNotMatch(bar, /选择执行 Agent/, '无空占位校验文案');
@@ -425,7 +426,7 @@ t('E3 开发启动区与终态：无执行 Agent 下拉与隐藏禁用提示；�
   assert.match(bar, /id="devStart"/, '启动按钮保留');
   assert.doesNotMatch(bar, /id="devStart"[^>]*disabled/, '有候选时启动可点');
   // 无候选：禁用并说明原因
-  h.run('plannedQueue = () => [];');
+  h.state.board = { items: [] };
   const emptyBar = h.run('renderDevStartBar()');
   assert.match(emptyBar, /id="devStart"[^>]*disabled/, '无候选时启动禁用');
   assert.match(emptyBar, /暂无已计划候选/, '禁用时说明原因');
@@ -435,14 +436,14 @@ t('E3 开发启动区与终态：无执行 Agent 下拉与隐藏禁用提示；�
     counts: { total: 1, reported: 1, failed: 0, blockedRuns: 0, interrupted: 0, remaining: 0 },
     current: null, records: [], recordsTotal: 0, pending: [], nextAction: 'stop', notice: null, queue: [], stats: { candidates: 0, blocked: 0 },
   };
-  h.run('plannedQueue = () => [{ id: "REQ-2", title: "t" }];');
+  h.state.board = { items: [{ id: "REQ-2", title: "t", status: "planned", owner: null }] };
   const done = h.run('renderZcodeBatchPanel()');
   assert.match(done, /id="batchNext"/, '终态保留启动新一轮');
   assert.doesNotMatch(done, /id="devNextMode"/, '终态不得出现执行 Agent 下拉');
   assert.doesNotMatch(done, /选择执行 Agent/, '终态无空占位文案');
   assert.doesNotMatch(done, /已隐藏全部执行 Agent/, '终态无全部隐藏提示');
   // 创建请求体不带 agent（源码契约：JSON.stringify 载荷无 agent 键）
-  const fn = source.match(/async function createBatchAndCopy[\s\S]{0,2200}/)[0];
+  const fn = functionSource(source, 'tasks', 'createBatchAndCopy');
   assert.doesNotMatch(fn, /JSON\.stringify\(\{[^}]*agent/, '创建请求体不得携带 agent');
 });
 
@@ -467,7 +468,7 @@ t('E4 完善启动区与终态：#refineMode/#refineNextMode 不存在；无候�
   const done = h.run('renderRefinePanel()');
   assert.match(done, /id="refineNext"/, '终态保留启动新一轮');
   assert.doesNotMatch(done, /id="refineNextMode"/, '终态不得出现执行 Agent 下拉');
-  const fn = source.match(/async function createRefineBatchAndCopy[\s\S]{0,1800}/)[0];
+  const fn = functionSource(source, 'tasks', 'createRefineBatchAndCopy');
   assert.doesNotMatch(fn, /mode/, '创建请求体不得携带 mode');
 });
 
@@ -478,7 +479,7 @@ t('E5 运行概况行：新批次（subagent）仅展示「子代理模式」；
     counts: { total: 1, reported: 0, failed: 0, blockedRuns: 0, interrupted: 0, remaining: 1 },
     current: null, records: [], recordsTotal: 0, pending: [], nextAction: 'continue', notice: null, queue: [], stats: { candidates: 0, blocked: 0 },
   });
-  h.run('plannedQueue = () => [];');
+  h.state.board = { items: [] };
   h.state.batchData = mkData('subagent');
   const html = h.run('renderZcodeBatchPanel()');
   assert.match(html, /子代理模式/, '新批次展示子代理模式');

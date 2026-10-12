@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260910-015 全局任务面板头部紧凑化：副标题精简并与搜索框同排 —— 零依赖（node:assert），
 // 静态断言 index.html / app.js / style.css（沿用 global-entry-panel-20260910-004.test.mjs 契约风格）。
 // 用法：node scripts/tests/global-panel-head-compact-20260910-015.test.mjs
@@ -27,6 +28,7 @@ function rule(sel) {
 }
 
 function fnBody(src, name) {
+  src = viewAndActions(src, ['board','tasks','items','confirms']);
   const m = src.match(new RegExp(`(?:async )?function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\}`));
   assert.ok(m, `未找到函数 ${name}`);
   return m[1];
@@ -133,7 +135,7 @@ t('U9 行为不回归：搜索常驻不重建、Esc 不冒泡、Enter 立即过�
   assert.match(bind, /e\.key === 'Escape'[\s\S]{0,160}stopPropagation/, '输入框内 Esc 只清空不冒泡（不触发关面板链）');
   assert.match(bind, /e\.key === 'Enter'/, 'Enter 立即按当前关键词过滤保留');
   const apply = fnBody(js, 'applyViewSnapshot');
-  assert.match(apply, /#globalSearchInput/, '快照恢复仍回填面板搜索输入');
+  assert.match(apply, /restoreGlobalSearchInput\(snap\.globalQ\)/, '快照恢复仍回填面板搜索输入');
 });
 
 let failed = 0;

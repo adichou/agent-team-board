@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260908-013 原契约（讨论正文可空）随 REQ-20260909-004 开放式讨论重构更新：
 // 统一新建「讨论」类型 = 标题（必填）+ 背景（可选），无关联需求与截图附件；
 // 提交走 /api/discussion（background 可空串），成功后 reveal 定位并展示启动提示词。
@@ -10,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions, scriptBoardReads } from './view-board-actions.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const source = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
@@ -58,13 +59,13 @@ function setup() {
     location: { pathname: '/', search: '' }, history: { replaceState() {} }, localStorage: { setItem() {} },
     window: {
       addEventListener() {}, confirm: () => true,
-      ATBOncall: { poll: async () => {}, reveal: (id) => revealed.push(id) },
+      ATBOncall: { setQuery() {}, poll: async () => {}, reveal: (id) => revealed.push(id) },
     },
     fetch: async (url, opts) => { requests.push({ url, opts }); return { ok: true, json: async () => ({}) }; },
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(source), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -74,19 +75,21 @@ function setup() {
   state.projectsState = 'ok';
   state.board = { initialized: true, items: [] };
   sandbox.recordNotice = (message, error) => notices.push({ message, error });
-  run('toast = recordNotice; setView = (v) => recordView(v); renderBoard = () => {}; renderDrawer = () => {};');
+  run('toast = recordNotice; paintView = (v) => recordView(v); renderBoard = () => {}; renderDrawer = () => {};');
   sandbox.recordView = (v) => views.push(v);
-  return { sandbox, document, state, run, requests, notices, views, revealed };
+  run("HIDDEN_VIEWS.delete('oncall');");
+  const reads = scriptBoardReads(sandbox);
+  return { sandbox, document, state, run, requests, notices, views, revealed, reads };
 }
 
 t('U1 静态：讨论类型为背景（可选）；无关联需求与截图附件字段；需求/Bug 描述文案不受影响', () => {
   assert.ok(!source.includes('讨论单的问题正文不能为空'), '不得再含旧正文拦截文案');
   assert.ok(!source.includes('以标题作为正文'), '不得再含「以标题作为正文」旧口径（背景可空，无回退语义）');
-  const syncBlock = source.slice(source.indexOf('function syncNewFormFields'), source.indexOf('function openModal'));
+  const syncBlock = functionSource(source, ['app'], 'syncNewFormFields', 'view') + '\n' + functionSource(source, ['app'], 'newFormPresentation', 'createAppActions');
   assert.ok(syncBlock, '应存在 syncNewFormFields');
   assert.match(syncBlock, /背景（可选）/, '讨论类型标签应为「背景（可选）」');
   assert.match(syncBlock, /不需要关联需求/, '讨论类型 placeholder 应注明无需关联需求');
-  assert.match(syncBlock, /label\.textContent = '描述';/, '需求 / Bug 描述标签不动');
+  assert.match(syncBlock, /isDiscussion \? '背景（可选）' : '描述'/, '需求 / Bug 描述标签不动');
   assert.match(syncBlock, /可留空，后续补充/, '需求 / Bug 描述 placeholder 不动');
   const submitBlock = source.slice(source.indexOf('async function submitNew'), source.indexOf('/* ---------- 批量'));
   assert.ok(!/type === 'ask' && !desc/.test(submitBlock), 'submitNew 不得按 ask+空背景拦截');

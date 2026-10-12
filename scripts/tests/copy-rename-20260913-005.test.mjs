@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260913-005 契约测试 —— 「批量完善→AI 分析」「批量开发→AI 开发」全面文案整改
 // 覆盖 test-cases.md 用例 W1-W3 / C1-C2（R1 由同步更新后的存量 UI 测试守）。
 // 范围：用户可见文案（按钮/页签/徽标/弹窗/toast/空态/CLI 帮助与日志/i18n 中英对照）；
@@ -75,7 +76,7 @@ t('W1b app.js 用户可见文案：页签/筛选档/徽标/弹窗/toast/空态/�
   const tasksSrc = read('web', 'actions', 'tasks.mjs');
   for (const [oldS, newS] of pairs) {
     const inTasks = oldS.includes('GLOBAL_KIND') || oldS.includes("{ key: 'develop'") || oldS.includes("{ key: 'refine'");
-    const target = inTasks ? tasksSrc : appJs;
+    const target = inTasks ? tasksSrc : viewAndActions(appJs, ['holds','tasks','confirms','items']);
     const label = inTasks ? 'tasks.mjs' : 'app.js';
     assert.ok(!target.includes(oldS), `${label} 旧文案应删除：${oldS}`);
     assert.ok(target.includes(newS), `${label} 新文案应存在：${newS}`);

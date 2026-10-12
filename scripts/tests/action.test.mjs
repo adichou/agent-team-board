@@ -6,10 +6,17 @@
 // （从 action 层穿透到 API，DOM 不进测试范围）；后续可按同构在 dirs 增加 cli 等子目录。
 // 结束时汇总所有文件的用例统计：子用例经 utils runCases 的 CASES_SUMMARY 行回报，
 // 本入口解析累加；未回报（崩溃 / spawn 失败）或统计行损坏按文件失败计。
+// 失败明细在结尾统一以「失败用例清单（文件 › 用例名）」列出：用例级失败来自
+// CASES_SUMMARY 的 failedNames；文件级失败（导入 / 崩溃）以占位名指向其 stderr。
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+// 所有 action 文件预加载库的网络 mock；失败被捕获也必须由退出审计判红。
+const require = createRequire(import.meta.url);
+const networkGuard = require.resolve('litenvi-node/network-guard.cjs');
+require(networkGuard);
 const dirs = ['web-actions'];
 const migrationLedger = JSON.parse(readFileSync(new URL('./lib/action-migration-ledger.json', import.meta.url), 'utf8'));
 const caseFiles = dirs.flatMap((dir) => {
@@ -29,25 +36,34 @@ function casesSummaryOf(stdout) {
   const line = String(stdout || '').split('\n').find((l) => l.startsWith('CASES_SUMMARY '));
   if (!line) return null;
   try {
-    const { total, failed } = JSON.parse(line.slice('CASES_SUMMARY '.length));
+    const { total, failed, failedNames } = JSON.parse(line.slice('CASES_SUMMARY '.length));
     if (!Number.isInteger(total) || !Number.isInteger(failed)) return null;
-    return { total, failed };
+    return { total, failed, failedNames: Array.isArray(failedNames) ? failedNames : [] };
   } catch {
     return null;
   }
 }
 
 const stats = { files: caseFiles.length, failedFiles: 0, cases: 0, failedCases: 0 };
+const failedCaseList = []; // { file, case } 失败用例清单（含未产出用例汇总的文件级失败占位）
 for (const { dir, name } of caseFiles) {
   const testFile = fileURLToPath(new URL(`${dir}/${name}`, import.meta.url));
-  const result = spawnSync(process.execPath, ['--experimental-vm-modules', testFile], {
+  const result = spawnSync(process.execPath, ['--require', networkGuard, '--experimental-vm-modules', testFile], {
     stdio: ['inherit', 'pipe', 'pipe'], env: { ...process.env, TZ: 'Asia/Shanghai' },
   });
-  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stdout) process.stdout.write(String(result.stdout).split('\n').filter(line => !line.startsWith('NETWORK_MOCK_SUMMARY ')).join('\n'));
   if (result.stderr) process.stderr.write(result.stderr);
   if (result.error) console.error(result.error);
 
   const summary = casesSummaryOf(result.stdout);
+  const auditLine = String(result.stdout || '').split('\n').find(line => line.startsWith('NETWORK_MOCK_SUMMARY '));
+  let networkAudit;
+  try { networkAudit = JSON.parse(auditLine?.slice('NETWORK_MOCK_SUMMARY '.length)); } catch {}
+  const networkFailure = networkAudit?.attempts !== 0;
+  if (networkFailure) {
+    console.error(`${name} 网络隔离失败：${networkAudit ? JSON.stringify(networkAudit) : '未执行网络审计'}`);
+    failedCaseList.push({ file: name, case: '（真实网络调用或隔离审计缺失）' });
+  }
   // 动态注册的场景也按执行结果核对来源，不能仅靠文件存在或静态注释冒充迁移。
   if (name.endsWith('-migration.mjs')) {
     const line = String(result.stdout || '').split('\n').find((value) => value.startsWith('MIGRATION_CASES '));
@@ -57,13 +73,28 @@ for (const { dir, name } of caseFiles) {
     if (JSON.stringify(actual) !== JSON.stringify(expected) || summary?.total !== expected.length) {
       console.error(`迁移登记与实际执行场景不一致：${name}`);
       stats.failedFiles += 1;
+      failedCaseList.push({ file: name, case: '（迁移登记与实际执行场景不一致）' });
     }
   }
   if (summary) {
     stats.cases += summary.total;
     stats.failedCases += summary.failed;
+    for (const caseName of summary.failedNames) failedCaseList.push({ file: name, case: caseName });
   }
-  if (result.error || result.status !== 0 || !summary) stats.failedFiles += 1;
+  if (result.error || result.status !== 0 || !summary || networkFailure) {
+    stats.failedFiles += 1;
+    // 文件级失败但无用例级清单（导入错误 / 崩溃等未产出汇总）：以占位名入清单——
+    // 失败只报文件数不报名字等于没有信息，占位指向该文件自身的 stderr。
+    if (!summary || !summary.failedNames.length) {
+      failedCaseList.push({ file: name, case: '（文件级失败：未产出用例汇总——导入错误 / 崩溃 / spawn 失败，见上方该文件 stderr）' });
+    }
+  }
+}
+
+// 失败用例统一清单：✗ 行散布在各文件输出流里易被淹没，结尾集中列出文件 › 用例名。
+if (failedCaseList.length) {
+  console.error(`失败用例清单（共 ${failedCaseList.length} 条）：`);
+  for (const { file, case: caseName } of failedCaseList) console.error(`  ✗ ${file} › ${caseName}`);
 }
 
 if (stats.failedFiles || stats.failedCases) {
@@ -73,4 +104,5 @@ if (stats.failedFiles || stats.failedCases) {
   );
   process.exit(1);
 }
+console.log(`网络隔离：${stats.files} 个文件，真实网络调用 0`);
 console.log(`用例集统计（${dirs.join('+')}）：共 ${stats.files} 个文件 ${stats.cases} 个用例，全部通过`);

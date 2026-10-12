@@ -43,23 +43,7 @@ const ATBCommands = (() => {
   const RECENT_LIMIT = 10;  // 最近执行：按命令去重前 10（仅成功执行计入，失败不计入）
   const POLL_MS = 1000;     // 执行结果轮询间隔
 
-  const state = {
-    project: null,
-    phase: 'idle',    // idle | loading | ready | error
-    error: null,
-    groups: [],
-    initialized: false, // 当前项目看板初始化状态（needsBoard 命令初始化引导依据）
-    tab: 'recent',    // recent | all —— 每次进入命令模块默认 recent
-    query: '',
-    sel: null,        // 当前选中命令名（切换命令参数重置）
-    vals: {},         // 参数表单值：'<命令名>|<参数label>' → 字符串
-    extra: '',        // 附加参数（空白分隔，逐 token 透传）
-    running: false,   // 本模块有在途执行（详情执行 / 轮询中）
-    result: null,     // 输出区当前展示的执行结果
-    history: [],      // { cmd, at, ok, exitCode, signal, stdout, stderr, durationMs }
-    recents: [],      // { name, vals, extra, at } —— 按命令去重，成功执行后刷新
-    confirmPending: null, // 高危待确认 { spec, preview }
-  };
+  const state = window.ATBActions?.commands?.createCommandsState() || {};
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -87,7 +71,7 @@ const ATBCommands = (() => {
   function findCmd(name) {
     return commandsActions().findCmd(...arguments);
   }
-  const flatCmds = () => state.groups.flatMap((g) => (g.commands || []).map((c) => ({ ...c, groupLabel: g.label })));
+  const flatCmds = () => commandsActions().flatCommands();
 
   // ---------- 纯函数（命令预览 / 参数装配 / 必填校验，展示与下发同一口径） ----------
 
@@ -165,7 +149,7 @@ const ATBCommands = (() => {
     const search = $('#cmdSearch', host);
     if (search) {
       search.value = state.query;
-      search.addEventListener('input', () => { state.query = search.value; renderList(); });
+      search.addEventListener('input', () => { commandsActions().setQuery(search.value); });
     }
     renderList();
     renderRecent(); // render() 重建 DOM 后「最近执行」容器随之清空：必须重渲染（BUG-20260921-009）
@@ -174,11 +158,7 @@ const ATBCommands = (() => {
     renderHistory();
   }
 
-  function switchTab(tab) {
-    if (state.tab === tab) return;
-    state.tab = tab;
-    render();
-  }
+  function switchTab(tab) { return commandsActions().switchTab(tab); }
 
   function cmdBtnHtml(c, extraRight = '') {
     const on = state.sel === c.name ? ' on' : '';
@@ -200,17 +180,17 @@ const ATBCommands = (() => {
       $('#cmdRetryList', host)?.addEventListener('click', () => loadCatalog(true));
       return;
     }
-    const q = String(state.query || '').trim().toLowerCase();
+    const groups = commandsActions().catalogModel();
     let any = false;
-    const html = state.groups.map((g) => {
-      const its = (g.commands || []).filter((c) => !q || `${c.name} ${c.desc || ''}`.toLowerCase().includes(q));
+    const html = groups.map((g) => {
+      const its = g.commands;
       if (!its.length) return ''; // 分组内无匹配时该分组隐藏
       any = true;
       return `<p class="cmd-grp">${esc(g.label)}</p>${its.map((c) => cmdBtnHtml(c)).join('')}`;
     }).join('');
     if (!any) {
       host.innerHTML = `<div class="cmd-notice">无匹配命令。<button type="button" class="btn small" id="cmdClearQ">清除搜索</button></div>`;
-      $('#cmdClearQ', host)?.addEventListener('click', () => { state.query = ''; const s = $('#cmdSearch'); if (s) s.value = ''; renderList(); });
+      $('#cmdClearQ', host)?.addEventListener('click', () => { commandsActions().setQuery(''); const s = $('#cmdSearch'); if (s) s.value = ''; renderList(); });
       return;
     }
     host.innerHTML = html;
@@ -220,11 +200,7 @@ const ATBCommands = (() => {
   function bindCmdPick(host) {
     $$('.cmd-item', host).forEach((b) => b.addEventListener('click', () => {
       const name = b.dataset.c;
-      if (state.sel !== name) { state.vals = {}; state.extra = ''; } // 切换命令参数重置
-      state.sel = name;
-      renderList();
-      renderRecent();
-      renderDetail();
+      commandsActions().selectCommand(name);
     }));
   }
 
@@ -234,7 +210,7 @@ const ATBCommands = (() => {
     // REQ-20260922-001：持久化残留记录中属隐藏范围（agentOnly，已不在清单）的命令被忽略
     // 不展示（记录保留在 localStorage，被忽略而非清除，不报错）；全部被忽略时显示空态提示
     //（引导切换「全部命令」），不显示空白。
-    const visible = state.recents.filter((r) => findCmd(r.name));
+    const visible = commandsActions().recentModel();
     if (!visible.length) {
       host.innerHTML = '<div class="cmd-notice cmd-recent-empty">暂无最近执行：命令成功执行后，这里按命令去重展示最近 10 条，点击在右侧回填该次参数快速再执行；也可切换「全部命令」页签选择命令。</div>';
       return;
@@ -262,7 +238,8 @@ const ATBCommands = (() => {
       return;
     }
     const miss = missingRequired(spec);
-    const needInit = spec.needsBoard !== false && !state.initialized;
+    const controls = commandsActions().commandControls(spec);
+    const needInit = controls.needInit;
     const argsHtml = (spec.args || []).length
       ? `<div class="cmd-params">${spec.args.map((a) => `
           <label class="cmd-field"><span class="cmd-fl">${esc(a.label)}${a.flag ? ` <code>${esc(a.flag)}</code>` : ''}</span><span class="cmd-fr">${a.required ? '（必填）' : '（可选）'}</span>
@@ -283,7 +260,7 @@ const ATBCommands = (() => {
       ${needInit ? '<div class="cmd-notice">当前项目尚未初始化看板：该命令依赖看板数据，请先初始化。<button type="button" class="btn small" id="cmdGoInit">去初始化</button></div>' : ''}
       <div class="cmd-row">
         ${spec.disabled ? '<button type="button" class="btn primary" disabled>执行</button><span class="cmd-fb warn">界面已禁用执行入口</span>' : `
-        <button type="button" class="btn primary" id="cmdRun" ${miss.length || state.running || needInit ? 'disabled' : ''}>${state.running ? '执行中…' : '执行'}</button>
+        <button type="button" class="btn primary" id="cmdRun" ${controls.disabled ? 'disabled' : ''}>${state.running ? '执行中…' : '执行'}</button>
         ${miss.length ? `<span class="cmd-fb warn">必填项缺失：${esc(miss.join('、'))}</span>` : ''}
         ${spec.long && !miss.length ? '<span class="cmd-fb">长耗时命令：异步执行，不阻塞看板轮询。</span>' : ''}`}
       </div>
@@ -291,15 +268,15 @@ const ATBCommands = (() => {
     $('#cmdPrev', host).textContent = previewText(spec);
     // 参数输入就地更新预览与执行态（不整页重渲染，输入不丢）
     $$('.cmd-params input', host).forEach((inp) => inp.addEventListener('input', () => {
-      state.vals[`${spec.name}|${inp.dataset.k}`] = inp.value;
+      commandsActions().updateArgument(spec.name, inp.dataset.k, inp.value);
       $('#cmdPrev', host).textContent = previewText(spec);
       const m = missingRequired(spec);
       const btn = $('#cmdRun', host);
-      if (btn) btn.disabled = !!m.length || state.running || needInit;
+      if (btn) btn.disabled = commandsActions().commandControls(spec).disabled;
       setDetailFeedback(m.length ? 'cmd-fb warn' : '', m.length ? `必填项缺失：${m.join('、')}` : '');
     }));
     $('#cmdExtra', host)?.addEventListener('input', (e) => {
-      state.extra = e.target.value.trim();
+      commandsActions().updateExtra(e.target.value);
       $('#cmdPrev', host).textContent = previewText(spec);
     });
     $('#cmdGoInit', host)?.addEventListener('click', () => {
@@ -395,8 +372,7 @@ const ATBCommands = (() => {
       <h3 class="cmd-h">执行历史（本次会话 · 最近 20 次）</h3>
       <ul class="cmd-hist">${rows || '<li class="cmd-hist-empty">暂无执行记录</li>'}</ul>`;
     $$('.cmd-hist-row button', host).forEach((b) => b.addEventListener('click', () => {
-      state.result = state.history[Number(b.dataset.n)] || null;
-      renderOutput();
+      commandsActions().selectHistory(b.dataset.n);
     }));
   }
 

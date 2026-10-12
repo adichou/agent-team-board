@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260915-011：需求列表左侧选中态（.picked）不随右侧抽屉切换即时同步。
 // 根因：openDrawer 更新 state.drawer 后仅清 listSig、只调 refreshDrawer（右侧），
 // 不重算左侧行选中态；数据稳态下（/api/board 载荷不变）2 秒轮询不触发 renderBoard，
@@ -17,10 +18,11 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions, scriptBoardReads } from './view-board-actions.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
-const js = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const jsView = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const js = viewAndActions(jsView, ['app']);
 
 // DOM 接缝：控件级 stub（picked-row-hint-20260910-010.test.mjs 同法）
 function element() {
@@ -56,16 +58,18 @@ function setup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：勾选资格薄壳委托 items 域，须全量注入 // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(js.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(jsView), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
   state.view = 'status';
   // 抽屉详情请求与无关 UI 副作用打桩：本测试只关心左侧列表 DOM 的选中态
-  run('toast = () => {}; poll = async () => {}; refreshDrawer = async () => {}; saveViewSnapshot = () => {}; setView = () => {};'
+  run('toast = () => {};   saveViewSnapshot = () => {}; paintView = () => {};'
     + ' syncAcceptance = () => {}; syncImpl = () => {}; syncPlan = () => {}; syncEmptyCards = () => {};'
     + ' syncReqSortVisibility = () => {}; renderHolds = () => {};');
-  return { sandbox, document, state, run };
+  const reads = scriptBoardReads(sandbox);
+  run('renderDrawer = () => {};');
+  return { sandbox, document, state, run, reads };
 }
 
 const item = (id) => ({ id, type: 'requirement', status: 'submitted', parent: null, title: id, createdAt: '2026-09-15T00:00:00Z', updatedAt: '2026-09-15T00:00:00Z' });
@@ -162,7 +166,7 @@ t('T6 静态契约：openDrawer 重置 listSig 后同步重算列表，且先于
   assert.ok(sigIdx < renderIdx && renderIdx < refreshIdx, '列表同步应在重置签名后、抽屉详情请求前同步完成');
   assert.match(open, /state\.board\?\.initialized\)\s*renderBoard\(\)/, '与 closeDrawer 相同的初始化守卫');
   // 签名仍含 drawer.id：选中态变化驱动重绘的既有机制不回退
-  const sigSeg = js.slice(js.indexOf('const sig = JSON.stringify'), js.indexOf('const sig = JSON.stringify') + 300);
+  const sigSeg = functionSource(js, 'app', 'boardRenderSignature');
   assert.match(sigSeg, /state\.drawer\.id/, '列表重渲染签名应包含 state.drawer.id');
 });
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260915-008 确认与核验流程同步跑测试阻塞看板服务数分钟 —— 修复回归。
 // 用法：node scripts/tests/bug-async-verify-20260915-008.test.mjs
 // 覆盖（README 验收标准）：
@@ -361,6 +362,8 @@ function runCardFragment(card) {
   const start = appSource.indexOf('function confirmKindChip(');
   const end = appSource.indexOf('function renderConfirmArea(');
   assert.ok(start > 0 && end > start, 'app.js 应包含卡片渲染片段');
+  context.window ||= { addEventListener() {} };
+  installViewActions(context);
   vm.runInContext(appSource.slice(start, end), context);
   return vm.runInContext(`confirmCardHtml(${JSON.stringify(card)})`, context);
 }

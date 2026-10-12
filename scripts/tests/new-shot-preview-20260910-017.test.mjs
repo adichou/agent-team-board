@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions } from './view-board-actions.mjs';
 
 const source = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
@@ -67,7 +67,7 @@ document.querySelector('#confirmPanel').classList.add('hidden'); // REQ-20260914
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(source), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -185,11 +185,11 @@ t('U2 双击打开与一一对应：双击第 N 张开第 N 张；双击落在�
   // 双击落在移除 / 查看按钮上：不打开预览
   fire(items[0], 'dblclick', { target: { closest: (sel) => (sel.includes('shot-x') ? {} : null) } });
   assert.equal(box.classList.contains('hidden'), true, '双击移除按钮不得打开预览');
-  assert.equal(h.run('newShots.length'), 2, '附件数量不变');
+  assert.equal(h.run('state.newForm.shots.length'), 2, '附件数量不变');
   fire(items[0], 'dblclick', { target: { closest: (sel) => (sel.includes('shot-view') ? {} : null) } });
   assert.equal(box.classList.contains('hidden'), true, '双击查看大图按钮不重复触发预览');
 
-  // 粘贴自动命名入列同走 newShots：第 3 张也可双击预览（共用渲染路径）
+  // 粘贴自动命名入列同走 state.newForm.shots：第 3 张也可双击预览（共用渲染路径）
   h.run(`shotAddFile({ name: 'paste-1.png', size: 2, dataUrl: 'data:image/png;base64,Qw==' })`);
   const item2 = mkShotNode(2, 'item');
   h.document.querySelector('#fShotList').setQsa('.shot-item', [item2]);
@@ -247,7 +247,7 @@ t('U4 关闭行为：关闭 / 遮罩空白 / Esc 只关预览且图片本身不�
   assert.equal(h.document.querySelector('#fTitle').value, '核对截图', '标题保持');
   assert.equal(h.document.querySelector('#fDesc').value, '放大后继续填写', '描述保持');
   assert.equal(h.document.querySelector('#fType').value, 'bug', '类型保持');
-  assert.equal(h.run('JSON.stringify(newShots.map(s => s.name))'), JSON.stringify(['a.png', 'b.jpg']), '附件数量与顺序保持');
+  assert.equal(h.run('JSON.stringify(state.newForm.shots.map(s => s.name))'), JSON.stringify(['a.png', 'b.jpg']), '附件数量与顺序保持');
 
   // 绑定段静态契约：关闭按钮、遮罩空白关闭、点击图片 / 按钮本身不关闭
   const wiring = source.slice(source.indexOf('/* ---------- 事件绑定与启动 ---------- */'));
@@ -305,7 +305,7 @@ t('U6 加载与失败反馈：打开即加载中且保留关闭；失败显示�
   assert.match(String(body.children[2].textContent), /关闭/, '失败态应保留关闭按钮');
   fire(body.children[2], 'click'); // 失败态关闭按钮
   assert.equal(h.document.querySelector('#shotPreview').classList.contains('hidden'), true, '失败态可关闭');
-  assert.equal(h.run('newShots.length'), 1, '关闭不清空已添加附件');
+  assert.equal(h.run('state.newForm.shots.length'), 1, '关闭不清空已添加附件');
 
   // 重试：仅重载当前图片（回加载态），不新增附件
   h.run('shotPreviewShow(0)');
@@ -314,7 +314,7 @@ t('U6 加载与失败反馈：打开即加载中且保留关闭；失败显示�
   fire(body.children[1], 'click'); // 重试
   body = h.document.querySelector('#shotPreviewBody');
   assert.equal(body.children.length, 2, '重试回到加载态');
-  assert.equal(h.run('newShots.length'), 1, '重试不得新增附件');
+  assert.equal(h.run('state.newForm.shots.length'), 1, '重试不得新增附件');
   fire(body.children[0], 'load'); // 重试后成功
   assert.equal(body.children.length, 1, '重试成功后显示大图');
 });
@@ -334,7 +334,7 @@ t('U7 表单退出清理：closeModal / openModal 同步关闭预览，无遗留
   h.run('shotPreviewShow(0)');
   h.run("openModal('req')");
   assert.equal(h.document.querySelector('#shotPreview').classList.contains('hidden'), true, '重开面板不应遗留预览遮罩');
-  assert.equal(h.run('newShots.length'), 0, '重开面板清空截图（既有口径不回退）');
+  assert.equal(h.run('state.newForm.shots.length'), 0, '重开面板清空截图（既有口径不回退）');
 
   // 静态契约：closeModal / openModal 都调用清理
   const closeBlock = source.slice(source.indexOf('function closeModal'), source.indexOf('function closeModal') + 400);

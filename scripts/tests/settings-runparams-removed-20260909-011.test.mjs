@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260909-011 契约测试 —— 设置页删除「运行参数」配置分区
 // 覆盖：
 //   1) 就绪渲染：分区标题、五个运行参数控件（CLI 路径 / 单项时限 / 网络重试次数 /
@@ -176,7 +177,7 @@ t('T4 静态契约：bindSettingsView 不再绑定运行参数保存；renderSet
   const render = source.match(/async function renderSettingsView\(\)[\s\S]*?\n\}/);
   assert.ok(render, '应存在 renderSettingsView');
   // BUG-20260920-001：读取动作移入 loadDispatchSettings（失败局部显示，不再整页替换）
-  const loader = source.match(/async function loadDispatchSettings\(\)[\s\S]*?\n\}/);
+  const loader = [functionSource(source, 'settings', 'loadDispatchSettings')];
   assert.ok(loader, '应存在 loadDispatchSettings');
   const dispatchActions = fs.readFileSync(new URL('../web/actions/dispatch.mjs', import.meta.url), 'utf8');
   assert.match(dispatchActions, /\/api\/dispatch\/settings/, '仍读取项目设置（取值来源待确认，保留既有落盘配置，服务端消费照常；通道归 dispatch action）');

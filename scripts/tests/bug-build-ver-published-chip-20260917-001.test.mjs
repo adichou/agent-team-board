@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260917-001 版本计划发布成功后，左侧版本列表卡片显示「已发布」标签——
 // P1 数据层（publishedByBld 按 bldId 汇总）；P2 服务接口（真实 spawn /api/build/state 附

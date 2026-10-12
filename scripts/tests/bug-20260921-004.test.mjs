@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-004：构建 → 版本计划 → 文档编写步「类型」下拉在中文界面把 README 显示成「说明」。
 // 根因：i18n 反向词典（en→zh 往返）由 EN 词条 '说明': 'README'（条目详情抽屉文档页签）生成

@@ -13,7 +13,6 @@ const ATBReqDisc = (() => {
     if (!actionInstance) actionInstance = window.ATBActions.reqDiscussion.createReqDiscussionActions({
       copyPlain: (...args) => copyPlain(...args),
       latestRound: (...args) => latestRound(...args),
-      openPrompt: (...args) => openPrompt(...args),
       parseBlocks: (...args) => parseBlocks(...args),
       readerActive: (...args) => readerActive(...args),
       render: (...args) => render(...args),
@@ -130,24 +129,9 @@ const ATBReqDisc = (() => {
 
   function mount(reqId, project) {
     const box = $('#reqDocDisc');
-    const isSame = box && box.dataset.req === reqId;
-    if (!isSame) {
-      // 新抽屉/切需求：完整重置；同一需求重渲染（条目变化触发 renderDrawer）保留页签、勾选与提示词
-      state.data = null;
-      state.sig = '';
-      state.tab = 'doc';
-      state.prompt = null;
-      state.busy = false;
-      state.actionError = null;
-      state.checked = new Set();
-      state.checkedSig = '';
-      state.quote = null;
-      state.reader = { blocks: null, sig: '', error: null, loading: false };
-      if (box) box.dataset.req = reqId;
-    }
-    state.reqId = reqId;
-    state.project = project || null;
-    refresh(true);
+    const isSame = !!(box && box.dataset.req === reqId);
+    if (box) box.dataset.req = reqId;
+    return reqDiscussionActions().mount(reqId, project, isSame);
   }
 
   async function refresh(force = false) {
@@ -450,8 +434,7 @@ const ATBReqDisc = (() => {
   }
 
   function showQuoteBar(blockIndex, startLine, endLine, text, whole) {
-    state.quote = { blockIndex, startLine, endLine, text, whole };
-    render();
+    reqDiscussionActions().setQuote({ blockIndex, startLine, endLine, text, whole });
   }
 
   // 把引用操作条定位到对应段落下（render 后调用；state.quote 为当前引用）
@@ -478,7 +461,7 @@ const ATBReqDisc = (() => {
   }
 
   function hideQuoteBar() {
-    state.quote = null;
+    reqDiscussionActions().clearQuote();
     const bar = $('#rdQuoteBar');
     if (bar) bar.hidden = true;
   }
@@ -653,8 +636,7 @@ const ATBReqDisc = (() => {
     for (const c of changes) {
       const card = buildChangeCard(c, false, state.checked.has(String(c.id)));
       card.querySelector('input[type="checkbox"]').addEventListener('change', (e) => {
-        if (e.target.checked) state.checked.add(String(c.id));
-        else state.checked.delete(String(c.id));
+        reqDiscussionActions().setChecked(c.id, e.target.checked);
         renderApplyArea();
       });
       wrap.appendChild(card);
@@ -717,15 +699,7 @@ const ATBReqDisc = (() => {
   /* ---------- 操作 ---------- */
 
   function openPrompt(kind, quoteText) {
-    const d = state.data;
-    if (kind === 'start') {
-      state.prompt = { kind, title: '启动提示词 · 复制到 Agent 新会话', text: d?.startPrompt || '' };
-    } else if (kind === 'finish') {
-      state.prompt = { kind, title: '收尾提示词 · 复制到原 Agent 会话', text: d?.finishPrompt || '', hint: '请在原 Agent 会话执行；要求同时落盘纪要与说明修改草稿并最后写发布标记。' };
-    } else {
-      state.prompt = { kind: 'quote', title: '文档引用 · 复制到原会话', text: quoteText || '', hint: '自动复制失败时请手工复制（⌘C / Ctrl+C）。' };
-    }
-    render();
+    return reqDiscussionActions().openPrompt(kind, quoteText);
   }
 
   async function onStartDiscussion() {

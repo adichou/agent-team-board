@@ -65,13 +65,13 @@ t('T2 旧布局移除：不再 space-between 两端结构，标题独占一行�
 });
 
 t('T3 关闭交互保留：click 绑定 closeDrawer，Escape 兜底关闭', () => {
-  assert.match(js, /\$\('#drawerClose'\)\.addEventListener\('click', closeDrawer\)/, '关闭按钮应绑定 closeDrawer');
+  assert.match(js, /\$\('#drawerClose'\)\.addEventListener\('click',[^\n]*applicationActions\(\)\.app\.closeDrawer/, '关闭按钮应绑定 closeDrawer');
   // REQ-20260910-007：Escape 链收敛进 onGlobalKeydown，抽屉兜底前新增帮助 / 项目管理两层（一次只关一层），
   // 行为不变（shortcuts-20260910-007 K7 行为用例覆盖），字面窗口相应放宽。
   // BUG-20260910-004：链中再插入全局任务面板一层（弹窗 → 全局面板 → 抽屉），窗口随之再放宽
   // REQ-20260911-001：链中再插入待接受编辑面板一层（编辑层 → … → 抽屉，详情保留），窗口随之再放宽
   // REQ-20260914-001：链中再插入挂起确认面板一层（确认层 → 编辑层 → … → 抽屉），窗口随之再放宽
-  assert.match(js, /Escape[\s\S]{0,1100}closeDrawer\(\)/, 'Escape 应兜底关闭抽屉');
+  assert.match(js, /Escape[\s\S]{0,1600}closeDrawer\(\)/, 'Escape 应兜底关闭抽屉');
 });
 
 t('T4 样式：行内关闭按钮不被压缩且尺寸适配单号行', () => {

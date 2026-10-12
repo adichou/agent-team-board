@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260906-014 契约测试 —— 详情页操作按钮免二次确认 + 撤销按钮。
 // 用法：node scripts/tests/drawer-undo.test.mjs
 // 覆盖 test-cases.md 的 T1–T7；M1 为浏览器人工核验。
@@ -10,7 +10,7 @@ import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TRANSITIONS } from '../lib/core.mjs';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions, scriptBoardReads } from './view-board-actions.mjs';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const source = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
@@ -62,15 +62,17 @@ function setup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(source), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
+  state.board = { initialized: true, items: [] };
   // BUG-20260907-009：二次确认改页面内异步 uiConfirm；stub 记录弹窗文案并视为确认
   sandbox.recordConfirm = (text) => confirmations.push(text);
   run('uiConfirm = (o) => { recordConfirm(`${o.title}\n${o.message || ""}`); return true; };');
   run('poll = async () => { pollN++; }; pollN = 0; refreshDrawer = async () => { drawerN++; }; drawerN = 0;');
-  return { sandbox, document, state, run, requests, confirmations, seed, toastEl };
+  const reads = scriptBoardReads(sandbox);
+  return { sandbox, document, state, run, requests, confirmations, seed, toastEl, reads };
 }
 
 const item = (id, status) => ({ id, type: 'requirement', status, parent: null, title: id });
@@ -135,7 +137,7 @@ t('T5 点击撤销：POST 反向状态并刷新；失败错误提示不假成功
   const a = h.run("undoActionFor('REQ-20990101-004', 'done')");
   await a.run();
   assert.deepEqual(JSON.parse(h.requests.at(-1).opts.body), { to: 'in-progress' }, '撤销确认完成应驳回回开发');
-  assert.ok(h.run('pollN') >= 1, '撤销后应刷新看板');
+  assert.ok(h.reads.some(r => r.url.includes('/api/board?')),  '撤销后应刷新看板');
   assert.match(h.toastEl.children[0]?.textContent ?? h.toastEl.textContent, /已撤销/, '应有撤销成功提示');
   const b = h.run("undoActionFor('REQ-20990101-005', 'in-progress')");
   await b.run();

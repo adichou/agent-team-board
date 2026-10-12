@@ -6,36 +6,37 @@ import { migratedCase, runMigratedCases } from '../lib/migrated-cases.mjs';
 const OLD = 'marketing-ui.test.mjs';
 const profile = (revision = 2) => statePayload({ profile: { revision } });
 async function fixture(extra = {}) {
-  let server = profile(), failure = null, gate = null;
-  const state = { project: '/p', phase: 'ready', data: profile(), baseRevision: 2,
-    versionSel: 'v1', tab: 'overview', draft: { positioning: structuredClone(profile().profile.positioning), evidence: structuredClone(profile().profile.evidence) },
-    priceDraft: { model: 'free', currency: '', cycle: '', packages: [{ name: '', benefits: '', price: '' }] },
-    dirty: false, priceDirty: false, boardPhase: 'idle', effectPhase: 'idle', ...extra };
-  const f = await actionFixture({ domain: 'marketing', state, routes: {
-    'GET /api/marketing/state': () => reply(server),
-    'POST /api/marketing/init': () => { server = { ...profile(1), current: null, profile: { revision: 1, positioning: { intro: 'README 草稿简介', stage: 'exploring' }, evidence: [] } }; return reply(server); },
-    'POST /api/marketing/profile': async (request) => {
-      if (gate) await gate;
-      if (failure) return failure;
-      server = { ...server, profile: { revision: server.profile.revision + 1, positioning: request.body.positioning, evidence: request.body.evidence } };
-      return reply(server);
-    },
-    'POST /api/marketing/pricing': () => reply({ state: { ...server, versions: [...server.versions, { version: 'v3' }] }, version: { version: 'v3' } }),
-    'POST /api/marketing/pricing/current': (request) => { server = { ...server, current: request.body.version }; return reply(server); },
-    'GET /api/marketing/growth': reply({ initialized: false }),
-  } });
-  return Object.assign(f, { saves: () => f.requests.filter((r) => r.path === '/api/marketing/profile'),
-    fail: (status, body) => { failure = reply(body, status); }, recover: () => { failure = null; },
-    setServer: (next) => { server = next; }, gateSave: () => { gate = deferred(); return gate; },
-  });
+    const { empty = false, ...stateOver } = extra;
+    const state = { project: '/p', phase: 'ready', data: profile(), baseRevision: 2,
+        versionSel: 'v1', tab: 'overview', draft: { positioning: structuredClone(profile().profile.positioning), evidence: structuredClone(profile().profile.evidence) },
+        priceDraft: { model: 'free', currency: '', cycle: '', packages: [{ name: '', benefits: '', price: '' }] },
+        dirty: false, priceDirty: false, boardPhase: 'idle', effectPhase: 'idle', ...stateOver };
+    const f = await actionFixture({ domain: 'marketing', state, seed(fs, root) {
+            fs.writeFileSync(root + '/README.md', '# 测试产品\n\nREADME 草稿简介\n');
+            if (empty)
+                return;
+            const data = profile(), dir = root + '/agent-team-board/runtime/marketing';
+            fs.mkdirSync(dir + '/pricing', { recursive: true });
+            fs.writeFileSync(dir + '/profile.json', JSON.stringify({ schemaVersion: 1, ...data.profile }));
+            for (const version of data.versions)
+                fs.writeFileSync(dir + '/pricing/' + version.version + '.json', JSON.stringify(version));
+        } });
+    return Object.assign(f, { saves: () => f.requests.filter((r) => r.path === '/api/marketing/profile'),
+        fail: (status, body) => { f.routes['POST /api/marketing/profile'] = { status, body }; },
+        recover: () => { delete f.routes['POST /api/marketing/profile']; },
+        setServer: (next) => { const store = f.exports['marketing-store'], data = '/p/agent-team-board'; let live = store.readState(data); while (live.profile.revision < next.profile.revision) {
+            store.saveProfile(data, { revision: live.profile.revision, positioning: next.profile.positioning, evidence: next.profile.evidence });
+            live = store.readState(data);
+        } },
+        gateSave: () => { const gate = deferred(); f.routes['POST /api/marketing/profile'] = { phase: 'response', wait: gate.promise }; return gate; },
+    });
 }
 const cases = [];
 const add = (ids, name, run) => cases.push(migratedCase((Array.isArray(ids) ? ids : [ids]).map((id) => `${OLD}#${id}`), name, run));
 
 add('U3', 'initializeOnlyAfterExplicitIntent', async () => {
-  const f = await fixture();
+  const f = await fixture({empty:true});
   try {
-    f.setServer({ initialized: false });
     await f.action.refresh();
     assert.equal(f.state.phase, 'empty');
     assert.equal(f.requests.some((r) => r.path.endsWith('/init')), false, '读取不会自动初始化');
@@ -67,7 +68,7 @@ add('U4', 'conflictAndReloadKeepLocalDraft', async () => {
   try {
     f.action.updatePositioning({ intro: '冲突版简介' });
     const draft = f.state.draft;
-    f.fail(409, { error: '并发修改', conflict: true, currentRevision: 7 });
+    f.setServer(profile(7));
     assert.equal(await f.action.saveNow(), false);
     assert.equal(f.state.conflict, true);
     assert.equal(f.state.draft, draft);

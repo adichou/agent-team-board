@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260916-002 任务记录重新执行无法续接已认领后 blocked 的条目 —— 数据层 + 前端/服务端静态契约 + i18n
 // 覆盖：续接判定（blocked 终态 + 条目仍被原 owner 认领 + 无在途）、提示词要素清单、
 //       不变量（不新建 run / 不改业务状态）、防线（在途拒绝、身份不符回退原路径）、
@@ -169,7 +170,7 @@ t('D5 原路径回归：interrupted 终态且条目 planned 未认领 → 不适
 // ---------- 前端静态契约 ----------
 
 t('U1 retryRunFromRecord 终态分支：blocked 记录先走续接接口，成功后自动复制并展示面板', () => {
-  const f = appJs.match(/async function retryRunFromRecord[\s\S]{0,2200}/);
+  const f = viewAndActions(appJs, 'tasks').match(/async function retryRunFromRecord[\s\S]{0,2200}/);
   assert.ok(f, '应存在 retryRunFromRecord');
   const body = f[0];
   assert.match(body, /rec\.result === 'blocked'/, '终态分支须先识别 blocked 记录');
@@ -181,7 +182,7 @@ t('U1 retryRunFromRecord 终态分支：blocked 记录先走续接接口，成�
 });
 
 t('U2 前端回退口径：fallback=none 直接给指引；fallback=rebuild 落回原重建路径；refine 分支不受影响', () => {
-  const f = appJs.match(/async function retryRunFromRecord[\s\S]{0,2200}/);
+  const f = viewAndActions(appJs, 'tasks').match(/async function retryRunFromRecord[\s\S]{0,2200}/);
   const body = f[0];
   assert.match(body, /fallback === 'none'/, '在途等场景直接 toast 指引');
   assert.match(body, /fallback === 'rebuild'/, '条件不符回退重建路径');
@@ -195,7 +196,7 @@ t('U3 续接提示词面板：记录分区表格下方常驻展示，支持重�
   const f = appJs.match(/function batchContinueHtml[\s\S]{0,700}/);
   assert.match(f[0], /id="continueRecopy"/, '面板应有重新复制按钮');
   assert.match(f[0], /id="continuePrompt"/, '面板应展示提示词全文（手动复制兜底）');
-  const pane = appJs.match(/records: runAttemptsHtml\(data\.records \|\| \[\], data\.recordsTotal \?\? \(data\.records \|\| \[\]\)\.length, 'develop', ql\)[\s\S]{0,200}/);
+  const pane = appJs.match(/records: runAttemptsHtml\(data\.records, data\.recordsTotal, 'develop', ql\)[\s\S]{0,200}/);
   assert.ok(pane, '应定位批量开发记录分区');
   assert.match(pane[0], /batchContinueHtml\(\)/, '续接面板挂在记录分区（表格下方）');
 });

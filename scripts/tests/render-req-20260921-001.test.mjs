@@ -1,3 +1,4 @@
+import { installViewActions } from './view-board-actions.mjs';
 // 聚合区缓存失效回归：运行生产渲染函数，验证清空/错误恢复和正常轮询剪枝。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -25,6 +26,8 @@ function setup(kind) {
   const data = { items: [item] };
   const state = { view: 'status', board: { initialized: true }, [kind]: { data, sig: '', error: '', expanded: new Set(), answeredOpen: new Map() } };
   const ctx = vm.createContext({ state, $: () => area, esc: String, holdCardHtml: () => '<button data-hold-answer>补决策</button>', confirmCardHtml: () => '<button data-confirm-panel>查看并确认</button>' });
+  ctx.window ||= { addEventListener() {} };
+  installViewActions(ctx);
   vm.runInContext(fn, ctx);
   const render = () => vm.runInContext(`${name}()`, ctx);
   const visible = () => {

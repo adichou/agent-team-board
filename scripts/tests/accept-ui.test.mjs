@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions, scriptBoardReads } from './view-board-actions.mjs';
 
 const source = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
 const cases = [];
@@ -40,7 +40,7 @@ function setup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(source), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -49,8 +49,9 @@ function setup() {
   sandbox.recordConfirm = (text) => confirmations.push(text);
   // BUG-20260907-009：二次确认改页面内异步 uiConfirm；stub 记录弹窗文案并视为确认
   run('uiConfirm = (o) => { recordConfirm(`${o.title}\n${o.message || ""}`); return true; };');
-  run('toast = recordNotice; updateBoardTabs = () => {}; markActiveTab = () => {}; refreshHealth = async () => {}; refreshDrawer = async () => {}; poll = async () => {};');
-  return { sandbox, document, state, run, requests, confirmations, notices };
+  run('toast = recordNotice; updateBoardTabs = () => {}; markActiveTab = () => {};');
+  const reads = scriptBoardReads(sandbox);
+  return { sandbox, document, state, run, requests, confirmations, notices, reads };
 }
 
 t('A1 列表头右组：零选择禁用、部分选中计数、清零收起与空态禁用（REQ-20260909-002 并入列表头）', () => {
@@ -187,11 +188,10 @@ t('A9 项目切换：停止未发请求，旧请求完成不污染新项目', as
 
 t('A10 在途轮询响应不能覆盖切换后的项目', async () => {
   const h = setup();
-  const originalPoll = source.slice(source.indexOf('async function poll()'), source.indexOf('// REQ-20260907-004 需求列表'));
-  h.run(originalPoll);
+  h.reads.release();
   let finish;
   h.sandbox.fetch = () => new Promise((r) => { finish = r; });
-  const polling = h.run('poll()');
+  const polling = h.run('applicationActions().board.poll()');
   h.state.project = '/project/b';
   h.state.board = null;
   finish({ ok: true, json: async () => ({ initialized: true, projectRoot: '/project/a', items: sample() }) });

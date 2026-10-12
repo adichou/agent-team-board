@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260928-012 发布页面取消草稿模块：删除发布运行记录展示模块（列表卡片 / 运行详情），
 // 发布交互收敛为「检查提示 → 二次确认 → 执行 → 出结果」一条直线；成功显示发布时间（本地

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260909-008 任务界面采用多页签布局优化 —— 静态契约 + vm 行为测试
 // 覆盖 test-cases.md 的 N1–N13（1020px 窄屏换行与深浅色为人工浏览器实测）。
 // 用法：node scripts/tests/tasks-tabs-20260909-008.test.mjs
@@ -11,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { installViewActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const jsView = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const js = viewAndActions(jsView, ['app']);
 const css = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'style.css'), 'utf8');
 
 const cases = [];
@@ -55,7 +57,7 @@ function setupUI() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(js.split('\nboot();')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(jsView.split('\nboot();')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/p';

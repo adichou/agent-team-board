@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260928-002 「正式发布」步发布区收敛：唯一「发布」主按钮（堆叠创建入口删除）。
 // BUG-20260928-012 起发布交互为直线流程（点击「发布」→ 按检查规则提示 → 二次确认 →

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260915-002 产品发布前端（build.js 入口 + release.js 产品页签）测试 H1~H4
 // 用法：node scripts/tests/product-release-ui.test.mjs
 
@@ -138,7 +138,7 @@ t('H1 build.js：merged 版本详情提供唯一「发布」入口（正式发�
   // 未 merged 的禁用与前置条件说明（disabled + 就近文案含「合并」；发布条模板）
   const pubBarFn = [functionSource(buildJs, "build", 'renderPublishActions')];
   assert.ok(pubBarFn, '缺少 renderPublishActions（发布条模板）');
-  assert.ok(/v\.status !== 'merged'/.test(pubBarFn[0]) && /请先完成合并入 main/.test(pubBarFn[0]), '未合并版本禁用发布并说明前置条件');
+  assert.ok(/v\.status\s*!==\s*'merged'/.test(functionSource('', 'build', 'publishControls')) && /请先完成合并入 main/.test(functionSource('', 'build', 'publishControls')), '未合并版本禁用发布并说明前置条件');
   // BUG-20260916-001：构建内发布改走独立 /api/build-publish/from-build（不再复用产品发布模块；
   // BUG-20260928-002 起由一键发布链路自动调用）
   assert.ok(/\/api\/build-publish\/from-build/.test(viewAndActions(buildJs, 'build')), '一键发布链路调用独立 from-build 接口');

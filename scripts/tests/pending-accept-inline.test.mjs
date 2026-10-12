@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260906-020 待接受条目「✓ 接受」按钮移至单号行 —— 静态契约测试
 // （REQ-20260907-004 布局重构：卡片 cardEl 改为列表行 reqRowEl，意图不变）
 // 用法：node scripts/tests/pending-accept-inline.test.mjs
@@ -50,7 +51,7 @@ t('T2 旧布局移除：行模板不再有 .card-accept 底部按钮行，样式
 t('T3 交互保留：data-accept-id 取按钮、点击不冒泡单条接受、渲染初始化与轮询同步禁用态', () => {
   const row = rowElBlock();
   assert.match(row, /const accept = el\.querySelector\('\[data-accept-id\]'\)/, 'reqRowEl 仍按 data-accept-id 取按钮');
-  assert.match(row, /accept\.addEventListener\('click'[\s\S]*?stopPropagation\(\);[\s\S]*?return acceptItems\(\[it\.id\], \{ single: true \}\)/, '点击应 stopPropagation 并单条接受（single：免确认 + toast 撤销，REQ-20260910-011）');
+  assert.match(row, /accept\.addEventListener\('click'[\s\S]*?stopPropagation\(\);[\s\S]*?return applicationActions\(\)\.acceptItems\(\[it\.id\], \{ single: true \}\)/, '点击应 stopPropagation 并单条接受（single：免确认 + toast 撤销，REQ-20260910-011）');
   assert.match(row, /accept\.disabled = state\.acceptance\.pending/, '渲染时接受按钮应初始化禁用态');
   assert.match(js, /querySelectorAll\('\[data-accept-id\], \[data-act="accepted"\]'\)/, 'syncAcceptance 仍按 data-accept-id 同步禁用');
 });
@@ -64,8 +65,8 @@ t('T4 样式：行内接受按钮紧凑尺寸、不被压缩，禁用态保留',
 
 t('T5 其他状态不受影响：接受按钮仅限 submitted 分支，planned 行仍为批量开发复选框（REQ-20260908-010）', () => {
   const row = rowElBlock();
-  assert.match(row, /\$\{it\.status === 'submitted' \? `[^`]*data-accept-id/, '接受按钮应仅在 submitted 分支渲染');
-  assert.match(row, /\$\{it\.status === 'planned' \? `[^`]*data-impl-id/, 'planned 行首仍为批量开发复选框');
+  assert.match(row, /\$\{im\.submitted \? `[^`]*data-accept-id/, '接受按钮应仅在 submitted 分支渲染');
+  assert.match(row, /\$\{im\.planned \? `[^`]*data-impl-id/, 'planned 行首仍为批量开发复选框');
 });
 
 let failed = 0;

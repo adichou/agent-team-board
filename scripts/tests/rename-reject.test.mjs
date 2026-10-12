@@ -4,6 +4,7 @@
 // 覆盖 test-cases.md 的 R1–R8、U1–U3。
 // 模式对齐：core 集成（actor-name）+ 真实服务 HTTP（dispatch-api）+ UI 静态/沙箱（pending-accept-inline / accept-ui）。
 
+import { functionSource } from './view-action-source.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -13,7 +14,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import * as core from '../lib/core.mjs';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions, scriptBoardReads } from './view-board-actions.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = path.join(PLUGIN_ROOT, 'scripts', 'server.mjs');
@@ -209,12 +210,12 @@ t('R8 CLI：atb rename 子命令登记于 usage 并调用 core.renameItem', () =
 
 t('U1 UI 静态：submitted 卡片与详情页渲染改标题按钮（REQ-20260908-011 起为标题/描述编辑入口）', () => {
   const row = APP_JS.match(/function reqRowEl\(it\) \{[\s\S]*?\n\}/)?.[0] || '';
-  assert.match(row, /\$\{it\.status === 'submitted' \? `[^`]*data-rename-id=/, 'submitted 卡片应有改标题按钮');
+  assert.match(row, /\$\{im\.submitted \? `[^`]*data-rename-id=/, 'submitted 卡片应有改标题按钮');
   const drawerBtn = APP_JS.match(/function drawerActionsButtonHtml\(it\) \{[\s\S]*?\n\}/)?.[0] || '';
   assert.match(drawerBtn, /case 'submitted':[\s\S]*data-act="accepted"[\s\S]*data-rename-id=/, '详情页 submitted 应有改标题按钮');
   // REQ-20260908-011：前端入口升级为标题 + 描述编辑，提交走 /content（editItem 详见 edit-content.test.mjs；
   // REQ-20260911-001 起容器为 #editModalWrap 侧拉面板，editItem 增加 opener 焦点锚点参数）
-  assert.match(APP_JS, /async function editItem\(/, '应存在编辑提交函数');
+  assert.match(functionSource(APP_JS, "items", "editItem"), /async function editItem\(/, '应存在编辑提交函数');
   // 通道归 items action：内容提交字面在 actions/items.mjs（editItemContent）
   const itemsActions = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'actions', 'items.mjs'), 'utf8');
   assert.match(itemsActions, /\/api\/item\/\$\{encodeURIComponent\(id\)\}\/content/, '提交应走 /api/item/:id/content（items action）');
@@ -235,7 +236,7 @@ t('U3 UI 静态：页内异步输入面板（不用同步 window.prompt），非
   assert.ok(!APP_JS.includes('uiEditForm'), '居中编辑弹窗应随 REQ-20260911-001 下线');
   assert.doesNotMatch(APP_JS, /window\.prompt\(/, 'IAB 内禁用同步 prompt');
   const row = APP_JS.match(/function reqRowEl\(it\) \{[\s\S]*?\n\}/)?.[0] || '';
-  const onlySubmitted = row.match(/\$\{it\.status === 'submitted' \? `([^`]*)` : ''\}/g) || [];
+  const onlySubmitted = row.match(/\$\{im\.submitted \? `([^`]*)` : ''\}/g) || [];
   assert.ok(onlySubmitted.some((s) => s.includes('data-rename-id')), '改标题按钮应在 submitted 条件分支内');
 });
 
@@ -273,7 +274,7 @@ function uiSetup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 action（编辑链路走 items 域）
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(source), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -281,8 +282,9 @@ function uiSetup() {
     { id: 'REQ-20990101-001', type: 'requirement', status: 'submitted', title: '旧标题' },
     { id: 'REQ-20990101-002', type: 'requirement', status: 'accepted', title: '已接受' },
   ] };
-  run('toast = () => {}; updateBoardTabs = () => {}; markActiveTab = () => {}; refreshHealth = async () => {}; refreshDrawer = async () => {}; poll = async () => {};');
-  return { sandbox, state, run, requests };
+  run('toast = () => {}; updateBoardTabs = () => {}; markActiveTab = () => {}; refreshHealth = async () => {};  ');
+  const reads = scriptBoardReads(sandbox);
+  return { sandbox, state, run, requests, reads };
 }
 
 t('U1/U3 沙箱：editItem 开侧拉面板、提交 title + description 到专属端点；取消与空值不发请求', async () => {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260909-003 需求文档引用讨论、纪要归档与说明同步 —— 前端静态契约测试（U1）
 // 覆盖：index.html 引入 req-disc.js；app.js 挂载区块并随主轮询刷新；
 // req-disc.js 含操作条/提示词复制兜底/阅读模式源行映射与复制引用/纪要等待·失败·重试/

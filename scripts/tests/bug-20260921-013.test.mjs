@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-013 文档编写界面文件区域语言页签布局 —— TDD 分层测试。
 // B1 渲染结构：语言页签行（role=tablist/tab/aria-selected，默认语言恒为第一页签并标
@@ -287,7 +287,7 @@ t('B4-1 七态 chip 全语言保留在 DOM（含隐藏面板）；门禁条计�
 t('B5-1 语言页签交互：data-doc-lang 点击绑定 → pf.docLang 赋值 + 重渲染；渲染读 pf.docLang 且语言集内校验回落', () => {
   const source = fs.readFileSync(path.join(webDir, 'build.js'), 'utf8');
   assert.match(viewAndActions(source, "build"), /querySelectorAll\('\[data-doc-lang\]'\)/, 'bindView 绑定语言页签点击');
-  assert.match(viewAndActions(source, "build"), /pf\.docLang = [a-zA-Z]/, '点击写入 pf.docLang');
+  assert.match(viewAndActions(source, "build"), /state\.pf\.docLang\s*=\s*[a-zA-Z]/, '点击写入 pf.docLang');
   const pane = [functionSource(source, "build", 'renderDocsPane')][0];
   assert.match(pane, /pf\.docLang/, 'renderDocsPane 读 pf.docLang');
   assert.match(pane, /langs\.includes\(pf\.docLang\)/, '记忆语言不在语言集时回落默认语言');

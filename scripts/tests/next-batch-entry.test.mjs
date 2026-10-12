@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260906-022 批次结束后提供创建下一批入口 —— 前端静态契约测试
 // 覆盖：N1 结束批次入口渲染、N2 未结束不显示、N3 复用创建流程（勾选范围+复制提示词）、
 //       N4 幂等返回旧批不误导、N5 上限缺省与创建面板一致
@@ -24,7 +25,7 @@ t('N1 运行视图入口：本轮结束且待处理 0 时显示完成通知与�
 });
 
 t('N2 未结束批次不显示：入口仅在 batchDone（finished 且 remaining=0）分支内', () => {
-  const cond = js.match(/const batchDone = ([^;]+);/);
+  const cond = functionSource(js, 'app', 'developPanelModel').match(/const batchDone = ([^;]+);/);
   assert.ok(cond, '应定义 batchDone 显隐条件');
   assert.match(cond[1], /b\.status === 'finished'/, '条件须限定批次已结束');
   assert.match(cond[1], /remaining/, '条件须限定无待处理项');
@@ -40,7 +41,7 @@ t('N3 复用创建流程：同一创建函数与接口，缺省不带 ids（候�
   // REQ-20260908-026：收尾入口先校验内嵌执行 Agent 选择（#devNextMode）再复用创建流程
   assert.match(js, /querySelector\('#batchNext'\)[\s\S]{0,320}?createBatchAndCopy/, '按钮应复用 createBatchAndCopy');
   // 窗口 2200：REQ-20260906-025 入队分支使函数变长，契约看行为不看长度
-  const fn = js.match(/async function createBatchAndCopy[\s\S]{0,2200}/);
+  const fn = viewAndActions(js, 'tasks').match(/async function createBatchAndCopy[\s\S]{0,2200}/);
   assert.ok(fn, '应有创建函数');
   // 建轮通道已收归 action（tasks.mjs createBatchFlow）；View 委托并承接复制 / 反馈
   assert.match(fn[0], /createBatchFlow\(\{ state \}, ids\)/, '建轮委托 action');
@@ -53,7 +54,7 @@ t('N3 复用创建流程：同一创建函数与接口，缺省不带 ids（候�
 });
 
 t('N4 并发幂等不误导 + 重复启动如实报错：created=false 如实提示「未新建任务」；重复启动由服务端 400 toast', () => {
-  const fn = js.match(/async function createBatchAndCopy[\s\S]{0,2400}/);
+  const fn = viewAndActions(js, 'tasks').match(/async function createBatchAndCopy[\s\S]{0,2400}/);
   assert.ok(fn, '应有创建函数');
   assert.match(fn[0], /res\.created === false/, '应区分幂等返回（并发窗口）');
   assert.match(fn[0], /未新建任务/, '幂等返回时不得宣称已创建（去批次措辞，REQ-20260913-003）');
@@ -62,7 +63,7 @@ t('N4 并发幂等不误导 + 重复启动如实报错：created=false 如实提
 });
 
 t('N5 创建函数不含上限（REQ-20260908-019）：不再读取/发送 limit，请求体仅 ids 与 developer', () => {
-  const fn = js.match(/async function createBatchAndCopy[\s\S]{0,1600}/);
+  const fn = viewAndActions(js, 'tasks').match(/async function createBatchAndCopy[\s\S]{0,1600}/);
   assert.ok(fn, '应有创建函数');
   assert.ok(!fn[0].includes('limit'), '创建函数不得再读取或发送 limit');
 });

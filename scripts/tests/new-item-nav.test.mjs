@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260908-017：创建完单后直接返回列表即可（修订 REQ-20260906-016 的自动导航）。
 // 加载实际 app.js（参照 accept-ui.test.mjs 的 vm + 模拟 DOM 方式）。
 // 用法：node scripts/tests/new-item-nav.test.mjs
@@ -8,9 +8,10 @@ import { viewAndActions, functionSource } from './view-action-source.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions } from './view-board-actions.mjs';
 
-const source = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+const sourceView = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+const source = viewAndActions(sourceView, ['app']);
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
 
@@ -59,7 +60,7 @@ function setup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(sourceView), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -71,14 +72,20 @@ function setup() {
   sandbox.recordNotice = (message, error) => notices.push({ message, error });
   sandbox.recordOpen = (id) => { opened.push(id); state.drawer.id = id; };
   sandbox.recordRefresh = () => refreshes.push(1);
-  run('toast = recordNotice; updateBoardTabs = () => {}; markActiveTab = () => {}; refreshHealth = async () => {}; renderBoard = () => {}; renderDrawer = () => {}; refreshDrawer = recordRefresh;');
+  run('toast = recordNotice; updateBoardTabs = () => {}; markActiveTab = () => {}; refreshHealth = async () => {}; renderBoard = () => {}; renderDrawer = () => {}; ');
   return { sandbox, document, state, run, requests, notices, opened, refreshes };
 }
 
 // 让 fetch 依次返回可变的看板数据（generatedAt 每轮变化已被轮询签名排除）
 function boardResponder(h) {
   let board = { initialized: true, items: [] };
-  h.sandbox.fetch = async () => ({ ok: true, json: async () => JSON.parse(JSON.stringify(board)) });
+  h.sandbox.fetch = async (url) => {
+    const pathname = new URL(String(url), 'http://board.test').pathname;
+    const itemRead = /^\/api\/item\/[^/]+$/.test(pathname);
+    if (itemRead) h.refreshes.push(String(url));
+    const body = itemRead ? board.items.find(it => it.id === decodeURIComponent(pathname.split('/').at(-1))) : pathname === '/api/board' ? board : { items: [], rows: [] };
+    return { ok: true, json: async () => JSON.parse(JSON.stringify(body)) };
+  };
   return {
     set items(v) { board.items = v; },
     get items() { return board.items; },
@@ -205,7 +212,7 @@ t('N8 静态契约：poll 接线 detectNewItem 仅登记基线不导航；submit
   assert.match(submitBlock, /setView\('status'\)/, '需求/Bug 成功进入需求模块');
   assert.match(submitBlock, /setView\('oncall'\)/, '讨论创建进入讨论模块');
   // switchProject 基线重置已迁移 action（web-actions/project-manage.mjs）；View 侧仅存委托薄函数
-  assert.match(source.slice(source.indexOf("$('#btnInit')")), /state\.knownIds = null/, 'btnInit 初始化后应重置基线');
+  assert.match(functionSource(sourceView, 'app', 'initializeBoard'), /state\.knownIds = null/, 'btnInit 初始化后应重置基线');
 });
 
 let failed = 0;

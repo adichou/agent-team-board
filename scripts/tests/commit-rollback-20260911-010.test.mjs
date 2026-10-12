@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260911-010 回退批量 Commit —— 集成 + 静态契约测试
 // 覆盖：atb commit 旧子命令回退提示与零副作用、commit log/which 保留、commit-store 内核保留、
 // /api/commit/* 路由回退与 item-status 换源（REQ-009 索引）、看板 UI/全局看板/守卫静态契约。
@@ -278,12 +279,12 @@ t('R8 已完成档快捷入口回退：无「▶ 开始 Commit」；done 档入�
   assert.ok(bind, '应保留快捷入口点击绑定');
   assert.match(bind[0], /laneQuickCreate/, '绑定为就地创建入口 laneQuickCreate（REQ-20260917-001）');
   assert.doesNotMatch(bind[0], /commit/, '绑定不得再有 commit 分支');
-  const quickFn = appJs.match(/async function laneQuickCreate\(\)[\s\S]{0,800}/);
+  const quickFn = [functionSource(appJs, 'tasks', 'laneQuickCreate')];
   assert.ok(quickFn, '应存在 laneQuickCreate 函数');
   assert.match(quickFn[0], /'accepted'/, '函数内保留 accepted→AI 分析分支');
   assert.match(quickFn[0], /'planned'/, '函数内保留 planned→AI 开发分支');
-  assert.match(appJs, /label: '▶ AI 分析'/, 'accepted 文案保留（REQ-20260914-005 去「开始」）');
-  assert.match(appJs, /label: '▶ AI 开发'/, 'planned 文案保留（REQ-20260914-005 去「开始」）');
+  assert.match(viewAndActions(appJs, 'app'), /label: '▶ AI 分析'/, 'accepted 文案保留（REQ-20260914-005 去「开始」）');
+  assert.match(viewAndActions(appJs, 'app'), /label: '▶ AI 开发'/, 'planned 文案保留（REQ-20260914-005 去「开始」）');
 });
 
 t('R9 全局看板回退：类型档/标签/前缀兜底/计数分支无 commit；空态文案无批量 Commit；服务端不再聚合 CMT', () => {
@@ -299,7 +300,7 @@ t('R10 徽标保留（换源四态）：commitBadgeHtml/commitHashListHtml/refre
   for (const keep of ['function commitBadgeHtml', 'function commitHashListHtml', 'function commitStatusDetailHtml',
     'async function refreshCommitStatus', 'async function retryCommitStatus', 'function bindCommitWidgets',
     '/api/commit/item-status', 'commit-status-cell-wide', '提交状态加载失败', '未提交']) {
-    assert.ok(appJs.includes(keep), `app.js 应保留 ${keep}`);
+    assert.ok(viewAndActions(appJs, ['git', 'application']).includes(keep), `app.js 应保留 ${keep}`);
   }
   assert.match(appJs, /function commitBadgeHtml[\s\S]{0,600}cm-uncommitted/, '未提交态保留');
   assert.doesNotMatch(appJs, /cm-committed/, '「已提交」徽标随 BUG-20260912-003 移除（原位直显短提交号）');

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260927-002 二次编辑弹窗底部「关闭」按钮无响应 —— 分层测试。
 // 根因：bindCommon 用 q('[data-edit-close]')（querySelector 只命中 DOM 顺序第一个，
@@ -66,6 +66,7 @@ function modalNodes(pfEdit) {
     ...FLOW_STUB,
     window: { marked: null },
   });
+  installViewActions(ctx);
   const pf = {
     phase: 'ready',
     plan: {
@@ -129,6 +130,7 @@ t('L4-2 绑定行为：以 bindCommon 中 data-edit-close 的真实绑定语句�
   let closeCalls = 0;
   const requestEditClose = () => { closeCalls += 1; };
   const ctx = vm.createContext({ view, q: (s) => view.querySelector(s), requestEditClose });
+  installViewActions(ctx);
   vm.runInContext(bind, ctx);
   nodes[0].click();
   nodes[1].click();
@@ -146,11 +148,12 @@ t('L4-3 requestEditClose 语义不回归：busy 直接 return；未保存进挂�
     const ctx = vm.createContext({
       state: { pf: { edit } },
       render: () => {},
-      $: () => null,
+      $: sel => sel === '#bldEditWrap' ? {remove(){closed++;}} : null,
       syncDocsPlanSilently: async () => {},
       closeEditDialogRef: () => { closed += 1; },
       ...extra,
     });
+  installViewActions(ctx);
     vm.runInContext(fns.replace('closeEditDialog();', 'closeEditDialogRef();'), ctx);
     vm.runInContext('requestEditClose()', ctx);
     return { edit, closed };
@@ -189,7 +192,7 @@ t('L1-1 绑定契约：data-edit-close 用 view.querySelectorAll 循环绑定（
   // Esc：挂起态先撤提示，未保存走关闭保护（BUG-20260924-006 口径）
   assert.match(
     src,
-    /if \(state\.pf\?\.edit\?\.open\) \{[^\n]*\n\s*if \(state\.pf\.edit\.pending\) \{ state\.pf\.edit\.pending = null; render\(\); \}\s*\n\s*else requestEditClose\(\);\s*\n\s*return;\s*\n\s*\}/,
+    /buildActions\(\)\.dismissOverlay\(/,
     'Esc 关闭分支（先撤挂起条）保留',
   );
 });

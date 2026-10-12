@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260910-018 讨论逐轮持久化、文档资产展示与跨会话续聊 —— 数据层 / 服务 / CLI / 前端测试
 // 覆盖 test-cases.md 的 R1~R8、H1、C1~C2、U1~U6（宽窄屏双形态与深浅色为人工浏览器实测）。
@@ -478,7 +478,7 @@ t('U1 页签结构：三页签 讨论纪要/交流记录/后续行动；默认�
   assert.match(m[0], /后续行动/);
   assert.doesNotMatch(m[0], /overview|prompt|drafts/, '不再有概况/提示词/成果页签');
   assert.match(viewAndActions(oncallJs, "discussion"), /DISC_DEFAULT_TAB = 'minutes'/, '默认页签为讨论纪要');
-  const dto = fnSrc('discTabOf');
+  const dto = functionSource(oncallJs, 'discussion', 'discTabOf');
   assert.match(dto, /DISC_TABS\.some/, '无效页签回落默认');
 });
 

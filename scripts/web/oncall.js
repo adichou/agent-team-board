@@ -15,7 +15,9 @@ const ATBOncall = (() => {
   let actionInstance;
   function discussionActions() {
     if (!actionInstance) actionInstance = window.ATBActions.discussion.createDiscussionActions({
-      PHASE_HINT,
+      PHASE_HINT, FILTERS, DISC_TABS, DISC_DEFAULT_TAB,
+      readListScroll: () => $('#ocList')?.scrollTop || 0,
+      setDetailOpen: (open) => { $('#ocDetail')?.classList.toggle('has-item', open); $('#discMask')?.classList.toggle('on', open); },
       closeDetail: (...args) => closeDetail(...args),
       detailEditing: (...args) => detailEditing(...args),
       draftKey: (...args) => draftKey(...args),
@@ -64,7 +66,7 @@ const ATBOncall = (() => {
   const DISC_DEFAULT_TAB = 'minutes';
   // 当前页签记忆（无效值回落默认，同 taskPaneOf / drawerTabValid 先例）：跨轮询重渲染保持
   function discTabOf() {
-    return DISC_TABS.some((p) => p.key === state.tab) ? state.tab : DISC_DEFAULT_TAB;
+    return discussionActions().discTabOf(...arguments);
   }
 
   const state = {
@@ -260,33 +262,11 @@ const ATBOncall = (() => {
   /* ---------- 详情（右栏 / 窄屏覆盖） ---------- */
 
   function openItem(id) {
-    if (state.selectedId && state.selectedId !== id) state.listScrollTop = 0; // 换记录不再回旧位置
-    const list = $('#ocList');
-    if (list) state.listScrollTop = list.scrollTop; // 保存滚动位置，返回列表恢复
-    state.selectedId = id;
-    state.detail = null;
-    state.detailSig = '';
-    state.prompt = null;
-    state.tab = DISC_DEFAULT_TAB; // 切换讨论记录：页签回落默认「讨论纪要」
-    // 草稿编辑与创建结果按 讨论编号/草稿id 记录，切换记录不丢失（刷新页面才清空）
-    const detail = $('#ocDetail');
-    detail?.classList.add('has-item');
-    $('#discMask')?.classList.add('on');
-    emitState(); // REQ-20260910-001：详情打开通知 app.js 落盘快照
-    refreshDetail({ loading: true });
+    return discussionActions().openItem(...arguments);
   }
 
   function closeDetail() {
-    state.selectedId = null;
-    state.detail = null;
-    state.detailSig = '';
-    state.prompt = null;
-    state.tab = DISC_DEFAULT_TAB; // 关闭详情重置默认页签（再次进入从讨论纪要开始）
-    $('#ocDetail')?.classList.remove('has-item');
-    $('#discMask')?.classList.remove('on');
-    emitState(); // REQ-20260910-001：详情关闭通知 app.js 落盘快照
-    renderDetail();
-    renderList();
+    return discussionActions().closeDetail(...arguments);
   }
 
   // 兼容 app.js 既有调用（项目切换时关闭讨论详情）
@@ -298,7 +278,7 @@ const ATBOncall = (() => {
 
   // 当前浏览态快照：app.js 落盘时读取（单一写者）；tab 经 discTabOf 校验（无效值回落概况）
   function snapshot() {
-    return { filter: state.filter, selectedId: state.selectedId, tab: discTabOf() };
+    return discussionActions().snapshot(...arguments);
   }
 
   // 状态变化通知：app.js 监听 atb:oncall-state 统一落盘（同 atb:open-req 自定义事件先例，
@@ -311,16 +291,7 @@ const ATBOncall = (() => {
   // 详情经 refreshDetail({restore}) 拉取，讨论在刷新间隙被删时静默 closeDetail（无 toast）。
   // 首次 renderView 会按 state 重建容器（含筛选 chips 选中态与详情 has-item）。
   async function restoreView(snap) {
-    if (!snap || typeof snap !== 'object') return;
-    if (FILTERS.some(([k]) => k === snap.filter)) state.filter = snap.filter;
-    const tab = DISC_TABS.some((p) => p.key === snap.tab) ? snap.tab : DISC_DEFAULT_TAB;
-    if (typeof snap.selectedId === 'string' && snap.selectedId) {
-      state.selectedId = snap.selectedId;
-      state.tab = tab;
-      $('#ocDetail')?.classList.add('has-item');
-      $('#discMask')?.classList.add('on');
-      await refreshDetail({ loading: true, restore: true });
-    }
+    return discussionActions().restoreView(...arguments);
   }
 
   // 详情编辑态保护：有输入聚焦时跳过重渲染，待失焦后应用（防 2s 轮询打断草稿编辑）
@@ -673,24 +644,18 @@ const ATBOncall = (() => {
       const key = draftKey(d.id, el.closest('[data-draft]').dataset.draft);
       const field = el.dataset.field;
       const apply = () => {
-        state.draftEdits[key] = state.draftEdits[key] || {};
-        state.draftEdits[key][field] = el.type === 'checkbox' ? el.checked : el.value;
+        discussionActions().updateDraft(d.id, el.closest('[data-draft]').dataset.draft, { [field]: el.type === 'checkbox' ? el.checked : el.value });
       };
       el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', apply);
       if (el.type !== 'checkbox') {
         el.addEventListener('blur', () => {
           apply();
-          if (state.pendingRefresh) {
-            state.pendingRefresh = false;
-            renderView(); // 编辑期间被跳过的整体重绘（筛选计数/详情）在失焦后补上
-            refreshDetail({ force: true });
-          }
+          discussionActions().finishDraftEditing();
         });
       }
     }
     wrap.querySelector('#ocCreate')?.addEventListener('click', () => {
-      const drafts = (d.candidates || []).filter((x) => !createdIds.has(x.id));
-      doCreate(drafts);
+      discussionActions().createCandidates(createdIds);
     });
     for (const b of wrap.querySelectorAll('[data-retry]')) {
       b.addEventListener('click', () => {

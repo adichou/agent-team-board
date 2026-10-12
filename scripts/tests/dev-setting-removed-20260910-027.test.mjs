@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260910-027 删除所有任务中对开发人员的设置功能 —— 移除后契约测试
 // 覆盖（test-cases.md D1~D8）：
 //   D1 lib：三个 create 不落账 developer；三个 prompt 生成函数任何入参都不含会话命名指令
@@ -172,7 +173,7 @@ t('D4 前端：三启动区无开发人员输入框与初值函数；无 atb.bat
   // 创建请求体不再携带 developer（含终态「启动新一轮」与 refine 单条目重建）
   // REQ-20260911-010：createCommitBatchAndCopy 随批量 Commit 面板回退移除
   for (const fn of ['async function createBatchAndCopy', 'async function createRefineBatchAndCopy']) {
-    const m = source.app.match(new RegExp(fn.replace(/[$]/g, '\\$&') + String.raw`\([\s\S]*?\n\}`));
+    const m = [functionSource(source.app, 'tasks', fn.replace('async function ', ''))];
     assert.ok(m, `应存在 ${fn}`);
     assert.doesNotMatch(m[0], /developer/, `${fn} 请求体不应携带 developer`);
   }
@@ -242,7 +243,7 @@ t('D8 保留项：启动按钮与无候选禁用 title、启动新一轮、排�
   assert.match(source.app, /id="refineNext"/, '完善「启动新一轮」保留');
   // REQ-20260913-003：排队批次过滤与批次号搜索字段已移除；队列/记录搜索其余字段保持
   assert.ok(!source.app.includes('allQueued'), '排队批次过滤应已移除');
-  assert.doesNotMatch(source.app.match(/function globalTaskMatches\(task, projRow, q\)[\s\S]*?\n\}/)[0], /batchId/, '全局搜索不再按批次号过滤');
+  assert.doesNotMatch(functionSource(source.app, 'tasks', 'globalTaskMatches'), /batchId/, '全局搜索不再按批次号过滤');
 });
 
 let failed = 0;

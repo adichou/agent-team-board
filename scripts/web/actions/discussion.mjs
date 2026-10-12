@@ -10,11 +10,13 @@ export const discussionDraftKey = (discId, draftId) => `${discId}/${draftId}`;
 export function createDiscussionActions(components) {
   const {
     PHASE_HINT = DISCUSSION_PHASE_HINT,
-    closeDetail,
+    readListScroll = () => 0, setDetailOpen,
+    FILTERS = [['discussing'], ['archived']],
+    DISC_TABS = [{key:'minutes'},{key:'rounds'},{key:'actions'}], DISC_DEFAULT_TAB = 'minutes',
     detailEditing,
     draftKey = discussionDraftKey,
     emitState,
-    openItem,
+
     renderDetail,
     renderDetailNoticeOnly,
     renderList,
@@ -51,7 +53,7 @@ export function createDiscussionActions(components) {
     const discs = state.board?.discussions || [];
     const ql = (state.q || '').toLowerCase();
     const matched = discs.filter((x) => !ql || `${x.id} ${x.title}`.toLowerCase().includes(ql));
-    return {
+  return {
       q: state.q,
       matched: matched.length,
       visible: matched.filter((x) => x.status === state.filter).length,
@@ -219,7 +221,57 @@ export function createDiscussionActions(components) {
     }
   }
 
-  return {
+  function openItem(id) {
+    if (state.selectedId && state.selectedId !== id) state.listScrollTop = 0; // 换记录不再回旧位置
+    state.listScrollTop = readListScroll(); // 保存滚动位置，返回列表恢复
+    state.selectedId = id;
+    state.detail = null;
+    state.detailSig = '';
+    state.prompt = null;
+    state.tab = DISC_DEFAULT_TAB; // 切换讨论记录：页签回落默认「讨论纪要」
+    // 草稿编辑与创建结果按 讨论编号/草稿id 记录，切换记录不丢失（刷新页面才清空）
+    setDetailOpen(true);
+    emitState(); // REQ-20260910-001：详情打开通知 app.js 落盘快照
+    refreshDetail({ loading: true });
+  }
+
+  function closeDetail() {
+    state.selectedId = null;
+    state.detail = null;
+    state.detailSig = '';
+    state.prompt = null;
+    state.tab = DISC_DEFAULT_TAB; // 关闭详情重置默认页签（再次进入从讨论纪要开始）
+    setDetailOpen(false);
+    emitState(); // REQ-20260910-001：详情关闭通知 app.js 落盘快照
+    renderDetail();
+    renderList();
+  }
+
+  function snapshot() {
+    return { filter: state.filter, selectedId: state.selectedId, tab: discTabOf() };
+  }
+
+  async function restoreView(snap) {
+    if (!snap || typeof snap !== 'object') return;
+    if (FILTERS.some(([k]) => k === snap.filter)) state.filter = snap.filter;
+    const tab = DISC_TABS.some((p) => p.key === snap.tab) ? snap.tab : DISC_DEFAULT_TAB;
+    if (typeof snap.selectedId === 'string' && snap.selectedId) {
+      state.selectedId = snap.selectedId;
+      state.tab = tab;
+      setDetailOpen(true);
+      await refreshDetail({ loading: true, restore: true });
+    }
+  }
+
+  function discTabOf() {
+    return DISC_TABS.some((p) => p.key === state.tab) ? state.tab : DISC_DEFAULT_TAB;
+  }
+
+
+  function updateDraft(discId, draftId, input) { const key=draftKey(discId,draftId);state.draftEdits[key]={...(state.draftEdits[key]||{}),...input}; }
+  function finishDraftEditing() { if(state.pendingRefresh){state.pendingRefresh=false;renderView();return refreshDetail({force:true});} }
+  function createCandidates(createdIds) { if(state.detail)doCreate((state.detail.candidates||[]).filter(x=>!createdIds.has(x.id))); }
+  return { updateDraft, finishDraftEditing, createCandidates, openItem, closeDetail, snapshot, restoreView, discTabOf,
     setQuery,
     apiUrl,
     api,

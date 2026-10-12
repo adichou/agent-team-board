@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260912-003 提交号显示优化 —— 短提交号直显 / 去掉「已提交」徽标 / 双击复制完整 hash
 // 口径（README「待确认」默认）：提交号只显示前 5 位；有记录不再渲染「已提交」徽标与
 // 「N 个提交号」折叠层，原徽标位直显短提交号；双击短号复制完整 40 位 hash（不冒泡开详情）；
@@ -36,7 +37,9 @@ function commitVm(it, commitStatus, opts) {
   const badge = js.match(/function commitBadgeHtml\([^)]*\)[\s\S]*?\n\}/);
   assert.ok(badge, '应存在 commitBadgeHtml');
   const ctx = { state: { commitStatus }, esc: String };
+  ctx.window ||= { addEventListener() {} };
   vm.createContext(ctx);
+  installViewActions(ctx);
   return vm.runInContext(
     `${shortFn[0]}\n${hashList[0]}\n${badge[0]}\ncommitBadgeHtml(${JSON.stringify(it)}, ${JSON.stringify(opts || {})})`,
     ctx
@@ -47,7 +50,9 @@ function hashListVm(hashes) {
   const shortFn = js.match(/function commitShortHash\([^)]*\)[\s\S]*?\n\}/);
   const hashList = js.match(/function commitHashListHtml\([^)]*\)[\s\S]*?\n\}/);
   const ctx = { esc: String };
+  ctx.window ||= { addEventListener() {} };
   vm.createContext(ctx);
+  installViewActions(ctx);
   return vm.runInContext(`${shortFn[0]}\n${hashList[0]}\ncommitHashListHtml(${JSON.stringify(hashes)})`, ctx);
 }
 

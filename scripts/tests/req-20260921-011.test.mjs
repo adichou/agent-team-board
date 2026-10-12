@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260921-011 发布模块的文档预览要支持 Markdown 格式预览 —— 分层测试。
 // L1 renderMd 渲染层（vm 加载真实 vendored marked v12.0.2：GFM 常用元素 / 消毒 /
 //    渲染器抛错回退 / marked 未加载回退）；
@@ -46,6 +47,7 @@ function mdContext({ withMarked = true, breakParser = false } = {}) {
     docFilesOf: (langs) => flow.publishDocFiles(Array.isArray(langs) && langs.length ? langs : ['cn', 'en']),
   };
   const context = vm.createContext(ctx);
+  installViewActions(context);
   vm.runInContext('var window = globalThis;', context);
   if (withMarked) vm.runInContext(MARKED_SRC, context);
   if (breakParser) vm.runInContext('window.marked = { parse: () => { throw new Error("parser boom"); } };', context);

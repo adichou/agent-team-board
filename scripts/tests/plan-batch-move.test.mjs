@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions, scriptBoardReads } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const source = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
@@ -56,7 +56,7 @@ function setup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(source), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -64,8 +64,9 @@ function setup() {
   sandbox.recordNotice = (message, error) => notices.push({ message, error });
   sandbox.recordConfirm = (text) => confirmations.push(text);
   run('uiConfirm = (o) => { recordConfirm(`${o.title}\\n${o.message || ""}`); return true; };');
-  run('toast = recordNotice; poll = async () => {}; refreshDrawer = async () => {}; updateBoardTabs = () => {}; markActiveTab = () => {}; refreshHealth = async () => {};');
-  return { sandbox, document, state, run, requests, confirmations, notices };
+  run('toast = recordNotice;   updateBoardTabs = () => {}; markActiveTab = () => {}; refreshHealth = async () => {};');
+  const reads = scriptBoardReads(sandbox);
+  return { sandbox, document, state, run, requests, confirmations, notices, reads };
 }
 
 const statusPosts = (h) => h.requests.filter((r) => /\/api\/item\/[^/]+\/status/.test(r.url));

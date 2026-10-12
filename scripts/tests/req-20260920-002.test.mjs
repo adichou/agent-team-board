@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260920-002 设置界面的初始化 dev 分支改为切换至 dev 分支 —— 静态契约 + i18n 词典测试。
 // 验收口径：设置页「Git 工作流」主操作由「初始化 dev 分支」改为「切换至 dev 分支」，
 // 确认标题 / 确认按钮 / 执行与成功反馈全部围绕切换表达，不残留「初始化并切换」；
@@ -15,7 +16,8 @@ import '../web/i18n.js';
 
 const testsDir = path.dirname(fileURLToPath(import.meta.url));
 const pluginRoot = path.resolve(testsDir, '..', '..');
-const app = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const appView = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const app = viewAndActions(appView, ['app']);
 const i18nSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'i18n.js'), 'utf8');
 
 const I = globalThis.ATBI18N;
@@ -40,9 +42,9 @@ const fnSrc = (name) => {
   return app.slice(i, app.indexOf('\nfunction ', i + 1) === -1 ? app.length : app.indexOf('\nfunction ', i + 1));
 };
 // 绑定区（确认 → 执行 → 反馈）：从 gwRetry 绑定到启动注释前的稳定切片
-const bindRegion = app.slice(
-  app.indexOf("const gwRetry = view.querySelector('#gwRetry')"),
-  app.indexOf('/* ---------- 启动 ---------- */'),
+const bindRegion = functionSource(appView, 'app', 'switchDevelopmentBranch') + appView.slice(
+  appView.indexOf("const gwRetry = view.querySelector('#gwRetry')"),
+  appView.indexOf('/* ---------- 启动 ---------- */'),
 );
 
 const cases = [];
@@ -58,7 +60,7 @@ t('T1 主按钮：当前不在 dev 时显示「切换至 dev 分支」，不再�
 t('T2 就绪 / 空态：已在 dev 按钮禁用；非 Git 项目禁用切换入口并保留初始化指引', () => {
   const areaFn = fnSrc('gitWorkflowAreaHtml');
   assert.match(areaFn, /id="gwInit" disabled/, '已在 dev 时按钮应为禁用态');
-  assert.match(areaFn, /!d\.isRepo \|\| g\.busy/, '非 Git 项目与忙碌期间均禁用切换入口');
+  assert.match(functionSource(appView, 'app', 'gitWorkflowModel'), /!d\.isRepo \|\| g\.busy/, '非 Git 项目与忙碌期间均禁用切换入口');
   assert.match(areaFn, /项目不是 git 仓库/, '非 Git 项目保留初始化指引');
   assert.match(areaFn, /当前分支：/, '状态行（当前分支 + dev 存在情况）保留');
 });
@@ -67,14 +69,14 @@ t('T3 确认框：切换导向标题 / 确认按钮 / 正文；取消不发请�
   assert.ok(bindRegion.includes(`title: '${TITLE}'`), `确认标题应为「${TITLE}」`);
   assert.ok(bindRegion.includes(`confirmText: '${CONFIRM_TEXT}'`), `确认按钮应为「${CONFIRM_TEXT}」`);
   assert.ok(bindRegion.includes(`message: '${MESSAGE}'`), '确认正文应说明整体工作区切换、dev 按需创建、仅本地不 push');
-  assert.match(bindRegion, /if \(!ok\) return;/, '取消确认不发送切换请求');
+  assert.match(bindRegion, /if \(!await uiConfirm\([\s\S]*?return;/, '取消确认不发送切换请求');
   assert.doesNotMatch(bindRegion, /初始化并切换/, '确认按钮不应残留「初始化并切换」');
 });
 
 t('T4 执行与结果：忙碌提示 + 禁用防重复；成功刷新状态反馈已切换；失败给真实原因可重试', () => {
   assert.ok(bindRegion.includes(BUSY), '执行中应提示「正在切换至 dev 分支…」');
-  assert.match(bindRegion, /state\.git\.busy = true;/, '忙碌标记置位（防重复提交）');
-  assert.match(bindRegion, /gwInit\.disabled = true;/, '执行期间按钮禁用');
+  assert.match(bindRegion, /git\.busy = true;/, '忙碌标记置位（防重复提交）');
+  assert.match(bindRegion, /busy\(true\);/, '执行期间按钮禁用');
   // 切换通道已收归 action（git.mjs switchDevBranch → fetchApi init-dev）
   assert.match(bindRegion, /switchDevBranch\(\{ state \}\)/, '确认后委托 action 切换');
   assert.match(bindRegion, /await refreshGitState\(\);/, '成功后重新获取 Git 状态');

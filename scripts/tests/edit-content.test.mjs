@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260908-011 待接受条目编辑标题 + 描述（一次改完 + 按钮文案消歧）
 // BUG-20260908-022：「修改提示词」功能整体下线——U4/U5 改写为下线契约，新增 C12 报错文案口径
 // BUG-20260909-003：入口可见文案统一「✎ 修改」——U1 断言更新，新增 U6 文案统一契约
@@ -16,7 +16,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import * as core from '../lib/core.mjs';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions } from './view-board-actions.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = path.join(PLUGIN_ROOT, 'scripts', 'server.mjs');
@@ -299,7 +299,7 @@ t('C12 非 submitted 报错文案不再引导「修改提示词」，且仍拒�
 
 t('U1 UI 静态：submitted 卡片与详情页渲染编辑入口（覆盖标题 + 描述），非 submitted 不渲染', () => {
   const row = [functionSource(APP_JS, ["items","board","confirms"], 'reqRowEl')]?.[0] || '';
-  assert.match(row, /\$\{it\.status === 'submitted' \? `[^`]*data-rename-id=/, 'submitted 卡片应有编辑入口');
+  assert.match(row, /\$\{im\.submitted \? `[^`]*data-rename-id=/, 'submitted 卡片应有编辑入口');
   assert.match(row, /✎/, '卡片编辑入口应显示 ✎ 图标（BUG-20260910-007 图标化）');
   const drawerBtn = [functionSource(APP_JS, ["items","board","confirms"], 'drawerActionsButtonHtml')]?.[0] || '';
   assert.match(drawerBtn, /case 'submitted':[\s\S]*data-act="accepted"[\s\S]*data-rename-id=/, '详情页 submitted 应有编辑入口');
@@ -341,7 +341,7 @@ t('U2 UI 静态：REQ-20260911-001 编辑侧拉面板 + editItem 预填与提交
 
 t('U3 UI 静态：Esc 取消且不发请求；点击面板外不关闭；Enter 在标题框提交、在文本域换行', () => {
   const chain = [functionSource(APP_JS, ["items","board","confirms"], 'onGlobalKeydown')]?.[0] || '';
-  assert.match(chain, /editPanelOpen\(\)[\s\S]{0,120}closeEditPanel\(\)/, 'Esc 应取消编辑面板（一次只关一层）');
+  assert.match(chain, /editPanelOpen\(\)[\s\S]{0,120}requestClosePanel\('edit'\)/, 'Esc 应取消编辑面板（一次只关一层）');
   const wiring = APP_JS.slice(APP_JS.indexOf('/* ---------- 事件绑定与启动 ---------- */'));
   assert.doesNotMatch(wiring, /\$\('#editModalWrap'\)\.addEventListener\('click'/, '无遮罩：点击面板外不关闭');
   assert.match(wiring, /\$\('#eTitle'\)\?\.addEventListener\('keydown'[\s\S]{0,200}'Enter'/, '标题框 Enter 应提交');
@@ -410,7 +410,7 @@ function uiSetup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 action（编辑链路走 items 域）
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(source), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';

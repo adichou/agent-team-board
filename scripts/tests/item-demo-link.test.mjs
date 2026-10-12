@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260908-021 集成测试 —— 条目详情里的相对 .html 演示链接在看板内可打开
 // 用法：node scripts/tests/item-demo-link.test.mjs
 // 覆盖 test-cases.md 的 D1–D7（端点行为）与 U1–U4（前端接线契约/行为）。
@@ -246,7 +246,7 @@ t('U1 结构契约：loadDoc 渲染后委托 items action linkupDocDemo 接管 #
   const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
   assert.match(
     viewAndActions(js, ["items","board","confirms"]),
-    /view\.innerHTML = renderMd\(res\.content\);\s*\n\s*window\.ATBDocView\.linkupDocDemo\(\{ state, toast \}, view, state\.drawer\.id\)/,
+    /view\.innerHTML = renderMd\(content\);\s*\n\s*window\.ATBDocView\.linkupDocDemo\(\{ state, toast \}, view, state\.drawer\.id\)/,
     'loadDoc 渲染 markdown 后应委托 items action linkupDocDemo（携带当前条目号）',
   );
 });
@@ -254,9 +254,9 @@ t('U1 结构契约：loadDoc 渲染后委托 items action linkupDocDemo 接管 #
 t('U2 结构契约：仅接管单文件名 .html/.htm，改写到条目演示端点并携带当前 project', () => {
   const fn = [fnSrcDemo('linkupDocDemo')];
   assert.match(fn[0], /a\.href = itemsOf\(components\)\.docDemoUrl\(components, itemId, name\)/, '应改写到 /api/item/<id>/demo/ 并经 apiUrl 携带 project');
-  assert.match(fn[0], /\(html\|htm\)/i, '后缀白名单应含 html 与 htm');
-  assert.match(fn[0], /startsWith\('#'\)/, '锚点链接应跳过');
-  assert.match(fn[0], /\[a-z\]\[a-z0-9\+\.-\]\*:/i, '协议绝对链接（http(s) 等）应跳过');
+  assert.match(functionSource('', 'items', 'docDemoName'), /\(html\|htm\)/i, '后缀白名单应含 html 与 htm');
+  assert.match(functionSource('', 'items', 'docDemoName'), /startsWith\('#'\)/, '锚点链接应跳过');
+  assert.match(functionSource('', 'items', 'docDemoName'), /\[a-z\]\[a-z0-9\+\.-\]\*:/i, '协议绝对链接（http(s) 等）应跳过');
   // ./ 前缀剥离与逐形态取舍由 U4 在 vm 沙箱行为级断言，此处不做脆弱的源码字符匹配。
 });
 

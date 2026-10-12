@@ -1731,7 +1731,24 @@ export function createMarketingActions(components) {
     render();
   }
 
-  return {
+
+  function updateEvidence(index, input) { if (!state.draft || state.saving || !state.draft.evidence[index]) return false; Object.assign(state.draft.evidence[index], input); markDirty(); return true; }
+  function addEvidence() { if (!state.draft || state.saving) return; state.draft.evidence.push({ id:'', type:'unverified', content:'', source:'', collectedAt:todayStr() }); markDirty(); render(); }
+  function removeEvidence(index) { if (!state.draft || state.saving) return; state.draft.evidence.splice(index,1); state.fieldErrors={}; markDirty(); render(); }
+  function updatePricePackage(index, input) { if (!state.priceDraft || state.pricingSaving || !state.priceDraft.packages[index]) return false; Object.assign(state.priceDraft.packages[index], input); state.priceDirty=true; return true; }
+  function addPricePackage() { if (!state.priceDraft || state.pricingSaving) return; state.priceDraft.packages.push(blankPackage()); state.priceDirty=true; render(); }
+  function removePricePackage(index) { if (!state.priceDraft || state.pricingSaving) return; state.priceDraft.packages.splice(index,1); state.priceFieldErrors={}; state.priceDirty=true; render(); }
+  function updateAiPanel(input) { const p=state.aiPanel; if(!p||p.busy)return; const changedType=Object.hasOwn(input,'type'); Object.assign(p,input); if(changedType)p.created=null; p.inputs=null;p.inputsPhase='loading';if(changedType)render();return aiLoadInputs(); }
+  function updateAiEdit(input) { if(state.aiEdit&&!state.aiEdit.busy)Object.assign(state.aiEdit,input); }
+  function updateDrawerDraft(input) { if(!state.drawer||state.drawer.saving)return;Object.assign(state.drawer.draft,input);drawerMarkDirty(); }
+  function discardDrawerDraft() { const d=state.drawer;if(!d||d.saving)return;const live=boardActivity(d.id);if(live)state.drawer=buildDrawerDraft(live);render(); }
+  function advanceDrawer() { const live=state.drawer?boardActivity(state.drawer.id):null;const to=live?({draft:'pending',pending:'published',published:'observing',observing:'reviewed'})[live.status]:null;if(to)return drawerTransition(to); }
+  function updateModal(input) { if(state.modal&&!state.modal.saving)Object.assign(state.modal,input); }
+  function updateImportColumn(index, value) { if(!state.modal||state.modal.saving)return;state.modal.colFields={...(state.modal.colFields||{}),[index]:value}; }
+  function updateImportChoice(rowNo, input) { if(!state.modal||state.modal.saving)return;state.modal.choices={...state.modal.choices,[rowNo]:{...(state.modal.choices[rowNo]||{action:''}),...input}}; }
+  function openModal(kind) { if(kind==='experiment'&&!(state.board?.channels||[]).length){showToast('请先新建渠道（实验依附渠道运行）');return;} const creators={channel:blankChannelModal,experiment:blankExperimentModal,activity:blankActivityModal,observation:blankObservationModal,import:blankImportModal,review:blankReviewModal,metric:blankMetricModal}; if(creators[kind]){state.modal=creators[kind]();render();} }
+
+  return { updateEvidence, addEvidence, removeEvidence, updatePricePackage, addPricePackage, removePricePackage, updateAiPanel, updateAiEdit, updateDrawerDraft, discardDrawerDraft, advanceDrawer, updateModal, updateImportColumn, updateImportChoice, openModal,
     updatePositioning,
     updatePriceDraft,
     snapshot,

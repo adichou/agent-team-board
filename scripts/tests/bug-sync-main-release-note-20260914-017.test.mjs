@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260914-017 分支同步界面缺少「main 必须经过发布流程推送」的规则说明——
 // 推送范围排除 main（BUG-20260914-011 落定）只存在于悬停提示与设计文档，界面无常驻说明。

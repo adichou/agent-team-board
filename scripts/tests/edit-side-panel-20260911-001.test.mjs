@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260911-001 待接受条目「✎ 修改」居中弹窗迁右侧侧拉面板（对齐「＋ 新建」）
 // 用法：node scripts/tests/edit-side-panel-20260911-001.test.mjs
 // 覆盖 test-cases.md 的 E1–E12（E12 的既有迁移断言含 edit-content / rename-reject 契约改写与沙箱隐藏桩）。
@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions } from './view-board-actions.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const APP_JS = fs.readFileSync(path.join(PLUGIN_ROOT, 'scripts', 'web', 'app.js'), 'utf8');
@@ -81,12 +81,12 @@ t('E4 静态：Esc 链编辑层在抽屉之前（一次只关一层），保存�
   const chain = fnBody(APP_JS, 'onGlobalKeydown');
   assert.ok(chain, '应存在具名 onGlobalKeydown');
   const esc = chain.slice(chain.indexOf("e.key === 'Escape'"));
-  const iEdit = esc.indexOf('closeEditPanel');
+  const iEdit = esc.indexOf("requestClosePanel('edit')");
   const iDrawer = esc.indexOf('closeDrawer');
   assert.ok(iEdit !== -1 && iDrawer !== -1, 'Escape 链应包含编辑面板与抽屉关闭');
   assert.ok(iEdit < iDrawer, '编辑面板应先于详情抽屉关闭（详情保留）');
   const editBlock = esc.slice(0, iDrawer);
-  assert.match(editBlock, /editSide\.busy/, '保存中 Esc 应被拦截（不关闭编辑层也不关其他层）');
+  assert.match(functionSource(APP_JS, 'app', 'requestClosePanel'), /editSide\.busy/, '保存中 Esc 应被拦截（不关闭编辑层也不关其他层）');
   const any = fnBody(APP_JS, 'anyModalOpen');
   assert.match(any, /#editModalWrap/, 'anyModalOpen 应覆盖编辑面板（单键快捷键让位）');
 });
@@ -94,8 +94,8 @@ t('E4 静态：Esc 链编辑层在抽屉之前（一次只关一层），保存�
 t('E11 静态：编辑面板无遮罩点击关闭（点击面板外不关闭），仅 ✕ / 取消 / Esc', () => {
   const wiring = APP_JS.slice(APP_JS.indexOf('/* ---------- 事件绑定与启动 ---------- */'));
   assert.doesNotMatch(wiring, /\$\('#editModalWrap'\)\.addEventListener\('click'/, '编辑面板不得挂点击外部关闭');
-  assert.match(wiring, /\$\('#editClose'\)\?\.addEventListener\('click'[^;]*closeEditPanel/, '✕ 关闭应接线');
-  assert.match(wiring, /\$\('#editCancel'\)\?\.addEventListener\('click'[^;]*closeEditPanel/, '取消关闭应接线');
+  assert.match(wiring, /\$\('#editClose'\)\?\.addEventListener\('click'[^;]*requestClosePanel\('edit'\)/, '✕ 关闭应接线');
+  assert.match(wiring, /\$\('#editCancel'\)\?\.addEventListener\('click'[^;]*requestClosePanel\('edit'\)/, '取消关闭应接线');
   assert.match(wiring, /\$\('#editForm'\)\?\.addEventListener\('submit'/, '表单 submit 应接线');
   assert.match(wiring, /\$\('#eTitle'\)\?\.addEventListener\('keydown'[^;]*'Enter'/, '标题 Enter 应发起保存');
   assert.doesNotMatch(wiring, /\$\('#eDesc'\)\?\.addEventListener\('keydown'/, '描述文本域不接管 Enter（保持换行）');
@@ -155,6 +155,8 @@ function uiSetup() {
     fetch: async (url, opts) => {
       requests.push({ url: String(url), opts });
       const u = String(url);
+      if (!opts?.method && /\/api\/board\?/.test(u)) { sandbox.__polled = (sandbox.__polled || 0) + 1; return { ok:true, json:async()=>sandbox.boardReply }; }
+      if (!opts?.method && /\/api\/item\/[^/?]+\?/.test(u)) { sandbox.__drawerRefreshed = (sandbox.__drawerRefreshed || 0) + 1; return { ok:true, json:async()=>({ id:'REQ-20990101-001', docs:[], title:'新标题' }) }; }
       const json = u.includes('REQ-20990101-001') && u.includes('/doc/README.md') ? { content: README_DOC }
         : u.includes('BUG-20990101-002') && u.includes('/doc/README.md') ? { content: BUG_DOC }
         : {};
@@ -163,7 +165,7 @@ function uiSetup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 action（编辑链路走 items 域）
-  vm.runInContext(APP_JS.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(APP_JS), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -172,11 +174,13 @@ function uiSetup() {
     { id: 'REQ-20990101-002', type: 'requirement', status: 'accepted', title: '已接受' },
     { id: 'BUG-20990101-002', type: 'bug', status: 'submitted', title: '旧缺陷' },
   ] };
+  sandbox.boardReply = state.board;
+  state.boardJson = JSON.stringify(state.board);
   // Esc 链读取显隐的常驻面板初始隐藏桩（对齐 index.html 初始态）
   run("for (const s of ['#modalWrap', '#projModalWrap', '#shortcutHelpWrap', '#shotPreview', '#editModalWrap']) document.querySelector(s).classList.add('hidden')");
   run('toast = (m, e) => { globalThis.__toasts = (globalThis.__toasts || []).concat(String(m)); globalThis.__toastErr = !!e; };'
     + 'updateBoardTabs = () => {}; markActiveTab = () => {}; refreshHealth = async () => {};'
-    + 'refreshDrawer = async () => { globalThis.__drawerRefreshed = (globalThis.__drawerRefreshed || 0) + 1; };'
+    + 'renderDrawer = () => {};' // 详情刷新经真实 action 和 GET 计数，不替换业务方法
     + 'poll = async () => { globalThis.__polled = (globalThis.__polled || 0) + 1; };'
     + 'closeDrawer = () => { globalThis.__drawerClosed = (globalThis.__drawerClosed || 0) + 1; };');
   return { sandbox, document, state, run, requests };

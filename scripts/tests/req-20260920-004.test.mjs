@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260920-004 命令模块（atb 命令界面按钮下发）—— 注册表 / 服务端 / 前端契约 / i18n 测试 C1~C4。
 // C1：注册表与 atb.mjs 命令面双向一致（无虚构无遗漏）、排除三组恒不出现、高危/禁用清单、白名单校验。
 // C2：服务端全链路（清单 / 白名单拒绝 / 真实执行成功与失败 / 同项目在途互斥 / run-status / 静态资源）。

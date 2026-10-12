@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260907-008 讨论视图精简契约已由 REQ-20260909-004 开放式讨论重构更新。
 // 本文件保留并更新为：视图无头部说明区与派单工具条（死规则不复活）、仅「讨论中 / 已归档」

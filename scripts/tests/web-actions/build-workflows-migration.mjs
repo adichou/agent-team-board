@@ -3,39 +3,36 @@ import { actionFixture, reply, deferred, plain } from '../lib/action-fixture.mjs
 import { migratedCase, runMigratedCases } from '../lib/migrated-cases.mjs';
 
 const OLD = 'build-ui.test.mjs';
-const H1 = 'a'.repeat(40), H2 = 'b'.repeat(40);
-const version = { id: 'BLD-A', name: 'v1.0', version: '1.0.0', status: 'draft', items: [{ itemId: 'REQ-OWN', commits: [H1] }] };
+const H1 = '01'.repeat(20), H2 = '02'.repeat(20);
+const version = { id: 'BLD-20261008-001', name: 'v1.0', version: '1.0.0', status: 'draft', items: [{ itemId: 'REQ-20261008-001', commits: [H1] }] };
 async function fixture(extra = {}, components = {}) {
-  let versions = [structuredClone(version), { ...structuredClone(version), id: 'BLD-B', items: [] }], failLog = false, deleteFailure = false, createGate = null;
-  const candidates = [{ itemId: 'REQ-OWN', status: 'done', commits: [H1] }, { itemId: 'REQ-DONE', status: 'done', commits: [H1, H2] },
-    { itemId: 'REQ-EMPTY', status: 'done', commits: [] }, { itemId: 'REQ-DEV', status: 'in-progress', commits: [H2] }];
-  const state = { project: '/p/a', data: { initialized: true, isRepo: true, currentBranch: 'dev', versions }, selVerId: 'BLD-A', step: 'plan',
-    logBranch: 'dev', logPage: 1, logPageSize: 50, logSearchMode: 'highlight', logQuery: '', logPhase: 'idle', ...extra };
-  const f = await actionFixture({ domain: 'build', state, components, routes: {
-    'GET /api/build/candidates': reply({ items: candidates, totalDone: 3 }),
-    'GET /api/build/state': () => reply({ initialized: true, isRepo: true, currentBranch: 'dev', versions }),
-    'POST /api/build/version': async (request) => {
-      if (createGate) await createGate.promise;
-      versions = [{ id: 'BLD-NEW', status: 'draft', ...request.body }, ...versions];
-      return reply({ id: 'BLD-NEW' }, 201);
-    },
-    'POST /api/build/version/items': reply({ ok: true }),
-    'POST /api/build/version/delete': (request) => {
-      if (deleteFailure) return reply({ error: '版本合并中' }, 409);
-      versions = versions.filter((v) => v.id !== request.body.id);
-      return reply({ ok: true });
-    },
-    'POST /api/build/version/merge': reply({ version: { status: 'merged' } }),
-    'GET /api/build/branch-log': (request) => {
-      if (failLog) return reply({ error: 'boom' }, 500);
-      const offset = Number(request.query.offset), limit = Number(request.query.limit);
-      return reply({ branch: request.query.branch, total: 137, limit, offset,
-        commits: Array.from({ length: Math.min(limit, 137 - offset) }, (_, index) => ({ hash: String(offset + index + 1), subject: '日志' })),
-        matched: request.query.q ? 69 : undefined });
-    },
-  } });
-  return Object.assign(f, { failLog: (value) => { failLog = value; }, failDelete: (value) => { deleteFailure = value; },
-    setVersions: (next) => { versions = next; }, gateCreate: () => { createGate = deferred(); return createGate; } });
+    const versions = [structuredClone(version), { ...structuredClone(version), id: 'BLD-20261008-002', items: [] }];
+    const state = { project: '/p/a', data: { initialized: true, isRepo: true, currentBranch: 'main', versions }, selVerId: 'BLD-20261008-001', step: 'plan',
+        logBranch: 'dev', logPage: 1, logPageSize: 50, logSearchMode: 'highlight', logQuery: '', logPhase: 'idle', ...extra };
+    const f = await actionFixture({ domain: 'build', state, components, seed(fs, root) {
+            const data = root + '/agent-team-board';
+            for (let n = 1; n <= 4; n++) {
+                const id = `REQ-20261008-00${n}`, dir = data + '/data/requirements/' + id;
+                fs.mkdirSync(dir, { recursive: true });
+                fs.writeFileSync(dir + '/README.md', '# 候选');
+                fs.writeFileSync(data + '/runtime/status/' + id + '.json', JSON.stringify({ id, title: '候选' + n, type: 'requirement', status: n === 4 ? 'in-progress' : 'done', updatedAt: `2026-10-08T04:00:0${n}Z`, history: [] }));
+            }
+            for (const v of state.data.versions) {
+                const dir = data + '/runtime/builds/versions/' + v.id;
+                fs.mkdirSync(dir, { recursive: true });
+                fs.writeFileSync(dir + '/version.json', JSON.stringify({ merge: {}, ...v }));
+            }
+        }, setup(env) { for (let n = 0; n < 137; n++)
+            env.git.run(['commit', '--only', '-m', n < 2 ? 'feat: alice 候选提交 REQ-20261008-002' : 'chore: alice 日志 ' + n, '--', '.gitignore']); env.git.run(['branch', 'dev', env.git.log()[0].hash]); env.git.run(['switch', 'dev']); } });
+    return Object.assign(f, { failLog: value => { if (value)
+            f.routes['GET /api/build/branch-log'] = { status: 500, body: { error: 'boom' } };
+        else
+            delete f.routes['GET /api/build/branch-log']; },
+        failDelete: value => { if (value)
+            f.routes['POST /api/build/version/delete'] = { status: 409, body: { error: '版本合并中' } };
+        else
+            delete f.routes['POST /api/build/version/delete']; },
+        gateCreate: () => { const gate = deferred(); f.routes['POST /api/build/version'] = { phase: 'response', wait: gate.promise }; return gate; } });
 }
 const cases = [], add = (sources, name, run) => cases.push(migratedCase(sources, name, run));
 
@@ -43,14 +40,14 @@ add([`${OLD}#N7b`, 'bug-build-candidate-occupied-20260914-004.test.mjs#F1', 'bug
   const f = await fixture();
   try {
     await f.action.openCreatePanel();
-    assert.deepEqual(plain(f.state.createPanel.candidates).map((item) => item.itemId), ['REQ-DONE', 'REQ-EMPTY']);
+    assert.deepEqual(plain(f.state.createPanel.candidates).map((item) => item.itemId), ['REQ-20261008-002', 'REQ-20261008-003']);
     assert.equal(f.state.createPanel.totalDone, 3);
     f.action.pickAll('createPanel', true);
     assert.equal(f.state.createPanel.picked.size, 2);
-    assert.ok(f.state.createPanel.picked.has('REQ-EMPTY'), '空提交的 done 条目仍可选择');
+    assert.ok(f.state.createPanel.picked.has('REQ-20261008-003'), '空提交的 done 条目仍可选择');
     f.action.pickAll('createPanel', false);
     assert.equal(f.state.createPanel.picked.size, 0);
-    f.action.pickItem('createPanel', 'REQ-DONE', true);
+    f.action.pickItem('createPanel', 'REQ-20261008-002', true);
     assert.equal(f.state.createPanel.picked.size, 1);
   } finally { await f.dispose(); }
 });
@@ -59,12 +56,12 @@ add(['bug-build-candidate-occupied-20260914-004.test.mjs#F2'], 'addCandidatesExc
   const f = await fixture();
   try {
     await f.action.openAddPanel();
-    assert.equal(f.state.addPanel.verId, 'BLD-A');
-    assert.deepEqual(plain(f.state.addPanel.candidates).map((item) => item.itemId), ['REQ-DONE', 'REQ-EMPTY']);
+    assert.equal(f.state.addPanel.verId, 'BLD-20261008-001');
+    assert.deepEqual(plain(f.state.addPanel.candidates).map((item) => item.itemId), ['REQ-20261008-002', 'REQ-20261008-003']);
     f.action.pickAll('addPanel', true);
     await f.action.submitAdd();
     const request = f.requests.find((r) => r.path === '/api/build/version/items');
-    assert.deepEqual(request.body, { id: 'BLD-A', action: 'add', items: [{ itemId: 'REQ-DONE', commits: [H1, H2] }, { itemId: 'REQ-EMPTY', commits: [] }] });
+    assert.deepEqual(request.body, { id: 'BLD-20261008-001', action: 'add', items: [{ itemId: 'REQ-20261008-002', commits: [H1, H2] }, { itemId: 'REQ-20261008-003', commits: [] }] });
   } finally { await f.dispose(); }
 });
 
@@ -77,9 +74,9 @@ add(['req-20260927-002.test.mjs#F1', `${OLD}#N7b`], 'creationAssociatesWholeComm
     const request = f.requests.find((r) => r.path === '/api/build/version');
     assert.equal(request.body.name, '新版本');
     assert.equal(request.body.version, '1.1.0');
-    assert.deepEqual(request.body.items, [{ itemId: 'REQ-DONE', commits: [H1, H2] }, { itemId: 'REQ-EMPTY', commits: [] }]);
+    assert.deepEqual(request.body.items, [{ itemId: 'REQ-20261008-002', commits: [H1, H2] }, { itemId: 'REQ-20261008-003', commits: [] }]);
     assert.equal(f.state.createPanel, null);
-    assert.equal(f.state.selVerId, 'BLD-NEW');
+    assert.equal(f.state.selVerId, request.response.json.version.id);
   } finally { await f.dispose(); }
 });
 
@@ -96,13 +93,13 @@ add(`${OLD}#N7b`, 'emptySelectionDoesNotCreate', async () => {
 add('build-ui.test.mjs#N9c', 'deleteVersionRefreshesSelectionAndEmptyState', async () => {
   const f = await fixture();
   try {
-    f.action.openDeleteConfirm('BLD-A');
+    f.action.openDeleteConfirm('BLD-20261008-001');
     await f.action.doDelete();
-    assert.deepEqual(f.requests.find((r) => r.path.endsWith('/delete')).body, { id: 'BLD-A' });
-    assert.equal(f.state.selVerId, 'BLD-B');
+    assert.deepEqual(f.requests.find((r) => r.path.endsWith('/delete')).body, { id: 'BLD-20261008-001' });
+    assert.equal(f.state.selVerId, 'BLD-20261008-002');
     assert.equal(f.state.data.versions.length, 1);
     assert.equal(f.state.deleteBusy, false);
-    f.action.openDeleteConfirm('BLD-B'); await f.action.doDelete();
+    f.action.openDeleteConfirm('BLD-20261008-002'); await f.action.doDelete();
     assert.equal(f.state.selVerId, null);
     assert.equal(f.state.data.versions.length, 0);
   } finally { await f.dispose(); }
@@ -111,11 +108,11 @@ add('build-ui.test.mjs#N9c', 'deleteVersionRefreshesSelectionAndEmptyState', asy
 add('build-ui.test.mjs#N9c', 'failedDeletionKeepsVersionAndAllowsRetry', async () => {
   const f = await fixture();
   try {
-    f.failDelete(true); f.action.openDeleteConfirm('BLD-A'); await f.action.doDelete();
+    f.failDelete(true); f.action.openDeleteConfirm('BLD-20261008-001'); await f.action.doDelete();
     assert.equal(f.state.data.versions.length, 2);
     assert.equal(f.state.deleteBusy, false);
     assert.ok(f.events.some((e) => e.name === 'toast' && e.args[0] === '✕ 删除失败：版本合并中' && e.args[1] === true));
-    f.failDelete(false); f.action.openDeleteConfirm('BLD-A'); await f.action.doDelete();
+    f.failDelete(false); f.action.openDeleteConfirm('BLD-20261008-001'); await f.action.doDelete();
     assert.equal(f.state.data.versions.length, 1);
   } finally { await f.dispose(); }
 });
@@ -123,11 +120,11 @@ add('build-ui.test.mjs#N9c', 'failedDeletionKeepsVersionAndAllowsRetry', async (
 add('bug-build-merge-click-feedback-20260920-006.test.mjs#M5', 'mergeFeedbackAndDuplicateGuard', async () => {
   const f = await fixture();
   try {
-    f.action.openMergeConfirm('BLD-A');
+    f.action.openMergeConfirm('BLD-20261008-001');
     await f.action.doMerge();
-    assert.deepEqual(f.requests.find((r) => r.path.endsWith('/merge')).body, { id: 'BLD-A' });
+    assert.deepEqual(f.requests.find((r) => r.path.endsWith('/merge')).body, { id: 'BLD-20261008-001' });
     assert.equal(f.state.mergeBusy, false);
-    assert.ok(f.events.some((e) => e.name === 'toast' && e.args[0] === '✓ 已合并入 main（BLD-A）'));
+    assert.ok(f.events.some((e) => e.name === 'toast' && e.args[0] === '✓ 已合并入 main（BLD-20261008-001）'),JSON.stringify(f.requests.find(r=>r.path.endsWith('/merge')).response));
     f.state.mergeBusy = true; // 外部组件公布其他合并正在占用，不替换被测方法。
     await f.action.doMerge();
     assert.equal(f.requests.filter((r) => r.path.endsWith('/merge')).length, 1);
@@ -139,7 +136,7 @@ add('bug-20260929-001.test.mjs', 'publishedVersionRejectsWrites', async () => {
   const locked = { ...structuredClone(version), release: { published: true } };
   const f = await fixture({ data: { versions: [locked] } });
   try {
-    f.action.openPlanEdit(); f.action.openAddPanel(); f.action.openAnswerModal('BLD-A');
+    f.action.openPlanEdit(); f.action.openAddPanel(); f.action.openAnswerModal('BLD-20261008-001');
     assert.equal(f.state.planEdit, undefined);
     assert.equal(f.state.addPanel, undefined);
     assert.equal(f.state.answer, undefined);
@@ -205,7 +202,7 @@ add('new:build-create-single-flight', 'creationIsSingleFlight', async () => {
   let gate, first, second;
   try {
     await f.action.openCreatePanel();
-    f.action.pickItem('createPanel', 'REQ-DONE', true);
+    f.action.pickItem('createPanel', 'REQ-20261008-002', true);
     gate = f.gateCreate();
     first = f.action.submitCreate({ name: '只创建一次', version: '1.1.0' });
     second = f.action.submitCreate({ name: '不应覆盖', version: '2.0.0' });

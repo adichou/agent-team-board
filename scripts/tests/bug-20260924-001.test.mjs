@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260924-001 一键迁移失败（目标目录已存在即报错）测试
 // 用法：node scripts/tests/bug-20260924-001.test.mjs
 // 覆盖（见条目 README.md 复现步骤 / 期望行为 / 验收说明）：
@@ -198,14 +200,14 @@ t('B6 CLI atb migrate 与服务 /api/migrate 等价（空目标目录成功 / �
 t('B7 UI 文案：冲突失败不附带「可重试」提示，i18n 中英文同步', () => {
   const appJs = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
   // 冲突分支：真实冲突提示需人工核对，不再渲染「可重试；迁移幂等」
-  const conflictBranch = /迁移冲突/.test(appJs);
+  const conflictBranch = /迁移冲突/.test(viewAndActions(appJs, 'app'));
   assert.ok(conflictBranch, 'app.js 迁移失败分支应区分冲突错误');
   const I = globalThis.ATBI18N;
   assert.ok(I, 'i18n.js 应在 globalThis.ATBI18N 暴露接口');
   const { EN_DYNAMIC } = I._dict;
   const conflictKey = '失败：◇（真实冲突：需人工核对处理，直接重试不会自动解决）';
   assert.ok(conflictKey in EN_DYNAMIC, `EN_DYNAMIC 应含冲突失败词条：${conflictKey}`);
-  assert.ok(appJs.includes('（真实冲突：需人工核对处理，直接重试不会自动解决）'), 'app.js 冲突分支应使用该文案');
+  assert.ok(viewAndActions(appJs, 'app').includes('（真实冲突：需人工核对处理，直接重试不会自动解决）'), 'app.js 冲突分支应使用该文案');
   // 既有「可重试」词条保留给非冲突失败（临时故障等）
   assert.ok('失败：◇（可重试；迁移幂等，已完成部分不会重复执行）' in EN_DYNAMIC, '非冲突失败的既有词条应保留');
   // 英文翻译可用（动态模板命中；插值 e.message 为后端产出内容，沿用既有「用户数据不误翻」口径不译）

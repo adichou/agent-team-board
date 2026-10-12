@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, loadViewFunctions } from './view-board-actions.mjs';
 import vm from 'node:vm';
 import * as core from '../lib/core.mjs';
 import * as batch from '../lib/batch.mjs';
@@ -269,10 +269,7 @@ function runRenderFragment(detail) {
   const end = appSource.indexOf('function bindConfirmFormActions(');
   assert.ok(start > 0 && end > start, 'app.js 应包含 renderConfirmForm 片段');
   // BUG-20260915-004：renderConfirmForm 引用归类结论条助手（同文件先定义），一并载入真实片段
-  const clsStart = appSource.indexOf('function classifySuspendReason(');
-  const clsEnd = appSource.indexOf('function confirmCardHtml(');
-  if (clsStart > 0 && clsEnd > clsStart) vm.runInContext(appSource.slice(clsStart, clsEnd), context);
-  vm.runInContext(appSource.slice(start, end), context);
+  loadViewFunctions(context, ['confirmClassifyBarHtml', 'confirmReasonLayeredHtml', 'confirmTaskHtml', 'renderConfirmForm', 'updateConfirmScopeSummary']);
   vm.runInContext(`renderConfirmForm(${JSON.stringify(detail)})`, context);
   return { html: nodes.get('#confirmForm').innerHTML, nodes };
 }

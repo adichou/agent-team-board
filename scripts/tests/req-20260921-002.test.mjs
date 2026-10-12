@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260921-002 分支浏览提交树可视化（@gitgraph/js vendor 渲染）+ 双模式搜索
 // —— B 组：build-git 真实临时仓库（tags 附着 / filter 祖先闭包 / highlight 匹配清单 / 分支名与

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260910-007 列表行操作按钮图标化并与单号同行 —— 静态契约测试
 // 用法：node scripts/tests/bug-row-acts-icon-20260910-007.test.mjs
 // 覆盖 README「期望行为 / 验收说明」中可静态断言部分（B1–B8）；宽/中/窄容器实测、
@@ -130,7 +131,7 @@ t('B6 回归：接受/修改/删除仍仅 submitted 渲染；顺序 复制 → �
   for (const kw of ['data-accept-id', 'data-rename-id', 'data-delete-id']) {
     const at = tpl.indexOf(kw);
     assert.ok(at >= 0, `操作区应含 ${kw} 按钮`);
-    const cond = tpl.slice(0, at).match(/it\.status === 'submitted' \?/g) || [];
+    const cond = tpl.slice(0, at).match(/im\.submitted \?/g) || [];
     assert.ok(cond.length > 0, `${kw} 应以 submitted 为渲染条件`);
   }
   assert.doesNotMatch(tpl, /'submitted' \?[\s\S]{0,80}data-copy-id/, '复制图标不得被 submitted 条件包裹');

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260910-009 搜索模块优化 —— 零依赖（node:assert）静态契约测试，
 // 断言 index.html / app.js / oncall.js / style.css 与条目 ui-demo.html（参照 global-search-ui.test.mjs 风格）。
 // 用法：node scripts/tests/search-module-20260910-009.test.mjs
@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const webRoot = path.join(root, 'scripts', 'web');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
-const js = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const jsView = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const js = viewAndActions(jsView, ['app']);
 const oncall = fs.readFileSync(path.join(webRoot, 'oncall.js'), 'utf8');
 const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
 const flat = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
@@ -31,12 +32,7 @@ const t = (name, fn) => {
 };
 
 // 取函数体（从 `function name(` 起到下一个顶层 `\n}` 止）
-const fnBody = (src, name) => {
-  src = viewAndActions(src, ['board', 'items', 'confirms', 'discussion', 'build']);
-  const m = src.match(new RegExp(`(?:async )?function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\}`));
-  assert.ok(m, `未找到函数 ${name}`);
-  return m[1];
-};
+const fnBody = (src, name) => functionSource(src, ['board', 'items', 'confirms', 'discussion', 'build'], name);
 
 t('S1 搜索组含常显范围标签 #searchScope；SEARCH_SCOPE 五模块与 SEARCH_PLACEHOLDER 同键；设置模块隐藏整组', () => {
   const pageHead = html.match(/<section id="pageHead" class="page-head">([\s\S]*?)<\/section>/);
@@ -79,8 +75,8 @@ t('S3 Enter 立即搜索（清防抖定时器）；Esc 清空且 stopPropagation
   const bind = fnBody(js, 'bindSearchOnce');
   const enter = bind.match(/e\.key === 'Enter'[\s\S]*?\n\s*\}/);
   assert.ok(enter, '输入框 keydown 需处理 Enter');
-  assert.match(enter[0], /clearTimeout/, 'Enter 需清掉防抖定时器');
-  assert.match(enter[0], /runSearch\(\)/, 'Enter 立即 runSearch');
+  assert.match(fnBody(js, 'scheduleSearch'), /clearTimeout/, 'Enter 需清掉防抖定时器');
+  assert.match(fnBody(js, 'scheduleSearch'), /runSearch\(\)/, 'Enter 立即 runSearch');
   const escape = bind.match(/e\.key === 'Escape'[\s\S]*?\n\s*\}/);
   assert.ok(escape, '输入框 keydown 需处理 Escape');
   assert.match(escape[0], /stopPropagation/, 'Esc 不冒泡到全局');
@@ -118,7 +114,8 @@ t('S5 需求结果分「条目」「文档」两组；文件 / 需求跨模块�
   assert.match(files, /hit-file/, '文件命中渲染为路径 chip');
   const feed = fnBody(js, 'renderSearchFeedback');
   assert.match(feed, /openDrawer\(/, '条目行点击打开详情');
-  assert.match(feed, /loadDoc\(/, '文档行点击定位文档');
+  assert.match(feed, /openDocumentHit\(/, '文档行点击委托 action 定位文档');
+  assert.match(functionSource(jsView, ['app'], 'openDocumentHit', 'createAppActions'), /await openDrawer\(id\);\s*(?:return )?loadDoc\(name, true\)/, '定位文档必须等待详情打开');
   assert.match(feed, /openFile\(/, '文件行点击打开预览');
   const goto = feed.match(/data-goto-view\][\s\S]*?setView\(([^)]*)\)/);
   assert.ok(goto, '跨模块入口点击需调用 setView');
@@ -144,7 +141,7 @@ t('S6 状态机：error / resQ；失败持久显示 + 重试；加载 / 旧结�
 });
 
 t('S7 列表头提示区分总命中与当前档可见数；零可见说明筛选影响', () => {
-  const board = fnBody(js, 'renderBoard');
+  const board = fnBody(js, 'renderBoard') + fnBody(js, 'boardCountHint');
   assert.match(board, /搜索命中条目/, '列表头需以「搜索命中条目 N 项」表述总命中');
   assert.match(board, /当前档可见/, '需与当前状态档可见数分开说明');
   assert.match(board, /切换状态筛选|切换筛选/, '零可见命中时提示切换筛选');
@@ -162,7 +159,7 @@ t('S8 竞态守卫与重解释：seq 保留；clearSearch 递增 seq；setView �
   // 切换项目重发搜索已随 View–Action 迁移为 action 口径（switchProject 经 components.runSearch
   // 回调重发），行为断言见 web-actions/project-manage.mjs switchProjectIsolationAndCallbacks；
   // 此处锚定 View 委托接线：switchProject 只委托 project action，不再内联重发编排。
-  assert.match(fnBody(js, 'switchProject'), /window\.ATBActions\.project/, '切换项目业务委托 project action（重发搜索在 action 内）');
+  assert.match(js.match(/async function switchProject\(p\) \{[\s\S]*?\n}/)[0], /window\.ATBActions\.project/, '切换项目业务委托 project action（重发搜索在 action 内）');
 });
 
 t('S9 讨论 / 全局前端计数：oncall.js 导出 searchStats；全局面板搜索用 globalTaskMatches 前端过滤；前端模块不发 /api/search', () => {
@@ -172,9 +169,9 @@ t('S9 讨论 / 全局前端计数：oncall.js 导出 searchStats；全局面板�
   assert.match(feed, /searchStats/, '讨论视图从 ATBOncall.searchStats 取计数');
   assert.doesNotMatch(feed, /\/api\/search/, '反馈条渲染不得发起请求');
   // BUG-20260910-004：全局改为右侧面板独立搜索（不再经第三行模块搜索反馈条计数）
-  const bind = fnBody(js, 'bindGlobalPanelOnce');
+  const bind = fnBody(js, 'bindGlobalPanelOnce') + fnBody(js, 'setGlobalQuery');
   assert.match(bind, /renderGlobalView\(\)/, '面板搜索词落定即重渲染（前端过滤）');
-  const render = fnBody(js, 'renderGlobalView');
+  const render = fnBody(js, 'renderGlobalView') + fnBody(js, 'globalTasksModel');
   assert.match(render, /globalTaskMatches\(/, '面板内容用 globalTaskMatches 过滤');
 });
 

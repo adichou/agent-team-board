@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260911-007 全局任务面板 kind 兜底 —— 集成测试
 // 现象：汇总按 status 计数（不看 kind）显示「执行中 1」，类型筛选按 t.kind 裸比对外来/旧口径
 // 简报（kind 缺失或未知，如常驻服务进程旧于前端——BUG-20260907-017 同型机制）时 0 匹配，
@@ -119,15 +121,15 @@ t('K2 globalCountsParts 经兜底 kind 分支：缺 kind 的 RFB/CMT 简报按�
 t('K3 渲染契约：类型筛选 / 行徽标 / 跳转挂点走兜底 kind，行内留诊断线索', () => {
   // 类型筛选不得再裸比对 t.kind（本 Bug 的静默丢失机制）
   assert.doesNotMatch(appJs, /t\.kind === g\.kindFilter/, '类型筛选不得直接比对原始 kind');
-  assert.match(appJs, /globalTaskKind\(t\)\.kind === g\.kindFilter/, '类型筛选应经 globalTaskKind 兜底后比对');
+  assert.match(viewAndActions(appJs, 'app'), /globalTaskKind\(t\)\.kind === g\.kindFilter/, '类型筛选应经 globalTaskKind 兜底后比对');
   // 任务行：跳转挂点与 kind 徽标使用兜底 kind
-  assert.match(appJs, /data-ggoto-runs="\$\{esc\(effKind\)\}"/, '任务行跳转挂点应用兜底 kind');
-  assert.match(appJs, /GLOBAL_KIND_LABEL\[effKind\] \|\| '未知类型'/, 'kind 徽标应有 unknown 中性文案');
-  assert.match(appJs, /类型推断/, '兜底行应有「类型推断」诊断 flag');
-  assert.match(appJs, /类型未知/, '推不出的行应有「类型未知」诊断 flag');
-  assert.match(appJs, /重启看板服务/, '诊断提示应指引重启看板服务');
+  assert.match(viewAndActions(appJs, 'app'), /data-ggoto-runs="\$\{esc\(effKind\)\}"/, '任务行跳转挂点应用兜底 kind');
+  assert.match(viewAndActions(appJs, 'app'), /GLOBAL_KIND_LABEL\[kind\] \|\| '未知类型'/, 'kind 徽标应有 unknown 中性文案');
+  assert.match(viewAndActions(appJs, 'app'), /类型推断/, '兜底行应有「类型推断」诊断 flag');
+  assert.match(viewAndActions(appJs, 'app'), /类型未知/, '推不出的行应有「类型未知」诊断 flag');
+  assert.match(viewAndActions(appJs, 'app'), /重启看板服务/, '诊断提示应指引重启看板服务');
   // 汇总行口径保持不看 kind（按 status 计数）——回归保护
-  assert.match(appJs, /function globalSummaryText\(projects\)/, '汇总行 globalSummaryText 应保留');
+  assert.match(viewAndActions(appJs, 'app'), /function globalSummaryText\(projects\)/, '汇总行 globalSummaryText 应保留');
 });
 
 // ---------- K4 服务端现行主路径不回归（真实起 server：running 完善批次 brief 必含 kind） ----------

@@ -3,7 +3,10 @@
 // 业务断言数据；agent-team-board 目录布局约定集中在此。
 // View–Action 架构：用例从 action 层进入——前端 action 源码与 API 通道经 sideEntries 进 VM
 // （fetch 替身直达同 VM 服务端），用例经 environment.exports.<域> 调用真实源码导出；
-// 组件引用（createComponents）是唯一替身。依赖方向：utils → environment，不反向依赖。
+// HTTP、文件系统、时钟和进程均经库的 mock；组件引用（createComponents）模拟 View。
+// 依赖方向：utils → environment，不反向依赖。
+// 单独运行用例同样封锁原生网络；请求只进入库的内存 mock。
+import 'litenvi-node/network-guard.cjs';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { buildMockEnvironment, createElement } from 'litenvi-node/environment.mjs';
@@ -118,19 +121,22 @@ export function createBoardComponents(overrides = {}) {
 }
 
 // 用例集统一运行器：顺序执行、单例失败不中断其余用例、最后汇总；有失败以非零退出（shell 契约）。
-// 末尾输出 CASES_SUMMARY 机器可读行，供聚合入口（action.test.mjs）汇总跨文件用例统计。
+// 末尾输出 CASES_SUMMARY 机器可读行，供聚合入口（action.test.mjs）汇总跨文件用例统计，
+// failedNames 携带失败用例名清单（聚合入口据此在结尾统一展示全部失败用例）。
 export async function runCases(cases) {
   let failed = 0;
+  const failedNames = [];
   for (const run of cases) {
     try {
       await run();
     } catch (error) {
       failed += 1;
+      failedNames.push(run.name);
       console.error(`✗ ${run.name}：${error.message}`);
       if (process.env.ATB_CASE_STACK) console.error(error.stack); // 定位深堆栈时启用
     }
   }
-  console.log(`CASES_SUMMARY ${JSON.stringify({ total: cases.length, failed })}`);
+  console.log(`CASES_SUMMARY ${JSON.stringify({ total: cases.length, failed, failedNames })}`);
   if (failed) {
     console.error(`共 ${cases.length} 个用例，失败 ${failed}`);
     process.exit(1);

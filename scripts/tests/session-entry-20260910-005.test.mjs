@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260910-005「打开 XX 工作区」改为头部「去新建 XX 会话」超链接 —— 位置迁移 + 状态机 + 交互测试
 // 覆盖 README 期望行为（界面展示/交互/正常/空态/加载/失败）与验收要点（静态可测部分；
 // 实机客户端落点为人工项，见条目 test-report.md）
@@ -12,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { installViewActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const jsView = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const js = viewAndActions(jsView, ['app']);
 const css = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'style.css'), 'utf8');
 
 const cases = [];
@@ -51,9 +53,12 @@ function setupUI() {
     location: { pathname: '/', search: '' }, history: { replaceState() {} }, localStorage: { setItem() {}, getItem: () => null, removeItem() {} },
     window: { addEventListener() {}, matchMedia: () => ({ matches: true }) },
     fetch: async () => ({ ok: true, json: async () => ({}) }) };
+  sandbox.window = sandbox;
+  sandbox.addEventListener = () => {}; sandbox.removeEventListener = () => {};
+  sandbox.fetch = async (url, options) => ({ ok: true, status: 200, json: async () => sandbox.api(url, options) });
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(js.split('\nboot();')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(jsView.split('\nboot();')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/p';
@@ -155,7 +160,7 @@ t('H3 口径：Zcode 明确深链只打开工作区、会话需手动新建；Co
   assert.ok(!/自动新建/.test(z) && !/自动创建/.test(z + c), '不得宣称自动新建/创建会话');
   // 点击提示：只说已请求打开，不宣称创建成功（源码契约——只查字符串字面量，剔除注释；
   // REQ-20260911-008 起点击 toast 移至 copyPromptAndOpenSession，两处源码一并核对）
-  const src = (fnSrc('bindBatchDrawer') + '\n' + fnSrc('copyPromptAndOpenSession'))
+  const src = (fnSrc('bindBatchDrawer') + '\n' + functionSource(js, 'tasks', 'copyPromptAndOpenSession'))
     .split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
   assert.match(src, /已请求打开/, '点击提示应含「已请求打开」');
   assert.doesNotMatch(src, /会话创建成功|已创建会话|已新建会话/, '不得宣称会话创建成功');
@@ -255,7 +260,7 @@ t('H7 探测失败：显示检测失败说明 + 「重新检测」链接 + 手�
     if (sandbox.window) installViewActions(sandbox); // 桥注入：探测走真实 project action（fetch 桩计数）
     return sandbox;
   };
-  const call = (sandbox, force) => vm.runInContext(`(async () => { ${src}\n await refreshWorkspaceApps(${force ? 'true' : ''}); })();`, sandbox);
+  const call = (sandbox, force) => vm.runInContext(`(async () => { await refreshWorkspaceApps(${force ? 'true' : ''}); })();`, sandbox);
   let calls = 0;
   const renders = { n: 0 };
   const sb = mkSandbox(async () => { calls++; return { zcode: true, codex: false }; }, renders);
@@ -370,7 +375,7 @@ t('H12 refreshWorkspaceApps（project action）：探测中置 probing；成功�
   // 失败：failed + 不置 loaded + 不抛错 + 重渲染一次
   {
     const { sandbox, renders, state } = mkSandbox(async () => { throw new Error('探测失败'); });
-    await vm.runInContext(`(async () => { ${src}\n await refreshWorkspaceApps(); })();`, sandbox);
+    await vm.runInContext(`(async () => { await refreshWorkspaceApps(); })();`, sandbox);
     assert.equal(state.workspaceApps.failed, true, '失败应置 failed');
     assert.equal(state.workspaceApps.loaded, false, '失败不置 loaded');
     assert.equal(state.workspaceApps.zcode, undefined, '保持未知，不当作未安装');
@@ -441,6 +446,9 @@ function bindHeader(linkSpecs, { project, apps }) {
     bindCommitWidgets: () => {},
     openDrawer: () => {},
   };
+  sandbox.window = sandbox;
+  sandbox.addEventListener = () => {}; sandbox.removeEventListener = () => {};
+  sandbox.fetch = async (url, options) => ({ ok: true, status: 200, json: async () => sandbox.api(url, options) });
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(`let sessionEntryBusy = false;\n${src}\nbindBatchDrawer();`, sandbox);

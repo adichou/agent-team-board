@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260921-015 「合并入 main」页：去掉隔离分析红色长文 + 一键加入所有依赖提交。
 // 后端（B*）：POST /api/build/version/add-dependencies —— 服务端现算隔离分析、按

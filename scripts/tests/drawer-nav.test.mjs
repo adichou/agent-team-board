@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260901-001 详情页上一条/下一条导航 —— 静态契约测试
 // 用法：node scripts/tests/drawer-nav.test.mjs
 // 覆盖 test-cases.md 的 D1–D4；D5 为浏览器实测。
@@ -10,7 +11,8 @@ import { fileURLToPath } from 'node:url';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const web = path.join(pluginRoot, 'scripts', 'web');
-const js = fs.readFileSync(path.join(web, 'app.js'), 'utf8');
+const jsView = fs.readFileSync(path.join(web, 'app.js'), 'utf8');
+const js = viewAndActions(jsView, ['app']);
 // scopeIdsFor / drawerNeighbors 本体已收归 items action（app.js 仅存薄壳）：口径断言取 action 真实现
 const itemsActions = fs.readFileSync(path.join(web, 'actions', 'items.mjs'), 'utf8');
 const css = fs.readFileSync(path.join(web, 'style.css'), 'utf8');

@@ -136,6 +136,8 @@ export function confirmScopeText(c) {
 // REQ-20261007-001：主页面confirms交互流程，View 注入输入收集与展示回调。
 export function createConfirmInteractionActions(components) {
   const {
+    renderConfirmResumeCard = () => {},
+    copyDispatchText,
     beginConfirmContinue,
     collectAnalysisAnswers,
     confirmAttrOf = (path) => components.confirmSide.attr?.get(path) || null,
@@ -144,7 +146,7 @@ export function createConfirmInteractionActions(components) {
     confirmReqErr = confirmRequestError,
     confirmSide,
     endConfirmContinue,
-    fetchAndCopyResumePrompt,
+
     loadConfirmDetail,
     poll,
     readConfirmNote,
@@ -292,7 +294,7 @@ export function createConfirmInteractionActions(components) {
       const body = isDev
         ? {
           fingerprint: d.fingerprint,
-          note: readConfirmNote(),
+          note: String(readConfirmNote() || '').trim(),
           include,
         }
         : { version: d.questionsVersion };
@@ -362,5 +364,83 @@ export function createConfirmInteractionActions(components) {
     }
   }
 
-  return { watchConfirmTask, verifyConfirmItem, confirmDraftAction, confirmContinueAction };
+  async function confirmKeepAction(d) {
+    if (confirmSide.busy) return;
+    // BUG-20260923-001：面板代 token——关闭/重开（seq 变化）后旧动作的迟到收尾不复位新面板状态
+    const token = confirmSide.seq;
+    const mine = () => confirmSide.open && confirmSide.seq === token && confirmSide.id === d.itemId;
+    const note = String(readConfirmNote() || '').trim();
+    confirmSide.busy = true;
+    setConfirmButtonsDisabled(true);
+    try {
+      await window.ATBActions.confirms.keepPending(confirmComponents(), d.itemId, note);
+      if (mine()) confirmPanelMsg('已保持挂起：现场与队列暂停保留（取消队列须显式终止任务或恢复领取）');
+      toast(`已保持挂起 ${d.itemId}`);
+      await refreshConfirms(true);
+      if (mine()) await loadConfirmDetail(true);
+    } catch (e) {
+      if (mine()) confirmPanelMsg(`保持挂起失败：${confirmReqErr(e)}`, true);
+    } finally {
+      if (mine()) {
+        confirmSide.busy = false;
+        setConfirmButtonsDisabled(false);
+      }
+    }
+  }
+
+  async function fetchAndCopyResumePrompt(d, batchId = null) {
+    const confirms = state.confirms, project = state.project;
+    const mine = () => state.confirms === confirms && state.project === project;
+    if (!d || !d.itemId || confirms.resumeBusy) return;
+    confirms.resumeBusy = true;
+    confirms.resume ||= new Map();
+    confirms.resume.set(d.itemId, { status: 'fetching', prompt: null, error: null });
+    renderConfirmResumeCard(d);
+    try {
+      const r = await window.ATBActions.tasks.resumeRefinePrompt({ state }, batchId);
+      if (!mine()) return;
+      const prompt = String(r?.batch?.prompt || '').trim();
+      if (!prompt) {
+        confirms.resume.set(d.itemId, { status: 'empty', prompt: null, error: null });
+      } else {
+        const copied = await copyDispatchText(prompt);
+        if (!mine()) return;
+      confirms.resume.set(d.itemId, { status: copied ? 'copied' : 'copy-failed', prompt, error: null });
+      }
+    } catch (e) {
+      if (mine()) confirms.resume.set(d.itemId, { status: 'fetch-failed', prompt: null, error: String(e.message || e) });
+    } finally {
+      confirms.resumeBusy = false;
+      if (mine()) renderConfirmResumeCard(d);
+    }
+  }
+
+  async function recopyResumePrompt(d) {
+    const confirms = state.confirms, project = state.project;
+    const mine = () => state.confirms === confirms && state.project === project;
+    const st = d && d.itemId ? confirms.resume.get(d.itemId) : null;
+    if (!st || !st.prompt || confirms.resumeBusy) return;
+    confirms.resumeBusy = true;
+    renderConfirmResumeCard(d);
+    try {
+      const copied = await copyDispatchText(st.prompt);
+      if (mine()) st.status = copied ? 'copied' : 'copy-failed';
+    } finally {
+      confirms.resumeBusy = false;
+      if (mine()) renderConfirmResumeCard(d);
+    }
+  }
+
+  return { confirmKeepAction, fetchAndCopyResumePrompt, recopyResumePrompt, watchConfirmTask, verifyConfirmItem, confirmDraftAction, confirmContinueAction };
+}
+
+// 分析答复归一：文本去空白，与所选方案不同的补充意见合并，空答复不保存。
+export function normalizeAnalysisAnswers(inputs) {
+  const answers = [];
+  for (const row of inputs) {
+    const picked = row.picked || '', text = String(row.text || '').trim();
+    const merged = picked && text && text !== picked ? `${picked}（补充：${text}）` : text || picked;
+    if (merged) answers.push({ q: row.q, text: merged });
+  }
+  return answers;
 }

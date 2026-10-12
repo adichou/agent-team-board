@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260909-013 隐藏文件模块（暂态隐藏「讨论」「文件」入口，不删功能）—— 静态契约 + vm 行为测试。
 // 用法：node scripts/tests/hide-modules-20260909-013.test.mjs
 // 覆盖条目 test-cases.md 的 H1–H9；H10（既有断言口径同步 + npm test 全绿）由全量回归承担。
@@ -13,7 +14,8 @@ import { installViewActions } from './view-board-actions.mjs';
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const webRoot = path.join(pluginRoot, 'scripts', 'web');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
-const app = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const appView = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const app = viewAndActions(appView, ['app']);
 const serverSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'server.mjs'), 'utf8');
 const bannerJs = fs.readFileSync(path.join(webRoot, 'banner.js'), 'utf8');
 
@@ -165,7 +167,7 @@ function setup({ search = '' } = {}) {
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(bannerJs, sandbox, { filename: 'banner.js' });
-  vm.runInContext(app, sandbox, { filename: 'app.js' }); // 模块求值即触发 boot()
+  vm.runInContext(appView, sandbox, { filename: 'app.js' }); // 模块求值即触发 boot()
   const run = (code) => vm.runInContext(code, sandbox);
   sandbox.__notice = (message, error) => notices.push({ message, error });
   run('toast = __notice;'); // 回落提示走 toast 桩记录

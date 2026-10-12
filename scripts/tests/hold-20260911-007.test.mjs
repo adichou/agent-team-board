@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260911-007 —— 受阻待人工决策条目的承接机制：声明 → 持久呈现 → 人工决策 → 复工 → 防呆。
 // 覆盖：hold 账本（holds/holds.json + runtime/holds/decisions/<ID>.md 留痕）、CLI（atb hold declare/list/show/answer/resume/cancel）、
 // core 集成（claim 拦截 / 确认完成防呆 / 复工专用通路）、state-guard 拦截面、Status Board API 与前端静态契约。
@@ -483,11 +484,11 @@ t('U1 UI 静态契约：聚合区 / 侧拉决策面板 / 复工禁用 / 确认�
   assert.ok(/等人工决策/.test(js), '开发中条目应有等人工决策角标');
   // 复工按钮缺项禁用：渲染处依据 unanswered 禁用并给出缺项提示
   assert.ok(/data-hold-resume/.test(js), '复工按钮应有 data-hold-resume 绑定');
-  assert.ok(/unanswered > 0 \? ' disabled'/.test(js), '复工按钮应按未答数禁用');
-  assert.ok(/尚缺 .* 项决策，补齐后可复工/.test(js), '禁用态应有缺项提示');
+  assert.ok(/disabled: h\.unanswered > 0/.test(viewAndActions(js, 'app')), '复工按钮应按未答数禁用');
+  assert.ok(/尚缺 .* 项决策，补齐后可复工/.test(viewAndActions(js, 'app')), '禁用态应有缺项提示');
   // 确认完成防呆：未答项时二次确认并 force 提交
-  assert.ok(/仍要确认完成/.test(js), '确认完成二次确认文案应存在');
-  assert.ok(/force:\s*true/.test(js), '二次确认后应带 force 提交');
+  assert.ok(/仍要确认完成/.test(viewAndActions(js, 'holds')), '确认完成二次确认文案应存在');
+  assert.ok(/force:\s*true/.test(viewAndActions(js, 'holds')), '二次确认后应带 force 提交');
 
   const css = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'style.css'), 'utf8');
   assert.ok(/hold-area|hold-card|hold-panel/.test(css), 'style.css 应含待确认区样式');

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260922-004 AI 分析并行子代理模式（同时在途 ≤3）—— 数据层 / CLI / serve / UI / i18n
 // 覆盖 test-cases.md P1~P11：并行领取与 busy、回执隔离、check 多在途协议、提示词并行口径、
 // 暂停/终止/挂起并行适配、锁迁移（refine-next 短临界区 + codex 锁不清）、退化串行兼容。
@@ -347,7 +348,7 @@ t('P8 UI：renderRefinePanel 渲染在途卡片（≤3，条目可点，会话/�
   const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
   const panel = js.match(/function renderRefinePanel\(\)[\s\S]*?\n\}/);
   assert.ok(panel, '应存在 renderRefinePanel');
-  const src = panel[0];
+  const src = panel[0] + functionSource(js, 'app', 'refinePanelModel');
   assert.match(src, /activeRuns/, '概况区使用 activeRuns 在途列表');
   assert.match(src, /在途子代理/, '在途区标题标注在途子代理（N/3）');
   assert.match(src, /data-goto-item/, '在途卡片条目编号可点击跳转');

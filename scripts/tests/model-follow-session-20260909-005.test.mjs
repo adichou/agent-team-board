@@ -399,7 +399,7 @@ t('10 界面（保存载荷精简）：仅提交 refine 流转开关；草稿反
 t('11 界面（启动区去 Agent 化，REQ-20260909-011）：无生效模型口径行与 Agent 选择控件', () => {
   const h = setupUi();
   h.state.tasks.settings = uiTs(); // 存量含 manual 值也不展示
-  h.run('plannedQueue = () => [{ id: "REQ-1", title: "t" }];');
+  h.state.board = { items: [{ id: "REQ-1", title: "t", status: "planned", owner: null }] };
   const bar = h.run('renderDevStartBar()');
   assert.doesNotMatch(bar, /子代理模型：/, '开发启动区不再展示模型口径行');
   assert.doesNotMatch(bar, /id="devMode"/, '开发启动区无执行 Agent 选择');

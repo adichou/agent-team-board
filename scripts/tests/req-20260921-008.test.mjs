@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260921-008 发布模块的文档编写页面优化 —— 分层测试。
 // L1 纯逻辑（publish-flow：四态状态机求值 evaluateDocsFlow / AI 总结提示词 buildDocSummaryPrompt；

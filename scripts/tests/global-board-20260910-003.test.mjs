@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260910-003 全局任务看板集成测试 —— 真实起 server（随机端口 + 临时注册表 + 多临时项目）
 // 用法：node scripts/tests/global-board-20260910-003.test.mjs
 // 覆盖 test-cases.md 的 G1–G7（G6/G7 为前端静态契约；浏览器交互按验收标准人工核对）。

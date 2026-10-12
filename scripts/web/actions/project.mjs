@@ -304,3 +304,16 @@ export async function removeMissingDirectories(components, paths) {
     return { ok: false, error: e.message };
   }
 }
+
+// 启动偏好与深链优先级归项目域，View 只提供当前位置并渲染选中项目。
+export function loadProjectChoice() { try { return localStorage.getItem('atb.project'); } catch { return null; } }
+export function rememberProjectChoice(project) { try { if (project) localStorage.setItem('atb.project', project); else localStorage.removeItem('atb.project'); } catch {} }
+export function createProjectBootActions({ views = ['status','oncall','build','runs','files','marketing','release','commands','settings'] } = {}) {
+  function resolveInitialProject(query, health) { return query.get('project') || loadProjectChoice() || health?.defaultProject || null; }
+  function resolveInitialView(query, restored = {}) {
+    const view = query.get('view');
+    if (view === 'global' || (views.includes(view) && view !== 'status')) return view;
+    return views.includes(restored.view) || restored.view === 'global' ? restored.view : 'status';
+  }
+  return { resolveInitialProject, resolveInitialView };
+}

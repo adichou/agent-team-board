@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260910-019 营销档案 / 定位与定价版本管理 —— 前端契约 + 行为测试（U1~U8）
 // U1/U2/U7/U8 为源码静态契约（index.html / app.js / marketing.js / style.css），
 // U3~U6 为 vm 行为（加载实际 marketing.js，fetch stub 返回空态 / 档案 / 冲突 / 校验错误）。
@@ -14,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
-const app = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const appView = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const app = viewAndActions(appView, ['app']);
 // 快照载荷 schema 已收归 board action（REQ-20261007-001 View–Action 收敛）：静态断言从 action 源取
 const boardActions = fs.readFileSync(path.join(webRoot, 'actions', 'board.mjs'), 'utf8');
 const mktJs = fs.readFileSync(path.join(webRoot, 'marketing.js'), 'utf8');
@@ -120,7 +122,7 @@ t('U2 app.js 契约：VIEWS 注册、setView 容器切换、快照节、项目�
   assert.match(app, /\$\('#marketingView'\)\.classList\.toggle\('hidden', v !== 'marketing'\)/, 'setView 切换营销容器');
   assert.match(app, /ATBMarketing\?\.enter\(/, '进入营销视图时激活模块');
   assert.match(boardActions, /marketing: window\.ATBMarketing\?\.snapshot\?\.\(\)/, '刷新快照含 marketing 节（board action schema）');
-  assert.match(app, /ATBMarketing\?\.restoreView\?/, '快照恢复委托营销模块');
+  assert.match(viewAndActions(app, 'board'), /restoreModule\('marketing', snap\.marketing\)/, '快照恢复委托营销模块');
   assert.match(app, /ATBMarketing\?\.reset\?\.\(/, '切换项目重置营销模块');
   assert.match(app, /ATBMarketing\?\.hasUnsaved\?\.\(\)/, '项目切换前询问未保存状态');
   assert.match(app, /保存并切换/, '守卫提供「保存并切换」');

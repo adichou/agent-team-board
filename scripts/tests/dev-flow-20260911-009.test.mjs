@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260911-009 dev 分支开发 + 到待测试自动 commit + 条目/提交索引 —— 集成测试
 // 用法：node scripts/tests/dev-flow-20260911-009.test.mjs
 // 覆盖 test-cases.md D1–D12：init/设置页接口（真实 git 临时仓库 + 子进程）、
@@ -571,11 +573,11 @@ t('D12 UI 静态断言：设置页 Git 工作流分区 + 待测试条目已提�
   assert.match(app, /当前分支：/, '应有当前分支状态行');
   // REQ-20260920-002：主操作与反馈改为切换导向表达（接口与按需创建 + 切损能力不变）
   assert.match(app, /切换至 dev 分支/, '主按钮应为切换导向文案');
-  assert.match(app, /正在切换至 dev 分支…/, '应有切换执行中反馈文案');
+  assert.match(viewAndActions(app, 'app'), /正在切换至 dev 分支…/, '应有切换执行中反馈文案');
   // 待测试（in-progress 已上报）条目同样展示已提交徽标（条件在 commitBadgeHtml 内）
-  assert.match(app, /it\.status === 'in-progress' && it\.agentCompletedAt/, '徽标条件应覆盖待测试条目');
+  assert.match(functionSource(app, 'app', 'itemPresentation'), /it\.status === 'in-progress' && !!it\.agentCompletedAt/, '徽标条件应覆盖待测试条目');
   const badgeFn = app.slice(app.indexOf('function commitBadgeHtml'), app.indexOf('function commitStatusDetailHtml'));
-  assert.match(badgeFn, /agentCompletedAt/, 'commitBadgeHtml 应放行待测试条目');
+  assert.match(badgeFn, /im\.commitVisible/, 'commitBadgeHtml 应放行待测试条目');
 
   // hooks 配置文案同步纳入提交拦截口径
   const hj = fs.readFileSync(path.join(pluginRoot, 'hooks', 'hooks.json'), 'utf8');

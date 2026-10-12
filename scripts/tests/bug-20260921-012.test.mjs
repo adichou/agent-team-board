@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-012 语言集移到文档编写三阶段的右侧对齐 —— 前端布局契约测试。
 // 缺陷：renderDocsPane 的 langsField（.bld-docs-langset）拼接在副标题条 .bld-docs-sub 之后

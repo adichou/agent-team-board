@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260921-010 文档编写界面提供一个输入框，允许输入国际化语言集 —— 分层测试。
 // L1 纯逻辑（publish-flow：normalizeDocLangs / docLangsOf / publishDocFiles / docFileOf /

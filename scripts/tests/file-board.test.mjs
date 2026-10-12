@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260830-002 File Board 集成测试 —— 真实起 server（随机端口 + 临时项目）
 // 用法：node scripts/tests/file-board.test.mjs
 // 覆盖 test-cases.md 的 F1–F6、F12；F7 经 REQ-20260906-007 改写为横幅结构契约（B3/B4）。
@@ -197,18 +198,18 @@ t('F7/B3/B4 横幅结构契约（REQ-20260906-007）：横幅容器 + 查看器�
 
 // ---------- REQ-20260906-007 横幅文件浏览（目录树 → 横幅条带） ----------
 
-const B = createRequire(import.meta.url)(path.join(pluginRoot, 'scripts', 'web', 'banner.js'));
+import * as B from '../web/actions/files.mjs';
 
 // B1 / B2 已收编至 web-actions/banner-stack.mjs（banner 层栈状态机纯函数直测）。
 t('B5 接线契约：app.js 用 ATBBanner 状态机渲染，chip 事件委托分发，新层滚入视野', () => {
   const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
-  assert.match(js, /ATBBanner\.openLayer/, '进入目录应经状态机 openLayer');
-  assert.match(js, /ATBBanner\.truncateTo/, '面包屑回跳应经状态机 truncateTo');
+  assert.match(viewAndActions(js, 'files'), /openLayer\(banner\.layers, path\)/, '进入目录应经状态机 openLayer');
+  assert.match(viewAndActions(js, 'files'), /truncateTo\(state\.banner\.layers, path\)/, '面包屑回跳应经状态机 truncateTo');
   assert.match(js, /ATBBanner\.crumbOf/, '面包屑渲染应经状态机 crumbOf 派生');
-  assert.match(js, /ATBBanner\.DEFAULT_PATH/, '默认展开路径应取 ATBBanner.DEFAULT_PATH');
+  assert.match(viewAndActions(js, 'files'), /DEFAULT_PATH/, '默认展开路径应取 ATBBanner.DEFAULT_PATH');
   assert.match(js, /\$\('#fileBanner'\)\.addEventListener\('click'/, 'chip 点击应经 #fileBanner 事件委托');
   assert.match(js, /scrollIntoView/, '新增层条带应自动滚入视野');
-  assert.match(js, /async function openFile/, '文件打开逻辑 openFile 应保留');
+  assert.match(functionSource(js, 'files', 'openFile'), /async function openFile/, '文件打开逻辑 openFile 应保留');
 });
 
 t('B6 CSS 契约：纵向布局 + 条带横向滚动 + 限高堆栈 + 主题变量配色与 mask 图标', () => {
@@ -298,7 +299,8 @@ t('R3 raw 安全边界：越界/不存在/目录/超限一律 400', async () => 
 
 t('R4 结构契约：openFile 分流图片（raw）与 md（renderMd 默认渲染可切源码）', () => {
   const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
-  assert.match(js, /const IMAGE_EXT = new Set\(/, '应定义 IMAGE_EXT 图片后缀集合');
+  const fileAction = functionSource(js, ['files'], 'openFile', 'createFilesActions');
+  assert.match(fileAction, /\['png','jpg','jpeg','gif','webp','svg','ico','bmp','avif'\]\.includes\(ext\)/, '图片后缀分类规则应由 files action 提供');
   assert.match(js, /\/api\/fs\/raw/, '图片应经 /api/fs/raw 取原始字节');
   assert.match(js, /file-image/, '应渲染 .file-image 图片元素');
   assert.match(js, /renderMd/, 'md 渲染应复用抽屉的 renderMd');
@@ -358,7 +360,7 @@ t('R8 index.html 占位文案提及图片预览与行号复制（可发现性）
 t('W1 结构契约：banner 状态含 wrap 字段，源码态工具条渲染换行开关，渲染态/图片不渲染', () => {
   const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
   // 状态字段：默认不换行（与现状一致），挂在 banner 状态上随文件切换保持
-  assert.match(js, /function newBannerState\(\)\s*\{[\s\S]*?wrap:\s*false/, 'newBannerState 应包含 wrap: false 字段');
+  assert.match(viewAndActions(js, 'files'), /function newBannerState\(\)\s*\{[\s\S]*?wrap:\s*false/, 'newBannerState 应包含 wrap: false 字段');
   // 按钮：data-wrap-toggle + aria-pressed，文案显示目标态（与 md 切换按钮同一惯例）
   assert.match(js, /data-wrap-toggle/, '工具条应有 data-wrap-toggle 换行开关按钮');
   assert.match(js, /aria-pressed/, '换行开关应带 aria-pressed 状态');
@@ -374,12 +376,12 @@ t('W2 结构契约：wrap 贯穿 openFile→buildCodeView，委托翻转后重�
   assert.match(js, /function buildCodeView\(key,\s*content,\s*ext,\s*wrap\)/, 'buildCodeView 应接收 wrap 参数');
   assert.match(js, /classList\.(?:add|toggle)\('wrap'/, '应根据 wrap 给 .file-code 容器挂 wrap class');
   // openFile 源码视图调用点（非 md 与 md 源码态共用同一 fall-through）传 wrap；渲染态调用不传（按钮隐藏）
-  assert.match(js, /viewerBarHtml\(key, \{ isMd, mdSource: source, wrap: state\.banner\.wrap \}\)/, '源码视图调用应传 wrap: state.banner.wrap');
+  assert.match(js, /viewerBarHtml\(key, \{ isMd, mdSource: source, wrap: result\.wrap \}\)/, '源码视图调用应传 wrap: state.banner.wrap');
   assert.match(js, /viewerBarHtml\(key, \{ isMd, mdSource: source \}\)/, '渲染态 md 调用不传 wrap（换行按钮隐藏）');
-  assert.match(js, /buildCodeView\(key,\s*f\.content,\s*f\.ext,\s*state\.banner\.wrap\)/, 'buildCodeView 调用应传入 state.banner.wrap');
+  assert.match(js, /buildCodeView\(key,\s*result\.content,\s*result\.ext,\s*result\.wrap\)/, 'buildCodeView 调用应传入 state.banner.wrap');
   // 委托切换：翻转 state.banner.wrap 后按 activeFile 重开（同 md 切换模式）
   assert.match(js, /closest\('\[data-wrap-toggle\]'\)/, '事件委托应处理 data-wrap-toggle');
-  assert.match(js, /state\.banner\.wrap\s*=\s*!state\.banner\.wrap/, '切换应翻转 state.banner.wrap（跨文件保持的关键）');
+  assert.match(viewAndActions(js, 'app'), /state\.banner\.wrap\s*=\s*!state\.banner\.wrap/, '切换应翻转 state.banner.wrap（跨文件保持的关键）');
 });
 
 t('W3 CSS 契约：wrap 态软换行 + 行号槽隐藏 + 按钮选中态取主题色', () => {
@@ -461,70 +463,25 @@ t('G1 回归（BUG-20260907-003）：buildCodeView 返回 .file-code 容器元�
 
 t('S1 结构契约（BUG-20260907-011）：切回文件模块后台重拉层栈，旧幂等直返退役', () => {
   const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
-  assert.match(js, /async function refreshBannerLayers/, '应定义后台重拉函数 refreshBannerLayers');
+  assert.match(functionSource(js, 'files', 'refreshBannerLayers'), /async function refreshBannerLayers/, '应定义后台重拉函数 refreshBannerLayers');
   // 旧的「初始化过直接 return」正是本 Bug 根因形态，不允许再出现
   assert.doesNotMatch(js, /if \(state\.banner\.initialized\) return;/, 'initFileBoard 不得再幂等直返（会话级缓存根因）');
   assert.match(
-    js,
-    /if \(state\.banner\.initialized\) \{\s*\n\s*refreshBannerLayers\(\)/,
+    viewAndActions(js, 'files'),
+    /if \(banner\.initialized\) return refreshBannerLayers\(\)/,
     '幂等短路应改为调用 refreshBannerLayers 后 return（模块切回重拉）',
   );
-  assert.match(js, /state\.banner\.refreshing/, '应有单飞标记 state.banner.refreshing 防并发重复拉取');
-  assert.match(js, /function newBannerState\(\)\s*\{[\s\S]*?refreshing:\s*false/, 'newBannerState 应含 refreshing: false 字段');
+  assert.match(viewAndActions(js, 'files'), /banner\.refreshing/, '应有单飞标记 state.banner.refreshing 防并发重复拉取');
+  assert.match(viewAndActions(js, 'files'), /function newBannerState\(\)\s*\{[\s\S]*?refreshing:\s*false/, 'newBannerState 应含 refreshing: false 字段');
 });
 
-t('S2 行为（BUG-20260907-011）：refreshBannerLayers 逐层重拉更新缓存、单飞、单层失败容错', async () => {
-  const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
-  const fn = js.match(/^async function refreshBannerLayers[\s\S]*?^\}/m);
-  assert.ok(fn, '应能提取 refreshBannerLayers 函数源码');
-  const mkSandbox = (fetchImpl) => {
-    const calls = [];
-    const renders = [];
-    const sandbox = {
-      state: {
-        banner: {
-          layers: ['', 'docs'],
-          entriesByPath: {
-            '': [{ name: 'old.txt', dir: false }],
-            docs: [{ name: 'stale.txt', dir: false }],
-          },
-          refreshing: false,
-        },
-      },
-      fetchDirEntries: async (p) => { calls.push(p); return fetchImpl(p); },
-      renderBanner: () => renders.push(Date.now()),
-    };
-    vm.createContext(sandbox);
-    sandbox.__calls = calls;
-    sandbox.__renders = renders;
-    return sandbox;
-  };
-  // 基本路径：两层各重拉一次，外部新增文件 tiny.png 进入缓存，渲染一次
-  const ok = mkSandbox(async (p) => (p === '' ? [{ name: 'tiny.png', dir: false }, { name: 'docs', dir: true }] : [{ name: 'fresh.md', dir: false }]));
-  await vm.runInContext(`${fn[0]}\nrefreshBannerLayers()`, ok);
-  assert.deepEqual(ok.__calls.sort(), ['', 'docs'].sort(), '应对层栈每层各拉取一次');
-  assert.ok(ok.state.banner.entriesByPath[''].some((e) => e.name === 'tiny.png'), '根层缓存应含外部新增文件 tiny.png');
-  assert.ok(ok.state.banner.entriesByPath.docs.some((e) => e.name === 'fresh.md'), '深层缓存应同步更新');
-  assert.equal(ok.__renders.length, 1, '拉取完成后应渲染一次');
-  assert.equal(ok.state.banner.refreshing, false, '完成后单飞标记应复位');
-  // 单飞：in-flight 期间再次调用不重复拉取
-  const fly = mkSandbox(async () => { await new Promise((r) => setTimeout(r, 30)); return []; });
-  const p1 = vm.runInContext(`${fn[0]}\nrefreshBannerLayers()`, fly);
-  await vm.runInContext(`refreshBannerLayers()`, fly); // refreshing=true 期间并发的调用
-  await p1;
-  assert.equal(fly.__calls.length, 2, '并发的第二次调用不应产生额外拉取（仅首轮两层）');
-  // 容错：单层失败保留旧缓存、其余层照常更新、不抛错且标记复位
-  const bad = mkSandbox(async (p) => { if (p === 'docs') throw new Error('boom'); return [{ name: 'tiny.png', dir: false }]; });
-  await vm.runInContext(`${fn[0]}\nrefreshBannerLayers()`, bad); // 不应 reject
-  assert.ok(bad.state.banner.entriesByPath[''].some((e) => e.name === 'tiny.png'), '成功层应更新');
-  assert.ok(bad.state.banner.entriesByPath.docs.some((e) => e.name === 'stale.txt'), '失败层应保留旧缓存');
-  assert.equal(bad.state.banner.refreshing, false, '失败后单飞标记也应复位');
-});
+// S2 业务用例与 9 条原业务断言移入 web-actions/files-cache-legacy.mjs；不再截取 View 函数。
+
 
 t('S3 回归（BUG-20260907-011）：首次初始化契约保留，幂等短路不再吞掉后续默认展开', () => {
   const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
-  assert.match(js, /await openDirLayer\(''\)/, '首次进入仍应加载根层 openLayer(\'\')');
-  assert.match(js, /ATBBanner\.DEFAULT_PATH\.split\('\/'\)/, '默认路径逐层展开逻辑应保留');
+  assert.match(viewAndActions(js, 'files'), /await openDirLayer\(''\)/, '首次进入仍应加载根层 openLayer(\'\')');
+  assert.match(viewAndActions(js, 'files'), /DEFAULT_PATH\.split\('\/'\)/, '默认路径逐层展开逻辑应保留');
 });
 
 // ---------- 执行 ----------

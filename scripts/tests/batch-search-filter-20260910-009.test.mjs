@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260910-009 任务模块搜索不过滤批量完善/批量开发面板 —— 静态契约 + vm 全源码渲染测试
 // （参照 tasks-panel-26 / search-module-20260910-009 风格；覆盖 test-cases.md F1–F4 / L1–L3 / C1–C3）。
 // 用法：node scripts/tests/batch-search-filter-20260910-009.test.mjs
@@ -90,16 +90,16 @@ const devBatch = (extra = {}) => ({
 // ---------- F 接线与面板消费 ----------
 
 t('F1 两面板保持空参签名并消费 state.search?.q；renderBatchDrawer 仍传 renderCodexPanel(q)；runSearch runs 分支清签名重渲染', () => {
-  const refine = [functionSource(js, ["items","board","confirms"], 'renderRefinePanel')];
+  const refine = [functionSource(js, ['app'], 'renderRefinePanel') + '\n' + functionSource(js, ['app'], 'refineStartModel', 'createAppActions')];
   assert.ok(refine, 'renderRefinePanel 应保持空参签名（既有契约测试按空参正则提取）');
   assert.match(refine[0], /state\.search\?\.q/, 'renderRefinePanel 需消费 state.search?.q（可选链兼容最小桩 state）');
-  const dev = [functionSource(js, ["items","board","confirms"], 'renderZcodeBatchPanel')];
+  const dev = [functionSource(js, ['app'], 'renderZcodeBatchPanel') + '\n' + functionSource(js, ['app'], 'normalizedTaskQuery', 'createAppActions')];
   assert.ok(dev, 'renderZcodeBatchPanel 应保持空参签名');
   assert.match(dev[0], /state\.search\?\.q/, 'renderZcodeBatchPanel 需消费 state.search?.q');
   const drawer = fnBody(js, 'renderBatchDrawer');
   assert.match(drawer, /renderCodexPanel\(q\)/, 'Codex 深链面板传参保留（不回退）');
   const run = fnBody(js, 'runSearch');
-  assert.match(run, /state\.batchSig = ''; renderBatchDrawer\(\)/, 'runSearch runs 分支仍走清签名 + 重渲染');
+  assert.match(run, /state\.batchSig = '';\s*renderBatchDrawer\(\)/, 'runSearch runs 分支仍走清签名 + 重渲染');
 });
 
 t('F2 批量完善：启动态候选队列与运行态待完善队列按关键词收窄、大小写不敏感、清空恢复全量', () => {
@@ -153,7 +153,7 @@ t('F3 批量开发：启动态待开发队列与运行态待处理队列按关�
     { id: 'REQ-20990101-101', title: '队列甲', status: 'planned', createdAt: '2026-01-01T00:00:01.000Z' },
     { id: 'REQ-20990101-102', title: '队列乙', status: 'planned', createdAt: '2026-01-01T00:00:02.000Z' },
   ];
-  h.run(`plannedQueue = () => ${JSON.stringify(planned.map(({ id, title }) => ({ id, title })))};`);
+  h.state.board = { items: planned };
   h.state.batchData = { batch: null, stats: { candidates: 2, blocked: 0 } };
   h.state.search.q = '队列乙';
   const start = h.run('renderZcodeBatchPanel()');

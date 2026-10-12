@@ -234,9 +234,13 @@ export function buildViewSnapshot(components) {
 // REQ-20261007-001：主页面board交互流程，View 注入输入收集与展示回调。
 export function createBoardInteractionActions(components) {
   const {
-    HIDDEN_VIEWS,
+    HIDDEN_VIEWS = new Set(),
+    VIEWS = ['status','oncall','build','runs','files','marketing','release','commands','settings'],
+    TASK_PANES = [{key:'overview'},{key:'queue'},{key:'prompt'},{key:'records'}],
+    restoreSearchInput, restoreGlobalSearchInput, restoreModule, openDrawer, activateDrawerTab,
     clearSearchInput,
     detectNewItem,
+    refreshDrawer,
     markConnection,
     readSearchQuery,
     refreshBatch,
@@ -287,7 +291,7 @@ export function createBoardInteractionActions(components) {
   }
 
   async function runSearch() {
-    const q = readSearchQuery();
+    const q = normalizeSearchQuery(readSearchQuery());
     const s = state.search;
     s.q = q;
     s.error = null; // 新一轮搜索开始：上一次失败说明不再保留（重试成功的口径一致）
@@ -384,5 +388,64 @@ export function createBoardInteractionActions(components) {
     }
   }
 
-  return { clearSearch, runSearch, poll, startPolling, stopPolling };
+  async function applyViewSnapshot(snap) {
+    if (!snap) return { view: 'status', search: false };
+    if (window.ATBActions.board.reqFilterValid(snap.reqFilter)) {
+      state.reqFilter = snap.reqFilter;
+      if (state.board?.initialized) renderBoard(); // 首轮 poll 已按默认档渲染，此处按恢复档重绘 chips 与列表
+    }
+    const searchQ = window.ATBActions.board.snapshotSearchQ(snap);
+    if (searchQ) {
+      state.search.q = searchQ;
+      restoreSearchInput(searchQ);
+      syncSearchClearBtn(); // REQ-20260910-009：恢复关键词后清除按钮同步可见
+    }
+    // REQ-20260911-010：批量 Commit 面板已回退——batchMode 不再接受 'commit'（存量快照静默忽略）
+    if (['refine', 'develop', 'codex', 'summary', 'translate'].includes(snap.batchMode)) state.batch.mode = snap.batchMode; // codex 为存量深链保留；summary 为 REQ-20260921-008 AI 总结；translate 为 REQ-20260921-012 AI 翻译
+    if (TASK_PANES.some((p) => p.key === snap.batchPane)) state.batch.pane = snap.batchPane;
+    if (TASK_PANES.some((p) => p.key === snap.refinePane)) state.refine.pane = snap.refinePane;
+    // REQ-20260910-003：全局总览筛选档恢复（非法值回落「全部」）
+    if (window.ATBActions.tasks.GLOBAL_STATUS_FILTERS.some((f) => f.key === snap.globalStatus)) state.global.statusFilter = snap.globalStatus;
+    if (window.ATBActions.tasks.GLOBAL_KIND_FILTERS.some((f) => f.key === snap.globalKind)) state.global.kindFilter = snap.globalKind;
+    // BUG-20260910-004：面板独立搜索词恢复（面板不自动打开；重开面板时词与筛选档就位）
+    if (typeof snap.globalQ === 'string') {
+      state.global.q = snap.globalQ;
+      restoreGlobalSearchInput(snap.globalQ);
+    }
+    // 讨论模块：委托 oncall.js 落位（filter/详情/页签）；讨论已删时其内部静默回列表
+    // REQ-20260909-013：讨论模块暂隐藏——跳过其快照落位（不发起讨论内部请求；恢复后照常恢复）
+    if (!HIDDEN_VIEWS.has('oncall') && snap.oncall && typeof snap.oncall === 'object') await restoreModule('oncall', snap.oncall);
+    // REQ-20260910-019：营销模块浏览态（页签 / 选中版本）——暂存待 enter 时数据到位后落位
+    if (snap.marketing && typeof snap.marketing === 'object') restoreModule('marketing', snap.marketing);
+    // REQ-20260910-029：发布模块浏览态——暂存待 enter 时数据到位后落位（运行已删则回落列表）
+    if (snap.release && typeof snap.release === 'object') restoreModule('release', snap.release);
+    // REQ-20260913-001：构建模块浏览态——暂存待 enter 时数据到位后落位（版本已删则回落列表）
+    if (snap.build && typeof snap.build === 'object') restoreModule('build', snap.build);
+    // 文件模块：层栈与当前文件暂存，initFileBoard 首次初始化时逐层展开消费（失效逐层回落）
+    // REQ-20260909-013：文件模块暂隐藏——跳过其快照层栈落位（隐藏期间不初始化文件横幅；恢复后照常）
+    if (!HIDDEN_VIEWS.has('files') && snap.files && Array.isArray(snap.files.layers) && snap.files.layers.length) {
+      const layers = snap.files.layers.filter((p) => typeof p === 'string');
+      if (layers.length) {
+        state.banner.restoredLayers = layers;
+        state.banner.restoredFile = typeof snap.files.activeFile === 'string' ? snap.files.activeFile : null;
+        if (state.banner.restoredFile) state.banner.mdSource = !!snap.files.mdSource; // md 渲染/源码态随快照
+      }
+    }
+    // 需求抽屉：条目仍存活才重开（刷新间隙被删 → 静默保持空态，不触发 refreshDrawer 的报错 toast）；
+    // 页签失效（文档被删）由 activateDrawerTab 内 drawerTabValid 回落「基本信息」
+    if (snap.drawer && typeof snap.drawer.id === 'string'
+      && (state.board?.items || []).some((it) => it.id === snap.drawer.id)) {
+      await openDrawer(snap.drawer.id);
+      if (state.drawer.id === snap.drawer.id && typeof snap.drawer.tab === 'string') {
+        activateDrawerTab(snap.drawer.tab);
+      }
+    }
+    // BUG-20260910-004：旧快照 view='global'（全局曾是主视图）保留原样交 boot setView 收敛为打开面板
+    return { view: VIEWS.includes(snap.view) || snap.view === 'global' ? snap.view : 'status', search: !!searchQ };
+  }
+
+  return { applyViewSnapshot, clearSearch, runSearch, poll, startPolling, stopPolling };
 }
+
+// 模块搜索与输入展示共用去空白口径。
+export function normalizeSearchQuery(value) { return String(value || '').trim(); }

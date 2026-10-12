@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260910-006 列表行操作按钮平铺单行 —— 静态契约测试
 // 用法：node scripts/tests/req-row-actions-inline.test.mjs
 // 覆盖 test-cases.md 的 H1–H6；宽/中/窄容器断点、局部滚动与键盘焦点以浏览器实测。
@@ -79,7 +80,7 @@ t('H5 回归：接受/修改/删除仍仅在 submitted 条目渲染，非 submit
   for (const data of ['data-accept-id', 'data-rename-id', 'data-delete-id']) {
     const at = tpl.indexOf(data);
     assert.ok(at >= 0, `操作区应含 ${data} 按钮`);
-    const cond = tpl.slice(0, at).match(/it\.status === 'submitted' \?/g) || [];
+    const cond = tpl.slice(0, at).match(/im\.submitted \?/g) || [];
     assert.ok(cond.length > 0, `${data} 应以 submitted 为渲染条件`);
   }
   assert.doesNotMatch(tpl, /'submitted' \?[\s\S]{0,60}copyIdBtnHtml/, '复制按钮不得被 submitted 条件包裹');

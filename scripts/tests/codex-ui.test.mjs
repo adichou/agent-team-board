@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260906-003 Codex 自动派发 UI —— 静态契约测试（沿用 dispatch.test.mjs 源码断言模式）
 // 用法：node scripts/tests/codex-ui.test.mjs
 
@@ -8,7 +9,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const jsView = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const js = viewAndActions(jsView, ['app']);
 const dispatchActions = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'dispatch.mjs'), 'utf8');
 const css = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'style.css'), 'utf8');
 const html = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'index.html'), 'utf8');
@@ -87,9 +89,9 @@ t('U9 样式：cx 面板样式存在且沿用抽屉主题变量', () => {
 t('U10 安全：面板内容全部经 esc() 转义（标题/路径/日志不直插 HTML）', () => {
   const panel = js.slice(js.indexOf('renderCodexPanel'), js.indexOf('renderCxCurrent'));
   const rawInterp = panel.match(/\$\{(?!\s*esc\(|fmtTime|renderCx|JSON\.stringify|cxDetaiBodyHtml)[^}]*\}/g) || [];
-  const allow = /\$\{(cur\.attempts|cur\.model|cur\.reasoningEffort|cur\.modelSource|cfg\.timeoutMin|!cur && st\.waiting \? `<div class="notice">\$\{cxWaitingText|cfg\.retries|cfg\.cliPath \|\| ''|st\.enabled \? 'checked' : ''|cfg\.resumeAfterRestart \? 'checked' : ''|cfg\.allowNonGit \? 'checked' : ''|c\.probing \? 'disabled' : ''|pre \?|c\.modelProbe \?|cur \?)/;
+  const allow = /\$\{(cur\.attempts|cur\.model|cur\.reasoningEffort|cur\.modelSource|cfg\.timeoutMin|!cur && st\.waiting \? `<div class="notice">\$\{window\.ATBActions\.dispatch\.cxWaitingText|cfg\.retries|cfg\.cliPath \|\| ''|st\.enabled \? 'checked' : ''|cfg\.resumeAfterRestart \? 'checked' : ''|cfg\.allowNonGit \? 'checked' : ''|c\.probing \? 'disabled' : ''|pre \?|c\.modelProbe \?|cur \?)/;
   // REQ-20260906-024 模型区块：以下插值均为字面量/数字/布尔/经 esc 的子模板调用，无用户数据直插
-  const allow24 = /\$\{(listId|explicit \? '' : 'selected'|explicit \? 'selected' : ''|cxModelInfo\([^}]*\) \? '' :|lv\.error \? '' : ''|!stale && lv\.ok \? 'ok' : 'warn'|stale \? '⏳ ' : ''|label|info \? '' :|modelsOk \?|items\.length|models\.length|l\.exists \? '' :|cxModelDatalistHtml\('cxModelList'\)|cxVerificationHtml\([^)]*\)|cxInheritInfoHtml\(\)|cxModelBlockHtml\(cfg\)|renderCxPendingSection\(\))/;
+  const allow24 = /\$\{(listId|explicit \? '' : 'selected'|explicit \? 'selected' : ''|applicationActions\(\)\.app\.cxModelInfo\([^}]*\) \? '' :|lv\.error \? '' : ''|!stale && lv\.ok \? 'ok' : 'warn'|passed \? 'ok' : 'warn'|stale \? '⏳ ' : ''|label|info \? '' :|modelsOk \?|items\.length|models\.length|l\.exists \? '' :|cxModelDatalistHtml\('cxModelList'\)|cxVerificationHtml\([^)]*\)|cxInheritInfoHtml\(\)|cxModelBlockHtml\(cfg\)|renderCxPendingSection\(\))/;
   const bad = rawInterp.filter((x) => !allow.test(x) && !allow24.test(x) && !x.includes('esc('));
   assert.deepEqual(bad, [], `renderCodexPanel 存在未转义插值：${bad.join(' ; ')}`);
 });
@@ -144,7 +146,7 @@ t('U18 新配置重试：执行详情有表单与按钮，旁列目标/参数；
   assert.match(js, /以新配置重试本项/, '应有以新配置重试入口');
   assert.match(js, /id="cxRetryItem"/, '重试按钮');
   assert.match(js, /cxRetryTarget/, '按钮旁展示目标与参数');
-  assert.match(js, /btn\.disabled = true; \/\/ 双击期间禁用/, '双击期间禁用按钮');
+  assert.match(js, /busy\(true\)/, '双击期间禁用按钮');
   assert.match(dispatchActions, /codex\/retry-item/, '应调用重试接口（dispatch action）');
   assert.match(js, /原执行（.*）与记录保留|原执行.*与记录保留/, '应说明原记录保留');
 });
@@ -168,7 +170,7 @@ t('U12 恢复本项请求必须绑定当前详情 runId（BUG-20260906-008）', 
   assert.match(js, /id="cxResumeItem"/, '应有恢复本项按钮');
   assert.match(
     js,
-    /resumeDispatchItem\(\{ state \}, state\.codex\.detail\.runId\)/,
+    /resumeDispatchItem\(\{ state \}, codex\.detail\.runId\)/,
     '恢复请求必须绑定当前查看的 runId（dispatch action 传参）',
   );
   const empty = js.match(/codex\/resume-item'[\s\S]{0,300}?body: '\{\}'/);

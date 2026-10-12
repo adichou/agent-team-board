@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260909-012 讨论详情多页签布局 —— 静态契约 + vm 行为测试
 // REQ-20260910-018 调整：页签收敛为「讨论纪要 / 交流记录 / 后续行动」三页签——

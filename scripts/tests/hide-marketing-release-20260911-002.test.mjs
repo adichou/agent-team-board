@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260911-002 营销 / 发布模块暂态隐藏（非删除：数据与服务端零改动）—— 静态契约 + vm 行为测试。
 // 用法：node scripts/tests/hide-marketing-release-20260911-002.test.mjs
 // 覆盖条目 test-cases.md 的 M1–M7；既有断言口径同步 + npm test 全绿由全量回归承担。
@@ -13,7 +14,8 @@ import { installViewActions } from './view-board-actions.mjs';
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const webRoot = path.join(pluginRoot, 'scripts', 'web');
 const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
-const app = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const appView = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const app = viewAndActions(appView, ['app']);
 const serverSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'server.mjs'), 'utf8');
 const itemDir = path.join(pluginRoot, 'agent-team-board', 'data', 'requirements', 'REQ-20260911-002');
 const designSrc = fs.readFileSync(path.join(itemDir, 'design.md'), 'utf8');
@@ -70,10 +72,10 @@ t('M6 服务端与模块零改动：路由 / 源文件 / 容器 / 脚本引用 /
 });
 
 t('M5 静态前置：快照恢复接缝保留——applyViewSnapshot 仍把 marketing / release 子状态交给模块暂存（不做破坏性清理）', () => {
-  const fn = app.match(/^(?:async )?function applyViewSnapshot\(snap\) \{[\s\S]*?^\}/m);
+  const fn = [functionSource(app, 'board', 'applyViewSnapshot')];
   assert.ok(fn, '缺少 applyViewSnapshot 函数');
-  assert.match(fn[0], /snap\.marketing[\s\S]{0,120}ATBMarketing\?\.restoreView/, 'marketing 快照子状态仍委托暂存');
-  assert.match(fn[0], /snap\.release[\s\S]{0,120}ATBRelease\?\.restoreView/, 'release 快照子状态仍委托暂存');
+  assert.match(fn[0], /restoreModule\('marketing', snap\.marketing\)/, 'marketing 快照子状态仍委托暂存');
+  assert.match(fn[0], /restoreModule\('release', snap\.release\)/, 'release 快照子状态仍委托暂存');
 });
 
 t('M7 暂态可逆：恢复步骤完整记录于条目 design.md（开关两键 + 两个导航按钮 + MODULE_SUB 两键）', () => {
@@ -200,7 +202,7 @@ function setup({ search = '', snapshot = null } = {}) {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(app, sandbox, { filename: 'app.js' }); // 模块求值即触发 boot()
+  vm.runInContext(appView, sandbox, { filename: 'app.js' }); // 模块求值即触发 boot()
   const run = (code) => vm.runInContext(code, sandbox);
   sandbox.__notice = (message) => notices.push({ message });
   run('toast = __notice;');

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260926-002 文档编写去除「整体审查」阶段 —— 分层测试。
 // 缺陷：REQ-20260921-012 三阶段模型在「全部已审核」之上叠加「整体审查完结」人工确认与
@@ -132,6 +132,7 @@ function extractFn(source, name) {
 function vmRun(fns, context, expr) {
   // 单函数沙箱补齐成功发布守卫依赖；本组夹具均为未发布版本。
   const ctx = vm.createContext({ blockPublished: v => !!v?.release?.published, ...context });
+  installViewActions(ctx);
   vm.runInContext(fns, ctx);
   return vm.runInContext(expr, ctx);
 }

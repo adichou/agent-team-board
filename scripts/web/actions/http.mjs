@@ -51,7 +51,10 @@ export async function fetchApiResponse(pathname, opts = {}, project) {
   } catch {
     try { text = await r.text(); } catch { /* 无响应体 */ }
   }
-  return { status: r.status, statusText: r.statusText, ok: r.ok, body, text, headers: { ...r.headers } };
+  // Headers 的条目通过迭代读取；Content-Type 保留既有原始响应调用方的字段契约。
+  const headers = Object.fromEntries(r.headers || []);
+  if (r.headers?.has('content-type')) headers['Content-Type'] = r.headers.get('content-type');
+  return { status: r.status, statusText: r.statusText, ok: r.ok, body, text, headers };
 }
 
 // 原始响应收敛（薄壳之上业务编排用）：非 2xx 按 fetchApi 同款口径抛错，2xx 解包 body——

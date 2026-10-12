@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const source = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
@@ -60,7 +60,7 @@ function setup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(source), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -91,7 +91,7 @@ t('S1 静态契约：合并列表头右组含 #planReject；左组成对「全�
   assert.match(caption[0], /id="selectNone"[^>]*aria-label="全不选"/, '应提供成对的「全不选」图标入口（aria-label）');
   assert.match(caption[0], /title="全不选：仅取消当前筛选档的勾选"/, '全不选 title 保留完整语义');
   assert.match(source, /\$\('#planReject'\)\.addEventListener\('click'/, '应绑定驳回待接受点击');
-  assert.match(source, /\$\('#selectNone'\)\.addEventListener\('click', deselectOperable\)/, '应绑定全不选点击');
+  assert.match(source, /\$\('#selectNone'\)\.addEventListener\('click',[^\n]*applicationActions\(\)\.app\.deselectOperable/, '应绑定全不选点击');
   assert.doesNotMatch(source, /\$\('#refineGo'\)/, 'refineGo 按钮与绑定应移除');
 });
 
@@ -367,7 +367,7 @@ t('S13 非选择档全选/全不选整体隐藏（BUG-20260909-008）：切档�
   const toolbar = htmlSrc.match(/<div id="reqCaption"[\s\S]*?<div id="reqList"/);
   assert.ok(toolbar, '应存在列表头工具栏 #reqCaption');
   assert.ok(toolbar[0].indexOf('id="laneQuickEntry"') > toolbar[0].indexOf('id="reqSort"'), '#laneQuickEntry 应在工具栏 #reqSort 之后');
-  assert.match(source, /\$\('#selectOperable'\)\.addEventListener\('click', selectOperable\)/, '静态绑定保留不改为条件渲染');
+  assert.match(source, /\$\('#selectOperable'\)\.addEventListener\('click',[^\n]*applicationActions\(\)\.app\.selectOperable/, '静态绑定保留不改为条件渲染');
 });
 
 let failed = 0;

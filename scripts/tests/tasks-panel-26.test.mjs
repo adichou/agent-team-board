@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260908-026 优化批量任务管理界面与 Agent 配置 —— 前端/服务端契约测试
 // 覆盖：启动文案「启动」、复制成功提示、运行面板计数与耗时、阶段化占位、
 //       最近两条（待处理队列 + 本轮处理记录四列表格）、暂停文案与终态隐藏、
@@ -13,7 +14,8 @@ import { fileURLToPath } from 'node:url';
 import { installViewActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const jsView = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const js = viewAndActions(jsView, ['app']);
 const tasksActions = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'tasks.mjs'), 'utf8');
 const css = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'style.css'), 'utf8');
 const srv = fs.readFileSync(path.join(pluginRoot, 'scripts', 'server.mjs'), 'utf8');
@@ -54,7 +56,7 @@ function setupUI() {
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：状态词表薄壳委托 tasks 域，须全量注入
   // 加载全部源码（含设置模块渲染），仅排除末尾 boot() 自执行
-  vm.runInContext(js.split('\nboot();')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(jsView.split('\nboot();')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/p';
@@ -75,7 +77,7 @@ const mkBatch = (extra = {}) => ({
 t('K1 两类任务启动按钮文案均为「启动」；REQ-20260909-011 去 Agent 化后无全部隐藏禁用提示', () => {
   assert.doesNotMatch(js, /启动批量完善|启动批量开发/, '不得再出现「启动批量完善 / 启动批量开发」');
   const h = setupUI();
-  h.run('plannedQueue = () => [{ id: "REQ-1", title: "t" }];');
+  h.state.board = { items: [{ id: "REQ-1", title: "t", status: "planned", owner: null }] };
   const bar = h.run('renderDevStartBar()');
   assert.match(bar, /id="devStart"[^>]*>\s*启动\s*</, '批量开发启动按钮文案为「启动」');
   // 存量已全部隐藏的设置（合法持久数据）不再影响启动（按 Agent 配置已移除）
@@ -91,11 +93,11 @@ t('K1 两类任务启动按钮文案均为「启动」；REQ-20260909-011 去 Ag
 });
 
 t('K2 复制成功提示统一「任务已创建、提示词已复制，请在对应项目会话粘贴发送」；复制失败保留任务并给恢复方式', () => {
-  assert.match(js, /任务已创建、提示词已复制，请在对应项目会话粘贴发送/, '统一成功提示文案');
-  const devFn = js.match(/async function createBatchAndCopy[\s\S]{0,2400}/)[0];
+  assert.match(viewAndActions(js, 'tasks'), /任务已创建、提示词已复制，请在对应项目会话粘贴发送/, '统一成功提示文案');
+  const devFn = viewAndActions(js, 'tasks').match(/async function createBatchAndCopy[\s\S]{0,2400}/)[0];
   assert.match(devFn, /任务已创建、提示词已复制，请在对应项目会话粘贴发送/, '开发创建成功提示');
   assert.match(devFn, /重新复制/, '复制失败提示重新复制');
-  const rfFn = js.match(/async function createRefineBatchAndCopy[\s\S]{0,1800}/)[0];
+  const rfFn = viewAndActions(js, 'tasks').match(/async function createRefineBatchAndCopy[\s\S]{0,1800}/)[0];
   assert.match(rfFn, /任务已创建、提示词已复制，请在对应项目会话粘贴发送/, '完善创建成功提示');
   assert.match(rfFn, /重新复制/, '复制失败提示重新复制');
 });
@@ -217,7 +219,7 @@ t('K8 重试交互：活跃任务走 /api/{batch,refine}/retry；终态任务以
   assert.match(tasksActions, /\/api\/batch\/retry/, '开发重试接口（tasks action）');
   assert.match(tasksActions, /\/api\/refine\/retry/, '完善重试接口（tasks action）');
   assert.match(js, /data-retry-run/, '记录行绑定重试');
-  const fn = js.match(/async function retryRunFromRecord[\s\S]*?\n\}/);
+  const fn = viewAndActions(js, 'tasks').match(/async function retryRunFromRecord[\s\S]*?\n\}/);
   assert.ok(fn, '应有统一重试处理函数');
   assert.match(fn[0], /ids: \[/, '终态任务按条目 ids 重建');
   assert.match(fn[0], /copyDispatchText/, '重建后自动复制调度提示词');
@@ -259,7 +261,7 @@ t('K10 任务设置精简（REQ-20260909-011）：仅通用说明 + 完善流转
 });
 
 t('K11 保存载荷精简：仅提交 refine 流转开关（无 agents/models 提交逻辑）', () => {
-  const bind = js.match(/const tsSave = view\.querySelector\('#tsSave'\);[\s\S]{0,1200}/)[0];
+  const bind = functionSource(jsView, 'app', 'saveTaskSettings');
   assert.match(bind, /refine: \{ autoPlanAfterDone/, '保存仅提交完善流转开关');
   assert.doesNotMatch(bind, /tsHidden-/, '不再读取隐藏复选框（控件已移除）');
   assert.doesNotMatch(bind, /agents\[kind\]/, '不再反算 agents');

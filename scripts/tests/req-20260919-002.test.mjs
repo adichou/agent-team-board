@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260919-002 决策界面布局优化 —— 纯前端布局层重构静态契约测试
 // 用法：node scripts/tests/req-20260919-002.test.mjs
 // 覆盖 test-cases.md A1–A5 / B1–B5 / C1–C6 / D1–D2 / E1–E2：
@@ -16,7 +18,8 @@ import '../web/i18n.js';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const web = path.join(pluginRoot, 'scripts', 'web');
-const js = fs.readFileSync(path.join(web, 'app.js'), 'utf8');
+const jsView = fs.readFileSync(path.join(web, 'app.js'), 'utf8');
+const js = viewAndActions(jsView, ['app']);
 const html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(web, 'style.css'), 'utf8');
 const I = globalThis.ATBI18N;
@@ -63,7 +66,9 @@ function holdCardVm(h, opts = {}) {
     },
   };
   ctx.state.holds.events.set(h.itemId, []);
+  ctx.window = { addEventListener() {} };
   vm.createContext(ctx);
+  installViewActions(ctx);
   return vm.runInContext(
     `${extractFn(js, 'holdTimelineHtml')}\n${extractFn(js, 'holdCardHtml')}\nholdCardHtml(${JSON.stringify(h)})`,
     ctx
@@ -156,7 +161,8 @@ t('A4 区头可见性增强：「⚠ 待人工确认」强调文本 + hold-count
 });
 
 t('A5 轮询签名剪枝纳入已答折叠态：answeredOpen 进签名，重绘不丢折叠态', () => {
-  const sigLine = js.match(/const sig = JSON\.stringify\(\[[\s\S]*?\]\)\);/);
+  const sigLine = [functionSource(jsView, 'app', 'holdsRenderSignature')];
+  assert.match(jsView, /applicationActions\(\)\.app\.holdsRenderSignature\(items\)/, 'View 使用 action 的签名');
   assert.ok(sigLine, 'renderHolds 应有签名剪枝');
   assert.match(sigLine[0], /answeredOpen/, '签名应包含已答折叠态');
   assert.match(js, /answeredOpen: new Map\(\)/, 'state.holds 应初始化 answeredOpen');
@@ -178,14 +184,14 @@ t('B1 常驻进度条：#holdProgress 位于面板头部与内容区之间（fle
 });
 
 t('B2 进度实时更新：读取表单后与保存成功后都更新进度条（与卡片同源 unanswered/total）', () => {
-  const loadFn = extractFn(js, 'loadHoldQuestions');
+  const loadFn = functionSource(js, 'holds', 'loadHoldQuestions') + extractFn(js, 'renderHoldQuestions');
   assert.match(loadFn, /renderHoldProgress\(/, 'loadHoldQuestions 渲染表单后应更新进度条');
-  const saveFn = extractFn(js, 'saveHoldAnswers');
-  assert.match(saveFn, /renderHoldProgress\(r\.unanswered,\s*r\.total\)/, '保存成功后应按响应更新进度条');
+  const saveFn = functionSource(js, 'holds', 'saveHoldAnswers', 'createHoldInteractionActions');
+  assert.match(saveFn, /renderHoldProgress\(result\.unanswered,\s*result\.total\)/, '保存成功后应按响应更新进度条');
 });
 
 t('B3 首个未答可达：打开面板聚焦首个未答问题的答复框（跳过已答项）', () => {
-  const loadFn = extractFn(js, 'loadHoldQuestions');
+  const loadFn = functionSource(js, 'holds', 'loadHoldQuestions') + extractFn(js, 'renderHoldQuestions');
   assert.match(loadFn, /querySelectorAll\('textarea\[data-hq\]'\)\]\.find\(\(ta\) => !ta\.value\.trim\(\)\)/, '应查找首个未答（空值）答复框聚焦');
   assert.match(loadFn, /\.focus\(\)/, '应调用 focus');
 });
@@ -193,7 +199,7 @@ t('B3 首个未答可达：打开面板聚焦首个未答问题的答复框（�
 t('B4 答复框自适应高度：渲染后带 data-hold-grow 并随输入生长，最小 2 行、上限 12 行', () => {
   assert.match(js, /data-hold-grow/, '答复 textarea 应带 data-hold-grow');
   assert.match(js, /function holdAutoGrow\(/, '应有自动生长函数');
-  const loadFn = extractFn(js, 'loadHoldQuestions');
+  const loadFn = functionSource(js, 'holds', 'loadHoldQuestions') + extractFn(js, 'renderHoldQuestions');
   assert.match(loadFn, /holdAutoGrow\(/, '渲染后应初始化自动生长');
   const cssRule = css.match(/\.hold-q textarea \{[^}]*\}/);
   assert.ok(cssRule, '应有 textarea 样式规则');
@@ -223,20 +229,20 @@ t('C1 复工防呆零回退：未答 > 0 复工禁用 + 缺项 tooltip', () => {
   const card = holdCardVm(FIXTURE);
   assert.match(card, /data-hold-resume="REQ-20260919-010" disabled/, '未答 > 0 复工应禁用');
   assert.match(card, /title="尚缺 2 项决策，补齐后可复工"/, '禁用态应有缺项提示');
-  assert.match(js, /unanswered > 0 \? ' disabled'/, '禁用判断逻辑保留');
+  assert.match(js, /disabled: h\.unanswered > 0/, '禁用判断逻辑保留');
 });
 
 t('C2 确认完成防呆零回退：卡片入口 + 二次确认 + force 提交', () => {
   const card = holdCardVm(FIXTURE);
   assert.match(card, /data-hold-done/, '卡片应保留确认完成入口');
-  assert.match(js, /仍要确认完成/, '二次确认文案保留');
+  assert.match(viewAndActions(js, 'holds'), /仍要确认完成/, '二次确认文案保留');
   assert.match(js, /force:\s*guard\.force/, '二次确认后 force 提交保留');
   assert.match(js, /function confirmDoneGuard\(/, '确认完成防呆函数保留');
 });
 
 t('C3 Esc / ✕ 关闭 + 焦点回归 + 保存中不可关闭零回退', () => {
-  assert.match(js, /if \(!holdSide\.busy\) closeHoldPanel\(\)/, '保存中不可关闭守卫保留');
-  const closeFn = extractFn(js, 'closeHoldPanel');
+  assert.match(js, /if \(!holdSide\.busy\)\s*closeHoldPanel\(\)/, '保存中不可关闭守卫保留');
+  const closeFn = extractFn(js, 'closeHoldPanel') + extractFn(js, 'hideHoldPanel');
   assert.match(closeFn, /opener\.focus\?\.\(\)/, '关闭后焦点回归触发按钮');
   assert.match(js, /holdPanelOpen\(\)\) \{ \/\/ REQ-20260911-007：人工决策面板层/, 'Esc 处理链保留面板层');
 });
@@ -261,7 +267,7 @@ t('C6 契约不变：hold 数据层不动；前端仅调用既有 4 个 hold 端
   const holdStatesSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'lib', 'hold-states.mjs'), 'utf8');
   const holdStoreSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'lib', 'hold-store.mjs'), 'utf8');
   assert.ok(!holdStatesSrc.includes('20260919-002') && !holdStoreSrc.includes('20260919-002'), '数据层不得因本单改动');
-  const endpoints = [...js.matchAll(/['"`](\/api\/hold[s]?[^'"`]*)['"`]/g)].map((m) => m[1]);
+  const endpoints = [...fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'actions', 'holds.mjs'), 'utf8').split('export const cancelHold')[0].matchAll(/['"`](\/api\/hold[s]?[^'"`]*)['"`]/g)].map((m) => m[1]);
   const allowed = (u) =>
     u === '/api/holds' ||
     /^\/api\/hold\/\$\{encodeURIComponent\(id\)\}$/.test(u) ||

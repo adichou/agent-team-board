@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260930-002 beta 推送签名能力预检与签名错误指引增强 —— 测试 C1~C7（C8 回归由全量
 // npm test 覆盖）：
 //   C1 entitlements 解析（pbxproj CODE_SIGN_ENTITLEMENTS + XML plist 最小取值 + 规则映射）；

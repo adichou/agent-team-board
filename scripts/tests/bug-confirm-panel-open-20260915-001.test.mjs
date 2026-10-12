@@ -1,3 +1,4 @@
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260915-001：通过真实打开/加载入口验证消息节点尚未生成的首次打开。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -6,7 +7,8 @@ import { installViewActions } from './view-board-actions.mjs';
 const cases = [];
 const test = (name, fn) => cases.push([name, fn]);
 
-const source = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+const sourceView = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+const source = viewAndActions(sourceView, ['app']);
 const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
 const fragment = source.slice(source.indexOf('function setConfirmPanelView('), source.indexOf('function renderConfirmForm('));
 function setup(api) {

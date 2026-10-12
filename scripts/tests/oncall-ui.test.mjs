@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260907-001 建立的讨论看板已由 REQ-20260909-004 重构为开放式讨论模块。
 // 本文件更新为新模块的骨架契约（行为细节见 discussion-ui.test.mjs）：
 // 模块入口与容器、创建走 /api/discussion、提示词复制回退、列表两态与空态、
@@ -38,7 +39,7 @@ t('U2 新建与提示词：创建走 /api/discussion（标题必填 + 背景可�
   assert.match(itemsActions, /\/api\/discussion/, '统一新建 ask 类型应调 /api/discussion 创建接口');
   assert.ok(!html.includes('id="fAttach"'), '新建弹窗不再有截图上传');
   assert.ok(!html.includes('id="fReq"'), '新建弹窗不再有关联需求输入');
-  assert.match(app, /ATBOncall\?\.reveal/, '创建成功应 reveal 定位并展示启动提示词');
+  assert.match(viewAndActions(app, 'application'), /ATBOncall\?\.reveal/, '创建成功应 reveal 定位并展示启动提示词');
   assert.match(oncallJs, /启动提示词/, '详情应有启动提示词按钮');
   assert.match(oncallJs, /复制提示词/, '应有复制提示词按钮');
   assert.match(oncallJs, /Ctrl\+C|⌘C/, '剪贴板不可用应提示手动复制');
@@ -70,7 +71,7 @@ t('U4 详情：Markdown 渲染、旧单历史问答与附件内联只读保留�
 t('U5 样式与轮询：讨论视图样式存在；随主轮询刷新', () => {
   assert.match(css, /\.disc-view\s*\{/, '应有 disc-view 容器样式');
   assert.match(css, /\.disc-draft[,.]/, '应有候选草稿卡片样式');
-  assert.match(app, /ATBOncall\.poll|ATBOncall\?\.\s*poll/, '讨论视图应随主 2 秒轮询刷新');
+  assert.match(viewAndActions(app, ['board']), /ATBOncall\.poll|ATBOncall\?\.\s*poll/, '讨论视图应随主 2 秒轮询刷新');
 });
 
 let failed = 0;

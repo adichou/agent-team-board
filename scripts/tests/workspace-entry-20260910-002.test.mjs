@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260910-002 任务模块会话/工作区入口 —— lib 纯函数 + 服务端 + vm 行为测试
 // 覆盖 test-cases.md W1–W12（E1–E3 人工项见 test-report.md）
 // BUG-20260910-005：入口自提示词分区底部迁至头部一级页签旁（「去新建 XX 会话」超链接），
@@ -20,7 +21,8 @@ import * as dispatch from '../lib/dispatch.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const js = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const jsView = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const js = viewAndActions(jsView, ['app']);
 const serverPath = path.join(pluginRoot, 'scripts', 'server.mjs');
 const serverSrc = fs.readFileSync(serverPath, 'utf8');
 
@@ -142,9 +144,12 @@ function setupUI() {
     location: { pathname: '/', search: '' }, history: { replaceState() {} }, localStorage: { setItem() {}, getItem: () => null, removeItem() {} },
     window: { addEventListener() {}, matchMedia: () => ({ matches: true }) },
     fetch: async () => ({ ok: true, json: async () => ({}) }) };
+  sandbox.window = sandbox;
+  sandbox.addEventListener = () => {}; sandbox.removeEventListener = () => {};
+  sandbox.fetch = async (url, options) => ({ ok: true, status: 200, json: async () => sandbox.api(url, options) });
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(js.split('\nboot();')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(jsView.split('\nboot();')[0], sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/p';
@@ -295,6 +300,9 @@ function bindClicks(entries, projectPath) {
     bindCommitWidgets: () => {},
     openDrawer: () => {}, renderBatchDrawer: () => {}, refreshBatch: async () => {}, refreshWorkspaceApps: async () => {},
   };
+  sandbox.window = sandbox;
+  sandbox.addEventListener = () => {}; sandbox.removeEventListener = () => {};
+  sandbox.fetch = async (url, options) => ({ ok: true, status: 200, json: async () => sandbox.api(url, options) });
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(`let sessionEntryBusy = false;\n${src}\nbindBatchDrawer();`, sandbox);
@@ -381,7 +389,7 @@ t('W10 refreshWorkspaceApps（project action）：loaded 防重只请求一次�
 // ---------- W11 零回归源码契约 ----------
 
 t('W11 零回归：复制类绑定保留；提示词生成函数不动；深链与既有行内构造一致；绑定统一走 data-new-session', () => {
-  const bind = fnSrc('bindBatchDrawer');
+  const bind = fnSrc('bindBatchDrawer') + functionSource(jsView, 'app', 'newSession');
   assert.match(bind, /querySelectorAll\('\[data-new-session\]'\)/, '会话链接统一按 data-new-session 绑定');
   for (const id of ['batchRecopy', 'batchResumeCopy', 'refineRecopy']) {
     assert.ok(bind.includes(`'#${id}'`), `既有复制绑定 ${id} 保留`);

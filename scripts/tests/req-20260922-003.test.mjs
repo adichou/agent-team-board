@@ -14,7 +14,7 @@ import { installViewActions } from './view-board-actions.mjs';
 // L4 前端静态契约（build.js）；L6 i18n（中英同步）。
 // 用法：node scripts/tests/req-20260922-003.test.mjs
 
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';

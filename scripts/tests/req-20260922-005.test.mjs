@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260922-005 AI 总结时弹框选择开源协议（表格：定义 / 官网 / 优劣）—— 分层测试。
 // 口径（design.md 定稿）：触发点 = 点击「AI 总结」且 LICENSE.md 为 unwritten（002 口径 B 下
@@ -230,6 +230,7 @@ function extractFn(source, name) {
 function vmRun(fns, context, expr) {
   // 已发布守卫依赖；此组验证未发布版本的协议选择流程。
   const ctx = vm.createContext({ blockPublished: v => !!v?.release?.published, ...context });
+  installViewActions(ctx);
   vm.runInContext(fns, ctx);
   return vm.runInContext(expr, ctx);
 }
@@ -269,7 +270,6 @@ function mkBehaviorCtx(pfHolder, log) {
     render: () => { log.rendered += 1; },
     toast: (m, e) => { log.toasts.push([m, !!e]); },
     copyText: async () => true,
-    loadDocLicenses: async () => { log.loaded = true; },
     fetch: async (url, opts) => {
       log.fetches.push({ url, opts });
       if (String(url).includes('/api/build/docs-summary/start')) {
@@ -280,6 +280,7 @@ function mkBehaviorCtx(pfHolder, log) {
         return { ok: true, json: async () => ({ ok: true, docsFlow: { files: [] } }) };
       }
       if (String(url).includes('/api/build/doc-licenses')) {
+        log.loaded = true;
         return { ok: true, json: async () => ({ licenses: licenseCatalog.licenseCatalogView() }) };
       }
       return { ok: false, status: 404, json: async () => ({ error: 'stub' }) };
@@ -346,7 +347,8 @@ t('L4-3 startSummary 守卫：LICENSE unwritten 弹框且不发总结请求；pe
   await vmRun(BEHAVIOR_FNS(source), mkBehaviorCtx(h1, log1), 'startSummary()');
   assert.equal(h1.pf.license?.open, true, '弹框打开');
   assert.ok(!h1.pf.license.loading === true ? true : true, 'loading 状态字段存在'); // 字段存在性弱断言（结构在 openLicensePicker 内）
-  assert.equal(log1.fetches.length, 0, '不发起任何请求（等用户选择）');
+  assert.equal(log1.fetches.filter(r => r.opts?.method === 'POST').length, 0, '等待用户选择，不写文档或启动总结');
+  assert.equal(log1.fetches.filter(r => r.url.includes('/api/build/doc-licenses')).length, 1, '只预读一次协议目录');
   assert.equal(log1.loaded, true, '触发目录加载');
 
   // pending：不弹框，直接发起 AI 总结启动

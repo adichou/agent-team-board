@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260921-012 发布模块文档编写阶段流程 —— 分层测试（BUG-20260926-002：整体审查
 // 完结阶段去除，完结相关断言随两阶段口径更新）。

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260924-004（BUG-20260926-002：完结对核对话框移除，原对话框 ③ 项渲染契约转为移除断言，
 // 校对明细呈现由右侧建议栏与决断卡片承载）
@@ -159,7 +159,7 @@ function behaviorCtx() {
   const calls = { toast: [], render: 0, load: [], secondary: [] };
   const v = { id: 'BLD-20260924-004', pf: null };
   const ctx = {
-    state: { pf: null },
+    state: { pf: null, project:'proj-x' },
     selVersion: () => v,
     pfOf: (x) => (x === v ? v.pf : null),
     docFilesOf: FLOW_STUB.docFilesOf,
@@ -167,10 +167,7 @@ function behaviorCtx() {
     esc: L4_CTX.esc,
     toast: (m, e) => calls.toast.push([m, e]),
     render: () => { calls.render += 1; },
-    loadReviewPair: (key) => {
-      calls.load.push(key);
-      return Promise.resolve();
-    },
+    fetch: async url => { calls.load.push(String(url)); return {ok:true,json:async()=>({content:'正文'})}; },
     openSecondaryEdit: (target) => { calls.secondary.push(target); },
     $: () => null,
     getComputedStyle: () => ({ lineHeight: '20px' }),
@@ -199,7 +196,8 @@ t('L4-5 openReview：BUG-20260925-006 起恒 README 页签全栏只读（无参�
   assert.ok(!('modes' in v.pf.review), '无 modes（审查侧编辑态形态已移除）');
   assert.ok(!('pendingFocus' in v.pf.review), '无 pendingFocus（行定位迁至②二次编辑）');
   assert.equal(Object.keys(v.pf.review.contents).length, 0, 'contents 初始为空');
-  assert.deepEqual(calls.load, ['README'], '加载 README 页签');
+  assert.equal(calls.load.length, 2, '读取 README 两个语言文件');
+  assert.ok(calls.load.every(url=>/file=README(?:_en)?\.md/.test(url)), '加载 README 页签');
   // 历史跳转参数不再被消费（落点已迁至②二次编辑弹窗）
   await vmRun(behaviorFns(viewAndActions(SOURCE(), "build")), ctx, 'openReview({ file: "CHANGELOG.md", line: 12 })');
   assert.equal(v.pf.review.key, 'README', '跳转参数不再切页签');

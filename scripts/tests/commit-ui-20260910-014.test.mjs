@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260910-014 批量 Commit UI —— REQ-20260911-010 回退后保留部分测试
 // 批量 Commit 面板（页签/启动区/运行面板/记录/创建/暂停/终止）已随人工批量提交流程回退
 // 移除（回退契约见 commit-rollback-20260911-010.test.mjs）；本文件只守保留下来的
@@ -30,7 +32,9 @@ function commitBadgeVm(it, commitStatus) {
   const shortFn = js.match(/function commitShortHash\([^)]*\)[\s\S]*?\n\}/);
   assert.ok(shortFn, '应存在 commitShortHash（BUG-20260912-003 短号口径）');
   const ctx = { state: { commitStatus }, esc: String };
+  ctx.window ||= { addEventListener() {} };
   vm.createContext(ctx);
+  installViewActions(ctx);
   return vm.runInContext(`${shortFn[0]}\n${hashList[0]}\n${fn[0]}\ncommitBadgeHtml(${JSON.stringify(it)}, { inline: true })`, ctx);
 }
 
@@ -63,9 +67,9 @@ t('U7 加载失败：显示「提交状态加载失败」+ 重试入口，不伪
   assert.match(err, /提交状态加载失败/, '失败态明确文案');
   assert.match(err, /data-commit-retry/, '失败态提供重试入口');
   assert.doesNotMatch(err, /未提交/, '查询失败不得伪装成未提交');
-  assert.match(js, /function retryCommitStatus|data-commit-retry[\s\S]{0,400}refreshCommitStatus/, '重试应重新拉取提交状态');
+  assert.match(js, /data-commit-retry[\s\S]{0,500}applicationActions\(\)\.app\.retryCommitStatus/, '重试应重新拉取提交状态');
   // 列表签名：提交状态变化触发重绘（轮询剪枝不吞掉徽标更新）
-  const sig = js.match(/const sig = JSON\.stringify\(\[state\.search\.q[\s\S]*?\]\)/);
+  const sig = functionSource(js, 'app', 'boardRenderSignature').match(/const sig = JSON\.stringify\(\[state\.search\.q[\s\S]*?\]\)/);
   assert.ok(sig, '应存在列表签名');
   assert.match(sig[0], /commitStatus|commitParts/, '列表签名应含提交状态数据');
   // 拉取失败保留已加载数据（不伪装、不抹掉）——收敛迁 git action（View–Action 迁移，REQ-20261007-001 续）

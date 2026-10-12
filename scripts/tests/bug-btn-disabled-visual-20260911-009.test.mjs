@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260911-009 禁用态按钮无视觉反馈 —— 通用 .btn:disabled 禁用态视觉契约
 // 覆盖验收标准：1/3 通用禁用态（半透明 + not-allowed，含 .btn.primary 变体，
 // 作用于 #batchNext/#devStart/#refineNext/#commitNext/#commitCreate 等任务面板按钮）；
@@ -108,7 +109,7 @@ function assertDisabledBtn(html, id, titleRe) {
 
 t('V1 批量开发空态：#devStart / #batchNext 禁用 + title 保留 + 走通用 .btn 类', () => {
   const h = setupUI();
-  h.run('plannedQueue = () => [];');
+  h.state.board = { items: [] };
   // 启动区「启动」
   const bar = h.run('renderDevStartBar()');
   assertDisabledBtn(bar, 'devStart', '暂无已计划候选');
@@ -123,7 +124,7 @@ t('V1 批量开发空态：#devStart / #batchNext 禁用 + title 保留 + 走通
   assertDisabledBtn(dev, 'batchNext', '暂无已计划候选');
   assert.match(dev.match(/<button[^>]*id="batchNext"[^>]*>/)[0], /class="btn primary"/, 'batchNext 为 .btn.primary（命中通用规则）');
   // 有候选对照：title 保留但不禁用（禁用语义不变，可点路径不回退）
-  h.run('plannedQueue = () => [{ id: "REQ-1", title: "t" }];');
+  h.run('state.board = { items: [{ id: "REQ-1", title: "t", status: "planned", type: "requirement" }] };');
   const dev2 = h.run('renderZcodeBatchPanel()');
   const btn2 = dev2.match(/<button[^>]*id="batchNext"[^>]*>/)[0];
   assert.doesNotMatch(btn2, /\sdisabled/, '有候选时启动新一轮可点');

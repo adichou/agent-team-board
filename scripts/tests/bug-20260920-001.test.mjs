@@ -65,6 +65,7 @@ function harness() {
     window: { addEventListener() {}, confirm: () => true },
     fetch: async (url, opts) => {
       const p = String(url).split('?')[0];
+      if (p === '/api/board') { polls.push(url); return resp(true, { initialized: true, items: [] }); }
       if (opts && opts.method === 'POST') posted.push({ url: p, body: JSON.parse(opts.body || '{}') });
       if (p === '/api/dispatch/settings') {
         return ctl.dispatchSettings === 'fail'

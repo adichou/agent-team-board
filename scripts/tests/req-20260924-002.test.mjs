@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260924-002 AI 总结与 AI 翻译任务面板增加终止任务功能 —— 分层测试。
 // L1 数据层回归：finishSummaryRun / finishTranslateRun failed 收尾口径（残留回退、
 //    已完成保留、独立锁释放、可立即重启）；
@@ -187,6 +189,8 @@ function extractFn(source, name) {
 
 function vmRun(fns, context, expr) {
   const ctx = vm.createContext(context);
+  ctx.window ||= { addEventListener() {} };
+  installViewActions(ctx);
   vm.runInContext(fns, ctx);
   return vm.runInContext(expr, ctx);
 }
@@ -241,9 +245,9 @@ t('L5 终止交互与绑定：uiConfirm 危险二次确认 + abort 接口 + 面�
     ['abortSummaryTask', '/api/build/docs-summary/abort', 'summaryAbort', '终止 AI 总结任务？', '总结'],
     ['abortTranslateTask', '/api/build/docs-translate/abort', 'translateAbort', '终止 AI 翻译任务？', '翻译'],
   ]) {
-    const m = source.match(new RegExp(`async function ${fn}\\(\\) \\{[\\s\\S]*?\\n\\}`));
+    const m = functionSource(source, "tasks", fn);
     assert.ok(m, `应有 ${fn} 函数`);
-    const body = m[0];
+    const body = functionSource(source, 'tasks', fn);
     assert.ok(body.includes('uiConfirm'), '二次确认交互（与 AI 开发 / AI 分析终止同形态）');
     assert.ok(body.includes('danger: true'), '危险确认样式');
     assert.ok(body.includes(`title: '${title}'`), '确认弹层标题按总结 / 翻译适配');
@@ -261,7 +265,7 @@ t('L5 终止交互与绑定：uiConfirm 危险二次确认 + abort 接口 + 面�
   const bind2 = source.match(/const trAbort = drawer\.querySelector\('#translateAbort'\);[\s\S]{0,300}/);
   assert.ok(bind2, '应绑定 #translateAbort');
   assert.ok(bind2[0].includes('abortTranslateTask'), 'translateAbort → abortTranslateTask');
-  assert.ok(source.includes("'终止 AI 总结任务？'") && source.includes("'终止 AI 翻译任务？'"), '确认标题文案');
+  assert.ok(viewAndActions(source, 'tasks').includes("'终止 AI 总结任务？'") && viewAndActions(source, 'tasks').includes("'终止 AI 翻译任务？'"), '确认标题文案');
 });
 
 /* ---------- L6 i18n ---------- */

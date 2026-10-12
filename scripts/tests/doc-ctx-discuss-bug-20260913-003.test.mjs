@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260913-003 Bug 单详情抽屉文档页签右键「讨论」 —— 静态契约 + vm 纯函数测试
 // 用法：node scripts/tests/doc-ctx-discuss-bug-20260913-003.test.mjs
 // 菜单浮层 / 复制链路 / 收起通道全部复用 REQ-20260909-014 既有实现（既有测试已覆盖），
@@ -76,12 +77,14 @@ t('T1 docRefPath：无项目根时返回相对路径（口径同既有实现）'
 
 t('T2 onDocCtxMenu：类型门槛为 requirement|bug 白名单（放行 Bug 单，其余类型仍排除）', () => {
   const h = fnSrc('onDocCtxMenu');
-  assert.match(h, /dtype !== 'requirement' && dtype !== 'bug'\) return/, '应白名单放行需求与 Bug 详情抽屉');
+  const rule = functionSource(js, ['app'], 'docContextAvailable', 'createAppActions');
+  assert.match(rule, /d\.item\?\.type === 'requirement' \|\| d\.item\?\.type === 'bug'/, '应白名单放行需求与 Bug 详情抽屉');
   assert.doesNotMatch(h, /state\.drawer\.item\?\.type !== 'requirement'/, '不得残留旧口径（显式排除 Bug 单）');
 });
 
 t('T2 onDocCtxMenu：docRefPath 调用传入归属 parent（独立 / 归属 Bug 路径区分）', () => {
   const h = fnSrc('onDocCtxMenu');
+  const rule = functionSource(js, ['app'], 'docContextAvailable', 'createAppActions');
   assert.match(
     h,
     /docRefPath\(state\.project, state\.drawer\.id, name,\s*state\.drawer\.item\?\.parent/,
@@ -91,10 +94,11 @@ t('T2 onDocCtxMenu：docRefPath 调用传入归属 parent（独立 / 归属 Bug 
 
 t('T2 onDocCtxMenu：其余边界零回归——#docView 内 / 链接图片放行 / 非就绪态不弹 / preventDefault 在校验后', () => {
   const h = fnSrc('onDocCtxMenu');
+  const rule = functionSource(js, ['app'], 'docContextAvailable', 'createAppActions');
   assert.match(h, /view\.contains\(e\.target\)/, '应校验落点在 #docView 内');
   assert.match(h, /closest\('a, img'\)/, '链接/图片右键应放行原生菜单');
-  assert.match(h, /state\.drawer\.tab !== name/, '加载中/未创建/失败态（doc 与页签不一致）不弹菜单');
-  const posType = h.indexOf("dtype !== 'requirement'");
+  assert.match(rule, /!!d\.doc && d\.tab === d\.doc/, '加载中/未创建/失败态（doc 与页签不一致）不弹菜单');
+  const posType = h.indexOf('applicationActions().app.docContextAvailable()');
   const posGuard = h.indexOf('e.preventDefault()');
   assert.ok(posType >= 0 && posType < posGuard, '类型校验应在 preventDefault 之前');
 });

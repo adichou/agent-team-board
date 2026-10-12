@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-014 「合并入 main」页签首屏「发布范围」区块与页面其余信息完全重复——移除测试：
 // 1) 有 / 无关联条目、failed（部分合并）、merged（含文档提交 hash）各状态下合并页签均不再渲染

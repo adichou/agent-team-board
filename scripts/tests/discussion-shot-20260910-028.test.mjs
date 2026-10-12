@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260910-028 新建讨论时支持上传截图 —— 数据层 S1~S3 / 服务层 H1 / 前端 U1~U4。
 // 覆盖：createDiscussion 附件落盘与整单拒绝、POST /api/discussion 透传与附件端点、
 // 新建表单讨论类型显示截图区并携带附件提交、过旧服务预检、讨论详情背景截图接管。
@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const appSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
@@ -238,7 +238,7 @@ function setupApp() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(appSrc.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(appSrc), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -289,7 +289,7 @@ t('U2 提交链路：讨论请求体按添加顺序携带 attachments[{name,data
     { name: 'a.png', dataBase64: PNG },
     { name: 'b.jpg', dataBase64: 'Qg==' },
   ], '附件按添加顺序、dataURL 去前缀携带');
-  assert.equal(h.run('shotBusy'), false, '收尾恢复添加/移除入口');
+  assert.equal(h.run('state.newForm.busy'), false, '收尾恢复添加/移除入口');
 
   // 无截图：不带 attachments 字段
   const g = setupApp();
@@ -323,8 +323,8 @@ t('U3 过旧服务预检：带截图 +「未知接口」404 → 拒绝提交给 
   assert.match(String(a.notices[0].message), /创建失败/, '文案保持创建失败口径');
   assert.match(String(a.notices[0].message), /版本过旧/, '应说明服务版本过旧');
   assert.match(String(a.notices[0].message), /atb serve/, '应给出 atb serve 自愈指引');
-  assert.equal(a.run('newShots.length'), 1, '失败保留截图供重试');
-  assert.equal(a.run('shotBusy'), false, '收尾恢复添加/移除入口');
+  assert.equal(a.run('state.newForm.shots.length'), 1, '失败保留截图供重试');
+  assert.equal(a.run('state.newForm.busy'), false, '收尾恢复添加/移除入口');
   assert.equal(a.document.querySelector('#fSubmit').disabled, false, '收尾恢复创建按钮');
   assert.equal(a.document.querySelector('#modalWrap').classList.contains('hidden'), false, '弹窗保留（未关闭）');
 

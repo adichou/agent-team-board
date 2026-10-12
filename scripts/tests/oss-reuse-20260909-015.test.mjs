@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260909-015 —— 开源库复用牵引（A 线）+ licenses.md「开源许可」页签（B 线）
 // 用法：node scripts/tests/oss-reuse-20260909-015.test.mjs
 // 覆盖 test-cases.md 的 A1–A4、B1–B6、B8；B7（006 契约测试扩展）在
@@ -95,9 +96,11 @@ t('B1 DOC_LABEL：licenses.md 页签文案为「开源许可」', () => {
 function runDrawerDocTabs(docs) {
   const consts = ITEMS_ACTIONS.match(/const DRAWER_FIXED_DOC_TABS = \[[^\]]*\];/);
   assert.ok(consts, '应存在页签常量定义');
-  const src = `${consts[0]}\n${fnSrcItems('drawerDocTabs')}\n${fnSrcItems('drawerTabValid')}\n__out = drawerDocTabs({ docs: ${JSON.stringify(docs)} });`;
+  const src = `const { drawerDocTabs, drawerTabValid } = window.ATBActions.items;\n__out = drawerDocTabs({ docs: ${JSON.stringify(docs)} });`;
   const sandbox = { __out: null };
   vm.createContext(sandbox);
+  sandbox.window ||= { addEventListener() {} };
+  installViewActions(sandbox);
   vm.runInContext(src, sandbox);
   return [...sandbox.__out]; // vm 跨 realm 数组转本域数组，deepStrictEqual 原型才可比
 }
@@ -116,10 +119,12 @@ t('B2 drawerDocTabs：licenses.md 存在时插在 design.md 之后、test-cases.
 
 t('B3 drawerTabValid：licenses.md 存在时页签有效；被删后失效（回落基本信息口径不回归）', () => {
   const consts = ITEMS_ACTIONS.match(/const DRAWER_FIXED_DOC_TABS = \[[^\]]*\];/);
-  const src = `${consts[0]}\n${fnSrcItems('drawerDocTabs')}\n${fnSrcItems('drawerTabValid')}`;
+  const src = `const { drawerDocTabs, drawerTabValid } = window.ATBActions.items;`;
   const ctx = (docs, tab) => {
     const sandbox = { __ok: null };
     vm.createContext(sandbox);
+  sandbox.window ||= { addEventListener() {} };
+  installViewActions(sandbox);
     vm.runInContext(`${src}\n__ok = drawerTabValid(${JSON.stringify(tab)}, { docs: ${JSON.stringify(docs)} });`, sandbox);
     return sandbox.__ok;
   };
@@ -128,11 +133,11 @@ t('B3 drawerTabValid：licenses.md 存在时页签有效；被删后失效（回
 });
 
 t('B4 loadDoc：licenses.md 渲染后、写缓存前调用 decorateLicensesDoc；其他文档不调用', () => {
-  const ld = fnSrc('loadDoc');
+  const ld = fnSrc('renderItemDoc');
   assert.match(ld, /name === 'licenses\.md'/, 'loadDoc 应识别 licenses.md');
   assert.match(ld, /decorateLicensesDoc\(view\)/, '应调用 decorateLicensesDoc 补警示');
   const posDeco = ld.indexOf('decorateLicensesDoc(view)');
-  const posCache = ld.indexOf('state.drawer.docCache[name] = html');
+  const posCache = ld.indexOf('applicationActions().app.cacheDrawerDocument(name, html)');
   assert.ok(posDeco > 0 && posCache > posDeco, '警示应在写 docCache 前完成（缓存内容自带警示）');
   assert.match(ld, /if \(name === 'licenses\.md'\)/, '仅 licenses.md 走装饰分支');
 });
@@ -164,13 +169,13 @@ t('B5 decorateLicensesDoc：禁用许可红标「禁止引入，请替换」；�
     { cells: [mkCell('空'), mkCell(''), mkCell('y.example')] },
   ].map((r) => ({ ...r, querySelectorAll(sel) { return sel === 'td' ? this.cells : []; } }));
   const all = [head, ...data];
-  const consts = APP_JS.match(/const OSS_LICENSE_WHITELIST = \[[^\]]*\];\s*\nconst OSS_LICENSE_BANNED_RE = [^;]+;/);
-  assert.ok(consts, '应存在开源许可白名单 / 禁用名单常量');
-  const src = `${consts[0]}\n${fnSrc('decorateLicensesDoc')}\ndecorateLicensesDoc(__view);`;
+  const src = `${fnSrc('decorateLicensesDoc')}\ndecorateLicensesDoc(__view);`;
   const table = { querySelectorAll: (sel) => (sel === 'tr' ? all : []) };
   const view = { querySelectorAll: (sel) => (sel === 'table' ? [table] : []) };
   const sandbox = { __view: view, document: { createElement: () => ({ className: '', textContent: '' }) } };
   vm.createContext(sandbox);
+  sandbox.window ||= { addEventListener() {} };
+  installViewActions(sandbox);
   vm.runInContext(src, sandbox);
   const flags = (rowIdx) => data[rowIdx].cells[2].children.filter((c) => typeof c.className === 'string' && c.className.includes('lic-flag'));
   assert.equal(flags(0).length, 0, 'MIT 白名单行不应有警示');
@@ -206,10 +211,11 @@ t('B5 decorateLicensesDoc：表头无 License 列时整表跳过，不误标', (
   };
   const table = { querySelectorAll: (sel) => (sel === 'tr' ? [head, row] : []) };
   const view = { querySelectorAll: (sel) => (sel === 'table' ? [table] : []) };
-  const consts = APP_JS.match(/const OSS_LICENSE_WHITELIST = \[[^\]]*\];\s*\nconst OSS_LICENSE_BANNED_RE = [^;]+;/);
-  const src = `${consts[0]}\n${fnSrc('decorateLicensesDoc')}\ndecorateLicensesDoc(__view);`;
+  const src = `${fnSrc('decorateLicensesDoc')}\ndecorateLicensesDoc(__view);`;
   const sandbox = { __view: view, document: { createElement: () => ({ className: '', textContent: '' }) } };
   vm.createContext(sandbox);
+  sandbox.window ||= { addEventListener() {} };
+  installViewActions(sandbox);
   vm.runInContext(src, sandbox);
   assert.equal(row.cells.flatMap((c) => c.children).length, 0, '无 License 列时不应标注任何行');
 });

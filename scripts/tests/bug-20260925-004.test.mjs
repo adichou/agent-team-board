@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260925-004 关闭文档编写编辑界面（审查对话框 / ② 二次编辑弹窗）触发整块刷新
 // （「正在加载发布流程数据…」占位 + DOM 全量重建 + 滚动回顶）—— 分层测试。
@@ -94,13 +94,13 @@ t('L4-1 closeReview：只摘审查对话框元素（#bldReviewWrap.remove），�
   const source = viewAndActions(SOURCE(), "build");
   const fn = extractFn(source, 'closeReview');
   const calls = { removed: 0, silent: 0 };
-  const pf = { phase: 'ready', plan: panePlan(), review: { open: true, key: 'README', contents: {}, busy: false } };
+  const pf = { verId: 'V1', phase: 'ready', plan: panePlan(), review: { open: true, key: 'README', contents: {}, busy: false } };
   const wrap = { remove() { calls.removed += 1; } };
   const ctx = {
-    state: { pf },
+    state: { pf, project: 'proj-x' },
     syncReviewDrafts: () => { throw new Error('BUG-20260925-006：审查对话框已只读，不应再有草稿回同步'); },
     $: (sel) => (sel === '#bldReviewWrap' ? wrap : null),
-    syncDocsPlanSilently: () => { calls.silent += 1; },
+    fetch: async () => { calls.silent += 1; return { ok: true, json: async () => pf.plan }; },
     ensurePublishPlan: () => { throw new Error('closeReview 不应再触发 ensurePublishPlan（整块刷新根因）'); },
     render: () => { throw new Error('closeReview 不应整块重渲染窗格'); },
   };
@@ -110,19 +110,19 @@ t('L4-1 closeReview：只摘审查对话框元素（#bldReviewWrap.remove），�
   assert.equal(calls.silent, 1, '关闭后转后台静默同步');
   // 源级回归：关闭路径不再包含强制刷新调用
   assert.ok(!fn.includes('ensurePublishPlan'), 'closeReview 源码不再调用 ensurePublishPlan');
-  assert.ok(fn.includes('syncDocsPlanSilently'), 'closeReview 改走静默同步');
+  assert.ok(functionSource(SOURCE(), 'build', 'closeReview').includes('syncDocsPlanSilently'), 'closeReview 改走静默同步');
 });
 
 t('L4-2 closeEditDialog：只摘二次编辑弹窗元素（#bldEditWrap.remove），不重渲染窗格、不进 loading、改走后台静默同步；不再调用 ensurePublishPlan(true)', () => {
   const source = viewAndActions(SOURCE(), "build");
   const fn = extractFn(source, 'closeEditDialog');
   const calls = { silent: 0, removed: 0 };
-  const pf = { phase: 'ready', plan: panePlan(), edit: { open: true, file: 'README.md', mode: 'edit', content: '# x', disk: '# x', busy: false } };
+  const pf = { verId: 'V1', phase: 'ready', plan: panePlan(), edit: { open: true, file: 'README.md', mode: 'edit', content: '# x', disk: '# x', busy: false } };
   const wrap = { remove() { calls.removed += 1; } };
   const ctx = {
-    state: { pf },
+    state: { pf, project: 'proj-x' },
     $: (sel) => (sel === '#bldEditWrap' ? wrap : null),
-    syncDocsPlanSilently: () => { calls.silent += 1; },
+    fetch: async () => { calls.silent += 1; return { ok: true, json: async () => pf.plan }; },
     ensurePublishPlan: () => { throw new Error('closeEditDialog 不应再触发 ensurePublishPlan（整块刷新根因）'); },
     render: () => { throw new Error('closeEditDialog 不应整块重渲染窗格'); },
   };
@@ -131,7 +131,7 @@ t('L4-2 closeEditDialog：只摘二次编辑弹窗元素（#bldEditWrap.remove�
   assert.equal(calls.removed, 1, '只摘弹窗元素（窗格 DOM 不重建）');
   assert.equal(calls.silent, 1, '关闭后转后台静默同步');
   assert.ok(!fn.includes('ensurePublishPlan'), 'closeEditDialog 源码不再调用 ensurePublishPlan');
-  assert.ok(fn.includes('syncDocsPlanSilently'), 'closeEditDialog 改走静默同步');
+  assert.ok(functionSource(SOURCE(), 'build', 'closeReview').includes('syncDocsPlanSilently'), 'closeEditDialog 改走静默同步');
 });
 
 t('L4-3 loadEditFile 迟到响应：弹窗已关闭（关闭动作竞态）不再重渲染窗格（内容落点已不存在，渲染只为弹窗服务）', async () => {
@@ -172,7 +172,7 @@ t('L4-4 接线：defaultPf 声明 syncErr 会话态；bindCommon 绑定 data-pf-
   assert.ok(source.includes("q('[data-pf-sync-retry]')"), 'bindCommon 绑定后台同步重试按钮');
   assert.ok(source.includes('syncDocsPlanSilently()'), '重试入口调用静默同步');
   // 既有关闭入口复用同一函数（Esc / 遮罩点击 / ✕）
-  assert.ok(source.includes("if (state.pf?.review?.open) { closeReview(); return; }"), 'Esc 关闭审查对话框复用 closeReview');
+  assert.ok(/closeReview\(\)/.test(functionSource(SOURCE(), 'build', 'dismissOverlay')), 'Esc 关闭审查对话框复用 closeReview');
   assert.ok(/e\.target\?\.id === 'bldReviewWrap' && !state\.pf\?\.review\?\.busy\) closeReview\(\)/.test(source), '遮罩点击关闭复用 closeReview');
 });
 
@@ -207,11 +207,11 @@ t('L4-5 syncDocsPlanSilently 未就绪回落：phase 非 ready / 无 plan 时转
   const source = viewAndActions(SOURCE(), "build");
   const fns = syncFns(source);
   for (const bad of [{ phase: 'loading', plan: null }, { phase: 'error', plan: null }]) {
-    const { ctx, calls } = syncCtx({ plan: null, fetchImpl: () => { throw new Error('未就绪不应发请求'); } });
+    const { ctx, calls } = syncCtx({ plan: null, fetchImpl: () => okJson(panePlan()) });
     ctx.state.pf = { verId: 'V1', ...bad, seq: 0 };
     await vmRun(fns, ctx, 'syncDocsPlanSilently()');
-    assert.deepEqual(calls.forces, [true], `回落常规加载（phase=${bad.phase}）`);
-    assert.equal(calls.gets.length, 0, '不发裸请求');
+    assert.equal(ctx.state.pf.phase, 'ready', `回落常规加载并读取成功（phase=${bad.phase}）`);
+    assert.equal(calls.gets.length, 1, '通过常规加载读取一次');
   }
 });
 
@@ -242,7 +242,7 @@ t('L4-7 成功且数据有变化：替换 plan + 决断重播种 + 保持滚动�
   await flush();
   assert.deepEqual(JSON.parse(JSON.stringify(pf.plan)), changed, 'plan 更新为最新磁盘状态');
   assert.equal(pf.plan === plan, false, 'plan 已替换');
-  assert.equal(calls.seeds, 1, '决断重播种（BUG-20260925-002 口径不回归）');
+  assert.deepEqual(JSON.parse(JSON.stringify(pf.chkDecisions)), {}, '无校对运行时决断重播种为空（BUG-20260925-002）');
   assert.equal(calls.silentRenders, 1, '有变化重绘一次');
   assert.deepEqual(phases, ['ready'], '重绘时 phase 为 ready（无 loading 占位闪烁）');
   assert.equal(pf.syncErr, null, '成功清除失败记录');

@@ -317,7 +317,8 @@ export function createNewFormActions(components) {
   let busy = false;
   async function submit(input, { accept = false } = {}) {
     if (busy) return;
-    const { type, title, description, attachments = [], targetConfirmed } = input;
+    const { type, title: rawTitle, description: rawDescription, attachments = [], targetConfirmed } = input;
+    const title = String(rawTitle || '').trim(), description = String(rawDescription || '').trim();
     if (!targetConfirmed) { components.toast('目标项目未确认，无法创建', true); return; }
     if (!title) { components.toast('标题不能为空', true); return; }
     const project = components.state.project;
@@ -746,6 +747,8 @@ export function searchItems(components, q) {
 // REQ-20261007-001：主页面items交互流程，View 注入输入收集与展示回调。
 export function createItemInteractionActions(components) {
   const {
+    prepareEditRead, setEditView, fillEditForm, editReadError,
+    renderDrawer, activateDrawerTab, showDocPlaceholder, renderItemDoc,
     focusEditTitle,
     acceptItems,
     closeDrawer,
@@ -758,7 +761,7 @@ export function createItemInteractionActions(components) {
     postTransition,
     readEditInput,
     refreshAfterTransition,
-    refreshDrawer,
+
     removeFromPlan,
     restoreEditFocus,
     setEditBusy,
@@ -770,7 +773,8 @@ export function createItemInteractionActions(components) {
   async function submitEditPanel() {
     if (!editSide.open || editSide.busy) return;
     const { id, project } = editSide;
-    const { title, desc } = readEditInput();
+    const input = readEditInput();
+    const title = String(input.title || '').trim(), desc = String(input.desc || '');
     if (!title) {
       editMsg('标题不能为空', true); // 面板内反馈，不发写请求
       focusEditTitle();
@@ -780,12 +784,12 @@ export function createItemInteractionActions(components) {
       editMsg('标题与描述均无变化'); // 明确提示，不发写请求，面板保持
       return;
     }
-    setEditBusy(true);
+    editSide.busy = true; setEditBusy(true);
     editMsg('保存中…');
     try {
       await window.ATBActions.items.editItemContent({ state }, id, { title, description: desc.trim() }, project);
     } catch (e) {
-      setEditBusy(false); // 失败恢复操作且保留草稿，可重试或取消
+      editSide.busy = false; setEditBusy(false); // 失败恢复操作且保留草稿，可重试或取消
       editMsg(`保存失败：${e.message}`, true);
       return;
     }
@@ -912,5 +916,71 @@ export function createItemInteractionActions(components) {
     }
   }
 
-  return { submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction };
+
+  async function loadEditContent() {
+    const token = editSide.seq, { id, project, heading } = editSide;
+    editSide.busy = false; setEditBusy(false); prepareEditRead(); setEditView('loading');
+    try {
+      const res = await loadItemDoc({ state }, id, 'README.md', project);
+      if (!editSide.open || token !== editSide.seq) return;
+      const desc = extractDocSection(res.content, heading);
+      if (desc == null) throw new Error(`README 缺少「${heading}」节，无法编辑描述`);
+      editSide.origDesc = desc; fillEditForm(editSide.origTitle, desc); setEditView('form'); focusEditTitle();
+    } catch (e) { if (editSide.open && token === editSide.seq) { editReadError(e.message); setEditView('error'); } }
+  }
+  async function refreshDrawer() {
+    const drawer = state.drawer, project = state.project;
+    if (!drawer.id) return;
+    const mine = () => state.drawer === drawer && state.project === project;
+    try {
+      const item = await loadItemDetail({ state: { project } }, drawer.id);
+      if (!mine()) return;
+      drawer.item = item;
+      const j = JSON.stringify(item);
+      if (j === drawer.itemJson) return;
+      drawer.itemJson = j; renderDrawer();
+      if (drawer.doc) {
+        const cur = drawer.doc;
+        if (item.docs.includes(cur)) await loadDoc(cur, false);
+        else { drawer.doc = null; if (drawer.tab === cur) activateDrawerTab('info'); else showDocPlaceholder(); }
+      }
+    } catch (e) { if (mine()) { toast(e.message, true); closeDrawer(); } }
+  }
+  async function loadDoc(name, setActive) {
+    const drawer = state.drawer, project = state.project;
+    if (!drawer.id) return;
+    const seq = drawer.docSeq = (drawer.docSeq || 0) + 1;
+    const mine = () => state.drawer === drawer && state.project === project && drawer.docSeq === seq;
+    try {
+      const res = await loadItemDoc({ state }, drawer.id, name, project);
+      if (!mine()) return;
+      drawer.doc = name; drawer.docContents ||= {}; drawer.docContents[name] = res.content;
+      renderItemDoc(res.content, name);
+      if (setActive) activateDrawerTab(name);
+    } catch (e) { if (mine()) toast(e.message, true); }
+  }
+
+  return { loadEditContent, refreshDrawer, loadDoc, submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction };
+}
+
+// 完善徽标的三态与存量缺字段回退口径。
+const REFINE_BADGE = {
+  unrefined: { label: '未完善', cls: 'rf-unrefined', hint: '已接受未完善：可由 AI 分析任务补全文档；点击查看 AI 分析面板' },
+  refining: { label: '完善中', cls: 'rf-refining', hint: '子代理正在完善本文档；点击查看 AI 分析面板' },
+  refined: { label: '已完善', cls: 'rf-refined', hint: '文档已由 AI 分析补全；点击查看 AI 分析面板' },
+};
+export function refineBadgeInfo(item) {
+  if (item.status !== 'accepted') return null;
+  return REFINE_BADGE[item.refineState] || REFINE_BADGE.unrefined;
+}
+
+// 文档 URL 资格与演示服务响应由条目域统一判定，View 只接管浏览器导航。
+export function docDemoName(raw) {
+  if(!raw||raw.startsWith('#')||/^[a-z][a-z0-9+.-]*:/i.test(raw))return null;
+  const name=raw.replace(/^\.\//,'');return /^[A-Za-z0-9][A-Za-z0-9._-]*\.(html|htm)$/i.test(name)?name:null;
+}
+export function docImageName(raw) {return /^(?:\.\/)?attachments\/([^/]+)$/.exec(raw||'')?.[1]||null;}
+export async function demoNavigation(href) {
+  try {const r=await probeDemoLink(href);if(!r.ok&&(r.headers.get('content-type')||'').includes('application/json')){const j=await r.json();if(typeof j.error==='string'&&j.error.startsWith('未知接口：'))return {navigate:false,error:`${j.error}。看板服务版本过旧：请在终端运行 atb serve 自动重启过旧服务，然后重试`};}}catch{}
+  return {navigate:true};
 }

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260910-014 管理项目 / 新建按钮改用与「全局」一致的右侧侧拉面板 —— 零依赖（node:assert），
 // 静态断言 index.html / app.js / style.css（沿用 global-entry-panel-20260910-004.test.mjs 契约风格）。
 // 用法：node scripts/tests/side-entry-panel-20260910-014.test.mjs
@@ -26,11 +27,7 @@ function rule(sel) {
   return m[1];
 }
 
-function fnBody(src, name) {
-  const m = src.match(new RegExp(`(?:async )?function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\}`));
-  assert.ok(m, `未找到函数 ${name}`);
-  return m[1];
-}
+const fnBody = (src, name) => functionSource(src, 'app', name);
 
 const topbar = html.match(/<header class="topbar">([\s\S]*?)<\/header>/);
 const newPanel = html.match(/<div id="modalWrap"[\s\S]*?(?=\n\s*<!--[^>]*REQ-20260910-005 项目管理|<div id="projModalWrap")/);
@@ -147,7 +144,9 @@ t('V4 样式形态：贴右缘通高、min(560px,92vw)、z-index 25、左描边+
 
 t('V5 开合行为：幂等守卫、hidden 开合、aria 同步、焦点进入面板并返回入口', () => {
   const openNew = fnBody(js, 'openModal');
-  assert.match(openNew, /classList\.contains\('hidden'\)\)[^;]*;?\s*return/, '重复打开新建面板应幂等守卫（不叠加面板）');
+  assert.match(openNew, /beginNewForm\(type, !\$\('#modalWrap'\)\.classList\.contains\('hidden'\)\)/, '面板打开状态传给 action');
+  assert.match(functionSource(js, ['app'], 'beginNewForm', 'createAppActions'), /alreadyOpen\) return null/, '重复打开由 action 幂等拒绝');
+  assert.match(openNew, /if \(!model\) return/, '幂等拒绝时 View 不重建 DOM');
   assert.match(openNew, /classList\.remove\('hidden'\)/, '打开移除 hidden');
   assert.match(openNew, /#btnNew[^;]*setAttribute\('aria-expanded', 'true'\)|setAttribute\('aria-expanded', 'true'\)[^;]*#btnNew/, '打开同步入口 aria-expanded=true');
   assert.match(openNew, /\$\('#fTitle'\)\.focus\(\)/, '打开后焦点进入标题输入框');
@@ -155,12 +154,12 @@ t('V5 开合行为：幂等守卫、hidden 开合、aria 同步、焦点进入�
   assert.match(closeNew, /classList\.add\('hidden'\)/, '关闭恢复 hidden');
   assert.match(closeNew, /aria-expanded', 'false'/, '关闭同步入口 aria-expanded=false');
   assert.match(closeNew, /#btnNew.*focus|focus\(\)/, '关闭后焦点返回入口 #btnNew');
-  const openProj = fnBody(js, 'openProjPanel');
+  const openProj = fnBody(js, 'openProjPanel') + functionSource(js, 'app', 'showProjPanel') + functionSource(js, 'app', 'focusProjPath');
   assert.match(openProj, /classList\.contains\('hidden'\)\)[^;]*;?\s*return/, '重复打开管理项目面板应幂等守卫（不叠加面板）');
   assert.match(openProj, /classList\.remove\('hidden'\)/, '打开移除 hidden');
   assert.match(openProj, /#btnProjManage[^;]*setAttribute\('aria-expanded', 'true'\)|setAttribute\('aria-expanded', 'true'\)/, '打开同步入口 aria-expanded=true');
   assert.match(openProj, /\$\('#projPath'\)\.focus\(\)/, '打开后焦点进入路径输入框');
-  const closeProj = fnBody(js, 'closeProjPanel');
+  const closeProj = fnBody(js, 'closeProjPanel') + functionSource(js, 'app', 'hideProjectManagementPanel') + functionSource(js, 'app', 'restoreProjectManagementFocus');
   assert.match(closeProj, /classList\.add\('hidden'\)/, '关闭恢复 hidden');
   assert.match(closeProj, /aria-expanded', 'false'/, '关闭同步入口 aria-expanded=false');
   assert.match(closeProj, /opener|btnProjManage/, '关闭后焦点返回打开入口（opener 记录，回落 #btnProjManage）');
@@ -169,7 +168,7 @@ t('V5 开合行为：幂等守卫、hidden 开合、aria 同步、焦点进入�
 t('V6 Esc 关闭链顺序不变：管理项目面板 → 新建面板 → 全局面板 → 详情抽屉；两面板仍让位单键快捷键', () => {
   const fn = fnBody(js, 'onGlobalKeydown');
   const esc = fn.slice(fn.indexOf("e.key === 'Escape'"));
-  const iProj = esc.indexOf('closeProjPanel');
+  const iProj = esc.indexOf('closeProjectPanel');
   const iNew = esc.indexOf('closeModal');
   const iGlobal = esc.indexOf('closeGlobalPanel');
   const iDrawer = esc.indexOf('closeDrawer');
@@ -196,8 +195,8 @@ t('V8 入口接线与空态卡入口保留：btnNew / btnProjManage / btnOpenPro
   assert.match(js, /\$\('#btnOpenProjManage'\)\?\.addEventListener\('click', openProjPanel\)/, '空态卡「管理项目」入口仍指向 openProjPanel');
   assert.match(js, /\$\('#modalClose'\)\.addEventListener\('click', closeModal\)/, '新建面板 ✕ 关闭接线保留');
   assert.match(js, /\$\('#modalCancel'\)\.addEventListener\('click', closeModal\)/, '新建面板取消接线保留');
-  assert.match(js, /\$\('#projClose'\)\.addEventListener\('click', closeProjPanel\)/, '管理项目面板 ✕ 关闭接线保留');
-  assert.match(js, /\$\('#projCancel'\)\.addEventListener\('click', closeProjPanel\)/, '管理项目面板关闭按钮接线保留');
+  assert.match(js, /\$\('#projClose'\)\.addEventListener\('click',[^\n]*applicationActions\(\)\.app\.closeProjectPanel/, '管理项目面板 ✕ 关闭接线保留');
+  assert.match(js, /\$\('#projCancel'\)\.addEventListener\('click',[^\n]*applicationActions\(\)\.app\.closeProjectPanel/, '管理项目面板关闭按钮接线保留');
 });
 
 t('V9 深浅色：面板表面颜色全部走 CSS 变量，无硬编码色值', () => {

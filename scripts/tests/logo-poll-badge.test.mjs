@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260906-009 契约测试 —— 实时状态标志移动到左侧 logo 右上角叠加显示。
 // 用法：node scripts/tests/logo-poll-badge.test.mjs
 // 覆盖 test-cases.md 的 T1–T4；B1 为浏览器实测。

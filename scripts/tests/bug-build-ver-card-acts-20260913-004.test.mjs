@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260913-004 版本卡片行内操作按钮——「提示词与回答回填 / 合并入 main」两键从右侧详情底部
 // 迁入左侧版本列表每张卡片（参照需求列表 row-acts 口径），文案更名「AI 完善」，i18n 同步。
@@ -247,7 +247,7 @@ t('S1 静态：按 data-ver-* 循环绑定；copyPrompt 以 answer.verId 定位�
   assert.match(doMerge[0], /state\.mergeConfirm\?\.verId/, 'doMerge 应以 mergeConfirm.verId 定位版本');
   const listFn = [functionSource(buildJs, "build", 'renderVersionList')];
   assert.ok(listFn, '缺少 renderVersionList');
-  assert.match(listFn[0], /state\.mergeBusy/, '合并执行中（mergeBusy）应禁用所有卡片合并键');
+  assert.match(functionSource('', 'build', 'versionControls'), /state\.mergeBusy/, '合并执行中（mergeBusy）应禁用所有卡片合并键');
 });
 
 t('B6 i18n：EN 含「AI 完善」，旧键「提示词与回答回填」移除，合并词条保留', async () => {

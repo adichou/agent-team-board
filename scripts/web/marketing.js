@@ -907,10 +907,10 @@ const ATBMarketing = (() => {
       notifyState();
     });
     el('#mktEffRetry')?.addEventListener('click', () => refreshEffect());
-    el('#mktAddObs')?.addEventListener('click', () => { state.modal = blankObservationModal(); render(); });
-    el('#mktImportCsv')?.addEventListener('click', () => { state.modal = blankImportModal(); render(); });
-    el('#mktAddReview')?.addEventListener('click', () => { state.modal = blankReviewModal(); render(); });
-    el('#mktAddMetric')?.addEventListener('click', () => { state.modal = blankMetricModal(); render(); });
+    el('#mktAddObs')?.addEventListener('click', () => { marketingActions().openModal('observation'); });
+    el('#mktImportCsv')?.addEventListener('click', () => { marketingActions().openModal('import'); });
+    el('#mktAddReview')?.addEventListener('click', () => { marketingActions().openModal('review'); });
+    el('#mktAddMetric')?.addEventListener('click', () => { marketingActions().openModal('metric'); });
 
     for (const c of e?.cards || []) {
       el(`#mktEffCard-${c.metricKey}`)?.addEventListener('click', () => {
@@ -926,7 +926,7 @@ const ATBMarketing = (() => {
         const csvTa = el('#mktImpCsv');
         if (csvTa) {
           csvTa.value = m.csv || '';
-          csvTa.addEventListener('input', () => { m.csv = csvTa.value; });
+          csvTa.addEventListener('input', () => { marketingActions().updateModal({ csv: csvTa.value }); });
         }
         el('#mktImpNext')?.addEventListener('click', () => importNext());
         el('#mktImpBack')?.addEventListener('click', () => importBack());
@@ -937,7 +937,7 @@ const ATBMarketing = (() => {
             const n = el(`#mktImpMap-${i}`);
             if (!n) continue;
             n.value = (m.colFields || {})[i] || '';
-            n.addEventListener('input', () => { m.colFields = { ...(m.colFields || {}), [i]: n.value }; });
+            n.addEventListener('input', () => { marketingActions().updateImportColumn(i, n.value); });
           }
         }
         if (m.step === 3) {
@@ -947,16 +947,14 @@ const ATBMarketing = (() => {
               const rEl = el(`#mktImpChoice-${rw.rowNo}-${act}`);
               if (!rEl) continue;
               rEl.addEventListener('input', () => {
-                const cur = m.choices[rw.rowNo] || {};
-                m.choices = { ...m.choices, [rw.rowNo]: { ...cur, action: act } };
+                marketingActions().updateImportChoice(rw.rowNo, { action: act });
               });
             }
             const ri = el(`#mktImpReason-${rw.rowNo}`);
             if (ri) {
               ri.value = (m.choices[rw.rowNo] || {}).reason || '';
               ri.addEventListener('input', () => {
-                const cur = m.choices[rw.rowNo] || { action: '' };
-                m.choices = { ...m.choices, [rw.rowNo]: { ...cur, reason: ri.value } };
+                marketingActions().updateImportChoice(rw.rowNo, { reason: ri.value });
               });
             }
           }
@@ -966,7 +964,7 @@ const ATBMarketing = (() => {
           const n = el(sel);
           if (!n) continue;
           n.value = m[key] ?? '';
-          n.addEventListener('input', () => { m[key] = n.value; });
+          n.addEventListener('input', () => { marketingActions().updateModal({ [key]: n.value }); });
         }
         if (m.kind === 'review') {
           const ins = el('#mktRvInsufficient');
@@ -2000,16 +1998,14 @@ const ATBMarketing = (() => {
       if (!n) continue;
       n.value = state.draft.positioning[key] ?? '';
       n.addEventListener('input', () => {
-        state.draft.positioning[key] = n.value;
-        markDirty();
+        marketingActions().updatePositioning({ [key]: n.value });
       });
     }
     const stage = el('#mktStage');
     if (stage) {
       stage.value = state.draft.positioning.stage;
       stage.addEventListener('input', () => {
-        state.draft.positioning.stage = stage.value;
-        markDirty();
+        marketingActions().updatePositioning({ stage: stage.value });
       });
     }
     for (const [sel, key] of [['#mktBudget', 'budget'], ['#mktHours', 'weeklyHours']]) {
@@ -2017,8 +2013,7 @@ const ATBMarketing = (() => {
       if (!n) continue;
       n.value = state.draft.positioning[key] == null ? '' : state.draft.positioning[key];
       n.addEventListener('input', () => {
-        state.draft.positioning[key] = n.value === '' ? null : n.value;
-        markDirty();
+        marketingActions().updatePositioning({ [key]: n.value === '' ? null : n.value });
       });
     }
 
@@ -2028,34 +2023,29 @@ const ATBMarketing = (() => {
       const type = el(`#mktEvType-${i}`);
       if (type) {
         type.value = row.type;
-        type.addEventListener('input', () => { row.type = type.value; markDirty(); });
+        type.addEventListener('input', () => { marketingActions().updateEvidence(i, { type: type.value }); });
       }
       const date = el(`#mktEvDate-${i}`);
       if (date) {
         date.value = row.collectedAt || '';
-        date.addEventListener('input', () => { row.collectedAt = date.value; markDirty(); });
+        date.addEventListener('input', () => { marketingActions().updateEvidence(i, { collectedAt: date.value }); });
       }
       const content = el(`#mktEvContent-${i}`);
       if (content) {
         content.value = row.content;
-        content.addEventListener('input', () => { row.content = content.value; markDirty(); });
+        content.addEventListener('input', () => { marketingActions().updateEvidence(i, { content: content.value }); });
       }
       const source = el(`#mktEvSource-${i}`);
       if (source) {
         source.value = row.source;
-        source.addEventListener('input', () => { row.source = source.value; markDirty(); });
+        source.addEventListener('input', () => { marketingActions().updateEvidence(i, { source: source.value }); });
       }
       el(`#mktEvDel-${i}`)?.addEventListener('click', () => {
-        state.draft.evidence.splice(i, 1);
-        state.fieldErrors = {};
-        markDirty();
-        render();
+        marketingActions().removeEvidence(i);
       });
     }
     el('#mktEvAdd')?.addEventListener('click', () => {
-      state.draft.evidence.push({ id: '', type: 'unverified', content: '', source: '', collectedAt: todayStr() });
-      markDirty();
-      render();
+      marketingActions().addEvidence();
     });
 
     // 定价候选
@@ -2063,20 +2053,19 @@ const ATBMarketing = (() => {
     if (pm) {
       pm.value = state.priceDraft.model;
       pm.addEventListener('input', () => {
-        state.priceDraft.model = pm.value;
-        state.priceDirty = true;
+        marketingActions().updatePriceDraft({ model: pm.value });
         render(); // 币种 / 周期必填提示随模式切换
       });
     }
     const pc = el('#mktPriceCurrency');
     if (pc) {
       pc.value = state.priceDraft.currency;
-      pc.addEventListener('input', () => { state.priceDraft.currency = pc.value; state.priceDirty = true; });
+      pc.addEventListener('input', () => { marketingActions().updatePriceDraft({ currency: pc.value }); });
     }
     const pcy = el('#mktPriceCycle');
     if (pcy) {
       pcy.value = state.priceDraft.cycle;
-      pcy.addEventListener('input', () => { state.priceDraft.cycle = pcy.value; state.priceDirty = true; });
+      pcy.addEventListener('input', () => { marketingActions().updatePriceDraft({ cycle: pcy.value }); });
     }
     for (let i = 0; i < state.priceDraft.packages.length; i++) {
       const p = state.priceDraft.packages[i];
@@ -2085,27 +2074,21 @@ const ATBMarketing = (() => {
         if (!n) continue;
         n.value = p[key] == null ? '' : p[key];
         n.addEventListener('input', () => {
-          p[key] = n.value === '' ? (key === 'price' ? '' : '') : n.value;
-          state.priceDirty = true;
+          marketingActions().updatePricePackage(i, { [key]: n.value });
         });
       }
       el(`#mktPkgDel-${i}`)?.addEventListener('click', () => {
-        state.priceDraft.packages.splice(i, 1);
-        state.priceFieldErrors = {};
-        state.priceDirty = true;
-        render();
+        marketingActions().removePricePackage(i);
       });
     }
     el('#mktPkgAdd')?.addEventListener('click', () => {
-      state.priceDraft.packages.push(blankPackage());
-      state.priceDirty = true;
-      render();
+      marketingActions().addPricePackage();
     });
     for (const [sel, key] of [['#mktPriceCost', 'costBasis'], ['#mktPriceValidation', 'validationMethod']]) {
       const n = el(sel);
       if (!n) continue;
       n.value = state.priceDraft[key];
-      n.addEventListener('input', () => { state.priceDraft[key] = n.value; state.priceDirty = true; });
+      n.addEventListener('input', () => { marketingActions().updatePriceDraft({ [key]: n.value }); });
     }
     el('#mktPriceSave')?.addEventListener('click', () => savePricingNow());
     el('#mktSave')?.addEventListener('click', () => saveNow());
@@ -2150,12 +2133,7 @@ const ATBMarketing = (() => {
       if (typeSel) {
         typeSel.value = p.type;
         typeSel.addEventListener('input', () => {
-          p.type = typeSel.value;
-          p.created = null;
-          p.inputs = null;
-          p.inputsPhase = 'loading';
-          render();
-          aiLoadInputs();
+          marketingActions().updateAiPanel({ type: typeSel.value });
         });
       }
       for (const [sel, key] of [['#mktAiFrom', 'from'], ['#mktAiTo', 'to']]) {
@@ -2163,10 +2141,7 @@ const ATBMarketing = (() => {
         if (n) {
           n.value = p[key];
           n.addEventListener('input', () => {
-            p[key] = n.value || '';
-            p.inputs = null;
-            p.inputsPhase = 'loading';
-            aiLoadInputs();
+            marketingActions().updateAiPanel({ [key]: n.value || '' });
           });
         }
       }
@@ -2208,7 +2183,7 @@ const ATBMarketing = (() => {
         const n = el(sel);
         if (n) {
           n.value = e[key];
-          n.addEventListener('input', () => { e[key] = n.value; });
+          n.addEventListener('input', () => { marketingActions().updateAiEdit({ [key]: n.value }); });
         }
       }
       el('#mktAiEditCancel')?.addEventListener('click', () => { state.aiEdit = null; render(); });
@@ -2305,16 +2280,11 @@ const ATBMarketing = (() => {
         render();
       });
     }
-    el('#mktAddChannel')?.addEventListener('click', () => { state.modal = blankChannelModal(); render(); });
+    el('#mktAddChannel')?.addEventListener('click', () => { marketingActions().openModal('channel'); });
     el('#mktAddExperiment')?.addEventListener('click', () => {
-      if (!(boardData()?.channels || []).length) {
-        showToast('请先新建渠道（实验依附渠道运行）');
-        return;
-      }
-      state.modal = blankExperimentModal();
-      render();
+      marketingActions().openModal('experiment');
     });
-    el('#mktAddActivity')?.addEventListener('click', () => { state.modal = blankActivityModal(); render(); });
+    el('#mktAddActivity')?.addEventListener('click', () => { marketingActions().openModal('activity'); });
     el('#mktBoardRetry')?.addEventListener('click', () => refreshBoard());
     el('#mktEditChannel')?.addEventListener('click', () => {
       const c = boardChannel(state.chanFilter);
@@ -2370,8 +2340,7 @@ const ATBMarketing = (() => {
         if (!n) continue;
         n.value = d.draft[key] ?? '';
         n.addEventListener('input', () => {
-          d.draft[key] = n.value;
-          drawerMarkDirty();
+          marketingActions().updateDrawerDraft({ [key]: n.value });
           syncDrawerState();
         });
       }
@@ -2380,24 +2349,18 @@ const ATBMarketing = (() => {
         if (!n) continue;
         n.value = d.draft[key] ?? '';
         n.addEventListener('input', () => {
-          d.draft[key] = n.value;
-          drawerMarkDirty();
+          marketingActions().updateDrawerDraft({ [key]: n.value });
         });
       }
       el('#mktDrawerClose')?.addEventListener('click', () => closeDrawer());
       el('#mktDrawerSave')?.addEventListener('click', () => saveDrawerNow());
       el('#mktDrawerDiscard')?.addEventListener('click', () => {
-        const live = boardActivity(d.id);
-        if (live) state.drawer = buildDrawerDraft(live);
-        render();
+        marketingActions().discardDrawerDraft();
       });
       el('#mktDrawerReload')?.addEventListener('click', () => drawerReload());
       el('#mktCopyText')?.addEventListener('click', () => copyContentText());
       el('#mktAdvance')?.addEventListener('click', () => {
-        const live = boardActivity(d.id);
-        if (!live) return;
-        const to = ACTIVITY_NEXT[live.status];
-        if (to) drawerTransition(to);
+        marketingActions().advanceDrawer();
       });
       el('#mktStopBtn')?.addEventListener('click', () => drawerTransition('stopped'));
       el('#mktCopyExp')?.addEventListener('click', () => {
@@ -2430,7 +2393,7 @@ const ATBMarketing = (() => {
         const n = el(sel);
         if (!n) continue;
         n.value = m[key] ?? '';
-        n.addEventListener('input', () => { m[key] = n.value; });
+        n.addEventListener('input', () => { marketingActions().updateModal({ [key]: n.value }); });
       }
       el('#mktModalCancel')?.addEventListener('click', () => { state.modal = null; render(); });
       el('#mktChSave')?.addEventListener('click', () => submitChannelModal());

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260915-003 构建模块布局调整——产品发布入口迁入左侧版本卡片按钮区、
 // 「关联条目与 commit」联合列表支持搜索与分页、「＋ 新建版本」上移至页签工具行右端。
@@ -129,8 +129,8 @@ t('R2 状态口径 + 按版本绑定（BUG-20260928-002 起唯一入口为发布
   // 创建入口一致：仅 merged 可用，其余禁用并就近说明前置条件）
   const pubBarFn = [functionSource(buildJs, "build", 'renderPublishActions')];
   assert.ok(pubBarFn, '缺少 renderPublishActions（发布条唯一入口）');
-  assert.match(pubBarFn[0], /v\.status !== 'merged'/, '非 merged 锁定（draft / merging / failed 一并禁用）');
-  assert.match(pubBarFn[0], /请先完成合并入 main/, '禁用就近说明「请先完成合并入 main」');
+  assert.match(functionSource('', 'build', 'publishControls'), /v\.status\s*!==\s*'merged'/, '非 merged 锁定（draft / merging / failed 一并禁用）');
+  assert.match(functionSource('', 'build', 'publishControls'), /请先完成合并入 main/, '禁用就近说明「请先完成合并入 main」');
   assert.match(pubBarFn[0], /data-rel-publish=/, '入口带 data-rel-publish 行为标记（openPublishConfirm 二次确认）');
   // 未合并直调兜底：不弹窗
   h.run(`window.ATBBuild.openPublishConfirm('BLD-DRAFT')`);

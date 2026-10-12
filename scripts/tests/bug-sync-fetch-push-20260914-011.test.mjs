@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260914-011 「和远端同步」只 fetch 不 push——语义改为先 fetch 后 push，
 // 使本地与远端记录一致（推送范围 = 除 main 外的全部本地分支，main 归发布模块）。

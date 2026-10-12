@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, loadViewFunctions } from './view-board-actions.mjs';
 import vm from 'node:vm';
 import * as core from '../lib/core.mjs';
 import * as batch from '../lib/batch.mjs';
@@ -107,12 +107,7 @@ t('C1 index.lock 失败现场：回执 suspended.reason 与确认记录 reason �
 
 const appSource = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
 
-function loadClassifyFragment(context) {
-  const start = appSource.indexOf('function classifySuspendReason(');
-  const end = appSource.indexOf('function confirmCardHtml(');
-  assert.ok(start > 0 && end > start, 'app.js 应包含 classifySuspendReason 片段');
-  vm.runInContext(appSource.slice(start, end), context);
-}
+function loadClassifyFragment(context) { loadViewFunctions(context, ['confirmClassifyBarHtml', 'confirmReasonLayeredHtml', 'confirmTaskHtml']); }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

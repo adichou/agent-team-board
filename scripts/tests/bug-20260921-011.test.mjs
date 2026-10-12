@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // BUG-20260921-011 刷新时顶栏项目选择器空数据塌缩、模块页签跳动 —— TDD 分层测试。
 // 根因：#projectSel 初始无选项，boot() 要等 /api/health + 首轮 poll + 快照恢复后才
 //   renderProjectSel()；.project-sel 只有 max-width 无稳定宽度，空 select 塌缩；
@@ -42,20 +44,13 @@ const t = (name, fn) => cases.push([name, fn]);
 
 /* ---------- vm 提取真实函数（顶函数体：列 0 起止） ---------- */
 
-function extractFn(source, name) {
-  const m = source.match(new RegExp(`^(?:async )?function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`, 'm'));
-  assert.ok(m, `app.js 中应存在顶函数 ${name}`);
-  return m[0];
-}
+const extractFn = (source, name) => functionSource(source, [], name, 'view');
 
 const FNS = [
   extractFn(appJs, 'shortProject'),
   extractFn(appJs, 'esc'),
-  extractFn(appJs, 'newProjTargetConfirmed'),
   extractFn(appJs, 'renderNewProjBanner'),
   extractFn(appJs, 'renderProjectSel'),
-  extractFn(appJs, 'refreshHealth'),
-  extractFn(appJs, 'onProjectSelChange'),
 ].join('\n');
 
 /* ---------- 假 DOM：select / option 最小实现 ---------- */
@@ -119,7 +114,7 @@ function makeCtx({ apiImpl } = {}) {
   const sides = makeBannerSides();
   const ctx = {
     state: { project: null, projects: [], projectsState: 'loading' },
-    $: (s) => (s === '#projectSel' ? sel : sides[s] || null),
+    $: (s) => (s === '#projectSel' ? sel : sides[s] || { classList: { add() {}, remove() {}, toggle() {} }, querySelectorAll: () => [] }),
     document: { createElement: () => makeOption() },
     window: {},
     api: apiImpl || (async () => { throw new Error('api 未注入'); }),
@@ -127,7 +122,15 @@ function makeCtx({ apiImpl } = {}) {
     guarded: [],
   };
   ctx.switchProject = async (p) => { ctx.switchProjectCalls.push(p); };
+  ctx.fetch = async (url) => { ctx.registryReloads = (ctx.registryReloads || 0) + (String(url).includes('/api/health') ? 1 : 0); const body = String(url).includes('/api/health') ? { projects: ['/w/a', '/w/b'], currentProject: '/w/a' } : String(url).includes('/api/board') ? { initialized: true, items: [] } : { items: [], rows: [] }; return { ok: true, json: async () => body }; };
+  ctx.renderNewProjBanner = () => {}; ctx.hideBoard = () => {}; ctx.renderSearchHits = () => {}; ctx.syncProjectUrl = () => {}; ctx.rememberNavigation = () => {};
+  ctx.paintView = () => {}; ctx.hideDrawer = () => {}; ctx.renderBatchDrawer = () => {};
+  ctx.localStorage = { getItem() {}, setItem() {} };
   vm.createContext(ctx);
+
+  ctx.window ||= { addEventListener() {} };
+  installViewActions(ctx);
+  ctx.state = Object.assign(ctx.window.ATBActions.app.createState(), ctx.state);
   vm.runInContext(FNS, ctx);
   ctx.sel = sel;
   return ctx;
@@ -205,9 +208,9 @@ t('T6 失败态重试接线：change 触发注册表重拉恰好一次（委托 
   CTX.registryReloads = 0;
   // 注册表重拉的状态机（ok/empty/error 三态与失败保全）已迁移 action
   // （web-actions/project-manage.mjs refreshProjectRegistryStateTransitions），此处桩只验证接线
-  vm.runInContext('refreshHealth = async () => { registryReloads += 1; return null; };', CTX, 'reload-stub');
+
   vm.runInContext('state.project = "/w/keep"; state.projectsState = "error"; renderProjectSel();', CTX);
-  vm.runInContext('onProjectSelChange({ target: { value: "__retry__" } });', CTX);
+  vm.runInContext('applicationActions().app.changeProject("__retry__");', CTX);
   await tick();
   assert.equal(CTX.registryReloads, 1, '失败态 change 应重新触发注册表重拉（委托 action）');
   assert.equal(CTX.state.project, '/w/keep', '失败重试不得切换项目');
@@ -225,7 +228,7 @@ t('T9 注册表赋值统一入口：app.js 无 state.projects 裸赋值（收敛
 /* ---------- T10 boot 首帧时序（源码断言） ---------- */
 
 t('T10 boot 首帧：loading 占位与选择器渲染先于注册表重拉（refreshHealth 委托 action）', () => {
-  const boot = extractFn(appJs, 'boot');
+  const boot = functionSource(appJs, 'app', 'boot');
   const firstRender = boot.indexOf('renderProjectSel()');
   const healthAwait = boot.indexOf('await refreshHealth()');
   assert.ok(firstRender >= 0 && healthAwait >= 0, 'boot 应包含注册表重拉与选择器渲染');
@@ -235,8 +238,8 @@ t('T10 boot 首帧：loading 占位与选择器渲染先于注册表重拉（ref
     'boot 应在等待数据前进入 loading 态',
   );
   assert.match(
-    extractFn(appJs, 'refreshHealth'),
-    /window\.ATBActions\.project/,
+      functionSource(appJs, 'application', 'refreshHealth'),
+      /window\.ATBActions\.project/,
     'refreshHealth 应委托 action（重拉状态机的 error 分支由 action 承接，见 web-actions/project-manage.mjs）',
   );
 });
@@ -282,8 +285,8 @@ t('T13 i18n：新增占位词条双语齐备（静态 + 动态）', () => {
 t('T14 回归：常态 change 直切 switchProject；营销未保存时仍走守卫', async () => {
   CTX = makeCtx();
   vm.runInContext('state.projects = ["/w/a", "/w/b"]; state.projectsState = "ok"; state.project = "/w/a"; renderProjectSel();', CTX);
-  await vm.runInContext('onProjectSelChange({ target: { value: "/w/b" } });', CTX);
-  assert.deepEqual(CTX.switchProjectCalls, ['/w/b'], '常态切换行为不变');
+  await vm.runInContext('applicationActions().app.changeProject("/w/b");', CTX);
+  assert.equal(CTX.state.project, '/w/b', '常态切换行为不变');
 
   CTX = makeCtx();
   vm.runInContext('state.projects = ["/w/a", "/w/b"]; state.projectsState = "ok"; state.project = "/w/a"; renderProjectSel();', CTX);
@@ -292,7 +295,7 @@ t('T14 回归：常态 change 直切 switchProject；营销未保存时仍走守
     CTX,
     'guard-stub',
   );
-  vm.runInContext('onProjectSelChange({ target: { value: "/w/b" } });', CTX);
+  vm.runInContext('applicationActions().app.changeProject("/w/b");', CTX);
   await tick();
   assert.deepEqual(CTX.guarded, ['/w/b'], '营销未保存守卫链路保持（REQ-20260910-019）');
 });

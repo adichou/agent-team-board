@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // BUG-20260915-009 需求模块快捷入口「▶ AI 分析 / ▶ AI 开发」未精准落到目标子面板 —— vm 行为测试
 // （沿用 lane-quick-entry-20260909-007.test.mjs 的 vm 模拟 DOM 模式）
 // 复现口径（README 验收说明）：两子面板本会话内先后渲染过 → 目标面板数据无变化（签名剪枝命中，
@@ -13,10 +14,11 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions } from './view-board-actions.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const source = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const sourceView = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'app.js'), 'utf8');
+const source = viewAndActions(sourceView, ['app']);
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);
 
@@ -77,7 +79,7 @@ function setup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(source.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(sourceView), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -201,10 +203,10 @@ t('R5 既有机制不回退：refreshRefine/refreshBatch 签名剪枝保留；bi
   assert.match(tasksActions, /const changed = sig !== state\.batchSig;/, 'develop 轮询剪枝保留（action）');
   const bind = source.match(/function bindBatchDrawer\(\)[\s\S]{0,1100}/);
   assert.ok(bind, '应存在 bindBatchDrawer');
-  assert.match(bind[0], /state\.batch\.mode = b\.dataset\.bmode;/, '页签点击切换 mode');
+  assert.match(bind[0], /setBatchMode\(b\.dataset\.bmode\)/, '页签点击切换 mode');
   // REQ-20260921-008：AI 总结子面板走独立数据源（refreshSummary），其余仍 refreshBatch；
   // REQ-20260921-012：AI 翻译子面板同口径（refreshTranslate）
-  assert.match(bind[0], /renderBatchDrawer\(\);\s*\n\s*\/\/ 切换子面板即时拉取[\s\S]*?\n\s*if \(state\.batch\.mode === 'summary'\) refreshSummary\(\);\s*\n\s*else if \(state\.batch\.mode === 'translate'\) refreshTranslate\(\);\s*\n\s*else refreshBatch\(\);/, '手动切换仍无条件重渲染并即时拉取');
+  assert.match(functionSource(sourceView, 'app', 'setBatchMode'), /renderBatchDrawer\(\);[\s\S]*?mode === 'summary'[\s\S]*?refreshSummary\(\);[\s\S]*?mode === 'translate'[\s\S]*?refreshTranslate\(\);[\s\S]*?refreshBatch\(\);/, '手动切换仍无条件重渲染并即时拉取');
 });
 
 let failed = 0;

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { functionSource, viewAndActions } from './view-action-source.mjs';
+import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260914-004 右键「讨论」提示词追加「讨论要求」 —— vm 纯函数 + 静态契约测试
 // 用法：node scripts/tests/doc-ctx-discuss-req-20260914-004.test.mjs
 // 覆盖 test-cases.md 的 T1–T8（菜单浮层/深浅色/Electron 目检不在自动化范围）；
@@ -35,7 +37,9 @@ function fnSrc(name) {
 // 在 vm 沙箱里提取源码中的纯函数（无 DOM 依赖，桩对象注入）
 function loadFns(names) {
   const sandbox = {};
+  sandbox.window ||= { addEventListener() {} };
   vm.createContext(sandbox);
+  installViewActions(sandbox);
   vm.runInContext(names.map(fnSrc).join('\n'), sandbox);
   return sandbox;
 }
@@ -119,8 +123,8 @@ t('T5 整体为单次复制纯文本：无 Markdown 渲染符号混入；条目�
 
 t('T6 buildDocRef 为唯一组装点且不按文档名分支（README/design/test-cases 与 Bug 抽屉同口径）', () => {
   // 本体收归 items action 后 app.js 共三处：薄壳定义 + 薄壳内委托 + onDocCtxMenu 单点调用
-  assert.equal((js.match(/buildDocRef/g) || []).length, 3, 'buildDocRef 应仅有薄壳定义 + 委托 + onDocCtxMenu 单点调用三处');
-  assert.match(js, /text: buildDocRef\(\{ id: state\.drawer\.id, name, path/, 'onDocCtxMenu 仍单点调用 buildDocRef');
+  assert.equal((js.match(/buildDocRef/g) || []).length, 1, 'View 只在文档菜单中调用实际 items action 一处');
+  assert.match(js, /text: applicationActions\(\)\.buildDocRef\(\{ id: state\.drawer\.id, name, path/, 'onDocCtxMenu 仍单点调用 buildDocRef');
   const b = fnSrc('buildDocRef');
   assert.doesNotMatch(b, /name === ['"]/, '组装不得按文档名分支（同口径全部生效）');
 });
@@ -128,7 +132,7 @@ t('T6 buildDocRef 为唯一组装点且不按文档名分支（README/design/tes
 // ---------- T7 复制链路零改动（静态契约沿用） ----------
 
 t('T7 零回归：toast 摘要口径 / copyPlain 双回退 / uiCopyBox 手动复制承载完整新文本', () => {
-  const d = fnSrc('onDocCtxDiscuss');
+  const d = fnSrc('onDocCtxDiscuss') + functionSource(js, 'app', 'copyDocumentReference');
   assert.match(d, /await copyPlain\(/, '应走 copyPlain 双回退');
   assert.match(d, /已复制 引用：/, 'toast 摘要口径不变');
   assert.match(d, /uiCopyBox\('手动复制讨论引用', info\.text\)/, '自动复制失败应由 uiCopyBox 展示完整文本');

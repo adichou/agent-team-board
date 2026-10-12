@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 import { installViewActions } from './view-board-actions.mjs';
 // REQ-20260927-004 合并视图区分对合入 main 无影响的提交（发布文档提交单独折叠展示）。
 // L3 Git 层（build-git：analyzePublishIsolation 按变更文件静态分类发布文档提交，X/M 分开计数）；
@@ -361,7 +361,7 @@ t('S1 静态契约：renderMergePane 含发布文档折叠行与徽标；旧汇�
   assert.ok(mergePane[0].includes('bld-iso-docs'), '发布文档折叠行存在');
   assert.ok(mergePane[0].includes('发布文档提交'), '徽标文字存在');
   assert.ok(mergePane[0].includes('随『文档合并』步处理'), '去向说明存在');
-  assert.ok(mergePane[0].includes('docAncestors'), '读取服务端 docAncestors 分类结果');
+  assert.ok(functionSource(buildJs, 'build', 'mergeScopeModel').includes('docAncestors'), '读取服务端 docAncestors 分类结果');
   assert.ok(!mergePane[0].includes('个未选祖先提交 · 影响'), '旧汇总行源码移除');
   assert.ok(!mergePane[0].includes('未选祖先不随隔离合并进入 main'), '明细尾部旧去向说明源码移除（并入汇总句）');
   assert.equal((mergePane[0].match(/rel-form-err/g) || []).length, 1, 'rel-form-err 仅保留读取失败态一处');

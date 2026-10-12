@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { viewAndActions, functionSource } from './view-action-source.mjs';
+import { functionSource, viewAndActions } from './view-action-source.mjs';
 // REQ-20260923-004 删除待接受条目同步产生 git 提交（CLI 与网页端同口径）—— 分层测试。
 // L1 git-flow 收口内核 commitItemDeletion（真实 git 临时仓库）：G1–G6
 // L2 服务端 DELETE /api/item/:id 同口径（真实服务 + git 临时仓库）：G7
@@ -18,7 +18,7 @@ import vm from 'node:vm';
 import * as core from '../lib/core.mjs';
 import * as gitFlow from '../lib/git-flow.mjs';
 import { validateCommitSubject } from '../lib/commit-store.mjs';
-import { installViewActions } from './view-board-actions.mjs';
+import { installViewActions, viewDefinitions, scriptBoardReads } from './view-board-actions.mjs';
 
 const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SERVER = path.join(PLUGIN_ROOT, 'scripts', 'server.mjs');
@@ -275,7 +275,7 @@ function uiSetup() {
   };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
-  vm.runInContext(APP_JS.split('/* ---------- 事件绑定与启动 ---------- */')[0], sandbox, { filename: 'app.js' });
+  vm.runInContext(viewDefinitions(APP_JS), sandbox, { filename: 'app.js' });
   const run = (code) => vm.runInContext(code, sandbox);
   const state = run('state');
   state.project = '/project/a';
@@ -285,6 +285,7 @@ function uiSetup() {
   run('updateBoardTabs = () => {}; markActiveTab = () => {}; refreshHealth = async () => {}; refreshDrawer = async () => {}; poll = async () => {};');
   run('var toasts = []; toast = (m, e) => toasts.push({ m, e });');
   sandbox.uiConfirm = async () => true; // stub：确认删除
+  scriptBoardReads(sandbox);
   return { sandbox, state, run, requests };
 }
 
