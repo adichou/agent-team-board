@@ -1,5 +1,8 @@
 # Action 测试迁移与语义等价记录
 
+> 本文为历史实施/迁移记录。当前需求以 [README.md](./README.md)、[design.md](./design.md) 与 [test-cases.md](./test-cases.md) 为准；测试入口为生产 View–Action 公开方法，HTTP 成功及失败均经 mock。新增项目开关、结构化页签、测试冻结及覆盖率工具仍待实现。
+
+
 日期：2026-10-11。工作区：codex/tdd-mock。范围为本轮从 web 根目录迁出的前端业务；纯 DOM、布局、焦点、i18n、服务端、CLI 和守卫测试保留原层覆盖。
 
 ## 用例清单
