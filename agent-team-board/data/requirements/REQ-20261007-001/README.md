@@ -303,3 +303,18 @@ HTML 用隔离 iframe 展示，报告 URL 绑定项目、条目和运行，相�
 源码防伪检查、注册器、正式基线、证据归档与完成门禁仍待系统接入，采集合同不冒充正式执行证据。
 
 全量验证：Node.js v26.3.1 下 npm test 424 个测试文件全部通过（full-tests-node26.log）。默认 PATH 的 node v17.8.0 下 4 个依赖 node:test 的既有探针/冻结用例文件无法加载（full-tests.log，运行时限制、与本轮改动无关，run-426 已记录同一差异）。
+
+## 2026-10-13 用例注册器与源码防伪阶段（run-20261013-429）
+
+上一轮补齐执行器事件采集后，本轮按待接入清单推进第一项：新增 testing-registrar.mjs 把用例清单绑定到实际测试源码内容哈希（正式分析基线的用例绑定层），支持开发补充用例的追加冻结登记，并在执行前后与收口时复核源码防伪。仍未开始 AM-01～11 产品 Action 开发，未登记正式分析冻结基线。
+
+| 方法编号 | 实际文件与公开入口 | 输入 / 输出 / 副作用 | 用例关联 |
+| --- | --- | --- | --- |
+| PREP-REG-01 | scripts/lib/testing-registrar.mjs / registerCaseBaseline | 项目根、条目、用例清单、测试文件 → 内容哈希、用例绑定与指纹记录；只读源码，记录兼容冻结合同 assertFrozenBaseline | PLAN-01、SRC-01～02、LOCK-01 |
+| PREP-REG-02 | scripts/lib/testing-registrar.mjs / appendRegisteredCases | 注册记录、全量清单、新文件 → 追加冻结后的新记录；不改原记录，追加前先复核既有内容未漂移 | LOCK-04、SRC-03～04 |
+| PREP-REG-03 | scripts/lib/testing-registrar.mjs / verifyRegisteredSources | 项目根、注册记录、执行清单 → 计数或拒绝；项目归属、指纹自洽、清单一致、改绑、缺失、漂移与越界键全部核验 | LOCK-09、CASE-04、SRC-05 |
+
+合同要点：注册记录 `{schema, projectRoot, itemId, files, cases, fingerprint}`，指纹只覆盖文件哈希，任何手改哈希即不可采信；清单内每个用例文件必须实际纳入注册（未注册文件上的用例不可采信）；追加只能登记新文件，已注册用例不能移除或改绑，向已注册文件加用例会先被内容漂移复核拒绝；记录落账仍由受控系统写入 runtime/testing/frozen，本模块只产出与核验合同。
+
+红绿记录：占位可加载实现先取得 ERR_ASSERTION 断言红灯（registrar-red.log，node 17.8 与 26.3.1 双运行时），实现后双运行时跑绿（registrar-green.log）。两处测试规格修正（非法清单构造、删减用例清单构造）发生在本轮新增、尚未登记冻结的用例草稿内，未改动任何既有用例与断言。testing-registrar.mjs 全文件实测 57 / 57 分支、未覆盖 0（registrar-coverage.json / registrar-coverage-final.json，Node 26.3.1 registerHooks 插桩）。证据归档、完成门禁与正式基线系统落账仍待接入。
+

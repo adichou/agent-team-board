@@ -205,3 +205,14 @@ settings action 负责开关模型和 API；items action 负责页签资格及�
 关键取舍：跳过与未执行只能由摘要计数暴露，因此采集器要求摘要、逐例事件、计数三方一致（总数=逐例数、失败数=逐例失败数、通过+失败=总数、skipped/todo/cancelled 为 0），不一致即拒绝采信——事件层的“绿色 pass 文本”与伪造摘要都不能构成证据。suite 是结构容器，先于清单关联排除；未登记用例、项目外文件、非官方事件类型、重复执行、损坏输入全部拒绝。stdout/stderr 文本仅进日志通道，不参与判定。多份摘要保留最后一份（官方总口径）。跨 VM realm 的对象经 JSON 归一后再 deepEqual。
 
 开源选型不变：复用既有 litenvi-node 装配与 Istanbul 插桩探针，无新增依赖。本机默认 node 为 17.8（无 registerHooks），插桩测量用 Node 26.3.1 运行；两运行时下测试均通过。源码防伪检查、注册器、正式基线与完成门禁仍待接入。
+
+## 2026-10-13 用例注册器与源码防伪设计（run-20261013-429）
+
+testing-registrar.mjs 补齐 run-428 待接入清单的第一项：用例清单与实际测试源码内容的绑定合同。设计把「注册」与「落账」分离——registerCaseBaseline / appendRegisteredCases / verifyRegisteredSources 只产出与核验记录，写入 runtime/testing/frozen 仍属受控系统职责（frozenWriteReason 继续禁止直接写账本）。
+
+- 注册记录 `{schema:1, projectRoot, itemId, files, cases, fingerprint}`：files 为项目相对路径→内容哈希（canonical 与冻结合同同口径，新文件归一到最近存在父目录防 symlink 别名）；cases 为用例 ID→文件绑定；fingerprint=digest(JSON.stringify(files))，只覆盖文件哈希，账本手改任一哈希后指纹即不自洽。
+- 防伪绑定双向核验：清单内每个用例文件必须实际纳入注册（用例文件未纳入注册即拒绝）；执行清单与注册记录的用例集合必须完全一致（缺少已注册用例、含未注册用例、改绑执行文件均拒绝）——对应 LOCK-09 执行前后核验与 CASE-04 旧版本拒绝。
+- 追加冻结语义（LOCK-04）：开发补充用例只能登记到新文件；追加前先复核既有注册内容未漂移、既有用例未移除或改绑（向已注册文件添加用例会先被内容漂移复核拒绝）；追加返回新记录且不改动原记录；hashFiles 合并时重复登记（含 ./ 别名归一后同键）拒绝。
+- 兼容性：注册记录直接可被冻结合同 assertFrozenBaseline 复核、其 files 被 frozenWriteReason 保护，系统装配 authorizedCommands/toolFiles 时可原样扩展（追加以展开保留未知字段）。
+
+选型不变：无新增依赖，复用 Node 内置 fs/path/crypto 与既有 istanbul 探针测量。测试采用真实临时目录（模块合同依赖 realpath/canonical 语义，与冻结合同测试同口径），不产生任何网络访问。证据归档与完成门禁为下一阶段。

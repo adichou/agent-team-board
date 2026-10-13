@@ -202,3 +202,17 @@ LOCK-05-READONLY：在可信冻结初态下，Git --output / --ext-diff / --text
 | 单例清单补充 | 失败事件缺错误详情拒绝；无 cause / cause 非对象保持包装层错误码；非 test 详情类型、缺详情、缺身份拒绝；摘要事件损坏与计数非法拒绝；日志事件损坏拒绝 |
 
 先红后绿：合同文件对占位实现首跑在 OBS-02 断言失败（observer-red.log，含上轮 OBS-01 红灯）；实现后 observer-green.log 两文件全部通过。testing-observer.mjs 全文件 89 / 89 分支、未覆盖 0（observer-coverage.json / observer-coverage-final.json，Node 26.3.1 registerHooks 插桩）。采集器后续的源码防伪检查、注册与正式冻结仍待系统接入。
+
+## 2026-10-13 注册器与源码防伪入口（run-20261013-429）
+
+新增 `scripts/tests/testing-registrar-req-20261007-001.test.mjs`（仅新增文件，真实临时项目 + 直接调用生产公开方法，无网络访问，node 17.8 / 26.3.1 双运行时可运行）。用例为注册器合同测试，不冒充正式系统账本或落账证据。
+
+| 稳定规格 | 输入 / 预期 |
+| --- | --- |
+| SRC-01 | 正式分析基线登记：清单 + 测试文件 → 内容哈希、用例绑定、指纹；记录兼容 assertFrozenBaseline 且 files 受 frozenWriteReason 保护 |
+| SRC-02 | 登记拒绝：编号非法、清单非数组/为空、用例文件未纳入注册、项目外文件、缺失文件、重复登记（含 ./ 别名）、非法用例清单 |
+| SRC-03 | 追加冻结：新文件新用例 → 新记录，既有哈希保留、原记录不可变，追加记录通过防伪复核 |
+| SRC-04 | 追加拒绝：空/非数组追加清单、已注册文件重复登记、已注册用例移除/改绑、追加前漂移或缺失、新用例文件未纳入、记录版本/绑定/指纹/对象形态损坏 |
+| SRC-05 | 防伪复核：完整一致通过；其他项目、指纹不自洽、缺少/含未注册用例、执行文件改绑、越界注册键、注册文件缺失、内容漂移全部拒绝；恢复后复核重新通过 |
+
+先红后绿：占位可加载实现（导出返回 null）首跑在 SRC-01 断言失败（registrar-red.log，双运行时 ERR_ASSERTION）；实现后 registrar-green.log 双运行时通过。两处测试规格修正（非法清单构造先命中 noActionChanges 校验、删减用例清单误用完整清单）仅发生在本轮新增、尚未登记冻结的用例草稿内。testing-registrar.mjs 全文件实测 57 / 57 分支、未覆盖 0（registrar-coverage.json / registrar-coverage-final.json，Node 26.3.1 registerHooks 插桩；canonical / caseBinding / assertRecordShape / hashFiles 与三个公开方法全部执行）。证据归档、完成门禁与正式基线落账仍待系统接入。
