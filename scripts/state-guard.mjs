@@ -47,10 +47,22 @@ try {
 } catch {}
 
 const toolInput = hook.tool_input || {};
+if (!toolInput.command && toolInput.cmd) toolInput.command = toolInput.cmd;
 
 function deny(reason) {
   process.stderr.write(`[agent-team-board] 已拦截：${reason}\n`);
   process.exit(2);
+}
+
+try {
+  const testingBoardDir = boardDataDirOf(hook.cwd);
+  if (testingBoardDir && fs.existsSync(path.join(testingBoardDir, 'runtime', 'testing', 'frozen'))) {
+    const { hookTestingWriteReason } = await import('./lib/testing-hook.mjs');
+    const frozenReason = hookTestingWriteReason(hook, mode);
+    if (frozenReason) deny(frozenReason);
+  }
+} catch (error) {
+  deny(`测试冻结账本无法核验：${error.message}`);
 }
 
 const HUMAN_STATE_HINT =

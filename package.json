@@ -37,8 +37,14 @@
     }
   },
   "devDependencies": {
+    "@babel/core": "7.11.6",
+    "@babel/parser": "7.28.5",
     "electron": "^37.2.0",
     "electron-builder": "^25.1.8",
+    "istanbul-lib-coverage": "3.2.2",
+    "istanbul-lib-instrument": "4.0.3",
+    "istanbul-lib-report": "3.0.1",
+    "istanbul-reports": "3.2.0",
     "litenvi-node": "file:../litenvi-node"
   }
 }
