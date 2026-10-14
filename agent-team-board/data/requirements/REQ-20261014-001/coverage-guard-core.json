@@ -1,0 +1,25 @@
+{
+  "generatedAt": "2026-10-14T06:10:14.786Z",
+  "scope": "scripts/cli/actions/guard-core.mjs 全部函数（新增文件核验全部函数）",
+  "tool": "istanbul-lib-instrument（分支覆盖率实测，coverageVariable=ATB_GUARD_COV）",
+  "cases": [
+    "guard-core-req-20260901-003.mjs",
+    "guard-commit-gate-req-20260917-002.mjs",
+    "guard-branch-req-20261008-001.mjs",
+    "guard-release-docs-req-20260918-002.mjs",
+    "guard-edges-req-20261014-001.mjs"
+  ],
+  "branches": {
+    "total": 651,
+    "covered": 651,
+    "uncovered": 0,
+    "percentage": 100
+  },
+  "functions": {
+    "total": 76,
+    "covered": 76,
+    "uncoveredList": []
+  },
+  "uncoveredBranches": [],
+  "pass": true
+}
