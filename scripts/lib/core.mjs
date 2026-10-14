@@ -230,13 +230,20 @@ export function ensureRuntimeIgnore(projectRoot) {
   return true;
 }
 
-export function initData(cwd) {
+export function initData(cwd, { onGitWorkflowError = null } = {}) {
   const existing = dataDirFrom(cwd);
   if (existing) throw new AtbError(`已初始化：${existing}`);
   // REQ-20260911-009：初始化即落 Git 工作流——项目根不是 git 仓库则自动 \`git init\`，
-  // 随后按需创建 dev 分支并把工作区切到 dev（幂等、只本地操作不 push）。失败如实抛错
-  // （初始化完成后当前分支应为 dev 是验收口径，不做静默降级）。
-  ensureDevWorkflow(path.resolve(cwd));
+  // 随后按需创建 dev 分支并把工作区切到 dev（幂等、只本地操作不 push）。
+  // BUG-20261014-002：git 环境性失败（Windows 权限/杀软拦截建 .git 等）不再阻断看板
+  // 初始化——数据目录照常创建，错误经 onGitWorkflowError 回调显式上报（收口链路本就
+  // 有「非 git 项目跳过」降级口径，恢复走终端 git init + 设置页启用）；git 可用时
+  // 「初始化后当前分支应为 dev」验收不变。数据目录创建等 fs 失败仍如实抛出。
+  try {
+    ensureDevWorkflow(path.resolve(cwd));
+  } catch (e) {
+    if (onGitWorkflowError) onGitWorkflowError(e);
+  }
   const root = gitRootFrom(cwd) || path.resolve(cwd);
   const board = path.join(root, BOARD_REL_DIR);
   fs.mkdirSync(path.join(board, 'data', 'requirements'), { recursive: true });
