@@ -966,7 +966,7 @@ const EN = {
   '请输入项目根目录的绝对路径': 'Enter the absolute path of the project root',
   '账户无权使用该模型': 'Account not entitled to this model',
   '跨项目批量任务': 'Cross-project batch tasks',
-  '路径必须是绝对路径（以 / 开头）': 'The path must be absolute (starting with /)',
+  '路径必须是绝对路径': 'The path must be an absolute path',
   '输入框、文本域、下拉选择、contenteditable 及中文输入法组合输入期间不触发以上快捷键；带 Ctrl / ⌘ / Alt 的组合键与未列出的按键保留浏览器默认行为。快捷键只触发现有界面入口，不直接接受、计划、删除条目或启动批量任务。': 'These shortcuts do not fire while typing in inputs, textareas, selects, contenteditable, or during IME composition; combos with Ctrl / ⌘ / Alt and unlisted keys keep browser defaults. Shortcuts only trigger existing UI actions — they never accept, plan, delete items, or start batch tasks.',
   '运行环境': 'Environment',
   '运行配置': 'Run config',
@@ -2096,6 +2096,8 @@ const EN_DYNAMIC = {
   '✓ 已创建 ◇（待接受）': '✓ Created $1 (pending)',
   '✓ 已创建 ◇（讨论中，无关联需求），请复制启动提示词到 Agent 新会话': '✓ Created $1 (open discussion, no linked requirement); copy the launch prompt into a new Agent session',
   '✓ 已初始化并切换到 ◇（◇）': '✓ Initialized and switched to $1 ($2)',
+  // BUG-20261014-002：git 工作流未就绪警示（插值为恢复指引，指引文案随服务端/动作层中文呈现）
+  '⚠ Git 工作流未就绪：◇': '⚠ Git workflow not ready: $1',
   '✓ 已删除 ◇': '✓ Deleted $1',
   // REQ-20260923-004：删除同步提交反馈（committed 短号 / skipped 原因 / failed 前缀拼接）
   '✓ 已删除 ◇（提交 ◇）': '✓ Deleted $1 (commit $2)',

@@ -205,6 +205,13 @@ async function settleAfterRemoval(components) {
   return { switchedTo: null, cleared: true };
 }
 
+// 提交前 UX 前置门（BUG-20261014-001）：宽松「疑似绝对路径」判定——覆盖 POSIX /、盘符
+// C:\|C:/、UNC \\server 三形态；确定性判定（path.isAbsolute）与目录存在性校验在服务端，
+// 本判定只为空路径/明显相对路径提供提交前就地提示，不得比服务端更严（Windows 形态曾误拦）。
+export function isLikelyAbsolutePath(raw) {
+  return typeof raw === 'string' && /^(?:\/|[a-zA-Z]:[\\/]|\\\\)/.test(raw);
+}
+
 // 预检（初始化两步走 · 第一步）：解析路径并返回实际将写入的目标位置（不落盘）。
 // 注册表级端点：目标由 body.path 显式指定，不带 ?project=（不受当前项目影响）。
 // 返回 { ok, initialized, root, dataDir, wouldWrite } | { ok: false, error }。
@@ -231,6 +238,30 @@ export async function initProject(components, raw) {
     return { ok: true, root: r.root, dataDir: r.dataDir };
   } catch (e) {
     return { ok: false, error: e.message };
+  }
+}
+
+// BUG-20261014-002 git 就绪判定（纯规则）：initData 已对 git 环境性失败（Windows 权限/
+// 杀软拦截建 .git 等）降级放行，这里按 branch-state 载荷判定呈现口径——就绪 = 仓库存在
+// 且当前分支 dev；未就绪给恢复指引。gitReady 恒为布尔，无第三态。
+export function gitReadinessOf(gs) {
+  if (gs && gs.isRepo && gs.branch === 'dev') return { gitReady: true, gitDetail: null };
+  return {
+    gitReady: false,
+    gitDetail: !gs || !gs.isRepo
+      ? '项目根不是 git 仓库；请检查目录写权限与杀毒/勒索防护拦截，或在终端手动 git init 后于设置页「Git 工作流」启用 dev 分支'
+      : `当前分支 ${gs.branch || '未知'}（应为 dev）；请在设置页「Git 工作流」启用 dev 分支`,
+  };
+}
+
+// BUG-20261014-002 初始化后的 git 就绪态复核：复用既有只读 branch-state 端点（服务端
+// /api/init 与 handleApi 保持零改动，遵循 REQ-20261007-001 的路由外置先例）。复核通道
+// 失败返回 gitReady=null：不阻断初始化成功呈现，由设置页「Git 工作流」如实展示。
+export async function gitWorkflowReview(components) {
+  try {
+    return gitReadinessOf(await fetchApi('/api/git/branch-state'));
+  } catch {
+    return { gitReady: null, gitDetail: null };
   }
 }
 

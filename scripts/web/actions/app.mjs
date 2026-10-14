@@ -491,7 +491,12 @@ export function createAppActions(components) {
       return;
     }
     closeProjPanel();
-    toast(`✓ 已初始化并切换到 ${shortProject(r.root)}（${r.dataDir}）`);
+    // BUG-20261014-002：git 环境性失败已由服务端降级放行——就绪态如实警示（复核通道失败
+    // gitReady=null 不阻断成功呈现），看板照常切换可用
+    const review = await window.ATBActions.project.gitWorkflowReview(projectComponents());
+    toast(review.gitReady === false
+      ? `⚠ Git 工作流未就绪：${review.gitDetail}`
+      : `✓ 已初始化并切换到 ${shortProject(r.root)}（${r.dataDir}）`);
   }
   async function submitProjImport(raw) {
     setProjBusy(true, '导入中…');
@@ -518,8 +523,10 @@ export function createAppActions(components) {
       focusProjPath();
       return;
     }
-    if (!raw.startsWith('/')) {
-      projNotice('路径必须是绝对路径（以 / 开头）', true);
+    // BUG-20261014-001：宽松三形态前置门（POSIX/盘符/UNC），确定性判定在服务端——
+    // 原 POSIX 前缀硬判定在 Windows 上误拦盘符路径，请求根本发不出去
+    if (!window.ATBActions.project.isLikelyAbsolutePath(raw)) {
+      projNotice('路径必须是绝对路径', true);
       return;
     }
     if (projPanel.mode === 'import')
