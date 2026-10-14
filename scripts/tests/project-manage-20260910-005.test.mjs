@@ -254,7 +254,7 @@ const js = viewAndActions(jsView, ['app']);
   // 提交前校验：空路径与相对路径
   assert.match(js, /请输入项目根目录的绝对路径/, '空路径应提交前提示');
   assert.match(js, /路径必须是绝对路径/, '相对路径应提交前提示');
-  assert.match(js, /startsWith\('\/'\)/, '绝对路径判定');
+  assert.match(js, /isLikelyAbsolutePath\(/, '绝对路径判定（action 层纯函数，BUG-20261014-001 三形态）');
   // busy 禁用重复提交
   assert.match(js, /projSetBusy/, '应有 busy 态管理');
   assert.match(js, /projSubmit/, 'busy 应控制提交按钮');
