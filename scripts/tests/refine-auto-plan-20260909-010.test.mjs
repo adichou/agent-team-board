@@ -308,7 +308,7 @@ function element() {
     addEventListener(event, fn) { this.listeners[event] = fn; },
     querySelector(selector) { if (!nodes.has(selector)) nodes.set(selector, element()); return nodes.get(selector); },
     querySelectorAll(selector) { return Array.from(nodes.values()).filter((el) => el.__match && el.__match(selector)); },
-    setAttribute() {}, removeAttribute() {},
+    replaceWith() {}, setAttribute() {}, removeAttribute() {},
     fire(event) { const e = { target: this, currentTarget: this, stopped: false, stopPropagation() { this.stopped = true; } }; return { e, result: this.listeners[event]?.(e) }; },
   };
 }
@@ -407,7 +407,9 @@ t('A9 设置页 UI：开关渲染（默认不勾选 / 已开启回显）、保�
 t('A10 Agent 纪律不变：HUMAN_ONLY_TO 语义与 state-guard 拦截规则零改动', () => {
   const lib = fs.readFileSync(path.join(pluginRoot, 'scripts', 'lib', 'core.mjs'), 'utf8');
   assert.match(lib, /HUMAN_ONLY_TO = new Set\(\['accepted', 'planned', 'done'\]\)/, 'HUMAN_ONLY_TO 集合不变');
-  const guard = fs.readFileSync(path.join(pluginRoot, 'scripts', 'state-guard.mjs'), 'utf8');
+  // REQ-20261014-001：拦截规则在 cli/actions/guard-core.mjs，断言取薄壳 + 内核拼接。
+  const guard = fs.readFileSync(path.join(pluginRoot, 'scripts', 'state-guard.mjs'), 'utf8')
+    + fs.readFileSync(path.join(pluginRoot, 'scripts', 'cli', 'actions', 'guard-core.mjs'), 'utf8');
   assert.match(guard, /v === 'accepted' \|\| v === 'planned' \|\| v === 'done'/, 'bash 模式仍拦截 atb status <ID> planned');
   assert.match(guard, /agent-team-board\\\/runtime\\\/status\\\/\[\^\/\]\+\\\.json\$/, 'file 模式仍拦截 status.json 直写（REQ-20260916-007 新布局 runtime/status）');
 });

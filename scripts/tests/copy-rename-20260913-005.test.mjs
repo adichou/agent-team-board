@@ -23,7 +23,8 @@ const core = read('lib', 'core.mjs');
 const libBatch = read('lib', 'batch.mjs');
 const refineStore = read('lib', 'refine-store.mjs');
 const gitFlow = read('lib', 'git-flow.mjs');
-const stateGuard = read('state-guard.mjs');
+// REQ-20261014-001：守卫拆为薄壳 + 决策内核，文案/规则断言取两者拼接。
+const stateGuard = read('state-guard.mjs') + read('cli', 'actions', 'guard-core.mjs');
 
 const cases = [];
 const t = (name, fn) => cases.push([name, fn]);

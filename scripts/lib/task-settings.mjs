@@ -253,6 +253,106 @@ function taskSettingsPath(dataDir) {
   return path.join(dataDir, 'runtime', 'tasks', 'settings.json');
 }
 
+// REQ-20261007-001：项目代码质量与开发测试规范设置（三组独立开关，默认关闭、严格布尔）。
+//   quality.enforceChangedBranch100 —— 项目分支覆盖率 100% 门槛（只控本次变更门槛，不联动其他）。
+//   developmentTesting.subcutaneousTdd / .meit —— 皮下 TDD 与 MEIT 两个项目级开关；
+//   MEIT 首期仅 Node.js（stack 固定 'node-js'），库来源 local / github，关闭允许空地址草稿。
+const MEIT_STACKS = ['node-js'];
+const MOCK_LIBRARY_SOURCES = ['local', 'github'];
+const MOCK_LIBRARY_FIELD_MAX = { name: 120, location: 500, revision: 200 };
+
+function defaultDevelopmentTesting() {
+  return {
+    subcutaneousTdd: { enabled: false },
+    meit: {
+      enabled: false,
+      stack: 'node-js',
+      library: { name: 'litenvi-node', source: 'local', location: '', revision: '' },
+    },
+  };
+}
+
+const cloneDevelopmentTesting = (dt) => JSON.parse(JSON.stringify(dt));
+
+// 宽松读归一：非法/缺失形态一律回落关闭与默认（与 agents/models/refine 读取口径一致）。
+function normalizeDevelopmentTesting(saved) {
+  const out = defaultDevelopmentTesting();
+  const dt = saved && typeof saved.developmentTesting === 'object' ? saved.developmentTesting : null;
+  if (!dt) return out;
+  if (dt.subcutaneousTdd && typeof dt.subcutaneousTdd === 'object' && dt.subcutaneousTdd.enabled === true) {
+    out.subcutaneousTdd.enabled = true;
+  }
+  const meit = dt.meit && typeof dt.meit === 'object' ? dt.meit : null;
+  if (!meit) return out;
+  if (meit.enabled === true) out.meit.enabled = true;
+  if (meit.stack === 'node-js') out.meit.stack = meit.stack;
+  const lib = meit.library && typeof meit.library === 'object' ? meit.library : null;
+  if (!lib) return out;
+  if (typeof lib.name === 'string' && lib.name.trim()) out.meit.library.name = lib.name.trim().slice(0, MOCK_LIBRARY_FIELD_MAX.name);
+  if (MOCK_LIBRARY_SOURCES.includes(lib.source)) out.meit.library.source = lib.source;
+  if (typeof lib.location === 'string' && lib.location.trim()) out.meit.library.location = lib.location.trim().slice(0, MOCK_LIBRARY_FIELD_MAX.location);
+  if (typeof lib.revision === 'string' && lib.revision.trim()) out.meit.library.revision = lib.revision.trim().slice(0, MOCK_LIBRARY_FIELD_MAX.revision);
+  return out;
+}
+
+// quality 保存（REQ-20261007-001）：必须 { enforceChangedBranch100: boolean }——非法值整体拒绝。
+function applyQualityPatch(cur, patchQuality) {
+  if (!patchQuality || typeof patchQuality !== 'object') throw new AtbError('quality 必须是对象');
+  if (typeof patchQuality.enforceChangedBranch100 !== 'boolean') {
+    throw new AtbError(`quality.enforceChangedBranch100 必须是布尔值（项目分支覆盖率 100% 开关），得到：${JSON.stringify(patchQuality.enforceChangedBranch100)}`);
+  }
+  cur.quality.enforceChangedBranch100 = patchQuality.enforceChangedBranch100;
+}
+
+// developmentTesting 保存（REQ-20261007-001）：子键可局部提交（缺省保値），布尔字段严格校验，
+// MEIT 开启必须有库地址与可复现版本信息；非法值整体拒绝（不产生半截配置）。
+function applyDevelopmentTestingPatch(cur, patchDt) {
+  if (!patchDt || typeof patchDt !== 'object') throw new AtbError('developmentTesting 必须是对象');
+  const next = cloneDevelopmentTesting(cur.developmentTesting);
+  if (patchDt.subcutaneousTdd !== undefined) {
+    const st = patchDt.subcutaneousTdd;
+    if (!st || typeof st !== 'object') throw new AtbError('developmentTesting.subcutaneousTdd 必须是对象');
+    if (typeof st.enabled !== 'boolean') {
+      throw new AtbError(`developmentTesting.subcutaneousTdd.enabled 必须是布尔值，得到：${JSON.stringify(st.enabled)}`);
+    }
+    next.subcutaneousTdd.enabled = st.enabled;
+  }
+  if (patchDt.meit !== undefined) {
+    const meit = patchDt.meit;
+    if (!meit || typeof meit !== 'object') throw new AtbError('developmentTesting.meit 必须是对象');
+    if (meit.enabled !== undefined) {
+      if (typeof meit.enabled !== 'boolean') {
+        throw new AtbError(`developmentTesting.meit.enabled 必须是布尔值，得到：${JSON.stringify(meit.enabled)}`);
+      }
+      next.meit.enabled = meit.enabled;
+    }
+    if (meit.stack !== undefined) {
+      if (!MEIT_STACKS.includes(meit.stack)) {
+        throw new AtbError(`developmentTesting.meit.stack 技术栈非法：${meit.stack}（首期仅支持 ${MEIT_STACKS.join(' / ')}）`);
+      }
+      next.meit.stack = meit.stack;
+    }
+    if (meit.library !== undefined) {
+      const lib = meit.library;
+      if (!lib || typeof lib !== 'object') throw new AtbError('developmentTesting.meit.library 必须是对象');
+      for (const [field, max] of Object.entries(MOCK_LIBRARY_FIELD_MAX)) {
+        if (lib[field] === undefined) continue;
+        if (typeof lib[field] !== 'string') throw new AtbError(`developmentTesting.meit.library.${field} 必须是字符串`);
+        const value = lib[field].trim();
+        if ([...value].length > max) throw new AtbError(`developmentTesting.meit.library.${field} 不能超过 ${max} 字符`);
+        next.meit.library[field] = value;
+      }
+      if (lib.source !== undefined && !MOCK_LIBRARY_SOURCES.includes(lib.source)) {
+        throw new AtbError(`developmentTesting.meit.library.source 来源非法：${lib.source}（只能是 ${MOCK_LIBRARY_SOURCES.join(' / ')}）`);
+      }
+    }
+  }
+  if (next.meit.enabled === true && (!next.meit.library.location || !next.meit.library.revision)) {
+    throw new AtbError('MEIT 开启必须提供 Mock 库地址（library.location）与可复现版本信息（library.revision）');
+  }
+  cur.developmentTesting = next;
+}
+
 function defaultSettings() {
   const models = {};
   for (const kind of TASK_KINDS) {
@@ -267,6 +367,9 @@ function defaultSettings() {
     models,
     // REQ-20260909-010：完善完成后自动转入计划——默认关闭（= 手动移入计划，保持现状）
     refine: { autoPlanAfterDone: false },
+    // REQ-20261007-001：三组独立开关默认全关（口径见 defaultDevelopmentTesting / applyQualityPatch）
+    quality: { enforceChangedBranch100: false },
+    developmentTesting: defaultDevelopmentTesting(),
   };
 }
 
@@ -310,6 +413,11 @@ export function loadTaskSettings(dataDir) {
   if (saved.refine && typeof saved.refine === 'object' && saved.refine.autoPlanAfterDone === true) {
     out.refine.autoPlanAfterDone = true;
   }
+  // REQ-20261007-001：quality 同口径宽松读（仅严格 true 视为开启）；developmentTesting 归一读
+  if (saved.quality && typeof saved.quality === 'object' && saved.quality.enforceChangedBranch100 === true) {
+    out.quality.enforceChangedBranch100 = true;
+  }
+  out.developmentTesting = normalizeDevelopmentTesting(saved);
   // 未知分区（如过渡期残留的 commit）按既有口径忽略：读取不透出、保存不写回
   return out;
 }
@@ -329,6 +437,9 @@ export function saveTaskSettings(dataDir, patch = {}) {
       develop: { zcode: { ...cur.models.develop.zcode }, codex: { ...cur.models.develop.codex } },
     },
     refine: { ...cur.refine },
+    // REQ-20261007-001：三组独立开关随既有分区一并保値（合并保存不丢字段）
+    quality: { ...cur.quality },
+    developmentTesting: cloneDevelopmentTesting(cur.developmentTesting),
   };
   if (patch.agents !== undefined) {
     if (!patch.agents || typeof patch.agents !== 'object') throw new AtbError('agents 必须是对象');
@@ -389,6 +500,9 @@ export function saveTaskSettings(dataDir, patch = {}) {
     }
     next.refine.autoPlanAfterDone = patch.refine.autoPlanAfterDone;
   }
+  // REQ-20261007-001：quality / developmentTesting 局部保存（缺省保値；非法整体拒绝见两个 apply 函数）
+  if (patch.quality !== undefined) applyQualityPatch(next, patch.quality);
+  if (patch.developmentTesting !== undefined) applyDevelopmentTestingPatch(next, patch.developmentTesting);
   fs.mkdirSync(path.dirname(taskSettingsPath(dataDir)), { recursive: true });
   writeJsonAtomic(taskSettingsPath(dataDir), next);
   return next;

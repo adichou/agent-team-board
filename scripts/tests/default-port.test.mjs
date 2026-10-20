@@ -97,7 +97,8 @@ t('V2 默认端口引用点同步：atb.mjs / electron/main.mjs / electron/servi
 });
 
 t('V3 state-guard 端口启发式包含 8888（保留 7736 兼容旧实例）', () => {
-  const src = read('scripts', 'state-guard.mjs');
+  // REQ-20261014-001：端口启发式在 cli/actions/guard-core.mjs，断言取薄壳 + 内核拼接。
+  const src = read('scripts', 'state-guard.mjs') + read('scripts', 'cli', 'actions', 'guard-core.mjs');
   assert.match(src, /8888/, 'state-guard 应识别新默认端口 8888');
   assert.match(src, /7736/, 'state-guard 应保留 7736 以拦截对旧实例的改状态调用');
 });

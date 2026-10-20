@@ -257,12 +257,14 @@ t('H7 页签失效回落：隐藏态 disc 页签无效，激活 / 恢复 tab=dis
   const tabLabel = items.match(/const DOC_LABEL = \{[\s\S]*?\n\};/);
   const fixed = items.match(/const DRAWER_FIXED_DOC_TABS = \[[^\]]*\];/);
   assert.ok(tabLabel && fixed, '页签文案与常量定义应归 action（items.mjs）');
-  const src = `${hiddenConst[0]}\n${fixed[0]}\n${fnSrc(items, 'drawerDocTabs')}\n${fnSrc(items, 'drawerTabValid')}\n__r = [drawerTabValid('disc', { docs: [] }), drawerTabValid('info', {}), drawerTabValid('README.md', { docs: ['README.md'] })];`;
+  // REQ-20261007-001：drawerTabValid 依赖旧页签名归一助手（test-cases.md → cases 深链回落）
+  const aliasSrc = items.match(/LEGACY_TAB_ALIASES = \{[^}]*\};/)[0].replace('export const', 'const') + '\n' + items.match(/normalizeDrawerTab = [^;]+;/)[0].replace('export const', 'const');
+  const src = `${hiddenConst[0]}\n${fixed[0]}\n${aliasSrc}\n${fnSrc(items, 'drawerDocTabs')}\n${fnSrc(items, 'drawerTabValid')}\n__r = [drawerTabValid('disc', { docs: [] }), drawerTabValid('info', {}), drawerTabValid('README.md', { docs: ['README.md'] }), drawerTabValid('test-cases.md', { docs: [] }), drawerTabValid('cases', { docs: [] })];`;
   const sandbox = { __r: null };
   vm.createContext(sandbox);
   if (sandbox.window) installViewActions(sandbox); // 桥注入：View 无条件委托真实 board action
   vm.runInContext(src, sandbox);
-  assert.deepEqual([...sandbox.__r], [false, true, true], 'disc 无效；info 与存在文档页签仍有效');
+  assert.deepEqual([...sandbox.__r], [false, true, true, true, true], 'disc 无效；info / 存在文档页签 / 旧 test-cases.md 深链归一后仍有效');
 });
 
 t('H8 搜索间接入口：需求视图反馈条不再渲染「在文件查看」跨模块入口', async () => {

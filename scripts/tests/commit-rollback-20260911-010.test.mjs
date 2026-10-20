@@ -21,7 +21,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const web = path.join(pluginRoot, 'scripts', 'web');
 const appJs = fs.readFileSync(path.join(web, 'app.js'), 'utf8');
-const guardSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'state-guard.mjs'), 'utf8');
+// REQ-20261014-001：守卫拆为薄壳 + cli/actions/guard-core.mjs 决策内核，源码断言取两者拼接。
+const guardSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'state-guard.mjs'), 'utf8')
+  + fs.readFileSync(path.join(pluginRoot, 'scripts', 'cli', 'actions', 'guard-core.mjs'), 'utf8');
 const atbSrc = fs.readFileSync(ATB, 'utf8');
 const storeSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'lib', 'commit-store.mjs'), 'utf8');
 const serverSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'server.mjs'), 'utf8');

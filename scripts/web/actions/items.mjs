@@ -707,21 +707,27 @@ export function drawerNeighbors(components) {
 
 // ---------- 条目详情抽屉：文档页签展示规则（规则归 action，View 只按规则渲染） ----------
 
-// 页签文案（页签名 → 中文标签）：固定页签（info/disc）与文档页签统一归 action 管理
+// 页签文案（页名词 → 中文标签）：固定页签（info/disc）、文档页签与结构化测试页签统一归 action 管理
 export const DOC_LABEL = {
   info: '基本信息',
   disc: '讨论纪要', // REQ-20260909-013：页签随讨论模块暂态隐藏（模板与数据机制保留，恢复见条目 design.md）
   'README.md': '说明',
   'design.md': '设计',
   'licenses.md': '开源许可', // REQ-20260909-015：条目引用开源库时维护 licenses.md，页签插在「设计」之后
-  'test-cases.md': '测试用例',
+  cases: '测试用例', // REQ-20261007-001：结构化测试用例页签（原 test-cases.md 文档页签升级）
+  coverage: '测试覆盖率', // REQ-20261007-001：独立覆盖率页签
   'test-report.md': '测试报告',
 };
-// 固定文档页签（三份必显；缺失时渲染层给空态提示，不隐藏）。
-export const DRAWER_FIXED_DOC_TABS = ['README.md', 'design.md', 'test-cases.md'];
+// 固定文档/结构化页签（必显；证据缺失时渲染层给空态提示，不隐藏——TAB-02）。
+export const DRAWER_FIXED_DOC_TABS = ['README.md', 'design.md', 'cases', 'coverage'];
+// 结构化测试页签（证据经 testing 域读取展示，不按 docs 存在性判定）。
+export const DRAWER_STRUCTURED_TABS = ['cases', 'coverage'];
+// 旧页签名 → 结构化页签映射（旧快照与深链恢复——TAB-03）。
+export const LEGACY_TAB_ALIASES = { 'test-cases.md': 'cases' };
+export const normalizeDrawerTab = (tab) => LEGACY_TAB_ALIASES[tab] || tab;
 
-// 文档页签序列：固定三份 + 条件附加——licenses.md 插「设计」之后；test-report.md 排末位
-//（REQ-20260909-015：存在才显示，同 test-report 口径）。
+// 文档页签序列：固定序列 + 条件附加——licenses.md 插「设计」之后；test-report.md 排末位
+//（REQ-20260909-015：存在才显示，同 test-report 口径）。cases/coverage 为固定结构化页签（REQ-20261007-001）。
 export function drawerDocTabs(it) {
   const tabs = [...DRAWER_FIXED_DOC_TABS];
   if ((it.docs || []).includes('licenses.md')) {
@@ -732,11 +738,12 @@ export function drawerDocTabs(it) {
 }
 
 // 页签激活态有效性：info 恒有效；disc（讨论纪要）由 View 传入模块可见性（oncallVisible，
-// REQ-20260909-013 随讨论模块暂态隐藏）；文档页签以当前序列为准，失效由 View 回落「基本信息」。
+// REQ-20260909-013 随讨论模块暂态隐藏）；文档/结构化页签以当前序列为准，旧页签名先归一
+//（REQ-20261007-001：test-cases.md 深链回落 cases），失效由 View 回落「基本信息」。
 export function drawerTabValid(tab, it, { oncallVisible = false } = {}) {
   if (tab === 'info') return true;
   if (tab === 'disc') return oncallVisible;
-  return drawerDocTabs(it).includes(tab);
+  return drawerDocTabs(it).includes(normalizeDrawerTab(tab));
 }
 
 // 全局搜索：条目 / 文档 / 文件三路命中；返回搜索载荷。

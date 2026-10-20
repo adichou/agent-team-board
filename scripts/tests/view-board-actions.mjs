@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const actionsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'actions');
 
 // View 委托涉及的 action 域（bridge.mjs 挂载口径一致）。
-const VIEW_ACTION_DOMAINS = ['application', 'app', 'files', 'items', 'board', 'holds', 'tasks', 'confirms', 'settings', 'git', 'project', 'dispatch', 'release', 'marketing', 'build', 'commands', 'discussion', 'reqDiscussion'];
+const VIEW_ACTION_DOMAINS = ['application', 'app', 'files', 'items', 'board', 'holds', 'tasks', 'confirms', 'homepageRepo', 'settings', 'git', 'project', 'dispatch', 'release', 'marketing', 'build', 'commands', 'discussion', 'reqDiscussion'];
 
 // ESM → 沙箱 IIFE：剥掉 import 声明与 export 关键字，包进立即执行函数——各域模块的顶层
 // 助手（call/post 等）留在 IIFE 作用域内互不冲突，导出名经 return 收敛为域对象。

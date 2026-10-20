@@ -331,7 +331,7 @@ function element() {
     addEventListener(event, fn) { this.listeners[event] = fn; },
     querySelector(selector) { if (!nodes.has(selector)) nodes.set(selector, element()); return nodes.get(selector); },
     querySelectorAll(selector) { return Array.from(nodes.values()).filter((el) => el.__match && el.__match(selector)); },
-    appendChild() {}, prepend() {}, replaceChildren() {}, setAttribute() {}, removeAttribute() {},
+    appendChild() {}, prepend() {}, replaceChildren() {}, replaceWith() {}, setAttribute() {}, removeAttribute() {},
     fire(event) { const e = { target: this, currentTarget: this, stopped: false, stopPropagation() { this.stopped = true; } }; return { e, result: this.listeners[event]?.(e) }; },
   };
 }

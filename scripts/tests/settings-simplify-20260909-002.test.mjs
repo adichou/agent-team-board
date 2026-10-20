@@ -38,6 +38,7 @@ function element() {
     appendChild(child) { this.children.push(child); },
     prepend(child) { this.children.unshift(child); },
     replaceChildren(...children) { this.children = children; },
+    replaceWith() {},
     setAttribute() {}, removeAttribute() {},
     fire(event) { const e = { target: this, currentTarget: this, stopped: false, stopPropagation() { this.stopped = true; } }; return { e, result: this.listeners[event]?.(e) }; },
   };

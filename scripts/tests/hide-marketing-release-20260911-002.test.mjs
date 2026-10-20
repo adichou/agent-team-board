@@ -105,6 +105,7 @@ function element() {
     querySelectorAll() { return []; },
     appendChild(c) { this.children.push(c); },
     replaceChildren(...c) { this.children = c; },
+    replaceWith() {},
     setAttribute() {}, removeAttribute() {},
     closest() { return null; },
   };

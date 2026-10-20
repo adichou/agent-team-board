@@ -54,6 +54,9 @@ import * as confirmStates from './lib/confirm-states.mjs';
 import * as taskSettings from './lib/task-settings.mjs';
 // REQ-20260920-004 命令模块：命令注册表（白名单唯一事实源，测试校验与 atb.mjs 命令面同步）
 import * as cliRegistry from './lib/cli-registry.mjs';
+// REQ-20261007-001 开发测试规范 API：独立模块路由（createServer 回调在跨站防护后优先分派；
+// 静态导入保证 VM 内装配与宿主一致，handleApi 单体函数不改动——覆盖率口径见条目 design.md）
+import { handleTestingApiRoutes } from './lib/testing-routes.mjs';
 import * as dispatch from './lib/dispatch.mjs';
 import { createScheduler, createHub, detectCli, probeCliVersion, resolveModelForItem } from './lib/scheduler.mjs';
 import { startCodexExec, classifyFailure } from './lib/codex-adapter.mjs';
@@ -4663,6 +4666,8 @@ const server = http.createServer((req, res) => {
         if (guardReason) {
           return sendJson(res, 403, { error: `已拒绝：${guardReason}。本地看板 API 仅接受同源页面或本机命令行调用。` });
         }
+        // REQ-20261007-001：开发测试规范路由优先分派（未匹配返回 false 放行既有 handleApi）
+        if (await handleTestingApiRoutes(req, res, u, pathname)) return;
         return await handleApi(req, res, u, pathname);
       }
       if (req.method !== 'GET') {

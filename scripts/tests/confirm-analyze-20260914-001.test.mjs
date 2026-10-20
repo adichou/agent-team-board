@@ -323,7 +323,9 @@ t('C21 分析与开发阻塞共享同一清单入口，分别按 blockType 呈�
   assert.ok(app.includes('待确认提交') && app.includes('待确认分析'), '看板行应区分两种挂起徽标');
   const html = fs.readFileSync(path.join(pluginRoot, 'scripts', 'web', 'index.html'), 'utf8');
   assert.ok(html.includes('id="confirmPanel"'), 'index.html 应有挂起确认面板骨架');
-  const guardSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'state-guard.mjs'), 'utf8');
+  // REQ-20261014-001：拦截面规则在 cli/actions/guard-core.mjs，断言取薄壳 + 内核拼接。
+  const guardSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'state-guard.mjs'), 'utf8')
+    + fs.readFileSync(path.join(pluginRoot, 'scripts', 'cli', 'actions', 'guard-core.mjs'), 'utf8');
   assert.ok(guardSrc.includes('/api\\/confirms'), '人工确认写接口应纳入 Agent 拦截面');
 });
 

@@ -456,3 +456,16 @@ export function createApplicationActions(ports) {
     saveFileSnapshot
   };
 }
+
+// REQ-20261007-001（AM-08）：测试证据域装配适配器——延迟实例化 testing 域，供装配层
+//（View / 应用装配）组合到详情与页签接线；迟到结果按「项目 | 条目」键隔离（testing 域合同）。
+// 独立导出而非改 createApplicationActions：工厂内全部委托函数属既有覆盖口径，不宜整体重测。
+export function createTestingDomain({ state }) {
+  let instance = null;
+  return {
+    get actions() {
+      if (!instance) instance = window.ATBActions.testing.createTestingActions({ state });
+      return instance;
+    },
+  };
+}

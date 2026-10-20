@@ -4053,27 +4053,50 @@ window.addEventListener('atb:publish-settings', (event) => {
   applicationActions().settings.receivePublishSettings(event.detail);
 });
 function homepageSettingsHtml() {
-  const { h, loading, disabled, returnAvailable } = applicationActions().settings.homepagePresentation();
-  return `<section class="cx-config homepage"><h4>官网仓库</h4>
-    <p>所有项目全局共享。修改会影响所有项目后续预检，旧预检失效；历史运行目录快照保持原值。</p>
-    ${loading ? '<p role="status">正在读取官网配置…</p>' : ''}
-    <label class="field">官网仓库根目录<input id="homepageRoot" value="${esc(h.value)}" placeholder="完整绝对路径"${disabled ? ' disabled' : ''}></label>
-    <label class="field">官网产品 id 映射（当前项目）<input id="homepageProductId" value="${esc(h.productId)}" placeholder="留空＝默认取项目目录名"${disabled ? ' disabled' : ''}></label>
-    <p>站点为 Vite + Vue：产品需注册于官网仓库 src/data/apps.js，内容位于 content/&lt;产品id&gt;/ 中英成对；仓库须可访问并具有 main 分支。</p>
-    <button type="button" class="btn primary" id="homepageSave"${disabled ? ' disabled' : ''}>${h.busy ? '保存中…' : '保存'}</button>
-    ${h.error ? '<button type="button" class="btn" id="homepageRetry">重新读取</button>' : ''}
+  const { name, description, architectureDescription, rootDirectory, projectId, project, valuesVersion, loading, disabled, saveLabel, retryHidden, returnAvailable, message } = applicationActions().settings.homepagePresentation();
+  return `<section class="cx-config homepage" data-project="${esc(project)}" data-values-version="${valuesVersion}"><h4>${esc(name)}</h4>
+    <p>${esc(description)}</p>
+    <p role="status" id="homepageLoading"${loading ? '' : ' hidden'}>正在读取官网配置…</p>
+    <label class="field">官网仓库根目录<input id="homepageRoot" value="${esc(rootDirectory)}" placeholder="完整绝对路径"${disabled ? ' disabled' : ''}></label>
+    <label class="field">官网产品 id 映射（当前项目）<input id="homepageProductId" value="${esc(projectId)}" placeholder="留空＝默认取项目目录名"${disabled ? ' disabled' : ''}></label>
+    <p>${esc(architectureDescription)}</p>
+    <button type="button" class="btn primary" id="homepageSave"${disabled ? ' disabled' : ''}>${saveLabel}</button>
+    <button type="button" class="btn" id="homepageRetry"${retryHidden ? ' hidden' : ''}>重新读取</button>
     ${returnAvailable ? '<button type="button" class="btn" id="homepageReturn">返回发布</button>' : ''}
-    <p role="status">${esc(h.error || h.message)}</p></section>`;
+    <p role="status" id="homepageStatus">${esc(message)}</p></section>`;
 }
 function bindHomepageSettings(view) {
-  const h = homepageSettings;
-  view.querySelector('#homepageRoot')?.addEventListener('input', (e) => { applicationActions().settings.updateHomepageDraft({ value: e.target.value }); });
-  view.querySelector('#homepageProductId')?.addEventListener('input', (e) => { applicationActions().settings.updateHomepageDraft({ productId: e.target.value }); });
-  view.querySelector('#homepageRetry')?.addEventListener('click', () => applicationActions().app.retryConfiguration('homepage', () => paintSettingsView(view)));
-  view.querySelector('#homepageSave')?.addEventListener('click', () => applicationActions().settings.saveHomepageSettings({
-    value: view.querySelector('#homepageRoot').value, productId: view.querySelector('#homepageProductId').value,
-  }));
+  const section = view.querySelector('.homepage');
+  if (!section || section.dataset.bound) return;
+  section.dataset.bound = 'true';
+  view.querySelector('#homepageRetry').addEventListener('click', () => applicationActions().app.retryConfiguration('homepage', () => paintSettingsView(view)));
+  view.querySelector('#homepageSave').addEventListener('click', async () => {
+    const pending = applicationActions().settings.saveHomepageSettings({
+      rootDirectory: view.querySelector('#homepageRoot').value,
+      projectId: view.querySelector('#homepageProductId').value,
+    });
+    renderHomepageSettingsStatus(view);
+    await pending;
+    renderHomepageSettingsStatus(view);
+  });
   view.querySelector('#homepageReturn')?.addEventListener('click', () => applicationActions().settings.returnToRelease());
+}
+function renderHomepageSettingsStatus(view) {
+  const data = applicationActions().settings.homepagePresentation();
+  const section = view.querySelector('.homepage');
+  if (section.dataset.project !== data.project) return;
+  if (section.dataset.valuesVersion !== String(data.valuesVersion)) {
+    view.querySelector('#homepageRoot').value = data.rootDirectory;
+    view.querySelector('#homepageProductId').value = data.projectId;
+    section.dataset.valuesVersion = String(data.valuesVersion);
+  }
+  view.querySelector('#homepageSave').disabled = data.disabled;
+  view.querySelector('#homepageSave').textContent = data.saveLabel;
+  view.querySelector('#homepageRoot').disabled = data.disabled;
+  view.querySelector('#homepageProductId').disabled = data.disabled;
+  view.querySelector('#homepageRetry').hidden = data.retryHidden;
+  view.querySelector('#homepageLoading').hidden = data.loadingHidden;
+  view.querySelector('#homepageStatus').textContent = data.message;
 }
 
 function dispatchSettingsAreaHtml() {
@@ -4086,6 +4109,8 @@ function dispatchSettingsAreaHtml() {
 }
 
 function paintSettingsView(view) {
+  // 保留输入框自身的内容；其他分区重绘时不建立或同步输入草稿。
+  const homepage = view.querySelector('.homepage');
   view.innerHTML = `
     <div class="drawer-body settings-body">
       ${dispatchSettingsAreaHtml()}
@@ -4095,6 +4120,10 @@ function paintSettingsView(view) {
       ${gitWorkflowAreaHtml()}
       ${layoutMigrationAreaHtml()}
     </div>`;
+  const nextHomepage = view.querySelector('.homepage');
+  if (homepage && homepage.dataset.project === nextHomepage.dataset.project
+      && homepage.dataset.valuesVersion === nextHomepage.dataset.valuesVersion) nextHomepage.replaceWith(homepage);
+  renderHomepageSettingsStatus(view);
   bindSettingsView(view);
   bindHomepageSettings(view);
   bindReleaseTargetSettings(view);

@@ -5,7 +5,7 @@ import 'litenvi-node/network-guard.cjs';
 import { fileURLToPath } from 'node:url';
 import { buildMockEnvironment } from 'litenvi-node/environment.mjs';
 const serverFile = fileURLToPath(new URL('../../server.mjs', import.meta.url));
-const domains = ['http', 'app', 'application', 'files', 'board', 'project', 'items', 'holds', 'confirms', 'tasks', 'git', 'settings', 'dispatch', 'build', 'marketing', 'release', 'commands', 'discussion', 'reqDiscussion'];
+const domains = ['http', 'app', 'application', 'files', 'board', 'project', 'items', 'holds', 'confirms', 'tasks', 'git', 'settings', 'dispatch', 'build', 'marketing', 'release', 'commands', 'discussion', 'reqDiscussion', 'testing'];
 export const plain = value => JSON.parse(JSON.stringify(value));
 export function deferred() {
     let resolve, reject;

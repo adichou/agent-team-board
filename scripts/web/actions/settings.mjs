@@ -1,8 +1,9 @@
 // 设置域 action：任务设置、派发设置、CLI 命令清单与布局状态探测。
 // 两层形态：数据薄壳（fetch* / save* / fetchLayoutState）透传原始响应；
 // 业务 action（View–Action 契约，行为覆盖见 web-actions/settings-flow.mjs）承接批量任务
-// 设置加载 / 保存收敛与布局检测收敛。设置视图 DOM、toast 与官网 / 上架目标（发布域配置）归 View / 后续迁移。
+// 设置加载 / 保存收敛与布局检测收敛。官网配置委托独立 Controller，设置视图 DOM 与 toast 归 View。
 import { fetchApi, fetchApiResponse } from './http.mjs';
+import { createHomepageRepoController } from './homepageRepo.mjs';
 
 const call = (components, pathname, opts = {}) =>
   fetchApiResponse(pathname, opts, components.state.project);
@@ -65,19 +66,44 @@ export async function refreshLayoutStateData(components, projectRoot) {
 
 // View 只提供输入、确认和展示能力；业务分支与请求收敛由 action 管理。
 export function createSettingsInteractionActions(components) {
-  const { state, paintSettingsView, refreshGitState, refreshLayoutState, ensureTaskSettings, switchProject, setView, openBuildRelease, homepageSettings, releaseTargetSettings } = components;
+  const { state, paintSettingsView, refreshGitState, refreshLayoutState, ensureTaskSettings, switchProject, setView, openBuildRelease, homepageSettings, releaseTargetSettings, branchCoverageSettings, developmentTestingSettings } = components;
+  const homepageRepo = createHomepageRepoController(state, homepageSettings);
   // 状态默认值由 action 补齐，保留已有草稿和请求代号。
   const defaults = {
-    homepage: { value: '', productId: '', loaded: false, busy: false, error: null, message: '', source: null, seq: 0 },
-    release: { value: 'none', loaded: false, busy: false, error: null, message: '', ascConfigured: true, seq: 0 }
+    release: { value: 'none', loaded: false, busy: false, error: null, message: '', ascConfigured: true, seq: 0 },
+    // REQ-20261007-001：项目分支覆盖率开关与开发测试规范（皮下 TDD / MEIT）两组独立模型
+    branchCoverage: { enabled: false, loaded: false, busy: false, error: null, message: '', policyDoc: null, seq: 0 },
+    developmentTesting: { subcutaneousTdd: false, meit: false, stack: 'node-js', library: { name: 'litenvi-node', source: 'local', location: '', revision: '' }, confirmed: false, validation: null, loaded: false, busy: false, error: null, message: '', policyDoc: null, seq: 0 },
   };
-  for (const [key, model] of [['homepage', homepageSettings], ['release', releaseTargetSettings]]) {
+  for (const [key, model] of [['release', releaseTargetSettings], ['branchCoverage', branchCoverageSettings], ['developmentTesting', developmentTestingSettings]]) {
     if (!model) continue;
-    for (const [name, value] of Object.entries(defaults[key])) if (!Object.hasOwn(model, name)) model[name] = value;
+    for (const [name, value] of Object.entries(defaults[key])) if (!Object.hasOwn(model, name)) model[name] = typeof value === 'object' && value !== null ? JSON.parse(JSON.stringify(value)) : value;
   }
+  // REQ-20261007-001：新模型缺省容错——View 未注入模型时使用局部缺省对象（不向 View 回写）
+  const bc = branchCoverageSettings || JSON.parse(JSON.stringify(defaults.branchCoverage));
+  const dt = developmentTestingSettings || JSON.parse(JSON.stringify(defaults.developmentTesting));
   function homepagePresentation() {
-    const h = homepageSettings;
-    return { h, loading: !h.loaded && !h.error, disabled: !h.loaded || h.busy, returnAvailable: !!h.source };
+    return homepageRepo.getStatus();
+  }
+
+  // REQ-20261007-001（AM-03）：覆盖率开关展示模型——启用、忙态、读取/保存状态由 action 持有。
+  function branchCoveragePolicyPresentation() {
+    const b = bc;
+    return { b, loading: !b.loaded && !b.error, disabled: !b.loaded || b.busy };
+  }
+
+  // REQ-20261007-001（AM-10）：开发测试规范展示模型——两个独立开关、库输入资格（关闭时禁用）、
+  // 推荐组合只是建议不代替用户选择；不触碰 DOM。
+  function developmentTestingPresentation() {
+    const d = dt;
+    return {
+      d,
+      loading: !d.loaded && !d.error,
+      disabled: !d.loaded || d.busy,
+      libraryInputsDisabled: !d.meit,
+      recommendedCombo: d.subcutaneousTdd && d.meit,
+      meitUnavailableReason: d.validation && d.validation.ok === false ? d.validation.reason : null,
+    };
   }
   function releaseTargetPresentation() {
     const rt = releaseTargetSettings;
@@ -87,14 +113,8 @@ export function createSettingsInteractionActions(components) {
     homepageSettings.source = source;
     setView('settings');
   }
-  async function loadHomepageSettings() {
-    const h = homepageSettings, seq = ++h.seq;
-    h.error = null;
-    try {
-      const r = await window.ATBActions.release.fetchPublishConfig({ state });
-      if (seq !== h.seq) return;
-      h.value = r.config.homepageRepoRoot; h.productId = r.projectProductId || ''; h.loaded = true;
-    } catch (e) { if (seq === h.seq) h.error = `官网配置读取失败：${e.message}`; }
+  function loadHomepageSettings() {
+    return homepageRepo.load();
   }
 
   async function loadReleaseTargetSettings() {
@@ -103,7 +123,7 @@ export function createSettingsInteractionActions(components) {
     try {
       const r = await window.ATBActions.release.fetchPublishConfig({ state });
       if (seq !== rt.seq) return;
-      rt.value = r.projectReleaseTarget || 'none';
+      rt.value = r.projectReleaseTarget;
       rt.ascConfigured = !!r.ascConfigured;
       rt.loaded = true;
     } catch (e) { if (seq === rt.seq) rt.error = `上架目标读取失败：${e.message}`; }
@@ -118,38 +138,132 @@ export function createSettingsInteractionActions(components) {
     }
   }
 
-  function updateHomepageDraft(input) { if (homepageSettings.busy) return; Object.assign(homepageSettings, input); homepageSettings.message = '有未保存的更改'; }
-  function updateReleaseTarget(value) { if (releaseTargetSettings.busy) return; releaseTargetSettings.value = value; releaseTargetSettings.message = '有未保存的更改'; }
-  async function saveHomepageSettings(input) {
-    const h = homepageSettings;
-    if (h.busy) return;
-    if (input) updateHomepageDraft(input);
-    const project = state.project, seq = ++h.seq;
-    const token = {}; h.saveToken = token;
-    const mine = () => state.project === project && h.seq === seq;
-    h.busy = true; h.error = null; paintSettingsView();
+  // REQ-20261007-001（AM-02）：读取当前项目的覆盖率开关（GET 任务设置已含 quality 组）。
+  async function loadBranchCoveragePolicy() {
+    const b = bc, seq = ++b.seq;
+    b.error = null;
     try {
-      const r = await window.ATBActions.release.savePublishConfig({ state: { project } }, { homepageRepoRoot: h.value, productId: h.productId });
+      const r = await fetchApi('/api/tasks/settings', {}, state.project);
+      if (seq !== b.seq) return;
+      // 服务端 loadTaskSettings 恒返回归一后的 quality 组（REQ-20261007-001 数据层合同）
+      b.enabled = r.settings.quality.enforceChangedBranch100 === true;
+      b.loaded = true;
+    } catch (e) { if (seq === b.seq) b.error = `读取失败：${e.message}`; }
+  }
+
+  // REQ-20261007-001（AM-02）：保存覆盖率开关；失败保输入、单飞、跨项目迟到隔离。
+  async function saveBranchCoveragePolicy(enabled) {
+    const b = bc;
+    if (b.busy) return;
+    if (enabled != null) b.enabled = enabled === true;
+    const project = state.project, seq = ++b.seq;
+    const mine = () => state.project === project && b.seq === seq;
+    b.busy = true; b.error = null; paintSettingsView();
+    try {
+      const r = await fetchApi('/api/tasks/quality', { method: 'POST', body: { quality: { enforceChangedBranch100: b.enabled } } }, project);
       if (!mine()) return;
-      h.value = r.config.homepageRepoRoot; h.productId = r.projectProductId || ''; h.message = '已保存。旧预检已失效，请返回发布重新预检。';
-    } catch (e) { if (mine()) h.error = `保存失败：${e.message}`; }
-    finally { if (h.saveToken === token) { h.busy = false; h.saveToken = null; paintSettingsView(); } }
+      b.enabled = r.settings.quality.enforceChangedBranch100 === true;
+      b.policyDoc = r.policyDoc;
+      b.message = policyDocMessage(r.policyDoc, '已保存');
+    } catch (e) { if (mine()) b.error = `保存失败：${e.message}`; }
+    finally { b.busy = false; paintSettingsView(); }
+  }
+
+  // REQ-20261007-001（AM-09）：读取当前项目开发测试规范（GET 任务设置已含 developmentTesting 组）。
+  async function loadDevelopmentTestingPolicy() {
+    const d = dt, seq = ++d.seq;
+    d.error = null;
+    try {
+      const r = await fetchApi('/api/tasks/settings', {}, state.project);
+      if (seq !== d.seq) return;
+      adoptDevelopmentTesting(d, r.settings && r.settings.developmentTesting);
+      d.loaded = true;
+    } catch (e) { if (seq === d.seq) d.error = `读取失败：${e.message}`; }
+  }
+
+  // 采信服务端归一结果（saveTaskSettings / loadTaskSettings 恒返回完整归一形态）
+  function adoptDevelopmentTesting(d, dt) {
+    d.subcutaneousTdd = dt.subcutaneousTdd.enabled === true;
+    d.meit = dt.meit.enabled === true;
+    d.stack = dt.meit.stack;
+    d.library = { ...dt.meit.library };
+  }
+
+  // REQ-20261007-001（AM-09）：更新草稿（两个开关与库选择）；保存中不改稿。
+  function updateDevelopmentTestingDraft(input) {
+    const d = dt;
+    if (d.busy || !input || typeof input !== 'object') return;
+    if (input.subcutaneousTdd != null) d.subcutaneousTdd = input.subcutaneousTdd === true;
+    if (input.meit != null) d.meit = input.meit === true;
+    if (input.confirmed != null) d.confirmed = input.confirmed === true;
+    if (input.library && typeof input.library === 'object') d.library = { ...d.library, ...input.library };
+    d.message = '有未保存的更改';
+  }
+
+  // REQ-20261007-001（AM-11）：库选择核验（服务端只读核验，不在前端执行 Git/安装/文件写入）。
+  async function validateMockEnvironmentSelection() {
+    const d = dt, seq = ++d.seq;
+    try {
+      const r = await fetchApi('/api/development-testing/validate', { method: 'POST', body: { selection: { stack: d.stack, library: d.library, confirmed: d.confirmed } } }, state.project);
+      if (seq !== d.seq) return null;
+      d.validation = r;
+      d.message = r.ok ? `校验通过（版本 ${r.library.revision}）` : `校验未通过：${r.reason}`;
+      return r;
+    } catch (e) {
+      if (seq === d.seq) { d.validation = { ok: false, reason: e.message }; d.message = `校验请求失败：${e.message}`; }
+      return null;
+    }
+  }
+
+  // REQ-20261007-001（AM-09）：保存开发测试规范；服务端开启 MEIT 前再核验；失败保稿、单飞、迟到隔离。
+  async function saveDevelopmentTestingPolicy() {
+    const d = dt;
+    if (d.busy) return;
+    const project = state.project, seq = ++d.seq;
+    const mine = () => state.project === project && d.seq === seq;
+    d.busy = true; d.error = null; paintSettingsView();
+    try {
+      const r = await fetchApi('/api/tasks/quality', { method: 'POST', body: { developmentTesting: developmentTestingPatchOf(d) } }, project);
+      if (!mine()) return;
+      adoptDevelopmentTesting(d, r.settings.developmentTesting);
+      d.policyDoc = r.policyDoc;
+      d.message = policyDocMessage(r.policyDoc, '已保存');
+    } catch (e) { if (mine()) d.error = `保存失败：${e.message}`; }
+    finally { d.busy = false; paintSettingsView(); }
+  }
+
+  function developmentTestingPatchOf(d) {
+    return {
+      subcutaneousTdd: { enabled: d.subcutaneousTdd === true },
+      meit: { enabled: d.meit === true, stack: d.stack, library: { ...d.library } },
+    };
+  }
+
+  // 规范文档同步状态文案（DOC-01～03）：冲突/失败不得显示为全部成功。
+  function policyDocMessage(policyDoc, okText) {
+    if (policyDoc.status === 'synced') return `${okText}；项目规范已同步`;
+    if (policyDoc.status === 'conflict') return `${okText}；项目规范同步冲突（人工处理后再试）`;
+    return `${okText}；项目规范同步失败`;
+  }
+
+  function updateReleaseTarget(value) { if (releaseTargetSettings.busy) return; releaseTargetSettings.value = value; releaseTargetSettings.message = '有未保存的更改'; }
+  function saveHomepageSettings(input) {
+    return homepageRepo.save(input);
   }
   async function saveReleaseTargetSettings(value) {
     const rt = releaseTargetSettings;
     if (rt.busy) return;
     if (value != null) updateReleaseTarget(value);
     const project = state.project, seq = ++rt.seq;
-    const token = {}; rt.saveToken = token;
     const mine = () => state.project === project && rt.seq === seq;
     rt.busy = true; rt.error = null; paintSettingsView();
     try {
       const r = await window.ATBActions.release.savePublishConfig({ state: { project } }, { releaseTarget: rt.value });
       if (!mine()) return;
-      rt.value = r.projectReleaseTarget || 'none'; rt.ascConfigured = !!r.ascConfigured;
+      rt.value = r.projectReleaseTarget; rt.ascConfigured = !!r.ascConfigured;
       rt.message = '已保存。版本计划页签与发布检查按新目标即时生效。';
     } catch (e) { if (mine()) rt.error = `保存失败：${e.message}`; }
-    finally { if (rt.saveToken === token) { rt.busy = false; rt.saveToken = null; paintSettingsView(); } }
+    finally { rt.busy = false; paintSettingsView(); }
   }
   async function returnToRelease() {
     const source = homepageSettings.source;
@@ -169,14 +283,23 @@ export function createSettingsInteractionActions(components) {
     const releaseTargetLoad = loadReleaseTargetSettings(); // REQ-20260929-004：上架目标分区并行加载
     const gitLoad = refreshGitState(); // REQ-20260911-009：Git 状态与任务设置并行加载
     const layoutLoad = refreshLayoutState(); // REQ-20260916-007：布局检测并行加载
+    const branchCoverageLoad = loadBranchCoveragePolicy(); // REQ-20261007-001：覆盖率开关并行加载
+    const developmentTestingLoad = loadDevelopmentTestingPolicy(); // REQ-20261007-001：开发测试规范并行加载
     await loadDispatchSettings(); // BUG-20260920-001：失败局部记录，不再中断整页渲染
     await ensureTaskSettings(true); // REQ-20260908-020：批量任务分区随设置视图实时读取（失败记录于 state.tasks.error）
     await gitLoad;
     await homepageLoad;
     await releaseTargetLoad;
     await layoutLoad;
+    await branchCoverageLoad;
+    await developmentTestingLoad;
     paintSettingsView(); // 阶段二：就绪渲染——各分区加载失败各自就近显示原因与重试，互不吞并
   }
 
-  return { homepagePresentation, releaseTargetPresentation, receivePublishSettings, updateHomepageDraft, updateReleaseTarget, saveHomepageSettings, saveReleaseTargetSettings, returnToRelease, renderSettingsView, loadHomepageSettings, loadReleaseTargetSettings, loadDispatchSettings };
+  return {
+    homepagePresentation, releaseTargetPresentation, receivePublishSettings, updateReleaseTarget, saveHomepageSettings, saveReleaseTargetSettings, returnToRelease, renderSettingsView, loadHomepageSettings, loadReleaseTargetSettings, loadDispatchSettings,
+    // REQ-20261007-001：项目覆盖率开关与开发测试规范（AM-01～03 / AM-09～11）
+    branchCoveragePolicyPresentation, loadBranchCoveragePolicy, saveBranchCoveragePolicy,
+    developmentTestingPresentation, loadDevelopmentTestingPolicy, updateDevelopmentTestingDraft, saveDevelopmentTestingPolicy, validateMockEnvironmentSelection,
+  };
 }

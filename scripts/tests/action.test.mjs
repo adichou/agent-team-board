@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const networkGuard = require.resolve('litenvi-node/network-guard.cjs');
 require(networkGuard);
-const dirs = ['web-actions'];
+const dirs = ['web-actions', 'cli-actions'];
 const migrationLedger = JSON.parse(readFileSync(new URL('./lib/action-migration-ledger.json', import.meta.url), 'utf8'));
 const caseFiles = dirs.flatMap((dir) => {
   const dirUrl = new URL(`./${dir}/`, import.meta.url);

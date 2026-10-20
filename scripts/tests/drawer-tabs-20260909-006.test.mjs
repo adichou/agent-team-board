@@ -55,7 +55,10 @@ t('T1 头部下方固定页签栏：页签顺序 基本信息→说明→设计�
   assert.ok(docTabs, '应存在固定文档页签常量（items action）');
   assert.match(docTabs[0], /'README\.md'/);
   assert.match(docTabs[0], /'design\.md'/);
-  assert.match(docTabs[0], /'test-cases\.md'/);
+  // REQ-20261007-001：test-cases.md 文档页签升级为结构化「测试用例」页签，并新增「测试覆盖率」页签
+  assert.match(docTabs[0], /'cases'/);
+  assert.match(docTabs[0], /'coverage'/);
+  assert.doesNotMatch(docTabs[0], /test-cases\.md/);
   const docTabsFn = fnSrcItems('drawerDocTabs');
   assert.match(docTabsFn, /test-report\.md/, 'test-report.md 应为条件追加的附加页签');
   assert.match(docTabsFn, /includes\('test-report\.md'\)/, '仅文件存在时出现测试报告页签');

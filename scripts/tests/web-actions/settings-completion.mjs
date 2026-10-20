@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { actionFixture, reply, deferred } from '../lib/action-fixture.mjs';
 import { runCases } from './utils.mjs';
 async function fixture(options = {}) {
-    const homepageSettings = { seq: 0, value: ' /site ', productId: 'product', busy: false, loaded: false }, releaseTargetSettings = { seq: 0, value: 'app-store', busy: false, loaded: false };
+    const homepageSettings = { seq: 0, value: ' /site ', productId: 'product', busy: false, loaded: true }, releaseTargetSettings = { seq: 0, value: 'app-store', busy: false, loaded: false };
     const f = await actionFixture({ domain: 'settings', factory: 'createSettingsInteractionActions', state: { project: '/p', codex: {}, tasks: {}, git: {}, layout: {} },
         components: { homepageSettings, releaseTargetSettings, paintSettingsView: () => { }, ...options.components }, seed(fs) { fs.mkdirSync('/site/.git/refs/heads', { recursive: true }); fs.writeFileSync('/site/.git/refs/heads/main', 'a'.replace('a', 'a'.repeat(40))); }, routes: options.routes || {} });
     return Object.assign(f, { homepageSettings, releaseTargetSettings });
@@ -18,9 +18,9 @@ async function fixture(options = {}) {
  */
 async function homepageSaveFailureKeepsInputAndRetryConverges() {
   const f=await fixture({routes:{'POST /api/build-publish/config':reply({error:'目录不可用'},400)}});try{
-    await f.action.saveHomepageSettings();assert.equal(f.homepageSettings.value,' /site ');assert.equal(f.homepageSettings.busy,false);assert.match(f.homepageSettings.error,/目录不可用/);
+    await f.action.saveHomepageSettings({ rootDirectory: f.homepageSettings.value, projectId: f.homepageSettings.productId });assert.equal(f.homepageSettings.value,' /site ');assert.equal(f.homepageSettings.busy,false);assert.match(f.homepageSettings.error,/目录不可用/);
     delete f.routes['POST /api/build-publish/config'];
-    await f.action.saveHomepageSettings();assert.equal(f.homepageSettings.value,'/site');assert.equal(f.homepageSettings.error,null);assert.deepEqual(f.requests[0].body,{homepageRepoRoot:' /site ',productId:'product'});
+    await f.action.saveHomepageSettings({ rootDirectory: f.homepageSettings.value, projectId: f.homepageSettings.productId });assert.equal(f.homepageSettings.value,'/site');assert.equal(f.homepageSettings.error,null);assert.deepEqual(f.requests[0].body,{homepageRepoRoot:' /site ',productId:'product'});
   }finally{await f.dispose();}
 }
 /**
@@ -57,13 +57,13 @@ async function targetSaveSingleFlightAndReleaseContextPreserved() {
 async function saveAfterProjectSwitchReleasesItsBusyWithoutReplacingNewDraft() {
   const gate=deferred(), f=await fixture({routes:{'POST /api/build-publish/config': { phase:'response', wait:gate.promise }}});
   try {
-    const pending=f.action.saveHomepageSettings();
+    const pending=f.action.saveHomepageSettings({ rootDirectory: f.homepageSettings.value, projectId: f.homepageSettings.productId });
     f.state.project='/q';f.homepageSettings.seq++;f.homepageSettings.value='/q-site';
     gate.resolve();await pending;
     assert.equal(f.homepageSettings.value,'/q-site');
     assert.equal(f.homepageSettings.busy,false,'迟到结果被丢弃后仍应释放该操作的忙态');
     delete f.routes['POST /api/build-publish/config'];
-    await f.action.saveHomepageSettings();assert.equal(f.requests.length,2);assert.equal(f.requests[1].query.project,'/q');
+    await f.action.saveHomepageSettings({ rootDirectory: f.homepageSettings.value, projectId: f.homepageSettings.productId });assert.equal(f.requests.length,2);assert.equal(f.requests[1].query.project,'/q');
   } finally {gate.resolve();await f.dispose();}
 }
 

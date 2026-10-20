@@ -105,14 +105,14 @@ function runDrawerDocTabs(docs) {
   return [...sandbox.__out]; // vm 跨 realm 数组转本域数组，deepStrictEqual 原型才可比
 }
 
-t('B2 drawerDocTabs：licenses.md 存在时插在 design.md 之后、test-cases.md 之前；不存在时无该页签', () => {
+t('B2 drawerDocTabs：licenses.md 存在时插在 design.md 之后、结构化测试页签之前；不存在时无该页签（REQ-20261007-001：test-cases.md 页签升级为 cases/coverage 结构化页签）', () => {
   const full = runDrawerDocTabs(['README.md', 'design.md', 'licenses.md', 'test-cases.md', 'test-report.md']);
-  assert.deepEqual(full, ['README.md', 'design.md', 'licenses.md', 'test-cases.md', 'test-report.md'],
+  assert.deepEqual(full, ['README.md', 'design.md', 'licenses.md', 'cases', 'coverage', 'test-report.md'],
     '页签顺序应为 说明 → 设计 → 开源许可 → 测试用例 → 测试报告');
   const onlyLic = runDrawerDocTabs(['README.md', 'design.md', 'licenses.md', 'test-cases.md']);
-  assert.deepEqual(onlyLic, ['README.md', 'design.md', 'licenses.md', 'test-cases.md'], '无测试报告时不应追加该页签');
+  assert.deepEqual(onlyLic, ['README.md', 'design.md', 'licenses.md', 'cases', 'coverage'], '无测试报告时不应追加该页签');
   const none = runDrawerDocTabs(['README.md', 'design.md', 'test-cases.md']);
-  assert.deepEqual(none, ['README.md', 'design.md', 'test-cases.md'], 'licenses.md 不存在时页签列表不应包含它');
+  assert.deepEqual(none, ['README.md', 'design.md', 'cases', 'coverage'], 'licenses.md 不存在时页签列表不应包含它');
   const fixed = ITEMS_ACTIONS.match(/const DRAWER_FIXED_DOC_TABS = \[[^\]]*\]/)[0];
   assert.ok(!fixed.includes('licenses.md'), 'licenses.md 不得进固定页签常量（条件插入）');
 });

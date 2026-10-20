@@ -34,6 +34,7 @@ function element() {
     appendChild(child) { this.children.push(child); },
     prepend(child) { this.children.unshift(child); },
     replaceChildren(...children) { this.children = children; },
+    replaceWith() {},
     setAttribute() {}, removeAttribute() {},
     fire(event) { const e = { target: this, currentTarget: this, stopped: false, stopPropagation() { this.stopped = true; } }; return { e, result: this.listeners[event]?.(e) }; },
   };
@@ -84,7 +85,7 @@ t('T1 动态渲染：设置视图无「项目设置」标题头，其余内容�
   assert.doesNotMatch(html, /<h2>项目设置<\/h2>/, '设置视图不应再渲染「项目设置」大标题');
   assert.doesNotMatch(html, /class="batch-title"/, '设置视图不应再渲染 batch-title 标题头');
   assert.doesNotMatch(html, /<header class="batch-head">/, '设置视图不应再渲染 batch-head 标题头');
-  assert.ok(!html.includes('/project/a'), '标题旁的项目路径文本应随标题头一并移除');
+  assert.ok(!html.replace(/<[^>]*>/g, '').includes('/project/a'), '标题旁的项目路径文本应随标题头一并移除（不计 DOM 属性）');
   // 口径更新（BUG-20260909-002）：派发默认值说明、模型与推理强度分区、
   // 运行环境静态检查均已删除；运行参数分区曾保留改用相符分组标题，
   // 后由 BUG-20260909-011 整体删除（标题、五控件与保存按钮）。
