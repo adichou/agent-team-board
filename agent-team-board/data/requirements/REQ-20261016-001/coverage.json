@@ -1,0 +1,66 @@
+{
+  "generatedAt": "2026-10-16T15:42:38.587Z",
+  "tool": "istanbul-lib-instrument",
+  "scopes": [
+    {
+      "file": "/Users/adichou/Documents/src/agent-team-board/scripts/web/actions/homepageRepo.mjs",
+      "scope": "新增文件全部函数",
+      "branches": {
+        "total": 29,
+        "covered": 29
+      },
+      "functions": {
+        "total": 6,
+        "covered": 6
+      },
+      "uncoveredBranches": [],
+      "uncoveredFunctions": []
+    },
+    {
+      "file": "/Users/adichou/Documents/src/agent-team-board/scripts/web/actions/settings.mjs",
+      "scope": "createSettingsInteractionActions 完整函数（含嵌套函数）",
+      "branches": {
+        "total": 107,
+        "covered": 107
+      },
+      "functions": {
+        "total": 26,
+        "covered": 26
+      },
+      "uncoveredBranches": [],
+      "uncoveredFunctions": []
+    },
+    {
+      "file": "/Users/adichou/Documents/src/agent-team-board/scripts/web/app.js",
+      "scope": "修改的四个完整 View 函数（含事件处理）",
+      "branches": {
+        "total": 25,
+        "covered": 25
+      },
+      "functions": {
+        "total": 8,
+        "covered": 8
+      },
+      "uncoveredBranches": [],
+      "uncoveredFunctions": []
+    }
+  ],
+  "pass": true,
+  "sourceVerification": {
+    "method": "临时副本插桩后恢复，与工作区源码逐字节比对一致",
+    "files": [
+      {
+        "file": "/Users/adichou/Documents/src/agent-team-board/scripts/web/actions/homepageRepo.mjs",
+        "sha256": "5b4eeca9659590a90aff2c77aa6b4c8f7f21c0ea8627d3edc78709e2e290b5de"
+      },
+      {
+        "file": "/Users/adichou/Documents/src/agent-team-board/scripts/web/actions/settings.mjs",
+        "sha256": "a23dbae8615444ae9a57630ee71a013119e8ef11b5a161709c6580a40063ee88"
+      },
+      {
+        "file": "/Users/adichou/Documents/src/agent-team-board/scripts/web/app.js",
+        "sha256": "c18ec8812f3863a36868fc04f442b8587f0eebf565d00ff5bc2e114ea0aa69f3"
+      }
+    ]
+  }
+}
