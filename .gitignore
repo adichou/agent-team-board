@@ -5,3 +5,8 @@ dist/
 coverage/
 .env
 agent-team-board/runtime/
+.idea/agent-team-board.iml
+.idea/misc.xml
+.idea/.gitignore
+.idea/modules.xml
+.idea/vcs.xml
