@@ -6,11 +6,11 @@
 
 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
 
-- 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
-- 引入来源：未定位（排查过程：…）
-- （登记时暂空：尚未排查）
+- 引入来源：未定位（排查过程：2026-10-13 全仓 grep `index.lock` 确认 scripts/ 内除 `classifySuspendReason` 归类（scripts/web/actions/confirms.mjs，BUG-20260915-004 引入「瞬时冲突可重试」口径）与对应测试外，无任何残留锁检测 / 清理逻辑；收口自动提交链路（REQ-20260911-009，scripts/lib/git-flow.mjs）自引入即无形态区分与处置，注释明确 git 错误「照常上抛、不吞错」；BUG-20260918-001 只在只读命令注入 `--no-optional-locks` 修掉 serve 轮询持锁一侧，与 2026-10-13 其他用户 Windows 现场（已含该修复仍失败）相互印证。修复阶段需结合 git 历史进一步归因到具体引入单。）
 
 ## 根因分析
+
+已确证（2026-10-13 现场）：index.lock 失败至少存在两种「重试无效」形态与一种瞬时可重试形态——① 权限/身份类（Permission denied：执行沙箱身份对 `.git` 无写权限，ACL 显式拒绝 ACE 优先于允许，重试必然复现失败）；② 残留锁（`File exists` 但持锁进程已死：git 中途被杀遗留锁文件且不自动清理，重试原样复现失败）；③ 真并发（`File exists` 且有活动 git 进程持锁：重试有效，现有口径唯一覆盖的形态）。现有链路 `classifySuspendReason` 用 `/index\.lock/i` 单一匹配，把①②都归入③的「瞬时冲突可重试」，指引失实；补交（supplementCommitForRun）与 `run autocommit` 重试也无形态分支。
 
 ## 方案
 
