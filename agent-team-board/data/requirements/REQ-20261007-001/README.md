@@ -318,3 +318,30 @@ HTML 用隔离 iframe 展示，报告 URL 绑定项目、条目和运行，相�
 
 红绿记录：占位可加载实现先取得 ERR_ASSERTION 断言红灯（registrar-red.log，node 17.8 与 26.3.1 双运行时），实现后双运行时跑绿（registrar-green.log）。两处测试规格修正（非法清单构造、删减用例清单构造）发生在本轮新增、尚未登记冻结的用例草稿内，未改动任何既有用例与断言。testing-registrar.mjs 全文件实测 57 / 57 分支、未覆盖 0（registrar-coverage.json / registrar-coverage-final.json，Node 26.3.1 registerHooks 插桩）。证据归档、完成门禁与正式基线系统落账仍待接入。
 
+
+## 2026-10-13 详情与设置的 View–Action 接线阶段（run-20261013-430）
+
+人工要求本轮在同一认领内完成条目内全部剩余阶段。实际完成七个可测阶段（每阶段先红后绿、变更函数分支覆盖率 100% 实测）；剩余阶段存在需人工决策的结构冲突与未定产品面，已按规范 hold declare 声明问题清单并交 blocked 回执，不代替人工作答。
+
+### 已完成阶段与本单方法计划实际落点
+
+| 阶段 | 实际文件与公开入口 | 用例关联 | 覆盖实测（分支） |
+| --- | --- | --- | --- |
+| 设置后端存储 | scripts/lib/task-settings.mjs（quality.enforceChangedBranch100 + developmentTesting 组；严格布尔、合并保値、MEIT 开启需库地址与版本） | SET-01～02、OPT-01～04 | 206/206（run 目录 task-settings-coverage.json） |
+| MEIT 库校验 | scripts/lib/development-testing.mjs / validateDevelopmentTestingSelection（Node 栈核验、本地库 package.json/入口能力、GitHub URL+人工确认、无适配器拒绝；只读零网络） | MEIT-01～05 | 53/53（development-testing-coverage.json） |
+| 项目规范文档 | scripts/lib/testing-policy.mjs（docs/testing-policy.md 生成 + AGENTS.md 托管区块：哈希防篡改、幂等、关闭同步、冲突不动原文、失败回滚） | DOC-01～03、DOC-05 | 111/111（testing-policy-coverage.json） |
+| 证据读取与展示模型 | scripts/lib/testing-evidence.mjs（用例/红绿/全量计数组合、changed/all 与门禁状态机 off/unmeasured/passed/failed/stale、损坏缺失如实标记） | TAB-02、CASE-01～05、COV 展示 | 178/178（testing-evidence-coverage.json） |
+| 服务端 API | scripts/lib/testing-routes.mjs（POST /api/tasks/quality、POST /api/development-testing/validate、GET /api/testing/evidence、GET /api/testing/report；server.mjs 仅 createServer 回调加两行分派，handleApi 未改） | SET-02/05、OPT-05/06、MEIT-02/03、TAB/CASE/COV 读取 | 61/61 后复核 69/69（testing-routes-coverage.json，含 server.mjs 回调与模块顶层缺省环境弧） |
+| 设置 action（AM-01～03/09～11） | scripts/web/actions/settings.mjs createSettingsInteractionActions（loadBranchCoveragePolicy/saveBranchCoveragePolicy/branchCoveragePolicyPresentation；loadDevelopmentTestingPolicy/updateDevelopmentTestingDraft/saveDevelopmentTestingPolicy/developmentTestingPresentation/validateMockEnvironmentSelection；单飞、保稿、迟到隔离、规范同步状态文案） | SET-02/05、OPT-05～07、MEIT-02/03 | 127/127（settings-coverage.json；既有官网/上架/派发分支随改动纳入口径一并补齐，不可达防御（保存 token 复核、恒真回退）按重构口径移除） |
+| 页签与 testing 域（AM-04～08 action 层） | items.mjs（drawerDocTabs 固定 README/design/cases/coverage + licenses 条件插入 + test-report 末位；test-cases.md 旧页签/深链经 normalizeDrawerTab 归一 cases）；scripts/web/actions/testing.mjs createTestingActions（loadItemTestEvidence/loadItemCoverageEvidence/testCasesPresentation/coveragePresentation/refreshItemEvidence，键控隔离、失败保留旧数据）；application.mjs 新增模块级 createTestingDomain 装配适配器 | TAB-01～03、CASE-01～05 | 24/24（web-actions-coverage.json；items/testing/application 变更与新增函数） |
+
+新端点偏离说明：设计原文拟「保存沿现有任务设置 API」，因现有 POST /api/tasks/settings 位于单体 handleApi（实测全量插桩 730 分支中 129 未覆盖，任何改动即触发整函数 100% 门槛），改用独立路由模块与专用端点 POST /api/tasks/quality；GET /api/tasks/settings 未动（已自然透出新组）。createApplicationActions 未改（工厂内 148 个委托函数纳入重测口径不可行），装配经模块级 createTestingDomain 适配器。
+
+### 剩余阶段（未实施，需人工决策）
+
+1. View DOM 层：app.js 设置分区（开发与测试规范/代码质量）与抽屉结构化页签渲染、iframe 嵌入与 i18n 词条——现有插桩工具无法测量经典脚本（app 级测试经 vm.runInContext 加载），改 app.js 无法出具实测 100% 覆盖证据。
+2. AI 全入口策略版本接入（分析/开发/批量/续跑启动前 readTestingPolicyState 核对版本）与 dispatch/refine 提示词接线。
+3. 正式分析基线落账、红灯门禁执行、证据归档（tests/*.json、coverage/html 进条目目录）与完成门禁贯通（report/receipt 路径）——受控执行器的命令面/触发流程未定约。
+4. MEIT 适配器运行时（新增用例在所选库模拟环境中执行的产品流程）与 DOC-04 版本漂移阻断的入口接线。
+
+本轮无新增依赖（复用既有 istanbul/litenvi-node/Node 内置设施）。全量验证与各阶段红绿日志、覆盖报告位于 agent-team-board/runtime/dispatch/runs/run-20261013-430/。

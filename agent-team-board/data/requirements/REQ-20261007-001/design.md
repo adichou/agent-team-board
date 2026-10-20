@@ -216,3 +216,16 @@ testing-registrar.mjs 补齐 run-428 待接入清单的第一项：用例清单�
 - 兼容性：注册记录直接可被冻结合同 assertFrozenBaseline 复核、其 files 被 frozenWriteReason 保护，系统装配 authorizedCommands/toolFiles 时可原样扩展（追加以展开保留未知字段）。
 
 选型不变：无新增依赖，复用 Node 内置 fs/path/crypto 与既有 istanbul 探针测量。测试采用真实临时目录（模块合同依赖 realpath/canonical 语义，与冻结合同测试同口径），不产生任何网络访问。证据归档与完成门禁为下一阶段。
+
+## 2026-10-13 详情与设置的 View–Action 接线设计（run-20261013-430）
+
+七阶段实施（存储 → 校验 → 规范文档 → 证据读取 → 服务端路由 → 设置 action → 页签与 testing 域），全部先红后绿。关键结构取舍（均为覆盖率门槛与既有单体的冲突解）：
+
+- **服务端路由不经 handleApi**：实测全量插桩下 handleApi 730 分支弧中 129 未覆盖（server-coverage-analysis.json）；按本单「修改函数 100%」门槛不可改动。新路由收在 scripts/lib/testing-routes.mjs，server.mjs 仅 createServer 回调（跨站防护之后、handleApi 之前）加分派两行——该回调全部分支（含静态/405/403/400/500 与模块顶层缺省环境弧）由 testing-routes-req-20261007-001.test.mjs 真实子进程覆盖（69/69）。动态导入方案被否决：litenvi VM（vm.SourceTextModule）不支持动态 import 回调，会破坏全部 in-VM 服务装配。
+- **quality/developmentTesting 保存走 POST /api/tasks/quality**：MEIT 开启前服务端核验（本地库解析版本与真实路径回填，不采信客户端自报 revision），成功后同步规范文档并返回独立状态（synced/conflict/failed），冲突/失败不回滚配置但如实上报；GET /api/tasks/settings 不变（loadTaskSettings 归一后自然含新组）。
+- **testing 域键控隔离**：evidence 按「项目根|条目」键控，seq+key 双重迟到丢弃；读取失败保留上次可读数据并标记（CASE-05）。域经 application.mjs 模块级 createTestingDomain 延迟实例化适配——不改 createApplicationActions（其工厂文本任何改动会把 148 个委托函数整体拖入重测口径，action 级测试不可达）。
+- **页签升级**：DRAWER_FIXED_DOC_TABS = README/design/cases/coverage；licenses 仍插设计后、test-report 末位；旧 test-cases.md 快照/深链经 LEGACY_TAB_ALIASES 归一 cases（drawerTabValid 内归一，View 恢复路径直接受益）。REQ-20260909-006/013/015 三份既有契约测试随升级同步（断言改为新序列，H7 片段抽取补归一助手）。
+- **规范文档防篡改**：AGENTS.md 托管区块带 version 行与 body-sha256 行（哈希口径不含这两行）；人工编辑/缺结束标记判冲突且原文不动；docs/testing-policy.md 非系统同名文件判冲突；第二目标写失败回滚第一目标（新建删除/替换还原）。内容确定性输出（无时间戳）保证幂等。
+- **证据展示状态机**：coveragePresentation 门禁 off（未开启）/unmeasured（缺证据，不显示 0%/100%）/passed（changed.complete===true 实际计数）/failed/stale（runId 不符保留可读摘要）；testCasesPresentation 红绿两阶段 + 未执行如实标记。
+
+未能实施部分的根因：app.js 为经典脚本（app 级测试 vm.runInContext 装配），现有 registerHooks/SourceTextModule 探针测不到，改 View 无法出具实测覆盖（需先扩展探桩工具——属「覆盖率工具适配」分期自身）；执行器编排（基线落账/红灯门禁/归档/完成门禁）与 AI 入口策略版本读取的产品面未在本条目定约（命令、触发方、证据 runId 关联），不宜由开发代替设计作答。

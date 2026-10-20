@@ -216,3 +216,23 @@ LOCK-05-READONLY：在可信冻结初态下，Git --output / --ext-diff / --text
 | SRC-05 | 防伪复核：完整一致通过；其他项目、指纹不自洽、缺少/含未注册用例、执行文件改绑、越界注册键、注册文件缺失、内容漂移全部拒绝；恢复后复核重新通过 |
 
 先红后绿：占位可加载实现（导出返回 null）首跑在 SRC-01 断言失败（registrar-red.log，双运行时 ERR_ASSERTION）；实现后 registrar-green.log 双运行时通过。两处测试规格修正（非法清单构造先命中 noActionChanges 校验、删减用例清单误用完整清单）仅发生在本轮新增、尚未登记冻结的用例草稿内。testing-registrar.mjs 全文件实测 57 / 57 分支、未覆盖 0（registrar-coverage.json / registrar-coverage-final.json，Node 26.3.1 registerHooks 插桩；canonical / caseBinding / assertRecordShape / hashFiles 与三个公开方法全部执行）。证据归档、完成门禁与正式基线落账仍待系统接入。
+
+## 2026-10-13 详情与设置的接线入口（run-20261013-430）
+
+新增可执行用例（先红后绿；占位可加载实现首跑断言红，实现后双运行时跑绿）：
+
+| 文件 | 稳定规格 |
+| --- | --- |
+| task-settings-quality-devtesting-req-20261007-001.test.mjs | SET-01～02、OPT-01～04（数据层：默认关闭/旧数据兼容/严格布尔整体拒绝/三组独立/草稿保値）+ load/save 全既有分支回归 |
+| development-testing-meit-req-20261007-001.test.mjs | MEIT-01～05（Node 栈/package.json 核验/入口能力/名称版本/GitHub 形态+确认/无适配器拒绝/非法输入） |
+| testing-policy-doc-req-20261007-001.test.mjs | DOC-01～03、DOC-05（首次生成/人工内容保留/幂等/关闭不残留/冲突原文不动/失败回滚/版本漂移读取） |
+| testing-evidence-req-20261007-001.test.mjs | TAB-02、CASE-01～05、COV 展示（完整证据组合/空态/部分缺失损坏/旧 runId/门禁状态机/边界回退） |
+| testing-routes-req-20261007-001.test.mjs | R1～R8：四条新路由（保存+校验+证据+HTML）、未注册项目/未初始化/非法条目拒绝、createServer 回调回归（静态/405/403/400/500/handleApi 透传）、缺省环境启动与显式强退时限 |
+| web-actions/settings-quality-devtesting.mjs | AM-01～03/09～11 action 层（读取/保存/保稿/单飞/校验确认/迟到隔离/展示模型/缺省模型容错） |
+| web-actions/settings-factory-completion.mjs | 工厂既有分支随改动纳入口径：官网/上架读取保存全分支、returnToRelease 三分支、派发设置、renderSettingsView、seq/mine 归属、规范冲突/失败文案 |
+| web-actions/testing-domain.mjs | AM-05～07 action 层（证据读取展示/空态过期/失败保留旧数据/双读竞态/刷新入口）+ 页签规则（TAB-01/03） |
+| web-actions/application-testing-wiring.mjs | AM-08 装配适配器（延迟实例化/实例稳定/按抽屉条目读取） |
+
+既有契约同步：drawer-tabs-20260909-006（T1 断言新固定页签序列）、oss-reuse-20260909-015（B2 licenses 插入位与 cases/coverage 序列）、hide-modules-20260909-013（H7 抽取片段补 LEGACY_TAB_ALIASES/normalizeDrawerTab，新增 test-cases.md 归一断言）。
+
+分支覆盖率实测（Node 26.3.1 registerHooks 插桩，报告与红绿日志在 run-20261013-430）：task-settings 206/206、development-testing 53/53、testing-policy 111/111、testing-evidence 178/178、testing-routes+server 回调 69/69、settings action 127/127、items/testing/application 变更函数 24/24——合计 768/768，未覆盖 0，未执行函数 0。红绿日志：各 *-red 首跑断言记录于 measure 脚本所写 instrumented log 与本轮会话记录（占位实现的断言红灯先于实现取得）。
