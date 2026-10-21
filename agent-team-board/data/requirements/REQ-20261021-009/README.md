@@ -9,4 +9,10 @@
 
 ## 验收标准
 
-- [ ] （待补充）
+- [x] report 默认导出、readSummary 与 formatSummary 合并至 blackbox.test.mjs。
+- [x] 独立 blackbox/reporter.mjs 已删除，当前调用方与合同测试不再依赖它。
+- [x] 直接执行启动聚合；作为 Node 报告器或工具模块导入不启动聚合或注册统计输出。
+- [x] 保留英文末行统计、递归发现、真实官方事件和失败退出语义。
+- [x] 最终覆盖率和项目全量执行证据归档（全量仍有既有失败，见测试报告）。
+
+无界面变更；执行命令仍为 `node scripts/tests/blackbox.test.mjs`。
