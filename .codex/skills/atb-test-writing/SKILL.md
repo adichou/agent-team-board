@@ -11,6 +11,7 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 
 - 改 `scripts/` 前先登记条目并认领（dev/main 受 state-guard 拦截；非 dev/main 特性分支免锁，REQ-20261008-001）。完成后 `atb report` 收口：不手工 commit、不 push、不置 done。
 - TDD：先写用例跑红，再实现跑绿；交付前 `npm test` 全量通过。
+- 证据口径（REQ-20261021-011）：过程证据固化为**套件内断言 + 退出码**——覆盖率以套件内自证用例为准（插桩执行变更范围后直接断言分支覆盖 100%，含源码 SHA-256 一致性校验），不满足即 `npm test` 红；执行留痕 txt 与 coverage/execution/case-catalog 等过程 json 不再写入条目目录，过程输出仅留存本地临时目录调试。
 - 单跑用例：常规用例 `node scripts/tests/<用例名>.test.mjs`；子目录用例经统一包装器 `node scripts/tests/action.test.mjs`（跑全子目录），带 `--experimental-vm-modules` 时也可直跑单个子用例文件。
 
 ## 环境准备（litenvi-node 依赖安装）
