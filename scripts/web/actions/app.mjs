@@ -1218,7 +1218,10 @@ export function createAppActions(components) {
     // （恢复目标失效时静默回落；此后行为与现状完全一致，后续交互持续更新快照）
     const restored = await applyViewSnapshot(window.ATBActions.board.readViewSnapshot(state.project));
     viewParam = bootActions.resolveInitialView(urlParams, restored); // URL 深链优先，其次快照模块，最后默认需求模块
-    renderDrawerEmpty(); // 详情右栏初始空态引导
+    // BUG-20261021-002：快照已重开详情抽屉时不得再渲染空态引导——applyViewSnapshot 内 openDrawer 已
+    // 落定 drawer.itemJson 签名，此处覆盖 DOM 后轮询 refreshDrawer 因签名相同剪枝不重绘，详情永久丢失。
+    // 仅在快照未恢复抽屉（无快照 / 条目已删 / 详情读取失败被 closeDrawer）时渲染初始空态。
+    if (!state.drawer.id) renderDrawerEmpty(); // 详情右栏初始空态引导
     // BUG-20260907-002：默认需求视图也必须走 setView 初始化容器显隐——#reqView 在
     // index.html 初始 hidden，renderBoard 只切换其子容器，跳过 setView 会导致手动刷新
     // 需求界面整页无数据，须切到其他栏目再切回才显示。setView 内部已含 syncProjectUrl。
