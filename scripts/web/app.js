@@ -492,7 +492,13 @@ function updatePageHead() {
 
 function syncReqSortVisibility() {
   const sel = $('#reqSort');
-  if (sel) sel.classList.toggle('hidden', state.view !== 'status' || !state.board?.initialized);
+  if (sel) {
+    sel.classList.toggle('hidden', state.view !== 'status' || !state.board?.initialized);
+    // BUG-20261021-001：app.js（同步脚本）先于 deferred 的 action 桥执行，顶层初始化时
+    // state.reqSort 尚未恢复 localStorage 记忆；boot 恢复后经 renderBoard / setView 到达这里，
+    // 回写选择器值——刷新后回显已记忆排序（REQ-20260908-002）。
+    if (state.reqSort) sel.value = state.reqSort;
+  }
 }
 
 /* ---------- 模块搜索（REQ-20260906-015；REQ-20260907-004 移至第三行随模块解释） ---------- */
@@ -3953,7 +3959,9 @@ $('#filterBar')?.addEventListener('click', (e) => {
 });
 const reqSortSel = $('#reqSort');
 if (reqSortSel) {
-  reqSortSel.value = state.reqSort;
+  // BUG-20261021-001：此处执行时 action 桥尚未就绪、state 为空，不再对选择器赋值
+  // （曾把 value 置空且 boot 后无人回写）；初始值由 HTML 默认选项承载，
+  // 记忆恢复后的回显收敛到 syncReqSortVisibility。
   reqSortSel.addEventListener('change', () => {
     applicationActions().app.changeRequirementSort(reqSortSel.value);
   });
