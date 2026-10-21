@@ -1,0 +1,145 @@
+Blackbox budget: files=12 timeout=420000ms (override: ATB_BLACKBOX_TIMEOUT_MS, bounds 150000..900000)
+(node:60121) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ SC-REQ-ASSOC-01 待测试报告元信息与无提交标记 (744.259375ms)
+✔ SC-REQ-ASSOC-02 关联 Git 提交号展示及复制 (681.484625ms)
+✔ SC-REQ-ASSOC-03 提交查询失败可就地重试 (703.156042ms)
+✔ SC-REQ-ASSOC-04 存量下属 Bug 关联与导航 (718.017292ms)
+✔ SC-REQ-ASSOC-05 Markdown 文档移除脚本和事件属性 (729.445167ms)
+✔ SC-REQ-ASSOC-06 文档截图灯箱与失效占位 (813.196334ms)
+NETWORK_MOCK_SUMMARY {"attempts":0,"channels":[]}
+(node:60205) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ SC-REQ-BATCH-01 全选全不选和选择不打开详情 (742.938375ms)
+✔ SC-REQ-BATCH-02 搜索范围内批量接受 (731.433625ms)
+✔ SC-REQ-BATCH-03 批量移入计划 (819.343917ms)
+✔ SC-REQ-BATCH-04 批量驳回待接受 (785.58325ms)
+✔ SC-REQ-BATCH-05 批量移出计划 (799.213083ms)
+✔ SC-REQ-BATCH-06 批量部分失败并只重试失败项 (798.340958ms)
+✔ SC-REQ-BATCH-07 档位选择隔离和非选择档隐藏控件 (763.284791ms)
+✔ SC-REQ-BATCH-08 批量接受在途禁止重复操作 (785.163333ms)
+NETWORK_MOCK_SUMMARY {"attempts":0,"channels":[]}
+(node:60313) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ SC-REQ-CREATE-01 新建面板打开取消与重开 (739.154833ms)
+✔ SC-REQ-CREATE-02 空白标题在前端拒绝 (666.617666ms)
+✔ SC-REQ-CREATE-03 创建需求并持久化说明 (710.96275ms)
+✔ SC-REQ-CREATE-04 创建需求并接受 (736.324375ms)
+✔ SC-REQ-CREATE-05 切换类型创建独立 Bug (718.468833ms)
+✔ SC-REQ-CREATE-06 创建失败保留草稿并可重试 (748.346042ms)
+✔ SC-REQ-CREATE-07 创建在途禁用重复提交 (698.954292ms)
+✔ SC-REQ-CREATE-08 上传截图移除与预览 (757.630917ms)
+✔ SC-REQ-CREATE-09 截图数量与类型大小校验 (1124.11525ms)
+✔ SC-REQ-CREATE-10 带截图创建并归档附件 (855.733333ms)
+✔ SC-REQ-CREATE-11 截图能力预检失败保留草稿 (778.968209ms)
+✔ SC-REQ-CREATE-12 标题中的 HTML 按文字展示 (716.945208ms)
+NETWORK_MOCK_SUMMARY {"attempts":0,"channels":[]}
+(node:60482) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ SC-REQ-DETAIL-01 详情打开高亮与关闭 (822.413958ms)
+✔ SC-REQ-DETAIL-02 说明设计许可和测试报告页签 (862.077916ms)
+✔ SC-REQ-DETAIL-03 缺失文档与固定测试页签空态 (765.451708ms)
+✔ SC-REQ-DETAIL-04 文档读取失败后再次读取 (814.597292ms)
+✔ SC-REQ-DETAIL-05 详情上下条按钮和键盘导航 (785.563916ms)
+✔ SC-REQ-DETAIL-06 复制单号不误打开详情 (848.382833ms)
+✔ SC-REQ-DETAIL-07 刷新恢复筛选搜索详情与文档 (986.117334ms)
+✖ /Users/adichou/Documents/src/agent-team-board/scripts/tests/blackbox/requirements/requirements-detail.test.mjs (6858.142875ms)
+  'test failed'
+
+(node:60599) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ SC-REQ-EDIT-01 编辑初始值与取消 (753.935958ms)
+✔ SC-REQ-EDIT-02 编辑无变化与空标题校验 (715.441708ms)
+✔ SC-REQ-EDIT-03 编辑标题描述并刷新详情 (841.61125ms)
+✔ SC-REQ-EDIT-04 编辑读取失败重试 (712.984ms)
+✔ SC-REQ-EDIT-05 README 缺描述节拒绝伪空表单 (649.806167ms)
+✔ SC-REQ-EDIT-06 保存失败保留编辑草稿 (764.787167ms)
+✔ SC-REQ-EDIT-07 编辑保存中禁止关闭与重复写入 (735.317167ms)
+✔ SC-REQ-EDIT-08 删除取消与确认删除 (880.330833ms)
+✔ SC-REQ-EDIT-09 删除失败保留原条目 (785.079916ms)
+✔ SC-REQ-EDIT-10 非待接受条目没有编辑删除入口 (985.992875ms)
+NETWORK_MOCK_SUMMARY {"attempts":0,"channels":[]}
+(node:60743) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ SC-REQ-HOLD-01 人工决策聚合卡与时间线 (748.405291ms)
+✔ SC-REQ-HOLD-02 部分答复保存草稿与重开 (883.2545ms)
+✔ SC-REQ-HOLD-03 答齐决策复工回计划 (987.340333ms)
+✔ SC-REQ-HOLD-04 空答复拒绝保存 (1850.943834ms)
+✔ SC-REQ-HOLD-05 决策读取失败重试 (824.749625ms)
+✔ SC-REQ-HOLD-06 决策保存失败保留输入 (801.801583ms)
+✔ SC-REQ-HOLD-07 未答决策确认完成的取消与强制留痕 (868.825083ms)
+✔ SC-REQ-HOLD-08 决策聚合读取失败及重试 (671.80675ms)
+NETWORK_MOCK_SUMMARY {"attempts":0,"channels":[]}
+(node:60854) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ SC-REQ-LIST-01 已初始化的空列表 (649.096625ms)
+✔ SC-REQ-LIST-02 未初始化项目可通过页面初始化 (734.014042ms)
+✔ SC-REQ-LIST-03 六档状态与 Bug 统一展示 (866.37925ms)
+✔ SC-REQ-LIST-04 排序与浏览器刷新记忆 (1101.063459ms)
+✔ SC-REQ-LIST-05 搜索标题和编号并清除 (698.522709ms)
+✔ SC-REQ-LIST-06 文档命中可打开对应说明 (770.755583ms)
+✔ SC-REQ-LIST-07 搜索空态与失败重试 (712.557583ms)
+✔ SC-REQ-LIST-08 已完成上限和历史定位 (787.561333ms)
+NETWORK_MOCK_SUMMARY {"attempts":0,"channels":[]}
+(node:60969) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ SC-REQ-POLICY-01 依赖选择搜索保存与重读 (1112.695542ms)
+✔ SC-REQ-POLICY-02 依赖保存失败保留选择 (986.702416ms)
+✔ SC-REQ-POLICY-03 循环依赖被服务端拒绝 (911.413792ms)
+✔ SC-REQ-POLICY-04 条目显式模型与恢复继承 (868.632291ms)
+✔ SC-REQ-POLICY-05 模型校验失败与读取失败提示 (921.831791ms)
+NETWORK_MOCK_SUMMARY {"attempts":0,"channels":[]}
+(node:61038) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ SC-REQ-ROBUST-01 首次看板读取失败与重载恢复 (746.165292ms)
+✔ SC-REQ-ROBUST-02 关闭编辑面板后迟到读取不回填 (818.329459ms)
+✔ SC-REQ-ROBUST-03 文档迟到响应不覆盖新页签 (902.602959ms)
+✔ SC-REQ-ROBUST-04 搜索旧响应不覆盖新关键词 (799.847042ms)
+✔ SC-REQ-ROBUST-05 新建条目不抢占当前详情 (798.49125ms)
+✔ SC-REQ-ROBUST-06 轮询吸收另一个浏览器页面的变更 (2696.713792ms)
+✔ SC-REQ-ROBUST-07 无项目空态与管理入口 (919.014708ms)
+✔ SC-REQ-ROBUST-08 切换项目隔离列表与新建目标 (765.098208ms)
+NETWORK_MOCK_SUMMARY {"attempts":0,"channels":[]}
+(node:61159) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ SC-REQ-TASK-01 AI 快捷入口资格和完善徽标跳转 (768.31825ms)
+✔ SC-REQ-TASK-02 AI 分析创建与提示词复制不受搜索勾选收窄 (799.242292ms)
+✔ SC-REQ-TASK-03 AI 开发创建与提示词复制 (730.257625ms)
+✔ SC-REQ-TASK-04 AI 分析启动失败可恢复 (801.944916ms)
+✔ SC-REQ-TASK-05 全部已完善时分析禁用 (681.553583ms)
+NETWORK_MOCK_SUMMARY {"attempts":0,"channels":[]}
+(node:61226) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ SC-REQ-FLOW-01 卡片接受与撤销 (783.89875ms)
+✔ SC-REQ-FLOW-02 详情接受 (820.014875ms)
+✔ SC-REQ-FLOW-03 移入计划及撤销 (850.017542ms)
+✔ SC-REQ-FLOW-04 驳回接受及撤销 (941.934959ms)
+✔ SC-REQ-FLOW-05 移出计划及撤销 (807.184042ms)
+✔ SC-REQ-FLOW-06 开发中退回已计划 (748.999417ms)
+✔ SC-REQ-FLOW-07 待测试退回已计划 (752.318542ms)
+✔ SC-REQ-FLOW-08 待测试确认完成及撤销 (813.876625ms)
+✔ SC-REQ-FLOW-09 驳回完成及撤销 (814.218167ms)
+✔ SC-REQ-FLOW-10 状态变更失败后重试 (817.599917ms)
+✔ SC-REQ-FLOW-11 完善中的条目禁止驳回 (749.508792ms)
+NETWORK_MOCK_SUMMARY {"attempts":0,"channels":[]}
+(node:61394) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ SC-HOMEPAGE-01 初始化查看官网仓库设置 (713.500042ms)
+✔ SC-HOMEPAGE-02 修改保存官网仓库设置 (851.483083ms)
+NETWORK_MOCK_SUMMARY {"attempts":0,"channels":[]}
+ℹ tests 91
+ℹ suites 0
+ℹ pass 90
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 78192.362417
+
+✖ failing tests:
+
+test at scripts/tests/blackbox/requirements/requirements-detail.test.mjs:1:1
+✖ /Users/adichou/Documents/src/agent-team-board/scripts/tests/blackbox/requirements/requirements-detail.test.mjs (6858.142875ms)
+  'test failed'
+NETWORK_MOCK_SUMMARY {"attempts":0,"channels":[]}
+Blackbox summary: total=91 passed=90 failed=1 cancelled=0 skipped=0 todo=0 duration=78.19s

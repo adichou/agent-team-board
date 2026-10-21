@@ -1,19 +1,7 @@
-# 设计 — REQ-20261021-008 按设置与需求归类黑盒测试目录
+# 设计 — REQ-20261021-008
 
-> 由 Agent 在 /dev 开发前补充，人可随时批注。
+保留 blackbox 根目录的公共模块，将 homepage-repository.test.mjs 移到 setting，将 requirements-*.test.mjs 共 11 个文件移到 requirements。只将业务用例的 ./utils.mjs 和 ./baord-data.mjs 导入改为 ../ 相对路径，不改变用例正文或断言。
 
-## 背景
+聚合入口沿用 readdirSync，增加 recursive: true 后筛选 .test.mjs 并排序。无需新增递归函数或依赖，任意深度的后续子目录都可自动发现；辅助模块不会被当作测试。
 
-## 方案
-
-（技术选型、接口设计、影响面）
-
-**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
-（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
-且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
-MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
-强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
-引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
-未使用开源库的条目不创建该文件。
-
-## 风险与边界
+新增真实聚合入口副本合同，使用设置、需求和更深层三例测试，验证三例成功及一例失败时的统计与退出码。实现前确认因“目录必须包含可执行用例”失败；实现后通过。

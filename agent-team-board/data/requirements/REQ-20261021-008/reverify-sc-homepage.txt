@@ -1,0 +1,23 @@
+(node:63485) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# Subtest: SC-HOMEPAGE-01 初始化查看官网仓库设置
+ok 1 - SC-HOMEPAGE-01 初始化查看官网仓库设置
+  ---
+  duration_ms: 838.234166
+  ...
+# Subtest: SC-HOMEPAGE-02 修改保存官网仓库设置
+ok 2 - SC-HOMEPAGE-02 修改保存官网仓库设置
+  ---
+  duration_ms: 847.819083
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1687.823417
+NETWORK_MOCK_SUMMARY {"attempts":0,"channels":[]}
