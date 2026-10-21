@@ -1,19 +1,19 @@
-# 设计 — REQ-20261021-003 拆分 Subcutaneous 公共数据初始化与公共方法
+# 方案 — REQ-20261021-003
 
-> 由 Agent 在 /dev 开发前补充，人可随时批注。
+## 角色与依赖
 
-## 背景
+- baord-data.mjs：item、boardData、seedHold、seedHomepageData，以及官网配置常量。boardData 先铺设公共条目，再调用用例补充 seed；其余 setup、faults、query、viewport 等配置透传，不执行浏览器操作。
+- utils.mjs：openBoard、openHomepageSettings、createMemoryRoute、seedWebFiles、itemDirectory、lane、row、readState、readItems、openItem、clipboard 及公共路径常量。只依赖 Playwright、Node 标准库和既有内存环境装配，不依赖 baord-data。
+- 业务用例分别从两个模块导入所需职责，不保留旧模块转发层。
 
-## 方案
+官网数据与需求数据均通过 seed 显式注入。官网打开设置的方法复用 openBoard，再执行设置按钮操作；通过参数保留原有 1280×720 视口和空权限列表。需求页面默认仍为 1440×1000 和剪贴板权限。
 
-（技术选型、接口设计、影响面）
+静态资源由 utils 原样播种到内存，业务样本由 baord-data 播种；随后依次执行 setup、注入故障、打开真实页面。关闭顺序及页面异常、未声明调用、残留请求和监听检查统一保留。
 
-**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
-（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
-且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
-MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
-强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
-引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
-未使用开源库的条目不创建该文件。
+## 验证
 
-## 风险与边界
+先新增架构与数据初始化测试，因 baord-data 尚不存在而出现 ERR_MODULE_NOT_FOUND；再执行拆分和更新全部引用。新增三项测试检查依赖方向、真实内存环境中的初始化顺序及无数据回调时公共浏览器方法可独立使用。官网与创建 14 例已通过。
+
+沿用既有依赖，没有新增 npm 库。只改测试，不修复已登记的两个产品缺陷。
+
+修改位于 codex/tdd-mock，按根 AGENTS.md 的特性分支例外实施；条目保持 submitted，不手工提交实现或推送。
