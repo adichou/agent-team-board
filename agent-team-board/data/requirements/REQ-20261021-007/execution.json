@@ -1,0 +1,89 @@
+{
+  "item": "REQ-20261021-007",
+  "phase": "batch re-verification（zcode-batch-110-11 / run-20261022-441）",
+  "environment": {
+    "node": "v24.22.0（npm exec --package=node@24，与本批次既有报告一致）",
+    "browserChannel": "chrome（ATB_BROWSER_CHANNEL）",
+    "note": "默认 node v22.12.0 下 litenvi-node 内存 HTTP 服务器响应不回传浏览器（SC-LITENVI-01 收到空 #result），属 Node 版本环境差异，非重命名回归；官方执行口径为 node@24。"
+  },
+  "focused": [
+    {
+      "case": "BB-RENAME-01",
+      "file": "scripts/tests/blackbox-rename-req-20261021-007.test.mjs",
+      "tests": 1,
+      "pass": 1
+    },
+    {
+      "case": "SC-SUMMARY-01/02/03",
+      "file": "scripts/tests/subcutaneous-summary-req-20261021-002.test.mjs",
+      "tests": 3,
+      "pass": 3
+    },
+    {
+      "case": "SC-DATA-01/02/03",
+      "file": "scripts/tests/subcutaneous-data-req-20261021-003.test.mjs",
+      "tests": 3,
+      "pass": 3
+    },
+    {
+      "case": "SC-LITENVI-01/02",
+      "file": "scripts/tests/subcutaneous-litenvi-req-20261021-004.test.mjs",
+      "tests": 2,
+      "pass": 2
+    },
+    {
+      "case": "SC-RESOURCES-01",
+      "file": "scripts/tests/subcutaneous-resources-req-20261021-005.test.mjs",
+      "tests": 1,
+      "pass": 1
+    },
+    {
+      "case": "SC-ENV-01",
+      "file": "scripts/tests/subcutaneous-environment-req-20261021-006.test.mjs",
+      "tests": 1,
+      "pass": 1
+    },
+    {
+      "case": "SC-HOMEPAGE-01/02（经 blackbox/setting 目录，--experimental-vm-modules）",
+      "file": "scripts/tests/blackbox/setting/homepage-repository.test.mjs",
+      "tests": 2,
+      "pass": 2
+    }
+  ],
+  "entry": {
+    "command": "node scripts/tests/blackbox.test.mjs",
+    "files": 12,
+    "tests": 95,
+    "pass": 95,
+    "fail": 0,
+    "footer": "Blackbox summary: total=95 passed=95 failed=0 cancelled=0 skipped=0 todo=0",
+    "exitCode": 0
+  },
+  "coverage": {
+    "basis": "当前源码整文件口径（istanbul 完整源码探针，62 个进程探针合并，映射一致性已校验）",
+    "files": 6,
+    "totals": {
+      "branches": "21/21",
+      "functions": "28/28",
+      "statements": "193/193",
+      "lines": "181/181"
+    },
+    "rawProbes": 62,
+    "dir": "coverage/blackbox-rename-20261021/reverify"
+  },
+  "fullSuite": {
+    "command": "ATB_BROWSER_CHANNEL=chrome npm exec --yes --package=node@24 -- npm test",
+    "files": 439,
+    "failed": 1,
+    "failedFile": "blackbox-utils-req-20261021-010.test.mjs",
+    "failureReason": "REQ-20261021-010（仍处 planned，尚未派发）的草稿合同引用了不存在的 scripts/tests/blackbox/setting/setting_util.mjs（实际文件为 setting-util.mjs），属该待办条目自身未完成状态，非重命名回归；blackbox-rename 合同与 blackbox.test.mjs 聚合（95/95）均通过",
+    "exitCode": 1,
+    "log": "full-execution-output.txt"
+  },
+  "artifacts": {
+    "fullLog": "full-execution-output.txt（sha256=86934e50da3e0fb1f315145cbce44fadf06a20ffff5c812e8a9ce79e0c5b20ba）",
+    "coverage": "coverage.json",
+    "coverageProbes": "coverage-probes.json",
+    "html": "coverage/blackbox-rename-20261021/reverify/html/index.html"
+  }
+}

@@ -1,0 +1,351 @@
+{
+  "scope": "REQ-20261021-007 复核（当前源码，node@24 + ATB_BROWSER_CHANNEL=chrome）",
+  "rawProbes": 62,
+  "probes": [
+    {
+      "probe": "9797.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "17299.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "24343.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "33821.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "37988.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "46818.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "49647.json",
+      "sha256": "5d3c59099ae30d4af974e965524ede560e8fcae5a38184d8f71eb291bd6cfdac",
+      "executed": {
+        "blackbox-rename-req-20261021-007.test.mjs": 10
+      }
+    },
+    {
+      "probe": "50415.json",
+      "sha256": "217e8354b63f4b3174f0c7239aee52f75641bbf3ea8ebdaaf73504a7f8e57870",
+      "executed": {
+        "blackbox.test.mjs": 32,
+        "subcutaneous-summary-req-20261021-002.test.mjs": 68
+      }
+    },
+    {
+      "probe": "50993.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "51170.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "51476.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "53609.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "53645.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "54001.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "54121.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "54380.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "54833.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "54919.json",
+      "sha256": "09c28363df0f3f2ceb3dd0e3e63c301ae1bb670c97ba23e4f41eafb9b60a54e9",
+      "executed": {
+        "subcutaneous-data-req-20261021-003.test.mjs": 76
+      }
+    },
+    {
+      "probe": "56204.json",
+      "sha256": "feafd3f68f81272839e49fd5f9952fc4975f4fbeccc0e996b2fbf2c4805e05f6",
+      "executed": {
+        "blackbox.test.mjs": 26
+      }
+    },
+    {
+      "probe": "56213.json",
+      "sha256": "d323b8694490fcbcfbbee8e70ca59f9c6feccea66dadb7711a435747dba7b098",
+      "executed": {
+        "blackbox.test.mjs": 57
+      }
+    },
+    {
+      "probe": "56215.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "56299.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "56400.json",
+      "sha256": "cd625bf60564f316df105c145b79c8200faf490f764e14ab5609e63584f764b5",
+      "executed": {
+        "subcutaneous-litenvi-req-20261021-004.test.mjs": 40
+      }
+    },
+    {
+      "probe": "56405.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "56576.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "56750.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "56884.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "56999.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "57108.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "57184.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "57301.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "57368.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "57382.json",
+      "sha256": "d0ed2ecec5ae4044da99d47e30c98dd6534f304425aa12fdc13b05d4a74895bd",
+      "executed": {
+        "subcutaneous-resources-req-20261021-005.test.mjs": 23
+      }
+    },
+    {
+      "probe": "57523.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "57559.json",
+      "sha256": "131ace7b83fc3c8e11e5e27b9946ca57a4ac4e808671928b7da1953660f084ca",
+      "executed": {
+        "blackbox.test.mjs": 56
+      }
+    },
+    {
+      "probe": "57607.json",
+      "sha256": "aeebc3343b6085e8f1c6b25d2598bbeff49e1a211d6b99d726a133366e8dee6f",
+      "executed": {
+        "blackbox.test.mjs": 57
+      }
+    },
+    {
+      "probe": "57609.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "57692.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "57804.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "57978.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "58159.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "58295.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "58408.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "58517.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "58590.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "58706.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "58788.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "58943.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "58978.json",
+      "sha256": "dd0b4d714510ed870de297160d4347bfbd29aa3743db585990e214f581aaef77",
+      "executed": {
+        "blackbox-rename-req-20261021-007.test.mjs": 4
+      }
+    },
+    {
+      "probe": "58979.json",
+      "sha256": "5d3c59099ae30d4af974e965524ede560e8fcae5a38184d8f71eb291bd6cfdac",
+      "executed": {
+        "blackbox-rename-req-20261021-007.test.mjs": 10
+      }
+    },
+    {
+      "probe": "58980.json",
+      "sha256": "f32b9fa02565ea5ec91f92eb9b7b12f487012554ddde28e0c483e9dfd58982d6",
+      "executed": {
+        "subcutaneous-data-req-20261021-003.test.mjs": 4
+      }
+    },
+    {
+      "probe": "58981.json",
+      "sha256": "09c28363df0f3f2ceb3dd0e3e63c301ae1bb670c97ba23e4f41eafb9b60a54e9",
+      "executed": {
+        "subcutaneous-data-req-20261021-003.test.mjs": 76
+      }
+    },
+    {
+      "probe": "58999.json",
+      "sha256": "0a8d677471a4039679656036036caaf2adbe0049bb0faca527fc91e8f55beeaa",
+      "executed": {
+        "subcutaneous-litenvi-req-20261021-004.test.mjs": 4
+      }
+    },
+    {
+      "probe": "59000.json",
+      "sha256": "cd625bf60564f316df105c145b79c8200faf490f764e14ab5609e63584f764b5",
+      "executed": {
+        "subcutaneous-litenvi-req-20261021-004.test.mjs": 40
+      }
+    },
+    {
+      "probe": "60462.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "63851.json",
+      "sha256": "b2de31cfae6d14fccb7e5d8a9b8c11cc504bf4c7db46bc2dbd6fd6057668740a",
+      "executed": {
+        "blackbox.test.mjs": 53
+      }
+    },
+    {
+      "probe": "64100.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "67557.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "68471.json",
+      "sha256": "8e6e77452be803bb39e39a0765087b112e1c16a9dd61593afc5dc3e04d54a728",
+      "executed": {
+        "blackbox.test.mjs": 53
+      }
+    },
+    {
+      "probe": "73381.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "85809.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    },
+    {
+      "probe": "99102.json",
+      "sha256": "0b0fcd37193659eb3d92f940c5aaf7e54e9763a75c7f1a928c16e6efe9c5b4bb",
+      "executed": {}
+    }
+  ]
+}
