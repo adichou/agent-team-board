@@ -10,6 +10,17 @@ node scripts/tests/blackbox.test.mjs 概率性整轮失败:单文件子进程在
 
 ## 复现步骤
 
-1.
+1. `node scripts/tests/blackbox.test.mjs` 反复执行(或单文件循环 `node --experimental-vm-modules --test scripts/tests/blackbox/requirements/requirements-policy.test.mjs`),约 15%/文件概率出现文件级 `'test failed'`,系统崩溃报告见 `~/Library/Logs/DiagnosticReports/node-*.ips`。
 
 ## 期望行为
+
+- 任一轮执行要么 95/95 全绿(允许经显式留痕的单文件重试),要么真实回归报红——不再因概率性原生崩溃污染整轮结果与用例计数;
+- 概率性崩溃发生时可见 `⚠ … 首跑失败…重试一次` 与 `Blackbox retried: …` 留痕,不可见时不得伪造计数。
+
+## 验收标准
+
+- [x] 聚合入口逐文件独立会话 + 首败重试一次;真实回归两次仍失败照常退出非零(008 合同失败路径钉死)。
+- [x] 末行统计格式、五个导出(BLACKBOX_TIMEOUT_LIMITS/default/formatSummary/readSummary/timeoutBudgetMs)与 007/008/009/010 合同全部保持。
+- [x] 计数跨文件合并恒定;两次尝试均无完整摘要时如实报 unavailable。
+- [x] 稳定性验证:6/6 全绿(吸收 5 次真实崩溃),人工复跑现场验证崩溃→重试→95/95。
+- [ ] (可选后续)子进程 GC 规避旗标开关与上游 Node issue 提交。
