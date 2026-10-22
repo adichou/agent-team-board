@@ -99,5 +99,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.a
   if (retriedPassed.length)
     console.log(`Blackbox retried: ${retriedPassed.length} file(s) passed on retry (${retriedPassed.join(', ')})`);
   summary = complete ? { counts, duration_ms: durationMs } : null;
+  if (!complete) console.error('Blackbox execution did not produce a complete summary');
   process.exitCode = Number(failedFiles > 0 || !complete);
 }

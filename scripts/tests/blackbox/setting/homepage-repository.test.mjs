@@ -18,6 +18,7 @@ import { CONFIG_FILE, INITIAL_CONFIG, UPDATED_ROOT, seedHomepageData } from '../
  */
 test('SC-HOMEPAGE-01 初始化查看官网仓库设置', { timeout: 30_000 }, async t => {
   const { page, environment, homepageRequests } = await openHomepageSettings(t, { seed: seedHomepageData });
+  assert.equal(environment.runtime, 'process', '官网设置应通过原生模块 Mock 独立进程执行');
   const section = page.locator('#settingsView .homepage');
 
   await expect(section.getByRole('heading', { name: '官网仓库', exact: true })).toBeVisible();

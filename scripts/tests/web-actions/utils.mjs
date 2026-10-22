@@ -9,7 +9,7 @@
 import 'litenvi-node/network-guard.cjs';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { buildMockEnvironment, createElement } from 'litenvi-node/environment.mjs';
+import { buildMockEnvironment, buildProcessEnvironment, createElement } from 'litenvi-node/environment.mjs';
 
 // Mock 世界常量：ATB 用例的虚拟项目根（环境注入、初始数据铺设、业务路径推导与请求参数同源使用）。
 export const PROJECT_ROOT = '/mock/project';
@@ -35,12 +35,12 @@ function initialAtbBoardData(filesystem) {
 // 写入失败注入谓词：命中看板状态文件的写入按 EIO 失败（状态容错用例经 options.failWrite 启用）。
 export const failOnStatusWrite = (target) => typeof target === 'string' && target.includes('/runtime/status/');
 
-export function bootAtbEnvironment(options = {}) {
+function atbEnvironmentOptions(options) {
   // seed：用例级补充播种（fixture 文件、第二项目等），在标准看板初始数据之后执行。
   // uninitializedBoard：跳过标准看板铺设（/api/init 等初始化链路用例用）——世界从
   // 「空项目目录、未注册、未初始化」开始，仅保证项目根存在（resolveProjectPath 需要）。
   const { seed, uninitializedBoard = false, ...rest } = options;
-  return buildMockEnvironment({
+  return {
     projectRoot: PROJECT_ROOT,
     srcRoot: atbServerFile,
     env: { ATB_HOST: '127.0.0.1', ATB_PORT: '8888', ATB_REGISTRY: '/mock/registry.json' },
@@ -53,7 +53,15 @@ export function bootAtbEnvironment(options = {}) {
       if (seed) seed(filesystem);
     },
     ...rest,
-  });
+  };
+}
+
+export function bootAtbEnvironment(options = {}) {
+  return buildMockEnvironment(atbEnvironmentOptions(options));
+}
+
+export function bootAtbProcessEnvironment(options = {}) {
+  return buildProcessEnvironment(atbEnvironmentOptions(options));
 }
 
 // 前端 action 模块清单（随环境附加入口加载，经 environment.exports.<key> 取用）。
