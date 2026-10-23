@@ -1,0 +1,158 @@
+/*
+ * REQ-20261023-001 桌面布局样式（浅色，配色适配 AtlantaFX Primer Light）：
+ * 控件外观（按钮/输入框/下拉/页签/滚动条等）全部由 AtlantaFX 用户代理样式表提供；
+ * 本文件只保留原型 ui-demo.html 的布局定制类与中性色适配。
+ * Primer Light 令牌：bg #f6f8fa · surface #ffffff · border #d0d7de ·
+ * ink #1f2328 · muted #59636e · accent #0969da · tint #ddf4ff
+ */
+.root {
+  -fx-background: #f6f8fa;
+  -fx-font-size: 13px;
+}
+
+/* 面板：顶栏白底、状态横幅 accent 淡底 */
+.surface-bar {
+  -fx-background-color: #ffffff;
+  -fx-border-color: transparent transparent #d0d7de transparent;
+}
+.surface-bar.bottom {
+  -fx-background-color: #ffffff;
+  -fx-border-color: #d0d7de transparent transparent transparent;
+}
+.detail-surface { -fx-background-color: #ffffff; }
+
+.muted { -fx-text-fill: #59636e; }
+.error-text { -fx-text-fill: #cf222e; }
+.warn-text { -fx-text-fill: #9a6700; }
+.notice { -fx-text-fill: #59636e; }
+
+/* 顶栏标题块（原型 h1） */
+.app-title { -fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #1f2328; }
+.title-suffix { -fx-font-size: 13px; -fx-text-fill: #59636e; }
+.app-subtitle { -fx-font-size: 11px; -fx-text-fill: #59636e; }
+.field-label { -fx-font-size: 12px; -fx-text-fill: #59636e; }
+
+/* 主按钮（原型 .primary）：Primer accent 实底 */
+.button.primary { -fx-background-color: #0969da; -fx-text-fill: #ffffff; }
+.button.primary:hover { -fx-background-color: #0860ca; }
+.button.compact { -fx-font-size: 11px; -fx-padding: 3 9 3 9; }
+
+/* 主体白卡（原型 main）：圆角白底+边框（圆角裁剪由 App 内 clip 完成） */
+.board-card {
+  -fx-background-color: #ffffff;
+  -fx-border-color: #d0d7de;
+  -fx-background-radius: 14;
+  -fx-border-radius: 14;
+}
+
+/* 左侧档位栏（原型 nav） */
+.lanes {
+  -fx-background-color: #f6f8fa;
+  -fx-border-color: transparent #d0d7de transparent transparent;
+}
+.sidebar-heading { -fx-font-size: 11px; -fx-text-fill: #59636e; }
+.lanes .toggle-button {
+  -fx-background-color: transparent;
+  -fx-border-color: transparent;
+  -fx-background-radius: 8;
+  -fx-border-radius: 8;
+  -fx-padding: 10 12 10 12;
+  -fx-cursor: hand;
+}
+.lanes .toggle-button:hover { -fx-background-color: #eaeef2; }
+.lanes .toggle-button:selected { -fx-background-color: #ddf4ff; }
+.lanes .toggle-button:selected .label { -fx-text-fill: #0969da; }
+.lane-count { -fx-font-size: 11px; -fx-text-fill: #59636e; }
+.lanes .toggle-button:selected .lane-count { -fx-text-fill: #0969da; }
+.lanes .batch > .button { -fx-font-size: 11px; -fx-padding: 4 9 4 9; }
+
+/* 窄窗模式：档位栏转横向滚动条带（原型 <760px nav 形态） */
+.lanes.narrow {
+  -fx-background-color: #f6f8fa;
+  -fx-border-color: transparent transparent #d0d7de transparent;
+  -fx-padding: 8 12 8 12;
+}
+.lanes.narrow .toggle-button { -fx-padding: 6 11 6 11; }
+.lane-strip, .lane-strip .viewport, .lane-strip .content { -fx-background-color: transparent; }
+.lane-strip .scroll-bar:horizontal { -fx-background-color: transparent; -fx-padding: 0; }
+
+/* 中列：白底右分隔线；工具行下分隔线 */
+.list-col {
+  -fx-background-color: #ffffff;
+  -fx-border-color: transparent #d0d7de transparent transparent;
+}
+.tools {
+  -fx-border-color: transparent transparent #d0d7de transparent;
+  -fx-padding: 14 16 12 16;
+}
+.card-list { -fx-background-color: transparent; -fx-border-color: transparent; }
+.card-list .list-cell {
+  -fx-background-color: transparent;
+  -fx-border-color: transparent transparent #d0d7de transparent;
+  -fx-padding: 12 14 12 14;
+}
+.card-list .meta-row .label { -fx-font-size: 11px; -fx-text-fill: #59636e; }
+.card-list .card-title { -fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #1f2328; }
+
+/* 详情头部（原型 detail-head/h2） */
+.tag {
+  -fx-background-color: #ddf4ff;
+  -fx-text-fill: #0969da;
+  -fx-background-radius: 6;
+  -fx-padding: 3 8 3 8;
+  -fx-font-size: 11px;
+}
+.detail-title { -fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #1f2328; }
+.extras > .button { -fx-font-size: 11px; -fx-padding: 3 8 3 8; }
+
+/* 右侧新建抽屉（原型 #editor：白底左阴影浮层） */
+.drawer {
+  -fx-background-color: #ffffff;
+  -fx-border-color: transparent transparent transparent #d0d7de;
+  -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.18), 24, 0.1, -6, 0);
+  -fx-padding: 22;
+}
+.drawer-heading { -fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #1f2328; }
+
+/* 空态（原型 .empty） */
+.empty-title { -fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #1f2328; }
+
+/* 列表卡片图标操作（对齐 Web 版 card-act）与批量行 */
+.icon-act {
+  -fx-background-color: transparent;
+  -fx-border-color: transparent;
+  -fx-background-radius: 6;
+  -fx-border-radius: 6;
+  -fx-padding: 2 7 2 7;
+  -fx-text-fill: #59636e;
+}
+.icon-act:hover { -fx-border-color: #d0d7de; -fx-text-fill: #59636e; }
+.icon-act:armed { -fx-background-color: #d0d7de; }
+.batch-bar { -fx-background-color: transparent; }
+
+/* 左缘纵向竖排档位栏（对齐 Web 生产版 filter-rail，REQ-20260910-012） */
+.lanes .toggle-button {
+  -fx-background-color: transparent;
+  -fx-border-color: #d0d7de;
+  -fx-background-radius: 10;
+  -fx-border-radius: 10;
+  -fx-padding: 10 5 10 5;
+  -fx-min-height: 76;
+  -fx-text-fill: #59636e;
+}
+.lanes .toggle-button .lane-vertical { -fx-text-fill: #59636e; }
+.lanes .toggle-button:hover .lane-vertical { -fx-text-fill: #1f2328; }
+.lanes .toggle-button:selected {
+  -fx-border-color: #0969da;
+  -fx-background-color: #ddf4ff;
+}
+.lanes .toggle-button:selected .lane-vertical { -fx-text-fill: #0969da; }
+.lanes.narrow .toggle-button { -fx-padding: 10 5 10 5; }
+
+/* ---------- 命令模块（REQ-20261023-003 本轮批次） ---------- */
+.ok-text { -fx-text-fill: #1a7f37; }
+.cmd-preview {
+  -fx-background-color: rgba(127,127,127,0.06);
+  -fx-background-radius: 6;
+}
+.cmd-list-scroll > .viewport { -fx-background-color: transparent; }
