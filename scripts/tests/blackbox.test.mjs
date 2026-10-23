@@ -60,11 +60,19 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.a
   // 子 node --test 会误判递归而跳过全部用例（BUG-20261021-003：不允许跳过用例）。
   const childEnv = { ...process.env, TZ: 'Asia/Shanghai' };
   delete childEnv.NODE_TEST_CONTEXT;
-  // 逐文件独立会话 + 首败重试一次（对齐 run-all BUG-20260922-005 D 语义）：吸收瞬时失败——
-  // 含 Node 并发 GC × experimental-vm-modules 的原生 SIGSEGV（他杀时序，非用例回归）——
-  // 真实回归两次仍失败照常报红；重试通过显式留痕，不吞观测。
+  // 逐文件独立会话 + 有界多次重试（BUG-20261022-001）：吸收瞬时失败——含 Node 并发 GC ×
+  // experimental-vm-modules 的原生 SIGSEGV（他杀时序，非用例回归；崩溃进程被 node:test 父进程
+  // 转写为文件级 'test failed' + exit 1）——真实回归耗尽尝试仍失败照常报红；每次重试显式留痕，
+  // 不吞观测。重试上限 4 次（共 5 次尝试）：实测单文件单次尝试崩溃率最高约 28%
+  // （requirements-detail 7/25，2026-10-23），且 V8 层规避旗标无法消除触发（旗标下 7/25、
+  // --predictable 下 5/25 仍崩）——首败重试一次挡不住同文件连续命中，5 次尝试把
+  // p=28% 文件的整轮污染残差压到约 0.2%；run-all（BUG-20260922-005 D）外层再重试一次兜底。
+  // GC 规避旗标保留作纵深防御（实测无副作用），node:test 会把 execArgv 透传给
+  // 最内层测试进程（VM 模块图构建处，即崩溃点）。
+  const MAX_ATTEMPTS = 5;
   function runFileOnce(file) {
     return spawnSync(process.execPath, [
+      '--no-concurrent-marking', '--no-concurrent-sweeping',
       '--experimental-vm-modules', '--test', '--test-concurrency=1',
       `--test-reporter=${fileURLToPath(import.meta.url)}`,
       fileURLToPath(new URL(file, directory)),
@@ -74,17 +82,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.a
   let durationMs = 0, complete = true, failedFiles = 0;
   const retriedPassed = [];
   for (const file of files) {
-    let result = runFileOnce(file);
-    let retried = false;
-    if (result.status !== 0) {
-      console.log(`⚠ ${file} 首跑失败（exit=${result.status ?? 'null'}），重试一次`);
+    let result, attempts = 0;
+    do {
       result = runFileOnce(file);
-      retried = true;
-    }
+      attempts += 1;
+      if (result.status !== 0 && attempts < MAX_ATTEMPTS)
+        console.log(`⚠ ${file} 第 ${attempts}/${MAX_ATTEMPTS} 次尝试失败（exit=${result.status ?? 'null'}），重试`);
+    } while (result.status !== 0 && attempts < MAX_ATTEMPTS);
     assert.ifError(result.error);
     const fileSummary = readSummary(result);
     if (!fileSummary) {
-      // 两次尝试均未产出完整官方摘要：按不完整结果如实报告，不伪造计数。
+      // 所有尝试均未产出完整官方摘要：按不完整结果如实报告，不伪造计数。
       complete = false;
       failedFiles += 1;
       continue;
@@ -93,7 +101,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.a
     durationMs += fileSummary.duration_ms ?? 0;
     if (result.status !== 0)
       failedFiles += 1;
-    else if (retried)
+    else if (attempts > 1)
       retriedPassed.push(file);
   }
   if (retriedPassed.length)
