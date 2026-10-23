@@ -18,6 +18,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const desktop = path.join(repo, 'desktop');
 const csv = path.join(desktop, 'target', 'site', 'jacoco', 'jacoco.csv');
 const resource = path.join(desktop, 'src', 'main', 'resources', 'board', 'cmd', 'cli-commands.json');
+const i18nResource = path.join(desktop, 'src', 'main', 'resources', 'board', 'i18n', 'messages.json');
 
 // ---- G2 注册表同步：Java 清单 ↔ cli-registry.mjs 双向全等 ----
 assert.ok(fs.existsSync(resource), 'cli-commands.json 命令清单资源必须存在（board/cmd/）');
@@ -60,6 +61,28 @@ assert.ok(javaFlat.some((c) => c.name === 'serve' && c.serve), 'serve 应带影�
 assert.ok(javaFlat.some((c) => c.name === 'cli install' && c.disabled), 'cli install 应为终端禁用');
 assert.ok(javaFlat.some((c) => c.name === 'init' && c.needsBoard === false), 'init 应为 needsBoard=false');
 
+// ---- G3 i18n 同步：desktop 词典 ↔ i18n.js 共有键译文一致 + EN_CLI 全量收录 ----
+assert.ok(fs.existsSync(i18nResource), 'board/i18n/messages.json 词典资源必须存在');
+const javaDict = JSON.parse(fs.readFileSync(i18nResource, 'utf8'));
+const i18nSrc = fs.readFileSync(path.join(repo, 'scripts', 'web', 'i18n.js'), 'utf8');
+const extractDict = (name) => {
+  const start = i18nSrc.indexOf(`const ${name} = {`);
+  const end = i18nSrc.indexOf('const ', start + 10);
+  const body = i18nSrc.slice(start, end);
+  return new Function('return ' + body.slice(body.indexOf('{')))();
+};
+const browserDict = { ...extractDict('EN'), ...extractDict('EN_CLI') }; // BUG-20260925-003 运行时并集口径
+const shared = Object.keys(javaDict).filter((k) => k in browserDict);
+assert.ok(shared.length >= 200, `共有键异常偏少（得到 ${shared.length}，应 ≥200）`);
+for (const key of shared) {
+  assert.equal(javaDict[key], browserDict[key], `i18n 共有键译文漂移：${key}`);
+}
+for (const [zh, en] of Object.entries(extractDict('EN_CLI'))) {
+  assert.ok(zh in javaDict, `EN_CLI 词条未收录进桌面词典：${zh}`);
+  assert.equal(javaDict[zh], en, `EN_CLI 词条译文不一致：${zh}`);
+}
+console.log(`✓ i18n 同步：共有键 ${shared.length} 译文一致；EN_CLI ${Object.keys(extractDict('EN_CLI')).length} 词条全量收录`);
+
 // ---- G1 构建门禁：mvn verify + JaCoCo 分支自证 ----
 assert.ok(fs.existsSync(path.join(desktop, 'pom.xml')), 'desktop/ Maven 工程必须存在');
 const javaHomeCheck = spawnSync('mvn', ['-version'], { encoding: 'utf8' });
@@ -84,8 +107,9 @@ const clsIdx = header.indexOf('CLASS');
 const missIdx = header.indexOf('BRANCH_MISSED');
 const gated = rows.filter((r) => r[pkgIdx] === 'board.core' || r[pkgIdx] === 'board.vm');
 assert.ok(gated.length >= 30, `门禁包类数量异常（board.core/board.vm 至少 30 类，得到 ${gated.length}）`);
-// 本轮新增类必须在门禁内且零漏分支
-const required = ['CliRegistry', 'CliRunner', 'CommandRecents', 'AtbLocator', 'CommandsViewModel'];
+// 各批新增类必须在门禁内且零漏分支
+const required = ['CliRegistry', 'CliRunner', 'CommandRecents', 'AtbLocator', 'CommandsViewModel',
+  'ProjectOps', 'GlobalTasks', 'I18n', 'DesktopPrefs', 'ShellViewModel'];
 const present = new Set(gated.map((r) => `${r[pkgIdx]}.${r[clsIdx]}`));
 for (const cls of required) {
   assert.ok(
