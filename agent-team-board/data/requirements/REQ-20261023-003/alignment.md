@@ -7,13 +7,13 @@
 
 ## 取单基数与进度
 
-- 核对时间：2026-10-24（run-20261024-450，zcode-batch-115-1）
+- 核对时间：2026-10-24（run-20261024-450，zcode-batch-115-1；第 2 批 run-20261024-451，zcode-batch-116-1）
 - 单号来源：`agent-team-board/runtime/status/*.json` 全量状态文件（不受已完成列表最近 100 项/分页/筛选限制）
 - 基数快照：状态文件共 **498** 个，其中 `status=done` **451** 个（含存量归属 Bug）
 - 代码基线：README 记录基线 HEAD `cc0beaf` + 本轮实际工作区（desktop/ 未提交工程、scripts/web 当前文件）；
   以实际渲染/执行代码为入口依据
-- 进度：本轮分析 **4** 单（命令模块批次）+ 关联待归位 2 单；已分析 **4** / 451；
-  其余 **447** 单待后续轮次（发布 / 任务 / 设置 / 公共入口 / 需求模块差异补齐等批次）
+- 进度：第 1 批（命令模块）分析 4 单；第 2 批（公共入口）分析 **19** 单；累计已分析 **23** / 451；
+  其余 **428** 单待后续轮次（发布 / 任务 / 设置 / 需求模块差异补齐等批次）
 
 ## 第 1 批（本轮）：命令模块
 
@@ -30,8 +30,48 @@
 
 | 单号 | 关联点 | 归属批次 |
 | ---- | ---- | ---- |
-| BUG-20260912-001（done，i18n 中英同步） | 命令模块分组名/说明/参数标签/状态反馈的中英文案在浏览器经 i18n.js 翻译（BUG-20260925-003 修复了 EN_CLI 运行时不可见问题）；桌面当前整体中文（REQ-20261023-001 基线），命令名与参数保持 CLI 原文已满足 | 公共入口「中文/English 切换」批次统一落地（影响五模块文案，不在本批单点实现） |
-| BUG-20260925-003（done，EN_CLI 词条运行时并入） | 同上（命令注册表词条英文翻译的运行时口径）；桌面无 i18n 词典机制，随语言批次一并设计 | 同上 |
+| BUG-20260912-001（done，i18n 中英同步） | 命令模块分组名/说明/参数标签/状态反馈的中英文案在浏览器经 i18n.js 翻译（BUG-20260925-003 修复了 EN_CLI 运行时不可见问题）；桌面当前整体中文（REQ-20261023-001 基线），命令名与参数保持 CLI 原文已满足 | 第 2 批公共入口语言批次落地（见下表该单行） |
+| BUG-20260925-003（done，EN_CLI 词条运行时并入） | 同上（命令注册表词条英文翻译的运行时口径）；桌面无 i18n 词典机制，随语言批次一并设计 | 第 2 批公共入口语言批次落地（见下表该单行） |
+
+## 第 2 批（本轮）：公共入口（项目管理 / 全局任务 / 语言 / 快捷键 / 新建目标条 / 轮询）
+
+### 逐单对照表
+
+| 单号/类型 | 能力与当前有效要求 | 浏览器入口及条件/依据 | 纳入或排除 | JavaFX 入口/实施位置 | 差距与落实状态 | 验证步骤/结果 |
+| ---- | ---- | ---- | ---- | ---- | ---- | ---- |
+| REQ-20260910-005（需求） | 项目管理：初始化（两步：解析路径显示实际写入位置 → 确认执行）/导入（requireInitialized）/移出（仅移出列表，目录与文档保留）+ 空态双卡（当前项目未初始化→初始化卡；暂无项目→管理项目引导卡）+ 需求模块空态卡 | 顶栏「管理项目」按钮与空态卡按钮（index.html #btnProjManage/#btnInit/#btnOpenProjManage）；`actions/project.mjs` previewInit/initProject/importProject/removeProjectFromList/switchProject（切换隔离重置 + settleAfterRemoval 自动切首项/无项目空态）；服务端 POST /api/project/preview、/api/init、/api/register、/api/project/remove（server.mjs:3560 起） | 纳入 | 顶栏「管理项目」按钮 → `board.ui.ProjectPanel`（右侧侧拉面板）；`board.core.ProjectOps`（preview/init/import/remove，init 含 git dev 工作流降级口径 BUG-20261014-002 与 initData 同构目录/config.json/runtime README/.gitignore 唯一忽略规则）；`board.vm.ShellViewModel`（两步走状态机、busy 禁用、移出确认、移出当前项目自动切首项或无项目空态经 BoardViewModel.openProject 隔离重置）；空态双卡：需求主体区按 projectState none/uninitialized 渲染（App.java） | 已落实。差异如实说明：① 浏览器 preview 返回 realpath 符号链接解析，Java 用 toRealPath 失败回退 toAbsolutePath（同口径）；② 浏览器「服务错误」态经 HTTP，桌面本地执行错误就地提示保留输入；③ 无项目空态不轮询远端（无服务），直接清空看板态 | P1-P6、S1-S4（TestNG）；V 手工核验空态双卡切换 |
+| REQ-20260910-010（需求） | 目录存在性检测：打开面板自动检测、摘要（总数/不存在/检测失败）+ 重新检测；一键移出所有不存在目录（确认时服务端逐项重核实：已恢复存在/已不在列表/状态无法确定一律跳过并说明） | `actions/project.mjs` scanProjectDirectories/removeMissingDirectories；POST /api/project/scan、/api/project/remove-missing（server.mjs:3600 起，重核实语义）；面板 #projScanBar/#projBatchConfirm | 纳入 | `ProjectOps.scan`（逐项分类+汇总）与 `removeMissing`（逐项重核实）；`ShellViewModel.scanPanel(silent)`（打开自动检测/手动重检测/失败不沿用旧结果）；ProjectPanel 检测条与批量移出确认框 | 已落实：检测失败置 error 不沿用旧结果；候选逐项重核实后仅移出仍 missing 项；取消不变更 | P5/P6、S5 |
+| BUG-20260910-004（Bug） | 全局任务总览：顶栏「全局」入口打开右侧面板（不切换当前项目模块），跨项目只读聚合批量任务（develop/refine/summary/translate/docscheck 五类，unfinished 且未 aborted 口径），行内状态/类型/当前项/计数/创建与活动时间；「暂停/终止/删除」操作不出现在全局（进对应项目任务模块执行） | 顶栏 #btnGlobal；`app.js renderGlobalView`（2740-2860）；`actions/tasks.mjs` GLOBAL_* 词表/globalTaskKind/globalTaskStatusKey/globalCountsParts/globalTaskMatches/globalSummaryText；服务端 GET /api/batch/global → aggregateGlobalTasks（server.mjs:338，逐项目容错：目录不存在/账本损坏 → error 行、未初始化 → 空 tasks） | 纳入 | 顶栏「全局」按钮 → `board.ui.GlobalPanel`；`board.core.GlobalTasks`（overview 逐项目读 runtime 账本：dispatch/batches+runs、refine/batches+runs、docs-summary/translate/check runs；counts 终态映射/retry/reaccepted/blocked 已取消口径；实时候选 planned/accepted-unrefined 并入）+ 筛选/搜索/汇总纯规则；`ShellViewModel` open/close/query/filter/refresh（打开不切模块） | 已落实。差异：① 行内「进入项目任务」跳转按钮归任务模块批次（桌面任务页签未建，不新增无落地按钮；行内已显示所属项目路径，任务模块批次补跳转）；② 数据刷新由面板刷新/轮询触发，浏览器为 2s 轮询自动刷新（桌面全局面板打开期间随主轮询刷新，见 REQ-20260906-002 行为对齐说明） | GT1-GT6、S6 |
+| BUG-20260910-015（Bug） | 全局面板头部紧凑化：标题+关闭、副标题「跨项目批量任务」与搜索同排；「创建并接受」一步直达 accepted（结果与分步接受等价） | index.html #globalPanel 头部结构；#fSubmitAccept（REQ-20260910-015 引入） | 纳入 | GlobalPanel 头部布局同口径（标题+关闭首行、副标题+搜索次行）；「创建并接受」桌面首期已有（BoardViewModel.createItem formAccept） | 已落实（创建并接受为首期已实现能力，本轮核验在案） | S6；V1-V5（第 1 批已核验创建路径） |
+| REQ-20260911-005（需求） | 界面语言切换（中文 ⇄ English）：初始按系统语言自动检测，手动选择记忆（localStorage `atb.lang`）；中文原文为键、全文匹配才替换、未命中保持原文（用户数据不误译） | 顶栏 #btnLang；`scripts/web/i18n.js`（EN 词典 + EN_DYNAMIC 插值 + MutationObserver 运行时翻译 + applyLang） | 纳入 | `board.core.I18n`（词典资源 `board/i18n/messages.json` zh→en、t() 未命中保持原文、语言属性可观察、DesktopPrefs 记忆 + Locale 检测）+ 顶栏 EN 按钮（ShellViewModel.toggleLanguage）；UI 层 `board.ui.Tr` 静态文案经语言属性绑定即时切换，VM 动态消息经翻译绑定展示；本轮覆盖公共入口 + 需求 + 命令模块文案（后续批次模块建页时同步登记词条） | 已落实。差异：① 词典为桌面自有资源，与浏览器 i18n.js 共有键译文一致性由 npm 门禁 G3 双向兜底（BUG-20260912-001 同步口径）；② 浏览器 EN_DYNAMIC 插值句在桌面按模板串整句登记 | I1-I3、S7；G3 |
+| BUG-20260912-001（done 关联单，第 1 批已分析） | 界面文案中英同步：任何文案改动必须同步两语言 | `scripts/web/i18n.js` 集中词典 + scripts/tests/i18n-*.test.mjs | 纳入（第 2 批落地） | desktop 词典 messages.json + npm 门禁 G3（共有键译文必须一致 + 命令分组/说明词条全量收录） | 已落实（命令模块与公共入口/需求模块桌面文案纳入双语；后续模块批次沿用同一词典机制） | G3；I1 |
+| BUG-20260925-003（done 关联单，第 1 批已分析） | EN_CLI 词条运行时并入：命令注册表词条英文翻译运行时可见 | i18n.js EN_CLI 经 Object.assign 并入 EN（i18n.js:1566-1739） | 纳入（第 2 批落地） | desktop 词典收录 EN_CLI 全量词条（分组标签/命令说明/参数标签/状态反馈），G3 断言与浏览器一致 | 已落实：命令模块界面语言 en 时分组/说明/反馈为英文，命令名与参数名保持 CLI 原文（与浏览器口径一致） | G3；I1 |
+| REQ-20260910-007（需求） | 快捷键：`/` 聚焦当前模块搜索框、`?` 打开帮助、`←/→` 筛选列表上一条/下一条详情（边界停止不循环）、`Esc` 关闭最上层可关闭面板（一次一层）、Tab 原生顺序；输入态（输入框/文本域/下拉/输入法组合）不触发；带 Ctrl/⌘/Alt 保留默认；快捷键只触发现有界面入口不做状态变更；帮助面板列出按键/操作/生效条件 | 顶栏 #btnShortcuts 与 #shortcutHelpWrap；`app.js` onGlobalKeydown/isEditableTarget/anyModalOpen/openShortcutHelp/navDrawer（1063-1180） | 纳入 | App.java 场景级按键过滤（KEY_PRESSED `/`/`←`/`→`/Esc + KEY_TYPED `?`）：输入态守卫（焦点在 TextInputControl/ComboBox 可编辑）、弹窗让位（面板开启时不响应单键、Esc 分层关闭：快捷键帮助 → 项目面板 → 全局面板 → 新建抽屉）；快捷键帮助对话框（表格 + 注记同浏览器文案） | 已落实。差异：帮助面板焦点圈定以 JavaFX Dialog 原生行为承载（Dialog 内 Tab 为默认遍历），注记中 Tab 行说明相应表述 | S 系（VM 层无对应分支）；手工核验路径（写入本表验证列即核验口径：mvn 全绿 + 布线走查） |
+| REQ-20260909-009（需求） | 新建条目截图：上传图片（多选）或 ⌘V 粘贴，0/9 计数、单张 ≤8MB、白名单格式，创建后写入描述 | #fShotRow（index.html）；app.js renderShots；AttachmentRules（桌面已有同构规则） | 纳入（核验 + 补粘贴） | 桌面首期已有：添加截图（FileChooser 多选）+ 移除 + 预览 + 校验（AttachmentRules ≤9/≤8MB/白名单）；本轮补「粘贴截图」按钮（读系统剪贴板图片→PNG 附件）对齐 ⌘V 路径 | 已落实。差异：浏览器拖拽文件入表单未实现（桌面以文件选择器 + 粘贴按钮承载，粘贴读取系统剪贴板图像） | C 系列（第 1 批前后 AttachmentRulesTest）+ 新增粘贴路径布线走查 |
+| REQ-20260910-017（需求） | 新建表单截图双击放大预览（全屏遮罩、文件名 + 关闭、只查看不改动） | #shotPreview；app.js shotPreviewShow/Close | 纳入（已有能力核验） | 桌面首期已有「预览选中截图」按钮（ImageView 弹窗）；附件详情区点击查看大图（DetailPane.renderAttachments/previewAttachment） | 已落实（交互形态为按钮/点击而非双击缩略图，语义等价：只读查看、不创建不改动） | 既有 AttachmentRulesTest 预览读取口径 + 布线走查 |
+| REQ-20260910-028（需求） | 新建讨论同口径截图：三类类型统一截图区块 | #fShotRow 随类型统一显示；讨论类型随 REQ-20260909-013 隐藏 | 部分纳入 | 讨论类型随隐藏模块不恢复（README 边界）；需求/Bug 新建截图区块已统一（桌面表单无讨论类型选项，与浏览器当前可见口径一致） | 已落实（可见口径 = 需求/Bug 统一截图；讨论分支不适用不移植） | 同 REQ-20260909-009 行 |
+| REQ-20260930-006（需求） | 新建面板目标项目条：常驻醒目显示提交目标（与顶栏选择器同源所见即所提交）；正常（将创建到项目+名称+路径）/加载中/无法确认三态；目标未确认提交禁用（不静默创建到旧项目）；切换项目 flash 高亮且已填内容保留；底栏注随状态切换 | #newProjBanner + #fSubmitNote；app.js renderNewProjBanner；actions/app.mjs newProjectPresentation（loading/ready/error 三相，canCreate=projectsState ok 且有当前项目） | 纳入 | `ShellViewModel` bannerPhase/bannerProject/bannerFlash/submitAllowed（三相：注册表 loading → 提交禁用；error → 提交禁用；ok → 显示将创建到项目）；新建抽屉顶部目标条 + 提交按钮禁用联动 + 切换 flash 提示（内容保留经表单属性不动） | 已落实（「加载中」在桌面为注册表读取瞬间，本地读取快但仍有三态建模与禁用联动） | S2/S7 |
+| BUG-20260921-011（Bug） | 项目选择器静态首帧与四态：加载中（禁用+占位）/加载失败（占位即重试入口）/暂无项目（禁用+引导）/列表（正常切换）；固定宽度防塌缩、脚本失败不空选择器 | #projectSel；app.js renderProjectSel；actions/app.mjs projectSelectionModel（当前项目不在列表时前置） | 纳入 | 顶栏项目 ComboBox：ShellViewModel projectsState 四态驱动（loading 禁用占位 / error 占位「加载失败，点此重试」选择即重试 / empty 禁用「暂无项目」+ 管理项目入口 / ok 列表切换）；当前项目不在注册表时前置保留展示 | 已落实（桌面无「脚本加载失败」形态，读取失败即 error 态；重试入口语义一致） | S1 |
+| REQ-20260910-012（需求） | 模块页签上移并入顶栏（标题右侧、操作区左侧）；项目路径默认不显示（移入管理面板） | index.html header .module-nav；#dataDir 无项目简短引导 | 纳入（核验） | 桌面首期顶栏已为「标题块+模块页签+项目块+操作」结构（App.buildTopBar）；本轮补：项目完整路径从顶栏移入管理面板行内展示（顶栏保留短名 + 状态） | 已落实 | 布线走查 |
+| REQ-20260910-014（需求） | 管理项目/新建改右侧贴边通高侧拉面板（头部常驻、内容独立滚动、无遮罩） | index.html #projModalWrap/#modalWrap .side-panel | 纳入 | `board.ui.ProjectPanel` 右侧侧拉面板（头部标题/说明/✕ + 内容滚动 + 关闭）；新建抽屉桌面首期已是右侧滑入形态 | 已落实 | 布线走查 |
+| REQ-20260910-009（需求） | 搜索模块优化：范围标签常显（#searchScope）、显式清除按钮（有词时出现，点击/Esc 清空并还焦点）、统一反馈条（关键词/范围/命中数/未输入/加载/空结果/失败/截断状态） | #pageHead/#searchFeedback；app.js updateSearchPlaceholder/renderSearchFeedback/syncSearchClearBtn/bindSearchOnce | 纳入（基础设施 + 已建模块） | App 中列搜索框补：范围提示（占位符随模块）、清除按钮（有词显示、清空还焦点）、无结果/截断反馈沿用 truncationNotice 与空列表提示；命令模块搜索已有（第 1 批） | 已落实（build/runs 模块搜索占位与反馈随对应模块批次补齐——模块未建，无文案可登记） | V2（第 1 批命令搜索）；需求列表搜索既有用例 |
+| REQ-20260910-016（需求） | 排序菜单迁入搜索框左侧定位组（排序 → 搜索 Tab 序）；BUG-20260910-018/BUG-20260911-001 组内不换行 | index.html #locateGroup；REQ-20260908-002 排序记忆 localStorage | 纳入 | 桌面中列工具区排序下拉与搜索相邻（工具区排序行紧邻搜索框）；排序选择记忆经 DesktopPrefs 持久化（S8） | 已落实（组内换行为 CSS 层细节，JavaFX 布局以同行 HBox 承载，窄窗经既有响应式布局处理） | S8；布线走查 |
+| REQ-20260906-015（需求） | 模块搜索：需求看板搜需求/Bug/文档（远程），文件看板搜文件；反馈条按模块渲染 | app.js renderSearchFeedback（view=status 走 /api/search items+docs+files） | 部分纳入 | 公共搜索基础设施（范围/清除/反馈）+ 需求列表条目搜索（id/标题包含，SearchRules 既有）已落实 | 部分纳入：**文档内容搜索**（readDoc 全文检索）与文件模块搜索归「需求模块差异补齐」批次（涉及文档索引读取范围设计，不与本批基础设施耦合）；已列入该批待办 | S 系列 + 既有 SearchRules 用例；文档搜索差异见本表 |
+| REQ-20260906-024（需求） | 顶栏「待处理 N」计数入口：当前项目模型待处理（Codex 派发模型待选）>0 时显示，点击进设置模块查看原因与恢复入口 | app.js showDispatchBadge（4418）；GET /api/dispatch/pending → dispatchStore.listModelPending | 部分纳入（归设置模块批次） | 落地页（设置模块模型待处理区）桌面未建——本批不新增无落地死按钮（README：不新增空按钮/无效入口） | 部分纳入：计数数据口径（runtime/dispatch 账本 modelPending）与入口一并归「设置模块批次」实现；本批已留分析记录，不算排除（待确认项单列） | 待设置模块批次验证 |
+| REQ-20260910-001（需求） | Cmd+R 刷新回到刷新前界面（浏览状态快照：项目/视图/档位/排序/搜索 localStorage 协议归 action） | actions/board.mjs saveViewSnapshot；app.js boot 恢复 | 部分纳入（等价口径） | 桌面无页面刷新概念；等价能力=应用重启恢复：项目选择/排序/语言经 DesktopPrefs 持久化（S2/S7/S8），档位/搜索/视图为会话态（浏览器快照含视图态，桌面模块页签会话内保持） | 部分纳入：重启恢复覆盖项目/排序/语言；档位与搜索词不跨重启（与浏览器差异如实记录，如需补齐走后续轮次） | S2/S7/S8 |
+| BUG-20260907-009（Bug） | 页内自绘确认对话框替代 window.confirm（IAB 内同步 confirm 冻结整页） | app.js uiConfirm | 排除（平台差异） | 桌面使用 JavaFX 原生 Dialog/Alert（模态事件循环，不冻结、始终可见）——原缺陷（内置浏览器引擎同步 confirm 冻结）在桌面平台不存在 | 排除理由：Bug 触发条件为 ZCode 内置浏览器环境特有；桌面确认弹窗语义（异步、可见、Esc/Enter）已满足该单意图 | 既有删除/强制完成确认弹窗（DetailPane） |
+| REQ-20260910-019（需求） | 营销档案未保存切换项目确认（保存并切换/放弃/取消） | #mktSwitchWrap；marketing.js | 排除（模块隐藏） | 营销模块在 HIDDEN_VIEWS（README 边界不恢复），无未保存草稿场景 | 排除理由：能力属隐藏模块且无其他可见入口承载同能力；后续如恢复营销模块再随模块批次实现 | 不适用 |
+| REQ-20260908-002（需求，排序部分） | 五档共用排序键 + 选择记忆 localStorage；已完成默认 100 项截断 | actions/board.mjs 快照协议；#reqSort | 纳入（记忆部分；截断已实现） | 排序下拉（五种键）首期已有；本轮补选择记忆（DesktopPrefs，S8）；done 档 100 截断 SearchRules 既有 | 已落实 | S8；既有 SearchRules/Rules 用例 |
+
+### 第 2 批连接/加载/失败提示与轮询对齐说明
+
+浏览器以 2s 轮询 /api/board 驱动数据新鲜度与 ●/○ 连接指示（markConnection：在线「实时连接：每 2 秒自动刷新」/离线「服务离线：数据停止刷新」）。桌面无服务连接概念，等价实现：App 内 2s 周期静默刷新（`BoardViewModel.pollRefresh`：不置 busy、成功静默应用保持选择/档位/搜索、失败保留旧数据并置 staleNotice + 指示灯 ○、迟到结果代际守卫）；CLI/浏览器改动后桌面无需重启即可见（README 数据一致性第 3 条）。对应 REQ-20260906-002（看板自动刷新）口径，该单归需求模块差异批次正式逐单补录。
+
+### 第 2 批未纳入说明
+
+- 待处理 badge（REQ-20260906-024）与全局面板「进入项目任务」跳转（BUG-20260910-004 行内按钮）：落地页（设置/任务模块）未建，按「不新增无落地入口」原则归对应模块批次，见上表。
+- 需求模块文档内容搜索（REQ-20260906-015 的 docs 部分）：归需求模块差异补齐批次。
+- 以上均为部分纳入单的剩余能力，非整单排除。
 
 ### 本批未纳入说明
 
@@ -40,9 +80,8 @@
 
 ## 后续批次待办（按 README 功能对照表）
 
-- 公共入口批次：项目管理/全局任务/新建/语言（含上表两 i18n 单）/快捷键/截图附件
-- 需求模块差异补齐批次（六档/批量/AI 快捷启动等与浏览器 current 行为的差距核对 + 初始化卡接入命令模块引导）
+- 需求模块差异补齐批次（六档/批量/AI 快捷启动等与浏览器 current 行为的差距核对 + 初始化卡接入命令模块引导 + 文档内容搜索 REQ-20260906-015 docs 部分 + REQ-20260906-002 轮询单正式补录）
 - 发布模块批次（版本计划/文档翻译/合并发布分支/App Store 条件能力）
-- 任务模块批次（四页签/运行态/确认与外部会话）
-- 设置模块批次（各分区/数据布局迁移/Git 工作流）
-- 其余 447 个 done 单按模块归属在对应批次逐单补录到上表（每单均留浏览器入口依据与 JavaFX 落实/差距记录）
+- 任务模块批次（四页签/运行态/确认与外部会话 + 全局行「进入项目任务」跳转接入）
+- 设置模块批次（各分区/数据布局迁移/Git 工作流 + 待处理 badge REQ-20260906-024 计数与落地页）
+- 其余 428 个 done 单按模块归属在对应批次逐单补录到上表（每单均留浏览器入口依据与 JavaFX 落实/差距记录）
