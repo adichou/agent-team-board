@@ -50,6 +50,18 @@ final class DetailPane {
   private final VBox head;
   private final VBox emptyState = new VBox(8);
   private final VBox attachmentsBox = new VBox(4);
+  // 第 3 批：相邻条目导航（REQ-20260910-007 抽屉按钮 + BUG-20260903-001 冻结范围位置标注）
+  private final Button prevBtn = new Button();
+  private final Button nextBtn = new Button();
+  private final Label navPos = new Label();
+  /** 详情页签文案（对齐浏览器 DOC_LABEL；cases/coverage 为结构化测试页签 REQ-20261007-001）。 */
+  private static final Map<String, String> DOC_TAB_LABEL = Map.of(
+      "README.md", "说明",
+      "design.md", "设计",
+      "licenses.md", "开源许可",
+      "cases", "测试用例",
+      "coverage", "测试覆盖率",
+      "test-report.md", "测试报告");
 
   DetailPane(BoardViewModel vm, Tr tr) {
     this.vm = vm;
@@ -74,7 +86,7 @@ final class DetailPane {
     formErrorLabel.textProperty().bind(Bindings.createStringBinding(() -> tr.t(vm.formError().get()),
         vm.formError(), tr.language()));
     formErrorLabel.getStyleClass().add("error-text");
-    // 头部（原型 detail-head：类型 tag + 元信息行，大标题）
+    // 头部（原型 detail-head：类型 tag + 元信息行，大标题；相邻导航行）
     laneTag.getStyleClass().add("tag");
     laneTag.setManaged(false);
     laneTag.setVisible(false);
@@ -82,7 +94,22 @@ final class DetailPane {
     itemTitle.setWrapText(true);
     HBox headRow = new HBox(10, laneTag, meta);
     headRow.setAlignment(Pos.CENTER_LEFT);
-    this.head = new VBox(6, headRow, itemTitle);
+    prevBtn.textProperty().bind(tr.bind("← 上一条"));
+    nextBtn.textProperty().bind(tr.bind("下一条 →"));
+    prevBtn.getStyleClass().add("compact");
+    nextBtn.getStyleClass().add("compact");
+    prevBtn.setOnAction(e -> {
+      vm.navPrev();
+      refreshNavPos();
+    });
+    nextBtn.setOnAction(e -> {
+      vm.navNext();
+      refreshNavPos();
+    });
+    navPos.getStyleClass().add("muted");
+    HBox navRow = new HBox(8, prevBtn, navPos, nextBtn);
+    navRow.setAlignment(Pos.CENTER_LEFT);
+    this.head = new VBox(6, headRow, itemTitle, navRow);
 
     // 空态（原型 .empty：居中标题 + 提示，未选中条目时替代全部内容区）
     emptyState.setAlignment(Pos.CENTER);
@@ -192,32 +219,110 @@ final class DetailPane {
     docs.setManaged(!none);
     emptyState.setVisible(none);
     emptyState.setManaged(none);
+    refreshNavPos();
     if (none) {
       laneTag.setVisible(false);
       laneTag.setManaged(false);
       itemTitle.setText("");
       meta.setText("未选择条目");
-    } else {
-      laneTag.setText(Lanes.label(Lanes.laneOf(item.toStatus())));
-      laneTag.setVisible(true);
-      laneTag.setManaged(true);
-      itemTitle.setText(item.title());
-      meta.setText("单号 " + item.id() + " · 所有者 " + (item.owner() == null ? "—" : item.owner())
-          + " · 创建 " + shortTime(item.createdAt()) + " · 更新 " + shortTime(item.updatedAt()));
+      return;
     }
-    for (String doc : vm.docsOf(item) /* vm.docContent() 是单属性，选中页签切换时经 loadDoc 刷新 */) {
-      Tab tab = new Tab(doc);
-      tab.setUserData(doc);
-      // 每个 Tab 独立 Label：同一 Node 只能有一个父节点，共用实例会只剩最后一个 Tab 持有内容
-      Label label = new Label();
-      label.setWrapText(true);
-      label.textProperty().bind(vm.docContent());
-      tab.setContent(new VBox(label));
+    laneTag.setText(Lanes.label(Lanes.laneOf(item.toStatus())));
+    laneTag.setVisible(true);
+    laneTag.setManaged(true);
+    itemTitle.setText(item.title());
+    meta.setText("单号 " + item.id() + " · 所有者 " + (item.owner() == null ? "—" : item.owner())
+        + " · 创建 " + shortTime(item.createdAt()) + " · 更新 " + shortTime(item.updatedAt()));
+    // 页签序列（对齐浏览器 drawerDocTabs）：README/设计固定 + licenses.md 插设计后 +
+    // cases/coverage 固定结构化 + test-report.md 末位；缺失 .md 文档页签保留、内容为缺失说明
+    List<String> docsList = vm.docsOf(item);
+    List<String> tabs = new java.util.ArrayList<>(List.of("README.md", "design.md"));
+    if (docsList.contains("licenses.md")) {
+      tabs.add(tabs.indexOf("design.md") + 1, "licenses.md");
+    }
+    tabs.add("cases");
+    tabs.add("coverage");
+    if (docsList.contains("test-report.md")) {
+      tabs.add("test-report.md");
+    }
+    for (String key : tabs) {
+      Tab tab = new Tab(tr.t(DOC_TAB_LABEL.getOrDefault(key, key)));
+      if ("cases".equals(key) || "coverage".equals(key)) {
+        // 结构化测试页签（REQ-20261007-001）：数据源为条目 tests/*.json + coverage/summary.json；
+        // userData 置 null → 选中不触发 loadDoc；coverage 无证据时与 cases 同源给空态提示
+        tab.setUserData(null);
+        Label label = new Label();
+        label.setWrapText(true);
+        if ("cases".equals(key)) {
+          label.setText(evidenceText(item));
+        } else {
+          TestingEvidence.CoverageEvidence cov = vm.projectRoot().get() == null || item == null
+              ? null : TestingEvidence.loadCoverage(boardRootOf(), item.id(), null);
+          label.setText(cov == null || !"ok".equals(cov.status())
+              ? tr.t("暂无测试覆盖率证据（条目目录 coverage/summary.json 缺失）。")
+              : coverageText(cov));
+        }
+        tab.setContent(new VBox(label));
+      } else {
+        tab.setUserData(key);
+        // 每个 Tab 独立 Label：同一 Node 只能有一个父节点，共用实例会只剩最后一个 Tab 持有内容
+        Label label = new Label();
+        label.setWrapText(true);
+        label.textProperty().bind(vm.docContent());
+        tab.setContent(new VBox(label));
+      }
       docs.getTabs().add(tab);
     }
     renderAttachments(item);
     // 初始挂载与切换条目时都与 allowedActions 对齐一次（监听器只报变更）
     renderActions();
+    // 默认落「说明」页签（选中变化触发 loadDoc；README 缺失时缺失说明随页签呈现）
+    docs.getSelectionModel().selectFirst();
+  }
+
+  /** 相邻导航位置刷新（含边界禁用）。 */
+  private void refreshNavPos() {
+    String pos = vm.navPos();
+    navPos.setText(pos);
+    boolean none = pos.isEmpty();
+    prevBtn.setDisable(none);
+    nextBtn.setDisable(none);
+  }
+
+  /** 结构化测试证据文本（cases / coverage 页签与「测试证据」弹窗同源）。 */
+  private String evidenceText(BoardItem item) {
+    TestingEvidence.Evidence evidence = vm.projectRoot().get() == null || item == null
+        ? null
+        : TestingEvidence.load(boardRootOf(), item.id());
+    TestingEvidence.Presentation presentation = TestingEvidence.presentation(evidence);
+    if (presentation.empty()) {
+      return tr.t("暂无结构化测试用例证据（条目目录 tests/*.json 缺失）。");
+    }
+    StringBuilder text = new StringBuilder();
+    for (TestingEvidence.Row row : presentation.rows()) {
+      text.append(row.id()).append(" — 分析：").append(row.analysisStatus())
+          .append(" · 开发：").append(row.developStatus()).append('\n');
+    }
+    if (presentation.totals() != null) {
+      text.append('\n').append(tr.t("全量用例：")).append(presentation.totals().total())
+          .append("（").append(tr.t("通过")).append(' ').append(presentation.totals().passed())
+          .append('）');
+    }
+    return text.toString();
+  }
+
+  /** 覆盖率摘要文本（coverage 页签：summary.json changed/all 统计）。 */
+  private String coverageText(TestingEvidence.CoverageEvidence cov) {
+    StringBuilder text = new StringBuilder(tr.t("分支覆盖率证据（条目目录 coverage/summary.json）"));
+    if (cov.summary() != null && cov.summary().path("changed").isObject()) {
+      var changed = cov.summary().path("changed");
+      text.append("\nchanged：").append(changed.path("covered").asInt()).append(" / ")
+          .append(changed.path("total").asInt());
+    }
+    if (cov.htmlAvailable()) {
+      text.append('\n').append(tr.t("HTML 报告：条目目录 coverage/html/index.html"));
+    }
+    return text.toString();
   }
 
   /** 条目附件清单（条目目录 attachments/ 实际文件；点击查看大图）。 */

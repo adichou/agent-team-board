@@ -22,6 +22,7 @@ import board.vm.ShellViewModel;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javafx.application.Application;
@@ -88,6 +89,9 @@ public final class App extends Application {
   private javafx.scene.Node commandsRoot;
   private ProjectPanel projectPanel;
   private GlobalPanel globalPanel;
+  // 第 3 批：批量行引用（档位切换时按档收窄重渲染）与选中同步
+  private HBox batchBar;
+  private boolean syncingSelection;
   private VBox emptyCards = new VBox(10);
   private VBox bannerBox = new VBox(4);
   private Label bannerTitle = new Label();
@@ -132,10 +136,11 @@ public final class App extends Application {
 
     DetailPane detail = new DetailPane(vm, tr);
 
-    // 命令模块（REQ-20261023-003 第 1 批）：同一项目上下文，独立视图模型
+    // 命令模块（REQ-20261023-003 第 1 批）：同一项目上下文，独立视图模型；
+    // 第 3 批：未初始化引导「去初始化」切回需求模块（初始化卡随 projectState 显示）
     cmdVm = new CommandsViewModel(new CliRegistry(), new CliRunner(), worker, Platform::runLater,
         java.time.Clock.systemDefaultZone());
-    commandsPane = new CommandsPane(cmdVm, tr);
+    commandsPane = new CommandsPane(cmdVm, tr, () -> showModule("req"));
     commandsRoot = commandsPane.node();
     vm.projectRoot().addListener((obs, old, now) -> syncCommandsProject(now));
 
@@ -179,7 +184,7 @@ public final class App extends Application {
     StackPane.setAlignment(projectPanel.node(), Pos.CENTER_RIGHT);
     StackPane.setAlignment(globalPanel.node(), Pos.CENTER_RIGHT);
 
-    itemList.setCellFactory(view -> new ItemCell(vm, detail));
+    itemList.setCellFactory(view -> new ItemCell(vm, detail, tr));
     // 批量逐项结果：报告更新即弹结果清单（成功/失败逐行）
     vm.batchReport().addListener((obs, old, now) -> {
       if (now != null && !now.isBlank()) {
@@ -187,9 +192,22 @@ public final class App extends Application {
       }
     });
     itemList.getSelectionModel().selectedItemProperty().addListener((obs, old, now) -> {
+      if (syncingSelection) {
+        return;
+      }
       if (now != null) {
         vm.select(now);
       }
+    });
+    // 相邻导航/文档命中定位改动 selectedItem：列表选中态同步跟随（不回触 vm.select）
+    vm.selectedItem().addListener((obs, old, now) -> {
+      if (now == null || now.equals(itemList.getSelectionModel().getSelectedItem())) {
+        return;
+      }
+      syncingSelection = true;
+      itemList.getSelectionModel().select(now);
+      itemList.scrollTo(now);
+      syncingSelection = false;
     });
     vm.visibleItems().addListener((javafx.collections.ListChangeListener<BoardItem>) change ->
         itemList.setItems(FXCollections.observableArrayList(vm.visibleItems())));
@@ -495,8 +513,17 @@ public final class App extends Application {
     return lanesBox;
   }
 
-  /** 批量操作行（对齐 Web 版：位于条目区域底部，作用于当前档位内勾选条目）。 */
+  /** 批量操作行（对齐 Web 版 REQ-20260908-027：按当前档收窄——只显示/只作用于当前档操作；
+   *  全选/全不选（BUG-20260909-002 清空选择统一走全不选）。 */
   private HBox buildBatchBar() {
+    Button selectAll = tr.button("全选");
+    selectAll.getStyleClass().add("compact");
+    selectAll.disableProperty().bind(vm.writesAllowed().not());
+    selectAll.setOnAction(e -> vm.selectAllChecks());
+    Button selectNone = tr.button("全不选");
+    selectNone.getStyleClass().add("compact");
+    selectNone.disableProperty().bind(vm.writesAllowed().not());
+    selectNone.setOnAction(e -> vm.deselectChecks());
     Button acceptAll = tr.button("批量接受");
     acceptAll.getStyleClass().add("compact");
     acceptAll.disableProperty().bind(vm.writesAllowed().not());
@@ -505,20 +532,83 @@ public final class App extends Application {
     planAll.getStyleClass().add("compact");
     planAll.disableProperty().bind(vm.writesAllowed().not());
     planAll.setOnAction(e -> vm.batchOp(BatchOperations.Op.PLAN));
+    Button rejectAll = tr.button("驳回待接受");
+    rejectAll.getStyleClass().add("compact");
+    rejectAll.disableProperty().bind(vm.writesAllowed().not());
+    rejectAll.setOnAction(e -> vm.batchOp(BatchOperations.Op.REJECT_ACCEPT));
     Button unplanAll = tr.button("批量移出计划");
     unplanAll.getStyleClass().add("compact");
     unplanAll.disableProperty().bind(vm.writesAllowed().not());
     unplanAll.setOnAction(e -> vm.batchOp(BatchOperations.Op.UNPLAN));
-    HBox bar = new HBox(8, acceptAll, planAll, unplanAll, truncationLabel);
+    HBox bar = new HBox(8, selectAll, selectNone, acceptAll, planAll, rejectAll, unplanAll,
+        truncationLabel);
     bar.setPadding(new Insets(8, 12, 10, 12));
     bar.getStyleClass().add("batch-bar");
+    bar.getProperties().put("byLane", Map.of(
+        "submitted", List.of(selectAll, selectNone, acceptAll),
+        "accepted", List.of(selectAll, selectNone, planAll, rejectAll),
+        "planned", List.of(selectAll, selectNone, unplanAll)));
+    renderBatchBar(bar);
     return bar;
   }
 
-  /** 中列：搜索整行（范围提示随模块）+ 排序/清空 + 卡片列表 + 批量行。 */
+  /** 批量行按当前档收窄：非本档操作按钮隐藏（REQ-20260908-027；无操作档仅全不选清理）。 */
+  @SuppressWarnings("unchecked")
+  private void renderBatchBar(HBox bar) {
+    Map<String, List<Button>> byLane = (Map<String, List<Button>>) bar.getProperties().get("byLane");
+    List<Button> visible = byLane.getOrDefault(vm.activeLane().get(), List.of());
+    for (javafx.scene.Node child : bar.getChildren()) {
+      if (child instanceof Button button) {
+        boolean show = visible.contains(button);
+        button.setManaged(show);
+        button.setVisible(show);
+      }
+    }
+  }
+
+  /** 中列：搜索整行（范围提示随模块）+ 反馈条 + 文档命中清单 + 排序/清空 + 卡片列表 + 批量行。 */
   private VBox buildCenter() {
-    searchField.promptTextProperty().bind(tr.bind("搜索编号 / 标题 / 描述"));
+    searchField.promptTextProperty().bind(tr.bind("搜索编号 / 标题 / 描述 / 文档内容"));
     searchField.setMaxWidth(Double.MAX_VALUE);
+
+    // 搜索反馈条（REQ-20260906-015：命中条目 N 项 / 当前档可见 M 项；文档命中超限标注）
+    Label feedback = new Label();
+    feedback.getStyleClass().add("muted");
+    feedback.setWrapText(true);
+    feedback.textProperty().bind(Bindings.createStringBinding(() -> {
+      String text = vm.searchFeedback().get();
+      if (text.isEmpty()) {
+        return "";
+      }
+      return vm.docsTruncated().get() ? text + tr.t("（文档命中超过 50 条，已截断）") : text;
+    }, vm.searchFeedback(), vm.docsTruncated(), tr.language()));
+    feedback.managedProperty().bind(feedback.visibleProperty());
+    feedback.visibleProperty().bind(vm.searchFeedback().isEmpty().not());
+
+    // 文档内容命中清单（点击定位条目与命中文档；REQ-20260906-015 docs 部分）
+    ListView<board.core.DocSearch.DocHit> docsList = new ListView<>();
+    docsList.getStyleClass().add("card-list");
+    docsList.setPrefHeight(96);
+    docsList.setCellFactory(view -> new ListCell<board.core.DocSearch.DocHit>() {
+      @Override
+      protected void updateItem(board.core.DocSearch.DocHit hit, boolean empty) {
+        super.updateItem(hit, empty);
+        setText(empty || hit == null ? null
+            : hit.id() + " · " + hit.name() + ":" + hit.line() + " — " + hit.text());
+      }
+    });
+    docsList.setItems(FXCollections.observableArrayList());
+    vm.docsHits().addListener((javafx.collections.ListChangeListener<board.core.DocSearch.DocHit>) change ->
+        docsList.setItems(FXCollections.observableArrayList(vm.docsHits())));
+    docsList.setOnMouseClicked(e -> {
+      board.core.DocSearch.DocHit hit = docsList.getSelectionModel().getSelectedItem();
+      if (hit != null) {
+        vm.openDocHit(hit);
+      }
+    });
+    docsList.managedProperty().bind(docsList.visibleProperty());
+    docsList.visibleProperty().bind(Bindings.createBooleanBinding(
+        () -> !vm.docsHits().isEmpty(), vm.docsHits()));
 
     sortBox.setMaxWidth(Double.MAX_VALUE);
     HBox.setHgrow(sortBox, Priority.ALWAYS);
@@ -530,12 +620,14 @@ public final class App extends Application {
     });
     HBox sortRow = new HBox(8, sortBox, clear);
 
-    VBox tools = new VBox(8, searchField, sortRow);
+    VBox tools = new VBox(8, searchField, feedback, docsList, sortRow);
     tools.getStyleClass().add("tools");
 
     itemList.getStyleClass().add("card-list");
     VBox.setVgrow(itemList, Priority.ALWAYS);
-    VBox box = new VBox(tools, itemList, buildBatchBar());
+    batchBar = buildBatchBar();
+    vm.activeLane().addListener((obs, old, now) -> renderBatchBar(batchBar));
+    VBox box = new VBox(tools, itemList, batchBar);
     box.getStyleClass().add("list-col");
     box.setPrefWidth(330);
     return box;
@@ -684,19 +776,15 @@ public final class App extends Application {
     return false;
   }
 
-  /** ←/→ 当前筛选列表上一条/下一条详情（边界停止不循环）。 */
+  /** ←/→ 相邻条目导航（同状态冻结范围，边界停止；对齐浏览器 drawerNeighbors 口径）。 */
   private boolean navDetail(int delta) {
     if (typing() || panelOpen() || reqTab.getScene() == null || cmdTab.isSelected()) {
       return false;
     }
-    int index = itemList.getSelectionModel().getSelectedIndex();
-    int target = index + delta;
-    if (index < 0 || target < 0 || target >= itemList.getItems().size()) {
+    if (vm.selectedItem().get() == null) {
       return false;
     }
-    itemList.getSelectionModel().select(target);
-    itemList.scrollTo(target);
-    return true;
+    return delta < 0 ? vm.navPrev() : vm.navNext();
   }
 
   /** / 聚焦当前模块搜索框。 */
@@ -821,11 +909,12 @@ public final class App extends Application {
     return index < 0 ? "updated-desc" : keys.get(index);
   }
 
-  /** 列表卡片（原型 .card）：元信息行（勾选框+编号+图标组）／标题／元信息行（档位+更新时间）。 */
+  /** 列表卡片（原型 .card）：元信息行（勾选框+编号+图标组）／标题／元信息行（档位+徽标+更新时间）。 */
   private static final class ItemCell extends ListCell<BoardItem> {
 
     private final BoardViewModel vm;
     private final DetailPane detail;
+    private final Tr tr;
     private final VBox card = new VBox(6);
     private final CheckBox check = new CheckBox();
     private final Label id = new Label();
@@ -835,6 +924,7 @@ public final class App extends Application {
     private final Button deleteBtn = iconButton("🗑", "删除（仅待接受，不可恢复）");
     private final Label title = new Label();
     private final Label lane = new Label();
+    private final Label bugs = new Label();
     private final Label time = new Label();
     private BoardItem current;
 
@@ -845,9 +935,10 @@ public final class App extends Application {
       return button;
     }
 
-    ItemCell(BoardViewModel vm, DetailPane detail) {
+    ItemCell(BoardViewModel vm, DetailPane detail, Tr tr) {
       this.vm = vm;
       this.detail = detail;
+      this.tr = tr;
       // 类型不单独展示（与 Web 版一致）：单号前缀 REQ-/BUG- 已表义
       HBox icons = new HBox(4, copyBtn, acceptBtn, editBtn, deleteBtn);
       Region spring = new Region();
@@ -858,7 +949,7 @@ public final class App extends Application {
       title.setWrapText(true);
       Region spring2 = new Region();
       HBox.setHgrow(spring2, Priority.ALWAYS);
-      HBox bottomRow = new HBox(8, lane, spring2, time);
+      HBox bottomRow = new HBox(8, lane, bugs, spring2, time);
       bottomRow.getStyleClass().add("meta-row");
       card.getChildren().addAll(topRow, title, bottomRow);
       card.prefWidthProperty().bind(widthProperty().subtract(28));
@@ -919,9 +1010,22 @@ public final class App extends Application {
       id.setText(item.id());
       title.setText(item.title());
       lane.setText(Lanes.label(Lanes.laneOf(item.toStatus())) + badgesOf(item));
+      // 下属 Bug 概要（需求行内「🛠 N（未完成 M）」；Bug 行不显示）
+      bugs.setText(item.bugCount() > 0
+          ? "🛠 " + item.bugCount()
+              + (item.openBugCount() > 0 ? "（" + tr.t("未完成") + " " + item.openBugCount() + "）" : "")
+          : "");
       time.setText("更新 " + shortTime(item.updatedAt()));
       setText(null);
       setGraphic(card);
+      // 完善徽标悬停提示（REQ-20260908-020 三态；跳转任务面板归任务模块批次）
+      board.core.RefineStates.Badge badge =
+          board.core.RefineStates.badge(item.status(), item.refineState());
+      if (badge != null) {
+        lane.setTooltip(new Tooltip(tr.t(badge.hint())));
+      } else {
+        lane.setTooltip(null);
+      }
     }
 
     /** ISO 时间戳截短为「MM-dd HH:mm」。 */
@@ -930,13 +1034,15 @@ public final class App extends Application {
       return s.length() >= 16 ? s.substring(5, 16).replace('T', ' ') : s;
     }
 
-    private static String badgesOf(BoardItem item) {
+    private String badgesOf(BoardItem item) {
       String badges = "";
       if (item.holdBadge() != null) {
         badges = badges + " ⚠待决" + item.holdBadge().unanswered();
       }
-      if (item.refineState() != null) {
-        badges = badges + " ·" + item.refineState();
+      // 完善徽标三态中文文案（REQ-20260908-020：仅已接受档展示；非 accepted 不显示）
+      board.core.RefineStates.Badge refine = board.core.RefineStates.badge(item.status(), item.refineState());
+      if (refine != null) {
+        badges = badges + " ·" + tr.t(refine.label());
       }
       if (item.agentCompletedAt() != null) {
         badges = badges + " ·已上报";

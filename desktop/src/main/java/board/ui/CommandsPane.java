@@ -41,10 +41,13 @@ final class CommandsPane {
   private final VBox historyBox = new VBox(4);
   private final ToggleButton recentTab = new ToggleButton();
   private final ToggleButton allTab = new ToggleButton();
+  // 第 3 批（REQ-20260920-004 差距④）：未初始化引导「去初始化」→ 需求模块初始化卡
+  private final Runnable goInit;
 
-  CommandsPane(CommandsViewModel vm, Tr tr) {
+  CommandsPane(CommandsViewModel vm, Tr tr, Runnable goInit) {
     this.vm = vm;
     this.tr = tr;
+    this.goInit = goInit;
     recentTab.textProperty().bind(tr.bind("最近执行"));
     allTab.textProperty().bind(tr.bind("全部命令"));
     root.setPadding(new Insets(14));
@@ -279,7 +282,16 @@ final class CommandsPane {
     }
     CommandsViewModel.Controls controls = vm.commandControls(spec);
     if (controls.needInit()) {
-      detailBox.getChildren().add(notice(tr.t("当前项目尚未初始化看板：该命令依赖看板数据，请先初始化。")));
+      VBox initBox = new VBox(6, notice(tr.t("当前项目尚未初始化看板：该命令依赖看板数据，请先初始化。")));
+      Button goInitBtn = tr.button("去初始化");
+      goInitBtn.getStyleClass().add("compact");
+      goInitBtn.setOnAction(e -> {
+        if (goInit != null) {
+          goInit.run();
+        }
+      });
+      initBox.getChildren().add(goInitBtn);
+      detailBox.getChildren().add(initBox);
     }
     if (!vm.cliAvailable()) {
       detailBox.getChildren().add(notice(tr.t("未找到 atb.mjs CLI 入口：无法下发命令（请确认项目或应用来自本仓库）。")));

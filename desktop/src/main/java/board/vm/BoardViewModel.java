@@ -83,6 +83,14 @@ public final class BoardViewModel {
   private final ListProperty<BoardItem> allItems = new SimpleListProperty<>(FXCollections.observableArrayList());
   private final BooleanProperty pollOk = new SimpleBooleanProperty(true);
   private final StringProperty staleNotice = new SimpleStringProperty("");
+  // 第 3 批（REQ-20261023-003）：文档内容搜索命中（REQ-20260906-015 docs 部分）与反馈条
+  private final ListProperty<board.core.DocSearch.DocHit> docsHits =
+      new SimpleListProperty<>(FXCollections.observableArrayList());
+  private final BooleanProperty docsTruncated = new SimpleBooleanProperty(false);
+  private final StringProperty searchFeedback = new SimpleStringProperty("");
+  private String lastDocsQuery;
+  // 第 3 批：相邻条目导航冻结快照（BUG-20260903-001 同状态范围口径）
+  private List<String> navScope = List.of();
 
   private long generation = 0;
   private Path boardRoot;
@@ -210,6 +218,11 @@ public final class BoardViewModel {
     busy.set(true);
   }
 
+  /** 测试钩子：直接设定相邻导航冻结快照（覆盖条目不在快照内的分支）。 */
+  public void setNavScopeForTest(List<String> ids) {
+    navScope = List.copyOf(ids);
+  }
+
   /** 测试钩子：全量条目。 */
   public ObservableList<BoardItem> allItemsForTest() {
     return allItems.get();
@@ -225,9 +238,24 @@ public final class BoardViewModel {
     return staleNotice;
   }
 
+  /** 文档内容搜索命中（REQ-20260906-015 docs 部分；点击定位条目与文档）。 */
+  public ListProperty<board.core.DocSearch.DocHit> docsHits() {
+    return docsHits;
+  }
+
+  /** 文档命中是否超限截断（50 条上限）。 */
+  public ReadOnlyBooleanProperty docsTruncated() {
+    return docsTruncated;
+  }
+
+  /** 搜索反馈条（命中条目 N 项 / 当前档可见 M 项；无搜索为空）。 */
+  public ReadOnlyStringProperty searchFeedback() {
+    return searchFeedback;
+  }
+
   // ---------- 项目与刷新 ----------
 
-  /** 打开项目（登记注册表；清理选择与勾选；代际 +1 后刷新）。 */
+  /** 打开项目（登记注册表；清理选择、勾选与搜索词——切换项目按项目重置，浏览器同口径；代际 +1 后刷新）。 */
   public void openProject(Path root) {
     generation++;
     projectRoot.set(root);
@@ -237,6 +265,12 @@ public final class BoardViewModel {
     docName.set("");
     docStatus.set("");
     docContent.set("");
+    searchQuery.set("");
+    docsHits.clear();
+    docsTruncated.set(false);
+    searchFeedback.set("");
+    lastDocsQuery = null;
+    navScope = List.of();
     applyState(root);
     if (root != null && "ready".equals(projectState.get())) {
       services.registry().register(root, true);
@@ -339,6 +373,23 @@ public final class BoardViewModel {
         .filter(i -> i.id().equals(st.id)).findFirst().orElseThrow()).toList();
     visibleItems.setAll(ordered);
     truncationNotice.set(view.notice());
+    // 搜索反馈条（REQ-20260906-015：跨档命中总数 + 当前档可见数；口径对齐浏览器 boardCountHint）
+    String q = searchQuery.get();
+    if (q.isEmpty()) {
+      searchFeedback.set("");
+    } else {
+      int total = SearchRules.itemHitCount(statuses, q);
+      int visible = ordered.size();
+      searchFeedback.set(visible > 0
+          ? "搜索命中条目 " + total + " 项（当前档可见 " + visible + " 项）"
+          : "搜索命中条目 " + total + " 项（当前档可见 0 项）：当前档无可见命中，切换状态筛选可查看其他档命中");
+    }
+    // 相邻导航冻结快照：按存活条目剔除已删单号（快照缺失保持空）
+    if (!navScope.isEmpty()) {
+      java.util.Set<String> alive =
+          items.stream().map(BoardItem::id).collect(java.util.stream.Collectors.toSet());
+      navScope = navScope.stream().filter(alive::contains).toList();
+    }
     if (selectedItem.get() != null) {
       items.stream().filter(i -> i.id().equals(selectedItem.get().id())).findFirst()
           .ifPresentOrElse(selectedItem::set, () -> selectedItem.set(null));
@@ -360,16 +411,51 @@ public final class BoardViewModel {
     applyItems(allItems.get());
   }
 
-  /** 设置搜索词（叠加当前档）。 */
+  /** 设置搜索词（叠加当前档；非空时并行发起条目文档内容搜索）。 */
   public void setSearch(String q) {
     searchQuery.set(SearchRules.normalize(q));
     applyItems(allItems.get());
+    scheduleDocSearch();
   }
 
-  /** 一键清空搜索（无结果空态恢复）。 */
+  /** 一键清空搜索（无结果空态恢复；文档命中与反馈一并清空）。 */
   public void clearSearch() {
     searchQuery.set("");
     applyItems(allItems.get());
+    docsHits.clear();
+    docsTruncated.set(false);
+    lastDocsQuery = null;
+  }
+
+  /**
+   * 文档内容搜索（worker 执行；apply 代际 + 关键词双重守卫，迟到结果不落地）；
+   * 同词不重复搜索；空关键词 / 未接入项目只清空。
+   */
+  private void scheduleDocSearch() {
+    String q = searchQuery.get();
+    if (q.isEmpty() || boardRoot == null) {
+      docsHits.clear();
+      docsTruncated.set(false);
+      lastDocsQuery = null;
+      return;
+    }
+    if (q.equals(lastDocsQuery)) {
+      return;
+    }
+    long gen = generation;
+    Path root = boardRoot;
+    List<String> ids = allItems.get().stream().map(BoardItem::id).toList();
+    worker.execute(() -> {
+      board.core.DocSearch.SearchResult result = board.core.DocSearch.search(root, ids, q);
+      apply.execute(() -> {
+        if (gen != generation || !q.equals(searchQuery.get())) {
+          return;
+        }
+        lastDocsQuery = q;
+        docsHits.setAll(result.hits());
+        docsTruncated.set(result.truncated());
+      });
+    });
   }
 
   /** 切换排序（非法回退默认）。 */
@@ -386,11 +472,65 @@ public final class BoardViewModel {
       docName.set("");
       docStatus.set("");
       docContent.set("");
+      navScope = List.of();
       return;
     }
     allowedActions.setAll(Actions.allowed(item));
+    // 相邻导航冻结快照：同状态范围（BUG-20260903-001：状态流转后导航不漂移）
+    navScope = allItems.get().stream()
+        .filter(i -> i.status().equals(item.status())).map(BoardItem::id).toList();
     List<String> docs = docsOf(item);
     loadDoc(docs.isEmpty() ? "README.md" : docs.get(0));
+  }
+
+  /** 相邻条目导航：上一条（边界停止返回 false）。 */
+  public boolean navPrev() {
+    return navMove(-1);
+  }
+
+  /** 相邻条目导航：下一条（边界停止返回 false）。 */
+  public boolean navNext() {
+    return navMove(1);
+  }
+
+  private boolean navMove(int delta) {
+    BoardItem cur = selectedItem.get();
+    if (cur == null) {
+      return false;
+    }
+    int idx = navScope.indexOf(cur.id());
+    if (idx < 0) {
+      return false;
+    }
+    int target = idx + delta;
+    if (target < 0 || target >= navScope.size()) {
+      return false;
+    }
+    String id = navScope.get(target);
+    allItems.get().stream().filter(i -> i.id().equals(id)).findFirst().ifPresent(this::select);
+    return true;
+  }
+
+  /** 相邻导航位置（「n / total」；未选中为空）。 */
+  public String navPos() {
+    BoardItem cur = selectedItem.get();
+    if (cur == null) {
+      return "";
+    }
+    int idx = navScope.indexOf(cur.id());
+    return idx < 0 ? "" : (idx + 1) + " / " + navScope.size();
+  }
+
+  /** 文档搜索命中定位：选中条目并加载命中文档（条目已删则忽略）。 */
+  public void openDocHit(board.core.DocSearch.DocHit hit) {
+    if (hit == null) {
+      return;
+    }
+    allItems.get().stream().filter(i -> i.id().equals(hit.id())).findFirst()
+        .ifPresent(item -> {
+          select(item);
+          loadDoc(hit.name());
+        });
   }
 
   /** 加载文档（缺失明确说明，不生成虚假内容）。 */
@@ -722,6 +862,23 @@ public final class BoardViewModel {
         "scripts/atb.mjs", false, true);
   }
 
+  /** 全选当前档可操作项（REQ-20260908-027：仅当前档；planned 档排除已认领；busy 忽略）。 */
+  public void selectAllChecks() {
+    if (busy.get()) {
+      return;
+    }
+    List<ItemStatus> statuses = allItems.get().stream().map(BoardItem::toStatus).toList();
+    batchChecks.setAll(BatchOperations.operableIds(statuses, activeLane.get()));
+  }
+
+  /** 全不选（清空当前档勾选；BUG-20260909-002：清空选择统一走本入口；busy 忽略）。 */
+  public void deselectChecks() {
+    if (busy.get()) {
+      return;
+    }
+    batchChecks.clear();
+  }
+
   /** 可用批量操作键（当前档决定）。 */
   public List<String> batchOpsForLane() {
     List<String> out = new ArrayList<>();
@@ -730,7 +887,7 @@ public final class BoardViewModel {
     }
     if ("accepted".equals(activeLane.get())) {
       out.add("移入计划");
-      out.add("驳回接受");
+      out.add("驳回待接受");
     }
     if ("planned".equals(activeLane.get())) {
       out.add("移出计划");
