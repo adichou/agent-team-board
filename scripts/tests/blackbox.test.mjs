@@ -60,7 +60,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.a
   // 子 node --test 会误判递归而跳过全部用例（BUG-20261021-003：不允许跳过用例）。
   const childEnv = { ...process.env, TZ: 'Asia/Shanghai' };
   delete childEnv.NODE_TEST_CONTEXT;
-  // 逐文件独立会话 + 有界多次重试（BUG-20261022-001）：吸收瞬时失败——含 Node 并发 GC ×
+  // 逐文件独立会话 + 有界多次重试（BUG-20261022-001）：吸收瞬时失败。requirements 12 文件
+  // 已迁 process 后端（REQ-20261024-001），vm SIGSEGV 面缩小；并发 GC 降速旗标随迁移移除
+  //（拖慢子进程），重试护栏按人工定界 q3 保留（仓库内仍有 vm 用例：顶层 blackbox-* 等）。原口径——含 Node 并发 GC ×
   // experimental-vm-modules 的原生 SIGSEGV（他杀时序，非用例回归；崩溃进程被 node:test 父进程
   // 转写为文件级 'test failed' + exit 1）——真实回归耗尽尝试仍失败照常报红；每次重试显式留痕，
   // 不吞观测。重试上限 4 次（共 5 次尝试）：实测单文件单次尝试崩溃率最高约 28%
@@ -72,7 +74,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.a
   const MAX_ATTEMPTS = 5;
   function runFileOnce(file) {
     return spawnSync(process.execPath, [
-      '--no-concurrent-marking', '--no-concurrent-sweeping',
       '--experimental-vm-modules', '--test', '--test-concurrency=1',
       `--test-reporter=${fileURLToPath(import.meta.url)}`,
       fileURLToPath(new URL(file, directory)),
@@ -81,7 +82,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.a
   const counts = { tests: 0, passed: 0, failed: 0, cancelled: 0, skipped: 0, todo: 0 };
   let durationMs = 0, complete = true, failedFiles = 0;
   const retriedPassed = [];
-  for (const file of files) {
+  // REQ-20261024-001：requirements 已迁 process 后端（无 vm SIGSEGV 顾虑），文件级限流
+  // 并发（CONCURRENCY）执行；重试仍逐次串行。
+  const CONCURRENCY = Number(process.env.ATB_BLACKBOX_CONCURRENCY || 3);
+  const runWithRetry = file => {
     let result, attempts = 0;
     do {
       result = runFileOnce(file);
@@ -89,6 +93,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.a
       if (result.status !== 0 && attempts < MAX_ATTEMPTS)
         console.log(`⚠ ${file} 第 ${attempts}/${MAX_ATTEMPTS} 次尝试失败（exit=${result.status ?? 'null'}），重试`);
     } while (result.status !== 0 && attempts < MAX_ATTEMPTS);
+    return { file, result, attempts };
+  };
+  const outcomes = [];
+  for (let i = 0; i < files.length; i += CONCURRENCY)
+    outcomes.push(...await Promise.all(files.slice(i, i + CONCURRENCY).map(runWithRetry)));
+  for (const { file, result, attempts } of outcomes) {
     assert.ifError(result.error);
     const fileSummary = readSummary(result);
     if (!fileSummary) {

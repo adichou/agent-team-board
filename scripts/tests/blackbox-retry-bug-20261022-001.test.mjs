@@ -70,14 +70,15 @@ test('BB-RETRY-02 persistent file failure fails all attempts and stays red', () 
 });
 
 /**
- * 编号：BB-RETRY-03；单号：BUG-20261022-001。
- * 场景：首败重试吸收不了同一文件的连续两次竞态命中（2026-10-23 复验实测），
- * 需在源头规避触发器——Node 并发 GC × experimental-vm-modules 的原生竞态。
+ * 编号：BB-RETRY-03；单号：BUG-20261022-001（旗标口径由 REQ-20261024-001 变更）。
+ * 场景：黑盒 requirements 已迁 process 后端，vm 时代的并发 GC 降速旗标（--no-concurrent-
+ * marking / --no-concurrent-sweeping）不再需要且拖慢子进程，已从逐文件会话移除；
+ * 实验旗标与串行并发仍须保持。
  * 输入：探针用例文件把自身 process.execArgv 落盘，经聚合入口逐文件会话执行。
- * 预期：最内层测试进程（VM 模块图构建处，即崩溃点）的 execArgv 同时含
- * --no-concurrent-marking 与 --no-concurrent-sweeping（node:test 透传 execArgv）。
+ * 预期：最内层测试进程的 execArgv 不含两个并发 GC 降速旗标；仍含
+ * --experimental-vm-modules 且 --test-concurrency=1 生效。
  */
-test('BB-RETRY-03 per-file sessions forward concurrent-GC off flags to the innermost test process', () => {
+test('BB-RETRY-03 per-file sessions drop concurrent-GC flags after process migration', () => {
   const { directory, cases } = buildSuite('gcflags');
   try {
     const marker = join(directory, 'execargv.json');
@@ -90,7 +91,8 @@ test('BB-RETRY-03 per-file sessions forward concurrent-GC off flags to the inner
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const execArgv = JSON.parse(readFileSync(marker, 'utf8'));
     for (const flag of ['--no-concurrent-marking', '--no-concurrent-sweeping'])
-      assert.ok(execArgv.includes(flag), `逐文件会话必须向测试进程透传 ${flag}（实际：${execArgv.join(' ')}）`);
+      assert.ok(!execArgv.includes(flag), `process 迁移后不应再透传 ${flag}（实际：${execArgv.join(' ')}）`);
+    assert.ok(execArgv.includes('--experimental-vm-modules'), `实验旗标必须保持（实际：${execArgv.join(' ')}）`);
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 

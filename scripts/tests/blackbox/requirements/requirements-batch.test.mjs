@@ -2,50 +2,53 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBoard, BOARD_ROOT } from '../utils.mjs';
-import { row, lane, openItem, readState } from './req-util.mjs';
+import { BOARD_ROOT  } from '../utils.mjs';
+import { openReqBoard, row, lane, openItem, readState, SEL } from './req-util.mjs';
 import { boardData, item } from '../baord-data.mjs';
 
 /**
  * 编号：SC-REQ-BATCH-01
  * 场景：全选全不选和选择不打开详情。
- * 输入：三个待接受条目，单选、全选、全不选。
- * 预期：数量正确，动作组按选择显隐，不修改状态。
+ * 输入：
+ * 【文件】三个待接受条目 REQ-20261001-001/002/003。
+ * 【界面】① 初始观察「全不选」禁用；② 勾选 001；③ 点「全选」；④ 点「全不选」。
+ * 预期：计数依次为已选 1 项/3 项；勾选不打开详情抽屉；全不选后动作组隐藏、无勾选残留；
+ *   三条目状态均未变化（仍待接受）。
  * 单号：REQ-20261021-001
- * 方法：items.selectOperable/deselect、app.setSelection。
  */
 test('SC-REQ-BATCH-01 全选全不选和选择不打开详情', { timeout: 30_000 }, async t => {
-  const items = [item(1), item(2), item(3)], f = await openBoard(t, boardData({ items }));
-  await expect(f.page.locator('#selectNone')).toBeDisabled();
+  const items = [item(1), item(2), item(3)], f = await openReqBoard(t, boardData({ items }));
+  await expect(f.page.locator(SEL.selectNoneButton)).toBeDisabled();
   await row(f, items[0].id).getByRole('checkbox').check();
-  await expect(f.page.locator('#selCount')).toHaveText('已选 1 项');
-  await expect(f.page.locator('#drawer h2')).toHaveCount(0);
-  await f.page.locator('#selectOperable').click();
-  await expect(f.page.locator('#selCount')).toHaveText('已选 3 项');
-  await f.page.locator('#selectNone').click();
-  await expect(f.page.locator('#selGroup')).toBeHidden();
-  await expect(f.page.locator('#reqList input:checked')).toHaveCount(0);
+  await expect(f.page.locator(SEL.selectionCount)).toHaveText('已选 1 项');
+  await expect(f.page.locator(SEL.drawerTitle)).toHaveCount(0);
+  await f.page.locator(SEL.selectAllButton).click();
+  await expect(f.page.locator(SEL.selectionCount)).toHaveText('已选 3 项');
+  await f.page.locator(SEL.selectNoneButton).click();
+  await expect(f.page.locator(SEL.selectionBar)).toBeHidden();
+  await expect(f.page.locator(SEL.listCheckedInputs)).toHaveCount(0);
   assert.ok(items.every(it => readState(f, it.id).status === 'submitted'));
 });
 
 /**
  * 编号：SC-REQ-BATCH-02
  * 场景：搜索范围内批量接受。
- * 输入：三个待接受条目，关键词仅命中两条。
- * 预期：全选只选可见匹配条目，只接受这两条，另一条保持待接受。
+ * 输入：
+ * 【文件】三个待接受条目：「待处理甲」「待处理乙」「其他丙」。
+ * 【界面】① 搜索「待处理」回车（列表只剩 2 行）；② 点「全选」；③ 点「接受所选」。
+ * 预期：全选只选可见匹配的 2 条（已选 2 项）；批量接受后甲乙 accepted、丙仍 submitted。
  * 单号：REQ-20261021-001
- * 方法：items.selectOperable/acceptItems、board.searchVisibleItems。
  */
 test('SC-REQ-BATCH-02 搜索范围内批量接受', { timeout: 30_000 }, async t => {
   const items = [item(1, { title: '待处理甲' }), item(2, { title: '待处理乙' }), item(3, { title: '其他丙' })];
-  const f = await openBoard(t, boardData({ items }));
-  await f.page.locator('#searchInput').fill('待处理');
-  await f.page.locator('#searchInput').press('Enter');
-  await expect(f.page.locator('#reqList .req-row')).toHaveCount(2);
-  await f.page.locator('#selectOperable').click();
-  await expect(f.page.locator('#selCount')).toHaveText('已选 2 项');
-  await f.page.locator('#acceptSelected').click();
-  await expect(f.page.locator('#acceptResult')).toContainText('成功 2 条');
+  const f = await openReqBoard(t, boardData({ items }));
+  await f.page.locator(SEL.searchInput).fill('待处理');
+  await f.page.locator(SEL.searchInput).press('Enter');
+  await expect(f.page.locator(SEL.reqRows)).toHaveCount(2);
+  await f.page.locator(SEL.selectAllButton).click();
+  await expect(f.page.locator(SEL.selectionCount)).toHaveText('已选 2 项');
+  await f.page.locator(SEL.acceptSelectedButton).click();
+  await expect(f.page.locator(SEL.batchResult)).toContainText('成功 2 条');
   assert.equal(readState(f, items[0].id).status, 'accepted');
   assert.equal(readState(f, items[1].id).status, 'accepted');
   assert.equal(readState(f, items[2].id).status, 'submitted');
@@ -54,76 +57,83 @@ test('SC-REQ-BATCH-02 搜索范围内批量接受', { timeout: 30_000 }, async t
 /**
  * 编号：SC-REQ-BATCH-03
  * 场景：批量移入计划。
- * 输入：同档两条合法候选，选择全部执行。
- * 预期：两项都完成目标流转，成功计数正确且勾选清除。
+ * 输入：
+ * 【文件】两个已接受条目 REQ-20261001-001/002。
+ * 【界面】① 切「已接受」档；② 点「全选」；③ 点「批量移入计划」。
+ * 预期：结果提示「成功 2 条」；两状态均 planned；勾选清除。
  * 单号：REQ-20261021-001
- * 方法：items.runBatchTransition、core.setStatus。
  */
 test('SC-REQ-BATCH-03 批量移入计划', { timeout: 30_000 }, async t => {
-  const items = [item(1, { status: 'accepted' }), item(2, { status: 'accepted' })], f = await openBoard(t, boardData({ items }));
+  const items = [item(1, { status: 'accepted' }), item(2, { status: 'accepted' })], f = await openReqBoard(t, boardData({ items }));
   await lane(f, 'accepted');
-  await f.page.locator('#selectOperable').click();
-  await f.page.locator('#planAdd').click();
-  await expect(f.page.locator('#acceptResult')).toContainText('成功 2 条');
+  await f.page.locator(SEL.selectAllButton).click();
+  await f.page.locator(SEL.planAddButton).click();
+  await expect(f.page.locator(SEL.batchResult)).toContainText('成功 2 条');
   assert.ok(items.every(it => readState(f, it.id).status === 'planned'));
-  await expect(f.page.locator('#reqList input:checked')).toHaveCount(0);
+  await expect(f.page.locator(SEL.listCheckedInputs)).toHaveCount(0);
 });
 
 /**
  * 编号：SC-REQ-BATCH-04
  * 场景：批量驳回待接受。
- * 输入：同档两条合法候选，选择全部执行。
- * 预期：两项都完成目标流转，成功计数正确且勾选清除。
+ * 输入：
+ * 【文件】两个已接受条目 REQ-20261001-001/002。
+ * 【界面】① 切「已接受」档；② 点「全选」；③ 点「驳回待接受」。
+ * 预期：结果提示「成功 2 条」；两状态均回 submitted；勾选清除。
  * 单号：REQ-20261021-001
- * 方法：items.runBatchTransition、core.setStatus。
  */
 test('SC-REQ-BATCH-04 批量驳回待接受', { timeout: 30_000 }, async t => {
-  const items = [item(1, { status: 'accepted' }), item(2, { status: 'accepted' })], f = await openBoard(t, boardData({ items }));
+  const items = [item(1, { status: 'accepted' }), item(2, { status: 'accepted' })], f = await openReqBoard(t, boardData({ items }));
   await lane(f, 'accepted');
-  await f.page.locator('#selectOperable').click();
-  await f.page.locator('#planReject').click();
-  await expect(f.page.locator('#acceptResult')).toContainText('成功 2 条');
+  await f.page.locator(SEL.selectAllButton).click();
+  await f.page.locator(SEL.planRejectButton).click();
+  await expect(f.page.locator(SEL.batchResult)).toContainText('成功 2 条');
   assert.ok(items.every(it => readState(f, it.id).status === 'submitted'));
-  await expect(f.page.locator('#reqList input:checked')).toHaveCount(0);
+  await expect(f.page.locator(SEL.listCheckedInputs)).toHaveCount(0);
 });
 
 /**
  * 编号：SC-REQ-BATCH-05
  * 场景：批量移出计划。
- * 输入：同档两条合法候选，选择全部执行。
- * 预期：两项都完成目标流转，成功计数正确且勾选清除。
+ * 输入：
+ * 【文件】两个已计划条目 REQ-20261001-001/002。
+ * 【界面】① 切「已计划」档；② 点「全选」；③ 点「移出计划」。
+ * 预期：结果提示「成功 2 条」；两状态均回 accepted；勾选清除。
  * 单号：REQ-20261021-001
- * 方法：items.runBatchTransition、core.setStatus。
  */
 test('SC-REQ-BATCH-05 批量移出计划', { timeout: 30_000 }, async t => {
-  const items = [item(1, { status: 'planned' }), item(2, { status: 'planned' })], f = await openBoard(t, boardData({ items }));
+  const items = [item(1, { status: 'planned' }), item(2, { status: 'planned' })], f = await openReqBoard(t, boardData({ items }));
   await lane(f, 'planned');
-  await f.page.locator('#selectOperable').click();
-  await f.page.locator('#planRemove').click();
-  await expect(f.page.locator('#acceptResult')).toContainText('成功 2 条');
+  await f.page.locator(SEL.selectAllButton).click();
+  await f.page.locator(SEL.planRemoveButton).click();
+  await expect(f.page.locator(SEL.batchResult)).toContainText('成功 2 条');
   assert.ok(items.every(it => readState(f, it.id).status === 'accepted'));
-  await expect(f.page.locator('#reqList input:checked')).toHaveCount(0);
+  await expect(f.page.locator(SEL.listCheckedInputs)).toHaveCount(0);
 });
 
 /**
  * 编号：SC-REQ-BATCH-06
  * 场景：批量部分失败并只重试失败项。
- * 输入：两项批量接受，第二项一次 503。
- * 预期：第一项成功不回滚，第二项保留勾选和原因，重试不重复写第一项。
+ * 输入：
+ * 【文件】两个待接受条目 REQ-20261001-001/002；注入一次性故障——002 的状态 POST 返回
+ *   503「第二项暂不可用」。
+ * 【界面】① 点「全选」；② 点「接受所选」（甲成功、乙失败）；③ 不重新勾选，再点「接受所选」
+ *   只重试乙。
+ * 预期：首次提示「成功 1 条，失败 1 条」含失败原因；甲不回滚；乙保留勾选；重试后乙 accepted
+ *   且甲的 POST 仍只有 1 次（不重复写）。
  * 单号：REQ-20261021-001
- * 方法：items.runBatchTransition。
  */
 test('SC-REQ-BATCH-06 批量部分失败并只重试失败项', { timeout: 30_000 }, async t => {
-  const a = item(1), b = item(2), f = await openBoard(t, boardData({ items: [a, b] }));
-  f.environment.http.injectFault({ method: 'POST', path: `/api/item/${b.id}/status`, status: 503, body: { error: '第二项暂不可用' }, once: true });
-  await f.page.locator('#selectOperable').click();
-  await f.page.locator('#acceptSelected').click();
-  await expect(f.page.locator('#acceptResult')).toContainText('成功 1 条，失败 1 条');
-  await expect(f.page.locator('#acceptResult')).toContainText('第二项暂不可用');
+  const a = item(1), b = item(2), f = await openReqBoard(t, boardData({ items: [a, b] }));
+  await f.environment.http.injectFault({ method: 'POST', path: `/api/item/${b.id}/status`, status: 503, body: { error: '第二项暂不可用' }, once: true });
+  await f.page.locator(SEL.selectAllButton).click();
+  await f.page.locator(SEL.acceptSelectedButton).click();
+  await expect(f.page.locator(SEL.batchResult)).toContainText('成功 1 条，失败 1 条');
+  await expect(f.page.locator(SEL.batchResult)).toContainText('第二项暂不可用');
   assert.equal(readState(f, a.id).status, 'accepted');
   assert.equal(readState(f, b.id).status, 'submitted');
   await expect(row(f, b.id).getByRole('checkbox')).toBeChecked();
-  await f.page.locator('#acceptSelected').click();
+  await f.page.locator(SEL.acceptSelectedButton).click();
   await expect.poll(() => readState(f, b.id).status).toBe('accepted');
   assert.equal(f.requests('POST', `/api/item/${a.id}/status`).length, 1);
   assert.equal(f.requests('POST', `/api/item/${b.id}/status`).length, 2);
@@ -132,45 +142,51 @@ test('SC-REQ-BATCH-06 批量部分失败并只重试失败项', { timeout: 30_00
 /**
  * 编号：SC-REQ-BATCH-07
  * 场景：档位选择隔离和非选择档隐藏控件。
- * 输入：待接受和已接受分别选择，再切开发中。
- * 预期：选择桶互不覆盖；开发中隐藏批量选择按钮。
+ * 输入：
+ * 【文件】三个条目分属三档：001 待接受、002 已接受、003 开发中。
+ * 【界面】① 在待接受档勾选 001；② 切已接受档勾选 002；③ 切回待接受档看 001；④ 切开发中档。
+ * 预期：选择桶按档位隔离互不覆盖（回待接受档 001 仍勾选）；已接受档动作组随选择显隐
+ *   （有计划/无接受）；开发中档整体隐藏批量选择控件。
  * 单号：REQ-20261021-001
- * 方法：app.selectionModel/selectionControls、items.LANE_SELECTION。
  */
 test('SC-REQ-BATCH-07 档位选择隔离和非选择档隐藏控件', { timeout: 30_000 }, async t => {
   const a = item(1), b = item(2, { status: 'accepted' }), c = item(3, { status: 'in-progress' });
-  const f = await openBoard(t, boardData({ items: [a, b, c] }));
+  const f = await openReqBoard(t, boardData({ items: [a, b, c] }));
   await row(f, a.id).getByRole('checkbox').check();
   await lane(f, 'accepted');
-  await expect(f.page.locator('#selGroup')).toBeHidden();
+  await expect(f.page.locator(SEL.selectionBar)).toBeHidden();
   await row(f, b.id).getByRole('checkbox').check();
-  await expect(f.page.locator('#planAdd')).toBeVisible();
-  await expect(f.page.locator('#acceptSelected')).toBeHidden();
+  await expect(f.page.locator(SEL.planAddButton)).toBeVisible();
+  await expect(f.page.locator(SEL.acceptSelectedButton)).toBeHidden();
   await lane(f, 'submitted');
   await expect(row(f, a.id).getByRole('checkbox')).toBeChecked();
   await lane(f, 'developing');
-  await expect(f.page.locator('#selectOperable')).toBeHidden();
-  await expect(f.page.locator('#selGroup')).toBeHidden();
+  await expect(f.page.locator(SEL.selectAllButton)).toBeHidden();
+  await expect(f.page.locator(SEL.selectionBar)).toBeHidden();
 });
 
 /**
  * 编号：SC-REQ-BATCH-08
  * 场景：批量接受在途禁止重复操作。
- * 输入：第一项请求等待，重复触发接受按钮。
- * 预期：按钮与勾选禁用，在途请求只有一次，释放后均接受。
+ * 输入：
+ * 【文件】一个待接受条目 REQ-20261001-001；注入挂起故障——001 的状态 POST 被人工闸门
+ *   挂起（wait promise），请求在途不返回。
+ * 【界面】① 点「全选」与「接受所选」；② 在按钮禁用状态下再用 dispatchEvent 强制点击一次；
+ *   ③ 释放闸门放行请求。
+ * 预期：在途期间接受按钮与勾选框禁用；强制点击不产生第二个 POST（仅 1 次）；放行后条目
+ *   最终 accepted。
  * 单号：REQ-20261021-001
- * 方法：items.runBatchTransition 单飞。
  */
 test('SC-REQ-BATCH-08 批量接受在途禁止重复操作', { timeout: 30_000 }, async t => {
-  const a = item(1), f = await openBoard(t, boardData({ items: [a] }));
+  const a = item(1), f = await openReqBoard(t, boardData({ items: [a] }));
   const gate = Promise.withResolvers();
-  f.environment.http.injectFault({ method: 'POST', path: `/api/item/${a.id}/status`, wait: gate.promise, once: true });
+  await f.environment.http.injectFault({ method: 'POST', path: `/api/item/${a.id}/status`, wait: gate.promise, once: true });
   try {
-    await f.page.locator('#selectOperable').click();
-    await f.page.locator('#acceptSelected').click();
-    await expect(f.page.locator('#acceptSelected')).toBeDisabled();
+    await f.page.locator(SEL.selectAllButton).click();
+    await f.page.locator(SEL.acceptSelectedButton).click();
+    await expect(f.page.locator(SEL.acceptSelectedButton)).toBeDisabled();
     await expect(row(f, a.id).getByRole('checkbox')).toBeDisabled();
-    await f.page.locator('#acceptSelected').dispatchEvent('click');
+    await f.page.locator(SEL.acceptSelectedButton).dispatchEvent('click');
     assert.equal(f.requests('POST', `/api/item/${a.id}/status`).length, 1);
   } finally { gate.resolve(); }
   await expect.poll(() => readState(f, a.id).status).toBe('accepted');
