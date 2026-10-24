@@ -176,7 +176,7 @@ test('SC-REQ-CREATE-07 创建在途禁用重复提交', { timeout: 30_000 }, asy
     await expect(f.page.locator(SEL.newSubmitButton)).toBeDisabled();
     await expect(f.page.locator(SEL.newSubmitAcceptButton)).toBeDisabled();
     await f.page.locator(SEL.newForm).dispatchEvent('submit');
-    assert.equal(f.requests('POST', '/api/new').length, 1);
+    await expect.poll(() => f.requests('POST', '/api/new').length).toBe(1);
   } finally { gate.resolve(); }
   await expect(f.page.locator(SEL.newModal)).toBeHidden();
   assert.equal(readItems(f).length, 1);

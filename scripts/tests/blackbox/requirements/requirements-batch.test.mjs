@@ -187,7 +187,7 @@ test('SC-REQ-BATCH-08 批量接受在途禁止重复操作', { timeout: 30_000 }
     await expect(f.page.locator(SEL.acceptSelectedButton)).toBeDisabled();
     await expect(row(f, a.id).getByRole('checkbox')).toBeDisabled();
     await f.page.locator(SEL.acceptSelectedButton).dispatchEvent('click');
-    assert.equal(f.requests('POST', `/api/item/${a.id}/status`).length, 1);
+    await expect.poll(() => f.requests('POST', `/api/item/${a.id}/status`).length).toBe(1);
   } finally { gate.resolve(); }
   await expect.poll(() => readState(f, a.id).status).toBe('accepted');
 });

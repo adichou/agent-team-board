@@ -168,7 +168,7 @@ test('SC-REQ-EDIT-07 编辑保存中禁止关闭与重复写入', { timeout: 30_
     await f.page.keyboard.press('Escape');
     await expect(f.page.locator(SEL.editModal)).toBeVisible();
     await f.page.locator(SEL.editForm).dispatchEvent('submit');
-    assert.equal(f.requests('POST', `/api/item/${a.id}/content`).length, 1);
+    await expect.poll(() => f.requests('POST', `/api/item/${a.id}/content`).length).toBe(1);
   } finally { gate.resolve(); }
   await expect(f.page.locator(SEL.editModal)).toBeHidden();
   assert.equal(readState(f, a.id).title, '保存中的标题');
