@@ -107,9 +107,9 @@ const clsIdx = header.indexOf('CLASS');
 const missIdx = header.indexOf('BRANCH_MISSED');
 const gated = rows.filter((r) => r[pkgIdx] === 'board.core' || r[pkgIdx] === 'board.vm');
 assert.ok(gated.length >= 30, `门禁包类数量异常（board.core/board.vm 至少 30 类，得到 ${gated.length}）`);
-// 各批新增类必须在门禁内且零漏分支
+// 各批新增类必须在门禁内且零漏分支（第 3 批追加 DocSearch）
 const required = ['CliRegistry', 'CliRunner', 'CommandRecents', 'AtbLocator', 'CommandsViewModel',
-  'ProjectOps', 'GlobalTasks', 'I18n', 'DesktopPrefs', 'ShellViewModel'];
+  'ProjectOps', 'GlobalTasks', 'I18n', 'DesktopPrefs', 'ShellViewModel', 'DocSearch'];
 const present = new Set(gated.map((r) => `${r[pkgIdx]}.${r[clsIdx]}`));
 for (const cls of required) {
   assert.ok(
