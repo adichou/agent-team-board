@@ -7,13 +7,14 @@
 
 ## 取单基数与进度
 
-- 核对时间：2026-10-24（run-20261024-450，zcode-batch-115-1；第 2 批 run-20261024-451，zcode-batch-116-1）
+- 核对时间：2026-10-24（run-20261024-450，zcode-batch-115-1；第 2 批 run-20261024-451，zcode-batch-116-1；第 3 批 run-20261024-452，zcode-batch-117-1）
 - 单号来源：`agent-team-board/runtime/status/*.json` 全量状态文件（不受已完成列表最近 100 项/分页/筛选限制）
 - 基数快照：状态文件共 **498** 个，其中 `status=done` **451** 个（含存量归属 Bug）
 - 代码基线：README 记录基线 HEAD `cc0beaf` + 本轮实际工作区（desktop/ 未提交工程、scripts/web 当前文件）；
   以实际渲染/执行代码为入口依据
-- 进度：第 1 批（命令模块）分析 4 单；第 2 批（公共入口）分析 **19** 单；累计已分析 **23** / 451；
-  其余 **428** 单待后续轮次（发布 / 任务 / 设置 / 需求模块差异补齐等批次）
+- 进度：第 1 批（命令模块）分析 4 单；第 2 批（公共入口）分析 **19** 单；第 3 批（需求模块差异补齐）分析
+  **11** 单；累计已分析 **34** / 451；
+  其余 **417** 单待后续轮次（发布 / 任务 / 设置模块及需求模块剩余差异等批次）
 
 ## 第 1 批（本轮）：命令模块
 
@@ -78,10 +79,38 @@
 - 浏览器 `HIDDEN_VIEWS`（讨论/文件/营销/旧 release）与本批无关，不恢复（README 边界）。
 - 浏览器命令模块的「带 `--json` 输出格式化切换」为 REQ-20260920-004 可选增强，浏览器当前实现亦未提供（commands.js 无此逻辑），按「当前有效行为」对齐不纳入。
 
+## 第 3 批（本轮）：需求模块差异补齐（文档内容搜索 / 全选全不选与批量驳回 / 完善徽标 / 相邻导航 / 固定页签 / 轮询补录）
+
+### 逐单对照表
+
+| 单号/类型 | 能力与当前有效要求 | 浏览器入口及条件/依据 | 纳入或排除 | JavaFX 入口/实施位置 | 差距与落实状态 | 验证步骤/结果 |
+| ---- | ---- | ---- | ---- | ---- | ---- | ---- |
+| REQ-20260906-015（需求，第 2 批部分纳入，本批补齐 docs 部分） | 需求看板搜索条目 + 文档内容（readDoc 全文检索）：/api/search 三路命中，需求视图消费 items（列表收窄）与 docs（命中清单：跳过每篇 H1、每篇首个匹配行、摘要 ≤160 字、上限 50 条 + truncated）；反馈条「搜索命中条目 N 项（当前档可见 M 项）」；docs 命中点击打开条目与文档；文件（files）部分属隐藏文件模块不适用 | 顶栏搜索框（status 视图）→ `runSearch`/`searchItems`（actions/board.mjs / items.mjs）；服务端 `handleSearchApi` + `searchDocs`（server.mjs:675 起，SEARCH_MAX_HITS=50 / SEARCH_DOC_SNIPPET=160）；`boardCountHint`（actions/app.mjs:1951）；命中行渲染 `renderSearchHits` | 纳入（docs 部分；files 部分不适用） | `board.core.DocSearch`（跳 H1/首匹配行/摘要截断/50 上限 + truncated；损坏条目与不可读文档跳过）；`SearchRules.itemHitCount`（跨档命中计数，50 封顶对齐服务端）；`BoardViewModel.scheduleDocSearch`（worker 搜索 + 代际/关键词双守卫）、`searchFeedback`、`openDocHit`（点击定位条目与文档）；App 中列反馈条 Label + 文档命中 ListView（点击 openDocHit）、清空搜索沿用既有按钮 | 已落实。差异：① 文件模块搜索不迁移（隐藏模块，README 边界）；② 浏览器搜索经 HTTP 独立请求（seq 竞态防护），桌面为本地读取 + 代际守卫等价口径；③ docs 命中列表常驻中列（浏览器为反馈区收敛渲染），语义一致（可点击定位） | D1/D2/S10、V8（含切项目清空/迟到丢弃/关键词变化丢弃/未初始化不搜索）、G1''（DocSearch 入册门禁） |
+| REQ-20260908-027（需求） | 选择按档隔离：勾选/工具条只作用于当前档——待接受档「接受所选」、已接受档「移入计划 + 驳回待接受（逐条 accepted→submitted，完善中被拦计入失败）」、已计划档「移出计划」；提供全选和全不选（全选只打勾不变蓝框） | 列表行勾选（reqRowEl data-select/plan/impl-id）；工具条 `#selectionBar`；`LANE_SELECTION`/`currentLaneSelection`（actions/items.mjs:674）；`selectOperable`/`deselectOperable`（actions/app.mjs:286-302，仅当前档）；BATCH_FLOWS.reject（items.mjs:190） | 纳入 | `BatchOperations.operableIds`（三档口径：planned 排除有 owner；其他档空）；`BoardViewModel.selectAllChecks/deselectChecks`（busy 忽略）+ `batchOp(REJECT_ACCEPT)`（既有 Op 补 UI 入口）；App.buildBatchBar 按当前档收窄（renderBatchBar 随 activeLane 重渲染）+ 全选/全不选/驳回待接受按钮 | 已落实。差异：① 全选视觉「只打勾不变蓝框」为浏览器 CSS 约束，桌面勾选框本身无边框变色问题；② 批量按钮为文字按钮（浏览器「进入批量开发」入口归任务模块批次，桌面不新增无落地入口） | B2、V9、V11（含完善中拦截失败清单）；mvn 全绿 |
+| BUG-20260909-002（Bug）+ REQ-20260910-026（需求） | 清空选择入口收敛为「全不选」（去文字仅图标、aria-label=全不选；仅清当前档）；不再保留跨档「清空选择」 | `#selectNone` 图标按钮（app.js:3900）；`deselectOperable` 仅当前档 | 纳入 | App 批量行「全不选」按钮 → `deselectChecks()`（仅清当前档勾选集合；切档即清为既有行为） | 已落实。差异：桌面为文字按钮（JavaFX 工具按钮以文字 + Tooltip 承载，无 aria-label 机制；语义一致=仅当前档） | V9（全不选清空 + busy 忽略）；布线走查 |
+| REQ-20260908-020（需求，徽标部分） | 已接受单三态完善徽标：未完善/完善中/已完善（REFINE_BADGE label + hint）；非已接受不显示；点击跳任务模块 AI 分析面板 | `refineBadgeHtml`/`refineBadgeInfo`（app.js:843 / items.mjs:979，data-goto-refine → gotoRuns('refine')）；行内 + 详情页状态字段 | 部分纳入 | `RefineStates.badge(status, state)`（三态 label/hint；null 状态回退未完善；非 accepted 返回 null）；App.ItemCell 行内徽标（·未完善 等）+ 悬停提示（经 Tr 双语） | 部分纳入：**徽标点击跳 AI 分析面板归任务模块批次**（桌面任务页签未建，不新增无落地按钮；徽标当前为展示 + 提示，hint 不含「点击查看」文案）；hint 文案桌面为缩短版（去点击语义），词典桌面自有词条 | D3、V 系列（badge 数据链路）；任务面板部分归任务批次 |
+| REQ-20260910-007（需求，抽屉按钮部分；第 2 批已做 ←/→） | 详情抽屉保留「上一条、下一条」按钮并标注方向键；位置「n / total」 | `drawerNavBtn`/`drawerNeighbors`（app.js:2074-2079）；←/→ navDrawer（app.js:1170） | 纳入（按钮部分） | DetailPane 头部导航行（← 上一条 / n / total / 下一条 →）→ `BoardViewModel.navPrev/navNext/navPos`；App 的 ←/→ 快捷键同步改走同口径 | 已落实（按钮 + 快捷键同源；i18n 词条与浏览器一致） | V10；布线走查 |
+| BUG-20260903-001（归属 Bug，宿主 REQ-20260901-001） | 相邻条目导航范围在打开时刻冻结（同状态），状态流转后导航不漂移；快照内单号被删按存活剔除；快照缺失回退实时同状态 | `scopeIdsFor`/`drawerNeighbors`（actions/items.mjs:681-706，navIds 快照 + alive 过滤） | 纳入 | `BoardViewModel.select` 冻结同状态 id 快照；`applyItems` 按存活剔除；`navMove` 边界停止；测试钩子 `setNavScopeForTest` 覆盖快照失配分支 | 已落实。差异：浏览器快照存 drawer.navIds 且条目删除后抽屉关闭路径不同（桌面删除后 selectedItem 置空），导航语义一致 | V10（冻结/边界/删除剔除/失配） |
+| REQ-20261007-001（需求，详情页签部分） | 详情固定结构化页签：README/design/cases/coverage 必显（证据缺失渲染空态提示不隐藏——TAB-02）；旧页签名 test-cases.md → cases 归一（LEGACY_TAB_ALIASES） | `DRAWER_FIXED_DOC_TABS`/`DRAWER_STRUCTURED_TABS`/`normalizeDrawerTab`（actions/items.mjs:722-727）；页签数据经 testing 域（tests/*.json + coverage/summary.json） | 纳入（页签部分；TDD 流程域能力不属本批） | DetailPane.rebuildDocs 固定页签序列（README.md/design.md/cases/coverage）；cases 页签 = TestingEvidence 用例行文本（缺失→「暂无结构化测试用例证据」）；coverage 页签 = coverage 摘要（缺失→空态提示）；页签选中不触发 loadDoc（userData null） | 已落实。差异：桌面「测试证据…」弹窗保留（第 1 批前已有，与页签同源数据）；浏览器结构化页签有交互表格/运行切换，桌面首期为文本摘要（证据事实一致，交互增强留后续轮次） | 布线走查（TestingEvidence 既有 CoverageGapsTest 全绿）；固定页签缺失态文案入词典 |
+| REQ-20260909-015（需求，B 线页签部分） | licenses.md 页签插「设计」之后（存在才显示）；test-report.md 存在才显示排末位 | `drawerDocTabs`（actions/items.mjs:731-738：licenses 插 design 后、test-report 末位）；DOC_LABEL | 纳入（B 线展示部分；A 线选型牵引为开发流程不属界面迁移） | DetailPane.rebuildDocs：docs 含 licenses.md 时插「设计」后、test-report.md 末位追加；页签文案词典对齐（开源许可 Open-source licenses 等） | 已落实 | 布线走查 + G3（词典共有键译文一致） |
+| REQ-20260906-002（需求，看板自动刷新部分） | 主页面 2s 轮询自动刷新（签名比对 + 连接指示；失败保留数据） | `startPolling`/`poll`（actions/board.mjs:263-389）；markConnection ●/○ | 纳入（第 2 批已实现，本批正式补录） | `BoardViewModel.pollRefresh` + App 2s Timeline + pollDot ●/○（第 2 批交付物，本轮核对在案） | 已落实（无服务连接概念，指示语义=数据新鲜度；失败 staleNotice 保留旧数据） | B1（第 2 批用例）；本批回归 mvn 全绿 |
+| REQ-20260920-004（需求，第 1 批差距④补齐） | 命令模块未初始化引导「去初始化」按钮跳需求模块初始化卡 | commands.js 未初始化引导按钮 → 切需求视图初始化卡 | 纳入（第 1 批遗留差距，本批接入） | CommandsPane needsBoot 引导区新增「去初始化」按钮（回调注入）→ App.showModule("req")：需求模块主体按 projectState=uninitialized 显示初始化卡（第 2 批空态双卡） | 已落实（需求模块初始化卡为第 2 批交付物，本批接通命令模块入口） | 布线走查；C1/V1（第 1 批）回归 |
+| （未定位引入单）需求行内下属 Bug 概要「🛠 N（未完成 M）」 | 需求列表行显示下属 Bug 计数与未完成数 | `reqRowEl` 行内 `🛠 ${it.bugCount}`（app.js:884，数据源 /api/board bugCount/openBugCount） | 纳入（引入单号未定位：以当前浏览器行为为准对齐，不虚构归属） | App.ItemCell bugs Label（需求行显示 🛠 N（未完成 M），Bug 行不显示）；数据源 BoardItem.bugCount/openBugCount（首期已有） | 已落实（引入单号待确认：未在条目文档中定位到引入该行内概要的单号，按当前有效行为对齐并如实记录） | 布线走查（BoardService.decorate 既有 CoverageGapsTest 断言 bugCount 口径） |
+
+### 第 3 批差异与待后续批次说明
+
+- 完善徽标点击跳转（REQ-20260908-020）：任务模块页签未建，归任务模块批次（徽标已展示三态与提示，不新增无落地跳转）。
+- 结构化页签交互增强（运行切换/红绿明细表格）：桌面首期为同源文本摘要，证据读取口径一致，交互形态差异如实记录。
+- 「进入批量开发」（已计划档工具条，浏览器跳任务模块）归任务模块批次。
+- 需求行内「待确认提交/待确认分析」flag（confirmWaiting，数据源任务确认账本）与「模型配置待处理」flag（REQ-20260906-024）归任务/设置模块批次（数据链路未建，不虚构）。
+- 待人工决策聚合区（REQ-20260911-007，列表下方 hold 卡片区：补决策/复工/进展记录/草稿）：桌面已有单条待决作答与复工（详情面板）+ ⚠待决徽标；聚合卡片区归需求模块剩余差异或任务确认批次复核（本轮未实施，如实记录为差距）。
+- 文档 Markdown 渲染（浏览器 marked 渲染 + 源码切换）：桌面以纯文本展示 + 附件图片预览承载（README 界面布局节「适宜渲染方式留开发阶段设计」）；差异如实记录，如需补齐走后续轮次。
+- 档位（activeLane）跨项目保留 vs 浏览器切换项目重置视图态：本批补齐了搜索词随项目切换重置；档位重置未改（差异记录，待后续轮次复核）。
+
 ## 后续批次待办（按 README 功能对照表）
 
-- 需求模块差异补齐批次（六档/批量/AI 快捷启动等与浏览器 current 行为的差距核对 + 初始化卡接入命令模块引导 + 文档内容搜索 REQ-20260906-015 docs 部分 + REQ-20260906-002 轮询单正式补录）
+- 需求模块剩余差异批次（待人工确认聚合区 REQ-20260911-007、Markdown 渲染形态、档位跨项目重置复核、完善徽标跳转接任务面板等第 3 批记录的遗留差距）
 - 发布模块批次（版本计划/文档翻译/合并发布分支/App Store 条件能力）
-- 任务模块批次（四页签/运行态/确认与外部会话 + 全局行「进入项目任务」跳转接入）
+- 任务模块批次（四页签/运行态/确认与外部会话 + 全局行「进入项目任务」跳转接入 + 完善徽标跳转）
 - 设置模块批次（各分区/数据布局迁移/Git 工作流 + 待处理 badge REQ-20260906-024 计数与落地页）
-- 其余 428 个 done 单按模块归属在对应批次逐单补录到上表（每单均留浏览器入口依据与 JavaFX 落实/差距记录）
+- 其余 417 个 done 单按模块归属在对应批次逐单补录到上表（每单均留浏览器入口依据与 JavaFX 落实/差距记录）

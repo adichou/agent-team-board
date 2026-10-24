@@ -65,3 +65,22 @@
 | B1 | BoardViewModel.pollRefresh：成功静默应用（busy 不置位、选择/档位/搜索保持）；失败置 staleNotice + pollOk=false 且保留旧数据；代际守卫（切换项目后迟到结果丢弃）；无项目时忽略 | 高 | 通过 |
 | G1' | npm 门禁（更新）：mvn verify 全绿 + JaCoCo 断言新增类 ProjectOps/GlobalTasks/I18n/DesktopPrefs/ShellViewModel 零漏分支 | 高 | 通过 |
 | G3 | i18n 同步：desktop 词典 board/i18n/messages.json 与 scripts/web/i18n.js 共有键译文必须一致（防两端漂移）；命令分组标签与命令说明词条（EN_CLI 语义）全部收录且与浏览器一致 | 高 | 通过 |
+
+## 第 3 批：需求模块差异补齐（文档内容搜索 / 全选全不选与批量驳回 / 完善徽标 / 相邻导航 / 固定页签 / 去初始化接入）
+
+> 逐单对照与差异说明见 alignment.md 第 3 批；D=DocSearch（core 新增）、
+> B2/B3=BatchOperations/批量栏口径，V8-V11=BoardViewModel 本批新增能力。
+> board.ui（App/DetailPane/CommandsPane 布线）不进门禁（沿用首期口径）。
+
+| # | 用例 | 优先级 | 结果 |
+| -- | ---- | ------ | ---- |
+| D1 | DocSearch 命中口径：跳过每篇 `# ` 开头的 H1 行；大小写不敏感；每篇文档只取首个匹配行；命中行 trim 超 160 字符截断加「…」；留痕文档（decisions.md/confirmations.md）不参与；条目目录损坏 / 文档不可读逐项跳过不抛 | 高 | 通过 |
+| D2 | DocSearch 上限：最多 50 条命中，第 51 条出现即置 truncated 且只返回 50 条；空关键词返回空且不置截断 | 高 | 通过 |
+| D3 | RefineStates 徽标：badge(accepted) 三态中文标签（未完善/完善中/已完善）与悬停提示；null 状态回退「未完善」；非 accepted 状态返回 null（不展示徽标） | 高 | 通过 |
+| B2 | BatchOperations.operableIds：submitted 档 = 全部待接受；accepted 档 = 全部已接受；planned 档 = 已计划且无 owner（已认领不可移出计划，浏览器 implCandidates 口径）；developing/confirming/done 档 = 空集合 | 高 | 通过 |
+| S10 | SearchRules.itemHitCount：全量条目按 id/title 包含计数（跨档命中总数；空关键词返回全量数） | 中 | 通过 |
+| V8 | 文档搜索联动：setSearch 非空经 worker 搜索条目文档，docsHits/docsTruncated 填充，searchFeedback 显示「搜索命中条目 N 项（当前档可见 M 项）」（0 可见时切档提示）；clearSearch / 切项目清空命中；切项目后迟到搜索结果丢弃；空关键词不发起搜索 | 高 | 通过 |
+| V9 | 全选/全不选：selectAllChecks 勾选当前档 operable 全集（planned 档排除已认领）；deselectChecks 清空勾选；busy 期间忽略 | 高 | 通过 |
+| V10 | 相邻条目导航：select 时冻结同状态范围快照；navPrev/navNext 选中相邻条目、边界停止返回 false；applyItems 后快照剔除已删除单号；navPos 显示「n / total」 | 高 | 通过 |
+| V11 | 批量驳回待接受：已接受档勾选 → batchOp(REJECT_ACCEPT) 逐项 accepted→submitted；batchOpsForLane 已接受档含「驳回待接受」文案；完善中单被拦计入失败清单（逐项反馈） | 高 | 通过 |
+| G1'' | npm 门禁（更新）：mvn verify 全绿 + JaCoCo 断言本批新增类 DocSearch 零漏分支（required 清单追加） | 高 | 通过 |

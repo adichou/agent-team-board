@@ -2,7 +2,7 @@
 
 > 由 Agent 在 /dev 开发前补充，人可随时批注。
 > 按人工决策（2026-10-23）：q1=A 沿需求模块先例纯 Java 重写业务逻辑；q2 允许按模块/批次分轮实施；
-> q3 真实验收环境可用。本文随批次追加：第 1 批「命令」模块、第 2 批「公共入口」。
+> q3 真实验收环境可用。本文随批次追加：第 1 批「命令」模块、第 2 批「公共入口」、第 3 批「需求模块差异补齐」。
 
 ## 背景
 
@@ -121,6 +121,52 @@ Agent 权限边界不变）。
 **测试与门禁**：TestNG P1-P7 / GT1-GT6 / I1-I3 / S1-S8 / B1（test-cases.md 第 2 批表）；
 JaCoCo 新增 5 类自动入册（ProjectOps/GlobalTasks/I18n/DesktopPrefs/ShellViewModel）；
 npm 门禁扩展 G3（i18n 同步）+ G1 required 类清单更新。
+
+### 第 3 批：需求模块差异补齐（文档内容搜索 / 全选全不选与批量驳回 / 完善徽标 / 相邻导航 / 固定页签 / 去初始化接入）
+
+**文档内容搜索（REQ-20260906-015 docs 部分）**
+- `board.core.DocSearch`（新增）：条目文档正文搜索，1:1 移植 server.mjs `searchDocs` 口径——
+  跳过每篇 `# ` 开头 H1 行、大小写不敏感包含、每篇文档只取首个匹配行、摘要 trim 超 160 字
+  截断加「…」、上限 50 条超限置 truncated；条目目录损坏 / 文档不可读逐项跳过不抛。
+- `SearchRules.itemHitCount`：跨档条目命中计数（50 封顶，对齐 /api/search items 截断）。
+- `BoardViewModel.scheduleDocSearch`：worker 执行 + apply 代际/关键词双守卫（迟到与改词不落地）；
+  同词不重复搜索；空关键词 / 未初始化项目只清空。`searchFeedback` 反馈条文案对齐浏览器
+  boardCountHint（命中 N 项 / 当前档可见 M 项 / 切档提示）。`openDocHit` 命中定位（选中条目 +
+  加载命中文档）。切项目重置搜索词与命中（浏览器 switchProject 按项目重置口径）。
+- App 中列：反馈条 Label + 文档命中 ListView（点击定位）；搜索占位补「文档内容」。
+
+**选择与批量（REQ-20260908-027 / BUG-20260909-002 / REQ-20260910-026）**
+- `BatchOperations.operableIds`：当前档可操作全集（submitted/accepted 全量；planned 排除有
+  owner——浏览器 implCandidates 口径；其余档空）。
+- `BoardViewModel.selectAllChecks/deselectChecks`（busy 忽略）；批量栏按档收窄（App.renderBatchBar
+  随 activeLane 重渲染），补「驳回待接受」按钮（REJECT_ACCEPT 既有 Op 的 UI 入口，完善中拦截
+  由 ItemRepo 既有守卫承接计入失败清单）。
+
+**完善徽标（REQ-20260908-020 徽标部分）**
+- `RefineStates.badge(status, state)`：三态 label（未完善/完善中/已完善）+ hint；null 状态回退
+  未完善；非 accepted 返回 null。ItemCell 行内徽标 + 悬停提示（Tr 双语）；点击跳转 AI 分析面板
+  归任务模块批次（不新增无落地入口）。
+
+**相邻导航（REQ-20260910-007 按钮 / BUG-20260903-001 冻结快照）**
+- `BoardViewModel.select` 冻结同状态 id 快照；applyItems 按存活剔除；navPrev/navNext 边界停止；
+  navPos「n / total」。DetailPane 头部导航行；App 的 ←/→ 快捷键改走同口径；selectedItem 变化
+  同步列表选中（syncingSelection 防回触）。
+
+**详情固定页签（REQ-20261007-001 / REQ-20260909-015 B 线）**
+- DetailPane.rebuildDocs：固定序列 README.md（说明）/design.md（设计）/cases（测试用例）/
+  coverage（测试覆盖率）+ licenses.md 插设计后（存在才显示）+ test-report.md 末位（存在才显示）；
+  缺失 .md 文档页签保留、内容为缺失说明（TAB-02）；cases/coverage 为结构化页签（TestingEvidence
+  同源文本摘要，选中不触发 loadDoc）。
+
+**其余**
+- CommandsPane 未初始化引导补「去初始化」按钮（回调注入）→ App.showModule("req") 需求模块
+  初始化卡（第 1 批差距④接通）。
+- 切项目重置搜索词（浏览器 switchProject 口径）。
+- 词典新增 25 词条（共有键对齐浏览器 + 桌面自有键），G3 门禁同步校验。
+
+**测试与门禁**：TestNG D1-D3/B2/S10/V8-V11（test-cases.md 第 3 批表）+ 既有用例回归；
+JaCoCo 新增类 DocSearch 自动入册（board.core/board.vm 分支 100%）；npm 门禁 required 清单
+追加 DocSearch（G1''）。
 
 ### 开源选型（REQ-20260909-015）
 
