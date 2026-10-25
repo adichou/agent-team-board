@@ -31,6 +31,12 @@ public final class ProjectOps {
   /** 批量移出结果（skipped：路径 → 跳过原因）。 */
   public record MissingRemoval(List<String> removed, Map<String, String> skipped) {}
 
+  /** Git 工作流只读状态（设置页 GW 区）：非仓库时 branch/devExists/mainBranch 为空/false/null。 */
+  public record BranchState(boolean isRepo, String branch, boolean devExists, String mainBranch) {}
+
+  /** 切换 dev 结果（devCreated=本次创建；switched=本次发生切换；after=切换后只读状态）。 */
+  public record SwitchOutcome(boolean devCreated, boolean switched, BranchState after) {}
+
   static final String RUNTIME_README = """
       # Agent Team Board 运行数据（runtime/）
 
@@ -181,6 +187,53 @@ public final class ProjectOps {
     } catch (IOException e) {
       return raw.toAbsolutePath().normalize();
     }
+  }
+
+  // ---------- Git 工作流状态（设置页 GW 区；git-flow.mjs 设置页可见口径） ----------
+
+  /**
+   * 只读工作流状态：非 git 仓库 → isRepo=false（branch/devExists/mainBranch 为空/false/null）；
+   * 当前在 dev 或 refs/heads/dev 存在即「dev 就绪」；主分支 main 优先、master 回退、皆无 null。
+   */
+  public BranchState branchState(Path root) {
+    if (gitStatus(root, "rev-parse", "--is-inside-work-tree") != 0) {
+      return new BranchState(false, null, false, null);
+    }
+    String branch = branchOf(root);
+    boolean devExists = "dev".equals(branch)
+        || gitStatus(root, "rev-parse", "--verify", "--quiet", "refs/heads/dev") == 0;
+    String mainBranch = null;
+    if (gitStatus(root, "rev-parse", "--verify", "--quiet", "refs/heads/main") == 0) {
+      mainBranch = "main";
+    } else if (gitStatus(root, "rev-parse", "--verify", "--quiet", "refs/heads/master") == 0) {
+      mainBranch = "master";
+    }
+    return new BranchState(true, branch, devExists, mainBranch);
+  }
+
+  /**
+   * 人工切换 dev（设置页按钮）：非 git 项目拒绝（不出现必然失败的入口由 UI 承接，VM 如实报错）；
+   * dev 不存在 → 创建并切换；dev 存在且当前不在 dev → 切换；已在 dev → 无操作；
+   * 切换后 main 出生保障（master 命中不补建）。工作区修改不受影响。
+   */
+  public SwitchOutcome switchDev(Path root) {
+    if (gitStatus(root, "rev-parse", "--is-inside-work-tree") != 0) {
+      throw new AtbException("当前项目不是 Git 仓库，无法切换 dev 分支");
+    }
+    String before = branchOf(root);
+    boolean devExists = gitStatus(root, "rev-parse", "--verify", "--quiet", "refs/heads/dev") == 0;
+    boolean created = false;
+    boolean switched = false;
+    if (!devExists) {
+      git(root, "switch", "-q", "-c", "dev");
+      created = true;
+      switched = true;
+    } else if (!"dev".equals(before)) {
+      git(root, "switch", "-q", "dev");
+      switched = true;
+    }
+    ensureMainBranch(root);
+    return new SwitchOutcome(created, switched, branchState(root));
   }
 
   // ---------- git dev 工作流（git-flow.mjs ensureDevWorkflow 同构；失败降级由调用方承接） ----------

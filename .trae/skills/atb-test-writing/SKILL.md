@@ -47,7 +47,10 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 
 ## 断言规范
 
-- 用例集文件支持多用例：每个用例是一个 async 函数，函数定义前使用**多行注释**标注四要素——`场景：`（做什么、从哪个入口）、`输入：`（具体请求方法与路径、请求体、初始状态等，可复核的构造）、`预期：`（应观察到什么；多条预期用「- 」序列逐条列出）、`单号：`（归属条目编号）；用例文件以 `await runCases([...])` 收尾（运行器在项目 utils 层），顺序执行、单例失败不中断其余用例，最后汇总并以非零退出。
+- 用例集文件支持多用例：每个用例是一个 async 函数，函数定义前使用**多行注释**标注四要素——`场景：`（做什么、从哪个入口）、`输入：`、`预期：`（应观察到什么；多条预期用「- 」序列逐条列出）、`单号：`（归属条目编号）；用例文件以 `await runCases([...])` 收尾（运行器在项目 utils 层），顺序执行、单例失败不中断其余用例，最后汇总并以非零退出。
+- `输入：`按**【文件】【Git】【界面】三段写实值**——种子文件路径与内容、Git 仓库及状态、界面操作序列（含具体输入值与故障注入时机）；无 Git 输入则省略该段。**禁写「方法：」调用链**：实现改名即失同步，调用链随取随验。
+- **用例体内零注释**：意图由断言消息与头注释承载；防回归依据（bug 单号、看似多余的写法原因）以 git 为准（单号 grep、`git log -S` 可达），**不写陷阱标记注释**——改代码还要同步改注释是纯负担。
+- 断言按关注点用空行分组（如「保存反馈 / 请求观测 / 落盘持久化 / 刷新一致性」），失败时按组定位。
 - 用例集文件头**不写**文件级说明注释（复述注释规范、路由背景等）：注释规范以本 skill 为唯一出处，文件内只保留每个用例的四要素注释与必要的过程性注释。
 - 每条 `assert` 带中文消息，说明该断言守护的意图。
 - 用例开头断言**初始基线**（如空看板），使后续「恰好一条」类计数断言有意义。
@@ -72,11 +75,13 @@ import { bootAtbEnvironment, request, runCases } from './reqirement/utils.mjs';
 async function createRequirementEndToEnd() {
   const environment = await bootAtbEnvironment();
   try {
-    // 1. 基线：初始状态断言（如空看板）
-    // 2. 动作：const result = await request(environment, 'POST', '/api/new', {...});
-    // 3. 响应断言（status / 字段 / 确定性值）
-    // 4. 独立事实源：environment.git.log() + environment.fs（readRequirements 等）
-    // 5. 幂等读两次 + creationRequests 计数兜底
+    const result = await request(environment, 'POST', '/api/new', { type: 'req', title, description, attachments: [] });
+    assert.equal(result.status, 201, '创建应返回 201');
+    const afterCreate = readRequirements(environment);
+    assert.equal(afterCreate.length, 1, '新条目应落盘');
+    assert.deepEqual(readRequirements(environment), afterCreate, '重读一致（读无副作用）');
+    assert.equal(environment.git.log().length, 1, '创建留痕恰好一条');
+    assert.equal(creationRequests(environment).length, 1, '未夹带额外创建请求');
     console.log('✓ <一句话概括验证结果>');
   } finally {
     await environment.dispose();
