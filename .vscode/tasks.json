@@ -1,0 +1,26 @@
+{
+  // 批量任务（launch.json 只能承载可调试的 Java 进程，Maven 生命周期经任务跑）。
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "ATB 全量测试 + 覆盖率门禁（mvn verify）",
+      "type": "shell",
+      "command": "mvn",
+      "args": ["verify"],
+      "options": { "cwd": "${workspaceFolder}/desktop" },
+      // JaCoCo 门禁：board.core / board.vm 分支覆盖 100%，低于即红
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "ATB 桌面应用（mvn javafx:run）",
+      "type": "shell",
+      "command": "mvn",
+      "args": ["javafx:run"],
+      "options": { "cwd": "${workspaceFolder}/desktop" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    }
+  ]
+}

@@ -1,0 +1,649 @@
+/*
+ * REQ-20261023-001 原型族皮肤（深色）——按条目 ui-demo.html 原型 body.dark 设计令牌全量定制：
+ * bg #141a25 · surface #202938 · ink #e8edf7 · muted #a0adc3 ·
+ * line #384358 · accent #9db5ff · tint #2e3b5b · warn #ff9f9f
+ * 结构与 app-skin.css 同构，仅替换调色板；基于 Modena 用户代理样式表整体覆盖。
+ */
+.root {
+  -fx-background: #141a25;
+  -fx-base: #202938;
+  -fx-color: #202938;
+  -fx-control-inner-background: #202938;
+  -fx-box-border: #384358;
+  -fx-accent: #9db5ff;
+  -fx-focus-color: #9db5ff;
+  -fx-faint-focus-color: rgba(157, 181, 255, 0.15);
+  -fx-text-background-color: #e8edf7;
+  -fx-text-inner-color: #e8edf7;
+  -fx-mark-color: #9db5ff;
+  -fx-selection-bar: #2e3b5b;
+  -fx-selection-bar-text: #9db5ff;
+  -fx-font-size: 13px;
+}
+
+/* 面板 */
+.surface-bar {
+  -fx-background-color: #202938;
+  -fx-border-color: transparent transparent #384358 transparent;
+}
+.surface-bar.bottom {
+  -fx-background-color: #202938;
+  -fx-border-color: #384358 transparent transparent transparent;
+}
+.detail-surface { -fx-background-color: #202938; }
+
+.muted { -fx-text-fill: #a0adc3; }
+.error-text { -fx-text-fill: #ff9f9f; }
+.warn-text { -fx-text-fill: #ffcf87; }
+.notice { -fx-text-fill: #a0adc3; }
+
+/* 顶栏标题块 */
+.app-title { -fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #e8edf7; }
+.title-suffix { -fx-font-size: 13px; -fx-text-fill: #a0adc3; }
+.app-subtitle { -fx-font-size: 11px; -fx-text-fill: #a0adc3; }
+.field-label { -fx-font-size: 12px; -fx-text-fill: #a0adc3; }
+
+/* 按钮 */
+.button {
+  -fx-background-color: #202938;
+  -fx-background-insets: 0;
+  -fx-background-radius: 8;
+  -fx-border-color: #384358;
+  -fx-border-radius: 8;
+  -fx-text-fill: #e8edf7;
+  -fx-padding: 6 12 6 12;
+}
+.button:hover { -fx-border-color: #9db5ff; }
+.button:armed { -fx-background-color: #2e3b5b; }
+.button:default { -fx-background-color: #9db5ff; -fx-border-color: #9db5ff; -fx-text-fill: #202938; }
+.button:disabled { -fx-opacity: 0.45; }
+.button.primary { -fx-background-color: #9db5ff; -fx-border-color: #9db5ff; -fx-text-fill: #202938; }
+.button.primary:hover { -fx-border-color: #b8cbff; }
+.button.primary:armed { -fx-background-color: #b8cbff; }
+.button.compact { -fx-font-size: 11px; -fx-padding: 4 9 4 9; }
+
+/* 档位 chips */
+.toggle-button {
+  -fx-background-color: transparent;
+  -fx-border-color: #384358;
+  -fx-background-radius: 8;
+  -fx-border-radius: 8;
+  -fx-text-fill: #e8edf7;
+  -fx-padding: 5 11 5 11;
+}
+.toggle-button:hover { -fx-border-color: #9db5ff; }
+.toggle-button:selected {
+  -fx-background-color: #2e3b5b;
+  -fx-border-color: transparent;
+  -fx-text-fill: #9db5ff;
+}
+
+/* 输入框/文本域 */
+.text-field, .text-area {
+  -fx-background-color: #202938;
+  -fx-background-insets: 0;
+  -fx-background-radius: 8;
+  -fx-border-color: #384358;
+  -fx-border-radius: 8;
+  -fx-prompt-text-fill: #a0adc3;
+}
+.text-field:focused, .text-area:focused {
+  -fx-border-color: #9db5ff;
+  -fx-effect: dropshadow(gaussian, rgba(157, 181, 255, 0.25), 6, 0.1, 0, 0);
+}
+.text-area .content {
+  -fx-background-color: transparent;
+  -fx-background-radius: 6;
+}
+
+/* 通用列表 */
+.list-view {
+  -fx-background-color: #202938;
+  -fx-background-insets: 0;
+  -fx-background-radius: 10;
+  -fx-border-color: #384358;
+  -fx-border-radius: 10;
+}
+.list-cell {
+  -fx-background-color: transparent;
+  -fx-background-insets: 0;
+  -fx-padding: 8 12 8 12;
+}
+.list-cell:filled:hover { -fx-background-color: #26314a; }
+
+/* 文档页签 */
+.tab-pane > .tab-header-area { -fx-background-color: transparent; -fx-padding: 2 0 6 0; }
+.tab-pane > .tab-header-area .tab-header-background { -fx-background-color: transparent; }
+.tab-pane > .tab-header-area .tab {
+  -fx-background-color: transparent;
+  -fx-background-radius: 8;
+  -fx-border-color: transparent;
+  -fx-padding: 4 10 4 10;
+}
+.tab-pane > .tab-header-area .tab .tab-label { -fx-text-fill: #a0adc3; }
+.tab-pane > .tab-header-area .tab:selected { -fx-background-color: #2e3b5b; }
+.tab-pane > .tab-header-area .tab:selected .tab-label { -fx-text-fill: #9db5ff; }
+.tab-pane > .tab-header-area .tab .focus-indicator { -fx-border-color: transparent; }
+
+/* 分栏容器融入白卡 */
+.split-pane { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
+.split-pane:horizontal > .split-pane-divider { -fx-background-color: transparent; -fx-padding: 0 3 0 0; }
+.split-pane:vertical > .split-pane-divider { -fx-background-color: transparent; -fx-padding: 0 0 3 0; }
+
+/* 对话框 */
+.dialog-pane { -fx-background-color: #202938; }
+.dialog-pane .header-panel { -fx-background-color: #2e3b5b; }
+.dialog-pane .label { -fx-text-fill: #e8edf7; }
+
+/* ===== 三栏布局（对齐 ui-demo.html 原型 main / body.dark）===== */
+
+.board-card {
+  -fx-background-color: #202938;
+  -fx-border-color: #384358;
+  -fx-background-radius: 14;
+  -fx-border-radius: 14;
+}
+
+.lanes {
+  -fx-background-color: #181f2d;
+  -fx-border-color: transparent #384358 transparent transparent;
+}
+.sidebar-heading { -fx-font-size: 11px; -fx-text-fill: #a0adc3; }
+.lanes .toggle-button {
+  -fx-background-color: transparent;
+  -fx-border-color: transparent;
+  -fx-background-radius: 8;
+  -fx-border-radius: 8;
+  -fx-padding: 10 12 10 12;
+  -fx-cursor: hand;
+}
+.lanes .toggle-button:hover { -fx-background-color: #202938; }
+.lanes .toggle-button:selected { -fx-background-color: #2e3b5b; }
+.lanes .toggle-button:selected .label { -fx-text-fill: #9db5ff; }
+.lane-count { -fx-font-size: 11px; -fx-text-fill: #a0adc3; }
+.lanes .toggle-button:selected .lane-count { -fx-text-fill: #9db5ff; }
+.lanes .batch > .button { -fx-font-size: 11px; -fx-padding: 4 9 4 9; }
+
+.list-col {
+  -fx-background-color: #202938;
+  -fx-border-color: transparent #384358 transparent transparent;
+}
+.tools {
+  -fx-border-color: transparent transparent #384358 transparent;
+  -fx-padding: 14 16 12 16;
+}
+.card-list { -fx-background-color: transparent; -fx-border-color: transparent; }
+.card-list .list-cell {
+  -fx-background-color: transparent;
+  -fx-border-color: transparent transparent #384358 transparent;
+  -fx-padding: 12 14 12 14;
+}
+.card-list .list-cell:filled:hover { -fx-background-color: #26314a; }
+.card-list .list-cell:filled:selected { -fx-background-color: #2e3b5b; }
+.card-list .list-cell:filled:selected .label { -fx-text-fill: #9db5ff; }
+.card-list .meta-row .label { -fx-font-size: 11px; -fx-text-fill: #a0adc3; }
+.card-list .card-title { -fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #e8edf7; }
+.card-list .list-cell:filled:selected .card-title { -fx-text-fill: #9db5ff; }
+
+.tag {
+  -fx-background-color: #2e3b5b;
+  -fx-text-fill: #9db5ff;
+  -fx-background-radius: 6;
+  -fx-padding: 3 8 3 8;
+  -fx-font-size: 11px;
+}
+.detail-title { -fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #e8edf7; }
+.extras > .button { -fx-font-size: 11px; -fx-padding: 3 8 3 8; }
+
+.drawer {
+  -fx-background-color: #202938;
+  -fx-border-color: transparent transparent transparent #384358;
+  -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.55), 24, 0.1, -6, 0);
+  -fx-padding: 22;
+}
+.drawer-heading { -fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #e8edf7; }
+
+.empty-title { -fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #e8edf7; }
+
+/* 窄窗模式 */
+.lanes.narrow {
+  -fx-background-color: #181f2d;
+  -fx-border-color: transparent transparent #384358 transparent;
+  -fx-padding: 8 12 8 12;
+}
+.lanes.narrow .toggle-button { -fx-padding: 6 11 6 11; }
+.lane-strip, .lane-strip .viewport, .lane-strip .content { -fx-background-color: transparent; }
+.lane-strip .scroll-bar:horizontal { -fx-background-color: transparent; -fx-padding: 0; }
+
+/* ===== AtlantaFX 移植：下拉框与滚动条（来源 atlantafx-base 3.0 nord-dark.css；仅取 :root 颜色变量 + combo-box + scrolling 模块，accent 映射回原型调色板）===== */
+.root {
+  -color-dark: #232730;
+  -color-light: #fdfdfe;
+  -color-base-0: #ECEFF4;
+  -color-base-1: #E5E9F0;
+  -color-base-2: #D8DEE9;
+  -color-base-3: #c7ceda;
+  -color-base-4: #b7becb;
+  -color-base-5: #979fae;
+  -color-base-6: #788192;
+  -color-base-7: #4C566A;
+  -color-base-8: #3B4252;
+  -color-base-9: #2E3440;
+  -color-accent-0: #d2dce8;
+  -color-accent-1: #bccadc;
+  -color-accent-2: #98aeca;
+  -color-accent-3: #859fc0;
+  -color-accent-4: #7190b6;
+  -color-accent-5: #5E81AC;
+  -color-accent-6: #537297;
+  -color-accent-7: #476283;
+  -color-accent-8: #3c536e;
+  -color-accent-9: #314359;
+  -color-success-0: #d1e5e5;
+  -color-success-1: #aacfce;
+  -color-success-2: #82b8b8;
+  -color-success-3: #6fadac;
+  -color-success-4: #5ba2a1;
+  -color-success-5: #508f8e;
+  -color-success-6: #457b7a;
+  -color-success-7: #3a6867;
+  -color-success-8: #2f5454;
+  -color-success-9: #244140;
+  -color-warning-0: #f1dcd5;
+  -color-warning-1: #e9c7bc;
+  -color-warning-2: #e1b1a2;
+  -color-warning-3: #daa08d;
+  -color-warning-4: #d5937e;
+  -color-warning-5: #bb7a65;
+  -color-warning-6: #a66c5a;
+  -color-warning-7: #925f4e;
+  -color-warning-8: #7d5143;
+  -color-warning-9: #684438;
+  -color-danger-0: #eacacd;
+  -color-danger-1: #dfb1b5;
+  -color-danger-2: #d29097;
+  -color-danger-3: #c57179;
+  -color-danger-4: #bf616a;
+  -color-danger-5: #ac575f;
+  -color-danger-6: #994e55;
+  -color-danger-7: #86444a;
+  -color-danger-8: #733a40;
+  -color-danger-9: #603135;
+  -color-fg-default: #ECEFF4;
+  -color-fg-muted: #979fae;
+  -color-fg-subtle: #788192;
+  -color-fg-emphasis: #fdfdfe;
+  -color-bg-default: #2E3440;
+  -color-bg-overlay: #2E3440;
+  -color-bg-subtle: #3B4252;
+  -color-bg-inset: #232730;
+  -color-border-default: rgb(94, 102, 117);
+  -color-border-muted: #4C566A;
+  -color-border-subtle: #3B4252;
+  -color-shadow-default: #232730;
+  -color-neutral-emphasis-plus: #788192;
+  -color-neutral-emphasis: #4C566A;
+  -color-neutral-muted: rgb(58, 66, 81);
+  -color-neutral-subtle: rgb(52, 59, 72);
+  -color-accent-fg: #98aeca;
+  -color-accent-emphasis: #5E81AC;
+  -color-accent-muted: rgb(73, 89, 111);
+  -color-accent-subtle: rgb(53, 61, 76);
+  -color-warning-fg: #e1b1a2;
+  -color-warning-emphasis: #bb7a65;
+  -color-warning-muted: rgb(113, 90, 89);
+  -color-warning-subtle: rgb(63, 62, 70);
+  -color-success-fg: #82b8b8;
+  -color-success-emphasis: #508f8e;
+  -color-success-muted: rgb(64, 96, 103);
+  -color-success-subtle: rgb(51, 63, 74);
+  -color-danger-fg: #d29097;
+  -color-danger-emphasis: #bf616a;
+  -color-danger-muted: rgb(104, 70, 81);
+  -color-danger-subtle: rgb(61, 57, 68);
+  -color-chart-1: #f3622d;
+  -color-chart-2: #fba71b;
+  -color-chart-3: #57b757;
+  -color-chart-4: #41a9c9;
+  -color-chart-5: #4258c9;
+  -color-chart-6: #9a42c8;
+  -color-chart-7: #c84164;
+  -color-chart-8: #888888;
+  -color-chart-1-alpha70: rgba(243, 98, 45, 0.7);
+  -color-chart-2-alpha70: rgba(251, 167, 27, 0.7);
+  -color-chart-3-alpha70: rgba(87, 183, 87, 0.7);
+  -color-chart-4-alpha70: rgba(65, 169, 201, 0.7);
+  -color-chart-5-alpha70: rgba(66, 88, 201, 0.7);
+  -color-chart-6-alpha70: rgba(154, 66, 200, 0.7);
+  -color-chart-7-alpha70: rgba(200, 65, 100, 0.7);
+  -color-chart-8-alpha70: rgba(136, 136, 136, 0.7);
+  -color-chart-1-alpha20: rgba(243, 98, 45, 0.2);
+  -color-chart-2-alpha20: rgba(251, 167, 27, 0.2);
+  -color-chart-3-alpha20: rgba(87, 183, 87, 0.2);
+  -color-chart-4-alpha20: rgba(65, 169, 201, 0.2);
+  -color-chart-5-alpha20: rgba(66, 88, 201, 0.2);
+  -color-chart-6-alpha20: rgba(154, 66, 200, 0.2);
+  -color-chart-7-alpha20: rgba(200, 65, 100, 0.2);
+  -color-chart-8-alpha20: rgba(136, 136, 136, 0.2);
+  /* accent 映射回原型族调色板 */
+  -color-accent-fg: #141a25;
+  -color-accent-emphasis: #9db5ff;
+  -color-accent-muted: #9db5ff;
+  -color-accent-subtle: #2e3b5b;
+  -color-border-accent: #9db5ff;
+  -color-border-accent-muted: #9db5ff;
+  -color-success-emphasis: #9db5ff;
+  -color-danger-emphasis: #9db5ff;
+}
+/*! @module:combo-box:start */
+.combo-box-base {
+  -fx-background-color: -color-border-default, -color-bg-default;
+  -fx-background-insets: 0, 1px;
+  -fx-background-radius: 1, 0px;
+  -fx-text-fill: -color-fg-default;
+  -fx-alignment: CENTER;
+  -fx-content-display: LEFT;
+}
+.combo-box-base:disabled {
+  -fx-opacity: 0.55;
+}
+.combo-box-base:success, .combo-box-base:success:focused {
+  -fx-background-color: -color-success-emphasis, -color-bg-default;
+}
+.combo-box-base:danger, .combo-box-base:danger:focused {
+  -fx-background-color: -color-danger-emphasis, -color-bg-default;
+}
+.combo-box-base:focused {
+  -fx-background-color: -color-accent-emphasis, -color-bg-default;
+}
+.combo-box-base.left-pill {
+  -fx-background-radius: 1 0 0 1, 0px 0 0 0px;
+  -fx-background-insets: 0, 1px 0 1px 1px;
+}
+.combo-box-base.left-pill:focused {
+  -fx-background-insets: 0, 1px;
+}
+.combo-box-base.center-pill {
+  -fx-background-radius: 0;
+  -fx-background-insets: 0, 1px 0 1px 0;
+}
+.combo-box-base.center-pill:focused {
+  -fx-background-insets: 0, 1px;
+}
+.combo-box-base.right-pill {
+  -fx-background-radius: 0 1 1 0, 0 0px 0px 0;
+  -fx-background-insets: 0, 1px 1px 1px 0;
+}
+.combo-box-base.right-pill:focused {
+  -fx-background-insets: 0, 1px;
+}
+.combo-box-base > .arrow-button {
+  -fx-padding: 8px 12px 8px 12px;
+}
+.combo-box-base > .arrow-button > .arrow {
+  -fx-shape: "M7 10l5 5 5-5z";
+  -fx-scale-shape: false;
+  -fx-background-color: -color-fg-muted;
+}
+.combo-box-base > .text-field {
+  -fx-background-insets: 0, 1px 0 1px 1px;
+  -fx-background-radius: 1 0 0 1, 0px 0 0 0px;
+}
+.combo-box-base:success > .arrow-button > .arrow {
+  -fx-background-color: -color-success-fg;
+}
+.combo-box-base:danger > .arrow-button > .arrow {
+  -fx-background-color: -color-danger-fg;
+}
+.combo-box-base.alt-icon > .arrow-button > .arrow {
+  -fx-shape: "M12 5.83L15.17 9l1.41-1.41L12 3 7.41 7.59 8.83 9 12 5.83zm0 12.34L8.83 15l-1.41 1.41L12 21l4.59-4.59L15.17 15 12 18.17z";
+  -fx-scale-shape: false;
+}
+
+.combo-box > .list-cell {
+  -fx-background-color: transparent;
+  -fx-text-fill: -color-fg-default;
+  -fx-padding: 8px 12px 8px 12px;
+  -fx-graphic-text-gap: 6px;
+}
+.combo-box:success > .list-cell {
+  -fx-text-fill: -color-success-fg;
+}
+.combo-box:danger > .list-cell {
+  -fx-text-fill: -color-danger-fg;
+}
+.combo-box.small > .list-cell {
+  -fx-padding: 5.7142857143px 8.5714285714px 5.7142857143px 8.5714285714px;
+  -fx-font-size: 0.8em;
+}
+.combo-box.small > .text-field {
+  -fx-padding: 5.7142857143px 8.5714285714px 5.7142857143px 8.5714285714px;
+  -fx-font-size: 0.8em;
+}
+.combo-box.large > .list-cell {
+  -fx-padding: 11.2px 16.8px 11.2px 16.8px;
+  -fx-font-size: 1.25em;
+}
+.combo-box.large > .text-field {
+  -fx-padding: 11.2px 16.8px 11.2px 16.8px;
+  -fx-font-size: 1.25em;
+}
+
+.combo-box-popup > .list-view {
+  -fx-background-color: -color-border-default, -color-bg-default;
+  -fx-background-insets: 0, 1;
+  -fx-border-radius: 1, 0px;
+  -fx-background-radius: 1, 0px;
+  -fx-padding: 5px 5px 5px 5px;
+  -fx-effect: dropshadow(three-pass-box, -color-shadow-default, 8px, 0.6, 0, 2);
+}
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell {
+  -fx-cell-size: 0;
+  -fx-background-color: -color-bg-default;
+  -fx-background-radius: 1, 0px;
+  -fx-padding: 6px 12px 6px 12px;
+  -fx-graphic-text-gap: 6px;
+  -fx-text-fill: -color-fg-default;
+}
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell .font-icon, .combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell .ikonli-font-icon {
+  -fx-icon-color: -color-fg-default;
+  -fx-fill: -color-fg-default;
+}
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:hover {
+  -fx-background-color: -color-base-8;
+  -fx-text-fill: -color-fg-default;
+}
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:hover .font-icon, .combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:hover .ikonli-font-icon {
+  -fx-icon-color: -color-fg-default;
+  -fx-fill: -color-fg-default;
+}
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected, .combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected:hover {
+  -fx-background-color: -color-base-7;
+  -fx-text-fill: -color-fg-default;
+}
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected .font-icon, .combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected .ikonli-font-icon, .combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected:hover .font-icon, .combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected:hover .ikonli-font-icon {
+  -fx-icon-color: -color-fg-default;
+  -fx-fill: -color-fg-default;
+}
+.combo-box-popup > .list-view > .placeholder > .label {
+  -fx-text-fill: -color-fg-muted;
+}
+
+.choice-box {
+  -fx-background-color: -color-border-default, -color-bg-default;
+  -fx-background-insets: 0, 1px;
+  -fx-background-radius: 1, 0px;
+  -fx-text-fill: -color-fg-default;
+  -fx-alignment: CENTER;
+  -fx-content-display: LEFT;
+  -fx-padding: 8px 12px 8px 12px;
+}
+.choice-box:disabled {
+  -fx-opacity: 0.55;
+}
+.choice-box:success, .choice-box:success:focused {
+  -fx-background-color: -color-success-emphasis, -color-bg-default;
+}
+.choice-box:danger, .choice-box:danger:focused {
+  -fx-background-color: -color-danger-emphasis, -color-bg-default;
+}
+.choice-box:focused {
+  -fx-background-color: -color-accent-emphasis, -color-bg-default;
+}
+.choice-box.left-pill {
+  -fx-background-radius: 1 0 0 1, 0px 0 0 0px;
+  -fx-background-insets: 0, 1px 0 1px 1px;
+}
+.choice-box.left-pill:focused {
+  -fx-background-insets: 0, 1px;
+}
+.choice-box.center-pill {
+  -fx-background-radius: 0;
+  -fx-background-insets: 0, 1px 0 1px 0;
+}
+.choice-box.center-pill:focused {
+  -fx-background-insets: 0, 1px;
+}
+.choice-box.right-pill {
+  -fx-background-radius: 0 1 1 0, 0 0px 0px 0;
+  -fx-background-insets: 0, 1px 1px 1px 0;
+}
+.choice-box.right-pill:focused {
+  -fx-background-insets: 0, 1px;
+}
+.choice-box > .label {
+  -fx-text-fill: -color-fg-default;
+}
+.choice-box > .open-button > .arrow {
+  -fx-shape: "M7 10l5 5 5-5z";
+  -fx-scale-shape: false;
+  -fx-background-color: -color-fg-muted;
+}
+.choice-box:success > .label {
+  -fx-text-fill: -color-success-fg;
+}
+.choice-box:success > .open-button > .arrow {
+  -fx-background-color: -color-success-fg;
+}
+.choice-box:danger > .label {
+  -fx-text-fill: -color-danger-fg;
+}
+.choice-box:danger > .open-button > .arrow {
+  -fx-background-color: -color-danger-fg;
+}
+.choice-box:disabled > .label {
+  -fx-opacity: 1;
+}
+.choice-box.alt-icon > .open-button > .arrow {
+  -fx-shape: "M12 5.83L15.17 9l1.41-1.41L12 3 7.41 7.59 8.83 9 12 5.83zm0 12.34L8.83 15l-1.41 1.41L12 21l4.59-4.59L15.17 15 12 18.17z";
+  -fx-scale-shape: false;
+}
+.choice-box.small {
+  -fx-padding: 5.7142857143px 8.5714285714px 5.7142857143px 8.5714285714px;
+}
+.choice-box.small > .label {
+  -fx-font-size: 0.8em;
+}
+.choice-box.large {
+  -fx-padding: 11.2px 16.8px 11.2px 16.8px;
+}
+.choice-box.large > .label {
+  -fx-font-size: 1.25em;
+}
+
+/*! @module:combo-box:end */
+/*! @module:scrolling:start */
+.scroll-bar {
+  -fx-background-color: -color-border-subtle;
+  -fx-opacity: 0.5;
+}
+.scroll-bar > .thumb {
+  -fx-background-color: -color-fg-muted;
+  -fx-background-radius: 1;
+}
+.scroll-bar > .track {
+  -fx-background-color: transparent;
+  -fx-border-radius: 0;
+}
+.scroll-bar > .increment-button {
+  visibility: hidden;
+  -fx-managed: false;
+}
+.scroll-bar > .increment-button > .increment-arrow {
+  -fx-shape: " ";
+  -fx-padding: 0;
+}
+.scroll-bar > .decrement-button {
+  visibility: hidden;
+  -fx-managed: false;
+}
+.scroll-bar > .decrement-button > .decrement-arrow {
+  -fx-shape: " ";
+  -fx-padding: 0;
+}
+.scroll-bar:horizontal {
+  -fx-pref-height: 8px;
+}
+.scroll-bar:horizontal > .increment-button > .increment-arrow {
+  -fx-padding: 4 0 4 0;
+}
+.scroll-bar:vertical {
+  -fx-pref-width: 8px;
+}
+.scroll-bar:vertical > .increment-button > .increment-arrow {
+  -fx-padding: 0 4 0 4;
+}
+.scroll-bar:hover, .scroll-bar:pressed, .scroll-bar:focused {
+  -fx-opacity: 1;
+}
+
+.scroll-pane {
+  -fx-background-color: transparent;
+  -fx-background-insets: 0;
+  -fx-background-radius: 0;
+  -fx-padding: 0;
+}
+.scroll-pane > .viewport {
+  -fx-background-color: transparent;
+}
+.scroll-pane > .corner {
+  -fx-background-color: -color-border-subtle;
+  -fx-opacity: 0.5;
+}
+.scroll-pane:disabled > .scroll-bar {
+  -fx-opacity: 0.25;
+}
+
+/*! @module:scrolling:end */
+
+/* 列表卡片图标操作（对齐 Web 版 card-act）与批量行 */
+.icon-act {
+  -fx-background-color: transparent;
+  -fx-border-color: transparent;
+  -fx-background-radius: 6;
+  -fx-border-radius: 6;
+  -fx-padding: 2 7 2 7;
+  -fx-text-fill: #a0adc3;
+}
+.icon-act:hover { -fx-border-color: #384358; -fx-text-fill: #a0adc3; }
+.icon-act:armed { -fx-background-color: #384358; }
+.batch-bar { -fx-background-color: transparent; }
+
+/* 左缘纵向竖排档位栏（对齐 Web 生产版 filter-rail，REQ-20260910-012） */
+.lanes .toggle-button {
+  -fx-background-color: transparent;
+  -fx-border-color: #384358;
+  -fx-background-radius: 10;
+  -fx-border-radius: 10;
+  -fx-padding: 10 5 10 5;
+  -fx-min-height: 76;
+  -fx-text-fill: #a0adc3;
+}
+.lanes .toggle-button .lane-vertical { -fx-text-fill: #a0adc3; }
+.lanes .toggle-button:hover .lane-vertical { -fx-text-fill: #e8edf7; }
+.lanes .toggle-button:selected {
+  -fx-border-color: #9db5ff;
+  -fx-background-color: #2e3b5b;
+}
+.lanes .toggle-button:selected .lane-vertical { -fx-text-fill: #9db5ff; }
+.lanes.narrow .toggle-button { -fx-padding: 10 5 10 5; }

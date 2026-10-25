@@ -1,0 +1,19 @@
+{
+  // 运行配置（vscode-java-debug）。注意：JavaFX 主类从 classpath 启动会被
+  // 「缺少 JavaFX 运行时组件」拒绝，必须走 module path；路径为本机 Maven
+  // 仓库（/Users/adichou/Documents/mvn_repo）的 mac-aarch64 分类器 jar，
+  // 换机器需同步修改。
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "ATB 桌面应用（调试/运行）",
+      "request": "launch",
+      "mainClass": "board.ui.App",
+      "projectName": "desktop",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "vmArgs": "--module-path /Users/adichou/Documents/mvn_repo/org/openjfx/javafx-base/25.0.1/javafx-base-25.0.1-mac-aarch64.jar:/Users/adichou/Documents/mvn_repo/org/openjfx/javafx-graphics/25.0.1/javafx-graphics-25.0.1-mac-aarch64.jar:/Users/adichou/Documents/mvn_repo/org/openjfx/javafx-controls/25.0.1/javafx-controls-25.0.1-mac-aarch64.jar --add-modules javafx.controls"
+    }
+  ]
+}

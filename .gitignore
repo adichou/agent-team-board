@@ -10,3 +10,6 @@ agent-team-board/runtime/
 .idea/.gitignore
 .idea/modules.xml
 .idea/vcs.xml
+
+# REQ-20261023-001 Java 桌面工程构建产物
+desktop/target/

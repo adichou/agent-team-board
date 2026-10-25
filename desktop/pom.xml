@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- REQ-20261023-001 Java + JavaFX 桌面重写（首期：需求管理模块）。
+     工具链：JDK 25 + JavaFX 25（macOS，人工定界 q1）；
+     依赖经阿里云 Maven 镜像拉取（人工定界 q5）；
+     测试：TestNG（Apache-2.0）+ JaCoCo 门禁：board.core / board.vm 分支覆盖 100%（design.md「Java TDD 与分支覆盖率体系」）。 -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>io.github.agentteamboard</groupId>
+  <artifactId>desktop</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+  <packaging>jar</packaging>
+  <name>agent-team-board-desktop</name>
+  <description>Agent Team Board 桌面应用（JavaFX 重写，首期需求管理模块）</description>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <maven.compiler.release>25</maven.compiler.release>
+    <javafx.version>25.0.1</javafx.version>
+    <jackson.version>2.18.2</jackson.version>
+    <testng.version>7.11.0</testng.version>
+    <jacoco.version>0.8.13</jacoco.version>
+    <aliyun.repo>https://maven.aliyun.com/repository/public</aliyun.repo>
+  </properties>
+
+  <!-- 人工定界 q5：依赖统一经中国镜像（阿里云）拉取 -->
+  <repositories>
+    <repository>
+      <id>aliyun-public</id>
+      <url>${aliyun.repo}</url>
+      <releases><enabled>true</enabled></releases>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+  </repositories>
+  <pluginRepositories>
+    <pluginRepository>
+      <id>aliyun-public-plugins</id>
+      <url>${aliyun.repo}</url>
+      <releases><enabled>true</enabled></releases>
+      <snapshots><enabled>false</enabled></snapshots>
+    </pluginRepository>
+  </pluginRepositories>
+
+  <dependencies>
+    <!-- OpenJFX 25（人工批准例外引入，GPL-2.0 with Classpath Exception，见条目 licenses.md）；
+         目标平台 macOS（q1）。不写死 classifier：OpenJFX 官方空包 pom 的 profile 按
+         os.name/os.arch 自动选 mac-aarch64（Apple Silicon）或 mac（Intel x86_64），
+         避免原生库架构错配（写死 mac 曾致 arm64 机器 QuantumRenderer 初始化失败）。 -->
+    <dependency>
+      <groupId>org.openjfx</groupId>
+      <artifactId>javafx-base</artifactId>
+      <version>${javafx.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.openjfx</groupId>
+      <artifactId>javafx-graphics</artifactId>
+      <version>${javafx.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.openjfx</groupId>
+      <artifactId>javafx-controls</artifactId>
+      <version>${javafx.version}</version>
+    </dependency>
+    <!-- JSON 读写（status/账本/注册表；未知字段往返保留） -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>${jackson.version}</version>
+    </dependency>
+    <!-- AtlantaFX 控件皮肤（人工定界 2026-10-23：浅色 Primer Light / 深色 Nord Dark）；MIT 白名单 -->
+    <dependency>
+      <groupId>io.github.mkpaz</groupId>
+      <artifactId>atlantafx-base</artifactId>
+      <version>3.0.0</version>
+    </dependency>
+    <!-- 测试框架（Apache-2.0 白名单） -->
+    <dependency>
+      <groupId>org.testng</groupId>
+      <artifactId>testng</artifactId>
+      <version>${testng.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <finalName>atb-desktop</finalName>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.13.0</version>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.2.5</version>
+      </plugin>
+      <plugin>
+        <groupId>org.openjfx</groupId>
+        <artifactId>javafx-maven-plugin</artifactId>
+        <version>0.0.8</version>
+        <configuration>
+          <mainClass>board.ui.App</mainClass>
+        </configuration>
+      </plugin>
+      <!-- 覆盖率门禁：board.core / board.vm 分支覆盖 100%，低于即 verify 失败（构建内自证）；
+           board.ui 仅布线（无业务分支），不纳入门禁（design.md 口径）。 -->
+      <plugin>
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <version>${jacoco.version}</version>
+        <executions>
+          <execution>
+            <id>prepare-agent</id>
+            <goals><goal>prepare-agent</goal></goals>
+          </execution>
+          <execution>
+            <id>report</id>
+            <phase>verify</phase>
+            <goals><goal>report</goal></goals>
+          </execution>
+          <execution>
+            <id>branch-gate</id>
+            <phase>verify</phase>
+            <goals><goal>check</goal></goals>
+            <configuration>
+              <rules>
+                <rule>
+                  <element>CLASS</element>
+                  <includes>
+                    <include>board.core.*</include>
+                    <include>board.vm.*</include>
+                  </includes>
+                  <limits>
+                    <limit>
+                      <counter>BRANCH</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>1.00</minimum>
+                    </limit>
+                  </limits>
+                </rule>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>
