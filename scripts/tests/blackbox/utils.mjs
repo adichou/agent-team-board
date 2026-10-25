@@ -21,7 +21,9 @@ export async function openBoard(t, provided = {}) {
   const fixture = await openBrowserEnvironment({
     browserType: chromium, origin: ORIGIN,
     url: `${ORIGIN}/?project=${encodeURIComponent(PROJECT_ROOT)}${options.query}`,
-    launchOptions: { channel: process.env.ATB_BROWSER_CHANNEL },
+    // ATB_BROWSER_HEADLESS=0 时有头运行（肉眼验证界面交互；默认无头不变）
+    launchOptions: { channel: process.env.ATB_BROWSER_CHANNEL, headless: process.env.ATB_BROWSER_HEADLESS !== '0',
+      slowMo: Number(process.env.ATB_BROWSER_SLOWMO || 0) },
     contextOptions: { locale: 'zh-CN', viewport: options.viewport, permissions: options.permissions },
     resources: [{ source: webDirectory, target: fileURLToPath(webDirectory) }],
     initialData: options.seed,
