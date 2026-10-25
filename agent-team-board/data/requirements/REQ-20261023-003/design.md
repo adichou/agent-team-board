@@ -2,7 +2,7 @@
 
 > 由 Agent 在 /dev 开发前补充，人可随时批注。
 > 按人工决策（2026-10-23）：q1=A 沿需求模块先例纯 Java 重写业务逻辑；q2 允许按模块/批次分轮实施；
-> q3 真实验收环境可用。本文随批次追加：第 1 批「命令」模块、第 2 批「公共入口」、第 3 批「需求模块差异补齐」。
+> q3 真实验收环境可用。本文随批次追加：第 1 批「命令」模块、第 2 批「公共入口」、第 3 批「需求模块差异补齐」、第 4 批「设置模块」。
 
 ## 背景
 
@@ -167,6 +167,66 @@ npm 门禁扩展 G3（i18n 同步）+ G1 required 类清单更新。
 **测试与门禁**：TestNG D1-D3/B2/S10/V8-V11（test-cases.md 第 3 批表）+ 既有用例回归；
 JaCoCo 新增类 DocSearch 自动入册（board.core/board.vm 分支 100%）；npm 门禁 required 清单
 追加 DocSearch（G1''）。
+
+### 第 4 批：设置模块（批量任务 / 派发与待处理 / 官网与上架 / Git 工作流 / 数据布局）
+
+> 本批前半由 zcode 中断会话实施（batch-118 被人工终止），2026-10-25 由 claude 会话修复中断
+> 批次红灯并补齐分支覆盖后收拢：`PublishConfig.releaseTargetOf` 缺省改 `"none"` 兜底（原
+> `asText(null)` 进 `List.contains` 抛 NPE，连带 presentation 整链失败）、migrateLayoutFlow
+> 夹具补父目录创建、`removeEmptyDirsUp` 与 `pruneEmptyTree` 同构化（try-with-resources 内
+> 不 return，消合成分支）。
+
+**批量任务设置（REQ-20260909-010 / REQ-20260908-020 tasks 分区）**
+- `board.core.TaskSettingsStore`（新增）：runtime/tasks/settings.json 宽松读（仅严格 true 视为
+  开启，字符串/数字/损坏/缺失一律关闭）+ saveAutoPlan 只改 refine.autoPlanAfterDone，agents/
+  models/quality/version 等分区原样保留（refine 非对象脏数据保存时重建），幂等。
+- `SettingsViewModel` 批量任务分区：加载/保存/重试独立——成功「已保存，仅对后续启动的任务
+  生效」；失败「保存失败：…（草稿已保留，可重试）」不丢勾选。
+
+**派发设置与待处理 badge（REQ-20260906-024 部分 / BUG-20260920-001）**
+- `board.core.DispatchSettings`（新增）：settings.json 容错读（缺失/损坏 → null 成功态默认，
+  浏览器 readJson 同口径；无板根 AtbException → 错误卡 + 分区重试）；`pendingOpen` 模型待处理
+  计数（仅 open，按 updatedAt 倒序，损坏/缺失/无板根容错空）。
+- `SettingsViewModel.refreshPending`：顶栏「待处理 N」badge（0 隐藏）。模型配置表单浏览器已
+  隐藏，不恢复（README 设置行口径）。
+
+**官网与上架配置（REQ-20260916-004 / REQ-20260915-002 / REQ-20260929-004 进行中关联）**
+- `board.core.PublishConfig`（新增）：~ 下 build-publish.json 同构——homepageRepoRoot 全局
+  共享、根变更 revision+1（同根不变，旧预检失效口径）；validateRepo（绝对路径/目录可访问/
+  git 仓库根 rev-parse --show-toplevel 一致/具有 main 分支，失败重包装「官网必须是…」）；
+  productIds 按项目映射（默认项目目录名，空/同名清映射，非法字符整体拒绝）；releaseTargets
+  仅 app-store/none（none 不落映射），缺省与持久化非法值一律回 none；ascConfigured 仅检测
+  ~/.appstoreconnect/config.json 存在性不读内容。
+- `SettingsViewModel` 官网/上架分区：官网保存成功回填 realpath 并提示旧预检失效，非法路径
+  就地报错保留输入；上架保存成功「版本计划页签与发布检查按新目标即时生效」，草稿未保存
+  提示；两分区全局共享（无项目仍可加载）。
+
+**Git 工作流（REQ-20260920-002）**
+- `ProjectOps.BranchState/SwitchOutcome` + `branchState/switchDev`：只读状态（非仓库 isRepo=
+  false；devExists 在 dev 或 refs/heads/dev 存在；mainBranch main 优先 master 回退皆无 null）；
+  人工切换 dev（dev 不存在创建并切换、已在 dev 无操作、非 git 拒绝、切换后 main 出生保障、
+  master 命中不补建）；busy 防重入；失败「（可重试；不会丢弃工作区修改）」。
+
+**数据布局迁移（REQ-20260916-007 / BUG-20260924-001 / BUG-20260920-001 迁移入口）**
+- `board.core.LayoutMigration`（新增）：migrate-layout.mjs 同构——docs/agent-team-board/ →
+  agent-team-board/{data,runtime}；条目文档 git mv（保留历史）/未跟踪 plain rename；status.json
+  与应用数据 git rm --cached 后本地移动（untrack）；batch-execution.md 本仓库标记迁 skills/
+  agent-team-board/，否则归 runtime；目标已存在目录递归合并、同名同内容判重保一份（源跟踪
+  目标未跟踪让位 git mv，否则清源/git rm 计 dup）、异内容与类型冲突「迁移冲突」双方保留；
+  幂等重入；索引残留兜底退出；迁移前后清单核验；.gitignore 幂等追加；三态探测与 hint 文案；
+  父目录不可读等环境异常保守容错（迁移本体不受空壳清理失败影响）。
+- `SettingsViewModel` 布局分区：探测/迁移/重试，成功消息带四路计数，冲突与普通失败文案区分。
+
+**设置页骨架（SV1-SV8）**
+- 六分区独立加载/重试（互不阻塞；项目相关分区随项目态错误/就绪；官网/上架全局共享）；
+  enter/retrySection 重置消息；worker/apply 执行器注入（测试同步/UI 后台线程 + FX 线程）；
+  代际守卫全分区——迟到的加载/保存/切换/迁移结果丢弃（busy 迟到仍释放），null-root 错误卡
+  延迟 apply 同样丢弃；未知分区重试 no-op。
+
+**测试与门禁**：TestNG TS1-TS2/DS1-DS2/PC1-PC6/GW1-GW2/L1-L10/SV1-SV8（test-cases.md 第 4 批
+表，共 194 用例全绿）；JaCoCo 新增类 TaskSettingsStore/DispatchSettings/PublishConfig/
+LayoutMigration/SettingsViewModel 分支 100%（G1'''）；本轮修复中断批次红灯后实跑 mvn verify +
+npm 侧 java-desktop 门禁 + 全量 npm test（G1''''）。
 
 ### 开源选型（REQ-20260909-015）
 

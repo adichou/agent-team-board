@@ -7,14 +7,14 @@
 
 ## 取单基数与进度
 
-- 核对时间：2026-10-24（run-20261024-450，zcode-batch-115-1；第 2 批 run-20261024-451，zcode-batch-116-1；第 3 批 run-20261024-452，zcode-batch-117-1）
+- 核对时间：2026-10-24（run-20261024-450，zcode-batch-115-1；第 2 批 run-20261024-451，zcode-batch-116-1；第 3 批 run-20261024-452，zcode-batch-117-1；第 4 批 2026-10-25，claude 会话修复中断批次并补齐）
 - 单号来源：`agent-team-board/runtime/status/*.json` 全量状态文件（不受已完成列表最近 100 项/分页/筛选限制）
 - 基数快照：状态文件共 **498** 个，其中 `status=done` **451** 个（含存量归属 Bug）
 - 代码基线：README 记录基线 HEAD `cc0beaf` + 本轮实际工作区（desktop/ 未提交工程、scripts/web 当前文件）；
   以实际渲染/执行代码为入口依据
 - 进度：第 1 批（命令模块）分析 4 单；第 2 批（公共入口）分析 **19** 单；第 3 批（需求模块差异补齐）分析
-  **11** 单；累计已分析 **34** / 451；
-  其余 **417** 单待后续轮次（发布 / 任务 / 设置模块及需求模块剩余差异等批次）
+  **11** 单；第 4 批（设置模块）分析 **9** 单；累计已分析 **43** / 451；
+  其余 **408** 单待后续轮次（发布 / 任务模块及需求模块剩余差异等批次）
 
 ## 第 1 批（本轮）：命令模块
 
@@ -107,10 +107,39 @@
 - 文档 Markdown 渲染（浏览器 marked 渲染 + 源码切换）：桌面以纯文本展示 + 附件图片预览承载（README 界面布局节「适宜渲染方式留开发阶段设计」）；差异如实记录，如需补齐走后续轮次。
 - 档位（activeLane）跨项目保留 vs 浏览器切换项目重置视图态：本批补齐了搜索词随项目切换重置；档位重置未改（差异记录，待后续轮次复核）。
 
+## 第 4 批（本轮）：设置模块（批量任务 / 派发与待处理 / 官网与上架 / Git 工作流 / 数据布局）
+
+> 本批前半由 zcode 中断会话实施（batch-118 被人工终止），2026-10-25 由 claude 会话修复
+> 中断批次红灯（PublishConfig.releaseTargetOf NPE / migrateLayoutFlow 夹具 / removeEmptyDirsUp
+> 同构化）并补齐分支覆盖后收拢；逐单对照如下。
+> 溯源：本批 5 个 java 实现/测试文件经 REQ-20261024-001 确认补交通道先行入库（提交 6a710b8，
+> 单号归属以本条目为准）；vm 用例临时跳过（scripts/tests/action.test.mjs）同经 352b0df 入库，
+> 跟踪于 BUG-20261025-002。
+
+### 逐单对照表
+
+| 单号/类型 | 能力与当前有效要求 | 浏览器入口及条件/依据 | 纳入或排除 | JavaFX 入口/实施位置 | 差距与落实状态 | 验证步骤/结果 |
+| ---- | ---- | ---- | ---- | ---- | ---- | ---- |
+| REQ-20260909-010（需求） | 完善完成后自动转入计划开关（默认手动）：runtime/tasks/settings.json `refine.autoPlanAfterDone`，宽松读仅严格 true 视为开启；保存仅对后续启动的任务生效 | 设置页「批量任务」分区开关 + 保存反馈；`actions/settings.mjs` 读写 `/api/tasks/settings`；TaskSettingsStore.mjs 宽松读口径 | 纳入 | `board.core.TaskSettingsStore`（autoPlanOn/saveAutoPlan，其他分区原样保留）+ `board.vm.SettingsViewModel` 批量任务分区（加载/保存/重试） | 已落实：保存成功「已保存，仅对后续启动的任务生效」；失败「保存失败：…（草稿已保留，可重试）」不丢勾选；TS 分区错误卡独立重试 | TS1/TS2、SV1/SV2（TestNG） |
+| REQ-20260908-020（需求，tasks 设置部分） | 批量流程重构后的 tasks 设置分区结构：agents/models/refine/quality 等分区共存，改一处不破坏其余 | `actions/settings.mjs` 保存路径 + TaskSettingsStore.mjs 分区保留语义 | 纳入（徽标部分已第 3 批落实） | `TaskSettingsStore.saveAutoPlan` 分区保留（含历史脏数据 refine 非对象时保存重建） | 已落实 | TS1（脏分区重建）/TS2（分区保留 + 幂等） |
+| REQ-20260906-024（需求，badge 与派发设置读） | 模型待处理机制的用户可见面：待处理记录计数 badge（kind=model-missing/model-denied/config-unresolved，仅 open）；派发设置容错读 | 顶栏「待处理 N」badge + 设置页派发分区；`actions/settings.mjs` 读 `/api/dispatch/settings`（缺失/损坏静默默认）；pending.json 计数 | 部分纳入：badge 计数与派发设置容错读纳入；**排除**模型配置表单（浏览器已隐藏，README 设置行明确不恢复） | `board.core.DispatchSettings`（load 容错 + pendingOpen 计数）+ `SettingsViewModel.refreshPending`（0 隐藏）；GitWorkflowStateTest/SettingsStoresTest DS1/DS2 | 已落实：无板根 AtbException → 错误卡 + 重试（BUG-20260920-001 口径）；损坏 → null 成功态默认 | DS1/DS2、SV7（TestNG） |
+| BUG-20260920-001（Bug） | 旧目录架构项目设置页必须可进且能迁移：布局三态探测（legacy/modern/none）+ hint 文案 + 迁移入口；派发设置加载失败不整页崩溃、分区重试 | 设置页布局分区（migrate-layout 接入）；修复后 `actions/settings.mjs` 容错口径 | 纳入（修复结果移植） | `LayoutMigration.state/hint` 三态 + `SettingsViewModel.reloadLayout`（无项目/未初始化错误卡 + retrySection("layout")） | 已落实 | SV1/SV6、L1（TestNG） |
+| REQ-20260916-007（需求） | 用户/应用数据分离：docs/agent-team-board/ 旧布局一键迁移到 agent-team-board/{data,runtime}；条目文档保留历史（git mv）、status.json 与应用数据退出版本控制本地保留；runtime 进 .gitignore | 设置页「数据布局」分区 → `migrate-layout.mjs`（server 端执行）；四路计数反馈 | 纳入 | `board.core.LayoutMigration.migrate`（git mv/untrack/plain/duplicate 四路、索引残留兜底、清单核验、.gitignore 幂等）+ SettingsViewModel 布局分区（成功消息带计数、幂等重入） | 已落实 | L2/L3/L4/L6、SV6（TestNG） |
+| BUG-20260924-001（Bug） | 一键迁移失败修复：目标已存在不再一律报错——目录对目录递归合并、同名同内容判重保一份、同名异内容/类型冲突报「迁移冲突」双方保留；幂等可重试 | `migrate-layout.mjs` 修复后合并/判重/冲突口径（本仓库同名脚本） | 纳入（修复结果移植） | `LayoutMigration.movePath`（合并/判重/冲突三态，源跟踪目标未跟踪让位 git mv；否则清源/git rm 计 dup） | 已落实：冲突消息「真实冲突：需人工核对处理」，普通失败「可重试；迁移幂等，不会产生重复数据」 | L5/L8/L9/L10、SV6（TestNG） |
+| REQ-20260920-002（需求） | 设置界面「初始化 dev 分支」改为「切换至 dev」：只读工作流状态（当前分支/dev 就绪/主分支 main 优先 master 回退）+ 人工切换（dev 不存在创建并切换、已在 dev 无操作、工作区修改不受影响） | 设置页 Git 工作流分区；`git-flow.mjs` 设置页可见口径（branchState/switchDev） | 纳入 | `ProjectOps.BranchState/SwitchOutcome` + `branchState/switchDev` + SettingsViewModel Git 分区（busy 防重入、失败可重试不丢修改） | 已落实：非 git 项目如实报错（UI 不出现必然失败入口） | GW1/GW2、SV5（TestNG） |
+| REQ-20260916-004（需求） | 官网仓库目标适配 app-homepage-repo 站点架构：仓库须为可访问 git 仓库根且具有 main 分支；产品注册/内容目录架构说明口径 | 设置页「官网仓库」分区（validateRepo：绝对路径/可访问/仓库根/main 分支）+ 架构描述文案；`actions/homepageRepo.mjs` + build.js 校验 | 纳入 | `board.core.PublishConfig.validateRepo/saveHomepageRoot`（realpath 回填、失败就地提示保留输入） | 已落实：git 超时/失败容错口径一并覆盖（PC6） | PC2/PC6、SV3（TestNG） |
+| REQ-20260915-002（需求，官网配置部分） | 跨仓库产品发布的配置基线：官网仓库根全局共享（所有项目）、根变更 revision+1 使旧预检失效、产品 id 按项目映射（默认项目目录名） | 设置页官网/产品 id 表单；`actions/homepageRepo.mjs` 保存 + build-publish.json 语义 | 纳入（发布跟踪部分归发布模块批次） | `PublishConfig`（homepageRepoRoot 全局共享、revision 根变更递增同根不变、productIds 映射默认/清空/非法拒绝） | 已落实：保存成功提示「已保存。旧预检已失效：下次发布将重新拉取官网仓库。」 | PC1/PC3/PC5、SV3/SV4（TestNG） |
+
+### 关联单（进行中，收口前按 README 第 6 条复核）
+
+| 单号 | 关联点 | 处理 |
+| ---- | ---- | ---- |
+| REQ-20260929-004（in-progress，App 内测与上架流程） | 上架目标仅 app-store/none、ASC 凭据存在性（~/.appstoreconnect/config.json 仅检测不读内容）、保存后版本计划页签与发布检查即时生效 | `PublishConfig.releaseTargets/ascConfigured` + SettingsViewModel 上架分区已按当前浏览器行为（build.js/REQ-20260929-004 注释口径）对齐；该单完成后按当前有效行为复核，必要时补差异 |
+| REQ-20261022-001（in-progress，官网设置黑盒迁移试点） | npm 侧官网设置黑盒用例（scripts/tests/blackbox/setting/homepage-repository.test.mjs）迁移在途 | 桌面行为以当前 `actions/homepageRepo.mjs`/`build.js` 实际代码为准（本轮已核对）；其黑盒用例落地后作为浏览器侧行为回归基线 |
+
 ## 后续批次待办（按 README 功能对照表）
 
 - 需求模块剩余差异批次（待人工确认聚合区 REQ-20260911-007、Markdown 渲染形态、档位跨项目重置复核、完善徽标跳转接任务面板等第 3 批记录的遗留差距）
 - 发布模块批次（版本计划/文档翻译/合并发布分支/App Store 条件能力）
 - 任务模块批次（四页签/运行态/确认与外部会话 + 全局行「进入项目任务」跳转接入 + 完善徽标跳转）
-- 设置模块批次（各分区/数据布局迁移/Git 工作流 + 待处理 badge REQ-20260906-024 计数与落地页）
-- 其余 417 个 done 单按模块归属在对应批次逐单补录到上表（每单均留浏览器入口依据与 JavaFX 落实/差距记录）
+- 其余 408 个 done 单按模块归属在对应批次逐单补录到上表（每单均留浏览器入口依据与 JavaFX 落实/差距记录）

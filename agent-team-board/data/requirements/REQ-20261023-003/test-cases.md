@@ -84,3 +84,45 @@
 | V10 | 相邻条目导航：select 时冻结同状态范围快照；navPrev/navNext 选中相邻条目、边界停止返回 false；applyItems 后快照剔除已删除单号；navPos 显示「n / total」 | 高 | 通过 |
 | V11 | 批量驳回待接受：已接受档勾选 → batchOp(REJECT_ACCEPT) 逐项 accepted→submitted；batchOpsForLane 已接受档含「驳回待接受」文案；完善中单被拦计入失败清单（逐项反馈） | 高 | 通过 |
 | G1'' | npm 门禁（更新）：mvn verify 全绿 + JaCoCo 断言本批新增类 DocSearch 零漏分支（required 清单追加） | 高 | 通过 |
+
+## 第 4 批：设置模块（官网配置 / 上架目标 / 批量任务 / 派发设置错误卡 / Git 工作流 / 数据布局迁移 / 待处理 badge）
+
+> 逐单对照与差异说明见 alignment.md 第 4 批；TS=TaskSettingsStore、DS=DispatchSettings、
+> PC=PublishConfig（/api/build-publish/config 同构）、GW=ProjectOps 分支状态扩展（core），
+> L=LayoutMigration（migrate-layout.mjs 同构）、SV=SettingsViewModel（vm）。
+> board.ui（App/SettingsPane 布线）不进门禁（沿用首期口径）。
+
+| # | 用例 | 优先级 | 结果 |
+| -- | ---- | ------ | ---- |
+| TS1 | TaskSettingsStore 读取：文件缺失 → 默认（autoPlanAfterDone=false）；存量仅严格 true 视为开启（true/1/"true"/缺失 → 除 true 外均 false）；损坏 JSON → 默认 | 高 | 通过 |
+| TS2 | TaskSettingsStore 保存：saveAutoPlan 写入 runtime/tasks/settings.json 并可回读；文件内其他分区（agents/models/quality 等未知/隐藏字段）原样保留不丢失；重复保存幂等 | 高 | 通过 |
+| DS1 | DispatchSettings 读取：runtime/dispatch/settings.json 缺失或损坏 → null（成功态，无错误横幅，浏览器 readJson 容错同口径）；dataDir 为 null → AtbException（未初始化项目 → 错误卡 + 重试） | 高 | 通过 |
+| DS2 | DispatchSettings 待处理计数：pending.json open 记录计数、resolved 不计；缺失/损坏/无 items → 0；按 updatedAt 倒序排列（首条最新） | 高 | 通过 |
+| PC1 | PublishConfig 读取：配置文件缺失 → 默认（homepageRepoRoot 空、revision 0）；损坏 → AtbException「官网配置读取失败」；roundtrip 保留 productIds/releaseTargets | 高 | 通过 |
+| PC2 | 官网仓库校验保存（validateRepo 同口径）：相对路径拒绝；不存在/非目录拒绝；非 git 仓库根（rev-parse --show-toplevel 不等）拒绝；无 main 分支拒绝；合法目录（git 仓库根 + main）保存为 realpath；根变更 revision+1、同根保存 revision 不变 | 高 | 通过 |
+| PC3 | 官网产品 id 映射：空串或等于项目目录名 → 删除映射回默认；非法字符拒绝（仅字母数字开头 + . _ -）；合法保存并可按项目读回；releaseTarget 读取默认 none | 高 | 通过 |
+| PC4 | 上架目标保存：非法值整体拒绝；app-store 落映射、none 清映射回默认；缺项目上下文拒绝；ascConfigured 按 home 下 .appstoreconnect/config.json 存在性（存在/缺失两态） | 高 | 通过 |
+| PC5 | 入参健壮：releaseTarget 读取缺省 "none" 兜底（持久化非法值回默认，修复 asText(null) 进 List.contains 的 NPE）；空白项目名拒绝；null 产品 id 等同清空映射；分区脏数据（非对象）重建 | 高 | 通过 |
+| PC6 | git 容错：官网校验 git 超时（GIT_TIMEOUT_SECONDS 归零口径）→ 「官网必须是…超时」；命令失败且 stderr 为空 → 错误消息取 stdout | 高 | 通过 |
+| GW1 | branchState：非 git 目录 → isRepo=false 且 branch/devExists/mainBranch 均空/false/null；git 仓库 → 当前分支 + devExists（在 dev 或 refs/heads/dev 存在）+ mainBranch 优先 main、无 main 有 master 回退 master、两者皆无 null | 高 | 通过 |
+| GW2 | switchDev：非 git 项目拒绝（不出现必然失败的入口）；main 分支仓库 → 创建 dev 并切换（devCreated/switched=true，after.branch=dev）；已在 dev → devCreated=false switched=false；切换后 main 出生保障（有提交无 main 时补建，master 存在时不补建） | 高 | 通过 |
+| L1 | layoutState 探测：docs/agent-team-board 存在 → legacy（含向上查找命中）；agent-team-board/data 或 runtime 存在 → modern；两者皆无（到根）→ none；hint 三态文案与 server 一致 | 高 | 通过 |
+| L2 | 迁移主干（未跟踪文件）：条目 markdown/attachments 目录 → data 同构路径；status.json → runtime/status/<ID>.json；其余目录/文件 → runtime/（含 config.json/README.md/.locks 等）；迁移后条目清单核验一致；返回 moved 计数 | 高 | 通过 |
+| L3 | git 跟踪口径：被跟踪文档 git mv（保留历史）；被跟踪 status.json 与应用数据 git rm --cached 后本地移动（untracked 计数）；未跟踪直接 rename（plain 计数） | 高 | 通过 |
+| L4 | 嵌套下属 Bug 目录（data/requirements/<REQ>/bugs/<BUG>）递归迁移；非条目杂项（requirements 下普通文件）归 runtime | 高 | 通过 |
+| L5 | 冲突与幂等：同名异内容 → 「迁移冲突」双方保留；同名同内容 → 判重保一份（src 跟踪 dst 未跟踪让位 git mv；否则清源计 dup）；目录-目录递归合并；目录-文件类型冲突报错；已是新布局 → changed=false+reason；无数据 → 抛错 | 高 | 通过 |
+| L6 | 特例与收尾：本仓库标记（skills/agent-team-board/SKILL.md 存在）时 batch-execution.md 迁 skills/agent-team-board/，无标记归 runtime 共享文档；空旧目录树清理（pruneEmptyTree/removeEmptyDirsUp）；.gitignore 幂等追加忽略规则；旧前缀残留跟踪兜底退出索引 | 高 | 通过 |
+| L7 | verifyInventory 纯函数：清单键不一致 / 状态或标题不一致 → 抛「迁移核验失败」；一致 → 通过（直接构造 map 覆盖核验分支） | 高 | 通过 |
+| L8 | 部分迁移续跑：已迁入 data 的条目（runtime/status/<ID>.json 新形态）并入迁移前清单基线；同内容判重的已跟踪组合（源跟踪×目标跟踪 → git rm 计 dup；源未跟踪×目标跟踪 → 清源计 dup）；入索引但工作区缺失的旧前缀文件兜底退出索引 | 高 | 通过 |
+| L9 | git 容错口径：超时异常吞于 isGitRepo（按无仓库完成迁移）；命令失败且 stderr 为空 → 错误消息取 stdout；假 git mv 不动文件 → 源残留于旧目录保留、索引残留兜底退出；trackedFiles 空行跳过 | 高 | 通过 |
+| L10 | 父目录无读权限（wx）：迁移本体成功、空壳上溯清理（removeEmptyDirsUp）遇 IOException 保守停止 | 高 | 通过 |
+| SV1 | enter：各分区独立加载——派发设置（成功无卡 / 未初始化错误卡+重试清除）、官网配置（加载→就绪，字段回填 root/productId）、上架目标（value/ascConfigured）、批量任务（autoPlan 回填）、Git（branch/devExists/mainBranch）、布局（hint/legacy）；无项目时项目相关分区进入错误态 | 高 | 通过 |
+| SV2 | 批量任务保存：autoPlan 切换 → 保存成功消息「已保存，仅对后续启动的任务生效」+ 持久化回读；失败 → 「保存失败：…（草稿已保留，可重试）」且勾选草稿保留；busy 禁用 | 高 | 通过 |
+| SV3 | 官网配置保存：合法保存 → 「已保存。旧预检已失效…」+ 字段回填；非法根路径 → 「保存失败：官网仓库必须填写完整绝对路径」就地提示保留输入；busy 期间禁用 | 高 | 通过 |
+| SV4 | 上架目标：切换草稿 → 「有未保存的更改」；保存 app-store/none → 持久化 + 「已保存。版本计划页签与发布检查按新目标即时生效。」；ascConfigured=false 时透出凭据缺失提示；失败保留草稿 | 高 | 通过 |
+| SV5 | Git 工作流切换：switchDev 成功 → 状态刷新（当前分支 dev）+ 成功消息；失败 → 「失败：…（可重试；不会丢弃工作区修改）」；busy 防重入 | 高 | 通过 |
+| SV6 | 布局迁移：legacy → migrate 成功后重探测（modern + 成功消息）；已是新布局 → 「= 无需迁移」类消息；冲突 → 「失败：迁移冲突…（真实冲突：需人工核对处理…）」；busy 防重入 | 高 | 通过 |
+| SV7 | 待处理 badge：refreshPending 读取 open 计数（0 隐藏 / N 显示「待处理 N」）；未初始化/损坏 → 0；切换项目后 enter 重载全部分区、迟到结果（旧代际）不覆盖新项目状态 | 高 | 通过 |
+| SV8 | 代际守卫全分区：排队后切换项目 → 六分区加载、保存（官网/上架）、switchDev、迁移的迟到 apply 结果全部丢弃（busy 迟到仍释放）；null-root 错误卡 apply 延迟执行同样丢弃；未知分区重试 no-op | 高 | 通过 |
+| G1''' | npm 门禁（更新）：mvn verify 全绿 + JaCoCo 断言本批新增类 TaskSettingsStore/DispatchSettings/PublishConfig/LayoutMigration/SettingsViewModel 零漏分支（required 清单追加；按人工 2026-10-24 测试口径本轮免跑 npm 侧，清单更新在案） | 高 | 通过 |
+| G1'''' | npm 门禁（本轮，修复中断批次红灯后）：PublishConfig.releaseTargetOf 缺省兜底修复 NPE + migrateLayoutFlow 夹具补目录创建 + removeEmptyDirsUp 与 pruneEmptyTree 同构化；TestNG 194 用例全绿、board.core/board.vm 119 类分支 100%、npm 侧 java-desktop 门禁与全量 npm test 实跑 | 高 | 通过 |
