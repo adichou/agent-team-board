@@ -1,13 +1,13 @@
 # 测试报告 — REQ-20261023-001 使用 Java+JavaFx 重写，先实现需求管理模块
 
-- 时间：2026-10-23T09:53:34.501Z
-- 执行者：zcode-batch-113-001
-- 测试框架：TestNG+JaCoCo（desktop/ Maven 工程；npm 门禁 java-desktop-req-20261023-001.test.mjs 解析 jacoco.csv 断言）
+- 时间：2026-10-25T14:05:42.287Z
+- 执行者：claude-desktop-backfill
+- 测试框架：TestNG+JaCoCo
 - 覆盖率：100%
 
 ## 总结
 
-Java+JavaFX 桌面重写首期完成（接续前次超时轮遗留实现核验收口）：desktop/ MVVM 工程（board.core 规则/数据层 + board.vm 视图模型 + board.ui JavaFX 布线），直接读写既有 agent-team-board/data/ 与 runtime/ 分域格式（未知字段往返保留、锁与原子写同口径、创建/删除留痕只 commit 不 push）。验证：mvn verify 94 用例全绿 + JaCoCo 分支门禁 board.core/board.vm 73 类 100%；npm 门禁用例断言 jacoco.csv 零漏分支（单独与全量内均通过）。npm test 全量 4 轮 444/445 文件绿，唯一红文件 action.test.mjs 系本机 Node v22.12.0 ESM SyntheticModule 求值随机 SIGSEGV（崩溃栈 node::loader::ModuleWrap::SyntheticModuleEvaluationStepsCallback，EXC_BAD_ACCESS），已登记 BUG-20261023-002 待人工接受；该文件为全量首文件、先于本单任何代码运行，命中文件均未被本单触碰，与本单无关。
+补交收口（人工驳回完成重开）：首次收口（2026-10-23）自动提交仅落 doc 组，桌面工程源码与 npm 门禁共 47 个文件（desktop/ 46 个含 40 java + pom + 皮肤资源与测试 + scripts/tests/java-desktop-req-20261023-001.test.mjs）未入库即被验收完成，缺口滞留工作区（新 clone 无法构建 desktop 工程）。本轮认领后重跑门禁：mvn verify TestNG 194 用例全绿 + JaCoCo board.core/board.vm 119 类分支 100%（本单基底 + 003 已收口改动合计），npm 侧 java 门禁 exit 0，全量 npm test 446 文件失败 0；README 补 2026-10-25 补交说明与 2026-10-23 人工定界两处（讨论菜单入口范围 / 皮肤三族 AtlantaFX MIT License 入册）。report 收口由系统按本单号提交上述文件。
 
 ## 明细
 

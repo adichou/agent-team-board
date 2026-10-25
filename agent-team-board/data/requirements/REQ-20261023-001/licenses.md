@@ -6,6 +6,7 @@
 | -- | ---- | -------- | ------- | -------- |
 | OpenJFX（javafx-base / javafx-graphics / javafx-controls，mac 平台包） | 25.0.1 | Maven 依赖（经阿里云镜像拉取；运行时类路径） | GPL-2.0 with Classpath Exception | https://github.com/openjdk/jfx |
 | Jackson databind | 2.18.2 | Maven 依赖 | Apache-2.0 | https://github.com/FasterXML/jackson-databind |
+| AtlantaFX base | 3.0.0 | Maven 依赖（用户代理样式表：Primer Light / Nord Dark / Cupertino Light / Dark 三族可切，人工定界 2026-10-23；原型族为自写 CSS） | MIT | https://github.com/mkpaz/atlantafx |
 | TestNG | 7.11.0 | Maven 依赖（test scope） | Apache-2.0 | https://github.com/testng-team/testng |
 | JaCoCo（jacoco-maven-plugin） | 0.8.13 | Maven 插件（构建期覆盖率门禁） | Apache-2.0 | https://github.com/jacoco/jacoco |
 
