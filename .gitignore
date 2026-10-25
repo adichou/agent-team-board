@@ -7,9 +7,8 @@ coverage/
 agent-team-board/runtime/
 .idea/agent-team-board.iml
 .idea/misc.xml
-.idea/.gitignore
-.idea/modules.xml
-.idea/vcs.xml
+.idea/
+.vscode/
 
 # REQ-20261023-001 Java 桌面工程构建产物
 desktop/target/
