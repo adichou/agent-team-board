@@ -23,3 +23,13 @@
 ## 回归与边界
 
 SC-SETTING-10、SC-SETTING-11通过真实项目选择器复现，保留正确业务期望。当前只修改测试和工程单据，未修改生产源码。
+
+## 修复记录（2026-10-26，java-refactor 分支工作区）
+
+按排查方向实施三处修复，黑盒 SC-SETTING-10/11 转绿：
+
+1. `scripts/web/actions/project.mjs` switchProject：批量任务设置缓存随项目隔离重置（`state.tasks` 换新容器——旧项目在途保存/读取凭 project 或容器身份失效）。
+2. `scripts/web/actions/app.mjs` resetModulesForProject：停在设置视图时切项目，设置各分区按新项目重新装配（renderSettingsView）——旧项目在途读取的加载态不再滞留，官网保存按钮不永久禁用。
+3. `scripts/web/actions/settings.mjs` refreshTaskSettingsData / saveTaskSettingsFlow：数据层项目代际防护——请求期间项目已切换时不回写（服务端按发起项目落盘不变，本地收敛只归发起时的项目）。
+
+验证：settings 套件 11/11、tasks 7/7、project 7/8（SC-PROJECT-06 属 BUG-20261026-001，本轮实测转稳 3/3，未归因于本修复）、上层 task-settings/settings 单测全过、黑盒聚合入口 199/199。状态流转（接受/完成）留待人工。
