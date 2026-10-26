@@ -1,25 +1,15 @@
-# 设计 — BUG-20261026-001 项目初始化预检成功后提交按钮未更新为确认初始化
-
-> 由 Agent 在 /dev 开发前补充，人可随时批注。
+# 根因分析
 
 ## 引入来源（源单）
 
-本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
+未定位（已定位 `scripts/web/actions/app.mjs` 的 submitProjInit 调用顺序，尚未完成引入提交与源单的历史核验）。
 
-- 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
-- 引入来源：未定位（排查过程：…）
-- （登记时暂空：尚未排查）
+## 根因
 
-## 根因分析
+成功预检返回后，先调用 setProjBusy(false)，View 立即调用 projectSubmitLabel，此时 projPanel.preview 仍为空。其后写入 preview，仅更新目标和提示文字，没有重新同步提交按钮。按钮留在「解析路径」，而提示已要求点击「确认初始化」。
 
-## 方案
+## 回归
 
-**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
-（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
-且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
-MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
-强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
-引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
-未使用开源库的条目不创建该文件。
+`blackbox/project/project.test.mjs` SC-PROJECT-06 从页面填写绝对路径并解析，等待真实目标回显后断言确认按钮，稳定失败。
 
-## 风险与边界
+本轮只添加黑盒用例，不改生产源码。
