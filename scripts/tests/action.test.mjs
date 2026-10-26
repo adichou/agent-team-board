@@ -12,11 +12,14 @@
 // exit 审计钩子不执行、stdout 截断，审计行缺失是崩溃的后果——子进程经崩溃分类 +
 // 单次有界重试执行（lib/child-crash.mjs）：崩溃文件改报「子进程崩溃：<信号>」，
 // 不再误报「网络隔离失败：未执行网络审计」；偶发崩溃被单次重试吸收。
-import { spawnSync } from 'node:child_process';
+// BUG-20261024-001：内联 spawnSync 未设 maxBuffer（默认 1MiB），大 MIGRATION_CASES/
+// CASES_SUMMARY 行使输出超限即 ENOBUFS 截断、审计与汇总两行齐丢误判文件级红——子进程
+// 改经统一 spawn 层执行（lib/test-case-spawn.mjs，显式 maxBuffer 32MiB）。
 import { createRequire } from 'node:module';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { runChildWithCrashRetry } from './lib/child-crash.mjs';
+import { spawnTestCase } from './lib/test-case-spawn.mjs';
 
 // 所有 action 文件预加载库的网络 mock；失败被捕获也必须由退出审计判红。
 const require = createRequire(import.meta.url);
@@ -74,9 +77,7 @@ function flushChildOutput(result) {
 for (const { dir, name } of caseFiles) {
   const testFile = fileURLToPath(new URL(`${dir}/${name}`, import.meta.url));
   const { result, attempts, crashSignal } = runChildWithCrashRetry({
-    spawnOnce: () => spawnSync(process.execPath, ['--require', networkGuard, '--experimental-vm-modules', testFile], {
-      stdio: ['inherit', 'pipe', 'pipe'], env: { ...process.env, TZ: 'Asia/Shanghai' },
-    }),
+    spawnOnce: () => spawnTestCase({ testFile, networkGuard }),
     onAttempt: flushChildOutput,
     log: (message) => console.error(`${name} ${message}`),
   });
