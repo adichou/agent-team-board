@@ -224,7 +224,8 @@ t('S1 verify 任务 timeoutMs 与批次执行同口径：默认 60 分钟 → �
 t('S2 startConfirmTask 与测试执行器默认参数不再硬编码超时', () => {
   const serverSrc = fs.readFileSync(path.join(pluginRoot, 'scripts', 'server.mjs'), 'utf8');
   const start = serverSrc.indexOf('function startConfirmTask(');
-  const end = serverSrc.indexOf('function recoverConfirmTasks(');
+  // BUG-20261023-001：恢复逻辑迁至 lib/confirm-recovery.mjs，片段终点锚改随其后首个函数
+  const end = serverSrc.indexOf('async function handleApi(');
   assert.ok(start > 0 && end > start, 'server.mjs 应包含 startConfirmTask 片段');
   const frag = serverSrc.slice(start, end);
   assert.ok(!frag.includes('36_000_000') && !frag.includes('600_000'),
