@@ -16,6 +16,8 @@
 
 建议方向：升级 Node（22.12.0 后续版本含 vm modules 相关段错误修复）；action.test.mjs 对 result.signal 显式识别（SIGSEGV 报崩溃而非误导性的网络审计缺失）；必要时子进程级重试。
 
+崩溃栈实锤（macOS 崩溃报告 ~/Library/Logs/DiagnosticReports/node-2026-10-23-*.ips，2026-10-23 多份）：EXC_BAD_ACCESS / SIGSEGV，触发线程栈顶为 `node::loader::ModuleWrap::SyntheticModuleEvaluationStepsCallback(v8::Local<v8::Context>, v8::Local<v8::Module>)` ← `v8::internal::SyntheticModule::Evaluate` ← `SourceTextModule::InnerModuleEvaluation` ← `node::loader::ModuleWrap::Evaluate`——崩溃点在 Node ESM SyntheticModule 求值路径（vm modules 机制内部），非仓库代码。补充排查：`NODE_OPTIONS=--jitless` 下更差（8/93 崩溃），排除 JIT 代码生成因素；本机无其他 Node 版本可对照（仅 /usr/local/bin/node v22.12.0）。
+
 ## 复现步骤
 
 1.
