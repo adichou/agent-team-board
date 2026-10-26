@@ -13,3 +13,13 @@ web-actions/settings-factory-completion.mjs 与 cli-actions/guard-commit-gate-re
 1.
 
 ## 期望行为
+
+npm test 在环境层 vm SIGSEGV 根治前稳定绿，且跳过状态响亮可核对、不静默。
+
+## 处置结果（2026-10-27 复工收口，依 hold 第 1 轮人工决策）
+
+- q1 暂不需要立「迁 process 后端」另单；q2 短期口径**维持整类跳过**（接受 456 用例零覆盖缺口）。
+- 无生产行为改动：既定跳过契约已在仓（eefab17，`skipUnstableVm = true` + 响亮计数）。
+- 补守卫 `scripts/tests/bug-20261025-002.test.mjs`（S1-S4）：锁定 exit 0 + 跳过行/统计行响亮输出
+  + 计数与子目录实况一致（88）+ 旗标静态在位 + 写明移除条件；根治解除跳过时须同步更新本守卫。
+- 根治动作（litenvi-node 稳定 / Node 24 / 迁 process 后端）另行显式发起，不在本单范围。
