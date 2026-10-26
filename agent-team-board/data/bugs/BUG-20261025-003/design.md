@@ -1,25 +1,13 @@
-# 设计 — BUG-20261025-003 版本信息编辑点击保存将 MouseEvent 误当表单输入，合法名称被判空
-
-> 由 Agent 在 /dev 开发前补充，人可随时批注。
+# 根因分析
 
 ## 引入来源（源单）
 
-本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
+REQ-20261007-001（已用 atb show 核验存在）。提交 e4984b3c 把 `submitPlanEdit` / `applyParsed` 改为接收可选 input，并保留 View 的 `...arguments` 转发；既有 click 接线把 MouseEvent 带入。Git blame 核验了这两个签名及 input 分支；此后 df891bd6 扩展 View 下沉，但没有改变这两处点击接线。
 
-- 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
-- 引入来源：未定位（排查过程：…）
-- （登记时暂空：尚未排查）
+## 根因
 
-## 根因分析
+`build.js` 将点击事件直接交给 `submitPlanEdit` / `applyParsed` 薄壳，薄壳原样转发；action 中的 `if (input)` 判定把事件当成业务对象，读取不存在的 name/description，使用户填写的合法值被判为空。旧 action 用例直接传对象，因此无法发现 DOM 到 action 的接线问题。
 
-## 方案
+## 本轮边界
 
-**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
-（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
-且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
-MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
-强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
-引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
-未使用开源库的条目不创建该文件。
-
-## 风险与边界
+只添加页面回归和记录缺陷，不修改生产逻辑。回归保持正确业务预期，不跳过、不标预期失败、不改成断言现有错误行为。修复需另行开发。
