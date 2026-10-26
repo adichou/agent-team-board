@@ -1,15 +1,43 @@
-# 根因分析
+# 根因分析与实施
 
 ## 引入来源（源单）
 
-未定位（已定位 `scripts/web/actions/app.mjs` 的 submitProjInit 调用顺序，尚未完成引入提交与源单的历史核验）。
+REQ-20261007-001，已用 `atb show REQ-20261007-001 --json` 核验条目真实存在。
+
+`git log -S` 与提交差异核验定位到 d4bcbf9（action 层全域收口）：原有成功预检流程先保存 `projPanel.preview` 再恢复按钮；重构为 `previewInit` 返回结果后，恢复按钮被提前到保存 preview 之前。后续 df891bd 将该顺序迁入 `scripts/web/actions/app.mjs`。
 
 ## 根因
 
-成功预检返回后，先调用 setProjBusy(false)，View 立即调用 projectSubmitLabel，此时 projPanel.preview 仍为空。其后写入 preview，仅更新目标和提示文字，没有重新同步提交按钮。按钮留在「解析路径」，而提示已要求点击「确认初始化」。
+`setProjBusy(false)` 委托 View 同步按钮时，`projectSubmitLabel` 仍读取到空 preview，显示「解析路径」。随后虽然保存预检结果并更新提示，但未再同步按钮，导致反馈不一致。
 
-## 回归
+## 实施方案
 
-`blackbox/project/project.test.mjs` SC-PROJECT-06 从页面填写绝对路径并解析，等待真实目标回显后断言确认按钮，稳定失败。
+仅修改 `submitProjInit`：在失败、已初始化、可初始化三个结果完成状态处理后分别恢复按钮；成功路径先保存 preview，再调用 `setProjBusy(false)`，保证 View 读取新状态。保留已有文案与两步确认行为，无需新增翻译。
 
-本轮只添加黑盒用例，不改生产源码。
+自研理由：这是既有界面状态更新顺序修复，引入库的成本高于本地调整；无新增依赖。
+
+## 测试
+
+新增 `scripts/tests/project-preview-bug-20261026-001.test.mjs`，在装配期向内存文件系统写入完整插桩模块（不修改磁盘源码），通过真实 Chromium 页面和原生进程隔离后端覆盖成功、失败、已初始化、Git 子目录、输入改变与二次确认。完整生产 app.mjs 仅插桩计数，不替换业务逻辑；套件直接核验执行源码 SHA-256 与修改函数全部分支。
+
+先红：按钮断言实际得到「解析路径」，期望「确认初始化」。过程输出保留本地临时目录，条目目录不存执行日志或覆盖率 JSON。
+
+## 人工决策与本轮复工
+
+第 1 轮人工决策已复工：本单源码与测试改动计入 BUG-20261026-002；本轮全套验证先不运行黑盒聚合入口。完整原始决策在 runtime/holds/decisions/BUG-20261026-001.md。
+
+旧批次 batch-20261026-121 仍保留同一阻塞原因的 needs_attention 占用。按已有人工作答与复工授权，使用受控 CLI 暂停/恢复旧批次后，指定 `claim BUG-20261026-001 --by BUG-20261026-001` 成功；未直写状态、锁或账本，未领取其他条目。
+
+## 本轮验证与收口限制
+
+- 未再修改源码或测试；重新运行既有定向回归，submitProjInit 10/10 分支（100%）与执行源码 SHA-256 自证通过。该用例在本轮整套运行中也通过。
+- 按人工决定，本轮使用临时 run-all 编排副本排除 blackbox.test.mjs，保留原锁、超时、重试和清理机制；未改仓库聚合入口或被测逻辑。447 文件、1 失败、退出码 1；不宣称原样 npm test 通过。
+- 唯一持续失败仍为 native-coverage-req-20261022-001.test.mjs：同级 litenvi-node 的 environment.mjs 13 处变更函数未执行，自证断言失败，重试后仍失败。该依赖失败不属于本单修改，也不在已明确允许跳过的黑盒聚合项内。
+- 手动收口账本仍保留前轮 reserved 快照（2026-10-26T09:01:17.270Z，原 owner zcode-batch-1026-001）；复工认领按现行幂等规则没有刷新快照。只读核验显示，直接 report 仍会把 app/project/settings 共用源码、本单测试，以及认领后另一会话修改的 blackbox.test.mjs 计入 BUG-20261026-001。为遵守人工已指定的 BUG-20261026-002 归属，本轮不触发错误归属提交。
+- 尚未执行 report、手工 commit 或 push；未进入本轮待测试交付。完整诊断、范围与测试输出在 runtime/dispatch/runs/manual-BUG-20261026-001/；过程输出不存条目目录。
+
+## 批量轮收口（run-20261027-466，owner atb-1027-e145，2026-10-27）
+
+- 前轮两处阻塞均已解除：native-coverage-req-20261022-001 失败获人工豁免（holds 第 2 轮 q1）；收口归属方面，本次经 batch next 预留产生新认领快照（2026-10-26T23:20:40Z），已把全部既有未提交改动（含 app.mjs 与本单测试文件）记为基线，按快照差集归因不再误卷入他单改动。
+- 本轮未改任何源码或测试；定向回归复跑绿：project-preview-bug-20261026-001.test.mjs 通过（submitProjInit 分支 10/10=100%，SHA-256 一致），SC-PROJECT-06 单条通过。
+- 收口口径：report 收口仅提交本条目目录文档；app.mjs 修复与本单测试文件按人工既定归属留待 BUG-20261026-002 收口提交。全量 npm test 按用户指示暂缓，由人工自行验证。
