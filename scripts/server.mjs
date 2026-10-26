@@ -51,6 +51,7 @@ import * as holdStates from './lib/hold-states.mjs';
 import * as holdStore from './lib/hold-store.mjs';
 import * as confirmStore from './lib/confirm-store.mjs';
 import * as confirmStates from './lib/confirm-states.mjs';
+import * as confirmRecovery from './lib/confirm-recovery.mjs';
 import * as taskSettings from './lib/task-settings.mjs';
 // REQ-20260920-004 命令模块：命令注册表（白名单唯一事实源，测试校验与 atb.mjs 命令面同步）
 import * as cliRegistry from './lib/cli-registry.mjs';
@@ -3399,7 +3400,11 @@ const CONFIRM_TASK_ACTION_LABEL = { verify: '重新核验', continue: '确认并
 // 启动核验/确认任务：互斥冲突返回 { conflict, task }；成功落账本并立即返回（不等待完成）
 function startConfirmTask({ dataDir, root, itemId, action, params }) {
   const cur = confirmStates.confirmTaskOf(dataDir, itemId);
-  if (cur && cur.status === 'running') return { conflict: true, task: cur };
+  if (cur && cur.status === 'running') {
+    // BUG-20261023-001：遗留 running 任务的归属实例已确认退出时，先恢复落账再接受新任务，
+    // 不再永久互斥；归属存活或历史无归属（无法核对）仍按互斥拒绝。
+    if (!confirmRecovery.recoverAbandonedConfirmTask(dataDir, cur)) return { conflict: true, task: cur };
+  }
   const task = {
     taskId: `task-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     itemId,
@@ -3411,6 +3416,10 @@ function startConfirmTask({ dataDir, root, itemId, action, params }) {
     // BUG-20260918-004：确认/核验测试超时与批次执行同口径（run.timeoutMin → 项目设置
     // settings.timeoutMin → 默认 60 分钟），取代历史硬编码（登记时 600 秒 / 临时缓解 10 小时）。
     timeoutMs: confirmStore.confirmTestTimeoutMs(dataDir, itemId, dispatchStore.loadSettings(dataDir).codex.timeoutMin),
+    // BUG-20261023-001：绑定执行实例归属（pid + 启动时间，与 /api/health 同源，现场取证口径
+    // 一致）——其他实例启动恢复时据此核对原实例是否仍存活，不得把存活实例的任务判为中断。
+    ownerPid: process.pid,
+    ownerStartedAt: SERVER_STARTED_AT,
     by: 'board',
     result: null,
     error: null,
@@ -3467,23 +3476,9 @@ function startConfirmTask({ dataDir, root, itemId, action, params }) {
   return { conflict: false, task };
 }
 
-// 服务重启恢复：账本遗留 running = 上一进程中断（任务结果不可能再落账），明确标记
-// interrupted 并在确认记录留痕；挂起保持 waiting，人工可重新核验/确认（互斥不残留）。
-function recoverConfirmTasks(dataDir) {
-  const ledger = confirmStates.readConfirmTasks(dataDir);
-  let recovered = 0;
-  for (const seeded of Object.values(ledger.tasks)) {
-    if (!seeded || seeded.status !== 'running') continue;
-    const finishedAt = new Date().toISOString();
-    const task = { ...seeded, status: 'interrupted', reason: '服务重启，运行中的核验/确认任务已中断：结果未落账，请重新核验或确认', finishedAt, updatedAt: finishedAt };
-    confirmStates.saveConfirmTask(dataDir, task);
-    try {
-      confirmStore.noteConfirmTaskInterrupted(dataDir, task.itemId, task.reason);
-    } catch { /* 确认记录缺失（已闭环后遗留）：任务账本已标记，无需留痕 */ }
-    recovered++;
-  }
-  return recovered;
-}
+// 服务重启恢复：账本遗留 running = 归属实例已退出（任务结果不可能再落账）时明确标记
+// interrupted 并在确认记录留痕；归属实例仍存活的任务不得误伤（BUG-20261023-001，含历史
+// 无归属记录的兼容口径）。恢复原语与冲突路径共用：lib/confirm-recovery.mjs。
 
 async function handleApi(req, res, u, pathname) {
   // ---- 与项目无关 ----
@@ -4688,11 +4683,13 @@ function onListening() {
   // 服务重启恢复：对注册表各项目核对 Codex 自动派发账本/锁/进程/上报（不自动重派，默认等待人工）
   for (const p of loadRegistry().projects) {
     try { schedulerFor(p); } catch (e) { console.error(`  派发恢复核对失败（${p}）：${e.message}`); }
-    // BUG-20260915-008：核验/确认异步任务的恢复核对——遗留 running 标记 interrupted 并留痕
+    // BUG-20260915-008：核验/确认异步任务的恢复核对——遗留 running 标记 interrupted 并留痕；
+    // BUG-20261023-001：恢复前核对任务归属实例是否仍存活（pid + 启动时间），共享注册表的
+    // 其他实例（含测试服务）启动时不得把存活实例的任务误判为「服务重启中断」。
     try {
       const dd = core.dataDirFrom(p);
       if (dd) {
-        const n = recoverConfirmTasks(dd);
+        const n = confirmRecovery.recoverConfirmTasks(dd);
         if (n) console.log(`  已标记 ${n} 个运行中断的核验/确认任务（${p}）：请重新核验或确认`);
       }
     } catch (e) { console.error(`  核验任务恢复核对失败（${p}）：${e.message}`); }
