@@ -4239,6 +4239,8 @@ window.addEventListener('atb:release-state', () => window.ATBActions.board.saveV
 
 window.addEventListener('atb:marketing-state', () => window.ATBActions.board.saveViewSnapshot({ state }));
 
+window.addEventListener('atb:build-state', () => window.ATBActions.board.saveViewSnapshot({ state }));
+
 window.addEventListener('atb:open-item', (e) => {
   const id = e.detail && e.detail.id;
   if (id) {
