@@ -8,10 +8,15 @@
 // 本入口解析累加；未回报（崩溃 / spawn 失败）或统计行损坏按文件失败计。
 // 失败明细在结尾统一以「失败用例清单（文件 › 用例名）」列出：用例级失败来自
 // CASES_SUMMARY 的 failedNames；文件级失败（导入 / 崩溃）以占位名指向其 stderr。
+// BUG-20261023-002：子进程随机 SIGSEGV（Node v22.12 vm modules 求值路径，环境层）时
+// exit 审计钩子不执行、stdout 截断，审计行缺失是崩溃的后果——子进程经崩溃分类 +
+// 单次有界重试执行（lib/child-crash.mjs）：崩溃文件改报「子进程崩溃：<信号>」，
+// 不再误报「网络隔离失败：未执行网络审计」；偶发崩溃被单次重试吸收。
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { runChildWithCrashRetry } from './lib/child-crash.mjs';
 
 // 所有 action 文件预加载库的网络 mock；失败被捕获也必须由退出审计判红。
 const require = createRequire(import.meta.url);
@@ -59,26 +64,43 @@ function casesSummaryOf(stdout) {
 
 const stats = { files: caseFiles.length, failedFiles: 0, cases: 0, failedCases: 0 };
 const failedCaseList = []; // { file, case } 失败用例清单（含未产出用例汇总的文件级失败占位）
-for (const { dir, name } of caseFiles) {
-  const testFile = fileURLToPath(new URL(`${dir}/${name}`, import.meta.url));
-  const result = spawnSync(process.execPath, ['--require', networkGuard, '--experimental-vm-modules', testFile], {
-    stdio: ['inherit', 'pipe', 'pipe'], env: { ...process.env, TZ: 'Asia/Shanghai' },
-  });
+// 子进程输出透传：stdout 滤掉审计行（由本入口统一判读），stderr / spawn 错误原样留证。
+// 每次尝试各透传一次——崩溃首跑的部分输出作为崩溃证据保留。
+function flushChildOutput(result) {
   if (result.stdout) process.stdout.write(String(result.stdout).split('\n').filter(line => !line.startsWith('NETWORK_MOCK_SUMMARY ')).join('\n'));
   if (result.stderr) process.stderr.write(result.stderr);
   if (result.error) console.error(result.error);
+}
+for (const { dir, name } of caseFiles) {
+  const testFile = fileURLToPath(new URL(`${dir}/${name}`, import.meta.url));
+  const { result, attempts, crashSignal } = runChildWithCrashRetry({
+    spawnOnce: () => spawnSync(process.execPath, ['--require', networkGuard, '--experimental-vm-modules', testFile], {
+      stdio: ['inherit', 'pipe', 'pipe'], env: { ...process.env, TZ: 'Asia/Shanghai' },
+    }),
+    onAttempt: flushChildOutput,
+    log: (message) => console.error(`${name} ${message}`),
+  });
 
   const summary = casesSummaryOf(result.stdout);
   const auditLine = String(result.stdout || '').split('\n').find(line => line.startsWith('NETWORK_MOCK_SUMMARY '));
   let networkAudit;
   try { networkAudit = JSON.parse(auditLine?.slice('NETWORK_MOCK_SUMMARY '.length)); } catch {}
-  const networkFailure = networkAudit?.attempts !== 0;
+  // BUG-20261023-002：崩溃时 exit 审计钩子不执行，审计行缺失是崩溃的后果而非网络隔离
+  // 缺失的证据——网络隔离判定以「非崩溃」为前提，崩溃走崩溃口径。
+  const crashed = Boolean(crashSignal);
+  const networkFailure = !crashed && networkAudit?.attempts !== 0;
   if (networkFailure) {
     console.error(`${name} 网络隔离失败：${networkAudit ? JSON.stringify(networkAudit) : '未执行网络审计'}`);
     failedCaseList.push({ file: name, case: '（真实网络调用或隔离审计缺失）' });
   }
+  if (crashed) {
+    console.error(`${name} 子进程崩溃：${crashSignal}（status=${result.status}，signal=${result.signal ?? '无'}，重试 ${attempts - 1} 次后仍异常）——文件级失败，非网络隔离缺失`);
+    stats.failedFiles += 1;
+    failedCaseList.push({ file: name, case: `（子进程崩溃：${crashSignal}，重试 ${attempts - 1} 次后仍复现）` });
+  }
   // 动态注册的场景也按执行结果核对来源，不能仅靠文件存在或静态注释冒充迁移。
-  if (name.endsWith('-migration.mjs')) {
+  // 崩溃时无 MIGRATION_CASES 输出是崩溃的后果，按崩溃口径计，不按迁移登记误报。
+  if (!crashed && name.endsWith('-migration.mjs')) {
     const line = String(result.stdout || '').split('\n').find((value) => value.startsWith('MIGRATION_CASES '));
     const expected = migrationLedger.cases.filter((c) => c.destination === name).map(({ name, sources }) => ({ name, sources }));
     let actual;
@@ -94,7 +116,7 @@ for (const { dir, name } of caseFiles) {
     stats.failedCases += summary.failed;
     for (const caseName of summary.failedNames) failedCaseList.push({ file: name, case: caseName });
   }
-  if (result.error || result.status !== 0 || !summary || networkFailure) {
+  if (!crashed && (result.error || result.status !== 0 || !summary || networkFailure)) {
     stats.failedFiles += 1;
     // 文件级失败但无用例级清单（导入错误 / 崩溃等未产出汇总）：以占位名入清单——
     // 失败只报文件数不报名字等于没有信息，占位指向该文件自身的 stderr。
