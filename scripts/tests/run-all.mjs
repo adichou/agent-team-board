@@ -4,7 +4,7 @@
 // 阻断跨文件、跨轮次端口污染；run 结束再兜底一次并在摘要输出清理计数。
 // BUG-20260922-005：A. 单实例互斥（run-gate 锁，第二实例等待而非并发——并发实例的文件级
 // sweep 会互杀对方在用测试 server，ECONNREFUSED 偶发根因）；D. 单文件首跑失败先 sweep
-// 再重试一次（瞬时偶发缓解；重试通过标注可观测，真实回归两次仍失败照常报红）。
+// 再重试一次（瞬时偶发缓解；黑盒入口按首次结果退出，不整套重跑）。
 // 用法：node scripts/tests/run-all.mjs（或 npm test；等待上限可用 ATB_RUNALL_LOCK_WAIT_MS 调整）
 
 import { spawn } from 'node:child_process';
@@ -53,7 +53,7 @@ installGateSignalRelease(gate);
 try {
   for (const f of files) {
     console.log(`\n===== ${f} =====`);
-    const r = await runFileWithRetry(f, {
+    const r = f === 'blackbox.test.mjs' ? await runFile(f) : await runFileWithRetry(f, {
       runOnce: runFile,
       sweep: async (label) => {
         sweptTotal += (await sweepTestResidue({ label, log: (m) => console.log(m) })).length;
