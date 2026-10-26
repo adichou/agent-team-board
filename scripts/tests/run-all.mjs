@@ -18,12 +18,16 @@ const testsDir = path.dirname(fileURLToPath(import.meta.url));
 const files = fs.readdirSync(testsDir).filter((f) => f.endsWith('.test.mjs')).sort();
 
 const FILE_TIMEOUT_MS = 180_000;
+// blackbox 聚合入口内部自带整套预算（BLACKBOX_TIMEOUT_LIMITS：base 60s + 每文件 30s，上限
+// 900s）；REQ-20261025-001 迁移扩容到 28 文件后实测 ~300s+，套用单文件 180s 上限会把整套
+// 截杀（结构性 exit=124）——按其自身预算上限放行。
+const BLACKBOX_TIMEOUT_MS = 900_000;
 
 // 等价原 spawnSync 语义：stdio inherit + 180s 超时强杀（超时按 exit=124 记）
 function runFile(f) {
   return new Promise((resolve) => {
     const p = spawn(process.execPath, [path.join(testsDir, f)], { stdio: 'inherit' });
-    const timer = setTimeout(() => { try { p.kill('SIGKILL'); } catch {} }, FILE_TIMEOUT_MS);
+    const timer = setTimeout(() => { try { p.kill('SIGKILL'); } catch {} }, f === 'blackbox.test.mjs' ? BLACKBOX_TIMEOUT_MS : FILE_TIMEOUT_MS);
     p.on('close', (code, signal) => {
       clearTimeout(timer);
       resolve({ status: p.killed || code === null ? 124 : code, signal });

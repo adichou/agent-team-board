@@ -30,6 +30,10 @@ export async function openBoard(t, provided = {}) {
     createEnvironment: initialData => boot({
       uninitializedBoard: options.uninitializedBoard,
       seed: initialData,
+      // process 后端 IPC 预算（默认 10s）可按用例抬高——如 60 秒级浏览器超时闸门用例
+      //（wait 故障挂起期间页面请求在途，IPC 等待必须盖过挂起时长）；未传时 undefined
+      // 由后端默认值接管（VM 路径解构忽略未知键，不受影响）。
+      timeoutMs: options.timeoutMs,
     }),
     async setup(environment) {
       await options.setup(environment);

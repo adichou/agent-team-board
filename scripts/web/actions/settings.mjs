@@ -22,28 +22,39 @@ export const fetchLayoutState = (components, payload) => post(components, '/api/
 
 // 批量任务设置加载：加载态 / 错误入状态容器；成功收敛 settings（空对象也视为已加载，
 // 避免每轮轮询重复拉取）；失败且从未成功时 settings 置 null（视图渲染错误骨架）。
+// BUG-20261026-002：请求期间项目已切换时不回写——旧项目的迟到结果不得覆盖新项目状态
+//（新项目有自己的装配链路，loading/错误归新项目的加载所有）。
 export async function refreshTaskSettingsData(components) {
   const { state } = components;
+  const project = state.project;
   state.tasks.loading = true;
   state.tasks.error = null;
   try {
-    const r = await fetchApi('/api/tasks/settings', {}, state.project);
+    const r = await fetchApi('/api/tasks/settings', {}, project);
+    if (state.project !== project)
+      return { settings: state.tasks.settings, error: state.tasks.error };
     state.tasks.settings = r.settings || {};
   } catch (e) {
-    state.tasks.error = e.message;
-    if (state.tasks.settings == null) state.tasks.settings = null;
+    if (state.project === project) {
+      state.tasks.error = e.message;
+      if (state.tasks.settings == null) state.tasks.settings = null;
+    }
   } finally {
-    state.tasks.loading = false;
+    if (state.project === project)
+      state.tasks.loading = false;
   }
   return { settings: state.tasks.settings, error: state.tasks.error };
 }
 
 // 保存批量任务设置（完善流转开关等）：非法值服务端整体拒绝不落半截配置（抛错由 View
-// 就近提示）；成功后以服务端返回收敛本地设置。
+// 就近提示）；成功后以服务端返回收敛本地设置。BUG-20261026-002：请求期间项目已切换时
+// 不回写——服务端已按发起项目落盘，本地收敛只归发起时的项目所有。
 export async function saveTaskSettingsFlow(components, payload) {
   const { state } = components;
-  const r = await fetchApi('/api/tasks/settings', { method: 'POST', body: payload }, state.project);
-  state.tasks.settings = r.settings;
+  const project = state.project;
+  const r = await fetchApi('/api/tasks/settings', { method: 'POST', body: payload }, project);
+  if (state.project === project)
+    state.tasks.settings = r.settings;
   return r;
 }
 

@@ -169,6 +169,9 @@ export async function switchProject(components, next) {
   state.summary = { data: null, sig: '' };
   state.translate = { data: null, sig: '' };
   state.commitStatus = { map: {}, sig: '', loading: false, error: null };
+  // BUG-20261026-002：任务设置缓存按项目隔离重置（换新容器对象——旧项目在途保存/读取的
+  // 回写凭 project 或容器身份失效，不把旧值带给新项目；设置视图经 resetModulesForProject 重载）
+  state.tasks = { loading: false, error: null, settings: null };
   state.board = null;
   state.banner = components.newBannerState ? components.newBannerState() : null;
   components.hideBoard?.();
