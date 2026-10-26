@@ -53,9 +53,14 @@ async function waitHealth(port, timeoutMs = 10000) {
 }
 
 function startServer(port, env = {}) {
+  // BUG-20261027-001：必须用独立注册表拉起测试服务——不传 ATB_REGISTRY 会落回默认真实
+  // 注册表（~/.agent-team-board/projects.json），onListening 遍历真实项目执行启动恢复
+  // （确认任务恢复 + 派发核对），npm test 期间会波及用户真实数据（本单事故触发通道）。
+  const registry = env.ATB_REGISTRY
+    || path.join(os.tmpdir(), `atb-shutdown-reg-${Date.now()}-${Math.floor(Math.random() * 1e6)}.json`);
   return spawn(process.execPath, [path.join(pluginRoot, 'scripts', 'server.mjs')], {
     cwd: os.tmpdir(),
-    env: { ...process.env, ATB_PORT: String(port), ATB_HOST: '127.0.0.1', ...env },
+    env: { ...process.env, ATB_PORT: String(port), ATB_HOST: '127.0.0.1', ATB_REGISTRY: registry, ...env },
     stdio: ['ignore', 'ignore', 'ignore'],
   });
 }
