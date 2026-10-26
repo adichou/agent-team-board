@@ -1,13 +1,13 @@
 # 测试报告 — BUG-20261026-002 切换项目后设置页沿用旧项目任务设置
 
-- 时间：2026-10-26T13:03:08.628Z
-- 执行者：atb-1026-b987
-- 测试框架：未填写
+- 时间：2026-10-26T15:35:24.831Z
+- 执行者：codex-build-snapshot
+- 测试框架：node:test + Playwright + Istanbul
 - 覆盖率：未统计
 
 ## 总结
 
-切项目后设置沿用旧值：switchProject 随项目重置任务设置缓存（换新容器）；resetModulesForProject 停留设置视图时按新项目重新装配；refreshTaskSettingsData/saveTaskSettingsFlow 加项目代际防护，迟到读/写不回写新项目。黑盒 SC-SETTING-10/11 红转绿（settings 11/11），全量 npm test 448 文件 0 失败；分支覆盖见 test-cases.md。三个源码文件早于认领写入（快照归因不可见），需人工终端补提交。
+本轮处理提交后 npm test 失败：稳定定位 SC-BUILD-EDIT-03 因发布页遗漏 atb:build-state 快照订阅而在刷新后丢失版本选择；已登记依赖 BUG-20261026-003，源单 REQ-20260913-001（4b7d8a2 已核验），仅补一条事件接线。新增完整源码插桩浏览器回归红转绿：监听器1/1实际执行，无新增条件分支，源码SHA-256一致；原版本编辑套件6/6、原设置回归11/11通过。修复后 npm test 退出0，449个根测试文件失败0，黑盒199/199，Native自证276/276。未宣称原设置修复全部变更函数覆盖率已重新测量。当前补交候选为本轮新增源码scripts/web/app.js与scripts/tests/build-snapshot-bug-20261026-003.test.mjs及本次报告，其他原有改动保留。PreToolUse明确拒绝Agent重新核验，须人工在任务页重新核验并确认继续；挂起未解除、尚未补交源码/测试，不视为完整收口。
 
 ## 明细
 
