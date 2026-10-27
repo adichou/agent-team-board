@@ -6,7 +6,8 @@
 
 import { recordLegacyRecovery } from './lib/legacy-recovery.mjs';
 import { spawn, spawnSync } from 'node:child_process';
-import fs from 'node:fs';
+import liteProcess from './lib/lite-process.mjs';
+import fs from './lib/lite-fs.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -2210,8 +2211,9 @@ function cliCmd(rest) {
 }
 
 // ---------- serve：一键启动看板服务（REQ-20260902-003） ----------
-
-const http = await import('node:http');
+// 探活经 lite-http 门面（默认原样转发 node:http，生产行为不变）；测试可 mock() 换入内存实现
+// 注入错误响应（如 500 模拟心跳接口不可达）——同进程同实例，无需改 serveCmd 逻辑。
+const http = await import('./lib/lite-http.mjs');
 
 function probeHealth(port) {
   return new Promise((resolve) => {
@@ -2325,7 +2327,9 @@ async function serveCmd(rest) {
   if (!health.ok) {
     const serverPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'server.mjs');
     const logFile = opts.log || '/tmp/agent-team-board.log';
-    const child = spawn(process.execPath, [serverPath], {
+    // 守护进程 spawn 经 lite-process 门面（默认真实 spawn，生产行为不变）；测试可 mock()
+    // 换入内存实现——不再起真实进程，spawn 参数入账供断言（与 serve 探活的 lite-http 同机制）。
+    const child = liteProcess.spawn(process.execPath, [serverPath], {
       cwd: projectRoot,
       env: { ...process.env, ATB_PORT: String(port) },
       detached: true,
@@ -2361,8 +2365,13 @@ async function serveCmd(rest) {
   }
 }
 
+// CLI 自动执行守卫：作为主模块运行时才进 main；被 import（如 e2e 直调 serveCmd）不自动执行
+export { serveCmd };
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
 try {
   await main();
 } catch (e) {
   die(e.message);
 }
+}
+

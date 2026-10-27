@@ -3,7 +3,7 @@
 // 与构建识别（profile）——发布收敛为「检查 → 二次确认 → 更新版本计划状态」：确认通过后仅
 // 将版本计划置为「已发布」（发布时间取确认时点），全程无 git push、无官网仓库构建、无本机
 // 回验；发布不再要求源码远端与官网仓库配置。存量旧运行（含阶段 / 目标 / 目录数据）原样兼容。
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';

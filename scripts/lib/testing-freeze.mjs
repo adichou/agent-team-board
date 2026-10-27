@@ -1,5 +1,5 @@
 // REQ-20261007-001：共享冻结合同；宿主适配器只传入实际写目标。
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 

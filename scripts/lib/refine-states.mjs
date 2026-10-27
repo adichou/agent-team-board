@@ -4,7 +4,7 @@
 // 本模块被 core.mjs 引用（accepted 进入钩子），故不得反向 import core（避免循环依赖），
 // 原子写在此自持一份最小实现。
 
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 
 export const REFINE_ITEM_STATES = ['unrefined', 'refining', 'refined'];

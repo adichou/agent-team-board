@@ -13,7 +13,7 @@
 //     signed 恒为 false（首期不做签名 / 公证，不伪造签名状态）；
 //   - 日志一律脱敏落盘（appendStageLog）。
 
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';

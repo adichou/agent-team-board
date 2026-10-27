@@ -6,8 +6,10 @@ import { buildPublishApi } from './lib/build-publish-api.mjs';
 // 人工专属状态（accepted / planned / done / 驳回）通过本服务的 API 由人在网页上操作；
 // Agent 侧的 Bash 调用会被 hooks/state-guard.mjs 拦截。
 
-import http from 'node:http';
-import fs from 'node:fs';
+// http 经 lite-http 门面（默认原样转发 node:http，生产行为不变）；测试 mock() 时服务落
+// 内存路由——spawn 内存执行本入口后，loopback 探活/请求直接拿到真实路由代码的回包。
+import http from './lib/lite-http.mjs';
+import fs from './lib/lite-fs.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';

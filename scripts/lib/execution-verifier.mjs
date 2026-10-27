@@ -6,7 +6,7 @@
 //   报告文件真实存在且非空。
 // 输出只描述事实（reported 与原因），不改条目业务状态。
 
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import { getItemDetail, resolveItemDir } from './core.mjs';
 

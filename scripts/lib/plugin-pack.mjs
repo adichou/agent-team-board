@@ -7,7 +7,7 @@
 // skills/ 完整随包分发（ZCode/Codex 双宿主各自按官方插件机制声明加载）。
 // 产物自校验：遍历输出树断言不含被排除路径。
 
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import { AtbError } from './core.mjs';
 

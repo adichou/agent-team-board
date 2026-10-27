@@ -5,7 +5,7 @@
 //   runtime/ 运行应用数据（status.json、计数器、锁与各模块账本，整目录被根 .gitignore 忽略）。
 
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import { refineStateOf, setRefineItemState } from './refine-states.mjs';
 // REQ-20260911-009 dev 分支工作流（initData 自动 git init + 切 dev）。模块间为调用期

@@ -1,5 +1,5 @@
 // BUG-20260916-001：构建发布独立事实源，无旧配置或运行迁移。
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';

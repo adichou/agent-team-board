@@ -9,7 +9,7 @@
 //     任一状态）的条目视为占用，跨版本重复纳入在本层拒绝（含占用版本编号）；从 draft/failed
 //     版本移出或删除版本后占用释放，条目可重新纳入。
 
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { AtbError, writeJsonAtomic } from './core.mjs';

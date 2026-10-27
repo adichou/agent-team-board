@@ -8,7 +8,7 @@
 //      存量 CMT 核验记录保留在 commits/runs/ 内，聚合天然兼容，不做破坏性删除）。
 // 对 git 只做只读操作；不提供任何提交/推送/丢弃通道。全部 JSON 原子写入；Agent 不手写。
 
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 

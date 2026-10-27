@@ -8,7 +8,7 @@
 // 本模块创建的运行 executor 固定为 'codex-exec'；runId 含时分秒与随机后缀，与 Zcode 批次的
 // 计数器序列（run-YYYYMMDD-NNN）格式不同，互不冲突；扫描接口只认领本执行器的运行。
 
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {

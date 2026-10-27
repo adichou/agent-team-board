@@ -13,7 +13,7 @@
 // → accepted/rejected/stale）——决断随 run 落盘（runtime 应用数据），整页刷新 / 换浏览器
 // 重进后前端从视图 decisions 重播种，决断不丢；旧 run 无 decisions 字段首次落库时补空。
 
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { AtbError, acquireLock, writeJsonAtomic } from './core.mjs';

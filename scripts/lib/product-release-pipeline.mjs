@@ -14,7 +14,7 @@
 //   - 部分成功保留各目标真实状态；重试只补未完成阶段（sync-source 重试先查询远端）；
 //   - 取消只停后续阶段，已上线目标保留（不宣称撤回）。
 
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import os from 'node:os';
 import http from 'node:http';
 import path from 'node:path';

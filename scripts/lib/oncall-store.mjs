@@ -5,7 +5,7 @@
 //   runs/<runId>/            codex 派发执行账本（run.json + events.jsonl + stderr.log + prompt.md + final-message.md）
 // 状态：pending → answering → answered；answered --ask--> pending；answering --fail--> failed --重派--> answering。
 
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';

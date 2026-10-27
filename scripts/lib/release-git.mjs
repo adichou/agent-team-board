@@ -12,7 +12,7 @@
 //   - 重试只重跑未完成操作：push 重试先查询远端，已到达目标则不重复推送。
 
 import { spawn } from 'node:child_process';
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';

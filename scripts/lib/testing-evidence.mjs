@@ -4,7 +4,7 @@
 //   - 读取异常/部分缺失/损坏：保留可读部分并明确标记（partial/broken/stale），不显示为通过或默认 100%
 //   - 展示模型纯计算：用例按稳定 ID 组合方法关联、红绿两阶段与全量计数；changed/all 独立；门禁状态机
 //     off（未开启）/ unmeasured（缺证据）/ passed（complete===true 实际计数）/ failed / stale
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 
 const KIND_OF = { REQ: 'requirements', BUG: 'bugs' };

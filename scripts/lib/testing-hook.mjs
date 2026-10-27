@@ -1,5 +1,5 @@
 // REQ-20261007-001：冻结守卫先于认领锁及特性分支豁免；不代替宿主拦截自检。
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import { frozenWriteReason } from './testing-freeze.mjs';
 import { isFrozenCommandAuthorized } from './testing-command.mjs';

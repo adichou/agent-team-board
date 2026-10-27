@@ -11,7 +11,7 @@
 // 开源选型（REQ-20260909-015）：候选 npm 包 spdx-license-list 为 CC-BY-4.0（不在白名单）
 // 禁止引入；本模块为静态目录数据 + 内嵌权威文本，无第三方库可复用，不引入依赖。
 
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 

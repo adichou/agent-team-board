@@ -5,7 +5,7 @@
 //   - 原子替换单文件；第二目标失败时恢复第一目标（新建删除 / 替换还原）
 //   - 内容确定性输出（无时间戳），重复保存幂等；关闭选项明确为关闭，不残留强制规则
 //   - 依赖描述用可迁移标识（库名@版本），本机路径仅作为本地解析信息
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 

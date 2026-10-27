@@ -11,7 +11,7 @@
 //   - 敏感内容（远端 URL 凭据、ASC 密钥、token）一律 sanitize / scrub 后才入记录与日志；
 //   - 服务重启后 running 阶段标记 interrupted（可重试），不自动重跑已开始的阶段。
 
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import {
   AtbError, writeJsonAtomic, localDateStamp,

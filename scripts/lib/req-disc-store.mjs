@@ -7,7 +7,7 @@
 //   人工独立「确认归档」（只记 archivedAt，不写 README）与「确认应用」（基线校验后写 README，保留旧版）。
 // 看板不感知 Agent 在线状态：一切以落盘文件为准，无发布标记一律 waiting。
 
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { AtbError, writeJsonAtomic, acquireLock, releaseLock, localDateStamp, resolveItemDir, projectRootOfBoard } from './core.mjs';

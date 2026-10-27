@@ -8,7 +8,7 @@
 //   GET  /api/testing/evidence             —— 条目测试用例 / 覆盖率证据与门禁展示模型
 //   GET  /api/testing/report               —— 条目归档覆盖率 HTML 只读（绑定项目与条目，无任意路径）
 // 未匹配路径返回 false 放行给 handleApi。
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { AtbError, dataDirFrom } from './core.mjs';

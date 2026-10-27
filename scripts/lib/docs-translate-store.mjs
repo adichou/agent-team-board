@@ -12,7 +12,7 @@
 // 锁生命周期：start 占用 → done/fail 释放；无超时自动接管，中断悬挂由任务面板暴露 owner
 // 人工核对后 fail 收尾再重启（已 translated 文件跨 run 保留，可续跑）。
 
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { AtbError, acquireLock, writeJsonAtomic } from './core.mjs';

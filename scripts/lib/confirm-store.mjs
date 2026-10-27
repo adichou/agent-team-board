@@ -12,7 +12,7 @@
 // （人读留痕，BUG-20260918-003 起属应用数据不进 git）。
 // 本模块可 import core / git-flow / confirm-states；不得被 core 反向引用（core 只用 confirm-states）。
 
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';

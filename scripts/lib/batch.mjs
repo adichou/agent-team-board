@@ -4,7 +4,7 @@
 // 事实源：<dataDir>/dispatch/{settings.json, policies.json, worker-spec.md, batches/<batchId>/batch.json, runs/<runId>/run.json}
 // 全部 JSON 经本模块原子写入；Agent 不手写。条目业务状态仍走 core.claim/report 状态机。
 
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
