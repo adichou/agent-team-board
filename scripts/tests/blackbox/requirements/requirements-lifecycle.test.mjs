@@ -12,7 +12,7 @@ import { openReqBoard, SEL, row, lane, openItem, readItems, readState, itemDirec
  * 单号：REQ-20261025-001；来源：create-requirement.mjs#boardStartsEmpty、createRequirementEndToEnd
  */
 test('SC-REQ-LIFE-01 创建需求完整持久化与留痕', { timeout: 30_000 }, async t => {
-  const f = await openReqBoard(t, { backend: 'vm' });
+  const f = await openReqBoard(t, { backend: 'process' });
   for (const dir of ['runtime/status', 'data/requirements', 'data/bugs']) assert.deepEqual(f.environment.fs.listDir(`${BOARD_ROOT}/${dir}`), [], '空看板三个数据目录均为空');
   assert.deepEqual(f.environment.git.log(), [], '空看板无留痕提交');
   await f.page.locator(SEL.newButton).click();

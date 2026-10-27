@@ -100,10 +100,14 @@ test('SC-CONFIRM-05 分析确认与续跑提示词复用', { timeout: 30_000 }, 
   const writes = f.environment.http.requests.filter(r => r.method === 'POST' && r.path.startsWith(`/api/confirms/${CONFIRM_ID}/`));
   assert.deepEqual(writes.map(r => r.path), [`/api/confirms/${CONFIRM_ID}/answer`, `/api/confirms/${CONFIRM_ID}/continue`], '确认必须先保存答案再继续');
   const prompt = await clipboard(f);
+  // 对齐轮询边界再取基线：页面 2s 轮询会读 /api/refine/current，若基线快照落在两轮之间，
+  // 高负载下断言窗口拉长会让背景轮询落进窗口误判 +1；等一轮落定后再快照，点击与同步断言
+  // 落在下一轮之前的窗口内（与后台读不再竞态）
+  await expect.poll(() => f.requests('GET', '/api/refine/current').length).toBeGreaterThan(1);
   const reads = f.requests('GET', '/api/refine/current').length;
   await f.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ }).click();
-  await expect.poll(() => clipboard(f)).toBe(prompt);
   assert.equal(f.requests('GET', '/api/refine/current').length, reads, '重新复制复用已读提示词');
+  await expect.poll(() => clipboard(f)).toBe(prompt);
   assert.equal(f.requests('POST', `/api/confirms/${CONFIRM_ID}/continue`).length, 1, '重新复制不能再确认');
 });
 
@@ -224,7 +228,8 @@ test('SC-CONFIRM-10 旧草稿响应不释放新面板忙态', { timeout: 30_000 
  * 单号：REQ-20261025-001；来源：confirm-lifecycle-migration.mjs#actualSixtySecondTimeoutReleasesBusyAndMakesRetryPossible
  */
 test('SC-CONFIRM-11 六十秒超时释放忙态', { timeout: 80_000 }, async t => {
-  const f = await openConfirmation(t, 'analyze', { backend: 'vm' }), gate = Promise.withResolvers();
+  // process 后端 + 抬高 IPC 预算：60 秒级闸门挂起期间页面请求在途，10s 默认预算会先超时
+  const f = await openConfirmation(t, 'analyze', { backend: 'process', timeoutMs: 90_000 }), gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${CONFIRM_ID}/continue`, phase: 'response', wait: gate.promise, once: true });
   try {
     await f.page.locator('[data-cq="Q1"]').fill('等待超时的回答');

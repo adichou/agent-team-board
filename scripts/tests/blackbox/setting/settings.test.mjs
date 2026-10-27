@@ -70,7 +70,7 @@ test('SC-SETTING-02 设置保存失败保留选择与重试', { timeout: 30_000 
  * 单号：REQ-20261025-001；来源：settings-factory-completion.mjs#renderSettingsViewFlowAndPresentationBranches
  */
 test('SC-SETTING-03 任务设置读取失败重试', { timeout: 30_000 }, async t => {
-  const f = await openSettings(t, { backend: 'vm', faults: [{ method: 'GET', path: '/api/tasks/settings', status: 503, body: { error: '任务设置不可读' } }] });
+  const f = await openSettings(t, { backend: 'process', faults: [{ method: 'GET', path: '/api/tasks/settings', status: 503, body: { error: '任务设置不可读' } }] });
   await expect(f.page.locator('.task-settings')).toContainText('任务设置不可读');
   f.clearFaults();
   await f.page.locator('#tsRetry').click();
@@ -110,7 +110,7 @@ test('SC-SETTING-04 上架目标保存与项目隔离', { timeout: 30_000 }, asy
  * 单号：REQ-20261025-001；来源：settings-factory-completion.mjs#homepageAndReleaseLoadBranches
  */
 test('SC-SETTING-05 上架目标读取失败恢复', { timeout: 30_000 }, async t => {
-  const f = await openSettings(t, { backend: 'vm', faults: [{ method: 'GET', path: '/api/build-publish/config', status: 503, body: { error: '目标不可读' } }] });
+  const f = await openSettings(t, { backend: 'process', faults: [{ method: 'GET', path: '/api/build-publish/config', status: 503, body: { error: '目标不可读' } }] });
   await expect(f.page.locator('.release-target')).toContainText('目标不可读');
   f.clearFaults();
   await f.page.locator('#rtRetry').click();

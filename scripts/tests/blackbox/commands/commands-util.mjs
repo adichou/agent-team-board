@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { openBoard } from '../utils.mjs';
 
 export async function openCommands(t, options = {}) {
-  const fixture = await openBoard(t, { backend: 'vm', ...options });
+  const fixture = await openBoard(t, { backend: 'process', ...options });
   await fixture.page.getByRole('button', { name: '命令', exact: true }).click();
   await expect(fixture.page.locator('#commandsView')).toBeVisible();
   await fixture.page.locator('#commandsView [data-tab="all"]').click();
