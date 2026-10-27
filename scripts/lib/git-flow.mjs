@@ -18,9 +18,9 @@
 //      「已提交」徽标同源（账本 committedItemIndex + git 历史消息含单号扫描）。
 
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from './lite-fs.mjs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import liteGit from './lite-git.mjs';
 import {
   AtbError,
   DATA_REL_DIR,
@@ -71,7 +71,7 @@ function gitRaw(root, args) {
   const argv = GIT_READONLY_SUBCOMMANDS.has(String(args[0] || ''))
     ? ['--no-optional-locks', ...args]
     : args;
-  return spawnSync('git', argv, { cwd: root, encoding: 'utf8', timeout: GIT_TIMEOUT_MS });
+  return liteGit.run(argv, { cwd: root, encoding: 'utf8', timeout: GIT_TIMEOUT_MS });
 }
 
 function gitOk(root, args, label) {
