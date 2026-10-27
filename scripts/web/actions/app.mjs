@@ -464,15 +464,16 @@ export function createAppActions(components) {
       return runProjInit(raw); // 第二步：确认执行
     setProjBusy(true, '解析中…');
     const r = await window.ATBActions.project.previewInit(projectComponents(), raw);
-    setProjBusy(false);
     showProjTarget('');
     if (!r.ok) {
+      setProjBusy(false);
       projNotice(`解析失败：${r.error}`, true);
       return;
     }
     if (r.initialized) {
       showProjTarget(`${r.root} 已有看板数据（${r.dataDir}），不会覆盖；如需加入列表请切换到「导入项目」。`);
       projPanel.preview = null;
+      setProjBusy(false);
       projNotice('该目录已初始化：请改用「导入项目」。', true);
       return;
     }
@@ -480,6 +481,7 @@ export function createAppActions(components) {
     showProjTarget(`将写入：${r.wouldWrite}`
       + (r.wouldWrite !== direct ? `（目录位于 git 仓库内，数据写入仓库根；输入：${raw}）` : ''));
     projPanel.preview = { input: raw, root: r.root, wouldWrite: r.wouldWrite };
+    setProjBusy(false);
     projNotice('请确认实际写入位置后，再次点击「确认初始化」。');
   }
   async function runProjInit(raw) {
