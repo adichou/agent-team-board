@@ -1994,6 +1994,10 @@ export function createAppActions(components) {
       window.ATBCommands?.enter(p);
     if (state.view === 'oncall')
       return window.ATBOncall?.poll(p, true);
+    // BUG-20261026-002：停在设置视图时切项目，设置各分区按新项目重新装配——旧项目在途
+    // 读取的加载态不再滞留（官网保存按钮不永久禁用），开关/表单回新项目默认值
+    if (state.view === 'settings')
+      renderSettingsView();
   }
   async function openBuildRelease(id) {
     await window.ATBBuild?.openReleaseTab(id);
