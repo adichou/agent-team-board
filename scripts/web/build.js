@@ -254,7 +254,11 @@ const ATBBuild = (() => {
   }
 
   async function enter(project) {
-    return buildActions().enter(...arguments);
+    const r = await buildActions().enter(...arguments);
+    // enter 完成（含刷新快照恢复落位）后重发浏览态事件：boot 时 setView 的快照保存早于
+    // enter 异步完成，先落了未恢复值（selVerId 为 null），不重发会把好快照覆盖掉、下次刷新丢选中
+    window.dispatchEvent?.(new CustomEvent('atb:build-state'));
+    return r;
   }
 
   async function loadBranches() {
@@ -3408,7 +3412,9 @@ ${langsField}
     q('#bldCancelEdit')?.addEventListener('click', () => { buildActions().cancelInlineEdit(); });
     // REQ-20260921-014：概况页签显式编辑（名称 + 描述同一表单，一次保存）
     q('#bldEditInfo')?.addEventListener('click', openPlanEdit);
-    q('#bldPlanSave')?.addEventListener('click', submitPlanEdit);
+    // submitPlanEdit(input) 的 input 形参只供测试直调带值；点击事件不得透传（Event 无
+    // name/description，会把编辑草稿覆盖成空导致「版本名称不能为空」假错），无参走表单同步
+    q('#bldPlanSave')?.addEventListener('click', () => submitPlanEdit());
     q('#bldPlanCancel')?.addEventListener('click', cancelPlanEdit);
     const planNameInput = q('.bld-plan-name');
     planNameInput?.addEventListener('input', () => {
@@ -3476,7 +3482,9 @@ ${langsField}
     // 回填弹窗（同一弹窗内完成复制 → 粘贴 → 解析 → 编辑 → 应用）
     q('#bldCopyPrompt')?.addEventListener('click', copyPrompt);
     q('#bldParseBtn')?.addEventListener('click', parseAnswerPreview);
-    q('#bldApplyBtn')?.addEventListener('click', applyParsed);
+    // applyParsed(input) 的 input 形参只供测试直调带值；点击事件不得透传（Event 无
+    // name/description，会把回填草稿覆盖成空导致永远走「版本名称不能为空」不发保存）
+    q('#bldApplyBtn')?.addEventListener('click', () => applyParsed());
     // REQ-20260913-006：回填编辑表单输入即时校验（名称空显错禁用应用；描述无即时校验）
     q('.bld-name-edit')?.addEventListener('input', onAnswerEditInput);
     q('.bld-desc-edit')?.addEventListener('input', onAnswerEditInput);
