@@ -28,7 +28,7 @@
 | SC-BUILD-EDIT-02/03/04、SC-BUILD-ANSWER-04 | BUG-20261025-003：按钮传MouseEvent到表单输入action，合法名称被判空。引入源单REQ-20261007-001与提交e4984b3c已核验。 |
 | SC-PROJECT-06 | BUG-20261026-001：预检目标已回显，按钮仍是「解析路径」，未切「确认初始化」。 |
 | SC-SETTING-10/11 | BUG-20261026-002：切项目未重置设置上下文，旧任务设置/官网加载态继续显示，阻止新项目配置编辑。 |
-| SC-CONFIRM-08 | 环境限制：真实差异端点需要git ls-files -- src/feature.js，现有litenvi-node Mock未声明该命令；保留成功路径正确期望及原差异测试，不修改库或生产代码。 |
+| SC-CONFIRM-08 | 已解除（2026-10-26）：litenvi-node git 沙盒补齐 ls-files --（索引清单查询，未跟踪路径输出为空退出 0），用例经 process 后端实测通过。 |
 
 ## 其他验证
 

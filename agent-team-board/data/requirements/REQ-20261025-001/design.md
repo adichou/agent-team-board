@@ -8,7 +8,7 @@
 
 按业务放入 requirements、build、commands、tasks、setting、project。新增16个测试文件、104个页面场景；全部黑盒共28个文件、199个注册场景，包含复用的既有需求与官网设置回归。每例保留编号、输入、预期、归属与来源；写后以文件/Git/请求流水和刷新重读验证。
 
-大多数用例使用 process 后端。命令执行依赖虚拟 Node 子进程；需要撤销持续故障的设置场景及真实60秒超时、需观察Git已入库标记的创建场景使用 VM。process 通信自身有10秒超时，不能用它验证浏览器60秒超时。Codex 面板通过生产支持的存量schema v1浏览快照恢复，不向页面内部状态写值。
+所有用例使用 process 后端（2026-10-26 全量收口）：litenvi-node 原生试点补齐了虚拟 Node 子进程（fork 独立进程世界执行真实入口源码，fs/Git 快照进出回流）、injectFault 移除函数（Promise<remove>，经 removeFault IPC）、git.isCommitted/committed() 观测与 git ls-files -- 沙盒命令；60 秒级浏览器超时用例（SC-CONFIRM-11）经 openBoard 的 timeoutMs 透传抬高 IPC 预算后在 process 下通过。Codex 面板通过生产支持的存量schema v1浏览快照恢复，不向页面内部状态写值。
 
 ## 原场景对应与保留
 
@@ -35,3 +35,13 @@
 正确业务期望暴露的BUG-20261025-003（版本保存/AI应用误传MouseEvent）、BUG-20261026-001（初始化预检按钮文案未更新）与BUG-20261026-002（切换项目未重置设置上下文）保留为红灯。不修改业务代码、不跳过、不标todo、不调整期望迁就现状。完整实测结果另见 [test-report.md](./test-report.md)。
 
 测试未全绿前不执行report、不宣称分支覆盖率100%、不代人工推进条目状态。本轮用户明确要求提交代码，按该要求记录Git提交及真实失败结果，不推送。
+
+## 2026-10-27 验证更新（run-20261027-460）
+
+上述三个红灯的修复已由各自 Bug 单实施并存在于工作区（BUG-20261025-003 → scripts/web/build.js 点击接线；BUG-20261026-001/002 → scripts/web/actions/app.mjs，均未提交、归属各自单据），本单迁移用例的正确期望随之全部通过：
+
+- **黑盒 199/199 全绿**：独立官方报告器实测（396s）与 npm test 套内执行各一次，total=199 passed=199 failed=0 skipped=0，exit 0；迁移完整性合同（377 场景）与原 action 迁移合同（13 文件 119 断言）在套内通过。日志见 runtime/dispatch/runs/run-20261027-460/blackbox.log、npm-test.log。
+- **全量 452 文件 2 红，均为 HEAD（eefab17）既有、他单域、与本单改动无关**（干净 HEAD worktree 逐个复现证明；本单认领前工作区仅含上述他单修复与本单 5 个测试稳健性小改）：
+  1. action-network-req-20261007-001.test.mjs：合同断言仍钉 action.test.mjs 旧内联 `'--require', networkGuard`，而装配已迁至 lib/test-case-spawn.mjs（BUG-20261024-001 提交 eefab17 重构）——已登记 BUG-20261027-003。
+  2. bug-20260922-004.test.mjs S1：双服务夹具期望新进程启动即把遗留 running 任务标 interrupted，与 BUG-20261023-001 修复（1be307f）引入的属主存活核对语义冲突——归 BUG-20261027-001（确认任务重启标记）域对齐。
+- **收口口径待人工决策**：本单验收第 7 条要求「黑盒及全量测试通过」；黑盒已全绿，全量红灯均在本单范围外。是否按「黑盒全绿 + 全量 450/452（2 红他单域既有）」report 收口，或待 BUG-20261027-003 / BUG-20261027-001 域修复后全量真绿再收口，已 `hold declare` 待人工裁定（REQ-20261011-007 流程）。report 未执行，覆盖率未声明。
