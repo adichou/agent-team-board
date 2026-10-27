@@ -1,4 +1,4 @@
-# 测试用例 — REQ-20261026-002 支持 ACP 协议对接 Zcode、codex 等 Agent
+# 测试用例 — REQ-20261026-002 支持 ACP 协议对接 Zcode、codex 等 Agent，无需再拷贝提示词到 Agent
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
 

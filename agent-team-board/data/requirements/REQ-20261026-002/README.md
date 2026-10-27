@@ -1,4 +1,4 @@
-# REQ-20261026-002 支持 ACP 协议对接 Zcode、codex 等 Agent
+# REQ-20261026-002 支持 ACP 协议对接 Zcode、codex 等 Agent，无需再拷贝提示词到 Agent
 
 - 状态：submitted（待人工接受）
 - 创建：2026-10-26T08:43:51.947Z
