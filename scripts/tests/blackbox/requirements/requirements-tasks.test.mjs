@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { clipboard, BOARD_ROOT  } from '../utils.mjs';
-import { openReqBoard, row, lane, SEL } from './req-util.mjs';
-import { boardData, item } from '../baord-data.mjs';
+import { clipboard, BOARD_ROOT, PROJECT_ROOT, openReqBoard } from '../lite-board.mjs';
+import { row, lane, SEL } from './req-util.mjs';
+
+import { boardData, item } from '../lite-board.mjs';
 
 /**
  * 编号：SC-REQ-TASK-01
@@ -53,7 +54,7 @@ test('SC-REQ-TASK-02 AI 分析创建与提示词复制不受搜索勾选收窄',
   const calls = f.requests('POST', '/api/refine/create');
   assert.equal(calls.length, 1);
   assert.equal(calls[0].serverResponse.status, 200);
-  await expect.poll(() => clipboard(f)).toContain('/mock/project');
+  await expect.poll(() => clipboard(f)).toContain(PROJECT_ROOT);
 });
 
 /**
@@ -79,7 +80,7 @@ test('SC-REQ-TASK-03 AI 开发创建与提示词复制', { timeout: 30_000 }, as
   await expect(f.page.locator(SEL.toast)).toContainText('提示词已复制');
   await expect(f.page.locator(SEL.reqView)).toBeVisible();
   assert.equal(f.requests('POST', '/api/batch/create').length, 1);
-  await expect.poll(() => clipboard(f)).toContain('/mock/project');
+  await expect.poll(() => clipboard(f)).toContain(PROJECT_ROOT);
 });
 
 /**

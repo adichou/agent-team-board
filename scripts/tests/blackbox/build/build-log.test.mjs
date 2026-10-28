@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBuild } from './build-util.mjs';
+import { openBuild } from './lite-build-util.mjs';
 
 async function openLog(t) {
   const f = await openBuild(t, { versions: [], async setup(environment) {

@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { BOARD_ROOT  } from '../utils.mjs';
-import { openReqBoard, readItems, itemDirectory, row, lane, SEL, drawerTab } from './req-util.mjs';
-import { boardData, item } from '../baord-data.mjs';
+import { BOARD_ROOT  } from '../lite-board.mjs';
+import { row, lane, SEL, drawerTab } from './req-util.mjs';
+import { openReqBoard, readItems, itemDirectory, PROJECT_ROOT } from '../lite-board.mjs';
+import { boardData, item } from '../lite-board.mjs';
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="red"/></svg>';
 const image = { name: 'example.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(SVG) };
 
@@ -21,7 +22,7 @@ test('SC-REQ-CREATE-01 新建面板打开取消与重开', { timeout: 30_000 }, 
   const f = await openReqBoard(t, boardData());
   await f.page.locator(SEL.newButton).click();
   await expect(f.page.locator(SEL.newModal)).toBeVisible();
-  await expect(f.page.locator(SEL.newProjectBanner)).toContainText('project');
+  await expect(f.page.locator(SEL.newProjectBanner)).toContainText(PROJECT_ROOT);
   await expect(f.page.locator(SEL.newTitleInput)).toBeFocused();
   await f.page.locator(SEL.newTitleInput).fill('未提交草稿');
   await f.page.locator(SEL.newCancelButton).click();

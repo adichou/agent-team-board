@@ -2,8 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openReqBoard, lane, row, readState, readItems, SEL, searchDocHit } from './req-util.mjs';
-import { boardData, item } from '../baord-data.mjs';
+import { lane, row, SEL, searchDocHit } from './req-util.mjs';
+
+import { BOARD_ROOT, openReqBoard, readState, readItems } from '../lite-board.mjs';
+import { boardData, item } from '../lite-board.mjs';
 
 /**
  * 编号：SC-REQ-LIST-01
@@ -27,7 +29,7 @@ test('SC-REQ-LIST-01 已初始化的空列表', { timeout: 30_000 }, async t => 
  * 编号：SC-REQ-LIST-02
  * 场景：未初始化项目的引导与初始化。
  * 输入：
- * 【文件】仅存在空项目目录 /mock/project，无 agent-team-board 数据（uninitializedBoard 跳过
+ * 【文件】仅存在空项目目录（lite 真实项目根），无 agent-team-board 数据（uninitializedBoard 跳过
  *   标准铺设）。
  * 【界面】① 观察首页显示初始化卡、看板隐藏；② 点击「初始化」按钮。
  * 预期：初始化后看板可见；内存文件系统中生成 runtime/config.json。
@@ -39,7 +41,7 @@ test('SC-REQ-LIST-02 未初始化项目可通过页面初始化', { timeout: 30_
   await expect(f.page.locator(SEL.board)).toBeHidden();
   await f.page.locator(SEL.initButton).click();
   await expect(f.page.locator(SEL.board)).toBeVisible();
-  assert.ok(f.environment.fs.exists('/mock/project/agent-team-board/runtime/config.json'));
+  assert.ok(f.environment.fs.exists(`${BOARD_ROOT}/runtime/config.json`));
 });
 
 /**

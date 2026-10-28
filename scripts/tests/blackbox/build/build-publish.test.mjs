@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBuild, VERSION, versionFile } from './build-util.mjs';
-import { PROJECT_ROOT, BOARD_ROOT } from '../utils.mjs';
+import { openBuild, VERSION, versionFile } from './lite-build-util.mjs';
+import { PROJECT_ROOT, BOARD_ROOT } from '../lite-board.mjs';
 
 const names = ['README.md', 'CHANGELOG.md', 'FEATURES.md', 'AGENTS.md', 'README_en.md', 'CHANGELOG_en.md', 'FEATURES_en.md', 'AGENTS_en.md', 'LICENSE.md'];
 const files = Object.fromEntries(names.map(name => [name, createHash('sha256').update(`# ${name}\n`).digest('hex')]));

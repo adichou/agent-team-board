@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBuild, VERSION, versionFile } from './build-util.mjs';
-import { boardData, item } from '../baord-data.mjs';
+import { openBuild, VERSION, versionFile } from './lite-build-util.mjs';
+import { boardData, item } from '../lite-board.mjs';
 
 /**
  * 编号：SC-BUILD-FLOW-01

@@ -1,4 +1,5 @@
-// REQ-20260913-001 构建模块 Git 执行层（build-git）—— server.mjs 使用，全部 spawnSync 本机 git。
+// REQ-20260913-001 构建模块 Git 执行层（build-git）—— server.mjs 使用，git 一律经 lite-git 门面
+//（默认原样 spawnSync 本机 git，测试可 mock 换内存实现）。
 // 只提供 design.md 落定的六类操作：分支列表（只读）、分支提交记录（只读）、同步远端
 //（受限写：BUG-20260914-011 起 = fetch --all --prune 后推送除主分支外的本地开发分支，
 // 使本地与远端记录一致；主分支归发布模块，不在此推送）、推送分支 push（受限写，首推建立
@@ -7,7 +8,7 @@
 // REQ-20260916-005：主分支统一解析（优先 main，本地仅 master 时回退 master）——同步跳过
 // 名单与合并目标均按解析结果取用。
 
-import { spawnSync } from 'node:child_process';
+import liteGit from './lite-git.mjs';
 import crypto from 'node:crypto';
 import fs from './lite-fs.mjs';
 import os from 'node:os';
@@ -31,7 +32,7 @@ function realTmpdir() {
 const REF_RE = /^[A-Za-z0-9][A-Za-z0-9._\/-]*$/;
 
 function gitRaw(root, args, timeout = GIT_TIMEOUT_MS) {
-  return spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout });
+  return liteGit.run(args, { cwd: root, encoding: 'utf8', timeout });
 }
 
 function gitOk(root, args, label) {

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { BOARD_ROOT } from '../utils.mjs';
-import { openReqBoard, SEL, row, lane, openItem, readItems, readState, itemDirectory, drawerAct } from './req-util.mjs';
+import { BOARD_ROOT, openReqBoard, readItems, readState, itemDirectory } from '../lite-board.mjs';
+import { localDateStamp } from '../../../lib/core.mjs'; // lite 口径为真实时钟：确定性单号的日期段按当日动态计算
+import { SEL, row, lane, openItem, drawerAct } from './req-util.mjs';
+
 
 /**
  * 编号：SC-REQ-LIFE-01
@@ -12,6 +14,7 @@ import { openReqBoard, SEL, row, lane, openItem, readItems, readState, itemDirec
  * 单号：REQ-20261025-001；来源：create-requirement.mjs#boardStartsEmpty、createRequirementEndToEnd
  */
 test('SC-REQ-LIFE-01 创建需求完整持久化与留痕', { timeout: 30_000 }, async t => {
+  const startedAt = Date.now(); // lite 口径为真实时钟（无冻结时钟面）：创建时刻以窗口断言
   const f = await openReqBoard(t, { backend: 'process' });
   for (const dir of ['runtime/status', 'data/requirements', 'data/bugs']) assert.deepEqual(f.environment.fs.listDir(`${BOARD_ROOT}/${dir}`), [], '空看板三个数据目录均为空');
   assert.deepEqual(f.environment.git.log(), [], '空看板无留痕提交');
@@ -21,12 +24,13 @@ test('SC-REQ-LIFE-01 创建需求完整持久化与留痕', { timeout: 30_000 },
   await f.page.locator(SEL.newSubmitButton).click();
   await expect(f.page.locator(SEL.newModal)).toBeHidden();
   const [stored] = readItems(f);
-  assert.equal(stored.id, 'REQ-20261008-001', '冻结时钟与初始计数器生成确定性单号');
+  assert.equal(stored.id, `REQ-${localDateStamp()}-001`, '初始计数器从 001 起生成确定性单号');
   assert.equal(stored.type, 'requirement', '需求类型应正确持久化');
   assert.equal(stored.title, '首个端到端创建需求', '标题应真实保存');
   assert.equal(stored.status, 'submitted', '普通创建不能自动接受');
   assert.equal(stored.owner, null, '创建不能自动认领');
-  assert.equal(stored.createdAt, new Date(f.environment.clock.now).toISOString(), '创建时间应来自冻结时钟');
+  const createdAtMs = Date.parse(stored.createdAt);
+  assert.ok(createdAtMs >= startedAt - 1_000 && createdAtMs <= Date.now() + 1_000, '创建时间应来自创建时刻的服务端时钟');
   assert.deepEqual(stored.history.map(({ from, to, by }) => ({ from, to, by })), [{ from: null, to: 'submitted', by: 'board' }], '创建历史只含创建事件');
   assert.deepEqual(f.environment.fs.listDir(itemDirectory(stored)).sort(), ['README.md', 'design.md', 'test-cases.md'], '需求应生成三份标准文档');
   for (const name of ['README.md', 'design.md', 'test-cases.md']) assert.ok(f.environment.fs.readTextFile(`${itemDirectory(stored)}/${name}`).includes(stored.id), '每份标准文档都应带单号');
@@ -136,7 +140,7 @@ test('SC-REQ-LIFE-04 独立Bug删除与编号递增', { timeout: 30_000 }, async
     await f.page.locator(SEL.newSubmitButton).click();
     await expect(f.page.locator(SEL.newModal)).toBeHidden();
     const [a] = readItems(f);
-    assert.equal(a.id, `BUG-20261008-00${number}`, '删除后编号不应回退');
+    assert.equal(a.id, `BUG-${localDateStamp()}-00${number}`, '删除后编号不应回退');
     assert.equal(a.parent, null, 'Bug应独立创建');
     assert.deepEqual(f.environment.fs.listDir(itemDirectory(a)).sort(), ['README.md', 'design.md'], 'Bug应只生成两份文档');
     if (number === 1) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBuild, selectVersion, VERSION, versionFile } from './build-util.mjs';
+import { openBuild, selectVersion, VERSION, versionFile } from './lite-build-util.mjs';
 
 /**
  * 编号：SC-BUILD-EDIT-01

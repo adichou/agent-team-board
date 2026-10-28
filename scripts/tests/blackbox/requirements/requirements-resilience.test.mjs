@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { PROJECT_ROOT, BOARD_ROOT  } from '../utils.mjs';
-import { openReqBoard, row, openItem, readItems, SEL, drawerTab, rowOf, rowAcceptOf } from './req-util.mjs';
-import { boardData, item } from '../baord-data.mjs';
+import { PROJECT_ROOT, BOARD_ROOT, SCRATCH_ROOT, REGISTRY_FILE, openReqBoard, readItems } from '../lite-board.mjs';
+import path from 'node:path';
+import { row, openItem, SEL, drawerTab, rowOf, rowAcceptOf } from './req-util.mjs';
+
+import { boardData, item } from '../lite-board.mjs';
 
 /**
  * 编号：SC-REQ-ROBUST-01
@@ -172,27 +174,23 @@ test('SC-REQ-ROBUST-07 无项目空态与管理入口', { timeout: 30_000 }, asy
  * 编号：SC-REQ-ROBUST-08
  * 场景：切换项目隔离列表与新建目标。
  * 输入：
- * 【文件】两个独立内存项目：主项目（条目 001）与第二项目 /mock/other（Git worktree 承接，
- *   含自有条目「另一个项目需求」与标准目录骨架；装配时经生产接口移除 worktree 复制的
- *   主项目条目）；registry 同时注册两个项目。
+ * 【文件】两个独立内存项目：主项目（条目 001）与第二项目（卷内 scratch 根承接，含自有
+ *   条目「另一个项目需求」与标准目录骨架）；registry 同时注册两个项目。（原 Git worktree
+ *   承接口径随 lite 化退役：内存 Git 无工作树语义，第二项目改为独立播种。）
  * 【界面】① 项目下拉切到第二项目；② 观察列表隔离；③ 点「新建」填标题「第二项目新增」提交。
  * 预期：切换后只显示第二项目条目；新建横幅提示目标为 other 项目；创建 POST 的 project
  *   参数指向第二项目，状态目录落 2 个条目文件；主项目条目不受影响。
  * 单号：REQ-20261021-001
  */
 test('SC-REQ-ROBUST-08 切换项目隔离列表与新建目标', { timeout: 30_000 }, async t => {
-  const a = item(1), other = '/mock/other', b = item(2, { title: '另一个项目需求' });
+  const a = item(1), other = path.join(SCRATCH_ROOT, 'other'), b = item(2, { title: '另一个项目需求' });
   const f = await openReqBoard(t, boardData({ items: [a], seed(fs) {
     for (const path of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks']) fs.mkdirSync(`${other}/agent-team-board/${path}`, { recursive: true });
     fs.mkdirSync(`${other}/agent-team-board/data/requirements/${b.id}`, { recursive: true });
     fs.writeFileSync(`${other}/agent-team-board/data/requirements/${b.id}/README.md`, `# ${b.title}\n\n## 描述\n\n正文`);
     fs.writeFileSync(`${other}/agent-team-board/runtime/status/${b.id}.json`, JSON.stringify(b));
     fs.writeFileSync(`${other}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, date: '20261008', counters: { requirement: 0, bug: 0 } }));
-    fs.writeFileSync('/mock/registry.json', JSON.stringify({ version: 1, projects: [PROJECT_ROOT, other] }));
-  }, async setup(environment) {
-    environment.git.run(['worktree', 'add', other]);
-    const result = await environment.http.request('DELETE', `/api/item/${a.id}?project=${encodeURIComponent(other)}`);
-    assert.equal(result.status, 200, '工作树装配时通过生产接口移除复制的第一项目条目');
+    fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, other] }));
   } }));
   await f.page.locator(SEL.projectSelect).selectOption(other);
   await expect(row(f, b.id)).toBeVisible();

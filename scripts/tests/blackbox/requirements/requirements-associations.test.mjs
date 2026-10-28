@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { clipboard, BOARD_ROOT  } from '../utils.mjs';
-import { openReqBoard, row, lane, openItem, itemDirectory, SEL, drawerTab, drawerGoto } from './req-util.mjs';
-import { boardData, item } from '../baord-data.mjs';
+import { clipboard, BOARD_ROOT, openReqBoard, itemDirectory } from '../lite-board.mjs';
+import { row, lane, openItem, SEL, drawerTab, drawerGoto } from './req-util.mjs';
+
+import { boardData, item } from '../lite-board.mjs';
 
 /**
  * 编号：SC-REQ-ASSOC-01

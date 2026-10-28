@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openReqBoard, openItem, SEL, drawerTab } from './req-util.mjs';
-import { boardData, item } from '../baord-data.mjs';
+import { openItem, SEL, drawerTab } from './req-util.mjs';
+import { openReqBoard } from '../lite-board.mjs';
+import { boardData, item } from '../lite-board.mjs';
 
 /**
  * 编号：SC-REQ-RICH-02

@@ -6,6 +6,7 @@
 import fs from './lite-fs.mjs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import liteGit from './lite-git.mjs';
 import { promisify } from 'node:util';
 import { AtbError, listItems } from './core.mjs';
 import { MAIN_BRANCH, resolveMainBranch } from './git-flow.mjs';
@@ -18,7 +19,9 @@ import * as docsTranslate from './docs-translate-store.mjs';
 const exec=promisify(execFile);
 const active=new Map();
 const command=async(cwd,bin,args)=>{try{return (await exec(bin,args,{cwd,timeout:180000,maxBuffer:8*1024*1024})).stdout.trim();}catch(e){throw new AtbError(`${bin} ${args[0]} 失败：${String(e.stderr||e.message).slice(0,1000)}`);}};
-const git=(root,...args)=>command(root,'git',args);
+// git 一律经 lite-git 门面（默认原样本机 spawnSync，测试可 mock 换内存实现）；口径与 command
+// 的 execFile 相同——失败带 stderr 抛错、成功取 stdout（调用侧 await 兼容同步返回）
+const git=(root,...args)=>{const r=liteGit.run(args,{cwd:root,encoding:'utf8',timeout:180000,maxBuffer:8*1024*1024});if(r.status!==0)throw new AtbError(`git ${args[0]} 失败：${String(r.stderr||r.error||'').slice(0,1000)}`);return String(r.stdout||'').trim();};
 // BUG-20260929-003：主分支名统一按 resolveMainBranch() 解析取用（REQ-20260916-005 的
 // main→master 回退，git-flow 同源）；解析为 null（空仓库等无基点）时回退 main——维持既有
 // rev-parse refs/heads/main 报错路径不变。覆盖冻结 mainSha、文档合并核验与条目包含性核验。

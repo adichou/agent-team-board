@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { BOARD_ROOT  } from '../utils.mjs';
-import { openReqBoard, row, lane, openItem, readState, SEL, drawerAct, holdQuestion, holdQuestionNote } from './req-util.mjs';
-import { boardData, item, seedHold } from '../baord-data.mjs';
+import { BOARD_ROOT, openReqBoard, readState } from '../lite-board.mjs';
+import { row, lane, openItem, SEL, drawerAct, holdQuestion, holdQuestionNote } from './req-util.mjs';
+
+import { boardData, item, seedHold } from '../lite-board.mjs';
 const HELD = item(1, { status: 'in-progress', owner: 'codex' });
 const CARD = `[data-hold-id="${HELD.id}"]`;
 async function openHeldBoard(t, options = {}) {

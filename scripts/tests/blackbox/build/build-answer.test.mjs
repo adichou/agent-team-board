@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBuild, selectVersion, VERSION, versionFile } from './build-util.mjs';
-import { clipboard } from '../utils.mjs';
+import { openBuild, selectVersion, VERSION, versionFile } from './lite-build-util.mjs';
+import { clipboard } from '../lite-board.mjs';
 
 const ANSWER = '版本名称：v2.0 智能润色版\n版本描述：\n综合本轮条目，支持回填前人工微调。';
 

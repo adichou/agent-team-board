@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBuild, selectVersion, VERSION } from './build-util.mjs';
-import { PROJECT_ROOT } from '../utils.mjs';
+import { openBuild, selectVersion, VERSION } from './lite-build-util.mjs';
+import { PROJECT_ROOT } from '../lite-board.mjs';
 
 /**
  * 编号：SC-BUILD-RICH-01
