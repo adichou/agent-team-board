@@ -6,7 +6,7 @@
 
 import { recordLegacyRecovery } from './lib/legacy-recovery.mjs';
 import { spawn, spawnSync } from 'node:child_process';
-import liteProcess from './lib/lite-process.mjs';
+import liteSpawn from './lib/lite-spawn.mjs';
 import fs from './lib/lite-fs.mjs';
 import os from 'node:os';
 import path from 'node:path';
@@ -2327,9 +2327,9 @@ async function serveCmd(rest) {
   if (!health.ok) {
     const serverPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'server.mjs');
     const logFile = opts.log || '/tmp/agent-team-board.log';
-    // 守护进程 spawn 经 lite-process 门面（默认真实 spawn，生产行为不变）；测试可 mock()
+    // 守护进程 spawn 经 lite-spawn 门面（默认真实 spawn，生产行为不变）；测试可 mock()
     // 换入内存实现——不再起真实进程，spawn 参数入账供断言（与 serve 探活的 lite-http 同机制）。
-    const child = liteProcess.spawn(process.execPath, [serverPath], {
+    const child = liteSpawn.spawn(process.execPath, [serverPath], {
       cwd: projectRoot,
       env: { ...process.env, ATB_PORT: String(port) },
       detached: true,

@@ -10,7 +10,7 @@
 
 import fs from './lite-fs.mjs';
 import path from 'node:path';
-import liteGit from './lite-git.mjs';
+import liteSpawn from './lite-spawn.mjs';
 
 export const REASON_MAX_CHARS = 200;   // 失败原因 / 摘要上限（与批次回执口径一致）
 export const RECEIPT_MAX_BYTES = 2048; // 回执/check 协议载荷上限
@@ -42,7 +42,7 @@ export function commitRunsDir(dataDir) {
 // ---------- git 只读助手（本模块不执行任何 git 写操作） ----------
 
 function gitRaw(projectRoot, args) {
-  return liteGit.run(args, { cwd: projectRoot, encoding: 'utf8', timeout: 30_000 });
+  return liteSpawn.spawnSync('git', args, { cwd: projectRoot, encoding: 'utf8', timeout: 30_000 });
 }
 
 export function isGitRepo(projectRoot) {

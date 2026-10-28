@@ -13,9 +13,14 @@ import { test, after } from 'node:test';
 import { parse } from 'node-html-parser';
 import liteBrowser from '../../lib/lite-browser.mjs';
 import liteHttp from '../../lib/lite-http.mjs';
-import liteProcess from '../../lib/lite-process.mjs';
+import liteServer from '../../lib/lite-server.mjs';
+import liteSpawn from '../../lib/lite-spawn.mjs';
+import liteCommandGit from '../../lib/lite-command-git.mjs';
+import '../../lib/lite-command-node.mjs'; // 导入即注册：node 入口进程内执行（serveCmd 守护依赖）
+import '../../lib/lite-command-git.mjs';
+
 import liteFs from '../../lib/lite-fs.mjs';
-import liteGit from '../../lib/lite-git.mjs';
+
 import { laneCounts } from '../../web/actions/board.mjs';
 
 // 经 lite-http 内存路由请求真实路由代码（与 serveCmd 探活同一通道；须先 mock 且服务已监听）
@@ -105,11 +110,12 @@ const registryDir = path.join(os.homedir(), '.agent-team-board');
 const registryPath = path.join(registryDir, 'projects.json');
 process.env.ATB_DIR = "/Users/adichou/Documents/src/agent-team-board/agent-team-board";
 liteHttp.mock();
-liteProcess.mock();
+liteServer.mock(); // 服务端面独立门面（createServer 登记归 lite-server）
+liteSpawn.mock();
 liteFs.mock({ exclude: [fileURLToPath(new URL('../../', import.meta.url))] }); // 仅排除 scripts/：静态资源真实，其余全卷内
 liteFs.mkdirSync('/tmp', { recursive: true }); // 卷内预置：serveCmd 守护日志 openSync('/tmp/...','a') 需父目录存在
 liteFs.mkdirSync(path.dirname(process.env.ATB_DIR), { recursive: true }); // 卷内预置项目根：resolveProject 的目录存在性校验（scripts/ 子树仍走真实盘）
-liteGit.mock();
+
 const atb = await import('../../atb.mjs');
 
 test('启动看板服务', async () => {
@@ -255,7 +261,7 @@ test('需求浏览：播种后五档统计', async (t) => {
 
 test('创建需求', async (t) => {
   // 人工网页入口（状态铁律）：真实 UI 流——「＋ 新建」侧拉面板填表提交（app.js submitNew
-  // → /api/new），与人工操作同一路径。git 留痕经 liteGit 门面：内存默认空回包→非仓库→跳过。
+  // → /api/new），与人工操作同一路径。git 留痕经 lite-spawn→lite-command-git 命令集：内存默认空回包→非仓库→跳过。
   const page = liteBrowser.page();
   await liteBrowser.home();
   await page.waitForSelector('#filterBar .filter-chip', { timeout: 6000 });
@@ -277,7 +283,7 @@ test('创建需求', async (t) => {
   assert.equal(detail.json.type, 'requirement', '类型应为需求');
   assert.equal(detail.json.title, 'e2e 创建需求', '标题应回显');
   assert.equal(detail.json.status, 'submitted', '初始状态应为待人工接受');
-  assert.ok(liteGit.runs().length >= 1, '创建留痕应经 lite-git 门面探询 git（真实 git 零执行）');
+  assert.ok(liteCommandGit.runs().length >= 1, '创建留痕应经 lite-command-git 命令集探询 git（真实 git 零执行）');
   // 落盘一致：条目目录与状态文件都落在内存卷
   const dir = path.join(process.env.ATB_DIR, 'data', 'requirements', itemId);
   let dirExists = false;

@@ -8,9 +8,14 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { after } from 'node:test';
 import liteHttp from '../../lib/lite-http.mjs';
-import liteProcess from '../../lib/lite-process.mjs';
+import liteServer from '../../lib/lite-server.mjs';
+import liteSpawn from '../../lib/lite-spawn.mjs';
+import liteCommandGit from '../../lib/lite-command-git.mjs';
+import '../../lib/lite-command-node.mjs'; // 导入即注册：node 入口进程内执行（serveCmd 守护依赖）
+import '../../lib/lite-command-macos.mjs'; // 导入即注册：open/npm 探测等
+
 import liteFs from '../../lib/lite-fs.mjs';
-import liteGit from '../../lib/lite-git.mjs';
+
 import liteBrowser from '../../lib/lite-browser.mjs';
 import { fileURLToPath } from 'node:url';
 
@@ -45,19 +50,19 @@ async function ensureServer() {
   // 不设 ATB_DIR：dataDirFrom 对它无条件短路（core.mjs），会令所有项目恒解析到同一板根、
   // initialized 恒真——留空才能按「项目根向上找 agent-team-board/data」的真实口径逐项目解析
   liteHttp.mock();
-  liteProcess.mock();
-  liteGit.mock();
+  liteServer.mock(); // 服务端面独立门面：createServer 登记与响应阶段故障归它
+  liteSpawn.mock(); // spawn/spawnSync 统一门面：命令分派给 lite-command 命令集
   liteFs.mock({ exclude: excludeRoots() });
   liteFs.mkdirSync('/tmp', { recursive: true }); // 卷内预置：serveCmd 守护日志 openSync('/tmp/...','a') 需父目录存在
   // 内存 Git 语义：按子命令脚本化回包，让创建留痕提交路径走通（isGitRepo/定位仓库根/
   // 差异检测/提交/取号），其余命令按失败——真实 git 零执行。gitRaw 对只读子命令会加
   // --no-optional-locks 前缀，按首个非该前缀参数判子命令，否则全部漏判成失败。
   const HASH = `${GIT_HASH}\n`;
-  liteGit.onRun((call) => {
+  liteCommandGit.onRun((call) => {
     const argv = call.argv[0] === '--no-optional-locks' ? call.argv.slice(1) : call.argv;
     const [cmd] = argv;
     // 已入账提交（跨用例账本已逐例清零）：{ subject, hash } 序列——log/count/HEAD 合成的数据源
-    const commitEntries = () => liteGit.runs()
+    const commitEntries = () => liteCommandGit.runs()
       .map((r) => gitCommand(r.argv))
       .filter((a) => a[0] === 'commit')
       .map((a, i) => {
@@ -66,7 +71,7 @@ async function ensureServer() {
       });
     // 分支账本：默认 main+dev（真实仓库既有分支），叠加用例经 git.run 登记的 branch/switch；
     // 当前分支取最后一次 switch，缺省 dev（与多数用例的既有断言口径一致）
-    const branchOps = () => liteGit.runs()
+    const branchOps = () => liteCommandGit.runs()
       .map((r) => gitCommand(r.argv))
       .filter((a) => a[0] === 'branch' || a[0] === 'switch')
       .map((a) => ({ op: a[0], ref: a[a.length - 1] }));
@@ -200,9 +205,18 @@ function httpRequest(method, pathname, body) {
   });
 }
 
+// 故障注入按阶段分派：response（handler 已执行、回包被挂起/替换）属服务端，经 lite-server；
+// 其余（请求未达服务端的传输层拦截）经 lite-http。phase 字段由本面消费，两门面本身不接受
+function injectFault(fault) {
+  const { phase, ...transport } = fault;
+  const rm = phase === 'response' ? liteServer.inject(transport) : liteHttp.inject(fault);
+  faultRemovers.push(rm);
+  return rm;
+}
+
 function envHttpFace() {
   return {
-    injectFault: (fault) => { const rm = liteHttp.inject(fault); faultRemovers.push(rm); return rm; },
+    injectFault,
     request: httpRequest,
   };
 }
@@ -210,10 +224,10 @@ function envHttpFace() {
 function envGit() {
   return {
     // 直接执行面（原 environment.git.run 口径）：入账 + 按脚本回包，结果对象原样返回
-    run: (argv) => liteGit.run([...argv], { cwd: PROJECT_ROOT, encoding: 'utf8' }),
+    run: (argv) => liteSpawn.spawnSync('git', [...argv], { cwd: PROJECT_ROOT, encoding: 'utf8' }),
     // 提交观测：按 argv 还原 subject/paths/hash（对齐原 environment.git.log 的用例口径；
     // hash 与服务端回包同源——序号即该提交在提交序列中的序）
-    log: () => liteGit.runs()
+    log: () => liteCommandGit.runs()
       .map((r) => gitCommand(r.argv))
       .filter((a) => a[0] === 'commit')
       .map((argv, i) => {
@@ -222,7 +236,7 @@ function envGit() {
         return { subject, paths: at === -1 ? [] : argv.slice(at + 1), hash: commitHashOf(subject, i) };
       }),
     // 纳入判定：以已发生的 add/commit 调用 pathspec 覆盖为准（原 VM 内存 git 的等价观测）
-    isCommitted: (p) => liteGit.runs().some((r) => {
+    isCommitted: (p) => liteCommandGit.runs().some((r) => {
       const argv = gitCommand(r.argv);
       if (argv[0] !== 'add' && argv[0] !== 'commit') return false;
       const at = argv.indexOf('--');
@@ -236,7 +250,7 @@ export async function openBoard(t, provided = {}) {
   const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, ...provided };
   await ensureServer();
   for (const rm of faultRemovers.splice(0)) rm(); // 上一用例注入的故障统一清除
-  liteGit.reset(); // Git 调用账本逐例清零（保留回包脚本）：用例的绝对计数断言不受前例污染
+  liteCommandGit.reset(); // Git 调用账本逐例清零（保留回包脚本）：用例的绝对计数断言不受前例污染
   resetVolume(options.uninitializedBoard);
   options.seed(seedApi());
   if (options.setup) await options.setup({ fs: envFs(), http: { ...envHttpFace(), requests: liteBrowser.liveRequests() }, git: envGit() }); // 旧契约：setup 先于故障注入
@@ -246,7 +260,7 @@ export async function openBoard(t, provided = {}) {
   await page.goto('about:blank'); // 停掉首段装载页的轮询定时器：其 2s 轮询会在故障注入后、真实装载前消耗 once 故障
   // 视口逐例复位再按需收窄：共享页的视口是跨用例残留态，不复位会毒化后续用例（窄屏布局改变点击目标）
   await page.setViewportSize(options.viewport ?? { width: 1440, height: 1000 });
-  for (const fault of options.faults) faultRemovers.push(liteHttp.inject(fault));
+  for (const fault of options.faults) injectFault(fault);
   await page.goto(`${ORIGIN}/?project=${encodeURIComponent(PROJECT_ROOT)}`);
   await page.locator('#reqView').waitFor({ timeout: 10_000 });
   // 引导完成信号：首轮轮询落定——pollState 标题离开初始「连接中…」（成功/失败都算：故障注入

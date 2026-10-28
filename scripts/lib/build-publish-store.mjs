@@ -3,7 +3,7 @@ import fs from './lite-fs.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
-import liteGit from './lite-git.mjs';
+import liteSpawn from './lite-spawn.mjs';
 import { AtbError, writeJsonAtomic } from './core.mjs';
 const configFile=()=>process.env.ATB_BUILD_PUBLISH_CONFIG || path.join(os.homedir(),'.agent-team-board','build-publish.json');
 export function readConfig(){
@@ -14,9 +14,9 @@ export function validateRepo(value){
  if(!path.isAbsolute(root))throw new AtbError('官网仓库必须填写完整绝对路径');
  try{if(!fs.statSync(root).isDirectory())throw Error('不是目录');fs.accessSync(root,fs.constants.R_OK|fs.constants.W_OK|fs.constants.X_OK);}catch(e){throw new AtbError(`官网目录不可访问：${e.message}`);}
  try{
-  const top=String(liteGit.run(['rev-parse','--show-toplevel'],{cwd:root,encoding:'utf8'}).stdout||'').trim();
+  const top=String(liteSpawn.spawnSync('git', ['rev-parse','--show-toplevel'],{cwd:root,encoding:'utf8'}).stdout||'').trim();
   if(fs.realpathSync(top)!==fs.realpathSync(root))throw Error('必须为仓库根目录');
-  if(liteGit.run(['rev-parse','--verify','refs/heads/main'],{cwd:root}).status!==0)throw Error('main 分支不存在');
+  if(liteSpawn.spawnSync('git', ['rev-parse','--verify','refs/heads/main'],{cwd:root}).status!==0)throw Error('main 分支不存在');
  }catch(e){throw new AtbError(`官网必须是具有 main 分支的 Git 仓库根目录：${e.message}`);}
  return fs.realpathSync(root);
 }
