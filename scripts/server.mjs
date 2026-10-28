@@ -14,6 +14,8 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
+import liteGit from './lib/lite-git.mjs';
+import liteProcess from './lib/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
 import * as core from './lib/core.mjs';
 import * as batch from './lib/batch.mjs';
@@ -1857,7 +1859,7 @@ function kickReleaseRun(dataDir, root, run, opts = {}) {
 
 function gitEnvSummary(root) {
   const r = (args) => {
-    const x = spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout: 15000 });
+    const x = liteGit.run(args, { cwd: root, encoding: 'utf8', timeout: 15000 });
     return x.status === 0 ? x.stdout.trim() : null;
   };
   const repo = r(['rev-parse', '--is-inside-work-tree']) === 'true';
@@ -1909,7 +1911,7 @@ async function handleReleaseApi(req, res, u, pathname, root, dataDir) {
     const gitEnv = gitEnvSummary(root);
     let branches = [];
     if (gitEnv.repo) {
-      const x = spawnSync('git', ['branch', '--format=%(refname:short)'], { cwd: root, encoding: 'utf8', timeout: 15000 });
+      const x = liteGit.run(['branch', '--format=%(refname:short)'], { cwd: root, encoding: 'utf8', timeout: 15000 });
       if (x.status === 0) branches = x.stdout.trim().split('\n').filter(Boolean);
     }
     let appleProjects = [];
@@ -2104,7 +2106,7 @@ async function handleProductReleaseApi(req, res, u, pathname, root, dataDir) {
     const env = gitEnvSummary(root);
     let branches = [];
     if (env.repo) {
-      const x = spawnSync('git', ['branch', '--format=%(refname:short)'], { cwd: root, encoding: 'utf8', timeout: 15000 });
+      const x = liteGit.run(['branch', '--format=%(refname:short)'], { cwd: root, encoding: 'utf8', timeout: 15000 });
       if (x.status === 0) branches = x.stdout.trim().split('\n').filter(Boolean);
     }
     let homepageConfigured = false;
@@ -2124,7 +2126,7 @@ async function handleProductReleaseApi(req, res, u, pathname, root, dataDir) {
       const board = requireBoard();
       // 官网仓库根目录校验：目录存在 / 是 git 仓库 / 目标分支（默认 main）有效
       const repoRoot = String(body.homepageRepoRoot || '').trim();
-      const br = spawnSync('git', ['rev-parse', '--verify', '--quiet', 'refs/heads/main'], { cwd: repoRoot, encoding: 'utf8', timeout: 15000 });
+      const br = liteGit.run(['rev-parse', '--verify', '--quiet', 'refs/heads/main'], { cwd: repoRoot, encoding: 'utf8', timeout: 15000 });
       if (repoRoot && br.status !== 0) {
         throw new core.AtbError(`官网仓库缺少 main 分支（目标分支默认 main）：${repoRoot}`);
       }
@@ -2541,7 +2543,7 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
         const allMerged = v.items.every((it) => it.mergedAt || itemOk.get(it.itemId) === true);
         let mainSha = null;
         if (allMerged) {
-          const sha = spawnSync('git', ['rev-parse', `refs/heads/${gitFlow.resolveMainBranch(root) || 'main'}`], { cwd: root, encoding: 'utf8', timeout: 15000 });
+          const sha = liteGit.run(['rev-parse', `refs/heads/${gitFlow.resolveMainBranch(root) || 'main'}`], { cwd: root, encoding: 'utf8', timeout: 15000 });
           if (sha.status === 0) mainSha = sha.stdout.trim();
         }
         version = buildStore.finishMerge(board, v.id, { results: r.results, mainSha });
@@ -3749,7 +3751,7 @@ async function handleApi(req, res, u, pathname) {
       if (spawnError) job.spawnError = String(spawnError.message || spawnError);
     };
     try {
-      const child = spawn(process.execPath, argv, { cwd: root });
+      const child = liteProcess.spawn(process.execPath, argv, { cwd: root });
       child.stdout.on('data', (c) => collect(c, 'stdout'));
       child.stderr.on('data', (c) => collect(c, 'stderr'));
       child.on('error', (e) => finish(null, null, e)); // 拉起失败（如解释器不可用）落失败态，不悬挂

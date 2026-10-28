@@ -14,16 +14,16 @@ import liteGit from '../../lib/lite-git.mjs';
 import liteBrowser from '../../lib/lite-browser.mjs';
 import { fileURLToPath } from 'node:url';
 
-// lite 口径项目根 = 本仓库真实根。注意：web-actions/utils.mjs 的 PROJECT_ROOT 是 VM 世界的
-// /mock/project 假根（且其 import 带环境副作用），与 lite 内存卷口径不可混用——骨架自算。
-// path.resolve 归一：fileURLToPath 对尾斜杠 URL 保留尾斜杠，而服务端 defaultProjectRoot 播种
-// path.resolve(cwd) 无尾斜杠——同一项目两种字面量会让移出闸门/注册表匹配全部失真
-const PROJECT_ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url))); // scripts/tests/blackbox/ → 仓库根
+// lite 口径项目根 = 虚拟假根（对齐旧链 VM 的 /mock/project）：整棵项目树落内存卷，根级发布
+// 文档/工作区文件与真实仓库天然隔离，杜绝越界写穿透真实磁盘。真实仓库根仅作黑名单排除——
+// 页面壳静态资源（scripts/web）与代码 mtime 探测走真实盘，其余全卷内。
+const REAL_ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url))); // scripts/tests/blackbox/ → 真实仓库根
+const PROJECT_ROOT = '/mock/project';
 export { PROJECT_ROOT };
 export const BOARD_ROOT = path.join(PROJECT_ROOT, 'agent-team-board');
 const PORT = 8888;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
-// 用例第二项目等数据的落点（卷内路径：roots 拦截进内存卷，不触真实磁盘）；注册表同口径导出
+// 用例第二项目等数据的落点（卷内任意路径皆可）；注册表同口径导出
 export const SCRATCH_ROOT = path.join(os.tmpdir(), 'atb-lite-projects');
 export const REGISTRY_FILE = path.join(os.homedir(), '.agent-team-board', 'projects.json');
 
@@ -38,7 +38,7 @@ const commitHashOf = (subject, index) => crypto.createHash('sha1').update(`${ind
 // 进程级收尾：共享浏览器是事件循环唯一常驻句柄（内存路由服务不占真实端口），不关则
 // 用例跑完进程不退、被聚合入口按文件预算强杀判失败——随骨架注册根级 after，导入即收口
 after(() => liteBrowser.close());
-const roots = () => [BOARD_ROOT, path.join(os.homedir(), '.agent-team-board'), SCRATCH_ROOT];
+const excludeRoots = () => [REAL_ROOT]; // 黑名单：仅真实仓库根走真实 fs（静态资源/mtime 探测），其余全卷内
 
 async function ensureServer() {
   if (booted) return;
@@ -47,7 +47,8 @@ async function ensureServer() {
   liteHttp.mock();
   liteProcess.mock();
   liteGit.mock();
-  liteFs.mock({ roots: roots() });
+  liteFs.mock({ exclude: excludeRoots() });
+  liteFs.mkdirSync('/tmp', { recursive: true }); // 卷内预置：serveCmd 守护日志 openSync('/tmp/...','a') 需父目录存在
   // 内存 Git 语义：按子命令脚本化回包，让创建留痕提交路径走通（isGitRepo/定位仓库根/
   // 差异检测/提交/取号），其余命令按失败——真实 git 零执行。gitRaw 对只读子命令会加
   // --no-optional-locks 前缀，按首个非该前缀参数判子命令，否则全部漏判成失败。
@@ -136,7 +137,9 @@ async function ensureServer() {
 // 卷复位：unmock 重建内存卷（数据面全新）；内存路由服务与 handler 不动——handler 逐请求读 fs 门面，自动切到新卷
 function resetVolume(uninitialized = false) {
   liteFs.unmock();
-  liteFs.mock({ roots: roots() });
+  liteFs.mock({ exclude: excludeRoots() });
+  liteFs.mkdirSync('/tmp', { recursive: true });
+  liteFs.mkdirSync(PROJECT_ROOT, { recursive: true }); // 假根目录本体：未初始化世界也要存在（resolveProjectPath statSync 校验）
   if (uninitialized) return; // 未初始化口径：空项目目录、无看板骨架——init 流路用例从零开始
   // 看板骨架目录 + 计数器（对齐旧链 initialAtbBoardData 产物）：listDir 目标必须存在；
   // 计数器日期固定 20261008——单号确定性（REQ-20261008-001 起）是既有用例的断言口径
@@ -146,9 +149,11 @@ function resetVolume(uninitialized = false) {
   liteFs.writeFileSync(path.join(BOARD_ROOT, 'runtime/config.json'),
     JSON.stringify({ version: 1, date: '20261008', counters: { requirement: 0, bug: 0 } }));
   // 注册表播种（对齐旧链 initialAtbBoardData：项目面板/切换器的已知项目列表从注册表来，
-  // 缺席则面板恒「加载中」）；多项目用例在自己的 seed 里整表覆写
+  // 缺席则面板恒「加载中」）；removed 预标真实仓库根——服务端 defaultProjectRoot 空表回播
+  // 用的是测试进程 cwd（真实根），旧链 cwd 即假根天然命中移出闸门，假根世界须显式预标才能
+  // 让「移出唯一项目 → 无项目空态」口径成立；多项目用例在自己的 seed 里整表覆写
   liteFs.mkdirSync(path.dirname(REGISTRY_FILE), { recursive: true });
-  liteFs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT] }));
+  liteFs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT], removed: [REAL_ROOT] }));
 }
 
 // 种子写入适配：node:fs 风格（baord-data.seedItems 的既有口径）

@@ -1,15 +1,17 @@
 #!/usr/bin/env node
-// e2e：initBoard —— 最简口径：直调 atb serveCmd 起服务，HTTP 验证看板初始化。
+// e2e：initBoard —— 最简口径：直调 atb serveCmd 起服务，HTTP 与无头浏览器验证看板初始化。
 // 运行：node scripts/tests/e2etest/initBoard.test.mjs（独立套件，run-all 不递归子目录，不随 npm test 执行）
 // 起服：测试不自行 spawn——调用 atb.mjs 导出的 serveCmd（后台守护、探活、健康轮询全由它负责，
 //       冷启动失败会 process.exit(1) 直接终结测试进程并提示日志路径）；注册表目录（~/.agent-team-board/）
-//       随看板数据根一并声明进 liteFs roots——注册表读写与首启播种（realpath(cwd)）全部落内存卷，
-//       真实注册表与看板数据零触碰；结束按端口 kill 守护进程并清理临时目录。
+//       随 liteFs 黑名单一并隔离——排除目录仅 scripts/（页面壳静态资源与代码 mtime 探测走
+//       真实盘），注册表与看板数据根全部落内存卷，真实注册表与看板数据零触碰。
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { test, after } from 'node:test';
 import { parse } from 'node-html-parser';
+import liteBrowser from '../../lib/lite-browser.mjs';
 import liteHttp from '../../lib/lite-http.mjs';
 import liteProcess from '../../lib/lite-process.mjs';
 import liteFs from '../../lib/lite-fs.mjs';
@@ -74,23 +76,6 @@ async function discoverBoardApi() {
   return templates[0];
 }
 
-// JSON POST：与前端 fetchApi 同形态（Content-Type application/json，回包解析为 JSON）
-function postJson(port, pathname, payload) {
-  return new Promise((resolve, reject) => {
-    let body = '';
-    const req = liteHttp.request({ hostname: '127.0.0.1', port, path: pathname, method: 'POST', headers: { 'content-type': 'application/json' } }, (res) => {
-      res.on('data', (c) => { body += c; });
-      res.on('end', () => {
-        try { resolve({ status: res.statusCode, json: JSON.parse(body) }); }
-        catch (error) { reject(error); }
-      });
-    });
-    req.on('error', reject);
-    req.write(JSON.stringify(payload));
-    req.end();
-  });
-}
-
 // 页面装配自发现公共段：页面壳 → actions/bridge.mjs（页面加载的 action 装配模块）→
 // 目标 action 模块源文本。前端改模块组织，本套件自动跟随或当场变红。
 async function discoverActionModule(modName) {
@@ -103,17 +88,9 @@ async function discoverActionModule(modName) {
   return fetchText(8888, bridgeSrc.replace(/[^/]*$/, `${modName}.mjs`));
 }
 
-// 创建打点地址自发现：items.mjs「本域唯一创建打点」/api/new（引号字面量唯一；注释中的裸写不匹配）
-async function discoverNewApi() {
-  const itemsSrc = await discoverActionModule('items');
-  const hits = [...itemsSrc.matchAll(/['"`](\/api\/new)['"`]/g)].map((m) => m[1]);
-  assert.equal(hits.length, 1, 'items.mjs 中 /api/new 打点应唯一');
-  return hits[0];
-}
-
-// 创建需求：按前端装配自发现创建打点并 POST——与界面「＋ 新建」同一入口
-async function createRequirement(payload) {
-  return postJson(8888, await discoverNewApi(), payload);
+// 读取界面五档 chips 渲染文本（空白归一：label + count）
+async function readFilterChips(page) {
+  return (await page.locator('#filterBar .filter-chip').allTextContents()).map((t) => t.replace(/\s+/g, ' ').trim());
 }
 
 // 访问需求页签：按页面装配自发现看板数据地址并拉取看板载荷——
@@ -129,7 +106,9 @@ const registryPath = path.join(registryDir, 'projects.json');
 process.env.ATB_DIR = "/Users/adichou/Documents/src/agent-team-board/agent-team-board";
 liteHttp.mock();
 liteProcess.mock();
-liteFs.mock({ roots: [process.env.ATB_DIR, registryDir] });
+liteFs.mock({ exclude: [fileURLToPath(new URL('../../', import.meta.url))] }); // 仅排除 scripts/：静态资源真实，其余全卷内
+liteFs.mkdirSync('/tmp', { recursive: true }); // 卷内预置：serveCmd 守护日志 openSync('/tmp/...','a') 需父目录存在
+liteFs.mkdirSync(path.dirname(process.env.ATB_DIR), { recursive: true }); // 卷内预置项目根：resolveProject 的目录存在性校验（scripts/ 子树仍走真实盘）
 liteGit.mock();
 const atb = await import('../../atb.mjs');
 
@@ -169,31 +148,29 @@ test('注册表文件内容与接口清单一致', async () => {
 });
 
 test('页面返回 SPA 壳', async () => {
-  // 页面壳经静态服务从真实磁盘读（scripts/web/index.html 在 roots 外，系统本体文件）；
-  // 经 node-html-parser 解析后按「选择器定位 + 恰一次 + 属性/文本值」断言，不拼接 HTML 字符串。
-  // doctype 是声明非元素、解析器不接管——保留首行字符串比对。
-  const page = await fetchPage(8888, '/');
-  assert.equal(page.status, 200, '根路径应答 200');
-  assert.ok(page.contentType.includes('text/html'), 'Content-Type 应为 text/html');
-  assert.equal(page.body.split('\n')[0], '<!doctype html>', '首行应为 doctype');
-  const dom = parse(page.body);
-  assert.equal(dom.querySelector('html')?.getAttribute('lang'), 'zh-CN', 'html 根元素应为 zh-CN 文档');
-  const titles = dom.querySelectorAll('title');
-  assert.equal(titles.length, 1, 'title 应恰出现一次');
-  assert.equal(titles[0]?.text, '智能体团队看板', '标题应为产品名');
-  const h1s = dom.querySelectorAll('h1');
-  assert.equal(h1s.length, 1, '品牌标题应为唯一 h1');
-  assert.equal(h1s[0]?.text, '智能体团队看板', '品牌标题文案');
-  const polls = dom.querySelectorAll('#pollState');
-  assert.equal(polls.length, 1, '在线状态标志应恰出现一次');
-  assert.equal(polls[0]?.getAttribute('class'), 'poll', '状态标志类名');
-  assert.equal(polls[0]?.getAttribute('title'), '连接中…', '状态标志初始态');
-  assert.equal(polls[0]?.text, '●', '状态指示符');
+  // 前端承载：lite-browser 共享无头页（进程级单例，浏览器请求经拦截转发 lite-http
+  // 内存通道，回包即真实路由代码产物）；每例先 home() 回首页复位 DOM 起点。
+  await liteBrowser.open({ port: 8888, locale: 'zh-CN' });
+  const page = liteBrowser.page();
+  const pageErrors = [];
+  page.on('pageerror', (e) => pageErrors.push(String(e)));
+  await liteBrowser.home();
+  assert.equal(await page.title(), '智能体团队看板', '页面标题应为产品名');
+  assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN', 'html 根元素应为 zh-CN 文档');
+  assert.equal(await page.locator('h1').count(), 1, '品牌标题应为唯一 h1');
+  assert.equal(await page.locator('h1').textContent(), '智能体团队看板', '品牌标题文案');
+  // 在线状态标志：SPA 轮询 /api/health（经拦截→内存路由）成功后由「连接中…」转在线态
+  await page.waitForFunction(() => document.querySelector('#pollState')?.title === '实时连接：每 2 秒自动刷新', null, { timeout: 6000 });
+  assert.equal(await page.locator('#pollState').textContent(), '●', '在线指示符');
+  assert.equal(await page.locator('#pollState').getAttribute('class'), 'poll', '在线态不应带 off 类');
+  assert.deepEqual(pageErrors, [], 'SPA 启动不应有未捕获异常');
 });
 
+after(() => liteBrowser.close());
+
 test('需求浏览：首启空态统计', async () => {
-  // 首启口径：卷内无任何条目 → 列表为空，界面五档统计应全为 0——这是用户首见状态，
-  // 空态本身就是要锁定的行为（统计口径与界面同源，仍走 laneCounts）。
+  // 双层断言：API 数据锚（items 空 + laneCounts 同源统计全 0）与共享页渲染锚
+  // （五档 chips 实渲染全 0 + 空态引导文案）——空态是用户首见状态，本身要锁定。
   const board = await visitRequirmentTab();
   assert.equal(board.status, 200, '看板接口应答 200');
   assert.equal(board.json.initialized, true, '项目应已初始化');
@@ -204,6 +181,12 @@ test('需求浏览：首启空态统计', async () => {
     [['submitted', 0], ['accepted', 0], ['planned', 0], ['developing', 0], ['confirming', 0], ['done', 0]],
     '首启五档统计应全为 0',
   );
+  const page = liteBrowser.page();
+  await liteBrowser.home();
+  await page.waitForSelector('#filterBar .filter-chip', { timeout: 6000 });
+  assert.deepEqual(await readFilterChips(page), ['待接受 0', '已接受 0', '已计划 0', '开发中 0', '待测试 0', '已完成 0'], '界面五档 chips 应全为 0');
+  const emptyNotice = (await page.locator('.notice.req-empty').textContent()).trim();
+  assert.equal(emptyNotice, '暂无需求或 Bug：点击右上「＋ 新建」创建第一条。', '空态文案应引导创建');
 });
 
 test('需求浏览：播种后五档统计', async (t) => {
@@ -253,45 +236,62 @@ test('需求浏览：播种后五档统计', async (t) => {
     [['submitted', 1], ['accepted', 1], ['planned', 1], ['developing', 1], ['confirming', 0], ['done', 1]],
     '五档统计应为 1/1/1/1/0/1（in-progress 归开发中）',
   );
+  // 界面层：默认停在「待接受」档（列表只渲染当前档）；chips 为全量计数，逐档点选验证筛选联动
+  const page = liteBrowser.page();
+  await liteBrowser.home();
+  await page.waitForSelector('#reqList .req-row', { timeout: 6000 });
+  assert.equal(await page.locator('#reqList .req-row').count(), 1, '默认待接受档应只渲染本档 1 行');
+  assert.equal(await page.locator('#reqList .req-row').first().getAttribute('data-id'), 'REQ-20990101-001', '默认档应渲染 submitted 播种条目');
+  for (const [key, rows] of [['submitted', 1], ['accepted', 1], ['planned', 1], ['developing', 1], ['confirming', 0], ['done', 1]]) {
+    await page.locator(`#filterBar .filter-chip[data-filter="${key}"]`).click();
+    await page.waitForFunction((n) => document.querySelectorAll('#reqList .req-row').length === n, rows, { timeout: 4000 });
+  }
+  // 复位回默认档：筛选态经 localStorage 跨用例持久（同源共享上下文），结束不留痕
+  await page.locator('#filterBar .filter-chip[data-filter="submitted"]').click();
+  await page.waitForFunction(() => document.querySelectorAll('#reqList .req-row').length === 1, null, { timeout: 4000 });
+  assert.deepEqual(await readFilterChips(page), ['待接受 1', '已接受 1', '已计划 1', '开发中 1', '待测试 0', '已完成 1'], '界面五档 chips 应为 1/1/1/1/0/1');
   assert.deepEqual(chips.filter((c) => c.active).map((c) => c.key), ['submitted'], '当前档选中态应随 reqFilter');
 });
 
 test('创建需求', async (t) => {
-  // 人工网页入口创建（状态铁律：网页是人工入口）——POST /api/new 与前端 items.mjs 同一打点。
-  // 四层断言：接口 201 + 初始 submitted；落盘（条目目录 + 状态文件）；列表与五档统计联动；
-  // 清理后回到空态。git 留痕经 liteGit 门面：内存默认空回包→非仓库→留痕跳过（不阻断创建）。
-  const created = await createRequirement({ type: 'req', title: 'e2e 创建需求', description: '创建需求用例' });
-  assert.equal(created.status, 201, '创建应答 201');
-  const item = created.json;
-  assert.match(item.id, /^REQ-\d{8}-\d{3}$/, '单号应为 REQ-日期-序号形态');
-  assert.equal(item.type, 'requirement', '类型应为需求');
-  assert.equal(item.title, 'e2e 创建需求', '标题应回显');
-  assert.equal(item.status, 'submitted', '初始状态应为待人工接受');
-  assert.ok(item.gitCommit && typeof item.gitCommit.status === 'string', '回包应带创建留痕字段');
+  // 人工网页入口（状态铁律）：真实 UI 流——「＋ 新建」侧拉面板填表提交（app.js submitNew
+  // → /api/new），与人工操作同一路径。git 留痕经 liteGit 门面：内存默认空回包→非仓库→跳过。
+  const page = liteBrowser.page();
+  await liteBrowser.home();
+  await page.waitForSelector('#filterBar .filter-chip', { timeout: 6000 });
+  await page.locator('#filterBar .filter-chip[data-filter="submitted"]').click(); // 防御：复位到 submitted 档（新单落此档）
+  await page.locator('#btnNew').click();
+  await page.locator('#fTitle').waitFor({ timeout: 3000 });
+  if ((await page.locator('#fType').inputValue()) !== 'req') {
+    await page.locator('#fType').selectOption('req');
+  }
+  await page.locator('#fTitle').fill('e2e 创建需求');
+  await page.locator('#fDesc').fill('创建需求用例');
+  await page.locator('#fSubmit').click();
+  await page.waitForFunction(() => document.querySelectorAll('#reqList .req-row').length === 1, null, { timeout: 6000 });
+  const itemId = await page.locator('#reqList .req-row').first().getAttribute('data-id');
+  assert.match(itemId, /^REQ-\d{8}-\d{3}$/, 'UI 创建单号应为 REQ-日期-序号形态');
+  // 详情接口交叉核对（响应契约层：type/title/status）
+  const detail = await fetchJson(8888, `/api/item/${encodeURIComponent(itemId)}`);
+  assert.equal(detail.status, 200, '详情接口应答 200');
+  assert.equal(detail.json.type, 'requirement', '类型应为需求');
+  assert.equal(detail.json.title, 'e2e 创建需求', '标题应回显');
+  assert.equal(detail.json.status, 'submitted', '初始状态应为待人工接受');
   assert.ok(liteGit.runs().length >= 1, '创建留痕应经 lite-git 门面探询 git（真实 git 零执行）');
   // 落盘一致：条目目录与状态文件都落在内存卷
-  const dir = path.join(process.env.ATB_DIR, 'data', 'requirements', item.id);
+  const dir = path.join(process.env.ATB_DIR, 'data', 'requirements', itemId);
   let dirExists = false;
   try { liteFs.statSync(dir); dirExists = true; } catch {}
   assert.ok(dirExists, '条目目录应已落盘');
-  const st = JSON.parse(liteFs.readFileSync(path.join(process.env.ATB_DIR, 'runtime', 'status', `${item.id}.json`), 'utf8'));
+  const st = JSON.parse(liteFs.readFileSync(path.join(process.env.ATB_DIR, 'runtime', 'status', `${itemId}.json`), 'utf8'));
   assert.equal(st.status, 'submitted', '状态文件应为 submitted');
   assert.equal(st.title, 'e2e 创建需求', '状态文件应带标题');
-  // 列表联动：页签取数可见新需求，五档统计 submitted=1 其余 0（前置用例均已清理）
-  const board = await visitRequirmentTab();
-  const hit = board.json.items.find((it) => it.id === item.id);
-  assert.ok(hit, '新需求应出现在列表');
-  assert.equal(hit.status, 'submitted', '列表状态应为 submitted');
-  const chips = laneCounts({ state: { reqFilter: 'submitted' } }, board.json.items);
-  assert.deepEqual(
-    chips.map(({ key, count }) => [key, count]),
-    [['submitted', 1], ['accepted', 0], ['planned', 0], ['developing', 0], ['confirming', 0], ['done', 0]],
-    '创建后五档统计应为 submitted=1 其余 0',
-  );
+  // 界面统计联动：submitted 档 +1
+  assert.deepEqual(await readFilterChips(page), ['待接受 1', '已接受 0', '已计划 0', '开发中 0', '待测试 0', '已完成 0'], '创建后界面五档统计应为 submitted=1 其余 0');
   t.after(async () => {
     liteFs.rmSync(dir, { recursive: true, force: true });
-    liteFs.rmSync(path.join(process.env.ATB_DIR, 'runtime', 'status', `${item.id}.json`), { force: true });
+    liteFs.rmSync(path.join(process.env.ATB_DIR, 'runtime', 'status', `${itemId}.json`), { force: true });
     const after = await visitRequirmentTab();
-    assert.deepEqual(after.json.items, [], '清理后列表应回到空态');
+    assert.deepEqual(after.json.items, [], '清理后列表应回到空态（夹具不泄漏）');
   });
 });
