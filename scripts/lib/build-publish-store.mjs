@@ -3,7 +3,7 @@ import fs from './lite-fs.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
-import liteChildProcess from './lite-childprocess.mjs';
+import liteChildProcess from './lite-child_process.mjs';
 import { AtbError, writeJsonAtomic } from './core.mjs';
 const configFile=()=>process.env.ATB_BUILD_PUBLISH_CONFIG || path.join(os.homedir(),'.agent-team-board','build-publish.json');
 export function readConfig(){

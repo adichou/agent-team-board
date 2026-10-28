@@ -6,7 +6,7 @@
 import fs from './lite-fs.mjs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import liteChildProcess from './lite-childprocess.mjs';
+import liteChildProcess from './lite-child_process.mjs';
 import { promisify } from 'node:util';
 import { AtbError, listItems } from './core.mjs';
 import { MAIN_BRANCH, resolveMainBranch } from './git-flow.mjs';

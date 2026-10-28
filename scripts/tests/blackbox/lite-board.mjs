@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import { after } from 'node:test';
 import liteHttp from '../../lib/lite-http.mjs';
 import liteServer from '../../lib/lite-server.mjs';
-import liteChildProcess from '../../lib/lite-childprocess.mjs';
+import liteChildProcess from '../../lib/lite-child_process.mjs';
 import liteCommandGit from '../../lib/lite-command-git.mjs';
 import '../../lib/lite-command-node.mjs'; // 导入即注册：node 入口进程内执行（serveCmd 守护依赖）
 import { liteProcess } from '../../lib/lite-process.mjs';

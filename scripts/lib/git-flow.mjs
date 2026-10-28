@@ -20,7 +20,7 @@
 import crypto from 'node:crypto';
 import fs from './lite-fs.mjs';
 import path from 'node:path';
-import liteChildProcess from './lite-childprocess.mjs';
+import liteChildProcess from './lite-child_process.mjs';
 import {
   AtbError,
   DATA_REL_DIR,

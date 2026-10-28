@@ -10,7 +10,7 @@
 
 import fs from './lite-fs.mjs';
 import path from 'node:path';
-import liteChildProcess from './lite-childprocess.mjs';
+import liteChildProcess from './lite-child_process.mjs';
 
 export const REASON_MAX_CHARS = 200;   // 失败原因 / 摘要上限（与批次回执口径一致）
 export const RECEIPT_MAX_BYTES = 2048; // 回执/check 协议载荷上限
