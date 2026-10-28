@@ -1,9 +1,13 @@
 // lite 化黑盒骨架：用例面保持 blackbox/utils.mjs 契约（openBoard / fixture.page /
 // fixture.environment.fs / fixture.environment.http.injectFault / fixture.requests /
 // BOARD_ROOT），底层引擎换 initBoard 口径——lite 四门面内存卷 + 进程内 serveCmd +
-// liteBrowser 共享页。差异：浏览器与内存服务为进程级共享（原为每用例独立环境），
+// liteBrowser 共享页。差异：浏览器与 socket 服务为进程级共享（原为每用例独立环境），
 // 用例间隔离改为「卷复位 + localStorage 清空 + 重新 goto」——数据面与页面态逐例全新。
+// 浏览器经真实 loopback socket 访问服务（lite-server socket 前端回灌进程内故障/观测管线，
+// 观测账本 fixture.requests / environment.http.requests 由 lite-server 供数）；端口动态：
+// 预检空闲口写入 ATB_PORT（server.mjs 模块加载期读取），serveCmd 引导后取实际绑定值。
 import os from 'node:os';
+import net from 'node:net';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { after } from 'node:test';
@@ -26,8 +30,11 @@ const REAL_ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.ur
 const PROJECT_ROOT = '/mock/project';
 export { PROJECT_ROOT };
 export const BOARD_ROOT = path.join(PROJECT_ROOT, 'agent-team-board');
-const PORT = 8888;
-const ORIGIN = `http://127.0.0.1:${PORT}`;
+// 动态端口：ensureServer 预检空闲口写入 ATB_PORT（server.mjs 在模块加载期读端口，须先于
+// import atb.mjs），lite-server socket 前端据此真实绑定；引导后回填实际绑定值——所有用点
+// 均在 openBoard（已 await ensureServer）之后
+let PORT = 0;
+let ORIGIN = null;
 // 用例第二项目等数据的落点（卷内任意路径皆可）；注册表同口径导出
 export const SCRATCH_ROOT = path.join(os.tmpdir(), 'atb-lite-projects');
 export const REGISTRY_FILE = path.join(os.homedir(), '.agent-team-board', 'projects.json');
@@ -40,13 +47,29 @@ const faultRemovers = []; // 已注入故障的移除函数——每用例开始
 const GIT_HASH = 'abc1234def567890abc1234def567890abc1234d';
 const commitHashOf = (subject, index) => crypto.createHash('sha1').update(`${index}#${subject}`).digest('hex');
 
-// 进程级收尾：共享浏览器是事件循环唯一常驻句柄（内存路由服务不占真实端口），不关则
-// 用例跑完进程不退、被聚合入口按文件预算强杀判失败——随骨架注册根级 after，导入即收口
-after(() => liteBrowser.close());
+// 进程级收尾：共享浏览器与 lite-server 真实 socket 是事件循环的两个常驻句柄，双关才退——
+// 不关则用例跑完进程不退、被聚合入口按文件预算强杀判失败——随骨架注册根级 after，导入即收口
+//（unmock 即真实关停 socket，浏览器先关避免半开连接拖住 close）
+after(async () => { await liteBrowser.close(); liteServer.unmock(); });
 const excludeRoots = () => [REAL_ROOT]; // 黑名单：仅真实仓库根走真实 fs（静态资源/mtime 探测），其余全卷内
+
+// 预检一个空闲端口（绑后即放）：动态端口世界，避免与开发态 8888 常驻服务撞口
+function reservePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.on('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
 
 async function ensureServer() {
   if (booted) return;
+  // 端口先于一切：server.mjs 在模块加载期读 ATB_PORT 绑真实 socket——须在 import atb.mjs
+  // 之前落 env；引导后从 lite-server 取实际绑定端口推 ORIGIN（显式口即预检值，动态口为真实值）
+  process.env.ATB_PORT = String(await reservePort());
   // 不设 ATB_DIR：dataDirFrom 对它无条件短路（core.mjs），会令所有项目恒解析到同一板根、
   // initialized 恒真——留空才能按「项目根向上找 agent-team-board/data」的真实口径逐项目解析
   liteHttp.mock();
@@ -139,7 +162,9 @@ async function ensureServer() {
   });
   const atb = await import('../../atb.mjs');
   await atb.serveCmd([]);
-  await liteBrowser.open({ port: PORT, locale: 'zh-CN', permissions: ['clipboard-read', 'clipboard-write'] });
+  PORT = liteServer.port(); // 实际绑定端口（serveCmd 已引导，server.mjs 经 socket 前端真实监听）
+  ORIGIN = `http://127.0.0.1:${PORT}`;
+  await liteBrowser.open({ locale: 'zh-CN', permissions: ['clipboard-read', 'clipboard-write'] }); // 纯浏览器承载：不再感知服务端口，页面导航由骨架 goto ORIGIN
   booted = true;
 }
 
@@ -257,7 +282,7 @@ export async function openBoard(t, provided = {}) {
   liteCommandGit.reset(); // Git 调用账本逐例清零（保留回包脚本）：用例的绝对计数断言不受前例污染
   resetVolume(options.uninitializedBoard);
   options.seed(seedApi());
-  if (options.setup) await options.setup({ fs: envFs(), http: { ...envHttpFace(), requests: liteBrowser.liveRequests() }, git: envGit() }); // 旧契约：setup 先于故障注入
+  if (options.setup) await options.setup({ fs: envFs(), http: { ...envHttpFace(), requests: liteServer.liveRequests() }, git: envGit() }); // 旧契约：setup 先于故障注入（观测活账本由 lite-server 供数）
   const page = liteBrowser.page();
   // 共享页上例结束已在源上，原地清存储省一次完整 SPA 装载（~60ms/例）；首个用例页面
   // 初始在 about:blank（或中途被用例导航离开源）时 page.url() 不以 ORIGIN 开头，仍走 goto
@@ -279,7 +304,7 @@ export async function openBoard(t, provided = {}) {
   if (options.uninitializedBoard) {
     await page.locator('#initCard').waitFor({ timeout: 10_000 }); // 未初始化：等初始化卡（看板隐藏）
   }
-  liteBrowser.resetRequests(); // 用例观测从页面就绪后起算
+  liteServer.resetRequests(); // 用例观测从页面就绪后起算
   const fixture = {
     page,
     context: liteBrowser.context(), // 弹层用例（waitForEvent('page') 等）沿用共享上下文
@@ -287,11 +312,11 @@ export async function openBoard(t, provided = {}) {
       fs: envFs(),
       http: {
         ...envHttpFace(),
-        requests: liteBrowser.liveRequests(), // 活账本数组（旧 environment.http.requests 契约：直接 filter/find、随请求增长）
+        requests: liteServer.liveRequests(), // 活账本数组（旧 environment.http.requests 契约：直接 filter/find、随请求增长）——socket 前端账本
       },
       git: envGit(),
     },
-    requests: (method, target) => liteBrowser.requests().filter((r) =>
+    requests: (method, target) => liteServer.requests().filter((r) =>
       r.method === method && (typeof target === 'string' ? r.path === target : target.test(r.path))),
     dispose: () => {}, // 共享引擎：隔离由下一用例的卷复位承接；钩子保留兼容原用例写法
   };

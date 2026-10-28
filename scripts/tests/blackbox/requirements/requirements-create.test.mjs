@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { BOARD_ROOT  } from '../lite-board.mjs';
-import { row, lane, SEL, drawerTab } from './req-util.mjs';
+import { row, lane, SEL, drawerTab } from './req-selectors.mjs';
 import { openReqBoard, readItems, itemDirectory, PROJECT_ROOT } from '../lite-board.mjs';
 import { boardData, item } from '../lite-board.mjs';
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="red"/></svg>';

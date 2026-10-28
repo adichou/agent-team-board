@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { lane, row, SEL, searchDocHit } from './req-util.mjs';
+import { lane, row, SEL, searchDocHit } from './req-selectors.mjs';
 
 import { BOARD_ROOT, openReqBoard, readState, readItems } from '../lite-board.mjs';
 import { boardData, item } from '../lite-board.mjs';

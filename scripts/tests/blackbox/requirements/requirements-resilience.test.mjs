@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { PROJECT_ROOT, BOARD_ROOT, SCRATCH_ROOT, REGISTRY_FILE, openReqBoard, readItems } from '../lite-board.mjs';
 import path from 'node:path';
-import { row, openItem, SEL, drawerTab, rowOf, rowAcceptOf } from './req-util.mjs';
+import { row, openItem, SEL, drawerTab, rowOf, rowAcceptOf } from './req-selectors.mjs';
 
 import { boardData, item } from '../lite-board.mjs';
 

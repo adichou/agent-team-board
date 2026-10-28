@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { clipboard, BOARD_ROOT, PROJECT_ROOT, openReqBoard } from '../lite-board.mjs';
-import { row, lane, SEL } from './req-util.mjs';
+import { row, lane, SEL } from './req-selectors.mjs';
 
 import { boardData, item } from '../lite-board.mjs';
 

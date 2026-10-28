@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openItem, SEL, drawerTab } from './req-util.mjs';
+import { openItem, SEL, drawerTab } from './req-selectors.mjs';
 import { openReqBoard } from '../lite-board.mjs';
 import { boardData, item } from '../lite-board.mjs';
 

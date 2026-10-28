@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { BOARD_ROOT, openReqBoard, readItems, readState, itemDirectory } from '../lite-board.mjs';
 import { localDateStamp } from '../../../lib/core.mjs'; // lite 口径为真实时钟：确定性单号的日期段按当日动态计算
-import { SEL, row, lane, openItem, drawerAct } from './req-util.mjs';
+import { SEL, row, lane, openItem, drawerAct } from './req-selectors.mjs';
 
 
 /**
