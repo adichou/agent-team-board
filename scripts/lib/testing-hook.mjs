@@ -3,9 +3,11 @@ import fs from './lite-fs.mjs';
 import path from 'node:path';
 import { frozenWriteReason } from './testing-freeze.mjs';
 import { isFrozenCommandAuthorized } from './testing-command.mjs';
+// 进程环境面门面：cwd 缺省值默认透传真实 process.cwd()（生产行为不变），lite 世界走虚拟根
+import { processEnv } from './lite-command-macos.mjs';
 
 export function hookTestingWriteReason(hook, mode) {
-  let root = path.resolve(hook.cwd || process.cwd());
+  let root = path.resolve(hook.cwd || processEnv.cwd());
   while (!fs.existsSync(path.join(root, 'agent-team-board'))) {
     const parent = path.dirname(root);
     if (parent === root) return null;
@@ -26,7 +28,7 @@ export function hookTestingWriteReason(hook, mode) {
     targets.push(...[...patch.matchAll(/^\*\*\* Move to: (.+)$/gm)].map(match => match[1]));
   } else if (mode === 'bash') {
     const command = input.command || input.cmd || '';
-    if (records.every(record => isFrozenCommandAuthorized(root, record, command, hook.cwd || process.cwd()))) return null;
+    if (records.every(record => isFrozenCommandAuthorized(root, record, command, hook.cwd || processEnv.cwd()))) return null;
     // Git 的输出重定向/外部差异程序和 rg 的预处理器会产生副作用，不能按命令名放行。
     const text = command.trim();
     const safeSyntax = !/[;&|<>`\n\r$\\]/.test(text);

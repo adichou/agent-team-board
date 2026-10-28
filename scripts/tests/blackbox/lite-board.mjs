@@ -12,7 +12,7 @@ import liteServer from '../../lib/lite-server.mjs';
 import liteSpawn from '../../lib/lite-spawn.mjs';
 import liteCommandGit from '../../lib/lite-command-git.mjs';
 import '../../lib/lite-command-node.mjs'; // 导入即注册：node 入口进程内执行（serveCmd 守护依赖）
-import '../../lib/lite-command-macos.mjs'; // 导入即注册：open/npm 探测等
+import { processEnv } from '../../lib/lite-command-macos.mjs'; // 导入即注册（open/npm 探测等）+ 进程环境面
 
 import liteFs from '../../lib/lite-fs.mjs';
 
@@ -54,6 +54,10 @@ async function ensureServer() {
   liteSpawn.mock(); // spawn/spawnSync 统一门面：命令分派给 lite-command 命令集
   liteFs.mock({ exclude: excludeRoots() });
   liteFs.mkdirSync('/tmp', { recursive: true }); // 卷内预置：serveCmd 守护日志 openSync('/tmp/...','a') 需父目录存在
+  // 进程环境面假世界：虚拟 cwd=/mock/project + 假根看板骨架（boot 期 atb/server 的 dataDirFrom
+  // 向上查找据此命中假根——先于首个 resetVolume，未初始化卷不能预建骨架，骨架由 mockProcess
+  // 保证）；不设则 serveCmd 引导横幅与开机空表回播以真实仓库根为默认项目
+  processEnv.mockProcess(PROJECT_ROOT);
   // 内存 Git 语义：按子命令脚本化回包，让创建留痕提交路径走通（isGitRepo/定位仓库根/
   // 差异检测/提交/取号），其余命令按失败——真实 git 零执行。gitRaw 对只读子命令会加
   // --no-optional-locks 前缀，按首个非该前缀参数判子命令，否则全部漏判成失败。
