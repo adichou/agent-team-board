@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { validateCommitSubject } from '../../lib/commit-store.mjs';
 import { PUBLISH_DOC_KEYS, customDocsOf } from '../../lib/publish-flow.mjs';
 // 进程环境面门面：cwd 缺省值默认透传真实 process.cwd()（生产行为不变），lite 世界走虚拟根
-import { liteProcess } from '../../lib/lite-command-os.mjs';
+import { liteProcess } from '../../lib/lite-process.mjs';
 
 const ALLOW = Object.freeze({ decision: 'allow' });
 

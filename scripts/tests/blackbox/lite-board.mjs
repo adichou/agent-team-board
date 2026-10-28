@@ -16,7 +16,8 @@ import liteServer from '../../lib/lite-server.mjs';
 import liteSpawn from '../../lib/lite-spawn.mjs';
 import liteCommandGit from '../../lib/lite-command-git.mjs';
 import '../../lib/lite-command-node.mjs'; // 导入即注册：node 入口进程内执行（serveCmd 守护依赖）
-import { liteProcess } from '../../lib/lite-command-os.mjs'; // 导入即注册（open/npm 探测等）+ 进程环境面
+import { liteProcess } from '../../lib/lite-process.mjs';
+import '../../lib/lite-command-os.mjs'; // 导入即注册（open/npm 探测等命令）
 
 import liteFs from '../../lib/lite-fs.mjs';
 

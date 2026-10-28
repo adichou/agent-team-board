@@ -10,7 +10,7 @@ import liteSpawn from './lib/lite-spawn.mjs';
 // 进程环境面门面：cwd/argv/exit 默认透传真实 process（生产行为不变）；lite 世界 liteProcess.mock
 // 后走假世界——进程内执行（黑盒/e2e 动态 import 本入口）时 CLI 世界种子与 serve 守护不再
 // 落在真实仓库根，冷启动失败也不会 process.exit 杀死宿主测试进程。
-import { liteProcess } from './lib/lite-command-os.mjs';
+import { liteProcess } from './lib/lite-process.mjs';
 import fs from './lib/lite-fs.mjs';
 import os from 'node:os';
 import path from 'node:path';
