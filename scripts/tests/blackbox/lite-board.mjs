@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import { after } from 'node:test';
 import liteHttp from '../../lib/lite-http.mjs';
 import liteServer from '../../lib/lite-server.mjs';
-import liteSpawn from '../../lib/lite-spawn.mjs';
+import liteChildProcess from '../../lib/lite-childprocess.mjs';
 import liteCommandGit from '../../lib/lite-command-git.mjs';
 import '../../lib/lite-command-node.mjs'; // 导入即注册：node 入口进程内执行（serveCmd 守护依赖）
 import { liteProcess } from '../../lib/lite-process.mjs';
@@ -75,7 +75,7 @@ async function ensureServer() {
   // initialized 恒真——留空才能按「项目根向上找 agent-team-board/data」的真实口径逐项目解析
   liteHttp.mock();
   liteServer.mock(); // 服务端面独立门面：createServer 登记与响应阶段故障归它
-  liteSpawn.mock(); // spawn/spawnSync 统一门面：命令分派给 lite-command 命令集
+  liteChildProcess.mock(); // spawn/spawnSync 统一门面：命令分派给 lite-command 命令集
   liteFs.mock({ exclude: excludeRoots() });
   liteFs.mkdirSync('/tmp', { recursive: true }); // 卷内预置：serveCmd 守护日志 openSync('/tmp/...','a') 需父目录存在
   // 进程环境面假世界：虚拟 cwd=/mock/project + 假根看板骨架（boot 期 atb/server 的 dataDirFrom
@@ -257,7 +257,7 @@ function envHttpFace() {
 function envGit() {
   return {
     // 直接执行面（原 environment.git.run 口径）：入账 + 按脚本回包，结果对象原样返回
-    run: (argv) => liteSpawn.spawnSync('git', [...argv], { cwd: PROJECT_ROOT, encoding: 'utf8' }),
+    run: (argv) => liteChildProcess.spawnSync('git', [...argv], { cwd: PROJECT_ROOT, encoding: 'utf8' }),
     // 提交观测：按 argv 还原 subject/paths/hash（对齐原 environment.git.log 的用例口径；
     // hash 与服务端回包同源——序号即该提交在提交序列中的序）
     log: () => liteCommandGit.runs()

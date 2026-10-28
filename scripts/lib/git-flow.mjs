@@ -20,7 +20,7 @@
 import crypto from 'node:crypto';
 import fs from './lite-fs.mjs';
 import path from 'node:path';
-import liteSpawn from './lite-spawn.mjs';
+import liteChildProcess from './lite-childprocess.mjs';
 import {
   AtbError,
   DATA_REL_DIR,
@@ -71,7 +71,7 @@ function gitRaw(root, args) {
   const argv = GIT_READONLY_SUBCOMMANDS.has(String(args[0] || ''))
     ? ['--no-optional-locks', ...args]
     : args;
-  return liteSpawn.spawnSync('git', argv, { cwd: root, encoding: 'utf8', timeout: GIT_TIMEOUT_MS });
+  return liteChildProcess.spawnSync('git', argv, { cwd: root, encoding: 'utf8', timeout: GIT_TIMEOUT_MS });
 }
 
 function gitOk(root, args, label) {

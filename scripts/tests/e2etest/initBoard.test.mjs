@@ -15,7 +15,7 @@ import { parse } from 'node-html-parser';
 import liteBrowser from '../../lib/lite-browser.mjs';
 import liteHttp from '../../lib/lite-http.mjs';
 import liteServer from '../../lib/lite-server.mjs';
-import liteSpawn from '../../lib/lite-spawn.mjs';
+import liteChildProcess from '../../lib/lite-childprocess.mjs';
 import liteCommandGit from '../../lib/lite-command-git.mjs';
 import '../../lib/lite-command-node.mjs'; // 导入即注册：node 入口进程内执行（serveCmd 守护依赖）
 import { liteProcess } from '../../lib/lite-process.mjs';
@@ -114,7 +114,7 @@ const registryPath = path.join(registryDir, 'projects.json');
 process.env.ATB_DIR = "/Users/adichou/Documents/src/agent-team-board/agent-team-board";
 liteHttp.mock();
 liteServer.mock(); // 服务端面独立门面（createServer 登记归 lite-server）
-liteSpawn.mock();
+liteChildProcess.mock();
 liteFs.mock({ exclude: [fileURLToPath(new URL('../../', import.meta.url))] }); // 仅排除 scripts/：静态资源真实，其余全卷内
 liteFs.mkdirSync('/tmp', { recursive: true }); // 卷内预置：serveCmd 守护日志 openSync('/tmp/...','a') 需父目录存在
 liteFs.mkdirSync(path.dirname(process.env.ATB_DIR), { recursive: true }); // 卷内预置项目根：resolveProject 的目录存在性校验（scripts/ 子树仍走真实盘）
@@ -289,7 +289,7 @@ test('需求浏览：播种后五档统计', async (t) => {
 
 test('创建需求', async (t) => {
   // 人工网页入口（状态铁律）：真实 UI 流——「＋ 新建」侧拉面板填表提交（app.js submitNew
-  // → /api/new），与人工操作同一路径。git 留痕经 lite-spawn→lite-command-git 命令集：内存默认空回包→非仓库→跳过。
+  // → /api/new），与人工操作同一路径。git 留痕经 lite-childprocess→lite-command-git 命令集：内存默认空回包→非仓库→跳过。
   const page = liteBrowser.page();
   await page.goto(ORIGIN());
   await page.waitForSelector('#filterBar .filter-chip', { timeout: 6000 });

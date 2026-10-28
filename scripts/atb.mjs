@@ -6,7 +6,7 @@
 
 import { recordLegacyRecovery } from './lib/legacy-recovery.mjs';
 import { spawn, spawnSync } from 'node:child_process';
-import liteSpawn from './lib/lite-spawn.mjs';
+import liteChildProcess from './lib/lite-childprocess.mjs';
 // 进程环境面门面：cwd/argv/exit 默认透传真实 process（生产行为不变）；lite 世界 liteProcess.mock
 // 后走假世界——进程内执行（黑盒/e2e 动态 import 本入口）时 CLI 世界种子与 serve 守护不再
 // 落在真实仓库根，冷启动失败也不会 process.exit 杀死宿主测试进程。
@@ -2331,9 +2331,9 @@ async function serveCmd(rest) {
   if (!health.ok) {
     const serverPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'server.mjs');
     const logFile = opts.log || '/tmp/agent-team-board.log';
-    // 守护进程 spawn 经 lite-spawn 门面（默认真实 spawn，生产行为不变）；测试可 mock()
+    // 守护进程 spawn 经 lite-childprocess 门面（默认真实 spawn，生产行为不变）；测试可 mock()
     // 换入内存实现——不再起真实进程，spawn 参数入账供断言（与 serve 探活的 lite-http 同机制）。
-    const child = liteSpawn.spawn(process.execPath, [serverPath], {
+    const child = liteChildProcess.spawn(process.execPath, [serverPath], {
       cwd: projectRoot,
       env: { ...process.env, ATB_PORT: String(port) },
       detached: true,

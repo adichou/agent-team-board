@@ -15,7 +15,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 
-import liteSpawn from './lib/lite-spawn.mjs';
+import liteChildProcess from './lib/lite-childprocess.mjs';
 // 进程环境面门面：cwd 默认透传真实 process.cwd()（生产行为不变）；lite 世界 liteProcess.mock 后
 // 返回虚拟根——本服务经 lite-command-node 进程内执行时，默认项目的启动目录播种落在假根世界。
 import { liteProcess } from './lib/lite-process.mjs';
@@ -1862,7 +1862,7 @@ function kickReleaseRun(dataDir, root, run, opts = {}) {
 
 function gitEnvSummary(root) {
   const r = (args) => {
-    const x = liteSpawn.spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout: 15000 });
+    const x = liteChildProcess.spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout: 15000 });
     return x.status === 0 ? x.stdout.trim() : null;
   };
   const repo = r(['rev-parse', '--is-inside-work-tree']) === 'true';
@@ -1883,8 +1883,8 @@ async function handleReleaseApi(req, res, u, pathname, root, dataDir) {
     const ascConfigured = fs.existsSync(path.join(os.homedir(), '.appstoreconnect', 'config.json'));
     // REQ-20260910-030 桌面应用（Electron）环境摘要（只读，供空态指引与新建面板默认值）
     const elProj = readElectronProject(root);
-    const npmV = liteSpawn.spawnSync('npm', ['-v'], { encoding: 'utf8', timeout: 15000 });
-    const nodeV = liteSpawn.spawnSync('node', ['-v'], { encoding: 'utf8', timeout: 15000 });
+    const npmV = liteChildProcess.spawnSync('npm', ['-v'], { encoding: 'utf8', timeout: 15000 });
+    const nodeV = liteChildProcess.spawnSync('node', ['-v'], { encoding: 'utf8', timeout: 15000 });
     return sendJson(res, 200, {
       initialized: true,
       runs: releaseStore.listRuns(dataDir),
@@ -1914,7 +1914,7 @@ async function handleReleaseApi(req, res, u, pathname, root, dataDir) {
     const gitEnv = gitEnvSummary(root);
     let branches = [];
     if (gitEnv.repo) {
-      const x = liteSpawn.spawnSync('git', ['branch', '--format=%(refname:short)'], { cwd: root, encoding: 'utf8', timeout: 15000 });
+      const x = liteChildProcess.spawnSync('git', ['branch', '--format=%(refname:short)'], { cwd: root, encoding: 'utf8', timeout: 15000 });
       if (x.status === 0) branches = x.stdout.trim().split('\n').filter(Boolean);
     }
     let appleProjects = [];
@@ -2109,7 +2109,7 @@ async function handleProductReleaseApi(req, res, u, pathname, root, dataDir) {
     const env = gitEnvSummary(root);
     let branches = [];
     if (env.repo) {
-      const x = liteSpawn.spawnSync('git', ['branch', '--format=%(refname:short)'], { cwd: root, encoding: 'utf8', timeout: 15000 });
+      const x = liteChildProcess.spawnSync('git', ['branch', '--format=%(refname:short)'], { cwd: root, encoding: 'utf8', timeout: 15000 });
       if (x.status === 0) branches = x.stdout.trim().split('\n').filter(Boolean);
     }
     let homepageConfigured = false;
@@ -2129,7 +2129,7 @@ async function handleProductReleaseApi(req, res, u, pathname, root, dataDir) {
       const board = requireBoard();
       // 官网仓库根目录校验：目录存在 / 是 git 仓库 / 目标分支（默认 main）有效
       const repoRoot = String(body.homepageRepoRoot || '').trim();
-      const br = liteSpawn.spawnSync('git', ['rev-parse', '--verify', '--quiet', 'refs/heads/main'], { cwd: repoRoot, encoding: 'utf8', timeout: 15000 });
+      const br = liteChildProcess.spawnSync('git', ['rev-parse', '--verify', '--quiet', 'refs/heads/main'], { cwd: repoRoot, encoding: 'utf8', timeout: 15000 });
       if (repoRoot && br.status !== 0) {
         throw new core.AtbError(`官网仓库缺少 main 分支（目标分支默认 main）：${repoRoot}`);
       }
@@ -2546,7 +2546,7 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
         const allMerged = v.items.every((it) => it.mergedAt || itemOk.get(it.itemId) === true);
         let mainSha = null;
         if (allMerged) {
-          const sha = liteSpawn.spawnSync('git', ['rev-parse', `refs/heads/${gitFlow.resolveMainBranch(root) || 'main'}`], { cwd: root, encoding: 'utf8', timeout: 15000 });
+          const sha = liteChildProcess.spawnSync('git', ['rev-parse', `refs/heads/${gitFlow.resolveMainBranch(root) || 'main'}`], { cwd: root, encoding: 'utf8', timeout: 15000 });
           if (sha.status === 0) mainSha = sha.stdout.trim();
         }
         version = buildStore.finishMerge(board, v.id, { results: r.results, mainSha });
@@ -3279,7 +3279,7 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
       const apps = { 'trae-cn': 'TRAE CN', trae: 'TRAE' };
       const appName = apps[String(body.app || '')];
       if (!appName) throw new core.AtbError('app 必须是 trae-cn 或 trae');
-      const r = liteSpawn.spawnSync('/usr/bin/open', ['-a', appName, root], { encoding: 'utf8', timeout: 15000 });
+      const r = liteChildProcess.spawnSync('/usr/bin/open', ['-a', appName, root], { encoding: 'utf8', timeout: 15000 });
       if (r.status !== 0) {
         const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 2).join('；');
         throw new core.AtbError(`打开 ${appName} 失败（可能未安装或无法启动）：${detail}。可手动打开 ${appName} 后进入项目目录 ${root} 编辑文档（打开 IDE 不等于已完成写作）`.slice(0, 400));
@@ -3754,7 +3754,7 @@ async function handleApi(req, res, u, pathname) {
       if (spawnError) job.spawnError = String(spawnError.message || spawnError);
     };
     try {
-      const child = liteSpawn.spawn(process.execPath, argv, { cwd: root });
+      const child = liteChildProcess.spawn(process.execPath, argv, { cwd: root });
       child.stdout.on('data', (c) => collect(c, 'stdout'));
       child.stderr.on('data', (c) => collect(c, 'stderr'));
       child.on('error', (e) => finish(null, null, e)); // 拉起失败（如解释器不可用）落失败态，不悬挂
