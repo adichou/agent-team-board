@@ -16,7 +16,7 @@ import liteServer from '../../lib/lite-server.mjs';
 import liteSpawn from '../../lib/lite-spawn.mjs';
 import liteCommandGit from '../../lib/lite-command-git.mjs';
 import '../../lib/lite-command-node.mjs'; // 导入即注册：node 入口进程内执行（serveCmd 守护依赖）
-import { processEnv } from '../../lib/lite-command-macos.mjs'; // 导入即注册（open/npm 探测等）+ 进程环境面
+import { liteProcess } from '../../lib/lite-command-os.mjs'; // 导入即注册（open/npm 探测等）+ 进程环境面
 
 import liteFs from '../../lib/lite-fs.mjs';
 
@@ -78,9 +78,12 @@ async function ensureServer() {
   liteFs.mock({ exclude: excludeRoots() });
   liteFs.mkdirSync('/tmp', { recursive: true }); // 卷内预置：serveCmd 守护日志 openSync('/tmp/...','a') 需父目录存在
   // 进程环境面假世界：虚拟 cwd=/mock/project + 假根看板骨架（boot 期 atb/server 的 dataDirFrom
-  // 向上查找据此命中假根——先于首个 resetVolume，未初始化卷不能预建骨架，骨架由 mockProcess
+  // 向上查找据此命中假根——先于首个 resetVolume，未初始化卷不能预建骨架，骨架由世界装配层（见 ensureServer）
   // 保证）；不设则 serveCmd 引导横幅与开机空表回播以真实仓库根为默认项目
-  processEnv.mockProcess(PROJECT_ROOT);
+  liteProcess.mock(PROJECT_ROOT); // 虚拟 cwd = 假项目根（当前目录语义，chdir 后可变）
+  // 假根看板骨架：boot 期 dataDirFrom 向上查找 `<dir>/agent-team-board/data` 须命中——业务
+  // 口径由世界装配层自建（通用 lite 层不掺业务路径），先于首个 resetVolume（卷复位会抹掉）
+  liteFs.mkdirSync(path.join(PROJECT_ROOT, 'agent-team-board', 'data'), { recursive: true });
   // 内存 Git 语义：按子命令脚本化回包，让创建留痕提交路径走通（isGitRepo/定位仓库根/
   // 差异检测/提交/取号），其余命令按失败——真实 git 零执行。gitRaw 对只读子命令会加
   // --no-optional-locks 前缀，按首个非该前缀参数判子命令，否则全部漏判成失败。

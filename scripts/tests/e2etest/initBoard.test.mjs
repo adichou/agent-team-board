@@ -18,7 +18,7 @@ import liteServer from '../../lib/lite-server.mjs';
 import liteSpawn from '../../lib/lite-spawn.mjs';
 import liteCommandGit from '../../lib/lite-command-git.mjs';
 import '../../lib/lite-command-node.mjs'; // 导入即注册：node 入口进程内执行（serveCmd 守护依赖）
-import { processEnv } from '../../lib/lite-command-macos.mjs'; // 导入即注册 + 进程环境面
+import { liteProcess } from '../../lib/lite-command-os.mjs'; // 导入即注册 + 进程环境面
 import '../../lib/lite-command-git.mjs';
 
 import liteFs from '../../lib/lite-fs.mjs';
@@ -120,7 +120,7 @@ liteFs.mkdirSync(path.dirname(process.env.ATB_DIR), { recursive: true }); // 卷
 // 进程环境面假世界：虚拟 cwd = dirname(ATB_DIR)，与「默认项目 = dirname(ATB_DIR)」的断言链
 // 自洽——不再依赖测试进程恰从仓库根运行；ATB_DIR 已设置时 dataDirFrom 走 env 短路，虚拟 cwd
 // 只接管 defaultProjectRoot 的启动目录播种与 serveCmd 的项目根回退
-processEnv.mockProcess(path.dirname(process.env.ATB_DIR));
+liteProcess.mock(path.dirname(process.env.ATB_DIR));
 
 // 动态端口：net 预检空闲口先落 ATB_PORT——server.mjs 在模块加载期读端口（须先于 import atb），
 // lite-server socket 前端据此真实绑定；引导后取实际绑定值（与黑盒骨架同口径）
@@ -154,7 +154,7 @@ test('启动看板服务', async () => {
 test('获取项目列表', async () => {
   // 同文件顺序执行：复用上一用例拉起的内存服务（mock 与内存 server 均为模块级状态）。
   // 项目清单随 /api/health 下发（projects 无独立 GET 端点，前端同口径从 health 取）。
-  // 内存卷内无注册表 → defaultProjectRoot 首启播种 realpath(cwd)；进程环境面已 mockProcess 到
+  // 内存卷内无注册表 → defaultProjectRoot 首启播种 realpath(cwd)；进程环境面已 liteProcess.mock 到
   // dirname(ATB_DIR)，虚拟 cwd 即默认项目根——与下方断言自洽，不依赖测试进程的真实运行目录。
   const health = await fetchJson(PORT, '/api/health');
   const projectRoot = path.dirname(process.env.ATB_DIR);

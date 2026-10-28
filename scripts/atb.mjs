@@ -7,10 +7,10 @@
 import { recordLegacyRecovery } from './lib/legacy-recovery.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import liteSpawn from './lib/lite-spawn.mjs';
-// 进程环境面门面：cwd/argv/exit 默认透传真实 process（生产行为不变）；lite 世界 mockProcess
+// 进程环境面门面：cwd/argv/exit 默认透传真实 process（生产行为不变）；lite 世界 liteProcess.mock
 // 后走假世界——进程内执行（黑盒/e2e 动态 import 本入口）时 CLI 世界种子与 serve 守护不再
 // 落在真实仓库根，冷启动失败也不会 process.exit 杀死宿主测试进程。
-import { processEnv } from './lib/lite-command-macos.mjs';
+import { liteProcess } from './lib/lite-command-os.mjs';
 import fs from './lib/lite-fs.mjs';
 import os from 'node:os';
 import path from 'node:path';
@@ -43,9 +43,9 @@ import * as docsCheck from './lib/docs-check-store.mjs';
 import * as buildStore from './lib/build-store.mjs';
 import * as publishFlow from './lib/publish-flow.mjs';
 
-const args = processEnv.argv.slice(2);
+const args = liteProcess.argv.slice(2);
 
-let cwd = processEnv.cwd();
+let cwd = liteProcess.cwd();
 {
   const i = args.indexOf('--dir');
   if (i !== -1 && args[i + 1]) {
@@ -62,7 +62,7 @@ const jsonOut = args.includes('--json');
 
 function die(msg) {
   console.error(`✗ ${msg}`);
-  processEnv.exit(1);
+  liteProcess.exit(1);
 }
 
 const USAGE = `atb —— 智能体团队看板 CLI
@@ -691,7 +691,7 @@ async function growthCmd(rest) {
       if (e.fields) {
         console.error(`✗ ${e.message}`);
         for (const [k, v] of Object.entries(e.fields)) console.error(`  · ${k}：${v}`);
-        processEnv.exit(1);
+        liteProcess.exit(1);
       }
       die(e.message);
     }
@@ -2323,7 +2323,7 @@ async function serveCmd(rest) {
       if (!replaced) {
         console.error(`✗ 无法自动重启过旧服务（未能停止旧进程${oldPid ? ` pid ${oldPid}` : '：未定位到进程，且 lsof 不可用'}）。`);
         console.error(`  请手动执行：kill ${oldPid || `$(lsof -ti tcp:${port})`} && atb serve --port ${port}`);
-        processEnv.exit(1);
+        liteProcess.exit(1);
       }
       health = await probeHealth(port); // 旧进程已停：走下方冷启动分支
     }
@@ -2347,7 +2347,7 @@ async function serveCmd(rest) {
     }
     if (!up) {
       console.error(`✗ 服务启动失败，日志：${logFile}`);
-      processEnv.exit(1);
+      liteProcess.exit(1);
     }
     console.log(`✓ 看板服务已后台启动：http://127.0.0.1:${port}`);
     console.log(`  项目：${projectRoot}`);
@@ -2370,9 +2370,9 @@ async function serveCmd(rest) {
 }
 
 // CLI 自动执行守卫：作为主模块运行时才进 main；被 import（如 e2e 直调 serveCmd）不自动执行
-//（argv 经 processEnv 门面：lite 世界由 lite-command-node 安装子进程口径 argv，守卫随之成立）
+//（argv 经 liteProcess 门面：lite 世界由 lite-command-node 安装子进程口径 argv，守卫随之成立）
 export { serveCmd };
-if (processEnv.argv[1] && fileURLToPath(import.meta.url) === path.resolve(processEnv.argv[1])) {
+if (liteProcess.argv[1] && fileURLToPath(import.meta.url) === path.resolve(liteProcess.argv[1])) {
 try {
   await main();
 } catch (e) {
