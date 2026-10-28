@@ -255,7 +255,9 @@ export async function openBoard(t, provided = {}) {
   options.seed(seedApi());
   if (options.setup) await options.setup({ fs: envFs(), http: { ...envHttpFace(), requests: liteBrowser.liveRequests() }, git: envGit() }); // 旧契约：setup 先于故障注入
   const page = liteBrowser.page();
-  await page.goto(ORIGIN);
+  // 共享页上例结束已在源上，原地清存储省一次完整 SPA 装载（~60ms/例）；首个用例页面
+  // 初始在 about:blank（或中途被用例导航离开源）时 page.url() 不以 ORIGIN 开头，仍走 goto
+  if (!page.url().startsWith(ORIGIN)) await page.goto(ORIGIN);
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }); // 视图等 SPA 状态可能落任一存储，双清才回到默认视图
   await page.goto('about:blank'); // 停掉首段装载页的轮询定时器：其 2s 轮询会在故障注入后、真实装载前消耗 once 故障
   // 视口逐例复位再按需收窄：共享页的视口是跨用例残留态，不复位会毒化后续用例（窄屏布局改变点击目标）
