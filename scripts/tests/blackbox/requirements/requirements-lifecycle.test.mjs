@@ -15,7 +15,7 @@ import { SEL, row, lane, openItem, drawerAct } from './req-util.mjs';
  */
 test('SC-REQ-LIFE-01 创建需求完整持久化与留痕', { timeout: 30_000 }, async t => {
   const startedAt = Date.now(); // lite 口径为真实时钟（无冻结时钟面）：创建时刻以窗口断言
-  const f = await openReqBoard(t, { backend: 'process' });
+  const f = await openReqBoard(t);
   for (const dir of ['runtime/status', 'data/requirements', 'data/bugs']) assert.deepEqual(f.environment.fs.listDir(`${BOARD_ROOT}/${dir}`), [], '空看板三个数据目录均为空');
   assert.deepEqual(f.environment.git.log(), [], '空看板无留痕提交');
   await f.page.locator(SEL.newButton).click();
