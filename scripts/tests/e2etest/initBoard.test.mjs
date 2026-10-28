@@ -16,11 +16,11 @@ import liteBrowser from '../../lib/lite-browser.mjs';
 import liteHttp from '../../lib/lite-http.mjs';
 import liteServer from '../../lib/lite-server.mjs';
 import liteChildProcess from '../../lib/lite-child_process.mjs';
-import liteCommandGit from '../../lib/lite-command-git.mjs';
-import '../../lib/lite-command-node.mjs'; // 导入即注册：node 入口进程内执行（serveCmd 守护依赖）
+import liteCmdGit from '../../lib/lite-cmd-git.mjs';
+import '../../lib/lite-cmd-node.mjs'; // 导入即注册：node 入口进程内执行（serveCmd 守护依赖）
 import { liteProcess } from '../../lib/lite-process.mjs';
-import '../../lib/lite-command-os.mjs'; // 导入即注册（open 等命令）
-import '../../lib/lite-command-git.mjs';
+import '../../lib/lite-cmd-os.mjs'; // 导入即注册（open 等命令）
+import '../../lib/lite-cmd-git.mjs';
 
 import liteFs from '../../lib/lite-fs.mjs';
 
@@ -289,7 +289,7 @@ test('需求浏览：播种后五档统计', async (t) => {
 
 test('创建需求', async (t) => {
   // 人工网页入口（状态铁律）：真实 UI 流——「＋ 新建」侧拉面板填表提交（app.js submitNew
-  // → /api/new），与人工操作同一路径。git 留痕经 lite-child_process→lite-command-git 命令集：内存默认空回包→非仓库→跳过。
+  // → /api/new），与人工操作同一路径。git 留痕经 lite-child_process→lite-cmd-git 命令集：内存默认空回包→非仓库→跳过。
   const page = liteBrowser.page();
   await page.goto(ORIGIN());
   await page.waitForSelector('#filterBar .filter-chip', { timeout: 6000 });
@@ -311,7 +311,7 @@ test('创建需求', async (t) => {
   assert.equal(detail.json.type, 'requirement', '类型应为需求');
   assert.equal(detail.json.title, 'e2e 创建需求', '标题应回显');
   assert.equal(detail.json.status, 'submitted', '初始状态应为待人工接受');
-  assert.ok(liteCommandGit.runs().length >= 1, '创建留痕应经 lite-command-git 命令集探询 git（真实 git 零执行）');
+  assert.ok(liteCmdGit.runs().length >= 1, '创建留痕应经 lite-cmd-git 命令集探询 git（真实 git 零执行）');
   // 落盘一致：条目目录与状态文件都落在内存卷
   const dir = path.join(process.env.ATB_DIR, 'data', 'requirements', itemId);
   let dirExists = false;

@@ -2370,7 +2370,7 @@ async function serveCmd(rest) {
 }
 
 // CLI 自动执行守卫：作为主模块运行时才进 main；被 import（如 e2e 直调 serveCmd）不自动执行
-//（argv 经 liteProcess 门面：lite 世界由 lite-command-node 安装子进程口径 argv，守卫随之成立）
+//（argv 经 liteProcess 门面：lite 世界由 lite-cmd-node 安装子进程口径 argv，守卫随之成立）
 export { serveCmd };
 if (liteProcess.argv[1] && fileURLToPath(import.meta.url) === path.resolve(liteProcess.argv[1])) {
 try {

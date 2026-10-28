@@ -17,7 +17,7 @@ import { spawn, spawnSync } from 'node:child_process';
 
 import liteChildProcess from './lib/lite-child_process.mjs';
 // 进程环境面门面：cwd 默认透传真实 process.cwd()（生产行为不变）；lite 世界 liteProcess.mock 后
-// 返回虚拟根——本服务经 lite-command-node 进程内执行时，默认项目的启动目录播种落在假根世界。
+// 返回虚拟根——本服务经 lite-cmd-node 进程内执行时，默认项目的启动目录播种落在假根世界。
 import { liteProcess } from './lib/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
 import * as core from './lib/core.mjs';

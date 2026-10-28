@@ -1,5 +1,5 @@
 // REQ-20260913-001 构建模块 Git 执行层（build-git）—— server.mjs 使用，git 一律经 lite-child_process 门面
-//（默认原样本机 spawnSync，测试可 mock 后由 lite-command-git 命令集接管）。
+//（默认原样本机 spawnSync，测试可 mock 后由 lite-cmd-git 命令集接管）。
 // 只提供 design.md 落定的六类操作：分支列表（只读）、分支提交记录（只读）、同步远端
 //（受限写：BUG-20260914-011 起 = fetch --all --prune 后推送除主分支外的本地开发分支，
 // 使本地与远端记录一致；主分支归发布模块，不在此推送）、推送分支 push（受限写，首推建立

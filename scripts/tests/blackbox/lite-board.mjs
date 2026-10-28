@@ -14,10 +14,10 @@ import { after } from 'node:test';
 import liteHttp from '../../lib/lite-http.mjs';
 import liteServer from '../../lib/lite-server.mjs';
 import liteChildProcess from '../../lib/lite-child_process.mjs';
-import liteCommandGit from '../../lib/lite-command-git.mjs';
-import '../../lib/lite-command-node.mjs'; // 导入即注册：node 入口进程内执行（serveCmd 守护依赖）
+import liteCmdGit from '../../lib/lite-cmd-git.mjs';
+import '../../lib/lite-cmd-node.mjs'; // 导入即注册：node 入口进程内执行（serveCmd 守护依赖）
 import { liteProcess } from '../../lib/lite-process.mjs';
-import '../../lib/lite-command-os.mjs'; // 导入即注册（open/npm 探测等命令）
+import '../../lib/lite-cmd-os.mjs'; // 导入即注册（open/npm 探测等命令）
 
 import liteFs from '../../lib/lite-fs.mjs';
 
@@ -75,7 +75,7 @@ async function ensureServer() {
   // initialized 恒真——留空才能按「项目根向上找 agent-team-board/data」的真实口径逐项目解析
   liteHttp.mock();
   liteServer.mock(); // 服务端面独立门面：createServer 登记与响应阶段故障归它
-  liteChildProcess.mock(); // spawn/spawnSync 统一门面：命令分派给 lite-command 命令集
+  liteChildProcess.mock(); // spawn/spawnSync 统一门面：命令分派给 lite-cmd 命令集
   liteFs.mock({ exclude: excludeRoots() });
   liteFs.mkdirSync('/tmp', { recursive: true }); // 卷内预置：serveCmd 守护日志 openSync('/tmp/...','a') 需父目录存在
   // 进程环境面假世界：虚拟 cwd=/mock/project + 假根看板骨架（boot 期 atb/server 的 dataDirFrom
@@ -89,11 +89,11 @@ async function ensureServer() {
   // 差异检测/提交/取号），其余命令按失败——真实 git 零执行。gitRaw 对只读子命令会加
   // --no-optional-locks 前缀，按首个非该前缀参数判子命令，否则全部漏判成失败。
   const HASH = `${GIT_HASH}\n`;
-  liteCommandGit.onRun((call) => {
+  liteCmdGit.onRun((call) => {
     const argv = call.argv[0] === '--no-optional-locks' ? call.argv.slice(1) : call.argv;
     const [cmd] = argv;
     // 已入账提交（跨用例账本已逐例清零）：{ subject, hash } 序列——log/count/HEAD 合成的数据源
-    const commitEntries = () => liteCommandGit.runs()
+    const commitEntries = () => liteCmdGit.runs()
       .map((r) => gitCommand(r.argv))
       .filter((a) => a[0] === 'commit')
       .map((a, i) => {
@@ -102,7 +102,7 @@ async function ensureServer() {
       });
     // 分支账本：默认 main+dev（真实仓库既有分支），叠加用例经 git.run 登记的 branch/switch；
     // 当前分支取最后一次 switch，缺省 dev（与多数用例的既有断言口径一致）
-    const branchOps = () => liteCommandGit.runs()
+    const branchOps = () => liteCmdGit.runs()
       .map((r) => gitCommand(r.argv))
       .filter((a) => a[0] === 'branch' || a[0] === 'switch')
       .map((a) => ({ op: a[0], ref: a[a.length - 1] }));
@@ -260,7 +260,7 @@ function envGit() {
     run: (argv) => liteChildProcess.spawnSync('git', [...argv], { cwd: PROJECT_ROOT, encoding: 'utf8' }),
     // 提交观测：按 argv 还原 subject/paths/hash（对齐原 environment.git.log 的用例口径；
     // hash 与服务端回包同源——序号即该提交在提交序列中的序）
-    log: () => liteCommandGit.runs()
+    log: () => liteCmdGit.runs()
       .map((r) => gitCommand(r.argv))
       .filter((a) => a[0] === 'commit')
       .map((argv, i) => {
@@ -269,7 +269,7 @@ function envGit() {
         return { subject, paths: at === -1 ? [] : argv.slice(at + 1), hash: commitHashOf(subject, i) };
       }),
     // 纳入判定：以已发生的 add/commit 调用 pathspec 覆盖为准（原 VM 内存 git 的等价观测）
-    isCommitted: (p) => liteCommandGit.runs().some((r) => {
+    isCommitted: (p) => liteCmdGit.runs().some((r) => {
       const argv = gitCommand(r.argv);
       if (argv[0] !== 'add' && argv[0] !== 'commit') return false;
       const at = argv.indexOf('--');
@@ -283,7 +283,7 @@ export async function openBoard(t, provided = {}) {
   const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, ...provided };
   await ensureServer();
   for (const rm of faultRemovers.splice(0)) rm(); // 上一用例注入的故障统一清除
-  liteCommandGit.reset(); // Git 调用账本逐例清零（保留回包脚本）：用例的绝对计数断言不受前例污染
+  liteCmdGit.reset(); // Git 调用账本逐例清零（保留回包脚本）：用例的绝对计数断言不受前例污染
   resetVolume(options.uninitializedBoard);
   options.seed(seedApi());
   if (options.setup) await options.setup({ fs: envFs(), http: { ...envHttpFace(), requests: liteServer.liveRequests() }, git: envGit() }); // 旧契约：setup 先于故障注入（观测活账本由 lite-server 供数）
