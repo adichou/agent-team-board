@@ -17,9 +17,7 @@ import liteHttp from '../../lib/lite-http.mjs';
 import liteServer from '../../lib/lite-server.mjs';
 import liteChildProcess from '../../lib/lite-child_process.mjs';
 import liteCmdGit from '../../lib/lite-cmd-git.mjs';
-import '../../lib/lite-cmd-node.mjs'; // 导入即注册：node 入口进程内执行（serveCmd 守护依赖）
 import { liteProcess } from '../../lib/lite-process.mjs';
-import '../../lib/lite-cmd-os.mjs'; // 导入即注册（open 等命令）
 import '../../lib/lite-cmd-git.mjs';
 
 import liteFs from '../../lib/lite-fs.mjs';

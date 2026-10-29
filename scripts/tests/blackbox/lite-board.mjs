@@ -18,7 +18,6 @@ import liteCmdGit from '../../lib/lite-cmd-git.mjs';
 import mgr from '../../lib/lite-cmd-mgr.mjs';
 import '../../lib/lite-cmd-node.mjs'; // 导入即登记：node 入口进程内执行（serveCmd 守护依赖）
 import { liteProcess } from '../../lib/lite-process.mjs';
-import '../../lib/lite-cmd-os.mjs'; // 导入即注册（open/npm 探测等命令）
 
 import liteFs from '../../lib/lite-fs.mjs';
 
