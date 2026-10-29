@@ -15,7 +15,8 @@ import liteHttp from '../../lib/lite-http.mjs';
 import liteServer from '../../lib/lite-server.mjs';
 import liteChildProcess from '../../lib/lite-child_process.mjs';
 import liteCmdGit from '../../lib/lite-cmd-git.mjs';
-import '../../lib/lite-cmd-node.mjs'; // 导入即注册：node 入口进程内执行（serveCmd 守护依赖）
+import mgr from '../../lib/lite-cmd-mgr.mjs';
+import '../../lib/lite-cmd-node.mjs'; // 导入即登记：node 入口进程内执行（serveCmd 守护依赖）
 import { liteProcess } from '../../lib/lite-process.mjs';
 import '../../lib/lite-cmd-os.mjs'; // 导入即注册（open/npm 探测等命令）
 
@@ -81,7 +82,7 @@ async function ensureServer() {
   // 进程环境面假世界：虚拟 cwd=/mock/project + 假根看板骨架（boot 期 atb/server 的 dataDirFrom
   // 向上查找据此命中假根——先于首个 resetVolume，未初始化卷不能预建骨架，骨架由世界装配层（见 ensureServer）
   // 保证）；不设则 serveCmd 引导横幅与开机空表回播以真实仓库根为默认项目
-  liteProcess.mock(PROJECT_ROOT); // 虚拟 cwd = 假项目根（当前目录语义，chdir 后可变）
+  liteProcess.mock({ cwd: PROJECT_ROOT }); // 虚拟 cwd = 假项目根（当前目录语义，chdir 后可变）
   // 假根看板骨架：boot 期 dataDirFrom 向上查找 `<dir>/agent-team-board/data` 须命中——业务
   // 口径由世界装配层自建（通用 lite 层不掺业务路径），先于首个 resetVolume（卷复位会抹掉）
   liteFs.mkdirSync(path.join(PROJECT_ROOT, 'agent-team-board', 'data'), { recursive: true });
@@ -89,7 +90,7 @@ async function ensureServer() {
   // 差异检测/提交/取号），其余命令按失败——真实 git 零执行。gitRaw 对只读子命令会加
   // --no-optional-locks 前缀，按首个非该前缀参数判子命令，否则全部漏判成失败。
   const HASH = `${GIT_HASH}\n`;
-  liteCmdGit.onRun((call) => {
+  mgr.command('git').onRun((call) => {
     const argv = call.argv[0] === '--no-optional-locks' ? call.argv.slice(1) : call.argv;
     const [cmd] = argv;
     // 已入账提交（跨用例账本已逐例清零）：{ subject, hash } 序列——log/count/HEAD 合成的数据源
@@ -172,7 +173,8 @@ async function ensureServer() {
   booted = true;
 }
 
-// 卷复位：unmock 重建内存卷（数据面全新）；内存路由服务与 handler 不动——handler 逐请求读 fs 门面，自动切到新卷
+// 卷复位：unmock 重建内存卷（数据面全新；/mock-cmd 命令系统卷是 lite-fs 持久根，跨复位存活
+// ——命令文件无须重装，spawn 派遣路径自动可用）；内存路由服务与 handler 不动——handler 逐请求读 fs 门面，自动切到新卷
 function resetVolume(uninitialized = false) {
   liteFs.unmock();
   liteFs.mock({ exclude: excludeRoots() });

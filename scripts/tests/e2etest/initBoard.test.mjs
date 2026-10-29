@@ -121,7 +121,7 @@ liteFs.mkdirSync(path.dirname(process.env.ATB_DIR), { recursive: true }); // 卷
 // 进程环境面假世界：虚拟 cwd = dirname(ATB_DIR)，与「默认项目 = dirname(ATB_DIR)」的断言链
 // 自洽——不再依赖测试进程恰从仓库根运行；ATB_DIR 已设置时 dataDirFrom 走 env 短路，虚拟 cwd
 // 只接管 defaultProjectRoot 的启动目录播种与 serveCmd 的项目根回退
-liteProcess.mock(path.dirname(process.env.ATB_DIR));
+liteProcess.mock({ cwd: path.dirname(process.env.ATB_DIR) });
 
 // 动态端口：net 预检空闲口先落 ATB_PORT——server.mjs 在模块加载期读端口（须先于 import atb），
 // lite-server socket 前端据此真实绑定；引导后取实际绑定值（与黑盒骨架同口径）
