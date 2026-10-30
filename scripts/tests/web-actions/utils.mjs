@@ -43,6 +43,8 @@ function atbEnvironmentOptions(options) {
   return {
     projectRoot: PROJECT_ROOT,
     srcRoot: atbServerFile,
+    // 生产入口以包依赖引用 lite 门面（litenvi-node/lite-*.mjs）——VM/子进程世界放行该包前缀
+    packageAllowlist: ['litenvi-node/'],
     env: { ATB_HOST: '127.0.0.1', ATB_PORT: '8888', ATB_REGISTRY: '/mock/registry.json' },
     initialData: (filesystem) => {
       if (uninitializedBoard) {

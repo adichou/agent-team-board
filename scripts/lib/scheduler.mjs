@@ -4,7 +4,7 @@
 // 空队列只做本地文件轮询，绝不调用模型；环境级错误（认证/额度/CLI 缺失/工作区不确定）暂停执行器。
 // 运行阶段是执行账本（dispatch/runs），绝不触碰条目 status.json。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import * as core from './core.mjs';

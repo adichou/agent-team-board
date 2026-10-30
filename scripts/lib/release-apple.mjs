@@ -14,7 +14,7 @@
 //   - 最终 Submit for Review 由用户在 ASC 手动操作，模块绝不调用最终提审接口；
 //     跟踪区分 待审核/审核中/被拒（保留原因）/待开发者发布/处理中/已上线，仅已上线标成功。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';

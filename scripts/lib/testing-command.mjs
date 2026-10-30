@@ -1,6 +1,6 @@
 // REQ-20261007-001：冻结系统只放行已经绑定内容的完整执行命令，不解释动态 Shell。
 import { assertFrozenBaseline } from './testing-freeze.mjs';
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 

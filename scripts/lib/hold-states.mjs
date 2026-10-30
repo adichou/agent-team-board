@@ -5,7 +5,7 @@
 // 专用通路（人工触发，不进通用 TRANSITIONS）。本模块被 core.mjs 引用（claim / 确认完成防呆钩子），
 // 故不得反向 import core（避免循环依赖）——与 refine-states.mjs 同构的最小自包含实现。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 
 // 记录状态：holding=活动（待人工决策）→ resumed（已复工）/ cancelled（已作废）/ closed-done（答完或 force 后随确认完成闭环）

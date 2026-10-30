@@ -8,9 +8,9 @@
 // REQ-20260916-005：主分支统一解析（优先 main，本地仅 master 时回退 master）——同步跳过
 // 名单与合并目标均按解析结果取用。
 
-import liteChildProcess from './lite-child_process.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import crypto from 'node:crypto';
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { AtbError } from './core.mjs';

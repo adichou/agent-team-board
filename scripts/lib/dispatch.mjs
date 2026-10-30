@@ -3,7 +3,7 @@
 // 旧 .command + open 拉终端与 codex:// 深链降级链路移除；本文件仅保留 zcode 深链与单号校验。
 // REQ-20260910-002：任务模块「提示词」页签补两端工作区入口——新增 codex 深链构造与深链宿主探测。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 
 // 单号形态：REQ-/BUG-YYYYMMDD-NNN（一键派发端点参数校验白名单）
 export const ITEM_ID_RE = /^(?:REQ|BUG)-\d{8}-\d{3}$/;

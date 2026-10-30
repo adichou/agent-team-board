@@ -8,17 +8,17 @@ import { buildPublishApi } from './lib/build-publish-api.mjs';
 
 // http 经 lite-http 门面（默认原样转发 node:http，生产行为不变）；测试 mock() 时服务落
 // 内存路由——spawn 内存执行本入口后，loopback 探活/请求直接拿到真实路由代码的回包。
-import liteServer from './lib/lite-server.mjs';
-import fs from './lib/lite-fs.mjs';
+import liteServer from 'litenvi-node/lite-server.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 
-import liteChildProcess from './lib/lite-child_process.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 // 进程环境面门面：cwd 默认透传真实 process.cwd()（生产行为不变）；lite 世界 liteProcess.mock 后
 // 返回虚拟根——本服务经 lite-cmd-node 进程内执行时，默认项目的启动目录播种落在假根世界。
-import { liteProcess } from './lib/lite-process.mjs';
+import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
 import * as core from './lib/core.mjs';
 import * as batch from './lib/batch.mjs';

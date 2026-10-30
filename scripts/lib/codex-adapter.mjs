@@ -6,7 +6,7 @@
 //   - 取消（先中断 → 宽限 → 组强杀）、超时、退出后同组残留工具回收
 // CLI 参数由静态预检按本机实际命令核验；resume 工作目录由 spawn.cwd 指定。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { validateModelId, validateReasoningEffort, classifyModelFailure } from './codex-model-config.mjs';

@@ -11,7 +11,7 @@
 // 锁生命周期：start 占用 → done/fail 释放；无超时自动接管（与 impl/refine 锁同口径），
 // 中断悬挂由任务面板暴露 owner 人工核对后 fail 收尾再重启。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { AtbError, acquireLock, writeJsonAtomic } from './core.mjs';

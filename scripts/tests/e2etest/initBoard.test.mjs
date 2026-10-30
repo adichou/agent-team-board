@@ -12,15 +12,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, after } from 'node:test';
 import { parse } from 'node-html-parser';
-import liteBrowser from '../../lib/lite-browser.mjs';
-import liteHttp from '../../lib/lite-http.mjs';
-import liteServer from '../../lib/lite-server.mjs';
-import liteChildProcess from '../../lib/lite-child_process.mjs';
-import liteCmdGit from '../../lib/lite-cmd-git.mjs';
-import { liteProcess } from '../../lib/lite-process.mjs';
-import '../../lib/lite-cmd-git.mjs';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
+import liteHttp from 'litenvi-node/lite-http.mjs';
+import liteServer from 'litenvi-node/lite-server.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+import 'litenvi-node/lite-cmd-git.mjs'; // git 命令集显式导入加载
+import { liteProcess } from 'litenvi-node/lite-process.mjs';
+import 'litenvi-node/lite-cmd-git.mjs';
 
-import liteFs from '../../lib/lite-fs.mjs';
+import liteFs from 'litenvi-node/lite-fs.mjs';
 
 import { laneCounts } from '../../web/actions/board.mjs';
 
@@ -309,7 +309,7 @@ test('创建需求', async (t) => {
   assert.equal(detail.json.type, 'requirement', '类型应为需求');
   assert.equal(detail.json.title, 'e2e 创建需求', '标题应回显');
   assert.equal(detail.json.status, 'submitted', '初始状态应为待人工接受');
-  assert.ok(liteCmdGit.runs().length >= 1, '创建留痕应经 lite-cmd-git 命令集探询 git（真实 git 零执行）');
+  assert.ok(liteChildProcess.calls().some((r) => r.command === 'git'), '创建留痕应经 git 命令集探询（真实 git 零执行）');
   // 落盘一致：条目目录与状态文件都落在内存卷
   const dir = path.join(process.env.ATB_DIR, 'data', 'requirements', itemId);
   let dirExists = false;

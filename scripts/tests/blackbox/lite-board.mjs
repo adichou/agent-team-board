@@ -11,17 +11,17 @@ import net from 'node:net';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { after } from 'node:test';
-import liteHttp from '../../lib/lite-http.mjs';
-import liteServer from '../../lib/lite-server.mjs';
-import liteChildProcess from '../../lib/lite-child_process.mjs';
-import liteCmdGit from '../../lib/lite-cmd-git.mjs';
-import mgr from '../../lib/lite-cmd-mgr.mjs';
-import '../../lib/lite-cmd-node.mjs'; // 导入即登记：node 入口进程内执行（serveCmd 守护依赖）
-import { liteProcess } from '../../lib/lite-process.mjs';
+import liteHttp from 'litenvi-node/lite-http.mjs';
+import liteServer from 'litenvi-node/lite-server.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+import 'litenvi-node/lite-cmd-git.mjs'; // git 命令集显式导入加载（mgr 登记-mini-git）
+import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 
-import liteFs from '../../lib/lite-fs.mjs';
+import { liteProcess } from 'litenvi-node/lite-process.mjs';
 
-import liteBrowser from '../../lib/lite-browser.mjs';
+import liteFs from 'litenvi-node/lite-fs.mjs';
+
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { fileURLToPath } from 'node:url';
 
 // lite 口径项目根 = 虚拟假根（对齐旧链 VM 的 /mock/project）：整棵项目树落内存卷，根级发布
@@ -93,8 +93,8 @@ async function ensureServer() {
     const argv = call.argv[0] === '--no-optional-locks' ? call.argv.slice(1) : call.argv;
     const [cmd] = argv;
     // 已入账提交（跨用例账本已逐例清零）：{ subject, hash } 序列——log/count/HEAD 合成的数据源
-    const commitEntries = () => liteCmdGit.runs()
-      .map((r) => gitCommand(r.argv))
+    const commitEntries = () => gitCalls()
+      .map((r) => gitCommand(r.args))
       .filter((a) => a[0] === 'commit')
       .map((a, i) => {
         const subject = a[a.indexOf('-m') + 1] || '';
@@ -102,8 +102,8 @@ async function ensureServer() {
       });
     // 分支账本：默认 main+dev（真实仓库既有分支），叠加用例经 git.run 登记的 branch/switch；
     // 当前分支取最后一次 switch，缺省 dev（与多数用例的既有断言口径一致）
-    const branchOps = () => liteCmdGit.runs()
-      .map((r) => gitCommand(r.argv))
+    const branchOps = () => gitCalls()
+      .map((r) => gitCommand(r.args))
       .filter((a) => a[0] === 'branch' || a[0] === 'switch')
       .map((a) => ({ op: a[0], ref: a[a.length - 1] }));
     const localBranches = () => [...new Set(['main', 'dev', ...branchOps().map((o) => o.ref)])];
@@ -159,9 +159,18 @@ async function ensureServer() {
     }
     if (cmd === 'for-each-ref') return { stdout: '' }; // 标签等引用枚举：空集
     if (cmd === 'commit' || cmd === 'add') return { stdout: HASH };
+    // worktree 目录要真实落地：后续命令以工作树为 cwd（lite-child_process 与真实 Node 同口径
+    // 校验 cwd 存在性，缺失即 ENOENT、status null → 合并流程误判冲突）；路径按调用 cwd 归一
+    if (cmd === 'worktree') {
+      const base = String(call.options?.cwd || PROJECT_ROOT);
+      const target = argv[1] === 'add' ? argv[2] : argv[argv.length - 1];
+      if (argv[1] === 'add' && target) liteFs.mkdirSync(path.resolve(base, target), { recursive: true });
+      if (argv[1] === 'remove' && target) { try { liteFs.rmSync(path.resolve(base, target), { recursive: true, force: true }); } catch { /* 清理 best-effort：与真实 worktree remove 失败可忽略口径一致 */ } }
+      return { stdout: '' };
+    }
     // 工作树/合并/分支切换等写路径（合并入 main、隔离重放等流程）：登记即成功——合并语义
     // 本身由用例的版本状态断言承载，回包内容不被解析
-    if (['worktree', 'merge', 'merge-base', 'switch', 'checkout', 'reset', 'revert', 'cherry-pick', 'tag', 'push', 'pull', 'fetch', 'remote'].includes(cmd)) return { stdout: '' };
+    if (['merge', 'merge-base', 'switch', 'checkout', 'reset', 'revert', 'cherry-pick', 'tag', 'push', 'pull', 'fetch', 'remote'].includes(cmd)) return { stdout: '' };
     return { status: 1 };
   });
   const atb = await import('../../atb.mjs');
@@ -214,6 +223,11 @@ function envFs() {
 }
 
 // git argv 归一：剥只读加锁前缀后的命令视图（观测面与 onRun 脚本同口径）
+// git 调用观测（子进程边界账本过滤）：ensureServer 的回包脚本与 envGit 观测面共用
+function gitCalls() {
+  return liteChildProcess.calls().filter((r) => r.command === 'git');
+}
+
 function gitCommand(argv) {
   return argv[0] === '--no-optional-locks' ? argv.slice(1) : argv;
 }
@@ -261,8 +275,8 @@ function envGit() {
     run: (argv) => liteChildProcess.spawnSync('git', [...argv], { cwd: PROJECT_ROOT, encoding: 'utf8' }),
     // 提交观测：按 argv 还原 subject/paths/hash（对齐原 environment.git.log 的用例口径；
     // hash 与服务端回包同源——序号即该提交在提交序列中的序）
-    log: () => liteCmdGit.runs()
-      .map((r) => gitCommand(r.argv))
+    log: () => gitCalls()
+      .map((r) => gitCommand(r.args))
       .filter((a) => a[0] === 'commit')
       .map((argv, i) => {
         const at = argv.indexOf('--');
@@ -270,8 +284,8 @@ function envGit() {
         return { subject, paths: at === -1 ? [] : argv.slice(at + 1), hash: commitHashOf(subject, i) };
       }),
     // 纳入判定：以已发生的 add/commit 调用 pathspec 覆盖为准（原 VM 内存 git 的等价观测）
-    isCommitted: (p) => liteCmdGit.runs().some((r) => {
-      const argv = gitCommand(r.argv);
+    isCommitted: (p) => gitCalls().some((r) => {
+      const argv = gitCommand(r.args);
       if (argv[0] !== 'add' && argv[0] !== 'commit') return false;
       const at = argv.indexOf('--');
       return at !== -1 && argv.slice(at + 1).some((s) => p === s || p.startsWith(`${s}/`));
@@ -284,10 +298,10 @@ export async function openBoard(t, provided = {}) {
   const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, ...provided };
   await ensureServer();
   for (const rm of faultRemovers.splice(0)) rm(); // 上一用例注入的故障统一清除
-  liteCmdGit.reset(); // Git 调用账本逐例清零（保留回包脚本）：用例的绝对计数断言不受前例污染
+  liteChildProcess.reset(); // 调用账本逐例清零（命令配置与回包脚本保留）：绝对计数断言不受前例污染
   resetVolume(options.uninitializedBoard);
   options.seed(seedApi());
-  if (options.setup) await options.setup({ fs: envFs(), http: { ...envHttpFace(), requests: liteServer.liveRequests() }, git: envGit() }); // 旧契约：setup 先于故障注入（观测活账本由 lite-server 供数）
+  if (options.setup) await options.setup({ fs: envFs(), http: { ...envHttpFace(), get requests() { return liteServer.requests(); } }, git: envGit() }); // 旧契约：setup 先于故障注入（快照 getter——每次访问重取，poll 轮询语义等价活账本）
   const page = liteBrowser.page();
   // 共享页上例结束已在源上，原地清存储省一次完整 SPA 装载（~60ms/例）；首个用例页面
   // 初始在 about:blank（或中途被用例导航离开源）时 page.url() 不以 ORIGIN 开头，仍走 goto
@@ -317,7 +331,7 @@ export async function openBoard(t, provided = {}) {
       fs: envFs(),
       http: {
         ...envHttpFace(),
-        requests: liteServer.liveRequests(), // 活账本数组（旧 environment.http.requests 契约：直接 filter/find、随请求增长）——socket 前端账本
+        get requests() { return liteServer.requests(); }, // 快照 getter（旧 environment.http.requests 契约：访问即重取——poll 轮询与活账本等价）
       },
       git: envGit(),
     },

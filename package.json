@@ -48,5 +48,8 @@
     "istanbul-reports": "3.2.0",
     "litenvi-node": "file:../litenvi-node",
     "node-html-parser": "^9.0.5"
+  },
+  "dependencies": {
+    "litenvi-node": "file:../litenvi-node"
   }
 }

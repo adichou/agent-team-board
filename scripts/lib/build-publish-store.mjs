@@ -1,9 +1,9 @@
 // BUG-20260916-001：构建发布独立事实源，无旧配置或运行迁移。
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
-import liteChildProcess from './lite-child_process.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { AtbError, writeJsonAtomic } from './core.mjs';
 const configFile=()=>process.env.ATB_BUILD_PUBLISH_CONFIG || path.join(os.homedir(),'.agent-team-board','build-publish.json');
 export function readConfig(){

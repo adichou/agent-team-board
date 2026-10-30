@@ -16,7 +16,7 @@
 //   confirmed（分析：答案齐备已回传续跑）→ closed-done（分析收尾闭环）；
 //   cancelled 为人工作废。新一轮声明前旧记录整体归档（保留全部历史轮次）。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 
 export const CONFIRM_KINDS = ['develop', 'analyze'];

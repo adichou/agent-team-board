@@ -8,9 +8,9 @@
 //      存量 CMT 核验记录保留在 commits/runs/ 内，聚合天然兼容，不做破坏性删除）。
 // 对 git 只做只读操作；不提供任何提交/推送/丢弃通道。全部 JSON 原子写入；Agent 不手写。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import liteChildProcess from './lite-child_process.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 
 export const REASON_MAX_CHARS = 200;   // 失败原因 / 摘要上限（与批次回执口径一致）
 export const RECEIPT_MAX_BYTES = 2048; // 回执/check 协议载荷上限

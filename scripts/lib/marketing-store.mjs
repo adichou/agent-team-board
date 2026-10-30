@@ -36,7 +36,7 @@
 //   关注类不跨平台求和（分开呈现）；独立人数按去重口径分开呈现；不同币种不默认换算。
 //   转化率仅在同周期、同归属（口径一致）且分母有效时计算，否则「不可计算」并给出原因。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {

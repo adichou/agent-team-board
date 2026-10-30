@@ -18,9 +18,9 @@
 //      「已提交」徽标同源（账本 committedItemIndex + git 历史消息含单号扫描）。
 
 import crypto from 'node:crypto';
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import liteChildProcess from './lite-child_process.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import {
   AtbError,
   DATA_REL_DIR,

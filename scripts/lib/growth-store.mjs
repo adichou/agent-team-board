@@ -14,7 +14,7 @@
 //   - 外部 skill（coreyhaines31/marketingskills 候选）未安装：只列能力缺口并给手工提示词兜底，
 //     不假称已运行外部 skill；引入前须核验并固定版本与许可（见条目 design.md）。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { AtbError, writeJsonAtomic } from './core.mjs';

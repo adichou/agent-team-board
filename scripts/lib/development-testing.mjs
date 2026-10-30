@@ -5,7 +5,7 @@
 //     GitHub 来源核验 URL 形态与可复现版本，实际仓库由人工确认（不在保存时下载安装）
 //   - 首期仅 litenvi-node 提供适配器核验；自定义库无适配器时明确拒绝，不伪造能力核验
 //   - 只读文件系统，不执行库代码、不联网、不写入
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 
 // 适配器声明（首期内置 litenvi-node；后续库/技术栈经适配器扩展）

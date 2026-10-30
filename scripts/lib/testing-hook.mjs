@@ -1,10 +1,10 @@
 // REQ-20261007-001：冻结守卫先于认领锁及特性分支豁免；不代替宿主拦截自检。
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { frozenWriteReason } from './testing-freeze.mjs';
 import { isFrozenCommandAuthorized } from './testing-command.mjs';
 // 进程环境面门面：cwd 缺省值默认透传真实 process.cwd()（生产行为不变），lite 世界走虚拟根
-import { liteProcess } from './lite-process.mjs';
+import { liteProcess } from 'litenvi-node/lite-process.mjs';
 
 export function hookTestingWriteReason(hook, mode) {
   let root = path.resolve(hook.cwd || liteProcess.cwd());

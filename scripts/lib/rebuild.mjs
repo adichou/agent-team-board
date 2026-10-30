@@ -18,7 +18,7 @@
 //   · 对 git 全程只读（仅 git log 类查询），不改 data/ 条目文档、不产生 commit / push /
 //     分支操作，不动 runtime/status/ 之外的 runtime 文件（config.json 计数器等）。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { AtbError, writeJsonAtomic, projectRootOfBoard } from './core.mjs';

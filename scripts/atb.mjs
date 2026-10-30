@@ -6,12 +6,12 @@
 
 import { recordLegacyRecovery } from './lib/legacy-recovery.mjs';
 import { spawn, spawnSync } from 'node:child_process';
-import liteChildProcess from './lib/lite-child_process.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 // 进程环境面门面：cwd/argv/exit 默认透传真实 process（生产行为不变）；lite 世界 liteProcess.mock
 // 后走假世界——进程内执行（黑盒/e2e 动态 import 本入口）时 CLI 世界种子与 serve 守护不再
 // 落在真实仓库根，冷启动失败也不会 process.exit 杀死宿主测试进程。
-import { liteProcess } from './lib/lite-process.mjs';
-import fs from './lib/lite-fs.mjs';
+import { liteProcess } from 'litenvi-node/lite-process.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -2217,7 +2217,7 @@ function cliCmd(rest) {
 // ---------- serve：一键启动看板服务（REQ-20260902-003） ----------
 // 探活经 lite-http 门面（默认原样转发 node:http，生产行为不变）；测试可 mock() 换入内存实现
 // 注入错误响应（如 500 模拟心跳接口不可达）——同进程同实例，无需改 serveCmd 逻辑。
-const http = await import('./lib/lite-http.mjs');
+const http = await import('litenvi-node/lite-http.mjs');
 
 function probeHealth(port) {
   return new Promise((resolve) => {

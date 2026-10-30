@@ -13,7 +13,7 @@
 //   - 取消只停后续阶段（已上线目标保留）；重试从首个失败阶段接续；
 //   - 服务重启 running/prechecking 标记 interrupted 可重试（对齐 REL recoverInterrupted）。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { AtbError, writeJsonAtomic, localDateStamp } from './core.mjs';

@@ -1,5 +1,5 @@
 // 历史运行的处理证据独立存档；Git 验证证明的身份与覆盖，内容归属须由登记者逐项审阅。
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';

@@ -4,7 +4,7 @@
 // （静态直服），不强制 npm run build / dist/；识别失败展示具体原因与诊断，不猜执行、不转交用户
 // 手填构建参数。部署为本机 127.0.0.1 静态服务（自动分配端口），不需要公网 URL。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import net from 'node:net';
 import path from 'node:path';
 import http from 'node:http';

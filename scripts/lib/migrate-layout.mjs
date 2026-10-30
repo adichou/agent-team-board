@@ -13,7 +13,7 @@
 // 约束：幂等可重试（已完成步骤天然 no-op）、失败如实报告不损坏数据、迁移前后条目清单
 // （ID/状态/标题）一致、不自动 commit（变更留工作区，随收口提交）。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {

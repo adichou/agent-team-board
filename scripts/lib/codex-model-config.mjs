@@ -8,7 +8,7 @@
 //   - 配置快照构造（非敏感字段 + 配置指纹），供 run 落盘与续跑固定使用
 // 不做：账户可用性验证（真实验证按钮才会发起一次最小模型请求）、任何模型智能路由。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';

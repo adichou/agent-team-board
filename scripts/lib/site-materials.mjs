@@ -4,7 +4,7 @@
 // 官网仓库内准备，系统按清单核验并阻塞缺失项，不伪造材料）。
 // 指纹口径：全部必备页文件 sha256 的有序汇总（内容变化 → 指纹变化 → 旧预检失效）。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { AtbError } from './core.mjs';

@@ -1,7 +1,7 @@
 // REQ-20261007-001：用例注册器与源码防伪——登记实际内容哈希并绑定用例清单；
 // 追加冻结不解除既有登记；执行前后与收口时复核项目归属、清单一致与源码内容。
 // 注册记录由受控系统落账（写入 runtime/testing/frozen），本模块只产出与核验合同。
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { validateCaseManifest } from './testing-results.mjs';

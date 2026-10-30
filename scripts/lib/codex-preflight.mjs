@@ -1,5 +1,5 @@
 // BUG-20260906-010：静态检查只证明实际检查过的条件，不调用模型。
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { buildExecArgs } from './codex-adapter.mjs';

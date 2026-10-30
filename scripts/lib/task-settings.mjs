@@ -10,7 +10,7 @@
 //     refine:  { autoPlanAfterDone: false } }                                // 完善流转开关
 // level 缺省值（仅为手动档缺省建议，可改）：完善工作流高智能档（补需求/单说明），开发工作流一般智能档。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { AtbError, writeJsonAtomic } from './core.mjs';
 

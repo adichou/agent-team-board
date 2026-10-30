@@ -14,7 +14,7 @@
 //     scrubSecrets 兜底脱敏）；最终 Submit for Review 由用户在 ASC 手动操作，模块不调用提审接口。
 // 数据落点：版本记录（build-store 的 version.json，runtime 应用数据），随版本计划保留。
 
-import fs from './lite-fs.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { AtbError } from './core.mjs';
