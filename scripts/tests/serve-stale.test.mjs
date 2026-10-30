@@ -40,6 +40,8 @@ function copySkeleton(tmp) {
   for (const f of ['atb.mjs', 'server.mjs']) fs.copyFileSync(path.join(pluginRoot, 'scripts', f), path.join(dest, f));
   fs.cpSync(path.join(pluginRoot, 'scripts', 'lib'), path.join(dest, 'lib'), { recursive: true });
   fs.cpSync(path.join(pluginRoot, 'scripts', 'web'), path.join(dest, 'web'), { recursive: true });
+  // 依赖解析：atb/server 以裸包引用 litenvi-node（file: 依赖）——软链本仓 node_modules 供沙箱解析
+  fs.symlinkSync(path.join(pluginRoot, 'node_modules'), path.join(tmp, 'node_modules'), 'dir');
   return {
     atb: path.join(dest, 'atb.mjs'),
     server: path.join(dest, 'server.mjs'),

@@ -2370,9 +2370,12 @@ async function serveCmd(rest) {
 }
 
 // CLI 自动执行守卫：作为主模块运行时才进 main；被 import（如 e2e 直调 serveCmd）不自动执行
-//（argv 经 liteProcess 门面：lite 世界由 lite-cmd-node 安装子进程口径 argv，守卫随之成立）
+//（argv 经 liteProcess 门面：lite 世界由 lite-cmd-node 安装子进程口径 argv，守卫随之成立）。
+// 两侧 realpath 后比较：ESM 加载器对 import.meta.url 已做 realpath（macOS /var → /private/var），
+// argv[1] 含符号链接组件的绝对路径不归一即永不匹配——CLI 加载完成却静默空跑。
 export { serveCmd };
-if (liteProcess.argv[1] && fileURLToPath(import.meta.url) === path.resolve(liteProcess.argv[1])) {
+const selfPathOf = (value) => { try { return fs.realpathSync(value); } catch { return value; } };
+if (liteProcess.argv[1] && selfPathOf(fileURLToPath(import.meta.url)) === selfPathOf(path.resolve(liteProcess.argv[1]))) {
 try {
   await main();
 } catch (e) {

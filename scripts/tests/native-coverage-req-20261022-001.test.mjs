@@ -10,7 +10,12 @@ import { mergeInstrumentedCoverage } from '../lib/testing-coverage.mjs';
 import { runCases } from './web-actions/utils.mjs';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
-const library = fs.realpathSync(path.join(repo, 'node_modules/litenvi-node'));
+// install-links 实体拷贝缺 tests/ 与 git 基线（run-all 自证套件、revision 对照都依赖源仓）——
+// 源仓存在则优先；缺失（独立安装场景）回退安装副本
+const sourceLibrary = path.resolve(repo, '..', 'litenvi-node');
+const library = fs.existsSync(path.join(sourceLibrary, 'tests', 'run-all.mjs'))
+  ? fs.realpathSync(sourceLibrary)
+  : fs.realpathSync(path.join(repo, 'node_modules/litenvi-node'));
 // 固定改前基线，后续提交不能把本单范围缩成零。
 const revisions = { project: 'fee5903994064e7a4492e02e139cb955107fbd02', library: '505792f626e500fe695af651b4898bd03ca59dee' };
 const sources = Object.fromEntries([
