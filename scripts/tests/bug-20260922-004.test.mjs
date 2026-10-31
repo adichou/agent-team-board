@@ -254,7 +254,11 @@ async function startServer(root) {
   throw new Error('服务未启动');
 }
 
-t('S1 旧进程滞留任务在重启标记 interrupted 后完成：任务账本不复活成 done，确认记录留痕不被抹掉', async () => {
+t('S1 双实例共享数据目录：存活实例任务不被新实例误判中断，滞留任务正常完成落账', async () => {
+  // 口径已被 BUG-20261023-001 收编：第二实例启动时旧实例仍存活——恢复核对（instanceAlive）
+  // 不得把存活实例的 running 任务判中断（R1 单元口径的双进程实证）；旧任务随后正常完成
+  // 落账（账本 done + verified 合并），全程无 task-interrupted 留痕。过期写回守卫与合并/
+  // 幂等语义由 C1～C4 在进程内承载。
   const root = mkProject('node -e "setTimeout(() => process.exit(0), 3500)"');
   const { dataDir, item } = mkDevSuspension(root);
   terminalSupplement(root, item.id);
@@ -265,11 +269,12 @@ t('S1 旧进程滞留任务在重启标记 interrupted 后完成：任务账本�
     assert.equal(post.json.accepted, true, `旧进程应接受核验任务：${JSON.stringify(post.json)}`);
     const taskId = post.json.task.taskId;
 
-    // 新进程启动（同项目数据目录）：恢复核对把遗留 running 任务标记 interrupted 并留痕
+    // 新进程启动（同项目数据目录）：旧实例归属存活——恢复核对不得误判中断
     const s2 = await startServer(root);
     try {
       const t2 = await req(s2.port, 'GET', `/api/confirms/${item.id}/task${P}`);
-      assert.equal(t2.json.task.status, 'interrupted', `新进程应标记中断：${JSON.stringify(t2.json.task)}`);
+      assert.equal(t2.json.task.status, 'running', `存活实例的任务不得被新实例中断：${JSON.stringify(t2.json.task)}`);
+      assert.equal(t2.json.task.taskId, taskId, '应仍是原任务');
 
       // 等旧进程滞留任务真正完成：其核验结论合并落账（verified 事件出现）即完成信号
       let sawVerified = false;
@@ -279,20 +284,20 @@ t('S1 旧进程滞留任务在重启标记 interrupted 后完成：任务账本�
         else await sleep(250);
       }
       assert.ok(sawVerified, '旧进程任务的核验结论应在时限内落账');
-      await sleep(500); // 留出落账后任务 touch（完成/被拒）的余量
+      await sleep(500); // 留出落账后任务 touch（完成）的余量
 
-      // 任务账本：旧进程的滞留回调不得把 interrupted 复活成 done
+      // 任务账本：归属实例全程存活，任务正常完成（done），不被误中断
       const tEnd = await req(s2.port, 'GET', `/api/confirms/${item.id}/task${P}`);
       assert.equal(tEnd.json.task.taskId, taskId, '应是同一任务');
-      assert.equal(tEnd.json.task.status, 'interrupted',
-        `旧进程滞留回调不得复活任务账本（期望 interrupted，实际 ${tEnd.json.task.status}）`);
+      assert.equal(tEnd.json.task.status, 'done',
+        `滞留任务应正常完成（期望 done，实际 ${tEnd.json.task.status}）`);
 
-      // 确认记录：未人工确认保持 waiting；重启留痕不被滞留写回抹掉；核验结论合并落账
+      // 确认记录：未人工确认保持 waiting；无中断留痕；核验结论合并落账
       const rec = confirmStates.confirmOf(dataDir, item.id);
       assert.equal(rec.state, 'waiting');
       const kinds = eventKinds(rec);
-      assert.ok(kinds.includes('task-interrupted'), '重启留痕事件不得被抹掉');
-      assert.ok(kinds.includes('verified'), '滞留任务的核验结论仍应合并落账（waiting 未变时）');
+      assert.ok(!kinds.includes('task-interrupted'), '存活实例任务不应有中断留痕');
+      assert.ok(kinds.includes('verified'), '核验结论应合并落账');
     } finally {
       s2.server.kill();
     }
