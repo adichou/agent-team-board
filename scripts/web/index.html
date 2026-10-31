@@ -464,6 +464,13 @@
         </div>
       </div>
       <div id="confirmForm" class="hidden"></div>
+      <!-- BUG-20261031-002 动作反馈区与表单尾区：静态壳节点（不随 renderConfirmForm 的 innerHTML
+           重建）——#confirmPanelMsg 成功提示在详情回读后驻留，live region 节点身份稳定、不生成
+           重复 id；#confirmFormFoot 承载两种表单形态的尾部（范围摘要 / 续跑卡 / 任务卡 / 对照
+           说明 / 按钮区），视觉位置保持处理说明下方、按钮区上方；可见性由 setConfirmPanelView
+           随表单态同进退（loading / error 不显示） -->
+      <p id="confirmPanelMsg" class="edit-msg hidden" role="status" aria-live="polite"></p>
+      <div id="confirmFormFoot" class="hidden"></div>
     </div>
   </div>
 

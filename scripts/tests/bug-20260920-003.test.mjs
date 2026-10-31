@@ -61,7 +61,9 @@ function setup() {
     nodes.set(`#${id}`, element(id));
   }
   const btns = cardButtons();
+  // BUG-20261031-002：卡挂载点随表单尾区渲染，renderConfirmResumeCard 改按全局 id 查找
   nodes.set('#confirmForm #confirmResumeCard', btns.box);
+  nodes.set('#confirmResumeCard', btns.box);
   const calls = { api: [], copies: [], toasts: [], msgs: [] };
   const h = {
     continueResult: { ok: true, itemId: 'REQ-1', runId: 'run-1', batchId: 'batch-9' },

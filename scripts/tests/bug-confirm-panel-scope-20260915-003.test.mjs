@@ -245,7 +245,9 @@ function runRenderFragment(detail) {
     nodes.set(`#${id}`, el);
     return el;
   };
-  for (const id of ['confirmPanelTitle', 'confirmPanelScope', 'confirmForm', 'confirmScopeSummary', 'confirmUnresolved']) mk(id);
+  // BUG-20261031-002：表单拆内容区（#confirmForm）与尾区（#confirmFormFoot）两段渲染，
+  // 反馈节点 #confirmPanelMsg 为静态壳节点（本片段外由 setConfirmPanelView 管理）
+  for (const id of ['confirmPanelTitle', 'confirmPanelScope', 'confirmForm', 'confirmFormFoot', 'confirmScopeSummary', 'confirmUnresolved', 'confirmPanelMsg']) mk(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const context = vm.createContext({
     $: (s) => nodes.get(s) || nodes.get(s.replace(/^#confirmForm /, '')) || null,
@@ -262,6 +264,8 @@ function runRenderFragment(detail) {
     },
     confirmAttrOf: () => null,
     bindConfirmFormActions: () => {},
+    // BUG-20260910-003 分析侧渲染尾部回填续跑提示词卡：本套件不覆盖其行为，打桩隔离
+    renderConfirmResumeCard: () => {},
     window: {},
   });
   installViewActions(context, ['confirms']);
@@ -271,7 +275,8 @@ function runRenderFragment(detail) {
   // BUG-20260915-004：renderConfirmForm 引用归类结论条助手（同文件先定义），一并载入真实片段
   loadViewFunctions(context, ['confirmClassifyBarHtml', 'confirmReasonLayeredHtml', 'confirmTaskHtml', 'renderConfirmForm', 'updateConfirmScopeSummary']);
   vm.runInContext(`renderConfirmForm(${JSON.stringify(detail)})`, context);
-  return { html: nodes.get('#confirmForm').innerHTML, nodes };
+  // 断言面 = 内容区 + 尾区（BUG-20261031-002 两段渲染，视觉顺序保持）
+  return { html: nodes.get('#confirmForm').innerHTML + nodes.get('#confirmFormFoot').innerHTML, nodes };
 }
 
 t('P5a 面板渲染：分组文件表 / 变更类型 / 计入-排除选择 / 确认范围摘要 / 统一口径计数', () => {

@@ -23,12 +23,13 @@ function setup(api) {
     nodes.set(`#${id}`, el);
     return el;
   }
-  // 仅创建真实初始 HTML 中已有的节点，不替尚未渲染的消息节点兜底。
-  for (const id of ['confirmPanel', 'confirmPanelLoading', 'confirmPanelError', 'confirmPanelErrorText', 'confirmForm']) {
+  // 仅创建真实初始 HTML 中已有的节点。BUG-20261031-002 起反馈节点 #confirmPanelMsg 与尾区容器
+  // #confirmFormFoot 同为静态壳节点（index.html 初始即存在），不再随表单渲染生成。
+  for (const id of ['confirmPanel', 'confirmPanelLoading', 'confirmPanelError', 'confirmPanelErrorText', 'confirmForm', 'confirmPanelMsg', 'confirmFormFoot']) {
     assert.ok(html.includes(`id="${id}"`));
     element(id, id !== 'confirmPanelLoading');
   }
-  assert.ok(!html.includes('id="confirmPanelMsg"'));
+  assert.ok(html.includes('<p id="confirmPanelMsg" class="edit-msg hidden" role="status" aria-live="polite"></p>'), '反馈节点静态壳契约（role/aria-live/样式类保持）');
   const calls = [];
   const context = vm.createContext({
     $: id => nodes.get(id) || null,

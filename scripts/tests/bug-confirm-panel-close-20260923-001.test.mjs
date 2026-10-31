@@ -70,7 +70,8 @@ const BIND_FRAG = frag('function bindConfirmFormActions(', 'async function confi
 // 任务观察片段（watchConfirmTask 独立）
 
 function panelNodes(nodes) {
-  for (const id of ['confirmPanel', 'confirmPanelLoading', 'confirmPanelError', 'confirmPanelErrorText', 'confirmForm']) {
+  // BUG-20261031-002：#confirmPanelMsg / #confirmFormFoot 同为静态壳节点（index.html 初始存在）
+  for (const id of ['confirmPanel', 'confirmPanelLoading', 'confirmPanelError', 'confirmPanelErrorText', 'confirmForm', 'confirmPanelMsg', 'confirmFormFoot']) {
     nodes.set(`#${id}`, element(id));
   }
 }
@@ -91,8 +92,8 @@ t('A1 三个关闭入口均不再被 busy 门控（✕ / 底部关闭 / Esc 链�
   );
   assert.match(
     viewAndActions(appSource, ["items","board","confirms"]),
-    /form\.querySelector\('#confirmPanelCancel'\)\?\.addEventListener\('click', \(\) => applicationActions\(\)\.app\.closeConfirmPanel\(\)\);/,
-    '底部「关闭」无条件关闭',
+    /foot\.querySelector\('#confirmPanelCancel'\)\?\.addEventListener\('click', \(\) => applicationActions\(\)\.app\.closeConfirmPanel\(\)\);/,
+    '底部「关闭」无条件关闭（BUG-20261031-002 起按钮随尾区容器 #confirmFormFoot 渲染，绑定自 foot）',
   );
   assert.match(
     viewAndActions(appSource, ["items","board","confirms"]),
@@ -174,8 +175,12 @@ t('F1 busy=true 时点底部「关闭」按钮仍调用 closeConfirmPanel', () =
   panelNodes(nodes);
   const cancel = element('confirmPanelCancel');
   const form = nodes.get('#confirmForm');
-  form.querySelector = (sel) => (sel === '#confirmPanelCancel' ? cancel : null);
+  form.querySelector = () => null;
   form.querySelectorAll = () => [];
+  // BUG-20261031-002：底部按钮（含「关闭」）随尾区容器 #confirmFormFoot 渲染，绑定自 foot
+  const foot = nodes.get('#confirmFormFoot');
+  foot.querySelector = (sel) => (sel === '#confirmPanelCancel' ? cancel : null);
+  foot.querySelectorAll = () => [];
   const closeCalls = [];
   const ctx = vm.createContext({
     $: (sel) => nodes.get(sel) || null,

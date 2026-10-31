@@ -1,15 +1,15 @@
 // lite 化黑盒骨架：用例面保持 blackbox/utils.mjs 契约（openBoard / fixture.page /
 // fixture.environment.fs / fixture.environment.http.injectFault / fixture.requests /
-// BOARD_ROOT），底层引擎换 initBoard 口径——lite 四门面内存卷 + 进程内 serveCmd +
-// liteBrowser 共享页。差异：浏览器与 socket 服务为进程级共享（原为每用例独立环境），
-// 用例间隔离改为「卷复位 + localStorage 清空 + 重新 goto」——数据面与页面态逐例全新。
+// fixture.environment.signals（页面信号 mock 透传）/ BOARD_ROOT），底层引擎换 initBoard 口径
+// ——lite 四门面内存卷 + 进程内 serveCmd + liteBrowser 共享页。差异：浏览器与 socket 服务为
+// 进程级共享（原为每用例独立环境），用例间隔离改为「卷复位 + localStorage 清空 + 重新 goto」
+// ——数据面与页面态逐例全新。
 // 浏览器经真实 loopback socket 访问服务（lite-server socket 前端回灌进程内故障/观测管线，
 // 观测账本 fixture.requests / environment.http.requests 由 lite-server 供数）；端口动态：
 // 预检空闲口写入 ATB_PORT（server.mjs 模块加载期读取），serveCmd 引导后取实际绑定值。
 import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { after } from 'node:test';
 import liteHttp from 'litenvi-node/lite-http.mjs';
 import liteServer from 'litenvi-node/lite-server.mjs';
@@ -20,6 +20,7 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 
 import liteFs from 'litenvi-node/lite-fs.mjs';
+import { GIT_HASH as GIT_HASH_LIB, commitHashOf as GIT_COMMIT_HASH_OF, gitLedger, installGitScript } from '../lib/lite-git-script.mjs';
 
 import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { fileURLToPath } from 'node:url';
@@ -42,11 +43,10 @@ export const REGISTRY_FILE = path.join(os.homedir(), '.agent-team-board', 'proje
 
 let booted = false;
 const faultRemovers = []; // 已注入故障的移除函数——每用例开始统一清障（跨用例不泄漏）
-// 内存 Git 提交号模型：每条已入账 commit 由主题+序号派生唯一 40 位 hash（对齐旧内存 git
-// 「多条提交各持其号」语义——服务端按 hash 去重/关联，统一一号会丢提交）；无提交时 HEAD 取
-// 固定占位号。观测面（git.log）与服务端回包（rev-parse HEAD）同源取号。
-const GIT_HASH = 'abc1234def567890abc1234def567890abc1234d';
-const commitHashOf = (subject, index) => crypto.createHash('sha1').update(`${index}#${subject}`).digest('hex');
+let caseGitStatus = null; // 逐例 porcelain 脚刻（openBoard 的 gitStatus 选项）：null = 默认回包
+// 内存 Git 提交号模型与脚本化回包已抽至共享模块（web-actions lite 装配同源消费）
+const GIT_HASH = GIT_HASH_LIB;
+const commitHashOf = GIT_COMMIT_HASH_OF;
 
 // 进程级收尾：共享浏览器与 lite-server 真实 socket 是事件循环的两个常驻句柄，双关才退——
 // 不关则用例跑完进程不退、被聚合入口按文件预算强杀判失败——随骨架注册根级 after，导入即收口
@@ -85,94 +85,10 @@ async function ensureServer() {
   // 假根看板骨架：boot 期 dataDirFrom 向上查找 `<dir>/agent-team-board/data` 须命中——业务
   // 口径由世界装配层自建（通用 lite 层不掺业务路径），先于首个 resetVolume（卷复位会抹掉）
   liteFs.mkdirSync(path.join(PROJECT_ROOT, 'agent-team-board', 'data'), { recursive: true });
-  // 内存 Git 语义：按子命令脚本化回包，让创建留痕提交路径走通（isGitRepo/定位仓库根/
-  // 差异检测/提交/取号），其余命令按失败——真实 git 零执行。gitRaw 对只读子命令会加
-  // --no-optional-locks 前缀，按首个非该前缀参数判子命令，否则全部漏判成失败。
-  const HASH = `${GIT_HASH}\n`;
-  mgr.command('git').onRun((call) => {
-    const argv = call.argv[0] === '--no-optional-locks' ? call.argv.slice(1) : call.argv;
-    const [cmd] = argv;
-    // 已入账提交（跨用例账本已逐例清零）：{ subject, hash } 序列——log/count/HEAD 合成的数据源
-    const commitEntries = () => gitCalls()
-      .map((r) => gitCommand(r.args))
-      .filter((a) => a[0] === 'commit')
-      .map((a, i) => {
-        const subject = a[a.indexOf('-m') + 1] || '';
-        return { subject, hash: commitHashOf(subject, i) };
-      });
-    // 分支账本：默认 main+dev（真实仓库既有分支），叠加用例经 git.run 登记的 branch/switch；
-    // 当前分支取最后一次 switch，缺省 dev（与多数用例的既有断言口径一致）
-    const branchOps = () => gitCalls()
-      .map((r) => gitCommand(r.args))
-      .filter((a) => a[0] === 'branch' || a[0] === 'switch')
-      .map((a) => ({ op: a[0], ref: a[a.length - 1] }));
-    const localBranches = () => [...new Set(['main', 'dev', ...branchOps().map((o) => o.ref)])];
-    const currentBranch = () => { const sw = branchOps().filter((o) => o.op === 'switch'); return sw.length ? sw[sw.length - 1].ref : 'dev'; };
-    if (cmd === 'rev-parse') {
-      // 仓库根：按调用 cwd 归还（git-flow 传项目根、官网校验传官网根——各自即自己的仓库根）
-      if (argv.includes('--show-toplevel')) return { stdout: String(call.options?.cwd || PROJECT_ROOT) };
-      if (argv.includes('--is-inside-work-tree')) return { stdout: 'true' };
-      if (argv[1] === 'HEAD') { // commitPaths 收尾取号：最后一条已入账提交
-        return { stdout: `${commitEntries().at(-1)?.hash ?? GIT_HASH}\n` };
-      }
-      if (argv.includes('--verify')) {
-        const last = String(argv[argv.length - 1]);
-        if (/^[0-9a-f]{4,40}(\^\{commit\})?$/.test(last)) return { stdout: HASH }; // 提交存在性：一律存在
-        const ref = last.replace('refs/heads/', ''); // 分支存在性：分支账本判定
-        return localBranches().includes(ref) ? { stdout: HASH } : { status: 1 };
-      }
-      if (/^refs\/heads\//.test(String(argv[1] || ''))) { // 裸分支取号：分支存在即固定号
-        const ref = argv[1].replace('refs/heads/', '');
-        return localBranches().includes(ref) ? { stdout: HASH } : { status: 1 };
-      }
-      if (/^[0-9a-f]{4,40}$/.test(String(argv[1] || ''))) return { stdout: HASH }; // 裸提交号回显
-    }
-    if (cmd === 'branch') {
-      if (argv.includes('--show-current')) return { stdout: `${currentBranch()}\n` };
-      if (argv.includes('-r')) return { stdout: '' };
-      if (argv.some((a) => String(a).startsWith('--format='))) return { stdout: `${localBranches().join('\n')}\n` };
-      return { stdout: '' }; // branch <name>：登记即成功
-    }
-    if (cmd === 'rev-list') {
-      if (argv.includes('--count')) return { stdout: `${commitEntries().length}\n` };
-      return { stdout: HASH };
-    }
-    if (cmd === 'status' && argv.includes('--porcelain')) return { stdout: '?? agent-team-board/data/requirements/seed\n' };
-    // log 由已入账的 commit 调用合成（对齐旧内存 git 语义：用例经 git.run 落的提交，服务端
-    // log 扫描同源可见）——徽标/关联/幂等判定/分支日志分页据此工作；每条提交持独立 hash
-    if (cmd === 'log') {
-      const entries = commitEntries();
-      const fmt = argv.find((a) => typeof a === 'string' && a.startsWith('--format='));
-      if (fmt === '--format=%H%x09%h%x09%an%x09%aI%x09%P%x09%s') { // branchLog：--skip/-n 分页
-        const n = Number(argv[argv.indexOf('-n') + 1]) || 50;
-        const skip = argv.includes('--skip') ? Number(argv[argv.indexOf('--skip') + 1]) || 0 : 0;
-        const page = entries.slice(skip, skip + n);
-        return { stdout: page.map((e) => `${e.hash}\t${e.hash.slice(0, 7)}\ttester\t2026-10-08T04:00:00+08:00\t\t${e.subject}`).join('\n') + (page.length ? '\n' : '') };
-      }
-      if (fmt === '--format=%H%x09%cI%x09%s') { // itemCommitStatusIndex：徽标/关联宽口径扫描
-        return { stdout: entries.map((e) => `${e.hash}\t2026-10-08T04:00:00+08:00\t${e.subject}`).join('\n') + (entries.length ? '\n' : '') };
-      }
-      if (fmt === '--format=%H%x09%s') { // autoAssociationIndex：版本整组自动关联
-        return { stdout: entries.map((e) => `${e.hash}\t${e.subject}`).join('\n') + (entries.length ? '\n' : '') };
-      }
-      return { stdout: entries.map((e) => `${e.subject}\n\0`).join('') }; // %B%x00 全量消息口径
-    }
-    if (cmd === 'for-each-ref') return { stdout: '' }; // 标签等引用枚举：空集
-    if (cmd === 'commit' || cmd === 'add') return { stdout: HASH };
-    // worktree 目录要真实落地：后续命令以工作树为 cwd（lite-child_process 与真实 Node 同口径
-    // 校验 cwd 存在性，缺失即 ENOENT、status null → 合并流程误判冲突）；路径按调用 cwd 归一
-    if (cmd === 'worktree') {
-      const base = String(call.options?.cwd || PROJECT_ROOT);
-      const target = argv[1] === 'add' ? argv[2] : argv[argv.length - 1];
-      if (argv[1] === 'add' && target) liteFs.mkdirSync(path.resolve(base, target), { recursive: true });
-      if (argv[1] === 'remove' && target) { try { liteFs.rmSync(path.resolve(base, target), { recursive: true, force: true }); } catch { /* 清理 best-effort：与真实 worktree remove 失败可忽略口径一致 */ } }
-      return { stdout: '' };
-    }
-    // 工作树/合并/分支切换等写路径（合并入 main、隔离重放等流程）：登记即成功——合并语义
-    // 本身由用例的版本状态断言承载，回包内容不被解析
-    if (['merge', 'merge-base', 'switch', 'checkout', 'reset', 'revert', 'cherry-pick', 'tag', 'push', 'pull', 'fetch', 'remote'].includes(cmd)) return { stdout: '' };
-    return { status: 1 };
-  });
+  // 内存 Git 语义：脚本化回包抽至共享模块 scripts/tests/lib/lite-git-script.mjs（web-actions
+  // lite 装配同源消费，消除两份漂移风险）；status 脚刻钩子接 openBoard 的 gitStatus 逐例选项
+  //（null = 默认回包）。提交时间戳保持既有固定常量、缺省分支 dev——既有用例断言口径不变。
+  installGitScript({ mgr, liteFs, projectRoot: PROJECT_ROOT, getStatusLines: () => caseGitStatus });
   const atb = await import('../../atb.mjs');
   await atb.serveCmd([]);
   PORT = liteServer.port(); // 实际绑定端口（serveCmd 已引导，server.mjs 经 socket 前端真实监听）
@@ -222,16 +138,6 @@ function envFs() {
   };
 }
 
-// git argv 归一：剥只读加锁前缀后的命令视图（观测面与 onRun 脚本同口径）
-// git 调用观测（子进程边界账本过滤）：ensureServer 的回包脚本与 envGit 观测面共用
-function gitCalls() {
-  return liteChildProcess.calls().filter((r) => r.command === 'git');
-}
-
-function gitCommand(argv) {
-  return argv[0] === '--no-optional-locks' ? argv.slice(1) : argv;
-}
-
 // 直调请求面（原 environment.http.request 契约）：装配期经生产接口操作世界，JSON 回包解析
 function httpRequest(method, pathname, body) {
   return new Promise((resolve, reject) => {
@@ -275,8 +181,8 @@ function envGit() {
     run: (argv) => liteChildProcess.spawnSync('git', [...argv], { cwd: PROJECT_ROOT, encoding: 'utf8' }),
     // 提交观测：按 argv 还原 subject/paths/hash（对齐原 environment.git.log 的用例口径；
     // hash 与服务端回包同源——序号即该提交在提交序列中的序）
-    log: () => gitCalls()
-      .map((r) => gitCommand(r.args))
+    log: () => gitLedger()
+      .map((r) => r.args)
       .filter((a) => a[0] === 'commit')
       .map((argv, i) => {
         const at = argv.indexOf('--');
@@ -284,8 +190,8 @@ function envGit() {
         return { subject, paths: at === -1 ? [] : argv.slice(at + 1), hash: commitHashOf(subject, i) };
       }),
     // 纳入判定：以已发生的 add/commit 调用 pathspec 覆盖为准（原 VM 内存 git 的等价观测）
-    isCommitted: (p) => gitCalls().some((r) => {
-      const argv = gitCommand(r.args);
+    isCommitted: (p) => gitLedger().some((r) => {
+      const argv = r.args;
       if (argv[0] !== 'add' && argv[0] !== 'commit') return false;
       const at = argv.indexOf('--');
       return at !== -1 && argv.slice(at + 1).some((s) => p === s || p.startsWith(`${s}/`));
@@ -295,9 +201,10 @@ function envGit() {
 
 export async function openBoard(t, provided = {}) {
   // backend/timeoutMs 为旧 utils 契约键：lite 口径恒为进程内后端与真实时钟，静默忽略
-  const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, ...provided };
+  const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, gitStatus: null, signalMock: null, ...provided };
   await ensureServer();
   for (const rm of faultRemovers.splice(0)) rm(); // 上一用例注入的故障统一清除
+  caseGitStatus = options.gitStatus; // git 回包脚刻逐例生效、逐例复位（null 回默认口径）
   liteChildProcess.reset(); // 调用账本逐例清零（命令配置与回包脚本保留）：绝对计数断言不受前例污染
   resetVolume(options.uninitializedBoard);
   options.seed(seedApi());
@@ -324,6 +231,9 @@ export async function openBoard(t, provided = {}) {
     await page.locator('#initCard').waitFor({ timeout: 10_000 }); // 未初始化：等初始化卡（看板隐藏）
   }
   liteServer.resetRequests(); // 用例观测从页面就绪后起算
+  // 信号 mock 逐例生效：页面就绪后设置（状态存页面 window，导航即失效——本函数每次至少两次
+  // goto，上一用例的 mock 天然清零，无须显式复位）；仅当用例显式请求时才付一次 evaluate 往返
+  if (options.signalMock) await liteBrowser.setSignalMock(options.signalMock);
   const fixture = {
     page,
     context: liteBrowser.context(), // 弹层用例（waitForEvent('page') 等）沿用共享上下文
@@ -334,6 +244,10 @@ export async function openBoard(t, provided = {}) {
         get requests() { return liteServer.requests(); }, // 快照 getter（旧 environment.http.requests 契约：访问即重取——poll 轮询与活账本等价）
       },
       git: envGit(),
+      signals: { // 页面信号 mock 透传（lite-browser setSignalMock / triggerSignalTimeout）
+        setSignalMock: (mock) => liteBrowser.setSignalMock(mock),
+        triggerSignalTimeout: () => liteBrowser.triggerSignalTimeout(),
+      },
     },
     requests: (method, target) => liteServer.requests().filter((r) =>
       r.method === method && (typeof target === 'string' ? r.path === target : target.test(r.path))),
@@ -405,6 +319,27 @@ export function boardData(provided = {}) {
       seed(filesystem);
     },
   };
+}
+
+// 官网发布配置三件套（原 baord-data 同构）：配置文件路径与生产解析同源——build-publish-store
+// 读 ATB_BUILD_PUBLISH_CONFIG || os.homedir()/.agent-team-board/build-publish.json，lite 卷内
+// 即真实主目录路径串（与 REGISTRY_FILE 同模式；旧链的 /mock/home 口径随 HOME 假世界退役）。
+export const CONFIG_FILE = path.join(os.homedir(), '.agent-team-board', 'build-publish.json');
+export const UPDATED_ROOT = '/mock/homepage-after';
+export const INITIAL_CONFIG = {
+  homepageRepoRoot: '/mock/homepage-before', revision: 3,
+  productIds: { project: 'before-product', other: 'other-product' },
+  releaseTargets: { project: 'none', other: 'app-store' },
+};
+
+// 官网数据播种：全局配置文件 + 两个内存 Git 仓库引用（各一条 main 引用，validateRepo 校验用）
+export function seedHomepageData(filesystem) {
+  filesystem.mkdirSync('/mock/home/.agent-team-board', { recursive: true });
+  filesystem.writeFileSync(CONFIG_FILE, JSON.stringify(INITIAL_CONFIG));
+  for (const root of [INITIAL_CONFIG.homepageRepoRoot, UPDATED_ROOT]) {
+    filesystem.mkdirSync(`${root}/.git/refs/heads`, { recursive: true });
+    filesystem.writeFileSync(`${root}/.git/refs/heads/main`, `${'a'.repeat(40)}\n`);
+  }
 }
 
 // 初始世界表示 Agent 已声明受阻；作答和复工仍必须由浏览器触发生产接口。

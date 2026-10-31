@@ -146,7 +146,9 @@ function runRenderFragment(detail) {
     nodes.set(`#${id}`, el);
     return el;
   };
-  for (const id of ['confirmPanelTitle', 'confirmPanelScope', 'confirmForm', 'confirmScopeSummary', 'confirmUnresolved']) mk(id);
+  // BUG-20261031-002：表单拆内容区（#confirmForm）与尾区（#confirmFormFoot）两段渲染；
+  // 反馈节点 #confirmPanelMsg 为静态壳节点
+  for (const id of ['confirmPanelTitle', 'confirmPanelScope', 'confirmForm', 'confirmFormFoot', 'confirmScopeSummary', 'confirmUnresolved', 'confirmPanelMsg']) mk(id);
   const context = vm.createContext({
     $: (s) => nodes.get(s) || nodes.get(s.replace(/^#confirmForm /, '')) || null,
     esc,
@@ -156,6 +158,7 @@ function runRenderFragment(detail) {
     confirmScopeText: (c) => `待提交：${c.pendingCount} 个路径`,
     confirmAttrOf: () => null,
     bindConfirmFormActions: () => {},
+    renderConfirmResumeCard: () => {}, // 分析侧续跑卡：本套件不覆盖其行为，打桩隔离
     window: {},
   });
   installViewActions(context, ['confirms']);
@@ -165,7 +168,8 @@ function runRenderFragment(detail) {
   assert.ok(start > 0 && end > start, 'app.js 应包含 renderConfirmForm 片段');
   vm.runInContext(appSource.slice(start, end), context);
   vm.runInContext(`renderConfirmForm(${JSON.stringify(detail)})`, context);
-  return { html: nodes.get('#confirmForm').innerHTML };
+  // 断言面 = 内容区 + 尾区（BUG-20261031-002 两段渲染，视觉顺序保持）
+  return { html: nodes.get('#confirmForm').innerHTML + nodes.get('#confirmFormFoot').innerHTML };
 }
 
 // 现场数据形态：reason 为采集侧修复后的全句（含 index.lock），error.full 为完整原始 stderr

@@ -36,7 +36,9 @@ function runRenderFragment(detail, { needsReverify = false } = {}) {
     nodes.set(`#${id}`, el);
     return el;
   };
-  for (const id of ['confirmPanelTitle', 'confirmPanelScope', 'confirmForm', 'confirmScopeSummary', 'confirmUnresolved']) mk(id);
+  // BUG-20261031-002：表单拆内容区（#confirmForm）与尾区（#confirmFormFoot）两段渲染，
+  // 按钮区 / 对照说明 / 范围摘要 / 续跑卡随尾区渲染
+  for (const id of ['confirmPanelTitle', 'confirmPanelScope', 'confirmForm', 'confirmFormFoot', 'confirmScopeSummary', 'confirmUnresolved', 'confirmPanelMsg']) mk(id);
   const context = vm.createContext({
     $: (s) => nodes.get(s) || nodes.get(s.replace(/^#confirmForm /, '')) || null,
     esc,
@@ -56,7 +58,8 @@ function runRenderFragment(detail, { needsReverify = false } = {}) {
   installViewActions(context);
   vm.runInContext(appSource.slice(start, end), context);
   vm.runInContext(`renderConfirmForm(${JSON.stringify(detail)})`, context);
-  return nodes.get('#confirmForm').innerHTML;
+  // 断言面 = 内容区 + 尾区（视觉顺序保持：内容区 → 静态反馈节点 → 尾区）
+  return nodes.get('#confirmForm').innerHTML + nodes.get('#confirmFormFoot').innerHTML;
 }
 
 function runCardFragment(card) {

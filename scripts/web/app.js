@@ -1671,6 +1671,9 @@ function setConfirmPanelView(mode) {
   $('#confirmPanelLoading').classList.toggle('hidden', mode !== 'loading');
   $('#confirmPanelError').classList.toggle('hidden', mode !== 'error');
   $('#confirmForm').classList.toggle('hidden', mode !== 'form');
+  // BUG-20261031-002：反馈节点与表单尾区同为静态壳节点，随表单态同进退（loading/error 不显示）
+  $('#confirmFormFoot').classList.toggle('hidden', mode !== 'form');
+  $('#confirmPanelMsg').classList.toggle('hidden', mode !== 'form');
 }
 
 function confirmPanelMsg(text, isErr = false) {
@@ -1750,6 +1753,10 @@ function renderConfirmForm(d) {
         ${(d.verify.reasons || []).map((r) => `<p class="confirm-verify-reason">· ${esc(r)}</p>`).join('')}
         ${d.verify.test && d.verify.test.tail ? `<details class="confirm-test-tail"><summary>测试输出（${esc(d.verify.test.cmd || 'npm test')} 退出码 ${d.verify.test.exitCode ?? '—'}）</summary><pre>${esc(d.verify.test.tail)}</pre></details>` : ''}`
       : '<p class="muted small">尚未核验：确认时将自动重新核验并运行测试</p>';
+    // BUG-20261031-002：表单拆两段渲染——内容区（至处理说明）入 #confirmForm，尾部（范围摘要 /
+    // 任务卡 / 对照说明 / 按钮区）入静态壳 #confirmFormFoot；动作反馈 #confirmPanelMsg 独立
+    // 驻留两段之间的静态壳，不随 innerHTML 重建（成功提示在详情回读后驻留，live region 节点
+    // 身份稳定），视觉位置保持处理说明下方、按钮区上方。
     form.innerHTML = `
       ${d.error ? confirmClassifyBarHtml(d) : ''}
       <p class="confirm-reason">${esc(d.reason || '')}${d.legacy ? '（历史账本恢复）' : ''}</p>
@@ -1761,8 +1768,8 @@ function renderConfirmForm(d) {
       ${verifyRows}
       <label class="field">处理说明（保持挂起时记录；确认时可留空）
         <textarea id="confirmNote" rows="2" placeholder="如：已核对归属，整文件归本单">${esc(d.keepNote || '')}</textarea>
-      </label>
-      <p id="confirmPanelMsg" class="edit-msg" role="status" aria-live="polite"></p>
+      </label>`;
+    $('#confirmFormFoot').innerHTML = `
       <p class="confirm-scope-summary" id="confirmScopeSummary"></p>
       ${d.task ? confirmTaskHtml(d.task) : ''}
       ${resolved ? '' : '<p class="muted small confirm-btn-guide">保持挂起＝暂不处理，说明留档，现场与队列暂停保留 · 重新核验＝只检查不改现场，重核提交状态并跑测试，刷新「最近核验」结论 · 确认并继续＝授权补交剩余路径＋复验测试＋恢复队列</p>'}
@@ -1789,14 +1796,16 @@ function renderConfirmForm(d) {
       </fieldset>`;
     }).join('');
     const miss = cm.miss;
+    // BUG-20261031-002：同开发形态拆两段——尾区（续跑卡挂载点 / 对照说明 / 按钮区）入静态壳
+    // #confirmFormFoot，反馈节点驻留两段之间不随重建
     form.innerHTML = `
       ${d.background ? `<p class="confirm-background">背景：${esc(d.background)}</p>` : ''}
       <p class="confirm-counts">问题 ${d.total} 项 · 已答 ${d.answered} · 必答未答 ${miss}${cm.confirmed ? ' · 已确认，答案续跑中' : ''}</p>
       ${qs}
       <label class="field">处理说明（保持挂起时记录）
         <textarea id="confirmNote" rows="2" placeholder="可留空">${esc(d.keepNote || '')}</textarea>
-      </label>
-      <p id="confirmPanelMsg" class="edit-msg" role="status" aria-live="polite"></p>
+      </label>`;
+    $('#confirmFormFoot').innerHTML = `
       <div id="confirmResumeCard"></div>
       ${resolved ? '' : '<p class="muted small confirm-btn-guide">保持挂起＝暂不处理，说明留档，队列保持暂停 · 保存草稿＝暂存作答，不确认不续跑 · 确认并继续＝答案回传当前条目继续分析，未决问题清零才处理下一条</p>'}
       <footer class="modal-foot">
@@ -1812,18 +1821,23 @@ function renderConfirmForm(d) {
 
 // 确认范围摘要（提交前展示实际将提交的文件）：本单可归属 N + 归属待确认已计入 M；
 // 归属待确认逐项选择后即时更新，未处理完提示须补选。
-function updateConfirmScopeSummary(d) { const el = $('#confirmForm #confirmScopeSummary'); if (!el) return; const m = applicationActions().app.confirmScopeModel(d); el.textContent = m.text; const hint = $('#confirmForm #confirmUnresolved'); if (hint) { hint.textContent = m.hint || ''; hint.classList.toggle('hidden', !m.unresolved); } }
+// BUG-20261031-002：摘要节点随尾区渲染进 #confirmFormFoot，改按全局 id 查找（id 全页唯一）。
+function updateConfirmScopeSummary(d) { const el = $('#confirmScopeSummary'); if (!el) return; const m = applicationActions().app.confirmScopeModel(d); el.textContent = m.text; const hint = $('#confirmForm #confirmUnresolved'); if (hint) { hint.textContent = m.hint || ''; hint.classList.toggle('hidden', !m.unresolved); } }
 
-// 面板动作绑定（归属选择 / 差异查看与重试 / 错误复制 / 保持挂起 / 重新核验 / 保存草稿 / 确认并继续）
+// 面板动作绑定（归属选择 / 差异查看与重试 / 错误复制 / 保持挂起 / 重新核验 / 保存草稿 / 确认并继续）。
+// BUG-20261031-002：表单拆内容区（#confirmForm）与尾区（#confirmFormFoot，动作按钮所在）两个
+// 容器，绑定按元素所在容器分别挂接；四个动作开始时先清空上次反馈——提示只反映最近一次动作
+// 结果，不出现旧结论滞留误导。
 function bindConfirmFormActions(d) {
   const form = $('#confirmForm');
-  form.querySelector('#confirmPanelCancel')?.addEventListener('click', () => applicationActions().app.closeConfirmPanel());
-  form.querySelector('#confirmKeepBtn')?.addEventListener('click', () => applicationActions().confirms.confirmKeepAction(d));
-  form.querySelector('#confirmVerifyBtn')?.addEventListener('click', () => verifyConfirmItem(d.itemId, null).then(() => {}));
-  form.querySelector('#confirmDraftBtn')?.addEventListener('click', () => applicationActions().confirms.confirmDraftAction(d));
-  form.querySelector('#confirmContinueBtn')?.addEventListener('click', () => applicationActions().confirms.confirmContinueAction(d));
+  const foot = $('#confirmFormFoot');
+  foot.querySelector('#confirmPanelCancel')?.addEventListener('click', () => applicationActions().app.closeConfirmPanel());
+  foot.querySelector('#confirmKeepBtn')?.addEventListener('click', () => { confirmPanelMsg(''); applicationActions().confirms.confirmKeepAction(d); });
+  foot.querySelector('#confirmVerifyBtn')?.addEventListener('click', () => { confirmPanelMsg(''); verifyConfirmItem(d.itemId, null).then(() => {}); });
+  foot.querySelector('#confirmDraftBtn')?.addEventListener('click', () => { confirmPanelMsg(''); applicationActions().confirms.confirmDraftAction(d); });
+  foot.querySelector('#confirmContinueBtn')?.addEventListener('click', () => { confirmPanelMsg(''); applicationActions().confirms.confirmContinueAction(d); });
   form.querySelector('#confirmCopyErrBtn')?.addEventListener('click', async () => {
-    const text = d.error && d.error.full;
+    const text = d.error?.full;
     if (!text) return;
     try {
       if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
@@ -1858,6 +1872,18 @@ function bindConfirmFormActions(d) {
   }
   for (const btn of form.querySelectorAll('[data-confirm-diff]')) {
     btn.addEventListener('click', () => loadConfirmDiff(d.itemId, btn.dataset.confirmDiff));
+  }
+}
+
+// BUG-20261031-002：面板内任何输入即清空上次动作反馈——提示只反映最近一次动作结果，
+// 不出现「必答已齐」等旧结论滞留而用户已改动作答的误导。监听一次性绑在静态壳容器上，
+// 不随表单 innerHTML 重建重复绑定；反馈节点缺失（防御）与已空时不重复写。
+function bindConfirmMsgClearOnInput() {
+  for (const root of [$('#confirmForm'), $('#confirmFormFoot')]) {
+    root.addEventListener('input', () => {
+      const msg = $('#confirmPanelMsg');
+      if (msg && msg.textContent) confirmPanelMsg('');
+    });
   }
 }
 
@@ -1897,7 +1923,7 @@ function setConfirmButtonsDisabled(disabled) {
 function renderConfirmResumeCard(d, busy = !!state.confirms.resumeBusy) {
   const model = applicationActions().app.confirmResumeModel(d);
   if (!model) return;
-  const box = $('#confirmForm #confirmResumeCard');
+  const box = $('#confirmResumeCard'); // BUG-20261031-002：卡挂载点随尾区渲染进 #confirmFormFoot，按全局 id 查找
   if (!box) return;
   const { st, meta } = model;
   if (!model.visible) { box.innerHTML = ''; return; }
@@ -3903,6 +3929,7 @@ $('#mask').addEventListener('click', (...args) => applicationActions().app.close
 $('#confirmPanelClose')?.addEventListener('click', () => applicationActions().app.closeConfirmPanel());
 $('#confirmPanelErrorClose')?.addEventListener('click', () => applicationActions().app.closeConfirmPanel());
 $('#confirmPanelErrorRetry')?.addEventListener('click', () => applicationActions().app.loadConfirmDetail());
+bindConfirmMsgClearOnInput(); // BUG-20261031-002：面板内输入即清空上次动作反馈（静态壳容器一次性绑定）
 document.addEventListener('contextmenu', onDocCtxMenu);
 document.addEventListener('keydown', onGlobalKeydown); // REQ-20260910-007：全局单键快捷键唯一注册点（具名处理器定义于绑定区之前）
 // 帮助面板入口接线（顶栏按钮 / 关闭按钮 / 遮罩点击，均走 open/closeShortcutHelp 同一守卫）

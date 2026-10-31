@@ -57,7 +57,9 @@ function buildPanel(detail, { busyId = null } = {}) {
     attr: new Map(), needsReverify: false, opener: null,
   };
   const nodes = new Map();
-  for (const id of ['confirmPanelTitle', 'confirmPanelScope', 'confirmForm', 'confirmScopeSummary', 'confirmUnresolved', 'confirmPanelMsg']) {
+  // BUG-20261031-002：表单拆内容区（#confirmForm）与尾区（#confirmFormFoot，动作按钮所在）
+  // 两段渲染；反馈节点 #confirmPanelMsg 为静态壳节点
+  for (const id of ['confirmPanelTitle', 'confirmPanelScope', 'confirmForm', 'confirmFormFoot', 'confirmScopeSummary', 'confirmUnresolved', 'confirmPanelMsg']) {
     nodes.set(`#${id}`, mkNode());
   }
   const $ = (s) => nodes.get(s) || nodes.get(s.replace(/^#confirmForm /, '')) || null;
@@ -94,6 +96,10 @@ function buildPanel(detail, { busyId = null } = {}) {
   form.querySelectorAll = (sel) => (sel === '[data-confirm-attr]' ? selects
     : sel === '[data-confirm-batch]' ? batchBtns : []);
   form.querySelector = () => null;
+  // 尾区容器：动作按钮本套件不覆盖（黑盒 SC-CONFIRM 覆盖），绑定入口给空实现
+  const foot = nodes.get('#confirmFormFoot');
+  foot.querySelector = () => null;
+  foot.querySelectorAll = () => [];
 
   // 挂真实交互绑定（归属选择 / 批量操作）
   vm.runInContext(appSource.slice(mid, end), ctx);
