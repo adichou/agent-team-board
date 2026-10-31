@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { createInstrumenter } from 'istanbul-lib-instrument';
-import { openBuild, selectVersion, VERSION, versionFile } from './blackbox/build/build-util.mjs';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
+import { openBuild, selectVersion, VERSION, versionFile } from './blackbox/build/lite-build-util.mjs';
+import { installModuleResources } from './lib/browser-module-resources.mjs';
 
 const sourceFile = fileURLToPath(new URL('../web/app.js', import.meta.url));
 const sha = text => createHash('sha256').update(text).digest('hex');
@@ -24,8 +26,11 @@ test('构建状态事件保存选中版本，刷新两次恢复并自证监听�
   const instrumenter = createInstrumenter();
   const instrumented = instrumenter.instrumentSync(source, sourceFile);
   const second = { ...VERSION, id: 'BLD-20261008-002', name: 'v2.0' };
-  const f = await openBuild(t, { versions: [VERSION, second], seed(fs) {
-    fs.writeFileSync(sourceFile, `${instrumented}\nglobalThis.ATB_BUILD_SNAPSHOT_SHA = ${JSON.stringify(expectedSha)};`);
+  t.after(() => assert.equal(sha(readFileSync(sourceFile, 'utf8')), expectedSha, '成功或失败收口时生产源码均不得变化'));
+  const f = await openBuild(t, { versions: [VERSION, second], async setup() {
+    await installModuleResources(t, liteBrowser.page(), {
+      '/app.js': `${instrumented}\nglobalThis.ATB_BUILD_SNAPSHOT_SHA = ${JSON.stringify(expectedSha)};`,
+    });
   } });
   assert.equal(f.requests('POST', '/api/build/version/save').length, 0, '初始读取不得保存版本');
   await selectVersion(f, second.id);

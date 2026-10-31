@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { createInstrumenter } from 'istanbul-lib-instrument';
-import { openBoard, PROJECT_ROOT } from './blackbox/utils.mjs';
+import liteBrowser from 'litenvi-node/lite-browser.mjs';
+import { openBoard, PROJECT_ROOT, REGISTRY_FILE } from './blackbox/lite-board.mjs';
+import { installModuleResources } from './lib/browser-module-resources.mjs';
 
 const sourceFile = fileURLToPath(new URL('../web/actions/app.mjs', import.meta.url));
 const sha = text => createHash('sha256').update(text).digest('hex');
@@ -24,11 +26,15 @@ test('项目预检反馈与按钮状态同步，并自证变更函数全分支',
   const instrumenter = createInstrumenter({ esModules: true });
   const instrumented = instrumenter.instrumentSync(source, sourceFile);
   const expectedSha = sha(source);
-  const f = await openBoard(t, { backend: 'process', uninitializedBoard: true, seed(fs) {
+  t.after(() => assert.equal(sha(readFileSync(sourceFile, 'utf8')), expectedSha, '成功或失败收口时生产源码均不得变化'));
+  const f = await openBoard(t, { uninitializedBoard: true, async setup() {
+    await installModuleResources(t, liteBrowser.page(), {
+      '/actions/app.mjs': `${instrumented}\nglobalThis.ATB_PREVIEW_SOURCE_SHA = ${JSON.stringify(expectedSha)};`,
+    });
+  }, seed(fs) {
     for (const root of ['/mock/new-a', '/mock/new-b', '/mock/new-git/sub', '/mock/new-git/.git']) fs.mkdirSync(root, { recursive: true });
     for (const part of ['data/requirements', 'data/bugs', 'runtime/status']) fs.mkdirSync(`/mock/existing/agent-team-board/${part}`, { recursive: true });
-    fs.writeFileSync('/mock/registry.json', JSON.stringify({ version: 1, projects: [PROJECT_ROOT, '/mock/existing'] }));
-    fs.writeFileSync(sourceFile, `${instrumented}\nglobalThis.ATB_PREVIEW_SOURCE_SHA = ${JSON.stringify(expectedSha)};`);
+    fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, '/mock/existing'] }));
   } });
   await f.page.locator('#btnProjManage').click();
   await expect(f.page.locator('#projModalWrap')).toBeVisible();
