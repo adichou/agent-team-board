@@ -22,8 +22,12 @@ import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import { GIT_HASH as GIT_HASH_LIB, commitHashOf as GIT_COMMIT_HASH_OF, gitLedger, installGitScript } from '../lib/lite-git-script.mjs';
 
-import liteBrowser from 'litenvi-node/lite-browser.mjs';
+import browser from 'litenvi-node/lite-browser.mjs';
+import * as signals from './browser-signals.mjs';
 import { fileURLToPath } from 'node:url';
+
+// 夹具保留原调用入口，信号控制改为显式导入页面门面；浏览器承载仍由 lite-browser 提供。
+const liteBrowser = { ...browser, ...signals };
 
 // lite 口径项目根 = 虚拟假根（对齐旧链 VM 的 /mock/project）：整棵项目树落内存卷，根级发布
 // 文档/工作区文件与真实仓库天然隔离，杜绝越界写穿透真实磁盘。真实仓库根仅作黑名单排除——
@@ -52,7 +56,7 @@ const commitHashOf = GIT_COMMIT_HASH_OF;
 // 不关则用例跑完进程不退、被聚合入口按文件预算强杀判失败——随骨架注册根级 after，导入即收口
 //（unmock 即真实关停 socket，浏览器先关避免半开连接拖住 close）
 after(async () => { await liteBrowser.close(); liteServer.unmock(); });
-const excludeRoots = () => [REAL_ROOT]; // 黑名单：仅真实仓库根走真实 fs（静态资源/mtime 探测），其余全卷内
+const excludeRoots = () => [REAL_ROOT, path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-browser-timer.mjs')))]; // 系统源码与浏览器依赖走真实盘，业务数据留在内存卷。
 
 // 预检一个空闲端口（绑后即放）：动态端口世界，避免与开发态 8888 常驻服务撞口
 function reservePort() {
@@ -231,7 +235,7 @@ export async function openBoard(t, provided = {}) {
     await page.locator('#initCard').waitFor({ timeout: 10_000 }); // 未初始化：等初始化卡（看板隐藏）
   }
   liteServer.resetRequests(); // 用例观测从页面就绪后起算
-  // 信号 mock 逐例生效：页面就绪后设置（状态存页面 window，导航即失效——本函数每次至少两次
+  // 信号 mock 逐例生效：页面就绪后设置（状态存页面模块，导航即失效——本函数每次至少两次
   // goto，上一用例的 mock 天然清零，无须显式复位）；仅当用例显式请求时才付一次 evaluate 往返
   if (options.signalMock) await liteBrowser.setSignalMock(options.signalMock);
   const fixture = {
@@ -244,7 +248,7 @@ export async function openBoard(t, provided = {}) {
         get requests() { return liteServer.requests(); }, // 快照 getter（旧 environment.http.requests 契约：访问即重取——poll 轮询与活账本等价）
       },
       git: envGit(),
-      signals: { // 页面信号 mock 透传（lite-browser setSignalMock / triggerSignalTimeout）
+      signals: { // 页面信号门面控制（普通模块导入，不注入初始化脚本）。
         setSignalMock: (mock) => liteBrowser.setSignalMock(mock),
         triggerSignalTimeout: () => liteBrowser.triggerSignalTimeout(),
       },

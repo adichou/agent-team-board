@@ -24,6 +24,8 @@ function toSandboxModule(file) {
   const source = fs.readFileSync(path.join(actionsDir, file), 'utf8');
   const names = [];
   const inner = source
+    // 旧 View 沙箱以自身 AbortSignal 作为环境边界，与其 fetch 通道一致；保留完整 action 逻辑。
+    .replace(/^import\s*\{\s*AbortSignal\s*\}\s*from\s*['"]litenvi-node\/lite-browser-timer\.mjs['"];\s*$/gm, '')
     .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/(\w+)\.mjs['"];\s*$/gm, (_, imported, domain) => domain === 'http' ? '' : imported.split(',').map(name => `const ${name.trim()} = (...args) => window.ATBActions.${domain}.${name.trim()}(...args);`).join('\n'))
     .replace(/^export\s+(async\s+function|const|function|let|var)\s+([A-Za-z_$][\w$]*)/gm, (_, kind, name) => {
       names.push(name);

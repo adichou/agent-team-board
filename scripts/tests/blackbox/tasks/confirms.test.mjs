@@ -1,8 +1,3 @@
-// 任务确认面板（待人工确认：分析作答 / 开发补交核对）浏览器功能用例：真实页面与生产前后端，
-// 环境边界使用 litenvi-node（lite 链）。覆盖面：问题展示与草稿合并、保持挂起只写说明、必答
-// 校验、确认续跑与提示词复制复用、作答/详情/差异读取失败重试、响应闸门竞态（旧响应不释放新
-// 忙态）、60 秒请求超时（lite-browser 信号 mock gate 触发，页面真实超时分支不变）。用例注释
-// 格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
@@ -214,34 +209,25 @@ test('SC-CONFIRM-10 旧草稿响应不释放新面板忙态', async t => {
   } finally { first.resolve(); second.resolve(); }
 });
 
-/** 场景：60 秒请求超时释放忙态并可重试，迟到响应不改写错误提示、不重复请求。超时时机经
- * lite-browser 信号 mock gate 模式手动触发——页面真实超时分支（AbortSignal.timeout 60 秒常量、
- * TimeoutError catch → 文案 → 恢复）不变，仅触发时机受控；文案「60 秒」来自
- * CONFIRM_REQ_TIMEOUT_MS 常量仍被断言覆盖。单号 REQ-20261025-001（来源 confirm-lifecycle-migration.mjs#actualSixtySecondTimeoutReleasesBusyAndMakesRetryPossible）。 */
+/**
+ * 场景：确认续跑真实请求超时释放忙态，迟到响应不改写错误提示或重复请求。
+ * 输入：【文件】waiting 分析确认；【界面】门面 gate 模式填写“等待超时的回答”，继续响应等待后手动触发超时，再放行迟到响应。
+ * 预期：显示 60 秒超时与可重试提示，按钮恢复；确认请求始终只有一次。
+ * 单号：REQ-20261025-001、REQ-20261031-006
+ */
 test('SC-CONFIRM-11 六十秒超时释放忙态', async t => {
-  // gate 模式下页面 timed signal 挂起不自行触发：响应闸门期间请求在途，超时由测试显式触发——
-  // 用例秒级完成，不再真实等待 60 秒
   const f = await openConfirmation(t, 'analyze', { signalMock: { mode: 'gate' } }), gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${CONFIRM_ID}/continue`, phase: 'response', wait: gate.promise, once: true });
   try {
-    // 输入：填必答后确认并继续（响应被闸门挂起；gate mock 下超时信号不自行触发）
     await f.page.locator('[data-cq="Q1"]').fill('等待超时的回答');
     await f.page.locator('#confirmContinueBtn').click();
     await expect(f.page.locator('#confirmContinueBtn')).toBeDisabled();
-    // 等作答跳已落账、确认跳在途再触发：按钮禁用是点击同步置忙，answer 尚可能在途——
-    // 过早触发会把 answer 的在途 signal 一并中止，错误走 answer catch 而非确认超时分支
     await expect.poll(() => f.requests('POST', `/api/confirms/${CONFIRM_ID}/continue`).length).toBe(1);
-    // 输入：触发页面 60 秒超时（signal mock 以 TimeoutError 中止在途 timed signal）
     await f.environment.signals.triggerSignalTimeout();
-    // 预期 1：页面超时分支——明确提示（含 60 秒口径）且按钮恢复
     await expect(f.page.locator('#confirmPanelMsg')).toContainText(/请求超时.*60 秒.*可重试/);
     await expect(f.page.locator('#confirmContinueBtn')).toBeEnabled();
-    // 预期 2：超时不自动重复确认
     assert.equal(f.requests('POST', `/api/confirms/${CONFIRM_ID}/continue`).length, 1, '超时不自动重复确认');
-    // 输入：放行迟到响应
     gate.resolve();
-    // 预期 3：lite 回环口径——页面超时已弃连，迟到回包随连接丢弃（账本无 response 记录）；
-    // 断言只看错误提示不被改写、不触发重复确认
     await expect(f.page.locator('#confirmPanelMsg')).toContainText(/请求超时/);
     assert.equal(f.requests('POST', `/api/confirms/${CONFIRM_ID}/continue`).length, 1, '迟到响应不触发重复确认');
   } finally { gate.resolve(); }
