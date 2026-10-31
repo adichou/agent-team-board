@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { buildPublishApi } from './lib/build-publish-api.mjs';
+import { pkg_withBrowserTimerResource } from './lib/browser-timer-resource.mjs';
 // Status Board 本地服务 —— 零依赖 Node http，默认端口 8888。
 // 单服务多项目：所有数据 API 支持 ?project=<项目根绝对路径>，
 // 未传时用默认项目（注册表第一项，首启以启动目录播种）。
@@ -4657,7 +4658,7 @@ async function handleApi(req, res, u, pathname) {
   return sendJson(res, 404, { error: `未知接口：${req.method} ${pathname}` });
 }
 
-const server = liteServer.createServer((req, res) => {
+const server = liteServer.createServer(pkg_withBrowserTimerResource((req, res) => {
   const u = new URL(req.url, `http://${HOST}`);
   const pathname = decodeURIComponent(u.pathname);
   Promise.resolve()
@@ -4680,7 +4681,7 @@ const server = liteServer.createServer((req, res) => {
     .catch((e) => {
       sendJson(res, e instanceof core.AtbError ? 400 : 500, { error: e.message });
     });
-});
+}));
 
 function onListening() {
   console.log(`agent-team-board Status Board → http://${HOST}:${PORT}`);

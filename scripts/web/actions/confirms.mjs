@@ -7,6 +7,7 @@
 //   （busyId 防打断 / 失败保留旧值）、详情写入、核验触发与任务态读取、保留挂起、草稿作答、
 //   挂起原因归类。面板业务编排（seq 迟到丢弃 / busy / 显式归属校验）归本模块；DOM 归 View。
 import { fetchApi, fetchApiResponse } from './http.mjs';
+import { AbortSignal } from 'litenvi-node/lite-browser-timer.mjs';
 
 const call = (components, pathname, opts = {}) =>
   fetchApiResponse(pathname, opts, components.state.project);
