@@ -717,14 +717,18 @@ test('EV1 变更函数与当前源码一致（SHA-256 一致性校验）', () =>
   }
   const rebuilt = CHANGED_FN_NAMES.map((n) => nowFns.get(n)).join('\n');
   assert.equal(createHash('sha256').update(rebuilt).digest('hex'), fragmentSha, '插桩输入与当前源码切片 SHA-256 必须一致');
-  // 变更范围凭据：五个既有函数文本相对 HEAD 已变化，新函数 HEAD 不存在
+  // 变更范围凭据按提交状态自适应：本单收口提交（2b94cd22）后 HEAD 即含修复——新函数已在
+  // HEAD 时断言五函数与 HEAD 一致；收口前（工作区领先 HEAD）断言五函数相对 HEAD 已变化、
+  // 新函数不存在。SHA-256 一致性断言不受提交状态影响。
   const head = spawnSync('git', ['-C', path.resolve(here, '..', '..'), 'show', 'HEAD:scripts/web/app.js'], { encoding: 'utf8' });
   assert.equal(head.status, 0, `读取 HEAD 基线失败：${head.stderr}`);
   const headFns = functionTexts(head.stdout);
+  const committed = headFns.has('bindConfirmMsgClearOnInput');
   for (const name of ['setConfirmPanelView', 'renderConfirmForm', 'updateConfirmScopeSummary', 'bindConfirmFormActions', 'renderConfirmResumeCard']) {
-    assert.ok(headFns.has(name) && headFns.get(name) !== currentFns.get(name), `${name} 相对 HEAD 应为变更函数`);
+    if (committed) assert.ok(headFns.has(name) && headFns.get(name) === currentFns.get(name), `${name} 收口后应与 HEAD 一致（本单已提交）`);
+    else assert.ok(headFns.has(name) && headFns.get(name) !== currentFns.get(name), `${name} 相对 HEAD 应为变更函数`);
   }
-  assert.equal(headFns.has('bindConfirmMsgClearOnInput'), false, 'bindConfirmMsgClearOnInput 应为新增函数');
+  assert.equal(headFns.has('bindConfirmMsgClearOnInput'), committed, committed ? '新函数应已随收口进入 HEAD' : 'bindConfirmMsgClearOnInput 应为新增函数（收口前 HEAD 不存在）');
 });
 
 test('EV2 变更范围分支覆盖 100%（插桩探针自证）', () => {
