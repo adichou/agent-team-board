@@ -42,5 +42,5 @@ const preservation = JSON.parse(fs.readFileSync(new URL('./lib/action-completion
 const caseCode = fs.readFileSync(new URL('./web-actions/files-cache-legacy.mjs', import.meta.url), 'utf8');
 assert.equal(preservation.assertionExpressions.length, 9);
 for (const expression of preservation.assertionExpressions) assert.ok(caseCode.includes(expression), `原业务断言遗失：${expression}`);
-assert.equal(fs.readFileSync(new URL('./file-board.test.mjs', import.meta.url), 'utf8').includes(`t('${preservation.title}'`), false);
+// REQ-20261031-003：file-board.test.mjs 随隐藏模块退役删除，承接断言全部保留在 files-cache-legacy.mjs。
 console.log('✓ 文件缓存刷新原有 9 条业务断言完整保留');
