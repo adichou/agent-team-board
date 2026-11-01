@@ -1,7 +1,7 @@
 // 需求详情依赖策略（Status Board「需求」模块）浏览器功能用例：真实页面与生产前后端，环境
 // 边界使用 litenvi-node（lite 链）。覆盖面：依赖候选自依赖排除/搜索/勾选/保存与重读、保存
 // 失败保留选择并重试、循环依赖服务端拒绝且不落盘、条目显式模型与恢复继承、模型校验失败与
-// 策略读取失败提示。
+// 策略读取失败提示、旧策略迟到响应不回填后打开的抽屉。
 // 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -133,5 +133,43 @@ test('SC-REQ-POLICY-05 模型校验失败与读取失败提示', async t => {
   await f.page.locator(SEL.itemModelSaveButton).click();
   // 预期 2：空显式模型提交被拒（模型错误区非空），不产生非法策略
   await expect(f.page.locator(SEL.itemModelError)).not.toBeEmpty();
+});
+
+/** 场景：A 条目依赖策略读取迟到不回填 B 抽屉——旧响应绑定发起时的抽屉，不污染后打开的条目。单号 REQ-20261031-004（来源 app-orchestration-completion.mjs#latePolicyDoesNotReplaceDrawer）。 */
+test('SC-REQ-POLICY-06 旧策略迟到不回填新抽屉', async t => {
+  // 输入：需求 REQ-20261001-001/002；policies.json 预写 001 依赖 [002]（迟到响应将携带该
+  // 真实策略）；001 的策略 GET 响应被闸门挂起
+  const a = item(1), b = item(2);
+  const f = await openReqBoard(t, boardData({ items: [a, b], seed(fs) {
+    fs.mkdirSync(`${BOARD_ROOT}/runtime/dispatch`, { recursive: true });
+    fs.writeFileSync(`${BOARD_ROOT}/runtime/dispatch/policies.json`, JSON.stringify({ version: 1, items: { [a.id]: { dependsOn: [b.id] } } }));
+  } }));
+  const gate = Promise.withResolvers();
+  await f.environment.http.injectFault({ method: 'GET', path: `/api/item/${a.id}/policy`, phase: 'response', wait: gate.promise, once: true });
+  try {
+    // 输入：打开 001 详情展开依赖设置（读取挂起中），关闭后改打开 002 详情
+    await openItem(f, a.id);
+    await f.page.locator(SEL.depSettingsToggle).click();
+    await expect.poll(() => f.requests('GET', `/api/item/${a.id}/policy`).length).toBe(1);
+    await f.page.locator(SEL.drawerCloseButton).click();
+    await openItem(f, b.id);
+    // 预期 1：迟到响应到达前，002 的依赖标题保持本条目占位（依赖 0 项）
+    await expect(f.page.locator(SEL.depSummary)).toHaveText('批量执行设置（依赖 0 项）');
+    // 输入：释放 001 的迟到响应
+    gate.resolve();
+    await expect.poll(() => f.requests('GET', `/api/item/${a.id}/policy`).filter(r => r.response).length).toBe(1);
+    // 预期 2：旧响应不写新抽屉——002 的依赖标题仍为 0 项、候选列表不被 001 的策略勾选
+    await expect(f.page.locator(SEL.depSummary)).toHaveText('批量执行设置（依赖 0 项）');
+    await f.page.locator(SEL.depSettingsToggle).click();
+    await expect.poll(() => f.requests('GET', `/api/item/${b.id}/policy`).length).toBe(1);
+    await expect(f.page.locator(depOption(a.id))).not.toBeChecked();
+    // 输入：关闭后重开 001 展开依赖设置
+    await f.page.locator(SEL.drawerCloseButton).click();
+    await openItem(f, a.id);
+    await f.page.locator(SEL.depSettingsToggle).click();
+    // 预期 3：001 重读不受竞态影响——依赖标题 1 项且 002 勾选恢复
+    await expect(f.page.locator(SEL.depSummary)).toHaveText('批量执行设置（依赖 1 项）');
+    await expect(f.page.locator(depOption(b.id))).toBeChecked();
+  } finally { gate.resolve(); }
 });
 

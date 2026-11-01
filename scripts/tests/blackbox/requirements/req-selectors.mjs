@@ -97,6 +97,7 @@ export const SEL = {
   shotPreviewImage: '#shotPreviewBody img',
   // 依赖与条目模型
   depSettingsToggle: '#depSettings > summary',
+  depSummary: '#depSettings > summary',
   depOptions: '#depList input',
   depFilter: '#depFilter',
   depSaveButton: '#depSave',

@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBoard, PROJECT_ROOT, BOARD_ROOT, REGISTRY_FILE } from '../lite-board.mjs';
+import { openBoard, PROJECT_ROOT, BOARD_ROOT, REGISTRY_FILE, boardData, item } from '../lite-board.mjs';
 
 async function openProjects(t, options = {}) {
   const f = await openBoard(t, options);
@@ -164,6 +164,42 @@ test('SC-PROJECT-07 导入已有项目与落位', async t => {
   assert.equal(f.requests('POST', '/api/init').length, 0, '导入已有项目不能重新初始化');
 });
 
+/** 场景：导入注册响应迟到仍完成入册与切换（与 SC-PROJECT-07 同口径，迟到不丢失不重复），主项目数据不被污染。单号 REQ-20261031-004（来源 application-composition.mjs#creationUsesOneFactoryAndFreezesRequestProject 迟到放行段）。 */
+test('SC-PROJECT-09 导入迟到不改变当前项目', async t => {
+  // 输入：主项目已有一条待接受需求；第三项目 /mock/late 有标准看板目录与 config；其导入的
+  // 注册 POST 响应被闸门挂起
+  const seeded = item(1, { title: '主项目原需求' });
+  const late = '/mock/late';
+  const f = await openProjects(t, boardData({ items: [seeded], seed(fs) {
+    for (const name of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks']) fs.mkdirSync(`${late}/agent-team-board/${name}`, { recursive: true });
+    fs.writeFileSync(`${late}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, date: '20261008', counters: { requirement: 0, bug: 0 } }));
+  } }));
+  const gate = Promise.withResolvers();
+  await f.environment.http.injectFault({ method: 'POST', path: '/api/register', phase: 'response', wait: gate.promise, once: true });
+  try {
+    // 输入：① 导入模式提交 /mock/late（注册在途）后先经选择器切回主项目
+    await f.page.locator('#projMode').selectOption('import');
+    await f.page.locator('#projPath').fill(late);
+    await f.page.locator('#projSubmit').click();
+    await expect.poll(() => f.requests('POST', '/api/register').length).toBe(1);
+    await f.page.locator('#projectSel').selectOption(PROJECT_ROOT);
+    await expect(f.page.locator('#projectSel')).toHaveValue(PROJECT_ROOT);
+    // 输入：② 释放迟到的注册响应
+    gate.resolve();
+    await expect.poll(() => f.requests('POST', '/api/register').filter(r => r.response).length).toBe(1);
+    // 预期 1：导入完成即切换（与 SC-PROJECT-07 同口径，迟到响应不丢失切换）——选择器落到 /mock/late
+    await expect(f.page.locator('#projectSel')).toHaveValue(late);
+    // 预期 2：注册表收录两项目、零 init 请求（迟到导入不重新初始化）
+    assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(REGISTRY_FILE)).projects, [PROJECT_ROOT, late], '迟到导入仍完成入册');
+    assert.equal(f.requests('POST', '/api/init').length, 0, '迟到导入不能重新初始化');
+    // 输入：③ 切回主项目
+    await f.page.locator('#projectSel').selectOption(PROJECT_ROOT);
+    // 预期 3：主项目数据完好——原需求仍可见可读
+    await expect(f.page.locator('#reqView')).toBeVisible();
+    await expect(f.page.locator(`#reqList .req-row[data-id="${seeded.id}"]`)).toBeVisible();
+  } finally { gate.resolve(); }
+});
+
 /** 场景：未初始化目录不能作为已有项目导入。单号 REQ-20261025-001（来源 project-manage.mjs#importProjectFlow）。 单号 REQ-20260830-001（来源 multi-project.test.mjs）。 */
 test('SC-PROJECT-08 拒绝导入未初始化目录', async t => {
   // 输入：空目录 /mock/not-initialized；导入模式提交该路径
@@ -177,4 +213,24 @@ test('SC-PROJECT-08 拒绝导入未初始化目录', async t => {
   // 预期 2：不生成看板，不污染注册表
   assert.equal(f.environment.fs.exists('/mock/not-initialized/agent-team-board'), false, '导入失败不能创建看板');
   assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(REGISTRY_FILE)).projects, [PROJECT_ROOT], '失败导入不应污染注册表');
+});
+
+/** 场景：注册表读取失败时新建表单目标条明确报错并禁用提交（不猜测项目名），经选择器重试成功后恢复。单号 REQ-20261031-004（来源 app-residual-completion.mjs#projectPreviewEligibilityAndLabels）。 */
+test('SC-PROJECT-10 注册表失败禁用创建并重试恢复', async t => {
+  // 输入：首轮 GET /api/health 注入一次性 503「注册表暂不可读」（项目列表进入失败态）
+  const f = await openBoard(t, { faults: [{ method: 'GET', path: '/api/health', status: 503, body: { error: '注册表暂不可读' }, once: true }] });
+  // 预期 1：项目选择器进入失败态——出现「加载失败，点此重试」占位
+  await expect(f.page.locator('#projectSel')).toContainText('加载失败');
+  // 输入：打开新建表单看目标项目条
+  await f.page.locator('#btnNew').click();
+  // 预期 2：目标条明确「无法确认目标项目」，两个提交按钮禁用（不会静默创建到猜测项目）
+  await expect(f.page.locator('#newProjBanner')).toContainText('无法确认目标项目');
+  await expect(f.page.locator('#fSubmit')).toBeDisabled();
+  await expect(f.page.locator('#fSubmitAccept')).toBeDisabled();
+  // 输入：保持表单开着，通过选择器的重试占位触发注册表重拉
+  await f.page.locator('#projectSel').selectOption('__retry__');
+  // 预期 3：重试成功后目标条恢复当前项目与路径，提交恢复可用
+  await expect(f.page.locator('#newProjBanner')).toContainText(PROJECT_ROOT);
+  await expect(f.page.locator('#fSubmit')).toBeEnabled();
+  await expect(f.page.locator('#fSubmitAccept')).toBeEnabled();
 });

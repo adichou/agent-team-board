@@ -2,7 +2,7 @@
 // 环境：完整生产 action，HTTP、时钟、存储与界面输入/显示能力由隔离夹具提供。
 // 运行：node --experimental-vm-modules scripts/tests/web-actions/app-controls-completion.mjs
 import assert from 'node:assert/strict';
-import { actionFixture, reply, deferred, plain } from '../lib/action-fixture.mjs';
+import { actionFixture, reply, deferred } from '../lib/action-fixture.mjs';
 import { runCases } from './utils.mjs';
 await runCases([
   /**
@@ -28,27 +28,6 @@ await runCases([
       await f.clock.tickAsync(250);
       assert.equal(state.global.q, '匹配');
       assert.deepEqual(events, ['search', 'global']);
-    } finally { await f.dispose(); }
-  },
-  /**
-   * 场景：条目展示模型保持状态和类型语义。
-   * 输入：五种需求状态且已有完成上报，以及 Bug 类型。
-   * 预期：提交、接受、计划标志对应状态；开发与完成显示提交信息，已完成不显示待测试，Bug 不视为需求。
-   * 单号：REQ-20261007-001
-   */
-  async function itemVisibilityRulesRetainStatusAndTypeMeaning() {
-    const f = await actionFixture({ domain: 'app' });
-    try {
-      for (const status of ['submitted', 'accepted', 'planned', 'in-progress', 'done']) {
-        const m = f.action.itemPresentation({ status, type: 'requirement', agentCompletedAt: 'now' });
-        assert.equal(m.submitted, status === 'submitted');
-        assert.equal(m.accepted, status === 'accepted');
-        assert.equal(m.planned, status === 'planned');
-        assert.equal(m.commitVisible, status === 'done' || status === 'in-progress');
-        assert.equal(m.testFlag, status !== 'done');
-        assert.equal(m.isRequirement, true);
-      }
-      assert.equal(f.action.itemPresentation({ type: 'bug' }).isRequirement, false);
     } finally { await f.dispose(); }
   },
   /**
@@ -117,16 +96,5 @@ await runCases([
       assert.deepEqual(busy, [true, false]);
       assert.match(statuses[0], /不可写.*草稿已保留/);
     } finally { await f.dispose(); }
-  },
-  /**
-   * 场景：可见条目取搜索命中与当前档的交集。
-   * 输入：已接受档，搜索只命中 A，看板另含同档 B 与计划条目 C。
-   * 预期：可见列表仅返回 A。
-   * 单号：REQ-20261007-001
-   */
-  async function selectedVisibleItemsRespectBothSearchAndLane() {
-    const state = { reqFilter: 'accepted', reqSort: 'created-desc', search: { q: 'match', res: { items: [{ id: 'A' }] }, resQ: 'match' }, board: { items: [{ id: 'A', status: 'accepted' }, { id: 'B', status: 'accepted' }, { id: 'C', status: 'planned' }] } };
-    const f = await actionFixture({ domain: 'app', state });
-    try { assert.deepEqual(plain(f.action.visibleItems()).map((x) => x.id), ['A']); } finally { await f.dispose(); }
   },
 ]);

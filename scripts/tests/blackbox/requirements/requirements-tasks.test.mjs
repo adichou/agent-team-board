@@ -41,15 +41,19 @@ test('SC-REQ-TASK-01 AI 快捷入口资格和完善徽标跳转', async t => {
   assert.equal(f.requests('POST', '/api/commit/create').length, 0);
 });
 
-/** 场景：AI 分析创建与提示词复制不受搜索勾选收窄——快捷入口就地创建任务并复制提示词（不走 gotoRuns 导航链路）。单号 REQ-20261021-001。 单号 REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）。 单号 REQ-20260917-001（来源 req-20260917-001.test.mjs）。 单号 BUG-20260915-009（来源 lane-quick-entry-precise-20260915-009.test.mjs）。 */
+/** 场景：AI 分析创建与提示词复制不受搜索勾选收窄——快捷入口就地创建任务并复制提示词（不走 gotoRuns 导航链路）。单号 REQ-20261021-001。 单号 REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）。 单号 REQ-20260917-001（来源 req-20260917-001.test.mjs）。 单号 BUG-20260915-009（来源 lane-quick-entry-precise-20260915-009.test.mjs）。 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#refineStartUsesAllCandidatesDespiteSearch）。 */
 test('SC-REQ-TASK-02 AI 分析创建与提示词复制不受搜索勾选收窄', async t => {
   // 输入：两个已接受条目 REQ-20261001-001「分析候选甲」、REQ-20261001-002「其他候选乙」，切「已接受」档
   const a = item(1, { status: 'accepted', title: '分析候选甲' }), b = item(2, { status: 'accepted', title: '其他候选乙' });
   const f = await openReqBoard(t, boardData({ items: [a, b] }));
   await lane(f, 'accepted');
-  // 输入：搜索「分析候选甲」回车（列表只剩 1 行），勾选候选甲复选框
-  await f.page.locator(SEL.searchInput).fill('分析候选甲');
+  // 输入：搜索「␣␣分析候选甲␣␣」（带首尾空白）回车（列表只剩 1 行），勾选候选甲复选框
+  await f.page.locator(SEL.searchInput).fill('  分析候选甲  ');
   await f.page.locator(SEL.searchInput).press('Enter');
+  // 预期 0：搜索词归一进请求（q 去首尾空白），列表只剩 1 行
+  const searches = f.requests('GET', '/api/search');
+  assert.equal(searches.length, 1);
+  assert.equal(new URLSearchParams(searches[0].query).get('q'), '分析候选甲');
   await expect(f.page.locator(SEL.reqRows)).toHaveCount(1);
   await row(f, a.id).getByRole('checkbox').check();
   // 输入：点快捷入口创建分析任务

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const uiNames = JSON.parse(fs.readFileSync(new URL('../lib/application-ui-ports.json', import.meta.url), 'utf8'));
-import { actionFixture, reply, deferred } from '../lib/action-fixture.mjs';
+import { actionFixture } from '../lib/action-fixture.mjs';
 import { runCases } from './utils.mjs';
 
 // 仅替换 UI 能力；所有业务域和请求通道均加载实际生产模块。
@@ -36,44 +36,6 @@ await runCases([
       assert.equal(f.clock.countTimers(), serverTimers+1);
       f.action.board.stopPolling();
       assert.equal(f.clock.countTimers(), serverTimers);
-    } finally { await f.dispose(); }
-  },
-  /**
-   * 场景：统一装配使用实际搜索域和当前原始输入。
-   * 输入：项目 /p，输入带空白关键词，搜索接口成功。
-   * 预期：仅一次搜索请求，关键词去空白并绑定项目，结果关键词同步收敛。
-   * 单号：REQ-20261007-001
-   */
-  async function searchUsesRealDomainAndCurrentInput() {
-    const state = { project: '/p', view: 'status', drawer: {}, reqFilter: 'submitted', search: { q: '', seq: 0 }, batch: {}, refine: {}, global: {}, banner: { layers: [] } };
-    const f = await actionFixture({ domain: 'application', components: ports(state, { readSearchQuery: () => ' 关键字 ' }), routes: {} });
-    try {
-      await f.action.board.runSearch();
-      assert.equal(f.requests.length, 1);
-      assert.equal(f.requests[0].query.q, '关键字');
-      assert.equal(f.requests[0].query.project, '/p');
-      assert.equal(state.search.resQ, '关键字');
-    } finally { await f.dispose(); }
-  },
-  /**
-   * 场景：统一新建工厂防重复并冻结请求项目。
-   * 输入：旧项目新建响应延迟，重复提交后切换项目。
-   * 预期：只创建一次且标题归一；请求仍绑定旧项目，迟到响应后释放新建忙态。
-   * 单号：REQ-20261007-001
-   */
-  async function creationUsesOneFactoryAndFreezesRequestProject() {
-    const gate = deferred(), state = { project: '/p', projectsState: 'ok', view: 'status', board: { initialized: true, items: [] }, drawer: {}, search: { q: '' }, newForm: { shots: [], busy: false } };
-    const f = await actionFixture({ domain: 'application', components: ports(state), routes: { 'POST /api/new': {phase:'response',wait:gate.promise} } });
-    try {
-      const pending = f.action.app.submitNew({ type: 'req', title: ' 标题 ', description: ' 描述 ' });
-      await f.until(() => f.requests.length === 1);
-      await f.action.app.submitNew({ type: 'req', title: '重复', description: '' });
-      assert.equal(f.requests.length, 1);
-      assert.equal(f.requests[0].body.title, '标题');
-      state.project = '/new';
-      gate.resolve(); await pending;
-      assert.equal(f.requests[0].query.project, '/p');
-      assert.equal(state.newForm.busy, false);
     } finally { await f.dispose(); }
   },
   /**

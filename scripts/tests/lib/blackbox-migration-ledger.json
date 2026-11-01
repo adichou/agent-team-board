@@ -5,7 +5,7 @@
   "files": [
     {
       "source": "app-boundary-completion.mjs",
-      "sha256": "c064f3738ee6a6f8f3f2cfb49dbfb3ad88e1e5c8f6ce9f3d80c880de1902bb5e",
+      "sha256": "f0c47fb50c2393e3d80f31bd7e26c7c79dbe1eea8e74f2ef85f20b1bab55ceae",
       "removed": false,
       "cases": [
         {
@@ -15,8 +15,8 @@
           "targets": [
             "requirements/requirements-tasks.test.mjs#SC-REQ-TASK-02"
           ],
-          "retainedReason": "原例直接更换候选数组并读取canStart/query字段；页面全队列启动行为已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "页面全队列启动与搜索词归一由真实页面黑盒承接（SC-REQ-TASK-02 断言 q 归一与候选 2）；refineStartModel 返回对象不再作为页面验收。"
         },
         {
           "name": "timelineAndAttemptRulesPreserveInputs",
@@ -125,7 +125,7 @@
     },
     {
       "source": "app-controls-completion.mjs",
-      "sha256": "e26244ef87aee7d0992333bdbdee91c0ff04fe0c923882cdaf880693c11b760b",
+      "sha256": "9628ab21290b1d0e7e3a659c74c93c9aaa2d0fe46a6846f01e64e5687566acf5",
       "removed": false,
       "cases": [
         {
@@ -146,8 +146,8 @@
           "targets": [
             "requirements/requirements-list.test.mjs#SC-REQ-LIST-03"
           ],
-          "retainedReason": "原例逐字段读取五种itemPresentation布尔值，页面只呈现组合结果，内部字段断言保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "五档提交标记与待测试提示的状态语义由真实页面行/详情承接（SC-REQ-LIST-03 预期 4/5）；itemPresentation 返回对象不再作为页面验收。"
         },
         {
           "name": "stopCancellationMakesNoRequest",
@@ -194,8 +194,8 @@
           "targets": [
             "requirements/requirements-batch.test.mjs#SC-REQ-BATCH-02"
           ],
-          "retainedReason": "原例使用A/B/C非法单号手工拼接搜索结果与档位，页面行为已覆盖，visibleItems返回值原断言保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "搜索命中与当前档交集由真实页面跨档种子承接（SC-REQ-BATCH-02 已计划同名词条目不可见、批量不越档）；visibleItems 返回数组不再作为页面验收。"
         }
       ],
       "retainedFile": "contract-app-controls-completion.mjs",
@@ -247,7 +247,7 @@
     {
       "source": "app-orchestration-completion.mjs",
       "sha256": "d31a041f71987d8fd928f1d905c609b8b0b1090255bd94923549d712d739ba1e",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "selectionRules",
@@ -255,10 +255,10 @@
           "module": "requirements",
           "targets": [
             "requirements/requirements-batch.test.mjs#SC-REQ-BATCH-01",
-            "requirements/requirements-batch.test.mjs#SC-REQ-BATCH-02"
+            "requirements/requirements-batch.test.mjs#SC-REQ-BATCH-07"
           ],
-          "retainedReason": "原例直接传非法选择档位并断言Set身份/回调计数；页面只提供合法档位。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "档位选择隔离与全不选仅当前档由真实页面承接（SC-REQ-BATCH-07 预期 3b/3c）；选择桶 Set 结构不再作为页面验收。"
         },
         {
           "name": "previewBeforeInit",
@@ -266,20 +266,21 @@
           "module": "project",
           "targets": [
             "project/project.test.mjs#SC-PROJECT-01",
-            "project/project.test.mjs#SC-PROJECT-02"
+            "project/project.test.mjs#SC-PROJECT-02",
+            "project/project.test.mjs#SC-PROJECT-06"
           ],
-          "retainedReason": "原例直接调用预检编排并读取返回对象；页面两步预检与路径变化已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "相对路径零请求、绝对路径归一预检不初始化与确认初始化文案由真实页面承接；projPanel 内部对象与回调序列不再作为页面验收。"
         },
         {
           "name": "latePolicyDoesNotReplaceDrawer",
           "line": 55,
           "module": "requirements",
           "targets": [
-            "requirements/requirements-policy.test.mjs#SC-REQ-POLICY-04"
+            "requirements/requirements-policy.test.mjs#SC-REQ-POLICY-06"
           ],
-          "retainedReason": "原例替换抽屉代号和policy对象制造迟到，内部对象不开放；可见模型策略表单另有黑盒。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "A 策略迟到不回填 B 抽屉由真实页面响应闸门承接（SC-REQ-POLICY-06 全链路含重读恢复）；drawer 内部标记不再作为页面验收。"
         }
       ],
       "retainedFile": "contract-app-orchestration-completion.mjs",
@@ -339,7 +340,7 @@
     },
     {
       "source": "app-residual-completion.mjs",
-      "sha256": "52abf792a771d4bc3f1a9a50733f19f1d27d6a9940a1f558ae185987937d36c0",
+      "sha256": "cf13277b428a091cf4d862d7d12bd93dc3b973920c142bbe059271f29981413e",
       "removed": false,
       "cases": [
         {
@@ -397,12 +398,11 @@
           "line": 105,
           "module": "project",
           "targets": [
-            "project/project.test.mjs#SC-PROJECT-01",
             "project/project.test.mjs#SC-PROJECT-06",
-            "project/project.test.mjs#SC-PROJECT-07"
+            "project/project.test.mjs#SC-PROJECT-10"
           ],
-          "retainedReason": "原例直接切projectsState与preview对象枚举标签，页面可达预检标签保持正确期望并暴露BUG-20261026-001。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "注册表失败禁创建、重试恢复与预检文案切换由真实页面承接（SC-PROJECT-10）；newProjectPresentation 返回对象不再作为页面验收。"
         },
         {
           "name": "confirmationAndLayoutButtonRules",
@@ -506,7 +506,7 @@
     },
     {
       "source": "application-composition.mjs",
-      "sha256": "352751308e1627ffe15e8789d8c0b8d2f532ba2aa6a56ff28e687f3390de5ccd",
+      "sha256": "6eb06a9f2efb2035094b3cb0f360951254df1566a7845b7d8e03c81ee0aea609",
       "removed": false,
       "cases": [
         {
@@ -521,17 +521,22 @@
           "name": "searchUsesRealDomainAndCurrentInput",
           "line": 47,
           "module": "shared",
-          "targets": [],
-          "retainedReason": "工厂装配契约：直接检查延迟初始化、domain对象身份与依赖注入回调，真实页面无法选择装配形态；页面业务行为另在对应模块覆盖。",
-          "disposition": "contract"
+          "targets": [
+            "requirements/requirements-list.test.mjs#SC-REQ-LIST-05"
+          ],
+          "disposition": "blackbox",
+          "replacementNote": "搜索域当前输入归一、项目绑定与恰一次请求由真实页面承接（SC-REQ-LIST-05 预期 0）；装配内部 state 不再作为页面验收。"
         },
         {
           "name": "creationUsesOneFactoryAndFreezesRequestProject",
           "line": 64,
           "module": "shared",
-          "targets": [],
-          "retainedReason": "工厂装配契约：直接检查延迟初始化、domain对象身份与依赖注入回调，真实页面无法选择装配形态；页面业务行为另在对应模块覆盖。",
-          "disposition": "contract"
+          "targets": [
+            "requirements/requirements-create.test.mjs#SC-REQ-CREATE-07",
+            "project/project.test.mjs#SC-PROJECT-09"
+          ],
+          "disposition": "blackbox",
+          "replacementNote": "创建单飞、标题归一、原项目冻结与迟到放行由真实页面承接（CREATE-07 预期 2/4、PROJECT-09 迟到入册不重复 init）；newForm 内部忙态字段不再作为页面验收。"
         },
         {
           "name": "pollingUsesExplicitDependenciesWithoutViewGlobals",

@@ -97,28 +97,6 @@ await runCases([
     } finally { await f.dispose(); }
   },
   /**
-   * 场景：项目预检阶段决定创建资格与提交文案。
-   * 输入：注册表加载中、预检完成、导入模式、加载成功与失败。
-   * 预期：加载中不可创建；文案分别为解析路径、确认初始化、导入项目；成功可创建，失败明确标记。
-   * 单号：REQ-20261007-001
-   */
-  async function projectPreviewEligibilityAndLabels() {
-    const projPanel = { mode: 'init', preview: null }, state = { projectsState: 'loading', project: '/p' };
-    const f = await actionFixture({ domain: 'app', state, components: { projPanel } });
-    try {
-      assert.equal(f.action.newProjectPresentation().canCreate, false);
-      assert.equal(f.action.projectSubmitLabel(), '解析路径');
-      projPanel.preview = { root: '/p' };
-      assert.equal(f.action.projectSubmitLabel(), '确认初始化');
-      projPanel.mode = 'import';
-      assert.equal(f.action.projectSubmitLabel(), '导入项目');
-      state.projectsState = 'ok';
-      assert.equal(f.action.newProjectPresentation().canCreate, true);
-      state.projectsState = 'error';
-      assert.equal(f.action.newProjectPresentation().phase, 'error');
-    } finally { await f.dispose(); }
-  },
-  /**
    * 场景：确认归属和布局迁移按钮由业务条件控制。
    * 输入：无待归属文件、有未入库文件、需重核验；无布局、旧布局及迁移中。
    * 预期：批量归属按文件可用性启用；需重核验不能继续；仅空闲旧布局可迁移。

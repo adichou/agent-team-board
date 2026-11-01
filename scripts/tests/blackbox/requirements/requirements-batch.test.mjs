@@ -35,19 +35,22 @@ test('SC-REQ-BATCH-01 全选全不选和选择不打开详情', async t => {
   assert.ok(items.every(it => readState(f, it.id).status === 'submitted'));
 });
 
-/** 场景：全选只作用于搜索匹配的可见行，批量接受仅命中搜索范围内的条目。单号 REQ-20261021-001。 单号 REQ-20260906-017（来源 accept-ui.test.mjs）。 单号 REQ-20260908-027（来源 selection-lane-scope.test.mjs）。 */
+/** 场景：全选只作用于搜索匹配的可见行，批量接受仅命中搜索范围内的条目。单号 REQ-20261021-001。 单号 REQ-20260906-017（来源 accept-ui.test.mjs）。 单号 REQ-20260908-027（来源 selection-lane-scope.test.mjs）。 单号 REQ-20261031-004（来源 app-controls-completion.mjs#selectedVisibleItemsRespectBothSearchAndLane）。 */
 test('SC-REQ-BATCH-02 搜索范围内批量接受', async t => {
-  // 输入：三个待接受条目「待处理甲」「待处理乙」「其他丙」
+  // 输入：三个待接受条目「待处理甲」「待处理乙」「其他丙」，另有已计划条目「待处理丁」——
+  // 搜索词同样命中丁，但丁不在当前档（可见列表取搜索命中与当前档的交集）
   const items = [item(1, { title: '待处理甲' }), item(2, { title: '待处理乙' }), item(3, { title: '其他丙' })];
-  const f = await openReqBoard(t, boardData({ items }));
+  const planned = item(4, { status: 'planned', title: '待处理丁' });
+  const f = await openReqBoard(t, boardData({ items: [...items, planned] }));
   // 输入：① 搜索「待处理」回车
   await f.page.locator(SEL.searchInput).fill('待处理');
   await f.page.locator(SEL.searchInput).press('Enter');
-  // 预期 1：列表只剩匹配的 2 行
+  // 预期 1：列表只剩当前档命中的 2 行（已计划档的丁不可见）
   await expect(f.page.locator(SEL.reqRows)).toHaveCount(2);
+  await expect(row(f, planned.id)).toHaveCount(0);
   // 输入：② 点「全选」
   await f.page.locator(SEL.selectAllButton).click();
-  // 预期 2：全选只选可见匹配的 2 条（已选 2 项）
+  // 预期 2：全选只选可见匹配的 2 条（已选 2 项，不含其他档命中项）
   await expect(f.page.locator(SEL.selectionCount)).toHaveText('已选 2 项');
   // 输入：③ 点「接受所选」
   await f.page.locator(SEL.acceptSelectedButton).click();
@@ -56,6 +59,8 @@ test('SC-REQ-BATCH-02 搜索范围内批量接受', async t => {
   assert.equal(readState(f, items[0].id).status, 'accepted');
   assert.equal(readState(f, items[1].id).status, 'accepted');
   assert.equal(readState(f, items[2].id).status, 'submitted');
+  // 预期 4：批量操作不越档——已计划档的丁保持 planned
+  assert.equal(readState(f, planned.id).status, 'planned');
 });
 
 /** 场景：已接受条目批量移入计划，结果提示成功数、状态转 planned 且勾选清除。单号 REQ-20261021-001。 单号 REQ-20260908-018（来源 plan-batch-move.test.mjs）。 单号 REQ-20260909-002（来源 selection-bar-merge.test.mjs）。 */
@@ -127,7 +132,7 @@ test('SC-REQ-BATCH-06 批量部分失败并只重试失败项', async t => {
   assert.equal(f.requests('POST', `/api/item/${b.id}/status`).length, 2);
 });
 
-/** 场景：选择桶按档位隔离互不覆盖，已接受档动作组随选择显隐，开发中档整体隐藏批量控件。单号 REQ-20261021-001。 单号 REQ-20260909-002（来源 selection-bar-merge.test.mjs）。 单号 REQ-20260908-027（来源 selection-lane-scope.test.mjs）。 */
+/** 场景：选择桶按档位隔离互不覆盖，已接受档动作组随选择显隐，开发中档整体隐藏批量控件。单号 REQ-20261021-001。 单号 REQ-20260909-002（来源 selection-bar-merge.test.mjs）。 单号 REQ-20260908-027（来源 selection-lane-scope.test.mjs）。 单号 REQ-20261031-004（来源 app-orchestration-completion.mjs#selectionRules）。 */
 test('SC-REQ-BATCH-07 档位选择隔离和非选择档隐藏控件', async t => {
   // 输入：三个条目分属三档：001 待接受、002 已接受、003 开发中
   const a = item(1), b = item(2, { status: 'accepted' }), c = item(3, { status: 'in-progress' });
@@ -145,6 +150,16 @@ test('SC-REQ-BATCH-07 档位选择隔离和非选择档隐藏控件', async t =>
   // 输入：③ 切回待接受档看 001
   await lane(f, 'submitted');
   // 预期 3：选择桶按档位隔离互不覆盖（回待接受档 001 仍勾选）
+  await expect(row(f, a.id).getByRole('checkbox')).toBeChecked();
+  // 输入：③b 切已接受档点「全不选」——只清当前档
+  await lane(f, 'accepted');
+  await f.page.locator(SEL.selectNoneButton).click();
+  // 预期 3b：已接受档清空、动作条隐藏
+  await expect(f.page.locator(SEL.selectionBar)).toBeHidden();
+  await expect(row(f, b.id).getByRole('checkbox')).not.toBeChecked();
+  // 输入：③c 切回待接受档
+  await lane(f, 'submitted');
+  // 预期 3c：清空仅当前档——待接受档 001 的勾选不受其他档全不选影响
   await expect(row(f, a.id).getByRole('checkbox')).toBeChecked();
   // 输入：④ 切开发中档
   await lane(f, 'developing');

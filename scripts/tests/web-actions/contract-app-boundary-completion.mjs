@@ -6,23 +6,6 @@ import { actionFixture, plain } from '../lib/action-fixture.mjs';
 import { runCases } from './utils.mjs';
 await runCases([
   /**
-   * 场景：完善启动资格不受展示搜索收窄。
-   * 输入：两个完善候选、带空白的搜索词，再清空候选。
-   * 预期：候选全数保留，搜索词归一；有候选可启动，空候选不可启动。
-   * 单号：REQ-20261007-001
-   */
-  async function refineStartUsesAllCandidatesDespiteSearch() {
-    const state = { search: { q: '  b  ' }, refine: { data: { candidates: [{ id: 'A' }, { id: 'B' }] } } };
-    const f = await actionFixture({ domain: 'app', state });
-    try {
-      assert.equal(f.action.refineStartModel().canStart, true);
-      assert.equal(f.action.refineStartModel().candidates.length, 2);
-      assert.equal(f.action.refineStartModel().query, 'b');
-      state.refine.data.candidates = [];
-      assert.equal(f.action.refineStartModel().canStart, false);
-    } finally { await f.dispose(); }
-  },
-  /**
    * 场景：时间线倒序与执行记录的默认展示。
    * 输入：声明和自定义事件、已取消的 blocked 执行记录。
    * 预期：标签倒序且原数组不变；未知取消类型显示已取消，不允许重试，默认尝试次数为 1。

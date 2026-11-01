@@ -9,7 +9,7 @@ import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import { lane, row, openItem, SEL, searchDocHit, drawerTab } from './req-selectors.mjs';
 
-import { BOARD_ROOT, openReqBoard, readState, readItems } from '../lite-board.mjs';
+import { BOARD_ROOT, PROJECT_ROOT, openReqBoard, readState, readItems } from '../lite-board.mjs';
 import { boardData, item, itemDirectory, seedHomepageData, CONFIG_FILE, INITIAL_CONFIG, UPDATED_ROOT } from '../lite-board.mjs';
 
 /** 场景：初始化后的需求列表空态，打开首页直接观察，不隐式生成条目或官网配置。
@@ -87,7 +87,7 @@ test('SC-REQ-LIST-02 未初始化项目可通过页面初始化', async t => {
   assert.ok(f.environment.fs.exists(`${BOARD_ROOT}/runtime/config.json`));
 });
 
-/** 场景：六档筛选与计数，Bug 与需求统一展示。单号 REQ-20261021-001。 单号 BUG-20260908-020（来源 accepted-batch-entry.test.mjs）。 单号 REQ-20260906-013（来源 confirm-lane.test.mjs）。 单号 BUG-20260907-016（来源 req-filter-removed.test.mjs）。 */
+/** 场景：六档筛选与计数，Bug 与需求统一展示。单号 REQ-20261021-001。 单号 BUG-20260908-020（来源 accepted-batch-entry.test.mjs）。 单号 REQ-20260906-013（来源 confirm-lane.test.mjs）。 单号 BUG-20260907-016（来源 req-filter-removed.test.mjs）。 单号 REQ-20261031-004（来源 app-controls-completion.mjs#itemVisibilityRulesRetainStatusAndTypeMeaning）。 */
 test('SC-REQ-LIST-03 六档状态与 Bug 统一展示', async t => {
   // 输入：七个条目覆盖全部档位——待接受（含一条 BUG-20261001-007）、已接受、已计划、开发中
   //（in-progress 未认领）、待测试（in-progress + agentCompletedAt，即「已上报」）、已完成各一条；
@@ -108,6 +108,24 @@ test('SC-REQ-LIST-03 六档状态与 Bug 统一展示', async t => {
   }
   // 预期 3：磁盘条目共 7 条不变
   assert.equal(readItems(f).length, 7);
+  // 预期 4：提交标记按状态出现——待接受/已接受/已计划行无提交徽标（含 Bug 行），
+  // 开发中未上报行同样无徽标；待测试（已上报）与已完成行显示「未提交」徽标（无 Git 提交时的真实状态）
+  await lane(f, 'submitted');
+  await expect(row(f, items[0].id).locator('.commit-badge')).toHaveCount(0);
+  await expect(row(f, items[6].id).locator('.commit-badge')).toHaveCount(0);
+  await lane(f, 'accepted');
+  await expect(row(f, items[1].id).locator('.commit-badge')).toHaveCount(0);
+  await lane(f, 'planned');
+  await expect(row(f, items[2].id).locator('.commit-badge')).toHaveCount(0);
+  await lane(f, 'developing');
+  await expect(row(f, items[3].id).locator('.commit-badge')).toHaveCount(0);
+  await lane(f, 'confirming');
+  await expect(row(f, items[4].id).locator('.commit-badge')).toHaveText('未提交');
+  await lane(f, 'done');
+  await expect(row(f, items[5].id).locator('.commit-badge')).toHaveText('未提交');
+  // 预期 5：待测试提示只挂非完成态——已完成详情无「请人工测试」（待测试档正向断言见 ASSOC-01）
+  await openItem(f, items[5].id);
+  await expect(f.page.locator(SEL.drawer)).not.toContainText('请人工测试');
 });
 
 /** 场景：服务端五种排序与刷新记忆。单号 REQ-20261021-001。 单号 REQ-20260908-002（来源 list-sort.test.mjs）。 单号 REQ-20260910-016（来源 sort-locate-group-20260910-016.test.mjs）。 */
@@ -132,11 +150,23 @@ test('SC-REQ-LIST-04 排序与浏览器刷新记忆', async t => {
   await expect(f.page.locator(SEL.sortSelect)).toHaveValue('id-asc');
 });
 
-/** 场景：标题、单号搜索及清除，反馈条呈现关键词、范围与清除入口。单号 REQ-20261021-001。 单号 REQ-20260910-009（来源 search-module-20260910-009.test.mjs）。 */
+/** 场景：标题、单号搜索及清除，反馈条呈现关键词、范围与清除入口。单号 REQ-20261021-001。 单号 REQ-20260910-009（来源 search-module-20260910-009.test.mjs）。 单号 REQ-20261031-004（来源 application-composition.mjs#searchUsesRealDomainAndCurrentInput）。 */
 test('SC-REQ-LIST-05 搜索标题和编号并清除', async t => {
   // 输入：两个待接受条目「支持星际检索」「本地文件管理」
   const a = item(1, { title: '支持星际检索' }), b = item(2, { title: '本地文件管理' });
   const f = await openReqBoard(t, boardData({ items: [a, b] }));
+  // 输入：先按带首尾空白的标题词「␣␣星际␣␣」搜索回车（真实搜索域与当前原始输入）
+  await f.page.locator(SEL.searchInput).fill('  星际  ');
+  await f.page.locator(SEL.searchInput).press('Enter');
+  // 预期 0：恰一次搜索请求，关键词归一（去首尾空白）且绑定当前项目，命中甲
+  await expect(row(f, a.id)).toBeVisible();
+  await expect(f.page.locator(SEL.reqRows)).toHaveCount(1);
+  const searches = f.requests('GET', '/api/search');
+  assert.equal(searches.length, 1);
+  const params = new URLSearchParams(searches[0].query);
+  assert.equal(params.get('q'), '星际');
+  assert.equal(params.get('project'), PROJECT_ROOT);
+  await expect(f.page.locator(SEL.searchFeedback)).toContainText('「星际」');
   // 输入：分别按标题词「星际」与完整单号搜索回车
   for (const query of ['星际', a.id]) {
     await f.page.locator(SEL.searchInput).fill(query);

@@ -155,16 +155,16 @@ test('SC-REQ-CREATE-06 创建失败保留草稿并可重试', async t => {
   assert.equal(f.requests('POST', '/api/new').length, 2);
 });
 
-/** 场景：创建在途时两个提交按钮均禁用，强制提交不产生第二个请求，放行后正常创建。单号 REQ-20261021-001。 单号 REQ-20260910-015（来源 create-accept-ui-20260910-015.test.mjs）。 */
+/** 场景：创建在途时两个提交按钮均禁用，强制提交不产生第二个请求，放行后正常创建。单号 REQ-20261021-001。 单号 REQ-20260910-015（来源 create-accept-ui-20260910-015.test.mjs）。 单号 REQ-20261031-004（来源 application-composition.mjs#creationUsesOneFactoryAndFreezesRequestProject）。 */
 test('SC-REQ-CREATE-07 创建在途禁用重复提交', async t => {
   // 输入：已初始化看板（无条目）；POST /api/new 被闸门挂起（在途不返回）
   const f = await openReqBoard(t, boardData());
   const gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'POST', path: '/api/new', wait: gate.promise, once: true });
   try {
-    // 输入：① 打开新建填标题「只创建一次」点创建
+    // 输入：① 打开新建填标题「  只创建一次  」（带首尾空白）点创建
     await f.page.locator(SEL.newButton).click();
-    await f.page.locator(SEL.newTitleInput).fill('只创建一次');
+    await f.page.locator(SEL.newTitleInput).fill('  只创建一次  ');
     await f.page.locator(SEL.newSubmitButton).click();
     // 预期 1：两个提交按钮均禁用
     await expect(f.page.locator(SEL.newSubmitButton)).toBeDisabled();
@@ -175,9 +175,14 @@ test('SC-REQ-CREATE-07 创建在途禁用重复提交', async t => {
     await expect.poll(() => f.requests('POST', '/api/new').length).toBe(1);
     // 输入：③ 释放闸门放行请求
   } finally { gate.resolve(); }
-  // 预期 3：放行后正常创建一条
+  // 预期 3：放行后正常创建一条，标题归一去空白
   await expect(f.page.locator(SEL.newModal)).toBeHidden();
-  assert.equal(readItems(f).length, 1);
+  const [created] = readItems(f);
+  assert.equal(created.title, '只创建一次');
+  // 预期 4：请求绑定发起时的目标项目（公共 project 查询参数为当前项目根，不因迟到漂移）
+  const calls = f.requests('POST', '/api/new');
+  assert.equal(calls.length, 1);
+  assert.equal(new URLSearchParams(calls[0].query).get('project'), PROJECT_ROOT);
 });
 
 /** 场景：截图上传计数、缩略图大图预览开关（单击与双击两路）与移除，全程不发出创建请求。单号 REQ-20261021-001。 单号 REQ-20260909-009（来源 item-shot-ui.test.mjs）。 单号 REQ-20260910-017（来源 new-shot-preview-20260910-017.test.mjs）。 */
