@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { openSettings } from './setting_util.mjs';
-import { PROJECT_ROOT, BOARD_ROOT, SCRATCH_ROOT, REGISTRY_FILE, CONFIG_FILE, INITIAL_CONFIG, seedHomepageData } from '../lite-board.mjs';
+import { PROJECT_ROOT, BOARD_ROOT, SCRATCH_ROOT, REGISTRY_FILE, CONFIG_FILE, INITIAL_CONFIG, seedHomepageData, item, boardData } from '../lite-board.mjs';
 
 // 第二项目播种（lite 多项目口径，原 Git worktree 承接退役）：标准目录骨架 + registry 双注册
 const SECOND_ROOT = path.join(SCRATCH_ROOT, 'second');
@@ -309,4 +309,103 @@ test('SC-SETTING-12 工作台壳层与模块页签布局', async t => {
   await f.page.locator('#btnGlobal').click();
   await expect(f.page.locator('#globalPanel')).toBeVisible();
   await expect(f.page.locator('#globalPanel')).toContainText('跨项目批量任务');
+});
+
+// 旧布局项目播种（lite 卷内 scratch 根）：docs/agent-team-board 旧数据 + 目标侧预存内容。
+// conflict=true 时目标 .locks/x.lock 预置同名异内容（迁移冲突场景）；registry 由调用方统一覆写。
+const LEGACY_ROOT = path.join(SCRATCH_ROOT, 'legacy-proj');
+const CONFLICT_ROOT = path.join(SCRATCH_ROOT, 'conflict-proj');
+function seedLegacyProject(fs, root, { conflict = false } = {}) {
+  const legacy = `${root}/docs/agent-team-board`;
+  fs.writeFileSync(`${legacy}/requirements/REQ-20990101-001/README.md`, '# REQ-20990101-001 旧需求\n');
+  fs.writeFileSync(`${legacy}/requirements/REQ-20990101-001/status.json`, JSON.stringify({
+    id: 'REQ-20990101-001', type: 'requirement', title: '旧需求', status: 'done',
+    parent: null, owner: null, createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-02T00:00:00.000Z', agentCompletedAt: null, lastReport: null, history: [],
+  }));
+  fs.writeFileSync(`${legacy}/config.json`, JSON.stringify({ version: 1, date: '20990101', counters: { requirement: 1, bug: 0 } }));
+  fs.writeFileSync(`${legacy}/.locks/x.lock`, '{"n":1}');
+  // 目标侧预存在空 runtime/.locks 目录（空目录不阻塞迁移）；冲突场景预置同名异内容
+  fs.writeFileSync(`${root}/agent-team-board/runtime/.locks/.keep`, '');
+  if (conflict) fs.writeFileSync(`${root}/agent-team-board/runtime/.locks/x.lock`, '{"n":999}');
+}
+
+/** 场景：数据布局迁移入口——旧布局项目「一键迁移到新布局」确认后真实落位（条目文档进 data/、
+ * 状态与锁进 runtime/、旧目录移除、分区刷新为已是新布局）；同名异内容冲突如实报「迁移冲突」并
+ * 定位路径（不附「可重试」提示、双方数据原样保留）。 单号 BUG-20260924-001（来源 bug-20260924-001.test.mjs）。 */
+test('SC-SETTING-13 一键迁移成功与冲突如实反馈', async t => {
+  // 输入：两个旧布局项目（成功场景目标侧预存空 runtime/.locks；冲突场景目标侧同名异内容），
+  // 注册表一并登记后进入设置页
+  const f = await openSettings(t, { seed(fs) {
+    seedLegacyProject(fs, LEGACY_ROOT);
+    seedLegacyProject(fs, CONFLICT_ROOT, { conflict: true });
+    fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, LEGACY_ROOT, CONFLICT_ROOT] }));
+  } });
+  await f.page.locator('#projectSel').selectOption(LEGACY_ROOT);
+  // 预期 1：迁移入口可用并标注旧布局提示
+  const migrate = f.page.locator('#lmMigrate');
+  await expect(migrate).toBeEnabled();
+  await expect(migrate).toHaveText('一键迁移到新布局');
+  await expect(f.page.locator('.layout-migration')).toContainText('检测到旧布局');
+  // 输入：点击迁移并在确认框执行
+  await migrate.click();
+  await f.page.locator('.confirm-wrap').getByRole('button', { name: '开始迁移', exact: true }).click();
+  // 预期 2：真实落位——条目文档进 data/、状态与锁进 runtime/、旧目录移除
+  await expect.poll(() => f.environment.fs.exists(`${LEGACY_ROOT}/agent-team-board/data/requirements/REQ-20990101-001/README.md`), { timeout: 15_000 }).toBe(true);
+  assert.equal(f.environment.fs.exists(`${LEGACY_ROOT}/docs/agent-team-board`), false, '旧布局目录应移除');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${LEGACY_ROOT}/agent-team-board/runtime/status/REQ-20990101-001.json`)).status, 'done', '状态文件应落位');
+  assert.equal(f.environment.fs.readTextFile(`${LEGACY_ROOT}/agent-team-board/runtime/.locks/x.lock`), '{"n":1}', '源锁文件应迁入目标');
+  assert.equal(f.environment.fs.readTextFile(`${LEGACY_ROOT}/agent-team-board/runtime/.locks/.keep`), '', '目标既有空目录内容应保留');
+  // 预期 3：迁移完成后分区刷新为已是新布局、入口只读
+  await expect(f.page.locator('.layout-migration')).toContainText('已是新布局');
+  await expect(f.page.locator('#lmMigrate')).toBeDisabled();
+  // 输入：切换到预置同名异内容冲突的旧布局项目并迁移
+  await f.page.locator('#projectSel').selectOption(CONFLICT_ROOT);
+  await expect(f.page.locator('#lmMigrate')).toBeEnabled();
+  await f.page.locator('#lmMigrate').click();
+  await f.page.locator('.confirm-wrap').getByRole('button', { name: '开始迁移', exact: true }).click();
+  // 预期 4：冲突如实报错——状态行含「迁移冲突」定位路径与「真实冲突」人工核对口径，不附「可重试」
+  await expect(f.page.locator('#lmStatus')).toContainText('迁移冲突', { timeout: 15_000 });
+  const statusText = await f.page.locator('#lmStatus').innerText();
+  assert.match(statusText, /runtime\/\.locks\/x\.lock/, `冲突状态应定位具体路径（实际：${statusText}）`);
+  assert.match(statusText, /真实冲突/, '冲突状态应附人工核对口径');
+  assert.ok(!statusText.includes('可重试'), '冲突失败不得再附带「可重试」提示');
+  // 预期 5：双方数据原样保留（不静默覆盖），旧目录未移除
+  assert.equal(f.environment.fs.readTextFile(`${CONFLICT_ROOT}/docs/agent-team-board/.locks/x.lock`), '{"n":1}', '源副本应原样保留');
+  assert.equal(f.environment.fs.readTextFile(`${CONFLICT_ROOT}/agent-team-board/runtime/.locks/x.lock`), '{"n":999}', '目标副本应原样保留');
+  assert.equal(f.environment.fs.exists(`${CONFLICT_ROOT}/docs/agent-team-board`), true, '冲突时旧目录应保留');
+});
+
+/** 场景：界面语言切换——顶栏按钮切 English 后模块页签译为英文、html lang 属性与 localStorage
+ * 记忆更新；刷新后手动选择仍优先于中文系统语言；条目用户数据不误翻；再切回中文界面还原。
+ * 单号 REQ-20260911-005（来源 i18n-lang.test.mjs）。 */
+test('SC-SETTING-14 界面语言切换与记忆', async t => {
+  // 输入：一个待接受条目（用户数据），进入设置页
+  const a = item(1);
+  const f = await openSettings(t, { seed(fs) { boardData({ items: [a] }).seed(fs); } });
+  // 预期 1：初始中文——顶栏语言按钮显示 EN，模块页签为中文
+  const langBtn = f.page.locator('#btnLang');
+  await expect(langBtn).toHaveText('EN');
+  await expect(f.page.locator('.module-nav .view-tab').first()).toHaveText('需求');
+  // 输入：点击切换 English
+  await langBtn.click();
+  // 预期 2：界面译为英文——模块页签与设置页签文案、html lang 属性、按钮态同变；用户数据条目标题不误翻
+  await expect(f.page.locator('.module-nav [data-view="status"]')).toHaveText('Requirements');
+  await expect(f.page.locator('.module-nav [data-view="settings"]')).toHaveText('Settings');
+  assert.equal(await f.page.evaluate(() => document.documentElement.getAttribute('lang')), 'en', 'html lang 应切换为 en');
+  await expect(langBtn).toHaveText('中');
+  await expect(f.page.locator('#reqList .card-title').first()).toHaveText(a.title, '条目标题属用户数据，不得翻译');
+  // 预期 3：手动选择写入 localStorage（atb.lang=en）
+  assert.equal(await f.page.evaluate(() => localStorage.getItem('atb.lang')), 'en', '手动切换应记忆到 localStorage');
+  // 输入：整页刷新（浏览器 locale 为 zh-CN）
+  await f.page.reload();
+  // 预期 4：刷新后仍为英文——手动选择优先于系统语言自动检测
+  await expect(f.page.locator('.module-nav [data-view="status"]')).toHaveText('Requirements');
+  assert.equal(await f.page.evaluate(() => localStorage.getItem('atb.lang')), 'en');
+  // 输入：切回中文
+  await f.page.locator('#btnLang').click();
+  // 预期 5：界面还原中文、记忆更新为 zh（双语往返一致）
+  await expect(f.page.locator('.module-nav [data-view="status"]')).toHaveText('需求');
+  assert.equal(await f.page.evaluate(() => document.documentElement.getAttribute('lang')), 'zh-CN', 'html lang 应回到 zh-CN');
+  assert.equal(await f.page.evaluate(() => localStorage.getItem('atb.lang')), 'zh', '切回中文应更新记忆');
 });

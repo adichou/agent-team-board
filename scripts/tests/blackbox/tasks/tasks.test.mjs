@@ -196,3 +196,180 @@ test('SC-TASK-07 开发终止取消与确认', async t => {
   await expect(f.page.locator('#batchDrawer')).toContainText('已终止');
   assert.equal(f.requests('POST', '/api/batch/abort').length, 1, '确认终止一次');
 });
+
+/** 场景：头部「去新建 XX 会话」入口状态机——探测期间显示正在检测；lite 卷内无宿主 app 时
+ * 两链接禁用并带「（未检测到）」可见说明与宿主缺位 title；探测失败显示检测失败说明与「重新
+ * 检测」入口（不写未检测到/未安装），重试后刷出链接态；探测到宿主（卷内种子 /Applications）
+ * 时链接可用，深链 href 指向当前项目且 title 含项目路径；入口在一级页签旁、非页签样式。
+ * 单号 BUG-20260910-005（来源 session-entry-20260910-005.test.mjs）。 单号 REQ-20260910-002（来源 workspace-entry-20260910-002.test.mjs）。 */
+test('SC-TASK-10 会话入口状态机与深链形态', async t => {
+  // 输入：空看板；工作区探测响应被闸门挂起后打开任务模块
+  const f = await openTasks(t, 'develop'), gate = Promise.withResolvers();
+  await f.environment.http.injectFault({ method: 'GET', path: '/api/workspace/apps', phase: 'response', wait: gate.promise, once: true });
+  await f.page.reload();
+  await f.page.getByRole('button', { name: '任务', exact: true }).click();
+  await f.page.locator(`[data-bmode="develop"]`).click();
+  // 预期 1：探测期间头部显示正在检测，不渲染会话链接也不写未检测到
+  const head = f.page.locator('#batchDrawer .ws-entry');
+  await expect(head).toContainText('正在检测');
+  await expect(head).not.toContainText('未检测到');
+  await expect(head.locator('[data-new-session]')).toHaveCount(0);
+  // 输入：放行探测（lite 卷内无宿主 app → 两端均未检测到）
+  gate.resolve();
+  // 预期 2：两链接禁用态——「（未检测到）」可见说明、title 指明宿主缺位与非默认路径余地、无 href
+  const zc = head.locator('[data-new-session="zcode"]'), cx = head.locator('[data-new-session="codex"]');
+  await expect(zc).toHaveText('去新建 Zcode 会话（未检测到）');
+  await expect(cx).toHaveText('去新建 Codex 会话（未检测到）');
+  await expect(zc).toHaveAttribute('aria-disabled', 'true');
+  await expect(zc).toHaveAttribute('title', /未检测到 ZCode\.app/);
+  await expect(cx).toHaveAttribute('title', /未检测到 ChatGPT\.app.*非默认路径/);
+  assert.equal(await zc.getAttribute('href'), null, '禁用态不提供深链 href');
+  // 输入：注入探测故障后刷新（探测失败态）
+  await f.environment.http.injectFault({ method: 'GET', path: '/api/workspace/apps', status: 503, body: { error: '探测故障' }, once: true });
+  await f.page.reload();
+  await f.page.getByRole('button', { name: '任务', exact: true }).click();
+  await f.page.locator(`[data-bmode="develop"]`).click();
+  // 预期 3：失败态显示检测失败说明 + 「重新检测」入口 + 手动新建指引，不得写成未检测到/未安装
+  const head2 = f.page.locator('#batchDrawer .ws-entry');
+  await expect(head2).toContainText('检测失败');
+  await expect(head2).toContainText('重新检测');
+  await expect(head2).toContainText('手动新建会话');
+  await expect(head2).not.toContainText('未检测到');
+  // 输入：清除故障后点击「重新检测」（force 重探）
+  await head2.locator('[data-ws-retry]').click();
+  // 预期 4：重试成功后刷出链接态（宿主仍缺位 → 禁用说明），失败说明消失
+  await expect(head2.locator('[data-new-session="zcode"]')).toHaveText('去新建 Zcode 会话（未检测到）');
+  await expect(head2).not.toContainText('检测失败');
+  // 输入：宿主 app 检测到（卷内种子 /Applications 两宿主）整页重载
+  await f.environment.fs.writeTextFile('/Applications/ZCode.app/board', '1');
+  await f.environment.fs.writeTextFile('/Applications/ChatGPT.app/board', '1');
+  await f.page.reload();
+  await f.page.getByRole('button', { name: '任务', exact: true }).click();
+  await f.page.locator(`[data-bmode="develop"]`).click();
+  // 预期 5：检测到宿主后链接可用——深链 href 指向当前项目（路径全量编码）、title 含项目路径、无未检测到说明
+  const head3 = f.page.locator('#batchDrawer .ws-entry');
+  await expect(head3.locator('[data-new-session="zcode"]')).toHaveAttribute('href', 'zcode://workspace/open?path=%2Fmock%2Fproject');
+  await expect(head3.locator('[data-new-session="codex"]')).toHaveAttribute('href', 'codex://threads/new?path=%2Fmock%2Fproject');
+  await expect(head3.locator('[data-new-session="zcode"]')).toHaveAttribute('title', /\/mock\/project/);
+  await expect(head3.locator('[data-new-session="codex"]')).toHaveAttribute('title', /不会自动发送/);
+  await expect(head3).not.toContainText('未检测到');
+  // 预期 6：入口位置与形态——在头部一级页签之后、先于内容分区，链接不带页签样式类
+  const drawerHtml = await f.page.locator('#batchDrawer').innerHTML();
+  assert.ok(drawerHtml.indexOf('batch-modes') < drawerHtml.indexOf('ws-entry'), '入口应在一级页签之后');
+  assert.ok(drawerHtml.indexOf('ws-entry') < drawerHtml.indexOf('batch-create'), '入口在头部（先于启动区/内容分区）');
+  assert.equal(await head3.locator('a.ws-entry-link.tab').count(), 0, '链接不得使用页签样式类');
+});
+
+/** 场景：会话入口点击先复制当前面板最新主调度提示词再跳深链——面板无任务时提示先创建任务且
+ * 不复制；分析任务取材自面板（零提示词接口请求、不重复建轮）；开发面板经 /api/batch/prompt
+ * 恰一次取材；取材失败不静默（toast 给失败原因与「重新复制」指引、不谎称已复制、页面不被深链
+ * 掳走）。 单号 REQ-20260911-008（来源 session-entry-copy-20260911-008.test.mjs）。 单号 REQ-20260910-002（来源 workspace-entry-20260910-002.test.mjs）。 */
+test('SC-TASK-11 会话入口点击取材复制与失败反馈', async t => {
+  // 输入：宿主检测到（种子 /Applications）+ 已接受需求（分析取材）与已计划需求（开发取材），
+  // 停在 AI 分析启动态（尚未创建任务）
+  const f = await openTasks(t, 'refine', boardData({ items: [item(1, { status: 'accepted' }), item(2, { status: 'planned' })], seed(fs) {
+    fs.writeFileSync('/Applications/ZCode.app/board', '1');
+    fs.writeFileSync('/Applications/ChatGPT.app/board', '1');
+  } }));
+  await expect(f.page.locator('#refineCreate')).toBeEnabled();
+  // 输入：未创建任务时点击「去新建 Codex 会话」
+  await f.page.locator('[data-new-session="codex"]').click();
+  // 预期 1：无任务提示词不复制——toast 提示先创建任务且仍请求打开；零取材请求
+  await expect(f.page.locator('#toast')).toContainText('当前面板暂无任务提示词');
+  await expect(f.page.locator('#toast')).toContainText('请先创建任务');
+  await expect(f.page.locator('#toast')).toContainText('已请求打开');
+  assert.equal(f.requests('GET', '/api/batch/prompt').length, 0, '空面板不得请求提示词接口');
+  // 输入：创建分析任务后点击「去新建 Zcode 会话」
+  await f.page.locator('#refineCreate').click();
+  await expect(f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]')).toBeVisible();
+  await f.page.locator('[data-new-session="zcode"]').click();
+  // 预期 2：剪贴板先取得分析面板提示词原文（实时取单指令 + 项目根），toast 明确已复制并请求打开
+  await expect.poll(() => clipboard(f)).toContain('实时取单');
+  await expect.poll(() => clipboard(f)).toContain('/mock/project');
+  await expect(f.page.locator('#toast')).toContainText('已复制提示词并请求打开 Zcode');
+  // 预期 3：分析取材不走提示词接口，点击不重复建轮
+  assert.equal(f.requests('GET', '/api/batch/prompt').length, 0, '分析面板不得请求 /api/batch/prompt');
+  assert.equal(f.requests('POST', '/api/refine/create').length, 1, '点击会话入口不得重复创建任务');
+  // 输入：Git dev 分支后切 AI 开发并启动开发任务，点击「去新建 Codex 会话」
+  await f.environment.git.run(['commit', '--only', '-m', 'chore: 初始提交', '--', '.gitignore']);
+  await f.environment.git.run(['branch', 'dev']);
+  await f.page.locator('[data-bmode="develop"]').click();
+  await f.page.locator('#devStart').click();
+  await expect(f.page.locator('#batchPause')).toBeVisible();
+  const promptReads = f.requests('GET', '/api/batch/prompt').length;
+  await f.page.locator('[data-new-session="codex"]').click();
+  // 预期 4：开发取材经 /api/batch/prompt 恰一次，剪贴板取得开发提示词（项目根口径），toast 指向 Codex
+  await expect.poll(() => f.requests('GET', '/api/batch/prompt').length).toBe(promptReads + 1);
+  await expect.poll(() => clipboard(f)).toContain('/mock/project');
+  await expect(f.page.locator('#toast')).toContainText('已复制提示词并请求打开 Codex');
+  // 输入：注入提示词接口一次 503 后再次点击
+  await f.environment.http.injectFault({ method: 'GET', path: '/api/batch/prompt', status: 503, body: { error: '服务暂不可用' }, once: true });
+  await f.page.locator('[data-new-session="zcode"]').click();
+  // 预期 5：取材失败不静默——toast 含失败原因、「已请求打开」与「重新复制」指引，不谎称已复制
+  await expect(f.page.locator('#toast')).toContainText('提示词获取失败（服务暂不可用）');
+  await expect(f.page.locator('#toast')).toContainText('已请求打开');
+  await expect(f.page.locator('#toast')).toContainText('重新复制');
+  await expect(f.page.locator('#toast')).not.toContainText('已复制提示词');
+  // 预期 6：失败后页面仍可操作（深链尝试不掳走页面），开发面板暂停按钮仍在
+  await expect(f.page.locator('#batchPause')).toBeVisible();
+});
+
+/** 场景：任务二级页签——运行态四分区页签（概况/队列/提示词/记录）默认概况显示，点击切换
+ * 纯前端零请求且开发/完善两面板独立记忆；启动态不渲染二级页签行；一级页签独立保留且不混入
+ * 二级页签；提示词分区只承载提示词与复制入口（无会话入口残留）。
+ * 单号 REQ-20260909-008（来源 tasks-tabs-20260909-008.test.mjs）。 单号 REQ-20260910-002（来源 workspace-entry-20260910-002.test.mjs）。 单号 BUG-20260910-005（来源 session-entry-20260910-005.test.mjs）。 */
+test('SC-TASK-12 任务二级页签分组与独立记忆', async t => {
+  // 输入：已接受需求创建分析任务（完善面板运行态）+ 已计划需求（开发面板运行态）
+  const f = await openTasks(t, 'refine', boardData({ items: [item(1, { status: 'accepted' }), item(2, { status: 'planned' })] }));
+  await f.page.locator('#refineCreate').click();
+  await expect(f.page.locator('#refinePause')).toBeVisible();
+  // 预期 1：四枚二级页签齐全且顺序固定，默认仅「概况」选中，其余分区隐藏
+  const subtabs = f.page.locator('.task-subtabs .task-pane-tab');
+  await expect(subtabs).toHaveText(['概况', '队列', '提示词', '记录']);
+  await expect(subtabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+  // 分区选择器：分区节为 data-pane/data-pane-scope（页签按钮才是 data-task-pane/data-task-scope）
+  const paneOf = (scope, key) => f.page.locator(`[data-pane="${key}"][data-pane-scope="${scope}"]`);
+  await expect(paneOf('refine', 'overview')).toBeVisible();
+  await expect(paneOf('refine', 'queue')).toBeHidden();
+  await expect(paneOf('refine', 'records')).toBeHidden();
+  // 输入：等一轮面板轮询落定（下一轮约 2s 后），随即切到「记录」并断言零请求
+  const refineReads = () => f.requests('GET', '/api/refine/current').length;
+  await expect.poll(() => refineReads(), { timeout: 8000 }).toBeGreaterThan(0);
+  const reads = refineReads();
+  await subtabs.nth(3).click();
+  // 预期 2：切页签零请求（纯前端），记录分区显示、概况隐藏
+  await expect(paneOf('refine', 'records')).toBeVisible();
+  await expect(paneOf('refine', 'overview')).toBeHidden();
+  assert.equal(refineReads(), reads, '二级页签切换不得发起请求');
+  // 输入：Git dev 分支 + 已计划需求，切 AI 开发启动任务
+  await f.environment.git.run(['commit', '--only', '-m', 'chore: 初始提交', '--', '.gitignore']);
+  await f.environment.git.run(['branch', 'dev']);
+  await f.page.locator('[data-bmode="develop"]').click();
+  await f.page.locator('#devStart').click();
+  await expect(f.page.locator('#batchPause')).toBeVisible();
+  // 预期 3：开发面板按自己的记忆默认概况（不继承完善面板的「记录」）
+  await expect(paneOf('develop', 'overview')).toBeVisible();
+  await expect(paneOf('develop', 'records')).toBeHidden();
+  // 输入：开发面板切到「提示词」
+  await f.page.locator('.task-subtabs .task-pane-tab', { hasText: '提示词' }).click();
+  // 预期 4：提示词分区归组——提示词全文与复制入口在分区，会话入口不在提示词分区（已迁头部）
+  const promptPane = paneOf('develop', 'prompt');
+  await expect(promptPane.locator('#batchPrompt')).toBeVisible();
+  await expect(promptPane.locator('#batchRecopy')).toBeVisible();
+  await expect(promptPane.locator('[data-new-session]')).toHaveCount(0);
+  // 输入：切回 AI 分析
+  await f.page.locator('[data-bmode="refine"]').click();
+  // 预期 5：两面板页签记忆相互独立——完善面板保持自己的「记录」记忆（不被开发侧切换重置）
+  await expect(paneOf('refine', 'records')).toBeVisible();
+  await expect(paneOf('refine', 'overview')).toBeHidden();
+  // 输入：空看板重新打开任务模块（启动态）
+  const f2 = await openTasks(t, 'develop');
+  // 预期 6：启动态不渲染二级页签行（保持启动区 + 队列单屏）
+  await expect(f2.page.locator('#batchDrawer .task-subtabs')).toHaveCount(0);
+  await expect(f2.page.locator('#batchDrawer .task-pane')).toHaveCount(0);
+  // 预期 7：一级页签「AI 分析 / AI 开发」独立保留（二级页签不混入一级页签行）
+  const modesNav = f2.page.locator('#batchDrawer nav.tabs.batch-modes');
+  await expect(modesNav.locator('[data-bmode="refine"]')).toBeVisible();
+  await expect(modesNav.locator('[data-bmode="develop"]')).toBeVisible();
+  await expect(modesNav.locator('[data-task-pane]')).toHaveCount(0);
+});
