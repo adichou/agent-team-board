@@ -690,6 +690,10 @@
       "sources": [
         "bug-20260921-010.test.mjs#T1",
         "bug-20260921-010.test.mjs#T2"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "commands/commands.test.mjs#SC-CMD-03"
       ]
     },
     {
@@ -697,6 +701,10 @@
       "name": "recentStorageIsProjectScoped",
       "sources": [
         "bug-20260921-010.test.mjs#T3"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "commands/commands.test.mjs#SC-CMD-10"
       ]
     },
     {
@@ -704,6 +712,10 @@
       "name": "unavailableStorageKeepsSessionButNotReload",
       "sources": [
         "bug-20260921-010.test.mjs#T4"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "commands/commands.test.mjs#SC-CMD-11"
       ]
     },
     {
@@ -711,6 +723,10 @@
       "name": "corruptStorageIsIgnored",
       "sources": [
         "bug-20260921-010.test.mjs#T5"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "commands/commands.test.mjs#SC-CMD-08"
       ]
     },
     {
@@ -718,6 +734,10 @@
       "name": "sameCommandDeduplicatesAndFailuresDoNotEnterRecent",
       "sources": [
         "bug-20260921-010.test.mjs#T6"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "commands/commands.test.mjs#SC-CMD-07"
       ]
     },
     {
@@ -725,6 +745,10 @@
       "name": "requiredArgumentsDoNotRunAndPreviewMatchesPayload",
       "sources": [
         "req-20260920-004.test.mjs#C3c"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "commands/commands.test.mjs#SC-CMD-02"
       ]
     },
     {
@@ -732,6 +756,10 @@
       "name": "dangerousCommandRequiresExplicitConfirmation",
       "sources": [
         "req-20260920-004.test.mjs#C3c"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "commands/commands.test.mjs#SC-CMD-06"
       ]
     },
     {
@@ -739,6 +767,10 @@
       "name": "lostExecutionRecordIsUnknownRatherThanSuccess",
       "sources": [
         "req-20260920-004.test.mjs#C3c"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "commands/commands.test.mjs#SC-CMD-05"
       ]
     },
     {

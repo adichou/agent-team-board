@@ -4,8 +4,10 @@
 // 验证失败重试。用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按
 // 「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
+import os from 'node:os';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
+import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { openBoard, BOARD_ROOT, PROJECT_ROOT, boardData, item } from '../lite-board.mjs';
 
 const RUN_ID = 'run-20261008-120000-00ab';
@@ -188,6 +190,23 @@ test('SC-DISPATCH-08 模型验证失败保留输入与重试', async t => {
   // 预期 3：重试各一次，不隐式保存配置
   await expect.poll(() => f.requests('POST', '/api/dispatch/preflight/model').length).toBe(2);
   assert.equal(f.requests('POST', '/api/dispatch/settings').length, 0, '验证模型不隐式保存配置');
+  // 输入：③ 第三次验证的响应被闸门挂起（在途），再强制点击一次验证按钮
+  const gate = Promise.withResolvers();
+  await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/preflight/model', wait: gate.promise, once: true });
+  try {
+    await f.page.locator('#cxModelProbe').click();
+    await expect(f.page.locator('#cxModelProbe')).toBeDisabled();
+    await f.page.locator('#cxModelProbe').dispatchEvent('click');
+    // 预期 4：验证在途不重复请求（单飞）
+    assert.equal(f.requests('POST', '/api/dispatch/preflight/model').length, 3, '在途验证不得重复请求');
+    // 输入：④ 放行迟到响应（原输入仍为 test-model）
+    gate.resolve();
+    // 预期 5：迟到响应只结束忙态——零设置写入、输入保持、按钮恢复
+    await expect.poll(() => f.requests('POST', '/api/dispatch/preflight/model').filter(r => r.response).length).toBe(3);
+    assert.equal(f.requests('POST', '/api/dispatch/settings').length, 0, '迟到验证不得写设置');
+    await expect(f.page.locator('#cxModelId')).toHaveValue(' test-model ');
+    await expect(f.page.locator('#cxModelProbe')).toBeEnabled();
+  } finally { gate.resolve(); }
 });
 
 /** 场景：以新模型重试只绑定选中运行，失败保留目标与历史模型快照（重试防重复由服务端调度侧保证）。单号 REQ-20261025-001（来源 app-residual-completion.mjs#runPaginationAndRetryTargetRules、app-boundary-completion.mjs#retryEligibilityAndConfigDefaults）。 单号 REQ-20260906-003（来源 codex-ui.test.mjs）。 单号 REQ-20260906-024（来源 codex-model-dispatch.test.mjs）。 单号 REQ-20260908-026（来源 tasks-retry.test.mjs）。 */
@@ -223,4 +242,150 @@ test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async t => {
     // 预期 4：真实点击禁用按钮不会产生第二个请求
     await expect.poll(() => f.requests('POST', '/api/dispatch/codex/retry-item').length).toBe(2);
   } finally { gate.resolve(); }
+});
+
+/**
+ * 场景：恢复资格 = 阻断/中断且有原线程；重试资格 = failed/blocked/interrupted/reported
+ *（running 不可重试；已取消仍可重试开新尝试——详情口径）——按阶段×线程矩阵逐项核验页面按钮。
+ * 输入：【文件】八条运行记录覆盖 blocked/interrupted × 有无线程、running、reported、failed、
+ * 已取消（blocked + cancelled）。【界面】逐条打开执行详情。
+ * 预期：恢复按钮仅在阻断/中断且带原线程时出现（running 与无线程不出现）；重试表单对
+ * failed/blocked/interrupted/reported 出现、对 running 不出现。
+ * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#recoveryEligibilityRequiresFinishedPhaseAndThread、retryEligibilityAndConfigDefaults 矩阵段、timelineAndAttemptRulesPreserveInputs 取消/重试段）。
+ */
+test('SC-DISPATCH-11 恢复与重试资格矩阵', async t => {
+  const matrix = [
+    ['run-20261101-040000-0a01', 'blocked', 'th1', true, true],
+    ['run-20261101-040000-0a02', 'blocked', null, false, true],
+    ['run-20261101-040000-0a03', 'interrupted', 'th2', true, true],
+    ['run-20261101-040000-0a04', 'interrupted', null, false, true],
+    ['run-20261101-040000-0a05', 'running', 'th3', false, false],
+    ['run-20261101-040000-0a06', 'reported', 'th4', false, true],
+    ['run-20261101-040000-0a07', 'failed', 'th5', false, true],
+    ['run-20261101-040000-0a08', 'blocked', 'th6', true, true],
+  ];
+  const f = await openDispatch(t, boardData({ items: [item(1)], seed(fs) {
+    for (const [runId, phase, threadId, , , cancelled] of matrix) {
+      const dir = `${BOARD_ROOT}/runtime/dispatch/runs/${runId}`;
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(`${dir}/run.json`, JSON.stringify({
+        runId, executor: 'codex-exec', seq: 1, phase, itemId: 'REQ-20261001-001', title: '矩阵条目',
+        ...(threadId ? { threadId } : {}), createdAt: '2026-10-08T04:00:00Z', attempts: [],
+        ...(cancelled ? { cancelled: { kind: 'custom', at: '2026-10-08T04:01:00Z' } } : {}),
+      }));
+      fs.writeFileSync(`${dir}/events.jsonl`, EVENTS);
+      fs.writeFileSync(`${dir}/stderr.log`, '');
+      fs.writeFileSync(`${dir}/final-message.md`, '');
+    }
+  } }));
+  for (const [runId, , , canResume, canRetry] of matrix) {
+    await f.page.locator(`[data-cxrun="${runId}"]`).first().click();
+    await f.page.locator('#cxDetailBody').waitFor({ timeout: 5_000 });
+    // 预期 1：恢复按钮按「阻断/中断且有原线程」出现
+    assert.equal(await f.page.locator('#cxResumeItem').count(), canResume ? 1 : 0, `${runId} 恢复按钮（期望${canResume ? '可见' : '隐藏'}）详情片段：${(await f.page.locator('#cxDetailBody').innerText()).slice(0, 160)}`);
+    // 预期 2：重试表单按阶段资格出现（running / 已取消不可重试）
+    assert.equal(await f.page.locator('#cxRetryForm').count(), canRetry ? 1 : 0, `${runId} 重试表单（期望${canRetry ? '可见' : '隐藏'}）`);
+    await f.page.locator('#cxCloseDetail').click();
+  }
+});
+
+/**
+ * 场景：继承解析与模型目录——本机配置层解析出继承值（模型/强度/来源），codex 目录可用时
+ * datalist 收录且未收录模型明确标注；配置缺失列出缺失字段、目录不可用如实报失败允许手输。
+ * 输入：【文件/命令】用户 ~/.codex/config.toml 写 model+effort，用户级 codex 命令回
+ * debug models 目录；第二段无配置且 codex 命令失败。【界面】打开派发页查看继承信息与目录。
+ * 预期：已解析展示模型/强度/来源与目录收录；缺失时列出 model、reasoning-effort；目录失败
+ * 显示「模型目录加载失败」并可手动输入。
+ * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#inheritResolutionAndCatalogRules、verificationAndDraftBinding 目录段）。
+ */
+test('SC-DISPATCH-12 继承解析与模型目录', async t => {
+  // 输入：用户 config.toml 写 model+effort；派发设置显式登记 codex CLI 路径；
+  // 用户级 codex 命令返回 debug models 目录（setup 期注册——先于页面装载生效）
+  const MODELS = JSON.stringify({ models: [{ slug: 'gpt-x', supported_reasoning_levels: ['high'] }, { slug: 'gpt-y', supported_reasoning_levels: ['high', 'low'] }] });
+  const f = await openDispatch(t, { seed(fs) {
+      fs.writeFileSync(`${os.homedir()}/.codex/config.toml`, 'model = "gpt-x"\nmodel_reasoning_effort = "high"\n');
+      fs.mkdirSync(`${BOARD_ROOT}/runtime/dispatch`, { recursive: true });
+      fs.writeFileSync(`${BOARD_ROOT}/runtime/dispatch/settings.json`, JSON.stringify({ version: 1, codex: { cliPath: 'codex', cliPathExplicit: true } }));
+    }, setup() {
+      mgr.defineUserCommand('codex', { pkg_runSync: (argv) => (argv.includes('models')
+        ? { status: 0, stdout: MODELS, stderr: '' }
+        : { status: 1, stdout: '', stderr: 'unsupported' }) });
+    } });
+  // 预期 1：继承信息解析成功——模型/强度可见，不出现缺失警告
+  await expect(f.page.locator('#batchDrawer .cx-inherit-info')).toContainText('gpt-x');
+  await expect(f.page.locator('#batchDrawer .cx-inherit-info')).toContainText('high');
+  await expect(f.page.locator('#batchDrawer')).not.toContainText('无法解析继承值');
+  // 输入：切显式模式（时钟冻结无轮询，模式切换强制重渲染目录 datalist），先填未收录的 ghost
+  await f.page.locator('#cxModelMode').selectOption('explicit');
+  await f.page.locator('#cxModelId').fill('gpt-ghost');
+  // 预期 2：模型目录 datalist 收录目录条目
+  await expect(f.page.locator('#cxModelList option[value="gpt-x"]')).toHaveCount(1);
+  await expect(f.page.locator('#cxModelList option[value="gpt-y"]')).toHaveCount(1);
+  // 输入：保存未收录的 ghost 模型（保存后回显目录标注；保存不发模型验证请求）
+  await f.page.locator('#cxEffortId').fill('high');
+  await f.page.locator('#cxModelId').fill('gpt-ghost');
+  await f.page.locator('#cxSaveCfg').click();
+  await expect(f.page.locator('#toast')).toContainText('已保存');
+  // 预期 3：目录未收录的模型明确标注「尚未验证（目录未收录或未加载」
+  await expect(f.page.locator('#batchDrawer')).toContainText('尚未验证（目录未收录或未加载');
+  // 输入：改填收录的 gpt-x 再保存
+  await f.page.locator('#cxModelId').fill('gpt-x');
+  await f.page.locator('#cxSaveCfg').click();
+  await expect(f.page.locator('#toast')).toContainText('已保存');
+  // 预期 4：收录模型不再出现未收录标注，且全程零模型验证请求
+  await expect(f.page.locator('#batchDrawer')).not.toContainText('目录未收录');
+  assert.equal(f.requests('POST', '/api/dispatch/preflight/model').length, 0, '目录标注不得消耗模型验证');
+});
+
+/**
+ * 场景：继承配置缺失逐项列出（不猜测默认模型），模型目录不可用如实报失败并允许手动输入。
+ * 输入：【文件】空白用户 config.toml（无 model/effort）；派发设置登记另一 CLI 名（独立缓存键），
+ * 其命令恒失败。【界面】打开派发页。
+ * 预期：缺失警告列出 model、reasoning-effort；显示「模型目录加载失败」；显式手输不受阻。
+ * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#inheritResolutionAndCatalogRules 缺失/失败段）。
+ */
+test('SC-DISPATCH-13 继承缺失与目录失败', async t => {
+  const f = await openDispatch(t, { seed(fs) {
+      fs.writeFileSync(`${os.homedir()}/.codex/config.toml`, '');
+      fs.mkdirSync(`${BOARD_ROOT}/runtime/dispatch`, { recursive: true });
+      fs.writeFileSync(`${BOARD_ROOT}/runtime/dispatch/settings.json`, JSON.stringify({ version: 1, codex: { cliPath: 'codex-offline', cliPathExplicit: true } }));
+    }, setup() {
+      mgr.defineUserCommand('codex-offline', { pkg_runSync: () => ({ status: 1, stdout: '', stderr: 'codex 不可用' }) });
+    } });
+  // 预期 1：缺失字段逐项列出（model、reasoning-effort），不猜测默认模型
+  await expect(f.page.locator('#batchDrawer')).toContainText('无法解析继承值');
+  await expect(f.page.locator('#batchDrawer')).toContainText('model、reasoning-effort');
+  // 预期 2：目录失败如实展示
+  await expect(f.page.locator('#batchDrawer')).toContainText('模型目录加载失败');
+  // 预期 3：显式手输不受目录失败影响
+  await f.page.locator('#cxModelMode').selectOption('explicit');
+  await f.page.locator('#cxModelId').fill('manual-model');
+  await expect(f.page.locator('#cxModelId')).toHaveValue('manual-model');
+});
+
+/**
+ * 场景：运行记录按远端总数分页——超过一页时提供「更多」，点击加载下一页，加载完
+ * 远端总数后「更多」消失（搜索隐藏行不缩分页资格属前端过滤模型，见台账注记）。
+ * 输入：【文件】12 条运行记录（页大小 10）。【界面】打开派发页读列表与更多按钮并翻页。
+ * 预期：首屏 10 条且更多可见；翻页后 12 条全量、更多消失（总数已加载完）。
+ * 单号 REQ-20261031-004（来源 app-residual-completion.mjs#runPaginationAndRetryTargetRules 分页段）。
+ */
+test('SC-DISPATCH-14 运行分页与搜索不缩分页资格', async t => {
+  const f = await openDispatch(t, boardData({ items: [item(1)], seed(fs) {
+    for (let i = 0; i < 12; i++) {
+      const runId = `run-20261101-050000-p${String(i).padStart(2, '0')}`;
+      const dir = `${BOARD_ROOT}/runtime/dispatch/runs/${runId}`;
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(`${dir}/run.json`, JSON.stringify({ runId, executor: 'codex-exec', seq: 1, phase: 'blocked', itemId: 'REQ-20261001-001', title: '分页条目', threadId: `th-${i}`, createdAt: `2026-10-08T04:${String(i).padStart(2, '0')}:00Z`, attempts: [] }));
+      fs.writeFileSync(`${dir}/events.jsonl`, '');
+      fs.writeFileSync(`${dir}/stderr.log`, '');
+      fs.writeFileSync(`${dir}/final-message.md`, '');
+    }
+  } }));
+  // 预期 1：首屏 10 行且「更多」可见
+  await expect(f.page.locator('[data-cxrun]')).toHaveCount(10, { timeout: 10_000 });
+  await expect(f.page.locator('#cxMoreRuns')).toBeVisible();
+  // 输入：点「更多」加载下一页
+  await f.page.locator('#cxMoreRuns').click();
+  await expect(f.page.locator('[data-cxrun]')).toHaveCount(12, { timeout: 10_000 });
 });

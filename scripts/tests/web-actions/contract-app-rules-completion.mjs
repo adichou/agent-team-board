@@ -1,6 +1,8 @@
 // REQ-20261007-001：action 业务回归，每例说明输入与预期行为。
 // 环境：完整生产 action，HTTP、时钟、存储与界面输入/显示能力由隔离夹具提供。
 // 运行：node --experimental-vm-modules scripts/tests/web-actions/app-rules-completion.mjs
+// 仅保留批次面板装配边界与不可达组合两条内部合同：终态批次文案已由页面承接
+// （SC-TASK-03 / SC-TASK-14）；归属计入/排除与摘要计数可见面已由 SC-CONFIRM-13 承接。
 import assert from 'node:assert/strict';
 import { actionFixture, plain } from '../lib/action-fixture.mjs';
 import { runCases } from './utils.mjs';
@@ -23,27 +25,6 @@ await runCases([
       assert.equal(records.n, 7, '远端记录总数不随已加载记录搜索收窄');
       assert.equal(records.hidden, 1);
       assert.deepEqual(plain(records.recent).map((x) => x.runId), ['2']);
-    } finally { await f.dispose(); }
-  },
-  /**
-   * 场景：结束与终止的完善任务不再显示等待。
-   * 输入：已结束批次、已终止批次，以及旧串行单条在途数据。
-   * 预期：分别显示本轮已结束和任务已终止；结束态禁用下一项，旧单条数据仍回落在途列表。
-   * 单号：REQ-20261007-001
-   */
-  async function terminalRefineNeverShowsWaiting() {
-    const state = { refine: { data: { batch: { status: 'finished' }, counts: { remaining: 0 }, current: null, candidates: [] } }, search: { q: '' } };
-    const f = await actionFixture({ domain: 'app', state });
-    try {
-      const m = f.action.refinePanelModel();
-      assert.equal(m.batchDone, true);
-      assert.equal(m.batchTerminal, true);
-      assert.equal(m.currentText, '本轮已结束');
-      assert.equal(m.nextDisabled, true);
-      state.refine.data.batch = { status: 'running', aborted: true };
-      assert.equal(f.action.refinePanelModel().currentText, '任务已终止');
-      state.refine.data = { batch: { status: 'running' }, current: { itemId: 'A' }, candidates: [], counts: {} };
-      assert.deepEqual(plain(f.action.refinePanelModel().actives), [{ itemId: 'A' }], '旧串行数据仍有单条在途回退');
     } finally { await f.dispose(); }
   },
   /**

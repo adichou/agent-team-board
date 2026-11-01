@@ -270,3 +270,49 @@ test('SC-BUILD-FLOW-11 合并页隔离分析呈现', async t => {
   await expect(mergeBtn).toBeVisible();
   assert.equal(await mergeBtn.getAttribute('aria-disabled'), null, '可合并版本主按钮不应带禁用归因');
 });
+
+/**
+ * 场景：构建模块浏览快照恢复——刷新带 view=build 重进后落回离开前的子页签（分支浏览）。
+ * 输入：【界面】写入含 build 子页签的浏览快照（sessionStorage viewstate），带 view=build 重进。
+ * 预期：构建页可见且快照页签 active（分支浏览），不回落默认页签。
+ * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#moduleDispatchPreservesRestoreAndReleaseOrder 页签恢复段）。
+ */
+test('SC-BUILD-FLOW-12 构建页签快照恢复', async t => {
+  const f = await openBuild(t);
+  await f.page.evaluate(([key, snapshot]) => sessionStorage.setItem(key, JSON.stringify(snapshot)),
+    ['atb.viewstate:/mock/project', { v: 1, view: 'build', build: { tab: 'branches' } }]);
+  const url = new URL(f.page.url());
+  url.searchParams.set('view', 'build');
+  await f.page.goto(url.href);
+  await expect(f.page.locator('#buildView')).toBeVisible();
+  await expect(f.page.locator('[data-bld-tab="branches"]')).toHaveClass(/active/);
+});
+
+/**
+ * 场景：构建页轮询随进出收敛——重复进入不叠加读取（无重复轮询爆发），离开页面后读取停增。
+ * 输入：【界面】进出构建页两次记录 /state 读取基线；停留 2.5s 后切回需求页再等 2.5s。
+ * 预期：停留期间读取按轮询节奏有限增长（无叠加爆发）；离开后读取计数不再增加。
+ * 单号 REQ-20261031-004（来源 build-lifecycle-completion.mjs#repeatedLifecycleReconcileDoesNotDuplicateReadOrPoll 可观察段）。
+ */
+test('SC-BUILD-FLOW-13 轮询随进出收敛', async t => {
+  const f = await openBuild(t);
+  const reads = () => f.requests('GET', '/api/build/state').length;
+  // 输入：整页刷新重进一次（重复进入）
+  await f.page.reload();
+  await expect(f.page.locator('#buildView')).toBeVisible();
+  const base = reads();
+  // 预期 1：空闲停留不产生叠加轮询（读取不爆发：增量 ≤ 3）
+  await f.page.waitForTimeout(5_200);
+  assert.ok(reads() - base <= 3, `空闲停留不得叠加轮询读取，实得 +${reads() - base}`);
+  // 输入：再重进一次（每次进入恰一次进入读取，不重复叠加）
+  await f.page.reload();
+  await expect(f.page.locator('#buildView')).toBeVisible();
+  await expect.poll(() => reads()).toBeGreaterThan(base);
+  // 输入：切回需求页（离开构建模块）
+  await f.page.locator('[data-view="status"]').first().click();
+  await f.page.waitForTimeout(2_600);
+  const afterLeave = reads();
+  await f.page.waitForTimeout(2_600);
+  // 预期 2：离开后读取停增
+  assert.equal(reads(), afterLeave, '离开构建页后不得继续读取构建状态');
+});

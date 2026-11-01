@@ -373,3 +373,56 @@ test('SC-TASK-12 任务二级页签分组与独立记忆', async t => {
   await expect(modesNav.locator('[data-bmode="develop"]')).toBeVisible();
   await expect(modesNav.locator('[data-task-pane]')).toHaveCount(0);
 });
+
+/**
+ * 场景：开发启动预览只列未认领的已计划条目（已认领条目不入启动队列）；离开任务模块后
+ * 不再读取确认清单。
+ * 输入：【文件】已计划未认领 REQ-A 与已计划但已被 codex 认领的 REQ-B。【界面】打开 AI 开发
+ * 看启动预览行，随后切回需求模块并等一轮轮询周期。
+ * 预期：预览行含 A 不含 B；离开任务模块后确认清单读取计数不增。
+ * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#selectionPreviewAndAttributionRules 预览段、navigationAndVisibilityRules 面板关闭段）。
+ */
+test('SC-TASK-13 启动预览排除已认领与离开面板零确认读', async t => {
+  const a = item(1, { status: 'planned' });
+  const claimed = item(2, { status: 'planned', owner: 'codex' });
+  const f = await openTasks(t, 'develop', boardData({ items: [a, claimed, item(3, { status: 'planned', createdAt: '2026-09-01T08:00:00.000Z' })] }));
+  // 预期 1：启动预览只列未认领条目，且按最旧优先排序
+  const older = item(3, { status: 'planned', createdAt: '2026-09-01T08:00:00.000Z' });
+  const bar = f.page.locator('.dev-start');
+  await expect(bar).toContainText(a.id);
+  await expect(bar).not.toContainText(claimed.id);
+  const text = await bar.innerText();
+  assert.ok(text.indexOf(older.id) >= 0 && text.indexOf(older.id) < text.indexOf(a.id), '预览应最旧优先');
+  // 输入：模块搜索填入与条目无关的关键词
+  await f.page.locator('#searchInput').fill('无关启动词');
+  await f.page.locator('#searchInput').press('Enter');
+  // 预期 1b：搜索不缩小启动集合（预览仍列全部未认领候选）
+  await expect(bar).toContainText(a.id);
+  await expect(bar).toContainText(older.id);
+  // 输入：等一轮面板轮询落定（确认清单至少读取过一次），再切回需求模块
+  await expect.poll(() => f.requests('GET', '/api/confirms').length, { timeout: 8_000 }).toBeGreaterThan(0);
+  await f.page.locator('[data-view="status"]').first().click();
+  // 预期 2：离开任务模块后超过一个轮询周期（2s）不再读确认清单
+  await f.page.waitForTimeout(2_600);
+  const confirms = f.requests('GET', '/api/confirms').length;
+  await f.page.waitForTimeout(2_600);
+  assert.equal(f.requests('GET', '/api/confirms').length, confirms, '任务面板关闭后不得继续读取确认清单');
+});
+
+/**
+ * 场景：终态分析批次不再显示等待——已结束批次面板显示「本轮已结束」且下一条不可取；
+ * 终止态文案（任务已终止）已由 SC-TASK-03 确认终止路径覆盖。
+ * 输入：【文件】已结束（finished）的分析批次账本与空候选。【界面】打开 AI 分析面板。
+ * 预期：面板显示本轮已结束；无等待中的当前条目提示。
+ * 单号 REQ-20261031-004（来源 app-rules-completion.mjs#terminalRefineNeverShowsWaiting 终态段）。
+ */
+test('SC-TASK-14 已结束分析批次显示本轮已结束', async t => {
+  const f = await openTasks(t, 'refine', boardData({ seed(fs) {
+    fs.mkdirSync(`${BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900`, { recursive: true });
+    fs.writeFileSync(`${BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900/batch.json`, JSON.stringify({ version: 1, batchId: 'RFB-20261101-900', kind: 'refine', mode: 'subagent', agent: 'subagent', projectRoot: '/mock/project', status: 'finished', currentRunId: null, activeRunIds: [], candidates: [], createdAt: '2026-11-01T03:00:00.000Z', lastActivityAt: '2026-11-01T03:30:00.000Z', prompt: '提示词' }));
+    fs.writeFileSync(`${BOARD_ROOT}/runtime/refine/states.json`, JSON.stringify({ version: 1, items: {} }));
+  } }));
+  // 预期 1：面板显示本轮已结束（不显示等待中条目）
+  await expect(f.page.locator('#batchDrawer')).toContainText('本轮已结束', { timeout: 10_000 });
+  await expect(f.page.locator('#batchDrawer')).not.toContainText('完善中');
+});

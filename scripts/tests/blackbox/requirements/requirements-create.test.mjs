@@ -304,3 +304,33 @@ test('SC-REQ-CREATE-12 标题中的 HTML 按文字展示', async t => {
   assert.equal(readItems(f)[0].title, title);
 });
 
+
+/**
+ * 场景：剪贴板粘贴分流——粘贴事件中的图片文件进入截图草稿（仅图片、非图片被拒），
+ * 正文输入不受影响。
+ * 输入：【界面】打开新建面板，焦点在描述框；构造含 PNG 与 PDF 文件项的粘贴事件派发到页面，
+ * 随后正常输入描述文本。
+ * 预期：截图计数只加 PNG（1/9）、PDF 不加入；描述文本正常保留。
+ * 单号 REQ-20261031-004（来源 app-presentation-completion.mjs#imageClipboardFilteringRetainsTextPaste）。
+ */
+test('SC-REQ-CREATE-13 粘贴分流图片入截图', async t => {
+  const f = await openReqBoard(t, boardData());
+  await f.page.locator(SEL.newButton).click();
+  await f.page.locator(SEL.newDescInput).click();
+  // 输入：派发含 PNG 与 PDF 的粘贴事件
+  await f.page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([1, 2, 3])], 'pasted.png', { type: 'image/png' }));
+    dt.items.add(new File([new Uint8Array([1])], 'doc.pdf', { type: 'application/pdf' }));
+    const ev = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'clipboardData', { value: dt });
+    document.dispatchEvent(ev);
+  });
+  // 预期 1：只有 PNG 进入截图草稿
+  await expect(f.page.locator(SEL.shotCount)).toHaveText('1 / 9');
+  // 输入：正常输入描述文本
+  await f.page.locator(SEL.newDescInput).fill('粘贴截图后的描述');
+  // 预期 2：描述文本保留，PDF 未加入截图
+  await expect(f.page.locator(SEL.newDescInput)).toHaveValue('粘贴截图后的描述');
+  await expect(f.page.locator(SEL.shotCount)).toHaveText('1 / 9');
+});

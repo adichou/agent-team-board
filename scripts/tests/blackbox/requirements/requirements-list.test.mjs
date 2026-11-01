@@ -23,8 +23,9 @@ test('SC-REQ-LIST-01 已初始化的空列表', async t => {
   // 预期 2：列表显示创建引导，详情显示选择提示
   await expect(f.page.locator(SEL.reqList)).toContainText('暂无需求或 Bug');
   await expect(f.page.locator(SEL.drawer)).toContainText('选择左侧列表中的条目查看详情');
-  // 预期 3：全程无业务 POST
+  // 预期 3：全程无业务 POST；轮询在线标记为「实时连接」
   assert.equal(f.environment.http.requests.filter(r => r.method === 'POST').length, 0);
+  await expect(f.page.locator(SEL.pollState)).toHaveAttribute('title', '实时连接：每 2 秒自动刷新');
   assert.deepEqual(readItems(f), [], '默认装配不应隐式生成条目');
   assert.equal(f.environment.fs.exists(CONFIG_FILE), false, '默认装配不应隐式生成官网配置');
   await f.page.reload();
@@ -315,4 +316,75 @@ test('SC-REQ-VISUAL-03 排序搜索平齐不堆叠', async t => {
   // 预期 2：组内 nowrap 保证仍同排，不出现上下堆叠
   sortBox = await sort.boundingBox(); searchBox = await search.boundingBox();
   assert.ok(sortBox && searchBox && Math.abs(sortBox.y - searchBox.y) < 2, '窄视口下排序与搜索仍应同排（组内换行堆叠结构性不可达）');
+});
+
+/**
+ * 场景：模块搜索 250ms 防抖——249ms 不发请求、到点恰一次；Enter 立即执行并取消待发防抖不重复。
+ * 输入：【界面】假时钟控制下输入关键词不回车推进 249/1ms；再输入新词回车后推进 400ms。
+ * 预期：防抖窗口内零搜索请求；到点恰一次；Enter 立即出结果且后续无重复请求。
+ * 单号 REQ-20261031-004（来源 app-controls-completion.mjs#searchSchedulingUsesDelayAndEnterCancelsIt、app-residual-completion.mjs#searchDebounceDefaultIsOwnedByAction）。
+ */
+test('SC-REQ-LIST-10 搜索防抖与Enter立即执行', async t => {
+  const a = item(1, { title: '防抖甲' }), b = item(2, { title: '防抖乙' });
+  const f = await openReqBoard(t, boardData({ items: [a, b] }));
+  await f.page.clock.install({ time: new Date('2026-10-08T04:00:00Z') });
+  const reads0 = f.requests('GET', '/api/search').length;
+  // 输入：输入关键词不回车，推进 249ms
+  await f.page.locator(SEL.searchInput).fill('防抖甲');
+  await f.page.clock.fastForward(249);
+  assert.equal(f.requests('GET', '/api/search').length, reads0, '防抖窗口（249ms）内不得发出搜索');
+  // 输入：推进到 250ms
+  await f.page.clock.fastForward(1);
+  // 预期 1：到点恰一次搜索并命中
+  await expect.poll(() => f.requests('GET', '/api/search').length).toBe(reads0 + 1);
+  await expect(row(f, a.id)).toBeVisible();
+  // 输入：换新词直接回车（Enter 立即执行），随后推进 400ms
+  await f.page.locator(SEL.searchInput).fill('防抖乙');
+  await f.page.locator(SEL.searchInput).press('Enter');
+  await expect.poll(() => f.requests('GET', '/api/search').length).toBe(reads0 + 2);
+  await expect(row(f, b.id)).toBeVisible();
+  await f.page.clock.fastForward(400);
+  // 预期 2：Enter 已取消待发防抖，不重复搜索
+  assert.equal(f.requests('GET', '/api/search').length, reads0 + 2, 'Enter 后不得再触发防抖重复搜索');
+});
+
+/**
+ * 场景：档位浏览态进快照——切换档位后整页刷新回到同一档位（含行内容）。
+ * 输入：【文件】待接受与已接受条目各一。【界面】切「已接受」档后 reload。
+ * 预期：刷新后仍停在同一档位的选择器状态与行内容。
+ * 单号 REQ-20261031-004（来源 app-residual-completion.mjs#filterChangeOwnsRenderAndSnapshot 档位段）。
+ */
+test('SC-REQ-LIST-11 档位刷新恢复', async t => {
+  const a = item(1), b = item(2, { status: 'accepted' });
+  const f = await openReqBoard(t, boardData({ items: [a, b] }));
+  await lane(f, 'accepted');
+  await expect(row(f, b.id)).toBeVisible();
+  // 输入：整页刷新
+  await f.page.reload();
+  // 预期：档位选择与行内容恢复
+  await expect(f.page.locator(SEL.laneChipOf('accepted'))).toHaveClass(/active/);
+  await expect(row(f, b.id)).toBeVisible();
+  await expect(row(f, a.id)).toHaveCount(0);
+});
+
+/**
+ * 场景：排序稳定性与服务端非法键兼容——同秒更新回退单号升序；非法排序键由服务端兼容
+ * （不排序、保持聚合基线，前端不改写）。
+ * 输入：【文件】两条同秒更新的条目（单号序与时间序交错）。【界面】切最新更新排序；
+ * 另经直连接口带非法键读取。
+ * 预期：同秒两条按单号升序稳定排列；非法键请求 200 且返回创建时间升序基线。
+ * 单号 REQ-20261031-004（来源 board-sort.mjs#sortKeysResolveOnServer 稳定段、bogusKeyKeepsLandedOrderAndSwitchTriggersRerender 兼容段）。
+ */
+test('SC-REQ-LIST-12 同秒排序稳定与非法键兼容', async t => {
+  const a = item(1, { createdAt: '2026-10-01T01:00:00Z', updatedAt: '2026-10-02T00:00:00Z' });
+  const b = item(2, { createdAt: '2026-10-02T01:00:00Z', updatedAt: '2026-10-02T00:00:00Z' });
+  const f = await openReqBoard(t, boardData({ items: [b, a] }));
+  await f.page.locator(SEL.sortSelect).selectOption('updated-desc');
+  // 预期 1：同秒更新的两条按单号升序稳定排列（不因种子顺序抖动）
+  await expect.poll(() => f.page.locator(SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id))).toEqual([a.id, b.id]);
+  // 输入：直连接口带非法排序键读取
+  const bogus = await f.environment.http.request('GET', '/api/board?sort=bogus&project=%2Fmock%2Fproject');
+  // 预期 2：非法键由服务端兼容——200 且保持创建时间升序基线
+  assert.equal(bogus.status, 200);
+  assert.deepEqual(bogus.json.items.map(it => it.id), [a.id, b.id], '非法键应保持聚合基线顺序');
 });

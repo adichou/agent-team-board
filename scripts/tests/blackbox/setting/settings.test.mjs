@@ -409,3 +409,18 @@ test('SC-SETTING-14 界面语言切换与记忆', async t => {
   assert.equal(await f.page.evaluate(() => document.documentElement.getAttribute('lang')), 'zh-CN', 'html lang 应回到 zh-CN');
   assert.equal(await f.page.evaluate(() => localStorage.getItem('atb.lang')), 'zh', '切回中文应更新记忆');
 });
+
+/**
+ * 场景：历史脏值（非布尔自动计划）到达前端时开关默认关闭——严格布尔语义。
+ * 输入：【文件】任务设置账本直接写入 autoPlanAfterDone=1（历史脏值，绕过页面校验）。
+ * 【界面】打开设置页读开关。
+ * 预期：开关默认未勾选（仅 true 开启自动计划）。
+ * 单号 REQ-20261031-004（来源 app-residual-completion.mjs#taskSettingsRetainStrictBooleanDefault）。
+ */
+test('SC-SETTING-15 历史非布尔设置默认关闭', async t => {
+  const f = await openSettings(t, { seed(fs) {
+    fs.mkdirSync(`${BOARD_ROOT}/runtime/tasks`, { recursive: true });
+    fs.writeFileSync(`${BOARD_ROOT}/runtime/tasks/settings.json`, JSON.stringify({ version: 1, refine: { autoPlanAfterDone: 1 } }));
+  } });
+  await expect(f.page.locator('#tsAutoPlan')).not.toBeChecked();
+});

@@ -110,8 +110,10 @@ export function installGitScript({ mgr, liteFs, projectRoot, getNow = () => '202
     }
     if (cmd === 'status' && argv.includes('--porcelain')) {
       // 默认回包保持既有口径；用例经脚刻钩子覆写工作区视图（如开发确认的候选扫描——
-      // confirmScopeForRun 以 porcelain 差集归因候选路径，固定回包不含用例种子文件）
-      const lines = getStatusLines() ?? ['?? agent-team-board/data/requirements/seed'];
+      // confirmScopeForRun 以 porcelain 差集归因候选路径，固定回包不含用例种子文件）。
+      // 脚刻可为函数（逐次求值）：补交→复验类场景用它让工作区视图随 add/commit 调用演进
+      const scribble = getStatusLines();
+      const lines = (typeof scribble === 'function' ? scribble() : scribble) ?? ['?? agent-team-board/data/requirements/seed'];
       return { stdout: lines.length ? `${lines.join('\n')}\n` : '' };
     }
     // log 由已入账的 commit 调用合成（对齐旧内存 git 语义：用例经 git.run 落的提交，服务端

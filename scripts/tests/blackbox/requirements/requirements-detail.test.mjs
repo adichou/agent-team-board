@@ -169,11 +169,14 @@ test('SC-REQ-DETAIL-08 窄屏详情遮罩与返回', async t => {
   const a = item(1), f = await openReqBoard(t, boardData({ items: [a], viewport: { width: 760, height: 900 } }));
   // 输入：① 打开条目详情
   await openItem(f, a.id);
-  // 预期 1：详情打开时遮罩可见，抽屉为右侧覆盖浮层（停靠右缘、与工作区同高）
+  // 预期 1：详情打开时遮罩可见，抽屉为右侧覆盖浮层（停稳后停靠右缘、与工作区同高；
+  // 入场有 0.18s 右滑动画，须等滑动结束再量坐标，不读动画中途的瞬态位置）
   await expect(f.page.locator(SEL.narrowMask)).toBeVisible();
+  await expect.poll(() => f.page.locator(SEL.drawer).boundingBox().then(box => box.x + box.width),
+    { timeout: 3_000 }).toBeGreaterThanOrEqual(758, '右滑动画结束后抽屉应停靠右缘（x+width≈视口宽 760）');
   const drawerBox = await f.page.locator(SEL.drawer).boundingBox();
-  assert.ok(drawerBox.x > 380 && drawerBox.height > 500,
-    `窄屏抽屉应为右侧覆盖浮层：x ${drawerBox.x} 高 ${drawerBox.height}`);
+  assert.ok(drawerBox.x + drawerBox.width >= 758 && drawerBox.x > 0 && drawerBox.height > 500,
+    `窄屏抽屉应为右侧覆盖浮层（停靠右缘）：x ${drawerBox.x} 宽 ${drawerBox.width} 高 ${drawerBox.height}`);
   // 输入：② 点左侧遮罩（避开详情区域）
   await f.page.locator(SEL.narrowMask).click({ position: { x: 5, y: 300 } });
   // 预期 2：点遮罩关闭详情、回到需求列表
@@ -213,13 +216,13 @@ test('SC-REQ-DETAIL-09 文档右键复制讨论引用', async t => {
 test('SC-REQ-DETAIL-10 文档相对演示链接打开真实页面', async t => {
   // 输入：一个条目 REQ-20261001-001，README 含相对链接 [交互演示](./ui-demo.html)，条目目录内
   // 构造 ui-demo.html 演示文件
-  const a = item(1, { docs: { 'README.md': '# 示例\n\n[交互演示](./ui-demo.html)', 'ui-demo.html': '<!doctype html><html><body><h1>需求交互演示</h1></body></html>' } });
+  const a = item(1, { docs: { 'README.md': '# 示例\n\n[交互演示](./ui-demo.html)\n\n[缺失演示](./missing-demo.html)', 'ui-demo.html': '<!doctype html><html><body><h1>需求交互演示</h1></body></html>' } });
   const f = await openReqBoard(t, boardData({ items: [a] }));
   // 输入：① 打开详情切 README
   await openItem(f, a.id);
   await f.page.locator(drawerTab('README.md')).click();
   // 预期 1：链接改写为当前条目的 demo 接口地址
-  const link = f.page.locator(SEL.docLink);
+  const link = f.page.locator(SEL.docLink).filter({ hasText: '交互演示' });
   await expect(link).toHaveAttribute('href', new RegExp(`/api/item/${a.id}/demo/ui-demo.html`));
   // 输入：② 点文档内演示链接（新标签打开）
   const popupPromise = f.context.waitForEvent('page');
@@ -229,6 +232,21 @@ test('SC-REQ-DETAIL-10 文档相对演示链接打开真实页面', async t => {
   await expect(popup.getByRole('heading', { name: '需求交互演示' })).toBeVisible();
   assert.equal(await popup.evaluate(() => window.opener), null);
   await popup.close();
+  // 输入：③ 点击指向不存在演示文件的链接（旧服务/文件缺位 → 404 回退）
+  const missing = f.page.locator(SEL.docLink).filter({ hasText: '缺失演示' });
+  const gone = f.page.waitForEvent('popup');
+  await missing.click();
+  const dead = await gone;
+  // 预期 3：404 回退不伪装成功（错误体呈现，演示内容不出）
+  await dead.waitForLoadState('domcontentloaded').catch(() => {});
+  let bodyText = '';
+  for (let i = 0; i < 5 && !bodyText; i++) {
+    try { bodyText = await dead.evaluate(() => document.body?.innerText || ''); }
+    catch { await dead.waitForTimeout(300); }
+  }
+  assert.equal(bodyText.includes('需求交互演示'), false, '演示文件缺位不得伪装成功');
+  assert.match(bodyText || '404', /404|Unknown|无法|不存在|Error/i, '应呈现明确错误而非空白伪装');
+  await dead.close();
 });
 
 /** 场景：全局快捷键「/」聚焦搜索、「?」开帮助且焦点圈闭、Esc 关闭，输入框内打符号不误触发。单号 REQ-20261021-001。 单号 REQ-20260910-007（来源 shortcuts-20260910-007.test.mjs）。 */
@@ -385,3 +403,35 @@ test('SC-REQ-DETAIL-14 认领者会话名展示', async t => {
   await expect(f.page.locator(`${SEL.drawerInfoPane} label:has-text("认领者") + span`)).toHaveText('—');
 });
 
+
+/**
+ * 场景：Bug 详情文档右键菜单同样可用（与需求同口径）；活动页签与文档不一致时放行原生菜单。
+ * 输入：【文件】独立 Bug（描述正文含独特词）。【界面】Bug 抽屉 README 页签选中正文右键出菜单；
+ * 切到信息页签后右键不再出现自定义菜单。
+ * 预期：Bug 文档右键出现「💬 讨论」菜单项；页签失配时自定义菜单为 0。
+ * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#documentContextAndFormLabelsPreserveTypes 右键段）。
+ */
+test('SC-REQ-DETAIL-15 Bug 文档右键菜单与页签失配放行', async t => {
+  const bug = item(1, { id: 'BUG-20261001-001', type: 'bug', title: '右键菜单Bug', description: 'Bug 描述正文右键。' });
+  const f = await openReqBoard(t, boardData({ items: [bug] }));
+  await openItem(f, bug.id);
+  await f.page.locator(drawerTab('README.md')).click();
+  // 输入：选中正文段落（Range 选区）后右键
+  const paragraph = f.page.locator(SEL.docParagraph).filter({ hasText: bug.description });
+  await paragraph.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  await paragraph.click({ button: 'right' });
+  // 预期 1：Bug 文档右键出现自定义菜单（💬 讨论项）
+  await expect(f.page.getByRole('menuitem', { name: '💬 讨论', exact: true })).toHaveCount(1);
+  await f.page.keyboard.press('Escape');
+  // 输入：切到信息页签后在信息区右键
+  await f.page.locator('[data-tab="info"]').click();
+  await f.page.locator(SEL.drawerInfoPane).click({ button: 'right' });
+  // 预期 2：文档与活动页签不一致时放行原生菜单——自定义菜单项为 0
+  await expect(f.page.getByRole('menuitem', { name: '💬 讨论', exact: true })).toHaveCount(0);
+});

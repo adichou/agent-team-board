@@ -119,7 +119,7 @@ test('web-actions 页面迁移分类完整', () => {
     assert.equal(existsSync(new URL(`./web-actions/${source}`, import.meta.url)), false, `${source} 页面集成入口应完成替换`);
   }
   const editing = ledger.files.find(file => file.source === 'build-edit-migration.mjs');
-  assert.equal(editing.cases.filter(entry => entry.disposition === 'contract').length, 2, '无法由页面触发的两个 refresh 契约应单列保留');
+  assert.equal(editing.cases.filter(entry => entry.disposition === 'contract').length, 1, '编辑器后台刷新已迁 SC-BUILD-EDIT-09；仅弹层（模态无数据刷新入口）内 refresh 契约单列保留');
 });
 
 import fs from 'node:fs';

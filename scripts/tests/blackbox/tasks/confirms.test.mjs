@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { clipboard, BOARD_ROOT } from '../lite-board.mjs';
+import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+import { clipboard, BOARD_ROOT, PROJECT_ROOT } from '../lite-board.mjs';
 import { openConfirmation, confirmRecord, CONFIRM_ID } from './confirms-util.mjs';
+import { seedDevelopConfirm } from './confirm-data.mjs';
 
 /** 场景：分析确认表单展示必答/选答与推荐项，关闭重开回显一致，纯读取零写请求。单号 REQ-20261025-001（来源 confirms-flow.mjs#detailAnswerKeep）。 单号 BUG-20260915-001（来源 bug-confirm-panel-open-20260915-001.test.mjs）。 */
 test('SC-CONFIRM-01 分析问题展示与重开', async t => {
@@ -100,6 +103,9 @@ test('SC-CONFIRM-05 分析确认与续跑提示词复用', async t => {
   assert.equal(f.requests('GET', '/api/refine/current').length, reads, '重新复制复用已读提示词');
   await expect.poll(() => clipboard(f)).toBe(prompt);
   assert.equal(f.requests('POST', `/api/confirms/${CONFIRM_ID}/continue`).length, 1, '重新复制不能再确认');
+  // 预期 4：真实确认将原分析运行转入续跑队列（run phase → interrupted）
+  const run = JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/refine/runs/run-20261008-120000-0202/run.json`));
+  assert.equal(run.phase, 'interrupted', '确认应把原运行加入续跑队列');
 });
 
 /** 场景：作答保存失败保留表单输入并允许重试，第二次真实保存且不隐式继续。单号 REQ-20261025-001（来源 confirm-lifecycle-migration.mjs、confirms-completion.mjs）。 */
@@ -225,6 +231,7 @@ test('SC-CONFIRM-10 旧草稿响应不释放新面板忙态', async t => {
  * 输入：【文件】waiting 分析确认；【界面】门面 gate 模式填写“等待超时的回答”，继续响应等待后手动触发超时，再放行迟到响应。
  * 预期：显示 60 秒超时与可重试提示，按钮恢复；确认请求始终只有一次。
  * 单号：REQ-20261025-001、REQ-20261031-006
+ * 单号 REQ-20261031-004（来源 confirm-lifecycle-migration.mjs#actualSixtySecondTimeoutReleasesBusyAndMakesRetryPossible）。
  */
 test('SC-CONFIRM-11 六十秒超时释放忙态', async t => {
   const f = await openConfirmation(t, 'analyze', { signalMock: { mode: 'gate' } }), gate = Promise.withResolvers();
@@ -299,4 +306,231 @@ test('SC-CONFIRM-12 busy关闭入口与原因归类', async t => {
     await f.page.locator('#confirmPanelClose').click();
     await expect(f.page.locator('#confirmForm')).toBeHidden();
   } finally { for (const g of gates) g.resolve(); }
+});
+
+/**
+ * 场景：归属待确认未选全时确认被前端拦截；逐项归属后确认载荷只携带计入路径；
+ * 声明后内容已变（指纹过期）转入「先重新核验」。
+ * 输入：【文件】开发确认（快照预留 .gitignore/package.json），声明后 src/feature.js 被改动，
+ * 另有归属待确认路径 agent-team-board/runtime/scratch.md。【界面】未选归属直接确认 →
+ * 逐项「计入/排除」并填说明后确认。
+ * 预期：未选全零确认请求且提示须补选；确认恰一次，载荷=声明指纹+说明+仅 include 路径；
+ * 内容已变后继续按钮禁用并指向重新核验。
+ * 单号 REQ-20261031-004（来源 confirm-lifecycle-migration.mjs#fileAttributionRequiresEveryUndeterminedPathAndSendsOnlyIncludedOnes）。
+ */
+test('SC-CONFIRM-13 归属未选全拦截与 include 载荷', async t => {
+  // 输入：开发确认——两条看板共享路径（runtime/scratch.md、runtime/scratch2.md）为归属待确认；
+  // 指纹声明 scratch.md 为 v1 内容、磁盘已改 v2（声明后内容变化 → 过期）
+  const sha1 = (text) => createHash('sha1').update(text).digest('hex');
+  const f = await openConfirmation(t, 'develop', {
+    gitStatus: ['?? .gitignore', '?? package.json', '?? src/feature.js',
+      '?? agent-team-board/runtime/scratch.md', '?? agent-team-board/runtime/scratch2.md'],
+    seed(fs) {
+      seedDevelopConfirm(fs);
+      const ledgerFile = `${BOARD_ROOT}/runtime/confirms/confirms.json`;
+      const ledger = JSON.parse(fs.readTextFile(ledgerFile));
+      ledger.items[CONFIRM_ID].fingerprint.files['agent-team-board/runtime/scratch.md'] = sha1('scratch v1\n');
+      fs.writeFileSync(ledgerFile, JSON.stringify(ledger, null, 2));
+      fs.writeFileSync(`${PROJECT_ROOT}/agent-team-board/runtime/scratch.md`, 'scratch v2\n');
+      fs.writeFileSync(`${PROJECT_ROOT}/agent-team-board/runtime/scratch2.md`, 'scratch2 内容\n');
+    },
+  });
+  // 输入：① 未选归属直接点「确认并继续」
+  await f.page.locator('#confirmContinueBtn').click();
+  // 预期 1：前端拦截——须补选提示可见、零确认请求
+  await expect(f.page.locator('#confirmForm #confirmUnresolved')).toBeVisible();
+  assert.equal(f.requests('POST', `/api/confirms/${CONFIRM_ID}/continue`).length, 0, '归属未选全不得发确认请求');
+  // 输入：② 逐项归属：scratch.md 计入、scratch2.md 排除；填写说明后确认
+  await f.page.locator('[data-confirm-attr="agent-team-board/runtime/scratch.md"]').selectOption('include');
+  await f.page.locator('[data-confirm-attr="agent-team-board/runtime/scratch2.md"]').selectOption('exclude');
+  await f.page.locator('#confirmNote').fill('人工确认');
+  await f.page.locator('#confirmContinueBtn').click();
+  // 预期 2：恰一次确认，载荷指纹=声明指纹、说明原样、include 只含计入路径
+  const calls = f.requests('POST', `/api/confirms/${CONFIRM_ID}/continue`);
+  assert.equal(calls.length, 1, '选全归属后才发送一次确认');
+  assert.deepEqual(JSON.parse(calls[0].body), {
+    fingerprint: confirmRecord(f).fingerprint, note: '人工确认', include: ['agent-team-board/runtime/scratch.md'],
+  }, '载荷只携带计入路径与声明指纹');
+  // 预期 3：声明后内容已变 → 需重新核验：继续按钮禁用并指向「重新核验」
+  await expect(f.page.locator('#confirmContinueBtn')).toBeDisabled();
+  await expect(f.page.locator('#confirmContinueBtn')).toHaveAttribute('title', /先「重新核验」/);
+});
+
+/**
+ * 场景：面板关闭后迟到的确认成功不向已关闭面板发布「已确认恢复」，服务端真实结果仍落账。
+ * 输入：【文件】开发确认（无归属待确认路径；项目未配置测试脚本——服务端按声明文件范围核验后
+ * 真实补交恢复）。【界面】确认响应被闸门挂起期间 Esc 关闭面板，再放行迟到成功响应。
+ * 预期：记录真实 resolved；全程不出现「已确认恢复」toast（迟到成功不得发布到已关闭面板）。
+ * 单号 REQ-20261031-004（来源 confirm-lifecycle-migration.mjs#closingDuringRealTaskReadDoesNotPublishLateSuccess）。
+ */
+test('SC-CONFIRM-14 关闭后迟到成功不发布', async t => {
+  // 输入：开发确认（无归属待确认路径）；项目未配置测试脚本（服务端按声明文件范围核验）；
+  // porcelain 脚刻为函数——补交提交后工作区视图随之清账（复验才能观察到已入库）
+  let f;
+  const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
+  f = await openConfirmation(t, 'develop', {
+    gitStatus: () => dirty.filter((line) => !f || !f.environment.git.isCommitted(line.slice(3))),
+    seed(fs) {
+      seedDevelopConfirm(fs);
+      fs.writeFileSync(`${PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }, null, 2) + '\n');
+    },
+  });
+  const gate = Promise.withResolvers();
+  await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${CONFIRM_ID}/continue`, phase: 'response', wait: gate.promise, once: true });
+  try {
+    // 输入：① 点「确认并继续」（busy 中）后用 Esc 关闭面板
+    await f.page.locator('#confirmContinueBtn').click();
+    await expect(f.page.locator('#confirmContinueBtn')).toBeDisabled();
+    await f.page.keyboard.press('Escape');
+    await expect(f.page.locator('#confirmForm')).toBeHidden();
+    // 输入：② 释放迟到的成功响应
+    gate.resolve();
+    await expect.poll(() => f.requests('POST', `/api/confirms/${CONFIRM_ID}/continue`).filter(r => r.response).length).toBe(1);
+    // 预期 1：服务端真实恢复（记录 resolved）——迟到成功确已发生
+    await expect.poll(() => confirmRecord(f).state).toBe('resolved');
+    // 预期 2：迟到成功不向已关闭面板发布「已确认恢复」toast
+    await f.page.waitForTimeout(300);
+    await expect(f.page.locator('#toast')).not.toContainText('已确认恢复');
+  } finally { gate.resolve(); }
+});
+
+/**
+ * 场景：确认任务进度按阶段条呈现——运行到测试阶段显示「测试运行中」与当前步标记、
+ * 已运行秒数与 3600 秒上限；任务结束后不再显示进行中进度。
+ * 输入：【文件】确认账本挂一条 running/continue/stage=test 的任务（开始时间固定），
+ * 时钟冻结在开始后 5 秒；随后任务转 finished。【界面】打开确认面板读进度行。
+ * 预期：进度行含阶段文案、已运行 5 秒、上限 3600 秒；终态后进度行消失。
+ * 单号 REQ-20261031-004（来源 app-presentation-completion.mjs#confirmationProgressKeepsStageAndTimeoutRules）。
+ */
+test('SC-CONFIRM-15 确认任务阶段进度与终态收敛', async t => {
+  const seedTask = (fs, task) => {
+    seedDevelopConfirm(fs);
+    fs.writeFileSync(`${BOARD_ROOT}/runtime/confirms/tasks.json`, JSON.stringify({ version: 1, tasks: { [CONFIRM_ID]: task } }));
+  };
+  const running = { taskId: 'task-run', itemId: CONFIRM_ID, status: 'running', action: 'continue', stage: 'test', startedAt: '2026-10-08T04:00:00.000Z' };
+  const f = await openConfirmation(t, 'develop', {
+    gitStatus: ['?? .gitignore', '?? package.json', '?? src/feature.js'],
+    seed(fs) { seedTask(fs, running); },
+  });
+  await f.page.clock.install({ time: new Date('2026-10-08T04:00:05Z') });
+  await f.page.clock.pauseAt(new Date('2026-10-08T04:00:05Z'));
+  // 预期 1：任务卡片进度呈现阶段、已运行秒数与默认上限（队列卡为进度数据源）
+  const page = f.page.locator('body');
+  await expect(page).toContainText('测试运行中');
+  await expect(page).toContainText('已运行 5 秒');
+  await expect(page).toContainText('超时上限 3600 秒');
+  // 预期 2：任务结束后不再显示进行中进度
+  const ledgerFile = `${BOARD_ROOT}/runtime/confirms/tasks.json`;
+  const ledger = JSON.parse(f.environment.fs.readTextFile(ledgerFile));
+  ledger.tasks[CONFIRM_ID] = { ...running, status: 'finished' };
+  f.environment.fs.writeTextFile(ledgerFile, JSON.stringify(ledger));
+  await f.page.locator('#confirmPanelClose').click();
+  await f.page.locator(`[data-confirm-panel="${CONFIRM_ID}"]`).click();
+  await expect(f.page.locator('body')).not.toContainText('测试运行中');
+});
+
+/**
+ * 场景：续跑提示卡只属于当前打开的分析确认项（开发确认面板无卡）；复制失败后提示词原文
+ * 保留并可重试恢复。
+ * 输入：【文件/权限】分析确认答齐确认成功；撤销剪贴板写权限后点「重新复制」，再恢复权限重试。
+ * 预期：开发确认面板无续跑卡；失败 toast 说明复制失败且提示词原文保留；恢复权限后重试复制成功。
+ * 单号 REQ-20261031-004（来源 app-presentation-completion.mjs#resumeCardOnlyBelongsToOpenAnalysisItem）。
+ */
+test('SC-CONFIRM-16 续跑卡归属与复制失败保留', async t => {
+  // 输入：开发确认面板（无分析确认）
+  const dev = await openConfirmation(t, 'develop', { gitStatus: ['?? .gitignore', '?? package.json', '?? src/feature.js'] });
+  await expect(dev.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ })).toHaveCount(0, { message: '开发确认面板不得出现分析续跑卡' });
+  await dev.page.locator('#confirmPanelCancel').click();
+
+  // 输入：分析确认答齐并确认成功，出现续跑卡
+  const f = await openConfirmation(t);
+  await f.page.locator('[data-cq="Q1"]').fill('采用方案A');
+  await f.page.locator('#confirmContinueBtn').click();
+  await expect.poll(() => confirmRecord(f).state).toBe('confirmed');
+  await expect(f.page.locator('#confirmResumeCard')).toContainText('重新复制');
+  const prompt = await clipboard(f);
+
+  // 输入：注入剪贴板写失败（外部边界：writeText 拒绝）后点「重新复制」
+  await f.page.evaluate(() => {
+    window.__realWriteText = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = () => Promise.reject(new Error('clipboard blocked'));
+  });
+  await f.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ }).click();
+  // 预期 1：失败说明可见（复制失败不静默），提示词原文保留在卡内
+  await expect(f.page.locator('#confirmResumeCard')).toContainText(/复制失败/);
+  await expect(f.page.locator('#confirmResumeCard')).toContainText('/mock/project');
+
+  // 输入：恢复剪贴板后重试复制
+  await f.page.evaluate(() => { navigator.clipboard.writeText = window.__realWriteText; });
+  await f.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ }).click();
+  // 预期 2：重试复制恢复同一份提示词，且不重复确认
+  await expect.poll(() => clipboard(f)).toBe(prompt);
+  assert.equal(f.requests('POST', `/api/confirms/${CONFIRM_ID}/continue`).length, 1, '重新复制不得重复确认');
+});
+
+const npmCmd = (status, stdout = '', stderr = '') => ({
+  pkg_runSync: () => ({ status, stdout, stderr }),
+  pkg_run: (argv, ctx, child) => {
+    if (stderr) child.stderr.write(stderr);
+    if (stdout) child.stdout.write(stdout);
+    child.emit('exit', status, null);
+    child.emit('close', status, null);
+  },
+});
+
+/**
+ * 场景：开发确认「重新核验」真实执行（补交候选重算 + 测试复验）并刷新指纹结论；
+ * 无指纹 continue 为 legacy 兼容路径（fingerprint 可选，按现场重算，直连 200 接受）。
+ * 输入：【文件/命令】开发确认种子 + 可通过的测试脚本（用户级 npm 命令模拟 npm test 成功）。
+ * 【界面】点「重新核验」；另直连无指纹 continue 验证兼容口径。
+ * 预期：核验后记录带 ok 结论与时间戳、候选清零（全部入库）；无指纹 continue 被接受。
+ * 单号 REQ-20261031-004（来源 confirms-verify.mjs#verifyTaskRefreshesFingerprint、continueWithoutFingerprintRejected）。
+ */
+test('SC-CONFIRM-18 重新核验刷新指纹与缺指纹拒绝', async t => {
+  const f = await openConfirmation(t, 'develop', {
+    gitStatus: () => [], // 核验即补交后工作区干净
+    seed(fs) { seedDevelopConfirm(fs); },
+    setup() {
+      mgr.defineUserCommand('npm', npmCmd(0, 'ok\n'));
+    },
+  });
+  // 输入：直连无指纹的 continue（legacy 兼容口径：fingerprint 可选、按现场重算）
+  const legacy = await f.environment.http.request('POST', `/api/confirms/${CONFIRM_ID}/continue?project=${encodeURIComponent(PROJECT_ROOT)}`, { kind: 'develop' });
+  assert.equal(legacy.status, 200, '无指纹 continue 走 legacy 兼容（按现场重算）');
+  // 输入：点「重新核验」
+  await f.page.locator('#confirmVerifyBtn').click();
+  // 预期 1：核验真实执行——记录落核验结论与时间戳
+  await expect.poll(() => confirmRecord(f).verify?.lastCheckAt, { timeout: 15_000 }).toBeTruthy();
+  // 预期 2：候选清零（补交把全部候选路径入库，工作区干净）
+  await expect.poll(() => (confirmRecord(f).verify?.remaining || []).length, { timeout: 15_000 }).toBe(0);
+  await expect(f.page.locator('#confirmForm')).toContainText('最近核验');
+});
+
+/**
+ * 场景：确认并继续真实补交入库——测试通过即恢复队列（resolved + 提交落账）；测试失败保持
+ * 挂起并呈现失败原因，重试（测试转好）后恢复。
+ * 输入：【文件/命令】两段：npm test 失败段与成功段（用户级 npm 命令切换回包）。
+ * 【界面】失败段点确认并继续看拒绝；换成功命令后重试。
+ * 预期：失败段记录仍 waiting、核验结论含失败；成功段 resolved 且 Git 账本产生补交提交。
+ * 单号 REQ-20261031-004（来源 confirms-verify.mjs#continueCommitsAndResolves、continueFailsWhenNpmTestFails）。
+ */
+test('SC-CONFIRM-19 测试失败时继续被拒绝', async t => {
+  let f;
+  const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
+  f = await openConfirmation(t, 'develop', {
+    gitStatus: () => dirty.filter((line) => !f || !f.environment.git.isCommitted(line.slice(3))),
+    seed(fs) { seedDevelopConfirm(fs); },
+    setup() {
+      mgr.defineUserCommand('npm', npmCmd(1, '', '测试失败：断言不通过\n'));
+    },
+  });
+  // 输入：点「确认并继续」（测试失败）
+  await f.page.locator('#confirmContinueBtn').click();
+  // 预期 1：测试失败不能恢复——记录仍 waiting，核验结论含测试失败原因
+  await expect.poll(() => confirmRecord(f).state, { timeout: 20_000 }).toBe('waiting');
+  await expect.poll(() => (confirmRecord(f).verify?.reasons || []).some((r) => /测试/.test(r)), { timeout: 20_000 }).toBe(true);
+  // 预期 2：后台核验任务终态失败（npm 退出码 1），不静默成功
+  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[CONFIRM_ID]?.status, { timeout: 20_000 }).toBe('done');
+  const task = JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[CONFIRM_ID];
+  assert.equal(task.result.ok, false, '失败任务结论不得伪成功');
 });

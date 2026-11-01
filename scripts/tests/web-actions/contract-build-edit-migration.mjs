@@ -1,4 +1,5 @@
-// 仅保留直接触发生命周期 refresh 的内部契约；页面编辑、应用与在途保护转入 Blackbox。
+// 仅保留 AI 完善弹层（模态覆盖层，页面无 /state 数据刷新入口）内直接 refresh 的内部契约；
+// 页面编辑、应用、在途保护与编辑器后台刷新保稿（SC-BUILD-EDIT-09）已转入 Blackbox。
 import assert from 'node:assert/strict';
 import { actionFixture, reply, deferred, plain } from '../lib/action-fixture.mjs';
 import { migratedCase, runMigratedCases } from '../lib/migrated-cases.mjs';
@@ -30,31 +31,6 @@ const cases = [];
 const add = (sources, name, run) => cases.push(migratedCase(sources, name, run));
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-add(`${PLAN}#E8`, 'backgroundRefreshKeepsUnsavedEditor', async () => {
-  const f = await fixture();
-  try {
-    f.action.openPlanEdit();
-    f.action.updatePlanDraft({ name: 'v2.0 重渲染幸存版', description: '重渲染后仍在的描述。' });
-    await f.action.refresh();
-    assert.equal(f.state.planEdit.name, 'v2.0 重渲染幸存版');
-    assert.equal(f.state.planEdit.description, '重渲染后仍在的描述。');
-    await f.action.submitPlanEdit();
-    assert.equal(f.saves()[0].body.name, 'v2.0 重渲染幸存版');
-  } finally { await f.dispose(); }
-});
 
 
 

@@ -40,7 +40,7 @@ test('SC-CMD-01 命令目录搜索与清除', async t => {
   assert.equal(f.requests('POST', '/api/cli/run').length, 0, '目录浏览不执行命令');
 });
 
-/** 场景：必填参数未填时执行禁用，填齐后预览与实际下发严格同构且不自动执行。单号 REQ-20261025-001（来源 commands-migration.mjs#requiredArgumentsDoNotRunAndPreviewMatchesPayload）。 单号 REQ-20260920-004（来源 req-20260920-004.test.mjs）。 */
+/** 场景：必填参数未填时执行禁用，填齐后预览与实际下发严格同构且不自动执行。单号 REQ-20261025-001（来源 commands-migration.mjs#requiredArgumentsDoNotRunAndPreviewMatchesPayload）。 单号 REQ-20260920-004（来源 req-20260920-004.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#requiredArgumentsDoNotRunAndPreviewMatchesPayload）。 */
 test('SC-CMD-02 必填参数与预览一致', async t => {
   // 输入：需求 REQ-20261001-001，选择 show 命令
   const a = item(1), f = await openCommands(t, boardData({ items: [a] }));
@@ -57,8 +57,7 @@ test('SC-CMD-02 必填参数与预览一致', async t => {
   // 预期 3：填写参数零执行请求
   assert.equal(f.requests('POST', '/api/cli/run').length, 0, '填写参数不能自动执行');
 });
-
-/** 场景：执行真实子进程命令，输出可复制；刷新后从最近记录恢复参数且不自动重发。单号 REQ-20261025-001（来源 commands-migration.mjs#reloadRestoresRecentAndItsArguments）。 单号 BUG-20260921-009（来源 bug-20260921-009.test.mjs）。 单号 BUG-20260921-010（来源 bug-20260921-010.test.mjs）。 */
+/** 场景：执行真实子进程命令，输出可复制；刷新后从最近记录恢复参数且不自动重发。单号 REQ-20261025-001（来源 commands-migration.mjs#reloadRestoresRecentAndItsArguments）。 单号 BUG-20260921-009（来源 bug-20260921-009.test.mjs）。 单号 BUG-20260921-010（来源 bug-20260921-010.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#reloadRestoresRecentAndItsArguments）。 */
 test('SC-CMD-03 执行输出与最近记录刷新恢复', async t => {
   // 输入：需求 REQ-20261001-001，show 编号 + --json 后执行
   const a = item(1), f = await openCommands(t, boardData({ items: [a] }));
@@ -86,7 +85,6 @@ test('SC-CMD-03 执行输出与最近记录刷新恢复', async t => {
   // 预期 4：恢复记录不再次执行
   assert.equal(f.requests('POST', '/api/cli/run').length, 1, '恢复记录不能再次执行');
 });
-
 /** 场景：目录读取失败明确报错，重试从真实后端恢复目录且不执行命令。单号 REQ-20261025-001（来源 commands-boundary-completion.mjs）。 */
 test('SC-CMD-04 目录失败重试', async t => {
   // 输入：空看板；目录 GET 一次 503「目录暂不可读」
@@ -100,7 +98,7 @@ test('SC-CMD-04 目录失败重试', async t => {
   assert.equal(f.requests('POST', '/api/cli/run').length, 0, '重试目录不能执行命令');
 });
 
-/** 场景：执行记录丢失（服务端无 run 记录）显示「结果未知」而非成功，不进最近记录、可重试。单号 REQ-20261025-001（来源 commands-migration.mjs#lostExecutionRecordIsUnknownRatherThanSuccess）。 */
+/** 场景：执行记录丢失（服务端无 run 记录）显示「结果未知」而非成功，不进最近记录、可重试。单号 REQ-20261025-001（来源 commands-migration.mjs#lostExecutionRecordIsUnknownRatherThanSuccess）。 单号 REQ-20261031-004（来源 commands-migration.mjs#lostExecutionRecordIsUnknownRatherThanSuccess）。 */
 test('SC-CMD-05 执行记录丢失显示未知', async t => {
   // 输入：需求 REQ-20261001-001；run-status 查询一次 404「记录丢失」
   const a = item(1), f = await openCommands(t, boardData({ items: [a] }));
@@ -117,8 +115,7 @@ test('SC-CMD-05 执行记录丢失显示未知', async t => {
   // 预期 3：丢失不能自动重发命令
   assert.equal(f.requests('POST', '/api/cli/run').length, 1, '记录丢失不能自动重发命令');
 });
-
-/** 场景：危险命令（delete）必须显式确认——取消零执行且参数不丢，确认后恰好下发一次。单号 REQ-20261025-001（来源 commands-migration.mjs#dangerousCommandRequiresExplicitConfirmation）。 单号 REQ-20260920-004（来源 req-20260920-004.test.mjs）。 */
+/** 场景：危险命令（delete）必须显式确认——取消零执行且参数不丢，确认后恰好下发一次。单号 REQ-20261025-001（来源 commands-migration.mjs#dangerousCommandRequiresExplicitConfirmation）。 单号 REQ-20260920-004（来源 req-20260920-004.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#dangerousCommandRequiresExplicitConfirmation）。 */
 test('SC-CMD-06 危险命令取消与明确确认', async t => {
   // 输入：待接受需求 REQ-20261001-001，delete 填编号后执行
   const a = item(1), f = await openCommands(t, boardData({ items: [a] }));
@@ -140,8 +137,7 @@ test('SC-CMD-06 危险命令取消与明确确认', async t => {
   await expect(f.page.locator('.cmd-outwrap')).toContainText('成功 · 退出码 0');
   assert.equal(f.requests('POST', '/api/cli/run').length, 1, '明确确认只能下发一次');
 });
-
-/** 场景：同一命令重复成功在最近列表去重，失败命令不进最近记录。单号 REQ-20261025-001（来源 commands-migration.mjs#sameCommandDeduplicatesAndFailuresDoNotEnterRecent）。 单号 BUG-20260921-009（来源 bug-20260921-009.test.mjs）。 */
+/** 场景：同一命令重复成功在最近列表去重，失败命令不进最近记录。单号 REQ-20261025-001（来源 commands-migration.mjs#sameCommandDeduplicatesAndFailuresDoNotEnterRecent）。 单号 BUG-20260921-009（来源 bug-20260921-009.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#sameCommandDeduplicatesAndFailuresDoNotEnterRecent）。 */
 test('SC-CMD-07 最近去重与失败不入最近', async t => {
   // 输入：需求 REQ-20261001-001，show 同参数连续成功执行两次
   const a = item(1), f = await openCommands(t, boardData({ items: [a] }));
@@ -164,8 +160,7 @@ test('SC-CMD-07 最近去重与失败不入最近', async t => {
   // 预期 2：两次成功与一次失败各真实执行一次
   assert.equal(f.requests('POST', '/api/cli/run').length, 3, '两次成功和一次失败各执行一次');
 });
-
-/** 场景：损坏或非法结构的最近记录不阻断命令页，回到空最近列表且不触发执行。单号 REQ-20261025-001（来源 commands-migration.mjs#corruptStorageIsIgnored）。 单号 BUG-20260921-010（来源 bug-20260921-010.test.mjs）。 */
+/** 场景：损坏或非法结构的最近记录不阻断命令页，回到空最近列表且不触发执行。单号 REQ-20261025-001（来源 commands-migration.mjs#corruptStorageIsIgnored）。 单号 BUG-20260921-010（来源 bug-20260921-010.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#corruptStorageIsIgnored）。 */
 test('SC-CMD-08 损坏最近记录容错', async t => {
   // 输入：空看板；依次写入损坏 JSON、非数组、非法 vals 结构的最近记录后刷新
   const f = await openCommands(t);
@@ -181,7 +176,6 @@ test('SC-CMD-08 损坏最近记录容错', async t => {
   // 预期 2：坏记录不能触发命令执行
   assert.equal(f.requests('POST', '/api/cli/run').length, 0, '坏记录不能触发命令执行');
 });
-
 /** 场景：终端专用命令网页禁用并给终端指引，serve 只读展示执行影响说明。单号 REQ-20261025-001（来源 commands-boundary-completion.mjs#commandListAndEligibilityModel）。 单号 REQ-20260920-004（来源 req-20260920-004.test.mjs）。 */
 test('SC-CMD-09 终端命令禁用与serve影响提示', async t => {
   // 输入：空看板，依次选择 cli status 与 serve
@@ -198,7 +192,7 @@ test('SC-CMD-09 终端命令禁用与serve影响提示', async t => {
   assert.equal(f.requests('POST', '/api/cli/run').length, 0, '阅读影响说明不能启动服务');
 });
 
-/** 场景：最近记录按当前项目隔离，切回原项目恢复参数，全程不自动执行。单号 REQ-20261025-001（来源 commands-migration.mjs#recentStorageIsProjectScoped）。 单号 BUG-20260921-010（来源 bug-20260921-010.test.mjs）。 */
+/** 场景：最近记录按当前项目隔离，切回原项目恢复参数，全程不自动执行。单号 REQ-20261025-001（来源 commands-migration.mjs#recentStorageIsProjectScoped）。 单号 BUG-20260921-010（来源 bug-20260921-010.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#recentStorageIsProjectScoped）。 */
 test('SC-CMD-10 最近记录项目隔离与切回', async t => {
   // 输入：主项目需求 REQ-20261001-001；第二项目为卷内 scratch 根独立播种（原 Git worktree
   // 承接口径随 lite 化退役），registry 同时注册两个项目
@@ -225,4 +219,42 @@ test('SC-CMD-10 最近记录项目隔离与切回', async t => {
   await expect(f.page.locator('.cmd-params input').first()).toHaveValue(a.id);
   // 预期 3：切换项目与选择最近记录零执行
   assert.equal(f.requests('POST', '/api/cli/run').length, 1, '切换项目与选择最近记录不能自动执行命令');
+});
+
+/**
+ * 场景：浏览器存储不可用（localStorage 访问抛错）时命令会话仍可用——目录可读、执行成功、
+ * 会话内最近记录保留；刷新后最近记录不恢复（无处持久化），页面不报错。
+ * 输入：【界面】以带 atb-nolstore 参数的地址重开页面（init 脚本对该参数启用抛错 localStorage，
+ * 条件化不泄漏其他用例），执行 show 后再刷新。
+ * 预期：会话内执行成功且最近列表可见该记录；刷新后最近列表回空、目录可用、零异常执行。
+ * 单号 REQ-20261031-004（来源 commands-migration.mjs#unavailableStorageKeepsSessionButNotReload）。 单号 REQ-20261031-004（来源 commands-migration.mjs#recentStorageIsProjectScoped）。
+ */
+test('SC-CMD-11 存储不可用会话可用刷新不恢复', async t => {
+  const a = item(1), f = await openCommands(t, boardData({ items: [a] }));
+  // 输入：注入条件化 init 脚本并以存储不可用模式重开页面
+  await f.context.addInitScript("if (location.search.includes('atb-nolstore')) Object.defineProperty(window, 'localStorage', { get() { throw new Error('Storage disabled'); } });");
+  const url = new URL(f.page.url());
+  url.searchParams.set('atb-nolstore', '1');
+  await f.page.goto(url.href);
+  await f.page.getByRole('button', { name: '命令', exact: true }).click();
+  await expect(f.page.locator('#commandsView')).toBeVisible();
+  // 预期 1：存储不可用不阻断会话——目录可读、执行真实成功
+  await f.page.locator('#commandsView [data-tab="all"]').click();
+  await pickCommand(f, 'show');
+  await f.page.locator('.cmd-params input').first().fill(a.id);
+  await f.page.locator('#cmdRun').click();
+  await expect(f.page.locator('.cmd-outwrap')).toContainText('成功 · 退出码 0');
+  // 预期 2：会话内最近记录保留（内存态不依赖存储）
+  await f.page.locator('#commandsView [data-tab="recent"]').click();
+  await expect(f.page.locator('[aria-label^="最近执行列表"] [data-c="show"]')).toHaveCount(1);
+  // 输入：刷新（保持存储不可用模式）
+  await f.page.reload();
+  await f.page.getByRole('button', { name: '命令', exact: true }).click();
+  await f.page.locator('#commandsView [data-tab="recent"]').click();
+  // 预期 3：刷新后最近记录不恢复（无处持久化），页面回空最近态、目录仍可用
+  await expect(f.page.locator('.cmd-recent-empty')).toBeVisible();
+  await f.page.locator('#commandsView [data-tab="all"]').click();
+  await expect(f.page.locator('[aria-label="命令列表"] [data-c="show"]')).toBeVisible();
+  // 预期 4：刷新不得自动执行命令
+  assert.equal(f.requests('POST', '/api/cli/run').length, 1, '刷新不能自动执行命令');
 });

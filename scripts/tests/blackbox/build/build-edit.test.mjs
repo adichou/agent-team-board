@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { openBuild, selectVersion, VERSION, versionFile } from './lite-build-util.mjs';
+import { BOARD_ROOT } from '../lite-board.mjs';
 
 /** 场景：编辑表单回显版本信息，取消不写入（零保存请求、文件原样）。单号 REQ-20261025-001（来源 build-edit-migration.mjs#editorOpeningAndValidation、cancelAndSelectionDiscardEditorWithoutSave）。 单号 REQ-20260921-014（来源 build-plan-edit-req-20260921-014.test.mjs）。 */
 test('SC-BUILD-EDIT-01 版本编辑回显与取消', async t => {
@@ -180,4 +181,43 @@ test('SC-BUILD-EDIT-08 保存等待响应期间防重复', async t => {
   await expect(f.page.locator('#bldPlanNameInput')).toHaveCount(0);
   assert.equal(JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id))).description, '在途描述', '释放后应保存原提交内容');
   assert.equal(f.requests('POST', '/api/build/version/save').length, 1, '完成后仍应只有一次保存');
+});
+
+/**
+ * 场景：后台数据刷新不丢失未保存的编辑草稿。
+ * 输入：【文件】草稿 v1.0 关联已完成条目 REQ-20261001-001。【界面】打开编辑表单输入未保存草稿后，
+ * 点条目行「移出」触发真实 /state 重读与整页重渲染，再保存。
+ * 预期：重渲染后表单仍在且草稿逐字保留；保存提交保留的草稿，移出与保存各落盘一次。
+ * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#backgroundRefreshKeepsUnsavedEditor）。
+ */
+test('SC-BUILD-EDIT-09 后台刷新保留未保存编辑', async t => {
+  const itemId = 'REQ-20261001-001';
+  const f = await openBuild(t, { versions: [{ ...VERSION, items: [{ itemId }] }], seed(fs) {
+    const dir = `${BOARD_ROOT}/data/requirements/${itemId}`;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(`${dir}/README.md`, `# ${itemId} 刷新保留\n\n## 描述\n\n版本关联条目正文。`);
+    fs.writeFileSync(`${BOARD_ROOT}/runtime/status/${itemId}.json`, JSON.stringify({ id: itemId, type: 'requirement', title: '刷新保留条目', status: 'done', parent: null, owner: null, createdAt: '2026-10-01T08:00:00.000Z', updatedAt: '2026-10-01T08:00:00.000Z', agentCompletedAt: null, lastReport: null, history: [] }));
+  } });
+  await selectVersion(f);
+  await f.page.locator('#bldEditInfo').click();
+  await f.page.locator('#bldPlanNameInput').fill('v2.0 重渲染幸存版');
+  await f.page.locator('#bldPlanDescInput').fill('重渲染后仍在的描述。');
+  // 输入：点关联条目「移出」——itemAction 成功后触发真实 /state 重读与重渲染
+  const reads0 = f.requests('GET', '/api/build/state').length;
+  await f.page.locator(`[data-remove-item="${itemId}"]`).click();
+  await expect(f.page.locator('#toast')).toContainText('已移出条目');
+  // 预期 1：确实发生了后台数据刷新（/state 重读）
+  assert.ok(f.requests('GET', '/api/build/state').length > reads0, '移出条目应触发后台 /state 重读');
+  // 预期 2：重渲染后编辑表单仍在，未保存草稿逐字保留
+  await expect(f.page.locator('#bldPlanNameInput')).toHaveValue('v2.0 重渲染幸存版');
+  await expect(f.page.locator('#bldPlanDescInput')).toHaveValue('重渲染后仍在的描述。');
+  // 输入：保存保留的草稿
+  await f.page.locator('#bldPlanSave').click();
+  // 预期 3：保存提交保留的草稿；移出与保存各自真实落盘
+  await expect(f.page.locator('#bldPlanNameInput')).toHaveCount(0);
+  const saved = JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id)));
+  assert.equal(saved.name, 'v2.0 重渲染幸存版', '保存应提交重渲染后保留的草稿');
+  assert.equal(saved.description, '重渲染后仍在的描述。', '描述草稿同样保留');
+  assert.deepEqual(saved.items, [], '移出条目应同时落盘');
+  assert.equal(f.requests('POST', '/api/build/version/save').length, 1, '全程只保存一次');
 });

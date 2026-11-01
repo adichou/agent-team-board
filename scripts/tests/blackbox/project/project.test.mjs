@@ -234,3 +234,103 @@ test('SC-PROJECT-10 注册表失败禁用创建并重试恢复', async t => {
   await expect(f.page.locator('#fSubmit')).toBeEnabled();
   await expect(f.page.locator('#fSubmitAccept')).toBeEnabled();
 });
+
+/**
+ * 场景：URL 深链保留项目与模块；当前项目不在注册表时选择器补入展示但不改写注册表文件。
+ * 输入：【界面】带 project+view=runs 深链重进；再带未注册项目 /mock/deep-view 的深链重进。
+ * 预期：runs 模块与项目选择器按深链落位；未注册项目被选择器补入展示且注册表文件保持原样。
+ * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#navigationAndVisibilityRules 深链/选择器段）。
+ */
+test('SC-PROJECT-11 深链保留项目与模块且不改注册表', async t => {
+  const f = await openBoard(t);
+  // 输入：带 project+view=runs 深链重进
+  const url = new URL(f.page.url());
+  url.searchParams.set('view', 'runs');
+  await f.page.goto(url.href);
+  // 预期 1：深链模块与项目选择器落位
+  await expect(f.page.locator('#runsView')).toBeVisible();
+  await expect(f.page.locator('#projectSel')).toHaveValue(PROJECT_ROOT);
+  // 输入：带未注册项目 /mock/deep-view 的深链重进（无看板数据）
+  url.searchParams.set('project', '/mock/deep-view');
+  await f.page.goto(url.href);
+  // 预期 2：选择器补入未注册的深链项目展示
+  await expect(f.page.locator('#projectSel')).toHaveValue('/mock/deep-view');
+  // 预期 3：注册表文件不被深链改写（仍只有主项目）
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(REGISTRY_FILE)).projects, [PROJECT_ROOT], '深链补入选择器不能改写注册表');
+});
+
+/**
+ * 场景：浏览快照恢复构建模块子页签（刷新回到离开前的分支浏览），未知模块深链回落需求列表。
+ * 输入：【界面】写入含 build 子页签的浏览快照后带 view=build 重进；再带 view=zzz 重进。
+ * 预期：恢复落在快照页签（分支浏览 active）；未知模块参数被忽略（沿用快照模块）。
+ * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#moduleDispatchPreservesRestoreAndReleaseOrder 页签恢复段）。
+ */
+test('SC-PROJECT-12 构建页签快照恢复与未知模块回落', async t => {
+  const f = await openBoard(t);
+  // 输入：写入浏览快照（build 子页签 branches），带 view=build 重进
+  await f.page.evaluate(([key, snapshot]) => sessionStorage.setItem(key, JSON.stringify(snapshot)),
+    ['atb.viewstate:/mock/project', { v: 1, view: 'build', build: { tab: 'branches' } }]);
+  const url = new URL(f.page.url());
+  url.searchParams.set('view', 'build');
+  await f.page.goto(url.href);
+  // 预期 1：恢复到快照页签——分支浏览 active
+  await expect(f.page.locator('#buildView')).toBeVisible();
+  await expect(f.page.locator('[data-bld-tab="branches"]')).toHaveClass(/active/);
+  // 输入：带未知模块参数重进
+  url.searchParams.set('view', 'zzz');
+  await f.page.goto(url.href);
+  // 预期 2：未知模块参数被忽略——沿用快照模块（构建页仍可见，不因非法值落空）
+  await expect(f.page.locator('#buildView')).toBeVisible();
+});
+
+/**
+ * 场景：关闭项目面板先清除移出/批量确认态再恢复焦点到触发按钮。
+ * 输入：【界面】打开项目管理，触发单项移出确认后直接关闭面板（focus 关闭）。
+ * 预期：面板与两种确认框一并隐藏；焦点回到项目管理入口按钮。
+ * 单号 REQ-20261031-004（来源 app-residual-completion.mjs#closeProjectPanelClearsConfirmationBeforeFocus 关闭段）。
+ */
+test('SC-PROJECT-13 关闭面板清确认并还焦点', async t => {
+  const f = await openBoard(t);
+  await f.page.locator('#btnProjManage').click();
+  await expect(f.page.locator('#projModalWrap')).toBeVisible();
+  // 输入：触发单项移出确认后关闭面板（明确不恢复焦点的关闭路径）
+  await f.page.locator(`[data-pj-remove="${PROJECT_ROOT}"]`).click();
+  await expect(f.page.locator('#projRemoveOk')).toBeVisible();
+  await f.page.locator('#projClose').click();
+  // 预期 1：面板与移出确认一并隐藏
+  await expect(f.page.locator('#projModalWrap')).toBeHidden();
+  await expect(f.page.locator('#projRemoveOk')).toBeHidden();
+  await expect(f.page.locator('#projBatchConfirm')).toBeHidden();
+  // 预期 2：焦点回到项目管理入口
+  await expect(f.page.locator('#btnProjManage')).toBeFocused();
+  // 预期 3：关闭不清注册（零移出请求）
+  assert.equal(f.requests('POST', '/api/project/remove').length, 0, '关闭面板不得移出项目');
+});
+
+/**
+ * 场景：浏览快照按项目隔离——两个项目各自的档位浏览态互不串扰。
+ * 输入：【界面】主项目切「已接受」档；导入第二项目后切「已完成」档；切回主项目刷新。
+ * 预期：主项目刷新后回默认档——第二项目的「已完成」浏览态不串扰（快照按项目键隔离）。
+ * 单号 REQ-20261031-004（来源 board-snapshot.mjs 快照项目隔离段）。
+ */
+test('SC-PROJECT-14 浏览快照项目隔离', async t => {
+  const a = item(1, { status: 'accepted' }), done = item(2, { status: 'done' });
+  const second = '/mock/snap-second';
+  const f = await openBoard(t, boardData({ items: [a, done], seed(fs) {
+    for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks']) fs.mkdirSync(`${second}/agent-team-board/${dir}`, { recursive: true });
+    fs.writeFileSync(`${second}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, date: '20261008', counters: { requirement: 0, bug: 0 } }));
+    fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, second] }));
+  } }));
+  // 输入：主项目切「已接受」档（快照落盘）
+  await f.page.locator('#filterBar [data-filter="accepted"]').click();
+  await expect(f.page.locator('#filterBar [data-filter="accepted"]')).toHaveClass(/active/);
+  // 输入：切到第二项目并切「已完成」档，再切回主项目刷新
+  await f.page.locator('#projectSel').selectOption(second);
+  await f.page.locator('#filterBar [data-filter="done"]').click();
+  await expect(f.page.locator('#filterBar [data-filter="done"]')).toHaveClass(/active/);
+  await f.page.locator('#projectSel').selectOption(PROJECT_ROOT);
+  await f.page.reload();
+  // 预期：第二项目的「已完成」档不串扰主项目——done 不为 active，主项目回默认档
+  await expect(f.page.locator('#filterBar [data-filter="done"]')).not.toHaveClass(/active/);
+  await expect(f.page.locator('#filterBar [data-filter="submitted"]')).toHaveClass(/active/);
+});

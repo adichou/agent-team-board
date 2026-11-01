@@ -124,11 +124,12 @@ function resetVolume(uninitialized = false) {
   liteFs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT], removed: [REAL_ROOT] }));
 }
 
-// 种子写入适配：node:fs 风格（baord-data.seedItems 的既有口径）
+// 种子写入适配：node:fs 风格（baord-data.seedItems 的既有口径）；读接口供种子读改写既有账本
 function seedApi() {
   return {
     mkdirSync: (p) => liteFs.mkdirSync(p, { recursive: true }),
     writeFileSync: (p, data) => { liteFs.mkdirSync(path.dirname(p), { recursive: true }); liteFs.writeFileSync(p, data); },
+    readTextFile: (p) => liteFs.readFileSync(p, 'utf8'),
   };
 }
 

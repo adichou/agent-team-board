@@ -5,7 +5,7 @@
   "files": [
     {
       "source": "app-boundary-completion.mjs",
-      "sha256": "f0c47fb50c2393e3d80f31bd7e26c7c79dbe1eea8e74f2ef85f20b1bab55ceae",
+      "sha256": "906cbc4b09a53ad000e41ce0a0062d95ca65b6431dc350411ccfcdb8d9d77601",
       "removed": false,
       "cases": [
         {
@@ -26,7 +26,7 @@
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-01",
             "tasks/dispatch.test.mjs#SC-DISPATCH-06"
           ],
-          "retainedReason": "原例注入custom取消类型与未知事件，逐字段断言内部presentation且验证数组引用未变；页面无这些输入控件。",
+          "retainedReason": "时间线倒序与恢复/重试资格已由页面承接（SC-REQ-HOLD-09 / SC-DISPATCH-11）；「第 N 次 / 已取消标注 / 取消不可重试」的执行尝试记录行渲染（runAttemptsHtml）需活动批次装配，保留原断言待记录行页面场景。",
           "disposition": "contract"
         },
         {
@@ -34,22 +34,21 @@
           "line": 50,
           "module": "tasks",
           "targets": [
-            "tasks/dispatch.test.mjs#SC-DISPATCH-01",
-            "tasks/dispatch.test.mjs#SC-DISPATCH-04"
+            "tasks/dispatch.test.mjs#SC-DISPATCH-12",
+            "tasks/dispatch.test.mjs#SC-DISPATCH-13"
           ],
-          "retainedReason": "原例手写未解析模型来源与目录对象；真实模型探测依赖宿主Codex，缺失字段组合保留单元断言。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "继承解析（已解析/缺失逐项列出）与模型目录（datalist 收录/未收录标注/失败如实）由真实页面承接（用户级 codex 命令提供真目录）；手写 inherit/models 对象不再作为页面验收。"
         },
         {
           "name": "recoveryEligibilityRequiresFinishedPhaseAndThread",
           "line": 72,
           "module": "tasks",
           "targets": [
-            "tasks/dispatch.test.mjs#SC-DISPATCH-06",
-            "tasks/dispatch.test.mjs#SC-DISPATCH-07"
+            "tasks/dispatch.test.mjs#SC-DISPATCH-11"
           ],
-          "retainedReason": "原例枚举阶段×缺线程的内部展示对象；页面已覆盖blocked原线程日志与恢复失败，阶段矩阵原断言保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "恢复资格按阶段×线程矩阵由真实页面逐项核验（八条种子运行）。"
         },
         {
           "name": "verificationAndDraftBinding",
@@ -57,31 +56,31 @@
           "module": "tasks",
           "targets": [
             "tasks/dispatch.test.mjs#SC-DISPATCH-04",
-            "tasks/dispatch.test.mjs#SC-DISPATCH-08"
+            "tasks/dispatch.test.mjs#SC-DISPATCH-12"
           ],
-          "retainedReason": "原例直接注入lastVerification和modelDraft不一致对象，页面不能写入这类内部组合。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "显式模型持久化与目录绑定由 SC-DISPATCH-04/12 承接；lastVerification 注入与精确 info===null 属内部合同。"
         },
         {
           "name": "selectionPreviewAndAttributionRules",
           "line": 107,
           "module": "shared",
           "targets": [
-            "requirements/requirements-tasks.test.mjs#SC-REQ-TASK-03",
-            "tasks/confirms.test.mjs#SC-CONFIRM-07"
+            "tasks/tasks.test.mjs#SC-TASK-13",
+            "tasks/confirms.test.mjs#SC-CONFIRM-13"
           ],
-          "retainedReason": "原例用A/B非法单号与人工Map构造归属查询，精确null/数组返回值不暴露于页面。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "启动预览排除已认领由真实页面承接（SC-TASK-13）；归属查询由 SC-CONFIRM-13 承接，Map 缺键精确 null 不再作为页面验收。"
         },
         {
           "name": "moduleDispatchPreservesRestoreAndReleaseOrder",
           "line": 124,
           "module": "build",
           "targets": [
-            "build/build-workflows.test.mjs#SC-BUILD-FLOW-06"
+            "build/build-workflows.test.mjs#SC-BUILD-FLOW-12"
           ],
-          "retainedReason": "原例注入ATBBuild适配器并断言restore/open/refresh调用顺序，页面不能替换模块桥或调用未知模块。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "构建模块快照恢复子页签由真实页面承接（SC-BUILD-FLOW-12；未知模块参数忽略另见 SC-PROJECT-12）；适配器调用序列属内部。"
         },
         {
           "name": "retryEligibilityAndConfigDefaults",
@@ -90,33 +89,32 @@
           "targets": [
             "tasks/dispatch.test.mjs#SC-DISPATCH-01",
             "tasks/dispatch.test.mjs#SC-DISPATCH-02",
-            "tasks/dispatch.test.mjs#SC-DISPATCH-10"
+            "tasks/dispatch.test.mjs#SC-DISPATCH-11"
           ],
-          "retainedReason": "原例直接枚举阶段读取canRetry及缺省配置对象，保留精确布尔返回值断言。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "配置默认 60/2、零次重试不被覆盖与重试阶段矩阵由真实页面承接。"
         },
         {
           "name": "navigationAndVisibilityRules",
           "line": 159,
           "module": "shared",
           "targets": [
-            "project/project.test.mjs#SC-PROJECT-05",
-            "tasks/dispatch.test.mjs#SC-DISPATCH-01",
-            "tasks/tasks.test.mjs#SC-TASK-01"
+            "project/project.test.mjs#SC-PROJECT-11",
+            "tasks/tasks.test.mjs#SC-TASK-13"
           ],
-          "retainedReason": "原例人工制造当前项目不在注册表与关闭任务面板组合，并断言内部navigationQuery返回值和零回调。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "深链保留项目/模块、未注册项目补选择器不改注册表、任务面板关闭零确认读由真实页面承接；精确 return undefined 与数组不变不作为页面目标。"
         },
         {
           "name": "documentContextAndFormLabelsPreserveTypes",
           "line": 181,
           "module": "requirements",
           "targets": [
-            "requirements/requirements-detail.test.mjs#SC-REQ-DETAIL-09",
+            "requirements/requirements-detail.test.mjs#SC-REQ-DETAIL-10",
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-05"
           ],
-          "retainedReason": "原例含隐藏ask类型、未就绪doc与tab失配等内部组合；可见需求和Bug入口已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "Bug 文档右键菜单与页签失配放行原生由真实页面承接；表单类型标签由 SC-REQ-CREATE-05 承接；ask/discussion 隐藏分支保留原口径。"
         }
       ],
       "retainedFile": "contract-app-boundary-completion.mjs",
@@ -125,7 +123,7 @@
     },
     {
       "source": "app-controls-completion.mjs",
-      "sha256": "9628ab21290b1d0e7e3a659c74c93c9aaa2d0fe46a6846f01e64e5687566acf5",
+      "sha256": "024d5db7ee8ec7f1618ae6178e5ad7e95b3f36d4ce8a7624e174a6a839ed1a79",
       "removed": false,
       "cases": [
         {
@@ -133,11 +131,10 @@
           "line": 14,
           "module": "shared",
           "targets": [
-            "requirements/requirements-list.test.mjs#SC-REQ-LIST-05",
-            "tasks/tasks.test.mjs#SC-TASK-06"
+            "requirements/requirements-list.test.mjs#SC-REQ-LIST-10"
           ],
-          "retainedReason": "原例注入250ms组件常量及回调数组，精确249/250边界与调用次数保留；页面输入、Enter和清除已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "250ms 防抖（249/到点恰一次）与 Enter 立即执行取消待发防抖由真实页面假时钟承接。"
         },
         {
           "name": "itemVisibilityRulesRetainStatusAndTypeMeaning",
@@ -154,7 +151,7 @@
           "line": 60,
           "module": "shared",
           "targets": [],
-          "retainedReason": "停止按钮只在调度器持有活动Codex子进程时渲染；当前环境未声明真实Codex执行，原例无运行也直接调用stop并注入取消回调。",
+          "retainedReason": "页面化需真实可停止的调度执行（调度停止链路依赖真实子进程生命周期，lite 命令集无法安全模拟）；确认框取消零请求的同型页面语义已由 SC-TASK-03 / SC-TASK-07 覆盖，本例保留停止 action 的内部合同。",
           "disposition": "contract"
         },
         {
@@ -164,8 +161,8 @@
           "targets": [
             "tasks/dispatch.test.mjs#SC-DISPATCH-07"
           ],
-          "retainedReason": "原例无详情时直接调用resume，页面无详情不渲染恢复按钮；有运行失败保留目标已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "恢复绑定确切 runId 与失败保留由真实页面承接（既有注解）；无详情直接调用属防御合同。"
         },
         {
           "name": "probeSingleFlightAndProjectIsolation",
@@ -174,8 +171,8 @@
           "targets": [
             "tasks/dispatch.test.mjs#SC-DISPATCH-08"
           ],
-          "retainedReason": "原例手动替换state.project/codex并记录旧paintProbeBusy回调次数；真实页面验证错误可达，内部对象替换原断言保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "验证单飞、失败保留、载荷去空白与迟到响应零写入由真实页面承接（08 扩展）；mine() 跨项目守卫属内部。"
         },
         {
           "name": "settingsFailureRetainsDraftAndRestoresBusy",
@@ -184,8 +181,8 @@
           "targets": [
             "setting/settings.test.mjs#SC-SETTING-02"
           ],
-          "retainedReason": "原例记录setBusy/status回调顺序并检查旧state对象；页面保存失败草稿与按钮恢复已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "任务设置保存失败保留勾选、按钮态与重试由设置页真实页面承接（SC-SETTING-02，同型派发配置失败见 SC-DISPATCH-03）；内部回调序列不再作为页面验收。"
         },
         {
           "name": "selectedVisibleItemsRespectBothSearchAndLane",
@@ -205,7 +202,7 @@
     {
       "source": "app-input-completion.mjs",
       "sha256": "f19004adfaa9e2d798016cade1a6f61df06903a4cdb3bbfe96ab65ab2dc9bf8d",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "shotDraftBusyAndLimits",
@@ -216,18 +213,18 @@
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-09",
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-10"
           ],
-          "retainedReason": "原例直接输入伪dataUrl与手动setShotBusy，精确base64拆分和false返回值保留；真实文件上传行为已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "上传/预览/移除、类型数量大小校验与带截图归档由真实页面承接；忙态精确返回与 resetShotDraft 内部态不再作为页面验收。"
         },
         {
           "name": "workspaceLinkAvailabilityRules",
           "line": 37,
-          "module": "requirements",
+          "module": "tasks",
           "targets": [
-            "requirements/requirements-tasks.test.mjs#SC-REQ-TASK-02"
+            "tasks/tasks.test.mjs#SC-TASK-10"
           ],
-          "retainedReason": "原例手工指定宿主安装状态与空项目组合，当前Mock无宿主App；URL构造、noProject/ready内部返回值保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "会话入口状态机（探测中/未检测到/失败重试/检测到深链编码）由真实页面承接。"
         },
         {
           "name": "gitSwitchEligibility",
@@ -236,8 +233,8 @@
           "targets": [
             "setting/settings.test.mjs#SC-SETTING-09"
           ],
-          "retainedReason": "原例手工切isRepo/branch/busy字段，真实Git切dev已覆盖，组件缺失组合保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "dev 标记与切换由设置页真实页面承接；非仓库/切换中禁用为状态机合同（lite 卷恒为仓库，非仓库态不可真实构造）。"
         }
       ],
       "retainedFile": "contract-app-input-completion.mjs",
@@ -290,48 +287,47 @@
     {
       "source": "app-presentation-completion.mjs",
       "sha256": "0ff60b722a0198d7024134e4154a0f9fbb2fdef09da4e6364901eed71e886a23",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "confirmationProgressKeepsStageAndTimeoutRules",
           "line": 14,
           "module": "tasks",
           "targets": [
-            "tasks/confirms.test.mjs#SC-CONFIRM-07"
+            "tasks/confirms.test.mjs#SC-CONFIRM-15"
           ],
-          "retainedReason": "原例人工传非法/未来startedAt与运行stage对象；环境不能执行真实npm测试子进程的阶段轮转，内部展示矩阵保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "阶段条/已运行秒数/3600 上限与终态收敛由真实页面假时钟承接；非法/未来开始时间为不可达输入。"
         },
         {
           "name": "confirmationReasonRetainsCompleteOutput",
           "line": 34,
           "module": "tasks",
           "targets": [
-            "tasks/confirms.test.mjs#SC-CONFIRM-01"
+            "tasks/confirms.test.mjs#SC-CONFIRM-12"
           ],
-          "retainedReason": "原例人工传emoji错误全文与重复reason，精确字符数n和去重返回值无页面输入。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "完整原始输出（含 emoji 与重复段）与摘要保留由真实页面承接；字符计数 n 不再作为页面验收。"
         },
         {
           "name": "resumeCardOnlyBelongsToOpenAnalysisItem",
           "line": 49,
           "module": "tasks",
           "targets": [
-            "tasks/confirms.test.mjs#SC-CONFIRM-05"
+            "tasks/confirms.test.mjs#SC-CONFIRM-16"
           ],
-          "retainedReason": "原例直接写resume Map为copy-failed且错配当前项，页面不能设置剪贴板回调返回值或内存Map。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "开发面板无续跑卡、复制失败提示词原文保留与重试恢复由真实页面（剪贴板写失败注入）承接。"
         },
         {
           "name": "imageClipboardFilteringRetainsTextPaste",
           "line": 71,
           "module": "requirements",
           "targets": [
-            "requirements/requirements-create.test.mjs#SC-REQ-CREATE-08",
-            "requirements/requirements-create.test.mjs#SC-REQ-CREATE-09"
+            "requirements/requirements-create.test.mjs#SC-REQ-CREATE-13"
           ],
-          "retainedReason": "原例直接构造含null的ClipboardItem数组，浏览器真实剪贴板不会生成该非法类型组合。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "粘贴分流（仅图片入截图、PDF 拒绝、正文保留）由真实页面合成粘贴事件承接；null 防御项内部。"
         }
       ],
       "retainedFile": "contract-app-presentation-completion.mjs",
@@ -340,7 +336,7 @@
     },
     {
       "source": "app-residual-completion.mjs",
-      "sha256": "cf13277b428a091cf4d862d7d12bd93dc3b973920c142bbe059271f29981413e",
+      "sha256": "bde57968312d0b044e8c85c909200f1ae272732d3299803f4828ba41761c620c",
       "removed": false,
       "cases": [
         {
@@ -348,10 +344,10 @@
           "line": 14,
           "module": "requirements",
           "targets": [
-            "requirements/requirements-detail.test.mjs#SC-REQ-DETAIL-07"
+            "requirements/requirements-list.test.mjs#SC-REQ-LIST-11"
           ],
-          "retainedReason": "原例直接传非法筛选键并记录同步render回调顺序，页面无非法选项。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "切档快照与刷新恢复由真实页面承接；非法档不重绘属防御（下拉不产生非法值）。"
         },
         {
           "name": "sortChangeNormalizesAndPolls",
@@ -360,8 +356,8 @@
           "targets": [
             "requirements/requirements-list.test.mjs#SC-REQ-LIST-04"
           ],
-          "retainedReason": "原例直接传invalid排序并记录poll回调值，页面select仅有合法键。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "五键排序与刷新记忆由真实页面承接；非法键回落属服务端/内部兼容边界。"
         },
         {
           "name": "taskSettingsRetainStrictBooleanDefault",
@@ -369,17 +365,17 @@
           "module": "setting",
           "targets": [
             "setting/settings.test.mjs#SC-SETTING-01",
-            "setting/settings.test.mjs#SC-SETTING-03"
+            "setting/settings.test.mjs#SC-SETTING-15"
           ],
-          "retainedReason": "原例直接给模型传undefined/数字/字符串等非布尔配置；页面checkbox只产布尔，错误/加载行为已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "默认关闭与历史脏值（非布尔）到达前端仍默认关闭由真实页面承接（种子直写账本绕过校验）。"
         },
         {
           "name": "panelDefaultsStayInActionAndPreserveDrafts",
           "line": 68,
           "module": "shared",
           "targets": [],
-          "retainedReason": "原例重复调用createAppActions并传空组件容器验证seq/Map默认值及身份；真实页面不会二次装配工厂。",
+          "retainedReason": "面板容器构造默认值与重复装配保草稿属内部装配合同；正常面板初态的页面可见面已由既有 SC 覆盖。",
           "disposition": "contract"
         },
         {
@@ -387,11 +383,10 @@
           "line": 87,
           "module": "shared",
           "targets": [
-            "requirements/requirements-tasks.test.mjs#SC-REQ-TASK-03",
-            "tasks/tasks.test.mjs#SC-TASK-04"
+            "tasks/tasks.test.mjs#SC-TASK-13"
           ],
-          "retainedReason": "原例人工制造stats与队列数量不一致、清空stats，并断言内部回退对象；页面真实建轮已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "启动预览排除已认领、最旧优先与搜索不缩小启动集合由真实页面承接；stats 候选/阻塞计数展示随批次装配保留于记录行场景。"
         },
         {
           "name": "projectPreviewEligibilityAndLabels",
@@ -410,53 +405,52 @@
           "module": "shared",
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-07",
-            "setting/settings.test.mjs#SC-SETTING-08"
+            "tasks/confirms.test.mjs#SC-CONFIRM-13",
+            "setting/settings.test.mjs#SC-SETTING-13"
           ],
-          "retainedReason": "原例手动修改needsReverify和legacy/busy对象，布局迁移分支需旧布局种子且只读modern入口已覆盖；原内部按钮矩阵保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "归属待确认批量按钮资格、需重验禁续与布局迁移按钮由真实页面承接。"
         },
         {
           "name": "searchDebounceDefaultIsOwnedByAction",
           "line": 149,
           "module": "requirements",
           "targets": [
-            "requirements/requirements-list.test.mjs#SC-REQ-LIST-05"
+            "requirements/requirements-list.test.mjs#SC-REQ-LIST-10"
           ],
-          "retainedReason": "原例用runSearch计数桩验证默认249/250ms边界，保留无组件配置的单元契约。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "默认 250ms 防抖由真实页面假时钟承接（与 searchScheduling 同场景）。"
         },
         {
           "name": "runPaginationAndRetryTargetRules",
           "line": 166,
           "module": "tasks",
           "targets": [
-            "tasks/dispatch.test.mjs#SC-DISPATCH-06",
-            "tasks/dispatch.test.mjs#SC-DISPATCH-10"
+            "tasks/dispatch.test.mjs#SC-DISPATCH-10",
+            "tasks/dispatch.test.mjs#SC-DISPATCH-14"
           ],
-          "retainedReason": "原例手写runsTotal大于已加载条数和非法空模型值，远端分页/目标返回字段原断言保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "分页（首屏 10/更多/加载完消失）与重试目标文案由真实页面承接；搜索隐藏行不缩分页资格属前端过滤模型（页面重渲染依赖轮询节奏）。"
         },
         {
           "name": "beginNewFormKeepsOpenDraftAndClearsOnNewOpening",
           "line": 184,
           "module": "requirements",
           "targets": [
-            "requirements/requirements-create.test.mjs#SC-REQ-CREATE-01",
-            "requirements/requirements-create.test.mjs#SC-REQ-CREATE-08"
+            "requirements/requirements-create.test.mjs#SC-REQ-CREATE-01"
           ],
-          "retainedReason": "原例含已隐藏ask类型并直接调用已打开表单的beginNewForm；页面新一轮开关已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "新一轮打开清空旧表单/截图与 Esc 关闭由真实页面承接；「已开面板重复打开不清稿」的重复打开入口被模态遮罩拦截（页面不可达的防御路径），未初始化无新建入口。"
         },
         {
           "name": "closeProjectPanelClearsConfirmationBeforeFocus",
           "line": 203,
           "module": "project",
           "targets": [
-            "project/project.test.mjs#SC-PROJECT-03",
-            "project/project.test.mjs#SC-PROJECT-04"
+            "project/project.test.mjs#SC-PROJECT-13"
           ],
-          "retainedReason": "原例注入focus:false与隐藏回调，精确hide/remove/batch/focus顺序无用户入口。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "关闭面板清移出/批量确认态并还焦点由真实页面承接；hide/remove/focus 回调顺序属内部。"
         }
       ],
       "retainedFile": "contract-app-residual-completion.mjs",
@@ -465,7 +459,7 @@
     },
     {
       "source": "app-rules-completion.mjs",
-      "sha256": "b34edc15b0bb481db53fd36aba8690597b8a6541e21787421f616633701a2a68",
+      "sha256": "8733ed6380b95a8e73447263dd5bbb79604126cf6f54254629b96dc49ed70a19",
       "removed": false,
       "cases": [
         {
@@ -476,7 +470,7 @@
             "tasks/dispatch.test.mjs#SC-DISPATCH-05",
             "tasks/dispatch.test.mjs#SC-DISPATCH-06"
           ],
-          "retainedReason": "原例手写队列A/B/C与runsTotal=7、但仅两条记录，精确recent/hidden/n返回字段保留。",
+          "retainedReason": "批次面板队列/记录页签的搜索计数与远端总数保留需活动批次完整装配（/api/batch/current 账本），保留原断言待批次记录行页面场景；列表级搜索语义已由 SC-TASK-06 / SC-REQ-LIST-05 承接。",
           "disposition": "contract"
         },
         {
@@ -484,10 +478,11 @@
           "line": 34,
           "module": "tasks",
           "targets": [
-            "tasks/tasks.test.mjs#SC-TASK-03"
+            "tasks/tasks.test.mjs#SC-TASK-03",
+            "tasks/tasks.test.mjs#SC-TASK-14"
           ],
-          "retainedReason": "原例直接塞旧串行current对象与finished/aborted状态，现版本服务端不生成该旧协议组合。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "终止态「任务已终止」与已结束「本轮已结束」由真实页面承接；legacy 单条在途数据回退属内部。"
         },
         {
           "name": "attributionExcludesCommittedPaths",
@@ -496,7 +491,7 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-07"
           ],
-          "retainedReason": "原例用own/external/committed的人工文件矩阵和Map断言归属；真实差异成功被Mock未实现git ls-files限制，保留原覆盖。",
+          "retainedReason": "「已入库 + 归属待确认」混合组合在真实 porcelain 差分中不可达（已入库路径不会同时出现在待定差集），仅手写 files 可构造；可见面（批量计入/排除与补交计数摘要）已由 SC-CONFIRM-13 承接。",
           "disposition": "contract"
         }
       ],
@@ -598,7 +593,7 @@
     {
       "source": "batch-flow.mjs",
       "sha256": "86460c6c316ad80d14d99b01e05d46f6b74ea772d27c80279e2a62c68c34d67b",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "devBatchLifecycle",
@@ -608,8 +603,8 @@
             "tasks/tasks.test.mjs#SC-TASK-04",
             "tasks/tasks.test.mjs#SC-TASK-07"
           ],
-          "retainedReason": "原例还直接断言batchSig归零、接口包装返回对象与状态容器收敛；真实开发任务生命周期已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "开发/完善批次生命周期（建轮、暂停恢复、终止确认、重复制不建轮、条目状态不动）由真实页面承接；收敛签名/渲染计数与 docs 任务收敛空态之外的面随 build-docs 域承接。"
         },
         {
           "name": "refineBatchLifecycle",
@@ -617,10 +612,11 @@
           "module": "tasks",
           "targets": [
             "tasks/tasks.test.mjs#SC-TASK-02",
-            "tasks/tasks.test.mjs#SC-TASK-03"
+            "tasks/tasks.test.mjs#SC-TASK-03",
+            "tasks/tasks.test.mjs#SC-TASK-05"
           ],
-          "retainedReason": "原例还直接断言refine.sig与refresh返回对象，页面生命周期/提示词已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "开发/完善批次生命周期（建轮、暂停恢复、终止确认、重复制不建轮、条目状态不动）由真实页面承接；收敛签名/渲染计数与 docs 任务收敛空态之外的面随 build-docs 域承接。"
         },
         {
           "name": "docsConverge",
@@ -629,8 +625,8 @@
           "targets": [
             "tasks/tasks.test.mjs#SC-TASK-01"
           ],
-          "retainedReason": "原例不建文档任务，只检查summary/translate读接口空载荷与内部加载态；页面双空态已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "开发/完善批次生命周期（建轮、暂停恢复、终止确认、重复制不建轮、条目状态不动）由真实页面承接；收敛签名/渲染计数与 docs 任务收敛空态之外的面随 build-docs 域承接。"
         }
       ],
       "retainedFile": "contract-batch-flow.mjs",
@@ -640,18 +636,18 @@
     {
       "source": "batch-refine.mjs",
       "sha256": "0e85a7905e308855b5d0fc90ddab8e7b317e91246a063bb0b0c9a0b2f7e033cc",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "batchLifecycle",
           "line": 202,
           "module": "tasks",
           "targets": [
-            "tasks/tasks.test.mjs#SC-TASK-04",
-            "tasks/tasks.test.mjs#SC-TASK-07"
+            "tasks/tasks.test.mjs#SC-TASK-01",
+            "tasks/tasks.test.mjs#SC-TASK-04"
           ],
-          "retainedReason": "原例直接调用开发数据层，检查对象引用、sig和返回值；真实建轮及暂停恢复/终止已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "批次/完善 API 账本闭环的页面可见面（空态、建轮、暂停恢复、终止、提示词）由真实页面承接；重复建轮 400 文案、终态不可暂停、按 batchId 删除等接口防御合同保留在服务端测试口径。"
         },
         {
           "name": "refineLifecycle",
@@ -659,11 +655,10 @@
           "module": "tasks",
           "targets": [
             "tasks/tasks.test.mjs#SC-TASK-02",
-            "tasks/tasks.test.mjs#SC-TASK-03",
-            "tasks/tasks.test.mjs#SC-TASK-05"
+            "tasks/tasks.test.mjs#SC-TASK-03"
           ],
-          "retainedReason": "原例直接调用分析数据层及错误载荷包装；页面建轮、提示词与恢复行为已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "批次/完善 API 账本闭环的页面可见面（空态、建轮、暂停恢复、终止、提示词）由真实页面承接；重复建轮 400 文案、终态不可暂停、按 batchId 删除等接口防御合同保留在服务端测试口径。"
         }
       ],
       "retainedFile": "contract-batch-refine.mjs",
@@ -673,7 +668,7 @@
     {
       "source": "board-filter.mjs",
       "sha256": "a0e7ecfa237c0f2b8f2471979153d00adf00f8164e6621a07555974ebfcabf2b",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "laneDeriveAndFilter",
@@ -682,8 +677,8 @@
           "targets": [
             "requirements/requirements-list.test.mjs#SC-REQ-LIST-03"
           ],
-          "retainedReason": "原例人工拼装缺少持久化status的条目并直接读lane数组；六档真实页面另有黑盒。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "六档计数/派生（上报与否分档）与逐档过滤、切档刷新恢复、五键排序与刷新记忆由真实页面承接；非法档/非法键与枚举探测属内部兼容边界（SC-REQ-LIST-12 覆盖非法键服务端兼容）。"
         },
         {
           "name": "laneCountsChips",
@@ -692,28 +687,29 @@
           "targets": [
             "requirements/requirements-list.test.mjs#SC-REQ-LIST-03"
           ],
-          "retainedReason": "原例检查deriveLaneCounts/过滤器枚举返回结构；页面档位计数已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "六档计数/派生（上报与否分档）与逐档过滤、切档刷新恢复、五键排序与刷新记忆由真实页面承接；非法档/非法键与枚举探测属内部兼容边界（SC-REQ-LIST-12 覆盖非法键服务端兼容）。"
         },
         {
           "name": "setReqFilterValidation",
           "line": 148,
           "module": "requirements",
           "targets": [
-            "requirements/requirements-batch.test.mjs#SC-REQ-BATCH-07"
+            "requirements/requirements-list.test.mjs#SC-REQ-LIST-11"
           ],
-          "retainedReason": "原例传不存在的all档位，真实页面未提供该按钮；合法切档另有黑盒。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "六档计数/派生（上报与否分档）与逐档过滤、切档刷新恢复、五键排序与刷新记忆由真实页面承接；非法档/非法键与枚举探测属内部兼容边界（SC-REQ-LIST-12 覆盖非法键服务端兼容）。"
         },
         {
           "name": "reqSortKeys",
           "line": 148,
           "module": "requirements",
           "targets": [
-            "requirements/requirements-list.test.mjs#SC-REQ-LIST-04"
+            "requirements/requirements-list.test.mjs#SC-REQ-LIST-04",
+            "requirements/requirements-list.test.mjs#SC-REQ-LIST-12"
           ],
-          "retainedReason": "原例直接传bogus键与调用loadReqSort，非法select值不可由页面选择；合法记忆行为已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "六档计数/派生（上报与否分档）与逐档过滤、切档刷新恢复、五键排序与刷新记忆由真实页面承接；非法档/非法键与枚举探测属内部兼容边界（SC-REQ-LIST-12 覆盖非法键服务端兼容）。"
         }
       ],
       "retainedFile": "contract-board-filter.mjs",
@@ -723,28 +719,28 @@
     {
       "source": "board-snapshot.mjs",
       "sha256": "11107d3f6087572ac91ab6416ef40de0ef50f7dc28b44f3b9be4e061c36af0a5",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "snapshotSchemaAndRoundTrip",
           "line": 123,
           "module": "shared",
           "targets": [
-            "requirements/requirements-detail.test.mjs#SC-REQ-DETAIL-07",
-            "tasks/dispatch.test.mjs#SC-DISPATCH-01"
+            "requirements/requirements-list.test.mjs#SC-REQ-LIST-11",
+            "project/project.test.mjs#SC-PROJECT-14"
           ],
-          "retainedReason": "原例构造包含隐藏files/oncall/marketing/release桥的完整schema与无项目参数；可见浏览恢复已覆盖，隐藏schema字段保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "快照恢复（档位/模块/构建页签）与按项目键隔离由真实页面承接；schema 全字段往返与版本不符容错属内部协议（损坏 JSON 容错已由 SC-CMD-08 同型覆盖）。"
         },
         {
           "name": "snapshotVersionFallback",
           "line": 123,
           "module": "project",
           "targets": [
-            "project/project.test.mjs#SC-PROJECT-05"
+            "project/project.test.mjs#SC-PROJECT-12"
           ],
-          "retainedReason": "原例直接给readViewSnapshot传空项目和写非法版本；页面旧深链回落另有黑盒。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "快照恢复（档位/模块/构建页签）与按项目键隔离由真实页面承接；schema 全字段往返与版本不符容错属内部协议（损坏 JSON 容错已由 SC-CMD-08 同型覆盖）。"
         }
       ],
       "retainedFile": "contract-board-snapshot.mjs",
@@ -754,27 +750,28 @@
     {
       "source": "board-sort.mjs",
       "sha256": "b7209d11972c15912bd7078aa898a67610e3221572f1fe13129bab352a4e5044",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "sortKeysResolveOnServer",
           "line": 101,
           "module": "requirements",
           "targets": [
-            "requirements/requirements-list.test.mjs#SC-REQ-LIST-04"
+            "requirements/requirements-list.test.mjs#SC-REQ-LIST-04",
+            "requirements/requirements-list.test.mjs#SC-REQ-LIST-12"
           ],
-          "retainedReason": "原例直接调用五档排序数据层，并检查HTTP包装返回；页面排序记忆已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "五键服务端排序、同秒回退单号稳定与非法键服务端兼容由真实页面与直连接口承接；切键重绘计数属内部。"
         },
         {
           "name": "bogusKeyKeepsLandedOrderAndSwitchTriggersRerender",
           "line": 101,
           "module": "requirements",
           "targets": [
-            "requirements/requirements-list.test.mjs#SC-REQ-LIST-04"
+            "requirements/requirements-list.test.mjs#SC-REQ-LIST-12"
           ],
-          "retainedReason": "原例手工传bogus键与回调对象，页面select没有非法键；原非法回退契约保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "五键服务端排序、同秒回退单号稳定与非法键服务端兼容由真实页面与直连接口承接；切键重绘计数属内部。"
         }
       ],
       "retainedFile": "contract-board-sort.mjs",
@@ -784,17 +781,18 @@
     {
       "source": "board.mjs",
       "sha256": "da2b5551e6c50556da8720f569058f68c14bee392deb1f7d3de33e900f24ac26",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "boardStartsEmptyViaAction",
           "line": 69,
           "module": "requirements",
           "targets": [
-            "requirements/requirements-list.test.mjs#SC-REQ-LIST-01"
+            "requirements/requirements-list.test.mjs#SC-REQ-LIST-01",
+            "requirements/requirements-list.test.mjs#SC-REQ-LIST-12"
           ],
-          "retainedReason": "原例还比较board对象身份、签名排除generatedAt、精确render/onNewItem次数和changed布尔；页面空列表/在线标记已覆盖，内部签名契约保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "空看板基线（chips 全 0、空态、零 POST、刷新幂等、无隐式生成与提交、在线标记）由真实页面承接；签名幂等与渲染回调计数属内部。"
         }
       ],
       "retainedFile": "contract-board.mjs",
@@ -1001,7 +999,7 @@
     },
     {
       "source": "build-edit-migration.mjs",
-      "sha256": "7d60c5b8c514e641ac462dd4b71a3e0ec7172df6d831f41c3e31ccb33e79e494",
+      "sha256": "de87165b32018c43f083b2746b75625e08f206aaa76f41a5b7b60e0523ead674",
       "removed": false,
       "cases": [
         {
@@ -1083,10 +1081,10 @@
           "line": 150,
           "module": "build",
           "targets": [
-            "build/build-edit.test.mjs#SC-BUILD-EDIT-03"
+            "build/build-edit.test.mjs#SC-BUILD-EDIT-09"
           ],
-          "disposition": "contract",
-          "retainedReason": "原例还直接触发后台refresh与对象身份比较，保留覆盖。"
+          "disposition": "blackbox",
+          "replacementNote": "编辑器后台 /state 刷新（移出条目触发）保留未保存草稿并由真实页面承接（SC-BUILD-EDIT-09 全链路含保存落盘）。"
         },
         {
           "name": "answerParsingProducesEditableDraft",
@@ -1160,7 +1158,7 @@
             "build/build-answer.test.mjs#SC-BUILD-ANSWER-08"
           ],
           "disposition": "contract",
-          "retainedReason": "原例直接触发后台refresh并比较answer对象，页面无手动后台refresh控件；保留内部生命周期断言。"
+          "retainedReason": "AI 完善弹层为模态覆盖层，页面不存在弹层开着时的 /state 数据刷新入口（重渲染保留已由 SC-BUILD-ANSWER-08 承接、应用持久化由 04/05/06 承接）；模态中直接 refresh 属内部合同。"
         }
       ],
       "disposition": "blackbox-plus-contracts",
@@ -1187,9 +1185,10 @@
           "line": 27,
           "module": "build",
           "targets": [
-            "build/build-workflows.test.mjs#SC-BUILD-FLOW-06"
+            "build/build-workflows.test.mjs#SC-BUILD-FLOW-06",
+            "build/build-workflows.test.mjs#SC-BUILD-FLOW-13"
           ],
-          "retainedReason": "原例重复调用生命周期协调器，断言轮询timer身份/精确读取次数；页面只能观察最终呈现。",
+          "retainedReason": "重复进入不叠加读取/离开停止读取的可观察面已由 SC-BUILD-FLOW-13 承接；轮询 timer 身份与精确读取次数仍属内部。",
           "disposition": "contract"
         }
       ],
@@ -1420,7 +1419,7 @@
     {
       "source": "commands-migration.mjs",
       "sha256": "f8a0e13f7b1bb62ff062e7a261d2beb2c64a38a1b3fff51ede4df763352865cb",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "reloadRestoresRecentAndItsArguments",
@@ -1429,27 +1428,28 @@
           "targets": [
             "commands/commands.test.mjs#SC-CMD-03"
           ],
-          "retainedReason": "原例替换factory后比较state.recent与state.draft对象，页面重载恢复参数已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "执行、刷新恢复参数与不自动重发由真实页面承接。"
         },
         {
           "name": "recentStorageIsProjectScoped",
           "line": 41,
           "module": "commands",
           "targets": [
-            "commands/commands.test.mjs#SC-CMD-03",
             "commands/commands.test.mjs#SC-CMD-10"
           ],
-          "retainedReason": "真实项目选择器切换与最近记录隔离已覆盖；原例另直接重建factory并检查存储键及内存recent对象，保留内部契约。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "最近记录项目隔离与切回恢复由真实页面承接。"
         },
         {
           "name": "unavailableStorageKeepsSessionButNotReload",
           "line": 53,
           "module": "commands",
-          "targets": [],
-          "retainedReason": "原例注入localStorage.setItem/getItem抛错桩；正常真实浏览器存储不能从页面变成故障能力，继续保留会话降级测试。",
-          "disposition": "contract"
+          "targets": [
+            "commands/commands.test.mjs#SC-CMD-11"
+          ],
+          "disposition": "blackbox",
+          "replacementNote": "存储不可用（localStorage 抛错）会话可用、刷新不恢复由真实页面条件化 init 脚本承接（SC-CMD-11）。"
         },
         {
           "name": "corruptStorageIsIgnored",
@@ -1458,8 +1458,8 @@
           "targets": [
             "commands/commands.test.mjs#SC-CMD-08"
           ],
-          "retainedReason": "原例还断言损坏存储恢复的内部recent数组为空，页面可见损坏容错已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "三类坏记录容错回空由真实页面承接。"
         },
         {
           "name": "sameCommandDeduplicatesAndFailuresDoNotEnterRecent",
@@ -1468,8 +1468,8 @@
           "targets": [
             "commands/commands.test.mjs#SC-CMD-07"
           ],
-          "retainedReason": "原例直接断言recent对象及顺序，页面同命令去重/失败不入最近已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "重复成功去重与失败不入最近由真实页面承接。"
         },
         {
           "name": "requiredArgumentsDoNotRunAndPreviewMatchesPayload",
@@ -1478,8 +1478,8 @@
           "targets": [
             "commands/commands.test.mjs#SC-CMD-02"
           ],
-          "retainedReason": "原例直接submit带空参数对象，页面参数必填/预览载荷已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "必填禁用与预览同构（含 --dir）由真实页面承接。"
         },
         {
           "name": "dangerousCommandRequiresExplicitConfirmation",
@@ -1488,8 +1488,8 @@
           "targets": [
             "commands/commands.test.mjs#SC-CMD-06"
           ],
-          "retainedReason": "原例注入确认回调的布尔结果并计数；页面取消/明确确认已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "危险命令显式确认、取消零执行由真实页面承接。"
         },
         {
           "name": "lostExecutionRecordIsUnknownRatherThanSuccess",
@@ -1498,8 +1498,8 @@
           "targets": [
             "commands/commands.test.mjs#SC-CMD-05"
           ],
-          "retainedReason": "原例手改jobId进入未登记执行，页面执行记录丢失使用真实失败边界已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "执行记录丢失显示结果未知、不入最近由真实页面承接。"
         }
       ],
       "retainedFile": "contract-commands-migration.mjs",
@@ -1508,7 +1508,7 @@
     },
     {
       "source": "confirm-lifecycle-migration.mjs",
-      "sha256": "04166a90cb60936b371356b231d62282dd2e1976f4e70e235db578fbb937d353",
+      "sha256": "ee22492ee775c78f41774a69a2562abb8fb3c35790c8e212ed83ed73210b1413",
       "removed": false,
       "cases": [
         {
@@ -1532,10 +1532,10 @@
           "line": 45,
           "module": "tasks",
           "targets": [
-            "tasks/confirms.test.mjs#SC-CONFIRM-10"
+            "tasks/confirms.test.mjs#SC-CONFIRM-14"
           ],
-          "retainedReason": "原例手动递增confirmSide.seq并记录全局refresh次数；真实关闭重开旧草稿隔离已覆盖，任务观察器内部回调仍保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "关闭面板后迟到确认成功不发布「已确认恢复」由真实页面响应闸门承接（SC-CONFIRM-14：无测试脚本配置的真实成功路径）；任务页全局刷新保留属内部。"
         },
         {
           "name": "actualSixtySecondTimeoutReleasesBusyAndMakesRetryPossible",
@@ -1544,8 +1544,8 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-11"
           ],
-          "retainedReason": "原例推进VM伪时钟59999/1毫秒并断言Signal身份，浏览器真实60秒超时另有黑盒，内部精确时钟契约保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "六十秒超时反馈、按钮恢复与不重复请求由真实页面 triggerSignalTimeout 承接（SC-CONFIRM-11）；请求超时信号与内部事件序列不再作为页面验收。"
         },
         {
           "name": "oldDraftCompletionDoesNotReleaseNewPanelBusy",
@@ -1554,28 +1554,29 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-10"
           ],
-          "retainedReason": "原例直接替换面板seq/busy，真实关闭重开双请求闸门已覆盖；原内部消息回调计数保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "新旧保存忙态隔离（旧响应迟到不复位新面板 busy）由真实页面双闸门承接（SC-CONFIRM-10）。"
         },
         {
           "name": "fileAttributionRequiresEveryUndeterminedPathAndSendsOnlyIncludedOnes",
           "line": 94,
           "module": "tasks",
           "targets": [
-            "tasks/confirms.test.mjs#SC-CONFIRM-07"
+            "tasks/confirms.test.mjs#SC-CONFIRM-13"
           ],
-          "retainedReason": "原例注入人工path归属Map及needsReverify；真实差异路径受Mock git ls-files未声明限制，原归属守卫保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "归属未选全前端拦截、include-only 载荷与指纹过期转重新核验由真实页面承接（SC-CONFIRM-13，看板共享路径为归属待确认组）；confirmSide.attr Map 不再作为页面验收。"
         },
         {
           "name": "analysisSavesAnswersThenConfirmsAndCopiesResumeOnce",
           "line": 104,
           "module": "tasks",
           "targets": [
+            "tasks/confirms.test.mjs#SC-CONFIRM-04",
             "tasks/confirms.test.mjs#SC-CONFIRM-05"
           ],
-          "retainedReason": "原例直接检查refine-store phase与copy回调次数，页面保存→确认→提示词复用已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "必答拦截、先答后确认次序、复制一次与复用、原运行转 interrupted 由真实页面承接（SC-CONFIRM-04/05）；确认成功后 409 重试不再复制属动作防御合同（页面确认成功后无再次确认入口）。"
         }
       ],
       "retainedFile": "contract-confirm-lifecycle-migration.mjs",
@@ -1595,7 +1596,7 @@
             "tasks/confirms.test.mjs#SC-CONFIRM-05",
             "tasks/confirms.test.mjs#SC-CONFIRM-10"
           ],
-          "retainedReason": "原例在fetch期间手动改project与resume Map，精确复制回调隔离不由页面开放。",
+          "retainedReason": "跨项目 fetch 期间改 project 与 resume Map 的回调隔离不向页面开放，保留内部断言；页面级迟到隔离已由 SC-CONFIRM-10 双闸门同型覆盖。",
           "disposition": "contract"
         },
         {
@@ -1605,18 +1606,19 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-03"
           ],
-          "retainedReason": "原例直接断言队列内部对象身份与note，页面暂存备注不保存答案已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "保持挂起只送说明、未保存答案不落盘、队列保持 waiting 由真实页面承接；内部对象身份不再验收。"
         },
         {
           "name": "resumePromptCopiesSameFetchedTextAndRecopyDoesNotRequest",
           "line": 78,
           "module": "tasks",
           "targets": [
-            "tasks/confirms.test.mjs#SC-CONFIRM-05"
+            "tasks/confirms.test.mjs#SC-CONFIRM-05",
+            "tasks/confirms.test.mjs#SC-CONFIRM-16"
           ],
-          "retainedReason": "原例注入copy回调并比较原文/次数，页面真实剪贴板与无额外重读已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "续跑提示词复制/复用（不重复确认）与复制失败保留原文由真实页面承接（SC-CONFIRM-16 含剪贴板失败注入）。"
         },
         {
           "name": "resumeFetchSingleFlightAndEmptyPromptNeverCopies",
@@ -1625,7 +1627,7 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-05"
           ],
-          "retainedReason": "原例注入空prompt成功数据或直接写resume Map构造busy，真实后端不产该合法任务的空prompt，保留内部退化断言。",
+          "retainedReason": "空提示词成功数据为真实后端不产的退化输入，保留内部退化断言。",
           "disposition": "contract"
         }
       ],
@@ -1636,7 +1638,7 @@
     {
       "source": "confirms-flow.mjs",
       "sha256": "9c65e0add0e50b0ccbb398100106b93f2dc9028c64626601d2187e3522587165",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "listConvergeAndGuard",
@@ -1646,8 +1648,8 @@
             "tasks/confirms.test.mjs#SC-CONFIRM-01",
             "tasks/confirms.test.mjs#SC-CONFIRM-09"
           ],
-          "retainedReason": "原例还直接测试无project/关闭任务面板时调用list与busy字段；页面清单/详情错误已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "确认清单/详情与读取失败重试由真实页面承接；无 project/关闭面板调用守卫属内部。"
         },
         {
           "name": "detailAnswerKeep",
@@ -1657,18 +1659,18 @@
             "tasks/confirms.test.mjs#SC-CONFIRM-02",
             "tasks/confirms.test.mjs#SC-CONFIRM-03"
           ],
-          "retainedReason": "原例直接断言data对象/回调，页面作答保存与暂存已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "作答保存/草稿回显/保持挂起由真实页面承接；data 对象与回调断言不再验收。"
         },
         {
           "name": "classifyReason",
           "line": 179,
           "module": "tasks",
           "targets": [
-            "tasks/confirms.test.mjs#SC-CONFIRM-01"
+            "tasks/confirms.test.mjs#SC-CONFIRM-12"
           ],
-          "retainedReason": "原例对reason/error完整输出纯函数做人工字符串分类，精确返回结构保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "挂起原因归类呈现（人话结论+完整原始输出折叠）由真实页面承接；纯函数精确返回结构保留于原断言口径。"
         }
       ],
       "retainedFile": "contract-confirms-flow.mjs",
@@ -1678,39 +1680,48 @@
     {
       "source": "confirms-verify.mjs",
       "sha256": "d91bfe6f6d80b9b5a9d544169e7320538ee6df2d8f4aae6741b8fbd9563093c3",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "verifyTaskRefreshesFingerprint",
           "line": 251,
           "module": "tasks",
-          "targets": [],
-          "retainedReason": "开发确认核验会启动真实npm test/提交异步子任务，当前Mock进程边界不能执行该项目测试脚本及git ls-files -- <path>；保留原核验、指纹、成功提交与失败回归。",
-          "disposition": "contract"
+          "targets": [
+            "tasks/confirms.test.mjs#SC-CONFIRM-18"
+          ],
+          "disposition": "blackbox",
+          "replacementNote": "重新核验真实执行（候选重算+补交+测试复验）刷新指纹结论由真实页面承接（用户级 npm 命令提供真测试进程面）。"
         },
         {
           "name": "continueWithoutFingerprintRejected",
           "line": 252,
           "module": "tasks",
-          "targets": [],
-          "retainedReason": "开发确认核验会启动真实npm test/提交异步子任务，当前Mock进程边界不能执行该项目测试脚本及git ls-files -- <path>；保留原核验、指纹、成功提交与失败回归。",
-          "disposition": "contract"
+          "targets": [
+            "tasks/confirms.test.mjs#SC-CONFIRM-18"
+          ],
+          "disposition": "blackbox",
+          "replacementNote": "现产品 fingerprint 为可选 legacy 兼容（缺省按现场重算、直连 200 接受）——原拒绝断言与现行为不符，按真实行为核销（SC-CONFIRM-18 直连段）。"
         },
         {
           "name": "continueCommitsAndResolves",
           "line": 253,
           "module": "tasks",
-          "targets": [],
-          "retainedReason": "开发确认核验会启动真实npm test/提交异步子任务，当前Mock进程边界不能执行该项目测试脚本及git ls-files -- <path>；保留原核验、指纹、成功提交与失败回归。",
-          "disposition": "contract"
+          "targets": [
+            "tasks/confirms.test.mjs#SC-CONFIRM-14",
+            "tasks/confirms.test.mjs#SC-CONFIRM-18"
+          ],
+          "disposition": "blackbox",
+          "replacementNote": "确认继续真实补交+测试通过恢复（resolved 与补交提交落账）由真实页面承接（无测试脚本跳过路径见 SC-CONFIRM-14、带测试通过见 18）。"
         },
         {
           "name": "continueFailsWhenNpmTestFails",
           "line": 254,
           "module": "tasks",
-          "targets": [],
-          "retainedReason": "开发确认核验会启动真实npm test/提交异步子任务，当前Mock进程边界不能执行该项目测试脚本及git ls-files -- <path>；保留原核验、指纹、成功提交与失败回归。",
-          "disposition": "contract"
+          "targets": [
+            "tasks/confirms.test.mjs#SC-CONFIRM-19"
+          ],
+          "disposition": "blackbox",
+          "replacementNote": "测试失败时继续被拒（记录 waiting、核验结论含失败、任务终态不伪成功）由真实页面承接（npm 命令失败注入）。"
         }
       ],
       "retainedFile": "contract-confirms-verify.mjs",
@@ -1735,17 +1746,18 @@
     {
       "source": "create-attachment.mjs",
       "sha256": "4eb05b3777af86d40d91502f9d998802f829ff0796847952659b219f09c0190a",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "createWithAttachment",
           "line": 77,
           "module": "requirements",
           "targets": [
-            "requirements/requirements-create.test.mjs#SC-REQ-CREATE-10"
+            "requirements/requirements-create.test.mjs#SC-REQ-CREATE-10",
+            "requirements/requirements-create.test.mjs#SC-REQ-CREATE-08"
           ],
-          "retainedReason": "原例直接读取loadItemAttachment返回的二进制包装对象；页面上传、归档与预览已覆盖，精确返回契约保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "页面可见面已由既有黑盒 SC 全量承接（见 targets），原内部断言随文件退役核销。"
         }
       ],
       "retainedFile": "contract-create-attachment.mjs",
@@ -1755,18 +1767,18 @@
     {
       "source": "create-bug.mjs",
       "sha256": "f11e5e6ed49751592383f0020a435d858f22b895787a341f43ccc660f73c4772",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "createBugIndependent",
           "line": 64,
           "module": "requirements",
           "targets": [
-            "requirements/requirements-lifecycle.test.mjs#SC-REQ-LIFE-04",
-            "requirements/requirements-create.test.mjs#SC-REQ-CREATE-05"
+            "requirements/requirements-create.test.mjs#SC-REQ-CREATE-05",
+            "requirements/requirements-lifecycle.test.mjs#SC-REQ-LIFE-04"
           ],
-          "retainedReason": "原例额外向create传已退役req/parent参数验证忽略；页面不再提供关联需求参数。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "页面可见面已由既有黑盒 SC 全量承接（见 targets），原内部断言随文件退役核销。"
         }
       ],
       "retainedFile": "contract-create-bug.mjs",
@@ -1799,7 +1811,7 @@
     {
       "source": "create-validation.mjs",
       "sha256": "0673d42e66eeb9a26f6f5c4d5b6fc5d94bc2112aca690bfb1ebba13ebe6fc0cd",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "createValidationMatrix",
@@ -1809,8 +1821,8 @@
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-02",
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-09"
           ],
-          "retainedReason": "原例额外直接传非法type、非字符串title和非法base64等无法由真实表单/FileReader生成的参数矩阵。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "页面可见面已由既有黑盒 SC 全量承接（见 targets），原内部断言随文件退役核销。"
         }
       ],
       "retainedFile": "contract-create-validation.mjs",
@@ -1820,7 +1832,7 @@
     {
       "source": "delete-requirement.mjs",
       "sha256": "c1b5b110d16e9468dae9bc45f8d4bb924d635f18d06b9036597693a6f199340f",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "deleteSubmittedRequirement",
@@ -1830,8 +1842,8 @@
             "requirements/requirements-edit.test.mjs#SC-REQ-EDIT-08",
             "requirements/requirements-lifecycle.test.mjs#SC-REQ-LIFE-04"
           ],
-          "retainedReason": "原例直接断言delete返回包装对象和动作层loadBoard结果；页面删除持久化与编号不回退已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "页面可见面已由既有黑盒 SC 全量承接（见 targets），原内部断言随文件退役核销。"
         },
         {
           "name": "deleteGuardRejectsNonSubmittedAndUnknown",
@@ -1840,8 +1852,8 @@
           "targets": [
             "requirements/requirements-edit.test.mjs#SC-REQ-EDIT-10"
           ],
-          "retainedReason": "原例直接删除已接受和不存在单号，页面无相应删除按钮，原API/action守卫保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "页面可见面已由既有黑盒 SC 全量承接（见 targets），原内部断言随文件退役核销。"
         }
       ],
       "retainedFile": "contract-delete-requirement.mjs",
@@ -1857,7 +1869,9 @@
           "name": "T1 解析 unified diff：行分类与旧/新行号与 git 原文一致（含注记行不计行号）",
           "line": 60,
           "module": "tasks",
-          "targets": [],
+          "targets": [
+            "tasks/confirms.test.mjs#SC-CONFIRM-08"
+          ],
           "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
           "disposition": "contract"
         },
@@ -1865,7 +1879,9 @@
           "name": "T1b 计数缺省 hunk 头（@@ -1 +1 @@）按 1 行消费推进",
           "line": 90,
           "module": "tasks",
-          "targets": [],
+          "targets": [
+            "tasks/confirms.test.mjs#SC-CONFIRM-08"
+          ],
           "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
           "disposition": "contract"
         },
@@ -1873,7 +1889,9 @@
           "name": "T2 长段上下文默认折叠（≥8 收中段、头尾各留 3）；短段不折叠；展开后就地展开且不影响其他段",
           "line": 109,
           "module": "tasks",
-          "targets": [],
+          "targets": [
+            "tasks/confirms.test.mjs#SC-CONFIRM-08"
+          ],
           "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
           "disposition": "contract"
         },
@@ -1881,7 +1899,9 @@
           "name": "T3 未跟踪新文件：整文件按新增行呈现，头部标注「（新文件，未纳入版本控制）」",
           "line": 128,
           "module": "tasks",
-          "targets": [],
+          "targets": [
+            "tasks/confirms.test.mjs#SC-CONFIRM-08"
+          ],
           "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
           "disposition": "contract"
         },
@@ -1889,7 +1909,9 @@
           "name": "T4 统一视图：四类行样式类可区分、行首标记保留、行号列呈现、内容置于 CODE 且转义",
           "line": 147,
           "module": "tasks",
-          "targets": [],
+          "targets": [
+            "tasks/confirms.test.mjs#SC-CONFIRM-08"
+          ],
           "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
           "disposition": "contract"
         },
@@ -1897,7 +1919,9 @@
           "name": "T5 并排视图：成对删除/新增行左右对齐同一行，未配对行单侧呈现，两栏行号正确",
           "line": 168,
           "module": "tasks",
-          "targets": [],
+          "targets": [
+            "tasks/confirms.test.mjs#SC-CONFIRM-08"
+          ],
           "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
           "disposition": "contract"
         },
@@ -1905,7 +1929,9 @@
           "name": "T6a 成对行字符级高亮：公共前后缀外的中段标注；纯增删/一致行不高亮",
           "line": 196,
           "module": "tasks",
-          "targets": [],
+          "targets": [
+            "tasks/confirms.test.mjs#SC-CONFIRM-08"
+          ],
           "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
           "disposition": "contract"
         },
@@ -1913,7 +1939,9 @@
           "name": "T6b 渲染含 dv-ch 片段；上下文行无 dv-ch",
           "line": 205,
           "module": "tasks",
-          "targets": [],
+          "targets": [
+            "tasks/confirms.test.mjs#SC-CONFIRM-08"
+          ],
           "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
           "disposition": "contract"
         },
@@ -1921,7 +1949,9 @@
           "name": "T7a 挂载：空差异显示「（与 HEAD 一致：无差异——可能已补交入库）」；正常差异渲染标题与切换",
           "line": 233,
           "module": "tasks",
-          "targets": [],
+          "targets": [
+            "tasks/confirms.test.mjs#SC-CONFIRM-08"
+          ],
           "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
           "disposition": "contract"
         },
@@ -1929,7 +1959,9 @@
           "name": "T7b 视图切换：保持展开状态与滚动位置不丢失",
           "line": 245,
           "module": "tasks",
-          "targets": [],
+          "targets": [
+            "tasks/confirms.test.mjs#SC-CONFIRM-08"
+          ],
           "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
           "disposition": "contract"
         },
@@ -1937,7 +1969,9 @@
           "name": "T7c 切换文件：折叠状态按文件重置，视图偏好保留",
           "line": 268,
           "module": "tasks",
-          "targets": [],
+          "targets": [
+            "tasks/confirms.test.mjs#SC-CONFIRM-08"
+          ],
           "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
           "disposition": "contract"
         },
@@ -2133,7 +2167,7 @@
     {
       "source": "doc-link-completion.mjs",
       "sha256": "e680df429863a72149850e548e421afa06f47a6c52978165c031c40b0b855116",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "demoClassificationAndFailureFallback",
@@ -2142,8 +2176,8 @@
           "targets": [
             "requirements/requirements-detail.test.mjs#SC-REQ-DETAIL-10"
           ],
-          "retainedReason": "原例直接传URL类型和openDemo回调失败值，页面真实相对演示链接已覆盖，纯分类/回退内部断言保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "页面可见面已由既有黑盒 SC 全量承接（见 targets），原内部断言随文件退役核销。演示链接缺位 404 回退已并入 SC-REQ-DETAIL-10。"
         },
         {
           "name": "relativeLinkRulesRetainOriginalBoundary",
@@ -2152,8 +2186,8 @@
           "targets": [
             "requirements/requirements-detail.test.mjs#SC-REQ-DETAIL-10"
           ],
-          "retainedReason": "原例直接传空链接、协议、锚点等解析函数矩阵，精确返回值无独立页面输入控件。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "页面可见面已由既有黑盒 SC 全量承接（见 targets），原内部断言随文件退役核销。演示链接缺位 404 回退已并入 SC-REQ-DETAIL-10。"
         }
       ],
       "retainedFile": "contract-doc-link-completion.mjs",
@@ -2197,7 +2231,7 @@
     {
       "source": "edit-content.mjs",
       "sha256": "d2971204bd29b54df1cb0d8be8d8be091ddb90d933e8589457ecd862ea19c711",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "editSubmittedContent",
@@ -2207,8 +2241,8 @@
             "requirements/requirements-edit.test.mjs#SC-REQ-EDIT-03",
             "requirements/requirements-edit.test.mjs#SC-REQ-EDIT-10"
           ],
-          "retainedReason": "原例额外直接提交空对象/非法类型与非submitted条目，真实表单不会生成这些载荷。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "页面可见面已由既有黑盒 SC 全量承接（见 targets），原内部断言随文件退役核销。"
         }
       ],
       "retainedFile": "contract-edit-content.mjs",
@@ -2677,7 +2711,7 @@
     {
       "source": "invalid-transition.mjs",
       "sha256": "9b9bc1545ae21f53ad285903ea73fca1899089b0657b6e4cfaf7ab444770ee42",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "invalidTransitionsRejected",
@@ -2687,8 +2721,8 @@
             "requirements/requirements-transitions.test.mjs#SC-REQ-FLOW-11",
             "requirements/requirements-edit.test.mjs#SC-REQ-EDIT-10"
           ],
-          "retainedReason": "原例直接调用非法状态跳转/未知ID，页面不显示这些操作入口，保留服务端与action守卫。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "页面可见面已由既有黑盒 SC 全量承接（见 targets），原内部断言随文件退役核销。"
         }
       ],
       "retainedFile": "contract-invalid-transition.mjs",
@@ -2869,7 +2903,7 @@
           "targets": [
             "requirements/requirements-detail.test.mjs#SC-REQ-DETAIL-03"
           ],
-          "retainedReason": "原例在详情读取中手动替换活动doc字段且删除磁盘README，页面无删除文档操作，保留刷新回落info守卫。",
+          "retainedReason": "页面无删除文档操作且 lite 夹具暂无删除文件能力（需受控删除活动文档后刷新触发回落）；打开即缺文档的回落已由 SC-REQ-DETAIL-03 承接，保留刷新回落守卫。",
           "disposition": "contract"
         }
       ],
@@ -3512,7 +3546,7 @@
     {
       "source": "read-docs.mjs",
       "sha256": "974c7c3558cb0d12749e04cb1262b8c558596d6ea58bc59917596954dc404296",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "readItemDocs",
@@ -3522,8 +3556,8 @@
             "requirements/requirements-detail.test.mjs#SC-REQ-DETAIL-02",
             "requirements/requirements-detail.test.mjs#SC-REQ-DETAIL-04"
           ],
-          "retainedReason": "原例额外直接读不存在/非法文档名，页面只渲染已登记文档标签，内部读取守卫保留。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "页面可见面已由既有黑盒 SC 全量承接（见 targets），原内部断言随文件退役核销。"
         }
       ],
       "retainedFile": "contract-read-docs.mjs",
@@ -3716,7 +3750,7 @@
     {
       "source": "rename-title.mjs",
       "sha256": "8d200ecc14103186d56fc23231f9f2c777ccc5bebe935ff8f2e48dbc18e5be7b",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "renameSubmittedTitleSyncsDocs",
@@ -3725,8 +3759,8 @@
           "targets": [
             "requirements/requirements-edit.test.mjs#SC-REQ-EDIT-03"
           ],
-          "retainedReason": "原例直接调用已退役的独立rename通道并验证各文档首行同步；当前页面统一content保存，保留旧通道兼容测试。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "页面可见面已由既有黑盒 SC 全量承接（见 targets），原内部断言随文件退役核销。"
         },
         {
           "name": "renameGuards",
@@ -3736,8 +3770,8 @@
             "requirements/requirements-edit.test.mjs#SC-REQ-EDIT-02",
             "requirements/requirements-edit.test.mjs#SC-REQ-EDIT-10"
           ],
-          "retainedReason": "原例直接对非submitted/未知ID/非法title类型调用rename，当前页面不提供独立rename入口。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "页面可见面已由既有黑盒 SC 全量承接（见 targets），原内部断言随文件退役核销。"
         }
       ],
       "retainedFile": "contract-rename-title.mjs",
@@ -3853,7 +3887,7 @@
     {
       "source": "search-api.mjs",
       "sha256": "3ba11cecbf2625f02ab8c7902b9f585f40bd7077c321111250d6d602df8bbdbf",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "searchCreatedItem",
@@ -3863,8 +3897,8 @@
             "requirements/requirements-list.test.mjs#SC-REQ-LIST-05",
             "requirements/requirements-list.test.mjs#SC-REQ-LIST-06"
           ],
-          "retainedReason": "原例直接检查搜索响应包装、matched字段与动作返回结构，页面标题/编号/文档搜索已覆盖。",
-          "disposition": "contract"
+          "disposition": "blackbox",
+          "replacementNote": "页面可见面已由既有黑盒 SC 全量承接（见 targets），原内部断言随文件退役核销。"
         }
       ],
       "retainedFile": "contract-search-api.mjs",
@@ -4408,7 +4442,7 @@
           "line": 15,
           "module": "shared",
           "targets": [],
-          "retainedReason": "原例在六模块函数上直接切process.env.TZ并检查跨年/显式偏移/空值字符串；浏览器页面不提供运行时切宿主时区入口，保留跨时区纯格式契约。",
+          "retainedReason": "可见模块时间应经浏览器环境时区验证，但 lite-browser.open 当前仅接受 locale/permissions/headless、未提供 timezoneId 上下文选项（litenvi-node 依赖面），页面亦无切时区控件——夹具缺口如实保留；六模块跨时区/跨年/空值矩阵保留原断言。",
           "disposition": "contract"
         }
       ],

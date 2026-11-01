@@ -1,7 +1,7 @@
 // 需求页人工决策 hold（Status Board「需求」模块）浏览器功能用例：真实页面与生产前后端，环境
-// 边界使用 litenvi-node（lite 链）。覆盖面：受阻聚合卡与进展时间线、部分答复存草稿与重开回显、
-// 答齐决策复工回计划、空答复拒绝保存、决策读取/保存失败重试与保留输入、未答决策确认完成的
-// 取消与 force 强制闭环、聚合读取失败及重试。
+// 边界使用 litenvi-node（lite 链）。覆盖面：受阻聚合卡与进展时间线（倒序/未知事件兜底/重开稳定）、
+// 部分答复存草稿与重开回显、答齐决策复工回计划、空答复拒绝保存、决策读取/保存失败重试与保留
+// 输入、未答决策确认完成的取消与 force 强制闭环、聚合读取失败及重试。
 // 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -191,5 +191,40 @@ test('SC-REQ-HOLD-08 决策聚合读取失败及重试', async t => {
   await f.page.locator(SEL.holdAreaRetry).click();
   // 预期 2：重试后聚合卡恢复显示
   await expect(f.page.locator(CARD)).toBeVisible();
+});
+
+/**
+ * 场景：进展时间线按事件时间倒序呈现（最新在上），未知事件类型有可读行而非报错，
+ * 收起再展开顺序稳定不翻转。
+ * 输入：【文件】在受阻种子事件（声明「等待产品决策」）后追加自定义事件与答复事件。
+ * 【界面】展开「查看进展记录」读顺序，收起再重开复读。
+ * 预期：最新事件在最上（答复→自定义→声明）；两轮展开顺序一致。
+ * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#timelineAndAttemptRulesPreserveInputs 时间线段）。
+ */
+test('SC-REQ-HOLD-09 时间线倒序与重开稳定', async t => {
+  const f = await openHeldBoard(t, { seed(fs) {
+    seedHold(fs, HELD.id);
+    const file = `${BOARD_ROOT}/runtime/holds/holds.json`;
+    const holds = JSON.parse(fs.readTextFile(file));
+    const events = holds.items[HELD.id].events;
+    events.push({ at: '2026-10-01T09:00:00.000Z', kind: 'custom', by: 'codex', note: '自定义事件' });
+    events.push({ at: '2026-10-01T10:00:00.000Z', kind: 'answered', by: 'board', note: '已答复' });
+    fs.writeFileSync(file, JSON.stringify(holds, null, 2));
+  } });
+  const order = async () => {
+    await f.page.locator(CARD).locator(SEL.holdTimelineToggle).click();
+    await f.page.locator(CARD).getByText('已作答').waitFor({ timeout: 5_000 });
+    const text = await f.page.locator(CARD).innerText();
+    const at = { c: text.indexOf('已作答'), b: text.indexOf('custom'), declared: text.indexOf('声明') };
+    await f.page.locator(CARD).locator(SEL.holdTimelineToggle).click();
+    return at;
+  };
+  // 预期 1：最新在上——答复(ev-c) → 自定义(ev-b) → 声明
+  const first = await order();
+  assert.ok(first.c >= 0 && first.b >= 0 && first.declared >= 0, `三类事件都应可见：${JSON.stringify(first)}`);
+  assert.ok(first.c < first.b && first.b < first.declared, `时间线应倒序（最新在上）：${JSON.stringify(first)}`);
+  // 预期 2：收起再展开顺序稳定不翻转
+  const second = await order();
+  assert.ok(second.c < second.b && second.b < second.declared, `重开顺序应保持倒序：${JSON.stringify(second)}`);
 });
 
