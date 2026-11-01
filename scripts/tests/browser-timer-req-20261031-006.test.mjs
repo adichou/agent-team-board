@@ -133,13 +133,15 @@ if (!process.env.ATB_BROWSER_TIMER_CHILD) {
   });
 
   /**
-   * 场景：现有 View 沙箱使用环境边界加载完整 action，保持原有接受交互断言。
-   * 输入：【文件】实际 View/action 源码与现有接受用例；【界面】单个及批量接受、取消与失败场景。
+   * 场景：现有 View 沙箱使用环境边界加载完整 action，保持原有交互断言。
+   * 输入：【文件】实际 View/action 源码与现存 View 沙箱用例（accept-ui 已随
+   * REQ-20261031-002 退役，其页面断言由 blackbox SC-REQ-FLOW-01/02 与
+   * SC-REQ-BATCH-02 承接；此处以仍在位的 confirm-dialog 沙箱为旧夹具代表）。
    * 预期：新增的显式信号依赖不妨碍旧夹具装载，原有断言全部通过。
    * 单号：REQ-20261031-006
    */
-  test('旧夹具兼容：接受交互保留原有断言', async () => {
-    await import('./accept-ui.test.mjs');
+  test('旧夹具兼容：View 沙箱用例保留原有断言', async () => {
+    await import('./confirm-dialog.test.mjs');
     assert.equal(process.exitCode || 0, 0, '旧 View 夹具的现有用例必须通过');
   });
 

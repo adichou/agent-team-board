@@ -165,7 +165,7 @@ t('S1~S10 /api/build* 全链路', async () => {
 
     // S5 candidates：无提交条目 commits 为空；BUG-20260914-004：已纳入版本（S2 已把 REQ A
     // 纳入 vid）的条目在源头收窄不出现，totalDone 反映占用过滤前 done 总数（commit 关联
-    // 展示口径由 bug-build-candidate-occupied-20260914-004.test.mjs B1 覆盖）
+    // 展示口径由 blackbox SC-BUILD-FLOW-08 承接——原用例已随 REQ-20261031-002 退役）
     r = await req(port, 'GET', `/api/build/candidates${P}`);
     assert.equal(r.status, 200);
     const cand = r.json.items;

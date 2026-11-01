@@ -1,4 +1,8 @@
-// 需求页面浏览器功能用例：真实页面与生产前后端，环境边界使用 litenvi-node。
+// 需求页 AI 快捷任务（Status Board「需求」模块）浏览器功能用例：真实页面与生产前后端，环境
+// 边界使用 litenvi-node（lite 链）。覆盖面：快捷入口按档位候选资格与完善徽标跳转、搜索勾选
+// 收窄不影响分析任务覆盖全部候选与提示词复制、开发任务创建（目标 dev 分支）与提示词复制、
+// 分析启动失败可重试恢复、全部已完善时分析禁用。
+// 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
@@ -7,123 +11,114 @@ import { row, lane, SEL } from './req-selectors.mjs';
 
 import { boardData, item } from '../lite-board.mjs';
 
-/**
- * 编号：SC-REQ-TASK-01
- * 场景：AI 快捷入口资格和完善徽标跳转。
- * 输入：
- * 【文件】一个条目 REQ-20261001-001：已接受、未完善（种子写入 runtime/status 状态文件
- *   与 README.md 文档，下同，不再逐例重复）。
- * 【界面】① 切「已计划」档（该档无候选）；② 切回「已接受」档；③ 点击条目行上的完善徽标。
- * 预期：已计划档无候选时快捷入口禁用、已接受档启用；徽标跳转进入 AI 分析面板（含「AI 分析」文案）。
- * 单号：REQ-20261021-001
- */
-test('SC-REQ-TASK-01 AI 快捷入口资格和完善徽标跳转', { timeout: 30_000 }, async t => {
+/** 场景：AI 快捷入口资格和完善徽标跳转，已完成档无 Commit 快捷入口（批量提交流程已回退）。单号 REQ-20261021-001。 单号 REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）。 单号 REQ-20260914-005（来源 quick-entry-revert-20260914-005.test.mjs）。 单号 BUG-20260911-005（来源 lane-quick-entry-commit-20260911-005.test.mjs）。 */
+test('SC-REQ-TASK-01 AI 快捷入口资格和完善徽标跳转', async t => {
+  // 输入：一个条目 REQ-20261001-001，已接受、未完善（种子写入 runtime/status 状态文件与
+  // README.md 文档，下同，不再逐例重复）
   const a = item(1, { status: 'accepted' }), f = await openReqBoard(t, boardData({ items: [a] }));
+  // 预期 1：默认档无该条目候选，快捷入口隐藏
   await expect(f.page.locator(SEL.laneQuickEntry)).toBeHidden();
+  // 输入：切「已计划」档（该档无候选）
   await lane(f, 'planned');
+  // 预期 2：无候选时快捷入口禁用
   await expect(f.page.locator(SEL.laneQuickEntry)).toBeDisabled();
+  // 输入：切回「已接受」档
   await lane(f, 'accepted');
+  // 预期 3：有候选的档位快捷入口启用
   await expect(f.page.locator(SEL.laneQuickEntry)).toBeEnabled();
+  // 输入：点击条目行上的完善徽标
   await row(f, a.id).locator(SEL.refineBadgeLink).click();
+  // 预期 4：徽标跳转进入 AI 分析面板（含「AI 分析」文案）
   await expect(f.page.locator(SEL.runsView)).toBeVisible();
   await expect(f.page.locator(SEL.batchDrawer)).toContainText('AI 分析');
+  // 输入：回到需求页切「已完成」档（批量 Commit 面板已随人工批量提交流程回退移除）
+  await f.page.locator('[data-view="status"]').first().click();
+  await lane(f, 'accepted');
+  await lane(f, 'done');
+  // 预期 5：done 档无快捷入口（不留禁用态死控件），点击不发生 Commit 导航请求
+  await expect(f.page.locator(SEL.laneQuickEntry)).toBeHidden();
+  assert.equal(f.requests('POST', '/api/commit/current').length, 0);
+  assert.equal(f.requests('POST', '/api/commit/create').length, 0);
 });
 
-/**
- * 编号：SC-REQ-TASK-02
- * 场景：AI 分析创建与提示词复制不受搜索勾选收窄。
- * 输入：
- * 【文件】两个已接受条目：REQ-20261001-001「分析候选甲」、REQ-20261001-002「其他候选乙」。
- * 【界面】① 切「已接受」档；② 搜索「分析候选甲」回车（列表只剩 1 行）；③ 勾选候选甲复选框；
- *   ④ 点快捷入口创建分析任务。
- * 预期：任务覆盖全部候选（toast「候选 2」，不受搜索勾选收窄）；POST /api/refine/create 恰一次
- *   且响应 200；提示词进入剪贴板（含项目根路径）；停留需求页。
- * 单号：REQ-20261021-001
- */
-test('SC-REQ-TASK-02 AI 分析创建与提示词复制不受搜索勾选收窄', { timeout: 30_000 }, async t => {
+/** 场景：AI 分析创建与提示词复制不受搜索勾选收窄——快捷入口就地创建任务并复制提示词（不走 gotoRuns 导航链路）。单号 REQ-20261021-001。 单号 REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）。 单号 REQ-20260917-001（来源 req-20260917-001.test.mjs）。 单号 BUG-20260915-009（来源 lane-quick-entry-precise-20260915-009.test.mjs）。 */
+test('SC-REQ-TASK-02 AI 分析创建与提示词复制不受搜索勾选收窄', async t => {
+  // 输入：两个已接受条目 REQ-20261001-001「分析候选甲」、REQ-20261001-002「其他候选乙」，切「已接受」档
   const a = item(1, { status: 'accepted', title: '分析候选甲' }), b = item(2, { status: 'accepted', title: '其他候选乙' });
   const f = await openReqBoard(t, boardData({ items: [a, b] }));
   await lane(f, 'accepted');
+  // 输入：搜索「分析候选甲」回车（列表只剩 1 行），勾选候选甲复选框
   await f.page.locator(SEL.searchInput).fill('分析候选甲');
   await f.page.locator(SEL.searchInput).press('Enter');
   await expect(f.page.locator(SEL.reqRows)).toHaveCount(1);
   await row(f, a.id).getByRole('checkbox').check();
+  // 输入：点快捷入口创建分析任务
   await f.page.locator(SEL.laneQuickEntry).click();
+  // 预期 1：任务覆盖全部候选——toast「候选 2」，不受搜索勾选收窄
   await expect(f.page.locator(SEL.toast)).toContainText('候选 2');
+  // 预期 2：停留需求页
   await expect(f.page.locator(SEL.reqView)).toBeVisible();
+  // 预期 3：POST /api/refine/create 恰一次且响应 200
   const calls = f.requests('POST', '/api/refine/create');
   assert.equal(calls.length, 1);
   assert.equal(calls[0].serverResponse.status, 200);
+  // 预期 4：提示词进入剪贴板（含项目根路径）
   await expect.poll(() => clipboard(f)).toContain(PROJECT_ROOT);
 });
 
-/**
- * 编号：SC-REQ-TASK-03
- * 场景：AI 开发创建与提示词复制。
- * 输入：
- * 【文件】一个条目 REQ-20261001-001：已计划、未认领。
- * 【Git】内存仓库初始化 main 分支并做一次初始提交，再从 main 建 dev 分支（开发任务的目标分支）。
- * 【界面】切「已计划」档，点快捷入口创建开发任务。
- * 预期：toast「提示词已复制」；POST /api/batch/create 恰一次；剪贴板含项目根路径；
- *   停留需求页，条目状态仍已计划。
- * 单号：REQ-20261021-001
- */
-test('SC-REQ-TASK-03 AI 开发创建与提示词复制', { timeout: 30_000 }, async t => {
+/** 场景：AI 开发创建与提示词复制。单号 REQ-20261021-001。 单号 REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）。 单号 REQ-20260917-001（来源 req-20260917-001.test.mjs）。 */
+test('SC-REQ-TASK-03 AI 开发创建与提示词复制', async t => {
+  // 输入：一个条目 REQ-20261001-001，已计划、未认领；内存仓库初始化 main 分支并做一次初始提交，
+  // 再从 main 建 dev 分支（开发任务的目标分支）
   const a = item(1, { status: 'planned' });
   const f = await openReqBoard(t, boardData({ items: [a], setup(environment) {
     environment.git.run(['init', '-b', 'main']);
     environment.git.run(['commit', '--only', '-m', 'chore: 初始提交', '--', '.gitignore']);
     environment.git.run(['branch', 'dev']);
   } }));
+  // 输入：切「已计划」档，点快捷入口创建开发任务
   await lane(f, 'planned');
   await f.page.locator(SEL.laneQuickEntry).click();
+  // 预期 1：toast「提示词已复制」且停留需求页
   await expect(f.page.locator(SEL.toast)).toContainText('提示词已复制');
   await expect(f.page.locator(SEL.reqView)).toBeVisible();
+  // 预期 2：POST /api/batch/create 恰一次
   assert.equal(f.requests('POST', '/api/batch/create').length, 1);
+  // 预期 3：剪贴板含项目根路径；条目状态仍已计划
   await expect.poll(() => clipboard(f)).toContain(PROJECT_ROOT);
 });
 
-/**
- * 编号：SC-REQ-TASK-04
- * 场景：AI 分析启动失败可恢复。
- * 输入：
- * 【文件】一个条目 REQ-20261001-001：已接受。
- * 【界面】切「已接受」档后点快捷入口；首次点击前注入一次性故障（POST /api/refine/create
- *   返回 503「分析任务暂不可创建」），随后再次点击重试。
- * 预期：首次 toast 显示错误文案且按钮恢复可用；重试成功（「提示词已复制」），
- *   refine/create 共 2 次调用。
- * 单号：REQ-20261021-001
- */
-test('SC-REQ-TASK-04 AI 分析启动失败可恢复', { timeout: 30_000 }, async t => {
+/** 场景：AI 分析启动失败可恢复。单号 REQ-20261021-001。 */
+test('SC-REQ-TASK-04 AI 分析启动失败可恢复', async t => {
+  // 输入：一个条目 REQ-20261001-001（已接受），切「已接受」档；首次点击前注入一次性故障
+  //（POST /api/refine/create 返回 503「分析任务暂不可创建」）
   const a = item(1, { status: 'accepted' }), f = await openReqBoard(t, boardData({ items: [a] }));
   await lane(f, 'accepted');
   await f.environment.http.injectFault({ method: 'POST', path: '/api/refine/create', status: 503, body: { error: '分析任务暂不可创建' }, once: true });
+  // 输入：点快捷入口（失败），随后再次点击重试
   await f.page.locator(SEL.laneQuickEntry).click();
+  // 预期 1：首次 toast 显示错误文案且按钮恢复可用
   await expect(f.page.locator(SEL.toast)).toContainText('分析任务暂不可创建');
   await expect(f.page.locator(SEL.laneQuickEntry)).toBeEnabled();
   await f.page.locator(SEL.laneQuickEntry).click();
+  // 预期 2：重试成功（「提示词已复制」），refine/create 共 2 次调用
   await expect(f.page.locator(SEL.toast)).toContainText('提示词已复制');
   assert.equal(f.requests('POST', '/api/refine/create').length, 2);
 });
 
-/**
- * 编号：SC-REQ-TASK-05
- * 场景：全部已完善时分析禁用。
- * 输入：
- * 【文件】一个条目 REQ-20261001-001：已接受，另种 runtime/refine/states.json 标记其
- *   完善状态为 refined。
- * 【界面】切「已接受」档。
- * 预期：条目行显示「已完善」徽标；快捷入口（分析）禁用。
- * 单号：REQ-20261021-001
- */
-test('SC-REQ-TASK-05 全部已完善时分析禁用', { timeout: 30_000 }, async t => {
+/** 场景：全部已完善时分析禁用。单号 REQ-20261021-001。 */
+test('SC-REQ-TASK-05 全部已完善时分析禁用', async t => {
+  // 输入：一个条目 REQ-20261001-001（已接受），另种 runtime/refine/states.json 标记其完善状态为
+  // refined；切「已接受」档
   const a = item(1, { status: 'accepted' });
   const f = await openReqBoard(t, boardData({ items: [a], seed(fs) {
     fs.mkdirSync(`${BOARD_ROOT}/runtime/refine`, { recursive: true });
     fs.writeFileSync(`${BOARD_ROOT}/runtime/refine/states.json`, JSON.stringify({ version: 1, items: { [a.id]: { state: 'refined', updatedAt: '2026-10-01T08:00:00Z' } } }));
   } }));
   await lane(f, 'accepted');
+  // 预期 1：条目行显示「已完善」徽标
   await expect(row(f, a.id).locator(SEL.refineBadge)).toHaveText('已完善');
+  // 预期 2：快捷入口（分析）禁用
   await expect(f.page.locator(SEL.laneQuickEntry)).toBeDisabled();
 });
 

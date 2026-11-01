@@ -1,3 +1,5 @@
+// 发布页构建状态事件（黑盒归组）：来自 build-snapshot-bug-20261026-003.test.mjs 原文件
+// （REQ-20261031-004「已是黑盒形态，直接归组」），页面行为与监听器覆盖率自证口径原样保留。
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -6,10 +8,10 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { createInstrumenter } from 'istanbul-lib-instrument';
 import liteBrowser from 'litenvi-node/lite-browser.mjs';
-import { openBuild, selectVersion, VERSION, versionFile } from './blackbox/build/lite-build-util.mjs';
-import { installModuleResources } from './lib/browser-module-resources.mjs';
+import { openBuild, selectVersion, VERSION, versionFile } from './lite-build-util.mjs';
+import { installModuleResources } from '../../lib/browser-module-resources.mjs';
 
-const sourceFile = fileURLToPath(new URL('../web/app.js', import.meta.url));
+const sourceFile = fileURLToPath(new URL('../../../web/app.js', import.meta.url));
 const sha = text => createHash('sha256').update(text).digest('hex');
 
 /**

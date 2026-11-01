@@ -1,0 +1,1113 @@
+{
+ "version": 1,
+ "requirement": "REQ-20261031-004",
+ "note": "部分覆盖顶层用例退役台账：缺口已按主题归并补进 blackbox 对应模块（scenarios 为归并目标 SC，逐条映射见条目 test-cases.md）；scenarios 为空表示已是黑盒形态直接归组（build-snapshot 原样迁入 blackbox/build/，无独立 SC 编号）。build-snapshot-bug-20261026-003 迁移后位于 scripts/tests/blackbox/build/build-snapshot.test.mjs。",
+ "files": [
+  {
+   "name": "bug-20260920-002",
+   "module": "build",
+   "item": "BUG-20260920-002",
+   "gist": "分支浏览 git log 展示与单支口径回退",
+   "scenarios": [
+    "SC-BUILD-LOG-04"
+   ]
+  },
+  {
+   "name": "bug-20260920-005",
+   "module": "build",
+   "item": "BUG-20260920-005",
+   "gist": "合并后允许重新关联，锁定后移到正式发布",
+   "scenarios": [
+    "SC-BUILD-PUBLISH-01"
+   ]
+  },
+  {
+   "name": "bug-20260921-006",
+   "module": "build",
+   "item": "BUG-20260921-006",
+   "gist": "分支浏览 dev 单支口径",
+   "scenarios": [
+    "SC-BUILD-LOG-04"
+   ]
+  },
+  {
+   "name": "bug-20260921-007",
+   "module": "build",
+   "item": "BUG-20260921-007",
+   "gist": "提交树翻页修复与泳道锚定",
+   "scenarios": [
+    "SC-BUILD-LOG-04"
+   ]
+  },
+  {
+   "name": "bug-20260921-008",
+   "module": "build",
+   "item": "BUG-20260921-008",
+   "gist": "main 分支单支口径",
+   "scenarios": [
+    "SC-BUILD-LOG-04"
+   ]
+  },
+  {
+   "name": "bug-20260921-013",
+   "module": "build",
+   "item": "BUG-20260921-013",
+   "gist": "文档编写语言页签 tablist 布局",
+   "scenarios": [
+    "SC-BUILD-DOC-01"
+   ]
+  },
+  {
+   "name": "bug-20260925-001",
+   "module": "build",
+   "item": "BUG-20260925-001",
+   "gist": "校对建议重渲染滚动位置保持",
+   "scenarios": [
+    "SC-BUILD-DOC-09"
+   ]
+  },
+  {
+   "name": "bug-20260925-002",
+   "module": "build",
+   "item": "BUG-20260925-002",
+   "gist": "校对决断落库与已应用再接受不误报过期",
+   "scenarios": [
+    "SC-BUILD-DOC-09"
+   ]
+  },
+  {
+   "name": "bug-20260925-004",
+   "module": "build",
+   "item": "BUG-20260925-004",
+   "gist": "关闭审查/二次编辑不整块刷新",
+   "scenarios": [
+    "SC-BUILD-DOC-04"
+   ]
+  },
+  {
+   "name": "bug-20260925-005",
+   "module": "build",
+   "item": "BUG-20260925-005",
+   "gist": "二次编辑预览与审查同口径",
+   "scenarios": [
+    "SC-BUILD-DOC-07"
+   ]
+  },
+  {
+   "name": "bug-20260925-006",
+   "module": "build",
+   "item": "BUG-20260925-006",
+   "gist": "审查对话框收敛只读核对",
+   "scenarios": [
+    "SC-BUILD-DOC-01"
+   ]
+  },
+  {
+   "name": "bug-20260926-001",
+   "module": "build",
+   "item": "BUG-20260926-001",
+   "gist": "五步按钮并入单行操作条",
+   "scenarios": [
+    "SC-BUILD-DOC-11"
+   ]
+  },
+  {
+   "name": "bug-20260926-002",
+   "module": "build",
+   "item": "BUG-20260926-002",
+   "gist": "整体审查阶段移除",
+   "scenarios": [
+    "SC-BUILD-DOC-11"
+   ]
+  },
+  {
+   "name": "bug-20260926-003",
+   "module": "build",
+   "item": "BUG-20260926-003",
+   "gist": "发布隔离归因改证据链",
+   "scenarios": [
+    "SC-BUILD-FLOW-11"
+   ]
+  },
+  {
+   "name": "bug-20260926-004",
+   "module": "build",
+   "item": "BUG-20260926-004",
+   "gist": "范围变化后逐文件通过审核生效",
+   "scenarios": [
+    "SC-BUILD-DOC-11"
+   ]
+  },
+  {
+   "name": "bug-20260927-002",
+   "module": "build",
+   "item": "BUG-20260927-002",
+   "gist": "二次编辑弹窗底部关闭按钮",
+   "scenarios": [
+    "SC-BUILD-DOC-04"
+   ]
+  },
+  {
+   "name": "bug-20260928-001",
+   "module": "build",
+   "item": "BUG-20260928-001",
+   "gist": "已合并标签在文档合并后显示",
+   "scenarios": [
+    "SC-BUILD-FLOW-10"
+   ]
+  },
+  {
+   "name": "bug-20260928-011",
+   "module": "build",
+   "item": "BUG-20260928-011",
+   "gist": "发布预检口径收敛 2 必选 1 提醒",
+   "scenarios": [
+    "SC-BUILD-PUBLISH-05"
+   ]
+  },
+  {
+   "name": "bug-20260928-015",
+   "module": "build",
+   "item": "BUG-20260928-015",
+   "gist": "发布失败确认锁回滚与重试",
+   "scenarios": [
+    "SC-BUILD-PUBLISH-04"
+   ]
+  },
+  {
+   "name": "bug-20260929-001",
+   "module": "build",
+   "item": "BUG-20260929-001",
+   "gist": "已发布版本状态与写入边界锁定",
+   "scenarios": [
+    "SC-BUILD-PUBLISH-04"
+   ]
+  },
+  {
+   "name": "bug-branch-main-missing-20260914-003",
+   "module": "build",
+   "item": "BUG-20260914-003",
+   "gist": "本地 main 缺失提示与幂等补建",
+   "scenarios": [
+    "SC-BUILD-LOG-04"
+   ]
+  },
+  {
+   "name": "bug-branch-main-no-push-20260914-012",
+   "module": "build",
+   "item": "BUG-20260914-012",
+   "gist": "分支浏览 main 行无推送入口",
+   "scenarios": [
+    "SC-BUILD-LOG-05"
+   ]
+  },
+  {
+   "name": "bug-build-candidate-tips-title-20260913-002",
+   "module": "build",
+   "item": "BUG-20260913-002",
+   "gist": "候选行 tips 只显示标题",
+   "scenarios": [
+    "SC-BUILD-FLOW-01"
+   ]
+  },
+  {
+   "name": "bug-build-merge-click-feedback-20260920-006",
+   "module": "build",
+   "item": "BUG-20260920-006",
+   "gist": "合并入口点击反馈与禁用归因",
+   "scenarios": [
+    "SC-BUILD-FLOW-11"
+   ]
+  },
+  {
+   "name": "bug-build-merge-scope-removal-20260921-014",
+   "module": "build",
+   "item": "BUG-20260921-014",
+   "gist": "合并页发布范围区块移除",
+   "scenarios": [
+    "SC-BUILD-FLOW-11"
+   ]
+  },
+  {
+   "name": "bug-build-scope-dup-empty-20260914-008",
+   "module": "build",
+   "item": "BUG-20260914-008",
+   "gist": "候选空态口径去重",
+   "scenarios": [
+    "SC-BUILD-FLOW-01"
+   ]
+  },
+  {
+   "name": "bug-build-session-entry-20260913-005",
+   "module": "build",
+   "item": "BUG-20260913-005",
+   "gist": "AI 完善弹窗去新建会话入口",
+   "scenarios": [
+    "SC-BUILD-ANSWER-01"
+   ]
+  },
+  {
+   "name": "bug-build-ver-card-acts-20260913-004",
+   "module": "build",
+   "item": "BUG-20260913-004",
+   "gist": "版本卡片与详情操作分布",
+   "scenarios": [
+    "SC-BUILD-FLOW-04"
+   ]
+  },
+  {
+   "name": "bug-build-ver-published-chip-20260917-001",
+   "module": "build",
+   "item": "BUG-20260917-001",
+   "gist": "发布成功后卡片已发布标签",
+   "scenarios": [
+    "SC-BUILD-PUBLISH-01"
+   ]
+  },
+  {
+   "name": "bug-release-tab-inplace-20260915-014",
+   "module": "build",
+   "item": "BUG-20260915-014",
+   "gist": "发布记录就地激活与数据隔离",
+   "scenarios": [
+    "SC-BUILD-PUBLISH-01"
+   ]
+  },
+  {
+   "name": "bug-remote-empty-explain-20260914-006",
+   "module": "build",
+   "item": "BUG-20260914-006",
+   "gist": "分支浏览远端空态解释",
+   "scenarios": [
+    "SC-BUILD-LOG-05"
+   ]
+  },
+  {
+   "name": "bug-step-navigation-bug-20260921-003",
+   "module": "build",
+   "item": "BUG-20260921-003",
+   "gist": "步骤键取服务端装配",
+   "scenarios": [
+    "SC-BUILD-PUBLISH-01"
+   ]
+  },
+  {
+   "name": "bug-sync-btn-wording-20260914-005",
+   "module": "build",
+   "item": "BUG-20260914-005",
+   "gist": "同步按钮文案「和远端同步」",
+   "scenarios": [
+    "SC-BUILD-LOG-05"
+   ]
+  },
+  {
+   "name": "bug-sync-fetch-push-20260914-011",
+   "module": "build",
+   "item": "BUG-20260914-011",
+   "gist": "同步 fetch+push 排除 main",
+   "scenarios": [
+    "SC-BUILD-LOG-05"
+   ]
+  },
+  {
+   "name": "bug-sync-main-release-note-20260914-017",
+   "module": "build",
+   "item": "BUG-20260914-017",
+   "gist": "main 经发布流程推送说明",
+   "scenarios": [
+    "SC-BUILD-LOG-05"
+   ]
+  },
+  {
+   "name": "build-publish-site-vite-20260916-004",
+   "module": "build",
+   "item": "REQ-20260916-004",
+   "gist": "官网构建移除后发布不受官网形态影响",
+   "scenarios": [
+    "SC-BUILD-PUBLISH-01"
+   ]
+  },
+  {
+   "name": "build-release-card-items-search-20260915-003",
+   "module": "build",
+   "item": "REQ-20260915-003",
+   "gist": "发布入口迁卡片与列表搜索分页",
+   "scenarios": [
+    "SC-BUILD-FLOW-01"
+   ]
+  },
+  {
+   "name": "build-snapshot-bug-20261026-003",
+   "module": "build",
+   "item": "BUG-20261026-003",
+   "gist": "构建状态事件快照恢复（已是黑盒形态直接归组）",
+   "scenarios": []
+  },
+  {
+   "name": "req-20260920-001",
+   "module": "build",
+   "item": "REQ-20260920-001",
+   "gist": "分支浏览 Git 历史拓扑图",
+   "scenarios": [
+    "SC-BUILD-LOG-04"
+   ]
+  },
+  {
+   "name": "req-20260920-003",
+   "module": "build",
+   "item": "REQ-20260920-003",
+   "gist": "构建和发布流程整改",
+   "scenarios": [
+    "SC-BUILD-PUBLISH-01"
+   ]
+  },
+  {
+   "name": "req-20260921-002",
+   "module": "build",
+   "item": "REQ-20260921-002",
+   "gist": "提交树可视化与双模式搜索",
+   "scenarios": [
+    "SC-BUILD-LOG-04"
+   ]
+  },
+  {
+   "name": "req-20260921-008",
+   "module": "build",
+   "item": "REQ-20260921-008",
+   "gist": "文档编写页优化与逐文件审核记录",
+   "scenarios": [
+    "SC-BUILD-DOC-11"
+   ]
+  },
+  {
+   "name": "req-20260921-012",
+   "module": "build",
+   "item": "REQ-20260921-012",
+   "gist": "文档编写五步阶段流程",
+   "scenarios": [
+    "SC-BUILD-DOC-11"
+   ]
+  },
+  {
+   "name": "req-20260921-015",
+   "module": "build",
+   "item": "REQ-20260921-015",
+   "gist": "合并页隔离分析收敛",
+   "scenarios": [
+    "SC-BUILD-FLOW-11"
+   ]
+  },
+  {
+   "name": "req-20260924-004",
+   "module": "build",
+   "item": "REQ-20260924-004",
+   "gist": "AI 校对建议逐项处理与回执格式",
+   "scenarios": [
+    "SC-BUILD-DOC-09"
+   ]
+  },
+  {
+   "name": "req-20260924-006",
+   "module": "build",
+   "item": "REQ-20260924-006",
+   "gist": "文档编写五步流程与校对建议侧栏",
+   "scenarios": [
+    "SC-BUILD-DOC-11"
+   ]
+  },
+  {
+   "name": "req-20260927-002",
+   "module": "build",
+   "item": "REQ-20260927-002",
+   "gist": "添加条目自动关联全部提交",
+   "scenarios": [
+    "SC-BUILD-FLOW-07",
+    "SC-BUILD-FLOW-08"
+   ]
+  },
+  {
+   "name": "req-20260927-004",
+   "module": "build",
+   "item": "REQ-20260927-004",
+   "gist": "合并视图发布文档提交折叠",
+   "scenarios": [
+    "SC-BUILD-FLOW-11"
+   ]
+  },
+  {
+   "name": "req-20260929-004",
+   "module": "build",
+   "item": "REQ-20260929-004",
+   "gist": "上架目标与内测步接入",
+   "scenarios": [
+    "SC-BUILD-PUBLISH-01"
+   ]
+  },
+  {
+   "name": "bug-drawer-picked-sync-20260915-011",
+   "module": "requirements",
+   "item": "BUG-20260915-011",
+   "gist": "抽屉切换即时同步选中行高亮",
+   "scenarios": [
+    "SC-REQ-DETAIL-13"
+   ]
+  },
+  {
+   "name": "bug-row-acts-icon-20260910-007",
+   "module": "requirements",
+   "item": "BUG-20260910-007",
+   "gist": "列表行操作按钮图标化并与单号同排",
+   "scenarios": [
+    "SC-REQ-VISUAL-01"
+   ]
+  },
+  {
+   "name": "bug-select-icon-svg-20260910-019",
+   "module": "requirements",
+   "item": "BUG-20260910-019",
+   "gist": "全选/全不选内联 SVG 图标",
+   "scenarios": [
+    "SC-REQ-VISUAL-02"
+   ]
+  },
+  {
+   "name": "bug-sort-search-flat-20260910-018",
+   "module": "requirements",
+   "item": "BUG-20260910-018",
+   "gist": "排序搜索组内左右相邻不堆叠",
+   "scenarios": [
+    "SC-REQ-VISUAL-03"
+   ]
+  },
+  {
+   "name": "bug-sort-search-flat-recurrence-20260911-001",
+   "module": "requirements",
+   "item": "BUG-20260911-001",
+   "gist": "排序搜索组 nowrap 结构保证",
+   "scenarios": [
+    "SC-REQ-VISUAL-03"
+   ]
+  },
+  {
+   "name": "bug-standalone-origin",
+   "module": "requirements",
+   "item": "REQ-20260908-009",
+   "gist": "Bug 一律独立创建",
+   "scenarios": [
+    "SC-REQ-CREATE-05"
+   ]
+  },
+  {
+   "name": "caption-toolbar-20260910-008",
+   "module": "requirements",
+   "item": "REQ-20260910-008",
+   "gist": "选择区域单行工具栏",
+   "scenarios": [
+    "SC-REQ-VISUAL-02"
+   ]
+  },
+  {
+   "name": "caption-toolbar-icons-20260910-026",
+   "module": "requirements",
+   "item": "REQ-20260910-026",
+   "gist": "全选图标化与动作组同行绑定",
+   "scenarios": [
+    "SC-REQ-VISUAL-02"
+   ]
+  },
+  {
+   "name": "caption-two-row-20260909-009",
+   "module": "requirements",
+   "item": "BUG-20260909-009",
+   "gist": "列表头选择区单行化与零跳变",
+   "scenarios": [
+    "SC-REQ-VISUAL-02"
+   ]
+  },
+  {
+   "name": "card-flag-dedup",
+   "module": "requirements",
+   "item": "BUG-20260907-010",
+   "gist": "列表行状态标记去重",
+   "scenarios": [
+    "SC-REQ-VISUAL-01"
+   ]
+  },
+  {
+   "name": "detail-close-btn",
+   "module": "requirements",
+   "item": "REQ-20260906-005",
+   "gist": "详情关闭按钮固定单号右侧",
+   "scenarios": [
+    "SC-REQ-VISUAL-04"
+   ]
+  },
+  {
+   "name": "dev-flow-20260911-009",
+   "module": "requirements",
+   "item": "REQ-20260911-009",
+   "gist": "dev 分支开发到待测试自动提交索引",
+   "scenarios": [
+    "SC-REQ-ASSOC-02"
+   ]
+  },
+  {
+   "name": "doc-shot-size-20260909-018",
+   "module": "requirements",
+   "item": "BUG-20260909-018",
+   "gist": "详情截图展示尺寸放宽",
+   "scenarios": [
+    "SC-REQ-VISUAL-05"
+   ]
+  },
+  {
+   "name": "drawer-actions-row",
+   "module": "requirements",
+   "item": "REQ-20260908-006",
+   "gist": "详情操作按钮横向布局",
+   "scenarios": [
+    "SC-REQ-VISUAL-04"
+   ]
+  },
+  {
+   "name": "drawer-doc-scroll-20260910-003",
+   "module": "requirements",
+   "item": "BUG-20260910-003",
+   "gist": "长文档抽屉滚动容器",
+   "scenarios": [
+    "SC-REQ-VISUAL-05"
+   ]
+  },
+  {
+   "name": "drawer-height",
+   "module": "requirements",
+   "item": "REQ-20260908-005",
+   "gist": "窄屏抽屉覆盖层几何口径",
+   "scenarios": [
+    "SC-REQ-DETAIL-08"
+   ]
+  },
+  {
+   "name": "edit-side-panel-20260911-001",
+   "module": "requirements",
+   "item": "REQ-20260911-001",
+   "gist": "编辑面板迁右侧侧拉面板",
+   "scenarios": [
+    "SC-REQ-EDIT-01"
+   ]
+  },
+  {
+   "name": "item-demo-link",
+   "module": "requirements",
+   "item": "BUG-20260908-021",
+   "gist": "条目内相对演示链接看板内打开",
+   "scenarios": [
+    "SC-REQ-DETAIL-10"
+   ]
+  },
+  {
+   "name": "lane-quick-entry-commit-20260911-005",
+   "module": "requirements",
+   "item": "BUG-20260911-005",
+   "gist": "已完成档无 Commit 快捷入口",
+   "scenarios": [
+    "SC-REQ-TASK-01"
+   ]
+  },
+  {
+   "name": "lane-quick-entry-precise-20260915-009",
+   "module": "requirements",
+   "item": "BUG-20260915-009",
+   "gist": "快捷入口就地创建不导航",
+   "scenarios": [
+    "SC-REQ-TASK-02"
+   ]
+  },
+  {
+   "name": "new-shot-preview-20260910-017",
+   "module": "requirements",
+   "item": "REQ-20260910-017",
+   "gist": "新建截图双击放大预览",
+   "scenarios": [
+    "SC-REQ-CREATE-08"
+   ]
+  },
+  {
+   "name": "oss-reuse-20260909-015",
+   "module": "requirements",
+   "item": "REQ-20260909-015",
+   "gist": "开源复用与开源许可页签",
+   "scenarios": [
+    "SC-REQ-DETAIL-02"
+   ]
+  },
+  {
+   "name": "pending-accept-inline",
+   "module": "requirements",
+   "item": "REQ-20260906-020",
+   "gist": "待接受接受按钮移单号行",
+   "scenarios": [
+    "SC-REQ-FLOW-01"
+   ]
+  },
+  {
+   "name": "picked-row-hint-20260910-010",
+   "module": "requirements",
+   "item": "BUG-20260910-010",
+   "gist": "选中行中性标记与悬停提示",
+   "scenarios": [
+    "SC-REQ-DETAIL-13"
+   ]
+  },
+  {
+   "name": "planned-chip-dedup",
+   "module": "requirements",
+   "item": "BUG-20260908-024",
+   "gist": "已计划档状态 chip 去重",
+   "scenarios": [
+    "SC-REQ-VISUAL-01"
+   ]
+  },
+  {
+   "name": "refresh-default-view",
+   "module": "requirements",
+   "item": "BUG-20260907-002",
+   "gist": "刷新后默认视图直接可见数据",
+   "scenarios": [
+    "SC-REQ-DETAIL-07"
+   ]
+  },
+  {
+   "name": "refresh-restore-20260910-001",
+   "module": "requirements",
+   "item": "REQ-20260910-001",
+   "gist": "刷新恢复各模块浏览快照",
+   "scenarios": [
+    "SC-REQ-DETAIL-07"
+   ]
+  },
+  {
+   "name": "render-req-20260921-001",
+   "module": "requirements",
+   "item": "REQ-20260921-001",
+   "gist": "聚合区缓存失效与轮询剪枝",
+   "scenarios": [
+    "SC-REQ-HOLD-08"
+   ]
+  },
+  {
+   "name": "req-20260919-002",
+   "module": "requirements",
+   "item": "REQ-20260919-002",
+   "gist": "决策面板布局优化与进度常驻",
+   "scenarios": [
+    "SC-REQ-HOLD-02"
+   ]
+  },
+  {
+   "name": "req-20260923-003",
+   "module": "requirements",
+   "item": "REQ-20260923-003",
+   "gist": "Mermaid 配色随深浅色自适应",
+   "scenarios": [
+    "SC-REQ-RICH-02"
+   ]
+  },
+  {
+   "name": "req-20260930-006",
+   "module": "requirements",
+   "item": "REQ-20260930-006",
+   "gist": "新建面板常驻目标项目条",
+   "scenarios": [
+    "SC-REQ-CREATE-01"
+   ]
+  },
+  {
+   "name": "search-module-20260910-009",
+   "module": "requirements",
+   "item": "REQ-20260910-009",
+   "gist": "统一搜索反馈条与范围标签",
+   "scenarios": [
+    "SC-REQ-LIST-05"
+   ]
+  },
+  {
+   "name": "sort-search-align-20260910-025",
+   "module": "requirements",
+   "item": "REQ-20260910-025",
+   "gist": "排序与搜索等高平齐",
+   "scenarios": [
+    "SC-REQ-VISUAL-03"
+   ]
+  },
+  {
+   "name": "type-chip-removed",
+   "module": "requirements",
+   "item": "BUG-20260908-004",
+   "gist": "REQ/BUG 类型徽章移除",
+   "scenarios": [
+    "SC-REQ-VISUAL-01"
+   ]
+  },
+  {
+   "name": "agent-generic-20260909-011",
+   "module": "tasks",
+   "item": "REQ-20260909-011",
+   "gist": "批量提示词通用化与设置去 Agent",
+   "scenarios": [
+    "SC-TASK-02"
+   ]
+  },
+  {
+   "name": "batch-search-filter-20260910-009",
+   "module": "tasks",
+   "item": "BUG-20260910-009",
+   "gist": "任务搜索不过滤运行面板记录",
+   "scenarios": [
+    "SC-TASK-04"
+   ]
+  },
+  {
+   "name": "batch-ui",
+   "module": "tasks",
+   "item": "REQ-20260906-002",
+   "gist": "批量任务入口与重复制不建新轮",
+   "scenarios": [
+    "SC-TASK-02"
+   ]
+  },
+  {
+   "name": "bug-20260916-003",
+   "module": "tasks",
+   "item": "BUG-20260916-003",
+   "gist": "确认完成后受阻计数归零",
+   "scenarios": [
+    "SC-TASK-02"
+   ]
+  },
+  {
+   "name": "bug-refine-done-notice-dup-20260914-001",
+   "module": "tasks",
+   "item": "BUG-20260914-001",
+   "gist": "分析收尾提示只渲染一次",
+   "scenarios": [
+    "SC-TASK-02"
+   ]
+  },
+  {
+   "name": "global-board-20260910-003",
+   "module": "tasks",
+   "item": "REQ-20260910-003",
+   "gist": "全局任务看板跨项目聚合",
+   "scenarios": [
+    "SC-TASK-06"
+   ]
+  },
+  {
+   "name": "global-entry-panel-20260910-004",
+   "module": "tasks",
+   "item": "BUG-20260910-004",
+   "gist": "全局入口移顶栏管理项目右侧",
+   "scenarios": [
+    "SC-SETTING-12"
+   ]
+  },
+  {
+   "name": "global-kind-fallback-20260911-007",
+   "module": "tasks",
+   "item": "BUG-20260911-007",
+   "gist": "全局面板未知类型兜底",
+   "scenarios": [
+    "SC-TASK-06"
+   ]
+  },
+  {
+   "name": "global-panel-head-compact-20260910-015",
+   "module": "tasks",
+   "item": "BUG-20260910-015",
+   "gist": "全局面板头部紧凑化",
+   "scenarios": [
+    "SC-TASK-06"
+   ]
+  },
+  {
+   "name": "model-follow-session-20260909-005",
+   "module": "tasks",
+   "item": "REQ-20260909-005",
+   "gist": "子代理模型跟随主调度会话",
+   "scenarios": [
+    "SC-TASK-02"
+   ]
+  },
+  {
+   "name": "next-batch-entry",
+   "module": "tasks",
+   "item": "REQ-20260906-022",
+   "gist": "结束后启动新一轮入口",
+   "scenarios": [
+    "SC-TASK-07"
+   ]
+  },
+  {
+   "name": "realtime-round-20260913-003",
+   "module": "tasks",
+   "item": "REQ-20260913-003",
+   "gist": "去批次实时取单单轮执行",
+   "scenarios": [
+    "SC-TASK-02"
+   ]
+  },
+  {
+   "name": "retry-blocked-continue-20260916-002",
+   "module": "tasks",
+   "item": "BUG-20260916-002",
+   "gist": "重试续接 blocked 条目",
+   "scenarios": [
+    "SC-DISPATCH-07"
+   ]
+  },
+  {
+   "name": "tasks-panel-26",
+   "module": "tasks",
+   "item": "REQ-20260908-026",
+   "gist": "任务面板启动文案计数耗时与重试",
+   "scenarios": [
+    "SC-TASK-04"
+   ]
+  },
+  {
+   "name": "tasks-refine",
+   "module": "tasks",
+   "item": "REQ-20260908-020",
+   "gist": "批量流程重构与完善三态",
+   "scenarios": [
+    "SC-TASK-02"
+   ]
+  },
+  {
+   "name": "tasks-retry",
+   "module": "tasks",
+   "item": "REQ-20260908-026",
+   "gist": "执行记录重新执行",
+   "scenarios": [
+    "SC-DISPATCH-10"
+   ]
+  },
+  {
+   "name": "bug-20260917-003",
+   "module": "confirms",
+   "item": "BUG-20260917-003",
+   "gist": "归属待确认组批量计入排除",
+   "scenarios": [
+    "SC-CONFIRM-07"
+   ]
+  },
+  {
+   "name": "bug-confirm-btn-guide-20260915-005",
+   "module": "confirms",
+   "item": "BUG-20260915-005",
+   "gist": "三动作按钮场景说明与指引行",
+   "scenarios": [
+    "SC-CONFIRM-07"
+   ]
+  },
+  {
+   "name": "bug-confirm-panel-close-20260923-001",
+   "module": "confirms",
+   "item": "BUG-20260923-001",
+   "gist": "busy 期三关闭入口可用",
+   "scenarios": [
+    "SC-CONFIRM-12"
+   ]
+  },
+  {
+   "name": "bug-confirm-panel-scope-20260915-003",
+   "module": "confirms",
+   "item": "BUG-20260915-003",
+   "gist": "确认范围计数一致与候选分组",
+   "scenarios": [
+    "SC-CONFIRM-07"
+   ]
+  },
+  {
+   "name": "bug-confirm-reason-classify-20260915-004",
+   "module": "confirms",
+   "item": "BUG-20260915-004",
+   "gist": "挂起原因归类与完整输出折叠",
+   "scenarios": [
+    "SC-CONFIRM-12"
+   ]
+  },
+  {
+   "name": "confirm-analyze-20260914-001",
+   "module": "confirms",
+   "item": "REQ-20260914-001",
+   "gist": "AI 分析挂起声明与必答确认",
+   "scenarios": [
+    "SC-CONFIRM-04"
+   ]
+  },
+  {
+   "name": "confirm-block-20260914-001",
+   "module": "confirms",
+   "item": "REQ-20260914-001",
+   "gist": "自动提交不完整挂起与人工确认",
+   "scenarios": [
+    "SC-CONFIRM-07"
+   ]
+  },
+  {
+   "name": "codex-model-dispatch",
+   "module": "dispatch",
+   "item": "REQ-20260906-024",
+   "gist": "派发模型配置调度集成",
+   "scenarios": [
+    "SC-DISPATCH-10"
+   ]
+  },
+  {
+   "name": "bug-20260920-001",
+   "module": "setting",
+   "item": "BUG-20260920-001",
+   "gist": "派发设置读取失败不阻断整页",
+   "scenarios": [
+    "SC-SETTING-03"
+   ]
+  },
+  {
+   "name": "bug-git-status-i18n-20260912-001",
+   "module": "setting",
+   "item": "BUG-20260912-001",
+   "gist": "Git 状态行 i18n 独立文本节点",
+   "scenarios": [
+    "SC-SETTING-09"
+   ]
+  },
+  {
+   "name": "git-workflow-desc-20260912-001",
+   "module": "setting",
+   "item": "REQ-20260912-001",
+   "gist": "Git 工作流分区详细描述",
+   "scenarios": [
+    "SC-SETTING-09"
+   ]
+  },
+  {
+   "name": "layout-migration-20260916-007",
+   "module": "setting",
+   "item": "REQ-20260916-007",
+   "gist": "旧布局一键迁移入口与幂等",
+   "scenarios": [
+    "SC-SETTING-08"
+   ]
+  },
+  {
+   "name": "refine-auto-plan-20260909-010",
+   "module": "setting",
+   "item": "REQ-20260909-010",
+   "gist": "完善后自动转计划开关",
+   "scenarios": [
+    "SC-SETTING-01"
+   ]
+  },
+  {
+   "name": "settings-copy-simplify-20260909-016",
+   "module": "setting",
+   "item": "BUG-20260909-016",
+   "gist": "批量任务分区说明精简",
+   "scenarios": [
+    "SC-SETTING-01"
+   ]
+  },
+  {
+   "name": "settings-runparams-removed-20260909-011",
+   "module": "setting",
+   "item": "BUG-20260909-011",
+   "gist": "运行参数分区移除",
+   "scenarios": [
+    "SC-SETTING-01"
+   ]
+  },
+  {
+   "name": "settings-simplify-20260909-002",
+   "module": "setting",
+   "item": "BUG-20260909-002",
+   "gist": "设置与任务界面精简",
+   "scenarios": [
+    "SC-SETTING-01"
+   ]
+  },
+  {
+   "name": "settings-title-removed",
+   "module": "setting",
+   "item": "BUG-20260908-008",
+   "gist": "项目设置大标题移除",
+   "scenarios": [
+    "SC-SETTING-01"
+   ]
+  },
+  {
+   "name": "task-settings-quality-devtesting-req-20261007-001",
+   "module": "setting",
+   "item": "REQ-20261007-001",
+   "gist": "质量门槛与皮下 TDD 独立配置保留",
+   "scenarios": [
+    "SC-SETTING-01"
+   ]
+  },
+  {
+   "name": "view-tabs-right",
+   "module": "setting",
+   "item": "REQ-20260906-008",
+   "gist": "模块页签并入顶栏位置契约",
+   "scenarios": [
+    "SC-SETTING-12"
+   ]
+  },
+  {
+   "name": "view-tabs-style",
+   "module": "setting",
+   "item": "REQ-20260906-001",
+   "gist": "模块页签激活态视觉区分",
+   "scenarios": [
+    "SC-SETTING-12"
+   ]
+  },
+  {
+   "name": "workbench-layout",
+   "module": "setting",
+   "item": "REQ-20260907-004",
+   "gist": "统一工作台壳层布局",
+   "scenarios": [
+    "SC-SETTING-12"
+   ]
+  },
+  {
+   "name": "init-git-resilience-bug-20261014-002",
+   "module": "project",
+   "item": "BUG-20261014-002",
+   "gist": "git init 失败降级不阻断建板",
+   "scenarios": [
+    "SC-REQ-LIST-02"
+   ]
+  },
+  {
+   "name": "win-path-form-bug-20261014-001",
+   "module": "project",
+   "item": "BUG-20261014-001",
+   "gist": "Windows 绝对路径前端不误拦",
+   "scenarios": [
+    "SC-PROJECT-01"
+   ]
+  },
+  {
+   "name": "req-20260922-001",
+   "module": "commands",
+   "item": "REQ-20260922-001",
+   "gist": "agentOnly 命令看板隐藏与接口拒绝",
+   "scenarios": [
+    "SC-CMD-01"
+   ]
+  }
+ ]
+}

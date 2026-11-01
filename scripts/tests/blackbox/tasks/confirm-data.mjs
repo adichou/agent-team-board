@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
-import { BOARD_ROOT, PROJECT_ROOT } from '../utils.mjs';
+import { BOARD_ROOT, PROJECT_ROOT } from '../lite-board.mjs';
 
 export const CONFIRM_ID = 'REQ-20261008-001';
 const ID = CONFIRM_ID, RUN_ID = 'run-mockconfirm1';

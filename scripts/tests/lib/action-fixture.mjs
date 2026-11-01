@@ -1,11 +1,16 @@
-// ATB 专属装配：服务器、传输、时钟、存储和 VM 均由 litenvi-node 提供。
-// 成功结果来自真实 server/core；只允许声明传输故障，不允许替换成功回包。
-// 单独运行用例同样封锁原生网络；请求只进入库的内存 mock。
-import 'litenvi-node/network-guard.cjs';
+// ATB 专属装配（web-actions lite 链）：服务器、传输、时钟、存储均由 lite 门面 + 宿主进程内
+// serveCmd 承载（utils.mjs 的 lite 引擎）。成功结果来自真实 server/core；只允许声明传输故障，
+// 不允许替换成功回包。VM 版 actionFixture 的对外契约（action/exports/state/events/clock/
+// requests/routes/globals/evaluate/until/dispose）逐键保留；网络守卫随 lite 化退役（lite 即
+// 真实 loopback，见 utils.mjs 头注）。
 import { fileURLToPath } from 'node:url';
-import { buildMockEnvironment } from 'litenvi-node/environment.mjs';
-const serverFile = fileURLToPath(new URL('../../server.mjs', import.meta.url));
+import { bootAtbEnvironment } from '../web-actions/utils.mjs';
+
+const serverFile = fileURLToPath(new URL('../../server.mjs', import.meta.url)); // 供 gaze：引擎以 scripts/atb.mjs 入口 serveCmd 承载同源服务
+void serverFile;
 const domains = ['http', 'app', 'application', 'files', 'board', 'project', 'items', 'holds', 'confirms', 'tasks', 'git', 'settings', 'dispatch', 'build', 'marketing', 'release', 'commands', 'discussion', 'reqDiscussion', 'testing'];
+const serverModules = ['core', 'batch', 'product-release-store', 'build-store', 'marketing-store', 'refine-store', 'dispatch-store', 'hold-store', 'confirm-store', 'release-store', 'oncall-store', 'req-disc-store', 'docs-check-store'];
+
 export const plain = value => JSON.parse(JSON.stringify(value));
 export function deferred() {
     let resolve, reject;
@@ -19,25 +24,26 @@ export function reply(body, status = 200) {
     }
     return { status, body };
 }
+
 export async function actionFixture({ domain, factory, state = {}, components = {}, routes = {}, now = '2026-10-08T04:00:00Z', views = {}, seed, setup, failWrite, initialized = true, storage: initialStorage } = {}) {
     const projectRoot = components.state?.project || state.project || '/p';
-    const serverModules = ['core', 'batch', 'product-release-store', 'build-store', 'marketing-store', 'refine-store', 'dispatch-store', 'hold-store', 'confirm-store', 'release-store', 'oncall-store', 'req-disc-store', 'docs-check-store'];
-    const environment = await buildMockEnvironment({ srcRoot: serverFile, projectRoot, now, failWrite, initialStorage: initialStorage === null ? { local: null } : initialStorage?.getItem ? { local: Object.fromEntries(Array.from({ length: initialStorage.length }, (_, i) => { const key = initialStorage.key(i); return [key, initialStorage.getItem(key)]; })) } : initialStorage || {}, env: { ATB_HOST: '127.0.0.1', ATB_PORT: '8888', ATB_REGISTRY: '/mock/registry.json' },
-        initialData: fs => {
-            fs.mkdirSync(projectRoot, { recursive: true });
-            if (initialized) {
-                fs.mkdirSync(`${projectRoot}/agent-team-board/data/requirements`, { recursive: true });
-                fs.mkdirSync(`${projectRoot}/agent-team-board/data/bugs`, { recursive: true });
-                fs.mkdirSync(`${projectRoot}/agent-team-board/runtime/status`, { recursive: true });
-                fs.writeFileSync('/mock/registry.json', JSON.stringify({ version: 1, projects: [projectRoot] }));
-                fs.writeFileSync(`${projectRoot}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, date: '20261008', counters: { requirement: 0, bug: 0 } }));
-            }
-            fs.writeFileSync(`${projectRoot}/.gitignore`, 'agent-team-board/runtime/\n');
+    const environment = await bootAtbEnvironment({
+        projectRoot,
+        now,
+        failWrite,
+        uninitializedBoard: !initialized,
+        initialStorage: initialStorage === null ? { local: null } : initialStorage?.getItem
+            ? { local: Object.fromEntries(Array.from({ length: initialStorage.length }, (_, i) => { const key = initialStorage.key(i); return [key, initialStorage.getItem(key)]; })) }
+            : initialStorage || {},
+        seed: fs => {
             seed?.(fs, projectRoot);
-        }, sideEntries: domains.map(key => ({ key, file: fileURLToPath(new URL(`../../web/actions/${key}.mjs`, import.meta.url)) })).concat(serverModules.map(key => ({ key, file: fileURLToPath(new URL(`../../lib/${key}.mjs`, import.meta.url)) }))) });
+        },
+        sideEntries: domains.map(key => ({ key, loader: async () => (await import(`../../web/actions/${key}.mjs`)) }))
+            .concat(serverModules.map(key => ({ key, loader: async () => (await import(`../../lib/${key}.mjs`)) }))),
+    });
     const exports = environment.exports, clock = environment.clock, events = [];
-    const removes = new Map();
     // 旧用例的声明语法仅委托库的故障接口，不实现 HTTP 调度或回包。
+    const removes = new Map();
     const faults = new Proxy({}, {
         set(target, key, value) {
             removes.get(key)?.();

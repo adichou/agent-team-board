@@ -1,16 +1,10 @@
-// 需求页面公共方法：旧链绑定项（openReqBoard/itemDirectory/readState/readItems——根与
-// 装配依赖 utils.mjs）。纯选择器与页面操作已拆至 req-selectors.mjs（零环境依赖），
-// 此处原样转发保持既有导入兼容。
+// 需求页面公共方法：纯选择器与页面操作在 req-selectors.mjs（零环境依赖），本模块提供
+// 路径/状态读取工具（lite 口径——BOARD_ROOT 绑 lite-board 假根，与 blackbox lite 骨架同源；
+// 旧链 openReqBoard 包装随 lite 化退役，用例统一从 lite-board 取 openReqBoard/openBoard）。
 export { SEL, drawerTab, drawerGoto, drawerAct, depOption, holdQuestion, holdQuestionNote, searchDocHit, rowOf, rowAcceptOf, lane, row, openItem } from './req-selectors.mjs';
-import { expect } from '@playwright/test';
-import { openBoard, BOARD_ROOT } from '../utils.mjs';
+import { BOARD_ROOT } from '../lite-board.mjs';
 
-/** requirements 用例统一入口：process 后端（REQ-20261024-001，根治 vm SIGSEGV）。 */
-export async function openReqBoard(t, provided = {}) {
-  return openBoard(t, { backend: 'process', ...provided });
-}
-
-/** 界面选择器常量表：按语义命名，用例 locator(SEL.xxx) 直接可读；动态选择器见下方工厂函数。 */
+/** 界面选择器常量表：按语义命名，用例 locator(SEL.xxx) 直接可读；动态选择器见 req-selectors 工厂函数。 */
 export function itemDirectory(it) {
   const folder = it.type === 'bug' ? 'bugs' : 'requirements';
   return `${BOARD_ROOT}/data/${folder}/${it.id}`;
