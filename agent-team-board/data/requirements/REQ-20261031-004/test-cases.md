@@ -2,5 +2,181 @@
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
 
+## 守卫套件用例（scripts/tests/blackbox-retire-req-20261031-004.test.mjs）
+
 | # | 用例 | 优先级 | 结果 |
 | -- | ---- | ------ | ---- |
+| 1 | G1 台账完整性：123 条、name 唯一、单号与模块格式合法、分组计数与 README 一致（build 49 / requirements 34 / tasks 16 / confirms 7 / dispatch 1 / setting 13 / project 2 / commands 1）、特例 build-snapshot 注明直接归组 | P0 | 红（台账未建）→ 绿 |
+| 2 | G2 退役核验：123 个顶层测试文件全部不存在（防回潮） | P0 | 红（122 个仍存在）→ 绿 |
+| 3 | G3 承接核验：台账全部 SC 目标在 blackbox 真实存在；build-snapshot 已原样迁入 blackbox/build/ | P0 | 绿（SC 先行补齐） |
+| 4 | G4 回填核验：每个 单号+来源 注解出现在对应 SC 用例「场景」注释（「已覆盖」同口径） | P0 | 红（20 处缺口/错单号）→ 绿 |
+| 5 | G5 一致性核验：blackbox 全部用例紧邻注释含「场景」与「单号」 | P0 | 绿 |
+| 6 | U1 辅助模块单元矩阵（合成夹具：注释收集/截断/15 行窗口、目录递归、回填缺口三路、一致性三路、退役两路、计数两路、落位两路） | P0 | 绿 |
+| 7 | EV1 覆盖率自证：辅助模块全函数执行、分支 100%、SHA-256 一致（插桩仅限子进程） | P0 | 绿 |
+
+## 缺口归并映射表（123 个「部分覆盖」顶层文件 → 新增/扩展 SC，无遗漏）
+
+> 判定口径与 REQ-20261025-001 迁移台账一致；数据层 / 静态契约形态的顶层测试按「页面等价行为」归并进对应 SC，不照搬源码正则。build-snapshot-bug-20261026-003 已是黑盒形态，原样迁入 blackbox/build/build-snapshot.test.mjs（无独立 SC 编号）。
+
+#### build（49）
+
+| # | 顶层文件 | 单号 | 缺口要点 | 归并 SC |
+| -- | ---- | ---- | ---- | ---- |
+| 1 | bug-20260920-002 | BUG-20260920-002 | 分支浏览 git log 展示与单支口径回退 | SC-BUILD-LOG-04 |
+| 2 | bug-20260920-005 | BUG-20260920-005 | 合并后允许重新关联，锁定后移到正式发布 | SC-BUILD-PUBLISH-01 |
+| 3 | bug-20260921-006 | BUG-20260921-006 | 分支浏览 dev 单支口径 | SC-BUILD-LOG-04 |
+| 4 | bug-20260921-007 | BUG-20260921-007 | 提交树翻页修复与泳道锚定 | SC-BUILD-LOG-04 |
+| 5 | bug-20260921-008 | BUG-20260921-008 | main 分支单支口径 | SC-BUILD-LOG-04 |
+| 6 | bug-20260921-013 | BUG-20260921-013 | 文档编写语言页签 tablist 布局 | SC-BUILD-DOC-01 |
+| 7 | bug-20260925-001 | BUG-20260925-001 | 校对建议重渲染滚动位置保持 | SC-BUILD-DOC-09 |
+| 8 | bug-20260925-002 | BUG-20260925-002 | 校对决断落库与已应用再接受不误报过期 | SC-BUILD-DOC-09 |
+| 9 | bug-20260925-004 | BUG-20260925-004 | 关闭审查/二次编辑不整块刷新 | SC-BUILD-DOC-04 |
+| 10 | bug-20260925-005 | BUG-20260925-005 | 二次编辑预览与审查同口径 | SC-BUILD-DOC-07 |
+| 11 | bug-20260925-006 | BUG-20260925-006 | 审查对话框收敛只读核对 | SC-BUILD-DOC-01 |
+| 12 | bug-20260926-001 | BUG-20260926-001 | 五步按钮并入单行操作条 | SC-BUILD-DOC-11 |
+| 13 | bug-20260926-002 | BUG-20260926-002 | 整体审查阶段移除 | SC-BUILD-DOC-11 |
+| 14 | bug-20260926-003 | BUG-20260926-003 | 发布隔离归因改证据链 | SC-BUILD-FLOW-11 |
+| 15 | bug-20260926-004 | BUG-20260926-004 | 范围变化后逐文件通过审核生效 | SC-BUILD-DOC-11 |
+| 16 | bug-20260927-002 | BUG-20260927-002 | 二次编辑弹窗底部关闭按钮 | SC-BUILD-DOC-04 |
+| 17 | bug-20260928-001 | BUG-20260928-001 | 已合并标签在文档合并后显示 | SC-BUILD-FLOW-10 |
+| 18 | bug-20260928-011 | BUG-20260928-011 | 发布预检口径收敛 2 必选 1 提醒 | SC-BUILD-PUBLISH-05 |
+| 19 | bug-20260928-015 | BUG-20260928-015 | 发布失败确认锁回滚与重试 | SC-BUILD-PUBLISH-04 |
+| 20 | bug-20260929-001 | BUG-20260929-001 | 已发布版本状态与写入边界锁定 | SC-BUILD-PUBLISH-04 |
+| 21 | bug-branch-main-missing-20260914-003 | BUG-20260914-003 | 本地 main 缺失提示与幂等补建 | SC-BUILD-LOG-04 |
+| 22 | bug-branch-main-no-push-20260914-012 | BUG-20260914-012 | 分支浏览 main 行无推送入口 | SC-BUILD-LOG-05 |
+| 23 | bug-build-candidate-tips-title-20260913-002 | BUG-20260913-002 | 候选行 tips 只显示标题 | SC-BUILD-FLOW-01 |
+| 24 | bug-build-merge-click-feedback-20260920-006 | BUG-20260920-006 | 合并入口点击反馈与禁用归因 | SC-BUILD-FLOW-11 |
+| 25 | bug-build-merge-scope-removal-20260921-014 | BUG-20260921-014 | 合并页发布范围区块移除 | SC-BUILD-FLOW-11 |
+| 26 | bug-build-scope-dup-empty-20260914-008 | BUG-20260914-008 | 候选空态口径去重 | SC-BUILD-FLOW-01 |
+| 27 | bug-build-session-entry-20260913-005 | BUG-20260913-005 | AI 完善弹窗去新建会话入口 | SC-BUILD-ANSWER-01 |
+| 28 | bug-build-ver-card-acts-20260913-004 | BUG-20260913-004 | 版本卡片与详情操作分布 | SC-BUILD-FLOW-04 |
+| 29 | bug-build-ver-published-chip-20260917-001 | BUG-20260917-001 | 发布成功后卡片已发布标签 | SC-BUILD-PUBLISH-01 |
+| 30 | bug-release-tab-inplace-20260915-014 | BUG-20260915-014 | 发布记录就地激活与数据隔离 | SC-BUILD-PUBLISH-01 |
+| 31 | bug-remote-empty-explain-20260914-006 | BUG-20260914-006 | 分支浏览远端空态解释 | SC-BUILD-LOG-05 |
+| 32 | bug-step-navigation-bug-20260921-003 | BUG-20260921-003 | 步骤键取服务端装配 | SC-BUILD-PUBLISH-01 |
+| 33 | bug-sync-btn-wording-20260914-005 | BUG-20260914-005 | 同步按钮文案「和远端同步」 | SC-BUILD-LOG-05 |
+| 34 | bug-sync-fetch-push-20260914-011 | BUG-20260914-011 | 同步 fetch+push 排除 main | SC-BUILD-LOG-05 |
+| 35 | bug-sync-main-release-note-20260914-017 | BUG-20260914-017 | main 经发布流程推送说明 | SC-BUILD-LOG-05 |
+| 36 | build-publish-site-vite-20260916-004 | REQ-20260916-004 | 官网构建移除后发布不受官网形态影响 | SC-BUILD-PUBLISH-01 |
+| 37 | build-release-card-items-search-20260915-003 | REQ-20260915-003 | 发布入口迁卡片与列表搜索分页 | SC-BUILD-FLOW-01 |
+| 38 | build-snapshot-bug-20261026-003 | BUG-20261026-003 | 构建状态事件快照恢复（已是黑盒形态直接归组） | （原样迁入 blackbox/build/build-snapshot.test.mjs） |
+| 39 | req-20260920-001 | REQ-20260920-001 | 分支浏览 Git 历史拓扑图 | SC-BUILD-LOG-04 |
+| 40 | req-20260920-003 | REQ-20260920-003 | 构建和发布流程整改 | SC-BUILD-PUBLISH-01 |
+| 41 | req-20260921-002 | REQ-20260921-002 | 提交树可视化与双模式搜索 | SC-BUILD-LOG-04 |
+| 42 | req-20260921-008 | REQ-20260921-008 | 文档编写页优化与逐文件审核记录 | SC-BUILD-DOC-11 |
+| 43 | req-20260921-012 | REQ-20260921-012 | 文档编写五步阶段流程 | SC-BUILD-DOC-11 |
+| 44 | req-20260921-015 | REQ-20260921-015 | 合并页隔离分析收敛 | SC-BUILD-FLOW-11 |
+| 45 | req-20260924-004 | REQ-20260924-004 | AI 校对建议逐项处理与回执格式 | SC-BUILD-DOC-09 |
+| 46 | req-20260924-006 | REQ-20260924-006 | 文档编写五步流程与校对建议侧栏 | SC-BUILD-DOC-11 |
+| 47 | req-20260927-002 | REQ-20260927-002 | 添加条目自动关联全部提交 | SC-BUILD-FLOW-07、SC-BUILD-FLOW-08 |
+| 48 | req-20260927-004 | REQ-20260927-004 | 合并视图发布文档提交折叠 | SC-BUILD-FLOW-11 |
+| 49 | req-20260929-004 | REQ-20260929-004 | 上架目标与内测步接入 | SC-BUILD-PUBLISH-01 |
+
+#### requirements（34）
+
+| # | 顶层文件 | 单号 | 缺口要点 | 归并 SC |
+| -- | ---- | ---- | ---- | ---- |
+| 50 | bug-drawer-picked-sync-20260915-011 | BUG-20260915-011 | 抽屉切换即时同步选中行高亮 | SC-REQ-DETAIL-13 |
+| 51 | bug-row-acts-icon-20260910-007 | BUG-20260910-007 | 列表行操作按钮图标化并与单号同排 | SC-REQ-VISUAL-01 |
+| 52 | bug-select-icon-svg-20260910-019 | BUG-20260910-019 | 全选/全不选内联 SVG 图标 | SC-REQ-VISUAL-02 |
+| 53 | bug-sort-search-flat-20260910-018 | BUG-20260910-018 | 排序搜索组内左右相邻不堆叠 | SC-REQ-VISUAL-03 |
+| 54 | bug-sort-search-flat-recurrence-20260911-001 | BUG-20260911-001 | 排序搜索组 nowrap 结构保证 | SC-REQ-VISUAL-03 |
+| 55 | bug-standalone-origin | REQ-20260908-009 | Bug 一律独立创建 | SC-REQ-CREATE-05 |
+| 56 | caption-toolbar-20260910-008 | REQ-20260910-008 | 选择区域单行工具栏 | SC-REQ-VISUAL-02 |
+| 57 | caption-toolbar-icons-20260910-026 | REQ-20260910-026 | 全选图标化与动作组同行绑定 | SC-REQ-VISUAL-02 |
+| 58 | caption-two-row-20260909-009 | BUG-20260909-009 | 列表头选择区单行化与零跳变 | SC-REQ-VISUAL-02 |
+| 59 | card-flag-dedup | BUG-20260907-010 | 列表行状态标记去重 | SC-REQ-VISUAL-01 |
+| 60 | detail-close-btn | REQ-20260906-005 | 详情关闭按钮固定单号右侧 | SC-REQ-VISUAL-04 |
+| 61 | dev-flow-20260911-009 | REQ-20260911-009 | dev 分支开发到待测试自动提交索引 | SC-REQ-ASSOC-02 |
+| 62 | doc-shot-size-20260909-018 | BUG-20260909-018 | 详情截图展示尺寸放宽 | SC-REQ-VISUAL-05 |
+| 63 | drawer-actions-row | REQ-20260908-006 | 详情操作按钮横向布局 | SC-REQ-VISUAL-04 |
+| 64 | drawer-doc-scroll-20260910-003 | BUG-20260910-003 | 长文档抽屉滚动容器 | SC-REQ-VISUAL-05 |
+| 65 | drawer-height | REQ-20260908-005 | 窄屏抽屉覆盖层几何口径 | SC-REQ-DETAIL-08 |
+| 66 | edit-side-panel-20260911-001 | REQ-20260911-001 | 编辑面板迁右侧侧拉面板 | SC-REQ-EDIT-01 |
+| 67 | item-demo-link | BUG-20260908-021 | 条目内相对演示链接看板内打开 | SC-REQ-DETAIL-10 |
+| 68 | lane-quick-entry-commit-20260911-005 | BUG-20260911-005 | 已完成档无 Commit 快捷入口 | SC-REQ-TASK-01 |
+| 69 | lane-quick-entry-precise-20260915-009 | BUG-20260915-009 | 快捷入口就地创建不导航 | SC-REQ-TASK-02 |
+| 70 | new-shot-preview-20260910-017 | REQ-20260910-017 | 新建截图双击放大预览 | SC-REQ-CREATE-08 |
+| 71 | oss-reuse-20260909-015 | REQ-20260909-015 | 开源复用与开源许可页签 | SC-REQ-DETAIL-02 |
+| 72 | pending-accept-inline | REQ-20260906-020 | 待接受接受按钮移单号行 | SC-REQ-FLOW-01 |
+| 73 | picked-row-hint-20260910-010 | BUG-20260910-010 | 选中行中性标记与悬停提示 | SC-REQ-DETAIL-13 |
+| 74 | planned-chip-dedup | BUG-20260908-024 | 已计划档状态 chip 去重 | SC-REQ-VISUAL-01 |
+| 75 | refresh-default-view | BUG-20260907-002 | 刷新后默认视图直接可见数据 | SC-REQ-DETAIL-07 |
+| 76 | refresh-restore-20260910-001 | REQ-20260910-001 | 刷新恢复各模块浏览快照 | SC-REQ-DETAIL-07 |
+| 77 | render-req-20260921-001 | REQ-20260921-001 | 聚合区缓存失效与轮询剪枝 | SC-REQ-HOLD-08 |
+| 78 | req-20260919-002 | REQ-20260919-002 | 决策面板布局优化与进度常驻 | SC-REQ-HOLD-02 |
+| 79 | req-20260923-003 | REQ-20260923-003 | Mermaid 配色随深浅色自适应 | SC-REQ-RICH-02 |
+| 80 | req-20260930-006 | REQ-20260930-006 | 新建面板常驻目标项目条 | SC-REQ-CREATE-01 |
+| 81 | search-module-20260910-009 | REQ-20260910-009 | 统一搜索反馈条与范围标签 | SC-REQ-LIST-05 |
+| 82 | sort-search-align-20260910-025 | REQ-20260910-025 | 排序与搜索等高平齐 | SC-REQ-VISUAL-03 |
+| 83 | type-chip-removed | BUG-20260908-004 | REQ/BUG 类型徽章移除 | SC-REQ-VISUAL-01 |
+
+#### tasks（16）
+
+| # | 顶层文件 | 单号 | 缺口要点 | 归并 SC |
+| -- | ---- | ---- | ---- | ---- |
+| 84 | agent-generic-20260909-011 | REQ-20260909-011 | 批量提示词通用化与设置去 Agent | SC-TASK-02 |
+| 85 | batch-search-filter-20260910-009 | BUG-20260910-009 | 任务搜索不过滤运行面板记录 | SC-TASK-04 |
+| 86 | batch-ui | REQ-20260906-002 | 批量任务入口与重复制不建新轮 | SC-TASK-02 |
+| 87 | bug-20260916-003 | BUG-20260916-003 | 确认完成后受阻计数归零 | SC-TASK-02 |
+| 88 | bug-refine-done-notice-dup-20260914-001 | BUG-20260914-001 | 分析收尾提示只渲染一次 | SC-TASK-02 |
+| 89 | global-board-20260910-003 | REQ-20260910-003 | 全局任务看板跨项目聚合 | SC-TASK-06 |
+| 90 | global-entry-panel-20260910-004 | BUG-20260910-004 | 全局入口移顶栏管理项目右侧 | SC-SETTING-12 |
+| 91 | global-kind-fallback-20260911-007 | BUG-20260911-007 | 全局面板未知类型兜底 | SC-TASK-06 |
+| 92 | global-panel-head-compact-20260910-015 | BUG-20260910-015 | 全局面板头部紧凑化 | SC-TASK-06 |
+| 93 | model-follow-session-20260909-005 | REQ-20260909-005 | 子代理模型跟随主调度会话 | SC-TASK-02 |
+| 94 | next-batch-entry | REQ-20260906-022 | 结束后启动新一轮入口 | SC-TASK-07 |
+| 95 | realtime-round-20260913-003 | REQ-20260913-003 | 去批次实时取单单轮执行 | SC-TASK-02 |
+| 96 | retry-blocked-continue-20260916-002 | BUG-20260916-002 | 重试续接 blocked 条目 | SC-DISPATCH-07 |
+| 97 | tasks-panel-26 | REQ-20260908-026 | 任务面板启动文案计数耗时与重试 | SC-TASK-04 |
+| 98 | tasks-refine | REQ-20260908-020 | 批量流程重构与完善三态 | SC-TASK-02 |
+| 99 | tasks-retry | REQ-20260908-026 | 执行记录重新执行 | SC-DISPATCH-10 |
+
+#### confirms（7）
+
+| # | 顶层文件 | 单号 | 缺口要点 | 归并 SC |
+| -- | ---- | ---- | ---- | ---- |
+| 100 | bug-20260917-003 | BUG-20260917-003 | 归属待确认组批量计入排除 | SC-CONFIRM-07 |
+| 101 | bug-confirm-btn-guide-20260915-005 | BUG-20260915-005 | 三动作按钮场景说明与指引行 | SC-CONFIRM-07 |
+| 102 | bug-confirm-panel-close-20260923-001 | BUG-20260923-001 | busy 期三关闭入口可用 | SC-CONFIRM-12 |
+| 103 | bug-confirm-panel-scope-20260915-003 | BUG-20260915-003 | 确认范围计数一致与候选分组 | SC-CONFIRM-07 |
+| 104 | bug-confirm-reason-classify-20260915-004 | BUG-20260915-004 | 挂起原因归类与完整输出折叠 | SC-CONFIRM-12 |
+| 105 | confirm-analyze-20260914-001 | REQ-20260914-001 | AI 分析挂起声明与必答确认 | SC-CONFIRM-04 |
+| 106 | confirm-block-20260914-001 | REQ-20260914-001 | 自动提交不完整挂起与人工确认 | SC-CONFIRM-07 |
+
+#### dispatch（1）
+
+| # | 顶层文件 | 单号 | 缺口要点 | 归并 SC |
+| -- | ---- | ---- | ---- | ---- |
+| 107 | codex-model-dispatch | REQ-20260906-024 | 派发模型配置调度集成 | SC-DISPATCH-10 |
+
+#### setting（13）
+
+| # | 顶层文件 | 单号 | 缺口要点 | 归并 SC |
+| -- | ---- | ---- | ---- | ---- |
+| 108 | bug-20260920-001 | BUG-20260920-001 | 派发设置读取失败不阻断整页 | SC-SETTING-03 |
+| 109 | bug-git-status-i18n-20260912-001 | BUG-20260912-001 | Git 状态行 i18n 独立文本节点 | SC-SETTING-09 |
+| 110 | git-workflow-desc-20260912-001 | REQ-20260912-001 | Git 工作流分区详细描述 | SC-SETTING-09 |
+| 111 | layout-migration-20260916-007 | REQ-20260916-007 | 旧布局一键迁移入口与幂等 | SC-SETTING-08 |
+| 112 | refine-auto-plan-20260909-010 | REQ-20260909-010 | 完善后自动转计划开关 | SC-SETTING-01 |
+| 113 | settings-copy-simplify-20260909-016 | BUG-20260909-016 | 批量任务分区说明精简 | SC-SETTING-01 |
+| 114 | settings-runparams-removed-20260909-011 | BUG-20260909-011 | 运行参数分区移除 | SC-SETTING-01 |
+| 115 | settings-simplify-20260909-002 | BUG-20260909-002 | 设置与任务界面精简 | SC-SETTING-01 |
+| 116 | settings-title-removed | BUG-20260908-008 | 项目设置大标题移除 | SC-SETTING-01 |
+| 117 | task-settings-quality-devtesting-req-20261007-001 | REQ-20261007-001 | 质量门槛与皮下 TDD 独立配置保留 | SC-SETTING-01 |
+| 118 | view-tabs-right | REQ-20260906-008 | 模块页签并入顶栏位置契约 | SC-SETTING-12 |
+| 119 | view-tabs-style | REQ-20260906-001 | 模块页签激活态视觉区分 | SC-SETTING-12 |
+| 120 | workbench-layout | REQ-20260907-004 | 统一工作台壳层布局 | SC-SETTING-12 |
+
+#### project（2）
+
+| # | 顶层文件 | 单号 | 缺口要点 | 归并 SC |
+| -- | ---- | ---- | ---- | ---- |
+| 121 | init-git-resilience-bug-20261014-002 | BUG-20261014-002 | git init 失败降级不阻断建板 | SC-REQ-LIST-02 |
+| 122 | win-path-form-bug-20261014-001 | BUG-20261014-001 | Windows 绝对路径前端不误拦 | SC-PROJECT-01 |
+
+#### commands（1）
+
+| # | 顶层文件 | 单号 | 缺口要点 | 归并 SC |
+| -- | ---- | ---- | ---- | ---- |
+| 123 | req-20260922-001 | REQ-20260922-001 | agentOnly 命令看板隐藏与接口拒绝 | SC-CMD-01 |

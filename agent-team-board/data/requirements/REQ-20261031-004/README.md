@@ -9,4 +9,48 @@
 
 ## 验收标准
 
-- [ ] （待补充）
+- [ ] 123 个「部分覆盖」顶层测试守护的缺口按主题归并补进 blackbox 对应模块（build/requirements/tasks/confirms/dispatch/setting/project/commands），每个新 SC 场景遵循现有注释格式（「场景：」一行 + 输入/预期标注）
+- [ ] 缺口归并映射表（顶层文件 → 新增/扩展 SC）在 test-cases.md 留痕，无遗漏
+- [ ] 场景补齐核验后，原顶层测试文件按「已覆盖」同口径退役，`npm test` 全量通过
+
+## 缺口主题与归并方向
+
+1. **视觉/布局断言**（约 40 条）：图标化呈现、排序/搜索平齐、侧拉面板形态、页签样式与位置、抽屉滚动/高度/遮罩——用 Playwright boundingBox / 计算样式断言补
+2. **文案与口径分支**（约 30 条）：同步按钮文案、确认指引、门禁与审查口径、文案精简回归——并入现有场景或加独立文案场景
+3. **build 文档/合并/发布中间态**（约 45 条）：校对建议滚动锚定与决断落库、二次编辑弹窗、五步阶段条/翻译门禁、发布锁回滚重试、已发布只读锁、gitgraph 拓扑图、分支浏览单支口径——扩展 SC-BUILD-DOC/EDIT/FLOW/PUBLISH/LOG 系列
+
+## 范围清单：123 个「部分覆盖」顶层测试（按缺口补进的 blackbox 模块）
+
+### 补进 build（49）
+
+bug-20260920-002、bug-20260920-005、bug-20260921-006、bug-20260921-007、bug-20260921-008、bug-20260921-013、bug-20260925-001、bug-20260925-002、bug-20260925-004、bug-20260925-005、bug-20260925-006、bug-20260926-001、bug-20260926-002、bug-20260926-003、bug-20260926-004、bug-20260927-002、bug-20260928-001、bug-20260928-011、bug-20260928-015、bug-20260929-001、bug-branch-main-missing-20260914-003、bug-branch-main-no-push-20260914-012、bug-build-candidate-tips-title-20260913-002、bug-build-merge-click-feedback-20260920-006、bug-build-merge-scope-removal-20260921-014、bug-build-scope-dup-empty-20260914-008、bug-build-session-entry-20260913-005、bug-build-ver-card-acts-20260913-004、bug-build-ver-published-chip-20260917-001、bug-release-tab-inplace-20260915-014、bug-remote-empty-explain-20260914-006、bug-step-navigation-bug-20260921-003、bug-sync-btn-wording-20260914-005、bug-sync-fetch-push-20260914-011、bug-sync-main-release-note-20260914-017、build-publish-site-vite-20260916-004、build-release-card-items-search-20260915-003、build-snapshot-bug-20261026-003（已是黑盒形态，直接归组）、req-20260920-001、req-20260920-003、req-20260921-002、req-20260921-008、req-20260921-012、req-20260921-015、req-20260924-004、req-20260924-006、req-20260927-002、req-20260927-004、req-20260929-004
+
+### 补进 requirements（34）
+
+bug-drawer-picked-sync-20260915-011、bug-row-acts-icon-20260910-007、bug-select-icon-svg-20260910-019、bug-sort-search-flat-20260910-018、bug-sort-search-flat-recurrence-20260911-001、bug-standalone-origin、caption-toolbar-20260910-008、caption-toolbar-icons-20260910-026、caption-two-row-20260909-009、card-flag-dedup、detail-close-btn、dev-flow-20260911-009、doc-shot-size-20260909-018、drawer-actions-row、drawer-doc-scroll-20260910-003、drawer-height、edit-side-panel-20260911-001、item-demo-link、lane-quick-entry-commit-20260911-005、lane-quick-entry-precise-20260915-009、new-shot-preview-20260910-017、oss-reuse-20260909-015、pending-accept-inline、picked-row-hint-20260910-010、planned-chip-dedup、refresh-default-view、refresh-restore-20260910-001、render-req-20260921-001、req-20260919-002、req-20260923-003、req-20260930-006、search-module-20260910-009、sort-search-align-20260910-025、type-chip-removed
+
+### 补进 tasks（16）
+
+agent-generic-20260909-011、batch-search-filter-20260910-009、batch-ui、bug-20260916-003、bug-refine-done-notice-dup-20260914-001、global-board-20260910-003、global-entry-panel-20260910-004、global-kind-fallback-20260911-007、global-panel-head-compact-20260910-015、model-follow-session-20260909-005、next-batch-entry、realtime-round-20260913-003、retry-blocked-continue-20260916-002、tasks-panel-26、tasks-refine、tasks-retry
+
+### 补进 confirms（7）
+
+bug-20260917-003、bug-confirm-btn-guide-20260915-005、bug-confirm-panel-close-20260923-001、bug-confirm-panel-scope-20260915-003、bug-confirm-reason-classify-20260915-004、confirm-analyze-20260914-001、confirm-block-20260914-001
+
+### 补进 dispatch（1）
+
+codex-model-dispatch
+
+### 补进 setting（13）
+
+bug-20260920-001、bug-git-status-i18n-20260912-001、git-workflow-desc-20260912-001、layout-migration-20260916-007、refine-auto-plan-20260909-010、settings-copy-simplify-20260909-016、settings-runparams-removed-20260909-011、settings-simplify-20260909-002、settings-title-removed、task-settings-quality-devtesting-req-20261007-001、view-tabs-right、view-tabs-style、workbench-layout
+
+### 补进 project（2）
+
+init-git-resilience-bug-20261014-002、win-path-form-bug-20261014-001
+
+### 补进 commands（1）
+
+req-20260922-001
+
+> 以上均为 `scripts/tests/<文件名>.test.mjs`。多数为静态契约或数据层测试形态，补 SC 时以「页面等价行为」重写断言，不照搬源码正则。
