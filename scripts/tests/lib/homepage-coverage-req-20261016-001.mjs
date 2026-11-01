@@ -27,7 +27,7 @@ try {
   const own = await import(pathToFileURL(file('../homepage-controller-req-20261016-001.test.mjs')).href);
   merged.merge(own.measuredCoverage);
   for (const name of ['settings-completion', 'settings-factory-completion', 'settings-residual-completion', 'settings-quality-devtesting', 'settings-flow', 'settings-api']) {
-    await import(pathToFileURL(file(`../web-actions/${name}.mjs`)).href);
+    await import(pathToFileURL(file(`../web-actions/contract-${name}.mjs`)).href);
   }
   for (const coverage of globalThis.ATB_HOMEPAGE_REPORTS) merged.merge(coverage);
   const scopes = merged.files().map(name => {

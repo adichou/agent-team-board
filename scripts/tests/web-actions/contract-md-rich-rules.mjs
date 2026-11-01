@@ -133,23 +133,9 @@ const countNodes = (root, pred) => descendants(root).concat([root]).filter(pred)
 
 /* ---------- L1 vendor 与静态接线 ---------- */
 
-t('L1-1 mermaid vendor 产物：官方 IIFE 构建（全局暴露 + 版本串），licenses.md 记录 11.17.2 / MIT', () => {
-  const buf = fs.readFileSync(new URL('mermaid.min.js', webUrl));
-  assert.ok(buf.length > 1_000_000, `应为完整 bundle（>1MB），实际 ${buf.length} 字节`);
-  const src = buf.toString('utf8');
-  assert.match(src, /globalThis\["mermaid"\]/, '官方 IIFE 尾部全局暴露标记');
-  assert.match(src, /version:"11\.17\.2"/, '版本串 11.17.2');
-  const licenses = fs.readFileSync(new URL('licenses.md', ITEM_DIR), 'utf8');
-  assert.match(licenses, /\|\s*mermaid\s*\|\s*11\.17\.2\s*\|/, 'licenses.md 含 mermaid 11.17.2 行');
-  assert.match(licenses, /MIT/, 'License 记录为 MIT（白名单）');
-});
 
-t('L1-2 懒加载而非静态引入：index.html 引 /md-rich.js 且不新增 mermaid 静态 script；md-rich 动态注入 /mermaid.min.js', () => {
-  assert.match(INDEX, /<script src="\/md-rich\.js"><\/script>/, 'index.html 引入 md-rich.js（宿主脚本之前）');
-  assert.ok(!/src="\/mermaid\.min\.js"/.test(INDEX), 'mermaid 不得静态引入（懒加载，常规加载零成本）');
-  assert.match(MD_RICH_SRC, /\/mermaid\.min\.js/, 'md-rich 以 /mermaid.min.js 为库地址');
-  assert.match(MD_RICH_SRC, /createElement\(['"]script['"]\)/, '动态注入 script 标签');
-});
+
+
 
 /* ---------- L2 relFrom 纯函数 ---------- */
 
@@ -340,71 +326,25 @@ t('L3-7 健壮性：容器缺失 / 无 querySelectorAll / 普通代码块均不�
 
 /* ---------- L4 四宿主接入（源码契约） ---------- */
 
-t('L4-1 build.js 审查对话框：同步滚动绑定后增强 .bld-review-preview，图片锚点 /api/fs/raw?path=…&project=当前项目', () => {
-  assert.match(BUILD, /bindReviewSyncScroll\(reviewWrap\)/, '绑定调用点保留');
-  assert.match(BUILD, /reviewWrap\.querySelectorAll\('\.bld-review-preview\.md'\)/, '审查预览容器纳入增强');
-  assert.match(BUILD, /window\.ATBMdRich\?\.enhance\(el, \{ imgBase:/, '可选链调用（模块缺失静默跳过）');
-  assert.match(BUILD, /\/api\/fs\/raw\?path=\$\{encodeURIComponent\(raw\)\}&project=\$\{encodeURIComponent\(state\.project\)\}/, '发布文档按被管理项目根解析');
-});
 
-t('L4-2 app.js File Board：md 渲染视图增强，图片按 md 文件所在目录解析（relFrom）', () => {
-  assert.match(APP, /ATBMdRich\?\.enhance\(div, \{ imgBase:/, 'openFile 渲染视图增强（globalThis：vm 测试无 window 亦可静默跳过）');
-  assert.match(APP, /ATBMdRich\.relFrom\(/, '锚点 = md 文件目录拼接');
-  assert.match(APP, /\/api\/fs\/raw\?path=\$\{encodeURIComponent\(/, '走白名单图片端点');
-});
 
-t('L4-3 app.js 条目文档：loadDoc 与页签缓存回填两处增强；attachments 仍走 items action linkupDocImages（灯箱保留）', () => {
-  assert.ok((APP.match(/ATBMdRich\?\.enhance\(view\)/g) || []).length >= 2, 'loadDoc + 缓存回填两处');
-  assert.match(APP, /linkupDocImages\(\{ state \}, view, state\.drawer\.id\)/, 'attachments 接管保留（经桥委托 items action）');
-});
 
-t('L4-4 req-disc.js / oncall.js：渲染后增强（图表 + 失败占位，无图片锚点改写）', () => {
-  assert.ok((REQDISC.match(/ATBMdRich\?\.enhance\(/g) || []).length >= 2, '阅读器富文本块 + 纪要两处');
-  assert.match(ONCALL, /linkupDiscImages\(wrap, d\.id\);[\s\S]{0,300}ATBMdRich\?\.enhance\(wrap\)/, '讨论详情渲染后增强');
-});
 
-t('L4-5 renderMd 零改动：四处逐字同口径（消毒 / 回退契约不变）', () => {
-  const total = [BUILD, APP, REQDISC, ONCALL]
-    .map((s) => (s.match(/function renderMd\(md\) \{/g) || []).length)
-    .reduce((a, b) => a + b, 0);
-  assert.equal(total, 4, '四处 renderMd(md) 签名保持');
-  for (const [name, s] of [['build.js', BUILD], ['app.js', APP], ['req-disc.js', REQDISC], ['oncall.js', ONCALL]]) {
-    assert.match(s, /return sanitizeHtml\(window\.marked\.parse\(md \|\| ''\)\);/, `${name} 渲染实现不变`);
-    assert.match(s, /\.replace\(\/<script\[\\s\\S\]\*\?<\\\/script>\/gi, ''\)/, `${name} 消毒口径不变`);
-  }
-});
+
+
+
+
+
 
 /* ---------- L5 样式 ---------- */
 
-t('L5-1 图片宽度约束：.md / .rd-rich / .bld-review-preview 的 img max-width:100%', () => {
-  assert.match(CSS, /\.md img, \.rd-rich img, \.bld-review-preview img \{\s*max-width: 100%;/, '宽度约束（.file-md img 先例口径）');
-});
 
-t('L5-2 图表容器样式：.md-mermaid（SVG 收敛 / 横向滚动）与回退块样式存在', () => {
-  assert.match(CSS, /\.md-mermaid \{/, '图表容器');
-  assert.match(CSS, /\.md-mermaid svg \{\s*max-width: 100%;/, 'SVG 宽度收敛');
-  assert.match(CSS, /\.md-diagram-fallback/, '回退块样式');
-});
+
+
 
 /* ---------- L6 i18n ---------- */
 
-t('L6-1 新增文案中英齐备：静态词条精确、◇ 动态插值命中并可回译', () => {
-  const I = globalThis.ATBI18N;
-  const { EN, EN_DYNAMIC } = I._dict;
-  assert.equal(EN['正在渲染 Mermaid 图表…'], 'Rendering Mermaid diagram…');
-  assert.equal(EN['⚠ Mermaid 渲染库加载失败（/mermaid.min.js）：已回退为源码展示'], '⚠ Failed to load the Mermaid renderer (/mermaid.min.js): fallen back to source below');
-  assert.match(EN['PlantUML 图表暂不支持本地渲染：为保持「本地优先 · 无外部依赖」未接入在线渲染服务，以下为源码'], /^PlantUML diagrams cannot be rendered locally/);
-  assert.ok('⚠ Mermaid 图表渲染失败（◇）：已回退为源码展示' in EN_DYNAMIC, '渲染失败动态词条');
-  assert.ok('图片 ◇ 无法加载（不存在、越出项目根或超过 8MB 上限）' in EN_DYNAMIC, '改写型图片占位动态词条');
-  assert.ok('图片 ◇ 加载失败（外链不可达、路径不存在或格式不受支持）' in EN_DYNAMIC, '外链图片占位动态词条');
 
-  I.setLang('en');
-  assert.equal(I.t('图片 a.png 无法加载（不存在、越出项目根或超过 8MB 上限）'), 'Image a.png failed to load (missing, outside the project root, or over the 8MB limit)');
-  assert.equal(I.t('⚠ Mermaid 图表渲染失败（Parse boom）：已回退为源码展示'), '⚠ Mermaid diagram rendering failed (Parse boom): fallen back to source below');
-  const en = I.t('图片 https://e/x.png 加载失败（外链不可达、路径不存在或格式不受支持）');
-  I.setLang('zh');
-  assert.equal(I.t(en), '图片 https://e/x.png 加载失败（外链不可达、路径不存在或格式不受支持）', '中英往返不变形');
-});
 
 // 适配 web-actions 聚合契约：runCases 吃异步函数数组，[name, fn] 元组在此解包并保留用例名
 await runCases(cases.map(([name, fn]) => { const wrapped = async () => { await fn(); console.log(`✓ ${name}`); }; Object.defineProperty(wrapped, 'name', { value: name }); return wrapped; }));

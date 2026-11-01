@@ -18,7 +18,7 @@ const sourceExists = (source) => {
   const file = source.split('#')[0];
   return retiredFiles.has(file) ? !fs.existsSync(path.join(testsRoot, file)) : fs.existsSync(path.join(testsRoot, file));
 };
-const destinations = [...new Set(ledger.cases.map((c) => c.destination))].sort();
+const destinations = [...new Set(ledger.cases.filter(c => !c.blackboxReplaced).map((c) => c.destination))].sort();
 const registered = fs.readdirSync(path.join(testsRoot, 'web-actions')).filter((name) => name.endsWith('-migration.mjs')).sort();
 assert.deepEqual(destinations, registered, '每个迁移文件均须登记来源，不能遗漏或留空壳');
 const identities = ledger.cases.map((c) => `${c.destination}#${c.name}`);
@@ -28,12 +28,21 @@ for (const c of ledger.cases) {
   for (const source of c.sources.filter((s) => !s.startsWith('new:'))) {
     assert.ok(sourceExists(source), `${c.name} 来源不在位（未退役应存在、已退役应移除）：${source}`);
   }
+  if (c.blackboxReplaced) {
+    assert.equal(fs.existsSync(path.join(testsRoot, 'web-actions', c.destination)), false, `${c.destination} 已由页面替换，不保留重复集成集`);
+    assert.ok(c.blackboxTargets.length, `${c.name} 必须有明确页面承接`);
+    continue;
+  }
   const code = fs.readFileSync(path.join(testsRoot, 'web-actions', c.destination), 'utf8');
   assert.equal(/viewAndActions|functionSource|extractFn|installViewActions|vm\.runInContext/.test(code), false,
     `${c.destination} 应加载真实 action，不应截取 View 业务源码`);
 }
 for (const c of [...ledger.fullMoves, ...ledger.additionalFullMoves]) {
   assert.equal(c.assertionExpressions.length, c.assertions, `${c.title} 原断言数必须保留`);
+  if (c.blackboxReplaced) {
+    assert.ok(c.blackboxTargets.length, `${c.destination} 后续页面替换必须登记承接`);
+    continue;
+  }
   const code = fs.readFileSync(path.join(testsRoot, 'web-actions', c.destination), 'utf8');
   for (const expression of c.assertionExpressions) {
     assert.ok(code.includes(expression), `${c.title} 遗失或改变了原断言：${expression}`);

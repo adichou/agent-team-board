@@ -102,3 +102,231 @@ test('BB-RENAME-01 黑盒聚合入口布局', () => {
   assert.equal(existsSync(new URL('./subcutaneous/', import.meta.url)), false, '旧目录已退役');
   assert.equal(existsSync(new URL('./subcutaneous.test.mjs', import.meta.url)), false, '旧入口已退役');
 });
+
+/**
+ * 场景：web-actions 迁移后的页面与契约职责明确。
+ * 输入：逐文件迁移台账与当前测试目录。
+ * 预期：保留用例按 contract- 命名，三份页面集成旧文件已退役，遗漏的循环注册用例已登记。
+ * 单号：REQ-20261031-004。
+ */
+test('web-actions 页面迁移分类完整', () => {
+  const ledger = JSON.parse(readFileSync(new URL('./lib/blackbox-migration-ledger.json', import.meta.url), 'utf8'));
+  assert.equal(ledger.files.flatMap(file => file.cases).length, 379, '原 377 项加上漏记的循环注册两项');
+  for (const file of ledger.files.filter(file => !file.removed)) {
+    assert.match(file.retainedFile, /^contract-/, `${file.source} 剩余非页面契约应有文件名标记`);
+  }
+  for (const source of ['build-edit-migration.mjs', 'build-publish-migration.mjs', 'build-workflows-migration.mjs']) {
+    assert.equal(existsSync(new URL(`./web-actions/${source}`, import.meta.url)), false, `${source} 页面集成入口应完成替换`);
+  }
+  const editing = ledger.files.find(file => file.source === 'build-edit-migration.mjs');
+  assert.equal(editing.cases.filter(entry => entry.disposition === 'contract').length, 2, '无法由页面触发的两个 refresh 契约应单列保留');
+});
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { makeScanner, extractFragments } from './lib/js-string-scanner.mjs';
+import '../web/i18n.js';
+
+// diff-view-rules.mjs：保留原静态断言正文，仅调整测试注册与文件上下文。
+{
+const webRoot = fileURLToPath(new URL('../web/', import.meta.url));
+const diffViewSrc = fs.readFileSync(path.join(webRoot, 'diff-view.js'), 'utf8');
+const appJs = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const indexHtml = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
+const styleCss = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
+const serverJs = fs.readFileSync(new URL('../server.mjs', import.meta.url), 'utf8');
+const { EN, EN_DYNAMIC } = globalThis.ATBI18N._dict;
+
+
+test("WA-STATIC diff-view-rules.mjs T8 i18n：新增文案中英文同步、无键值冲突；diff-view.js 中文片段全覆盖；现有键沿用", () => {
+  const need = {
+    统一: 'Unified',
+    并排: 'Side-by-side',
+    '（新文件，未纳入版本控制）': '(new file, not tracked in Git)',
+  };
+  for (const [k, v] of Object.entries(need)) {
+    assert.ok(k in EN, `EN 缺键：${k}`);
+    assert.equal(EN[k], v, `EN 键值应为 ${v}`);
+    assert.ok(!/[\u4e00-\u9fff]/.test(EN[k]), 'EN 值不得含中文');
+  }
+  const dyn = { '⋯ 展开 ◇ 行未变更上下文 ⋯': '⋯ Expand $1 unchanged lines ⋯' };
+  for (const [k, v] of Object.entries(dyn)) {
+    assert.ok(k in EN_DYNAMIC, `EN_DYNAMIC 缺键：${k}`);
+    assert.equal(EN_DYNAMIC[k], v);
+    assert.equal((k.match(/◇/g) || []).length, (v.match(/\$(\d)/g) || []).length, '占位与捕获组一致');
+  }
+  // 现有差异相关键沿用不改
+  for (const k of ['查看差异', '（与 HEAD 一致：无差异——可能已补交入库）', '正在读取差异…']) {
+    assert.ok(k in EN, `现有键沿用：${k}`);
+  }
+  assert.ok('◇（工作区 vs Git 基线）' in EN_DYNAMIC && '差异读取失败：◇（读取失败不冒充无差异）' in EN_DYNAMIC, '现有动态键沿用');
+
+  // diff-view.js 全部中文片段被词典覆盖（与 i18n-coverage 同口径）
+  const { texts, attrs } = extractFragments(makeScanner().run(diffViewSrc));
+  const missing = [...new Set([...texts, ...attrs])].filter((s) => !(s in EN) && !(s in EN_DYNAMIC));
+  assert.deepEqual(missing, [], `diff-view.js 中文片段缺词典：${missing.join('、')}`);
+});
+
+test("WA-STATIC diff-view-rules.mjs T9 接线：index.html 先于 app.js 加载 diff-view.js；app.js 成功路径挂载 ATBDiffView（缺库回退）；服务端无行为变更", () => {
+  const dvIdx = indexHtml.indexOf('<script src="/diff-view.js"></script>');
+  const appIdx = indexHtml.indexOf('<script src="/app.js"></script>');
+  assert.ok(dvIdx > 0, 'index.html 应引入 diff-view.js');
+  assert.ok(appIdx > dvIdx, 'diff-view.js 须在 app.js 之前加载');
+
+  const fn = appJs.match(/async function loadConfirmDiff\([\s\S]*?\n\}/);
+  assert.ok(fn, 'app.js 应保留 loadConfirmDiff');
+  assert.ok(fn[0].includes('ATBDiffView.mount'), '成功路径应挂载语义渲染');
+  assert.ok(fn[0].includes('<pre>'), '渲染层缺失时应回退纯文本 <pre>（优雅降级）');
+  assert.ok(fn[0].includes('正在读取差异…'), '加载中文案保持');
+  assert.ok(fn[0].includes('差异读取失败：') && fn[0].includes('（读取失败不冒充无差异）'), '失败语义文案保持');
+  assert.ok(/confirmDiffRetry[\s\S]{0,200}重试/.test(fn[0]) || fn[0].includes('confirmDiffRetry'), '重试入口保持');
+
+  // 服务端口径不变：仍走 fileDiffText 且错误语义原文保留
+  assert.ok(serverJs.includes('gitFlow.fileDiffText'), '服务端仍走 fileDiffText');
+  assert.ok(serverJs.includes('差异读取失败：无法读取'), '服务端读取失败错误文案保持');
+});
+
+test("WA-STATIC diff-view-rules.mjs T10 深浅色两套 dv-* 配色；长行横向滚动不换行", () => {
+  const light = styleCss.slice(0, styleCss.indexOf('@media (prefers-color-scheme: dark)'));
+  const dark = styleCss.slice(styleCss.indexOf('@media (prefers-color-scheme: dark)'));
+  for (const token of ['--dv-add-bg', '--dv-del-bg', '--dv-add-ch', '--dv-del-ch', '--dv-hunk-bg']) {
+    assert.ok(styleCss.includes(token), `应定义 ${token}`);
+    assert.ok(light.includes(token) && dark.includes(token), `${token} 深浅色均应定义`);
+  }
+  assert.ok(styleCss.includes('white-space: pre'), '长行不换行（white-space: pre）');
+  assert.ok(/dv-body[^}]*overflow[^}]*auto/.test(styleCss) || styleCss.includes('.dv-scroll'), '差异内容区横向滚动');
+});
+}
+
+// md-rich-rules.mjs：保留原静态断言正文，仅调整测试注册与文件上下文。
+{
+const webUrl = new URL('../web/', import.meta.url);
+const BUILD = fs.readFileSync(new URL('build.js', webUrl), 'utf8');
+const APP = fs.readFileSync(new URL('app.js', webUrl), 'utf8');
+const REQDISC = fs.readFileSync(new URL('req-disc.js', webUrl), 'utf8');
+const ONCALL = fs.readFileSync(new URL('oncall.js', webUrl), 'utf8');
+const CSS = fs.readFileSync(new URL('style.css', webUrl), 'utf8');
+const INDEX = fs.readFileSync(new URL('index.html', webUrl), 'utf8');
+const MD_RICH_SRC = fs.readFileSync(new URL('md-rich.js', webUrl), 'utf8');
+const ITEM_DIR = new URL('../../agent-team-board/data/bugs/BUG-20260923-002/', import.meta.url);
+
+
+test("WA-STATIC md-rich-rules.mjs L1-1 mermaid vendor 产物：官方 IIFE 构建（全局暴露 + 版本串），licenses.md 记录 11.17.2 / MIT", () => {
+  const buf = fs.readFileSync(new URL('mermaid.min.js', webUrl));
+  assert.ok(buf.length > 1_000_000, `应为完整 bundle（>1MB），实际 ${buf.length} 字节`);
+  const src = buf.toString('utf8');
+  assert.match(src, /globalThis\["mermaid"\]/, '官方 IIFE 尾部全局暴露标记');
+  assert.match(src, /version:"11\.17\.2"/, '版本串 11.17.2');
+  const licenses = fs.readFileSync(new URL('licenses.md', ITEM_DIR), 'utf8');
+  assert.match(licenses, /\|\s*mermaid\s*\|\s*11\.17\.2\s*\|/, 'licenses.md 含 mermaid 11.17.2 行');
+  assert.match(licenses, /MIT/, 'License 记录为 MIT（白名单）');
+});
+
+test("WA-STATIC md-rich-rules.mjs L1-2 懒加载而非静态引入：index.html 引 /md-rich.js 且不新增 mermaid 静态 script；md-rich 动态注入 /mermaid.min.js", () => {
+  assert.match(INDEX, /<script src="\/md-rich\.js"><\/script>/, 'index.html 引入 md-rich.js（宿主脚本之前）');
+  assert.ok(!/src="\/mermaid\.min\.js"/.test(INDEX), 'mermaid 不得静态引入（懒加载，常规加载零成本）');
+  assert.match(MD_RICH_SRC, /\/mermaid\.min\.js/, 'md-rich 以 /mermaid.min.js 为库地址');
+  assert.match(MD_RICH_SRC, /createElement\(['"]script['"]\)/, '动态注入 script 标签');
+});
+
+test("WA-STATIC md-rich-rules.mjs L4-1 build.js 审查对话框：同步滚动绑定后增强 .bld-review-preview，图片锚点 /api/fs/raw?path=…&project=当前项目", () => {
+  assert.match(BUILD, /bindReviewSyncScroll\(reviewWrap\)/, '绑定调用点保留');
+  assert.match(BUILD, /reviewWrap\.querySelectorAll\('\.bld-review-preview\.md'\)/, '审查预览容器纳入增强');
+  assert.match(BUILD, /window\.ATBMdRich\?\.enhance\(el, \{ imgBase:/, '可选链调用（模块缺失静默跳过）');
+  assert.match(BUILD, /\/api\/fs\/raw\?path=\$\{encodeURIComponent\(raw\)\}&project=\$\{encodeURIComponent\(state\.project\)\}/, '发布文档按被管理项目根解析');
+});
+
+test("WA-STATIC md-rich-rules.mjs L4-2 app.js File Board：md 渲染视图增强，图片按 md 文件所在目录解析（relFrom）", () => {
+  assert.match(APP, /ATBMdRich\?\.enhance\(div, \{ imgBase:/, 'openFile 渲染视图增强（globalThis：vm 测试无 window 亦可静默跳过）');
+  assert.match(APP, /ATBMdRich\.relFrom\(/, '锚点 = md 文件目录拼接');
+  assert.match(APP, /\/api\/fs\/raw\?path=\$\{encodeURIComponent\(/, '走白名单图片端点');
+});
+
+test("WA-STATIC md-rich-rules.mjs L4-3 app.js 条目文档：loadDoc 与页签缓存回填两处增强；attachments 仍走 items action linkupDocImages（灯箱保留）", () => {
+  assert.ok((APP.match(/ATBMdRich\?\.enhance\(view\)/g) || []).length >= 2, 'loadDoc + 缓存回填两处');
+  assert.match(APP, /linkupDocImages\(\{ state \}, view, state\.drawer\.id\)/, 'attachments 接管保留（经桥委托 items action）');
+});
+
+test("WA-STATIC md-rich-rules.mjs L4-4 req-disc.js / oncall.js：渲染后增强（图表 + 失败占位，无图片锚点改写）", () => {
+  assert.ok((REQDISC.match(/ATBMdRich\?\.enhance\(/g) || []).length >= 2, '阅读器富文本块 + 纪要两处');
+  assert.match(ONCALL, /linkupDiscImages\(wrap, d\.id\);[\s\S]{0,300}ATBMdRich\?\.enhance\(wrap\)/, '讨论详情渲染后增强');
+});
+
+test("WA-STATIC md-rich-rules.mjs L4-5 renderMd 零改动：四处逐字同口径（消毒 / 回退契约不变）", () => {
+  const total = [BUILD, APP, REQDISC, ONCALL]
+    .map((s) => (s.match(/function renderMd\(md\) \{/g) || []).length)
+    .reduce((a, b) => a + b, 0);
+  assert.equal(total, 4, '四处 renderMd(md) 签名保持');
+  for (const [name, s] of [['build.js', BUILD], ['app.js', APP], ['req-disc.js', REQDISC], ['oncall.js', ONCALL]]) {
+    assert.match(s, /return sanitizeHtml\(window\.marked\.parse\(md \|\| ''\)\);/, `${name} 渲染实现不变`);
+    assert.match(s, /\.replace\(\/<script\[\\s\\S\]\*\?<\\\/script>\/gi, ''\)/, `${name} 消毒口径不变`);
+  }
+});
+
+test("WA-STATIC md-rich-rules.mjs L5-1 图片宽度约束：.md / .rd-rich / .bld-review-preview 的 img max-width:100%", () => {
+  assert.match(CSS, /\.md img, \.rd-rich img, \.bld-review-preview img \{\s*max-width: 100%;/, '宽度约束（.file-md img 先例口径）');
+});
+
+test("WA-STATIC md-rich-rules.mjs L5-2 图表容器样式：.md-mermaid（SVG 收敛 / 横向滚动）与回退块样式存在", () => {
+  assert.match(CSS, /\.md-mermaid \{/, '图表容器');
+  assert.match(CSS, /\.md-mermaid svg \{\s*max-width: 100%;/, 'SVG 宽度收敛');
+  assert.match(CSS, /\.md-diagram-fallback/, '回退块样式');
+});
+
+test("WA-STATIC md-rich-rules.mjs L6-1 新增文案中英齐备：静态词条精确、◇ 动态插值命中并可回译", () => {
+  const I = globalThis.ATBI18N;
+  const { EN, EN_DYNAMIC } = I._dict;
+  assert.equal(EN['正在渲染 Mermaid 图表…'], 'Rendering Mermaid diagram…');
+  assert.equal(EN['⚠ Mermaid 渲染库加载失败（/mermaid.min.js）：已回退为源码展示'], '⚠ Failed to load the Mermaid renderer (/mermaid.min.js): fallen back to source below');
+  assert.match(EN['PlantUML 图表暂不支持本地渲染：为保持「本地优先 · 无外部依赖」未接入在线渲染服务，以下为源码'], /^PlantUML diagrams cannot be rendered locally/);
+  assert.ok('⚠ Mermaid 图表渲染失败（◇）：已回退为源码展示' in EN_DYNAMIC, '渲染失败动态词条');
+  assert.ok('图片 ◇ 无法加载（不存在、越出项目根或超过 8MB 上限）' in EN_DYNAMIC, '改写型图片占位动态词条');
+  assert.ok('图片 ◇ 加载失败（外链不可达、路径不存在或格式不受支持）' in EN_DYNAMIC, '外链图片占位动态词条');
+
+  I.setLang('en');
+  assert.equal(I.t('图片 a.png 无法加载（不存在、越出项目根或超过 8MB 上限）'), 'Image a.png failed to load (missing, outside the project root, or over the 8MB limit)');
+  assert.equal(I.t('⚠ Mermaid 图表渲染失败（Parse boom）：已回退为源码展示'), '⚠ Mermaid diagram rendering failed (Parse boom): fallen back to source below');
+  const en = I.t('图片 https://e/x.png 加载失败（外链不可达、路径不存在或格式不受支持）');
+  I.setLang('zh');
+  assert.equal(I.t(en), '图片 https://e/x.png 加载失败（外链不可达、路径不存在或格式不受支持）', '中英往返不变形');
+});
+}
+
+// splitter-rules.mjs：保留原静态断言正文，仅调整测试注册与文件上下文。
+{
+const webRoot = fileURLToPath(new URL('../web/', import.meta.url));
+const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
+const html = fs.readFileSync(path.join(webRoot, 'index.html'), 'utf8');
+const js = fs.readFileSync(path.join(webRoot, 'app.js'), 'utf8');
+const flat = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
+function escapeRe(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+function rule(sel) {
+  const m = flat.match(new RegExp(`(?:^|[{}])\\s*${escapeRe(sel)}\\s*\\{([^}]*)\\}`));
+  assert.ok(m, `缺少规则 ${sel}`);
+  return m[1];
+}
+
+test("WA-STATIC splitter-rules.mjs S5 退役守卫（REQ-20260906-007）：index.html 不再含树/分隔条结构，不再加载 splitter.js", () => {
+  assert.doesNotMatch(html, /id="fileTree"/, '旧文件树容器应已移除');
+  assert.doesNotMatch(html, /id="fileSplitter"/, '分隔条应已移除');
+  assert.doesNotMatch(html, /\/splitter\.js/, '页面不应再加载 splitter.js（模块文件保留待人工清理）');
+});
+
+test("WA-STATIC splitter-rules.mjs S6 退役守卫（REQ-20260906-007）：style.css 不再保留树/分隔条两栏样式", () => {
+  const flatRetired = flat;
+  assert.doesNotMatch(flatRetired, /\.file-tree\s*\{/, '.file-tree 样式应已移除');
+  assert.doesNotMatch(flatRetired, /\.file-splitter\s*\{/, '.file-splitter 样式应已移除');
+  assert.doesNotMatch(flatRetired, /body\.splitting\s*\{/, '拖拽期间的全局 body 样式应已移除');
+  assert.match(rule('.file-view'), /flex-direction:\s*column/, '文件视图应为横幅纵向布局（REQ-20260906-007）');
+});
+
+test("WA-STATIC splitter-rules.mjs S7 退役守卫（REQ-20260906-007）：app.js 不再接线分隔条与树宽记忆", () => {
+  assert.doesNotMatch(js, /initFileSplitter/, '不应再初始化分隔条');
+  assert.doesNotMatch(js, /ATBSplitter/, '不应再引用 ATBSplitter');
+  assert.doesNotMatch(js, /atb\.fileTreeWidth/, '不应再读写树宽记忆键');
+  assert.doesNotMatch(js, /reclampTreeWidth/, '不应再有树宽重夹取');
+});
+}

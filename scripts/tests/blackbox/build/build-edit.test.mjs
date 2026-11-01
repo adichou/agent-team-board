@@ -126,3 +126,58 @@ test('SC-BUILD-EDIT-06 合并中版本禁止编辑', async t => {
   await expect(f.page.locator('#bldPlanNameInput')).toHaveCount(0);
   assert.equal(f.requests('POST', '/api/build/version/save').length, 0, '锁定版本不发送保存');
 });
+
+/**
+ * 场景：版本名称与描述的合法长度上限可由页面保存。
+ * 输入：【文件】草稿版本 v1.0。【界面】输入 80 字名称和 4000 字描述后点击保存。
+ * 预期：边界值不被误拒绝，真实请求与版本文件保留完整内容，保存恰一次。
+ * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#editorOpeningAndValidation）。
+ */
+test('SC-BUILD-EDIT-07 合法长度上限完整保存', async t => {
+  const f = await openBuild(t);
+  await selectVersion(f);
+  await f.page.locator('#bldEditInfo').click();
+  const name = '名'.repeat(80), description = '述'.repeat(4000);
+  await f.page.locator('#bldPlanNameInput').fill(name);
+  await f.page.locator('#bldPlanDescInput').fill(description);
+  await f.page.locator('#bldPlanSave').click();
+  await expect(f.page.locator('#bldPlanNameInput')).toHaveCount(0);
+  const saves = f.requests('POST', '/api/build/version/save');
+  assert.equal(saves.length, 1, '合法边界应恰好保存一次');
+  assert.deepEqual(JSON.parse(saves[0].body), { id: VERSION.id, name, description }, '请求应包含完整边界值');
+  const saved = JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id)));
+  assert.equal(saved.name, name, '名称不得截断');
+  assert.equal(saved.description, description, '描述不得截断');
+});
+
+/**
+ * 场景：版本保存等待响应时，输入和取消受保护，重复鼠标点击不再次保存。
+ * 输入：【文件】草稿版本 v1.0；保存响应闸门挂起。【界面】编辑两字段、保存后再次点击保存按钮。
+ * 预期：在途按钮与输入禁用，页面保留提交内容；释放闸门后退出编辑，真实落盘且全程一次请求。
+ * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#editorInFlightBlocksSecondSave）。
+ */
+test('SC-BUILD-EDIT-08 保存等待响应期间防重复', async t => {
+  const f = await openBuild(t);
+  await selectVersion(f);
+  await f.page.locator('#bldEditInfo').click();
+  await f.page.locator('#bldPlanNameInput').fill('在途名称');
+  await f.page.locator('#bldPlanDescInput').fill('在途描述');
+  const gate = Promise.withResolvers();
+  const remove = f.environment.http.injectFault({ method: 'POST', path: '/api/build/version/save', phase: 'response', wait: gate.promise, once: true });
+  try {
+    await f.page.locator('#bldPlanSave').click();
+    await expect.poll(() => f.requests('POST', '/api/build/version/save').length).toBe(1);
+    await expect(f.page.locator('#bldPlanSave')).toBeDisabled();
+    await expect(f.page.locator('#bldPlanCancel')).toBeDisabled();
+    await expect(f.page.locator('#bldPlanNameInput')).toBeDisabled();
+    await expect(f.page.locator('#bldPlanDescInput')).toBeDisabled();
+    const box = await f.page.locator('#bldPlanSave').boundingBox();
+    assert.ok(box, '保存中的按钮应仍可见');
+    await f.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    assert.equal(f.requests('POST', '/api/build/version/save').length, 1, '禁用按钮的真实点击不得重复提交');
+    await expect(f.page.locator('#bldPlanNameInput')).toHaveValue('在途名称');
+  } finally { gate.resolve(); remove(); }
+  await expect(f.page.locator('#bldPlanNameInput')).toHaveCount(0);
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id))).description, '在途描述', '释放后应保存原提交内容');
+  assert.equal(f.requests('POST', '/api/build/version/save').length, 1, '完成后仍应只有一次保存');
+});

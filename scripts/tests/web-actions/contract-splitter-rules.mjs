@@ -136,26 +136,11 @@ t('S4 拖拽交互：down 记起点，move 实时夹取，up 提交恰一次；�
   assert.equal(resets, 1, '双击触发重置');
 });
 
-t('S5 退役守卫（REQ-20260906-007）：index.html 不再含树/分隔条结构，不再加载 splitter.js', () => {
-  assert.doesNotMatch(html, /id="fileTree"/, '旧文件树容器应已移除');
-  assert.doesNotMatch(html, /id="fileSplitter"/, '分隔条应已移除');
-  assert.doesNotMatch(html, /\/splitter\.js/, '页面不应再加载 splitter.js（模块文件保留待人工清理）');
-});
 
-t('S6 退役守卫（REQ-20260906-007）：style.css 不再保留树/分隔条两栏样式', () => {
-  const flatRetired = flat;
-  assert.doesNotMatch(flatRetired, /\.file-tree\s*\{/, '.file-tree 样式应已移除');
-  assert.doesNotMatch(flatRetired, /\.file-splitter\s*\{/, '.file-splitter 样式应已移除');
-  assert.doesNotMatch(flatRetired, /body\.splitting\s*\{/, '拖拽期间的全局 body 样式应已移除');
-  assert.match(rule('.file-view'), /flex-direction:\s*column/, '文件视图应为横幅纵向布局（REQ-20260906-007）');
-});
 
-t('S7 退役守卫（REQ-20260906-007）：app.js 不再接线分隔条与树宽记忆', () => {
-  assert.doesNotMatch(js, /initFileSplitter/, '不应再初始化分隔条');
-  assert.doesNotMatch(js, /ATBSplitter/, '不应再引用 ATBSplitter');
-  assert.doesNotMatch(js, /atb\.fileTreeWidth/, '不应再读写树宽记忆键');
-  assert.doesNotMatch(js, /reclampTreeWidth/, '不应再有树宽重夹取');
-});
+
+
+
 
 // 适配 web-actions 聚合契约：runCases 吃异步函数数组，[name, fn] 元组在此解包并保留用例名
 await runCases(cases.map(([name, fn]) => { const wrapped = async () => { await fn(); console.log(`✓ ${name}`); }; Object.defineProperty(wrapped, 'name', { value: name }); return wrapped; }));

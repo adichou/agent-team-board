@@ -31,6 +31,8 @@ const migrationLedger = JSON.parse(readFileSync(new URL('./lib/action-migration-
 // vm 子用例整类间歇 SIGSEGV（实测每轮随机 1-3 个文件崩，exit 139，无用例汇总）。临时整体跳过
 // vm 子用例并响亮计数；根治（litenvi-node 稳定 / Node 24 / 按 REQ-20261024-001 模式迁 process
 // 后端）后移除本段恢复执行。
+// 当前夹具已走 lite；本轮只分类保留历史非页面契约，不解除原整体跳过。
+// 独立复核仍有失败与超时，不能把保留文件计作持续执行通过。
 const skipUnstableVm = true;
 const caseFiles = skipUnstableVm ? [] : dirs.flatMap((dir) => {
   const dirUrl = new URL(`./${dir}/`, import.meta.url);

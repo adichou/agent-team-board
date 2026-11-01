@@ -3,70 +3,70 @@
   "scope": "前端业务断言迁入 action；DOM、布局、焦点、i18n、服务端与 CLI 原层覆盖保留。",
   "cases": [
     {
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "name": "req-20260922-003 L4-4",
       "sources": [
         "req-20260922-003.test.mjs#L4-4"
       ]
     },
     {
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "name": "bug-20260922-002 L4-1",
       "sources": [
         "bug-20260922-002.test.mjs#L4-1"
       ]
     },
     {
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "name": "req-20260924-004 L4-1",
       "sources": [
         "req-20260924-004.test.mjs#L4-1"
       ]
     },
     {
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "name": "req-20260924-004 L4-2",
       "sources": [
         "req-20260924-004.test.mjs#L4-2"
       ]
     },
     {
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "name": "req-20260924-006 L4-1",
       "sources": [
         "req-20260924-006.test.mjs#L4-1"
       ]
     },
     {
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "name": "req-20260924-006 L4-2",
       "sources": [
         "req-20260924-006.test.mjs#L4-2"
       ]
     },
     {
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "name": "req-20260924-006 L4-3",
       "sources": [
         "req-20260924-006.test.mjs#L4-3"
       ]
     },
     {
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "name": "req-20260924-006 L4-4",
       "sources": [
         "req-20260924-006.test.mjs#L4-4"
       ]
     },
     {
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "name": "bug-20260925-002 L4-1",
       "sources": [
         "bug-20260925-002.test.mjs#L4-1"
       ]
     },
     {
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "name": "bug-20260925-002 L4-2",
       "sources": [
         "bug-20260925-002.test.mjs#L4-2"
@@ -78,6 +78,19 @@
       "sources": [
         "build-plan-edit-req-20260921-014.test.mjs#E1",
         "build-plan-edit-req-20260921-014.test.mjs#E9"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-01",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-02",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-03",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-04",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-05",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-06",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-01",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-04",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-03",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-02"
       ]
     },
     {
@@ -85,6 +98,19 @@
       "name": "invalidEditorInputDoesNotSave",
       "sources": [
         "build-plan-edit-req-20260921-014.test.mjs#E2"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-01",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-02",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-03",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-04",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-05",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-06",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-01",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-04",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-03",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-02"
       ]
     },
     {
@@ -92,6 +118,19 @@
       "name": "editorSavesBothFieldsAndRefreshes",
       "sources": [
         "build-plan-edit-req-20260921-014.test.mjs#E3"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-01",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-02",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-03",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-04",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-05",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-06",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-01",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-04",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-03",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-02"
       ]
     },
     {
@@ -99,6 +138,19 @@
       "name": "editorConflictPreservesDraftAndRetry",
       "sources": [
         "build-plan-edit-req-20260921-014.test.mjs#E4"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-01",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-02",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-03",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-04",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-05",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-06",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-01",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-04",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-03",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-02"
       ]
     },
     {
@@ -106,6 +158,19 @@
       "name": "editorInFlightBlocksSecondSave",
       "sources": [
         "build-plan-edit-req-20260921-014.test.mjs#E5"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-01",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-02",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-03",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-04",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-05",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-06",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-01",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-04",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-03",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-02"
       ]
     },
     {
@@ -113,6 +178,19 @@
       "name": "cancelAndSelectionDiscardEditorWithoutSave",
       "sources": [
         "build-plan-edit-req-20260921-014.test.mjs#E6"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-01",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-02",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-03",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-04",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-05",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-06",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-01",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-04",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-03",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-02"
       ]
     },
     {
@@ -120,10 +198,23 @@
       "name": "mergingVersionCannotOpenEditor",
       "sources": [
         "build-plan-edit-req-20260921-014.test.mjs#E7"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-01",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-02",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-03",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-04",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-05",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-06",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-01",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-04",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-03",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-02"
       ]
     },
     {
-      "destination": "build-edit-migration.mjs",
+      "destination": "contract-build-edit-migration.mjs",
       "name": "backgroundRefreshKeepsUnsavedEditor",
       "sources": [
         "build-plan-edit-req-20260921-014.test.mjs#E8"
@@ -135,6 +226,19 @@
       "sources": [
         "build-answer-edit-20260913-006.test.mjs#E1",
         "build-ui.test.mjs#N7c"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-01",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-02",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-03",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-04",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-05",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-06",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-01",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-04",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-03",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-02"
       ]
     },
     {
@@ -142,6 +246,19 @@
       "name": "answerAppliesEditedAndUneditedValues",
       "sources": [
         "build-answer-edit-20260913-006.test.mjs#E2"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-01",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-02",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-03",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-04",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-05",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-06",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-01",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-04",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-03",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-02"
       ]
     },
     {
@@ -149,6 +266,19 @@
       "name": "emptyAnswerNameDoesNotSave",
       "sources": [
         "build-answer-edit-20260913-006.test.mjs#E3"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-01",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-02",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-03",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-04",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-05",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-06",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-01",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-04",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-03",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-02"
       ]
     },
     {
@@ -156,6 +286,19 @@
       "name": "reparseOverwritesDraftAndFailurePreservesRawAnswer",
       "sources": [
         "build-answer-edit-20260913-006.test.mjs#E4"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-01",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-02",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-03",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-04",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-05",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-06",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-01",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-04",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-03",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-02"
       ]
     },
     {
@@ -163,6 +306,19 @@
       "name": "answerFailurePreservesEditsAndRetries",
       "sources": [
         "build-answer-edit-20260913-006.test.mjs#E5"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-01",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-02",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-03",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-04",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-05",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-06",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-01",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-04",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-03",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-02"
       ]
     },
     {
@@ -170,10 +326,23 @@
       "name": "answerApplyAndParseAreSingleFlight",
       "sources": [
         "build-answer-edit-20260913-006.test.mjs#E6"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-01",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-02",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-03",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-04",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-05",
+        "build/build-edit.test.mjs#SC-BUILD-EDIT-06",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-01",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-04",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-03",
+        "build/build-answer.test.mjs#SC-BUILD-ANSWER-02"
       ]
     },
     {
-      "destination": "build-edit-migration.mjs",
+      "destination": "contract-build-edit-migration.mjs",
       "name": "refreshDoesNotLoseEditedAnswer",
       "sources": [
         "build-answer-edit-20260913-006.test.mjs#E7"
@@ -184,6 +353,13 @@
       "name": "mergedVersionChecksThenWaitsForExplicitConfirmation",
       "sources": [
         "build-publish-20260929-002.test.mjs#E10b"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-01",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-02",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-03"
       ]
     },
     {
@@ -191,6 +367,13 @@
       "name": "checkFailureNeverReadsPlanOrStartsAndRetryChecksAgain",
       "sources": [
         "build-publish-20260929-002.test.mjs#E10b"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-01",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-02",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-03"
       ]
     },
     {
@@ -198,6 +381,13 @@
       "name": "unmergedAndPublishedVersionsNeverCreatePublishRun",
       "sources": [
         "product-release-ui.test.mjs#H1"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-01",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-02",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-03"
       ]
     },
     {
@@ -205,6 +395,13 @@
       "name": "busyCheckCannotCloseOrCreateDuplicateFlow",
       "sources": [
         "bug-20260928-012.test.mjs"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-01",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-02",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-03"
       ]
     },
     {
@@ -214,6 +411,22 @@
         "build-ui.test.mjs#N7b",
         "bug-build-candidate-occupied-20260914-004.test.mjs#F1",
         "bug-build-candidates-done-only-20260913-001.test.mjs#F1"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-01",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-08",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-07",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-02",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-04",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-05",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-10",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "build/build-log.test.mjs#SC-BUILD-LOG-01",
+        "build/build-log.test.mjs#SC-BUILD-LOG-02",
+        "build/build-log.test.mjs#SC-BUILD-LOG-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-09"
       ]
     },
     {
@@ -221,6 +434,22 @@
       "name": "addCandidatesExcludeEveryVersionOccupancy",
       "sources": [
         "bug-build-candidate-occupied-20260914-004.test.mjs#F2"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-01",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-08",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-07",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-02",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-04",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-05",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-10",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "build/build-log.test.mjs#SC-BUILD-LOG-01",
+        "build/build-log.test.mjs#SC-BUILD-LOG-02",
+        "build/build-log.test.mjs#SC-BUILD-LOG-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-09"
       ]
     },
     {
@@ -229,6 +458,22 @@
       "sources": [
         "req-20260927-002.test.mjs#F1",
         "build-ui.test.mjs#N7b"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-01",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-08",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-07",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-02",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-04",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-05",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-10",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "build/build-log.test.mjs#SC-BUILD-LOG-01",
+        "build/build-log.test.mjs#SC-BUILD-LOG-02",
+        "build/build-log.test.mjs#SC-BUILD-LOG-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-09"
       ]
     },
     {
@@ -236,6 +481,22 @@
       "name": "emptySelectionDoesNotCreate",
       "sources": [
         "build-ui.test.mjs#N7b"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-01",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-08",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-07",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-02",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-04",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-05",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-10",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "build/build-log.test.mjs#SC-BUILD-LOG-01",
+        "build/build-log.test.mjs#SC-BUILD-LOG-02",
+        "build/build-log.test.mjs#SC-BUILD-LOG-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-09"
       ]
     },
     {
@@ -243,6 +504,22 @@
       "name": "deleteVersionRefreshesSelectionAndEmptyState",
       "sources": [
         "build-ui.test.mjs#N9c"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-01",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-08",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-07",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-02",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-04",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-05",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-10",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "build/build-log.test.mjs#SC-BUILD-LOG-01",
+        "build/build-log.test.mjs#SC-BUILD-LOG-02",
+        "build/build-log.test.mjs#SC-BUILD-LOG-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-09"
       ]
     },
     {
@@ -250,6 +527,22 @@
       "name": "failedDeletionKeepsVersionAndAllowsRetry",
       "sources": [
         "build-ui.test.mjs#N9c"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-01",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-08",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-07",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-02",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-04",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-05",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-10",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "build/build-log.test.mjs#SC-BUILD-LOG-01",
+        "build/build-log.test.mjs#SC-BUILD-LOG-02",
+        "build/build-log.test.mjs#SC-BUILD-LOG-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-09"
       ]
     },
     {
@@ -257,6 +550,22 @@
       "name": "mergeFeedbackAndDuplicateGuard",
       "sources": [
         "bug-build-merge-click-feedback-20260920-006.test.mjs#M5"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-01",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-08",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-07",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-02",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-04",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-05",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-10",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "build/build-log.test.mjs#SC-BUILD-LOG-01",
+        "build/build-log.test.mjs#SC-BUILD-LOG-02",
+        "build/build-log.test.mjs#SC-BUILD-LOG-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-09"
       ]
     },
     {
@@ -264,6 +573,22 @@
       "name": "publishedVersionRejectsWrites",
       "sources": [
         "bug-20260929-001.test.mjs"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-01",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-08",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-07",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-02",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-04",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-05",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-10",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "build/build-log.test.mjs#SC-BUILD-LOG-01",
+        "build/build-log.test.mjs#SC-BUILD-LOG-02",
+        "build/build-log.test.mjs#SC-BUILD-LOG-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-09"
       ]
     },
     {
@@ -271,6 +596,22 @@
       "name": "logPagingFailureKeepsLoadedDataAndRetriesTarget",
       "sources": [
         "build-ui.test.mjs#N7e"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-01",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-08",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-07",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-02",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-04",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-05",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-10",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "build/build-log.test.mjs#SC-BUILD-LOG-01",
+        "build/build-log.test.mjs#SC-BUILD-LOG-02",
+        "build/build-log.test.mjs#SC-BUILD-LOG-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-09"
       ]
     },
     {
@@ -278,6 +619,22 @@
       "name": "searchModesPreserveQueryAndPagination",
       "sources": [
         "build-ui.test.mjs#N7g"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-01",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-08",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-07",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-02",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-04",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-05",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-10",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "build/build-log.test.mjs#SC-BUILD-LOG-01",
+        "build/build-log.test.mjs#SC-BUILD-LOG-02",
+        "build/build-log.test.mjs#SC-BUILD-LOG-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-09"
       ]
     },
     {
@@ -286,6 +643,22 @@
       "sources": [
         "build-ui.test.mjs#N7e",
         "build-ui.test.mjs#N7g"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-01",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-08",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-07",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-02",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-04",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-05",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-10",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "build/build-log.test.mjs#SC-BUILD-LOG-01",
+        "build/build-log.test.mjs#SC-BUILD-LOG-02",
+        "build/build-log.test.mjs#SC-BUILD-LOG-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-09"
       ]
     },
     {
@@ -293,10 +666,26 @@
       "name": "creationIsSingleFlight",
       "sources": [
         "new:build-create-single-flight"
+      ],
+      "blackboxReplaced": true,
+      "blackboxTargets": [
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-01",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-08",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-07",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-02",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-04",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-05",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-10",
+        "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "build/build-log.test.mjs#SC-BUILD-LOG-01",
+        "build/build-log.test.mjs#SC-BUILD-LOG-02",
+        "build/build-log.test.mjs#SC-BUILD-LOG-03",
+        "build/build-workflows.test.mjs#SC-BUILD-FLOW-09"
       ]
     },
     {
-      "destination": "commands-migration.mjs",
+      "destination": "contract-commands-migration.mjs",
       "name": "reloadRestoresRecentAndItsArguments",
       "sources": [
         "bug-20260921-010.test.mjs#T1",
@@ -304,168 +693,168 @@
       ]
     },
     {
-      "destination": "commands-migration.mjs",
+      "destination": "contract-commands-migration.mjs",
       "name": "recentStorageIsProjectScoped",
       "sources": [
         "bug-20260921-010.test.mjs#T3"
       ]
     },
     {
-      "destination": "commands-migration.mjs",
+      "destination": "contract-commands-migration.mjs",
       "name": "unavailableStorageKeepsSessionButNotReload",
       "sources": [
         "bug-20260921-010.test.mjs#T4"
       ]
     },
     {
-      "destination": "commands-migration.mjs",
+      "destination": "contract-commands-migration.mjs",
       "name": "corruptStorageIsIgnored",
       "sources": [
         "bug-20260921-010.test.mjs#T5"
       ]
     },
     {
-      "destination": "commands-migration.mjs",
+      "destination": "contract-commands-migration.mjs",
       "name": "sameCommandDeduplicatesAndFailuresDoNotEnterRecent",
       "sources": [
         "bug-20260921-010.test.mjs#T6"
       ]
     },
     {
-      "destination": "commands-migration.mjs",
+      "destination": "contract-commands-migration.mjs",
       "name": "requiredArgumentsDoNotRunAndPreviewMatchesPayload",
       "sources": [
         "req-20260920-004.test.mjs#C3c"
       ]
     },
     {
-      "destination": "commands-migration.mjs",
+      "destination": "contract-commands-migration.mjs",
       "name": "dangerousCommandRequiresExplicitConfirmation",
       "sources": [
         "req-20260920-004.test.mjs#C3c"
       ]
     },
     {
-      "destination": "commands-migration.mjs",
+      "destination": "contract-commands-migration.mjs",
       "name": "lostExecutionRecordIsUnknownRatherThanSuccess",
       "sources": [
         "req-20260920-004.test.mjs#C3c"
       ]
     },
     {
-      "destination": "confirm-lifecycle-migration.mjs",
+      "destination": "contract-confirm-lifecycle-migration.mjs",
       "name": "stopPredicateEndsObservationAfterExactlyOneRead",
       "sources": [
         "bug-confirm-panel-close-20260923-001.test.mjs#W1"
       ]
     },
     {
-      "destination": "confirm-lifecycle-migration.mjs",
+      "destination": "contract-confirm-lifecycle-migration.mjs",
       "name": "defaultObserverReturnsTerminalTask",
       "sources": [
         "bug-confirm-panel-close-20260923-001.test.mjs#W2"
       ]
     },
     {
-      "destination": "confirm-lifecycle-migration.mjs",
+      "destination": "contract-confirm-lifecycle-migration.mjs",
       "name": "closingDuringRealTaskReadDoesNotPublishLateSuccess",
       "sources": [
         "bug-confirm-panel-close-20260923-001.test.mjs#B1"
       ]
     },
     {
-      "destination": "confirm-lifecycle-migration.mjs",
+      "destination": "contract-confirm-lifecycle-migration.mjs",
       "name": "actualSixtySecondTimeoutReleasesBusyAndMakesRetryPossible",
       "sources": [
         "bug-confirm-panel-close-20260923-001.test.mjs#B2"
       ]
     },
     {
-      "destination": "confirm-lifecycle-migration.mjs",
+      "destination": "contract-confirm-lifecycle-migration.mjs",
       "name": "oldDraftCompletionDoesNotReleaseNewPanelBusy",
       "sources": [
         "bug-confirm-panel-close-20260923-001.test.mjs#B3"
       ]
     },
     {
-      "destination": "confirm-lifecycle-migration.mjs",
+      "destination": "contract-confirm-lifecycle-migration.mjs",
       "name": "fileAttributionRequiresEveryUndeterminedPathAndSendsOnlyIncludedOnes",
       "sources": [
         "new:confirm-explicit-file-attribution"
       ]
     },
     {
-      "destination": "confirm-lifecycle-migration.mjs",
+      "destination": "contract-confirm-lifecycle-migration.mjs",
       "name": "analysisSavesAnswersThenConfirmsAndCopiesResumeOnce",
       "sources": [
         "bug-20260920-003.test.mjs"
       ]
     },
     {
-      "destination": "discussion-workflows-migration.mjs",
+      "destination": "contract-discussion-workflows-migration.mjs",
       "name": "draftOverridesPreserveFieldsAndSkipUnselectedOrInvalid",
       "sources": [
         "discussion-ui.test.mjs#U5"
       ]
     },
     {
-      "destination": "discussion-workflows-migration.mjs",
+      "destination": "contract-discussion-workflows-migration.mjs",
       "name": "emptySelectionAndInvalidDraftNeverWrite",
       "sources": [
         "discussion-ui.test.mjs#U5"
       ]
     },
     {
-      "destination": "discussion-workflows-migration.mjs",
+      "destination": "contract-discussion-workflows-migration.mjs",
       "name": "partialCreateRetriesOnlyFailedDraftAndSingleFlight",
       "sources": [
         "discussion-ui.test.mjs#U5"
       ]
     },
     {
-      "destination": "discussion-workflows-migration.mjs",
+      "destination": "contract-discussion-workflows-migration.mjs",
       "name": "organizeOnlyOpensPromptAndDoesNotTerminateDiscussion",
       "sources": [
         "discussion-tabs-20260909-012.test.mjs#T7"
       ]
     },
     {
-      "destination": "discussion-workflows-migration.mjs",
+      "destination": "contract-discussion-workflows-migration.mjs",
       "name": "archiveResumeFollowsFilterAndKeepsPublishedOutcomes",
       "sources": [
         "discussion-ui.test.mjs#U3"
       ]
     },
     {
-      "destination": "discussion-workflows-migration.mjs",
+      "destination": "contract-discussion-workflows-migration.mjs",
       "name": "rereadRefreshesDetailAndRequestFailureIsRetryable",
       "sources": [
         "discussion-ui.test.mjs#U4"
       ]
     },
     {
-      "destination": "discussion-workflows-migration.mjs",
+      "destination": "contract-discussion-workflows-migration.mjs",
       "name": "editingRefreshesOnlyListAndDefersDetail",
       "sources": [
         "oncall-view-lean.test.mjs"
       ]
     },
     {
-      "destination": "discussion-workflows-migration.mjs",
+      "destination": "contract-discussion-workflows-migration.mjs",
       "name": "lateDetailCannotReplaceAnotherSelection",
       "sources": [
         "new:discussion-stale-detail"
       ]
     },
     {
-      "destination": "discussion-workflows-migration.mjs",
+      "destination": "contract-discussion-workflows-migration.mjs",
       "name": "searchReportsTotalAndCurrentFilterWithoutNetwork",
       "sources": [
         "search-module-20260910-009.test.mjs"
       ]
     },
     {
-      "destination": "form-search-migration.mjs",
+      "destination": "contract-form-search-migration.mjs",
       "name": "targetAndTitleRejectBeforeWrite",
       "sources": [
         "req-20260930-006.test.mjs#N7",
@@ -473,7 +862,7 @@
       ]
     },
     {
-      "destination": "form-search-migration.mjs",
+      "destination": "contract-form-search-migration.mjs",
       "name": "newItemPayloadAndAcceptedMarker",
       "sources": [
         "item-shot-ui.test.mjs#U3",
@@ -481,7 +870,7 @@
       ]
     },
     {
-      "destination": "form-search-migration.mjs",
+      "destination": "contract-form-search-migration.mjs",
       "name": "discussionCreationUsesBackgroundAndRevealsPrompt",
       "sources": [
         "discussion-shot-20260910-028.test.mjs#U2",
@@ -489,21 +878,21 @@
       ]
     },
     {
-      "destination": "form-search-migration.mjs",
+      "destination": "contract-form-search-migration.mjs",
       "name": "outdatedAttachmentRouteRejectsreq",
       "sources": [
         "item-shot-ui.test.mjs#U8"
       ]
     },
     {
-      "destination": "form-search-migration.mjs",
+      "destination": "contract-form-search-migration.mjs",
       "name": "outdatedAttachmentRouteRejectsask",
       "sources": [
         "discussion-shot-20260910-028.test.mjs#U3"
       ]
     },
     {
-      "destination": "form-search-migration.mjs",
+      "destination": "contract-form-search-migration.mjs",
       "name": "attachmentProbeNetworkFailureDoesNotDiscardInput",
       "sources": [
         "item-shot-ui.test.mjs#U8",
@@ -511,7 +900,7 @@
       ]
     },
     {
-      "destination": "form-search-migration.mjs",
+      "destination": "contract-form-search-migration.mjs",
       "name": "newFormIsSingleFlightAndProjectBound",
       "sources": [
         "create-accept-ui-20260910-015.test.mjs#U3",
@@ -519,7 +908,7 @@
       ]
     },
     {
-      "destination": "form-search-migration.mjs",
+      "destination": "contract-form-search-migration.mjs",
       "name": "creationFailureKeepsFormAndCanRetry",
       "sources": [
         "item-shot-ui.test.mjs#U3",
@@ -527,168 +916,168 @@
       ]
     },
     {
-      "destination": "form-search-migration.mjs",
+      "destination": "contract-form-search-migration.mjs",
       "name": "searchLoadingErrorsAndRetryPreserveOldResults",
       "sources": [
         "search-module-20260910-009.test.mjs#S6"
       ]
     },
     {
-      "destination": "form-search-migration.mjs",
+      "destination": "contract-form-search-migration.mjs",
       "name": "newerSearchWinsAgainstLateResponse",
       "sources": [
         "search-module-20260910-009.test.mjs#S8"
       ]
     },
     {
-      "destination": "form-search-migration.mjs",
+      "destination": "contract-form-search-migration.mjs",
       "name": "clearSearchInvalidatesPendingResult",
       "sources": [
         "search-module-20260910-009.test.mjs#S8"
       ]
     },
     {
-      "destination": "form-search-migration.mjs",
+      "destination": "contract-form-search-migration.mjs",
       "name": "taskSearchDoesNotIssueSearchApi",
       "sources": [
         "batch-search-filter-20260910-009.test.mjs#F1"
       ]
     },
     {
-      "destination": "marketing-profile-migration.mjs",
+      "destination": "contract-marketing-profile-migration.mjs",
       "name": "initializeOnlyAfterExplicitIntent",
       "sources": [
         "marketing-ui.test.mjs#U3"
       ]
     },
     {
-      "destination": "marketing-profile-migration.mjs",
+      "destination": "contract-marketing-profile-migration.mjs",
       "name": "savePositioningClearsDirtyAndRecordsTime",
       "sources": [
         "marketing-ui.test.mjs#U4"
       ]
     },
     {
-      "destination": "marketing-profile-migration.mjs",
+      "destination": "contract-marketing-profile-migration.mjs",
       "name": "conflictAndReloadKeepLocalDraft",
       "sources": [
         "marketing-ui.test.mjs#U4"
       ]
     },
     {
-      "destination": "marketing-profile-migration.mjs",
+      "destination": "contract-marketing-profile-migration.mjs",
       "name": "negativeBudgetPreservesDraftWithoutRequest",
       "sources": [
         "marketing-ui.test.mjs#U5"
       ]
     },
     {
-      "destination": "marketing-profile-migration.mjs",
+      "destination": "contract-marketing-profile-migration.mjs",
       "name": "serverFieldErrorIsPreserved",
       "sources": [
         "marketing-ui.test.mjs#U5"
       ]
     },
     {
-      "destination": "marketing-profile-migration.mjs",
+      "destination": "contract-marketing-profile-migration.mjs",
       "name": "savingIsSingleFlightAndReleasesBusy",
       "sources": [
         "marketing-ui.test.mjs#U5"
       ]
     },
     {
-      "destination": "marketing-profile-migration.mjs",
+      "destination": "contract-marketing-profile-migration.mjs",
       "name": "versionSelectionDoesNotSetCurrentImplicitly",
       "sources": [
         "marketing-ui.test.mjs#U6"
       ]
     },
     {
-      "destination": "marketing-profile-migration.mjs",
+      "destination": "contract-marketing-profile-migration.mjs",
       "name": "savePricingCreatesCandidateWithoutChangingCurrent",
       "sources": [
         "marketing-ui.test.mjs#U6"
       ]
     },
     {
-      "destination": "marketing-profile-migration.mjs",
+      "destination": "contract-marketing-profile-migration.mjs",
       "name": "switchCancelKeepsDraft",
       "sources": [
         "marketing-ui.test.mjs#U7"
       ]
     },
     {
-      "destination": "marketing-profile-migration.mjs",
+      "destination": "contract-marketing-profile-migration.mjs",
       "name": "saveAndSwitchWaitsForAllSaves",
       "sources": [
         "marketing-ui.test.mjs#U7"
       ]
     },
     {
-      "destination": "marketing-profile-migration.mjs",
+      "destination": "contract-marketing-profile-migration.mjs",
       "name": "failedSaveDoesNotSwitchOrDiscard",
       "sources": [
         "marketing-ui.test.mjs#U7"
       ]
     },
     {
-      "destination": "marketing-profile-migration.mjs",
+      "destination": "contract-marketing-profile-migration.mjs",
       "name": "discardAndSwitchDoesNotSave",
       "sources": [
         "marketing-ui.test.mjs#U7"
       ]
     },
     {
-      "destination": "marketing-profile-migration.mjs",
+      "destination": "contract-marketing-profile-migration.mjs",
       "name": "snapshotContainsBrowsingOnlyAndRestoresVersion",
       "sources": [
         "marketing-ui.test.mjs#U2b"
       ]
     },
     {
-      "destination": "marketing-workflows-migration.mjs",
+      "destination": "contract-marketing-workflows-migration.mjs",
       "name": "activityTransitionValidatesAndDoesNotSendContent",
       "sources": [
         "marketing-board-ui.test.mjs#W4"
       ]
     },
     {
-      "destination": "marketing-workflows-migration.mjs",
+      "destination": "contract-marketing-workflows-migration.mjs",
       "name": "activityConflictReloadsBaselineWithoutOverwritingDraft",
       "sources": [
         "marketing-board-ui.test.mjs#W8"
       ]
     },
     {
-      "destination": "marketing-workflows-migration.mjs",
+      "destination": "contract-marketing-workflows-migration.mjs",
       "name": "observationValidationAndRevisionRetryKeepInputs",
       "sources": [
         "marketing-metrics-ui.test.mjs#U3"
       ]
     },
     {
-      "destination": "marketing-workflows-migration.mjs",
+      "destination": "contract-marketing-workflows-migration.mjs",
       "name": "effectQueryPreservesEveryFilterAndProject",
       "sources": [
         "marketing-metrics-ui.test.mjs#U6"
       ]
     },
     {
-      "destination": "marketing-workflows-migration.mjs",
+      "destination": "contract-marketing-workflows-migration.mjs",
       "name": "aiRegistrationCopiesPromptAndNeverExecutesIt",
       "sources": [
         "marketing-growth-ui.test.mjs#U2"
       ]
     },
     {
-      "destination": "release-workflows-migration.mjs",
+      "destination": "contract-release-workflows-migration.mjs",
       "name": "saveDraftPreservesExactConfiguration",
       "sources": [
         "release-ui.test.mjs#U4"
       ]
     },
     {
-      "destination": "release-workflows-migration.mjs",
+      "destination": "contract-release-workflows-migration.mjs",
       "name": "precheckWaitsForPlanAndNeverStartsAutomatically",
       "sources": [
         "release-ui.test.mjs#U4",
@@ -696,133 +1085,133 @@
       ]
     },
     {
-      "destination": "release-workflows-migration.mjs",
+      "destination": "contract-release-workflows-migration.mjs",
       "name": "precheckFailureKeepsDraftAndAllowsRetry",
       "sources": [
         "release-ui.test.mjs#U4"
       ]
     },
     {
-      "destination": "release-workflows-migration.mjs",
+      "destination": "contract-release-workflows-migration.mjs",
       "name": "createSingleFlightReleasesBusyAfterCompletion",
       "sources": [
         "new:release-create-single-flight"
       ]
     },
     {
-      "destination": "release-workflows-migration.mjs",
+      "destination": "contract-release-workflows-migration.mjs",
       "name": "productConfigTrimsInputAndPreservesDraftOnFailure",
       "sources": [
         "product-release-ui.test.mjs#H3"
       ]
     },
     {
-      "destination": "release-workflows-migration.mjs",
+      "destination": "contract-release-workflows-migration.mjs",
       "name": "productPlanIsReadOnlyUntilExplicitConfirmation",
       "sources": [
         "product-release-ui.test.mjs#H2"
       ]
     },
     {
-      "destination": "release-workflows-migration.mjs",
+      "destination": "contract-release-workflows-migration.mjs",
       "name": "refreshFailureRetainsLastReadableList",
       "sources": [
         "release-ui.test.mjs#U5"
       ]
     },
     {
-      "destination": "release-workflows-migration.mjs",
+      "destination": "contract-release-workflows-migration.mjs",
       "name": "projectResetCancelsOwnedPollAndDrafts",
       "sources": [
         "release-ui.test.mjs#U2"
       ]
     },
     {
-      "destination": "req-discussion-migration.mjs",
+      "destination": "contract-req-discussion-migration.mjs",
       "name": "unchangedDraftPreservesUncheckedItemsAndNewDraftResetsSelection",
       "sources": [
         "req-disc-ui.test.mjs#U1"
       ]
     },
     {
-      "destination": "req-discussion-migration.mjs",
+      "destination": "contract-req-discussion-migration.mjs",
       "name": "readerParsesRealSourceLinesAndRetainsBlocksOnFailure",
       "sources": [
         "req-disc-ui.test.mjs#U1"
       ]
     },
     {
-      "destination": "req-discussion-migration.mjs",
+      "destination": "contract-req-discussion-migration.mjs",
       "name": "quoteSnapshotPrecedesClipboardAndFallbackContainsExactSource",
       "sources": [
         "req-disc-ui.test.mjs#U1"
       ]
     },
     {
-      "destination": "req-discussion-migration.mjs",
+      "destination": "contract-req-discussion-migration.mjs",
       "name": "failedQuoteSnapshotDoesNotBlockCopyFallback",
       "sources": [
         "req-disc-ui.test.mjs#U1"
       ]
     },
     {
-      "destination": "req-discussion-migration.mjs",
+      "destination": "contract-req-discussion-migration.mjs",
       "name": "archiveNeverAppliesREADMEChangesAndApplyIsExplicitAndIdempotent",
       "sources": [
         "req-disc-ui.test.mjs#U1"
       ]
     },
     {
-      "destination": "req-discussion-migration.mjs",
+      "destination": "contract-req-discussion-migration.mjs",
       "name": "refreshFailureKeepsResultsAndOnlyRendersChangedError",
       "sources": [
         "new:req-discussion-error-dedup"
       ]
     },
     {
-      "destination": "view-boundary-migration.mjs",
+      "destination": "contract-view-boundary-migration.mjs",
       "name": "buildCheck",
       "sources": [
         "view-action-boundary-req-20261007-001.test.mjs#buildCheck"
       ]
     },
     {
-      "destination": "view-boundary-migration.mjs",
+      "destination": "contract-view-boundary-migration.mjs",
       "name": "marketingConflict",
       "sources": [
         "view-action-boundary-req-20261007-001.test.mjs#marketingConflict"
       ]
     },
     {
-      "destination": "view-boundary-migration.mjs",
+      "destination": "contract-view-boundary-migration.mjs",
       "name": "releasePrecheck",
       "sources": [
         "view-action-boundary-req-20261007-001.test.mjs#releasePrecheck"
       ]
     },
     {
-      "destination": "view-boundary-migration.mjs",
+      "destination": "contract-view-boundary-migration.mjs",
       "name": "commandExecution",
       "sources": [
         "view-action-boundary-req-20261007-001.test.mjs#commandExecution"
       ]
     },
     {
-      "destination": "view-boundary-migration.mjs",
+      "destination": "contract-view-boundary-migration.mjs",
       "name": "reqApplyConflict",
       "sources": [
         "view-action-boundary-req-20261007-001.test.mjs#reqApplyConflict"
       ]
     },
     {
-      "destination": "view-boundary-migration.mjs",
+      "destination": "contract-view-boundary-migration.mjs",
       "name": "newFormProjectIsolation",
       "sources": [
         "view-action-boundary-req-20261007-001.test.mjs#newFormProjectIsolation"
       ]
     },
     {
-      "destination": "view-boundary-migration.mjs",
+      "destination": "contract-view-boundary-migration.mjs",
       "name": "boardPolling",
       "sources": [
         "view-action-boundary-req-20261007-001.test.mjs#boardPolling"
@@ -836,7 +1225,7 @@
       "title": "L4-4 validateCustomDocName 客户端镜像：与服务端同口径",
       "assertions": 11,
       "hash": "a9eafa16959b0bceecf9e285d8895272a058332ed1fa5cea8f114431d82f54dd",
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "assertionExpressions": [
         "assert.equal(call('migration.md').key, 'MIGRATION')",
         "assert.equal(call('My-Doc_2').key, 'MY-DOC_2')",
@@ -858,7 +1247,7 @@
       "title": "L4-1 docFilesOf 镜像展开 + customDocKeyOfFile 反推 + validateCustomDocName 冲突镜像",
       "assertions": 6,
       "hash": "678098984a20b3061fd81439c399a211c7e84db3683032314a293d622cc6b57a",
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "assertionExpressions": [
         "assert.ok(files.some((f) => f.file === 'MIGRATION.md' && f.lang === 'cn' && f.custom), '镜像：默认语言份')",
         "assert.ok(files.some((f) => f.file === 'MIGRATION_en.md' && f.lang === 'en' && f.custom), '镜像：其余语言份')",
@@ -892,7 +1281,7 @@
       "title": "L4-1 splitProofreadIssues：多行拆逐条（trim + 去空行、保序）；无换行整段作单条不丢内容；空文本空数组",
       "assertions": 4,
       "hash": "365cb041c458e2ec4dbdfda566376d5bcc52b8b39b38c7e6ea7b8aa85df86d7b",
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "assertionExpressions": [
         "assert.equal(j(`splitProofreadIssues(${JSON.stringify(multi)})`), JSON.stringify([\n    '第 12 行：「部署到生产坏境」→ 建议「部署到生产环境」',\n    '第 37 行：「的的生成」→ 建议「的生成」',\n    '第 40 行：长句建议拆分',\n  ]), '多行按行拆分、去空行、trim、保序')",
         "assert.equal(j(`splitProofreadIssues(${JSON.stringify(single)})`), JSON.stringify([single]), '整段无换行作单条')",
@@ -907,7 +1296,7 @@
       "title": "L4-2 parseIssueLineNo：第 N 行优先；行首 N. / N、 / N: / L N: 次之；无行号返回 null",
       "assertions": 10,
       "hash": "2f5511b11199db9fedff7ac862e1685c6865cee68b683c23ba15efee4f73ccd7",
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "assertionExpressions": [
         "assert.equal(p('第 12 行：「坏境」→ 建议「环境」'), 12, '第 N 行')",
         "assert.equal(p('第3行：测式'), 3, '第 N 行无空格')",
@@ -928,7 +1317,7 @@
       "title": "L4-1 parseChkSuggestion：解析「第 N 行：原文「A」→ 建议「B」」出 line/before/after 且可应用；无前后对 / 空 before / 前后相同不可应用；无行号 line=null",
       "assertions": 16,
       "hash": "75d6dccad334d1238831784ef790f2280d103511bb270a05ebe21ac24856a8e8",
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "assertionExpressions": [
         "assert.equal(r.line, 12)",
         "assert.equal(r.before, '坏境')",
@@ -955,7 +1344,7 @@
       "title": "L4-2 classifyChkIssue：待确认优先；链接 / 错别字 / 语法标点 / 默认行文规范分类",
       "assertions": 9,
       "hash": "9abe4cb797416736cbf676e6fb69af170d780dee69795aabb8b7b55684f0ed6a",
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "assertionExpressions": [
         "assert.equal(c('第 8 行：链接 https://x.y/z 网络不可达，标为「待确认」'), '待确认')",
         "assert.equal(c('第 8 行：外链需要登录才能验证，无法确认'), '待确认')",
@@ -975,7 +1364,7 @@
       "title": "L4-3 applyChkSuggestion：行号命中行内包含 before 才单处替换；行内不含 / 全文找不到判 stale；无行号全文定位；不修改入参字符串",
       "assertions": 8,
       "hash": "331eef8e8aa52fba964f6a54facf22bd0e61f326548942a8d615a83cbd2fe07a",
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "assertionExpressions": [
         "assert.equal(ok.stale, undefined)",
         "assert.equal(ok.content, '标题\\n部署到生产环境\\n服务可用\\n')",
@@ -994,7 +1383,7 @@
       "title": "L4-4 chkPendingCount：done run 按行计待处理；accepted / rejected / stale 决断不计；非 done 或无 run 计 0；无决断对象安全",
       "assertions": 9,
       "hash": "b18e705426d0e879446013698ef745d9f40fcb3c5362b672e22b0a1f0d4311f1",
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "assertionExpressions": [
         "assert.equal(run({ docsCheck: doneRun }, null), 2, '两条建议均待处理')",
         "assert.equal(run({ docsCheck: doneRun }, { 'chk-1|CHANGELOG.md|0': 'accepted' }), 1, '接受一条后剩一条')",
@@ -1014,7 +1403,7 @@
       "title": "L4-1 seedChkDecisions：服务端决断播种 → runId 键；本会话同 run 覆盖；换 run 旧键丢弃；无 run 清空",
       "assertions": 4,
       "hash": "e9ece0368b9ba68430311d8459cb7ef09a013fbbfe72647d9dd7d6d9ef8b5822",
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "assertionExpressions": [
         "assert.deepEqual(\n    Object.keys(out1).sort(),\n    ['chk-a|CHANGELOG.md|1', 'chk-a|README.md|0'].sort(),\n    '服务端键补 runId 前缀',\n  )",
         "assert.equal(out2['chk-a|README.md|0'], 'stale', '本会话同 run 覆盖')",
@@ -1029,7 +1418,7 @@
       "title": "L4-2 alreadyAppliedChk：行内含 after → 已应用；行号超界收敛末行；无行号查全文；after 为空保守 false",
       "assertions": 6,
       "hash": "3f4342505e379c741b027f11057bf5873469256e2ddf0b24482ce5b050ed14ae",
-      "destination": "build-doc-rules-migration.mjs",
+      "destination": "contract-build-doc-rules-migration.mjs",
       "assertionExpressions": [
         "assert.equal(call(doc, { line: 2, before: '测式', after: '测试' }), true, '该行已是 after → 已应用')",
         "assert.equal(call(doc, { line: 2, before: '测式', after: '别的' }), false, '该行无 after → 非已应用')",
@@ -1044,7 +1433,7 @@
   "additionalFullMoves": [
     {
       "source": "view-action-boundary-req-20261007-001.test.mjs",
-      "destination": "view-boundary-migration.mjs",
+      "destination": "contract-view-boundary-migration.mjs",
       "cases": 7,
       "policy": "原业务输入与断言原样迁移，仅改变测试注册与相对导入路径。",
       "assertions": 32,
@@ -1085,7 +1474,7 @@
     },
     {
       "source": "bug-confirm-panel-close-20260923-001.test.mjs",
-      "destination": "confirm-lifecycle-migration.mjs",
+      "destination": "contract-confirm-lifecycle-migration.mjs",
       "cases": [
         "W1",
         "W2"

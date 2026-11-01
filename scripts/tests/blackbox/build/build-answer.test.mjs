@@ -101,3 +101,101 @@ test('SC-BUILD-ANSWER-04 应用人工微调后的回答', async t => {
   assert.equal(saved.description, '人工补充说明', '应用应保存人工修订描述');
   assert.equal(f.requests('POST', '/api/build/version/save').length, 1, '一次应用只保存一次');
 });
+
+/**
+ * 场景：不做人工微调时，应用直接使用解析得到的名称与描述。
+ * 输入：【文件】草稿 v1.0。【界面】粘贴规范回答、解析后直接应用。
+ * 预期：真实请求与文件均为解析结果，弹层关闭，恰好保存一次。
+ * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#answerAppliesEditedAndUneditedValues）。
+ */
+test('SC-BUILD-ANSWER-05 直接应用未微调的解析值', async t => {
+  const f = await openAnswer(t);
+  await f.page.locator('.bld-answer-input').fill(ANSWER);
+  await f.page.locator('#bldParseBtn').click();
+  await f.page.locator('#bldApplyBtn').click();
+  await expect(f.page.locator('#bldAnswerWrap')).toHaveCount(0);
+  const saves = f.requests('POST', '/api/build/version/save');
+  assert.equal(saves.length, 1, '一次应用只发送一次保存');
+  const payload = JSON.parse(saves[0].body);
+  assert.equal(payload.name, 'v2.0 智能润色版', '请求名称应来自解析结果');
+  assert.equal(payload.description, '综合本轮条目，支持回填前人工微调。', '请求描述应来自解析结果');
+  const saved = JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id)));
+  assert.equal(saved.name, payload.name, '落盘名称应与实际提交一致');
+  assert.equal(saved.description, payload.description, '落盘描述应与实际提交一致');
+});
+
+/**
+ * 场景：应用失败保留原回答与人工微调，重试成功保存同一份内容。
+ * 输入：【文件】草稿 v1.0；保存端点一次 503。【界面】解析回答、微调两字段、应用失败后重试。
+ * 预期：失败不改版本文件，弹层和全部输入保留；重试真实保存，失败与成功各一次请求。
+ * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#answerFailurePreservesEditsAndRetries）。
+ */
+test('SC-BUILD-ANSWER-06 应用失败保留微调并重试', async t => {
+  const f = await openAnswer(t);
+  await f.page.locator('.bld-answer-input').fill(ANSWER);
+  await f.page.locator('#bldParseBtn').click();
+  await f.page.locator('.bld-name-edit').fill('失败保留的名称');
+  await f.page.locator('.bld-desc-edit').fill('失败保留的描述');
+  f.environment.http.injectFault({ method: 'POST', path: '/api/build/version/save', status: 503, body: { error: '应用暂不可用' }, once: true });
+  await f.page.locator('#bldApplyBtn').click();
+  await expect(f.page.locator('#toast')).toContainText('应用暂不可用');
+  await expect(f.page.locator('.bld-answer-input')).toHaveValue(ANSWER);
+  await expect(f.page.locator('.bld-name-edit')).toHaveValue('失败保留的名称');
+  await expect(f.page.locator('.bld-desc-edit')).toHaveValue('失败保留的描述');
+  await expect(f.page.locator('#bldApplyBtn')).toBeEnabled();
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id))), VERSION, '失败不得改写版本文件');
+  await f.page.locator('#bldApplyBtn').click();
+  await expect(f.page.locator('#bldAnswerWrap')).toHaveCount(0);
+  const saved = JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id)));
+  assert.equal(saved.name, '失败保留的名称', '重试应保存保留的名称');
+  assert.equal(saved.description, '失败保留的描述', '重试应保存保留的描述');
+  assert.equal(f.requests('POST', '/api/build/version/save').length, 2, '失败和重试各发送一次保存');
+});
+
+/**
+ * 场景：应用等待响应时，解析和应用均禁用，重复真实点击不多发请求。
+ * 输入：【文件】草稿 v1.0；保存响应闸门挂起。【界面】解析回答、应用后点击禁用按钮。
+ * 预期：弹层保留在途输入、全程一次保存；释放后真实完成且弹层关闭。
+ * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#answerApplyAndParseAreSingleFlight）。
+ */
+test('SC-BUILD-ANSWER-07 应用等待响应期间防重复', async t => {
+  const f = await openAnswer(t);
+  await f.page.locator('.bld-answer-input').fill(ANSWER);
+  await f.page.locator('#bldParseBtn').click();
+  const gate = Promise.withResolvers();
+  const remove = f.environment.http.injectFault({ method: 'POST', path: '/api/build/version/save', phase: 'response', wait: gate.promise, once: true });
+  try {
+    await f.page.locator('#bldApplyBtn').click();
+    await expect.poll(() => f.requests('POST', '/api/build/version/save').length).toBe(1);
+    await expect(f.page.locator('#bldApplyBtn')).toBeDisabled();
+    await expect(f.page.locator('#bldParseBtn')).toBeDisabled();
+    const box = await f.page.locator('#bldApplyBtn').boundingBox();
+    assert.ok(box, '应用中的按钮应保持可见');
+    await f.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    assert.equal(f.requests('POST', '/api/build/version/save').length, 1, '禁用按钮真实点击不得重复应用');
+  } finally { gate.resolve(); remove(); }
+  await expect(f.page.locator('#bldAnswerWrap')).toHaveCount(0);
+  assert.equal(f.requests('POST', '/api/build/version/save').length, 1, '完成后仍只有一次保存');
+});
+
+/**
+ * 场景：复制提示词触发真实弹层重渲染时，回答原文与人工微调不丢失。
+ * 输入：【文件】草稿 v1.0。【界面】解析回答并微调，点击复制提示词后重新解析。
+ * 预期：复制后保留微调；显式重新解析才恢复原解析值，全程零保存请求。
+ * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#refreshDoesNotLoseEditedAnswer）。
+ */
+test('SC-BUILD-ANSWER-08 弹层重渲染保留微调', async t => {
+  const f = await openAnswer(t);
+  await f.page.locator('.bld-answer-input').fill(ANSWER);
+  await f.page.locator('#bldParseBtn').click();
+  await f.page.locator('.bld-name-edit').fill('重渲染前的名称');
+  await f.page.locator('.bld-desc-edit').fill('重渲染前的描述');
+  await f.page.locator('#bldCopyPrompt').click();
+  await expect.poll(() => clipboard(f)).toContain(VERSION.id);
+  await expect(f.page.locator('.bld-answer-input')).toHaveValue(ANSWER);
+  await expect(f.page.locator('.bld-name-edit')).toHaveValue('重渲染前的名称');
+  await expect(f.page.locator('.bld-desc-edit')).toHaveValue('重渲染前的描述');
+  await f.page.locator('#bldParseBtn').click();
+  await expect(f.page.locator('.bld-name-edit')).toHaveValue('v2.0 智能润色版');
+  assert.equal(f.requests('POST', '/api/build/version/save').length, 0, '重渲染和重新解析不得自动保存');
+});

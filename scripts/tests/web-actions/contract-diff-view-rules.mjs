@@ -279,68 +279,15 @@ t('T7c 切换文件：折叠状态按文件重置，视图偏好保留', () => {
 
 // ---------- T8 i18n ----------
 
-t('T8 i18n：新增文案中英文同步、无键值冲突；diff-view.js 中文片段全覆盖；现有键沿用', () => {
-  const need = {
-    统一: 'Unified',
-    并排: 'Side-by-side',
-    '（新文件，未纳入版本控制）': '(new file, not tracked in Git)',
-  };
-  for (const [k, v] of Object.entries(need)) {
-    assert.ok(k in EN, `EN 缺键：${k}`);
-    assert.equal(EN[k], v, `EN 键值应为 ${v}`);
-    assert.ok(!/[\u4e00-\u9fff]/.test(EN[k]), 'EN 值不得含中文');
-  }
-  const dyn = { '⋯ 展开 ◇ 行未变更上下文 ⋯': '⋯ Expand $1 unchanged lines ⋯' };
-  for (const [k, v] of Object.entries(dyn)) {
-    assert.ok(k in EN_DYNAMIC, `EN_DYNAMIC 缺键：${k}`);
-    assert.equal(EN_DYNAMIC[k], v);
-    assert.equal((k.match(/◇/g) || []).length, (v.match(/\$(\d)/g) || []).length, '占位与捕获组一致');
-  }
-  // 现有差异相关键沿用不改
-  for (const k of ['查看差异', '（与 HEAD 一致：无差异——可能已补交入库）', '正在读取差异…']) {
-    assert.ok(k in EN, `现有键沿用：${k}`);
-  }
-  assert.ok('◇（工作区 vs Git 基线）' in EN_DYNAMIC && '差异读取失败：◇（读取失败不冒充无差异）' in EN_DYNAMIC, '现有动态键沿用');
 
-  // diff-view.js 全部中文片段被词典覆盖（与 i18n-coverage 同口径）
-  const { texts, attrs } = extractFragments(makeScanner().run(diffViewSrc));
-  const missing = [...new Set([...texts, ...attrs])].filter((s) => !(s in EN) && !(s in EN_DYNAMIC));
-  assert.deepEqual(missing, [], `diff-view.js 中文片段缺词典：${missing.join('、')}`);
-});
 
 // ---------- T9 接线契约 ----------
 
-t('T9 接线：index.html 先于 app.js 加载 diff-view.js；app.js 成功路径挂载 ATBDiffView（缺库回退）；服务端无行为变更', () => {
-  const dvIdx = indexHtml.indexOf('<script src="/diff-view.js"></script>');
-  const appIdx = indexHtml.indexOf('<script src="/app.js"></script>');
-  assert.ok(dvIdx > 0, 'index.html 应引入 diff-view.js');
-  assert.ok(appIdx > dvIdx, 'diff-view.js 须在 app.js 之前加载');
 
-  const fn = appJs.match(/async function loadConfirmDiff\([\s\S]*?\n\}/);
-  assert.ok(fn, 'app.js 应保留 loadConfirmDiff');
-  assert.ok(fn[0].includes('ATBDiffView.mount'), '成功路径应挂载语义渲染');
-  assert.ok(fn[0].includes('<pre>'), '渲染层缺失时应回退纯文本 <pre>（优雅降级）');
-  assert.ok(fn[0].includes('正在读取差异…'), '加载中文案保持');
-  assert.ok(fn[0].includes('差异读取失败：') && fn[0].includes('（读取失败不冒充无差异）'), '失败语义文案保持');
-  assert.ok(/confirmDiffRetry[\s\S]{0,200}重试/.test(fn[0]) || fn[0].includes('confirmDiffRetry'), '重试入口保持');
-
-  // 服务端口径不变：仍走 fileDiffText 且错误语义原文保留
-  assert.ok(serverJs.includes('gitFlow.fileDiffText'), '服务端仍走 fileDiffText');
-  assert.ok(serverJs.includes('差异读取失败：无法读取'), '服务端读取失败错误文案保持');
-});
 
 // ---------- T10 深浅色样式 ----------
 
-t('T10 深浅色两套 dv-* 配色；长行横向滚动不换行', () => {
-  const light = styleCss.slice(0, styleCss.indexOf('@media (prefers-color-scheme: dark)'));
-  const dark = styleCss.slice(styleCss.indexOf('@media (prefers-color-scheme: dark)'));
-  for (const token of ['--dv-add-bg', '--dv-del-bg', '--dv-add-ch', '--dv-del-ch', '--dv-hunk-bg']) {
-    assert.ok(styleCss.includes(token), `应定义 ${token}`);
-    assert.ok(light.includes(token) && dark.includes(token), `${token} 深浅色均应定义`);
-  }
-  assert.ok(styleCss.includes('white-space: pre'), '长行不换行（white-space: pre）');
-  assert.ok(/dv-body[^}]*overflow[^}]*auto/.test(styleCss) || styleCss.includes('.dv-scroll'), '差异内容区横向滚动');
-});
+
 
 // 适配 web-actions 聚合契约：runCases 吃异步函数数组，[name, fn] 元组在此解包并保留用例名
 await runCases(cases.map(([name, fn]) => { const wrapped = async () => { await fn(); console.log(`✓ ${name}`); }; Object.defineProperty(wrapped, 'name', { value: name }); return wrapped; }));

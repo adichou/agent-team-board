@@ -1,7 +1,7 @@
 {
   "source": "scripts/tests/file-board.test.mjs",
   "title": "S2 行为（BUG-20260907-011）：refreshBannerLayers 逐层重拉更新缓存、单飞、单层失败容错",
-  "destination": "scripts/tests/web-actions/files-cache-legacy.mjs",
+  "destination": "scripts/tests/web-actions/contract-files-cache-legacy.mjs",
   "assertions": 9,
   "assertionExpressions": [
     "assert.deepEqual(ok.__calls.sort(), ['', 'docs'].sort(), '应对层栈每层各拉取一次')",

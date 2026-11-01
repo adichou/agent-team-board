@@ -9,7 +9,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const ledger = JSON.parse(fs.readFileSync(path.join(root, 'lib/blackbox-migration-ledger.json'), 'utf8'));
 const identities = ledger.files.flatMap(file => file.cases.map(entry => `${file.source}#${entry.name}`));
 assert.equal(ledger.files.length, 87, '原87个测试文件均须有迁移或保留结论');
-assert.equal(identities.length, 377, '原377个注册场景均须逐项登记');
+assert.equal(identities.length, 379, '原377项加漏计的循环注册两项均须逐项登记');
 assert.equal(new Set(identities).size, identities.length, '原场景不得重复登记');
 const targetCases = new Map();
 for (const name of fs.readdirSync(path.join(root, 'blackbox'), { recursive: true }).filter(name => name.endsWith('.mjs'))) {
@@ -24,16 +24,18 @@ for (const name of fs.readdirSync(path.join(root, 'blackbox'), { recursive: true
   assert.equal(/actionFixture|bootBoardActionEnvironment|\.action\.|\.exports\.|fixture\.evaluate|\.route\(/.test(source), false, `${name} 应通过真实页面，不可替换业务逻辑或注入成功回包`);
 }
 for (const file of ledger.files) {
-  const original = path.join(root, 'web-actions', file.source);
-  if (file.removed) assert.equal(fs.existsSync(original), false, `${file.source} 已完成替换，应移除旧文件`);
+  const oldPath = path.join(root, 'web-actions', file.source);
+  const original = path.join(root, 'web-actions', file.retainedFile || file.source);
+  if (file.removed) assert.equal(fs.existsSync(oldPath), false, `${file.source} 已完成替换，应移除旧文件`);
   else {
+    if (file.retainedFile) assert.equal(fs.existsSync(oldPath), false, `${file.source} 剩余契约应只从分类文件保留`);
     const bytes = fs.readFileSync(original);
     assert.equal(createHash('sha256').update(bytes).digest('hex'), file.sha256, `${file.source} 保留部分的原输入与断言不得删减`);
   }
   for (const entry of file.cases) {
     assert.ok(['requirements', 'tasks', 'build', 'commands', 'project', 'setting', 'files', 'discussion', 'marketing', 'release', 'shared'].includes(entry.module), `${entry.name} 必须归属业务模块`);
     assert.ok(entry.targets.length || entry.retainedReason, `${entry.name} 不得未处理`);
-    if (!file.removed) assert.ok(entry.retainedReason, `${entry.name} 保留原测试必须说明具体原因`);
+    if (!file.removed && entry.disposition !== 'blackbox') assert.ok(entry.retainedReason, `${entry.name} 保留原测试必须说明具体原因`);
     else assert.ok(entry.targets.length && !entry.retainedReason, `${entry.name} 删除原测试必须已映射黑盒`);
     for (const target of entry.targets) {
       const [destination, id] = target.split('#');
@@ -43,5 +45,19 @@ for (const file of ledger.files) {
   }
 }
 const registered = fs.readdirSync(path.join(root, 'web-actions')).filter(name => name.endsWith('.mjs') && name !== 'utils.mjs').sort();
-assert.deepEqual(registered, ledger.files.filter(file => !file.removed).map(file => file.source).sort(), 'web-actions 增删必须同步逐项清单');
+assert.deepEqual(registered, ledger.files.filter(file => !file.removed).map(file => file.retainedFile || file.source).sort(), 'web-actions 增删必须同步逐项清单');
+const staticSource = fs.readFileSync(path.join(root, 'static-constraints-req-20261031-004.test.mjs'), 'utf8');
+const staticAst = parse(staticSource, { sourceType: 'module' });
+const staticCalls = staticAst.program.body.filter(node => node.type === 'BlockStatement')
+  .flatMap(node => node.body).filter(node => node.type === 'ExpressionStatement' && node.expression.type === 'CallExpression' && node.expression.callee.name === 'test');
+const movedStatic = ledger.files.flatMap(file => file.cases).filter(entry => entry.disposition === 'static');
+assert.equal(movedStatic.length, 16, '静态检查集中16条，不得遗漏');
+for (const entry of movedStatic) {
+  const title = entry.staticTarget.split('#')[1];
+  const call = staticCalls.find(node => node.expression.arguments[0].value === title);
+  assert.ok(call, `${entry.name} 静态检查必须真实注册`);
+  const callback = call.expression.arguments.at(-1);
+  assert.equal(createHash('sha256').update(staticSource.slice(callback.start, callback.end)).digest('hex'), entry.callbackSha256,
+    `${entry.name} 静态断言正文必须原样保留`);
+}
 console.log(`✓ 黑盒迁移清单：${identities.length} 场景，${ledger.files.filter(file => file.removed).length} 旧文件完成替换，其余原断言保留`);
