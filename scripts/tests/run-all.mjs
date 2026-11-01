@@ -26,9 +26,10 @@ const VM_PROCESS_STATIC_ONLY = new Set([
   'blackbox.test.mjs',
   'blackbox-migration-req-20261025-001.test.mjs',
   'blackbox-once-req-20261026-001.test.mjs',
+  'static-constraints-req-20261031-004.test.mjs',
   'bug-20261024-001.test.mjs',
 ]);
-const VM_PROCESS_MARKERS = /experimental-vm-modules|SourceTextModule|buildMockEnvironment|actionFixture|bootAtbEnvironment|native-process|native-selfverify|native-coverage|nativeSelfverify|native-process-scenarios|backend:\s*'process'/;
+const VM_PROCESS_MARKERS = /experimental-vm-modules|SourceTextModule|buildMockEnvironment|actionFixture|bootAtbEnvironment|backend:\s*'process'/;
 const excludedVmProcess = [];
 const files = allFiles.filter((f) => {
   if (VM_PROCESS_STATIC_ONLY.has(f)) return true;

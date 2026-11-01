@@ -6,12 +6,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { lane, row, openItem, SEL, searchDocHit } from './req-selectors.mjs';
+import liteFs from 'litenvi-node/lite-fs.mjs';
+import { lane, row, openItem, SEL, searchDocHit, drawerTab } from './req-selectors.mjs';
 
 import { BOARD_ROOT, openReqBoard, readState, readItems } from '../lite-board.mjs';
-import { boardData, item } from '../lite-board.mjs';
+import { boardData, item, itemDirectory, seedHomepageData, CONFIG_FILE, INITIAL_CONFIG, UPDATED_ROOT } from '../lite-board.mjs';
 
-/** 场景：初始化后的需求列表空态，打开首页直接观察、不做任何操作。单号 REQ-20261021-001。 */
+/** 场景：初始化后的需求列表空态，打开首页直接观察，不隐式生成条目或官网配置。
+ * 单号 REQ-20261021-001。单号 REQ-20261021-003（来源 subcutaneous-data-req-20261021-003.test.mjs）。 */
 test('SC-REQ-LIST-01 已初始化的空列表', async t => {
   // 输入：已初始化看板的空项目（标准铺设：registry/runtime config/目录骨架，无任何条目）
   const f = await openReqBoard(t, boardData());
@@ -23,6 +25,52 @@ test('SC-REQ-LIST-01 已初始化的空列表', async t => {
   await expect(f.page.locator(SEL.drawer)).toContainText('选择左侧列表中的条目查看详情');
   // 预期 3：全程无业务 POST
   assert.equal(f.environment.http.requests.filter(r => r.method === 'POST').length, 0);
+  assert.deepEqual(readItems(f), [], '默认装配不应隐式生成条目');
+  assert.equal(f.environment.fs.exists(CONFIG_FILE), false, '默认装配不应隐式生成官网配置');
+  await f.page.reload();
+  await expect(f.page.locator(SEL.reqList)).toContainText('暂无需求或 Bug');
+  assert.deepEqual(readItems(f), [], '再次读取空列表不应产生条目');
+  assert.equal(f.environment.fs.exists(CONFIG_FILE), false, '刷新不应生成官网配置');
+  assert.equal(f.environment.http.requests.filter(r => r.method === 'POST').length, 0, '两次读取都不能隐式写入');
+});
+
+/**
+ * 场景：需求与 Bug 种子先于扩展回调落盘，页面读取覆盖文档与同一份官网配置。
+ * 输入：【文件】需求含 design.md「扩展设计正文」，独立 Bug；扩展回调铺设官网配置及两个 Git 仓库。
+ * 【界面】打开需求设计页签，再打开 Bug 说明页签。
+ * 预期：扩展回调可读取基础文件；两类条目和覆盖文档通过真实页面可见，重读无写入。
+ * 单号 REQ-20261031-004。单号 REQ-20261021-003（来源 subcutaneous-data-req-20261021-003.test.mjs）。
+ * 单号 REQ-20261021-007（来源 blackbox-rename-req-20261021-007.test.mjs）。
+ */
+test('SC-REQ-LIST-09 基础种子与扩展播种顺序', async t => {
+  const requirement = item(1, { docs: { 'design.md': '# 扩展设计正文' } });
+  const bug = item(2, { id: 'BUG-20261001-002', type: 'bug' });
+  const f = await openReqBoard(t, boardData({ items: [requirement, bug], seed(fs) {
+    assert.ok(liteFs.existsSync(`${itemDirectory(requirement)}/README.md`), '扩展播种前需求说明应已存在');
+    assert.equal(liteFs.readFileSync(`${itemDirectory(requirement)}/design.md`, 'utf8'), '# 扩展设计正文', '扩展播种前覆盖文档应已落盘');
+    seedHomepageData(fs);
+  } }));
+
+  assert.equal(readItems(f).length, 2, '基础铺设应保留需求与独立 Bug');
+  assert.equal(readState(f, requirement.id).title, requirement.title, '状态读取应返回同一份种子');
+  assert.match(f.environment.fs.readTextFile(`${itemDirectory(bug)}/README.md`), /## 现象/, 'Bug 说明应按 Bug 模板生成');
+  assert.equal(f.environment.fs.readTextFile(`${itemDirectory(requirement)}/design.md`), '# 扩展设计正文', '设计文档不应被默认模板覆盖');
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(CONFIG_FILE)), INITIAL_CONFIG, '官网配置应来自扩展播种');
+  assert.equal(f.environment.fs.readTextFile(`${UPDATED_ROOT}/.git/refs/heads/main`), `${'a'.repeat(40)}\n`, '扩展播种应铺设官网 Git 引用');
+
+  await expect(row(f, requirement.id)).toBeVisible();
+  await expect(row(f, bug.id)).toBeVisible();
+  await openItem(f, requirement.id);
+  await f.page.locator(drawerTab('design.md')).click();
+  await expect(f.page.locator(SEL.docView)).toContainText('扩展设计正文');
+  await openItem(f, bug.id);
+  await f.page.locator(drawerTab('README.md')).click();
+  await expect(f.page.locator(SEL.docView)).toContainText('现象');
+  await expect(f.page.locator(SEL.docView)).toContainText(bug.description);
+
+  assert.equal(readItems(f).length, 2, '读取页面后条目数应保持不变');
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(CONFIG_FILE)), INITIAL_CONFIG, '页面读取不得改变官网配置');
+  assert.equal(f.environment.http.requests.filter(r => r.method === 'POST').length, 0, '展示种子不应发出写请求');
 });
 
 /** 场景：未初始化项目的引导与页面初始化。单号 REQ-20261021-001。 单号 BUG-20261014-002（来源 init-git-resilience-bug-20261014-002.test.mjs）。 */

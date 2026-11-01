@@ -48,8 +48,10 @@ test('SC-HOMEPAGE-01 初始化查看官网仓库设置', async t => {
  * ② 两个内存 Git 仓库（各一条 main 引用）：/mock/homepage-before 为配置当前指向，
  * /mock/homepage-after 为本次要改过去的新目录——保存时后端 validateRepo 校验其存在。
  * 单号 REQ-20261016-001（来源 homepage-controller-req-20261016-001.test.mjs）。
+ * 单号 REQ-20261022-001（来源 native-process-req-20261022-001.test.mjs）。
  */
 test('SC-HOMEPAGE-02 修改保存官网仓库设置', async t => {
+  const hostDate = Date, hostTimeout = setTimeout;
   // 输入：种子就位断言（配置文件 + 两个仓库引用）
   const { page, environment, homepageRequests } = await openHomepageSettings(t, { seed: seedHomepageData });
   assert.equal(environment.fs.readTextFile(CONFIG_FILE), JSON.stringify(INITIAL_CONFIG), '种子已按要求构造官网配置文件');
@@ -87,14 +89,16 @@ test('SC-HOMEPAGE-02 修改保存官网仓库设置', async t => {
     productIds: { ...INITIAL_CONFIG.productIds, project: 'official-site' },
   };
   assert.deepEqual(JSON.parse(environment.fs.readTextFile(CONFIG_FILE)), expected, '真实后端应持久化新字段并保留其他设置');
-  // 输入：整页刷新
-  const readsBeforeReload = homepageRequests('GET').length;
-  await page.reload();
-  // 预期 6：刷新重新从后端读取（不能只靠页面旧状态）并显示新值，不重复提交
-  await expect(root).toHaveValue(UPDATED_ROOT);
-  await expect(productId).toHaveValue('official-site');
-  await expect(page.locator('#homepageSave')).toBeEnabled();
-  assert.ok(homepageRequests('GET').length > readsBeforeReload, '刷新后应重新从后端读取，不能仅靠页面旧状态');
-  assert.equal(homepageRequests('POST').length, 1, '刷新不能重复提交保存');
-  assert.deepEqual(JSON.parse(environment.fs.readTextFile(CONFIG_FILE)), expected, '刷新后配置保持一致');
+  for (const round of [1, 2]) {
+    const readsBeforeReload = homepageRequests('GET').length;
+    await page.reload();
+    await expect(root).toHaveValue(UPDATED_ROOT);
+    await expect(productId).toHaveValue('official-site');
+    await expect(page.locator('#homepageSave')).toBeEnabled();
+    assert.ok(homepageRequests('GET').length > readsBeforeReload, `第 ${round} 次刷新应从后端重读`);
+    assert.equal(homepageRequests('POST').length, 1, `第 ${round} 次刷新不能重复保存`);
+    assert.deepEqual(JSON.parse(environment.fs.readTextFile(CONFIG_FILE)), expected, `第 ${round} 次重读保持相同持久化结果`);
+  }
+  assert.equal(Date, hostDate, '浏览器业务不得替换宿主 Date');
+  assert.equal(setTimeout, hostTimeout, '浏览器业务不得替换宿主定时器');
 });

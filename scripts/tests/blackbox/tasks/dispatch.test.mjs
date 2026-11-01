@@ -209,14 +209,18 @@ test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async t => {
   assert.deepEqual(JSON.parse(f.requests('POST', '/api/dispatch/codex/retry-item')[0].body), { runId: RUN_ID, modelSelection: { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' } }, '重试只提交选中运行及新模型');
   // 预期 3：失败不改写历史模型快照
   assert.equal(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/dispatch/runs/${RUN_ID}/run.json`)).modelSnapshot.modelId, 'old-model', '失败不能改写历史模型');
-  // 输入：重试响应被闸门挂起时强制重复触发（busy 防重复点击）
+  // 输入：重试响应被闸门挂起时，再从真实鼠标输入点击禁用按钮
   const gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/codex/retry-item', wait: gate.promise, once: true });
   try {
     await f.page.locator('#cxRetryItem').click();
     await expect.poll(() => f.requests('POST', '/api/dispatch/codex/retry-item').length).toBe(2);
-    await f.page.locator('#cxRetryItem').dispatchEvent('click');
-    // 预期 4：在途重复点击不产生第二个请求（按钮 busy 门控）
+    const retry = f.page.locator('#cxRetryItem');
+    await expect(retry).toBeDisabled();
+    const box = await retry.boundingBox();
+    assert.ok(box, '在途重试按钮应保持可见');
+    await f.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    // 预期 4：真实点击禁用按钮不会产生第二个请求
     await expect.poll(() => f.requests('POST', '/api/dispatch/codex/retry-item').length).toBe(2);
   } finally { gate.resolve(); }
 });

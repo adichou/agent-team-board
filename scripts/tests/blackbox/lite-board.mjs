@@ -1,4 +1,4 @@
-// lite 化黑盒骨架：用例面保持 blackbox/utils.mjs 契约（openBoard / fixture.page /
+// lite 黑盒骨架：提供页面测试入口（openBoard / fixture.page /
 // fixture.environment.fs / fixture.environment.http.injectFault / fixture.requests /
 // fixture.environment.signals（页面信号 mock 透传）/ BOARD_ROOT），底层引擎换 initBoard 口径
 // ——lite 四门面内存卷 + 进程内 serveCmd + liteBrowser 共享页。差异：浏览器与 socket 服务为

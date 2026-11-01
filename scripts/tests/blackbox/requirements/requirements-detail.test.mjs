@@ -110,7 +110,8 @@ test('SC-REQ-DETAIL-05 详情上下条按钮和键盘导航', async t => {
   await expect(f.page.locator(SEL.drawerTitle)).toHaveText(items[1].title);
 });
 
-/** 场景：卡片与详情两处复制单号按钮均复制完整编号，卡片复制不误开详情抽屉。单号 REQ-20261021-001。 单号 REQ-20260906-006（来源 copy-id.test.mjs）。 */
+/** 场景：卡片与详情两处复制单号按钮均复制完整编号，卡片复制不误开详情抽屉。单号 REQ-20261021-001。
+ * 单号 REQ-20260906-006（来源 copy-id.test.mjs）。单号 REQ-20261022-001（来源 native-process-scenarios.mjs）。 */
 test('SC-REQ-DETAIL-06 复制单号不误打开详情', async t => {
   // 输入：一个待接受条目 REQ-20261001-001
   const a = item(1), f = await openReqBoard(t, boardData({ items: [a] }));

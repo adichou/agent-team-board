@@ -12,7 +12,8 @@ import { row, openItem, SEL, drawerTab, rowOf, rowAcceptOf } from './req-selecto
 
 import { boardData, item } from '../lite-board.mjs';
 
-/** 场景：首次看板读取失败与重载恢复。单号 REQ-20261021-001。 */
+/** 场景：首次看板读取失败与重载恢复。单号 REQ-20261021-001。
+ * 单号 REQ-20261022-001（来源 native-process-scenarios.mjs）。 */
 test('SC-REQ-ROBUST-01 首次看板读取失败与重载恢复', async t => {
   // 输入：一个待接受条目 REQ-20261001-001；页面首次 GET /api/board 注入一次性 503（看板暂不可读）
   const a = item(1);

@@ -1,13 +1,10 @@
-// 通用适配器的真实浏览器验证；不依赖 ATB 页面、配置文件或业务 Action。
 import 'litenvi-node/network-guard.cjs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { chromium, expect } from '@playwright/test';
-import { parse } from '@babel/parser';
 import { buildMockEnvironment, openBrowserEnvironment } from 'litenvi-node/environment.mjs';
 
 if (!vm.SourceTextModule) {
@@ -47,18 +44,27 @@ test('SC-LITENVI-01 real browser and memory server without ATB', { timeout: 30_0
 });
 
 /**
- * 编号：SC-LITENVI-02；单号：REQ-20261021-004。
- * 场景：通用能力由库提供，项目不再保留重复实现；浏览器依赖由调用方注入。
- * 输入：项目装配模块及库依赖清单。
- * 预期：项目导入通用模块，库核心无 Playwright 强制依赖。
+ * 编号：SC-BRIDGE-01；原单：REQ-20261020-001；公开入口调整：REQ-20261021-005。
+ * 场景：真实浏览器打开未声明的源。
+ * 输入：已启动内存后端，自定义允许源与不匹配的初始页面 URL。
+ * 预期：请求在分派前中止，公开装配拒绝并保留异常，资源自动释放，无后端请求和残留监听。
  */
-test('SC-LITENVI-02 generic helpers belong to the optional library adapter', () => {
-  const ast = parse(readFileSync(new URL('./blackbox/utils.mjs', import.meta.url), 'utf8'), { sourceType: 'module' });
-  const imports = ast.program.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value);
-  assert.ok(!imports.includes('litenvi-node/files.mjs'));
-  assert.ok(imports.includes('litenvi-node/environment.mjs'));
-  assert.ok(!imports.includes('litenvi-node/playwright.mjs'));
-  const pkg = JSON.parse(readFileSync(new URL('package.json', library), 'utf8'));
-  assert.equal(pkg.dependencies.playwright, undefined);
-  assert.equal(pkg.dependencies['@playwright/test'], undefined);
+test('SC-BRIDGE-01 未声明的浏览器请求必须中止并留痕', { timeout: 30_000 }, async () => {
+  let environment;
+  const library = new URL('./', import.meta.resolve('litenvi-node/environment.mjs'));
+  await assert.rejects(openBrowserEnvironment({
+    browserType: chromium, origin: 'http://127.0.0.1:8888', url: 'https://unconfigured.invalid/',
+    launchOptions: { channel: process.env.ATB_BROWSER_CHANNEL },
+    async createEnvironment() {
+      environment = await buildMockEnvironment({ projectRoot: '/demo', srcRoot: fileURLToPath(new URL('tests/fixtures/browser-server.mjs', library)) });
+      return environment;
+    },
+  }), error => {
+    assert.match(error.cause.message, /page.goto/);
+    assert.match(error.errors[1].errors[0].message, /Undeclared browser request/);
+    return true;
+  });
+  assert.equal(environment.http.requests.length, 0, '拒绝发生在服务端分派之前');
+  assert.equal(environment.http.pendingCount(), 0);
+  assert.equal(environment.http.isListening(), false);
 });

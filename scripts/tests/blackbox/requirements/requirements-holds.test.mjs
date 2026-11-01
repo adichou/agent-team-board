@@ -18,11 +18,13 @@ async function openHeldBoard(t, options = {}) {
 }
 const holdRecord = f => JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/holds/holds.json`)).items[HELD.id];
 
-/** 场景：受阻条目聚合卡显示未答数并禁用复工，时间线可展开查看受阻原因再收起。单号 REQ-20261021-001。 单号 REQ-20260911-007（来源 hold-20260911-007.test.mjs）。 */
+/** 场景：受阻条目聚合卡显示未答数并禁用复工，时间线可展开查看受阻原因再收起。单号 REQ-20261021-001。
+ * 单号 REQ-20260911-007（来源 hold-20260911-007.test.mjs）。单号 REQ-20261021-003（来源 subcutaneous-data-req-20261021-003.test.mjs）。 */
 test('SC-REQ-HOLD-01 人工决策聚合卡与时间线', async t => {
   // 输入：条目 REQ-20261001-001 开发中、认领者 codex；种子 holds.json 记录其受阻——
   // 两个未答问题（q1 鉴权方式、q2 兼容性），declare 事件留痕「等待产品决策」
   const f = await openHeldBoard(t);
+  assert.equal(holdRecord(f).state, 'holding', '受阻记录应来自扩展播种');
   // 输入：① 在需求页看聚合卡（未答数、复工按钮）
   const card = f.page.locator(CARD);
   // 预期 1：卡显示「未答 2/2」，有未答时复工按钮禁用

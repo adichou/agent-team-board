@@ -1,6 +1,4 @@
-// build 模块 lite 工具：与 build-util.mjs 用例面同构（openBuild/selectVersion/VERSION/
-// versionFile），底层走 lite-board 内存后端——不经旧 utils→litenvi 链（VM 假根 /mock/project
-// 与 import 副作用）。两套并存：docs 用例暂留旧链（发布文档落项目根，lite 卷尚未覆盖）。
+// build 模块工具：经 lite-board 装配页面、版本种子及内存后端。
 import { expect } from '@playwright/test';
 import { openBoard, BOARD_ROOT } from '../lite-board.mjs';
 
