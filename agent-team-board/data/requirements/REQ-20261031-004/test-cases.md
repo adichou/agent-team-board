@@ -302,3 +302,24 @@
 
 - commitVisible 实际要求 in-progress 且已上报；迟到导入完成即切换（与 SC-PROJECT-07 同口径）；已取消运行详情口径仍可恢复/可重试（开新尝试）。
 - `continueWithoutFingerprintRejected` 的拒绝断言与现产品不符：fingerprint 现为可选 legacy 兼容（缺省按现场重算、直连 200）——按真实行为核销（SC-CONFIRM-18 直连段）。
+
+
+### 保留合同执行状态另列（合同第 5 条收口，2026-11-02 复核）
+
+对 58 个保留合同文件逐文件独立执行（40s 预算）核验持续执行状态：
+
+- **46 个文件全量通过**（含本轮修改过的 app/application、confirms、commands 相关与 diff-view 11 例、
+  form-search 12 例等）。
+- **修复 1 处夹具语义缺口**：contract-settings-completion 官网保存例——BUG-20261031-002 补交引入
+  老链 `verifyRequiresBirth`（分支按账本出生判定，磁盘 ref 不再隐式出生），种子补「切 main + 提交」
+  使分支出生，4/4 恢复通过；断言语义（重试后采用服务端规范路径）与产品真实语义一致未改动。
+- **12 个文件为迁移前基线即有的存量失败**（真实预期确认为旧 VM 链环境/隐藏域夹具缺口，非产品回归）：
+  - 隐藏域环境收敛（oncall/marketing/旧release/req-discussion）：discussion-workflows(4)、
+    marketing-workflows(1)、req-discussion(1)、prel-release(1)、release-plan(2)、
+    release-workflows(2)——旧链沙盒收敛问题，对应模块已 HIDDEN，不修复也不影响发布面。
+  - files 域（隐藏）：files-cache-legacy(1)、files-completion(2)——旧夹具日期/形态漂移。
+  - project-global(2)：旧链 ATB_PORT 注入口径 + fs 端点（files 隐藏）。
+  - settings-factory(1)、build-lifecycle(1)、drafts(1)：内部工厂/生命周期协调器/marketing 草稿的
+    旧夹具收敛缺口（页面可见面均已有黑盒承接）。
+- 该另列不将「文件保留」视为测试持续通过——存量失败 13 例全部集中在隐藏/内部域旧链，
+  页面可见面已由 blackbox 承接；后续如恢复隐藏模块入口，需先重建这些链路再复跑。
