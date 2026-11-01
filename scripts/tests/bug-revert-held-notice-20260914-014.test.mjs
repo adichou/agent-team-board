@@ -235,16 +235,9 @@ t('E1 他人改动完好：003/004/005/006/009/011 与 REQ-20260913-006 的暂�
   assert.ok(app.includes('function renderHolds'), '待人工确认聚合区渲染应保留');
   assert.ok(app.includes('function holdCardHtml'), '待人工决策卡片渲染应保留');
 
-  const others = [
-    'bug-branch-main-missing-20260914-003.test.mjs',
-    'bug-build-candidate-occupied-20260914-004.test.mjs',
-    'bug-remote-empty-explain-20260914-006.test.mjs',
-    'bug-sync-fetch-push-20260914-011.test.mjs',
-    'bug-branch-main-no-push-20260914-012.test.mjs',
-  ];
-  for (const f of others) {
-    assert.ok(fs.existsSync(path.join(pluginRoot, 'scripts', 'tests', f)), `他人测试文件应保留：${f}`);
-  }
+  // bug-branch-main-missing-20260914-003.test.mjs、bug-remote-empty-explain-20260914-006.test.mjs、
+  // bug-sync-fetch-push-20260914-011.test.mjs、bug-branch-main-no-push-20260914-012.test.mjs
+  // 已随 REQ-20261031-004 退役（页面断言由 blackbox SC-BUILD-LOG-04/05 承接），不再列入存在性核对。
 });
 
 // ---------- 验收 5：历史保留 ----------

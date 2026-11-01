@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { clipboard } from '../lite-board.mjs';
+import { clipboard, BOARD_ROOT } from '../lite-board.mjs';
 import { openConfirmation, confirmRecord, CONFIRM_ID } from './confirms-util.mjs';
 
-/** 场景：分析确认表单展示必答/选答与推荐项，关闭重开回显一致，纯读取零写请求。单号 REQ-20261025-001（来源 confirms-flow.mjs#detailAnswerKeep）。 */
+/** 场景：分析确认表单展示必答/选答与推荐项，关闭重开回显一致，纯读取零写请求。单号 REQ-20261025-001（来源 confirms-flow.mjs#detailAnswerKeep）。 单号 BUG-20260915-001（来源 bug-confirm-panel-open-20260915-001.test.mjs）。 */
 test('SC-CONFIRM-01 分析问题展示与重开', async t => {
   // 输入：已接受需求、暂停的分析批次和两问题确认记录（Q1 必答含推荐方案A，Q2 选答）
   const f = await openConfirmation(t);
@@ -65,7 +65,7 @@ test('SC-CONFIRM-03 保持挂起只提交说明', async t => {
   assert.equal(confirmRecord(f).questions[0].answer, null, '未保存的问题答案不得落盘');
 });
 
-/** 场景：必答未答时前端阻止确认继续——明确提示、记录 waiting、零 continue 请求。单号 REQ-20261025-001（来源 confirm-lifecycle-migration.mjs#analysisSavesAnswersThenConfirmsAndCopiesResumeOnce）。 */
+/** 场景：必答未答时前端阻止确认继续——明确提示、记录 waiting、零 continue 请求（分析侧挂起声明后队列暂停、必答不自动视为已答）。单号 REQ-20261025-001（来源 confirm-lifecycle-migration.mjs#analysisSavesAnswersThenConfirmsAndCopiesResumeOnce）。 单号 REQ-20260914-001（来源 confirm-analyze-20260914-001.test.mjs）。 */
 test('SC-CONFIRM-04 未答必答不能继续', async t => {
   // 输入：Q1 必答未答，直接点击确认并继续
   const f = await openConfirmation(t);
@@ -76,7 +76,7 @@ test('SC-CONFIRM-04 未答必答不能继续', async t => {
   assert.equal(f.requests('POST', `/api/confirms/${CONFIRM_ID}/continue`).length, 0, '前端应在未答时阻止确认');
 });
 
-/** 场景：分析确认先保存答案再继续，确认后复制续跑提示词；重新复制复用已读提示词且不再确认。单号 REQ-20261025-001（来源 confirm-lifecycle-migration.mjs#analysisSavesAnswersThenConfirmsAndCopiesResumeOnce、confirms-completion.mjs#resumePromptCopiesSameFetchedTextAndRecopyDoesNotRequest）。 */
+/** 场景：分析确认先保存答案再继续，确认后复制续跑提示词；重新复制复用已读提示词且不再确认。单号 REQ-20261025-001（来源 confirm-lifecycle-migration.mjs#analysisSavesAnswersThenConfirmsAndCopiesResumeOnce、confirms-completion.mjs#resumePromptCopiesSameFetchedTextAndRecopyDoesNotRequest）。 单号 BUG-20260920-003（来源 bug-20260920-003.test.mjs）。 */
 test('SC-CONFIRM-05 分析确认与续跑提示词复用', async t => {
   // 输入：分析批次暂停于 Q1，填答案后确认并继续
   const f = await openConfirmation(t);
@@ -121,14 +121,25 @@ test('SC-CONFIRM-06 作答失败保留草稿重试', async t => {
   assert.equal(confirmRecord(f).questions[0].answer, '失败保留答案', '重试应保存用户保留的回答');
 });
 
-/** 场景：开发确认展示候选路径，保持挂起只写说明、不补交（Git 提交数不变）。单号 REQ-20261025-001（来源 confirms-flow.mjs#detailAnswerKeep、confirms-verify.mjs#verifyTaskRefreshesFingerprint）。 */
+/** 场景：开发确认展示候选路径与归属分组（归属待确认组带批量计入/排除），三动作按钮带场景说明
+ * 与可见指引行，保持挂起只写说明、不补交（Git 提交数不变）。单号 REQ-20261025-001（来源 confirms-flow.mjs#detailAnswerKeep、confirms-verify.mjs#verifyTaskRefreshesFingerprint）。 单号 REQ-20260914-001（来源 confirm-block-20260914-001.test.mjs）。 单号 BUG-20260915-005（来源 bug-confirm-btn-guide-20260915-005.test.mjs）。 单号 BUG-20260915-003（来源 bug-confirm-panel-scope-20260915-003.test.mjs）。 单号 BUG-20260917-003（来源 bug-20260917-003.test.mjs）。 */
 test('SC-CONFIRM-07 开发确认候选与保持挂起', async t => {
   // 输入：开发确认记录（四个未入库候选路径）；gitStatus 脚刻工作区视图——候选扫描
   // （confirmScopeForRun）以 porcelain 与预留快照差集归因候选路径，src/feature.js 相对
   // run.json 快照（.gitignore/package.json）为新增
-  const f = await openConfirmation(t, 'develop', { gitStatus: ['?? .gitignore', '?? package.json', '?? src/feature.js'] });
-  // 预期 1：真实候选文件可见
+  const f = await openConfirmation(t, 'develop', { gitStatus: ['?? .gitignore', '?? package.json', '?? src/feature.js', '?? agent-team-board/runtime/scratch.md'] });
+  // 预期 0：三动作按钮均带 title 与 aria-label（悬停/读屏可见场景与后果），按钮区上方有可见对照指引行
+  for (const btn of ['#confirmKeepBtn', '#confirmVerifyBtn', '#confirmContinueBtn']) {
+    await expect(f.page.locator(btn)).toHaveAttribute('title', /.+/);
+    await expect(f.page.locator(btn)).toHaveAttribute('aria-label', /.+/);
+  }
+  await expect(f.page.locator('.confirm-btn-guide')).toContainText('保持挂起＝暂不处理');
+  await expect(f.page.locator('.confirm-btn-guide')).toContainText('确认并继续＝授权补交剩余路径');
+  // 预期 1：真实候选文件可见；归属待确认组提供批量计入/排除条（不依赖逐项选择）
   await expect(f.page.locator('#confirmForm')).toContainText('src/feature.js');
+  await expect(f.page.locator('#confirmForm')).toContainText('归属待确认');
+  await expect(f.page.locator('[data-confirm-batch="include"]')).toBeVisible();
+  await expect(f.page.locator('[data-confirm-batch="exclude"]')).toBeVisible();
   const before = f.environment.git.log();
   // 输入：填写说明后保持挂起
   await f.page.locator('#confirmNote').fill('稍后核对');
@@ -162,7 +173,7 @@ test('SC-CONFIRM-08 差异失败重试与视图切换', async t => {
   assert.equal(f.requests('GET', `/api/confirms/${CONFIRM_ID}/diff`).length, 2, '失败和重试各读一次，视图切换不重读');
 });
 
-/** 场景：确认详情读取失败表单不伪造，重试真实回显问题且零写请求。单号 REQ-20261025-001（来源 confirms-flow.mjs#detailAnswerKeep）。 */
+/** 场景：确认详情读取失败表单不伪造，重试真实回显问题且零写请求。单号 REQ-20261025-001（来源 confirms-flow.mjs#detailAnswerKeep）。 单号 BUG-20260915-001（来源 bug-confirm-panel-open-20260915-001.test.mjs）。 */
 test('SC-CONFIRM-09 详情读取失败重试', async t => {
   // 输入：分析确认记录；关闭面板后详情 GET 一次 503「确认详情不可读」再重开
   const f = await openConfirmation(t);
@@ -179,7 +190,7 @@ test('SC-CONFIRM-09 详情读取失败重试', async t => {
   assert.equal(f.requests('POST', `/api/confirms/${CONFIRM_ID}/answer`).length, 0, '详情重试不能保存作答');
 });
 
-/** 场景：关闭重开后的新保存不被旧响应释放忙态——旧响应迟到只落旧值，新响应完成才恢复。单号 REQ-20261025-001（来源 confirm-lifecycle-migration.mjs#oldDraftCompletionDoesNotReleaseNewPanelBusy）。 */
+/** 场景：关闭重开后的新保存不被旧响应释放忙态——旧响应迟到只落旧值，新响应完成才恢复。单号 REQ-20261025-001（来源 confirm-lifecycle-migration.mjs#oldDraftCompletionDoesNotReleaseNewPanelBusy）。 单号 BUG-20260915-001（来源 bug-confirm-panel-open-20260915-001.test.mjs）。 */
 test('SC-CONFIRM-10 旧草稿响应不释放新面板忙态', async t => {
   // 输入：分析确认记录；两次作答 POST 分别用独立响应闸门挂起
   const f = await openConfirmation(t), first = Promise.withResolvers(), second = Promise.withResolvers();
@@ -231,4 +242,61 @@ test('SC-CONFIRM-11 六十秒超时释放忙态', async t => {
     await expect(f.page.locator('#confirmPanelMsg')).toContainText(/请求超时/);
     assert.equal(f.requests('POST', `/api/confirms/${CONFIRM_ID}/continue`).length, 1, '迟到响应不触发重复确认');
   } finally { gate.resolve(); }
+});
+
+/** 场景：busy 期间三个关闭入口（头部 ✕ / 底部「关闭」/ Esc）均可关闭面板（只动 UI 不触网）；
+ * 挂起原因带 git 失败现场时按归类呈现「人话结论 + 折叠完整原始输出」。单号 BUG-20260923-001（来源 bug-confirm-panel-close-20260923-001.test.mjs）。 单号 BUG-20260915-004（来源 bug-confirm-reason-classify-20260915-004.test.mjs）。 */
+test('SC-CONFIRM-12 busy关闭入口与原因归类', async t => {
+  // 输入：开发确认记录追加 index.lock 失败现场（error.full 完整保留，不截断）
+  const lockError = "error: could not lock config file .git/index.lock: File exists\n\nfatal: Unable to create '/mock/project/.git/index.lock': File exists.\n\nAnother git process seems to be running in this repository.".repeat(3);
+  const f = await openConfirmation(t, 'develop', { gitStatus: ['?? .gitignore', '?? package.json', '?? src/feature.js'] });
+  // 输入（续）：向确认记录写入 git 失败现场后重开面板（服务端逐请求读盘，重开即取回）
+  const ledgerFile = `${BOARD_ROOT}/runtime/confirms/confirms.json`;
+  const ledger = JSON.parse(f.environment.fs.readTextFile(ledgerFile));
+  ledger.items[CONFIRM_ID].error = { summary: '自动提交失败', full: lockError };
+  f.environment.fs.writeTextFile(ledgerFile, JSON.stringify(ledger, null, 2));
+  await f.page.locator('#confirmPanelCancel').click();
+  await f.page.locator(`[data-confirm-panel="${CONFIRM_ID}"]`).click();
+  await expect(f.page.locator('#confirmForm')).toBeVisible();
+  // 预期 1：归类结论条给出 index-lock 人话结论与处理指引
+  // 预期 1：队列卡片的挂起原因按归类呈现「人话结论」条（index-lock 可重试）
+  await expect(f.page.locator('.confirm-classify.k-index-lock').first()).toContainText('git 索引被并发进程占用（瞬时冲突，可重试）', { timeout: 10_000 });
+  // 预期 2：面板内错误块保留摘要与完整原始输出（含 index.lock / File exists 关键段），可复制
+  await expect(f.page.locator('.confirm-err-summary')).toContainText('Git 失败摘要：自动提交失败');
+  await expect(f.page.locator('.confirm-err-full summary')).toContainText('完整错误');
+  await f.page.locator('.confirm-err-full summary').click();
+  await expect(f.page.locator('.confirm-err-full pre')).toContainText('index.lock');
+  await expect(f.page.locator('.confirm-err-full pre')).toContainText('File exists');
+  await expect(f.page.locator('#confirmCopyErrBtn')).toBeVisible();
+  // 输入：busy 期间（确认并继续 POST 传输层挂起——请求在途不达服务端，按钮同步禁用）
+  // 依次用三个关闭入口关闭
+  const gates = [Promise.withResolvers(), Promise.withResolvers(), Promise.withResolvers()];
+  try {
+    // 输入：① 点「确认并继续」（busy 立即生效；开发确认无必答问题），Esc 关闭
+    await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${CONFIRM_ID}/continue`, wait: gates[0].promise, once: true });
+    await f.page.locator('#confirmContinueBtn').click();
+    await expect(f.page.locator('#confirmContinueBtn')).toBeDisabled();
+    await f.page.locator('#confirmContinueBtn').dispatchEvent('click');
+    // 预期 3：在途重复触发不产生第二个确认请求（busy 门控）
+    assert.equal(f.requests('POST', `/api/confirms/${CONFIRM_ID}/continue`).length, 1, 'busy 中重复点击不应重复确认');
+    await f.page.keyboard.press('Escape');
+    // 预期 4：busy 中 Esc 仍可关闭面板（只动 UI，不触网不中断任务）
+    await expect(f.page.locator('#confirmForm')).toBeHidden();
+    // 输入：重开面板再触发 busy，② 底部「关闭」关闭
+    await f.page.locator(`[data-confirm-panel="${CONFIRM_ID}"]`).click();
+    await expect(f.page.locator('#confirmForm')).toBeVisible();
+    await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${CONFIRM_ID}/continue`, wait: gates[1].promise, once: true });
+    await f.page.locator('#confirmContinueBtn').click();
+    await expect(f.page.locator('#confirmContinueBtn')).toBeDisabled();
+    await f.page.locator('#confirmPanelCancel').click();
+    await expect(f.page.locator('#confirmForm')).toBeHidden();
+    // 输入：重开再触发 busy，③ 头部 ✕ 关闭
+    await f.page.locator(`[data-confirm-panel="${CONFIRM_ID}"]`).click();
+    await expect(f.page.locator('#confirmForm')).toBeVisible();
+    await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${CONFIRM_ID}/continue`, wait: gates[2].promise, once: true });
+    await f.page.locator('#confirmContinueBtn').click();
+    await expect(f.page.locator('#confirmContinueBtn')).toBeDisabled();
+    await f.page.locator('#confirmPanelClose').click();
+    await expect(f.page.locator('#confirmForm')).toBeHidden();
+  } finally { for (const g of gates) g.resolve(); }
 });

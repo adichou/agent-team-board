@@ -1,3 +1,7 @@
+// 版本发布（发布页「发布」步骤）浏览器功能用例：真实页面与生产前后端，环境边界使用
+// litenvi-node（lite 链）。覆盖面：检查与人工确认分离（计划 token 传递）、检查失败重试不
+// 提前发布、检查在途防重与关闭保护、草稿/已发布版本只读。用例注释格式：用例上方一行
+// 「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
@@ -11,6 +15,7 @@ const reviewed = Object.fromEntries(Object.entries(files).map(([name, hash]) => 
 const version = { ...VERSION, version: '1.2.3', name: '发布版', status: 'merged', items: [{ itemId: 'REQ-20261008-001', commits: ['01'.repeat(20)] }], review: { files: reviewed }, docs: { commitHash: '01'.repeat(20), files, scopeFp: 'test-scope', scopeStale: false } };
 
 async function openPublish(t, options = {}) {
+  // 输入：九份发布文档落盘 + 对应条目提交与 dev 分支（审查记录与文档哈希在版本对象内）
   const f = await openBuild(t, { versions: [{ ...version, ...options.version }], faults: options.faults || [], seed(fs) {
     for (const name of names) fs.writeFileSync(`${PROJECT_ROOT}/${name}`, `# ${name}\n`);
     if (options.version?.release) {
@@ -28,79 +33,99 @@ async function openPublish(t, options = {}) {
   return f;
 }
 
-/**
- * 编号：SC-BUILD-PUBLISH-01
- * 场景：已合并版本先检查，人工确认后才发布。
- * 输入：【文件】九份审查通过且已提交的发布文档。【Git】对应条目提交、dev分支。【界面】打开发布，等待检查，确认发布。
- * 预期：检查读取真实计划，不提前start；确认携带计划token，版本落盘published，页面返回发布步骤。
- * 单号：REQ-20261025-001；来源：build-publish-migration.mjs#mergedVersionChecksThenWaitsForExplicitConfirmation
- */
-test('SC-BUILD-PUBLISH-01 检查与明确确认分离', { timeout: 30_000 }, async t => {
+/** 场景：已合并版本先真实检查，等待人工确认后才发布——确认携带计划 token、版本落盘 published；
+ * 发布成功后左侧卡片显示「已发布」标签且发布锁定关联调整；默认「不涉及」上架目标为五步页签
+ * （无内测步），无官网配置形态不影响发布（无官网预检项）。单号 REQ-20261025-001（来源 build-publish-migration.mjs#mergedVersionChecksThenWaitsForExplicitConfirmation）。 单号 BUG-20260928-002（来源 bug-20260928-002.test.mjs）。 单号 BUG-20260928-004（来源 bug-20260928-004.test.mjs）。 单号 BUG-20260928-012（来源 bug-20260928-012.test.mjs）。 单号 REQ-20260929-002（来源 build-publish-20260929-002.test.mjs）。 单号 REQ-20260926-002（来源 req-20260926-002.test.mjs）。 单号 BUG-20260917-001（来源 bug-build-ver-published-chip-20260917-001.test.mjs）。 单号 BUG-20260920-005（来源 bug-20260920-005.test.mjs）。 单号 BUG-20260915-014（来源 bug-release-tab-inplace-20260915-014.test.mjs）。 单号 REQ-20260916-004（来源 build-publish-site-vite-20260916-004.test.mjs）。 单号 BUG-20260921-003（来源 bug-step-navigation-bug-20260921-003.test.mjs）。 单号 REQ-20260929-004（来源 req-20260929-004.test.mjs）。 单号 REQ-20260920-003（来源 req-20260920-003.test.mjs）。 */
+test('SC-BUILD-PUBLISH-01 检查与明确确认分离', async t => {
+  // 输入：已合并发布版，打开发布步骤
   const f = await openPublish(t);
+  // 预期 1：进入发布步骤不创建发布运行
   assert.equal(f.requests('POST', '/api/build-publish/from-build').length, 0, '进入发布步骤不创建发布运行');
+  // 输入：点击发布，等待检查完成
   await f.page.locator('[data-rel-publish]').click();
   await expect(f.page.locator('#bldRelGo')).toHaveText('确认发布');
+  // 预期 2：检查绑定选中版本与发行号，计划 token 由真实检查返回
   assert.deepEqual(JSON.parse(f.requests('POST', '/api/build-publish/from-build')[0].body), { bldId: VERSION.id, version: '1.2.3' }, '发布检查绑定选中版本与发行号');
   const plan = f.environment.http.requests.find(r => /\/api\/build-publish\/run\/[^/]+\/plan$/.test(r.path));
   assert.ok(plan?.serverResponse.json.plan.token, '真实检查应返回计划token');
+  // 预期 3：检查成功不等于授权发布（零 start）
   assert.equal(f.environment.http.requests.filter(r => r.path.endsWith('/start')).length, 0, '检查成功不等于授权发布');
+  // 输入：人工点击确认发布
   await f.page.locator('#bldRelGo').click();
+  // 预期 4：确认提交当前计划 token，真实版本记录标记已发布
   await expect(f.page.locator('#bldPublishWrap')).toHaveCount(0);
   assert.deepEqual(JSON.parse(f.environment.http.requests.find(r => r.path.endsWith('/start')).body), { token: plan.serverResponse.json.plan.token }, '确认应提交当前计划token');
   assert.ok(JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id))).release.confirmedAt, '确认后真实版本记录应标记已发布');
+  // 预期 5：发布成功后左侧版本卡片显示「已发布」标签（release 汇总联动刷新）
+  await expect(f.page.locator(`[data-ver-id="${VERSION.id}"]`)).toContainText('已发布');
+  // 预期 6：默认「不涉及」上架目标下为五步页签（无「内测」步；步骤键取服务端装配）；
+  // 本世界无官网仓库配置，发布仍一键走通（官网物料不再参与预检口径）
+  assert.equal(await f.page.locator('[data-step="beta"]').count(), 0, '不涉及时不出现内测步');
+  assert.equal(f.environment.http.requests.filter(r => /site|homepage/.test(r.path) && r.method === 'POST').length, 0, '发布不触发官网构建类请求');
 });
 
-/**
- * 编号：SC-BUILD-PUBLISH-02
- * 场景：发布检查失败后可以重新检查。
- * 输入：【文件/Git】已合并发布版。【界面】precheck一次503，关闭错误，再次打开发行。
- * 预期：失败不读取计划、不start；重试完成检查后仍等待人工确认。
- * 单号：REQ-20261025-001；来源：build-publish-migration.mjs#checkFailureNeverReadsPlanOrStartsAndRetryChecksAgain
- */
-test('SC-BUILD-PUBLISH-02 检查失败重试不提前发布', { timeout: 30_000 }, async t => {
+/** 场景：发布检查失败不读取计划、不发布，重试重新检查后仍等待人工确认。单号 REQ-20261025-001（来源 build-publish-migration.mjs#checkFailureNeverReadsPlanOrStartsAndRetryChecksAgain）。 单号 BUG-20260928-012（来源 bug-20260928-012.test.mjs）。 */
+test('SC-BUILD-PUBLISH-02 检查失败重试不提前发布', async t => {
+  // 输入：precheck 一次 503「检查通道暂不可用」
   const f = await openPublish(t, { faults: [{ method: 'POST', path: /\/api\/build-publish\/run\/[^/]+\/precheck$/, status: 503, body: { error: '检查通道暂不可用' }, once: true }] });
+  // 输入：点击发布
   await f.page.locator('[data-rel-publish]').click();
+  // 预期 1：失败文案可见，零计划与发布请求
   await expect(f.page.locator('#bldPublishWrap')).toContainText('检查通道暂不可用');
   assert.equal(f.environment.http.requests.filter(r => r.path.endsWith('/plan') || r.path.endsWith('/start')).length, 0, '失败检查不能取得计划或发布');
+  // 输入：关闭错误后再次打开发布
   await f.page.locator('#bldRelBack').click();
   await f.page.locator('[data-rel-publish]').click();
+  // 预期 2：重试重新检查并进入待确认，仍零发布
   await expect(f.page.locator('#bldRelGo')).toHaveText('确认发布');
   assert.equal(f.environment.http.requests.filter(r => r.path.endsWith('/precheck')).length, 2, '重试应重新检查');
   assert.equal(f.environment.http.requests.filter(r => r.path.endsWith('/start')).length, 0, '重试仍需明确确认');
 });
 
-/**
- * 编号：SC-BUILD-PUBLISH-03
- * 场景：检查在途禁止关闭和重复创建。
- * 输入：【文件/Git】已合并发布版。【界面】from-build响应闸门延迟，点击发布，观察禁用，再放行。
- * 预期：取消和确认按钮禁用，请求一次；放行后进入待确认。
- * 单号：REQ-20261025-001；来源：build-publish-migration.mjs#busyCheckCannotCloseOrCreateDuplicateFlow
- */
-test('SC-BUILD-PUBLISH-03 检查在途防重与关闭保护', { timeout: 30_000 }, async t => {
+/** 场景：检查在途禁用关闭与确认按钮、防重复创建，放行后进入待确认。单号 REQ-20261025-001（来源 build-publish-migration.mjs#busyCheckCannotCloseOrCreateDuplicateFlow）。 单号 BUG-20260928-002（来源 bug-20260928-002.test.mjs）。 */
+test('SC-BUILD-PUBLISH-03 检查在途防重与关闭保护', async t => {
+  // 输入：from-build 的响应被闸门挂起
   let release;
   const gate = new Promise(resolve => { release = resolve; });
   const f = await openPublish(t, { faults: [{ method: 'POST', path: '/api/build-publish/from-build', phase: 'response', wait: gate, once: true }] });
   t.after(release);
+  // 输入：点击发布（检查在途）
   await f.page.locator('[data-rel-publish]').click();
+  // 预期 1：取消与确认按钮均禁用，请求只创建一次
   await expect(f.page.locator('#bldRelCancel')).toBeDisabled();
   await expect(f.page.locator('#bldRelGo')).toBeDisabled();
   await expect.poll(() => f.requests('POST', '/api/build-publish/from-build').length).toBe(1);
+  // 输入：放行检查响应
   release();
+  // 预期 2：进入待确认，检查不重复创建
   await expect(f.page.locator('#bldRelGo')).toHaveText('确认发布');
   assert.equal(f.requests('POST', '/api/build-publish/from-build').length, 1, '检查完成不重复创建');
 });
 
-/**
- * 编号：SC-BUILD-PUBLISH-04
- * 场景：草稿与已发布版本只读发布入口。
- * 输入：【文件】先草稿，再已发布版本。【界面】进入各自发布步骤。
- * 预期：发布按钮禁用，不创建发布运行。
- * 单号：REQ-20261025-001；来源：build-publish-migration.mjs#unmergedAndPublishedVersionsNeverCreatePublishRun
- */
-test('SC-BUILD-PUBLISH-04 草稿和已发布版本禁止重复发布', { timeout: 30_000 }, async t => {
+/** 场景：草稿与已发布版本的发布入口只读，不创建发布运行。单号 REQ-20261025-001（来源 build-publish-migration.mjs#unmergedAndPublishedVersionsNeverCreatePublishRun）。 单号 BUG-20260928-005（来源 bug-20260928-005.test.mjs）。 单号 REQ-20260929-002（来源 build-publish-20260929-002.test.mjs）。 单号 BUG-20260929-001（来源 bug-20260929-001.test.mjs）。 单号 BUG-20260928-015（来源 bug-20260928-015.test.mjs）。 */
+test('SC-BUILD-PUBLISH-04 草稿和已发布版本禁止重复发布', async t => {
+  // 输入：先草稿版本，再已发布版本，分别进入各自发布步骤
   for (const input of [{ status: 'draft', items: [{ itemId: 'REQ-20261008-001', commits: ['02'.repeat(20)] }] }, { release: { confirmedAt: '2026-10-08T04:00:00.000Z', confirmedRunId: 'BPUB-00000000-0000-4000-8000-000000000001' } }]) {
     const f = await openPublish(t, { version: input });
+    // 预期：发布按钮禁用，零发布运行创建
     await expect(f.page.locator('[data-rel-publish]')).toBeDisabled();
     assert.equal(f.requests('POST', '/api/build-publish/from-build').length, 0, '只读版本不能创建发布运行');
   }
+});
+
+/** 场景：发布预检口径——必选项（发布文档审核）未达成时检查失败逐项列出缺口且不进入发布；
+ * 重试检查仍等待人工确认。单号 BUG-20260928-011（来源 bug-20260928-011.test.mjs）。 */
+test('SC-BUILD-PUBLISH-05 预检口径必选项缺口', async t => {
+  // 输入：已合并版本但无任何审核记录（九份文档均未通过审核）
+  const f = await openPublish(t, { version: { review: undefined } });
+  // 输入：点击发布（检查执行）
+  await f.page.locator('[data-rel-publish]').click();
+  // 预期 1：检查未通过——缺口逐项列出（未审核文件名可见），不读取计划、零发布
+  await expect(f.page.locator('#bldPublishWrap')).toContainText('README.md', { timeout: 15_000 });
+  assert.equal(f.environment.http.requests.filter(r => r.path.endsWith('/plan') || r.path.endsWith('/start')).length, 0, '预检未过不读取计划或发布');
+  // 输入：关闭后重试检查（缺口仍在，依旧不发布）
+  await f.page.locator('#bldRelBack').click();
+  await f.page.locator('[data-rel-publish]').click();
+  await expect(f.page.locator('#bldPublishWrap')).toContainText('README.md', { timeout: 15_000 });
+  assert.equal(f.environment.http.requests.filter(r => r.path.endsWith('/start')).length, 0, '重试检查仍不发布');
 });

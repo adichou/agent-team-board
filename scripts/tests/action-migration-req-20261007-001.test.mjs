@@ -5,12 +5,13 @@ import { fileURLToPath } from 'node:url';
 
 // 单号入口只检查迁移完整性；真实业务用例统一由 action.test.mjs 执行，避免重复运行。
 // REQ-20261031-002 起来源存在性断言退役感知：来源文件在退役台账
-// （lib/retired-top-tests.json；REQ-20261031-003 起并入 lib/retired-hidden-top-tests-req-20261031-003.json，
+// （lib/retired-top-tests.json；REQ-20261031-003 起并入 lib/retired-hidden-top-tests-req-20261031-003.json；
+// REQ-20261031-004 起再并入 lib/retired-partial-tests.json，
 // 页面断言已由 blackbox SC 用例承接或模块整体隐藏）内时改断言
 // 「必须已不存在」（防回潮），其余来源维持「必须存在」。
 const testsRoot = path.dirname(fileURLToPath(import.meta.url));
 const ledger = JSON.parse(fs.readFileSync(path.join(testsRoot, 'lib/action-migration-ledger.json'), 'utf8'));
-const retiredFiles = new Set(['retired-top-tests.json', 'retired-hidden-top-tests-req-20261031-003.json']
+const retiredFiles = new Set(['retired-top-tests.json', 'retired-hidden-top-tests-req-20261031-003.json', 'retired-partial-tests.json']
   .flatMap((manifest) => JSON.parse(fs.readFileSync(path.join(testsRoot, 'lib', manifest), 'utf8')).files)
   .map((file) => `${file.name}.test.mjs`));
 const sourceExists = (source) => {

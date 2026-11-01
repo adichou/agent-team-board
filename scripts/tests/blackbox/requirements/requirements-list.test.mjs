@@ -1,188 +1,240 @@
-// 需求列表、筛选、搜索与排序：真实页面操作，所有后端数据由内存环境提供。
+// 需求列表页（Status Board「需求」模块）浏览器功能用例：真实页面与生产前后端，环境边界使用
+// litenvi-node（lite 链）。覆盖面：空态与未初始化引导、六档筛选计数（Bug 统一展示）、服务端
+// 五种排序与刷新记忆、标题/单号搜索与清除、文档正文命中跳转、搜索空态与失败重试、已完成
+// 上限截断与历史定位。
+// 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { lane, row, SEL, searchDocHit } from './req-selectors.mjs';
+import { lane, row, openItem, SEL, searchDocHit } from './req-selectors.mjs';
 
 import { BOARD_ROOT, openReqBoard, readState, readItems } from '../lite-board.mjs';
 import { boardData, item } from '../lite-board.mjs';
 
-/**
- * 编号：SC-REQ-LIST-01
- * 场景：初始化后的需求列表空态。
- * 输入：
- * 【文件】已初始化看板的空项目（标准铺设：registry/runtime config/目录骨架，无任何条目）。
- * 【界面】打开首页直接观察，不做任何操作。
- * 预期：六档 chips 齐全且计数全 0；列表显示创建引导；详情显示选择提示；全程无业务 POST。
- * 单号：REQ-20261021-001
- */
-test('SC-REQ-LIST-01 已初始化的空列表', { timeout: 30_000 }, async t => {
+/** 场景：初始化后的需求列表空态，打开首页直接观察、不做任何操作。单号 REQ-20261021-001。 */
+test('SC-REQ-LIST-01 已初始化的空列表', async t => {
+  // 输入：已初始化看板的空项目（标准铺设：registry/runtime config/目录骨架，无任何条目）
   const f = await openReqBoard(t, boardData());
+  // 预期 1：六档 chips 齐全且计数全 0
   await expect(f.page.locator(SEL.laneChips)).toHaveCount(6);
   await expect(f.page.locator(SEL.laneCounts)).toHaveText(['0', '0', '0', '0', '0', '0']);
+  // 预期 2：列表显示创建引导，详情显示选择提示
   await expect(f.page.locator(SEL.reqList)).toContainText('暂无需求或 Bug');
   await expect(f.page.locator(SEL.drawer)).toContainText('选择左侧列表中的条目查看详情');
+  // 预期 3：全程无业务 POST
   assert.equal(f.environment.http.requests.filter(r => r.method === 'POST').length, 0);
 });
 
-/**
- * 编号：SC-REQ-LIST-02
- * 场景：未初始化项目的引导与初始化。
- * 输入：
- * 【文件】仅存在空项目目录（lite 真实项目根），无 agent-team-board 数据（uninitializedBoard 跳过
- *   标准铺设）。
- * 【界面】① 观察首页显示初始化卡、看板隐藏；② 点击「初始化」按钮。
- * 预期：初始化后看板可见；内存文件系统中生成 runtime/config.json。
- * 单号：REQ-20261021-001
- */
-test('SC-REQ-LIST-02 未初始化项目可通过页面初始化', { timeout: 30_000 }, async t => {
+/** 场景：未初始化项目的引导与页面初始化。单号 REQ-20261021-001。 单号 BUG-20261014-002（来源 init-git-resilience-bug-20261014-002.test.mjs）。 */
+test('SC-REQ-LIST-02 未初始化项目可通过页面初始化', async t => {
+  // 输入：仅存在空项目目录（lite 真实项目根），无 agent-team-board 数据（uninitializedBoard 跳过标准铺设）
   const f = await openReqBoard(t, boardData({ uninitializedBoard: true }));
+  // 预期 1：首页显示初始化卡，看板隐藏
   await expect(f.page.locator(SEL.initCard)).toBeVisible();
   await expect(f.page.locator(SEL.board)).toBeHidden();
+  // 输入：点击「初始化」按钮
   await f.page.locator(SEL.initButton).click();
+  // 预期 2：初始化后看板可见，内存文件系统中生成 runtime/config.json
   await expect(f.page.locator(SEL.board)).toBeVisible();
   assert.ok(f.environment.fs.exists(`${BOARD_ROOT}/runtime/config.json`));
 });
 
-/**
- * 编号：SC-REQ-LIST-03
- * 场景：六档筛选与计数。
- * 输入：
- * 【文件】七个条目覆盖全部档位：待接受（含一条 BUG-20261001-007）、已接受、已计划、
- *   开发中（in-progress 未认领）、待测试（in-progress + agentCompletedAt，即「已上报」）、
- *   已完成各一条——待测试档由 in-progress 派生，不是独立持久状态。
- * 【界面】① 观察六档计数；② 依次切换六个档位，收集每档列表行的条目 id。
- * 预期：计数 [2,1,1,1,1,1]；每档只显示该档条目；磁盘条目共 7 条不变。
- * 单号：REQ-20261021-001
- */
-test('SC-REQ-LIST-03 六档状态与 Bug 统一展示', { timeout: 30_000 }, async t => {
+/** 场景：六档筛选与计数，Bug 与需求统一展示。单号 REQ-20261021-001。 单号 BUG-20260908-020（来源 accepted-batch-entry.test.mjs）。 单号 REQ-20260906-013（来源 confirm-lane.test.mjs）。 单号 BUG-20260907-016（来源 req-filter-removed.test.mjs）。 */
+test('SC-REQ-LIST-03 六档状态与 Bug 统一展示', async t => {
+  // 输入：七个条目覆盖全部档位——待接受（含一条 BUG-20261001-007）、已接受、已计划、开发中
+  //（in-progress 未认领）、待测试（in-progress + agentCompletedAt，即「已上报」）、已完成各一条；
+  // 待测试档由 in-progress 派生，不是独立持久状态
   const items = [item(1), item(2, { status: 'accepted' }), item(3, { status: 'planned' }),
     item(4, { status: 'in-progress', owner: 'codex' }),
     item(5, { status: 'in-progress', agentCompletedAt: '2026-10-07T10:00:00.000Z' }),
     item(6, { status: 'done' }), item(7, { id: 'BUG-20261001-007', type: 'bug' })];
   const f = await openReqBoard(t, boardData({ items }));
+  // 预期 1：六档计数 [2,1,1,1,1,1]
   await expect(f.page.locator(SEL.laneCounts)).toHaveText(['2', '1', '1', '1', '1', '1']);
+  // 输入：依次切换六个档位，收集每档列表行的条目 id
   for (const [key, ids] of [['submitted', [items[0].id, items[6].id]], ['accepted', [items[1].id]],
     ['planned', [items[2].id]], ['developing', [items[3].id]], ['confirming', [items[4].id]], ['done', [items[5].id]]]) {
     await lane(f, key);
+    // 预期 2：每档只显示该档条目
     assert.deepEqual((await f.page.locator(SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id))).sort(), ids.sort());
   }
+  // 预期 3：磁盘条目共 7 条不变
   assert.equal(readItems(f).length, 7);
 });
 
-/**
- * 编号：SC-REQ-LIST-04
- * 场景：服务端五种排序与刷新记忆。
- * 输入：
- * 【文件】三个待接受条目，创建/更新时间刻意交错（a 更新最晚但创建最早，c 创建最晚），
- *   保证五种排序的期望顺序互不相同。
- * 【界面】① 依次在下拉中选 updated-desc/updated-asc/created-desc/created-asc/id-asc，
- *   每次收集列表行 id；② reload 页面。
- * 预期：每种排序的列表顺序与期望一致（排序请求带 sort 参数）；刷新后排序选择保持 id-asc。
- * 单号：REQ-20261021-001
- */
-test('SC-REQ-LIST-04 排序与浏览器刷新记忆', { timeout: 30_000 }, async t => {
+/** 场景：服务端五种排序与刷新记忆。单号 REQ-20261021-001。 单号 REQ-20260908-002（来源 list-sort.test.mjs）。 单号 REQ-20260910-016（来源 sort-locate-group-20260910-016.test.mjs）。 */
+test('SC-REQ-LIST-04 排序与浏览器刷新记忆', async t => {
+  // 输入：三个待接受条目，创建/更新时间刻意交错（a 更新最晚但创建最早，c 创建最晚），保证五种排序的期望顺序互不相同
   const a = item(1, { createdAt: '2026-10-01T01:00:00Z', updatedAt: '2026-10-03T01:00:00Z' });
   const b = item(2, { createdAt: '2026-10-02T01:00:00Z', updatedAt: '2026-10-01T01:00:00Z' });
   const c = item(3, { createdAt: '2026-10-03T01:00:00Z', updatedAt: '2026-10-02T01:00:00Z' });
   const f = await openReqBoard(t, boardData({ items: [a, b, c] }));
+  // 输入：依次在下拉中选 updated-desc/updated-asc/created-desc/created-asc/id-asc
   for (const [sort, expected] of [['updated-desc', [a.id, c.id, b.id]], ['updated-asc', [b.id, c.id, a.id]],
     ['created-desc', [c.id, b.id, a.id]], ['created-asc', [a.id, b.id, c.id]], ['id-asc', [a.id, b.id, c.id]]]) {
     await f.page.locator(SEL.sortSelect).selectOption(sort);
+    // 预期 1：每种排序的列表顺序与期望一致
     await expect.poll(() => f.page.locator(SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id))).toEqual(expected);
   }
+  // 预期 2：排序请求带 sort 参数
   await expect.poll(() => f.requests('GET', '/api/board').some(r => new URLSearchParams(r.query).get('sort') === 'id-asc')).toBe(true);
+  // 输入：reload 页面
   await f.page.reload();
+  // 预期 3：刷新后排序选择保持 id-asc
   await expect(f.page.locator(SEL.sortSelect)).toHaveValue('id-asc');
 });
 
-/**
- * 编号：SC-REQ-LIST-05
- * 场景：标题、单号搜索及清除。
- * 输入：
- * 【文件】两个待接受条目：「支持星际检索」「本地文件管理」。
- * 【界面】① 分别按标题词「星际」与完整单号搜索回车；② 每次断言命中后点「清空搜索」。
- * 预期：两种搜索都只命中目标条目、反馈可见；清除后恢复 2 行、输入框清空、条目状态不变。
- * 单号：REQ-20261021-001
- */
-test('SC-REQ-LIST-05 搜索标题和编号并清除', { timeout: 30_000 }, async t => {
+/** 场景：标题、单号搜索及清除，反馈条呈现关键词、范围与清除入口。单号 REQ-20261021-001。 单号 REQ-20260910-009（来源 search-module-20260910-009.test.mjs）。 */
+test('SC-REQ-LIST-05 搜索标题和编号并清除', async t => {
+  // 输入：两个待接受条目「支持星际检索」「本地文件管理」
   const a = item(1, { title: '支持星际检索' }), b = item(2, { title: '本地文件管理' });
   const f = await openReqBoard(t, boardData({ items: [a, b] }));
+  // 输入：分别按标题词「星际」与完整单号搜索回车
   for (const query of ['星际', a.id]) {
     await f.page.locator(SEL.searchInput).fill(query);
     await f.page.locator(SEL.searchInput).press('Enter');
+    // 预期 1：每次只命中目标条目，搜索反馈可见且回显关键词与模块范围
     await expect(row(f, a.id)).toBeVisible();
     await expect(row(f, b.id)).toBeHidden();
     await expect(f.page.locator(SEL.searchFeedback)).toBeVisible();
+    await expect(f.page.locator(SEL.searchFeedback)).toContainText(`「${query}」`);
+    await expect(f.page.locator(SEL.searchFeedback)).toContainText('需求');
   }
+  // 输入：点「清空搜索」
   await f.page.locator(SEL.searchClear).click();
+  // 预期 2：清除后恢复 2 行、输入框清空、条目状态不变
   await expect(f.page.locator(SEL.reqRows)).toHaveCount(2);
   await expect(f.page.locator(SEL.searchInput)).toHaveValue('');
   assert.equal(readState(f, a.id).status, 'submitted');
 });
 
-/**
- * 编号：SC-REQ-LIST-06
- * 场景：文档正文搜索与点击命中。
- * 输入：
- * 【文件】一个条目 REQ-20261001-001：标题不含关键词，描述正文含独特词「量子桥接」
- *   （描述会写入 README.md 正文）。
- * 【界面】① 搜索「量子桥接」回车；② 在反馈区的文档命中条目（data-hit-doc=README.md）上点击。
- * 预期：搜索返回文档级命中；点击后详情打开该条目并显示含关键词的说明正文。
- * 单号：REQ-20261021-001
- */
-test('SC-REQ-LIST-06 文档命中可打开对应说明', { timeout: 30_000 }, async t => {
+/** 场景：文档正文搜索与点击命中。单号 REQ-20261021-001。 */
+test('SC-REQ-LIST-06 文档命中可打开对应说明', async t => {
+  // 输入：一个条目 REQ-20261001-001，标题不含关键词，描述正文含独特词「量子桥接」（描述会写入 README.md 正文）
   const a = item(1, { description: '说明包含量子桥接关键字。' });
   const f = await openReqBoard(t, boardData({ items: [a] }));
+  // 输入：搜索「量子桥接」回车
   await f.page.locator(SEL.searchInput).fill('量子桥接');
   await f.page.locator(SEL.searchInput).press('Enter');
+  // 预期 1：搜索返回文档级命中（反馈区文档命中条目 data-hit-doc=README.md 可见）
   const hit = f.page.locator(searchDocHit(a.id)).first();
   await expect(hit).toBeVisible();
+  // 输入：在文档命中条目上点击
   await hit.click();
+  // 预期 2：详情打开该条目并显示含关键词的说明正文
   await expect(f.page.locator(SEL.docView)).toContainText('量子桥接');
 });
 
-/**
- * 编号：SC-REQ-LIST-07
- * 场景：无结果搜索与失败重试。
- * 输入：
- * 【文件】一个待接受条目 REQ-20261001-001。
- * 【界面】① 搜索不存在的独特关键词（空态）；② 注入一次性故障（搜索 GET 返回 503）后
- *   搜索「需求」；③ 点反馈区重试按钮。
- * 预期：空结果有明确反馈；失败不伪装成空结果（错误文案可见）；重试恢复且关键词保留。
- * 单号：REQ-20261021-001
- */
-test('SC-REQ-LIST-07 搜索空态与失败重试', { timeout: 30_000 }, async t => {
+/** 场景：无结果搜索与失败重试。单号 REQ-20261021-001。 */
+test('SC-REQ-LIST-07 搜索空态与失败重试', async t => {
+  // 输入：一个待接受条目 REQ-20261001-001，搜索不存在的独特关键词（空态）
   const f = await openReqBoard(t, boardData({ items: [item(1)] }));
   await f.page.locator(SEL.searchInput).fill('不存在的独特关键词');
   await f.page.locator(SEL.searchInput).press('Enter');
+  // 预期 1：空结果有明确反馈
   await expect(f.page.locator(SEL.searchFeedback)).toContainText(/没有|无.*命中|未找到/);
+  // 输入：注入一次性故障（搜索 GET 返回 503）后搜索「需求」
   await f.environment.http.injectFault({ method: 'GET', path: '/api/search', status: 503, body: { error: '搜索服务暂不可用' }, once: true });
   await f.page.locator(SEL.searchInput).fill('需求');
   await f.page.locator(SEL.searchInput).press('Enter');
+  // 预期 2：失败不伪装成空结果，错误文案可见
   await expect(f.page.locator(SEL.searchFeedback)).toContainText('搜索服务暂不可用');
+  // 输入：点反馈区重试按钮
   await f.page.locator(SEL.searchRetry).click();
+  // 预期 3：重试恢复且关键词保留
   await expect(f.page.locator(SEL.searchFeedback)).not.toContainText('搜索服务暂不可用');
   await expect(f.page.locator(SEL.searchInput)).toHaveValue('需求');
 });
 
-/**
- * 编号：SC-REQ-LIST-08
- * 场景：已完成列表默认上限与历史搜索。
- * 输入：
- * 【文件】101 条已完成条目「归档需求001…101」，更新时间自 2026-10-01T00:00 起每分钟递增
- *   （最早一条 = 归档需求001，必然被截断在 100 条之外）。
- * 【界面】① 切「已完成」档看行数与计数提示；② 搜索最早一条的独特标题。
- * 预期：列表恰 100 行且提示条数为 100（截断说明）；搜索可命中被截断的历史条目并显示。
- * 单号：REQ-20261021-001
- */
-test('SC-REQ-LIST-08 已完成上限和历史定位', { timeout: 30_000 }, async t => {
+/** 场景：已完成列表默认上限与历史搜索。单号 REQ-20261021-001。 单号 REQ-20260908-002（来源 list-sort.test.mjs）。 */
+test('SC-REQ-LIST-08 已完成上限和历史定位', async t => {
+  // 输入：101 条已完成条目「归档需求001…101」，更新时间自 2026-10-01T00:00 起每分钟递增
+  //（最早一条 = 归档需求001，必然被截断在 100 条之外）
   const items = Array.from({ length: 101 }, (_, n) => item(n + 1, { status: 'done', title: `归档需求${String(n + 1).padStart(3, '0')}`, updatedAt: new Date(Date.UTC(2026, 9, 1, 0, n)).toISOString() }));
   const f = await openReqBoard(t, boardData({ items }));
+  // 输入：切「已完成」档
   await lane(f, 'done');
+  // 预期 1：列表恰 100 行且提示条数为 100（截断说明）
   await expect(f.page.locator(SEL.reqRows)).toHaveCount(100);
   await expect(f.page.locator(SEL.reqCount)).toContainText('100');
+  // 输入：搜索最早一条的独特标题
   await f.page.locator(SEL.searchInput).fill('归档需求001');
   await f.page.locator(SEL.searchInput).press('Enter');
+  // 预期 2：搜索可命中被截断的历史条目并显示
   await expect(row(f, items[0].id)).toBeVisible();
+});
+
+/** 场景：列表行不渲染与档位/单号重复的状态与类型徽章，操作按钮图标化并与单号同排。单号 BUG-20260907-010（来源 card-flag-dedup.test.mjs）。 单号 BUG-20260908-024（来源 planned-chip-dedup.test.mjs）。 单号 BUG-20260908-004（来源 type-chip-removed.test.mjs）。 单号 BUG-20260910-007（来源 bug-row-acts-icon-20260910-007.test.mjs）。 */
+test('SC-REQ-VISUAL-01 行徽章去重与图标操作', async t => {
+  // 输入：五档条目各一——待接受 / 已接受 / 已计划 / 待测试（in-progress + agentCompletedAt）/ 已完成
+  const items = [item(1), item(2, { status: 'accepted' }), item(3, { status: 'planned' }),
+    item(4, { status: 'in-progress', owner: 'codex', agentCompletedAt: '2026-10-07T10:00:00.000Z' }),
+    item(5, { status: 'done' })];
+  const f = await openReqBoard(t, boardData({ items }));
+  // 预期 1：待接受行操作图标化——复制/接受/编辑/删除四个 icon-act 图标按钮，动作语义由 aria-label 承载
+  const rowA = row(f, items[0].id);
+  await expect(rowA.locator('.row-acts .btn.icon-act')).toHaveCount(4);
+  await expect(rowA.locator('[data-accept-id]')).toHaveAttribute('aria-label', `接受 ${items[0].id}`);
+  await expect(rowA.locator('[data-rename-id]')).toHaveAttribute('aria-label', `编辑 ${items[0].id} 标题与描述`);
+  // 预期 2：操作按钮与单号同一行（card-top 内同排，y 坐标一致）
+  const cidBox = await rowA.locator('.cid').boundingBox();
+  const actBox = await rowA.locator('.row-acts .icon-act').first().boundingBox();
+  assert.ok(Math.abs(cidBox.y - actBox.y) < 8, `操作按钮应与单号同排：y ${cidBox.y} vs ${actBox.y}`);
+  // 预期 3：六档任意档位的列表行均无状态/类型徽章（单号前缀已区分类型、档位自身已表达状态）
+  for (const key of ['submitted', 'accepted', 'planned', 'developing', 'confirming', 'done']) {
+    await lane(f, key);
+    await expect(f.page.locator('#reqList .req-row .chip')).toHaveCount(0, { message: `档位 ${key} 行内不得有 chip 徽章` });
+  }
+  // 预期 4：详情抽屉头部同样无类型徽章
+  await lane(f, 'submitted');
+  await openItem(f, items[0].id);
+  await expect(f.page.locator('#drawer .chip')).toHaveCount(0);
+});
+
+/** 场景：全选/全不选为内联 SVG 图标按钮，列表头工具栏单行排列、勾选零跳变。单号 REQ-20260910-026（来源 caption-toolbar-icons-20260910-026.test.mjs）。 单号 BUG-20260910-019（来源 bug-select-icon-svg-20260910-019.test.mjs）。 单号 REQ-20260910-008（来源 caption-toolbar-20260910-008.test.mjs）。 单号 BUG-20260909-009（来源 caption-two-row-20260909-009.test.mjs）。 */
+test('SC-REQ-VISUAL-02 全选图标与工具栏单行布局', async t => {
+  // 输入：三个待接受条目
+  const items = [item(1), item(2), item(3)], f = await openReqBoard(t, boardData({ items }));
+  const selectAll = f.page.locator(SEL.selectAllButton), selectNone = f.page.locator(SEL.selectNoneButton);
+  // 预期 1：两按钮内容为内联 SVG（带勾方框 / 空方框），不再使用 ☑/☐ 字形，语义由 aria-label 承载
+  await expect(selectAll.locator('svg')).toHaveCount(1);
+  await expect(selectNone.locator('svg')).toHaveCount(1);
+  await expect(selectAll).toHaveAttribute('aria-label', '全选');
+  await expect(selectNone).toHaveAttribute('aria-label', '全不选');
+  await expect(selectNone).toBeDisabled();
+  const allText = await selectAll.textContent();
+  assert.equal(allText.includes('☑') || allText.includes('☐'), false, '不得再使用投票框字形');
+  // 预期 2：SVG 口径——viewBox 16、fill=none、stroke=currentColor，勾形 polyline 仅全选独有
+  const allSvg = await selectAll.locator('svg').evaluate(el => ({
+    viewBox: el.getAttribute('viewBox'), fill: el.getAttribute('fill'), stroke: el.getAttribute('stroke'),
+    hidden: el.getAttribute('aria-hidden'), polyline: el.querySelectorAll('polyline').length,
+  }));
+  assert.deepEqual(allSvg, { viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', hidden: 'true', polyline: 1 });
+  assert.equal(await selectNone.locator('svg').evaluate(el => el.querySelectorAll('polyline').length), 0);
+  // 预期 3：两图标按钮定宽等高（icon-act 口径一致）
+  const allBox = await selectAll.boundingBox(), noneBox = await selectNone.boundingBox();
+  assert.ok(Math.abs(allBox.width - noneBox.width) < 1 && Math.abs(allBox.height - noneBox.height) < 1, '全选/全不选应等宽等高');
+  // 预期 4：批量动作组恒不拆散（#captionActions 单行绑定）
+  assert.equal(await f.page.locator('#captionActions').evaluate(el => getComputedStyle(el).flexWrap), 'nowrap');
+  // 输入：勾选首项，动作组出现
+  await row(f, items[0].id).getByRole('checkbox').check();
+  // 预期 5：勾选不产生固定第二行——工具栏保持单行高度（计数在原行内追加，不折行）
+  const heightAfter = await f.page.locator('#reqCaption').evaluate(el => el.getBoundingClientRect().height);
+  assert.ok(heightAfter < 48, `勾选后工具栏应保持单行高度，实得 ${heightAfter}px`);
+});
+
+/** 场景：排序下拉与搜索框同排同高平齐，窄视口下组内仍不堆叠。单号 REQ-20260910-025（来源 sort-search-align-20260910-025.test.mjs）。 单号 BUG-20260910-018（来源 bug-sort-search-flat-20260910-018.test.mjs）。 单号 BUG-20260911-001（来源 bug-sort-search-flat-recurrence-20260911-001.test.mjs）。 */
+test('SC-REQ-VISUAL-03 排序搜索平齐不堆叠', async t => {
+  // 输入：已初始化空看板（排序选择器在需求模块初始化后可见）
+  const f = await openReqBoard(t, boardData());
+  const sort = f.page.locator(SEL.sortSelect), search = f.page.locator(SEL.searchInput);
+  // 预期 1：常规宽度下排序与搜索同排（y 一致）且等高平齐
+  let sortBox = await sort.boundingBox(), searchBox = await search.boundingBox();
+  assert.ok(Math.abs(sortBox.y - searchBox.y) < 2, `排序与搜索应同排：y ${sortBox.y} vs ${searchBox.y}`);
+  assert.ok(Math.abs(sortBox.height - searchBox.height) < 2, `排序与搜索应等高：${sortBox.height} vs ${searchBox.height}`);
+  // 输入：视口收窄到 502px（低于排序固有宽 + 间距 + 搜索包宽 380px 的打包阈值）
+  await f.page.setViewportSize({ width: 502, height: 900 });
+  // 预期 2：组内 nowrap 保证仍同排，不出现上下堆叠
+  sortBox = await sort.boundingBox(); searchBox = await search.boundingBox();
+  assert.ok(sortBox && searchBox && Math.abs(sortBox.y - searchBox.y) < 2, '窄视口下排序与搜索仍应同排（组内换行堆叠结构性不可达）');
 });

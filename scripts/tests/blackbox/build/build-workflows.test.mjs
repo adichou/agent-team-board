@@ -1,54 +1,58 @@
+// 版本工作流（发布页版本创建/删除/合并/添加条目）浏览器功能用例：真实页面与生产前后端，
+// 环境边界使用 litenvi-node（lite 链）。覆盖面：候选资格与全选、空选择拦截、创建持久化与
+// 整组提交关联、删除确认/失败重试、读取失败重试、添加条目跨版本占用排除、创建单飞、合并
+// 确认与失败重试。用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按
+// 「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { openBuild, VERSION, versionFile } from './lite-build-util.mjs';
 import { boardData, item } from '../lite-board.mjs';
 
-/**
- * 编号：SC-BUILD-FLOW-01
- * 场景：创建面板只列出未占用的已完成条目，支持全选全不选。
- * 输入：【文件】四条需求：001 已被版本占用、002/003 已完成、004 开发中。【界面】新建版本、全选、全不选。
- * 预期：只显示 002/003，空提交条目仍可选，勾选操作不创建版本。
- * 单号：REQ-20261025-001；来源：build-workflows-migration.mjs#candidateEligibilityAndAllSelection
- */
-test('SC-BUILD-FLOW-01 候选资格与全选全不选', { timeout: 30_000 }, async t => {
+/** 场景：创建面板只列未占用已完成条目，支持全选全不选；勾选不创建版本；候选行原生 tips
+ * 只显示标题；无候选空态口径只出现一次；「＋ 新建版本」在页签工具行可用。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#candidateEligibilityAndAllSelection）。 单号 BUG-20260914-004（来源 bug-build-candidate-occupied-20260914-004.test.mjs）。 单号 BUG-20260913-001（来源 bug-build-candidates-done-only-20260913-001.test.mjs）。 单号 BUG-20260914-002（来源 bug-build-pick-all-render-20260914-002.test.mjs）。 单号 REQ-20260913-001（来源 build-ui.test.mjs）。 单号 BUG-20260913-002（来源 bug-build-candidate-tips-title-20260913-002.test.mjs）。 单号 BUG-20260914-008（来源 bug-build-scope-dup-empty-20260914-008.test.mjs）。 单号 REQ-20260915-003（来源 build-release-card-items-search-20260915-003.test.mjs）。 */
+test('SC-BUILD-FLOW-01 候选资格与全选全不选', async t => {
+  // 输入：四条需求——001 已被版本占用、002/003 已完成、004 开发中；打开新建版本面板
   const items = [1, 2, 3, 4].map(n => item(n, { status: n === 4 ? 'in-progress' : 'done' }));
   const f = await openBuild(t, { ...boardData({ items }), versions: [{ ...VERSION, items: [{ itemId: items[0].id, commits: [] }] }] });
   await f.page.locator('#bldNewBtn').click();
+  // 预期 1：仅 002/003 可选
   await expect(f.page.locator('[data-pick="createPanel"]')).toHaveCount(2);
   for (const a of items.slice(1, 3)) await expect(f.page.locator(`[data-pick="createPanel"][data-item="${a.id}"]`)).toBeVisible();
+  // 输入：全选后全不选
   await f.page.locator('#bldPickAll').click();
   await expect(f.page.locator('[data-pick="createPanel"]:checked')).toHaveCount(2);
   await f.page.locator('#bldPickNone').click();
   await expect(f.page.locator('[data-pick="createPanel"]:checked')).toHaveCount(0);
+  // 预期 2：勾选操作零创建请求
   assert.equal(f.requests('POST', '/api/build/version').length, 0, '勾选不创建版本');
+  // 预期 2b：候选行原生 tips 只显示标题（不含单号，与版本详情正文条目行口径一致）
+  const tips = await f.page.locator(`label.check:has([data-pick="createPanel"][data-item="${items[1].id}"]) .bld-cand-title`).getAttribute('title');
+  assert.equal(tips, items[1].title, `候选行 tips 应只显示标题，实得：${tips}`);
+  // 预期 2c：无已完成条目看板打开创建面板——空态口径「暂无可纳入版本的条目」只出现一次
+  const f2 = await openBuild(t, { ...boardData({ items: [item(9, { status: 'in-progress' })] }), versions: [] });
+  await f2.page.locator('#bldNewBtn').click();
+  await expect(f2.page.locator('.bld-cand-empty')).toContainText('暂无可纳入版本的条目');
+  const emptyText = await f2.page.locator('#buildView').innerText();
+  assert.equal(emptyText.split('暂无可纳入版本的条目').length - 1, 1, '空态口径不得重复出现');
 });
 
-/**
- * 编号：SC-BUILD-FLOW-02
- * 场景：没有勾选条目时不能创建版本。
- * 输入：【文件】一个未占用的已完成需求。【界面】新建版本、不勾选、填写版本名称并创建。
- * 预期：显示请至少勾选一个条目，没有创建写请求。
- * 单号：REQ-20261025-001；来源：build-workflows-migration.mjs#emptySelectionDoesNotCreate
- */
-test('SC-BUILD-FLOW-02 空选择不创建版本', { timeout: 30_000 }, async t => {
+/** 场景：没有勾选条目时创建被拦截——明确提示、零创建请求。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#emptySelectionDoesNotCreate）。 */
+test('SC-BUILD-FLOW-02 空选择不创建版本', async t => {
+  // 输入：一个未占用的已完成需求；新建面板不勾选，填版本名称后创建
   const f = await openBuild(t, { ...boardData({ items: [item(1, { status: 'done' })] }), versions: [] });
   await f.page.locator('#bldNewBtn').click();
   await expect(f.page.locator('#bldCreateBtn')).toBeEnabled();
   await f.page.locator('#bldNewName').fill('空选择版本');
   await f.page.locator('#bldCreateBtn').click();
+  // 预期：提示「请至少勾选一个条目」，零创建请求
   await expect(f.page.locator('#buildView [role="alert"]')).toContainText('请至少勾选一个条目');
   assert.equal(f.requests('POST', '/api/build/version').length, 0, '空选择不能发送创建');
 });
 
-/**
- * 编号：SC-BUILD-FLOW-03
- * 场景：没有关联提交的已完成需求仍可纳入新版本。
- * 输入：【文件】一个已完成需求，无版本。【界面】新建、填写名称与版本号、勾选需求、创建、刷新两次。
- * 预期：服务端持久化版本和空提交数组，创建恰一次，刷新仍显示版本。
- * 单号：REQ-20261025-001；来源：build-workflows-migration.mjs#creationAssociatesWholeCommitGroup
- */
-test('SC-BUILD-FLOW-03 创建版本与刷新', { timeout: 30_000 }, async t => {
+/** 场景：无关联提交的已完成需求仍可整组纳入新版本；服务端落盘、刷新不重复创建。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#creationAssociatesWholeCommitGroup）。 */
+test('SC-BUILD-FLOW-03 创建版本与刷新', async t => {
+  // 输入：一个已完成需求（无版本）；新建面板填名称/版本号并勾选需求后创建
   const a = item(1, { status: 'done' });
   const f = await openBuild(t, { ...boardData({ items: [a] }), versions: [] });
   await f.page.locator('#bldNewBtn').click();
@@ -57,86 +61,85 @@ test('SC-BUILD-FLOW-03 创建版本与刷新', { timeout: 30_000 }, async t => {
   await f.page.locator('#bldNewVersion').fill('1.1.0');
   await f.page.locator(`[data-pick="createPanel"][data-item="${a.id}"]`).check();
   await f.page.locator('#bldCreateBtn').click();
+  // 预期 1：恰一次创建，请求来自真实表单，空提交数组整组关联
   await expect(f.page.locator('#bldNewName')).toHaveCount(0);
   const calls = f.requests('POST', '/api/build/version');
   assert.equal(calls.length, 1, '一次创建只发送一次请求');
   const body = JSON.parse(calls[0].body);
   assert.equal(body.name, '新版本', '请求名称应来自真实表单');
   assert.deepEqual(body.items, [{ itemId: a.id, commits: [] }], '空提交需求仍应整组关联');
+  // 预期 2：真实版本文件落盘
   const created = calls[0].serverResponse.json.version;
   assert.equal(JSON.parse(f.environment.fs.readTextFile(versionFile(created.id))).name, '新版本', '真实版本文件应落盘');
+  // 输入：连续两次刷新
   for (let i = 0; i < 2; i++) {
     await f.page.reload();
+    // 预期 3：刷新仍显示该版本
     await expect(f.page.locator(`[data-ver-id="${created.id}"]`)).toContainText('新版本');
   }
+  // 预期 4：刷新不重复创建
   assert.equal(f.requests('POST', '/api/build/version').length, 1, '两次刷新不重复创建');
 });
 
-/**
- * 编号：SC-BUILD-FLOW-04
- * 场景：删除版本需明确确认，取消保留版本。
- * 输入：【文件】一个草稿版本。【界面】删除→取消，再删除→确认删除。
- * 预期：取消零写入；确认删除一次，文件消失，列表恢复空态。
- * 单号：REQ-20261025-001；来源：build-workflows-migration.mjs#deleteVersionRefreshesSelectionAndEmptyState
- */
-test('SC-BUILD-FLOW-04 删除取消与确认', { timeout: 30_000 }, async t => {
+/** 场景：删除版本必须明确确认——取消零写入，确认删一次且文件消失、列表回空态；删除入口在
+ * 版本卡片标题行，AI 完善入口在右侧详情概况描述头。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#deleteVersionRefreshesSelectionAndEmptyState）。 单号 REQ-20260913-001（来源 build-ui.test.mjs）。 单号 BUG-20260913-004（来源 bug-build-ver-card-acts-20260913-004.test.mjs）。 */
+test('SC-BUILD-FLOW-04 删除取消与确认', async t => {
+  // 输入：一个草稿版本；选中版本确认 AI 完善入口在详情概况头
   const f = await openBuild(t);
+  await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click();
+  await expect(f.page.locator(`[data-ver-answer="${VERSION.id}"]`)).toBeVisible();
+  // 输入：点击卡片删除后在确认框取消
   await f.page.locator(`[data-ver-delete="${VERSION.id}"]`).click();
   await expect(f.page.locator('#bldDeleteWrap')).toBeVisible();
   await f.page.locator('#bldDeleteCancel').click();
+  // 预期 1：取消零写入、版本保留
   assert.equal(f.requests('POST', '/api/build/version/delete').length, 0, '取消删除不能写入');
   assert.equal(f.environment.fs.exists(versionFile(VERSION.id)), true, '取消应保留版本');
+  // 输入：再次删除并确认
   await f.page.locator(`[data-ver-delete="${VERSION.id}"]`).click();
   await f.page.locator('#bldDeleteGo').click();
+  // 预期 2：真实删除恰一次，版本文件消失、列表回空态
   await expect(f.page.locator('[data-ver-id]')).toHaveCount(0);
   assert.equal(f.requests('POST', '/api/build/version/delete').length, 1, '确认只删除一次');
   assert.equal(f.environment.fs.exists(versionFile(VERSION.id)), false, '真实服务器应删除版本文件');
 });
 
-/**
- * 编号：SC-BUILD-FLOW-05
- * 场景：版本删除失败保留版本并允许重试。
- * 输入：【文件】一个版本；delete 一次 409「版本合并中」。【界面】确认删除失败，再确认删除。
- * 预期：首次显示错误且文件保留；再次成功删除。
- * 单号：REQ-20261025-001；来源：build-workflows-migration.mjs#failedDeletionKeepsVersionAndAllowsRetry
- */
-test('SC-BUILD-FLOW-05 删除失败保留并重试', { timeout: 30_000 }, async t => {
+/** 场景：版本删除失败保留版本文件并允许重试。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#failedDeletionKeepsVersionAndAllowsRetry）。 */
+test('SC-BUILD-FLOW-05 删除失败保留并重试', async t => {
+  // 输入：一个版本；delete 一次 409「版本合并中」
   const f = await openBuild(t);
   await expect(f.page.locator(`[data-ver-delete="${VERSION.id}"]`)).toBeVisible();
   await f.environment.http.injectFault({ method: 'POST', path: '/api/build/version/delete', status: 409, body: { error: '版本合并中' }, once: true });
+  // 输入：确认删除（失败）
   await f.page.locator(`[data-ver-delete="${VERSION.id}"]`).click();
   await f.page.locator('#bldDeleteGo').click();
+  // 预期 1：失败文案可见、版本文件保留
   await expect(f.page.locator('#toast')).toContainText('删除失败');
   assert.equal(f.environment.fs.exists(versionFile(VERSION.id)), true, '失败不能删除版本文件');
+  // 输入：再次确认删除
   await f.page.locator(`[data-ver-delete="${VERSION.id}"]`).click();
   await f.page.locator('#bldDeleteGo').click();
+  // 预期 2：重试删除成功，失败与重试各一次请求
   await expect(f.page.locator('[data-ver-id]')).toHaveCount(0);
   assert.equal(f.requests('POST', '/api/build/version/delete').length, 2, '失败与重试各一次');
 });
 
-/**
- * 编号：SC-BUILD-FLOW-06
- * 场景：版本模块初次读取失败后重试。
- * 输入：【文件】一个草稿版本；state 一次 503「发布数据不可读」。【界面】进入发布并重试。
- * 预期：错误有明确原因；重试后显示真实版本，没有写请求。
- * 单号：REQ-20261025-001；来源：build-boundary-completion.mjs#releaseEntryWaitsForActualRead
- */
-test('SC-BUILD-FLOW-06 版本读取失败重试', { timeout: 30_000 }, async t => {
+/** 场景：版本模块初次读取失败明确报错，重试展示真实版本且零写请求。单号 REQ-20261025-001（来源 build-boundary-completion.mjs#releaseEntryWaitsForActualRead）。 */
+test('SC-BUILD-FLOW-06 版本读取失败重试', async t => {
+  // 输入：state 一次 503「发布数据不可读」
   const f = await openBuild(t, { faults: [{ method: 'GET', path: '/api/build/state', status: 503, body: { error: '发布数据不可读' }, once: true }] });
+  // 预期 1：错误原因可见
   await expect(f.page.locator('#buildView')).toContainText('发布数据不可读');
+  // 输入：点击重试
   await f.page.locator('#bldRetryLoad').click();
+  // 预期 2：真实版本展示，零创建请求
   await expect(f.page.locator(`[data-ver-id="${VERSION.id}"]`)).toBeVisible();
   assert.equal(f.requests('POST', '/api/build/version').length, 0, '读取重试不创建版本');
 });
 
-/**
- * 编号：SC-BUILD-FLOW-07
- * 场景：新版本自动纳入所选条目的全部提交。
- * 输入：【文件】一个已完成需求。【Git】两条主题均含该需求编号的真实沙盒提交，建立dev。【界面】新建版本并勾选需求。
- * 预期：请求包含两条真实hash，无需手选单个提交，不遗漏整组关联。
- * 单号：REQ-20261025-001；来源：build-workflows-migration.mjs#creationAssociatesWholeCommitGroup
- */
-test('SC-BUILD-FLOW-07 整组自动关联全部提交', { timeout: 30_000 }, async t => {
+/** 场景：新版本自动纳入所选条目的全部提交（整组关联，无需手选）。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#creationAssociatesWholeCommitGroup）。 单号 BUG-20260921-015（来源 bug-20260921-015.test.mjs）。 单号 REQ-20260927-002（来源 req-20260927-002.test.mjs）。 */
+test('SC-BUILD-FLOW-07 整组自动关联全部提交', async t => {
+  // 输入：一个已完成需求；两条主题均含该需求编号的提交，登记 dev 分支
   const a = item(1, { status: 'done' });
   const f = await openBuild(t, { ...boardData({ items: [a] }), versions: [], async setup(environment) {
     await environment.git.run(['commit', '--only', '-m', `feat: 第一组 ${a.id}`, '--', '.gitignore']);
@@ -145,73 +148,110 @@ test('SC-BUILD-FLOW-07 整组自动关联全部提交', { timeout: 30_000 }, asy
   } });
   const hashes = f.environment.git.log().map(entry => entry.hash).sort();
   assert.equal(hashes.length, 2, '世界中应恰有两条关联提交');
+  // 输入：新建版本并勾选该需求
   await f.page.locator('#bldNewBtn').click();
   await expect(f.page.locator('#bldCreateBtn')).toBeEnabled();
   await f.page.locator('#bldNewName').fill('整组关联版本');
   await f.page.locator('#bldNewVersion').fill('1.1.0');
   await f.page.locator(`[data-pick="createPanel"][data-item="${a.id}"]`).check();
   await f.page.locator('#bldCreateBtn').click();
+  // 预期：只纳入所选需求，且完整关联两条真实提交 hash（整组不遗漏）
   await expect(f.page.locator('#bldNewName')).toHaveCount(0);
   const payload = JSON.parse(f.requests('POST', '/api/build/version')[0].body);
   assert.equal(payload.items.length, 1, '只纳入所选的一个需求');
   assert.deepEqual(payload.items[0].commits.slice().sort(), hashes, '应完整关联两条真实提交hash');
 });
 
-/**
- * 编号：SC-BUILD-FLOW-08
- * 场景：现有版本添加条目时排除所有版本的占用。
- * 输入：【文件】001在当前版本、002在另一版本，003已完成未占用、004开发中。【界面】添加条目，全选并确认。
- * 预期：仅003可选，真实版本记录追加003且空提交保留，不改变其他版本。
- * 单号：REQ-20261025-001；来源：build-workflows-migration.mjs#addCandidatesExcludeEveryVersionOccupancy
- */
-test('SC-BUILD-FLOW-08 添加条目排除跨版本占用', { timeout: 30_000 }, async t => {
+/** 场景：添加条目排除所有版本的占用（含其他版本），当前版本真实追加且不影响他人；添加的
+ * 条目由服务端整组自动关联其全部提交。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#addCandidatesExcludeEveryVersionOccupancy）。 单号 BUG-20260921-015（来源 bug-20260921-015.test.mjs）。 单号 BUG-20260914-004（来源 bug-build-candidate-occupied-20260914-004.test.mjs）。 单号 REQ-20260927-002（来源 req-20260927-002.test.mjs）。 */
+test('SC-BUILD-FLOW-08 添加条目排除跨版本占用', async t => {
+  // 输入：001 在当前版本、002 在另一版本、003 已完成未占用（dev 上有其提交）、004 开发中；
+  // 当前版本点添加条目
   const items = [1, 2, 3, 4].map(n => item(n, { status: n === 4 ? 'in-progress' : 'done' }));
   const other = { ...VERSION, id: 'BLD-20261008-002', items: [{ itemId: items[1].id, commits: [] }] };
-  const f = await openBuild(t, { ...boardData({ items }), versions: [{ ...VERSION, items: [{ itemId: items[0].id, commits: [] }] }, other] });
+  const f = await openBuild(t, { ...boardData({ items }), versions: [{ ...VERSION, items: [{ itemId: items[0].id, commits: [] }] }, other], async setup(env) {
+    await env.git.run(['commit', '--only', '-m', `feat: 添加候选提交 ${items[2].id}`, '--', '.gitignore']);
+    await env.git.run(['branch', 'dev']);
+  } });
+  const candidateHash = f.environment.git.log()[0].hash;
   await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click();
   await f.page.locator('#bldAddItem').click();
+  // 预期 1：候选仅 003 可选
   await expect(f.page.locator('[data-pick="addPanel"]')).toHaveCount(1);
+  // 输入：勾选 003 并确认
   await f.page.locator(`[data-pick="addPanel"][data-item="${items[2].id}"]`).check();
   await f.page.locator('#bldAddSubmit').click();
+  // 预期 2：载荷只含未占用的已完成条目，payload 携带其整组自动关联提交（REQ-20260927-002
+  // 口径：整组 commits 数组随条目上送，无提交条目才为空数组）
   await expect(f.page.locator('#bldAddSubmit')).toHaveCount(0);
-  assert.deepEqual(JSON.parse(f.requests('POST', '/api/build/version/items')[0].body), { id: VERSION.id, action: 'add', items: [{ itemId: items[2].id, commits: [] }] }, '添加只提交未占用的已完成条目');
-  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id))).items.map(x => x.itemId), [items[0].id, items[2].id], '当前版本应真实追加关联');
+  assert.deepEqual(JSON.parse(f.requests('POST', '/api/build/version/items')[0].body), { id: VERSION.id, action: 'add', items: [{ itemId: items[2].id, commits: [candidateHash] }] }, '添加只提交未占用的已完成条目');
+  // 预期 3：当前版本真实追加，且服务端整组自动关联候选条目的全部提交
+  const stored = JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id)));
+  assert.deepEqual(stored.items.map(x => x.itemId), [items[0].id, items[2].id], '当前版本应真实追加关联');
+  assert.deepEqual(stored.items[1].commits, [candidateHash], '添加条目应整组自动关联其全部提交');
   assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(versionFile(other.id))).items, other.items, '其他版本关联不受影响');
 });
 
-/**
- * 编号：SC-BUILD-FLOW-09
- * 场景：创建在途禁止二次提交。
- * 输入：【文件】一条已完成需求。【界面】填写并勾选，创建响应闸门延迟，观察控件后放行。
- * 预期：提交禁用且请求一次，放行生成一个版本，保留首次名称。
- * 单号：REQ-20261025-001；来源：build-workflows-migration.mjs#creationIsSingleFlight
- */
-test('SC-BUILD-FLOW-09 创建在途禁止重复提交', { timeout: 30_000 }, async t => {
+/** 场景：创建在途禁用提交、只发一次请求；放行后生成一个版本并保留首次名称。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#creationIsSingleFlight）。 */
+test('SC-BUILD-FLOW-09 创建在途禁止重复提交', async t => {
+  // 输入：一条已完成需求；创建响应被闸门挂起
   let release;
   const gate = new Promise(resolve => { release = resolve; });
   const f = await openBuild(t, { ...boardData({ items: [item(1, { status: 'done' })] }), versions: [], faults: [{ method: 'POST', path: '/api/build/version', phase: 'response', wait: gate, once: true }] });
   t.after(release);
+  // 输入：填写并勾选后提交（响应挂起）
   await f.page.locator('#bldNewBtn').click();
   await expect(f.page.locator('#bldCreateBtn')).toBeEnabled();
   await f.page.locator('#bldNewName').fill('只创建一次');
   await f.page.locator('[data-pick="createPanel"]').check();
   await f.page.locator('#bldCreateBtn').click();
+  // 预期 1：提交按钮禁用、请求只发一次
   await expect(f.page.locator('#bldCreateBtn')).toBeDisabled();
   await expect.poll(() => f.requests('POST', '/api/build/version').length).toBe(1);
+  // 输入：放行响应
   release();
+  // 预期 2：面板收起、在途与完成合计只创建一次、首次名称持久化
   await expect(f.page.locator('#bldNewName')).toHaveCount(0);
   assert.equal(f.requests('POST', '/api/build/version').length, 1, '在途与完成只创建一次');
   assert.equal(f.requests('POST', '/api/build/version')[0].serverResponse.json.version.name, '只创建一次', '首次表单名称应持久化');
 });
 
-/**
- * 编号：SC-BUILD-FLOW-10
- * 场景：合并确认取消、失败反馈与重试。
- * 输入：【文件】草稿版本。【Git】main提交与dev。【界面】取消一次合并，再确认时一次503，随后重试。
- * 预期：取消无请求，失败恢复控件且版本保留，重试成功显示已合并。
- * 单号：REQ-20261025-001；来源：build-workflows-migration.mjs#mergeFeedbackAndDuplicateGuard
- */
-test('SC-BUILD-FLOW-10 合并确认与失败后重试', { timeout: 30_000 }, async t => {
+/** 场景：合并确认取消零请求，失败恢复控件且版本保留，重试成功显示已合并。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#mergeFeedbackAndDuplicateGuard）。 单号 REQ-20260926-002（来源 req-20260926-002.test.mjs）。 单号 BUG-20260928-001（来源 bug-20260928-001.test.mjs）。 */
+test('SC-BUILD-FLOW-10 合并确认与失败后重试', async t => {
+  // 输入：待合并版本（条目已在 dev 上提交）；main 初始提交与 dev 分支 + dev 上的条目提交
+  const f = await openBuild(t, { ...boardData({ items: [item(1, { status: 'done' })] }), versions: [{ ...VERSION, merge: {}, items: [{ itemId: 'REQ-20261001-001', commits: ['02'.repeat(20)] }] }], async setup(env) {
+    await env.git.run(['commit', '--only', '-m', 'chore: 初始提交', '--', '.gitignore']);
+    await env.git.run(['branch', 'dev']);
+    await env.git.run(['switch', 'dev']);
+    await env.git.run(['commit', '--only', '-m', 'feat: 待合并条目 REQ-20261001-001', '--', '.gitignore']);
+  } });
+  // 输入：打开合并确认框后取消
+  await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click({ timeout: 3_000 });
+  await f.page.locator('[data-step="merge"]').click({ timeout: 3_000 });
+  await expect(f.page.locator(`[data-ver-merge="${VERSION.id}"]`)).toBeVisible();
+  await f.page.locator(`[data-ver-merge="${VERSION.id}"]`).click({ timeout: 3_000 });
+  await f.page.locator('#bldMergeCancel').click({ timeout: 3_000 });
+  // 预期 1：取消零合并请求
+  assert.equal(f.requests('POST', '/api/build/version/merge').length, 0, '取消合并不能发写请求');
+  // 输入：再确认时合并注入一次 503
+  await f.environment.http.injectFault({ method: 'POST', path: '/api/build/version/merge', status: 503, body: { error: '合并暂不可用' }, once: true });
+  await f.page.locator(`[data-ver-merge="${VERSION.id}"]`).click({ timeout: 3_000 });
+  await f.page.locator('#bldMergeGo').click({ timeout: 3_000 });
+  // 预期 2：失败文案可见、控件恢复、版本未合并
+  await expect(f.page.locator('#toast')).toContainText('合并暂不可用');
+  await expect(f.page.locator(`[data-ver-merge="${VERSION.id}"]`)).toBeEnabled();
+  // 输入：重试合并
+  await f.page.locator(`[data-ver-merge="${VERSION.id}"]`).click({ timeout: 3_000 });
+  await f.page.locator('#bldMergeGo').click({ timeout: 3_000 });
+  // 预期 3：版本真实合并，失败与重试各一次请求
+  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id))).status).toBe('merged');
+  assert.equal(f.requests('POST', '/api/build/version/merge').length, 2, '失败和重试各合并一次');
+});
+
+/** 场景：合并页签呈现隔离分析一行汇总与折叠明细，不再渲染与详情重复的「发布范围」区块；
+ * 可合并版本的主按钮无禁用归因。单号 REQ-20260921-015（来源 req-20260921-015.test.mjs）。 单号 REQ-20260927-004（来源 req-20260927-004.test.mjs）。 单号 BUG-20260921-014（来源 bug-build-merge-scope-removal-20260921-014.test.mjs）。 单号 BUG-20260920-006（来源 bug-build-merge-click-feedback-20260920-006.test.mjs）。 单号 BUG-20260926-003（来源 bug-20260926-003.test.mjs）。 */
+test('SC-BUILD-FLOW-11 合并页隔离分析呈现', async t => {
+  // 输入：待合并版本（条目已在 dev 上提交），打开合并页签
   const f = await openBuild(t, { ...boardData({ items: [item(1, { status: 'done' })] }), versions: [{ ...VERSION, merge: {}, items: [{ itemId: 'REQ-20261001-001', commits: ['02'.repeat(20)] }] }], async setup(env) {
     await env.git.run(['commit', '--only', '-m', 'chore: 初始提交', '--', '.gitignore']);
     await env.git.run(['branch', 'dev']);
@@ -220,17 +260,13 @@ test('SC-BUILD-FLOW-10 合并确认与失败后重试', { timeout: 30_000 }, asy
   } });
   await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click({ timeout: 3_000 });
   await f.page.locator('[data-step="merge"]').click({ timeout: 3_000 });
-  await expect(f.page.locator(`[data-ver-merge="${VERSION.id}"]`)).toBeVisible();
-  await f.page.locator(`[data-ver-merge="${VERSION.id}"]`).click({ timeout: 3_000 });
-  await f.page.locator('#bldMergeCancel').click({ timeout: 3_000 });
-  assert.equal(f.requests('POST', '/api/build/version/merge').length, 0, '取消合并不能发写请求');
-  await f.environment.http.injectFault({ method: 'POST', path: '/api/build/version/merge', status: 503, body: { error: '合并暂不可用' }, once: true });
-  await f.page.locator(`[data-ver-merge="${VERSION.id}"]`).click({ timeout: 3_000 });
-  await f.page.locator('#bldMergeGo').click({ timeout: 3_000 });
-  await expect(f.page.locator('#toast')).toContainText('合并暂不可用');
-  await expect(f.page.locator(`[data-ver-merge="${VERSION.id}"]`)).toBeEnabled();
-  await f.page.locator(`[data-ver-merge="${VERSION.id}"]`).click({ timeout: 3_000 });
-  await f.page.locator('#bldMergeGo').click({ timeout: 3_000 });
-  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id))).status).toBe('merged');
-  assert.equal(f.requests('POST', '/api/build/version/merge').length, 2, '失败和重试各合并一次');
+  // 预期 1：隔离分析以一行汇总 + 明细折叠呈现（含「隔离分析」区块标题）
+  await expect(f.page.locator('#buildView')).toContainText('隔离分析');
+  // 预期 2：合并页签不再渲染「发布范围」区块（与详情信息重复，已移除）
+  const mergeText = await f.page.locator('#buildView').innerText();
+  assert.equal(mergeText.includes('发布范围'), false, '合并页签不得再渲染发布范围区块');
+  // 预期 3：可合并版本的主合并按钮可点击（无 aria-disabled 归因）
+  const mergeBtn = f.page.locator(`[data-ver-merge="${VERSION.id}"]`);
+  await expect(mergeBtn).toBeVisible();
+  assert.equal(await mergeBtn.getAttribute('aria-disabled'), null, '可合并版本主按钮不应带禁用归因');
 });
