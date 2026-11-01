@@ -10,6 +10,19 @@ blackbox/tasks/dispatch.test.mjs SC-DISPATCH-10（新模型重试绑定运行且
 
 ## 复现步骤
 
-1.
+1. 单文件执行命令：`node --test scripts/tests/blackbox/tasks/dispatch.test.mjs`。原登记时 SC-DISPATCH-10 预期 4 失败（预期请求数 2 实得 3），在当时代码与环境中连续 5 次失败；这是历史观察，当前代码验证结果见下方说明。
+2. 诊断探针证据（本机 Chromium，已随排查清理）：
+   - 最小复现：disabled=true 的 button 上 `locator.dispatchEvent('click')` 监听器照常执行（fires=1）；页面内 `el.dispatchEvent(new MouseEvent('click'))` 同样执行。
+   - disabled setter 桩栈：仅两次调用——首击 503 失败路径 busy(false)（app.mjs retryCodex:1022）与二击 busy(true)（app.mjs retryCodex:1002）；此后无任何 setter、无重渲染（MutationObserver replaced=0）、按钮恒 disabled=true——第三请求确由 dispatchEvent 触发监听器产生。
+   - 用例内页面时钟被冻结（openDispatch 的 clock.pauseAt），无轮询定时器活动。
+3. `node scripts/tests/blackbox.test.mjs` 聚合同日 17:10 曾 223/223 通过、17:45 复跑 222/223（仅此例失败）——通过依赖竞态相位，非稳定行为。
+
+**执行机制核对（2026-11-02）**：当前 `dispatch.test.mjs` 经 `lite-board.mjs` 使用 litenvi-node 的 lite 门面、进程内 `serveCmd` 与真实 Chromium；服务端以原生 `import()` 加载，不经过旧 `environment.mjs` 的 `vm.SourceTextModule` / `vm.SyntheticModule` 加载链。因此本用例无需 `--experimental-vm-modules`；原复现命令多带了该参数，不能据此判断当前用例仍依赖 VM。`scripts/tests/blackbox.test.mjs` 聚合入口目前仍传入该参数，本轮仅澄清条目文档，未修改聚合入口。
+
+本轮实测（Node v22.12.0）：`env -u NODE_OPTIONS node --test --test-name-pattern=SC-DISPATCH-10 scripts/tests/blackbox/tasks/dispatch.test.mjs`，1/1 通过、0 失败。当前用例已使用 `page.mouse.click()` 对禁用按钮执行真实二次点击，上方 `dispatchEvent` 失败证据保留为原登记时的历史记录；本次通过不代表整套聚合测试通过或条目已完成人工验收。
+
+## 期望行为
+
+SC-DISPATCH-10 在任何相位稳定通过：busy 门控语义（在途重复触发不产生第二个请求）以可靠手段断言（如点击处理器加状态守卫后用 dispatchEvent 复现，或改断言 busy 窗口内按钮 disabled 且零新增请求），不再依赖「disabled 按钮吞掉程序化 dispatchEvent」这一在本机不成立的前提。
 
 ## 期望行为
