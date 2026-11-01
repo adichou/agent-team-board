@@ -1,13 +1,13 @@
 # 测试报告 — REQ-20261031-004 blackbox扩展：部分覆盖缺口场景补齐
 
-- 时间：2026-11-01T16:55:08.003Z
+- 时间：2026-11-01T19:45:51.818Z
 - 执行者：zcode-contract-migration
 - 测试框架：node:test（blackbox Playwright 页面用例 + 迁移/退役/静态守卫）
 - 覆盖率：100%
 
 ## 总结
 
-contract再分析首批页面迁移：9条原例核销（页面断言先行6文件全绿；新建POLICY-06/PROJECT-09/PROJECT-10、扩展6处既有SC；两处按产品真实口径校准）；4文件删例+orchestration退役；台账blackbox38/contract319；三守卫+npm test 193文件0失败
+合同全量迁移执行：新增/扩展SC 40+（含继承目录/确认核验/防抖时钟/竞态矩阵等经npm/codex用户命令与函数式porcelain脚刻真实页面化），29文件退役，台账blackbox117/contract240，npm test 193文件0失败，三守卫全绿
 
 ## 明细
 

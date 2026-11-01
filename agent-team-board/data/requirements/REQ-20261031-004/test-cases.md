@@ -261,3 +261,44 @@
 - 原例核销：4 个 contract 文件删 9 例后定向执行通过（boundary 9、controls 5、composition 2、residual 10）；contract-app-orchestration-completion.mjs 三例全退役，文件删除（80 个用例文件）。
 - 机器台账同步：9 条 disposition→blackbox（含 targets+replacementNote，删 retainedReason），4 文件 sha256 刷新，orchestration removed=true；处置分布 blackbox 38 / contract 319 / static 16，总数 379 不变。
 - 守卫通过：迁移守卫（8 旧文件完成替换、379 场景、目录↔模块一致）、静态约束（23/23）、004 退役守卫（7/7，G5 全量用例注释一致性）。
+
+
+## 2026-11-02 第二轮：合同全量迁移执行（app/application + board + confirms + requirements/items + B6 复核）
+
+按再分析合同实施顺序执行全部批次（页面断言先行、核销后更新台账），隐藏/内部/退役组件按已确认口径保留。
+
+### 台账终态
+
+- 处置分布：blackbox **117** / contract **240** / static 16 / 早期全替换 6；**29 个旧文件完成替换**（web-actions 目录 82→59 项）。
+- 三守卫全绿：迁移守卫（379 场景、目录↔模块一致、保留文件 sha256 锁定）、004 退役守卫（7/7）、静态约束（23/23）。
+
+### 新增/扩展页面场景（本轮）
+
+| 域 | 新增 SC | 扩展 SC |
+| ---- | ---- | ---- |
+| requirements | LIST-10（防抖 249/250+Enter）、LIST-11（档位快照恢复）、LIST-12（同秒回退+非法键）、CREATE-13（粘贴分流）、HOLD-09（时间线倒序）、DETAIL-15（Bug 右键菜单） | TASK-02、LIST-03/05、BATCH-02/07、POLICY（新增 06）、CREATE-01/07、DETAIL-10（+404 回退） |
+| tasks/confirms | CONFIRM-13（归属门槛+include 载荷）、CONFIRM-14（迟到成功不发布）、CONFIRM-15（阶段进度/终态收敛）、CONFIRM-16（续跑卡归属+复制失败保留）、CONFIRM-18（重新核验+legacy 指纹）、CONFIRM-19（测试失败拒绝） | CONFIRM-05（+interrupted/409）、CONFIRM-11（注解） |
+| dispatch | DISPATCH-11（恢复/重试资格矩阵八例）、DISPATCH-12/13（继承解析+模型目录/缺失+目录失败）、DISPATCH-14（分页与加载完收敛） | DISPATCH-08（+在途单飞+迟到零写入） |
+| commands | CMD-11（存储不可用会话可用刷新不恢复） | CMD-02/03/05/06/07/08/10（注解） |
+| build | EDIT-09（后台刷新保稿）、FLOW-12（构建页签快照恢复）、FLOW-13（轮询随进出收敛） | — |
+| project | PROJECT-09（导入迟到入册）、PROJECT-10（注册表失败禁创建+重试）、PROJECT-11（深链保留+不改注册表）、PROJECT-12（未知模块忽略）、PROJECT-13（关闭清确认+还焦点）、PROJECT-14（快照项目隔离） | PROJECT-07 |
+| tasks 面板 | TASK-14（已结束批次文案） | TASK-13（预览排除已认领+最旧优先+搜索不缩+离开零确认读） |
+| setting | SETTING-15（历史非布尔默认关） | — |
+
+### 夹具能力增强（本轮，scripts/tests 内）
+
+- `lite-git-script`：porcelain 脚刻支持**函数形态**（逐次求值）——补交→复验类场景工作区视图随 add/commit 演进。
+- `lite-board` seedApi 增加 `readTextFile`（种子读改写既有账本）。
+- 用户级命令注册（`defineUserCommand`）承接 `codex debug models`（真目录）与 `npm test`（pkg_run 异步面）——继承解析/模型目录/确认核验链路真实页面化。
+
+### 保留分类（写实理由见台账 replacementNote/retainedReason）
+
+- **夹具/进程边界**：模态内 /state refresh（弹层无数据刷新入口）、stopCancellation（真实可停止调度执行）、timeline 记录行与 queueAndRecord（活动批次装配）、attribution 已入库混合（真实差分不可达）、time-local（lite-browser 无 timezoneId）、diff-view 深呈现矩阵（需修改型 diff 种子；挂载/失败/视图切换已由 SC-CONFIRM-08 承接）。
+- **内部/防御**：panelDefaults、观察器 W1/W2、settings 工厂分支、各类「非法直接输入」矩阵。
+- **隐藏/未接线**（用户已确认范围）：files/marketing/release/oncall/req-discussion/splitter/testing-domain/quality-devtesting/banner、form-search 的 ask 段、prel 旧发布。
+- **拆分保留**：form-search/input-rule/items-*/plan-*/restore/settings 域等页面可见面已由 targets 所列 SC 承接、内部断言按拆分口径保留。
+
+### 与原合同的差异核销（按真实行为修正预期）
+
+- commitVisible 实际要求 in-progress 且已上报；迟到导入完成即切换（与 SC-PROJECT-07 同口径）；已取消运行详情口径仍可恢复/可重试（开新尝试）。
+- `continueWithoutFingerprintRejected` 的拒绝断言与现产品不符：fingerprint 现为可选 legacy 兼容（缺省按现场重算、直连 200）——按真实行为核销（SC-CONFIRM-18 直连段）。
