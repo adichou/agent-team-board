@@ -85,6 +85,37 @@ blackbox 页面黑盒边界目前由守卫测试内的**源文本正则**扫描�
 
   参考：[ESLint 按文件配置](https://eslint.org/docs/latest/use/configure/configuration-files)、
   [CommonJS 模块限制](https://eslint.org/docs/latest/rules/no-restricted-modules)。
+- **R5 Blackbox 行为边界与质量检查候选（文档讨论方案，尚未实施）**：以
+  REQ-20261025-001 的完整生产页面／环境边界替身原则、当前迁移守卫及
+  REQ-20261031-004 的 SC 注释要求为依据。除 R1/R4 外，还可检查以下内容；既有边界优先，
+  新增质量建议经存量评估后再启用，不把候选规则自动视为已生效禁令。
+
+  | 检查项 | 可检查的违规或缺口 | 实现方式及适用边界 |
+  | ---- | ---- | ---- |
+  | 不绕过真实页面 | 直接调用 action／工厂、经 evaluate 调业务函数或改业务状态、用 HTTP 写请求代替用户操作 | 项目自定义规则追踪 fixture/page/请求绑定；seed/setup 初始化与只读请求观测按角色放行 |
+  | 不替换业务结果 | page/context 路由桩、业务函数替换、覆盖 fetch/XMLHttpRequest/浏览器全局以伪造成功 | R1 扩展自定义规则；环境边界失败注入、请求闸门与已批准的 lite timer 门面放行，不禁止全部 mock |
+  | 异步动作与断言被等待 | 漏 await/return 的 Playwright 操作、异步 expect、expect.poll | 候选 `playwright/missing-playwright-await`，对 fixture.page、locator 别名及操作方法核验能力；合法 return、Promise.all 与先保存后等待放行 |
+  | 不靠固定睡眠同步 | waitForTimeout、用 setTimeout 包装 sleep 等待页面“应该完成” | 候选 `playwright/no-wait-for-timeout` ＋ 自定义补位；使用可观察条件等待，合法 clock/timer 控制不误报 |
+  | 不强行绕过交互限制 | click/fill/check 的 force:true；用 dispatchEvent/DOM click 假装证明真实点击或禁用按钮行为 | 候选 `playwright/no-force-option` ＋ 自定义检查；合成事件用于边界输入的既有场景单列例外，不全禁 dispatchEvent |
+  | 用例不被缩减执行 | node:test 的 only/skip/todo 方法、选项及 t.skip/t.todo；重复场景标题或 SC 编号 | 按 node:test 实际绑定自定义检查；跨文件 SC 唯一性保留集中守卫，运行参数过滤及实际执行数仍靠运行器核验 |
+  | 不吞掉失败 | 空 catch、catch 后默认成功、finally 中 return 覆盖断言异常 | 内置 no-empty、no-unsafe-finally 加项目规则；有注释的空 catch 也需补查，预期失败断言与合法清理不误报 |
+  | 存在可诊断断言 | 用例没有 assert/expect/认可断言 helper，仅 console.log；明显恒真断言、缺少断言消息 | 自定义规则兼容 node:assert 与 Playwright expect；消息位置按 API 签名检查，不声称能证明断言充分性 |
+  | 注释与归属完整 | 紧邻场景注释缺场景／单号，体内缺输入／预期标注；场景名与所在模块不符 | 解析 AST 与注释，按当前 SC 格式检查；来源映射、条目真实性仍由台账／集中核验承担 |
+  | 临时资源登记清理 | 请求闸门没有 finally 释放、临时故障移除与资源关闭缺少登记 | 自定义检查已知 API 的 finally/t.after/统一 fixture 清理模式；共享浏览器由 fixture 收口，不要求每例 close；实际残留仍运行时检查 |
+
+  不整体开启插件推荐配置。当前用例注册来自 `node:test`，`expect` 来自 `@playwright/test`，
+  与 Playwright Test runner 并非同一结构；每条复用规则须验证能识别本仓导入、fixture 和别名。
+  `no-conditional-in-test`、禁止 CSS locator／nth、限制断言数量等不自动列为本仓规范：表驱动、
+  竞态流程及当前定位方式存在合法用途。
+
+  `page/locator.evaluate()` 的只读 DOM、计算样式、布局观测、滚动，以及明确初始化阶段的
+  storage 准备允许；禁止的是业务捷径与替换。字符串脚本也须解析，无法分析的脚本在受限边界
+  报错并要求改为可检查形式；`browser-signals.mjs` 的公共 timer 注入按明确文件和允许门面
+  单列，不作为任意脚本执行豁免。旧 VM/API 用例规范的 runCases 与体内零注释约定不搬到 SC 用例。
+
+  参考：[Playwright 插件规则目录](https://github.com/mskelton/eslint-plugin-playwright#rules)、
+  [异步等待检查](https://github.com/mskelton/eslint-plugin-playwright/blob/main/docs/rules/missing-playwright-await.md)、
+  [ESLint finally 检查](https://eslint.org/docs/latest/rules/no-unsafe-finally)。
 - **配合项**：litenvi-node 残余 `_` 前缀标识符 8 个（`_argv _ctx _enc _host _match _port
   _startupError _target`）逐个归位（文件私有 → `f_`、包内协作 → `pkg_`、误用 → 去前缀），并对新增
   `_` 前缀导出报错防回潮。
@@ -113,6 +144,7 @@ blackbox 页面黑盒边界目前由守卫测试内的**源文本正则**扫描�
 - [ ] 页面用例缺少正确装配依赖链，或仅添加未使用的占位导入时报错；经认可业务 helper 使用入口放行
 - [ ] 错误依赖经动态导入、require/createRequire、再导出、别名或目录外本地 helper 中转仍报错；页面边界内无法静态确定目标的加载表达式报错
 - [ ] 多条用例共享装配 helper 不误报；正确导入与错误导入并存仍报错，不以静态导入检查代替行为验证
+- [ ] R5 各候选完成与既有规范的对应、存量兼容性及 node:test/fixture 识别评估，记录启用项与暂缓项；启用规则具有违规与合法例外的对照用例
 - [ ] `npm run lint` 可独立执行；编辑器能即时提示；`npm test` 在业务测试前运行 lint，保留直接
       执行测试入口时的 spawn eslint 守卫，保持全量单闸门语义
 - [ ] CI 执行 `eslint . --max-warnings 0`，存在违规或警告时检查失败，阻止合并

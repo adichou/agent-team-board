@@ -110,6 +110,51 @@ ESLint，本节是实施方案，不表示规则已生效。
 [按文件配置](https://eslint.org/docs/latest/use/configure/configuration-files)、
 [自定义规则](https://eslint.org/docs/latest/extend/custom-rules)。
 
+### R5 Blackbox 规则候选与落地评估
+
+完整候选矩阵见 README R5。本轮仅补充方案与评估用例，不安装依赖、不改生产或测试源码。
+规则分成既有黑盒边界的 AST 落地，以及异步等待、固定睡眠、失败传播等新增质量建议；后者须
+先做存量评估，不能将现有合法场景批量报错后靠关闭规则或删断言解决。
+
+实施顺序建议：
+
+1. 先落 R1/R4，并扩展页面调用来源归因：禁止业务函数捷径、业务状态赋值、路由伪造成功；
+   明确 seed/setup、只读观测与失败注入的允许范围。
+2. 核验 `eslint-plugin-playwright` 中 missing-playwright-await、no-wait-for-timeout、
+   no-force-option 的可复用性，逐条配置，不整体继承 recommended。当前 runner 是 node:test，
+   需测试具名／默认／改名导入、fixture.page、locator 别名、expect.poll、return、Promise.all
+   与先保存 Promise 后等待；操作方法检测选项以拟锁定版本实际支持为准。
+3. node:test 专属用例执行完整性自定义处理：识别 test/describe 的 only、skip、todo 变体、
+   options 及 TestContext 跳过；同文件重名检查可 lint，跨文件 SC 唯一性和迁移映射仍归集中守卫。
+4. 断言／注释检查识别真实绑定：node:assert/strict 的默认与具名导入、Playwright expect 及
+   配置认可的断言 helper。不能只因出现名为 assert/expect 的变量就放行；也不能把 helper 内的
+   合法断言判为空用例。按 API 位置核验消息，语法性恒真检查不能代替有效业务预期评审。
+5. 清理模式只对已知公共 API 检查：如 Promise.withResolvers 闸门在 finally 释放，移除函数
+   登记到 t.after 或统一 fixture 清理。资源是否实际释放、时序是否正确由运行时收尾继续核验。
+
+evaluate 检查按执行上下文分类，不以成员名一刀切：允许 DOM/样式观测、滚动与初始化存储；
+禁止调用页面业务入口、改业务容器和替换浏览器全局。函数回调与字符串脚本分别解析，模板
+插值可静态分析时展开检查；受限边界内不能分析时报错。browser-signals 的门面注入采用
+文件＋允许公共 API 的窄例外，不能仅凭文件名放行任意脚本。dispatchEvent 边界输入同样按
+场景配置，不能用合成点击断言“禁用按钮吞掉真实点击”。
+
+内置 no-empty 可拦无注释空块，不能完整发现吞错；项目规则还要处理带注释的空 catch、
+Promise.catch 空回调和将失败改写为成功的已知模式。no-unsafe-finally 防止 finally 控制流
+覆盖先前失败；合法 assert.rejects/throws、预期失败捕获及必要清理须有反例保证不误报。
+
+规范来源以当前 SC 页面测试为准：REQ-20261025-001、迁移守卫、REQ-20261031-004 的注释
+要求。旧 VM/API 测试 skill 的 runCases/体内零注释规则不作为 Blackbox 检查项。
+布局是否符合预期、每次写后重读是否充分、竞态覆盖是否完整、分支覆盖率是否达标及无资源残留
+均不以 lint 结论代替实际测试；保持 SHA-256、台账与映射守卫职责。
+
+如采用 Playwright 插件，应通过 npm 引入、锁定与 ESLint v9 兼容的版本，在 licenses.md 维护
+版本／License／仓库信息；本轮仅选型候选，未安装或验证插件运行。
+
+参考：[插件规则目录](https://github.com/mskelton/eslint-plugin-playwright#rules)、
+[异步等待规则](https://github.com/mskelton/eslint-plugin-playwright/blob/main/docs/rules/missing-playwright-await.md)、
+[no-empty](https://eslint.org/docs/latest/rules/no-empty)、
+[no-unsafe-finally](https://eslint.org/docs/latest/rules/no-unsafe-finally)。
+
 ### 接入与闸门
 
 - `npm run lint` 独立可跑；编辑器通过 ESLint 集成在编辑或保存时即时显示违规。
@@ -144,5 +189,6 @@ ESLint，本节是实施方案，不表示规则已生效。
   本单验收含消费侧检查即可，litenvi 侧自行全绿。
 - **性能**：lint 全仓成本以 flat config 分区收敛（blackbox 分区 + 全局 import 分区），单轮秒级，
   不进测试热路径。
-- **范围边界**：不搭车修改既有正则守卫的数据核验部分；不引入 Prettier / 其他插件；不改动
+- **范围边界**：不搭车修改既有正则守卫的数据核验部分；不引入 Prettier；Playwright lint 插件
+  仅作为 R5 评估候选，按兼容性和许可核验后决定引入，不加入无关插件；不改动
   PreToolUse 钩子。

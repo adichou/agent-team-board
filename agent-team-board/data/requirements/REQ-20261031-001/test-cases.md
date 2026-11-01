@@ -20,3 +20,17 @@
 | 14 | 页面用例缺少正确装配入口或只加未使用的占位导入时报错；直接使用入口与经认可业务 helper 使用均放行 | P0 | 待执行 |
 | 15 | 多条 test 共享装配 helper 不误报；正确与错误导入同时存在仍报错；页面边界内无法确定目标的加载表达式报错 | P0 | 待执行 |
 | 16 | 指定库接口契约测试合法导入 environment 放行；同样导入迁入页面测试或其可达 helper 后报错 | P0 | 待执行 |
+
+以下为 R5 候选规则的评估用例，先确认启用范围再实施；结果未执行不表示规则已生效。
+
+| # | 评估用例 | 优先级 | 结果 |
+| -- | ---- | ------ | ---- |
+| 17 | 页面业务函数直调、业务状态写入、路由成功桩与浏览器全局替换被识别；只读布局、滚动、初始化 storage 与合法故障注入不误报 | P0 | 待评估 |
+| 18 | node:test + Playwright expect 下漏等操作、异步 matcher 与 expect.poll 被识别；return、Promise.all、先保存后等待及 fixture/locator 别名正确处理 | P0 | 待评估 |
+| 19 | waitForTimeout 与 sleep 包装被识别；条件等待、clock 控制与批准的公共 timer 门面不误报 | P1 | 待评估 |
+| 20 | Playwright force:true 与伪装真实点击的合成事件被识别；业务请求的 force 字段及明确边界输入场景不误报 | P0 | 待评估 |
+| 21 | node:test 的 only/skip/todo 方法、options 与 TestContext 跳过均被识别；局部同名对象不误报，跨文件 SC 唯一性仍由集中守卫验证 | P0 | 待评估 |
+| 22 | 空 catch、带注释空 catch、Promise.catch 吞错与 finally return 被识别；预期失败断言和合法清理不误报 | P0 | 待评估 |
+| 23 | 无断言／仅日志／明显恒真断言／缺少消息与 SC 注释要素被识别；assert/expect 改名导入、认可断言 helper 与现有 SC 注释格式放行 | P1 | 待评估 |
+| 24 | 闸门缺少 finally 释放或已知资源缺少清理登记被识别；统一 fixture 与 t.after 收口不重复要求；运行时资源残留检测继续保留 | P1 | 待评估 |
+| 25 | evaluate 函数和字符串脚本中的相同业务捷径均被识别，无法分析的脚本提示改写；browser-signals 窄例外不能放行任意脚本 | P0 | 待评估 |
