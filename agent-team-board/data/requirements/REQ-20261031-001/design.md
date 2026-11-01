@@ -155,6 +155,26 @@ Promise.catch 空回调和将失败改写为成功的已知模式。no-unsafe-fi
 [no-empty](https://eslint.org/docs/latest/rules/no-empty)、
 [no-unsafe-finally](https://eslint.org/docs/latest/rules/no-unsafe-finally)。
 
+### R5 注释规则的实现口径
+
+项目规则暂称 `atb/blackbox-case-comments`，检查内容见 README 的注释细化表；名称为方案，
+尚无实现。通过 scope 确认 node:test 的 test/it 及改名导入，按真实注册调用取得用例回调范围。
+使用 `context.sourceCode.getCommentsBefore()` / `getCommentsInside()` 配合 token、range、loc
+将注释归属到头注释、输入区段和预期分组；注释虽非 AST 节点，ESLint 提供专门读取接口。
+
+- 头注释取紧邻注册语句的注释组，允许空行但不跨越代码语句；注释可换行，不规定物理单行。
+  多个来源单号合法，校验编号格式与非空场景，不在规则内接入看板状态。
+- 体内标记按回调范围和所属语句块关联，过滤字符串、其他用例与嵌套独立 helper 的注释；
+  注释标签后应有实际说明，空白和配置列明的占位词不通过。作用域跟踪避免同名普通 test 函数误报。
+- 按输入／预期标记与 AST 语句位置分段，预期段内须有认可断言；允许取值语句、await、分支或
+  循环包裹断言及一组多断言。静态结构关联不等同于证明每条控制流都执行断言。
+- 编号预期从 1 顺序递增；单组不编号形式按兼容配置处理，不能把循环运行次数当编号缺口。
+  输入可多次出现。旧 VM 用例四要素集中头注释、runCases 和体内零注释格式不作为 SC 规则。
+- 诊断指出文件、SC 编号、缺失字段或错误编号；场景/输入/预期不提供自动补写 fix，避免生成
+  表面合规而没有真实含义的注释。引用真实性、中文表达质量及语义一致性保留评审与集中核验。
+
+参考：[ESLint 注释 API](https://eslint.org/docs/latest/extend/custom-rules#accessing-comments)。
+
 ### 接入与闸门
 
 - `npm run lint` 独立可跑；编辑器通过 ESLint 集成在编辑或保存时即时显示违规。

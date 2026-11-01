@@ -116,6 +116,24 @@ blackbox 页面黑盒边界目前由守卫测试内的**源文本正则**扫描�
   参考：[Playwright 插件规则目录](https://github.com/mskelton/eslint-plugin-playwright#rules)、
   [异步等待检查](https://github.com/mskelton/eslint-plugin-playwright/blob/main/docs/rules/missing-playwright-await.md)、
   [ESLint finally 检查](https://eslint.org/docs/latest/rules/no-unsafe-finally)。
+
+  **注释检查细化**：使用项目自定义规则，将真实 `node:test` 注册调用、回调范围与注释位置
+  关联，而不是全文件搜索关键词；ESLint 的 `SourceCode` 注释 API 可以读取节点前及节点内注释。
+
+  | 可自动检查项 | 具体口径 |
+  | ---- | ---- |
+  | 场景头注释 | 每个用例紧邻头注释包含非空「场景：」与至少一个格式有效的 REQ-/BUG- 单号；兼容单行及多行注释、`单号 REQ-…` 与 `单号：REQ-…`；文件头说明不能代替用例头注释 |
+  | 输入标注 | 用例体内有非空「输入：」说明并位于对应输入步骤前；允许一例多段输入，不要求重复描述 helper 内部实现 |
+  | 预期标注 | 预期分组前有非空「预期 N：」；采用编号时从 1 连续递增、不重复、不倒序；既有不编号「预期：」单组写法作为兼容格式配置，先盘点再决定是否统一 |
+  | 注释与代码关联 | 每个预期分组包含可识别 assert/expect 或认可断言 helper；允许一组多断言和循环断言，不要求每条断言前重复注释；输入／预期区段边界由 AST 语句位置确定 |
+  | 防止串用与假匹配 | 前一用例、文件头、字符串中的标记，以及嵌套独立 helper 的注释不能替当前用例满足要求；标记后仅空白或“待补充／TODO”不算有效内容 |
+
+  上述输入／预期关联只能检查位置与已知代码形态，不能证明自然语言与实际操作、预期语义
+  完全一致。中文描述是否清楚、数值是否真实、来源是否准确仍需评审；单号存在性与来源映射
+  继续由集中核验承担。规则只定位缺口并给出格式提示，不自动编造场景、输入或预期。
+  SC 注释与 R3 的方法访问级别注释分别检查，不能用“私有／内部／外部”标签替代场景说明。
+
+  参考：[ESLint 注释读取 API](https://eslint.org/docs/latest/extend/custom-rules#accessing-comments)。
 - **配合项**：litenvi-node 残余 `_` 前缀标识符 8 个（`_argv _ctx _enc _host _match _port
   _startupError _target`）逐个归位（文件私有 → `f_`、包内协作 → `pkg_`、误用 → 去前缀），并对新增
   `_` 前缀导出报错防回潮。
@@ -145,6 +163,7 @@ blackbox 页面黑盒边界目前由守卫测试内的**源文本正则**扫描�
 - [ ] 错误依赖经动态导入、require/createRequire、再导出、别名或目录外本地 helper 中转仍报错；页面边界内无法静态确定目标的加载表达式报错
 - [ ] 多条用例共享装配 helper 不误报；正确导入与错误导入并存仍报错，不以静态导入检查代替行为验证
 - [ ] R5 各候选完成与既有规范的对应、存量兼容性及 node:test/fixture 识别评估，记录启用项与暂缓项；启用规则具有违规与合法例外的对照用例
+- [ ] R5 注释规则核验场景／单号／输入／预期的归属、非空内容、分组与编号；兼容多行、既有无冒号单号、单组预期及循环断言，不将占位词、字符串或其他用例注释判为合规
 - [ ] `npm run lint` 可独立执行；编辑器能即时提示；`npm test` 在业务测试前运行 lint，保留直接
       执行测试入口时的 spawn eslint 守卫，保持全量单闸门语义
 - [ ] CI 执行 `eslint . --max-warnings 0`，存在违规或警告时检查失败，阻止合并
