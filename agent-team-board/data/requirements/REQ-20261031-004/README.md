@@ -68,3 +68,11 @@ req-20260922-001
   旧 `utils.mjs`、`baord-data.mjs`、旧 process 场景及专属覆盖率脚本移除。
 
 逐项去向见 [test-cases.md](./test-cases.md) 的追加承接清单；实施边界见 [design.md](./design.md)。
+
+## web-actions 页面迁移追加交付
+
+用户确认只迁可见页面场景，其余隐藏模块、内部矩阵、工厂与时钟契约分类保留。
+当前 373 项分为 29 项页面替换、16 项静态集中、328 项非页面契约保留；新增 6 条真实页面用例，
+保留文件统一用 contract- 文件名标记，未恢复隐藏功能与旧契约整体执行。
+
+完整复核与逐项去向见 [web-actions-audit.md](./web-actions-audit.md)。
