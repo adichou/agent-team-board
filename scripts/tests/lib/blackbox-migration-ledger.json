@@ -3959,7 +3959,7 @@
     },
     {
       "source": "settings-completion.mjs",
-      "sha256": "745880be787564bca7e6746efb53c4b129e4c3a0032efa3c29d4c1fb84c3388a",
+      "sha256": "2fe95c4f10358f876e4a0261374a3cd2d62b14756e4bea1c4228523e5b497dc4",
       "removed": false,
       "cases": [
         {

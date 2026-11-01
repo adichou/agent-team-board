@@ -7,7 +7,10 @@ import { runCases } from './utils.mjs';
 async function fixture(options = {}) {
     const homepageSettings = { seq: 0, value: ' /site ', productId: 'product', busy: false, loaded: true }, releaseTargetSettings = { seq: 0, value: 'app-store', busy: false, loaded: false };
     const f = await actionFixture({ domain: 'settings', factory: 'createSettingsInteractionActions', state: { project: '/p', codex: {}, tasks: {}, git: {}, layout: {} },
-        components: { homepageSettings, releaseTargetSettings, paintSettingsView: () => { }, ...options.components }, seed(fs) { fs.mkdirSync('/site/.git/refs/heads', { recursive: true }); fs.writeFileSync('/site/.git/refs/heads/main', 'a'.replace('a', 'a'.repeat(40))); }, routes: options.routes || {} });
+        components: { homepageSettings, releaseTargetSettings, paintSettingsView: () => { }, ...options.components },
+        // 种子两件事：磁盘 ref（真实 stat/读取面）+ branch 登记（老链 verifyRequiresBirth 出生日径——BUG-20261031-002 起 verify 按账本出生判定，磁盘 ref 不再隐式出生）
+        seed(fs) { fs.mkdirSync('/site/.git/refs/heads', { recursive: true }); fs.writeFileSync('/site/.git/refs/heads/main', 'a'.repeat(40)); },
+        setup(env) { env.git.run(['switch', 'main']); env.git.run(['commit', '-m', 'chore: site init', '--', '.gitignore']); }, routes: options.routes || {} });
     return Object.assign(f, { homepageSettings, releaseTargetSettings });
 }
 /**
@@ -20,7 +23,7 @@ async function homepageSaveFailureKeepsInputAndRetryConverges() {
   const f=await fixture({routes:{'POST /api/build-publish/config':reply({error:'目录不可用'},400)}});try{
     await f.action.saveHomepageSettings({ rootDirectory: f.homepageSettings.value, projectId: f.homepageSettings.productId });assert.equal(f.homepageSettings.value,' /site ');assert.equal(f.homepageSettings.busy,false);assert.match(f.homepageSettings.error,/目录不可用/);
     delete f.routes['POST /api/build-publish/config'];
-    await f.action.saveHomepageSettings({ rootDirectory: f.homepageSettings.value, projectId: f.homepageSettings.productId });assert.equal(f.homepageSettings.value,'/site');assert.equal(f.homepageSettings.error,null);assert.deepEqual(f.requests[0].body,{homepageRepoRoot:' /site ',productId:'product'});
+    await f.action.saveHomepageSettings({ rootDirectory: f.homepageSettings.value, productId: f.homepageSettings.productId });assert.equal(f.homepageSettings.value,'/site');assert.equal(f.homepageSettings.error,null);assert.deepEqual(f.requests[0].body,{homepageRepoRoot:' /site ',productId:'product'});
   }finally{await f.dispose();}
 }
 /**
