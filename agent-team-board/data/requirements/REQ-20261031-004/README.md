@@ -54,3 +54,17 @@ init-git-resilience-bug-20261014-002、win-path-form-bug-20261014-001
 req-20260922-001
 
 > 以上均为 `scripts/tests/<文件名>.test.mjs`。多数为静态契约或数据层测试形态，补 SC 时以「页面等价行为」重写断言，不照搬源码正则。
+
+## 2026-11-01 追加范围：旧浏览器装配清理
+
+用户授权继续归入本单：整理原断言承接清单、补充当前 lite 黑盒覆盖、清理旧入口与历史后端专属脚本。
+
+- 静态约束集中到 `scripts/tests/static-constraints-req-20261031-004.test.mjs`，保留有效检查；
+  旧入口专属断言直接退役，本轮不引入 ESLint、不做静态规则整改。
+- litenvi-node 通用浏览器场景集中到
+  `scripts/tests/library-capabilities-req-20261031-004.test.mjs`，保留原测试正文与既有 VM 排除口径，
+  本轮不迁入库仓库、不整改实现，不把排除记为通过。
+- 空页面、播种顺序、需求/Bug 文档与官网配置重读由当前 `blackbox/` 页面测试承接；
+  旧 `utils.mjs`、`baord-data.mjs`、旧 process 场景及专属覆盖率脚本移除。
+
+逐项去向见 [test-cases.md](./test-cases.md) 的追加承接清单；实施边界见 [design.md](./design.md)。

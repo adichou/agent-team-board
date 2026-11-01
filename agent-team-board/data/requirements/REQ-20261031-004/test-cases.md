@@ -2,6 +2,37 @@
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
 
+## 2026-11-01 追加承接清单
+
+| 原检查 | 本轮承接 / 退役结论 |
+| --- | --- |
+| SC-DATA-01 的旧 utils/baord-data 依赖方向 | 旧入口专属断言退役；当前需求/设置工具的依赖检查并入 static-constraints |
+| SC-DATA-02 需求/Bug/覆盖文档、扩展播种顺序、holds 与官网 Git 种子 | SC-REQ-LIST-09（扩展播种/需求/Bug/文档/官网）；SC-REQ-HOLD-01（受阻记录与页面） |
+| SC-DATA-03 空页面无隐式条目/配置 | 扩展 SC-REQ-LIST-01 |
+| BB-RENAME-01 种子可读与入口布局 | SC-REQ-LIST-09；入口文件布局断言并入 static-constraints |
+| native-process-scenarios 默认/未初始化、剪贴板、503 | SC-REQ-LIST-01/02；SC-REQ-DETAIL-06；SC-REQ-ROBUST-01 |
+| native-process-scenarios 未知 backend 拒绝 | ATB 不再提供旧后端选择，旧入口专属契约退役 |
+| native-process 官网保存归一/两次读取/一次写入/父时钟隔离 | 扩展 SC-HOMEPAGE-02；runtime=process 的旧实现断言退役 |
+| native-coverage 历史变更基线与旧 utils 探针 | 旧后端交付覆盖率套件及仅被其引用的探针退役；不修改库覆盖率体系 |
+| SC-LITENVI-01、SC-BRIDGE-01 | 原样集中到 library-capabilities，现有 VM 排除保留并显式报告未执行 |
+| SC-LITENVI-02、SC-RESOURCES-01、SC-ENV-01 | 库 API/包依赖断言并入 static-constraints；引用旧 utils 的部分退役 |
+| blackbox-utils 的模块导出/依赖方向 | 需求与设置工具有效检查并入 static-constraints；旧 common 专属检查退役 |
+
+先运行集中静态集合的旧链清理检查，预期旧文件仍在时报红；再实施合并、承接与删除后跑绿。
+业务测试使用真实页面和生产路由，不替换业务函数；本轮不新增生产代码或环境辅助函数。
+
+### 追加执行记录
+
+- 旧链清理静态检查：旧 utils 存在时退出 1；合并与删除后集中静态集合 6/6 通过。
+- 需求列表、详情、决策、韧性和官网设置五文件定向执行：46/46 通过。
+- 首轮全量发现原有 SC-DISPATCH-10 的人工事件派发绕过禁用按钮，修正为原生鼠标输入后，
+  派发九例 9/9 通过，仍保留在途请求恰为 2 的断言；最终全量的黑盒聚合 224/224 通过。
+- 原退役守卫 G1–G5/U1/EV1 全通过，既有辅助模块分支及 SHA-256 自证仍有效；本轮未新增或
+  修改业务/环境辅助函数，不以这份既有守卫覆盖率宣称本轮全部测试代码覆盖率 100%。
+- 合并的两条库通用场景经旧/新正文比较完整保留，语法检查通过；仍按既有 VM 排除规则处理，
+  本轮未执行这两例，不记为通过。无新增待整改跳过项。
+- 最终 `npm test` 退出 0：193 个执行文件失败 0，另明确排除 VM/process 执行类 18 个。
+
 ## 守卫套件用例（scripts/tests/blackbox-retire-req-20261031-004.test.mjs）
 
 | # | 用例 | 优先级 | 结果 |
