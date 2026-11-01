@@ -236,3 +236,28 @@
 - `npm test` 退出 0：193 个执行文件失败 0，另明确排除 VM/process 执行类 18 个；黑盒 230/230，通过数包含新增 6 个真实页面场景。
 - 静态集合 23/23、迁移来源/分类/静态正文哈希与原断言守卫均通过。完整套件之后补齐 preservation 台账的物理路径字段，并单独重跑 action-completion（9 条原断言保留）通过。
 - 本轮未改业务源码、litenvi-node 或环境辅助函数；不以既有守卫的覆盖率冒充本轮新增覆盖率测量。
+
+## 2026-11-02 追加：contract 再分析首批页面迁移（app/application 域 9 条）
+
+按 [contract-blackbox-reassessment.md](./contract-blackbox-reassessment.md) 实施顺序第 1 步，先跑绿页面断言、后核销原例（「新页面测试通过后才更新机器台账及删除/拆分原例」）。
+
+### 迁移映射（9 条原例 → 页面断言落点）
+
+| 原例（web-actions） | 业务观察点 | 页面落点（blackbox） | 迁出的内部断言去向 |
+| ---- | ---- | ---- | ---- |
+| app-boundary#refineStartUsesAllCandidatesDespiteSearch | 全队列启动不受搜索收窄、搜索词归一 | SC-REQ-TASK-02（新增预期 0：q 去空白 + 候选 2） | refineStartModel 返回对象（canStart/candidates 字段）不再作为页面验收 |
+| app-controls#itemVisibilityRulesRetainStatusAndTypeMeaning | 提交标记/待测试提示按状态出现 | SC-REQ-LIST-03（新增预期 4/5：六档徽标矩阵） | itemPresentation 返回对象；实测确认 commitVisible 真实口径为 done 或 in-progress+已上报 |
+| app-controls#selectedVisibleItemsRespectBothSearchAndLane | 搜索命中 ∩ 当前档 | SC-REQ-BATCH-02（新增已计划同名档外条目丁 + 预期 4 不越档） | visibleItems 返回数组 |
+| app-orchestration#selectionRules | 档位选择隔离、全不选仅当前档 | SC-REQ-BATCH-07（新增预期 3b/3c） | 选择桶 Set 结构 |
+| app-orchestration#previewBeforeInit | 相对路径零请求、预检不初始化 | SC-PROJECT-01/02（既有已覆盖，补挂映射） | projPanel 内部对象与回调序列 |
+| app-orchestration#latePolicyDoesNotReplaceDrawer | A 策略迟到不回填 B 抽屉 | SC-REQ-POLICY-06（新建：闸门挂起→切 B→放行→重读 A 恢复） | drawer.depsFetched 内部标记 |
+| application-composition#searchUsesRealDomainAndCurrentInput | 搜索域当前输入归一、项目绑定、恰一次请求 | SC-REQ-LIST-05（新增预期 0） | 装配内部 state.search |
+| application-composition#creationUsesOneFactoryAndFreezesRequestProject | 创建单飞、标题归一、原项目冻结、迟到放行 | SC-REQ-CREATE-07（新增预期 4：project 查询参数）+ SC-PROJECT-09（新建：注册迟到入册、零 init、主项目数据完好） | newForm.busy 内部字段；实测确认迟到导入完成即切换（与 SC-PROJECT-07 同口径） |
+| app-residual#projectPreviewEligibilityAndLabels | 注册表失败禁创建、重试恢复、预检文案 | SC-PROJECT-10（新建：health 503→目标条报错+双提交禁用→选择器重试恢复）+ SC-PROJECT-06（既有） | newProjectPresentation 返回对象 |
+
+### 实施与核验
+
+- 页面断言先行：6 个 blackbox 文件全绿（tasks 5、list 12、batch 8、policy 6、create 12、project 10），两处首跑失败均为产品真实口径校准（commitVisible 需已上报；迟到导入完成即切换），已按实际行为修正断言，未改任何产品源码。
+- 原例核销：4 个 contract 文件删 9 例后定向执行通过（boundary 9、controls 5、composition 2、residual 10）；contract-app-orchestration-completion.mjs 三例全退役，文件删除（80 个用例文件）。
+- 机器台账同步：9 条 disposition→blackbox（含 targets+replacementNote，删 retainedReason），4 文件 sha256 刷新，orchestration removed=true；处置分布 blackbox 38 / contract 319 / static 16，总数 379 不变。
+- 守卫通过：迁移守卫（8 旧文件完成替换、379 场景、目录↔模块一致）、静态约束（23/23）、004 退役守卫（7/7，G5 全量用例注释一致性）。

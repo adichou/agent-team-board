@@ -81,3 +81,26 @@
 - 保留非页面契约的现有执行排除；本轮不顺带修复旧夹具失败或扩大产品 UI。台账明确记录
   页面投影、契约保留、静态归并和完整页面替换，不把有目标编号等同完整替换。
 - 原测试来源身份保持稳定，物理保留路径单独记录；相关来源与原断言守卫同步识别新路径。
+
+## 2026-11-02 追加：contract 再分析首批页面迁移（app/application 域 9 条）
+
+用户指定按 contract-blackbox-reassessment.md 实施并提交绑定本单。该文档明确退出条件：
+「新页面测试通过后才更新机器台账及删除/拆分原例」——本轮严格先页面后核销。
+
+- 范围取「第一批：逐项分析 app/application 的 46 条」中的页面候选与可现夹具承接项共 9 条
+  （refineStart、itemVisibility、selectedVisible、selectionRules、previewBeforeInit、
+  latePolicy、searchUsesRealDomain、creationUsesOneFactory、projectPreviewEligibility）；
+  防抖时钟类（searchScheduling、searchDebounceDefault）、需宿主/命令边界类（stopCancellation、
+  workspaceLink、gitSwitch）等「需补边界」项本轮不动，仍保留原例。
+- 页面承接落点：既有 SC 扩展 6 处（TASK-02/LIST-03/LIST-05/BATCH-02/BATCH-07/CREATE-07）
+  + 新建 3 个 SC（SC-REQ-POLICY-06、SC-PROJECT-09、SC-PROJECT-10）；逐断言比对原例业务点
+  后增补，不按旧文件一例对一例机械新增。
+- 两处首跑失败均按产品真实口径修正测试预期（不改产品源码）：commitVisible 实际要求
+  in-progress 且已上报（原例输入本就带 agentCompletedAt）；迟到注册导入完成即切换当前项目
+  （与 SC-PROJECT-07 导入即切换同口径），主项目数据与零 init 由 PROJECT-09 预期 2/3 守住。
+- 核销与台账：4 个 contract 文件删 9 例（boundary 9/controls 5/composition 2/residual 10
+  注册数经独立执行确认），orchestration 三例全退役删文件；机器台账 9 条 disposition→blackbox
+  （targets+replacementNote，去 retainedReason）、4 文件 sha256 刷新、orchestration removed=true；
+  总身份 379 不变，分布 blackbox 38 / contract 319 / static 16。
+- 守卫核验：迁移守卫（8 旧文件完成替换）、static-constraints（23/23）、004 退役守卫（7/7，
+  含 G5 全量用例注释一致性）全绿；未改业务源码与 litenvi-node。
