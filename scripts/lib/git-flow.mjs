@@ -283,6 +283,123 @@ export function readManualRun(dataDir, itemId) {
   return rec && rec.itemId === itemId && rec.executor === 'manual' ? rec : null;
 }
 
+// ---------- 2b-2. BUG-20261101-002 撤单重排遗留基线 ----------
+// 撤单重排（in-progress → planned，REQ-20260927-003）清 owner / 认领锁 / 实施占用，但保留
+// run 记录与工作区：重新认领（batch 每次预留重拍快照；manual 上一周期非 reserved 终态时覆写
+// 新建）会把上一轮未 report 未收口的改动吸收为「预留前已脏」基线——差集 changed 与
+// dirtyTouched 都看不到，收口误报 committed、确认候选面板零候选（本 Bug 现场）。留续归因记忆：
+//   · manual 通道覆写上一周期记录前，把未收口周期（非 reported）的预留快照归档进
+//     runtime/dispatch/lineage/<ID>.json；上一周期已收口（reported）则清账（周期边界——
+//     该轮收口 / 确认闭环已处理其遗留）；
+//   · 收口 / 确认候选扫描时，取「同条目全部可比快照（runs 账本 + lineage 归档）按创建时间
+//     新 → 旧回溯、越过最近一次 reported 即止」的链上最早快照为基线：当前仍脏、本轮差集
+//     不可见、且在该基线中干净的路径 = 撤单重排遗留 → 归属待确认（pendingManual / uncertain），
+//     经「待人工确认 → 确认补交」通道整文件入库，不再静默当作与本单无关的预存改动；
+//   · 与本单历史无关的真·预存脏（基线快照中已脏）不卷入（BUG-20260913-006 口径不变）；
+//     根第一层文档（REQ-20260923-002）与他条目目录的排除由收口 / 候选既有分支保证。
+
+const lineageFilePath = (dataDir, itemId) =>
+  path.join(dataDir, 'runtime', 'dispatch', 'lineage', `${itemId}.json`);
+
+// runs 账本目录 + 遗留账本 mtime 为键的条目链索引缓存：Status Board 轮询链路
+//（/api/confirms → confirmScopeForRun）每 2 秒全量扫描，逐次全读 runs/*.json 不可承受；
+// 运行目录内容变更（预留建目录、回执 / 收口落账）都会推动目录 mtime，缓存不会漏更新。
+let lineageChainIndexCache = null;
+
+function lineageChainEntries(dataDir, itemId) {
+  const runsDir = path.join(dataDir, 'runtime', 'dispatch', 'runs');
+  let dirMtime;
+  try {
+    dirMtime = fs.statSync(runsDir).mtimeMs;
+  } catch {
+    return []; // 无运行账本目录：无可比对历史
+  }
+  let ledgerMtime = 0;
+  try {
+    ledgerMtime = fs.statSync(lineageFilePath(dataDir, itemId)).mtimeMs;
+  } catch {
+    ledgerMtime = 0; // 无遗留账本
+  }
+  const key = `${dataDir}:${dirMtime}:${ledgerMtime}`;
+  if (lineageChainIndexCache && lineageChainIndexCache.key === key) {
+    return lineageChainIndexCache.byItem.get(itemId) || [];
+  }
+  const byItem = new Map();
+  for (const name of fs.readdirSync(runsDir)) {
+    const r = readJsonFile(path.join(runsDir, name, 'run.json'));
+    if (!r || !r.itemId) continue; // 损坏账本 / 非运行记录
+    if (!r.treeSnapshot || !r.treeSnapshot.entries) continue; // 无可比对快照（非 git 预留等）
+    const entry = {
+      at: String(r.createdAt || ''),
+      reported: r.phase === 'reported',
+      snapshot: r.treeSnapshot,
+      runId: String(r.runId || ''),
+    };
+    const list = byItem.get(r.itemId);
+    if (list) list.push(entry);
+    else byItem.set(r.itemId, [entry]);
+  }
+  const ledger = readJsonFile(lineageFilePath(dataDir, itemId));
+  const cycles = ledger && Array.isArray(ledger.cycles) ? ledger.cycles : [];
+  for (const c of cycles) {
+    if (!c || !c.snapshot || !c.snapshot.entries) continue; // 损坏归档条目
+    const entry = {
+      at: String(c.at || ''),
+      reported: false, // 归档即未收口周期（reported 覆写时已清账）
+      snapshot: c.snapshot,
+      runId: `ledger:${c.at || ''}`,
+    };
+    const list = byItem.get(itemId);
+    if (list) list.push(entry);
+    else byItem.set(itemId, [entry]);
+  }
+  lineageChainIndexCache = { key, byItem };
+  return byItem.get(itemId) || [];
+}
+
+// 未收口链基线：同条目全部可比快照按创建时间新 → 旧回溯，越过最近一次 reported（该周期
+// 已收口，遗留已由其收口 / 确认闭环处理）即止，取链上最早快照；无链返回 null。
+export function unclosedChainBaseline(dataDir, itemId, currentRunId = null) {
+  const cands = lineageChainEntries(dataDir, itemId)
+    .filter((e) => e.runId !== String(currentRunId || ''))
+    .sort((a, b) => b.at.localeCompare(a.at));
+  let baseline = null;
+  for (const c of cands) {
+    if (c.reported) break;
+    baseline = c.snapshot;
+  }
+  return baseline;
+}
+
+// 撤单重排遗留路径：当前仍脏（nowSnap 在列）且在未收口链基线中干净的路径。
+// 「本轮差集不可见（不在 changed / dirtyTouched）」由调用方分支结构保证，此处不重复过滤。
+export function pendingLineagePaths({ dataDir, itemId, run, nowSnap }) {
+  const baseline = unclosedChainBaseline(dataDir, itemId, run ? run.runId : null);
+  if (!baseline) return new Set();
+  if (!nowSnap) return new Set();
+  return new Set(Object.keys(nowSnap.entries).filter((p) => baseline.entries[p] == null));
+}
+
+// manual 覆写上一周期记录前的归档：上一周期已收口（reported）→ 清账（周期边界）；未收口 →
+// 预留快照入账本（无可比对快照则跳过，不猜测归因）。
+function archiveManualCycleSnapshot(dataDir, itemId, cur) {
+  const file = lineageFilePath(dataDir, itemId);
+  if (cur.phase === 'reported') {
+    try {
+      fs.unlinkSync(file);
+    } catch { /* 无账本可清 */ }
+    return null;
+  }
+  if (!cur.treeSnapshot || !cur.treeSnapshot.entries) return null;
+  const prev = readJsonFile(file);
+  const cycles = prev && Array.isArray(prev.cycles) ? prev.cycles : [];
+  cycles.push({ at: nowIso(), phase: cur.phase, snapshot: cur.treeSnapshot });
+  const rec = { version: 1, itemId, cycles };
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  writeJsonAtomic(file, rec);
+  return rec;
+}
+
 // 认领 / 例外进入开发时捕获归因快照（幂等）：
 //   同一认领周期（phase='reserved'）重复调用保留最早快照——认领锁过期重认等场景不丢
 //   前段改动的归因连续性；上一周期已收口（phase='reported'）则刷新快照开启新周期。
@@ -291,6 +408,9 @@ export function captureManualTreeSnapshot({ dataDir, projectRoot, itemId, owner 
   const cur = readManualRun(dataDir, itemId);
   if (cur && cur.phase === 'reserved') return cur;
   ensureLedgerIgnore(dataDir);
+  // BUG-20261101-002：覆写上一周期记录前归档未收口周期快照（撤单重排遗留基线）；
+  // reserved 同周期幂等保留最早快照（BUG-20260915-007）不回退。
+  if (cur) archiveManualCycleSnapshot(dataDir, itemId, cur);
   const now = nowIso();
   const rec = {
     version: 1,
@@ -540,7 +660,10 @@ export function autoCommitForRun({ dataDir, projectRoot, run }) {
       const diffNow = run.treeSnapshot && run.treeSnapshot.entries
         ? diffWorkingTree(projectRoot, run.treeSnapshot)
         : null;
-      const hasWork = diffNow && (diffNow.changed.length || diffNow.dirtyTouched.length);
+      // BUG-20261101-002：撤单重排遗留仍留在工作区时不得按「历史含单号」判完整跳过——
+      // 继续进入归因流程，由 pendingManual 挂起待人工确认后经确认补交入库。
+      const hasWork = Boolean(diffNow && (diffNow.changed.length || diffNow.dirtyTouched.length))
+        || pendingLineagePaths({ dataDir, itemId, run, nowSnap: workingTreeSnapshot(projectRoot) }).size > 0;
       if (!hasWork) {
         return { status: 'skipped', commits: [], reason: 'git 历史已含该单号提交且本单无可归因改动（幂等跳过）' };
       }
@@ -555,9 +678,13 @@ export function autoCommitForRun({ dataDir, projectRoot, run }) {
     }
     // BUG-20260913-006：diff 细化为 changed（可归因）与 dirtyTouched（预留前已脏且本单
     // 动过、同码内容变——无法区分预留前/本单改动，不得整文件自动提交）。
+    // diff 在此处不可能为 null（快照与当前状态均已核验非空；内部二次状态读取的竞态失效
+    // 由外层兜底按 failed 落账，不再以空集猜测归因）。
     const diff = diffWorkingTree(projectRoot, run.treeSnapshot);
-    const changed = diff ? diff.changed : [];
-    const dirtyTouched = diff ? diff.dirtyTouched : [];
+    const changed = diff.changed;
+    const dirtyTouched = diff.dirtyTouched;
+    // BUG-20261101-002：撤单重排遗留路径集合（本轮差集不可见 + 未收口链基线中干净 + 当前仍脏）。
+    const lineageSet = pendingLineagePaths({ dataDir, itemId, run, nowSnap });
     if (!changed.length && !dirtyTouched.length && !Object.keys(nowSnap.entries).length) {
       return { status: 'skipped', commits: [], reason: '本单无待提交改动（工作区相对预留时无变化）' };
     }
@@ -602,9 +729,10 @@ export function autoCommitForRun({ dataDir, projectRoot, run }) {
     const allDirty = new Set([...Object.keys(nowSnap.entries), ...changed, ...dirtyTouched]);
     for (const p of allDirty) {
       if (isRootLevelDoc(p)) { ignoredDocs.push(p); continue; } // REQ-20260923-002：根第一层文档不随收口提交、不暂扣
-      const inItem = itemRel && (p === itemRel || p.startsWith(itemRel + '/'));
+      const inItem = p.startsWith(itemRel + '/'); // 条目目录恒为仓库内非空相对路径（porcelain 只列文件路径）
       if (isBoardPath(p)) {
-        const code = nowSnap.entries[p] || '';
+        // 差集与当前快照两次读取间的竞态缺项 → 'undefined'，不命中 R 判定，安全降级为常规码处理
+        const code = String(nowSnap.entries[p]);
         const renamed = code.startsWith('R') || code.includes('R');
         const owner = renamed ? null : owningItemIdOf(boardRel, p);
         if (owner && owner !== itemId && !inItem) { excluded.push(p); continue; }
@@ -615,7 +743,12 @@ export function autoCommitForRun({ dataDir, projectRoot, run }) {
         pendingManual.push(p); // 预留前已脏且本单动过：无法安全归因 → 待人工
         continue;
       }
-      if (!changed.includes(p)) continue; // 看板外路径只认快照差集
+      if (!changed.includes(p)) {
+        // BUG-20261101-002：撤单重排遗留（同条目上一轮未收口产出、本轮差集不可见且预留前
+        // 已脏）：同样无法安全自动归因 → 待人工，经确认候选面板「确认补交」整文件入库。
+        if (lineageSet.has(p)) pendingManual.push(p);
+        continue; // 看板外路径只认快照差集（同条目历史 run 遗留例外见上）
+      }
       if (p.startsWith(TEST_PATH_PREFIX)) groups.test.push(p);
       else groups.biz.push(p);
     }
@@ -675,7 +808,7 @@ export function autoCommitForRun({ dataDir, projectRoot, run }) {
       // BUG-20260915-003：失败明细必须落盘（含 0 组提交失败），errorFull 保留完整原始错误
       // （回执 reason 截断 160 字会把仓库路径后的关键信息截掉）；已归因的 pendingManual /
       // heldGroups 随结果显式上抛（否则挂起面板误显示「待人工 0 路径」）。
-      const errorFull = String(e && e.message ? e.message : e);
+      const errorFull = String(e); // AtbError/Error 均含 message；非 Error 抛出物原样字符串化
       writeAutoCommitLedger(dataDir, {
         run, itemId, title, commits, excluded, pendingManual, heldGroups,
         statusOverride: 'failed', errorFull,
@@ -717,7 +850,7 @@ export function autoCommitForRun({ dataDir, projectRoot, run }) {
   } catch (e) {
     // BUG-20260915-003：归因阶段意外失败同样保留完整错误并落明细账（status=failed），
     // 不再只留截断 reason——现场可诊断、面板可展示。
-    const errorFull = String(e && e.message ? e.message : e);
+    const errorFull = String(e); // AtbError/Error 均含 message；非 Error 抛出物原样字符串化
     let title = itemId;
     try { title = readStatus(resolveItemDir(dataDir, itemId).dir).title || itemId; } catch { /* 条目不可读 */ }
     try {
@@ -872,9 +1005,13 @@ export function confirmScopeForRun({ dataDir, projectRoot, run }) {
   if (!run.treeSnapshot || !run.treeSnapshot.entries) return null;
   const nowSnap = workingTreeSnapshot(projectRoot);
   if (!nowSnap) return null;
+  // diff 在此处不可能为 null（快照与当前状态均已核验非空；内部二次状态读取的竞态失效
+  // 由调用方按「无法扫描 → null」容错呈现，不再以空集猜测）。
   const diff = diffWorkingTree(projectRoot, run.treeSnapshot);
-  const changed = diff ? diff.changed : [];
-  const dirtyTouched = diff ? diff.dirtyTouched : [];
+  const changed = diff.changed;
+  const dirtyTouched = diff.dirtyTouched;
+  // BUG-20261101-002：撤单重排遗留路径集合（与 autoCommitForRun 同构口径）。
+  const lineageSet = pendingLineagePaths({ dataDir, itemId: run.itemId, run, nowSnap });
   const preReservedDirty = (p) => Boolean(
     run.treeSnapshot.trackedHashes && run.treeSnapshot.trackedHashes[p] != null,
   );
@@ -891,9 +1028,9 @@ export function confirmScopeForRun({ dataDir, projectRoot, run }) {
   for (const p of [...allDirty].sort()) {
     if (isRootLevelDoc(p)) continue; // REQ-20260923-002：根第一层文档不做确认候选
     const kind = changeKindOf(nowSnap.entries[p]);
-    const inItem = itemRel && (p === itemRel || p.startsWith(itemRel + '/'));
+    const inItem = p.startsWith(itemRel + '/'); // 条目目录恒为仓库内非空相对路径（porcelain 只列文件路径）
     if (p.startsWith(boardPref) || p.startsWith(legacyBoardRel + '/') || inItem) {
-      const code = nowSnap.entries[p] || '';
+      const code = String(nowSnap.entries[p]); // 同 autoCommitForRun：竞态缺项安全降级
       const renamed = code.startsWith('R') || code.includes('R');
       const owner = renamed ? null : owningItemIdOf(boardRel, p);
       if (owner && owner !== run.itemId && !inItem) { excluded.push(p); continue; }
@@ -904,6 +1041,10 @@ export function confirmScopeForRun({ dataDir, projectRoot, run }) {
     if (changed.includes(p) && !preReservedDirty(p)) attributed.push({ path: p, kind });
     else if (changed.includes(p) || dirtyTouched.includes(p)) {
       uncertain.push({ path: p, kind, why: '预留前已脏且本单动过：无法安全区分预留前与本单改动' });
+    } else if (lineageSet.has(p)) {
+      // BUG-20261101-002：撤单重排遗留（同条目上一轮未收口产出、本轮差集不可见）：归属
+      // 待确认，人工核对后经「确认补交」整文件入库。
+      uncertain.push({ path: p, kind, why: '同条目历史运行周期遗留（撤单重排未收口）：需人工确认归属后计入补交' });
     }
   }
   return { attributed, uncertain, excluded };
