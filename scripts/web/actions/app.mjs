@@ -26,6 +26,9 @@ export function createState() {
       codex: {
           settings: null, status: null, statusSig: '',
           preflight: null, modelProbe: null, probing: false,
+          // BUG-20261101-001：以新配置重试在途标记——busy 门控不能只靠 btn.disabled（程序化
+          // dispatchEvent 对 disabled 按钮仍执行监听器，轮询重渲染也会重建按钮丢 busy 态）
+          retrying: false,
           runs: [], runsTotal: 0,
           detail: null, // { runId, run, logName, logData, logOffset, logEof, testReport }
           // REQ-20260906-024：模型目录（只读能力）、继承解析展示、待处理记录
@@ -999,6 +1002,11 @@ export function createAppActions(components) {
   }
   async function retryCodex(runId, input, busy) {
     const codex = state.codex, project = state.project;
+    // BUG-20261101-001：在途状态守卫——重复触发（含 disabled 按钮上的程序化 dispatchEvent、
+    // 轮询重渲染重建按钮后的点击）直接忽略，不发出第二个 retry-item 请求；收尾统一复位
+    if (codex.retrying)
+      return;
+    codex.retrying = true;
     busy(true);
     const mine = () => state.project === project && state.codex === codex;
     try {
@@ -1021,6 +1029,9 @@ export function createAppActions(components) {
         toast(e.message, true);
         busy(false);
       }
+    }
+    finally {
+      codex.retrying = false;
     }
   }
   function setModelDraft(field, value) {
