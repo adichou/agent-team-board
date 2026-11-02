@@ -209,7 +209,7 @@ test('SC-DISPATCH-08 模型验证失败保留输入与重试', async t => {
   } finally { gate.resolve(); }
 });
 
-/** 场景：以新模型重试只绑定选中运行，失败保留目标与历史模型快照（重试防重复由服务端调度侧保证）。单号 REQ-20261025-001（来源 app-residual-completion.mjs#runPaginationAndRetryTargetRules、app-boundary-completion.mjs#retryEligibilityAndConfigDefaults）。 单号 REQ-20260906-003（来源 codex-ui.test.mjs）。 单号 REQ-20260906-024（来源 codex-model-dispatch.test.mjs）。 单号 REQ-20260908-026（来源 tasks-retry.test.mjs）。 */
+/** 场景：以新模型重试只绑定选中运行，失败保留目标与历史模型快照（在途重复触发由 action 层状态守卫拦截）。单号 REQ-20261025-001（来源 app-residual-completion.mjs#runPaginationAndRetryTargetRules、app-boundary-completion.mjs#retryEligibilityAndConfigDefaults）。 单号 REQ-20260906-003（来源 codex-ui.test.mjs）。 单号 REQ-20260906-024（来源 codex-model-dispatch.test.mjs）。 单号 REQ-20260908-026（来源 tasks-retry.test.mjs）。 单号 BUG-20261101-001（来源 bug-20261101-001.test.mjs，预期 4 状态守卫复现）。 */
 test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async t => {
   // 输入：blocked 且带原模型的运行；展开重试表单填 test-model/high，retry-item 一次 503
   const f = await openDispatch(t, { seed: seedRun });
@@ -228,19 +228,21 @@ test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async t => {
   assert.deepEqual(JSON.parse(f.requests('POST', '/api/dispatch/codex/retry-item')[0].body), { runId: RUN_ID, modelSelection: { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' } }, '重试只提交选中运行及新模型');
   // 预期 3：失败不改写历史模型快照
   assert.equal(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/dispatch/runs/${RUN_ID}/run.json`)).modelSnapshot.modelId, 'old-model', '失败不能改写历史模型');
-  // 输入：重试响应被闸门挂起时，再从真实鼠标输入点击禁用按钮
+  // 输入：重试响应被闸门挂起（在途）时，对 busy 禁用按钮程序化派发点击——本机 Chromium 对
+  // disabled 按钮的 dispatchEvent 仍会执行监听器（BUG-20261101-001 诊断），用例因此验证
+  // 点击处理器状态守卫本身，不再依赖「disabled 按钮吞掉程序化事件」这一不成立前提
   const gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/codex/retry-item', wait: gate.promise, once: true });
   try {
     await f.page.locator('#cxRetryItem').click();
     await expect.poll(() => f.requests('POST', '/api/dispatch/codex/retry-item').length).toBe(2);
     const retry = f.page.locator('#cxRetryItem');
+    // 预期 4a：busy 窗口内按钮 disabled
     await expect(retry).toBeDisabled();
-    const box = await retry.boundingBox();
-    assert.ok(box, '在途重试按钮应保持可见');
-    await f.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    // 预期 4：真实点击禁用按钮不会产生第二个请求
-    await expect.poll(() => f.requests('POST', '/api/dispatch/codex/retry-item').length).toBe(2);
+    await retry.dispatchEvent('click');
+    await f.page.waitForTimeout(300);
+    // 预期 4：在途重复触发不产生第二个请求（状态守卫拦截，不依赖 disabled 吞事件）
+    assert.equal(f.requests('POST', '/api/dispatch/codex/retry-item').length, 2, '在途重试重复触发不得产生第二个请求');
   } finally { gate.resolve(); }
 });
 
