@@ -72,6 +72,9 @@ const ATBBuild = (() => {
       state,
       syncAnswerDraft: (...args) => syncAnswerDraft(...args),
       syncPlanEditDraft: (...args) => syncPlanEditDraft(...args),
+      // BUG-20261102-002：子页签切换落快照接线——actions setTab 出口经此派发 atb:build-state
+      //（notify 为 IIFE 尾部 const，注入字面量早于其声明求值，箭头体调用时解引用规避 TDZ）。
+      notifyState: (...args) => notify(...args),
       toast: (...args) => toast(...args)
     });
     return actionInstance;

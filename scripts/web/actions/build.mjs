@@ -2379,6 +2379,9 @@ export function createBuildActions(components) {
     state.tab = TABS.some(([k]) => k === t) ? t : 'versions';
     if (state.tab === 'branches' && !state.branches && state.data?.isRepo) loadBranches();
     render();
+    // BUG-20261102-002：子页签切换即时落浏览快照——View 注入 notifyState 派发 atb:build-state
+    //（app.js 统一监听落盘；未注入时静默跳过，口径同 actions/marketing.mjs setTab）。
+    components.notifyState?.();
   }
   function paginateItems(list, page, size) {
     const src = list || [];
