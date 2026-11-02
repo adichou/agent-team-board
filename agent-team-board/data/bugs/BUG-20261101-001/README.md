@@ -25,4 +25,9 @@ blackbox/tasks/dispatch.test.mjs SC-DISPATCH-10（新模型重试绑定运行且
 
 SC-DISPATCH-10 在任何相位稳定通过：busy 门控语义（在途重复触发不产生第二个请求）以可靠手段断言（如点击处理器加状态守卫后用 dispatchEvent 复现，或改断言 busy 窗口内按钮 disabled 且零新增请求），不再依赖「disabled 按钮吞掉程序化 dispatchEvent」这一在本机不成立的前提。
 
-## 期望行为
+## 修复记录（2026-11-02，run-20261102-476）
+
+- 根因与方案见 design.md：`retryCodex` 补 `codex.retrying` 在途状态守卫（对齐 `probeModel` 的 `probing` 单飞模式）+ `createState` 初始值；SC-DISPATCH-10 预期 4 改回 dispatchEvent 复现（预期 4a 保留 busy 禁用断言），先跑红（3 !== 2 确定性复现原登记现象）后跑绿。
+- 新增 `scripts/tests/bug-20261101-001.test.mjs`：vm 片段真实函数矩阵 + 变更函数（retryCodex / createState）分支覆盖率套件内自证 100%（istanbul 插桩、HEAD 基线比对、SHA-256 一致性）。
+- 排查中发现新问题另登记：BUG-20261102-003（SC-DISPATCH-08 在聚合入口 `--experimental-vm-modules` / NODE_OPTIONS 存在环境下响应闸门失效，HEAD 可复现，与本单 retry 侧不同链路；SC-DISPATCH-10 在该调用形态下亦通过）。
+
