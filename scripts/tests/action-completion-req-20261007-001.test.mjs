@@ -39,7 +39,7 @@ console.log('✓ 高、中优先级清单 View/action 边界');
 
 // 旧文件缓存刷新场景完整移出，逐条保留原业务断言，避免目录搬移掩盖覆盖缩减。
 const preservation = JSON.parse(fs.readFileSync(new URL('./lib/action-completion-preservation.json', import.meta.url), 'utf8'));
-const caseCode = fs.readFileSync(new URL('./web-actions/contract-files-cache-legacy.mjs', import.meta.url), 'utf8');
+const caseCode = fs.readFileSync(new URL('./web-actions/contract-hidden-files-cache-legacy.mjs', import.meta.url), 'utf8');
 assert.equal(preservation.assertionExpressions.length, 9);
 for (const expression of preservation.assertionExpressions) assert.ok(caseCode.includes(expression), `原业务断言遗失：${expression}`);
 // REQ-20261031-003：file-board.test.mjs 随隐藏模块退役删除，承接断言全部保留在 files-cache-legacy.mjs。

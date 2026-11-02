@@ -66,6 +66,7 @@ test('SC-CONFIRM-03 保持挂起只提交说明', async t => {
   // 预期 2：队列保持 waiting，未保存答案不落盘
   assert.equal(confirmRecord(f).state, 'waiting', '保持挂起不续跑');
   assert.equal(confirmRecord(f).questions[0].answer, null, '未保存的问题答案不得落盘');
+  await expect(f.page.locator('#confirmKeepBtn')).toBeEnabled();
 });
 
 /** 场景：必答未答时前端阻止确认继续——明确提示、记录 waiting、零 continue 请求（分析侧挂起声明后队列暂停、必答不自动视为已答）。单号 REQ-20261025-001（来源 confirm-lifecycle-migration.mjs#analysisSavesAnswersThenConfirmsAndCopiesResumeOnce）。 单号 REQ-20260914-001（来源 confirm-analyze-20260914-001.test.mjs）。 */
@@ -449,6 +450,7 @@ test('SC-CONFIRM-16 续跑卡归属与复制失败保留', async t => {
   await expect.poll(() => confirmRecord(f).state).toBe('confirmed');
   await expect(f.page.locator('#confirmResumeCard')).toContainText('重新复制');
   const prompt = await clipboard(f);
+  const promptReads = f.requests('GET', '/api/refine/current').length;
 
   // 输入：注入剪贴板写失败（外部边界：writeText 拒绝）后点「重新复制」
   await f.page.evaluate(() => {
@@ -466,6 +468,7 @@ test('SC-CONFIRM-16 续跑卡归属与复制失败保留', async t => {
   // 预期 2：重试复制恢复同一份提示词，且不重复确认
   await expect.poll(() => clipboard(f)).toBe(prompt);
   assert.equal(f.requests('POST', `/api/confirms/${CONFIRM_ID}/continue`).length, 1, '重新复制不得重复确认');
+  assert.equal(f.requests('GET', '/api/refine/current').length, promptReads, '重新复制应复用原提示词，不重复读取批次');
 });
 
 const npmCmd = (status, stdout = '', stderr = '') => ({
@@ -480,13 +483,13 @@ const npmCmd = (status, stdout = '', stderr = '') => ({
 
 /**
  * 场景：开发确认「重新核验」真实执行（补交候选重算 + 测试复验）并刷新指纹结论；
- * 无指纹 continue 为 legacy 兼容路径（fingerprint 可选，按现场重算，直连 200 接受）。
+ * 重新核验不隐式确认继续。
  * 输入：【文件/命令】开发确认种子 + 可通过的测试脚本（用户级 npm 命令模拟 npm test 成功）。
- * 【界面】点「重新核验」；另直连无指纹 continue 验证兼容口径。
- * 预期：核验后记录带 ok 结论与时间戳、候选清零（全部入库）；无指纹 continue 被接受。
- * 单号 REQ-20261031-004（来源 confirms-verify.mjs#verifyTaskRefreshesFingerprint、continueWithoutFingerprintRejected）。
+ * 【界面】点「重新核验」，重开面板检查核验结果。
+ * 预期：核验后记录带结论与时间戳、候选清零；记录仍挂起且不发送继续请求。
+ * 单号 REQ-20261031-004（来源 confirms-verify.mjs#verifyTaskRefreshesFingerprint）。
  */
-test('SC-CONFIRM-18 重新核验刷新指纹与缺指纹拒绝', async t => {
+test('SC-CONFIRM-18 重新核验刷新指纹且不隐式继续', async t => {
   const f = await openConfirmation(t, 'develop', {
     gitStatus: () => [], // 核验即补交后工作区干净
     seed(fs) { seedDevelopConfirm(fs); },
@@ -494,9 +497,6 @@ test('SC-CONFIRM-18 重新核验刷新指纹与缺指纹拒绝', async t => {
       mgr.defineUserCommand('npm', npmCmd(0, 'ok\n'));
     },
   });
-  // 输入：直连无指纹的 continue（legacy 兼容口径：fingerprint 可选、按现场重算）
-  const legacy = await f.environment.http.request('POST', `/api/confirms/${CONFIRM_ID}/continue?project=${encodeURIComponent(PROJECT_ROOT)}`, { kind: 'develop' });
-  assert.equal(legacy.status, 200, '无指纹 continue 走 legacy 兼容（按现场重算）');
   // 输入：点「重新核验」
   await f.page.locator('#confirmVerifyBtn').click();
   // 预期 1：核验真实执行——记录落核验结论与时间戳
@@ -504,6 +504,8 @@ test('SC-CONFIRM-18 重新核验刷新指纹与缺指纹拒绝', async t => {
   // 预期 2：候选清零（补交把全部候选路径入库，工作区干净）
   await expect.poll(() => (confirmRecord(f).verify?.remaining || []).length, { timeout: 15_000 }).toBe(0);
   await expect(f.page.locator('#confirmForm')).toContainText('最近核验');
+  assert.equal(confirmRecord(f).state, 'waiting', '重新核验不得隐式解除挂起');
+  assert.equal(f.requests('POST', `/api/confirms/${CONFIRM_ID}/continue`).length, 0, '核验动作不得提交继续请求');
 });
 
 /**

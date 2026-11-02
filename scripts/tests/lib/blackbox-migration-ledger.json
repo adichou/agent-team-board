@@ -26,8 +26,10 @@
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-01",
             "tasks/dispatch.test.mjs#SC-DISPATCH-06"
           ],
-          "retainedReason": "时间线倒序与恢复/重试资格已由页面承接（SC-REQ-HOLD-09 / SC-DISPATCH-11）；「第 N 次 / 已取消标注 / 取消不可重试」的执行尝试记录行渲染（runAttemptsHtml）需活动批次装配，保留原断言待记录行页面场景。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "时间线倒序与恢复/重试资格已由页面承接（SC-REQ-HOLD-09 / SC-DISPATCH-11）；「第 N 次 / 已取消标注 / 取消不可重试」的执行尝试记录行渲染（runAttemptsHtml）需活动批次装配，保留原断言待记录行页面场景。"
         },
         {
           "name": "inheritResolutionAndCatalogRules",
@@ -119,7 +121,8 @@
       ],
       "retainedFile": "contract-app-boundary-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "app-controls-completion.mjs",
@@ -151,8 +154,10 @@
           "line": 60,
           "module": "shared",
           "targets": [],
-          "retainedReason": "页面化需真实可停止的调度执行（调度停止链路依赖真实子进程生命周期，lite 命令集无法安全模拟）；确认框取消零请求的同型页面语义已由 SC-TASK-03 / SC-TASK-07 覆盖，本例保留停止 action 的内部合同。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "页面化需真实可停止的调度执行（调度停止链路依赖真实子进程生命周期，lite 命令集无法安全模拟）；确认框取消零请求的同型页面语义已由 SC-TASK-03 / SC-TASK-07 覆盖，本例保留停止 action 的内部合同。"
         },
         {
           "name": "currentRunIsRequiredAndBoundToResume",
@@ -197,7 +202,8 @@
       ],
       "retainedFile": "contract-app-controls-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "app-input-completion.mjs",
@@ -375,8 +381,10 @@
           "line": 68,
           "module": "shared",
           "targets": [],
-          "retainedReason": "面板容器构造默认值与重复装配保草稿属内部装配合同；正常面板初态的页面可见面已由既有 SC 覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "面板容器构造默认值与重复装配保草稿属内部装配合同；正常面板初态的页面可见面已由既有 SC 覆盖。"
         },
         {
           "name": "developmentStartUsesServerStatsAndWholeQueue",
@@ -455,7 +463,8 @@
       ],
       "retainedFile": "contract-app-residual-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "app-rules-completion.mjs",
@@ -470,8 +479,10 @@
             "tasks/dispatch.test.mjs#SC-DISPATCH-05",
             "tasks/dispatch.test.mjs#SC-DISPATCH-06"
           ],
-          "retainedReason": "批次面板队列/记录页签的搜索计数与远端总数保留需活动批次完整装配（/api/batch/current 账本），保留原断言待批次记录行页面场景；列表级搜索语义已由 SC-TASK-06 / SC-REQ-LIST-05 承接。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "批次面板队列/记录页签的搜索计数与远端总数保留需活动批次完整装配（/api/batch/current 账本），保留原断言待批次记录行页面场景；列表级搜索语义已由 SC-TASK-06 / SC-REQ-LIST-05 承接。"
         },
         {
           "name": "terminalRefineNeverShowsWaiting",
@@ -491,13 +502,16 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-07"
           ],
-          "retainedReason": "「已入库 + 归属待确认」混合组合在真实 porcelain 差分中不可达（已入库路径不会同时出现在待定差集），仅手写 files 可构造；可见面（批量计入/排除与补交计数摘要）已由 SC-CONFIRM-13 承接。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "「已入库 + 归属待确认」混合组合在真实 porcelain 差分中不可达（已入库路径不会同时出现在待定差集），仅手写 files 可构造；可见面（批量计入/排除与补交计数摘要）已由 SC-CONFIRM-13 承接。"
         }
       ],
       "retainedFile": "contract-app-rules-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "application-composition.mjs",
@@ -509,8 +523,10 @@
           "line": 24,
           "module": "shared",
           "targets": [],
-          "retainedReason": "工厂装配契约：直接检查延迟初始化、domain对象身份与依赖注入回调，真实页面无法选择装配形态；页面业务行为另在对应模块覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "工厂装配契约：直接检查延迟初始化、domain对象身份与依赖注入回调，真实页面无法选择装配形态；页面业务行为另在对应模块覆盖。"
         },
         {
           "name": "searchUsesRealDomainAndCurrentInput",
@@ -538,13 +554,16 @@
           "line": 85,
           "module": "shared",
           "targets": [],
-          "retainedReason": "工厂装配契约：直接检查延迟初始化、domain对象身份与依赖注入回调，真实页面无法选择装配形态；页面业务行为另在对应模块覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "工厂装配契约：直接检查延迟初始化、domain对象身份与依赖注入回调，真实页面无法选择装配形态；页面业务行为另在对应模块覆盖。"
         }
       ],
       "retainedFile": "contract-application-composition.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "application-testing-wiring.mjs",
@@ -556,13 +575,16 @@
           "line": 33,
           "module": "requirements",
           "targets": [],
-          "retainedReason": "testing适配器存在但app.js activateDrawerTab对cases/coverage只渲染「尚未创建」，没有接入结构化测试证据渲染入口。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "testing适配器存在但app.js activateDrawerTab对cases/coverage只渲染「尚未创建」，没有接入结构化测试证据渲染入口。"
         }
       ],
-      "retainedFile": "contract-application-testing-wiring.mjs",
+      "retainedFile": "contract-hidden-application-testing-wiring.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "banner-stack.mjs",
@@ -574,21 +596,26 @@
           "line": 15,
           "module": "files",
           "targets": [],
-          "retainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。"
         },
         {
           "name": "B2 面包屑派生：crumbOf 逐段产出，首段为根；DEFAULT_PATH 保持 agent-team-board/data",
           "line": 32,
           "module": "files",
           "targets": [],
-          "retainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。"
         }
       ],
-      "retainedFile": "contract-banner-stack.mjs",
+      "retainedFile": "contract-hidden-banner-stack.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "batch-flow.mjs",
@@ -812,8 +839,10 @@
             "build/build-docs.test.mjs#SC-BUILD-DOC-04",
             "build/build-docs.test.mjs#SC-BUILD-DOC-05"
           ],
-          "retainedReason": "原例直接构造pf/editWrap并断言忙态/null返回和适配回调顺序；页面未保存保护已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接构造pf/editWrap并断言忙态/null返回和适配回调顺序；页面未保存保护已覆盖。"
         },
         {
           "name": "buildVersionAndReviewModels",
@@ -823,8 +852,10 @@
             "build/build-edit.test.mjs#SC-BUILD-EDIT-01",
             "build/build-docs.test.mjs#SC-BUILD-DOC-01"
           ],
-          "retainedReason": "原例手工构造review/editor模型与缺失字段，页面只读审查与版本表单已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例手工构造review/editor模型与缺失字段，页面只读审查与版本表单已覆盖。"
         },
         {
           "name": "documentButtonsUseActionRules",
@@ -834,8 +865,10 @@
             "build/build-docs.test.mjs#SC-BUILD-DOC-01",
             "build/build-docs.test.mjs#SC-BUILD-DOC-04"
           ],
-          "retainedReason": "原例直接枚举审查阶段并读button model布尔字段；页面可见入口已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接枚举审查阶段并读button model布尔字段；页面可见入口已覆盖。"
         },
         {
           "name": "publishAndBetaRulesUseDomainModels",
@@ -845,8 +878,10 @@
             "build/build-publish.test.mjs#SC-BUILD-PUBLISH-01",
             "build/build-publish.test.mjs#SC-BUILD-PUBLISH-04"
           ],
-          "retainedReason": "原例还枚举beta内部状态与发布模型字段；beta仅特定App Store配置可生成且无真实ASC环境，保留模型断言。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例还枚举beta内部状态与发布模型字段；beta仅特定App Store配置可生成且无真实ASC环境，保留模型断言。"
         },
         {
           "name": "buildSessionCopySingleFlight",
@@ -855,8 +890,10 @@
           "targets": [
             "build/build-answer.test.mjs#SC-BUILD-ANSWER-01"
           ],
-          "retainedReason": "原例注入copy回调延迟并检查内部singleFlight返回值，页面真实复制提示词已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例注入copy回调延迟并检查内部singleFlight返回值，页面真实复制提示词已覆盖。"
         },
         {
           "name": "mergeScopeKeepsClassificationAndDeduplication",
@@ -866,8 +903,10 @@
             "build/build-workflows.test.mjs#SC-BUILD-FLOW-07",
             "build/build-workflows.test.mjs#SC-BUILD-FLOW-08"
           ],
-          "retainedReason": "原例直接输入重复/未归属commit的人工scope对象；页面整组真实提交关联已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接输入重复/未归属commit的人工scope对象；页面整组真实提交关联已覆盖。"
         },
         {
           "name": "releaseEntryWaitsForActualRead",
@@ -876,13 +915,16 @@
           "targets": [
             "build/build-workflows.test.mjs#SC-BUILD-FLOW-06"
           ],
-          "retainedReason": "原例直接控制load Promise与读取次数，页面初次失败/重试已覆盖，内部精确返回时序保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接控制load Promise与读取次数，页面初次失败/重试已覆盖，内部精确返回时序保留。"
         }
       ],
       "retainedFile": "contract-build-boundary-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "build-doc-rules-migration.mjs",
@@ -897,8 +939,10 @@
             "build/build-docs.test.mjs#SC-BUILD-DOC-02",
             "build/build-docs.test.mjs#SC-BUILD-DOC-03"
           ],
-          "retainedReason": "原例还验证20份上限等纯解析器矩阵与key返回值；页面常规校验已覆盖，内部返回字段与极限矩阵保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例还验证20份上限等纯解析器矩阵与key返回值；页面常规校验已覆盖，内部返回字段与极限矩阵保留。"
         },
         {
           "name": "bug-20260922-002 L4-1",
@@ -907,8 +951,10 @@
           "targets": [
             "build/build-docs.test.mjs#SC-BUILD-DOC-03"
           ],
-          "retainedReason": "原例调用docFilesOf/customDocKeyOfFile读取对象custom/lang/null，页面语言展开移除已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例调用docFilesOf/customDocKeyOfFile读取对象custom/lang/null，页面语言展开移除已覆盖。"
         },
         {
           "name": "req-20260924-004 L4-1",
@@ -917,8 +963,10 @@
           "targets": [
             "build/build-docs.test.mjs#SC-BUILD-DOC-09"
           ],
-          "retainedReason": "原例直接给splitProofreadIssues传null及多种分隔串；页面无null文本输入，保留纯解析矩阵。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接给splitProofreadIssues传null及多种分隔串；页面无null文本输入，保留纯解析矩阵。"
         },
         {
           "name": "req-20260924-004 L4-2",
@@ -927,8 +975,10 @@
           "targets": [
             "build/build-docs.test.mjs#SC-BUILD-DOC-09"
           ],
-          "retainedReason": "原例对parseIssueLineNo枚举第N行、L9、无行号等纯函数返回数值/null；页面没有直接调用此函数的控件。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例对parseIssueLineNo枚举第N行、L9、无行号等纯函数返回数值/null；页面没有直接调用此函数的控件。"
         },
         {
           "name": "req-20260924-006 L4-1",
@@ -938,8 +988,10 @@
             "build/build-docs.test.mjs#SC-BUILD-DOC-09",
             "build/build-docs.test.mjs#SC-BUILD-DOC-10"
           ],
-          "retainedReason": "原例直接解析删除型/无意义替换等字符串矩阵并读取applicable/before/after；保留纯解析契约。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接解析删除型/无意义替换等字符串矩阵并读取applicable/before/after；保留纯解析契约。"
         },
         {
           "name": "req-20260924-006 L4-2",
@@ -949,8 +1001,10 @@
             "build/build-docs.test.mjs#SC-BUILD-DOC-09",
             "build/build-docs.test.mjs#SC-BUILD-DOC-10"
           ],
-          "retainedReason": "原例对待确认/链接/错别字/语法/行文规范直接读分类返回字符串，页面无法单独调用分类函数，保留原矩阵。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例对待确认/链接/错别字/语法/行文规范直接读分类返回字符串，页面无法单独调用分类函数，保留原矩阵。"
         },
         {
           "name": "req-20260924-006 L4-3",
@@ -959,8 +1013,10 @@
           "targets": [
             "build/build-docs.test.mjs#SC-BUILD-DOC-09"
           ],
-          "retainedReason": "原例对源码行/无行号/找不到原文/空before直接调用applyChkSuggestion，保留stale/content/error和原串不变的纯函数矩阵。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例对源码行/无行号/找不到原文/空before直接调用applyChkSuggestion，保留stale/content/error和原串不变的纯函数矩阵。"
         },
         {
           "name": "req-20260924-006 L4-4",
@@ -969,8 +1025,10 @@
           "targets": [
             "build/build-docs.test.mjs#SC-BUILD-DOC-09"
           ],
-          "retainedReason": "原例直接构造done/running/failed/空run与decisions Map读待处理总数，内部计数和null容错保留；页面真实决断已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接构造done/running/failed/空run与decisions Map读待处理总数，内部计数和null容错保留；页面真实决断已覆盖。"
         },
         {
           "name": "bug-20260925-002 L4-1",
@@ -979,8 +1037,10 @@
           "targets": [
             "build/build-docs.test.mjs#SC-BUILD-DOC-09"
           ],
-          "retainedReason": "原例直接合并服务端与本地决断Map，含换run丢旧键与空run清空；页面不开放这些内存Map输入，保留纯函数断言。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接合并服务端与本地决断Map，含换run丢旧键与空run清空；页面不开放这些内存Map输入，保留纯函数断言。"
         },
         {
           "name": "bug-20260925-002 L4-2",
@@ -989,13 +1049,16 @@
           "targets": [
             "build/build-docs.test.mjs#SC-BUILD-DOC-10"
           ],
-          "retainedReason": "原例直接枚举行号越界/无行号/删除型等输入读alreadyApplied布尔，页面过期建议不覆盖人工修订已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接枚举行号越界/无行号/删除型等输入读alreadyApplied布尔，页面过期建议不覆盖人工修订已覆盖。"
         }
       ],
       "retainedFile": "contract-build-doc-rules-migration.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "build-edit-migration.mjs",
@@ -1158,12 +1221,15 @@
             "build/build-answer.test.mjs#SC-BUILD-ANSWER-08"
           ],
           "disposition": "contract",
-          "retainedReason": "AI 完善弹层为模态覆盖层，页面不存在弹层开着时的 /state 数据刷新入口（重渲染保留已由 SC-BUILD-ANSWER-08 承接、应用持久化由 04/05/06 承接）；模态中直接 refresh 属内部合同。"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "migrationScope": "p",
+          "previousRetainedReason": "AI 完善弹层为模态覆盖层，页面不存在弹层开着时的 /state 数据刷新入口（重渲染保留已由 SC-BUILD-ANSWER-08 承接、应用持久化由 04/05/06 承接）；模态中直接 refresh 属内部合同。"
         }
       ],
       "disposition": "blackbox-plus-contracts",
       "retainedFile": "contract-build-edit-migration.mjs",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "build-lifecycle-completion.mjs",
@@ -1177,8 +1243,10 @@
           "targets": [
             "build/build-workflows.test.mjs#SC-BUILD-FLOW-06"
           ],
-          "retainedReason": "原例直接传已退役link步骤与不存在版本ID至reconcile，内部返回/适配调用顺序无页面入口。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接传已退役link步骤与不存在版本ID至reconcile，内部返回/适配调用顺序无页面入口。"
         },
         {
           "name": "repeatedLifecycleReconcileDoesNotDuplicateReadOrPoll",
@@ -1188,13 +1256,16 @@
             "build/build-workflows.test.mjs#SC-BUILD-FLOW-06",
             "build/build-workflows.test.mjs#SC-BUILD-FLOW-13"
           ],
-          "retainedReason": "重复进入不叠加读取/离开停止读取的可观察面已由 SC-BUILD-FLOW-13 承接；轮询 timer 身份与精确读取次数仍属内部。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "重复进入不叠加读取/离开停止读取的可观察面已由 SC-BUILD-FLOW-13 承接；轮询 timer 身份与精确读取次数仍属内部。"
         }
       ],
       "retainedFile": "contract-build-lifecycle-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "build-publish-migration.mjs",
@@ -1386,8 +1457,10 @@
             "commands/commands.test.mjs#SC-CMD-01",
             "commands/commands.test.mjs#SC-CMD-02"
           ],
-          "retainedReason": "原例直接操作参数模型并验证对象默认字段；页面目录选择、输入与预览已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接操作参数模型并验证对象默认字段；页面目录选择、输入与预览已覆盖。"
         },
         {
           "name": "commandListAndEligibilityModel",
@@ -1398,8 +1471,10 @@
             "commands/commands.test.mjs#SC-CMD-04",
             "commands/commands.test.mjs#SC-CMD-09"
           ],
-          "retainedReason": "原例直接构造缺目录/CLI独占模型，页面目录错误/终端禁用已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接构造缺目录/CLI独占模型，页面目录错误/终端禁用已覆盖。"
         },
         {
           "name": "initialStateDefaultsBelongToAction",
@@ -1408,13 +1483,16 @@
           "targets": [
             "commands/commands.test.mjs#SC-CMD-03"
           ],
-          "retainedReason": "原例直接调用命令工厂且断言初始内部对象，真实页面最近记录与输出已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接调用命令工厂且断言初始内部对象，真实页面最近记录与输出已覆盖。"
         }
       ],
       "retainedFile": "contract-commands-boundary-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "commands-migration.mjs",
@@ -1516,16 +1594,20 @@
           "line": 29,
           "module": "tasks",
           "targets": [],
-          "retainedReason": "原例注入watchConfirmTask stop谓词并断言只读一次，页面不提供可替换谓词。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例注入watchConfirmTask stop谓词并断言只读一次，页面不提供可替换谓词。"
         },
         {
           "name": "defaultObserverReturnsTerminalTask",
           "line": 38,
           "module": "tasks",
           "targets": [],
-          "retainedReason": "原例省略observer回调直接调用watchConfirmTask并读取返回task，页面通过默认观察器呈现，精确Promise返回值保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例省略observer回调直接调用watchConfirmTask并读取返回task，页面通过默认观察器呈现，精确Promise返回值保留。"
         },
         {
           "name": "closingDuringRealTaskReadDoesNotPublishLateSuccess",
@@ -1581,11 +1663,12 @@
       ],
       "retainedFile": "contract-confirm-lifecycle-migration.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "confirms-completion.mjs",
-      "sha256": "dc49241f0068b80a73e361b750f2f0f7cf113a4e0357dcf2f06f7b82491a736d",
+      "sha256": "ce171aa12e96e74de886e3dd1bad888b77e89fda4c26cb54d4ff7ca542e7ffba",
       "removed": false,
       "cases": [
         {
@@ -1596,8 +1679,10 @@
             "tasks/confirms.test.mjs#SC-CONFIRM-05",
             "tasks/confirms.test.mjs#SC-CONFIRM-10"
           ],
-          "retainedReason": "跨项目 fetch 期间改 project 与 resume Map 的回调隔离不向页面开放，保留内部断言；页面级迟到隔离已由 SC-CONFIRM-10 双闸门同型覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "跨项目 fetch 期间改 project 与 resume Map 的回调隔离不向页面开放，保留内部断言；页面级迟到隔离已由 SC-CONFIRM-10 双闸门同型覆盖。"
         },
         {
           "name": "keepRetainsQueueAndSendsOnlyNote",
@@ -1627,13 +1712,16 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-05"
           ],
-          "retainedReason": "空提示词成功数据为真实后端不产的退化输入，保留内部退化断言。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "空提示词成功数据为真实后端不产的退化输入，保留内部退化断言。"
         }
       ],
       "retainedFile": "contract-confirms-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "confirms-flow.mjs",
@@ -1872,8 +1960,10 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-08"
           ],
-          "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。"
         },
         {
           "name": "T1b 计数缺省 hunk 头（@@ -1 +1 @@）按 1 行消费推进",
@@ -1882,8 +1972,10 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-08"
           ],
-          "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。"
         },
         {
           "name": "T2 长段上下文默认折叠（≥8 收中段、头尾各留 3）；短段不折叠；展开后就地展开且不影响其他段",
@@ -1892,8 +1984,10 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-08"
           ],
-          "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。"
         },
         {
           "name": "T3 未跟踪新文件：整文件按新增行呈现，头部标注「（新文件，未纳入版本控制）」",
@@ -1902,8 +1996,10 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-08"
           ],
-          "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。"
         },
         {
           "name": "T4 统一视图：四类行样式类可区分、行首标记保留、行号列呈现、内容置于 CODE 且转义",
@@ -1912,8 +2008,10 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-08"
           ],
-          "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。"
         },
         {
           "name": "T5 并排视图：成对删除/新增行左右对齐同一行，未配对行单侧呈现，两栏行号正确",
@@ -1922,8 +2020,10 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-08"
           ],
-          "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。"
         },
         {
           "name": "T6a 成对行字符级高亮：公共前后缀外的中段标注；纯增删/一致行不高亮",
@@ -1932,8 +2032,10 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-08"
           ],
-          "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。"
         },
         {
           "name": "T6b 渲染含 dv-ch 片段；上下文行无 dv-ch",
@@ -1942,8 +2044,10 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-08"
           ],
-          "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。"
         },
         {
           "name": "T7a 挂载：空差异显示「（与 HEAD 一致：无差异——可能已补交入库）」；正常差异渲染标题与切换",
@@ -1952,8 +2056,10 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-08"
           ],
-          "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。"
         },
         {
           "name": "T7b 视图切换：保持展开状态与滚动位置不丢失",
@@ -1962,8 +2068,10 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-08"
           ],
-          "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。"
         },
         {
           "name": "T7c 切换文件：折叠状态按文件重置，视图偏好保留",
@@ -1972,8 +2080,10 @@
           "targets": [
             "tasks/confirms.test.mjs#SC-CONFIRM-08"
           ],
-          "retainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "差异组件原例混合纯diff解析、人工DOM挂载、CSS/i18n/加载次序源码契约；真实确认差异入口已新增SC-CONFIRM-08，但成功读取被Mock未实现git ls-files -- <path>阻塞，原14个场景保留。"
         },
         {
           "name": "T8 i18n：新增文案中英文同步、无键值冲突；diff-view.js 中文片段全覆盖；现有键沿用",
@@ -2008,7 +2118,8 @@
       ],
       "retainedFile": "contract-diff-view-rules.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "discussion-workflows-migration.mjs",
@@ -2020,77 +2131,96 @@
           "line": 14,
           "module": "discussion",
           "targets": [],
-          "retainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。"
         },
         {
           "name": "emptySelectionAndInvalidDraftNeverWrite",
           "line": 25,
           "module": "discussion",
           "targets": [],
-          "retainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。"
         },
         {
           "name": "partialCreateRetriesOnlyFailedDraftAndSingleFlight",
           "line": 34,
           "module": "discussion",
           "targets": [],
-          "retainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。"
         },
         {
           "name": "organizeOnlyOpensPromptAndDoesNotTerminateDiscussion",
           "line": 48,
           "module": "discussion",
           "targets": [],
-          "retainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。"
         },
         {
           "name": "archiveResumeFollowsFilterAndKeepsPublishedOutcomes",
           "line": 55,
           "module": "discussion",
           "targets": [],
-          "retainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。"
         },
         {
           "name": "rereadRefreshesDetailAndRequestFailureIsRetryable",
           "line": 69,
           "module": "discussion",
           "targets": [],
-          "retainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。"
         },
         {
           "name": "editingRefreshesOnlyListAndDefersDetail",
           "line": 79,
           "module": "discussion",
           "targets": [],
-          "retainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。"
         },
         {
           "name": "lateDetailCannotReplaceAnotherSelection",
           "line": 87,
           "module": "discussion",
           "targets": [],
-          "retainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。"
         },
         {
           "name": "searchReportsTotalAndCurrentFilterWithoutNetwork",
           "line": 94,
           "module": "discussion",
           "targets": [],
-          "retainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。"
         }
       ],
-      "retainedFile": "contract-discussion-workflows-migration.mjs",
+      "retainedFile": "contract-hidden-discussion-workflows-migration.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "dispatch-flow.mjs",
@@ -2105,8 +2235,10 @@
             "tasks/dispatch.test.mjs#SC-DISPATCH-01",
             "tasks/dispatch.test.mjs#SC-DISPATCH-02"
           ],
-          "retainedReason": "原例直接检查changed/sig与render回调次数，页面配置读写已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接检查changed/sig与render回调次数，页面配置读写已覆盖。"
         },
         {
           "name": "dispatchPendingConvergence",
@@ -2115,8 +2247,10 @@
           "targets": [
             "tasks/dispatch.test.mjs#SC-DISPATCH-05"
           ],
-          "retainedReason": "原例直接检查pending.byItem/sig及重复读取changed，页面待处理徽标和原因已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接检查pending.byItem/sig及重复读取changed，页面待处理徽标和原因已覆盖。"
         },
         {
           "name": "appendRunLogConvergence",
@@ -2125,8 +2259,10 @@
           "targets": [
             "tasks/dispatch.test.mjs#SC-DISPATCH-06"
           ],
-          "retainedReason": "原例在详情关闭/错runId/EOF直接调用append验证skipped返回值，页面日志通道切换已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例在详情关闭/错runId/EOF直接调用append验证skipped返回值，页面日志通道切换已覆盖。"
         },
         {
           "name": "commitStatusConvergence",
@@ -2135,8 +2271,10 @@
           "targets": [
             "requirements/requirements-list.test.mjs#SC-REQ-LIST-03"
           ],
-          "retainedReason": "原例人工开关drawer对象检查commitStatus Map与render次数，内部签名去重断言保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例人工开关drawer对象检查commitStatus Map与render次数，内部签名去重断言保留。"
         },
         {
           "name": "workspaceAppsConvergence",
@@ -2145,8 +2283,10 @@
           "targets": [
             "requirements/requirements-tasks.test.mjs#SC-REQ-TASK-02"
           ],
-          "retainedReason": "原例直接设置probing/loaded与force选项并注入错误项目，页面没有改写宿主探测缓存的入口。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接设置probing/loaded与force选项并注入错误项目，页面没有改写宿主探测缓存的入口。"
         },
         {
           "name": "domainVocabsAndRules",
@@ -2156,13 +2296,16 @@
             "requirements/requirements-list.test.mjs#SC-REQ-LIST-03",
             "tasks/dispatch.test.mjs#SC-DISPATCH-05"
           ],
-          "retainedReason": "原例直接检查词表常量键、非法输入与基线Set只增不删，页面文案/徽标已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接检查词表常量键、非法输入与基线Set只增不删，页面文案/徽标已覆盖。"
         }
       ],
       "retainedFile": "contract-dispatch-flow.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "doc-link-completion.mjs",
@@ -2204,29 +2347,36 @@
           "line": 35,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing隐藏，草稿dirty/表单内容不可由当前页面操作。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing隐藏，草稿dirty/表单内容不可由当前页面操作。"
         },
         {
           "name": "aiTypeChangeInvalidatesPreviousTaskAndLoadsCorrectInputs",
           "line": 35,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing隐藏，AI类型切换与前任务失效不可由当前页面操作。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing隐藏，AI类型切换与前任务失效不可由当前页面操作。"
         },
         {
           "name": "discussionDraftIsScopedAndBusySelectionIsProtected",
           "line": 35,
           "module": "discussion",
           "targets": [],
-          "retainedReason": "讨论oncall隐藏，讨论草稿项目隔离与busy选择保护不可由当前页面操作。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall隐藏，讨论草稿项目隔离与busy选择保护不可由当前页面操作。"
         }
       ],
-      "retainedFile": "contract-drafts-completion.mjs",
+      "retainedFile": "contract-hidden-drafts-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "edit-content.mjs",
@@ -2259,13 +2409,16 @@
           "line": 55,
           "module": "files",
           "targets": [],
-          "retainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。"
         }
       ],
-      "retainedFile": "contract-files-cache-legacy.mjs",
+      "retainedFile": "contract-hidden-files-cache-legacy.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "files-completion.mjs",
@@ -2277,37 +2430,46 @@
           "line": 46,
           "module": "files",
           "targets": [],
-          "retainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。"
         },
         {
           "name": "refreshSingleFlightKeepsFailedLayerCache",
           "line": 46,
           "module": "files",
           "targets": [],
-          "retainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。"
         },
         {
           "name": "lateFileCannotReplaceLatestSelection",
           "line": 46,
           "module": "files",
           "targets": [],
-          "retainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。"
         },
         {
           "name": "imageUsesRawUrlWithoutTextRead",
           "line": 46,
           "module": "files",
           "targets": [],
-          "retainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。"
         }
       ],
-      "retainedFile": "contract-files-completion.mjs",
+      "retainedFile": "contract-hidden-files-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "form-search-migration.mjs",
@@ -2322,8 +2484,10 @@
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-02",
             "project/project.test.mjs#SC-PROJECT-08"
           ],
-          "retainedReason": "原例人工改projectsState error与无目标对象，页面标题校验/项目导入错误已覆盖，内部目标守卫保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例人工改projectsState error与无目标对象，页面标题校验/项目导入错误已覆盖，内部目标守卫保留。"
         },
         {
           "name": "newItemPayloadAndAcceptedMarker",
@@ -2333,16 +2497,20 @@
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-03",
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-04"
           ],
-          "retainedReason": "原例额外直接检查lastSubmitAccepted标记及freeze project参数，页面创建与接受已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例额外直接检查lastSubmitAccepted标记及freeze project参数，页面创建与接受已覆盖。"
         },
         {
           "name": "discussionCreationUsesBackgroundAndRevealsPrompt",
           "line": 37,
           "module": "shared",
           "targets": [],
-          "retainedReason": "讨论oncall被HIDDEN_VIEWS隐藏，新建表单不再提供ask类型；原讨论创建与背景/提示词测试保留。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall被HIDDEN_VIEWS隐藏，新建表单不再提供ask类型；原讨论创建与背景/提示词测试保留。"
         },
         {
           "name": "attachmentProbeNetworkFailureDoesNotDiscardInput",
@@ -2351,8 +2519,10 @@
           "targets": [
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-11"
           ],
-          "retainedReason": "原例直接注入probe回调并检查输入对象身份，页面附件能力错误草稿已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接注入probe回调并检查输入对象身份，页面附件能力错误草稿已覆盖。"
         },
         {
           "name": "newFormIsSingleFlightAndProjectBound",
@@ -2361,8 +2531,10 @@
           "targets": [
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-07"
           ],
-          "retainedReason": "原例中途直接改project字符串并重复调用submit传第二份对象；页面在途禁用已覆盖，内部跨项目归属保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例中途直接改project字符串并重复调用submit传第二份对象；页面在途禁用已覆盖，内部跨项目归属保留。"
         },
         {
           "name": "creationFailureKeepsFormAndCanRetry",
@@ -2371,8 +2543,10 @@
           "targets": [
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-06"
           ],
-          "retainedReason": "原例直接读取busy/error字段，页面失败保留草稿并重试已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接读取busy/error字段，页面失败保留草稿并重试已覆盖。"
         },
         {
           "name": "searchLoadingErrorsAndRetryPreserveOldResults",
@@ -2381,8 +2555,10 @@
           "targets": [
             "requirements/requirements-list.test.mjs#SC-REQ-LIST-07"
           ],
-          "retainedReason": "原例还精确比较搜索res对象身份与loading标志，页面错误保留/重试另有黑盒。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例还精确比较搜索res对象身份与loading标志，页面错误保留/重试另有黑盒。"
         },
         {
           "name": "newerSearchWinsAgainstLateResponse",
@@ -2391,8 +2567,10 @@
           "targets": [
             "requirements/requirements-races.test.mjs#SC-REQ-SEARCH-01"
           ],
-          "retainedReason": "原例以内部请求代号和state.search.resQ断言迟到，页面双闸门竞态另有黑盒。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例以内部请求代号和state.search.resQ断言迟到，页面双闸门竞态另有黑盒。"
         },
         {
           "name": "clearSearchInvalidatesPendingResult",
@@ -2401,8 +2579,10 @@
           "targets": [
             "requirements/requirements-races.test.mjs#SC-REQ-SEARCH-02"
           ],
-          "retainedReason": "原例以内部请求代号和state.search.res字段断言清空失效，页面清空竞态另有黑盒。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例以内部请求代号和state.search.res字段断言清空失效，页面清空竞态另有黑盒。"
         },
         {
           "name": "taskSearchDoesNotIssueSearchApi",
@@ -2411,8 +2591,10 @@
           "targets": [
             "tasks/tasks.test.mjs#SC-TASK-06"
           ],
-          "retainedReason": "原例手工设置view=runs并调用runSearch，精确render/HTTP计数；页面任务搜索另有黑盒。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例手工设置view=runs并调用runSearch，精确render/HTTP计数；页面任务搜索另有黑盒。"
         },
         {
           "name": "outdatedAttachmentRouteRejectsreq",
@@ -2420,7 +2602,9 @@
           "module": "requirements",
           "targets": [],
           "disposition": "contract",
-          "retainedReason": "循环注册漏项补登记：已退役附件探测协议拒绝矩阵，无可见页面输入通道，保留原契约。"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "migrationScope": "p",
+          "previousRetainedReason": "循环注册漏项补登记：已退役附件探测协议拒绝矩阵，无可见页面输入通道，保留原契约。"
         },
         {
           "name": "outdatedAttachmentRouteRejectsask",
@@ -2428,12 +2612,15 @@
           "module": "discussion",
           "targets": [],
           "disposition": "contract",
-          "retainedReason": "循环注册漏项补登记：已退役附件探测协议拒绝矩阵，无可见页面输入通道，保留原契约。"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "循环注册漏项补登记：已退役附件探测协议拒绝矩阵，无可见页面输入通道，保留原契约。"
         }
       ],
-      "retainedFile": "contract-form-search-migration.mjs",
+      "retainedFile": "contract-mixed-hidden-form-search-migration.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "mixed-p-pending",
+      "migrationScope": "mixed"
     },
     {
       "source": "git-workflow.mjs",
@@ -2447,8 +2634,10 @@
           "targets": [
             "setting/settings.test.mjs#SC-SETTING-09"
           ],
-          "retainedReason": "原例直接调用initWorkflow/switchDev并读取内部data对象，页面Git初始化/切dev另有黑盒。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接调用initWorkflow/switchDev并读取内部data对象，页面Git初始化/切dev另有黑盒。"
         },
         {
           "name": "itemStatusFromGitLog",
@@ -2457,13 +2646,16 @@
           "targets": [
             "setting/settings.test.mjs#SC-SETTING-09"
           ],
-          "retainedReason": "原例直接调用Git索引状态函数检查人工commit标记与返回对象，页面分支状态已覆盖，提交索引数据层断言保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接调用Git索引状态函数检查人工commit标记与返回对象，页面分支状态已覆盖，提交索引数据层断言保留。"
         }
       ],
       "retainedFile": "contract-git-workflow.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "holds-completion.mjs",
@@ -2477,8 +2669,10 @@
           "targets": [
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-02"
           ],
-          "retainedReason": "原例直接断言holdSide对象字段与无resume请求，页面保存草稿/重开已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接断言holdSide对象字段与无resume请求，页面保存草稿/重开已覆盖。"
         },
         {
           "name": "emptyAnswersRejectAndFailurePreservesInput",
@@ -2488,8 +2682,10 @@
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-04",
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-06"
           ],
-          "retainedReason": "原例直接传空回答对象并读seq/busy等内部字段，页面空白拒绝和失败草稿已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接传空回答对象并读seq/busy等内部字段，页面空白拒绝和失败草稿已覆盖。"
         },
         {
           "name": "lateSaveCannotReleaseNewPanelBusy",
@@ -2498,13 +2694,16 @@
           "targets": [
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-06"
           ],
-          "retainedReason": "原例手动递增holdSide.seq与busy制造迟到，精确busy对象隔离保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例手动递增holdSide.seq与busy制造迟到，精确busy对象隔离保留。"
         }
       ],
       "retainedFile": "contract-holds-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "holds-confirms.mjs",
@@ -2520,8 +2719,10 @@
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-02",
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-03"
           ],
-          "retainedReason": "原例直接读取hold-stores返回对象与内部缓存，页面时间线/答复/复工已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接读取hold-stores返回对象与内部缓存，页面时间线/答复/复工已覆盖。"
         },
         {
           "name": "holdCancelKeepsItemStatus",
@@ -2530,8 +2731,10 @@
           "targets": [
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-07"
           ],
-          "retainedReason": "原例直接调用取消hold action与断言返回载荷，页面未答决策取消/强制留痕已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接调用取消hold action与断言返回载荷，页面未答决策取消/强制留痕已覆盖。"
         },
         {
           "name": "confirmsEmptyGuards",
@@ -2540,13 +2743,16 @@
           "targets": [
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-08"
           ],
-          "retainedReason": "原例无project和空confirms调用守卫，页面无项目时不提供对应操作，原返回值断言保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例无project和空confirms调用守卫，页面无项目时不提供对应操作，原返回值断言保留。"
         }
       ],
       "retainedFile": "contract-holds-confirms.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "holds-flow.mjs",
@@ -2561,8 +2767,10 @@
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-01",
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-08"
           ],
-          "retainedReason": "原例直接检查Map缓存和加载态，页面聚合读取/失败重试已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接检查Map缓存和加载态，页面聚合读取/失败重试已覆盖。"
         },
         {
           "name": "timelineAndDetailLoad",
@@ -2571,8 +2779,10 @@
           "targets": [
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-01"
           ],
-          "retainedReason": "原例直接读取events Map及详情返回对象，页面时间线/详情已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接读取events Map及详情返回对象，页面时间线/详情已覆盖。"
         },
         {
           "name": "saveAnswersAndResume",
@@ -2582,8 +2792,10 @@
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-02",
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-03"
           ],
-          "retainedReason": "原例直接传答案对象并检查缓存失效，页面保存/复工落盘已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接传答案对象并检查缓存失效，页面保存/复工落盘已覆盖。"
         },
         {
           "name": "holdUnansweredCount",
@@ -2592,13 +2804,16 @@
           "targets": [
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-01"
           ],
-          "retainedReason": "原例直接人工造空回答Map检查unansweredCount字段，页面未答数量已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接人工造空回答Map检查unansweredCount字段，页面未答数量已覆盖。"
         }
       ],
       "retainedFile": "contract-holds-flow.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "init-project.mjs",
@@ -2613,8 +2828,10 @@
             "project/project.test.mjs#SC-PROJECT-01",
             "project/project.test.mjs#SC-PROJECT-06"
           ],
-          "retainedReason": "原例直接调用init绕过解析→确认按钮，页面预检与确认文案回归保持正确期望（BUG-20261026-001）。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接调用init绕过解析→确认按钮，页面预检与确认文案回归保持正确期望（BUG-20261026-001）。"
         },
         {
           "name": "initPathGuards",
@@ -2624,13 +2841,16 @@
             "project/project.test.mjs#SC-PROJECT-01",
             "project/project.test.mjs#SC-PROJECT-08"
           ],
-          "retainedReason": "原例额外向动作层传非字符串/空项目参数，页面只有字符串输入。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例额外向动作层传非字符串/空项目参数，页面只有字符串输入。"
         }
       ],
       "retainedFile": "contract-init-project.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "input-rule-completion.mjs",
@@ -2645,8 +2865,10 @@
             "tasks/confirms.test.mjs#SC-CONFIRM-02",
             "tasks/confirms.test.mjs#SC-CONFIRM-04"
           ],
-          "retainedReason": "原例直接给normalize传null/数组/多值Map与空字符串，真实表单只提供受控输入；选项文本合并已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接给normalize传null/数组/多值Map与空字符串，真实表单只提供受控输入；选项文本合并已覆盖。"
         },
         {
           "name": "holdAnswerTrimDoesNotSaveBlankRows",
@@ -2656,8 +2878,10 @@
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-02",
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-04"
           ],
-          "retainedReason": "原例直接传不存在问题键和非字符串答案矩阵，页面仅渲染已登记问题。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接传不存在问题键和非字符串答案矩阵，页面仅渲染已登记问题。"
         },
         {
           "name": "newItemInputNormalizationLivesInAction",
@@ -2667,8 +2891,10 @@
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-02",
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-03"
           ],
-          "retainedReason": "原例直接传非法type/title对象，页面正常化和空白校验已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接传非法type/title对象，页面正常化和空白校验已覆盖。"
         },
         {
           "name": "appCreationOwnsTargetEligibility",
@@ -2678,8 +2904,10 @@
             "project/project.test.mjs#SC-PROJECT-01",
             "project/project.test.mjs#SC-PROJECT-07"
           ],
-          "retainedReason": "原例人工改project注册表状态并直接调用eligibility，页面目标可用性已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例人工改project注册表状态并直接调用eligibility，页面目标可用性已覆盖。"
         },
         {
           "name": "searchQueryNormalizationIsShared",
@@ -2689,8 +2917,10 @@
             "requirements/requirements-list.test.mjs#SC-REQ-LIST-05",
             "tasks/tasks.test.mjs#SC-TASK-06"
           ],
-          "retainedReason": "原例直接传null/undefined/数字等非文本查询参数，页面input只产字符串。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接传null/undefined/数字等非文本查询参数，页面input只产字符串。"
         },
         {
           "name": "refinementBadgeStatesAndLegacyFallback",
@@ -2700,13 +2930,16 @@
             "requirements/requirements-tasks.test.mjs#SC-REQ-TASK-01",
             "requirements/requirements-tasks.test.mjs#SC-REQ-TASK-05"
           ],
-          "retainedReason": "原例直接构造旧refine字段与无状态对象，页面徽标和快捷入口已覆盖，旧字段解析保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接构造旧refine字段与无状态对象，页面徽标和快捷入口已覆盖，旧字段解析保留。"
         }
       ],
       "retainedFile": "contract-input-rule-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "invalid-transition.mjs",
@@ -2742,8 +2975,10 @@
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-03",
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-04"
           ],
-          "retainedReason": "原例还直接调用旧action包装且读取submit标记、参数对象；真实创建/接受已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "可见分支按正式产品页面P整改；隐藏分支本次不改。页面矩阵核验前保留原例，不把混合文件整体排除。",
+          "disposition": "contract",
+          "migrationScope": "mixed",
+          "previousRetainedReason": "原例还直接调用旧action包装且读取submit标记、参数对象；真实创建/接受已覆盖。"
         },
         {
           "name": "transitionAndUndoMap",
@@ -2755,8 +2990,10 @@
             "requirements/requirements-transitions.test.mjs#SC-REQ-FLOW-04",
             "requirements/requirements-transitions.test.mjs#SC-REQ-FLOW-05"
           ],
-          "retainedReason": "原例直接枚举undo映射与undefined返回，页面接受/规划/驳回/移出及撤销已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接枚举undo映射与undefined返回，页面接受/规划/驳回/移出及撤销已覆盖。"
         },
         {
           "name": "batchTransitions",
@@ -2767,8 +3004,10 @@
             "requirements/requirements-batch.test.mjs#SC-REQ-BATCH-03",
             "requirements/requirements-batch.test.mjs#SC-REQ-BATCH-06"
           ],
-          "retainedReason": "原例直接检查汇总返回对象结构，页面批量成功/部分失败已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接检查汇总返回对象结构，页面批量成功/部分失败已覆盖。"
         },
         {
           "name": "drawerLoadAndDelete",
@@ -2778,8 +3017,10 @@
             "requirements/requirements-detail.test.mjs#SC-REQ-DETAIL-01",
             "requirements/requirements-edit.test.mjs#SC-REQ-EDIT-08"
           ],
-          "retainedReason": "原例直接检查drawer缓存对象和delete返回值，页面详情与删除已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接检查drawer缓存对象和delete返回值，页面详情与删除已覆盖。"
         },
         {
           "name": "batchEdgePaths",
@@ -2789,13 +3030,16 @@
             "requirements/requirements-batch.test.mjs#SC-REQ-BATCH-07",
             "requirements/requirements-batch.test.mjs#SC-REQ-BATCH-08"
           ],
-          "retainedReason": "原例人工Set含未知ID并注入busy，页面不生成未知勾选ID，原边界返回值保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例人工Set含未知ID并注入busy，页面不生成未知勾选ID，原边界返回值保留。"
         }
       ],
-      "retainedFile": "contract-items-business.mjs",
+      "retainedFile": "contract-mixed-hidden-items-business.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "mixed-p-pending",
+      "migrationScope": "mixed"
     },
     {
       "source": "items-doc-link.mjs",
@@ -2809,8 +3053,10 @@
           "targets": [
             "requirements/requirements-detail.test.mjs#SC-REQ-DETAIL-10"
           ],
-          "retainedReason": "原例直接给demoLink传null和协议矩阵，页面真实相对链接已覆盖，纯解析返回值保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接给demoLink传null和协议矩阵，页面真实相对链接已覆盖，纯解析返回值保留。"
         },
         {
           "name": "docImageForms",
@@ -2819,13 +3065,16 @@
           "targets": [
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-10"
           ],
-          "retainedReason": "原例直接给图片链接构造函数传不合法路径矩阵，页面上传/预览归档已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接给图片链接构造函数传不合法路径矩阵，页面上传/预览归档已覆盖。"
         }
       ],
       "retainedFile": "contract-items-doc-link.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "items-doc-rules.mjs",
@@ -2837,29 +3086,36 @@
           "line": 191,
           "module": "requirements",
           "targets": [],
-          "retainedReason": "文档解析/选区纯函数契约：直接传人工Markdown行、空容器与DOM选区对象并读取解析结果；页面复制引用另由SC-REQ-DETAIL-09覆盖，内部解析矩阵保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "文档解析/选区纯函数契约：直接传人工Markdown行、空容器与DOM选区对象并读取解析结果；页面复制引用另由SC-REQ-DETAIL-09覆盖，内部解析矩阵保留。"
         },
         {
           "name": "selectionLines",
           "line": 191,
           "module": "requirements",
           "targets": [],
-          "retainedReason": "文档解析/选区纯函数契约：直接传人工Markdown行、空容器与DOM选区对象并读取解析结果；页面复制引用另由SC-REQ-DETAIL-09覆盖，内部解析矩阵保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "文档解析/选区纯函数契约：直接传人工Markdown行、空容器与DOM选区对象并读取解析结果；页面复制引用另由SC-REQ-DETAIL-09覆盖，内部解析矩阵保留。"
         },
         {
           "name": "docRefBuilding",
           "line": 191,
           "module": "requirements",
           "targets": [],
-          "retainedReason": "文档解析/选区纯函数契约：直接传人工Markdown行、空容器与DOM选区对象并读取解析结果；页面复制引用另由SC-REQ-DETAIL-09覆盖，内部解析矩阵保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "文档解析/选区纯函数契约：直接传人工Markdown行、空容器与DOM选区对象并读取解析结果；页面复制引用另由SC-REQ-DETAIL-09覆盖，内部解析矩阵保留。"
         }
       ],
       "retainedFile": "contract-items-doc-rules.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "items-read-completion.mjs",
@@ -2873,8 +3129,10 @@
           "targets": [
             "requirements/requirements-edit.test.mjs#SC-REQ-EDIT-05"
           ],
-          "retainedReason": "原例还断言fillEditForm回调未调用，页面缺描述节拒绝空表单已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例还断言fillEditForm回调未调用，页面缺描述节拒绝空表单已覆盖。"
         },
         {
           "name": "lateEditReadCannotFillReopenedPanel",
@@ -2883,8 +3141,10 @@
           "targets": [
             "requirements/requirements-races.test.mjs#SC-REQ-SEARCH-03"
           ],
-          "retainedReason": "原例直接改editSide.seq/origDesc且记录填表回调，页面旧编辑响应隔离另有黑盒。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接改editSide.seq/origDesc且记录填表回调，页面旧编辑响应隔离另有黑盒。"
         },
         {
           "name": "staleDrawerCannotReplaceAnotherItem",
@@ -2893,8 +3153,10 @@
           "targets": [
             "requirements/requirements-races.test.mjs#SC-REQ-SEARCH-04"
           ],
-          "retainedReason": "原例直接用不存在详情的另一item对象替换drawer；页面双详情响应隔离另有黑盒。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接用不存在详情的另一item对象替换drawer；页面双详情响应隔离另有黑盒。"
         },
         {
           "name": "deletedActiveDocumentFallsBackToInfo",
@@ -2903,13 +3165,16 @@
           "targets": [
             "requirements/requirements-detail.test.mjs#SC-REQ-DETAIL-03"
           ],
-          "retainedReason": "页面无删除文档操作且 lite 夹具暂无删除文件能力（需受控删除活动文档后刷新触发回落）；打开即缺文档的回落已由 SC-REQ-DETAIL-03 承接，保留刷新回落守卫。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "页面无删除文档操作且 lite 夹具暂无删除文件能力（需受控删除活动文档后刷新触发回落）；打开即缺文档的回落已由 SC-REQ-DETAIL-03 承接，保留刷新回落守卫。"
         }
       ],
       "retainedFile": "contract-items-read-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "marketing-profile-migration.mjs",
@@ -2921,109 +3186,136 @@
           "line": 37,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "savePositioningClearsDirtyAndRecordsTime",
           "line": 52,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "conflictAndReloadKeepLocalDraft",
           "line": 66,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "negativeBudgetPreservesDraftWithoutRequest",
           "line": 88,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "serverFieldErrorIsPreserved",
           "line": 100,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "savingIsSingleFlightAndReleasesBusy",
           "line": 112,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "versionSelectionDoesNotSetCurrentImplicitly",
           "line": 126,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "savePricingCreatesCandidateWithoutChangingCurrent",
           "line": 139,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "switchCancelKeepsDraft",
           "line": 152,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "saveAndSwitchWaitsForAllSaves",
           "line": 167,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "failedSaveDoesNotSwitchOrDiscard",
           "line": 184,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "discardAndSwitchDoesNotSave",
           "line": 200,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "snapshotContainsBrowsingOnlyAndRestoresVersion",
           "line": 214,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         }
       ],
-      "retainedFile": "contract-marketing-profile-migration.mjs",
+      "retainedFile": "contract-hidden-marketing-profile-migration.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "marketing-rules.mjs",
@@ -3035,29 +3327,36 @@
           "line": 193,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "payloadAndUtils",
           "line": 193,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "dataQueries",
           "line": 193,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         }
       ],
-      "retainedFile": "contract-marketing-rules.mjs",
+      "retainedFile": "contract-hidden-marketing-rules.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "marketing-workflows-migration.mjs",
@@ -3069,45 +3368,56 @@
           "line": 11,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "activityConflictReloadsBaselineWithoutOverwritingDraft",
           "line": 25,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "observationValidationAndRevisionRetryKeepInputs",
           "line": 34,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "effectQueryPreservesEveryFilterAndProject",
           "line": 48,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         },
         {
           "name": "aiRegistrationCopiesPromptAndNeverExecutesIt",
           "line": 55,
           "module": "marketing",
           "targets": [],
-          "retainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原草稿、版本、定价、活动与AI登记流程。"
         }
       ],
-      "retainedFile": "contract-marketing-workflows-migration.mjs",
+      "retainedFile": "contract-hidden-marketing-workflows-migration.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "md-rich-rules.mjs",
@@ -3139,8 +3449,10 @@
           "line": 156,
           "module": "shared",
           "targets": [],
-          "retainedReason": "富Markdown原例混合vendor/license、CSS/HTML接线源码契约，以及直接注入mermaid.render成功/同步抛错/异步拒绝和缺失容器；页面不允许替换库。可见预览/PlantUML降级由SC-BUILD-DOC-07覆盖，隐藏模块分支保留。",
-          "disposition": "contract"
+          "retainedReason": "可见分支按正式产品页面P整改；隐藏分支本次不改。页面矩阵核验前保留原例，不把混合文件整体排除。",
+          "disposition": "contract",
+          "migrationScope": "mixed",
+          "previousRetainedReason": "富Markdown原例混合vendor/license、CSS/HTML接线源码契约，以及直接注入mermaid.render成功/同步抛错/异步拒绝和缺失容器；页面不允许替换库。可见预览/PlantUML降级由SC-BUILD-DOC-07覆盖，隐藏模块分支保留。"
         },
         {
           "name": "L3-1 图片改写：相对 src 经 imgBase 改写（./ 归一 + lazy + 标记）；协议 / 根相对 / 锚点不动；无 imgBase 不改写",
@@ -3149,8 +3461,10 @@
           "targets": [
             "build/build-rich.test.mjs#SC-BUILD-RICH-01"
           ],
-          "retainedReason": "页面可见富文本行为已迁移；原例另外注入mermaid/render桩、读取源码/CSS或枚举缺失容器与缓存字段，保留这些无法由页面输入的精确契约。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "页面可见富文本行为已迁移；原例另外注入mermaid/render桩、读取源码/CSS或枚举缺失容器与缓存字段，保留这些无法由页面输入的精确契约。"
         },
         {
           "name": "L3-2 图片失败占位：error 后原地替换为可见占位（含原路径 / URL），文案经 i18n 现算（中英往返）",
@@ -3159,8 +3473,10 @@
           "targets": [
             "build/build-rich.test.mjs#SC-BUILD-RICH-01"
           ],
-          "retainedReason": "页面可见富文本行为已迁移；原例另外注入mermaid/render桩、读取源码/CSS或枚举缺失容器与缓存字段，保留这些无法由页面输入的精确契约。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "页面可见富文本行为已迁移；原例另外注入mermaid/render桩、读取源码/CSS或枚举缺失容器与缓存字段，保留这些无法由页面输入的精确契约。"
         },
         {
           "name": "L3-3 mermaid 渲染：围栏（含大写）替换为 .md-mermaid 待渲染容器 → 桩渲染成功注入 SVG；strict + startOnLoad:false",
@@ -3169,8 +3485,10 @@
           "targets": [
             "requirements/requirements-rich.test.mjs#SC-REQ-RICH-02"
           ],
-          "retainedReason": "页面可见富文本行为已迁移；原例另外注入mermaid/render桩、读取源码/CSS或枚举缺失容器与缓存字段，保留这些无法由页面输入的精确契约。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "页面可见富文本行为已迁移；原例另外注入mermaid/render桩、读取源码/CSS或枚举缺失容器与缓存字段，保留这些无法由页面输入的精确契约。"
         },
         {
           "name": "L3-4 mermaid 失败回退：异步拒绝 / 同步抛错 / 库加载失败 → 源码块 + 可见提示，不向调用方抛错",
@@ -3179,8 +3497,10 @@
           "targets": [
             "requirements/requirements-rich.test.mjs#SC-REQ-RICH-03"
           ],
-          "retainedReason": "页面可见富文本行为已迁移；原例另外注入mermaid/render桩、读取源码/CSS或枚举缺失容器与缓存字段，保留这些无法由页面输入的精确契约。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "页面可见富文本行为已迁移；原例另外注入mermaid/render桩、读取源码/CSS或枚举缺失容器与缓存字段，保留这些无法由页面输入的精确契约。"
         },
         {
           "name": "L3-5 plantuml 降级：提示条 + 源码（非裸源码），不注入 mermaid 库",
@@ -3189,8 +3509,10 @@
           "targets": [
             "build/build-docs.test.mjs#SC-BUILD-DOC-07"
           ],
-          "retainedReason": "页面可见富文本行为已迁移；原例另外注入mermaid/render桩、读取源码/CSS或枚举缺失容器与缓存字段，保留这些无法由页面输入的精确契约。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "页面可见富文本行为已迁移；原例另外注入mermaid/render桩、读取源码/CSS或枚举缺失容器与缓存字段，保留这些无法由页面输入的精确契约。"
         },
         {
           "name": "L3-6 幂等与缓存回填：已渲染不重跑；data-pending 重跑；data-md-keep 源码块不二次包裹",
@@ -3199,16 +3521,20 @@
           "targets": [
             "requirements/requirements-rich.test.mjs#SC-REQ-RICH-02"
           ],
-          "retainedReason": "页面可见富文本行为已迁移；原例另外注入mermaid/render桩、读取源码/CSS或枚举缺失容器与缓存字段，保留这些无法由页面输入的精确契约。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "页面可见富文本行为已迁移；原例另外注入mermaid/render桩、读取源码/CSS或枚举缺失容器与缓存字段，保留这些无法由页面输入的精确契约。"
         },
         {
           "name": "L3-7 健壮性：容器缺失 / 无 querySelectorAll / 普通代码块均不影响、不抛错",
           "line": 330,
           "module": "shared",
           "targets": [],
-          "retainedReason": "富Markdown原例混合vendor/license、CSS/HTML接线源码契约，以及直接注入mermaid.render成功/同步抛错/异步拒绝和缺失容器；页面不允许替换库。可见预览/PlantUML降级由SC-BUILD-DOC-07覆盖，隐藏模块分支保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "富Markdown原例混合vendor/license、CSS/HTML接线源码契约，以及直接注入mermaid.render成功/同步抛错/异步拒绝和缺失容器；页面不允许替换库。可见预览/PlantUML降级由SC-BUILD-DOC-07覆盖，隐藏模块分支保留。"
         },
         {
           "name": "L4-1 build.js 审查对话框：同步滚动绑定后增强 .bld-review-preview，图片锚点 /api/fs/raw?path=…&project=当前项目",
@@ -3296,9 +3622,10 @@
           "callbackSha256": "67b0af55363139d8941ebceac0197c3d3d75df9faf6b320ca616c9f2f3313f64"
         }
       ],
-      "retainedFile": "contract-md-rich-rules.mjs",
+      "retainedFile": "contract-mixed-hidden-md-rich-rules.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "mixed-p-pending",
+      "migrationScope": "mixed"
     },
     {
       "source": "plan-failure.mjs",
@@ -3312,8 +3639,10 @@
           "targets": [
             "requirements/requirements-transitions.test.mjs#SC-REQ-FLOW-10"
           ],
-          "retainedReason": "原例文件写入失败后直接检查动作返回包装和旧对象，页面状态变更故障重试另有黑盒。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例文件写入失败后直接检查动作返回包装和旧对象，页面状态变更故障重试另有黑盒。"
         },
         {
           "name": "retryAfterFaultCleared",
@@ -3322,8 +3651,10 @@
           "targets": [
             "requirements/requirements-transitions.test.mjs#SC-REQ-FLOW-10"
           ],
-          "retainedReason": "原例直接清除fs.failWrite再调用动作，页面使用HTTP故障边界验证恢复；底层文件错误原断言保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接清除fs.failWrite再调用动作，页面使用HTTP故障边界验证恢复；底层文件错误原断言保留。"
         },
         {
           "name": "partialFailureMixedResults",
@@ -3332,13 +3663,16 @@
           "targets": [
             "requirements/requirements-batch.test.mjs#SC-REQ-BATCH-06"
           ],
-          "retainedReason": "原例fs精确路径失败与批量返回结构，页面部分失败只重试失败项已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例fs精确路径失败与批量返回结构，页面部分失败只重试失败项已覆盖。"
         }
       ],
       "retainedFile": "contract-plan-failure.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "plan-refresh.mjs",
@@ -3368,8 +3702,10 @@
             "requirements/requirements-transitions.test.mjs#SC-REQ-FLOW-03",
             "requirements/requirements-lifecycle.test.mjs#SC-REQ-LIFE-02"
           ],
-          "retainedReason": "原例直接断言规划动作返回值，页面详情与计划持久化已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接断言规划动作返回值，页面详情与计划持久化已覆盖。"
         },
         {
           "name": "planGuardRejectsUnacceptedItem",
@@ -3378,13 +3714,16 @@
           "targets": [
             "requirements/requirements-transitions.test.mjs#SC-REQ-FLOW-11"
           ],
-          "retainedReason": "原例直接规划未接受或不存在条目，页面无合法入口，原action/API守卫保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接规划未接受或不存在条目，页面无合法入口，原action/API守卫保留。"
         }
       ],
       "retainedFile": "contract-plan-requirement.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "prel-release.mjs",
@@ -3396,21 +3735,26 @@
           "line": 158,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         },
         {
           "name": "prelRunGuards",
           "line": 158,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         }
       ],
-      "retainedFile": "contract-prel-release.mjs",
+      "retainedFile": "contract-hidden-prel-release.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "project-global.mjs",
@@ -3424,16 +3768,20 @@
           "targets": [
             "project/project.test.mjs#SC-PROJECT-04"
           ],
-          "retainedReason": "原例还直接调health/scan读取完整响应包装；页面扫描缺失项已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例还直接调health/scan读取完整响应包装；页面扫描缺失项已覆盖。"
         },
         {
           "name": "fsEndpointsReadSeededFiles",
           "line": 207,
           "module": "project",
           "targets": [],
-          "retainedReason": "文件模块files隐藏；原例直接读取fs tree/raw端点与未注册路径守卫，当前页面无文件浏览入口。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "文件模块files隐藏；原例直接读取fs tree/raw端点与未注册路径守卫，当前页面无文件浏览入口。"
         },
         {
           "name": "projectRegistryRoundtrip",
@@ -3443,13 +3791,16 @@
             "project/project.test.mjs#SC-PROJECT-03",
             "project/project.test.mjs#SC-PROJECT-07"
           ],
-          "retainedReason": "原例直接调用注册/取消注册数据层并检查返回值，页面管理操作与真实注册表已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接调用注册/取消注册数据层并检查返回值，页面管理操作与真实注册表已覆盖。"
         }
       ],
-      "retainedFile": "contract-project-global.mjs",
+      "retainedFile": "contract-mixed-hidden-project-global.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "mixed-p-pending",
+      "migrationScope": "mixed"
     },
     {
       "source": "project-manage.mjs",
@@ -3463,8 +3814,10 @@
           "targets": [
             "project/project.test.mjs#SC-PROJECT-07"
           ],
-          "retainedReason": "原例注入remember/closeDrawer/poll等组件并断言调用次数及引用，页面导入落位已覆盖，内部回调顺序保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例注入remember/closeDrawer/poll等组件并断言调用次数及引用，页面导入落位已覆盖，内部回调顺序保留。"
         },
         {
           "name": "previewAndInitProjectFlow",
@@ -3475,8 +3828,10 @@
             "project/project.test.mjs#SC-PROJECT-02",
             "project/project.test.mjs#SC-PROJECT-06"
           ],
-          "retainedReason": "原例直接调用init绕过确认按钮并验证重复init拒绝，页面预检标签BUG-20261026-001保持红，内部init守卫保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接调用init绕过确认按钮并验证重复init拒绝，页面预检标签BUG-20261026-001保持红，内部init守卫保留。"
         },
         {
           "name": "importProjectFlow",
@@ -3486,8 +3841,10 @@
             "project/project.test.mjs#SC-PROJECT-07",
             "project/project.test.mjs#SC-PROJECT-08"
           ],
-          "retainedReason": "原例直接重复调用import并检查existed/poll计数，页面导入落位与未初始化拒绝已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接重复调用import并检查existed/poll计数，页面导入落位与未初始化拒绝已覆盖。"
         },
         {
           "name": "removeProjectFlow",
@@ -3496,8 +3853,10 @@
           "targets": [
             "project/project.test.mjs#SC-PROJECT-03"
           ],
-          "retainedReason": "原例直接传未注册ghost路径并枚举非当前/当前/清空分支回调，页面删除确认真实数据保留已覆盖，内部非法路径守卫保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接传未注册ghost路径并枚举非当前/当前/清空分支回调，页面删除确认真实数据保留已覆盖，内部非法路径守卫保留。"
         },
         {
           "name": "scanAndRemoveMissingFlow",
@@ -3506,8 +3865,10 @@
           "targets": [
             "project/project.test.mjs#SC-PROJECT-04"
           ],
-          "retainedReason": "原例还向removeMissing传相对路径及人工全失效当前项目列表，页面候选只来自扫描结果，原非法输入保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例还向removeMissing传相对路径及人工全失效当前项目列表，页面候选只来自扫描结果，原非法输入保留。"
         },
         {
           "name": "refreshProjectRegistryStateTransitions",
@@ -3517,16 +3878,20 @@
             "project/project.test.mjs#SC-PROJECT-03",
             "project/project.test.mjs#SC-PROJECT-07"
           ],
-          "retainedReason": "原例用project.toString抛错对象制造通道故障，真实project selector只产字符串，内部loading/render次数保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例用project.toString抛错对象制造通道故障，真实project selector只产字符串，内部loading/render次数保留。"
         },
         {
           "name": "applyProjectListConvergence",
           "line": 576,
           "module": "project",
           "targets": [],
-          "retainedReason": "原例直接调用applyProjectList(null/空数组/人工列表)并断言新建目标条回调次数；页面无该输入通道。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接调用applyProjectList(null/空数组/人工列表)并断言新建目标条回调次数；页面无该输入通道。"
         },
         {
           "name": "scanSilentPropagation",
@@ -3535,13 +3900,16 @@
           "targets": [
             "project/project.test.mjs#SC-PROJECT-04"
           ],
-          "retainedReason": "原例直接指定silent选项并读onScanStart参数，页面常规扫描与复扫另有黑盒，精确回调参数保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接指定silent选项并读onScanStart参数，页面常规扫描与复扫另有黑盒，精确回调参数保留。"
         }
       ],
       "retainedFile": "contract-project-manage.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "read-docs.mjs",
@@ -3589,21 +3957,26 @@
           "line": 14,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         },
         {
           "name": "releaseDraftNormalizationAndCancellation",
           "line": 33,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         }
       ],
-      "retainedFile": "contract-release-boundary-completion.mjs",
+      "retainedFile": "contract-hidden-release-boundary-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "release-completion.mjs",
@@ -3615,29 +3988,36 @@
           "line": 37,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         },
         {
           "name": "planConfirmationBindsSelectedPlanAndDoesNotDoubleStart",
           "line": 37,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         },
         {
           "name": "invalidRestoredRunFallsBackWithoutRequest",
           "line": 37,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         }
       ],
-      "retainedFile": "contract-release-completion.mjs",
+      "retainedFile": "contract-hidden-release-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "release-plan.mjs",
@@ -3649,29 +4029,36 @@
           "line": 178,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         },
         {
           "name": "releaseRunLedger",
           "line": 178,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         },
         {
           "name": "productReleaseStateAndConfig",
           "line": 178,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         }
       ],
-      "retainedFile": "contract-release-plan.mjs",
+      "retainedFile": "contract-hidden-release-plan.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "release-workflows-migration.mjs",
@@ -3683,69 +4070,86 @@
           "line": 16,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         },
         {
           "name": "precheckWaitsForPlanAndNeverStartsAutomatically",
           "line": 24,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         },
         {
           "name": "precheckFailureKeepsDraftAndAllowsRetry",
           "line": 39,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         },
         {
           "name": "createSingleFlightReleasesBusyAfterCompletion",
           "line": 52,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         },
         {
           "name": "productConfigTrimsInputAndPreservesDraftOnFailure",
           "line": 62,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         },
         {
           "name": "productPlanIsReadOnlyUntilExplicitConfirmation",
           "line": 75,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         },
         {
           "name": "refreshFailureRetainsLastReadableList",
           "line": 85,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         },
         {
           "name": "projectResetCancelsOwnedPollAndDrafts",
           "line": 92,
           "module": "release",
           "targets": [],
-          "retainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release被HIDDEN_VIEWS隐藏；当前发布使用build新版直线流程，旧PREL、产品配置、轮询与计划字段不能通过当前页面输入，保留原测试。"
         }
       ],
-      "retainedFile": "contract-release-workflows-migration.mjs",
+      "retainedFile": "contract-hidden-release-workflows-migration.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "rename-title.mjs",
@@ -3788,53 +4192,66 @@
           "line": 19,
           "module": "discussion",
           "targets": [],
-          "retainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。"
         },
         {
           "name": "readerParsesRealSourceLinesAndRetainsBlocksOnFailure",
           "line": 29,
           "module": "discussion",
           "targets": [],
-          "retainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。"
         },
         {
           "name": "quoteSnapshotPrecedesClipboardAndFallbackContainsExactSource",
           "line": 37,
           "module": "discussion",
           "targets": [],
-          "retainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。"
         },
         {
           "name": "failedQuoteSnapshotDoesNotBlockCopyFallback",
           "line": 47,
           "module": "discussion",
           "targets": [],
-          "retainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。"
         },
         {
           "name": "archiveNeverAppliesREADMEChangesAndApplyIsExplicitAndIdempotent",
           "line": 56,
           "module": "discussion",
           "targets": [],
-          "retainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。"
         },
         {
           "name": "refreshFailureKeepsResultsAndOnlyRendersChangedError",
           "line": 71,
           "module": "discussion",
           "targets": [],
-          "retainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall与需求讨论挂载入口被HIDDEN_VIEWS隐藏，旧深链回落需求；不恢复生产模块，保留原选择、归档、AI草稿与引用工作流。"
         }
       ],
-      "retainedFile": "contract-req-discussion-migration.mjs",
+      "retainedFile": "contract-hidden-req-discussion-migration.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "restore-completion.mjs",
@@ -3849,8 +4266,10 @@
             "requirements/requirements-detail.test.mjs#SC-REQ-DETAIL-07",
             "project/project.test.mjs#SC-PROJECT-05"
           ],
-          "retainedReason": "原例注入boot默认project、深链、存储快照并精确比较选择来源，页面恢复与隐藏深链另有黑盒。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例注入boot默认project、深链、存储快照并精确比较选择来源，页面恢复与隐藏深链另有黑盒。"
         },
         {
           "name": "snapshotRejectsDeletedDrawerAndInvalidModes",
@@ -3860,29 +4279,36 @@
             "project/project.test.mjs#SC-PROJECT-05",
             "tasks/dispatch.test.mjs#SC-DISPATCH-01"
           ],
-          "retainedReason": "原例人工传已删除drawer与非法batchMode，页面不产生非法快照，内部协议容错保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例人工传已删除drawer与非法batchMode，页面不产生非法快照，内部协议容错保留。"
         },
         {
           "name": "discussionRestoreLoadsAndCloseClearsOnlyDetail",
           "line": 47,
           "module": "shared",
           "targets": [],
-          "retainedReason": "讨论oncall隐藏，其restore/close详情入口不挂载当前页面。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "讨论oncall隐藏，其restore/close详情入口不挂载当前页面。"
         },
         {
           "name": "reqMountPreservesSameRequirementAndResetsChangedOne",
           "line": 47,
           "module": "shared",
           "targets": [],
-          "retainedReason": "需求讨论挂载入口隐藏，原例ATBReqDisc桥的同需求保留/跨需求reset计数无法从当前页面触发。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "需求讨论挂载入口隐藏，原例ATBReqDisc桥的同需求保留/跨需求reset计数无法从当前页面触发。"
         }
       ],
-      "retainedFile": "contract-restore-completion.mjs",
+      "retainedFile": "contract-mixed-hidden-restore-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "mixed-p-pending",
+      "migrationScope": "mixed"
     },
     {
       "source": "search-api.mjs",
@@ -3917,8 +4343,10 @@
           "targets": [
             "setting/settings.test.mjs#SC-SETTING-01"
           ],
-          "retainedReason": "原例额外直接传非法非布尔值到保存接口，页面checkbox只产布尔，保留API输入守卫。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例额外直接传非法非布尔值到保存接口，页面checkbox只产布尔，保留API输入守卫。"
         },
         {
           "name": "dispatchSettingsRoundtrip",
@@ -3928,8 +4356,10 @@
             "tasks/dispatch.test.mjs#SC-DISPATCH-02",
             "tasks/dispatch.test.mjs#SC-DISPATCH-04"
           ],
-          "retainedReason": "原例额外直接传任意JSON配置/不合法值，页面数字控件及配置持久化已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例额外直接传任意JSON配置/不合法值，页面数字控件及配置持久化已覆盖。"
         },
         {
           "name": "cliCommandsStatic",
@@ -3939,8 +4369,10 @@
             "commands/commands.test.mjs#SC-CMD-01",
             "commands/commands.test.mjs#SC-CMD-09"
           ],
-          "retainedReason": "原例直接检查命令目录全JSON结构，页面搜索与终端独占禁用已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接检查命令目录全JSON结构，页面搜索与终端独占禁用已覆盖。"
         },
         {
           "name": "layoutStateProbe",
@@ -3949,13 +4381,16 @@
           "targets": [
             "setting/settings.test.mjs#SC-SETTING-08"
           ],
-          "retainedReason": "原例直接检查layout载荷与model字段，页面modern检测只读已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接检查layout载荷与model字段，页面modern检测只读已覆盖。"
         }
       ],
       "retainedFile": "contract-settings-api.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "settings-completion.mjs",
@@ -3970,8 +4405,10 @@
             "setting/settings.test.mjs#SC-SETTING-02",
             "setting/settings.test.mjs#SC-SETTING-10"
           ],
-          "retainedReason": "真实切项目与旧保存隔离已建立正确期望黑盒，暴露BUG-20261026-002；原例另直接检查旧对象busy与适配回调，继续保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "真实切项目与旧保存隔离已建立正确期望黑盒，暴露BUG-20261026-002；原例另直接检查旧对象busy与适配回调，继续保留。"
         },
         {
           "name": "homepageSaveFailureKeepsInputAndRetryConverges",
@@ -3980,8 +4417,10 @@
           "targets": [
             "setting/settings.test.mjs#SC-SETTING-06"
           ],
-          "retainedReason": "原例直接比较homepageSettings对象，页面保存失败保留草稿并重试已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接比较homepageSettings对象，页面保存失败保留草稿并重试已覆盖。"
         },
         {
           "name": "staleHomepageReadCannotOverwriteNewProject",
@@ -3991,8 +4430,10 @@
             "setting/settings.test.mjs#SC-SETTING-07",
             "setting/settings.test.mjs#SC-SETTING-11"
           ],
-          "retainedReason": "真实切项目时新配置应恢复可编辑的正确期望暴露BUG-20261026-002；原例内存seq/代号隔离断言继续保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "真实切项目时新配置应恢复可编辑的正确期望暴露BUG-20261026-002；原例内存seq/代号隔离断言继续保留。"
         },
         {
           "name": "targetSaveSingleFlightAndReleaseContextPreserved",
@@ -4001,13 +4442,16 @@
           "targets": [
             "setting/settings.test.mjs#SC-SETTING-04"
           ],
-          "retainedReason": "原例保存期间直接改release上下文并重复调保存函数，页面项目配置隔离已覆盖，内部returnContext字段保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例保存期间直接改release上下文并重复调保存函数，页面项目配置隔离已覆盖，内部returnContext字段保留。"
         }
       ],
       "retainedFile": "contract-settings-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "settings-factory-completion.mjs",
@@ -4019,8 +4463,10 @@
           "line": 407,
           "module": "setting",
           "targets": [],
-          "retainedReason": "原例以缺组件/空状态/seq不同的人工容器反复创建工厂，页面装配形态固定，不开放这些内部输入。",
-          "disposition": "contract"
+          "retainedReason": "可见分支按正式产品页面P整改；隐藏分支本次不改。页面矩阵核验前保留原例，不把混合文件整体排除。",
+          "disposition": "contract",
+          "migrationScope": "mixed",
+          "previousRetainedReason": "原例以缺组件/空状态/seq不同的人工容器反复创建工厂，页面装配形态固定，不开放这些内部输入。"
         },
         {
           "name": "homepageAndReleaseLoadBranches",
@@ -4030,8 +4476,10 @@
             "setting/settings.test.mjs#SC-SETTING-05",
             "setting/settings.test.mjs#SC-SETTING-07"
           ],
-          "retainedReason": "原例逐字段覆盖load adapter缺值/上下文返回分支，页面读取故障恢复已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例逐字段覆盖load adapter缺值/上下文返回分支，页面读取故障恢复已覆盖。"
         },
         {
           "name": "homepageAndReleaseSaveBranches",
@@ -4041,8 +4489,10 @@
             "setting/settings.test.mjs#SC-SETTING-04",
             "setting/settings.test.mjs#SC-SETTING-06"
           ],
-          "retainedReason": "原例直接调用保存函数并检查no-project/seq分支，页面受控配置保存另有黑盒。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接调用保存函数并检查no-project/seq分支，页面受控配置保存另有黑盒。"
         },
         {
           "name": "returnToReleaseAndDispatchSettings",
@@ -4051,8 +4501,10 @@
           "targets": [
             "setting/settings.test.mjs#SC-SETTING-04"
           ],
-          "retainedReason": "旧release模块隐藏，returnToRelease与dispatch二次导航精确回调顺序保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "旧release模块隐藏，returnToRelease与dispatch二次导航精确回调顺序保留。"
         },
         {
           "name": "renderSettingsViewFlowAndPresentationBranches",
@@ -4063,21 +4515,26 @@
             "setting/settings.test.mjs#SC-SETTING-05",
             "setting/settings.test.mjs#SC-SETTING-07"
           ],
-          "retainedReason": "原例注入paintSettingsView和ensure返回形态矩阵，页面错误/重试已覆盖，组件默认返回分支保留。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "原例注入paintSettingsView和ensure返回形态矩阵，页面错误/重试已覆盖，组件默认返回分支保留。"
         },
         {
           "name": "newToggleLateAndPolicyDocStatusBranches",
           "line": 412,
           "module": "setting",
           "targets": [],
-          "retainedReason": "分支覆盖/MEIT策略未由当前paintSettingsView渲染控件，late/policyDoc/newToggle对象分支保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "分支覆盖/MEIT策略未由当前paintSettingsView渲染控件，late/policyDoc/newToggle对象分支保留原测试。"
         }
       ],
-      "retainedFile": "contract-settings-factory-completion.mjs",
+      "retainedFile": "contract-mixed-hidden-settings-factory-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "mixed-p-pending",
+      "migrationScope": "mixed"
     },
     {
       "source": "settings-flow.mjs",
@@ -4091,8 +4548,10 @@
           "targets": [
             "setting/settings.test.mjs#SC-SETTING-01"
           ],
-          "retainedReason": "原例直接向保存传字符串bogus与检查state.settings，页面checkbox不产非法类型，原守卫保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接向保存传字符串bogus与检查state.settings，页面checkbox不产非法类型，原守卫保留。"
         },
         {
           "name": "gitBranchFlow",
@@ -4101,8 +4560,10 @@
           "targets": [
             "setting/settings.test.mjs#SC-SETTING-09"
           ],
-          "retainedReason": "原例直接检查git.data/error/loading及数据层返回值，页面切dev另有黑盒。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接检查git.data/error/loading及数据层返回值，页面切dev另有黑盒。"
         },
         {
           "name": "layoutDetect",
@@ -4111,13 +4572,16 @@
           "targets": [
             "setting/settings.test.mjs#SC-SETTING-08"
           ],
-          "retainedReason": "原例对未注册project路径直接调用布局检测，页面只选已注册项目，保留路径守卫。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例对未注册project路径直接调用布局检测，页面只选已注册项目，保留路径守卫。"
         }
       ],
       "retainedFile": "contract-settings-flow.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "settings-quality-devtesting.mjs",
@@ -4129,61 +4593,76 @@
           "line": 231,
           "module": "setting",
           "targets": [],
-          "retainedReason": "当前paintSettingsView只渲染任务/官网/上架目标/Git/布局，未渲染分支覆盖与MEIT/皮下TDD控件；质量策略与库选择校验保留原测试，不改源码恢复入口。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "当前paintSettingsView只渲染任务/官网/上架目标/Git/布局，未渲染分支覆盖与MEIT/皮下TDD控件；质量策略与库选择校验保留原测试，不改源码恢复入口。"
         },
         {
           "name": "branchCoverageRoundtrip",
           "line": 232,
           "module": "setting",
           "targets": [],
-          "retainedReason": "当前paintSettingsView只渲染任务/官网/上架目标/Git/布局，未渲染分支覆盖与MEIT/皮下TDD控件；质量策略与库选择校验保留原测试，不改源码恢复入口。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "当前paintSettingsView只渲染任务/官网/上架目标/Git/布局，未渲染分支覆盖与MEIT/皮下TDD控件；质量策略与库选择校验保留原测试，不改源码恢复入口。"
         },
         {
           "name": "branchCoverageFailureKeepsInputAndSingleFlight",
           "line": 233,
           "module": "setting",
           "targets": [],
-          "retainedReason": "当前paintSettingsView只渲染任务/官网/上架目标/Git/布局，未渲染分支覆盖与MEIT/皮下TDD控件；质量策略与库选择校验保留原测试，不改源码恢复入口。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "当前paintSettingsView只渲染任务/官网/上架目标/Git/布局，未渲染分支覆盖与MEIT/皮下TDD控件；质量策略与库选择校验保留原测试，不改源码恢复入口。"
         },
         {
           "name": "developmentTestingDraftSaveAndClose",
           "line": 234,
           "module": "setting",
           "targets": [],
-          "retainedReason": "当前paintSettingsView只渲染任务/官网/上架目标/Git/布局，未渲染分支覆盖与MEIT/皮下TDD控件；质量策略与库选择校验保留原测试，不改源码恢复入口。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "当前paintSettingsView只渲染任务/官网/上架目标/Git/布局，未渲染分支覆盖与MEIT/皮下TDD控件；质量策略与库选择校验保留原测试，不改源码恢复入口。"
         },
         {
           "name": "meitInvalidSelectionRejectedKeepsDraft",
           "line": 235,
           "module": "setting",
           "targets": [],
-          "retainedReason": "当前paintSettingsView只渲染任务/官网/上架目标/Git/布局，未渲染分支覆盖与MEIT/皮下TDD控件；质量策略与库选择校验保留原测试，不改源码恢复入口。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "当前paintSettingsView只渲染任务/官网/上架目标/Git/布局，未渲染分支覆盖与MEIT/皮下TDD控件；质量策略与库选择校验保留原测试，不改源码恢复入口。"
         },
         {
           "name": "lateResponseCannotOverwriteSwitchedProject",
           "line": 236,
           "module": "setting",
           "targets": [],
-          "retainedReason": "当前paintSettingsView只渲染任务/官网/上架目标/Git/布局，未渲染分支覆盖与MEIT/皮下TDD控件；质量策略与库选择校验保留原测试，不改源码恢复入口。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "当前paintSettingsView只渲染任务/官网/上架目标/Git/布局，未渲染分支覆盖与MEIT/皮下TDD控件；质量策略与库选择校验保留原测试，不改源码恢复入口。"
         },
         {
           "name": "loadFailureAndGithubConfirmation",
           "line": 237,
           "module": "setting",
           "targets": [],
-          "retainedReason": "当前paintSettingsView只渲染任务/官网/上架目标/Git/布局，未渲染分支覆盖与MEIT/皮下TDD控件；质量策略与库选择校验保留原测试，不改源码恢复入口。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "当前paintSettingsView只渲染任务/官网/上架目标/Git/布局，未渲染分支覆盖与MEIT/皮下TDD控件；质量策略与库选择校验保留原测试，不改源码恢复入口。"
         }
       ],
-      "retainedFile": "contract-settings-quality-devtesting.mjs",
+      "retainedFile": "contract-hidden-settings-quality-devtesting.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "settings-residual-completion.mjs",
@@ -4198,8 +4677,10 @@
             "setting/settings.test.mjs#SC-SETTING-01",
             "setting/settings.test.mjs#SC-SETTING-08"
           ],
-          "retainedReason": "原例缺失homepage/release/quality组件时读取默认模型，页面工厂组件齐全，内部缺组件容错保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例缺失homepage/release/quality组件时读取默认模型，页面工厂组件齐全，内部缺组件容错保留。"
         },
         {
           "name": "publishContextIsStoredBeforeNavigation",
@@ -4208,13 +4689,16 @@
           "targets": [
             "setting/settings.test.mjs#SC-SETTING-04"
           ],
-          "retainedReason": "原例直接检查publishContext存储早于导航的回调顺序，旧release入口隐藏，当前目标配置另有黑盒。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接检查publishContext存储早于导航的回调顺序，旧release入口隐藏，当前目标配置另有黑盒。"
         }
       ],
       "retainedFile": "contract-settings-residual-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "splitter-rules.mjs",
@@ -4226,32 +4710,40 @@
           "line": 67,
           "module": "files",
           "targets": [],
-          "retainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。"
         },
         {
           "name": "S2 双约束上限：正常宽度取 min(视口50%, 视口-保底预算)",
           "line": 77,
           "module": "files",
           "targets": [],
-          "retainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。"
         },
         {
           "name": "S3 记忆恢复：parseStoredWidth 合法值夹取，非法/缺失返回 null",
           "line": 85,
           "module": "files",
           "targets": [],
-          "retainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。"
         },
         {
           "name": "S4 拖拽交互：down 记起点，move 实时夹取，up 提交恰一次；未按下不触发；cancel 同 up；dblclick 重置",
           "line": 96,
           "module": "files",
           "targets": [],
-          "retainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "文件模块files被生产HIDDEN_VIEWS隐藏，旧深链回落需求；树/分隔条已退役，层栈、缓存、拖拽与源码退役守卫继续保留原测试。"
         },
         {
           "name": "S5 退役守卫（REQ-20260906-007）：index.html 不再含树/分隔条结构，不再加载 splitter.js",
@@ -4284,9 +4776,10 @@
           "callbackSha256": "61d1d95e3c48f81258178f5958a60ab4aaa833ea4e053dbf9e7052c723c89c85"
         }
       ],
-      "retainedFile": "contract-splitter-rules.mjs",
+      "retainedFile": "contract-hidden-splitter-rules.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "hidden-out-of-scope",
+      "migrationScope": "hidden"
     },
     {
       "source": "task-entry-completion.mjs",
@@ -4301,8 +4794,10 @@
             "tasks/tasks.test.mjs#SC-TASK-02",
             "tasks/tasks.test.mjs#SC-TASK-04"
           ],
-          "retainedReason": "原例注入copy/openSession失败回调检查先复制再打开，即使fetch失败仍调用宿主；真实宿主协议由Mock禁用，页面提示词已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例注入copy/openSession失败回调检查先复制再打开，即使fetch失败仍调用宿主；真实宿主协议由Mock禁用，页面提示词已覆盖。"
         },
         {
           "name": "laneQuickEntryDispatchesByLaneAndReleasesBusy",
@@ -4313,13 +4808,16 @@
             "tasks/tasks.test.mjs#SC-TASK-04",
             "tasks/tasks.test.mjs#SC-TASK-05"
           ],
-          "retainedReason": "原例直接传非法lane和busy，页面快捷入口只提供有效档位，精确回调释放保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接传非法lane和busy，页面快捷入口只提供有效档位，精确回调释放保留。"
         }
       ],
       "retainedFile": "contract-task-entry-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "tasks-completion.mjs",
@@ -4333,8 +4831,10 @@
           "targets": [
             "tasks/dispatch.test.mjs#SC-DISPATCH-07"
           ],
-          "retainedReason": "原例用R1及错误格式itemId组合、手写finished批次绕过真实列表装配；原终端续接载荷/身份断言保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例用R1及错误格式itemId组合、手写finished批次绕过真实列表装配；原终端续接载荷/身份断言保留。"
         },
         {
           "name": "blockedFallbackNoneDoesNotWriteOrCopyAgain",
@@ -4343,8 +4843,10 @@
           "targets": [
             "tasks/dispatch.test.mjs#SC-DISPATCH-07"
           ],
-          "retainedReason": "原例人工同时放终端R1与活动active记录，直接调用续接，保留fallback none的内部回调与无复制断言。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例人工同时放终端R1与活动active记录，直接调用续接，保留fallback none的内部回调与无复制断言。"
         },
         {
           "name": "activeRetryAndTerminalRefineHaveDifferentPayloads",
@@ -4354,8 +4856,10 @@
             "tasks/tasks.test.mjs#SC-TASK-02",
             "tasks/tasks.test.mjs#SC-TASK-04"
           ],
-          "retainedReason": "原例在同一调用中直接替换refine.data并用未登记R2记录触发重建；页面不会生成该列表/批次失配组合。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例在同一调用中直接替换refine.data并用未登记R2记录触发重建；页面不会生成该列表/批次失配组合。"
         },
         {
           "name": "abortRequiresExplicitConfirmation",
@@ -4364,8 +4868,10 @@
           "targets": [
             "tasks/tasks.test.mjs#SC-TASK-07"
           ],
-          "retainedReason": "原例注入uiConfirm布尔并断言batchSig/refreshed次数，页面取消与确认终止已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例注入uiConfirm布尔并断言batchSig/refreshed次数，页面取消与确认终止已覆盖。"
         },
         {
           "name": "globalFailureKeepsPreviousDataAndRetryClearsError",
@@ -4374,13 +4880,16 @@
           "targets": [
             "tasks/tasks.test.mjs#SC-TASK-06"
           ],
-          "retainedReason": "原例精确比较global.data对象身份和loading/error字段，页面可见搜索、失败保留与轮询恢复已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例精确比较global.data对象身份和loading/error字段，页面可见搜索、失败保留与轮询恢复已覆盖。"
         }
       ],
       "retainedFile": "contract-tasks-completion.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "p-pending",
+      "migrationScope": "p"
     },
     {
       "source": "testing-domain.mjs",
@@ -4392,45 +4901,56 @@
           "line": 190,
           "module": "requirements",
           "targets": [],
-          "retainedReason": "testing action未接入当前抽屉cases/coverage渲染，点击页签仅显示「尚未创建」；原结构化证据/过期/迟到/刷新模型测试保留，现有SC-REQ-DETAIL-03验证实际空态。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "testing action未接入当前抽屉cases/coverage渲染，点击页签仅显示「尚未创建」；原结构化证据/过期/迟到/刷新模型测试保留，现有SC-REQ-DETAIL-03验证实际空态。"
         },
         {
           "name": "emptyAndStaleEvidence",
           "line": 191,
           "module": "requirements",
           "targets": [],
-          "retainedReason": "testing action未接入当前抽屉cases/coverage渲染，点击页签仅显示「尚未创建」；原结构化证据/过期/迟到/刷新模型测试保留，现有SC-REQ-DETAIL-03验证实际空态。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "testing action未接入当前抽屉cases/coverage渲染，点击页签仅显示「尚未创建」；原结构化证据/过期/迟到/刷新模型测试保留，现有SC-REQ-DETAIL-03验证实际空态。"
         },
         {
           "name": "failureKeepsOldDataAndLateDrop",
           "line": 192,
           "module": "requirements",
           "targets": [],
-          "retainedReason": "testing action未接入当前抽屉cases/coverage渲染，点击页签仅显示「尚未创建」；原结构化证据/过期/迟到/刷新模型测试保留，现有SC-REQ-DETAIL-03验证实际空态。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "testing action未接入当前抽屉cases/coverage渲染，点击页签仅显示「尚未创建」；原结构化证据/过期/迟到/刷新模型测试保留，现有SC-REQ-DETAIL-03验证实际空态。"
         },
         {
           "name": "refreshEntryPoints",
           "line": 193,
           "module": "requirements",
           "targets": [],
-          "retainedReason": "testing action未接入当前抽屉cases/coverage渲染，点击页签仅显示「尚未创建」；原结构化证据/过期/迟到/刷新模型测试保留，现有SC-REQ-DETAIL-03验证实际空态。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "testing action未接入当前抽屉cases/coverage渲染，点击页签仅显示「尚未创建」；原结构化证据/过期/迟到/刷新模型测试保留，现有SC-REQ-DETAIL-03验证实际空态。"
         },
         {
           "name": "drawerTabRules",
           "line": 194,
           "module": "requirements",
           "targets": [],
-          "retainedReason": "testing action未接入当前抽屉cases/coverage渲染，点击页签仅显示「尚未创建」；原结构化证据/过期/迟到/刷新模型测试保留，现有SC-REQ-DETAIL-03验证实际空态。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "testing action未接入当前抽屉cases/coverage渲染，点击页签仅显示「尚未创建」；原结构化证据/过期/迟到/刷新模型测试保留，现有SC-REQ-DETAIL-03验证实际空态。"
         }
       ],
-      "retainedFile": "contract-testing-domain.mjs",
+      "retainedFile": "contract-mixed-hidden-testing-domain.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "hidden-or-unwired"
+      "retainedCategory": "mixed-p-pending",
+      "migrationScope": "mixed"
     },
     {
       "source": "time-local-fmt.mjs",
@@ -4442,13 +4962,16 @@
           "line": 15,
           "module": "shared",
           "targets": [],
-          "retainedReason": "可见模块时间应经浏览器环境时区验证，但 lite-browser.open 当前仅接受 locale/permissions/headless、未提供 timezoneId 上下文选项（litenvi-node 依赖面），页面亦无切时区控件——夹具缺口如实保留；六模块跨时区/跨年/空值矩阵保留原断言。",
-          "disposition": "contract"
+          "retainedReason": "可见分支按正式产品页面P整改；隐藏分支本次不改。页面矩阵核验前保留原例，不把混合文件整体排除。",
+          "disposition": "contract",
+          "migrationScope": "mixed",
+          "previousRetainedReason": "可见模块时间应经浏览器环境时区验证，但 lite-browser.open 当前仅接受 locale/permissions/headless、未提供 timezoneId 上下文选项（litenvi-node 依赖面），页面亦无切时区控件——夹具缺口如实保留；六模块跨时区/跨年/空值矩阵保留原断言。"
         }
       ],
-      "retainedFile": "contract-time-local-fmt.mjs",
+      "retainedFile": "contract-mixed-hidden-time-local-fmt.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "mixed-p-pending",
+      "migrationScope": "mixed"
     },
     {
       "source": "unplan-requirement.mjs",
@@ -4477,24 +5000,30 @@
           "targets": [
             "build/build-publish.test.mjs#SC-BUILD-PUBLISH-01"
           ],
-          "retainedReason": "原例直接读取releaseFlow相位与token字段，页面检查等待确认已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接读取releaseFlow相位与token字段，页面检查等待确认已覆盖。"
         },
         {
           "name": "marketingConflict",
           "line": 47,
           "module": "shared",
           "targets": [],
-          "retainedReason": "营销marketing隐藏，冲突修订和草稿保留无法从当前页面输入。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "营销marketing隐藏，冲突修订和草稿保留无法从当前页面输入。"
         },
         {
           "name": "releasePrecheck",
           "line": 67,
           "module": "shared",
           "targets": [],
-          "retainedReason": "旧发布release隐藏，旧发布预检/plan对象无法从当前页面输入。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "旧发布release隐藏，旧发布预检/plan对象无法从当前页面输入。"
         },
         {
           "name": "commandExecution",
@@ -4504,16 +5033,20 @@
             "commands/commands.test.mjs#SC-CMD-02",
             "commands/commands.test.mjs#SC-CMD-03"
           ],
-          "retainedReason": "原例直接读取执行job内部对象，页面实际执行输出与预览已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接读取执行job内部对象，页面实际执行输出与预览已覆盖。"
         },
         {
           "name": "reqApplyConflict",
           "line": 103,
           "module": "shared",
           "targets": [],
-          "retainedReason": "需求讨论入口隐藏，README显式应用冲突分支无法从当前页面输入。",
-          "disposition": "contract"
+          "retainedReason": "用户明确排除隐藏页面：本次只用文件名标识，保留原测试正文，不恢复入口。",
+          "disposition": "contract",
+          "migrationScope": "hidden",
+          "previousRetainedReason": "需求讨论入口隐藏，README显式应用冲突分支无法从当前页面输入。"
         },
         {
           "name": "newFormProjectIsolation",
@@ -4522,8 +5055,10 @@
           "targets": [
             "requirements/requirements-create.test.mjs#SC-REQ-CREATE-07"
           ],
-          "retainedReason": "原例直接改state.project后提交冻结目标，页面在途禁用已覆盖，内部project参数守卫保留。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接改state.project后提交冻结目标，页面在途禁用已覆盖，内部project参数守卫保留。"
         },
         {
           "name": "boardPolling",
@@ -4533,13 +5068,16 @@
             "requirements/requirements-list.test.mjs#SC-REQ-LIST-01",
             "requirements/requirements-list.test.mjs#SC-REQ-LIST-03"
           ],
-          "retainedReason": "原例直接比较board缓存对象与重复poll回调，页面真实列表加载已覆盖。",
-          "disposition": "contract"
+          "retainedReason": "本次统一按正式产品页面P实施，当前尚待页面场景与矩阵核验；旧例暂存，不以内部模型或夹具缺口作为永久保留理由。",
+          "disposition": "contract",
+          "migrationScope": "p",
+          "previousRetainedReason": "原例直接比较board缓存对象与重复poll回调，页面真实列表加载已覆盖。"
         }
       ],
-      "retainedFile": "contract-view-boundary-migration.mjs",
+      "retainedFile": "contract-mixed-hidden-view-boundary-migration.mjs",
       "disposition": "non-page-contracts",
-      "retainedCategory": "internal-contracts"
+      "retainedCategory": "mixed-p-pending",
+      "migrationScope": "mixed"
     }
   ],
   "countCorrection": "原统计 377 漏计循环注册的 req/ask 附件路由两项；改前实际注册 379，当前剩余 373（含此前已替换 6 项）。",

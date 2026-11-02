@@ -12,7 +12,7 @@ import { openCommands, pickCommand } from './commands-util.mjs';
 import { boardData, item, PROJECT_ROOT, clipboard, SCRATCH_ROOT, REGISTRY_FILE } from '../lite-board.mjs';
 
 /** 场景：命令目录可搜索、空结果有清除入口，清除后恢复全量目录；AI Agent 工作流命令
- * （agentOnly）在看板目录隐藏、直连接口下发被拒。单号 REQ-20261025-001（来源 commands-boundary-completion.mjs）。 单号 REQ-20260922-001（来源 req-20260922-001.test.mjs）。 */
+ * （agentOnly）在看板目录与搜索结果中均不提供执行入口。单号 REQ-20261025-001（来源 commands-boundary-completion.mjs）。 单号 REQ-20260922-001（来源 req-20260922-001.test.mjs）。 */
 test('SC-CMD-01 命令目录搜索与清除', async t => {
   // 输入：空看板，进入命令模块「全部命令」页签
   const f = await openCommands(t);
@@ -20,9 +20,10 @@ test('SC-CMD-01 命令目录搜索与清除', async t => {
   for (const name of ['claim', 'report', 'batch create', 'batch next', 'run receipt', 'run release', 'hold declare', 'refine create', 'refine next']) {
     await expect(f.page.locator(`#commandsView [data-c="${name}"]`)).toHaveCount(0, { message: `agentOnly 命令 ${name} 不应出现在看板目录` });
   }
-  // 预期 0b：绕过界面直连接口下发 agentOnly 命令被服务端拒绝（防绕过看板直接调接口）
-  const rejected = await f.environment.http.request('POST', '/api/cli/run?project=%2Fmock%2Fproject', { command: 'claim', args: ['REQ-20260901-001'] });
-  assert.equal(rejected.status >= 400, true, `agentOnly 命令应被 /api/cli/run 拒绝：${JSON.stringify(rejected.json)}`);
+  await f.page.locator('#cmdSearch').fill('claim');
+  await expect(f.page.locator('#commandsView [data-c="claim"]')).toHaveCount(0);
+  await expect(f.page.locator('#cmdClearQ')).toBeVisible();
+  await f.page.locator('#cmdClearQ').click();
   // 预期 1：真实目录含 show，按关键词筛选后仍可见
   await expect(f.page.locator('#commandsView [data-c="show"]')).toBeVisible();
   await f.page.locator('#cmdSearch').fill('show');

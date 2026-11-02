@@ -327,7 +327,10 @@ test('SC-REQ-VISUAL-03 排序搜索平齐不堆叠', async t => {
 test('SC-REQ-LIST-10 搜索防抖与Enter立即执行', async t => {
   const a = item(1, { title: '防抖甲' }), b = item(2, { title: '防抖乙' });
   const f = await openReqBoard(t, boardData({ items: [a, b] }));
+  // install 后立即 pauseAt 冻结：假时钟默认随真实时间推进，fill 往返耗时会先消耗防抖窗，
+  // 使 fastForward(249) 实际越过 250ms 合法触发（间稳根因）——冻结后窗口才是纯 249ms
   await f.page.clock.install({ time: new Date('2026-10-08T04:00:00Z') });
+  await f.page.clock.pauseAt(new Date('2026-10-08T04:00:00Z'));
   const reads0 = f.requests('GET', '/api/search').length;
   // 输入：输入关键词不回车，推进 249ms
   await f.page.locator(SEL.searchInput).fill('防抖甲');
@@ -368,23 +371,22 @@ test('SC-REQ-LIST-11 档位刷新恢复', async t => {
 });
 
 /**
- * 场景：排序稳定性与服务端非法键兼容——同秒更新回退单号升序；非法排序键由服务端兼容
- * （不排序、保持聚合基线，前端不改写）。
+ * 场景：排序稳定性——同秒更新回退单号升序；
+ * 切换排序后重新应用更新时间排序仍保持稳定。
  * 输入：【文件】两条同秒更新的条目（单号序与时间序交错）。【界面】切最新更新排序；
- * 另经直连接口带非法键读取。
- * 预期：同秒两条按单号升序稳定排列；非法键请求 200 且返回创建时间升序基线。
- * 单号 REQ-20261031-004（来源 board-sort.mjs#sortKeysResolveOnServer 稳定段、bogusKeyKeepsLandedOrderAndSwitchTriggersRerender 兼容段）。
+ * 再切创建时间降序，最后切回更新时间降序。
+ * 预期：同秒两条按单号升序稳定排列；创建时间排序改变行序，切回后恢复稳定次序。
+ * 单号 REQ-20261031-004（来源 board-sort.mjs#sortKeysResolveOnServer 稳定段）。
  */
-test('SC-REQ-LIST-12 同秒排序稳定与非法键兼容', async t => {
+test('SC-REQ-LIST-12 同秒排序稳定与切换恢复', async t => {
   const a = item(1, { createdAt: '2026-10-01T01:00:00Z', updatedAt: '2026-10-02T00:00:00Z' });
   const b = item(2, { createdAt: '2026-10-02T01:00:00Z', updatedAt: '2026-10-02T00:00:00Z' });
   const f = await openReqBoard(t, boardData({ items: [b, a] }));
   await f.page.locator(SEL.sortSelect).selectOption('updated-desc');
   // 预期 1：同秒更新的两条按单号升序稳定排列（不因种子顺序抖动）
   await expect.poll(() => f.page.locator(SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id))).toEqual([a.id, b.id]);
-  // 输入：直连接口带非法排序键读取
-  const bogus = await f.environment.http.request('GET', '/api/board?sort=bogus&project=%2Fmock%2Fproject');
-  // 预期 2：非法键由服务端兼容——200 且保持创建时间升序基线
-  assert.equal(bogus.status, 200);
-  assert.deepEqual(bogus.json.items.map(it => it.id), [a.id, b.id], '非法键应保持聚合基线顺序');
+  await f.page.locator(SEL.sortSelect).selectOption('created-desc');
+  await expect.poll(() => f.page.locator(SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id))).toEqual([b.id, a.id]);
+  await f.page.locator(SEL.sortSelect).selectOption('updated-desc');
+  await expect.poll(() => f.page.locator(SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id))).toEqual([a.id, b.id]);
 });

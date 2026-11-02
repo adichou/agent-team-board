@@ -122,6 +122,40 @@ test('web-actions 页面迁移分类完整', () => {
   assert.equal(editing.cases.filter(entry => entry.disposition === 'contract').length, 1, '编辑器后台刷新已迁 SC-BUILD-EDIT-09；仅弹层（模态无数据刷新入口）内 refresh 契约单列保留');
 });
 
+/**
+ * 场景：隐藏页面用例通过文件名标识，混合文件不能整体排除可见场景。
+ * 输入：迁移台账及仍保留的测试文件。
+ * 预期：纯隐藏与混合文件采用不同名称，每条剩余用例都有明确整改范围。
+ * 单号：REQ-20261031-004。
+ */
+test('隐藏页面与混合用例文件明确标识整改范围', () => {
+  const ledger = JSON.parse(readFileSync(new URL('./lib/blackbox-migration-ledger.json', import.meta.url), 'utf8'));
+  for (const file of ledger.files.filter(file => !file.removed)) {
+    assert.ok(['p', 'hidden', 'mixed'].includes(file.migrationScope), `${file.source} 必须声明整改范围`);
+    const prefix = file.migrationScope === 'hidden' ? 'contract-hidden-' : file.migrationScope === 'mixed' ? 'contract-mixed-hidden-' : 'contract-';
+    assert.ok(file.retainedFile.startsWith(prefix), `${file.source} 文件名必须标识其整改范围`);
+    for (const entry of file.cases.filter(entry => entry.disposition === 'contract')) {
+      assert.ok(['p', 'hidden', 'mixed'].includes(entry.migrationScope), `${entry.name} 必须区分正式页面与隐藏分支`);
+      if (file.migrationScope === 'hidden') assert.equal(entry.migrationScope, 'hidden', `${entry.name} 纯隐藏文件不得夹带当前页面用例`);
+    }
+  }
+});
+
+/**
+ * 场景：Blackbox 的业务动作由正式页面发起。
+ * 输入：Blackbox 中全部测试文件的完整源码。
+ * 预期：测试不直接请求业务 API，不用内部 action 或测试宿主页代替正式产品操作。
+ * 单号：REQ-20261031-004。
+ */
+test('Blackbox 统一由正式页面触发业务动作', () => {
+  const directory = new URL('./blackbox/', import.meta.url);
+  for (const file of fs.readdirSync(directory, { recursive: true }).filter(file => file.endsWith('.test.mjs'))) {
+    const source = readFileSync(new URL(file, directory), 'utf8');
+    assert.doesNotMatch(source, /\.environment\.http\.request\s*\(/, `${file} 不得绕过页面直接调用业务 API`);
+    assert.doesNotMatch(source, /module-host|component-host|protocol-host/, `${file} 不得用测试宿主页替代正式页面`);
+  }
+});
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

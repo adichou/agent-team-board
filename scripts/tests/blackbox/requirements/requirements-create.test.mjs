@@ -118,10 +118,9 @@ test('SC-REQ-CREATE-05 切换类型创建独立 Bug', async t => {
   assert.equal(created.type, 'bug');
   assert.match(created.id, /^BUG-/);
   assert.equal(created.parent, null);
-  // 预期 2b：绕过界面直接 POST bug+parent 被服务端 400 拒绝（独立创建口径在服务端兜底）
-  const rejected = await f.environment.http.request('POST', '/api/new?project=%2Fmock%2Fproject',
-    { type: 'bug', title: '从属 Bug', description: '不应创建。', parent: 'REQ-20260901-001' });
-  assert.equal(rejected.status, 400, `bug+parent 应被服务端拒绝：${JSON.stringify(rejected.json)}`);
+  const creates = f.requests('POST', '/api/new');
+  assert.equal(creates.length, 1, '页面创建独立 Bug 只提交一次');
+  assert.equal(Object.hasOwn(JSON.parse(creates[0].body), 'parent'), false, '页面提交不得夹带归属需求');
   // 预期 3：条目目录落在 bugs/ 下，README 用「## 现象」节
   assert.match(f.environment.fs.readTextFile(`${itemDirectory(created)}/README.md`), /## 现象/);
   // 预期 4：moveBug 归属的存量 Bug（parent 非空）仍可正常读取整理

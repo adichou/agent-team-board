@@ -21,24 +21,14 @@ async function fixture(options = {}) {
  * 预期：一次请求仅含 note；完成后不忙，显示已保持挂起反馈。
  * 单号：REQ-20261007-001
  */
-async function keepRetainsQueueAndSendsOnlyNote() {
-  const f=await fixture({routes:{}});try{await f.action.confirmKeepAction({itemId:'REQ-20261008-001'});
-    assert.deepEqual(f.requests[0].body,{note:'先保持挂起'});assert.equal(f.requests.length,1);assert.equal(f.side.busy,false);assert.match(f.calls.msgs[0],/已保持挂起/);
-  }finally{await f.dispose();}
-}
+
 /**
  * 场景：续跑提示词读取失败复制后可直接重复制。
  * 输入：指定批次返回带空白的提示词，复制适配返回失败。
  * 预期：查询带批次和原项目；保存去空白提示词与复制失败状态，重复制用同一文本且不再读取。
  * 单号：REQ-20261007-001
  */
-async function resumePromptCopiesSameFetchedTextAndRecopyDoesNotRequest() {
-  const f=await fixture({resume:true});try{
-    await f.action.fetchAndCopyResumePrompt({itemId:'REQ-20261008-001'},f.batchId);assert.deepEqual(f.requests[0].query,{batchId:f.batchId,project:'/p'});
-    assert.equal(f.state.confirms.resume.get('REQ-20261008-001').status,'copy-failed');const prompt=f.requests[0].response.json.batch.prompt.trim();assert.deepEqual(f.calls.copies,[prompt]);assert.match(prompt,/refine|完善/);
-    await f.action.recopyResumePrompt({itemId:'REQ-20261008-001'});assert.equal(f.requests.length,1);assert.deepEqual(f.calls.copies,[prompt,prompt]);
-  }finally{await f.dispose();}
-}
+
 /**
  * 场景：续跑提示词读取防重复并识别空文本。
  * 输入：延迟读取期间重复触发，响应提示词只有空白。
@@ -75,4 +65,4 @@ async function latePromptCannotCopyOrMutateNewProject() {
   } finally {gate.resolve();await f.dispose();}
 }
 
-await runCases([latePromptCannotCopyOrMutateNewProject,keepRetainsQueueAndSendsOnlyNote,resumePromptCopiesSameFetchedTextAndRecopyDoesNotRequest,resumeFetchSingleFlightAndEmptyPromptNeverCopies]);
+await runCases([latePromptCannotCopyOrMutateNewProject,resumeFetchSingleFlightAndEmptyPromptNeverCopies]);

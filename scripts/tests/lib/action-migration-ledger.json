@@ -823,70 +823,70 @@
       ]
     },
     {
-      "destination": "contract-discussion-workflows-migration.mjs",
+      "destination": "contract-hidden-discussion-workflows-migration.mjs",
       "name": "draftOverridesPreserveFieldsAndSkipUnselectedOrInvalid",
       "sources": [
         "discussion-ui.test.mjs#U5"
       ]
     },
     {
-      "destination": "contract-discussion-workflows-migration.mjs",
+      "destination": "contract-hidden-discussion-workflows-migration.mjs",
       "name": "emptySelectionAndInvalidDraftNeverWrite",
       "sources": [
         "discussion-ui.test.mjs#U5"
       ]
     },
     {
-      "destination": "contract-discussion-workflows-migration.mjs",
+      "destination": "contract-hidden-discussion-workflows-migration.mjs",
       "name": "partialCreateRetriesOnlyFailedDraftAndSingleFlight",
       "sources": [
         "discussion-ui.test.mjs#U5"
       ]
     },
     {
-      "destination": "contract-discussion-workflows-migration.mjs",
+      "destination": "contract-hidden-discussion-workflows-migration.mjs",
       "name": "organizeOnlyOpensPromptAndDoesNotTerminateDiscussion",
       "sources": [
         "discussion-tabs-20260909-012.test.mjs#T7"
       ]
     },
     {
-      "destination": "contract-discussion-workflows-migration.mjs",
+      "destination": "contract-hidden-discussion-workflows-migration.mjs",
       "name": "archiveResumeFollowsFilterAndKeepsPublishedOutcomes",
       "sources": [
         "discussion-ui.test.mjs#U3"
       ]
     },
     {
-      "destination": "contract-discussion-workflows-migration.mjs",
+      "destination": "contract-hidden-discussion-workflows-migration.mjs",
       "name": "rereadRefreshesDetailAndRequestFailureIsRetryable",
       "sources": [
         "discussion-ui.test.mjs#U4"
       ]
     },
     {
-      "destination": "contract-discussion-workflows-migration.mjs",
+      "destination": "contract-hidden-discussion-workflows-migration.mjs",
       "name": "editingRefreshesOnlyListAndDefersDetail",
       "sources": [
         "oncall-view-lean.test.mjs"
       ]
     },
     {
-      "destination": "contract-discussion-workflows-migration.mjs",
+      "destination": "contract-hidden-discussion-workflows-migration.mjs",
       "name": "lateDetailCannotReplaceAnotherSelection",
       "sources": [
         "new:discussion-stale-detail"
       ]
     },
     {
-      "destination": "contract-discussion-workflows-migration.mjs",
+      "destination": "contract-hidden-discussion-workflows-migration.mjs",
       "name": "searchReportsTotalAndCurrentFilterWithoutNetwork",
       "sources": [
         "search-module-20260910-009.test.mjs"
       ]
     },
     {
-      "destination": "contract-form-search-migration.mjs",
+      "destination": "contract-mixed-hidden-form-search-migration.mjs",
       "name": "targetAndTitleRejectBeforeWrite",
       "sources": [
         "req-20260930-006.test.mjs#N7",
@@ -894,7 +894,7 @@
       ]
     },
     {
-      "destination": "contract-form-search-migration.mjs",
+      "destination": "contract-mixed-hidden-form-search-migration.mjs",
       "name": "newItemPayloadAndAcceptedMarker",
       "sources": [
         "item-shot-ui.test.mjs#U3",
@@ -902,7 +902,7 @@
       ]
     },
     {
-      "destination": "contract-form-search-migration.mjs",
+      "destination": "contract-mixed-hidden-form-search-migration.mjs",
       "name": "discussionCreationUsesBackgroundAndRevealsPrompt",
       "sources": [
         "discussion-shot-20260910-028.test.mjs#U2",
@@ -910,21 +910,21 @@
       ]
     },
     {
-      "destination": "contract-form-search-migration.mjs",
+      "destination": "contract-mixed-hidden-form-search-migration.mjs",
       "name": "outdatedAttachmentRouteRejectsreq",
       "sources": [
         "item-shot-ui.test.mjs#U8"
       ]
     },
     {
-      "destination": "contract-form-search-migration.mjs",
+      "destination": "contract-mixed-hidden-form-search-migration.mjs",
       "name": "outdatedAttachmentRouteRejectsask",
       "sources": [
         "discussion-shot-20260910-028.test.mjs#U3"
       ]
     },
     {
-      "destination": "contract-form-search-migration.mjs",
+      "destination": "contract-mixed-hidden-form-search-migration.mjs",
       "name": "attachmentProbeNetworkFailureDoesNotDiscardInput",
       "sources": [
         "item-shot-ui.test.mjs#U8",
@@ -932,7 +932,7 @@
       ]
     },
     {
-      "destination": "contract-form-search-migration.mjs",
+      "destination": "contract-mixed-hidden-form-search-migration.mjs",
       "name": "newFormIsSingleFlightAndProjectBound",
       "sources": [
         "create-accept-ui-20260910-015.test.mjs#U3",
@@ -940,7 +940,7 @@
       ]
     },
     {
-      "destination": "contract-form-search-migration.mjs",
+      "destination": "contract-mixed-hidden-form-search-migration.mjs",
       "name": "creationFailureKeepsFormAndCanRetry",
       "sources": [
         "item-shot-ui.test.mjs#U3",
@@ -948,168 +948,168 @@
       ]
     },
     {
-      "destination": "contract-form-search-migration.mjs",
+      "destination": "contract-mixed-hidden-form-search-migration.mjs",
       "name": "searchLoadingErrorsAndRetryPreserveOldResults",
       "sources": [
         "search-module-20260910-009.test.mjs#S6"
       ]
     },
     {
-      "destination": "contract-form-search-migration.mjs",
+      "destination": "contract-mixed-hidden-form-search-migration.mjs",
       "name": "newerSearchWinsAgainstLateResponse",
       "sources": [
         "search-module-20260910-009.test.mjs#S8"
       ]
     },
     {
-      "destination": "contract-form-search-migration.mjs",
+      "destination": "contract-mixed-hidden-form-search-migration.mjs",
       "name": "clearSearchInvalidatesPendingResult",
       "sources": [
         "search-module-20260910-009.test.mjs#S8"
       ]
     },
     {
-      "destination": "contract-form-search-migration.mjs",
+      "destination": "contract-mixed-hidden-form-search-migration.mjs",
       "name": "taskSearchDoesNotIssueSearchApi",
       "sources": [
         "batch-search-filter-20260910-009.test.mjs#F1"
       ]
     },
     {
-      "destination": "contract-marketing-profile-migration.mjs",
+      "destination": "contract-hidden-marketing-profile-migration.mjs",
       "name": "initializeOnlyAfterExplicitIntent",
       "sources": [
         "marketing-ui.test.mjs#U3"
       ]
     },
     {
-      "destination": "contract-marketing-profile-migration.mjs",
+      "destination": "contract-hidden-marketing-profile-migration.mjs",
       "name": "savePositioningClearsDirtyAndRecordsTime",
       "sources": [
         "marketing-ui.test.mjs#U4"
       ]
     },
     {
-      "destination": "contract-marketing-profile-migration.mjs",
+      "destination": "contract-hidden-marketing-profile-migration.mjs",
       "name": "conflictAndReloadKeepLocalDraft",
       "sources": [
         "marketing-ui.test.mjs#U4"
       ]
     },
     {
-      "destination": "contract-marketing-profile-migration.mjs",
+      "destination": "contract-hidden-marketing-profile-migration.mjs",
       "name": "negativeBudgetPreservesDraftWithoutRequest",
       "sources": [
         "marketing-ui.test.mjs#U5"
       ]
     },
     {
-      "destination": "contract-marketing-profile-migration.mjs",
+      "destination": "contract-hidden-marketing-profile-migration.mjs",
       "name": "serverFieldErrorIsPreserved",
       "sources": [
         "marketing-ui.test.mjs#U5"
       ]
     },
     {
-      "destination": "contract-marketing-profile-migration.mjs",
+      "destination": "contract-hidden-marketing-profile-migration.mjs",
       "name": "savingIsSingleFlightAndReleasesBusy",
       "sources": [
         "marketing-ui.test.mjs#U5"
       ]
     },
     {
-      "destination": "contract-marketing-profile-migration.mjs",
+      "destination": "contract-hidden-marketing-profile-migration.mjs",
       "name": "versionSelectionDoesNotSetCurrentImplicitly",
       "sources": [
         "marketing-ui.test.mjs#U6"
       ]
     },
     {
-      "destination": "contract-marketing-profile-migration.mjs",
+      "destination": "contract-hidden-marketing-profile-migration.mjs",
       "name": "savePricingCreatesCandidateWithoutChangingCurrent",
       "sources": [
         "marketing-ui.test.mjs#U6"
       ]
     },
     {
-      "destination": "contract-marketing-profile-migration.mjs",
+      "destination": "contract-hidden-marketing-profile-migration.mjs",
       "name": "switchCancelKeepsDraft",
       "sources": [
         "marketing-ui.test.mjs#U7"
       ]
     },
     {
-      "destination": "contract-marketing-profile-migration.mjs",
+      "destination": "contract-hidden-marketing-profile-migration.mjs",
       "name": "saveAndSwitchWaitsForAllSaves",
       "sources": [
         "marketing-ui.test.mjs#U7"
       ]
     },
     {
-      "destination": "contract-marketing-profile-migration.mjs",
+      "destination": "contract-hidden-marketing-profile-migration.mjs",
       "name": "failedSaveDoesNotSwitchOrDiscard",
       "sources": [
         "marketing-ui.test.mjs#U7"
       ]
     },
     {
-      "destination": "contract-marketing-profile-migration.mjs",
+      "destination": "contract-hidden-marketing-profile-migration.mjs",
       "name": "discardAndSwitchDoesNotSave",
       "sources": [
         "marketing-ui.test.mjs#U7"
       ]
     },
     {
-      "destination": "contract-marketing-profile-migration.mjs",
+      "destination": "contract-hidden-marketing-profile-migration.mjs",
       "name": "snapshotContainsBrowsingOnlyAndRestoresVersion",
       "sources": [
         "marketing-ui.test.mjs#U2b"
       ]
     },
     {
-      "destination": "contract-marketing-workflows-migration.mjs",
+      "destination": "contract-hidden-marketing-workflows-migration.mjs",
       "name": "activityTransitionValidatesAndDoesNotSendContent",
       "sources": [
         "marketing-board-ui.test.mjs#W4"
       ]
     },
     {
-      "destination": "contract-marketing-workflows-migration.mjs",
+      "destination": "contract-hidden-marketing-workflows-migration.mjs",
       "name": "activityConflictReloadsBaselineWithoutOverwritingDraft",
       "sources": [
         "marketing-board-ui.test.mjs#W8"
       ]
     },
     {
-      "destination": "contract-marketing-workflows-migration.mjs",
+      "destination": "contract-hidden-marketing-workflows-migration.mjs",
       "name": "observationValidationAndRevisionRetryKeepInputs",
       "sources": [
         "marketing-metrics-ui.test.mjs#U3"
       ]
     },
     {
-      "destination": "contract-marketing-workflows-migration.mjs",
+      "destination": "contract-hidden-marketing-workflows-migration.mjs",
       "name": "effectQueryPreservesEveryFilterAndProject",
       "sources": [
         "marketing-metrics-ui.test.mjs#U6"
       ]
     },
     {
-      "destination": "contract-marketing-workflows-migration.mjs",
+      "destination": "contract-hidden-marketing-workflows-migration.mjs",
       "name": "aiRegistrationCopiesPromptAndNeverExecutesIt",
       "sources": [
         "marketing-growth-ui.test.mjs#U2"
       ]
     },
     {
-      "destination": "contract-release-workflows-migration.mjs",
+      "destination": "contract-hidden-release-workflows-migration.mjs",
       "name": "saveDraftPreservesExactConfiguration",
       "sources": [
         "release-ui.test.mjs#U4"
       ]
     },
     {
-      "destination": "contract-release-workflows-migration.mjs",
+      "destination": "contract-hidden-release-workflows-migration.mjs",
       "name": "precheckWaitsForPlanAndNeverStartsAutomatically",
       "sources": [
         "release-ui.test.mjs#U4",
@@ -1117,133 +1117,133 @@
       ]
     },
     {
-      "destination": "contract-release-workflows-migration.mjs",
+      "destination": "contract-hidden-release-workflows-migration.mjs",
       "name": "precheckFailureKeepsDraftAndAllowsRetry",
       "sources": [
         "release-ui.test.mjs#U4"
       ]
     },
     {
-      "destination": "contract-release-workflows-migration.mjs",
+      "destination": "contract-hidden-release-workflows-migration.mjs",
       "name": "createSingleFlightReleasesBusyAfterCompletion",
       "sources": [
         "new:release-create-single-flight"
       ]
     },
     {
-      "destination": "contract-release-workflows-migration.mjs",
+      "destination": "contract-hidden-release-workflows-migration.mjs",
       "name": "productConfigTrimsInputAndPreservesDraftOnFailure",
       "sources": [
         "product-release-ui.test.mjs#H3"
       ]
     },
     {
-      "destination": "contract-release-workflows-migration.mjs",
+      "destination": "contract-hidden-release-workflows-migration.mjs",
       "name": "productPlanIsReadOnlyUntilExplicitConfirmation",
       "sources": [
         "product-release-ui.test.mjs#H2"
       ]
     },
     {
-      "destination": "contract-release-workflows-migration.mjs",
+      "destination": "contract-hidden-release-workflows-migration.mjs",
       "name": "refreshFailureRetainsLastReadableList",
       "sources": [
         "release-ui.test.mjs#U5"
       ]
     },
     {
-      "destination": "contract-release-workflows-migration.mjs",
+      "destination": "contract-hidden-release-workflows-migration.mjs",
       "name": "projectResetCancelsOwnedPollAndDrafts",
       "sources": [
         "release-ui.test.mjs#U2"
       ]
     },
     {
-      "destination": "contract-req-discussion-migration.mjs",
+      "destination": "contract-hidden-req-discussion-migration.mjs",
       "name": "unchangedDraftPreservesUncheckedItemsAndNewDraftResetsSelection",
       "sources": [
         "req-disc-ui.test.mjs#U1"
       ]
     },
     {
-      "destination": "contract-req-discussion-migration.mjs",
+      "destination": "contract-hidden-req-discussion-migration.mjs",
       "name": "readerParsesRealSourceLinesAndRetainsBlocksOnFailure",
       "sources": [
         "req-disc-ui.test.mjs#U1"
       ]
     },
     {
-      "destination": "contract-req-discussion-migration.mjs",
+      "destination": "contract-hidden-req-discussion-migration.mjs",
       "name": "quoteSnapshotPrecedesClipboardAndFallbackContainsExactSource",
       "sources": [
         "req-disc-ui.test.mjs#U1"
       ]
     },
     {
-      "destination": "contract-req-discussion-migration.mjs",
+      "destination": "contract-hidden-req-discussion-migration.mjs",
       "name": "failedQuoteSnapshotDoesNotBlockCopyFallback",
       "sources": [
         "req-disc-ui.test.mjs#U1"
       ]
     },
     {
-      "destination": "contract-req-discussion-migration.mjs",
+      "destination": "contract-hidden-req-discussion-migration.mjs",
       "name": "archiveNeverAppliesREADMEChangesAndApplyIsExplicitAndIdempotent",
       "sources": [
         "req-disc-ui.test.mjs#U1"
       ]
     },
     {
-      "destination": "contract-req-discussion-migration.mjs",
+      "destination": "contract-hidden-req-discussion-migration.mjs",
       "name": "refreshFailureKeepsResultsAndOnlyRendersChangedError",
       "sources": [
         "new:req-discussion-error-dedup"
       ]
     },
     {
-      "destination": "contract-view-boundary-migration.mjs",
+      "destination": "contract-mixed-hidden-view-boundary-migration.mjs",
       "name": "buildCheck",
       "sources": [
         "view-action-boundary-req-20261007-001.test.mjs#buildCheck"
       ]
     },
     {
-      "destination": "contract-view-boundary-migration.mjs",
+      "destination": "contract-mixed-hidden-view-boundary-migration.mjs",
       "name": "marketingConflict",
       "sources": [
         "view-action-boundary-req-20261007-001.test.mjs#marketingConflict"
       ]
     },
     {
-      "destination": "contract-view-boundary-migration.mjs",
+      "destination": "contract-mixed-hidden-view-boundary-migration.mjs",
       "name": "releasePrecheck",
       "sources": [
         "view-action-boundary-req-20261007-001.test.mjs#releasePrecheck"
       ]
     },
     {
-      "destination": "contract-view-boundary-migration.mjs",
+      "destination": "contract-mixed-hidden-view-boundary-migration.mjs",
       "name": "commandExecution",
       "sources": [
         "view-action-boundary-req-20261007-001.test.mjs#commandExecution"
       ]
     },
     {
-      "destination": "contract-view-boundary-migration.mjs",
+      "destination": "contract-mixed-hidden-view-boundary-migration.mjs",
       "name": "reqApplyConflict",
       "sources": [
         "view-action-boundary-req-20261007-001.test.mjs#reqApplyConflict"
       ]
     },
     {
-      "destination": "contract-view-boundary-migration.mjs",
+      "destination": "contract-mixed-hidden-view-boundary-migration.mjs",
       "name": "newFormProjectIsolation",
       "sources": [
         "view-action-boundary-req-20261007-001.test.mjs#newFormProjectIsolation"
       ]
     },
     {
-      "destination": "contract-view-boundary-migration.mjs",
+      "destination": "contract-mixed-hidden-view-boundary-migration.mjs",
       "name": "boardPolling",
       "sources": [
         "view-action-boundary-req-20261007-001.test.mjs#boardPolling"
@@ -1465,7 +1465,7 @@
   "additionalFullMoves": [
     {
       "source": "view-action-boundary-req-20261007-001.test.mjs",
-      "destination": "contract-view-boundary-migration.mjs",
+      "destination": "contract-mixed-hidden-view-boundary-migration.mjs",
       "cases": 7,
       "policy": "原业务输入与断言原样迁移，仅改变测试注册与相对导入路径。",
       "assertions": 32,

@@ -83,7 +83,7 @@ test('G3 隐藏态承接核验：SC-PROJECT-05/08 在 blackbox 真实存在', ()
 test('G4 存量解耦核验：action-completion 不再读取已退役 file-board.test.mjs', () => {
   const completion = readFileSync(new URL('./action-completion-req-20261007-001.test.mjs', import.meta.url), 'utf8');
   assert.equal(completion.includes("'./file-board.test.mjs'"), false, '不得再读取已退役的 file-board.test.mjs');
-  assert.equal(existsSync(new URL('./web-actions/contract-files-cache-legacy.mjs', import.meta.url)), true,
+  assert.equal(existsSync(new URL('./web-actions/contract-hidden-files-cache-legacy.mjs', import.meta.url)), true,
     '原 9 条业务断言承接文件 files-cache-legacy.mjs 应仍在');
 });
 
