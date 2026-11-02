@@ -1,663 +1,664 @@
-# web-actions 剩余用例逐例迁移清单
+# web-actions 逐例 P 迁移清单
 
-2026-11-02，REQ-20261031-004。源码实际仍注册 **58 文件 / 242 条**：240 条在台账标为 contract，另有两条虽已标 blackbox 但旧注册仍在。本表全部覆盖，不存在“无方案保留”项。
+2026-11-02，REQ-20261031-004。**本次仅以 P（正式产品页面）整改。隐藏页面用例只改名标识，不参与本次整改；混合用例只改可见分支。** 旧方案的模块/组件/协议测试宿主已撤销。
 
-公共架构、前置包定义和完成标准见 [全量迁移方案](./web-actions-full-migration-plan.md)。P=产品页面；H=隔离生产模块宿主；C=公开接口/组件宿主；A=真实HTTP协议宿主。H/C/A与P分别统计，不冒充产品导航已开放。
+方案基线仍列242个追踪编号，便于核销前文；其中90条隐藏排除、148条纯可见、4条混合。纯可见中WA-241/242本轮已核实P承接并移除旧重复注册，因此当前源码剩240条：146条纯可见、4条混合、90条隐藏。不能把计划条目当成已迁移。
 
-所有目标文件均相对 `scripts/tests/blackbox/`；表内是拟新增或扩展的目标，尚未实施。每行依赖均指全量方案中具体工作包，不是“待分析”占位。各例的精确返回、引用、端口顺序及非法输入，按公共承接规则由C补齐；不以页面大致相同替代原合同。原文件哈希前缀用于定位本轮阅读版本，不是执行通过证据。WA-241/242 是从源码注册补出的两条，按文件归组，因此出现在 confirms 分组内。
+目标均相对 `scripts/tests/blackbox/`。种子写在隔离卷，故障只注入外部文件/Git/命令/HTTP/浏览器能力边界；动作从真实页面发起。内部对象身份、私有seq、Map、Promise返回等不再逐字段照搬，而改为其产品后果；表中明确写出新的页面验收，不声称P能证明原私有表达式。成功响应来自生产后端，不新增测试用产品入口。
 
+详细规则及环境准备见[统一实施方案](./web-actions-full-migration-plan.md)。文件标识：`contract-hidden-*`整文件排除，`contract-mixed-hidden-*`仅隐藏分支排除，其余剩余业务均按P继续迁移。
 
-## contract-app-boundary-completion.mjs（1 条）
+## contract-app-boundary-completion.mjs（1个追踪项）
 
-原文件：[contract-app-boundary-completion.mjs](../../../../scripts/tests/web-actions/contract-app-boundary-completion.mjs)，本轮版本 SHA-256 前缀 `906cbc4b09a5`。
+原标识 `app-boundary-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-app-boundary-completion.mjs)，SHA-256前缀 `906cbc4b09a5`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-001**<br>`timelineAndAttemptRulesPreserveInputs` | P+C<br>`tasks/tasks.test.mjs`<br>`components/application.test.mjs` | 活动批次含缺 attempt 的 cancelled.kind=custom 受阻记录；declared/custom 时间线 | 打开记录和时间线、重开两次；组件提交同一事件数组 | 显示第1次/已取消且不可重试；倒序标签稳定；原数组前后相同 | C1 |
+| **WA-001**<br>`timelineAndAttemptRulesPreserveInputs` | P | `tasks/tasks.test.mjs` | 种子活动批次含取消的blocked记录，打开时间线和记录再重开 | 第1次/已取消、无重试按钮；时间线倒序且重开不翻转 | 待逐条实施与核验 |
 
-## contract-app-controls-completion.mjs（1 条）
+## contract-app-controls-completion.mjs（1个追踪项）
 
-原文件：[contract-app-controls-completion.mjs](../../../../scripts/tests/web-actions/contract-app-controls-completion.mjs)，本轮版本 SHA-256 前缀 `024d5db7ee8e`。
+原标识 `app-controls-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-app-controls-completion.mjs)，SHA-256前缀 `024d5db7ee8e`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-002**<br>`stopCancellationMakesNoRequest` | P+C<br>`tasks/dispatch.test.mjs`<br>`components/application.test.mjs` | 命令 gate 维持真实运行；组件另装配 project 有值但 codex 为空 | 点击停止后取消真实确认框；组件同样取消 | 停止 API 与 kill 均为0；运行仍在；保留原空模型零请求合同 | Q1,C1 |
+| **WA-002**<br>`stopCancellationMakesNoRequest` | P | `tasks/dispatch.test.mjs` | 命令边界保持真实运行，点击停止并取消确认框 | 停止/kill均0，运行卡继续显示运行中 | 待逐条实施与核验 |
 
-## contract-app-residual-completion.mjs（1 条）
+## contract-app-residual-completion.mjs（1个追踪项）
 
-原文件：[contract-app-residual-completion.mjs](../../../../scripts/tests/web-actions/contract-app-residual-completion.mjs)，本轮版本 SHA-256 前缀 `bde57968312d`。
+原标识 `app-residual-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-app-residual-completion.mjs)，SHA-256前缀 `bde57968312d`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-003**<br>`panelDefaultsStayInActionAndPreserveDrafts` | C<br>`components/application.test.mjs` | 四个空外部面板容器 | 点装配、填编辑草稿“草稿”、再次装配 | mode=init、seq=0、attr为空、hold不忙；重复装配保原稿 | C1 |
+| **WA-003**<br>`panelDefaultsStayInActionAndPreserveDrafts` | P | `project/project.test.mjs`<br>`requirements/requirements-edit.test.mjs`<br>`tasks/confirms.test.mjs` | 合法条目分别打开项目、新建、编辑、确认和挂起面板，输入草稿后关闭重开 | 默认模式/空归属/可操作按钮正确；原稿按产品约定保留，不查seq/Map字段 | 待逐条实施与核验 |
 
-## contract-app-rules-completion.mjs（2 条）
+## contract-app-rules-completion.mjs（2个追踪项）
 
-原文件：[contract-app-rules-completion.mjs](../../../../scripts/tests/web-actions/contract-app-rules-completion.mjs)，本轮版本 SHA-256 前缀 `8733ed6380b9`。
+原标识 `app-rules-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-app-rules-completion.mjs)，SHA-256前缀 `8733ed6380b9`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-004**<br>`queueAndRecordSearchRetainTotals` | P+C<br>`tasks/tasks.test.mjs`<br>`components/application.test.mjs` | 4条队列3条匹配；组件记录已载2条/远端7条，P另种超过一页记录 | 搜索“匹配”和B，进入队列/记录页签并加载更多 | 总数4/7不收窄、shown3/hidden1、最近D/C及记录2；P分页总数稳定 | C1 |
-| **WA-005**<br>`attributionExcludesCommittedPaths` | P+C<br>`tasks/confirms.test.mjs`<br>`components/application.test.mjs` | own未入库、external待定未入库、committed待定已入库的公开输入；P种正常待归属文件 | 批量计入再排除external | 仅external被批量选择、committed不进attr、unresolved0、摘要2变1；合成组合在C完整验证 | C1,G1 |
+| **WA-004**<br>`queueAndRecordSearchRetainTotals` | P | `tasks/tasks.test.mjs` | 种子4条队列及7条记录，进入队列/记录页搜索并加载更多 | 匹配与总数分列；最近项顺序正确，总数不随搜索缩小 | 待逐条实施与核验 |
+| **WA-005**<br>`attributionExcludesCommittedPaths` | P | `tasks/confirms.test.mjs` | 真实Git产生已提交/未提交候选，批量计入再排除external | 已提交不进入可选归属，补交摘要随选择从2减1；重读磁盘核对范围 | 待逐条实施与核验 |
 
-## contract-application-composition.mjs（2 条）
+## contract-application-composition.mjs（2个追踪项）
 
-原文件：[contract-application-composition.mjs](../../../../scripts/tests/web-actions/contract-application-composition.mjs)，本轮版本 SHA-256 前缀 `6eb06a9f2efb`。
+原标识 `application-composition.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-application-composition.mjs)，SHA-256前缀 `6eb06a9f2efb`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-006**<br>`assemblyIsLazyAndStatefulDomainsAreStable` | C<br>`components/application.test.mjs` | 最小公开UI端口及空状态，环境timer端口计数 | 装配、重复获取board/items/confirms/newForm、两次开始再停止轮询 | 装配零请求、seq0、四域身份token稳定；只增1个timer后回到基线 | C1,T1,R1 |
-| **WA-007**<br>`pollingUsesExplicitDependenciesWithoutViewGlobals` | C<br>`components/application.test.mjs` | 仅公开application端口、不加载app.js；真实空看板服务 | 点initialize、设置项目输入、点poll | 首请求board、initialized=true、四条读取及顺序与原例一致；无View全局也成功 | C1 |
+| **WA-006**<br>`assemblyIsLazyAndStatefulDomainsAreStable` | P | `site/site-layout.test.mjs`<br>`requirements/requirements-create.test.mjs` | 重复进入任务/确认/新建页面，在响应挂起时重复点击并离开 | 请求不叠加、创建只一次、离开后停止相应轮询；不比较action实例身份 | 待逐条实施与核验 |
+| **WA-007**<br>`pollingUsesExplicitDependenciesWithoutViewGlobals` | P | `site/site-layout.test.mjs`<br>`requirements/requirements-create.test.mjs` | 加载正式首页，进入任务并返回，观察请求流水和列表 | 初始加载完整、项目绑定正确、必要读取发生，无空白或重复轮询 | 待逐条实施与核验 |
 
-## contract-application-testing-wiring.mjs（1 条）
+## contract-hidden-application-testing-wiring.mjs（1个追踪项）
 
-原文件：[contract-application-testing-wiring.mjs](../../../../scripts/tests/web-actions/contract-application-testing-wiring.mjs)，本轮版本 SHA-256 前缀 `118a19edc64a`。
+原标识 `application-testing-wiring.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-application-testing-wiring.mjs)，SHA-256前缀 `118a19edc64a`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-008**<br>`testingDomainAdapterWiresEvidence` | C<br>`components/testing.test.mjs` | 条目tests/manifest.json存在但证据不全；application公共工厂 | 装配application/testing适配器、重复取得域、刷新当前条目 | actions存在且身份稳定，真实证据partial，application入口可用 | C1 |
+| **WA-008**<br>`testingDomainAdapterWiresEvidence` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-banner-stack.mjs（2 条）
+## contract-hidden-banner-stack.mjs（2个追踪项）
 
-原文件：[contract-banner-stack.mjs](../../../../scripts/tests/web-actions/contract-banner-stack.mjs)，本轮版本 SHA-256 前缀 `71175e06d835`。
+原标识 `banner-stack.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-banner-stack.mjs)，SHA-256前缀 `71175e06d835`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-009**<br>`B1 层栈状态机：openLayer 追加/截断，truncateTo 回跳，均纯函数不改动原栈` | H+C<br>`modules/files.test.mjs`<br>`components/files.test.mjs` | 根/docs/docs/agent-team-board 三层；组件输入原栈 | 逐级打开、回docs/根；组件另选未知路径 | 追加/截断准确，未知回跳不变，原输入栈未变；不依赖产品files入口 | H1,C1,R1 |
-| **WA-010**<br>`B2 面包屑派生：crumbOf 逐段产出，首段为根；DEFAULT_PATH 保持 agent-team-board/data` | H+C<br>`modules/files.test.mjs`<br>`components/files.test.mjs` | 项目名“项目”，路径agent-team-board/data | 打开默认目录、逐级点击面包屑；组件读默认路径 | 默认路径准确，根段注入项目名，三段name/path逐项一致 | H1,C1,R1 |
+| **WA-009**<br>`B1 层栈状态机：openLayer 追加/截断，truncateTo 回跳，均纯函数不改动原栈` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-010**<br>`B2 面包屑派生：crumbOf 逐段产出，首段为根；DEFAULT_PATH 保持 agent-team-board/data` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-build-boundary-completion.mjs（7 条）
+## contract-build-boundary-completion.mjs（7个追踪项）
 
-原文件：[contract-build-boundary-completion.mjs](../../../../scripts/tests/web-actions/contract-build-boundary-completion.mjs)，本轮版本 SHA-256 前缀 `8ea90a66329f`。
+原标识 `build-boundary-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-build-boundary-completion.mjs)，SHA-256前缀 `8ea90a66329f`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-011**<br>`buildDialogOwnershipAndUnsavedGuard` | P+C<br>`build/build-docs.test.mjs`<br>`components/build.test.mjs` | 版本文档编辑new/disk=old；保存请求gate形成busy | 请求关闭、忙态再关闭、解除后放弃 | 先提示未保存，忙态保留，放弃移除一次；C核对pending.kind与null结果 | C1 |
-| **WA-012**<br>`buildVersionAndReviewModels` | P+C<br>`build/build-docs.test.mjs`<br>`components/build.test.mjs` | published/merging版本；cn/en、MIGRATION、缺流程文件的计划 | 查看删除按钮及自定义文档审查；组件重复求模型 | 删除禁用、unsummarized/untranslated准确，计划原输入不变 | C1 |
-| **WA-013**<br>`documentButtonsUseActionRules` | P+C<br>`build/build-docs.test.mjs`<br>`components/build.test.mjs` | cn已审核/en已译、canTranslate=true/canCommit=false；运行翻译1/4 | 进入文档步骤、启动状态读取；组件提交相同模型 | 翻译资格正确、提交禁用、运行中禁用且“翻译中1/4”；原布尔字段对应输出 | C1 |
-| **WA-014**<br>`publishAndBetaRulesUseDomainModels` | P+C<br>`build/build-publish.test.mjs`<br>`components/build.test.mjs` | merged版本，succeeded/running发布账本，processing内测账本 | 进入发布/内测；工具边界声明所需状态；组件枚举同模型 | 已发布/发布中文案，processing不能修复；无需真实ASC账号 | C1,Q1 |
-| **WA-015**<br>`buildSessionCopySingleFlight` | P+C<br>`build/build-answer.test.mjs`<br>`components/build.test.mjs` | 有效版本提示词；剪贴板写入gate | 连续点击会话入口，复制完成前后分别观察 | 只复制一次；完成前无打开，后仅打开一次；C记录copy/open精确序列 | U1,C1 |
-| **WA-016**<br>`mergeScopeKeepsClassificationAndDeduplication` | P+C<br>`build/build-merge.test.mjs`<br>`components/build.test.mjs` | 两条真实条目共享源码祖先ABC/abc和文档祖先DEF；组件保留原plan | 选条目打开合并范围，重复查询组件 | 源码1/文档1/受影响2，hash归一abc且去重；输入不变 | G1,C1 |
-| **WA-017**<br>`releaseEntryWaitsForActualRead` | P+C<br>`build/build-publish.test.mjs`<br>`components/build.test.mjs` | 有效版本；build-publish/state响应gate | 打开发布页；组件调用公开openReleaseTab并显示Promise状态；放行 | gate前pending且loading，后ready/settled；目标读取恰1次 | C1 |
+| **WA-011**<br>`buildDialogOwnershipAndUnsavedGuard` | P | `build/build-docs.test.mjs` | 文档有未保存修改，点关闭；保存挂起期间再尝试关闭；最后放弃 | 先提示未保存、忙态行为一致、放弃后关闭且不误保存 | 待逐条实施与核验 |
+| **WA-012**<br>`buildVersionAndReviewModels` | P | `build/build-docs.test.mjs` | 打开已发布/合并中版本；审查cn/en和MIGRATION自定义文档 | 删除禁用；缺流程文件显示未总结/未翻译，重开保持一致 | 待逐条实施与核验 |
+| **WA-013**<br>`documentButtonsUseActionRules` | P | `build/build-docs.test.mjs` | 种子cn已审/en已译与运行翻译1/4，进入文档步骤 | 翻译和提交按钮资格正确，运行中禁用且显示1/4 | 待逐条实施与核验 |
+| **WA-014**<br>`publishAndBetaRulesUseDomainModels` | P | `build/build-publish.test.mjs` | 种子merged版本的发布成功/运行记录及processing内测，查看正式构建页 | 已发布/发布中文案和修复资格正确，OS边界模拟工具而非真实账号 | 待逐条实施与核验 |
+| **WA-015**<br>`buildSessionCopySingleFlight` | P | `build/build-answer.test.mjs` | 挂起浏览器剪贴板边界，重复点击正式会话入口再放行 | 复制完成前不开会话，放行后只复制/请求打开各一次 | 待逐条实施与核验 |
+| **WA-016**<br>`mergeScopeKeepsClassificationAndDeduplication` | P | `build/build-merge.test.mjs` | 准备两条目共享源码祖先ABC/abc及文档DEF，打开合并范围 | 源码1/文档1/受影响2，重复hash归一，重开/刷新结果稳定 | 待逐条实施与核验 |
+| **WA-017**<br>`releaseEntryWaitsForActualRead` | P | `build/build-publish.test.mjs` | 挂起真实发布状态响应，从构建页面打开发布页再放行 | 放行前显示读取中，完成后才展示结果，状态读取一次 | 待逐条实施与核验 |
 
-## contract-build-doc-rules-migration.mjs（10 条）
+## contract-build-doc-rules-migration.mjs（10个追踪项）
 
-原文件：[contract-build-doc-rules-migration.mjs](../../../../scripts/tests/web-actions/contract-build-doc-rules-migration.mjs)，本轮版本 SHA-256 前缀 `126a9a8cf395`。
+原标识 `build-doc-rules-migration.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-build-doc-rules-migration.mjs)，SHA-256前缀 `126a9a8cf395`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-018**<br>`req-20260922-003 L4-4` | P+C<br>`build/build-docs.test.mjs`<br>`components/build-rules.test.mjs` | migration.md、My-Doc_2、空、41字符、1ABC、A/B、保留名/重复；20份已存在文档 | 从新增文档表单逐项提交；组件补完整规范化矩阵 | MIGRATION/MY-DOC_2；逐项错误及20份上限，拒绝零写入 | C1,R1 |
-| **WA-019**<br>`bug-20260922-002 L4-1` | P+C<br>`build/build-docs.test.mjs`<br>`components/build-rules.test.mjs` | cn/en与MIGRATION；候选MIGRATION_EN、SECURITY | 展开文档列表、增删自定义文档；组件输入文件名反查 | 两语言custom/lang正确；标准README反查null；重名拒绝、SECURITY通过 | C1,R1 |
-| **WA-020**<br>`req-20260924-004 L4-1` | P+C<br>`build/build-docs.test.mjs`<br>`components/build-rules.test.mjs` | 校对issues含LF/CRLF/空行/首尾空白/单段，另null与空串 | 查看建议卡片；组件选择输入类型并提交 | 三条按序去空白且原文保留、单段不拆、空/null均空数组 | C1,R1 |
-| **WA-021**<br>`req-20260924-004 L4-2` | P+C<br>`build/build-docs.test.mjs`<br>`components/build-rules.test.mjs` | 第12行/第3行/第105行/带序号第3行、7、/12:/L9、无行号/空 | 点击建议定位；组件逐项解析 | 行号12/3/105/3/7/12/9，缺失null；真实文档锚定正确 | C1,R1 |
-| **WA-022**<br>`req-20260924-006 L4-1` | P+C<br>`build/build-docs.test.mjs`<br>`components/build-rules.test.mjs` | 标准/省略原文/无行号/删除/无箭头/相同替换/空建议 | 查看应用按钮与预览；组件提交全矩阵 | line/before/after/applicable精确保留；删除可用、无意义/无替换不可用 | C1,R1 |
-| **WA-023**<br>`req-20260924-006 L4-2` | P+C<br>`build/build-docs.test.mjs`<br>`components/build-rules.test.mjs` | 网络不可达/登录、404/内链缺失、形近/同音、语法、长句/标题层级 | 展示校对卡片；组件逐条分类 | 待确认/链接/错别字/语法/行文规范九个样本不漏 | C1,R1 |
-| **WA-024**<br>`req-20260924-006 L4-3` | P+C<br>`build/build-docs.test.mjs`<br>`components/build-rules.test.mjs` | 三行文档；行号命中/不符/999、无行号存在/缺失、空before | 应用各建议；失败后重读文档，组件冻结输入 | 只改目标一次；stale/error不覆盖；返回content准确、原输入不变 | C1,R1 |
-| **WA-025**<br>`req-20260924-006 L4-4` | P+C<br>`build/build-docs.test.mjs`<br>`components/build-rules.test.mjs` | done两建议；accepted/rejected/stale决断；running/failed/缺run/null/异run键 | 依次决断、切运行；组件枚举空输入 | 待处理2→1→0，stale已处理，其余阶段0，异run决断不扣本轮 | C1,R1 |
-| **WA-026**<br>`bug-20260925-002 L4-1` | P+C<br>`build/build-docs.test.mjs`<br>`components/build-rules.test.mjs` | 服务端chk-a决断、本地同run stale/旧chk-z决断、无run | 读取并决断、切换校对轮次；组件输入原map | 键补run前缀、本地同run覆盖、旧run键丢弃、无run清空 | C1,R1 |
-| **WA-027**<br>`bug-20260925-002 L4-2` | P+C<br>`build/build-docs.test.mjs`<br>`components/build-rules.test.mjs` | 已含after/不含after、行99、无行号、删除型after空 | 重开已应用建议与过期建议；组件逐项检测 | 逐项true/false与原例一致；删除型保守false，不重复覆盖 | C1,R1 |
+| **WA-018**<br>`req-20260922-003 L4-4` | P | `build/build-docs.test.mjs` | 新增自定义文档：合法名、空/41字符/非法字符/保留名/重复/已有20份 | 合法名规范化；逐项错误与20份上限可见，拒绝不写入 | 待逐条实施与核验 |
+| **WA-019**<br>`bug-20260922-002 L4-1` | P | `build/build-docs.test.mjs` | 选cn/en后新增MIGRATION，尝试MIGRATION_EN冲突，再增SECURITY | 语言文件正确展开/移除，冲突不写，普通文档不被识别为自定义组 | 待逐条实施与核验 |
+| **WA-020**<br>`req-20260924-004 L4-1` | P | `build/build-docs.test.mjs` | 种子多行LF/CRLF/空行/首尾空白校对结果，查看建议列表 | 建议按序去空白、不截内容，单段不拆、无建议时空态正确 | 待逐条实施与核验 |
+| **WA-021**<br>`req-20260924-004 L4-2` | P | `build/build-docs.test.mjs` | 种子第N行/带序号第N行/N、/N:/LN/无行号建议，点击定位 | 跳转行号准确，无行号保留全文建议而不错误定位 | 待逐条实施与核验 |
+| **WA-022**<br>`req-20260924-006 L4-1` | P | `build/build-docs.test.mjs` | 种子标准/无行号/删除/缺替换/相同替换建议，查看并应用 | 有意义替换含删除可应用；无替换/相同内容不可应用，预览准确 | 待逐条实施与核验 |
+| **WA-023**<br>`req-20260924-006 L4-2` | P | `build/build-docs.test.mjs` | 种子不可达/需登录/404/错别字/语法/长句等建议，查看校对卡 | 待确认/链接/错别字/语法/行文规范分类逐项准确 | 待逐条实施与核验 |
+| **WA-024**<br>`req-20260924-006 L4-3` | P | `build/build-docs.test.mjs` | 对三行文档应用行命中/失配/超界/无行号/缺原文建议 | 正确修改只发生一次，过期或无效建议不覆盖文档；文件重读一致 | 待逐条实施与核验 |
+| **WA-025**<br>`req-20260924-006 L4-4` | P | `build/build-docs.test.mjs` | 对done两建议逐项接受/拒绝，切换running/failed/新轮次 | 待处理2→1→0；过期已处理；非完成轮次不沿用旧计数 | 待逐条实施与核验 |
+| **WA-026**<br>`bug-20260925-002 L4-1` | P | `build/build-docs.test.mjs` | 已有服务端决断，页面再作本地选择，刷新同轮次及切新轮次 | 同轮次不丢本地选择，换轮不串旧决断，无校对时清空 | 待逐条实施与核验 |
+| **WA-027**<br>`bug-20260925-002 L4-2` | P | `build/build-docs.test.mjs` | 将文档改为已含建议文本或不同文本，再打开/点击旧建议 | 已应用不重复写；不匹配提示过期；删除建议不误判为已应用 | 待逐条实施与核验 |
 
-## contract-build-edit-migration.mjs（1 条）
+## contract-build-edit-migration.mjs（1个追踪项）
 
-原文件：[contract-build-edit-migration.mjs](../../../../scripts/tests/web-actions/contract-build-edit-migration.mjs)，本轮版本 SHA-256 前缀 `de87165b3201`。
+原标识 `build-edit-migration.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-build-edit-migration.mjs)，SHA-256前缀 `de87165b3201`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-028**<br>`refreshDoesNotLoseEditedAnswer` | P+C<br>`build/build-answer.test.mjs`<br>`components/build.test.mjs` | 解析GOOD后人工改名“后台刷新仍保留”和说明；真实state读取 | 模态内保稿；组件宿主外部“刷新”控件调用公开refresh，随后应用 | 原回答text和人工name均保留，save载荷是人工名；精确refresh路径由C承接 | C1 |
+| **WA-028**<br>`refreshDoesNotLoseEditedAnswer` | P | `build/build-answer.test.mjs` | 版本AI回答已解析并人工改名，保留正式页面读取响应在途后再返回 | 人工名/说明/原回答保留，点击应用的真实载荷和落盘都是人工稿 | 待逐条实施与核验 |
 
-## contract-build-lifecycle-completion.mjs（2 条）
+## contract-build-lifecycle-completion.mjs（2个追踪项）
 
-原文件：[contract-build-lifecycle-completion.mjs](../../../../scripts/tests/web-actions/contract-build-lifecycle-completion.mjs)，本轮版本 SHA-256 前缀 `a1b702d6e461`。
+原标识 `build-lifecycle-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-build-lifecycle-completion.mjs)，SHA-256前缀 `a1b702d6e461`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-029**<br>`restoredLegacyStepAndMissingVersionConverge` | P+C<br>`build/build-workflows.test.mjs`<br>`components/build.test.mjs` | 快照选择deleted版本/link旧步骤，查询old/第4页；仅BLD-1存在 | 播种快照后加载；组件提交同pendingRestore | 选择清空、plan步骤、查询空/页1、pf/rel空；不请求不存在版本 | S1,C1 |
-| **WA-030**<br>`repeatedLifecycleReconcileDoesNotDuplicateReadOrPoll` | P+C<br>`build/build-workflows.test.mjs`<br>`components/build.test.mjs` | 真实版本文档步骤，受控timer端口 | 重复进入文档/重复reconcile，再离开到plan | 计划只读1次，timer身份稳定，离开null且计时器回基线；P检查离开后无读取 | C1,T1,R1 |
+| **WA-029**<br>`restoredLegacyStepAndMissingVersionConverge` | P | `build/build-workflows.test.mjs` | 播种已删除版本和旧link步骤浏览快照后打开构建页 | 回计划、清无效选择/旧查询页码，无不存在版本详情请求 | 待逐条实施与核验 |
+| **WA-030**<br>`repeatedLifecycleReconcileDoesNotDuplicateReadOrPoll` | P | `build/build-workflows.test.mjs` | 反复进入文档步骤后离开，受控推进浏览器时钟 | 不叠加读取；离开后不再读，重进可恢复，输入与焦点不丢 | 待逐条实施与核验 |
 
-## contract-commands-boundary-completion.mjs（3 条）
+## contract-commands-boundary-completion.mjs（3个追踪项）
 
-原文件：[contract-commands-boundary-completion.mjs](../../../../scripts/tests/web-actions/contract-commands-boundary-completion.mjs)，本轮版本 SHA-256 前缀 `683c279eb4c9`。
+原标识 `commands-boundary-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-commands-boundary-completion.mjs)，SHA-256前缀 `683c279eb4c9`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-031**<br>`commandSelectionAndInputOwnership` | P+C<br>`commands/commands.test.mjs`<br>`components/commands.test.mjs` | 命令a/b，a旧参数和一条stdout=one历史 | 切b、填“ 原文 ”、再选b、填“ --json ”、选历史 | 换命令清参/同命令保参，extra归一，显示one，全程不运行命令 | C1 |
-| **WA-032**<br>`commandListAndEligibilityModel` | P+C<br>`commands/commands.test.mjs`<br>`components/commands.test.mjs` | 同组a描述匹配/b不匹配；未初始化→已初始化→running | 搜索“ 匹配 ”、填写必填单号、挂起运行；组件给原spec | 仅a；未初始化/缺必填/运行中禁用，填写后启用；模型结果精确 | C1 |
-| **WA-033**<br>`initialStateDefaultsBelongToAction` | P+C<br>`commands/commands.test.mjs`<br>`components/commands.test.mjs` | 空命令组件状态与新浏览上下文 | 进入命令页；组件点createCommandsState | 默认recent、不运行，vals/history为空；装配无请求 | C1 |
+| **WA-031**<br>`commandSelectionAndInputOwnership` | P | `commands/commands.test.mjs` | 选a后换b、填写参数、再选b、填附加参数并选择历史 | 换命令清参，同命令保参，附加参数归一，历史输出正确，全程不运行 | 待逐条实施与核验 |
+| **WA-032**<br>`commandListAndEligibilityModel` | P | `commands/commands.test.mjs` | 未初始化/缺必填/填齐/运行挂起四阶段搜索并观察执行按钮 | 目录命中正确，未就绪禁用，填齐启用，运行中再次禁用 | 待逐条实施与核验 |
+| **WA-033**<br>`initialStateDefaultsBelongToAction` | P | `commands/commands.test.mjs` | 新上下文打开正式命令页 | 默认最近记录、参数/输出空，不自动执行 | 待逐条实施与核验 |
 
-## contract-confirm-lifecycle-migration.mjs（2 条）
+## contract-confirm-lifecycle-migration.mjs（2个追踪项）
 
-原文件：[contract-confirm-lifecycle-migration.mjs](../../../../scripts/tests/web-actions/contract-confirm-lifecycle-migration.mjs)，本轮版本 SHA-256 前缀 `ee22492ee775`。
+原标识 `confirm-lifecycle-migration.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-confirm-lifecycle-migration.mjs)，SHA-256前缀 `ee22492ee775`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-034**<br>`stopPredicateEndsObservationAfterExactlyOneRead` | C<br>`components/confirms.test.mjs` | 真实running确认任务；停止条件控件在第二次检查为true | 点观察，推进1秒并启用停止条件 | 仅1次任务GET，观察Promise返回null，后续推进不再读 | C1,T1 |
-| **WA-035**<br>`defaultObserverReturnsTerminalTask` | C<br>`components/confirms.test.mjs` | 真实done且result.ok=true任务，无自定义停止条件 | 点默认观察器、推进1秒 | Promise终态返回done/ok=true；不误停或追加观察 | C1,T1 |
+| **WA-034**<br>`stopPredicateEndsObservationAfterExactlyOneRead` | P | `tasks/confirms.test.mjs` | 真实确认任务运行时关闭面板，再推进时间并放行旧响应 | 关闭后不继续面板观察、不发布迟到成功，任务全局结果仍可见 | 待逐条实施与核验 |
+| **WA-035**<br>`defaultObserverReturnsTerminalTask` | P | `tasks/confirms.test.mjs` | 从正式确认按钮启动真实任务，让命令边界进入成功终态 | 面板显示真实成功结果并释放按钮，终态后不继续空读 | 待逐条实施与核验 |
 
-## contract-confirms-completion.mjs（4 条）
+## contract-confirms-completion.mjs（4个追踪项）
 
-原文件：[contract-confirms-completion.mjs](../../../../scripts/tests/web-actions/contract-confirms-completion.mjs)，本轮版本 SHA-256 前缀 `dc49241f0068`。
+原标识 `confirms-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-confirms-completion.mjs)，SHA-256前缀 `ce171aa12e96`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-036**<br>`latePromptCannotCopyOrMutateNewProject` | P+C<br>`tasks/confirms.test.mjs`<br>`components/confirms.test.mjs` | A续跑读取gate；B已有新提示词并处于新busy | A点击获取后切B、B开始获取，再放行A | 不写旧剪贴板、不改B提示/忙态，A自己的busy释放，请求project=A | C1,U1 |
-| **WA-037**<br>`resumeFetchSingleFlightAndEmptyPromptNeverCopies` | C<br>`components/confirms.test.mjs` | 无活动完善批次，公开方法不传batchId，真实/api/refine/current返回batch:null；响应gate | 重复点获取再放行 | 只读1次、empty、零复制、busy复位；验证生产空批次分支，不伪造成功JSON | C1,U1 |
-| **WA-241**<br>`keepRetainsQueueAndSendsOnlyNote` | P+C<br>`tasks/confirms.test.mjs`<br>`components/confirms.test.mjs` | waiting分析确认、说明“先保持挂起”；台账已标blackbox但旧注册仍在 | 点击保持挂起、重读清单；组件执行原公开动作 | 仅1请求且仅note、不恢复队列；提示已保持挂起、busy释放；核对现有承接后移除旧注册 | C1 |
-| **WA-242**<br>`resumePromptCopiesSameFetchedTextAndRecopyDoesNotRequest` | P+C<br>`tasks/confirms.test.mjs`<br>`components/confirms.test.mjs` | 真实续跑批次、复制端口拒绝；台账已标blackbox但旧注册仍在 | 获取并复制提示词失败，再点击重新复制 | GET绑定batchId/project，提示词trim且含完善指令；copy-failed保词，第二次同文本复制且不再读取 | C1,U1 |
+| **WA-036**<br>`latePromptCannotCopyOrMutateNewProject` | P | `tasks/confirms.test.mjs` | A获取续跑提示词挂起，切B并开始新操作，先后放行 | A不覆盖剪贴板/B卡/B忙态；请求绑定原项目，B完成才恢复 | 待逐条实施与核验 |
+| **WA-037**<br>`resumeFetchSingleFlightAndEmptyPromptNeverCopies` | P | `tasks/confirms.test.mjs` | 无当前完善批次时打开任务/分析确认相关页面并尝试复制可用内容 | 空态不提供空文本复制；并发操作不追加读取，按钮最终可用 | 待逐条实施与核验 |
+| **WA-241**<br>`keepRetainsQueueAndSendsOnlyNote` | P | `tasks/confirms.test.mjs` | 正式分析确认填说明后保持挂起 | 仅1个keep请求且只有note，未保存答案不落盘、仍waiting，按钮恢复 | 已核对P承接，旧注册已退役 |
+| **WA-242**<br>`resumePromptCopiesSameFetchedTextAndRecopyDoesNotRequest` | P | `tasks/confirms.test.mjs` | 正式分析确认后让复制失败，点击重新复制恢复 | 同一提示词不重读批次、不重复确认，剪贴板内容一致，卡片保留可恢复 | 已核对P承接，旧注册已退役 |
 
-## contract-diff-view-rules.mjs（11 条）
+## contract-diff-view-rules.mjs（11个追踪项）
 
-原文件：[contract-diff-view-rules.mjs](../../../../scripts/tests/web-actions/contract-diff-view-rules.mjs)，本轮版本 SHA-256 前缀 `fc64dbf4d996`。
+原标识 `diff-view-rules.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-diff-view-rules.mjs)，SHA-256前缀 `fc64dbf4d996`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-038**<br>`T1 解析 unified diff：行分类与旧/新行号与 git 原文一致（含注记行不计行号）` | P+C<br>`tasks/confirms.test.mjs`<br>`components/diff.test.mjs` | 原两hunk unified diff含meta/note、增删上下文与特殊字符 | 打开真实差异；组件宿主输入原diff并点解析/渲染 | 逐行类型/旧新行号/原文一致，note不消费行号；精确rows通过公开输出核验 | G1,C1 |
-| **WA-039**<br>`T1b 计数缺省 hunk 头（@@ -1 +1 @@）按 1 行消费推进` | P+C<br>`tasks/confirms.test.mjs`<br>`components/diff.test.mjs` | hunk头@@ -1 +1 @@，一删一增 | 打开差异并在组件渲染同文本 | 旧/新行号均1；缺省count按1消费 | G1,C1 |
-| **WA-040**<br>`T2 长段上下文默认折叠（≥8 收中段、头尾各留 3）；短段不折叠；展开后就地展开且不影响其他段` | P+C<br>`tasks/confirms.test.mjs`<br>`components/diff.test.mjs` | 20行长上下文和短3行段 | 打开、点击展开长段 | 仅长段折14行，头尾各3，短段不折，展开中段可见且无残留展开行 | G1,C1 |
-| **WA-041**<br>`T3 未跟踪新文件：整文件按新增行呈现，头部标注「（新文件，未纳入版本控制）」` | P+C<br>`tasks/confirms.test.mjs`<br>`components/diff.test.mjs` | 未跟踪三行新文件含<b> | 打开差异 | 新文件提示、三行add、新行号1..3/旧行号空；标签转义 | G1,C1 |
-| **WA-042**<br>`T4 统一视图：四类行样式类可区分、行首标记保留、行号列呈现、内容置于 CODE 且转义` | P+C<br>`tasks/confirms.test.mjs`<br>`components/diff.test.mjs` | 含四类行与const代码的差异 | 选择统一视图 | 四类样式、+/-、双行号列、CODE文本准确且不二次转义 | G1,C1 |
-| **WA-043**<br>`T5 并排视图：成对删除/新增行左右对齐同一行，未配对行单侧呈现，两栏行号正确` | P+C<br>`tasks/confirms.test.mjs`<br>`components/diff.test.mjs` | 成对2→3及未配对新增c，含远端行23 | 切并排后比对两视图 | 左删右增同排、未配对空格占位、两栏行号、分隔；内容无丢失 | G1,C1 |
-| **WA-044**<br>`T6a 成对行字符级高亮：公共前后缀外的中段标注；纯增删/一致行不高亮` | C<br>`components/diff.test.mjs` | const b=2/3、一致abc、空/新增、删除/空 | 组件输入双文本并点高亮，再真实渲染 | pre/oldMid/newMid/post准确；一致/纯增删返回null | C1 |
-| **WA-045**<br>`T6b 渲染含 dv-ch 片段；上下文行无 dv-ch` | P+C<br>`tasks/confirms.test.mjs`<br>`components/diff.test.mjs` | 替换2→3与普通上下文 | 分别选择统一/并排 | 2/3有dv-ch片段，上下文无字符高亮；组件输出与真实DOM对应 | G1,C1 |
-| **WA-046**<br>`T7a 挂载：空差异显示「（与 HEAD 一致：无差异——可能已补交入库）」；正常差异渲染标题与切换` | P+C<br>`tasks/confirms.test.mjs`<br>`components/diff.test.mjs` | 空diff与scripts/lib/impl.mjs非空diff | 依次打开两文件差异 | 空态“与HEAD一致”且无折叠；非空标题、主体及统一/并排切换完整 | G1,C1 |
-| **WA-047**<br>`T7b 视图切换：保持展开状态与滚动位置不丢失` | P+C<br>`tasks/confirms.test.mjs`<br>`components/diff.test.mjs` | 可折叠长差异，容器足够滚动 | 展开、滚到42、切并排再切统一 | 中段仍展开、无旧展开按钮、滚动42保持、内容一致 | G1,C1 |
-| **WA-048**<br>`T7c 切换文件：折叠状态按文件重置，视图偏好保留` | P+C<br>`tasks/confirms.test.mjs`<br>`components/diff.test.mjs` | a/b两份相同可折叠长差异 | a展开且切并排，打开b | b重新折叠、并排偏好保留、标题为b；不串展开状态 | G1,C1 |
+| **WA-038**<br>`T1 解析 unified diff：行分类与旧/新行号与 git 原文一致（含注记行不计行号）` | P | `tasks/confirms.test.mjs` | 从确认面板打开原两hunk真实Git差异，含note/增删上下文 | 各行类型/旧新行号/原文准确，note不消费行号 | 待逐条实施与核验 |
+| **WA-039**<br>`T1b 计数缺省 hunk 头（@@ -1 +1 @@）按 1 行消费推进` | P | `tasks/confirms.test.mjs` | 从确认面板打开缺省count的@@ -1 +1 @@差异 | 删除/新增行号均从1开始，无跨hunk错位 | 待逐条实施与核验 |
+| **WA-040**<br>`T2 长段上下文默认折叠（≥8 收中段、头尾各留 3）；短段不折叠；展开后就地展开且不影响其他段` | P | `tasks/confirms.test.mjs` | 打开20行长上下文与短3行段的差异，点击展开 | 只长段折14行，头尾3行保留，短段不折，展开无丢行 | 待逐条实施与核验 |
+| **WA-041**<br>`T3 未跟踪新文件：整文件按新增行呈现，头部标注「（新文件，未纳入版本控制）」` | P | `tasks/confirms.test.mjs` | 查看含<b>的三行未跟踪新文件差异 | 新文件提示、全行新增/新行号1..3、旧行号空，文本转义 | 待逐条实施与核验 |
+| **WA-042**<br>`T4 统一视图：四类行样式类可区分、行首标记保留、行号列呈现、内容置于 CODE 且转义` | P | `tasks/confirms.test.mjs` | 打开含四类行的差异并选统一视图 | 样式、+/-、双行号和CODE文本正确，不二次转义 | 待逐条实施与核验 |
+| **WA-043**<br>`T5 并排视图：成对删除/新增行左右对齐同一行，未配对行单侧呈现，两栏行号正确` | P | `tasks/confirms.test.mjs` | 查看成对2→3及未配对新增行，切并排 | 左右同排、空侧占位、两栏行号/分隔准确，内容与统一视图一致 | 待逐条实施与核验 |
+| **WA-044**<br>`T6a 成对行字符级高亮：公共前后缀外的中段标注；纯增删/一致行不高亮` | P | `tasks/confirms.test.mjs` | 准备替换/一致上下文/纯新增/纯删除四种真实文件差异，切换视图 | 只有替换中段高亮，一致/整行增删不出现错误字符片段 | 待逐条实施与核验 |
+| **WA-045**<br>`T6b 渲染含 dv-ch 片段；上下文行无 dv-ch` | P | `tasks/confirms.test.mjs` | 在统一和并排视图查看2→3替换及普通上下文 | 替换2/3有字符高亮，上下文没有dv-ch | 待逐条实施与核验 |
+| **WA-046**<br>`T7a 挂载：空差异显示「（与 HEAD 一致：无差异——可能已补交入库）」；正常差异渲染标题与切换` | P | `tasks/confirms.test.mjs` | 依次打开空差异和非空差异 | 空态文案/无展开控件；非空有标题、主体及统一/并排切换 | 待逐条实施与核验 |
+| **WA-047**<br>`T7b 视图切换：保持展开状态与滚动位置不丢失` | P | `tasks/confirms.test.mjs` | 展开长差异、滚到42，再切并排/统一 | 展开状态与滚动位置保持，内容不丢 | 待逐条实施与核验 |
+| **WA-048**<br>`T7c 切换文件：折叠状态按文件重置，视图偏好保留` | P | `tasks/confirms.test.mjs` | a文件展开且选并排，再打开b文件 | b恢复自身折叠状态、保并排偏好、标题正确 | 待逐条实施与核验 |
 
-## contract-discussion-workflows-migration.mjs（9 条）
+## contract-hidden-discussion-workflows-migration.mjs（9个追踪项）
 
-原文件：[contract-discussion-workflows-migration.mjs](../../../../scripts/tests/web-actions/contract-discussion-workflows-migration.mjs)，本轮版本 SHA-256 前缀 `cd69be57c7ca`。
+原标识 `discussion-workflows-migration.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-discussion-workflows-migration.mjs)，SHA-256前缀 `cd69be57c7ca`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-049**<br>`draftOverridesPreserveFieldsAndSkipUnselectedOrInvalid` | H+C<br>`modules/discussion.test.mjs`<br>`components/discussion.test.mjs` | ASK候选D1/D2/D3；D1全字段编辑，D2未选，D3空标题 | 勾选编辑后创建 | 仅D1以trim标题和全部字段提交，转actions、显示真实itemId，非法项提示；C核载荷字段 | H1,C1 |
-| **WA-050**<br>`emptySelectionAndInvalidDraftNeverWrite` | H<br>`modules/discussion.test.mjs` | 一个有效候选，可编辑描述 | 先取消全选创建，再勾选但清空必填创建 | 两次均零写请求，分别提示先勾选/必填，草稿不丢 | H1 |
-| **WA-051**<br>`partialCreateRetriesOnlyFailedDraftAndSingleFlight` | H+C<br>`modules/discussion.test.mjs`<br>`components/discussion.test.mjs` | D1/D2，D2状态文件写故障，create响应gate | 连续创建、放行、解除故障只重试D2 | 首轮仅1请求；成功1失败1，重试只送D2且不重复建D1 | H1,F1,C1 |
-| **WA-052**<br>`organizeOnlyOpensPromptAndDoesNotTerminateDiscussion` | H+C<br>`modules/discussion.test.mjs`<br>`components/discussion.test.mjs` | discussing讨论及现有纪要 | 点整理 | 打开organize提示词，状态仍讨论中，无终止/写请求；C核prompt.kind | H1,C1 |
-| **WA-053**<br>`archiveResumeFollowsFilterAndKeepsPublishedOutcomes` | H+C<br>`modules/discussion.test.mjs`<br>`components/discussion.test.mjs` | 讨论含已发布“保留纪要” | 归档、筛选归档、继续讨论 | 筛选随状态切换，纪要两次均保留；事件端口emitState被实际调用 | H1,C1 |
-| **WA-054**<br>`rereadRefreshesDetailAndRequestFailureIsRetryable` | H+C<br>`modules/discussion.test.mjs`<br>`components/discussion.test.mjs` | 详情存在；reread首轮500 | 点重新读取、解除故障再点 | 失败保详情/可重试，成功刷新详情且reading恢复；C保原对象身份合同 | H1,C1 |
-| **WA-055**<br>`editingRefreshesOnlyListAndDefersDetail` | H+C<br>`modules/discussion.test.mjs`<br>`components/discussion.test.mjs` | 打开讨论候选编辑，生产poll有列表变化 | 保持输入焦点触发poll，再结束编辑 | 先只刷新列表、不重绘详情并标待更新；C核pendingRefresh和端口次数 | H1,C1,T1 |
-| **WA-056**<br>`lateDetailCannotReplaceAnotherSelection` | H<br>`modules/discussion.test.mjs` | ASK-A详情GET挂起，ASK-B真实记录 | 打开A再选B后放行A | 仍展示B标题/内容，A不覆盖B | H1 |
-| **WA-057**<br>`searchReportsTotalAndCurrentFilterWithoutNetwork` | H+C<br>`modules/discussion.test.mjs`<br>`components/discussion.test.mjs` | 3讨论：匹配讨论中/匹配已归档/不匹配讨论中 | 输入“ 讨论 ”并切筛选 | matched2/visible1/total3、trim；查询无网络，C精确searchStats | H1,C1 |
+| **WA-049**<br>`draftOverridesPreserveFieldsAndSkipUnselectedOrInvalid` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-050**<br>`emptySelectionAndInvalidDraftNeverWrite` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-051**<br>`partialCreateRetriesOnlyFailedDraftAndSingleFlight` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-052**<br>`organizeOnlyOpensPromptAndDoesNotTerminateDiscussion` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-053**<br>`archiveResumeFollowsFilterAndKeepsPublishedOutcomes` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-054**<br>`rereadRefreshesDetailAndRequestFailureIsRetryable` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-055**<br>`editingRefreshesOnlyListAndDefersDetail` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-056**<br>`lateDetailCannotReplaceAnotherSelection` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-057**<br>`searchReportsTotalAndCurrentFilterWithoutNetwork` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-dispatch-flow.mjs（6 条）
+## contract-dispatch-flow.mjs（6个追踪项）
 
-原文件：[contract-dispatch-flow.mjs](../../../../scripts/tests/web-actions/contract-dispatch-flow.mjs)，本轮版本 SHA-256 前缀 `a72a0efb34c6`。
+原标识 `dispatch-flow.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-dispatch-flow.mjs)，SHA-256前缀 `a72a0efb34c6`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-058**<br>`dispatchDataConvergence` | P+C<br>`tasks/dispatch.test.mjs`<br>`components/dispatch.test.mjs` | 空运行账本、真实设置；外部render端口计数 | 首次刷新，再同数据刷新 | 首次changed/一次render/有settings/总0；次刷changed=false不重绘 | C1 |
-| **WA-059**<br>`dispatchPendingConvergence` | P+C<br>`tasks/dispatch.test.mjs`<br>`components/dispatch.test.mjs` | pending一条REQ及requestId=pd-1 | 进入派发、刷新两次 | 徽标1且原因正确；C count/byItem/requestId/sig及第二次changed=false | C1 |
-| **WA-060**<br>`appendRunLogConvergence` | P+C<br>`tasks/dispatch.test.mjs`<br>`components/dispatch.test.mjs` | 真实UTF-8事件日志；组件状态分别关闭/错run/EOF | 打开正确运行读取、自动轮询、手动刷新；组件提交原边界 | 完整日志、字节offset/eof准确；关/错run/EOF自动skipped，手动允许重读 | C1,T1 |
-| **WA-061**<br>`commitStatusConvergence` | P+C<br>`requirements/requirements-detail.test.mjs`<br>`components/dispatch.test.mjs` | 初始空提交索引，后通过Git加入关联提交 | 关抽屉刷新两次、再开抽屉更新索引 | 首刷列表/同值不重绘，详情关闭不渲染、打开更新；Map/error与changed精确核验 | C1,G1 |
-| **WA-062**<br>`workspaceAppsConvergence` | P+C<br>`tasks/tasks.test.mjs`<br>`components/dispatch.test.mjs` | Applications种子缺位/存在，探测首次未loaded | 首次探测、再次进入、点force重试 | loaded后不重复读、布尔宿主结果准确；C skipped/渲染次数与force输入 | C1 |
-| **WA-063**<br>`domainVocabsAndRules` | P+C<br>`tasks/dispatch.test.mjs`<br>`components/dispatch.test.mjs` | 等待/暂停恶意HTML/依赖阻塞/取消记录及knownIds初始集 | 查看各任务提示；组件提交完整词表和两轮条目集合 | 标签/转义/重试资格/五筛选准确；knownIds只增不删及原词表键全部保留 | C1 |
+| **WA-058**<br>`dispatchDataConvergence` | P | `tasks/dispatch.test.mjs` | 正式派发面板首次读取后刷新相同数据，编辑可保留输入 | 首刷正确显示设置/空记录，同数据刷新不重置输入焦点或叠加请求 | 待逐条实施与核验 |
+| **WA-059**<br>`dispatchPendingConvergence` | P | `tasks/dispatch.test.mjs` | 种子一条真实pending，进入派发再重复读取 | 待处理数量/条目/原因正确且不重复显示 | 待逐条实施与核验 |
+| **WA-060**<br>`appendRunLogConvergence` | P | `tasks/dispatch.test.mjs` | 关闭详情、切不同run、打开正确日志、读到EOF后再手动刷新 | 无串日志；UTF-8内容完整；自动不空读、手动可刷新且不重复追加 | 待逐条实施与核验 |
+| **WA-061**<br>`commitStatusConvergence` | P | `requirements/requirements-detail.test.mjs` | 列表先无关联提交，再经Git边界形成关联，关/开抽屉观察 | 列表与详情及时收敛，重复读取不丢用户输入，不产生额外提交 | 待逐条实施与核验 |
+| **WA-062**<br>`workspaceAppsConvergence` | P | `tasks/tasks.test.mjs` | 卷内Applications宿主有/无，进入任务页、重进及点击重探 | 成功探测缓存不重复读，强制重探有效；loading/失败/布尔结果准确 | 待逐条实施与核验 |
+| **WA-063**<br>`domainVocabsAndRules` | P | `tasks/dispatch.test.mjs` | 种子各派发阶段/等待/阻塞/取消和含HTML标题记录，查看筛选与提示 | 词汇与转义准确、取消不可重试、筛选完整；新旧条目刷新不误报 | 待逐条实施与核验 |
 
-## contract-drafts-completion.mjs（3 条）
+## contract-hidden-drafts-completion.mjs（3个追踪项）
 
-原文件：[contract-drafts-completion.mjs](../../../../scripts/tests/web-actions/contract-drafts-completion.mjs)，本轮版本 SHA-256 前缀 `ec8bd819e411`。
+原标识 `drafts-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-drafts-completion.mjs)，SHA-256前缀 `ec8bd819e411`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-064**<br>`marketingInputsOnlyChangeDraftAndDirty` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | 定位、证据、定价候选已有草稿 | 编辑简介/证据/套餐名，不保存 | 仅draft/priceDraft与dirty变化、零请求；C核各外部输入容器 | H1,C1 |
-| **WA-065**<br>`aiTypeChangeInvalidatesPreviousTaskAndLoadsCorrectInputs` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | AI已有created任务，日期2026-09-01..07 | 类型切换review | 旧created清空，读取type/from/to/project准确，新资料展示 | H1,C1 |
-| **WA-066**<br>`discussionDraftIsScopedAndBusySelectionIsProtected` | H+C<br>`modules/discussion.test.mjs`<br>`components/discussion.test.mjs` | ASK1/ASK2各有D1，创建中busy | 分别编辑/取消选择，busy时尝试选择 | 草稿按ASK/D1隔离，忙时选择不变，零提交；C保选择守卫矩阵 | H1,C1 |
+| **WA-064**<br>`marketingInputsOnlyChangeDraftAndDirty` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-065**<br>`aiTypeChangeInvalidatesPreviousTaskAndLoadsCorrectInputs` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-066**<br>`discussionDraftIsScopedAndBusySelectionIsProtected` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-files-cache-legacy.mjs（1 条）
+## contract-hidden-files-cache-legacy.mjs（1个追踪项）
 
-原文件：[contract-files-cache-legacy.mjs](../../../../scripts/tests/web-actions/contract-files-cache-legacy.mjs)，本轮版本 SHA-256 前缀 `83b0d861c8e6`。
+原标识 `files-cache-legacy.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-files-cache-legacy.mjs)，SHA-256前缀 `83b0d861c8e6`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-067**<br>`legacyCacheRefresh` | H+C<br>`modules/files.test.mjs`<br>`components/files.test.mjs` | 两层旧缓存、tiny.png/fresh.md；普通/延迟/单层故障三组 | 刷新、挂起时再刷新、故障时重试 | 各层1读/统一render1，新增可见，失败层旧缓存保留，busy总复位 | H1,C1,R1 |
+| **WA-067**<br>`legacyCacheRefresh` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-files-completion.mjs（4 条）
+## contract-hidden-files-completion.mjs（4个追踪项）
 
-原文件：[contract-files-completion.mjs](../../../../scripts/tests/web-actions/contract-files-completion.mjs)，本轮版本 SHA-256 前缀 `00ec2e1e5fb0`。
+原标识 `files-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-files-completion.mjs)，SHA-256前缀 `00ec2e1e5fb0`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-068**<br>`layerStackTruncatesAndReusesCache` | H+C<br>`modules/files.test.mjs`<br>`components/files.test.mjs` | docs/sub目录 | 下钻docs/sub再回docs/根 | 层栈准确截断、缓存复用仅2读；C输出原layers | H1,C1,R1 |
-| **WA-069**<br>`refreshSingleFlightKeepsFailedLayerCache` | H+C<br>`modules/files.test.mjs`<br>`components/files.test.mjs` | 根响应gate、docs500且已有old缓存 | 连续刷新后放行 | 仅两层各1读，根更新/docs旧内容及引用不变，忙态释放 | H1,C1,R1 |
-| **WA-070**<br>`lateFileCannotReplaceLatestSelection` | H+C<br>`modules/files.test.mjs`<br>`components/files.test.mjs` | a.md=A慢响应、b.txt=B快响应 | 先a后b再放行a | 活动文件b且只展示一次B就绪内容；C核showFile端口 | H1,C1,R1 |
-| **WA-071**<br>`imageUsesRawUrlWithoutTextRead` | H+C<br>`modules/files.test.mjs`<br>`components/files.test.mjs` | a.png真实图片 | 点击图片 | 走raw URL带path/project，不发文本读取；C核kind=image且打开前零action请求 | H1,C1,R1 |
+| **WA-068**<br>`layerStackTruncatesAndReusesCache` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-069**<br>`refreshSingleFlightKeepsFailedLayerCache` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-070**<br>`lateFileCannotReplaceLatestSelection` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-071**<br>`imageUsesRawUrlWithoutTextRead` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-form-search-migration.mjs（12 条）
+## contract-mixed-hidden-form-search-migration.mjs（12个追踪项）
 
-原文件：[contract-form-search-migration.mjs](../../../../scripts/tests/web-actions/contract-form-search-migration.mjs)，本轮版本 SHA-256 前缀 `ab69a6868e27`。
+原标识 `form-search-migration.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-mixed-hidden-form-search-migration.mjs)，SHA-256前缀 `ab69a6868e27`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-072**<br>`targetAndTitleRejectBeforeWrite` | P+C<br>`requirements/requirements-create.test.mjs`<br>`components/forms.test.mjs` | 项目未确认/标题空两组 | 尝试提交；组件给原资格输入 | 零请求、不进busy，按序提示目标未确认/标题不能为空 | C1 |
-| **WA-073**<br>`newItemPayloadAndAcceptedMarker` | P+C<br>`requirements/requirements-create.test.mjs`<br>`components/forms.test.mjs` | Bug、标题/描述带空白、创建并接受、PNG/JPG两附件 | 填表上传两图后创建并接受 | 载荷type/title/description/accept/两份base64及project准确；busy序列true/false | C1 |
-| **WA-074**<br>`discussionCreationUsesBackgroundAndRevealsPrompt` | H+C<br>`modules/discussion.test.mjs`<br>`components/forms.test.mjs` | ask标题“需求”、背景“说明”、附件输入 | 在讨论宿主新建，必要时公共表单组件选择ask | 请求只title/background，无附件；跳oncall并reveal真实新id | H1,C1 |
-| **WA-075**<br>`attachmentProbeNetworkFailureDoesNotDiscardInput` | P+C<br>`requirements/requirements-create.test.mjs`<br>`components/forms.test.mjs` | 附件c.png；旧探测接口传输断开 | 填写附件提交 | 探测失败降级仍一次POST、附件base64不丢、成功才关表单；C保原回调合同 | C1 |
-| **WA-076**<br>`newFormIsSingleFlightAndProjectBound` | P+C<br>`requirements/requirements-create.test.mjs`<br>`components/forms.test.mjs` | A创建响应gate、B新表单 | A重复提交后切B并放行A | 仅一次A请求、不关闭B表单，A操作busy完整释放 | C1 |
-| **WA-077**<br>`creationFailureKeepsFormAndCanRetry` | P+C<br>`requirements/requirements-create.test.mjs`<br>`components/forms.test.mjs` | 创建POST首轮500写入失败 | 提交、改为正常后用原稿重试 | 首次不关闭且错误准确，第二次成功关闭，原稿/附件保留、总2请求 | C1 |
-| **WA-078**<br>`searchLoadingErrorsAndRetryPreserveOldResults` | P+C<br>`requirements/requirements-resilience.test.mjs`<br>`components/search.test.mjs` | 旧结果“旧词”；新词请求gate后失败，再恢复 | 搜索“需求”、失败重试 | loading保旧结果，失败error/旧resQ准确，重试清错命中新词；C原res引用不变 | C1 |
-| **WA-079**<br>`newerSearchWinsAgainstLateResponse` | P+C<br>`requirements/requirements-resilience.test.mjs`<br>`components/search.test.mjs` | 旧词与新词两真实命中，两响应闸门 | 先旧后新、先放新后旧 | 始终最新词与真实新结果；C resQ和返回数据对应且旧响应无回写 | C1 |
-| **WA-080**<br>`clearSearchInvalidatesPendingResult` | P+C<br>`requirements/requirements-resilience.test.mjs`<br>`components/search.test.mjs` | 搜索读取挂起 | 清空输入后放行 | 查询/结果/结果词/错误清空，迟到不出现；C seq递增及res=null精确保留 | C1 |
-| **WA-081**<br>`taskSearchDoesNotIssueSearchApi` | P+C<br>`tasks/tasks.test.mjs`<br>`components/search.test.mjs` | 任务视图已有批次，搜索非空 | 在任务页搜索；组件公开runSearch输入view=runs | 不发/api/search，记录过滤更新；C batchSig失效并render一次 | C1 |
-| **WA-082**<br>`outdatedAttachmentRouteRejectsreq` | C<br>`components/forms.test.mjs` | req及旧base64附件字段，旧item attachment探测404未知接口 | 组件表单选择req、上传原格式附件并提交 | 仅1次GET/零POST、不关闭，错误含atb serve；完整保旧协议失败分支 | C1 |
-| **WA-083**<br>`outdatedAttachmentRouteRejectsask` | C<br>`components/forms.test.mjs` | ask及旧base64附件字段，旧discussion attachment探测404 | 组件表单选择ask并提交 | 仅1次GET/零POST、不关闭，atb serve错误；不因ask隐藏跳过 | C1 |
+| **WA-072**<br>`targetAndTitleRejectBeforeWrite` | P | `requirements/requirements-create.test.mjs` | 项目注册加载/失败时尝试新建，目标就绪后空标题提交 | 未确认无创建请求，空标题提示且不进入忙态 | 待逐条实施与核验 |
+| **WA-073**<br>`newItemPayloadAndAcceptedMarker` | P | `requirements/requirements-create.test.mjs` | 新建Bug并接受，标题描述带空白且上传PNG/JPG | 真实载荷归一/含两附件和accept，项目正确，成功落盘且按钮恢复 | 待逐条实施与核验 |
+| **WA-074**<br>`discussionCreationUsesBackgroundAndRevealsPrompt` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-075**<br>`attachmentProbeNetworkFailureDoesNotDiscardInput` | P | `requirements/requirements-create.test.mjs` | 附件兼容探测传输失败后从新建表单提交 | 保留附件和输入，允许正确降级，成功一次创建后关闭 | 待逐条实施与核验 |
+| **WA-076**<br>`newFormIsSingleFlightAndProjectBound` | P | `requirements/requirements-create.test.mjs` | A新建请求挂起，重复点击后切B，再放A | 只一次A创建，不关闭B表单、不污染B输入，操作最终释放 | 待逐条实施与核验 |
+| **WA-077**<br>`creationFailureKeepsFormAndCanRetry` | P | `requirements/requirements-create.test.mjs` | 创建首次500失败，保留输入后点击重试 | 错误准确、原稿/附件保留；重试成功只新增一条 | 待逐条实施与核验 |
+| **WA-078**<br>`searchLoadingErrorsAndRetryPreserveOldResults` | P | `requirements/requirements-resilience.test.mjs` | 搜索旧词有结果，新词请求挂起后失败，再重试 | 加载/失败保旧内容与提示，重试显示真实新结果且清错 | 待逐条实施与核验 |
+| **WA-079**<br>`newerSearchWinsAgainstLateResponse` | P | `requirements/requirements-resilience.test.mjs` | 旧/新关键词两请求闸门，先放新再放旧 | 始终显示最新搜索词和结果，不被旧响应覆盖 | 待逐条实施与核验 |
+| **WA-080**<br>`clearSearchInvalidatesPendingResult` | P | `requirements/requirements-resilience.test.mjs` | 搜索读取在途时清空，再放行 | 搜索提示/结果清空，迟到内容不回流 | 待逐条实施与核验 |
+| **WA-081**<br>`taskSearchDoesNotIssueSearchApi` | P | `tasks/tasks.test.mjs` | 进入任务模块并在记录/队列搜索 | 只做对应任务过滤，不调用全局/api/search，不重复启动任务 | 待逐条实施与核验 |
+| **WA-082**<br>`outdatedAttachmentRouteRejectsreq` | P | `requirements/requirements-create.test.mjs` | 在正式新建表单上传附件，兼容探测返回旧服务404 | 显示升级/atb serve指引、保表单、零创建请求 | 待逐条实施与核验 |
+| **WA-083**<br>`outdatedAttachmentRouteRejectsask` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-git-workflow.mjs（2 条）
+## contract-git-workflow.mjs（2个追踪项）
 
-原文件：[contract-git-workflow.mjs](../../../../scripts/tests/web-actions/contract-git-workflow.mjs)，本轮版本 SHA-256 前缀 `ba72c3e5189d`。
+原标识 `git-workflow.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-git-workflow.mjs)，SHA-256前缀 `ba72c3e5189d`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-084**<br>`initDevWorkflowLifecycle` | P+A<br>`setting/settings.test.mjs`<br>`protocols/git-workflow.test.mjs` | 未出生main/无dev仓库；初始无提交 | 设置初始化dev、页面创建一条、协议页再次init-dev、重读 | 首次建dev并切换；幂等不重复切，HEAD后补main，Git仍仅创建1提交 | G1,A1 |
-| **WA-085**<br>`itemStatusFromGitLog` | P+A<br>`requirements/requirements-detail.test.mjs`<br>`protocols/git-workflow.test.mjs` | 空Git索引；页面新建带条目号的留痕 | 查空索引、创建后重读两次并打开详情 | 关联恰1hash/固定提交时间、无无关id；重复查询无新增commit | G1,A1,T1 |
+| **WA-084**<br>`initDevWorkflowLifecycle` | P | `setting/settings.test.mjs` | 正式设置页初始化dev，创建条目后重复检查/初始化 | 分支就绪且操作幂等，主分支按实际提交出生，不新增无关Git提交 | 待逐条实施与核验 |
+| **WA-085**<br>`itemStatusFromGitLog` | P | `requirements/requirements-detail.test.mjs` | 从页面创建条目并打开详情的提交记录，重复查询 | 真实hash/时间与Git账本一致，无无关id/重复关联，读取不新增提交 | 待逐条实施与核验 |
 
-## contract-holds-completion.mjs（3 条）
+## contract-holds-completion.mjs（3个追踪项）
 
-原文件：[contract-holds-completion.mjs](../../../../scripts/tests/web-actions/contract-holds-completion.mjs)，本轮版本 SHA-256 前缀 `11f160e9545f`。
+原标识 `holds-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-holds-completion.mjs)，SHA-256前缀 `11f160e9545f`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-086**<br>`answersSavedAsDraftWithoutResuming` | P+C<br>`requirements/requirements-holds.test.mjs`<br>`components/holds.test.mjs` | 两问题q1/q2，仅q1答“ 答复 ”/note“ 说明 ” | 保存草稿、重开查看 | 只发answer不resume，载荷去空白，提示尚缺q2，busy true/false、刷新1次 | C1 |
-| **WA-087**<br>`emptyAnswersRejectAndFailurePreservesInput` | P+C<br>`requirements/requirements-holds.test.mjs`<br>`components/holds.test.mjs` | 空答案；另有效答案但保存500 | 先空保存，再有值保存失败 | 空零请求/至少填写提示；失败输入保留、按钮可重试；C busy释放 | C1 |
-| **WA-088**<br>`lateSaveCannotReleaseNewPanelBusy` | P+C<br>`requirements/requirements-holds.test.mjs`<br>`components/holds.test.mjs` | 旧保存gate，新面板新保存gate | 保存、关闭重开再保存，放旧后放新 | 旧finally不释放新busy/不显示旧消息，必要全局刷新仍1次 | C1 |
+| **WA-086**<br>`answersSavedAsDraftWithoutResuming` | P | `requirements/requirements-holds.test.mjs` | 挂起两问题只填q1与说明，点保存草稿并重开 | 载荷trim且仅answer、未答提示q2、状态仍挂起，按钮恢复 | 待逐条实施与核验 |
+| **WA-087**<br>`emptyAnswersRejectAndFailurePreservesInput` | P | `requirements/requirements-holds.test.mjs` | 空答保存，再有效输入但服务故障，恢复后重试 | 空答零写入；故障保输入/显示错误/可重试 | 待逐条实施与核验 |
+| **WA-088**<br>`lateSaveCannotReleaseNewPanelBusy` | P | `requirements/requirements-holds.test.mjs` | 旧保存挂起，关闭重开后新保存，再放旧后新 | 旧响应不释放新按钮，不出现旧成功提示；新完成才恢复 | 待逐条实施与核验 |
 
-## contract-holds-confirms.mjs（3 条）
+## contract-holds-confirms.mjs（3个追踪项）
 
-原文件：[contract-holds-confirms.mjs](../../../../scripts/tests/web-actions/contract-holds-confirms.mjs)，本轮版本 SHA-256 前缀 `636c5709b9f9`。
+原标识 `holds-confirms.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-holds-confirms.mjs)，SHA-256前缀 `636c5709b9f9`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-089**<br>`holdAnswerResumeLifecycle` | P+A<br>`requirements/requirements-holds.test.mjs`<br>`protocols/holds.test.mjs` | in-progress条目、两待决问题、既有4条流转历史 | 答一题尝试复工、答齐复工；协议页补未知题/空答案 | 400准确，未答2→1→0，状态planned/owner空/历史+1；active清空/all含resumed、无Git提交 | A1 |
-| **WA-090**<br>`holdCancelKeepsItemStatus` | P+A<br>`requirements/requirements-holds.test.mjs`<br>`protocols/holds.test.mjs` | 活动hold/in-progress条目 | 页面作废，再协议页重复作废并读all | 首次cancelled、条目仍in-progress、active空/all终态；重复400错误准确 | A1 |
-| **WA-091**<br>`confirmsEmptyGuards` | P+A<br>`tasks/confirms.test.mjs`<br>`protocols/confirms.test.mjs` | 合法条目但无确认记录 | 页面查空清单；协议页查详情/diff/answer/keep/task | 清单空；前四接口400，task200回显itemId且task=null，零写入 | A1 |
+| **WA-089**<br>`holdAnswerResumeLifecycle` | P | `requirements/requirements-holds.test.mjs` | 正式挂起面板答一题尝试复工，再答齐复工 | 未答不能复工，答齐转planned/owner清空，历史仅成功追加、无Git提交 | 待逐条实施与核验 |
+| **WA-090**<br>`holdCancelKeepsItemStatus` | P | `requirements/requirements-holds.test.mjs` | 正式挂起面板作废决策，再重开相关列表 | 作废终态可见、条目仍in-progress、不能重复作废，不改条目状态 | 待逐条实施与核验 |
+| **WA-091**<br>`confirmsEmptyGuards` | P | `tasks/confirms.test.mjs` | 无确认记录时进入确认页，旧详情读取返回缺记录错误 | 清单空，不提供作答/继续入口；陈旧卡点击显示真实错误而非假表单 | 待逐条实施与核验 |
 
-## contract-holds-flow.mjs（4 条）
+## contract-holds-flow.mjs（4个追踪项）
 
-原文件：[contract-holds-flow.mjs](../../../../scripts/tests/web-actions/contract-holds-flow.mjs)，本轮版本 SHA-256 前缀 `9fa4b8684810`。
+原标识 `holds-flow.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-holds-flow.mjs)，SHA-256前缀 `9fa4b8684810`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-092**<br>`refreshHoldListConvergence` | P+C<br>`requirements/requirements-holds.test.mjs`<br>`components/holds.test.mjs` | A有一hold，A列表gate；B数据已就绪 | 首次读、跨项目放迟到、回A再读 | 首刷成功count1/无错，迟到不改数据不render，恢复后再render；C精确ok/stale计数 | C1 |
-| **WA-093**<br>`timelineAndDetailLoad` | P+C<br>`requirements/requirements-holds.test.mjs`<br>`components/holds.test.mjs` | 声明人codex、原因依赖接口未定、q1/q2 | 展开时间线、打开详情 | 显示declared事件、两问题/未答2/声明人，展开集合与载荷精确，render1次 | C1 |
-| **WA-094**<br>`saveAnswersAndResume` | P+A+C<br>`requirements/requirements-holds.test.mjs`<br>`protocols/holds.test.mjs`<br>`components/holds.test.mjs` | 两问题，初始1条历史 | 答q1、协议页提前复工、答q2后页面复工 | 提前拒绝/缺q2；最后planned/owner空/历史2条；C缓存结果ready及失效正确 | A1,C1 |
-| **WA-095**<br>`holdUnansweredCount` | P+C<br>`requirements/requirements-holds.test.mjs`<br>`components/holds.test.mjs` | 一个未答2项hold及未知REQ | 查看徽标；组件分别查询两id | 已知2、未知0，不因未知id阻断确认；无副作用 | C1 |
+| **WA-092**<br>`refreshHoldListConvergence` | P | `requirements/requirements-holds.test.mjs` | A待决列表读取挂起，切B，再回A | 迟到不覆盖B列表/错误；回A可正常读取，加载态恢复 | 待逐条实施与核验 |
+| **WA-093**<br>`timelineAndDetailLoad` | P | `requirements/requirements-holds.test.mjs` | 打开含原因/声明人/q1/q2的挂起卡和时间线 | 事件顺序/声明人/问题/未答2准确，重开一致 | 待逐条实施与核验 |
+| **WA-094**<br>`saveAnswersAndResume` | P | `requirements/requirements-holds.test.mjs` | 答q1后尝试复工，再答q2后复工 | 未答提示不写状态；最终planned/owner空、历史只加1条 | 待逐条实施与核验 |
+| **WA-095**<br>`holdUnansweredCount` | P | `requirements/requirements-holds.test.mjs` | 已知未答2与无活动决策条目，查看列表及详情徽标 | 数量2/0准确，不被旧缓存串项 | 待逐条实施与核验 |
 
-## contract-init-project.mjs（2 条）
+## contract-init-project.mjs（2个追踪项）
 
-原文件：[contract-init-project.mjs](../../../../scripts/tests/web-actions/contract-init-project.mjs)，本轮版本 SHA-256 前缀 `0ac4bd57fc3c`。
+原标识 `init-project.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-init-project.mjs)，SHA-256前缀 `0ac4bd57fc3c`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-096**<br>`initUninitializedProject` | P+A<br>`project/project.test.mjs`<br>`protocols/project.test.mjs` | 未初始化项目根/空计数器/未出生Git | 解析→确认初始化→新建需求；协议页重复init | 骨架/README/gitignore/注册表/dev/计数器准确，首id确定，重复400且无重复写 | A1,G1,T1 |
-| **WA-097**<br>`initPathGuards` | P+A<br>`project/project.test.mjs`<br>`protocols/project.test.mjs` | 不存在目录与相对路径，初始无看板骨架 | 表单分别解析/提交；协议页直接非法init | 两类400和路径提示，磁盘不建data、Git0 | A1 |
+| **WA-096**<br>`initUninitializedProject` | P | `project/project.test.mjs` | 未初始化目录解析后确认初始化，再创建需求 | 目录骨架/计数器/gitignore/注册表/dev正确；首次编号确定，不重复初始化 | 待逐条实施与核验 |
+| **WA-097**<br>`initPathGuards` | P | `project/project.test.mjs` | 正式项目表单输入不存在路径和相对路径 | 错误就近准确，零初始化写入/零提交 | 待逐条实施与核验 |
 
-## contract-input-rule-completion.mjs（6 条）
+## contract-input-rule-completion.mjs（6个追踪项）
 
-原文件：[contract-input-rule-completion.mjs](../../../../scripts/tests/web-actions/contract-input-rule-completion.mjs)，本轮版本 SHA-256 前缀 `fa5cdca1ca7d`。
+原标识 `input-rule-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-input-rule-completion.mjs)，SHA-256前缀 `fa5cdca1ca7d`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-098**<br>`analysisAnswerMergeAndEmptyFiltering` | P+C<br>`tasks/confirms.test.mjs`<br>`components/input-rules.test.mjs` | 五题：空/只选/选与文本同/选加补充/只文本 | 填写并保存；组件输入同五行 | 仅4答；trim、相同不重复、补充格式准确，原normalize完整数组输出一致 | C1 |
-| **WA-099**<br>`holdAnswerTrimDoesNotSaveBlankRows` | P+C<br>`requirements/requirements-holds.test.mjs`<br>`components/input-rules.test.mjs` | A仅空答+note；B答/说明带空白 | 填表保存 | A不保存，B各自trim；C精确[{q:B,text:答复,note:说明}] | C1 |
-| **WA-100**<br>`newItemInputNormalizationLivesInAction` | P+C<br>`requirements/requirements-create.test.mjs`<br>`components/forms.test.mjs` | 有效目标、标题“ 标题 ”、描述“ 描述\n ” | 新建需求 | 请求标题/描述trim且持久化一致；C保生产归一入口合同 | C1 |
-| **WA-101**<br>`appCreationOwnsTargetEligibility` | P+C<br>`requirements/requirements-create.test.mjs`<br>`components/forms.test.mjs` | 注册表读取gate形成loading，再放行ok | 加载中提交/就绪后提交空白包围标题 | loading零请求，就绪绑定当前project且标题trim；C直接资格路径也验证 | C1 |
-| **WA-102**<br>`searchQueryNormalizationIsShared` | P+C<br>`requirements/requirements-list.test.mjs`<br>`components/input-rules.test.mjs` | “ 关键字 ”、纯空白、undefined三组 | 页面搜索/清空；组件类型选择undefined | 归一关键字/空串/空串，空输入不发远程搜索 | C1 |
-| **WA-103**<br>`refinementBadgeStatesAndLegacyFallback` | P+C<br>`requirements/requirements-list.test.mjs`<br>`components/input-rules.test.mjs` | accepted三种refineState及缺失/unknown；planned refining | 依次显示真实种子；组件相同矩阵 | 三态标签、缺失/未知未完善；planned无徽标且返回null | C1 |
+| **WA-098**<br>`analysisAnswerMergeAndEmptyFiltering` | P | `tasks/confirms.test.mjs` | 分析五题分别填空/只选/同文本/选加补充/只文本，保存并重开 | 只保存四答，trim且同文不重复，补充格式准确 | 待逐条实施与核验 |
+| **WA-099**<br>`holdAnswerTrimDoesNotSaveBlankRows` | P | `requirements/requirements-holds.test.mjs` | 挂起一行只写说明/空答，另一行答与说明有空白，保存 | 空答行不保存，另一行各自trim，重开一致 | 待逐条实施与核验 |
+| **WA-100**<br>`newItemInputNormalizationLivesInAction` | P | `requirements/requirements-create.test.mjs` | 新建需求标题/描述带空白，提交后读列表与文档 | 请求与持久化均归一，不丢正文换行 | 待逐条实施与核验 |
+| **WA-101**<br>`appCreationOwnsTargetEligibility` | P | `requirements/requirements-create.test.mjs` | 目标项目读取gate时尝试新建，放行后正常提交 | 未确认零创建，就绪绑定当前项目并trim标题 | 待逐条实施与核验 |
+| **WA-102**<br>`searchQueryNormalizationIsShared` | P | `requirements/requirements-list.test.mjs` | 输入“ 关键字 ”、纯空白，清空/刷新空搜索 | 查询归一，空输入清空结果且不发无意义远程搜索 | 待逐条实施与核验 |
+| **WA-103**<br>`refinementBadgeStatesAndLegacyFallback` | P | `requirements/requirements-list.test.mjs` | 种子accepted三态及旧缺字段/unknown、planned记录 | 三徽标及旧数据回退准确，计划条目不显示完善徽标 | 待逐条实施与核验 |
 
-## contract-items-business.mjs（5 条）
+## contract-mixed-hidden-items-business.mjs（5个追踪项）
 
-原文件：[contract-items-business.mjs](../../../../scripts/tests/web-actions/contract-items-business.mjs)，本轮版本 SHA-256 前缀 `fb6d0c6f33b7`。
+原标识 `items-business.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-mixed-hidden-items-business.mjs)，SHA-256前缀 `fb6d0c6f33b7`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-104**<br>`submitNewItemFlows` | P+H+C<br>`requirements/requirements-create.test.mjs`<br>`modules/discussion.test.mjs`<br>`components/forms.test.mjs` | req普通、Bug并接受、PNG附件、ask四输入 | 各自从表单新建，重读文件/图片 | item/discussion种类、submitted/accepted、附件image/png、ASK号准确；C精确返回kind/accepted | H1,C1 |
-| **WA-105**<br>`transitionAndUndoMap` | P+A+C<br>`requirements/requirements-list.test.mjs`<br>`protocols/items.test.mjs`<br>`components/items.test.mjs` | submitted条目及各撤销目标状态 | 页面接受→计划及撤销；协议页submitted直done；组件查询undo映射 | 流转生效、非法拒绝，done/in-progress/accepted/submitted/planned/ask映射完整含null | A1,C1 |
-| **WA-106**<br>`batchTransitions` | P+C<br>`requirements/requirements-batch.test.mjs`<br>`components/items.test.mjs` | 3条需求、重复id输入；第二请求gate后项目/批量桶切换 | 批量接受/计划/移出/驳回，单项撤销；组件提交重复候选与竞态 | 去重请求/计数/撤销载荷正确、pending复位；中止不发第二请求、不报完成 | C1 |
-| **WA-107**<br>`drawerLoadAndDelete` | P+A+C<br>`requirements/requirements-detail.test.mjs`<br>`protocols/items.test.mjs`<br>`components/items.test.mjs` | 待接受“详情样本”及创建留痕 | 打开详情删除、协议页重复删除 | 详情载荷/页面标题一致、同步删除commit有hash、列表和磁盘无条目、重复拒绝 | A1,C1,G1 |
-| **WA-108**<br>`batchEdgePaths` | P+C<br>`requirements/requirements-batch.test.mjs`<br>`components/items.test.mjs` | 空候选；两单gate；一单已失资格 | 空提交、在途重复、提交过期单 | 空零请求/提示，重复不增请求但首轮完整，失败清单id/error/计数准确且保勾选；C返回undefined | C1 |
+| **WA-104**<br>`submitNewItemFlows` | P（仅可见分支） | `requirements/requirements-create.test.mjs` | 需求普通创建/Bug创建并接受/带图创建三条正式流程 | 状态submitted/accepted及附件MIME、文档/请求准确；ask隐藏分支本次原样保留 | 待逐条实施与核验 |
+| **WA-105**<br>`transitionAndUndoMap` | P | `requirements/requirements-list.test.mjs` | 页面接受、计划及各撤销/驳回操作，查看状态历史 | 合法流转和撤销准确；非法目标没有可执行入口，不直接构造API载荷 | 待逐条实施与核验 |
+| **WA-106**<br>`batchTransitions` | P | `requirements/requirements-batch.test.mjs` | 三条目批量接受/计划/移出/驳回，期间重复点击和切项目 | 每单最多一次请求、计数/撤销正确；中断不继续发送或误报完成 | 待逐条实施与核验 |
+| **WA-107**<br>`drawerLoadAndDelete` | P | `requirements/requirements-detail.test.mjs` | 打开待接受详情删除，再从列表/旧页面重读 | 标题正确、同步删除提交有hash、条目消失；旧卡错误不伪造详情 | 待逐条实施与核验 |
+| **WA-108**<br>`batchEdgePaths` | P | `requirements/requirements-batch.test.mjs` | 空候选、两单在途、状态已变化三组从批量入口提交 | 空态提示、单飞、失资格项失败清单和保勾选均可见且可重试 | 待逐条实施与核验 |
 
-## contract-items-doc-link.mjs（2 条）
+## contract-items-doc-link.mjs（2个追踪项）
 
-原文件：[contract-items-doc-link.mjs](../../../../scripts/tests/web-actions/contract-items-doc-link.mjs)，本轮版本 SHA-256 前缀 `e93bc4bbf700`。
+原标识 `items-doc-link.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-items-doc-link.mjs)，SHA-256前缀 `e93bc4bbf700`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-109**<br>`demoLinkForms` | P+C<br>`requirements/requirements-docs.test.mjs`<br>`components/doc-links.test.mjs` | README含./、裸名、htm、外链/子目录/锚点等全部原链接 | 打开文档并点击每种链接 | 有效改写含project/_blank/noopener并预检；非接管原href/target不变且不预检 | C1 |
-| **WA-110**<br>`docImageForms` | P+C<br>`requirements/requirements-docs.test.mjs`<br>`components/doc-links.test.mjs` | 附件含空格/./路径、子目录、http、data、根相对；坏图 | 打开文档、点有效图、使坏图加载失败 | URL编码/lazy/灯箱同图，非接管源不变，坏图替换中文占位；C精确边界输入 | C1 |
+| **WA-109**<br>`demoLinkForms` | P | `requirements/requirements-docs.test.mjs` | README中逐个点击./、裸名、htm及外链/子目录/锚点 | 演示链接改写带project/新页安全属性，非接管链接保持自然导航 | 待逐条实施与核验 |
+| **WA-110**<br>`docImageForms` | P | `requirements/requirements-docs.test.mjs` | 打开附件空格/./、子目录/http/data/根相对图片，点击与加载失败 | URL/lazy/灯箱正确，不错误接管外链，坏图原地占位 | 待逐条实施与核验 |
 
-## contract-items-doc-rules.mjs（3 条）
+## contract-items-doc-rules.mjs（3个追踪项）
 
-原文件：[contract-items-doc-rules.mjs](../../../../scripts/tests/web-actions/contract-items-doc-rules.mjs)，本轮版本 SHA-256 前缀 `ebde7c5dae9a`。
+原标识 `items-doc-rules.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-items-doc-rules.mjs)，SHA-256前缀 `ebde7c5dae9a`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-111**<br>`parseAndMatch` | P+C<br>`requirements/requirements-docs.test.mjs`<br>`components/document-rules.test.mjs` | 原40行Markdown：标题/跨行段落/松散列表嵌围栏/表/分段引用/四反引号/异族列表/hr/懒续行 | 真实渲染并选中各块；组件解析原文本/匹配样本 | 每块kind/start/end/text全矩阵，12不独立、无关不匹配、hr空文本匹配 | C1,R1 |
-| **WA-112**<br>`selectionLines` | P+C<br>`requirements/requirements-docs.test.mjs`<br>`components/document-rules.test.mjs` | 段落3..4、围栏24..26、列表6..10 | 用真实Selection选第二行/代码/列表；组件提交同选区 | 得到4..4、25..25、6..10准确范围 | C1,R1 |
-| **WA-113**<br>`docRefBuilding` | P+C<br>`requirements/requirements-docs.test.mjs`<br>`components/document-rules.test.mjs` | 需求、独立Bug、存量归属Bug、无根路径；有/无选区 | 右键生成引用并复制；组件输入原路径矩阵 | 路径/单号/文档/行区间/原文/三条讨论要求准确，单行格式、末尾恰1换行；无根相对路径 | C1,R1,U1 |
+| **WA-111**<br>`parseAndMatch` | P | `requirements/requirements-docs.test.mjs` | 正式文档渲染原40行复杂Markdown，右键选取各块引用 | 块对应源行/文本准确，松散列表/围栏/表格/引用/hr不串块 | 待逐条实施与核验 |
+| **WA-112**<br>`selectionLines` | P | `requirements/requirements-docs.test.mjs` | 真实选中段落第2行、围栏代码和整列表，再生成引用 | 源行4..4、25..25、6..10正确 | 待逐条实施与核验 |
+| **WA-113**<br>`docRefBuilding` | P | `requirements/requirements-docs.test.mjs` | 需求、独立Bug、存量归属Bug文档选区/无选区生成引用并复制 | 路径/行号/原文/讨论要求准确，单行不带区间，末尾恰1换行 | 待逐条实施与核验 |
 
-## contract-items-read-completion.mjs（4 条）
+## contract-items-read-completion.mjs（4个追踪项）
 
-原文件：[contract-items-read-completion.mjs](../../../../scripts/tests/web-actions/contract-items-read-completion.mjs)，本轮版本 SHA-256 前缀 `3efcb1c3afef`。
+原标识 `items-read-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-items-read-completion.mjs)，SHA-256前缀 `3efcb1c3afef`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-114**<br>`missingDescriptionCannotBecomeEditableEmptyDraft` | P+C<br>`requirements/requirements-edit.test.mjs`<br>`components/items.test.mjs` | README有标题/其他正文但无描述节 | 打开描述编辑 | 显示缺少描述节、不出现可编辑空描述；C fillEditForm不调用 | C1 |
-| **WA-115**<br>`lateEditReadCannotFillReopenedPanel` | P+C<br>`requirements/requirements-edit.test.mjs`<br>`components/items.test.mjs` | 旧README读取gate；重开后新描述 | 开编辑、关闭重开写新稿、放旧响应 | 不回填旧表单，新稿不变、请求project仍原项目；C外部origDesc及fill端口核验 | C1 |
-| **WA-116**<br>`staleDrawerCannotReplaceAnotherItem` | P+C<br>`requirements/requirements-resilience.test.mjs`<br>`components/items.test.mjs` | A详情慢、B详情快 | 点A再点B后放A | 抽屉仍B，C旧refresh不得替换当前item | C1 |
-| **WA-117**<br>`deletedActiveDocumentFallsBackToInfo` | P+C<br>`requirements/requirements-docs.test.mjs`<br>`components/items.test.mjs` | README活动页，外部事件删除该文件 | 打开文档后触发生产刷新 | 回info且当前doc清空，不留旧文档；C activateDrawerTab(info)准确 | F1,C1 |
+| **WA-114**<br>`missingDescriptionCannotBecomeEditableEmptyDraft` | P | `requirements/requirements-edit.test.mjs` | README缺描述节时打开描述编辑 | 显示缺节错误，不能把读取失败伪装成可保存空稿 | 待逐条实施与核验 |
+| **WA-115**<br>`lateEditReadCannotFillReopenedPanel` | P | `requirements/requirements-edit.test.mjs` | 旧编辑读取挂起后关闭重开并填新稿，再放旧响应 | 新稿不被覆盖，请求仍绑定原项目 | 待逐条实施与核验 |
+| **WA-116**<br>`staleDrawerCannotReplaceAnotherItem` | P | `requirements/requirements-resilience.test.mjs` | A详情慢、B快，先A后B再放A | 抽屉最终仍B且无旧内容闪回 | 待逐条实施与核验 |
+| **WA-117**<br>`deletedActiveDocumentFallsBackToInfo` | P | `requirements/requirements-docs.test.mjs` | 文档活动时由外部文件事件删除，再等待正式轮询 | 回信息页、不留旧正文，不请求不存在文档 | 待逐条实施与核验 |
 
-## contract-marketing-profile-migration.mjs（13 条）
+## contract-hidden-marketing-profile-migration.mjs（13个追踪项）
 
-原文件：[contract-marketing-profile-migration.mjs](../../../../scripts/tests/web-actions/contract-marketing-profile-migration.mjs)，本轮版本 SHA-256 前缀 `c52dac1f205c`。
+原标识 `marketing-profile-migration.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-marketing-profile-migration.mjs)，SHA-256前缀 `c52dac1f205c`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-118**<br>`initializeOnlyAfterExplicitIntent` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | 无profile，README简介“README草稿简介” | 先只读，再点建立档案 | 读取不init；点击恰1init，ready/简介草稿/来源README/revision1准确 | H1,C1,T1 |
-| **WA-119**<br>`savePositioningClearsDirtyAndRecordsTime` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | revision2定位档案，固定时刻 | 修改简介保存 | 请求intro/基线2、dirty清除、hasUnsaved=false、保存时间精确 | H1,C1,T1 |
-| **WA-120**<br>`conflictAndReloadKeepLocalDraft` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | 本地revision2编辑，外部真实更新到7 | 保存冲突、重新载入基线、重试保存 | 409保本地稿及引用/dirty；基线7、冲突清除，第二请求revision7 | H1,C1,F1 |
-| **WA-121**<br>`negativeBudgetPreservesDraftWithoutRequest` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | 可编辑定位档案 | 预算填-1后保存 | 预算字段错误、原稿/身份/dirty保留，零保存请求 | H1,C1 |
-| **WA-122**<br>`serverFieldErrorIsPreserved` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | 预算abc，服务端字段错误400 | 提交定位 | 显示“预算必须≥0”，abc和dirty/稿引用保留，非成功提示 | H1,C1 |
-| **WA-123**<br>`savingIsSingleFlightAndReleasesBusy` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | 定位保存响应gate | 连续两次保存再放行 | 在途saving=true、只有1保存、第二返回false；完成恢复可编辑 | H1,C1 |
-| **WA-124**<br>`versionSelectionDoesNotSetCurrentImplicitly` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | v1当前、v2候选 | 只选择v2，再点设为当前 | 选择零写入/current仍v1；显式POST version=v2后current=v2 | H1,C1 |
-| **WA-125**<br>`savePricingCreatesCandidateWithoutChangingCurrent` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | current=v1与新定价草稿 | 保存定价候选 | POST不传version由服务端分配；当前仍v1，priceDirty清、保存时间存在 | H1,C1 |
-| **WA-126**<br>`switchCancelKeepsDraft` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | 已改简介，待切/next | 切项目后选取消 | pending目标准确、取消回调1/应用0、稿/dirty保留、零请求 | H1,C1 |
-| **WA-127**<br>`saveAndSwitchWaitsForAllSaves` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | 定位与定价均有未保存，保存响应gate | 选保存并切换、依次放行所有保存 | 完成前不切换、revision正确，全部成功才切/pending清/dirty清 | H1,C1 |
-| **WA-128**<br>`failedSaveDoesNotSwitchOrDiscard` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | 未保存简介，保存500 | 选择保存并切换 | 不切、不丢稿/dirty/pending，显示保存失败并可再试 | H1,C1 |
-| **WA-129**<br>`discardAndSwitchDoesNotSave` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | 定位原简介“一句话介绍”已修改 | 切项目选择放弃 | 切换一次/零保存，稿恢复基线，hasUnsaved=false | H1,C1 |
-| **WA-130**<br>`snapshotContainsBrowsingOnlyAndRestoresVersion` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | v1/v2，未保存草稿及浏览快照 | 保存浏览态/恢复v2，再输入invalid/missing快照 | 快照仅tab/view无draft；恢复v2，非法输入保有效选择；C精确schema | H1,C1,S1 |
+| **WA-118**<br>`initializeOnlyAfterExplicitIntent` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-119**<br>`savePositioningClearsDirtyAndRecordsTime` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-120**<br>`conflictAndReloadKeepLocalDraft` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-121**<br>`negativeBudgetPreservesDraftWithoutRequest` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-122**<br>`serverFieldErrorIsPreserved` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-123**<br>`savingIsSingleFlightAndReleasesBusy` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-124**<br>`versionSelectionDoesNotSetCurrentImplicitly` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-125**<br>`savePricingCreatesCandidateWithoutChangingCurrent` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-126**<br>`switchCancelKeepsDraft` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-127**<br>`saveAndSwitchWaitsForAllSaves` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-128**<br>`failedSaveDoesNotSwitchOrDiscard` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-129**<br>`discardAndSwitchDoesNotSave` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-130**<br>`snapshotContainsBrowsingOnlyAndRestoresVersion` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-marketing-rules.mjs（3 条）
+## contract-hidden-marketing-rules.mjs（3个追踪项）
 
-原文件：[contract-marketing-rules.mjs](../../../../scripts/tests/web-actions/contract-marketing-rules.mjs)，本轮版本 SHA-256 前缀 `8adc31a0f3fc`。
+原标识 `marketing-rules.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-marketing-rules.mjs)，SHA-256前缀 `8adc31a0f3fc`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-131**<br>`validationRules` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing-rules.test.mjs` | 负预算/工时；订阅缺币种/周期/负价；四种推进缺字段与各合法输入 | 逐表单提交；组件补原校验输入 | 字段错误键/文案全部一致，合法为空错误；每次非法零写入 | H1,C1 |
-| **WA-132**<br>`payloadAndUtils` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing-rules.test.mjs` | 全量正文草稿、发布/复盘/停止字段；空套餐、1234567/null、2026-02-30、CSV列0/2/5 | 推进/建套餐/导入映射；组件逐项提交 | 载荷只带登记字段不带正文；空工厂形态、千分位/空值/日期/反转映射全部准确 | H1,C1 |
-| **WA-133**<br>`dataQueries` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing-rules.test.mjs` | v2当前/v3末候选、ready/empty、effect/board/growth初始化与空值、损坏活动/逾期日期 | 切版、渠道/实验筛选、查看卡片；组件补原状态矩阵 | 版本优先/dirty资格/查询实体/未知键兜底/坏行剔除/保序/逾期全部对应原断言 | H1,C1,T1 |
+| **WA-131**<br>`validationRules` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-132**<br>`payloadAndUtils` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-133**<br>`dataQueries` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-marketing-workflows-migration.mjs（5 条）
+## contract-hidden-marketing-workflows-migration.mjs（5个追踪项）
 
-原文件：[contract-marketing-workflows-migration.mjs](../../../../scripts/tests/web-actions/contract-marketing-workflows-migration.mjs)，本轮版本 SHA-256 前缀 `42060d376fc8`。
+原标识 `marketing-workflows-migration.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-marketing-workflows-migration.mjs)，SHA-256前缀 `42060d376fc8`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-134**<br>`activityTransitionValidatesAndDoesNotSendContent` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | 草稿活动无内容，后补正文/发布时间/链接 | 依次推进pending/published | 缺字段零请求、逐项提示；成功载荷含登记字段且不含contentDraft | H1,C1 |
-| **WA-135**<br>`activityConflictReloadsBaselineWithoutOverwritingDraft` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | 本地活动revision1、真实存储revision7、改标题 | 保存→冲突→重载 | 真实409，忙态释放，基线7但原稿/引用/dirty保留，冲突提示清除 | H1,C1 |
-| **WA-136**<br>`observationValidationAndRevisionRetryKeepInputs` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | 已有subsNew观察2，同日期09-01..07 | 录入-1/非法09-32/3无理由，再5+“重新统计” | 前两零请求；数字3载荷准确、缺理由保表单；修订5后revision2并关闭 | H1,C1 |
-| **WA-137**<br>`effectQueryPreservesEveryFilterAndProject` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | 日期09-01..07、渠道c1、实验e1 | 选完过滤点击刷新效果 | GET from/to/channel/experiment/project全部准确，真实结果ready | H1,C1 |
-| **WA-138**<br>`aiRegistrationCopiesPromptAndNeverExecutesIt` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | 定位AI资料真实存在 | 打开positioning面板、复制、再复制 | 读取query正确，登记一次waiting、复制2次含project-growth/growth receipt，零CLI执行 | H1,C1,U1 |
+| **WA-134**<br>`activityTransitionValidatesAndDoesNotSendContent` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-135**<br>`activityConflictReloadsBaselineWithoutOverwritingDraft` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-136**<br>`observationValidationAndRevisionRetryKeepInputs` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-137**<br>`effectQueryPreservesEveryFilterAndProject` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-138**<br>`aiRegistrationCopiesPromptAndNeverExecutesIt` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-md-rich-rules.mjs（8 条）
+## contract-mixed-hidden-md-rich-rules.mjs（8个追踪项）
 
-原文件：[contract-md-rich-rules.mjs](../../../../scripts/tests/web-actions/contract-md-rich-rules.mjs)，本轮版本 SHA-256 前缀 `d7485439c401`。
+原标识 `md-rich-rules.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-mixed-hidden-md-rich-rules.mjs)，SHA-256前缀 `d7485439c401`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-139**<br>`L2-1 relFrom：空基归一 / 基目录拼接 / ../ 轻归一且越层原样交端点拒绝` | P+H+C<br>`requirements/requirements-docs.test.mjs`<br>`modules/files.test.mjs`<br>`components/markdown.test.mjs` | 空根/docs/docs/sub/尾斜杠基路径与./、../、越根图片 | 显示Markdown图片；组件选择基路径解析 | 原七种路径准确，越根保留../交端点拒绝并占位；不在宿主重写归一算法 | H1,C1 |
-| **WA-140**<br>`L3-1 图片改写：相对 src 经 imgBase 改写（./ 归一 + lazy + 标记）；协议 / 根相对 / 锚点不动；无 imgBase 不改写` | P+C<br>`requirements/requirements-docs.test.mjs`<br>`components/markdown.test.mjs` | 相对/协议/根相对/锚点图片、无imgBase宿主 | 打开文档、组件切换imgBase模式 | 相对URL归一改写/lazy/幂等标记；其余不改写但有失败处理；无base保原src | C1 |
-| **WA-141**<br>`L3-2 图片失败占位：error 后原地替换为可见占位（含原路径 / URL），文案经 i18n 现算（中英往返）` | P+C<br>`requirements/requirements-docs.test.mjs`<br>`components/markdown.test.mjs` | 本地缺图/越根/超8MB、外链故障；中英文 | 打开、切语言、触发真实加载失败 | 原地占位、完整路径/URL及各类文案准确，英文failed to load | C1,F1 |
-| **WA-142**<br>`L3-3 mermaid 渲染：围栏（含大写）替换为 .md-mermaid 待渲染容器 → 桩渲染成功注入 SVG；strict + startOnLoad:false` | P+C<br>`requirements/requirements-docs.test.mjs`<br>`components/markdown.test.mjs` | 小写/大写mermaid围栏，库加载gate | 打开等待占位再放行真实库；组件依赖端口记录配置 | pending/data-src/i18n豁免，最终SVG且清pending；每图1渲染，strict/startOnLoad=false及主题准确 | C1,L1 |
-| **WA-143**<br>`L3-4 mermaid 失败回退：异步拒绝 / 同步抛错 / 库加载失败 → 源码块 + 可见提示，不向调用方抛错` | P+C<br>`requirements/requirements-docs.test.mjs`<br>`components/markdown.test.mjs` | mermaid语法错、同步throw、异步reject、库404四组 | 渲染并切换故障资源 | 错误含原因，完整源码+keep标记，无pageerror/白屏；懒加载URL准确 | C1,L1 |
-| **WA-144**<br>`L3-5 plantuml 降级：提示条 + 源码（非裸源码），不注入 mermaid 库` | P+C<br>`requirements/requirements-docs.test.mjs`<br>`components/markdown.test.mjs` | 完整plantuml源码 | 打开文档并再次增强 | 提示暂不支持本地渲染+源码/keep，零mermaid加载，不在线发送 | C1 |
-| **WA-145**<br>`L3-6 幂等与缓存回填：已渲染不重跑；data-pending 重跑；data-md-keep 源码块不二次包裹` | P+C<br>`requirements/requirements-docs.test.mjs`<br>`components/markdown.test.mjs` | 已SVG、data-pending缓存、keep失败源码三组 | 重复增强、重新挂载缓存 | 已渲染不重跑、pending重跑一次后清、fallback不重复包裹；计数由依赖边界记录 | C1,L1 |
-| **WA-146**<br>`L3-7 健壮性：容器缺失 / 无 querySelectorAll / 普通代码块均不影响、不抛错` | C<br>`components/markdown.test.mjs` | null、无querySelectorAll公开输入对象、真实普通pre/code | 组件选输入类型点增强 | 前两不抛错，普通代码块节点身份/形态不变 | C1 |
+| **WA-139**<br>`L2-1 relFrom：空基归一 / 基目录拼接 / ../ 轻归一且越层原样交端点拒绝` | P（仅可见分支） | `requirements/requirements-docs.test.mjs` | 正式文档/审查中加载./和相对图片，检查归一与失败占位 | 可见宿主路径与图片请求准确；File Board基目录/越层组合隐藏分支本次保留 | 待逐条实施与核验 |
+| **WA-140**<br>`L3-1 图片改写：相对 src 经 imgBase 改写（./ 归一 + lazy + 标记）；协议 / 根相对 / 锚点不动；无 imgBase 不改写` | P | `requirements/requirements-docs.test.mjs` | 当前文档显示相对/协议/根相对/锚点图片，进入有/无base场景 | 相对URL改写/lazy，其他不误改写，缓存回填不重复处理 | 待逐条实施与核验 |
+| **WA-141**<br>`L3-2 图片失败占位：error 后原地替换为可见占位（含原路径 / URL），文案经 i18n 现算（中英往返）` | P | `requirements/requirements-docs.test.mjs` | 缺图/越根/超限/外链故障，切中英文查看 | 完整路径/URL和对应占位文案正确，正文仍可读 | 待逐条实施与核验 |
+| **WA-142**<br>`L3-3 mermaid 渲染：围栏（含大写）替换为 .md-mermaid 待渲染容器 → 桩渲染成功注入 SVG；strict + startOnLoad:false` | P | `requirements/requirements-docs.test.mjs` | 含大小写mermaid围栏的正式文档，延迟真实库加载 | 加载占位→真实SVG，图表文字不被界面翻译，重复读取不重复渲染 | 待逐条实施与核验 |
+| **WA-143**<br>`L3-4 mermaid 失败回退：异步拒绝 / 同步抛错 / 库加载失败 → 源码块 + 可见提示，不向调用方抛错` | P | `requirements/requirements-docs.test.mjs` | 无效mermaid语法与第三方加载/同步/异步故障，从页面打开 | 原因提示+完整源码回退，无白屏/异常传播，重试可恢复 | 待逐条实施与核验 |
+| **WA-144**<br>`L3-5 plantuml 降级：提示条 + 源码（非裸源码），不注入 mermaid 库` | P | `requirements/requirements-docs.test.mjs` | 正式文档含plantuml围栏 | 显示不支持本地渲染说明+完整源码，不加载mermaid或发送在线请求 | 待逐条实施与核验 |
+| **WA-145**<br>`L3-6 幂等与缓存回填：已渲染不重跑；data-pending 重跑；data-md-keep 源码块不二次包裹` | P | `requirements/requirements-docs.test.mjs` | 切文档页签并回填图表缓存，重复打开成功/失败图表 | 成功不重复渲染、未完成可恢复、失败源码不层层包裹 | 待逐条实施与核验 |
+| **WA-146**<br>`L3-7 健壮性：容器缺失 / 无 querySelectorAll / 普通代码块均不影响、不抛错` | P | `requirements/requirements-rich.test.mjs` | 打开普通代码文档，并在增强响应在途时关闭/切抽屉 | 普通pre/code内容不变；无容器时迟到不白屏/不报页面错误 | 待逐条实施与核验 |
 
-## contract-plan-failure.mjs（3 条）
+## contract-plan-failure.mjs（3个追踪项）
 
-原文件：[contract-plan-failure.mjs](../../../../scripts/tests/web-actions/contract-plan-failure.mjs)，本轮版本 SHA-256 前缀 `2098109e54f7`。
+原标识 `plan-failure.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-plan-failure.mjs)，SHA-256前缀 `2098109e54f7`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-147**<br>`writeFailureKeepsSubmitted` | P<br>`requirements/requirements-batch.test.mjs` | 页面创建1条仅1commit；status写入故障 | 点击接受后重读两次 | 错误含写入失败、仍submitted/历史1、需求仍1、无新增commit | F1 |
-| **WA-148**<br>`retryAfterFaultCleared` | P+A<br>`requirements/requirements-batch.test.mjs`<br>`protocols/items.test.mjs` | 同条目写故障，固定时间 | 接受失败、撤销故障重试、协议读取 | accepted、更新时间准确、历史仅创建+成功两条；失败未留痕 | F1,T1,A1 |
-| **WA-149**<br>`partialFailureMixedResults` | P<br>`requirements/requirements-batch.test.mjs` | 两accepted条目，仅第二计划写失败 | 批量计划、解除故障只重试失败项 | 第一planned/第二accepted，重试后均planned，第一updatedAt不变、两项请求2/3符合原准备流程 | F1,T1 |
+| **WA-147**<br>`writeFailureKeepsSubmitted` | P | `requirements/requirements-batch.test.mjs` | 页面创建一条后故障注入实际status写入，再点接受 | 仍submitted/历史1/提交1，错误真实可见 | 待逐条实施与核验 |
+| **WA-148**<br>`retryAfterFaultCleared` | P | `requirements/requirements-batch.test.mjs` | 接受写失败后撤销故障从页面重试 | 只成功一次历史，updatedAt与受控时间一致，重读无副作用 | 待逐条实施与核验 |
+| **WA-149**<br>`partialFailureMixedResults` | P | `requirements/requirements-batch.test.mjs` | 两accepted批量计划，第二写失败后只重试失败项 | 第一不再被触及，第二最终planned，计数/历史/请求次数正确 | 待逐条实施与核验 |
 
-## contract-plan-requirement.mjs（2 条）
+## contract-plan-requirement.mjs（2个追踪项）
 
-原文件：[contract-plan-requirement.mjs](../../../../scripts/tests/web-actions/contract-plan-requirement.mjs)，本轮版本 SHA-256 前缀 `0556be372a24`。
+原标识 `plan-requirement.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-plan-requirement.mjs)，SHA-256前缀 `0556be372a24`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-150**<br>`planAcceptedRequirement` | P+A<br>`requirements/requirements-list.test.mjs`<br>`protocols/items.test.mjs` | 页面新建需求、固定时刻、1条创建commit | 页面接受→计划，重复读状态与看板 | owner空/updatedAt固定、三段history含by=board、列表一致，Git不新增提交 | T1,A1 |
-| **WA-151**<br>`planGuardRejectsUnacceptedItem` | P+A<br>`requirements/requirements-list.test.mjs`<br>`protocols/items.test.mjs` | submitted需求与初始历史/commit | 页面检查计划入口缺位；协议页直接planned | 真实拒绝网页端不允许，状态/历史/commit不变；查询仍原单且只读 | A1 |
+| **WA-150**<br>`planAcceptedRequirement` | P | `requirements/requirements-list.test.mjs` | 从页面新建→接受→计划，重复读状态与列表 | owner空、更新时间/三段历史准确，不产生无关提交 | 待逐条实施与核验 |
+| **WA-151**<br>`planGuardRejectsUnacceptedItem` | P | `requirements/requirements-list.test.mjs` | submitted条目尝试可见状态操作，接受后再移计划 | 未接受无计划入口/不发planned请求；接受后才能正常计划 | 待逐条实施与核验 |
 
-## contract-prel-release.mjs（2 条）
+## contract-hidden-prel-release.mjs（2个追踪项）
 
-原文件：[contract-prel-release.mjs](../../../../scripts/tests/web-actions/contract-prel-release.mjs)，本轮版本 SHA-256 前缀 `5a5e5642219d`。
+原标识 `prel-release.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-prel-release.mjs)，SHA-256前缀 `5a5e5642219d`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-152**<br>`prelFromBuildFreezeChain` | H+A<br>`modules/release.test.mjs`<br>`protocols/product-release.test.mjs` | origin、main/dev、真实及格式合法但非祖先的hash两版本 | 产品发布宿主选择冻结，协议页补未知BLD与draft | 未知400、假祖先点名条目、真祖先过校验但draft被merged门槛拒绝；条目不改写 | H1,A1,G1 |
-| **WA-153**<br>`prelRunGuards` | A<br>`protocols/product-release.test.mjs` | 空PREL账本与未知BLD | 协议宿主查未知PREL详情/计划、冻结未知版本 | 404/404/400错误准确、零Git提交 | A1 |
+| **WA-152**<br>`prelFromBuildFreezeChain` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-153**<br>`prelRunGuards` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-project-global.mjs（3 条）
+## contract-mixed-hidden-project-global.mjs（3个追踪项）
 
-原文件：[contract-project-global.mjs](../../../../scripts/tests/web-actions/contract-project-global.mjs)，本轮版本 SHA-256 前缀 `2182eddbd6c2`。
+原标识 `project-global.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-mixed-hidden-project-global.mjs)，SHA-256前缀 `2182eddbd6c2`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-154**<br>`healthAndScanBaseline` | P+A<br>`project/project.test.mjs`<br>`protocols/project.test.mjs` | 单注册项目、固定进程pid/startedAt，卷无宿主app | 加载页面扫描；协议页读health/apps/scan | 项目/默认值/exists汇总准确，无宿主false；port取实际注入值、pid取受控值，无Git提交 | A1,Q1,T1 |
-| **WA-155**<br>`fsEndpointsReadSeededFiles` | H+A<br>`modules/files.test.mjs`<br>`protocols/files.test.mjs` | 根含板目录/notes/隐藏文件；notes含txt和PNG | 浏览根/子目录/图片；协议页目录当文件/缺path/穿越/非图raw | 列表过滤/parent/文本元数据/MIME字节准确，各非法400原错误；Git0 | H1,A1 |
-| **WA-156**<br>`projectRegistryRoundtrip` | P+A<br>`project/project.test.mjs`<br>`protocols/project.test.mjs` | 当前已初始化，第二目录已/未初始化两组 | 导入/预览/移出/重复移出；协议页空数组/相对/未注册批移出/迁移探测 | 注册表去重/路径准确、错误400；未注册跳过原因；现代迁移changed=false/Git0 | A1 |
+| **WA-154**<br>`healthAndScanBaseline` | P | `project/project.test.mjs` | 正式页面加载健康/项目探测并扫描，任务页探测宿主 | 列表/扫描汇总与真实请求/进程环境一致，读取不产生Git提交 | 待逐条实施与核验 |
+| **WA-155**<br>`fsEndpointsReadSeededFiles` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-156**<br>`projectRegistryRoundtrip` | P | `project/project.test.mjs` | 正式项目面板导入、预览、移出及再次扫描 | 未初始化/不存在给准确错误，注册去重、移出不删磁盘、现代布局不误迁移 | 待逐条实施与核验 |
 
-## contract-project-manage.mjs（8 条）
+## contract-project-manage.mjs（8个追踪项）
 
-原文件：[contract-project-manage.mjs](../../../../scripts/tests/web-actions/contract-project-manage.mjs)，本轮版本 SHA-256 前缀 `020bdc252ab9`。
+原标识 `project-manage.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-project-manage.mjs)，SHA-256前缀 `020bdc252ab9`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-157**<br>`switchProjectIsolationAndCallbacks` | P+C<br>`project/project.test.mjs`<br>`components/project.test.mjs` | A有抽屉/任务/搜索/缓存/快照；B已注册 | 切B、再同B、再组件空目标 | 全部旧域清理/新基线/URL/记忆/高亮/快照正确，首次poll1，同B/空skipped不追加；C核精确回调次数 | C1,S1 |
-| **WA-158**<br>`previewAndInitProjectFlow` | P+A+C<br>`project/project.test.mjs`<br>`protocols/project.test.mjs`<br>`components/project.test.mjs` | 未初始化根与不存在路径 | 预览两组、确认初始化、复检、协议重复init | 预览零落盘；骨架/计数/gitignore/注册表准确且init1次，knownIds重置、poll1；重复拒绝 | A1,C1,G1 |
-| **WA-159**<br>`importProjectFlow` | P+A+C<br>`project/project.test.mjs`<br>`protocols/project.test.mjs`<br>`components/project.test.mjs` | 未初始化目录与已初始化B | 导入无板失败、首次导入B、重复导入 | 首次existed=false/切B，重复true/注册仅1，两个成功各刷新；C精确poll次数 | A1,C1 |
-| **WA-160**<br>`removeProjectFlow` | P+A+C<br>`project/project.test.mjs`<br>`protocols/project.test.mjs`<br>`components/project.test.mjs` | A/B注册、当前A及不同当前/最后项场景 | 移非当前、移当前、移最后、协议移未注册 | 分别不切/切首项/无项目空态/失败不改表；记忆/抽屉/poll与返回cleared/switchedTo精确 | A1,C1 |
-| **WA-161**<br>`scanAndRemoveMissingFlow` | P+A+C<br>`project/project.test.mjs`<br>`protocols/project.test.mjs`<br>`components/project.test.mjs` | 存在A/缺失B，另全失效两项目 | 扫描、批移失效；协议页传相对候选 | exists/missing汇总准确，只移失效且保当前；全失效清空；相对拒绝；C scan回调/rows精确 | A1,C1 |
-| **WA-162**<br>`refreshProjectRegistryStateTransitions` | P+A+C<br>`project/project.test.mjs`<br>`protocols/project.test.mjs`<br>`components/project.test.mjs` | 非空→仅1→空注册表，另health传输故障且保旧列表 | 刷新与移出，故障再刷新 | ok/empty/error互不混淆；loading/终态选择器与目标条更新；失败保原表，health默认项准确 | A1,C1 |
-| **WA-163**<br>`applyProjectListConvergence` | C<br>`components/project.test.mjs` | 公开项目列表输入[/w/x]、null、[] | 逐项点应用列表 | 分别ok/empty/empty，列表正确，每次目标条端口1次共3次 | C1 |
-| **WA-164**<br>`scanSilentPropagation` | P+C<br>`project/project.test.mjs`<br>`components/project.test.mjs` | 已注册存在项目，扫描结果可读 | 常规扫描后触发生产静默复扫入口 | 首次silent=false/显示检测中，复扫true且保结果，最终done；C端口参数精确 | C1 |
+| **WA-157**<br>`switchProjectIsolationAndCallbacks` | P | `project/project.test.mjs` | A有抽屉/任务/搜索时切B，再同项切换和返回A | 所有旧域画面/请求/快照正确隔离，同项不叠加轮询 | 待逐条实施与核验 |
+| **WA-158**<br>`previewAndInitProjectFlow` | P | `project/project.test.mjs` | 正式项目面板预览/确认初始化/复检 | 预览零写，确认仅一次，目录/计数/Git/注册一致，重复入口不误写 | 待逐条实施与核验 |
+| **WA-159**<br>`importProjectFlow` | P | `project/project.test.mjs` | 导入未初始化目录失败，再导入已初始化B并重复导入 | 正确提示/切B/注册去重，重复导入仍刷新当前列表 | 待逐条实施与核验 |
+| **WA-160**<br>`removeProjectFlow` | P | `project/project.test.mjs` | 分别移非当前、当前、最后一个项目 | 保持当前/切剩余/无项目空态准确，记忆和抽屉正确收口 | 待逐条实施与核验 |
+| **WA-161**<br>`scanAndRemoveMissingFlow` | P | `project/project.test.mjs` | 扫描存在/失效目录后批量移失效，再测试全部失效 | 只移失效且不删文件；全失效清空当前项目，汇总不误报 | 待逐条实施与核验 |
+| **WA-162**<br>`refreshProjectRegistryStateTransitions` | P | `project/project.test.mjs` | 注册表非空→空，读取故障时保旧列表，恢复后重试 | loading/ok/empty/error明确区分，失败不清表 | 待逐条实施与核验 |
+| **WA-163**<br>`applyProjectListConvergence` | P | `project/project.test.mjs` | 正式项目面板依次呈现单项目/空注册表/损坏注册表并重试 | 选择器/目标条同步，空态不伪装错误、损坏有错误提示且不白屏 | 待逐条实施与核验 |
+| **WA-164**<br>`scanSilentPropagation` | P | `project/project.test.mjs` | 常规扫描后执行会触发生产静默复扫的项目操作 | 首次检测中提示、复扫不覆盖完成提示，行结果最终一致 | 待逐条实施与核验 |
 
-## contract-release-boundary-completion.mjs（2 条）
+## contract-hidden-release-boundary-completion.mjs（2个追踪项）
 
-原文件：[contract-release-boundary-completion.mjs](../../../../scripts/tests/web-actions/contract-release-boundary-completion.mjs)，本轮版本 SHA-256 前缀 `524c4fe185af`。
+原标识 `release-boundary-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-release-boundary-completion.mjs)，SHA-256前缀 `524c4fe185af`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-165**<br>`releaseReadinessPreservesTargetStages` | H+C<br>`modules/release.test.mjs`<br>`components/release.test.mjs` | git所需stage done；apple空/locate失败；electron local-precheck done | 打开各目标计划；组件提交原stages | startReady/空appleReady真、locate失败假、electronReady真，按钮对应 | H1,C1 |
-| **WA-166**<br>`releaseDraftNormalizationAndCancellation` | H+C<br>`modules/release.test.mjs`<br>`components/release.test.mjs` | version/outDir/appName带空白，macArch“ arm64 ”，产品/普通双overlay，busy新建 | 提交草稿，连续Esc/关闭；组件输入原下拉非标准值 | 文本trim而macArch原样；先关产品再普通，busy新建不关且返回false | H1,C1 |
+| **WA-165**<br>`releaseReadinessPreservesTargetStages` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-166**<br>`releaseDraftNormalizationAndCancellation` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-release-completion.mjs（3 条）
+## contract-hidden-release-completion.mjs（3个追踪项）
 
-原文件：[contract-release-completion.mjs](../../../../scripts/tests/web-actions/contract-release-completion.mjs)，本轮版本 SHA-256 前缀 `d2eff8b1b514`。
+原标识 `release-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-release-completion.mjs)，SHA-256前缀 `d2eff8b1b514`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-167**<br>`cancelAndRefreshConvergeThroughOwnedFlows` | H+A+C<br>`modules/release.test.mjs`<br>`protocols/release.test.mjs`<br>`components/release.test.mjs` | 真实REL运行账本 | 点取消，再点刷新 | cancel→state→detail；refresh→detail→state，全部真实200，界面收敛；C调用先后完整 | H1,A1,C1,Q1 |
-| **WA-168**<br>`planConfirmationBindsSelectedPlanAndDoesNotDoubleStart` | H+C<br>`modules/release.test.mjs`<br>`components/release.test.mjs` | REL真实预检计划，start响应gate | 计划弹层连续确认再放行 | 仅1 start且body绑定当前id，成功清modal，不重复开任务 | H1,C1,Q1 |
-| **WA-169**<br>`invalidRestoredRunFallsBackWithoutRequest` | H+C<br>`modules/release.test.mjs`<br>`components/release.test.mjs` | 快照runId不存在、tab=logs/filter=git | 载入宿主恢复快照；组件调用公开恢复 | runId清空但logs/git保留，零详情请求 | H1,C1,S1 |
+| **WA-167**<br>`cancelAndRefreshConvergeThroughOwnedFlows` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-168**<br>`planConfirmationBindsSelectedPlanAndDoesNotDoubleStart` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-169**<br>`invalidRestoredRunFallsBackWithoutRequest` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-release-plan.mjs（3 条）
+## contract-hidden-release-plan.mjs（3个追踪项）
 
-原文件：[contract-release-plan.mjs](../../../../scripts/tests/web-actions/contract-release-plan.mjs)，本轮版本 SHA-256 前缀 `c8f5ad4ac664`。
+原标识 `release-plan.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-release-plan.mjs)，SHA-256前缀 `c8f5ad4ac664`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-170**<br>`releaseEnvSummary` | H+A<br>`modules/release.test.mjs`<br>`protocols/release.test.mjs` | 空发布账本、main未出生、origin，node/npm可用，ASC缺位，无Xcode | 进入模块、协议读state/targets | initialized/空runs、Git分支与远端、工具就绪、ASC false、平台mac/win，Git0 | H1,A1,Q1,G1 |
-| **WA-171**<br>`releaseRunLedger` | H+A<br>`modules/release.test.mjs`<br>`protocols/release.test.mjs` | 空账本、有效git配置；缺字段/非法target/未知REL | 新建并修改草稿，协议补所有非法载荷/未知查存/SKU | 字段级400/未知404，201确定编号/draft/stages/config准确，改remote/tag持久化，Git0 | H1,A1,Q1,T1 |
-| **WA-172**<br>`productReleaseStateAndConfig` | H+A<br>`modules/release.test.mjs`<br>`protocols/product-release.test.mjs` | 官网仓库无HEAD，后页面创建产生HEAD | 读产品状态、尝试配置、产生HEAD后配置重读 | 初始空配置/false，缺main拒绝，后配置持久化/main分支准确；仅创建commit1 | H1,A1,G1 |
+| **WA-170**<br>`releaseEnvSummary` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-171**<br>`releaseRunLedger` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-172**<br>`productReleaseStateAndConfig` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-release-workflows-migration.mjs（8 条）
+## contract-hidden-release-workflows-migration.mjs（8个追踪项）
 
-原文件：[contract-release-workflows-migration.mjs](../../../../scripts/tests/web-actions/contract-release-workflows-migration.mjs)，本轮版本 SHA-256 前缀 `0cb0f44d2454`。
+原标识 `release-workflows-migration.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-release-workflows-migration.mjs)，SHA-256前缀 `0cb0f44d2454`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-173**<br>`saveDraftPreservesExactConfiguration` | H+C<br>`modules/release.test.mjs`<br>`components/release.test.mjs` | 完整git草稿config | 只点保存草稿 | target/config原样、busy释放，无precheck/start；C返回与输入一致 | H1,C1 |
-| **WA-174**<br>`precheckWaitsForPlanAndNeverStartsAutomatically` | H+C<br>`modules/release.test.mjs`<br>`components/release.test.mjs` | 真实可通过预检的git配置/运行 | 点预检、等计划弹层、确认前观察、再确认 | draft/detail ready、busy释放、计划id一致；确认前无start，确认后1次 | H1,C1,Q1,G1 |
-| **WA-175**<br>`precheckFailureKeepsDraftAndAllowsRetry` | H+C<br>`modules/release.test.mjs`<br>`components/release.test.mjs` | 草稿config不变、远端命令失败 | 预检失败后修复边界并重试 | 错误含阶段/无远端、busy释放、values保留，无start；重试清错 | H1,C1,Q1,G1 |
-| **WA-176**<br>`createSingleFlightReleasesBusyAfterCompletion` | H+C<br>`modules/release.test.mjs`<br>`components/release.test.mjs` | create响应gate | 重复点创建后放行 | /api/release/run仅1次，busy最终释放；C防重复返回也保留 | H1,C1 |
-| **WA-177**<br>`productConfigTrimsInputAndPreservesDraftOnFailure` | H+C<br>`modules/release.test.mjs`<br>`components/release.test.mjs` | 官网路径“ /tmp/homepage ”；已有newPanel草稿；首次400 | 保存配置、失败后重试 | 载荷trim，失败配置面板保留/可重试，成功关配置且清错；原newPanel引用不变 | H1,C1 |
-| **WA-178**<br>`productPlanIsReadOnlyUntilExplicitConfirmation` | H+C<br>`modules/release.test.mjs`<br>`components/release.test.mjs` | 真实PREL运行及计划 | 打开产品计划、取消，再开明确确认 | 读取只GET、无自动POST；取消清modal，确认才一次start | H1,C1,Q1 |
-| **WA-179**<br>`refreshFailureRetainsLastReadableList` | H+C<br>`modules/release.test.mjs`<br>`components/release.test.mjs` | 已成功加载列表，state读取503 | 刷新失败再恢复重试 | 旧列表与原data引用保留、phase仍ready，错误可见再清除 | H1,C1 |
-| **WA-180**<br>`projectResetCancelsOwnedPollAndDrafts` | H+C<br>`modules/release.test.mjs`<br>`components/release.test.mjs` | 运行轮询+新建稿+详情+产品面板，受控时钟 | 从A切B并继续推进 | A轮询全部取消，timer基线恢复，project=B，三个面板清空，无A后续读取 | H1,C1,T1,R1 |
+| **WA-173**<br>`saveDraftPreservesExactConfiguration` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-174**<br>`precheckWaitsForPlanAndNeverStartsAutomatically` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-175**<br>`precheckFailureKeepsDraftAndAllowsRetry` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-176**<br>`createSingleFlightReleasesBusyAfterCompletion` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-177**<br>`productConfigTrimsInputAndPreservesDraftOnFailure` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-178**<br>`productPlanIsReadOnlyUntilExplicitConfirmation` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-179**<br>`refreshFailureRetainsLastReadableList` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-180**<br>`projectResetCancelsOwnedPollAndDrafts` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-req-discussion-migration.mjs（6 条）
+## contract-hidden-req-discussion-migration.mjs（6个追踪项）
 
-原文件：[contract-req-discussion-migration.mjs](../../../../scripts/tests/web-actions/contract-req-discussion-migration.mjs)，本轮版本 SHA-256 前缀 `f2971fbed9ed`。
+原标识 `req-discussion-migration.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-req-discussion-migration.mjs)，SHA-256前缀 `f2971fbed9ed`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-181**<br>`unchangedDraftPreservesUncheckedItemsAndNewDraftResetsSelection` | H+C<br>`modules/req-discussion.test.mjs`<br>`components/req-discussion.test.mjs` | c1/c2建议，用户取消c2；后端新草稿换c3 | 刷新同一草稿，再读取新草稿 | 同草稿保checked引用和未选项，新稿重置为c3，req/project query准确 | H1,C1,F1 |
-| **WA-182**<br>`readerParsesRealSourceLinesAndRetainsBlocksOnFailure` | H+C<br>`modules/req-discussion.test.mjs`<br>`components/req-discussion.test.mjs` | 真实README三行，reader已成功，后读取断网 | 打开阅读器、刷新失败 | 初次blocks来自真实文本，后保原blocks引用、loading释放/error网络断开 | H1,C1 |
-| **WA-183**<br>`quoteSnapshotPrecedesClipboardAndFallbackContainsExactSource` | H+C<br>`modules/req-discussion.test.mjs`<br>`components/req-discussion.test.mjs` | 第2轮/v2，选README3..5行原文两行，剪贴板拒绝 | 点击引用并观察快照完成后复制/回退 | POST doc/行/version/text准确；复制含REQ/DISC/轮次/源行/版本，结尾我的问题；prompt回退同文本 | H1,C1,U1 |
-| **WA-184**<br>`failedQuoteSnapshotDoesNotBlockCopyFallback` | H+C<br>`modules/req-discussion.test.mjs`<br>`components/req-discussion.test.mjs` | 引用快照写入500，剪贴板可控 | 选原文引用 | 仍复制1次并开prompt，toast说明快照写失败；不伪造快照成功 | H1,C1,U1 |
-| **WA-185**<br>`archiveNeverAppliesREADMEChangesAndApplyIsExplicitAndIdempotent` | H+C<br>`modules/req-discussion.test.mjs`<br>`components/req-discussion.test.mjs` | 真实讨论含待应用c1、README v2，固定时刻 | 先归档，再显式选c1应用，再重复应用 | 归档不调用apply；显式后v2→v3、转minutes、重复不写；busy释放/归档时间准确 | H1,C1,T1 |
-| **WA-186**<br>`refreshFailureKeepsResultsAndOnlyRendersChangedError` | H+C<br>`modules/req-discussion.test.mjs`<br>`components/req-discussion.test.mjs` | 已加载讨论；相同读取错误连续出现再恢复 | 连续刷新 | 保data引用；相同error只render1次、恢复清错；页面内容不闪丢 | H1,C1 |
+| **WA-181**<br>`unchangedDraftPreservesUncheckedItemsAndNewDraftResetsSelection` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-182**<br>`readerParsesRealSourceLinesAndRetainsBlocksOnFailure` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-183**<br>`quoteSnapshotPrecedesClipboardAndFallbackContainsExactSource` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-184**<br>`failedQuoteSnapshotDoesNotBlockCopyFallback` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-185**<br>`archiveNeverAppliesREADMEChangesAndApplyIsExplicitAndIdempotent` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-186**<br>`refreshFailureKeepsResultsAndOnlyRendersChangedError` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-restore-completion.mjs（4 条）
+## contract-mixed-hidden-restore-completion.mjs（4个追踪项）
 
-原文件：[contract-restore-completion.mjs](../../../../scripts/tests/web-actions/contract-restore-completion.mjs)，本轮版本 SHA-256 前缀 `50893863ed6f`。
+原标识 `restore-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-mixed-hidden-restore-completion.mjs)，SHA-256前缀 `50893863ed6f`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-187**<br>`bootProjectPreferenceAndDeepLinkPrecedence` | P+C<br>`site/site-layout.test.mjs`<br>`components/restore.test.mjs` | URL项目/记忆项目/default项目分别组合；合法build及bogus view | 新上下文加载各优先级；组件传完整URLSearchParams | URL优先→记忆→默认；合法view优先、bogus回runs；C保resolver精确返回 | S1,C1 |
-| **WA-188**<br>`snapshotRejectsDeletedDrawerAndInvalidModes` | P+C<br>`site/site-layout.test.mjs`<br>`components/restore.test.mjs` | 快照已删drawer、非法view/mode、搜索“恢复词” | 加载恢复；组件只执行恢复不启动poll | 回status/develop，搜索词恢复、search=true，删除抽屉不读；C零请求 | S1,C1 |
-| **WA-189**<br>`discussionRestoreLoadsAndCloseClearsOnlyDetail` | H+C<br>`modules/discussion.test.mjs`<br>`components/restore.test.mjs` | ASK归档、minutes页签与未保存D1标题 | 恢复讨论快照再关闭详情 | 读取正确讨论/filter/tab；只清selectedId，保minutes和draftEdits | H1,C1,S1 |
-| **WA-190**<br>`reqMountPreservesSameRequirementAndResetsChangedOne` | H+C<br>`modules/req-discussion.test.mjs`<br>`components/restore.test.mjs` | 需求A现有D1/checked；需求B有效 | 重复mount A后mount B | 同A保data/checked身份，换B清数据/勾选、tab=doc；C精确零请求的mount阶段 | H1,C1 |
+| **WA-187**<br>`bootProjectPreferenceAndDeepLinkPrecedence` | P | `site/site-layout.test.mjs` | 准备URL/记忆/default组合及合法/非法view后导航 | 项目和视图优先级正确，非法值回安全页面，不直接调用resolver | 待逐条实施与核验 |
+| **WA-188**<br>`snapshotRejectsDeletedDrawerAndInvalidModes` | P | `site/site-layout.test.mjs` | 浏览状态含已删条目/非法模式/旧搜索词后刷新 | 回status/develop、搜索词恢复、无失效抽屉读取 | 待逐条实施与核验 |
+| **WA-189**<br>`discussionRestoreLoadsAndCloseClearsOnlyDetail` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-190**<br>`reqMountPreservesSameRequirementAndResetsChangedOne` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-settings-api.mjs（4 条）
+## contract-settings-api.mjs（4个追踪项）
 
-原文件：[contract-settings-api.mjs](../../../../scripts/tests/web-actions/contract-settings-api.mjs)，本轮版本 SHA-256 前缀 `e871ac4627a3`。
+原标识 `settings-api.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-settings-api.mjs)，SHA-256前缀 `e871ac4627a3`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-191**<br>`taskSettingsRoundtrip` | P+A<br>`setting/settings.test.mjs`<br>`protocols/settings.test.mjs` | 空任务配置 | 页面保存autoPlan，协议提交含agents干扰字段并重读两次 | 默认version/agents/models完整；autoPlan持久化、干扰字段忽略、配置文件存在，Git0 | A1 |
-| **WA-192**<br>`dispatchSettingsRoundtrip` | P+A<br>`tasks/dispatch.test.mjs`<br>`protocols/settings.test.mjs` | 无codex命令、默认派发配置 | 保存enabled/30分钟；协议补敏感字段及越界timeout | 默认false/60/2/cliPath null与atbCli准确；counter补齐；非法400不写secret/不改30 | A1,Q1 |
-| **WA-193**<br>`cliCommandsStatic` | P+A<br>`commands/commands.test.mjs`<br>`protocols/settings.test.mjs` | 真实CLI命令目录 | 遍历分组；协议读取完整commands响应 | 组id/label及命令name/desc非空，excluded涵盖全部agentOnly前缀，Git0 | A1 |
-| **WA-194**<br>`layoutStateProbe` | P+A<br>`setting/settings.test.mjs`<br>`protocols/settings.test.mjs` | modern布局、相对/不存在/空path | 打开布局区，协议页逐项探测 | modern true/legacy false/根/hint准确，三类400各自说明；Git0 | A1 |
+| **WA-191**<br>`taskSettingsRoundtrip` | P | `setting/settings.test.mjs` | 正式设置页读取/切换autoPlan并刷新两次 | 默认关闭、保存生效、文件持久化且Git不新增；不再发送干扰agents载荷 | 待逐条实施与核验 |
+| **WA-192**<br>`dispatchSettingsRoundtrip` | P | `tasks/dispatch.test.mjs` | 正式派发设置页读取默认，保存启用/30分钟，再填超范围 | 默认/保存/校验就近正确，错误不改已保存配置；不手工送敏感字段 | 待逐条实施与核验 |
+| **WA-193**<br>`cliCommandsStatic` | P | `commands/commands.test.mjs` | 正式命令目录遍历分组并搜索Agent专属前缀 | 公开命令名称/说明齐全，Agent命令无执行入口，零意外执行 | 待逐条实施与核验 |
+| **WA-194**<br>`layoutStateProbe` | P | `setting/settings.test.mjs` | 正式设置查看现代/旧布局、项目面板输入非法路径 | 布局提示/迁移资格与磁盘一致，非法路径不启动探测写入 | 待逐条实施与核验 |
 
-## contract-settings-completion.mjs（4 条）
+## contract-settings-completion.mjs（4个追踪项）
 
-原文件：[contract-settings-completion.mjs](../../../../scripts/tests/web-actions/contract-settings-completion.mjs)，本轮版本 SHA-256 前缀 `2fe95c4f1035`。
+原标识 `settings-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-settings-completion.mjs)，SHA-256前缀 `2fe95c4f1035`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-195**<br>`saveAfterProjectSwitchReleasesItsBusyWithoutReplacingNewDraft` | P+C<br>`setting/settings.test.mjs`<br>`components/settings.test.mjs` | A保存gate，B官网/site加载并再保存 | A开始保存切B，放行A后B保存 | B值不被覆盖且可继续保存；旧busy释放，B请求project正确，总请求按原组件基线2 | C1 |
-| **WA-196**<br>`homepageSaveFailureKeepsInputAndRetryConverges` | P+C<br>`setting/settings.test.mjs`<br>`components/settings.test.mjs` | 官网“ /site ”/product，首次400目录不可用 | 保存失败后重试 | 失败保原输入/忙态释放/错误准确；成功归一/site清错；C原载荷含空白及productId | C1 |
-| **WA-197**<br>`staleHomepageReadCannotOverwriteNewProject` | P+C<br>`setting/settings.test.mjs`<br>`components/settings.test.mjs` | A官网GET gate，B已加载/other-site | 设置页切B后放A | B值仍/other-site，A请求project=/p；C外部模型不被旧读回写 | C1 |
-| **WA-198**<br>`targetSaveSingleFlightAndReleaseContextPreserved` | P+C<br>`setting/settings.test.mjs`<br>`components/settings.test.mjs` | 目标app-store、来源BLD-1，保存gate | 重复保存/放行、检查返回发布 | 仅1保存，目标与来源versionId保留、busy释放；返回正确版本 | C1 |
+| **WA-195**<br>`saveAfterProjectSwitchReleasesItsBusyWithoutReplacingNewDraft` | P | `setting/settings.test.mjs` | A官网保存挂起后切B，在B再编辑保存，放行A | B草稿不受旧响应影响，旧操作不占住B保存按钮，请求绑定各自项目 | 待逐条实施与核验 |
+| **WA-196**<br>`homepageSaveFailureKeepsInputAndRetryConverges` | P | `setting/settings.test.mjs` | 官网路径带空白保存失败后重试 | 失败保原输入/错误，成功以真实归一结果重读，无旧错误残留 | 待逐条实施与核验 |
+| **WA-197**<br>`staleHomepageReadCannotOverwriteNewProject` | P | `setting/settings.test.mjs` | A官网读取慢，切B加载后放A | B表单仍是B配置，旧响应不回写 | 待逐条实施与核验 |
+| **WA-198**<br>`targetSaveSingleFlightAndReleaseContextPreserved` | P | `setting/settings.test.mjs` | 从发布到设置保留来源，目标保存在途重复点击 | 一次保存、目标/来源保留、返回正式发布版本正确 | 待逐条实施与核验 |
 
-## contract-settings-factory-completion.mjs（6 条）
+## contract-mixed-hidden-settings-factory-completion.mjs（6个追踪项）
 
-原文件：[contract-settings-factory-completion.mjs](../../../../scripts/tests/web-actions/contract-settings-factory-completion.mjs)，本轮版本 SHA-256 前缀 `e988ccf8bd29`。
+原标识 `settings-factory-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-mixed-hidden-settings-factory-completion.mjs)，SHA-256前缀 `e988ccf8bd29`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-199**<br>`seqAndOwnershipBranches` | P+H+C<br>`setting/settings.test.mjs`<br>`modules/quality-settings.test.mjs`<br>`components/settings.test.mjs` | 官网/目标/覆盖率/开发规范四类读取或保存/校验错误gate；A/B两项目 | 逐子场景切项目或发新读，先后放成功/失败；组件补seq直接变化和无参保存 | 迟到不写错误/消息/validation，不释放新busy；无参按草稿，忙态零追加；全部原mine/非mine分支 | H1,H2,C1 |
-| **WA-200**<br>`homepageAndReleaseLoadBranches` | P+C<br>`setting/settings.test.mjs`<br>`components/settings.test.mjs` | 官网/目标未加载→成功、ASC凭据有/无、响应迟到及500/503 | gate期间观察、放行、切项目并重复读取 | 加载禁用→可用、none/空product回退、凭据缺位、无来源不可返回、迟到丢弃/本次报错 | C1,Q1 |
-| **WA-201**<br>`homepageAndReleaseSaveBranches` | P+C<br>`setting/settings.test.mjs`<br>`components/settings.test.mjs` | 官网表单输入、electron/none目标、busy/迟到成功/迟到错误/本次错误 | 保存中尝试重复/改目标，A/B切换，恢复后保存 | 资源不提前改写；busy守卫、成功收敛、非本次不提示、本次失败保electron及错误 | C1 |
-| **WA-202**<br>`returnToReleaseAndDispatchSettings` | P+C<br>`setting/settings.test.mjs`<br>`components/settings.test.mjs` | 无来源/同项目BLD/跨项目BLD三组；派发读取成功缓存/失败 | 点返回发布，进入派发设置两次，再触发失败 | 无来源零动作，同项不切，跨项先切后开；缓存不重读，失败错误准确 | C1 |
-| **WA-203**<br>`renderSettingsViewFlowAndPresentationBranches` | H+C<br>`modules/quality-settings.test.mjs`<br>`components/settings.test.mjs` | 覆盖率/开发规范默认关闭；两开关开、busy、validation失败/成功、null草稿 | 点加载、组合选择、保存中修改、空输入提交 | loaded/disabled/recommendedCombo/不可用原因完整矩阵；busy/null守卫不改稿 | H1,H2,C1 |
-| **WA-204**<br>`newToggleLateAndPolicyDocStatusBranches` | H+C<br>`modules/quality-settings.test.mjs`<br>`components/settings.test.mjs` | 旧项目读取/校验gate与500；人工testing-policy文档/被文件占用docs两组 | 切项后放行；校验；保存覆盖率 | 迟到不写结果、失败返回null并提示；配置保存成功而规范同步冲突/失败如实显示 | H1,H2,C1,F1 |
+| **WA-199**<br>`seqAndOwnershipBranches` | P（仅可见分支） | `setting/settings.test.mjs` | 官网/发布目标的A/B读取或保存先后返回成功/失败 | 只当前操作更新表单/提示/忙态；覆盖率/开发规范隐藏分支本次保留 | 待逐条实施与核验 |
+| **WA-200**<br>`homepageAndReleaseLoadBranches` | P | `setting/settings.test.mjs` | 官网/目标加载、迟到、故障重试与ASC凭据缺位/存在 | loading与禁用/none默认/错误/返回资格准确，不比较内部模型字段 | 待逐条实施与核验 |
+| **WA-201**<br>`homepageAndReleaseSaveBranches` | P | `setting/settings.test.mjs` | 正式官网/目标表单保存中改值/重复点击，跨项目后放旧成功/失败 | 在途禁用、失败保稿、旧项目不串提示，重试真实持久化 | 待逐条实施与核验 |
+| **WA-202**<br>`returnToReleaseAndDispatchSettings` | P | `setting/settings.test.mjs` | 从无来源/同项目/跨项目发布配置导航返回，并重入派发设置 | 无来源不显示返回；有来源回正确项目/版本，缓存与失败重试正确 | 待逐条实施与核验 |
+| **WA-203**<br>`renderSettingsViewFlowAndPresentationBranches` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-204**<br>`newToggleLateAndPolicyDocStatusBranches` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-settings-flow.mjs（3 条）
+## contract-settings-flow.mjs（3个追踪项）
 
-原文件：[contract-settings-flow.mjs](../../../../scripts/tests/web-actions/contract-settings-flow.mjs)，本轮版本 SHA-256 前缀 `3f0f8c18c9eb`。
+原标识 `settings-flow.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-settings-flow.mjs)，SHA-256前缀 `3f0f8c18c9eb`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-205**<br>`taskSettingsRoundtrip` | P+A+C<br>`setting/settings.test.mjs`<br>`protocols/settings.test.mjs`<br>`components/settings.test.mjs` | 任务设置默认值，后设true；非法字符串bogus | 加载保存重读，协议非法保存 | loading/error复位、true持久化；非法整体拒绝且本地设置不改，C原返回值保持 | A1,C1 |
-| **WA-206**<br>`gitBranchFlow` | P+C<br>`setting/settings.test.mjs`<br>`components/settings.test.mjs` | main仓库与dev分支 | 读分支、点切dev再读 | 前后状态可读、loading复位/error空，真实命令/状态一致 | C1,G1 |
-| **WA-207**<br>`layoutDetect` | P+A+C<br>`setting/settings.test.mjs`<br>`protocols/settings.test.mjs`<br>`components/settings.test.mjs` | 现代布局及未注册路径 | 页面检测；协议/组件分别读取未注册路径 | 成功legacy=false/模型收敛同一payload，失败抛错并记error、loading释放 | A1,C1 |
+| **WA-205**<br>`taskSettingsRoundtrip` | P | `setting/settings.test.mjs` | 正式任务设置开关保存重载，再注入保存故障 | 持久化正确、失败保勾选/可重试，不手工构造bogus布尔载荷 | 待逐条实施与核验 |
+| **WA-206**<br>`gitBranchFlow` | P | `setting/settings.test.mjs` | 正式设置读取分支，点切dev后重读 | 分支状态与Git一致，读取完成/错误态恢复 | 待逐条实施与核验 |
+| **WA-207**<br>`layoutDetect` | P | `setting/settings.test.mjs` | 正式设置检测布局，切到失效项目并重试 | 正常显示现代布局；失效显示真实错误而非旧数据/永久loading | 待逐条实施与核验 |
 
-## contract-settings-quality-devtesting.mjs（7 条）
+## contract-hidden-settings-quality-devtesting.mjs（7个追踪项）
 
-原文件：[contract-settings-quality-devtesting.mjs](../../../../scripts/tests/web-actions/contract-settings-quality-devtesting.mjs)，本轮版本 SHA-256 前缀 `1829c4dfdce0`。
+原标识 `settings-quality-devtesting.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-settings-quality-devtesting.mjs)，SHA-256前缀 `1829c4dfdce0`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-208**<br>`factoryToleratesMissingModels` | C<br>`components/settings.test.mjs` | 四个公开模型/paint回调缺省undefined | 最小装配后请求两presentation | 不抛错，覆盖率/开发测试均loading=true；完整公开缺参合同 | C1 |
-| **WA-209**<br>`branchCoverageRoundtrip` | H+C<br>`modules/quality-settings.test.mjs`<br>`components/settings.test.mjs` | 默认覆盖率关闭、正常规范文档路径 | 读取→开启保存→重读→关闭保存 | 开关/loaded/busy准确、policyDoc=synced、重读持久化、可关闭 | H1,H2,C1 |
-| **WA-210**<br>`branchCoverageFailureKeepsInputAndSingleFlight` | H+C<br>`modules/quality-settings.test.mjs`<br>`components/settings.test.mjs` | 覆盖率保存gate，另500磁盘失败 | 重复保存后放行；故障下选开并保存 | 单飞1请求、忙态复位，失败保enabled=true并就近显示磁盘错误 | H1,H2,C1 |
-| **WA-211**<br>`developmentTestingDraftSaveAndClose` | H+C<br>`modules/quality-settings.test.mjs`<br>`components/settings.test.mjs` | Node标记及卷内litenvi-node1.4.2完整必要文件；无效路径 | 编辑TDD/MEIT草稿、校验坏路径→真库、保存开启→关闭 | 默认/禁用/草稿提示准确，版本来自真实包，开启同步成功，关闭保library.location | H1,H2,C1 |
-| **WA-212**<br>`meitInvalidSelectionRejectedKeepsDraft` | H+C<br>`modules/quality-settings.test.mjs`<br>`components/settings.test.mjs` | MEIT勾选，库路径不存在/revision v9 | 点击保存 | 真实拒绝MEIT校验，草稿仍开/路径保留，显示原因且无已保存 | H1,H2,C1 |
-| **WA-213**<br>`lateResponseCannotOverwriteSwitchedProject` | H+C<br>`modules/quality-settings.test.mjs`<br>`components/settings.test.mjs` | A规范保存gate、B新草稿false | A提交后切B，再放A | B草稿false不改，请求绑定A，旧busy释放；C精确模型字段 | H1,H2,C1 |
-| **WA-214**<br>`loadFailureAndGithubConfirmation` | H+C<br>`modules/quality-settings.test.mjs`<br>`components/settings.test.mjs` | GET settings503；另GitHub库地址/tag且未确认 | 先读取故障；正常环境校验远端，勾明确认再校验 | 错误非加载且保存禁用；未确认requiresConfirmation，确认后ok但capabilitiesVerified=false，无下载 | H1,H2,C1 |
+| **WA-208**<br>`factoryToleratesMissingModels` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-209**<br>`branchCoverageRoundtrip` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-210**<br>`branchCoverageFailureKeepsInputAndSingleFlight` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-211**<br>`developmentTestingDraftSaveAndClose` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-212**<br>`meitInvalidSelectionRejectedKeepsDraft` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-213**<br>`lateResponseCannotOverwriteSwitchedProject` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-214**<br>`loadFailureAndGithubConfirmation` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-settings-residual-completion.mjs（2 条）
+## contract-settings-residual-completion.mjs（2个追踪项）
 
-原文件：[contract-settings-residual-completion.mjs](../../../../scripts/tests/web-actions/contract-settings-residual-completion.mjs)，本轮版本 SHA-256 前缀 `5b0c9328ceba`。
+原标识 `settings-residual-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-settings-residual-completion.mjs)，SHA-256前缀 `5b0c9328ceba`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-215**<br>`settingsDefaultsAndAvailability` | P+C<br>`setting/settings.test.mjs`<br>`components/settings.test.mjs` | 空官网/目标容器，未加载→loaded→busy，ASC未配置 | 观察表单三态；组件最小装配 | seq0/none缺省，禁用真→假→真，credentialsMissing准确 | C1 |
-| **WA-216**<br>`publishContextIsStoredBeforeNavigation` | P+C<br>`setting/settings.test.mjs`<br>`components/settings.test.mjs` | 来自build的真实project/versionId source | 从发布进入设置；组件端口记录setView | 先保存source再导航，returnAvailable=true；setView观察到完整source | C1 |
+| **WA-215**<br>`settingsDefaultsAndAvailability` | P | `setting/settings.test.mjs` | 新上下文进入官网/目标设置，观察加载/就绪/保存忙态 | 默认目标none、按钮禁用→启用→禁用，凭据说明准确 | 待逐条实施与核验 |
+| **WA-216**<br>`publishContextIsStoredBeforeNavigation` | P | `setting/settings.test.mjs` | 从正式构建发布进入设置再返回 | 设置来源保留，立即显示返回入口，回到原项目和版本 | 待逐条实施与核验 |
 
-## contract-splitter-rules.mjs（4 条）
+## contract-hidden-splitter-rules.mjs（4个追踪项）
 
-原文件：[contract-splitter-rules.mjs](../../../../scripts/tests/web-actions/contract-splitter-rules.mjs)，本轮版本 SHA-256 前缀 `295c65d3551d`。
+原标识 `splitter-rules.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-hidden-splitter-rules.mjs)，SHA-256前缀 `295c65d3551d`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-217**<br>`S1 范围夹取：下限 180，超 50% 上限封顶，极窄窗口保 180` | C<br>`components/splitter.test.mjs` | 真实splitter组件，1400/400视口；宽100/179.4/300/620/900/500 | 组件数值控件逐项输入，拖至相同宽度 | TREE_MIN180及各clamp输出180/180/300/620/700/180，不接回产品页面 | C1 |
-| **WA-218**<br>`S2 双约束上限：正常宽度取 min(视口50%, 视口-保底预算)` | C<br>`components/splitter.test.mjs` | 视口1400/2000/1024/300，真实双栏宿主 | 调整视口并尝试最大宽 | 上限700/1000/视口-各保底预算/180，VIEWER_MIN≥240 | C1 |
-| **WA-219**<br>`S3 记忆恢复：parseStoredWidth 合法值夹取，非法/缺失返回 null` | C<br>`components/splitter.test.mjs` | storage键atb.fileTreeWidth；300/440/5000/abc/-5/0/null | 播种后加载；组件对原值解析 | 合法恢复且夹上限，非法/缺失返回null保持默认；键名准确 | C1,S1 |
-| **WA-220**<br>`S4 拖拽交互：down 记起点，move 实时夹取，up 提交恰一次；未按下不触发；cancel 同 up；dblclick 重置` | C<br>`components/splitter.test.mjs` | 真实DOM分隔条与外部change/commit/reset端口 | 未按移动、down500→640→300→up；再拖cancel；dblclick | 无按下零变、440→180、capture/release、up与cancel各commit1、reset1且清dragging | C1 |
+| **WA-217**<br>`S1 范围夹取：下限 180，超 50% 上限封顶，极窄窗口保 180` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-218**<br>`S2 双约束上限：正常宽度取 min(视口50%, 视口-保底预算)` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-219**<br>`S3 记忆恢复：parseStoredWidth 合法值夹取，非法/缺失返回 null` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-220**<br>`S4 拖拽交互：down 记起点，move 实时夹取，up 提交恰一次；未按下不触发；cancel 同 up；dblclick 重置` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
 
-## contract-task-entry-completion.mjs（2 条）
+## contract-task-entry-completion.mjs（2个追踪项）
 
-原文件：[contract-task-entry-completion.mjs](../../../../scripts/tests/web-actions/contract-task-entry-completion.mjs)，本轮版本 SHA-256 前缀 `65fc1f929fef`。
+原标识 `task-entry-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-task-entry-completion.mjs)，SHA-256前缀 `65fc1f929fef`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-221**<br>`copyPrecedesSessionOpenAndFetchFailureStillOpens` | P+C<br>`tasks/tasks.test.mjs`<br>`components/tasks.test.mjs` | 开发提示词真实存在；剪贴板gate；第二读取503 | 点Codex入口、放复制，再点失败入口 | 先复制原文后请求打开；失败仍请求打开并提示原因/重复制，精确copy/open事件序列 | U1,C1 |
-| **WA-222**<br>`laneQuickEntryDispatchesByLaneAndReleasesBusy` | P+C<br>`requirements/requirements-tasks.test.mjs`<br>`components/tasks.test.mjs` | 已接受需求，clipboard拒绝 | 点击快捷完善入口 | POST refine/create真实成功且仅1，busy释放，提示已创建但复制失败 | U1,C1 |
+| **WA-221**<br>`copyPrecedesSessionOpenAndFetchFailureStillOpens` | P | `tasks/tasks.test.mjs` | 正式会话入口先复制提示词再请求打开，另读取503 | 内容/顺序正确，失败仍按产品约定反馈和请求打开，无真实外部应用启动 | 待逐条实施与核验 |
+| **WA-222**<br>`laneQuickEntryDispatchesByLaneAndReleasesBusy` | P | `requirements/requirements-tasks.test.mjs` | 已接受条目点击快捷完善，剪贴板拒绝 | 任务创建一次、忙态释放、明确已创建但复制失败 | 待逐条实施与核验 |
 
-## contract-tasks-completion.mjs（5 条）
+## contract-tasks-completion.mjs（5个追踪项）
 
-原文件：[contract-tasks-completion.mjs](../../../../scripts/tests/web-actions/contract-tasks-completion.mjs)，本轮版本 SHA-256 前缀 `b766df42aba4`。
+原标识 `tasks-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-tasks-completion.mjs)，SHA-256前缀 `b766df42aba4`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-223**<br>`terminalBlockedUsesContinuationAndDoesNotRecreate` | P+C<br>`tasks/tasks.test.mjs`<br>`components/tasks.test.mjs` | 真实终态blocked运行含原owner；组件另保原R1输入合同 | 点继续原运行 | 仅continue携runId，无重建；提示词含原认领身份、复制一次/刷新一次；C返回prompt精确 | C1 |
-| **WA-224**<br>`blockedFallbackNoneDoesNotWriteOrCopyAgain` | P+C<br>`tasks/tasks.test.mjs`<br>`components/tasks.test.mjs` | 终态条目已有可用active运行形成fallback none；组件补原组合 | 点击续跑 | 只1请求，不重复创建/复制，toast为真实返回message；C合成组合保零复制 | C1 |
-| **WA-225**<br>`activeRetryAndTerminalRefineHaveDifferentPayloads` | P+C<br>`tasks/tasks.test.mjs`<br>`components/tasks.test.mjs` | 开发active可重试R1、完善终态R2和合法条目 | 分别点击重试与重建完善 | 开发payload runId，完善payload ids；仅完善复制真实prompt，不能混用两个路径 | C1 |
-| **WA-226**<br>`abortRequiresExplicitConfirmation` | P+C<br>`tasks/tasks.test.mjs`<br>`components/tasks.test.mjs` | 运行批次，原batchSig非空 | 点终止先取消，再点终止确认 | 取消零请求/签名保留；确认1请求/签名清/刷新1次 | C1 |
-| **WA-227**<br>`globalFailureKeepsPreviousDataAndRetryClearsError` | P+C<br>`tasks/tasks.test.mjs`<br>`components/tasks.test.mjs` | 全局任务旧数据，GET503后恢复 | 刷新失败再重试 | 旧数据及引用保留、错误离线可见；成功清错/loading=false | C1 |
+| **WA-223**<br>`terminalBlockedUsesContinuationAndDoesNotRecreate` | P | `tasks/tasks.test.mjs` | 真实终态blocked运行点击继续原线程 | 载荷绑定原run/身份，复制真实提示词、不重建批次 | 待逐条实施与核验 |
+| **WA-224**<br>`blockedFallbackNoneDoesNotWriteOrCopyAgain` | P | `tasks/tasks.test.mjs` | 已有可续接活动记录时点击受阻续跑 | 真实fallback提示准确，不重复创建或复制，不用手写矛盾运行模型 | 待逐条实施与核验 |
+| **WA-225**<br>`activeRetryAndTerminalRefineHaveDifferentPayloads` | P | `tasks/tasks.test.mjs` | 分别从开发active重试和完善终态重建 | 两类真实请求runId/ids区分，复制相应提示词，不串业务 | 待逐条实施与核验 |
+| **WA-226**<br>`abortRequiresExplicitConfirmation` | P | `tasks/tasks.test.mjs` | 正式任务终止先取消再确认 | 取消零请求，确认恰一次、列表真实终止且可继续操作 | 待逐条实施与核验 |
+| **WA-227**<br>`globalFailureKeepsPreviousDataAndRetryClearsError` | P | `tasks/tasks.test.mjs` | 全局任务读取503后恢复重试 | 旧可读结果保留、错误明确，恢复清错/loading结束 | 待逐条实施与核验 |
 
-## contract-testing-domain.mjs（5 条）
+## contract-mixed-hidden-testing-domain.mjs（5个追踪项）
 
-原文件：[contract-testing-domain.mjs](../../../../scripts/tests/web-actions/contract-testing-domain.mjs)，本轮版本 SHA-256 前缀 `f67e36d9a5e4`。
+原标识 `testing-domain.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-mixed-hidden-testing-domain.mjs)，SHA-256前缀 `f67e36d9a5e4`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-228**<br>`evidenceLoadAndPresentation` | H+C<br>`modules/testing-evidence.test.mjs`<br>`components/testing.test.mjs` | manifest两case但总数9，分析red/开发pass与fail；覆盖changed10/all16，HTML存在，gate关 | 点击读取证据并切cases/coverage | 行methods/两阶段结果/总数9/非verified，gate off、10/16独立、HTML可用，loading/error正确 | H1,H2,C1 |
-| **WA-229**<br>`emptyAndStaleEvidence` | H+C<br>`modules/testing-evidence.test.mjs`<br>`components/testing.test.mjs` | 空证据；当前/旧runId覆盖摘要两组 | 读取空态，再切当前运行与旧运行 | empty、gate off不冒称未测；当前ok/旧stale且保旧summary.runId | H1,H2,C1 |
-| **WA-230**<br>`failureKeepsOldDataAndLateDrop` | H+C<br>`modules/testing-evidence.test.mjs`<br>`components/testing.test.mjs` | 已读证据，失败响应；旧项目gate与新项目成功 | 故障刷新，再A→B双闸门 | 失败保旧presentation引用/显示错误；迟到返回null不写新错误/loading/cases | H1,H2,C1 |
-| **WA-231**<br>`refreshEntryPoints` | H+C<br>`modules/testing-evidence.test.mjs`<br>`components/testing.test.mjs` | 抽屉有条目证据，后清空选择 | 点击当前项刷新，再关闭/取消选择刷新 | 真实evidence ok；无项返回null并清cases/coverageView，不能显示旧证据 | H1,H2,C1 |
-| **WA-232**<br>`drawerTabRules` | P+H+C<br>`requirements/requirements-detail.test.mjs`<br>`modules/testing-evidence.test.mjs`<br>`components/testing.test.mjs` | 含report/licenses/无附加文档三组；旧test-cases.md、unknown、disc可见/隐藏 | 打开页签/深链；组件输入原tab矩阵 | 固定顺序/中文标签/别名归一，cases恒有效，unknown无效，info有效，disc随可见性；不以空态替代证据 | H1,H2,C1,S1 |
+| **WA-228**<br>`evidenceLoadAndPresentation` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-229**<br>`emptyAndStaleEvidence` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-230**<br>`failureKeepsOldDataAndLateDrop` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-231**<br>`refreshEntryPoints` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-232**<br>`drawerTabRules` | P | `requirements/requirements-detail.test.mjs` | 正式需求/Bug详情在report/licenses/旧页签快照各场景切换 | 实际页签顺序/中文标签/旧别名恢复正确；结构化证据及disc隐藏内容本次保留 | 待逐条实施与核验 |
 
-## contract-time-local-fmt.mjs（1 条）
+## contract-mixed-hidden-time-local-fmt.mjs（1个追踪项）
 
-原文件：[contract-time-local-fmt.mjs](../../../../scripts/tests/web-actions/contract-time-local-fmt.mjs)，本轮版本 SHA-256 前缀 `8d277c94eb3e`。
+原标识 `time-local-fmt.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-mixed-hidden-time-local-fmt.mjs)，SHA-256前缀 `8d277c94eb3e`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-233**<br>`六模块 fmtTime：Asia/Shanghai / America/Los_Angeles / UTC 三时区本地化、跨年、显式偏移与空值` | P+H+C<br>`site/timezones.test.mjs`<br>`components/time-format.test.mjs` | 三时区，原3个UTC时间/显式+08、build/release空null/undefined/invalid；六完整View | 独立上下文装配六模块时间字段；组件补不可达空值 | 逐模块精度/跨日跨年/夏令时/偏移与固定原预期一致；空值—；无源码提取 | H1,C1,R1,Z1 |
+| **WA-233**<br>`六模块 fmtTime：Asia/Shanghai / America/Los_Angeles / UTC 三时区本地化、跨年、显式偏移与空值` | P（仅可见分支） | `site/timezones.test.mjs` | 三个独立浏览器时区中打开正式首页/构建时间字段，含跨年/偏移/空值 | 显示精度和固定预期一致；其余四隐藏模块本次不整改 | 待逐条实施与核验 |
 
-## contract-view-boundary-migration.mjs（7 条）
+## contract-mixed-hidden-view-boundary-migration.mjs（7个追踪项）
 
-原文件：[contract-view-boundary-migration.mjs](../../../../scripts/tests/web-actions/contract-view-boundary-migration.mjs)，本轮版本 SHA-256 前缀 `77134284279c`。
+原标识 `view-boundary-migration.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-mixed-hidden-view-boundary-migration.mjs)，SHA-256前缀 `77134284279c`。
 
-| 编号 / 原用例 | 入口与目标 | 数据准备 | 操作序列 | 验收点 | 前置改造 |
+| 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-234**<br>`buildCheck` | P+C<br>`build/build-publish.test.mjs`<br>`components/build.test.mjs` | done/submitted候选、真实可检查版本，固定project | 选候选、点检查停在二次确认 | 仅done入选；创建/预检/计划各1，无自动start；fingerprint绑定真实plan，全部请求带project | C1,G1,Q1 |
-| **WA-235**<br>`marketingConflict` | H+C<br>`modules/marketing.test.mjs`<br>`components/marketing.test.mjs` | 本地revision7、服务端已真实更新12，本地未保存简介 | 保存冲突、显式重载 | false/409、dirty及稿身份保留；基线12且不覆盖本地，conflict清 | H1,C1,F1 |
-| **WA-236**<br>`releasePrecheck` | H+C<br>`modules/release.test.mjs`<br>`components/release.test.mjs` | 真实git发布草稿及可通过预检边界 | 创建并预检 | 忙态释放、detail为真实新REL/draft、无start；不使用旧全局fetch假成功 | H1,C1,G1,Q1 |
-| **WA-237**<br>`commandExecution` | P+C<br>`commands/commands.test.mjs`<br>`components/commands.test.mjs` | list参数类型req、extra=--json，命令成功输出ok | 运行并等终态 | args准确、result.ok、history1/recent list、running=false；成功由真实服务+命令边界 | C1,Q1 |
-| **WA-238**<br>`reqApplyConflict` | H+C<br>`modules/req-discussion.test.mjs`<br>`components/req-discussion.test.mjs` | 勾c1，本地README基线落后于真实文件 | 点击应用 | 真实409说明已变化，checked身份/选择保留，busy释放，不写README | H1,C1,F1 |
-| **WA-239**<br>`newFormProjectIsolation` | P+C<br>`requirements/requirements-create.test.mjs`<br>`components/forms.test.mjs` | A创建gate，B新表单 | A双击后切B，放A | 仅1创建，绑定A；不关闭B，原操作busy true/false；消除全局fetch替换 | C1 |
-| **WA-240**<br>`boardPolling` | P+C<br>`site/site-layout.test.mjs`<br>`components/polling.test.mjs` | 空轮询组件/真实board接口，受控timer端口 | 开始两次、推进2秒、停止两次再推进 | 只1个2000ms interval、只取消该句柄一次，停止后无读；不改写全局计时器 | C1,T1,R1 |
+| **WA-234**<br>`buildCheck` | P | `build/build-publish.test.mjs` | 正式构建选已完成条目并执行发布检查，到二次确认止 | 仅done候选、真实三读取/写链、指纹绑定，不自动start | 待逐条实施与核验 |
+| **WA-235**<br>`marketingConflict` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-236**<br>`releasePrecheck` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-237**<br>`commandExecution` | P | `commands/commands.test.mjs` | 正式命令页list填类型req和--json后执行 | 实际args/成功输出/最近与历史准确，按钮恢复，不替换fetch | 待逐条实施与核验 |
+| **WA-238**<br>`reqApplyConflict` | 隐藏排除 | — | 不启动测试宿主，不恢复生产入口，不改原测试正文。 | 以文件名明确标识；混合文件中的本条隐藏项同样排除。 | 本次不整改 |
+| **WA-239**<br>`newFormProjectIsolation` | P | `requirements/requirements-create.test.mjs` | A新建在途双击并切B，再放响应 | 只一次创建绑定A，不关闭B表单、不污染新草稿 | 待逐条实施与核验 |
+| **WA-240**<br>`boardPolling` | P | `site/site-layout.test.mjs` | 反复进入正式页面与任务面板，受控推进2秒轮询，再离开 | 唯一轮询节拍、不叠加；离开相应面板后不继续读取；不检查timer句柄 | 待逐条实施与核验 |
 
-## 清单核对结果
+## 本轮落实
 
-- 台账中contract的240条全部有方案，另补源码仍注册的两条：共242条，无重复、无缺失。
-- 对58个源码文件解析 runCases / migratedCase / add / t 注册入口核对，循环注册的req/ask两条分别计入。
-- 每条均填写入口、目标、数据、操作、验收、前置改造；共58个原文件。
-- 本轮未把任何条目改成已迁移，未运行新增测试；上表是实施方案，不是通过报告。
+- 26个文件仅改名分类：17个纯隐藏、9个混合；其余32个保留文件均为当前P整改范围。重命名不算迁移。
+- 现有Blackbox中四处直接API检查已改为实际页面操作，保留观察真实请求与文件/Git结果。
+- WA-241/242已由SC-CONFIRM-03/16承接，并补按钮恢复/重复制不重读断言后移除旧注册。
+- 其余150条当前可见/混合旧例尚未全部迁移完成，不宣称全部Blackbox已完成整改。
