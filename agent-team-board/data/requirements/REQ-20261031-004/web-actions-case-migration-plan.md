@@ -2,19 +2,19 @@
 
 2026-11-02，REQ-20261031-004。**本次仅以 P（正式产品页面）整改。隐藏页面用例只改名标识，不参与本次整改；混合用例只改可见分支。** 旧方案的模块/组件/协议测试宿主已撤销。
 
-方案基线仍列242个追踪编号，便于核销前文；其中90条隐藏排除、148条纯可见、4条混合。纯可见中WA-241/242本轮已核实P承接并移除旧重复注册，因此当前源码剩240条：146条纯可见、4条混合、90条隐藏。不能把计划条目当成已迁移。
+方案基线仍列242个追踪编号，便于核销前文；其中90条隐藏排除、148条纯可见、4条混合。纯可见中WA-001/241/242已核实P承接并移除旧注册，因此当前源码57文件、239条：145条纯可见、4条混合、90条隐藏。不能把计划条目当成已迁移。
 
 目标均相对 `scripts/tests/blackbox/`。种子写在隔离卷，故障只注入外部文件/Git/命令/HTTP/浏览器能力边界；动作从真实页面发起。内部对象身份、私有seq、Map、Promise返回等不再逐字段照搬，而改为其产品后果；表中明确写出新的页面验收，不声称P能证明原私有表达式。成功响应来自生产后端，不新增测试用产品入口。
 
 详细规则及环境准备见[统一实施方案](./web-actions-full-migration-plan.md)。文件标识：`contract-hidden-*`整文件排除，`contract-mixed-hidden-*`仅隐藏分支排除，其余剩余业务均按P继续迁移。
 
-## contract-app-boundary-completion.mjs（1个追踪项）
+## contract-app-boundary-completion.mjs（1个追踪项，已迁完删除）
 
-原标识 `app-boundary-completion.mjs`；[当前文件](../../../../scripts/tests/web-actions/contract-app-boundary-completion.mjs)，SHA-256前缀 `906cbc4b09a5`。
+原标识 `app-boundary-completion.mjs`，SHA-256前缀 `906cbc4b09a5`。原10个用例均已在机器台账登记为blackbox，最后剩余WA-001本轮迁完后删除分类文件；历史身份保留。
 
 | 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-001**<br>`timelineAndAttemptRulesPreserveInputs` | P | `tasks/tasks.test.mjs` | 种子活动批次含取消的blocked记录，打开时间线和记录再重开 | 第1次/已取消、无重试按钮；时间线倒序且重开不翻转 | 待逐条实施与核验 |
+| **WA-001**<br>`timelineAndAttemptRulesPreserveInputs` | P | [SC-REQ-HOLD-09](../../../../scripts/tests/blackbox/requirements/requirements-holds.test.mjs)、[SC-TASK-15](../../../../scripts/tests/blackbox/tasks/tasks.test.mjs) | 正式时间线展开/重开；已结束开发批次含未知取消类型和同条目两次执行，切记录/概况再离开重进 | 时间线倒序、重开不翻转且事件账本不变；精确“已取消”/第1次且无重试，正常第2次可重试；运行账本不变、零写请求 | 已通过正式页面核验，旧文件已删除 |
 
 ## contract-app-controls-completion.mjs（1个追踪项）
 
@@ -658,7 +658,8 @@
 
 ## 本轮落实
 
-- 26个文件仅改名分类：17个纯隐藏、9个混合；其余32个保留文件均为当前P整改范围。重命名不算迁移。
+- 26个文件仅改名分类：17个纯隐藏、9个混合；其余31个保留文件均为当前P整改范围。重命名不算迁移。
 - 现有Blackbox中四处直接API检查已改为实际页面操作，保留观察真实请求与文件/Git结果。
 - WA-241/242已由SC-CONFIRM-03/16承接，并补按钮恢复/重复制不重读断言后移除旧注册。
-- 其余150条当前可见/混合旧例尚未全部迁移完成，不宣称全部Blackbox已完成整改。
+- WA-001由SC-REQ-HOLD-09/SC-TASK-15承接后，contract-app-boundary-completion.mjs整文件删除。
+- 其余149条当前可见/混合旧例尚未全部迁移完成，不宣称全部Blackbox已完成整改。
