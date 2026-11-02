@@ -24,6 +24,9 @@ export const LANE_HINT = {
   done: '已人工确认完成',
 };
 export const REQ_FILTERS = LANES.map((lane) => ({ key: lane, label: LANE_LABEL[lane] }));
+// 默认筛选档（BUG-20261102-001 起切换项目隔离重置共用真源）：与 REQ_FILTERS 首档同源
+// （「待接受」；app.mjs createState 初值同此口径）。
+export const REQ_FILTER_DEFAULT = LANES[0];
 export function laneOf(it) {
   if (it.status === 'in-progress') return it.agentCompletedAt ? 'confirming' : 'developing';
   return it.status;

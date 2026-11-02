@@ -8,7 +8,7 @@
 //   初始化/导入后落位新项目。action 感知并修改组件状态、经自身通道调用 API，不组装 DOM
 //   结构（布局与 DOM 映射归 View），浏览器副作用（localStorage / URL / 渲染）一律经回调。
 import { fetchApi, fetchApiResponse } from './http.mjs';
-import { saveViewSnapshot } from './board.mjs';
+import { REQ_FILTER_DEFAULT, saveViewSnapshot } from './board.mjs';
 
 const call = (components, pathname, opts = {}) =>
   fetchApiResponse(pathname, opts, components.state.project);
@@ -172,6 +172,9 @@ export async function switchProject(components, next) {
   // BUG-20261026-002：任务设置缓存按项目隔离重置（换新容器对象——旧项目在途保存/读取的
   // 回写凭 project 或容器身份失效，不把旧值带给新项目；设置视图经 resetModulesForProject 重载）
   state.tasks = { loading: false, error: null, settings: null };
+  // BUG-20261102-001：需求筛选档按项目隔离重置——旧项目档位不得带入新项目内存态，
+  // 切换收口快照随写默认档（A/B 浏览快照互不串扰）
+  state.reqFilter = REQ_FILTER_DEFAULT;
   state.board = null;
   state.banner = components.newBannerState ? components.newBannerState() : null;
   components.hideBoard?.();
