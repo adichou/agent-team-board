@@ -106,3 +106,43 @@ req-20260922-001
 ## 应用边界文件完成迁移（2026-11-02）
 
 `contract-app-boundary-completion.mjs` 最后剩余的时间线与执行记录用例，分别由正式页面 SC-REQ-HOLD-09、SC-TASK-15 承接。补充账本不变、取消标签、执行次数和重试资格的断言后删除旧文件；原10条用例的页面映射仍保留在机器台账。web-actions 当前剩57个分类文件，本次未恢复隐藏页面。
+
+## 批量任务用例双入口改造（2026-11-02）
+
+原 8 个批量任务顶层测试（batch-core / batch-cli / batch-serve / batch-delete / batch-queue /
+batch-abort-view / batch-title-removed / auto-commit-pre-dirty）按「测试只测用户可见业务规格、
+双入口各自立用例」口径完成改造并删除旧文件：
+
+- **页面入口（blackbox/batch/，SC-BATCH-01~13，全部跑绿）**：`batch-util.mjs` 脚手架 +
+  `batch-lifecycle.test.mjs`（创建/校验/受阻收尾/暂停/终止/终态门控）+
+  `batch-run-view.test.mjs`（进度记录/存量兼容/排队零透出/头部契约行为面/developer 零透出）。
+  断言对象为面板控件、提示文案与真实落账；已知的产品行为——空转/受阻轮经 check 就地收尾、
+  终止经确认弹层——在用例中按用户可见终态断言。
+- **CLI 入口（scripts/tests/batch-cli.test.mjs，SC-BATCH-14~35，22 条已登记、执行挂起）**：
+  CLI 场景的 mock 基础设施尚未建立，用例按真实 atb 子进程驱动书写并整体 skip（非静默，
+  原因可见）；基建落定后翻转 `CLI_MOCK_READY` 并逐条校准。与页面重叠的能力（创建幂等/
+  暂停/终止/终态门控/记录等）按双份用例保留——入口报错文案、返回载体、退出码规格不同。
+- **收尾链页面面（blackbox/batch/batch-autocommit.test.mjs，SC-BATCH-36~39，全部跑绿）**：
+  收尾结果的用户可见规格——「待人工确认提交」挂起卡片（原因/统计/查看并确认/重新核验）、
+  队列阻塞横幅与暂停通知、确认并继续真实补交后记录 resolved 且挂起退场、保持挂起不解除队列、
+  正常收尾无挂起面。确认记录种子复用 tasks 模块 confirm-data（真实收尾挂起落账形态）。
+- **收尾链 git 归因层（batch-cli.test.mjs，SC-BATCH-40~46，已登记、随 CLI 挂起）**：
+  快照识别/差集三态/待人工显式化/三组提交/全待人工 skipped/幂等人工闭环/长标题——依赖工作区
+  哈希语义，blackbox 内存 git 模型无法页面驱动，按工人回执入口归入 batch-cli 同口径挂起；
+  基建落定前该层覆盖暂停。
+- **静态契约剥离**：batch-title-removed T3/T4 静态面、batch-delete D8、batch-queue Q5 源码面
+  移出测试用例，待办记入 REQ-20261031-001 范围 R6（ESLint 规则承载，落地前存在覆盖真空）。
+- 关联注释引用同步：mgt-auto-commit-20260914-007、bug-20260919-001 的「同款/同法」指向改指
+  blackbox/batch/batch-autocommit.test.mjs。
+
+### contract 用例逐条迁移（2026-11-02）
+
+按正式页面入口逐项迁移 web-actions 的可见场景，逐例对应关系见 [web-actions 迁移清单](./web-actions-case-migration-plan.md)。242 个追踪项中 140 项已有页面黑盒承接，96 项属于隐藏范围并保留，6 项因已登记缺陷保留旧例。完整机器台账保留 379 个历史身份，56 个旧文件完成替换。缺陷 BUG-20261102-004 至 009 分别登记、单独排期；本轮未修改产品逻辑。验证结果以测试报告的实际执行结果为准。
+
+### 纯隐藏用例退役（2026-11-02）
+
+按用户决定删除 23 个纯 `contract-hidden-*` 文件，83 条剩余隐藏断言退役；13 条隐藏断言仍在混合文件中，6 条缺陷受阻旧例继续保留。机器台账区分退役与页面迁移，保留原身份。
+
+### 混合文件处理（2026-11-02）
+
+五个混合文件的 13 条单独登记隐藏用例退役，三份文件删除；另两份保留 BUG-20261102-006/007 受阻旧例及其原断言。对应页面用例已重写并复现缺陷，标记 todo，不计通过。
