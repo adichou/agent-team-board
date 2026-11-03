@@ -30,6 +30,13 @@
     { "name": "doc-ctx-discuss-20260909-014", "module": "discussion", "kind": "module", "item": "REQ-20260909-014", "gist": "需求详情抽屉文档页签右键「讨论」：菜单视觉定位等静态契约 + vm 纯函数（T1~T10）" },
     { "name": "doc-ctx-discuss-bug-20260913-003", "module": "discussion", "kind": "module", "item": "BUG-20260913-003", "gist": "Bug 单详情抽屉文档页签右键「讨论」：静态契约 + vm 纯函数" },
     { "name": "req-disc-ui", "module": "discussion", "kind": "module", "item": "REQ-20260909-003", "gist": "需求文档引用讨论、纪要归档与说明同步：index.html 引入 req-disc.js、app.js 挂载区块随主轮询刷新（U1）" },
+    { "name": "discussion-store", "module": "discussion", "kind": "module", "item": "REQ-20260909-004", "gist": "开放式讨论模块重构数据层测试（S1~S8）" },
+    { "name": "discussion-serve", "module": "discussion", "kind": "module", "item": "REQ-20260909-004", "gist": "开放式讨论模块重构服务接口测试（H1~H4）" },
+    { "name": "oncall-store", "module": "discussion", "kind": "module", "item": "REQ-20260907-001", "gist": "Oncall 咨询看板数据层测试（S1~S5）" },
+    { "name": "oncall-serve", "module": "discussion", "kind": "module", "item": "REQ-20260907-001", "gist": "Oncall 咨询看板服务接口测试（H1~H3）" },
+    { "name": "oncall-isolation", "module": "discussion", "kind": "module", "item": "REQ-20260907-001", "gist": "Oncall 咨询看板隔离性测试（I1）" },
+    { "name": "discussion-prompt-commit-20260914-003", "module": "discussion", "kind": "module", "item": "REQ-20260914-003", "gist": "讨论启动/继续提示词追加「按需更新与自动提交」约定测试" },
+    { "name": "doc-ctx-discuss-req-20260914-004", "module": "discussion", "kind": "module", "item": "REQ-20260914-004", "gist": "需求详情右键「讨论」提示词追加「讨论要求」：vm 纯函数 + 静态契约" },
     { "name": "oncall-cli", "module": "discussion", "kind": "module", "item": "REQ-20260907-001", "gist": "Oncall 咨询看板 CLI 层：atb oncall new/list/show/ask/answer/dispatch 全链路与提示词契约（C1~C2）" },
     { "name": "oncall-dispatch", "module": "discussion", "kind": "module", "item": "REQ-20260907-001", "gist": "Oncall 咨询看板 CLI 层 codex 后台派发端到端：fake-codex 正常回传、失败重派、串行执行、不占 impl.lock（D1~D3）" },
     { "name": "release-ui", "module": "release", "kind": "module", "item": "REQ-20260910-029", "gist": "发布模块前端：index.html/app.js/release.js/style.css/ui-demo.html 静态契约 + vm 行为（U1~U5、D1）" },
@@ -40,6 +47,11 @@
     { "name": "req-20260922-005", "module": "release", "kind": "module", "item": "REQ-20260922-005", "gist": "AI 总结时弹框选择开源协议：license-catalog 目录/标准文本/视图 + GET doc-licenses 与 save 端到端分层测试" },
     { "name": "req-20260930-003", "module": "release", "kind": "module", "item": "REQ-20260930-003", "gist": "内测任务流程收敛（G1~G5）" },
     { "name": "req-20260930-004", "module": "release", "kind": "module", "item": "REQ-20260930-004", "gist": "内测任务支持重新上传（新构建号）（G1~G4）" },
+    { "name": "release-store", "module": "release", "kind": "module", "item": "REQ-20260910-029", "gist": "发布模块数据层测试（S1~S5）" },
+    { "name": "release-serve", "module": "release", "kind": "module", "item": "REQ-20260910-029", "gist": "发布模块服务接口测试（H1~H3）" },
+    { "name": "release-git", "module": "release", "kind": "module", "item": "REQ-20260910-029", "gist": "发布模块 Git 流水线真实集成测试（G1~G10）" },
+    { "name": "release-apple", "module": "release", "kind": "module", "item": "REQ-20260910-029", "gist": "发布模块 Apple 流水线适配器测试（A1~A8）" },
+    { "name": "release-sub-generic-20260911-002", "module": "release", "kind": "module", "item": "BUG-20260911-002", "gist": "发布模块副标题不再以「Git 远端与 App Store」限定模块范围" },
     { "name": "file-board", "module": "file-board", "kind": "module", "item": "REQ-20260830-002", "gist": "File Board 集成测试：真实起 server（随机端口 + 临时项目）F1~F6/F12；横幅结构契约 B1~B7（REQ-20260906-007）" }
   ]
 }

@@ -1,82 +1,82 @@
 {
- "version": 1,
- "requirement": "REQ-20261031-005",
- "note": "六模块真缺口顶层用例退役台账：缺口已按模块补进 blackbox 对应 SC 场景（scenarios 为承接目标，逐条映射见条目 test-cases.md）。topbar-overflow 与 portrait-board 两个全局布局静态契约文件按 README 口径保留在 scripts/tests/ 顶层作快速回归层，不在本台账（其真实渲染缺口由 blackbox/site/ SC-SITE-01/02 承接）。",
- "files": [
-  {
-   "name": "actor-name",
-   "module": "requirements",
-   "item": "REQ-20260901-005",
-   "gist": "认领者统一显示会话名：详情抽屉全名、列表卡片短名截断",
-   "scenarios": [
-    "SC-REQ-DETAIL-14"
-   ]
-  },
-  {
-   "name": "bug-20260924-001",
-   "module": "setting",
-   "item": "BUG-20260924-001",
-   "gist": "一键迁移成功落位与冲突如实反馈（不误报可重试、双方数据保留）",
-   "scenarios": [
-    "SC-SETTING-13"
-   ]
-  },
-  {
-   "name": "i18n-lang",
-   "module": "setting",
-   "item": "REQ-20260911-005",
-   "gist": "界面语言切换：手动选择记忆、优先于系统语言、往返一致、用户数据不误翻",
-   "scenarios": [
-    "SC-SETTING-14"
-   ]
-  },
-  {
-   "name": "bug-20260930-008",
-   "module": "build",
-   "item": "BUG-20260930-008",
-   "gist": "内测页签不渲染 What's New 区与手动同步入口，版本信息只读与下一步指引保留",
-   "scenarios": [
-    "SC-BUILD-BETA-01"
-   ]
-  },
-  {
-   "name": "session-entry-20260910-005",
-   "module": "tasks",
-   "item": "BUG-20260910-005",
-   "gist": "头部「去新建 XX 会话」入口状态机：检测中/就绪/未检测到/失败重试与深链形态",
-   "scenarios": [
-    "SC-TASK-10",
-    "SC-TASK-12"
-   ]
-  },
-  {
-   "name": "session-entry-copy-20260911-008",
-   "module": "tasks",
-   "item": "REQ-20260911-008",
-   "gist": "会话入口先复制最新提示词后跳深链，取材失败不静默",
-   "scenarios": [
-    "SC-TASK-11"
-   ]
-  },
-  {
-   "name": "workspace-entry-20260910-002",
-   "module": "tasks",
-   "item": "REQ-20260910-002",
-   "gist": "任务模块会话/工作区入口：深链构造、提示词分区归位与页签结构",
-   "scenarios": [
-    "SC-TASK-10",
-    "SC-TASK-11",
-    "SC-TASK-12"
-   ]
-  },
-  {
-   "name": "tasks-tabs-20260909-008",
-   "module": "tasks",
-   "item": "REQ-20260909-008",
-   "gist": "任务二级页签四分区结构、独立记忆与内容归组",
-   "scenarios": [
-    "SC-TASK-12"
-   ]
-  }
- ]
+  "version": 1,
+  "requirement": "REQ-20261031-005",
+  "note": "六模块缺口顶层用例退役台账：原行为由 Blackbox 场景承接；topbar-overflow 与 portrait-board 已由页面场景承接并退役，顶栏静态约束集中于 static-constraints-req-20261031-004.test.mjs。",
+  "files": [
+    {
+      "name": "actor-name",
+      "module": "requirements",
+      "item": "REQ-20260901-005",
+      "gist": "认领者统一显示会话名：详情抽屉全名、列表卡片短名截断",
+      "scenarios": [
+        "SC-REQ-DETAIL-14"
+      ]
+    },
+    {
+      "name": "bug-20260924-001",
+      "module": "setting",
+      "item": "BUG-20260924-001",
+      "gist": "一键迁移成功落位与冲突如实反馈（不误报可重试、双方数据保留）",
+      "scenarios": [
+        "SC-SETTING-13"
+      ]
+    },
+    {
+      "name": "i18n-lang",
+      "module": "setting",
+      "item": "REQ-20260911-005",
+      "gist": "界面语言切换：手动选择记忆、优先于系统语言、往返一致、用户数据不误翻",
+      "scenarios": [
+        "SC-SETTING-14"
+      ]
+    },
+    {
+      "name": "bug-20260930-008",
+      "module": "build",
+      "item": "BUG-20260930-008",
+      "gist": "内测页签不渲染 What's New 区与手动同步入口，版本信息只读与下一步指引保留",
+      "scenarios": [
+        "SC-BUILD-BETA-01"
+      ]
+    },
+    {
+      "name": "session-entry-20260910-005",
+      "module": "tasks",
+      "item": "BUG-20260910-005",
+      "gist": "头部「去新建 XX 会话」入口状态机：检测中/就绪/未检测到/失败重试与深链形态",
+      "scenarios": [
+        "SC-TASK-10",
+        "SC-TASK-12"
+      ]
+    },
+    {
+      "name": "session-entry-copy-20260911-008",
+      "module": "tasks",
+      "item": "REQ-20260911-008",
+      "gist": "会话入口先复制最新提示词后跳深链，取材失败不静默",
+      "scenarios": [
+        "SC-TASK-11"
+      ]
+    },
+    {
+      "name": "workspace-entry-20260910-002",
+      "module": "tasks",
+      "item": "REQ-20260910-002",
+      "gist": "任务模块会话/工作区入口：深链构造、提示词分区归位与页签结构",
+      "scenarios": [
+        "SC-TASK-10",
+        "SC-TASK-11",
+        "SC-TASK-12"
+      ]
+    },
+    {
+      "name": "tasks-tabs-20260909-008",
+      "module": "tasks",
+      "item": "REQ-20260909-008",
+      "gist": "任务二级页签四分区结构、独立记忆与内容归组",
+      "scenarios": [
+        "SC-TASK-12"
+      ]
+    }
+  ]
 }

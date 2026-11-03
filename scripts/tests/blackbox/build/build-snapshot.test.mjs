@@ -67,3 +67,23 @@ test('构建状态事件保存选中版本，刷新两次恢复并自证监听�
   assert.deepEqual(branches.filter(count => count === 0), [], '新增监听器全部分支必须覆盖 100%');
   console.log(`构建快照监听器已执行，分支 ${branches.length}/${branches.length}，源码 SHA-256 已核验`);
 });
+
+/** 场景：构建页子页签切换即时写浏览快照——点「分支浏览」后整页刷新落回该页签（写路径：
+ * 子页签切换自身派发快照采集，不依赖其它动作顺带写）。 单号 BUG-20261102-002（来源 bug-20261102-002.test.mjs）。 */
+test('构建子页签切换写浏览快照，刷新保持', async t => {
+  // 输入：草稿版本构建页，默认「版本计划」子页签
+  const f = await openBuild(t);
+  await expect(f.page.locator('[data-bld-tab="versions"]')).toHaveClass(/active/);
+  // 输入：点「分支浏览」子页签
+  await f.page.locator('[data-bld-tab="branches"]').click();
+  await expect(f.page.locator('[data-bld-tab="branches"]')).toHaveClass(/active/);
+  // 预期 1：切换即落快照（sessionStorage 含 branches 子页签）
+  const snap = await f.page.evaluate(() => { for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); if (k.includes('viewstate')) return sessionStorage.getItem(k); } return null; });
+  assert.ok(snap && JSON.parse(snap).build?.tab === 'branches', `子页签切换应即时落快照（实际：${snap}）`);
+  // 输入：整页刷新
+  await f.page.reload();
+  await expect(f.page.locator('#buildView')).toBeVisible();
+  // 预期 2：刷新后仍停留「分支浏览」
+  await expect(f.page.locator('[data-bld-tab="branches"]')).toHaveClass(/active/);
+  await expect(f.page.locator('[data-bld-tab="versions"]')).not.toHaveClass(/active/);
+});

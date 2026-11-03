@@ -1,0 +1,239 @@
+{
+  "version": 1,
+  "requirement": "REQ-20261031-004",
+  "note": "legacy 顶层测试收编台账（第三批）：15 个旧风格顶层测试按黑盒规范处置——页面可达断言转 blackbox SC 用例（targets 逐条标注 文件#SC）；浏览器页面不可达契约按 parked 登记（含结构原因与承接条件）；源码级残留负向契约集中移入 static-constraints 守卫核验（guard 段：legacy 收编核对）。removed=true 表示旧文件已删除；movedTo 表示原样挪 scripts/tests/to-do/ 挂起（不被聚合器执行，保留手工可跑）。sha256 为处置前原文指纹。",
+  "files": [
+    {
+      "name": "bug-altool-auth-20260930-004",
+      "sha256": "0d43210f70811ac5f335611b036986554fac3f8b1de745be651586299e598491",
+      "module": "build",
+      "item": "BUG-20260930-004",
+      "gist": "内测上传 altool 命令显式携带 ASC 认证参数；凭据缺失前置报错不裸调",
+      "disposition": "blackbox",
+      "removed": true,
+      "targets": [
+        "blackbox/build/build-beta-boundary.test.mjs#SC-BUILD-BETA-04",
+        "blackbox/build/build-beta-boundary.test.mjs#SC-BUILD-BETA-05"
+      ],
+      "notes": "B1 命令组装与 B2 参数次序由 SC-BUILD-BETA-04 整组 deepEqual 承接（argv 即 altoolUploadArgs 输出）；B3 三种缺失形态由 SC-BUILD-BETA-05 循环承接。"
+    },
+    {
+      "name": "bug-async-verify-20260915-008",
+      "sha256": "6b73b120e0d2ea6fc776d128c0a9de316154b2ed7b189fb0ca85e69176d2ea61",
+      "module": "tasks",
+      "item": "BUG-20260915-008",
+      "gist": "确认/核验异步任务：立即返回句柄、运行中服务不冻结、阶段推进、落账口径、互斥",
+      "disposition": "blackbox",
+      "removed": true,
+      "targets": [
+        "blackbox/tasks/verify-async.test.mjs#SC-TASK-VERIFY-01",
+        "blackbox/tasks/verify-async.test.mjs#SC-TASK-VERIFY-02"
+      ],
+      "parked": [
+        "S3 重启恢复（遗留 running 标记 interrupted）：启动期契约，lite 世界单次引导不可达",
+        "S2 运行中重复触发的 409 API 面：lite serve 拓扑下任务归属 pid 为一次性虚拟子进程（serveCmd 横幅子进程，退出即从 lite 子进程登记表移除），BUG-20261023-001 归属存活核对结构性判「已退出」→ 冲突路径先恢复再接受，409 不可复现；页面互斥面（按钮禁用/单任务）由 SC-TASK-VERIFY-02 承接"
+      ],
+      "notes": "U1/U1b 卡片进度渲染（阶段进度条/运行时长/按钮禁用）由 blackbox/tasks/confirms.test.mjs 既有 SC-CONFIRM 进度用例承接。"
+    },
+    {
+      "name": "bug-btn-disabled-visual-20260911-009",
+      "sha256": "22b847104646a915a995483b7d8fa683a83def4b58c050391440e59bb3131d17",
+      "module": "site",
+      "item": "BUG-20260911-009",
+      "gist": "禁用按钮通用视觉反馈（半透明 + not-allowed，含 primary 变体）与 title 保留",
+      "disposition": "blackbox",
+      "removed": true,
+      "targets": [
+        "blackbox/site/disabled-controls.test.mjs#SC-SITE-07",
+        "blackbox/site/disabled-controls.test.mjs#SC-SITE-08"
+      ],
+      "static": "C2 上下文禁用样式不回退（.sel-group .btn:disabled / .card-accept-btn:disabled / .shot-x:disabled / .refine-badge:disabled）与 V3 commit 面板回退负向（renderCommitPanel / commitCreate / commitNext 不存在）→ static-constraints 守卫核验"
+    },
+    {
+      "name": "bug-caption-select-icon-size-20260910-017",
+      "sha256": "c0a75520957c6ba5d9a16903f39bafa275931acc4a347545ea13beb5e473032d",
+      "module": "requirements",
+      "item": "BUG-20260910-017",
+      "gist": "全选/全不选图标视觉尺寸统一（13×13 SVG + 26×24 盒口径）与行内操作图标不外溢",
+      "disposition": "blackbox",
+      "removed": true,
+      "targets": [
+        "blackbox/requirements/requirements-list.test.mjs#SC-REQ-VISUAL-02",
+        "blackbox/requirements/requirements-list.test.mjs#SC-REQ-VISUAL-06"
+      ],
+      "static": "T1 残留负向（HTML/CSS 无 icon-check 修饰类与降字号规则）与 T2 负向（app.js 不向两按钮写 textContent）→ static-constraints 守卫核验；T2 语义契约（aria-label/title/type）由 SC-REQ-VISUAL-02 既有断言承接"
+    },
+    {
+      "name": "bug-copy-newline-boundary-20260915-012",
+      "sha256": "c1b5cf7422b991f49da0f37b93790b430d879acc76c7a106541144fa0d7f7c71",
+      "module": "requirements",
+      "item": "BUG-20260915-012",
+      "gist": "复制边界逐字保留——末尾恰一个 LF",
+      "disposition": "blackbox",
+      "removed": true,
+      "targets": [
+        "blackbox/requirements/requirements-detail.test.mjs#SC-REQ-DETAIL-09"
+      ],
+      "notes": "Clipboard API 主路径经页面右键复制断言末尾恰一个 LF；execCommand 降级为浏览器内建等价分支（粘贴结果与主路径一致，无独立用户可见差异，不单独立例）。"
+    },
+    {
+      "name": "bug-drawer-notice-generic-20260922-001",
+      "sha256": "bee9e1cfaed873df8a0df9cbecdc6a7ff50df265930b91a938d4fc9b96c83994",
+      "module": "requirements",
+      "item": "BUG-20260922-001",
+      "gist": "未入计划 notice 双宿主通用化（中英不含 ZCode 会话排他指引）",
+      "disposition": "blackbox",
+      "removed": true,
+      "targets": [
+        "blackbox/requirements/requirements-detail.test.mjs#SC-REQ-DETAIL-16"
+      ],
+      "static": "B4 全局防线（app.js/build.js/i18n.js 无「ZCode 会话」）、B5 手动打开指引通用化、B6 词典键移除核验 → static-constraints 守卫核验；B5 页面形态（检测失败手动指引）由 blackbox/tasks/tasks.test.mjs#SC-TASK-10/11 既有断言（手动新建会话）承接"
+    },
+    {
+      "name": "bug-model-line-20260909-017",
+      "sha256": "0a3784ebecc766a6d21cae3edc4e1d80d85e7e48c7f612908c54bce5498464ba",
+      "module": "tasks",
+      "item": "BUG-20260909-017",
+      "gist": "批量提示词统一「跟随主调度会话」口径；存量旧行归一展示且账本不回写",
+      "disposition": "blackbox",
+      "removed": true,
+      "targets": [
+        "blackbox/tasks/tasks.test.mjs#SC-TASK-21",
+        "blackbox/tasks/tasks.test.mjs#SC-TASK-24"
+      ],
+      "parked": [
+        "C2 CLI 回显 / D1 CLI 流程回归（refine create/summary/next/done/check）：CLI 孪生域，随 batch-cli CLI mock 基建挂起（同 to-do/ 挂起口径）",
+        "B1 normalizePromptModelLine 纯函数边界（非字符串透传等）：数据层内部契约；行为面（归一展示）由 SC-TASK-24 承接"
+      ],
+      "static": "C4 前端无旧模型行文案（app.js 不含「子代理模型配置」/「设置「批量任务」」）→ static-constraints 守卫核验"
+    },
+    {
+      "name": "bug-revert-held-notice-20260914-014",
+      "sha256": "0c5b798c5e5e1dbfa081f5cef7199bfa4f87f1ca62946b71ec839ed37ab2e965",
+      "module": "requirements",
+      "item": "BUG-20260914-014",
+      "gist": "回退 010 实现（暂扣人工提醒通道）后的残留清零与不误伤",
+      "disposition": "blackbox",
+      "removed": true,
+      "targets": [
+        "blackbox/requirements/requirements-holds.test.mjs#SC-REQ-HOLD-14",
+        "blackbox/tasks/tasks.test.mjs#SC-TASK-21"
+      ],
+      "parked": [
+        "C1 挂起 notice 负向（无暂扣统计行/无明细入口）：正向「待人工确认提交」挂起面由 blackbox/batch/batch-autocommit.test.mjs 既有用例承接；负向统计行残留以守卫静态核验兜底"
+      ],
+      "static": "A1/A2 残留清零（六文件无 010 标识与「待人工提交」分组文案）、E1 他人改动完好、F1 历史保留（010 条目文档存在）→ static-constraints 守卫核验"
+    },
+    {
+      "name": "bug-toast-i18n-selfmatch-20260912-004",
+      "sha256": "40b70a42d9127ce3c1f44b63054cce63eff7c5cc251d7733d67697199f9cb189",
+      "module": "setting",
+      "item": "BUG-20260912-004",
+      "gist": "中文操作 toast 轮询重翻幂等不叠字；中英往返还原",
+      "disposition": "blackbox",
+      "removed": true,
+      "targets": [
+        "blackbox/setting/i18n-toast.test.mjs#SC-SETTING-19",
+        "blackbox/setting/i18n-toast.test.mjs#SC-SETTING-20"
+      ],
+      "static": "B1 词典防线（EN_DYNAMIC 无英文锚点词条不得回归）→ static-constraints 守卫核验"
+    },
+    {
+      "name": "build-publish-20260916-001",
+      "sha256": "01d892998deec0e6e350aea04920ecdc92571c6b7ec2be72a0f7e45c198292f8",
+      "module": "build",
+      "item": "BUG-20260916-001",
+      "gist": "发布独立存储、全局配置校验不覆盖有效值、幂等确认",
+      "disposition": "blackbox",
+      "removed": true,
+      "targets": [
+        "blackbox/build/build-publish.test.mjs#SC-BUILD-PUBLISH-01",
+        "blackbox/build/build-publish.test.mjs#SC-BUILD-PUBLISH-04",
+        "blackbox/setting/settings.test.mjs#SC-SETTING-21"
+      ],
+      "parked": [
+        "独立运行存储 readRun 编号形态校验（'../legacy' 拒绝）：存储内部契约，无用户可见面"
+      ],
+      "obsolete": "Finder 目录快照契约（directoryInfo / openDirectory）：REQ-20260929-002 起新发布不产生 stages/targets/directories，该能力随执行阶段删除而退役（旧用例测的是已退役数据形态）",
+      "static": "新模块不导入旧发布 API（build-publish*.mjs 无 product-release/release-store/release-git/webapp-profile/site-materials 导入；web/build.js 无 /api/product-release）→ static-constraints 守卫核验"
+    },
+    {
+      "name": "build-serve",
+      "sha256": "07fd7acb3f654f25c403a69fa4f7feb3a2ac15514493622994daa60258b25538",
+      "module": "build",
+      "item": "REQ-20260913-001",
+      "gist": "构建模块服务接口 S1~S12 全链路",
+      "disposition": "service-contract",
+      "removed": true,
+      "targets": [
+        "build-service-contract-req-20261031-004.test.mjs#SC-BUILD-API-01",
+        "build-service-contract-req-20261031-004.test.mjs#SC-BUILD-API-02"
+      ],
+      "notes": "S2~S6/S11 业务面（创建/编辑/增删/合并/删除）与 S8b/S12 分页搜索由 build-workflows / build-edit / build-log / build-docs 既有 SC 承接（原文件注释已自证 SC-BUILD-FLOW-08、SC-BUILD-LOG-04/05）；S6 文档前置由 build-docs 承接；S9 push/sync 上游与远端分组由 SC-BUILD-LOG 既有同步用例承接。ref 注入/参数归一/静态资源为服务级契约（页面控件无法表达），移顶层 build-service-contract-req-20261031-004.test.mjs（lite 服务面，无浏览器）——同 batch-cli 顶层契约口径，blackbox 守卫禁止页面用例直调业务 API",
+      "parked": [
+        "S1/S10 非 git 项目（isRepo:false 与写接口 400）：lite-git 对任意 cwd 均回仓库语义，非 git 形态在本世界不可构造"
+      ]
+    },
+    {
+      "name": "build-store",
+      "sha256": "fc9065d60acfd92292473aac92fdead707107e2d941fc0c1aaef9c511dbfe888",
+      "module": "build",
+      "item": "REQ-20260913-001",
+      "gist": "版本数据层 B1~B9：编号/校验/增删锁/编辑/合并状态机/恢复/删除矩阵",
+      "disposition": "service-contract",
+      "removed": true,
+      "targets": [
+        "build-service-contract-req-20261031-004.test.mjs#SC-BUILD-STORE-01",
+        "build-service-contract-req-20261031-004.test.mjs#SC-BUILD-STORE-02",
+        "build-service-contract-req-20261031-004.test.mjs#SC-BUILD-STORE-03",
+        "build-service-contract-req-20261031-004.test.mjs#SC-BUILD-STORE-04",
+        "build-service-contract-req-20261031-004.test.mjs#SC-BUILD-STORE-05",
+        "build-service-contract-req-20261031-004.test.mjs#SC-BUILD-STORE-06"
+      ],
+      "parked": [
+        "B2 未知条目无 commit → commits[]（数据层内部形态，HTTP 面为未知条目 400）",
+        "B8 逐条目 mergedAt/mergeError 混合结果矩阵：需可控合并冲突基建；成功路径 mergedAt 由 SC-BUILD-FLOW-08 承接"
+      ],
+      "notes": "B5 failed→merging 重试与 merged 未推送重开的业务面由 SC-BUILD-FLOW-08 既有承接；B3/B5 推送不锁定、发布确认锁定经 SC-BUILD-STORE-02/04（种子锁定态）与 SC-BUILD-PUBLISH 承接。锁定态矩阵为服务级契约（种子态 + 直读服务回包），移顶层 build-service-contract-req-20261031-004.test.mjs——blackbox 守卫禁止页面用例直调业务 API"
+    },
+    {
+      "name": "claim-msg",
+      "sha256": "a5a0dc1806c489d83a6f5670216abc41d7ccff91d61dd4f2169ba92eb5a69473",
+      "module": "commands",
+      "item": "BUG-20260903-004",
+      "gist": "claim 成功提示与网页 403 文案与实际流转一致",
+      "disposition": "todo-parked",
+      "removed": false,
+      "movedTo": "to-do/claim-msg.test.mjs",
+      "parked": [
+        "CLI 子进程输出断言域：随 batch-cli CLI mock 基建挂起（皮下重构子进程执行面待定）；原样挪 to-do/ 不被聚合器执行，基建落定后按 CLI 孪生口径重写"
+      ]
+    },
+    {
+      "name": "bug-report-closeout-20260915-007",
+      "sha256": "203cd692298ed6fe8a35bbeae34c1ac251ea15d2932a23fade4302a7dce0f691",
+      "module": "commands",
+      "item": "BUG-20260915-007",
+      "gist": "手动 report 后自动收口提交（claim 快照归因/幂等/失败挂起/非 git 跳过）",
+      "disposition": "todo-parked",
+      "removed": false,
+      "movedTo": "to-do/bug-report-closeout-20260915-007.test.mjs",
+      "parked": [
+        "CLI + 真实 git 临时仓链路：CLI 孪生域（页面无 report 入口），随 batch-cli CLI mock 基建挂起"
+      ]
+    },
+    {
+      "name": "bug-leak-residue-20260914-013",
+      "sha256": "5643d8255f1a15bf4e35ed0273e1d5c921926ebf934bf43da96ede35c88bddbf",
+      "module": "infra",
+      "item": "BUG-20260914-013",
+      "gist": "测试进程/端口基建（test-process.mjs）自检：泄漏清扫与确定性收尾",
+      "disposition": "todo-parked",
+      "removed": false,
+      "movedTo": "to-do/bug-leak-residue-20260914-013.test.mjs",
+      "parked": [
+        "测试基建自检（run-all sweep 兜底/真实子进程残留）：不可页面化，与真实进程/端口耦合；blackbox lite 世界无端口残留问题，本文件为聚合器侧基建的专属自检，原样挪 to-do/ 挂起（基建本身仍被 run-all/serve-stale/dispatch-api 使用）"
+      ]
+    }
+  ]
+}

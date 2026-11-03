@@ -1,8 +1,10 @@
 // 全局布局/响应式（site 模块，与 build/setting 平行）浏览器功能用例：真实页面真实渲染，
-// 以 setViewportSize 驱动窄窗口/窄屏场景（无头模式默认支持）。承接顶层静态契约
-// topbar-overflow / portrait-board（保留顶层作快速回归层）的真实渲染缺口：
-// 窄窗口顶栏降级与窄屏单列列表 + 详情覆盖抽屉。用例注释格式：用例上方一行「场景」；
-// 语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
+// 以 setViewportSize 驱动窄窗口/窄屏场景（无头模式默认支持）。覆盖面：窄窗口顶栏降级、
+// 窄屏单列列表 + 详情覆盖抽屉、应用重入单轮询、基础布局契约、顶栏模块页签布局、需求纵向
+// 筛选栏——承接顶层退役的 layout / layout-topbar-rail-20260910-012 / portrait-board 静态
+// 契约的页面等价面（徽标与语言切换分见 site-poll-badge / site-i18n；topbar-overflow 静态
+// 约束集中保留）。用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按
+// 「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
@@ -115,4 +117,147 @@ test('SC-SITE-02 窄屏单列列表与详情覆盖抽屉', async t => {
   assert.equal(restored.length, 2, '恢复桌面宽度后应回到两栏网格');
   assert.ok(restored[1] / restored[0] > 1.8 && restored[1] / restored[0] < 2.2,
     `恢复后列表 : 详情应仍为 1 : 2（实得 ${restored.map(v => v.toFixed(1)).join(' : ')}）`);
+});
+
+/**
+ * 场景：正式应用重入模块后主轮询只有一条节拍，离开页面后不再读取；装载无业务写入。
+ * 输入：【文件】REQ-20261001-001；【界面】重载后受控浏览器时钟，往返命令/需求三次，每次推进2秒，最后离开页面。
+ * 预期：每轮board、holds、commit/item-status、dispatch/pending各读一次；列表可用且零POST；离开后无迟到轮询。
+ * 单号：REQ-20261031-004；来源application-composition.mjs两例及view-boundary-migration.mjs#boardPolling。
+ */
+test('SC-SITE-03 应用重入保持单轮询与离开停止', async t => {
+  const f = await openBoard(t, boardData({ items: [item(1)] }));
+  await f.page.clock.install({ time: new Date('2026-11-02T08:00:00Z') });
+  try {
+    await f.page.reload();
+    await expect(f.page.locator(SEL.reqRows)).toHaveCount(1);
+    const paths = ['/api/board', '/api/holds', '/api/commit/item-status', '/api/dispatch/pending'];
+    for (let round = 0; round < 3; round++) {
+      await f.page.getByRole('button', { name: '命令', exact: true }).click();
+      await f.page.locator('[data-view="status"]').first().click();
+      await expect(f.page.locator(SEL.reqRows)).toHaveCount(1);
+      const before = paths.map(path => f.requests('GET', path).length);
+      await f.page.clock.fastForward(2_000);
+      for (const [index, path] of paths.entries()) {
+        await expect.poll(() => f.requests('GET', path).length, { message: `${path}每轮只读一次` }).toBe(before[index] + 1);
+      }
+    }
+    assert.equal(f.requests('POST', /./).length, 0, '装载和模块重入不得自动执行业务写入');
+    await f.page.goto('about:blank');
+    const stopped = paths.map(path => f.requests('GET', path).length);
+    await f.page.clock.fastForward(6_000);
+    assert.deepEqual(paths.map(path => f.requests('GET', path).length), stopped, '离开页面后不能继续原页面轮询');
+  } finally { await f.page.goto('about:blank'); }
+});
+
+/** 场景：基础布局契约（真实渲染）——viewport meta、body 无页面级滚动、需求工作区网格基线
+ * （列表容器纵排 + 列表内部滚动 + 行渲染进 #reqList）、顶栏不换行 + 空路径行不占位、抽屉
+ * 宽度随视口收缩（92vw 上限生效带）、弹窗宽度 480 上限、看板横滑遗迹不回归。
+ * 单号 REQ-20260829-001（来源 layout.test.mjs）。 单号 REQ-20260903-002（来源 portrait-board.test.mjs）。 单号 REQ-20260907-004（来源 portrait-board.test.mjs）。 */
+test('SC-SITE-04 基础布局契约', async t => {
+  // 输入：一个待接受条目，默认桌面视口打开
+  const a = item(1);
+  const f = await openBoard(t, boardData({ items: [a] }));
+  // 预期 1：viewport meta 存在；body 无页面级滚动
+  assert.ok(await f.page.evaluate(() => document.querySelector('meta[name="viewport"]')), '应存在 viewport meta');
+  assert.equal((await styleOf(f.page, 'body', ['overflow'])).overflow, 'hidden', 'body 不应出现页面级滚动');
+  // 预期 2：需求工作区为网格；列表容器纵排、列表内部滚动且允许收缩、行渲染进 #reqList
+  assert.equal((await styleOf(f.page, '.req-split', ['display'])).display, 'grid', '需求工作区应为网格布局');
+  const wrap = await styleOf(f.page, '.req-list-wrap', ['display', 'flexDirection']);
+  assert.deepEqual([wrap.display, wrap.flexDirection], ['flex', 'column'], '列表容器应为纵向 flex');
+  const list = await styleOf(f.page, '.req-list', ['overflowY', 'minHeight']);
+  assert.equal(list.overflowY, 'auto', '列表应内部滚动');
+  assert.equal(list.minHeight, '0px', '列表应允许收缩（min-height: 0）');
+  await expect(f.page.locator(SEL.reqRows)).toHaveCount(1);
+  // 预期 3：顶栏不换行；已初始化项目顶栏路径为空且不占位
+  assert.equal((await styleOf(f.page, '.topbar', ['flexWrap'])).flexWrap, 'nowrap', '顶栏不应换行');
+  assert.equal(await f.page.locator('#dataDir').textContent(), '', '已初始化项目顶栏路径应为空');
+  assert.equal((await styleOf(f.page, '.path', ['display'])).display, 'none', '空路径行应隐藏不占位');
+  // 输入：收窄到 580×800（92vw < 560px，vw 上限生效带）打开详情
+  await f.page.setViewportSize({ width: 580, height: 800 });
+  await openItem(f, a.id);
+  await expect.poll(() => f.page.locator(SEL.drawer).evaluate(el => getComputedStyle(el).transform)).toBe('none');
+  // 预期 4：抽屉宽度为 min(560px, 92vw)=533.6px
+  const drawerBox = await f.page.locator(SEL.drawer).boundingBox();
+  assert.ok(drawerBox && Math.abs(drawerBox.width - 0.92 * 580) < 3,
+    `抽屉宽度应为 min(560px, 92vw)=${(0.92 * 580).toFixed(1)}px（实得 ${drawerBox?.width}）`);
+  // 输入：点遮罩关闭详情，恢复桌面视口后打开快捷键帮助弹窗
+  await f.page.locator(SEL.narrowMask).click({ position: { x: 5, y: 300 } });
+  await expect(f.page.locator(SEL.drawerTitle)).toHaveCount(0);
+  await f.page.setViewportSize({ width: 1440, height: 900 });
+  await f.page.locator('#btnShortcuts').click();
+  // 预期 5：弹窗宽度带上限（快捷键帮助 .shortcut-help 为 min(600px, 92vw)，宽屏取 600）
+  const modalBox = await f.page.locator('#shortcutHelpWrap .modal').boundingBox();
+  assert.ok(modalBox && Math.abs(modalBox.width - 600) < 2,
+    `帮助弹窗宽度应为 min(600px, 92vw)=600px（实得 ${modalBox?.width}）`);
+  await f.page.keyboard.press('Escape');
+  await expect(f.page.locator('#shortcutHelpWrap')).toBeHidden();
+  // 预期 6：看板横滑遗迹不回归——无竖 tab 条、列表无横向吸附
+  assert.equal(await f.page.locator('.board-tabs').count(), 0, '竖 tab 条遗迹不应存在');
+  assert.equal((await styleOf(f.page, '.req-list', ['scrollSnapType'])).scrollSnapType, 'none',
+    '列表不应残留横向吸附');
+});
+
+/** 场景：顶栏模块页签布局——顶栏内 brand → module-nav → top-actions 同行排布；可见页签恰为
+ * 需求/发布/任务/命令/设置，讨论/文件/营销/发布(release) 暂态隐藏页签不渲染；导航可横滑
+ * 不裁切、页签文字不换行；点击页签真实切换模块。
+ * 单号 REQ-20260910-012（来源 layout-topbar-rail-20260910-012.test.mjs）。 单号 REQ-20260909-013（来源 layout-topbar-rail-20260910-012.test.mjs）。 单号 REQ-20260911-002（来源 layout-topbar-rail-20260910-012.test.mjs）。 */
+test('SC-SITE-05 顶栏模块页签布局', async t => {
+  // 输入：空看板默认视口打开
+  const f = await openBoard(t, boardData());
+  // 预期 1：顶栏内 brand → module-nav → top-actions 从左到右且同行
+  const layout = await f.page.evaluate(() => {
+    const header = document.querySelector('header.topbar');
+    const box = sel => header?.querySelector(sel)?.getBoundingClientRect();
+    const brand = box('.brand'), nav = box('.module-nav'), actions = box('.top-actions');
+    return {
+      brand: brand?.left, nav: nav?.left, actions: actions?.left,
+      sameRow: !!brand && !!nav && !!actions && Math.abs(brand.top - nav.top) < 40 && Math.abs(nav.top - actions.top) < 40,
+    };
+  });
+  assert.ok(layout.brand < layout.nav && layout.nav < layout.actions,
+    `顶栏顺序应为 brand → module-nav → top-actions（实得 ${JSON.stringify(layout)}）`);
+  assert.ok(layout.sameRow, '模块页签应并入顶栏与操作区同行');
+  // 预期 2：可见页签恰为五枚；隐藏模块页签不渲染
+  assert.deepEqual(await f.page.locator('.module-nav .view-tab').allTextContents(),
+    ['需求', '发布', '任务', '命令', '设置'], '可见页签应为需求/发布/任务/命令/设置五枚');
+  for (const view of ['oncall', 'files', 'marketing', 'release']) {
+    assert.equal(await f.page.locator(`.module-nav [data-view="${view}"]`).count(), 0,
+      `「${view}」页签应随入口暂态隐藏不渲染`);
+  }
+  // 预期 3：导航可横滑不裁切、页签文字不换行
+  assert.equal((await styleOf(f.page, '.module-nav', ['overflowX'])).overflowX, 'auto', '导航多时应可横滑');
+  assert.equal((await styleOf(f.page, '.module-nav .view-tab', ['whiteSpace'])).whiteSpace, 'nowrap',
+    '页签文字不应换行');
+  // 输入：点击「发布」页签再切回需求
+  await f.page.locator('.module-nav [data-view="build"]').click();
+  // 预期 4：真实切换模块——发布视图可见，切回后需求工作区恢复
+  await expect(f.page.locator('#buildView')).toBeVisible();
+  await f.page.locator('.module-nav [data-view="status"]').click();
+  await expect(f.page.locator('#reqView')).toBeVisible();
+});
+
+/** 场景：需求六档筛选迁为 #reqView 左缘纵向竖排栏——栏为 #reqView 首子元素、纵向排列、
+ * 档文字竖直排布；仅需求模块显示（切任务模块隐藏、切回恢复）。
+ * 单号 REQ-20260910-012（来源 layout-topbar-rail-20260910-012.test.mjs）。 */
+test('SC-SITE-06 需求纵向筛选栏', async t => {
+  // 输入：一个待接受条目打开需求模块
+  const f = await openBoard(t, boardData({ items: [item(1)] }));
+  // 预期 1：#filterBar 为 #reqView 首子元素（左缘纵向栏位置）
+  assert.equal(await f.page.evaluate(() => document.querySelector('#reqView')?.firstElementChild?.id),
+    'filterBar', '#filterBar 应为 #reqView 首子元素');
+  // 预期 2：六档齐全（chip 文本含计数后缀，剥掉后比对档位），栏纵向排列、档文字竖直
+  const chipLabels = (await f.page.locator('#filterBar .filter-chip').allTextContents())
+    .map(text => text.replace(/\s*\d+\s*$/, '').trim());
+  assert.deepEqual(chipLabels, ['待接受', '已接受', '已计划', '开发中', '待测试', '已完成'], '六档筛选应齐全');
+  assert.equal((await styleOf(f.page, '#filterBar', ['flexDirection'])).flexDirection, 'column',
+    '筛选栏应纵向排列');
+  assert.equal((await styleOf(f.page, '#filterBar .filter-chip', ['writingMode'])).writingMode, 'vertical-rl',
+    '档文字应竖直排布');
+  // 输入：切到任务模块
+  await f.page.locator('.module-nav [data-view="runs"]').click();
+  // 预期 3：仅需求模块显示纵向栏——任务模块下隐藏，切回需求恢复
+  await expect(f.page.locator('#filterBar')).toBeHidden();
+  await f.page.locator('.module-nav [data-view="status"]').click();
+  await expect(f.page.locator('#filterBar')).toBeVisible();
 });

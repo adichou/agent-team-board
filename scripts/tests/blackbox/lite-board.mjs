@@ -143,19 +143,21 @@ function envFs() {
   };
 }
 
-// 直调请求面（原 environment.http.request 契约）：装配期经生产接口操作世界，JSON 回包解析
-function httpRequest(method, pathname, body) {
+// 直调请求面（原 environment.http.request 契约）：装配期经生产接口操作世界，JSON 回包解析。
+// 第 4 参 headers 透传自定义请求头（跨站 Origin 等）与回包响应头（content-type 断言）；
+// 无条件展开保持零分支，缺省 undefined 展开为空对象。
+function httpRequest(method, pathname, body, headers) {
   return new Promise((resolve, reject) => {
     const req = liteHttp.request({
       hostname: '127.0.0.1', port: PORT, path: pathname, method,
-      ...(body !== undefined ? { headers: { 'content-type': 'application/json' } } : {}),
+      headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers },
     }, (res) => {
       let text = '';
       res.on('data', (c) => { text += c; });
       res.on('end', () => {
         let json = null;
         try { json = JSON.parse(text); } catch { /* 非 JSON 回包保留原文 */ }
-        resolve({ status: res.statusCode, json, ...(json === null ? { text } : {}) });
+        resolve({ status: res.statusCode, json, headers: res.headers, ...(json === null ? { text } : {}) });
       });
     });
     req.on('error', reject);
@@ -210,6 +212,9 @@ export async function openBoard(t, provided = {}) {
   await ensureServer();
   for (const rm of faultRemovers.splice(0)) rm(); // 上一用例注入的故障统一清除
   caseGitStatus = options.gitStatus; // git 回包脚刻逐例生效、逐例复位（null 回默认口径）
+  // git 脚本逐例重装（幂等覆写）：个别用例会在 setup 里 onRun(null) 卸载 lite 脚本层回退基础
+  // mini-git 命令集，不重装则同文件后续用例的 git 脚本面（分支账本 / 提交合成 / status 脚刻）全部失效
+  installGitScript({ mgr, liteFs, projectRoot: PROJECT_ROOT, getStatusLines: () => caseGitStatus });
   liteChildProcess.reset(); // 调用账本逐例清零（命令配置与回包脚本保留）：绝对计数断言不受前例污染
   resetVolume(options.uninitializedBoard);
   options.seed(seedApi());
