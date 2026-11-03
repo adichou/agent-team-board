@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { openCommands, pickCommand } from './commands-util.mjs';
-import { boardData, item, PROJECT_ROOT, clipboard, SCRATCH_ROOT, REGISTRY_FILE } from '../lite-board.mjs';
+import { openBoard, boardData, item, PROJECT_ROOT, clipboard, SCRATCH_ROOT, REGISTRY_FILE } from '../lite-board.mjs';
 
 /** 场景：命令目录可搜索、空结果有清除入口，清除后恢复全量目录；AI Agent 工作流命令
  * （agentOnly）在看板目录与搜索结果中均不提供执行入口。单号 REQ-20261025-001（来源 commands-boundary-completion.mjs）。 单号 REQ-20260922-001（来源 req-20260922-001.test.mjs）。 */
@@ -37,6 +37,18 @@ test('SC-CMD-01 命令目录搜索与清除', async t => {
   // 预期 3：关键词清空、目录恢复全量
   await expect(f.page.locator('#cmdSearch')).toHaveValue('');
   await expect(f.page.locator('#commandsView [data-c="show"]')).toBeVisible();
+  const catalog = f.requests('GET', '/api/cli/commands').at(-1).serverResponse.json;
+  assert.ok(catalog.groups.length > 0, '真实命令目录应包含可见分组');
+  await expect(f.page.locator('.cmd-grp')).toHaveText(catalog.groups.map(group => group.label));
+  for (const group of catalog.groups) {
+    assert.ok(group.id && group.label && group.commands.length, '每个可见分组应包含标识、标签及命令');
+    for (const command of group.commands) {
+      assert.ok(command.name && command.desc, '每个命令应包含名称及说明');
+      await pickCommand(f, command.name);
+      await expect(f.page.locator('.cmd-detail .cmd-desc').first()).toHaveText(command.desc);
+    }
+  }
+  for (const prefix of ['oncall', 'disc', 'growth']) assert.ok(catalog.excluded.includes(prefix), '隐藏工作流前缀应明确排除');
   // 预期 4：目录浏览零执行请求
   assert.equal(f.requests('POST', '/api/cli/run').length, 0, '目录浏览不执行命令');
 });
@@ -258,4 +270,96 @@ test('SC-CMD-11 存储不可用会话可用刷新不恢复', async t => {
   await expect(f.page.locator('[aria-label="命令列表"] [data-c="show"]')).toBeVisible();
   // 预期 4：刷新不得自动执行命令
   assert.equal(f.requests('POST', '/api/cli/run').length, 1, '刷新不能自动执行命令');
+});
+
+/**
+ * 场景：命令页初始为空，选同命令保留参数、换命令清空参数，历史输出可回看。
+ * 输入：【文件】REQ-20261001-001；【界面】首次进入命令页，show填带空白编号和--json，再选show；执行后换list执行，回看show输出。
+ * 预期：默认最近执行且无历史/自动执行；同命令保留有效输入、附加参数归一，换命令清空；历史回看恢复原输出且不再执行。
+ * 单号：REQ-20261031-004；来源commands-boundary-completion.mjs#commandSelectionAndInputOwnership、initialStateDefaultsBelongToAction。
+ */
+test('SC-CMD-12 默认空态参数归属与历史回看', async t => {
+  const a = item(1), f = await openBoard(t, boardData({ items: [a] }));
+  await f.page.getByRole('button', { name: '命令', exact: true }).click();
+  await expect(f.page.locator('.cmd-recent-empty')).toBeVisible();
+  await expect(f.page.locator('.cmd-hist-empty')).toBeVisible();
+  await expect(f.page.locator('#cmdRun')).toHaveCount(0);
+  assert.equal(f.requests('POST', '/api/cli/run').length, 0, '进入命令页不能自动执行');
+
+  await f.page.locator('#commandsView [data-tab="all"]').click();
+  await pickCommand(f, 'show');
+  await expect(f.page.locator('.cmd-params input').first()).toHaveValue('');
+  await expect(f.page.locator('#cmdExtra')).toHaveValue('');
+  await f.page.locator('.cmd-params input').first().fill(`  ${a.id}  `);
+  await expect(f.page.locator('.cmd-params input').first()).toHaveValue(`  ${a.id}  `);
+  await f.page.locator('#cmdExtra').fill('  --json  ');
+  await pickCommand(f, 'show');
+  await expect(f.page.locator('.cmd-params input').first()).toHaveValue(a.id);
+  await expect(f.page.locator('#cmdExtra')).toHaveValue('--json');
+  await f.page.locator('#cmdRun').click();
+  await expect(f.page.locator('.cmd-outwrap')).toContainText('成功 · 退出码 0');
+  const first = await f.page.locator('.cmd-outwrap').innerText();
+
+  await pickCommand(f, 'list');
+  await expect(f.page.locator('#cmdExtra')).toHaveValue('');
+  await f.page.locator('#cmdRun').click();
+  await expect(f.page.locator('.cmd-hist-row')).toHaveCount(2);
+  await f.page.locator('.cmd-hist-row button[data-n="1"]').click();
+  await expect.poll(() => f.page.locator('.cmd-outwrap').innerText()).toBe(first);
+  await f.page.locator('.cmd-hist-row button[data-n="1"]').click();
+  await expect.poll(() => f.page.locator('.cmd-outwrap').innerText()).toBe(first);
+  assert.equal(f.requests('POST', '/api/cli/run').length, 2, '参数浏览和重复回看不能重发命令');
+});
+
+/**
+ * 场景：命令执行资格覆盖未初始化、必填缺失、已就绪和执行中四态。
+ * 输入：【文件】先为空项目，再为包含REQ-20261001-001的看板；【界面】搜索带空白的show，填写编号，挂起真实执行响应。
+ * 预期：未初始化和缺必填禁用；填齐启用；在途禁用，响应释放后恢复，始终只下发一次。
+ * 单号：REQ-20261031-004；来源commands-boundary-completion.mjs#commandListAndEligibilityModel。
+ */
+test('SC-CMD-13 初始化必填与运行资格矩阵', async t => {
+  const empty = await openCommands(t, { uninitializedBoard: true });
+  await pickCommand(empty, 'show');
+  await empty.page.locator('.cmd-params input').first().fill('REQ-20261001-001');
+  await expect(empty.page.locator('.cmd-detail')).toContainText('当前项目尚未初始化看板');
+  await expect(empty.page.locator('#cmdRun')).toBeDisabled();
+  assert.equal(empty.requests('POST', '/api/cli/run').length, 0, '未初始化项目不能执行看板命令');
+
+  const a = item(1), f = await openCommands(t, boardData({ items: [a] }));
+  await f.page.locator('#cmdSearch').fill('  ShOw  ');
+  await expect(f.page.locator('[aria-label="命令列表"] [data-c="show"]')).toBeVisible();
+  await expect(f.page.locator('[aria-label="命令列表"] [data-c="list"]')).toHaveCount(0);
+  await pickCommand(f, 'show');
+  await expect(f.page.locator('#cmdRun')).toBeDisabled();
+  await f.page.locator('.cmd-params input').first().fill(a.id);
+  await expect(f.page.locator('#cmdRun')).toBeEnabled();
+  const gate = Promise.withResolvers();
+  await f.environment.http.injectFault({ method: 'POST', path: '/api/cli/run', phase: 'response', wait: gate.promise, once: true });
+  try {
+    await f.page.locator('#cmdRun').click();
+    await expect.poll(() => f.requests('POST', '/api/cli/run').length).toBe(1);
+    await expect(f.page.locator('#cmdRun')).toBeDisabled();
+  } finally { gate.resolve(); }
+  await expect(f.page.locator('#cmdRun')).toBeEnabled();
+  await expect(f.page.locator('.cmd-outwrap')).toContainText('成功 · 退出码 0');
+  assert.equal(f.requests('POST', '/api/cli/run').length, 1, '资格变化不能重复下发');
+});
+
+/** 场景：英文界面命令注册表分组名为英文词条（EN_CLI 并入主词典后运行时 t() 可查），
+ * 切回中文恢复中文分组名。 单号 BUG-20260925-003（来源 bug-20260925-003.test.mjs B2/B6 界面残留段）。 */
+test('SC-CMD-14 英文界面分组名词条', async t => {
+  const a = item(1), f = await openBoard(t, boardData({ items: [a] }));
+  await f.page.getByRole('button', { name: '命令', exact: true }).click();
+  // 输入：切英文界面
+  await f.page.locator('#btnLang').click();
+  // 预期 1：分组名显示英文（数据与分发 / 条目生命周期）
+  await expect(f.page.locator('#commandsView')).toContainText('Data & distribution');
+  await expect(f.page.locator('#commandsView')).toContainText('Item lifecycle');
+  const grpTexts = await f.page.locator('.cmd-grp').allTextContents();
+  assert.ok(grpTexts.length >= 2 && grpTexts.every(t => !/[\u4e00-\u9fff]/.test(t)), `英文界面分组名不得残留中文（实际：${grpTexts.join('、')}）`);
+  // 输入：切回中文
+  await f.page.locator('#btnLang').click();
+  // 预期 2：分组名恢复中文
+  await expect(f.page.locator('#commandsView')).toContainText('数据与分发');
+  await expect(f.page.locator('#commandsView')).toContainText('条目生命周期');
 });

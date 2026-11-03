@@ -6,8 +6,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
+import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { openBuild, VERSION, versionFile } from './lite-build-util.mjs';
-import { boardData, item } from '../lite-board.mjs';
+import { boardData, item, PROJECT_ROOT } from '../lite-board.mjs';
 
 /** 场景：创建面板只列未占用已完成条目，支持全选全不选；勾选不创建版本；候选行原生 tips
  * 只显示标题；无候选空态口径只出现一次；「＋ 新建版本」在页签工具行可用。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#candidateEligibilityAndAllSelection）。 单号 BUG-20260914-004（来源 bug-build-candidate-occupied-20260914-004.test.mjs）。 单号 BUG-20260913-001（来源 bug-build-candidates-done-only-20260913-001.test.mjs）。 单号 BUG-20260914-002（来源 bug-build-pick-all-render-20260914-002.test.mjs）。 单号 REQ-20260913-001（来源 build-ui.test.mjs）。 单号 BUG-20260913-002（来源 bug-build-candidate-tips-title-20260913-002.test.mjs）。 单号 BUG-20260914-008（来源 bug-build-scope-dup-empty-20260914-008.test.mjs）。 单号 REQ-20260915-003（来源 build-release-card-items-search-20260915-003.test.mjs）。 */
@@ -315,4 +316,166 @@ test('SC-BUILD-FLOW-13 轮询随进出收敛', async t => {
   await f.page.waitForTimeout(2_600);
   // 预期 2：离开后读取停增
   assert.equal(reads(), afterLeave, '离开构建页后不得继续读取构建状态');
+});
+
+/**
+ * 场景：已发布和合并中版本不可删除，旧浏览快照引用删除版本和旧步骤时安全回落。
+ * 输入：【文件】published/merging版本及空版本列表；【界面】查看删除按钮，写入历史浏览快照（deleted/link）后重进发布页。
+ * 预期：锁定版本按钮禁用且零删除；失效选择不显示旧详情，旧link回落计划而不读取旧版发布流程，浏览零写。
+ * 单号：REQ-20261031-004；来源build-boundary-completion.mjs#buildVersionAndReviewModels、build-lifecycle-completion.mjs#restoredLegacyStepAndMissingVersionConverge。
+ */
+test('SC-BUILD-FLOW-14 删除资格与失效旧快照', async t => {
+  for (const version of [{ ...VERSION, release: { confirmedAt: '2026-11-02T07:00:00Z', confirmedRunId: 'BPUB-00000000-0000-4000-8000-000000000001' } }, { ...VERSION, status: 'merging' }]) {
+    const f = await openBuild(t, { versions: [version] });
+    await expect(f.page.locator(`[data-ver-delete="${VERSION.id}"]`)).toBeDisabled();
+    assert.equal(f.requests('POST', '/api/build/version/delete').length, 0, '锁定版本不可删除');
+  }
+  const f = await openBuild(t, { versions: [] });
+  await f.page.evaluate(([key, snapshot]) => sessionStorage.setItem(key, JSON.stringify(snapshot)),
+    ['atb.viewstate:/mock/project', { v: 1, view: 'build', build: { tab: 'versions', selVerId: 'deleted', step: 'link' } }]);
+  const url = new URL(f.page.url()); url.searchParams.set('view', 'build');
+  await f.page.goto(url.href);
+  await expect(f.page.locator('#buildView')).toBeVisible();
+  await expect(f.page.locator('#bldEditInfo')).toHaveCount(0);
+  await expect(f.page.locator('[data-ver-id]')).toHaveCount(0);
+  assert.equal(f.requests('GET', /deleted/).length, 0, '失效选择不能读取删除版本的流程或发布状态');
+  assert.equal(f.requests('POST', /./).length, 0, '恢复浏览快照不能写业务数据');
+});
+
+/**
+ * 场景：文档/发布步骤在途只显示加载，不因重复点击或重渲染叠加读取，离开文档步骤停止后台同步。
+ * 输入：【文件】已合并版本；【界面】冻结浏览器时钟，挂起真实publish-plan与发布state响应，重复进入相同步骤并放行。
+ * 预期：每个在途接口只读一次；放行前加载、后控件就绪；文档按15秒只同步一次，离开后不再同步；全程零POST。
+ * 单号：REQ-20261031-004；来源build-lifecycle-completion.mjs#repeatedLifecycleReconcileDoesNotDuplicateReadOrPoll、build-boundary-completion.mjs#releaseEntryWaitsForActualRead。
+ */
+test('SC-BUILD-FLOW-15 步骤在途单读与离开停止同步', async t => {
+  const f = await openBuild(t, { versions: [{ ...VERSION, status: 'merged' }] });
+  const plan = Promise.withResolvers(), release = Promise.withResolvers();
+  await f.page.clock.install({ time: new Date('2026-11-02T08:00:00Z') });
+  await f.page.clock.pauseAt(new Date('2026-11-02T08:00:01Z'));
+  await f.environment.http.injectFault({ method: 'GET', path: '/api/build/publish-plan', phase: 'response', wait: plan.promise, once: true });
+  try {
+    await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click();
+    await f.page.locator('[data-step="docs"]').click();
+    await expect.poll(() => f.requests('GET', '/api/build/publish-plan').length).toBe(1);
+    await f.page.locator('[data-step="docs"]').click();
+    await expect(f.page.locator('#buildView')).toContainText('正在加载发布流程数据');
+    assert.equal(f.requests('GET', '/api/build/publish-plan').length, 1, '文档在途重入只读一次');
+    plan.resolve();
+    await expect(f.page.locator('#bldDocLangs')).toBeEnabled();
+    const summaries = f.requests('GET', '/api/build/docs-summary/current').length;
+    await f.page.clock.fastForward(15_000);
+    await expect.poll(() => f.requests('GET', '/api/build/docs-summary/current').length).toBe(summaries + 1);
+    await f.page.locator('[data-step="plan"]').click();
+    await f.page.clock.fastForward(30_000);
+    assert.equal(f.requests('GET', '/api/build/docs-summary/current').length, summaries + 1, '离开文档步骤不能继续同步');
+    assert.equal(f.requests('GET', '/api/build/publish-plan').length, 1, '重复渲染不能重复装载发布计划');
+
+    await f.environment.http.injectFault({ method: 'GET', path: '/api/build-publish/state', phase: 'response', wait: release.promise, once: true });
+    await f.page.locator('[data-step="release"]').click();
+    await expect.poll(() => f.requests('GET', '/api/build-publish/state').length).toBe(1);
+    await expect(f.page.locator('#buildView')).toContainText('正在加载发布记录');
+    await f.page.locator('[data-step="release"]').click();
+    assert.equal(f.requests('GET', '/api/build-publish/state').length, 1, '发布在途重入只读一次');
+    release.resolve();
+    await expect(f.page.locator('[data-rel-publish]')).toBeVisible();
+    assert.equal(f.requests('POST', /./).length, 0, '步骤读取不能隐式发布或保存');
+  } finally { plan.resolve(); release.resolve(); await f.page.goto('about:blank'); }
+});
+
+/**
+ * 场景：两个所选条目共享源码和发布文档祖先时，合并页分别去重计数并保持原计划。
+ * 输入：【Git】完整内存Git：main基线，dev共享源码祖先、README文档祖先、A/B各一提交；版本引用A/B。【界面】进入合并步骤并展开明细。
+ * 预期：源码祖先1个、影响2项、文档祖先1个；两个祖先只各展示一次，重读不改计划、不执行合并。
+ * 单号：REQ-20261031-004；来源build-boundary-completion.mjs#mergeScopeKeepsClassificationAndDeduplication。
+ */
+test('SC-BUILD-FLOW-16 共享祖先分类去重与读取不变', async t => {
+  const a = item(1, { status: 'done' }), b = item(2, { status: 'done' });
+  const f = await openBuild(t, { ...boardData({ items: [a, b] }), async setup(env) {
+    mgr.command('git').onRun(null);
+    const commands = [
+      ['init', '-b', 'main'],
+      ['add', '.gitignore'], ['commit', '-m', 'chore: 基线'],
+      ['switch', '-c', 'dev'],
+    ];
+    env.fs.writeTextFile(`${PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
+    for (const argv of commands) assert.equal((await env.git.run(argv)).status, 0, `环境准备应成功：${argv.join(' ')}`);
+    for (const [file, message] of [['src/shared.js', 'feat: 共享源码祖先'], ['README.md', 'doc: 发布文档祖先'], ['src/a.js', `feat: 条目A ${a.id}`], ['src/b.js', `feat: 条目B ${b.id}`]]) {
+      env.fs.writeTextFile(`${PROJECT_ROOT}/${file}`, `${message}\n`);
+      assert.equal((await env.git.run(['add', file])).status, 0, '测试Git应暂存指定文件');
+      assert.equal((await env.git.run(['commit', '-m', message])).status, 0, '测试Git应生成真实内存提交');
+    }
+    const aHash = (await env.git.run(['rev-parse', 'HEAD~1'])).stdout.trim();
+    const bHash = (await env.git.run(['rev-parse', 'HEAD'])).stdout.trim();
+    env.fs.writeTextFile(versionFile(VERSION.id), JSON.stringify({ ...VERSION, items: [{ itemId: a.id, commits: [aHash.toUpperCase()] }, { itemId: b.id, commits: [bHash] }] }));
+  } });
+  const before = f.environment.fs.readTextFile(versionFile(VERSION.id));
+  await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click();
+  await f.page.locator('[data-step="merge"]').click();
+  await expect(f.page.locator('.bld-iso-sum')).toContainText('发现 2 个所选条目的共 1 个未选祖先提交');
+  await expect(f.page.locator('.bld-iso-docs summary')).toContainText('另有 1 个发布文档提交');
+  await f.page.locator('.bld-iso-deps summary').click();
+  await f.page.locator('.bld-iso-docs summary').click();
+  await expect(f.page.locator('.bld-iso-deps li')).toHaveCount(1);
+  await expect(f.page.locator('.bld-iso-deps li')).toContainText('共享源码祖先');
+  await expect(f.page.locator('.bld-iso-docs li')).toHaveCount(1);
+  await expect(f.page.locator('.bld-iso-docs li')).toContainText('发布文档祖先');
+  assert.equal(f.environment.fs.readTextFile(versionFile(VERSION.id)), before, '范围分析不得改写版本计划');
+  assert.equal(f.requests('POST', /api\/build\/version\/merge/).length, 0, '只读分析不能执行合并');
+});
+
+/** 场景：创建面板版本名称 / 版本号输入框位于面板顶部——候选加载态之前、候选清单与全选栏
+ * 之前，各只渲染一次；候选请求挂起（正在读取条目）时两框仍可填写，放行后候选行出现在两框
+ * 之下。 单号 BUG-20260922-006（来源 bug-20260922-006.test.mjs）。 */
+test('SC-BUILD-FLOW-17 创建面板输入框位于候选之前', async t => {
+  // 输入：一条已完成需求；候选请求闸门挂起后打开创建面板
+  const gate = Promise.withResolvers();
+  const f = await openBuild(t, { ...boardData({ items: [item(1, { status: 'done' })] }), versions: [], faults: [{ method: 'GET', path: '/api/build/candidates', phase: 'response', wait: gate.promise, once: true }] });
+  t.after(() => gate.resolve());
+  await f.page.locator('#bldNewBtn').click();
+  // 预期 1：候选加载态在途，两输入框已渲染且可填写
+  await expect(f.page.locator('#buildView')).toContainText('正在读取条目');
+  const nameBox = await f.page.locator('#bldNewName').boundingBox();
+  const verBox = await f.page.locator('#bldNewVersion').boundingBox();
+  assert.ok(nameBox && verBox, '候选加载中两输入框应已渲染');
+  await f.page.locator('#bldNewName').fill('加载中也可填写');
+  await f.page.locator('#bldNewVersion').fill('2.0.0');
+  await expect(f.page.locator('#bldNewName')).toHaveValue('加载中也可填写');
+  await expect(f.page.locator('#bldNewVersion')).toHaveValue('2.0.0');
+  // 输入：放行候选请求
+  gate.resolve();
+  // 预期 2：候选行出现且位于两输入框之下（读取错误提示位之后、全选栏之前）
+  await expect(f.page.locator('[data-pick="createPanel"]')).toHaveCount(1);
+  const rowBox = await f.page.locator('[data-pick="createPanel"]').boundingBox();
+  assert.ok(rowBox.y > nameBox.y && rowBox.y > verBox.y, `候选行应在两输入框之下（行 y=${rowBox.y}，名称 y=${nameBox.y}）`);
+  const pickBarBox = await f.page.locator('.bld-pick-bar').boundingBox();
+  assert.ok(nameBox.y < pickBarBox.y && verBox.y < pickBarBox.y, '两输入框应在全选栏之前');
+  // 预期 3：两输入框全局各只渲染一次
+  await expect(f.page.locator('#bldNewName')).toHaveCount(1);
+  await expect(f.page.locator('#bldNewVersion')).toHaveCount(1);
+});
+
+/** 场景：共享提交（同一提交关联多个条目）在合并页以单行说明呈现——非告警形态、title 列出
+ * 全部关联条目、中英往返文案一致。 单号 BUG-20260921-018（来源 bug-20260921-018.test.mjs）。 */
+test('SC-BUILD-FLOW-18 共享提交单行说明呈现', async t => {
+  // 输入：两个已完成条目关联同一提交（多对多），版本待合并
+  const hash = '02'.repeat(20);
+  const f = await openBuild(t, { ...boardData({ items: [item(1, { status: 'done' }), item(2, { status: 'done' })] }), versions: [{ ...VERSION, merge: {}, items: [{ itemId: 'REQ-20261001-001', commits: [hash] }, { itemId: 'REQ-20261001-002', commits: [hash] }] }], async setup(env) {
+    await env.git.run(['commit', '--only', '-m', 'chore: 初始提交', '--', '.gitignore']);
+    await env.git.run(['branch', 'dev']);
+    await env.git.run(['switch', 'dev']);
+  } });
+  await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click({ timeout: 3_000 });
+  await f.page.locator('[data-step="merge"]').click({ timeout: 3_000 });
+  // 预期 1：共享提交单行说明可见（非 alert 形态），title 列出短 hash 与全部关联条目
+  const note = f.page.locator('.bld-iso-note');
+  await expect(note).toContainText('共享提交 1 处按提交 hash 去重，挑选合并只执行一次');
+  assert.equal(await note.getAttribute('role'), null, '共享提交说明不应是告警（role=alert）形态');
+  const noteTitle = await note.getAttribute('title');
+  assert.ok(noteTitle.includes('（关联 REQ-20261001-001、REQ-20261001-002）'), `title 应列出全部关联条目（实际：${noteTitle}）`);
+  // 输入：切英文再切回中文
+  await f.page.locator('#btnLang').click();
+  await expect(note).toContainText('deduplicated by commit hash');
+  await f.page.locator('#btnLang').click();
+  await expect(note).toContainText('共享提交 1 处按提交 hash 去重');
 });

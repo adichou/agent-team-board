@@ -184,7 +184,8 @@ test('SC-REQ-DETAIL-08 窄屏详情遮罩与返回', async t => {
   await expect(row(f, a.id)).toBeVisible();
 });
 
-/** 场景：文档正文选中后右键菜单「💬 讨论」复制含单号、路径与所选正文的引用。单号 REQ-20261021-001。 */
+/** 场景：文档正文选中后右键菜单「💬 讨论」复制含单号、路径与所选正文的引用。单号 REQ-20261021-001。
+ * 单号 REQ-20261031-004；单号 BUG-20260915-012（来源 bug-copy-newline-boundary-20260915-012.test.mjs——复制边界逐字保留，末尾恰一个 LF）。 */
 test('SC-REQ-DETAIL-09 文档右键复制讨论引用', async t => {
   // 输入：一个待接受条目 REQ-20261001-001
   const a = item(1), f = await openReqBoard(t, boardData({ items: [a] }));
@@ -207,7 +208,10 @@ test('SC-REQ-DETAIL-09 文档右键复制讨论引用', async t => {
   const text = await clipboard(f);
   assert.match(text, /README\.md/);
   assert.ok(text.includes(a.description));
-  // 预期 2：菜单关闭，条目状态不变
+  // 预期 2：复制边界逐字保留——末尾恰一个 LF（粘贴后光标已在新行，不叠空行）
+  assert.equal(text.charCodeAt(text.length - 1), 10, '末尾字符必须为 LF');
+  assert.ok(!text.endsWith('\n\n'), '末尾恰一个换行');
+  // 预期 3：菜单关闭，条目状态不变
   await expect(f.page.getByRole('menu')).toHaveCount(0);
   assert.equal(readState(f, a.id).status, 'submitted');
 });
@@ -434,4 +438,31 @@ test('SC-REQ-DETAIL-15 Bug 文档右键菜单与页签失配放行', async t => 
   await f.page.locator(SEL.drawerInfoPane).click({ button: 'right' });
   // 预期 2：文档与活动页签不一致时放行原生菜单——自定义菜单项为 0
   await expect(f.page.getByRole('menuitem', { name: '💬 讨论', exact: true })).toHaveCount(0);
+});
+
+/** 场景：accepted 未入计划 notice 双宿主通用化——主文案「在您使用的 Agent 会话运行」+
+ * /dev 单号代码 + 「让 Agent 直接认领。」，中英两语言均不出现「ZCode 会话」排他指引；
+ * 检测失败分支的手动打开指引已由任务模块（SC-TASK 用例）覆盖。
+ * 单号 REQ-20261031-004；单号 BUG-20260922-001（来源 bug-drawer-notice-generic-20260922-001.test.mjs#B1、B2、B3、B4 页面形态）。 */
+test('SC-REQ-DETAIL-16 未入计划 notice 双宿主通用化', async t => {
+  // 输入：一个已接受条目（accepted 布局出现未入计划 notice）
+  const a = item(1, { status: 'accepted' }), f = await openReqBoard(t, boardData({ items: [a] }));
+  await lane(f, 'accepted');
+  await openItem(f, a.id);
+  const notice = f.page.locator('#drawer .notice.info');
+  // 预期 1：中文 notice 为通用宿主表述（含 /dev 单号与「让 Agent 直接认领」），无「ZCode 会话」
+  await expect(notice).toContainText('在您使用的 Agent 会话运行');
+  await expect(notice).toContainText(`/dev ${a.id}`);
+  await expect(notice).toContainText('让 Agent 直接认领');
+  await expect(notice).not.toContainText('ZCode 会话');
+  // 预期 2：可见页面全局无「ZCode 会话」排他文案
+  const bodyText = await f.page.locator('body').innerText();
+  assert.ok(!bodyText.includes('ZCode 会话'), '页面不得出现「ZCode 会话」排他指引');
+  // 输入：切英文
+  await f.page.locator('#btnLang').click();
+  // 预期 3：EN notice 通用化（your agent session / claim it directly），不含 ZCode session
+  await expect(notice).toContainText('your agent session');
+  await expect(notice).toContainText('claim it directly');
+  const enText = await notice.innerText();
+  assert.ok(!/ZCode session/i.test(enText), `EN notice 不得出现 ZCode session：${enText}`);
 });

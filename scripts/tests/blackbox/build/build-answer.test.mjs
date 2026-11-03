@@ -199,3 +199,67 @@ test('SC-BUILD-ANSWER-08 弹层重渲染保留微调', async t => {
   await expect(f.page.locator('.bld-name-edit')).toHaveValue('v2.0 智能润色版');
   assert.equal(f.requests('POST', '/api/build/version/save').length, 0, '重渲染和重新解析不得自动保存');
 });
+
+/**
+ * 场景：回答微调经历弹层重渲染后，应用仍保存当前微调内容。
+ * 输入：【文件】草稿版本v1.0；【界面】解析回答，改名称/描述，复制提示词触发重渲染，再应用。
+ * 预期：原回答和微调不丢，恰一次真实保存；版本文件包含微调而不是旧解析值。
+ * 单号：REQ-20261031-004；来源build-edit-migration.mjs#refreshDoesNotLoseEditedAnswer。
+ */
+test('SC-BUILD-ANSWER-09 重渲染后应用微调', async t => {
+  const f = await openAnswer(t);
+  await f.page.locator('.bld-answer-input').fill(ANSWER);
+  await f.page.locator('#bldParseBtn').click();
+  await f.page.locator('.bld-name-edit').fill('后台刷新仍保留');
+  await f.page.locator('.bld-desc-edit').fill('刷新后的微调说明');
+  await f.page.locator('#bldCopyPrompt').click();
+  await expect.poll(() => clipboard(f)).toContain(VERSION.id);
+  await expect(f.page.locator('.bld-answer-input')).toHaveValue(ANSWER);
+  await expect(f.page.locator('.bld-name-edit')).toHaveValue('后台刷新仍保留');
+  await f.page.locator('#bldApplyBtn').click();
+  await expect(f.page.locator('#bldAnswerWrap')).toHaveCount(0);
+  const saved = JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id)));
+  assert.equal(saved.name, '后台刷新仍保留', '重渲染后应保存当前微调名称');
+  assert.equal(saved.description, '刷新后的微调说明', '重渲染后应保存当前微调说明');
+  assert.equal(f.requests('POST', '/api/build/version/save').length, 1, '重渲染不能产生额外保存');
+});
+
+/**
+ * 场景：正式会话链接先完成复制再打开外部协议，复制在途重复点击只处理一次。
+ * 输入：【文件】草稿版本及检测到的ChatGPT.app；【浏览器】剪贴板能力设释放闸门、CDP只读观察协议导航；【界面】连续点击新建Codex会话。
+ * 预期：闸门前只复制一次且无导航；放行后剪贴板含版本号、恰一次外部导航，页面草稿与版本文件不被改写。
+ * 单号：REQ-20261031-004；来源build-boundary-completion.mjs#buildSessionCopySingleFlight。
+ */
+test('SC-BUILD-ANSWER-10 会话复制先行与在途防重', async t => {
+  const f = await openBuild(t, { seed(fs) { fs.writeFileSync('/Applications/ChatGPT.app/board', '1'); } });
+  await f.context.addInitScript(() => {
+    if (!location.search.includes('clipboardGate=build')) return;
+    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+    window.clipboardBoundary = { writes: [], pending: [] };
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText(text) {
+      window.clipboardBoundary.writes.push(text);
+      return new Promise(resolve => window.clipboardBoundary.pending.push(async () => { await write(text); resolve(); }));
+    }, readText: navigator.clipboard.readText.bind(navigator.clipboard) } });
+  });
+  const url = new URL(f.page.url()); url.searchParams.set('clipboardGate', 'build');
+  await f.page.goto(url.href);
+  await selectVersion(f);
+  await f.page.locator(`[data-ver-answer="${VERSION.id}"]`).click();
+  await f.page.locator('.bld-answer-input').fill('会话打开时保留的原回答');
+  const protocol = await f.context.newCDPSession(f.page), navigations = [];
+  await protocol.send('Page.enable');
+  protocol.on('Page.frameRequestedNavigation', event => { if (event.url.startsWith('codex:')) navigations.push(event.url); });
+  const before = f.environment.fs.readTextFile(versionFile(VERSION.id));
+  try {
+    await f.page.locator('[data-bld-new-session="codex"]').click();
+    await f.page.locator('[data-bld-new-session="codex"]').click();
+    assert.equal(await f.page.evaluate(() => window.clipboardBoundary.writes.length), 1, '复制在途只写一次剪贴板');
+    assert.equal(navigations.length, 0, '复制完成前不能请求外部会话');
+    await f.page.evaluate(async () => { for (const release of window.clipboardBoundary.pending.splice(0)) await release(); });
+    await expect.poll(() => clipboard(f)).toContain(VERSION.id);
+    await expect.poll(() => navigations.length).toBe(1);
+    await expect(f.page.locator('.bld-answer-input')).toHaveValue('会话打开时保留的原回答');
+    assert.equal(f.environment.fs.readTextFile(versionFile(VERSION.id)), before, '会话入口不能改写版本计划');
+    assert.equal(f.requests('POST', /./).length, 0, '会话入口不能保存或创建版本');
+  } finally { await protocol.detach(); }
+});

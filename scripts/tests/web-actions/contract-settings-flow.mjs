@@ -27,34 +27,7 @@ function createSettingsComponents(overrides = {}) {
  *   - 重载读回已保存值（持久化闭环）；非法载荷服务端整体拒绝（抛错，不落半截配置）
  * 单号：REQ-20260908-020 / REQ-20260909-010
  */
-async function taskSettingsRoundtrip() {
-  const environment = await bootBoardActionEnvironment();
-  try {
-    const settings = environment.exports.settings;
-    const components = createSettingsComponents();
 
-    let r = await settings.refreshTaskSettingsData(components);
-    assert.equal(r.settings != null, true, '加载应收敛设置');
-    assert.equal(components.state.tasks.loading, false, '加载完成后加载态应复位');
-    assert.equal(components.state.tasks.error, null, '成功不得记录错误');
-
-    await settings.saveTaskSettingsFlow(components, { refine: { autoPlanAfterDone: true } });
-    assert.equal(components.state.tasks.settings.refine.autoPlanAfterDone, true, '保存后本地设置应收敛');
-
-    r = await settings.refreshTaskSettingsData(components);
-    assert.equal(r.settings.refine.autoPlanAfterDone, true, '重载应读回已保存值');
-
-    await assert.rejects(
-      () => settings.saveTaskSettingsFlow(components, { refine: { autoPlanAfterDone: 'bogus' } }),
-      /./,
-      '非法载荷应被服务端整体拒绝（抛错）',
-    );
-    assert.equal(components.state.tasks.settings.refine.autoPlanAfterDone, true, '拒绝后本地设置不得被改写');
-    console.log('✓ 批量任务设置：加载 / 保存收敛 / 持久化闭环 / 非法拒绝');
-  } finally {
-    await environment.dispose();
-  }
-}
 
 /**
  * 场景：Git 分支状态与切 dev（业务口径：refreshBranchState / switchDevBranch）。
@@ -64,26 +37,7 @@ async function taskSettingsRoundtrip() {
  *   - 切 dev 成功（沙盒 git 可用）；再读状态与初态一致可用（分支数据持续可消费）
  * 单号：REQ-20260911-009 / REQ-20260920-002
  */
-async function gitBranchFlow() {
-  const environment = await bootBoardActionEnvironment();
-  try {
-    const git = environment.exports.git;
-    const components = createSettingsComponents();
 
-    const before = await git.refreshBranchState(components);
-    assert.equal(before != null, true, '分支状态应可读');
-    assert.equal(components.state.git.loading, false, '读取完成后加载态应复位');
-    assert.equal(components.state.git.error, null, '成功不得记录错误');
-
-    await git.switchDevBranch(components);
-    const after = await git.refreshBranchState(components);
-    assert.equal(after != null, true, '切 dev 后状态仍可读');
-    assert.equal(components.state.git.error, null, '切 dev 后不得有残留错误');
-    console.log('✓ Git 分支状态与切 dev：读取 / 切换 / 复位口径正确');
-  } finally {
-    await environment.dispose();
-  }
-}
 
 /**
  * 场景：数据布局检测收敛（业务口径：refreshLayoutStateData，registry 级探测）。
@@ -118,9 +72,7 @@ async function layoutDetect() {
 }
 
 runCases([
-  taskSettingsRoundtrip,
-  gitBranchFlow,
-  layoutDetect,
+layoutDetect
 ]).catch((e) => {
   console.error(e);
   process.exit(1);

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { openBuild, VERSION, versionFile } from './lite-build-util.mjs';
 import { PROJECT_ROOT, BOARD_ROOT } from '../lite-board.mjs';
 
@@ -56,8 +57,12 @@ test('SC-BUILD-PUBLISH-01 检查与明确确认分离', async t => {
   await expect(f.page.locator('#bldPublishWrap')).toHaveCount(0);
   assert.deepEqual(JSON.parse(f.environment.http.requests.find(r => r.path.endsWith('/start')).body), { token: plan.serverResponse.json.plan.token }, '确认应提交当前计划token');
   assert.ok(JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id))).release.confirmedAt, '确认后真实版本记录应标记已发布');
+  // 预期 4b：发布时间取确认时点——releasedAt 与 release.confirmedAt 同刻落账
+  const published = JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id)));
+  assert.equal(published.releasedAt, published.release.confirmedAt, 'releasedAt 应与确认时点同刻');
   // 预期 5：发布成功后左侧版本卡片显示「已发布」标签（release 汇总联动刷新）
   await expect(f.page.locator(`[data-ver-id="${VERSION.id}"]`)).toContainText('已发布');
+  await expect(f.page.locator('[data-rel-publish]')).toHaveText('已发布');
   // 预期 6：默认「不涉及」上架目标下为五步页签（无「内测」步；步骤键取服务端装配）；
   // 本世界无官网仓库配置，发布仍一键走通（官网物料不再参与预检口径）
   assert.equal(await f.page.locator('[data-step="beta"]').count(), 0, '不涉及时不出现内测步');
@@ -94,6 +99,7 @@ test('SC-BUILD-PUBLISH-03 检查在途防重与关闭保护', async t => {
   // 预期 1：取消与确认按钮均禁用，请求只创建一次
   await expect(f.page.locator('#bldRelCancel')).toBeDisabled();
   await expect(f.page.locator('#bldRelGo')).toBeDisabled();
+  await expect(f.page.locator('[data-rel-publish]')).toHaveText('发布中…');
   await expect.poll(() => f.requests('POST', '/api/build-publish/from-build').length).toBe(1);
   // 输入：放行检查响应
   release();
@@ -128,4 +134,40 @@ test('SC-BUILD-PUBLISH-05 预检口径必选项缺口', async t => {
   await f.page.locator('[data-rel-publish]').click();
   await expect(f.page.locator('#bldPublishWrap')).toContainText('README.md', { timeout: 15_000 });
   assert.equal(f.environment.http.requests.filter(r => r.path.endsWith('/start')).length, 0, '重试检查仍不发布');
+});
+
+/** 场景：发布全程零 git 工作区操作——确认发布后账本无 checkout / switch / push 等工作区
+ * 变更调用，当前分支保持在 dev（不切 main）。 单号 BUG-20260928-014（来源 bug-20260928-014.test.mjs 发布不切 main 段）。 */
+test('SC-BUILD-PUBLISH-06 发布零 git 工作区操作', async t => {
+  const f = await openPublish(t);
+  // 输入：检查通过后人工确认发布
+  await f.page.locator('[data-rel-publish]').click();
+  await expect(f.page.locator('#bldRelGo')).toHaveText('确认发布');
+  await f.page.locator('#bldRelGo').click();
+  await expect(f.page.locator('[data-rel-publish]')).toHaveText('已发布');
+  // 预期 1：账本无工作区变更类 git 调用（发布确认即终态，不切分支不推送）
+  const gitArgs = liteChildProcess.calls().filter(r => r.command === 'git').map(r => r.args);
+  const writes = gitArgs.filter(a => ['checkout', 'switch', 'push', 'pull', 'reset', 'revert', 'merge'].includes(a[0] === '--no-optional-locks' ? a[1] : a[0]));
+  assert.equal(writes.length, 0, `发布全程不得切换/推送工作区（实际：${JSON.stringify(writes)}）`);
+  // 预期 2：工作区当前分支仍为 dev
+  const cur = f.environment.git.run(['branch', '--show-current']).stdout.trim();
+  assert.equal(cur, 'dev', `发布后工作区应仍在 dev（实际：${cur}）`);
+});
+
+/** 场景：发布冻结链主分支按 resolveMainBranch 解析——main 主干项目冻结 mainBranch=main
+ *（master 主干世界需分支改名建模，随源文件归 to-do 待接口）。
+ * 单号 BUG-20260929-003（来源 bug-20260929-003.test.mjs P1/P2 主干解析段）。 */
+test('SC-BUILD-PUBLISH-07 冻结链主分支解析', async t => {
+  const f = await openPublish(t);
+  // 输入：检查并确认发布（冻结链创建发布运行）
+  await f.page.locator('[data-rel-publish]').click();
+  await expect(f.page.locator('#bldRelGo')).toHaveText('确认发布');
+  await f.page.locator('#bldRelGo').click();
+  await expect(f.page.locator('[data-rel-publish]')).toHaveText('已发布');
+  // 预期：发布运行记录冻结 mainBranch=main（resolveMainBranch 读取账本分支集）
+  const runDir = `${BOARD_ROOT}/runtime/builds/publish-runs`;
+  const ids = f.environment.fs.listDir(runDir);
+  assert.ok(ids.length >= 1, '发布确认应创建发布运行记录');
+  const run = JSON.parse(f.environment.fs.readTextFile(`${runDir}/${ids[0]}/run.json`));
+  assert.equal(run.frozen.mainBranch, 'main', `冻结主分支应为 main（实际：${run.frozen.mainBranch}）`);
 });

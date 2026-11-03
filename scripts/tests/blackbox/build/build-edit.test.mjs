@@ -221,3 +221,63 @@ test('SC-BUILD-EDIT-09 后台刷新保留未保存编辑', async t => {
   assert.deepEqual(saved.items, [], '移出条目应同时落盘');
   assert.equal(f.requests('POST', '/api/build/version/save').length, 1, '全程只保存一次');
 });
+
+/** 场景：概况内容区仅顶部一行右对齐操作行（AI 完善 → 编辑）+ 描述正文——元信息行（目标 /
+ * 来源分支）与「描述」标签行删除；编辑态「编辑」键让位（表单自带保存 / 取消）、「AI 完善」
+ * 保留原位；取消后两键恢复。 单号 BUG-20260921-016（来源 bug-20260921-016.test.mjs）。 */
+test('SC-BUILD-EDIT-10 概况布局精简与编辑让位', async t => {
+  // 输入：草稿版本，选择版本进概况
+  const f = await openBuild(t);
+  await selectVersion(f);
+  // 预期 1：无元信息行（目标 / 来源分支）与「描述」标签行残留；详情头部元信息完整
+  const pageText = await f.page.locator('#buildView').innerText();
+  assert.ok(!pageText.includes('目标分支') && !pageText.includes('来源分支'), '概况区不含分支元信息行');
+  assert.ok(!pageText.includes('描述'), '概况区无「描述」标签残留');
+  assert.equal(await f.page.locator('.bld-desc-block-head, .bld-desc-block-acts').count(), 0, '描述块头部模板已移除');
+  await expect(f.page.locator('#buildView')).toContainText(`· 版本号 20261008-001 · 更新`);
+  // 预期 2：顶部操作行仅两键、次序 AI 完善 → 编辑，描述正文直接跟在后面
+  const acts = f.page.locator('.bld-plan-acts');
+  await expect(acts.locator('button')).toHaveCount(2);
+  await expect(acts.locator(`[data-ver-answer="${VERSION.id}"]`)).toBeVisible();
+  const answerBox = await acts.locator(`[data-ver-answer="${VERSION.id}"]`).boundingBox();
+  const editBox = await acts.locator('#bldEditInfo').boundingBox();
+  assert.ok(answerBox.x < editBox.x, 'AI 完善在编辑左边');
+  await expect(f.page.locator('#buildView')).toContainText(VERSION.description);
+  // 输入：点「编辑」打开就地编辑表单后取消
+  await f.page.locator('#bldEditInfo').click();
+  // 预期 3：表单打开时「编辑」键让位、「AI 完善」保留
+  await expect(f.page.locator('.bld-plan-edit')).toBeVisible();
+  await expect(f.page.locator('#bldEditInfo')).toHaveCount(0);
+  await expect(f.page.locator(`[data-ver-answer="${VERSION.id}"]`)).toBeAttached();
+  await expect(f.page.locator('.bld-desc')).toHaveCount(0);
+  await f.page.locator('#bldPlanCancel').click();
+  // 预期 4：取消无副作用，两键恢复、描述正文恢复
+  await expect(f.page.locator('.bld-plan-edit')).toHaveCount(0);
+  await expect(f.page.locator('#bldEditInfo')).toBeVisible();
+  await expect(f.page.locator(`[data-ver-answer="${VERSION.id}"]`)).toBeAttached();
+  await expect(f.page.locator('#buildView')).toContainText(VERSION.description);
+  assert.equal(f.requests('POST', '/api/build/version/save').length, 0, '取消不保存');
+});
+
+/** 场景：操作行锁定口径——合并中两键禁用且 title 分别说明；已正式发布 AI 完善禁用、编辑仍可用。 单号 BUG-20260921-016（来源 bug-20260921-016.test.mjs）。 */
+test('SC-BUILD-EDIT-11 操作行锁定口径矩阵', async t => {
+  // 输入：merging 与已正式发布（release.confirmedAt 落盘口径）两个版本
+  const merging = { ...VERSION, id: 'BLD-20261008-002', name: 'm1', status: 'merging' };
+  const released = { ...VERSION, id: 'BLD-20261008-003', name: 'p1', status: 'merged', release: { confirmedAt: '2026-10-08T04:00:00.000Z' } };
+  const f = await openBuild(t, { versions: [VERSION, merging, released] });
+  // 输入：选 merging 版本
+  await selectVersion(f, merging.id);
+  // 预期 1：两键禁用且 title 分别说明
+  await expect(f.page.locator(`[data-ver-answer="${merging.id}"]`)).toBeDisabled();
+  await expect(f.page.locator(`[data-ver-answer="${merging.id}"]`)).toHaveAttribute('title', '合并中，请稍候……');
+  await expect(f.page.locator('#bldEditInfo')).toBeDisabled();
+  await expect(f.page.locator('#bldEditInfo')).toHaveAttribute('title', '版本合并中，暂不可修改');
+  // 输入：选已正式发布版本
+  await selectVersion(f, released.id);
+  // 预期 2：正式发布版本整体只读——AI 完善与编辑均禁用，title 统一为只读说明
+  //（lockPublishedControls 后处理覆盖模板 title，用户可见口径以此为准）
+  await expect(f.page.locator(`[data-ver-answer="${released.id}"]`)).toBeDisabled();
+  await expect(f.page.locator(`[data-ver-answer="${released.id}"]`)).toHaveAttribute('title', '已发布，版本计划仅可查看；如需调整请新建版本');
+  await expect(f.page.locator('#bldEditInfo')).toBeDisabled();
+  await expect(f.page.locator('#bldEditInfo')).toHaveAttribute('title', '已发布，版本计划仅可查看；如需调整请新建版本');
+});

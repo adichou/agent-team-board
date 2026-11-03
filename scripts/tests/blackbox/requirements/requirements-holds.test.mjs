@@ -6,7 +6,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { BOARD_ROOT, openReqBoard, readState } from '../lite-board.mjs';
+import { BOARD_ROOT, PROJECT_ROOT, REGISTRY_FILE, openReqBoard, readState } from '../lite-board.mjs';
+import { pickCommand } from '../commands/commands-util.mjs';
 import { row, lane, openItem, SEL, drawerAct, holdQuestion, holdQuestionNote } from './req-selectors.mjs';
 
 import { boardData, item, seedHold } from '../lite-board.mjs';
@@ -53,11 +54,15 @@ test('SC-REQ-HOLD-02 部分答复保存草稿与重开', async t => {
   // 输入：② q1 答「  Bearer 令牌 」、补充说明「  仅内部访问  」（q2 留空）；③ 点保存
   await f.page.locator(holdQuestion('q1')).fill('  Bearer 令牌  ');
   await f.page.locator(holdQuestionNote('q1')).fill('  仅内部访问  ');
+  await f.page.locator(holdQuestionNote('q2')).fill('只有说明的空答复不保存');
   await f.page.locator(SEL.holdPanelSave).click();
   // 预期 2：保存提示「尚缺 1 项」，holds.json 中 q1 答复/说明均去首尾空格落盘
   await expect(f.page.locator(SEL.holdPanelMessage)).toContainText('尚缺 1 项');
   assert.equal(holdRecord(f).questions[0].answer, 'Bearer 令牌');
   assert.equal(holdRecord(f).questions[0].note, '仅内部访问');
+  assert.deepEqual(JSON.parse(f.requests('POST', `/api/hold/${HELD.id}/answer`)[0].body), { answers: [{ q: 'q1', text: 'Bearer 令牌', note: '仅内部访问' }] }, '保存载荷应归一且过滤空白问题');
+  assert.equal(f.requests('POST', `/api/hold/${HELD.id}/answer`).length, 1, '部分作答仅保存一次');
+  assert.equal(f.requests('POST', `/api/hold/${HELD.id}/resume`).length, 0, '草稿保存不能隐式复工');
   // 预期 3：仍有未答，复工按钮保持禁用
   await expect(f.page.locator(CARD).locator(SEL.holdResumeButton)).toBeDisabled();
   // 输入：④ 取消面板、展开卡片再重新点「作答」
@@ -76,7 +81,7 @@ test('SC-REQ-HOLD-02 部分答复保存草稿与重开', async t => {
   assert.ok(grown > before, `答复框应随内容增高：${before} → ${grown}`);
 });
 
-/** 场景：答齐两问后复工回 planned、认领清空，holds.json 转 resumed 并生成决策留痕。单号 REQ-20261021-001。 单号 REQ-20260911-007（来源 hold-20260911-007.test.mjs）。 */
+/** 场景：答齐两问后复工回 planned、认领清空，holds.json 转 resumed 并生成决策留痕。单号 REQ-20261021-001。 单号 REQ-20260911-007（来源 hold-20260911-007.test.mjs）。 单号 BUG-20260918-003（来源 bug-20260918-003.test.mjs R6 决策留痕落 runtime 不进 git 段）。 */
 test('SC-REQ-HOLD-03 答齐决策复工回计划', async t => {
   // 输入：同 SC-REQ-HOLD-01 的受阻条目与两问种子
   const f = await openHeldBoard(t);
@@ -97,6 +102,9 @@ test('SC-REQ-HOLD-03 答齐决策复工回计划', async t => {
   await expect.poll(() => readState(f, HELD.id).status).toBe('planned');
   assert.equal(readState(f, HELD.id).owner, null);
   assert.equal(holdRecord(f).state, 'resumed');
+  assert.equal(readState(f, HELD.id).history.at(-1).to, 'planned', '复工应追加计划流转历史');
+  assert.match(readState(f, HELD.id).history.at(-1).note, /待人工决策复工/, '复工历史应携带决策补齐原因');
+  assert.equal(f.environment.git.log().length, 0, '决策保存与复工不产生Git提交');
   await expect(f.page.locator(CARD)).toHaveCount(0);
   // 预期 4：决策留痕 decisions/<id>.md 生成
   assert.ok(f.environment.fs.exists(`${BOARD_ROOT}/runtime/holds/decisions/${HELD.id}.md`));
@@ -198,7 +206,7 @@ test('SC-REQ-HOLD-08 决策聚合读取失败及重试', async t => {
  * 收起再展开顺序稳定不翻转。
  * 输入：【文件】在受阻种子事件（声明「等待产品决策」）后追加自定义事件与答复事件。
  * 【界面】展开「查看进展记录」读顺序，收起再重开复读。
- * 预期：最新事件在最上（答复→自定义→声明）；两轮展开顺序一致。
+ * 预期：最新事件在最上（答复→自定义→声明）；两轮展开顺序一致，原事件账本不变且零写请求。
  * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#timelineAndAttemptRulesPreserveInputs 时间线段）。
  */
 test('SC-REQ-HOLD-09 时间线倒序与重开稳定', async t => {
@@ -211,6 +219,7 @@ test('SC-REQ-HOLD-09 时间线倒序与重开稳定', async t => {
     events.push({ at: '2026-10-01T10:00:00.000Z', kind: 'answered', by: 'board', note: '已答复' });
     fs.writeFileSync(file, JSON.stringify(holds, null, 2));
   } });
+  const originalEvents = holdRecord(f).events;
   const order = async () => {
     await f.page.locator(CARD).locator(SEL.holdTimelineToggle).click();
     await f.page.locator(CARD).getByText('已作答').waitFor({ timeout: 5_000 });
@@ -223,8 +232,120 @@ test('SC-REQ-HOLD-09 时间线倒序与重开稳定', async t => {
   const first = await order();
   assert.ok(first.c >= 0 && first.b >= 0 && first.declared >= 0, `三类事件都应可见：${JSON.stringify(first)}`);
   assert.ok(first.c < first.b && first.b < first.declared, `时间线应倒序（最新在上）：${JSON.stringify(first)}`);
+  assert.deepEqual(holdRecord(f).events, originalEvents, '倒序展示不得改写原事件顺序或内容');
   // 预期 2：收起再展开顺序稳定不翻转
   const second = await order();
   assert.ok(second.c < second.b && second.b < second.declared, `重开顺序应保持倒序：${JSON.stringify(second)}`);
+  assert.deepEqual(holdRecord(f).events, originalEvents, '重复展开后原事件账本仍应保持不变');
+  assert.equal(f.requests('POST', /./).length, 0, '查看时间线不能发送写请求');
 });
 
+/**
+ * 场景：旧项目挂起清单响应迟到，不覆盖新项目聚合卡。
+ * 输入：【文件】两个项目同号受阻条目，第二项目的问题标记“第二项目决策”；【界面】旧项目清单挂起时切项目，再放行旧响应。
+ * 预期：第二项目问题保持，查询绑定各自项目；无自动作答、复工或状态写入。
+ * 单号：REQ-20261031-004；来源holds-flow.mjs#refreshHoldListConvergence。
+ */
+test('SC-REQ-HOLD-11 旧项目清单迟到隔离', async t => {
+  const other = '/mock/hold-second';
+  const f = await openHeldBoard(t, { seed(fs) {
+    seedHold(fs, HELD.id);
+    for (const dir of ['data/requirements', 'data/bugs', 'runtime/status']) fs.mkdirSync(`${other}/agent-team-board/${dir}`);
+    fs.writeFileSync(`${other}/agent-team-board/data/requirements/${HELD.id}/README.md`, '# 第二项目条目');
+    fs.writeFileSync(`${other}/agent-team-board/runtime/status/${HELD.id}.json`, fs.readTextFile(`${BOARD_ROOT}/runtime/status/${HELD.id}.json`));
+    fs.writeFileSync(`${other}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, counters: { requirement: 1, bug: 0 } }));
+    const holds = JSON.parse(fs.readTextFile(`${BOARD_ROOT}/runtime/holds/holds.json`));
+    holds.items[HELD.id].reason = '第二项目决策';
+    holds.items[HELD.id].questions[0].text = '第二项目问题';
+    fs.writeFileSync(`${other}/agent-team-board/runtime/holds/holds.json`, JSON.stringify(holds));
+    fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, other] }));
+  } });
+  await expect(f.page.locator(CARD)).toBeVisible();
+  const gate = Promise.withResolvers();
+  const reads = f.requests('GET', '/api/holds').length;
+  const completed = f.requests('GET', '/api/holds').filter(r => new URLSearchParams(r.query).get('project') === PROJECT_ROOT && r.response).length;
+  await f.environment.http.injectFault({ method: 'GET', path: '/api/holds', query: { project: PROJECT_ROOT }, phase: 'response', wait: gate.promise, once: true });
+  try {
+    await expect.poll(() => f.requests('GET', '/api/holds').length, { timeout: 6_000 }).toBeGreaterThan(reads);
+    await f.page.locator('#projectSel').selectOption(other);
+    await expect(f.page.locator(CARD)).toContainText('第二项目问题');
+    gate.resolve();
+    await expect.poll(() => f.requests('GET', '/api/holds').filter(r => new URLSearchParams(r.query).get('project') === PROJECT_ROOT && r.response).length).toBe(completed + 1);
+    await expect(f.page.locator(CARD)).toContainText('第二项目问题');
+    await expect(f.page.locator('#projectSel')).toHaveValue(other);
+    assert.equal(f.requests('POST', /./).length, 0, '切换与迟到读取不能写入决策');
+  } finally { gate.resolve(); }
+});
+
+/**
+ * 场景：人工作废声明通过正式命令页面执行，条目状态不变且不能重复作废。
+ * 输入：【文件】开发中受阻条目；【界面】命令页hold cancel填单号并执行，再执行一次；回需求页复读。
+ * 预期：第一次成功并落cancelled，条目状态/认领/历史原样；第二次失败，聚合卡消失，读取不追加提交。
+ * 单号：REQ-20261031-004；来源holds-confirms.mjs#holdCancelKeepsItemStatus。
+ */
+test('SC-REQ-HOLD-12 正式命令页作废声明', async t => {
+  const f = await openHeldBoard(t), before = readState(f, HELD.id), commits = f.environment.git.log();
+  await f.page.getByRole('button', { name: '命令', exact: true }).click();
+  await f.page.locator('#commandsView [data-tab="all"]').click();
+  await pickCommand(f, 'hold cancel');
+  await f.page.locator('.cmd-params input').first().fill(HELD.id);
+  await f.page.locator('#cmdRun').click();
+  await expect(f.page.locator('.cmd-outwrap')).toContainText('成功 · 退出码 0');
+  assert.equal(holdRecord(f).state, 'cancelled', '作废声明应独立落为cancelled');
+  assert.deepEqual(readState(f, HELD.id), before, '作废不得改写条目状态、认领或历史');
+  await f.page.locator('#cmdRun').click();
+  await expect(f.page.locator('.cmd-outwrap')).toContainText('失败');
+  await expect(f.page.locator('.cmd-outwrap')).toContainText('没有活动中的待人工决策声明');
+  for (let read = 0; read < 2; read++) {
+    await f.page.locator('[data-view="status"]').first().click();
+    await expect(f.page.locator(CARD)).toHaveCount(0);
+    assert.deepEqual(readState(f, HELD.id), before, '重读不得改变条目');
+  }
+  assert.deepEqual(f.environment.git.log(), commits, '决策作废和重读不产生Git提交');
+  assert.equal(f.requests('POST', '/api/cli/run').length, 2, '作废与重复拒绝各执行一次命令');
+});
+
+/**
+ * 场景：没有挂起记录时正式页面不提供作答、复工、确认或差异入口，命令页查询缺失确认明确失败。
+ * 输入：【文件】空看板；【界面】查看需求及任务页，再用confirm show查询REQ-20990101-999。
+ * 预期：没有伪造记录和可编辑表单，缺失查询明确报错；无决策/确认写请求、Git零提交。
+ * 单号：REQ-20261031-004；来源holds-confirms.mjs#confirmsEmptyGuards；非法内部请求改写为页面可达资格和缺失查询。
+ */
+test('SC-REQ-HOLD-13 空记录资格与缺失确认查询', async t => {
+  const f = await openReqBoard(t);
+  await expect(f.page.locator('[data-hold-id]')).toHaveCount(0);
+  await f.page.getByRole('button', { name: '任务', exact: true }).click();
+  await expect(f.page.locator('[data-confirm-card]')).toHaveCount(0);
+  await expect(f.page.locator('#confirmForm')).toBeHidden();
+  await f.page.getByRole('button', { name: '命令', exact: true }).click();
+  await f.page.locator('#commandsView [data-tab="all"]').click();
+  await pickCommand(f, 'confirm show');
+  await f.page.locator('.cmd-params input').first().fill('REQ-20990101-999');
+  await f.page.locator('#cmdRun').click();
+  await expect(f.page.locator('.cmd-outwrap')).toContainText('失败');
+  await expect(f.page.locator('.cmd-outwrap')).toContainText(/没有|不存在|未找到/);
+  assert.equal(f.requests('POST', /\/api\/(hold|confirms)\//).length, 0, '不存在记录不能发起作答、确认或差异操作');
+  assert.equal(f.environment.git.log().length, 0, '空记录浏览不能产生Git提交');
+});
+
+
+/** 场景：/api/holds 聚合响应契约保持原口径——仅 items 清单等原字段，不携带已回退的暂扣
+ * 汇总字段（BUG-20260914-010 实现随回退移除），聚合区照常渲染受阻卡。
+ * 单号 REQ-20261031-004；单号 BUG-20260914-014（来源 bug-revert-held-notice-20260914-014.test.mjs#D1）。 */
+test('SC-REQ-HOLD-14 holds 聚合响应无暂扣汇总字段', async t => {
+  // 输入：种子受阻条目（holds.json 一条 holding 记录）
+  const f = await openHeldBoard(t);
+  // 预期 1：聚合区渲染受阻卡（原口径功能面正常）
+  await expect(f.page.locator(CARD)).toBeVisible();
+  // 输入：刷新正式页面，观察页面发出的聚合读取
+  await f.page.reload();
+  await expect.poll(() => f.requests('GET', '/api/holds').filter(call => call.serverResponse).length).toBeGreaterThan(0);
+  const r = f.requests('GET', '/api/holds').find(call => call.serverResponse).serverResponse;
+  // 预期 2：200 JSON 且为 items 清单原口径
+  assert.equal(r.status, 200, '聚合接口应 200');
+  assert.ok(r.json && typeof r.json === 'object', '应返回 JSON 对象');
+  assert.ok(Array.isArray(r.json.items), 'hold 清单 items 口径保持');
+  // 预期 3：不携带已回退实现的暂扣汇总字段
+  assert.ok(!('pendingCommits' in r.json), '响应不得携带暂扣汇总字段 pendingCommits');
+  assert.ok(!JSON.stringify(r.json).includes('pendingManual'), '响应不得携带暂扣明细 pendingManual');
+});

@@ -6,9 +6,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { BOARD_ROOT  } from '../lite-board.mjs';
-import { row, lane, openItem, SEL, drawerTab } from './req-selectors.mjs';
-import { openReqBoard, readItems, itemDirectory, PROJECT_ROOT } from '../lite-board.mjs';
+import liteFs from 'litenvi-node/lite-fs.mjs';
+import { BOARD_ROOT, REGISTRY_FILE } from '../lite-board.mjs';
+import { row, rowAcceptOf, lane, openItem, SEL, drawerTab } from './req-selectors.mjs';
+import { openReqBoard, readItems, readState, itemDirectory, PROJECT_ROOT } from '../lite-board.mjs';
 import { boardData, item } from '../lite-board.mjs';
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="red"/></svg>';
 const image = { name: 'example.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(SVG) };
@@ -332,4 +333,90 @@ test('SC-REQ-CREATE-13 粘贴分流图片入截图', async t => {
   // 预期 2：描述文本保留，PDF 未加入截图
   await expect(f.page.locator(SEL.newDescInput)).toHaveValue('粘贴截图后的描述');
   await expect(f.page.locator(SEL.shotCount)).toHaveText('1 / 9');
+});
+
+/**
+ * 场景：附件能力探针网络失败不丢弃图片，创建并接受独立Bug携带两张附件原字节。
+ * 输入：【文件】空看板；【浏览器网络】仅屏蔽附件探针URL；【界面】选Bug、填标题描述、上传PNG/JPG并创建且接受。
+ * 预期：探针确实在浏览器失败，仍仅一次创建；载荷映射dataBase64、accept=true、绑定项目；两个附件按字节落盘，Bug为accepted。
+ * 单号：REQ-20261031-004；来源form-search-migration.mjs#attachmentProbeNetworkFailureDoesNotDiscardInput、newItemPayloadAndAcceptedMarker。
+ */
+test('SC-REQ-CREATE-14 探针网络失败仍创建接受并保留附件', async t => {
+  const f = await openReqBoard(t, boardData());
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jGd0AAAAASUVORK5CYII=', 'base64');
+  const protocol = await f.context.newCDPSession(f.page), blocked = [];
+  await protocol.send('Network.enable');
+  await protocol.send('Network.setBlockedURLs', { urls: ['*/api/item/REQ-20990101-999/attachment/probe.png*'] });
+  protocol.on('Network.loadingFailed', event => { if (event.blockedReason) blocked.push(event); });
+  try {
+    await f.page.locator(SEL.newButton).click(); await f.page.locator(SEL.newTypeSelect).selectOption('bug');
+    await f.page.locator(SEL.newTitleInput).fill('  双图Bug  '); await f.page.locator(SEL.newDescInput).fill('  带两张截图  ');
+    await f.page.locator(SEL.shotFileInput).setInputFiles([{ name: 'a.png', mimeType: 'image/png', buffer: png }, { name: 'b.jpg', mimeType: 'image/jpeg', buffer: png }]);
+    await expect(f.page.locator(SEL.shotCount)).toHaveText('2 / 9');
+    await f.page.locator(SEL.newSubmitAcceptButton).click(); await expect(f.page.locator(SEL.newModal)).toBeHidden();
+    assert.ok(blocked.length > 0, '浏览器探针应真实发生网络阻断');
+    const calls = f.requests('POST', '/api/new'); assert.equal(calls.length, 1, '网络探针失败仍只创建一次');
+    assert.deepEqual(JSON.parse(calls[0].body), { type: 'bug', title: '双图Bug', description: '带两张截图', accept: true, attachments: [{ name: 'a.png', dataBase64: png.toString('base64') }, { name: 'b.jpg', dataBase64: png.toString('base64') }] }, '附件和接受标记应由真实页面映射');
+    assert.equal(new URLSearchParams(calls[0].query).get('project'), PROJECT_ROOT, '创建应绑定当前项目');
+    const [created] = readItems(f); assert.equal(created.type, 'bug', '应创建独立Bug'); assert.equal(created.status, 'accepted', '一步接受应真实落盘');
+    for (const name of ['a.png', 'b.jpg']) assert.equal(liteFs.readFileSync(`${itemDirectory(created)}/attachments/${name}`).toString('base64'), png.toString('base64'), '附件应按原字节归档');
+    assert.equal(f.requests('POST', `/api/item/${created.id}/status`).length, 0, '一步接受不拆成额外流转请求');
+  } finally { await protocol.send('Network.setBlockedURLs', { urls: [] }); await protocol.detach(); }
+});
+
+/**
+ * 场景：创建响应迟到仍只写发起项目，不关闭或覆盖新项目表单。
+ * 输入：【文件】两个注册项目；【界面】主项目创建响应在途时切到第二项目并填写新草稿，放行后再次创建。
+ * 预期：旧条目只在主项目落盘，迟到不关闭新表单；新草稿可提交且只落第二项目，两次创建各绑定自己的项目。
+ * 单号：REQ-20261031-004；来源form-search-migration.mjs#newFormIsSingleFlightAndProjectBound、view-boundary-migration.mjs#newFormProjectIsolation。
+ */
+test('SC-REQ-CREATE-15 创建迟到隔离新项目草稿', async t => {
+  const other = '/mock/create-second';
+  const f = await openReqBoard(t, boardData({ seed(fs) {
+    for (const dir of ['data/requirements', 'data/bugs', 'runtime/status']) fs.mkdirSync(`${other}/agent-team-board/${dir}`);
+    fs.writeFileSync(`${other}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, date: '20261008', counters: { requirement: 0, bug: 0 } }));
+    fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, other] }));
+  } }));
+  const gate = Promise.withResolvers();
+  await f.environment.http.injectFault({ method: 'POST', path: '/api/new', phase: 'response', wait: gate.promise, once: true });
+  try {
+    await f.page.locator(SEL.newButton).click(); await f.page.locator(SEL.newTitleInput).fill('主项目迟到创建');
+    await f.page.locator(SEL.newSubmitButton).click(); await expect(f.page.locator(SEL.newSubmitButton)).toBeDisabled();
+    await f.page.locator('#projectSel').selectOption(other);
+    await expect(f.page.locator(SEL.newProjectBanner)).toContainText(other);
+    await f.page.locator(SEL.newTitleInput).fill('第二项目新草稿');
+    gate.resolve(); await expect.poll(() => f.requests('POST', '/api/new').filter(r => !!r.response).length).toBe(1);
+    await expect(f.page.locator(SEL.newModal)).toBeVisible(); await expect(f.page.locator(SEL.newTitleInput)).toHaveValue('第二项目新草稿');
+    await expect(f.page.locator(SEL.newSubmitButton)).toBeEnabled(); await f.page.locator(SEL.newSubmitButton).click();
+    await expect(f.page.locator(SEL.newModal)).toBeHidden(); await expect(f.page.locator(SEL.reqList)).toContainText('第二项目新草稿');
+    const calls = f.requests('POST', '/api/new');
+    assert.deepEqual(calls.map(r => new URLSearchParams(r.query).get('project')), [PROJECT_ROOT, other], '创建请求应绑定各自发起项目');
+    assert.equal(readItems(f)[0].title, '主项目迟到创建', '旧项目应仅保存旧标题');
+    assert.equal(f.environment.fs.listDir(`${other}/agent-team-board/runtime/status`).length, 1, '新项目只创建自己的条目');
+    await f.page.reload(); await expect(f.page.locator(SEL.reqList)).toContainText('第二项目新草稿');
+    assert.equal(f.requests('POST', '/api/new').length, 2, '重读不能重复创建');
+  } finally { gate.resolve(); }
+});
+
+/** 场景：创建编号携带登记当日本地日期（本地时区戳，非固定日期），且捕获的真实编号可继续
+ * 后续状态操作——夹具/调用方只能消费创建返回的真实编号，不能假设编号落在某个固定日期。
+ * 单号 BUG-20260921-001（来源 bug-20260921-001.test.mjs R1 浏览器等价段）。 */
+test('SC-REQ-CREATE-08 编号携带当日日期且可继续操作', async t => {
+  // 输入：已初始化看板（无条目）；本地日期戳与被测服务同进程同时区
+  const f = await openReqBoard(t, boardData());
+  const now = new Date();
+  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  // 输入：① 新建需求「当日编号条目」；② 创建（不直接接受）
+  await f.page.locator(SEL.newButton).click();
+  await f.page.locator(SEL.newTitleInput).fill('当日编号条目');
+  await f.page.locator(SEL.newSubmitButton).click();
+  await expect(f.page.locator(SEL.newModal)).toBeHidden();
+  // 预期 1：编号匹配 REQ-<当日本地日期>-NNN，页面列表按真实编号展示
+  const [created] = readItems(f);
+  assert.match(created.id, new RegExp(`^REQ-${stamp}-\\d{3}$`), `编号应携带当日本地日期（实际：${created.id}）`);
+  await expect(f.page.locator(`#reqList`)).toContainText(created.id);
+  // 输入：③ 用捕获的真实编号继续状态操作（行内接受）
+  await f.page.locator(rowAcceptOf(created.id)).click();
+  // 预期 2：接受成功落账（捕获的编号与运行日期无关，可继续操作）
+  await expect.poll(() => readState(f, created.id).status).toBe('accepted');
 });

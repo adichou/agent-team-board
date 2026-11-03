@@ -35,12 +35,7 @@ async function fixture(options = {}) {
  * 预期：只读取一次，不复制空提示词，标记 empty 并释放读取忙态。
  * 单号：REQ-20261007-001
  */
-async function resumeFetchSingleFlightAndEmptyPromptNeverCopies() {
-  const gate=deferred(),f=await fixture({routes:{'GET /api/refine/current': { phase:'response', wait:gate.promise }}});try{
-    const first=f.action.fetchAndCopyResumePrompt({itemId:'REQ-20261008-001'});await f.action.fetchAndCopyResumePrompt({itemId:'REQ-20261008-001'});assert.equal(f.requests.length,1);
-    gate.resolve();await first;assert.equal(f.state.confirms.resume.get('REQ-20261008-001').status,'empty');assert.equal(f.calls.copies.length,0);assert.equal(f.state.confirms.resumeBusy,false);
-  }finally{gate.resolve();await f.dispose();}
-}
+
 
 /**
  * 场景：旧项目迟到提示词不写剪贴板或新项目状态。
@@ -65,4 +60,6 @@ async function latePromptCannotCopyOrMutateNewProject() {
   } finally {gate.resolve();await f.dispose();}
 }
 
-await runCases([latePromptCannotCopyOrMutateNewProject,resumeFetchSingleFlightAndEmptyPromptNeverCopies]);
+await runCases([
+latePromptCannotCopyOrMutateNewProject
+]);

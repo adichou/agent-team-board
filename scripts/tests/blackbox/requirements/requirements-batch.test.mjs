@@ -6,7 +6,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { BOARD_ROOT, openReqBoard, readState } from '../lite-board.mjs';
+import liteFs from 'litenvi-node/lite-fs.mjs';
+import { BOARD_ROOT, REGISTRY_FILE, openReqBoard, readState } from '../lite-board.mjs';
 import { row, lane, openItem, SEL } from './req-selectors.mjs';
 
 import { boardData, item } from '../lite-board.mjs';
@@ -192,3 +193,58 @@ test('SC-REQ-BATCH-08 批量接受在途禁止重复操作', async t => {
   await expect.poll(() => readState(f, a.id).status).toBe('accepted');
 });
 
+/**
+ * 场景：批量接受中仅一份状态文件写入失败，成功项不回滚，解除后只重试失败项。
+ * 输入：【文件】待接受A/B；【故障】B的runtime/status写入EIO；【界面】全选接受，解除故障再接受保留勾选项。
+ * 预期：首次成功1失败1，B文件不变；第二次B成功，A/B各只有一条接受历史，Git零提交。
+ * 单号：REQ-20261031-004；来源plan-failure.mjs#partialFailureMixedResults。
+ */
+test('SC-REQ-BATCH-09 文件写入部分失败与精确重试', async t => {
+  const a = item(1), b = item(2), f = await openReqBoard(t, boardData({ items: [a, b] }));
+  const file = `${BOARD_ROOT}/runtime/status/${b.id}.json`, before = f.environment.fs.readTextFile(file);
+  const remove = liteFs.inject({ op: 'writeFileSync', matches: path => path.includes('/runtime/status/') && path.includes(b.id), code: 'EIO' });
+  try {
+    await f.page.locator(SEL.selectAllButton).click();
+    await f.page.locator(SEL.acceptSelectedButton).click();
+    await expect(f.page.locator(SEL.batchResult)).toContainText('成功 1 条，失败 1 条');
+    assert.equal(readState(f, a.id).status, 'accepted', '成功项不应回滚');
+    assert.equal(f.environment.fs.readTextFile(file), before, '失败项状态和历史必须逐字不变');
+    await expect(row(f, b.id).getByRole('checkbox')).toBeChecked();
+  } finally { remove(); }
+  await f.page.locator(SEL.acceptSelectedButton).click();
+  await expect.poll(() => readState(f, b.id).status).toBe('accepted');
+  assert.equal(readState(f, a.id).history.length, 1, '成功项只记录一次流转');
+  assert.equal(readState(f, b.id).history.length, 1, '失败尝试不得计入历史');
+  assert.equal(f.requests('POST', `/api/item/${a.id}/status`).length, 1, '成功项不能重复请求');
+  assert.equal(f.requests('POST', `/api/item/${b.id}/status`).length, 2, '失败项显式重试一次');
+  assert.equal(f.environment.git.log().length, 0, '批量状态流转不能产生Git提交');
+});
+
+
+/**
+ * 场景：批量接受首条响应在途时切项目，停止尚未发送的后续条目。
+ * 输入：【文件】主项目三条待接受、第二项目空看板；【网络】首条状态响应闸门；【界面】全选接受后切第二项目并放行。
+ * 预期：仅首条在发起项目accepted，其余仍submitted；新项目无旧勾选、旧反馈和隐式写入。
+ * 单号：REQ-20261031-004；来源items-business.mjs#batchTransitions 项目身份守卫。
+ */
+test('SC-REQ-BATCH-10 切项目停止剩余批量请求', async t => {
+  const items = [item(1), item(2), item(3)], other = '/mock/batch-second';
+  const f = await openReqBoard(t, boardData({ items, seed(fs) {
+    for (const dir of ['data/requirements', 'data/bugs', 'runtime/status']) fs.mkdirSync(`${other}/agent-team-board/${dir}`);
+    fs.writeFileSync(`${other}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, counters: { requirement: 0, bug: 0 } }));
+    const registry = JSON.parse(fs.readTextFile(REGISTRY_FILE)); registry.projects.push(other); fs.writeFileSync(REGISTRY_FILE, JSON.stringify(registry));
+  } }));
+  const gate = Promise.withResolvers();
+  await f.environment.http.injectFault({ method: 'POST', path: /\/api\/item\/[^/]+\/status$/, phase: 'response', wait: gate.promise, once: true });
+  try {
+    await f.page.locator(SEL.selectAllButton).click(); await f.page.locator(SEL.acceptSelectedButton).click();
+    await expect.poll(() => f.requests('POST', /\/status$/).length).toBe(1);
+    await f.page.locator('#projectSel').selectOption(other); await expect(f.page.locator(SEL.reqRows)).toHaveCount(0);
+    gate.resolve(); await expect.poll(() => f.requests('POST', /\/status$/).filter(r => !!r.response).length).toBe(1);
+    await expect(f.page.locator(SEL.listCheckedInputs)).toHaveCount(0);
+    assert.equal(items.filter(a => readState(f, a.id).status === 'accepted').length, 1, '只应接受已经发出的首条');
+    assert.equal(items.filter(a => readState(f, a.id).status === 'submitted').length, 2, '切项目应阻止未发出的两条');
+    assert.equal(f.requests('POST', /\/status$/).length, 1, '旧批量任务不能在新项目继续请求');
+    assert.equal(f.environment.fs.listDir(`${other}/agent-team-board/runtime/status`).length, 0, '新项目不能接收旧批量变更');
+  } finally { gate.resolve(); }
+});

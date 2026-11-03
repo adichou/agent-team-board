@@ -50,59 +50,7 @@ const fixtureSwitched = { to: 0 };
  * 预期：成功收敛值（无 productId 回退空串）；迟到不覆盖；错误在 seq 一致时记录、跳变时丢弃。
  * 单号：REQ-20260907-001（既有分支随 REQ-20261007-001 改动纳入覆盖口径）
  */
-async function homepageAndReleaseLoadBranches() {
-  const f = await fixture();
-  try {
-    // 加载前展示模型：加载中态（loaded=false 路径）
-    const loadingPres = f.action.releaseTargetPresentation();
-    assert.equal(loadingPres.loading, true, '未加载时展示加载中');
-    assert.equal(loadingPres.disabled, true, '未加载禁用');
-    await f.action.loadHomepageSettings();
-    assert.equal(f.homepageSettings.loaded, true, '官网配置读取成功');
-    assert.ok(typeof f.homepageSettings.productId === 'string', 'productId 为服务端返回字符串');
-    await f.action.loadReleaseTargetSettings();
-    assert.equal(f.releaseTargetSettings.loaded, true, '上架目标读取成功');
-    assert.equal(f.releaseTargetSettings.value, 'none', '无目标回退 none');
-    // 展示模型：已加载未配置 ASC
-    f.releaseTargetSettings.ascConfigured = false;
-    const rt = f.action.releaseTargetPresentation();
-    assert.equal(rt.credentialsMissing, true, '已加载且 ASC 未配置标记');
-    assert.equal(rt.disabled, false, '已加载可操作');
-    f.releaseTargetSettings.ascConfigured = true;
-    assert.equal(f.action.releaseTargetPresentation().credentialsMissing, false, 'ASC 已配置不缺失');
-    const h = f.action.homepagePresentation();
-    assert.equal(h.loading, false, '已加载非加载中');
-    assert.equal(h.disabled, false, '已加载可操作');
-    assert.equal(h.returnAvailable, false, '无来源不可返回');
-  } finally { await f.dispose(); }
-  // 迟到与错误（官网 + 上架目标）
-  const gate = deferred();
-  const late = await fixture({ fixture: { routes: { 'GET /api/build-publish/config': { phase: 'response', wait: gate.promise } } } });
-  try {
-    const pending = late.action.loadHomepageSettings();
-    late.homepageSettings.seq += 1; // 模拟并发新读取：旧响应迟到
-    gate.resolve();
-    await pending;
-    assert.equal(late.homepageSettings.loaded, false, '迟到官网读取被丢弃');
-    const errGate = deferred();
-    late.routes['GET /api/build-publish/config'] = reply({ error: 'boom' }, 500);
-    const failing = late.action.loadHomepageSettings();
-    await failing;
-    assert.match(late.homepageSettings.error, /官网配置读取失败/, '读取失败记录（seq 一致）');
-  } finally { gate.resolve(); await late.dispose(); }
-  const rtGate = deferred();
-  const rtLate = await fixture({ fixture: { routes: { 'GET /api/build-publish/config': { phase: 'response', wait: rtGate.promise } } } });
-  try {
-    const pending = rtLate.action.loadReleaseTargetSettings();
-    rtLate.releaseTargetSettings.seq += 1;
-    rtGate.resolve();
-    await pending;
-    assert.equal(rtLate.releaseTargetSettings.loaded, false, '迟到的上架目标读取被丢弃');
-    rtLate.routes['GET /api/build-publish/config'] = reply({ error: 'bad' }, 503);
-    await rtLate.action.loadReleaseTargetSettings();
-    assert.match(rtLate.releaseTargetSettings.error, /上架目标读取失败/, '上架目标失败记录');
-  } finally { rtGate.resolve(); await rtLate.dispose(); }
-}
+
 
 /**
  * 场景：官网/上架目标保存与草稿更新分支。
@@ -170,31 +118,6 @@ async function homepageAndReleaseSaveBranches() {
  * 预期：无来源零动作；跨项目触发 switchProject；派发设置缓存后不再重复请求，失败记录错误。
  * 单号：REQ-20260907-001（既有分支随 REQ-20261007-001 改动纳入覆盖口径）
  */
-async function returnToReleaseAndDispatchSettings() {
-  fixtureSwitched.to = 0;
-  const f = await fixture();
-  try {
-    await f.action.returnToRelease();
-    assert.equal(fixtureSwitched.to, 0, '无来源零动作');
-    f.action.receivePublishSettings({ project: '/p', versionId: 'v1' });
-    await f.action.returnToRelease();
-    assert.equal(fixtureSwitched.to, 0, '同项目返回不触发切换');
-    f.action.receivePublishSettings({ project: '/elsewhere', versionId: 'v2' });
-    await f.action.returnToRelease();
-    assert.equal(fixtureSwitched.to, 1, '跨项目返回先切换');
-    // 派发设置：首次读取 → 缓存跳过 → 失败记录
-    await f.action.loadDispatchSettings();
-    assert.ok(f.state.codex.settings, '派发设置读取成功');
-    const before = f.requests.filter((r) => r.path === '/api/dispatch/settings').length;
-    await f.action.loadDispatchSettings();
-    assert.equal(f.requests.filter((r) => r.path === '/api/dispatch/settings').length, before, '已缓存不再重复读取');
-  } finally { await f.dispose(); }
-  const failing = await fixture({ fixture: { routes: { 'GET /api/dispatch/settings': reply({ error: '派发读取失败' }, 500) } } });
-  try {
-    await failing.action.loadDispatchSettings();
-    assert.match(failing.state.codex.settingsError, /派发读取失败/, '派发读取失败记录');
-  } finally { await failing.dispose(); }
-}
 
 /**
  * 场景：renderSettingsView 全流程（并行加载收敛）与新开关展示分支。
@@ -202,38 +125,7 @@ async function returnToReleaseAndDispatchSettings() {
  * 预期：各加载并行完成后模型就绪；忙态中的覆盖率展示禁用；推荐组合与不可用原因口径。
  * 单号：REQ-20261007-001
  */
-async function renderSettingsViewFlowAndPresentationBranches() {
-  const f = await fixture();
-  try {
-    await f.action.renderSettingsView();
-    assert.equal(f.branchCoverageSettings.loaded, true, '覆盖率开关随视图加载');
-    assert.equal(f.developmentTestingSettings.loaded, true, '开发测试规范随视图加载');
-    const pres = f.action.branchCoveragePolicyPresentation();
-    assert.equal(pres.disabled, false, '就绪可保存');
-    const dtPres = f.action.developmentTestingPresentation();
-    assert.equal(dtPres.recommendedCombo, false, '默认关闭无推荐组合');
-    assert.equal(dtPres.meitUnavailableReason, null, '无校验结果无不可用原因');
-    // 忙态：展示禁用
-    f.branchCoverageSettings.busy = true;
-    assert.equal(f.action.branchCoveragePolicyPresentation().disabled, true, '保存中禁用');
-    f.branchCoverageSettings.busy = false;
-    // 推荐组合：两开关都开
-    f.developmentTestingSettings.subcutaneousTdd = true;
-    f.developmentTestingSettings.meit = true;
-    assert.equal(f.action.developmentTestingPresentation().recommendedCombo, true, '两开关开启形成推荐组合');
-    f.developmentTestingSettings.validation = { ok: false, reason: '路径不存在' };
-    assert.match(f.action.developmentTestingPresentation().meitUnavailableReason, /路径不存在/, '校验失败透出不可用原因');
-    f.developmentTestingSettings.validation = { ok: true };
-    assert.equal(f.action.developmentTestingPresentation().meitUnavailableReason, null, '校验通过无原因');
-    // 草稿守卫与空输入
-    f.developmentTestingSettings.busy = true;
-    f.action.updateDevelopmentTestingDraft({ meit: true });
-    assert.equal(f.developmentTestingSettings.meit, true, '忙态草稿守卫不生效于布尔以外的键（meit 保持）');
-    f.developmentTestingSettings.busy = false;
-    f.action.updateDevelopmentTestingDraft(null);
-    assert.equal(f.developmentTestingSettings.subcutaneousTdd, true, '空输入不改稿');
-  } finally { await f.dispose(); }
-}
+
 
 /**
  * 场景：迟到的新开关读取/校验与保存的 mine 分支、规范同步冲突与失败提示。
@@ -241,51 +133,7 @@ async function renderSettingsViewFlowAndPresentationBranches() {
  * 预期：迟到丢弃；错误按归属记录；冲突/失败提示不报成功。
  * 单号：REQ-20261007-001
  */
-async function newToggleLateAndPolicyDocStatusBranches() {
-  const gate = deferred();
-  const late = await fixture({ fixture: { routes: { 'GET /api/tasks/settings': { phase: 'response', wait: gate.promise } } } });
-  try {
-    const b = late.action.loadBranchCoveragePolicy();
-    const d = late.action.loadDevelopmentTestingPolicy();
-    late.state.project = '/other';
-    late.branchCoverageSettings.seq += 1;
-    late.developmentTestingSettings.seq += 1;
-    gate.resolve();
-    await b; await d;
-    assert.equal(late.branchCoverageSettings.loaded, false, '迟到覆盖率读取丢弃');
-    assert.equal(late.developmentTestingSettings.loaded, false, '迟到开发测试读取丢弃');
-  } finally { gate.resolve(); await late.dispose(); }
-  const validateFail = await fixture({ fixture: { routes: { 'POST /api/development-testing/validate': reply({ error: '校验服务错误' }, 500) } } });
-  try {
-    // 校验请求失败（mine）：返回 null 并记录提示
-    const v = await validateFail.action.validateMockEnvironmentSelection();
-    assert.equal(v, null, '校验请求失败返回 null');
-    assert.match(validateFail.developmentTestingSettings.message, /校验请求失败/, '失败提示记录');
-  } finally { await validateFail.dispose(); }
-  // 校验迟到：切项目后旧响应不写入提示
-  const vGate = deferred();
-  const vLate = await fixture({ fixture: { routes: { 'POST /api/development-testing/validate': { phase: 'response', wait: vGate.promise } } } });
-  try {
-    const pending = vLate.action.validateMockEnvironmentSelection();
-    vLate.state.project = '/other';
-    vLate.developmentTestingSettings.seq += 1;
-    vGate.resolve();
-    const r = await pending;
-    assert.equal(r, null, '迟到校验返回 null');
-    assert.equal(vLate.developmentTestingSettings.validation, null, '迟到校验不写入结果');
-  } finally { vGate.resolve(); await vLate.dispose(); }
-  const conflict = await fixture({ seed(fs, projectRoot) { fs.mkdirSync(`${projectRoot}/docs`, { recursive: true }); fs.writeFileSync(`${projectRoot}/docs/testing-policy.md`, '# 人工文档\n'); } });
-  try {
-    await conflict.action.saveBranchCoveragePolicy(true);
-    assert.equal(conflict.branchCoverageSettings.enabled, true, '配置保存成功');
-    assert.match(conflict.branchCoverageSettings.message, /同步冲突/, '规范冲突不报全部成功');
-  } finally { await conflict.dispose(); }
-  const failedSync = await fixture({ seed(fs, projectRoot) { fs.writeFileSync(`${projectRoot}/docs`, '占用：使规范文档写入失败'); } });
-  try {
-    await failedSync.action.saveBranchCoveragePolicy(true);
-    assert.match(failedSync.branchCoverageSettings.message, /同步失败/, '规范失败如实提示');
-  } finally { await failedSync.dispose(); }
-}
+
 
 /**
  * 场景：读取/保存/校验的 seq 跳变丢弃与 mine 归属分支补齐。
@@ -404,10 +252,6 @@ async function seqAndOwnershipBranches() {
 }
 
 runCases([
-  seqAndOwnershipBranches,
-  homepageAndReleaseLoadBranches,
-  homepageAndReleaseSaveBranches,
-  returnToReleaseAndDispatchSettings,
-  renderSettingsViewFlowAndPresentationBranches,
-  newToggleLateAndPolicyDocStatusBranches,
+seqAndOwnershipBranches,
+homepageAndReleaseSaveBranches
 ]).catch((e) => { console.error(e); process.exit(1); });

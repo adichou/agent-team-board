@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -21,7 +22,7 @@ test('旧浏览器装配及专属覆盖率探针已退役', () => {
     'subcutaneous-environment-req-20261021-006.test.mjs',
     'blackbox-utils-req-20261021-010.test.mjs', 'blackbox-rename-req-20261021-007.test.mjs',
   ]) assert.equal(existsSync(new URL(file, import.meta.url)), false, `${file} 应由集中检查或当前黑盒场景承接`);
-  assert.equal(existsSync(new URL('./library-capabilities-req-20261031-004.test.mjs', import.meta.url)), true,
+  assert.equal(existsSync(new URL('./to-do/library-capabilities-req-20261031-004.test.mjs', import.meta.url)), true,
     '库通用浏览器场景应集中保留');
 });
 
@@ -119,7 +120,8 @@ test('web-actions 页面迁移分类完整', () => {
     assert.equal(existsSync(new URL(`./web-actions/${source}`, import.meta.url)), false, `${source} 页面集成入口应完成替换`);
   }
   const editing = ledger.files.find(file => file.source === 'build-edit-migration.mjs');
-  assert.equal(editing.cases.filter(entry => entry.disposition === 'contract').length, 1, '编辑器后台刷新已迁 SC-BUILD-EDIT-09；仅弹层（模态无数据刷新入口）内 refresh 契约单列保留');
+  assert.equal(editing.cases.filter(entry => entry.disposition === 'contract').length, 0, '编辑器相关场景已迁入正式页面');
+  assert.equal(editing.removed, true, '编辑器旧文件应完成退役');
 });
 
 /**
@@ -154,6 +156,22 @@ test('Blackbox 统一由正式页面触发业务动作', () => {
     assert.doesNotMatch(source, /\.environment\.http\.request\s*\(/, `${file} 不得绕过页面直接调用业务 API`);
     assert.doesNotMatch(source, /module-host|component-host|protocol-host/, `${file} 不得用测试宿主页替代正式页面`);
   }
+});
+
+/**
+ * 场景：应用边界旧用例完成正式页面承接后退役。
+ * 输入：迁移台账和旧用例路径。
+ * 预期：原文件不存在，全部历史场景登记为页面承接，最后一例同时关联时间线与执行记录页面。
+ * 单号：REQ-20261031-004。
+ */
+test('应用边界用例全部迁入正式页面后删除旧文件', () => {
+  const ledger = JSON.parse(readFileSync(new URL('./lib/blackbox-migration-ledger.json', import.meta.url), 'utf8'));
+  const file = ledger.files.find(file => file.source === 'app-boundary-completion.mjs');
+  assert.equal(existsSync(new URL('./web-actions/contract-app-boundary-completion.mjs', import.meta.url)), false, '旧应用边界文件应实际删除');
+  assert.equal(file.removed, true, '整份应用边界用例应完成页面替换');
+  assert.ok(file.cases.every(entry => entry.disposition === 'blackbox'), '全部历史场景都应有正式页面承接');
+  const remaining = file.cases.find(entry => entry.name === 'timelineAndAttemptRulesPreserveInputs');
+  assert.deepEqual(remaining.targets, ['requirements/requirements-holds.test.mjs#SC-REQ-HOLD-09', 'tasks/tasks.test.mjs#SC-TASK-15'], '时间线和执行记录的页面承接必须同时登记');
 });
 
 import fs from 'node:fs';
@@ -364,3 +382,286 @@ test("WA-STATIC splitter-rules.mjs S7 退役守卫（REQ-20260906-007）：app.j
   assert.doesNotMatch(js, /reclampTreeWidth/, '不应再有树宽重夹取');
 });
 }
+
+// ---------- legacy 顶层测试收编（REQ-20261031-004 第三批；台账 lib/retired-legacy-top-tests-req-20261031-004.json） ----------
+
+/**
+ * 场景：legacy 顶层测试收编退役核对——12 个页面可达旧文件删除后由 blackbox SC 承接，
+ * 3 个 CLI/基建旧文件原样挪 to-do/ 挂起；台账 targets（文件#SC）逐条真实存在。
+ * 输入：本批退役台账 JSON。
+ * 预期：旧文件不在顶层（删除者不存在于全测试树，挪移者存在于 to-do/）；承接文件与场景齐备。
+ * 单号：REQ-20261031-004。
+ */
+test('legacy 收编：退役挪移与承接目标核对', () => {
+  const ledger = JSON.parse(readFileSync(new URL('./lib/retired-legacy-top-tests-req-20261031-004.json', import.meta.url), 'utf8'));
+  for (const entry of ledger.files) {
+    const top = new URL(`./${entry.name}.test.mjs`, import.meta.url);
+    assert.equal(existsSync(top), false, `${entry.name}.test.mjs 应已离开顶层`);
+    if (entry.movedTo) {
+      assert.equal(existsSync(new URL(`./${entry.movedTo}`, import.meta.url)), true, `${entry.movedTo} 应保留于 to-do/`);
+    }
+    for (const target of entry.targets || []) {
+      const at = target.indexOf('#');
+      const file = target.slice(0, at), sc = target.slice(at + 1);
+      const p = new URL(`./${file}`, import.meta.url);
+      assert.equal(existsSync(p), true, `承接文件应存在：${file}`);
+      assert.ok(readFileSync(p, 'utf8').includes(sc), `承接场景应存在：${target}`);
+    }
+  }
+});
+
+/**
+ * 场景：legacy 收编源码级静态契约集中核验——原各单残留清零/负向契约（无法或不宜页面化的
+ * 源码级断言）集中保留：禁用态上下文 CSS、commit 面板回退、icon-check 残留、ZCode 会话
+ * 排他文案、旧模型配置行、010 回退标识、词典防线、发布模块导入边界。
+ * 输入：scripts/web 与 scripts/lib 生产源码、i18n 词典运行时。
+ * 预期：逐项静态契约成立。
+ * 单号：REQ-20261031-004；来源 BUG-20260911-009 / BUG-20260910-017 / BUG-20260922-001 /
+ * BUG-20260909-017 / BUG-20260914-014 / BUG-20260912-004 / BUG-20260916-001 退役静态段。 */
+test('legacy 收编：源码级静态契约集中核验', async () => {
+  const web = (f) => readFileSync(new URL(`../web/${f}`, import.meta.url), 'utf8');
+  const libFile = (f) => readFileSync(new URL(`../lib/${f}`, import.meta.url), 'utf8');
+  // 1) BUG-20260911-009：通用与上下文禁用样式不回退；commit 面板回退负向
+  const css = web('style.css').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
+  assert.match(css, /\.btn:disabled\s*\{[^}]*cursor:\s*not-allowed/, '通用禁用态 not-allowed 光标应保留');
+  for (const sel of ['.card-accept-btn:disabled', '.shot-x:disabled', '.refine-badge:disabled', '.sel-group .btn:disabled']) {
+    assert.ok(css.includes(sel), `${sel} 上下文禁用样式应保留`);
+  }
+  const app = web('app.js');
+  for (const id of ['renderCommitPanel', 'commitCreate', 'commitNext']) {
+    assert.ok(!app.includes(id), `${id} 应随批量 Commit 面板回退移除`);
+  }
+  // 2) BUG-20260910-017：icon-check 残留负向与按钮文字回写负向
+  assert.ok(!/\.icon-check\b/.test(css), '样式表不应残留 icon-check 降字号修补规则');
+  assert.doesNotMatch(app, /\$\('#selectOperable'\)[^;\n]*\.textContent\s*=/, '不得向全选按钮写回文字');
+  assert.doesNotMatch(app, /\$\('#selectNone'\)[^;\n]*\.textContent\s*=/, '不得向全不选按钮写回文字');
+  // 3) BUG-20260922-001：ZCode 会话排他文案零残留，通用指引词条保留
+  const build = web('build.js');
+  const i18n = web('i18n.js');
+  for (const [name, src] of [['app.js', app], ['build.js', build], ['i18n.js', i18n]]) {
+    assert.ok(!src.includes('ZCode 会话'), `${name} 不得出现「ZCode 会话」排他指引`);
+  }
+  assert.ok(i18n.includes('或直接打开您使用的 Agent 客户端手动新建会话并粘贴提示词'), '通用手动打开指引词条应保留');
+  assert.ok(!i18n.includes('或在 ZCode 会话运行'), '旧 notice 词典键应随中文原文移除');
+  // 4) BUG-20260909-017：前端不得残留旧模型配置行文案
+  assert.ok(!app.includes('子代理模型配置') && !app.includes('设置「批量任务」'), '前端不得残留旧模型配置行');
+  // 5) BUG-20260914-014：010 回退标识残留清零（拼接构造避免自命中）与历史文档保留
+  const marks = [['pending', 'ManualRuns'], ['pending', 'Commits'], ['BUG-', '20260914-010'], ['bug-held-notice-', '20260914-010']];
+  for (const rel of ['batch.mjs', 'git-flow.mjs']) {
+    const src = libFile(rel);
+    for (const [a, b] of marks) assert.ok(!src.includes(a + b), `${rel} 不应残留 010 独有标识 ${a + b}`);
+  }
+  for (const f of ['app.js', 'i18n.js', 'style.css']) {
+    assert.ok(!web(f).includes(['待人工', '提交'].join('')), `${f} 不应残留「待人工提交」分组文案`);
+  }
+  assert.equal(existsSync(new URL('../../agent-team-board/data/bugs/BUG-20260914-010/README.md', import.meta.url)), true, '010 条目文档应保留（历史原样）');
+  // 6) BUG-20260912-004：动态词条英文模板必须含 ASCII 锚点（反向词典不自匹配中文）
+  await import('../web/i18n.js');
+  const I = globalThis.ATBI18N;
+  assert.ok(I, 'i18n.js 应在 globalThis.ATBI18N 暴露接口');
+  const anchorless = Object.entries(I._dict.EN_DYNAMIC).filter(([, v]) => !/[A-Za-z]/.test(String(v)));
+  assert.deepEqual(anchorless.map(([k]) => k), [], `无英文锚点词条会自馈叠字：${anchorless.map(([k]) => k).join('、')}`);
+  // 7) BUG-20260916-001：发布新模块不导入旧发布 API / 执行器 / 存储
+  for (const file of ['build-publish.mjs', 'build-publish-store.mjs', 'build-publish-api.mjs']) {
+    assert.doesNotMatch(libFile(file), /from ['"].*(?:product-release|release-store|release-git|webapp-profile|site-materials)/, `${file} 不得导入旧发布模块`);
+  }
+  assert.doesNotMatch(web('build.js'), /\/api\/product-release/, '发布前端不得调用旧产品发布接口');
+});
+
+// 原顶栏静态约束集中保留；页面实际布局由 SC-SITE-01 覆盖。
+{
+const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web');
+const css = fs.readFileSync(path.join(webRoot, 'style.css'), 'utf8');
+const flat = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
+
+// 本测试断言的是「基础规则」契约。早期 helper 盲取首个同名规则即成立，
+// REQ-20260903-002 v3 在 ≤640 断点内新增了 .view-tabs/.top-actions 覆盖规则，
+// 会按文件顺序遮蔽后面的基础规则——故先剥掉所有 @media 块再查找。
+function stripMediaBlocks(src) {
+  let out = '';
+  let i = 0;
+  while (i < src.length) {
+    const m = src.indexOf('@media', i);
+    if (m === -1) {
+      out += src.slice(i);
+      break;
+    }
+    out += src.slice(i, m);
+    let j = src.indexOf('{', m) + 1;
+    let depth = 1;
+    while (j < src.length && depth > 0) {
+      if (src[j] === '{') depth++;
+      else if (src[j] === '}') depth--;
+      j++;
+    }
+    i = j;
+  }
+  return out;
+}
+const baseCss = stripMediaBlocks(flat);
+
+function rule(sel) {
+  const i = baseCss.indexOf(sel + ' {');
+  assert.ok(i >= 0, `未找到基础规则 ${sel}`);
+  const end = baseCss.indexOf('}', i);
+  return baseCss.slice(i, end);
+}
+
+
+test('STATIC-TOPBAR-#1 .brand-text 可收缩（min-width: 0），路径省略号能生效', () => {
+  assert.match(rule('.brand-text'), /min-width:\s*0/);
+});
+test('STATIC-TOPBAR-#2 .path 不再用 vw 硬上限，改为 100% + 省略号', () => {
+  assert.ok(!/\.path \{[^}]*max-width:\s*46vw/.test(flat), '仍存在 max-width: 46vw');
+  assert.match(rule('.path'), /max-width:\s*100%/);
+  assert.match(rule('.path'), /text-overflow:\s*ellipsis/);
+});
+test('STATIC-TOPBAR-#3 模块导航行不被压缩且可横滑（REQ-20260907-004 第二行；顶栏已无视图切换）', () => {
+  assert.match(rule('.module-nav'), /flex:\s*none/);
+  assert.match(rule('.module-nav'), /overflow-x:\s*auto/, '导航项多时横滑不溢出');
+  assert.match(rule('.module-nav .view-tab'), /white-space:\s*nowrap/, '导航项文字不换行');
+});
+test('STATIC-TOPBAR-#4 .top-actions 不被压缩（flex: none）', () => {
+  assert.match(rule('.top-actions'), /flex:\s*none/);
+});
+test('STATIC-TOPBAR-#5 ≤640px 顶栏允许换行降级（聚合所有同名断点块：紧凑化规则在文件末尾独立块中）', () => {
+  const re = /@media \(max-width: 640px\) \{/g;
+  let all = '';
+  let m;
+  let found = false;
+  while ((m = re.exec(flat)) !== null) {
+    found = true;
+    let i = m.index + m[0].length;
+    let depth = 1;
+    while (i < flat.length && depth > 0) {
+      if (flat[i] === '{') depth++;
+      else if (flat[i] === '}') depth--;
+      i++;
+    }
+    all += flat.slice(m.index + m[0].length, i - 1) + ' ';
+  }
+  assert.ok(found, '缺少 640px 断点');
+  assert.match(all, /\.topbar \{[^}]*flex-wrap:\s*wrap/);
+});
+
+}
+
+// 原 Bug 归因命令与文档静态约束集中保留。
+{
+const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const read = (...seg) => fs.readFileSync(path.join(pluginRoot, ...seg), 'utf8');
+
+const bugCmd = read('commands', 'bug.md');
+const devCmd = read('commands', 'dev.md');
+const skill = read('skills', 'agent-team-board', 'SKILL.md');
+const reqCmd = read('commands', 'req.md');
+const boardCmd = read('commands', 'board.md');
+
+// 样例：BUG-20260830-001 的 README（独立 bug 目录）
+const dataRoot = path.join(pluginRoot, 'agent-team-board');
+const bugDirs = [
+  path.join(dataRoot, 'data', 'bugs'),
+  ...fs.readdirSync(path.join(dataRoot, 'data', 'requirements'))
+    .map((r) => path.join(dataRoot, 'data', 'requirements', r, 'bugs')),
+];
+let exemplar = null;
+for (const d of bugDirs) {
+  const f = path.join(d, 'BUG-20260830-001', 'README.md');
+  if (fs.existsSync(f)) { exemplar = fs.readFileSync(f, 'utf8'); break; }
+}
+// 正例（REQ-20260908-012）：BUG-20260907-017 README 头部元信息区含引入来源行
+let headOriginExemplar = null;
+for (const d of bugDirs) {
+  const f = path.join(d, 'BUG-20260907-017', 'README.md');
+  if (fs.existsSync(f)) { headOriginExemplar = fs.readFileSync(f, 'utf8'); break; }
+}
+
+
+test('STATIC-TRACE-R1 /bug 登记阶段不要求引入来源（归因留待修复阶段）', () => {
+  assert.match(bugCmd, /不在登记阶段|登记.*不.*填写|修复阶段/, '须说明引入来源不在登记时填写');
+  assert.doesNotMatch(bugCmd, /引入来源（必填/, '登记阶段不得要求必填引入来源');
+  assert.doesNotMatch(bugCmd, /三选一/, '登记阶段不得要求三选一');
+});
+
+test('STATIC-TRACE-R2 /dev 修复 Bug 归因必填：三选一 + atb 核验 + 写入 design「引入来源（源单）」节 + README 开头头部行', () => {
+  assert.match(devCmd, /引入来源/, '修复 Bug 需引入来源归因');
+  assert.match(devCmd, /atb(\.mjs)? (list|show)/, '须用 atb list/show 核验来源 ID 存在');
+  assert.match(devCmd, /YYYYMMDD-NNN|REQ-\/BUG-编号/, '须给出 ID 格式');
+  // REQ-20260908-009：归因详述落点为 design.md「引入来源（源单）」节
+  assert.match(devCmd, /引入来源（源单）/, '须写入 design.md「引入来源（源单）」节');
+  // REQ-20260908-012：README 开头头部 `- 引入来源：` 行速览（第一屏可见）
+  assert.match(devCmd, /README 开头头部/, '须要求在 Bug README 开头头部补写 `- 引入来源：` 行');
+  assert.doesNotMatch(devCmd, /末尾[^。\n]*关联（引入来源）|关联（引入来源）[^。\n]*末尾/,
+    '不得再要求写入 README 末尾「关联（引入来源）」节');
+  assert.match(devCmd, /未定位/, '须有「未定位」规则');
+  assert.match(devCmd, /排查过程/, '未定位须附排查过程');
+  assert.match(devCmd, /编造|猜测/, '须明确禁止猜测编造');
+});
+
+test('STATIC-TRACE-R3 /dev 修复 Bug 时根因分析与 test-report 写明来源', () => {
+  assert.match(devCmd, /引入来源/, '需含引入来源要求');
+  assert.match(devCmd, /test-report/, 'test-report 须包含来源');
+  assert.match(devCmd, /根因|design\.md/, '根因分析（design.md 或 README）须包含来源');
+  assert.match(devCmd, /未定位/, '未定位情形须有规则');
+});
+
+test('STATIC-TRACE-R4 SKILL.md 数据规范与 TDD 流程含归因标准（修复阶段）', () => {
+  // REQ-20260908-009：归因详述落点为 design.md「引入来源（源单）」节
+  assert.match(skill, /引入来源（源单）/, '数据规范需说明 Bug design.md「引入来源（源单）」节');
+  // REQ-20260908-012：README 开头头部 `- 引入来源：` 行速览口径 + 防旧口径回潮
+  assert.match(skill, /README 开头头部/, '数据规范须要求来源行写入 Bug README 开头头部');
+  assert.doesNotMatch(skill, /末尾[^。\n]*关联（引入来源）|关联（引入来源）[^。\n]*末尾/,
+    '不得再表述为写入 README 末尾「关联（引入来源）」节');
+  assert.match(skill, /修复阶段|修复时/, '归因须发生在修复阶段');
+  assert.match(skill, /登记.*不|不在登记|登记时可暂空/, '须写明登记阶段不要求引入来源');
+  assert.match(skill, /未定位/);
+  assert.match(skill, /排查过程|编造/, 'SKILL 同样要求排查说明或禁止编造');
+});
+
+test('STATIC-TRACE-R5 样例 BUG-20260830-001 README 含来源链', () => {
+  assert.ok(exemplar, '找不到 BUG-20260830-001 的 README');
+  assert.match(exemplar, /## 关联/, '样例需有「关联」节');
+  assert.match(exemplar, /REQ-20260830-002/, '样例来源链需指向 REQ-20260830-002');
+});
+
+test('STATIC-TRACE-R5b 正例 BUG-20260907-017 README 开头头部含引入来源行（REQ-20260908-012）', () => {
+  assert.ok(headOriginExemplar, '找不到 BUG-20260907-017 的 README');
+  assert.match(headOriginExemplar, /^- 引入来源：REQ-20260907-003/m, '头部须含来源行');
+  const lines = headOriginExemplar.split('\n');
+  const originIdx = lines.findIndex((l) => l.startsWith('- 引入来源：'));
+  const reqIdx = lines.findIndex((l) => l.startsWith('- 归属需求：'));
+  const createdIdx = lines.findIndex((l) => l.startsWith('- 创建：'));
+  assert.ok(originIdx > 0, '来源行须位于头部元信息区');
+  if (reqIdx >= 0) assert.ok(originIdx > reqIdx, '来源行须在「归属需求」行之后');
+  assert.ok(createdIdx > originIdx, '来源行须在「创建」行之前');
+});
+
+test('STATIC-TRACE-R6 未泄漏到 /req、/board，且核心步骤保留', () => {
+  assert.doesNotMatch(reqCmd, /引入来源/, '/req 不应包含引入来源要求');
+  assert.doesNotMatch(boardCmd, /引入来源/, '/board 不应包含引入来源要求');
+  assert.match(reqCmd, /标题/, '/req 核心步骤（提炼标题）保留');
+  assert.match(boardCmd, /api\/health|8888/, '/board 核心步骤（探测服务）保留');
+});
+
+}
+
+// 原视图接线静态约束集中保留，用户可见行为由页面测试覆盖。
+test('STATIC-VIEW-GLUE 视图接线约束', () => {
+const ts = createRequire(import.meta.url)('typescript');
+const view = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+const source = ts.createSourceFile('app.js', view, ts.ScriptTarget.Latest, true);
+const unnecessary = ['appActions', 'boardInteractionActions', 'itemInteractionActions', 'confirmInteractionActions', 'taskInteractionActions', 'fileInteractionActions', 'settingsInteractionActions', 'setView', 'poll', 'visibleItems', 'plannedQueue', 'submitEditPanel', 'deleteItem', 'gotoRuns', 'createBatchAndCopy', 'refreshRefine', 'refreshSummary', 'refreshTranslate'];
+const names = source.statements.filter(ts.isFunctionDeclaration).map(n => n.name?.text);
+assert.deepEqual(names.filter(name => unnecessary.includes(name)), [], 'View 不保留工厂装配与纯业务转发薄壳');
+const events = [];
+const selectors = new Map();
+function scan(node) {
+  if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && /querySelector\(/.test(node.initializer.getText(source))) selectors.set(node.name.text, node.initializer.getText(source));
+  if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'addEventListener') events.push(node.getText(source) + (ts.isIdentifier(node.expression.expression) ? selectors.get(node.expression.expression.text) || '' : ''));
+  ts.forEachChild(node, scan);
+}
+scan(source);
+for (const id of ['#filterBar', '#editRetry', '#selectOperable', '#refineCreate', '#cxResumeItem']) {
+  assert.ok(events.some(text => text.includes(id) && text.includes('applicationActions()')), `${id} 事件直接触发 application action`);
+}
+});
