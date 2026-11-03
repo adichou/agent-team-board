@@ -1,11 +1,15 @@
 // 需求状态流转（Status Board「需求」模块）浏览器功能用例：真实页面与生产前后端，环境边界
 // 使用 litenvi-node（lite 链）。覆盖面：卡片接受与撤销、详情各档起点状态操作（接受/移入计划/
 // 驳回待接受/移出计划/退回已计划/确认完成/驳回完成）的落盘与 history 记录、可撤销流转的
-// toast 撤销、退回清空认领与上报标记且不可撤销、状态变更失败后重试、完善中条目禁止驳回。
+// toast 撤销、退回清空认领与上报标记且不可撤销、状态变更失败后重试、完善中条目禁止驳回、
+// 确认完成释放认领锁与驳回清理残留锁（2026-11-02 承接顶层退役的 lock-lifecycle 页面等价面）、
+// 移入计划档位按钮与指引文案（承接 plan-wording）、存量待对齐条目移出主流程（承接
+// pending-alignment）。
 // 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
+import liteFs from 'litenvi-node/lite-fs.mjs';
 import { BOARD_ROOT, openReqBoard, readState } from '../lite-board.mjs';
 import { row, lane, openItem, SEL, drawerAct } from './req-selectors.mjs';
 
@@ -225,5 +229,144 @@ test('SC-REQ-FLOW-11 完善中的条目禁止驳回', async t => {
   await openItem(f, a.id);
   // 预期 2：驳回按钮禁用（完善中不可驳回）但详情仍可查看
   await expect(f.page.locator(drawerAct('submitted'))).toBeDisabled();
+});
+
+/**
+ * 场景：真实状态文件写入失败不追加状态或历史，解除故障后可在页面重试。
+ * 输入：【文件】待接受条目；【故障】仅该条目runtime/status写入注入EIO；【界面】点击接受，解除后再接受并重读两次。
+ * 预期：失败来自后端500且原状态文件逐字不变；重试只有一条接受历史，读取不改文件、不产生Git提交。
+ * 单号：REQ-20261031-004；来源plan-failure.mjs#writeFailureKeepsSubmitted、retryAfterFaultCleared。
+ */
+test('SC-REQ-FLOW-12 状态文件EIO与解除后重试', async t => {
+  const a = item(1), f = await openReqBoard(t, boardData({ items: [a] }));
+  const file = `${BOARD_ROOT}/runtime/status/${a.id}.json`, before = f.environment.fs.readTextFile(file);
+  const remove = liteFs.inject({ op: 'writeFileSync', matches: path => path.includes('/runtime/status/') && path.includes(a.id), code: 'EIO' });
+  try {
+    await row(f, a.id).getByRole('button', { name: `接受 ${a.id}`, exact: true }).click();
+    await expect(f.page.locator(SEL.toast)).toContainText('失败 1 条');
+    assert.equal(f.requests('POST', `/api/item/${a.id}/status`)[0].serverResponse.status, 500, '真实文件写故障应返回500');
+    assert.match(f.requests('POST', `/api/item/${a.id}/status`)[0].serverResponse.json.error, /EIO|写入失败/, '后端错误应保留真实文件故障原因');
+    assert.equal(f.environment.fs.readTextFile(file), before, '写失败不能留下状态或历史改动');
+  } finally { remove(); }
+  await row(f, a.id).getByRole('button', { name: `接受 ${a.id}`, exact: true }).click();
+  await expect.poll(() => readState(f, a.id).status).toBe('accepted');
+  assert.equal(readState(f, a.id).history.length, 1, '失败不记历史，只有成功接受一条');
+  const saved = f.environment.fs.readTextFile(file);
+  for (let read = 0; read < 2; read++) {
+    await f.page.reload(); await lane(f, 'accepted');
+    await expect(row(f, a.id)).toBeVisible();
+    assert.equal(f.environment.fs.readTextFile(file), saved, '重读不能改写状态或时间');
+  }
+  assert.equal(f.requests('POST', `/api/item/${a.id}/status`).length, 2, '失败和显式重试各一次');
+  assert.equal(f.environment.git.log().length, 0, '状态流转不得产生Git提交');
+});
+
+/**
+ * 场景：待接受条目不能直接计划，计划后没有重复计划入口。
+ * 输入：【文件】待接受条目；【界面】详情先查看资格，再接受并计划，连续重开两次。
+ * 预期：接受前和计划后均无计划控件；只有接受/计划两次写入，历史、owner及更新时间在重读后保持。
+ * 单号：REQ-20261031-004；来源plan-requirement.mjs#planGuardRejectsUnacceptedItem、planAcceptedRequirement重复请求的页面资格改写。
+ */
+test('SC-REQ-FLOW-13 计划入口前置条件与重复保护', async t => {
+  const a = item(1), f = await openReqBoard(t, boardData({ items: [a] }));
+  await openItem(f, a.id);
+  await expect(f.page.locator(drawerAct('planned'))).toHaveCount(0);
+  assert.equal(f.requests('POST', `/api/item/${a.id}/status`).length, 0, '未接受条目不能直接计划');
+  await f.page.locator(drawerAct('accepted')).click();
+  await expect.poll(() => readState(f, a.id).status).toBe('accepted');
+  await f.page.locator(drawerAct('planned')).click();
+  await expect.poll(() => readState(f, a.id).status).toBe('planned');
+  const planned = readState(f, a.id);
+  assert.equal(planned.owner, null, '移入计划不能自动认领');
+  for (let read = 0; read < 2; read++) {
+    await f.page.reload(); await lane(f, 'planned'); await openItem(f, a.id);
+    await expect(f.page.locator(drawerAct('planned'))).toHaveCount(0);
+    assert.deepEqual(readState(f, a.id), planned, '重复查看不能追加历史或刷新更新时间');
+  }
+  assert.equal(f.requests('POST', `/api/item/${a.id}/status`).length, 2, '只执行接受和计划两次操作');
+});
+
+/** 场景：确认完成即释放认领锁——待测试条目带认领锁时页面确认完成，落盘 done 且锁文件移除。
+ * 单号 BUG-20260903-002（来源 lock-lifecycle.test.mjs#L2）。 */
+test('SC-REQ-FLOW-14 确认完成释放认领锁', async t => {
+  // 输入：一个待测试条目，种子认领锁 runtime/.locks/<id>.lock
+  const a = item(1, { status: 'in-progress', owner: 'codex', agentCompletedAt: '2026-10-07T10:00:00.000Z', lastReport: { at: '2026-10-07T10:00:00.000Z', coverage: 85 } });
+  const lockFile = `${BOARD_ROOT}/runtime/.locks/${a.id}.lock`;
+  const f = await openReqBoard(t, boardData({ items: [a], seed(fs) {
+    fs.mkdirSync(`${BOARD_ROOT}/runtime/.locks`, { recursive: true });
+    fs.writeFileSync(lockFile, JSON.stringify({ owner: 'codex', at: '2026-10-07T09:00:00.000Z' }));
+  } }));
+  await lane(f, 'confirming');
+  await openItem(f, a.id);
+  // 输入：点「确认完成」
+  await f.page.locator(drawerAct('done')).click();
+  // 预期 1：落盘 done
+  await expect.poll(() => readState(f, a.id).status).toBe('done');
+  // 预期 2：认领锁文件随确认完成释放
+  await expect.poll(() => f.environment.fs.exists(lockFile)).toBe(false);
+  // 预期 3：确认完成不产生管理提交（Git 工作区零新提交）
+  assert.equal(f.environment.git.log().length, 0, '确认完成不得产生管理提交');
+});
+
+/** 场景：驳回完成清理残留锁——已完成条目带旧版本残留锁时页面驳回，落盘 in-progress 且锁清理。
+ * 单号 BUG-20260903-002（来源 lock-lifecycle.test.mjs#L3）。 */
+test('SC-REQ-FLOW-15 驳回清理残留锁', async t => {
+  // 输入：一个已完成条目，种子残留认领锁
+  const a = item(1, { status: 'done', owner: 'codex' });
+  const lockFile = `${BOARD_ROOT}/runtime/.locks/${a.id}.lock`;
+  const f = await openReqBoard(t, boardData({ items: [a], seed(fs) {
+    fs.mkdirSync(`${BOARD_ROOT}/runtime/.locks`, { recursive: true });
+    fs.writeFileSync(lockFile, JSON.stringify({ owner: 'codex', at: '2026-11-01T00:00:00.000Z' }));
+  } }));
+  await lane(f, 'done');
+  await openItem(f, a.id);
+  // 输入：点「驳回完成」（回开发中）
+  await f.page.locator(drawerAct('in-progress')).click();
+  // 预期 1：落盘 in-progress
+  await expect.poll(() => readState(f, a.id).status).toBe('in-progress');
+  // 预期 2：残留锁文件被清理
+  await expect.poll(() => f.environment.fs.exists(lockFile)).toBe(false);
+});
+
+/** 场景：移入计划档位按钮与指引文案契约——accepted 行档位悬停提示与详情按钮统一「移入计划」
+ * 措辞（data-act=planned、data-label=移入计划），planned 档详情为「移出计划」，页面无旧文案
+ * 「改为已计划」。 单号 BUG-20260908-006（来源 plan-wording.test.mjs#W1、W3）。 */
+test('SC-REQ-FLOW-16 移入计划档位按钮与指引文案', async t => {
+  // 输入：一个已接受 + 一个已计划条目
+  const a = item(1, { status: 'accepted' }), b = item(2, { status: 'planned' });
+  const f = await openReqBoard(t, boardData({ items: [a, b] }));
+  // 预期 1：accepted 行档位悬停提示指引「移入计划」（LANE_HINT 单一事实源透出在行 title 上）
+  await lane(f, 'accepted');
+  await expect(row(f, a.id)).toHaveAttribute('title', /排入开发计划/);
+  // 输入：打开 accepted 详情
+  await openItem(f, a.id);
+  // 预期 2：操作按钮为「移入计划」契约（data-act=planned + data-label=移入计划），无旧文案
+  const moveBtn = f.page.locator(drawerAct('planned'));
+  await expect(moveBtn).toHaveText(/移入计划/);
+  assert.equal(await moveBtn.getAttribute('data-label'), '移入计划', '按钮应保留 data-label=移入计划 契约');
+  assert.equal(await f.page.getByText('改为已计划').count(), 0, '页面不应再出现旧文案「改为已计划」');
+  // 输入：切已计划档打开 planned 详情
+  await lane(f, 'planned');
+  await openItem(f, b.id);
+  // 预期 3：planned 档「移出计划」文案不受影响（data-act=accepted）
+  await expect(f.page.locator(drawerAct('accepted'))).toHaveText(/移出计划/);
+});
+
+/** 场景：存量 pending-alignment 条目移出主流程——六档列表均不渲染、无「对齐」按钮，新条目
+ * 正常呈现作对照。 单号 REQ-20260903-001（来源 pending-alignment.test.mjs#R1、R5）。 */
+test('SC-REQ-FLOW-17 存量待对齐条目移出主流程', async t => {
+  // 输入：一个 pending-alignment 存量条目（历史数据直写形态）+ 一个待接受条目作对照
+  const legacy = item(1, { status: 'pending-alignment', owner: 'legacy-session' });
+  const fresh = item(2);
+  const f = await openReqBoard(t, boardData({ items: [legacy, fresh] }));
+  // 预期 1：六档均不渲染存量待对齐条目（主流程无进入边、无该档）
+  for (const l of ['submitted', 'accepted', 'planned', 'developing', 'confirming', 'done']) {
+    await lane(f, l);
+    await expect(row(f, legacy.id)).toHaveCount(0);
+  }
+  // 预期 2：对照条目在待接受档正常可见，页面无「对齐」按钮
+  await lane(f, 'submitted');
+  await expect(row(f, fresh.id)).toBeVisible();
+  assert.equal(await f.page.getByRole('button', { name: /对齐/ }).count(), 0, '不应再有「对齐」按钮');
 });
 

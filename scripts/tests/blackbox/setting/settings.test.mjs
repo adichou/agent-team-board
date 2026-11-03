@@ -106,6 +106,13 @@ test('SC-SETTING-03 任务设置读取失败重试', async t => {
   await expect(f2.page.locator('#lmMigrate')).toBeVisible();
   // 预期 4：失败只落在派发分区内的错误条（带重试），不吞掉其他分区
   await expect(f2.page.locator('#csRetry')).toBeVisible();
+  const failedReads = f2.requests('GET', '/api/dispatch/settings').length;
+  f2.clearFaults(); await f2.page.locator('#csRetry').click();
+  await expect(f2.page.locator('#csRetry')).toHaveCount(0);
+  assert.equal(f2.requests('GET', '/api/dispatch/settings').length, failedReads + 1, '显式重试应只补读一次派发设置');
+  await f2.page.locator('[data-view="commands"]').first().click(); await f2.page.getByRole('button', { name: '设置', exact: true }).click();
+  await expect(f2.page.locator('#tsSave')).toBeEnabled();
+  assert.equal(f2.requests('GET', '/api/dispatch/settings').length, failedReads + 1, '已缓存的派发设置不能在重开设置时重复获取');
 });
 
 /** 场景：上架目标只更新当前项目键（其他项目保留），保存一次、刷新维持。单号 REQ-20261025-001（来源 settings-completion.mjs#targetSaveSingleFlightAndReleaseContextPreserved）。 */
@@ -423,4 +430,155 @@ test('SC-SETTING-15 历史非布尔设置默认关闭', async t => {
     fs.writeFileSync(`${BOARD_ROOT}/runtime/tasks/settings.json`, JSON.stringify({ version: 1, refine: { autoPlanAfterDone: 1 } }));
   } });
   await expect(f.page.locator('#tsAutoPlan')).not.toBeChecked();
+});
+
+/**
+ * 场景：官网旧保存迟到后不覆盖新项目草稿，新项目仍可继续保存。
+ * 输入：【文件】两个注册项目和有效官网仓库；【界面】旧官网保存响应在途时切项目、填新产品id，然后放行并保存。
+ * 预期：旧请求绑定主项目，新草稿保留、忙态解除；新请求绑定第二项目且持久化，无额外保存。
+ * 单号：REQ-20261031-004；来源settings-completion.mjs#saveAfterProjectSwitchReleasesItsBusyWithoutReplacingNewDraft。
+ */
+test('SC-SETTING-16 官网保存跨项目迟到与再次保存', async t => {
+  const f = await openSettings(t, { seed(fs) { seedHomepageData(fs); seedSecondProject(fs); } });
+  const gate = Promise.withResolvers();
+  await f.environment.http.injectFault({ method: 'POST', path: '/api/build-publish/config', phase: 'response', wait: gate.promise, once: true });
+  try {
+    await expect(f.page.locator('#homepageSave')).toBeEnabled();
+    await f.page.locator('#homepageProductId').fill('old-project');
+    await f.page.locator('#homepageSave').click();
+    await expect(f.page.locator('#homepageSave')).toBeDisabled();
+    await f.page.locator('#projectSel').selectOption(SECOND_ROOT);
+    await expect(f.page.locator('#homepageSave')).toBeEnabled();
+    await f.page.locator('#homepageProductId').fill('second-draft');
+    gate.resolve();
+    await expect.poll(() => f.requests('POST', '/api/build-publish/config').filter(r => !!r.response).length).toBe(1);
+    await expect(f.page.locator('#homepageProductId')).toHaveValue('second-draft');
+    await expect(f.page.locator('#homepageSave')).toBeEnabled();
+    await f.page.locator('#homepageSave').click();
+    await expect(f.page.locator('#homepageStatus')).toContainText('已保存');
+    const calls = f.requests('POST', '/api/build-publish/config');
+    assert.equal(calls.length, 2, '两个项目各明确保存一次');
+    assert.deepEqual(calls.map(r => new URLSearchParams(r.query).get('project')), [PROJECT_ROOT, SECOND_ROOT], '保存应绑定各自发起项目');
+    assert.equal(JSON.parse(calls[1].body).productId, 'second-draft', '第二项目保存应采用新草稿');
+    for (let i = 0; i < 2; i++) { await f.page.reload(); await expect(f.page.locator('#homepageProductId')).toHaveValue('second-draft'); }
+    assert.equal(f.requests('POST', '/api/build-publish/config').length, 2, '两次重读不能重复保存');
+  } finally { gate.resolve(); }
+});
+
+/**
+ * 场景：官网和目标读取在途禁止编辑，读取完成恢复；目标保存单飞并提示缺少ASC凭据。
+ * 输入：【文件】空默认设置；【界面】挂起配置读取，放行后选择App Store，再挂起保存响应并重复点击坐标。
+ * 预期：未加载禁用，默认none，成功后可用；缺凭据可见；保存忙态禁止重复请求，最终目标真实持久化。
+ * 单号：REQ-20261031-004；来源settings-completion.mjs#targetSaveSingleFlightAndReleaseContextPreserved、settings-residual-completion.mjs#settingsDefaultsAndAvailability。
+ */
+test('SC-SETTING-17 配置加载资格与目标单飞', async t => {
+  const read = Promise.withResolvers(), write = Promise.withResolvers();
+  const f = await openSettings(t, { faults: [{ method: 'GET', path: '/api/build-publish/config', phase: 'response', wait: read.promise }] });
+  try {
+    await expect(f.page.locator('#homepageSave')).toBeDisabled();
+    await expect(f.page.locator('#rtSave')).toBeDisabled();
+    await expect(f.page.locator('input[name="releaseTarget"][value="none"]')).toBeChecked();
+    read.resolve(); f.clearFaults();
+    await expect(f.page.locator('#homepageSave')).toBeEnabled(); await expect(f.page.locator('#rtSave')).toBeEnabled();
+    await expect(f.page.locator('.release-target')).toContainText('未检测到 ASC 凭据');
+    await f.page.locator('input[name="releaseTarget"][value="app-store"]').check();
+    await f.environment.http.injectFault({ method: 'POST', path: '/api/build-publish/config', phase: 'response', wait: write.promise, once: true });
+    const box = await f.page.locator('#rtSave').boundingBox();
+    await f.page.locator('#rtSave').click(); await expect(f.page.locator('#rtSave')).toBeDisabled();
+    await f.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    assert.equal(f.requests('POST', '/api/build-publish/config').length, 1, '在途目标保存不能重复请求');
+    write.resolve(); await expect(f.page.locator('#rtSave')).toBeEnabled();
+    await expect(f.page.locator('input[name="releaseTarget"][value="app-store"]')).toBeChecked();
+    assert.equal(JSON.parse(f.environment.fs.readTextFile(CONFIG_FILE)).releaseTargets.project, 'app-store', '真实服务端应保存目标');
+  } finally { read.resolve(); write.resolve(); }
+});
+
+
+/**
+ * 场景：官网和目标读取/保存的旧成功或错误响应不污染新项目，加载与忙态归各自项目。
+ * 输入：【文件】两个注册项目、有效官网仓库及ASC凭据存在标记；【界面】四轮覆盖读取/保存×成功/503在途切项目，填新产品id与目标后放行。
+ * 预期：新项目草稿、目标不变，无旧错误或成功反馈；保存入口可用且新保存生效，ASC已配置不警告。
+ * 单号：REQ-20261031-004；来源settings-factory-completion.mjs#seqAndOwnershipBranches、homepageAndReleaseLoadBranches、homepageAndReleaseSaveBranches。
+ */
+test('SC-SETTING-18 配置读取保存迟到成功与错误矩阵', async t => {
+  for (const mode of ['read', 'save']) for (const fail of [false, true]) {
+    const gate = Promise.withResolvers();
+    const fault = { method: mode === 'read' ? 'GET' : 'POST', path: '/api/build-publish/config', query: { project: PROJECT_ROOT }, phase: 'response', wait: gate.promise, ...(fail ? { status: 503, body: { error: '旧项目配置错误' } } : {}) };
+    const f = await openSettings(t, { seed(fs) { seedHomepageData(fs); seedSecondProject(fs); fs.writeFileSync(`${path.dirname(REGISTRY_FILE)}/../.appstoreconnect/config.json`, '{}'); }, faults: mode === 'read' ? [fault] : [] });
+    try {
+      if (mode === 'save') {
+        await expect(f.page.locator('#rtSave')).toBeEnabled();
+        await f.page.locator('input[name="releaseTarget"][value="app-store"]').check();
+        await f.environment.http.injectFault(fault); await f.page.locator('#rtSave').click();
+        await expect(f.page.locator('#rtSave')).toBeDisabled();
+      } else await expect(f.page.locator('#homepageSave')).toBeDisabled();
+      await f.page.locator('#projectSel').selectOption(SECOND_ROOT);
+      await expect(f.page.locator('#homepageSave')).toBeEnabled();
+      await expect.poll(() => f.requests('GET', '/api/build-publish/config').filter(r => new URLSearchParams(r.query).get('project') === SECOND_ROOT && !r.response).length).toBe(0);
+      await f.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await f.page.locator('#homepageProductId').fill('new-project-draft');
+      if (mode === 'read') await f.page.locator('input[name="releaseTarget"][value="app-store"]').check();
+      gate.resolve();
+      await expect.poll(() => f.requests(fault.method, fault.path).filter(r => new URLSearchParams(r.query).get('project') === PROJECT_ROOT && !r.response).length).toBe(0);
+      await expect(f.page.locator('#homepageProductId'), `${mode}/${fail}迟到不能覆盖新项目草稿`).toHaveValue('new-project-draft');
+      await expect(f.page.locator(`input[name="releaseTarget"][value="${mode === 'read' ? 'app-store' : 'none'}"]`)).toBeChecked();
+      await expect(f.page.locator('.homepage')).not.toContainText('旧项目配置错误'); await expect(f.page.locator('.release-target')).not.toContainText('旧项目配置错误');
+      await expect(f.page.locator('.release-target')).not.toContainText('未检测到 ASC 凭据');
+      await expect(f.page.locator('#homepageSave')).toBeEnabled(); await expect(f.page.locator('#rtSave')).toBeEnabled();
+      await f.page.locator('#homepageSave').click(); await expect(f.page.locator('#homepageStatus')).toContainText('已保存');
+      assert.equal(new URLSearchParams(f.requests('POST', '/api/build-publish/config').at(-1).query).get('project'), SECOND_ROOT, '后续保存必须属于新项目');
+    } finally { gate.resolve(); }
+  }
+});
+
+/** 场景：设置页无批量 Commit 分区——就绪态分区不含批量 Commit，保存载荷不携带 commit 键
+ * （2026-11-02 承接顶层退役的 commit-rollback-20260911-006 设置页面）。
+ * 单号 REQ-20260911-006（来源 commit-rollback-20260911-006.test.mjs#E1、S1）。 */
+test('SC-SETTING-19 无批量Commit分区且保存载荷不含commit', async t => {
+  // 输入：空看板进入设置页
+  const f = await openSettings(t);
+  // 预期 1：设置页无「批量 Commit」分区文案
+  assert.equal(await f.page.locator('#settingsView').getByText('批量 Commit').count(), 0,
+    '设置页不应再有批量 Commit 分区');
+  // 输入：勾选批量任务开关并保存
+  await f.page.locator('#tsAutoPlan').check();
+  await f.page.locator('#tsSave').click();
+  await expect(f.page.locator('#tsStatus')).toContainText('已保存');
+  // 预期 2：保存载荷不含 commit 键（回退分区不再参与设置读写）
+  const saved = f.requests('POST', '/api/tasks/settings').at(-1);
+  assert.ok(saved, '应有一次设置保存请求');
+  assert.equal('commit' in JSON.parse(saved.body), false, '保存载荷不应携带 commit 键');
+});
+
+/** 场景：官网仓库配置保存校验——相对路径被拒且不覆盖有效配置；有效仓库保存成功递增修订、
+ * 重复保存同值修订幂等（不误增）。
+ * 挂起（页面不可达契约）：非仓库目录拒绝依赖 git 仓库判定，lite-git 对任意 cwd 均视为
+ * 仓库，该拒绝分支在本世界不可复现（随迁移台账挂起，同「非 git 项目」口径）。
+ * 输入：【文件】既有有效配置（revision 3）与内存 Git 仓库；【界面】设置页官网根输入
+ * 分别保存并核对落盘配置。
+ * 预期：相对路径 400 报错、配置文件原样；有效值保存 revision 3→4；重复保存仍为 4。
+ * 单号 REQ-20261031-004；单号 BUG-20260916-001（来源 build-publish-20260916-001.test.mjs#全局配置验证失败不覆盖有效值）。 */
+test('SC-SETTING-21 官网配置校验拒绝与修订幂等', async t => {
+  const { CONFIG_FILE, INITIAL_CONFIG, UPDATED_ROOT, seedHomepageData } = await import('../lite-board.mjs');
+  const configOnDisk = () => JSON.parse(f.environment.fs.readTextFile(CONFIG_FILE));
+  const { openSettings } = await import('./setting_util.mjs');
+  // 输入：既有有效配置（revision 3）
+  const f = await openSettings(t, { seed(fs) { seedHomepageData(fs); } });
+  const rootInput = f.page.locator('#homepageRoot');
+  // 预期 1：相对路径保存被拒，配置文件原样（有效值不被覆盖）
+  await rootInput.fill('relative/path');
+  await f.page.locator('#homepageSave').click();
+  await expect(f.page.locator('#homepageStatus')).toContainText(/绝对|路径/, { timeout: 10_000 });
+  assert.equal(configOnDisk().revision, INITIAL_CONFIG.revision, '拒绝后配置文件不覆盖');
+  assert.equal(configOnDisk().homepageRepoRoot, INITIAL_CONFIG.homepageRepoRoot, '拒绝后官网根不变');
+  // 预期 2：有效仓库保存成功，修订递增一次
+  await rootInput.fill(UPDATED_ROOT);
+  await f.page.locator('#homepageSave').click();
+  await expect(f.page.locator('#homepageStatus')).toContainText('已保存', { timeout: 10_000 });
+  assert.equal(configOnDisk().homepageRepoRoot, UPDATED_ROOT, '有效仓库保存落盘');
+  assert.equal(configOnDisk().revision, INITIAL_CONFIG.revision + 1, '保存一次修订 +1');
+  // 预期 3：重复保存同值，修订幂等不误增
+  await f.page.locator('#homepageSave').click();
+  await expect(f.page.locator('#homepageStatus')).toContainText('已保存', { timeout: 10_000 });
+  assert.equal(configOnDisk().revision, INITIAL_CONFIG.revision + 1, '重复保存同值修订不变');
 });

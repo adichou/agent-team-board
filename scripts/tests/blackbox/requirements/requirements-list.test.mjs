@@ -302,6 +302,35 @@ test('SC-REQ-VISUAL-02 全选图标与工具栏单行布局', async t => {
   assert.ok(heightAfter < 48, `勾选后工具栏应保持单行高度，实得 ${heightAfter}px`);
 });
 
+/** 场景：图标盒尺寸边界——全选/全不选按钮 26×24 定宽等高盒、内联 SVG 渲染 13×13（不随字体
+ * 漂移）；行内操作图标保持 13px 字形与 26px 盒宽（工具栏图标调整不外溢到卡片操作区）；
+ * 工具栏布局口径（整组换行兜底 / 选择组不抢靠右）不回退。
+ * 单号 REQ-20261031-004；单号 BUG-20260910-017（来源 bug-caption-select-icon-size-20260910-017.test.mjs#T1 盒口径段、T3）。 */
+test('SC-REQ-VISUAL-06 图标盒尺寸边界与布局口径', async t => {
+  // 输入：三个待接受条目（行内操作图标出现在待接受行）
+  const items = [item(1), item(2), item(3)], f = await openReqBoard(t, boardData({ items }));
+  const selectAll = f.page.locator(SEL.selectAllButton), selectNone = f.page.locator(SEL.selectNoneButton);
+  // 预期 1：两按钮渲染为 26×24 定宽等高盒（基础盒口径，允许亚像素舍入）
+  for (const [name, btn] of [['全选', selectAll], ['全不选', selectNone]]) {
+    const box = await btn.boundingBox();
+    assert.ok(Math.abs(box.width - 26) <= 1 && Math.abs(box.height - 24) <= 1, `${name}按钮应约 26×24 盒：${box.width}×${box.height}`);
+    const svgBox = await btn.locator('svg').boundingBox();
+    assert.ok(svgBox.width <= 13.5 && svgBox.height <= 13.5 && svgBox.width > 0, `${name}图标渲染应 ≤13px 见方：${svgBox.width}×${svgBox.height}`);
+  }
+  // 预期 2：行内操作图标字形仍 13px、盒宽约 26px（不外溢）
+  const actIcon = row(f, items[0].id).locator('.row-acts .btn.icon-act').first();
+  assert.equal(await actIcon.evaluate(el => getComputedStyle(el).fontSize), '13px', '行内操作图标字号 13px 不变');
+  const actBox = await actIcon.boundingBox();
+  assert.ok(Math.abs(actBox.width - 26) <= 1, `行内操作图标盒宽应约 26px：${actBox.width}`);
+  // 预期 3：工具栏布局口径——整组容器 wrap 兜底、选择组组内 wrap 且不抢靠右
+  const captionWrap = await f.page.locator('#reqCaption').evaluate(el => getComputedStyle(el).flexWrap);
+  assert.equal(captionWrap, 'wrap', '#reqCaption 保留 wrap（整组换行兜底）');
+  const group = f.page.locator('.sel-group').first();
+  const gs = await group.evaluate(el => ({ wrap: getComputedStyle(el).flexWrap, ml: getComputedStyle(el).marginLeft }));
+  assert.equal(gs.wrap, 'wrap', '.sel-group 组内 wrap 兜底保留');
+  assert.notEqual(gs.ml, 'auto', '.sel-group 不自带靠右（靠右仅属 .caption-actions）');
+});
+
 /** 场景：排序下拉与搜索框同排同高平齐，窄视口下组内仍不堆叠。单号 REQ-20260910-025（来源 sort-search-align-20260910-025.test.mjs）。 单号 BUG-20260910-018（来源 bug-sort-search-flat-20260910-018.test.mjs）。 单号 BUG-20260911-001（来源 bug-sort-search-flat-recurrence-20260911-001.test.mjs）。 */
 test('SC-REQ-VISUAL-03 排序搜索平齐不堆叠', async t => {
   // 输入：已初始化空看板（排序选择器在需求模块初始化后可见）
@@ -389,4 +418,28 @@ test('SC-REQ-LIST-12 同秒排序稳定与切换恢复', async t => {
   await expect.poll(() => f.page.locator(SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id))).toEqual([b.id, a.id]);
   await f.page.locator(SEL.sortSelect).selectOption('updated-desc');
   await expect.poll(() => f.page.locator(SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id))).toEqual([a.id, b.id]);
+});
+
+/**
+ * 场景：已有搜索结果的重查在途或失败时保留结果，重试恢复且关键词不变。
+ * 输入：【文件】两个标题含共享词的条目；【界面】先搜索成功，再挂起相同查询503响应、放行后点击重试。
+ * 预期：在途及失败均保留既有两条，显示明确错误，重试清错；全程无条目写入。
+ * 单号：REQ-20261031-004；来源form-search-migration.mjs#searchLoadingErrorsAndRetryPreserveOldResults。
+ */
+test('SC-REQ-LIST-13 搜索重查失败保留既有结果', async t => {
+  const f = await openReqBoard(t, boardData({ items: [item(1, { title: '共享搜索甲' }), item(2, { title: '共享搜索乙' })] }));
+  await f.page.locator(SEL.searchInput).fill('共享搜索'); await f.page.locator(SEL.searchInput).press('Enter');
+  await expect(f.page.locator(SEL.reqRows)).toHaveCount(2);
+  const gate = Promise.withResolvers();
+  await f.environment.http.injectFault({ method: 'GET', path: '/api/search', phase: 'response', wait: gate.promise, status: 503, body: { error: '搜索重查离线' }, once: true });
+  try {
+    const before = f.requests('GET', '/api/search').length;
+    await f.page.locator(SEL.searchInput).press('Enter'); await expect.poll(() => f.requests('GET', '/api/search').length).toBe(before + 1);
+    await expect(f.page.locator(SEL.reqRows)).toHaveCount(2);
+    gate.resolve(); await expect(f.page.locator(SEL.searchFeedback)).toContainText('搜索重查离线');
+    await expect(f.page.locator(SEL.reqRows)).toHaveCount(2);
+    await f.page.locator(SEL.searchRetry).click(); await expect(f.page.locator(SEL.searchFeedback)).not.toContainText('搜索重查离线');
+    await expect(f.page.locator(SEL.searchInput)).toHaveValue('共享搜索'); await expect(f.page.locator(SEL.reqRows)).toHaveCount(2);
+    assert.equal(f.requests('POST', /./).length, 0, '搜索失败与重试不能修改条目');
+  } finally { gate.resolve(); }
 });

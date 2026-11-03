@@ -3,9 +3,10 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { clipboard, BOARD_ROOT, PROJECT_ROOT } from '../lite-board.mjs';
 import { openConfirmation, confirmRecord, CONFIRM_ID } from './confirms-util.mjs';
-import { seedDevelopConfirm } from './confirm-data.mjs';
+import { seedDevelopConfirm, seedAnalysisConfirm } from './confirm-data.mjs';
 
 /** 场景：分析确认表单展示必答/选答与推荐项，关闭重开回显一致，纯读取零写请求。单号 REQ-20261025-001（来源 confirms-flow.mjs#detailAnswerKeep）。 单号 BUG-20260915-001（来源 bug-confirm-panel-open-20260915-001.test.mjs）。 */
 test('SC-CONFIRM-01 分析问题展示与重开', async t => {
@@ -535,4 +536,350 @@ test('SC-CONFIRM-19 测试失败时继续被拒绝', async t => {
   await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[CONFIRM_ID]?.status, { timeout: 20_000 }).toBe('done');
   const task = JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[CONFIRM_ID];
   assert.equal(task.result.ok, false, '失败任务结论不得伪成功');
+});
+
+/**
+ * 场景：分析答复的选择/相同文本/补充/独立文本和空值在正式表单归一。
+ * 输入：【文件】Q1有方案A选项、Q2可空；【界面】逐世界填写并保存草稿。
+ * 预期：空白不发送，其余分别为方案A、方案A、方案A（补充：补充）、独立答复；Q2空值不携带，零隐式继续。
+ * 单号：REQ-20261031-004；来源input-rule-completion.mjs#analysisAnswerMergeAndEmptyFiltering。
+ */
+test('SC-CONFIRM-20 分析答复归一完整矩阵', async t => {
+  for (const [picked, text, expected] of [[false, ' ', null], [true, '', '方案 A'], [true, ' 方案 A ', '方案 A'], [true, ' 补充 ', '方案 A（补充：补充）'], [false, ' 独立答复 ', '独立答复']]) {
+    const f = await openConfirmation(t);
+    if (picked) await f.page.locator('input[name="cq-Q1"][value="方案 A"]').check();
+    await f.page.locator('[data-cq="Q1"]').fill(text);
+    await f.page.locator('#confirmDraftBtn').click();
+    if (expected === null) {
+      await expect(f.page.locator('#confirmPanelMsg')).toContainText(/至少|必答|填写/);
+      assert.equal(f.requests('POST', `/api/confirms/${CONFIRM_ID}/answer`).length, 0, '空白答案不发送');
+    } else {
+      await expect(f.page.locator('#confirmPanelMsg')).toContainText('草稿已保存');
+      assert.equal(confirmRecord(f).questions[0].answer, expected, '选择与补充应按约定去重归一');
+      assert.deepEqual(JSON.parse(f.requests('POST', `/api/confirms/${CONFIRM_ID}/answer`)[0].body), { answers: [{ q: 'Q1', text: expected }] }, '载荷只包含有效答案，不携带空Q2');
+    }
+    assert.equal(f.requests('POST', `/api/confirms/${CONFIRM_ID}/continue`).length, 0, '保存归一不能隐式继续');
+  }
+});
+
+/**
+ * 场景：开发确认观察循环在关闭后停止；默认核验观察器遇终态即返回。
+ * 输入：【文件】开发确认、真实项目测试脚本；【命令】npm测试进程通过闸门停在运行态；【界面】确认后首次任务读取在途时Esc关闭，再放行；另一轮点重新核验并等待成功。
+ * 预期：关闭分支仅观察一次，后续无空转和迟到成功提示；默认观察器读取done且显示真实核验结果。
+ * 单号：REQ-20261031-004；来源confirm-lifecycle-migration.mjs#W1、W2。
+ */
+test('SC-CONFIRM-21 关闭停止观察与默认终态返回', async t => {
+  for (const close of [true, false]) {
+    const run = Promise.withResolvers(), read = Promise.withResolvers();
+    let f;
+    const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
+    f = await openConfirmation(t, 'develop', {
+      gitStatus: close ? () => dirty.filter(line => !f || !f.environment.git.isCommitted(line.slice(3))) : [],
+      seed(fs) { seedDevelopConfirm(fs); },
+      setup() {
+        mgr.defineUserCommand('npm', {
+          pkg_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+          pkg_run(argv, ctx, child) { run.promise.then(() => { child.emit('exit', 0, null); child.emit('close', 0, null); }); },
+        });
+      },
+    });
+    await f.page.clock.install();
+    await f.page.clock.resume();
+    const endpoint = `/api/confirms/${CONFIRM_ID}/task`;
+    if (close) await f.environment.http.injectFault({ method: 'GET', path: endpoint, phase: 'response', wait: read.promise, once: true });
+    try {
+      if (close) {
+        await f.page.locator('#confirmContinueBtn').click();
+        try {
+          await expect.poll(() => f.requests('GET', endpoint).length, { timeout: 20_000 }).toBe(1);
+        } catch (error) {
+          const calls = f.environment.http.requests.filter(r => r.path.includes('/confirms')).map(r => ({ method: r.method, path: r.path, response: r.serverResponse?.status }));
+          throw new Error(`确认任务未开始观察：${await f.page.locator('#confirmPanelMsg').innerText()}；请求 ${JSON.stringify(calls)}`, { cause: error });
+        }
+        await f.page.keyboard.press('Escape'); await expect(f.page.locator('#confirmForm')).toBeHidden();
+        read.resolve();
+        await expect.poll(() => f.requests('GET', endpoint).filter(r => !!r.response).length).toBe(1);
+        await f.page.clock.fastForward(5000);
+        assert.equal(f.requests('GET', endpoint).length, 1, '关闭后停止谓词应结束观察，不继续空转');
+        await expect(f.page.locator('#toast')).not.toContainText('已确认恢复');
+      } else {
+        run.resolve();
+        await f.page.locator('#confirmVerifyBtn').click();
+        await expect(f.page.locator('#toast')).toContainText('核验通过', { timeout: 20_000 });
+        const tasks = f.requests('GET', endpoint);
+        assert.equal(tasks.length, 1, '默认观察器首次读到终态即结束');
+        assert.equal(tasks[0].serverResponse.json.task.status, 'done', '观察返回真实完成任务');
+        assert.equal(tasks[0].serverResponse.json.task.result.ok, true, '默认观察器应采用真实核验结果');
+      }
+    } finally {
+      read.resolve(); run.resolve();
+      await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[CONFIRM_ID].status, { timeout: 20_000 }).not.toBe('running');
+    }
+  }
+});
+
+/**
+ * 场景：已确认分析项读取空提示词时不复制，在途重复点击只读取一次，可重新获取。
+ * 输入：【文件】已确认分析记录及空白批次prompt；【网络】显式复制后的真实current响应闸门；【界面】点击复制并在原坐标再点一次，放行后重新获取。
+ * 预期：在途无第二次获取，空提示词明确反馈且剪贴板基线不变；重新获取恢复可用，零确认或创建请求。
+ * 单号：REQ-20261031-004；来源confirms-completion.mjs#resumeFetchSingleFlightAndEmptyPromptNeverCopies。
+ */
+test('SC-CONFIRM-22 空续跑提示词与读取单飞', async t => {
+  const f = await openConfirmation(t, 'analyze', { seed(fs) {
+    seedAnalysisConfirm(fs);
+    const ledgerFile = `${BOARD_ROOT}/runtime/confirms/confirms.json`, ledger = JSON.parse(fs.readTextFile(ledgerFile));
+    ledger.items[CONFIRM_ID].state = 'confirmed'; fs.writeFileSync(ledgerFile, JSON.stringify(ledger));
+    const batchFile = `${BOARD_ROOT}/runtime/refine/batches/RFB-20261008-001/batch.json`, batch = JSON.parse(fs.readTextFile(batchFile));
+    batch.prompt = '  \n '; fs.writeFileSync(batchFile, JSON.stringify(batch));
+  } });
+  await f.page.clock.install(); await f.page.clock.pauseAt(new Date());
+  await f.page.evaluate(() => navigator.clipboard.writeText('空提示词不能覆盖'));
+  const gate = Promise.withResolvers(), before = f.requests('GET', '/api/refine/current').length;
+  await f.environment.http.injectFault({ method: 'GET', path: '/api/refine/current', phase: 'response', wait: gate.promise, once: true });
+  try {
+    const button = f.page.locator('#confirmResumeCopy'), rect = await button.boundingBox();
+    await button.click(); await expect(f.page.locator('#confirmResumeCard')).toContainText('正在获取');
+    await f.page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    assert.equal(f.requests('GET', '/api/refine/current').length, before + 1, '在途只能获取一次');
+    gate.resolve(); await expect(f.page.locator('#confirmResumeCard')).toContainText('提示词为空');
+    assert.equal(await clipboard(f), '空提示词不能覆盖', '空白提示词不能触发复制');
+    await expect(f.page.locator('#confirmResumeRefetch')).toBeEnabled(); await f.page.locator('#confirmResumeRefetch').click();
+    await expect.poll(() => f.requests('GET', '/api/refine/current').length).toBe(before + 2);
+    await expect(f.page.locator('#confirmResumeRefetch')).toBeEnabled();
+    assert.equal(f.requests('POST', /./).length, 0, '获取和重试不能重复确认或创建');
+  } finally { gate.resolve(); }
+});
+
+
+/**
+ * 场景：批量归属只作用于未入库待定项，已入库路径不进入选择，排除后范围摘要减少。
+ * 输入：【文件】本单feature、待定共享external.md和已提交共享committed.md；【Git】已提交路径不在工作树差异；【界面】全部计入，再逐项排除external。
+ * 预期：已入库项无归属控件；计入仅external使补交2个路径，排除后1个；浏览和归属编辑不发确认、不写文件。
+ * 单号：REQ-20261031-004；来源app-rules-completion.mjs#attributionExcludesCommittedPaths。
+ */
+test('SC-CONFIRM-23 批量归属排除已入库路径与摘要', async t => {
+  const external = 'agent-team-board/runtime/external.md', committed = 'agent-team-board/runtime/committed.md';
+  const f = await openConfirmation(t, 'develop', {
+    gitStatus: ['?? src/feature.js', `?? ${external}`],
+    seed(fs) {
+      seedDevelopConfirm(fs); fs.writeFileSync(`${PROJECT_ROOT}/${external}`, '待定文件\n'); fs.writeFileSync(`${PROJECT_ROOT}/${committed}`, '已入库文件\n');
+      const file = `${BOARD_ROOT}/runtime/confirms/confirms.json`, ledger = JSON.parse(fs.readTextFile(file));
+      ledger.items[CONFIRM_ID].pendingManual = [committed]; ledger.items[CONFIRM_ID].fingerprint.files[committed] = createHash('sha1').update('已入库文件\n').digest('hex');
+      fs.writeFileSync(file, JSON.stringify(ledger));
+    },
+    async setup(env) { await env.git.run(['commit', '--only', '-m', `fix: 已入库共享路径 ${CONFIRM_ID}`, '--', committed]); },
+  });
+  assert.equal(f.environment.git.isCommitted(committed), true, '环境应具有已入库路径事实');
+  await expect(f.page.locator(`[data-confirm-attr="${committed}"]`)).toHaveCount(0);
+  await expect(f.page.locator('#confirmForm .cfile-path').filter({ hasText: committed })).toHaveCount(0);
+  await expect(f.page.locator(`[data-confirm-attr="${external}"]`)).toHaveValue('');
+  await f.page.locator('[data-confirm-batch="include"]').click();
+  await expect(f.page.locator(`[data-confirm-attr="${external}"]`)).toHaveValue('include');
+  await expect(f.page.locator('#confirmScopeSummary')).toContainText('将补交 2 个路径');
+  await f.page.locator(`[data-confirm-attr="${external}"]`).selectOption('exclude');
+  await expect(f.page.locator('#confirmScopeSummary')).toContainText('将补交 1 个路径');
+  assert.equal(f.environment.fs.readTextFile(`${PROJECT_ROOT}/${committed}`), '已入库文件\n', '归属编辑不能修改已入库文件');
+  assert.equal(f.environment.fs.readTextFile(`${PROJECT_ROOT}/${external}`), '待定文件\n', '排除仅编辑本次范围，不能写工作文件');
+  assert.equal(f.requests('POST', /./).length, 0, '编辑归属不应隐式确认补交');
+});
+
+/** 场景：草稿 / 保持挂起成功提示在详情回读后驻留——反馈区在面板静态壳（#confirmForm 与
+ * 尾区之间、处理说明下方按钮区上方），重读重建表单不丢提示；节点身份稳定唯一且
+ * role/aria-live 保持。 单号 BUG-20261031-002（来源 bug-20261031-002.test.mjs B1/B2）。 */
+test('SC-CONFIRM-24 成功提示详情回读后驻留', async t => {
+  // 输入：分析确认记录，Q1 作答后保存草稿；动作前记下反馈节点引用
+  const f = await openConfirmation(t);
+  await f.page.locator('[data-cq="Q1"]').fill('驻留验证');
+  await f.page.evaluate(() => { window.__bugMsgEl = document.querySelector('#confirmPanelMsg'); });
+  await f.page.locator('#confirmDraftBtn').click();
+  // 预期 1：成功提示写入，详情回读确实发生后提示仍在
+  await expect(f.page.locator('#confirmPanelMsg')).toContainText('草稿已保存');
+  await expect.poll(() => f.requests('GET', `/api/confirms/${CONFIRM_ID}`).length).toBeGreaterThan(1);
+  await expect(f.page.locator('#confirmPanelMsg')).toContainText('草稿已保存');
+  // 预期 2：重渲染前后反馈节点同一、无重复 id、role/aria-live 保持
+  const identity = await f.page.evaluate(() => ({
+    same: window.__bugMsgEl === document.querySelector('#confirmPanelMsg'),
+    count: document.querySelectorAll('#confirmPanelMsg').length,
+    role: document.querySelector('#confirmPanelMsg').getAttribute('role'),
+    live: document.querySelector('#confirmPanelMsg').getAttribute('aria-live'),
+  }));
+  assert.equal(identity.same, true, '详情重渲染前后反馈节点必须是同一 DOM 节点（live region 身份稳定）');
+  assert.equal(identity.count, 1, '反馈节点不得重复（不得生成第二个 #confirmPanelMsg）');
+  assert.equal(identity.role, 'status', 'role=status 保持');
+  assert.equal(identity.live, 'polite', 'aria-live=polite 保持');
+  // 预期 3：视觉位置不变——处理说明下方、按钮区上方
+  const order = await f.page.evaluate(() => {
+    const note = document.querySelector('#confirmNote').closest('label');
+    const msg = document.querySelector('#confirmPanelMsg');
+    const foot = document.querySelector('#confirmFormFoot footer');
+    const after = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return { noteMsg: after(note, msg), msgFoot: after(msg, foot) };
+  });
+  assert.ok(order.noteMsg && order.msgFoot, '反馈区应在处理说明下方、按钮区上方');
+  assert.equal(confirmRecord(f).state, 'waiting', '保存草稿不解除阻塞');
+  // 输入：开发形态填写说明后保持挂起
+  const f2 = await openConfirmation(t, 'develop', { gitStatus: ['?? .gitignore', '?? package.json', '?? src/feature.js'] });
+  await f2.page.locator('#confirmNote').fill('稍后核对');
+  await f2.page.locator('#confirmKeepBtn').click();
+  // 预期 4：保持挂起成功提示同样在详情回读后驻留，说明落盘且记录保持挂起
+  await expect(f2.page.locator('#confirmPanelMsg')).toContainText('已保持挂起');
+  await expect.poll(() => f2.requests('GET', `/api/confirms/${CONFIRM_ID}`).length).toBeGreaterThan(1);
+  await expect(f2.page.locator('#confirmPanelMsg')).toContainText('已保持挂起');
+  assert.equal(confirmRecord(f2).keepNote, '稍后核对', '保持挂起说明应落盘');
+  assert.equal(confirmRecord(f2).state, 'waiting', '记录应保持挂起');
+});
+
+/** 场景：旧反馈即时让位——面板内开始输入即清空上一次动作反馈；新动作开始（响应闸门确定性）
+ * 即清空旧反馈，完成后显示本次结果并驻留。 单号 BUG-20261031-002（来源 bug-20261031-002.test.mjs B3/B4）。 */
+test('SC-CONFIRM-25 输入与新动作开始即清空旧反馈', async t => {
+  // 输入：草稿成功提示显示后，在处理说明中开始输入
+  const f = await openConfirmation(t);
+  await f.page.locator('[data-cq="Q1"]').fill('先答一次');
+  await f.page.locator('#confirmDraftBtn').click();
+  await expect(f.page.locator('#confirmPanelMsg')).toContainText('草稿已保存');
+  await f.page.locator('#confirmNote').fill('改主意了');
+  // 预期 1：旧成功提示立即清空（提示只反映最近一次动作结果）
+  await expect(f.page.locator('#confirmPanelMsg')).toHaveText('');
+  // 输入：保持挂起请求用响应闸门挂起——点击瞬间旧反馈应已清空
+  const gate = Promise.withResolvers();
+  await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${CONFIRM_ID}/keep`, wait: gate.promise, once: true });
+  t.after(() => gate.resolve());
+  await f.page.locator('#confirmKeepBtn').click();
+  await expect.poll(() => f.requests('POST', `/api/confirms/${CONFIRM_ID}/keep`).length).toBe(1);
+  // 预期 2：请求在途期间旧提示已清空（动作开始即清，而非等结果）
+  await expect(f.page.locator('#confirmPanelMsg')).toHaveText('');
+  // 输入：放行响应
+  gate.resolve();
+  // 预期 3：本次结果写入并在详情回读后驻留
+  await expect(f.page.locator('#confirmPanelMsg')).toContainText('已保持挂起');
+  await expect.poll(() => f.requests('GET', `/api/confirms/${CONFIRM_ID}`).length).toBeGreaterThan(1);
+  await expect(f.page.locator('#confirmPanelMsg')).toContainText('已保持挂起');
+});
+
+/** 场景：面板关闭重开清空反馈且答案回显不回归；详情读取失败与重试不显示此前的成功反馈。
+ * 单号 BUG-20261031-002（来源 bug-20261031-002.test.mjs B5/B6）。 */
+test('SC-CONFIRM-26 重开与失败重试不回旧成功信息', async t => {
+  // 输入：草稿成功后关闭面板再重开
+  const f = await openConfirmation(t);
+  await f.page.locator('[data-cq="Q1"]').fill('重开验证');
+  await f.page.locator('#confirmDraftBtn').click();
+  await expect(f.page.locator('#confirmPanelMsg')).toContainText('草稿已保存');
+  await f.page.locator('#confirmPanelCancel').click();
+  await f.page.locator(`[data-confirm-panel="${CONFIRM_ID}"]`).click();
+  // 预期 1：重开不显示上次反馈，答案回显等既有行为不回归
+  await expect(f.page.locator('#confirmForm')).toBeVisible();
+  await expect(f.page.locator('#confirmPanelMsg')).toHaveText('');
+  await expect(f.page.locator('[data-cq="Q1"]')).toHaveValue('重开验证');
+  // 输入：再次草稿成功后关闭，注入详情 GET 503 再重开
+  await f.page.locator('#confirmDraftBtn').click();
+  await expect(f.page.locator('#confirmPanelMsg')).toContainText('草稿已保存');
+  await f.page.locator('#confirmPanelCancel').click();
+  await f.environment.http.injectFault({ method: 'GET', path: `/api/confirms/${CONFIRM_ID}`, status: 503, body: { error: '确认详情不可读' }, once: true });
+  await f.page.locator(`[data-confirm-panel="${CONFIRM_ID}"]`).click();
+  // 预期 2：失败态反馈区隐藏且为空（不显示上一动作成功信息）
+  await expect(f.page.locator('#confirmPanelError')).toContainText('确认详情不可读');
+  assert.ok(
+    await f.page.evaluate(() => document.querySelector('#confirmPanelMsg').classList.contains('hidden')),
+    '非表单态反馈区应隐藏',
+  );
+  await expect(f.page.locator('#confirmPanelMsg')).toHaveText('');
+  // 输入：重试成功
+  await f.page.locator('#confirmPanelErrorRetry').click();
+  await expect(f.page.locator('#confirmForm')).toContainText('采用哪种存储方案');
+  // 预期 3：重试成功后反馈区仍为空（不带回旧成功信息）
+  await expect(f.page.locator('#confirmPanelMsg')).toHaveText('');
+});
+
+/** 场景：确认留痕落 runtime 应用数据区不进 git——留痕文件在 runtime/confirms/confirmations/
+ * 且不在条目目录（详情文档页签天然不列），确认全程零 Git 提交与留痕 pathspec。
+ * 单号 BUG-20260918-003（来源 bug-20260918-003.test.mjs 留痕落点与零入库段）。 */
+test('SC-CONFIRM-27 确认留痕落 runtime 不进 git', async t => {
+  const f = await openConfirmation(t, 'develop', { gitStatus: ['?? .gitignore', '?? package.json', '?? src/feature.js'] });
+  // 输入：填写说明后保持挂起（产生确认留痕）
+  await f.page.locator('#confirmNote').fill('留痕落点核对');
+  await f.page.locator('#confirmKeepBtn').click();
+  await expect.poll(() => confirmRecord(f).state).toBe('waiting');
+  // 预期 1：留痕文件落在 runtime 应用数据区（详情文档页签只列条目目录，天然不含留痕）
+  const confirmationFile = `${BOARD_ROOT}/runtime/confirms/confirmations/${CONFIRM_ID}.md`;
+  await expect.poll(() => f.environment.fs.exists(confirmationFile)).toBe(true);
+  // 预期 2：条目目录（文档页签数据源）不得出现留痕文件（旧位置残留即本 Bug 形态）
+  assert.equal(f.environment.fs.exists(`${BOARD_ROOT}/data/requirements/${CONFIRM_ID}/confirmations.md`), false, '条目目录不得残留确认留痕');
+  // 预期 3：确认全程零 Git 提交；调用账本无留痕文件 pathspec
+  assert.equal(f.environment.git.log().length, 0, '确认留痕不得产生Git提交');
+  const pathspecs = liteChildProcess.calls().filter(r => r.command === 'git').flatMap(r => r.args).filter(a => String(a).includes('confirmations') || String(a).includes('decisions'));
+  assert.equal(pathspecs.length, 0, 'Git 调用不得携带留痕文件 pathspec');
+});
+
+/** 场景：核验任务超时口径随设置生效——settings.timeoutMin 种子后重新核验创建的任务
+ * timeoutMs 按口径取值（不再硬编码 600 秒）。 单号 BUG-20260918-004（来源 bug-20260918-004.test.mjs S1 设置口径段）。 */
+test('SC-CONFIRM-28 核验超时口径随设置生效', async t => {
+  const f = await openConfirmation(t, 'develop', {
+    gitStatus: () => [],
+    seed(fs) {
+      seedDevelopConfirm(fs);
+      fs.mkdirSync(`${BOARD_ROOT}/runtime/dispatch`, { recursive: true });
+      fs.writeFileSync(`${BOARD_ROOT}/runtime/dispatch/settings.json`, JSON.stringify({ version: 1, codex: { timeoutMin: 5 } }));
+    },
+    setup() { mgr.defineUserCommand('npm', npmCmd(0, 'ok\n')); },
+  });
+  // 输入：点「重新核验」
+  await f.page.locator('#confirmVerifyBtn').click();
+  // 预期 1：新任务超时上限按设置 5 分钟取值（settings.timeoutMin × 60_000），非硬编码 600 秒
+  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[CONFIRM_ID]?.timeoutMs, { timeout: 15_000 }).toBe(300_000);
+  // 预期 2：核验不隐式解除挂起
+  assert.equal(confirmRecord(f).state, 'waiting', '核验不得隐式继续');
+});
+
+/** 场景：任务收尾不回退已确认记录——继续任务在途期间记录被他口确认后，任务收尾走合并写回：
+ * 已确认状态保持、他口事件保留、本任务核验结论并入。 单号 BUG-20260922-004（来源 bug-20260922-004.test.mjs C1/C2）。 */
+test('SC-CONFIRM-29 任务收尾不回退已确认记录', async t => {
+  const run = Promise.withResolvers();
+  let f;
+  const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
+  f = await openConfirmation(t, 'develop', {
+    gitStatus: () => dirty.filter((line) => !f || !f.environment.git.isCommitted(line.slice(3))),
+    seed(fs) { seedDevelopConfirm(fs); },
+    setup() {
+      mgr.defineUserCommand('npm', { pkg_runSync: () => ({ status: 0, stdout: '', stderr: '' }), pkg_run(argv, ctx, child) { run.promise.then(() => { child.emit('exit', 0, null); child.emit('close', 0, null); }); } });
+    },
+  });
+  t.after(() => run.resolve());
+  // 输入：确认并继续（npm 闸门把任务停在 test 阶段）
+  await f.page.locator('#confirmContinueBtn').click();
+  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[CONFIRM_ID]?.status, { timeout: 15_000 }).toBe('running');
+  // 输入：任务在途期间另一入口确认（等价滞留任务/另一服务确认留痕直写）
+  const file = `${BOARD_ROOT}/runtime/confirms/confirms.json`;
+  const ledger = JSON.parse(f.environment.fs.readTextFile(file));
+  const rec = ledger.items[CONFIRM_ID];
+  rec.state = 'confirmed';
+  rec.events = [...(rec.events || []), { at: '2026-10-08T05:00:00.000Z', kind: 'confirmed', by: 'another-entry', note: '另一入口已确认' }];
+  f.environment.fs.writeTextFile(file, JSON.stringify(ledger));
+  // 输入：放行任务收尾
+  run.resolve();
+  // 预期 1：任务真实收尾（账本终态 done）且已确认状态不被回退为 waiting
+  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[CONFIRM_ID]?.status, { timeout: 20_000 }).toBe('done');
+  assert.equal(confirmRecord(f).state, 'confirmed', '任务收尾不得把已确认记录回退');
+  // 预期 2：过期结果不覆写已闭环记录——他口确认事件保留、无失败回退事件（幂等跳过口径）
+  const final = confirmRecord(f);
+  assert.ok((final.events || []).some(e => e.note === '另一入口已确认'), '他口确认事件不得被覆盖');
+  assert.ok(!(final.events || []).some(e => e.kind === 'confirm-rejected'), '滞留任务不得向已确认记录写回退事件');
+});
+
+/** 场景：确认流只读 git 扫描带可选锁豁免前缀——核验触发的 status / diff 调用首参均为
+ * --no-optional-locks（扫描窗口不持 index.lock 与终端写操作互斥）。
+ * 单号 BUG-20260918-001（来源 bug-20260918-001.test.mjs W2 前缀段）。 */
+test('SC-CONFIRM-30 只读扫描带可选锁豁免前缀', async t => {
+  const f = await openConfirmation(t, 'develop', {
+    gitStatus: () => [],
+    seed(fs) { seedDevelopConfirm(fs); },
+    setup() { mgr.defineUserCommand('npm', npmCmd(0, 'ok\n')); },
+  });
+  // 输入：重新核验（触发工作区快照与差异只读扫描）
+  await f.page.locator('#confirmVerifyBtn').click();
+  await expect.poll(() => confirmRecord(f).verify?.lastCheckAt, { timeout: 15_000 }).toBeTruthy();
+  // 预期：账本内 status / diff 只读调用首参均为 --no-optional-locks，且确实产生了扫描
+  const gitArgs = liteChildProcess.calls().filter(r => r.command === 'git').map(r => r.args);
+  const reads = gitArgs.filter(a => ['status', 'diff', 'diff-files', 'log'].includes(a[0] === '--no-optional-locks' ? a[1] : a[0]));
+  assert.ok(reads.length > 0, '核验流应产生只读 git 扫描');
+  for (const a of reads) assert.equal(a[0], '--no-optional-locks', `只读扫描必须带可选锁豁免前缀（实际：${a.slice(0, 3).join(' ')}）`);
 });

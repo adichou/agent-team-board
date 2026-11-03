@@ -126,3 +126,47 @@ test('SC-REQ-TASK-05 全部已完善时分析禁用', async t => {
   await expect(f.page.locator(SEL.laneQuickEntry)).toBeDisabled();
 });
 
+/**
+ * 场景：完善徽标三态和存量缺失/未知状态回退，以及计划条目不显示完善徽标。
+ * 输入：【文件】五条accepted分别unrefined/refining/refined/缺失/unknown，另有planned且refining；【界面】查看已接受和已计划列表。
+ * 预期：依次显示未完善/完善中/已完善/未完善/未完善，计划条目无完善徽标；浏览零写。
+ * 单号：REQ-20261031-004；来源input-rule-completion.mjs#refinementBadgeStatesAndLegacyFallback。
+ */
+test('SC-REQ-TASK-06 完善徽标三态与存量回退', async t => {
+  const items = Array.from({ length: 6 }, (_, n) => item(n + 1, { status: n === 5 ? 'planned' : 'accepted' }));
+  const f = await openReqBoard(t, boardData({ items, seed(fs) {
+    const values = ['unrefined', 'refining', 'refined', null, 'unknown', 'refining'];
+    fs.writeFileSync(`${BOARD_ROOT}/runtime/refine/states.json`, JSON.stringify({ version: 1, items: Object.fromEntries(items.flatMap((a, n) => values[n] === null ? [] : [[a.id, { state: values[n], updatedAt: '2026-10-01T08:00:00Z' }]])) }));
+  } }));
+  await lane(f, 'accepted');
+  for (const [index, label] of ['未完善', '完善中', '已完善', '未完善', '未完善'].entries()) {
+    await expect(row(f, items[index].id).locator(SEL.refineBadge)).toHaveText(label);
+  }
+  await lane(f, 'planned');
+  await expect(row(f, items[5].id).locator(SEL.refineBadge)).toHaveCount(0);
+  assert.equal(f.requests('POST', /./).length, 0, '完善徽标展示不能写状态');
+});
+
+
+/**
+ * 场景：已接受档快捷建分析任务时复制失败，任务保留且忙态解除。
+ * 输入：【文件】已接受条目；【浏览器】剪贴板写入拒绝；【界面】点击分析快捷入口后去任务页查看提示词。
+ * 预期：仅创建一次真实任务，失败反馈明确、入口恢复可用，需求页不跳走；任务页原提示词可见。
+ * 单号：REQ-20261031-004；来源task-entry-completion.mjs#laneQuickEntryDispatchesByLaneAndReleasesBusy。
+ */
+test('SC-REQ-TASK-07 快捷创建复制失败仍保留任务', async t => {
+  const f = await openReqBoard(t, boardData({ items: [item(1, { status: 'accepted' })] }));
+  await lane(f, 'accepted');
+  await f.page.evaluate(() => { window.savedTaskWrite = navigator.clipboard.writeText; navigator.clipboard.writeText = () => Promise.reject(new Error('剪贴板拒绝')); });
+  try {
+    await f.page.locator(SEL.laneQuickEntry).click();
+    await expect(f.page.locator('#toast')).toContainText('任务已创建，但复制失败');
+    await expect(f.page.locator(SEL.laneQuickEntry)).toBeEnabled(); await expect(f.page.locator(SEL.reqView)).toBeVisible();
+    const call = f.requests('POST', '/api/refine/create')[0];
+    assert.equal(call.serverResponse.status, 200, '复制失败不应撤销已创建的任务');
+    await f.page.getByRole('button', { name: '任务', exact: true }).click(); await f.page.locator('[data-bmode="refine"]').click();
+    await f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]').click();
+    await expect(f.page.locator('#batchDrawer pre')).toContainText(call.serverResponse.json.prompt);
+    assert.equal(f.requests('POST', '/api/refine/create').length, 1, '查看提示词不重复创建任务');
+  } finally { await f.page.evaluate(() => { navigator.clipboard.writeText = window.savedTaskWrite; }); }
+});
