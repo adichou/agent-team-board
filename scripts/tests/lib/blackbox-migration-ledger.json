@@ -4616,7 +4616,7 @@
     {
       "source": "settings-flow.mjs",
       "sha256": "aa3baca3d0ca2154308cd8bbe01e482f019c723dce94c7c6a5ce191593273073",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "taskSettingsRoundtrip",
@@ -4652,18 +4652,12 @@
             "setting/settings.test.mjs#SC-SETTING-08",
             "setting/settings-layout-retry.test.mjs#SC-SETTING-LAYOUT-01"
           ],
-          "retainedReason": "BUG-20261102-005 单独排期；SC-SETTING-LAYOUT-01 已由正式设置页面复现重试成功后旧错误残留，标记 todo、不计通过，修复前保留旧例。",
-          "disposition": "contract",
+          "disposition": "blackbox",
           "migrationScope": "p",
-          "previousRetainedReason": "原例对未注册project路径直接调用布局检测，页面只选已注册项目，保留路径守卫。",
-          "migrationBlocker": "BUG-20261102-005"
+          "previousRetainedReason": "BUG-20261102-005 修复前单独保留；原例对未注册project路径直接调用布局检测，页面只选已注册项目，保留路径守卫。",
+          "replacementNote": "BUG-20261102-005 修复落地后 SC-SETTING-LAYOUT-01 去 todo 正式生效：真实设置页首次检测 503 后重试成功，旧错误与重试按钮消失、显示已是新布局且迁移禁用，零迁移请求零 Git 提交。"
         }
-      ],
-      "retainedFile": "contract-settings-flow-bug-20261102-005.mjs",
-      "retainedDir": "to-do",
-      "disposition": "non-page-contracts",
-      "retainedCategory": "bug-pending",
-      "migrationScope": "p"
+      ]
     },
     {
       "source": "settings-quality-devtesting.mjs",

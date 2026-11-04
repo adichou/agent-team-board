@@ -9,7 +9,7 @@ import { openSettings } from './setting_util.mjs';
  * 预期：首次显示失败和重试；重试的真实响应判定为新布局，页面清除旧错误并显示已是新布局、禁用迁移；不执行迁移或 Git 提交。
  * 单号：REQ-20261031-004、BUG-20261102-005；来源 settings-flow.mjs#layoutDetect。
  */
-test('SC-SETTING-LAYOUT-01 布局检测失败后重试恢复', { todo: 'BUG-20261102-005 待单独修复' }, async t => {
+test('SC-SETTING-LAYOUT-01 布局检测失败后重试恢复', async t => {
   const f = await openSettings(t, { faults: [{ method: 'POST', path: '/api/layout/state', status: 503, body: { error: '布局检测暂不可用' }, once: true }] });
   const section = f.page.locator('.layout-migration');
   await expect(section).toContainText('布局检测失败');
