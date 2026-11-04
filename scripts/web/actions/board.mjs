@@ -288,7 +288,14 @@ export function createBoardInteractionActions(components) {
     // 讨论/任务/构建为前端过滤：清空即时恢复全量
     if (state.view === 'oncall') window.ATBOncall?.setQuery('');
     if (state.view === 'build') window.ATBBuild?.setQuery('');
-    if (state.view === 'runs' && state.batchData) { state.batchSig = ''; renderBatchDrawer(); }
+    // BUG-20261102-009：任务页开发批次与 AI 分析面板都在渲染时消费搜索词（REQ-20260907-004
+    // 前端过滤），任一批次数据在场即重绘任务抽屉恢复全量并清对应轮询签名；此前只认
+    // state.batchData，仅有分析批次时队列/记录滞留过滤前内容
+    if (state.view === 'runs' && (state.batchData || state.refine.data)) {
+      if (state.batchData) state.batchSig = '';
+      if (state.refine.data) state.refine.sig = '';
+      renderBatchDrawer();
+    }
     renderSearchHits();
     renderBoard();
   }
@@ -313,7 +320,12 @@ export function createBoardInteractionActions(components) {
       return;
     }
     if (state.view === 'runs') {
-      if (state.batchData) { state.batchSig = ''; renderBatchDrawer(); }
+      // BUG-20261102-009：开发批次与 AI 分析面板都在渲染时消费搜索词（REQ-20260907-004
+      // 前端过滤），任一批次数据在场即整抽屉重绘并清对应轮询签名（下一次轮询强制重绘一次，
+      // 对齐开发批次既有口径）；此前只认 state.batchData，仅有分析批次时队列/记录不随搜索更新
+      if (state.batchData) state.batchSig = '';
+      if (state.refine.data) state.refine.sig = '';
+      if (state.batchData || state.refine.data) renderBatchDrawer();
       renderSearchHits();
       return;
     }
