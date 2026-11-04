@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>布局检测重试 · 界面演示</title>
+  <style>
+    :root { color-scheme: light dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; --bg: #f3f5fa; --card: #fff; --ink: #263449; --muted: #68768c; --border: #dce3ed; --blue: #365bd6; --error-bg: #fff0ee; --error: #a12f27; --good-bg: #edf8f2; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #141b28; --card: #202b3c; --ink: #edf2fa; --muted: #afbed1; --border: #42516a; --blue: #93adff; --error-bg: #4a292e; --error: #ffb9b2; --good-bg: #203d34; } }
+    * { box-sizing: border-box; } body { margin: 0; background: var(--bg); color: var(--ink); }
+    main { max-width: 960px; margin: 36px auto; padding: 0 20px; } h1 { font-size: 24px; margin: 0 0 8px; } h2 { font-size: 17px; margin: 0 0 16px; } p { line-height: 1.6; }
+    .subtitle, .muted { color: var(--muted); font-size: 14px; } .toolbar, .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-top: 18px; }
+    .toolbar { display: flex; gap: 14px 24px; align-items: end; flex-wrap: wrap; } label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; } select, button { font: inherit; border-radius: 7px; padding: 8px 12px; border: 1px solid var(--border); color: var(--ink); background: var(--card); }
+    button { cursor: pointer; } button:hover:not(:disabled) { border-color: var(--blue); } button:disabled { opacity: .55; cursor: not-allowed; } .primary { background: var(--blue); color: white; border-color: var(--blue); } .notice { padding: 14px; border-radius: 8px; background: var(--error-bg); color: var(--error); display: flex; gap: 12px; flex-wrap: wrap; align-items: center; } .notice button { margin-left: auto; }
+    .result { background: var(--good-bg); border-radius: 8px; padding: 12px 14px; margin: 14px 0; } .status { min-height: 1.5em; margin-top: 14px; font-size: 13px; color: var(--muted); }
+    .banner { border-left: 3px solid var(--blue); padding-left: 12px; } .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>设置 · 数据布局迁移</h1>
+  <p class="subtitle">BUG-20261102-005 交互演示。此页面为独立示意，不连接看板服务或修改项目数据。</p>
+  <div class="toolbar" aria-label="演示控制">
+    <label>对照模式<select id="mode"><option value="fixed">期望修复</option><option value="bug">当前缺陷</option></select></label>
+    <label>下次检测结果<select id="outcome"><option value="modern">成功：已是新布局</option><option value="legacy">成功：发现旧布局</option><option value="empty">成功：无可迁移数据</option><option value="error">失败：服务不可用</option></select></label>
+    <button id="restart" type="button">重现首次失败</button>
+  </div>
+  <section class="card" aria-labelledby="title">
+    <h2 id="title">数据布局迁移</h2>
+    <div id="content" aria-live="polite"></div>
+  </section>
+  <p class="muted banner">操作：先观察首次失败，选择下次检测结果，再点击重试；可切换「当前缺陷」对照成功后旧错误残留的现象。</p>
+</main>
+<script>
+  const content = document.querySelector('#content');
+  const mode = document.querySelector('#mode');
+  const outcome = document.querySelector('#outcome');
+  let state = 'error', previousError = '布局检测暂不可用', timer;
+  const descriptions = { modern: '当前项目已使用 agent-team-board/data 与 runtime 新布局。', legacy: '检测到旧布局数据，可迁移到新布局。', empty: '当前没有可迁移的数据。' };
+  function render() {
+    if (state === 'loading') { content.setAttribute('aria-busy', 'true'); content.innerHTML = '<p class="muted">正在检测数据布局…</p>'; return; }
+    content.removeAttribute('aria-busy');
+    if (state === 'error') {
+      content.innerHTML = '<div class="notice" role="alert"><span></span><button id="retry" type="button">重试</button></div>';
+      content.querySelector('.notice span').textContent = `布局检测失败：${previousError}`;
+      content.querySelector('#retry').addEventListener('click', detect);
+      return;
+    }
+    const label = state === 'modern' ? '已是新布局' : state === 'empty' ? '无可迁移数据' : '一键迁移到新布局';
+    content.innerHTML = '<p class="muted">用户数据（条目文档）在 agent-team-board/data/ 随 git 提交；应用数据（状态、账本）在 agent-team-board/runtime/ 本地留存、不进 git。</p><div class="result"></div><button id="migrate" type="button"></button><div class="status" role="status"></div>';
+    content.querySelector('.result').textContent = descriptions[state];
+    const button = content.querySelector('#migrate'); button.textContent = label; button.disabled = state !== 'legacy';
+    if (state === 'legacy') { button.className = 'primary'; button.addEventListener('click', () => { content.querySelector('.status').textContent = '演示页面不执行实际迁移。'; }); }
+  }
+  function detect() {
+    state = 'loading'; render(); clearTimeout(timer);
+    timer = setTimeout(() => {
+      const next = outcome.value;
+      if (next === 'error') { previousError = '布局检测暂不可用'; state = 'error'; }
+      else if (mode.value === 'bug') state = 'error';
+      else { previousError = ''; state = next; }
+      render();
+    }, 650);
+  }
+  document.querySelector('#restart').addEventListener('click', () => { clearTimeout(timer); previousError = '布局检测暂不可用'; state = 'error'; render(); });
+  render();
+</script>
+</body>
+</html>
