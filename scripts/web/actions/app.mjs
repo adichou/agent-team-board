@@ -1308,7 +1308,11 @@ export function createAppActions(components) {
   }
   function normalizeDrawerTab(tab) {
     const it = state.drawer.item;
-    const value = it && window.ATBActions.items.drawerTabValid(tab, it, { oncallVisible: !HIDDEN_VIEWS.has('oncall') }) ? tab : 'info';
+    // BUG-20261102-007：校验通过后须经 items 纯映射归一旧页签名（test-cases.md → cases）再落状态——
+    // 此前原样返回旧值，快照恢复 / 深链被判有效却与当前页签序列恒不匹配，无任何页签选中。
+    const value = it && window.ATBActions.items.drawerTabValid(tab, it, { oncallVisible: !HIDDEN_VIEWS.has('oncall') })
+      ? window.ATBActions.items.normalizeDrawerTab(tab)
+      : 'info';
     state.drawer.tab = value;
     return value;
   }
