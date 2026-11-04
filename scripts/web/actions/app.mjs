@@ -674,6 +674,7 @@ export function createAppActions(components) {
     holdSide.project = state.project;
     holdSide.opener = opener || null;
     holdSide.seq += 1;
+    holdSide.busy = false; // BUG-20261102-004：重开复位残留保存忙标志——旧保存迟到回调由 seq 隔离，不得锁死新面板
     showHoldPanel();
     return loadHoldQuestions();
   }
@@ -702,6 +703,7 @@ export function createAppActions(components) {
   function closeHoldPanel() {
     holdSide.open = false;
     holdSide.seq += 1; // 迟到响应丢弃
+    holdSide.busy = false; // BUG-20261102-004：关闭复位本地忙标志——与编辑 / 确认面板同口径，重开不再继承旧忙态
     hideHoldPanel();
   }
   function closeConfirmPanel() {

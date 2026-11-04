@@ -10,7 +10,7 @@ import { holdQuestion, SEL } from './req-selectors.mjs';
  * 预期：再次打开后可发起第二次保存；旧响应返回时第二次保存仍在途，按钮保持禁用且不显示旧反馈；新响应完成后保存第二版答复，无隐式复工。
  * 单号：REQ-20261031-004、BUG-20261102-004；来源 holds-completion.mjs#lateSaveCannotReleaseNewPanelBusy。
  */
-test('SC-REQ-HOLD-10 再次打开后旧保存不释放新保存忙态', { todo: 'BUG-20261102-004 待单独修复' }, async t => {
+test('SC-REQ-HOLD-10 再次打开后旧保存不释放新保存忙态', async t => {
   const held = item(1, { status: 'in-progress', owner: 'codex' });
   const f = await openReqBoard(t, boardData({ items: [held], seed: fs => seedHold(fs, held.id) }));
   const card = f.page.locator(`[data-hold-id="${held.id}"]`);

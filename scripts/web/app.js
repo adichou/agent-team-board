@@ -4387,7 +4387,7 @@ function showDrawerLoading() { const drawer = $('#drawer'); drawer.classList.add
 function hideDrawer() { const drawer = $('#drawer'); if (!drawer) return; drawer.classList.remove('has-item'); renderDrawerEmpty(); $('#mask')?.classList.add('hidden'); }
 function showEditPanel() { $('#editItemTitle').textContent = `编辑 ${editSide.id}`; $('#editScope').textContent = `仅待接受条目可改；保存后标题与条目文档首行同步，描述整体替换 README「${editSide.heading}」节。`; editMsg(''); setEditBusy(false); $('#editModalWrap').classList.remove('hidden'); }
 function hideEditPanel() { $('#editModalWrap').classList.add('hidden'); }
-function showHoldPanel() { $('#holdPanelTitle').textContent = `人工决策 · ${holdSide.id}`; holdPanelMsg(''); $('#holdPanel').classList.remove('hidden'); }
+function showHoldPanel() { $('#holdPanelTitle').textContent = `人工决策 · ${holdSide.id}`; holdPanelMsg(''); setHoldSaveBusy(false); $('#holdPanel').classList.remove('hidden'); }
 function hideHoldPanel() { $('#holdPanel').classList.add('hidden'); const opener = holdSide.opener; if (opener && opener.isConnected) opener.focus?.(); }
 function showConfirmPanel() { $('#confirmPanel').classList.remove('hidden'); confirmPanelMsg(''); }
 function hideConfirmPanel() { $('#confirmPanel').classList.add('hidden'); const opener = confirmSide.opener; if (opener && opener.isConnected) opener.focus?.(); }

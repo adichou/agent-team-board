@@ -1674,7 +1674,7 @@
     },
     {
       "source": "confirms-completion.mjs",
-      "sha256": "e27ce32f3bfe57a2ec6dd990f7827a3d786294fb826ca0291a9cb2232884ebcb",
+      "sha256": "8e34e4e8c60a5123ff9d17ca541205fc394af9377df7dc215725c9eaf9ecb8e7",
       "removed": false,
       "cases": [
         {
@@ -1726,7 +1726,8 @@
           "replacementNote": "正式已确认分析项、真实空白批次提示词；显式读取在途原坐标重复点击只一次获取，放行后明确为空、不改剪贴板，重新获取恢复可用，零确认/创建请求。"
         }
       ],
-      "retainedFile": "contract-confirms-completion.mjs",
+      "retainedFile": "contract-confirms-completion-bug-20261102-008.mjs",
+      "retainedDir": "to-do",
       "disposition": "non-page-contracts",
       "retainedCategory": "bug-pending",
       "migrationScope": "p"
@@ -2684,8 +2685,8 @@
     },
     {
       "source": "holds-completion.mjs",
-      "sha256": "793a67cdb8a9998a825bd42841673214ed8ed272567c7fee76bd22147637f25a",
-      "removed": false,
+      "sha256": "bc894b989f1a447b1dc3188adb69182074bc85dd3d0a5d62a0e34591add0e797",
+      "removed": true,
       "cases": [
         {
           "name": "answersSavedAsDraftWithoutResuming",
@@ -2720,17 +2721,12 @@
             "requirements/requirements-holds.test.mjs#SC-REQ-HOLD-06",
             "requirements/hold-panel-isolation.test.mjs#SC-REQ-HOLD-10"
           ],
-          "retainedReason": "BUG-20261102-004 单独排期；SC-REQ-HOLD-10 已通过真实受阻卡再次打开面板复现忙态残留，暂标 todo，修复前保留旧例。",
-          "disposition": "contract",
+          "disposition": "blackbox",
           "migrationScope": "p",
-          "previousRetainedReason": "原例手动递增holdSide.seq与busy制造迟到，精确busy对象隔离保留。",
-          "migrationBlocker": "BUG-20261102-004"
+          "previousRetainedReason": "BUG-20261102-004 修复前单独保留；原例手动递增holdSide.seq与busy制造迟到，精确busy对象隔离保留。",
+          "replacementNote": "BUG-20261102-004 修复落地后 SC-REQ-HOLD-10 去 todo 正式生效：真实受阻卡再次打开面板核验旧保存不释放新忙态、不覆盖新输入、不显示过期反馈，重开即复位忙态可保存。"
         }
-      ],
-      "retainedFile": "contract-holds-completion.mjs",
-      "disposition": "non-page-contracts",
-      "retainedCategory": "bug-pending",
-      "migrationScope": "p"
+      ]
     },
     {
       "source": "holds-confirms.mjs",
@@ -4523,7 +4519,7 @@
     },
     {
       "source": "settings-factory-completion.mjs",
-      "sha256": "3f4955cc56ea52ef86729f7c5ee2365d12e6d939121ed84e50003a4bfdbe0c07",
+      "sha256": "9a2c80c046e62573a9ce7af33ef1cd3a7e01d9531740c3386853d7327e842fef",
       "removed": false,
       "cases": [
         {
@@ -4606,7 +4602,8 @@
           "retiredReason": "用户决定退役隐藏业务旧断言；已迁移的可见页面映射继续保留。"
         }
       ],
-      "retainedFile": "contract-mixed-hidden-settings-factory-completion.mjs",
+      "retainedFile": "contract-mixed-hidden-settings-factory-completion-bug-20261102-006.mjs",
+      "retainedDir": "to-do",
       "disposition": "non-page-contracts",
       "retainedCategory": "mixed-hidden-bug-pending",
       "migrationScope": "mixed",
@@ -4618,7 +4615,7 @@
     },
     {
       "source": "settings-flow.mjs",
-      "sha256": "d72bd2886375d469302a210937b704ba494501c091509b0b1bf36d3a3c827de8",
+      "sha256": "aa3baca3d0ca2154308cd8bbe01e482f019c723dce94c7c6a5ce191593273073",
       "removed": false,
       "cases": [
         {
@@ -4662,7 +4659,8 @@
           "migrationBlocker": "BUG-20261102-005"
         }
       ],
-      "retainedFile": "contract-settings-flow.mjs",
+      "retainedFile": "contract-settings-flow-bug-20261102-005.mjs",
+      "retainedDir": "to-do",
       "disposition": "non-page-contracts",
       "retainedCategory": "bug-pending",
       "migrationScope": "p"
@@ -4974,7 +4972,7 @@
     },
     {
       "source": "testing-domain.mjs",
-      "sha256": "6895e72e26619dc8dee93f6c160b86865f68fa273aa110e0d4e7e112cf228511",
+      "sha256": "145e949aa45b84c61f496612016e14ab1202490d57eec45ee7163436cbc8bbb3",
       "removed": false,
       "cases": [
         {
@@ -5031,7 +5029,8 @@
           "migrationBlocker": "BUG-20261102-007"
         }
       ],
-      "retainedFile": "contract-mixed-hidden-testing-domain.mjs",
+      "retainedFile": "contract-mixed-hidden-testing-domain-bug-20261102-007.mjs",
+      "retainedDir": "to-do",
       "disposition": "non-page-contracts",
       "retainedCategory": "mixed-hidden-bug-pending",
       "migrationScope": "mixed",
