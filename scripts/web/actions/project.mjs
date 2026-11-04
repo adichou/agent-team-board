@@ -175,6 +175,12 @@ export async function switchProject(components, next) {
   // BUG-20261102-001：需求筛选档按项目隔离重置——旧项目档位不得带入新项目内存态，
   // 切换收口快照随写默认档（A/B 浏览快照互不串扰）
   state.reqFilter = REQ_FILTER_DEFAULT;
+  // BUG-20261102-008：续跑提示词卡状态按项目隔离重置——confirms.resume 只按 itemId 作键、
+  // resumeBusy 是容器级忙标志，跨项目复用会把旧项目「正在获取」与复制按钮禁用带入新项目。
+  // 换新容器对象（对齐 BUG-20261026-002 tasks 口径）：旧项目在途复制回包凭「容器身份 +
+  // project」双凭据失效，其状态写入与 finally 忙标志释放只落在被遗弃旧容器上——含「新项目
+  // 已在途复制时旧回包迟到释放不得提前解锁」的竞态；其余 confirms 字段沿用既有切换行为
+  state.confirms = { ...state.confirms, resume: new Map(), resumeBusy: false };
   state.board = null;
   state.banner = components.newBannerState ? components.newBannerState() : null;
   components.hideBoard?.();
