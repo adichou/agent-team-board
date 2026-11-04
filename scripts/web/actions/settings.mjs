@@ -133,6 +133,7 @@ export function createSettingsInteractionActions(components) {
 
   async function loadReleaseTargetSettings() {
     const rt = releaseTargetSettings, seq = ++rt.seq;
+    rt.busy = false; // BUG-20261102-006：重读即解除展示忙态——旧项目在途保存不继承到新项目（对齐 homepageRepo 口径）
     rt.error = null;
     try {
       const r = await window.ATBActions.release.fetchPublishConfig({ state });
@@ -264,6 +265,8 @@ export function createSettingsInteractionActions(components) {
   function saveHomepageSettings(input) {
     return homepageRepo.save(input);
   }
+  // BUG-20261102-006：忙态按 seq 归属释放——请求期间重读已换代（切项目 / 重开设置）时，
+  // 迟到的旧保存不再无条件清除 busy，避免提前解除新项目自己的保存中状态。
   async function saveReleaseTargetSettings(value) {
     const rt = releaseTargetSettings;
     if (rt.busy) return;
@@ -277,7 +280,7 @@ export function createSettingsInteractionActions(components) {
       rt.value = r.projectReleaseTarget; rt.ascConfigured = !!r.ascConfigured;
       rt.message = '已保存。版本计划页签与发布检查按新目标即时生效。';
     } catch (e) { if (mine()) rt.error = `保存失败：${e.message}`; }
-    finally { rt.busy = false; paintSettingsView(); }
+    finally { if (rt.seq === seq) { rt.busy = false; paintSettingsView(); } }
   }
   async function returnToRelease() {
     const source = homepageSettings.source;
