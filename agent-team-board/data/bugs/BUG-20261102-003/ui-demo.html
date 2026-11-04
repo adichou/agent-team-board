@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>模型验证在途保护演示</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#253147;background:#eef2f8}body{max-width:760px;margin:2rem auto;padding:0 1rem}main{background:white;border-radius:14px;padding:1.5rem;box-shadow:0 8px 30px #20385818}h1{font-size:1.45rem}p{line-height:1.6}label{display:block;margin:1rem 0 .3rem}input,select,button{font:inherit;padding:.65rem;border:1px solid #aab8ce;border-radius:7px}input,select{box-sizing:border-box;width:100%}button{cursor:pointer;margin:.8rem .5rem 0 0;background:#315bcc;color:white;border:0}button.secondary{background:#e6ebf5;color:#253147}button:disabled{opacity:.5;cursor:not-allowed}.status{padding:.8rem;background:#eef3ff;border-radius:8px;margin-top:1rem}.note{font-size:.9rem;color:#536279}.counts{display:flex;gap:1.5rem;flex-wrap:wrap}strong{color:#1d3d97}
+</style>
+</head>
+<body><main>
+<h1>模型验证在途保护</h1>
+<p class="note">交互说明：这是故障与期望行为的示意，并非连接真实服务的产品页面。切换模式会重置请求计数。</p>
+<label for="mode">演示模式</label><select id="mode"><option value="expected">期望：响应在途保持忙态</option><option value="historical">历史缺陷示意：等待提前结束</option></select>
+<label for="model">模型 ID</label><input id="model" value="test-model">
+<label for="effort">推理强度</label><input id="effort" value="high">
+<div><button id="probe">验证模型</button><button id="release" class="secondary" disabled>释放响应并返回失败</button><button id="reset" class="secondary">重置</button></div>
+<div class="status" id="message" role="status" aria-live="polite">就绪：填写模型后可验证。</div>
+<div class="counts"><p>验证请求：<strong id="requests">0</strong></p><p>设置保存请求：<strong>0</strong></p></div>
+<p class="note">期望模式下验证按钮在响应释放前禁用；历史模式模拟等待提前结束后按钮又可用，重复点击会增加请求。</p>
+</main>
+<script>
+const mode=document.querySelector('#mode'), model=document.querySelector('#model'), probe=document.querySelector('#probe'), release=document.querySelector('#release'), message=document.querySelector('#message'), requests=document.querySelector('#requests');
+let count=0, pending=false;
+function paint(text){message.textContent=text;requests.textContent=String(count);probe.disabled=pending&&mode.value==='expected';release.disabled=!pending}
+function reset(){count=0;pending=false;paint('就绪：填写模型后可验证。')}
+probe.addEventListener('click',()=>{if(!model.value.trim()){paint('请填写模型 ID。');return}if(pending&&mode.value==='expected')return;count++;pending=true;paint(mode.value==='expected'?'验证中：响应尚未释放，重复点击不可用。':'历史缺陷示意：等待提前结束，按钮已恢复，可再次发送请求。')});
+release.addEventListener('click',()=>{pending=false;paint('模型验证离线：输入已保留，可重试。')});
+document.querySelector('#reset').addEventListener('click',reset);mode.addEventListener('change',reset);reset();
+</script></body></html>
