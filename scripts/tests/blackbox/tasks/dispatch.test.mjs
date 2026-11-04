@@ -8,7 +8,7 @@ import os from 'node:os';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { openBoard, BOARD_ROOT, PROJECT_ROOT, boardData, item } from '../lite-board.mjs';
+import { openBoard, BOARD_ROOT, PROJECT_ROOT, REGISTRY_FILE, boardData, item } from '../lite-board.mjs';
 
 const RUN_ID = 'run-20261008-120000-00ab';
 const EVENTS = '{"type":"started","message":"日志第一行"}\n{"type":"finished","message":"日志第二行"}\n';
@@ -169,13 +169,15 @@ test('SC-DISPATCH-07 恢复绑定原运行与失败反馈', async t => {
   await expect(f.page.locator('#cxDetailBody')).toContainText('thread-original');
 });
 
-/** 场景：模型验证失败保留输入（载荷去空白）、按钮恢复、不隐式保存配置。单号 REQ-20261025-001（来源 app-controls-completion.mjs#probeSingleFlightAndProjectIsolation）。 */
+/** 场景：模型验证失败保留输入（载荷去空白）、按钮恢复、不隐式保存配置。单号 REQ-20261025-001（来源 app-controls-completion.mjs#probeSingleFlightAndProjectIsolation）。 单号 BUG-20261102-003（来源 场景③回包闸门显式在途校验——区分闸门提前结算与页面真实重复请求）。 */
 test('SC-DISPATCH-08 模型验证失败保留输入与重试', async t => {
   // 输入：带空白模型与强度；模型验证注入 503
   const f = await openDispatch(t);
   await f.page.locator('#cxModelMode').selectOption('explicit');
   await f.page.locator('#cxModelId').fill(' test-model ');
   await f.page.locator('#cxEffortId').fill(' high ');
+  // BUG-20261102-003：503 注入在传输层（lite-http），故障串按注入序命中——该故障必须在
+  // 场景③注入前移除，否则残留 503 先于回包闸门结算请求，假「在途」提前复位守卫
   const clearFailure = await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/preflight/model', status: 503, body: { error: '模型验证离线' } });
   // 输入：点击验证模型
   await f.page.locator('#cxModelProbe').click();
@@ -194,11 +196,17 @@ test('SC-DISPATCH-08 模型验证失败保留输入与重试', async t => {
   assert.equal(f.requests('POST', '/api/dispatch/settings').length, 0, '验证模型不隐式保存配置');
   // 输入：③ 第三次验证的响应被闸门挂起（在途），再点击一次原按钮位置
   const gate = Promise.withResolvers();
+  // BUG-20261102-003：闸门必须注入服务端回包阶段（phase:'response' → lite-server）——传输层
+  // 挂起会被任何先注入的传输故障抢先结算，在途单飞断言退化为环境噪声
   await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/preflight/model', phase: 'response', wait: gate.promise, once: true });
   try {
     const rect = await f.page.locator('#cxModelProbe').boundingBox();
     await f.page.locator('#cxModelProbe').click();
     await expect(f.page.locator('#cxModelProbe')).toBeDisabled();
+    // 预期 4a：第 3 次请求已到账本且响应仍在闸门中等待（status 0 未结算）——显式区分
+    // 「回包闸门失效提前结算」与「被测页面真实产生重复请求」（BUG-20261102-003）
+    await expect.poll(() => f.requests('POST', '/api/dispatch/preflight/model').length).toBe(3);
+    assert.equal(f.requests('POST', '/api/dispatch/preflight/model')[2].status, 0, '闸门释放前第 3 次响应应仍在等待，不得提前结算');
     await f.page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
     // 预期 4：验证在途不重复请求（单飞）
     assert.equal(f.requests('POST', '/api/dispatch/preflight/model').length, 3, '在途验证不得重复请求');
@@ -215,7 +223,7 @@ test('SC-DISPATCH-08 模型验证失败保留输入与重试', async t => {
 /** 场景：以新模型重试只绑定选中运行，失败保留目标与历史模型快照（在途重复触发由 action 层状态守卫拦截）。单号 REQ-20261025-001（来源 app-residual-completion.mjs#runPaginationAndRetryTargetRules、app-boundary-completion.mjs#retryEligibilityAndConfigDefaults）。 单号 REQ-20260906-003（来源 codex-ui.test.mjs）。 单号 REQ-20260906-024（来源 codex-model-dispatch.test.mjs）。 单号 REQ-20260908-026（来源 tasks-retry.test.mjs）。 单号 BUG-20261101-001（来源 bug-20261101-001.test.mjs，预期 4 状态守卫复现）。 */
 test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async t => {
   // 输入：blocked 且带原模型的运行；展开重试表单填 test-model/high，retry-item 一次 503
-  const f = await openDispatch(t, { seed: seedRun });
+  const f = await openDispatch(t, boardData({ items: [item(1, { status: 'planned' })], seed: seedRun }));
   await f.page.locator(`[data-cxrun="${RUN_ID}"]`).click();
   await f.page.locator('#cxRetryForm summary').click();
   await f.page.locator('#cxRetryModel').fill(' test-model ');
@@ -247,6 +255,100 @@ test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async t => {
     // 预期 4：在途重复触发不产生第二个请求（状态守卫拦截，不依赖 disabled 吞事件）
     assert.equal(f.requests('POST', '/api/dispatch/codex/retry-item').length, 2, '在途重试重复触发不得产生第二个请求');
   } finally { gate.resolve(); }
+  await expect(f.page.locator('#toast')).toContainText('已以新配置启动');
+});
+
+/**
+ * 场景：用户重试运行期间切换项目，旧项目的成功或失败响应迟到。
+ * 输入：【文件】原项目阻断运行和第二个空项目；【界面】重试期间切项目，再释放响应。
+ * 预期：当前项目保持不变，旧项目反馈不显示在新项目。
+ * 单号：BUG-20261101-001、REQ-20261031-004。
+ */
+for (const fail of [true, false]) test(`运行重试的迟到${fail ? '错误' : '成功'}不影响新项目`, async t => {
+  const other = '/mock/dispatch-other';
+  const gate = Promise.withResolvers();
+  t.after(() => gate.resolve());
+  const f = await openDispatch(t, boardData({ items: [item(1, { status: 'planned' })], seed(fs) {
+    seedRun(fs);
+    for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks']) fs.mkdirSync(`${other}/agent-team-board/${dir}`, { recursive: true });
+    fs.writeFileSync(`${other}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, date: '20261008', counters: { requirement: 0, bug: 0 } }));
+    fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, other] }));
+  } }));
+  await f.page.locator(`[data-cxrun="${RUN_ID}"]`).click();
+  await f.page.locator('#cxRetryForm summary').click();
+  await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/codex/retry-item', ...(fail ? { status: 503, body: { error: '旧项目的迟到错误' } } : { phase: 'response' }), wait: gate.promise, once: true });
+  const response = f.page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/api/dispatch/codex/retry-item'));
+  await f.page.locator('#cxRetryItem').click();
+  await expect.poll(() => f.requests('POST', '/api/dispatch/codex/retry-item').length).toBe(1);
+  await f.page.locator('#projectSel').selectOption(other);
+  await expect(f.page.locator('#projectSel')).toHaveValue(other);
+  gate.resolve();
+  const reply = await response;
+  assert.equal(reply.status(), fail ? 503 : 200, '旧项目请求应收到预期响应');
+  if (!fail) assert.equal((await reply.json()).ok, true, '成功场景应确实启动新一轮');
+  await f.page.waitForLoadState('networkidle');
+  await expect(f.page.locator('#projectSel')).toHaveValue(other);
+  await expect(f.page.locator('#toast')).not.toContainText('旧项目的迟到错误');
+  await expect(f.page.locator('#toast')).not.toContainText('已以新配置启动');
+});
+
+/**
+ * 场景：运行重试期间网络连接异常，用户可以留在当前项目或切换项目。
+ * 输入：【文件】一个阻断运行及另一个空项目；【界面】重试并按场景切换项目；【网络】挂起后中断请求。
+ * 预期：当前项目显示异常并恢复重试按钮；切换项目后旧异常不影响新项目。
+ * 单号：BUG-20261101-001、REQ-20261031-004。
+ */
+for (const switchProject of [false, true]) test(`运行重试连接异常${switchProject ? '迟到后不影响新项目' : '后恢复按钮'}`, async t => {
+  const other = '/mock/dispatch-network-other';
+  const gate = Promise.withResolvers();
+  gate.promise.catch(() => {});
+  t.after(() => gate.resolve());
+  const f = await openDispatch(t, boardData({ items: [item(1, { status: 'planned' })], seed(fs) {
+    seedRun(fs);
+    for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks']) fs.mkdirSync(`${other}/agent-team-board/${dir}`, { recursive: true });
+    fs.writeFileSync(`${other}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, date: '20261008', counters: { requirement: 0, bug: 0 } }));
+    fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, other] }));
+  } }));
+  await f.page.locator(`[data-cxrun="${RUN_ID}"]`).click();
+  await f.page.locator('#cxRetryForm summary').click();
+  await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/codex/retry-item', wait: gate.promise, once: true });
+  const aborted = f.page.waitForEvent('requestfailed', request => request.method() === 'POST' && request.url().includes('/api/dispatch/codex/retry-item'));
+  await f.page.locator('#cxRetryItem').click();
+  await expect.poll(() => f.requests('POST', '/api/dispatch/codex/retry-item').length).toBe(1);
+  await expect(f.page.locator('#cxRetryItem')).toBeDisabled();
+  if (switchProject) {
+    await f.page.locator('#projectSel').selectOption(other);
+    await expect(f.page.locator('#projectSel')).toHaveValue(other);
+  }
+  gate.reject(new Error('模拟网络中断'));
+  await aborted;
+  if (switchProject) {
+    await f.page.waitForLoadState('networkidle');
+    await expect(f.page.locator('#projectSel')).toHaveValue(other);
+    await expect(f.page.locator('#toast')).not.toContainText('Failed to fetch');
+  } else {
+    await expect(f.page.locator('#toast')).toContainText('Failed to fetch');
+    await expect(f.page.locator('#cxRetryItem')).toBeEnabled();
+    await expect(f.page.locator('#cxRetryForm')).toBeVisible();
+  }
+});
+
+/**
+ * 场景：查看历史执行的条目已经不存在，用户用新配置重试。
+ * 输入：【文件】保留历史执行但没有对应条目；【界面】打开执行详情并点击重试。
+ * 预期：页面显示服务端拒绝原因，详情与重试按钮保留，历史运行不变。
+ * 单号：BUG-20261101-001、REQ-20261031-004。
+ */
+test('历史执行对应条目不存在时重试显示拒绝原因', async t => {
+  const f = await openDispatch(t, { seed: seedRun });
+  const file = `${BOARD_ROOT}/runtime/dispatch/runs/${RUN_ID}/run.json`;
+  const before = f.environment.fs.readTextFile(file);
+  await f.page.locator(`[data-cxrun="${RUN_ID}"]`).click();
+  await f.page.locator('#cxRetryForm summary').click();
+  await f.page.locator('#cxRetryItem').click();
+  await expect(f.page.locator('#toast')).toContainText('条目不存在');
+  await expect(f.page.locator('#cxRetryItem')).toBeEnabled();
+  assert.equal(f.environment.fs.readTextFile(file), before, '拒绝重试不能修改历史执行');
 });
 
 /**
