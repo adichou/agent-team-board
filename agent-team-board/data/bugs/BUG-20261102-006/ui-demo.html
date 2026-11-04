@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>上架目标跨项目保存演示</title>
+<style>
+  :root{font:16px/1.5 system-ui,sans-serif;color:#18243a;background:#f3f6fb}*{box-sizing:border-box}body{margin:0}header{background:#18335d;color:white;padding:18px 24px}main{max-width:900px;margin:22px auto;padding:0 16px}section{background:white;border:1px solid #d9e1ed;border-radius:12px;padding:18px;margin:14px 0;box-shadow:0 2px 8px #1a36500a}h1,h2{margin:0 0 8px}h1{font-size:21px}h2{font-size:18px}label{display:inline-flex;gap:8px;align-items:center;margin:8px 18px 8px 0}select,button{font:inherit;padding:7px 12px;border:1px solid #aabbd0;border-radius:6px;background:white;color:inherit}button{cursor:pointer}button.primary{background:#245fc2;color:white;border-color:#245fc2}button:disabled,fieldset:disabled{opacity:.52;cursor:not-allowed}fieldset{border:0;padding:0;margin:8px 0}.muted{color:#53647e}.status{min-height:1.5em;color:#345b9a}.error{color:#a4262c}.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.demo{background:#edf4ff}footer{font-size:13px;color:#53647e}output{font-weight:600}hr{border:0;border-top:1px solid #e2e8f2;margin:16px 0}
+</style>
+</head>
+<body>
+<header><h1>Agent Team Board · 设置</h1><label>当前项目 <select id="project"><option value="A">项目 A</option><option value="B">项目 B</option><option value="">无当前项目</option></select></label></header>
+<main>
+  <section class="demo"><h2>演示控制</h2><p class="muted">每次保存先保持响应在途，使用下方按钮手动返回结果。先在 A 保存，再切换 B，可比较修复前后的行为。</p>
+    <div class="controls"><label>展示模式 <select id="mode"><option value="fixed">期望修复</option><option value="bug">缺陷现象</option></select></label><label>读取状态 <select id="load"><option value="normal">正常</option><option value="loading">加载中</option><option value="error">读取失败</option></select></label></div>
+    <div class="controls"><button data-finish="A" data-result="ok">返回 A 成功</button><button data-finish="A" data-result="error">返回 A 失败</button><button data-finish="B" data-result="ok">返回 B 成功</button><button data-finish="B" data-result="error">返回 B 失败</button><button id="reset">重置演示</button></div>
+    <p class="muted">在途：<output id="pending">无</output></p>
+  </section>
+  <section><h2>官网配置</h2><p class="muted">当前项目的官网路径与产品配置。</p><label>官网仓库路径 <input id="homepage" value="/项目/官网" aria-label="官网仓库路径"></label><button id="homepageSave">保存官网配置</button><span id="homepageMsg" class="status" role="status"></span></section>
+  <section><h2>上架目标</h2><p class="muted">当前项目的上架目标位置，按项目保存。</p><div id="panel"></div></section>
+  <footer>此示意仅模拟界面状态，不连接真实服务。</footer>
+</main>
+<script>
+const initial=()=>({A:{saved:'none',draft:'none',busy:false,message:''},B:{saved:'none',draft:'none',busy:false,message:''}});
+let projects=initial();
+const el=id=>document.getElementById(id);
+function render(){
+ const key=el('project').value, mode=el('mode').value, load=el('load').value, p=projects[key];
+ el('pending').textContent=Object.entries(projects).filter(([,v])=>v.busy).map(([k])=>`项目 ${k}`).join('、')||'无';
+ document.querySelectorAll('[data-finish]').forEach(b=>b.disabled=!projects[b.dataset.finish].busy);
+ el('homepage').disabled=!key; el('homepageSave').disabled=!key;
+ const panel=el('panel');
+ if(!key){panel.innerHTML='<p role="status">请选择项目后配置上架目标。</p>';return}
+ if(load==='loading'){panel.innerHTML='<p role="status">正在读取上架目标…</p>';return}
+ if(load==='error'){panel.innerHTML='<p class="error" role="alert">读取上架目标失败</p><button id="retry">重试</button>';el('retry').onclick=()=>{el('load').value='normal';render()};return}
+ const busy=mode==='bug'?Object.values(projects).some(v=>v.busy):p.busy;
+ panel.innerHTML=`<fieldset ${busy?'disabled':''}><label><input type="radio" name="target" value="app-store" ${p.draft==='app-store'?'checked':''}> App Store</label><label><input type="radio" name="target" value="none" ${p.draft==='none'?'checked':''}> 不涉及</label></fieldset><p class="status ${p.message.includes('失败')?'error':''}" role="status">${busy?'正在保存…':p.message}</p><button id="save" class="primary" ${busy?'disabled':''}>${busy?'保存中…':'保存'}</button>`;
+ panel.querySelectorAll('input').forEach(input=>input.onchange=()=>{p.draft=input.value;p.message='有未保存的更改';render()});
+ el('save').onclick=()=>{p.busy=true;p.message='';render()};
+}
+el('project').onchange=()=>{el('load').value='normal';el('homepageMsg').textContent='';render()};
+el('mode').onchange=render;el('load').onchange=render;
+document.querySelectorAll('[data-finish]').forEach(b=>b.onclick=()=>{const p=projects[b.dataset.finish];if(!p.busy)return;p.busy=false;if(b.dataset.result==='ok'){p.saved=p.draft;p.message='已保存。版本计划与发布检查按新目标生效。'}else p.message='保存失败，请重试';render()});
+el('homepageSave').onclick=()=>{el('homepageMsg').textContent='已保存（演示）'};
+el('reset').onclick=()=>{projects=initial();el('project').value='A';el('mode').value='fixed';el('load').value='normal';el('homepageMsg').textContent='';render()};
+render();
+</script>
+</body>
+</html>
