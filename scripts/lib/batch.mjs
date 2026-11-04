@@ -1138,6 +1138,9 @@ export function checkBatch(dataDir, batchId) {
   const state = batchState(dataDir, batch);
   const currentRun = state.currentRun;
   const active = currentRun && !FINAL_RUN_PHASES.has(currentRun.phase) && currentRun.phase !== 'interrupted';
+  // BUG-20261025-001：挂起事实源与 nextItem 同口径——只看确认账本 waiting 记录（权威事实源），
+  // 不看可被人工「暂停→恢复」单独清掉的 batch.pauseRequested 标志，两入口判定不再分叉
+  const waitingConfirm = waitingDevelopConfirm(dataDir);
 
   let nextAction = 'continue';
   let notice = '';
@@ -1154,13 +1157,18 @@ export function checkBatch(dataDir, batchId) {
   } else if (batch.abortRequested) {
     nextAction = 'stop';
     notice = '任务已人工终止：不再派发后续项；在途子代理请在对应子代理会话人工停止';
+  } else if (waitingConfirm) {
+    // BUG-20261025-001：存在活动的「待人工确认提交」时与 nextItem 挂起守卫同口径——
+    // 不放行 continue（调度员依据 check 派发会在 next 被拒，产生空派发）。先于
+    // pauseRequested（挂起是更具体的原因，提示须直达确认入口）、先于「队列取空」判定
+    // （挂起期间不就地置 finished、不给「可启动新一轮」误导）。notice 与 nextItem
+    // 挂起分支逐字一致：阻塞条目 + 原因 + Status Board「待人工确认」入口。
+    nextAction = 'stop';
+    notice = `队列挂起：${waitingConfirm.itemId} 待人工确认提交（${waitingConfirm.reason || '自动提交不完整'}）；请到 Status Board 任务页「待人工确认」完成确认并继续`;
   } else if (batch.pauseRequested) {
     nextAction = 'stop';
-    // REQ-20260914-001：挂起待人工确认提交时给出阻塞条目与入口（队列暂停的持久化原因）
-    const waitingConfirm = waitingDevelopConfirm(dataDir);
-    notice = waitingConfirm
-      ? `队列已暂停：${waitingConfirm.itemId} 待人工确认提交（${waitingConfirm.reason || '自动提交不完整'}）；请到 Status Board 任务页「待人工确认」核对差异并确认后继续`
-      : '已暂停后续领取（在途执行不受影响；立即停止请到 Zcode 原生任务界面操作）';
+    // 纯人工暂停：挂起场景已由上方 waitingConfirm 分支承接，收敛为单一文案
+    notice = '已暂停后续领取（在途执行不受影响；立即停止请到 Zcode 原生任务界面操作）';
   } else if (state.counts.remaining === 0) {
     nextAction = 'stop';
     notice = '本轮队列已处理完毕：实时队列已取空，可启动新一轮';
