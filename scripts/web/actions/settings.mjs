@@ -60,12 +60,15 @@ export async function saveTaskSettingsFlow(components, payload) {
 
 // 数据布局检测：legacy / modern / hint 收敛进 state.layout（registry 级探测，body 携带路径；
 // 失败记录 error，视图可重试）。busy 标志归 View。
+// BUG-20261102-005：成功路径同步清除上一轮 error——重试成功后旧「布局检测失败」不得残留
+//（原始实现 REQ-20260916-007 有此行，42c457b View 降级实现删除时未随迁到本 action）。
 export async function refreshLayoutStateData(components, projectRoot) {
   const { state } = components;
   state.layout.loading = true;
   try {
     const d = await fetchApi('/api/layout/state', { method: 'POST', body: { path: projectRoot } });
     state.layout.loading = false;
+    state.layout.error = null;
     state.layout.data = d;
     return d;
   } catch (e) {
