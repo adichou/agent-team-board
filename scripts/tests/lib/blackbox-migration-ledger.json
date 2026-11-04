@@ -4520,7 +4520,7 @@
     {
       "source": "settings-factory-completion.mjs",
       "sha256": "9a2c80c046e62573a9ce7af33ef1cd3a7e01d9531740c3386853d7327e842fef",
-      "removed": false,
+      "removed": true,
       "cases": [
         {
           "name": "seqAndOwnershipBranches",
@@ -4529,11 +4529,10 @@
           "targets": [
             "setting/settings-target-project-isolation.test.mjs#SC-SETTING-TARGET-01"
           ],
-          "retainedReason": "BUG-20261102-006 单独排期；正式页面用例已复现并标记 todo，不计通过，原旧例继续保留。",
-          "disposition": "contract",
-          "migrationScope": "mixed",
-          "previousRetainedReason": "原例以缺组件/空状态/seq不同的人工容器反复创建工厂，页面装配形态固定，不开放这些内部输入。",
-          "migrationBlocker": "BUG-20261102-006"
+          "disposition": "blackbox",
+          "migrationScope": "p",
+          "previousRetainedReason": "BUG-20261102-006 修复前单独保留；原例以缺组件/空状态/seq不同的人工容器反复创建工厂，页面装配形态固定，不开放这些内部输入。",
+          "replacementNote": "BUG-20261102-006 修复落地后 SC-SETTING-TARGET-01 去 todo 正式生效：真实页面挂起项目 A 目标保存响应切到项目 B，核验 B 控件与保存按钮可用、保存请求分别归属两项目、旧响应迟到不解除 B 忙态也不覆盖 B 选择，B 完成后才释放自己的忙态。"
         },
         {
           "name": "homepageAndReleaseLoadBranches",
@@ -4559,11 +4558,10 @@
             "setting/settings.test.mjs#SC-SETTING-06",
             "setting/settings-target-project-isolation.test.mjs#SC-SETTING-TARGET-01"
           ],
-          "retainedReason": "BUG-20261102-006 单独排期；正式页面用例已复现并标记 todo，不计通过，原旧例继续保留。",
-          "disposition": "contract",
+          "disposition": "blackbox",
           "migrationScope": "p",
-          "previousRetainedReason": "原例直接调用保存函数并检查no-project/seq分支，页面受控配置保存另有黑盒。",
-          "migrationBlocker": "BUG-20261102-006"
+          "previousRetainedReason": "BUG-20261102-006 修复前单独保留；原例直接调用保存函数并检查no-project/seq分支，页面受控配置保存另有黑盒。",
+          "replacementNote": "BUG-20261102-006 修复落地后旧例退役：页面保存归属与忙态隔离由 SC-SETTING-TARGET-01（去 todo 生效）与 settings.test.mjs#SC-SETTING-04/06 黑盒覆盖。"
         },
         {
           "name": "returnToReleaseAndDispatchSettings",
@@ -4601,16 +4599,6 @@
           "previousRetainedReason": "分支覆盖/MEIT策略未由当前paintSettingsView渲染控件，late/policyDoc/newToggle对象分支保留原测试。",
           "retiredReason": "用户决定退役隐藏业务旧断言；已迁移的可见页面映射继续保留。"
         }
-      ],
-      "retainedFile": "contract-mixed-hidden-settings-factory-completion-bug-20261102-006.mjs",
-      "retainedDir": "to-do",
-      "disposition": "non-page-contracts",
-      "retainedCategory": "mixed-hidden-bug-pending",
-      "migrationScope": "mixed",
-      "retiredCases": [
-        "returnToReleaseAndDispatchSettings",
-        "renderSettingsViewFlowAndPresentationBranches",
-        "newToggleLateAndPolicyDocStatusBranches"
       ]
     },
     {

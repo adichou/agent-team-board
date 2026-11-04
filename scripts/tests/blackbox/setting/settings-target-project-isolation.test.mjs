@@ -11,7 +11,7 @@ import { openSettings } from './setting_util.mjs';
  * 预期：B 的目标控件与保存按钮可用，保存只绑定 B；A 的迟到响应不覆盖 B 的目标或解除 B 的忙态。
  * 单号：REQ-20261031-004、BUG-20261102-006；来源 settings-factory-completion.mjs。
  */
-test('SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑', { todo: 'BUG-20261102-006 待单独修复' }, async t => {
+test('SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑', async t => {
   const second = path.join(SCRATCH_ROOT, 'target-second');
   const f = await openSettings(t, { seed(fs) {
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks']) fs.mkdirSync(`${second}/agent-team-board/${dir}`);
