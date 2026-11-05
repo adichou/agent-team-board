@@ -28,8 +28,8 @@
 
 | 场景 | 命令 / 处理 |
 | ---- | ---- |
-| 全量测试 | `npm test`（= `node scripts/tests/run-all.mjs`） |
-| 单个测试 | `node scripts/tests/<name>.test.mjs` |
+| 全量测试 | `npm test`（= `node --test scripts/tests/**/*.test.mjs`，递归发现全部用例） |
+| 单个测试 | `node --test scripts/tests/<area>/<name>.test.mjs` |
 | 直写条目状态文件 / 置人工状态被拦 | 改用 atb 子命令；接受 / 置计划 / 确认完成请人工操作 |
 | 无认领锁改源码被拦 | 先登记 → 人工接受并移入计划 → `atb claim` 认领后再改；根第一层发布文档（README / CHANGELOG / FEATURES / AGENTS 与 `v.customDocs` 清单内自定义文档）无锁可直接改（REQ-20260918-002 / REQ-20260923-001）；写目标工作区在非 dev/main 明确本地分支（如 codex/tdd-mock）时源码写入免锁（REQ-20261008-001，分支按写目标实时判定，非 Git / detached HEAD / 判定失败不豁免） |
 | Bash 里 git commit 被拦 | 开发收口：`atb report` 后系统自动收口提交（提交源码、测试与条目文档；根目录文档不随收口提交、不触发暂扣——REQ-20260923-002，留在工作区走下方发布文档口径），无需手工提交。文档讨论轮放行口径（REQ-20260917-002）：仅含 `agent-team-board/data/{requirements,bugs}/<条目ID>/` 条目目录用户数据 + 命令带 pathspec + 提交主题含条目编号（`doc: … REQ-/BUG-…`）三者同时满足才放行。发布文档放行口径（REQ-20260918-002 / REQ-20260923-001）：pathspec 全为根第一层豁免发布文档 + 主题行「类型: 描述 单号」合规；无 pathspec 裸提交、范围含源码 / runtime 应用数据 / status.json、主题无单号、`--amend` 等不可静态核验形态仍拦 |
