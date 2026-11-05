@@ -40,7 +40,6 @@ import * as prelMaterials from './lib/site-materials.mjs';
 import { runProductPrecheck, runProductPipeline, refreezeProductRun, collectCurrentInputs, resolveMainBranchName } from './lib/product-release-pipeline.mjs';
 import { runGitPipeline, realExec as realGitExec } from './lib/release-git.mjs';
 import { runApplePipeline, createRealAdapter as createRealAppleAdapter } from './lib/release-apple.mjs';
-import { runElectronPipeline, readElectronProject } from './lib/release-electron.mjs';
 import * as growth from './lib/growth-store.mjs';
 import * as migrateLayout from './lib/migrate-layout.mjs';
 import * as reqdisc from './lib/req-disc-store.mjs';
@@ -1853,9 +1852,7 @@ function kickReleaseRun(dataDir, root, run, opts = {}) {
   const cfg = releaseStore.readModuleConfig(dataDir);
   const p = run.target === 'git'
     ? runGitPipeline({ dataDir, projectRoot: root, runId: run.id, exec, cfg, ...opts })
-    : run.target === 'electron'
-      ? runElectronPipeline({ dataDir, projectRoot: root, runId: run.id, exec, cfg, ...opts })
-      : runApplePipeline({ dataDir, projectRoot: root, runId: run.id, adapter: appleAdapter, exec, ...opts });
+    : runApplePipeline({ dataDir, projectRoot: root, runId: run.id, adapter: appleAdapter, exec, ...opts });
   p.catch(() => { /* 驱动内部已按阶段落盘；此处兜底防止未处理拒绝 */ })
     .finally(() => releaseActive.delete(run.id));
   return p;
@@ -1882,10 +1879,6 @@ async function handleReleaseApi(req, res, u, pathname, root, dataDir) {
     const cfg = releaseStore.readModuleConfig(dataDir);
     const appleRepo = cfg.appleRepoPaths?.appInfoRepo || '/Users/adichou/Documents/src/app-info-repo';
     const ascConfigured = fs.existsSync(path.join(os.homedir(), '.appstoreconnect', 'config.json'));
-    // REQ-20260910-030 桌面应用（Electron）环境摘要（只读，供空态指引与新建面板默认值）
-    const elProj = readElectronProject(root);
-    const npmV = liteChildProcess.spawnSync('npm', ['-v'], { encoding: 'utf8', timeout: 15000 });
-    const nodeV = liteChildProcess.spawnSync('node', ['-v'], { encoding: 'utf8', timeout: 15000 });
     return sendJson(res, 200, {
       initialized: true,
       runs: releaseStore.listRuns(dataDir),
@@ -1896,22 +1889,11 @@ async function handleReleaseApi(req, res, u, pathname, root, dataDir) {
           appRepoExists: fs.existsSync(appleRepo),
           xcode: fs.existsSync('/usr/bin/xcodebuild'),
         },
-        electron: {
-          packageJson: elProj.packageJson,
-          appName: elProj.appName,
-          version: elProj.version,
-          mainOk: elProj.mainOk,
-          depsOk: elProj.depsOk,
-          buildConfigOk: elProj.buildConfigOk,
-          nodeOk: nodeV.status === 0,
-          npmOk: npmV.status === 0,
-          macArchDefault: process.arch === 'x64' ? 'x64' : 'arm64',
-        },
       },
     });
   }
   if (req.method === 'GET' && pathname === '/api/release/targets') {
-    if (!dataDir) return sendJson(res, 200, { initialized: false, git: { repo: false, remotes: [], branches: [] }, electron: null });
+    if (!dataDir) return sendJson(res, 200, { initialized: false, git: { repo: false, remotes: [], branches: [] } });
     const gitEnv = gitEnvSummary(root);
     let branches = [];
     if (gitEnv.repo) {
@@ -1929,12 +1911,10 @@ async function handleReleaseApi(req, res, u, pathname, root, dataDir) {
           .filter((f) => f.name.endsWith('.xcodeproj') || f.name.endsWith('.xcworkspace'))
           .map((f) => f.name));
     } catch { /* 不可读目录 → 空列表 */ }
-    const elDefaults = readElectronProject(root);
     return sendJson(res, 200, {
       initialized: true,
       git: { ...gitEnv, branches },
       apple: { projects: [...new Set(appleProjects)].slice(0, 50) },
-      electron: { appName: elDefaults.appName, defaultVersion: elDefaults.version, macArchDefault: process.arch === 'x64' ? 'x64' : 'arm64', platforms: ['mac', 'win'] },
     });
   }
   if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
@@ -1990,7 +1970,7 @@ async function handleReleaseApi(req, res, u, pathname, root, dataDir) {
         releaseStore.mutateRun(dataDir, run.id, (r) => releaseStore.resetForRetry(r), { by: 'board', action: 'retry' });
       }
       // 预检只跑只读阶段：Git 1–5 含 dry-run / Apple 1–3 / Electron freeze + 本地预检（不安装不构建）
-      kickReleaseRun(dataDir, root, run, run.target === 'git' ? { through: 'plan' } : run.target === 'electron' ? { through: 'local-precheck' } : { through: 'materials' });
+      kickReleaseRun(dataDir, root, run, run.target === 'git' ? { through: 'plan' } : { through: 'materials' });
       return sendJson(res, 200, { run: releaseStore.readRun(dataDir, run.id) });
     });
   }
@@ -2041,13 +2021,10 @@ async function handleReleaseApi(req, res, u, pathname, root, dataDir) {
       if (run.target === 'apple') {
         return sendJson(res, 200, { run: await runApplePipeline({ dataDir, projectRoot: root, runId: run.id, adapter: appleAdapter, refreshTrack: true }) });
       }
-      // Git / Electron 刷新：前置阶段已完成时只重跑 verify（Git 读远端实际 ref / Electron 重新核验产物），只读不重复执行
+      // Git 刷新：前置阶段已完成时只重跑 verify（Git 读远端实际 ref），只读不重复执行
       const verifyIdx = run.stages.findIndex((s) => s.key === 'verify');
       const beforeOk = verifyIdx > 0 && run.stages.slice(0, verifyIdx).every((s) => s.status === 'done' || s.status === 'skipped');
       if (!beforeOk) return sendJson(res, 200, { run });
-      if (run.target === 'electron') {
-        return sendJson(res, 200, { run: await runElectronPipeline({ dataDir, projectRoot: root, runId: run.id, exec: realGitExec(), through: 'verify', from: 'verify' }) });
-      }
       return sendJson(res, 200, { run: await runGitPipeline({ dataDir, projectRoot: root, runId: run.id, exec: realGitExec(), through: 'verify', from: 'verify' }) });
     });
   }

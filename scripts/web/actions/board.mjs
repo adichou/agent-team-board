@@ -4,6 +4,7 @@
 // 组件引用全部由调用方传入；API 通道由 action 层自带（actions/http.mjs），无须外部提供。
 
 import { fetchApi } from './http.mjs';
+import { setInterval, clearInterval } from 'litenvi-node/lite-browser-timer.mjs';
 
 // ---------- 看板域常量与档位派生（REQ-20260906-013 / REQ-20260908-010 / BUG-20260907-016） ----------
 

@@ -11,8 +11,19 @@ import path from 'node:path';
 // 适配器声明（首期内置 litenvi-node；后续库/技术栈经适配器扩展）
 const MOCK_LIBRARY_ADAPTERS = {
   'litenvi-node': {
-    requiredEntries: ['environment.mjs', 'network-guard.cjs'],
-    capabilities: ['vm', 'memory-filesystem', 'process', 'git', 'clock', 'storage', 'http-mock', 'network-guard'],
+    requiredEntries: [
+      'lite-fs.mjs',
+      'lite-http.mjs',
+      'lite-server.mjs',
+      'lite-child_process.mjs',
+      'lite-process.mjs',
+      'lite-cmd-node.mjs',
+      'lite-cmd-git.mjs',
+      'lite-timer.mjs',
+      'lite-browser.mjs',
+      'lite-browser-timer.mjs',
+    ],
+    capabilities: ['memory-filesystem', 'process', 'git', 'clock', 'browser', 'http-mock'],
   },
 };
 

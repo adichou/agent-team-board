@@ -3,51 +3,14 @@
   "productName": "Agent Team Board",
   "version": "0.1.0",
   "private": true,
-  "description": "Agent Team Board —— 智能体团队看板（含 Electron 桌面壳）",
-  "main": "electron/main.mjs",
+  "description": "Agent Team Board —— 智能体团队看板",
   "scripts": {
-    "app": "electron .",
-    "dist": "electron-builder",
-    "test": "node scripts/tests/run-all.mjs"
-  },
-  "build": {
-    "appId": "com.adichou.agent-team-board",
-    "productName": "Agent Team Board",
-    "directories": {
-      "output": "dist"
-    },
-    "files": [
-      "electron/**/*",
-      "scripts/**/*",
-      "package.json"
-    ],
-    "asarUnpack": [
-      "scripts/**/*"
-    ],
-    "mac": {
-      "target": [
-        "dmg"
-      ],
-      "category": "public.app-category.productivity"
-    },
-    "win": {
-      "target": [
-        "nsis"
-      ]
-    }
+    "test": "node --test scripts/tests/**/*.test.mjs",
+    "test:coverage": "node --test --experimental-test-coverage scripts/tests/**/*.test.mjs"
   },
   "devDependencies": {
-    "@babel/core": "7.11.6",
-    "@babel/parser": "7.28.5",
     "@playwright/test": "1.64.1",
-    "electron": "^37.2.0",
-    "electron-builder": "^25.1.8",
-    "istanbul-lib-coverage": "3.2.2",
-    "istanbul-lib-instrument": "4.0.3",
-    "istanbul-lib-report": "3.0.1",
-    "istanbul-reports": "3.2.0",
-    "litenvi-node": "file:../litenvi-node",
-    "node-html-parser": "^9.0.5"
+    "istanbul-lib-instrument": "4.0.3"
   },
   "dependencies": {
     "litenvi-node": "file:../litenvi-node"

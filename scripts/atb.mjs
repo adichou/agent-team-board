@@ -2266,7 +2266,9 @@ function pidOnPort(port) {
   //     时去超时重试一次，仍失败才判「lsof 不可用」。
   const run = (timeoutMs) => {
     try {
-      return spawnSync('lsof', ['-nP', '-ti', `tcp:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8', ...(timeoutMs ? { timeout: timeoutMs } : {}) });
+      // lsof 走 liteChildProcess 门面（未 mock 原样透传真实 lsof；lite 世界可注册假 lsof）——
+      // 与下方守护 spawn 同机制，进程内执行（黑盒/e2e）时不再依赖宿主真实命令。
+      return liteChildProcess.spawnSync('lsof', ['-nP', '-ti', `tcp:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8', ...(timeoutMs ? { timeout: timeoutMs } : {}) });
     } catch {
       return null;
     }
@@ -2317,7 +2319,9 @@ async function serveCmd(rest) {
       console.log(`⚠ 看板服务版本过旧${Number.isFinite(startedAt) ? `（启动于 ${info.startedAt}，磁盘代码已更新）` : '（早于本版本，health 无启动时间）'}，正在自动重启加载新版本…`);
       let replaced = false;
       if (oldPid) {
-        try { process.kill(oldPid, 'SIGTERM'); } catch {}
+        // SIGTERM 走 liteProcess 门面（未 mock 原样转发真实 process.kill；lite 世界信号投递
+        // 到在册内存子进程）——与守护 spawn/lsof 同机制。
+        try { liteProcess.kill(oldPid, 'SIGTERM'); } catch {}
         if (await waitPortFree(port)) replaced = true;
       }
       if (!replaced) {
