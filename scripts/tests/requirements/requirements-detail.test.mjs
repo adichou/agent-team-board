@@ -53,7 +53,8 @@ test('SC-REQ-DETAIL-02 说明设计许可和测试报告页签', async t => {
   await expect(f.page.locator(drawerTab('licenses.md'))).toHaveText('开源许可');
 });
 
-/** 场景：缺失文档页签不出现或显示「尚未创建」空态（不伪造内容），固定测试页签始终可见。单号 REQ-20261021-001。 单号 REQ-20260909-006（来源 drawer-tabs-20260909-006.test.mjs）。 */
+/** 场景：缺失文档页签不出现或显示「尚未创建」空态（不伪造内容），固定测试页签始终可见；
+ * 测试用例页签缺 test-cases.md 时按 REQ-20261107-001 显示专用空态。单号 REQ-20261021-001。 单号 REQ-20260909-006（来源 drawer-tabs-20260909-006.test.mjs）。 */
 test('SC-REQ-DETAIL-03 缺失文档与固定测试页签空态', async t => {
   // 输入：一个条目 REQ-20261001-001，仅有 README（design/cases/coverage/licenses/test-report 均未构造）
   const a = item(1), f = await openReqBoard(t, boardData({ items: [a] }));
@@ -62,11 +63,15 @@ test('SC-REQ-DETAIL-03 缺失文档与固定测试页签空态', async t => {
   // 预期 1：licenses 与 test-report 页签不出现
   await expect(f.page.locator('#drawer [data-tab="licenses.md"], #drawer [data-tab="test-report.md"]')).toHaveCount(0);
   // 输入：② 依次点击 design.md、测试用例、覆盖率三个页签
-  for (const key of ['design.md', 'cases', 'coverage']) {
+  for (const key of ['design.md', 'coverage']) {
     await f.page.locator(drawerTab(key)).click();
     // 预期 2：缺失文档显示「尚未创建」明确空态，固定测试页签始终可见
     await expect(f.page.locator(SEL.docView)).toContainText('尚未创建');
   }
+  // 输入：③ 点击测试用例页签（无 test-cases.md）
+  await f.page.locator(drawerTab('cases')).click();
+  // 预期 3：测试用例页签显示「暂无测试用例文档」专用空态（REQ-20261107-001），页签保持可见
+  await expect(f.page.locator(SEL.docView)).toContainText('暂无测试用例文档');
 });
 
 /** 场景：README 读取失败 toast 明确报错，重读恢复真实正文。单号 REQ-20261021-001。 */

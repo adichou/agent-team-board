@@ -1,4 +1,4 @@
-// i18n 覆盖卡点（REQ-20260911-005 C1/C2）：扫描 app.js + diff-view.js + index.html 全部
+// i18n 覆盖卡点（REQ-20260911-005 C1/C2）：扫描 app.js + diff-view.js + index.html + case-ref.js 全部
 // 中文片段，每条须命中 EN / EN_DYNAMIC / ALLOWLIST；ALLOWLIST 不得与词典冗余。
 // 新增中文文案不同步词典（或豁免）时本测试变红。
 import assert from 'node:assert/strict';
@@ -15,10 +15,12 @@ assert.ok(I, 'i18n.js 应在 globalThis.ATBI18N 暴露接口');
 const { EN, EN_DYNAMIC, ALLOWLIST } = I._dict;
 const appJs = readFileSync(path.join(webRoot, 'app.js'), 'utf8');
 const diffViewJs = readFileSync(path.join(webRoot, 'diff-view.js'), 'utf8');
+const caseRefJs = readFileSync(path.join(webRoot, 'case-ref.js'), 'utf8');
 const indexHtml = readFileSync(path.join(webRoot, 'index.html'), 'utf8');
 const records = [
   ...makeScanner().run(appJs).map((r) => ({ ...r, file: 'app.js' })),
   ...makeScanner().run(diffViewJs).map((r) => ({ ...r, file: 'diff-view.js' })),
+  ...makeScanner().run(caseRefJs).map((r) => ({ ...r, file: 'case-ref.js' })), // REQ-20261107-001
   ...scanHtml(indexHtml).map((r) => ({ ...r, file: 'index.html' })),
 ];
 const { texts, attrs } = extractFragments(records);

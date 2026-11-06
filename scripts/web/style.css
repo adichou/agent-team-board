@@ -4231,3 +4231,33 @@ dl.bld-beta-facts dd { margin: 0; }
 }
 .cmd-field .cmd-fl { color: var(--muted); }
 .cmd-field .cmd-fr { color: var(--muted); font-size: 12px; }
+
+/* ---------- REQ-20261107-001 测试用例引用块（code-ref 渲染卡片与运行反馈） ---------- */
+.coderef { border: 1px solid var(--border); border-radius: 8px; margin: .8em 0; overflow: hidden; background: var(--panel); }
+.coderef .cr-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 12px; min-height: 30px; box-sizing: border-box; }
+.coderef .cr-title { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+.coderef .cr-path { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.coderef .cr-method { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--primary); }
+.coderef .cr-sep { color: var(--muted); }
+.coderef .cr-lang { font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
+.coderef .cr-acts { display: flex; align-items: center; gap: 6px; }
+.coderef .cr-run { font-size: 12px; padding: 2px 12px; cursor: pointer; white-space: nowrap; }
+.coderef .cr-run.running { opacity: .6; cursor: default; }
+.coderef .cr-state { display: inline-flex; align-items: center; gap: 6px; }
+.coderef .badge-ok { color: var(--ok-text); background: var(--ok-bg); border-radius: 10px; padding: 0 8px; font-size: 13px; font-weight: 600; }
+.coderef .tips-btn { font-size: 12px; padding: 2px 10px; color: var(--warn); border-color: var(--warn); background: transparent; cursor: pointer; white-space: nowrap; }
+.coderef .cr-error { display: flex; gap: 8px; padding: 10px 12px; font-size: 12.5px; color: var(--warn); }
+.coderef .cr-error .ico { flex: none; }
+.coderef .cr-code { margin: 0; padding: 10px 12px; overflow: auto; max-height: 480px; }
+.coderef .cr-code code { font-size: 12px; line-height: 1.5; background: transparent; padding: 0; }
+.case-tips-overlay { z-index: 320; }
+.case-tips { max-width: 760px; width: 100%; max-height: 82vh; display: flex; flex-direction: column; }
+.case-tips-head { display: flex; align-items: center; justify-content: space-between; }
+.case-tips-head .close { cursor: pointer; font-size: 13px; padding: 2px 12px; }
+.case-tips-body { overflow: auto; }
+.case-tips .cr-kv { display: flex; gap: 10px; font-size: 12.5px; margin: 3px 0; }
+.case-tips .cr-kv-key { flex: none; width: 96px; color: var(--muted); }
+.case-tips .cr-kv-val { flex: 1; min-width: 0; word-break: break-all; }
+.case-tips .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.case-tips .case-tips-sec { margin: 10px 0 4px; font-size: 12.5px; color: var(--muted); }
+.case-tips .case-tips-pre { margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); font-size: 12px; max-height: 180px; overflow: auto; white-space: pre-wrap; word-break: break-all; }

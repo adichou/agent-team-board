@@ -20,6 +20,7 @@
     "istanbul-lib-instrument": "4.0.3"
   },
   "dependencies": {
+    "espree": "10.4.0",
     "litenvi-node": "file:../litenvi-node"
   }
 }

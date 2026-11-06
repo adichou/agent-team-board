@@ -65,6 +65,7 @@ import { EXCLUDED_PREFIXES, validateRunRequest, visibleGroups } from './lib/cli-
 // REQ-20261007-001 开发测试规范 API：独立模块路由（createServer 回调在跨站防护后优先分派；
 // 静态导入保证 VM 内装配与宿主一致，handleApi 单体函数不改动——覆盖率口径见条目 design.md）
 import { handleTestingApiRoutes } from './lib/testing-routes.mjs';
+import { handleCaseApiRoutes } from './lib/case-routes.mjs';
 import { detectWorkspaceApps } from './lib/dispatch.mjs';
 import { createScheduler, createHub, detectCli, probeCliVersion, resolveModelForItem } from './lib/scheduler.mjs';
 import { startCodexExec, classifyFailure } from './lib/codex-adapter.mjs';
@@ -4647,6 +4648,8 @@ const server = liteServer.createServer(pkg_withBrowserTimerResource((req, res) =
         }
         // REQ-20261007-001：开发测试规范路由优先分派（未匹配返回 false 放行既有 handleApi）
         if (await handleTestingApiRoutes(req, res, u, pathname)) return;
+        // REQ-20261107-001：测试用例引用块路由（case-source / case-run，未匹配返回 false 放行）
+        if (await handleCaseApiRoutes(req, res, u, pathname)) return;
         return await handleApi(req, res, u, pathname);
       }
       if (req.method !== 'GET') {

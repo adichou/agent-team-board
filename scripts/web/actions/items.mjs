@@ -726,6 +726,12 @@ export const DRAWER_STRUCTURED_TABS = ['cases', 'coverage'];
 export const LEGACY_TAB_ALIASES = { 'test-cases.md': 'cases' };
 export const normalizeDrawerTab = (tab) => LEGACY_TAB_ALIASES[tab] || tab;
 
+// REQ-20261107-001：结构化页签 → 条目目录 backing 文档映射（cases 页签内容来自 test-cases.md）。
+export const STRUCTURED_BACKING_DOC = { cases: 'test-cases.md' };
+export function backingDocOf(tab) {
+  return STRUCTURED_BACKING_DOC[tab] || tab;
+}
+
 // 文档页签序列：固定序列 + 条件附加——licenses.md 插「设计」之后；test-report.md 排末位
 //（REQ-20260909-015：存在才显示，同 test-report 口径）。cases/coverage 为固定结构化页签（REQ-20261007-001）。
 export function drawerDocTabs(it) {
@@ -948,7 +954,7 @@ export function createItemInteractionActions(components) {
       drawer.itemJson = j; renderDrawer();
       if (drawer.doc) {
         const cur = drawer.doc;
-        if (item.docs.includes(cur)) await loadDoc(cur, false);
+        if (item.docs.includes(backingDocOf(cur))) await loadDoc(cur, false);
         else { drawer.doc = null; if (drawer.tab === cur) activateDrawerTab('info'); else showDocPlaceholder(); }
       }
     } catch (e) { if (mine()) { toast(e.message, true); closeDrawer(); } }
@@ -959,7 +965,8 @@ export function createItemInteractionActions(components) {
     const seq = drawer.docSeq = (drawer.docSeq || 0) + 1;
     const mine = () => state.drawer === drawer && state.project === project && drawer.docSeq === seq;
     try {
-      const res = await loadItemDoc({ state }, drawer.id, name, project);
+      // REQ-20261107-001：结构化页签按 backing 文档名读取（cases → test-cases.md），页签态仍按页签名键控
+      const res = await loadItemDoc({ state }, drawer.id, backingDocOf(name), project);
       if (!mine()) return;
       drawer.doc = name; drawer.docContents ||= {}; drawer.docContents[name] = res.content;
       renderItemDoc(res.content, name);
@@ -993,4 +1000,4 @@ export async function demoNavigation(href) {
 }
 
 // R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { submitNewItem, ACTION_UNDO, undoTargetFor, STATE_LABEL, ACTION_LABEL, postTransition, acceptItems, moveToPlanItems, removeFromPlanItems, rejectToSubmittedItems, loadItemDetail, loadDrawerItem, deleteItemFlow, renameItemTitle, editItemContent, loadItemDoc, fetchItemPolicy, saveItemPolicy, fetchItemTickets, probeItemAttachmentRoute, probeDiscussionAttachmentRoute, loadItemAttachment, docDemoUrl, docAttachmentUrl, probeDemoLink, createNewFormActions, descHeadingOf, extractDocSection, discStatusLabel, docKindOfLine, parseDocBlocks, docBlockMatches, docSelLines, docRefPath, buildDocRef, SHOT_MAX_COUNT, SHOT_MAX_BYTES, SHOT_IMAGE_EXT, SHOT_MIME_EXT, shotExtOf, shotPasteName, shotSizeText, shotValidate, itemAttachmentSupport, discussionAttachmentSupport, reqDiscPhase, reqDiscLatestRound, reqDiscKindOfLine, reqDiscParseBlocks, searchVisibleItems, submittedItems, planCandidates, implCandidates, plannedQueue, LANE_SELECTION, currentLaneSelection, scopeIdsFor, drawerNeighbors, DOC_LABEL, DRAWER_FIXED_DOC_TABS, DRAWER_STRUCTURED_TABS, LEGACY_TAB_ALIASES, normalizeDrawerTab, drawerDocTabs, drawerTabValid, searchItems, createItemInteractionActions, refineBadgeInfo, docDemoName, docImageName, demoNavigation };
+export default { submitNewItem, ACTION_UNDO, undoTargetFor, STATE_LABEL, ACTION_LABEL, postTransition, acceptItems, moveToPlanItems, removeFromPlanItems, rejectToSubmittedItems, loadItemDetail, loadDrawerItem, deleteItemFlow, renameItemTitle, editItemContent, loadItemDoc, fetchItemPolicy, saveItemPolicy, fetchItemTickets, probeItemAttachmentRoute, probeDiscussionAttachmentRoute, loadItemAttachment, docDemoUrl, docAttachmentUrl, probeDemoLink, createNewFormActions, descHeadingOf, extractDocSection, discStatusLabel, docKindOfLine, parseDocBlocks, docBlockMatches, docSelLines, docRefPath, buildDocRef, SHOT_MAX_COUNT, SHOT_MAX_BYTES, SHOT_IMAGE_EXT, SHOT_MIME_EXT, shotExtOf, shotPasteName, shotSizeText, shotValidate, itemAttachmentSupport, discussionAttachmentSupport, reqDiscPhase, reqDiscLatestRound, reqDiscKindOfLine, reqDiscParseBlocks, searchVisibleItems, submittedItems, planCandidates, implCandidates, plannedQueue, LANE_SELECTION, currentLaneSelection, scopeIdsFor, drawerNeighbors, DOC_LABEL, DRAWER_FIXED_DOC_TABS, DRAWER_STRUCTURED_TABS, STRUCTURED_BACKING_DOC, LEGACY_TAB_ALIASES, normalizeDrawerTab, backingDocOf, drawerDocTabs, drawerTabValid, searchItems, createItemInteractionActions, refineBadgeInfo, docDemoName, docImageName, demoNavigation };

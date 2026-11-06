@@ -1318,6 +1318,15 @@ export function createAppActions(components) {
   }
   function drawerDocument(tab) {
     const drawer = state.drawer, it = drawer.item;
+    // REQ-20261107-001：结构化页签（cases）按 backing 文档存在性判定，且不走缓存——
+    // 每次激活重新读取渲染，引用块展示当前源码（方法位移后仍定位同一方法）。
+    if (window.ATBActions.items.DRAWER_STRUCTURED_TABS.includes(tab)) {
+      if (!(it?.docs || []).includes(window.ATBActions.items.backingDocOf(tab))) {
+        drawer.doc = null;
+        return { phase: 'absent' };
+      }
+      return { phase: 'loading' };
+    }
     if (!(it?.docs || []).includes(tab)) {
       drawer.doc = null;
       return { phase: 'absent' };

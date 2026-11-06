@@ -1730,6 +1730,25 @@ const EN_CLI = {
   '发布文档': 'Release docs',
   '挑选条目': 'Picked items',
   '已完成未挑选条目': 'Done items not in any version plan',
+  // REQ-20261107-001 测试用例页签：code-ref 引用卡片与 JS 单用例运行反馈
+  '方法': 'Method',
+  '文件路径': 'File path',
+  '运行': 'Run test',
+  '运行中…': 'Running test…',
+  '错误详情': 'Error details',
+  '实际用例名': 'Actual case name',
+  '运行命令': 'Run command',
+  '退出结果': 'Exit result',
+  '当前用例运行错误': 'Current case run error',
+  '（未知用例）': '(unknown case)',
+  '断言失败说明': 'Assertion failure',
+  '错误堆栈': 'Error stack',
+  '标准输出 / 错误输出': 'stdout / stderr',
+  '（无）': '(none)',
+  '暂无测试用例文档': 'No test-cases document',
+  '引用块': 'Code ref',
+  '引用块错误：围栏内需为 JSON，path 与 method 必填且为非空字符串。': 'Code-ref error: the fence must contain JSON with non-empty "path" and "method" strings.',
+  '当前用例已实际执行且通过': 'Current case was actually executed and passed',
 };
 
 // BUG-20260925-003：EN_CLI 组装并入 EN——运行时 t() 与反向词典 ZH_EXACT 同用并入后的
@@ -1740,6 +1759,11 @@ Object.assign(EN, EN_CLI);
 
 // ---------- 英文词典（动态：键中 ◇ = 插值占位，编译为 ^…(.+?)…$ 锚定正则） ----------
 const EN_DYNAMIC = {
+  // REQ-20261107-001 测试用例引用块：服务端错误插值 / 运行退出结果插值
+  '引用错误：无法解析方法源码（◇）。': 'Code-ref error: cannot resolve method source ($1).',
+  '超时被强制结束（◇ms）。': 'Forcibly terminated after timeout ($1).',
+  '命令启动失败：◇': 'Command failed to start: $1',
+  '退出码 ◇': 'Exit code $1',
   // BUG-20260921-011 项目选择器加载中已知项目占位（动态拼接：项目名（加载中…））
   '◇（加载中…）': '◇ (loading…)',
   // REQ-20260921-008 文档编写页（总结 → 审查 → 提交流水线）：进度 / 门禁 / 审查对话框 /

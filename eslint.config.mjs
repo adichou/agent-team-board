@@ -73,16 +73,18 @@ const testRoles = [
     requireResolvableTargets: false,
   },
   // 库接口契约测试：i18n 词典契约经生产 web/i18n.js 验证公共接口；batch-receipt 以生产 core/batch
-  // 进程内驱动批量回执；codex-adapter 直测生产适配器（非页面黑盒，登记为契约角色）。
+  // 进程内驱动批量回执；codex-adapter 直测生产适配器（非页面黑盒，登记为契约角色）；
+  // case-source/case-run 直测生产测试用例引用解析与单用例运行（REQ-20261107-001，
+  // istanbul-lib-instrument 供套件内插桩自证分支覆盖率）。
   {
     name: 'contract',
-    files: ['scripts/tests/i18n/*.test.mjs', 'scripts/tests/batch/batch-receipt.test.mjs', 'scripts/tests/tasks/codex-adapter.test.mjs'],
+    files: ['scripts/tests/i18n/*.test.mjs', 'scripts/tests/batch/batch-receipt.test.mjs', 'scripts/tests/tasks/codex-adapter.test.mjs', 'scripts/tests/cases/case-source.test.mjs'],
     allowedBuiltins: ['assert', 'crypto', 'fs', 'module', 'net', 'os', 'path', 'test', 'url'],
     allowedPackages: {
       'litenvi-node': ['lite-fs.mjs', 'lite-child_process.mjs', 'lite-cmd-mgr.mjs', 'lite-http.mjs', 'lite-server.mjs', 'lite-cmd-node.mjs', 'lite-process.mjs', 'lite-timer.mjs', 'lite-browser.mjs'],
     },
-    allowedThirdParty: ['@playwright/test'],
-    allowedLocalPrefixes: ['scripts/tests/', 'scripts/lib/', 'scripts/web/', 'scripts/'],
+    allowedThirdParty: ['@playwright/test', 'istanbul-lib-instrument'],
+    allowedLocalPrefixes: ['scripts/tests/', 'scripts/lib/', 'scripts/web/', 'scripts/', 'coverage/'],
     forbiddenSpecs: ['litenvi-node/environment.mjs', 'litenvi-node/playwright.mjs'],
     banNativeHttp: true,
     banNativeChildProcess: true,

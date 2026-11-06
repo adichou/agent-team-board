@@ -1,0 +1,280 @@
+// REQ-20261107-001 方法源码解析（code-ref 引用块的服务端合同层）。
+// 输入 path（相对看板当前所选项目根）+ method + lang，返回当前源码中该方法的原文切片与
+// 紧邻方法级注释；不执行、不导入目标模块。定位方式：
+//   - JS：espree AST（函数声明 / 类方法与字段 / 对象方法与函数值属性 / 变量绑定函数 /
+//     test()/it() 具名回调注册——注册形态返回实际用例名并标记可运行）；
+//   - Java / Swift：注释与字符串感知的结构掩码扫描 + 括号深度配对（无白名单内 npm 解析器可用，
+//     自研结构扫描；Swift 块注释支持嵌套、三引号字符串按整体跳过）。
+// 目标必须唯一：0 个报「未找到方法」、多个报「方法不唯一」，不任取第一处；歧义与缺失只影响
+// 当前引用块（调用方按块展示错误），不抛异常。
+import { parse as espreeParse } from 'espree';
+import fs from 'litenvi-node/lite-fs.mjs';
+import path from 'node:path';
+
+const LANG_EXTS = { js: ['.js', '.mjs', '.cjs'], java: ['.java'], swift: ['.swift'] };
+const MAX_BYTES = 2 * 1024 * 1024;
+
+// 方法引用解析主入口。恒返回结果对象（ok + 载荷 / ok:false + error），不抛异常。
+export function resolveCaseRef({ root, path: rel, method, lang }) {
+  if (!LANG_EXTS[lang]) return { ok: false, error: `不支持的语言：${lang}` };
+  if (typeof rel !== 'string' || !rel.trim()) return { ok: false, error: 'path 必须是非空字符串' };
+  if (typeof method !== 'string' || !method.trim()) return { ok: false, error: 'method 必须是非空字符串' };
+  const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep;
+  const abs = path.resolve(root, rel);
+  if (!(abs + path.sep).startsWith(rootPrefix)) return { ok: false, error: `路径越出项目根：${rel}` };
+  let source = null;
+  try {
+    const st = fs.statSync(abs);
+    if (!st.isFile()) return { ok: false, error: `不是常规文件：${rel}` };
+    if (st.size > MAX_BYTES) return { ok: false, error: `文件超过 2MB 上限：${rel}` };
+    source = fs.readFileSync(abs, 'utf8');
+  } catch (readError) {
+    if (readError.code === 'EACCES') return { ok: false, error: `文件不可读：${rel}` };
+    return { ok: false, error: `未找到文件：${rel}` };
+  }
+  const ext = path.extname(abs).toLowerCase();
+  if (!LANG_EXTS[lang].includes(ext)) return { ok: false, error: `扩展名与语言不符：${rel}（${lang}）` };
+  const parsed = lang === 'js' ? f_resolveJs(source, method) : f_resolveStructured(source, method, lang);
+  if (parsed.error) return { ok: false, error: parsed.error };
+  const comment = f_adjacentComment(source, parsed.comments, parsed.start);
+  const methodText = source.slice(parsed.start, parsed.end);
+  const code = comment ? source.slice(comment.start, comment.end) + '\n' + methodText : methodText;
+  return { ok: true, lang, path: rel, method, caseName: parsed.caseName ?? null, runnable: parsed.runnable === true, code };
+}
+
+// ---------- JS（espree AST） ----------
+
+function f_resolveJs(source, method) {
+  let ast = null;
+  try {
+    ast = espreeParse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true, loc: true, comment: true });
+  } catch (e) {
+    return { error: `源码解析失败：${firstLine(e && e.message)}` };
+  }
+  const comments = ast.comments.map((c) => ({ start: c.range[0], end: c.range[1] }));
+  const found = [];
+  walkAstNodes(ast, (node) => {
+    if (node.type === 'FunctionDeclaration' && node.id && node.id.name === method) {
+      found.push({ node, kind: 'decl' });
+      return;
+    }
+    if ((node.type === 'MethodDefinition' || node.type === 'PropertyDefinition') && !node.computed && f_keyName(node.key) === method) {
+      found.push({ node, kind: 'method' });
+      return;
+    }
+    if ((node.type === 'Property' || node.type === 'PropertyDefinition') && !node.computed && f_keyName(node.key) === method
+      && (node.method === true || f_isFunction(node.value))) {
+      found.push({ node, kind: 'prop' });
+      return;
+    }
+    if (node.type === 'VariableDeclarator' && node.id.type === 'Identifier' && node.id.name === method && f_isFunction(node.init)) {
+      found.push({ node, kind: 'var' });
+      return;
+    }
+    if (node.type === 'CallExpression' && node.callee.type === 'Identifier' && (node.callee.name === 'test' || node.callee.name === 'it')) {
+      const fn = node.arguments.find((a) => f_isFunction(a) && a.id && a.id.name === method);
+      if (fn) found.push({ node, kind: 'test' });
+    }
+  });
+  if (!found.length) return { error: `未找到方法：${method}` };
+  if (found.length > 1) return { error: `方法不唯一：${method}（${found.length} 处）` };
+  const { node, kind } = found[0];
+  const start = node.range[0];
+  let end = node.range[1];
+  if (kind === 'test' && source[end] === ';') end += 1;
+  const first = kind === 'test' ? node.arguments[0] : null;
+  const caseName = first && first.type === 'Literal' && typeof first.value === 'string' && first.value.trim() ? first.value : null;
+  return { start, end, comments, caseName, runnable: caseName != null };
+}
+
+function f_isFunction(node) {
+  return !!node && (node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression');
+}
+
+function f_keyName(key) {
+  if (key.type === 'Identifier') return key.name;
+  if (key.type === 'Literal') return String(key.value);
+  return null;
+}
+
+// 递归遍历 AST 节点（loc/range/regex 等元属性不入访，visit 按节点分发）。公开纯函数：
+// 生产解析与测试（合成节点覆盖防御分支）共用同一实现。
+export function walkAstNodes(node, visit) {
+  visit(node);
+  for (const key of Object.keys(node)) {
+    if (key === 'loc' || key === 'range' || key === 'regex') continue;
+    const value = node[key];
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (item && typeof item.type === 'string') walkAstNodes(item, visit);
+      }
+    } else if (value && typeof value.type === 'string') {
+      walkAstNodes(value, visit);
+    }
+  }
+}
+
+// 首行截取（解析错误信息回传用）。公开纯函数。
+export function firstLine(text) {
+  const s = String(text ?? '');
+  const cut = s.indexOf('\n');
+  return cut === -1 ? s : s.slice(0, cut);
+}
+
+// ---------- Java / Swift（结构掩码扫描） ----------
+
+function f_resolveStructured(source, method, lang) {
+  const comments = [];
+  const masked = f_maskStructure(source, comments, lang);
+  const found = f_scanDeclarations(masked, method, lang === 'swift');
+  if (!found.length) return { error: `未找到方法：${method}` };
+  if (found.length > 1) return { error: `方法不唯一：${method}（${found.length} 处）` };
+  return { start: found[0].start, end: found[0].end, comments, caseName: null, runnable: false };
+}
+
+// 注释与字符串按等长掩码（换行保留）：掩码文本上的标识符/括号/花括号扫描不再受字面量干扰。
+function f_maskStructure(source, comments, lang) {
+  const out = source.split('');
+  const isSwift = lang === 'swift';
+  const n = source.length;
+  let i = 0;
+  while (i < n) {
+    const ch = source[i];
+    if (ch === '/' && source[i + 1] === '/') {
+      const start = i;
+      while (i < n && source[i] !== '\n') { out[i] = ' '; i++; }
+      comments.push({ start, end: i });
+      continue;
+    }
+    if (ch === '/' && source[i + 1] === '*') {
+      const start = i;
+      let depth = 0;
+      while (i < n) {
+        if (isSwift && source[i] === '/' && source[i + 1] === '*') { out[i] = ' '; out[i + 1] = ' '; depth++; i += 2; continue; }
+        if (source[i] === '*' && source[i + 1] === '/') {
+          out[i] = ' ';
+          out[i + 1] = ' ';
+          i += 2;
+          depth--;
+          if (depth <= 0) break;
+          continue;
+        }
+        if (source[i] !== '\n') out[i] = ' ';
+        i++;
+      }
+      comments.push({ start, end: Math.min(i, n) });
+      continue;
+    }
+    if (ch === '"' || (!isSwift && ch === "'")) {
+      const triple = isSwift && source.startsWith('"""', i);
+      const quote = triple ? '"""' : ch;
+      i += quote.length;
+      while (i < n) {
+        if (source[i] === '\\') { out[i] = ' '; if (i + 1 < n && source[i + 1] !== '\n') out[i + 1] = ' '; i += 2; continue; }
+        if (source.startsWith(quote, i)) { for (let k = 0; k < quote.length; k++) out[i + k] = ' '; i += quote.length; break; }
+        if (source[i] !== '\n') out[i] = ' ';
+        i++;
+      }
+      continue;
+    }
+    i++;
+  }
+  return out.join('');
+}
+
+// 掩码文本上的方法声明定位：Swift 以 func 关键字引导；Java 以名称 + 括号形态定位
+//（排除成员调用 new Foo( / Foo::bar / obj.bar），括号配对后要求签名字符后紧跟方法体花括号。
+function f_scanDeclarations(masked, method, isSwift) {
+  const found = [];
+  const re = isSwift ? /func\s+([A-Za-z_$][A-Za-z0-9_$]*)/g : /([A-Za-z_$][A-Za-z0-9_$]*)[ \t]*\(/g;
+  for (let m = re.exec(masked); m; m = re.exec(masked)) {
+    if (m[1] !== method) continue;
+    if (!isSwift) {
+      const prev = masked[m.index - 1];
+      if (prev === '.' || prev === ':') continue;
+      if (f_prevWord(masked, m.index) === 'new') continue;
+    }
+    const open = isSwift ? masked.indexOf('(', re.lastIndex) : m.index + m[0].length - 1;
+    if (open === -1) continue;
+    const closeParen = f_matchPair(masked, open, '(', ')');
+    if (closeParen === -1) continue;
+    const bodyOpen = f_skipSignature(masked, closeParen + 1, isSwift);
+    if (bodyOpen === -1) continue;
+    const bodyClose = f_matchPair(masked, bodyOpen, '{', '}');
+    if (bodyClose === -1) continue;
+    found.push({ start: masked.lastIndexOf('\n', m.index - 1) + 1, end: bodyClose + 1 });
+  }
+  return found;
+}
+
+// 名称前的上一个非空词（new Foo( 归因用）：无则返回空串。
+function f_prevWord(text, index) {
+  let end = index;
+  while (end > 0 && /\s/.test(text[end - 1])) end--;
+  const start = end - 1;
+  if (start < 0 || !/[A-Za-z0-9_$]/.test(text[start])) return '';
+  let begin = start;
+  while (begin > 0 && /[A-Za-z0-9_$]/.test(text[begin - 1])) begin--;
+  return text.slice(begin, end);
+}
+
+// 闭括号与参数列表之间的签名区跳过：仅允许空白与类型表达字符，其余（如 `;`、其他语句）拒绝。
+function f_skipSignature(text, from, isSwift) {
+  const allowed = isSwift ? /[A-Za-z0-9_$<>,.?&:[\]()\- \t\r\n]/ : /[A-Za-z0-9_$.,&<[\] \t\r\n]/;
+  let i = from;
+  while (i < text.length) {
+    const c = text[i];
+    if (c === '{') return i;
+    if (!allowed.test(c)) return -1;
+    i++;
+  }
+  return -1;
+}
+
+// 从开符号起做深度配对，返回匹配闭符号下标；不配对返回 -1。
+function f_matchPair(text, openIndex, openCh, closeCh) {
+  let depth = 0;
+  for (let i = openIndex; i < text.length; i++) {
+    if (text[i] === openCh) depth++;
+    else if (text[i] === closeCh) {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+// ---------- 紧邻注释 ----------
+
+// 紧邻方法级注释：结束行恰为方法起始行前一行、且注释起始行行首仅空白的最后一条注释；无则 null。
+function f_adjacentComment(source, comments, start) {
+  const index = f_lineIndex(source);
+  const startLine = f_lineOf(index, start);
+  let best = null;
+  for (const c of comments) {
+    if (f_lineOf(index, c.end) !== startLine - 1) continue;
+    const lineStartOffset = index[f_lineOf(index, c.start)];
+    if (source.slice(lineStartOffset, c.start).trim() !== '') continue;
+    best = c;
+  }
+  return best;
+}
+
+function f_lineIndex(source) {
+  const index = [0];
+  for (let i = 0; i < source.length; i++) {
+    if (source[i] === '\n') index.push(i + 1);
+  }
+  return index;
+}
+
+function f_lineOf(index, offset) {
+  let low = 0;
+  let high = index.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (index[mid] <= offset) low = mid;
+    else high = mid - 1;
+  }
+  return low;
+}

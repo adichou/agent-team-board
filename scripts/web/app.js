@@ -2179,7 +2179,11 @@ function activateDrawerTab(tab) {
   const view = $('#docView');
   if (!view) return;
   const result = applicationActions().app.drawerDocument(tab);
-  if (result.phase === 'absent') { view.innerHTML = '<p class="muted">尚未创建，开发阶段补充。</p>'; return; }
+  if (result.phase === 'absent') {
+    // REQ-20261107-001：测试用例页签缺 test-cases.md 时给明确空态，不用占位提示
+    view.innerHTML = tab === 'cases' ? '<p class="muted" data-cases-empty="1">暂无测试用例文档</p>' : '<p class="muted">尚未创建，开发阶段补充。</p>';
+    return;
+  }
   if (result.phase === 'unchanged') return;
   if (result.phase === 'cached') {
     view.innerHTML = result.content;
@@ -4364,6 +4368,12 @@ function renderItemDoc(content, name) {
       if (name === 'licenses.md') decorateLicensesDoc(view); // REQ-20260909-015：开源许可警示在写缓存前处理，缓存回填自带标识
       annotateDocLines(view, content);
       html = view.innerHTML;
+    }
+    if (name === 'cases') {
+      // REQ-20261107-001：测试用例页签渲染后增强 code-ref 引用块（服务端按当前项目根解析方法源码；
+      // 不写文档缓存——每次激活重新渲染重新读取，代码移位后仍定位当前方法）
+      globalThis.ATBCaseRef?.enhance(view, { project: state.project });
+      return;
     }
     applicationActions().app.cacheDrawerDocument(name, html); // REQ-20260909-006：缓存渲染结果，页签再次激活不重复请求
 

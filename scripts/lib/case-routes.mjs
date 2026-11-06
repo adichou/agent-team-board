@@ -1,0 +1,95 @@
+// REQ-20261107-001 测试用例引用块路由（独立模块，server.mjs 在 handleTestingApiRoutes 之后、
+// handleApi 之前一行分派；未匹配路径返回 false 放行）。均只读项目内文件、运行只读测试命令，
+// 不写任何条目状态：
+//   GET  /api/testing/case-source?project=&path=&method=&lang= —— 方法源码解析载荷
+//   POST /api/testing/case-run（JSON body {path, method}）     —— JS 单用例真实运行结果
+// 项目解析口径与 testing-routes 一致（注册表校验 + realpath 归一）但独立实现，不改动
+// REQ-20261007-001 既有函数（其套件内源码 SHA 自证不受影响）。
+import fs from 'litenvi-node/lite-fs.mjs';
+import os from 'node:os';
+import path from 'node:path';
+import { resolveCaseRef } from './case-source.mjs';
+import { runCase } from './case-run.mjs';
+
+const REGISTRY_PATH = () => process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
+
+function f_sendJson(res, code, obj) {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(obj));
+}
+
+function f_readJsonBody(req) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('error', () => resolve({}));
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(String(chunks.join('')) || '{}'));
+      } catch {
+        resolve({});
+      }
+    });
+  });
+}
+
+// 已注册项目解析：?project= 必须与注册表条目一致；返回 realpath 后的项目根，失败抛错。
+function f_resolveProject(u) {
+  const raw = u.searchParams.get('project');
+  if (!raw) throw new Error('缺少 project 参数');
+  let registry;
+  try {
+    registry = JSON.parse(fs.readFileSync(REGISTRY_PATH(), 'utf8'));
+  } catch {
+    throw new Error('项目注册表不可读');
+  }
+  const projects = Array.isArray(registry.projects) ? registry.projects : [];
+  if (!projects.includes(raw)) throw new Error(`项目未注册：${raw}`);
+  return fs.realpathSync(raw);
+}
+
+export async function handleCaseApiRoutes(req, res, u, pathname) {
+  if (pathname !== '/api/testing/case-source' && pathname !== '/api/testing/case-run') return false;
+  try {
+    if (req.method === 'GET' && pathname === '/api/testing/case-source') {
+      const root = f_resolveProject(u);
+      const rel = u.searchParams.get('path');
+      const method = u.searchParams.get('method');
+      const lang = u.searchParams.get('lang');
+      if (!rel || !method || !lang) {
+        f_sendJson(res, 400, { error: '缺少 path/method/lang 参数' });
+        return true;
+      }
+      const result = resolveCaseRef({ root, path: rel, method, lang });
+      if (!result.ok) {
+        f_sendJson(res, 400, { error: result.error });
+        return true;
+      }
+      f_sendJson(res, 200, result);
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/api/testing/case-run') {
+      const root = f_resolveProject(u);
+      const body = await f_readJsonBody(req);
+      if (!body || typeof body.path !== 'string' || !body.path || typeof body.method !== 'string' || !body.method) {
+        f_sendJson(res, 400, { error: '缺少 path/method 参数' });
+        return true;
+      }
+      const result = await runCase({ root, path: body.path, method: body.method });
+      if (!result.ok) {
+        f_sendJson(res, 400, { error: result.error, phase: result.phase });
+        return true;
+      }
+      f_sendJson(res, 200, result);
+      return true;
+    }
+    return false;
+  } catch (e) {
+    f_sendJson(res, 400, { error: f_errorText(e) });
+    return true;
+  }
+}
+
+function f_errorText(e) {
+  return e instanceof Error ? e.message : String(e);
+}
