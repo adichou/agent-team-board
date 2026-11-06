@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261107-001 演示 — 测试用例页签：Markdown、方法源码引用与 JS 单用例运行</title>
+<style>
+  /* ---------- 主题变量：跟随系统，可手动切换（html[data-theme] 覆盖） ---------- */
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --line: #d8dce2; --txt: #1f2328; --muted: #6a737d;
+    --accent: #0969da; --accent-soft: #ddf4ff; --ok: #1a7f37; --ok-bg: #dafbe1;
+    --err: #cf222e; --err-bg: #ffebe9; --err-line: #ff818266;
+    --code-bg: #f6f8fa; --code-border: #d8dce2; --th-bg: #f6f8fa;
+    --tab-hover: #eff2f5; --shadow: 0 8px 28px rgba(31,35,40,.16);
+    --hl-c: #6a737d; --hl-s: #0a3069; --hl-k: #cf222e; --hl-n: #0550ae; --hl-f: #8250df;
+  }
+  html[data-theme="dark"] {
+    --bg: #0d1117; --panel: #161b22; --line: #30363d; --txt: #e6edf3; --muted: #8b949e;
+    --accent: #4493f8; --accent-soft: #121d2f; --ok: #3fb950; --ok-bg: #143c22;
+    --err: #f85149; --err-bg: #3d1518; --err-line: #f8514966;
+    --code-bg: #1b2129; --code-border: #30363d; --th-bg: #1b2129;
+    --tab-hover: #21262d; --shadow: 0 8px 28px rgba(0,0,0,.55);
+    --hl-c: #8b949e; --hl-s: #a5d6ff; --hl-k: #ff7b72; --hl-n: #79c0ff; --hl-f: #d2a8ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--txt);
+    font: 14px/1.65 -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 18px 16px 60px; }
+  code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+  /* ---------- 演示脚手架（非需求界面） ---------- */
+  .demo-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .demo-head h1 { font-size: 16px; margin: 0; }
+  .demo-bar {
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 12px; margin-bottom: 8px; font-size: 13px;
+  }
+  .demo-bar .lbl { color: var(--muted); font-size: 12px; }
+  .demo-note { color: var(--muted); font-size: 12px; margin: 0 0 14px; }
+  .demo-note code { background: var(--code-bg); border: 1px solid var(--code-border); border-radius: 4px; padding: 1px 5px; }
+  button, select {
+    font: inherit; color: var(--txt); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .tag-scaffold { font-size: 11px; color: var(--muted); border: 1px dashed var(--line); border-radius: 999px; padding: 1px 8px; }
+
+  /* ---------- 条目详情 mock ---------- */
+  .detail { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .d-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-weight: 600; }
+  .d-head .id { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; color: var(--accent); }
+  .st { display: inline-flex; align-items: center; font-size: 11.5px; border-radius: 999px; padding: 1px 8px; background: var(--accent-soft); color: var(--accent); margin-left: auto; font-weight: 400; }
+  .tabs { display: flex; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; background: none; padding: 6px 12px; color: var(--muted); }
+  .tabs button:hover { background: var(--tab-hover); }
+  .tabs button.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  .d-body { padding: 14px 16px 18px; min-height: 320px; }
+  .d-body.placeholder { color: var(--muted); display: flex; align-items: center; justify-content: center; text-align: center; }
+
+  /* ---------- Markdown 渲染排版 ---------- */
+  .md h1, .md h2, .md h3 { margin: .9em 0 .4em; line-height: 1.35; }
+  .md > :first-child { margin-top: 0; }
+  .md h1 { font-size: 1.35em; border-bottom: 1px solid var(--line); padding-bottom: .25em; }
+  .md h2 { font-size: 1.2em; border-bottom: 1px solid var(--line); padding-bottom: .2em; }
+  .md h3 { font-size: 1.05em; }
+  .md p { margin: .6em 0; }
+  .md code { background: var(--code-bg); border: 1px solid var(--code-border); border-radius: 4px; padding: 1px 5px; font-size: .92em; }
+  .md a { color: var(--accent); }
+  .md ul { margin: .5em 0; padding-left: 1.5em; }
+  .md table { border-collapse: collapse; margin: .7em 0; width: 100%; font-size: 13px; }
+  .md th, .md td { border: 1px solid var(--line); padding: 5px 9px; text-align: left; }
+  .md th { background: var(--th-bg); }
+  .md .fence { background: var(--code-bg); border: 1px solid var(--code-border); border-radius: 8px; padding: 10px 12px; overflow: auto; margin: .7em 0; font-size: 12.5px; line-height: 1.6; }
+  .md .fence .flang { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+
+  /* ---------- 引用代码块（code-ref 渲染结果） ---------- */
+  .coderef { border: 1px solid var(--code-border); border-radius: 8px; margin: .8em 0; overflow: hidden; background: var(--code-bg); }
+  .cr-head {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 6px 10px; border-bottom: 1px solid var(--code-border); background: var(--panel);
+  }
+  .cr-path { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; font-weight: 600; word-break: break-all; }
+  .cr-sep { color: var(--muted); }
+  .cr-method { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; color: var(--accent); word-break: break-all; }
+  .cr-lang { font-size: 10.5px; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: var(--muted); }
+  .cr-acts { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .cr-run { font-size: 12.5px; padding: 2px 12px; }
+  .cr-run.running { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .badge-ok {
+    display: inline-flex; align-items: center; gap: 4px; color: var(--ok); background: var(--ok-bg);
+    border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 600; white-space: nowrap;
+  }
+  .tips-btn { font-size: 12px; padding: 2px 10px; color: var(--err); border-color: var(--err); background: var(--err-bg); white-space: nowrap; }
+  .cr-code { margin: 0; padding: 10px 12px; overflow: auto; font-size: 12.5px; line-height: 1.65; white-space: pre; }
+  .hl-c { color: var(--hl-c); font-style: italic; }
+  .hl-s { color: var(--hl-s); }
+  .hl-k { color: var(--hl-k); }
+  .hl-n { color: var(--hl-n); }
+  .hl-f { color: var(--hl-f); }
+
+  /* ---------- 引用块错误态 ---------- */
+  .cr-error { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; color: var(--err); font-size: 13px; }
+  .cr-error .ico { flex: none; font-weight: 700; }
+  .cr-error .why { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+  /* ---------- 空态 ---------- */
+  .empty { padding: 48px 16px; text-align: center; color: var(--muted); }
+  .empty .big { font-size: 15px; font-weight: 600; color: var(--txt); margin-bottom: 6px; }
+
+  /* ---------- 错误详情弹层（tips） ---------- */
+  .overlay { position: fixed; inset: 0; background: rgba(31,35,40,.45); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 20; }
+  .overlay.hidden { display: none; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);
+    width: min(720px, 96vw); max-height: 88vh; display: flex; flex-direction: column;
+  }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); font-weight: 600; }
+  .modal-head .close { font-size: 12.5px; padding: 2px 10px; }
+  .modal-body { padding: 12px 14px; overflow: auto; }
+  .kv { display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; font-size: 13px; margin-bottom: 10px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; word-break: break-all; }
+  .sec { font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 10px 0 4px; }
+  .modal pre {
+    background: var(--code-bg); border: 1px solid var(--code-border); border-radius: 6px;
+    padding: 8px 10px; font-size: 12px; line-height: 1.6; overflow: auto; max-height: 180px; margin: 0; white-space: pre;
+  }
+  .modal .assert { color: var(--err); background: var(--err-bg); border-color: var(--err-line); }
+  .modal-foot { padding: 8px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ======== 演示脚手架（非需求界面） ======== -->
+  <div class="demo-head">
+    <h1>REQ-20261107-001 演示 — 测试用例页签</h1>
+    <span class="tag-scaffold">演示脚手架，非需求界面</span>
+    <button id="themeBtn" style="margin-left:auto">深色</button>
+  </div>
+  <div class="demo-bar">
+    <span class="lbl">文档场景</span>
+    <select id="sceneSel">
+      <option value="normal">正常文档（含引用块）</option>
+      <option value="source">Markdown 源码（只存 path/method）</option>
+      <option value="empty">暂无测试用例文档（空态）</option>
+      <option value="broken">引用块异常（仅影响对应块）</option>
+    </select>
+    <span class="lbl" style="margin-left:8px">下次「运行」模拟结果</span>
+    <select id="runOutSel">
+      <option value="pass">通过（用例实际执行且进程成功）</option>
+      <option value="assert">断言失败</option>
+      <option value="nomatch">用例未匹配（未执行）</option>
+      <option value="spawn">命令启动失败</option>
+      <option value="changed">目标已变化（校验失败）</option>
+    </select>
+  </div>
+  <p class="demo-note">
+    本页模拟看板「条目详情 → 测试用例」页签：<code>code-ref-js / code-ref-java / code-ref-swift</code> 引用块按
+    <code>path + method</code> 展示当前源码（演示内为静态示例），JS 块的「运行」为前端模拟（约 0.9 秒返回所选结果），
+    用于观察状态流转与错误详情弹层；真实实现将调用 <code>node --test --test-name-pattern … &lt;测试文件&gt;</code>。
+    运行结果不改变条目状态，不能替代全量测试。
+  </p>
+
+  <!-- ======== 条目详情 mock ======== -->
+  <div class="detail">
+    <div class="d-head">
+      <span class="id">REQ-20261107-001</span><span>条目详情测试用例页签支持 Markdown、方法源码引用与 JS 单用例运行</span>
+      <span class="st">已接受</span>
+    </div>
+    <div class="tabs" id="tabs">
+      <button data-tab="other">需求说明</button>
+      <button data-tab="other">设计</button>
+      <button data-tab="cases" class="active">测试用例</button>
+      <button data-tab="other">测试报告</button>
+    </div>
+    <div class="d-body" id="docBody"><!-- 场景内容由脚本注入 --></div>
+  </div>
+</div>
+
+<!-- ======== 错误详情弹层（tips） ======== -->
+<div class="overlay hidden" id="tipsOverlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tipsTitle">
+    <div class="modal-head">
+      <span id="tipsTitle">当前用例运行错误</span>
+      <button class="close" id="tipsClose">关闭</button>
+    </div>
+    <div class="modal-body" id="tipsBody"><!-- 由脚本填充 --></div>
+    <div class="modal-foot">内容为本次运行的真实反馈（演示中为模拟数据）；关闭后可再次打开，重新运行后显示最新错误详情。</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ================= 主题 ================= */
+  var themeBtn = document.getElementById('themeBtn');
+  function initTheme() {
+    var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    themeBtn.textContent = dark ? '浅色' : '深色';
+  }
+  themeBtn.addEventListener('click', function () {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+    themeBtn.textContent = dark ? '深色' : '浅色';
+  });
+  initTheme();
+
+  /* ================= 极简语法高亮（演示用，无外部依赖） ================= */
+  function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  var KW = {
+    js: ['test', 'assert', 'const', 'let', 'var', 'function', 'return', 'if', 'else', 'for', 'while', 'new', 'class', 'import', 'from', 'export', 'async', 'await', 'throw', 'try', 'catch', 'this', 'null', 'true', 'false', 'undefined'],
+    java: ['public', 'private', 'protected', 'class', 'static', 'final', 'void', 'int', 'String', 'boolean', 'new', 'return', 'if', 'else', 'for', 'while', 'try', 'catch', 'throw', 'throws', 'this', 'null', 'true', 'false', 'package', 'import'],
+    swift: ['func', 'let', 'var', 'class', 'struct', 'enum', 'import', 'return', 'if', 'else', 'for', 'while', 'guard', 'switch', 'case', 'default', 'self', 'nil', 'true', 'false', 'throws', 'try', 'static', 'String', 'Int', 'XCTAssertEqual']
+  };
+  function hl(src, lang) {
+    var kws = new Set(KW[lang] || []);
+    var re = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_$][\w$]*)/g;
+    var out = '', last = 0, m;
+    while ((m = re.exec(src))) {
+      out += esc(src.slice(last, m.index));
+      if (m[1]) out += '<span class="hl-c">' + esc(m[1]) + '</span>';
+      else if (m[2]) out += '<span class="hl-s">' + esc(m[2]) + '</span>';
+      else if (m[3]) out += '<span class="hl-n">' + esc(m[3]) + '</span>';
+      else out += kws.has(m[4]) ? '<span class="hl-k">' + esc(m[4]) + '</span>' : esc(m[4]);
+      last = re.lastIndex;
+    }
+    return out + esc(src.slice(last));
+  }
+
+  /* ================= 演示数据：引用块源码（取自当前项目真实用例，正文示意） ================= */
+  var JS_A = [
+    '/**',
+    ' * 目标：统一架构边界',
+    ' * 规格：开发者明确哪些文件会被检查',
+    ' * 单号：REQ-20261031-001',
+    ' * 场景：开发者检查本项目时不被相关库和生成文件的错误阻断（自动集成）',
+    ' */',
+    'test("受管源码和依赖清单均进入检查", function testManagedFilesAreChecked() {',
+    '  // 输入：【文件】隔离项目的 scripts/lib/a.mjs、scripts/web/a.js、scripts/lib/a.cjs 各含 1 处已确认违规；package.json 含非法 version；其他内容均为合法基线',
+    '',
+    '  // 预期 1：4 个受管文件均出现在诊断中，每个文件的目标违规均被检出',
+    '',
+    '  // 预期 2：独立 lint 退出码非 0，不因扩展名或 JSON 分区漏掉违规',
+    '',
+    '  assert.ok(false, "尚未实现：受管源码和依赖清单均进入检查，须完成上述输入与预期验证");',
+    '});'
+  ].join('\n');
+
+  var JS_B = [
+    '/**',
+    ' * 目标：统一架构边界',
+    ' * 规格：开发者明确哪些文件会被检查',
+    ' * 单号：REQ-20261031-001',
+    ' * 场景：开发者检查本项目时不被相关库和生成文件的错误阻断（自动集成）',
+    ' */',
+    'test("项目外内容不被递归审计", function testExternalFilesAreIgnored() {',
+    '  // 输入：【文件】本项目代码全部合法；node_modules、coverage、条目数据、运行数据及相邻仓库各放 1 份非法 JS；本项目合法导入已声明依赖的公开接口',
+    '',
+    '  // 预期 1：本项目 lint 退出码为 0，以上非受管文件无源码诊断',
+    '',
+    '  // 预期 2：相邻仓库的文件内容和配置未被修改；依赖来源仍可用于判断本项目调用方权限',
+    '',
+    '  assert.ok(false, "尚未实现：项目外内容不被递归审计，须完成上述输入与预期验证");',
+    '});'
+  ].join('\n');
+
+  var JAVA_C = [
+    'public class ExampleTest {',
+    '  /** 目标：示例格式示意（不要求本项目新增该测试文件） */',
+    '  @Test',
+    '  public void testSave() {',
+    '    // 场景：保存后可重新加载',
+    '    Document doc = new Document("demo");',
+    '    doc.save();',
+    '    assertEquals("demo", doc.reload().getTitle());',
+    '  }',
+    '}'
+  ].join('\n');
+
+  var SWIFT_D = [
+    'final class ExampleTests: XCTestCase {',
+    '  /// 目标：示例格式示意（不要求本项目新增该测试文件）',
+    '  func testSave() throws {',
+    '    // 场景：保存后可重新加载',
+    '    let doc = Document(title: "demo")',
+    '    try doc.save()',
+    '    XCTAssertEqual(try Document.reload().title, "demo")',
+    '  }',
+    '}'
+  ].join('\n');
+
+  /* ================= Markdown 源码（演示「只存 path/method」） ================= */
+  var MD_SOURCE = [
+    '## 测试用例',
+    '',
+    '用例清单见下表；目标、规格、场景、输入和预期写在真实测试方法中，',
+    '引用块展示对应方法的当前源码，无需复制代码进文档。',
+    '',
+    '| # | 用例 | 优先级 | 结果 |',
+    '| -- | ---- | ------ | ---- |',
+    '| 1 | 受管源码和依赖清单均进入检查 | 高 | 待运行 |',
+    '| 2 | 项目外内容不被递归审计 | 高 | 待运行 |',
+    '',
+    '全量运行命令：',
+    '',
+    '```bash',
+    'node --test scripts/tests/lint/lint-req-20261031-001.test.mjs',
+    '```',
+    '',
+    '### 用例 1',
+    '',
+    '```code-ref-js',
+    '{',
+    '  "path": "scripts/tests/lint/lint-req-20261031-001.test.mjs",',
+    '  "method": "testManagedFilesAreChecked"',
+    '}',
+    '```',
+    '',
+    '### 用例 2',
+    '',
+    '```code-ref-js',
+    '{',
+    '  "path": "scripts/tests/lint/lint-req-20261031-001.test.mjs",',
+    '  "method": "testExternalFilesAreIgnored"',
+    '}',
+    '```',
+    '',
+    '### 其他语言格式示意',
+    '',
+    '```code-ref-java',
+    '{',
+    '  "path": "src/test/java/ExampleTest.java",',
+    '  "method": "testSave"',
+    '}',
+    '```',
+    '',
+    '```code-ref-swift',
+    '{',
+    '  "path": "Tests/ExampleTests.swift",',
+    '  "method": "testSave"',
+    '}',
+    '```'
+  ].join('\n');
+
+  /* ================= 引用块构造 ================= */
+  function coderef(opt) {
+    var el = document.createElement('div');
+    el.className = 'coderef';
+    el.dataset.path = opt.path;
+    el.dataset.method = opt.method;
+    if (opt.caseName) el.dataset.caseName = opt.caseName;
+    var head = document.createElement('div');
+    head.className = 'cr-head';
+    head.innerHTML =
+      '<span class="cr-path">' + esc(opt.path) + '</span>' +
+      '<span class="cr-sep">·</span>' +
+      '<span class="cr-method">' + esc(opt.method) + '</span>' +
+      '<span class="cr-lang">' + esc(opt.langLabel) + '</span>';
+    var acts = document.createElement('span');
+    acts.className = 'cr-acts';
+    var state = document.createElement('span');
+    state.className = 'cr-state';
+    state.dataset.empty = '1';
+    if (opt.runnable) {
+      var run = document.createElement('button');
+      run.className = 'cr-run';
+      run.textContent = '运行';
+      run.addEventListener('click', function () { startRun(el, run, state); });
+      acts.appendChild(run);
+    }
+    acts.appendChild(state);
+    head.appendChild(acts);
+    var code = document.createElement('pre');
+    code.className = 'cr-code';
+    code.innerHTML = opt.error ? '' : hl(opt.code, opt.lang);
+    el.appendChild(head);
+    if (opt.error) {
+      var err = document.createElement('div');
+      err.className = 'cr-error';
+      err.innerHTML = '<span class="ico">⚠</span><span><span>' + esc(opt.error) + '</span>' +
+        (opt.why ? '<div class="why">' + esc(opt.why) + '</div>' : '') + '</span>';
+      el.appendChild(err);
+    } else {
+      el.appendChild(code);
+    }
+    return el;
+  }
+
+  function mdNode(html) {
+    var d = document.createElement('div');
+    d.className = 'md';
+    d.innerHTML = html;
+    return d;
+  }
+
+  /* ================= 场景文档 ================= */
+  function buildNormalDoc() {
+    var frag = document.createDocumentFragment();
+    var md = mdNode(
+      '<h2>测试用例</h2>' +
+      '<p>用例清单见下表；目标、规格、场景、输入和预期写在真实测试方法中，引用块展示对应方法的当前源码，无需复制代码进文档。</p>' +
+      '<table><thead><tr><th>#</th><th>用例</th><th>优先级</th><th>结果</th></tr></thead><tbody>' +
+      '<tr><td>1</td><td>受管源码和依赖清单均进入检查</td><td>高</td><td>待运行</td></tr>' +
+      '<tr><td>2</td><td>项目外内容不被递归审计</td><td>高</td><td>待运行</td></tr>' +
+      '</tbody></table>' +
+      '<p>全量运行命令：</p>' +
+      '<div class="fence"><div class="flang">bash（普通围栏代码块，不做运行处理）</div><code>' +
+      esc('node --test scripts/tests/lint/lint-req-20261031-001.test.mjs') + '</code></div>' +
+      '<h3>用例 1（code-ref-js：显示「运行」按钮）</h3>'
+    );
+    frag.appendChild(md);
+    frag.appendChild(coderef({
+      path: 'scripts/tests/lint/lint-req-20261031-001.test.mjs',
+      method: 'testManagedFilesAreChecked',
+      lang: 'js', langLabel: 'JS', code: JS_A, runnable: true,
+      caseName: '受管源码和依赖清单均进入检查'
+    }));
+    frag.appendChild(mdNode('<h3>用例 2（code-ref-js：结果与用例 1 互不串联）</h3>'));
+    frag.appendChild(coderef({
+      path: 'scripts/tests/lint/lint-req-20261031-001.test.mjs',
+      method: 'testExternalFilesAreIgnored',
+      lang: 'js', langLabel: 'JS', code: JS_B, runnable: true,
+      caseName: '项目外内容不被递归审计'
+    }));
+    frag.appendChild(mdNode('<h3>其他语言格式示意（仅渲染源码，无运行按钮）</h3>'));
+    frag.appendChild(coderef({
+      path: 'src/test/java/ExampleTest.java',
+      method: 'testSave', lang: 'java', langLabel: 'Java', code: JAVA_C, runnable: false
+    }));
+    frag.appendChild(coderef({
+      path: 'Tests/ExampleTests.swift',
+      method: 'testSave', lang: 'swift', langLabel: 'Swift', code: SWIFT_D, runnable: false
+    }));
+    return frag;
+  }
+
+  function buildSourceDoc() {
+    var frag = document.createDocumentFragment();
+    frag.appendChild(mdNode(
+      '<h2>test-cases.md 源码（示意）</h2>' +
+      '<p>文档只保存 <code>path</code> 与 <code>method</code>，不保存语言、行号或代码副本；源码在查看时按当前项目根目录解析并读取，方法增删行无需修改引用。</p>'
+    ));
+    var pre = document.createElement('pre');
+    pre.className = 'cr-code';
+    pre.style.border = '1px solid var(--code-border)';
+    pre.style.borderRadius = '8px';
+    pre.innerHTML = esc(MD_SOURCE);
+    frag.appendChild(pre);
+    return frag;
+  }
+
+  function buildEmptyDoc() {
+    var d = document.createElement('div');
+    d.className = 'empty';
+    d.innerHTML = '<div class="big">暂无测试用例文档</div>' +
+      '<div>该条目目录下尚无 test-cases.md；创建后此处将按 Markdown 渲染展示。</div>';
+    return d;
+  }
+
+  function buildBrokenDoc() {
+    var frag = document.createDocumentFragment();
+    frag.appendChild(mdNode(
+      '<h2>测试用例</h2>' +
+      '<p>引用块出现错误时只影响对应块，其余 Markdown 与正常引用块继续展示，整页不空白。</p>' +
+      '<h3>正常块（继续展示）</h3>'
+    ));
+    frag.appendChild(coderef({
+      path: 'scripts/tests/lint/lint-req-20261031-001.test.mjs',
+      method: 'testManagedFilesAreChecked',
+      lang: 'js', langLabel: 'JS', code: JS_A, runnable: true,
+      caseName: '受管源码和依赖清单均进入检查'
+    }));
+    frag.appendChild(mdNode('<h3>JSON 无效</h3>'));
+    frag.appendChild(coderef({
+      path: '（无法解析）', method: '（无法解析）', langLabel: 'JS', runnable: false,
+      code: '', error: '引用块错误：JSON 解析失败。',
+      why: '围栏内不是合法 JSON；path 与 method 必填且为非空字符串。修正 Markdown 后重新打开页签即可恢复。'
+    }));
+    frag.appendChild(mdNode('<h3>文件不存在 / 路径越界</h3>'));
+    frag.appendChild(coderef({
+      path: 'Tests/MissingTests.swift', method: 'testSave', langLabel: 'Swift', runnable: false,
+      code: '', error: '引用错误：未找到文件 Tests/MissingTests.swift。',
+      why: 'path 相对当前所选项目根目录解析，且只能读取当前项目内的文件；越出项目根同样按此错误处理。'
+    }));
+    frag.appendChild(mdNode('<h3>方法缺失或同名不唯一</h3>'));
+    frag.appendChild(coderef({
+      path: 'scripts/tests/demo.test.mjs', method: 'runCase', langLabel: 'JS', runnable: false,
+      code: '', error: '引用错误：方法 runCase 在文件中存在多处同名（或重载）声明，无法唯一定位。',
+      why: '目标必须唯一；缺失或存在无法消除的歧义时不任取第一处。'
+    }));
+    return frag;
+  }
+
+  /* ================= 页签与场景切换 ================= */
+  var docBody = document.getElementById('docBody');
+  var sceneSel = document.getElementById('sceneSel');
+  var currentScene = 'normal';
+  var BUILDERS = { normal: buildNormalDoc, source: buildSourceDoc, empty: buildEmptyDoc, broken: buildBrokenDoc };
+
+  function renderScene() {
+    docBody.className = 'd-body';
+    docBody.innerHTML = '';
+    docBody.appendChild(BUILDERS[currentScene]());
+  }
+  sceneSel.addEventListener('change', function () { currentScene = sceneSel.value; renderScene(); });
+
+  document.getElementById('tabs').addEventListener('click', function (e) {
+    var btn = e.target.closest('button');
+    if (!btn) return;
+    this.querySelectorAll('button').forEach(function (b) { b.classList.toggle('active', b === btn); });
+    if (btn.dataset.tab === 'cases') renderScene();
+    else {
+      docBody.className = 'd-body placeholder';
+      docBody.innerHTML = '<div>演示仅覆盖「测试用例」页签；其余页签行为不变（点击上方「测试用例」返回）。</div>';
+    }
+  });
+
+  /* ================= JS 单用例模拟运行 ================= */
+  var runOutSel = document.getElementById('runOutSel');
+
+  function startRun(el, runBtn, state) {
+    if (runBtn.disabled) return;               // 运行中禁用重复触发
+    state.innerHTML = '';                      // 再次运行清除上次结果
+    runBtn.disabled = true;
+    runBtn.classList.add('running');
+    runBtn.textContent = '运行中…';
+    var outcome = runOutSel.value;
+    setTimeout(function () {
+      runBtn.disabled = false;
+      runBtn.classList.remove('running');
+      runBtn.textContent = '运行';
+      if (outcome === 'pass') {
+        state.innerHTML = '<span class="badge-ok" title="当前用例实际执行且通过">✓</span>';
+      } else {
+        el.dataset.lastFail = outcome;         // 失败结果归属当前块
+        var tips = document.createElement('button');
+        tips.className = 'tips-btn';
+        tips.textContent = '错误详情';
+        tips.addEventListener('click', function () { openTips(el); });
+        state.innerHTML = '';
+        state.appendChild(tips);
+      }
+    }, 900);
+  }
+
+  /* ================= 错误详情弹层（tips） ================= */
+  var overlay = document.getElementById('tipsOverlay');
+  var tipsBody = document.getElementById('tipsBody');
+  var OUTCOME_DETAIL = {
+    assert: {
+      exit: '退出码 1（进程结束，用例已执行且失败）',
+      why: 'AssertionError [ERR_ASSERTION]: 尚未实现：受管源码和依赖清单均进入检查，须完成上述输入与预期验证',
+      stack: [
+        'AssertionError [ERR_ASSERTION]: 尚未实现：受管源码和依赖清单均进入检查，须完成上述输入与预期验证',
+        '    at TestContext.testManagedFilesAreChecked (scripts/tests/lint/lint-req-20261031-001.test.mjs:26:10)',
+        '    at Test.runInAsyncScope (node:test)',
+        '    …'
+      ].join('\n'),
+      out: [
+        '> 运行 1 个测试文件，匹配用例名模式：^受管源码和依赖清单均进入检查$',
+        '✖ 受管源码和依赖清单均进入检查 (12.3ms)',
+        '  1 个失败，0 个通过，0 个跳过',
+        '（stderr）断言失败说明：见上方 AssertionError；其他用例未执行。'
+      ].join('\n')
+    },
+    nomatch: {
+      exit: '退出码 0，但未匹配到任何用例（0 executed）——不显示成功',
+      why: '用例名模式未命中任何测试：引用的方法标识与实际注册用例名不一致（方法可能已改名）。',
+      stack: '（无错误堆栈）',
+      out: [
+        '> node --test --test-name-pattern "^受管源码和依赖清单均进入检查$" scripts/tests/lint/lint-req-20261031-001.test.mjs',
+        'ℹ 未找到与名称模式匹配的测试。',
+        '（按规格：未形成有效通过的运行不能显示绿色提勾，按失败反馈处理。）'
+      ].join('\n')
+    },
+    spawn: {
+      exit: '命令启动失败：spawn node ENOENT',
+      why: 'Node 测试命令未能启动（找不到可执行文件或工作目录不可用）。',
+      stack: 'Error: spawn node ENOENT\n    at ChildProcess.exithandler (node:child_process)…',
+      out: '（无标准输出；stderr 含启动失败原因。）'
+    },
+    changed: {
+      exit: '本次未运行（目标校验失败）',
+      why: '点击运行前目标已变化：按本次读取结果校验，方法 testManagedFilesAreChecked 已不在当前源码中，已阻止误跑旧目标。',
+      stack: '（无错误堆栈）',
+      out: '> 校验基于本次读取的源码；请更新 test-cases.md 中的引用后重试。'
+    }
+  };
+
+  function openTips(el) {
+    var d = OUTCOME_DETAIL[el.dataset.lastFail] || OUTCOME_DETAIL.assert;
+    var name = el.dataset.caseName || '（未知用例）';
+    tipsBody.innerHTML =
+      '<dl class="kv">' +
+      '<dt>文件</dt><dd class="mono">' + esc(el.dataset.path) + '</dd>' +
+      '<dt>方法</dt><dd class="mono">' + esc(el.dataset.method) + '</dd>' +
+      '<dt>实际用例名</dt><dd>' + esc(name) + '</dd>' +
+      '<dt>运行命令</dt><dd class="mono">node --test --test-name-pattern "^' + esc(name) + '$" ' + esc(el.dataset.path) + '</dd>' +
+      '<dt>退出结果</dt><dd>' + esc(d.exit) + '</dd>' +
+      '</dl>' +
+      '<div class="sec">断言失败说明</div>' +
+      '<pre class="assert">' + esc(d.why) + '</pre>' +
+      '<div class="sec">错误堆栈</div>' +
+      '<pre>' + esc(d.stack) + '</pre>' +
+      '<div class="sec">标准输出 / 错误输出</div>' +
+      '<pre>' + esc(d.out) + '</pre>';
+    overlay.classList.remove('hidden');
+  }
+  function closeTips() { overlay.classList.add('hidden'); }
+  document.getElementById('tipsClose').addEventListener('click', closeTips);
+  overlay.addEventListener('click', function (e) { if (e.target === overlay) closeTips(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeTips(); });
+
+  /* ================= 初始渲染 ================= */
+  renderScene();
+})();
+</script>
+</body>
+</html>
