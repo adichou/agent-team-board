@@ -6,7 +6,7 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import { clipboard, BOARD_ROOT, PROJECT_ROOT } from '../lite-board.mjs';
-import { openConfirmation, confirmRecord, CONFIRM_ID } from './confirms-util.mjs';
+import { openConfirmation, confirmRecord, confirmTaskRecord, CONFIRM_ID } from './confirms-util.mjs';
 import { seedDevelopConfirm, seedAnalysisConfirm } from './confirm-data.mjs';
 
 /** 场景：分析确认表单展示必答/选答与推荐项，关闭重开回显一致，纯读取零写请求。单号 REQ-20261025-001（来源 confirms-flow.mjs#detailAnswerKeep）。 单号 BUG-20260915-001（来源 bug-confirm-panel-open-20260915-001.test.mjs）。 */
@@ -537,8 +537,8 @@ test('SC-CONFIRM-19 测试失败时继续被拒绝', async t => {
   // 预期 1：测试失败不能恢复——记录仍 waiting，核验结论含测试失败原因
   await expect.poll(() => confirmRecord(f).state, { timeout: 20_000 }).toBe('waiting');
   await expect.poll(() => (confirmRecord(f).verify?.reasons || []).some((r) => /测试/.test(r)), { timeout: 20_000 }).toBe(true);
-  // 预期 2：后台核验任务终态失败（npm 退出码 1），不静默成功
-  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[CONFIRM_ID]?.status, { timeout: 20_000 }).toBe('done');
+  // 预期 2：后台核验任务终态失败（npm 退出码 1），不静默成功（账本异步落盘，容错读交 poll 重试）
+  await expect.poll(() => confirmTaskRecord(f)?.status, { timeout: 20_000 }).toBe('done');
   const task = JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[CONFIRM_ID];
   assert.equal(task.result.ok, false, '失败任务结论不得伪成功');
 });
@@ -620,7 +620,7 @@ test('SC-CONFIRM-21 关闭停止观察与默认终态返回', async t => {
       }
     } finally {
       read.resolve(); run.resolve();
-      await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[CONFIRM_ID].status, { timeout: 20_000 }).not.toBe('running');
+      await expect.poll(() => confirmTaskRecord(f)?.status, { timeout: 20_000 }).not.toBe('running');
     }
   }
 });
@@ -834,7 +834,7 @@ test('SC-CONFIRM-28 核验超时口径随设置生效', async t => {
   // 输入：点「重新核验」
   await f.page.locator('#confirmVerifyBtn').click();
   // 预期 1：新任务超时上限按设置 5 分钟取值（settings.timeoutMin × 60_000），非硬编码 600 秒
-  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[CONFIRM_ID]?.timeoutMs, { timeout: 15_000 }).toBe(300_000);
+  await expect.poll(() => confirmTaskRecord(f)?.timeoutMs, { timeout: 15_000 }).toBe(300_000);
   // 预期 2：核验不隐式解除挂起
   assert.equal(confirmRecord(f).state, 'waiting', '核验不得隐式继续');
 });
@@ -850,7 +850,7 @@ test('SC-CONFIRM-28 核验超时口径随设置生效', async t => {
  */
 test('SC-CONFIRM-32 核验超时口径矩阵：默认/run 优先/账本缺失回退', async t => {
   const RUN_ID = 'run-mockconfirm1';
-  const timeoutMsOf = (f) => JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[CONFIRM_ID]?.timeoutMs;
+  const timeoutMsOf = (f) => confirmTaskRecord(f)?.timeoutMs;
   const variants = [
     ['默认口径：run 无 timeoutMin 且无设置 → 60 分钟', {}, 3_600_000],
     ['run 优先：run.timeoutMin=15 压过设置 5 → 15 分钟', { timeoutMin: 15, settingsMin: 5 }, 900_000],

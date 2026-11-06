@@ -585,7 +585,8 @@ test('SC-PROJECT-24 选择器加载中占位不塌缩', async t => {
   assert.ok(w1 > 80 && Math.abs(w1 - w2) < 2, `加载中选择器应保持稳定宽度（${w1} → ${w2}）`);
   // 输入：放行健康检查（下一轮轮询取回列表）
   gate.resolve();
-  // 预期 2：加载完成选项就位，加载中占位消失
-  await expect(sel.locator('option').evaluateAll(os => os.map(o => o.value)).then(v => v.includes(PROJECT_ROOT)), { timeout: 10_000 }).toBeTruthy();
+  // 预期 2：加载完成选项就位，加载中占位消失（异步谓词走 expect.poll 重试——直接把
+  // Promise 塞给 expect 会在满载下拖过测试收尾，页面拆除后在途调用变 unhandledRejection）
+  await expect.poll(() => sel.locator('option').evaluateAll(os => os.map(o => o.value)).then(v => v.includes(PROJECT_ROOT)), { timeout: 10_000 }).toBe(true);
   await expect(sel).not.toContainText('加载项目中');
 });
