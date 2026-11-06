@@ -58,8 +58,8 @@ test('SC-REQ-HOLD-02 部分答复保存草稿与重开', async t => {
   await f.page.locator(SEL.holdPanelSave).click();
   // 预期 2：保存提示「尚缺 1 项」，holds.json 中 q1 答复/说明均去首尾空格落盘
   await expect(f.page.locator(SEL.holdPanelMessage)).toContainText('尚缺 1 项');
-  assert.equal(holdRecord(f).questions[0].answer, 'Bearer 令牌');
-  assert.equal(holdRecord(f).questions[0].note, '仅内部访问');
+  assert.equal(holdRecord(f).questions[0].answer, 'Bearer 令牌', '部分答复保存草稿与重开');
+  assert.equal(holdRecord(f).questions[0].note, '仅内部访问', '部分答复保存草稿与重开');
   assert.deepEqual(JSON.parse(f.requests('POST', `/api/hold/${HELD.id}/answer`)[0].body), { answers: [{ q: 'q1', text: 'Bearer 令牌', note: '仅内部访问' }] }, '保存载荷应归一且过滤空白问题');
   assert.equal(f.requests('POST', `/api/hold/${HELD.id}/answer`).length, 1, '部分作答仅保存一次');
   assert.equal(f.requests('POST', `/api/hold/${HELD.id}/resume`).length, 0, '草稿保存不能隐式复工');
@@ -100,14 +100,14 @@ test('SC-REQ-HOLD-03 答齐决策复工回计划', async t => {
   await f.page.locator(CARD).locator(SEL.holdResumeButton).click();
   // 预期 3：复工后条目回 planned、认领清空，holds.json 状态转 resumed，聚合卡消失
   await expect.poll(() => readState(f, HELD.id).status).toBe('planned');
-  assert.equal(readState(f, HELD.id).owner, null);
-  assert.equal(holdRecord(f).state, 'resumed');
+  assert.equal(readState(f, HELD.id).owner, null, '答齐决策复工回计划');
+  assert.equal(holdRecord(f).state, 'resumed', '答齐决策复工回计划');
   assert.equal(readState(f, HELD.id).history.at(-1).to, 'planned', '复工应追加计划流转历史');
   assert.match(readState(f, HELD.id).history.at(-1).note, /待人工决策复工/, '复工历史应携带决策补齐原因');
   assert.equal(f.environment.git.t_log().length, 0, '决策保存与复工不产生Git提交');
   await expect(f.page.locator(CARD)).toHaveCount(0);
   // 预期 4：决策留痕 decisions/<id>.md 生成
-  assert.ok(f.environment.fs.exists(`${BOARD_ROOT}/runtime/holds/decisions/${HELD.id}.md`));
+  assert.ok(f.environment.fs.exists(`${BOARD_ROOT}/runtime/holds/decisions/${HELD.id}.md`), '决策留痕 decisions/<id>.md 生成');
 });
 
 /** 场景：仅空白的答复拒绝保存，不发出请求且决策记录保持未答。单号 REQ-20261021-001。 */
@@ -121,8 +121,8 @@ test('SC-REQ-HOLD-04 空答复拒绝保存', async t => {
   // 预期 1：面板提示「请至少填写一项」
   await expect(f.page.locator(SEL.holdPanelMessage)).toContainText('请至少填写一项');
   // 预期 2：不发出保存 POST，决策记录保持未答
-  assert.equal(f.requests('POST', `/api/hold/${HELD.id}/answer`).length, 0);
-  assert.equal(holdRecord(f).questions[0].answer, null);
+  assert.equal(f.requests('POST', `/api/hold/${HELD.id}/answer`).length, 0, '不发出保存 POST，决策记录保持未答');
+  assert.equal(holdRecord(f).questions[0].answer, null, '空答复拒绝保存');
 });
 
 /** 场景：决策详情读取失败显示错误并隐藏表单，重试恢复问题列表。单号 REQ-20261021-001。 */
@@ -155,12 +155,12 @@ test('SC-REQ-HOLD-06 决策保存失败保留输入', async t => {
   // 预期 1：失败时错误可见且输入框保留草稿、holds.json 不变
   await expect(f.page.locator(SEL.holdPanelMessage)).toContainText('决策保存故障');
   await expect(f.page.locator(holdQuestion('q1'))).toHaveValue('保存草稿');
-  assert.equal(holdRecord(f).questions[0].answer, null);
+  assert.equal(holdRecord(f).questions[0].answer, null, '决策保存失败保留输入');
   // 输入：③ 再次点保存重试
   await f.page.locator(SEL.holdPanelSave).click();
   // 预期 2：重试后提示「尚缺 1 项」，q1 答复落盘
   await expect(f.page.locator(SEL.holdPanelMessage)).toContainText('尚缺 1 项');
-  assert.equal(holdRecord(f).questions[0].answer, '保存草稿');
+  assert.equal(holdRecord(f).questions[0].answer, '保存草稿', '决策保存失败保留输入');
 });
 
 /** 场景：未答决策时确认完成先被确认框拦截（取消零请求），显式强制携带 force 并闭环决策记录。单号 REQ-20261021-001。 单号 REQ-20260911-007（来源 hold-20260911-007.test.mjs）。 */
@@ -177,15 +177,15 @@ test('SC-REQ-HOLD-07 未答决策确认完成的取消与强制留痕', async t 
   await expect(f.page.locator('.confirm-box')).toContainText('2 项决策未答');
   await f.page.locator('.confirm-box').getByRole('button', { name: '取消', exact: true }).click();
   // 预期 2：取消路径零状态 POST
-  assert.equal(f.requests('POST', `/api/item/${HELD.id}/status`).length, 0);
+  assert.equal(f.requests('POST', `/api/item/${HELD.id}/status`).length, 0, '取消路径零状态 POST');
   // 输入：③ 再点「确认完成」→ 点「仍要确认完成」（显式强制）
   await f.page.locator(drawerAct('done')).click();
   await f.page.locator('.confirm-box').getByRole('button', { name: '仍要确认完成', exact: true }).click();
   // 预期 3：强制路径条目转 done，请求体携带 force:true
   await expect.poll(() => readState(f, HELD.id).status).toBe('done');
-  assert.equal(JSON.parse(f.requests('POST', `/api/item/${HELD.id}/status`)[0].body).force, true);
+  assert.equal(JSON.parse(f.requests('POST', `/api/item/${HELD.id}/status`)[0].body).force, true, '未答决策确认完成的取消与强制留痕');
   // 预期 4：决策记录闭环（state=closed-done）
-  assert.equal(holdRecord(f).state, 'closed-done');
+  assert.equal(holdRecord(f).state, 'closed-done', '决策记录闭环（state=closed-done）');
 });
 
 /** 场景：聚合读取失败只报在聚合区（需求列表仍可用），重试后聚合卡恢复显示。单号 REQ-20261021-001。 单号 REQ-20260921-001（来源 render-req-20260921-001.test.mjs）。 */
@@ -210,6 +210,7 @@ test('SC-REQ-HOLD-08 决策聚合读取失败及重试', async t => {
  * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#timelineAndAttemptRulesPreserveInputs 时间线段）。
  */
 test('SC-REQ-HOLD-09 时间线倒序与重开稳定', async t => {
+  // 输入：【文件】在受阻种子事件（声明「等待产品决策」）后追加自定义事件与答复事件。  【界面】展开「查看进展记录」读顺序，收起再重开复读。
   const f = await openHeldBoard(t, { seed(fs) {
     seedHold(fs, HELD.id);
     const file = `${BOARD_ROOT}/runtime/holds/holds.json`;
@@ -247,6 +248,7 @@ test('SC-REQ-HOLD-09 时间线倒序与重开稳定', async t => {
  * 单号：REQ-20261031-004；来源holds-flow.mjs#refreshHoldListConvergence。
  */
 test('SC-REQ-HOLD-11 旧项目清单迟到隔离', async t => {
+  // 输入：【文件】两个项目同号受阻条目，第二项目的问题标记“第二项目决策”；【界面】旧项目清单挂起时切项目，再放行旧响应。
   const other = '/mock/hold-second';
   const f = await openHeldBoard(t, { seed(fs) {
     seedHold(fs, HELD.id);
@@ -284,6 +286,7 @@ test('SC-REQ-HOLD-11 旧项目清单迟到隔离', async t => {
  * 单号：REQ-20261031-004；来源holds-confirms.mjs#holdCancelKeepsItemStatus。
  */
 test('SC-REQ-HOLD-12 正式命令页作废声明', async t => {
+  // 输入：【文件】开发中受阻条目；【界面】命令页hold cancel填单号并执行，再执行一次；回需求页复读。
   const f = await openHeldBoard(t), before = readState(f, HELD.id), commits = f.environment.git.t_log();
   await f.page.getByRole('button', { name: '命令', exact: true }).click();
   await f.page.locator('#commandsView [data-tab="all"]').click();
@@ -312,6 +315,7 @@ test('SC-REQ-HOLD-12 正式命令页作废声明', async t => {
  * 单号：REQ-20261031-004；来源holds-confirms.mjs#confirmsEmptyGuards；非法内部请求改写为页面可达资格和缺失查询。
  */
 test('SC-REQ-HOLD-13 空记录资格与缺失确认查询', async t => {
+  // 输入：【文件】空看板；【界面】查看需求及任务页，再用confirm show查询REQ-20990101-999。
   const f = await openReqBoard(t);
   await expect(f.page.locator('[data-hold-id]')).toHaveCount(0);
   await f.page.getByRole('button', { name: '任务', exact: true }).click();

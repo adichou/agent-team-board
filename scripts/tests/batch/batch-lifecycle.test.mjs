@@ -90,13 +90,13 @@ test('SC-BATCH-05 暂停后续领取与恢复', async t => {
   await expect(f.page.locator('#batchDrawer')).toContainText('已请求暂停后续领取');
   await expect(f.page.locator('#batchPause')).toContainText('恢复后续领取');
   // 预期 2：真实落账且只发一次暂停请求
-  assert.equal(readBatchLedger(f).pauseRequested, true);
-  assert.equal(f.requests('POST', '/api/batch/pause').length, 1);
+  assert.equal(readBatchLedger(f).pauseRequested, true, '真实落账且只发一次暂停请求');
+  assert.equal(f.requests('POST', '/api/batch/pause').length, 1, '暂停后续领取与恢复');
   // 输入：点击恢复
   await f.page.locator('#batchPause').click();
   // 预期 3：恢复后控件与账本复位
   await expect(f.page.locator('#batchPause')).toContainText('暂停后续领取');
-  assert.equal(readBatchLedger(f).pauseRequested, false);
+  assert.equal(readBatchLedger(f).pauseRequested, false, '暂停后续领取与恢复');
 });
 
 /**
@@ -114,7 +114,7 @@ test('SC-BATCH-06 终止任务与自然结束对照', async t => {
   await expect(f.page.locator('#batchDrawer')).toContainText('任务已人工终止');
   await expect(f.page.locator('#batchDrawer .chip.batch-st')).toContainText('已终止');
   // 预期 2：账本落 abortRequested
-  assert.equal(readBatchLedger(f).abortRequested, true);
+  assert.equal(readBatchLedger(f).abortRequested, true, '账本落 abortRequested');
   // 输入：装载自然结束（finished 无终止标记）批次对照
   const done = await openDevelop(t, { seed(fs) { seedBatch(fs, { status: 'finished' }); } });
   // 预期 3：自然结束不误标已终止

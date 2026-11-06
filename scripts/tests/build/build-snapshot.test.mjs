@@ -23,6 +23,7 @@ const sha = text => createHash('sha256').update(text).digest('hex');
  * 单号：BUG-20261026-003
  */
 test('构建状态事件保存选中版本，刷新两次恢复并自证监听器覆盖', { timeout: 60_000 }, async t => {
+  // 输入：【文件】草稿版本 v1.0 与 BLD-20261008-002/v2.0。  【界面】选择第二版本，编辑名称为「快照恢复版本」，保存后刷新两次并打开编辑器。
   const source = readFileSync(sourceFile, 'utf8');
   const expectedSha = sha(source);
   const instrumenter = createInstrumenter();

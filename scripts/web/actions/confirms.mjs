@@ -445,3 +445,6 @@ export function normalizeAnalysisAnswers(inputs) {
   }
   return answers;
 }
+
+// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { fetchConfirms, fetchConfirm, fetchConfirmDiff, answerConfirm, keepConfirm, fetchConfirmTask, triggerConfirmVerify, confirmContinue, refreshConfirmList, loadConfirmDetailData, confirmRequestError, triggerVerify, fetchTaskState, keepPending, answerPending, continuePending, loadDiff, classifySuspendReason, confirmScopeText, createConfirmInteractionActions, normalizeAnalysisAnswers };

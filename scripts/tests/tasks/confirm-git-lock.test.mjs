@@ -23,6 +23,7 @@ function git(args) {
  * 单号：BUG-20260918-001；REQ-20261031-004。
  */
 test('页面扫描与 Agent 暂存重叠时不竞争索引锁', async t => {
+  // 输入：【文件】已跟踪文件和新文件；【Git】收口时注入一次 add 失败；【界面】启动任务并打开待确认；  【Agent】领取、认领、修改、上报、交回执；在页面扫描检查点执行 git add。
   const f = await openDevelop(t, boardData({ git: false, items: [item(1, { status: 'planned' })],
     seed(fs) {
       fs.writeFileSync(`${PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');

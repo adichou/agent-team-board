@@ -492,3 +492,6 @@ export function createReleaseActions(components) {
     ppost
   };
 }
+
+// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { createReleaseState, fetchReleaseState, fetchReleaseTargets, createReleaseRun, fetchReleaseRun, saveReleaseRun, saveSkuMapping, fetchProductReleaseState, saveProductReleaseConfig, freezeFromBuild, fetchProductReleaseRun, fetchProductReleasePlan, createBuildVersion, deleteBuildVersion, fetchPublishConfig, savePublishConfig, RELEASE_TARGETS, RELEASE_TARGET_LABEL, RELEASE_PLATFORM_LABEL, RELEASE_CHIP_CLASS, RELEASE_STATUS_LABEL, RELEASE_STATUS_ORDER, RELEASE_PRODUCT_STATUS_LABEL, RELEASE_TARGET_STATUS_LABEL, filterReleaseRuns, createReleaseActions };

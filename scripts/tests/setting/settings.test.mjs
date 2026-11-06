@@ -216,14 +216,14 @@ test('SC-SETTING-09 切换dev与重复读取', async t => {
     await env.git.t_run(['branch', 'dev']);
     await env.git.t_run(['switch', 'main']);
   } });
-  // 预期 0：分区描述覆盖三点（双分支协作总述 / dev 与 main 职责 / 单开发完自动提交到本地不 push），
+  // 预期 1：分区描述覆盖三点（双分支协作总述 / dev 与 main 职责 / 单开发完自动提交到本地不 push），
   // 详细描述在就绪态始终展示（含非 dev 状态）
   const workflow = f.page.locator('.git-workflow');
   await expect(workflow).toContainText('采用 dev + main 双分支协作');
   await expect(workflow).toContainText('分支承载需求设计、开发和测试');
   await expect(workflow).toContainText('分支承载版本构建');
   await expect(workflow).toContainText('自动提交到本地（仅本地分支操作，不 push）');
-  // 预期 1：初始化入口可用
+  // 预期 2：初始化入口可用
   await expect(f.page.locator('#gwInit')).toBeEnabled();
   // 输入：点击初始化并在确认框切换
   await f.page.locator('#gwInit').click();
@@ -232,14 +232,14 @@ test('SC-SETTING-09 切换dev与重复读取', async t => {
   // 输入：连续两次刷新
   for (let i = 0; i < 2; i++) {
     await f.page.reload();
-    // 预期 2：刷新后按钮禁用并明示已在 dev
+    // 预期 3：刷新后按钮禁用并明示已在 dev
     await expect(f.page.locator('#gwInit')).toBeDisabled();
     await expect(f.page.locator('#gwInit')).toHaveText('已在 dev 分支');
   }
-  // 预期 3：服务端真实 Git 查询确认 dev；写请求仅切换时一次
+  // 预期 4：服务端真实 Git 查询确认 dev；写请求仅切换时一次
   assert.equal(f.requests('GET', '/api/git/branch-state').at(-1).serverResponse.json.branch, 'dev', '真实服务端Git查询应确认dev分支');
   assert.equal(f.requests('POST', '/api/git/init-dev').length, 1, '切换并刷新两次只发一次写请求');
-  // 预期 4：状态行分支名与 dev 状态词分别包在独立 span（独立文本节点，动态词典可翻译）
+  // 预期 5：状态行分支名与 dev 状态词分别包在独立 span（独立文本节点，动态词典可翻译）
   const statusLine = f.page.locator('.git-workflow .ts-block p');
   await expect(statusLine).toHaveText('当前分支：dev · dev 分支：已存在');
   assert.equal(await statusLine.locator('span').count(), 2, '分支名与 dev 状态词应为独立 span 文本节点');
@@ -409,7 +409,7 @@ test('SC-SETTING-14 界面语言切换与记忆', async t => {
   await f.page.reload();
   // 预期 4：刷新后仍为英文——手动选择优先于系统语言自动检测
   await expect(f.page.locator('.module-nav [data-view="status"]')).toHaveText('Requirements');
-  assert.equal(await f.page.evaluate(() => localStorage.getItem('atb.lang')), 'en');
+  assert.equal(await f.page.evaluate(() => localStorage.getItem('atb.lang')), 'en', '界面语言切换与记忆');
   // 输入：切回中文
   await f.page.locator('#btnLang').click();
   // 预期 5：界面还原中文、记忆更新为 zh（双语往返一致）
@@ -426,6 +426,7 @@ test('SC-SETTING-14 界面语言切换与记忆', async t => {
  * 单号 REQ-20261031-004（来源 app-residual-completion.mjs#taskSettingsRetainStrictBooleanDefault）。
  */
 test('SC-SETTING-15 历史非布尔设置默认关闭', async t => {
+  // 输入：【文件】任务设置账本直接写入 autoPlanAfterDone=1（历史脏值，绕过页面校验）。  【界面】打开设置页读开关。
   const f = await openSettings(t, { seed(fs) {
     fs.mkdirSync(`${BOARD_ROOT}/runtime/tasks`, { recursive: true });
     fs.writeFileSync(`${BOARD_ROOT}/runtime/tasks/settings.json`, JSON.stringify({ version: 1, refine: { autoPlanAfterDone: 1 } }));
@@ -440,6 +441,7 @@ test('SC-SETTING-15 历史非布尔设置默认关闭', async t => {
  * 单号：REQ-20261031-004；来源settings-completion.mjs#saveAfterProjectSwitchReleasesItsBusyWithoutReplacingNewDraft。
  */
 test('SC-SETTING-16 官网保存跨项目迟到与再次保存', async t => {
+  // 输入：【文件】两个注册项目和有效官网仓库；【界面】旧官网保存响应在途时切项目、填新产品id，然后放行并保存。
   const f = await openSettings(t, { seed(fs) { seedHomepageData(fs); seedSecondProject(fs); } });
   const gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'POST', path: '/api/build-publish/config', phase: 'response', wait: gate.promise, once: true });
@@ -473,6 +475,7 @@ test('SC-SETTING-16 官网保存跨项目迟到与再次保存', async t => {
  * 单号：REQ-20261031-004；来源settings-completion.mjs#targetSaveSingleFlightAndReleaseContextPreserved、settings-residual-completion.mjs#settingsDefaultsAndAvailability。
  */
 test('SC-SETTING-17 配置加载资格与目标单飞', async t => {
+  // 输入：【文件】空默认设置；【界面】挂起配置读取，放行后选择App Store，再挂起保存响应并重复点击坐标。
   const read = Promise.withResolvers(), write = Promise.withResolvers();
   const f = await openSettings(t, { faults: [{ method: 'GET', path: '/api/build-publish/config', phase: 'response', wait: read.promise }] });
   try {
@@ -502,6 +505,7 @@ test('SC-SETTING-17 配置加载资格与目标单飞', async t => {
  * 单号：REQ-20261031-004；来源settings-factory-completion.mjs#seqAndOwnershipBranches、homepageAndReleaseLoadBranches、homepageAndReleaseSaveBranches。
  */
 test('SC-SETTING-18 配置读取保存迟到成功与错误矩阵', async t => {
+  // 输入：【文件】两个注册项目、有效官网仓库及ASC凭据存在标记；【界面】四轮覆盖读取/保存×成功/503在途切项目，填新产品id与目标后放行。
   for (const mode of ['read', 'save']) for (const fail of [false, true]) {
     const gate = Promise.withResolvers();
     const fault = { method: mode === 'read' ? 'GET' : 'POST', path: '/api/build-publish/config', query: { project: PROJECT_ROOT }, phase: 'response', wait: gate.promise, ...(fail ? { status: 503, body: { error: '旧项目配置错误' } } : {}) };

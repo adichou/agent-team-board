@@ -7,8 +7,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { BOARD_ROOT, openReqBoard, readItems, readState, itemDirectory } from '../lite-board.mjs';
-import { localDateStamp } from '../../lib/core.mjs'; // lite 口径为真实时钟：确定性单号的日期段按当日动态计算
 import { SEL, row, lane, openItem, drawerAct } from './req-selectors.mjs';
+
+// lite 口径为真实时钟：确定性单号的日期段按当日动态计算（格式对齐生产 localDateStamp，
+// 期望值在测试侧独立推导，不导入生产内部实现——REQ-20261031-001 R7）
+const localDateStamp = (d = new Date()) => {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
+};
 
 
 /** 场景：空看板创建需求的完整持久化与创建留痕——确定性编号/创建时间/未认领 submitted/一条创建历史/三份标准文档/独立 Git 事实源，重复读取不再创建。单号 REQ-20261025-001（来源 create-requirement.mjs#boardStartsEmpty、createRequirementEndToEnd）。 */

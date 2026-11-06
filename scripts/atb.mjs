@@ -15,33 +15,33 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import * as core from './lib/core.mjs';
-import * as batch from './lib/batch.mjs';
-import * as oncall from './lib/oncall-store.mjs';
-import * as refine from './lib/refine-store.mjs';
+import { HUMAN_ONLY_TO, STATES, actor, claim, createItem, dataDirFrom, deleteItem, editItem, getItemDetail, initData, listItems, moveBug, projectRootOfBoard, pruneLocks, renameItem, report, requireDataDir, resolveItemDir, setStatus } from './lib/core.mjs';
+import { BATCH_RETENTION_MAX, abortBatch, batchSummary, batchTerminalReason, blockedCountAtCreate, checkBatch, createBatch, deleteBatch, finishRun, getBatch, latestBatch, listRuns, nextItem, pauseBatch, queueHeadBatch, releaseReservation, retryAutoCommit } from './lib/batch.mjs';
+import { answerTicket, appendDiscussionRound, askTicket, createTicket, discussionFull, dispatchTickets, listTickets, readTicketFull, saveDiscussionMinutes, ticketDir } from './lib/oncall-store.mjs';
+import { REFINE_PARALLEL_LIMIT, abortRefineBatch, autoPlanResultText, checkRefineBatch, createRefineBatch, declareRefineHold, finishRefineRun, getRefineBatch, listRefineRuns, nextRefineItem, pauseRefineBatch, queueHeadRefineBatch, refineAutoPlanOn, refineBatchPublicView, refineBatchTerminalReason, refineSummary, releaseRefineRun } from './lib/refine-store.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
-import * as taskSettings from './lib/task-settings.mjs';
-import * as growth from './lib/growth-store.mjs';
-import * as hold from './lib/hold-store.mjs';
-import * as holdStates from './lib/hold-states.mjs';
-import * as confirmStore from './lib/confirm-store.mjs';
-import * as gitFlow from './lib/git-flow.mjs';
-import * as migrateLayout from './lib/migrate-layout.mjs';
+import { normalizePromptForDisplay } from './lib/task-settings.mjs';
+import { CANDIDATE_KIND_LABEL, GROWTH_TYPE_LABEL, readAgentRun, readGrowth, saveAgentRunReceipt } from './lib/growth-store.mjs';
+import { answerHold, cancelHold, declareHold, holdDetail, listHolds, resumeHold, waitingText } from './lib/hold-store.mjs';
+import { unansweredCount } from './lib/hold-states.mjs';
+import { confirmDetail, legacyConfirmViews, listConfirms, waitingText as confirmStore__waitingText } from './lib/confirm-store.mjs';
+import { commitItemCreation, commitItemDeletion, itemCommitLog, itemOfCommit } from './lib/git-flow.mjs';
+import { migrateLayout as migrateLayout__migrateLayout } from './lib/migrate-layout.mjs';
 // REQ-20260918-003：clone 后从 git 历史重建看板状态（runtime/status 为空时的恢复入口）。
-import * as rebuild from './lib/rebuild.mjs';
+import { REBUILD_ACTOR, rebuildBoardStatus } from './lib/rebuild.mjs';
 import { packPlugin } from './lib/plugin-pack.mjs';
 // BUG-20260915-007：无 run 手动 report 的系统收口提交编排（复用批量 autoCommitForRun 内核）。
-import * as manualCloseout from './lib/manual-closeout.mjs';
+import { closeoutManualReport } from './lib/manual-closeout.mjs';
 // REQ-20260921-008：发布文档 AI 总结执行账本（独立锁 summary.lock，与实施/完善互斥隔离）。
-import * as docsSummary from './lib/docs-summary-store.mjs';
+import { createSummaryRun, finishSummaryRun, getSummaryRun, latestSummaryRun, markSummaryFile, summaryMarksForVer, summaryRunView } from './lib/docs-summary-store.mjs';
 // REQ-20260921-012：发布文档 AI 翻译执行账本（独立锁 translate.lock，与总结/分析/开发互斥隔离）。
-import * as docsTranslate from './lib/docs-translate-store.mjs';
+import { createTranslateRun, finishTranslateRun, getTranslateRun, latestTranslateRun, markTranslateFile, translateMarksForVer, translateRunView } from './lib/docs-translate-store.mjs';
 // REQ-20260924-001：发布文档 AI 校对执行账本（独立锁 docscheck.lock，默认语言文档错别字与
 // 默认语言文档错别字与行文规范核查，校对只读不改文档，核查结果经本账本自动上报看板）。
-import * as docsCheck from './lib/docs-check-store.mjs';
-import * as buildStore from './lib/build-store.mjs';
-import * as publishFlow from './lib/publish-flow.mjs';
+import { checkRunView, createCheckRun, finishCheckRun, getCheckRun, latestCheckRun, markCheckFile } from './lib/docs-check-store.mjs';
+import { readVersion } from './lib/build-store.mjs';
+import { DOCS_FLOW_LABEL, buildDocProofreadPrompt, buildDocSummaryPrompt, buildDocTranslatePrompt, customDocsOf, docLangsOf, evaluateDocsFlow } from './lib/publish-flow.mjs';
 
 const args = liteProcess.argv.slice(2);
 
@@ -265,7 +265,7 @@ async function main() {
   }
 
   if (cmd === 'init') {
-    const dir = core.initData(cwd);
+    const dir = initData(cwd);
     console.log(`✓ 已初始化看板数据目录：${dir}`);
     console.log('  Git 工作流已就绪：当前分支 dev（REQ-20260911-009：开发在 dev 分支进行，到待测试自动提交；仅本地操作不 push）');
     console.log('  下一步：atb new req "需求标题"');
@@ -296,7 +296,7 @@ async function main() {
       console.log('用法：atb migrate\n旧布局（docs/agent-team-board/）一键迁移到新布局（agent-team-board/{data,runtime}）：条目文档 git mv 至 data/（保留历史），运行应用数据迁 runtime/ 并退出版本控制（本地保留）。幂等可重试，不自动 commit。');
       return;
     }
-    const r = migrateLayout.migrateLayout(cwd);
+    const r = migrateLayout__migrateLayout(cwd);
     if (!r.changed) {
       console.log(`= ${r.reason}`);
       if (jsonOut) console.log(JSON.stringify(r, null, 2));
@@ -317,8 +317,8 @@ async function main() {
       console.log('用法：atb rebuild\n从 git 历史重建条目状态（clone 后恢复看板）：扫描 data/ 条目目录，git 提交历史消息含单号 → done、无提交痕迹 → submitted（默认当前检出分支完整历史）。仅允许 runtime 条目状态为空（或全部由本命令产生）时执行；对 git 全程只读，不产生提交 / 推送 / 分支变更，不改 data/ 条目文档。');
       return;
     }
-    const dataDir = core.requireDataDir(cwd);
-    const r = rebuild.rebuildBoardStatus(dataDir);
+    const dataDir = requireDataDir(cwd);
+    const r = rebuildBoardStatus(dataDir);
     if (jsonOut) { console.log(JSON.stringify(r, null, 2)); return; }
     if (!r.total) {
       console.log('= data/ 下没有条目，无可重建内容');
@@ -330,12 +330,12 @@ async function main() {
       const basis = l.basis ? `${l.basis.hash.slice(0, 10)} ${l.basis.subject}` : '无提交痕迹';
       console.log(`  · ${l.id} → ${l.status}（${basis}）${l.kept ? ' · 沿用上次重建' : ''}`);
     }
-    console.log(`  状态文件：${path.join(r.dataDir, 'runtime', 'status')}/<ID>.json（history 留痕 by ${rebuild.REBUILD_ACTOR}）`);
+    console.log(`  状态文件：${path.join(r.dataDir, 'runtime', 'status')}/<ID>.json（history 留痕 by ${REBUILD_ACTOR}）`);
     return;
   }
 
   if (cmd === 'new') {
-    const dataDir = core.requireDataDir(cwd);
+    const dataDir = requireDataDir(cwd);
     const { pos, opts } = parseOpts(rest, new Set(['desc']));
     const type = typeFromArg(pos[0]);
     if (!type) die(`new 的第一个参数必须是 req 或 bug（得到：${pos[0] ?? '空'}）`);
@@ -345,27 +345,27 @@ async function main() {
     if (opts.req != null || opts.parent != null) {
       die('--req/--parent 已不再支持：Bug 一律独立创建；引入来源（源单）请写入 design.md「引入来源」节');
     }
-    const st = core.createItem(dataDir, {
+    const st = createItem(dataDir, {
       type,
       title,
       description: opts.desc || '',
       parent: null,
-      by: core.actor(),
+      by: actor(),
       // REQ-20260910-015：--accept 一步创建并接受（人工终端专属一步直达 accepted；Agent 侧被 state-guard 拦截）
       accept: opts.accept === true || opts.accept === 'true',
     });
     if (st.status === 'accepted') {
       console.log(`✓ 已创建 ${st.id}：${st.title}（已接受，「创建并接受」一步完成）`);
-      console.log(`  目录：${core.resolveItemDir(dataDir, st.id).dir}`);
+      console.log(`  目录：${resolveItemDir(dataDir, st.id).dir}`);
       console.log('  已直接进入已接受（未完善），进入 AI 分析候选，无需再人工接受');
     } else {
       console.log(`✓ 已创建 ${st.id}：${st.title}（状态 submitted）`);
-      console.log(`  目录：${core.resolveItemDir(dataDir, st.id).dir}`);
+      console.log(`  目录：${resolveItemDir(dataDir, st.id).dir}`);
       console.log('  等待人工接受（Status Board「接受」或终端 atb status <ID> accepted）');
     }
     // REQ-20260927-001：创建即留痕——同步提交新条目目录（对齐 REQ-20260923-004 删除留痕口径：
     // 只 commit 不 push、不切分支、不卷入其他改动；失败不阻断创建，按 reason 指引人工补提交）
-    const gc = gitFlow.commitItemCreation({ projectRoot: cwd, itemId: st.id, itemDir: core.resolveItemDir(dataDir, st.id).dir });
+    const gc = commitItemCreation({ projectRoot: cwd, itemId: st.id, itemDir: resolveItemDir(dataDir, st.id).dir });
     if (gc.status === 'committed') console.log(`  ↳ 已同步提交 ${gc.shortHash}：${gc.commit.subject}`);
     else if (gc.status === 'failed') console.log(`  ⚠ ${gc.reason}`);
     else console.log(`  ↳ ${gc.reason}`);
@@ -374,10 +374,10 @@ async function main() {
   }
 
   if (cmd === 'claim') {
-    const dataDir = core.requireDataDir(cwd);
+    const dataDir = requireDataDir(cwd);
     const { pos, opts } = parseOpts(rest, new Set(['by']));
     if (!pos[0]) die('用法：atb claim <ID> [--by <会话标识>]');
-    const st = core.claim(dataDir, pos[0], opts.by || undefined);
+    const st = claim(dataDir, pos[0], opts.by || undefined);
     // 提示与实际流转一致（BUG-20260903-004）：主路径直达 in-progress；存量续认状态不变，不谎报
     const tip =
       st.status === 'in-progress'
@@ -392,7 +392,7 @@ async function main() {
     // REQ-20260907-011：待接受条目改标题（status.title 与文档首行同步）；仅 submitted 可改。
     // REQ-20260908-011：--desc 同时编辑描述（README 描述节整体替换）；--desc - 从 stdin 读多行；
     // 带 --desc 时标题可省略（仅改描述），与网页编辑弹窗同口径。
-    const dataDir = core.requireDataDir(cwd);
+    const dataDir = requireDataDir(cwd);
     const { pos, opts } = parseOpts(rest, new Set(['desc']));
     const [id, ...titleParts] = pos;
     const title = titleParts.join(' ').trim();
@@ -401,12 +401,12 @@ async function main() {
     if (hasDesc) {
       let desc = opts.desc === true ? '' : String(opts.desc); // 裸 --desc 视为清空描述
       if (desc === '-') desc = fs.readFileSync(0, 'utf8'); // stdin 多行
-      const st = core.editItem(dataDir, id, { title: title || undefined, description: desc, by: core.actor() });
+      const st = editItem(dataDir, id, { title: title || undefined, description: desc, by: actor() });
       console.log(`✓ 已编辑 ${st.id}：标题「${st.title}」，描述已写回 README 对应章节（待接受）`);
       if (jsonOut) console.log(JSON.stringify(st, null, 2));
       return;
     }
-    const st = core.renameItem(dataDir, id, { title, by: core.actor() });
+    const st = renameItem(dataDir, id, { title, by: actor() });
     console.log(`✓ 已更改 ${st.id} 标题：${st.title}（待接受，文档首行已同步）`);
     if (jsonOut) console.log(JSON.stringify(st, null, 2));
     return;
@@ -415,15 +415,15 @@ async function main() {
   if (cmd === 'delete') {
     // REQ-20260908-003：删除待接受条目（仅 submitted；目录整体移除，单号计数器不回退）。
     // 删除为人工清理操作，Agent 侧请遵循「不代替人工处置条目」的看板纪律。
-    const dataDir = core.requireDataDir(cwd);
+    const dataDir = requireDataDir(cwd);
     const { pos } = parseOpts(rest, new Set());
     const id = pos[0];
     if (!id) die('用法：atb delete <ID>');
-    const r = core.deleteItem(dataDir, id, { by: core.actor() });
+    const r = deleteItem(dataDir, id, { by: actor() });
     console.log(`✓ 已删除 ${r.id}「${r.title}」（待接受，条目目录已整体移除，不可恢复）`);
     // REQ-20260923-004：删除即留痕——同步提交被删目录的删除差异（只 commit 不 push、
     // 不卷入其他改动）；失败不回滚删除，差异留工作区，按 reason 指引人工补提交。
-    const gc = gitFlow.commitItemDeletion({ projectRoot: cwd, itemId: r.id, itemDir: r.dir });
+    const gc = commitItemDeletion({ projectRoot: cwd, itemId: r.id, itemDir: r.dir });
     if (gc.status === 'committed') console.log(`  ↳ 已同步提交 ${gc.shortHash}：${gc.commit.subject}`);
     else if (gc.status === 'failed') console.log(`  ⚠ ${gc.reason}`);
     else console.log(`  ↳ ${gc.reason}`);
@@ -432,18 +432,18 @@ async function main() {
   }
 
   if (cmd === 'status') {
-    const dataDir = core.requireDataDir(cwd);
+    const dataDir = requireDataDir(cwd);
     const { pos, opts } = parseOpts(rest, new Set(['force']));
     const [id, to] = pos;
     if (!id || !to) die('用法：atb status <ID> <submitted|accepted|in-progress|done>');
-    if (core.HUMAN_ONLY_TO.has(to)) {
+    if (HUMAN_ONLY_TO.has(to)) {
       console.log(`⚠ ${to} 是人工专属状态；请确认这是用户本人操作（Agent 侧会被钩子拦截）。`);
     }
     // BUG-20260918-002：确认完成只做状态流转——不采集管理文件基线、不执行任何 git 提交，
     // 留痕文档留在工作区随既有通道（收口提交 / 人工提交 / 文档提交）入库
     // （REQ-20260914-007 管理记录自动提交闭环已随应用数据分离整体下线）。
-    const { changed, status: st } = core.setStatus(dataDir, id, to, {
-      by: core.actor(),
+    const { changed, status: st } = setStatus(dataDir, id, to, {
+      by: actor(),
       // REQ-20260911-007：--force 越过待人工决策未答项的确认完成拦截（仅人工终端；Agent 被 state-guard 拦）
       force: opts.force === true,
     });
@@ -454,10 +454,10 @@ async function main() {
   }
 
   if (cmd === 'report') {
-    const dataDir = core.requireDataDir(cwd);
+    const dataDir = requireDataDir(cwd);
     const { pos, opts } = parseOpts(rest, new Set(['coverage', 'framework', 'summary', 'by', 'run']));
     if (!pos[0]) die('用法：atb report <ID> [--coverage N] [--framework 名称] [--summary 文本] [--by 会话] [--run RUN-ID]');
-    const st = core.report(dataDir, pos[0], {
+    const st = report(dataDir, pos[0], {
       coverage: opts.coverage,
       framework: opts.framework || '',
       summary: opts.summary || '',
@@ -465,14 +465,14 @@ async function main() {
       run: opts.run ? { runId: opts.run } : null,
     });
     const cov = st.lastReport?.coverage;
-    console.log(`✓ 已写入测试报告：${core.resolveItemDir(dataDir, st.id).dir}/test-report.md`);
+    console.log(`✓ 已写入测试报告：${resolveItemDir(dataDir, st.id).dir}/test-report.md`);
     console.log(`  ${st.id} 标记为「待人工确认完成」${cov != null ? `（覆盖率 ${cov}%）` : ''}${opts.run ? ` · 关联运行 ${opts.run}` : ''}`);
     // BUG-20260915-007：无 run 的手动上报在 report 成功后走系统收口提交——与批量 run
     // receipt 同口径（认领时快照归因、doc/test/业务分组、消息带单号、只 commit 不 push、
     // 失败/归属不明挂起待人工确认）；上报本身不受收口结果影响，条目已进入待测试。
     let closeout = null;
     if (!opts.run) {
-      closeout = manualCloseout.closeoutManualReport({ dataDir, projectRoot: core.projectRootOfBoard(dataDir), itemId: st.id });
+      closeout = closeoutManualReport({ dataDir, projectRoot: projectRootOfBoard(dataDir), itemId: st.id });
       const ac = closeout.autoCommit;
       if (ac.status === 'committed') {
         console.log(`✓ 系统收口提交 ${ac.commits.length} 组（只 commit 不 push，atb commit log ${st.id} 可查）：`);
@@ -562,16 +562,16 @@ async function main() {
   }
 
   if (cmd === 'list') {
-    const dataDir = core.requireDataDir(cwd);
+    const dataDir = requireDataDir(cwd);
     const { opts } = parseOpts(rest, new Set(['type', 'status']));
-    let items = core.listItems(dataDir);
+    let items = listItems(dataDir);
     if (opts.type) {
       const t = typeFromArg(opts.type);
       if (!t) die('--type 只能是 req 或 bug');
       items = items.filter((x) => x.type === t);
     }
     if (opts.status) {
-      if (!core.STATES.includes(opts.status)) die(`--status 非法：${opts.status}`);
+      if (!STATES.includes(opts.status)) die(`--status 非法：${opts.status}`);
       items = items.filter((x) => x.status === opts.status);
     }
     if (jsonOut) {
@@ -585,15 +585,15 @@ async function main() {
     console.log(fmtTable(items));
     const counts = {};
     for (const x of items) counts[x.status] = (counts[x.status] || 0) + 1;
-    console.log(`\n共 ${items.length} 条：` + core.STATES.map((s) => `${s} ${counts[s] || 0}`).join(' · '));
+    console.log(`\n共 ${items.length} 条：` + STATES.map((s) => `${s} ${counts[s] || 0}`).join(' · '));
     return;
   }
 
   if (cmd === 'show') {
-    const dataDir = core.requireDataDir(cwd);
+    const dataDir = requireDataDir(cwd);
     const { pos } = parseOpts(rest, new Set());
     if (!pos[0]) die('用法：atb show <ID>');
-    const st = core.getItemDetail(dataDir, pos[0]);
+    const st = getItemDetail(dataDir, pos[0]);
     if (jsonOut) {
       console.log(JSON.stringify(st, null, 2));
       return;
@@ -618,20 +618,20 @@ async function main() {
   }
 
   if (cmd === 'move') {
-    const dataDir = core.requireDataDir(cwd);
+    const dataDir = requireDataDir(cwd);
     const { pos, opts } = parseOpts(rest, new Set(['req', 'parent']));
     if (!pos[0]) die('用法：atb move <BUG-ID> [--req <REQ-ID>|--standalone]');
     const parent = opts.standalone ? null : opts.req || opts.parent || null;
-    const { moved } = core.moveBug(dataDir, pos[0], parent);
+    const { moved } = moveBug(dataDir, pos[0], parent);
     console.log(moved ? `✓ ${pos[0]} 已${parent ? `归属 ${parent}` : '改为独立 Bug'}` : `= ${pos[0]} 归属无变化`);
     return;
   }
 
   if (cmd === 'prune-locks') {
-    const dataDir = core.requireDataDir(cwd);
+    const dataDir = requireDataDir(cwd);
     const { opts } = parseOpts(rest, new Set(['dry-run']));
     const apply = !opts['dry-run'];
-    const res = core.pruneLocks(dataDir, { apply });
+    const res = pruneLocks(dataDir, { apply });
     const kept = res.kept.map((k) => k.name);
     if (jsonOut) {
       console.log(JSON.stringify({ ...res, dryRun: !apply }, null, 2));
@@ -674,7 +674,7 @@ const GROWTH_STATUS_LABEL = { waiting: '等待回执 · 尚未收到结果', rec
 async function growthCmd(rest) {
   const [sub, idArg, ...subRest] = rest;
   const { opts } = parseOpts(subRest, new Set(['file', 'session']));
-  const dataDir = core.requireDataDir(cwd);
+  const dataDir = requireDataDir(cwd);
 
   if (sub === 'receipt') {
     if (!idArg || !opts.file) die('用法：atb growth receipt <任务ID> --file <草稿JSON文件> [--session <来源会话>]');
@@ -686,7 +686,7 @@ async function growthCmd(rest) {
     }
     let r;
     try {
-      r = growth.saveAgentRunReceipt(dataDir, { id: idArg, draft, session: opts.session || null, by: 'cli' });
+      r = saveAgentRunReceipt(dataDir, { id: idArg, draft, session: opts.session || null, by: 'cli' });
     } catch (e) {
       if (e.fields) {
         console.error(`✗ ${e.message}`);
@@ -708,7 +708,7 @@ async function growthCmd(rest) {
     if (!idArg) die('用法：atb growth show <任务ID>');
     let run;
     try {
-      run = growth.readAgentRun(dataDir, idArg);
+      run = readAgentRun(dataDir, idArg);
     } catch (e) {
       die(e.message);
     }
@@ -717,7 +717,7 @@ async function growthCmd(rest) {
       return;
     }
     const inputs = run.inputs.map((i) => `${i.ref}${i.revision == null ? '' : `@r${i.revision}`}`).join(' · ');
-    console.log(`◉ ${run.id}  [${GROWTH_STATUS_LABEL[run.status] || run.status}]  ${growth.GROWTH_TYPE_LABEL[run.type]}${run.continueOf ? `（接续 ${run.continueOf}）` : ''}`);
+    console.log(`◉ ${run.id}  [${GROWTH_STATUS_LABEL[run.status] || run.status}]  ${GROWTH_TYPE_LABEL[run.type]}${run.continueOf ? `（接续 ${run.continueOf}）` : ''}`);
     console.log(`  来源会话：${run.session || '—'}    写入时间：${run.receiptAt || '—'}    执行结果：${run.receipts.at(-1)?.result || 'waiting'}`);
     console.log(`  输入引用及版本：${inputs || '—'}`);
     if (run.observation) console.log(`  观察期：${run.observation.from} ~ ${run.observation.to}`);
@@ -726,7 +726,7 @@ async function growthCmd(rest) {
     if (run.draft && run.draft.candidates.length) {
       for (const c of run.draft.candidates) {
         const mark = c.state === 'adopted' ? '已采纳' : c.state === 'kept' ? '保留草稿' : '待处理';
-        console.log(`  候选 [${c.id}] ${growth.CANDIDATE_KIND_LABEL[c.kind] || c.kind} · ${mark}${c.resultRef ? ` → ${c.resultRef}` : ''}：${truncate(c.title, 60)}`);
+        console.log(`  候选 [${c.id}] ${CANDIDATE_KIND_LABEL[c.kind] || c.kind} · ${mark}${c.resultRef ? ` → ${c.resultRef}` : ''}：${truncate(c.title, 60)}`);
       }
     }
     if (run.receipts.length > 1 || (run.receipts.length && run.receipts.at(-1).result !== 'success')) {
@@ -738,7 +738,7 @@ async function growthCmd(rest) {
   }
 
   if (sub === 'list') {
-    const g = growth.readGrowth(dataDir);
+    const g = readGrowth(dataDir);
     if (!g.initialized) {
       console.log('= 营销档案未初始化（无 project-growth 任务）');
       return;
@@ -794,7 +794,7 @@ function readStdinAll() {
 async function oncallCmd(rest) {
   const [sub, ...subRest] = rest;
   if (!sub) die(ONCALL_USAGE);
-  const dataDir = core.requireDataDir(cwd);
+  const dataDir = requireDataDir(cwd);
   const { pos, opts } = parseOpts(subRest, new Set(['title', 'question-file', 'question', 'status', 'req', 'by', 'mode', 'file', 'staff', 'stdin']));
 
   if (sub === 'new') {
@@ -806,9 +806,9 @@ async function oncallCmd(rest) {
     }
     // REQ-20260908-013：正文可留空（--question/--question-file 均缺省时以标题作为正文，store 层回退）
     // REQ-20260908-022：--req 绑定需求（store 层校验 REQ- 编号且存在，落 ticket.json reqId）
-    const t = oncall.createTicket(dataDir, { title: opts.title, question, req: opts.req || null, by: core.actor() });
+    const t = createTicket(dataDir, { title: opts.title, question, req: opts.req || null, by: actor() });
     console.log(`✓ 已创建 ${t.id}：${t.title}（状态 ${ONCALL_STATUS_LABEL[t.status]}，无需人工接受）`);
-    console.log(`  目录：${oncall.ticketDir(dataDir, t.id)}`);
+    console.log(`  目录：${ticketDir(dataDir, t.id)}`);
     if (t.reqId) console.log(`  归属需求：${t.reqId}（派单读单将自动携带该需求 README/design/test-cases 上下文）`);
     if (jsonOut) console.log(JSON.stringify(t, null, 2));
     return;
@@ -816,7 +816,7 @@ async function oncallCmd(rest) {
 
   if (sub === 'list') {
     // REQ-20260908-022：--req 按归属需求过滤（可与 --status 组合）
-    const tickets = oncall.listTickets(dataDir, { status: opts.status || null, reqId: opts.req || null });
+    const tickets = listTickets(dataDir, { status: opts.status || null, reqId: opts.req || null });
     if (jsonOut) { console.log(JSON.stringify({ count: tickets.length, tickets }, null, 2)); return; }
     if (!tickets.length) {
       console.log(opts.req ? `（需求 ${opts.req} 暂无讨论单；用 atb oncall new --req ${opts.req} --title … 创建）` : '（暂无咨询单；用 atb oncall new 创建）');
@@ -833,7 +833,7 @@ async function oncallCmd(rest) {
 
   if (sub === 'show') {
     if (!pos[0]) die('用法：atb oncall show <ASK-ID> [--json]');
-    const full = oncall.readTicketFull(dataDir, pos[0]);
+    const full = readTicketFull(dataDir, pos[0]);
     if (jsonOut) { console.log(JSON.stringify(full, null, 2)); return; }
     console.log(`${full.id}  ${full.title}`);
     console.log(`  状态：${ONCALL_STATUS_LABEL[full.status] || full.status}    轮数：${full.roundCount}    创建：${full.createdAt}`);
@@ -862,7 +862,7 @@ async function oncallCmd(rest) {
     let question;
     try { question = fs.readFileSync(path.resolve(cwd, opts['question-file']), 'utf8'); }
     catch (e) { die(`读取追问文件失败：${e.message}`); }
-    const t = oncall.askTicket(dataDir, pos[0], { question, by: core.actor() });
+    const t = askTicket(dataDir, pos[0], { question, by: actor() });
     console.log(`✓ 已追问 ${t.id}（第 ${t.rounds.length} 轮，状态 ${ONCALL_STATUS_LABEL[t.status]}）`);
     return;
   }
@@ -879,7 +879,7 @@ async function oncallCmd(rest) {
     } else {
       answer = await readStdinAll();
     }
-    const t = oncall.answerTicket(dataDir, pos[0], { answer, by: opts.by, mode, staff: opts.staff || '' });
+    const t = answerTicket(dataDir, pos[0], { answer, by: opts.by, mode, staff: opts.staff || '' });
     console.log(`✓ 已回传 ${t.id} 第 ${t.rounds[t.rounds.length - 1].no} 轮回答（来源 ${opts.by}，状态 ${ONCALL_STATUS_LABEL[t.status]}）`);
     return;
   }
@@ -887,7 +887,7 @@ async function oncallCmd(rest) {
   if (sub === 'dispatch') {
     if (!pos.length) die('用法：atb oncall dispatch <ASK-ID>… --mode zcode [--staff <客服人员>]');
     const mode = opts.mode || 'zcode';
-    const r = oncall.dispatchTickets(dataDir, { ids: pos, mode, staff: opts.staff || '', by: core.actor(), kind: 'batch' });
+    const r = dispatchTickets(dataDir, { ids: pos, mode, staff: opts.staff || '', by: actor(), kind: 'batch' });
     if (mode === 'zcode') {
       console.log(`✓ 已派单 ${pos.length} 单（zcode${r.staff ? ` · 客服 ${r.staff}` : ' · 客服 未指定'}）；提示词如下（复制到 Zcode 本项目新会话发送）：`);
       console.log('  -----');
@@ -915,12 +915,12 @@ const DISC_USAGE = `用法：
 async function discCmd(rest) {
   const [sub, ...subRest] = rest;
   if (!sub) die(DISC_USAGE);
-  const dataDir = core.requireDataDir(cwd);
+  const dataDir = requireDataDir(cwd);
   const { pos, opts } = parseOpts(subRest, new Set(['file', 'base-version']));
 
   if (sub === 'show') {
     if (!pos[0]) die('用法：atb disc show <ASK-ID> [--json]');
-    const full = oncall.discussionFull(dataDir, pos[0]);
+    const full = discussionFull(dataDir, pos[0]);
     if (jsonOut) {
       console.log(JSON.stringify({
         id: full.id,
@@ -937,7 +937,7 @@ async function discCmd(rest) {
     console.log(`◆ ${full.id} ${full.title}（${full.status === 'archived' ? '已归档' : '讨论中'}）`);
     console.log(`  已保存轮数：${full.rounds.length}${full.legacyRoundCount ? `（另有旧版历史问答 ${full.legacyRoundCount} 轮）` : ''}`);
     console.log(`  纪要版本：${full.minutes.version}${full.minutes.updatedAt ? `（更新于 ${full.minutes.updatedAt}）` : '（尚无纪要）'}${full.minutes.stale ? ' · 纪要待更新（落后于最新轮次）' : ''}`);
-    if (full.minutes.content) console.log(`  纪要文件：${path.join(oncall.ticketDir(dataDir, full.id), 'minutes.md')}`);
+    if (full.minutes.content) console.log(`  纪要文件：${path.join(ticketDir(dataDir, full.id), 'minutes.md')}`);
     for (const r of full.rounds) {
       console.log(`  [${r.roundId}] ${r.at}${r.session ? ` · ${r.session}` : ''}`);
       console.log(`    用户：${truncate(r.user.replace(/\s+/g, ' '), 80)}`);
@@ -961,7 +961,7 @@ async function discCmd(rest) {
     try { body = JSON.parse(raw); }
     catch (e) { die(`轮次文件不是合法 JSON：${e.message}（本轮未保存）`); }
     try {
-      const r = oncall.appendDiscussionRound(dataDir, pos[0], {
+      const r = appendDiscussionRound(dataDir, pos[0], {
         user: body.user,
         summary: body.summary,
         session: body.session,
@@ -987,7 +987,7 @@ async function discCmd(rest) {
     try { minutes = fs.readFileSync(path.resolve(cwd, opts.file), 'utf8'); }
     catch (e) { die(`读取纪要文件失败：${e.message}（纪要未更新，已保存轮次不受影响）`); }
     try {
-      const r = oncall.saveDiscussionMinutes(dataDir, pos[0], {
+      const r = saveDiscussionMinutes(dataDir, pos[0], {
         minutes,
         baseVersion: Number(opts['base-version']),
       });
@@ -1032,8 +1032,8 @@ REQ-20260909-011：仅子代理模式（提示词单一通用版，任意 Agent 
 async function refineCmd(rest) {
   const [sub, ...subRest] = rest;
   if (!sub) die(REFINE_USAGE);
-  const dataDir = core.requireDataDir(cwd);
-  const projectRoot = core.projectRootOfBoard(dataDir);
+  const dataDir = requireDataDir(cwd);
+  const projectRoot = projectRootOfBoard(dataDir);
 
   if (sub === 'create') {
     const { opts } = parseOpts(subRest, new Set(['mode', 'ids']));
@@ -1044,15 +1044,15 @@ async function refineCmd(rest) {
       die('开发人员设置已移除（REQ-20260910-027）：创建完善任务不再需要开发人员。用法：atb refine create [--ids ID1,ID2]');
     }
     const ids = opts.ids ? String(opts.ids).split(',').map((s) => s.trim()).filter(Boolean) : null;
-    const { batch: b, created, queued, queuePosition } = refine.createRefineBatch(dataDir, {
+    const { batch: b, created, queued, queuePosition } = createRefineBatch(dataDir, {
       ids, projectRoot,
       modelSource: 'follow',
     });
     // BUG-20260909-017：幂等返回存量批次时回显 prompt 按当前口径归一（旧模型行不再透出；账本不回写）
     // BUG-20260910-001：归一升级为全量口径（执行端段/旧领取前缀一并归一）
     // BUG-20260910-008：回显按当前「完善完成后自动转入计划」开关分态（实时口径，账本不回写）
-    const autoPlanOn = refine.refineAutoPlanOn(dataDir);
-    const prompt = taskSettings.normalizePromptForDisplay(b.prompt, { autoPlan: autoPlanOn });
+    const autoPlanOn = refineAutoPlanOn(dataDir);
+    const prompt = normalizePromptForDisplay(b.prompt, { autoPlan: autoPlanOn });
     const payload = {
       batchId: b.batchId, created,
       queued: queued || undefined, queuePosition,
@@ -1077,18 +1077,18 @@ async function refineCmd(rest) {
   }
 
   const needBatch = (opts) => opts.batch
-    || (refine.queueHeadRefineBatch(dataDir) || {}).batchId
+    || (queueHeadRefineBatch(dataDir) || {}).batchId
     || die('尚无完善批次：请先 atb refine create');
 
   if (sub === 'next') {
     const { opts } = parseOpts(subRest, new Set(['batch', 'by']));
     const batchId = needBatch(opts);
-    const r = refine.nextRefineItem(dataDir, batchId, { owner: opts.by || undefined });
+    const r = nextRefineItem(dataDir, batchId, { owner: opts.by || undefined });
     if (r.stop) {
       // REQ-20260922-004：满槽 busy 是预期调度态（等待回执），exit 0 明确提示而非报错中断
       if (r.stop === 'busy') {
         if (jsonOut) { console.log(JSON.stringify(r)); return; }
-        console.log(`= 完善批次 ${batchId} 未派发：在途已达并行上限（${refine.REFINE_PARALLEL_LIMIT}），等待任一子代理回执并核对后补派`);
+        console.log(`= 完善批次 ${batchId} 未派发：在途已达并行上限（${REFINE_PARALLEL_LIMIT}），等待任一子代理回执并核对后补派`);
         if (r.notice) console.log(`  ${r.notice}`);
         console.log(`  计数：${JSON.stringify(r.counts)}`);
         return;
@@ -1119,7 +1119,7 @@ async function refineCmd(rest) {
   if (sub === 'done' || sub === 'fail') {
     const { pos, opts } = parseOpts(subRest, new Set(['summary', 'reason', 'by']));
     if (!pos[0]) die(`用法：atb refine ${sub} <RUN-ID> --${sub === 'done' ? 'summary 要点' : 'reason 短句'}`);
-    const { receipt } = refine.finishRefineRun(dataDir, pos[0], {
+    const { receipt } = finishRefineRun(dataDir, pos[0], {
       result: sub === 'done' ? 'done' : 'failed',
       summary: opts.summary || '',
       reason: opts.reason || '',
@@ -1133,7 +1133,7 @@ async function refineCmd(rest) {
       } else if (receipt.autoPlan.reason === 'not-enabled') {
         console.log('  未开启自动转入计划：需人工移入计划（设置 → 批量任务 → 完善完成后自动转入计划）');
       } else {
-        console.log(`  ${refine.autoPlanResultText(receipt.autoPlan)}`);
+        console.log(`  ${autoPlanResultText(receipt.autoPlan)}`);
       }
     }
     console.log(JSON.stringify(receipt));
@@ -1146,7 +1146,7 @@ async function refineCmd(rest) {
     if (!pos[0] || !opts.reason) die('用法：atb refine hold <RUN-ID> --reason "<短句>" (--question "<问题一>")... [--background "<背景>"] [--by 会话]');
     const questions = collectRepeated(subRest, 'question', []).map((text) => ({ text }));
     if (!questions.length) die('声明必须携带至少一个问题（--question，可重复传入）');
-    const r = refine.declareRefineHold(dataDir, pos[0], {
+    const r = declareRefineHold(dataDir, pos[0], {
       reason: opts.reason,
       background: opts.background || '',
       questions,
@@ -1162,7 +1162,7 @@ async function refineCmd(rest) {
   if (sub === 'release') {
     const { pos, opts } = parseOpts(subRest, new Set(['reason']));
     if (!pos[0]) die('用法：atb refine release <RUN-ID> [--reason 短句]');
-    const r = refine.releaseRefineRun(dataDir, pos[0], { reason: opts.reason || '预留释放' });
+    const r = releaseRefineRun(dataDir, pos[0], { reason: opts.reason || '预留释放' });
     console.log(`✓ 已释放完善预留 ${r.runId}（${r.itemId} 保持 accepted，完善状态回置未完善）`);
     if (jsonOut) console.log(JSON.stringify(r));
     return;
@@ -1171,7 +1171,7 @@ async function refineCmd(rest) {
   if (sub === 'abort') {
     const { opts } = parseOpts(subRest, new Set(['batch']));
     const batchId = needBatch(opts);
-    const r = refine.abortRefineBatch(dataDir, batchId);
+    const r = abortRefineBatch(dataDir, batchId);
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     console.log(`✓ 已终止完善任务 ${batchId}：停止派发后续项，剩余项已出局。`);
     console.log(`  ${r.notice}`);
@@ -1181,12 +1181,12 @@ async function refineCmd(rest) {
 
   if (sub === 'check') {
     const { opts } = parseOpts(subRest, new Set(['batch']));
-    const r = refine.checkRefineBatch(dataDir, needBatch(opts));
+    const r = checkRefineBatch(dataDir, needBatch(opts));
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     // REQ-20260922-004：在途运行列表（并行 ≤3；currents 缺失回退单条 current——存量兼容）
     const actives = (r.currents && r.currents.length ? r.currents : (r.current ? [r.current] : []));
     console.log(`完善批次 ${r.batchId} [${r.status}]  nextAction: ${r.nextAction}`);
-    console.log(`  在途执行：${actives.length}/${refine.REFINE_PARALLEL_LIMIT}`);
+    console.log(`  在途执行：${actives.length}/${REFINE_PARALLEL_LIMIT}`);
     for (const a of actives) {
       console.log(`  - ${a.itemId}（${a.runId}，owner ${a.owner}，${a.phase}）`);
     }
@@ -1197,9 +1197,9 @@ async function refineCmd(rest) {
 
   if (sub === 'summary') {
     const { opts } = parseOpts(subRest, new Set(['batch']));
-    const s = refine.refineSummary(dataDir, opts.batch || undefined);
+    const s = refineSummary(dataDir, opts.batch || undefined);
     const payload = {
-      batch: refine.refineBatchPublicView(s.batch),
+      batch: refineBatchPublicView(s.batch),
       current: s.currentRun,
       counts: s.counts,
       records: s.records,
@@ -1221,10 +1221,10 @@ async function refineCmd(rest) {
     const batchId = needBatch(opts);
     const paused = !opts.off;
     // BUG-20260908-015：已终止/已结束批次不能暂停/恢复——透传明确错误而不是静默成功
-    const terminalReason = refine.refineBatchTerminalReason(refine.getRefineBatch(dataDir, batchId));
+    const terminalReason = refineBatchTerminalReason(getRefineBatch(dataDir, batchId));
     if (terminalReason) die(`完善批次 ${batchId} ${terminalReason}`);
-    const b = refine.pauseRefineBatch(dataDir, batchId, paused);
-    if (jsonOut) { console.log(JSON.stringify({ ok: true, batch: refine.refineBatchPublicView(b, { autoPlan: refine.refineAutoPlanOn(dataDir) }) })); return; }
+    const b = pauseRefineBatch(dataDir, batchId, paused);
+    if (jsonOut) { console.log(JSON.stringify({ ok: true, batch: refineBatchPublicView(b, { autoPlan: refineAutoPlanOn(dataDir) }) })); return; }
     console.log(paused
       ? `✓ 已请求暂停后续领取（${batchId}）。在途执行不会被取消。`
       : `✓ 已恢复后续领取（${batchId}）。`);
@@ -1234,7 +1234,7 @@ async function refineCmd(rest) {
   if (sub === 'records') {
     const { opts } = parseOpts(subRest, new Set(['batch', 'offset', 'limit']));
     const batchId = needBatch(opts);
-    const r = refine.listRefineRuns(dataDir, batchId, { offset: Number(opts.offset || 0), limit: Number(opts.limit || 20) });
+    const r = listRefineRuns(dataDir, batchId, { offset: Number(opts.offset || 0), limit: Number(opts.limit || 20) });
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     console.log(`完善批次 ${batchId} 执行记录（${r.total} 条，offset ${Number(opts.offset || 0)}）：`);
     for (const rec of r.records) {
@@ -1266,22 +1266,22 @@ const SUMMARY_USAGE = `用法：
 async function summaryCmd(rest) {
   const [sub, ...subRest] = rest;
   if (!sub) die(SUMMARY_USAGE);
-  const dataDir = core.requireDataDir(cwd);
-  const projectRoot = core.projectRootOfBoard(dataDir);
+  const dataDir = requireDataDir(cwd);
+  const projectRoot = projectRootOfBoard(dataDir);
 
   if (sub === 'start') {
     const { opts } = parseOpts(subRest, new Set(['id', 'by']));
     if (!opts.id) die('用法：atb summary start --id <BLD-ID> [--by 会话]');
-    const v = buildStore.readVersion(dataDir, opts.id);
+    const v = readVersion(dataDir, opts.id);
     // REQ-20260922-003：自定义文档并入总结账本与提示词清单（与服务端 start 同口径）
-    const run = docsSummary.createSummaryRun(dataDir, { verId: v.id, owner: opts.by || 'summary', langs: publishFlow.docLangsOf(v), customDocs: publishFlow.customDocsOf(v) });
-    const prompt = publishFlow.buildDocSummaryPrompt({
+    const run = createSummaryRun(dataDir, { verId: v.id, owner: opts.by || 'summary', langs: docLangsOf(v), customDocs: customDocsOf(v) });
+    const prompt = buildDocSummaryPrompt({
       projectRoot,
       planId: v.id,
       items: v.items,
       runId: run.runId,
-      langs: publishFlow.docLangsOf(v),
-      customDocs: publishFlow.customDocsOf(v),
+      langs: docLangsOf(v),
+      customDocs: customDocsOf(v),
       atbPath: 'node scripts/atb.mjs',
       version: v.version || null,
     });
@@ -1300,8 +1300,8 @@ async function summaryCmd(rest) {
     const { pos, opts } = parseOpts(subRest, new Set(['file', 'state']));
     const runId = pos[0];
     if (!runId || !opts.file || !opts.state) die('用法：atb summary file <RUN-ID> --file <文件名> --state <summarizing|summarized>');
-    const run = docsSummary.markSummaryFile(dataDir, runId, opts.file, opts.state);
-    if (jsonOut) { console.log(JSON.stringify(docsSummary.summaryRunView(run))); return; }
+    const run = markSummaryFile(dataDir, runId, opts.file, opts.state);
+    if (jsonOut) { console.log(JSON.stringify(summaryRunView(run))); return; }
     console.log(`✓ ${opts.file} → ${opts.state === 'summarizing' ? '正在总结' : '已总结待审核'}（${run.runId}）`);
     return;
   }
@@ -1311,9 +1311,9 @@ async function summaryCmd(rest) {
     const runId = pos[0];
     if (!runId) die(sub === 'done' ? '用法：atb summary done <RUN-ID> --summary <要点>' : '用法：atb summary fail <RUN-ID> --reason <短句>');
     const run = sub === 'done'
-      ? docsSummary.finishSummaryRun(dataDir, runId, { result: 'done', summary: opts.summary || '' })
-      : docsSummary.finishSummaryRun(dataDir, runId, { result: 'failed', reason: opts.reason || '' });
-    if (jsonOut) { console.log(JSON.stringify(docsSummary.summaryRunView(run))); return; }
+      ? finishSummaryRun(dataDir, runId, { result: 'done', summary: opts.summary || '' })
+      : finishSummaryRun(dataDir, runId, { result: 'failed', reason: opts.reason || '' });
+    if (jsonOut) { console.log(JSON.stringify(summaryRunView(run))); return; }
     console.log(sub === 'done'
       ? `✓ AI 总结完成（${run.runId}）：待总结文件均进入「已总结待审核」，等待人工审查`
       : `✓ AI 总结中断（${run.runId}）：${run.reason}；文件状态不悬挂「正在总结」，可重新启动续跑`);
@@ -1322,13 +1322,13 @@ async function summaryCmd(rest) {
 
   if (sub === 'show') {
     const { pos } = parseOpts(subRest, new Set());
-    const run = pos[0] ? docsSummary.getSummaryRun(dataDir, pos[0]) : docsSummary.latestSummaryRun(dataDir);
+    const run = pos[0] ? getSummaryRun(dataDir, pos[0]) : latestSummaryRun(dataDir);
     if (!run) {
       if (jsonOut) { console.log(JSON.stringify({ run: null })); return; }
       console.log('（暂无 AI 总结执行：看板「文档编写」页点击 AI 总结，或 atb summary start --id <BLD-ID>）');
       return;
     }
-    const view = docsSummary.summaryRunView(run);
+    const view = summaryRunView(run);
     if (jsonOut) { console.log(JSON.stringify(view)); return; }
     const PHASE_LABEL = { running: '进行中', done: '已完成', failed: '失败' };
     console.log(`AI 总结 ${run.runId}（版本 ${run.verId}，owner ${run.owner}）：${PHASE_LABEL[run.phase] || run.phase}`);
@@ -1364,8 +1364,8 @@ const TRANSLATE_USAGE = `用法：
 async function translateCmd(rest) {
   const [sub, ...subRest] = rest;
   if (!sub) die(TRANSLATE_USAGE);
-  const dataDir = core.requireDataDir(cwd);
-  const projectRoot = core.projectRootOfBoard(dataDir);
+  const dataDir = requireDataDir(cwd);
+  const projectRoot = projectRootOfBoard(dataDir);
   // 基准注入：默认语言文档当前磁盘内容（唯一翻译基准）与 mtime（基准变更检测）
   const readDoc = (f) => { try { return fs.readFileSync(path.join(projectRoot, f), 'utf8'); } catch { return null; } };
   const statDoc = (f) => { try { return fs.statSync(path.join(projectRoot, f)).mtimeMs; } catch { return null; } };
@@ -1373,28 +1373,28 @@ async function translateCmd(rest) {
   if (sub === 'start') {
     const { opts } = parseOpts(subRest, new Set(['id', 'by']));
     if (!opts.id) die('用法：atb translate start --id <BLD-ID> [--by 会话]');
-    const v = buildStore.readVersion(dataDir, opts.id);
+    const v = readVersion(dataDir, opts.id);
     if (v.status === 'merging') die('版本合并中，暂不可启动 AI 翻译');
-    const flowEval = publishFlow.evaluateDocsFlow(
+    const flowEval = evaluateDocsFlow(
       v,
       readDoc,
       {
-        ...docsSummary.summaryMarksForVer(dataDir, v.id),
-        ...docsTranslate.translateMarksForVer(dataDir, v.id),
+        ...summaryMarksForVer(dataDir, v.id),
+        ...translateMarksForVer(dataDir, v.id),
       },
       { statFile: statDoc },
     );
     if (!flowEval.canTranslate) {
       // REQ-20260922-002：默认语言组计数含 LICENSE（不分语言），AI 翻译解锁只看默认语言 4 类
       //（translateMissing），缺口提示不用分组分数（避免 4/5 已审核却解锁的歧义）。
-      const gap = flowEval.translateMissing.map((m) => `${m.file}（${publishFlow.DOCS_FLOW_LABEL[m.state] || m.state}）`).join('、');
+      const gap = flowEval.translateMissing.map((m) => `${m.file}（${DOCS_FLOW_LABEL[m.state] || m.state}）`).join('、');
       die(`AI 翻译未解锁：默认语言尚缺 ${flowEval.translateMissing.length} 个文件审核（${gap || '无文件'}）；请先在看板「文档编写」页完成默认语言文档的人工审核`);
     }
-    const langs = publishFlow.docLangsOf(v);
+    const langs = docLangsOf(v);
     // BUG-20260922-002：自定义文档其余语言份进入 AI 翻译（账本 + 提示词，与标准 4 类同口径）
-    const customDocs = publishFlow.customDocsOf(v);
-    const run = docsTranslate.createTranslateRun(dataDir, { verId: v.id, owner: opts.by || 'translate', langs, customDocs });
-    const prompt = publishFlow.buildDocTranslatePrompt({
+    const customDocs = customDocsOf(v);
+    const run = createTranslateRun(dataDir, { verId: v.id, owner: opts.by || 'translate', langs, customDocs });
+    const prompt = buildDocTranslatePrompt({
       projectRoot,
       planId: v.id,
       runId: run.runId,
@@ -1421,8 +1421,8 @@ async function translateCmd(rest) {
     const { pos, opts } = parseOpts(subRest, new Set(['file', 'state']));
     const runId = pos[0];
     if (!runId || !opts.file || !opts.state) die('用法：atb translate file <RUN-ID> --file <文件名> --state <translating|translated>');
-    const run = docsTranslate.markTranslateFile(dataDir, runId, opts.file, opts.state);
-    if (jsonOut) { console.log(JSON.stringify(docsTranslate.translateRunView(run))); return; }
+    const run = markTranslateFile(dataDir, runId, opts.file, opts.state);
+    if (jsonOut) { console.log(JSON.stringify(translateRunView(run))); return; }
     console.log(`✓ ${opts.file} → ${opts.state === 'translating' ? '正在翻译' : '已翻译待审核'}（${run.runId}）`);
     return;
   }
@@ -1432,9 +1432,9 @@ async function translateCmd(rest) {
     const runId = pos[0];
     if (!runId) die(sub === 'done' ? '用法：atb translate done <RUN-ID> --summary <要点>' : '用法：atb translate fail <RUN-ID> --reason <短句>');
     const run = sub === 'done'
-      ? docsTranslate.finishTranslateRun(dataDir, runId, { result: 'done', summary: opts.summary || '' })
-      : docsTranslate.finishTranslateRun(dataDir, runId, { result: 'failed', reason: opts.reason || '' });
-    if (jsonOut) { console.log(JSON.stringify(docsTranslate.translateRunView(run))); return; }
+      ? finishTranslateRun(dataDir, runId, { result: 'done', summary: opts.summary || '' })
+      : finishTranslateRun(dataDir, runId, { result: 'failed', reason: opts.reason || '' });
+    if (jsonOut) { console.log(JSON.stringify(translateRunView(run))); return; }
     console.log(sub === 'done'
       ? `✓ AI 翻译完成（${run.runId}）：待翻译文件均进入「已翻译待审核」，等待人工审查`
       : `✓ AI 翻译中断（${run.runId}）：${run.reason}；文件状态不悬挂「正在翻译」，可重新启动续跑（已翻译完成的文件保留）`);
@@ -1443,13 +1443,13 @@ async function translateCmd(rest) {
 
   if (sub === 'show') {
     const { pos } = parseOpts(subRest, new Set());
-    const run = pos[0] ? docsTranslate.getTranslateRun(dataDir, pos[0]) : docsTranslate.latestTranslateRun(dataDir);
+    const run = pos[0] ? getTranslateRun(dataDir, pos[0]) : latestTranslateRun(dataDir);
     if (!run) {
       if (jsonOut) { console.log(JSON.stringify({ run: null })); return; }
       console.log('（暂无 AI 翻译执行：看板「文档编写」页点击 AI 翻译，或 atb translate start --id <BLD-ID>）');
       return;
     }
-    const view = docsTranslate.translateRunView(run);
+    const view = translateRunView(run);
     if (jsonOut) { console.log(JSON.stringify(view)); return; }
     const PHASE_LABEL = { running: '进行中', done: '已完成', failed: '失败' };
     console.log(`AI 翻译 ${run.runId}（版本 ${run.verId}，owner ${run.owner}）：${PHASE_LABEL[run.phase] || run.phase}`);
@@ -1484,21 +1484,21 @@ const DOCS_CHECK_USAGE = `用法：
 async function docsCheckCmd(rest) {
   const [sub, ...subRest] = rest;
   if (!sub) die(DOCS_CHECK_USAGE);
-  const dataDir = core.requireDataDir(cwd);
-  const projectRoot = core.projectRootOfBoard(dataDir);
+  const dataDir = requireDataDir(cwd);
+  const projectRoot = projectRootOfBoard(dataDir);
 
   if (sub === 'start') {
     const { opts } = parseOpts(subRest, new Set(['id', 'by']));
     if (!opts.id) die('用法：atb docscheck start --id <BLD-ID> [--by 会话]');
-    const v = buildStore.readVersion(dataDir, opts.id);
+    const v = readVersion(dataDir, opts.id);
     if (v.status === 'merging') die('版本合并中，暂不可启动 AI 校对');
-    const run = docsCheck.createCheckRun(dataDir, { verId: v.id, owner: opts.by || 'docscheck', langs: publishFlow.docLangsOf(v), customDocs: publishFlow.customDocsOf(v) });
-    const prompt = publishFlow.buildDocProofreadPrompt({
+    const run = createCheckRun(dataDir, { verId: v.id, owner: opts.by || 'docscheck', langs: docLangsOf(v), customDocs: customDocsOf(v) });
+    const prompt = buildDocProofreadPrompt({
       projectRoot,
       planId: v.id,
       runId: run.runId,
-      langs: publishFlow.docLangsOf(v),
-      customDocs: publishFlow.customDocsOf(v),
+      langs: docLangsOf(v),
+      customDocs: customDocsOf(v),
       atbPath: 'node scripts/atb.mjs',
       version: v.version || null,
     });
@@ -1517,8 +1517,8 @@ async function docsCheckCmd(rest) {
     const { pos, opts } = parseOpts(subRest, new Set(['file', 'state', 'issues']));
     const runId = pos[0];
     if (!runId || !opts.file || !opts.state) die('用法：atb docscheck file <RUN-ID> --file <文件名> --state <checking|pass|fail> [--issues <问题清单>]');
-    const run = docsCheck.markCheckFile(dataDir, runId, opts.file, opts.state, opts.issues || '');
-    if (jsonOut) { console.log(JSON.stringify(docsCheck.checkRunView(run))); return; }
+    const run = markCheckFile(dataDir, runId, opts.file, opts.state, opts.issues || '');
+    if (jsonOut) { console.log(JSON.stringify(checkRunView(run))); return; }
     const label = { checking: '核查中', pass: '通过', fail: '发现问题' }[opts.state] || opts.state;
     console.log(`✓ ${opts.file} → ${label}（${run.runId}）${opts.state === 'fail' ? `\n  问题清单：${run.issues[opts.file]}` : ''}`);
     return;
@@ -1529,9 +1529,9 @@ async function docsCheckCmd(rest) {
     const runId = pos[0];
     if (!runId) die(sub === 'done' ? '用法：atb docscheck done <RUN-ID> --summary <要点>' : '用法：atb docscheck fail <RUN-ID> --reason <短句>');
     const run = sub === 'done'
-      ? docsCheck.finishCheckRun(dataDir, runId, { result: 'done', summary: opts.summary || '' })
-      : docsCheck.finishCheckRun(dataDir, runId, { result: 'failed', reason: opts.reason || '' });
-    if (jsonOut) { console.log(JSON.stringify(docsCheck.checkRunView(run))); return; }
+      ? finishCheckRun(dataDir, runId, { result: 'done', summary: opts.summary || '' })
+      : finishCheckRun(dataDir, runId, { result: 'failed', reason: opts.reason || '' });
+    if (jsonOut) { console.log(JSON.stringify(checkRunView(run))); return; }
     console.log(sub === 'done'
       ? `✓ AI 校对完成（${run.runId}）：核查结果已自动上报，文档编写页校对建议栏可查看 pass / fail 与问题清单`
       : `✓ AI 校对中断（${run.runId}）：${run.reason}；文件状态不悬挂「核查中」，可重新启动续跑`);
@@ -1540,13 +1540,13 @@ async function docsCheckCmd(rest) {
 
   if (sub === 'show') {
     const { pos } = parseOpts(subRest, new Set());
-    const run = pos[0] ? docsCheck.getCheckRun(dataDir, pos[0]) : docsCheck.latestCheckRun(dataDir);
+    const run = pos[0] ? getCheckRun(dataDir, pos[0]) : latestCheckRun(dataDir);
     if (!run) {
       if (jsonOut) { console.log(JSON.stringify({ run: null })); return; }
       console.log('（暂无 AI 校对执行：看板「文档编写」页点击 ③ AI 校对，或 atb docscheck start --id <BLD-ID>）');
       return;
     }
-    const view = docsCheck.checkRunView(run);
+    const view = checkRunView(run);
     if (jsonOut) { console.log(JSON.stringify(view)); return; }
     const PHASE_LABEL = { running: '进行中', done: '已完成', failed: '失败' };
     console.log(`AI 校对 ${run.runId}（版本 ${run.verId}，owner ${run.owner}）：${PHASE_LABEL[run.phase] || run.phase}`);
@@ -1591,15 +1591,15 @@ async function commitCmd(rest) {
   const [sub, ...subRest] = rest;
   if (!sub) die(COMMIT_USAGE);
   if (ROLLED_BACK_COMMIT_SUBS.has(sub)) commitRolledBackDie(sub);
-  const dataDir = core.requireDataDir(cwd);
-  const projectRoot = core.projectRootOfBoard(dataDir);
+  const dataDir = requireDataDir(cwd);
+  const projectRoot = projectRootOfBoard(dataDir);
 
   // REQ-20260911-009 条目 ↔ commit 双向索引
   // 单 → 全部提交：账本（经核验）与 git 历史（消息含单号）合并，与看板「已提交」徽标同源
   if (sub === 'log') {
     const [itemId] = subRest;
     if (!itemId) die('用法：atb commit log <ITEM-ID>（查该单全部提交：hash + 消息）');
-    const rows = gitFlow.itemCommitLog(dataDir, projectRoot, itemId);
+    const rows = itemCommitLog(dataDir, projectRoot, itemId);
     if (!rows.length) die(`${itemId} 尚无关联提交（自动提交完成后可查）`);
     if (jsonOut) { console.log(JSON.stringify(rows)); return; }
     console.log(`${itemId} 的提交（${rows.length} 个）：`);
@@ -1611,7 +1611,7 @@ async function commitCmd(rest) {
   if (sub === 'which') {
     const [ref] = subRest;
     if (!ref) die('用法：atb commit which <HASH|消息文本>（从提交反查条目）');
-    const hit = gitFlow.itemOfCommit(dataDir, projectRoot, ref);
+    const hit = itemOfCommit(dataDir, projectRoot, ref);
     if (jsonOut) { console.log(JSON.stringify(hit)); return; }
     if (!hit) die('该提交消息不含本看板条目单号（REQ-/BUG-），无法反查');
     console.log(`${hit.itemId} ${hit.title}`);
@@ -1649,7 +1649,7 @@ function collectRepeated(tokens, name, pos, opts) {
 
 async function holdCmd(rest) {
   const [sub, ...subRest] = rest;
-  const dataDir = core.requireDataDir(cwd);
+  const dataDir = requireDataDir(cwd);
   if (!sub || sub === 'help' || sub === '--help') {
     console.log(HOLD_USAGE);
     return;
@@ -1660,13 +1660,13 @@ async function holdCmd(rest) {
     const id = pos[0];
     if (!id) die('用法：atb hold declare <ID> (--question 决策问题)... [--reason 短句] [--run RUN-ID] [--by 会话]');
     const questions = collectRepeated(subRest, 'question', []);
-    const rec = hold.declareHold(dataDir, id, {
+    const rec = declareHold(dataDir, id, {
       questions,
       reason: opts.reason || '',
       runId: opts.run || null,
       by: opts.by || undefined,
     });
-    if (jsonOut) { console.log(JSON.stringify({ ok: true, itemId: id, unanswered: holdStates.unansweredCount(rec), round: rec.round })); return; }
+    if (jsonOut) { console.log(JSON.stringify({ ok: true, itemId: id, unanswered: unansweredCount(rec), round: rec.round })); return; }
     console.log(`✓ 已声明 ${id} 待人工决策（第 ${rec.round} 轮，${rec.questions.length} 项问题，${(rec.declaredBy || '').trim()}）`);
     if (rec.runId) console.log(`  关联运行：${rec.runId}`);
     console.log('  待人工确认视图：Status Board「待人工确认」聚合区 · atb hold list · 运行留痕 agent-team-board/runtime/holds/decisions/<ID>.md');
@@ -1676,7 +1676,7 @@ async function holdCmd(rest) {
 
   if (sub === 'list') {
     const { opts } = parseOpts(subRest, new Set(['all']));
-    const r = hold.listHolds(dataDir, { all: opts.all === true });
+    const r = listHolds(dataDir, { all: opts.all === true });
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     if (!r.items.length) {
       console.log(opts.all ? '（无待人工决策记录）' : '（当前没有待人工确认的条目）');
@@ -1684,7 +1684,7 @@ async function holdCmd(rest) {
     }
     console.log(`待人工确认（${r.count}）：`);
     for (const it of r.items) {
-      console.log(`  ⚠ ${it.itemId}  ${truncate(it.title, 30)}  [${it.stateLabel}]  已等待 ${hold.waitingText(it.declaredAt)}`);
+      console.log(`  ⚠ ${it.itemId}  ${truncate(it.title, 30)}  [${it.stateLabel}]  已等待 ${waitingText(it.declaredAt)}`);
       console.log(`    未答 ${it.unanswered}/${it.total}${it.reason ? ` · ${truncate(it.reason, 40)}` : ''}${it.runId ? ` · 运行 ${it.runId}` : ''}`);
     }
     return;
@@ -1693,10 +1693,10 @@ async function holdCmd(rest) {
   if (sub === 'show') {
     const { pos } = parseOpts(subRest, new Set());
     if (!pos[0]) die(`用法：atb hold show <ID>`);
-    const d = hold.holdDetail(dataDir, pos[0]);
+    const d = holdDetail(dataDir, pos[0]);
     if (jsonOut) { console.log(JSON.stringify(d)); return; }
     console.log(`${d.itemId} ${d.title}  [${d.stateLabel}]（第 ${d.round} 轮，历史 ${d.archivedRounds} 轮）`);
-    console.log(`  声明：${d.declaredAt}（${d.declaredBy}）${d.runId ? ` · 运行 ${d.runId}` : ''} · 已等待 ${hold.waitingText(d.declaredAt)}`);
+    console.log(`  声明：${d.declaredAt}（${d.declaredBy}）${d.runId ? ` · 运行 ${d.runId}` : ''} · 已等待 ${waitingText(d.declaredAt)}`);
     if (d.reason) console.log(`  原因：${d.reason}`);
     console.log(`  问题（未答 ${d.unanswered}/${d.total}）：`);
     for (const q of d.questions) {
@@ -1712,7 +1712,7 @@ async function holdCmd(rest) {
     const { pos, opts } = parseOpts(subRest, new Set(['q', 'text', 'note', 'by']));
     const id = pos[0];
     if (!id || !opts.q || opts.text == null) die(`用法：atb hold answer <ID> --q <问题号> --text <答复> [--note 补充说明] [--by 人工]`);
-    const r = hold.answerHold(dataDir, id, { answers: [{ q: opts.q, text: opts.text, note: opts.note || '' }], by: opts.by || undefined });
+    const r = answerHold(dataDir, id, { answers: [{ q: opts.q, text: opts.text, note: opts.note || '' }], by: opts.by || undefined });
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     console.log(`✓ 已保存 ${id} 决策草稿（未答 ${r.unanswered}/${r.total}${r.missing ? `，缺 ${r.missing.join(' / ')}` : '，已齐备可复工'}）`);
     return;
@@ -1722,7 +1722,7 @@ async function holdCmd(rest) {
     const { pos, opts } = parseOpts(subRest, new Set(['by']));
     const id = pos[0];
     if (!id) die('用法：atb hold resume <ID> [--by 人工]');
-    const r = hold.resumeHold(dataDir, id, { by: opts.by || undefined });
+    const r = resumeHold(dataDir, id, { by: opts.by || undefined });
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     console.log(`✓ 已复工 ${id}：条目回到已计划（planned）队列，可被 AI 开发重新取单；决策记录见 agent-team-board/runtime/holds/decisions/${id}.md`);
     return;
@@ -1732,7 +1732,7 @@ async function holdCmd(rest) {
     const { pos, opts } = parseOpts(subRest, new Set(['note', 'by']));
     const id = pos[0];
     if (!id) die('用法：atb hold cancel <ID> [--note 说明] [--by 人工]');
-    const r = hold.cancelHold(dataDir, id, { note: opts.note || '', by: opts.by || undefined });
+    const r = cancelHold(dataDir, id, { note: opts.note || '', by: opts.by || undefined });
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     console.log(`✓ 已作废 ${id} 的待人工决策声明（条目状态不变，按其他方式处理）`);
     return;
@@ -1752,12 +1752,12 @@ const CONFIRM_USAGE = `用法：
 
 async function confirmCmd(rest) {
   const [sub, ...subRest] = rest;
-  const dataDir = core.requireDataDir(cwd);
+  const dataDir = requireDataDir(cwd);
   if (!sub || sub === 'help' || sub === '--help') {
     console.log(CONFIRM_USAGE);
     return;
   }
-  const projectRoot = core.projectRootOfBoard(dataDir);
+  const projectRoot = projectRootOfBoard(dataDir);
 
   if (sub === 'record-recovery') {
     const { pos, opts } = parseOpts(subRest, new Set(['evidence']));
@@ -1770,8 +1770,8 @@ async function confirmCmd(rest) {
 
   if (sub === 'list') {
     const { opts } = parseOpts(subRest, new Set(['all']));
-    const r = confirmStore.listConfirms(dataDir, { all: opts.all === true, projectRoot });
-    const legacy = opts.all ? [] : confirmStore.legacyConfirmViews(dataDir, projectRoot);
+    const r = listConfirms(dataDir, { all: opts.all === true, projectRoot });
+    const legacy = opts.all ? [] : legacyConfirmViews(dataDir, projectRoot);
     if (jsonOut) {
       console.log(JSON.stringify({ count: r.count + legacy.length, items: [...r.items, ...legacy] }));
       return;
@@ -1782,7 +1782,7 @@ async function confirmCmd(rest) {
     }
     console.log(`待人工确认（活动 ${r.count}${legacy.length ? ` · 历史恢复 ${legacy.length}` : ''}）：`);
     for (const it of [...r.items, ...legacy]) {
-      console.log(`  ⚠ ${it.itemId}  ${truncate(it.title, 28)}  [${it.kindLabel} · ${it.blockTypeLabel} · ${it.stateLabel}]  已等待 ${confirmStore.waitingText(it.declaredAt)}${it.legacy ? '  (历史账本恢复)' : ''}`);
+      console.log(`  ⚠ ${it.itemId}  ${truncate(it.title, 28)}  [${it.kindLabel} · ${it.blockTypeLabel} · ${it.stateLabel}]  已等待 ${confirmStore__waitingText(it.declaredAt)}${it.legacy ? '  (历史账本恢复)' : ''}`);
       if (it.kind === 'develop') {
         // BUG-20260915-003：与面板/核验同源——待人工计数取候选范围扫描，无法扫描显示「待核对」
         const pending = it.pendingCount == null ? '待核对' : `${it.pendingCount} 路径`;
@@ -1800,10 +1800,10 @@ async function confirmCmd(rest) {
   if (sub === 'show') {
     const { pos } = parseOpts(subRest, new Set());
     if (!pos[0]) die('用法：atb confirm show <ID>');
-    const d = confirmStore.confirmDetail(dataDir, pos[0], { projectRoot });
+    const d = confirmDetail(dataDir, pos[0], { projectRoot });
     if (jsonOut) { console.log(JSON.stringify(d)); return; }
     console.log(`${d.itemId} ${d.title}  [${d.kindLabel} · ${d.blockTypeLabel} · ${d.stateLabel}]（第 ${d.round} 轮，历史 ${d.archivedRounds} 轮）`);
-    console.log(`  声明：${d.declaredAt}（${d.declaredBy}）${d.runId ? ` · 运行 ${d.runId}` : ''} · 已等待 ${confirmStore.waitingText(d.declaredAt)}`);
+    console.log(`  声明：${d.declaredAt}（${d.declaredBy}）${d.runId ? ` · 运行 ${d.runId}` : ''} · 已等待 ${confirmStore__waitingText(d.declaredAt)}`);
     if (d.reason) console.log(`  原因：${d.reason}`);
     if (d.kind === 'develop') {
       if (d.committedCount != null) {
@@ -1865,7 +1865,7 @@ function batchPublicView(b) {
   // BUG-20260910-001：prompt 按当前口径归一（存量批次冻结的执行端字样不再透出；账本不回写）
   // REQ-20260910-027：不再透出开发人员字段（存量账本保留不迁移）
   const { batchId, mode, status, pauseRequested, createdAt, lastActivityAt } = b;
-  const prompt = taskSettings.normalizePromptForDisplay(b.prompt);
+  const prompt = normalizePromptForDisplay(b.prompt);
   // BUG-20260909-001：公开人工终止口径（Boolean 归一化：存量缺字段 → false，自然结束不误判）
   return {
     batchId, mode, status, pauseRequested, createdAt, lastActivityAt, prompt,
@@ -1876,8 +1876,8 @@ function batchPublicView(b) {
 async function batchCmd(rest) {
   const [sub, ...subRest] = rest;
   if (!sub) die(BATCH_USAGE);
-  const dataDir = core.requireDataDir(cwd);
-  const projectRoot = core.projectRootOfBoard(dataDir);
+  const dataDir = requireDataDir(cwd);
+  const projectRoot = projectRootOfBoard(dataDir);
 
   if (sub === 'create') {
     const { opts } = parseOpts(subRest, new Set());
@@ -1889,14 +1889,14 @@ async function batchCmd(rest) {
     }
     // REQ-20260909-011：提示词单一通用版（不再按执行 Agent 分叉）；子代理模型指令固定
     // 「跟随主调度会话」（设置手动覆盖入口已随本需求移除）
-    const { batch: b, created, queued, queuePosition, pruned } = batch.createBatch(dataDir, {
+    const { batch: b, created, queued, queuePosition, pruned } = createBatch(dataDir, {
       projectRoot,
       modelSource: 'follow',
     });
-    const blocked = batch.blockedCountAtCreate(dataDir, b);
+    const blocked = blockedCountAtCreate(dataDir, b);
     const prunedCount = created && pruned ? pruned.removed.length : 0;
     // BUG-20260910-001：幂等返回存量批次时回显 prompt 按当前口径归一（新建路径幂等无变化；账本不回写）
-    const prompt = taskSettings.normalizePromptForDisplay(b.prompt);
+    const prompt = normalizePromptForDisplay(b.prompt);
     const payload = { batchId: b.batchId, created, queued: queued || undefined, queuePosition, counts: { candidates: b.candidates.length, blocked, pruned: prunedCount }, prompt };
     if (jsonOut) { console.log(JSON.stringify(payload)); return; }
     if (created && queued) {
@@ -1910,7 +1910,7 @@ async function batchCmd(rest) {
     }
     console.log(`  候选 ${b.candidates.length} · 受依赖阻塞 ${blocked}`);
     if (prunedCount) {
-      console.log(`  已清理最旧批次 ${prunedCount} 个（最多保留 ${batch.BATCH_RETENTION_MAX} 个）：${pruned.removed.join('、')}`);
+      console.log(`  已清理最旧批次 ${prunedCount} 个（最多保留 ${BATCH_RETENTION_MAX} 个）：${pruned.removed.join('、')}`);
     }
     console.log('  完整清单已存：agent-team-board/runtime/dispatch/batches/' + b.batchId + '/batch.json');
     console.log('  提示词（复制后在当前项目的 Agent 会话发送；复制成功不代表已启动，登记运行后才显示执行中）：');
@@ -1923,13 +1923,13 @@ async function batchCmd(rest) {
   // 缺省批次解析队首（最早未结束，REQ-20260906-025）：排队批次不被最新批次顶掉；
   // 全部结束时回退最新批次（已结束面板 / 创建下一批语义）。
   const needBatch = (opts) => opts.batch
-    || (batch.queueHeadBatch(dataDir) || batch.latestBatch(dataDir) || {}).batchId
+    || (queueHeadBatch(dataDir) || latestBatch(dataDir) || {}).batchId
     || die('尚无批次：请先 atb batch create');
 
   if (sub === 'next') {
     const { opts } = parseOpts(subRest, new Set(['batch', 'by']));
     const batchId = needBatch(opts);
-    const r = batch.nextItem(dataDir, batchId, { owner: opts.by || undefined });
+    const r = nextItem(dataDir, batchId, { owner: opts.by || undefined });
     if (r.stop) {
       const explain = {
         paused: '已暂停后续领取（在途执行不受影响；立即停止请到 Zcode 原生任务界面操作）',
@@ -1950,7 +1950,7 @@ async function batchCmd(rest) {
   if (sub === 'check') {
     const { opts } = parseOpts(subRest, new Set(['batch']));
     const batchId = needBatch(opts);
-    const r = batch.checkBatch(dataDir, batchId);
+    const r = checkBatch(dataDir, batchId);
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     const cur = r.current ? `${r.current.itemId}（${r.current.runId}，owner ${r.current.owner}，${r.current.phase}）` : '—';
     console.log(`批次 ${r.batchId} [${r.status}]  nextAction: ${r.nextAction}`);
@@ -1963,7 +1963,7 @@ async function batchCmd(rest) {
   if (sub === 'summary') {
     const { opts } = parseOpts(subRest, new Set(['batch']));
     const batchId = opts.batch || undefined;
-    const s = batch.batchSummary(dataDir, batchId);
+    const s = batchSummary(dataDir, batchId);
     const payload = {
       batch: batchPublicView(s.batch),
       current: s.currentRun,
@@ -1987,9 +1987,9 @@ async function batchCmd(rest) {
     const batchId = needBatch(opts);
     const paused = !opts.off;
     // BUG-20260908-023：已终止/已结束批次不能暂停/恢复——透传明确错误而不是静默成功
-    const terminalReason = batch.batchTerminalReason(batch.getBatch(dataDir, batchId));
+    const terminalReason = batchTerminalReason(getBatch(dataDir, batchId));
     if (terminalReason) die(`批次 ${batchId} ${terminalReason}`);
-    const b = batch.pauseBatch(dataDir, batchId, paused);
+    const b = pauseBatch(dataDir, batchId, paused);
     if (jsonOut) { console.log(JSON.stringify({ ok: true, batch: batchPublicView(b) })); return; }
     console.log(paused
       ? `✓ 已请求暂停后续领取（${batchId}）。在途执行不会被取消；立即停止请到 Zcode 原生任务界面操作。`
@@ -2001,7 +2001,7 @@ async function batchCmd(rest) {
     // REQ-20260908-020 终止开发任务：停止派发、剩余项出局、在途运行落人工终止 interrupted、锁释放
     const { opts } = parseOpts(subRest, new Set(['batch']));
     const batchId = needBatch(opts);
-    const r = batch.abortBatch(dataDir, batchId);
+    const r = abortBatch(dataDir, batchId);
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     console.log(`✓ 已终止开发任务 ${batchId}：停止派发后续项，剩余项已出局。`);
     console.log(`  ${r.notice}`);
@@ -2014,7 +2014,7 @@ async function batchCmd(rest) {
     const batchId = needBatch(opts);
     const offset = Number(opts.offset || 0);
     const limit = Number(opts.limit || 20);
-    const r = batch.listRuns(dataDir, batchId, { offset, limit });
+    const r = listRuns(dataDir, batchId, { offset, limit });
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     console.log(`批次 ${batchId} 执行记录（${r.total} 条，offset ${offset}）：`);
     for (const rec of r.records) console.log(`  · ${rec.runId}  ${rec.itemId}  ${rec.result}  ${rec.at}${rec.reason ? `（${rec.reason}）` : ''}`);
@@ -2027,7 +2027,7 @@ async function batchCmd(rest) {
     const { pos, opts } = parseOpts(subRest, new Set(['batch']));
     const batchId = pos[0] || opts.batch;
     if (!batchId) die(`用法：atb batch delete <BATCH-ID>（或 --batch <ID>）\n只允许删除未在执行的批次；在途运行 / 待人工核对会被拒绝。`);
-    const r = batch.deleteBatch(dataDir, String(batchId));
+    const r = deleteBatch(dataDir, String(batchId));
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     console.log(`✓ 已删除批次 ${r.batchId}（仅移除批次账本；条目与运行记录不受影响，队列位次自动前移）`);
     return;
@@ -2039,14 +2039,14 @@ async function batchCmd(rest) {
 async function runCmd(rest) {
   const [sub, runId, ...subRest] = rest;
   if (!sub || !runId) die(BATCH_USAGE);
-  const dataDir = core.requireDataDir(cwd);
+  const dataDir = requireDataDir(cwd);
 
   if (sub === 'receipt') {
     const { opts } = parseOpts(subRest, new Set(['result', 'report-ref', 'reason', 'safe-to-continue', 'no-safe-to-continue']));
     let safe = null;
     if (opts['safe-to-continue']) safe = true;
     if (opts['no-safe-to-continue']) safe = false;
-    const { receipt } = batch.finishRun(dataDir, runId, {
+    const { receipt } = finishRun(dataDir, runId, {
       result: opts.result,
       reportRef: opts['report-ref'] || null,
       reason: opts.reason || '',
@@ -2060,7 +2060,7 @@ async function runCmd(rest) {
 
   if (sub === 'release') {
     const { opts } = parseOpts(subRest, new Set(['reason']));
-    const r = batch.releaseReservation(dataDir, runId, { reason: opts.reason || '预留释放' });
+    const r = releaseReservation(dataDir, runId, { reason: opts.reason || '预留释放' });
     console.log(`✓ 已释放预留 ${r.runId}（${r.itemId} 可被重新领取/他人认领）`);
     if (jsonOut) console.log(JSON.stringify(r));
     return;
@@ -2068,7 +2068,7 @@ async function runCmd(rest) {
 
   // REQ-20260911-009 自动提交重试：到待测试自动提交失败的运行，人工/流程重试（幂等）
   if (sub === 'autocommit') {
-    const r = batch.retryAutoCommit(dataDir, runId);
+    const r = retryAutoCommit(dataDir, runId);
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     const ac = r.autoCommit;
     if (ac.status === 'committed') {
@@ -2297,8 +2297,8 @@ async function serveCmd(rest) {
     return;
   }
   const port = Number(opts.port || process.env.ATB_PORT || 8888);
-  const dataDir = core.dataDirFrom(cwd);
-  const projectRoot = dataDir ? core.projectRootOfBoard(dataDir) : path.resolve(cwd);
+  const dataDir = dataDirFrom(cwd);
+  const projectRoot = dataDir ? projectRootOfBoard(dataDir) : path.resolve(cwd);
   const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 
   // 探活：已运行 → 校验版本（过旧自动重启，否则复用）

@@ -101,3 +101,6 @@ export function createFilesActions(components) {
 export function newBannerState() {
   return { initialized: false, layers: [], entriesByPath: {}, activeFile: null, mdSource: false, wrap: false, refreshing: false, restoredLayers: null, restoredFile: null };
 }
+
+// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { DEFAULT_PATH, openLayer, truncateTo, crumbOf, createFilesActions, newBannerState };

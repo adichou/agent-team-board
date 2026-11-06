@@ -13,6 +13,7 @@ const agent = createMockAgent({ projectRoot: PROJECT_ROOT });
  * 单号：BUG-20260907-012、REQ-20261031-004。
  */
 test('页面启动后 Agent 可按回执提示修正缺失参数', async t => {
+  // 输入：【文件】已计划需求；【界面】启动任务；【Agent】查询帮助、领取、尝试缺参数回执、完成上报并按提示重新提交。
   const target = item(31, { status: 'planned', title: '回执提示回归' });
   const f = await openDevelop(t, boardData({ items: [target] }));
   const help = await agent.call(['--help']);

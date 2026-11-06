@@ -22,6 +22,7 @@ const sha256 = (text) => createHash('sha256').update(String(text)).digest('hex')
  * 单号：BUG-20260928-008、BUG-20260928-009、REQ-20261031-004。
  */
 test('实际中英文发布文档在审查页展示正确图片和链接', async t => {
+  // 输入：【文件】仓库现有的默认及英文发布文档和引用的本地图片；【界面】逐份查看 README、变更、特性、协作规则和设计文档。
   const docs = ['README', 'CHANGELOG', 'FEATURES', 'AGENTS', 'DESIGN'];
   const actual = Object.fromEntries(docs.flatMap(key => [key, `${key}_en`]).flatMap(name => {
     const file = fileURLToPath(new URL(`../../../${name}.md`, import.meta.url));
@@ -59,12 +60,12 @@ test('实际中英文发布文档在审查页展示正确图片和链接', async
 test('SC-BUILD-DOC-01 文档语言分组与只读审查', async t => {
   // 输入：进入文档与翻译，默认语言选中
   const f = await openDocuments(t);
-  // 预期 0：语言页签为 tablist/tab 结构，默认语言页签标「（默认）」并恒为第一页签
+  // 预期 1：语言页签为 tablist/tab 结构，默认语言页签标「（默认）」并恒为第一页签
   await expect(f.page.locator('.bld-docs-langs, #bldDocLangsRow, [role="tablist"]').first()).toBeVisible();
   const cnTab = f.page.locator('[data-doc-lang="cn"]');
   await expect(cnTab).toHaveAttribute('role', 'tab');
   await expect(cnTab).toContainText('（默认）');
-  // 预期 1：中文默认选中；英文组四份（无 LICENSE_en）、缺失文档有空态
+  // 预期 2：中文默认选中；英文组四份（无 LICENSE_en）、缺失文档有空态
   await expect(cnTab).toHaveAttribute('aria-selected', 'true');
   await f.page.locator('[data-doc-lang="en"]').click();
   await expect(f.page.locator('#bldDocPanel_en')).toContainText('README_en.md');
@@ -72,13 +73,13 @@ test('SC-BUILD-DOC-01 文档语言分组与只读审查', async t => {
   // 输入：打开审查并切到 LICENSE 页签
   await f.page.locator('[data-pf-review]').click();
   await expect(f.page.locator('#bldReviewWrap')).toContainText('原始正文');
-  // 预期 2：审查只读——无编辑输入、无编辑/预览切换、无保存按钮
+  // 预期 3：审查只读——无编辑输入、无编辑/预览切换、无保存按钮
   await expect(f.page.locator('#bldReviewWrap textarea')).toHaveCount(0);
   assert.equal(await f.page.locator('#bldReviewWrap [data-edit-mode]').count(), 0, '审查对话框不再有编辑/预览切换');
   assert.equal(await f.page.locator('#bldReviewWrap [data-edit-save]').count(), 0, '审查对话框无保存按钮');
   await f.page.locator('[data-review-tab="LICENSE"]').click();
   await expect(f.page.locator('#bldReviewWrap')).toContainText('LICENSE.md');
-  // 预期 3：只读审查零保存请求
+  // 预期 4：只读审查零保存请求
   assert.equal(f.requests('POST', '/api/build/docs/save').length, 0, '只读审查不能保存文档');
 });
 
@@ -90,10 +91,10 @@ test('SC-BUILD-DOC-02 自定义文档名非法矩阵', async t => {
   for (const [input, error] of [['', /不能为空/], ['A'.repeat(41), /过长/], ['1ABC', /非法字符/], ['A/B.md', /非法字符/], ['README', /保留名/], ['LICENSE', /保留名/], ['README_EN', /保留名|语言集/]]) {
     await f.page.locator('#bldDocAdd').fill(input);
     await f.page.locator('[data-doc-add-confirm]').click();
-    // 预期：逐项显示相应错误
+    // 预期 1：逐项显示相应错误
     await expect(f.page.locator('.bld-docs-addrow-err')).toContainText(error);
   }
-  // 预期：所有非法名都在前端拒绝，零自定义文档保存请求
+  // 预期 2：所有非法名都在前端拒绝，零自定义文档保存请求
   assert.equal(f.requests('POST', '/api/build/docs/custom').length, 0, '所有非法名都应在前端拒绝');
 });
 
@@ -375,6 +376,7 @@ test('SC-BUILD-DOC-11 五步操作条与审核门禁', async t => {
  * 单号：BUG-20260925-003、REQ-20261031-004。
  */
 test('发布文档五步操作和编辑窗口中英文切换', async t => {
+  // 输入：【文件】已合并版本和默认语言文档；【界面】中文切英文，再切回中文。
   const f = await openDocuments(t);
   await f.page.locator('#btnLang').click();
   const steps = f.page.locator('.bld-docs-steps');
@@ -396,6 +398,7 @@ test('发布文档五步操作和编辑窗口中英文切换', async t => {
  * 单号：REQ-20261031-004；来源build-doc-rules-migration.mjs#req-20260922-003 L4-4、bug-20260922-002 L4-1。
  */
 test('SC-BUILD-DOC-12 自定义文档边界与展开冲突', async t => {
+  // 输入：【文件】版本预置20个自定义KEY；【界面】新增X；重新进入普通版本新增My-Doc_2.md，再添加其英文展开名。
   const full = await openDocuments(t, { version: { customDocs: Array.from({ length: 20 }, (_, n) => `D${n}`) } });
   await full.page.locator('[data-doc-add-open]').click();
   await full.page.locator('#bldDocAdd').fill('X');
@@ -423,6 +426,7 @@ test('SC-BUILD-DOC-12 自定义文档边界与展开冲突', async t => {
  * 单号：REQ-20261031-004；来源build-doc-rules-migration.mjs#req-20260924-004 L4-1/L4-2、req-20260924-006 L4-1/L4-2。
  */
 test('SC-BUILD-DOC-13 校对文本解析行号分类矩阵', async t => {
+  // 输入：【文件】docs-check运行账本含空行、CRLF、中文/序号/L行号及链接、待确认、错字、语法、规范建议；【界面】打开文档步骤并刷新。
   const rows = [
     ['第 12 行：原文「坏境」→ 建议「环境」（错别字）', 12, '错别字'],
     ['第3行：「的的生成」→ 建议「的生成」（错别字）', 3, '错别字'],
@@ -458,6 +462,7 @@ test('SC-BUILD-DOC-13 校对文本解析行号分类矩阵', async t => {
  * 单号：REQ-20261031-004；来源build-doc-rules-migration.mjs#req-20260924-006 L4-3/L4-4、bug-20260925-002 L4-1/L4-2。
  */
 test('SC-BUILD-DOC-14 校对定位删除过期与已应用矩阵', async t => {
+  // 输入：【文件】逐项播种校对回执和README当前正文；【界面】接受建议，刷新两次。
   const cases = [
     ['首行\n坏境坏境\n尾行坏境', '第 2 行：原文「坏境」→ 建议「环境」', '首行\n环境坏境\n尾行坏境', '已接受'],
     ['登陆\n登陆', '（无行号）：「登陆」→ 建议「登录」', '登录\n登陆', '已接受'],
@@ -490,6 +495,7 @@ test('SC-BUILD-DOC-14 校对定位删除过期与已应用矩阵', async t => {
  * 单号：REQ-20261031-004；来源build-boundary-completion.mjs#buildVersionAndReviewModels、documentButtonsUseActionRules。
  */
 test('SC-BUILD-DOC-15 缺失自定义文档与翻译进度', async t => {
+  // 输入：【文件】cn/en语言、MIGRATION自定义文档未创建；另一世界含docs-translate运行账本（4份目标、1份完成）。【界面】查看两语言文档行和翻译按钮。
   const f = await openDocuments(t, { version: { customDocs: ['MIGRATION'], langs: ['cn', 'en'] } });
   const before = f.environment.fs.readTextFile(versionFile(VERSION.id));
   await expect(f.page.locator('#bldDocPanel_cn')).toContainText('MIGRATION.md');
@@ -515,6 +521,7 @@ test('SC-BUILD-DOC-15 缺失自定义文档与翻译进度', async t => {
  * 单号：REQ-20261031-004；来源build-doc-rules-migration.mjs#req-20260924-006 L4-4、bug-20260925-002 L4-1。
  */
 test('SC-BUILD-DOC-16 校对决断运行隔离与非终态', async t => {
+  // 输入：【文件】旧done校对含已接受决断；【界面】进入后发布外部新轮done回执并刷新；另检查running/failed/无校对账本。
   const runPath = `${PROJECT_ROOT}/agent-team-board/runtime/docs-check/runs/chk-20261008-120000-00ab/run.json`;
   const f = await openDocuments(t, { seed(fs) {
     proofreadSeed(fs, '坏境', '第 1 行：原文「坏境」→ 建议「环境」');
@@ -550,6 +557,7 @@ test('SC-BUILD-DOC-16 校对决断运行隔离与非终态', async t => {
  * 单号：REQ-20261031-004；来源build-boundary-completion.mjs#buildDialogOwnershipAndUnsavedGuard。
  */
 test('SC-BUILD-DOC-17 保存中关闭保护与轻量移除', async t => {
+  // 输入：【文件】README原文；【界面】编辑后保存，挂起真实保存响应，真实点击关闭按钮中心，再释放并关闭。
   const f = await openDocuments(t), gate = Promise.withResolvers();
   await f.page.locator('[data-pf-edit]').click();
   await f.page.locator('.bld-edit-editor').fill('保存中的正文');

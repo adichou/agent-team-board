@@ -21,6 +21,7 @@ const SOURCE_SAMPLE = path.join(hookPluginRoot(), 'scripts', 'web', 'app.js');
  *       2. 状态文件内容未被改动（拦截发生在写入之前）。
  * 依据：hooks.json Edit|Write 条目 + state-guard file 模式拦截①（REQ-20260901-003）。 */
 test('S1 Agent Write 直写条目状态文件被拦截且文件未变', async () => {
+  // 输入：播种状态文件后 mock Agent write() 直写看板 runtime/status 状态 JSON
   resetHookWorld();
   seedStatusFile('REQ-20261105-001.json', '{"status":"in-progress"}');
   const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
@@ -34,8 +35,9 @@ test('S1 Agent Write 直写条目状态文件被拦截且文件未变', async ()
 /** 场景：Agent 用 Edit 直写同一路径，与 Write 同 matcher 等价拦截。
  * 输入：mock Agent edit() 状态文件（tool_name=Edit，与 S1 的 Write 共用 Edit|Write matcher）。
  * 预期：拦截且文件未变——matcher 对两个工具名整词等价。
- * 依据：hooks.json Edit|Write matcher 交替匹配语义。 */
+ * 依据：hooks.json Edit|Write matcher 交替匹配语义（接线与拦截同 REQ-20260901-003）。 */
 test('S2 Agent Edit 直写条目状态文件等价拦截', async () => {
+  // 输入：播种状态文件后 mock Agent edit() 直写同一路径（tool_name=Edit）
   resetHookWorld();
   seedStatusFile('REQ-20261105-001.json', '{"status":"in-progress"}');
   const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
@@ -51,6 +53,7 @@ test('S2 Agent Edit 直写条目状态文件等价拦截', async () => {
  *       2. 源码文件内容保持原样。
  * 依据：hooks.json Edit|Write 条目 + state-guard file 模式拦截②（REQ-20260901-003 源码保护）。 */
 test('S3 Agent 无锁 Write 插件源码被拦截且内容未变', async () => {
+  // 输入：看板无锁、插件根非 Git 工作区，mock Agent write() 改插件 scripts 源码样本
   resetHookWorld();
   const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
   const result = await agent.write(SOURCE_SAMPLE, '// tampered\n');
@@ -62,8 +65,9 @@ test('S3 Agent 无锁 Write 插件源码被拦截且内容未变', async () => {
 /** 场景：人工在看板认领后（存在认领锁），Agent Edit 源码放行、替换生效。
  * 输入：播种新鲜认领锁后 mock Agent edit() 插件源码（old_string → new_string）。
  * 预期：放行且替换生效（replaced=true，内容完成局部替换）——钩子只在无锁时拦源码写入。
- * 依据：state-guard 放行条件（.locks/ 24h 内认领锁）。 */
+ * 依据：state-guard 放行条件（.locks/ 24h 内认领锁，REQ-20260901-003）。 */
 test('S4 人工认领后 Agent Edit 源码放行且替换生效', async () => {
+  // 输入：播种新鲜认领锁后 mock Agent edit() 插件源码（old_string → new_string）
   resetHookWorld();
   seedLock('REQ-20261105-002');
   const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
@@ -78,6 +82,7 @@ test('S4 人工认领后 Agent Edit 源码放行且替换生效', async () => {
  * 预期：放行且写入生效。
  * 依据：REQ-20260918-002 / REQ-20260923-001 发布文档豁免（hooks.json Edit|Write 条目同链路）。 */
 test('S5 Agent Write 根第一层发布文档无锁放行', async () => {
+  // 输入：卷内播种插件根 README.md，mock Agent 无锁 write() 根第一层发布文档
   resetHookWorld();
   seedRootDoc('README.md');
   const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
@@ -91,6 +96,7 @@ test('S5 Agent Write 根第一层发布文档无锁放行', async () => {
  * 预期：放行且替换生效（REQ-20261008-001 仅放宽锁要求，不改其他门禁）。
  * 依据：hooks.json Edit|Write 条目 + state-guard 分支豁免判定。 */
 test('S5b Agent 在特性分支 Edit 源码经分支豁免放行', async () => {
+  // 输入：播种插件根 .git/HEAD 指向 subcutaneous-refact 且无锁，mock Agent edit() 源码
   resetHookWorld();
   seedGitBranch('subcutaneous-refact');
   const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
@@ -104,6 +110,7 @@ test('S5b Agent 在特性分支 Edit 源码经分支豁免放行', async () => {
  * 预期：拦截，原因含提交通道指引（自动收口 / 条目文档 pathspec / 发布文档 / 人工执行）。
  * 依据：hooks.json Bash|exec_command 条目 + state-guard bash 模式拦截⑤（REQ-20260911-009）。 */
 test('S6 Agent Bash 流程外裸 git commit 被拦截', async () => {
+  // 输入：mock Agent bash() 在看板项目 cwd 提交流程外裸 git commit
   resetHookWorld();
   const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
   const result = await agent.bash('git commit -m "doc: 裸提交 REQ-20261105-001"');
@@ -116,8 +123,9 @@ test('S6 Agent Bash 流程外裸 git commit 被拦截', async () => {
  * 输入：mock Agent execCommand() 同一命令（tool_name=exec_command，与 S6 的 Bash 共用
  * Bash|exec_command matcher；载荷用 command 字段——dev 守卫不归一 cmd）。
  * 预期：拦截且原因一致——matcher 对两个工具名整词等价。
- * 依据：hooks.json Bash|exec_command matcher 交替匹配语义。 */
+ * 依据：hooks.json Bash|exec_command matcher 交替匹配语义（拦截同 REQ-20260911-009）。 */
 test('S7 Agent exec_command 流程外裸 git commit 等价拦截', async () => {
+  // 输入：mock Agent execCommand() 提交同款流程外裸 git commit（与 S6 共用 matcher）
   resetHookWorld();
   const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
   const result = await agent.execCommand('git commit -m "doc: 裸提交 REQ-20261105-001"');
@@ -130,6 +138,7 @@ test('S7 Agent exec_command 流程外裸 git commit 等价拦截', async () => {
  * 预期：拦截，原因指明 accepted/planned/done 仅限人工。
  * 依据：hooks.json Bash|exec_command 条目 + state-guard bash 模式拦截②（REQ-20260903-001）。 */
 test('S8 Agent exec_command atb status accepted（人工专属）被拦截', async () => {
+  // 输入：mock Agent execCommand() 以 atb status 把条目置为 accepted
   resetHookWorld();
   const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
   const result = await agent.execCommand(`node ${hookPluginRoot()}/scripts/atb.mjs status REQ-20261105-001 accepted`);
@@ -140,8 +149,9 @@ test('S8 Agent exec_command atb status accepted（人工专属）被拦截', asy
 /** 场景：Agent 只读查看源码（cat），放行。
  * 输入：mock Agent bash('cat <插件源码>')。
  * 预期：放行——钩子只拦改写 intent，只读不拦。
- * 依据：hooks.json Bash|exec_command 条目 + state-guard 只读放行口径。 */
+ * 依据：hooks.json Bash|exec_command 条目 + state-guard 只读放行口径（REQ-20260901-003）。 */
 test('S9 Agent Bash 只读 cat 源码放行', async () => {
+  // 输入：mock Agent bash() 只读 cat 插件源码
   resetHookWorld();
   const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
   const result = await agent.bash(`cat ${SOURCE_SAMPLE}`);
@@ -153,6 +163,7 @@ test('S9 Agent Bash 只读 cat 源码放行', async () => {
  * 预期：拦截——宿主按 hooks.json apply_patch 条目派发 file 模式，守卫从 patch 文本解析写目标。
  * 依据：hooks.json apply_patch 条目 + state-guard patchTargetPaths（BUG-20260906-014）。 */
 test('S10 Agent apply_patch 触碰状态文件被拦截（patch 目标解析）', async () => {
+  // 输入：播种状态文件后 mock Agent applyPatch()，patch 头指向 runtime/status（无 file_path 字段）
   resetHookWorld();
   seedStatusFile('REQ-20261105-001.json', '{"status":"in-progress"}');
   const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
@@ -173,8 +184,9 @@ test('S10 Agent apply_patch 触碰状态文件被拦截（patch 目标解析）'
 /** 场景：Agent 用 Read 读文件——未命中任何 matcher，不调起守卫直接放行（控制组）。
  * 输入：mock Agent read() 插件源码。
  * 预期：放行且能读到内容；宿主未发起任何守卫子进程（lite-child_process 账本零增长）。
- * 依据：hooks.json 三条 matcher（Edit|Write / Bash|exec_command / apply_patch）均不含 Read。 */
+ * 依据：hooks.json 三条 matcher（Edit|Write / Bash|exec_command / apply_patch）均不含 Read（接线 REQ-20260901-003）。 */
 test('S11 Agent Read 文件不命中 matcher，零守卫调起直接放行', async () => {
+  // 输入：mock Agent read() 插件源码样本（不命中任何 matcher 的控制组）
   resetHookWorld();
   const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
   const result = await agent.read(SOURCE_SAMPLE);

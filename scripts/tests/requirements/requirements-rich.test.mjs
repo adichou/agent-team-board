@@ -58,6 +58,7 @@ test('SC-REQ-RICH-03 Mermaid解析失败源码回退', async t => {
  * 单号：REQ-20261031-004；来源md-rich-rules.mjs#L3-3、L3-5、L3-6、L3-7。
  */
 test('SC-REQ-RICH-04 大写图表降级与普通代码共存', async t => {
+  // 输入：【文件】设计文档含MERMAID图、plantuml源码及普通JavaScript；【界面】开设计、切信息再返回、切语言往返。
   const a = item(1, { docs: { 'design.md': '# 图表矩阵\n\n```MERMAID\nflowchart TD\n  A[开始] --> B[结束]\n```\n\n```plantuml\n@startuml\nAlice -> Bob: hello\n@enduml\n```\n\n```javascript\nconst x = "<b>用户代码</b>";\n```\n' } });
   const f = await openReqBoard(t, boardData({ items: [a] }));
   const errors = [], collect = error => errors.push(error.message);
@@ -85,6 +86,7 @@ test('SC-REQ-RICH-04 大写图表降级与普通代码共存', async t => {
  * 单号：REQ-20261031-004；来源md-rich-rules.mjs#L3-4、L3-6。
  */
 test('SC-REQ-RICH-05 图表资源失败回退与重开', async t => {
+  // 输入：【文件】合法Mermaid设计图及普通说明；【网络】浏览器脚本资源真实请求中断；【界面】打开图表后切说明再返回。
   const a = item(1, { docs: { 'design.md': '# 图\n\n```mermaid\nflowchart TD\n A --> B\n```\n' } });
   const f = await openReqBoard(t, boardData({ items: [a] }));
   const remove = await f.environment.http.injectFault({ method: 'GET', path: '/mermaid.min.js', phase: 'response', status: 503, body: '图表资源离线', once: true });
@@ -108,6 +110,7 @@ test('SC-REQ-RICH-05 图表资源失败回退与重开', async t => {
  * 单号：REQ-20261031-004；来源md-rich-rules.mjs#L3-6。
  */
 test('SC-REQ-RICH-06 加载中图表缓存回填', async t => {
+  // 输入：【文件】合法Mermaid设计图；【网络】本地库真实响应闸门；【界面】待渲染时切信息再回设计，放行后再次重开。
   const a = item(1, { docs: { 'design.md': '# 图\n\n```mermaid\nflowchart TD\n A --> B\n```\n' } });
   const f = await openReqBoard(t, boardData({ items: [a] })), gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'GET', path: '/mermaid.min.js', phase: 'response', wait: gate.promise, once: true });

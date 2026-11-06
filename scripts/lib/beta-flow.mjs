@@ -18,7 +18,7 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { AtbError } from './core.mjs';
-import * as buildStore from './build-store.mjs';
+import { listVersions, mutateVersion, readVersion } from './build-store.mjs';
 import { versionNumberOf } from './publish-flow.mjs';
 import { scrubSecrets } from './release-store.mjs';
 import { createRealAdapter as createRealAppleAdapter, findXcodeProject, makeAscJwt, ascGet, ascRequest, readAscCredentials, deriveDefaultExportOptions, pruneBetaBuildDirs, parsePbxprojTargets, parseEntitlementsCapabilities, reconcileCapabilities, ASC_FIXABLE_CAPABILITIES } from './release-apple.mjs';
@@ -132,11 +132,11 @@ export function parseChangelogSection(md, version) {
 //（CHANGELOG 缺失或无对应版本小节——如实提示、不写空文本）/ failed（含错误摘要，可重试）。
 export async function syncWhatsNewFromChangelog({ dataDir, verId, projectRoot, version, adapter, retryMark }) {
   if (!adapter) adapter = createBetaAdapter();
-  const v0 = buildStore.readVersion(dataDir, verId);
+  const v0 = readVersion(dataDir, verId);
   const b0 = v0.beta || {};
   const ver = String(version ?? b0.version ?? '').trim() || planVersionOf(v0);
   if (!ver) throw new AtbError('版本计划缺少版本号（x.y.z），无法同步 What\'s New');
-  const patch = (fn) => buildStore.mutateVersion(dataDir, verId, (r) => {
+  const patch = (fn) => mutateVersion(dataDir, verId, (r) => {
     if (!r.beta) r.beta = {};
     fn(r.beta);
   });
@@ -144,7 +144,7 @@ export async function syncWhatsNewFromChangelog({ dataDir, verId, projectRoot, v
     patch((b) => {
       b.infoSync = { state: 'failed', error: '尚未定位到应用：请先「推送到 TestFlight」完成构建上传后再同步 What\'s New', at: nowIso() };
     });
-    return buildStore.readVersion(dataDir, verId).beta;
+    return readVersion(dataDir, verId).beta;
   }
   let md = null;
   try {
@@ -158,7 +158,7 @@ export async function syncWhatsNewFromChangelog({ dataDir, verId, projectRoot, v
       ? `未找到 CHANGELOG 对应版本小节（版本 ${ver}）：不写空文本；可在项目根 CHANGELOG.md 增加 ${ver} 小节后重试`
       : '未找到项目根 CHANGELOG.md（What\'s New 自动同步依赖该文件）：请先创建 CHANGELOG.md';
     patch((b) => { b.infoSync = { state: 'missing', error, at: nowIso() }; });
-    return buildStore.readVersion(dataDir, verId).beta;
+    return readVersion(dataDir, verId).beta;
   }
   return syncBetaInfo({
     dataDir, verId, version: ver, whatsNew: parsed.text,
@@ -205,11 +205,11 @@ export async function autoSyncWhatsNew({
   }
   if (beta.infoSync?.state === 'syncing' && beta.infoSync?.retry) {
     const error = String(beta.infoSync.retry.lastError || '同步失败（重试耗尽）');
-    buildStore.mutateVersion(dataDir, verId, (r) => {
+    mutateVersion(dataDir, verId, (r) => {
       if (!r.beta) r.beta = {};
       r.beta.infoSync = { state: 'failed', error, at: nowIso() };
     });
-    beta = buildStore.readVersion(dataDir, verId).beta;
+    beta = readVersion(dataDir, verId).beta;
   }
   return beta;
 }
@@ -303,7 +303,7 @@ export function storefrontView(v) {
 // 推送前校验：执行中防重复触发；已完成不可再推。
 export function assertBetaIdle(dataDir, verId) {
   if (active.has(`${dataDir}:${verId}`)) throw new AtbError('内测推送执行中，请勿重复触发');
-  const b = buildStore.readVersion(dataDir, verId).beta;
+  const b = readVersion(dataDir, verId).beta;
   if (b?.completedAt) throw new AtbError('内测任务已完成，不可重复推送');
 }
 
@@ -312,7 +312,7 @@ export function assertBetaIdle(dataDir, verId) {
 // 口径）；从未推送过（无 build 且无 uploadId）拒绝并指引直接首推（无「重新」可言）。
 export function assertBetaRebuildable(dataDir, verId) {
   if (active.has(`${dataDir}:${verId}`)) throw new AtbError('内测推送执行中，请勿重复触发');
-  const b = buildStore.readVersion(dataDir, verId).beta;
+  const b = readVersion(dataDir, verId).beta;
   if (b?.completedAt) throw new AtbError('内测任务已完成，不可重新上传（如需再测请新建版本计划）');
   if (!b || (!b.build && !b.uploadId)) {
     throw new AtbError('尚未推送过构建：无需重新上传，请直接「推送到 TestFlight」');
@@ -354,15 +354,15 @@ export async function runBetaPush({
   if (!adapter) adapter = createBetaAdapter();
   if (rebuild) assertBetaRebuildable(dataDir, verId);
   else assertBetaIdle(dataDir, verId);
-  const prev = buildStore.readVersion(dataDir, verId).beta || {};
+  const prev = readVersion(dataDir, verId).beta || {};
   const ver = String(version ?? prev.version ?? '').trim();
   if (!ver) throw new AtbError('请填写内测版本号（默认带入发行版本号）');
   const buildNo = rebuild ? nextBuildNoOf(prev.build) : String(build || prev.build || defaultBuildNo());
-  const patch = (fn) => buildStore.mutateVersion(dataDir, verId, (r) => {
+  const patch = (fn) => mutateVersion(dataDir, verId, (r) => {
     if (!r.beta) r.beta = {};
     fn(r.beta);
   });
-  const readBeta = () => buildStore.readVersion(dataDir, verId).beta;
+  const readBeta = () => readVersion(dataDir, verId).beta;
   const fail = (e) => {
     const msg = scrubSecrets(String(e?.message || e));
     // REQ-20260930-002：签名错误指引不吞不改写——message 恒为原始错误；guide（首屏指引）与
@@ -486,13 +486,13 @@ export async function runBetaPush({
 // 内测完成：仅本版构建处理为 VALID（testing）后可点击；点击后任务结束并记录完成时点；
 // done 幂等（重复调用不抛错、不重复改写时点）。
 export function completeBeta(dataDir, verId) {
-  const v = buildStore.readVersion(dataDir, verId);
+  const v = readVersion(dataDir, verId);
   const b = v.beta;
   if (b?.completedAt) return v; // 幂等
   if (!b || b.status !== 'testing') {
     throw new AtbError('本版构建处理为 VALID（内测中）后才能点击「内测完成」');
   }
-  return buildStore.mutateVersion(dataDir, verId, (r) => {
+  return mutateVersion(dataDir, verId, (r) => {
     r.beta.status = 'done';
     r.beta.completedAt = nowIso();
   });
@@ -507,11 +507,11 @@ export function completeBeta(dataDir, verId) {
 // 落 failed（即时反馈，可手动重试）。
 export async function syncBetaInfo({ dataDir, verId, version, whatsNew, source = null, adapter, retryMark }) {
   if (!adapter) adapter = createBetaAdapter();
-  const v0 = buildStore.readVersion(dataDir, verId);
+  const v0 = readVersion(dataDir, verId);
   const b0 = v0.beta || {};
   const ver = String(version ?? b0.version ?? '').trim();
   if (!ver) throw new AtbError('请填写内测版本号');
-  const patch = (fn) => buildStore.mutateVersion(dataDir, verId, (r) => {
+  const patch = (fn) => mutateVersion(dataDir, verId, (r) => {
     if (!r.beta) r.beta = {};
     fn(r.beta);
   });
@@ -521,14 +521,14 @@ export async function syncBetaInfo({ dataDir, verId, version, whatsNew, source =
       if (whatsNew != null) b.whatsNew = String(whatsNew);
       b.infoSync = { state: 'failed', error: '尚未定位到应用：请先「推送到 TestFlight」完成构建上传后再同步版本信息', at: nowIso() };
     });
-    return buildStore.readVersion(dataDir, verId).beta;
+    return readVersion(dataDir, verId).beta;
   }
   patch((b) => {
     b.version = ver;
     if (whatsNew != null) b.whatsNew = String(whatsNew);
     b.infoSync = { state: 'syncing', at: nowIso() };
   });
-  const cur = buildStore.readVersion(dataDir, verId).beta;
+  const cur = readVersion(dataDir, verId).beta;
   try {
     const r = await adapter.updateBetaInfo({ sku: b0.sku, version: ver, build: cur.build, whatsNew: cur.whatsNew });
     if (r && r.ok) {
@@ -549,7 +549,7 @@ export async function syncBetaInfo({ dataDir, verId, version, whatsNew, source =
       patch((b) => { b.infoSync = { state: 'failed', error, at: nowIso() }; });
     }
   }
-  return buildStore.readVersion(dataDir, verId).beta;
+  return readVersion(dataDir, verId).beta;
 }
 
 // REQ-20260930-002：缺失能力一键修复（经用户显式确认执行，confirm !== true 一律拒绝——
@@ -563,10 +563,10 @@ export async function fixBetaCapabilities({ dataDir, verId, projectRoot, confirm
     throw new AtbError('一键修复将修改开发者账号（为 App ID 启用能力）：需在看板确认弹窗中显式确认后执行，不默认静默修改');
   }
   if (!adapter) adapter = createBetaAdapter();
-  const v0 = buildStore.readVersion(dataDir, verId);
+  const v0 = readVersion(dataDir, verId);
   const b0 = v0.beta || {};
   if (!b0.bundleId) throw new AtbError('尚未定位到应用（bundleId）：请先发起内测推送，预检失败后再一键修复');
-  const patch = (fn) => buildStore.mutateVersion(dataDir, verId, (r) => {
+  const patch = (fn) => mutateVersion(dataDir, verId, (r) => {
     if (!r.beta) r.beta = {};
     fn(r.beta);
   });
@@ -637,10 +637,10 @@ export async function fixBetaCapabilities({ dataDir, verId, projectRoot, confirm
 // 服务重启恢复：pushing / processing 且无内存活动（服务重启后 active 为空）→ 置 failed
 //（服务中断，可重试；uploadId 保留，重试不重复上传）；不自动重跑已开始的阶段。
 export function recoverBeta(dataDir) {
-  for (const v of buildStore.listVersions(dataDir)) {
+  for (const v of listVersions(dataDir)) {
     const b = v.beta;
     if (b && (b.status === 'pushing' || b.status === 'processing') && !active.has(`${dataDir}:${v.id}`)) {
-      buildStore.mutateVersion(dataDir, v.id, (r) => {
+      mutateVersion(dataDir, v.id, (r) => {
         r.beta.status = 'failed';
         r.beta.error = { message: '服务中断，请重试内测推送（重试将先查询已有上传，不重复上传）', at: nowIso() };
       });
@@ -658,11 +658,11 @@ export async function runStorefront({ dataDir, verId, adapter }) {
   if (!adapter) adapter = createBetaAdapter();
   const key = `${dataDir}:${verId}:sf`;
   if (active.has(key)) throw new AtbError('上架自动化执行中，请勿重复触发');
-  const v0 = buildStore.readVersion(dataDir, verId);
+  const v0 = readVersion(dataDir, verId);
   const beta = v0.beta || {};
   if (!beta.sku) throw new AtbError('尚未定位到应用：请先完成「内测」推送（推送到 TestFlight）后再自动配置上架');
   active.add(key);
-  const patch = (fn) => buildStore.mutateVersion(dataDir, verId, (r) => {
+  const patch = (fn) => mutateVersion(dataDir, verId, (r) => {
     if (!r.storefront) r.storefront = {};
     fn(r.storefront);
   });
@@ -681,7 +681,7 @@ export async function runStorefront({ dataDir, verId, adapter }) {
       });
     });
     for (const item of STOREFRONT_ITEMS) {
-      const cur = buildStore.readVersion(dataDir, verId).storefront;
+      const cur = readVersion(dataDir, verId).storefront;
       const slot = (cur.items || []).find((x) => x.key === item.key);
       if (slot && slot.state === 'done') continue; // 已成功项不重复操作
       patch((s) => {
@@ -711,7 +711,7 @@ export async function runStorefront({ dataDir, verId, adapter }) {
       review = await adapter.fetchReleaseStatus({ sku: beta.sku, version: beta.version });
     } catch { /* 状态刷新失败不改变清单结果，状态按清单汇总 */ }
     let status;
-    let final = buildStore.readVersion(dataDir, verId).storefront;
+    let final = readVersion(dataDir, verId).storefront;
     const allDone = (final.items || []).every((x) => x.state === 'done');
     if (!allDone) status = 'partial';
     else status = review && review.reviewState === 'released' ? 'released' : 'ready';
@@ -724,7 +724,7 @@ export async function runStorefront({ dataDir, verId, adapter }) {
         if (review.ascEntry) s.ascEntry = review.ascEntry;
       }
     });
-    final = buildStore.readVersion(dataDir, verId).storefront;
+    final = readVersion(dataDir, verId).storefront;
     return storefrontView({ storefront: final });
   } finally {
     active.delete(key);

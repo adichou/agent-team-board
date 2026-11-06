@@ -44,7 +44,7 @@ import {
   projectRootOfBoard, resolveItemDir,
 } from './core.mjs';
 // REQ-20260927-001：创建开发需求即留痕——同步提交新条目目录（内核与删除留痕同源）
-import * as gitFlow from './git-flow.mjs';
+import { commitItemCreation } from './git-flow.mjs';
 
 export const MARKETING_SCHEMA_VERSION = 1;
 
@@ -1068,7 +1068,7 @@ export function linkActivityReq(dataDir, { id, key, title, description = '', by 
     by: 'board',
   });
   // REQ-20260927-001：创建即留痕——同步提交新条目目录（失败不阻断创建与关联，reason 随返回下发）
-  const gc = gitFlow.commitItemCreation({
+  const gc = commitItemCreation({
     projectRoot: projectRootOfBoard(dataDir),
     itemId: st.id,
     itemDir: resolveItemDir(dataDir, st.id).dir,

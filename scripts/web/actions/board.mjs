@@ -465,3 +465,6 @@ export function createBoardInteractionActions(components) {
 
 // 模块搜索与输入展示共用去空白口径。
 export function normalizeSearchQuery(value) { return String(value || '').trim(); }
+
+// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { LANES, LANE_LABEL, LANE_HINT, REQ_FILTERS, REQ_FILTER_DEFAULT, laneOf, filterBoardItems, laneCounts, setReqFilter, reqFilterValid, snapshotSearchQ, REQ_SORTS, REQ_SORT_DEFAULT, isReqSortKey, setReqSort, loadReqSort, loadBoard, fetchBoard, registerItemBaseline, VIEW_SNAPSHOT_VERSION, viewSnapshotStorageKey, readViewSnapshot, writeViewSnapshot, saveViewSnapshot, buildViewSnapshot, createBoardInteractionActions, normalizeSearchQuery };

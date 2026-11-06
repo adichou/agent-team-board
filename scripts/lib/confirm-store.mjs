@@ -19,7 +19,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import {
   AtbError, resolveItemDir, readStatus, actor,
 } from './core.mjs';
-import * as gitFlow from './git-flow.mjs';
+import { confirmScopeForRun, pathStates, supplementCommitForRun } from './git-flow.mjs';
 import { legacyPaths, legacyRecoveryStatus } from './legacy-recovery.mjs';
 import {
   readConfirms, confirmOf, activeConfirmOf, saveConfirmRecord, archiveConfirmRecord,
@@ -77,7 +77,7 @@ export function commitIncompleteReason(autoCommit) {
 // 脏→clean = 人工已在终端补交（允许，核验时识别）。
 export function commitFingerprint(projectRoot, paths) {
   const want = [...new Set((paths || []).filter(Boolean))].sort();
-  return { version: 1, files: gitFlow.pathStates(projectRoot, want) };
+  return { version: 1, files: pathStates(projectRoot, want) };
 }
 
 export function declareCommitConfirm(dataDir, { run, batch, autoCommit, projectRoot, legacy = false, by = null }) {
@@ -145,7 +145,7 @@ export function declareCommitConfirm(dataDir, { run, batch, autoCommit, projectR
   renderConfirmDoc(dataDir, itemId, st.title);
   let scope = null;
   try {
-    scope = gitFlow.confirmScopeForRun({ dataDir, projectRoot, run });
+    scope = confirmScopeForRun({ dataDir, projectRoot, run });
   } catch { scope = null; }
   const scopePathsNow = scope ? [...scope.attributed, ...scope.uncertain].map((x) => x.path) : [];
   const fpPaths = [...new Set([...pendingManual, ...heldPaths, ...scopePathsNow])];
@@ -276,7 +276,7 @@ function scopeOfRec(dataDir, projectRoot, rec) {
     run = JSON.parse(fs.readFileSync(path.join(dataDir, 'runtime', 'dispatch', 'runs', rec.runId, 'run.json'), 'utf8'));
   } catch { return null; }
   try {
-    return gitFlow.confirmScopeForRun({ dataDir, projectRoot: root, run });
+    return confirmScopeForRun({ dataDir, projectRoot: root, run });
   } catch { return null; }
 }
 
@@ -285,7 +285,7 @@ const scopePaths = (scope) => (scope ? [...scope.attributed, ...scope.uncertain]
 // 已加载 run 的直接扫描（verify / continue 用；异常吞掉按无法扫描处理）
 function scopeOfRun(dataDir, run, root) {
   try {
-    return gitFlow.confirmScopeForRun({ dataDir, projectRoot: root, run });
+    return confirmScopeForRun({ dataDir, projectRoot: root, run });
   } catch { return null; }
 }
 
@@ -347,7 +347,7 @@ export async function verifyCommitConfirm(dataDir, itemId, { projectRoot, runTes
   if (staleReason) return { ok: false, itemId, reasons: [staleReason] };
   const merged = { ...cur };
   if (scope) {
-    merged.fingerprint = { version: 1, files: gitFlow.pathStates(root, paths.map((x) => x.path)) };
+    merged.fingerprint = { version: 1, files: pathStates(root, paths.map((x) => x.path)) };
   }
   merged.verify = {
     lastCheckAt: new Date().toISOString(),
@@ -412,7 +412,7 @@ export async function confirmCommitContinue(dataDir, itemId, { projectRoot = nul
   if (!carried) {
     reasons.push('确认未携带内容指纹（无效确认）：请刷新卡片核对当前差异后重试');
   } else {
-    const now = gitFlow.pathStates(root, Object.keys(rec.fingerprint.files));
+    const now = pathStates(root, Object.keys(rec.fingerprint.files));
     const terminalSupplement = [];
     for (const [p, was] of Object.entries(rec.fingerprint.files)) {
       const cur = now[p];
@@ -448,7 +448,7 @@ export async function confirmCommitContinue(dataDir, itemId, { projectRoot = nul
   let supplement = null;
   if (!reasons.length && scope != null) {
     emit('supplement');
-    supplement = gitFlow.supplementCommitForRun({ dataDir, projectRoot: root, run, include: [...includeSet] });
+    supplement = supplementCommitForRun({ dataDir, projectRoot: root, run, include: [...includeSet] });
     if (supplement.status === 'failed') {
       reasons.push(`补交失败：${supplement.reason}`);
     }
@@ -884,7 +884,7 @@ export function confirmDetail(dataDir, itemId, { projectRoot = null } = {}) {
     const root = projectRoot || rec.projectRoot;
     if (scope && root) {
       const paths = scopePaths(scope).map((x) => x.path);
-      const states = gitFlow.pathStates(root, paths);
+      const states = pathStates(root, paths);
       view.files = scopePaths(scope).map((x) => ({
         path: x.path,
         group: scope.attributed.includes(x) ? 'own' : 'undetermined',
@@ -898,7 +898,7 @@ export function confirmDetail(dataDir, itemId, { projectRoot = null } = {}) {
         ...(rec.pendingManual || []),
         ...(rec.heldGroups ? [...(rec.heldGroups.test || []), ...(rec.heldGroups.biz || [])] : []),
       ];
-      const states = root ? gitFlow.pathStates(root, paths) : {};
+      const states = root ? pathStates(root, paths) : {};
       view.files = paths.map((p) => ({
         path: p,
         group: (rec.pendingManual || []).includes(p) ? 'undetermined' : 'own',
@@ -936,7 +936,7 @@ export function legacyConfirmViews(dataDir, projectRoot) {
     if (run.phase !== 'reported') continue;
     const recovery = legacyRecoveryStatus(dataDir, projectRoot, runId);
     if (recovery.valid) continue;
-    const states = gitFlow.pathStates(projectRoot, pending);
+    const states = pathStates(projectRoot, pending);
     // 证据失效时即使当前文件干净也不能声称旧运行已处理。
     const stillDirty = recovery.exists ? pending : pending.filter((p) => states[p] !== 'clean');
     if (!stillDirty.length) continue; // 历史待人工路径已全部入库：不误报
@@ -965,7 +965,7 @@ export function legacyConfirmViews(dataDir, projectRoot) {
       heldGroups: ac.heldGroups || null,
       supplementCommits: [],
       verify: null,
-      fingerprint: { version: 1, files: gitFlow.pathStates(projectRoot, stillDirty) },
+      fingerprint: { version: 1, files: pathStates(projectRoot, stillDirty) },
       partialBadge: true,
       updatedAt: ac.createdAt || null,
     });

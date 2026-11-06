@@ -9,9 +9,10 @@ import { seedLedgerItem } from './dispatch-world.mjs';
 
 const P = `?project=${encodeURIComponent(PROJECT_ROOT)}`;
 
-/** T4b 独有：resume-item 拒绝矩阵——空请求体 400、不存在 runId ok:false + 错误口径。
+/** 场景：T4b 独有——resume-item 拒绝矩阵——空请求体 400、不存在 runId ok:false + 错误口径。
  * 单号：BUG-20260906-008（来源 dispatch-api.test.mjs T4b 独有段；主流程由 SC-DISPATCH-07/24 覆盖）。 */
 test('resume-item 拒绝矩阵：空体 400 / 缺失 runId ok:false', async t => {
+// 输入：打开看板后直调 POST resume-item（空体与不存在 runId）
   const f = await openBoard(t, {});
   const post = (body) => f.environment.http.request('POST', `/api/dispatch/codex/resume-item?${P}`, body);
   const empty = await post({});
@@ -22,9 +23,10 @@ test('resume-item 拒绝矩阵：空体 400 / 缺失 runId ok:false', async t =>
   assert.match(missing.json.error, /执行不存在/, '错误口径应指明执行不存在');
 });
 
-/** T7 一键派单端点已移除：POST /api/dispatch/codex/item 一律 404，不产生执行记录、不改条目状态。
+/** 场景：T7 一键派单端点已移除——POST /api/dispatch/codex/item 一律 404，不产生执行记录、不改条目状态。
  * 单号：REQ-20260907-007（来源 dispatch-api.test.mjs T7）。 */
 test('一键派单端点移除 404', async t => {
+// 输入：播种 accepted 条目后直调已移除的 POST /api/dispatch/codex/item 矩阵
   const f = await openBoard(t, { seed(fs) { seedLedgerItem('/mock/project', { id: 'REQ-20260901-001', title: '只能批量开发', status: 'accepted' }); } });
   for (const body of [{ id: 'REQ-20260901-001' }, { id: '../../etc/passwd' }, { id: 'REQ-19990101-999' }]) {
     const r = await f.environment.http.request('POST', `/api/dispatch/codex/item?${P}`, body);

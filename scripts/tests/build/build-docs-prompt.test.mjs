@@ -65,6 +65,7 @@ test('SC-BUILD-DOC-PROMPT-01 总结提示词关联范围精简', async t => {
  * 单号：BUG-20260921-005、REQ-20261031-004。
  */
 test('总结提示词在大型计划下保持精简且空范围不编造条目', async t => {
+  // 输入：【文件】341 个长标题条目或空条目计划；【界面】打开 AI 总结提示词。
   const title = '长标题'.repeat(70);
   const items = Array.from({ length: 341 }, (_, i) => ({ itemId: `REQ-20261001-${String(i + 1).padStart(3, '0')}`, title }));
   const big = await openDocuments(t, { version: { items } });
@@ -92,6 +93,7 @@ test('总结提示词在大型计划下保持精简且空范围不编造条目',
  * 单号：BUG-20260921-005、BUG-20260923-003、REQ-20261031-004。
  */
 test('Agent 文档任务按任务类型携带关联范围', async t => {
+  // 输入：【文件】同时关联需求与缺陷的计划；【界面】审核默认语言文档；【Agent】启动总结和翻译。
   const f = await openDocuments(t, { version: { items: [{ itemId: 'REQ-20261001-001' }, { itemId: 'BUG-20261001-002' }] } });
   await approveDefaultDocs(f);
   const agent = createMockAgent({ projectRoot: PROJECT_ROOT });
@@ -149,6 +151,7 @@ test('SC-BUILD-DOC-PROMPT-02 三提示词版本号同源与回退', async t => {
  * 单号：BUG-20260928-007、REQ-20261031-004。
  */
 test('Agent 领取三类文档任务时提示词使用发行版本号', async t => {
+  // 输入：【文件】带发行版本号和不带版本号的已合并计划；【界面】审核默认语言文档；【Agent】启动文档任务。
   const f = await openDocuments(t, { version: { version: '1.2.3' } });
   await approveDefaultDocs(f);
   const agent = createMockAgent({ projectRoot: PROJECT_ROOT });
@@ -209,6 +212,7 @@ test('SC-BUILD-DOC-PROMPT-04 翻译链接文本保持基准', async t => {
  * 单号：BUG-20260923-003、BUG-20260923-004、REQ-20261031-004。
  */
 test('多语言自定义文档翻译提示词按文件派发', async t => {
+  // 输入：【文件】中文基准、自定义文档，目标语言为法语和英语；【界面】审核并生成提示词；【Agent】领取翻译任务。
   const f = await openDocuments(t, { version: { customDocs: ['MIGRATION'], langs: ['cn', 'fr', 'en'] }, seed(fs) {
     fs.writeFileSync(`${PROJECT_ROOT}/MIGRATION.md`, '# MIGRATION\n');
   } });
@@ -336,6 +340,7 @@ test('SC-BUILD-DOC-PROMPT-08 单语言免切换行', async t => {
  * 单号：BUG-20260929-002、REQ-20261031-004。
  */
 test('不同语言顺序的总结和校对提示覆盖页面与 Agent', async t => {
+  // 输入：【文件】不同语言顺序的版本和自定义文档；【界面】启动总结、审核、校对；【Agent】在独立世界启动总结与校对。
   const cases = [
     { langs: ['cn'] }, { langs: ['en'] }, { langs: ['ja'] },
     { langs: ['cn', 'en'], line: '[中文](./README.md) | [English](./README_en.md)' },

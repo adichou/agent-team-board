@@ -56,6 +56,7 @@ test('SC-SEARCH-01 单号片段跨类型命中大小写不敏感', async t => {
  * 输入：【文件】同上种子；【界面】以「验证码」回车搜索。预期：条目桶恰含需求与归属 Bug。
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S3）。 */
 test('SC-SEARCH-02 标题关键词跨类型精确命中', async t => {
+  // 输入：【文件】同上种子；【界面】以「验证码」回车搜索。
   const f = await openReqBoard(t, searchSeed([
     item(1, { title: '登录页面支持验证码' }),
     item(2, { id: 'BUG-20261001-002', type: 'bug', parent: 'REQ-20261001-001', title: '验证码输入框闪烁' }),
@@ -71,6 +72,7 @@ test('SC-SEARCH-02 标题关键词跨类型精确命中', async t => {
  * 预期：该条目两条文档命中，文档名恰为 README.md 与 design.md，行号为整数、正文含关键词。
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S4）。 */
 test('SC-SEARCH-03 文档双命中结构与行号正文', async t => {
+  // 输入：【文件】需求正文与 design.md 各含 ZEBRA-CROSSING；【界面】以关键词回车搜索。
   const f = await openReqBoard(t, searchSeed([
     item(1, {
       title: '登录页面支持验证码',
@@ -82,7 +84,7 @@ test('SC-SEARCH-03 文档双命中结构与行号正文', async t => {
   await f.page.locator(SEL.searchInput).press('Enter');
   // 预期 1：两份文档命中该条目，文档名恰为 README.md 与 design.md
   await expect.poll(() => f.page.locator('#searchFeedback .hit-row.doc').count(), { timeout: 5_000 }).toBe(2);
-  const docs = await f.page.locator('#searchFeedback .hit-row.doc').evaluateAll(nodes => nodes.map(n => ({ id: n.dataset.hitId, doc: n.dataset.hitDoc, title: n.getAttribute('title') })));
+  const docs = await f.page.locator('#searchFeedback .hit-row.doc').evaluateAll(nodes => nodes.map(n => ({ id: n.dataset.hitId, doc: n.dataset.hitDoc, title: n.getAttribute('title') }))); /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
   assert.deepEqual(docs.map(d => `${d.id}/${d.doc}`).sort(), ['REQ-20261001-001/README.md', 'REQ-20261001-001/design.md'], `应双文档命中：${JSON.stringify(docs)}`);
   // 预期 2：行号与关键词正文可见（title 形如「单号 / 文档名:行号」且行号为 1 起整数）
   for (const d of docs) {
@@ -92,7 +94,7 @@ test('SC-SEARCH-03 文档双命中结构与行号正文', async t => {
   }
   // 直调独立事实源：响应 docs 结构逐条含 id/name/line/text
   const j = await searchReq(f, ZEBRA);
-  assert.equal(j.status, 200);
+  assert.equal(j.status, 200, '文档双命中结构与行号正文');
   const apiDocs = j.json.docs.filter(d => d.id === 'REQ-20261001-001');
   assert.ok(apiDocs.length >= 2, `直调应双文档命中：${JSON.stringify(j.json.docs)}`);
   for (const h of apiDocs) {
@@ -106,6 +108,7 @@ test('SC-SEARCH-03 文档双命中结构与行号正文', async t => {
  * 预期：条目桶命中该 Bug，文档桶零命中。
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S5）。 */
 test('SC-SEARCH-04 H1 不算内容命中', async t => {
+  // 输入：【文件】独立 Bug（README 首行 H1 含其单号，正文不含）；【界面】以完整单号回车搜索。
   const f = await openReqBoard(t, searchSeed([
     item(1, { id: 'BUG-20261001-001', type: 'bug', title: '无关的标题完全不同' }),
   ]));
@@ -122,6 +125,7 @@ test('SC-SEARCH-04 H1 不算内容命中', async t => {
  * 预期：三个响应均 200 且 items/docs/files 全空。
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S1）。 */
 test('SC-SEARCH-05 缺失与空白 q 三桶为空', async t => {
+  // 输入：【文件】空看板；【请求】直调缺失 q、空 q、纯空白 q 三形态。
   const f = await openReqBoard(t, boardData({ items: [] }));
   const base = `/api/search?project=${encodeURIComponent(PROJECT_ROOT)}`;
   for (const qs of ['', '&q=', `&q=${encodeURIComponent('   ')}`]) {
@@ -137,6 +141,7 @@ test('SC-SEARCH-05 缺失与空白 q 三桶为空', async t => {
  * 忽略目录零命中。文件桶页面展示未接线（files 视图隐藏），本例为直调后端行为核验。
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S6/S7）。 */
 test('SC-SEARCH-06 文件名大小写命中与忽略目录', async t => {
+  // 输入：【文件】src/deep/Logger.MJS、logger-notes.txt 与 node_modules/.git/.hidden 同名文件；  【请求】直调 q=logger。
   const f = await openReqBoard(t, boardData({ items: [], seed(fs) {
     fs.writeFileSync(`${PROJECT_ROOT}/src/app.js`, 'console.log(1)\n');
     fs.writeFileSync(`${PROJECT_ROOT}/src/deep/Logger.MJS`, 'export const L = 1\n');
@@ -146,7 +151,7 @@ test('SC-SEARCH-06 文件名大小写命中与忽略目录', async t => {
     fs.writeFileSync(`${PROJECT_ROOT}/.hidden/logger.txt`, 'x');
   } }));
   const j = await searchReq(f, 'logger');
-  assert.equal(j.status, 200);
+  assert.equal(j.status, 200, '文件名大小写命中与忽略目录');
   const paths = j.json.files.map(x => x.path);
   // 预期 1：大小写不敏感命中（小写词命中大写 MJS）且为相对路径
   assert.ok(paths.includes('src/deep/Logger.MJS'), `应命中 src/deep/Logger.MJS：${JSON.stringify(paths)}`);
@@ -187,12 +192,13 @@ test('SC-SEARCH-07 每类五十条截断与页面提示', async t => {
  * 预期：200 且 items/docs 空、files 命中 solo-file.md。
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S9）。 */
 test('SC-SEARCH-08 未初始化项目仅文件桶可搜', async t => {
+  // 输入：【文件】/mock/search-raw 下 solo-file.md（无看板骨架）；【请求】直调带该 project。
   const f = await openReqBoard(t, boardData({ items: [], seed(fs) {
     fs.writeFileSync(`${RAW_PROJECT}/sub/keep.txt`, 'x');
     fs.writeFileSync(`${RAW_PROJECT}/solo-file.md`, 'x');
   } }));
   const j = await searchReq(f, 'solo-file', RAW_PROJECT);
-  assert.equal(j.status, 200);
+  assert.equal(j.status, 200, '未初始化项目仅文件桶可搜');
   assert.deepEqual(j.json.items, [], '未初始化项目 items 为空');
   assert.deepEqual(j.json.docs, [], '未初始化项目 docs 为空');
   assert.ok(j.json.files.some(x => x.path === 'solo-file.md'), `应搜到项目文件：${JSON.stringify(j.json.files)}`);

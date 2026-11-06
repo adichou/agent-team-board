@@ -38,8 +38,8 @@ test('SC-REQ-TASK-01 AI 快捷入口资格和完善徽标跳转', async t => {
   await lane(f, 'done');
   // 预期 5：done 档无快捷入口（不留禁用态死控件），点击不发生 Commit 导航请求
   await expect(f.page.locator(SEL.laneQuickEntry)).toBeHidden();
-  assert.equal(f.requests('POST', '/api/commit/current').length, 0);
-  assert.equal(f.requests('POST', '/api/commit/create').length, 0);
+  assert.equal(f.requests('POST', '/api/commit/current').length, 0, 'AI 快捷入口资格和完善徽标跳转');
+  assert.equal(f.requests('POST', '/api/commit/create').length, 0, 'AI 快捷入口资格和完善徽标跳转');
 });
 
 /** 场景：AI 分析创建与提示词复制不受搜索勾选收窄——快捷入口就地创建任务并复制提示词（不走 gotoRuns 导航链路）。单号 REQ-20261021-001。 单号 REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）。 单号 REQ-20260917-001（来源 req-20260917-001.test.mjs）。 单号 BUG-20260915-009（来源 lane-quick-entry-precise-20260915-009.test.mjs）。 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#refineStartUsesAllCandidatesDespiteSearch）。 */
@@ -51,23 +51,23 @@ test('SC-REQ-TASK-02 AI 分析创建与提示词复制不受搜索勾选收窄',
   // 输入：搜索「␣␣分析候选甲␣␣」（带首尾空白）回车（列表只剩 1 行），勾选候选甲复选框
   await f.page.locator(SEL.searchInput).fill('  分析候选甲  ');
   await f.page.locator(SEL.searchInput).press('Enter');
-  // 预期 0：搜索词归一进请求（q 去首尾空白），列表只剩 1 行
+  // 预期 1：搜索词归一进请求（q 去首尾空白），列表只剩 1 行
   const searches = f.requests('GET', '/api/search');
-  assert.equal(searches.length, 1);
-  assert.equal(new URLSearchParams(searches[0].query).get('q'), '分析候选甲');
+  assert.equal(searches.length, 1, 'AI 分析创建与提示词复制不受搜索勾选收窄');
+  assert.equal(new URLSearchParams(searches[0].query).get('q'), '分析候选甲', 'AI 分析创建与提示词复制不受搜索勾选收窄');
   await expect(f.page.locator(SEL.reqRows)).toHaveCount(1);
   await row(f, a.id).getByRole('checkbox').check();
   // 输入：点快捷入口创建分析任务
   await f.page.locator(SEL.laneQuickEntry).click();
-  // 预期 1：任务覆盖全部候选——toast「候选 2」，不受搜索勾选收窄
+  // 预期 2：任务覆盖全部候选——toast「候选 2」，不受搜索勾选收窄
   await expect(f.page.locator(SEL.toast)).toContainText('候选 2');
-  // 预期 2：停留需求页
+  // 预期 3：停留需求页
   await expect(f.page.locator(SEL.reqView)).toBeVisible();
-  // 预期 3：POST /api/refine/create 恰一次且响应 200
+  // 预期 4：POST /api/refine/create 恰一次且响应 200
   const calls = f.requests('POST', '/api/refine/create');
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].serverResponse.status, 200);
-  // 预期 4：提示词进入剪贴板（含项目根路径）
+  assert.equal(calls.length, 1, 'AI 分析创建与提示词复制不受搜索勾选收窄');
+  assert.equal(calls[0].serverResponse.status, 200, 'AI 分析创建与提示词复制不受搜索勾选收窄');
+  // 预期 5：提示词进入剪贴板（含项目根路径）
   await expect.poll(() => clipboard(f)).toContain(PROJECT_ROOT);
 });
 
@@ -88,7 +88,7 @@ test('SC-REQ-TASK-03 AI 开发创建与提示词复制', async t => {
   await expect(f.page.locator(SEL.toast)).toContainText('提示词已复制');
   await expect(f.page.locator(SEL.reqView)).toBeVisible();
   // 预期 2：POST /api/batch/create 恰一次
-  assert.equal(f.requests('POST', '/api/batch/create').length, 1);
+  assert.equal(f.requests('POST', '/api/batch/create').length, 1, 'POST /api/batch/create 恰一次');
   // 预期 3：剪贴板含项目根路径；条目状态仍已计划
   await expect.poll(() => clipboard(f)).toContain(PROJECT_ROOT);
 });
@@ -108,7 +108,7 @@ test('SC-REQ-TASK-04 AI 分析启动失败可恢复', async t => {
   await f.page.locator(SEL.laneQuickEntry).click();
   // 预期 2：重试成功（「提示词已复制」），refine/create 共 2 次调用
   await expect(f.page.locator(SEL.toast)).toContainText('提示词已复制');
-  assert.equal(f.requests('POST', '/api/refine/create').length, 2);
+  assert.equal(f.requests('POST', '/api/refine/create').length, 2, 'AI 分析启动失败可恢复');
 });
 
 /** 场景：全部已完善时分析禁用。单号 REQ-20261021-001。 */
@@ -134,6 +134,7 @@ test('SC-REQ-TASK-05 全部已完善时分析禁用', async t => {
  * 单号：REQ-20261031-004；来源input-rule-completion.mjs#refinementBadgeStatesAndLegacyFallback。
  */
 test('SC-REQ-TASK-06 完善徽标三态与存量回退', async t => {
+  // 输入：【文件】五条accepted分别unrefined/refining/refined/缺失/unknown，另有planned且refining；【界面】查看已接受和已计划列表。
   const items = Array.from({ length: 6 }, (_, n) => item(n + 1, { status: n === 5 ? 'planned' : 'accepted' }));
   const f = await openReqBoard(t, boardData({ items, seed(fs) {
     const values = ['unrefined', 'refining', 'refined', null, 'unknown', 'refining'];
@@ -156,6 +157,7 @@ test('SC-REQ-TASK-06 完善徽标三态与存量回退', async t => {
  * 单号：REQ-20261031-004；来源task-entry-completion.mjs#laneQuickEntryDispatchesByLaneAndReleasesBusy。
  */
 test('SC-REQ-TASK-07 快捷创建复制失败仍保留任务', async t => {
+  // 输入：【文件】已接受条目；【浏览器】剪贴板写入拒绝；【界面】点击分析快捷入口后去任务页查看提示词。
   const f = await openReqBoard(t, boardData({ items: [item(1, { status: 'accepted' })] }));
   await lane(f, 'accepted');
   await f.page.evaluate(() => { window.savedTaskWrite = navigator.clipboard.writeText; navigator.clipboard.writeText = () => Promise.reject(new Error('剪贴板拒绝')); });

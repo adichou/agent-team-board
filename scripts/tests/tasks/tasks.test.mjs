@@ -113,10 +113,10 @@ test('SC-TASK-04 开发任务生命周期与提示词', async t => {
   // 输入：模块搜索填入无关关键词（只影响列表/队列过滤显示）
   await f.page.locator('#searchInput').fill('无关检索词');
   await f.page.locator('#searchInput').press('Enter');
-  // 预期：运行面板不受模块搜索过滤——当前提示词分区保持（记录区/概况不重建）
+  // 预期 1：运行面板不受模块搜索过滤——当前提示词分区保持（记录区/概况不重建）
   await expect(f.page.locator('#batchPrompt')).toBeVisible();
   await expect(f.page.locator('#batchDrawer')).toContainText('实时取单');
-  // 预期：重复制不建新轮、暂停恢复各一次、条目保持 planned
+  // 预期 2：重复制不建新轮、暂停恢复各一次、条目保持 planned
   assert.equal(f.requests('POST', '/api/batch/create').length, 1, '重复制不能建新轮');
   assert.equal(f.requests('POST', '/api/batch/pause').length, 2, '暂停恢复各一次');
   assert.equal(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/status/${a.id}.json`)).status, 'planned', '创建任务不自动认领条目');
@@ -405,10 +405,12 @@ test('SC-TASK-13 启动预览排除已认领与离开面板零确认读', async 
   // 输入：等一轮面板轮询落定（确认清单至少读取过一次），再切回需求模块
   await expect.poll(() => f.requests('GET', '/api/confirms').length, { timeout: 8_000 }).toBeGreaterThan(0);
   await f.page.locator('[data-view="status"]').first().click();
-  // 预期 2：离开任务模块后超过一个轮询周期（2s）不再读确认清单
-  await f.page.waitForTimeout(2_600);
+  // 预期 2：离开任务模块后，以全局 /api/board 轮询推进为可观察时钟，确认清单读取停增
+  const boardPolls = () => f.requests('GET', '/api/board').length;
+  await expect.poll(boardPolls, { timeout: 10_000 }).toBeGreaterThan(0);
+  const pollsMid = boardPolls();
   const confirms = f.requests('GET', '/api/confirms').length;
-  await f.page.waitForTimeout(2_600);
+  await expect.poll(boardPolls, { timeout: 10_000 }).toBeGreaterThan(pollsMid);
   assert.equal(f.requests('GET', '/api/confirms').length, confirms, '任务面板关闭后不得继续读取确认清单');
 });
 
@@ -420,6 +422,7 @@ test('SC-TASK-13 启动预览排除已认领与离开面板零确认读', async 
  * 单号 REQ-20261031-004（来源 app-rules-completion.mjs#terminalRefineNeverShowsWaiting 终态段）。
  */
 test('SC-TASK-14 已结束分析批次显示本轮已结束', async t => {
+  // 输入：【文件】已结束（finished）的分析批次账本与空候选。【界面】打开 AI 分析面板。
   const f = await openTasks(t, 'refine', boardData({ seed(fs) {
     fs.mkdirSync(`${BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900`, { recursive: true });
     fs.writeFileSync(`${BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900/batch.json`, JSON.stringify({ version: 1, batchId: 'RFB-20261101-900', kind: 'refine', mode: 'subagent', agent: 'subagent', projectRoot: '/mock/project', status: 'finished', currentRunId: null, activeRunIds: [], candidates: [], createdAt: '2026-11-01T03:00:00.000Z', lastActivityAt: '2026-11-01T03:30:00.000Z', prompt: '提示词' }));
@@ -438,6 +441,7 @@ test('SC-TASK-14 已结束分析批次显示本轮已结束', async t => {
  * 单号：REQ-20261031-004；来源app-boundary-completion.mjs#timelineAndAttemptRulesPreserveInputs执行记录段。
  */
 test('SC-TASK-15 执行次数与取消记录重试资格', async t => {
+  // 输入：【文件】已结束开发批次，取消条目首次blocked且cancelled.kind=custom；另一条目有两次failed/blocked执行，运行账本均不写attempt字段。  【界面】进入任务的AI开发记录页，切换概况后回记录，…
   const cancelled = item(1, { status: 'in-progress', owner: '原代理', title: '取消记录样本' });
   const retryable = item(2, { status: 'in-progress', owner: '原代理', title: '重试记录样本' });
   const batchId = 'batch-20261102-015';
@@ -483,6 +487,7 @@ test('SC-TASK-15 执行次数与取消记录重试资格', async t => {
  * 单号：REQ-20261031-004；来源tasks-completion.mjs#terminalBlockedUsesContinuationAndDoesNotRecreate、blockedFallbackNoneDoesNotWriteOrCopyAgain。
  */
 test('SC-TASK-16 终态受阻续接与在途拒绝', async t => {
+  // 输入：【文件】结束批次、原代理持有的in-progress条目、blocked运行；第二轮另含running执行；【界面】记录分区点击重新执行。
   for (const inflight of [false, true]) {
     const a = item(1, { status: 'in-progress', owner: '原代理' }), batchId = 'batch-20261008-001', runId = 'R1';
     const f = await openTasks(t, 'develop', boardData({ items: [a], seed(fs) {
@@ -517,6 +522,7 @@ test('SC-TASK-16 终态受阻续接与在途拒绝', async t => {
  * 单号：REQ-20261031-004；来源tasks-completion.mjs#activeRetryAndTerminalRefineHaveDifferentPayloads。
  */
 test('SC-TASK-17 活跃开发重试与结束分析重建载荷', async t => {
+  // 输入：【文件】prepared开发批次的failed运行及已接受分析条目；另一轮为aborted分析批次失败记录；【界面】逐轮记录中重新执行。
   for (const mode of ['develop', 'refine']) {
     const a = item(1, { status: mode === 'develop' ? 'planned' : 'accepted' });
     const base = mode === 'develop' ? 'dispatch' : 'refine', batchId = mode === 'develop' ? 'batch-20261008-001' : 'RFB-20261008-001', second = item(2, { status: 'planned' });
@@ -547,6 +553,7 @@ test('SC-TASK-17 活跃开发重试与结束分析重建载荷', async t => {
  * 单号：REQ-20261031-004；来源task-entry-completion.mjs#copyPrecedesSessionOpenAndFetchFailureStillOpens。
  */
 test('SC-TASK-18 会话导航等待复制并处理取材失败', async t => {
+  // 输入：【文件】已计划条目与ChatGPT.app；【Git】已初始化dev；【界面】启动开发、挂起剪贴板写入后点击会话，放行后再注入提示词503点击。
   const f = await openTasks(t, 'develop', boardData({ items: [item(1, { status: 'planned' })], seed(fs) { fs.writeFileSync('/Applications/ChatGPT.app/board', '1'); }, async setup(env) {
     t_commitFixtureChange(env, ['commit', '--only', '-m', 'chore: 初始提交', '--', '.gitignore']); await env.git.t_run(['branch', 'dev']);
   } }));
@@ -584,6 +591,7 @@ test('SC-TASK-18 会话导航等待复制并处理取材失败', async t => {
  * 单号：REQ-20261031-004；来源app-rules-completion.mjs#queueAndRecordSearchRetainTotals。
  */
 test('SC-TASK-19 队列记录搜索保留总数与顺序', async t => {
+  // 输入：【文件】开发批次四条待处理，三条标题needle；七条运行记录首屏五条，最新一条含needle；【界面】搜索带空白和大小写的词，查看队列和记录。
   const pending = Array.from({ length: 4 }, (_, n) => item(n + 1, { status: 'planned', title: n ? `needle ${n + 1}` : 'other' }));
   const batchId = 'batch-20261008-001';
   const f = await openTasks(t, 'develop', boardData({ items: [...pending, item(107, { id: 'REQ-20261008-107', status: 'done', title: 'needle record' })], seed(fs) {
@@ -610,6 +618,7 @@ test('SC-TASK-19 队列记录搜索保留总数与顺序', async t => {
  * 单号：BUG-20261102-009。
  */
 test('仅分析批次的队列和记录随搜索及清空刷新', async t => {
+  // 输入：【文件】分析批次包含两个已接受候选与两条执行记录；【界面】搜索单号并清空。
   const items = [item(1, { status: 'accepted' }), item(2, { status: 'accepted' })];
   const batchId = 'RFB-20261008-001';
   const f = await openTasks(t, 'refine', boardData({ items, seed(fs) {
@@ -656,6 +665,7 @@ test('仅分析批次的队列和记录随搜索及清空刷新', async t => {
  * 单号：REQ-20261031-004；来源dispatch-flow.mjs#domainVocabsAndRules。
  */
 test('SC-TASK-20 已处理与随完成取消记录词表', async t => {
+  // 输入：【文件】结束分析批次done记录，结束开发批次blocked且cancelled.kind=item-done；【界面】逐轮打开记录分区。
   for (const mode of ['refine', 'develop']) {
     const a = item(1, { status: 'done' }), base = mode === 'refine' ? 'refine' : 'dispatch', batchId = mode === 'refine' ? 'RFB-20261008-001' : 'batch-20261008-001';
     const f = await openTasks(t, mode, boardData({ items: [a], seed(fs) {

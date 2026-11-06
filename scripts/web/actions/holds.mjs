@@ -146,3 +146,6 @@ export function createHoldInteractionActions(components) {
 export function normalizeHoldAnswers(inputs) {
   return inputs.map(row => ({ q: row.q, text: String(row.text || '').trim(), note: String(row.note || '').trim() })).filter(row => row.text);
 }
+
+// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { fetchHolds, fetchHold, answerHold, resumeHold, cancelHold, refreshHoldList, loadHoldTimeline, loadHoldDetail, saveHoldAnswers, resumeHoldItem, holdUnanswered, createHoldInteractionActions, normalizeHoldAnswers };

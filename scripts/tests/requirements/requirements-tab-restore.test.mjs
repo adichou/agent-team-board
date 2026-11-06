@@ -20,6 +20,7 @@ async function restoreDrawer(f, root, id, tab) {
  * 单号：REQ-20261031-004、BUG-20261102-007；来源 testing-domain.mjs#drawerTabRules。
  */
 test('SC-REQ-TAB-01 旧测试用例页签快照恢复', async t => {
+  // 输入：【文件】一个真实需求；【浏览状态】当前项目的历史快照 drawer.tab 为 test-cases.md；【界面】刷新页面恢复详情。
   const a = item(1);
   const f = await openBoard(t, boardData({ items: [a] }));
   await restoreDrawer(f, PROJECT_ROOT, a.id, 'test-cases.md');
@@ -37,6 +38,7 @@ test('SC-REQ-TAB-01 旧测试用例页签快照恢复', async t => {
  * 单号：BUG-20261102-007（验收：当前值行为与旧值归一后一致）。
  */
 test('SC-REQ-TAB-02 当前 cases 页签快照恢复', async t => {
+  // 输入：【浏览状态】快照 drawer.tab 为 cases；【界面】刷新恢复详情。
   const a = item(1);
   const f = await openBoard(t, boardData({ items: [a] }));
   await restoreDrawer(f, PROJECT_ROOT, a.id, 'cases');
@@ -53,6 +55,7 @@ test('SC-REQ-TAB-02 当前 cases 页签快照恢复', async t => {
  * 单号：BUG-20261102-007（验收：无效值回退到「基本信息」）。
  */
 test('SC-REQ-TAB-03 失效页签快照回落基本信息', async t => {
+  // 输入：【浏览状态】快照 drawer.tab 为未知值 unknown.md；【界面】刷新恢复详情。
   const a = item(1);
   const f = await openBoard(t, boardData({ items: [a] }));
   await restoreDrawer(f, PROJECT_ROOT, a.id, 'unknown.md');
@@ -71,6 +74,7 @@ test('SC-REQ-TAB-03 失效页签快照回落基本信息', async t => {
  * 单号：BUG-20261102-007（验收：其他有效页签恢复到对应内容）。
  */
 test('SC-REQ-TAB-04 有效文档页签快照恢复', async t => {
+  // 输入：【文件】条目含 design.md；【浏览状态】快照 drawer.tab 为 design.md；【界面】刷新恢复详情。
   const a = item(1, { docs: { 'design.md': '# 设计\n\n设计说明内容。\n' } });
   const f = await openBoard(t, boardData({ items: [a] }));
   await restoreDrawer(f, PROJECT_ROOT, a.id, 'design.md');
@@ -88,6 +92,7 @@ test('SC-REQ-TAB-04 有效文档页签快照恢复', async t => {
  * 单号：REQ-20261007-001、BUG-20261102-007；来源 testing-domain.mjs#drawerTabRules。
  */
 test('SC-REQ-TAB-05 页签序列与文案规则', async t => {
+  // 输入：【文件】条目含 design.md/licenses.md/test-report.md 三文档；【界面】打开详情抽屉读取页签序列与文案。
   const a = item(1, { docs: {
     'design.md': '# 设计\n\n设计正文。\n',
     'licenses.md': '# 开源许可\n\nMIT 许可。\n',
@@ -103,13 +108,13 @@ test('SC-REQ-TAB-05 页签序列与文案规则', async t => {
     `页签序列应为规则序列（实际 ${tabIds.join(' → ')}）`);
   // 预期 2：文案——DOC_LABEL 页名词统一映射中文标签
   const labelOf = async (id) => (await f.page.locator(`#drawer [data-tab="${id}"]`).textContent()).trim();
-  assert.equal(await labelOf('info'), '基本信息');
-  assert.equal(await labelOf('README.md'), '说明');
-  assert.equal(await labelOf('design.md'), '设计');
-  assert.equal(await labelOf('licenses.md'), '开源许可');
-  assert.equal(await labelOf('cases'), '测试用例');
-  assert.equal(await labelOf('coverage'), '测试覆盖率');
-  assert.equal(await labelOf('test-report.md'), '测试报告');
+  assert.equal(await labelOf('info'), '基本信息', '页签序列与文案规则');
+  assert.equal(await labelOf('README.md'), '说明', '页签序列与文案规则');
+  assert.equal(await labelOf('design.md'), '设计', '页签序列与文案规则');
+  assert.equal(await labelOf('licenses.md'), '开源许可', '页签序列与文案规则');
+  assert.equal(await labelOf('cases'), '测试用例', '页签序列与文案规则');
+  assert.equal(await labelOf('coverage'), '测试覆盖率', '页签序列与文案规则');
+  assert.equal(await labelOf('test-report.md'), '测试报告', '页签序列与文案规则');
   // 预期 3：disc 无页面承载点（讨论模块暂态隐藏；drawerTabValid 的 oncallVisible 分支保留在 action 层）
   assert.equal(await f.page.locator('#drawer [data-tab="disc"]').count(), 0, 'disc 页签随讨论模块暂态隐藏，不渲染');
 });

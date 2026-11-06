@@ -251,7 +251,9 @@ test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async t => {
     // 预期 4a：busy 窗口内按钮 disabled
     await expect(retry).toBeDisabled();
     await retry.dispatchEvent('click');
-    await f.page.waitForTimeout(300);
+    // 用例页时钟处于 pauseAt 冻结态：rAF/原生定时器不自行前进，等待须走假时钟推进（clock 控制为
+    // R5 认可的合法同步手段，禁的是固定真实睡眠猜测完成）；300ms < 2s 轮询周期，不误触发轮询
+    await f.page.clock.fastForward(300);
     // 预期 4：在途重复触发不产生第二个请求（状态守卫拦截，不依赖 disabled 吞事件）
     assert.equal(f.requests('POST', '/api/dispatch/codex/retry-item').length, 2, '在途重试重复触发不得产生第二个请求');
   } finally { gate.resolve(); }
@@ -264,7 +266,10 @@ test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async t => {
  * 预期：当前项目保持不变，旧项目反馈不显示在新项目。
  * 单号：BUG-20261101-001、REQ-20261031-004。
  */
-for (const fail of [true, false]) test(`运行重试的迟到${fail ? '错误' : '成功'}不影响新项目`, async t => {
+for (const fail of [true, false]) {
+  // 场景：用户重试运行期间切换项目，旧项目的成功或失败响应迟到（循环矩阵逐项）。单号：BUG-20261101-001、REQ-20261031-004。
+  test(`运行重试的迟到${fail ? '错误' : '成功'}不影响新项目`, async t => {
+  // 输入：原项目阻断运行与第二空项目；注入挂起闸门的迟到响应（错误/成功矩阵），重试期间切换项目后释放
   const other = '/mock/dispatch-other';
   const gate = Promise.withResolvers();
   t.after(() => gate.resolve());
@@ -290,7 +295,8 @@ for (const fail of [true, false]) test(`运行重试的迟到${fail ? '错误' :
   await expect(f.page.locator('#projectSel')).toHaveValue(other);
   await expect(f.page.locator('#toast')).not.toContainText('旧项目的迟到错误');
   await expect(f.page.locator('#toast')).not.toContainText('已以新配置启动');
-});
+  });
+}
 
 /**
  * 场景：运行重试期间网络连接异常，用户可以留在当前项目或切换项目。
@@ -298,10 +304,14 @@ for (const fail of [true, false]) test(`运行重试的迟到${fail ? '错误' :
  * 预期：当前项目显示异常并恢复重试按钮；切换项目后旧异常不影响新项目。
  * 单号：BUG-20261101-001、REQ-20261031-004。
  */
-for (const switchProject of [false, true]) test(`运行重试连接异常${switchProject ? '迟到后不影响新项目' : '后恢复按钮'}`, async t => {
+for (const switchProject of [false, true]) {
+  // 场景：运行重试连接异常后留在当前项目或切换项目（循环矩阵逐项）。单号：BUG-20261101-001、REQ-20261031-004。
+  test(`运行重试连接异常${switchProject ? '迟到后不影响新项目' : '后恢复按钮'}`, async t => {
+  // 输入：阻断运行与第二空项目；重试请求闸门挂起后主动拒绝模拟网络中断（留在原项目/切项目矩阵）
   const other = '/mock/dispatch-network-other';
   const gate = Promise.withResolvers();
-  gate.promise.catch(() => {});
+  // 闸门主动拒绝（模拟网络中断）为用例输入之一：断言拒绝原因为 Error，不静默吞掉
+  gate.promise.catch((error) => { assert.ok(error instanceof Error, '闸门拒绝应为受控的模拟网络中断'); });
   t.after(() => gate.resolve());
   const f = await openDispatch(t, boardData({ items: [item(1, { status: 'planned' })], seed(fs) {
     seedRun(fs);
@@ -331,7 +341,8 @@ for (const switchProject of [false, true]) test(`运行重试连接异常${switc
     await expect(f.page.locator('#cxRetryItem')).toBeEnabled();
     await expect(f.page.locator('#cxRetryForm')).toBeVisible();
   }
-});
+  });
+}
 
 /**
  * 场景：查看历史执行的条目已经不存在，用户用新配置重试。
@@ -340,6 +351,7 @@ for (const switchProject of [false, true]) test(`运行重试连接异常${switc
  * 单号：BUG-20261101-001、REQ-20261031-004。
  */
 test('历史执行对应条目不存在时重试显示拒绝原因', async t => {
+  // 输入：仅播种历史执行（无条目）；打开详情点击重试按钮
   const f = await openDispatch(t, { seed: seedRun });
   const file = `${BOARD_ROOT}/runtime/dispatch/runs/${RUN_ID}/run.json`;
   const before = f.environment.fs.readTextFile(file);
@@ -361,6 +373,7 @@ test('历史执行对应条目不存在时重试显示拒绝原因', async t => 
  * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#recoveryEligibilityRequiresFinishedPhaseAndThread、retryEligibilityAndConfigDefaults 矩阵段、timelineAndAttemptRulesPreserveInputs 取消/重试段）。
  */
 test('SC-DISPATCH-11 恢复与重试资格矩阵', async t => {
+  // 输入：八条运行记录按阶段×线程矩阵播种（见下表），逐条打开执行详情核验按钮资格
   const matrix = [
     ['run-20261101-040000-0a01', 'blocked', 'th1', true, true],
     ['run-20261101-040000-0a02', 'blocked', null, false, true],
@@ -452,6 +465,7 @@ test('SC-DISPATCH-12 继承解析与模型目录', async t => {
  * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#inheritResolutionAndCatalogRules 缺失/失败段）。
  */
 test('SC-DISPATCH-13 继承缺失与目录失败', async t => {
+  // 输入：空继承配置（config.toml 为空）＋显式 CLI 模拟目录命令失败（exit 1）
   const f = await openDispatch(t, { seed(fs) {
       fs.writeFileSync(`${os.homedir()}/.codex/config.toml`, '');
       fs.mkdirSync(`${BOARD_ROOT}/runtime/dispatch`, { recursive: true });
@@ -504,6 +518,7 @@ test('SC-DISPATCH-14 运行分页与搜索不缩分页资格', async t => {
  * 单号：REQ-20261031-004；来源settings-api.mjs#dispatchSettingsRoundtrip。
  */
 test('SC-DISPATCH-15 派发设置完整默认与拒绝矩阵', async t => {
+  // 输入：空看板（无 Codex CLI）读默认设置；保存 30 分钟；提交 -1 越界值；尝试开启派发
   const f = await openDispatch(t);
   const before = f.requests('GET', '/api/dispatch/settings').at(-1).serverResponse.json;
   assert.equal(before.settings.codex.enabled, false, '默认不自动派发');
@@ -534,6 +549,7 @@ test('SC-DISPATCH-15 派发设置完整默认与拒绝矩阵', async t => {
  * 单号：REQ-20261031-004；来源dispatch-flow.mjs#dispatchDataConvergence、dispatchPendingConvergence。
  */
 test('SC-DISPATCH-17 轮询签名保留草稿与惰性加载', async t => {
+  // 输入：播种历史执行与一条待处理记录；修改时限输入框为 33 后快进两轮轮询
   const f = await openDispatch(t, { seed(fs) {
     seedRun(fs);
     fs.writeFileSync(`${BOARD_ROOT}/runtime/dispatch/pending.json`, JSON.stringify({ version: 1, items: { pending1: { requestId: 'pending1', itemId: 'REQ-20261001-001', kind: 'model-missing', summary: '模型不存在', status: 'open', createdAt: '2026-10-08T04:00:00Z' } } }));
@@ -559,6 +575,7 @@ test('SC-DISPATCH-17 轮询签名保留草稿与惰性加载', async t => {
  * 单号：REQ-20261031-004；来源dispatch-flow.mjs#appendRunLogConvergence。
  */
 test('SC-DISPATCH-18 日志字节增量与读取守卫', async t => {
+  // 输入：构造超过 64KiB 且含中文尾段的 events 日志；详情内选 events 通道、加载更多、切 stderr、关闭详情
   const head = '中文日志\n'.repeat(4000);
   const content = head + 'x'.repeat(65536 - Buffer.byteLength(head)) + '唯一结尾\n';
   const f = await openDispatch(t, { seed(fs) { seedRun(fs); fs.writeFileSync(`${BOARD_ROOT}/runtime/dispatch/runs/${RUN_ID}/events.jsonl`, content); const runFile = `${BOARD_ROOT}/runtime/dispatch/runs/${RUN_ID}/run.json`, run = JSON.parse(fs.readTextFile(runFile)); run.modelSnapshot.source = 'inherit'; fs.writeFileSync(runFile, JSON.stringify(run)); } });

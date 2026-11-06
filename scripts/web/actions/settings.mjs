@@ -320,3 +320,6 @@ export function createSettingsInteractionActions(components) {
     developmentTestingPresentation, loadDevelopmentTestingPolicy, updateDevelopmentTestingDraft, saveDevelopmentTestingPolicy, validateMockEnvironmentSelection,
   };
 }
+
+// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { fetchTaskSettings, saveTaskSettings, fetchDispatchSettings, saveDispatchSettings, fetchCliCommands, fetchLayoutState, refreshTaskSettingsData, saveTaskSettingsFlow, refreshLayoutStateData, createSettingsInteractionActions };

@@ -13,6 +13,7 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
  * 单号：BUG-20260907-012、REQ-20261031-004。
  */
 test('H4 Skill 回执速查按结果说明必填参数', () => {
+  // 输入：【文件】真实仓库的 skills/agent-team-board/SKILL.md。
   liteFs.t_mock({ exclude: [ROOT] });
   try {
     const skill = liteFs.readFileSync(path.join(ROOT, 'skills', 'agent-team-board', 'SKILL.md'), 'utf8');

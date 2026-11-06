@@ -23,23 +23,23 @@ async function openAnswer(t) {
 test('SC-BUILD-ANSWER-01 提示词复制与解析预览', async t => {
   // 输入：草稿版本 v1.0，打开 AI 完善
   const f = await openAnswer(t);
-  // 预期 0：弹窗上段提供「去新建 Zcode / Codex 会话」入口（lite 世界未检测到会话，禁用态带说明）
+  // 预期 1：弹窗上段提供「去新建 Zcode / Codex 会话」入口（lite 世界未检测到会话，禁用态带说明）
   const entries = f.page.locator('#bldAnswerWrap [data-bld-new-session]');
   await expect(entries).toHaveCount(2);
   // 输入：复制提示词
   await f.page.locator('#bldCopyPrompt').click();
-  // 预期 1：剪贴板包含版本编号
+  // 预期 2：剪贴板包含版本编号
   await expect.poll(() => clipboard(f)).toContain(VERSION.id);
   // 输入：粘贴规范回答并解析
   await f.page.locator('.bld-answer-input').fill(ANSWER);
   await f.page.locator('#bldParseBtn').click();
-  // 预期 2：名称/描述正确解析进可编辑草稿，应用可用
+  // 预期 3：名称/描述正确解析进可编辑草稿，应用可用
   await expect(f.page.locator('.bld-name-edit')).toHaveValue('v2.0 智能润色版');
   await expect(f.page.locator('.bld-desc-edit')).toHaveValue('综合本轮条目，支持回填前人工微调。');
   await expect(f.page.locator('#bldApplyBtn')).toBeEnabled();
   // 输入：关闭弹层
   await f.page.locator('#bldAnswerClose').click();
-  // 预期 3：弹层收起，预览与关闭零保存请求
+  // 预期 4：弹层收起，预览与关闭零保存请求
   await expect(f.page.locator('#bldAnswerWrap')).toHaveCount(0);
   assert.equal(f.requests('POST', '/api/build/version/save').length, 0, '预览和关闭不能保存');
 });
@@ -109,6 +109,7 @@ test('SC-BUILD-ANSWER-04 应用人工微调后的回答', async t => {
  * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#answerAppliesEditedAndUneditedValues）。
  */
 test('SC-BUILD-ANSWER-05 直接应用未微调的解析值', async t => {
+  // 输入：【文件】草稿 v1.0。【界面】粘贴规范回答、解析后直接应用。
   const f = await openAnswer(t);
   await f.page.locator('.bld-answer-input').fill(ANSWER);
   await f.page.locator('#bldParseBtn').click();
@@ -131,6 +132,7 @@ test('SC-BUILD-ANSWER-05 直接应用未微调的解析值', async t => {
  * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#answerFailurePreservesEditsAndRetries）。
  */
 test('SC-BUILD-ANSWER-06 应用失败保留微调并重试', async t => {
+  // 输入：【文件】草稿 v1.0；保存端点一次 503。【界面】解析回答、微调两字段、应用失败后重试。
   const f = await openAnswer(t);
   await f.page.locator('.bld-answer-input').fill(ANSWER);
   await f.page.locator('#bldParseBtn').click();
@@ -159,6 +161,7 @@ test('SC-BUILD-ANSWER-06 应用失败保留微调并重试', async t => {
  * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#answerApplyAndParseAreSingleFlight）。
  */
 test('SC-BUILD-ANSWER-07 应用等待响应期间防重复', async t => {
+  // 输入：【文件】草稿 v1.0；保存响应闸门挂起。【界面】解析回答、应用后点击禁用按钮。
   const f = await openAnswer(t);
   await f.page.locator('.bld-answer-input').fill(ANSWER);
   await f.page.locator('#bldParseBtn').click();
@@ -185,6 +188,7 @@ test('SC-BUILD-ANSWER-07 应用等待响应期间防重复', async t => {
  * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#refreshDoesNotLoseEditedAnswer）。
  */
 test('SC-BUILD-ANSWER-08 弹层重渲染保留微调', async t => {
+  // 输入：【文件】草稿 v1.0。【界面】解析回答并微调，点击复制提示词后重新解析。
   const f = await openAnswer(t);
   await f.page.locator('.bld-answer-input').fill(ANSWER);
   await f.page.locator('#bldParseBtn').click();
@@ -207,6 +211,7 @@ test('SC-BUILD-ANSWER-08 弹层重渲染保留微调', async t => {
  * 单号：REQ-20261031-004；来源build-edit-migration.mjs#refreshDoesNotLoseEditedAnswer。
  */
 test('SC-BUILD-ANSWER-09 重渲染后应用微调', async t => {
+  // 输入：【文件】草稿版本v1.0；【界面】解析回答，改名称/描述，复制提示词触发重渲染，再应用。
   const f = await openAnswer(t);
   await f.page.locator('.bld-answer-input').fill(ANSWER);
   await f.page.locator('#bldParseBtn').click();
@@ -231,6 +236,7 @@ test('SC-BUILD-ANSWER-09 重渲染后应用微调', async t => {
  * 单号：REQ-20261031-004；来源build-boundary-completion.mjs#buildSessionCopySingleFlight。
  */
 test('SC-BUILD-ANSWER-10 会话复制先行与在途防重', async t => {
+  // 输入：【文件】草稿版本及检测到的ChatGPT.app；【浏览器】剪贴板能力设释放闸门、CDP只读观察协议导航；【界面】连续点击新建Codex会话。
   const f = await openBuild(t, { seed(fs) { fs.writeFileSync('/Applications/ChatGPT.app/board', '1'); } });
   await f.context.addInitScript(() => {
     if (!location.search.includes('clipboardGate=build')) return;

@@ -1821,3 +1821,6 @@ export function createMarketingActions(components) {
     reset
   };
 }
+
+// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { blankPackage, blankPricing, clientValidate, clientValidatePricing, drawerClientCheck, advancePayload, fmtNum, isValidDateStr, todayStr, isOverdue, importMappingOf, defaultVersionSel, currentVersion, hasUnsaved, effectData, effCard, metricNameOf, channelLabelOf, expLabelOf, boardData, boardChannel, boardExperiment, boardActivity, filteredActivities, growthData, MARKETING_RULES, createMarketingActions };

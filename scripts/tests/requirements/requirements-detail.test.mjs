@@ -44,12 +44,12 @@ test('SC-REQ-DETAIL-02 说明设计许可和测试报告页签', async t => {
   for (const [name, text] of [['README.md', a.description], ['design.md', '设计正文独特词'], ['licenses.md', 'MIT 许可'], ['test-report.md', '测试报告独特词']]) {
     const tab = f.page.locator(drawerTab(name));
     await tab.click();
-    // 预期：每个页签选中态正确、正文为对应文档实际内容，且每个文档都经真实 GET 读取
+    // 预期 1：每个页签选中态正确、正文为对应文档实际内容，且每个文档都经真实 GET 读取
     await expect(tab).toHaveAttribute('aria-selected', 'true');
     await expect(f.page.locator(SEL.docView)).toContainText(text);
-    assert.ok(f.requests('GET', `/api/item/${a.id}/doc/${name}`).length > 0);
+    assert.ok(f.requests('GET', `/api/item/${a.id}/doc/${name}`).length > 0, '说明设计许可和测试报告页签');
   }
-  // 预期：licenses.md 页签以「开源许可」语义命名呈现（开源许可台账入口）
+  // 预期 2：licenses.md 页签以「开源许可」语义命名呈现（开源许可台账入口）
   await expect(f.page.locator(drawerTab('licenses.md'))).toHaveText('开源许可');
 });
 
@@ -155,7 +155,7 @@ test('SC-REQ-DETAIL-07 刷新恢复筛选搜索详情与文档', async t => {
   await expect(f.page.locator('#filterBar [data-filter="accepted"]')).toHaveClass(/active/);
   await expect(f.page.locator(SEL.searchInput)).toHaveValue('恢复快照');
   // 输入：④ 清空存储后冷加载（无快照的默认视图）
-  await f.page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  await f.page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }); /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
   await f.page.reload();
   // 预期 4：默认视图直接可见数据（无需切换栏目才有数据）
   await expect(f.page.locator(SEL.board)).toBeVisible();
@@ -206,14 +206,14 @@ test('SC-REQ-DETAIL-09 文档右键复制讨论引用', async t => {
   // 预期 1：剪贴板引用含单号、README.md 路径与所选正文
   await expect.poll(() => clipboard(f)).toContain(a.id);
   const text = await clipboard(f);
-  assert.match(text, /README\.md/);
-  assert.ok(text.includes(a.description));
+  assert.match(text, /README\.md/, '文档右键复制讨论引用');
+  assert.ok(text.includes(a.description), '文档右键复制讨论引用');
   // 预期 2：复制边界逐字保留——末尾恰一个 LF（粘贴后光标已在新行，不叠空行）
   assert.equal(text.charCodeAt(text.length - 1), 10, '末尾字符必须为 LF');
   assert.ok(!text.endsWith('\n\n'), '末尾恰一个换行');
   // 预期 3：菜单关闭，条目状态不变
   await expect(f.page.getByRole('menu')).toHaveCount(0);
-  assert.equal(readState(f, a.id).status, 'submitted');
+  assert.equal(readState(f, a.id).status, 'submitted', '文档右键复制讨论引用');
 });
 
 /** 场景：文档相对演示链接改写为当前条目 demo 接口地址，新标签打开真实演示页且无 opener 反向依赖，演示页由条目目录只读端点供给。单号 REQ-20261021-001。 单号 BUG-20260908-021（来源 item-demo-link.test.mjs）。 */
@@ -234,7 +234,7 @@ test('SC-REQ-DETAIL-10 文档相对演示链接打开真实页面', async t => {
   const popup = await popupPromise;
   // 预期 2：新标签正常渲染演示页，window.opener 为空（反向依赖防护）
   await expect(popup.getByRole('heading', { name: '需求交互演示' })).toBeVisible();
-  assert.equal(await popup.evaluate(() => window.opener), null);
+  assert.equal(await popup.evaluate(() => window.opener), null, '文档相对演示链接打开真实页面');
   await popup.close();
   // 输入：③ 点击指向不存在演示文件的链接（旧服务/文件缺位 → 404 回退）
   const missing = f.page.locator(SEL.docLink).filter({ hasText: '缺失演示' });
@@ -242,11 +242,11 @@ test('SC-REQ-DETAIL-10 文档相对演示链接打开真实页面', async t => {
   await missing.click();
   const dead = await gone;
   // 预期 3：404 回退不伪装成功（错误体呈现，演示内容不出）
-  await dead.waitForLoadState('domcontentloaded').catch(() => {});
+  await dead.waitForLoadState('domcontentloaded').catch(() => { void 0; /* 弹窗可能已关闭：尽力等待 */ });
   let bodyText = '';
   for (let i = 0; i < 5 && !bodyText; i++) {
     try { bodyText = await dead.evaluate(() => document.body?.innerText || ''); }
-    catch { await dead.waitForTimeout(300); }
+    catch { await dead.waitForLoadState('load', { timeout: 2_000 }).catch(() => { void 0; /* 尽力等待 */ }); }
   }
   assert.equal(bodyText.includes('需求交互演示'), false, '演示文件缺位不得伪装成功');
   assert.match(bodyText || '404', /404|Unknown|无法|不存在|Error/i, '应呈现明确错误而非空白伪装');
@@ -268,7 +268,7 @@ test('SC-REQ-DETAIL-11 全局快捷键与输入保护', async t => {
   // 预期 2：帮助弹层打开，Tab 后焦点仍在弹层内（圈闭）
   await expect(f.page.locator(SEL.shortcutHelp)).toBeVisible();
   await f.page.keyboard.press('Tab');
-  assert.equal(await f.page.locator(SEL.shortcutHelp).evaluate(el => el.contains(document.activeElement)), true);
+  assert.equal(await f.page.locator(SEL.shortcutHelp).evaluate(el => el.contains(document.activeElement)), true, '全局快捷键与输入保护');
   // 输入：④ Esc 关闭
   await f.page.keyboard.press('Escape');
   // 预期 3：Esc 关闭帮助弹层
@@ -332,7 +332,7 @@ test('SC-REQ-VISUAL-04 抽屉头部与操作行布局', async t => {
     `关闭按钮应在单号右侧同排：id(${idBox.x},${idBox.y}) close(${closeBox.x},${closeBox.y})`);
   // 预期 2：抽屉操作区横向排列（上/下一条按钮分列两端且同行）
   const dir = await f.page.locator('.drawer-actions').evaluate(el => getComputedStyle(el).flexDirection);
-  assert.equal(dir, 'row');
+  assert.equal(dir, 'row', '抽屉头部与操作行布局');
   const prevBox = await f.page.locator(SEL.drawerPrevNav).boundingBox();
   const nextBox = await f.page.locator(SEL.drawerNextNav).boundingBox();
   assert.ok(prevBox.x < nextBox.x && Math.abs(prevBox.y - nextBox.y) < 8, '上/下一条按钮应横向分列两端同行');

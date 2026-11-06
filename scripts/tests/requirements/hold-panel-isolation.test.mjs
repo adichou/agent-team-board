@@ -11,6 +11,7 @@ import { holdQuestion, SEL } from './req-selectors.mjs';
  * 单号：REQ-20261031-004、BUG-20261102-004；来源 holds-completion.mjs#lateSaveCannotReleaseNewPanelBusy。
  */
 test('SC-REQ-HOLD-10 再次打开后旧保存不释放新保存忙态', async t => {
+  // 输入：【文件】一条开发中需求及两项未答决策；【界面】输入第一版答复并保存，响应在途时再点受阻卡的作答入口，输入第二版并保存；【网络】分别挂起两次保存响应，先释放旧响应。
   const held = item(1, { status: 'in-progress', owner: 'codex' });
   const f = await openReqBoard(t, boardData({ items: [held], seed: fs => seedHold(fs, held.id) }));
   const card = f.page.locator(`[data-hold-id="${held.id}"]`);

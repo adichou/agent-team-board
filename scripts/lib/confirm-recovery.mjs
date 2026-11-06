@@ -15,8 +15,8 @@
 // 即可表达，未引入开源依赖。
 
 import { spawnSync } from 'node:child_process';
-import * as confirmStates from './confirm-states.mjs';
-import * as confirmStore from './confirm-store.mjs';
+import { readConfirmTasks, saveConfirmTask } from './confirm-states.mjs';
+import { noteConfirmTaskInterrupted } from './confirm-store.mjs';
 
 // 归属启动时间比对的容差：ps lstart 为秒级本地时间，记录侧为毫秒 ISO（进程启动后毫秒内取样），
 // 5 秒内视为同一实例（启动耗时远小于该值）；超出即判定 pid 已被其他进程复用。
@@ -71,9 +71,9 @@ function interruptConfirmTask(dataDir, seeded, { legacy }) {
     ? '服务重启，运行中的核验/确认任务已中断：结果未落账，请重新核验或确认'
     : `原执行实例（pid=${seeded.ownerPid}）已退出，运行中的核验/确认任务已中断：结果未落账，请重新核验或确认`;
   const task = { ...seeded, status: 'interrupted', reason, finishedAt, updatedAt: finishedAt };
-  confirmStates.saveConfirmTask(dataDir, task);
+  saveConfirmTask(dataDir, task);
   try {
-    confirmStore.noteConfirmTaskInterrupted(dataDir, task.itemId, reason);
+    noteConfirmTaskInterrupted(dataDir, task.itemId, reason);
   } catch { /* 确认记录缺失（已闭环后遗留）：任务账本已标记，无需留痕 */ }
   return task;
 }
@@ -82,7 +82,7 @@ function interruptConfirmTask(dataDir, seeded, { legacy }) {
 // 遍历任务账本 running 记录——归属实例存活则跳过（不误伤），确认退出才恢复落账；
 // 历史无归属记录保持既有兼容中断口径。返回恢复条数。
 export function recoverConfirmTasks(dataDir) {
-  const ledger = confirmStates.readConfirmTasks(dataDir);
+  const ledger = readConfirmTasks(dataDir);
   let recovered = 0;
   for (const seeded of Object.values(ledger.tasks)) {
     if (!seeded || seeded.status !== 'running') continue;

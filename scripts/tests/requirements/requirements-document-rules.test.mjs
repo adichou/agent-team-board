@@ -13,6 +13,7 @@ const markdown = ['# 标题', '', '第一段第一行', '第一段第二行', ''
  * 单号：REQ-20261031-004；来源items-doc-rules.mjs#parseAndMatch、docRefBuilding。
  */
 test('SC-REQ-DOC-01 完整块形态的正式引用行号', async t => {
+  // 输入：【文件】40行README覆盖标题、跨行段落、缩进围栏/松散列表、表格、跨空行引用、变长围栏、异族列表、分隔线和懒续行；【界面】逐块右键讨论。
   const a = item(1, { docs: { 'README.md': markdown } }), f = await openReqBoard(t, boardData({ items: [a] }));
   await openItem(f, a.id); await f.page.locator(drawerTab('README.md')).click();
   const blocks = [['heading', 1, 1], ['para', 3, 4], ['list', 6, 14], ['table', 16, 18], ['quote', 20, 20], ['quote', 22, 22], ['fence', 24, 26], ['fence', 28, 30], ['list', 32, 32], ['list', 33, 33], ['hr', 35, 35], ['list', 37, 38], ['para', 40, 40]];
@@ -42,6 +43,7 @@ test('SC-REQ-DOC-01 完整块形态的正式引用行号', async t => {
  * 单号：REQ-20261031-004；来源items-doc-rules.mjs#selectionLines。
  */
 test('SC-REQ-DOC-02 选区精确行与整块回退', async t => {
+  // 输入：【文件】同40行README；【界面】在已渲染文本建立浏览器原生选区（段落第二行、围栏代码、列表文本），右键讨论。
   const a = item(1, { docs: { 'README.md': markdown } }), f = await openReqBoard(t, boardData({ items: [a] }));
   await openItem(f, a.id); await f.page.locator(drawerTab('README.md')).click();
   for (const [start, selected, range] of [[3, '第一段第二行', '第 4 行'], [24, '代码一', '第 25 行'], [6, '项目二', '第 6–14 行']]) {
@@ -76,6 +78,7 @@ test('SC-REQ-DOC-02 选区精确行与整块回退', async t => {
  * 单号：REQ-20261031-004；来源items-doc-rules.mjs#docRefBuilding。
  */
 test('SC-REQ-DOC-03 引用路径的需求与两类Bug矩阵', async t => {
+  // 输入：【文件】三种目录的README；【界面】逐项打开文档，无选区右键第一行复制讨论引用。
   const req = item(1), standalone = item(2, { id: 'BUG-20261001-002', type: 'bug' }), nested = item(3, { id: 'BUG-20261001-003', type: 'bug', parent: req.id });
   const f = await openReqBoard(t, boardData({ items: [req, standalone], seed(fs) {
     fs.writeFileSync(`${BOARD_ROOT}/data/requirements/${req.id}/bugs/${nested.id}/README.md`, `# ${nested.id}\n\n## 描述\n\n归属Bug正文\n`);
@@ -101,6 +104,7 @@ test('SC-REQ-DOC-03 引用路径的需求与两类Bug矩阵', async t => {
  * 单号：REQ-20261031-004；来源items-doc-link.mjs#demoLinkForms。
  */
 test('SC-REQ-DOC-04 演示链接完整形态矩阵', async t => {
+  // 输入：【文件】README含11种链接形态及两个演示文件；【界面】查看所有链接并实际打开三种受支持写法。
   const forms = [['dot', './ui-demo.html'], ['bare', 'ui-demo.html'], ['htm', 'layout-demo.htm'], ['http', 'https://example.com/page.html'], ['anchor', '#section'], ['subdir', 'sub/page.html'], ['parent', '../other.html'], ['root', '/abs.html'], ['empty', ''], ['markdown', './notes.md'], ['query', 'ui-demo.html?x=1']];
   const a = item(1, { docs: { 'README.md': '# 链接矩阵\n\n' + forms.map(([label, href]) => `[${label}](${href})`).join('\n\n'), 'ui-demo.html': '<h1>真实演示内容</h1>', 'layout-demo.htm': '<h1>真实演示内容</h1>' } });
   const f = await openReqBoard(t, boardData({ items: [a] }));
@@ -134,6 +138,7 @@ test('SC-REQ-DOC-04 演示链接完整形态矩阵', async t => {
  * 单号：REQ-20261031-004；来源items-doc-link.mjs#docImageForms。
  */
 test('SC-REQ-DOC-05 截图形态灯箱与失败占位', async t => {
+  // 输入：【文件】a b.png有效PNG，c.png缺失；README另有子目录、HTTPS回环、data和根相对图片；【界面】查看两种接管URL、点击放大，再释放缺失图片响应。
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jGd0AAAAASUVORK5CYII=', 'base64');
   const untouched = ['attachments/sub/d.png', 'https://127.0.0.1:1/a.png', `data:image/png;base64,${png.toString('base64')}`, '/static/a.png', '#anchor'];
   const a = item(1, { docs: { 'README.md': '# 截图矩阵\n\n![rel](attachments/a%20b.png)\n\n![dot](./attachments/c.png)\n\n' + untouched.map((src, n) => `![keep${n}](${src})`).join('\n\n') } });

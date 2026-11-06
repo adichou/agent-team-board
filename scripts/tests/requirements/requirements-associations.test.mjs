@@ -45,7 +45,7 @@ test('SC-REQ-ASSOC-02 关联 Git 提交号展示及复制', async t => {
   // 预期 1：徽标 data-copy-hash 等于真实提交 hash
   await expect(row(f, a.id).locator(SEL.commitHashBadge)).toHaveAttribute('data-copy-hash', hash);
   // 预期 1b：关联提交主题含条目单号（开发到待测试自动 commit 的条目/提交索引口径）
-  assert.match(f.environment.git.t_log()[0].subject, new RegExp(a.id));
+  assert.match(f.environment.git.t_log()[0].subject, new RegExp(a.id), '关联提交主题含条目单号（开发到待测试自动 commit 的条目/提交索引口径）');
   // 输入：② 双击徽标复制完整 hash
   await row(f, a.id).locator(SEL.commitHashBadge).dblclick();
   // 预期 2：双击后剪贴板为完整 hash
@@ -107,7 +107,7 @@ test('SC-REQ-ASSOC-05 Markdown 文档移除脚本和事件属性', async t => {
   // 预期 2：脚本与事件属性被清理（DOM 中无 script/[onclick]）
   await expect(f.page.locator('#docView script, #docView [onclick]')).toHaveCount(0);
   // 预期 3：脚本未执行副作用（body 未被打上 data-unsafe 标记）
-  assert.equal(await f.page.locator('body').getAttribute('data-unsafe'), null);
+  assert.equal(await f.page.locator('body').getAttribute('data-unsafe'), null, '脚本未执行副作用（body 未被打上 data-unsafe 标记）');
 });
 
 /** 场景：文档缺失截图显示「无法加载」占位，合法截图点击进入灯箱并可 Escape 关闭。单号 REQ-20261021-001。 单号 REQ-20260909-009（来源 item-shot-ui.test.mjs）。 */

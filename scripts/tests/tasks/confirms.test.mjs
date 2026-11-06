@@ -137,14 +137,14 @@ test('SC-CONFIRM-07 开发确认候选与保持挂起', async t => {
   // （confirmScopeForRun）以 porcelain 与预留快照差集归因候选路径，src/feature.js 相对
   // run.json 快照（.gitignore/package.json）为新增
   const f = await openConfirmation(t, 'develop', { gitChanges: ['?? .gitignore', '?? package.json', '?? src/feature.js', '?? agent-team-board/data/shared/scratch.md'] });
-  // 预期 0：三动作按钮均带 title 与 aria-label（悬停/读屏可见场景与后果），按钮区上方有可见对照指引行
+  // 预期 1：三动作按钮均带 title 与 aria-label（悬停/读屏可见场景与后果），按钮区上方有可见对照指引行
   for (const btn of ['#confirmKeepBtn', '#confirmVerifyBtn', '#confirmContinueBtn']) {
     await expect(f.page.locator(btn)).toHaveAttribute('title', /.+/);
     await expect(f.page.locator(btn)).toHaveAttribute('aria-label', /.+/);
   }
   await expect(f.page.locator('.confirm-btn-guide')).toContainText('保持挂起＝暂不处理');
   await expect(f.page.locator('.confirm-btn-guide')).toContainText('确认并继续＝授权补交剩余路径');
-  // 预期 1：真实候选文件可见；归属待确认组提供批量计入/排除条（不依赖逐项选择）
+  // 预期 2：真实候选文件可见；归属待确认组提供批量计入/排除条（不依赖逐项选择）
   await expect(f.page.locator('#confirmForm')).toContainText('src/feature.js');
   await expect(f.page.locator('#confirmForm')).toContainText('归属待确认');
   await expect(f.page.locator('[data-confirm-batch="include"]')).toBeVisible();
@@ -154,7 +154,7 @@ test('SC-CONFIRM-07 开发确认候选与保持挂起', async t => {
   await f.page.locator('#confirmNote').fill('稍后核对');
   await f.page.locator('#confirmKeepBtn').click();
   await expect(f.page.locator('#confirmPanelMsg')).toContainText('已保持挂起');
-  // 预期 2：说明落盘、记录保持挂起、零补交提交
+  // 预期 3：说明落盘、记录保持挂起、零补交提交
   assert.equal(confirmRecord(f).keepNote, '稍后核对', '保持挂起说明应落盘');
   assert.equal(confirmRecord(f).state, 'waiting', '记录应保持挂起');
   assert.deepEqual(f.environment.git.t_log(), before, '保持挂起不能补交');
@@ -237,6 +237,7 @@ test('SC-CONFIRM-10 旧草稿响应不释放新面板忙态', async t => {
  * 单号 REQ-20261031-004（来源 confirm-lifecycle-migration.mjs#actualSixtySecondTimeoutReleasesBusyAndMakesRetryPossible）。
  */
 test('SC-CONFIRM-11 六十秒超时释放忙态', async t => {
+  // 输入：【文件】waiting 分析确认；【界面】门面 gate 模式填写“等待超时的回答”，继续响应等待后手动触发超时，再放行迟到响应。
   const f = await openConfirmation(t, 'analyze', { timerMock: { mode: 'gate' } }), gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${CONFIRM_ID}/continue`, phase: 'response', wait: gate.promise, once: true });
   try {
@@ -268,8 +269,7 @@ test('SC-CONFIRM-12 busy关闭入口与原因归类', async t => {
   await f.page.locator('#confirmPanelCancel').click();
   await f.page.locator(`[data-confirm-panel="${CONFIRM_ID}"]`).click();
   await expect(f.page.locator('#confirmForm')).toBeVisible();
-  // 预期 1：归类结论条给出 index-lock 人话结论与处理指引
-  // 预期 1：队列卡片的挂起原因按归类呈现「人话结论」条（index-lock 可重试）
+  // 预期 1：归类结论条给出 index-lock 人话结论与处理指引；队列卡片挂起原因按归类呈现「人话结论」条（可重试）
   await expect(f.page.locator('.confirm-classify.k-index-lock').first()).toContainText('git 索引被并发进程占用（瞬时冲突，可重试）', { timeout: 10_000 });
   // 预期 2：面板内错误块保留摘要与完整原始输出（含 index.lock / File exists 关键段），可复制
   await expect(f.page.locator('.confirm-err-summary')).toContainText('Git 失败摘要：自动提交失败');
@@ -391,8 +391,11 @@ test('SC-CONFIRM-14 关闭后迟到成功不发布', async t => {
     await expect.poll(() => f.requests('POST', `/api/confirms/${CONFIRM_ID}/continue`).filter(r => r.response).length).toBe(1);
     // 预期 1：服务端真实恢复（记录 resolved）——迟到成功确已发生
     await expect.poll(() => confirmRecord(f).state).toBe('resolved');
-    // 预期 2：迟到成功不向已关闭面板发布「已确认恢复」toast
-    await f.page.waitForTimeout(300);
+    // 预期 2：迟到成功不向已关闭面板发布「已确认恢复」toast——面板已关，确认端点轮询停增，
+    // 观察时钟改用全局 /api/board 轮询（页面处理响应与 toast 的周期仍在推进）
+    const boardPolls = () => f.requests('GET', '/api/board').length;
+    const pollsBeforeToast = boardPolls();
+    await expect.poll(boardPolls, { timeout: 10_000 }).toBeGreaterThan(pollsBeforeToast);
     await expect(f.page.locator('#toast')).not.toContainText('已确认恢复');
   } finally { gate.resolve(); }
 });
@@ -406,6 +409,7 @@ test('SC-CONFIRM-14 关闭后迟到成功不发布', async t => {
  * 单号 REQ-20261031-004（来源 app-presentation-completion.mjs#confirmationProgressKeepsStageAndTimeoutRules）。
  */
 test('SC-CONFIRM-15 确认任务阶段进度与终态收敛', async t => {
+  // 输入：【文件】确认账本挂一条 running/continue/stage=test 的任务（开始时间固定），  时钟冻结在开始后 5 秒；随后任务转 finished。【界面】打开确认面板读进度行。
   const seedTask = (fs, task) => {
     seedDevelopConfirm(fs);
     fs.writeFileSync(`${BOARD_ROOT}/runtime/confirms/tasks.json`, JSON.stringify({ version: 1, tasks: { [CONFIRM_ID]: task } }));
@@ -546,6 +550,7 @@ test('SC-CONFIRM-19 测试失败时继续被拒绝', async t => {
  * 单号：REQ-20261031-004；来源input-rule-completion.mjs#analysisAnswerMergeAndEmptyFiltering。
  */
 test('SC-CONFIRM-20 分析答复归一完整矩阵', async t => {
+  // 输入：【文件】Q1有方案A选项、Q2可空；【界面】逐世界填写并保存草稿。
   for (const [picked, text, expected] of [[false, ' ', null], [true, '', '方案 A'], [true, ' 方案 A ', '方案 A'], [true, ' 补充 ', '方案 A（补充：补充）'], [false, ' 独立答复 ', '独立答复']]) {
     const f = await openConfirmation(t);
     if (picked) await f.page.locator('input[name="cq-Q1"][value="方案 A"]').check();
@@ -570,6 +575,7 @@ test('SC-CONFIRM-20 分析答复归一完整矩阵', async t => {
  * 单号：REQ-20261031-004；来源confirm-lifecycle-migration.mjs#W1、W2。
  */
 test('SC-CONFIRM-21 关闭停止观察与默认终态返回', async t => {
+  // 输入：【文件】开发确认、真实项目测试脚本；【命令】npm测试进程通过闸门停在运行态；【界面】确认后首次任务读取在途时Esc关闭，再放行；另一轮点重新核验并等待成功。
   for (const close of [true, false]) {
     const run = Promise.withResolvers(), read = Promise.withResolvers();
     let f;
@@ -626,6 +632,7 @@ test('SC-CONFIRM-21 关闭停止观察与默认终态返回', async t => {
  * 单号：REQ-20261031-004；来源confirms-completion.mjs#resumeFetchSingleFlightAndEmptyPromptNeverCopies。
  */
 test('SC-CONFIRM-22 空续跑提示词与读取单飞', async t => {
+  // 输入：【文件】已确认分析记录及空白批次prompt；【网络】显式复制后的真实current响应闸门；【界面】点击复制并在原坐标再点一次，放行后重新获取。
   const f = await openConfirmation(t, 'analyze', { seed(fs) {
     seedAnalysisConfirm(fs);
     const ledgerFile = `${BOARD_ROOT}/runtime/confirms/confirms.json`, ledger = JSON.parse(fs.readTextFile(ledgerFile));
@@ -659,6 +666,7 @@ test('SC-CONFIRM-22 空续跑提示词与读取单飞', async t => {
  * 单号：REQ-20261031-004；来源app-rules-completion.mjs#attributionExcludesCommittedPaths。
  */
 test('SC-CONFIRM-23 批量归属排除已入库路径与摘要', async t => {
+  // 输入：【文件】本单feature、待定共享external.md和已提交共享committed.md；【Git】已提交路径不在工作树差异；【界面】全部计入，再逐项排除external。
   const external = 'agent-team-board/data/shared/external.md', committed = 'agent-team-board/data/shared/committed.md';
   const f = await openConfirmation(t, 'develop', {
     gitChanges: ['?? src/feature.js', `?? ${external}`],
@@ -701,8 +709,8 @@ test('SC-CONFIRM-24 成功提示详情回读后驻留', async t => {
   const identity = await f.page.evaluate(() => ({
     same: window.__bugMsgEl === document.querySelector('#confirmPanelMsg'),
     count: document.querySelectorAll('#confirmPanelMsg').length,
-    role: document.querySelector('#confirmPanelMsg').getAttribute('role'),
-    live: document.querySelector('#confirmPanelMsg').getAttribute('aria-live'),
+    role: document.querySelector('#confirmPanelMsg').getAttribute('role'), /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
+    live: document.querySelector('#confirmPanelMsg').getAttribute('aria-live'), /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
   }));
   assert.equal(identity.same, true, '详情重渲染前后反馈节点必须是同一 DOM 节点（live region 身份稳定）');
   assert.equal(identity.count, 1, '反馈节点不得重复（不得生成第二个 #confirmPanelMsg）');

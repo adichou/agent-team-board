@@ -13,7 +13,7 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { AtbError, writeJsonAtomic } from './core.mjs';
-import * as flow from './publish-flow.mjs';
+import { customDocFilesOf, customDocsExpandConflict, customDocsOf, docLangsOf, isPublishDocFile, normalizeCustomDocName, normalizeDocLangs, normalizeLangsList } from './publish-flow.mjs';
 
 const pad = (n, len) => String(n).padStart(len, '0');
 const nowIso = () => new Date().toISOString();
@@ -536,7 +536,7 @@ export function recordDocsCommit(dataDir, id, { commitHash, files, scopeFp } = {
   if (!/^[0-9a-f]{40}$/i.test(String(commitHash || ''))) throw new AtbError('文档提交记录缺少有效 commit hash');
   if (!files || typeof files !== 'object') throw new AtbError('文档提交记录缺少文件清单');
   for (const name of Object.keys(files)) {
-    if (!flow.isPublishDocFile(name, flow.docLangsOf(v), flow.customDocsOf(v))) throw new AtbError(`非发布文档文件：${name}`);
+    if (!isPublishDocFile(name, docLangsOf(v), customDocsOf(v))) throw new AtbError(`非发布文档文件：${name}`);
   }
   v.docs = {
     commitHash: String(commitHash).toLowerCase(),
@@ -576,7 +576,7 @@ function markDocsScopeStale(dataDir, v, reason) {
 // hash 缺省按 readFile（缺省读项目根磁盘）现算当前内容。
 export function recordDocsReview(dataDir, id, { file, hash, readFile } = {}) {
   const v = readVersion(dataDir, id);
-  if (!flow.isPublishDocFile(file, flow.docLangsOf(v), flow.customDocsOf(v))) throw new AtbError(`非发布文档文件：${file || '（空）'}（仅语言集内文档可审核）`);
+  if (!isPublishDocFile(file, docLangsOf(v), customDocsOf(v))) throw new AtbError(`非发布文档文件：${file || '（空）'}（仅语言集内文档可审核）`);
   let h = String(hash || '');
   if (!h) {
     const read = typeof readFile === 'function'
@@ -604,9 +604,9 @@ export function saveDocLangs(dataDir, id, { langs, by = 'board' } = {}) {
   const v = readVersion(dataDir, id);
   if (v.status === 'merging') throw new BuildConflictError('版本合并中，暂不可修改文档语言集');
   if (isReleased(v, dataDir)) throw new BuildConflictError('已正式发布，范围锁定（如需调整请新建版本）');
-  const r = Array.isArray(langs) ? flow.normalizeLangsList(langs) : flow.normalizeDocLangs(langs);
+  const r = Array.isArray(langs) ? normalizeLangsList(langs) : normalizeDocLangs(langs);
   if (r.error) throw new AtbError(r.error);
-  const conflict = flow.customDocsExpandConflict(flow.customDocsOf(v), r.langs);
+  const conflict = customDocsExpandConflict(customDocsOf(v), r.langs);
   if (conflict) {
     throw new AtbError(`语言集展开后自定义文档重名：${conflict.a} 与 ${conflict.b} 均展开出 ${conflict.file}；请先移除或改名其中一个自定义文档再改语言集`);
   }
@@ -624,8 +624,8 @@ export function addCustomDoc(dataDir, id, { name, by = 'board' } = {}) {
   const v = readVersion(dataDir, id);
   if (v.status === 'merging') throw new BuildConflictError('版本合并中，暂不可修改自定义文档清单');
   if (isReleased(v, dataDir)) throw new BuildConflictError('已正式发布，范围锁定，如需调整请新建版本');
-  const existing = flow.customDocsOf(v);
-  const r = flow.normalizeCustomDocName(name, { existing, langs: flow.docLangsOf(v) });
+  const existing = customDocsOf(v);
+  const r = normalizeCustomDocName(name, { existing, langs: docLangsOf(v) });
   if (r.error) throw new AtbError(r.error);
   v.customDocs = [...existing, r.key];
   v.by = by;
@@ -645,9 +645,9 @@ export function removeCustomDoc(dataDir, id, { key, by = 'board', projectRoot = 
   if (v.status === 'merging') throw new BuildConflictError('版本合并中，暂不可修改自定义文档清单');
   if (isReleased(v, dataDir)) throw new BuildConflictError('已正式发布，范围锁定，如需调整请新建版本');
   const k = String(key || '').trim().toUpperCase();
-  const existing = flow.customDocsOf(v);
+  const existing = customDocsOf(v);
   if (!existing.includes(k)) throw new AtbError(`自定义文档不在清单中：${k || '（空）'}`);
-  const removedFiles = flow.customDocFilesOf(k, flow.docLangsOf(v)).map((f) => f.file);
+  const removedFiles = customDocFilesOf(k, docLangsOf(v)).map((f) => f.file);
   if (v.review?.files && Object.keys(v.review.files).length) {
     const files = { ...v.review.files };
     for (const f of removedFiles) delete files[f];

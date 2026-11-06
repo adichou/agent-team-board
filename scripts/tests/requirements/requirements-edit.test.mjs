@@ -17,7 +17,7 @@ test('SC-REQ-EDIT-01 编辑初始值与取消', async t => {
   const f = await openReqBoard(t, boardData({ items: [a] }));
   // 输入：① 点卡片「编辑」按钮（回填表单）
   await row(f, a.id).getByRole('button', { name: `编辑 ${a.id} 标题与描述`, exact: true }).click();
-  // 预期 0：编辑面板为右侧侧拉面板（side-panel 形态，与「＋ 新建」面板同宽停靠右侧）
+  // 预期 1：编辑面板为右侧侧拉面板（side-panel 形态，与「＋ 新建」面板同宽停靠右侧）
   await expect(f.page.locator(SEL.editModal)).toHaveClass(/side-panel/);
   const editBox = await f.page.locator(SEL.editModal).boundingBox();
   assert.ok(editBox.x > 720, `编辑面板应停靠右侧：x ${editBox.x}`);
@@ -28,17 +28,17 @@ test('SC-REQ-EDIT-01 编辑初始值与取消', async t => {
   await f.page.locator(SEL.newCancelButton).click();
   // 输入：② 再点卡片「编辑」按钮回填表单
   await row(f, a.id).getByRole('button', { name: `编辑 ${a.id} 标题与描述`, exact: true }).click();
-  // 预期 1：表单正确回填种子标题/描述，编辑入口不误开详情抽屉
+  // 预期 2：表单正确回填种子标题/描述，编辑入口不误开详情抽屉
   await expect(f.page.locator(SEL.editTitleInput)).toHaveValue(a.title);
   await expect(f.page.locator(SEL.editDescInput)).toHaveValue(a.description);
   await expect(f.page.locator(SEL.drawerTitle)).toHaveCount(0);
   // 输入：② 改标题为「取消的修改」；③ 点「取消」
   await f.page.locator(SEL.editTitleInput).fill('取消的修改');
   await f.page.locator(SEL.editCancelButton).click();
-  // 预期 2：取消后面板关闭、状态与 content POST 均无变化
+  // 预期 3：取消后面板关闭、状态与 content POST 均无变化
   await expect(f.page.locator(SEL.editModal)).toBeHidden();
-  assert.equal(readState(f, a.id).title, a.title);
-  assert.equal(f.requests('POST', `/api/item/${a.id}/content`).length, 0);
+  assert.equal(readState(f, a.id).title, a.title, '编辑初始值与取消');
+  assert.equal(f.requests('POST', `/api/item/${a.id}/content`).length, 0, '编辑初始值与取消');
 });
 
 /** 场景：无变化与空白标题两种提交均被前端拦截提示，不发出 content 请求。单号 REQ-20261021-001。 */
@@ -57,7 +57,7 @@ test('SC-REQ-EDIT-02 编辑无变化与空标题校验', async t => {
   // 预期 2：提示「标题不能为空」且焦点回标题框，两种提交均不发 content POST
   await expect(f.page.locator(SEL.editMessage)).toHaveText('标题不能为空');
   await expect(f.page.locator(SEL.editTitleInput)).toBeFocused();
-  assert.equal(f.requests('POST', `/api/item/${a.id}/content`).length, 0);
+  assert.equal(f.requests('POST', `/api/item/${a.id}/content`).length, 0, '编辑无变化与空标题校验');
 });
 
 /** 场景：详情内编辑保存后标题去空格落盘，README 描述节整体替换且验收标准节保留，抽屉刷新。单号 REQ-20261021-001。 单号 REQ-20260908-011（来源 edit-content.test.mjs）。 单号 REQ-20260907-011（来源 rename-reject.test.mjs）。 */
@@ -75,12 +75,12 @@ test('SC-REQ-EDIT-03 编辑标题描述并刷新详情', async t => {
   await expect(f.page.locator(SEL.editModal)).toBeHidden();
   await expect(f.page.locator(SEL.drawerTitle)).toHaveText('更新后的标题');
   await expect(row(f, a.id)).toContainText('更新后的标题');
-  assert.equal(readState(f, a.id).title, '更新后的标题');
+  assert.equal(readState(f, a.id).title, '更新后的标题', '编辑标题描述并刷新详情');
   // 预期 2：README 描述节整体替换为两行改动且验收标准节保留，条目数量不变
   const readme = f.environment.fs.readTextFile(`${itemDirectory(a)}/README.md`);
-  assert.match(readme, /第一行改动\n第二行改动/);
-  assert.match(readme, /## 验收标准/);
-  assert.equal(readItems(f).length, 1);
+  assert.match(readme, /第一行改动\n第二行改动/, '编辑标题描述并刷新详情');
+  assert.match(readme, /## 验收标准/, '编辑标题描述并刷新详情');
+  assert.equal(readItems(f).length, 1, '编辑标题描述并刷新详情');
 });
 
 /** 场景：编辑表单读取失败显示错误并隐藏表单，重试后正确回填种子值。单号 REQ-20261021-001。 */
@@ -112,7 +112,7 @@ test('SC-REQ-EDIT-05 README 缺描述节拒绝伪空表单', async t => {
   await expect(f.page.locator(SEL.editError)).toContainText('缺少');
   await expect(f.page.locator(SEL.editForm)).toBeHidden();
   // 预期 2：原始 README 逐字保留不被覆盖
-  assert.equal(f.environment.fs.readTextFile(`${itemDirectory(a)}/README.md`), '# 缺少描述节\n');
+  assert.equal(f.environment.fs.readTextFile(`${itemDirectory(a)}/README.md`), '# 缺少描述节\n', '原始 README 逐字保留不被覆盖');
 });
 
 /** 场景：content 保存失败保留编辑草稿且状态文件不变，重试后标题落盘。单号 REQ-20261021-001。 */
@@ -128,12 +128,12 @@ test('SC-REQ-EDIT-06 保存失败保留编辑草稿', async t => {
   // 预期 1：失败时错误可见、草稿保留、状态文件不变
   await expect(f.page.locator(SEL.editMessage)).toContainText('编辑暂不可保存');
   await expect(f.page.locator(SEL.editTitleInput)).toHaveValue('保留我的草稿');
-  assert.equal(readState(f, a.id).title, a.title);
+  assert.equal(readState(f, a.id).title, a.title, '保存失败保留编辑草稿');
   // 输入：③ 再次保存重试
   await f.page.locator(SEL.editSaveButton).click();
   // 预期 2：重试后面板关闭、标题落盘
   await expect(f.page.locator(SEL.editModal)).toBeHidden();
-  assert.equal(readState(f, a.id).title, '保留我的草稿');
+  assert.equal(readState(f, a.id).title, '保留我的草稿', '保存失败保留编辑草稿');
 });
 
 /** 场景：保存中面板不可用 Escape 关闭、重复提交不产生第二个请求，放行后保存落盘。单号 REQ-20261021-001。 */
@@ -162,7 +162,7 @@ test('SC-REQ-EDIT-07 编辑保存中禁止关闭与重复写入', async t => {
   } finally { gate.resolve(); }
   // 预期 4：放行后保存成功落盘
   await expect(f.page.locator(SEL.editModal)).toBeHidden();
-  assert.equal(readState(f, a.id).title, '保存中的标题');
+  assert.equal(readState(f, a.id).title, '保存中的标题', '编辑保存中禁止关闭与重复写入');
 });
 
 /** 场景：删除确认框取消零请求保留条目，确认后目录与状态移除并生成含单号的删除留痕。单号 REQ-20261021-001。 单号 REQ-20260908-003（来源 item-delete.test.mjs）。 单号 REQ-20260923-004（来源 req-20260923-004.test.mjs）。 */
@@ -174,8 +174,8 @@ test('SC-REQ-EDIT-08 删除取消与确认删除', async t => {
   await f.page.locator(SEL.drawerDeleteButton).click();
   await f.page.locator('.confirm-box').getByRole('button', { name: '取消', exact: true }).click();
   // 预期 1：取消路径条目保留、零 DELETE 请求
-  assert.equal(readItems(f).length, 1);
-  assert.equal(f.requests('DELETE', `/api/item/${a.id}`).length, 0);
+  assert.equal(readItems(f).length, 1, '取消路径条目保留、零 DELETE 请求');
+  assert.equal(f.requests('DELETE', `/api/item/${a.id}`).length, 0, '删除取消与确认删除');
   // 输入：② 再点「删除」→ 确认框点「删除」
   await f.page.locator(SEL.drawerDeleteButton).click();
   await f.page.locator('.confirm-box').getByRole('button', { name: '删除', exact: true }).click();
@@ -198,7 +198,7 @@ test('SC-REQ-EDIT-09 删除失败保留原条目', async t => {
   await f.page.locator('.confirm-box').getByRole('button', { name: '删除', exact: true }).click();
   // 预期 1：失败时 toast 可见、条目目录保留
   await expect(f.page.locator(SEL.toast)).toContainText('删除暂不可用');
-  assert.ok(f.environment.fs.exists(itemDirectory(a)));
+  assert.ok(f.environment.fs.exists(itemDirectory(a)), '删除失败保留原条目');
   // 输入：③ 再点删除并确认重试
   await row(f, a.id).locator(SEL.deleteButton).click();
   await f.page.locator('.confirm-box').getByRole('button', { name: '删除', exact: true }).click();

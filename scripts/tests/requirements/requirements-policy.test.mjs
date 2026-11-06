@@ -32,7 +32,7 @@ test('SC-REQ-POLICY-01 依赖选择搜索保存与重读', async t => {
   // 预期 3：保存成功，policies.json 中 001 的 dependsOn=[002]
   await expect(f.page.locator(SEL.toast)).toContainText('已保存');
   const policies = JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/dispatch/policies.json`));
-  assert.deepEqual(policies.items[a.id].dependsOn, [b.id]);
+  assert.deepEqual(policies.items[a.id].dependsOn, [b.id], '依赖选择搜索保存与重读');
   // 输入：关闭抽屉后重开 001 再展开依赖设置
   await f.page.locator(SEL.drawerCloseButton).click();
   await openItem(f, a.id);
@@ -60,7 +60,7 @@ test('SC-REQ-POLICY-02 依赖保存失败保留选择', async t => {
   await f.page.locator(SEL.depSaveButton).click();
   // 预期 2：重试成功，dependsOn=[002] 实际持久化
   await expect(f.page.locator(SEL.toast)).toContainText('已保存');
-  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/dispatch/policies.json`)).items[a.id].dependsOn, [b.id]);
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/dispatch/policies.json`)).items[a.id].dependsOn, [b.id], '依赖保存失败保留选择');
 });
 
 /** 场景：循环依赖被服务端拒绝。单号 REQ-20261021-001。 */
@@ -81,7 +81,7 @@ test('SC-REQ-POLICY-03 循环依赖被服务端拒绝', async t => {
   // 预期 1：界面显示明确循环错误
   await expect(f.page.locator(SEL.depError)).toContainText(/环|循环/);
   // 预期 2：policies.json 中 001 无策略记录（非法依赖不落盘）
-  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/dispatch/policies.json`)).items[a.id], undefined);
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/dispatch/policies.json`)).items[a.id], undefined, 'policies.json 中 001 无策略记录（非法依赖不落盘）');
 });
 
 /** 场景：条目显式模型与恢复继承。单号 REQ-20261021-001。 */
@@ -102,7 +102,7 @@ test('SC-REQ-POLICY-04 条目显式模型与恢复继承', async t => {
   // 预期 2：显式保存成功，policies.json 中 modelSelection 逐字一致
   await expect(f.page.locator(SEL.toast)).toContainText('已保存');
   let policy = JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/dispatch/policies.json`)).items[a.id];
-  assert.deepEqual(policy.modelSelection, { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' });
+  assert.deepEqual(policy.modelSelection, { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' }, '条目显式模型与恢复继承');
   // 输入：方式改回 inherit 并保存
   await f.page.locator(SEL.itemModelMode).selectOption('inherit');
   await f.page.locator(SEL.itemModelSaveButton).click();

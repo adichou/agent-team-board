@@ -26,7 +26,7 @@ test('SC-REQ-ROBUST-01 首次看板读取失败与重载恢复', async t => {
   await expect(row(f, a.id)).toBeVisible();
   await expect(f.page.locator(SEL.pollState)).not.toHaveClass(/off/);
   // 预期 3：磁盘数据无自动写入
-  assert.equal(readItems(f).length, 1);
+  assert.equal(readItems(f).length, 1, '磁盘数据无自动写入');
 });
 
 /** 场景：关闭编辑面板后迟到读取不回填。单号 REQ-20261021-001。 */
@@ -111,7 +111,7 @@ test('SC-REQ-ROBUST-05 新建条目不抢占当前详情', async t => {
   // 预期 2：原条目详情保持打开不被抢占
   await expect(f.page.locator(SEL.drawerTitle)).toHaveText(a.title);
   // 预期 3：磁盘条目变 2 条
-  assert.equal(readItems(f).length, 2);
+  assert.equal(readItems(f).length, 2, '磁盘条目变 2 条');
 });
 
 /** 场景：轮询吸收另一个浏览器页面的变更。单号 REQ-20261021-001。 */
@@ -179,10 +179,10 @@ test('SC-REQ-ROBUST-08 切换项目隔离列表与新建目标', async t => {
   // 预期 3：提交后弹窗关闭，创建 POST 的 project 参数指向第二项目，状态目录落 2 个条目文件
   await expect(f.page.locator(SEL.newModal)).toBeHidden();
   const call = f.requests('POST', '/api/new')[0];
-  assert.equal(new URLSearchParams(call.query).get('project'), other);
-  assert.equal(f.environment.fs.listDir(`${other}/agent-team-board/runtime/status`).length, 2);
+  assert.equal(new URLSearchParams(call.query).get('project'), other, '切换项目隔离列表与新建目标');
+  assert.equal(f.environment.fs.listDir(`${other}/agent-team-board/runtime/status`).length, 2, '切换项目隔离列表与新建目标');
   // 预期 4：主项目条目不受影响
-  assert.equal(readItems(f).length, 1);
+  assert.equal(readItems(f).length, 1, '主项目条目不受影响');
 });
 
 /** 场景：前端对「未知接口」错误附加重启指引——常驻服务路由在启动时固化而静态前端实时读盘，

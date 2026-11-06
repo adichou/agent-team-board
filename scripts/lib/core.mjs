@@ -96,10 +96,6 @@ export function resolveActorName(explicit) {
   return __actorNameCache;
 }
 
-export function __resetActorCacheForTest() {
-  __actorNameCache = null;
-}
-
 export function actor() {
   return resolveActorName(null);
 }

@@ -282,6 +282,7 @@ test('SC-BUILD-FLOW-11 合并页隔离分析呈现', async t => {
  * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#moduleDispatchPreservesRestoreAndReleaseOrder 页签恢复段）。
  */
 test('SC-BUILD-FLOW-12 构建页签快照恢复', async t => {
+  // 输入：【界面】写入含 build 子页签的浏览快照（sessionStorage viewstate），带 view=build 重进。
   const f = await openBuild(t);
   await f.page.evaluate(([key, snapshot]) => sessionStorage.setItem(key, JSON.stringify(snapshot)),
     ['atb.viewstate:/mock/project', { v: 1, view: 'build', build: { tab: 'branches' } }]);
@@ -305,8 +306,10 @@ test('SC-BUILD-FLOW-13 轮询随进出收敛', async t => {
   await f.page.reload();
   await expect(f.page.locator('#buildView')).toBeVisible();
   const base = reads();
-  // 预期 1：空闲停留不产生叠加轮询（读取不爆发：增量 ≤ 3）
-  await f.page.waitForTimeout(5_200);
+  // 预期 1：空闲停留不产生叠加轮询——以全局 /api/board 两个轮询周期为可观察时钟，build/state 增量仍 ≤ 3
+  const boardPolls = () => f.requests('GET', '/api/board').length;
+  const basePolls = boardPolls();
+  await expect.poll(boardPolls, { timeout: 15_000 }).toBeGreaterThanOrEqual(basePolls + 2);
   assert.ok(reads() - base <= 3, `空闲停留不得叠加轮询读取，实得 +${reads() - base}`);
   // 输入：再重进一次（每次进入恰一次进入读取，不重复叠加）
   await f.page.reload();
@@ -314,10 +317,12 @@ test('SC-BUILD-FLOW-13 轮询随进出收敛', async t => {
   await expect.poll(() => reads()).toBeGreaterThan(base);
   // 输入：切回需求页（离开构建模块）
   await f.page.locator('[data-view="status"]').first().click();
-  await f.page.waitForTimeout(2_600);
+  // 预期 2：离开后读取停增——以全局 /api/board 轮询推进为可观察时钟
+  const boardPollsAfterLeave = () => f.requests('GET', '/api/board').length;
+  await expect.poll(boardPollsAfterLeave, { timeout: 10_000 }).toBeGreaterThan(basePolls);
+  const pollsMid = boardPollsAfterLeave();
   const afterLeave = reads();
-  await f.page.waitForTimeout(2_600);
-  // 预期 2：离开后读取停增
+  await expect.poll(boardPollsAfterLeave, { timeout: 10_000 }).toBeGreaterThan(pollsMid);
   assert.equal(reads(), afterLeave, '离开构建页后不得继续读取构建状态');
 });
 
@@ -328,6 +333,7 @@ test('SC-BUILD-FLOW-13 轮询随进出收敛', async t => {
  * 单号：REQ-20261031-004；来源build-boundary-completion.mjs#buildVersionAndReviewModels、build-lifecycle-completion.mjs#restoredLegacyStepAndMissingVersionConverge。
  */
 test('SC-BUILD-FLOW-14 删除资格与失效旧快照', async t => {
+  // 输入：【文件】published/merging版本及空版本列表；【界面】查看删除按钮，写入历史浏览快照（deleted/link）后重进发布页。
   for (const version of [{ ...VERSION, release: { confirmedAt: '2026-11-02T07:00:00Z', confirmedRunId: 'BPUB-00000000-0000-4000-8000-000000000001' } }, { ...VERSION, status: 'merging' }]) {
     const f = await openBuild(t, { versions: [version] });
     await expect(f.page.locator(`[data-ver-delete="${VERSION.id}"]`)).toBeDisabled();
@@ -352,6 +358,7 @@ test('SC-BUILD-FLOW-14 删除资格与失效旧快照', async t => {
  * 单号：REQ-20261031-004；来源build-lifecycle-completion.mjs#repeatedLifecycleReconcileDoesNotDuplicateReadOrPoll、build-boundary-completion.mjs#releaseEntryWaitsForActualRead。
  */
 test('SC-BUILD-FLOW-15 步骤在途单读与离开停止同步', async t => {
+  // 输入：【文件】已合并版本；【界面】冻结浏览器时钟，挂起真实publish-plan与发布state响应，重复进入相同步骤并放行。
   const f = await openBuild(t, { versions: [{ ...VERSION, status: 'merged' }] });
   const plan = Promise.withResolvers(), release = Promise.withResolvers();
   await f.page.clock.install({ time: new Date('2026-11-02T08:00:00Z') });
@@ -393,6 +400,7 @@ test('SC-BUILD-FLOW-15 步骤在途单读与离开停止同步', async t => {
  * 单号：REQ-20261031-004；来源build-boundary-completion.mjs#mergeScopeKeepsClassificationAndDeduplication。
  */
 test('SC-BUILD-FLOW-16 共享祖先分类去重与读取不变', async t => {
+  // 输入：【Git】完整内存Git：main基线，dev共享源码祖先、README文档祖先、A/B各一提交；版本引用A/B。【界面】进入合并步骤并展开明细。
   const a = item(1, { status: 'done' }), b = item(2, { status: 'done' });
   const f = await openBuild(t, { git: false, ...boardData({ items: [a, b] }), async setup(env) {
     const commands = [

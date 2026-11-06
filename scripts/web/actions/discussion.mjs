@@ -287,3 +287,6 @@ export function createDiscussionActions(components) {
     poll
   };
 }
+
+// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { DISCUSSION_PHASE_HINT, discussionDraftKey, createDiscussionActions };

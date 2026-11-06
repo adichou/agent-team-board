@@ -360,3 +360,6 @@ export function createProjectBootActions({ views = ['status','oncall','build','r
   }
   return { resolveInitialProject, resolveInitialView };
 }
+
+// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { fetchHealth, fetchWorkspaceApps, scanProjects, browseProjectDir, readProjectFile, readProjectRaw, registerProject, previewProject, removeProject, removeMissingProjects, migrateBoard, initBoard, fetchDirEntries, fetchProjectFile, probeWorkspaceApps, runBoardInit, migrateLayout, refreshWorkspaceApps, applyProjectList, refreshProjectRegistry, switchProject, isLikelyAbsolutePath, previewInit, initProject, gitReadinessOf, gitWorkflowReview, importProject, removeProjectFromList, scanProjectDirectories, removeMissingDirectories, loadProjectChoice, rememberProjectChoice, createProjectBootActions };

@@ -49,6 +49,7 @@ async function startRun(t) {
  * 单号：BUG-20260917-002；REQ-20261031-004。
  */
 test('B1 已暂存删除的共享文件随自动收口提交', async t => {
+  // 输入：【文件】共享文件已跟踪；【Git】模拟 Agent 暂存删除；【界面】启动 AI 开发。
   const { f, runId } = await startRun(t);
   const receipt = JSON.parse(await mockAgent.call(['run', 'receipt', runId, '--result', 'reported', '--report-ref', 'test-report.md', '--json']));
   assert.equal(receipt.autoCommit.status, 'committed', '收口应成功');
@@ -68,6 +69,7 @@ test('B1 已暂存删除的共享文件随自动收口提交', async t => {
  * 单号：BUG-20260917-002；REQ-20261031-004。
  */
 test('B2 索引锁失败后排除共享路径并补交', async t => {
+  // 输入：【Git】共享路径已暂存删除，收口 add 持续返回 index.lock；【界面】查看错误并选择排除。
   const { f, runId } = await startRun(t);
   const before = git(['rev-list', '--count', 'HEAD']).trim();
   const removeFault = mgr.command('git').t_inject({ subcommand: 'add', exit: 128, stderr: 'fatal: index.lock: File exists\n' });
@@ -103,6 +105,7 @@ test('B2 索引锁失败后排除共享路径并补交', async t => {
  * 单号：BUG-20260917-002；REQ-20261031-004。
  */
 test('B3 提交失败后计入共享删除并补交', async t => {
+  // 输入：【Git】共享路径已暂存删除，收口 commit 注入失败；【界面】选择计入并确认继续。
   const { f, runId } = await startRun(t);
   const before = git(['rev-list', '--count', 'HEAD']).trim();
   const removeFault = mgr.command('git').t_inject({ subcommand: 'commit', exit: 1, stderr: 'pre-commit failed\n' });

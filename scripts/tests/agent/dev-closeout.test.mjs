@@ -41,6 +41,7 @@ test('SC-AGENT-04 例外收尾：report 落账、本单提交、他人修改隔�
   // 输入：atb report 收尾（真实 report 链路）
   const started = Date.now();
   const r = await runAtb(['report', 'BUG-20260915-002', '--summary', '例外授权收尾验证', '--by', 'fixture-dev']);
+  // 预期 1：report 成功且例外状态收尾不改状态、不伪造覆盖率
   assert.equal(r.status, 0, `report 应成功：${r.stderr}`);
   const st = JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/status/BUG-20260915-002.json`));
   assert.equal(st.status, 'in-progress', '例外状态收尾不改状态');
@@ -53,14 +54,15 @@ test('SC-AGENT-04 例外收尾：report 落账、本单提交、他人修改隔�
   f.environment.git.t_run(['commit', '-m', `fix: BUG-20260915-002`, '--', 'fix.txt', ownDir]);
   const log = f.environment.git.t_log();
   const closeCommit = log.at(-1);
+  // 预期 2：手工补提交产生真实提交且只含本单修复与条目文档
   assert.match(closeCommit.hash, /^[0-9a-f]{40}$/, '应产生真实提交');
   assert.ok(closeCommit.paths.includes('fix.txt'), '实际提交树应包含本单修复');
   assert.ok(closeCommit.paths.every(file => file === 'fix.txt' || file.startsWith('agent-team-board/data/bugs/BUG-20260915-002/')), '实际提交只能包含本单修复与条目文档');
   assert.equal(f.environment.git.t_run(['show', 'HEAD:other.txt']).stdout, '别的任务原文', '实际提交对象不得包含他人工作区修改');
-  // 预期 3：他人修改不卷入提交，HEAD 原文保留
+  // 预期 3：他人修改不卷入提交，工作区原文保留
   assert.equal(f.environment.fs.readTextFile('/mock/project/other.txt'), '别的任务修改', '工作区他人修改保留');
   assert.ok(!closeCommit.paths.includes('other.txt'), '他人修改不得被本单提交卷入');
-  // 预期 4：runtime 状态文件不 tracked、本地保留上报时间；报告随提交入库
+  // 预期 4：runtime 状态文件不入库、本地保留上报时间；报告随提交入库
   assert.equal(f.environment.git.t_isCommitted(`${BOARD_ROOT}/runtime/status/BUG-20260915-002.json`), false, 'runtime 状态文件不得入库');
   assert.equal(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/status/BUG-20260915-002.json`)).agentCompletedAt, st.agentCompletedAt, '本地 runtime 状态保留上报时间');
   assert.ok(f.environment.fs.exists(`${ownDir}/test-report.md`), '报告文件应落条目目录');

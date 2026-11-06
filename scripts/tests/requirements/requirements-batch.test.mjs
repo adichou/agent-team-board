@@ -33,7 +33,7 @@ test('SC-REQ-BATCH-01 全选全不选和选择不打开详情', async t => {
   await expect(f.page.locator(SEL.selectionBar)).toBeHidden();
   await expect(f.page.locator(SEL.listCheckedInputs)).toHaveCount(0);
   // 预期 4：三条目状态均未变化（仍待接受）
-  assert.ok(items.every(it => readState(f, it.id).status === 'submitted'));
+  assert.ok(items.every(it => readState(f, it.id).status === 'submitted'), '三条目状态均未变化（仍待接受）');
 });
 
 /** 场景：全选只作用于搜索匹配的可见行，批量接受仅命中搜索范围内的条目。单号 REQ-20261021-001。 单号 REQ-20260906-017（来源 accept-ui.test.mjs）。 单号 REQ-20260908-027（来源 selection-lane-scope.test.mjs）。 单号 REQ-20261031-004（来源 app-controls-completion.mjs#selectedVisibleItemsRespectBothSearchAndLane）。 */
@@ -57,11 +57,11 @@ test('SC-REQ-BATCH-02 搜索范围内批量接受', async t => {
   await f.page.locator(SEL.acceptSelectedButton).click();
   // 预期 3：批量接受后甲乙 accepted、丙仍 submitted
   await expect(f.page.locator(SEL.batchResult)).toContainText('成功 2 条');
-  assert.equal(readState(f, items[0].id).status, 'accepted');
-  assert.equal(readState(f, items[1].id).status, 'accepted');
-  assert.equal(readState(f, items[2].id).status, 'submitted');
+  assert.equal(readState(f, items[0].id).status, 'accepted', '搜索范围内批量接受');
+  assert.equal(readState(f, items[1].id).status, 'accepted', '搜索范围内批量接受');
+  assert.equal(readState(f, items[2].id).status, 'submitted', '搜索范围内批量接受');
   // 预期 4：批量操作不越档——已计划档的丁保持 planned
-  assert.equal(readState(f, planned.id).status, 'planned');
+  assert.equal(readState(f, planned.id).status, 'planned', '批量操作不越档——已计划档的丁保持 planned');
 });
 
 /** 场景：已接受条目批量移入计划，结果提示成功数、状态转 planned 且勾选清除。单号 REQ-20261021-001。 单号 REQ-20260908-018（来源 plan-batch-move.test.mjs）。 单号 REQ-20260909-002（来源 selection-bar-merge.test.mjs）。 */
@@ -75,7 +75,7 @@ test('SC-REQ-BATCH-03 批量移入计划', async t => {
   // 预期 1：结果提示「成功 2 条」
   await expect(f.page.locator(SEL.batchResult)).toContainText('成功 2 条');
   // 预期 2：两状态均 planned，勾选清除
-  assert.ok(items.every(it => readState(f, it.id).status === 'planned'));
+  assert.ok(items.every(it => readState(f, it.id).status === 'planned'), '两状态均 planned，勾选清除');
   await expect(f.page.locator(SEL.listCheckedInputs)).toHaveCount(0);
 });
 
@@ -90,7 +90,7 @@ test('SC-REQ-BATCH-04 批量驳回待接受', async t => {
   // 预期 1：结果提示「成功 2 条」
   await expect(f.page.locator(SEL.batchResult)).toContainText('成功 2 条');
   // 预期 2：两状态均回 submitted，勾选清除
-  assert.ok(items.every(it => readState(f, it.id).status === 'submitted'));
+  assert.ok(items.every(it => readState(f, it.id).status === 'submitted'), '两状态均回 submitted，勾选清除');
   await expect(f.page.locator(SEL.listCheckedInputs)).toHaveCount(0);
 });
 
@@ -105,7 +105,7 @@ test('SC-REQ-BATCH-05 批量移出计划', async t => {
   // 预期 1：结果提示「成功 2 条」
   await expect(f.page.locator(SEL.batchResult)).toContainText('成功 2 条');
   // 预期 2：两状态均回 accepted，勾选清除
-  assert.ok(items.every(it => readState(f, it.id).status === 'accepted'));
+  assert.ok(items.every(it => readState(f, it.id).status === 'accepted'), '两状态均回 accepted，勾选清除');
   await expect(f.page.locator(SEL.listCheckedInputs)).toHaveCount(0);
 });
 
@@ -122,15 +122,15 @@ test('SC-REQ-BATCH-06 批量部分失败并只重试失败项', async t => {
   await expect(f.page.locator(SEL.batchResult)).toContainText('成功 1 条，失败 1 条');
   await expect(f.page.locator(SEL.batchResult)).toContainText('第二项暂不可用');
   // 预期 2：甲不回滚（accepted），乙保留原状态与勾选
-  assert.equal(readState(f, a.id).status, 'accepted');
-  assert.equal(readState(f, b.id).status, 'submitted');
+  assert.equal(readState(f, a.id).status, 'accepted', '甲不回滚（accepted），乙保留原状态与勾选');
+  assert.equal(readState(f, b.id).status, 'submitted', '批量部分失败并只重试失败项');
   await expect(row(f, b.id).getByRole('checkbox')).toBeChecked();
   // 输入：③ 不重新勾选，再点「接受所选」只重试乙
   await f.page.locator(SEL.acceptSelectedButton).click();
   // 预期 3：重试后乙 accepted，甲的 POST 仍只有 1 次（不重复写）
   await expect.poll(() => readState(f, b.id).status).toBe('accepted');
-  assert.equal(f.requests('POST', `/api/item/${a.id}/status`).length, 1);
-  assert.equal(f.requests('POST', `/api/item/${b.id}/status`).length, 2);
+  assert.equal(f.requests('POST', `/api/item/${a.id}/status`).length, 1, '批量部分失败并只重试失败项');
+  assert.equal(f.requests('POST', `/api/item/${b.id}/status`).length, 2, '批量部分失败并只重试失败项');
 });
 
 /** 场景：选择桶按档位隔离互不覆盖，已接受档动作组随选择显隐，开发中档整体隐藏批量控件。单号 REQ-20261021-001。 单号 REQ-20260909-002（来源 selection-bar-merge.test.mjs）。 单号 REQ-20260908-027（来源 selection-lane-scope.test.mjs）。 单号 REQ-20261031-004（来源 app-orchestration-completion.mjs#selectionRules）。 */
@@ -200,6 +200,7 @@ test('SC-REQ-BATCH-08 批量接受在途禁止重复操作', async t => {
  * 单号：REQ-20261031-004；来源plan-failure.mjs#partialFailureMixedResults。
  */
 test('SC-REQ-BATCH-09 文件写入部分失败与精确重试', async t => {
+  // 输入：【文件】待接受A/B；【故障】B的runtime/status写入EIO；【界面】全选接受，解除故障再接受保留勾选项。
   const a = item(1), b = item(2), f = await openReqBoard(t, boardData({ items: [a, b] }));
   const file = `${BOARD_ROOT}/runtime/status/${b.id}.json`, before = f.environment.fs.readTextFile(file);
   const remove = liteFs.t_inject({ op: 'writeFileSync', matches: path => path.includes('/runtime/status/') && path.includes(b.id), code: 'EIO' });
@@ -228,6 +229,7 @@ test('SC-REQ-BATCH-09 文件写入部分失败与精确重试', async t => {
  * 单号：REQ-20261031-004；来源items-business.mjs#batchTransitions 项目身份守卫。
  */
 test('SC-REQ-BATCH-10 切项目停止剩余批量请求', async t => {
+  // 输入：【文件】主项目三条待接受、第二项目空看板；【网络】首条状态响应闸门；【界面】全选接受后切第二项目并放行。
   const items = [item(1), item(2), item(3)], other = '/mock/batch-second';
   const f = await openReqBoard(t, boardData({ items, seed(fs) {
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status']) fs.mkdirSync(`${other}/agent-team-board/${dir}`);

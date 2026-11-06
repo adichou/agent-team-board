@@ -49,12 +49,12 @@ test('SC-REQ-TRACE-01 创建留痕提交范围与徽标', async t => {
   const bugCreation = f.environment.git.t_log().at(-1);
   const bugId = bugCreation.subject.match(/(BUG-\d{8}-\d{3})/)[1];
   await expect(row(f, bugId)).toBeVisible();
-  // 预期 4：Bug 创建同口径——新提交 subject 带单号，pathspec 仅 bugs 条目目录
+  // 预期 3：Bug 创建同口径——新提交 subject 带单号，pathspec 仅 bugs 条目目录
   assert.match(bugCreation.subject, new RegExp(`^doc: 创建条目 ${bugId}`), `Bug 创建提交主题应带单号：${bugCreation.subject}`);
   for (const p of bugCreation.paths) {
     assert.ok(p.startsWith(`agent-team-board/data/bugs/${bugId}`), `Bug 创建提交不应包含条目目录外路径：${p}`);
   }
-  // 预期 5：范围外脏改动原样留在工作区（porcelain 仍见，未被卷入创建提交）
+  // 预期 4：范围外脏改动原样留在工作区（porcelain 仍见，未被卷入创建提交）
   const porcelain = f.environment.git.t_run(['status', '--porcelain']).stdout;
   assert.match(porcelain, new RegExp(`${existing.id}/README\\.md`), '他条目脏改动应保留在工作区');
   assert.match(porcelain, /docs\/notes\.md/, '板外脏文件应保留在工作区');

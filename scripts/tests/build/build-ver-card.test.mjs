@@ -52,7 +52,7 @@ test('SC-BUILD-VC-01 五步页签名称顺序与外层导航', async t => {
   await selectVersion(f, DRAFT);
   // 预期 1：五步页签按序渲染，名称为新五步定义
   const steps = await f.page.locator('#buildView .rel-tab[data-step]').evaluateAll(
-    (els) => els.map((el) => `${el.getAttribute('data-step')}:${el.textContent.trim()}`));
+    (els) => els.map((el) => `${el.getAttribute('data-step')}:${el.textContent.trim()}`)); /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
   assert.deepEqual(steps, ['plan:选择条目与提交', 'merge:挑选合并', 'docs:文档与翻译', 'docmerge:文档合并', 'release:发布'],
     '五步名称与顺序按 REQ-20260926-002 重定义');
   // 预期 2：概况步默认选中
@@ -107,7 +107,7 @@ test('SC-BUILD-VC-03 概况操作行两键与切步隐藏', async t => {
   const acts = detail.locator('.bld-plan-acts');
   await expect(acts.locator('button')).toHaveCount(2);
   const order = await acts.locator('button').evaluateAll((els) => els.map((el) =>
-    el.getAttribute('data-ver-answer') != null ? 'answer' : el.id === 'bldEditInfo' ? 'edit' : 'other'));
+    el.getAttribute('data-ver-answer') != null ? 'answer' : el.id === 'bldEditInfo' ? 'edit' : 'other')); /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
   assert.deepEqual(order, ['answer', 'edit'], 'AI 完善应紧邻编辑左边');
   await expect(acts.locator(`[data-ver-answer="${DRAFT}"]`)).toHaveCount(1);
   await expect(acts.locator('[data-ver-answer]')).toHaveAttribute('aria-label', `AI 完善 ${DRAFT}`);

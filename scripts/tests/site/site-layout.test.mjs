@@ -126,6 +126,7 @@ test('SC-SITE-02 窄屏单列列表与详情覆盖抽屉', async t => {
  * 单号：REQ-20261031-004；来源application-composition.mjs两例及view-boundary-migration.mjs#boardPolling。
  */
 test('SC-SITE-03 应用重入保持单轮询与离开停止', async t => {
+  // 输入：【文件】REQ-20261001-001；【界面】重载后受控浏览器时钟，往返命令/需求三次，每次推进2秒，最后离开页面。
   const f = await openBoard(t, boardData({ items: [item(1)] }));
   await f.page.clock.install({ time: new Date('2026-11-02T08:00:00Z') });
   try {

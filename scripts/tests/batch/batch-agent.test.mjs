@@ -32,6 +32,7 @@ async function start(t, { items = [item(1, { status: 'planned' })], seed = () =>
  * 单号：REQ-20261031-004；原 SC-BATCH-14、15、35。
  */
 test('创建参数和重复启动从 Agent 与页面共同验证', async t => {
+  // 输入：【文件】一条已计划需求；【Agent】使用已移除参数创建；【界面】启动任务；【Agent】再次创建。
   const f = await openDevelop(t, boardData({ items: [item(4, { status: 'planned' })] }));
   for (const [args, reason] of [
     [['batch', 'create', '--limit', '10'], /上限设置已移除/],
@@ -57,6 +58,7 @@ test('创建参数和重复启动从 Agent 与页面共同验证', async t => {
  * 单号：REQ-20261031-004；原 SC-BATCH-18、19。
  */
 test('页面终止后 Agent 不能恢复终态批次', async t => {
+  // 输入：【文件】一条已计划需求；【界面】启动并终止；【Agent】查询摘要并尝试暂停和恢复。
   const f = await start(t, { items: [item(10, { status: 'planned' })] });
   const summary = await mockAgent.json(['batch', 'summary']);
   const batchId = summary.batch.batchId;
@@ -80,6 +82,7 @@ test('页面终止后 Agent 不能恢复终态批次', async t => {
  * 单号：REQ-20261031-004；原 SC-BATCH-20。
  */
 test('Agent 删除待启动批次后页面可重新启动', async t => {
+  // 输入：【文件】一条已计划需求；【界面】启动任务；【Agent】删除该待启动批次两次。
   const f = await start(t, { items: [item(12, { status: 'planned' })] });
   const batchId = (await mockAgent.json(['batch', 'summary'])).batch.batchId;
   await mockAgent.call(['batch', 'delete', batchId]);
@@ -97,6 +100,7 @@ test('Agent 删除待启动批次后页面可重新启动', async t => {
  * 单号：REQ-20261031-004；原 SC-BATCH-24。
  */
 test('任务启动后新计划的需求进入 Agent 候选', async t => {
+  // 输入：【文件】一条已计划与一条已接受需求；【界面】启动任务后将后者移入计划；【Agent】完成首项并领取下一项。
   const f = await start(t, { items: [item(13, { status: 'planned' }), item(14, { status: 'accepted' })] });
   await f.page.locator('[data-view="status"]').first().click();
   await lane(f, 'accepted');
@@ -121,6 +125,7 @@ test('任务启动后新计划的需求进入 Agent 候选', async t => {
  * 单号：REQ-20261031-004；原 SC-BATCH-34。
  */
 test('创建新批次时清理超出上限的历史批次', async t => {
+  // 输入：【文件】100 条已结束的历史批次和一条已计划需求；【Agent】创建新批次；【界面】查看任务。
   const base = `${BOARD_ROOT}/runtime/dispatch/batches`;
   const f = await openDevelop(t, boardData({ items: [item(16, { status: 'planned' })], seed(fs) {
     for (let i = 0; i < 100; i++) {
@@ -152,6 +157,7 @@ test('创建新批次时清理超出上限的历史批次', async t => {
  * 单号：REQ-20261031-004；原 SC-BATCH-21。
  */
 test('删除存量队首后 Agent 从后位批次领取', async t => {
+  // 输入：【文件】两条先后创建的待启动批次和一条已计划需求；【Agent】删除队首并领取。
   const firstId = 'batch-20261001-000000-00b1';
   const secondId = 'batch-20261001-000000-00b2';
   const f = await openDevelop(t, boardData({ items: [item(17, { status: 'planned' })], seed(fs) {
@@ -174,6 +180,7 @@ test('删除存量队首后 Agent 从后位批次领取', async t => {
  * 单号：REQ-20261031-004；原 SC-BATCH-16、17、31、32。
  */
 test('页面暂停与恢复约束 Agent 领取', async t => {
+  // 输入：【文件】两条已计划需求；【界面】启动、暂停、恢复；【Agent】领取和尝试再次领取。
   const f = await start(t, { items: [item(1, { status: 'planned' }), item(2, { status: 'planned' })] });
   await f.page.locator('#batchPause').click();
   await expect(f.page.locator('#batchPause')).toContainText('恢复后续领取');
@@ -205,6 +212,7 @@ test('页面暂停与恢复约束 Agent 领取', async t => {
  * 单号：REQ-20261031-004；原 SC-BATCH-22、23、27、28、29。
  */
 test('Agent 完成回执后页面展示记录并续派', async t => {
+  // 输入：【文件】两条已计划需求；【界面】启动任务；【Agent】完整执行第一项并领取第二项。
   const f = await start(t, { items: [item(1, { status: 'planned' }), item(2, { status: 'planned' })] });
   const first = await mockAgent.json(['batch', 'next', '--by', OWNER]);
   assert.equal(first.itemId, ID, '应优先领取最早需求');
@@ -236,6 +244,7 @@ test('Agent 完成回执后页面展示记录并续派', async t => {
  * 单号：REQ-20261031-004；原 SC-BATCH-26。
  */
 test('Agent 释放预留后任务可再次领取', async t => {
+  // 输入：【文件】一条已计划需求；【界面】启动任务；【Agent】领取、释放并再次领取。
   const id = 'REQ-20261001-005';
   const f = await start(t, { items: [item(5, { status: 'planned' })] });
   const first = await mockAgent.json(['batch', 'next', '--by', OWNER]);
@@ -256,6 +265,7 @@ test('Agent 释放预留后任务可再次领取', async t => {
  * 单号：REQ-20261031-004；原 SC-BATCH-30。
  */
 test('失败回执暂停批次，页面恢复后续派', async t => {
+  // 输入：【文件】两条已计划需求；【界面】挂起周期定时、手动刷新并在异常后恢复；【Agent】领取并交不安全失败回执。
   const f = await start(t, { timerMock: true, items: [item(6, { status: 'planned' }), item(7, { status: 'planned' })] });
   const pollsBefore = f.requests('GET', '/api/board').length;
   const first = await mockAgent.json(['batch', 'next', '--by', OWNER]);
@@ -288,6 +298,7 @@ test('失败回执暂停批次，页面恢复后续派', async t => {
  * 单号：REQ-20261031-004；原 SC-BATCH-22、23、32。
  */
 test('Agent 顺序执行后记录和分页可查询', async t => {
+  // 输入：【文件】两条已计划需求；【界面】启动任务并手动推进轮询；【Agent】两次领取认领上报及回执，再查询记录。
   const f = await start(t, { timerMock: true, items: [item(8, { status: 'planned' }), item(9, { status: 'planned' })] });
   const pollsBefore = f.requests('GET', '/api/board').length;
   for (const [index, id] of ['REQ-20261001-008', 'REQ-20261001-009'].entries()) {
@@ -320,6 +331,7 @@ test('Agent 顺序执行后记录和分页可查询', async t => {
  * 单号：REQ-20261031-004；原 SC-BATCH-41、43。
  */
 test('未触碰的预留前脏文件不进入自动提交', async t => {
+  // 输入：【文件】跟踪文件领取前修改；【界面】启动任务；【Agent】认领后新增业务文件、测试文件和条目说明。
   const rel = 'src/preexisting.js';
   const f = await start(t, { git: false,
     items: [item(3, { status: 'planned' })],
@@ -361,6 +373,7 @@ test('未触碰的预留前脏文件不进入自动提交', async t => {
  * 单号：REQ-20261031-004；原 SC-BATCH-40、41、42。
  */
 test('预留前脏文件再次修改后进入页面人工确认', async t => {
+  // 输入：【文件】受 Git 跟踪的源码在领取前已修改；【界面】启动任务并手动推进轮询；【Agent】领取认领后继续修改并上报。
   const rel = 'src/pre-dirty.js';
   const f = await start(t, { git: false, timerMock: true,
     seed(fs) {
@@ -405,6 +418,7 @@ test('预留前脏文件再次修改后进入页面人工确认', async t => {
  * 单号：REQ-20261031-004；BUG-20260914-021；原 SC-BATCH-46。
  */
 test('长标题在 Agent 自动收口提交中完整保留', async t => {
+  // 输入：【文件】长标题已计划需求和已初始化 Git；【界面】启动任务；【Agent】领取认领并上报文档修改。
   const title = '分支浏览页面中的 main 分支通过发布流程推送的文字删掉';
   const id = 'REQ-20261001-011';
   const f = await start(t, { git: false,
@@ -436,6 +450,7 @@ test('长标题在 Agent 自动收口提交中完整保留', async t => {
  * 单号：REQ-20261031-004；原 SC-BATCH-44。
  */
 test('只有待人工文件时自动收口如实跳过', async t => {
+  // 输入：【文件】已跟踪源码领取前已修改；【界面】启动任务并手动推进轮询；【Agent】认领后修改源码，上报并预先提交条目文档。
   const id = 'REQ-20261001-015';
   const rel = 'src/only-pending.js';
   const f = await start(t, { git: false, timerMock: true,

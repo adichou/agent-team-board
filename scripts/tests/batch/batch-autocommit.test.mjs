@@ -20,6 +20,7 @@ const mockAgent = createMockAgent({ projectRoot: PROJECT_ROOT });
  * 单号：BUG-20261025-001。
  */
 test('待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续派发', async t => {
+  // 输入：【文件】待确认提交、运行中批次及另一条已计划需求；【界面】暂停、恢复并确认补交；【Agent】核对和领取。
   let f;
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
   f = await openDevelop(t, boardData({ items: [item(1, { status: 'planned' })], seed(fs) {
@@ -54,6 +55,7 @@ test('待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续�
  * 单号：BUG-20261025-001。
  */
 test('待确认提交与在途执行并存时优先提示核对在途', async t => {
+  // 输入：【文件】一个待确认提交和一个正在执行的运行；【界面】查看任务面板；【Agent】核对批次。
   const f = await openDevelop(t, boardData({ items: [item(1, { status: 'in-progress', owner: 'seed-owner' })], seed(fs) {
     seedDevelopConfirm(fs);
     seedBatch(fs, { currentRunId: RUN_ID });
@@ -73,6 +75,7 @@ test('待确认提交与在途执行并存时优先提示核对在途', async t 
  * 单号：BUG-20261025-001。
  */
 test('待确认提交存在时人工终止优先于挂起', async t => {
+  // 输入：【文件】待确认提交和运行中批次；【界面】确认终止；【Agent】核对批次。
   const f = await openDevelop(t, boardData({ items: [item(1, { status: 'planned' })], seed(fs) {
     seedDevelopConfirm(fs);
     seedBatch(fs);
@@ -93,6 +96,7 @@ test('待确认提交存在时人工终止优先于挂起', async t => {
  * 单号：BUG-20261025-001。
  */
 test('队列已结束但确认未闭环时不提示可启动新一轮', async t => {
+  // 输入：【文件】结束批次及未闭环的待确认提交；【界面】查看待确认卡；【Agent】按批次号核对和领取。
   const f = await openDevelop(t, boardData({ seed(fs) {
     seedDevelopConfirm(fs);
     seedBatch(fs, { status: 'finished' });
@@ -115,6 +119,7 @@ test('队列已结束但确认未闭环时不提示可启动新一轮', async t 
  * 单号：BUG-20261025-001。
  */
 test('待确认提交与失败记录并存时优先提示人工核对', async t => {
+  // 输入：【文件】待确认提交、待核对批次及失败记录；【界面】查看任务；【Agent】核对批次。
   const f = await openDevelop(t, boardData({ items: [item(1, { status: 'planned' })], seed(fs) {
     seedDevelopConfirm(fs);
     seedBatch(fs, { status: 'needs_attention' });

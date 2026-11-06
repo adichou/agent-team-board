@@ -38,6 +38,7 @@ test('SC-SITE-11 模块导航结构与 CI 无残留', async t => {
  * 且端口解析保持 ATB_PORT || 8888；style.css 无 .ci- 残留。
  * 单号 REQ-20260908-004（来源 revert-ci-board.test.mjs）。 */
 test('SC-SITE-12 CI 回退资产 absence 契约', async t => {
+  // 输入：静态读取 server.mjs / app.js / style.css 与 CI 专属文件路径清单（无页面交互）
   // 预期 1：CI 专属文件已删除
   for (const rel of ['scripts/lib/ci-store.mjs', 'scripts/web/ci.js', 'scripts/tests/ci-board.test.mjs'])
     assert.equal(existsSync(path.join(REPO_ROOT, rel)), false, `${rel} 应删除`);

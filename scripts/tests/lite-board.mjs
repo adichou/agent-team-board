@@ -23,11 +23,11 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import { t_gitFace, t_seedGitRepository } from './atb-git-proxy.mjs';
 
 import browser from 'litenvi-node/lite-browser.mjs';
-import * as signals from './browser-signals.mjs';
+import { t_fireSingalTimeout, t_setTimerMock, t_tickIntervals } from './browser-signals.mjs';
 import { fileURLToPath } from 'node:url';
 
 // 夹具保留原调用入口，信号控制改为显式导入页面门面；浏览器承载仍由 lite-browser 提供。
-const liteBrowser = { ...browser, ...signals };
+const liteBrowser = { ...browser, t_setTimerMock, t_fireSingalTimeout, t_tickIntervals };
 
 // lite 口径项目根 = 虚拟假根（对齐旧链 VM 的 /mock/project）：整棵项目树落内存卷，根级发布
 // 文档/工作区文件与真实仓库天然隔离，杜绝越界写穿透真实磁盘。真实仓库根仅作黑名单排除——
@@ -150,7 +150,7 @@ function httpRequest(method, pathname, body, headers) {
       res.on('data', (c) => { text += c; });
       res.on('end', () => {
         let json = null;
-        try { json = JSON.parse(text); } catch { /* 非 JSON 回包保留原文 */ }
+        try { json = JSON.parse(text); } catch { json = null; /* 非 JSON 回包保留原文 */ }
         resolve({ status: res.statusCode, json, headers: res.headers, ...(json === null ? { text } : {}) });
       });
     });
@@ -196,6 +196,7 @@ export async function openBoard(t, provided = {}) {
   // 共享页上例结束已在源上，原地清存储省一次完整 SPA 装载（~60ms/例）；首个用例页面
   // 初始在 about:blank（或中途被用例导航离开源）时 page.url() 不以 ORIGIN 开头，仍走 goto
   if (!page.url().startsWith(ORIGIN)) await page.goto(ORIGIN);
+  /* eslint-disable-next-line playwright/missing-playwright-await -- evaluate 回调内 localStorage/sessionStorage.clear 为同步 DOM API */
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }); // 视图等 SPA 状态可能落任一存储，双清才回到默认视图
   await page.goto('about:blank'); // 停掉首段装载页的轮询定时器：其 2s 轮询会在故障注入后、真实装载前消耗 once 故障
   // 视口逐例复位再按需收窄：共享页的视口是跨用例残留态，不复位会毒化后续用例（窄屏布局改变点击目标）
@@ -208,7 +209,7 @@ export async function openBoard(t, provided = {}) {
   // 即事件绑定完成，点击目标由 locator 自动等待就位，不再叠加 chips 等待
   await page.waitForFunction(() => {
     const el = document.querySelector('#pollState');
-    return !!el && el.getAttribute('title') !== '连接中…';
+    return !!el && el.getAttribute('title') !== '连接中…'; /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
   }, null, { timeout: 10_000 });
   if (options.uninitializedBoard) {
     await page.locator('#initCard').waitFor({ timeout: 10_000 }); // 未初始化：等初始化卡（看板隐藏）

@@ -22,8 +22,8 @@ import {
   assertNoImplAttention,
 } from './core.mjs';
 import { FOLLOW_SESSION_PROMPT_LINE } from './task-settings.mjs';
-import * as gitFlow from './git-flow.mjs';
-import * as confirmStore from './confirm-store.mjs';
+import { autoCommitForRun, workingTreeSnapshot } from './git-flow.mjs';
+import { commitIncompleteReason, declareCommitConfirm } from './confirm-store.mjs';
 import { waitingDevelopConfirm, clipReasonKeepEnds } from './confirm-states.mjs';
 
 // REQ-20260908-019：批次上限设置已移除（BATCH_LIMIT_* 常量随之删除）——
@@ -740,7 +740,7 @@ export function nextItem(dataDir, batchId, { owner = null } = {}) {
     fs.mkdirSync(path.dirname(runPath(dataDir, runId)), { recursive: true });
     // REQ-20260911-009：预留即拍工作区快照——回执核验通过后的自动提交以此为归因基线
     // （期间未变化的预留前脏改动不卷入；非 git 项目为 null，收尾时明确跳过）。
-    run.treeSnapshot = gitFlow.workingTreeSnapshot(batch.projectRoot);
+    run.treeSnapshot = workingTreeSnapshot(batch.projectRoot);
     saveRun(dataDir, run);
     stampImplLock(dataDir, { runId, itemId });
     batch.currentRunId = runId;
@@ -1019,7 +1019,7 @@ export function finishRun(dataDir, runId, { result, reason = '', reportRef = nul
   let suspendReason = null; // REQ-20260914-001：提交不完整 → 挂起当前条目并暂停队列
   if (result === 'reported') {
     const flowBatch = getBatch(dataDir, run.batchId);
-    autoCommit = gitFlow.autoCommitForRun({ dataDir, projectRoot: flowBatch.projectRoot, run });
+    autoCommit = autoCommitForRun({ dataDir, projectRoot: flowBatch.projectRoot, run });
     receipt.autoCommit = {
       status: autoCommit.status,
       commits: (autoCommit.commits || []).map((c) => c.hash),
@@ -1037,7 +1037,7 @@ export function finishRun(dataDir, runId, { result, reason = '', reportRef = nul
     // REQ-20260914-001：提交完整性是收尾与后续派发的前置——归属不明 / 暂扣 / 失败 /
     // 无法确认完整时挂起当前条目（待人工确认提交）并持久化暂停队列，文档或部分文件
     // 提交成功不得视为开发完成，后续项不得继续执行。
-    suspendReason = confirmStore.commitIncompleteReason(autoCommit);
+    suspendReason = commitIncompleteReason(autoCommit);
     if (suspendReason) {
       // BUG-20260915-004：回执挂起原因不再 slice(0, 120) 拦腰截断（会把报错中段关键结论
       // 整段截掉）；保头保尾 + 提高上限至 REASON_MAX_CHARS，超长时中段以省略号衔接。
@@ -1080,7 +1080,7 @@ export function finishRun(dataDir, runId, { result, reason = '', reportRef = nul
     // 执行权；当前条目的核验/补交/恢复入口不经实施锁，不发生死锁）。确认并继续闭环
     // （核验+补交+测试全过）后由服务端 resumeAfterConfirm 解除。
     try {
-      confirmStore.declareCommitConfirm(dataDir, {
+      declareCommitConfirm(dataDir, {
         run, batch, autoCommit, projectRoot: batch.projectRoot,
       });
     } catch (e) {
@@ -1126,7 +1126,7 @@ export function retryAutoCommit(dataDir, runId) {
       },
     };
   }
-  const autoCommit = gitFlow.autoCommitForRun({ dataDir, projectRoot: flowBatch.projectRoot, run });
+  const autoCommit = autoCommitForRun({ dataDir, projectRoot: flowBatch.projectRoot, run });
   run.autoCommit = autoCommit;
   saveRun(dataDir, run);
   return { ok: true, runId, itemId: run.itemId, autoCommit };

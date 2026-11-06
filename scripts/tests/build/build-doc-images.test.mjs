@@ -19,6 +19,7 @@ function git(args) {
  * 单号：BUG-20260928-003、REQ-20261031-004。
  */
 test('页面提交发布文档时只包含引用的本地图片', async t => {
+  // 输入：【文件】Markdown 和 HTML 引用图片、缺失及忽略的图片、未引用图片和已暂存的无关文件；【Git】dev 分支；【界面】审核并提交。
   const f = await openDocuments(t, { git: false, version: { langs: ['cn'], items: [{ itemId: 'REQ-20261001-001', commits: [] }] }, seed(fs) {
     fs.writeFileSync(`${PROJECT_ROOT}/README.md`, '# README\n\n![图](image/a.png)\n<img src="image/b.png">\n![缺失](image/missing.png)\n![忽略](image/ignored.png)\n![远程](https://example.com/x.png)\n![绝对](/mock/out.png)\n![逃逸](../out.png)\n![源码](scripts/secret.png)\n');
     fs.writeFileSync(`${PROJECT_ROOT}/image/a.png`, '图片甲');
@@ -61,6 +62,7 @@ test('页面提交发布文档时只包含引用的本地图片', async t => {
  * 单号：BUG-20260928-003、REQ-20261031-004。
  */
 test('页面提交区分仅图片变化与全部无变化', async t => {
+  // 输入：【文件】已提交的发布文档及图片；【Git】dev 分支，图片分别未提交或已提交；【界面】审核并提交。
   for (const imageCommitted of [false, true]) {
     const f = await openDocuments(t, { git: false, version: { langs: ['cn'], items: [{ itemId: 'REQ-20261001-001', commits: [] }] }, seed(fs) {
       fs.writeFileSync(`${PROJECT_ROOT}/README.md`, '# README\n\n![图](image/a.png)\n');

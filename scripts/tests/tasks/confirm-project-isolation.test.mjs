@@ -13,6 +13,7 @@ import { seedAnalysisConfirm } from './confirm-data.mjs';
  * 单号：REQ-20261031-004、BUG-20261102-008；来源 confirms-completion.mjs#latePromptCannotCopyOrMutateNewProject。
  */
 test('SC-CONFIRM-31 切项目后旧续跑响应不覆盖新项目', async t => {
+  // 输入：【文件】两个项目均有同单号已确认分析项，各自批次提示词不同；【界面】项目 A 发起复制并挂起响应，切至项目 B 后打开同一确认项并复制。
   const second = path.join(SCRATCH_ROOT, 'confirm-second');
   const f = await openConfirmation(t, 'analyze', { seed(fs) {
     seedAnalysisConfirm(fs);

@@ -12,6 +12,7 @@ import { openSettings } from './setting_util.mjs';
  * 单号：REQ-20261031-004、BUG-20261102-006；来源 settings-factory-completion.mjs。
  */
 test('SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑', async t => {
+  // 输入：【文件】两个已注册的项目；【网络】挂起 A 的目标保存响应；【界面】在 A 选择 App Store 并保存，切换 B 选择并保存目标，再释放 A。
   const second = path.join(SCRATCH_ROOT, 'target-second');
   const f = await openSettings(t, { seed(fs) {
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks']) fs.mkdirSync(`${second}/agent-team-board/${dir}`);

@@ -352,6 +352,7 @@ test('SC-PROJECT-14 浏览快照项目隔离', async t => {
  * 单号：REQ-20261031-004；来源project-manage.mjs#removeProjectFlow、refreshProjectRegistryStateTransitions、applyProjectListConvergence。
  */
 test('SC-PROJECT-17 移出项目三态与列表收敛', async t => {
+  // 输入：【文件】三个已注册项目及主项目条目；【界面】依次移出第三项目、当前主项目、剩余第二项目并确认。
   const a = item(1), other = '/mock/remove-second', third = '/mock/remove-third';
   const f = await openBoard(t, boardData({ items: [a], seed(fs) {
     for (const root of [other, third]) {
@@ -386,6 +387,7 @@ test('SC-PROJECT-17 移出项目三态与列表收敛', async t => {
  * 单号：REQ-20261031-004；来源project-manage.mjs#importProjectFlow、refreshProjectRegistryStateTransitions。
  */
 test('SC-PROJECT-18 重复导入与注册表失败恢复', async t => {
+  // 输入：【文件】未注册的已初始化第二项目；【界面】导入两次，挂起一次health故障，经选择器重试。
   const other = '/mock/import-again';
   const f = await openProjects(t, { seed(fs) {
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status']) fs.mkdirSync(`${other}/agent-team-board/${dir}`);
@@ -420,6 +422,7 @@ test('SC-PROJECT-18 重复导入与注册表失败恢复', async t => {
  * 单号：REQ-20261031-004；来源project-manage.mjs#scanSilentPropagation、scanAndRemoveMissingFlow。
  */
 test('SC-PROJECT-19 检测在途与静默复扫', async t => {
+  // 输入：【文件】注册主项目和缺失目录；【界面】挂起真实扫描响应，检测后确认批量移出。
   const f = await openProjects(t, { seed(fs) { fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, '/mock/vanished'] })); } });
   await expect(f.page.locator('#projScanSummary')).toContainText('不存在 1 项');
   const gate = Promise.withResolvers();
@@ -446,6 +449,7 @@ test('SC-PROJECT-19 检测在途与静默复扫', async t => {
  * 单号：REQ-20261031-004；来源project-manage.mjs#switchProjectIsolationAndCallbacks。
  */
 test('SC-PROJECT-20 切项目清理选择并重发搜索', async t => {
+  // 输入：【文件】两个项目相同单号、不同标题；【界面】搜索共享词，勾选并打开详情，再切项目。
   const a = item(1, { title: '共享词 主项目' }), other = '/mock/search-second';
   const f = await openBoard(t, boardData({ items: [a], seed(fs) {
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status']) fs.mkdirSync(`${other}/agent-team-board/${dir}`);
@@ -476,6 +480,7 @@ test('SC-PROJECT-20 切项目清理选择并重发搜索', async t => {
  * 单号：REQ-20261031-004；来源project-manage.mjs#scanAndRemoveMissingFlow。
  */
 test('SC-PROJECT-21 全失效目录移出后无项目', async t => {
+  // 输入：【文件】两个缺失目录注册、主项目在移出记忆中；【界面】深链失效目录，检测后批量确认移出全部。
   const vanished = ['/mock/vanished-a', '/mock/vanished-b'];
   const f = await openBoard(t, { seed(fs) {
     const registry = JSON.parse(fs.readTextFile(REGISTRY_FILE));
@@ -499,6 +504,7 @@ test('SC-PROJECT-21 全失效目录移出后无项目', async t => {
  * 单号：REQ-20261031-004；来源restore-completion.mjs#bootProjectPreferenceAndDeepLinkPrecedence、snapshotRejectsDeletedDrawerAndInvalidModes、testing-domain.mjs#drawerTabRules。
  */
 test('SC-PROJECT-22 启动优先级与失效快照恢复矩阵', async t => {
+  // 输入：【文件】两个注册项目；【浏览器存储】保存第二项目及runs快照，主项目另一快照；【界面】逐步移除URL项目、保存选择，恢复旧页签和失效详情。
   const a = item(1), other = '/mock/restore-second';
   const f = await openBoard(t, boardData({ items: [a], seed(fs) {
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status']) fs.mkdirSync(`${other}/agent-team-board/${dir}`);
@@ -538,6 +544,7 @@ test('SC-PROJECT-22 启动优先级与失效快照恢复矩阵', async t => {
  * 单号：REQ-20261031-004；来源project-global.mjs#projectRegistryRoundtrip。
  */
 test('SC-PROJECT-23 批量移出复核目录恢复与并发移出', async t => {
+  // 输入：【文件】主项目与失效目录；【界面】扫描后外部恢复目录再确认，随后再次失效并扫描，用另一真实页面移出，再确认旧扫描。
   const vanished = '/mock/recovered';
   const f = await openProjects(t, { seed(fs) { const registry = JSON.parse(fs.readTextFile(REGISTRY_FILE)); registry.projects.push(vanished); fs.writeFileSync(REGISTRY_FILE, JSON.stringify(registry)); } });
   await f.page.locator('#projScanBtn').click(); await expect(f.page.locator('#projScanSummary')).toContainText('不存在 1 项');
@@ -573,7 +580,7 @@ test('SC-PROJECT-24 选择器加载中占位不塌缩', async t => {
   await expect(sel).toBeVisible();
   await expect(sel).toContainText('加载项目中');
   const w1 = (await sel.boundingBox()).width;
-  await f.page.waitForTimeout(300);
+  await sel.evaluate((el) => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const w2 = (await sel.boundingBox()).width;
   assert.ok(w1 > 80 && Math.abs(w1 - w2) < 2, `加载中选择器应保持稳定宽度（${w1} → ${w2}）`);
   // 输入：放行健康检查（下一轮轮询取回列表）

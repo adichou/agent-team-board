@@ -7,8 +7,8 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import * as core from './core.mjs';
-import * as store from './dispatch-store.mjs';
+import { getItemDetail, listItems } from './core.mjs';
+import { acquireProjectLock, addModelPending, appendEvent, appendStderr, depsSatisfied, getRun, isTerminalPhase, lastRunForItem, listOpenRuns, loadItemModelSelection, loadSettings, newRun, readProjectLock, releaseProjectLock, resolveModelPending, runDir, saveItemModelSelection, saveSettings, stampProjectLock, updateRun } from './dispatch-store.mjs';
 import { startCodexExec, classifyFailure, readPidStartTime } from './codex-adapter.mjs';
 import { verifyCompletion } from './execution-verifier.mjs';
 import {
@@ -16,15 +16,14 @@ import {
   buildModelSnapshot, loadModelCatalog, fingerprintLayers, MODEL_FAILURE_KINDS,
 } from './codex-model-config.mjs';
 
-export { store };
 
 // ---------- 模型配置解析（REQ-20260906-024：新执行启动前解析并落盘快照） ----------
 // 优先级：本项 explicit > 项目 explicit > 本机有效配置继承。
 // 解析失败返回可诊断错误（kind=config-unresolved），由调用方阻止派发并登记待处理；绝不猜默认模型。
 
 export function resolveModelForItem({ dataDir, projectRoot, itemId, cliPath = null, noCache = false, catalogRun = null } = {}) {
-  const cfg = store.loadSettings(dataDir).codex;
-  const itemSel = store.loadItemModelSelection(dataDir, itemId);
+  const cfg = loadSettings(dataDir).codex;
+  const itemSel = loadItemModelSelection(dataDir, itemId);
   const eff = effectiveSelection({ itemSelection: itemSel, projectSelection: cfg.modelSelection });
   const cliVersion = cliPath ? probeCliVersion(cliPath) : null;
   let catalog = null;
@@ -143,8 +142,10 @@ export function createScheduler({
     watchers: new Set(),
   };
 
-  const settings = () => store.loadSettings(dataDir).codex;
-  const saveSettings = (patch) => store.saveSettings(dataDir, { codex: patch });
+  const settings = () => loadSettings(dataDir).codex;
+  // 本地窄口径：仅写 codex 子树（改包内 store 的 saveSettings 全量签名）；命名区分避免遮蔽
+  // 同名导入（R8 迁移自 `store.saveSettings` 具名化，原 const saveSettings 自递归为迁移缺陷）
+  const saveCodexSettings = (patch) => saveSettings(dataDir, { codex: patch });
 
   // 模型目录读取接缝：生产直接 spawn CLI；测试经 cli.spawnArgs 前缀拉起夹具
   function modelCatalogRun(args, opts) {
@@ -190,14 +191,14 @@ export function createScheduler({
   }
 
   const itemDetail = (id) => {
-    try { return core.getItemDetail(dataDir, id); } catch { return null; }
+    try { return getItemDetail(dataDir, id); } catch { return null; }
   };
 
   // 项目互斥：unknown in-progress 执行（手工/Zcode，无账本归属）或收尾待核对 → 占用
   function findProjectBlocker(items) {
     for (const it of items) {
       if (it.status !== 'in-progress' || it.agentCompletedAt) continue;
-      const last = store.lastRunForItem(dataDir, it.id);
+      const last = lastRunForItem(dataDir, it.id);
       if (!last) return { kind: 'project-busy', holder: it.owner || '未知执行', itemId: it.id };
       if (last.phase === 'cleanup_pending' || last.phase === 'needs_attention') {
         return { kind: 'project-busy', holder: `收尾待核对（${it.id}）`, itemId: it.id };
@@ -208,11 +209,11 @@ export function createScheduler({
   }
 
   function selectCandidate() {
-    const items = core.listItems(dataDir);
+    const items = listItems(dataDir);
     const blocker = findProjectBlocker(items); // 互斥优先：项目被占时即便有候选也不取
     if (blocker) return { item: null, blocker };
     const statusOf = (id) => items.find((x) => x.id === id)?.status || 'submitted';
-    const openItemIds = new Set(store.listOpenRuns(dataDir).map((r) => r.itemId));
+    const openItemIds = new Set(listOpenRuns(dataDir).map((r) => r.itemId));
     // BUG-20260906-005：收集仅因依赖未满足被排除的已计划条目，用于把「依赖阻塞」与「队列已空」区分开
     const depBlocked = [];
     const cands = items
@@ -220,9 +221,9 @@ export function createScheduler({
       .filter((x) => {
         // 失败、受阻或中断过的条目不自动重派，避免新建 run 重置有限尝试预算。
         // 以持久化账本为准，关闭再开启或服务重启也必须等待人工恢复。
-        const last = store.lastRunForItem(dataDir, x.id);
+        const last = lastRunForItem(dataDir, x.id);
         if (last && ['blocked', 'failed', 'interrupted'].includes(last.phase)) return false;
-        const dep = store.depsSatisfied(dataDir, x.id, statusOf);
+        const dep = depsSatisfied(dataDir, x.id, statusOf);
         if (!dep.ok) {
           depBlocked.push({ id: x.id, title: x.title, unsatisfied: dep.unsatisfied });
           return false;
@@ -257,7 +258,7 @@ export function createScheduler({
   }
 
   function releaseOccupancy(cur = S.current) {
-    store.releaseProjectLock(dataDir, cur ? cur.itemId : null, cur ? cur.runId : null);
+    releaseProjectLock(dataDir, cur ? cur.itemId : null, cur ? cur.runId : null);
     hub.release(projectRoot);
   }
 
@@ -266,8 +267,8 @@ export function createScheduler({
   // 后来修改的项目/全局设置不影响同项续跑与重试。
   function spawnAttempt(run, { kind, resumeThreadId = null, prompt }) {
     const attemptNo = run.attempts.length + 1;
-    const finalMessageFile = path.join(store.runDir(dataDir, run.runId), 'final-message.md');
-    store.updateRun(dataDir, run.runId, { phase: 'starting' });
+    const finalMessageFile = path.join(runDir(dataDir, run.runId), 'final-message.md');
+    updateRun(dataDir, run.runId, { phase: 'starting' });
     S.current.phase = 'starting';
 
     const workspaceBefore = gitStatusSnapshot(projectRoot);
@@ -286,7 +287,7 @@ export function createScheduler({
       settleMs,
       envMode: cli.envForRun ? cli.envForRun({ ...run, attemptNo }) : {},
       onEvent: ({ kind: k, event, line }) => {
-        store.appendEvent(dataDir, run.runId, k === 'diagnostic' ? { diag: line, at: new Date().toISOString() } : event);
+        appendEvent(dataDir, run.runId, k === 'diagnostic' ? { diag: line, at: new Date().toISOString() } : event);
         S.current.lastEventAt = new Date().toISOString();
         const evt = event;
         if (evt && evt.type === 'thread.started') {
@@ -294,7 +295,7 @@ export function createScheduler({
           if (tid && !run.threadId) {
             run.threadId = String(tid);
             S.current.threadId = run.threadId;
-            store.updateRun(dataDir, run.runId, { threadId: run.threadId }); // 拿到即持久化
+            updateRun(dataDir, run.runId, { threadId: run.threadId }); // 拿到即持久化
           }
         }
         // M17：运行时若返回实际模型标识，单独保存作核对；不把推断包装成服务端确认
@@ -303,10 +304,10 @@ export function createScheduler({
           : null;
         if (runtimeModel && !run.modelConfirmed) {
           run.modelConfirmed = runtimeModel;
-          store.updateRun(dataDir, run.runId, { modelConfirmed: runtimeModel });
+          updateRun(dataDir, run.runId, { modelConfirmed: runtimeModel });
           // 请求与返回不一致：记录异常并暂停后续派发（不自动换模型）
           if (run.modelSnapshot && runtimeModel !== run.modelSnapshot.modelId) {
-            store.addModelPending(dataDir, {
+            addModelPending(dataDir, {
               itemId: run.itemId, runId: run.runId, kind: 'model-mismatch',
               summary: `请求模型 ${run.modelSnapshot.modelId}，运行时返回 ${runtimeModel}；已暂停派发待核对`,
               logRef: { runId: run.runId, file: 'events' },
@@ -316,7 +317,7 @@ export function createScheduler({
           }
         }
       },
-      onStderr: (chunk) => store.appendStderr(dataDir, run.runId, chunk),
+      onStderr: (chunk) => appendStderr(dataDir, run.runId, chunk),
     });
 
     const attempt = {
@@ -328,7 +329,7 @@ export function createScheduler({
     };
     run.attempts.push(attempt);
     run.startedAt = run.startedAt || attempt.startedAt; // 内存对象与账本同步（核对器依赖）
-    store.updateRun(dataDir, run.runId, {
+    updateRun(dataDir, run.runId, {
       phase: 'running',
       startedAt: run.startedAt,
       attempts: run.attempts,
@@ -353,7 +354,7 @@ export function createScheduler({
 
     // 启动失败：无副作用，直接失败并暂停执行器（环境问题）
     if (res.spawnError) {
-      store.updateRun(dataDir, run.runId, {
+      updateRun(dataDir, run.runId, {
         attempts: run.attempts,
         phase: 'failed',
         endedAt: new Date().toISOString(),
@@ -366,7 +367,7 @@ export function createScheduler({
 
     // 用户取消：停止中 → 确认回收后 interrupted
     if (res.cancelled) {
-      store.updateRun(dataDir, run.runId, {
+      updateRun(dataDir, run.runId, {
         attempts: run.attempts, phase: 'interrupted', endedAt: new Date().toISOString(),
         result: { reason: 'user-stop' },
       });
@@ -376,7 +377,7 @@ export function createScheduler({
 
     // 超时：单项尝试时限到
     if (res.timedOut) {
-      store.updateRun(dataDir, run.runId, {
+      updateRun(dataDir, run.runId, {
         attempts: run.attempts, phase: 'failed', endedAt: new Date().toISOString(),
         result: { reason: 'timeout', detail: `超过单项时限（${Math.round(timeoutMs / 60000)} 分钟）` },
       });
@@ -388,7 +389,7 @@ export function createScheduler({
     const cls = classifyFailure(res.stderr, res.code);
     if (cls.kind === 'project' || cls.kind === 'cli-args') {
       const detail = String(res.stderr || '').trim().slice(-2000);
-      store.updateRun(dataDir, run.runId, {
+      updateRun(dataDir, run.runId, {
         attempts: run.attempts, phase: 'failed', endedAt: new Date().toISOString(),
         result: { reason: cls.kind, detail },
       });
@@ -400,7 +401,7 @@ export function createScheduler({
     // 不把整个队列逐项认领失败（暂停后不再取单）。条目业务状态保持 in-progress 等人工处置。
     if (MODEL_FAILURE_KINDS.includes(cls.kind)) {
       const detail = String(res.stderr || '').trim().slice(-2000);
-      store.updateRun(dataDir, run.runId, {
+      updateRun(dataDir, run.runId, {
         attempts: run.attempts, phase: 'failed', endedAt: new Date().toISOString(),
         result: { reason: cls.kind, detail },
       });
@@ -409,7 +410,7 @@ export function createScheduler({
         'model-denied': '账户无权使用该模型',
         'effort-unsupported': '推理强度不被该模型支持',
       };
-      store.addModelPending(dataDir, {
+      addModelPending(dataDir, {
         itemId: run.itemId, runId: run.runId, kind: cls.kind,
         summary: `${labels[cls.kind] || cls.kind}：请求模型 ${run.modelSnapshot ? run.modelSnapshot.modelId : '（无快照）'}`
           + `${run.modelSnapshot ? ` / 强度 ${run.modelSnapshot.reasoningEffort}` : ''}。${detail.slice(-400)}`,
@@ -424,13 +425,13 @@ export function createScheduler({
       const used = run.retriesUsed || 0;
       if (used < settings().retries) {
         run.retriesUsed = used + 1;
-        store.updateRun(dataDir, run.runId, { attempts: run.attempts, retriesUsed: run.retriesUsed });
+        updateRun(dataDir, run.runId, { attempts: run.attempts, retriesUsed: run.retriesUsed });
         const waitMs = backoffs[Math.min(used, backoffs.length - 1)] ?? 15000;
         S.waiting = { kind: 'retry-backoff', waitMs, attempt: run.retriesUsed };
         scheduleRetry(run, waitMs);
         return;
       }
-      store.updateRun(dataDir, run.runId, {
+      updateRun(dataDir, run.runId, {
         attempts: run.attempts, phase: 'failed', endedAt: new Date().toISOString(),
         result: { reason: 'network-retries-exhausted' },
       });
@@ -439,7 +440,7 @@ export function createScheduler({
     }
     if (cls.kind === 'auth' || cls.kind === 'quota') {
       const label = cls.kind === 'auth' ? '认证失败（401/未登录）' : '额度不足（429/配额用尽）';
-      store.updateRun(dataDir, run.runId, {
+      updateRun(dataDir, run.runId, {
         attempts: run.attempts, phase: 'failed', endedAt: new Date().toISOString(),
         result: { reason: cls.kind },
       });
@@ -451,7 +452,7 @@ export function createScheduler({
     // 正常/异常退出 → 完成证据核对
     const v = verifyCompletion({ run, dataDir });
     if (v.reported) {
-      store.updateRun(dataDir, run.runId, {
+      updateRun(dataDir, run.runId, {
         attempts: run.attempts, phase: 'reported', endedAt: new Date().toISOString(),
         result: { reason: 'reported', reportRef: 'test-report.md' },
       });
@@ -462,21 +463,21 @@ export function createScheduler({
     // 未上报：有确切会话 ID 且续跑轮数未满 → 有限续跑（默认最多追加 2 轮）。
     // cancelRequested 以账本现值核对：停止请求发出后不得再续跑/复活本次 run
     const resumeCount = run.attempts.filter((a) => a.kind === 'resume' || a.kind === 'retry').length;
-    const fresh = store.getRun(dataDir, run.runId);
+    const fresh = getRun(dataDir, run.runId);
     if (!fresh.cancelRequested && run.threadId && resumeCount < maxResumeRounds) {
-      store.updateRun(dataDir, run.runId, { attempts: run.attempts });
+      updateRun(dataDir, run.runId, { attempts: run.attempts });
       S.waiting = { kind: 'continuation', attempt: resumeCount + 1 };
       const prompt = buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: v.reason });
       setTimeout(() => {
         if (S.current?.runId !== run.runId || S.stopping) return;
-        if (store.getRun(dataDir, run.runId).cancelRequested) return; // 二次核对：竞态下仍可能已请求停止
+        if (getRun(dataDir, run.runId).cancelRequested) return; // 二次核对：竞态下仍可能已请求停止
         spawnAttempt(run, { kind: 'resume', resumeThreadId: run.threadId, prompt });
       }, Math.min(200, tickMs)).unref?.();
       return;
     }
 
     // 续跑耗尽 / 无会话 ID：记录阻塞（业务状态保持 in-progress，等人工）
-    store.updateRun(dataDir, run.runId, {
+    updateRun(dataDir, run.runId, {
       attempts: run.attempts, phase: 'blocked', endedAt: new Date().toISOString(),
       result: {
         reason: run.threadId ? 'unfinished-after-continuation' : v.reason,
@@ -493,7 +494,7 @@ export function createScheduler({
       // BUG-20260906-007：停止请求撤销待执行重试——与续跑路径同级的内存+账本双重核对，竞态下也不复活
       const cur = S.current;
       const cancelled = S.stopping || !cur || cur.runId !== run.runId
-        || cur.cancelRequested || store.getRun(dataDir, run.runId).cancelRequested;
+        || cur.cancelRequested || getRun(dataDir, run.runId).cancelRequested;
       if (!cancelled) {
         const prompt = buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: '网络错误自动重试' });
         spawnAttempt(run, { kind: 'retry', resumeThreadId: run.threadId || undefined, prompt });
@@ -518,7 +519,7 @@ export function createScheduler({
     releaseOccupancy(cur);
     // 修复后执行成功上报 → 更新该条目的模型待处理状态（REQ-20260906-024 M11/M12）
     if (phaseLabel === 'reported' && cur) {
-      try { store.resolveModelPending(dataDir, { itemId: cur.itemId }); } catch {}
+      try { resolveModelPending(dataDir, { itemId: cur.itemId }); } catch {}
     }
     if (S.enabled && !S.paused) S.waiting = { kind: 'empty' };
   }
@@ -535,7 +536,7 @@ export function createScheduler({
       catalogRun: modelCatalogRun,
     });
     if (!model.ok) {
-      store.addModelPending(dataDir, {
+      addModelPending(dataDir, {
         itemId: item.id, runId: null, kind: model.kind || 'config-unresolved',
         summary: `${model.error}`,
         logRef: null, configFingerprint: null,
@@ -557,7 +558,7 @@ export function createScheduler({
         error: `全局执行中（首期全服务并发 1）：等待 ${holder}`,
       };
     }
-    const lock = store.acquireProjectLock(dataDir, item.id, { itemId: item.id });
+    const lock = acquireProjectLock(dataDir, item.id, { itemId: item.id });
     if (!lock.ok) {
       hub.release(projectRoot);
       const h = lock.holder;
@@ -573,13 +574,13 @@ export function createScheduler({
     const detail = itemDetail(item.id);
     if (!detail || detail.status !== 'planned') {
       hub.release(projectRoot);
-      store.releaseProjectLock(dataDir, item.id);
+      releaseProjectLock(dataDir, item.id);
       return {
         ok: false,
         error: `条目已不在已计划状态（当前 ${detail ? detail.status : '不存在'}），不能派发`,
       };
     }
-    const run = store.newRun(dataDir, {
+    const run = newRun(dataDir, {
       itemId: item.id,
       projectRoot,
       prompt: buildWorkerPrompt({ itemId: item.id, title: item.title, projectRoot, atbCliPath, runId: 'pending' }),
@@ -587,9 +588,9 @@ export function createScheduler({
       modelSnapshot: model.snapshot, // REQ-20260906-024：配置快照随运行创建固定
     });
     run.prompt = buildWorkerPrompt({ itemId: item.id, title: item.title, projectRoot, atbCliPath, runId: run.runId });
-    fs.writeFileSync(path.join(store.runDir(dataDir, run.runId), 'prompt.md'), run.prompt);
-    store.updateRun(dataDir, run.runId, { prompt: run.prompt });
-    store.stampProjectLock(dataDir, { runId: run.runId, itemId: item.id });
+    fs.writeFileSync(path.join(runDir(dataDir, run.runId), 'prompt.md'), run.prompt);
+    updateRun(dataDir, run.runId, { prompt: run.prompt });
+    stampProjectLock(dataDir, { runId: run.runId, itemId: item.id });
     S.current = {
       runId: run.runId, itemId: item.id, title: item.title,
       phase: run.phase, startedAt: null, lastEventAt: null, threadId: null,
@@ -643,23 +644,23 @@ export function createScheduler({
       const cfg = settings();
       if (!cfg.cliPath) {
         const detected = detectCli();
-        if (detected) saveSettings({ cliPath: detected });
+        if (detected) saveCodexSettings({ cliPath: detected });
       }
       S.enabled = true;
       S.paused = false; // 重新开启 = 人工确认环境已处理
       S.pauseReason = null;
-      saveSettings({ enabled: true });
+      saveCodexSettings({ enabled: true });
       tick().catch(() => {});
       api.start();
     },
     disable() {
       S.enabled = false;
-      saveSettings({ enabled: false }); // 只停止领取新项；当前项默认继续
+      saveCodexSettings({ enabled: false }); // 只停止领取新项；当前项默认继续
     },
     stopCurrent() {
       if (!S.current) return { ok: false, error: '当前无执行' };
-      const run = store.getRun(dataDir, S.current.runId);
-      store.updateRun(dataDir, run.runId, { cancelRequested: true, phase: 'cleanup_pending' });
+      const run = getRun(dataDir, S.current.runId);
+      updateRun(dataDir, run.runId, { cancelRequested: true, phase: 'cleanup_pending' });
       S.current.cancelRequested = true;
       S.current.phase = 'cleanup_pending';
       // BUG-20260906-007：网络退避等待期无活进程（旧 handle 已结束，cancel 无效），停止请求
@@ -667,7 +668,7 @@ export function createScheduler({
       if (S.retryTimer) {
         clearTimeout(S.retryTimer);
         S.retryTimer = null;
-        store.updateRun(dataDir, run.runId, {
+        updateRun(dataDir, run.runId, {
           attempts: run.attempts, phase: 'interrupted', endedAt: new Date().toISOString(),
           result: { reason: 'user-stop' },
         });
@@ -683,7 +684,7 @@ export function createScheduler({
       if (S.current) return { ok: false, error: '当前有执行进行中' };
       if (typeof runId !== 'string' || !runId.trim()) return { ok: false, error: '缺少 runId：恢复必须绑定当前查看的执行' };
       let target = null;
-      try { target = store.getRun(dataDir, runId); } catch { /* 不存在走下方统一报错 */ }
+      try { target = getRun(dataDir, runId); } catch { /* 不存在走下方统一报错 */ }
       if (!target) return { ok: false, error: `执行不存在：${runId}` };
       if (target.phase !== 'blocked' && target.phase !== 'interrupted') {
         return { ok: false, error: `不可恢复：仅已收尾的 blocked/interrupted 执行可续跑（当前 ${target.phase}）` };
@@ -708,10 +709,10 @@ export function createScheduler({
       }
       const got = hub.tryAcquire({ projectRoot, itemId: target.itemId, title: 'resume' });
       if (!got.ok) return { ok: false, error: '全局执行中' };
-      const lock = store.acquireProjectLock(dataDir, target.itemId, { itemId: target.itemId });
+      const lock = acquireProjectLock(dataDir, target.itemId, { itemId: target.itemId });
       if (!lock.ok) { hub.release(projectRoot); return { ok: false, error: '项目被占用' }; }
-      store.stampProjectLock(dataDir, { runId: target.runId, itemId: target.itemId });
-      const run = store.getRun(dataDir, target.runId);
+      stampProjectLock(dataDir, { runId: target.runId, itemId: target.itemId });
+      const run = getRun(dataDir, target.runId);
       S.current = {
         runId: run.runId, itemId: run.itemId, title: itemDetail(run.itemId)?.title || run.itemId,
         phase: 'starting', startedAt: run.startedAt, lastEventAt: null, threadId: run.threadId,
@@ -732,14 +733,14 @@ export function createScheduler({
       if (S.current) return { ok: false, error: `当前有执行进行中（${S.current.itemId}），完成后可再试` };
       if (typeof runId !== 'string' || !runId.trim()) return { ok: false, error: '缺少 runId：重试必须绑定当前查看的执行' };
       let target = null;
-      try { target = store.getRun(dataDir, runId); } catch {}
+      try { target = getRun(dataDir, runId); } catch {}
       if (!target) return { ok: false, error: `执行不存在：${runId}` };
       // 已收尾的终态执行（含已上报：用户主动切换模型场景）才可换配置重试
-      if (!store.isTerminalPhase(target.phase)) {
+      if (!isTerminalPhase(target.phase)) {
         return { ok: false, error: `不可重试：仅已收尾的执行可换配置重试（当前 ${target.phase}）` };
       }
       // 过期请求核对（M13）：该条目已有更新的执行记录时，旧 runId 的重试请求不得启动新任务
-      const latest = store.lastRunForItem(dataDir, target.itemId);
+      const latest = lastRunForItem(dataDir, target.itemId);
       if (latest && latest.runId !== target.runId) {
         return { ok: false, error: `该条目已有更新的执行记录（${latest.runId}），请刷新后对新记录操作` };
       }
@@ -751,7 +752,7 @@ export function createScheduler({
       // 先保存本项模型策略（影响本项后续新执行），再按新选择解析快照；解析失败不创建运行
       let savedSel = null;
       try {
-        savedSel = store.saveItemModelSelection(dataDir, target.itemId, modelSelection ?? { mode: 'inherit' });
+        savedSel = saveItemModelSelection(dataDir, target.itemId, modelSelection ?? { mode: 'inherit' });
       } catch (e) {
         return { ok: false, error: e.message };
       }
@@ -761,36 +762,36 @@ export function createScheduler({
         catalogRun: modelCatalogRun,
       });
       if (!model.ok) {
-        store.addModelPending(dataDir, {
+        addModelPending(dataDir, {
           itemId: target.itemId, runId: null, kind: 'config-unresolved', summary: model.error,
         });
         return { ok: false, error: model.error };
       }
       const got = hub.tryAcquire({ projectRoot, itemId: target.itemId, title: 'retry' });
       if (!got.ok) return { ok: false, error: '全局执行中' };
-      const lock = store.acquireProjectLock(dataDir, target.itemId, { itemId: target.itemId });
+      const lock = acquireProjectLock(dataDir, target.itemId, { itemId: target.itemId });
       if (!lock.ok) { hub.release(projectRoot); return { ok: false, error: '项目被占用' }; }
       const prompt = buildWorkerPrompt({
         itemId: target.itemId, title: detail.title, projectRoot, atbCliPath, runId: 'pending',
       });
-      const run = store.newRun(dataDir, {
+      const run = newRun(dataDir, {
         itemId: target.itemId, projectRoot, prompt, config: settings(),
         modelSnapshot: model.snapshot,
       });
       run.prompt = buildWorkerPrompt({ itemId: target.itemId, title: detail.title, projectRoot, atbCliPath, runId: run.runId });
-      fs.writeFileSync(path.join(store.runDir(dataDir, run.runId), 'prompt.md'), run.prompt);
-      store.updateRun(dataDir, run.runId, {
+      fs.writeFileSync(path.join(runDir(dataDir, run.runId), 'prompt.md'), run.prompt);
+      updateRun(dataDir, run.runId, {
         prompt: run.prompt,
         supersedes: { runId: target.runId, reason: 'model-change', at: new Date().toISOString() },
       });
-      store.stampProjectLock(dataDir, { runId: run.runId, itemId: target.itemId });
+      stampProjectLock(dataDir, { runId: run.runId, itemId: target.itemId });
       S.current = {
         runId: run.runId, itemId: target.itemId, title: detail.title,
         phase: run.phase, startedAt: null, lastEventAt: null, threadId: null,
         cancelRequested: false, attemptCount: 0, retriesUsed: 0,
         model: model.snapshot.modelId, reasoningEffort: model.snapshot.reasoningEffort, modelSource: model.snapshot.source,
       };
-      spawnAttempt(store.getRun(dataDir, run.runId), { kind: 'new', prompt: run.prompt });
+      spawnAttempt(getRun(dataDir, run.runId), { kind: 'new', prompt: run.prompt });
       return { ok: true, runId: run.runId, modelSelection: savedSel, supersedes: target.runId };
     },
     // REQ-20260907-007：一键派发 dispatchItem 已删除，派单只能通过批量开发；
@@ -801,14 +802,14 @@ export function createScheduler({
     recover() {
       const cfg = settings();
       const notes = [];
-      for (const run of store.listOpenRuns(dataDir)) {
+      for (const run of listOpenRuns(dataDir)) {
         const it = itemDetail(run.itemId);
         const last = run.attempts[run.attempts.length - 1];
         if (run.phase === 'reserved') {
           if (it && it.status === 'planned' && !it.owner) {
-            store.updateRun(dataDir, run.runId, { phase: 'failed', endedAt: new Date().toISOString(), result: { reason: 'recovered-reserved', detail: '服务在预留后未启动即退出，核对无副作用' }, recoveryNote: '恢复核销：预留后未启动' });
+            updateRun(dataDir, run.runId, { phase: 'failed', endedAt: new Date().toISOString(), result: { reason: 'recovered-reserved', detail: '服务在预留后未启动即退出，核对无副作用' }, recoveryNote: '恢复核销：预留后未启动' });
           } else {
-            store.updateRun(dataDir, run.runId, { phase: 'needs_attention', recoveryNote: '恢复：预留条目状态异常，请人工核对' });
+            updateRun(dataDir, run.runId, { phase: 'needs_attention', recoveryNote: '恢复：预留条目状态异常，请人工核对' });
           }
           continue;
         }
@@ -822,28 +823,28 @@ export function createScheduler({
           }
         }
         if (alive) {
-          store.updateRun(dataDir, run.runId, { phase: 'needs_attention', recoveryNote: '恢复：受管进程仍在执行，等待结束后请人工核对（不重复派发）' });
+          updateRun(dataDir, run.runId, { phase: 'needs_attention', recoveryNote: '恢复：受管进程仍在执行，等待结束后请人工核对（不重复派发）' });
           watchRecovered(run);
           notes.push(`${run.runId} 进程仍在执行，等待核对`);
           continue;
         }
         const v = verifyCompletion({ run, dataDir });
         if (v.reported) {
-          store.updateRun(dataDir, run.runId, { phase: 'reported', endedAt: new Date().toISOString(), result: { reason: 'reported', reportRef: 'test-report.md' }, recoveryNote: '恢复核对：上报证据齐备' });
+          updateRun(dataDir, run.runId, { phase: 'reported', endedAt: new Date().toISOString(), result: { reason: 'reported', reportRef: 'test-report.md' }, recoveryNote: '恢复核对：上报证据齐备' });
         } else if (run.threadId) {
-          store.updateRun(dataDir, run.runId, { phase: 'blocked', endedAt: new Date().toISOString(), result: { reason: 'recovered-interrupted' }, recoveryNote: '恢复：会话中断（进程已退出），可用「恢复本项」按确切会话 ID 续跑' });
+          updateRun(dataDir, run.runId, { phase: 'blocked', endedAt: new Date().toISOString(), result: { reason: 'recovered-interrupted' }, recoveryNote: '恢复：会话中断（进程已退出），可用「恢复本项」按确切会话 ID 续跑' });
         } else {
-          store.updateRun(dataDir, run.runId, { phase: 'failed', endedAt: new Date().toISOString(), result: { reason: 'recovered-no-thread', detail: v.reason }, recoveryNote: '恢复：进程退出且无会话 ID' });
+          updateRun(dataDir, run.runId, { phase: 'failed', endedAt: new Date().toISOString(), result: { reason: 'recovered-no-thread', detail: v.reason }, recoveryNote: '恢复：进程退出且无会话 ID' });
         }
       }
       // 残留实施互斥核对：仅当属本执行器（kind codex）且持有者进程已死（PID 校验）才回收；
       // 其他归属（批次/手工）不动，走人工核对——与 impl.lock「无超时自动接管」约定一致
-      const lock = store.readProjectLock(dataDir);
+      const lock = readProjectLock(dataDir);
       if (lock && lock.kind === 'codex' && lock.pid) {
         let alive = false;
         try { process.kill(lock.pid, 0); alive = true; } catch {}
         if (!alive) {
-          store.releaseProjectLock(dataDir, lock.owner, lock.runId);
+          releaseProjectLock(dataDir, lock.owner, lock.runId);
           notes.push(`回收了本执行器的残留实施锁（owner ${lock.owner}，进程已退出）`);
         } else {
           notes.push(`实施互斥仍被本执行器进程持有（owner ${lock.owner}）：等待其结束后请重新核对`);
@@ -851,12 +852,12 @@ export function createScheduler({
       }
       // 重启续跑策略：默认等待人工
       if (cfg.enabled) {
-        if (cfg.resumeAfterRestart && !store.listOpenRuns(dataDir).some((r) => r.phase === 'needs_attention')) {
+        if (cfg.resumeAfterRestart && !listOpenRuns(dataDir).some((r) => r.phase === 'needs_attention')) {
           S.enabled = true;
           notes.push('已恢复记录，核对通过，自动继续取单');
         } else {
           S.enabled = false;
-          store.saveSettings(dataDir, { codex: { enabled: false } });
+          saveSettings(dataDir, { codex: { enabled: false } });
           notes.push('已恢复记录，等待继续（「重启后自动继续」未开启或存在待核对执行）');
         }
       }
@@ -873,7 +874,7 @@ export function createScheduler({
       api.stop();
       if (S.retryTimer) { clearTimeout(S.retryTimer); S.retryTimer = null; }
       if (cancelCurrent && S.current?.handle) {
-        store.updateRun(dataDir, S.current.runId, { cancelRequested: true });
+        updateRun(dataDir, S.current.runId, { cancelRequested: true });
         S.current.handle.cancel();
       }
       const deadline = Date.now() + waitMs;
@@ -894,10 +895,10 @@ export function createScheduler({
       let alive = false;
       try { process.kill(last.pid, 0); alive = true; } catch {}
       if (alive) { watchRecovered(run); return; }
-      const fresh = store.getRun(dataDir, run.runId);
+      const fresh = getRun(dataDir, run.runId);
       if (fresh.phase !== 'needs_attention') return;
       const v = verifyCompletion({ run: fresh, dataDir });
-      store.updateRun(dataDir, run.runId, {
+      updateRun(dataDir, run.runId, {
         phase: v.reported ? 'reported' : 'blocked',
         endedAt: new Date().toISOString(),
         result: { reason: v.reported ? 'reported' : 'recovered-then-incomplete', detail: v.reported ? null : v.reason },

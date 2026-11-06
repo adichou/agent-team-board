@@ -32,7 +32,9 @@ async function freePort() {
  * 单号：BUG-20260908-003、REQ-20261031-004。
  */
 test('服务收到信号后正常关停', async () => {
-  await exercise(false);
+  // 输入：【文件】内存项目和注册表；【界面】打开看板；【进程】向内存服务发送 SIGTERM。
+  const closed = await exercise(false);
+  assert.equal(closed, true, '内存服务应完成关停并释放端口');
 });
 
 /**
@@ -42,7 +44,9 @@ test('服务收到信号后正常关停', async () => {
  * 单号：BUG-20260908-003、REQ-20261031-004。
  */
 test('服务关闭回调挂起时仍在限时内退出', async () => {
-  await exercise(true);
+  // 输入：【文件】内存项目和注册表；【界面】打开看板；【服务】注入关闭回调闸门；【进程】发送 SIGTERM。
+  const closedHeld = await exercise(true);
+  assert.equal(closedHeld, true, '挂起回调下服务应在兜底时限内关停');
 });
 
 async function exercise(held) {
@@ -77,10 +81,11 @@ async function exercise(held) {
     ]).finally(() => clearTimeout(timer));
     assert.deepEqual(result, { code: 0, signal: null }, `关停应由服务处理并正常退出：${stderr}`);
     if (held) assert.ok(Date.now() - start >= 250 && Date.now() - start < 5000, '挂起时应等待兜底定时器后退出');
-    await assert.rejects(page.goto(`http://127.0.0.1:${port}/`, { timeout: 3000 }), /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET/, '关停后页面不得连接旧服务');
+    await assert.rejects(page.goto(`http://127.0.0.1:${port}/`, { timeout: 3000 }), /ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET/, '关停后页面不得连接旧服务'); /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
     const probe = net.createServer();
     await new Promise((resolve, reject) => { probe.once('error', reject); probe.listen(port, '127.0.0.1', resolve); });
     await new Promise(resolve => probe.close(resolve));
+    return true;
   } finally {
     release?.();
     if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');

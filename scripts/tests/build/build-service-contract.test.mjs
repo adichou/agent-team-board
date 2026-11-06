@@ -45,11 +45,11 @@ test('SC-BUILD-API-01 分支日志 ref 注入与参数归一', async t => {
   const getLog = (extra) => http.request('GET', `/api/build/branch-log${P}${extra}`);
   // 预期 1：基线——默认分页字段与总数
   let r = await getLog('&branch=dev');
-  assert.equal(r.status, 200);
+  assert.equal(r.status, 200, '分支日志 ref 注入与参数归一');
   assert.equal(r.json.total, 3, 'dev 分支共三个提交');
   assert.equal(r.json.limit, 50, '缺省 limit=50');
   assert.equal(r.json.offset, 0, '缺省 offset=0');
-  assert.equal(r.json.commits.length, 3);
+  assert.equal(r.json.commits.length, 3, '分支日志 ref 注入与参数归一');
   // 预期 2：非法 ref 注入拒绝（普通态与搜索态同口径）
   r = await getLog(`&branch=${encodeURIComponent('--upload-pack=devil')}`);
   assert.equal(r.status, 400, '非法 ref 应 400 拒绝');
@@ -58,7 +58,7 @@ test('SC-BUILD-API-01 分支日志 ref 注入与参数归一', async t => {
   // 预期 3：不存在分支报错口径
   r = await getLog('&branch=nope');
   assert.equal(r.status, 400, '不存在分支应 400');
-  assert.match(r.json.error || '', /分支不存在/);
+  assert.match(r.json.error || '', /分支不存在/, '分支日志 ref 注入与参数归一');
   // 预期 4：limit / offset 归一矩阵
   r = await getLog('&branch=dev&limit=-5');
   assert.equal(r.json.limit, 1, '负数 limit 归一为 1');
@@ -69,13 +69,14 @@ test('SC-BUILD-API-01 分支日志 ref 注入与参数归一', async t => {
   r = await getLog('&branch=dev&limit=10000');
   assert.equal(r.json.limit, 500, '超大 limit 归一到上限 500');
   r = await getLog('&branch=dev&offset=1000');
-  assert.equal(r.status, 200);
+  assert.equal(r.status, 200, '分支日志 ref 注入与参数归一');
   assert.deepEqual(r.json.commits, [], 'offset 超过 total 返回空页不报错');
   assert.equal(r.json.total, 3, '超界响应 total 仍正确');
 });
 
 /** 场景：静态 build.js 资源获取返回 200 且挂载 ATBBuild。单号 REQ-20261031-004（来源 build-service-contract-req-20261031-004.test.mjs）。 */
 test('SC-BUILD-API-02 静态 build.js 资源获取', async t => {
+  // 输入：打开看板服务后 GET /build.js 静态资源
   const f = await openBoard(t);
   const http = f.environment.http;
   const r = await http.request('GET', '/build.js');
@@ -88,6 +89,7 @@ test('SC-BUILD-API-02 静态 build.js 资源获取', async t => {
  *（空条目、条目重复、commit 非法、名称超长、看板不存在条目）。
  * 单号 REQ-20261031-004（来源 build-service-contract-req-20261031-004.test.mjs）。 */
 test('SC-BUILD-STORE-01 创建契约与校验拒绝', async t => {
+  // 输入：播种 done 条目后经创建契约接口提交合法形态与逐项非法矩阵
   const a = item(1, { status: 'done' });
   const f = await openBoard(t, { ...boardData({ items: [a] }) });
   const http = f.environment.http;
@@ -97,8 +99,8 @@ test('SC-BUILD-STORE-01 创建契约与校验拒绝', async t => {
   let r = await create({ items: [{ itemId: a.id, commit: hash }] });
   assert.equal(r.status, 201, `创建应成功：${r.text}`);
   assert.match(r.json.version.id, /^BLD-\d{8}-\d{3}$/, '编号形态 BLD-YYYYMMDD-NNN');
-  assert.equal(r.json.version.status, 'draft');
-  assert.equal(r.json.version.targetBranch, 'main');
+  assert.equal(r.json.version.status, 'draft', '创建契约与校验拒绝');
+  assert.equal(r.json.version.targetBranch, 'main', '创建契约与校验拒绝');
   assert.match(r.json.version.name, /^版本 \d{8}-\d{4}$/, '默认名称「版本 YYYYMMDD-HHMM」');
   // 预期 2：校验拒绝矩阵逐项 400
   r = await create({ items: [] });
@@ -124,17 +126,17 @@ test('SC-BUILD-STORE-02 条目增删与状态锁', async t => {
   const api = (suffix, body) => http.request('POST', `/api/build/version${suffix}${P}`, body);
   // 输入：创建两元素版本并追加第三条目
   let r = await api('', { items: [{ itemId: items[0].id, commit: hash }, { itemId: items[1].id, commit: hash }] });
-  assert.equal(r.status, 201);
+  assert.equal(r.status, 201, '条目增删与状态锁');
   const vid = r.json.version.id;
   r = await api('/items', { id: vid, action: 'add', items: [{ itemId: items[2].id, commit: hash }] });
   assert.equal(r.status, 200, '追加应成功');
-  assert.equal(r.json.version.items.length, 3);
+  assert.equal(r.json.version.items.length, 3, '条目增删与状态锁');
   // 预期 1：重复添加 400；移出成功且其余条目 commit 不受影响
   r = await api('/items', { id: vid, action: 'add', items: [{ itemId: items[0].id, commit: hash }] });
   assert.equal(r.status, 400, '重复添加拒绝');
   r = await api('/items', { id: vid, action: 'remove', itemIds: [items[1].id] });
   assert.equal(r.status, 200, '移出应成功');
-  assert.deepEqual(r.json.version.items.map((i) => i.itemId), [items[0].id, items[2].id]);
+  assert.deepEqual(r.json.version.items.map((i) => i.itemId), [items[0].id, items[2].id], '条目增删与状态锁');
   assert.equal(r.json.version.items.find((i) => i.itemId === items[0].id).commit, hash, '移出不破坏其余条目 commit');
   // 输入：种子 merging 态（合并执行中）
   patchVersionFile(f, vid, { status: 'merging', merge: { baseBranch: 'dev', startedAt: '2026-11-01T00:00:00.000Z' } });
@@ -148,7 +150,7 @@ test('SC-BUILD-STORE-02 条目增删与状态锁', async t => {
   // 预期 3：发布确认后增删 409 锁定并说明正式发布
   r = await api('/items', { id: vid, action: 'add', items: [{ itemId: items[1].id, commit: hash }] });
   assert.equal(r.status, 409, '发布确认后追加应 409');
-  assert.match(r.json.error || r.text || '', /正式发布/);
+  assert.match(r.json.error || r.text || '', /正式发布/, '条目增删与状态锁');
   r = await api('/items', { id: vid, action: 'remove', itemIds: [items[0].id] });
   assert.equal(r.status, 409, '发布确认后移出应 409');
 });
@@ -166,7 +168,7 @@ test('SC-BUILD-STORE-03 信息编辑状态矩阵', async t => {
   // 预期 1：draft 编辑落盘、commit 关联保留
   r = await api('/save', { id: vid, name: 'v1.0', description: '首个版本' });
   assert.equal(r.status, 200, `编辑应成功：${r.text}`);
-  assert.equal(r.json.version.name, 'v1.0');
+  assert.equal(r.json.version.name, 'v1.0', '信息编辑状态矩阵');
   assert.equal(r.json.version.items[0].commit, hash, '编辑不破坏 commit 关联');
   // 输入：种子 merging 态
   patchVersionFile(f, vid, { status: 'merging', merge: { baseBranch: 'dev' } });
@@ -178,7 +180,7 @@ test('SC-BUILD-STORE-03 信息编辑状态矩阵', async t => {
   // 预期 3：merged 仍可改信息
   r = await api('/save', { id: vid, name: 'v1.0-最终', description: '已合并仍可改信息' });
   assert.equal(r.status, 200, 'merged 编辑应成功');
-  assert.equal(r.json.version.name, 'v1.0-最终');
+  assert.equal(r.json.version.name, 'v1.0-最终', '信息编辑状态矩阵');
 });
 
 /** 场景：非法合并流转与发布确认锁定——merging 重复合并被拒（不重复进入合并）、
@@ -191,7 +193,7 @@ test('SC-BUILD-STORE-04 非法合并流转与发布确认锁定', async t => {
   const api = (suffix, body) => http.request('POST', `/api/build/version${suffix}${P}`, body);
   // 输入：种子 merging 态版本
   let r = await api('', { items: [{ itemId: items[0].id, commit: hash }] });
-  assert.equal(r.status, 201);
+  assert.equal(r.status, 201, '非法合并流转与发布确认锁定');
   const mvid = r.json.version.id;
   patchVersionFile(f, mvid, { status: 'merging', merge: { baseBranch: 'dev' } });
   // 预期 1：merging 再次发起合并被拒（不重复进入合并）
@@ -204,7 +206,7 @@ test('SC-BUILD-STORE-04 非法合并流转与发布确认锁定', async t => {
   // 预期 2：发布确认后合并 409 并说明正式发布
   r = await api('/merge', { id: rvid });
   assert.equal(r.status, 409, '发布确认后合并应 409');
-  assert.match(r.json.error || '', /正式发布/);
+  assert.match(r.json.error || '', /正式发布/, '非法合并流转与发布确认锁定');
 });
 
 /** 场景：版本列表创建倒序与 merging 遗留惰性恢复——state 读取把遗留 merging 恢复为
@@ -251,15 +253,15 @@ test('SC-BUILD-STORE-06 版本删除状态矩阵', async t => {
   // 预期 1：draft 删除——ok、目录整移、列表移除
   let r = await del(d1);
   assert.equal(r.status, 200, `draft 删除应成功：${r.text}`);
-  assert.equal(r.json.ok, true);
-  assert.equal(r.json.id, d1);
+  assert.equal(r.json.ok, true, '版本删除状态矩阵');
+  assert.equal(r.json.id, d1, '版本删除状态矩阵');
   assert.equal(f.environment.fs.exists(versionFile(d1)), false, '版本目录应整目录移除');
   const st = await http.request('GET', `/api/build/state${P}`);
   assert.ok(!st.json.versions.some((v) => v.id === d1), '列表不再返回被删版本');
   // 预期 2：未知版本 400 找不到版本计划
   r = await del('BLD-20990101-999');
   assert.equal(r.status, 400, '未知版本应 400');
-  assert.match(r.json.error || '', /找不到版本计划/);
+  assert.match(r.json.error || '', /找不到版本计划/, '版本删除状态矩阵');
   // 输入：merging 版本
   const mvid = (await create({ name: '合并中', items: [{ itemId: items[1].id, commit: hash }] })).json.version.id;
   patchVersionFile(f, mvid, { status: 'merging', merge: { baseBranch: 'dev' } });
@@ -267,27 +269,28 @@ test('SC-BUILD-STORE-06 版本删除状态矩阵', async t => {
   r = await del(mvid);
   assert.equal(r.status, 409, 'merging 删除应 409');
   assert.equal(r.json.conflict, true, '冲突标记');
-  assert.match(r.json.error || '', /合并中/);
+  assert.match(r.json.error || '', /合并中/, '版本删除状态矩阵');
   assert.equal(f.environment.fs.exists(versionFile(mvid)), true, '拒绝时目录不动');
   // 输入：state 读取触发惰性恢复（merging → failed）
   await http.request('GET', `/api/build/state${P}`);
   // 预期 4：failed（重启恢复后）可删
   r = await del(mvid);
   assert.equal(r.status, 200, 'failed 可删');
-  assert.equal(f.environment.fs.exists(versionFile(mvid)), false);
+  assert.equal(f.environment.fs.exists(versionFile(mvid)), false, '版本删除状态矩阵');
   // 输入：merged 版本
   const gvid = (await create({ name: '已合并', items: [{ itemId: items[2].id, commit: hash }] })).json.version.id;
   patchVersionFile(f, gvid, { status: 'merged', merge: { baseBranch: 'dev', finishedAt: '2026-11-01T00:00:00.000Z' } });
   // 预期 5：merged 可删（仅移除看板记录）
   r = await del(gvid);
   assert.equal(r.status, 200, 'merged 可删');
-  assert.equal(f.environment.fs.exists(versionFile(gvid)), false);
+  assert.equal(f.environment.fs.exists(versionFile(gvid)), false, '版本删除状态矩阵');
 });
 
 /** 场景：无提交条目纳入版本（commits 空数组落盘且不出现旧别名键）与非法提交形态矩阵
  * 逐项 400（40 位提交号校验）、旧别名单提交兼容归一为 commits 数组。
  * 单号 REQ-20260929-001（来源 req-20260929-001.test.mjs）。 单号 REQ-20261031-004（来源 build-service-contract-req-20261031-004.test.mjs）。 */
 test('SC-BUILD-STORE-07 无提交条目纳入与非法提交形态矩阵', async t => {
+  // 输入：播种多条 done 条目后，经创建契约接口提交无提交与非法提交形态矩阵
   const items = [1, 2, 3].map((n) => item(n, { status: 'done' }));
   const f = await openBoard(t, { ...boardData({ items }) });
   const http = f.environment.http;

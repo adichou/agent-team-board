@@ -18,7 +18,7 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { AtbError, writeJsonAtomic } from './core.mjs';
-import * as mkt from './marketing-store.mjs';
+import { EVIDENCE_TYPES, activitiesDir, channelsDir, createActivity, createChannel, createExperiment, createReview, experimentsDir, marketingDir, observationsDir, pricingDir, profileFile, readState, reviewsDir, savePricing, saveProfile } from './marketing-store.mjs';
 
 export const GROWTH_SCHEMA_VERSION = 1;
 
@@ -83,7 +83,7 @@ function fieldError(message, fields) {
 // ---------- 目录 ----------
 
 export function agentRunsDir(dataDir) {
-  return path.join(mkt.marketingDir(dataDir), 'agent-runs');
+  return path.join(marketingDir(dataDir), 'agent-runs');
 }
 function runDirOf(dataDir, id) { return path.join(agentRunsDir(dataDir), id); }
 function runFile(dataDir, id) { return path.join(runDirOf(dataDir, id), 'run.json'); }
@@ -102,16 +102,16 @@ function allocId(dataDir) {
 // 单个引用的当前版本：可变实体返回 revision；README / 不可变定价版本 / 复盘 → null（无版本要求）
 function currentRevisionOf(dataDir, ref) {
   if (ref === 'profile.json') {
-    const p = readJson(mkt.profileFile(dataDir));
+    const p = readJson(profileFile(dataDir));
     if (!p || typeof p !== 'object') return null;
     return Number(p.revision) || 1;
   }
   if (ref === 'README.md' || ref.startsWith('pricing/') || ref.startsWith('reviews/')) return null;
   let dir = null;
-  if (ref.startsWith('channels/')) dir = mkt.channelsDir(dataDir);
-  else if (ref.startsWith('experiments/')) dir = mkt.experimentsDir(dataDir);
-  else if (ref.startsWith('activities/')) dir = mkt.activitiesDir(dataDir);
-  else if (ref.startsWith('metrics/observations/')) dir = mkt.observationsDir(dataDir);
+  if (ref.startsWith('channels/')) dir = channelsDir(dataDir);
+  else if (ref.startsWith('experiments/')) dir = experimentsDir(dataDir);
+  else if (ref.startsWith('activities/')) dir = activitiesDir(dataDir);
+  else if (ref.startsWith('metrics/observations/')) dir = observationsDir(dataDir);
   if (!dir) return null;
   const raw = readJson(path.join(dir, path.basename(ref)));
   if (!raw || typeof raw !== 'object') return null;
@@ -132,35 +132,35 @@ function entityRefs(dir, kindPrefix) {
 // 五类入口的输入集合（“外部 skill 所需上下文由适配层导出”，以 ATB 档案为唯一事实源）
 export function collectGrowthInputs(dataDir, { type, observation } = {}) {
   if (!GROWTH_TYPES.includes(type)) throw new AtbError(`非法任务类型：${type}`);
-  if (!fs.existsSync(mkt.profileFile(dataDir))) {
+  if (!fs.existsSync(profileFile(dataDir))) {
     return [{ ref: 'README.md', revision: null }]; // 空项目：仅 README 兜底
   }
   const inputs = [{ ref: 'profile.json', revision: currentRevisionOf(dataDir, 'profile.json') }];
   if (type === 'positioning') {
     inputs.push({ ref: 'README.md', revision: null });
   } else if (type === 'pricing') {
-    for (const ref of entityRefs(mkt.pricingDir(dataDir), 'pricing')) inputs.push({ ref, revision: null });
+    for (const ref of entityRefs(pricingDir(dataDir), 'pricing')) inputs.push({ ref, revision: null });
   } else if (type === 'channels') {
-    for (const ref of entityRefs(mkt.channelsDir(dataDir), 'channels')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
-    for (const ref of entityRefs(mkt.experimentsDir(dataDir), 'experiments')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
+    for (const ref of entityRefs(channelsDir(dataDir), 'channels')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
+    for (const ref of entityRefs(experimentsDir(dataDir), 'experiments')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
   } else if (type === 'content') {
-    for (const ref of entityRefs(mkt.experimentsDir(dataDir), 'experiments')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
-    for (const ref of entityRefs(mkt.activitiesDir(dataDir), 'activities')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
+    for (const ref of entityRefs(experimentsDir(dataDir), 'experiments')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
+    for (const ref of entityRefs(activitiesDir(dataDir), 'activities')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
   } else if (type === 'review') {
     const { from, to } = observation || {};
     if (!DATE_RE.test(String(from || '')) || !DATE_RE.test(String(to || ''))) {
       throw new AtbError('复盘任务必须指定合法观察期（YYYY-MM-DD 的 from/to）');
     }
-    for (const ref of entityRefs(mkt.observationsDir(dataDir), 'metrics/observations')) {
-      const o = readJson(path.join(mkt.observationsDir(dataDir), path.basename(ref)));
+    for (const ref of entityRefs(observationsDir(dataDir), 'metrics/observations')) {
+      const o = readJson(path.join(observationsDir(dataDir), path.basename(ref)));
       if (!o || typeof o !== 'object') continue;
       if (String(o.dateStart) <= String(to) && String(o.dateEnd) >= String(from)) {
         inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
       }
     }
-    for (const ref of entityRefs(mkt.experimentsDir(dataDir), 'experiments')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
-    for (const ref of entityRefs(mkt.activitiesDir(dataDir), 'activities')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
-    for (const ref of entityRefs(mkt.reviewsDir(dataDir), 'reviews')) inputs.push({ ref, revision: null });
+    for (const ref of entityRefs(experimentsDir(dataDir), 'experiments')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
+    for (const ref of entityRefs(activitiesDir(dataDir), 'activities')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
+    for (const ref of entityRefs(reviewsDir(dataDir), 'reviews')) inputs.push({ ref, revision: null });
   }
   return inputs;
 }
@@ -229,7 +229,7 @@ export function createAgentRun(dataDir, { projectRoot, atbPath, type, observatio
   if (continueOf != null && !fs.existsSync(runFile(dataDir, String(continueOf)))) {
     throw fieldError('任务创建校验失败', { continueOf: `接续的任务不存在：${continueOf}` });
   }
-  const archiveMissing = !fs.existsSync(mkt.profileFile(dataDir));
+  const archiveMissing = !fs.existsSync(profileFile(dataDir));
   const inputs = collectGrowthInputs(dataDir, { type, observation: obs });
 
   const id = allocId(dataDir);
@@ -375,7 +375,7 @@ function runSummaryOf(run) {
 }
 
 export function readGrowth(dataDir) {
-  if (!dataDir || !fs.existsSync(mkt.profileFile(dataDir)) && !fs.existsSync(agentRunsDir(dataDir))) {
+  if (!dataDir || !fs.existsSync(profileFile(dataDir)) && !fs.existsSync(agentRunsDir(dataDir))) {
     return { initialized: false, skills: growthSkills(), runs: [] };
   }
   const runs = [];
@@ -627,15 +627,15 @@ export function adoptAgentRunCandidate(dataDir, { id, candidateId, data, by = 'b
   let result;
   switch (cand.kind) {
     case 'positioning': {
-      const st = mkt.readState(dataDir);
+      const st = readState(dataDir);
       if (!st.initialized) throw new AtbError('营销档案尚未初始化，无法采纳定位候选');
       const entry = {
-        type: mkt.EVIDENCE_TYPES.includes(payload.type) ? payload.type : 'hypothesis',
+        type: EVIDENCE_TYPES.includes(payload.type) ? payload.type : 'hypothesis',
         content: strVal(payload.content, { max: 2000 }) || cand.title,
         source: strVal(payload.source, { max: 500 }) || `agent-runs/${run.id}`,
         collectedAt: nowIso().slice(0, 10),
       };
-      const saved = mkt.saveProfile(dataDir, {
+      const saved = saveProfile(dataDir, {
         revision: st.profile.revision,
         positioning: st.profile.positioning,
         evidence: [...st.profile.evidence, entry],
@@ -645,27 +645,27 @@ export function adoptAgentRunCandidate(dataDir, { id, candidateId, data, by = 'b
       break;
     }
     case 'pricing': {
-      const r = mkt.savePricing(dataDir, { data: payload, by });
+      const r = savePricing(dataDir, { data: payload, by });
       result = { version: r.version.version, ref: `pricing/${r.version.version}.json` };
       break;
     }
     case 'channel': {
-      const r = mkt.createChannel(dataDir, { data: payload, by });
+      const r = createChannel(dataDir, { data: payload, by });
       result = { channel: r.channel, ref: `channels/${r.channel.id}.json` };
       break;
     }
     case 'experiment': {
-      const r = mkt.createExperiment(dataDir, { data: payload, by });
+      const r = createExperiment(dataDir, { data: payload, by });
       result = { experiment: r.experiment, ref: `experiments/${r.experiment.id}.json` };
       break;
     }
     case 'activity': {
-      const r = mkt.createActivity(dataDir, { data: payload, by });
+      const r = createActivity(dataDir, { data: payload, by });
       result = { activity: r.activity, ref: `activities/${r.activity.id}.json` };
       break;
     }
     case 'review': {
-      const r = mkt.createReview(dataDir, { data: payload, by });
+      const r = createReview(dataDir, { data: payload, by });
       result = { review: r.review, ref: `reviews/${r.review.id}.json` };
       break;
     }

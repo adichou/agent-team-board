@@ -20,6 +20,7 @@ const realIo = { mkdtempSync: fs.mkdtempSync, writeFileSync: fs.writeFileSync, r
  * 单号：REQ-20261031-004；来源diff-view-rules.mjs#T1—T7c。
  */
 test('SC-CONFIRM-DIFF-01 Git差异完整页面矩阵', async t => {
+  // 输入：【文件】Git基线与工作区的两份长文件、单行无换行文件、新文件；【Git】内存Git维护基线和状态，diff格式由临时目录中的原生Git按两份文件计算；【界面】查看差异、展开、滚动、切视图和文件。
   const temp = realIo.mkdtempSync(path.join(os.tmpdir(), 'atb-diff-'));
   const old = ['const a = 1;', 'const b = 2;', ...Array.from({ length: 20 }, (_, i) => `CTX${String(i + 1).padStart(2, '0')}`), 'old2', ...Array.from({ length: 6 }, (_, i) => `short${i + 1}`), 'tail'].join('\n');
   const fresh = old.replace('const b = 2;', 'const b = 3;\nconst c = 3;').replace('old2', 'new2').replace('tail', 'tail\n<b>bold</b>');
@@ -51,7 +52,7 @@ test('SC-CONFIRM-DIFF-01 Git差异完整页面矩阵', async t => {
     await f.page.locator('[data-confirm-diff="src/a.js"]').click();
     const box = f.page.locator('#confirmDiffBox');
     await expect.poll(() => !!f.requests('GET', `/api/confirms/${CONFIRM_ID}/diff`).at(-1)?.response).toBe(true);
-    assert.equal(f.requests('GET', `/api/confirms/${CONFIRM_ID}/diff`).at(-1)?.response?.status, 200, JSON.stringify({ calculation, reply: f.requests('GET', `/api/confirms/${CONFIRM_ID}/diff`).at(-1)?.serverResponse }));
+    assert.equal(f.requests('GET', `/api/confirms/${CONFIRM_ID}/diff`).at(-1)?.response?.status, 200, JSON.stringify({ calculation, reply: f.requests('GET', `/api/confirms/${CONFIRM_ID}/diff`).at(-1)?.serverResponse }), 'Git差异完整页面矩阵');
     await expect(box.locator('.dv-title')).toContainText('src/a.js（工作区 vs Git 基线）');
     await expect(box.locator('.dv-unfold')).toHaveText('⋯ 展开 14 行未变更上下文 ⋯');
     await expect(box).not.toContainText('CTX07');

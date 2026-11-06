@@ -92,6 +92,7 @@ test('归属实例存活且时间匹配时确认并继续被互斥拒绝', async
  * 单号：BUG-20261027-002。
  */
 test('归属实例存活但探测不可用时退化为存在性判定保持互斥', async t => {
+  // 输入：【文件】running 任务归属 = 页面链路服务实例自身 pid；【命令】不声明 ps（派发按  ENOENT 失败）；【界面】点「确认并继续」。
   let f;
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
   f = await openConfirmation(t, 'develop', {
@@ -172,6 +173,7 @@ test('归属实例已退出时确认并继续先恢复再接受并完成闭环',
  * 单号：BUG-20261027-002。
  */
 test('归属 pid 被复用时间不匹配时确认并继续先恢复再接受', async t => {
+  // 输入：【文件】running 任务归属 = 存活虚拟子进程 pid + 2020 哨兵启动时间；【命令】ps 声明  返回 2026 时间（不匹配，> 5s 容差）+ npm 即过；【界面】点「确认并继续」。
   let f;
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
   let owner;
@@ -209,6 +211,7 @@ test('归属 pid 被复用时间不匹配时确认并继续先恢复再接受', 
  * 单号：BUG-20261027-002（来源 continueCommitsAndResolves 409 互斥段的历史形态）。
  */
 test('历史无归属任务保持互斥且零探测', async t => {
+  // 输入：【文件】running 任务无 ownerPid/ownerStartedAt；【界面】点「确认并继续」。
   let f;
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
   f = await openConfirmation(t, 'develop', {
@@ -236,6 +239,7 @@ test('历史无归属任务保持互斥且零探测', async t => {
  * 单号：BUG-20260922-004、BUG-20261023-001、BUG-20261027-001。
  */
 test('第二实例启动不会中断第一实例正在确认的任务', async t => {
+  // 输入：【文件】历史无归属任务；【界面】启动确认，再通过第二实例打开确认面板；【命令】挂起测试命令。
   const gate = Promise.withResolvers();
   t.after(() => gate.resolve());
   let f;
@@ -295,6 +299,7 @@ test('第二实例启动不会中断第一实例正在确认的任务', async t 
  * 单号：BUG-20260922-004。
  */
 test('新实例完成确认后旧测试失败不能回退结果', async t => {
+  // 输入：【命令】第一轮测试挂起并返回失败、第二轮测试成功，进程启动时间探测返回不一致；【界面】分别在两个实例确认。
   const gate = Promise.withResolvers();
   const oldExited = Promise.withResolvers();
   t.after(() => gate.resolve());
@@ -359,6 +364,7 @@ test('新实例完成确认后旧测试失败不能回退结果', async t => {
  * 单号：BUG-20260922-004。
  */
 test('新实例恢复时保留中断留痕和旧核验结论', async t => {
+  // 输入：【命令】挂起测试并让进程启动时间探测返回不一致；【界面】启动核验并打开新实例。
   const gate = Promise.withResolvers();
   t.after(() => gate.resolve());
   let started = false;
@@ -411,6 +417,7 @@ test('新实例恢复时保留中断留痕和旧核验结论', async t => {
  * 单号：BUG-20261023-001。
  */
 test('属主 PID 已被复用时新实例恢复历史确认任务', async t => {
+  // 输入：【文件】记录旧启动时间与当前存活 PID 的确认任务；【命令】模拟 ps 返回新的启动时间；【界面】打开新实例。
   let owner;
   const f = await openConfirmation(t, 'develop', {
     setup({ fs }) {
@@ -491,6 +498,7 @@ test('resolved 后重复确认幂等拒绝不复活等待', async t => {
  * 单号：BUG-20260922-004（来源 to-do/bug-20260922-004.test.mjs C4；该文件随迁移退役）。
  */
 test('resolved 后重复核验幂等跳过不覆写闭环记录', async t => {
+  // 输入：【命令】npm 即过完成确认闭环；【界面】resolved 后经 dispatchEvent 程序化触发「重新核验」。
   let f;
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
   f = await openConfirmation(t, 'develop', {
@@ -574,6 +582,7 @@ test('换轮归档隔离：新一轮记录承接核验写、旧轮归档冻结',
  * 单号：BUG-20261023-001。
  */
 test('原实例退出后第二实例提示确认任务已中断', async t => {
+  // 输入：【文件】隔离项目注册表；【界面】确认任务运行中终止其服务，在新实例重新核验；【命令】挂起测试命令。
   const gate = Promise.withResolvers();
   t.after(() => gate.resolve());
   let f;

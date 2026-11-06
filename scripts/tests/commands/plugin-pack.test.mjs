@@ -27,6 +27,7 @@ function files(root, prefix = '') {
  * 单号：REQ-20260916-007、REQ-20261031-004。
  */
 test('Agent 对内存插件树执行打包排除规则', async () => {
+  // 输入：【文件】内存插件树含双宿主清单、技能文件、用户数据、依赖、桌面产物、Git 元数据和日志；【Agent】执行 pack。
   liteFs.t_mock({ exclude: ['/atb-test-system-exclusion'] });
   liteProcess.t_mock({ cwd: PROJECT_ROOT });
   liteChildProcess.t_mock();
@@ -64,6 +65,7 @@ test('Agent 对内存插件树执行打包排除规则', async () => {
  * 单号：REQ-20260916-007、BUG-20260928-008、BUG-20260928-009、REQ-20261031-004。
  */
 test('Agent 打包插件并验证分发内容', async t => {
+  // 输入：【文件】真实插件源码和隔离内存输出目录；【Agent】执行 pack。
   await openBoard(t);
   assert.equal(liteFs.existsSync(OUTPUT), false, '输出目录开始时应不存在');
   const result = await agent.run(['pack', OUTPUT]);
@@ -102,6 +104,7 @@ test('Agent 打包插件并验证分发内容', async t => {
  * 单号：REQ-20260916-007、REQ-20261031-004。
  */
 test('Agent 打包拒绝非空和插件根内的输出目录', async t => {
+  // 输入：【文件】内存目录中的已有文件；【Agent】对两个非法目标执行 pack。
   await openBoard(t, { seed(fs) { fs.mkdirSync(OUTPUT, { recursive: true }); fs.writeFileSync(`${OUTPUT}/existing.txt`, '原有内容'); } });
   const nonempty = await agent.run(['pack', OUTPUT]);
   assert.notEqual(nonempty.code, 0, '非空目录应拒绝打包');

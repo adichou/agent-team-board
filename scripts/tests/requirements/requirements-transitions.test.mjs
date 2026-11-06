@@ -19,18 +19,18 @@ import { boardData, item } from '../lite-board.mjs';
 test('SC-REQ-FLOW-01 卡片接受与撤销', async t => {
   // 输入：一个待接受条目 REQ-20261001-001，点卡片「接受」按钮
   const a = item(1), f = await openReqBoard(t, boardData({ items: [a] }));
-  // 预期 0：接受按钮内联在单号行（card-top 信息区同排，不在独立按钮区）
+  // 预期 1：接受按钮内联在单号行（card-top 信息区同排，不在独立按钮区）
   const cidBox = await row(f, a.id).locator('.cid').boundingBox();
   const acceptBox = await row(f, a.id).locator('[data-accept-id]').boundingBox();
   assert.ok(Math.abs(cidBox.y - acceptBox.y) < 8, `接受按钮应与单号同排：y ${cidBox.y} vs ${acceptBox.y}`);
   await row(f, a.id).getByRole('button', { name: `接受 ${a.id}`, exact: true }).click();
-  // 预期 1：接受后 toast 提供撤销，状态落盘 accepted 且不误开详情
+  // 预期 2：接受后 toast 提供撤销，状态落盘 accepted 且不误开详情
   await expect(f.page.locator(SEL.toast)).toContainText('已接受');
   await expect.poll(() => readState(f, a.id).status).toBe('accepted');
   await expect(f.page.locator(SEL.drawerTitle)).toHaveCount(0);
   // 输入：点 toast 内「撤销」
   await f.page.locator(SEL.toast).getByRole('button', { name: '撤销', exact: true }).click();
-  // 预期 2：撤销后回 submitted 且列表行恢复
+  // 预期 3：撤销后回 submitted 且列表行恢复
   await expect(row(f, a.id)).toBeVisible();
   await expect.poll(() => readState(f, a.id).status).toBe('submitted');
 });
@@ -205,7 +205,7 @@ test('SC-REQ-FLOW-10 状态变更失败后重试', async t => {
   // 预期 1：失败时 toast 可见、状态与 history 均不变（history 仍空）
   await expect(f.page.locator(SEL.toast)).toContainText('状态操作暂不可用');
   await expect.poll(() => readState(f, a.id).status).toBe('accepted');
-  assert.equal(readState(f, a.id).history.length, 0);
+  assert.equal(readState(f, a.id).history.length, 0, '状态变更失败后重试');
   // 输入：再点一次重试
   await f.page.locator(drawerAct('planned')).click();
   // 预期 2：重试后落盘 planned
@@ -238,6 +238,7 @@ test('SC-REQ-FLOW-11 完善中的条目禁止驳回', async t => {
  * 单号：REQ-20261031-004；来源plan-failure.mjs#writeFailureKeepsSubmitted、retryAfterFaultCleared。
  */
 test('SC-REQ-FLOW-12 状态文件EIO与解除后重试', async t => {
+  // 输入：【文件】待接受条目；【故障】仅该条目runtime/status写入注入EIO；【界面】点击接受，解除后再接受并重读两次。
   const a = item(1), f = await openReqBoard(t, boardData({ items: [a] }));
   const file = `${BOARD_ROOT}/runtime/status/${a.id}.json`, before = f.environment.fs.readTextFile(file);
   const remove = liteFs.t_inject({ op: 'writeFileSync', matches: path => path.includes('/runtime/status/') && path.includes(a.id), code: 'EIO' });
@@ -268,6 +269,7 @@ test('SC-REQ-FLOW-12 状态文件EIO与解除后重试', async t => {
  * 单号：REQ-20261031-004；来源plan-requirement.mjs#planGuardRejectsUnacceptedItem、planAcceptedRequirement重复请求的页面资格改写。
  */
 test('SC-REQ-FLOW-13 计划入口前置条件与重复保护', async t => {
+  // 输入：【文件】待接受条目；【界面】详情先查看资格，再接受并计划，连续重开两次。
   const a = item(1), f = await openReqBoard(t, boardData({ items: [a] }));
   await openItem(f, a.id);
   await expect(f.page.locator(drawerAct('planned'))).toHaveCount(0);

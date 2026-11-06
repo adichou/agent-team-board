@@ -6,7 +6,6 @@ import { test } from 'node:test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { PROJECT_ROOT, openBoard } from '../lite-board.mjs';
 import { seedLedgerItem } from '../tasks/dispatch-world.mjs';
-import * as core from '../../lib/core.mjs';
 
 const BOARD_ROOT = `${PROJECT_ROOT}/agent-team-board`;
 const ATB_CLI = new URL('../../atb.mjs', import.meta.url).pathname;
@@ -26,6 +25,7 @@ const runClaim = async (f, id, by) => {
  *       - 状态文件 in-progress + owner=会话名。
  * 单号：BUG-20260903-004（来源 to-do/claim-msg.test.mjs C1）。 */
 test('SC-AGENT-01 claim 成功提示与流转一致', async t => {
+  // 输入：播种 accepted 需求 REQ-20260903-001 后，进程内执行 atb claim --by test-session
   const f = await openBoard(t, { seed(fs) { seedLedgerItem('/mock/project', { id: 'REQ-20260903-001', title: '提示一致', status: 'accepted' }); } });
   const r = await runClaim(f, 'REQ-20260903-001', 'test-session');
   assert.equal(r.status, 0, `claim 应成功：${r.stderr}`);
@@ -35,8 +35,6 @@ test('SC-AGENT-01 claim 成功提示与流转一致', async t => {
   const st = statusOf(f, 'REQ-20260903-001');
   assert.equal(st.status, 'in-progress', '实际状态应为 in-progress');
   assert.equal(st.owner, 'test-session', 'owner 应为会话名');
-  // 收尾释放实施占用（与原 C1 同口径）
-  core.report(BOARD_ROOT, 'REQ-20260903-001', { summary: '完成', by: 'test-session' });
 });
 
 /** 场景：存量 pending-alignment 续认——提示如实反映当前状态，不谎报可直接实施。
@@ -44,6 +42,7 @@ test('SC-AGENT-01 claim 成功提示与流转一致', async t => {
  * 预期：退出 0、提示含 pending-alignment、不含「可直接实施」与对齐措辞。
  * 单号：BUG-20260903-004（来源 to-do/claim-msg.test.mjs C2）。 */
 test('SC-AGENT-02 存量续认如实提示状态', async t => {
+  // 输入：直写 pending-alignment 状态与 legacy owner，同 owner 进程内续认 atb claim
   const f = await openBoard(t, { seed(fs) {
     seedLedgerItem('/mock/project', { id: 'REQ-20260903-002', title: '存量续认', status: 'pending-alignment', owner: 'legacy-session' });
   } });
@@ -59,6 +58,7 @@ test('SC-AGENT-02 存量续认如实提示状态', async t => {
  * 预期：403 且错误信息含 atb claim 指引、不含对齐措辞。
  * 单号：BUG-20260903-004（来源 to-do/claim-msg.test.mjs C3）。 */
 test('SC-AGENT-03 server 403 指引 atb claim', async t => {
+  // 输入：播种 accepted 需求后直调 POST /api/item/REQ-20260903-003/status 写 in-progress
   const f = await openBoard(t, { seed(fs) { seedLedgerItem('/mock/project', { id: 'REQ-20260903-003', title: '网页提示', status: 'accepted' }); } });
   const r = await f.environment.http.request('POST', `/api/item/REQ-20260903-003/status?project=${encodeURIComponent(PROJECT_ROOT)}`, { to: 'in-progress' });
   assert.equal(r.status, 403, `应 403：${JSON.stringify(r.json)}`);

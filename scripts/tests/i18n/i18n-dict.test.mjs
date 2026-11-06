@@ -8,8 +8,9 @@ const I = globalThis.ATBI18N;
 assert.ok(I, 'i18n.js 应在 globalThis.ATBI18N 暴露接口');
 const { EN, EN_DYNAMIC, ALLOWLIST } = I._dict;
 
-/** D1a EN：键含中文、值非空且不含中文。 */
+/** 场景：D1a EN 键含中文、值非空且不含中文。单号 REQ-20260911-005。 */
 test('D1a EN：键含中文、值非空且不含中文', () => {
+  // 输入：遍历生产词典 EN 全部键值（静态导入 web/i18n.js）
   const bad = [];
   for (const [k, v] of Object.entries(EN)) {
     if (!/[\u4e00-\u9fff]/.test(k)) bad.push(`键无中文：${k}`);
@@ -19,8 +20,9 @@ test('D1a EN：键含中文、值非空且不含中文', () => {
   assert.deepEqual(bad, [], `词典质量问题：\n${bad.slice(0, 20).join('\n')}`);
 });
 
-/** D1b EN_DYNAMIC：键含 ◇ 与中文、值不含中文、捕获组引用不越界。 */
+/** 场景：D1b EN_DYNAMIC 键含 ◇ 与中文、值不含中文、捕获组引用不越界。单号 REQ-20260911-005。 */
 test('D1b EN_DYNAMIC：键含 ◇ 与中文、捕获组不越界', () => {
+  // 输入：遍历 EN_DYNAMIC 全部键并编译捕获组正则
   const bad = [];
   for (const [k, v] of Object.entries(EN_DYNAMIC)) {
     const marks = (k.match(/◇/g) || []).length;
@@ -33,20 +35,23 @@ test('D1b EN_DYNAMIC：键含 ◇ 与中文、捕获组不越界', () => {
   assert.deepEqual(bad, [], `动态词典质量问题：\n${bad.slice(0, 20).join('\n')}`);
 });
 
-/** D1c 键唯一性：EN 与 EN_DYNAMIC 无交叠。 */
+/** 场景：D1c 键唯一性——EN 与 EN_DYNAMIC 无交叠。单号 REQ-20260911-005。 */
 test('D1c 键唯一性：EN 与 EN_DYNAMIC 无交叠', () => {
+  // 输入：取 EN 与 EN_DYNAMIC 键集合求交
   const overlap = Object.keys(EN).filter((k) => k in EN_DYNAMIC);
   assert.deepEqual(overlap, [], `同键两处定义：${overlap.slice(0, 10)}`);
 });
 
-/** D1d ALLOWLIST：每条都有原因。 */
+/** 场景：D1d ALLOWLIST 每条都注明豁免原因。单号 REQ-20260911-005。 */
 test('D1d ALLOWLIST 每条注明豁免原因', () => {
+  // 输入：遍历 ALLOWLIST 全部条目检查原因字段
   const bad = Object.entries(ALLOWLIST).filter(([, reason]) => !reason || !String(reason).trim());
   assert.deepEqual(bad.map(([k]) => k), [], 'ALLOWLIST 必须逐条注明豁免原因');
 });
 
-/** D1e EN 值唯一：反向映射无歧义。 */
+/** 场景：D1e EN 值唯一——反向映射无歧义。单号 REQ-20260911-005。 */
 test('D1e EN 值唯一', () => {
+  // 输入：反转 EN 值集合检查重复
   const seen = new Map();
   const dup = [];
   for (const [k, v] of Object.entries(EN)) {
@@ -56,8 +61,9 @@ test('D1e EN 值唯一', () => {
   assert.deepEqual(dup, [], `英文值重复会让切回中文时无法还原：\n${dup.join('\n')}`);
 });
 
-/** D1f 运行时查表合一：_dict.EN 每键经 t() 可查、en 译值可回 zh（BUG-20260925-003）。 */
+/** 场景：D1f 运行时查表合一——_dict.EN 每键经 t() 可查、en 译值可回 zh。单号 REQ-20260911-005、BUG-20260925-003。 */
 test('D1f 运行时查表合一（BUG-20260925-003）', () => {
+  // 输入：对 _dict.EN 每键调用 t() 查询并以 en 译值回查 zh
   const before = I.getLang();
   const notTranslated = [];
   const notReversible = [];

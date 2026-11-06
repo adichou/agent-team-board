@@ -12,7 +12,7 @@ import { openDevelop, openRefine, seedBatch, seedRun } from '../batch/batch-util
 // 读按钮的用户可见禁用态：computed opacity / cursor / class 列表 / title
 const visualOf = (loc) => loc.evaluate((el) => {
   const s = getComputedStyle(el);
-  return { opacity: Number(s.opacity), cursor: s.cursor, classes: el.className, title: el.getAttribute('title') || '' };
+  return { opacity: Number(s.opacity), cursor: s.cursor, classes: el.className, title: el.getAttribute('title') || '' }; /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
 });
 
 /** 场景：通用禁用态视觉契约——空开发面板「启动」禁用时半透明 + not-allowed 光标

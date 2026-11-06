@@ -21,51 +21,51 @@ import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 // 返回虚拟根——本服务经 lite-cmd-node 进程内执行时，默认项目的启动目录播种落在假根世界。
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
-import * as core from './lib/core.mjs';
-import * as batch from './lib/batch.mjs';
-import * as gitFlow from './lib/git-flow.mjs';
-import * as dispatchStore from './lib/dispatch-store.mjs';
-import * as oncall from './lib/oncall-store.mjs';
-import * as marketing from './lib/marketing-store.mjs';
-import * as releaseStore from './lib/release-store.mjs';
-import * as buildStore from './lib/build-store.mjs';
-import * as buildGit from './lib/build-git.mjs';
-import * as buildPublishStore from './lib/build-publish-store.mjs';
-import * as flow from './lib/publish-flow.mjs';
+import { AtbError, BOARD_SORTS, DATA_REL_DIR, attachmentMime, boardData, createItem, dataDirFrom, deleteItem, editItem, getItemDetail, gitRootFrom, initData, listItems, orderedDocs, readDoc, readItemAttachment, readStatus, renameItem, resolveItemDir, setStatus, sortBoardItems } from './lib/core.mjs';
+import { abortBatch, batchBrief, batchSummary, batchTerminalReason, blockedCountAtCreate, candidateItems, continueRun, createBatch, deleteBatch, depBlocked, dependenciesOf, effectiveCandidates, getBatch, latestBatch, listRuns, pauseBatch, queueHeadBatch, readPolicies, resumeAfterConfirm, retryRun, setDependencies, unfinishedBatches } from './lib/batch.mjs';
+import { autoAssociationIndex, commitItemCreation, commitItemDeletion, ensureDevWorkflow, fileDiffText, gitBranchState, itemCommitStatusIndex, resolveMainBranch } from './lib/git-flow.mjs';
+import { getRun, lastRunForItem, listModelPending, listRuns as dispatchStore__listRuns, loadItemModelSelection, loadSettings, readLog, runDir, saveItemModelSelection, saveSettings } from './lib/dispatch-store.mjs';
+import { answerTicket, appendOncallEvent, appendOncallStderr, archiveDiscussion, askTicket, attachmentMime as oncall__attachmentMime, buildOncallWorkerPrompt, createDiscussion, createItems, createTicket, discussionFull, dispatchTickets, failRound, getOncallRun, getTicket, listDiscussions, listDispatches, listOncallRuns, listTickets, newOncallRun, oncallRunDir, oncallSessionName, readAttachment, readOutcome, readTicketFull, redispatchTicket, requestFinish, resumeDiscussion, updateOncallRun } from './lib/oncall-store.mjs';
+import { MarketingConflictError, addMetricDefinition, commitImportCsv, copyExperiment, correctActivityStatus, createActivity, createChannel, createExperiment, createReview, importTemplateCsv, initProfile, linkActivityReq, previewImportCsv, readBoard, readEffect, readState, recordObservation, saveActivity, saveChannel, saveExperiment, savePricing, saveProfile, setActivityStatus, setCurrentPricing } from './lib/marketing-store.mjs';
+import { RUN_STATUS_LABEL, ReleaseConflictError, assertTargetFree, cancelRemaining, createRun, listRuns as releaseStore__listRuns, mutateRun, readModuleConfig, readRun, readRunLogs, recoverInterrupted, resetForRetry, saveHomepageRepoRoot, saveSkuMapping, validateRunConfig } from './lib/release-store.mjs';
+import { BuildConflictError, TARGET_BRANCH, VERSION_STATUS_LABEL, addCustomDoc, addItems, assertUnpublished, beginMerge, commitsOf, createVersion, deleteVersion, finishMerge, isReleased, listVersions, occupiedItemMap, publishedByBld, readVersion, recordDocsCommit, recordDocsMerge, recordDocsReview, recordPushSuccess, recordSiteScan, recoverMerging, removeCustomDoc, removeItems, saveDocLangs, saveInfo, saveMergeReplays, setItemCommit } from './lib/build-store.mjs';
+import { analyzePublishIsolation, assertOnDev, branchLog, branchSearchLog, commitPublishDocs, isGitRepo, listBranches, mergeDocsCommitIntoMain, mergeIsolatedIntoMain, precheckMerge, pushBranch, pushMainBranch, siteEvidenceReachable, siteMainLog, syncRemote } from './lib/build-git.mjs';
+import { readConfig, releaseTargetOf } from './lib/build-publish-store.mjs';
+import { DOCS_FLOW_LABEL, buildDocProofreadPrompt, buildDocSummaryPrompt, buildDocTranslatePrompt, buildSiteWritingPrompt, customDocFilesOf, customDocsOf, docLangsOf, evaluateDocsFlow, evaluateDocsState, isPublishDocFile, publishDocFiles, publishScopeFingerprint, publishStepsState, readmeDocLinks, scanSiteCommitsForPlan, versionNumberOf } from './lib/publish-flow.mjs';
 // REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
-import * as betaFlow from './lib/beta-flow.mjs';
-import * as prelStore from './lib/product-release-store.mjs';
-import * as prelGit from './lib/product-release-git.mjs';
-import * as prelMaterials from './lib/site-materials.mjs';
+import { assertBetaRebuildable, assertPlanVersion, betaView, completeBeta, createBetaAdapter, fixBetaCapabilities, planVersionOf, recoverBeta, runBetaPush, runStorefront, storefrontView, syncWhatsNewFromChangelog } from './lib/beta-flow.mjs';
+import { PREL_STATUS_LABEL, ProductReleaseConflictError, assertPrecheckFresh, assertProductFree, cancelRemaining as prelStore__cancelRemaining, createProductRun, listProductRuns, mutateProductRun, readProductRun, readProductRunLogs, recoverInterruptedProductRuns, resetForRetry as prelStore__resetForRetry, summarizeProductRun } from './lib/product-release-store.mjs';
+import { branchHead, collectExtraCommits, resolveSourceRemote, verifyItemsOnMain } from './lib/product-release-git.mjs';
+import { safeContentDir } from './lib/site-materials.mjs';
 import { runProductPrecheck, runProductPipeline, refreezeProductRun, collectCurrentInputs, resolveMainBranchName } from './lib/product-release-pipeline.mjs';
 import { runGitPipeline, realExec as realGitExec } from './lib/release-git.mjs';
 import { runApplePipeline, createRealAdapter as createRealAppleAdapter } from './lib/release-apple.mjs';
-import * as growth from './lib/growth-store.mjs';
-import * as migrateLayout from './lib/migrate-layout.mjs';
-import * as reqdisc from './lib/req-disc-store.mjs';
-import * as refine from './lib/refine-store.mjs';
-import * as docsSummary from './lib/docs-summary-store.mjs';
+import { adoptAgentRunCandidate, collectGrowthInputs, createAgentRun, editAgentRunCandidate, keepAgentRunCandidate, readAgentRun, readGrowth } from './lib/growth-store.mjs';
+import { layoutState, migrateLayout as migrateLayout__migrateLayout } from './lib/migrate-layout.mjs';
+import { applyDraft, archiveRound, continueDiscussion, createDiscussion as reqdisc__createDiscussion, discussionFull as reqdisc__discussionFull, getDiscussion, requestFinish as reqdisc__requestFinish, saveQuote } from './lib/req-disc-store.mjs';
+import { abortRefineBatch, appendRefineEvent, appendRefineStderr, autoPlanRefinedItem, createRefineBatch, docsUnchangedSince, effectiveRefineCandidates, getRefineBatch, getRefineRun, listRefineRuns, listRefineRunsWithOpen, pauseRefineBatch, queueHeadRefineBatch, refineAutoPlanOn, refineBatchBrief, refineBatchPublicView, refineBatchTerminalReason, refineCandidates, refineRunDir, refineSummary, releaseRefineLockForRun, resumeAfterAnalysisConfirm, retryRefineRun, settleRefineBatch, tryAcquireRefineLock, unfinishedRefineBatches, updateRefineRun } from './lib/refine-store.mjs';
+import { createSummaryRun, finishSummaryRun, getSummaryRun, latestSummaryRun, summaryBrief, summaryMarksForVer, summaryRunView, unfinishedSummaryRuns } from './lib/docs-summary-store.mjs';
 // REQ-20260921-012：发布文档 AI 翻译执行账本（独立锁 translate.lock，与总结/分析/开发互斥隔离）。
-import * as docsTranslate from './lib/docs-translate-store.mjs';
+import { createTranslateRun, finishTranslateRun, getTranslateRun, latestTranslateRun, translateBrief, translateMarksForVer, translateRunView, unfinishedTranslateRuns } from './lib/docs-translate-store.mjs';
 // REQ-20260924-001：发布文档 AI 校对执行账本（独立锁 docscheck.lock）。
-import * as docsCheck from './lib/docs-check-store.mjs';
+import { checkBrief, checkRunView, createCheckRun, latestCheckRun, recordCheckDecision, supersededCheckDecisionCount, unfinishedCheckRuns } from './lib/docs-check-store.mjs';
 // REQ-20260922-005：主流开源协议目录（弹框「选择开源协议」静态数据源，含 SPDX 标准文本）。
-import * as licenseCatalog from './lib/license-catalog.mjs';
+import { licenseCatalogView } from './lib/license-catalog.mjs';
 // REQ-20260911-010：commit-store（提交规范内核/已提交索引）不再被服务端直接引用——
 // /api/commit/item-status 已换源至 gitFlow.itemCommitStatusIndex（REQ-20260911-009 索引）。
-import * as refineStates from './lib/refine-states.mjs';
-import * as holdStates from './lib/hold-states.mjs';
-import * as holdStore from './lib/hold-store.mjs';
-import * as confirmStore from './lib/confirm-store.mjs';
-import * as confirmStates from './lib/confirm-states.mjs';
-import * as confirmRecovery from './lib/confirm-recovery.mjs';
-import * as taskSettings from './lib/task-settings.mjs';
+import { readRefineStates, refineStateOf } from './lib/refine-states.mjs';
+import { activeHoldOf, readHolds, unansweredCount } from './lib/hold-states.mjs';
+import { answerHold, cancelHold, holdDetail, listHolds, resumeHold } from './lib/hold-store.mjs';
+import { answerAnalysisConfirm, confirmAnalysisContinue, confirmCommitContinue, confirmDetail, confirmOf, confirmTestTimeoutMs, declareCommitConfirm, keepConfirm, legacyConfirmViews, listConfirms, runProjectTestsAsync, verifyCommitConfirm } from './lib/confirm-store.mjs';
+import { confirmTaskOf, saveConfirmTask } from './lib/confirm-states.mjs';
+import { recoverAbandonedConfirmTask, recoverConfirmTasks } from './lib/confirm-recovery.mjs';
+import { loadTaskSettings, normalizePromptForDisplay, saveTaskSettings } from './lib/task-settings.mjs';
 // REQ-20260920-004 命令模块：命令注册表（白名单唯一事实源，测试校验与 atb.mjs 命令面同步）
-import * as cliRegistry from './lib/cli-registry.mjs';
+import { EXCLUDED_PREFIXES, validateRunRequest, visibleGroups } from './lib/cli-registry.mjs';
 // REQ-20261007-001 开发测试规范 API：独立模块路由（createServer 回调在跨站防护后优先分派；
 // 静态导入保证 VM 内装配与宿主一致，handleApi 单体函数不改动——覆盖率口径见条目 design.md）
 import { handleTestingApiRoutes } from './lib/testing-routes.mjs';
-import * as dispatch from './lib/dispatch.mjs';
+import { detectWorkspaceApps } from './lib/dispatch.mjs';
 import { createScheduler, createHub, detectCli, probeCliVersion, resolveModelForItem } from './lib/scheduler.mjs';
 import { startCodexExec, classifyFailure } from './lib/codex-adapter.mjs';
 import { checkCodexEnvironment } from './lib/codex-preflight.mjs';
@@ -190,10 +190,10 @@ function realPath(p) {
 // REQ-20260910-005：项目管理接口共用的路径校验——绝对路径、目录存在，返回 realpath
 function resolveProjectPath(raw) {
   if (typeof raw !== 'string' || !raw) {
-    throw new core.AtbError('path 必须是项目根的绝对路径，得到：(空)');
+    throw new AtbError('path 必须是项目根的绝对路径，得到：(空)');
   }
   if (!path.isAbsolute(raw)) {
-    throw new core.AtbError(`path 必须是项目根的绝对路径，得到：${raw}`);
+    throw new AtbError(`path 必须是项目根的绝对路径，得到：${raw}`);
   }
   const abs = realPath(path.resolve(raw));
   let st = null;
@@ -201,7 +201,7 @@ function resolveProjectPath(raw) {
     st = fs.statSync(abs);
   } catch {}
   if (!st || !st.isDirectory()) {
-    throw new core.AtbError(`项目目录不存在：${raw}`);
+    throw new AtbError(`项目目录不存在：${raw}`);
   }
   return abs;
 }
@@ -240,10 +240,10 @@ function classifyProjectRoot(root) {
 //（注册根在登记时即已 realpath，canonical 路径按原串即可匹配）。
 function resolveProjectRemovePath(raw) {
   if (typeof raw !== 'string' || !raw) {
-    throw new core.AtbError('path 必须是项目根的绝对路径，得到：(空)');
+    throw new AtbError('path 必须是项目根的绝对路径，得到：(空)');
   }
   if (!path.isAbsolute(raw)) {
-    throw new core.AtbError(`path 必须是项目根的绝对路径，得到：${raw}`);
+    throw new AtbError(`path 必须是项目根的绝对路径，得到：${raw}`);
   }
   return realPath(path.resolve(raw));
 }
@@ -279,7 +279,7 @@ function registerProject(root, opts = {}) {
 function unregisterProject(root) {
   const reg = loadRegistry();
   const i = reg.projects.indexOf(root);
-  if (i === -1) throw new core.AtbError(`该项目不在列表中：${root}`);
+  if (i === -1) throw new AtbError(`该项目不在列表中：${root}`);
   reg.projects.splice(i, 1);
   reg.removed = [...new Set([...removedProjects(reg), root])];
   saveRegistry(reg);
@@ -325,20 +325,20 @@ function corruptBatchIds(batchesDir) {
 // REQ-20260921-008：AI 总结（独立锁 summary.lock）进入全局聚合——进行中展示、收尾移出。
 // REQ-20260921-012：AI 翻译（独立锁 translate.lock）同口径进入全局聚合。
 function projectTaskRows(root) {
-  const dataDir = core.dataDirFrom(root);
+  const dataDir = dataDirFrom(root);
   if (!dataDir) return []; // 未初始化注册项目：按「该项目无任务」处理而非报错（README 边界）
-  const devBatches = batch.unfinishedBatches(dataDir).filter((b) => !b.aborted);
-  const rfBatches = refine.unfinishedRefineBatches(dataDir).filter((b) => !b.aborted);
-  const sumRuns = docsSummary.unfinishedSummaryRuns(dataDir);
-  const trRuns = docsTranslate.unfinishedTranslateRuns(dataDir);
-  const chkRuns = docsCheck.unfinishedCheckRuns(dataDir);
+  const devBatches = unfinishedBatches(dataDir).filter((b) => !b.aborted);
+  const rfBatches = unfinishedRefineBatches(dataDir).filter((b) => !b.aborted);
+  const sumRuns = unfinishedSummaryRuns(dataDir);
+  const trRuns = unfinishedTranslateRuns(dataDir);
+  const chkRuns = unfinishedCheckRuns(dataDir);
   const rows = [];
-  devBatches.forEach((b) => rows.push(batch.batchBrief(dataDir, b)));
-  rfBatches.forEach((b) => rows.push(refine.refineBatchBrief(dataDir, b)));
-  sumRuns.forEach((r) => rows.push(docsSummary.summaryBrief(r)));
-  trRuns.forEach((r) => rows.push(docsTranslate.translateBrief(r)));
+  devBatches.forEach((b) => rows.push(batchBrief(dataDir, b)));
+  rfBatches.forEach((b) => rows.push(refineBatchBrief(dataDir, b)));
+  sumRuns.forEach((r) => rows.push(summaryBrief(r)));
+  trRuns.forEach((r) => rows.push(translateBrief(r)));
   // REQ-20260924-001：AI 校对（独立锁 docscheck.lock）同口径进入全局聚合——进行中展示、收尾移出。
-  chkRuns.forEach((r) => rows.push(docsCheck.checkBrief(r)));
+  chkRuns.forEach((r) => rows.push(checkBrief(r)));
   return rows;
 }
 
@@ -356,7 +356,7 @@ function aggregateGlobalTasks() {
         row.error = `项目目录不存在（该项目可能已迁移）：${root}`;
         return row;
       }
-      const dataDir = core.dataDirFrom(root);
+      const dataDir = dataDirFrom(root);
       if (dataDir) {
         const corrupt = [
           ...corruptBatchIds(path.join(dataDir, 'runtime', 'dispatch', 'batches')),
@@ -392,7 +392,7 @@ function resolveProject(u) {
   const raw = u.searchParams.get('project');
   if (!raw) return { root: defaultProjectRoot(), explicit: false };
   if (typeof raw !== 'string' || !path.isAbsolute(raw)) {
-    throw new core.AtbError(`project 必须是项目根的绝对路径，得到：${raw}`);
+    throw new AtbError(`project 必须是项目根的绝对路径，得到：${raw}`);
   }
   const root = realPath(path.resolve(raw));
   let st = null;
@@ -400,7 +400,7 @@ function resolveProject(u) {
     st = fs.statSync(root);
   } catch {}
   if (!st || !st.isDirectory()) {
-    throw new core.AtbError(`项目目录不存在：${raw}`);
+    throw new AtbError(`项目目录不存在：${raw}`);
   }
   if (!removedProjects(loadRegistry()).includes(root)) registerProject(root);
   return { root, explicit: true };
@@ -423,7 +423,7 @@ function readBody(req) {
       if (size > BODY_MAX_BYTES) {
         overflowed = true;
         chunks.length = 0;
-        reject(new core.AtbError(`请求体过大（>${BODY_MAX_BYTES / 1024 / 1024}MB）`));
+        reject(new AtbError(`请求体过大（>${BODY_MAX_BYTES / 1024 / 1024}MB）`));
         return;
       }
       chunks.push(c);
@@ -531,22 +531,22 @@ const FS_RAW_IMAGE_MIME = {
 
 function resolveSafeFsPath(root, rel) {
   if (typeof rel !== 'string' || path.isAbsolute(rel)) {
-    throw new core.AtbError('path 必须是项目内相对路径');
+    throw new AtbError('path 必须是项目内相对路径');
   }
   const segs = rel.split('/').filter(Boolean);
   if (segs.some((s) => s === '..' || s.startsWith('.') || FS_EXCLUDE.has(s))) {
-    throw new core.AtbError(`非法或受限路径：${rel || '(空)'}`);
+    throw new AtbError(`非法或受限路径：${rel || '(空)'}`);
   }
   const abs = segs.length ? path.resolve(root, ...segs) : path.resolve(root);
   let real;
   try {
     real = fs.realpathSync(abs);
   } catch {
-    throw new core.AtbError(`路径不存在：${rel}`);
+    throw new AtbError(`路径不存在：${rel}`);
   }
   const realRoot = fs.realpathSync(path.resolve(root));
   if (real !== realRoot && !(real + path.sep).startsWith(realRoot + path.sep)) {
-    throw new core.AtbError(`路径越出项目根：${rel}`);
+    throw new AtbError(`路径越出项目根：${rel}`);
   }
   return real;
 }
@@ -558,7 +558,7 @@ async function handleFsApi(req, res, u, pathname, root) {
     const abs = resolveSafeFsPath(root, rel);
     let st = null;
     try { st = fs.statSync(abs); } catch {}
-    if (!st || !st.isDirectory()) throw new core.AtbError(`不是目录：${rel || '(项目根)'}`);
+    if (!st || !st.isDirectory()) throw new AtbError(`不是目录：${rel || '(项目根)'}`);
     const entries = [];
     for (const name of fs.readdirSync(abs)) {
       if (name.startsWith('.') || FS_EXCLUDE.has(name)) continue;
@@ -576,16 +576,16 @@ async function handleFsApi(req, res, u, pathname, root) {
   }
 
   if (req.method === 'GET' && pathname === '/api/fs/file') {
-    if (!rel) throw new core.AtbError('缺少 path 参数');
+    if (!rel) throw new AtbError('缺少 path 参数');
     const abs = resolveSafeFsPath(root, rel);
     let st = null;
     try { st = fs.statSync(abs); } catch {}
-    if (!st || st.isDirectory()) throw new core.AtbError(`不是文件：${rel}`);
+    if (!st || st.isDirectory()) throw new AtbError(`不是文件：${rel}`);
     if (st.size > FS_MAX_BYTES) {
-      throw new core.AtbError(`文件 ${(st.size / 1024 / 1024).toFixed(1)}MB，超过 1MB 上限，不在线预览`);
+      throw new AtbError(`文件 ${(st.size / 1024 / 1024).toFixed(1)}MB，超过 1MB 上限，不在线预览`);
     }
     const buf = fs.readFileSync(abs);
-    if (buf.includes(0)) throw new core.AtbError('二进制文件，不支持在线预览');
+    if (buf.includes(0)) throw new AtbError('二进制文件，不支持在线预览');
     return sendJson(res, 200, {
       path: rel,
       name: path.basename(rel),
@@ -598,17 +598,17 @@ async function handleFsApi(req, res, u, pathname, root) {
   // REQ-20260906-010：图片原始字节（供 <img> 预览）。防穿越规则与 /api/fs/file 一致；
   // nosniff + 收紧 CSP（default-src 'none'）——svg 被直接导航打开也无法执行脚本。
   if (req.method === 'GET' && pathname === '/api/fs/raw') {
-    if (!rel) throw new core.AtbError('缺少 path 参数');
+    if (!rel) throw new AtbError('缺少 path 参数');
     const abs = resolveSafeFsPath(root, rel);
     const mime = FS_RAW_IMAGE_MIME[path.extname(rel).toLowerCase()];
     if (!mime) {
-      throw new core.AtbError(`仅支持图片预览（png/jpg/jpeg/gif/webp/svg/ico/bmp/avif）：${rel}`);
+      throw new AtbError(`仅支持图片预览（png/jpg/jpeg/gif/webp/svg/ico/bmp/avif）：${rel}`);
     }
     let st = null;
     try { st = fs.statSync(abs); } catch {}
-    if (!st || st.isDirectory()) throw new core.AtbError(`不是文件：${rel}`);
+    if (!st || st.isDirectory()) throw new AtbError(`不是文件：${rel}`);
     if (st.size > FS_RAW_MAX_BYTES) {
-      throw new core.AtbError(`图片 ${(st.size / 1024 / 1024).toFixed(1)}MB，超过 8MB 上限，不在线预览`);
+      throw new AtbError(`图片 ${(st.size / 1024 / 1024).toFixed(1)}MB，超过 8MB 上限，不在线预览`);
     }
     res.writeHead(200, {
       'Content-Type': mime,
@@ -681,12 +681,12 @@ function searchDocs(dataDir, needle) {
   if (!dataDir) return { hits: [], truncated: false };
   const hits = [];
   let truncated = false;
-  for (const st of core.listItems(dataDir)) {
+  for (const st of listItems(dataDir)) {
     if (truncated) break;
     let dir;
-    try { dir = core.resolveItemDir(dataDir, st.id).dir; } catch { continue; }
+    try { dir = resolveItemDir(dataDir, st.id).dir; } catch { continue; }
     let docs;
-    try { docs = core.orderedDocs(dir); } catch { continue; }
+    try { docs = orderedDocs(dir); } catch { continue; }
     for (const name of docs) {
       if (truncated) break;
       let content;
@@ -712,8 +712,7 @@ function searchDocs(dataDir, needle) {
 // 条目搜索：id 或标题大小写不敏感子串命中
 function searchItems(dataDir, needle) {
   if (!dataDir) return { hits: [], truncated: false };
-  const matched = core
-    .listItems(dataDir)
+  const matched = listItems(dataDir)
     .filter((st) => st.id.toLowerCase().includes(needle) || String(st.title || '').toLowerCase().includes(needle))
     .map((st) => ({ id: st.id, type: st.type, title: st.title, status: st.status }));
   return { hits: matched.slice(0, SEARCH_MAX_HITS), truncated: matched.length > SEARCH_MAX_HITS };
@@ -755,8 +754,8 @@ const CLI_OUTPUT_MAX_BYTES = 512 * 1024;
 
 function schedulerFor(root) {
   if (!schedulers.has(root)) {
-    const dataDir = core.dataDirFrom(root);
-    if (!dataDir) throw new core.AtbError(`项目未初始化看板，无法使用自动派发：${root}`);
+    const dataDir = dataDirFrom(root);
+    if (!dataDir) throw new AtbError(`项目未初始化看板，无法使用自动派发：${root}`);
     const s = createScheduler({
       projectRoot: root,
       dataDir,
@@ -776,7 +775,7 @@ function schedulerFor(root) {
 
 // 静态预检（不发模型请求）：CLI/版本/项目/工具/配置
 function staticPreflight(root, dataDir) {
-  const settings = dispatchStore.loadSettings(dataDir);
+  const settings = loadSettings(dataDir);
   const cliPath = settings.codex.cliPathExplicit ? settings.codex.cliPath : detectCli();
   const checks = checkCodexEnvironment({ cliPath, projectRoot: root, dataDir, allowNonGit: settings.codex.allowNonGit });
   const cliOk = checks.find((c) => c.id === 'cli').ok;
@@ -796,7 +795,7 @@ function staticPreflight(root, dataDir) {
 // 验证结果绑定模型/强度/配置指纹持久化，配置变化后前端标注「需要重新验证」。
 async function modelPreflight(root, dataDir, cliPath, bodySelection = null) {
   const started = Date.now();
-  const settings = dispatchStore.loadSettings(dataDir);
+  const settings = loadSettings(dataDir);
   const allowNonGit = settings.codex.allowNonGit;
   // 解析优先级与调度一致：请求携带选择 > 项目设置 > 继承（不因验证放宽规则）
   const eff = effectiveSelection({ itemSelection: null, projectSelection: bodySelection || settings.codex.modelSelection });
@@ -836,8 +835,8 @@ async function modelPreflight(root, dataDir, cliPath, bodySelection = null) {
     : res.code !== 0 ? String(res.stderr || '').split('\n').filter(Boolean).slice(-3).join('\n') : null;
   // 持久化验证结果（非敏感；绑定配置指纹，仅明确点击触发，保存/轮询不会写这里）
   try {
-    const cur = dispatchStore.loadSettings(dataDir);
-    dispatchStore.saveSettings(dataDir, {
+    const cur = loadSettings(dataDir);
+    saveSettings(dataDir, {
       codex: {
         ...cur.codex,
         lastVerification: {
@@ -863,12 +862,12 @@ async function modelPreflight(root, dataDir, cliPath, bodySelection = null) {
 
 async function handleDispatchApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'GET' && pathname === '/api/dispatch/settings') {
-    return sendJson(res, 200, { settings: dispatchStore.loadSettings(dataDir), detectedCli: detectCli(), atbCli: ATB_CLI_ABS });
+    return sendJson(res, 200, { settings: loadSettings(dataDir), detectedCli: detectCli(), atbCli: ATB_CLI_ABS });
   }
 
   if (req.method === 'POST' && pathname === '/api/dispatch/settings') {
     const body = JSON.parse((await readBody(req)) || '{}');
-    return sendJson(res, 200, { settings: dispatchStore.saveSettings(dataDir, { codex: body.codex || {} }) });
+    return sendJson(res, 200, { settings: saveSettings(dataDir, { codex: body.codex || {} }) });
   }
 
   if (req.method === 'GET' && pathname === '/api/dispatch/preflight') {
@@ -892,7 +891,7 @@ async function handleDispatchApi(req, res, u, pathname, root, dataDir) {
 
   // REQ-20260906-024：模型目录（只读能力 codex debug models；列表存在 ≠ 账户可用，不为候选逐个发请求）
   if (req.method === 'GET' && pathname === '/api/dispatch/codex/models') {
-    const settings = dispatchStore.loadSettings(dataDir);
+    const settings = loadSettings(dataDir);
     const cliPath = settings.codex.cliPathExplicit ? settings.codex.cliPath : detectCli();
     const catalog = loadModelCatalog({ cliPath, cwd: root, noCache: u.searchParams.get('refresh') === '1' });
     return sendJson(res, 200, {
@@ -903,7 +902,7 @@ async function handleDispatchApi(req, res, u, pathname, root, dataDir) {
 
   // REQ-20260906-024：继承解析展示（只读配置层；刷新按钮触发，不发模型请求）
   if (req.method === 'GET' && pathname === '/api/dispatch/codex/model-inherit') {
-    const settings = dispatchStore.loadSettings(dataDir);
+    const settings = loadSettings(dataDir);
     const cliPath = settings.codex.cliPathExplicit ? settings.codex.cliPath : detectCli();
     const layers = readModelConfigLayers({ projectRoot: root });
     const inherit = resolveInheritedModel(layers);
@@ -920,7 +919,7 @@ async function handleDispatchApi(req, res, u, pathname, root, dataDir) {
 
   // REQ-20260906-024：待处理记录（持久提示：刷新/切换项目/重启后仍可找到；服务重启自动恢复）
   if (req.method === 'GET' && pathname === '/api/dispatch/pending') {
-    const items = dispatchStore.listModelPending(dataDir, { onlyOpen: true });
+    const items = listModelPending(dataDir, { onlyOpen: true });
     return sendJson(res, 200, { count: items.length, items });
   }
 
@@ -931,8 +930,8 @@ async function handleDispatchApi(req, res, u, pathname, root, dataDir) {
       if (!pre.allOk) {
         return sendJson(res, 400, { error: '运行环境未通过检查，不能开启自动派发', checks: pre.checks });
       }
-      if (!dispatchStore.loadSettings(dataDir).codex.cliPathExplicit && pre.cliPath) {
-        dispatchStore.saveSettings(dataDir, { codex: { cliPath: pre.cliPath } });
+      if (!loadSettings(dataDir).codex.cliPathExplicit && pre.cliPath) {
+        saveSettings(dataDir, { codex: { cliPath: pre.cliPath } });
       }
     }
     const s = schedulerFor(root);
@@ -953,7 +952,7 @@ async function handleDispatchApi(req, res, u, pathname, root, dataDir) {
     // BUG-20260906-008：恢复必须绑定请求方当前查看的 runId，不再接受空请求体代选
     const body = JSON.parse((await readBody(req)) || '{}');
     if (typeof body.runId !== 'string' || !body.runId.trim()) {
-      throw new core.AtbError('缺少 runId：恢复必须绑定当前查看的执行');
+      throw new AtbError('缺少 runId：恢复必须绑定当前查看的执行');
     }
     return sendJson(res, 200, schedulerFor(root).resumeItem(body.runId));
   }
@@ -962,7 +961,7 @@ async function handleDispatchApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/dispatch/codex/retry-item') {
     const body = JSON.parse((await readBody(req)) || '{}');
     if (typeof body.runId !== 'string' || !body.runId.trim()) {
-      throw new core.AtbError('缺少 runId：重试必须绑定当前查看的执行');
+      throw new AtbError('缺少 runId：重试必须绑定当前查看的执行');
     }
     return sendJson(res, 200, schedulerFor(root).retryItemWithConfig({
       runId: body.runId,
@@ -973,14 +972,14 @@ async function handleDispatchApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'GET' && pathname === '/api/dispatch/runs') {
     const limit = Math.min(Number(u.searchParams.get('limit') || 20) || 20, 100);
     const offset = Math.max(Number(u.searchParams.get('offset') || 0) || 0, 0);
-    return sendJson(res, 200, dispatchStore.listRuns(dataDir, { limit, offset }));
+    return sendJson(res, 200, dispatchStore__listRuns(dataDir, { limit, offset }));
   }
 
   const runMatch = pathname.match(/^\/api\/dispatch\/runs\/(run-[0-9a-zA-Z-]+)$/);
   if (runMatch && req.method === 'GET') {
-    const run = dispatchStore.getRun(dataDir, runMatch[1]);
+    const run = getRun(dataDir, runMatch[1]);
     let finalSize = 0;
-    try { finalSize = fs.statSync(path.join(dispatchStore.runDir(dataDir, run.runId), 'final-message.md')).size; } catch {}
+    try { finalSize = fs.statSync(path.join(runDir(dataDir, run.runId), 'final-message.md')).size; } catch {}
     return sendJson(res, 200, { ...run, finalSize });
   }
 
@@ -989,7 +988,7 @@ async function handleDispatchApi(req, res, u, pathname, root, dataDir) {
     const name = u.searchParams.get('name') || 'events';
     const offset = Number(u.searchParams.get('offset') || 0) || 0;
     const limit = Math.min(Number(u.searchParams.get('limit') || 64 * 1024) || 64 * 1024, 256 * 1024);
-    return sendJson(res, 200, dispatchStore.readLog(dataDir, logMatch[1], name, { offset, limit }));
+    return sendJson(res, 200, readLog(dataDir, logMatch[1], name, { offset, limit }));
   }
 
   return null;
@@ -1002,7 +1001,7 @@ async function handleDispatchApi(req, res, u, pathname, root, dataDir) {
 const oncallRunners = new Map(); // 项目根 → runner
 
 function resolveOncallCli(dataDir) {
-  const settings = dispatchStore.loadSettings(dataDir).codex;
+  const settings = loadSettings(dataDir).codex;
   const cliPath = settings.cliPathExplicit ? settings.cliPath : detectCli();
   return cliPath && fs.existsSync(cliPath) ? cliPath : null;
 }
@@ -1022,19 +1021,19 @@ function createOncallRunner({ projectRoot, dataDir }) {
   }
 
   function runOne(runId) {
-    const run = oncall.getOncallRun(dataDir, runId);
+    const run = getOncallRun(dataDir, runId);
     // 执行前复核：单据已被抢先回答/重派 → 跳过（不覆盖有效回答）
-    const ticket = oncall.getTicket(dataDir, run.ticketId);
+    const ticket = getTicket(dataDir, run.ticketId);
     if (ticket.status === 'answered') {
-      oncall.updateOncallRun(dataDir, runId, { phase: 'skipped', endedAt: new Date().toISOString(), result: { reason: 'already-answered' } });
+      updateOncallRun(dataDir, runId, { phase: 'skipped', endedAt: new Date().toISOString(), result: { reason: 'already-answered' } });
       pump();
       return;
     }
     current = runId;
-    const settings = dispatchStore.loadSettings(dataDir).codex;
+    const settings = loadSettings(dataDir).codex;
     const cliPath = settings.cliPathExplicit ? settings.cliPath : detectCli();
-    const finalFile = path.join(oncall.oncallRunDir(dataDir, runId), 'final-message.md');
-    oncall.updateOncallRun(dataDir, runId, { phase: 'running', startedAt: new Date().toISOString() });
+    const finalFile = path.join(oncallRunDir(dataDir, runId), 'final-message.md');
+    updateOncallRun(dataDir, runId, { phase: 'running', startedAt: new Date().toISOString() });
     const handle = startCodexExec({
       cliPath,
       projectRoot,
@@ -1043,32 +1042,32 @@ function createOncallRunner({ projectRoot, dataDir }) {
       allowNonGit: settings.allowNonGit,
       timeoutMs: (run.timeoutMin || settings.timeoutMin || 60) * 60_000,
       onEvent: ({ kind: k, event, line }) => {
-        oncall.appendOncallEvent(dataDir, runId, k === 'diagnostic' ? { diag: line, at: new Date().toISOString() } : event);
+        appendOncallEvent(dataDir, runId, k === 'diagnostic' ? { diag: line, at: new Date().toISOString() } : event);
         const tid = event && typeof event === 'object'
           ? (event.thread_id ?? event.threadId ?? (event.thread && event.thread.id) ?? (event.type === 'thread.started' ? event.id : null))
           : null;
-        if (tid) oncall.updateOncallRun(dataDir, runId, { threadId: String(tid) });
+        if (tid) updateOncallRun(dataDir, runId, { threadId: String(tid) });
       },
-      onStderr: (chunk) => oncall.appendOncallStderr(dataDir, runId, chunk),
+      onStderr: (chunk) => appendOncallStderr(dataDir, runId, chunk),
     });
     handle.promise.then((res) => settle(runId, handle.pid, res, finalFile)).catch(() => {});
   }
 
   function settle(runId, pid, res, finalFile) {
     current = null;
-    const run = oncall.getOncallRun(dataDir, runId);
+    const run = getOncallRun(dataDir, runId);
     const now = new Date().toISOString();
-    oncall.updateOncallRun(dataDir, runId, {
+    updateOncallRun(dataDir, runId, {
       attempts: [...run.attempts, {
         startedAt: run.startedAt || now, pid: pid ?? null, exitCode: res.code ?? null,
         signal: res.signal || null, endedAt: now,
       }],
     });
     const finish = (phase, result, ticketError = null) => {
-      oncall.updateOncallRun(dataDir, runId, { phase, endedAt: now, result });
+      updateOncallRun(dataDir, runId, { phase, endedAt: now, result });
       if (ticketError) {
         try {
-          oncall.failRound(dataDir, run.ticketId, { error: ticketError, by: run.by || 'codex' });
+          failRound(dataDir, run.ticketId, { error: ticketError, by: run.by || 'codex' });
         } catch { /* 单据已被人工处置（如已回答）：保留现状 */ }
       }
       pump();
@@ -1079,7 +1078,7 @@ function createOncallRunner({ projectRoot, dataDir }) {
     const finalMsg = fs.existsSync(finalFile) ? fs.readFileSync(finalFile, 'utf8').trim() : '';
     if (res.code === 0 && finalMsg) {
       try {
-        oncall.answerTicket(dataDir, run.ticketId, { answer: finalMsg, by: run.by || oncall.oncallSessionName({ staff: run.staff }), mode: 'codex', staff: run.staff || '' });
+        answerTicket(dataDir, run.ticketId, { answer: finalMsg, by: run.by || oncallSessionName({ staff: run.staff }), mode: 'codex', staff: run.staff || '' });
         finish('answered', { reason: 'answered' });
       } catch (e) {
         finish('failed', { reason: 'answer-rejected', detail: e.message }, `回传被拒：${e.message}`);
@@ -1094,14 +1093,14 @@ function createOncallRunner({ projectRoot, dataDir }) {
   // 服务重启恢复：未终态旧执行一律按失败落账（进程归属已不可考），详情页提供重派
   function recover() {
     const notes = [];
-    for (const r of oncall.listOncallRuns(dataDir)) {
+    for (const r of listOncallRuns(dataDir)) {
       if (r.phase !== 'queued' && r.phase !== 'running') continue;
-      oncall.updateOncallRun(dataDir, r.runId, {
+      updateOncallRun(dataDir, r.runId, {
         phase: 'failed', endedAt: new Date().toISOString(),
         result: { reason: 'recovered-interrupted', detail: '服务重启，执行中断' },
       });
       try {
-        oncall.failRound(dataDir, r.ticketId, { error: '服务重启，执行中断：可在详情页重派', by: 'server' });
+        failRound(dataDir, r.ticketId, { error: '服务重启，执行中断：可在详情页重派', by: 'server' });
       } catch { /* 单据已被人工处置 */ }
       notes.push(r.runId);
     }
@@ -1117,8 +1116,8 @@ function createOncallRunner({ projectRoot, dataDir }) {
 
 function oncallRunnerFor(root) {
   if (!oncallRunners.has(root)) {
-    const dataDir = core.dataDirFrom(root);
-    if (!dataDir) throw new core.AtbError(`项目未初始化看板，无法使用 Oncall：${root}`);
+    const dataDir = dataDirFrom(root);
+    if (!dataDir) throw new AtbError(`项目未初始化看板，无法使用 Oncall：${root}`);
     const runner = createOncallRunner({ projectRoot: root, dataDir });
     runner.recover();
     oncallRunners.set(root, runner);
@@ -1162,36 +1161,36 @@ function createRefineRunner({ projectRoot, dataDir }) {
   // REQ-20260909-010：核验口径对齐 finishRefineRun——面向已接受单（accepted），修正 REQ-20260908-020
   // 改造后遗留的 submitted 旧口径（旧口径下 codex 完善路径必然 precheck 出局）
   function precheck(run) {
-    const batch = refine.getRefineBatch(dataDir, run.batchId);
+    const batch = getRefineBatch(dataDir, run.batchId);
     const cand = batch.candidates.find((c) => c.id === run.itemId);
     let dir = null;
     let st = null;
     try {
-      dir = core.resolveItemDir(dataDir, run.itemId).dir;
-      st = core.readStatus(dir);
+      dir = resolveItemDir(dataDir, run.itemId).dir;
+      st = readStatus(dir);
     } catch { /* 目录损坏 */ }
     if (!st) return { out: '条目目录损坏，无法完善' };
     if (st.status !== 'accepted') return { out: `状态已变化（当前 ${st.status}），不再需要本批完善` };
     if (!cand) return { out: '不在批次冻结候选内' };
     // REQ-20260908-025：按基线自带版本口径重算比对（存量裸哈希按已知口径任一匹配=未编辑）
-    if (!refine.docsUnchangedSince(dir, cand.baseline)) return { out: '冻结后文档已被人工编辑，基线失效' };
+    if (!docsUnchangedSince(dir, cand.baseline)) return { out: '冻结后文档已被人工编辑，基线失效' };
     return { cand, dir };
   }
 
   function runOne(runId) {
     let run;
-    try { run = refine.getRefineRun(dataDir, runId); } catch { pump(); return; }
+    try { run = getRefineRun(dataDir, runId); } catch { pump(); return; }
     if (run.phase !== 'queued') { pump(); return; }
     const pre = precheck(run);
     if (pre.out) {
-      refine.updateRefineRun(dataDir, runId, {
+      updateRefineRun(dataDir, runId, {
         phase: 'skipped', reason: pre.out.slice(0, 200), finishedAt: new Date().toISOString(),
       });
       settleBatch(run.batchId);
       pump();
       return;
     }
-    const got = refine.tryAcquireRefineLock(dataDir, {
+    const got = tryAcquireRefineLock(dataDir, {
       kind: 'codex-refine', batchId: run.batchId, runId, owner: run.owner, at: new Date().toISOString(),
     });
     if (!got.ok) {
@@ -1200,10 +1199,10 @@ function createRefineRunner({ projectRoot, dataDir }) {
       return;
     }
     current = runId;
-    const settings = dispatchStore.loadSettings(dataDir).codex;
+    const settings = loadSettings(dataDir).codex;
     const cliPath = settings.cliPathExplicit ? settings.cliPath : detectCli();
-    const finalFile = path.join(refine.refineRunDir(dataDir, runId), 'final-message.md');
-    refine.updateRefineRun(dataDir, runId, { phase: 'running', startedAt: new Date().toISOString() });
+    const finalFile = path.join(refineRunDir(dataDir, runId), 'final-message.md');
+    updateRefineRun(dataDir, runId, { phase: 'running', startedAt: new Date().toISOString() });
     const handle = startCodexExec({
       cliPath,
       projectRoot,
@@ -1212,30 +1211,30 @@ function createRefineRunner({ projectRoot, dataDir }) {
       allowNonGit: settings.allowNonGit,
       timeoutMs: (run.timeoutMin || settings.timeoutMin || 60) * 60_000,
       onEvent: ({ kind: k, event, line }) => {
-        refine.appendRefineEvent(dataDir, runId, k === 'diagnostic' ? { diag: line, at: new Date().toISOString() } : event);
+        appendRefineEvent(dataDir, runId, k === 'diagnostic' ? { diag: line, at: new Date().toISOString() } : event);
         const tid = event && typeof event === 'object'
           ? (event.thread_id ?? event.threadId ?? (event.thread && event.thread.id) ?? (event.type === 'thread.started' ? event.id : null))
           : null;
-        if (tid) refine.updateRefineRun(dataDir, runId, { threadId: String(tid) });
+        if (tid) updateRefineRun(dataDir, runId, { threadId: String(tid) });
       },
-      onStderr: (chunk) => refine.appendRefineStderr(dataDir, runId, chunk),
+      onStderr: (chunk) => appendRefineStderr(dataDir, runId, chunk),
     });
     handle.promise.then((res) => settle(runId, handle.pid, res, finalFile)).catch(() => {});
   }
 
   function settle(runId, pid, res, finalFile) {
     current = null;
-    const run = refine.getRefineRun(dataDir, runId);
+    const run = getRefineRun(dataDir, runId);
     const now = new Date().toISOString();
-    refine.updateRefineRun(dataDir, runId, {
+    updateRefineRun(dataDir, runId, {
       attempts: [...run.attempts, {
         startedAt: run.startedAt || now, pid: pid ?? null, exitCode: res.code ?? null,
         signal: res.signal || null, endedAt: now,
       }],
     });
     const finish = (phase, extra) => {
-      refine.updateRefineRun(dataDir, runId, { phase, finishedAt: now, ...extra });
-      refine.releaseRefineLockForRun(dataDir, runId, run.owner);
+      updateRefineRun(dataDir, runId, { phase, finishedAt: now, ...extra });
+      releaseRefineLockForRun(dataDir, runId, run.owner);
       settleBatch(run.batchId);
       pump();
     };
@@ -1246,19 +1245,19 @@ function createRefineRunner({ projectRoot, dataDir }) {
     if (res.code === 0 && finalMsg) {
       // 完成核验（与 zcode refine done 同口径，REQ-20260909-010 对齐 accepted）：
       // 条目仍已接受且文档相对基线确有变更
-      const batch = refine.getRefineBatch(dataDir, run.batchId);
+      const batch = getRefineBatch(dataDir, run.batchId);
       const cand = batch.candidates.find((c) => c.id === run.itemId);
       let st = null;
       let changed = false;
       try {
-        const dir = core.resolveItemDir(dataDir, run.itemId).dir;
-        st = core.readStatus(dir);
-        changed = cand ? !refine.docsUnchangedSince(dir, cand.baseline) : false;
+        const dir = resolveItemDir(dataDir, run.itemId).dir;
+        st = readStatus(dir);
+        changed = cand ? !docsUnchangedSince(dir, cand.baseline) : false;
       } catch { /* 目录损坏：changed=false */ }
       if (st && st.status === 'accepted' && changed) {
         // REQ-20260909-010：done 核验通过后由系统尝试自动转入计划（配置默认关闭；结果随运行
         // 账本落盘供面板标注，失败不改变 done 结果——完善完成事实不丢失）
-        const plan = refine.autoPlanRefinedItem(dataDir, run.itemId, runId);
+        const plan = autoPlanRefinedItem(dataDir, run.itemId, runId);
         return finish('done', { summary: finalMsg.slice(0, 200), autoPlan: plan });
       }
       return finish('failed', {
@@ -1274,20 +1273,20 @@ function createRefineRunner({ projectRoot, dataDir }) {
 
   // 运行终态后重估批次状态（codex 运行不占 currentRunId）
   function settleBatch(batchId) {
-    try { refine.settleRefineBatch(dataDir, batchId); } catch { /* 批次被清理等：忽略 */ }
+    try { settleRefineBatch(dataDir, batchId); } catch { /* 批次被清理等：忽略 */ }
   }
 
   // 服务重启恢复：未终态的 codex 完善执行按失败落账（进程归属已不可考）
   function recover() {
     const notes = [];
-    for (const r of refine.listRefineRunsWithOpen(dataDir)) {
+    for (const r of listRefineRunsWithOpen(dataDir)) {
       if (r.mode !== 'codex') continue; // zcode 预留交人工 refine release / fail 处理
-      refine.updateRefineRun(dataDir, r.runId, {
+      updateRefineRun(dataDir, r.runId, {
         phase: 'failed',
         reason: '服务重启，执行中断：可重新创建完善批次',
         finishedAt: new Date().toISOString(),
       });
-      refine.releaseRefineLockForRun(dataDir, r.runId, r.owner);
+      releaseRefineLockForRun(dataDir, r.runId, r.owner);
       settleBatch(r.batchId);
       notes.push(r.runId);
     }
@@ -1303,8 +1302,8 @@ function createRefineRunner({ projectRoot, dataDir }) {
 
 function refineRunnerFor(root) {
   if (!refineRunners.has(root)) {
-    const dataDir = core.dataDirFrom(root);
-    if (!dataDir) throw new core.AtbError(`项目未初始化看板，无法使用需求完善：${root}`);
+    const dataDir = dataDirFrom(root);
+    if (!dataDir) throw new AtbError(`项目未初始化看板，无法使用需求完善：${root}`);
     const runner = createRefineRunner({ projectRoot: root, dataDir });
     runner.recover();
     refineRunners.set(root, runner);
@@ -1319,20 +1318,20 @@ async function handleOncallApi(req, res, u, pathname, root, dataDir) {
     return sendJson(res, 200, {
       initialized: true,
       codexReady: !!resolveOncallCli(dataDir),
-      tickets: oncall.listTickets(dataDir),
+      tickets: listTickets(dataDir),
     });
   }
-  if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+  if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
 
   // REQ-20260908-022：按归属需求过滤讨论卡列表（需求详情抽屉「需求讨论」区块数据源）
   if (req.method === 'GET' && pathname === '/api/oncall/tickets') {
     const reqId = String(u.searchParams.get('req') || '').trim() || null;
-    return sendJson(res, 200, { tickets: oncall.listTickets(dataDir, { reqId }) });
+    return sendJson(res, 200, { tickets: listTickets(dataDir, { reqId }) });
   }
 
   if (req.method === 'POST' && pathname === '/api/oncall/ticket') {
     const body = JSON.parse((await readBody(req)) || '{}');
-    const t = oncall.createTicket(dataDir, {
+    const t = createTicket(dataDir, {
       title: body.title,
       question: body.question,
       req: body.req == null ? null : body.req, // REQ-20260908-022：需求绑定讨论（store 层校验）
@@ -1344,21 +1343,21 @@ async function handleOncallApi(req, res, u, pathname, root, dataDir) {
 
   const ticketMatch = pathname.match(/^\/api\/oncall\/ticket\/(ASK-\d{8}-\d{3})$/);
   if (ticketMatch && req.method === 'GET') {
-    return sendJson(res, 200, oncall.readTicketFull(dataDir, ticketMatch[1]));
+    return sendJson(res, 200, readTicketFull(dataDir, ticketMatch[1]));
   }
 
   const roundMatch = pathname.match(/^\/api\/oncall\/ticket\/(ASK-\d{8}-\d{3})\/round\/(\d+)$/);
   if (roundMatch && req.method === 'GET') {
-    const full = oncall.readTicketFull(dataDir, roundMatch[1]);
+    const full = readTicketFull(dataDir, roundMatch[1]);
     const round = full.rounds.find((r) => r.no === Number(roundMatch[2]));
-    if (!round) throw new core.AtbError(`不存在第 ${roundMatch[2]} 轮`);
+    if (!round) throw new AtbError(`不存在第 ${roundMatch[2]} 轮`);
     return sendJson(res, 200, { id: full.id, ...round });
   }
 
   const askMatch = pathname.match(/^\/api\/oncall\/ticket\/(ASK-\d{8}-\d{3})\/ask$/);
   if (askMatch && req.method === 'POST') {
     const body = JSON.parse((await readBody(req)) || '{}');
-    const t = oncall.askTicket(dataDir, askMatch[1], {
+    const t = askTicket(dataDir, askMatch[1], {
       question: body.question,
       attachments: Array.isArray(body.attachments) ? body.attachments : [],
       by: 'board',
@@ -1370,13 +1369,13 @@ async function handleOncallApi(req, res, u, pathname, root, dataDir) {
   const attMatch = pathname.match(/^\/api\/oncall\/ticket\/(ASK-\d{8}-\d{3})\/attachment\/([^/]+)$/);
   if (attMatch && req.method === 'GET') {
     const name = decodeURIComponent(attMatch[2]);
-    const mime = oncall.attachmentMime(name);
-    if (!mime) throw new core.AtbError(`仅支持图片附件预览：${name}`);
+    const mime = oncall__attachmentMime(name);
+    if (!mime) throw new AtbError(`仅支持图片附件预览：${name}`);
     let buf;
     try {
-      buf = oncall.readAttachment(dataDir, attMatch[1], name);
+      buf = readAttachment(dataDir, attMatch[1], name);
     } catch (e) {
-      throw new core.AtbError(e.message);
+      throw new AtbError(e.message);
     }
     res.writeHead(200, {
       'Content-Type': mime,
@@ -1393,26 +1392,26 @@ async function handleOncallApi(req, res, u, pathname, root, dataDir) {
     const body = JSON.parse((await readBody(req)) || '{}');
     const ids = body.ids;
     const mode = body.mode;
-    if (!Array.isArray(ids) || !ids.length) throw new core.AtbError('ids 必须是非空咨询单号数组');
-    if (mode !== 'zcode' && mode !== 'codex') throw new core.AtbError(`mode 必须是 zcode 或 codex（得到：${mode}）`);
+    if (!Array.isArray(ids) || !ids.length) throw new AtbError('ids 必须是非空咨询单号数组');
+    if (mode !== 'zcode' && mode !== 'codex') throw new AtbError(`mode 必须是 zcode 或 codex（得到：${mode}）`);
     if (mode === 'codex') {
       const cli = resolveOncallCli(dataDir);
       if (!cli) {
-        throw new core.AtbError('codex CLI 未就绪：请先在「设置 → 模型与推理强度 / 运行环境」完成检查（Codex 后台入口已按 REQ-20260908-020 隐藏），或改用 zcode 派单');
+        throw new AtbError('codex CLI 未就绪：请先在「设置 → 模型与推理强度 / 运行环境」完成检查（Codex 后台入口已按 REQ-20260908-020 隐藏），或改用 zcode 派单');
       }
     }
     const staff = typeof body.staff === 'string' ? body.staff : '';
-    const r = oncall.dispatchTickets(dataDir, { ids, mode, staff, by: 'board', kind: ids.length > 1 ? 'batch' : 'single' });
-    const sessionName = oncall.oncallSessionName({ staff: r.staff });
+    const r = dispatchTickets(dataDir, { ids, mode, staff, by: 'board', kind: ids.length > 1 ? 'batch' : 'single' });
+    const sessionName = oncallSessionName({ staff: r.staff });
     if (mode === 'codex') {
       const runner = oncallRunnerFor(root);
       const runs = ids.map((id) => {
-        const t = oncall.getTicket(dataDir, id);
-        const prompt = oncall.buildOncallWorkerPrompt(dataDir, id);
-        const run = oncall.newOncallRun(dataDir, {
+        const t = getTicket(dataDir, id);
+        const prompt = buildOncallWorkerPrompt(dataDir, id);
+        const run = newOncallRun(dataDir, {
           ticketId: id, roundNo: t.rounds.length, projectRoot: root,
           prompt, staff: r.staff, by: sessionName,
-          config: dispatchStore.loadSettings(dataDir).codex,
+          config: loadSettings(dataDir).codex,
         });
         runner.enqueue(run.runId);
         return run.runId;
@@ -1424,24 +1423,24 @@ async function handleOncallApi(req, res, u, pathname, root, dataDir) {
 
   if (req.method === 'POST' && pathname === '/api/oncall/redispatch') {
     const body = JSON.parse((await readBody(req)) || '{}');
-    if (typeof body.id !== 'string' || !body.id.trim()) throw new core.AtbError('缺少 id：重派必须绑定咨询单');
+    if (typeof body.id !== 'string' || !body.id.trim()) throw new AtbError('缺少 id：重派必须绑定咨询单');
     const mode = body.mode;
-    if (mode !== 'zcode' && mode !== 'codex') throw new core.AtbError(`mode 必须是 zcode 或 codex（得到：${mode}）`);
+    if (mode !== 'zcode' && mode !== 'codex') throw new AtbError(`mode 必须是 zcode 或 codex（得到：${mode}）`);
     if (mode === 'codex') {
       const cli = resolveOncallCli(dataDir);
-      if (!cli) throw new core.AtbError('codex CLI 未就绪：请先完成运行环境检查后重试');
+      if (!cli) throw new AtbError('codex CLI 未就绪：请先完成运行环境检查后重试');
     }
     const staff = typeof body.staff === 'string' ? body.staff : '';
-    const r = oncall.redispatchTicket(dataDir, body.id, { mode, staff, by: 'board' });
-    const sessionName = oncall.oncallSessionName({ staff: r.staff });
+    const r = redispatchTicket(dataDir, body.id, { mode, staff, by: 'board' });
+    const sessionName = oncallSessionName({ staff: r.staff });
     if (mode === 'codex') {
       const runner = oncallRunnerFor(root);
-      const t = oncall.getTicket(dataDir, body.id);
-      const prompt = oncall.buildOncallWorkerPrompt(dataDir, body.id);
-      const run = oncall.newOncallRun(dataDir, {
+      const t = getTicket(dataDir, body.id);
+      const prompt = buildOncallWorkerPrompt(dataDir, body.id);
+      const run = newOncallRun(dataDir, {
         ticketId: body.id, roundNo: t.rounds.length, projectRoot: root,
         prompt, staff: r.staff, by: sessionName,
-        config: dispatchStore.loadSettings(dataDir).codex,
+        config: loadSettings(dataDir).codex,
       });
       runner.enqueue(run.runId);
       return sendJson(res, 200, { ok: true, mode, dispatched: r.dispatched, staff: r.staff, sessionName, runId: run.runId });
@@ -1450,10 +1449,10 @@ async function handleOncallApi(req, res, u, pathname, root, dataDir) {
   }
 
   if (req.method === 'GET' && pathname === '/api/oncall/dispatch/records') {
-    const records = oncall.listDispatches(dataDir).map((rec) => {
+    const records = listDispatches(dataDir).map((rec) => {
       // codex 派单附带最新执行状态（失败原因/回传情况展示；zcode 回传在单据轮次上）
       const latest = rec.mode === 'codex'
-        ? oncall.listOncallRuns(dataDir).find((r) => rec.ids.includes(r.ticketId)) || null
+        ? listOncallRuns(dataDir).find((r) => rec.ids.includes(r.ticketId)) || null
         : null;
       return { ...rec, run: latest ? { runId: latest.runId, phase: latest.phase, endedAt: latest.endedAt, result: latest.result } : null };
     });
@@ -1467,20 +1466,20 @@ async function handleOncallApi(req, res, u, pathname, root, dataDir) {
 // 独立 DISC 序列，不进 REQ/BUG 状态机、不改需求状态；看板不感知 Agent 在线状态，
 // 成果一律经 PUBLISH.json 发布协议由 readOutcome 检测。
 async function handleReqDiscApi(req, res, u, pathname, root, dataDir) {
-  if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+  if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
 
   // 需求当前讨论全量状态（需求抽屉区块数据源；随主轮询拉取即自动检测发布）
   if (req.method === 'GET' && pathname === '/api/req-disc') {
     const reqId = String(u.searchParams.get('req') || '').trim();
-    if (!reqId) throw new core.AtbError('缺少 req：需传入需求编号（REQ-…）');
-    return sendJson(res, 200, { discussion: reqdisc.discussionFull(dataDir, reqId) });
+    if (!reqId) throw new AtbError('缺少 req：需传入需求编号（REQ-…）');
+    return sendJson(res, 200, { discussion: reqdisc__discussionFull(dataDir, reqId) });
   }
 
   // 开始讨论：创建唯一讨论编号并绑定需求，返回启动提示词
   if (req.method === 'POST' && pathname === '/api/req-disc/start') {
     const body = JSON.parse((await readBody(req)) || '{}');
-    const meta = reqdisc.createDiscussion(dataDir, { reqId: body.reqId, by: 'board' });
-    return sendJson(res, 200, { discussion: reqdisc.discussionFull(dataDir, meta.reqId) });
+    const meta = reqdisc__createDiscussion(dataDir, { reqId: body.reqId, by: 'board' });
+    return sendJson(res, 200, { discussion: reqdisc__discussionFull(dataDir, meta.reqId) });
   }
 
   const actionMatch = pathname.match(/^\/api\/req-disc\/(DISC-\d{8}-\d{3})\/(finish|continue|quote|archive|apply)$/);
@@ -1488,21 +1487,21 @@ async function handleReqDiscApi(req, res, u, pathname, root, dataDir) {
     const [, id, action] = actionMatch;
     const body = JSON.parse((await readBody(req)) || '{}');
     if (action === 'finish') {
-      reqdisc.requestFinish(dataDir, id, { by: 'board' });
+      reqdisc__requestFinish(dataDir, id, { by: 'board' });
     } else if (action === 'continue') {
-      reqdisc.continueDiscussion(dataDir, id, { by: 'board' });
+      continueDiscussion(dataDir, id, { by: 'board' });
     } else if (action === 'quote') {
-      reqdisc.saveQuote(dataDir, id, {
+      saveQuote(dataDir, id, {
         doc: body.doc, startLine: body.startLine, endLine: body.endLine,
         version: body.version, text: body.text, by: 'board',
       });
     } else if (action === 'archive') {
-      reqdisc.archiveRound(dataDir, id, { by: 'board' });
+      archiveRound(dataDir, id, { by: 'board' });
     } else {
-      const applied = reqdisc.applyDraft(dataDir, id, { selected: body.selected, by: 'board' });
-      return sendJson(res, 200, { applied, discussion: reqdisc.discussionFull(dataDir, reqdisc.getDiscussion(dataDir, id).reqId) });
+      const applied = applyDraft(dataDir, id, { selected: body.selected, by: 'board' });
+      return sendJson(res, 200, { applied, discussion: reqdisc__discussionFull(dataDir, getDiscussion(dataDir, id).reqId) });
     }
-    return sendJson(res, 200, { discussion: reqdisc.discussionFull(dataDir, reqdisc.getDiscussion(dataDir, id).reqId) });
+    return sendJson(res, 200, { discussion: reqdisc__discussionFull(dataDir, getDiscussion(dataDir, id).reqId) });
   }
 
   return null;
@@ -1514,13 +1513,13 @@ async function handleDiscussionApi(req, res, u, pathname, root, dataDir) {
   // board：未初始化项目返回空态（前端引导初始化）
   if (req.method === 'GET' && pathname === '/api/discussion/board') {
     if (!dataDir) return sendJson(res, 200, { initialized: false, discussions: [] });
-    return sendJson(res, 200, { initialized: true, discussions: oncall.listDiscussions(dataDir) });
+    return sendJson(res, 200, { initialized: true, discussions: listDiscussions(dataDir) });
   }
-  if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+  if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
 
   if (req.method === 'POST' && pathname === '/api/discussion') {
     const body = JSON.parse((await readBody(req)) || '{}');
-    const meta = oncall.createDiscussion(dataDir, {
+    const meta = createDiscussion(dataDir, {
       title: body.title,
       background: body.background == null ? '' : body.background,
       by: 'board',
@@ -1528,7 +1527,7 @@ async function handleDiscussionApi(req, res, u, pathname, root, dataDir) {
       // （张数/白名单/8MB/防穿越）再占号落盘，任一非法整单拒绝（400）不留半成品
       attachments: Array.isArray(body.attachments) ? body.attachments : [],
     });
-    return sendJson(res, 200, { discussion: oncall.discussionFull(dataDir, meta.id) });
+    return sendJson(res, 200, { discussion: discussionFull(dataDir, meta.id) });
   }
 
   // REQ-20260910-028：讨论截图附件原始字节（详情背景内联展示用）。口径与
@@ -1537,13 +1536,13 @@ async function handleDiscussionApi(req, res, u, pathname, root, dataDir) {
   const discAttMatch = pathname.match(/^\/api\/discussion\/(ASK-\d{8}-\d{3})\/attachment\/([^/]+)$/);
   if (discAttMatch && req.method === 'GET') {
     const name = decodeURIComponent(discAttMatch[2]);
-    const mime = oncall.attachmentMime(name);
-    if (!mime) throw new core.AtbError(`仅支持图片附件预览：${name}`);
+    const mime = oncall__attachmentMime(name);
+    if (!mime) throw new AtbError(`仅支持图片附件预览：${name}`);
     let buf;
     try {
-      buf = oncall.readAttachment(dataDir, discAttMatch[1], name); // 归属/防穿越/8MB 在此校验（400 业务错误）
+      buf = readAttachment(dataDir, discAttMatch[1], name); // 归属/防穿越/8MB 在此校验（400 业务错误）
     } catch (e) {
-      throw new core.AtbError(e.message);
+      throw new AtbError(e.message);
     }
     res.writeHead(200, {
       'Content-Type': mime,
@@ -1558,7 +1557,7 @@ async function handleDiscussionApi(req, res, u, pathname, root, dataDir) {
 
   const idMatch = pathname.match(/^\/api\/discussion\/(ASK-\d{8}-\d{3})$/);
   if (idMatch && req.method === 'GET') {
-    return sendJson(res, 200, { discussion: oncall.discussionFull(dataDir, idMatch[1]) });
+    return sendJson(res, 200, { discussion: discussionFull(dataDir, idMatch[1]) });
   }
 
   const actionMatch = pathname.match(/^\/api\/discussion\/(ASK-\d{8}-\d{3})\/(finish|reread|archive|resume|create-items)$/);
@@ -1566,14 +1565,14 @@ async function handleDiscussionApi(req, res, u, pathname, root, dataDir) {
     const [, id, action] = actionMatch;
     const body = JSON.parse((await readBody(req)) || '{}');
     if (action === 'create-items') {
-      const r = oncall.createItems(dataDir, id, { items: Array.isArray(body.items) ? body.items : [], by: 'board' });
-      return sendJson(res, 200, { results: r.results, discussion: oncall.discussionFull(dataDir, id) });
+      const r = createItems(dataDir, id, { items: Array.isArray(body.items) ? body.items : [], by: 'board' });
+      return sendJson(res, 200, { results: r.results, discussion: discussionFull(dataDir, id) });
     }
-    if (action === 'finish') oncall.requestFinish(dataDir, id, { by: 'board' });
-    else if (action === 'archive') oncall.archiveDiscussion(dataDir, id, { by: 'board' });
-    else if (action === 'resume') oncall.resumeDiscussion(dataDir, id, { by: 'board' });
-    else oncall.readOutcome(dataDir, id); // reread：显式重读（发布协议校验 + 幂等盖章）
-    return sendJson(res, 200, { discussion: oncall.discussionFull(dataDir, id) });
+    if (action === 'finish') requestFinish(dataDir, id, { by: 'board' });
+    else if (action === 'archive') archiveDiscussion(dataDir, id, { by: 'board' });
+    else if (action === 'resume') resumeDiscussion(dataDir, id, { by: 'board' });
+    else readOutcome(dataDir, id); // reread：显式重读（发布协议校验 + 幂等盖章）
+    return sendJson(res, 200, { discussion: discussionFull(dataDir, id) });
   }
 
   return null;
@@ -1617,15 +1616,15 @@ async function handleMarketingApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'GET' && pathname === '/api/marketing/state') {
     // 无营销目录 / 未初始化看板：空态引导（项目可正常打开，历史项目不需迁移）
     if (!dataDir) return sendJson(res, 200, { initialized: false });
-    return sendJson(res, 200, marketing.readState(dataDir));
+    return sendJson(res, 200, readState(dataDir));
   }
   if (req.method === 'GET' && pathname === '/api/marketing/board') {
     if (!dataDir) return sendJson(res, 200, { initialized: false });
-    return sendJson(res, 200, marketing.readBoard(dataDir));
+    return sendJson(res, 200, readBoard(dataDir));
   }
   if (req.method === 'GET' && pathname === '/api/marketing/growth') {
-    if (!dataDir) return sendJson(res, 200, growth.readGrowth(null));
-    return sendJson(res, 200, growth.readGrowth(dataDir));
+    if (!dataDir) return sendJson(res, 200, readGrowth(null));
+    return sendJson(res, 200, readGrowth(dataDir));
   }
   if (req.method === 'GET' && pathname === '/api/marketing/growth/inputs') {
     // 任务面板「将使用的项目资料」预览（按入口类型 + 复盘观察期实时采集，空项目 → 仅 README）
@@ -1634,13 +1633,13 @@ async function handleMarketingApi(req, res, u, pathname, root, dataDir) {
     const type = q.get('type') || 'positioning';
     try {
       const obs = q.get('from') && q.get('to') ? { from: q.get('from'), to: q.get('to') } : null;
-      return sendJson(res, 200, { initialized: true, inputs: growth.collectGrowthInputs(dataDir, { type, observation: obs }) });
+      return sendJson(res, 200, { initialized: true, inputs: collectGrowthInputs(dataDir, { type, observation: obs }) });
     } catch (e) {
       if (e.fields) return sendJson(res, 400, { error: e.message, fields: e.fields });
       throw e;
     }
   }
-  if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+  if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
 
   // REQ-20260910-020：看板写操作统一分流（409 冲突 / 400 字段定位 / 其余 400 AtbError）
   const boardPost = async (fn) => {
@@ -1648,7 +1647,7 @@ async function handleMarketingApi(req, res, u, pathname, root, dataDir) {
     try {
       return await fn(body);
     } catch (e) {
-      if (e instanceof marketing.MarketingConflictError) {
+      if (e instanceof MarketingConflictError) {
         return sendJson(res, 409, { error: e.message, conflict: true, currentRevision: e.currentRevision });
       }
       if (e.fields) return sendJson(res, 400, { error: e.message, fields: e.fields });
@@ -1656,48 +1655,48 @@ async function handleMarketingApi(req, res, u, pathname, root, dataDir) {
     }
   };
   if (req.method === 'POST' && pathname === '/api/marketing/channel') {
-    return boardPost((body) => sendJson(res, 201, marketing.createChannel(dataDir, { data: body.data, by: 'board' })));
+    return boardPost((body) => sendJson(res, 201, createChannel(dataDir, { data: body.data, by: 'board' })));
   }
   if (req.method === 'POST' && pathname === '/api/marketing/channel/save') {
-    return boardPost((body) => sendJson(res, 200, marketing.saveChannel(dataDir, {
+    return boardPost((body) => sendJson(res, 200, saveChannel(dataDir, {
       id: body.id, revision: body.revision, data: body.data, by: 'board',
     })));
   }
   if (req.method === 'POST' && pathname === '/api/marketing/experiment') {
-    return boardPost((body) => sendJson(res, 201, marketing.createExperiment(dataDir, { data: body.data, by: 'board' })));
+    return boardPost((body) => sendJson(res, 201, createExperiment(dataDir, { data: body.data, by: 'board' })));
   }
   if (req.method === 'POST' && pathname === '/api/marketing/experiment/save') {
-    return boardPost((body) => sendJson(res, 200, marketing.saveExperiment(dataDir, {
+    return boardPost((body) => sendJson(res, 200, saveExperiment(dataDir, {
       id: body.id, revision: body.revision, data: body.data, by: 'board',
     })));
   }
   if (req.method === 'POST' && pathname === '/api/marketing/experiment/copy') {
-    return boardPost((body) => sendJson(res, 201, marketing.copyExperiment(dataDir, {
+    return boardPost((body) => sendJson(res, 201, copyExperiment(dataDir, {
       id: body.id, fromActivityId: body.fromActivityId, by: 'board',
     })));
   }
   if (req.method === 'POST' && pathname === '/api/marketing/activity') {
-    return boardPost((body) => sendJson(res, 201, marketing.createActivity(dataDir, { data: body.data, by: 'board' })));
+    return boardPost((body) => sendJson(res, 201, createActivity(dataDir, { data: body.data, by: 'board' })));
   }
   if (req.method === 'POST' && pathname === '/api/marketing/activity/save') {
-    return boardPost((body) => sendJson(res, 200, marketing.saveActivity(dataDir, {
+    return boardPost((body) => sendJson(res, 200, saveActivity(dataDir, {
       id: body.id, revision: body.revision, data: body.data, by: 'board',
     })));
   }
   if (req.method === 'POST' && pathname === '/api/marketing/activity/status') {
-    return boardPost((body) => sendJson(res, 200, marketing.setActivityStatus(dataDir, {
+    return boardPost((body) => sendJson(res, 200, setActivityStatus(dataDir, {
       id: body.id, revision: body.revision, to: body.to, payload: body.payload || {}, by: 'board',
     })));
   }
   if (req.method === 'POST' && pathname === '/api/marketing/activity/correct') {
-    return boardPost((body) => sendJson(res, 200, marketing.correctActivityStatus(dataDir, {
+    return boardPost((body) => sendJson(res, 200, correctActivityStatus(dataDir, {
       id: body.id, revision: body.revision, to: body.to, reason: body.reason, by: 'board',
     })));
   }
   if (req.method === 'POST' && pathname === '/api/marketing/activity/req') {
     // 创建成功 201；同 key 幂等重试命中 200（不重复创建 REQ）
     return boardPost(async (body) => {
-      const r = await marketing.linkActivityReq(dataDir, {
+      const r = await linkActivityReq(dataDir, {
         id: body.id, key: body.key, title: body.title, description: body.description, by: 'board',
       });
       return sendJson(res, r.created ? 201 : 200, r);
@@ -1707,7 +1706,7 @@ async function handleMarketingApi(req, res, u, pathname, root, dataDir) {
   // REQ-20260910-022 project-growth：任务创建 / 详情 / 候选处理（409 / 400 映射沿用 boardPost）
   if (req.method === 'POST' && pathname === '/api/marketing/growth/run') {
     return boardPost((body) => {
-      const r = growth.createAgentRun(dataDir, {
+      const r = createAgentRun(dataDir, {
         projectRoot: root,
         atbPath: ATB_CLI,
         type: body.type,
@@ -1721,24 +1720,24 @@ async function handleMarketingApi(req, res, u, pathname, root, dataDir) {
   const growthRunMatch = pathname.match(/^\/api\/marketing\/growth\/run\/([^/]+)$/);
   if (growthRunMatch && req.method === 'GET') {
     try {
-      return sendJson(res, 200, growth.readAgentRun(dataDir, decodeURIComponent(growthRunMatch[1])));
+      return sendJson(res, 200, readAgentRun(dataDir, decodeURIComponent(growthRunMatch[1])));
     } catch (e) {
-      if (e instanceof core.AtbError && /不存在/.test(e.message)) return sendJson(res, 404, { error: e.message });
+      if (e instanceof AtbError && /不存在/.test(e.message)) return sendJson(res, 404, { error: e.message });
       throw e;
     }
   }
   if (req.method === 'POST' && pathname === '/api/marketing/growth/run/edit') {
-    return boardPost((body) => sendJson(res, 200, growth.editAgentRunCandidate(dataDir, {
+    return boardPost((body) => sendJson(res, 200, editAgentRunCandidate(dataDir, {
       id: body.id, candidateId: body.candidateId, data: body.data || {}, by: 'board',
     })));
   }
   if (req.method === 'POST' && pathname === '/api/marketing/growth/run/adopt') {
-    return boardPost((body) => sendJson(res, 200, growth.adoptAgentRunCandidate(dataDir, {
+    return boardPost((body) => sendJson(res, 200, adoptAgentRunCandidate(dataDir, {
       id: body.id, candidateId: body.candidateId, data: body.data || null, by: 'board',
     })));
   }
   if (req.method === 'POST' && pathname === '/api/marketing/growth/run/keep') {
-    return boardPost((body) => sendJson(res, 200, growth.keepAgentRunCandidate(dataDir, {
+    return boardPost((body) => sendJson(res, 200, keepAgentRunCandidate(dataDir, {
       id: body.id, candidateId: body.candidateId, by: 'board',
     })));
   }
@@ -1747,7 +1746,7 @@ async function handleMarketingApi(req, res, u, pathname, root, dataDir) {
     // 两态读取：未初始化营销 / 未初始化看板 → initialized:false（项目可正常打开）
     if (!dataDir) return sendJson(res, 200, { initialized: false });
     const q = u.searchParams;
-    return sendJson(res, 200, marketing.readEffect(dataDir, {
+    return sendJson(res, 200, readEffect(dataDir, {
       from: q.get('from') || null,
       to: q.get('to') || null,
       channelId: q.get('channel') || null,
@@ -1757,49 +1756,49 @@ async function handleMarketingApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'GET' && pathname === '/api/marketing/import/template') {
     // 模板为纯文本 CSV（前端下载后按 UTF-8 填写）；返回 truthy 表示已应答
     res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(marketing.importTemplateCsv());
+    res.end(importTemplateCsv());
     return true;
   }
 
   // REQ-20260910-021：效果页写操作（400 字段定位 / 409 冲突沿用 boardPost）
   if (req.method === 'POST' && pathname === '/api/marketing/metric') {
-    return boardPost((body) => sendJson(res, 201, marketing.addMetricDefinition(dataDir, { data: body.data, by: 'board' })));
+    return boardPost((body) => sendJson(res, 201, addMetricDefinition(dataDir, { data: body.data, by: 'board' })));
   }
   if (req.method === 'POST' && pathname === '/api/marketing/observation') {
     return boardPost(async (body) => {
-      const r = marketing.recordObservation(dataDir, { data: body.data, by: 'board' });
+      const r = recordObservation(dataDir, { data: body.data, by: 'board' });
       return sendJson(res, r.created ? 201 : 200, r);
     });
   }
   if (req.method === 'POST' && pathname === '/api/marketing/import/preview') {
-    return boardPost((body) => sendJson(res, 200, marketing.previewImportCsv(dataDir, {
+    return boardPost((body) => sendJson(res, 200, previewImportCsv(dataDir, {
       csv: body.csv, mapping: body.mapping || null,
     })));
   }
   if (req.method === 'POST' && pathname === '/api/marketing/import/commit') {
-    return boardPost((body) => sendJson(res, 200, marketing.commitImportCsv(dataDir, {
+    return boardPost((body) => sendJson(res, 200, commitImportCsv(dataDir, {
       csv: body.csv, mapping: body.mapping || null, choices: body.choices || {}, by: 'board',
     })));
   }
   if (req.method === 'POST' && pathname === '/api/marketing/review') {
-    return boardPost((body) => sendJson(res, 201, marketing.createReview(dataDir, { data: body.data, by: 'board' })));
+    return boardPost((body) => sendJson(res, 201, createReview(dataDir, { data: body.data, by: 'board' })));
   }
 
   if (req.method === 'POST' && pathname === '/api/marketing/init') {
-    const profile = marketing.initProfile(dataDir, { projectRoot: root, by: 'board' });
-    return sendJson(res, 201, marketing.readState(dataDir));
+    const profile = initProfile(dataDir, { projectRoot: root, by: 'board' });
+    return sendJson(res, 201, readState(dataDir));
   }
   if (req.method === 'POST' && pathname === '/api/marketing/profile') {
     const body = JSON.parse((await readBody(req)) || '{}');
     try {
-      return sendJson(res, 200, marketing.saveProfile(dataDir, {
+      return sendJson(res, 200, saveProfile(dataDir, {
         revision: body.revision,
         positioning: body.positioning,
         evidence: Array.isArray(body.evidence) ? body.evidence : [],
         by: 'board',
       }));
     } catch (e) {
-      if (e instanceof marketing.MarketingConflictError) {
+      if (e instanceof MarketingConflictError) {
         return sendJson(res, 409, { error: e.message, conflict: true, currentRevision: e.currentRevision });
       }
       if (e.fields) return sendJson(res, 400, { error: e.message, fields: e.fields });
@@ -1809,7 +1808,7 @@ async function handleMarketingApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/marketing/pricing') {
     const body = JSON.parse((await readBody(req)) || '{}');
     try {
-      const r = marketing.savePricing(dataDir, { data: body, by: 'board' });
+      const r = savePricing(dataDir, { data: body, by: 'board' });
       return sendJson(res, 201, r);
     } catch (e) {
       if (e.fields) return sendJson(res, 400, { error: e.message, fields: e.fields });
@@ -1818,7 +1817,7 @@ async function handleMarketingApi(req, res, u, pathname, root, dataDir) {
   }
   if (req.method === 'POST' && pathname === '/api/marketing/pricing/current') {
     const body = JSON.parse((await readBody(req)) || '{}');
-    return sendJson(res, 200, marketing.setCurrentPricing(dataDir, { version: body.version, by: 'board' }));
+    return sendJson(res, 200, setCurrentPricing(dataDir, { version: body.version, by: 'board' }));
   }
   return null;
 }
@@ -1842,14 +1841,14 @@ const appleAdapter = createRealAppleAdapter();
 
 function releaseRecover(dataDir) {
   try {
-    releaseStore.recoverInterrupted(dataDir, { skipIds: [...releaseActive.keys()] });
+    recoverInterrupted(dataDir, { skipIds: [...releaseActive.keys()] });
   } catch { /* 数据目录异常不阻塞读取 */ }
 }
 
 function kickReleaseRun(dataDir, root, run, opts = {}) {
   releaseActive.set(run.id, { target: run.target, at: Date.now() });
   const exec = realGitExec();
-  const cfg = releaseStore.readModuleConfig(dataDir);
+  const cfg = readModuleConfig(dataDir);
   const p = run.target === 'git'
     ? runGitPipeline({ dataDir, projectRoot: root, runId: run.id, exec, cfg, ...opts })
     : runApplePipeline({ dataDir, projectRoot: root, runId: run.id, adapter: appleAdapter, exec, ...opts });
@@ -1876,12 +1875,12 @@ async function handleReleaseApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'GET' && pathname === '/api/release/state') {
     if (!dataDir) return sendJson(res, 200, { initialized: false });
     releaseRecover(dataDir);
-    const cfg = releaseStore.readModuleConfig(dataDir);
+    const cfg = readModuleConfig(dataDir);
     const appleRepo = cfg.appleRepoPaths?.appInfoRepo || '/Users/adichou/Documents/src/app-info-repo';
     const ascConfigured = fs.existsSync(path.join(os.homedir(), '.appstoreconnect', 'config.json'));
     return sendJson(res, 200, {
       initialized: true,
-      runs: releaseStore.listRuns(dataDir),
+      runs: releaseStore__listRuns(dataDir),
       env: {
         git: gitEnvSummary(root),
         apple: {
@@ -1917,17 +1916,17 @@ async function handleReleaseApi(req, res, u, pathname, root, dataDir) {
       apple: { projects: [...new Set(appleProjects)].slice(0, 50) },
     });
   }
-  if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+  if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
 
   const runPost = async (fn) => {
     const body = JSON.parse((await readBody(req)) || '{}');
     try {
       return await fn(body);
     } catch (e) {
-      if (e instanceof releaseStore.ReleaseConflictError) {
+      if (e instanceof ReleaseConflictError) {
         return sendJson(res, 409, { error: e.message, conflict: true, activeRunId: e.activeRunId });
       }
-      if (e instanceof core.AtbError && /找不到发布运行/.test(e.message)) {
+      if (e instanceof AtbError && /找不到发布运行/.test(e.message)) {
         return sendJson(res, 404, { error: e.message });
       }
       if (e.fields) return sendJson(res, 400, { error: e.message, fields: e.fields });
@@ -1937,16 +1936,16 @@ async function handleReleaseApi(req, res, u, pathname, root, dataDir) {
 
   if (req.method === 'POST' && pathname === '/api/release/run') {
     return runPost((body) => {
-      const run = releaseStore.createRun(dataDir, { target: body.target, config: body.config || {}, by: 'board' });
+      const run = createRun(dataDir, { target: body.target, config: body.config || {}, by: 'board' });
       return sendJson(res, 201, { run });
     });
   }
   if (req.method === 'POST' && pathname === '/api/release/run/save') {
     return runPost((body) => {
-      const run = releaseStore.readRun(dataDir, body.id);
-      if (run.status !== 'draft') throw new core.AtbError('仅草稿状态可修改配置（执行中配置不可变；失败后请新建运行）');
-      releaseStore.validateRunConfig(run.target, body.config || {});
-      return sendJson(res, 200, { run: releaseStore.mutateRun(dataDir, body.id, (r) => {
+      const run = readRun(dataDir, body.id);
+      if (run.status !== 'draft') throw new AtbError('仅草稿状态可修改配置（执行中配置不可变；失败后请新建运行）');
+      validateRunConfig(run.target, body.config || {});
+      return sendJson(res, 200, { run: mutateRun(dataDir, body.id, (r) => {
         r.config = body.config;
       }, { by: 'board', action: 'save-config' }) });
     });
@@ -1955,69 +1954,69 @@ async function handleReleaseApi(req, res, u, pathname, root, dataDir) {
   if (releaseRunMatch && req.method === 'GET') {
     return runPost(async () => {
       releaseRecover(dataDir);
-      const run = releaseStore.readRun(dataDir, releaseRunMatch[1]);
-      return sendJson(res, 200, { run, logs: releaseStore.readRunLogs(dataDir, run.id) });
+      const run = readRun(dataDir, releaseRunMatch[1]);
+      return sendJson(res, 200, { run, logs: readRunLogs(dataDir, run.id) });
     });
   }
   if (req.method === 'POST' && pathname === '/api/release/run/precheck') {
     return runPost((body) => {
-      const run = releaseStore.readRun(dataDir, body.id);
+      const run = readRun(dataDir, body.id);
       if (!['draft', 'failed'].includes(run.status)) {
-        throw new core.AtbError(`当前状态（${releaseStore.RUN_STATUS_LABEL[run.status] || run.status}）不可预检`);
+        throw new AtbError(`当前状态（${RUN_STATUS_LABEL[run.status] || run.status}）不可预检`);
       }
-      releaseStore.assertTargetFree(dataDir, run.target, { exceptId: run.id });
+      assertTargetFree(dataDir, run.target, { exceptId: run.id });
       if (run.status === 'failed') {
-        releaseStore.mutateRun(dataDir, run.id, (r) => releaseStore.resetForRetry(r), { by: 'board', action: 'retry' });
+        mutateRun(dataDir, run.id, (r) => resetForRetry(r), { by: 'board', action: 'retry' });
       }
       // 预检只跑只读阶段：Git 1–5 含 dry-run / Apple 1–3 / Electron freeze + 本地预检（不安装不构建）
       kickReleaseRun(dataDir, root, run, run.target === 'git' ? { through: 'plan' } : { through: 'materials' });
-      return sendJson(res, 200, { run: releaseStore.readRun(dataDir, run.id) });
+      return sendJson(res, 200, { run: readRun(dataDir, run.id) });
     });
   }
   if (req.method === 'POST' && pathname === '/api/release/run/start') {
     return runPost((body) => {
-      const run = releaseStore.readRun(dataDir, body.id);
+      const run = readRun(dataDir, body.id);
       if (!['draft', 'failed'].includes(run.status)) {
-        throw new core.AtbError(`当前状态（${releaseStore.RUN_STATUS_LABEL[run.status] || run.status}）不可启动`);
+        throw new AtbError(`当前状态（${RUN_STATUS_LABEL[run.status] || run.status}）不可启动`);
       }
-      releaseStore.assertTargetFree(dataDir, run.target, { exceptId: run.id });
+      assertTargetFree(dataDir, run.target, { exceptId: run.id });
       if (run.status === 'failed') {
-        releaseStore.mutateRun(dataDir, run.id, (r) => releaseStore.resetForRetry(r), { by: 'board', action: 'retry' });
+        mutateRun(dataDir, run.id, (r) => resetForRetry(r), { by: 'board', action: 'retry' });
       }
       kickReleaseRun(dataDir, root, run);
-      return sendJson(res, 200, { run: releaseStore.readRun(dataDir, run.id) });
+      return sendJson(res, 200, { run: readRun(dataDir, run.id) });
     });
   }
   if (req.method === 'POST' && pathname === '/api/release/run/retry') {
     return runPost((body) => {
-      const run = releaseStore.readRun(dataDir, body.id);
+      const run = readRun(dataDir, body.id);
       if (run.status !== 'failed') {
-        throw new core.AtbError(`仅失败运行可重试（当前 ${releaseStore.RUN_STATUS_LABEL[run.status] || run.status}）`);
+        throw new AtbError(`仅失败运行可重试（当前 ${RUN_STATUS_LABEL[run.status] || run.status}）`);
       }
       const failedStage = run.stages.find((s) => s.status === 'failed');
       if (failedStage && failedStage.error && failedStage.error.kind === 'rejected') {
-        throw new core.AtbError('审核被拒不可原地重试：请启动修订版本（新运行将关联原运行）');
+        throw new AtbError('审核被拒不可原地重试：请启动修订版本（新运行将关联原运行）');
       }
-      releaseStore.assertTargetFree(dataDir, run.target, { exceptId: run.id });
-      releaseStore.mutateRun(dataDir, run.id, (r) => releaseStore.resetForRetry(r), { by: 'board', action: 'retry' });
+      assertTargetFree(dataDir, run.target, { exceptId: run.id });
+      mutateRun(dataDir, run.id, (r) => resetForRetry(r), { by: 'board', action: 'retry' });
       kickReleaseRun(dataDir, root, run);
-      return sendJson(res, 200, { run: releaseStore.readRun(dataDir, run.id) });
+      return sendJson(res, 200, { run: readRun(dataDir, run.id) });
     });
   }
   if (req.method === 'POST' && pathname === '/api/release/run/cancel') {
     return runPost((body) => {
-      const run = releaseStore.readRun(dataDir, body.id);
+      const run = readRun(dataDir, body.id);
       if (['succeeded', 'canceled'].includes(run.status)) {
         return sendJson(res, 200, { run }); // 幂等：已取消/已成功不再变化
       }
       // 已发送到远端的操作不宣称撤回：取消只停止后续阶段，取消后仍可「刷新状态」核对外部结果
-      const canceled = releaseStore.mutateRun(dataDir, run.id, (r) => releaseStore.cancelRemaining(r, body.reason || ''), { by: 'board', action: 'cancel' });
+      const canceled = mutateRun(dataDir, run.id, (r) => cancelRemaining(r, body.reason || ''), { by: 'board', action: 'cancel' });
       return sendJson(res, 200, { run: canceled });
     });
   }
   if (req.method === 'POST' && pathname === '/api/release/run/refresh') {
     return runPost(async (body) => {
-      const run = releaseStore.readRun(dataDir, body.id);
+      const run = readRun(dataDir, body.id);
       if (run.target === 'apple') {
         return sendJson(res, 200, { run: await runApplePipeline({ dataDir, projectRoot: root, runId: run.id, adapter: appleAdapter, refreshTrack: true }) });
       }
@@ -2029,7 +2028,7 @@ async function handleReleaseApi(req, res, u, pathname, root, dataDir) {
     });
   }
   if (req.method === 'POST' && pathname === '/api/release/sku') {
-    return runPost((body) => sendJson(res, 200, releaseStore.saveSkuMapping(dataDir, {
+    return runPost((body) => sendJson(res, 200, saveSkuMapping(dataDir, {
       bundleId: body.bundleId, sku: body.sku, isDefault: body.isDefault === true,
     })));
   }
@@ -2065,25 +2064,25 @@ async function handleProductReleaseApi(req, res, u, pathname, root, dataDir) {
     try {
       return await fn(body);
     } catch (e) {
-      if (e instanceof prelStore.ProductReleaseConflictError) {
+      if (e instanceof ProductReleaseConflictError) {
         return sendJson(res, 409, { error: e.message, conflict: true, activeRunId: e.activeRunId });
       }
-      if (e instanceof core.AtbError && /找不到产品发布运行/.test(e.message)) {
+      if (e instanceof AtbError && /找不到产品发布运行/.test(e.message)) {
         return sendJson(res, 404, { error: e.message });
       }
       throw e; // AtbError → 外层统一 400；其余 → 500
     }
   };
   const requireBoard = () => {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     return dataDir;
   };
   const realExec = realGitExec();
 
   if (req.method === 'GET' && pathname === '/api/product-release/state') {
     if (!dataDir) return sendJson(res, 200, { initialized: false });
-    try { prelStore.recoverInterruptedProductRuns(dataDir, { skipIds: [...productActive.keys()] }); } catch { /* 数据目录异常不阻塞读取 */ }
-    const cfg = releaseStore.readModuleConfig(dataDir);
+    try { recoverInterruptedProductRuns(dataDir, { skipIds: [...productActive.keys()] }); } catch { /* 数据目录异常不阻塞读取 */ }
+    const cfg = readModuleConfig(dataDir);
     const env = gitEnvSummary(root);
     let branches = [];
     if (env.repo) {
@@ -2094,7 +2093,7 @@ async function handleProductReleaseApi(req, res, u, pathname, root, dataDir) {
     if (cfg.homepageRepoRoot && fs.existsSync(path.join(cfg.homepageRepoRoot, '.git'))) homepageConfigured = true;
     return sendJson(res, 200, {
       initialized: true,
-      runs: prelStore.listProductRuns(dataDir).map(prelStore.summarizeProductRun),
+      runs: listProductRuns(dataDir).map(summarizeProductRun),
       config: { homepageRepoRoot: cfg.homepageRepoRoot || '' },
       env: {
         repo: env.repo, remotes: env.remotes || [], currentBranch: env.currentBranch,
@@ -2109,37 +2108,37 @@ async function handleProductReleaseApi(req, res, u, pathname, root, dataDir) {
       const repoRoot = String(body.homepageRepoRoot || '').trim();
       const br = liteChildProcess.spawnSync('git', ['rev-parse', '--verify', '--quiet', 'refs/heads/main'], { cwd: repoRoot, encoding: 'utf8', timeout: 15000 });
       if (repoRoot && br.status !== 0) {
-        throw new core.AtbError(`官网仓库缺少 main 分支（目标分支默认 main）：${repoRoot}`);
+        throw new AtbError(`官网仓库缺少 main 分支（目标分支默认 main）：${repoRoot}`);
       }
-      return sendJson(res, 200, releaseStore.saveHomepageRepoRoot(board, repoRoot));
+      return sendJson(res, 200, saveHomepageRepoRoot(board, repoRoot));
     });
   }
   if (req.method === 'POST' && pathname === '/api/product-release/from-build') {
     return runPost(async (body) => {
       const board = requireBoard();
-      const bld = buildStore.readVersion(board, String(body.bldId || ''));
+      const bld = readVersion(board, String(body.bldId || ''));
       // 冻结事实收集（真实 git 只读；不冒充、不用时间戳代替冻结证据）
       // REQ-20260916-005：主分支按解析结果取 main 或 master（本地仅 master 的历史仓库
       // 冻结 master 分支头；两者皆无仍按 main 明确阻塞）。
-      const remoteInfo = await prelGit.resolveSourceRemote(root, realExec);
+      const remoteInfo = await resolveSourceRemote(root, realExec);
       const mainBranch = (await resolveMainBranchName(root, realExec)) || 'main';
-      const mainSha = await prelGit.branchHead(root, realExec, mainBranch);
-      const devSha = await prelGit.branchHead(root, realExec, 'dev');
-      if (!mainSha) throw new core.AtbError(`${mainBranch} 分支缺失：无法冻结（发布必须冻结 ${mainBranch} 分支头）`);
-      if (!devSha) throw new core.AtbError('dev 分支缺失：主分支/dev 双分支推送前置，无法冻结');
-      const items = bld.items.map((x) => ({ itemId: x.itemId, commits: buildStore.commitsOf(x) }));
+      const mainSha = await branchHead(root, realExec, mainBranch);
+      const devSha = await branchHead(root, realExec, 'dev');
+      if (!mainSha) throw new AtbError(`${mainBranch} 分支缺失：无法冻结（发布必须冻结 ${mainBranch} 分支头）`);
+      if (!devSha) throw new AtbError('dev 分支缺失：主分支/dev 双分支推送前置，无法冻结');
+      const items = bld.items.map((x) => ({ itemId: x.itemId, commits: commitsOf(x) }));
       const replays = bld.merge?.replays || []; // REQ-20260920-003：隔离合并重放证据
-      const contain = await prelGit.verifyItemsOnMain(root, realExec, items, mainSha, replays);
-      if (!contain.ok) throw new core.AtbError(`计划条目不在 ${mainBranch} 历史内（含重放证据核对）：${contain.missing.join('、')}（请确认版本已完整合并）`);
-      const extraCommits = await prelGit.collectExtraCommits(root, realExec, { mainSha, itemCommits: items.flatMap((x) => x.commits), replayCommits: replays.map((r) => r.replayed), bldId: bld.id });
-      const cfg = releaseStore.readModuleConfig(board);
+      const contain = await verifyItemsOnMain(root, realExec, items, mainSha, replays);
+      if (!contain.ok) throw new AtbError(`计划条目不在 ${mainBranch} 历史内（含重放证据核对）：${contain.missing.join('、')}（请确认版本已完整合并）`);
+      const extraCommits = await collectExtraCommits(root, realExec, { mainSha, itemCommits: items.flatMap((x) => x.commits), replayCommits: replays.map((r) => r.replayed), bldId: bld.id });
+      const cfg = readModuleConfig(board);
       let homepage = { repoRoot: cfg.homepageRepoRoot || '', branch: 'main', contentDir: '' };
       if (cfg.homepageRepoRoot) {
         try {
-          homepage.contentDir = prelMaterials.safeContentDir(cfg.homepageRepoRoot, path.basename(root));
+          homepage.contentDir = safeContentDir(cfg.homepageRepoRoot, path.basename(root));
         } catch { /* 项目名不安全：预检给诊断，创建不阻塞 */ }
       }
-      const run = prelStore.createProductRun(board, {
+      const run = createProductRun(board, {
         productId: path.basename(root),
         bld,
         freeze: { mainBranch, mainSha, devSha, remote: remoteInfo.remote, remoteUrl: remoteInfo.sanitizedUrl, extraCommits, homepage, replays },
@@ -2158,15 +2157,15 @@ async function handleProductReleaseApi(req, res, u, pathname, root, dataDir) {
     if (req.method === 'GET' && !action) {
       return runPost(async () => {
         const board = requireBoard();
-        try { prelStore.recoverInterruptedProductRuns(board, { skipIds: [...productActive.keys()] }); } catch { /* 忽略 */ }
-        const run = prelStore.readProductRun(board, runId);
-        return sendJson(res, 200, { run, logs: prelStore.readProductRunLogs(board, run.id) });
+        try { recoverInterruptedProductRuns(board, { skipIds: [...productActive.keys()] }); } catch { /* 忽略 */ }
+        const run = readProductRun(board, runId);
+        return sendJson(res, 200, { run, logs: readProductRunLogs(board, run.id) });
       });
     }
     if (req.method === 'GET' && action === 'plan') {
       return runPost(async () => {
         const board = requireBoard();
-        const run = prelStore.readProductRun(board, runId);
+        const run = readProductRun(board, runId);
         // 计划预览：冻结输入 + 将执行步骤 + 将更新的仓库/分支 + 目标与材料状态（只读装配）
         // REQ-20260916-005：步骤文案中的主分支名按冻结记录取用（回退 master 场景如实显示）。
         const mb = run.frozen.mainBranch || 'main';
@@ -2193,11 +2192,11 @@ async function handleProductReleaseApi(req, res, u, pathname, root, dataDir) {
     if (req.method === 'POST' && action === 'precheck') {
       return runPost(async () => {
         const board = requireBoard();
-        const run = prelStore.readProductRun(board, runId);
+        const run = readProductRun(board, runId);
         if (!['draft', 'failed'].includes(run.status)) {
-          throw new core.AtbError(`当前状态（${prelStore.PREL_STATUS_LABEL[run.status] || run.status}）不可预检`);
+          throw new AtbError(`当前状态（${PREL_STATUS_LABEL[run.status] || run.status}）不可预检`);
         }
-        prelStore.assertProductFree(board, { exceptId: run.id });
+        assertProductFree(board, { exceptId: run.id });
         return sendJson(res, 200, { run: await runProductPrecheck({ dataDir: board, projectRoot: root, runId, exec: realExec }) });
       });
     }
@@ -2210,42 +2209,42 @@ async function handleProductReleaseApi(req, res, u, pathname, root, dataDir) {
     if (req.method === 'POST' && action === 'start') {
       return runPost(async () => {
         const board = requireBoard();
-        const run = prelStore.readProductRun(board, runId);
+        const run = readProductRun(board, runId);
         if (!['draft', 'failed'].includes(run.status)) {
-          throw new core.AtbError(`当前状态（${prelStore.PREL_STATUS_LABEL[run.status] || run.status}）不可启动`);
+          throw new AtbError(`当前状态（${PREL_STATUS_LABEL[run.status] || run.status}）不可启动`);
         }
-        prelStore.assertProductFree(board, { exceptId: run.id });
+        assertProductFree(board, { exceptId: run.id });
         // 预检新鲜度：无预检 / 未通过 / 冻结输入变化（版本号 / main·dev 前进 / 远端 / 官网配置 / 材料）→ 400
         const current = await collectCurrentInputs({ dataDir: board, projectRoot: root, run, exec: realExec });
-        prelStore.assertPrecheckFresh(run, current);
+        assertPrecheckFresh(run, current);
         if (run.status === 'failed') {
-          prelStore.mutateProductRun(board, run.id, (r) => prelStore.resetForRetry(r), { by: 'board', action: 'retry' });
+          mutateProductRun(board, run.id, (r) => prelStore__resetForRetry(r), { by: 'board', action: 'retry' });
         }
         kickProductRun(board, root, run.id);
-        return sendJson(res, 200, { run: prelStore.readProductRun(board, run.id) });
+        return sendJson(res, 200, { run: readProductRun(board, run.id) });
       });
     }
     if (req.method === 'POST' && action === 'retry') {
       return runPost(() => {
         const board = requireBoard();
-        const run = prelStore.readProductRun(board, runId);
+        const run = readProductRun(board, runId);
         if (run.status !== 'failed') {
-          throw new core.AtbError(`仅失败运行可重试（当前 ${prelStore.PREL_STATUS_LABEL[run.status] || run.status}）`);
+          throw new AtbError(`仅失败运行可重试（当前 ${PREL_STATUS_LABEL[run.status] || run.status}）`);
         }
-        prelStore.assertProductFree(board, { exceptId: run.id });
-        prelStore.mutateProductRun(board, run.id, (r) => prelStore.resetForRetry(r), { by: 'board', action: 'retry' });
+        assertProductFree(board, { exceptId: run.id });
+        mutateProductRun(board, run.id, (r) => prelStore__resetForRetry(r), { by: 'board', action: 'retry' });
         kickProductRun(board, root, run.id);
-        return sendJson(res, 200, { run: prelStore.readProductRun(board, run.id) });
+        return sendJson(res, 200, { run: readProductRun(board, run.id) });
       });
     }
     if (req.method === 'POST' && action === 'cancel') {
       return runPost(() => {
         const board = requireBoard();
-        const run = prelStore.readProductRun(board, runId);
+        const run = readProductRun(board, runId);
         if (['succeeded', 'canceled'].includes(run.status)) {
           return sendJson(res, 200, { run }); // 幂等：已取消/已成功不再变化
         }
-        const canceled = prelStore.mutateProductRun(board, run.id, (r) => prelStore.cancelRemaining(r), { by: 'board', action: 'cancel' });
+        const canceled = mutateProductRun(board, run.id, (r) => prelStore__cancelRemaining(r), { by: 'board', action: 'cancel' });
         return sendJson(res, 200, { run: canceled });
       });
     }
@@ -2299,24 +2298,24 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
     try {
       // 所有版本写接口共用成功发布校验，陈旧页面与已打开表单也不能绕过。
       // REQ-20260929-002：已发布守卫迁至 build-store（确认动作直接写版本计划发布态）。
-      if (dataDir && body.id) buildStore.assertUnpublished(dataDir, body.id);
+      if (dataDir && body.id) assertUnpublished(dataDir, body.id);
       return await fn(body);
     } catch (e) {
-      if (e instanceof buildStore.BuildConflictError || e instanceof releaseStore.ReleaseConflictError) {
+      if (e instanceof BuildConflictError || e instanceof ReleaseConflictError) {
         return sendJson(res, 409, { error: e.message, conflict: true });
       }
       throw e; // AtbError → 外层统一 400；其余 → 500
     }
   };
   const requireBoard = () => {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     return dataDir;
   };
 
   if (req.method === 'GET' && pathname === '/api/build/state') {
     if (!dataDir) return sendJson(res, 200, { initialized: false });
-    try { buildStore.recoverMerging(dataDir); } catch { /* 数据目录异常不阻塞读取 */ }
-    const branches = buildGit.listBranches(root);
+    try { recoverMerging(dataDir); } catch { /* 数据目录异常不阻塞读取 */ }
+    const branches = listBranches(root);
     // REQ-20260916-007：version.json 自动入库取消（版本账本属应用数据本地留存），版本管理提交
     // 状态随之下线；BUG-20260918-002：item 类闭环同口径下线，版本列表不再装配管理提交状态。
     // BUG-20260917-001：按 bldId 附各版本发布汇总（→ release.published），供左侧版本卡片显示
@@ -2324,7 +2323,7 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
     //（release:null），不阻塞构建模块 state。REQ-20260929-002：汇总口径迁至 build-store
     //（版本计划确认态 ∪ 存量 succeeded 运行并集）。
     let releaseMap = new Map();
-    try { releaseMap = buildStore.publishedByBld(dataDir); } catch { /* 发布记录异常不阻塞 */ }
+    try { releaseMap = publishedByBld(dataDir); } catch { /* 发布记录异常不阻塞 */ }
     return sendJson(res, 200, {
       initialized: true,
       isRepo: branches.isRepo,
@@ -2333,9 +2332,9 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
       // start 落账 version.json release.confirmedAt）——卡片行内键（AI 完善 / 合并入 main）与
       // 详情条目锁的锁定基准以该时点为准；仅推送（pushedAt）不锁定；release 字段仍为产品
       // 发布汇总（不改既有语义）。
-      versions: buildStore.listVersions(dataDir).map((v) => ({
+      versions: listVersions(dataDir).map((v) => ({
         ...v,
-        released: buildStore.isReleased(v, dataDir),
+        released: isReleased(v, dataDir),
         // REQ-20260922-006 发布时间：顶层 releasedAt（推送成功时写入）；存量已推送计划
         // 无该字段时按 release.pushedAt 回退（列表装配处统一计算，前端不再兜底）。注意
         // release 键随后被产品发布汇总覆盖，推送事实只经 releasedAt 透出（pushed 键随
@@ -2343,22 +2342,22 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
         releasedAt: v.releasedAt || (v.release && v.release.pushedAt) || null,
         release: releaseMap.get(v.id) || null,
       })),
-      statusLabels: buildStore.VERSION_STATUS_LABEL,
+      statusLabels: VERSION_STATUS_LABEL,
     });
   }
   if (req.method === 'GET' && pathname === '/api/build/candidates') {
     const board = requireBoard();
-    const idx = gitFlow.itemCommitStatusIndex(board, root);
+    const idx = itemCommitStatusIndex(board, root);
     // REQ-20260927-002：提交三口径索引——账本核验 ∪ 主题末尾单号严格归属为自动关联集
     //（commitMeta），其余宽口径命中单独下发（broadCommits），供前端勾选条目即整组自动
     // 关联与「另有 N 个宽口径命中未关联」折叠展示；均按 git 历史旧→新排序。
-    const assoc = gitFlow.autoAssociationIndex(board, root);
+    const assoc = autoAssociationIndex(board, root);
     // BUG-20260913-001：仅已完成（done）条目可纳入版本；BUG-20260914-004：已纳入任一版本
     // （draft/merging/merged/failed 任一状态）的条目一并收窄，不再进入候选——「新建版本」与
     // 「添加条目」两面板共用本接口，口径保持一致。totalDone 为占用过滤前的 done 条目总数，
     // 供前端区分「无 done 条目」与「done 条目均已被版本占用」两种空态。
-    const occupied = buildStore.occupiedItemMap(board);
-    const doneItems = core.listItems(board).filter((it) => it.status === 'done');
+    const occupied = occupiedItemMap(board);
+    const doneItems = listItems(board).filter((it) => it.status === 'done');
     const items = doneItems
       .filter((it) => !occupied.has(it.id))
       .map((it) => {
@@ -2379,7 +2378,7 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
     return sendJson(res, 200, { items, totalDone: doneItems.length });
   }
   if (req.method === 'GET' && pathname === '/api/build/branches') {
-    return sendJson(res, 200, buildGit.listBranches(root));
+    return sendJson(res, 200, listBranches(root));
   }
   if (req.method === 'GET' && pathname === '/api/build/branch-log') {
     const branch = u.searchParams.get('branch') || '';
@@ -2392,14 +2391,14 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
     if (q) {
       const modeRaw = u.searchParams.get('mode') || '';
       const mode = modeRaw === 'highlight' ? 'highlight' : 'filter';
-      return sendJson(res, 200, buildGit.branchSearchLog(root, branch, {
+      return sendJson(res, 200, branchSearchLog(root, branch, {
         q,
         mode,
         limit: u.searchParams.get('limit'),
         offset: u.searchParams.get('offset'),
       }));
     }
-    return sendJson(res, 200, buildGit.branchLog(root, branch, {
+    return sendJson(res, 200, branchLog(root, branch, {
       limit: u.searchParams.get('limit'),
       offset: u.searchParams.get('offset'),
     }));
@@ -2407,27 +2406,27 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/version') {
     return runPost(async (body) => {
       const board = requireBoard();
-      if (!buildGit.isGitRepo(root)) throw new core.AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再创建版本计划');
-      const boardItems = new Map(core.listItems(board).map((it) => [it.id, it]));
-      const titles = new Map(core.listItems(board).map((it) => [it.id, it.title]));
+      if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再创建版本计划');
+      const boardItems = new Map(listItems(board).map((it) => [it.id, it]));
+      const titles = new Map(listItems(board).map((it) => [it.id, it.title]));
       const items = Array.isArray(body.items) ? body.items : [];
       for (const it of items) {
         const id = String(it?.itemId || '');
         const boardItem = boardItems.get(id);
         if (!boardItem) {
-          throw new core.AtbError(`条目 ${id || '（空）'} 不在本看板中，无法纳入版本`);
+          throw new AtbError(`条目 ${id || '（空）'} 不在本看板中，无法纳入版本`);
         }
         // BUG-20260913-001：与候选口径一致，未完成（非 done）条目拒绝纳入版本（数据口径兜底）
         if (boardItem.status !== 'done') {
-          throw new core.AtbError(`条目 ${id} 尚未完成（当前状态：${boardItem.status}）：仅已完成（done）的需求单 / Bug 单可纳入版本计划`);
+          throw new AtbError(`条目 ${id} 尚未完成（当前状态：${boardItem.status}）：仅已完成（done）的需求单 / Bug 单可纳入版本计划`);
         }
       }
-      const version = buildStore.createVersion(board, {
+      const version = createVersion(board, {
         name: body.name,
         items: items.map((it) => ({ ...it, title: titles.get(String(it?.itemId || '')) || '' })),
         // REQ-20260916-005：版本计划合并目标按主分支解析结果记录（仅 master 历史仓库
         // 为 'master'；两者皆无时缺省 main，实际合并前置校验会按补建口径处理）。
-        targetBranch: gitFlow.resolveMainBranch(root) || buildStore.TARGET_BRANCH,
+        targetBranch: resolveMainBranch(root) || TARGET_BRANCH,
         // REQ-20260922-006：版本号（x.y.z）可选传入；空 / 缺省由数据层自动分配，
         // 非法格式与重复由数据层校验报错（AtbError → 400）。
         version: body.version,
@@ -2439,15 +2438,15 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/version/save') {
     return runPost((body) => {
       const board = requireBoard();
-      return sendJson(res, 200, { version: buildStore.saveInfo(board, body.id, { name: body.name, description: body.description }) });
+      return sendJson(res, 200, { version: saveInfo(board, body.id, { name: body.name, description: body.description }) });
     });
   }
   if (req.method === 'POST' && pathname === '/api/build/version/items') {
     return runPost((body) => {
       const board = requireBoard();
-      const v = buildStore.readVersion(board, body.id);
+      const v = readVersion(board, body.id);
       if (body.action === 'add') {
-        const itemsAll = core.listItems(board);
+        const itemsAll = listItems(board);
         const byId = new Map(itemsAll.map((it) => [it.id, it]));
         const titles = new Map(itemsAll.map((it) => [it.id, it.title]));
         const items = (Array.isArray(body.items) ? body.items : []).map((it) => ({ ...it, title: titles.get(String(it?.itemId || '')) || v.items.find((x) => x.itemId === it?.itemId)?.title || '' }));
@@ -2455,18 +2454,18 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
         for (const it of items) {
           const boardItem = byId.get(String(it?.itemId || ''));
           if (boardItem && boardItem.status !== 'done') {
-            throw new core.AtbError(`条目 ${it?.itemId} 尚未完成（当前状态：${boardItem.status}）：仅已完成（done）的需求单 / Bug 单可纳入版本计划`);
+            throw new AtbError(`条目 ${it?.itemId} 尚未完成（当前状态：${boardItem.status}）：仅已完成（done）的需求单 / Bug 单可纳入版本计划`);
           }
         }
-        return sendJson(res, 200, { version: buildStore.addItems(board, body.id, items) });
+        return sendJson(res, 200, { version: addItems(board, body.id, items) });
       }
       if (body.action === 'remove') {
-        return sendJson(res, 200, { version: buildStore.removeItems(board, body.id, body.itemIds) });
+        return sendJson(res, 200, { version: removeItems(board, body.id, body.itemIds) });
       }
       if (body.action === 'commit') {
-        return sendJson(res, 200, { version: buildStore.setItemCommit(board, body.id, body.itemId, body.commit) });
+        return sendJson(res, 200, { version: setItemCommit(board, body.id, body.itemId, body.commit) });
       }
-      throw new core.AtbError('action 必须是 add / remove / commit');
+      throw new AtbError('action 必须是 add / remove / commit');
     });
   }
   // REQ-20260926-002：「一键加入所有依赖提交」随流程简化下线——不将未选祖先自动认定为
@@ -2475,31 +2474,31 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/version/merge') {
     return runPost((body) => {
       const board = requireBoard();
-      const v = buildStore.readVersion(board, body.id);
+      const v = readVersion(board, body.id);
       if (v.status === 'merging') {
-        throw new buildStore.BuildConflictError('版本正在合并中，请勿重复触发');
+        throw new BuildConflictError('版本正在合并中，请勿重复触发');
       }
       // BUG-20260928-005：锁定基准 = 发布确认（正式发布）——merged（含已推送未确认）允许
       // 为补入条目重开合并（增量：已并入提交幂等记成功）；发布确认后拒绝。
       // BUG-20260928-015：isReleased 传数据目录兜底——确认对应发布运行 failed / canceled
       // 时不构成正式发布（不按「已正式发布」拦截）。
-      if (buildStore.isReleased(v, board)) {
-        throw new buildStore.BuildConflictError('版本已正式发布，不可再合并（如需调整请新建版本）');
+      if (isReleased(v, board)) {
+        throw new BuildConflictError('版本已正式发布，不可再合并（如需调整请新建版本）');
       }
       // REQ-20260920-003 发布前置：工作目录必须在 dev（main / 其他分支 / detached 一律阻止，
       // 提示自行切回 dev；不自动切分支，也不经隔离执行绕过）
-      buildGit.assertOnDev(root);
+      assertOnDev(root);
       // REQ-20260926-002 流程重排：挑选合并不再要求先完成发布文档（先合入功能，再依据实际
       // 合入内容编写文档）；条目与提交是多对多关系，共享提交不再判混合阻断（按 hash 去重
       // 只执行一次），原 assertMergeDocsGate 与 analysis.blocked 前置随流程移除。
       // 与发布模块互斥（design.md 落定）：release 有活动 git 目标运行时拒绝合并（读侧校验，不改发布状态）
-      releaseStore.assertTargetFree(board, 'git', {});
+      assertTargetFree(board, 'git', {});
       // 影响分析：未选祖先提示与共享提交说明（不再阻断；notes 随响应透出供前端展示）
       // REQ-20260927-004：传入版本语言集与自定义文档清单，发布文档提交分类按版本口径判定
-      const analysis = buildGit.analyzePublishIsolation(root, v.items, { langs: v.langs, customDocs: v.customDocs });
+      const analysis = analyzePublishIsolation(root, v.items, { langs: v.langs, customDocs: v.customDocs });
       // 前置校验（只读，不改版本状态：主分支缺失 / 提交缺失在此明确报 400）
-      buildGit.precheckMerge(root, v.items);
-      buildStore.beginMerge(board, v.id, { baseBranch: buildGit.listBranches(root).current });
+      precheckMerge(root, v.items);
+      beginMerge(board, v.id, { baseBranch: listBranches(root).current });
       let version;
       try {
         // REQ-20260920-003 隔离合并：cherry-pick 重放只发布所选提交自身变更，不夹带未选祖先；
@@ -2507,7 +2506,7 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
         // BUG-20260921-015：一条目多提交逐提交展开并按 Git 依赖顺序重放；既有 replays 证据
         // 一并传入（已重放提交幂等记成功，不重复 cherry-pick）。
         const pending = v.items.filter((x) => !x.mergedAt);
-        const r = buildGit.mergeIsolatedIntoMain(root, {
+        const r = mergeIsolatedIntoMain(root, {
           versionId: v.id,
           versionName: v.name,
           items: pending,
@@ -2524,16 +2523,16 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
         const allMerged = v.items.every((it) => it.mergedAt || itemOk.get(it.itemId) === true);
         let mainSha = null;
         if (allMerged) {
-          const sha = liteChildProcess.spawnSync('git', ['rev-parse', `refs/heads/${gitFlow.resolveMainBranch(root) || 'main'}`], { cwd: root, encoding: 'utf8', timeout: 15000 });
+          const sha = liteChildProcess.spawnSync('git', ['rev-parse', `refs/heads/${resolveMainBranch(root) || 'main'}`], { cwd: root, encoding: 'utf8', timeout: 15000 });
           if (sha.status === 0) mainSha = sha.stdout.trim();
         }
-        version = buildStore.finishMerge(board, v.id, { results: r.results, mainSha });
+        version = finishMerge(board, v.id, { results: r.results, mainSha });
         version.mergeWarnings = r.warnings || [];
-        if ((r.replays || []).length) version = buildStore.saveMergeReplays(board, v.id, r.replays);
+        if ((r.replays || []).length) version = saveMergeReplays(board, v.id, r.replays);
       } catch (e) {
         // 合并执行中异常（如工作树创建失败）：未覆盖的条目按失败落盘，版本置 failed 可重试
         const done = new Set(v.items.filter((x) => x.mergedAt).map((x) => x.itemId));
-        version = buildStore.finishMerge(board, v.id, {
+        version = finishMerge(board, v.id, {
           results: v.items.filter((x) => !done.has(x.itemId)).map((x) => ({ itemId: x.itemId, ok: false, error: String(e.message || e).slice(0, 300) })),
         });
         version.mergeWarnings = [String(e.message || e).slice(0, 300)];
@@ -2548,7 +2547,7 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/version/delete') {
     return runPost((body) => {
       const board = requireBoard();
-      return sendJson(res, 200, buildStore.deleteVersion(board, String(body.id || '')));
+      return sendJson(res, 200, deleteVersion(board, String(body.id || '')));
     });
   }
 
@@ -2560,28 +2559,28 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
 
   const betaTargetOf = () => {
     let config = {};
-    try { config = buildPublishStore.readConfig(); } catch { /* 配置读取失败按默认 none */ }
-    return buildPublishStore.releaseTargetOf(config, path.basename(root || ''));
+    try { config = readConfig(); } catch { /* 配置读取失败按默认 none */ }
+    return releaseTargetOf(config, path.basename(root || ''));
   };
 
   if (req.method === 'POST' && pathname === '/api/build/version/beta/push') {
     return runPost((body) => {
       const board = requireBoard();
-      const v = buildStore.readVersion(board, String(body.id || ''));
-      if (betaTargetOf() !== 'app-store') throw new core.AtbError('上架目标位置为「不涉及」，无需内测（设置 → 上架目标切换为 App Store）');
+      const v = readVersion(board, String(body.id || ''));
+      if (betaTargetOf() !== 'app-store') throw new AtbError('上架目标位置为「不涉及」，无需内测（设置 → 上架目标切换为 App Store）');
       // REQ-20260930-003：版本号锁定版本计划——服务端强制取计划值，请求携带不同 version
       // 一律拒绝（防绕过界面直改）；不再接收外部 whatsNew（What's New 由 CHANGELOG 自动同步）。
-      const version = betaFlow.planVersionOf(v);
-      if (!version) throw new core.AtbError('版本计划缺少版本号（x.y.z），无法推送内测：请先在版本计划中填写版本号');
-      betaFlow.assertPlanVersion({ given: body.version, plan: version });
+      const version = planVersionOf(v);
+      if (!version) throw new AtbError('版本计划缺少版本号（x.y.z），无法推送内测：请先在版本计划中填写版本号');
+      assertPlanVersion({ given: body.version, plan: version });
       // 异步启动（不 await）：进度与结果经 publish-plan 轮询读取；阶段失败已由 runBetaPush 落
       // v.beta.error（不 reject），此处兜底捕获防未处理拒绝。
-      void betaFlow.runBetaPush({
+      void runBetaPush({
         dataDir: board, verId: v.id, projectRoot: root,
         version, build: body.build ?? null,
-        adapter: betaFlow.createBetaAdapter(),
+        adapter: createBetaAdapter(),
       }).catch(() => {});
-      return sendJson(res, 200, { ok: true, beta: betaFlow.betaView(buildStore.readVersion(board, v.id)) });
+      return sendJson(res, 200, { ok: true, beta: betaView(readVersion(board, v.id)) });
     });
   }
 
@@ -2591,46 +2590,46 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/version/beta/rebuild') {
     return runPost((body) => {
       const board = requireBoard();
-      const v = buildStore.readVersion(board, String(body.id || ''));
-      if (betaTargetOf() !== 'app-store') throw new core.AtbError('上架目标位置为「不涉及」，无需内测（设置 → 上架目标切换为 App Store）');
-      const version = betaFlow.planVersionOf(v);
-      if (!version) throw new core.AtbError('版本计划缺少版本号（x.y.z），无法推送内测：请先在版本计划中填写版本号');
-      betaFlow.assertPlanVersion({ given: body.version, plan: version });
-      betaFlow.assertBetaRebuildable(board, v.id);
+      const v = readVersion(board, String(body.id || ''));
+      if (betaTargetOf() !== 'app-store') throw new AtbError('上架目标位置为「不涉及」，无需内测（设置 → 上架目标切换为 App Store）');
+      const version = planVersionOf(v);
+      if (!version) throw new AtbError('版本计划缺少版本号（x.y.z），无法推送内测：请先在版本计划中填写版本号');
+      assertPlanVersion({ given: body.version, plan: version });
+      assertBetaRebuildable(board, v.id);
       // 异步启动（不 await）：阶段进度经 publish-plan 轮询读取；上一构建号 / uploadId 由
       // runBetaPush 轮替成功时落 v.beta.buildHistory 留痕。
-      void betaFlow.runBetaPush({
+      void runBetaPush({
         dataDir: board, verId: v.id, projectRoot: root,
         version, rebuild: true,
-        adapter: betaFlow.createBetaAdapter(),
+        adapter: createBetaAdapter(),
       }).catch(() => {});
-      return sendJson(res, 200, { ok: true, beta: betaFlow.betaView(buildStore.readVersion(board, v.id)) });
+      return sendJson(res, 200, { ok: true, beta: betaView(readVersion(board, v.id)) });
     });
   }
 
   if (req.method === 'POST' && pathname === '/api/build/version/beta/info') {
     return runPost(async (body) => {
       const board = requireBoard();
-      const v = buildStore.readVersion(board, String(body.id || ''));
+      const v = readVersion(board, String(body.id || ''));
       // REQ-20260930-003：版本信息同步改为 CHANGELOG 驱动——版本号服务端强制取版本计划值
       //（拒不同值），What's New 自动解析项目根 CHANGELOG.md 当前版本小节写入 ASC（未找到
       // 小节如实提示、不写空文本；失败可重试）。
-      const version = betaFlow.planVersionOf(v);
-      if (!version) throw new core.AtbError('版本计划缺少版本号（x.y.z），无法同步版本信息：请先在版本计划中填写版本号');
-      betaFlow.assertPlanVersion({ given: body.version, plan: version });
-      await betaFlow.syncWhatsNewFromChangelog({
+      const version = planVersionOf(v);
+      if (!version) throw new AtbError('版本计划缺少版本号（x.y.z），无法同步版本信息：请先在版本计划中填写版本号');
+      assertPlanVersion({ given: body.version, plan: version });
+      await syncWhatsNewFromChangelog({
         dataDir: board, verId: v.id, projectRoot: root, version,
-        adapter: betaFlow.createBetaAdapter(),
+        adapter: createBetaAdapter(),
       });
-      return sendJson(res, 200, { ok: true, beta: betaFlow.betaView(buildStore.readVersion(board, v.id)) });
+      return sendJson(res, 200, { ok: true, beta: betaView(readVersion(board, v.id)) });
     });
   }
 
   if (req.method === 'POST' && pathname === '/api/build/version/beta/complete') {
     return runPost((body) => {
       const board = requireBoard();
-      const v = betaFlow.completeBeta(board, String(body.id || ''));
-      return sendJson(res, 200, { ok: true, version: v, beta: betaFlow.betaView(v) });
+      const v = completeBeta(board, String(body.id || ''));
+      return sendJson(res, 200, { ok: true, version: v, beta: betaView(v) });
     });
   }
 
@@ -2640,42 +2639,42 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/version/beta/fix-capabilities') {
     return runPost(async (body) => {
       const board = requireBoard();
-      const v = buildStore.readVersion(board, String(body.id || ''));
-      if (betaTargetOf() !== 'app-store') throw new core.AtbError('上架目标位置为「不涉及」，无需内测（设置 → 上架目标切换为 App Store）');
-      const fix = await betaFlow.fixBetaCapabilities({
+      const v = readVersion(board, String(body.id || ''));
+      if (betaTargetOf() !== 'app-store') throw new AtbError('上架目标位置为「不涉及」，无需内测（设置 → 上架目标切换为 App Store）');
+      const fix = await fixBetaCapabilities({
         dataDir: board, verId: v.id, projectRoot: root, confirm: body.confirm === true,
-        adapter: betaFlow.createBetaAdapter(),
+        adapter: createBetaAdapter(),
       });
       if (fix.autoContinue === true) {
-        const prev = buildStore.readVersion(board, v.id).beta || {};
+        const prev = readVersion(board, v.id).beta || {};
         // REQ-20260930-003：续跑版本号同取版本计划值（锁定口径）；build 沿用上次构建号。
-        const resumeVersion = betaFlow.planVersionOf(v) || prev.version;
-        void betaFlow.runBetaPush({
+        const resumeVersion = planVersionOf(v) || prev.version;
+        void runBetaPush({
           dataDir: board, verId: v.id, projectRoot: root,
           version: resumeVersion, build: prev.build ?? null,
-          adapter: betaFlow.createBetaAdapter(),
+          adapter: createBetaAdapter(),
         }).catch(() => {});
       }
-      return sendJson(res, 200, { ok: true, fix, beta: betaFlow.betaView(buildStore.readVersion(board, v.id)) });
+      return sendJson(res, 200, { ok: true, fix, beta: betaView(readVersion(board, v.id)) });
     });
   }
 
   if (req.method === 'POST' && pathname === '/api/build/version/storefront/run') {
     return runPost(async (body) => {
       const board = requireBoard();
-      const v = buildStore.readVersion(board, String(body.id || ''));
-      if (betaTargetOf() !== 'app-store') throw new core.AtbError('上架目标位置为「不涉及」，无需自动配置上架（设置 → 上架目标切换为 App Store）');
-      const storefront = await betaFlow.runStorefront({ dataDir: board, verId: v.id, adapter: betaFlow.createBetaAdapter() });
+      const v = readVersion(board, String(body.id || ''));
+      if (betaTargetOf() !== 'app-store') throw new AtbError('上架目标位置为「不涉及」，无需自动配置上架（设置 → 上架目标切换为 App Store）');
+      const storefront = await runStorefront({ dataDir: board, verId: v.id, adapter: createBetaAdapter() });
       return sendJson(res, 200, { ok: true, storefront });
     });
   }
 
   // BUG-20260914-011：同步 = 先 fetch 再 push（旧 /api/build/fetch 仅拉取、语义名不副实，随本单移除）
   if (req.method === 'POST' && pathname === '/api/build/sync') {
-    return runPost(() => sendJson(res, 200, buildGit.syncRemote(root)));
+    return runPost(() => sendJson(res, 200, syncRemote(root)));
   }
   if (req.method === 'POST' && pathname === '/api/build/push') {
-    return runPost((body) => sendJson(res, 200, buildGit.pushBranch(root, { remote: body.remote, branch: body.branch })));
+    return runPost((body) => sendJson(res, 200, pushBranch(root, { remote: body.remote, branch: body.branch })));
   }
 
   /* ---------- REQ-20260920-003 发布流程：计划总览 / 文档 / 正式发布 ---------- */
@@ -2690,12 +2689,12 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   // REQ-20260921-012 统一装配：两阶段七态求值（AI 总结 + AI 翻译账本标记 + mtime 基准检测）。
   // 所有文档编写步求值入口（publish-plan / docs / langs / review / save / commit / 轮询）
   // 共用同一口径，检测随每次求值读盘发生，不依赖审查界面保存按钮。
-  const docsFlowOf = (board, v) => flow.evaluateDocsFlow(
+  const docsFlowOf = (board, v) => evaluateDocsFlow(
     v,
     docReadFile,
     {
-      ...docsSummary.summaryMarksForVer(board, v.id),
-      ...docsTranslate.translateMarksForVer(board, v.id),
+      ...summaryMarksForVer(board, v.id),
+      ...translateMarksForVer(board, v.id),
     },
     { statFile: docStatFile },
   );
@@ -2703,11 +2702,11 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   // BUG-20260925-002：校对 run 视图 + 决断持久化字段（decisions，前端重播种事实源）+
   // 上一轮已决断数（supersededDecided：新 run 旧决断失效的前端可感知提示依据）。
   const docsCheckView = (dir, verId) => {
-    const run = docsCheck.latestCheckRun(dir, verId);
+    const run = latestCheckRun(dir, verId);
     if (!run) return null;
     return {
-      ...docsCheck.checkRunView(run),
-      supersededDecided: docsCheck.supersededCheckDecisionCount(dir, verId, run.runId),
+      ...checkRunView(run),
+      supersededDecided: supersededCheckDecisionCount(dir, verId, run.runId),
     };
   };
 
@@ -2720,51 +2719,51 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
     const board = requireBoard();
     // REQ-20260929-004 内测中断恢复（惰性）：pushing / processing 且无内存活动 → 置 failed
     //（可重试；重试先查询已有上传，不重复上传），再读最新版本记录装配。
-    try { betaFlow.recoverBeta(board); } catch { /* 恢复失败不阻塞总览（版本记录读取由下方兜底） */ }
-    let v = buildStore.readVersion(board, String(u.searchParams.get('id') || ''));
-    const docsEval = flow.evaluateDocsState(v, docReadFile);
+    try { recoverBeta(board); } catch { /* 恢复失败不阻塞总览（版本记录读取由下方兜底） */ }
+    let v = readVersion(board, String(u.searchParams.get('id') || ''));
+    const docsEval = evaluateDocsState(v, docReadFile);
     let mergeAnalysis = null;
     let analysisError = null;
     // REQ-20260927-004：传入版本语言集与自定义文档清单，发布文档提交分类按版本口径判定
-    try { mergeAnalysis = buildGit.analyzePublishIsolation(root, v.items, { langs: v.langs, customDocs: v.customDocs }); } catch (e) { analysisError = String(e.message || e); }
-    const branches = buildGit.listBranches(root);
+    try { mergeAnalysis = analyzePublishIsolation(root, v.items, { langs: v.langs, customDocs: v.customDocs }); } catch (e) { analysisError = String(e.message || e); }
+    const branches = listBranches(root);
     let config = {};
-    try { config = buildPublishStore.readConfig(); } catch { /* 配置读取失败不阻塞总览 */ }
+    try { config = readConfig(); } catch { /* 配置读取失败不阻塞总览 */ }
     // REQ-20260929-004 上架目标：按项目读取全局配置（缺省 none，行为与现状一致）；目标为
     // App Store 时页签为六步（内测）并透出内测 / 上架状态视图供前端渲染。恢复可能已改写
     // 版本记录（v.beta 状态），重读一次再装配。
-    const releaseTarget = buildPublishStore.releaseTargetOf(config, path.basename(root || ''));
-    v = buildStore.readVersion(board, v.id);
+    const releaseTarget = releaseTargetOf(config, path.basename(root || ''));
+    v = readVersion(board, v.id);
     return sendJson(res, 200, {
       version: v,
       // REQ-20260922-006：版本号优先取计划的 x.y.z 字段；存量计划（无 version 字段）
       // 回退计划编号派生口径（YYYYMMDD-NNN）。
-      versionNumber: v.version || flow.versionNumberOf(v.id),
-      langs: flow.docLangsOf(v), // REQ-20260921-010 文档语言集（缺省 cn,en）
-      customDocs: flow.customDocsOf(v), // REQ-20260922-003 自定义文档清单（缺省空，回显）
+      versionNumber: v.version || versionNumberOf(v.id),
+      langs: docLangsOf(v), // REQ-20260921-010 文档语言集（缺省 cn,en）
+      customDocs: customDocsOf(v), // REQ-20260922-003 自定义文档清单（缺省空，回显）
       // BUG-20260928-015：门禁 released 以 isReleased(v, board) 兜底口径传入（确认运行
       // failed / canceled 不锁范围）；REQ-20260929-004 第四参：六步门禁（App Store 目标）
       // + 内测完成门禁（v.beta.completedAt）。
-      steps: flow.publishStepsState(v, docsEval, buildStore.isReleased(v, board), {
+      steps: publishStepsState(v, docsEval, isReleased(v, board), {
         releaseTarget,
         betaDone: !!(v.beta && v.beta.completedAt),
       }),
       // REQ-20260929-004：上架目标 / 内测任务视图 / 上架区域视图（六步联动数据源）。
       releaseTarget,
-      beta: betaFlow.betaView(v),
-      storefront: betaFlow.storefrontView(v),
+      beta: betaView(v),
+      storefront: storefrontView(v),
       docs: docsEval,
       docsFlow: docsFlowOf(dataDir, v),
-      summary: docsSummary.summaryRunView(docsSummary.latestSummaryRun(dataDir, v.id)),
+      summary: summaryRunView(latestSummaryRun(dataDir, v.id)),
       // REQ-20260921-012：AI 翻译 run 视图（阶段二进度，文档编写页 / 任务模块）
-      translate: docsTranslate.translateRunView(docsTranslate.latestTranslateRun(dataDir, v.id)),
+      translate: translateRunView(latestTranslateRun(dataDir, v.id)),
       // REQ-20260924-001：AI 校对 run 视图（默认语言错别字与行文规范核查结果，BUG-20260926-002）；
       // BUG-20260925-002：decisions（决断账本）与 supersededDecided（上一轮决断数）随视图透出
       docsCheck: docsCheckView(dataDir, v.id),
       // BUG-20260928-006：官网提示词版本号同源——传入计划 x.y.z version（存量计划无该字段时
       // 由构建函数回退计划编号派生口径），与 versionNumber 展示口径一致（REQ-20260922-006）。
       sitePrompt: config.homepageRepoRoot
-        ? flow.buildSiteWritingPrompt({ projectRoot: root, siteRoot: config.homepageRepoRoot, planId: v.id, baseline: v.merge?.mainSha || null, version: v.version || null })
+        ? buildSiteWritingPrompt({ projectRoot: root, siteRoot: config.homepageRepoRoot, planId: v.id, baseline: v.merge?.mainSha || null, version: v.version || null })
         : null,
       siteRepoRoot: config.homepageRepoRoot || null,
       // REQ-20260926-002：隔离分析不再有 blocked / exempted（混合提交阻断移除）；shared
@@ -2784,14 +2783,14 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   // 白名单与 README 链接提示按版本语言集判定（REQ-20260921-010）。
   if (req.method === 'GET' && pathname === '/api/build/docs') {
     const board = requireBoard();
-    const v = buildStore.readVersion(board, String(u.searchParams.get('id') || ''));
+    const v = readVersion(board, String(u.searchParams.get('id') || ''));
     const file = String(u.searchParams.get('file') || 'README.md');
-    if (!flow.isPublishDocFile(file, flow.docLangsOf(v), flow.customDocsOf(v))) return sendJson(res, 400, { error: `非发布文档文件：${file}` });
-    const docsEval = flow.evaluateDocsState(v, docReadFile);
+    if (!isPublishDocFile(file, docLangsOf(v), customDocsOf(v))) return sendJson(res, 400, { error: `非发布文档文件：${file}` });
+    const docsEval = evaluateDocsState(v, docReadFile);
     return sendJson(res, 200, {
       file,
       content: docReadFile(file),
-      links: flow.readmeDocLinks(file),
+      links: readmeDocLinks(file),
       docs: docsEval,
       docsFlow: docsFlowOf(board, v),
     });
@@ -2801,7 +2800,7 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   // 静态内置数据，不依赖看板 / 版本状态与网络（弹框「选择开源协议」打开时拉取一次）；
   // 写入不设新接口——前端确认后走既有 /api/build/docs/save 白名单通道（file=LICENSE.md）。
   if (req.method === 'GET' && pathname === '/api/build/doc-licenses') {
-    return sendJson(res, 200, { licenses: licenseCatalog.licenseCatalogView() });
+    return sendJson(res, 200, { licenses: licenseCatalogView() });
   }
 
   // POST /api/build/docs/langs {id, langs}：REQ-20260921-010 设置文档语言集（逗号分隔缩写，
@@ -2811,12 +2810,12 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/docs/langs') {
     return runPost((body) => {
       const board = requireBoard();
-      const v = buildStore.saveDocLangs(board, String(body.id || ''), { langs: body.langs });
+      const v = saveDocLangs(board, String(body.id || ''), { langs: body.langs });
       return sendJson(res, 200, {
         ok: true,
         langs: v.langs,
         version: v,
-        docs: flow.evaluateDocsState(v, docReadFile),
+        docs: evaluateDocsState(v, docReadFile),
         docsFlow: docsFlowOf(board, v),
       });
     });
@@ -2834,38 +2833,38 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
       const board = requireBoard();
       const op = String(body.op || '');
       if (op === 'add') {
-        const v = buildStore.addCustomDoc(board, String(body.id || ''), { name: body.name });
+        const v = addCustomDoc(board, String(body.id || ''), { name: body.name });
         return sendJson(res, 200, {
           ok: true,
-          customDocs: flow.customDocsOf(v),
+          customDocs: customDocsOf(v),
           version: v,
-          docs: flow.evaluateDocsState(v, docReadFile),
+          docs: evaluateDocsState(v, docReadFile),
           docsFlow: docsFlowOf(board, v),
         });
       }
       if (op === 'remove') {
-        const v0 = buildStore.readVersion(board, String(body.id || ''));
-        const active = docsSummary.unfinishedSummaryRuns(board).find((r) => r.verId === v0.id);
+        const v0 = readVersion(board, String(body.id || ''));
+        const active = unfinishedSummaryRuns(board).find((r) => r.verId === v0.id);
         if (active) {
-          throw new core.AtbError(`AI 总结运行中（${active.runId}），暂不可移除自定义文档：请先完成或收尾当前总结任务后再移除`);
+          throw new AtbError(`AI 总结运行中（${active.runId}），暂不可移除自定义文档：请先完成或收尾当前总结任务后再移除`);
         }
         const key = String(body.key || '').trim().toUpperCase();
         // 移除前记录在盘文件（响应 removedFiles 供前端提示；store 层负责删除）
-        const targetFiles = flow.customDocsOf(v0).includes(key)
-          ? flow.customDocFilesOf(key, flow.docLangsOf(v0)).map((f) => f.file)
+        const targetFiles = customDocsOf(v0).includes(key)
+          ? customDocFilesOf(key, docLangsOf(v0)).map((f) => f.file)
           : [];
         const removedFiles = targetFiles.filter((f) => docReadFile(f) != null);
-        const v = buildStore.removeCustomDoc(board, String(body.id || ''), { key, projectRoot: root });
+        const v = removeCustomDoc(board, String(body.id || ''), { key, projectRoot: root });
         return sendJson(res, 200, {
           ok: true,
-          customDocs: flow.customDocsOf(v),
+          customDocs: customDocsOf(v),
           removedFiles,
           version: v,
-          docs: flow.evaluateDocsState(v, docReadFile),
+          docs: evaluateDocsState(v, docReadFile),
           docsFlow: docsFlowOf(board, v),
         });
       }
-      throw new core.AtbError('op 必须是 add | remove');
+      throw new AtbError('op 必须是 add | remove');
     });
   }
 
@@ -2875,21 +2874,21 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/docs-summary/start') {
     return runPost((body) => {
       const board = requireBoard();
-      const v = buildStore.readVersion(board, body.id);
-      if (v.status === 'merging') throw new buildStore.BuildConflictError('版本合并中，暂不可启动 AI 总结');
+      const v = readVersion(board, body.id);
+      if (v.status === 'merging') throw new BuildConflictError('版本合并中，暂不可启动 AI 总结');
       // REQ-20260922-003：自定义文档并入总结账本与提示词清单（与标准 4 类并列逐文件回执）
-      const run = docsSummary.createSummaryRun(board, { verId: v.id, owner: 'summary', langs: flow.docLangsOf(v), customDocs: flow.customDocsOf(v) });
-      const prompt = flow.buildDocSummaryPrompt({
+      const run = createSummaryRun(board, { verId: v.id, owner: 'summary', langs: docLangsOf(v), customDocs: customDocsOf(v) });
+      const prompt = buildDocSummaryPrompt({
         projectRoot: root,
         planId: v.id,
         items: v.items,
         runId: run.runId,
-        langs: flow.docLangsOf(v),
-        customDocs: flow.customDocsOf(v),
+        langs: docLangsOf(v),
+        customDocs: customDocsOf(v),
         atbPath: `node ${JSON.stringify(ATB_CLI)}`,
         version: v.version || null,
       });
-      return sendJson(res, 200, { ok: true, runId: run.runId, prompt, run: docsSummary.summaryRunView(run) });
+      return sendJson(res, 200, { ok: true, runId: run.runId, prompt, run: summaryRunView(run) });
     });
   }
 
@@ -2900,21 +2899,21 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'GET' && pathname === '/api/build/docs-summary/current') {
     const board = requireBoard();
     const idParam = u.searchParams.get('id');
-    const latest = docsSummary.latestSummaryRun(board, idParam);
+    const latest = latestSummaryRun(board, idParam);
     const verId = idParam || latest?.verId || null;
     let docsFlow = null;
     let translate = null;
     if (verId) {
       try {
-        const v = buildStore.readVersion(board, verId);
+        const v = readVersion(board, verId);
         docsFlow = docsFlowOf(board, v);
-        translate = docsTranslate.translateRunView(docsTranslate.latestTranslateRun(board, verId));
+        translate = translateRunView(latestTranslateRun(board, verId));
       } catch { /* 版本读取失败不阻塞进度展示 */ }
     }
     // REQ-20260924-001：单次轮询同吸总结 / 翻译 / 校对进度与阶段求值；
     // BUG-20260925-002：docsCheck 视图带决断字段（decisions / supersededDecided）
     const docsCheckRun = verId ? docsCheckView(board, verId) : null;
-    return sendJson(res, 200, { run: docsSummary.summaryRunView(latest), translate, docsCheck: docsCheckRun, docsFlow });
+    return sendJson(res, 200, { run: summaryRunView(latest), translate, docsCheck: docsCheckRun, docsFlow });
   }
 
   // REQ-20260921-012 AI 翻译启动：门禁 = 非 merging、默认语言四文件全部已审核（canTranslate，
@@ -2926,22 +2925,22 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/docs-translate/start') {
     return runPost((body) => {
       const board = requireBoard();
-      const v = buildStore.readVersion(board, body.id);
-      if (v.status === 'merging') throw new buildStore.BuildConflictError('版本合并中，暂不可启动 AI 翻译');
+      const v = readVersion(board, body.id);
+      if (v.status === 'merging') throw new BuildConflictError('版本合并中，暂不可启动 AI 翻译');
       const flowEval = docsFlowOf(board, v);
       if (!flowEval.canTranslate) {
         // REQ-20260922-002：默认语言组计数含 LICENSE（不分语言），AI 翻译解锁只看默认语言
         // 4 类文件——缺口提示按 translateMissing 计数，不用分组分数（避免 4/5 已审核却解锁的歧义）。
-        const gap = flowEval.translateMissing.map((m) => `${m.file}（${flow.DOCS_FLOW_LABEL[m.state] || m.state}）`).join('、');
-        throw new core.AtbError(
+        const gap = flowEval.translateMissing.map((m) => `${m.file}（${DOCS_FLOW_LABEL[m.state] || m.state}）`).join('、');
+        throw new AtbError(
           `AI 翻译未解锁：默认语言尚缺 ${flowEval.translateMissing.length} 个文件审核（${gap || '无文件'}）；请先在「审查」中完成默认语言文档的人工审核`,
         );
       }
-      const langs = flow.docLangsOf(v);
+      const langs = docLangsOf(v);
       // BUG-20260922-002：自定义文档其余语言份进入 AI 翻译（账本 + 提示词与标准 4 类同口径）
-      const customDocs = flow.customDocsOf(v);
-      const run = docsTranslate.createTranslateRun(board, { verId: v.id, owner: 'translate', langs, customDocs });
-      const prompt = flow.buildDocTranslatePrompt({
+      const customDocs = customDocsOf(v);
+      const run = createTranslateRun(board, { verId: v.id, owner: 'translate', langs, customDocs });
+      const prompt = buildDocTranslatePrompt({
         projectRoot: root,
         planId: v.id,
         runId: run.runId,
@@ -2955,7 +2954,7 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
         ok: true,
         runId: run.runId,
         prompt,
-        run: docsTranslate.translateRunView(run),
+        run: translateRunView(run),
         baselineShift,
         baselineNotice: baselineShift.length
           ? `基准已更新：${baselineShift.length} 个翻译文档将按最新基准重新翻译（${baselineShift.join('、')}）`
@@ -2969,16 +2968,16 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'GET' && pathname === '/api/build/docs-translate/current') {
     const board = requireBoard();
     const idParam = u.searchParams.get('id');
-    const latest = docsTranslate.latestTranslateRun(board, idParam);
+    const latest = latestTranslateRun(board, idParam);
     const verId = idParam || latest?.verId || null;
     let docsFlow = null;
     if (verId) {
       try {
-        const v = buildStore.readVersion(board, verId);
+        const v = readVersion(board, verId);
         docsFlow = docsFlowOf(board, v);
       } catch { /* 版本读取失败不阻塞进度展示 */ }
     }
-    return sendJson(res, 200, { run: docsTranslate.translateRunView(latest), docsFlow });
+    return sendJson(res, 200, { run: translateRunView(latest), docsFlow });
   }
 
   // REQ-20260924-002 终止 AI 总结 / AI 翻译任务（人工，二次确认后调用）：走既有 fail 收尾口径——
@@ -2992,22 +2991,22 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
     const active = runs.filter((r) => r.phase === 'running');
     if (runId) {
       const hit = active.find((r) => r.runId === String(runId));
-      if (!hit) throw new core.AtbError(`AI ${label}任务不在进行中（可能已收尾）：${runId}`);
+      if (!hit) throw new AtbError(`AI ${label}任务不在进行中（可能已收尾）：${runId}`);
       return hit.runId;
     }
-    if (!active.length) throw new core.AtbError(`尚无进行中的 AI ${label}任务`);
+    if (!active.length) throw new AtbError(`尚无进行中的 AI ${label}任务`);
     return active[active.length - 1].runId;
   };
   if (req.method === 'POST' && pathname === '/api/build/docs-summary/abort') {
     return runPost((body) => {
       const board = requireBoard();
-      const runId = runningDocsRunId(docsSummary.unfinishedSummaryRuns(board), body.runId, '总结');
-      buildStore.assertUnpublished(board, docsSummary.getSummaryRun(board, runId).verId);
-      const r = docsSummary.finishSummaryRun(board, runId, { result: 'failed', reason: DOCS_ABORT_REASON });
+      const runId = runningDocsRunId(unfinishedSummaryRuns(board), body.runId, '总结');
+      assertUnpublished(board, getSummaryRun(board, runId).verId);
+      const r = finishSummaryRun(board, runId, { result: 'failed', reason: DOCS_ABORT_REASON });
       return sendJson(res, 200, {
         ok: true,
         runId: r.runId,
-        run: docsSummary.summaryRunView(r),
+        run: summaryRunView(r),
         notice: '残留「正在总结」已回退，已总结文件保留可续跑；独立锁 summary 已释放，可立即重新启动',
       });
     });
@@ -3015,13 +3014,13 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/docs-translate/abort') {
     return runPost((body) => {
       const board = requireBoard();
-      const runId = runningDocsRunId(docsTranslate.unfinishedTranslateRuns(board), body.runId, '翻译');
-      buildStore.assertUnpublished(board, docsTranslate.getTranslateRun(board, runId).verId);
-      const r = docsTranslate.finishTranslateRun(board, runId, { result: 'failed', reason: DOCS_ABORT_REASON });
+      const runId = runningDocsRunId(unfinishedTranslateRuns(board), body.runId, '翻译');
+      assertUnpublished(board, getTranslateRun(board, runId).verId);
+      const r = finishTranslateRun(board, runId, { result: 'failed', reason: DOCS_ABORT_REASON });
       return sendJson(res, 200, {
         ok: true,
         runId: r.runId,
-        run: docsTranslate.translateRunView(r),
+        run: translateRunView(r),
         notice: '残留「正在翻译」已回退，已翻译文件保留可续跑；独立锁 translate 已释放，可立即重新启动',
       });
     });
@@ -3032,18 +3031,18 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/docs/review') {
     return runPost((body) => {
       const board = requireBoard();
-      const v = buildStore.readVersion(board, body.id);
-      if (v.status === 'merging') throw new buildStore.BuildConflictError('版本合并中，暂不可审核文档');
+      const v = readVersion(board, body.id);
+      if (v.status === 'merging') throw new BuildConflictError('版本合并中，暂不可审核文档');
       const file = String(body.file || '');
-      if (!flow.isPublishDocFile(file, flow.docLangsOf(v), flow.customDocsOf(v))) throw new core.AtbError(`非发布文档文件：${file || '（空）'}（仅语言集内文档可审核）`);
+      if (!isPublishDocFile(file, docLangsOf(v), customDocsOf(v))) throw new AtbError(`非发布文档文件：${file || '（空）'}（仅语言集内文档可审核）`);
       const text = docReadFile(file);
-      if (text == null) throw new core.AtbError(`${file} 不存在或不可读：先编写并保存再通过审核`);
+      if (text == null) throw new AtbError(`${file} 不存在或不可读：先编写并保存再通过审核`);
       const hash = crypto.createHash('sha256').update(text).digest('hex');
-      buildStore.recordDocsReview(board, body.id, { file, hash });
+      recordDocsReview(board, body.id, { file, hash });
       return sendJson(res, 200, {
         ok: true,
         file,
-        docsFlow: docsFlowOf(board, buildStore.readVersion(board, body.id)),
+        docsFlow: docsFlowOf(board, readVersion(board, body.id)),
       });
     });
   }
@@ -3054,18 +3053,18 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/docs/save') {
     return runPost((body) => {
       const board = requireBoard();
-      const v = buildStore.readVersion(board, body.id);
-      if (v.status === 'merging') throw new buildStore.BuildConflictError('版本合并中，暂不可修改文档');
+      const v = readVersion(board, body.id);
+      if (v.status === 'merging') throw new BuildConflictError('版本合并中，暂不可修改文档');
       const file = String(body.file || '');
-      if (!flow.isPublishDocFile(file, flow.docLangsOf(v), flow.customDocsOf(v))) throw new core.AtbError(`非发布文档文件：${file || '（空）'}（仅语言集内文档可编辑）`);
+      if (!isPublishDocFile(file, docLangsOf(v), customDocsOf(v))) throw new AtbError(`非发布文档文件：${file || '（空）'}（仅语言集内文档可编辑）`);
       const content = String(body.content ?? '');
-      if (Buffer.byteLength(content, 'utf8') > 2 * 1024 * 1024) throw new core.AtbError('文档内容过大（上限 2 MiB）');
+      if (Buffer.byteLength(content, 'utf8') > 2 * 1024 * 1024) throw new AtbError('文档内容过大（上限 2 MiB）');
       fs.writeFileSync(path.join(root, file), content);
-      const v2 = buildStore.readVersion(board, body.id);
+      const v2 = readVersion(board, body.id);
       return sendJson(res, 200, {
         ok: true,
         file,
-        docs: flow.evaluateDocsState(v2, docReadFile),
+        docs: evaluateDocsState(v2, docReadFile),
         docsFlow: docsFlowOf(board, v2),
       });
     });
@@ -3081,51 +3080,51 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/docs/commit') {
     return runPost(async (body) => {
       const board = requireBoard();
-      const v = buildStore.readVersion(board, body.id);
-      if (v.status === 'merging') throw new buildStore.BuildConflictError('版本合并中，暂不可提交文档');
-      if (!v.items.length) throw new core.AtbError('版本暂无关联条目：请先关联条目再编写并提交文档');
+      const v = readVersion(board, body.id);
+      if (v.status === 'merging') throw new BuildConflictError('版本合并中，暂不可提交文档');
+      if (!v.items.length) throw new AtbError('版本暂无关联条目：请先关联条目再编写并提交文档');
       const flowEval = docsFlowOf(board, v);
       if (!flowEval.canCommit) {
         if (flowEval.baselineShift.length) {
-          throw new core.AtbError(`默认语言文档已更新（基准变更）：${flowEval.baselineShift.join('、')} 需重新 AI 翻译并审核后再提交`);
+          throw new AtbError(`默认语言文档已更新（基准变更）：${flowEval.baselineShift.join('、')} 需重新 AI 翻译并审核后再提交`);
         }
         const detail = flowEval.missing
-          .map((m) => `${m.file}（${flow.DOCS_FLOW_LABEL[m.state] || m.state}）`)
+          .map((m) => `${m.file}（${DOCS_FLOW_LABEL[m.state] || m.state}）`)
           .join('、');
         // BUG-20260926-004：scopeStale 时如实附范围变化上下文——审核可恢复（重新逐文件通过
         // 审核即生效），不再是「提示路径走不通」的死循环文案
         const staleTail = flowEval.scopeStale
           ? `；发布范围已变化（${v.docs?.staleReason || '条目或提交变化'}），既有审核已失效，请重新逐文件核对后再提交`
           : '';
-        throw new core.AtbError(`文档未全部通过审查（${flowEval.reviewedCount}/${flowEval.files.length} 已审核）：${detail || '无文件'}；请在「审查」中逐文件通过审核后再提交${staleTail}`);
+        throw new AtbError(`文档未全部通过审查（${flowEval.reviewedCount}/${flowEval.files.length} 已审核）：${detail || '无文件'}；请在「审查」中逐文件通过审核后再提交${staleTail}`);
       }
-      buildGit.assertOnDev(root);
+      assertOnDev(root);
       // REQ-20260921-010：提交范围按语言集展开（4 类 × N），pathspec 限定不夹带业务源码；
       // REQ-20260922-003：自定义文档随清单进入 pathspec 与范围指纹。
-      const langs = flow.docLangsOf(v);
-      const customDocs = flow.customDocsOf(v);
-      const docFiles = flow.publishDocFiles(langs, customDocs).map((f) => f.file);
-      const r = buildGit.commitPublishDocs(root, { message: `docs: 发布文档 ${v.id}`, files: docFiles });
+      const langs = docLangsOf(v);
+      const customDocs = customDocsOf(v);
+      const docFiles = publishDocFiles(langs, customDocs).map((f) => f.file);
+      const r = commitPublishDocs(root, { message: `docs: 发布文档 ${v.id}`, files: docFiles });
       if (r.noop) {
         // BUG-20260926-004 范围过期恢复路径：文档内容与最近一次文档提交一致（无新 git 提交
         // 可造）但发布范围已变化（scopeStale）时，「重新提交」语义为重确认——复用既有
         // commitHash、按提交时点磁盘内容重固化文档记录（刷新 scopeFp / committedAt，清除
         // scopeStale / staleReason / scopeChangedAt），不制造空提交；无既有文档记录时维持
         // 原 noop 口径（无变化不入账）。
-        let version = buildStore.readVersion(board, body.id);
+        let version = readVersion(board, body.id);
         if (version.docs?.commitHash) {
           const hashes = {};
           for (const f of r.files) {
             const text = docReadFile(f);
             if (text != null) hashes[f] = crypto.createHash('sha256').update(text).digest('hex');
           }
-          const scopeFp = flow.publishScopeFingerprint(version.items, docReadFile, langs, customDocs);
-          version = buildStore.recordDocsCommit(board, body.id, { commitHash: version.docs.commitHash, files: hashes, scopeFp });
+          const scopeFp = publishScopeFingerprint(version.items, docReadFile, langs, customDocs);
+          version = recordDocsCommit(board, body.id, { commitHash: version.docs.commitHash, files: hashes, scopeFp });
         }
         return sendJson(res, 200, { ok: true, noop: true, files: r.files, version });
       }
-      const scopeFp = flow.publishScopeFingerprint(v.items, docReadFile, langs, customDocs);
-      const version = buildStore.recordDocsCommit(board, body.id, { commitHash: r.commitHash, files: r.hashes, scopeFp });
+      const scopeFp = publishScopeFingerprint(v.items, docReadFile, langs, customDocs);
+      const version = recordDocsCommit(board, body.id, { commitHash: r.commitHash, files: r.hashes, scopeFp });
       return sendJson(res, 200, { ok: true, commitHash: r.commitHash, files: r.files, version });
     });
   }
@@ -3139,33 +3138,33 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/docs/merge') {
     return runPost((body) => {
       const board = requireBoard();
-      const v = buildStore.readVersion(board, body.id);
-      if (v.status === 'merging') throw new buildStore.BuildConflictError('版本合并中，暂不可合并文档');
-      if (buildStore.isReleased(v, board)) throw new buildStore.BuildConflictError('已正式发布，范围锁定（如需调整请新建版本）');
-      if (!v.docs || !v.docs.commitHash) throw new core.AtbError('发布文档尚未提交：请先完成「文档与翻译」并提交文档，再执行文档合并');
-      const docsEval = flow.evaluateDocsState(v, docReadFile);
+      const v = readVersion(board, body.id);
+      if (v.status === 'merging') throw new BuildConflictError('版本合并中，暂不可合并文档');
+      if (isReleased(v, board)) throw new BuildConflictError('已正式发布，范围锁定（如需调整请新建版本）');
+      if (!v.docs || !v.docs.commitHash) throw new AtbError('发布文档尚未提交：请先完成「文档与翻译」并提交文档，再执行文档合并');
+      const docsEval = evaluateDocsState(v, docReadFile);
       if (docsEval.overall !== 'committed') {
-        throw new core.AtbError(`文档未就绪，暂不可合并：${docsEval.reasons[0] || '请先提交最新文档'}`);
+        throw new AtbError(`文档未就绪，暂不可合并：${docsEval.reasons[0] || '请先提交最新文档'}`);
       }
       // 与发布模块互斥（同合并入 main 口径）：release 有活动 git 目标运行时拒绝文档合并
-      releaseStore.assertTargetFree(board, 'git', {});
-      const r = buildGit.mergeDocsCommitIntoMain(root, {
+      assertTargetFree(board, 'git', {});
+      const r = mergeDocsCommitIntoMain(root, {
         versionId: v.id,
         commitHash: v.docs.commitHash,
         replays: (v.docsMerge && v.docsMerge.replays) || [],
         // 文档白名单（语言集 + 自定义文档展开）：兜底重放按其从文档提交树中检出内容，
         // 防止把 dev 上的业务文件带进 main
-        docFiles: flow.publishDocFiles(flow.docLangsOf(v), flow.customDocsOf(v)).map((f) => f.file),
+        docFiles: publishDocFiles(docLangsOf(v), customDocsOf(v)).map((f) => f.file),
       });
       if (r.alreadyIncluded) {
         // 幂等：该文档提交（或其重放提交）已在 main——补一次落账容错（历史记录缺失时回填）
         let version = v;
         if (!v.docsMerge || !v.docsMerge.commitHash) {
-          version = buildStore.recordDocsMerge(board, v.id, { commitHash: r.commitHash, replayedHash: r.replayedHash, replays: r.replays });
+          version = recordDocsMerge(board, v.id, { commitHash: r.commitHash, replayedHash: r.replayedHash, replays: r.replays });
         }
         return sendJson(res, 200, { ok: true, alreadyIncluded: true, version });
       }
-      const version = buildStore.recordDocsMerge(board, v.id, {
+      const version = recordDocsMerge(board, v.id, {
         commitHash: r.commitHash,
         replayedHash: r.replayedHash,
         mainSha: r.mainSha,
@@ -3182,21 +3181,21 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/docs-proofread/start') {
     return runPost((body) => {
       const board = requireBoard();
-      const v = buildStore.readVersion(board, body.id);
-      if (v.status === 'merging') throw new buildStore.BuildConflictError('版本合并中，暂不可启动 AI 校对');
+      const v = readVersion(board, body.id);
+      if (v.status === 'merging') throw new BuildConflictError('版本合并中，暂不可启动 AI 校对');
       const flowEval = docsFlowOf(board, v);
       const defFiles = flowEval.defaultFiles.filter((f) => !f.single);
       const missing = defFiles.filter((f) => f.state !== 'reviewed');
       if (missing.length) {
-        const gap = missing.map((m) => `${m.file}（${flow.DOCS_FLOW_LABEL[m.state] || m.state}）`).join('、');
-        throw new core.AtbError(
+        const gap = missing.map((m) => `${m.file}（${DOCS_FLOW_LABEL[m.state] || m.state}）`).join('、');
+        throw new AtbError(
           `AI 校对未解锁：默认语言尚缺 ${missing.length} 个文件审核（${gap}）；请先在「审查」中完成默认语言文档的人工审核`,
         );
       }
-      const langs = flow.docLangsOf(v);
-      const customDocs = flow.customDocsOf(v);
-      const run = docsCheck.createCheckRun(board, { verId: v.id, owner: 'docscheck', langs, customDocs });
-      const prompt = flow.buildDocProofreadPrompt({
+      const langs = docLangsOf(v);
+      const customDocs = customDocsOf(v);
+      const run = createCheckRun(board, { verId: v.id, owner: 'docscheck', langs, customDocs });
+      const prompt = buildDocProofreadPrompt({
         projectRoot: root,
         planId: v.id,
         runId: run.runId,
@@ -3215,12 +3214,12 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'GET' && pathname === '/api/build/docs-proofread/current') {
     const board = requireBoard();
     const idParam = u.searchParams.get('id');
-    const latest = docsCheck.latestCheckRun(board, idParam);
+    const latest = latestCheckRun(board, idParam);
     const verId = idParam || latest?.verId || null;
     let docsFlow = null;
     if (verId) {
       try {
-        const v = buildStore.readVersion(board, verId);
+        const v = readVersion(board, verId);
         docsFlow = docsFlowOf(board, v);
       } catch { /* 版本读取失败不阻塞进度展示 */ }
     }
@@ -3236,8 +3235,8 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
     return runPost((body) => {
       const board = requireBoard();
       const verId = String(body.id || '');
-      buildStore.readVersion(board, verId); // 版本不存在 → AtbError → 400
-      const run = docsCheck.recordCheckDecision(board, {
+      readVersion(board, verId); // 版本不存在 → AtbError → 400
+      const run = recordCheckDecision(board, {
         verId,
         runId: String(body.runId || ''),
         file: String(body.file || ''),
@@ -3253,14 +3252,14 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/docs/open-ide') {
     return runPost((body) => {
       const board = requireBoard();
-      buildStore.readVersion(board, body.id);
+      readVersion(board, body.id);
       const apps = { 'trae-cn': 'TRAE CN', trae: 'TRAE' };
       const appName = apps[String(body.app || '')];
-      if (!appName) throw new core.AtbError('app 必须是 trae-cn 或 trae');
+      if (!appName) throw new AtbError('app 必须是 trae-cn 或 trae');
       const r = liteChildProcess.spawnSync('/usr/bin/open', ['-a', appName, root], { encoding: 'utf8', timeout: 15000 });
       if (r.status !== 0) {
         const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 2).join('；');
-        throw new core.AtbError(`打开 ${appName} 失败（可能未安装或无法启动）：${detail}。可手动打开 ${appName} 后进入项目目录 ${root} 编辑文档（打开 IDE 不等于已完成写作）`.slice(0, 400));
+        throw new AtbError(`打开 ${appName} 失败（可能未安装或无法启动）：${detail}。可手动打开 ${appName} 后进入项目目录 ${root} 编辑文档（打开 IDE 不等于已完成写作）`.slice(0, 400));
       }
       return sendJson(res, 200, { ok: true, message: `已请求 ${appName} 打开当前项目（${root}）；请在其内编辑发布文档，保存后回到本页刷新状态` });
     });
@@ -3275,15 +3274,15 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/release/push') {
     return runPost((body) => {
       const board = requireBoard();
-      const v = buildStore.readVersion(board, body.id);
-      if (v.status !== 'merged') throw new core.AtbError('请先完成「挑选合并」，再推送主分支');
+      const v = readVersion(board, body.id);
+      if (v.status !== 'merged') throw new AtbError('请先完成「挑选合并」，再推送主分支');
       if (!v.docsMerge || !v.docsMerge.commitHash) {
-        throw new core.AtbError('发布文档尚未合并入 main：请先完成「文档合并」步骤，再推送主分支（文档合并以 docsMerge 落账为准）');
+        throw new AtbError('发布文档尚未合并入 main：请先完成「文档合并」步骤，再推送主分支（文档合并以 docsMerge 落账为准）');
       }
       // 推送前重新检查 dev 前置（与合并同一口径，不自动切分支）
-      buildGit.assertOnDev(root);
-      const r = buildGit.pushMainBranch(root, { remote: body.remote });
-      const version = buildStore.recordPushSuccess(board, body.id, { remote: r.remote, sha: r.sha });
+      assertOnDev(root);
+      const r = pushMainBranch(root, { remote: body.remote });
+      const version = recordPushSuccess(board, body.id, { remote: r.remote, sha: r.sha });
       return sendJson(res, 200, { ok: true, pushed: r, version });
     });
   }
@@ -3297,9 +3296,9 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
   if (req.method === 'POST' && pathname === '/api/build/release/site-scan') {
     return runPost(async (body) => {
       const board = requireBoard();
-      const v = buildStore.readVersion(board, body.id);
+      const v = readVersion(board, body.id);
       const rel = v.release || {};
-      const persist = (scan) => buildStore.recordSiteScan(board, body.id, scan).release.site;
+      const persist = (scan) => recordSiteScan(board, body.id, scan).release.site;
       if (v.status !== 'merged') {
         return sendJson(res, 200, { site: { status: 'waiting', reason: '请先完成合并并推送主分支，再检测官网同步' }, notice: siteScanNotice });
       }
@@ -3311,7 +3310,7 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
         return sendJson(res, 200, { site: rel.site, skipped: true, notice: siteScanNotice });
       }
       let config = {};
-      try { config = buildPublishStore.readConfig(); } catch (e) {
+      try { config = readConfig(); } catch (e) {
         return sendJson(res, 200, { site: persist({ status: 'failed', reason: `官网配置读取失败：${String(e.message || e).slice(0, 160)}`, since: rel.pushedAt }), notice: siteScanNotice });
       }
       const siteRoot = config.homepageRepoRoot;
@@ -3321,7 +3320,7 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
       // 命中证据仍可达且未要求立即检测：沿用既有证据（不重复读取），失效则退回等待
       if (!body.force && rel.site?.status === 'hit' && rel.site.evidence?.hash) {
         let reachable = false;
-        try { reachable = buildGit.siteEvidenceReachable(siteRoot, rel.site.evidence.hash, rel.site.branch); } catch { reachable = false; }
+        try { reachable = siteEvidenceReachable(siteRoot, rel.site.evidence.hash, rel.site.branch); } catch { reachable = false; }
         if (reachable) return sendJson(res, 200, { site: rel.site, notice: siteScanNotice });
         return sendJson(res, 200, {
           site: persist({ status: 'waiting', reason: '官网历史变化，原命中证据已失效，重新检测中', since: rel.pushedAt, nextScanAt: null }),
@@ -3331,11 +3330,11 @@ async function handleBuildApi(req, res, u, pathname, root, dataDir) {
       const BUDGET = 200;
       let log = null;
       let readError = null;
-      try { log = buildGit.siteMainLog(siteRoot, { limit: BUDGET + 1 }); } catch (e) { readError = String(e.message || e).slice(0, 200); }
+      try { log = siteMainLog(siteRoot, { limit: BUDGET + 1 }); } catch (e) { readError = String(e.message || e).slice(0, 200); }
       if (!log) {
         return sendJson(res, 200, { site: persist({ status: 'failed', reason: `官网提交读取失败：${readError}`, since: rel.pushedAt }), notice: siteScanNotice });
       }
-      const scan = flow.scanSiteCommitsForPlan(log.commits, { planId: v.id, sinceIso: rel.pushedAt, budget: BUDGET });
+      const scan = scanSiteCommitsForPlan(log.commits, { planId: v.id, sinceIso: rel.pushedAt, budget: BUDGET });
       const checkedHead = log.commits[0]?.hash || null;
       const site = persist({
         ...scan,
@@ -3384,11 +3383,11 @@ const CONFIRM_TASK_ACTION_LABEL = { verify: '重新核验', continue: '确认并
 
 // 启动核验/确认任务：互斥冲突返回 { conflict, task }；成功落账本并立即返回（不等待完成）
 function startConfirmTask({ dataDir, root, itemId, action, params }) {
-  const cur = confirmStates.confirmTaskOf(dataDir, itemId);
+  const cur = confirmTaskOf(dataDir, itemId);
   if (cur && cur.status === 'running') {
     // BUG-20261023-001：遗留 running 任务的归属实例已确认退出时，先恢复落账再接受新任务，
     // 不再永久互斥；归属存活或历史无归属（无法核对）仍按互斥拒绝。
-    if (!confirmRecovery.recoverAbandonedConfirmTask(dataDir, cur)) return { conflict: true, task: cur };
+    if (!recoverAbandonedConfirmTask(dataDir, cur)) return { conflict: true, task: cur };
   }
   const task = {
     taskId: `task-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
@@ -3400,7 +3399,7 @@ function startConfirmTask({ dataDir, root, itemId, action, params }) {
     updatedAt: new Date().toISOString(),
     // BUG-20260918-004：确认/核验测试超时与批次执行同口径（run.timeoutMin → 项目设置
     // settings.timeoutMin → 默认 60 分钟），取代历史硬编码（登记时 600 秒 / 临时缓解 10 小时）。
-    timeoutMs: confirmStore.confirmTestTimeoutMs(dataDir, itemId, dispatchStore.loadSettings(dataDir).codex.timeoutMin),
+    timeoutMs: confirmTestTimeoutMs(dataDir, itemId, loadSettings(dataDir).codex.timeoutMin),
     // BUG-20261023-001：绑定执行实例归属（pid + 启动时间，与 /api/health 同源，现场取证口径
     // 一致）——其他实例启动恢复时据此核对原实例是否仍存活，不得把存活实例的任务判为中断。
     ownerPid: process.pid,
@@ -3410,21 +3409,21 @@ function startConfirmTask({ dataDir, root, itemId, action, params }) {
     error: null,
     reason: null,
   };
-  confirmStates.saveConfirmTask(dataDir, task);
+  saveConfirmTask(dataDir, task);
   const touch = (patch) => {
     Object.assign(task, patch, { updatedAt: new Date().toISOString() });
     // BUG-20260922-004 过期进程写回守卫：服务重启后恢复逻辑（recoverConfirmTasks）已把遗留
     // running 任务标记 interrupted，或同条目已被新任务覆盖——旧进程滞留的异步回调不得复活
     // 或覆盖任务账本。盘上任务已非本任务（taskId 不符）或状态已离开 running 时只更新内存
     // 视角、不落盘；确认记录侧的过期写回守卫在 confirm-store（合并写回 / 幂等拒绝）。
-    const disk = confirmStates.confirmTaskOf(dataDir, itemId);
+    const disk = confirmTaskOf(dataDir, itemId);
     if (!disk || disk.taskId !== task.taskId || disk.status !== 'running') return;
-    confirmStates.saveConfirmTask(dataDir, task);
+    saveConfirmTask(dataDir, task);
   };
   // 异步执行（不 await）：结果 / 异常 / 阶段推进全部落任务账本，前端轮询回填
   void (async () => {
     try {
-      const testRunner = (projectRoot) => confirmStore.runProjectTestsAsync(projectRoot, {
+      const testRunner = (projectRoot) => runProjectTestsAsync(projectRoot, {
         timeoutMs: task.timeoutMs,
         onSpawn: (child) => {
           confirmTaskChildren.add(child);
@@ -3434,11 +3433,11 @@ function startConfirmTask({ dataDir, root, itemId, action, params }) {
       const onStage = (stage) => touch({ stage });
       let r;
       if (action === 'verify') {
-        r = await confirmStore.verifyCommitConfirm(dataDir, itemId, {
+        r = await verifyCommitConfirm(dataDir, itemId, {
           projectRoot: root, runTests: params.runTests !== false, by: 'board', onStage, testRunner,
         });
       } else {
-        r = await confirmStore.confirmCommitContinue(dataDir, itemId, {
+        r = await confirmCommitContinue(dataDir, itemId, {
           projectRoot: root,
           fingerprint: params.fingerprint && typeof params.fingerprint === 'object' ? params.fingerprint : null,
           note: params.note || '',
@@ -3449,7 +3448,7 @@ function startConfirmTask({ dataDir, root, itemId, action, params }) {
         });
         if (r.ok && r.batchId) {
           try {
-            batch.resumeAfterConfirm(dataDir, r.batchId);
+            resumeAfterConfirm(dataDir, r.batchId);
           } catch { /* 批次已删除/终止：占用已在终止时释放，队列无需恢复 */ }
         }
       }
@@ -3490,7 +3489,7 @@ async function handleApi(req, res, u, pathname) {
   // hold declare）不在看板呈现；注册表本体与 CLI 同步口径不变（agentOnly 命令经
   // /api/cli/run 由 validateRunRequest 一并拒绝，防绕过界面直接调接口）。
   if (req.method === 'GET' && pathname === '/api/cli/commands') {
-    return sendJson(res, 200, { groups: cliRegistry.visibleGroups(), excluded: cliRegistry.EXCLUDED_PREFIXES });
+    return sendJson(res, 200, { groups: visibleGroups(), excluded: EXCLUDED_PREFIXES });
   }
 
   // REQ-20260916-007 数据布局迁移（旧 docs/agent-team-board/ → agent-team-board/{data,runtime}）：
@@ -3498,7 +3497,7 @@ async function handleApi(req, res, u, pathname) {
   if (req.method === 'POST' && pathname === '/api/layout/state') {
     const body = JSON.parse((await readBody(req)) || '{}');
     const abs = resolveProjectPath(body.path);
-    const st = migrateLayout.layoutState(abs);
+    const st = layoutState(abs);
     return sendJson(res, 200, {
       ok: true,
       root: abs,
@@ -3520,7 +3519,7 @@ async function handleApi(req, res, u, pathname) {
     const skillsTarget = path.basename(abs) === 'agent-team-board'
       ? path.join(abs, 'skills', 'agent-team-board')
       : null;
-    const r = migrateLayout.migrateLayout(abs, { skillsDir: skillsTarget });
+    const r = migrateLayout__migrateLayout(abs, { skillsDir: skillsTarget });
     if (r.changed) {
       try { registerProject(abs, { explicit: true }); } catch { /* 已注册则忽略 */ }
     }
@@ -3541,14 +3540,14 @@ async function handleApi(req, res, u, pathname) {
   if (req.method === 'POST' && pathname === '/api/project/preview') {
     const body = JSON.parse((await readBody(req)) || '{}');
     const abs = resolveProjectPath(body.path);
-    const dataDir = core.dataDirFrom(abs);
-    const gitRoot = core.gitRootFrom(abs) || abs; // initData 的写入目标口径（git 根优先）
+    const dataDir = dataDirFrom(abs);
+    const gitRoot = gitRootFrom(abs) || abs; // initData 的写入目标口径（git 根优先）
     return sendJson(res, 200, {
       ok: true,
       root: abs, // realpath：子目录 / 符号链接都明确显示解析后的目标
       name: shortProjectDirName(abs),
       dataDir, // 向上解析到的已有数据目录（可能在上级或仓库根），null = 未初始化
-      wouldWrite: path.join(gitRoot, core.DATA_REL_DIR), // 初始化将写入的实际位置
+      wouldWrite: path.join(gitRoot, DATA_REL_DIR), // 初始化将写入的实际位置
       initialized: !!dataDir,
     });
   }
@@ -3587,11 +3586,11 @@ async function handleApi(req, res, u, pathname) {
     const body = JSON.parse((await readBody(req)) || '{}');
     const paths = body.paths;
     if (!Array.isArray(paths) || !paths.length) {
-      throw new core.AtbError('paths 必须是待移出项目根路径的非空数组');
+      throw new AtbError('paths 必须是待移出项目根路径的非空数组');
     }
     for (const p of paths) {
       if (typeof p !== 'string' || !p || !path.isAbsolute(p)) {
-        throw new core.AtbError(`paths 中的路径必须是绝对路径，得到：${p}`);
+        throw new AtbError(`paths 中的路径必须是绝对路径，得到：${p}`);
       }
     }
     const registered = new Set(loadRegistry().projects);
@@ -3635,8 +3634,8 @@ async function handleApi(req, res, u, pathname) {
     const body = JSON.parse((await readBody(req)) || '{}');
     const abs = resolveProjectPath(body.path);
     // 导入语义（REQ-20260910-005）：要求目录已有看板数据；未初始化明确提示改用初始化
-    if (body.requireInitialized && !core.dataDirFrom(abs)) {
-      throw new core.AtbError(`该目录没有看板数据（${core.DATA_REL_DIR}）：如需新建请用「初始化项目」；若数据在上级目录，请导入对应项目根`);
+    if (body.requireInitialized && !dataDirFrom(abs)) {
+      throw new AtbError(`该目录没有看板数据（${DATA_REL_DIR}）：如需新建请用「初始化项目」；若数据在上级目录，请导入对应项目根`);
     }
     registerProject(abs, { explicit: true }); // 显式导入：清除 removed 标记（重新导入语义）
     return sendJson(res, 200, { ok: true, root: abs, projects: loadRegistry().projects });
@@ -3647,12 +3646,12 @@ async function handleApi(req, res, u, pathname) {
     const body = JSON.parse((await readBody(req)) || '{}');
     const raw = typeof body.path === 'string' && body.path ? body.path : u.searchParams.get('project');
     const abs = resolveProjectPath(raw);
-    const dir = core.initData(abs); // 已有数据（含向上解析到仓库根/上级）→ AtbError，不覆盖
+    const dir = initData(abs); // 已有数据（含向上解析到仓库根/上级）→ AtbError，不覆盖
     // 部分完成兜底：数据已落盘但登记失败时，明确告知已完成的步骤并指引用导入恢复（禁止重复覆盖数据）
     try {
       registerProject(abs, { explicit: true });
     } catch (e) {
-      throw new core.AtbError(`初始化已完成（${dir}），但加入项目列表失败：${e && e.message ? e.message : '未知原因'}；请在「管理项目」中改用「导入项目」恢复`);
+      throw new AtbError(`初始化已完成（${dir}），但加入项目列表失败：${e && e.message ? e.message : '未知原因'}；请在「管理项目」中改用「导入项目」恢复`);
     }
     return sendJson(res, 200, { ok: true, dataDir: dir, root: abs, projects: loadRegistry().projects });
   }
@@ -3671,9 +3670,9 @@ async function handleApi(req, res, u, pathname) {
         items: [],
       });
     }
-    throw new core.AtbError('当前没有已注册项目：请通过右上「管理项目」初始化或导入项目');
+    throw new AtbError('当前没有已注册项目：请通过右上「管理项目」初始化或导入项目');
   }
-  const dataDir = core.dataDirFrom(root);
+  const dataDir = dataDirFrom(root);
 
   // ---------- REQ-20260920-004 命令模块：白名单下发（同一 CLI 入口，--dir 绑定当前项目） ----------
   // 安全边界（条目 README「安全与权限边界」）：
@@ -3686,8 +3685,8 @@ async function handleApi(req, res, u, pathname) {
   //   Agent 侧权限边界（PreToolUse 状态守卫、认领锁）不因本模块放宽。
   if (req.method === 'POST' && pathname === '/api/cli/run') {
     const body = JSON.parse((await readBody(req)) || '{}');
-    const v = cliRegistry.validateRunRequest(body);
-    if (!v.ok) throw new core.AtbError(v.error);
+    const v = validateRunRequest(body);
+    if (!v.ok) throw new AtbError(v.error);
     const prev = cliRuns.get(root);
     if (prev && prev.running) {
       return sendJson(res, 409, {
@@ -3757,14 +3756,14 @@ async function handleApi(req, res, u, pathname) {
   // branch-state 只读（进入设置页即加载）；init-dev 为人工网页操作（按需创建 dev 并整体切换，
   // 幂等；非 git 项目明确拒绝，不出现可点击但必然失败的入口）。
   if (req.method === 'GET' && pathname === '/api/git/branch-state') {
-    return sendJson(res, 200, { ok: true, ...gitFlow.gitBranchState(root) });
+    return sendJson(res, 200, { ok: true, ...gitBranchState(root) });
   }
   if (req.method === 'POST' && pathname === '/api/git/init-dev') {
-    const before = gitFlow.gitBranchState(root);
+    const before = gitBranchState(root);
     if (!before.isRepo) {
-      throw new core.AtbError('项目不是 git 仓库：请先在终端完成 git 初始化（或经 atb init 新项目初始化），再启用 dev 分支工作流');
+      throw new AtbError('项目不是 git 仓库：请先在终端完成 git 初始化（或经 atb init 新项目初始化），再启用 dev 分支工作流');
     }
-    const r = gitFlow.ensureDevWorkflow(root);
+    const r = ensureDevWorkflow(root);
     return sendJson(res, 200, { ok: true, before, after: r.after, devCreated: r.devCreated, switched: r.switched });
   }
 
@@ -3779,27 +3778,27 @@ async function handleApi(req, res, u, pathname) {
 
   const policyMatch = pathname.match(/^\/api\/item\/([^/]+)\/policy$/);
   if (policyMatch && (req.method === 'GET' || req.method === 'POST')) {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(policyMatch[1]);
     if (req.method === 'GET') {
       // REQ-20260906-024：一并返回本项模型策略（缺省继承）
       return sendJson(res, 200, {
         id,
-        dependsOn: batch.dependenciesOf(dataDir, id),
-        modelSelection: dispatchStore.loadItemModelSelection(dataDir, id),
+        dependsOn: dependenciesOf(dataDir, id),
+        modelSelection: loadItemModelSelection(dataDir, id),
       });
     }
     const body = JSON.parse((await readBody(req)) || '{}');
     // REQ-20260906-024：支持只改模型策略（缺省 dependsOn 时保留既有依赖，不互相清空）
     if (body.modelSelection !== undefined) {
       try {
-        dispatchStore.saveItemModelSelection(dataDir, id, body.modelSelection ?? { mode: 'inherit' });
+        saveItemModelSelection(dataDir, id, body.modelSelection ?? { mode: 'inherit' });
       } catch (e) {
         return sendJson(res, 400, { error: e.message });
       }
     }
     if (body.dependsOn !== undefined) {
-      const r = batch.setDependencies(dataDir, id, Array.isArray(body.dependsOn) ? body.dependsOn : []);
+      const r = setDependencies(dataDir, id, Array.isArray(body.dependsOn) ? body.dependsOn : []);
       if (!r.ok) {
         // 字段级错误就地反馈（存在性/自依赖/环），不笼统 500
         return sendJson(res, 400, { error: r.errors.join('；'), errors: r.errors });
@@ -3807,13 +3806,13 @@ async function handleApi(req, res, u, pathname) {
     }
     return sendJson(res, 200, {
       ok: true, id,
-      dependsOn: batch.dependenciesOf(dataDir, id),
-      modelSelection: dispatchStore.loadItemModelSelection(dataDir, id),
+      dependsOn: dependenciesOf(dataDir, id),
+      modelSelection: loadItemModelSelection(dataDir, id),
     });
   }
 
   if (req.method === 'POST' && pathname === '/api/batch/create') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await readBody(req)) || '{}');
     // REQ-20260908-019：上限设置已移除——body.limit 被忽略（存量字段不报错），候选全量冻结
     // REQ-20260909-011：提示词通用化（不再按执行 Agent 分叉）——body.agent 保留但忽略；
@@ -3821,7 +3820,7 @@ async function handleApi(req, res, u, pathname) {
     // REQ-20260910-027：开发人员设置已移除——遗留同名入参忽略，响应不再含该字段
     // REQ-20260913-003：去批次概念——响应不再透出批次号与排队字段；重复启动由核心层抛
     // 「已有进行中的任务」→ 400 明确提示（不排队、不新建对象）。
-    const { batch: b, created } = batch.createBatch(dataDir, {
+    const { batch: b, created } = createBatch(dataDir, {
       ids: Array.isArray(body.ids) ? body.ids : null, // 显式指定候选（REQ-20260908-026 终态任务单条目重试；列表勾选范围已随 BUG-20260909-006 移除）
       projectRoot: root,
       modelSource: 'follow',
@@ -3831,75 +3830,75 @@ async function handleApi(req, res, u, pathname) {
       created,
       agent: b.agent,
       // 实时候选计数（建轮不冻结：账本 candidates 为空，按实时口径盘点）
-      counts: { candidates: batch.effectiveCandidates(dataDir, b).length, blocked: batch.blockedCountAtCreate(dataDir, b) },
+      counts: { candidates: effectiveCandidates(dataDir, b).length, blocked: blockedCountAtCreate(dataDir, b) },
       // BUG-20260910-001：存量批次幂等返回时按当前口径归一（与批量完善同口径；新建路径幂等无变化）
-      prompt: taskSettings.normalizePromptForDisplay(b.prompt),
+      prompt: normalizePromptForDisplay(b.prompt),
     });
   }
 
   // REQ-20260908-020 终止开发任务（人工，二次确认后调用）
   if (req.method === 'POST' && pathname === '/api/batch/abort') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await readBody(req)) || '{}');
     const b = body.batchId
-      ? batch.getBatch(dataDir, String(body.batchId))
-      : (batch.queueHeadBatch(dataDir) || batch.latestBatch(dataDir));
-    if (!b) throw new core.AtbError('尚无批次：请先创建');
-    const r = batch.abortBatch(dataDir, b.batchId);
+      ? getBatch(dataDir, String(body.batchId))
+      : (queueHeadBatch(dataDir) || latestBatch(dataDir));
+    if (!b) throw new AtbError('尚无批次：请先创建');
+    const r = abortBatch(dataDir, b.batchId);
     return sendJson(res, 200, r);
   }
 
   // REQ-20260910-002：任务模块「提示词」页签工作区入口可用性（只读探测，无副作用；
   // 探测不到 ≠ 深链必然失败，前端仅据此「禁用 + 说明」如实反馈）
   if (req.method === 'GET' && pathname === '/api/workspace/apps') {
-    return sendJson(res, 200, dispatch.detectWorkspaceApps());
+    return sendJson(res, 200, detectWorkspaceApps());
   }
 
   // REQ-20260908-020 批量任务设置：Agent 展示 + 「任务类型 × Agent」四路子代理模型/智能档位
   if (req.method === 'GET' && pathname === '/api/tasks/settings') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
-    return sendJson(res, 200, { settings: taskSettings.loadTaskSettings(dataDir) });
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
+    return sendJson(res, 200, { settings: loadTaskSettings(dataDir) });
   }
   if (req.method === 'POST' && pathname === '/api/tasks/settings') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await readBody(req)) || '{}');
     // REQ-20260909-011：agents / models 键保留但忽略（兼容旧客户端不报错，不落盘——按 Agent 的
     // 配置已随设置精简移除）；仅完善流转开关生效（REQ-20260909-010，省略即保留既有值）。
-    const settings = taskSettings.saveTaskSettings(dataDir, {
+    const settings = saveTaskSettings(dataDir, {
       refine: body.refine ?? undefined,
     });
     return sendJson(res, 200, { ok: true, settings });
   }
 
   if (req.method === 'GET' && pathname === '/api/batch/prompt') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     // 缺省解析队首（存量排队账本兼容）：全部结束回退最新（「已结束面板 / 启动新一轮」语义）
-    const b = batch.queueHeadBatch(dataDir) || batch.latestBatch(dataDir);
-    if (!b) throw new core.AtbError('尚无任务：请先启动');
+    const b = queueHeadBatch(dataDir) || latestBatch(dataDir);
+    if (!b) throw new AtbError('尚无任务：请先启动');
     // BUG-20260910-001：存量批次提示词按当前口径归一（点名 codex exec 的旧跟随行等不再透出）
     // REQ-20260913-003：不再透出批次号（提示词本身已去批次，核对入口不依赖批次标识）
-    return sendJson(res, 200, { prompt: taskSettings.normalizePromptForDisplay(b.prompt) });
+    return sendJson(res, 200, { prompt: normalizePromptForDisplay(b.prompt) });
   }
 
   if (req.method === 'GET' && pathname === '/api/batch/current') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     // 缺省解析队首（REQ-20260906-025）：面板始终显示正在执行的批次，排队批次进 queue
-    const b = batch.queueHeadBatch(dataDir) || batch.latestBatch(dataDir);
+    const b = queueHeadBatch(dataDir) || latestBatch(dataDir);
     if (!b) {
       // 创建表单数据：当前可入批候选与受阻数（实时，不建批次）。
       // BUG-20260909-006：勾选范围统计过滤已随列表「进入批量开发」入口移除——
       // 统计恒为已计划队列全量口径，残留的 ?ids= 参数被忽略
-      const policies = batch.readPolicies(dataDir);
-      const cands = batch.candidateItems(dataDir);
-      const blocked = cands.filter((x) => batch.depBlocked(dataDir, x.id, policies)).length;
+      const policies = readPolicies(dataDir);
+      const cands = candidateItems(dataDir);
+      const blocked = cands.filter((x) => depBlocked(dataDir, x.id, policies)).length;
       // REQ-20260910-027：git user.name 预填字段已随开发人员输入框移除
       return sendJson(res, 200, { batch: null, stats: { candidates: cands.length, blocked } });
     }
-    const s = batch.batchSummary(dataDir, b.batchId);
+    const s = batchSummary(dataDir, b.batchId);
     let current = null;
     if (s.currentRun) {
       let title = '';
-      try { title = core.readStatus(core.resolveItemDir(dataDir, s.currentRun.itemId).dir).title; } catch {}
+      try { title = readStatus(resolveItemDir(dataDir, s.currentRun.itemId).dir).title; } catch {}
       current = { ...s.currentRun, title };
     }
     // REQ-20260913-003：去批次概念——批次载荷不再透出批次号；排队批次列表（queue）整体移除
@@ -3916,7 +3915,7 @@ async function handleApi(req, res, u, pathname) {
         aborted: Boolean(s.batch.aborted),
         // REQ-20260910-027：不再透出开发人员字段（存量账本保留不迁移）
         // BUG-20260910-001：面板「提示词」页签（#batchPrompt / 重新复制）数据源——存量批次按当前口径归一
-        prompt: taskSettings.normalizePromptForDisplay(s.batch.prompt),
+        prompt: normalizePromptForDisplay(s.batch.prompt),
       },
       current,
       // blocked = 当前因依赖未满足而受阻的待处理项（面板口径）；blockedRuns = 已按 blocked 收尾的运行数
@@ -3940,11 +3939,11 @@ async function handleApi(req, res, u, pathname) {
 
   // REQ-20260908-026：异常/已中断执行记录「重新执行」——核验占用后重排队本轮（终态任务由前端重建新任务承接）
   if (req.method === 'POST' && pathname === '/api/batch/retry') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await readBody(req)) || '{}');
     const runId = String(body.runId || '').trim();
-    if (!runId) throw new core.AtbError('缺少 runId：请指定要重新执行的运行');
-    const r = batch.retryRun(dataDir, runId);
+    if (!runId) throw new AtbError('缺少 runId：请指定要重新执行的运行');
+    const r = retryRun(dataDir, runId);
     return sendJson(res, 200, r);
   }
 
@@ -3952,56 +3951,56 @@ async function handleApi(req, res, u, pathname) {
   // 单项 /dev 流程承接）；不满足条件返回 fallback 指示（none=在途防线直接指引 / rebuild=维持原重建路径）。
   // 只读账本与条目状态：不新建 run、不改业务状态。
   if (req.method === 'POST' && pathname === '/api/batch/continue') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await readBody(req)) || '{}');
     const runId = String(body.runId || '').trim();
-    if (!runId) throw new core.AtbError('缺少 runId：请指定要续接的运行');
-    const r = batch.continueRun(dataDir, runId, { projectRoot: root });
+    if (!runId) throw new AtbError('缺少 runId：请指定要续接的运行');
+    const r = continueRun(dataDir, runId, { projectRoot: root });
     return sendJson(res, 200, r);
   }
 
   if (req.method === 'POST' && pathname === '/api/batch/pause') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await readBody(req)) || '{}');
     const b = body.batchId
-      ? batch.getBatch(dataDir, String(body.batchId))
-      : (batch.queueHeadBatch(dataDir) || batch.latestBatch(dataDir));
-    if (!b) throw new core.AtbError('尚无批次：请先创建批次');
+      ? getBatch(dataDir, String(body.batchId))
+      : (queueHeadBatch(dataDir) || latestBatch(dataDir));
+    if (!b) throw new AtbError('尚无批次：请先创建批次');
     // BUG-20260908-023：已终止/已结束批次不能暂停/恢复——返回明确错误而不是静默成功
-    const terminalReason = batch.batchTerminalReason(b);
-    if (terminalReason) throw new core.AtbError(terminalReason);
+    const terminalReason = batchTerminalReason(b);
+    if (terminalReason) throw new AtbError(terminalReason);
     const paused = body.paused !== false;
-    const updated = batch.pauseBatch(dataDir, b.batchId, paused);
+    const updated = pauseBatch(dataDir, b.batchId, paused);
     return sendJson(res, 200, { ok: true, batchId: updated.batchId, pauseRequested: updated.pauseRequested, status: updated.status });
   }
 
   if (req.method === 'POST' && pathname === '/api/batch/delete') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     // REQ-20260907-013：删除未在执行的批次（在途运行 / needs_attention 由核心层拒绝 → 400）
     const body = JSON.parse((await readBody(req)) || '{}');
     const batchId = String(body.batchId || '').trim();
-    if (!batchId) throw new core.AtbError('缺少 batchId：请指定要删除的批次');
-    const r = batch.deleteBatch(dataDir, batchId);
+    if (!batchId) throw new AtbError('缺少 batchId：请指定要删除的批次');
+    const r = deleteBatch(dataDir, batchId);
     return sendJson(res, 200, r);
   }
 
   if (req.method === 'GET' && pathname === '/api/batch/records') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const b = u.searchParams.get('batchId')
-      ? batch.getBatch(dataDir, String(u.searchParams.get('batchId')))
-      : (batch.queueHeadBatch(dataDir) || batch.latestBatch(dataDir));
-    if (!b) throw new core.AtbError('尚无批次：请先创建批次');
+      ? getBatch(dataDir, String(u.searchParams.get('batchId')))
+      : (queueHeadBatch(dataDir) || latestBatch(dataDir));
+    if (!b) throw new AtbError('尚无批次：请先创建批次');
     const offset = Math.max(0, Number(u.searchParams.get('offset') || 0) || 0);
     const limit = Math.min(100, Math.max(1, Number(u.searchParams.get('limit') || 20) || 20));
-    const r = batch.listRuns(dataDir, b.batchId, { offset, limit });
+    const r = listRuns(dataDir, b.batchId, { offset, limit });
     return sendJson(res, 200, { ...r }); // REQ-20260913-003：不再透出批次号
   }
 
   // ---------- 需求完善（REQ-20260907-003）：待接受条目批量补文档（不进状态机、不占实施互斥） ----------
 
   if (req.method === 'GET' && pathname === '/api/refine/candidates') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
-    let cands = refine.refineCandidates(dataDir);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
+    let cands = refineCandidates(dataDir);
     const ids = u.searchParams.get('ids');
     if (ids) {
       const want = new Set(ids.split(',').map((s) => s.trim()).filter(Boolean));
@@ -4011,7 +4010,7 @@ async function handleApi(req, res, u, pathname) {
   }
 
   if (req.method === 'POST' && pathname === '/api/refine/create') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await readBody(req)) || '{}');
     // REQ-20260909-011：提示词通用化（不再按执行 Agent 分叉）——body.mode 保留但忽略（任意值均按
     // 通用子代理模式创建，不再 400）；子代理模型指令固定「跟随主调度会话」（设置手动覆盖入口已移除）
@@ -4019,7 +4018,7 @@ async function handleApi(req, res, u, pathname) {
     const ids = Array.isArray(body.ids) ? body.ids : null;
     // REQ-20260913-003：去批次概念——响应不再透出批次号与排队字段；重复启动由核心层抛
     // 「已有进行中的完善任务」→ 400 明确提示（不排队、不新建对象）。
-    const { batch: b, created } = refine.createRefineBatch(dataDir, {
+    const { batch: b, created } = createRefineBatch(dataDir, {
       ids, projectRoot: root,
       modelSource: 'follow',
     });
@@ -4029,35 +4028,35 @@ async function handleApi(req, res, u, pathname) {
       mode: b.mode,
       agent: b.agent || b.mode,
       // 实时候选计数（建轮不冻结：账本 candidates 为空，按实时口径盘点）
-      counts: { candidates: refine.effectiveRefineCandidates(dataDir, b).length },
+      counts: { candidates: effectiveRefineCandidates(dataDir, b).length },
       // BUG-20260909-017：幂等返回存量批次时按当前口径归一（旧模型行不再透出；账本不回写）
       // BUG-20260910-001：归一升级为全量口径（执行端段/旧领取前缀一并归一）
       // BUG-20260910-008：按当前「完善完成后自动转入计划」开关分态（实时口径，账本不回写）
-      prompt: taskSettings.normalizePromptForDisplay(b.prompt, { autoPlan: refine.refineAutoPlanOn(dataDir) }),
+      prompt: normalizePromptForDisplay(b.prompt, { autoPlan: refineAutoPlanOn(dataDir) }),
     });
   }
 
   if (req.method === 'POST' && pathname === '/api/refine/abort') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await readBody(req)) || '{}');
     const b = body.batchId
-      ? refine.getRefineBatch(dataDir, String(body.batchId))
-      : refine.queueHeadRefineBatch(dataDir);
-    if (!b) throw new core.AtbError('尚无完善任务：请先创建');
-    const r = refine.abortRefineBatch(dataDir, b.batchId);
+      ? getRefineBatch(dataDir, String(body.batchId))
+      : queueHeadRefineBatch(dataDir);
+    if (!b) throw new AtbError('尚无完善任务：请先创建');
+    const r = abortRefineBatch(dataDir, b.batchId);
     return sendJson(res, 200, r);
   }
 
   if (req.method === 'GET' && pathname === '/api/refine/current') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
-    const stats = { candidates: refine.refineCandidates(dataDir).length };
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
+    const stats = { candidates: refineCandidates(dataDir).length };
     const b = u.searchParams.get('batchId')
-      ? refine.getRefineBatch(dataDir, String(u.searchParams.get('batchId')))
-      : refine.queueHeadRefineBatch(dataDir);
+      ? getRefineBatch(dataDir, String(u.searchParams.get('batchId')))
+      : queueHeadRefineBatch(dataDir);
     if (!b) return sendJson(res, 200, { batch: null, stats });
-    const s = refine.refineSummary(dataDir, b.batchId);
+    const s = refineSummary(dataDir, b.batchId);
     return sendJson(res, 200, {
-      batch: refine.refineBatchPublicView(s.batch),
+      batch: refineBatchPublicView(s.batch),
       current: s.currentRun,
       // REQ-20260922-004：多在途列表透传（面板概况区在途卡片数据源）；current 保留单条兼容
       activeRuns: s.activeRuns,
@@ -4072,39 +4071,39 @@ async function handleApi(req, res, u, pathname) {
   }
 
   if (req.method === 'GET' && pathname === '/api/refine/records') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const b = u.searchParams.get('batchId')
-      ? refine.getRefineBatch(dataDir, String(u.searchParams.get('batchId')))
-      : refine.queueHeadRefineBatch(dataDir);
-    if (!b) throw new core.AtbError('尚无完善批次：请先创建');
+      ? getRefineBatch(dataDir, String(u.searchParams.get('batchId')))
+      : queueHeadRefineBatch(dataDir);
+    if (!b) throw new AtbError('尚无完善批次：请先创建');
     const offset = Math.max(0, Number(u.searchParams.get('offset') || 0) || 0);
     const limit = Math.min(100, Math.max(1, Number(u.searchParams.get('limit') || 20) || 20));
-    const r = refine.listRefineRuns(dataDir, b.batchId, { offset, limit });
+    const r = listRefineRuns(dataDir, b.batchId, { offset, limit });
     return sendJson(res, 200, { ...r }); // REQ-20260913-003：不再透出批次号
   }
 
   if (req.method === 'POST' && pathname === '/api/refine/pause') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await readBody(req)) || '{}');
     const b = body.batchId
-      ? refine.getRefineBatch(dataDir, String(body.batchId))
-      : refine.queueHeadRefineBatch(dataDir);
-    if (!b) throw new core.AtbError('尚无完善批次：请先创建');
+      ? getRefineBatch(dataDir, String(body.batchId))
+      : queueHeadRefineBatch(dataDir);
+    if (!b) throw new AtbError('尚无完善批次：请先创建');
     // BUG-20260908-015：已终止/已结束批次不能暂停/恢复——返回明确错误而不是静默成功
-    const terminalReason = refine.refineBatchTerminalReason(b);
-    if (terminalReason) throw new core.AtbError(terminalReason);
+    const terminalReason = refineBatchTerminalReason(b);
+    if (terminalReason) throw new AtbError(terminalReason);
     const paused = body.paused !== false;
-    const updated = refine.pauseRefineBatch(dataDir, b.batchId, paused);
+    const updated = pauseRefineBatch(dataDir, b.batchId, paused);
     return sendJson(res, 200, { ok: true, batchId: updated.batchId, pauseRequested: updated.pauseRequested, status: updated.status });
   }
 
   // REQ-20260908-026：异常/已中断完善记录「重新执行」——核验后重排队尾（终态任务由前端重建新任务承接）
   if (req.method === 'POST' && pathname === '/api/refine/retry') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await readBody(req)) || '{}');
     const runId = String(body.runId || '').trim();
-    if (!runId) throw new core.AtbError('缺少 runId：请指定要重新执行的完善运行');
-    const r = refine.retryRefineRun(dataDir, runId);
+    if (!runId) throw new AtbError('缺少 runId：请指定要重新执行的完善运行');
+    const r = retryRefineRun(dataDir, runId);
     return sendJson(res, 200, r);
   }
 
@@ -4117,21 +4116,21 @@ async function handleApi(req, res, u, pathname) {
   // log 扫描）；一个 commit 可关联多个单号、一个单号可关联多个 commit（doc/test/业务分组）。
   // 索引整体为空时 statuses={}（全部「未提交」，不报错）。
   if (req.method === 'GET' && pathname === '/api/commit/item-status') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const statuses = {};
-    for (const rec of gitFlow.itemCommitStatusIndex(dataDir, root).values()) {
+    for (const rec of itemCommitStatusIndex(dataDir, root).values()) {
       statuses[rec.itemId] = { commits: rec.commits, lastCommittedAt: rec.lastCommittedAt };
     }
     return sendJson(res, 200, { statuses });
   }
   if (req.method === 'GET' && pathname === '/api/board') {
-    const data = core.boardData(root);
+    const data = boardData(root);
     // REQ-20260913-003：去批次概念——「已入批次」（batchEntry）数据源下线，board 不再附加该字段。
     if (dataDir) {
       // REQ-20260908-020：已接受条目附加完善三态（未完善/完善中/已完善），徽标随轮询刷新
-      const rstates = refineStates.readRefineStates(dataDir);
+      const rstates = readRefineStates(dataDir);
       // REQ-20260911-007：活动待人工决策条目附加徽标数据（列表「⚠ 等人工决策」角标与聚合区共用）
-      const holds = holdStates.readHolds(dataDir);
+      const holds = readHolds(dataDir);
       for (const it of data.items) {
         if (it.status === 'accepted') {
           const rec = rstates[it.id];
@@ -4141,7 +4140,7 @@ async function handleApi(req, res, u, pathname) {
         if (holdRec && holdRec.state === 'holding') {
           it.hold = {
             state: 'holding',
-            unanswered: holdStates.unansweredCount(holdRec),
+            unanswered: unansweredCount(holdRec),
             total: holdRec.questions.length,
             declaredAt: holdRec.declaredAt,
             declaredBy: holdRec.declaredBy,
@@ -4149,7 +4148,7 @@ async function handleApi(req, res, u, pathname) {
           };
         }
         // REQ-20260914-001：挂起确认徽标（待人工确认提交 / 待人工确认分析）随看板呈现
-        const confirmRec = confirmStore.confirmOf(dataDir, it.id);
+        const confirmRec = confirmOf(dataDir, it.id);
         if (confirmRec && (confirmRec.state === 'waiting' || confirmRec.state === 'confirmed')) {
           it.confirm = {
             state: confirmRec.state,
@@ -4164,56 +4163,56 @@ async function handleApi(req, res, u, pathname) {
     }
     // 列表排序下沉服务端：?sort=<core.BOARD_SORTS 枚举>；缺省或非法值保持原有顺序（向后兼容）
     const sort = u.searchParams.get('sort') || '';
-    if (core.BOARD_SORTS.includes(sort)) data.items = core.sortBoardItems(data.items, sort);
+    if (BOARD_SORTS.includes(sort)) data.items = sortBoardItems(data.items, sort);
     return sendJson(res, 200, data);
   }
 
   // ---------- REQ-20260911-007 待人工决策（hold）：聚合清单只读 + 人工决策/复工/作废 ----------
   // 决策/复工/作废为人工专属：Agent 的 curl 调用会被 state-guard 拦截（与人工状态接口同口径）。
   if (req.method === 'GET' && pathname === '/api/holds') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
-    const r = holdStore.listHolds(dataDir, { all: u.searchParams.get('all') === '1' });
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
+    const r = listHolds(dataDir, { all: u.searchParams.get('all') === '1' });
     return sendJson(res, 200, r);
   }
 
   const holdActMatch = pathname.match(/^\/api\/hold\/([^/]+)\/(answer|resume|cancel)$/);
   if (holdActMatch && req.method === 'POST') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(holdActMatch[1]);
     const body = JSON.parse((await readBody(req)) || '{}');
     let r;
     if (holdActMatch[2] === 'answer') {
-      r = holdStore.answerHold(dataDir, id, {
+      r = answerHold(dataDir, id, {
         answers: Array.isArray(body.answers) ? body.answers : [],
         by: 'board',
       });
     } else if (holdActMatch[2] === 'resume') {
-      r = holdStore.resumeHold(dataDir, id, { by: 'board' });
+      r = resumeHold(dataDir, id, { by: 'board' });
     } else {
-      r = holdStore.cancelHold(dataDir, id, { note: body.note || '', by: 'board' });
+      r = cancelHold(dataDir, id, { note: body.note || '', by: 'board' });
     }
     return sendJson(res, 200, r);
   }
 
   const holdMatch = pathname.match(/^\/api\/hold\/([^/]+)$/);
   if (holdMatch && req.method === 'GET') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(holdMatch[1]);
-    return sendJson(res, 200, holdStore.holdDetail(dataDir, id));
+    return sendJson(res, 200, holdDetail(dataDir, id));
   }
 
   // ---------- REQ-20260914-001 挂起确认（自动提交不完整 / AI 分析问题）----------
   // 只读：清单（含历史账本恢复视图）/ 详情 / 单文件差异；写操作（answer|verify|keep|continue）
   // 为人工专属：Agent 的 curl 调用会被 state-guard 拦截（与 /api/hold 同口径）。
   if (req.method === 'GET' && pathname === '/api/confirms') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const all = u.searchParams.get('all') === '1';
-    const r = confirmStore.listConfirms(dataDir, { all, projectRoot: root });
-    const legacy = all ? [] : confirmStore.legacyConfirmViews(dataDir, root);
+    const r = listConfirms(dataDir, { all, projectRoot: root });
+    const legacy = all ? [] : legacyConfirmViews(dataDir, root);
     // BUG-20260915-008：开发侧条目附带最近一次核验/确认任务运行态（卡片进度数据源，
     // 随面板 2 秒轮询刷新：阶段 / 已运行时长 / 超时上限）；分析侧不涉及。
     const items = [...r.items, ...legacy].map((it) => (it.kind === 'develop'
-      ? { ...it, task: confirmTaskView(confirmStates.confirmTaskOf(dataDir, it.itemId)) }
+      ? { ...it, task: confirmTaskView(confirmTaskOf(dataDir, it.itemId)) }
       : it));
     return sendJson(res, 200, { count: r.count + legacy.length, items });
   }
@@ -4221,20 +4220,20 @@ async function handleApi(req, res, u, pathname) {
   // BUG-20260915-008：单条目核验/确认任务运行态（前端轮询回填结论与进度）
   const confirmTaskMatch = pathname.match(/^\/api\/confirms\/([^/]+)\/task$/);
   if (confirmTaskMatch && req.method === 'GET') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(confirmTaskMatch[1]);
-    return sendJson(res, 200, { itemId: id, task: confirmTaskView(confirmStates.confirmTaskOf(dataDir, id)) });
+    return sendJson(res, 200, { itemId: id, task: confirmTaskView(confirmTaskOf(dataDir, id)) });
   }
 
   const confirmActMatch = pathname.match(/^\/api\/confirms\/([^/]+)\/(answer|verify|keep|continue)$/);
   if (confirmActMatch && req.method === 'POST') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(confirmActMatch[1]);
     const act = confirmActMatch[2];
     const body = JSON.parse((await readBody(req)) || '{}');
     let r;
     if (act === 'answer') {
-      r = confirmStore.answerAnalysisConfirm(dataDir, id, {
+      r = answerAnalysisConfirm(dataDir, id, {
         answers: Array.isArray(body.answers) ? body.answers : [],
         by: 'board',
       });
@@ -4251,22 +4250,22 @@ async function handleApi(req, res, u, pathname) {
       }
       return sendJson(res, 200, { ok: true, accepted: true, itemId: id, task: confirmTaskView(started.task) });
     } else if (act === 'keep') {
-      r = confirmStore.keepConfirm(dataDir, id, { note: body.note || '', by: 'board' });
-    } else if (confirmStore.confirmOf(dataDir, id) && confirmStore.confirmOf(dataDir, id).kind === 'analyze') {
+      r = keepConfirm(dataDir, id, { note: body.note || '', by: 'board' });
+    } else if (confirmOf(dataDir, id) && confirmOf(dataDir, id).kind === 'analyze') {
       // 分析确认：必答齐备 + 版本未过期 → confirmed，答案回传当前条目续跑（队首重排）
-      r = confirmStore.confirmAnalysisContinue(dataDir, id, {
+      r = confirmAnalysisContinue(dataDir, id, {
         version: body.version || '', by: 'board',
       });
       if (r.ok && r.runId) {
         try {
-          refine.resumeAfterAnalysisConfirm(dataDir, r.runId);
+          resumeAfterAnalysisConfirm(dataDir, r.runId);
         } catch (e) {
           r = { ok: false, itemId: id, reasons: [`续跑排队失败（答案已保留可重试）：${String(e.message || e).slice(0, 120)}`] };
         }
       }
     } else {
       // 提交确认：指纹核验 → 授权补交 → 完整性与测试复验 → 恢复队列
-      let rec = confirmStore.confirmOf(dataDir, id);
+      let rec = confirmOf(dataDir, id);
       if (!rec && body.legacy) {
         // 历史账本恢复视图的人工操作：先物化为本轮确认记录再走同一闭环
         const runDir = path.join(dataDir, 'runtime', 'dispatch', 'runs', String(body.runId || ''));
@@ -4277,7 +4276,7 @@ async function handleApi(req, res, u, pathname) {
           ac = JSON.parse(fs.readFileSync(path.join(runDir, 'auto-commit.json'), 'utf8'));
         } catch { /* runId 无效时由下方确认入口报错 */ }
         if (run && ac) {
-          rec = confirmStore.declareCommitConfirm(dataDir, {
+          rec = declareCommitConfirm(dataDir, {
             run, batch: null, autoCommit: ac, projectRoot: root, legacy: true, by: 'board',
           });
         }
@@ -4303,11 +4302,11 @@ async function handleApi(req, res, u, pathname) {
 
   const confirmDiffMatch = pathname.match(/^\/api\/confirms\/([^/]+)\/diff$/);
   if (confirmDiffMatch && req.method === 'GET') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(confirmDiffMatch[1]);
     const p = String(u.searchParams.get('path') || '');
     if (!p) return sendJson(res, 400, { error: '缺少 path 查询参数' });
-    const diff = gitFlow.fileDiffText(root, p);
+    const diff = fileDiffText(root, p);
     // BUG-20260915-003：读取失败（null）明确报错并可重试——不冒充「无差异」（空字符串）
     // 只表示工作区与 Git 基线一致（如已补交入库）。
     if (diff == null) {
@@ -4320,11 +4319,11 @@ async function handleApi(req, res, u, pathname) {
 
   const confirmMatch = pathname.match(/^\/api\/confirms\/([^/]+)$/);
   if (confirmMatch && req.method === 'GET') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(confirmMatch[1]);
-    const d = confirmStore.confirmDetail(dataDir, id, { projectRoot: root });
+    const d = confirmDetail(dataDir, id, { projectRoot: root });
     // BUG-20260915-008：详情附带核验/确认任务运行态（侧拉面板进度数据源）
-    if (d.kind === 'develop') d.task = confirmTaskView(confirmStates.confirmTaskOf(dataDir, id));
+    if (d.kind === 'develop') d.task = confirmTaskView(confirmTaskOf(dataDir, id));
     return sendJson(res, 200, d);
   }
 
@@ -4391,14 +4390,14 @@ async function handleApi(req, res, u, pathname) {
   // ---------- Codex 自动派发（REQ-20260906-003）：配置/预检/开关/状态/运行账本/增量日志 ----------
 
   if (pathname.startsWith('/api/dispatch/')) {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const r = await handleDispatchApi(req, res, u, pathname, root, dataDir);
     if (r !== null) return r;
     return sendJson(res, 404, { error: `未知接口：${req.method} ${pathname}` });
   }
 
   if (req.method === 'POST' && pathname === '/api/new') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await readBody(req)) || '{}');
     const type = body.type === 'bug' ? 'bug' : body.type === 'req' || body.type === 'requirement' ? 'requirement' : null;
     if (!type) return sendJson(res, 400, { error: 'type 必须是 req 或 bug' });
@@ -4408,7 +4407,7 @@ async function handleApi(req, res, u, pathname) {
         error: 'Bug 不再支持创建时归属需求（一律独立 Bug）；引入来源（源单）请写入 design.md「引入来源」节',
       });
     }
-    const st = core.createItem(dataDir, {
+    const st = createItem(dataDir, {
       type,
       title: body.title,
       description: body.description || '',
@@ -4423,7 +4422,7 @@ async function handleApi(req, res, u, pathname) {
     });
     // REQ-20260927-001：创建即留痕——同步提交新条目目录（与终端 atb new / 删除留痕同口径：
     // 只 commit 不 push、路径限定不卷入其他改动；失败不阻断创建，201 照常返回，reason 随响应下发）
-    const gc = gitFlow.commitItemCreation({ projectRoot: root, itemId: st.id, itemDir: core.resolveItemDir(dataDir, st.id).dir });
+    const gc = commitItemCreation({ projectRoot: root, itemId: st.id, itemDir: resolveItemDir(dataDir, st.id).dir });
     return sendJson(res, 201, {
       ...st,
       gitCommit: gc.status === 'committed'
@@ -4436,13 +4435,13 @@ async function handleApi(req, res, u, pathname) {
   // 与 /api/fs/raw：白名单图片 MIME + nosniff + 收敛 CSP（svg 直接导航也无法执行脚本）+ no-store + 8MB。
   const itemAttMatch = pathname.match(/^\/api\/item\/([^/]+)\/attachment\/([^/]+)$/);
   if (itemAttMatch && req.method === 'GET') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(itemAttMatch[1]);
     const name = decodeURIComponent(itemAttMatch[2]);
-    const mime = core.attachmentMime(name);
-    if (!mime) throw new core.AtbError(`仅支持图片附件预览：${name}`);
-    const { dir } = core.resolveItemDir(dataDir, id); // 非法编号 / 不存在在此抛错（400）
-    const buf = core.readItemAttachment(dir, name);   // 防穿越 + 8MB 在线展示上限
+    const mime = attachmentMime(name);
+    if (!mime) throw new AtbError(`仅支持图片附件预览：${name}`);
+    const { dir } = resolveItemDir(dataDir, id); // 非法编号 / 不存在在此抛错（400）
+    const buf = readItemAttachment(dir, name);   // 防穿越 + 8MB 在线展示上限
     res.writeHead(200, {
       'Content-Type': mime,
       'Content-Length': buf.length,
@@ -4458,10 +4457,10 @@ async function handleApi(req, res, u, pathname) {
   // core 校验仅 submitted 可改，任一字段非法整单拒绝不落盘；旧 /title 端点保留兼容）
   const contentMatch = pathname.match(/^\/api\/item\/([^/]+)\/content$/);
   if (contentMatch && req.method === 'POST') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(contentMatch[1]);
     const body = JSON.parse((await readBody(req)) || '{}');
-    const st = core.editItem(dataDir, id, {
+    const st = editItem(dataDir, id, {
       title: body.title == null ? undefined : String(body.title),
       description: body.description == null ? undefined : String(body.description),
       by: 'board',
@@ -4472,19 +4471,19 @@ async function handleApi(req, res, u, pathname) {
   // REQ-20260907-011：待接受条目改标题（status.title 与文档首行同步，core 校验仅 submitted 可改）
   const titleMatch = pathname.match(/^\/api\/item\/([^/]+)\/title$/);
   if (titleMatch && req.method === 'POST') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(titleMatch[1]);
     const body = JSON.parse((await readBody(req)) || '{}');
-    const st = core.renameItem(dataDir, id, { title: body.title, by: 'board' });
+    const st = renameItem(dataDir, id, { title: body.title, by: 'board' });
     return sendJson(res, 200, st);
   }
 
     const statusMatch = pathname.match(/^\/api\/item\/([^/]+)\/status$/);
     if (statusMatch && req.method === 'POST') {
-      if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+      if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
       const id = decodeURIComponent(statusMatch[1]);
       const body = JSON.parse((await readBody(req)) || '{}');
-      const current = core.getItemDetail(dataDir, id);
+      const current = getItemDetail(dataDir, id);
       if (!boardTransitionAllowed(current.status, body.to)) {
         return sendJson(res, 403, {
           error:
@@ -4496,7 +4495,7 @@ async function handleApi(req, res, u, pathname) {
       // BUG-20260918-002：确认完成只做状态流转——不再采集管理文件基线、不执行任何 git 提交
       // （REQ-20260914-007 自动提交闭环已随应用数据分离整体下线）；BUG-20260918-003 起确认 /
       // 决策留痕（confirmations.md / decisions.md）属应用数据，落 runtime/ 域，git 全程无感知。
-      const { status: st } = core.setStatus(dataDir, id, body.to, {
+      const { status: st } = setStatus(dataDir, id, body.to, {
         by: 'board',
         // REQ-20260911-007：确认完成遇待人工决策未答项拦截；force=true 仅为前端「二次确认」放行口径
         force: body.force === true,
@@ -4509,10 +4508,10 @@ async function handleApi(req, res, u, pathname) {
   // REQ-20260923-004：删除即留痕——CLI 与网页端同口径同步提交被删目录的删除差异
   //（只 commit 不 push），gitCommit 反馈随响应下发（toast 体现提交结果）。
   if (itemMatch && req.method === 'DELETE') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(itemMatch[1]);
-    const r = core.deleteItem(dataDir, id, { by: 'board' });
-    const gc = gitFlow.commitItemDeletion({ projectRoot: root, itemId: r.id, itemDir: r.dir });
+    const r = deleteItem(dataDir, id, { by: 'board' });
+    const gc = commitItemDeletion({ projectRoot: root, itemId: r.id, itemDir: r.dir });
     return sendJson(res, 200, {
       ok: true, id: r.id, title: r.title, type: r.type,
       gitCommit: gc.status === 'committed'
@@ -4521,11 +4520,11 @@ async function handleApi(req, res, u, pathname) {
     });
   }
   if (itemMatch && req.method === 'GET') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(itemMatch[1]);
-    const detail = core.getItemDetail(dataDir, id);
+    const detail = getItemDetail(dataDir, id);
     // 最近一次 Codex 自动派发执行（执行账本信息，不改变业务状态列）
-    const lastRun = dispatchStore.lastRunForItem(dataDir, id);
+    const lastRun = lastRunForItem(dataDir, id);
     if (lastRun) {
       detail.lastCodexRun = lastRun.runId
         ? {
@@ -4539,21 +4538,21 @@ async function handleApi(req, res, u, pathname) {
         : null;
     }
     // REQ-20260906-024：条目存在未处理的模型待处理记录时打标（卡片/详情显示「模型配置待处理」）
-    const openPending = dispatchStore.listModelPending(dataDir, { onlyOpen: true }).find((x) => x.itemId === id);
+    const openPending = listModelPending(dataDir, { onlyOpen: true }).find((x) => x.itemId === id);
     if (openPending) detail.modelPending = { kind: openPending.kind, summary: openPending.summary, requestId: openPending.requestId };
     // REQ-20260913-003：去批次概念——「已入批次」（batchEntry）不再下发（与 /api/board 同口径）
     // REQ-20260908-020：已接受条目附加完善三态（详情页徽标 + 驳回按钮禁用判断）
     if (detail.status === 'accepted') {
-      const rs = refineStates.refineStateOf(dataDir, id);
+      const rs = refineStateOf(dataDir, id);
       detail.refineState = rs || 'unrefined';
     }
     // REQ-20260911-007：条目详情附加待人工决策概要（抽屉「待人工决策」区块与确认完成防呆提示共用）
     {
-      const holdRec = holdStates.activeHoldOf(dataDir, id);
+      const holdRec = activeHoldOf(dataDir, id);
       if (holdRec) {
         detail.hold = {
           state: 'holding',
-          unanswered: holdStates.unansweredCount(holdRec),
+          unanswered: unansweredCount(holdRec),
           total: holdRec.questions.length,
           declaredAt: holdRec.declaredAt,
           declaredBy: holdRec.declaredBy,
@@ -4567,10 +4566,10 @@ async function handleApi(req, res, u, pathname) {
 
   const docMatch = pathname.match(/^\/api\/item\/([^/]+)\/doc\/([^/]+)$/);
   if (docMatch && req.method === 'GET') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(docMatch[1]);
     const name = decodeURIComponent(docMatch[2]);
-    return sendJson(res, 200, { id, name, content: core.readDoc(dataDir, id, name) });
+    return sendJson(res, 200, { id, name, content: readDoc(dataDir, id, name) });
   }
 
   // BUG-20260908-021：条目演示 HTML（只读 GET，?project= 绑定多项目）。路径形态
@@ -4578,12 +4577,12 @@ async function handleApi(req, res, u, pathname) {
   // + realpath 必须落在条目目录内，无路径穿越面；2MB 上限防大文件拖垮本地服务。
   const demoMatch = pathname.match(/^\/api\/item\/([^/]+)\/demo\/([^/]+)$/);
   if (demoMatch && req.method === 'GET') {
-    if (!dataDir) throw new core.AtbError(`未找到 ${core.DATA_REL_DIR}，请先初始化`);
+    if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(demoMatch[1]);
     const name = decodeURIComponent(demoMatch[2]);
     let dir;
     try {
-      dir = core.resolveItemDir(dataDir, id).dir;
+      dir = resolveItemDir(dataDir, id).dir;
     } catch {
       return sendDemoHtmlPage(res, 404, `条目 ${id} 在当前项目中不存在（或已删除）。`);
     }
@@ -4656,14 +4655,14 @@ const server = liteServer.createServer(pkg_withBrowserTimerResource((req, res) =
       return serveFile(res, pathname === '/' ? 'index.html' : pathname.slice(1));
     })
     .catch((e) => {
-      sendJson(res, e instanceof core.AtbError ? 400 : 500, { error: e.message });
+      sendJson(res, e instanceof AtbError ? 400 : 500, { error: e.message });
     });
 }));
 
 function onListening() {
   console.log(`agent-team-board Status Board → http://${HOST}:${PORT}`);
   console.log(`  默认项目：${defaultProjectRoot()}`);
-  console.log(`  数据：${core.dataDirFrom(defaultProjectRoot()) || '（未初始化，可在网页上点「初始化」）'}`);
+  console.log(`  数据：${dataDirFrom(defaultProjectRoot()) || '（未初始化，可在网页上点「初始化」）'}`);
   console.log(`  已知项目：${loadRegistry().projects.join(' ; ') || '（无）'}`);
   // 服务重启恢复：对注册表各项目核对 Codex 自动派发账本/锁/进程/上报（不自动重派，默认等待人工）
   for (const p of loadRegistry().projects) {
@@ -4672,9 +4671,9 @@ function onListening() {
     // BUG-20261023-001：恢复前核对任务归属实例是否仍存活（pid + 启动时间），共享注册表的
     // 其他实例（含测试服务）启动时不得把存活实例的任务误判为「服务重启中断」。
     try {
-      const dd = core.dataDirFrom(p);
+      const dd = dataDirFrom(p);
       if (dd) {
-        const n = confirmRecovery.recoverConfirmTasks(dd);
+        const n = recoverConfirmTasks(dd);
         if (n) console.log(`  已标记 ${n} 个运行中断的核验/确认任务（${p}）：请重新核验或确认`);
       }
     } catch (e) { console.error(`  核验任务恢复核对失败（${p}）：${e.message}`); }

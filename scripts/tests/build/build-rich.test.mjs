@@ -39,6 +39,7 @@ test('SC-BUILD-RICH-01 相对图片与失败占位', async t => {
  * 单号：REQ-20261031-004；来源md-rich-rules.mjs#L2-1、L3-1、L3-2。
  */
 test('SC-BUILD-RICH-02 相对路径矩阵与占位双语', async t => {
+  // 输入：【文件】README含./、裸文件、子目录../及../../图片；根目录good.svg；【网络】挂起真实raw响应；【界面】审查文档，放行后切语言往返。
   const gate = Promise.withResolvers();
   const forms = [['dot', './good.svg', 'good.svg'], ['bare', 'good.svg', 'good.svg'], ['parent', 'assets/../good.svg', 'good.svg'], ['escape', '../../outside.svg', '../../outside.svg']];
   const text = '# 路径矩阵\n\n' + forms.map(([alt, src]) => `![${alt}](${src})`).join('\n\n');

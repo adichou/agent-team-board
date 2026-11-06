@@ -15,7 +15,7 @@ import {
   AtbError, writeJsonAtomic, resolveItemDir, readStatus,
   acquireLock, releaseLock, readImplLockIfExists,
 } from './core.mjs';
-import * as batch from './batch.mjs';
+import { dependenciesOf, readPolicies, saveItemPolicyFields, setDependencies } from './batch.mjs';
 import { normalizeModelSelection } from './codex-model-config.mjs';
 
 // 账本运行阶段（batch-execution.md §5 状态与回执）
@@ -131,11 +131,11 @@ export function saveSettings(dataDir, patch) {
 // ---------- 依赖策略（共用 policies.json：deps schema，委托 batch.mjs 单一事实源） ----------
 
 export function loadPolicies(dataDir) {
-  return batch.readPolicies(dataDir);
+  return readPolicies(dataDir);
 }
 
 export function loadItemPolicy(dataDir, itemId) {
-  return { dependsOn: batch.dependenciesOf(dataDir, itemId) };
+  return { dependsOn: dependenciesOf(dataDir, itemId) };
 }
 
 // 保存条目依赖：先做本层语义校验（existsIds/自依赖），再走 batch.setDependencies 统一写盘（含环检测）
@@ -146,11 +146,11 @@ export function saveItemPolicy(dataDir, itemId, dependsOn, { existsIds } = {}) {
   }
   const uniq = [...new Set(dependsOn)];
   if (uniq.includes(itemId)) throw new AtbError(`条目不能自依赖：${itemId}`);
-  const known = existsIds || new Set(Object.keys(batch.readPolicies(dataDir).deps));
+  const known = existsIds || new Set(Object.keys(readPolicies(dataDir).deps));
   for (const id of uniq) {
     if (!known.has(id)) throw new AtbError(`依赖编号不存在：${id}`);
   }
-  const r = batch.setDependencies(dataDir, itemId, uniq);
+  const r = setDependencies(dataDir, itemId, uniq);
   if (!r.ok) throw new AtbError(r.errors.join('；'));
   return { dependsOn: r.dependsOn };
 }
@@ -166,7 +166,7 @@ export function depsSatisfied(dataDir, itemId, statusOf) {
 // ---------- 条目模型策略（REQ-20260906-024：本项指定 > 项目默认 > 继承；缺省 inherit） ----------
 
 export function loadItemModelSelection(dataDir, itemId) {
-  const p = batch.readPolicies(dataDir);
+  const p = readPolicies(dataDir);
   const sel = (p.items[itemId] || {}).modelSelection;
   const n = normalizeModelSelection(sel == null ? { mode: 'inherit' } : sel);
   return n.ok ? n.value : { mode: 'inherit' }; // 历史脏数据不致命：按继承处理并在预检暴露
@@ -176,7 +176,7 @@ export function saveItemModelSelection(dataDir, itemId, selection) {
   resolveItemDir(dataDir, itemId); // 校验条目存在
   const n = normalizeModelSelection(selection == null ? { mode: 'inherit' } : selection);
   if (!n.ok) throw new AtbError(`modelSelection 非法：${n.error}`);
-  const r = batch.saveItemPolicyFields(dataDir, itemId, { modelSelection: n.value });
+  const r = saveItemPolicyFields(dataDir, itemId, { modelSelection: n.value });
   if (!r.ok) throw new AtbError(r.errors.join('；'));
   return n.value;
 }

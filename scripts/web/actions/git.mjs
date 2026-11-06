@@ -63,3 +63,6 @@ export async function refreshCommitStatusData(components) {
   if (components.state.drawer?.id && components.state.drawer.item) components.renderDrawer?.();
   return { changed: true };
 }
+
+// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { fetchBranchState, initDevBoard, fetchCommitStatus, refreshBranchState, switchDevBranch, refreshCommitStatusData };

@@ -71,7 +71,7 @@ async function disable(f, root) {
     const toggle = f.page.locator('#cxToggle');
     await toggle.waitFor({ state: 'visible', timeout: 5_000 });
     if (await toggle.isChecked()) await toggle.uncheck();
-  } catch { /* 视图形态变化时经同一开关 API 兜底 */ }
+  } catch (error) { void error; /* 视图形态变化时经同一开关 API 兜底 */ }
   if (readJson(f, settingsFile).codex.enabled !== false) {
     await f.environment.http.request('POST', `/api/dispatch/codex/toggle?project=${encodeURIComponent(root)}`, {});
   }
@@ -91,6 +91,7 @@ const waitDone = (f, root, expect_ = {}) => expect.poll(() => {
  *       - 依赖项与 submitted 零 run；waiting=deps-blocked 且 count=1
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D1）；REQ-20260908-010。 */
 test('SC-DISPATCH-21 选单最旧优先与依赖排除', async t => {
+  // 输入：【文件】独立根内最旧 Bug、需求、依赖未满足需求（policies 指向前置）、submitted 各一条；  【命令】worker 认领并上报；【界面】开启派发等两项跑完。
   installDispatchHook();
   const root = newDispatchRoot();
   const cli = `codex-w-${root.slice(-2)}`;
@@ -135,10 +136,9 @@ test('SC-DISPATCH-22 空队列不调模型与后置计划实时领取', async t 
   try {
     await f.page.locator('#cxToggle').check();
     await expect.poll(() => statusApi(f, root).then(s => s.enabled), { timeout: 10_000 }).toBe(true);
-    await f.page.waitForTimeout(1_000);
-    // 预期 1：空队列期间零运行记录、等待原因为空队列
-    assert.equal(f.environment.fs.exists(runsRootOf(root)), false, '空队列不得生成运行记录');
+    // 预期 1：调度器可观察地报告空队列等待后，仍零运行记录
     await expect.poll(() => statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 }).toBe('empty');
+    assert.equal(f.environment.fs.exists(runsRootOf(root)), false, '空队列不得生成运行记录');
     // 输入：切需求视图，已接受档勾选条目移入计划
     await f.page.getByRole('button', { name: '需求', exact: true }).click();
     await lane(f, 'accepted');
@@ -160,6 +160,7 @@ test('SC-DISPATCH-22 空队列不调模型与后置计划实时领取', async t 
  * 项目锁不留存。
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D3）。 */
 test('SC-DISPATCH-23 连续多项独立会话与上报释放锁', async t => {
+  // 输入：【文件】两条已计划；【命令】worker 认领并上报；【界面】开启派发等两项完成。
   installDispatchHook();
   const root = newDispatchRoot();
   const cli = `codex-w-${root.slice(-2)}`;
@@ -193,6 +194,7 @@ test('SC-DISPATCH-23 连续多项独立会话与上报释放锁', async t => {
  * 预期：run=reported、attempts 两轮、第二轮 kind=resume 且绑定原会话、条目有上报标记。
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D4）。 */
 test('SC-DISPATCH-24 未上报续跑绑定原会话后上报', async t => {
+  // 输入：【命令】worker 首轮不认领只退出，续跑轮认领上报。
   installDispatchHook();
   const root = newDispatchRoot();
   const cli = `codex-w-${root.slice(-2)}`;
@@ -219,6 +221,7 @@ test('SC-DISPATCH-24 未上报续跑绑定原会话后上报', async t => {
  * 预期：attempts=3、blocked、原因口径、等待后 run 总数仍 1。
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D5）。 */
 test('SC-DISPATCH-25 续跑上限转 blocked', async t => {
+  // 输入：【命令】worker 恒不认领只退出。
   installDispatchHook();
   const root = newDispatchRoot();
   const cli = `codex-w-${root.slice(-2)}`;
@@ -232,7 +235,7 @@ test('SC-DISPATCH-25 续跑上限转 blocked', async t => {
     const run = runsOf(f, root)[0];
     assert.equal(run.attempts.length, 3, '1 次初始 + 2 次续跑');
     assert.equal(run.result.reason, 'unfinished-after-continuation', '超限原因口径');
-    await f.page.waitForTimeout(1_000);
+    await expect.poll(() => statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 }).toBe('empty');
     assert.equal(runsOf(f, root).length, 1, '同条目不得重复派发新 run');
   } finally {
     releaseHangs();
@@ -258,7 +261,7 @@ test('SC-DISPATCH-26 关闭开关只停领取当前继续', async t => {
     await disable(f, root);
     releaseHangs(); // 输入：放行当前执行收尾
     await expect.poll(() => runsOf(f, root)[0]?.phase, { timeout: 25_000 }).toBe('reported');
-    await f.page.waitForTimeout(1_000);
+    assert.equal((await statusApi(f, root)).enabled, false, '关闭后调度器应为停用态');
     assert.equal(runsOf(f, root).length, 1, '关闭后不得再领取新条目');
     assert.equal(itemStatus(f, root, 'REQ-20260901-002').status, 'planned', '第二条应保持已计划');
   } finally {
@@ -297,7 +300,7 @@ test('SC-DISPATCH-27 停止当前确认回收', async t => {
     const attempt = readJson(f, runFile).attempts[0];
     assert.ok(attempt.pid, '应记录受管进程 PID');
     assert.equal(attempt.signal, 'SIGINT', '受管进程应以 SIGINT 回收');
-    await f.page.waitForTimeout(1_000);
+    await expect.poll(() => statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 }).toBe('empty');
     assert.equal(runsOf(f, root).length, 1, '停止后不得复活同条目');
   } finally {
     releaseHangs();

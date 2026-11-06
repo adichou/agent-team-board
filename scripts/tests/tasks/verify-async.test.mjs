@@ -55,11 +55,11 @@ test('SC-TASK-VERIFY-01 核验异步任务闭环', async t => {
   // 预期 1：POST 立即返回任务句柄——accepted、运行态、60 分钟超时上限、开始时间
   await expect.poll(() => f.requests('POST', VERIFY).length).toBe(1);
   const posted = f.requests('POST', VERIFY).at(-1);
-  assert.equal(posted.serverResponse.status, 200);
+  assert.equal(posted.serverResponse.status, 200, '核验异步任务闭环');
   const handle = posted.serverResponse.json;
   assert.equal(handle.accepted, true, `应返回任务句柄而非同步结果：${JSON.stringify(handle)}`);
-  assert.equal(handle.task.itemId, CONFIRM_ID);
-  assert.equal(handle.task.status, 'running');
+  assert.equal(handle.task.itemId, CONFIRM_ID, '核验异步任务闭环');
+  assert.equal(handle.task.status, 'running', '核验异步任务闭环');
   assert.equal(handle.task.timeoutMs, 3_600_000, '任务应携带超时上限（与批次执行同口径 60 分钟）');
   assert.ok(Date.parse(handle.task.startedAt), '任务应携带开始时间');
   // 预期 2：测试运行期间（闸门未放行）看板接口照常响应——不出现整页冻结
@@ -67,7 +67,7 @@ test('SC-TASK-VERIFY-01 核验异步任务闭环', async t => {
   assert.equal(f.requests('GET', '/api/board').at(-1).serverResponse.status, 200, '测试运行期间看板接口应正常响应');
   // 预期 3：任务阶段推进到 test（核验阶段已过，测试在闸门处等待）
   await expect.poll(() => lastTask(f)?.stage, { timeout: 15_000 }).toBe('test');
-  assert.equal(lastTask(f).status, 'running');
+  assert.equal(lastTask(f).status, 'running', '核验异步任务闭环');
   // 输入：放行测试闸门
   gate.resolve();
   // 预期 4：任务完成且结果通过；核验结论落账（verify.ok 与测试结论回填）
@@ -110,7 +110,9 @@ test('SC-TASK-VERIFY-02 运行中互斥与完成解除', async t => {
   await expect(f.page.locator('#confirmVerifyBtn')).toBeDisabled();
   // 预期 2：运行中任务句柄单一——恰一次核验请求，任务端点回传同一 taskId（不重复起任务）
   assert.equal(f.requests('POST', VERIFY).length, 1, '运行中不得产生第二次核验请求');
-  await f.page.waitForTimeout(1200);
+  // 观察窗口改为可观察条件：页面任务轮询至少再推进一次后复核句柄与请求数
+  const pollsBefore = f.requests('GET', TASK).length;
+  await expect.poll(() => f.requests('GET', TASK).length, { timeout: 15_000 }).toBeGreaterThan(pollsBefore);
   assert.equal(lastTask(f).taskId, firstTaskId, '运行中任务保持同一句柄');
   assert.equal(f.requests('POST', VERIFY).length, 1, '观察窗口内仍无重复核验请求');
   // 输入：放行第一段测试

@@ -24,20 +24,24 @@ const records = [
 const { texts, attrs } = extractFragments(records);
 const all = [...new Set([...texts, ...attrs])].sort();
 
-/** C1 全部中文片段均被词典或豁免覆盖。 */
+/** 场景：C1 app.js + diff-view.js + index.html 全部中文片段均被词典或豁免覆盖。单号 REQ-20260911-005。 */
 test(`C1 全部中文片段（文本+属性，共 ${all.length} 条）均被词典或豁免覆盖`, () => {
+  // 输入：静态扫描 app.js + diff-view.js + index.html 全部中文片段，与词典/豁免表比对
   const missing = all.filter((s) => !(s in EN || s in EN_DYNAMIC || s in ALLOWLIST));
   assert.deepEqual(missing, [], `缺少词典/豁免条目（新增文案须同步 i18n.js 或 ALLOWLIST 注明）：\n${missing.map((s) => '  - ' + s).join('\n')}`);
 });
 
 /** C1b 含 ◇ 的片段必须走 EN_DYNAMIC，不能挂静态词典。 */
+/** 场景：C1b 含 ◇ 的动态片段必须走 EN_DYNAMIC，不得进入静态词典。单号 REQ-20260911-005。 */
 test('C1b 含 ◇ 的片段必须走 EN_DYNAMIC', () => {
+  // 输入：过滤含 ◇ 的片段与静态词典 EN 求交
   const bad = all.filter((s) => s.includes('◇') && s in EN);
   assert.deepEqual(bad, [], `动态片段误入静态词典：${bad.slice(0, 10)}`);
 });
 
-/** C2 ALLOWLIST 无冗余——已入词典的条目不得再豁免。 */
+/** 场景：C2 ALLOWLIST 无冗余——已入词典的条目不得再豁免。单号 REQ-20260911-005。 */
 test('C2 ALLOWLIST 无冗余', () => {
+  // 输入：以词典键过滤 ALLOWLIST 求冗余条目
   const redundant = Object.keys(ALLOWLIST).filter((k) => k in EN || k in EN_DYNAMIC);
   assert.deepEqual(redundant, [], `豁免条目已存在词典：${redundant.slice(0, 10)}`);
 });

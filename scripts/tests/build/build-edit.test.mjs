@@ -36,12 +36,12 @@ test('SC-BUILD-EDIT-02 非法版本信息保留输入且不保存', async t => {
     await f.page.locator('#bldPlanNameInput').fill(name);
     await f.page.locator('#bldPlanDescInput').fill(desc);
     await f.page.locator('#bldPlanSave').click();
-    // 预期：对应错误文案、两字段输入保留
+    // 预期 1：对应错误文案、两字段输入保留
     await expect(f.page.locator('.bld-plan-err')).toHaveText(error);
     await expect(f.page.locator('#bldPlanNameInput')).toHaveValue(name);
     await expect(f.page.locator('#bldPlanDescInput')).toHaveValue(desc);
   }
-  // 预期：页面校验拦截，全程零保存请求
+  // 预期 2：页面校验拦截，全程零保存请求
   assert.equal(f.requests('POST', '/api/build/version/save').length, 0, '非法信息应在页面校验且不发送保存');
 });
 
@@ -135,6 +135,7 @@ test('SC-BUILD-EDIT-06 合并中版本禁止编辑', async t => {
  * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#editorOpeningAndValidation）。
  */
 test('SC-BUILD-EDIT-07 合法长度上限完整保存', async t => {
+  // 输入：【文件】草稿版本 v1.0。【界面】输入 80 字名称和 4000 字描述后点击保存。
   const f = await openBuild(t);
   await selectVersion(f);
   await f.page.locator('#bldEditInfo').click();
@@ -158,6 +159,7 @@ test('SC-BUILD-EDIT-07 合法长度上限完整保存', async t => {
  * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#editorInFlightBlocksSecondSave）。
  */
 test('SC-BUILD-EDIT-08 保存等待响应期间防重复', async t => {
+  // 输入：【文件】草稿版本 v1.0；保存响应闸门挂起。【界面】编辑两字段、保存后再次点击保存按钮。
   const f = await openBuild(t);
   await selectVersion(f);
   await f.page.locator('#bldEditInfo').click();
@@ -289,6 +291,7 @@ test('SC-BUILD-EDIT-11 操作行锁定口径矩阵', async t => {
  * 单号：BUG-20260921-016、REQ-20261031-004。
  */
 test('版本概况显示合并中和合并失败信息', async t => {
+  // 输入：【文件】合并中版本和带失败原因的版本；【界面】依次选择版本。
   const merging = { ...VERSION, id: 'BLD-20261008-012', name: '合并中', status: 'merging' };
   const failed = { ...VERSION, id: 'BLD-20261008-013', name: '合并失败', status: 'failed', merge: { error: '模拟合并失败' } };
   const f = await openBuild(t, { versions: [merging, failed] });

@@ -332,3 +332,6 @@ export function createCommandsActions(components) {
     retryRun
   };
 }
+
+// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { createCommandsState, createCommandsActions };

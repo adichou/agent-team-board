@@ -10,6 +10,7 @@ import { openSettings } from './setting_util.mjs';
  * 单号：REQ-20261031-004、BUG-20261102-005；来源 settings-flow.mjs#layoutDetect。
  */
 test('SC-SETTING-LAYOUT-01 布局检测失败后重试恢复', async t => {
+  // 输入：【文件】已注册的新布局项目；【网络】首次布局检测返回 503，第二次由真实服务处理；【界面】进入设置并点击布局检测重试。
   const f = await openSettings(t, { faults: [{ method: 'POST', path: '/api/layout/state', status: 503, body: { error: '布局检测暂不可用' }, once: true }] });
   const section = f.page.locator('.layout-migration');
   await expect(section).toContainText('布局检测失败');

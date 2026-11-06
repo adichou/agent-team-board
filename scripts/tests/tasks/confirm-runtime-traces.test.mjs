@@ -39,6 +39,7 @@ function assertNoTrackedTraces(id) {
  * 单号：BUG-20260918-003；REQ-20261031-004。
  */
 test('开发待确认完整流程的留痕保存在 runtime', async t => {
+  // 输入：【文件】已计划需求与 Git 基线；【界面】启动任务、核验和确认；【Agent】领取、实施并上报，收口 add 注入失败。
   const id = 'REQ-20261001-021';
   const f = await openDevelop(t, boardData({ items: [item(21, { status: 'planned' })],
     seed(fs) { fs.writeFileSync(`${PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: setupGit }));
@@ -81,6 +82,7 @@ test('开发待确认完整流程的留痕保存在 runtime', async t => {
  * 单号：BUG-20260918-003；REQ-20261031-004。
  */
 test('分析挂起到续跑完成的留痕保存在 runtime', async t => {
+  // 输入：【文件】待完善的已接受需求；【界面】启动、回答问题并确认；【Agent】领取、挂起、续领和完成。
   const id = 'REQ-20261001-026';
   const f = await openRefine(t, boardData({ items: [item(26, { status: 'accepted', description: '待补充' })],
     seed(fs) { fs.writeFileSync(`${PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: setupGit }));
@@ -118,6 +120,7 @@ test('分析挂起到续跑完成的留痕保存在 runtime', async t => {
  * 单号：BUG-20260918-003；REQ-20261031-004。
  */
 test('Agent 声明决策与页面复工生成多轮 runtime 留痕', async t => {
+  // 输入：【文件】已计划需求与 Git 基线；【Agent】领取认领、声明两问并交 blocked 回执；【界面】作答复工。
   const id = 'REQ-20261001-022';
   const f = await openDevelop(t, boardData({ items: [item(22, { status: 'planned' })],
     seed(fs) { fs.writeFileSync(`${PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: setupGit }));
@@ -161,6 +164,7 @@ test('Agent 声明决策与页面复工生成多轮 runtime 留痕', async t => 
  * 单号：BUG-20260918-003；REQ-20261031-004。
  */
 test('历史留痕不进入页面文档页签和搜索', async t => {
+  // 输入：【文件】一个需求含普通文档和两个带独特词的旧留痕文件；【界面】打开详情并搜索各词。
   const id = 'REQ-20261001-023';
   const f = await openReqBoard(t, boardData({ items: [item(23, { docs: {
     'README.md': '# 普通文档\n\n普通可搜索词青鸟\n',
@@ -190,6 +194,7 @@ test('历史留痕不进入页面文档页签和搜索', async t => {
  * 单号：BUG-20260918-003；REQ-20261031-004。
  */
 test('其他条目历史留痕出库随 Agent 自动收口提交', async t => {
+  // 输入：【文件】其他条目的历史确认文件已入库；【界面】启动任务；【Agent】删除旧文件、迁入 runtime 并上报。
   const id = 'REQ-20261001-024', other = 'REQ-20261001-025';
   const old = `agent-team-board/data/requirements/${other}/confirmations.md`;
   const trace = `${BOARD_ROOT}/runtime/confirms/confirmations/${other}.md`;

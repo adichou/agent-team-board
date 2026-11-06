@@ -64,14 +64,14 @@ test('SC-AGENT-05 手动收口：3 组归因提交与幂等补交', async t => {
   assert.ok(!allPaths.includes('other-task.txt'), '认领前脏文件不得卷入本单提交');
   // 预期 3：manual run 账本 reported + autoCommit committed
   const rec = manualRun(f);
-  assert.equal(rec.phase, 'reported');
-  assert.equal(rec.autoCommit.status, 'committed');
+  assert.equal(rec.phase, 'reported', 'manual run 账本阶段应为 reported');
+  assert.equal(rec.autoCommit.status, 'committed', '自动提交状态应为 committed');
   assert.ok(rec.treeSnapshot?.entries, '认领时快照作为归因基线');
 
   // 输入：重复 report（幂等）
   const headsBefore = log.length;
   const again = await runAtb(['report', ID, '--framework', 'node:test', '--summary', '复验仍通过', '--by', 'w1']);
-  assert.equal(again.status, 0, again.out);
+  assert.equal(again.status, 0, again.out, '手动收口：3 组归因提交与幂等补交');
   const log2 = git.t_log();
   assert.ok(log2.length > headsBefore, '重复上报补交报告状态变动（test-report.md 随 doc 组）');
   const fixCommits = log2.filter((c) => c.paths.includes('src/fix.js'));

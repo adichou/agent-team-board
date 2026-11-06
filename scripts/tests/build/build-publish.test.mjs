@@ -189,7 +189,10 @@ test('SC-BUILD-PUBLISH-07 冻结链主分支解析', async t => {
  * 预期：发布成功，冻结原主干提交，工作区保持 dev，发布过程中不推送。
  * 单号：BUG-20260928-014、BUG-20260929-003、REQ-20261031-004。
  */
-for (const branch of ['main', 'master']) test(`${branch} 主干前进后仍可以从页面发布`, async t => {
+for (const branch of ['main', 'master']) {
+  // 场景：项目使用 main 或 master 作为唯一主干，用户从页面发布已合并版本（循环矩阵逐项）。单号：BUG-20260928-014、BUG-20260929-003、REQ-20261031-004。
+test(`${branch} 主干前进后仍可以从页面发布`, async t => {
+// 输入：以 main/master 主干各前进一次提交后从页面执行发布
   function git(args) {
     const result = liteChildProcess.spawnSync('git', args, { cwd: PROJECT_ROOT, encoding: 'utf8' });
     assert.equal(result.status, 0, `内存 Git ${args.join(' ')} 应成功：${result.stderr}`);
@@ -219,8 +222,8 @@ for (const branch of ['main', 'master']) test(`${branch} 主干前进后仍可�
   await expect.poll(() => { try { return f.environment.fs.listDir(runDir).length; } catch { return 0; } }).toBe(1);
   const [id] = f.environment.fs.listDir(runDir);
   const run = JSON.parse(f.environment.fs.readTextFile(`${runDir}/${id}/run.json`));
-  assert.equal(run.frozen.mainBranch, branch);
-  assert.equal(run.frozen.mainSha, masterHead);
+  assert.equal(run.frozen.mainBranch, branch, '运行冻结基线应含主干分支名');
+  assert.equal(run.frozen.mainSha, masterHead, '运行冻结基线应含主干提交');
   git(['switch', branch]);
   liteFs.writeFileSync(`${PROJECT_ROOT}/advance.txt`, '主干前进\n');
   git(['add', '--', 'advance.txt']);
@@ -230,10 +233,11 @@ for (const branch of ['main', 'master']) test(`${branch} 主干前进后仍可�
   await expect(f.page.locator('#bldRelGo')).toHaveText('确认发布');
   await f.page.locator('#bldRelGo').click();
   await expect(f.page.locator('[data-rel-publish]')).toHaveText('已发布');
-  assert.equal(git(['branch', '--show-current']), 'dev');
-  assert.equal(git(['rev-parse', 'HEAD']), masterHead);
+  assert.equal(git(['branch', '--show-current']), 'dev', '发布完成应停在 dev 分支');
+  assert.equal(git(['rev-parse', 'HEAD']), masterHead, '发布后 HEAD 应保持冻结的主干提交');
   assert.equal(liteChildProcess.t_calls().filter(call => call.command === 'git' && call.args[0] === 'push').length, 0, '发布不推送远端');
 });
+}
 
 /**
  * 场景：项目既没有 main 也没有 master，用户尝试发布。
@@ -242,6 +246,7 @@ for (const branch of ['main', 'master']) test(`${branch} 主干前进后仍可�
  * 单号：BUG-20260929-003、REQ-20261031-004。
  */
 test('没有主干的项目在页面显示发布检查错误', async t => {
+  // 输入：【文件】审核通过的发布文档；【Git】只有 dev 分支；【界面】点击发布。
   const f = await openBuild(t, { git: false, versions: [version], seed(fs) {
     for (const name of names) fs.writeFileSync(`${PROJECT_ROOT}/${name}`, `# ${name}\n`);
   }, setup() {

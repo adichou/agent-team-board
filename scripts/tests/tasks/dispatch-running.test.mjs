@@ -28,6 +28,7 @@ export async function load(url, context, next) {
  * 单号：REQ-20261031-004；来源app-controls-completion.mjs#stopCancellationMakesNoRequest、settings-api.mjs#dispatchSettingsRoundtrip 开关段。
  */
 test('SC-DISPATCH-16 当前执行停止取消与开关持久化', async t => {
+  // 输入：【文件】已计划条目、明确CLI及模型；【命令】Codex版本/帮助/目录和执行流在环境边界提供，执行退出闸门挂起；【界面】开自动派发，点停止并取消，最后关闭派发并结束外部进程。
   const gate = Promise.withResolvers();
   const f = await openBoard(t, boardData({ items: [item(1, { status: 'planned' })], seed(fs) {
     fs.writeFileSync(`${BOARD_ROOT}/runtime/dispatch/settings.json`, JSON.stringify({ version: 1, codex: { cliPath: '/mock/bin/codex-controlled', cliPathExplicit: true, enabled: false, allowNonGit: true, modelSelection: { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' } } }));
@@ -50,7 +51,7 @@ test('SC-DISPATCH-16 当前执行停止取消与开关持久化', async t => {
   try {
     await expect(f.page.locator('#cxToggle')).not.toBeChecked(); await f.page.locator('#cxToggle').check();
     await expect.poll(() => !!f.requests('POST', '/api/dispatch/codex/toggle').at(-1)?.serverResponse).toBe(true);
-    assert.equal(f.requests('POST', '/api/dispatch/codex/toggle').at(-1).serverResponse.status, 200, JSON.stringify(f.requests('POST', '/api/dispatch/codex/toggle').at(-1).serverResponse.json));
+    assert.equal(f.requests('POST', '/api/dispatch/codex/toggle').at(-1).serverResponse.status, 200, JSON.stringify(f.requests('POST', '/api/dispatch/codex/toggle').at(-1).serverResponse.json), '当前执行停止取消与开关持久化');
     await expect(f.page.locator('#cxStopCurrent')).toBeVisible({ timeout: 15_000 });
     runId = f.requests('GET', '/api/dispatch/status').at(-1).serverResponse.json.current.runId;
     assert.equal(f.requests('GET', '/api/dispatch/status').at(-1).serverResponse.json.waiting, null, '真实执行期间不能显示等待原因');
@@ -76,6 +77,7 @@ test('SC-DISPATCH-16 当前执行停止取消与开关持久化', async t => {
  * 单号：REQ-20261031-004；来源dispatch-flow.mjs#domainVocabsAndRules。
  */
 test('SC-DISPATCH-19 空队列与依赖等待真实文案', async t => {
+  // 输入：【文件】空项目或两条已计划依赖未满足的需求，标题含HTML；【命令】只读CLI预检通过、执行命令不得启动；【界面】开启派发读等待说明再关闭。
   for (const blocked of [false, true]) {
     const a = item(1, { status: 'planned', title: '<b>标题</b>' }), b = item(2, { status: 'planned' }), prerequisite = item(3);
     const f = await openBoard(t, boardData({ items: blocked ? [a, b, prerequisite] : [], seed(fs) {

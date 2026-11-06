@@ -19,11 +19,11 @@ import os from 'node:os';
 import http from 'node:http';
 import path from 'node:path';
 import { AtbError } from './core.mjs';
-import * as releaseStore from './release-store.mjs';
-import * as store from './product-release-store.mjs';
-import * as prelGit from './product-release-git.mjs';
-import * as profileMod from './webapp-profile.mjs';
-import * as materialsMod from './site-materials.mjs';
+import { readModuleConfig } from './release-store.mjs';
+import { PREL_STATUS_LABEL, PRODUCT_STAGES, appendProductRunLog, listProductRuns, mutateProductRun, overallStatus, pushProductEvidence, readProductRun, savePrecheck } from './product-release-store.mjs';
+import { atomicPushBranches, branchHead, collectExtraCommits, precheckAtomicPushDryRun, readFrozenFile, resolveSourceRemote, switchMainVerifyHead, verifyItemsOnMain, verifyRemoteBranches, worktreeDirtyFiles } from './product-release-git.mjs';
+import { allocLocalPort, detectWebAppProfile, detectWebAppProfileFrom, startStaticServer } from './webapp-profile.mjs';
+import { checkSiteMaterials, materialsFingerprint, safeContentDir } from './site-materials.mjs';
 
 export class ProductStageError extends AtbError {
   constructor(message, kind = 'error', result = null) {
@@ -66,28 +66,28 @@ function httpGet(url, timeoutMs = 10000) {
 // 一致（仅本地 refs 判定、不读远端、并存取 main）。server.mjs 冻结入口与本流水线共用。
 export async function resolveMainBranchName(projectRoot, exec) {
   for (const name of ['main', 'master']) {
-    if (await prelGit.branchHead(projectRoot, exec, name)) return name;
+    if (await branchHead(projectRoot, exec, name)) return name;
   }
   return null;
 }
 
 export async function collectCurrentInputs({ dataDir, projectRoot, run, exec }) {
   const mainBranch = await resolveMainBranchName(projectRoot, exec);
-  const mainSha = await prelGit.branchHead(projectRoot, exec, mainBranch || 'main');
-  const devSha = await prelGit.branchHead(projectRoot, exec, 'dev');
+  const mainSha = await branchHead(projectRoot, exec, mainBranch || 'main');
+  const devSha = await branchHead(projectRoot, exec, 'dev');
   let remote = null;
   try {
-    remote = (await prelGit.resolveSourceRemote(projectRoot, exec)).remote;
+    remote = (await resolveSourceRemote(projectRoot, exec)).remote;
   } catch { remote = null; }
-  const cfg = releaseStore.readModuleConfig(dataDir);
+  const cfg = readModuleConfig(dataDir);
   const repoRoot = cfg.homepageRepoRoot || '';
   let homepage = { repoRoot, branch: 'main', contentDir: null };
   if (repoRoot) {
     try {
-      homepage = { repoRoot, branch: 'main', contentDir: materialsMod.safeContentDir(repoRoot, run.productId) };
+      homepage = { repoRoot, branch: 'main', contentDir: safeContentDir(repoRoot, run.productId) };
     } catch { /* 项目名不安全：保持 contentDir null，预检给诊断 */ }
   }
-  const materialsFingerprint = homepage.contentDir ? materialsMod.materialsFingerprint(homepage.contentDir) : null;
+  const materialsFingerprint = homepage.contentDir ? materialsFingerprint(homepage.contentDir) : null;
   return { version: run.frozen.version, mainBranch, mainSha, devSha, remote, homepage, materialsFingerprint };
 }
 
@@ -95,13 +95,13 @@ export async function collectCurrentInputs({ dataDir, projectRoot, run, exec }) 
 
 // 从冻结源码识别 Web App 构建方式（git show 读文件，不建工作树）
 async function detectFrozenWebApp(projectRoot, exec, mainSha) {
-  const pkgText = await prelGit.readFrozenFile(projectRoot, exec, mainSha, 'package.json');
+  const pkgText = await readFrozenFile(projectRoot, exec, mainSha, 'package.json');
   let packageJson = null;
   if (pkgText != null) {
     try { packageJson = JSON.parse(pkgText); } catch { /* 损坏的 package.json → 按缺诊断 */ }
   }
-  const indexHtml = await prelGit.readFrozenFile(projectRoot, exec, mainSha, 'index.html');
-  return profileMod.detectWebAppProfileFrom({ packageJson, hasIndexHtml: indexHtml != null });
+  const indexHtml = await readFrozenFile(projectRoot, exec, mainSha, 'index.html');
+  return detectWebAppProfileFrom({ packageJson, hasIndexHtml: indexHtml != null });
 }
 
 function homepageRepoValid(repoRoot) {
@@ -113,14 +113,14 @@ function homepageRepoValid(repoRoot) {
 }
 
 export async function runProductPrecheck({ dataDir, projectRoot, runId, exec }) {
-  const run = store.readProductRun(dataDir, runId);
+  const run = readProductRun(dataDir, runId);
   const checks = [];
   const push = (key, label, ok, detail) => checks.push({ key, label, ok: !!ok, detail: String(detail) });
-  store.mutateProductRun(dataDir, runId, (r) => { r.status = 'prechecking'; }, { action: 'precheck:start' });
+  mutateProductRun(dataDir, runId, (r) => { r.status = 'prechecking'; }, { action: 'precheck:start' });
   try {
     // 产品映射与安全子目录
     try {
-      const dir = materialsMod.safeContentDir(releaseStore.readModuleConfig(dataDir).homepageRepoRoot || '/', run.productId);
+      const dir = safeContentDir(readModuleConfig(dataDir).homepageRepoRoot || '/', run.productId);
       push('product-mapping', '产品映射与子目录', true, `产品内容子目录 ${dir}`);
     } catch (e) {
       push('product-mapping', '产品映射与子目录', false, e.message);
@@ -128,7 +128,7 @@ export async function runProductPrecheck({ dataDir, projectRoot, runId, exec }) 
     // 源码远端解析
     let remoteInfo = null;
     try {
-      remoteInfo = await prelGit.resolveSourceRemote(projectRoot, exec);
+      remoteInfo = await resolveSourceRemote(projectRoot, exec);
       push('source-remote', '源码远端解析', true, `${remoteInfo.remote} → ${remoteInfo.sanitizedUrl}`);
     } catch (e) {
       push('source-remote', '源码远端解析', false, e.message);
@@ -139,8 +139,8 @@ export async function runProductPrecheck({ dataDir, projectRoot, runId, exec }) 
     let mainBranch = null;
     try {
       mainBranch = await resolveMainBranchName(projectRoot, exec);
-      mainSha = await prelGit.branchHead(projectRoot, exec, mainBranch || 'main');
-      devSha = await prelGit.branchHead(projectRoot, exec, 'dev');
+      mainSha = await branchHead(projectRoot, exec, mainBranch || 'main');
+      devSha = await branchHead(projectRoot, exec, 'dev');
       const missing = [mainSha ? null : mainBranch || 'main', devSha ? null : 'dev'].filter(Boolean);
       if (missing.length) throw new AtbError(`本地分支缺失：${missing.join('、')}（${mainBranch || 'main'}/dev 双分支推送前置，缺一不可）`);
       push('branches', '本地双分支', true, `${mainBranch || 'main'} ${mainSha.slice(0, 8)} · dev ${devSha.slice(0, 8)}`);
@@ -149,7 +149,7 @@ export async function runProductPrecheck({ dataDir, projectRoot, runId, exec }) 
     }
     // 工作区干净
     try {
-      const dirty = await prelGit.worktreeDirtyFiles(projectRoot, exec);
+      const dirty = await worktreeDirtyFiles(projectRoot, exec);
       if (dirty.length) throw new AtbError(`工作区有未提交修改（${dirty.slice(0, 5).join('、')}${dirty.length > 5 ? ' 等' : ''}）：不自动提交/暂存，请先完成提交`);
       push('worktree-clean', '工作区干净', true, '无未提交修改（看板数据目录除外）');
     } catch (e) {
@@ -161,7 +161,7 @@ export async function runProductPrecheck({ dataDir, projectRoot, runId, exec }) 
         if (mainSha !== run.frozen.mainSha || devSha !== run.frozen.devSha) {
           throw new AtbError(`分支头与冻结不一致：${mainBranch || 'main'} ${mainSha ? mainSha.slice(0, 8) : '—'}/${run.frozen.mainSha.slice(0, 8)} · dev ${devSha ? devSha.slice(0, 8) : '—'}/${run.frozen.devSha.slice(0, 8)}（${mainBranch || 'main'} 前进可重新冻结）`);
         }
-        await prelGit.precheckAtomicPushDryRun(projectRoot, exec, { remote: remoteInfo.remote, mainBranch: mainBranch || 'main' });
+        await precheckAtomicPushDryRun(projectRoot, exec, { remote: remoteInfo.remote, mainBranch: mainBranch || 'main' });
         push('remote-push', '远端可达与原子推送预演', true, `${remoteInfo.remote} ${mainBranch || 'main'}+dev dry-run 通过（不推送）`);
       } catch (e) {
         push('remote-push', '远端可达与原子推送预演', false, e.message);
@@ -169,25 +169,25 @@ export async function runProductPrecheck({ dataDir, projectRoot, runId, exec }) 
     }
     // 条目包含性（发布范围确实包含计划条目）
     try {
-      const v = await prelGit.verifyItemsOnMain(projectRoot, exec, run.frozen.items, run.frozen.mainSha, run.frozen.replays);
+      const v = await verifyItemsOnMain(projectRoot, exec, run.frozen.items, run.frozen.mainSha, run.frozen.replays);
       if (!v.ok) throw new AtbError(`计划条目不在 ${mainBranch || 'main'} 历史内（含重放证据核对）：${v.missing.join('、')}`);
       push('items-contained', '计划条目包含性', true, `${run.frozen.items.length} 个条目均在冻结 ${mainBranch || 'main'} 历史内`);
     } catch (e) {
       push('items-contained', '计划条目包含性', false, e.message);
     }
     // 官网配置与双语材料
-    const cfg = releaseStore.readModuleConfig(dataDir);
+    const cfg = readModuleConfig(dataDir);
     const hp = homepageRepoValid(cfg.homepageRepoRoot || '');
     push('homepage-config', '官网仓库配置', hp.ok, hp.detail);
     if (hp.ok) {
       let contentDir = null;
       try {
-        contentDir = materialsMod.safeContentDir(cfg.homepageRepoRoot, run.productId);
+        contentDir = safeContentDir(cfg.homepageRepoRoot, run.productId);
       } catch (e) {
         push('site-materials', '官网双语材料', false, e.message);
       }
       if (contentDir) {
-        const m = materialsMod.checkSiteMaterials(contentDir);
+        const m = checkSiteMaterials(contentDir);
         push('site-materials', '官网双语材料', m.ok, m.ok
           ? `中英文 ${m.files.length} 页齐备（指纹 ${String(m.fingerprint).slice(0, 8)}…）`
           : `缺少必备页面：${m.missing.map((x) => `${x.lang}/${x.page}.html（${x.label}）`).join('、')}`);
@@ -202,14 +202,14 @@ export async function runProductPrecheck({ dataDir, projectRoot, runId, exec }) 
       push('webapp-profile', 'Web App 自动识别', false, e.message);
     }
     // 版本冲突（同产品同版本不得重复发版；创建时已挡，这里兜底）
-    const dup = store.listProductRuns(dataDir).find((r) => r.id !== runId && r.productId === run.productId && r.version === run.frozen.version && r.status === 'succeeded');
+    const dup = listProductRuns(dataDir).find((r) => r.id !== runId && r.productId === run.productId && r.version === run.frozen.version && r.status === 'succeeded');
     push('version-conflict', '版本冲突', !dup, dup ? `已存在成功发布 ${dup.id}` : `版本 ${run.frozen.version} 无冲突`);
 
     const ok = checks.every((c) => c.ok);
     const inputs = await collectCurrentInputs({ dataDir, projectRoot, run, exec });
-    return store.savePrecheck(dataDir, runId, { ok, checks, inputs });
+    return savePrecheck(dataDir, runId, { ok, checks, inputs });
   } finally {
-    store.mutateProductRun(dataDir, runId, (r) => {
+    mutateProductRun(dataDir, runId, (r) => {
       if (r.status === 'prechecking') r.status = 'draft';
     }, { action: 'precheck:done' });
   }
@@ -218,22 +218,22 @@ export async function runProductPrecheck({ dataDir, projectRoot, runId, exec }) 
 /* ---------- 重新冻结（主分支前进后：用当前主分支重新走冻结，不冒充旧 SHA） ---------- */
 
 export async function refreezeProductRun({ dataDir, projectRoot, runId, exec }) {
-  const run = store.readProductRun(dataDir, runId);
+  const run = readProductRun(dataDir, runId);
   if (!['draft', 'failed'].includes(run.status)) {
-    throw new AtbError(`当前状态（${store.PREL_STATUS_LABEL[run.status] || run.status}）不可重新冻结`);
+    throw new AtbError(`当前状态（${PREL_STATUS_LABEL[run.status] || run.status}）不可重新冻结`);
   }
-  const remoteInfo = await prelGit.resolveSourceRemote(projectRoot, exec);
+  const remoteInfo = await resolveSourceRemote(projectRoot, exec);
   const mainBranch = (await resolveMainBranchName(projectRoot, exec)) || 'main';
-  const mainSha = await prelGit.branchHead(projectRoot, exec, mainBranch);
-  const devSha = await prelGit.branchHead(projectRoot, exec, 'dev');
+  const mainSha = await branchHead(projectRoot, exec, mainBranch);
+  const devSha = await branchHead(projectRoot, exec, 'dev');
   if (!mainSha || !devSha) throw new AtbError(`${mainBranch}/dev 分支缺失，无法重新冻结`);
-  const v = await prelGit.verifyItemsOnMain(projectRoot, exec, run.frozen.items, mainSha, run.frozen.replays);
+  const v = await verifyItemsOnMain(projectRoot, exec, run.frozen.items, mainSha, run.frozen.replays);
   if (!v.ok) throw new AtbError(`重新冻结失败：计划条目 ${v.missing.join('、')} 不在当前 ${mainBranch} 历史内（含重放证据核对）`);
-  const extras = await prelGit.collectExtraCommits(projectRoot, exec, {
+  const extras = await collectExtraCommits(projectRoot, exec, {
     // BUG-20260921-015：一条目多提交全量参与额外提交剔除（旧快照 commit 兜底）
     mainSha, itemCommits: run.frozen.items.flatMap((x) => ((x.commits && x.commits.length) ? x.commits : [x.commit])), replayCommits: (run.frozen.replays || []).map((r) => r.replayed), bldId: run.bldId,
   });
-  return store.mutateProductRun(dataDir, runId, (r) => {
+  return mutateProductRun(dataDir, runId, (r) => {
     r.frozen.mainBranch = mainBranch;
     r.frozen.mainSha = mainSha;
     r.frozen.devSha = devSha;
@@ -272,7 +272,7 @@ export async function buildWebAppFromFrozen({ projectRoot, runId, mainSha, exec 
   }
   const deployDir = path.join(os.tmpdir(), `atb-prel-${runId}-webapp`);
   try {
-    const p = profileMod.detectWebAppProfile(workDir);
+    const p = detectWebAppProfile(workDir);
     if (!p.detected) {
       throw new ProductStageError(`Web App 自动识别失败：${p.reason}；诊断：${p.diagnostics.join('；')}（不猜执行，请修正冻结源码后重试）`, 'webapp-undetected', { profile: p });
     }
@@ -312,12 +312,12 @@ async function stageSyncSource(ctx) {
   // REQ-20260916-005：主分支名按冻结记录取用（仅 master 历史仓库冻结时为 'master'；
   // 旧 run 无此字段时缺省 'main'，行为不变）
   const mainBranch = frozen.mainBranch || 'main';
-  const dirty = await prelGit.worktreeDirtyFiles(projectRoot, exec);
+  const dirty = await worktreeDirtyFiles(projectRoot, exec);
   if (dirty.length) {
     throw new ProductStageError(`工作区有未提交修改（${dirty.slice(0, 5).join('、')}${dirty.length > 5 ? ' 等' : ''}）：请先完成提交（不自动 add/commit/stash）`, 'dirty', { files: dirty.slice(0, 20) });
   }
-  const mainSha = await prelGit.branchHead(projectRoot, exec, mainBranch);
-  const devSha = await prelGit.branchHead(projectRoot, exec, 'dev');
+  const mainSha = await branchHead(projectRoot, exec, mainBranch);
+  const devSha = await branchHead(projectRoot, exec, 'dev');
   if (!mainSha || !devSha) {
     throw new ProductStageError(`本地分支缺失：${[mainSha ? null : mainBranch, devSha ? null : 'dev'].filter(Boolean).join('、')}`, 'branch-missing');
   }
@@ -328,14 +328,14 @@ async function stageSyncSource(ctx) {
       { mainSha, devSha },
     );
   }
-  const contain = await prelGit.verifyItemsOnMain(projectRoot, exec, frozen.items, frozen.mainSha, frozen.replays);
+  const contain = await verifyItemsOnMain(projectRoot, exec, frozen.items, frozen.mainSha, frozen.replays);
   if (!contain.ok) throw new ProductStageError(`计划条目不在冻结 ${mainBranch} 历史内（含重放证据核对）：${contain.missing.join('、')}`, 'items-missing');
-  const sw = await prelGit.switchMainVerifyHead(projectRoot, exec, { expectedMainSha: frozen.mainSha, mainBranch });
+  const sw = await switchMainVerifyHead(projectRoot, exec, { expectedMainSha: frozen.mainSha, mainBranch });
   log(`已切换 ${mainBranch}（原分支 ${sw.previousBranch || mainBranch}），HEAD === 冻结 ${frozen.mainSha.slice(0, 8)}`);
   // 幂等 / 重试语义：先查询远端，双分支已到达目标则不重复推送
   let already = false;
   try {
-    await prelGit.verifyRemoteBranches(projectRoot, exec, { remote: frozen.remote, mainSha: frozen.mainSha, devSha: frozen.devSha, mainBranch });
+    await verifyRemoteBranches(projectRoot, exec, { remote: frozen.remote, mainSha: frozen.mainSha, devSha: frozen.devSha, mainBranch });
     already = true;
     log(`远端 ${mainBranch}/dev 已与冻结一致（查询确认）：不重复推送`);
   } catch {
@@ -344,12 +344,12 @@ async function stageSyncSource(ctx) {
   if (!already) {
     log(`执行原子推送：git push --atomic ${frozen.remote} ${mainBranch} dev`);
     try {
-      await prelGit.atomicPushBranches(projectRoot, exec, { remote: frozen.remote, mainBranch });
+      await atomicPushBranches(projectRoot, exec, { remote: frozen.remote, mainBranch });
     } catch (e) {
       if (e && e.code === 'ETIMEDOUT') {
         log('推送响应超时（网络响应丢失）：先查询远端实际 ref 再判定，不盲目重推');
         try {
-          await prelGit.verifyRemoteBranches(projectRoot, exec, { remote: frozen.remote, mainSha: frozen.mainSha, devSha: frozen.devSha, mainBranch });
+          await verifyRemoteBranches(projectRoot, exec, { remote: frozen.remote, mainSha: frozen.mainSha, devSha: frozen.devSha, mainBranch });
           log('超时后查询确认：远端双分支已到达目标，不重复推送');
         } catch (e2) {
           throw new ProductStageError(`推送超时且远端未到达目标：${e2.message}`, 'push-timeout');
@@ -359,9 +359,9 @@ async function stageSyncSource(ctx) {
       }
     }
   }
-  const verify = await prelGit.verifyRemoteBranches(projectRoot, exec, { remote: frozen.remote, mainSha: frozen.mainSha, devSha: frozen.devSha, mainBranch });
+  const verify = await verifyRemoteBranches(projectRoot, exec, { remote: frozen.remote, mainSha: frozen.mainSha, devSha: frozen.devSha, mainBranch });
   log(`远端核验通过：${mainBranch} ${frozen.mainSha.slice(0, 8)} · dev ${frozen.devSha.slice(0, 8)}`);
-  store.pushProductEvidence(run, 'sync-source', `${mainBranch}/dev 原子推送并核验一致（远端 ${frozen.remote}）`, { mainSha: frozen.mainSha, devSha: frozen.devSha });
+  pushProductEvidence(run, 'sync-source', `${mainBranch}/dev 原子推送并核验一致（远端 ${frozen.remote}）`, { mainSha: frozen.mainSha, devSha: frozen.devSha });
   return { remote: frozen.remote, mainBranch, mainSha: frozen.mainSha, devSha: frozen.devSha, skippedPush: already };
 }
 
@@ -386,8 +386,8 @@ async function stageWebappVerify(ctx) {
   }
   let serve = deployRegistry.get(run.id)?.webapp;
   if (!serve) {
-    const port = await profileMod.allocLocalPort();
-    serve = await profileMod.startStaticServer(deployDir, port);
+    const port = await allocLocalPort();
+    serve = await startStaticServer(deployDir, port);
     deployRegistry.set(run.id, { ...(deployRegistry.get(run.id) || {}), webapp: serve });
   }
   const res = await httpGet(`${serve.url}/`);
@@ -399,7 +399,7 @@ async function stageWebappVerify(ctx) {
     );
   }
   log(`Web App 本机部署回验通过：${serve.url}（含版本标识 ${run.frozen.version}）`);
-  store.pushProductEvidence(run, 'webapp-verify', `Web App 已发布（本机 ${serve.url}，版本 ${run.frozen.version}）`, { url: serve.url });
+  pushProductEvidence(run, 'webapp-verify', `Web App 已发布（本机 ${serve.url}，版本 ${run.frozen.version}）`, { url: serve.url });
   ctx.run.targets.webapp = { status: 'done', localUrl: serve.url, port: serve.port, checkedAt: new Date().toISOString() };
   return { localUrl: serve.url, port: serve.port, status: res.status };
 }
@@ -410,7 +410,7 @@ async function stageSiteMaterials(ctx) {
   if (!contentDir) {
     throw new ProductStageError('官网内容目录未冻结（官网仓库根目录未配置）：请先在设置中配置并重新预检', 'homepage-missing');
   }
-  const m = materialsMod.checkSiteMaterials(contentDir);
+  const m = checkSiteMaterials(contentDir);
   if (!m.ok) {
     throw new ProductStageError(
       `官网双语材料缺失：${m.missing.map((x) => `${x.lang}/${x.page}.html（${x.label}）`).join('、')}。缺少任一必备译文时阻塞官网发布（不伪造材料）`,
@@ -431,7 +431,7 @@ async function stageSiteDeploy(ctx) {
   // 静态内容目录直接服务（独立构建不依赖私有产品源码仓库）
   const repoRoot = run.frozen.homepage?.repoRoot;
   if (repoRoot && fs.existsSync(path.join(repoRoot, 'package.json'))) {
-    const p = profileMod.detectWebAppProfile(repoRoot);
+    const p = detectWebAppProfile(repoRoot);
     if (p.detected && p.kind === 'package') {
       const build = await ctx.exec('npm', ['run', 'build'], { cwd: repoRoot, timeoutMs: 900000 });
       if (build.code !== 0) {
@@ -445,7 +445,7 @@ async function stageSiteDeploy(ctx) {
   }
   let serve = deployRegistry.get(run.id)?.site;
   if (!serve) {
-    serve = await profileMod.startStaticServer(serveDir);
+    serve = await startStaticServer(serveDir);
     deployRegistry.set(run.id, { ...(deployRegistry.get(run.id) || {}), site: serve });
   }
   log(`官网本机部署：${serve.url}（服务 ${serveDir}）`);
@@ -477,7 +477,7 @@ async function stageSiteVerify(ctx) {
     throw new ProductStageError(`官网回验未通过（两语言均通过才算官网目标完成）：${problems.join('；')}`, 'site-verify-failed', { problems });
   }
   log(`官网中英文回验通过：${siteUrl}/zh / · ${siteUrl}/en /`);
-  store.pushProductEvidence(run, 'site-verify', `官网已上线（本机 ${siteUrl}，中英文页面/链接/语言入口回验通过）`, { url: siteUrl });
+  pushProductEvidence(run, 'site-verify', `官网已上线（本机 ${siteUrl}，中英文页面/链接/语言入口回验通过）`, { url: siteUrl });
   ctx.run.targets.site = { status: 'done', localUrl: siteUrl, port: entry?.site?.port ?? null, checkedAt: new Date().toISOString() };
   return { localUrl: siteUrl, langs: ['zh', 'en'] };
 }
@@ -490,21 +490,21 @@ const STAGE_IMPLS = {
   'site-deploy': stageSiteDeploy,
   'site-verify': stageSiteVerify,
 };
-const STAGE_KEYS = store.PRODUCT_STAGES.map((s) => s.key);
+const STAGE_KEYS = PRODUCT_STAGES.map((s) => s.key);
 
 /* ---------- 流水线驱动 ---------- */
 
 export async function runProductPipeline({ dataDir, projectRoot, runId, exec }) {
-  let run = store.mutateProductRun(dataDir, runId, (r) => { r.status = 'running'; }, { action: 'start' });
+  let run = mutateProductRun(dataDir, runId, (r) => { r.status = 'running'; }, { action: 'start' });
   const startIdx = run.stages.findIndex((s) => s.status !== 'done' && s.status !== 'skipped');
   for (let i = Math.max(startIdx, 0); i < STAGE_KEYS.length; i++) {
     const key = STAGE_KEYS[i];
     const stageDef = run.stages.find((s) => s.key === key);
     if (!stageDef || stageDef.status === 'done' || stageDef.status === 'skipped') continue;
     // 取消后续阶段：每阶段执行前核对最新状态（外部取消即时生效）
-    const disk = store.readProductRun(dataDir, runId);
+    const disk = readProductRun(dataDir, runId);
     if (disk.status === 'canceled') return disk;
-    run = store.mutateProductRun(dataDir, runId, (r) => {
+    run = mutateProductRun(dataDir, runId, (r) => {
       const s = r.stages.find((x) => x.key === key);
       s.status = 'running';
       s.startedAt = new Date().toISOString();
@@ -512,15 +512,15 @@ export async function runProductPipeline({ dataDir, projectRoot, runId, exec }) 
     const ctx = {
       dataDir, projectRoot, exec,
       run,
-      log: (line) => store.appendProductRunLog(dataDir, runId, key, line),
+      log: (line) => appendProductRunLog(dataDir, runId, key, line),
     };
     try {
-      const current = store.readProductRun(dataDir, runId);
+      const current = readProductRun(dataDir, runId);
       ctx.run = current;
       const evidenceBefore = current.evidence.length;
       const result = await STAGE_IMPLS[key](ctx);
       const stageEvidence = ctx.run.evidence.slice(evidenceBefore);
-      run = store.mutateProductRun(dataDir, runId, (r) => {
+      run = mutateProductRun(dataDir, runId, (r) => {
         const s = r.stages.find((x) => x.key === key);
         s.status = 'done';
         s.endedAt = new Date().toISOString();
@@ -531,11 +531,11 @@ export async function runProductPipeline({ dataDir, projectRoot, runId, exec }) 
         if (key === 'site-materials' && ctx.run.frozen?.materialsFingerprint) r.frozen.materialsFingerprint = ctx.run.frozen.materialsFingerprint;
         if (key === 'site-verify' && ctx.run.targets?.site) r.targets.site = ctx.run.targets.site;
         for (const ev of stageEvidence) r.evidence.push(ev);
-        store.pushProductEvidence(r, key, `阶段完成：${key}`);
+        pushProductEvidence(r, key, `阶段完成：${key}`);
       }, { action: `stage:${key}:done` });
     } catch (e) {
       const result = e instanceof ProductStageError ? e.stageResult : null;
-      run = store.mutateProductRun(dataDir, runId, (r) => {
+      run = mutateProductRun(dataDir, runId, (r) => {
         const s = r.stages.find((x) => x.key === key);
         s.status = 'failed';
         s.endedAt = new Date().toISOString();
@@ -546,12 +546,12 @@ export async function runProductPipeline({ dataDir, projectRoot, runId, exec }) 
         if (key.startsWith('site') && r.targets?.site?.status !== 'done') r.targets.site.status = 'failed';
         r.status = 'failed';
       }, { action: `stage:${key}:failed` });
-      store.appendProductRunLog(dataDir, runId, key, `阶段失败（${e instanceof ProductStageError ? e.kind : 'error'}）：${e && e.message ? e.message : e}`);
+      appendProductRunLog(dataDir, runId, key, `阶段失败（${e instanceof ProductStageError ? e.kind : 'error'}）：${e && e.message ? e.message : e}`);
       return run;
     }
   }
   // 收敛：全部完成 → succeeded（两目标 + 前置同步全部 done）；取消 / 失败由阶段路径处理
-  return store.mutateProductRun(dataDir, runId, (r) => {
-    r.status = store.overallStatus(r);
+  return mutateProductRun(dataDir, runId, (r) => {
+    r.status = overallStatus(r);
   }, { action: 'pipeline-done' });
 }

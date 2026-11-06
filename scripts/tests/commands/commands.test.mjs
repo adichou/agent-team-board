@@ -16,7 +16,7 @@ import { openBoard, boardData, item, PROJECT_ROOT, clipboard, SCRATCH_ROOT, REGI
 test('SC-CMD-01 命令目录搜索与清除', async t => {
   // 输入：空看板，进入命令模块「全部命令」页签
   const f = await openCommands(t);
-  // 预期 0：agentOnly 命令（claim/report/batch/run/hold declare/refine 等）不在看板目录
+  // 预期 1：agentOnly 命令（claim/report/batch/run/hold declare/refine 等）不在看板目录
   for (const name of ['claim', 'report', 'batch create', 'batch next', 'run receipt', 'run release', 'hold declare', 'refine create', 'refine next']) {
     await expect(f.page.locator(`#commandsView [data-c="${name}"]`)).toHaveCount(0, { message: `agentOnly 命令 ${name} 不应出现在看板目录` });
   }
@@ -24,17 +24,17 @@ test('SC-CMD-01 命令目录搜索与清除', async t => {
   await expect(f.page.locator('#commandsView [data-c="claim"]')).toHaveCount(0);
   await expect(f.page.locator('#cmdClearQ')).toBeVisible();
   await f.page.locator('#cmdClearQ').click();
-  // 预期 1：真实目录含 show，按关键词筛选后仍可见
+  // 预期 2：真实目录含 show，按关键词筛选后仍可见
   await expect(f.page.locator('#commandsView [data-c="show"]')).toBeVisible();
   await f.page.locator('#cmdSearch').fill('show');
   await expect(f.page.locator('#commandsView [data-c="show"]')).toBeVisible();
   // 输入：搜索不存在的关键词
   await f.page.locator('#cmdSearch').fill('绝不存在的命令');
-  // 预期 2：空结果给出清除入口
+  // 预期 3：空结果给出清除入口
   await expect(f.page.locator('#cmdClearQ')).toBeVisible();
   // 输入：点击清除
   await f.page.locator('#cmdClearQ').click();
-  // 预期 3：关键词清空、目录恢复全量
+  // 预期 4：关键词清空、目录恢复全量
   await expect(f.page.locator('#cmdSearch')).toHaveValue('');
   await expect(f.page.locator('#commandsView [data-c="show"]')).toBeVisible();
   const catalog = f.requests('GET', '/api/cli/commands').at(-1).serverResponse.json;
@@ -49,7 +49,7 @@ test('SC-CMD-01 命令目录搜索与清除', async t => {
     }
   }
   for (const prefix of ['oncall', 'disc', 'growth']) assert.ok(catalog.excluded.includes(prefix), '隐藏工作流前缀应明确排除');
-  // 预期 4：目录浏览零执行请求
+  // 预期 5：目录浏览零执行请求
   assert.equal(f.requests('POST', '/api/cli/run').length, 0, '目录浏览不执行命令');
 });
 
@@ -279,6 +279,7 @@ test('SC-CMD-11 存储不可用会话可用刷新不恢复', async t => {
  * 单号：REQ-20261031-004；来源commands-boundary-completion.mjs#commandSelectionAndInputOwnership、initialStateDefaultsBelongToAction。
  */
 test('SC-CMD-12 默认空态参数归属与历史回看', async t => {
+  // 输入：【文件】REQ-20261001-001；【界面】首次进入命令页，show填带空白编号和--json，再选show；执行后换list执行，回看show输出。
   const a = item(1), f = await openBoard(t, boardData({ items: [a] }));
   await f.page.getByRole('button', { name: '命令', exact: true }).click();
   await expect(f.page.locator('.cmd-recent-empty')).toBeVisible();
@@ -318,6 +319,7 @@ test('SC-CMD-12 默认空态参数归属与历史回看', async t => {
  * 单号：REQ-20261031-004；来源commands-boundary-completion.mjs#commandListAndEligibilityModel。
  */
 test('SC-CMD-13 初始化必填与运行资格矩阵', async t => {
+  // 输入：【文件】先为空项目，再为包含REQ-20261001-001的看板；【界面】搜索带空白的show，填写编号，挂起真实执行响应。
   const empty = await openCommands(t, { uninitializedBoard: true });
   await pickCommand(empty, 'show');
   await empty.page.locator('.cmd-params input').first().fill('REQ-20261001-001');

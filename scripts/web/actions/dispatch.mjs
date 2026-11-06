@@ -187,3 +187,6 @@ export function cxWaitingText(w) {
   if (w.kind === 'deps-blocked') return cxDepBlockedText(w); // BUG-20260906-005：与队列已空明确区分
   return esc(CX_WAITING_LABEL[w.kind] || w.kind);
 }
+
+// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { fetchDispatchStatus, fetchDispatchRuns, fetchDispatchRun, fetchDispatchRunLog, fetchDispatchPending, fetchDispatchSettings, saveDispatchSettings, fetchCodexModels, fetchCodexModelInherit, fetchDispatchPreflight, probeDispatchModel, toggleCodexDispatch, stopCodexRun, resumeDispatchItem, retryDispatchItem, refreshDispatchData, refreshDispatchPending, appendRunLogData, CX_PHASE_LABEL, CX_WAITING_LABEL, CX_PENDING_LABEL, CX_SOURCE_LABEL, cxDepBlockedText, cxWaitingText };

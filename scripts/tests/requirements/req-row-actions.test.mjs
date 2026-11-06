@@ -17,9 +17,9 @@ test('SC-REQ-ROW-01 行内按钮顺序与信息区无复制', async t => {
   const f = await openBoard(t, boardData({ items }));
   const acts = row(f, items[0].id).locator('.row-acts .btn');
   // 预期 1：操作区恰四个按钮，DOM 顺序为 复制 → 接受 → 修改 → 删除
-  const order = await acts.evaluateAll((els) => els.map((el) => el.getAttribute('data-copy-id') != null
-    ? 'copy' : el.getAttribute('data-accept-id') != null ? 'accept'
-    : el.getAttribute('data-rename-id') != null ? 'rename' : el.hasAttribute('data-delete-id') ? 'delete' : 'other'));
+  const order = await acts.evaluateAll((els) => els.map((el) => el.getAttribute('data-copy-id') != null /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
+    ? 'copy' : el.getAttribute('data-accept-id') != null ? 'accept' /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
+    : el.getAttribute('data-rename-id') != null ? 'rename' : el.hasAttribute('data-delete-id') ? 'delete' : 'other')); /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
   assert.deepEqual(order, ['copy', 'accept', 'rename', 'delete'], '按钮顺序应为 复制 → 接受 → 修改 → 删除');
   // 预期 2：信息区（单号 .item-id）无复制按钮，复制入口只在操作区且为图标模式
   await expect(row(f, items[0].id).locator('.item-id [data-copy-id]')).toHaveCount(0);

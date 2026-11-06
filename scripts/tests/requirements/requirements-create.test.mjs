@@ -34,7 +34,7 @@ test('SC-REQ-CREATE-01 新建面板打开取消与重开', async t => {
   // 预期 2：取消后面板关闭、焦点回新建按钮、零写入
   await expect(f.page.locator(SEL.newModal)).toBeHidden();
   await expect(f.page.locator(SEL.newButton)).toBeFocused();
-  assert.equal(readItems(f).length, 0);
+  assert.equal(readItems(f).length, 0, '新建面板打开取消与重开');
   // 输入：③ 再点「新建」看表单
   await f.page.locator(SEL.newButton).click();
   // 预期 3：重开表单清空
@@ -55,8 +55,8 @@ test('SC-REQ-CREATE-02 空白标题在前端拒绝', async t => {
   // 预期 1：toast「标题不能为空」
   await expect(f.page.locator(SEL.toast)).toContainText('标题不能为空');
   // 预期 2：无新建 POST、无条目落盘（前端拦截，不依赖后端校验）
-  assert.equal(f.requests('POST', '/api/new').length, 0);
-  assert.equal(readItems(f).length, 0);
+  assert.equal(f.requests('POST', '/api/new').length, 0, '无新建 POST、无条目落盘（前端拦截，不依赖后端校验）');
+  assert.equal(readItems(f).length, 0, '空白标题在前端拒绝');
 });
 
 /** 场景：创建需求时标题与描述归一持久化，恰一次 POST 并生成含单号的创建留痕提交。单号 REQ-20261021-001。 单号 REQ-20260908-017（来源 new-item-nav.test.mjs）。 */
@@ -72,14 +72,14 @@ test('SC-REQ-CREATE-03 创建需求并持久化说明', async t => {
   await expect(f.page.locator(SEL.newModal)).toBeHidden();
   await expect(f.page.locator(SEL.reqList)).toContainText('新增需求');
   const [created] = readItems(f);
-  assert.equal(created.title, '新增需求');
-  assert.equal(created.status, 'submitted');
+  assert.equal(created.title, '新增需求', '创建需求并持久化说明');
+  assert.equal(created.status, 'submitted', '创建需求并持久化说明');
   // 预期 2：README 描述节含两行改动
   const readme = f.environment.fs.readTextFile(`${itemDirectory(created)}/README.md`);
-  assert.match(readme, /第一行\n第二行/);
+  assert.match(readme, /第一行\n第二行/, '创建需求并持久化说明');
   // 预期 3：恰一次 POST，内存 Git 生成含单号的创建留痕提交
-  assert.equal(f.requests('POST', '/api/new').length, 1);
-  assert.ok(f.environment.git.t_log().some(entry => entry.subject.includes(created.id)));
+  assert.equal(f.requests('POST', '/api/new').length, 1, '恰一次 POST，内存 Git 生成含单号的创建留痕提交');
+  assert.ok(f.environment.git.t_log().some(entry => entry.subject.includes(created.id)), '创建需求并持久化说明');
 });
 
 /** 场景：「创建并接受」单次请求直接落盘 accepted，无需额外状态 POST。单号 REQ-20261021-001。 单号 REQ-20260910-015（来源 create-accept-ui-20260910-015.test.mjs）。 */
@@ -92,8 +92,8 @@ test('SC-REQ-CREATE-04 创建需求并接受', async t => {
   // 预期 1：单次请求直接落盘 accepted（无额外状态 POST）
   await expect(f.page.locator(SEL.newModal)).toBeHidden();
   const [created] = readItems(f);
-  assert.equal(created.status, 'accepted');
-  assert.equal(f.requests('POST', `/api/item/${created.id}/status`).length, 0);
+  assert.equal(created.status, 'accepted', '创建需求并接受');
+  assert.equal(f.requests('POST', `/api/item/${created.id}/status`).length, 0, '创建需求并接受');
   // 输入：切「已接受」档看列表
   await lane(f, 'accepted');
   // 预期 2：已接受档列表可见该条目
@@ -116,14 +116,14 @@ test('SC-REQ-CREATE-05 切换类型创建独立 Bug', async t => {
   // 预期 2：生成独立 BUG- 编号（非从属、parent=null）
   await expect(f.page.locator(SEL.newModal)).toBeHidden();
   const [created] = readItems(f);
-  assert.equal(created.type, 'bug');
-  assert.match(created.id, /^BUG-/);
-  assert.equal(created.parent, null);
+  assert.equal(created.type, 'bug', '切换类型创建独立 Bug');
+  assert.match(created.id, /^BUG-/, '切换类型创建独立 Bug');
+  assert.equal(created.parent, null, '切换类型创建独立 Bug');
   const creates = f.requests('POST', '/api/new');
   assert.equal(creates.length, 1, '页面创建独立 Bug 只提交一次');
   assert.equal(Object.hasOwn(JSON.parse(creates[0].body), 'parent'), false, '页面提交不得夹带归属需求');
   // 预期 3：条目目录落在 bugs/ 下，README 用「## 现象」节
-  assert.match(f.environment.fs.readTextFile(`${itemDirectory(created)}/README.md`), /## 现象/);
+  assert.match(f.environment.fs.readTextFile(`${itemDirectory(created)}/README.md`), /## 现象/, '条目目录落在 bugs/ 下，README 用「## 现象」节');
   // 预期 4：moveBug 归属的存量 Bug（parent 非空）仍可正常读取整理
   const legacy = item(2, { id: 'BUG-20260901-001', type: 'bug', parent: 'REQ-20260901-002', title: '存量归属 Bug' });
   const f2 = await openReqBoard(t, boardData({ items: [legacy] }));
@@ -146,13 +146,13 @@ test('SC-REQ-CREATE-06 创建失败保留草稿并可重试', async t => {
   await expect(f.page.locator(SEL.toast)).toContainText('创建服务暂不可用');
   await expect(f.page.locator(SEL.newTitleInput)).toHaveValue('失败后重试');
   await expect(f.page.locator(SEL.newDescInput)).toHaveValue('必须保留描述');
-  assert.equal(readItems(f).length, 0);
+  assert.equal(readItems(f).length, 0, '创建失败保留草稿并可重试');
   // 输入：③ 再点创建（重试）
   await f.page.locator(SEL.newSubmitButton).click();
   // 预期 2：重试后面板关闭、恰一条落盘、共 2 次 POST
   await expect(f.page.locator(SEL.newModal)).toBeHidden();
-  assert.equal(readItems(f).length, 1);
-  assert.equal(f.requests('POST', '/api/new').length, 2);
+  assert.equal(readItems(f).length, 1, '创建失败保留草稿并可重试');
+  assert.equal(f.requests('POST', '/api/new').length, 2, '创建失败保留草稿并可重试');
 });
 
 /** 场景：创建在途时两个提交按钮均禁用，强制提交不产生第二个请求，放行后正常创建。单号 REQ-20261021-001。 单号 REQ-20260910-015（来源 create-accept-ui-20260910-015.test.mjs）。 单号 REQ-20261031-004（来源 application-composition.mjs#creationUsesOneFactoryAndFreezesRequestProject）。 */
@@ -178,11 +178,11 @@ test('SC-REQ-CREATE-07 创建在途禁用重复提交', async t => {
   // 预期 3：放行后正常创建一条，标题归一去空白
   await expect(f.page.locator(SEL.newModal)).toBeHidden();
   const [created] = readItems(f);
-  assert.equal(created.title, '只创建一次');
+  assert.equal(created.title, '只创建一次', '创建在途禁用重复提交');
   // 预期 4：请求绑定发起时的目标项目（公共 project 查询参数为当前项目根，不因迟到漂移）
   const calls = f.requests('POST', '/api/new');
-  assert.equal(calls.length, 1);
-  assert.equal(new URLSearchParams(calls[0].query).get('project'), PROJECT_ROOT);
+  assert.equal(calls.length, 1, '创建在途禁用重复提交');
+  assert.equal(new URLSearchParams(calls[0].query).get('project'), PROJECT_ROOT, '创建在途禁用重复提交');
 });
 
 /** 场景：截图上传计数、缩略图大图预览开关（单击与双击两路）与移除，全程不发出创建请求。单号 REQ-20261021-001。 单号 REQ-20260909-009（来源 item-shot-ui.test.mjs）。 单号 REQ-20260910-017（来源 new-shot-preview-20260910-017.test.mjs）。 */
@@ -214,7 +214,7 @@ test('SC-REQ-CREATE-08 上传截图移除与预览', async t => {
   await f.page.getByRole('button', { name: '移除 example.svg', exact: true }).click();
   // 预期 4：移除后计数 0/9，全程无创建 POST
   await expect(f.page.locator(SEL.shotCount)).toHaveText('0 / 9');
-  assert.equal(f.requests('POST', '/api/new').length, 0);
+  assert.equal(f.requests('POST', '/api/new').length, 0, '上传截图移除与预览');
 });
 
 /** 场景：截图类型、大小与数量校验——PDF、超 8MB、第 10 张均被拒且不加入。单号 REQ-20261021-001。 单号 REQ-20260909-009（来源 item-attachment-serve.test.mjs）。 */
@@ -253,9 +253,9 @@ test('SC-REQ-CREATE-10 带截图创建并归档附件', async t => {
   const [created] = readItems(f);
   const directory = itemDirectory(created);
   const [attachment] = f.environment.fs.listDir(`${directory}/attachments`);
-  assert.equal(f.environment.fs.readTextFile(`${directory}/attachments/${attachment}`), SVG);
+  assert.equal(f.environment.fs.readTextFile(`${directory}/attachments/${attachment}`), SVG, '带截图创建并归档附件');
   // 预期 2：README 写入 attachments/ 相对引用
-  assert.match(f.environment.fs.readTextFile(`${directory}/README.md`), /attachments\//);
+  assert.match(f.environment.fs.readTextFile(`${directory}/README.md`), /attachments\//, 'README 写入 attachments/ 相对引用');
   // 输入：④ 打开新条目详情切 README 页签
   await row(f, created.id).click();
   await f.page.locator(drawerTab('README.md')).click();
@@ -278,13 +278,13 @@ test('SC-REQ-CREATE-11 截图能力预检失败保留草稿', async t => {
   await f.page.locator(SEL.newSubmitButton).click();
   // 预期 1：失败提示指引「服务版本过旧」需重启，零创建 POST，草稿与截图保留
   await expect(f.page.locator(SEL.toast)).toContainText('服务版本过旧');
-  assert.equal(f.requests('POST', '/api/new').length, 0);
+  assert.equal(f.requests('POST', '/api/new').length, 0, '截图能力预检失败保留草稿');
   await expect(f.page.locator(SEL.shotCount)).toHaveText('1 / 9');
   // 输入：④ 故障消失后再点创建
   await f.page.locator(SEL.newSubmitButton).click();
   // 预期 2：重试创建成功
   await expect(f.page.locator(SEL.newModal)).toBeHidden();
-  assert.equal(readItems(f).length, 1);
+  assert.equal(readItems(f).length, 1, '截图能力预检失败保留草稿');
 });
 
 /** 场景：标题中的 HTML 按纯文字原样展示，不渲染元素也不发出标签内资源请求。单号 REQ-20261021-001。 */
@@ -301,7 +301,7 @@ test('SC-REQ-CREATE-12 标题中的 HTML 按文字展示', async t => {
   await expect(f.page.locator(SEL.cardTitle)).toHaveText(title);
   // 预期 2：不渲染 img 元素、不发出标签内资源请求，落盘标题原样
   await expect(f.page.locator(SEL.cardTitleImage)).toHaveCount(0);
-  assert.equal(readItems(f)[0].title, title);
+  assert.equal(readItems(f)[0].title, title, '标题中的 HTML 按文字展示');
 });
 
 
@@ -324,7 +324,7 @@ test('SC-REQ-CREATE-13 粘贴分流图片入截图', async t => {
     dt.items.add(new File([new Uint8Array([1])], 'doc.pdf', { type: 'application/pdf' }));
     const ev = new Event('paste', { bubbles: true, cancelable: true });
     Object.defineProperty(ev, 'clipboardData', { value: dt });
-    document.dispatchEvent(ev);
+    document.dispatchEvent(ev); /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
   });
   // 预期 1：只有 PNG 进入截图草稿
   await expect(f.page.locator(SEL.shotCount)).toHaveText('1 / 9');
@@ -342,6 +342,7 @@ test('SC-REQ-CREATE-13 粘贴分流图片入截图', async t => {
  * 单号：REQ-20261031-004；来源form-search-migration.mjs#attachmentProbeNetworkFailureDoesNotDiscardInput、newItemPayloadAndAcceptedMarker。
  */
 test('SC-REQ-CREATE-14 探针网络失败仍创建接受并保留附件', async t => {
+  // 输入：【文件】空看板；【浏览器网络】仅屏蔽附件探针URL；【界面】选Bug、填标题描述、上传PNG/JPG并创建且接受。
   const f = await openReqBoard(t, boardData());
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jGd0AAAAASUVORK5CYII=', 'base64');
   const protocol = await f.context.newCDPSession(f.page), blocked = [];
@@ -371,6 +372,7 @@ test('SC-REQ-CREATE-14 探针网络失败仍创建接受并保留附件', async 
  * 单号：REQ-20261031-004；来源form-search-migration.mjs#newFormIsSingleFlightAndProjectBound、view-boundary-migration.mjs#newFormProjectIsolation。
  */
 test('SC-REQ-CREATE-15 创建迟到隔离新项目草稿', async t => {
+  // 输入：【文件】两个注册项目；【界面】主项目创建响应在途时切到第二项目并填写新草稿，放行后再次创建。
   const other = '/mock/create-second';
   const f = await openReqBoard(t, boardData({ seed(fs) {
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status']) fs.mkdirSync(`${other}/agent-team-board/${dir}`);

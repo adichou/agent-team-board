@@ -6,7 +6,7 @@
 import { register } from 'node:module';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import * as core from '../../lib/core.mjs';
+import { claim, report } from '../../lib/core.mjs';
 
 let hookInstalled = false;
 const modules = ['scheduler', 'codex-adapter', 'codex-preflight'].map(name => new URL(`../../lib/${name}.mjs`, import.meta.url).href);
@@ -101,7 +101,7 @@ function fStartingRun(root) {
       try {
         const run = JSON.parse(liteFs.readFileSync(`${runsRoot}/${name}/run.json`, 'utf8'));
         if (!TERMINAL_PHASES.includes(run.phase)) hits.push(run); // 在途（reserved/starting/running…）
-      } catch { /* 半写记录跳过 */ }
+      } catch (error) { void error; /* 半写记录跳过 */ }
     }
     return hits.sort((a, b) => b.seq - a.seq || (b.runId > a.runId ? 1 : -1))[0] || null;
   } catch { return null; }
@@ -127,11 +127,11 @@ export function defineWorker(name, root, decide) {
           if (act.thread !== false) proc.stdout.write(`{"type":"thread.started","thread_id":"th-${run ? run.seq : 0}-${run ? run.attempts.length : 0}"}\n`);
           if (act.stderr) proc.stderr.write(String(act.stderr));
           if (act.report) {
-            core.claim(dataDirOf(root), run.itemId, run.itemId);
+            claim(dataDirOf(root), run.itemId, run.itemId);
             // 报告文件按条目类型落位（BUG 在 data/bugs/，verifyCompletion 按类型解析条目目录）
             const itemDir = `${dataDirOf(root)}/data/${run.itemId.startsWith('BUG') ? 'bugs' : 'requirements'}/${run.itemId}`;
             liteFs.writeFileSync(`${itemDir}/test-report.md`, '报告正文\n');
-            core.report(dataDirOf(root), run.itemId, { summary: '完成上报', by: run.itemId, run: { runId: run.runId } });
+            report(dataDirOf(root), run.itemId, { summary: '完成上报', by: run.itemId, run: { runId: run.runId } });
           }
         } catch (e) { console.error(`worker(${name}) 执行异常：`, e.stack?.split('\n').slice(0, 3).join(' | ')); }
         if (act.hang) { fHung.push(proc); return; }

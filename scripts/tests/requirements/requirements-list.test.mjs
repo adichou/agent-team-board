@@ -24,7 +24,7 @@ test('SC-REQ-LIST-01 已初始化的空列表', async t => {
   await expect(f.page.locator(SEL.reqList)).toContainText('暂无需求或 Bug');
   await expect(f.page.locator(SEL.drawer)).toContainText('选择左侧列表中的条目查看详情');
   // 预期 3：全程无业务 POST；轮询在线标记为「实时连接」
-  assert.equal(f.environment.http.requests.filter(r => r.method === 'POST').length, 0);
+  assert.equal(f.environment.http.requests.filter(r => r.method === 'POST').length, 0, '全程无业务 POST；轮询在线标记为「实时连接」');
   await expect(f.page.locator(SEL.pollState)).toHaveAttribute('title', '实时连接：每 2 秒自动刷新');
   assert.deepEqual(readItems(f), [], '默认装配不应隐式生成条目');
   assert.equal(f.environment.fs.exists(CONFIG_FILE), false, '默认装配不应隐式生成官网配置');
@@ -44,6 +44,7 @@ test('SC-REQ-LIST-01 已初始化的空列表', async t => {
  * 单号 REQ-20261021-007（来源 blackbox-rename-req-20261021-007.test.mjs）。
  */
 test('SC-REQ-LIST-09 基础种子与扩展播种顺序', async t => {
+  // 输入：【文件】需求含 design.md「扩展设计正文」，独立 Bug；扩展回调铺设官网配置及两个 Git 仓库。  【界面】打开需求设计页签，再打开 Bug 说明页签。
   const requirement = item(1, { docs: { 'design.md': '# 扩展设计正文' } });
   const bug = item(2, { id: 'BUG-20261001-002', type: 'bug' });
   const f = await openReqBoard(t, boardData({ items: [requirement, bug], seed(fs) {
@@ -85,7 +86,7 @@ test('SC-REQ-LIST-02 未初始化项目可通过页面初始化', async t => {
   await f.page.locator(SEL.initButton).click();
   // 预期 2：初始化后看板可见，内存文件系统中生成 runtime/config.json
   await expect(f.page.locator(SEL.board)).toBeVisible();
-  assert.ok(f.environment.fs.exists(`${BOARD_ROOT}/runtime/config.json`));
+  assert.ok(f.environment.fs.exists(`${BOARD_ROOT}/runtime/config.json`), '未初始化项目可通过页面初始化');
 });
 
 /** 场景：六档筛选与计数，Bug 与需求统一展示。单号 REQ-20261021-001。 单号 BUG-20260908-020（来源 accepted-batch-entry.test.mjs）。 单号 REQ-20260906-013（来源 confirm-lane.test.mjs）。 单号 BUG-20260907-016（来源 req-filter-removed.test.mjs）。 单号 REQ-20261031-004（来源 app-controls-completion.mjs#itemVisibilityRulesRetainStatusAndTypeMeaning）。 */
@@ -105,10 +106,10 @@ test('SC-REQ-LIST-03 六档状态与 Bug 统一展示', async t => {
     ['planned', [items[2].id]], ['developing', [items[3].id]], ['confirming', [items[4].id]], ['done', [items[5].id]]]) {
     await lane(f, key);
     // 预期 2：每档只显示该档条目
-    assert.deepEqual((await f.page.locator(SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id))).sort(), ids.sort());
+    assert.deepEqual((await f.page.locator(SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id))).sort(), ids.sort(), '每档只显示该档条目');
   }
   // 预期 3：磁盘条目共 7 条不变
-  assert.equal(readItems(f).length, 7);
+  assert.equal(readItems(f).length, 7, '磁盘条目共 7 条不变');
   // 预期 4：提交标记按状态出现——待接受/已接受/已计划行无提交徽标（含 Bug 行），
   // 开发中未上报行同样无徽标；待测试（已上报）与已完成行显示「未提交」徽标（无 Git 提交时的真实状态）
   await lane(f, 'submitted');
@@ -159,20 +160,20 @@ test('SC-REQ-LIST-05 搜索标题和编号并清除', async t => {
   // 输入：先按带首尾空白的标题词「␣␣星际␣␣」搜索回车（真实搜索域与当前原始输入）
   await f.page.locator(SEL.searchInput).fill('  星际  ');
   await f.page.locator(SEL.searchInput).press('Enter');
-  // 预期 0：恰一次搜索请求，关键词归一（去首尾空白）且绑定当前项目，命中甲
+  // 预期 1：恰一次搜索请求，关键词归一（去首尾空白）且绑定当前项目，命中甲
   await expect(row(f, a.id)).toBeVisible();
   await expect(f.page.locator(SEL.reqRows)).toHaveCount(1);
   const searches = f.requests('GET', '/api/search');
-  assert.equal(searches.length, 1);
+  assert.equal(searches.length, 1, '搜索标题和编号并清除');
   const params = new URLSearchParams(searches[0].query);
-  assert.equal(params.get('q'), '星际');
-  assert.equal(params.get('project'), PROJECT_ROOT);
+  assert.equal(params.get('q'), '星际', '搜索标题和编号并清除');
+  assert.equal(params.get('project'), PROJECT_ROOT, '搜索标题和编号并清除');
   await expect(f.page.locator(SEL.searchFeedback)).toContainText('「星际」');
   // 输入：分别按标题词「星际」与完整单号搜索回车
   for (const query of ['星际', a.id]) {
     await f.page.locator(SEL.searchInput).fill(query);
     await f.page.locator(SEL.searchInput).press('Enter');
-    // 预期 1：每次只命中目标条目，搜索反馈可见且回显关键词与模块范围
+    // 预期 2：每次只命中目标条目，搜索反馈可见且回显关键词与模块范围
     await expect(row(f, a.id)).toBeVisible();
     await expect(row(f, b.id)).toBeHidden();
     await expect(f.page.locator(SEL.searchFeedback)).toBeVisible();
@@ -181,10 +182,10 @@ test('SC-REQ-LIST-05 搜索标题和编号并清除', async t => {
   }
   // 输入：点「清空搜索」
   await f.page.locator(SEL.searchClear).click();
-  // 预期 2：清除后恢复 2 行、输入框清空、条目状态不变
+  // 预期 3：清除后恢复 2 行、输入框清空、条目状态不变
   await expect(f.page.locator(SEL.reqRows)).toHaveCount(2);
   await expect(f.page.locator(SEL.searchInput)).toHaveValue('');
-  assert.equal(readState(f, a.id).status, 'submitted');
+  assert.equal(readState(f, a.id).status, 'submitted', '搜索标题和编号并清除');
 });
 
 /** 场景：文档正文搜索与点击命中。单号 REQ-20261021-001。 */
@@ -285,16 +286,16 @@ test('SC-REQ-VISUAL-02 全选图标与工具栏单行布局', async t => {
   assert.equal(allText.includes('☑') || allText.includes('☐'), false, '不得再使用投票框字形');
   // 预期 2：SVG 口径——viewBox 16、fill=none、stroke=currentColor，勾形 polyline 仅全选独有
   const allSvg = await selectAll.locator('svg').evaluate(el => ({
-    viewBox: el.getAttribute('viewBox'), fill: el.getAttribute('fill'), stroke: el.getAttribute('stroke'),
-    hidden: el.getAttribute('aria-hidden'), polyline: el.querySelectorAll('polyline').length,
+    viewBox: el.getAttribute('viewBox'), fill: el.getAttribute('fill'), stroke: el.getAttribute('stroke'), /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
+    hidden: el.getAttribute('aria-hidden'), polyline: el.querySelectorAll('polyline').length, /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
   }));
-  assert.deepEqual(allSvg, { viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', hidden: 'true', polyline: 1 });
-  assert.equal(await selectNone.locator('svg').evaluate(el => el.querySelectorAll('polyline').length), 0);
+  assert.deepEqual(allSvg, { viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', hidden: 'true', polyline: 1 }, '全选图标与工具栏单行布局');
+  assert.equal(await selectNone.locator('svg').evaluate(el => el.querySelectorAll('polyline').length), 0, '全选图标与工具栏单行布局');
   // 预期 3：两图标按钮定宽等高（icon-act 口径一致）
   const allBox = await selectAll.boundingBox(), noneBox = await selectNone.boundingBox();
   assert.ok(Math.abs(allBox.width - noneBox.width) < 1 && Math.abs(allBox.height - noneBox.height) < 1, '全选/全不选应等宽等高');
   // 预期 4：批量动作组恒不拆散（#captionActions 单行绑定）
-  assert.equal(await f.page.locator('#captionActions').evaluate(el => getComputedStyle(el).flexWrap), 'nowrap');
+  assert.equal(await f.page.locator('#captionActions').evaluate(el => getComputedStyle(el).flexWrap), 'nowrap', '批量动作组恒不拆散（#captionActions 单行绑定）');
   // 输入：勾选首项，动作组出现
   await row(f, items[0].id).getByRole('checkbox').check();
   // 预期 5：勾选不产生固定第二行——工具栏保持单行高度（计数在原行内追加，不折行）
@@ -408,6 +409,7 @@ test('SC-REQ-LIST-11 档位刷新恢复', async t => {
  * 单号 REQ-20261031-004（来源 board-sort.mjs#sortKeysResolveOnServer 稳定段）。
  */
 test('SC-REQ-LIST-12 同秒排序稳定与切换恢复', async t => {
+  // 输入：【文件】两条同秒更新的条目（单号序与时间序交错）。【界面】切最新更新排序；  再切创建时间降序，最后切回更新时间降序。
   const a = item(1, { createdAt: '2026-10-01T01:00:00Z', updatedAt: '2026-10-02T00:00:00Z' });
   const b = item(2, { createdAt: '2026-10-02T01:00:00Z', updatedAt: '2026-10-02T00:00:00Z' });
   const f = await openReqBoard(t, boardData({ items: [b, a] }));
@@ -427,6 +429,7 @@ test('SC-REQ-LIST-12 同秒排序稳定与切换恢复', async t => {
  * 单号：REQ-20261031-004；来源form-search-migration.mjs#searchLoadingErrorsAndRetryPreserveOldResults。
  */
 test('SC-REQ-LIST-13 搜索重查失败保留既有结果', async t => {
+  // 输入：【文件】两个标题含共享词的条目；【界面】先搜索成功，再挂起相同查询503响应、放行后点击重试。
   const f = await openReqBoard(t, boardData({ items: [item(1, { title: '共享搜索甲' }), item(2, { title: '共享搜索乙' })] }));
   await f.page.locator(SEL.searchInput).fill('共享搜索'); await f.page.locator(SEL.searchInput).press('Enter');
   await expect(f.page.locator(SEL.reqRows)).toHaveCount(2);

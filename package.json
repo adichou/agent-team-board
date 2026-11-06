@@ -5,11 +5,18 @@
   "private": true,
   "description": "Agent Team Board —— 智能体团队看板",
   "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "pretest": "npm run lint",
     "test": "node --test scripts/tests/**/*.test.mjs",
     "test:coverage": "node --test --experimental-test-coverage scripts/tests/**/*.test.mjs"
   },
   "devDependencies": {
+    "@eslint/json": "0.14.0",
     "@playwright/test": "1.64.1",
+    "eslint": "9.39.4",
+    "eslint-plugin-package-json": "0.91.2",
+    "eslint-plugin-playwright": "2.12.2",
+    "globals": "17.14.0",
     "istanbul-lib-instrument": "4.0.3"
   },
   "dependencies": {

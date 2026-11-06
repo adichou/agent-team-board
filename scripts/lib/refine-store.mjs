@@ -41,7 +41,7 @@ import {
   normalizePromptForDisplay,
 } from './task-settings.mjs';
 import { readRefineStates, setRefineItemState } from './refine-states.mjs';
-import * as confirmStore from './confirm-store.mjs';
+import { closeAnalysisConfirm, declareAnalysisConfirm } from './confirm-store.mjs';
 import { waitingAnalyzeConfirm, confirmOf as confirmRecordOf } from './confirm-states.mjs';
 
 export const REASON_MAX_CHARS = 200;   // fail reason / done summary 上限（与批次回执口径一致）
@@ -1010,7 +1010,7 @@ export function declareRefineHold(dataDir, runId, { reason = '', background = ''
   if (st.status !== 'accepted' && st.status !== 'planned') {
     throw new AtbError(`${run.itemId} 当前状态 ${st.status}，不属于分析阶段（accepted），不能声明分析挂起`);
   }
-  const rec = confirmStore.declareAnalysisConfirm(dataDir, {
+  const rec = declareAnalysisConfirm(dataDir, {
     itemId: run.itemId,
     runId,
     batchId: batch.batchId,
@@ -1227,7 +1227,7 @@ export function finishRefineRun(dataDir, runId, { result, summary = '', reason =
   // REQ-20260914-001：分析确认续跑后完成收尾——confirmed 记录随完成闭环（closed-done），
   // 队列此后才继续下一条（收尾本身不解除其他挂起）。
   if (result === 'done') {
-    confirmStore.closeAnalysisConfirm(dataDir, run.itemId, { by: 'system' });
+    closeAnalysisConfirm(dataDir, run.itemId, { by: 'system' });
   }
 
   // REQ-20260909-010：完善完成后自动转入计划（默认关闭）。done 终态与完善账本先落（完成事实不丢），

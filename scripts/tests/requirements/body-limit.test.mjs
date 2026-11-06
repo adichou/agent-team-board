@@ -19,6 +19,7 @@ const svgFile = (name, size) => {
  * 单号：BUG-20260907-004；REQ-20261031-004。
  */
 test('页面可创建携带大截图的需求', { timeout: 120000 }, async t => {
+  // 输入：【文件】空看板；【界面】上传 2 MiB SVG 截图并创建需求。
   const f = await openReqBoard(t, boardData());
   const image = svgFile('large.svg', 2 * MiB);
   assert.equal(readItems(f).length, 0, '初始看板应为空');
@@ -45,6 +46,7 @@ test('页面可创建携带大截图的需求', { timeout: 120000 }, async t => 
  * 单号：BUG-20260907-004；REQ-20261031-004。
  */
 test('页面截图总量超限后可修改草稿重试', { timeout: 180000 }, async t => {
+  // 输入：【文件】空看板；【界面】上传两张各 7 MiB SVG，提交失败后移除第二张并重试。
   const f = await openReqBoard(t, boardData());
   const first = svgFile('first.svg', 7 * MiB);
   const second = svgFile('second.svg', 7 * MiB);
@@ -81,6 +83,7 @@ test('页面截图总量超限后可修改草稿重试', { timeout: 180000 }, as
  * 单号：BUG-20260907-004；REQ-20261031-004。
  */
 test('页面描述超限后可修改草稿重试', { timeout: 180000 }, async t => {
+  // 输入：【文件】空看板；【界面】输入 UTF-8 编码超过 12 MiB 的描述并提交，失败后改为短描述重试。
   const f = await openReqBoard(t, boardData());
   const count = 3 * MiB + 1;
   assert.equal(readItems(f).length, 0, '初始看板应为空');
@@ -88,7 +91,7 @@ test('页面描述超限后可修改草稿重试', { timeout: 180000 }, async t 
   await f.page.locator(SEL.newTitleInput).fill('长描述重试');
   await f.page.locator(SEL.newDescInput).evaluate((el, count) => {
     el.value = '😀'.repeat(count);
-    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('input', { bubbles: true })); /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
   }, count);
   await f.page.locator(SEL.newSubmitButton).click();
   await expect(f.page.locator(SEL.toast)).toContainText('请求体过大', { timeout: 60000 });
