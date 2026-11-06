@@ -290,7 +290,9 @@ test('SC-BUILD-FLOW-12 构建页签快照恢复', async t => {
   url.searchParams.set('view', 'build');
   await f.page.goto(url.href);
   await expect(f.page.locator('#buildView')).toBeVisible();
-  await expect(f.page.locator('[data-bld-tab="branches"]')).toHaveClass(/active/);
+  // 满载并发（9 路 Playwright 并行）下快照恢复链路 restore→refresh→render 可超默认 5s
+  // （实测 5.8s 未达），放宽至 15s——同文件 FLOW-13 同口径；真回归仍限时变红，不挂死。
+  await expect(f.page.locator('[data-bld-tab="branches"]')).toHaveClass(/active/, { timeout: 15_000 });
 });
 
 /**
