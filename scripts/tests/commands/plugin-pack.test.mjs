@@ -22,12 +22,12 @@ function files(root, prefix = '') {
 
 /**
  * 场景：Agent 打包包含排除项和嵌套技能的插件树。
- * 输入：【文件】内存插件树含双宿主清单、技能文件、用户数据、依赖、桌面产物、Git 元数据和日志；【Agent】执行 pack。
+ * 输入：【文件】内存插件树含双宿主清单、技能文件、用户数据、依赖、桌面产物、Git 元数据、日志与覆盖率产物；【Agent】执行 pack。
  * 预期：允许的文件内容完整保留，所有排除项和符号链接不进入产物。
- * 单号：REQ-20260916-007、REQ-20261031-004。
+ * 单号 REQ-20260916-007、REQ-20261031-004。
  */
 test('Agent 对内存插件树执行打包排除规则', async () => {
-  // 输入：【文件】内存插件树含双宿主清单、技能文件、用户数据、依赖、桌面产物、Git 元数据和日志；【Agent】执行 pack。
+  // 输入：【文件】内存插件树含双宿主清单、技能文件、用户数据、依赖、桌面产物、Git 元数据、日志与覆盖率产物；【Agent】执行 pack。
   liteFs.t_mock({ exclude: ['/atb-test-system-exclusion'] });
   liteProcess.t_mock({ cwd: PROJECT_ROOT });
   liteChildProcess.t_mock();
@@ -39,6 +39,7 @@ test('Agent 对内存插件树执行打包排除规则', async () => {
       'package.json': '{}', 'README.md': '说明', 'agent-team-board/data/requirements/REQ-1/README.md': '用户数据',
       'agent-team-board/runtime/config.json': '{}', 'AGENTS.md': '仓库规则', 'node_modules/example/index.js': '依赖', 'electron/main.mjs': '桌面', 'output/app.dmg': '产物',
       'dist/build.js': '构建', '.git/config': '仓库元数据', 'commands/.git/config': '嵌套仓库元数据', 'debug.log': '日志', 'commands/nested.log': '嵌套日志',
+      'coverage/lint-cov/fixture/scripts/tests/lib/bad-helper.mjs': '覆盖率夹具',
     };
     for (const [name, content] of Object.entries(seeds)) {
       const target = path.join(PLUGIN_ROOT, name);
@@ -61,7 +62,7 @@ test('Agent 对内存插件树执行打包排除规则', async () => {
 /**
  * 场景：Agent 打包当前插件，检查分发内容与技能文件。
  * 输入：【文件】真实插件源码和隔离内存输出目录；【Agent】执行 pack。
- * 预期：输出包含双宿主清单及完整技能文件，英文说明引用英文图片；排除用户数据、依赖、桌面产物、Git 元数据与日志。
+ * 预期：输出包含双宿主清单及完整技能文件，英文说明引用英文图片；排除用户数据、依赖、桌面产物、Git 元数据、日志与覆盖率产物。
  * 单号：REQ-20260916-007、BUG-20260928-008、BUG-20260928-009、REQ-20261031-004。
  */
 test('Agent 打包插件并验证分发内容', async t => {
@@ -74,7 +75,7 @@ test('Agent 打包插件并验证分发内容', async t => {
   for (const name of ['.zcode-plugin/plugin.json', '.codex-plugin/plugin.json', 'scripts/atb.mjs', 'package.json']) {
     assert.equal(liteFs.existsSync(path.join(OUTPUT, name)), true, `分发包应包含 ${name}`);
   }
-  for (const name of ['agent-team-board', 'AGENTS.md', 'node_modules', 'electron', 'output', 'dist', '.git']) {
+  for (const name of ['agent-team-board', 'AGENTS.md', 'node_modules', 'electron', 'output', 'dist', 'coverage', '.git']) {
     assert.equal(liteFs.existsSync(path.join(OUTPUT, name)), false, `分发包不能包含 ${name}`);
   }
   const sourceSkills = files(path.join(PLUGIN_ROOT, 'skills')).filter(name => !name.split(path.sep).includes('.git') && !name.endsWith('.log'));

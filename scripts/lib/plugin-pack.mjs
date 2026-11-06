@@ -3,7 +3,7 @@
 //   agent-team-board/（项目根看板数据：data 用户数据与 runtime 应用数据均不进包——
 //     前者属使用方项目、后者不跨设备）、AGENTS.md（仅作仓库源码，对分发对象无意义）、
 //     node_modules/（零运行时依赖，全为开发工具链）、electron/ 与 output/（桌面 App
-//     构建链与产物，与插件分发属两条产品线）；另排除 .git/、dist/ 与日志文件。
+//     构建链与产物，与插件分发属两条产品线）；另排除 .git/、dist/、coverage/（本地覆盖率/插桩产物——曾漏排除致并行 lint 夹具重建与整仓拷贝竞态、产物随本机残留变化）与日志文件。
 // skills/ 完整随包分发（ZCode/Codex 双宿主各自按官方插件机制声明加载）。
 // 产物自校验：遍历输出树断言不含被排除路径。
 
@@ -19,6 +19,7 @@ export const PACK_EXCLUDES = [
   'electron',         // 桌面 App 构建链
   'output',           // 桌面 App 产物
   'dist',             // 构建产物
+  'coverage',         // 本地覆盖率/插桩产物（并行 lint 夹具重建曾与整仓拷贝竞态、产物随本机残留变化）
   '.git',             // 版本库元数据
 ];
 
