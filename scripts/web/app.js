@@ -2068,16 +2068,16 @@ function renderDrawer() {
     <header class="drawer-head">
       <div class="card-top">
         ${itemIdHtml(it.id)}
-        <button class="icon-btn" id="drawerClose" title="关闭" aria-label="关闭">✕</button>
+        <nav class="tabs drawer-tabs" role="tablist" aria-label="详情分页">
+          <button type="button" class="tab drawer-tab${tab === 'info' ? ' active' : ''}" role="tab" aria-selected="${tab === 'info' ? 'true' : 'false'}" data-tab="info">${esc(window.ATBActions.items.DOC_LABEL.info)}</button>
+          ${window.ATBActions.items.drawerDocTabs(it).map((d) => `<button type="button" class="tab drawer-tab${tab === d ? ' active' : ''}" role="tab" aria-selected="${tab === d ? 'true' : 'false'}" data-tab="${esc(d)}">${esc(window.ATBActions.items.DOC_LABEL[d] || d)}</button>`).join('')}
+          ${HIDDEN_VIEWS.has('oncall') ? '' : `<button type="button" class="tab drawer-tab${tab === 'disc' ? ' active' : ''}" role="tab" aria-selected="${tab === 'disc' ? 'true' : 'false'}" data-tab="disc">${esc(window.ATBActions.items.DOC_LABEL.disc)}</button>`}
+        </nav>
         ${testFlagHtml(it)}
+        <button class="icon-btn" id="drawerClose" title="关闭" aria-label="关闭">✕</button>
       </div>
       <h2>${esc(it.title)}</h2>
     </header>
-    <nav class="tabs drawer-tabs" role="tablist" aria-label="详情分页">
-      <button type="button" class="tab drawer-tab${tab === 'info' ? ' active' : ''}" role="tab" aria-selected="${tab === 'info' ? 'true' : 'false'}" data-tab="info">${esc(window.ATBActions.items.DOC_LABEL.info)}</button>
-      ${window.ATBActions.items.drawerDocTabs(it).map((d) => `<button type="button" class="tab drawer-tab${tab === d ? ' active' : ''}" role="tab" aria-selected="${tab === d ? 'true' : 'false'}" data-tab="${esc(d)}">${esc(window.ATBActions.items.DOC_LABEL[d] || d)}</button>`).join('')}
-      ${HIDDEN_VIEWS.has('oncall') ? '' : `<button type="button" class="tab drawer-tab${tab === 'disc' ? ' active' : ''}" role="tab" aria-selected="${tab === 'disc' ? 'true' : 'false'}" data-tab="disc">${esc(window.ATBActions.items.DOC_LABEL.disc)}</button>`}
-    </nav>
     <div class="drawer-body">
       <section class="drawer-pane${tab === 'info' ? '' : ' hidden'}" data-pane="info" role="tabpanel" aria-label="基本信息">
       <section class="meta-grid">

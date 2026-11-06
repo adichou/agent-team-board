@@ -730,7 +730,9 @@ span.state { color: var(--sc); font-weight: 650; }
   cursor: pointer;
 }
 .tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
-/* REQ-20260909-006：详情抽屉页签式布局——头部下方固定页签栏（覆盖 .tabs 共享间距），内容区按页签切换 */
+/* REQ-20260909-006：详情抽屉页签式布局——页签栏通用规则（覆盖 .tabs 共享间距），内容区按页签切换。
+   REQ-20261107-002 起条目详情抽屉（#drawer）的页签行收进单号行（编号右方），本通用规则保留给
+   同类结构的讨论详情抽屉（oncall.js #ocDetail，页签独立一行） */
 .drawer-tabs {
   display: flex;
   flex-wrap: wrap; /* 窄屏页签行换行，不产生横向滚动 */
@@ -740,6 +742,19 @@ span.state { color: var(--sc); font-weight: 650; }
   border-bottom: 1px solid var(--border);
   flex: none;
 }
+/* REQ-20261107-002：条目详情页签行收进单号行——紧随条目编号右方、与单号行垂直对齐，页签过多时
+   在行内换行（min-width:0 允许收缩、内部 flex-wrap 接管换行），不产生横向滚动；头部与内容区
+   分隔线由 .drawer-head 底边线承担，页签行不再自带内边距与底边线。改动收敛 #drawer 作用域：
+   讨论抽屉（#ocDetail .drawer-tabs 独立一行）与任务面板头部（.batch-drawer .drawer-head）不受影响 */
+#drawer .card-top .drawer-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border-bottom: none;
+}
+/* REQ-20261107-002：关闭按钮保持单号行最右可达（页签伸展后仍贴行右缘） */
+#drawer .card-top .icon-btn { margin-left: auto; }
 .drawer-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .drawer-pane > :first-child { margin-top: 0; }
 .md {
