@@ -1746,6 +1746,11 @@ const EN_CLI = {
   '标准输出 / 错误输出': 'stdout / stderr',
   '（无）': '(none)',
   '暂无测试用例文档': 'No test-cases document',
+  // REQ-20261107-003 条目详情「界面演示」内嵌页签（页签 / 加载中 / 失败 / 重试 / 网络异常）
+  '界面演示': 'UI demo',
+  '正在加载界面演示…': 'Loading UI demo…',
+  '界面演示加载失败': 'UI demo failed to load',
+  '网络异常或看板服务不可用': 'Network error or board service unavailable',
   '引用块': 'Code ref',
   '引用块错误：围栏内需为 JSON，path 与 method 必填且为非空字符串。': 'Code-ref error: the fence must contain JSON with non-empty "path" and "method" strings.',
   '当前用例已实际执行且通过': 'Current case was actually executed and passed',

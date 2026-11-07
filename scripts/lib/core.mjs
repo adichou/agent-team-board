@@ -23,6 +23,8 @@ import { waitingDevelopConfirm } from './confirm-states.mjs';
 // 与 git-flow 同款调用期依赖（batch 顶层不取本模块值，本模块仅在 setStatus 内调用），
 // ESM 循环导入可安全加载。
 import { cancelBlockedRunsWithItemDone } from './batch.mjs';
+// REQ-20261107-003：条目界面演示文件判定（getItemDetail 载荷 uiDemo 标记的单一真源）
+import { hasItemUiDemo } from './item-ui-demo.mjs';
 
 // REQ-20260916-007 目录布局：项目根 agent-team-board/ 板根，下分 data/（用户数据）与
 // runtime/（应用数据）。DATA_REL_DIR 语义 = 板根相对路径（server wouldWrite 与错误提示口径）。
@@ -1263,6 +1265,10 @@ export function getItemDetail(dataDir, id) {
   const { dir } = resolveItemDir(dataDir, id);
   const st = readStatus(dir);
   const detail = { ...st, docs: orderedDocs(dir) };
+  // REQ-20261107-003：界面演示页签显隐数据源——详情每次打开 / 刷新都重取载荷，天然满足
+  // 「重新判断文件存在性」（演示文件增删后刷新即生效）。不动 orderedDocs（ui-demo.html
+  // 不是 .md 文档，不入 docs / 全局搜索）。
+  detail.uiDemo = hasItemUiDemo(dir);
   if (st.type === 'requirement') {
     const bugs = childBugs(dir).map((b) => ({
       id: b.id, title: b.title, status: b.status, agentCompletedAt: b.agentCompletedAt,

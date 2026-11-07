@@ -1,0 +1,155 @@
+// REQ-20261107-003 条目界面演示内嵌路由（独立模块，server.mjs 在 handleCaseApiRoutes 之后一行
+// 分派；未匹配返回 false 放行——对齐 REQ-20261107-001 case-routes 模式，便于套件内 istanbul 自证）。
+//   GET /api/item/:id/demo-embed/:name —— 条目目录内演示 HTML 的 iframe 内嵌回包
+// 守卫链与既有 /demo/ 端点（server.mjs BUG-20260908-021）完全同口径：文件名白名单（无斜杠、
+// 无前导点、html/htm 后缀）、realpath 必须落在条目目录内、2MB 上限、nosniff、no-store、同款
+// 沙箱 CSP；唯一差异 frame-ancestors 'none' → 'self'——允许看板详情页以 iframe 内嵌。
+// 错误响应双形态（对齐 BUG-20260909-005 契约）：iframe 直接导航（GET 且 Accept 含 text/html）
+// 给人读 HTML 错误页；fetch 预检形态（Accept */* 等）给 JSON {error}，作为前端失败态与重试
+// 数据源。均只读项目内文件，不写任何条目状态。
+import fs from 'litenvi-node/lite-fs.mjs';
+import os from 'node:os';
+import path from 'node:path';
+import { resolveItemDir } from './core.mjs';
+
+const REGISTRY_PATH = () => process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
+
+// 与既有 /demo/ 端点同口径的文件名白名单与大小上限（本模块副本常量：不触碰 server.mjs 既有代码，
+// 其套件内源码 SHA 自证口径不受影响）
+const DEMO_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(html|htm)$/i;
+const DEMO_MAX_BYTES = 2 * 1024 * 1024;
+// 沙箱口径：演示约定为单文件、内联 CSS/JS、无外网依赖——只放行内联脚本/样式与 data: 资源；
+// fetch/XHR 随 default-src 'none' 收敛被禁，演示页无法触达看板管理 API；base-uri/form-action
+// 一并收紧；frame-ancestors 放行同源（看板详情页内嵌），跨站仍被拒。
+const DEMO_EMBED_CSP = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  'img-src data:',
+  'font-src data:',
+  'media-src data:',
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'self'",
+].join('; ');
+
+function f_escapeHtmlText(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+// 人读 HTML 错误页（iframe 直接导航形态）：收敛 CSP、nosniff、无脚本可执行，页内含原因。
+function f_sendDemoErrorPage(res, code, message) {
+  const body = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>界面演示打开失败</title></head>
+<body style="font:14px/1.7 -apple-system,'PingFang SC',sans-serif;color:#57606a;padding:32px">
+<h2 style="margin:0 0 12px;font-size:17px;color:#24292f">交互演示打开失败</h2>
+<p>${f_escapeHtmlText(message)}</p>
+<p>可回到看板条目详情的「界面演示」页签重试，或用系统浏览器直接打开条目目录下的该文件。</p>
+</body></html>`;
+  res.writeHead(code, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+// 错误响应双形态分派：Accept 含 text/html（iframe 直接导航）给人读页，其余给 JSON {error}。
+function f_respondError(res, code, message, asHtml) {
+  if (asHtml) {
+    f_sendDemoErrorPage(res, code, message);
+    return;
+  }
+  res.writeHead(code, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'no-store',
+  });
+  res.end(JSON.stringify({ error: message }));
+}
+
+// 已注册项目解析（与 case-routes 同口径，独立实现不改其既有函数）：?project= 必须与注册表
+// 条目一致；返回 realpath 后的项目根，失败抛错（统一落 catch-all 双形态回包）。
+function f_resolveProjectRoot(u) {
+  const raw = u.searchParams.get('project');
+  if (!raw) throw new Error('缺少 project 参数');
+  let registry;
+  try {
+    registry = JSON.parse(fs.readFileSync(REGISTRY_PATH(), 'utf8'));
+  } catch {
+    throw new Error('项目注册表不可读');
+  }
+  const projects = Array.isArray(registry.projects) ? registry.projects : [];
+  if (!projects.includes(raw)) throw new Error(`项目未注册：${raw}`);
+  return fs.realpathSync(raw);
+}
+
+// 路由入口：命中 /api/item/:id/demo-embed/:name 且 GET 才处理（返回 true），其余放行（false）。
+// 同步实现：守卫链与 ≤2MB 文件读取全为只读同步 fs，无请求体。
+export function handleDemoEmbedApiRoutes(req, res, u, pathname) {
+  const match = pathname.match(/^\/api\/item\/([^/]+)\/demo-embed\/([^/]+)$/);
+  if (!match || req.method !== 'GET') return false;
+  const asHtml = /text\/html/i.test(String(req.headers.accept));
+  try {
+    const root = f_resolveProjectRoot(u);
+    const board = path.join(root, 'agent-team-board');
+    if (!fs.existsSync(path.join(board, 'data'))) {
+      f_respondError(res, 400, `项目尚未初始化：未找到 agent-team-board/data 数据目录（${root}）`, asHtml);
+      return true;
+    }
+    const id = decodeURIComponent(match[1]);
+    const name = decodeURIComponent(match[2]);
+    let dir;
+    try {
+      dir = resolveItemDir(board, id).dir;
+    } catch {
+      f_respondError(res, 404, `条目 ${id} 在当前项目中不存在（或已删除）。`, asHtml);
+      return true;
+    }
+    if (!DEMO_NAME_RE.test(name)) {
+      f_respondError(res, 400, `演示路径非法：仅支持条目目录内的单文件名 .html（收到：${name}）`, asHtml);
+      return true;
+    }
+    let real;
+    try {
+      real = fs.realpathSync(path.join(dir, name));
+    } catch {
+      f_respondError(res, 404, `演示文件不存在：${name}（条目 ${id} 目录内未找到）`, asHtml);
+      return true;
+    }
+    const realDir = fs.realpathSync(dir);
+    if (real !== realDir && !(real + path.sep).startsWith(realDir + path.sep)) {
+      f_respondError(res, 400, `演示路径越出条目目录：${name}`, asHtml);
+      return true;
+    }
+    // realpath 圈定后 stat：普通文件才回包（同名目录 / 竞态删除一律按不可打开处理）
+    let demo = null;
+    try {
+      const st = fs.statSync(real);
+      if (st.isFile()) demo = { size: st.size };
+    } catch {}
+    if (!demo) {
+      f_respondError(res, 400, `不是可打开的演示文件：${name}`, asHtml);
+      return true;
+    }
+    if (demo.size > DEMO_MAX_BYTES) {
+      f_respondError(res, 400, `演示文件 ${name} ${(demo.size / 1024 / 1024).toFixed(1)}MB，超过 2MB 上限，不在线打开。`, asHtml);
+      return true;
+    }
+    const content = fs.readFileSync(real);
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Length': demo.size,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': DEMO_EMBED_CSP,
+      'Cache-Control': 'no-store',
+    });
+    res.end(content);
+    return true;
+  } catch (e) {
+    f_respondError(res, 400, e instanceof Error ? e.message : String(e), asHtml);
+    return true;
+  }
+}

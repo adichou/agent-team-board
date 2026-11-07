@@ -306,6 +306,15 @@ export async function loadItemAttachment(components, id, name) {
 export function docDemoUrl(components, itemId, name) {
   return apiUrl(`/api/item/${encodeURIComponent(itemId)}/demo/${encodeURIComponent(name)}`, components.state.project);
 }
+
+// REQ-20261107-003：界面演示内嵌——demo-embed 端点 URL（iframe src）与预检原始响应形态
+// （不抛错保留状态码；失败态与重试数据源由编排层判定）。均固定约定文件 ui-demo.html。
+export function uiDemoEmbedUrl(components, itemId) {
+  return apiUrl(`/api/item/${encodeURIComponent(itemId)}/demo-embed/ui-demo.html`, components.state.project);
+}
+export function probeUiDemoEmbed(components, itemId) {
+  return fetchApiResponse(`/api/item/${encodeURIComponent(itemId)}/demo-embed/ui-demo.html`, {}, components.state.project);
+}
 export function docAttachmentUrl(components, itemId, name) {
   return apiUrl(`/api/item/${encodeURIComponent(itemId)}/attachment/${encodeURIComponent(name)}`, components.state.project);
 }
@@ -712,6 +721,7 @@ export const DOC_LABEL = {
   info: '基本信息',
   disc: '讨论纪要', // REQ-20260909-013：页签随讨论模块暂态隐藏（模板与数据机制保留，恢复见条目 design.md）
   'README.md': '说明',
+  'ui-demo': '界面演示', // REQ-20261107-003：条目目录存在 ui-demo.html 时显示的内嵌演示页签
   'design.md': '设计',
   'licenses.md': '开源许可', // REQ-20260909-015：条目引用开源库时维护 licenses.md，页签插在「设计」之后
   cases: '测试用例', // REQ-20261007-001：结构化测试用例页签（原 test-cases.md 文档页签升级）
@@ -732,13 +742,15 @@ export function backingDocOf(tab) {
   return STRUCTURED_BACKING_DOC[tab] || tab;
 }
 
-// 文档页签序列：固定序列 + 条件附加——licenses.md 插「设计」之后；test-report.md 排末位
-//（REQ-20260909-015：存在才显示，同 test-report 口径）。cases/coverage 为固定结构化页签（REQ-20261007-001）。
+// 文档页签序列：固定序列 + 条件附加——ui-demo（条目载荷 uiDemo 标记，REQ-20261107-003）插
+//「说明」之后；licenses.md 插「设计」之后；test-report.md 排末位（REQ-20260909-015：存在才
+// 显示，同 test-report 口径）。cases/coverage 为固定结构化页签（REQ-20261007-001）。
 export function drawerDocTabs(it) {
   const tabs = [...DRAWER_FIXED_DOC_TABS];
   if ((it.docs || []).includes('licenses.md')) {
     tabs.splice(tabs.indexOf('design.md') + 1, 0, 'licenses.md');
   }
+  if (it.uiDemo) tabs.splice(tabs.indexOf('README.md') + 1, 0, 'ui-demo');
   if ((it.docs || []).includes('test-report.md')) tabs.push('test-report.md');
   return tabs;
 }
@@ -762,6 +774,7 @@ export function createItemInteractionActions(components) {
   const {
     prepareEditRead, setEditView, fillEditForm, editReadError,
     renderDrawer, activateDrawerTab, showDocPlaceholder, renderItemDoc,
+    showUiDemoLoading, showUiDemoFrame, showUiDemoFailed, // REQ-20261107-003：演示内嵌三态视图
     focusEditTitle,
     acceptItems,
     closeDrawer,
@@ -944,6 +957,7 @@ export function createItemInteractionActions(components) {
   async function refreshDrawer() {
     const drawer = state.drawer, project = state.project;
     if (!drawer.id) return;
+    const wasDemoTab = drawer.tab === 'ui-demo'; // REQ-20261107-003：进入时是否在演示页签（回落判定基准）
     const mine = () => state.drawer === drawer && state.project === project;
     try {
       const item = await loadItemDetail({ state: { project } }, drawer.id);
@@ -957,6 +971,10 @@ export function createItemInteractionActions(components) {
         if (item.docs.includes(backingDocOf(cur))) await loadDoc(cur, false);
         else { drawer.doc = null; if (drawer.tab === cur) activateDrawerTab('info'); else showDocPlaceholder(); }
       }
+      // REQ-20261107-003：演示页签刷新重建——详情重渲染后仍在演示页签则重新预检装载内嵌框架；
+      // 演示文件被删除时页签已回落「说明」，补载说明内容，不残留旧演示画面。
+      if (drawer.tab === 'ui-demo') await loadUiDemoFrame();
+      else if (wasDemoTab) await loadDoc(drawer.tab, false);
     } catch (e) { if (mine()) { toast(e.message, true); closeDrawer(); } }
   }
   async function loadDoc(name, setActive) {
@@ -974,7 +992,32 @@ export function createItemInteractionActions(components) {
     } catch (e) { if (mine()) toast(e.message, true); }
   }
 
-  return { loadEditContent, refreshDrawer, loadDoc, submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction };
+  // REQ-20261107-003：界面演示内嵌装载——预检 demo-embed 端点（原始响应），成功装载 iframe，
+  // 失败保留页签给失败态与重试。seq + 页签复核隔离迟到回调（切页签 / 切条目后旧预检不落画面）。
+  async function loadUiDemoFrame() {
+    const drawer = state.drawer, project = state.project, id = drawer.id, it = drawer.item;
+    if (!id || !it || !it.uiDemo) return;
+    if (drawer.tab !== 'ui-demo') return;
+    const seq = drawer.uiDemoSeq = (drawer.uiDemoSeq || 0) + 1;
+    const mine = () => state.drawer === drawer && state.project === project
+      && drawer.uiDemoSeq === seq && drawer.tab === 'ui-demo';
+    showUiDemoLoading();
+    let res;
+    try {
+      res = await probeUiDemoEmbed({ state }, id);
+    } catch {
+      if (mine()) showUiDemoFailed('网络异常或看板服务不可用');
+      return;
+    }
+    if (!mine()) return;
+    if (res.ok) {
+      showUiDemoFrame(uiDemoEmbedUrl({ state }, id));
+      return;
+    }
+    showUiDemoFailed(res.body && typeof res.body.error === 'string' ? res.body.error : `${res.status} ${res.statusText}`);
+  }
+
+  return { loadEditContent, refreshDrawer, loadDoc, loadUiDemoFrame, submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction };
 }
 
 // 完善徽标的三态与存量缺字段回退口径。
@@ -1000,4 +1043,4 @@ export async function demoNavigation(href) {
 }
 
 // R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { submitNewItem, ACTION_UNDO, undoTargetFor, STATE_LABEL, ACTION_LABEL, postTransition, acceptItems, moveToPlanItems, removeFromPlanItems, rejectToSubmittedItems, loadItemDetail, loadDrawerItem, deleteItemFlow, renameItemTitle, editItemContent, loadItemDoc, fetchItemPolicy, saveItemPolicy, fetchItemTickets, probeItemAttachmentRoute, probeDiscussionAttachmentRoute, loadItemAttachment, docDemoUrl, docAttachmentUrl, probeDemoLink, createNewFormActions, descHeadingOf, extractDocSection, discStatusLabel, docKindOfLine, parseDocBlocks, docBlockMatches, docSelLines, docRefPath, buildDocRef, SHOT_MAX_COUNT, SHOT_MAX_BYTES, SHOT_IMAGE_EXT, SHOT_MIME_EXT, shotExtOf, shotPasteName, shotSizeText, shotValidate, itemAttachmentSupport, discussionAttachmentSupport, reqDiscPhase, reqDiscLatestRound, reqDiscKindOfLine, reqDiscParseBlocks, searchVisibleItems, submittedItems, planCandidates, implCandidates, plannedQueue, LANE_SELECTION, currentLaneSelection, scopeIdsFor, drawerNeighbors, DOC_LABEL, DRAWER_FIXED_DOC_TABS, DRAWER_STRUCTURED_TABS, STRUCTURED_BACKING_DOC, LEGACY_TAB_ALIASES, normalizeDrawerTab, backingDocOf, drawerDocTabs, drawerTabValid, searchItems, createItemInteractionActions, refineBadgeInfo, docDemoName, docImageName, demoNavigation };
+export default { submitNewItem, ACTION_UNDO, undoTargetFor, STATE_LABEL, ACTION_LABEL, postTransition, acceptItems, moveToPlanItems, removeFromPlanItems, rejectToSubmittedItems, loadItemDetail, loadDrawerItem, deleteItemFlow, renameItemTitle, editItemContent, loadItemDoc, fetchItemPolicy, saveItemPolicy, fetchItemTickets, probeItemAttachmentRoute, probeDiscussionAttachmentRoute, loadItemAttachment, docDemoUrl, docAttachmentUrl, uiDemoEmbedUrl, probeUiDemoEmbed, probeDemoLink, createNewFormActions, descHeadingOf, extractDocSection, discStatusLabel, docKindOfLine, parseDocBlocks, docBlockMatches, docSelLines, docRefPath, buildDocRef, SHOT_MAX_COUNT, SHOT_MAX_BYTES, SHOT_IMAGE_EXT, SHOT_MIME_EXT, shotExtOf, shotPasteName, shotSizeText, shotValidate, itemAttachmentSupport, discussionAttachmentSupport, reqDiscPhase, reqDiscLatestRound, reqDiscKindOfLine, reqDiscParseBlocks, searchVisibleItems, submittedItems, planCandidates, implCandidates, plannedQueue, LANE_SELECTION, currentLaneSelection, scopeIdsFor, drawerNeighbors, DOC_LABEL, DRAWER_FIXED_DOC_TABS, DRAWER_STRUCTURED_TABS, STRUCTURED_BACKING_DOC, LEGACY_TAB_ALIASES, normalizeDrawerTab, backingDocOf, drawerDocTabs, drawerTabValid, searchItems, createItemInteractionActions, refineBadgeInfo, docDemoName, docImageName, demoNavigation };

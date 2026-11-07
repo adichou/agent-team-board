@@ -95,6 +95,9 @@ function applicationActions() {
     activateDrawerTab: (...args) => activateDrawerTab(...args),
     showDocPlaceholder: (...args) => showDocPlaceholder(...args),
     renderItemDoc: (...args) => renderItemDoc(...args),
+    showUiDemoLoading: (...args) => showUiDemoLoading(...args), // REQ-20261107-003：演示内嵌三态视图
+    showUiDemoFrame: (...args) => showUiDemoFrame(...args),
+    showUiDemoFailed: (...args) => showUiDemoFailed(...args),
     focusEditTitle: (...args) => focusEditTitle(...args),
     editMsg: (...args) => editMsg(...args),
     openEditPanel: (...args) => openEditPanel(...args),
@@ -2178,6 +2181,7 @@ function activateDrawerTab(tab) {
   if (paneKey !== 'doc') return;
   const view = $('#docView');
   if (!view) return;
+  if (tab === 'ui-demo') drawer.doc = null; // REQ-20261107-003：演示不走文档缓存位，避免残留旧文档键
   const result = applicationActions().app.drawerDocument(tab);
   if (result.phase === 'absent') {
     // REQ-20261107-001：测试用例页签缺 test-cases.md 时给明确空态，不用占位提示
@@ -2193,7 +2197,9 @@ function activateDrawerTab(tab) {
     return;
   }
   view.innerHTML = '<p class="muted">加载中…</p>';
-  applicationActions().items.loadDoc(tab, false);
+  // REQ-20261107-003：界面演示页签走内嵌装载（预检 → 三态视图），文档页签仍走文档读取
+  if (tab === 'ui-demo') applicationActions().items.loadUiDemoFrame();
+  else applicationActions().items.loadDoc(tab, false);
 }
 
 function reqDiscussionsHtml(it) {
@@ -4382,6 +4388,29 @@ function prepareEditRead() { $('#editSave').disabled = true; }
 function fillEditForm(title, desc) { $('#eTitle').value = title; $('#eDesc').value = desc; $('#editSave').disabled = false; }
 function editReadError(message) { $('#editErrorText').textContent = `读取描述失败：${message}`; $('#editRetry').focus(); }
 function showDocPlaceholder() { $('#docView').innerHTML = '<p class="muted">选择上方文档查看</p>'; }
+
+// REQ-20261107-003：界面演示内嵌三态视图（装载编排归 action，View 只渲染）。
+// iframe 沙箱无 allow-same-origin / allow-top-navigation——演示脚本运行在不透明源，拿不到
+// 看板页引用与跨框 DOM、无法导航看板页面；服务端 CSP frame-ancestors 'self' 双保险。
+function showUiDemoLoading() {
+  const view = $('#docView');
+  if (!view) return;
+  view.classList.remove('ui-demo-host');
+  view.innerHTML = '<p class="muted" data-ui-demo-loading="1">正在加载界面演示…</p>';
+}
+function showUiDemoFrame(url) {
+  const view = $('#docView');
+  if (!view) return;
+  view.classList.add('ui-demo-host');
+  view.innerHTML = `<div class="ui-demo-embed" data-ui-demo-embed="1"><iframe class="ui-demo-frame" title="界面演示" src="${esc(url)}" sandbox="allow-scripts allow-forms allow-modals"></iframe></div>`;
+}
+function showUiDemoFailed(message) {
+  const view = $('#docView');
+  if (!view) return;
+  view.classList.remove('ui-demo-host');
+  view.innerHTML = `<div class="ui-demo-failed" data-ui-demo-failed="1"><p class="ui-demo-failed-title">界面演示加载失败</p><p class="muted">${esc(message)}</p><button type="button" class="btn" data-ui-demo-retry>重试</button></div>`;
+  view.querySelector('[data-ui-demo-retry]').addEventListener('click', () => applicationActions().items.loadUiDemoFrame());
+}
 
 function restoreSearchInput(q) { const input = $('#searchInput'); if (input) input.value = q; }
 function restoreGlobalSearchInput(q) { const input = $('#globalSearchInput'); if (input) input.value = q; }

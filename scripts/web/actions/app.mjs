@@ -1310,14 +1310,20 @@ export function createAppActions(components) {
     const it = state.drawer.item;
     // BUG-20261102-007：校验通过后须经 items 纯映射归一旧页签名（test-cases.md → cases）再落状态——
     // 此前原样返回旧值，快照恢复 / 深链被判有效却与当前页签序列恒不匹配，无任何页签选中。
+    const canonical = window.ATBActions.items.normalizeDrawerTab(tab);
+    // REQ-20261107-003：界面演示页签失效（演示文件被删除后刷新详情）回落「说明」；
+    // 其余失效页签维持「基本信息」回落。
     const value = it && window.ATBActions.items.drawerTabValid(tab, it, { oncallVisible: !HIDDEN_VIEWS.has('oncall') })
-      ? window.ATBActions.items.normalizeDrawerTab(tab)
-      : 'info';
+      ? canonical
+      : (canonical === 'ui-demo' ? 'README.md' : 'info');
     state.drawer.tab = value;
     return value;
   }
   function drawerDocument(tab) {
     const drawer = state.drawer, it = drawer.item;
+    // REQ-20261107-003：界面演示页签恒返回 loading——不走文档缓存，每次激活由 loadUiDemoFrame
+    // 重新预检装载，避免残留上一条目或已删除文件的旧画面。
+    if (tab === 'ui-demo') return { phase: 'loading' };
     // REQ-20261107-001：结构化页签（cases）按 backing 文档存在性判定，且不走缓存——
     // 每次激活重新读取渲染，引用块展示当前源码（方法位移后仍定位同一方法）。
     if (window.ATBActions.items.DRAWER_STRUCTURED_TABS.includes(tab)) {

@@ -677,6 +677,13 @@ span.state { color: var(--sc); font-weight: 650; }
 #drawer > .drawer-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .drawer-pane[data-pane="doc"] { flex: 1; display: flex; flex-direction: column; }
 .drawer-pane[data-pane="doc"] > .md { flex: 1; }
+/* REQ-20261107-003：界面演示内嵌——演示区随详情内容区伸缩，内容超出时 iframe 内部滚动，
+   宽窄屏均可用；失败态保持文档区普通排版。 */
+#docView.ui-demo-host { display: flex; flex-direction: column; }
+#docView .ui-demo-embed { flex: 1; min-height: 320px; }
+#docView .ui-demo-frame { width: 100%; height: 100%; border: 1px solid var(--border); border-radius: 8px; background: #fff; display: block; }
+#docView .ui-demo-failed { margin: 24px auto; max-width: 460px; text-align: center; }
+#docView .ui-demo-failed-title { font-size: 15px; font-weight: 600; color: var(--text, #24292f); margin: 0 0 6px; }
 .meta-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
