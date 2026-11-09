@@ -22,6 +22,7 @@ import {
   assertNoImplAttention,
 } from './core.mjs';
 import { FOLLOW_SESSION_PROMPT_LINE } from './task-settings.mjs';
+import { applyLitenviPrompt } from './litenvi-policy.mjs';
 import { autoCommitForRun, workingTreeSnapshot } from './git-flow.mjs';
 import { commitIncompleteReason, declareCommitConfirm } from './confirm-store.mjs';
 import { waitingDevelopConfirm, clipReasonKeepEnds } from './confirm-states.mjs';
@@ -496,7 +497,7 @@ export function generatePrompt({ projectRoot, workerSpecPath, batchId = null, de
     `调度核对入口：node ${atbPath} batch check --dir ${projectRoot}`,
     ...modelLine,
   ];
-  return [...common, '', ...params].join('\n');
+  return applyLitenviPrompt([...common, '', ...params].join('\n'), projectRoot, 'develop');
 }
 
 // 启动一轮批量开发（REQ-20260913-003 去批次化）：不再冻结候选快照、不再排队——
@@ -551,7 +552,15 @@ export function createBatch(dataDir, { ids = null, projectRoot, mode = 'zcode', 
   }
 
   const batchId = nextDispatchId(dataDir, 'batch');
-  const workerSpecPath = path.join(dispatchDir(dataDir), 'worker-spec.md');
+  let workerSpecPath = path.join(dispatchDir(dataDir), 'worker-spec.md');
+  const originalSpec = fs.readFileSync(workerSpecPath, 'utf8');
+  const selectedSpec = applyLitenviPrompt(originalSpec, projectRoot, 'develop');
+  if (selectedSpec !== originalSpec) {
+    // 开启时为本轮冻结规范，避免开关切换污染其他批次或默认关闭的行为。
+    workerSpecPath = path.join(path.dirname(batchPath(dataDir, batchId)), 'worker-spec.md');
+    fs.mkdirSync(path.dirname(workerSpecPath), { recursive: true });
+    fs.writeFileSync(workerSpecPath, selectedSpec);
+  }
   const prompt = generatePrompt({ projectRoot, workerSpecPath, agent: execAgent, modelSource: modelSource === 'follow' ? 'follow' : (modelSource === 'manual' ? 'manual' : null), model: modelSource === 'follow' ? null : model, level: modelSource === 'follow' ? null : level });
   const batch = {
     batchId,
@@ -565,6 +574,7 @@ export function createBatch(dataDir, { ids = null, projectRoot, mode = 'zcode', 
     // 仅显式 ids（终态任务单条目重建）作为队首种子落账。
     candidates: scoped ? base.map((x) => x.id) : [],
     prompt,
+    ...(selectedSpec !== originalSpec ? { workerSpecPath } : {}),
     status: 'prepared',
     pauseRequested: false,
     abortRequested: false,
@@ -754,7 +764,7 @@ export function nextItem(dataDir, batchId, { owner = null } = {}) {
       title: st.title,
       itemDir: dir,
       docs: orderedDocs(dir),
-      workerSpec: path.join(dispatchDir(dataDir), 'worker-spec.md'),
+      workerSpec: batch.workerSpecPath || path.join(dispatchDir(dataDir), 'worker-spec.md'),
       owner,
     };
   }
@@ -924,7 +934,7 @@ export function continueRun(dataDir, runId, { projectRoot = null, atbPath = ATB_
     '- 不代替人工接受条目或确认完成（accepted / planned / done 仅限人工）；',
     '- 不修改人工管理的业务状态（不退回已计划、不清除认领身份）。',
   ].join('\n');
-  return { ok: true, runId, itemId: run.itemId, title: st.title || '', owner: run.owner, prompt };
+  return { ok: true, runId, itemId: run.itemId, title: st.title || '', owner: run.owner, prompt: applyLitenviPrompt(prompt, root0, 'develop') };
 }
 
 // ---------- 已取消回执（BUG-20260916-003） ----------

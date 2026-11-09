@@ -1106,10 +1106,13 @@ async function refineCmd(rest) {
     console.log(`  条目目录：${r.itemDir}`);
     console.log(`  缺失原因：${r.reasons.join('、')}`);
     console.log(`  文档：${(r.docs || []).join(' · ') || '无'}`);
+    if (r.testingInstructions) console.log(r.testingInstructions);
     // REQ-20260908-015 / REQ-20260908-021 / BUG-20260908-017：完善口径收敛——需求只补 README（涉及 UI 界面展示须为
     // 可交互 html 演示：条目目录 ui-demo.html + README 界面展示节链接），design/test-cases 留待开发阶段；
     // 涉及 UI 的 Bug 同样须界面展示（演示建议对照缺陷现象与期望修复后状态）
-    const target = r.type === 'requirement'
+    const target = r.testingInstructions
+      ? '补全文档、引入对应 litenvi 依赖并编写可执行的 Blackbox 测试用例'
+      : r.type === 'requirement'
       ? '需求只补 README（描述 + 验收标准；涉及 UI 需含界面布局、交互行为、状态反馈与界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html）'
       : 'Bug 补现象/复现步骤/期望行为/验收说明（涉及 UI 的 Bug 同样须界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html）';
     console.log(`  下一步：直接编辑条目 markdown 补全——${target}（未知事实写「待确认」）→ refine done → 主会话 refine check`);

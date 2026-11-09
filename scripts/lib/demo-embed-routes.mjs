@@ -1,5 +1,5 @@
 // REQ-20261107-003 条目界面演示内嵌路由（独立模块，server.mjs 在 handleCaseApiRoutes 之后一行
-// 分派；未匹配返回 false 放行——对齐 REQ-20261107-001 case-routes 模式，便于套件内 istanbul 自证）。
+// 分派；未匹配返回 false 放行——对齐 REQ-20261107-001 case-routes 模式）。
 //   GET /api/item/:id/demo-embed/:name —— 条目目录内演示 HTML 的 iframe 内嵌回包
 // 守卫链与既有 /demo/ 端点（server.mjs BUG-20260908-021）完全同口径：文件名白名单（无斜杠、
 // 无前导点、html/htm 后缀）、realpath 必须落在条目目录内、2MB 上限、nosniff、no-store、同款
@@ -37,6 +37,56 @@ function f_escapeHtmlText(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));
+}
+
+// 演示页滚动条主题注入（REQ-20261107-003 内嵌体验增强）：iframe 是独立文档，不继承看板
+// scripts/web/style.css 的滚动条主题（BUG-20260903-003），演示页默认渲染系统滚动条，与看板
+// 细滚动条观感不一致。色值对齐站点两套主题变量（浅 rgba(102,116,140,.35)/.55、深
+// rgba(139,152,173,.30)/.50），并随系统深色与演示页 data-theme 开关切换。
+// 通道选择（实测结论，Chromium）：本路由回包的 iframe 带 sandbox（无 allow-same-origin），
+// opaque origin 文档的标准 scrollbar-color 渲染路径被强制为浅色白轨道且色值失效；而顶层
+// 声明标准属性又会按规范禁用 ::-webkit-* 自定义兜底——两者叠加曾导致「白贯穿条」。
+// 因此标准属性（scrollbar-width/scrollbar-color）收敛进 @supports not selector() 包裹，
+// 仅供 Firefox 等无 webkit 通道的引擎使用；Chrome/Edge/Safari 走 webkit 自定义通道。
+// 放在文档 head 最前，演示页自身如显式定义滚动条样式可按后来者优先覆盖。注入块保持纯
+// ASCII：与演示页声明的任意 charset（utf-8 / gbk 等）无编码冲突；utf-16 等编码下 latin1
+// 定位失配则自动跳过注入。
+const DEMO_SCROLLBAR_THEME_CSS = ':root{--atb-sb:rgba(102,116,140,.35);--atb-sb-h:rgba(102,116,140,.55)}'
+  + '@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--atb-sb:rgba(139,152,173,.30);--atb-sb-h:rgba(139,152,173,.50)}}'
+  + ':root[data-theme="dark"]{--atb-sb:rgba(139,152,173,.30);--atb-sb-h:rgba(139,152,173,.50)}'
+  + '::-webkit-scrollbar{width:8px;height:8px}'
+  + '::-webkit-scrollbar-thumb{background:var(--atb-sb);border-radius:99px}'
+  + '::-webkit-scrollbar-thumb:hover{background:var(--atb-sb-h)}'
+  + '::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}'
+  + '@supports not selector(::-webkit-scrollbar){html{scrollbar-width:thin;scrollbar-color:var(--atb-sb) transparent}}';
+const DEMO_SCROLLBAR_THEME_STYLE = `<style data-atb-demo-theme>${DEMO_SCROLLBAR_THEME_CSS}</style>`;
+const DEMO_SCROLLBAR_THEME_BYTES = Buffer.from(DEMO_SCROLLBAR_THEME_STYLE, 'utf8');
+
+// 定位注入点（返回字节偏移，-1 表示不注入）：显式 `<head …>` 开标签后优先（head 内容最前，
+// 演示页样式可覆盖）；无显式 head 开标签时 `</head>` 收口前（隐式 head 的末尾兜底）；
+// 连 head 标签都没有的 HTML5 隐式 head 形态（meta/title/style 直挂 html）取 `<html …>` 开标签后；
+// 无 html/head 结构的片段文档不猜锚点，原样回包。`<head` 用后瞻排除 `<header>` 误配。
+function f_injectScrollbarThemeOffset(s) {
+  let m = s.match(/<head(?=[\s/>])[^>]*>/i);
+  if (m) return m.index + m[0].length;
+  m = s.match(/<\/head\s*>/i);
+  if (m) return m.index;
+  m = s.match(/<html(?=[\s/>])[^>]*>/i);
+  if (m) return m.index + m[0].length;
+  return -1;
+}
+
+// 字节级安全注入：latin1 解码仅为字节保真的定位视图（1 字节 ↔ 1 字符，偏移即字节偏移），
+// 注入块为 ASCII 字节，按偏移拼接后原文其余字节原样保留——不整串 utf-8 重编码，避免对
+// 非 utf-8 演示页造成乱码。
+function f_injectScrollbarTheme(buf) {
+  const at = f_injectScrollbarThemeOffset(buf.toString('latin1'));
+  if (at < 0) return buf;
+  const out = Buffer.allocUnsafe(buf.length + DEMO_SCROLLBAR_THEME_BYTES.length);
+  buf.copy(out, 0, 0, at);
+  DEMO_SCROLLBAR_THEME_BYTES.copy(out, at);
+  buf.copy(out, at + DEMO_SCROLLBAR_THEME_BYTES.length, at);
+  return out;
 }
 
 // 人读 HTML 错误页（iframe 直接导航形态）：收敛 CSP、nosniff、无脚本可执行，页内含原因。
@@ -139,14 +189,16 @@ export function handleDemoEmbedApiRoutes(req, res, u, pathname) {
       return true;
     }
     const content = fs.readFileSync(real);
+    // 回包前注入滚动条主题样式（见 DEMO_SCROLLBAR_THEME_STYLE 注释）；长度按注入后实际正文计
+    const body = f_injectScrollbarTheme(content);
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
-      'Content-Length': demo.size,
+      'Content-Length': body.length,
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': DEMO_EMBED_CSP,
       'Cache-Control': 'no-store',
     });
-    res.end(content);
+    res.end(body);
     return true;
   } catch (e) {
     f_respondError(res, 400, e instanceof Error ? e.message : String(e), asHtml);

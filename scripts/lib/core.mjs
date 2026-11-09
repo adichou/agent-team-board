@@ -1122,9 +1122,9 @@ ${summary || '（未填写）'}
 
 ## 明细
 
-（过程证据口径 REQ-20261021-011：套件内断言 + 退出码——「npm test」全量退出码 0 即为本单证据，
-覆盖率由套件内自证用例插桩断言变更范围分支 100%；执行留痕 txt 与 coverage/execution/case-catalog
-等过程输出不再写入条目目录，仅留存本地临时目录调试）
+（过程证据口径：「npm test」全量退出码 0 即为本单证据；覆盖率统一以「npm run test:coverage」
+（node --test --experimental-test-coverage）内置报告为准，仅作报告不设套件内自证门槛；
+过程输出仅留存本地临时目录调试）
 `;
   fs.writeFileSync(path.join(dir, 'test-report.md'), md);
   st.lastReport = { at: now, coverage: cov, framework: framework || '', summary: summary || '', runId };

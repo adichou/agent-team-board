@@ -1,7 +1,7 @@
 // 共享归因工具（REQ-20261031-001 自研规则库）：来源绑定、加载表达式解析与真实路径归一。
 // 设计口径见条目 README R2/R4/R9/R10：按绑定归因而非变量名或全文正则；realpath 判定包归属；
 // 解析基准按 import/require 实际上下文，解析失败不静默放行（由调用方决定是否报错）。
-import fs from 'node:fs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 
 // minimatch 轻量实现：仅支持 `**`、`*`、`?` 与字面量（含 `/` 结尾目录形态），覆盖本仓配置需要。

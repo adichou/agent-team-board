@@ -3865,9 +3865,10 @@ async function handleApi(req, res, u, pathname) {
     if (!dataDir) throw new AtbError(`未找到 ${DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await readBody(req)) || '{}');
     // REQ-20260909-011：agents / models 键保留但忽略（兼容旧客户端不报错，不落盘——按 Agent 的
-    // 配置已随设置精简移除）；仅完善流转开关生效（REQ-20260909-010，省略即保留既有值）。
+    // 配置已随设置精简移除）；保存完善流转与 litenvi 开关，省略的分区保留既有值。
     const settings = saveTaskSettings(dataDir, {
       refine: body.refine ?? undefined,
+      litenvi: body.litenvi,
     });
     return sendJson(res, 200, { ok: true, settings });
   }

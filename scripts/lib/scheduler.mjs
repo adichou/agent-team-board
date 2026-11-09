@@ -6,6 +6,7 @@
 
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
+import { applyLitenviPrompt } from './litenvi-policy.mjs';
 import { spawnSync } from 'node:child_process';
 import { getItemDetail, listItems } from './core.mjs';
 import { acquireProjectLock, addModelPending, appendEvent, appendStderr, depsSatisfied, getRun, isTerminalPhase, lastRunForItem, listOpenRuns, loadItemModelSelection, loadSettings, newRun, readProjectLock, releaseProjectLock, resolveModelPending, runDir, saveItemModelSelection, saveSettings, stampProjectLock, updateRun } from './dispatch-store.mjs';
@@ -67,7 +68,7 @@ export function createHub() {
 // ---------- 提示词 ----------
 
 export function buildWorkerPrompt({ itemId, title, projectRoot, atbCliPath, runId }) {
-  return [
+  const prompt = [
     `请将当前会话名改为 ${itemId}。`,
     `你是本项目的开发执行者，处理智能体团队看板条目 ${itemId}：${title}`,
     `项目根：${projectRoot}（codex 已以 -C 指定工作目录，请勿切换目录）。执行编号：${runId}。`,
@@ -84,16 +85,18 @@ export function buildWorkerPrompt({ itemId, title, projectRoot, atbCliPath, runI
     '',
     '完成后输出简短总结并结束本轮；不要继续处理其他条目，不要派发子任务。',
   ].join('\n');
+  return applyLitenviPrompt(prompt, projectRoot, 'develop');
 }
 
-export function buildResumePrompt({ itemId, atbCliPath, runId, missing }) {
-  return [
+export function buildResumePrompt({ itemId, atbCliPath, runId, missing, projectRoot = null }) {
+  const prompt = [
     `继续条目 ${itemId} 的执行（执行编号 ${runId}，本项此前一轮已结束但未完成上报）。`,
     `缺失证据：${missing || '未收到有效 test-report 上报'}`,
     `若实施已完毕：node ${JSON.stringify(atbCliPath)} report ${itemId} --coverage <0-100> --framework <框架> --summary "<要点>" --by ${itemId} --run ${runId}`,
     '若未完毕：继续按条目文档 TDD 实施后上报。',
     '只处理这一个条目；不要引入其他条目的历史；完成后结束本轮。',
   ].join('\n');
+  return applyLitenviPrompt(prompt, projectRoot, 'develop');
 }
 
 // ---------- 工作区探针（C17：git 工作区不确定时暂停项目；非 git 项目无法判定，如实跳过） ----------
@@ -467,7 +470,7 @@ export function createScheduler({
     if (!fresh.cancelRequested && run.threadId && resumeCount < maxResumeRounds) {
       updateRun(dataDir, run.runId, { attempts: run.attempts });
       S.waiting = { kind: 'continuation', attempt: resumeCount + 1 };
-      const prompt = buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: v.reason });
+      const prompt = buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: v.reason, projectRoot });
       setTimeout(() => {
         if (S.current?.runId !== run.runId || S.stopping) return;
         if (getRun(dataDir, run.runId).cancelRequested) return; // 二次核对：竞态下仍可能已请求停止
@@ -496,7 +499,7 @@ export function createScheduler({
       const cancelled = S.stopping || !cur || cur.runId !== run.runId
         || cur.cancelRequested || getRun(dataDir, run.runId).cancelRequested;
       if (!cancelled) {
-        const prompt = buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: '网络错误自动重试' });
+        const prompt = buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: '网络错误自动重试', projectRoot });
         spawnAttempt(run, { kind: 'retry', resumeThreadId: run.threadId || undefined, prompt });
       }
     }, waitMs);
@@ -721,7 +724,7 @@ export function createScheduler({
         reasoningEffort: run.modelSnapshot ? run.modelSnapshot.reasoningEffort : null,
         modelSource: run.modelSnapshot ? run.modelSnapshot.source : null,
       };
-      const prompt = buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: '人工触发的恢复本项' });
+      const prompt = buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: '人工触发的恢复本项', projectRoot });
       spawnAttempt(run, { kind: 'resume', resumeThreadId: run.threadId, prompt });
       return { ok: true, runId: run.runId };
     },

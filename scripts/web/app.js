@@ -2067,6 +2067,12 @@ function renderDrawer() {
   applicationActions().app.normalizeDrawerTab(state.drawer.tab);
   const tab = state.drawer.tab;
   const drawer = $('#drawer');
+  // REQ-20261107-001 重建保位：提交状态轮询等会整抽屉重建——同条目重建时记录用户当前
+  // 滚动位置并在重建后恢复，不把视图拽回顶部（页面跳动）；按条目判定（页签切换不经
+  // renderDrawer，实时滚动即当前页签的正确位置）；换条目归零（新上下文）
+  const prevBody = drawer.querySelector('.drawer-body');
+  const restoreScroll = prevBody && renderDrawer.prevItemId === state.drawer.id ? prevBody.scrollTop : 0;
+  renderDrawer.prevItemId = state.drawer.id;
   drawer.innerHTML = `
     <header class="drawer-head">
       <div class="card-top">
@@ -2166,6 +2172,12 @@ function renderDrawer() {
   if (!HIDDEN_VIEWS.has('oncall')) bindReqDiscussions(it);
   if (!HIDDEN_VIEWS.has('oncall') && im.isRequirement) window.ATBReqDisc?.mount(it.id, state.project);
   syncAcceptance();
+  // REQ-20261107-001：覆盖率页签随抽屉重建自装载——提交状态轮询（refreshCommitStatus）等
+  // 路径会整体重建抽屉，报告页签不恢复即空白（生成完成 ≤2s 内恰有一次此类重建）；
+  // 传入重建前滚动位置，报告为异步渲染，装载完成后恢复（此处先行恢复会被短占位截断）。
+  if (state.drawer.tab === 'coverage') renderCoveragePane(restoreScroll);
+  const body = drawer.querySelector('.drawer-body');
+  if (body && restoreScroll) body.scrollTop = restoreScroll; // 同步内容即时恢复（异步页签由装载函数补齐）
 }
 
 function activateDrawerTab(tab) {
@@ -2203,8 +2215,10 @@ function activateDrawerTab(tab) {
     return;
   }
   view.innerHTML = '<p class="muted">加载中…</p>';
-  // REQ-20261107-003：界面演示页签走内嵌装载（预检 → 三态视图），文档页签仍走文档读取
+  // REQ-20261107-003：界面演示页签走内嵌装载（预检 → 三态视图）；REQ-20261107-001：测试
+  // 覆盖率页签自装载（报告展示/空态 + 头部生成工具栏）；其余文档页签走文档读取
   if (tab === 'ui-demo') applicationActions().items.loadUiDemoFrame();
+  else if (tab === 'coverage') renderCoveragePane();
   else applicationActions().items.loadDoc(tab, false);
 }
 
@@ -4013,7 +4027,7 @@ if (reqSortSel) {
 /* ---------- 设置模块（REQ-20260907-004；BUG-20260909-002 精简：模型/强度配置与运行环境检查移除） ---------- */
 
 function taskSettingsHtml(ts) {
-  const { autoPlan } = applicationActions().app.taskSettingsModel(ts);
+  const { autoPlan, litenviEnabled } = applicationActions().app.taskSettingsModel(ts);
   return `
     <section class="cx-config task-settings">
       <h4>批量任务</h4>
@@ -4023,6 +4037,14 @@ function taskSettingsHtml(ts) {
           <input type="checkbox" id="tsAutoPlan" aria-label="完善完成后自动转入计划"${autoPlan ? ' checked' : ''}> 完善完成后自动转入计划
         </label>
         <p class="muted small" style="margin:2px 0 0">开启后完善完成即自动移入计划；默认关闭＝人工移入计划。</p>
+      </div>
+      <div class="ts-block">
+        <label class="field-inline" for="tsLitenvi">是否引入 litenvi 依赖</label>
+        <select id="tsLitenvi" aria-label="是否引入 litenvi 依赖">
+          <option value="false"${!litenviEnabled ? ' selected' : ''}>否</option>
+          <option value="true"${litenviEnabled ? ' selected' : ''}>是</option>
+        </select>
+        <p class="muted small" style="margin:2px 0 0">默认否。开启后，AI 分析按 Node.js / Swift 技术栈引入 litenvi-node / litenvi-swift 并编写 Blackbox 测试；AI 开发以 lint 和本单用例通过为目标。</p>
       </div>
       <div class="dep-toolbar">
         <button type="button" class="btn primary" id="tsSave">保存批量任务设置</button>
@@ -4256,8 +4278,9 @@ function bindSettingsView(view) {
   view.querySelector('#tsRetry')?.addEventListener('click', () => renderSettingsView());
   const tsStatus = view.querySelector('#tsStatus'), tsSave = view.querySelector('#tsSave');
   view.querySelector('#tsAutoPlan')?.addEventListener('change', () => { if (tsStatus) tsStatus.textContent = '有未保存的更改'; });
+  view.querySelector('#tsLitenvi')?.addEventListener('change', () => { if (tsStatus) tsStatus.textContent = '有未保存的更改'; });
   tsSave?.addEventListener('click', () => applicationActions().app.saveTaskSettings(view.querySelector('#tsAutoPlan')?.checked,
-    (text) => { if (tsStatus) tsStatus.textContent = text; }, (busy) => { tsSave.disabled = busy; tsSave.textContent = busy ? '保存中…' : '保存批量任务设置'; }));
+    (text) => { if (tsStatus) tsStatus.textContent = text; }, (busy) => { tsSave.disabled = busy; tsSave.textContent = busy ? '保存中…' : '保存批量任务设置'; }, view.querySelector('#tsLitenvi')?.value === 'true'));
   for (const [id, kind] of [['#lmRetry', 'layout'], ['#gwRetry', 'git']]) view.querySelector(id)?.addEventListener('click', () => applicationActions().app.retrySettingsSection(kind, paint));
   const lmMigrate = view.querySelector('#lmMigrate');
   lmMigrate?.addEventListener('click', () => applicationActions().app.migrateDataLayout(paint, (text) => { const el = view.querySelector('#lmStatus'); if (el) el.textContent = text; }, (busy) => { lmMigrate.disabled = busy; }));
@@ -4417,6 +4440,24 @@ function showUiDemoFrame(url) {
   view.classList.add('ui-demo-host');
   view.innerHTML = `<div class="ui-demo-embed" data-ui-demo-embed="1"><iframe class="ui-demo-frame" title="界面演示" src="${esc(url)}" sandbox="allow-scripts allow-forms allow-modals"></iframe></div>`;
 }
+// REQ-20261107-001：测试覆盖率页签自装载——报告（coverage-report.md）按 Markdown 预览渲染
+//（复用文档页签渲染管线，含 md-rich 增强）或显示空态指引，头部「生成覆盖率报告」工具栏由
+// case-ref 增强层挂载；不走文档缓存，重新生成后重读重渲染。restoreScroll 为抽屉重建前
+// 滚动位置（renderDrawer 传入）：报告异步渲染，装载完成后恢复，重建不把视图拽回顶部。
+function renderCoveragePane(restoreScroll = 0) {
+  const view = $('#docView');
+  if (!view) return;
+  globalThis.ATBCaseRef?.enhanceCoverage(view, {
+    project: state.project,
+    item: state.drawer.id,
+    restoreScroll,
+    renderMarkdown(target, text) {
+      target.innerHTML = renderMd(text);
+      globalThis.ATBMdRich?.enhance(target);
+    },
+  });
+}
+
 function showUiDemoFailed(message) {
   const view = $('#docView');
   if (!view) return;

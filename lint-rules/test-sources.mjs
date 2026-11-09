@@ -3,7 +3,7 @@
 // require/createRequire 别名调用；沿本地 helper 依赖链检查可达禁用入口（循环安全）；
 // 页面用例必须经装配入口（直接或经认可 helper）；受限边界内无法解析目标的加载表达式报错；
 // 原生 HTTP 客户端与原生子进程入口按角色禁止（明确角色例外按文件登记）。
-import fs from 'node:fs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { evaluateStaticString, minimatch, packageNameOf, realpath, repoRelative } from './lib/attributions.mjs';
 

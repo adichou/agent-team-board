@@ -4272,21 +4272,31 @@ dl.bld-beta-facts dd { margin: 0; }
 .coderef .cr-error .ico { flex: none; }
 .coderef .cr-code { margin: 0; padding: 10px 12px; overflow: auto; max-height: 480px; }
 .coderef .cr-code code { font-size: 12px; line-height: 1.5; background: transparent; padding: 0; }
-/* REQ-20261107-001 头部标题行：需求标题居左，运行全部工具栏宿主居右（空宿主不占位） */
+/* REQ-20261107-001 头部标题行：需求标题居左，运行全部工具栏宿主居右（空宿主不占位；
+   宿主限宽——状态文案出现/变化不挤压标题换行，行高稳定不跳动） */
 .drawer-title-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
 .drawer-title-row h2 { margin: 0; flex: 1 1 auto; min-width: 0; }
-.cr-toolbar-host { flex: none; margin-left: auto; }
+.cr-toolbar-host { flex: none; margin-left: auto; max-width: 62%; min-width: 0; }
 .cr-toolbar-host:empty { display: none; }
 /* REQ-20261107-001 运行全部工具栏：按钮复用 .btn / .btn.accent / .btn.small 站点规范，
-   此处只做布局（容器无框线背景，直接融入标题行）；运行中/禁用态走 .btn:disabled 统一口径 */
-.cr-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 12.5px; }
+   此处只做布局（容器无框线背景，直接融入标题行；不换行+状态截断，防高度跳动）；
+   运行中/禁用态走 .btn:disabled 统一口径 */
+.cr-toolbar { display: flex; align-items: center; flex-wrap: nowrap; gap: 10px; font-size: 12.5px; min-width: 0; }
 .cr-toolbar .cr-runall { font-size: 12.5px; padding: 3px 12px; white-space: nowrap; }
-.cr-toolbar .cr-runall-status { color: var(--muted); white-space: nowrap; }
+.cr-toolbar .cr-coverage { white-space: nowrap; }
+.cr-toolbar .cr-runall-status { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .cr-toolbar .cr-nav { display: inline-flex; align-items: center; gap: 6px; }
 .cr-toolbar .cr-nav[hidden] { display: none; }
 .cr-toolbar .cr-nav-btn { font-size: 13px; padding: 2px 9px; line-height: 1.4; }
 .cr-toolbar .cr-nav-status { color: var(--warn); font-weight: 600; white-space: nowrap; }
 .coderef.cr-flash { outline: 2px solid var(--warn); box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 20%, transparent); }
+/* REQ-20261107-001 测试覆盖率页签：报告按 Markdown 预览渲染（复用 .md 文档排版），
+   运行输出代码围栏等宽展示；未注入渲染管线时降级纯文本 pre 同容器类 */
+.coverage-report pre { margin: .7em 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.6; overflow: auto; white-space: pre; }
+.coverage-report > pre { margin: 0; }
+/* REQ-20261107-001 覆盖率按钮状态并入文案：固定最小宽度居中——生成中/回执文案变化不改变
+   头部标题行布局（按钮宽度恒定，标题不被挤压换行，不跳动）；超长失败原因省略截断 */
+.cr-toolbar .cr-coverage { font-size: 12.5px; padding: 3px 12px; white-space: nowrap; min-width: 176px; text-align: center; overflow: hidden; text-overflow: ellipsis; }
 .case-tips-overlay { z-index: 320; }
 .case-tips { max-width: 760px; width: 100%; max-height: 82vh; display: flex; flex-direction: column; }
 .case-tips-head { display: flex; align-items: center; justify-content: space-between; }

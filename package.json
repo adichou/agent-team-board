@@ -16,8 +16,7 @@
     "eslint": "9.39.4",
     "eslint-plugin-package-json": "0.91.2",
     "eslint-plugin-playwright": "2.12.2",
-    "globals": "17.14.0",
-    "istanbul-lib-instrument": "4.0.3"
+    "globals": "17.14.0"
   },
   "dependencies": {
     "espree": "10.4.0",

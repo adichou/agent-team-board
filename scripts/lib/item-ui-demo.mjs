@@ -1,8 +1,8 @@
 // 条目界面演示文件判定（REQ-20261107-003）：条目目录内约定演示文件 ui-demo.html
 // （REQ-20260908-021 引入的单文件演示约定）的只读存在性判定。
-// 供 core.mjs getItemDetail 载荷打 uiDemo 标记（详情每次打开 / 刷新重新判定）；
-// 独立成模块便于套件内 istanbul 自证（REQ-20261021-011）。demo-embed 内嵌路由
-// （demo-embed-routes.mjs）按自身守卫链逐文件判定，不复用本判定（其服务任意白名单演示名）。
+// 供 core.mjs getItemDetail 载荷打 uiDemo 标记（详情每次打开 / 刷新重新判定）。
+// demo-embed 内嵌路由（demo-embed-routes.mjs）按自身守卫链逐文件判定，
+// 不复用本判定（其服务任意白名单演示名）。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 

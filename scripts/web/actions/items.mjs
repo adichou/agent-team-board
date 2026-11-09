@@ -726,7 +726,6 @@ export const DOC_LABEL = {
   'licenses.md': '开源许可', // REQ-20260909-015：条目引用开源库时维护 licenses.md，页签插在「设计」之后
   cases: '测试用例', // REQ-20261007-001：结构化测试用例页签（原 test-cases.md 文档页签升级）
   coverage: '测试覆盖率', // REQ-20261007-001：独立覆盖率页签
-  'test-report.md': '测试报告',
 };
 // 固定文档/结构化页签（必显；证据缺失时渲染层给空态提示，不隐藏——TAB-02）。
 export const DRAWER_FIXED_DOC_TABS = ['README.md', 'design.md', 'cases', 'coverage'];
@@ -743,15 +742,15 @@ export function backingDocOf(tab) {
 }
 
 // 文档页签序列：固定序列 + 条件附加——ui-demo（条目载荷 uiDemo 标记，REQ-20261107-003）插
-//「说明」之后；licenses.md 插「设计」之后；test-report.md 排末位（REQ-20260909-015：存在才
-// 显示，同 test-report 口径）。cases/coverage 为固定结构化页签（REQ-20261007-001）。
+//「说明」之后；licenses.md 插「设计」之后。cases/coverage 为固定结构化页签（REQ-20261007-001）。
+// test-report.md（收口生成的测试报告文档）不设页签：条目详情不再展示，旧快照深链经
+// drawerTabValid 失效回落「基本信息」。
 export function drawerDocTabs(it) {
   const tabs = [...DRAWER_FIXED_DOC_TABS];
   if ((it.docs || []).includes('licenses.md')) {
     tabs.splice(tabs.indexOf('design.md') + 1, 0, 'licenses.md');
   }
   if (it.uiDemo) tabs.splice(tabs.indexOf('README.md') + 1, 0, 'ui-demo');
-  if ((it.docs || []).includes('test-report.md')) tabs.push('test-report.md');
   return tabs;
 }
 

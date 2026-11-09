@@ -631,6 +631,45 @@ export function commitItemCreation({ projectRoot, itemId, itemDir }) {
   }
 }
 
+// ---------- REQ-20261107-001 测试覆盖率报告留痕提交 ----------
+// 「生成即留痕」：测试用例页签「生成覆盖率报告」把条目目录内 coverage-report.md 立即入库
+//（仅该文件 pathspec、消息含单号、只 commit 不 push；多次生成覆盖原文件后再次提交，内容
+// 无差异则跳过、不产生空提交）。永不抛错：提交失败不回滚已生成的报告文件，reason 携带
+// 人工补提交指引。不写 commits 账本（同创建/删除留痕取舍——git 历史可检索）。
+export function commitCoverageReport({ projectRoot, itemId, itemDir, fileName }) {
+  try {
+    if (!isGitRepo(projectRoot)) {
+      return { status: 'skipped', commit: null, reason: '非 git 仓库，无法同步提交' };
+    }
+    if (!itemDir || !fs.existsSync(itemDir)) {
+      return { status: 'skipped', commit: null, reason: `条目目录不存在，跳过覆盖率报告提交：${itemId}` };
+    }
+    const repoTop = fs.realpathSync(gitOk(projectRoot, ['rev-parse', '--show-toplevel'], '定位仓库根').trim());
+    const itemRel = path.relative(repoTop, fs.realpathSync(itemDir)).split(path.sep).join('/');
+    if (!itemRel || itemRel === '..' || itemRel.startsWith('../')) {
+      return { status: 'skipped', commit: null, reason: '条目目录不在当前 git 仓库内，无法同步提交' };
+    }
+    const fileRel = `${itemRel}/${fileName}`;
+    // 无差异（重复生成内容相同）→ 跳过，不产生空提交
+    const dirty = String(gitRaw(projectRoot, ['status', '--porcelain', '--', fileRel]).stdout || '');
+    if (!dirty.trim()) {
+      return { status: 'skipped', commit: null, reason: '覆盖率报告内容无差异，跳过重复提交' };
+    }
+    const subject = commitSubjectOf('doc', '测试覆盖率报告', itemId);
+    const commit = commitPaths(projectRoot, [fileRel], subject);
+    const err = validateCommitSubject(commit.subject, itemId);
+    if (err) throw new AtbError(`覆盖率报告提交消息不合规：${err}`);
+    return { status: 'committed', commit, shortHash: String(commit.hash).slice(0, 7), reason: null };
+  } catch (e) {
+    const msg = String(e && e.message ? e.message : e).slice(0, 120);
+    return {
+      status: 'failed',
+      commit: null,
+      reason: `同步提交失败：${msg}；请在终端人工补提交该报告（消息含单号 ${itemId}）`,
+    };
+  }
+}
+
 // 创建/删除留痕提交标记（REQ-20260927-001）：subject 精确形如
 // 「doc: 创建条目 <单号>」/「doc: 删除待接受条目 <单号>」。留痕提交只证明「创建/删除
 // 发生过」，不证明开发完成——rebuild 据此把留痕提交排除出 done 判定，避免「仅创建过」

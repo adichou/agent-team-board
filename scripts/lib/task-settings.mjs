@@ -7,7 +7,8 @@
 //     agents:  { refine: ['zcode','codex'], develop: ['zcode','codex'] },   // 任务启动区可见的执行 Agent
 //     models:  { refine: { zcode: { source, model, level }, codex: { source, model, level } },
 //                develop: { zcode: { source, model, level }, codex: { source, model, level } } },
-//     refine:  { autoPlanAfterDone: false } }                                // 完善流转开关
+//     refine:  { autoPlanAfterDone: false },                                // 完善流转开关
+//     litenvi: { enabled: false } }                                         // 项目测试依赖开关
 // level 缺省值（仅为手动档缺省建议，可改）：完善工作流高智能档（补需求/单说明），开发工作流一般智能档。
 
 import fs from 'litenvi-node/lite-fs.mjs';
@@ -367,6 +368,7 @@ function defaultSettings() {
     models,
     // REQ-20260909-010：完善完成后自动转入计划——默认关闭（= 手动移入计划，保持现状）
     refine: { autoPlanAfterDone: false },
+    litenvi: { enabled: false },
     // REQ-20261007-001：三组独立开关默认全关（口径见 defaultDevelopmentTesting / applyQualityPatch）
     quality: { enforceChangedBranch100: false },
     developmentTesting: defaultDevelopmentTesting(),
@@ -418,11 +420,12 @@ export function loadTaskSettings(dataDir) {
     out.quality.enforceChangedBranch100 = true;
   }
   out.developmentTesting = normalizeDevelopmentTesting(saved);
+  out.litenvi.enabled = saved.litenvi?.enabled === true;
   // 未知分区（如过渡期残留的 commit）按既有口径忽略：读取不透出、保存不写回
   return out;
 }
 
-// 保存：patch 支持 { agents?, models?, refine? } 局部合并；非法值整体拒绝（不产生半截配置）。
+// 保存：各设置分区局部合并，含项目级 litenvi；非法值整体拒绝（不产生半截配置）。
 // 未知分区键（如过渡期残留的 commit）按 agents/models 先例忽略：不落盘、不报错。
 export function saveTaskSettings(dataDir, patch = {}) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
@@ -437,6 +440,7 @@ export function saveTaskSettings(dataDir, patch = {}) {
       develop: { zcode: { ...cur.models.develop.zcode }, codex: { ...cur.models.develop.codex } },
     },
     refine: { ...cur.refine },
+    litenvi: { ...cur.litenvi },
     // REQ-20261007-001：三组独立开关随既有分区一并保値（合并保存不丢字段）
     quality: { ...cur.quality },
     developmentTesting: cloneDevelopmentTesting(cur.developmentTesting),
@@ -502,6 +506,12 @@ export function saveTaskSettings(dataDir, patch = {}) {
   }
   // REQ-20261007-001：quality / developmentTesting 局部保存（缺省保値；非法整体拒绝见两个 apply 函数）
   if (patch.quality !== undefined) applyQualityPatch(next, patch.quality);
+  if (patch.litenvi !== undefined) {
+    if (!patch.litenvi || typeof patch.litenvi.enabled !== 'boolean') {
+      throw new AtbError('litenvi.enabled 必须是布尔值');
+    }
+    next.litenvi.enabled = patch.litenvi.enabled;
+  }
   if (patch.developmentTesting !== undefined) applyDevelopmentTestingPatch(next, patch.developmentTesting);
   fs.mkdirSync(path.dirname(taskSettingsPath(dataDir)), { recursive: true });
   writeJsonAtomic(taskSettingsPath(dataDir), next);

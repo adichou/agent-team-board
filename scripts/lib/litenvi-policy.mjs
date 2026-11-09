@@ -1,0 +1,63 @@
+// 项目级 litenvi 提示词策略：关闭时逐字保留原提示词，开启时按项目清单选择依赖。
+// 保存配置只保存开关；依赖解析、安装与测试由后续 AI 任务在目标项目中执行。
+import fs from 'litenvi-node/lite-fs.mjs';
+import path from 'node:path';
+import { dataDirFrom } from './core.mjs';
+import { loadTaskSettings } from './task-settings.mjs';
+
+// 私有：从项目根的清单识别支持的技术栈，混合项目保留两个栈。
+function f_detectStacks(projectRoot) {
+  const stacks = [];
+  if (fs.existsSync(path.join(projectRoot, 'package.json'))) stacks.push('node');
+  if (fs.existsSync(path.join(projectRoot, 'Package.swift'))
+    || fs.readdirSync(projectRoot).some(name => /\.(xcodeproj|xcworkspace)$/.test(name))) stacks.push('swift');
+  return stacks;
+}
+
+// 外部：供主调度、领取结果与单项执行者共用的测试要求；缺省或关闭返回空数组。
+export function litenviInstructions(projectRoot, phase) {
+  const dataDir = projectRoot && dataDirFrom(projectRoot);
+  if (!dataDir || !loadTaskSettings(dataDir).litenvi.enabled) return [];
+  const stacks = f_detectStacks(projectRoot);
+  const lines = ['litenvi 项目测试策略（本项目已开启「是否引入 litenvi 依赖」）：'];
+  if (!stacks.length) return [...lines, '未识别到支持的 Node.js 或 Swift 技术栈，暂不支持自动引入依赖；明确报告原因并请求确认，不编造库、安装结果或测试结果。'];
+  if (stacks.includes('node')) lines.push(
+    'Node.js：引入 litenvi-node 项目依赖；沿用项目包管理器，更新 package.json 与对应锁文件。',
+    '优先复用项目已有的 litenvi-node 依赖；没有时核验可用的本地项目来源或 https://github.com/adichou/litenvi-node.git，锁定实际可复现版本，不复制库源码。',
+    '业务通过 lite 门面访问环境，默认透传原生；测试显式 t_mock/t_inject 并清理，不能 Mock 自研业务函数或预置业务步骤的最终结果。',
+  );
+  if (stacks.includes('swift')) lines.push(
+    'Swift：通过 SwiftPM（Package.swift 或 Xcode 的包依赖配置）引入 litenvi-swift，更新依赖声明与 Package.resolved；按实际使用的产品链接到对应 target。',
+    '优先复用项目已有的 litenvi-swift 依赖；没有时核验可用的本地项目来源或 https://github.com/adichou/litenvi-swift.git，锁定实际可复现版本，不复制库源码。',
+    '按需使用 FileSystem、CommandProvider、TaskLauncher 和 ViewInspectorMgr；编写 Swift 测试前先阅读 ut-swift skill，通过 View 入口驱动真实业务、注入环境并等待异步任务完成。',
+  );
+  lines.push('依赖来源必须在目标项目可解析，不写死其他开发机的绝对路径；安装失败须如实报告，不能以文字说明代替依赖接入或测试执行。');
+  if (phase === 'refine') lines.push(
+    'AI 分析交付：引入上述依赖并编写可执行的 Blackbox 测试用例，覆盖本需求或 Bug 的验收行为及适用的异常、取消、超时和竞态分支。',
+    '通过页面、CLI 或公开接口驱动完整生产逻辑，只控制环境边界；禁止用源码字符串检查、占位断言或业务函数替身代替行为测试。',
+    '允许修改测试文件、测试环境装配、依赖清单和锁文件；同时补全条目 test-cases.md，记录用例与规格的映射、实际运行命令及预期红灯，不实现本单业务功能。',
+    '本段替代原分析流程中仅补 README、仅编辑 markdown 或将测试用例留到开发阶段的限制；主调度须将这些要求传给每个子代理。',
+  );
+  else lines.push(
+    'AI 开发完成目标：lint 静态扫描和本需求或 Bug 所涉及的测试用例执行通过。',
+    '先阅读并执行 AI 分析产出的 Blackbox 用例，以已选 litenvi 环境实施功能；缺失或不完整的用例先补齐并跑红，再实现跑绿。',
+    '按项目技术栈执行实际 lint 命令与本单关联用例命令，记录命令、范围、退出码与结果；不得跳过、删除断言或缩小应覆盖的范围以换取通过。',
+    '本策略以 lint 和本单关联用例通过作为 AI 开发目标，替代旧提示词中的全量测试完成目标；保留认领、上报、回执和人工验收纪律，不测量则不报告覆盖率数值。',
+  );
+  return lines;
+}
+
+// 外部：只在开启时调整阶段约束并附加策略，所有关闭形态原样返回。
+export function applyLitenviPrompt(prompt, projectRoot, phase, instructions = null) {
+  const lines = instructions ?? litenviInstructions(projectRoot, phase);
+  if (!lines.length) return prompt;
+  let next = prompt;
+  if (phase === 'refine') {
+    next = next.replaceAll('需求只补 README：', '需求补 README 与测试用例：')
+      .replaceAll('design/test-cases 留待开发阶段；', '补充测试设计与可执行用例；')
+      .replaceAll('只编辑条目目录下的 markdown', '可编辑条目文档、测试文件、测试环境装配和依赖清单/锁文件')
+      .replaceAll('只编辑条目目录下 markdown', '可编辑条目文档、测试文件、测试环境装配和依赖清单/锁文件')
+      .replaceAll('直接编辑条目目录下的 markdown 补全', '补全文档并编写测试');
+  } else next = next.replaceAll('npm test 全量通过', 'lint 静态扫描和本单关联测试通过');
+  return `${next}\n\n${lines.join('\n')}`;
+}

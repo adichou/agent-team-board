@@ -16,6 +16,12 @@
 //   集循环跳转（wrap-around）、scrollIntoView 滚动定位并短暂高亮（cr-flash）；失败集按
 //   data-runall-result 标记实时求值（单跑复跑后导航随之自愈），全部通过时导航隐藏。页签
 //   重渲染（容器摘除）即中止未完成的批量循环。
+// - 测试覆盖率页签（enhanceCoverage，独立于用例页签）：展示条目 coverage-report.md 全文
+//   （纯文本 pre）或空态指引；头部宿主挂「生成覆盖率报告」工具栏——POST /api/testing/
+//   case-coverage（运行范围由服务端按条目 test-cases.md 的 code-ref-js 引用解析，Node 内置
+//   --experimental-test-coverage 整体运行），报告（头部元信息 + 完整输出）写入条目目录并经
+//   系统内部通道自动提交（仅该文件、不 push）；多次生成覆盖原文件再次提交，内容无差异跳过；
+//   完成后重读最新报告重渲染。
 // - 提示文案插入时经 ATBI18N.t() 现算（同 md-rich 先例）；同时作为普通脚本 / Node ESM 导入
 //   （globalThis.ATBCaseRef 供测试直测纯函数）。
 
@@ -283,6 +289,136 @@ async function startRunAll(ctx, entries, opts) {
   }
 }
 
+// ---------- 测试覆盖率页签：报告展示与生成（工具栏挂头部宿主，同运行全部口径） ----------
+
+// 覆盖率会话（按条目单号，跨页签重装载共享）：生成耗时可达分钟级，期间页签可能被切换或随
+// 抽屉重建（提交状态轮询等）重新装载——完成后回写「当前」页签与工具栏（可能是重装载后的
+// 新实例）；重装载出的新工具栏从会话恢复「生成中」态并禁用，防重复触发同一生成。
+const coverageSessions = new Map(); // itemId → { inFlight, ui: {bar,btn,status}|null, pane, opts }
+
+function f_coverageSession(item) {
+  let s = coverageSessions.get(item);
+  if (!s) {
+    s = { inFlight: false, ui: null, pane: null, opts: null };
+    coverageSessions.set(item, s);
+  }
+  return s;
+}
+
+// 会话当前工具栏的生成中态切换（仅当前挂载的工具栏；页签不在覆盖率时不产生界面副作用）。
+// 生成状态切换（人工反馈：状态并入按钮文案，无侧边提示条）：生成中禁用并显示「生成中…」；
+// 结束恢复可点击并显示最近回执（会话持有——重建恢复同源），无回执回落「生成覆盖率报告」。
+function f_setCoverageRunning(session, on) {
+  const ui = session.ui;
+  if (!ui || !ui.bar.isConnected) return;
+  ui.btn.disabled = on;
+  ui.btn.textContent = on
+    ? t99('生成中…')
+    : (session.lastReceipt || t99('生成覆盖率报告'));
+}
+
+// 渲染覆盖率报告（Markdown 预览——opts.renderMarkdown 由 View 注入站点渲染管线；未注入时
+// 降级为纯文本 pre）或空态指引到容器。restoreScroll：抽屉重建前的滚动位置（数字时在内容
+// 渲染后恢复——报告异步渲染，重建保位须待内容落定；未传时保持当前滚动位置不动）。
+function renderCoverageReport(container, text, opts = {}, restoreScroll = null) {
+  if (!container || !container.isConnected) return;
+  const scroller = typeof container.closest === 'function' ? container.closest('.drawer-body') : null;
+  const prevTop = scroller ? scroller.scrollTop : 0;
+  container.replaceChildren();
+  if (text == null) {
+    const empty = el('p', 'muted');
+    empty.setAttribute('data-coverage-empty', '1');
+    empty.textContent = t99('尚未生成覆盖率报告');
+    container.appendChild(empty);
+    const hint = el('p', 'muted');
+    hint.textContent = t99('点击右上「生成覆盖率报告」按钮，运行测试用例页签引用的测试文件并生成报告');
+    container.appendChild(hint);
+  } else if (typeof opts.renderMarkdown === 'function') {
+    const wrap = el('div', 'md coverage-report');
+    opts.renderMarkdown(wrap, text);
+    container.appendChild(wrap);
+  } else {
+    const pre = el('pre', 'coverage-report');
+    pre.textContent = text;
+    container.appendChild(pre);
+  }
+  const target = restoreScroll == null ? prevTop : restoreScroll;
+  if (scroller && target) scroller.scrollTop = target;
+}
+
+// 读取条目 coverage-report.md（经既有文档端点；no-store 防中间缓存，未生成 / 不可读按空态返回 null）。
+async function fetchCoverageReport(opts) {
+  const q = new URLSearchParams({ project: opts.project || '' });
+  const r = await fetch(`/api/item/${encodeURIComponent(opts.item)}/doc/coverage-report.md?${q}`, { cache: 'no-store' });
+  if (!r.ok) return null;
+  const body = await r.json().catch(() => ({}));
+  return typeof body.content === 'string' ? body.content : null;
+}
+
+// 发起生成并回写会话当前页签/工具栏：POST case-coverage（运行范围由服务端按条目
+// test-cases.md 引用解析）；完成后重读最新报告渲染到「当前」页签，完成回执并入按钮文案。
+async function f_runCoverage(session) {
+  if (session.inFlight || !session.opts) return;
+  const opts = session.opts;
+  session.inFlight = true;
+  f_setCoverageRunning(session, true);
+  let body = null;
+  let err = null;
+  try {
+    const q = new URLSearchParams({ project: opts.project || '' });
+    const r = await fetch(`/api/testing/case-coverage?${q}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ item: opts.item }),
+    });
+    body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || `${r.status}`);
+  } catch (e) {
+    err = e;
+  }
+  session.inFlight = false;
+  // 完成回执进会话并并入按钮文案：重建（enhanceCoverage 建工具栏前的取报告间隙）可能落在
+  // 完成窗口内——回执写当前在屏按钮，并持久到会话，任何后续重装载立即恢复，不因重建窗口丢失
+  let receipt;
+  if (err) receipt = t99(`生成失败：${err.message || String(err)}`);
+  else if (body.commit && body.commit.status === 'committed') receipt = t99(`已生成并提交${body.commit.shortHash}`);
+  else if (body.commit && body.commit.status === 'skipped') receipt = t99('已生成（内容无差异，未重复提交）');
+  else receipt = t99(`已生成；提交失败：${(body.commit && body.commit.reason) || '未知原因'}`);
+  session.lastReceipt = receipt;
+  f_setCoverageRunning(session, false);
+  if (session.pane && session.pane.isConnected) {
+    renderCoverageReport(session.pane, await fetchCoverageReport(session.opts), session.opts);
+  }
+}
+
+// 覆盖率页签装载：展示当前报告（或空态），并在头部宿主挂「生成覆盖率报告」工具栏；工具栏与
+// 页签登记进会话——重装载（页签切换往返 / 抽屉重建）后新实例接管会话，生成完成后回写当前实例。
+async function enhanceCoverage(container, opts = {}) {
+  if (!container || typeof document === 'undefined' || !document.createElement || !opts.item) return;
+  const session = f_coverageSession(opts.item);
+  session.pane = container;
+  session.opts = opts;
+  // 重建保位：初始渲染恢复传入的重建前滚动位置（一次性——生成完成后的重渲染保持当前位置）
+  const initialRestore = Number(opts.restoreScroll) || null;
+  renderCoverageReport(container, await fetchCoverageReport(opts), opts, initialRestore);
+  const host = typeof container.closest === 'function'
+    ? container.closest('#drawer')?.querySelector('[data-cr-toolbar-host]')
+    : null;
+  if (!host) return;
+  const bar = el('div', 'cr-toolbar');
+  bar.setAttribute('data-cr-toolbar', '1');
+  const btn = el('button', 'btn accent cr-coverage');
+  btn.type = 'button';
+  btn.title = t99('运行涉及的测试文件并按 Node 内置覆盖率机制生成报告');
+  btn.textContent = t99('生成覆盖率报告');
+  bar.appendChild(btn);
+  host.replaceChildren(bar);
+  session.ui = { bar, btn };
+  if (session.inFlight) f_setCoverageRunning(session, true); // 生成中重装载：恢复禁用与生成中文案
+  else if (session.lastReceipt) btn.textContent = session.lastReceipt; // 完成回执跨重建保留
+  btn.addEventListener('click', () => { f_runCoverage(session); });
+}
+
 // 失败导航：按当前失败集（data-runall-result=failed，实时求值——单跑复跑后自愈）循环跳转，
 // scrollIntoView 滚动定位并短暂高亮目标卡；dir=1 下一个（尾部回绕），dir=-1 上一个（首部回绕）。
 function navigateFailure(ctx, dir) {
@@ -392,7 +528,7 @@ function enhance(container, opts = {}) {
   }
 }
 
-const ATBCaseRef = { enhance, parseRef, langOf };
+const ATBCaseRef = { enhance, enhanceCoverage, parseRef, langOf };
 
 if (typeof window !== 'undefined') window.ATBCaseRef = ATBCaseRef;
 globalThis.ATBCaseRef = ATBCaseRef;

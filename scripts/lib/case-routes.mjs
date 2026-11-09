@@ -1,15 +1,20 @@
 // REQ-20261107-001 测试用例引用块路由（独立模块，server.mjs 在 handleTestingApiRoutes 之后、
-// handleApi 之前一行分派；未匹配路径返回 false 放行）。均只读项目内文件、运行只读测试命令，
-// 不写任何条目状态：
+// handleApi 之前一行分派；未匹配路径返回 false 放行）。case-source / case-run 只读项目内
+// 文件、运行只读测试命令，不写任何条目状态；case-coverage 写条目目录内覆盖率报告文件并
+// 经系统内部通道留痕提交（仅该文件，不写条目状态）：
 //   GET  /api/testing/case-source?project=&path=&method=&lang= —— 方法源码解析载荷
 //   POST /api/testing/case-run（JSON body {path, method}）     —— JS 单用例真实运行结果
+//   POST /api/testing/case-coverage（JSON body {item}）        —— 内置覆盖率报告生成并留痕提交
+//     （运行范围由服务端按条目 test-cases.md 的 code-ref-js 引用解析）
 // 项目解析口径与 testing-routes 一致（注册表校验 + realpath 归一）但独立实现，不改动
 // REQ-20261007-001 既有函数（其套件内源码 SHA 自证不受影响）。
 import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'node:os';
 import path from 'node:path';
+import { dataDirFrom, resolveItemDir } from './core.mjs';
 import { resolveCaseRef } from './case-source.mjs';
 import { runCase } from './case-run.mjs';
+import { runCoverage } from './case-coverage.mjs';
 
 const REGISTRY_PATH = () => process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
 
@@ -49,7 +54,7 @@ function f_resolveProject(u) {
 }
 
 export async function handleCaseApiRoutes(req, res, u, pathname) {
-  if (pathname !== '/api/testing/case-source' && pathname !== '/api/testing/case-run') return false;
+  if (pathname !== '/api/testing/case-source' && pathname !== '/api/testing/case-run' && pathname !== '/api/testing/case-coverage') return false;
   try {
     if (req.method === 'GET' && pathname === '/api/testing/case-source') {
       const root = f_resolveProject(u);
@@ -80,6 +85,20 @@ export async function handleCaseApiRoutes(req, res, u, pathname) {
         f_sendJson(res, 400, { error: result.error, phase: result.phase });
         return true;
       }
+      f_sendJson(res, 200, result);
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/api/testing/case-coverage') {
+      const root = f_resolveProject(u);
+      const body = await f_readJsonBody(req);
+      if (!body || typeof body.item !== 'string' || !body.item) {
+        f_sendJson(res, 400, { error: '缺少 item 参数' });
+        return true;
+      }
+      const dataDir = dataDirFrom(root);
+      if (!dataDir) throw new Error('项目尚未初始化看板数据目录');
+      const { dir: itemDir } = resolveItemDir(dataDir, body.item); // 非法编号 / 不存在在此抛错（400）
+      const result = await runCoverage({ root, itemDir, itemId: body.item });
       f_sendJson(res, 200, result);
       return true;
     }

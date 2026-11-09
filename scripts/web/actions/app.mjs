@@ -1092,11 +1092,11 @@ export function createAppActions(components) {
   function cxModelInfo(modelId) {
     return window.ATBActions.tasks.cxModelInfo({ state }, modelId); // 模型目录查询归任务域（薄壳）
   }
-  async function saveTaskSettings(enabled, status, busy) {
+  async function saveTaskSettings(enabled, status, busy, litenviEnabled = false) {
     const project = state.project, tasks = state.tasks;
     busy(true);
     try {
-      await window.ATBActions.settings.saveTaskSettingsFlow({ state }, { refine: { autoPlanAfterDone: !!enabled } });
+      await window.ATBActions.settings.saveTaskSettingsFlow({ state }, { refine: { autoPlanAfterDone: !!enabled }, litenvi: { enabled: litenviEnabled === true } });
       if (state.project !== project || state.tasks !== tasks)
         return;
       status('已保存，仅对后续启动的任务生效');
@@ -1324,6 +1324,16 @@ export function createAppActions(components) {
     // REQ-20261107-003：界面演示页签恒返回 loading——不走文档缓存，每次激活由 loadUiDemoFrame
     // 重新预检装载，避免残留上一条目或已删除文件的旧画面。
     if (tab === 'ui-demo') return { phase: 'loading' };
+    // REQ-20261107-001：测试覆盖率页签以 test-cases.md（生成范围来源）判存在，恒 loading——
+    // 报告展示（coverage-report.md 或空态）与「生成覆盖率报告」工具栏由 View 侧 coverage
+    // 装载函数自取自渲染，不走文档缓存（重新生成后重读最新报告）。
+    if (tab === 'coverage') {
+      if (!(it?.docs || []).includes('test-cases.md')) {
+        drawer.doc = null;
+        return { phase: 'absent' };
+      }
+      return { phase: 'loading' };
+    }
     // REQ-20261107-001：结构化页签（cases）按 backing 文档存在性判定，且不走缓存——
     // 每次激活重新读取渲染，引用块展示当前源码（方法位移后仍定位同一方法）。
     if (window.ATBActions.items.DRAWER_STRUCTURED_TABS.includes(tab)) {
@@ -2147,7 +2157,7 @@ export function createAppActions(components) {
     return poll();
   }
   function taskSettingsModel(settings = state.tasks.settings) {
-    return { loading: !!state.tasks.loading, error: state.tasks.error, autoPlan: settings?.refine?.autoPlanAfterDone === true };
+    return { loading: !!state.tasks.loading, error: state.tasks.error, autoPlan: settings?.refine?.autoPlanAfterDone === true, litenviEnabled: settings?.litenvi?.enabled === true };
   }
   function beginNewForm(type, alreadyOpen) {
     if (!canOpenNewForm() || alreadyOpen) return null;

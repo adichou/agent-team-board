@@ -5,7 +5,7 @@
 // ③ git/URL 来源策略待确认，暂不在本规则表态（不从本地白名单推导获准或被禁）。
 // 精确版本范围（^/~）由 package-json/restrict-dependency-ranges 承接，此处不重复报。
 import path from 'node:path';
-import fs from 'node:fs';
+import fs from 'litenvi-node/lite-fs.mjs';
 
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/;
 const BARE_TAG = /^[A-Za-z][\w.-]*$/;

@@ -9,6 +9,10 @@
 
 // ---------- 英文词典（静态精确：键 = 中文原文全文） ----------
 const EN = {
+  '是否引入 litenvi 依赖': 'Use litenvi dependencies',
+  '否': 'No',
+  '是': 'Yes',
+  '默认否。开启后，AI 分析按 Node.js / Swift 技术栈引入 litenvi-node / litenvi-swift 并编写 Blackbox 测试；AI 开发以 lint 和本单用例通过为目标。': 'Default: No. When enabled, AI Analysis adds litenvi-node / litenvi-swift for Node.js / Swift and writes Blackbox tests; AI Development must pass lint and the tests for the item.',
   '请至少勾选一个条目': 'Select at least one item',
   '暂无关联提交（仍可纳入版本）': 'No linked commits (can still be included in this version)',
   '暂无关联提交': 'No linked commits',
@@ -1758,6 +1762,13 @@ const EN_CLI = {
   '运行全部': 'Run all',
   '上一个失败用例': 'Previous failed case',
   '下一个失败用例': 'Next failed case',
+  // REQ-20261107-001 生成覆盖率报告（状态并入按钮文案 / 悬停提示 / 页签空态）
+  '生成覆盖率报告': 'Generate coverage report',
+  '生成中…': 'Generating…',
+  '已生成（内容无差异，未重复提交）': 'Generated (unchanged, not re-committed)',
+  '运行涉及的测试文件并按 Node 内置覆盖率机制生成报告': 'Run the referenced test files and generate a report via Node built-in coverage',
+  '尚未生成覆盖率报告': 'No coverage report yet',
+  '点击右上「生成覆盖率报告」按钮，运行测试用例页签引用的测试文件并生成报告': 'Click "Generate coverage report" at the top right to run the test files referenced by the test-cases tab and generate the report',
 };
 
 // BUG-20260925-003：EN_CLI 组装并入 EN——运行时 t() 与反向词典 ZH_EXACT 同用并入后的
@@ -1778,6 +1789,10 @@ const EN_DYNAMIC = {
   '失败 ◇': 'Failed $1',
   '失败 ◇ · ◇/◇': 'Failed $1 · $2/$3',
   '全部通过（◇ 个用例）': 'All passed ($1 case(s))',
+  // REQ-20261107-001 生成覆盖率报告：完成回执 / 失败反馈（并入按钮文案，动态拼接）
+  '已生成并提交◇': 'Generated and committed $1',
+  '生成失败：◇': 'Generation failed: $1',
+  '已生成；提交失败：◇': 'Generated; commit failed: $1',
   // BUG-20260921-011 项目选择器加载中已知项目占位（动态拼接：项目名（加载中…））
   '◇（加载中…）': '◇ (loading…)',
   // REQ-20260921-008 文档编写页（总结 → 审查 → 提交流水线）：进度 / 门禁 / 审查对话框 /

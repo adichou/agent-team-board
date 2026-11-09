@@ -28,7 +28,7 @@
 // 残留锁可用 atb prune-locks 清理——「有锁=确有会话在开发中」的放行条件因此重新收紧。
 // 退出码：0 放行；2 拒绝（stderr 原因会反馈给 Agent）；其他非零视为错误。
 
-import fs from 'node:fs';
+import fs from 'litenvi-node/lite-fs.mjs'; // 皮下门面（与 atb.mjs 同形态）：未 mock 时逐方法透传原生 fs；测试经虚拟 node 进程内执行时可读到暂存 stdin（fd 0）与内存卷看板世界
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

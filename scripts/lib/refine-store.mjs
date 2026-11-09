@@ -9,6 +9,7 @@
 // 文档基线在领取时点重冻结（BUG-20260908-011），仅用于 done 回执「文档确有变更」核验。
 
 import fs from 'litenvi-node/lite-fs.mjs';
+import { applyLitenviPrompt, litenviInstructions } from './litenvi-policy.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -461,7 +462,7 @@ export function buildRefinePrompt({ projectRoot, batchId = null, developer = nul
     '条目状态约束：',
     ...constraintLines,
   ];
-  return [...common, '', ...params].join('\n');
+  return applyLitenviPrompt([...common, '', ...params].join('\n'), projectRoot, 'refine');
 }
 
 // codex 单项提示词：条目目录/缺失原因/执行编号行供测试夹具与运行核验解析，保持整行稳定形态
@@ -471,7 +472,7 @@ export function buildRefinePrompt({ projectRoot, batchId = null, developer = nul
 // 变化的值收敛到尾部「运行参数」区（整行形态不变）；autoPlan 分态约束段随参数区尾部输出（不再改变
 // 公共前缀）。补全要求、演示门槛、hold/回执语义等静态段在前；命令占位符（<RUN-ID>/<CLI 入口>/<项目根>）
 // 以参数区实际值为准，CLI 与回执语义不变。
-export function buildRefineWorkerPrompt({ item, projectRoot, atbPath = ATB_PATH, runId, autoPlan = false }) {
+export function buildRefineWorkerPrompt({ item, projectRoot, atbPath = ATB_PATH, runId, autoPlan = false, testingInstructions = null }) {
   const constraintLines = autoPlan ? REFINE_WORKER_AUTO_PLAN_LINES : [REFINE_WORKER_KEEP_ACCEPTED_LINE];
   const common = [
     '请将当前会话名改为运行参数给出的条目编号。',
@@ -505,7 +506,7 @@ export function buildRefineWorkerPrompt({ item, projectRoot, atbPath = ATB_PATH,
     // 末行续行（OFF/ON 约束行均以「、」收尾续接本行）：test-report/git commit 禁令与只编辑 markdown 许可
     `不要写 test-report.md、不要 git commit；只编辑条目目录下的 markdown（涉及 UI 的需求或 Bug 可另建约定的 ${UI_DEMO_FILE}）。`,
   ];
-  return [...common, '', ...params].join('\n');
+  return applyLitenviPrompt([...common, '', ...params].join('\n'), projectRoot, 'refine', testingInstructions);
 }
 
 // ---------- 完善批次创建 ----------
@@ -577,6 +578,7 @@ export function createRefineBatch(dataDir, { ids = null, mode = REFINE_SUBAGENT_
     const dir = resolveItemDir(dataDir, x.id).dir;
     return { id: x.id, type: x.type, title: x.title, reasons: [...x.reasons], baseline: docsFingerprint(dir) };
   }) : [];
+  const testingInstructions = litenviInstructions(projectRoot, 'refine').join('\n');
   const batch = {
     version: 1,
     batchId,
@@ -592,6 +594,7 @@ export function createRefineBatch(dataDir, { ids = null, mode = REFINE_SUBAGENT_
     abortRequested: false,
     currentRunId: null,
     candidates: seed,
+    ...(testingInstructions ? { testingInstructions } : {}),
     // BUG-20260910-008：创建时按当前开关分态冻结提示词（关闭=原口径零回归；开启=附系统流转说明，
     // 防止 Agent 把 done 后系统 accepted → planned 误判为约束违反而暂停推进）
     prompt: buildRefinePrompt({ projectRoot, agent: execAgent, modelSource: modelSource === 'follow' ? 'follow' : (modelSource === 'manual' ? 'manual' : null), model: modelSource === 'follow' ? null : model, level: modelSource === 'follow' ? null : level, autoPlan: refineAutoPlanOn(dataDir) }),
@@ -953,6 +956,7 @@ export function nextRefineItem(dataDir, batchId, { owner = null } = {}) {
           })),
         }
         : null;
+      const testingInstructions = batch.testingInstructions;
       return {
         runId: run.runId,
         batchId: batch.batchId,
@@ -963,6 +967,7 @@ export function nextRefineItem(dataDir, batchId, { owner = null } = {}) {
         itemDir: dir,
         docs: orderedDocs(dir),
         owner,
+        ...(testingInstructions ? { testingInstructions } : {}),
         ...(continuation ? { continuation } : {}),
       };
     }
@@ -1579,7 +1584,8 @@ export function newCodexRefineRun(dataDir, { batchId, item, projectRoot, atbPath
     itemDir: resolveItemDir(dataDir, item.id).dir,
   };
   // BUG-20260910-008：worker 提示词按当前开关分态冻结（与 buildRefinePrompt 同口径）
-  const prompt = buildRefineWorkerPrompt({ item: payload, projectRoot, atbPath, runId: 'pending', autoPlan: refineAutoPlanOn(dataDir) });
+  const testingInstructions = getRefineBatch(dataDir, batchId).testingInstructions;
+  const prompt = buildRefineWorkerPrompt({ item: payload, projectRoot, atbPath, runId: 'pending', autoPlan: refineAutoPlanOn(dataDir), testingInstructions: testingInstructions ? testingInstructions.split('\n') : [] });
   const run = newRefineRun(dataDir, {
     batchId,
     item: { id: item.id, title: item.title },
