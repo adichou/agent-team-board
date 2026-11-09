@@ -21,7 +21,9 @@ JS 单用例运行。相关格式定义承接 REQ-20261031-001（code-ref-<langu
   - `actions/app.mjs drawerDocument`：结构化页签（cases）恒返回 `loading`（每次激活重新读取渲染，
     满足「重新加载页签时重新读取当前源码」）；docs 存在性按映射判断；页签缺失 test-cases.md 时
     absent，View 显示「暂无测试用例文档」空态。
-  - `app.js renderItemDoc(content, 'cases')`：渲染 Markdown 后调用 `ATBCaseRef.enhance(view)`，
+  - `app.js renderItemDoc(content, 'cases')`：渲染前剥除文档自带的第一个一级标题
+    （`stripCasesDocTitle`：页签上方已有页签名与条目标题，保留会重复；仅剥正文最前的 H1），
+    渲染 Markdown 后调用 `ATBCaseRef.enhance(view)`，
     且**不写 docCache**（cases 页签不走缓存，激活即重新解析源码）。
 
 ### 服务端（两个新模块 + 一个路由模块，均为新增文件）
@@ -89,11 +91,42 @@ JS 单用例运行。相关格式定义承接 REQ-20261031-001（code-ref-<langu
 - **style.css**：新增 `.coderef` 卡片样式（跟随既有主题变量深浅色自适应）。
 - **index.html**：app.js 前挂载 case-ref.js。
 
+### 前端扩展：运行全部与失败导航（本轮合入，后端零改动）
+
+- **工具栏**：enhance 跟踪全部引用块 case-source 落定（含失败块——失败块同样计数落定，不悬空），
+  存在 ≥1 张可运行 JS 卡时把 `.cr-toolbar`（运行全部按钮 + 进度/结果文案 + 失败导航区）挂进
+  **条目详情头部需求标题行右侧的宿主**（`.cr-toolbar-host`：app.js `renderDrawer` 在标题行渲染、
+  标题居左 / 宿主 `margin-left:auto` 靠右，空宿主 `:empty` 不占位；`activateDrawerTab` 每次页签
+  激活先清空宿主，cases 渲染落定后由增强层回填——切走即消失、切回随重渲染恢复；无可运行卡或
+  宿主缺失不显示，不影响卡片与单跑）。工具栏由增强层自建，`renderItemDoc('cases')` 每次激活
+  重新渲染即重建，不写 docCache 的既有口径不变。
+- **运行全部**：按文档顺序**串行逐卡**复用同一 `POST /api/testing/case-run`——判定语义与单跑
+  完全一致（同一接口、同一 TAP 校验），Java／Swift 卡不参与。开始先重置各卡旧结果与失败标记
+  （`data-last-run`/`data-runall-result`），批量期间「运行全部」与各卡单跑按钮全部禁用防并发
+  交错，当前卡显示「运行中…」，进度文案逐卡推进（`运行全部进行中：i/N`）。页签重渲染（工具栏
+  被摘除）即静默中止剩余循环。每卡结果与单跑同态渲染（绿勾 / tips + data-last-run），并写
+  `data-runall-result="passed|failed"` 供失败导航取集。
+- **失败导航**：批量完成后存在失败时显示 ↑／↓ 与计数（`失败 N`）；点击按**当前失败集实时求值**
+  （`[data-runall-result="failed"]`，含 isConnected 过滤——单跑复跑后结果变化，导航随之自愈），
+  wrap-around 循环跳转，`scrollIntoView({block:'center'})` 滚动定位并加 `cr-flash` 短暂高亮
+  （旧高亮同步清除，单击定时器自我回收）；导航计数 `失败 N · i/N`。全部通过时导航隐藏、显示
+  `全部通过（N 个用例）`。单跑复跑某卡同样更新其 `data-runall-result`，与导航共享同一事实源。
+- **为什么不并行 / 不做服务端批量端点**：逐卡串行让每张卡的结果、失败详情与单跑完全同源
+  （复用 case-run 的全部判定与输出），无需新增批量协议与多用例 TAP 归因解析；代价是用例多时
+  总时长较长，进度逐卡可见。后续若有性能诉求，可在服务端做按文件分组的一次性运行端点（属
+  新增范围，不在本单）。
+- **style.css**：新增 `.cr-toolbar`／`.cr-nav-*`／`.coderef.cr-flash` 样式（跟随既有主题变量）。
+
 ### eslint 角色接线（R4 测试依赖来源）
 
-- 单测文件 `scripts/tests/cases/case-source.test.mjs`、`case-run.test.mjs` 以「库接口契约」角色
-  直驱生产 lib（batch-receipt 先例），加入 eslint.config.mjs `contract` 角色文件清单；
-  该角色 allowedThirdParty 增加 `istanbul-lib-instrument`（套件内插桩自证分支覆盖率用）。
+- 测试用例页签业务仅保留页面套件 `scripts/tests/requirements/req-detail-testcase.test.mjs`
+  （自 cases/case-tab.test.mjs 改名搬移）：经 lite-board 装配的真实看板服务与页面驱动公共
+  合同（页面交互），不 import 生产 lib，归入 eslint.config.mjs `page-test` 角色（必需装配
+  入口 lite-board.mjs）；node --test 经 lite-cmd 用户命令替身按模式回放真实 TAP 形态。
+  服务端 HTTP 合同套件（cases/case-source.test.mjs）2026-11-09 删除，服务端解析矩阵与
+  守卫自此无自动化回归（详见 test-cases.md 口径调整记录）。原「库接口契约」直驱角色登记与
+  istanbul 套件内插桩自证口径均已退役（istanbul-lib-instrument 依赖已移除，覆盖率统一走
+  `npm run test:coverage` 内置报告）。
 
 ## 风险与边界
 

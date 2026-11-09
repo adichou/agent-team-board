@@ -1,28 +1,61 @@
-# 测试用例 — REQ-20261107-001 条目详情测试用例页签支持 Markdown、方法源码引用与 JS 单用例运行
+# 测试用例 — REQ-20261107-001 条目详情测试用例页签支持 Markdown、方法源码引用与 JS 单用例运行（含运行全部与失败导航）
 
-> TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
+## 用例统计
 
-| # | 用例 | 优先级 | 结果 |
-| -- | ---- | ------ | ---- |
-| 1 | case-source JS：具名 test() 回调按 AST 唯一定位，code 含紧邻方法级注释与完整注册语句，caseName 取首参字符串、runnable=true | P0 | 通过 |
-| 2 | case-source JS：函数声明/类方法与字段/对象方法/变量绑定函数/it() 注册按名唯一定位；缺失报「未找到」，同名多处报「不唯一」，均不任取第一处 | P0 | 通过 |
-| 3 | case-source 输入守卫：lang 不支持、path 越出项目根/绝对路径/`..` 段/非字符串、文件不存在/不可读/超限、扩展名与语言不符均报错；path 相对项目根解析 | P0 | 通过 |
-| 4 | case-source JS：源码语法错误报解析失败；字符串/注释内的同名伪声明与调用点不作为候选；方法前增删代码行后仍定位同一方法 | P0 | 通过 |
-| 5 | case-source Java/Swift：方法/func 唯一定位含注释与完整方法体；跨行块注释、三引号字符串、调用点、new 构造、截断与重载均按失败安全口径处理 | P1 | 通过 |
-| 6 | case-run：真实 node --test 按精确转义模式运行当前用例；通过（exit 0 + 顶层 ok 行无指令）才 passed=true | P0 | 通过 |
-| 7 | case-run：断言失败/not ok、用例未匹配、skip/todo、模块加载失败均 passed=false 且带输出；启动失败（异步 error/同步抛出）与超时按失败反馈 | P0 | 通过 |
-| 8 | case-run：名称含正则特殊字符/#/\ 的用例精确匹配不误跑相近用例；普通方法拒绝运行；TAP 名称反转义单趟还原 | P0 | 通过 |
-| 9 | case-routes：case-source/case-run 按注册项目解析（含 HOME 默认注册表路径）；未注册项目/缺参/坏 body/非用例方法/未匹配路径按合同处理；响应载荷字段完整 | P0 | 通过 |
-| 10 | 页面：测试用例页签按 Markdown 渲染 test-cases.md（标题/段落/列表/表格/行内代码/普通围栏）；缺文档显示「暂无测试用例文档」空态 | P0 | 通过 |
-| 11 | 页面：code-ref-js/java/swift 渲染为引用卡片（路径·方法头部 + 对应语言高亮源码含紧邻注释）；JS 有运行按钮，Java/Swift 没有 | P0 | 通过 |
-| 12 | 页面：运行状态机——运行中禁用防重复、通过显示绿色 ✓、失败显示错误详情 tips 且可重开；再次运行清除上次结果；两块结果互不串联 | P0 | 通过 |
-| 13 | 页面：JSON 无效/文件不存在/方法不唯一的块显示块级错误，其余块与整页正常展示 | P0 | 通过 |
-| 14 | 页面：tips 详情含文件/方法/实际用例名/命令/退出结果/断言说明/堆栈/输出，可滚动可重开；运行结果不改变条目状态 | P1 | 通过 |
-| 15 | i18n：新增界面文案中英文词典同步，扫描器覆盖 case-ref.js（EN 值唯一、动态键编译合规） | P1 | 通过 |
+本单共 **5** 个具名测试用例，全部位于 [req-detail-testcase.test.mjs](../../../../scripts/tests/requirements/req-detail-testcase.test.mjs)（`scripts/tests/requirements/` 业务，真实页面 + 生产前后端 lite 链）：
 
-执行留痕：单测 `scripts/tests/cases/case-source.test.mjs`（13 用例，套件内 istanbul 插桩自证三份生产源码
-分支覆盖 100% + SHA-256 一致）；页面用例 `scripts/tests/cases/case-tab.test.mjs`（3 用例，真实看板服务 +
-node 命令替身回放 TAP）。全量基线：`node --test` 778 用例 677 通过，101 项失败全部来自
-`scripts/tests/lint/lint-req-20261031-001.test.mjs` 的必红占位（REQ-20261031-001 在办 TDD 红阶段，非本单
-范围）；`npm run lint` 对该占位文件另有 99 条既有 case-comments 报错（同源非本单），本单新增及修改文件
-lint 全部通过。
+| 用例 | 主题 | 数量 |
+| ---- | ---- | ---- |
+| SC-CASES-TAB-01～03 | Markdown 渲染／code-ref 引用卡片、JS 单用例运行状态机、块级错误隔离与空态 | 3 |
+| SC-CASES-TAB-04～05 | 运行全部状态机与逐卡结果归属、失败用例 ↑／↓ 导航与全部通过态（本轮新增） | 2 |
+
+实现状态：5 例均为真实行为用例（node 命令替身按 `--test-name-pattern` 模式回放真实 TAP 形态，运行中中间态经 Promise 闸门稳定断言，不依赖固定时长）；新增界面文案的中英同步由 `scripts/tests/i18n/` 覆盖卡点把关（case-ref.js 在扫描范围内）。服务端 HTTP 合同套件 SC-CASES-API-01～12（`cases/case-source.test.mjs`）2026-11-09 删除，其历史「通过」不再有执行载体，服务端解析矩阵与运行判定边界自此无自动化回归（已确认接受的覆盖缺口，口径见 [design.md](./design.md)「eslint 角色接线」节）。
+
+## 具体用例
+
+### req-detail-testcase.test.mjs（5 例）
+
+#### SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染
+
+```code-ref-js
+{
+  "path": "scripts/tests/requirements/req-detail-testcase.test.mjs",
+  "method": "testCasesTabRendersMarkdownAndRefCards"
+}
+```
+
+#### SC-CASES-TAB-02 JS 单用例运行状态机与结果归属
+
+```code-ref-js
+{
+  "path": "scripts/tests/requirements/req-detail-testcase.test.mjs",
+  "method": "testSingleCaseRunStateMachineAndResultOwnership"
+}
+```
+
+#### SC-CASES-TAB-03 引用块错误隔离与缺文档空态
+
+```code-ref-js
+{
+  "path": "scripts/tests/requirements/req-detail-testcase.test.mjs",
+  "method": "testRefBlockErrorIsolationAndEmptyState"
+}
+```
+
+#### SC-CASES-TAB-04 运行全部状态机与逐卡结果归属
+
+```code-ref-js
+{
+  "path": "scripts/tests/requirements/req-detail-testcase.test.mjs",
+  "method": "testRunAllStateMachineAndPerCardResults"
+}
+```
+
+#### SC-CASES-TAB-05 失败用例上下导航与全部通过态
+
+```code-ref-js
+{
+  "path": "scripts/tests/requirements/req-detail-testcase.test.mjs",
+  "method": "testFailedCaseNavigationAndAllPassedState"
+}
+```

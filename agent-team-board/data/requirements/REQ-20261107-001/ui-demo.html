@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>REQ-20261107-001 演示 — 测试用例页签：Markdown、方法源码引用与 JS 单用例运行</title>
+<title>REQ-20261107-001 演示 — 测试用例页签：Markdown、方法源码引用、JS 单用例运行与运行全部</title>
 <style>
   /* ---------- 主题变量：跟随系统，可手动切换（html[data-theme] 覆盖） ---------- */
   :root {
@@ -89,8 +89,7 @@
   .cr-method { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; color: var(--accent); word-break: break-all; }
   .cr-lang { font-size: 10.5px; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: var(--muted); }
   .cr-acts { margin-left: auto; display: flex; gap: 6px; align-items: center; }
-  .cr-run { font-size: 12.5px; padding: 2px 12px; }
-  .cr-run.running { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .cr-run { font-size: 12px; padding: 4px 10px; }
   .badge-ok {
     display: inline-flex; align-items: center; gap: 4px; color: var(--ok); background: var(--ok-bg);
     border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 600; white-space: nowrap;
@@ -107,6 +106,21 @@
   .cr-error { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; color: var(--err); font-size: 13px; }
   .cr-error .ico { flex: none; font-weight: 700; }
   .cr-error .why { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+  /* ---------- 运行全部工具栏与失败导航（头部标题右侧宿主） ---------- */
+  .d-tools { display: inline-flex; flex: none; }
+  .d-tools:empty { display: none; }
+  .cr-toolbar {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+    font-size: 12.5px;
+  }
+  .cr-toolbar .cr-runall { font-size: 12.5px; padding: 3px 12px; color: var(--accent); border-color: var(--accent); font-weight: 600; }
+  .cr-toolbar .cr-runall-status { color: var(--muted); }
+  .cr-toolbar .cr-nav { display: inline-flex; align-items: center; gap: 6px; }
+  .cr-toolbar .cr-nav.hidden { display: none; }
+  .cr-toolbar .cr-nav-btn { font-size: 13px; padding: 2px 9px; line-height: 1.4; }
+  .cr-toolbar .cr-nav-status { color: var(--err); font-weight: 600; white-space: nowrap; }
+  .coderef.cr-flash { outline: 2px solid var(--err); box-shadow: 0 0 0 4px var(--err-line); }
 
   /* ---------- 空态 ---------- */
   .empty { padding: 48px 16px; text-align: center; color: var(--muted); }
@@ -164,6 +178,9 @@
     本页模拟看板「条目详情 → 测试用例」页签：<code>code-ref-js / code-ref-java / code-ref-swift</code> 引用块按
     <code>path + method</code> 展示当前源码（演示内为静态示例），JS 块的「运行」为前端模拟（约 0.9 秒返回所选结果），
     用于观察状态流转与错误详情弹层；真实实现将调用 <code>node --test --test-name-pattern … &lt;测试文件&gt;</code>。
+    头部需求标题右侧的「运行全部」按文档顺序逐卡运行全部可运行 JS 用例（每卡同样采用上方所选模拟结果——
+    选择失败类结果可体验 ↑／↓ 失败导航：循环定位、滚动居中与高亮；选择「通过」可体验全部通过态；
+    切走页签工具栏即消失，切回随重渲染恢复）。
     运行结果不改变条目状态，不能替代全量测试。
   </p>
 
@@ -172,6 +189,7 @@
     <div class="d-head">
       <span class="id">REQ-20261107-001</span><span>条目详情测试用例页签支持 Markdown、方法源码引用与 JS 单用例运行</span>
       <span class="st">已接受</span>
+      <span class="d-tools" data-tools-host="1"></span>
     </div>
     <div class="tabs" id="tabs">
       <button data-tab="other">需求说明</button>
@@ -369,11 +387,13 @@
     var state = document.createElement('span');
     state.className = 'cr-state';
     state.dataset.empty = '1';
+    el._state = state;
     if (opt.runnable) {
       var run = document.createElement('button');
       run.className = 'cr-run';
       run.textContent = '运行';
       run.addEventListener('click', function () { startRun(el, run, state); });
+      el._run = run;
       acts.appendChild(run);
     }
     acts.appendChild(state);
@@ -405,7 +425,6 @@
   function buildNormalDoc() {
     var frag = document.createDocumentFragment();
     var md = mdNode(
-      '<h2>测试用例</h2>' +
       '<p>用例清单见下表；目标、规格、场景、输入和预期写在真实测试方法中，引用块展示对应方法的当前源码，无需复制代码进文档。</p>' +
       '<table><thead><tr><th>#</th><th>用例</th><th>优先级</th><th>结果</th></tr></thead><tbody>' +
       '<tr><td>1</td><td>受管源码和依赖清单均进入检查</td><td>高</td><td>待运行</td></tr>' +
@@ -468,7 +487,6 @@
   function buildBrokenDoc() {
     var frag = document.createDocumentFragment();
     frag.appendChild(mdNode(
-      '<h2>测试用例</h2>' +
       '<p>引用块出现错误时只影响对应块，其余 Markdown 与正常引用块继续展示，整页不空白。</p>' +
       '<h3>正常块（继续展示）</h3>'
     ));
@@ -509,6 +527,7 @@
     docBody.className = 'd-body';
     docBody.innerHTML = '';
     docBody.appendChild(BUILDERS[currentScene]());
+    mountToolsIntoHead();
   }
   sceneSel.addEventListener('change', function () { currentScene = sceneSel.value; renderScene(); });
 
@@ -518,13 +537,35 @@
     this.querySelectorAll('button').forEach(function (b) { b.classList.toggle('active', b === btn); });
     if (btn.dataset.tab === 'cases') renderScene();
     else {
+      var host = document.querySelector('[data-tools-host]');
+      if (host) host.replaceChildren();   // 切走页签即清空头部工具栏（与真实实现口径一致）
       docBody.className = 'd-body placeholder';
       docBody.innerHTML = '<div>演示仅覆盖「测试用例」页签；其余页签行为不变（点击上方「测试用例」返回）。</div>';
     }
   });
 
-  /* ================= JS 单用例模拟运行 ================= */
+  /* ================= JS 单用例模拟运行（单跑与运行全部共用结果应用） ================= */
   var runOutSel = document.getElementById('runOutSel');
+
+  // 运行结果应用到当前卡：通过绿勾；失败写 lastFail（tips 弹层读取）并挂「错误详情」。
+  // data-result 供失败导航取集（单跑复跑后导航据此自愈）。
+  function applyOutcome(el, outcome) {
+    var state = el._state;
+    state.innerHTML = '';
+    delete el.dataset.lastFail;
+    if (outcome === 'pass') {
+      el.dataset.result = 'passed';
+      state.innerHTML = '<span class="badge-ok" title="当前用例实际执行且通过">✓</span>';
+      return;
+    }
+    el.dataset.lastFail = outcome;
+    el.dataset.result = 'failed';
+    var tips = document.createElement('button');
+    tips.className = 'tips-btn';
+    tips.textContent = '错误详情';
+    tips.addEventListener('click', function () { openTips(el); });
+    state.appendChild(tips);
+  }
 
   function startRun(el, runBtn, state) {
     if (runBtn.disabled) return;               // 运行中禁用重复触发
@@ -537,18 +578,115 @@
       runBtn.disabled = false;
       runBtn.classList.remove('running');
       runBtn.textContent = '运行';
-      if (outcome === 'pass') {
-        state.innerHTML = '<span class="badge-ok" title="当前用例实际执行且通过">✓</span>';
-      } else {
-        el.dataset.lastFail = outcome;         // 失败结果归属当前块
-        var tips = document.createElement('button');
-        tips.className = 'tips-btn';
-        tips.textContent = '错误详情';
-        tips.addEventListener('click', function () { openTips(el); });
-        state.innerHTML = '';
-        state.appendChild(tips);
-      }
+      applyOutcome(el, outcome);
     }, 900);
+  }
+
+  /* ================= 运行全部工具栏与失败导航 ================= */
+  function runnableCards() {
+    return Array.prototype.filter.call(document.querySelectorAll('#docBody .coderef'), function (el) { return el._run; });
+  }
+
+  function buildToolbar() {
+    var bar = document.createElement('div');
+    bar.className = 'cr-toolbar';
+    bar.innerHTML =
+      '<button class="cr-runall" type="button">运行全部</button>' +
+      '<span class="cr-runall-status"></span>' +
+      '<span class="cr-nav hidden">' +
+      '<button class="cr-nav-btn cr-nav-prev" type="button" title="上一个失败用例">↑</button>' +
+      '<span class="cr-nav-status"></span>' +
+      '<button class="cr-nav-btn cr-nav-next" type="button" title="下一个失败用例">↓</button>' +
+      '</span>';
+    bar.querySelector('.cr-runall').addEventListener('click', function () { startRunAll(bar); });
+    bar.querySelector('.cr-nav-prev').addEventListener('click', function () { navigateFailure(bar, -1); });
+    bar.querySelector('.cr-nav-next').addEventListener('click', function () { navigateFailure(bar, 1); });
+    return bar;
+  }
+
+  // 存在可运行卡时把工具栏挂进头部标题右侧宿主（无 runnable 卡不显示）；场景切换先清空宿主。
+  function mountToolsIntoHead() {
+    var host = document.querySelector('[data-tools-host]');
+    if (!host) return;
+    host.replaceChildren();
+    var has = Array.prototype.some.call(document.querySelectorAll('#docBody .coderef'), function (el) { return el._run; });
+    if (has) host.appendChild(buildToolbar());
+  }
+
+  function startRunAll(bar) {
+    if (bar.dataset.running === '1') return;
+    var cards = runnableCards();
+    if (!cards.length) return;
+    bar.dataset.running = '1';
+    var runAll = bar.querySelector('.cr-runall');
+    var status = bar.querySelector('.cr-runall-status');
+    var nav = bar.querySelector('.cr-nav');
+    var navStatus = bar.querySelector('.cr-nav-status');
+    cards.forEach(function (el) {              // 重置上一轮结果与失败标记
+      el._state.innerHTML = '';
+      delete el.dataset.lastFail;
+      el.dataset.result = '';
+      el._run.disabled = true;                 // 批量期间禁用各卡单跑防并发
+    });
+    nav.classList.add('hidden');
+    navStatus.textContent = '';
+    bar._current = null;
+    runAll.disabled = true;
+    runAll.classList.add('running');
+    runAll.textContent = '运行中…';
+    var i = 0;
+    status.textContent = '运行全部进行中：0/' + cards.length;
+    (function next() {
+      if (i >= cards.length) {
+        bar.dataset.running = '';
+        runAll.disabled = false;
+        runAll.classList.remove('running');
+        runAll.textContent = '运行全部';
+        var failed = runnableCards().filter(function (el) { return el.dataset.result === 'failed'; });
+        if (failed.length) {
+          status.textContent = '失败 ' + failed.length;
+          navStatus.textContent = '失败 ' + failed.length;
+          nav.classList.remove('hidden');
+        } else {
+          status.textContent = '全部通过（' + cards.length + ' 个用例）';
+        }
+        return;
+      }
+      var el = cards[i];
+      el._run.classList.add('running');
+      el._run.textContent = '运行中…';
+      setTimeout(function () {
+        el._run.disabled = false;
+        el._run.classList.remove('running');
+        el._run.textContent = '运行';
+        applyOutcome(el, runOutSel.value);     // 每卡采用当前所选模拟结果
+        i += 1;
+        status.textContent = '运行全部进行中：' + i + '/' + cards.length;
+        next();
+      }, 600);
+    })();
+  }
+
+  // 失败导航：按当前失败集实时取值循环跳转（首尾回绕），滚动居中并短暂高亮。
+  function navigateFailure(bar, dir) {
+    var failed = runnableCards().filter(function (el) { return el.dataset.result === 'failed'; });
+    var nav = bar.querySelector('.cr-nav');
+    var navStatus = bar.querySelector('.cr-nav-status');
+    if (!failed.length) {
+      nav.classList.add('hidden');
+      navStatus.textContent = '';
+      bar._current = null;
+      return;
+    }
+    var cur = bar._current && failed.indexOf(bar._current) !== -1 ? failed.indexOf(bar._current) : -1;
+    var target = cur === -1 ? (dir > 0 ? 0 : failed.length - 1) : (cur + dir + failed.length) % failed.length;
+    bar._current = failed[target];
+    Array.prototype.forEach.call(document.querySelectorAll('.coderef.cr-flash'), function (c) { c.classList.remove('cr-flash'); });
+    if (bar._flashTimer) clearTimeout(bar._flashTimer);
+    bar._current.classList.add('cr-flash');
+    bar._current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    bar._flashTimer = setTimeout(function () { if (bar._current) bar._current.classList.remove('cr-flash'); }, 1600);
+    navStatus.textContent = '失败 ' + failed.length + ' · ' + (target + 1) + '/' + failed.length;
   }
 
   /* ================= 错误详情弹层（tips） ================= */
