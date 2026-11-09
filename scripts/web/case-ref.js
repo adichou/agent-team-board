@@ -9,8 +9,13 @@
 // - 运行（仅 runnable 的 JS 块）：POST /api/testing/case-run → 状态机 空闲→运行中（按钮禁用
 //   防重复）→ 通过（绿色 ✓，可再次运行）/ 失败（「错误详情」tips）。再次运行先清除上次结果；
 //   运行状态挂在各自卡片元素上，不同块/条目/项目互不串联；结果不改变条目状态。
-// - tips 弹层：文件、方法、实际用例名、运行命令、退出结果、断言失败说明、错误堆栈与标准
-//   输出/错误输出，可滚动、可关闭重开；重新运行后展示最新错误详情。
+// - 运行全部（页签内存在可运行 JS 卡时，工具栏挂在条目详情头部需求标题行右侧宿主，靠右
+//   对齐；页签切换由 app.js 清空宿主）：按文档顺序逐卡复用同一
+//   case-run 接口真实运行（Java/Swift 卡不参与），运行中工具栏与全部运行按钮禁用、进度
+//   逐卡推进；结果逐卡归属（与单跑同态）。完成后存在失败时显示 ↑/↓ 失败导航：按当前失败
+//   集循环跳转（wrap-around）、scrollIntoView 滚动定位并短暂高亮（cr-flash）；失败集按
+//   data-runall-result 标记实时求值（单跑复跑后导航随之自愈），全部通过时导航隐藏。页签
+//   重渲染（容器摘除）即中止未完成的批量循环。
 // - 提示文案插入时经 ATBI18N.t() 现算（同 md-rich 先例）；同时作为普通脚本 / Node ESM 导入
 //   （globalThis.ATBCaseRef 供测试直测纯函数）。
 
@@ -71,7 +76,7 @@ function codeBlock(source, lang) {
 
 // ---------- 引用卡片 ----------
 
-function buildCard(pre, lang, ref, opts) {
+function buildCard(pre, lang, ref, opts, entries, onSettle) {
   const project = opts.project || '';
   const q = new URLSearchParams({ project, path: ref.path, method: ref.method, lang });
   const card = el('div', 'coderef');
@@ -90,24 +95,26 @@ function buildCard(pre, lang, ref, opts) {
   head.appendChild(acts);
   card.appendChild(head);
   pre.replaceWith(card);
-  let runBtn = null;
+  const entry = { card, runBtn: null, state, ref };
+  entries.push(entry);
   fetch(`/api/testing/case-source?${q}`).then(async (r) => {
     const body = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(body.error || `${r.status}`);
     if (!card.isConnected) return;
     card.appendChild(codeBlock(body.code || '', lang));
     if (body.runnable === true && lang === 'js') {
-      runBtn = el('button', 'cr-run');
+      const runBtn = el('button', 'btn small cr-run');
       runBtn.type = 'button';
       runBtn.textContent = t99('运行');
-      runBtn.addEventListener('click', () => startRun(card, runBtn, state, ref, opts));
+      runBtn.addEventListener('click', () => startRun(entry, opts));
       acts.insertBefore(runBtn, state);
+      entry.runBtn = runBtn;
     }
   }).catch((e) => {
     if (!card.isConnected) return;
     card.classList.add('cr-broken');
     card.appendChild(errorCardInner(t99(`引用错误：无法解析方法源码（${e.message || ''}）。`)));
-  });
+  }).finally(() => { if (onSettle) onSettle(); });
   return card;
 }
 
@@ -118,50 +125,183 @@ function errorCardInner(message) {
   return err;
 }
 
-// ---------- JS 单用例运行 ----------
+// ---------- JS 单用例运行（单跑与运行全部共用） ----------
 
-function startRun(card, runBtn, state, ref, opts) {
-  if (runBtn.disabled) return; // 运行中禁用重复触发
-  state.textContent = ''; // 再次运行清除上次成功标记或错误反馈
-  runBtn.disabled = true;
-  runBtn.classList.add('running');
-  runBtn.textContent = t99('运行中…');
+// 单用例运行请求：返回解析后的运行结果体；非 2xx 或网络异常按错误抛出。
+async function requestRun(ref, opts) {
   const q = new URLSearchParams({ project: opts.project || '' });
-  fetch(`/api/testing/case-run?${q}`, {
+  const r = await fetch(`/api/testing/case-run?${q}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ path: ref.path, method: ref.method }),
-  }).then(async (r) => {
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(body.error || `${r.status}`);
-    if (!card.isConnected) return;
-    runBtn.disabled = false;
-    runBtn.classList.remove('running');
-    runBtn.textContent = t99('运行');
-    if (body.passed === true) {
-      const ok = el('span', 'badge-ok', '✓');
-      ok.title = t99('当前用例已实际执行且通过');
-      state.appendChild(ok);
-      return;
-    }
-    card.setAttribute('data-last-run', JSON.stringify(body));
-    const tips = el('button', 'tips-btn');
-    tips.type = 'button';
-    tips.textContent = t99('错误详情');
-    tips.addEventListener('click', () => openTips(card));
-    state.appendChild(tips);
-  }).catch((e) => {
-    if (!card.isConnected) return;
-    runBtn.disabled = false;
-    runBtn.classList.remove('running');
-    runBtn.textContent = t99('运行');
-    card.setAttribute('data-last-run', JSON.stringify({ ok: false, error: e.message || String(e), caseName: '', command: '', stdout: '', stderr: '' }));
-    const tips = el('button', 'tips-btn');
-    tips.type = 'button';
-    tips.textContent = t99('错误详情');
-    tips.addEventListener('click', () => openTips(card));
-    state.appendChild(tips);
   });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || `${r.status}`);
+  return body;
+}
+
+// 当前卡运行按钮的运行中态切换（on：禁用 + 「运行中…」；off：恢复「运行」可再次运行）。
+function setCardRunning(entry, on) {
+  const runBtn = entry.runBtn;
+  if (!runBtn) return;
+  runBtn.disabled = on;
+  runBtn.classList.toggle('running', on);
+  runBtn.textContent = t99(on ? '运行中…' : '运行');
+}
+
+// 运行结果应用到当前卡（单跑 / 运行全部同态）：通过绿勾；失败（含请求异常）写 data-last-run
+// 供 tips 弹层读取并挂「错误详情」按钮。data-runall-result 标记本次通过/失败，供失败导航实时取集。
+function applyResult(entry, body, err) {
+  const { card, state } = entry;
+  if (!card.isConnected) return;
+  state.textContent = '';
+  if (err) {
+    card.setAttribute('data-last-run', JSON.stringify({ ok: false, error: err.message || String(err), caseName: '', command: '', stdout: '', stderr: '' }));
+    card.setAttribute('data-runall-result', 'failed');
+  } else if (body.passed === true) {
+    card.removeAttribute('data-last-run');
+    card.setAttribute('data-runall-result', 'passed');
+    const ok = el('span', 'badge-ok', '✓');
+    ok.title = t99('当前用例已实际执行且通过');
+    state.appendChild(ok);
+    return;
+  } else {
+    card.setAttribute('data-last-run', JSON.stringify(body));
+    card.setAttribute('data-runall-result', 'failed');
+  }
+  const tips = el('button', 'tips-btn');
+  tips.type = 'button';
+  tips.textContent = t99('错误详情');
+  tips.addEventListener('click', () => openTips(card));
+  state.appendChild(tips);
+}
+
+function startRun(entry, opts) {
+  const { card, runBtn, state, ref } = entry;
+  if (!runBtn || runBtn.disabled) return; // 运行中禁用重复触发
+  state.textContent = ''; // 再次运行清除上次成功标记或错误反馈
+  setCardRunning(entry, true);
+  requestRun(ref, opts).then((body) => {
+    setCardRunning(entry, false);
+    applyResult(entry, body, null);
+  }).catch((e) => {
+    setCardRunning(entry, false);
+    applyResult(entry, null, e);
+  });
+}
+
+// ---------- 运行全部工具栏与失败导航 ----------
+
+// 全部引用块解析落定后构建工具栏（存在可运行 JS 卡才显示），挂载到条目详情头部需求标题行
+// 右侧的宿主（.cr-toolbar-host，app.js 渲染、页签切换时清空）；宿主缺失时不显示工具栏，
+// 不影响卡片与单跑。返回工具栏元素。
+function buildToolbar(container, runnableEntries, opts) {
+  if (!container.isConnected || !runnableEntries.length) return null;
+  const host = typeof container.closest === 'function'
+    ? container.closest('#drawer')?.querySelector('[data-cr-toolbar-host]')
+    : null;
+  if (!host) return null;
+  const bar = el('div', 'cr-toolbar');
+  bar.setAttribute('data-cr-toolbar', '1');
+  const runAll = el('button', 'btn accent cr-runall');
+  runAll.type = 'button';
+  runAll.textContent = t99('运行全部');
+  const status = el('span', 'cr-runall-status');
+  const nav = el('span', 'cr-nav');
+  nav.setAttribute('hidden', '');
+  const prev = el('button', 'btn small cr-nav-btn cr-nav-prev');
+  prev.type = 'button';
+  prev.title = t99('上一个失败用例');
+  prev.textContent = '↑';
+  const navStatus = el('span', 'cr-nav-status');
+  const next = el('button', 'btn small cr-nav-btn cr-nav-next');
+  next.type = 'button';
+  next.title = t99('下一个失败用例');
+  next.textContent = '↓';
+  nav.appendChild(prev);
+  nav.appendChild(navStatus);
+  nav.appendChild(next);
+  bar.appendChild(runAll);
+  bar.appendChild(status);
+  bar.appendChild(nav);
+  host.replaceChildren(bar);
+  const ctx = { container, btn: runAll, status, nav, navStatus, running: false, currentCard: null, flashTimer: null };
+  runAll.addEventListener('click', () => { startRunAll(ctx, runnableEntries, opts); });
+  prev.addEventListener('click', () => navigateFailure(ctx, -1));
+  next.addEventListener('click', () => navigateFailure(ctx, 1));
+  return bar;
+}
+
+// 运行全部：按文档顺序逐卡串行复用单用例运行接口；重置旧结果与失败标记后执行，进度逐卡
+// 推进。页签重渲染（工具栏被摘除）即中止剩余循环，不再请求也不回写界面。
+async function startRunAll(ctx, entries, opts) {
+  if (ctx.running) return;
+  const live = entries.filter((e) => e.card.isConnected && e.runBtn);
+  if (!live.length) return;
+  ctx.running = true;
+  for (const e of live) {
+    e.state.textContent = '';
+    e.card.removeAttribute('data-last-run');
+    e.card.removeAttribute('data-runall-result');
+    e.runBtn.disabled = true; // 批量期间禁用各卡单跑，防并发交错
+  }
+  ctx.nav.setAttribute('hidden', '');
+  ctx.navStatus.textContent = '';
+  ctx.currentCard = null;
+  ctx.btn.disabled = true;
+  ctx.btn.classList.add('running');
+  ctx.btn.textContent = t99('运行中…');
+  let done = 0;
+  ctx.status.textContent = t99(`运行全部进行中：${done}/${live.length}`);
+  for (const e of live) {
+    if (!ctx.btn.isConnected) return; // 容器已重渲染：静默中止
+    setCardRunning(e, true);
+    let body = null;
+    let err = null;
+    try {
+      body = await requestRun(e.ref, opts);
+    } catch (e2) {
+      err = e2;
+    }
+    if (!ctx.btn.isConnected) return;
+    setCardRunning(e, false);
+    applyResult(e, body, err);
+    done += 1;
+    ctx.status.textContent = t99(`运行全部进行中：${done}/${live.length}`);
+  }
+  ctx.running = false;
+  ctx.btn.disabled = false;
+  ctx.btn.classList.remove('running');
+  ctx.btn.textContent = t99('运行全部');
+  const failed = ctx.container.querySelectorAll('.coderef[data-runall-result="failed"]').length;
+  if (failed > 0) {
+    ctx.status.textContent = t99(`失败 ${failed}`);
+    ctx.navStatus.textContent = t99(`失败 ${failed}`);
+    ctx.nav.removeAttribute('hidden');
+  } else {
+    ctx.status.textContent = t99(`全部通过（${live.length} 个用例）`);
+  }
+}
+
+// 失败导航：按当前失败集（data-runall-result=failed，实时求值——单跑复跑后自愈）循环跳转，
+// scrollIntoView 滚动定位并短暂高亮目标卡；dir=1 下一个（尾部回绕），dir=-1 上一个（首部回绕）。
+function navigateFailure(ctx, dir) {
+  const failedCards = Array.from(ctx.container.querySelectorAll('.coderef[data-runall-result="failed"]')).filter((c) => c.isConnected);
+  if (!failedCards.length) {
+    ctx.nav.setAttribute('hidden', '');
+    ctx.navStatus.textContent = '';
+    ctx.currentCard = null;
+    return;
+  }
+  const current = ctx.currentCard && failedCards.includes(ctx.currentCard) ? failedCards.indexOf(ctx.currentCard) : -1;
+  const target = current === -1 ? (dir > 0 ? 0 : failedCards.length - 1) : (current + dir + failedCards.length) % failedCards.length;
+  ctx.currentCard = failedCards[target];
+  for (const c of ctx.container.querySelectorAll('.coderef.cr-flash')) c.classList.remove('cr-flash');
+  if (ctx.flashTimer) clearTimeout(ctx.flashTimer);
+  ctx.currentCard.classList.add('cr-flash');
+  ctx.currentCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  ctx.flashTimer = setTimeout(() => { ctx.currentCard?.classList.remove('cr-flash'); }, 1600);
+  ctx.navStatus.textContent = t99(`失败 ${failedCards.length} · ${target + 1}/${failedCards.length}`);
 }
 
 // ---------- tips 弹层（单例） ----------
@@ -226,6 +366,16 @@ function openTips(card) {
 
 function enhance(container, opts = {}) {
   if (!container || typeof container.querySelectorAll !== 'function' || typeof document === 'undefined' || !document.createElement) return;
+  const entries = [];
+  let pending = 0; // 待落定的引用块（含源码解析失败——失败块同样计数落定）
+  let settled = false;
+  const onSettle = () => {
+    pending -= 1;
+    if (pending === 0 && !settled) {
+      settled = true;
+      buildToolbar(container, entries.filter((e) => e.runBtn), opts); // 存在可运行 JS 卡才显示工具栏
+    }
+  };
   for (const code of Array.from(container.querySelectorAll('pre > code'))) {
     const lang = langOf(code);
     if (!lang) continue;
@@ -237,7 +387,8 @@ function enhance(container, opts = {}) {
       pre.replaceWith(errorCard(t99('引用块错误：围栏内需为 JSON，path 与 method 必填且为非空字符串。')));
       continue;
     }
-    buildCard(pre, lang, ref, opts);
+    pending += 1;
+    buildCard(pre, lang, ref, opts, entries, onSettle);
   }
 }
 

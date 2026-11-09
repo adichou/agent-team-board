@@ -1754,6 +1754,10 @@ const EN_CLI = {
   '引用块': 'Code ref',
   '引用块错误：围栏内需为 JSON，path 与 method 必填且为非空字符串。': 'Code-ref error: the fence must contain JSON with non-empty "path" and "method" strings.',
   '当前用例已实际执行且通过': 'Current case was actually executed and passed',
+  // REQ-20261107-001 运行全部工具栏与失败导航（按钮 / 悬停提示）
+  '运行全部': 'Run all',
+  '上一个失败用例': 'Previous failed case',
+  '下一个失败用例': 'Next failed case',
 };
 
 // BUG-20260925-003：EN_CLI 组装并入 EN——运行时 t() 与反向词典 ZH_EXACT 同用并入后的
@@ -1769,6 +1773,11 @@ const EN_DYNAMIC = {
   '超时被强制结束（◇ms）。': 'Forcibly terminated after timeout ($1).',
   '命令启动失败：◇': 'Command failed to start: $1',
   '退出码 ◇': 'Exit code $1',
+  // REQ-20261107-001 运行全部：批量进度 / 失败导航计数 / 全部通过汇总（动态拼接）
+  '运行全部进行中：◇/◇': 'Running all: $1/$2',
+  '失败 ◇': 'Failed $1',
+  '失败 ◇ · ◇/◇': 'Failed $1 · $2/$3',
+  '全部通过（◇ 个用例）': 'All passed ($1 case(s))',
   // BUG-20260921-011 项目选择器加载中已知项目占位（动态拼接：项目名（加载中…））
   '◇（加载中…）': '◇ (loading…)',
   // REQ-20260921-008 文档编写页（总结 → 审查 → 提交流水线）：进度 / 门禁 / 审查对话框 /

@@ -2079,7 +2079,10 @@ function renderDrawer() {
         ${testFlagHtml(it)}
         <button class="icon-btn" id="drawerClose" title="关闭" aria-label="关闭">✕</button>
       </div>
-      <h2>${esc(it.title)}</h2>
+      <div class="drawer-title-row">
+        <h2>${esc(it.title)}</h2>
+        <div class="cr-toolbar-host" data-cr-toolbar-host="1"></div>
+      </div>
     </header>
     <div class="drawer-body">
       <section class="drawer-pane${tab === 'info' ? '' : ' hidden'}" data-pane="info" role="tabpanel" aria-label="基本信息">
@@ -2168,6 +2171,9 @@ function renderDrawer() {
 function activateDrawerTab(tab) {
   const drawer = $('#drawer');
   closeDocCtxMenu(); // REQ-20260909-014：切换页签收起右键菜单（不执行）
+  // REQ-20261107-001：头部工具栏宿主随页签切换清空——仅测试用例页签渲染后由 case-ref 增强层
+  // 在解析落定时回填，切走即消失，不残留旧工具栏
+  drawer.querySelector('[data-cr-toolbar-host]')?.replaceChildren();
   const it = state.drawer.item;
   tab = applicationActions().app.normalizeDrawerTab(tab);
   window.ATBActions.board.saveViewSnapshot({ state }); // REQ-20260910-001：详情页签进入快照（失效页签已按回落值落盘）
@@ -4363,7 +4369,14 @@ function showFile(result) {
 }
 function scrollLastLayer() { const rows = $('#bannerStack').querySelectorAll('.banner-row'); rows[rows.length - 1]?.scrollIntoView({ block: 'nearest', inline: 'start' }); }
 
+// REQ-20261107-001：测试用例页签上方已有页签名与条目标题，test-cases.md 文档自带的第一个
+// 一级标题与之重复——渲染前剥除（仅当其位于正文最前；文档其余标题不受影响，无一级标题不动）。
+function stripCasesDocTitle(content) {
+  return String(content ?? '').replace(/^(?:[ \t]*\n)*#[ \t]+\S[^\n]*\n?/, '');
+}
+
 function renderItemDoc(content, name) {
+    if (name === 'cases') content = stripCasesDocTitle(content);
     let html = renderMd(content);
     const view = $('#docView');
     if (view) view.innerHTML = renderMd(content);

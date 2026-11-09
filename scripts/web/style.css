@@ -4263,8 +4263,8 @@ dl.bld-beta-facts dd { margin: 0; }
 .coderef .cr-sep { color: var(--muted); }
 .coderef .cr-lang { font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
 .coderef .cr-acts { display: flex; align-items: center; gap: 6px; }
-.coderef .cr-run { font-size: 12px; padding: 2px 12px; cursor: pointer; white-space: nowrap; }
-.coderef .cr-run.running { opacity: .6; cursor: default; }
+/* REQ-20261107-001 运行按钮复用站点 .btn/.btn.small 规范，仅约束不换行；运行中/禁用态走 .btn:disabled */
+.coderef .cr-run { white-space: nowrap; }
 .coderef .cr-state { display: inline-flex; align-items: center; gap: 6px; }
 .coderef .badge-ok { color: var(--ok-text); background: var(--ok-bg); border-radius: 10px; padding: 0 8px; font-size: 13px; font-weight: 600; }
 .coderef .tips-btn { font-size: 12px; padding: 2px 10px; color: var(--warn); border-color: var(--warn); background: transparent; cursor: pointer; white-space: nowrap; }
@@ -4272,6 +4272,21 @@ dl.bld-beta-facts dd { margin: 0; }
 .coderef .cr-error .ico { flex: none; }
 .coderef .cr-code { margin: 0; padding: 10px 12px; overflow: auto; max-height: 480px; }
 .coderef .cr-code code { font-size: 12px; line-height: 1.5; background: transparent; padding: 0; }
+/* REQ-20261107-001 头部标题行：需求标题居左，运行全部工具栏宿主居右（空宿主不占位） */
+.drawer-title-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.drawer-title-row h2 { margin: 0; flex: 1 1 auto; min-width: 0; }
+.cr-toolbar-host { flex: none; margin-left: auto; }
+.cr-toolbar-host:empty { display: none; }
+/* REQ-20261107-001 运行全部工具栏：按钮复用 .btn / .btn.accent / .btn.small 站点规范，
+   此处只做布局（容器无框线背景，直接融入标题行）；运行中/禁用态走 .btn:disabled 统一口径 */
+.cr-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 12.5px; }
+.cr-toolbar .cr-runall { font-size: 12.5px; padding: 3px 12px; white-space: nowrap; }
+.cr-toolbar .cr-runall-status { color: var(--muted); white-space: nowrap; }
+.cr-toolbar .cr-nav { display: inline-flex; align-items: center; gap: 6px; }
+.cr-toolbar .cr-nav[hidden] { display: none; }
+.cr-toolbar .cr-nav-btn { font-size: 13px; padding: 2px 9px; line-height: 1.4; }
+.cr-toolbar .cr-nav-status { color: var(--warn); font-weight: 600; white-space: nowrap; }
+.coderef.cr-flash { outline: 2px solid var(--warn); box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 20%, transparent); }
 .case-tips-overlay { z-index: 320; }
 .case-tips { max-width: 760px; width: 100%; max-height: 82vh; display: flex; flex-direction: column; }
 .case-tips-head { display: flex; align-items: center; justify-content: space-between; }
