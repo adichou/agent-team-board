@@ -1,6 +1,6 @@
 # 测试覆盖率报告 — REQ-20261031-001
 
-- 生成时间：2026-11-09T14:03:14.717Z
+- 生成时间：2026-11-09T14:21:21.269Z
 - 覆盖机制：Node 内置 --experimental-test-coverage（npm run test:coverage 同口径，按文件整体运行）
 - 测试文件（2）：scripts/tests/lint/roles-req-20261031-001.test.mjs、scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs
 - 命令：node --test --experimental-test-coverage /Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs /Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs
@@ -9,56 +9,56 @@
 ## 运行输出
 
 TAP version 13
-# (node:7648) ExperimentalWarning: CommonJS module /Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs is loading ES Module /Users/adichou/Documents/src/agent-team-board/node_modules/eslint-plugin-package-json/lib/index.mjs using require().
+# (node:10605) ExperimentalWarning: CommonJS module /Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs is loading ES Module /Users/adichou/Documents/src/agent-team-board/node_modules/eslint-plugin-package-json/lib/index.mjs using require().
 # Support for loading ES Module in require() is an experimental feature and might change at any time
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: SC-LINT-IMPORT-001 生产、测试及工具代码均禁止内部原名与改名导入
 ok 1 - SC-LINT-IMPORT-001 生产、测试及工具代码均禁止内部原名与改名导入
   ---
-  duration_ms: 1266.888083
+  duration_ms: 1240.664208
   ...
 # Subtest: SC-LINT-PLUGIN-001 Playwright 真实规则直接参与项目检查
 ok 2 - SC-LINT-PLUGIN-001 Playwright 真实规则直接参与项目检查
   ---
-  duration_ms: 406.1495
+  duration_ms: 395.377417
   ...
 # Subtest: SC-LINT-PLUGIN-002 清单字段规则通过真实项目配置接线
 ok 3 - SC-LINT-PLUGIN-002 清单字段规则通过真实项目配置接线
   ---
-  duration_ms: 674.624792
+  duration_ms: 652.269542
   ...
 # Subtest: SC-LINT-PLUGIN-003 四类依赖的版本与标签政策真实执行
 ok 4 - SC-LINT-PLUGIN-003 四类依赖的版本与标签政策真实执行
   ---
-  duration_ms: 1207.617209
+  duration_ms: 1163.128625
   ...
 # Subtest: SC-LINT-PLUGIN-004 重复依赖规则符合项目配套政策
 ok 5 - SC-LINT-PLUGIN-004 重复依赖规则符合项目配套政策
   ---
-  duration_ms: 150.884084
+  duration_ms: 149.404875
   ...
-# (node:7649) ExperimentalWarning: CommonJS module /Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs is loading ES Module /Users/adichou/Documents/src/agent-team-board/node_modules/eslint-plugin-package-json/lib/index.mjs using require().
+# (node:10606) ExperimentalWarning: CommonJS module /Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs is loading ES Module /Users/adichou/Documents/src/agent-team-board/node_modules/eslint-plugin-package-json/lib/index.mjs using require().
 # Support for loading ES Module in require() is an experimental feature and might change at any time
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: SC-LINT-IMPORT-001 内部原名与改名导入均由专用规则拒绝
 ok 6 - SC-LINT-IMPORT-001 内部原名与改名导入均由专用规则拒绝
   ---
-  duration_ms: 517.722958
+  duration_ms: 504.6205
   ...
 # Subtest: SC-LINT-PLUGIN-001 Playwright 真实规则直接参与项目检查
 ok 7 - SC-LINT-PLUGIN-001 Playwright 真实规则直接参与项目检查
   ---
-  duration_ms: 406.290166
+  duration_ms: 402.546541
   ...
 # Subtest: SC-LINT-ROLE-001 受管代码和依赖清单进入检查
 ok 8 - SC-LINT-ROLE-001 受管代码和依赖清单进入检查
   ---
-  duration_ms: 1859.838583
+  duration_ms: 1853.093375
   ...
 # Subtest: SC-LINT-ROLE-002 排除路径不被递归审计
 not ok 9 - SC-LINT-ROLE-002 排除路径不被递归审计
   ---
-  duration_ms: 0.252625
+  duration_ms: 0.263125
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:307:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-002 尚未实现行为验证：排除路径不被递归审计'
@@ -79,7 +79,7 @@ not ok 9 - SC-LINT-ROLE-002 排除路径不被递归审计
 # Subtest: SC-LINT-ROLE-003 角色由路径确定而非文件名
 not ok 10 - SC-LINT-ROLE-003 角色由路径确定而非文件名
   ---
-  duration_ms: 0.050917
+  duration_ms: 0.047042
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:320:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-003 尚未实现行为验证：角色由路径确定而非文件名'
@@ -100,7 +100,7 @@ not ok 10 - SC-LINT-ROLE-003 角色由路径确定而非文件名
 # Subtest: SC-LINT-ROLE-004 新增未知文件与跨角色移动不能漏检
 not ok 11 - SC-LINT-ROLE-004 新增未知文件与跨角色移动不能漏检
   ---
-  duration_ms: 0.0395
+  duration_ms: 0.037667
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:333:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-004 尚未实现行为验证：新增未知文件与跨角色移动不能漏检'
@@ -121,7 +121,7 @@ not ok 11 - SC-LINT-ROLE-004 新增未知文件与跨角色移动不能漏检
 # Subtest: SC-LINT-ROLE-005 模块体系与 Node 和浏览器环境匹配
 not ok 12 - SC-LINT-ROLE-005 模块体系与 Node 和浏览器环境匹配
   ---
-  duration_ms: 0.067083
+  duration_ms: 0.037333
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:346:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-005 尚未实现行为验证：模块体系与 Node 和浏览器环境匹配'
@@ -142,7 +142,7 @@ not ok 12 - SC-LINT-ROLE-005 模块体系与 Node 和浏览器环境匹配
 # Subtest: SC-LINT-ROLE-059 接口级别由当前实际引用位置决定
 not ok 13 - SC-LINT-ROLE-059 接口级别由当前实际引用位置决定
   ---
-  duration_ms: 423.91525
+  duration_ms: 432.442958
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:361:1'
   failureType: 'testCodeFailure'
   error: |-
@@ -178,7 +178,7 @@ not ok 13 - SC-LINT-ROLE-059 接口级别由当前实际引用位置决定
 # Subtest: SC-LINT-ROLE-006 未导出实现须明确文件私有
 not ok 14 - SC-LINT-ROLE-006 未导出实现须明确文件私有
   ---
-  duration_ms: 0.132625
+  duration_ms: 0.063041
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:441:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-006 尚未实现行为验证：未导出实现须明确文件私有'
@@ -199,7 +199,7 @@ not ok 14 - SC-LINT-ROLE-006 未导出实现须明确文件私有
 # Subtest: SC-LINT-ROLE-007 文件私有实现不得经不同导出形式泄漏
 not ok 15 - SC-LINT-ROLE-007 文件私有实现不得经不同导出形式泄漏
   ---
-  duration_ms: 0.0445
+  duration_ms: 0.042791
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:454:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-007 尚未实现行为验证：文件私有实现不得经不同导出形式泄漏'
@@ -220,7 +220,7 @@ not ok 15 - SC-LINT-ROLE-007 文件私有实现不得经不同导出形式泄漏
 # Subtest: SC-LINT-ROLE-008 权限分类注释与实际级别一致
 not ok 16 - SC-LINT-ROLE-008 权限分类注释与实际级别一致
   ---
-  duration_ms: 0.036542
+  duration_ms: 0.035875
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:467:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-008 尚未实现行为验证：权限分类注释与实际级别一致'
@@ -241,7 +241,7 @@ not ok 16 - SC-LINT-ROLE-008 权限分类注释与实际级别一致
 # Subtest: SC-LINT-ROLE-009 允许提供测试接口但禁止公开别名
 not ok 17 - SC-LINT-ROLE-009 允许提供测试接口但禁止公开别名
   ---
-  duration_ms: 0.03525
+  duration_ms: 0.036125
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:480:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-009 尚未实现行为验证：允许提供测试接口但禁止公开别名'
@@ -262,7 +262,7 @@ not ok 17 - SC-LINT-ROLE-009 允许提供测试接口但禁止公开别名
 # Subtest: SC-LINT-ROLE-010 普通数据和协议成员不被前缀误伤
 not ok 18 - SC-LINT-ROLE-010 普通数据和协议成员不被前缀误伤
   ---
-  duration_ms: 0.033792
+  duration_ms: 0.032792
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:493:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-010 尚未实现行为验证：普通数据和协议成员不被前缀误伤'
@@ -283,7 +283,7 @@ not ok 18 - SC-LINT-ROLE-010 普通数据和协议成员不被前缀误伤
 # Subtest: SC-LINT-ROLE-011 各模块加载形式执行同一权限
 not ok 19 - SC-LINT-ROLE-011 各模块加载形式执行同一权限
   ---
-  duration_ms: 0.033042
+  duration_ms: 0.030208
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:506:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-011 尚未实现行为验证：各模块加载形式执行同一权限'
@@ -304,7 +304,7 @@ not ok 19 - SC-LINT-ROLE-011 各模块加载形式执行同一权限
 # Subtest: SC-LINT-ROLE-012 别名解构及返回句柄不能放宽权限
 not ok 20 - SC-LINT-ROLE-012 别名解构及返回句柄不能放宽权限
   ---
-  duration_ms: 0.033125
+  duration_ms: 0.029417
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:519:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-012 尚未实现行为验证：别名解构及返回句柄不能放宽权限'
@@ -325,7 +325,7 @@ not ok 20 - SC-LINT-ROLE-012 别名解构及返回句柄不能放宽权限
 # Subtest: SC-LINT-ROLE-013 真实路径与软链决定包归属
 not ok 21 - SC-LINT-ROLE-013 真实路径与软链决定包归属
   ---
-  duration_ms: 0.030792
+  duration_ms: 0.030333
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:532:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-013 尚未实现行为验证：真实路径与软链决定包归属'
@@ -346,7 +346,7 @@ not ok 21 - SC-LINT-ROLE-013 真实路径与软链决定包归属
 # Subtest: SC-LINT-ROLE-014 登记动态入口中的静态脚本同样受检
 not ok 22 - SC-LINT-ROLE-014 登记动态入口中的静态脚本同样受检
   ---
-  duration_ms: 0.030459
+  duration_ms: 0.029083
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:545:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-014 尚未实现行为验证：登记动态入口中的静态脚本同样受检'
@@ -367,7 +367,7 @@ not ok 22 - SC-LINT-ROLE-014 登记动态入口中的静态脚本同样受检
 # Subtest: SC-LINT-ROLE-015 所有代码角色禁止通配符导入
 not ok 23 - SC-LINT-ROLE-015 所有代码角色禁止通配符导入
   ---
-  duration_ms: 0.029667
+  duration_ms: 0.028792
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:560:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-015 尚未实现行为验证：所有代码角色禁止通配符导入'
@@ -388,7 +388,7 @@ not ok 23 - SC-LINT-ROLE-015 所有代码角色禁止通配符导入
 # Subtest: SC-LINT-ROLE-016 各角色的未声明依赖均报错
 not ok 24 - SC-LINT-ROLE-016 各角色的未声明依赖均报错
   ---
-  duration_ms: 0.030625
+  duration_ms: 0.028375
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:573:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-016 尚未实现行为验证：各角色的未声明依赖均报错'
@@ -409,7 +409,7 @@ not ok 24 - SC-LINT-ROLE-016 各角色的未声明依赖均报错
 # Subtest: SC-LINT-ROLE-017 依赖循环与已明确分层方向可检查
 not ok 25 - SC-LINT-ROLE-017 依赖循环与已明确分层方向可检查
   ---
-  duration_ms: 0.028791
+  duration_ms: 0.028833
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:586:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-017 尚未实现行为验证：依赖循环与已明确分层方向可检查'
@@ -430,7 +430,7 @@ not ok 25 - SC-LINT-ROLE-017 依赖循环与已明确分层方向可检查
 # Subtest: SC-LINT-ROLE-018 未使用绑定与无效语句被检出
 not ok 26 - SC-LINT-ROLE-018 未使用绑定与无效语句被检出
   ---
-  duration_ms: 0.030375
+  duration_ms: 0.029583
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:599:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-018 尚未实现行为验证：未使用绑定与无效语句被检出'
@@ -451,7 +451,7 @@ not ok 26 - SC-LINT-ROLE-018 未使用绑定与无效语句被检出
 # Subtest: SC-LINT-ROLE-019 必要初始化与副作用不能误删
 not ok 27 - SC-LINT-ROLE-019 必要初始化与副作用不能误删
   ---
-  duration_ms: 0.0375
+  duration_ms: 0.028792
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:612:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-019 尚未实现行为验证：必要初始化与副作用不能误删'
@@ -472,7 +472,7 @@ not ok 27 - SC-LINT-ROLE-019 必要初始化与副作用不能误删
 # Subtest: SC-LINT-ROLE-020 吞错与 finally 覆盖失败被检出
 not ok 28 - SC-LINT-ROLE-020 吞错与 finally 覆盖失败被检出
   ---
-  duration_ms: 0.10675
+  duration_ms: 0.027
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:625:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-020 尚未实现行为验证：吞错与 finally 覆盖失败被检出'
@@ -493,7 +493,7 @@ not ok 28 - SC-LINT-ROLE-020 吞错与 finally 覆盖失败被检出
 # Subtest: SC-LINT-ROLE-021 生产调用只能在定义文件内使用私有实现
 not ok 29 - SC-LINT-ROLE-021 生产调用只能在定义文件内使用私有实现
   ---
-  duration_ms: 0.051917
+  duration_ms: 0.028
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:640:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-021 尚未实现行为验证：生产调用只能在定义文件内使用私有实现'
@@ -514,7 +514,7 @@ not ok 29 - SC-LINT-ROLE-021 生产调用只能在定义文件内使用私有实
 # Subtest: SC-LINT-ROLE-022 生产代码同包内部与跨包公开访问有区分
 not ok 30 - SC-LINT-ROLE-022 生产代码同包内部与跨包公开访问有区分
   ---
-  duration_ms: 0.040209
+  duration_ms: 0.027459
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:653:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-022 尚未实现行为验证：生产代码同包内部与跨包公开访问有区分'
@@ -535,7 +535,7 @@ not ok 30 - SC-LINT-ROLE-022 生产代码同包内部与跨包公开访问有区
 # Subtest: SC-LINT-ROLE-023 生产代码不得引用或调用测试专用接口
 not ok 31 - SC-LINT-ROLE-023 生产代码不得引用或调用测试专用接口
   ---
-  duration_ms: 0.035666
+  duration_ms: 0.031084
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:666:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-023 尚未实现行为验证：生产代码不得引用或调用测试专用接口'
@@ -556,7 +556,7 @@ not ok 31 - SC-LINT-ROLE-023 生产代码不得引用或调用测试专用接口
 # Subtest: SC-LINT-ROLE-024 生产代码不能经测试 helper 取得测试能力
 not ok 32 - SC-LINT-ROLE-024 生产代码不能经测试 helper 取得测试能力
   ---
-  duration_ms: 0.034166
+  duration_ms: 0.02825
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:679:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-024 尚未实现行为验证：生产代码不能经测试 helper 取得测试能力'
@@ -577,7 +577,7 @@ not ok 32 - SC-LINT-ROLE-024 生产代码不能经测试 helper 取得测试能�
 # Subtest: SC-LINT-ROLE-025 生产代码不能依赖仅开发依赖
 not ok 33 - SC-LINT-ROLE-025 生产代码不能依赖仅开发依赖
   ---
-  duration_ms: 0.034167
+  duration_ms: 0.027958
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:692:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-025 尚未实现行为验证：生产代码不能依赖仅开发依赖'
@@ -598,7 +598,7 @@ not ok 33 - SC-LINT-ROLE-025 生产代码不能依赖仅开发依赖
 # Subtest: SC-LINT-ROLE-026 生产文件不获得测试全局变量
 not ok 34 - SC-LINT-ROLE-026 生产文件不获得测试全局变量
   ---
-  duration_ms: 0.032459
+  duration_ms: 0.027792
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:705:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-026 尚未实现行为验证：生产文件不获得测试全局变量'
@@ -619,7 +619,7 @@ not ok 34 - SC-LINT-ROLE-026 生产文件不获得测试全局变量
 # Subtest: SC-LINT-ROLE-027 工具代码访问权限与生产一致
 not ok 35 - SC-LINT-ROLE-027 工具代码访问权限与生产一致
   ---
-  duration_ms: 0.031125
+  duration_ms: 0.026209
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:720:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-027 尚未实现行为验证：工具代码访问权限与生产一致'
@@ -640,7 +640,7 @@ not ok 35 - SC-LINT-ROLE-027 工具代码访问权限与生产一致
 # Subtest: SC-LINT-ROLE-028 工具允许已声明开发依赖
 not ok 36 - SC-LINT-ROLE-028 工具允许已声明开发依赖
   ---
-  duration_ms: 0.074958
+  duration_ms: 0.027083
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:733:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-028 尚未实现行为验证：工具允许已声明开发依赖'
@@ -661,7 +661,7 @@ not ok 36 - SC-LINT-ROLE-028 工具允许已声明开发依赖
 # Subtest: SC-LINT-ROLE-029 检查器源码自身也执行共同检查
 not ok 37 - SC-LINT-ROLE-029 检查器源码自身也执行共同检查
   ---
-  duration_ms: 0.045125
+  duration_ms: 0.026291
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:746:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-029 尚未实现行为验证：检查器源码自身也执行共同检查'
@@ -682,7 +682,7 @@ not ok 37 - SC-LINT-ROLE-029 检查器源码自身也执行共同检查
 # Subtest: SC-LINT-ROLE-030 工具中的规则描述不是测试用例
 not ok 38 - SC-LINT-ROLE-030 工具中的规则描述不是测试用例
   ---
-  duration_ms: 0.031417
+  duration_ms: 0.027417
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:759:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-030 尚未实现行为验证：工具中的规则描述不是测试用例'
@@ -703,7 +703,7 @@ not ok 38 - SC-LINT-ROLE-030 工具中的规则描述不是测试用例
 # Subtest: SC-LINT-ROLE-031 用例装配与辅助文件具有相同接口权限
 not ok 39 - SC-LINT-ROLE-031 用例装配与辅助文件具有相同接口权限
   ---
-  duration_ms: 0.030625
+  duration_ms: 0.02675
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:774:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-031 尚未实现行为验证：用例装配与辅助文件具有相同接口权限'
@@ -724,7 +724,7 @@ not ok 39 - SC-LINT-ROLE-031 用例装配与辅助文件具有相同接口权限
 # Subtest: SC-LINT-ROLE-032 测试能力例外按文件和能力登记
 not ok 40 - SC-LINT-ROLE-032 测试能力例外按文件和能力登记
   ---
-  duration_ms: 0.030833
+  duration_ms: 0.027292
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:787:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-032 尚未实现行为验证：测试能力例外按文件和能力登记'
@@ -745,7 +745,7 @@ not ok 40 - SC-LINT-ROLE-032 测试能力例外按文件和能力登记
 # Subtest: SC-LINT-ROLE-033 装配必须实际连接公开入口
 not ok 41 - SC-LINT-ROLE-033 装配必须实际连接公开入口
   ---
-  duration_ms: 0.030208
+  duration_ms: 0.026583
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:800:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-033 尚未实现行为验证：装配必须实际连接公开入口'
@@ -766,7 +766,7 @@ not ok 41 - SC-LINT-ROLE-033 装配必须实际连接公开入口
 # Subtest: SC-LINT-ROLE-034 测试不得越过环境门面边界
 not ok 42 - SC-LINT-ROLE-034 测试不得越过环境门面边界
   ---
-  duration_ms: 0.030542
+  duration_ms: 0.02575
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:813:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-034 尚未实现行为验证：测试不得越过环境门面边界'
@@ -787,7 +787,7 @@ not ok 42 - SC-LINT-ROLE-034 测试不得越过环境门面边界
 # Subtest: SC-LINT-ROLE-035 真实用例必须具名且有自己的注释
 not ok 43 - SC-LINT-ROLE-035 真实用例必须具名且有自己的注释
   ---
-  duration_ms: 0.030792
+  duration_ms: 0.026875
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:826:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-035 尚未实现行为验证：真实用例必须具名且有自己的注释'
@@ -808,7 +808,7 @@ not ok 43 - SC-LINT-ROLE-035 真实用例必须具名且有自己的注释
 # Subtest: SC-LINT-ROLE-036 每条断言提供非空诊断说明
 not ok 44 - SC-LINT-ROLE-036 每条断言提供非空诊断说明
   ---
-  duration_ms: 0.028791
+  duration_ms: 0.026583
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:839:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-036 尚未实现行为验证：每条断言提供非空诊断说明'
@@ -829,7 +829,7 @@ not ok 44 - SC-LINT-ROLE-036 每条断言提供非空诊断说明
 # Subtest: SC-LINT-ROLE-037 断言直接写在当前用例预期组内
 not ok 45 - SC-LINT-ROLE-037 断言直接写在当前用例预期组内
   ---
-  duration_ms: 0.029583
+  duration_ms: 0.026583
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:852:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-037 尚未实现行为验证：断言直接写在当前用例预期组内'
@@ -850,7 +850,7 @@ not ok 45 - SC-LINT-ROLE-037 断言直接写在当前用例预期组内
 # Subtest: SC-LINT-ROLE-038 操作观测和恒真断言不能冒充验证
 not ok 46 - SC-LINT-ROLE-038 操作观测和恒真断言不能冒充验证
   ---
-  duration_ms: 0.028667
+  duration_ms: 0.027834
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:865:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-038 尚未实现行为验证：操作观测和恒真断言不能冒充验证'
@@ -871,7 +871,7 @@ not ok 46 - SC-LINT-ROLE-038 操作观测和恒真断言不能冒充验证
 # Subtest: SC-LINT-ROLE-039 固定睡眠与合法条件等待有区分
 not ok 47 - SC-LINT-ROLE-039 固定睡眠与合法条件等待有区分
   ---
-  duration_ms: 0.029833
+  duration_ms: 0.025959
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:878:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-039 尚未实现行为验证：固定睡眠与合法条件等待有区分'
@@ -892,7 +892,7 @@ not ok 47 - SC-LINT-ROLE-039 固定睡眠与合法条件等待有区分
 # Subtest: SC-LINT-ROLE-040 异步操作断言与子测试不能丢弃
 not ok 48 - SC-LINT-ROLE-040 异步操作断言与子测试不能丢弃
   ---
-  duration_ms: 0.029958
+  duration_ms: 0.027292
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:891:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-040 尚未实现行为验证：异步操作断言与子测试不能丢弃'
@@ -913,7 +913,7 @@ not ok 48 - SC-LINT-ROLE-040 异步操作断言与子测试不能丢弃
 # Subtest: SC-LINT-ROLE-041 异常断言和完成机制不能混用
 not ok 49 - SC-LINT-ROLE-041 异常断言和完成机制不能混用
   ---
-  duration_ms: 0.040333
+  duration_ms: 0.027
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:904:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-041 尚未实现行为验证：异常断言和完成机制不能混用'
@@ -934,7 +934,7 @@ not ok 49 - SC-LINT-ROLE-041 异常断言和完成机制不能混用
 # Subtest: SC-LINT-ROLE-042 页面操作不能强制越过交互条件
 not ok 50 - SC-LINT-ROLE-042 页面操作不能强制越过交互条件
   ---
-  duration_ms: 0.03
+  duration_ms: 0.026208
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:917:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-042 尚未实现行为验证：页面操作不能强制越过交互条件'
@@ -955,7 +955,7 @@ not ok 50 - SC-LINT-ROLE-042 页面操作不能强制越过交互条件
 # Subtest: SC-LINT-ROLE-043 执行缩减标记不得换取通过
 not ok 51 - SC-LINT-ROLE-043 执行缩减标记不得换取通过
   ---
-  duration_ms: 0.028292
+  duration_ms: 0.02575
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:930:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-043 尚未实现行为验证：执行缩减标记不得换取通过'
@@ -976,7 +976,7 @@ not ok 51 - SC-LINT-ROLE-043 执行缩减标记不得换取通过
 # Subtest: SC-LINT-ROLE-044 故障闸门及临时资源有清理归属
 not ok 52 - SC-LINT-ROLE-044 故障闸门及临时资源有清理归属
   ---
-  duration_ms: 0.055666
+  duration_ms: 0.027125
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:943:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-044 尚未实现行为验证：故障闸门及临时资源有清理归属'
@@ -997,22 +997,22 @@ not ok 52 - SC-LINT-ROLE-044 故障闸门及临时资源有清理归属
 # Subtest: SC-LINT-ROLE-045 依赖清单使用独立 JSON 检查
 ok 53 - SC-LINT-ROLE-045 依赖清单使用独立 JSON 检查
   ---
-  duration_ms: 666.469125
+  duration_ms: 696.035333
   ...
 # Subtest: SC-LINT-ROLE-046 四类直接依赖精确版本政策一致
 ok 54 - SC-LINT-ROLE-046 四类直接依赖精确版本政策一致
   ---
-  duration_ms: 1230.128666
+  duration_ms: 1275.362417
   ...
 # Subtest: SC-LINT-ROLE-047 重复依赖检查保留合法 peer 与开发配套
 ok 55 - SC-LINT-ROLE-047 重复依赖检查保留合法 peer 与开发配套
   ---
-  duration_ms: 152.193291
+  duration_ms: 159.788833
   ...
 # Subtest: SC-LINT-ROLE-048 本地依赖按包名和真实目标放行
 not ok 56 - SC-LINT-ROLE-048 本地依赖按包名和真实目标放行
   ---
-  duration_ms: 0.071792
+  duration_ms: 0.066833
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:1147:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-048 尚未实现行为验证：本地依赖按包名和真实目标放行'
@@ -1033,7 +1033,7 @@ not ok 56 - SC-LINT-ROLE-048 本地依赖按包名和真实目标放行
 # Subtest: SC-LINT-ROLE-049 声明合法不能替代导入依赖分组检查
 not ok 57 - SC-LINT-ROLE-049 声明合法不能替代导入依赖分组检查
   ---
-  duration_ms: 0.044625
+  duration_ms: 0.040709
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:1160:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-049 尚未实现行为验证：声明合法不能替代导入依赖分组检查'
@@ -1054,7 +1054,7 @@ not ok 57 - SC-LINT-ROLE-049 声明合法不能替代导入依赖分组检查
 # Subtest: SC-LINT-ROLE-050 待确认来源政策不被虚构为已实施
 not ok 58 - SC-LINT-ROLE-050 待确认来源政策不被虚构为已实施
   ---
-  duration_ms: 0.035625
+  duration_ms: 0.034458
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:1173:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-050 尚未实现行为验证：待确认来源政策不被虚构为已实施'
@@ -1075,7 +1075,7 @@ not ok 58 - SC-LINT-ROLE-050 待确认来源政策不被虚构为已实施
 # Subtest: SC-LINT-ROLE-051 检查入口复用同一配置和角色定义
 not ok 59 - SC-LINT-ROLE-051 检查入口复用同一配置和角色定义
   ---
-  duration_ms: 0.031791
+  duration_ms: 0.032
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:1188:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-051 尚未实现行为验证：检查入口复用同一配置和角色定义'
@@ -1096,7 +1096,7 @@ not ok 59 - SC-LINT-ROLE-051 检查入口复用同一配置和角色定义
 # Subtest: SC-LINT-ROLE-052 角色与检查矩阵具有合法违规对照
 not ok 60 - SC-LINT-ROLE-052 角色与检查矩阵具有合法违规对照
   ---
-  duration_ms: 0.035958
+  duration_ms: 0.031167
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:1201:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-052 尚未实现行为验证：角色与检查矩阵具有合法违规对照'
@@ -1117,7 +1117,7 @@ not ok 60 - SC-LINT-ROLE-052 角色与检查矩阵具有合法违规对照
 # Subtest: SC-LINT-ROLE-053 诊断可直接定位权限和依赖问题
 not ok 61 - SC-LINT-ROLE-053 诊断可直接定位权限和依赖问题
   ---
-  duration_ms: 0.03175
+  duration_ms: 0.030833
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:1214:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-053 尚未实现行为验证：诊断可直接定位权限和依赖问题'
@@ -1138,7 +1138,7 @@ not ok 61 - SC-LINT-ROLE-053 诊断可直接定位权限和依赖问题
 # Subtest: SC-LINT-ROLE-054 窄例外不能掩盖同文件其他违规
 not ok 62 - SC-LINT-ROLE-054 窄例外不能掩盖同文件其他违规
   ---
-  duration_ms: 0.028875
+  duration_ms: 0.0315
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:1227:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-054 尚未实现行为验证：窄例外不能掩盖同文件其他违规'
@@ -1159,7 +1159,7 @@ not ok 62 - SC-LINT-ROLE-054 窄例外不能掩盖同文件其他违规
 # Subtest: SC-LINT-ROLE-055 消费 ESLint 模拟命令时真实执行规则
 not ok 63 - SC-LINT-ROLE-055 消费 ESLint 模拟命令时真实执行规则
   ---
-  duration_ms: 0.027667
+  duration_ms: 0.029667
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:1240:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-055 尚未实现行为验证：消费 ESLint 模拟命令时真实执行规则'
@@ -1180,7 +1180,7 @@ not ok 63 - SC-LINT-ROLE-055 消费 ESLint 模拟命令时真实执行规则
 # Subtest: SC-LINT-ROLE-056 ESLint 命令不静默越过内存边界
 not ok 64 - SC-LINT-ROLE-056 ESLint 命令不静默越过内存边界
   ---
-  duration_ms: 0.027959
+  duration_ms: 0.029042
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:1253:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-056 尚未实现行为验证：ESLint 命令不静默越过内存边界'
@@ -1201,7 +1201,7 @@ not ok 64 - SC-LINT-ROLE-056 ESLint 命令不静默越过内存边界
 # Subtest: SC-LINT-ROLE-057 静态结论不冒充语义及运行时验收
 not ok 65 - SC-LINT-ROLE-057 静态结论不冒充语义及运行时验收
   ---
-  duration_ms: 0.027209
+  duration_ms: 0.028916
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:1266:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-057 尚未实现行为验证：静态结论不冒充语义及运行时验收'
@@ -1222,7 +1222,7 @@ not ok 65 - SC-LINT-ROLE-057 静态结论不冒充语义及运行时验收
 # Subtest: SC-LINT-ROLE-058 占位和历史结果不被计为本轮交付
 not ok 66 - SC-LINT-ROLE-058 占位和历史结果不被计为本轮交付
   ---
-  duration_ms: 0.026541
+  duration_ms: 0.028167
   location: '/Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs:1279:1'
   failureType: 'testCodeFailure'
   error: 'SC-LINT-ROLE-058 尚未实现行为验证：占位和历史结果不被计为本轮交付'
@@ -1248,7 +1248,7 @@ not ok 66 - SC-LINT-ROLE-058 占位和历史结果不被计为本轮交付
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 5384.180917
+# duration_ms 5451.399833
 # start of coverage report
 # ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # file                                            | line % | branch % | funcs % | uncovered lines
@@ -1263,14 +1263,14 @@ not ok 66 - SC-LINT-ROLE-058 占位和历史结果不被计为本轮交付
 #   lite-child_process.mjs                        |  31.76 |    36.54 |   25.93 | 30-38 42-58 80-83 92-94 102-104 109-136 138-144 152-197 200-215 219-220 224-228 232-233 237-240 249-258 265-287 289-319 323-328 330-337 339-353 355-367 369-373 384-404 408-468 489-490 497-507 510-517 520-536 544-685 694-696 704-707 723-728 734-736 768-771 780-782 788-790 795-797
 #   lite-cmd-eslint.mjs                           |  84.36 |    73.26 |   82.69 | 93-94 96 122-125 130-149 174-178 180-184 209-214 300 370-371 404-405 424-433 435-436 439-440 444-450 453-456 482 508 548-554 572-575 609-610 663-664 667-668 686-708 738-739 743 748 762-763 768-771 799-800
 #   lite-cmd-mgr.mjs                              |  67.00 |    56.41 |   50.00 | 42-74 77-85 93-96 111-128 147-162 192-203 258-259 284-287
-#   lite-cmd-node.mjs                             |  20.41 |   100.00 |    0.00 | 49-140 143-158 161-182 185-213 216-388 393-399 403-404 428-433
+#   lite-cmd-node.mjs                             |  20.31 |   100.00 |    0.00 | 50-141 144-159 162-183 186-197 200-230 233-405 410-416 420-421 445-450
 #   lite-cmd-os.mjs                               |  42.09 |   100.00 |    0.00 | 39-46 54-58 60-62 65-74 78-81 85-91 95-105 109-129 133-141 145-160 164-169 173-181 187-211 217-218 230-248 252-259 270-284 291-296 308-320 333-334 339-341 345-347
 #   lite-fs.mjs                                   |  64.78 |    63.58 |   49.35 | 77-80 90-96 104-108 117 136-139 157-162 171-179 186-191 225-231 235-244 248-255 259-263 267-295 299-307 311-320 324-326 337-343 362-366 371-384 388-389 395-402 416-438 442-450 469-475 495-497 517-526 540-546 566-568 572-574 599-601 641-642 647-653
 #   lite-http.mjs                                 |  23.19 |   100.00 |    0.00 | 18-29 36-179 201-203
 #   lite-process.mjs                              |  61.69 |    44.44 |   15.79 | 50-55 64-82 103-107 115-130 137-147 151-152
 #   lite-server.mjs                               |  14.99 |   100.00 |    0.00 | 20-31 34-346 367 375-377
 # ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-# all files                                       |  62.71 |    74.34 |   54.48 | 
+# all files                                       |  62.58 |    74.34 |   54.34 | 
 # ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # end of coverage report
 
