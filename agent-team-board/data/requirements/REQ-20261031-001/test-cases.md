@@ -1,71 +1,613 @@
-# 测试用例 — REQ-20261031-001 引入 ESLint 承载边界守卫：blackbox 页面黑盒禁令与 f_/pkg_/t_ 方法隔离访问规则
+# 测试用例 — REQ-20261031-001 架构约束与测试规范验收
 
-> TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
+## 用例统计
 
-| # | 用例 | 优先级 | 结果 |
-| -- | ---- | ------ | ---- |
-| 1 | 测试具名导入 `_commandContext` 或以 `as` 改名导入均报错，公共导出导入放行 | P0 | 通过 |
-| 2 | lite 默认导出对象的内部方法点访问、字符串属性访问、解构改名及本地别名访问均报错 | P0 | 通过 |
-| 3 | lite 公共 API 返回句柄的 `_runSync()` 等内部方法访问报错，公共句柄方法放行 | P0 | 通过 |
-| 4 | 无关对象的 `_xxx` 属性及遮蔽导入绑定的局部变量不误报 | P0 | 通过 |
-| 5 | 产品外访问内部接口报错；产品内合法协作放行；同目录内测试仍执行内部接口禁令 | P0 | 通过 |
-| 6 | 真实路径与 node_modules 软链路径的包归属判定一致，不能经软链绕过访问限制 | P0 | 通过 |
-| 7 | 方法缺少分类注释、分类与前缀／导出情况冲突时报错，正确的私有／内部／测试专用／外部注释放行 | P0 | 通过 |
-| 8 | 编辑器可提示；独立 lint、npm test 前置 lint 与直接测试入口守卫均能发现违规 | P0 | 通过 |
-| 9 | CI 的 `eslint . --max-warnings 0` 对违规或警告返回非零退出码 | P0 | 通过 |
-| 10 | 接口命名和访问约束由 ESLint 承载，不保留新增接口清单契约测试；现有 `t_mock()` 返回值、故障与清理等行为用例继续通过 | P0 | 通过 |
-| 11 | 页面测试直接导入旧 environment/playwright 装配入口或生产 action 层报错，允许的 lite 公共子路径放行 | P0 | 通过 |
-| 12 | 动态 import、require/createRequire、再导出、包别名与相对路径指向同一禁用入口均报错；局部同名函数不误报 | P0 | 通过 |
-| 13 | 页面用例经 blackbox 目录外本地 helper 中转禁用入口仍报错，循环依赖检查可终止 | P0 | 通过 |
-| 14 | 页面用例缺少正确装配入口或只加未使用的占位导入时报错；直接使用入口与经认可业务 helper 使用均放行 | P0 | 通过 |
-| 15 | 多条 test 共享装配 helper 不误报；正确与错误导入同时存在仍报错；页面边界内无法确定目标的加载表达式报错 | P0 | 通过 |
-| 16 | 指定库接口契约测试合法导入 environment 放行；同样导入迁入页面测试或其可达 helper 后报错 | P0 | 通过 |
+本单共 **66** 个具名测试用例，全部位于 `scripts/tests/lint/` 业务目录，分布如下：
 
-以下为 R5 候选规则的评估用例，先确认启用范围再实施；结果未执行不表示规则已生效。
+| 测试文件 | 用例 | 数量 |
+| -------- | ---- | ---- |
+| [roles-req-20261031-001.test.mjs](../../../../scripts/tests/lint/roles-req-20261031-001.test.mjs) | SC-LINT-IMPORT-001、SC-LINT-PLUGIN-001、SC-LINT-ROLE-001～059 | 61 |
+| [plugin-integration-req-20261031-001.test.mjs](../../../../scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs) | SC-LINT-IMPORT-001、SC-LINT-PLUGIN-001～004 | 5 |
+| **合计** | | **66** |
 
-| # | 评估用例 | 优先级 | 结果 |
-| -- | ---- | ------ | ---- |
-| 17 | 页面业务函数直调、业务状态写入、路由成功桩与浏览器全局替换被识别；只读布局、滚动、初始化 storage 与合法故障注入不误报 | P0 | 通过 |
-| 18 | node:test + Playwright expect 下漏等操作、异步 matcher 与 expect.poll 被识别；return、Promise.all、先保存后等待及 fixture/locator 别名正确处理 | P0 | 通过 |
-| 19 | waitForTimeout 与 sleep 包装被识别；条件等待、clock 控制与批准的公共 timer 门面不误报 | P1 | 通过 |
-| 20 | Playwright force:true 与伪装真实点击的合成事件被识别；业务请求的 force 字段及明确边界输入场景不误报 | P0 | 通过 |
-| 21 | node:test 的 only/skip/todo 方法、options 与 TestContext 跳过均被识别；局部同名对象不误报，跨文件 SC 唯一性仍由集中守卫验证 | P0 | 通过 |
-| 22 | 空 catch、带注释空 catch、Promise.catch 吞错与 finally return 被识别；预期失败断言和合法清理不误报 | P0 | 通过 |
-| 23 | 无断言／仅日志／明显恒真断言／缺少消息与 SC 注释要素被识别；assert/expect 改名导入、认可断言 helper 与现有 SC 注释格式放行 | P1 | 通过 |
-| 24 | 闸门缺少 finally 释放或已知资源缺少清理登记被识别；统一 fixture 与 t.after 收口不重复要求；运行时资源残留检测继续保留 | P1 | 通过 |
-| 25 | evaluate 函数和字符串脚本中的相同业务捷径均被识别，无法分析的脚本提示改写；browser-signals 窄例外不能放行任意脚本 | P0 | 通过 |
-| 26 | 用例缺紧邻场景／单号、缺体内输入／预期或仅有空白／TODO 占位时报错；单行与多行头注释、多来源单号及单号冒号兼容形式放行 | P0 | 通过 |
-| 27 | 编号预期重复、倒序、跳号被识别；从 1 连续编号、兼容配置的单组无编号预期、多段输入及循环断言放行 | P1 | 通过 |
-| 28 | 预期分组没有认可断言时报错，一组多断言与认可 helper 放行；文件头、前例、字符串及嵌套独立 helper 的注释不能替当前用例满足要求 | P0 | 通过 |
-| 29 | node:test 改名导入可识别、局部同名 test 不误报；诊断定位缺口且不自动生成场景内容，单号存在性及来源映射仍由集中核验承担 | P0 | 通过 |
+实现状态：真实行为用例 12 个（plugin-integration 文件全部 5 个，及 roles 文件的 SC-LINT-IMPORT-001、SC-LINT-PLUGIN-001、SC-LINT-ROLE-001、SC-LINT-ROLE-045～047、SC-LINT-ROLE-059）；TDD 红灯占位 54 个（SC-LINT-ROLE-002～044、SC-LINT-ROLE-048～058，方法体内以 `assert.ok(false, 中文说明)` 占位，规则能力实现前保持失败）。roles 文件另有 1 个测试夹具用例（`testFixtureValue`，为 SC-LINT-ROLE-045 提供合规对照，不计入业务用例）。旧 `lint-req-20261031-001.test.mjs` 已删除，其历史引用不再保留，场景由 ROLE 系列用例承接；场景归属与测试策略详见 [test-strategy-review.md](./test-strategy-review.md) 与 [design.md](./design.md)。
 
-以下为 R7 Blackbox 依赖与交互边界的验收用例。
+## 具体用例
 
-| # | 用例 | 优先级 | 结果 |
-| -- | ---- | ------ | ---- |
-| 30 | Blackbox 用例直接或经本地 helper 导入 `scripts/lib/**`、Web action／工厂驱动业务时报错；认可装配 helper 的服务入口导入放行 | P0 | 通过 |
-| 31 | Blackbox 用例经原生 HTTP、fetch 或第三方客户端直接触发 ATB 业务时报错；页面访问、认可外部服务模拟、故障注入和只读请求观测放行 | P0 | 通过 |
-| 32 | Blackbox 用例经原生子进程的异步／同步 spawn、exec、execFile、fork 启动真实命令时报错；lite 内存进程与结果只读观测放行 | P0 | 通过 |
-| 33 | R7 禁令经静态／动态导入、require/createRequire、默认或命名空间导入、解构、别名、再导出及本地 helper 中转均生效；局部同名对象不误报 | P0 | 通过 |
-| 34 | R7 对现存违规和明确角色例外形成盘点及迁移计划；批准的文件和公共能力可放行，未批准路径不能经目录或包级例外绕过 | P0 | 通过 |
+### roles-req-20261031-001.test.mjs（61 例）
 
-以下为 R8 导入形式的验收用例。
+#### SC-LINT-IMPORT-001 内部原名与改名导入均由专用规则拒绝
 
-| # | 用例 | 优先级 | 结果 |
-| -- | ---- | ------ | ---- |
-| 35 | 受检生产代码、测试和 helper 对本地、Node 内置或第三方模块使用 `import * as` 均报错并提示按需导入 | P0 | 通过 |
-| 36 | 具名导入、具名改名导入、合法默认导入及普通字符串／路径中的星号不误报；存量通配符导入完成迁移 | P0 | 通过 |
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRestrictedImportsRejectOriginalNamesAndAliases"
+}
+```
 
+#### SC-LINT-PLUGIN-001 Playwright 真实规则直接参与项目检查
 
-以下为 R9 测试专用 `t_` API 的验收用例；当前仅登记，规则尚未实施。
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testPlaywrightPluginUsesRealProjectConfiguration"
+}
+```
 
-| # | 用例 | 优先级 | 结果 |
-| -- | ---- | ------ | ---- |
-| 37 | 生产代码具名导入、改名导入或再导出 `t_mock/t_unmock` 报错；正常运行接口导入放行 | P0 | 通过 |
-| 38 | 生产对默认门面的 `t_*` 点访问、静态字符串属性、可解析常量、可选链、解构改名、转存及传参均报错 | P0 | 通过 |
-| 39 | 动态 import、require/createRequire、命令返回句柄的 `t_inject/t_onRun`、别名及本地 helper 中转不能绕过；无法解析的受限访问给出明确诊断 | P0 | 通过 |
-| 40 | 同包生产代码也禁止消费 `t_*`；生产经测试夹具间接调用报错，仅导入提供公共运行能力的 lite 模块不误报 | P0 | 通过 |
-| 41 | 认可测试及夹具可使用 `t_*`，库实现可以定义和正确导出测试接口；生产文件仅导入 node:test 不能取得测试豁免 | P0 | 通过 |
-| 42 | 对外测试控制接口命名与注释不一致或暴露旧无前缀别名时报错；普通数据字段、字符串、局部同名对象与公共运行 API 不误报 | P0 | 通过 |
-| 43 | 删除 litenvi-node/tests/test-api.test.mjs，由 ESLint 规则正反例验证静态约束；不新增运行时接口枚举契约，既有 mock 行为断言继续执行 | P0 | 通过 |
-| 44 | ATB 消费侧与 litenvi-node 使用同一套访问口径；独立 lint、编辑器和测试前置闸门对生产违规给出一致定位与非零退出码 | P0 | 通过 |
+#### SC-LINT-ROLE-001 受管代码和依赖清单进入检查
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleManagedJavaScriptAndManifestAreChecked"
+}
+```
+
+#### SC-LINT-ROLE-002 排除路径不被递归审计
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleExcludedPathsAreNotRecursivelyAudited"
+}
+```
+
+#### SC-LINT-ROLE-003 角色由路径确定而非文件名
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRolePathsDetermineCallerPermissions"
+}
+```
+
+#### SC-LINT-ROLE-004 新增未知文件与跨角色移动不能漏检
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleNewAndMovedFilesAreReclassified"
+}
+```
+
+#### SC-LINT-ROLE-005 模块体系与 Node 和浏览器环境匹配
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleRuntimeModuleModesAreRespected"
+}
+```
+
+#### SC-LINT-ROLE-059 接口级别由当前实际引用位置决定
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleAccessLevelsFollowCurrentCallSites"
+}
+```
+
+#### SC-LINT-ROLE-006 未导出实现须明确文件私有
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRolePrivateDefinitionsRequireFileScopePrefix"
+}
+```
+
+#### SC-LINT-ROLE-007 文件私有实现不得经不同导出形式泄漏
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRolePrivateExportsAreRejectedInEveryForm"
+}
+```
+
+#### SC-LINT-ROLE-008 权限分类注释与实际级别一致
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleAccessCommentsMatchDeclaredPermissions"
+}
+```
+
+#### SC-LINT-ROLE-009 允许提供测试接口但禁止公开别名
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleTestApiDefinitionsDoNotPermitPublicAliases"
+}
+```
+
+#### SC-LINT-ROLE-010 普通数据和协议成员不被前缀误伤
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleUnrelatedNamesAndProtocolMembersAreAccepted"
+}
+```
+
+#### SC-LINT-ROLE-011 各模块加载形式执行同一权限
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleLoadersPreserveSourcePermissions"
+}
+```
+
+#### SC-LINT-ROLE-012 别名解构及返回句柄不能放宽权限
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleAliasesAndReturnedHandlesPreservePermissions"
+}
+```
+
+#### SC-LINT-ROLE-013 真实路径与软链决定包归属
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleRealPathsDeterminePackageBoundaries"
+}
+```
+
+#### SC-LINT-ROLE-014 登记动态入口中的静态脚本同样受检
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleRegisteredExecutionPayloadsAreChecked"
+}
+```
+
+#### SC-LINT-ROLE-015 所有代码角色禁止通配符导入
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleNamespaceImportsAreRejected"
+}
+```
+
+#### SC-LINT-ROLE-016 各角色的未声明依赖均报错
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleUndeclaredDependenciesAreRejected"
+}
+```
+
+#### SC-LINT-ROLE-017 依赖循环与已明确分层方向可检查
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleDependencyCyclesAndKnownLayersAreChecked"
+}
+```
+
+#### SC-LINT-ROLE-018 未使用绑定与无效语句被检出
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleUnusedCodeCannotBeHiddenByRenaming"
+}
+```
+
+#### SC-LINT-ROLE-019 必要初始化与副作用不能误删
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleNecessarySideEffectsArePreserved"
+}
+```
+
+#### SC-LINT-ROLE-020 吞错与 finally 覆盖失败被检出
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleSwallowedErrorsAndUnsafeFinallyAreRejected"
+}
+```
+
+#### SC-LINT-ROLE-021 生产调用只能在定义文件内使用私有实现
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleProductionFileScopeIsEnforced"
+}
+```
+
+#### SC-LINT-ROLE-022 生产代码同包内部与跨包公开访问有区分
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleProductionPackageScopeIsEnforced"
+}
+```
+
+#### SC-LINT-ROLE-023 生产代码不得引用或调用测试专用接口
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleProductionCannotConsumeTestInterfaces"
+}
+```
+
+#### SC-LINT-ROLE-024 生产代码不能经测试 helper 取得测试能力
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleProductionCannotTransitTestHelpers"
+}
+```
+
+#### SC-LINT-ROLE-025 生产代码不能依赖仅开发依赖
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleProductionCannotUseDevelopmentOnlyDependencies"
+}
+```
+
+#### SC-LINT-ROLE-026 生产文件不获得测试全局变量
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleProductionGlobalsFollowActualRuntime"
+}
+```
+
+#### SC-LINT-ROLE-027 工具代码访问权限与生产一致
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleToolsUseProductionAccessPermissions"
+}
+```
+
+#### SC-LINT-ROLE-028 工具允许已声明开发依赖
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleToolsCanUseDeclaredDevelopmentDependencies"
+}
+```
+
+#### SC-LINT-ROLE-029 检查器源码自身也执行共同检查
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleToolsAreNotExemptFromCommonChecks"
+}
+```
+
+#### SC-LINT-ROLE-030 工具中的规则描述不是测试用例
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleToolDefinitionsAreNotMistakenForTestRegistrations"
+}
+```
+
+#### SC-LINT-ROLE-031 用例装配与辅助文件具有相同接口权限
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleAllTestFilesSharePublicAndTestOnlyPermissions"
+}
+```
+
+#### SC-LINT-ROLE-032 测试能力例外按文件和能力登记
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleCapabilitiesRemainFileSpecific"
+}
+```
+
+#### SC-LINT-ROLE-033 装配必须实际连接公开入口
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleAssemblyRequiresARealPublicEntryChain"
+}
+```
+
+#### SC-LINT-ROLE-034 测试不得越过环境门面边界
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleTestsCannotBypassEnvironmentFacades"
+}
+```
+
+#### SC-LINT-ROLE-035 真实用例必须具名且有自己的注释
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleRealCasesNeedNamesAndOwnComments"
+}
+```
+
+#### SC-LINT-ROLE-036 每条断言提供非空诊断说明
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleAssertionsNeedExplicitFailureMessages"
+}
+```
+
+#### SC-LINT-ROLE-037 断言直接写在当前用例预期组内
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleAssertionsRemainInsideCurrentCases"
+}
+```
+
+#### SC-LINT-ROLE-038 操作观测和恒真断言不能冒充验证
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleObservationsDoNotReplaceAssertions"
+}
+```
+
+#### SC-LINT-ROLE-039 固定睡眠与合法条件等待有区分
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleTestsWaitForObservableCompletion"
+}
+```
+
+#### SC-LINT-ROLE-040 异步操作断言与子测试不能丢弃
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleAsyncOperationsAndAssertionsAreObserved"
+}
+```
+
+#### SC-LINT-ROLE-041 异常断言和完成机制不能混用
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleExceptionAssertionsAndCompletionModesAreValid"
+}
+```
+
+#### SC-LINT-ROLE-042 页面操作不能强制越过交互条件
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRolePageActionsRespectRealInteractionConditions"
+}
+```
+
+#### SC-LINT-ROLE-043 执行缩减标记不得换取通过
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleOnlySkipAndTodoCannotReduceExecution"
+}
+```
+
+#### SC-LINT-ROLE-044 故障闸门及临时资源有清理归属
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleResourcesHaveExplicitCleanupOwnership"
+}
+```
+
+#### SC-LINT-ROLE-045 依赖清单使用独立 JSON 检查
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleManifestUsesIndependentJsonValidation"
+}
+```
+
+#### SC-LINT-ROLE-046 四类直接依赖精确版本政策一致
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleRegistryDependenciesRequireExactVersions"
+}
+```
+
+#### SC-LINT-ROLE-047 重复依赖检查保留合法 peer 与开发配套
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleManifestDuplicatePoliciesKeepLegalPeerDevelopmentPairs"
+}
+```
+
+#### SC-LINT-ROLE-048 本地依赖按包名和真实目标放行
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleApprovedLocalDependencyUsesRealTarget"
+}
+```
+
+#### SC-LINT-ROLE-049 声明合法不能替代导入依赖分组检查
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleManifestAndImportsAreCheckedTogether"
+}
+```
+
+#### SC-LINT-ROLE-050 待确认来源政策不被虚构为已实施
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleUndecidedGitAndUrlPoliciesStayExplicit"
+}
+```
+
+#### SC-LINT-ROLE-051 检查入口复用同一配置和角色定义
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleLintPretestEditorAndCiShareConfiguration"
+}
+```
+
+#### SC-LINT-ROLE-052 角色与检查矩阵具有合法违规对照
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleEveryApplicableCheckHasPositiveAndNegativeInputs"
+}
+```
+
+#### SC-LINT-ROLE-053 诊断可直接定位权限和依赖问题
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleDiagnosticsExposeLocationRoleAndSource"
+}
+```
+
+#### SC-LINT-ROLE-054 窄例外不能掩盖同文件其他违规
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleNarrowExceptionsCannotHideOtherViolations"
+}
+```
+
+#### SC-LINT-ROLE-055 消费 ESLint 模拟命令时真实执行规则
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleEslintCommandRunsActualRulesAgainstMemoryFiles"
+}
+```
+
+#### SC-LINT-ROLE-056 ESLint 命令不静默越过内存边界
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleEslintCommandRespectsMemoryFilesystemBoundary"
+}
+```
+
+#### SC-LINT-ROLE-057 静态结论不冒充语义及运行时验收
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRoleStaticResultsDoNotReplaceRuntimeAndReviewEvidence"
+}
+```
+
+#### SC-LINT-ROLE-058 占位和历史结果不被计为本轮交付
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
+  "method": "testRolePendingCasesAndHistoricalReportsDoNotProveCompletion"
+}
+```
+
+### plugin-integration-req-20261031-001.test.mjs（5 例）
+
+#### SC-LINT-IMPORT-001 生产、测试及工具代码均禁止内部原名与改名导入
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs",
+  "method": "testRestrictedImportsRejectOriginalNamesAndAliases"
+}
+```
+
+#### SC-LINT-PLUGIN-001 Playwright 真实规则直接参与项目检查
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs",
+  "method": "testPlaywrightPluginUsesRealProjectConfiguration"
+}
+```
+
+#### SC-LINT-PLUGIN-002 清单字段规则通过真实项目配置接线
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs",
+  "method": "testManifestFieldsUseRealProjectConfiguration"
+}
+```
+
+#### SC-LINT-PLUGIN-003 四类依赖的版本与标签政策真实执行
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs",
+  "method": "testManifestVersionsAndTagsUseActualRules"
+}
+```
+
+#### SC-LINT-PLUGIN-004 重复依赖规则符合项目配套政策
+
+```code-ref-js
+{
+  "path": "scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs",
+  "method": "testManifestDuplicatesKeepPeerDevelopmentPairs"
+}
+```
