@@ -1,37 +1,66 @@
 // REQ-20261107-001 测试用例页签页面 blackbox 用例：真实页面与生产前后端（lite 世界，经
 // lite-board 装配），覆盖 Markdown 渲染、code-ref 引用卡片、JS 单用例运行状态机、块级错误隔离
-// 与空态。服务端解析经真实 /api/testing/case-source；node --test 经 lite-cmd 用户命令替身按
-// --test-name-pattern 模式回放 TAP，运行中中间态以 Promise 闸门稳定呈现（不依赖固定时长）。
+// 与空态。服务端解析经真实 /api/testing/case-source；node --test 经 lite-cmd-node 执行真实
+// 夹具，运行中中间态由夹具握手闸门稳定呈现，不回放 TAP，不依赖固定时长。
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, after } from 'node:test';
+import realFs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { expect } from '@playwright/test';
-import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { openReqBoard, boardData, item, PROJECT_ROOT } from '../lite-board.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+import { openReqBoard as openBaseBoard, boardData as baseBoardData, item, itemDirectory as baseItemDirectory } from '../lite-board.mjs';
 import { openItem, SEL, drawerTab } from './req-selectors.mjs';
 
 const DEMO_TEST_FILE = 'scripts/tests/demo.test.mjs';
+const RULE_FIXTURE_FILE = 'scripts/tests/requirements/fixtures/coverage-rule.fixture.mjs';
 
-const DEMO_SOURCE = [
-  'import { test } from "node:test";',
-  'import assert from "node:assert/strict";',
-  '',
-  '/**',
-  ' * 目标：运行状态机',
-  ' * 场景：通过用例（自动）',
-  ' */',
-  'test("通过用例α", function passCase() {',
-  '  assert.ok(true, "预期 1：通过");',
-  '});',
-  '',
-  '/**',
-  ' * 目标：运行状态机',
-  ' * 场景：失败用例（自动）',
-  ' */',
-  'test("失败用例β", function failCase() {',
-  '  assert.ok(false, "断言失败说明");',
-  '});',
-  '',
-].join('\n');
+// 私有：仅测试源码留真实磁盘；项目的看板、Git 与报告数据仍由 lite-fs 写入内存卷。
+const PROJECT_ROOT = realFs.realpathSync(realFs.mkdtempSync(path.join(os.tmpdir(), 'atb-case-execution-')));
+const SOURCE_DIRECTORY = path.join(PROJECT_ROOT, 'scripts/tests');
+realFs.mkdirSync(SOURCE_DIRECTORY, { recursive: true });
+realFs.copyFileSync(new URL('./fixtures/case-execution.fixture.mjs', import.meta.url), path.join(PROJECT_ROOT, DEMO_TEST_FILE));
+// TAB-07：覆盖率归属夹具复制进临时项目（覆盖率端点按项目根解析引用路径）；临时项目无
+// node_modules——把真实仓库 node_modules 逐包软链镜像过来（按 realpath，各包自身依赖回到
+// 真实仓库解析），夹具的 litenvi / eslint 引擎 / 配置插件导入均可解析。
+const REPOSITORY_ROOT = realFs.realpathSync(new URL('../../../', import.meta.url));
+realFs.mkdirSync(path.join(PROJECT_ROOT, 'scripts/tests/requirements/fixtures'), { recursive: true });
+realFs.copyFileSync(new URL('./fixtures/coverage-rule.fixture.mjs', import.meta.url), path.join(PROJECT_ROOT, RULE_FIXTURE_FILE));
+realFs.mkdirSync(path.join(SOURCE_DIRECTORY, 'lint'), { recursive: true });
+realFs.copyFileSync(new URL('../lint/native-eslint-fixture.mjs', import.meta.url), path.join(SOURCE_DIRECTORY, 'lint/native-eslint-fixture.mjs'));
+realFs.mkdirSync(path.join(PROJECT_ROOT, 'node_modules'), { recursive: true });
+for (const entry of realFs.readdirSync(path.join(REPOSITORY_ROOT, 'node_modules'))) {
+  if (entry === '.bin') continue;
+  realFs.symlinkSync(realFs.realpathSync(path.join(REPOSITORY_ROOT, 'node_modules', entry)),
+    path.join(PROJECT_ROOT, 'node_modules', entry), 'dir');
+}
+after(() => realFs.rmSync(PROJECT_ROOT, { recursive: true, force: true }));
+
+// 私有：准备项目路径及每例独立的真实计算输入，不包装断言。
+const boardData = provided => baseBoardData({ ...provided, projectRoot: PROJECT_ROOT, sourceDirectories: [SOURCE_DIRECTORY] });
+const itemDirectory = entry => baseItemDirectory(entry, PROJECT_ROOT);
+async function openReqBoard(t, provided) {
+  const inputs = { alphaInput: 2, marker: '真实夹具执行', repositoryRoot: REPOSITORY_ROOT, gate: null };
+  const channel = new BroadcastChannel(`atb-case-inputs:${PROJECT_ROOT}`);
+  let pending = null;
+  channel.onmessage = event => {
+    if (event.data.type !== 'inputs') return;
+    const respond = () => {
+      channel.postMessage({ id: event.data.id, alphaInput: inputs.alphaInput, marker: inputs.marker, repositoryRoot: inputs.repositoryRoot });
+      pending = null;
+    };
+    if (inputs.gate) {
+      const gate = inputs.gate;
+      inputs.gate = null;
+      gate.respond = respond;
+      pending = respond;
+      gate.resolveReady();
+    } else respond();
+  };
+  t.after(() => { pending?.(); channel.close(); });
+  const fixture = await openBaseBoard(t, provided);
+  return { ...fixture, caseInputs: inputs };
+}
 
 const JAVA_SOURCE = [
   'public class ExampleTest {',
@@ -94,48 +123,26 @@ const CASES_MD = [
 ].join('\n');
 
 function seedFixture(filesystem) {
-  filesystem.writeFileSync(`${PROJECT_ROOT}/${DEMO_TEST_FILE}`, DEMO_SOURCE);
   filesystem.writeFileSync(`${PROJECT_ROOT}/src/ExampleTest.java`, JAVA_SOURCE);
   filesystem.writeFileSync(`${PROJECT_ROOT}/Tests/ExampleTests.swift`, SWIFT_SOURCE);
 }
 
-// TAP 回放包构造：与 node --test 单用例运行的真实输出形态对齐（顶层 ok/not ok 行 + 汇总行）。
-const TAP_OK = (name) => ({ exit: 0, stdout: `TAP version 13\n# Subtest: ${name}\nok 1 - ${name}\n  ---\n  duration_ms: 0.5\n  ...\n1..1\n# pass 1\n# fail 0\n` });
-const TAP_NOT_OK = (name, detail) => ({ exit: 1, stdout: `TAP version 13\n# Subtest: ${name}\nnot ok 1 - ${name}\n  ---\n  duration_ms: 0.5\n  failure: |-\n    ${detail}\n  ...\n1..1\n# pass 0\n# fail 1\n` });
-
-// node 命令替身：lite-cmd 用户命令（/mock/bin/node 遮蔽系统命令，卷复位即清，须在 openReqBoard
-// 后定义）。scripts 为「模式 → 回放序列」表（同模式多次运行按序取用，耗尽即抛，防静默漏回放），
-// 记录取到的完整 argv；gateFirstPattern 的首次派发挂到闸门 Promise——测试先断言「运行中」中间态
-// 再放行，不依赖固定时长睡眠。
-function installNodeStub(scripts, gateFirstPattern = null) {
-  const calls = [];
-  const queues = new Map(scripts.map(([pattern, replays]) => [pattern, [...replays]]));
-  let releaseGate = null;
-  const gate = new Promise((resolve) => { releaseGate = resolve; });
-  let gateUsed = false;
-  mgr.t_defineUserCommand('node', {
-    pkg_run(argv, ctx, proc) {
-      const pattern = argv[argv.indexOf('--test-name-pattern') + 1] ?? '';
-      calls.push(argv.join(' '));
-      const queue = queues.get(pattern);
-      const replay = queue && queue.length ? queue.shift() : null;
-      if (!replay) throw new Error(`node 替身未登记模式回放：${pattern}`);
-      const fire = () => {
-        if (replay.stdout) proc.stdout.write(replay.stdout);
-        if (replay.stderr) proc.stderr.write(replay.stderr);
-        proc.emit('exit', replay.exit, null);
-        proc.emit('close', replay.exit, null);
-      };
-      if (gateFirstPattern && pattern === gateFirstPattern && !gateUsed) {
-        gateUsed = true;
-        gate.then(fire);
-      } else {
-        fire();
-      }
-    },
-  });
-  return { calls, releaseGate };
+// 私有：真实夹具请求输入时进入闸门，放行后继续执行真实断言，不提供模拟结果。
+function f_executionGate(t, inputs) {
+  let resolveReady, rejectReady;
+  const ready = new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; });
+  const signal = AbortSignal.timeout(10000);
+  const failed = () => rejectReady(new Error('真实测试夹具未到达执行闸门'));
+  signal.addEventListener('abort', failed, { once: true });
+  const gate = { resolveReady() { signal.removeEventListener('abort', failed); resolveReady(); }, respond: null };
+  inputs.gate = gate;
+  const releaseGate = () => { gate.respond?.(); gate.respond = null; };
+  t.after(() => { signal.removeEventListener('abort', failed); releaseGate(); });
+  return { ready, releaseGate };
 }
+
+// 私有：只读取公共子进程账本，不重写命令实现或生成预期结果。
+const f_nodeCalls = () => liteChildProcess.t_calls().filter(call => call.command === 'node').map(call => call.args.join(' '));
 
 // REQ-20261107-001 运行全部工具栏是 #docView 内新增 div，会占用 nth-of-type 位——改用与
 // 元素类型无关的 nth= 引擎按 .coderef 匹配序定位卡片。
@@ -185,14 +192,10 @@ test('SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染', async 
  * 旧结果、两块互不串联。
  * 单号 REQ-20261107-001。 */
 test('SC-CASES-TAB-02 JS 单用例运行状态机与结果归属', async function testSingleCaseRunStateMachineAndResultOwnership(t) {
-  // 输入：两个可运行 JS 引用块；node 替身按模式回放 TAP（α 首次经闸门挂起观察运行中态，随后通过
-  // → 再次运行失败；β 失败）
+  // 输入：两个可运行 JS 引用块；真实夹具 α 首次经闸门等待后通过，改变计算输入后再次运行失败；β 的真实断言失败。
   const a = item(1, { docs: { 'test-cases.md': CASES_MD } });
   const f = await openReqBoard(t, boardData({ items: [a], seed: seedFixture }));
-  const { calls: nodeCalls, releaseGate } = installNodeStub([
-    ['^通过用例α$', [TAP_OK('通过用例α'), TAP_NOT_OK('通过用例α', '二次运行失败说明')]],
-    ['^失败用例β$', [TAP_NOT_OK('失败用例β', '断言失败说明')]],
-  ], '^通过用例α$');
+  const gate = f_executionGate(t, f.caseInputs);
   await openItem(f, a.id);
   await f.page.locator(drawerTab('cases')).click();
   await awaitCasesRendered(f);
@@ -200,9 +203,10 @@ test('SC-CASES-TAB-02 JS 单用例运行状态机与结果归属', async functio
   const second = f.page.locator(cardOf(2)).locator('.cr-run');
   // 预期 1：运行中按钮禁用防重复（闸门挂起期间稳定可断言），放行后显示绿色提勾且可再次运行
   await first.click();
+  await gate.ready;
   await expect(first).toBeDisabled();
   await expect(first).toHaveText('运行中…');
-  releaseGate();
+  gate.releaseGate();
   await expect(f.page.locator(cardOf(1)).locator('.badge-ok')).toHaveText('✓');
   await expect(first).toBeEnabled();
   await expect(first).toHaveText('运行');
@@ -217,13 +221,15 @@ test('SC-CASES-TAB-02 JS 单用例运行状态机与结果归属', async functio
   await expect(tips).toContainText('断言失败说明');
   await tips.locator('.close').click();
   await expect(tips).toHaveCount(0);
-  // 预期 3：再次运行以新结果替换旧结果（提勾清除、改显失败详情）；两块状态互不串联
+  // 预期 3：改变实际计算输入后再次运行，真实失败替换旧结果，两块状态互不串联。
+  f.caseInputs.alphaInput = 3;
   await first.click();
   await expect(f.page.locator(cardOf(1)).locator('.badge-ok')).toHaveCount(0);
   await expect(f.page.locator(cardOf(1)).locator('.tips-btn')).toHaveCount(1);
   await expect(f.page.locator(cardOf(2)).locator('.tips-btn')).toHaveCount(1);
   // 命令形态：node --test --test-name-pattern 精确锚定用例名 + 测试文件
-  assert.ok(nodeCalls.length >= 3, '至少三次真实派发 node 替身');
+  const nodeCalls = f_nodeCalls();
+  assert.ok(nodeCalls.length >= 3, '至少三次经 lite-cmd-node 真实派发');
   assert.match(nodeCalls[0], /^--test --test-name-pattern \^通过用例α\$ .*demo\.test\.mjs$/, '命令应为 node --test 精确模式');
 });
 
@@ -273,14 +279,10 @@ test('SC-CASES-TAB-03 引用块错误隔离与缺文档空态', async function t
  * 工具栏位于条目详情头部需求标题行右侧（靠右对齐），页签切换清空、切回随重渲染恢复。
  * 单号 REQ-20261107-001。 */
 test('SC-CASES-TAB-04 运行全部状态机与逐卡结果归属', async function testRunAllStateMachineAndPerCardResults(t) {
-  // 输入：CASES_MD（α、β 两个可运行 JS 块 + Java／Swift 仅展示块）；node 替身 α 通过（闸门
-  // 挂起观察运行中中间态）、β 失败
+  // 输入：CASES_MD（α、β 两个可运行 JS 块 + Java／Swift 仅展示块）；真实夹具 α 通过（闸门观察运行中中间态）、β 的真实断言失败
   const a = item(1, { docs: { 'test-cases.md': CASES_MD } });
   const f = await openReqBoard(t, boardData({ items: [a], seed: seedFixture }));
-  const { calls: nodeCalls, releaseGate } = installNodeStub([
-    ['^通过用例α$', [TAP_OK('通过用例α')]],
-    ['^失败用例β$', [TAP_NOT_OK('失败用例β', '断言失败说明')]],
-  ], '^通过用例α$');
+  const gate = f_executionGate(t, f.caseInputs);
   await openItem(f, a.id);
   await f.page.locator(drawerTab('cases')).click();
   await awaitCasesRendered(f);
@@ -293,6 +295,7 @@ test('SC-CASES-TAB-04 运行全部状态机与逐卡结果归属', async functio
   await expect(runAll).toBeEnabled();
   await expect(runAll).toHaveText('运行全部');
   await runAll.click();
+  await gate.ready;
   await expect(runAll).toBeDisabled();
   await expect(runAll).toHaveText('运行中…');
   await expect(toolbar.locator('.cr-runall-status')).toHaveText('运行全部进行中：0/2');
@@ -301,7 +304,7 @@ test('SC-CASES-TAB-04 运行全部状态机与逐卡结果归属', async functio
   await expect(f.page.locator(cardOf(2)).locator('.cr-run')).toBeDisabled();
   await expect(f.page.locator(cardOf(2)).locator('.cr-run')).toHaveText('运行');
   // 预期 2：放行后逐卡出结果——α 绿勾、β 失败 tips；完成后按钮全部恢复可再次运行
-  releaseGate();
+  gate.releaseGate();
   await expect(f.page.locator(cardOf(1)).locator('.badge-ok')).toHaveText('✓');
   await expect(f.page.locator(cardOf(2)).locator('.badge-ok')).toHaveCount(0);
   await expect(f.page.locator(cardOf(2)).locator('.tips-btn')).toHaveCount(1);
@@ -313,6 +316,7 @@ test('SC-CASES-TAB-04 运行全部状态机与逐卡结果归属', async functio
   // Java／Swift 块不发起任何运行请求
   await expect(toolbar.locator('.cr-nav')).toBeVisible();
   await expect(toolbar.locator('.cr-nav-status')).toHaveText('失败 1');
+  const nodeCalls = f_nodeCalls();
   assert.equal(nodeCalls.length, 2, '运行全部应恰好派发两次 node 命令（两个可运行 JS 用例）');
   assert.match(nodeCalls[0], /--test-name-pattern \^通过用例α\$/, '首个命令应精确锚定 α 用例');
   assert.match(nodeCalls[1], /--test-name-pattern \^失败用例β\$/, '第二个命令应精确锚定 β 用例');
@@ -336,10 +340,6 @@ test('SC-CASES-TAB-05 失败用例上下导航与全部通过态', async functio
   const a = item(1, { docs: { 'test-cases.md': navMd } });
   const b = item(2, { docs: { 'test-cases.md': allPassMd } });
   const f = await openReqBoard(t, boardData({ items: [a, b], seed: seedFixture }));
-  const { calls: nodeCalls } = installNodeStub([
-    ['^通过用例α$', [TAP_OK('通过用例α'), TAP_OK('通过用例α')]],
-    ['^失败用例β$', [TAP_NOT_OK('失败用例β', '断言失败说明'), TAP_NOT_OK('失败用例β', '二次失败说明')]],
-  ]);
   await openItem(f, a.id);
   await f.page.locator(drawerTab('cases')).click();
   await awaitCasesRendered(f);
@@ -376,5 +376,195 @@ test('SC-CASES-TAB-05 失败用例上下导航与全部通过态', async functio
   await expect(toolbarB.locator('.cr-runall-status')).toHaveText('全部通过（1 个用例）');
   await expect(toolbarB.locator('.cr-nav')).toBeHidden();
   await expect(f.page.locator(`${SEL.docView} .tips-btn`)).toHaveCount(0);
+  const nodeCalls = f_nodeCalls();
   assert.equal(nodeCalls.length, 4, '条目 A 三次 + 条目 B 一次共应派发 4 次 node 命令');
+});
+
+/** 场景：「测试覆盖率」页签头部提供「生成覆盖率报告」——服务端按条目 test-cases.md 的
+ * code-ref-js 引用解析涉及文件（同文件去重、不用名称模式、Node 内置覆盖率机制整体运行），
+ * 报告（Markdown：头部元信息 + 输出代码围栏）落条目目录 coverage-report.md 并经系统通道
+ * 自动提交（仅报告文件 pathspec、不卷入范围外脏改动、消息带单号），页签按 Markdown 预览
+ * 渲染报告；再次生成覆盖原文件并再次提交；测试用例页签工具栏不提供该按钮。
+ * 单号 REQ-20261107-001。 */
+test('SC-CASES-TAB-06 覆盖率页签生成报告落盘留痕与重复生成覆盖', async function testCoverageReportGenerationAndCommit(t) {
+  // 输入：test-cases.md 引用同一测试文件的两个方法（去重为一次运行）；原生覆盖率运行两次并输出不同输入标记；首次经真实夹具闸门观察生成中态，预置板外脏文件作对照
+  const covMd = [
+    '# 测试用例',
+    '',
+    '```code-ref-js',
+    JSON.stringify({ path: DEMO_TEST_FILE, method: 'passCase' }, null, 2),
+    '```',
+    '',
+    '```code-ref-js',
+    JSON.stringify({ path: DEMO_TEST_FILE, method: 'failCase' }, null, 2),
+    '```',
+    '',
+  ].join('\n');
+  const a = item(1, { docs: { 'test-cases.md': covMd } });
+  const f = await openReqBoard(t, boardData({ items: [a], seed(fs) {
+    seedFixture(fs);
+    fs.writeFileSync(`${PROJECT_ROOT}/docs/notes.md`, '板外零散笔记\n');
+  }, gitChanges: ['?? docs/notes.md'] }));
+  f.caseInputs.marker = '首次生成';
+  const gate = f_executionGate(t, f.caseInputs);
+  await openItem(f, a.id);
+  // 预期 1：测试用例页签工具栏不提供覆盖率按钮；「测试覆盖率」页签头部提供该按钮，未生成时
+  // 页签显示空态指引
+  await f.page.locator(drawerTab('cases')).click();
+  await awaitCasesRendered(f);
+  await expect(f.page.locator('#drawer .drawer-title-row .cr-toolbar .cr-coverage')).toHaveCount(0);
+  await f.page.locator(drawerTab('coverage')).click();
+  await awaitCasesRendered(f);
+  const toolbar = f.page.locator('#drawer .drawer-title-row .cr-toolbar');
+  const covBtn = toolbar.locator('.cr-coverage');
+  await expect(covBtn).toHaveText('生成覆盖率报告');
+  await expect(toolbar.locator('.cr-coverage-status')).toHaveCount(0); // 状态并入按钮文案，无侧边提示条
+  await expect(f.page.locator(`${SEL.docView} [data-coverage-empty]`)).toHaveText('尚未生成覆盖率报告');
+  // 范围锚定（未覆盖行只显示本单变更代码）：基线提交（主题不含单号）先纳入必然未覆盖的
+  // neverBase；条目提交（主题含单号）追加 scopeProbe——两函数都未被执行，覆盖率表未覆盖行
+  // 应含 scopeProbe（本单变更）、不含 neverBase（非本单变更）
+  const demoReal = path.join(PROJECT_ROOT, DEMO_TEST_FILE);
+  const originalSource = realFs.readFileSync(demoReal, 'utf8');
+  const withBase = `${originalSource.replace(/\n+$/, '\n')}export function neverBase(n) {\n  return n * 7;\n}\n`;
+  f.environment.fs.writeTextFile(demoReal, withBase);
+  f.environment.git.t_run(['add', DEMO_TEST_FILE]);
+  const baseCommit = f.environment.git.t_run(['commit', '-m', 'chore: 覆盖率范围基线（不含单号）']);
+  assert.equal(baseCommit.status, 0, `基线提交应成功：${baseCommit.stderr}`);
+  const withScope = `${withBase}export function scopeProbe(n) {\n  return n * 5;\n}\n`;
+  f.environment.fs.writeTextFile(demoReal, withScope);
+  f.environment.git.t_run(['add', DEMO_TEST_FILE]);
+  const scopeCommit = f.environment.git.t_run(['commit', '-m', `feat: 覆盖率范围验证 ${a.id}`]);
+  assert.equal(scopeCommit.status, 0, `条目提交应成功：${scopeCommit.stderr}`);
+  const baseLine = withBase.split('\n').findIndex(l => l.includes('return n * 7;')) + 1;
+  const scopeLine = withScope.split('\n').findIndex(l => l.includes('return n * 5;')) + 1;
+  const before = f.environment.git.t_log().length;
+  // 预期 2：点击后按钮禁用且文案切换为生成中；服务端按 test-cases.md 引用去重后以
+  // node --test --experimental-test-coverage 整体运行——无名称模式，同文件恰派发一次，
+  // 且带范围排除旗标（node_modules 依赖 + 测试门面 litenvi-node），不统计项目外代码
+  await covBtn.click();
+  await gate.ready;
+  await expect(covBtn).toBeDisabled();
+  await expect(covBtn).toHaveText('生成中…');
+  gate.releaseGate();
+  const covCalls = f_nodeCalls().filter((c) => c.includes('--experimental-test-coverage'));
+  assert.equal(covCalls.length, 1, '同文件多卡应去重为一次覆盖率运行');
+  assert.match(covCalls[0], /^--test --experimental-test-coverage --test-coverage-exclude=\*\*\/node_modules\/\*\* --test-coverage-exclude=\S*litenvi-node\//, '命令应先带依赖排除再带测试门面排除旗标');
+  assert.match(covCalls[0], /\S*demo\.test\.mjs$/, '命令应以测试文件收尾');
+  assert.ok(!covCalls[0].includes('--test-name-pattern'), '覆盖率运行不应带用例名模式');
+  // 预期 3：完成回执并入按钮文案（无空格紧贴短哈希）且按钮恢复可点击；页签按 Markdown 预览
+  // 渲染报告；报告文件（.md，无 h1 标题与覆盖机制行，运行输出仅保留末尾原生覆盖率表）落
+  // 条目目录，恰一次留痕提交且 pathspec 仅报告文件；板外脏文件不被卷入
+  await expect(covBtn).toBeEnabled();
+  await expect(covBtn).toContainText('已生成并提交');
+  const oldToolbar = await toolbar.elementHandle(); // 重建信号锚点（提交状态轮询将触发整抽屉重建）
+  const reportView = f.page.locator(`${SEL.docView} .coverage-report`);
+  await expect(reportView.locator('pre').first()).toContainText('# start of coverage report');
+  const reportPath = `${itemDirectory(a)}/coverage-report.md`;
+  assert.ok(f.environment.fs.exists(reportPath), '覆盖率报告应落条目目录');
+  const report1 = f.environment.fs.readTextFile(reportPath);
+  assert.match(report1, /````text\n/, '运行输出应以代码围栏包裹（Markdown 预览）');
+  assert.doesNotMatch(report1, /# 测试覆盖率报告/, '报告不应含 h1 标题（与页签上下文重复）');
+  assert.doesNotMatch(report1, /生成时间|测试文件（|命令：|退出结果：|覆盖机制/, '报告仅含运行输出与标准错误输出两节（元信息列表整体去掉）');
+  assert.doesNotMatch(report1, /TAP version 13/, '运行输出应仅保留覆盖率表（TAP 过程输出不进报告）');
+  assert.match(report1, /# start of coverage report/, '报告应保留原生运行器实际生成的覆盖率表');
+  assert.match(report1, /line %.*branch %.*funcs %/, '实际覆盖率表应包含行、分支和函数指标');
+  assert.match(report1, /demo\.test\.mjs\s*\|/, '覆盖率表应包含项目内测试文件的统计行');
+  const table1 = report1.split('# start of coverage report')[1]?.split('# end of coverage report')[0] || '';
+  assert.doesNotMatch(table1, /litenvi-node/, '覆盖率表不应统计测试门面（litenvi-node）模块');
+  assert.doesNotMatch(table1, /\n# \.\.\n/, '覆盖率表不应出现项目外路径（.. 段）条目');
+  // 未覆盖行范围限定本单变更代码（人工反馈）：解析覆盖率树还原文件路径，与本单关联提交
+  // （主题含单号）的变更行求交——scopeProbe 行（本单提交新增、未执行）保留，neverBase 行
+  //（基线提交纳入、非本单变更）被过滤
+  const demoRow = /demo\.test\.mjs[^\n]*/.exec(report1)?.[0] || '';
+  const uncoveredCol = demoRow.split('|').pop() || '';
+  assert.ok(uncoveredCol.trim(), `demo 行应有未覆盖行：${demoRow}`);
+  assert.match(uncoveredCol, new RegExp(`\\b${scopeLine}\\b`), `未覆盖行应含条目提交新增的 scopeProbe 行（${scopeLine}）：${demoRow}`);
+  assert.doesNotMatch(uncoveredCol, new RegExp(`\\b${baseLine}\\b`), `未覆盖行不应含基线纳入的 neverBase 行（${baseLine}）——范围限定本单变更代码：${demoRow}`);
+  assert.equal(realFs.existsSync(path.join(PROJECT_ROOT, 'agent-team-board')), false, '报告和看板数据应留在内存卷，不能写入真实夹具项目');
+  assert.equal(realFs.existsSync(path.join(PROJECT_ROOT, '.git')), false, 'Git 留痕应留在内存卷，不能在真实夹具项目创建仓库');
+  const log1 = f.environment.git.t_log();
+  assert.equal(log1.length, before + 1, '生成应恰产生一次留痕提交');
+  const covCommit = log1.at(-1);
+  assert.match(covCommit.subject, new RegExp(`^doc: 测试覆盖率报告 ${a.id}$`), `留痕提交主题应带单号：${covCommit.subject}`);
+  assert.deepEqual(covCommit.paths, [`agent-team-board/data/requirements/${a.id}/coverage-report.md`], '留痕提交 pathspec 应仅覆盖率报告文件');
+  assert.match(f.environment.git.t_run(['status', '--porcelain']).stdout, /docs\/notes\.md/, '板外脏文件不应被卷入提交');
+  // 回执文案并入按钮且无空格紧贴短哈希（人工反馈措辞）：「已生成并提交292a4c7」
+  await expect(covBtn).toHaveText(`已生成并提交${covCommit.hash.slice(0, 7)}`);
+  // 预期 3.5：提交状态轮询发现新提交（提交索引实时扫 git log）触发整抽屉重建——旧工具栏
+  // 元素被替换是可观察的重建信号；覆盖率页签须自动重新装载：新工具栏从会话恢复回执文案、
+  // 报告预览不丢失（重建即空白即用户所见「生成后不显示」缺陷）；且重建不得把滚动位置拽回
+  // 顶部（人工反馈「点击后页面跳动」）：小视口使报告内容必然溢出，滚动到底部后重建，位置
+  // 应恢复
+  await f.page.setViewportSize({ width: 900, height: 400 });
+  const scrolled = await f.page.locator('#drawer .drawer-body').evaluate(el => {
+    el.scrollTop = 99999;
+    return el.scrollTop;
+  });
+  assert.ok(scrolled > 0, '小视口下报告内容应溢出可滚动');
+  await f.page.waitForFunction(h => !h.isConnected, oldToolbar, { timeout: 15000 });
+  await expect(covBtn).toHaveText(`已生成并提交${covCommit.hash.slice(0, 7)}`);
+  await expect(reportView.locator('pre').first()).toContainText('# start of coverage report');
+  const restored = await f.page.locator('#drawer .drawer-body').evaluate(el => el.scrollTop);
+  assert.equal(restored, scrolled, '抽屉重建后应恢复重建前的滚动位置（不页面跳动）');
+  // 预期 4：生成期间页签被重装载（切走再切回）——新工具栏从会话恢复「生成中」态并禁用防
+  // 重复触发；放行后再次生成：报告（仅两节，内容确定）与上轮完全相同——覆盖原文件后无差异，
+  // 按既有口径跳过留痕提交（不产生空提交），按钮显示无差异回执，页签预览保持最新报告
+  f.caseInputs.marker = '二次生成';
+  const gate2 = f_executionGate(t, f.caseInputs);
+  await covBtn.click();
+  await gate2.ready;
+  await f.page.locator(drawerTab('info')).click();
+  await f.page.locator(drawerTab('coverage')).click();
+  await awaitCasesRendered(f);
+  await expect(covBtn).toBeDisabled();
+  await expect(covBtn).toHaveText('生成中…');
+  gate2.releaseGate();
+  await expect(covBtn).toContainText('已生成（内容无差异，未重复提交）');
+  const report2 = f.environment.fs.readTextFile(reportPath);
+  assert.equal(report2, report1, '再次生成覆盖原文件；内容确定（仅两节）时与上轮完全一致');
+  await expect(reportView.locator('pre').first()).toContainText('# start of coverage report');
+  const log2 = f.environment.git.t_log();
+  assert.equal(log2.length, before + 1, '内容无差异的再次生成不产生空提交（跳过留痕）');
+});
+
+/** 场景：覆盖率报告的源码文件归属——以真实路径引用的自研规则模块（lint-rules）经
+ * lite-cmd-eslint 执行时按源码路径进入覆盖率表（sourceURL 归属），覆盖率页签生成的报告
+ * 含 lint-rules 条目与原生覆盖率表。
+ * 单号 REQ-20261107-001。 */
+test('SC-CASES-TAB-07 覆盖率报告按源码文件归属真实规则模块', async function testCoverageReportAttributesRealRuleModules(t) {
+  // 输入：test-cases.md 引用 fixtures/coverage-rule.fixture.mjs（真实仓库路径，测试体内经
+  // lite-cmd-eslint 跑一次真实配置检查——规则按真实路径加载执行）；覆盖率页签生成报告
+  const ruleFixture = 'scripts/tests/requirements/fixtures/coverage-rule.fixture.mjs';
+  const md = [
+    '# 测试用例',
+    '',
+    '```code-ref-js',
+    JSON.stringify({ path: ruleFixture, method: 'testCoverageRuleFixtureRunsRealConfig' }, null, 2),
+    '```',
+    '',
+  ].join('\n');
+  const a = item(1, { docs: { 'test-cases.md': md } });
+  const f = await openReqBoard(t, boardData({ items: [a], seed: seedFixture }));
+  await openItem(f, a.id);
+  await f.page.locator(drawerTab('coverage')).click();
+  await awaitCasesRendered(f);
+  const toolbar = f.page.locator('#drawer .drawer-title-row .cr-toolbar');
+  const covBtn = toolbar.locator('.cr-coverage');
+  await expect(covBtn).toHaveText('生成覆盖率报告');
+  const before = f.environment.git.t_log().length;
+  // 预期 1：生成（真实执行，无闸门）完成后提交回执并入按钮文案、报告落盘，恰一次留痕提交且仅报告文件
+  await covBtn.click();
+  await expect(covBtn).toContainText('已生成并提交');
+  const report = f.environment.fs.readTextFile(`${itemDirectory(a)}/coverage-report.md`);
+  assert.match(report, /# start of coverage report/, '报告应含原生运行器覆盖率表');
+  assert.doesNotMatch(report, new RegExp(a.id), '报告不应含条目单号（条目归属由留痕提交主题承载）');
+  const log = f.environment.git.t_log();
+  assert.equal(log.length, before + 1, '生成应恰产生一次留痕提交');
+  assert.deepEqual(log.at(-1).paths, [`agent-team-board/data/requirements/${a.id}/coverage-report.md`], '留痕提交 pathspec 应仅覆盖率报告文件');
+  // 预期 2：真实规则模块按源码文件进入覆盖率表——配置引用的 lint-rules 规则以真实路径
+  // 执行（sourceURL 归属），报告覆盖率树含 lint-rules 目录与规则文件行覆盖数据
+  assert.match(report, /lint-rules/, '覆盖率树应包含 lint-rules 目录');
+  assert.match(report, /prefix-boundary\.mjs\s*\|\s*[\d.]+/, '真实规则模块应按源码路径进入覆盖率表并含行覆盖数据');
+  assert.match(report, /line %.*branch %.*funcs %/, '覆盖率表应包含行、分支和函数指标');
+  await expect(f.page.locator(`${SEL.docView} .coverage-report pre`).first()).toContainText('lint-rules');
 });

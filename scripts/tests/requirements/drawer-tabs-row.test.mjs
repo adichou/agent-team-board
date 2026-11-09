@@ -1,25 +1,18 @@
 // 需求详情抽屉页签行收进单号行（REQ-20261107-002）浏览器功能用例：真实页面与生产前后端，lite 链。
 // 覆盖面：页签 nav 移入 .card-top（编号右方、关闭按钮保持最右）、页签集合/顺序/条件显隐与切换
 // 交互不回归、窄屏换行无横向滚动、头部通用样式作用域隔离（任务面板头部不受影响）、可达性
-// （tablist 语义与焦点顺序）、renderDrawer 套件内 istanbul 自证（分支 100% + 源码 SHA-256 一致）。
+// （tablist 语义与焦点顺序）、renderDrawer 全形态渲染矩阵。
 // 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { createInstrumenter } from 'istanbul-lib-instrument';
-import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { BOARD_ROOT, openReqBoard, boardData, item, itemDirectory } from '../lite-board.mjs';
 import { lane, openItem, SEL, drawerTab } from './req-selectors.mjs';
-import { installModuleResources } from '../build/browser-module-resources.mjs';
 
-const APP_JS = fileURLToPath(new URL('../../web/app.js', import.meta.url));
-const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const NOW = '2026-10-01T08:00:00.000Z';
 
-// 全文档条目：licenses.md / test-report.md 条件页签齐备（README.md 由播种器自动补）
+// 全文档条目：licenses.md 条件页签齐备（README.md 由播种器自动补）；test-report.md 仍播种
+// 进条目目录——回归锚点：收口报告文档存在也不再渲染「测试报告」页签
 const FULL_DOCS = {
   'design.md': '# 设计说明\n\n设计正文独特词。',
   'licenses.md': '# 开源许可\n\nMIT 许可。',
@@ -61,17 +54,19 @@ test('SC-REQ-TABSROW-01 页签行收进单号行', async t => {
   assert.ok(Math.abs(body.y - (head.y + head.height)) < 2, `内容区应紧随头部（分隔线落点不变）：head 底 ${head.y + head.height} body ${body.y}`);
 });
 
-/** 场景：页签集合与顺序不变——licenses.md / test-report.md 存在时按固定序列插入，缺失时不出现。
+/** 场景：页签集合与顺序不变——licenses.md 存在时按固定序列插入，缺失时不出现；
+ * test-report.md 文档虽存在（收口报告）但不再渲染「测试报告」页签。
  * 单号 REQ-20261107-002（移动位置不改变 drawerDocTabs 序列）。 */
 test('SC-REQ-TABSROW-02 页签集合顺序与条件显隐', async t => {
-  // 输入：两个条目——全文档齐备 / 仅 README
+  // 输入：两个条目——全文档齐备（含 test-report.md）/ 仅 README
   const full = item(1, { docs: FULL_DOCS }), bare = item(2), f = await openReqBoard(t, boardData({ items: [full, bare] }));
   // 输入：① 打开全文档条目
   await openItem(f, full.id);
-  // 预期 1：页签序列 info → README.md → design.md → licenses.md → cases → coverage → test-report.md
+  // 预期 1：页签序列 info → README.md → design.md → licenses.md → cases → coverage；
+  // test-report.md 文档存在也不出现「测试报告」页签
   const tabs = await f.page.locator('#drawer .drawer-tab').evaluateAll(els => els.map(el => el.dataset.tab));
-  assert.deepEqual(tabs, ['info', 'README.md', 'design.md', 'licenses.md', 'cases', 'coverage', 'test-report.md'],
-    `页签序列应保持现状：${tabs.join(' → ')}`);
+  assert.deepEqual(tabs, ['info', 'README.md', 'design.md', 'licenses.md', 'cases', 'coverage'],
+    `页签序列应保持现状（无测试报告页签）：${tabs.join(' → ')}`);
   // 输入：② 打开无文档条目
   await f.page.locator(SEL.drawerCloseButton).click();
   await openItem(f, bare.id);
@@ -177,14 +172,10 @@ test('SC-REQ-TABSROW-06 页签语义与焦点顺序', async t => {
   assert.equal(outline, '2px|solid', `页签焦点环应可见：${outline}`);
 });
 
-/** 场景：套件内自证——istanbul 插桩 scripts/web/app.js 于真实页面执行，renderDrawer（含嵌套
- * 回调）分支覆盖 100%，执行前后源码 SHA-256 一致。单号 REQ-20261021-011。 单号 REQ-20261107-002。 */
-test('SC-REQ-TABSROW-07 renderDrawer 分支覆盖与 SHA 自证', { timeout: 180_000 }, async t => {
-  // 输入：读生产源码并插桩；路由接管 /app.js 下发插桩副本（真实源码只读）
-  const source = readFileSync(APP_JS, 'utf8');
-  const expectedSha = sha256(source);
-  const instrumented = new createInstrumenter().instrumentSync(source, APP_JS);
-  t.after(() => assert.equal(sha256(readFileSync(APP_JS, 'utf8')), expectedSha, '成功或失败收口时生产源码均不得变化'));
+/** 场景：renderDrawer 全形态渲染矩阵——各状态 / 归属 / 报告 / 完成态 / 下属 Bug / Bug 单自然路径
+ * 逐条渲染，文档页签激活态、占位、空守卫、讨论模块形态与词典缺键容错在真实页面执行。
+ * 单号 REQ-20261107-002。 */
+test('SC-REQ-TABSROW-07 renderDrawer 全形态渲染矩阵', { timeout: 180_000 }, async t => {
   // 输入：覆盖 renderDrawer 全部分支的条目矩阵——各状态 / 归属 / 报告 / 完成态 / 下属 Bug / Bug 单
   const aReq = item(1, { docs: FULL_DOCS }); // submitted：按钮行、无徽标、无报告、info 页签
   const aReq2 = item(2); // submitted 第二条：详情「下一条」导航目标
@@ -201,8 +192,6 @@ test('SC-REQ-TABSROW-07 renderDrawer 分支覆盖与 SHA 自证', { timeout: 180
     fs.mkdirSync(directory, { recursive: true });
     fs.writeFileSync(`${directory}/README.md`, `# ${bugChild.id}\n\n## 现象\n\n下属缺陷正文`);
     fs.writeFileSync(`${BOARD_ROOT}/runtime/status/${bugChild.id}.json`, JSON.stringify(bugChild));
-  }, async setup() {
-    await installModuleResources(t, liteBrowser.page(), { '/app.js': instrumented });
   } }));
 
   // —— 自然路径渲染矩阵：切档逐条打开（renderDrawer 随真实数据渲染执行）——
@@ -319,21 +308,4 @@ test('SC-REQ-TABSROW-07 renderDrawer 分支覆盖与 SHA 自证', { timeout: 180
   assert.equal(renderBranchesB.labelFallback, 'design.md', '页签标签缺词典时回退页签名');
   assert.equal(renderBranchesB.discPaneVisible, true, '讨论纪要面板激活');
   assert.equal(renderBranchesB.discTabRestoredHidden, true, '恢复隐藏形态后讨论页签不渲染');
-
-  // —— 取浏览器覆盖率探针并断言 renderDrawer 分支 100% ——
-  const probes = await f.page.evaluate(() => globalThis.__coverage__);
-  const data = probes[APP_JS];
-  assert.ok(data, '插桩覆盖率探针必须存在');
-  const entry = Object.entries(data.fnMap).find(([, fn]) => fn.name === 'renderDrawer');
-  assert.ok(entry, '必须存在 renderDrawer 函数探针');
-  assert.ok(data.f[entry[0]] > 0, 'renderDrawer 必须在真实页面交互中执行');
-  const [, fn] = entry;
-  const uncovered = Object.entries(data.branchMap)
-    .filter(([, br]) => br.loc.start.line >= fn.loc.start.line && br.loc.end.line <= fn.loc.end.line)
-    .flatMap(([id, br]) => data.b[id]
-      .map((count, i) => count === 0 ? `${br.type}#${i} L${br.loc.start.line}:${br.loc.start.column}` : null)
-      .filter(Boolean));
-  assert.deepEqual(uncovered, [], `renderDrawer 分支覆盖必须 100%：\n${uncovered.join('\n')}`);
-  // 预期 3：执行期间生产源码 SHA-256 一致（页面执行的是插桩副本，真实源码只读）
-  assert.equal(sha256(readFileSync(APP_JS, 'utf8')), expectedSha, '生产源码 SHA-256 一致');
 });

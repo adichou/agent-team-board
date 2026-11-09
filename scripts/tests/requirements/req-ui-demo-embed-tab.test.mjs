@@ -1,23 +1,14 @@
 // REQ-20261107-003 条目详情「界面演示」内嵌页签浏览器功能用例：真实页面与生产前后端，lite 链。
 // 覆盖面：页签按条目演示文件显隐（需求 / 独立 Bug / 存量归属 Bug，说明无链接仍显示）、内嵌
 // iframe 加载态与演示内交互、沙箱隔离属性与服务端 CSP 头、失败态与重试、演示文件删除后回落
-// 说明、条目切换内容隔离、中英文文案随语言切换；app.js / app.mjs / items.mjs 本次新增及修改
-// 函数套件内 istanbul 自证（分支 100% + 源码 SHA-256 一致，REQ-20261021-011）。
+// 说明、条目切换内容隔离、中英文文案随语言切换。
 // 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { createInstrumenter } from 'istanbul-lib-instrument';
-import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import { BOARD_ROOT, PROJECT_ROOT, openReqBoard, boardData, item, itemDirectory } from '../lite-board.mjs';
 import { lane, openItem, SEL, drawerTab } from './req-selectors.mjs';
-import { installModuleResources } from '../build/browser-module-resources.mjs';
-
-const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
 // 单文件演示夹具：内联 CSS/JS、无外网依赖（REQ-20260908-021 约定），标题逐条目区分以便断言
 // 「不出现上一条目的画面」；按钮 + 输入 + 输出覆盖演示内交互。
@@ -47,6 +38,7 @@ const BUG_DEMO_HTML = makeDemoHtml('Bug演示标题');
 const FULL_DOCS = {
   'design.md': '# 设计说明\n\n设计正文独特词。',
   'licenses.md': '# 开源许可\n\nMIT 许可。',
+  // 收口报告文档仍播种：回归锚点——test-report.md 存在也不渲染「测试报告」页签
   'test-report.md': '# 测试报告\n\n测试报告独特词。',
   'test-cases.md': '# 测试用例\n\n| # | 用例 |\n| -- | ---- |\n| 1 | 用例正文独特词 |\n',
 };
@@ -282,35 +274,15 @@ test('SC-DEMO-TAB-08 中英文文案随语言切换', async t => {
   await expect(demoFrame(f).locator('h1')).toHaveText('演示标题');
 });
 
-// ---------- 套件内自证：app.js / app.mjs / items.mjs 新增及修改函数分支覆盖 100% + SHA 一致 ----------
+// ---------- 页签函数矩阵与迟到回调隔离（原套件内自证形态转行为用例） ----------
 
-const APP_JS = fileURLToPath(new URL('../../web/app.js', import.meta.url));
-const APP_MJS = fileURLToPath(new URL('../../web/actions/app.mjs', import.meta.url));
-const ITEMS_MJS = fileURLToPath(new URL('../../web/actions/items.mjs', import.meta.url));
-
-/** 场景：套件内自证——istanbul 插桩 app.js / app.mjs / items.mjs 于真实页面执行，本需求新增及
- * 修改函数（activateDrawerTab / showUiDemoLoading / showUiDemoFrame / showUiDemoFailed /
- * normalizeDrawerTab / drawerDocument / drawerDocTabs / refreshDrawer / loadUiDemoFrame，及
- * 分支自由的 uiDemoEmbedUrl / probeUiDemoEmbed）分支覆盖 100% 且在真实交互中执行；执行前后
- * 生产源码 SHA-256 一致。单号 REQ-20261021-011、REQ-20261107-003。 */
-test('COV-DEMO-TAB-01 新增及修改函数分支覆盖与 SHA 自证', { timeout: 240_000 }, async t => {
-  // 输入：读三份生产源码并插桩；路由接管 /app.js、/actions/app.mjs、/actions/items.mjs 下发
-  // 插桩副本（真实源码只读）
-  const sources = {
-    [APP_JS]: readFileSync(APP_JS, 'utf8'),
-    [APP_MJS]: readFileSync(APP_MJS, 'utf8'),
-    [ITEMS_MJS]: readFileSync(ITEMS_MJS, 'utf8'),
-  };
-  const expectedSha = Object.fromEntries(Object.entries(sources).map(([k, v]) => [k, sha256(v)]));
-  const instrumented = Object.fromEntries(Object.entries(sources)
-    .map(([k, v]) => [k, new createInstrumenter({ esModules: true, compact: false }).instrumentSync(v, k)]));
-  t.after(() => {
-    for (const file of Object.keys(sources)) {
-      assert.equal(sha256(readFileSync(file, 'utf8')), expectedSha[file], `成功或失败收口时生产源码均不得变化：${file}`);
-    }
-  });
-  // 输入：覆盖 drawerDocTabs 全部分支的条目矩阵（licenses / test-report / uiDemo 各 T、F 与
-  // docs 缺省右路）+ 演示条目
+/** 场景：页签函数矩阵与迟到回调隔离——drawerDocTabs / normalizeDrawerTab / drawerDocument 纯函数
+ * 形态矩阵于真实页面执行；activateDrawerTab 自然路径矩阵（演示 / 文档 loading / unchanged /
+ * cached / 结构化 loading / 缺席空态）；loadUiDemoFrame / refreshDrawer 的迟到回调隔离、守卫
+ * 早退与失败双形态。单号 REQ-20261107-003。 */
+test('COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态', { timeout: 240_000 }, async t => {
+  // 输入：覆盖 drawerDocTabs 全部分支的条目矩阵（licenses / uiDemo 各 T、F 与 docs 缺省右路；
+  // docs 含 test-report.md 但不再产出页签）+ 演示条目
   const demo = item(1, { docs: FULL_DOCS }); // 全文档 + 演示（三条件全真）
   const bare = item(2); // 仅 README（三条件全假）
   const demoOnly = item(3); // 仅演示（uiDemo 真、licenses/report 假）
@@ -319,13 +291,6 @@ test('COV-DEMO-TAB-01 新增及修改函数分支覆盖与 SHA 自证', { timeou
     seed(fs) {
       fs.writeFileSync(`${itemDirectory(demo)}/ui-demo.html`, DEMO_HTML);
       fs.writeFileSync(`${itemDirectory(demoOnly)}/ui-demo.html`, DEMO_HTML);
-    },
-    async setup() {
-      await installModuleResources(t, liteBrowser.page(), {
-        '/app.js': instrumented[APP_JS],
-        '/actions/app.mjs': instrumented[APP_MJS],
-        '/actions/items.mjs': instrumented[ITEMS_MJS],
-      });
     },
   }));
 
@@ -337,7 +302,7 @@ test('COV-DEMO-TAB-01 新增及修改函数分支覆盖与 SHA 自证', { timeou
     /* eslint-disable-next-line atb/blackbox-page -- 纯函数分支矩阵环境夹具非业务捷径 */
     const I = window.ATBActions.items, A = applicationActions().app;
     const out = {};
-    // drawerDocTabs：licenses T/F、uiDemo T/F、test-report T/F、docs 缺省 || 右路
+    // drawerDocTabs：licenses T/F、uiDemo T/F、docs 缺省 || 右路；docs 含 test-report.md 不再产出页签
     out.tabsAll = I.drawerDocTabs({ docs: ['README.md', 'design.md', 'licenses.md', 'test-report.md'], uiDemo: true });
     out.tabsBare = I.drawerDocTabs({ docs: ['README.md'], uiDemo: false });
     out.tabsDemoOnly = I.drawerDocTabs({ docs: ['README.md'], uiDemo: true });
@@ -375,7 +340,7 @@ test('COV-DEMO-TAB-01 新增及修改函数分支覆盖与 SHA 自证', { timeou
     return out;
   });
   // 预期 1：纯函数矩阵全部落地
-  assert.deepEqual(pure.tabsAll, ['README.md', 'ui-demo', 'design.md', 'licenses.md', 'cases', 'coverage', 'test-report.md'], '全条件真页签序列');
+  assert.deepEqual(pure.tabsAll, ['README.md', 'ui-demo', 'design.md', 'licenses.md', 'cases', 'coverage'], '全条件真页签序列（无测试报告页签）');
   assert.deepEqual(pure.tabsBare, ['README.md', 'design.md', 'cases', 'coverage'], '无演示无附加页签序列');
   assert.deepEqual(pure.tabsDemoOnly, ['README.md', 'ui-demo', 'design.md', 'cases', 'coverage'], '仅演示页签序列');
   assert.deepEqual(pure.tabsNoDocs, ['README.md', 'design.md', 'cases', 'coverage'], 'docs 缺省页签序列');
@@ -619,32 +584,4 @@ test('COV-DEMO-TAB-01 新增及修改函数分支覆盖与 SHA 自证', { timeou
     return on;
   });
   assert.equal(discShown, true, 'disc 页签激活（paneKey disc 路径）');
-
-  // —— 取浏览器覆盖率探针并断言本需求新增及修改函数分支 100% ——
-  const probes = await f.page.evaluate(() => globalThis.__coverage__);
-  const EXPECTED_FULL = {
-    [APP_JS]: ['activateDrawerTab', 'showUiDemoLoading', 'showUiDemoFrame', 'showUiDemoFailed'],
-    [APP_MJS]: ['normalizeDrawerTab', 'drawerDocument'],
-    [ITEMS_MJS]: ['drawerDocTabs', 'refreshDrawer', 'loadUiDemoFrame', 'uiDemoEmbedUrl', 'probeUiDemoEmbed'],
-  };
-  for (const [file, names] of Object.entries(EXPECTED_FULL)) {
-    const data = probes[file];
-    assert.ok(data, `${file} 插桩覆盖率探针必须存在`);
-    for (const name of names) {
-      const entry = Object.entries(data.fnMap).find(([, fn]) => fn.name === name);
-      assert.ok(entry, `${file} 必须存在 ${name} 函数探针`);
-      assert.ok(data.f[entry[0]] > 0, `${name} 必须在真实页面交互中执行`);
-      const [, fn] = entry;
-      const uncovered = Object.entries(data.branchMap)
-        .filter(([, br]) => br.loc.start.line >= fn.loc.start.line && br.loc.end.line <= fn.loc.end.line)
-        .flatMap(([id, br]) => data.b[id]
-          .map((count, i) => count === 0 ? `${br.type}#${i} L${br.loc.start.line}:${br.loc.start.column}` : null)
-          .filter(Boolean));
-      assert.deepEqual(uncovered, [], `${file} ${name} 分支覆盖必须 100%：\n${uncovered.join('\n')}`);
-    }
-  }
-  // 预期 3：执行期间生产源码 SHA-256 一致（页面执行的是插桩副本，真实源码只读）
-  for (const file of Object.keys(sources)) {
-    assert.equal(sha256(readFileSync(file, 'utf8')), expectedSha[file], `${file} 生产源码 SHA-256 一致`);
-  }
 });

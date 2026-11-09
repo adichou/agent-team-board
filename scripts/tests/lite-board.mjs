@@ -97,25 +97,26 @@ async function ensureServer() {
 
 // 卷复位：unmock 重建内存卷（数据面全新；/mock-cmd 命令系统卷是 lite-fs 持久根，跨复位存活
 // ——命令文件无须重装，spawn 派遣路径自动可用）；内存路由服务与 handler 不动——handler 逐请求读 fs 门面，自动切到新卷
-function resetVolume(uninitialized = false) {
+function resetVolume(uninitialized = false, projectRoot = PROJECT_ROOT, sourceDirectories = []) {
+  const boardRoot = path.join(projectRoot, 'agent-team-board');
   liteFs.t_unmock();
-  liteFs.t_mock({ exclude: excludeRoots() });
+  liteFs.t_mock({ exclude: [...excludeRoots(), ...sourceDirectories] });
   liteFs.mkdirSync('/tmp', { recursive: true });
-  liteFs.mkdirSync(PROJECT_ROOT, { recursive: true }); // 假根目录本体：未初始化世界也要存在（resolveProjectPath statSync 校验）
+  liteFs.mkdirSync(projectRoot, { recursive: true }); // 假根目录本体：未初始化世界也要存在（resolveProjectPath statSync 校验）
   if (uninitialized) return; // 未初始化口径：空项目目录、无看板骨架——init 流路用例从零开始
   // 看板骨架目录 + 计数器（对齐旧链 initialAtbBoardData 产物）：listDir 目标必须存在；
   // 计数器日期固定 20261008——单号确定性（REQ-20261008-001 起）是既有用例的断言口径
   for (const dir of ['data/requirements', 'data/bugs', 'runtime/status']) {
-    liteFs.mkdirSync(path.join(BOARD_ROOT, dir), { recursive: true });
+    liteFs.mkdirSync(path.join(boardRoot, dir), { recursive: true });
   }
-  liteFs.writeFileSync(path.join(BOARD_ROOT, 'runtime/config.json'),
+  liteFs.writeFileSync(path.join(boardRoot, 'runtime/config.json'),
     JSON.stringify({ version: 1, date: '20261008', counters: { requirement: 0, bug: 0 } }));
   // 注册表播种（对齐旧链 initialAtbBoardData：项目面板/切换器的已知项目列表从注册表来，
   // 缺席则面板恒「加载中」）；removed 预标真实仓库根——服务端 defaultProjectRoot 空表回播
   // 用的是测试进程 cwd（真实根），旧链 cwd 即假根天然命中移出闸门，假根世界须显式预标才能
   // 让「移出唯一项目 → 无项目空态」口径成立；多项目用例在自己的 seed 里整表覆写
   liteFs.mkdirSync(path.dirname(REGISTRY_FILE), { recursive: true });
-  liteFs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT], removed: [REAL_ROOT] }));
+  liteFs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [projectRoot], removed: [REAL_ROOT] }));
 }
 
 // 种子写入适配：node:fs 风格（baord-data.seedItems 的既有口径）；读接口供种子读改写既有账本
@@ -176,22 +177,22 @@ function envHttpFace() {
   };
 }
 
-function envGit() {
-  return t_gitFace(PROJECT_ROOT, gitBaseline);
+function envGit(projectRoot = PROJECT_ROOT) {
+  return t_gitFace(projectRoot, gitBaseline);
 }
 
 export async function openBoard(t, provided = {}) {
   // backend/timeoutMs 为旧 utils 契约键：lite 口径恒为进程内后端与真实时钟，静默忽略
-  const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, gitChanges: [], timerMock: null, ...provided };
+  const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, gitChanges: [], timerMock: null, projectRoot: PROJECT_ROOT, sourceDirectories: [], ...provided };
   await ensureServer();
   for (const rm of faultRemovers.splice(0)) rm(); // 上一用例注入的故障统一清除
   mgr.command('git').t_onRun(null);
   liteChildProcess.t_reset(); // 调用账本逐例清零（命令配置与回包脚本保留）：绝对计数断言不受前例污染
-  resetVolume(options.uninitializedBoard);
+  resetVolume(options.uninitializedBoard, options.projectRoot, options.sourceDirectories);
   options.seed(seedApi());
-  gitBaseline = options.uninitializedBoard || options.git === false ? null : t_seedGitRepository(PROJECT_ROOT, options.gitChanges);
+  gitBaseline = options.uninitializedBoard || options.git === false ? null : t_seedGitRepository(options.projectRoot, options.gitChanges);
   liteChildProcess.t_reset();
-  if (options.setup) await options.setup({ fs: envFs(), http: { ...envHttpFace(), get requests() { return liteServer.t_requests(); } }, git: envGit() }); // 旧契约：setup 先于故障注入（快照 getter——每次访问重取，poll 轮询语义等价活账本）
+  if (options.setup) await options.setup({ fs: envFs(), http: { ...envHttpFace(), get requests() { return liteServer.t_requests(); } }, git: envGit(options.projectRoot) }); // 旧契约：setup 先于故障注入（快照 getter——每次访问重取，poll 轮询语义等价活账本）
   const page = liteBrowser.page();
   // 共享页上例结束已在源上，原地清存储省一次完整 SPA 装载（~60ms/例）；首个用例页面
   // 初始在 about:blank（或中途被用例导航离开源）时 page.url() 不以 ORIGIN 开头，仍走 goto
@@ -202,7 +203,7 @@ export async function openBoard(t, provided = {}) {
   // 视口逐例复位再按需收窄：共享页的视口是跨用例残留态，不复位会毒化后续用例（窄屏布局改变点击目标）
   await page.setViewportSize(options.viewport ?? { width: 1440, height: 1000 });
   for (const fault of options.faults) injectFault(fault);
-  await page.goto(`${ORIGIN}/?project=${encodeURIComponent(PROJECT_ROOT)}`);
+  await page.goto(`${ORIGIN}/?project=${encodeURIComponent(options.projectRoot)}`);
   await page.locator('#reqView').waitFor({ timeout: 10_000 });
   // 引导完成信号：首轮轮询落定——pollState 标题离开初始「连接中…」（成功/失败都算：故障注入
   // 用例的 off 瞬态必须留在放行点之后可观察；等 chips 会把放行推迟到故障恢复之后）。轮询走通
@@ -225,7 +226,7 @@ export async function openBoard(t, provided = {}) {
         ...envHttpFace(),
         get requests() { return liteServer.t_requests(); }, // 快照 getter（旧 environment.http.requests 契约：访问即重取——poll 轮询与活账本等价）
       },
-      git: envGit(),
+      git: envGit(options.projectRoot),
       timers: {
         t_setTimerMock: liteBrowser.t_setTimerMock,
         t_fireSingalTimeout: liteBrowser.t_fireSingalTimeout,
@@ -241,9 +242,9 @@ export async function openBoard(t, provided = {}) {
 }
 
 // 条目目录（真实根口径——req-util 的 itemDirectory 绑定旧 VM 假根 /mock/project）
-export function itemDirectory(it) {
+export function itemDirectory(it, projectRoot = PROJECT_ROOT) {
   const folder = it.type === 'bug' ? 'bugs' : 'requirements';
-  return `${BOARD_ROOT}/data/${folder}/${it.id}`;
+  return `${projectRoot}/agent-team-board/data/${folder}/${it.id}`;
 }
 
 // 剪贴板读取（原 utils.clipboard 契约）
@@ -278,9 +279,9 @@ export function item(number, overrides = {}) {
   };
 }
 
-function seedItems(filesystem, items) {
+function seedItems(filesystem, items, projectRoot = PROJECT_ROOT) {
   for (const it of items) {
-    const directory = itemDirectory(it);
+    const directory = itemDirectory(it, projectRoot);
     filesystem.mkdirSync(directory, { recursive: true });
     const heading = it.type === 'bug' ? '现象' : '描述';
     const docs = {
@@ -288,17 +289,18 @@ function seedItems(filesystem, items) {
       ...it.docs,
     };
     for (const [name, content] of Object.entries(docs)) filesystem.writeFileSync(`${directory}/${name}`, content);
-    filesystem.writeFileSync(`${BOARD_ROOT}/runtime/status/${it.id}.json`, JSON.stringify(it));
+    filesystem.writeFileSync(`${projectRoot}/agent-team-board/runtime/status/${it.id}.json`, JSON.stringify(it));
   }
 }
 
 // 先初始化公共条目，再执行用例自己的补充数据播种（原 baord-data.boardData 签名）
 export function boardData(provided = {}) {
-  const { items = [], seed = () => {}, ...options } = provided;
+  const { items = [], seed = () => {}, projectRoot = PROJECT_ROOT, ...options } = provided;
   return {
     ...options,
+    projectRoot,
     seed(filesystem) {
-      seedItems(filesystem, items);
+      seedItems(filesystem, items, projectRoot);
       seed(filesystem);
     },
   };

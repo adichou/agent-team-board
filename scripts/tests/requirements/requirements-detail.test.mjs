@@ -33,24 +33,27 @@ test('SC-REQ-DETAIL-01 详情打开高亮与关闭', async t => {
   await expect(f.page.locator(SEL.drawerTitle)).toHaveCount(0);
 });
 
-/** 场景：README/design/licenses/test-report 四类文档页签选中态正确并渲染对应真实正文，许可页签以「开源许可」为页签名。单号 REQ-20261021-001。 单号 REQ-20260909-006（来源 drawer-tabs-20260909-006.test.mjs）。 单号 REQ-20260909-015（来源 oss-reuse-20260909-015.test.mjs）。 */
-test('SC-REQ-DETAIL-02 说明设计许可和测试报告页签', async t => {
+/** 场景：README/design/licenses 三类文档页签选中态正确并渲染对应真实正文，许可页签以「开源许可」为页签名；
+ * 收口报告文档 test-report.md 存在也不再渲染「测试报告」页签。单号 REQ-20261021-001。 单号 REQ-20260909-006（来源 drawer-tabs-20260909-006.test.mjs）。 单号 REQ-20260909-015（来源 oss-reuse-20260909-015.test.mjs）。 */
+test('SC-REQ-DETAIL-02 说明设计许可页签', async t => {
   // 输入：一个条目 REQ-20261001-001，种子含全部四种文档：README（默认描述）、design.md、
-  // licenses.md、test-report.md，各带独特正文词
+  // licenses.md、test-report.md（收口报告，回归锚点），各带独特正文词
   const docs = { 'design.md': '# 设计说明\n\n设计正文独特词。', 'licenses.md': '# 开源许可\n\nMIT 许可。', 'test-report.md': '# 测试报告\n\n测试报告独特词。' };
   const a = item(1, { docs }), f = await openReqBoard(t, boardData({ items: [a] }));
-  // 输入：打开详情后逐一点击四个文档页签
+  // 输入：打开详情后逐一点击三个文档页签
   await openItem(f, a.id);
-  for (const [name, text] of [['README.md', a.description], ['design.md', '设计正文独特词'], ['licenses.md', 'MIT 许可'], ['test-report.md', '测试报告独特词']]) {
+  for (const [name, text] of [['README.md', a.description], ['design.md', '设计正文独特词'], ['licenses.md', 'MIT 许可']]) {
     const tab = f.page.locator(drawerTab(name));
     await tab.click();
     // 预期 1：每个页签选中态正确、正文为对应文档实际内容，且每个文档都经真实 GET 读取
     await expect(tab).toHaveAttribute('aria-selected', 'true');
     await expect(f.page.locator(SEL.docView)).toContainText(text);
-    assert.ok(f.requests('GET', `/api/item/${a.id}/doc/${name}`).length > 0, '说明设计许可和测试报告页签');
+    assert.ok(f.requests('GET', `/api/item/${a.id}/doc/${name}`).length > 0, '说明设计许可页签');
   }
   // 预期 2：licenses.md 页签以「开源许可」语义命名呈现（开源许可台账入口）
   await expect(f.page.locator(drawerTab('licenses.md'))).toHaveText('开源许可');
+  // 预期 3：test-report.md 文档存在也不渲染「测试报告」页签（页签已删除，不再经 GET 读取）
+  await expect(f.page.locator('#drawer [data-tab="test-report.md"]')).toHaveCount(0);
 });
 
 /** 场景：缺失文档页签不出现或显示「尚未创建」空态（不伪造内容），固定测试页签始终可见；

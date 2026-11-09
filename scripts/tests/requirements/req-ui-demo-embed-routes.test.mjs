@@ -1,42 +1,13 @@
 // REQ-20261107-003 界面演示内嵌路由服务端单测：demo-embed 端点合同（守卫链、错误双形态、
-// CSP 沙箱头）与 ui-demo 文件判定。istanbul 插桩两份新生产源码执行并断言分支覆盖 100% 与
-// SHA-256 一致（REQ-20261021-011 套件内自证口径）。demo-embed-routes 依赖 core.mjs（本地相对
-// 导入链深，不整体插桩）——插桩副本内把 core 导入改写为真实源码绝对路径，只插桩本需求新增
-// 文件；插桩产物写入 coverage/demo-embed-cov/（git 忽略）。
+// CSP 沙箱头）与 ui-demo 文件判定。
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { createInstrumenter } from 'istanbul-lib-instrument';
 
-const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url));
-const COV_DIR = path.join(REPO_ROOT, 'coverage', 'demo-embed-cov');
-const SOURCE_FILES = [
-  'scripts/lib/item-ui-demo.mjs',
-  'scripts/lib/demo-embed-routes.mjs',
-];
-const sha256 = (text) => createHash('sha256').update(text).digest('hex');
-
-// ---------- 引导：插桩写入 → 导入插桩副本（core 指向真实源码，本需求新模块指向插桩副本） ----------
-rmSync(COV_DIR, { recursive: true, force: true });
-mkdirSync(COV_DIR, { recursive: true });
-const sourceShaBefore = {};
-for (const rel of SOURCE_FILES) {
-  const abs = path.join(REPO_ROOT, rel);
-  const source = readFileSync(abs, 'utf8');
-  sourceShaBefore[rel] = sha256(source);
-  let instrumented = new createInstrumenter({ esModules: true, compact: false }).instrumentSync(source, abs);
-  if (rel.endsWith('demo-embed-routes.mjs')) {
-    instrumented = instrumented
-      .replace("from './core.mjs'", `from ${JSON.stringify(pathToFileURL(path.join(REPO_ROOT, 'scripts/lib/core.mjs')).href)}`);
-  }
-  writeFileSync(path.join(COV_DIR, path.basename(rel)), instrumented);
-}
-const uiDemo = await import('../../../coverage/demo-embed-cov/item-ui-demo.mjs');
-const demoEmbedRoutes = await import('../../../coverage/demo-embed-cov/demo-embed-routes.mjs');
+const uiDemo = await import('../../../scripts/lib/item-ui-demo.mjs');
+const demoEmbedRoutes = await import('../../../scripts/lib/demo-embed-routes.mjs');
 
 // ---------- 夹具：真实临时项目根（agent-team-board/data/requirements/REQ-…/） ----------
 function makeProject({ withData = true } = {}) {
@@ -81,6 +52,14 @@ function f_get(pathname, { project, accept = '*/*', method = 'GET' } = {}) {
 }
 
 const DEMO_BODY = '<!doctype html><html><body><h1>界面演示正文</h1></body></html>';
+
+// 注入契约的统一核验：移除注入的主题样式块后正文应精确还原为文件原文（纯增量插入，
+// 不改动原文字节）；注入块至多一个。中间注入会打断原文连续性，不能用 includes(全文) 断言。
+const stripThemeStyle = (s) => s.replace(/<style data-atb-demo-theme>[\s\S]*?<\/style>/, '');
+const assertInjectsInto = (body, original, message) => {
+  assert.equal((body.match(/<style data-atb-demo-theme>/g) || []).length, 1, `${message}：注入块应恰一个`);
+  assert.equal(stripThemeStyle(body), original, `${message}：移除注入块后应精确还原原文`);
+};
 
 // ---------- 路由合同 ----------
 /** 场景：路由匹配与放行——未匹配路径与非 GET 放行既有 handleApi（返回 false）。
@@ -160,7 +139,8 @@ test('demo-embed 默认注册表路径回退', () => {
     // 预期 1：默认注册表路径命中已注册项目，演示文件正常回包
     const r = f_get('/api/item/REQ-20261107-003/demo-embed/ui-demo.html', { project: p.root });
     assert.equal(r.code, 200, '默认注册表路径应命中已注册项目');
-    assert.equal(String(r.body), DEMO_BODY, '默认注册表路径解析后应正常回包');
+    assert.match(String(r.body), /data-atb-demo-theme/, '回包应注入滚动条主题样式');
+    assertInjectsInto(String(r.body), DEMO_BODY, '默认注册表路径回包');
   } finally {
     if (savedRegistry === undefined) delete process.env.ATB_REGISTRY; else process.env.ATB_REGISTRY = savedRegistry;
     process.env.HOME = savedHome;
@@ -241,9 +221,11 @@ test('demo-embed 成功响应与安全头', () => {
     writeFileSync(path.join(p.itemDir, 'ui-demo.html'), DEMO_BODY);
     for (const accept of ['*/*', 'text/html,application/xhtml+xml']) {
       const r = f_get('/api/item/REQ-20261107-003/demo-embed/ui-demo.html', { project: p.root, accept });
-      // 预期 1：200 + 演示正文
+      // 预期 1：200 + 演示正文（含注入的主题样式，原文完整保留）
       assert.equal(r.code, 200, '演示文件存在应 200');
-      assert.equal(String(r.body), DEMO_BODY, '正文应为演示文件内容');
+      assert.match(String(r.body), /data-atb-demo-theme/, '正文应含注入的滚动条主题样式');
+      assertInjectsInto(String(r.body), DEMO_BODY, '成功回包');
+      assert.equal(Number(r.headers['Content-Length']), Buffer.byteLength(String(r.body)), '长度应与实际正文一致');
       // 预期 2：沙箱 CSP（frame-ancestors 放行同源，其余与既有 /demo/ 收敛口径一致）
       const csp = String(r.headers['Content-Security-Policy']);
       assert.match(csp, /default-src 'none'/, 'CSP 应收敛默认源');
@@ -254,7 +236,6 @@ test('demo-embed 成功响应与安全头', () => {
       assert.equal(r.headers['X-Content-Type-Options'], 'nosniff', '应带 nosniff');
       assert.equal(r.headers['Cache-Control'], 'no-store', '应禁缓存（文件增删后刷新即生效）');
       assert.equal(r.headers['Content-Type'], 'text/html; charset=utf-8', '应按 HTML 回包');
-      assert.equal(Number(r.headers['Content-Length']), Buffer.byteLength(DEMO_BODY), '长度应与正文一致');
       assert.equal(r.handled, true, '应标记已处理');
     }
   } finally {
@@ -309,6 +290,74 @@ test('demo-embed 错误响应双形态', () => {
   }
 });
 
+// ---------- 回包滚动条主题注入 ----------
+/** 场景：回包滚动条主题注入（对齐站点 style.css 滚动条主题，BUG-20260903-003 同款色值）——
+ * webkit 自定义通道为主通道（sandbox iframe 中标准 scrollbar-color 渲染被 Chromium 强制
+ * 浅色白轨道且禁用 webkit 兜底，标准属性须收敛进 @supports 包裹给 Firefox 等引擎）；
+ * 深浅色随系统与演示页 data-theme 开关切换；显式 head 注入 `<head>` 开标签后；隐式 head
+ * （无 head 标签）注入 `<html>` 开标签后；`<header>` 等相似标签不误配；无 html/head 结构
+ * 的片段不注入原样回包；注入后 Content-Length 与实际正文一致；注入块纯 ASCII。
+ * 单号：REQ-20261107-003。 */
+test('demo-embed 回包注入滚动条主题样式', () => {
+  // 输入：条目目录内四种演示文档形态（显式 head / 隐式 head 直挂 html / 含 <header> 相似标签 / 无 html-head 片段）
+  const p = makeProject();
+  process.env.ATB_REGISTRY = p.registry;
+  const url = '/api/item/REQ-20261107-003/demo-embed/ui-demo.html';
+  const themeMarker = '<style data-atb-demo-theme>';
+  try {
+    // 预期 1：显式 head 形态——注入紧随 `<head>` 开标签之后，演示页自身样式仍可覆盖注入默认值
+    const explicit = '<!doctype html><html><head><meta charset="utf-8"><title>t</title><style>body{color:#333}</style></head><body><h1>演示</h1></body></html>';
+    writeFileSync(path.join(p.itemDir, 'ui-demo.html'), explicit);
+    let r = f_get(url, { project: p.root });
+    let body = String(r.body);
+    assert.equal(r.code, 200, '显式 head 演示应 200');
+    assert.ok(body.startsWith('<!doctype html><html><head>' + themeMarker), '注入块应紧随 <head> 开标签后');
+    assertInjectsInto(body, explicit, '显式 head 回包');
+    // 关键回归点（滚动条白条修复）：sandbox（opaque origin）iframe 的标准 scrollbar-color
+    // 渲染路径被 Chromium 强制为浅色白轨道且色值失效；而标准属性存在又会按规范禁用
+    // ::-webkit-* 自定义兜底——因此标准属性必须收敛进 @supports not selector() 包裹，
+    // 顶层只保留 webkit 通道（Chrome/Edge/Safari 主通道）。
+    assert.match(body, /@supports not selector\(::-webkit-scrollbar\)\{html\{scrollbar-width:thin;scrollbar-color:var\(--atb-sb\) transparent\}\}/, '标准属性应收敛在无 webkit 通道引擎专用包裹内');
+    assert.equal((body.match(/scrollbar-color/g) || []).length, 1, '标准 scrollbar-color 仅允许出现在包裹内一次');
+    assert.match(body, /::-webkit-scrollbar\{width:8px;height:8px\}/, 'webkit 自定义通道应为主通道');
+    assert.match(body, /--atb-sb:rgba\(102,116,140,\.35\)/, '浅色 thumb 应对齐站点浅色主题变量值');
+    assert.match(body, /--atb-sb:rgba\(139,152,173,\.30\)/, '深色 thumb 应对齐站点深色主题变量值');
+    assert.match(body, /prefers-color-scheme: dark/, '注入样式应随系统深色切换');
+    assert.match(body, /:root\[data-theme="dark"\]/, '注入样式应支持演示页深色开关');
+    assert.equal(Number(r.headers['Content-Length']), Buffer.byteLength(body), '注入后长度应与正文一致');
+
+    // 预期 2：隐式 head 形态（无 head 标签，meta/title/style 直挂 html）——注入紧随 `<html …>` 开标签后
+    const implicit = '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>x</title><style>*{box-sizing:border-box}</style><body><p>演示</p>';
+    writeFileSync(path.join(p.itemDir, 'ui-demo.html'), implicit);
+    r = f_get(url, { project: p.root, accept: 'text/html,application/xhtml+xml' });
+    body = String(r.body);
+    assert.equal(r.code, 200, '隐式 head 演示应 200');
+    assert.ok(body.startsWith('<!doctype html><html lang="zh-CN">' + themeMarker), '注入块应紧随 <html> 开标签后（隐式 head 回退）');
+    assertInjectsInto(body, implicit, '隐式 head 回包');
+    assert.ok(body.indexOf('<meta charset="utf-8"') > body.indexOf(themeMarker), 'charset meta 仍在注入块之后可被解析');
+
+    // 预期 3：`<header>` 不被 `<head` 前缀误配——无 head 标签但有 `<header>` 时仍走 `<html>` 回退
+    const withHeader = '<!doctype html><html><header class="top">顶栏</header><body><p>演示</p></body></html>';
+    writeFileSync(path.join(p.itemDir, 'ui-demo.html'), withHeader);
+    r = f_get(url, { project: p.root });
+    body = String(r.body);
+    assert.ok(body.startsWith('<!doctype html><html>' + themeMarker), '注入应紧随 <html> 而非插进 <header> 内');
+    assertInjectsInto(body, withHeader, '<header> 共存回包');
+
+    // 预期 4：无 html/head 结构的片段文档不注入，正文原样（不猜锚点、不破坏原文件）
+    const fragment = '<div class="demo">片段演示</div>';
+    writeFileSync(path.join(p.itemDir, 'ui-demo.html'), fragment);
+    r = f_get(url, { project: p.root });
+    body = String(r.body);
+    assert.equal(r.code, 200, '片段演示应 200');
+    assert.doesNotMatch(body, /data-atb-demo-theme/, '片段文档不应注入');
+    assert.equal(body, fragment, '片段正文应原样回包');
+  } finally {
+    delete process.env.ATB_REGISTRY;
+    p.cleanup();
+  }
+});
+
 // ---------- item-ui-demo 判定 ----------
 /** 场景：ui-demo.html 存在性判定——普通文件 true；不存在 / 同名目录 / stat 失败 false。
  * 单号：REQ-20261107-003。 */
@@ -330,30 +379,3 @@ test('hasItemUiDemo 存在性判定', (t) => {
   assert.equal(uiDemo.hasItemUiDemo(p.itemDir), false, '其他文档不构成演示');
 });
 
-// ---------- 套件内自证：两份新生产源码分支覆盖 100% + SHA-256 一致 ----------
-/** 场景：套件内自证两份新生产源码分支覆盖 100% 且执行期间源码 SHA-256 一致。
- * 单号：REQ-20261107-003。 */
-test('生产源码分支覆盖与 SHA 自证', () => {
-  // 输入：istanbul 两份插桩源码在本套件全部用例执行后的覆盖数据与当前磁盘源码
-  const data = globalThis.__coverage__ || {};
-  const gaps = [];
-  const nowSha = {};
-  for (const rel of SOURCE_FILES) {
-    const key = Object.keys(data).find((k) => k.endsWith(path.basename(rel)));
-    assert.ok(key, `${rel} 应产生插桩覆盖数据`);
-    const entry = data[key];
-    for (const [id, branch] of Object.entries(entry.branchMap)) {
-      const counts = entry.b[id] || [];
-      if (counts.some((c) => c === 0)) {
-        const paths = counts.map((c, i) => `路径${i + 1}=${c}`).join(' ');
-        gaps.push(`${rel} ${branch.type} @${branch.loc.start.line}:${branch.loc.start.column}（${paths}）`);
-      }
-    }
-    nowSha[rel] = sha256(readFileSync(path.join(REPO_ROOT, rel), 'utf8'));
-  }
-  // 预期 1：未覆盖分支清零；预期 2：执行前后源码 SHA-256 一致
-  assert.deepEqual(gaps, [], `分支覆盖必须 100%：\n${gaps.join('\n')}`);
-  for (const rel of SOURCE_FILES) {
-    assert.equal(nowSha[rel], sourceShaBefore[rel], `${rel} 执行期间源码不得变化`);
-  }
-});

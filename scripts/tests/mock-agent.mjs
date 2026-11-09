@@ -122,9 +122,12 @@ function seedWorldSkeleton(projectRoot) {
 }
 
 // 工具调用边界逐例复位：卷重建 + 守卫调用账本清零（子进程 mock 保持在位）。
+// 排除清单含钩子夹具临时插件根：守卫走 lite-fs 门面后，其自身模块副本、PLUGIN_ROOT
+// realpath 与夹具卷外播种样本（scripts/web 样本、根发布文档、.git/HEAD）须经真实盘解析，
+// 与夹具同一落点（临时根 mkdtemp 私有，进程退出清理）。
 export function resetHookWorld(projectRoot = MOCK_PROJECT_ROOT) {
   liteFs.t_unmock();
-  liteFs.t_mock({ exclude: [REPO_ROOT, LITENVI_ROOT] }); // 真实仓库根与 litenvi 库本体留在真实盘
+  liteFs.t_mock({ exclude: [REPO_ROOT, LITENVI_ROOT, ensureHookFixture().tmpRoot] });
   liteChildProcess.t_reset();
   seedWorldSkeleton(projectRoot);
 }

@@ -36,7 +36,7 @@ test('SC-SETTING-01 批量任务设置保存与刷新', async t => {
   const commits = f.environment.git.t_log();
   // 预期 1b：分区说明为精简单句，开关可见说明与 title 提示为同一短句
   await expect(f.page.locator('.task-settings > p')).toHaveText('两类批量任务均为子代理模式，子代理模型跟随主调度会话；保存仅对后续新任务生效。');
-  await expect(f.page.locator('.task-settings .ts-block > p')).toHaveText('开启后完善完成即自动移入计划；默认关闭＝人工移入计划。');
+  await expect(f.page.locator('.task-settings .ts-block:has(#tsAutoPlan) > p'), '自动计划开关的说明应保持原文').toHaveText('开启后完善完成即自动移入计划；默认关闭＝人工移入计划。');
   // 预期 1c：无「运行参数 / 运行环境」残留分区，无「项目设置」视图级大标题
   await expect(f.page.locator('#settingsView')).not.toContainText('运行参数');
   await expect(f.page.locator('#settingsView')).not.toContainText('运行环境');
