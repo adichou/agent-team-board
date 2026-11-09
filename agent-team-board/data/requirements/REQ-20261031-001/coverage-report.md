@@ -1,4 +1,4 @@
-- 生成时间：2026-11-09T16:09:16.978Z
+- 生成时间：2026-11-09T16:20:21.517Z
 - 测试文件（2）：scripts/tests/lint/roles-req-20261031-001.test.mjs、scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs
 - 命令：node --test --experimental-test-coverage --test-coverage-exclude=**/node_modules/** --test-coverage-exclude=/Users/adichou/Documents/src/litenvi-node/** /Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/roles-req-20261031-001.test.mjs /Users/adichou/Documents/src/agent-team-board/scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs
 - 退出结果：退出码：1
@@ -37,7 +37,7 @@
 ## 标准错误输出
 
 ````text
-(node:78340) ExperimentalWarning: glob is an experimental feature and might change at any time
+(node:94888) ExperimentalWarning: glob is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 
 ````
