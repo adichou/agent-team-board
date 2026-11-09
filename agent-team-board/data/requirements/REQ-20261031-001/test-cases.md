@@ -2,15 +2,16 @@
 
 ## 用例统计
 
-本单共 **66** 个具名测试用例，全部位于 `scripts/tests/lint/` 业务目录，分布如下：
+本单共 **73** 个具名测试用例，位于 `scripts/tests/lint/` 与 `scripts/tests/setting/`，分布如下：
 
 | 测试文件 | 用例 | 数量 |
 | -------- | ---- | ---- |
 | [roles-req-20261031-001.test.mjs](../../../../scripts/tests/lint/roles-req-20261031-001.test.mjs) | SC-LINT-IMPORT-001、SC-LINT-PLUGIN-001、SC-LINT-ROLE-001～059 | 61 |
 | [plugin-integration-req-20261031-001.test.mjs](../../../../scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs) | SC-LINT-IMPORT-001、SC-LINT-PLUGIN-001～004 | 5 |
-| **合计** | | **66** |
+| [litenvi-req-20261031-001.test.mjs](../../../../scripts/tests/setting/litenvi-req-20261031-001.test.mjs) | SC-LITENVI-01～07 | 7 |
+| **合计** | | **73** |
 
-实现状态：真实行为用例 12 个（plugin-integration 文件全部 5 个，及 roles 文件的 SC-LINT-IMPORT-001、SC-LINT-PLUGIN-001、SC-LINT-ROLE-001、SC-LINT-ROLE-045～047、SC-LINT-ROLE-059）；TDD 红灯占位 54 个（SC-LINT-ROLE-002～044、SC-LINT-ROLE-048～058，方法体内以 `assert.ok(false, 中文说明)` 占位，规则能力实现前保持失败）。roles 文件另有 1 个测试夹具用例（`testFixtureValue`，为 SC-LINT-ROLE-045 提供合规对照，不计入业务用例）。旧 `lint-req-20261031-001.test.mjs` 已删除，其历史引用不再保留，场景由 ROLE 系列用例承接；场景归属与测试策略详见 [test-strategy-review.md](./test-strategy-review.md) 与 [design.md](./design.md)。
+实现状态：真实行为用例 19 个（litenvi 设置文件全部 7 个、plugin-integration 文件全部 5 个，及 roles 文件的 SC-LINT-IMPORT-001、SC-LINT-PLUGIN-001、SC-LINT-ROLE-001、SC-LINT-ROLE-045～047、SC-LINT-ROLE-059）；TDD 红灯占位 54 个（SC-LINT-ROLE-002～044、SC-LINT-ROLE-048～058，方法体内以 `assert.ok(false, 中文说明)` 占位，规则能力实现前保持失败）。roles 文件另有 1 个测试夹具用例（`testFixtureValue`，为 SC-LINT-ROLE-045 提供合规对照，不计入业务用例）。旧 `lint-req-20261031-001.test.mjs` 已删除，其历史引用不再保留，场景由 ROLE 系列用例承接；场景归属与测试策略详见 [test-strategy-review.md](./test-strategy-review.md) 与 [design.md](./design.md)。
 
 ## 具体用例
 
@@ -609,5 +610,70 @@
 {
   "path": "scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs",
   "method": "testManifestDuplicatesKeepPeerDevelopmentPairs"
+}
+```
+
+### litenvi-req-20261031-001.test.mjs（7 例）
+
+#### SC-LITENVI-01 默认关闭、保存回显与双语
+
+```code-ref-js
+{
+  "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
+  "method": "testLitenviSettingsRoundtrip"
+}
+```
+
+#### SC-LITENVI-02 Node 分析与开发提示词贯通
+
+```code-ref-js
+{
+  "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
+  "method": "testNodeLitenviWorkflow"
+}
+```
+
+#### SC-LITENVI-03 Swift 与不支持技术栈
+
+```code-ref-js
+{
+  "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
+  "method": "testLitenviStackSelection"
+}
+```
+
+#### SC-LITENVI-04 关闭时原提示词保持一致
+
+```code-ref-js
+{
+  "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
+  "method": "testLitenviDisabledCompatibility"
+}
+```
+
+#### SC-LITENVI-05 保存失败重试与项目隔离
+
+```code-ref-js
+{
+  "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
+  "method": "testLitenviSaveFailureAndIsolation"
+}
+```
+
+#### SC-LITENVI-06 任务策略快照不受后续开关影响
+
+```code-ref-js
+{
+  "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
+  "method": "testLitenviTaskPolicySnapshot"
+}
+```
+
+#### SC-LITENVI-07 混合技术栈分别引入对应依赖
+
+```code-ref-js
+{
+  "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
+  "method": "testLitenviMixedStacks"
 }
 ```

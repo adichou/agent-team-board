@@ -60,7 +60,9 @@
 
 ### R3 内部接口访问与方法注释
 
-1. **内置规则负责导入名**：测试分区配置 `no-restricted-imports`，以导入名正则 `^_` 限制
+接口应采用的级别以当前实际引用关系为依据：仅定义文件内使用为 `f_`，同包生产或工具跨文件调用为 `pkg_`，仅测试跨文件调用为 `t_`，跨包生产或工具调用为公开接口。先归因实际调用方，再校验接口定义、导出和注释；不能只检查调用是否满足已有前缀而忽略级别声明过宽。SC-LINT-ROLE-059 新增四类独立快照的正反对照，当前真实跑红，尚无相应分级推断实现；不包含 `pkg_` 级别变更流程。
+
+1. **内置规则负责导入名**：所有受管 JavaScript 共用配置启用 `no-restricted-imports`，生产、工具和测试代码统一以导入名正则 `^_` 限制
    `_commandContext` 等内部导出；检查原始导出名，不能通过 `as` 改名绕过。`f_` / `pkg_` 的
    正式边界继续按 R2 检查。动态导入、命名空间与默认导出对象访问由自定义规则补位。
 2. **自定义规则负责访问归因**：从 lite 模块的默认／具名／命名空间导入建立来源绑定，利用 AST
@@ -248,3 +250,23 @@ Promise.catch 空回调和将失败改写为成功的已知模式。no-unsafe-fi
 - **范围边界**：不搭车修改既有正则守卫的数据核验部分；不引入 Prettier；Playwright lint 插件
   仅作为 R5 评估候选，按兼容性和许可核验后决定引入，不加入无关插件；不改动
   PreToolUse 钩子。
+
+## ESLint 原生 ESM 加载
+
+lite-cmd-eslint 移除同步迷你加载器、import/export 改写、eval/new Function、sourceURL 补丁及隐式 node:fs 注入。通过公开异步 spawn/execFile 执行，配置和规则源码留在真实排除目录，await import 交由 Node 处理模块解析、顶层 await、动态绑定和原始覆盖率位置；受检输入及规则的运行数据仍在内存卷。spawnSync 明确返回退出码 2 并提示改用异步入口，不保留近似 ESM 兜底。
+
+根 eslint.config.mjs 导出 createConfig(projectRoot)，默认导出仍为真实仓库配置；测试用真实 .mjs 配置调用工厂传入各自的内存项目根，避免通过源码字符串替换伪造 import.meta。native-eslint-fixture.mjs 只准备临时配置源码、调用公开命令并返回观测，不封装断言；内存中的配置副本仅用于 ROLE-001 将配置文件作为受检输入，不参与模块加载。三处自研文件访问（attributions、test-sources、manifest-sources）改为显式导入 lite-fs，生产默认透传，测试读取内存运行数据。
+
+验证包括原生 ESM 的多行 import、再导出、顶层 await、模块身份和动态绑定、命令参数/退出码、配置等待时的取消，以及真实 V8 未覆盖行锚点。额外比较 prefix-boundary 的 classify、scopeOf、originPackage 原始函数字符偏移与 V8 raw coverage，要求逐字偏移一致；不能仅以目录出现或栈帧行号正确认定覆盖率映射正确。依赖模块保留 Node 原生缓存，不承诺内存卷重置会重新执行已加载模块。
+
+
+## 2026-11-10 实施补充：项目级 litenvi 策略
+
+- 用户授权直接开发、不另行登记，并将本次变更归入 REQ-20261031-001；已用 `atb claim` 认领。
+- `runtime/tasks/settings.json` 新增严格布尔 `litenvi.enabled`，默认 false。沿现有任务设置 API 局部合并，不联动 quality、MEIT、自动计划等已有设置。
+- `scripts/lib/litenvi-policy.mjs` 从目标根目录识别 package.json、Package.swift、*.xcodeproj / *.xcworkspace，统一生成分析和开发指令。依赖由 AI 在目标项目执行接入，保存开关不安装软件，也不写死开发机库路径。
+- 关闭时直接返回原提示词；开启时解除分析「仅补文档」的范围限制，要求引入库、可执行 Blackbox 用例和 test-cases.md 映射。Node 通过 lite 门面控制环境；Swift 通过 SwiftPM 产品和相应协议、工厂及视图测试入口。
+- 分析主调度与领取结果共用冻结指令；开发主调度、批次专属 worker-spec、后台开发及续接提示词都带本单测试目标。批次规范落在本批次目录，不污染默认 worker-spec。原任务不因随后开关变化改写策略。
+- 本次不新增第三方依赖；复用既有 litenvi-node 环境和页面测试骨架，无额外 licenses.md 条目。
+- 验证通过页面操作保存、读取并切换项目，Agent 经 mock-agent CLI 创建和领取任务；不使用源码扫描代替行为验证。现有自动计划用例的说明定位限定到所属控件，适应新增设置行。
+- 仓库在开工前已有大量未提交改动，app.js、actions/app.mjs、i18n.js 为混合文件；依系统认领快照归因，无法安全自动提交的整文件须保留待人工核对，不能将前置改动静默并入本次提交。
