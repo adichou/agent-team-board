@@ -2,6 +2,7 @@
 // 保存配置只保存开关；依赖解析、安装与测试由后续 AI 任务在目标项目中执行。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { dataDirFrom } from './core.mjs';
 import { loadTaskSettings } from './task-settings.mjs';
 
@@ -19,7 +20,13 @@ export function litenviInstructions(projectRoot, phase) {
   const dataDir = projectRoot && dataDirFrom(projectRoot);
   if (!dataDir || !loadTaskSettings(dataDir).litenvi.enabled) return [];
   const stacks = f_detectStacks(projectRoot);
-  const lines = ['litenvi 项目测试策略（本项目已开启「是否引入 litenvi 依赖」）：'];
+  const skill = phase === 'refine' ? 'litenvi-refine' : 'litenvi-dev';
+  const skillPath = fileURLToPath(new URL(`../../skills/${skill}/SKILL.md`, import.meta.url));
+  const lines = [
+    'litenvi 项目测试策略（本项目已开启「是否引入 litenvi 依赖」）：',
+    `执行前必须阅读并应用 ${skill} skill：${skillPath}`,
+    '主调度须把该技能路径与本项目策略传给每个执行者；宿主未索引技能时直接读取上述文件，不能因未出现在技能列表中而跳过。',
+  ];
   if (!stacks.length) return [...lines, '未识别到支持的 Node.js 或 Swift 技术栈，暂不支持自动引入依赖；明确报告原因并请求确认，不编造库、安装结果或测试结果。'];
   if (stacks.includes('node')) lines.push(
     'Node.js：引入 litenvi-node 项目依赖；沿用项目包管理器，更新 package.json 与对应锁文件。',
