@@ -15,7 +15,7 @@ const MESSAGE_ARG_INDEX = {
 const ASSERT_EQUALS = new Set(['equal', 'notEqual', 'deepEqual', 'notDeepEqual', 'strictEqual', 'notStrictEqual', 'deepStrictEqual', 'notDeepStrictEqual']);
 const HOOK_NAMES = new Set(['before', 'after', 'beforeEach', 'afterEach']);
 
-function isCommentOnlyBody(body, sourceCode) {
+function f_isCommentOnlyBody(body, sourceCode) {
   const between = sourceCode.text.slice(body.range[0] + 1, body.range[1] - 1);
   if (between.trim() !== '') {
     const stripped = between.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '').trim();
@@ -24,11 +24,11 @@ function isCommentOnlyBody(body, sourceCode) {
   return true;
 }
 
-function isTruthyLiteral(node) {
+function f_isTruthyLiteral(node) {
   return node.type === 'Literal' && Boolean(node.value) || node.type === 'TemplateLiteral' && node.expressions.length === 0;
 }
 
-function staticPropertyName(member) {
+function f_staticPropertyName(member) {
   if (!member.computed && member.property.type === 'Identifier') return member.property.name;
   if (member.computed && member.property.type === 'Literal' && typeof member.property.value === 'string') return member.property.value;
   return null;
@@ -129,7 +129,7 @@ export default {
         // test.only / describe.skip 等形态
         name = node.callee.object.type === 'Identifier' ? node.callee.object.name : null;
         binding = name ? bindingOf(node.callee.object) : null;
-        const form = staticPropertyName(node.callee);
+        const form = f_staticPropertyName(node.callee);
         if (form && ['only', 'skip', 'todo'].includes(form) && binding && runnerBindings.has(binding)) {
           context.report({ node: node.callee.property, messageId: 'reducedExecution', data: { form: `${name}.${form}()` } });
           return null;
@@ -152,7 +152,7 @@ export default {
             continue;
           }
           const key = prop.key.name;
-          if (['only', 'skip', 'todo'].includes(key) && isTruthyLiteral(prop.value)) {
+          if (['only', 'skip', 'todo'].includes(key) && f_isTruthyLiteral(prop.value)) {
             context.report({ node: prop.key, messageId: 'reducedExecution', data: { form: `选项 { ${key}: … }` } });
             continue;
           }
@@ -185,7 +185,7 @@ export default {
       let current = node.parent;
       while (current) {
         if (current.type === 'CallExpression' && current.callee.type === 'MemberExpression') {
-          const member = staticPropertyName(current.callee);
+          const member = f_staticPropertyName(current.callee);
           if (member === 'after') return true;
           if (member === 'on' && current.arguments[0] && current.arguments[0].type === 'Literal' && ['exit', 'SIGINT', 'SIGTERM', 'beforeExit'].includes(current.arguments[0].value)) return true;
         }
@@ -199,7 +199,7 @@ export default {
       // 容错 catch 放行（R5）
       const scan = (n) => {
         if (n.type === 'CallExpression') {
-          const name = n.callee.type === 'Identifier' ? n.callee.name : (n.callee.type === 'MemberExpression' ? staticPropertyName(n.callee) : null);
+          const name = n.callee.type === 'Identifier' ? n.callee.name : (n.callee.type === 'MemberExpression' ? f_staticPropertyName(n.callee) : null);
           if (name && CLEANUP_CALL.test(name)) return true;
         }
         for (const key of Object.keys(n)) {
@@ -307,7 +307,7 @@ export default {
             if (ASSERT_EQUALS.has(method) && args.length >= 2 && sameStatic(args[0], args[1])) {
               context.report({ node, messageId: 'constantAssertion', data: { detail: `${literalDetail(args[0])} vs ${literalDetail(args[1])}` } });
             }
-            if (method === 'ok' && args[0] && (args[0].type === 'Literal' ? Boolean(args[0].value) : isTruthyLiteral(args[0]))) {
+            if (method === 'ok' && args[0] && (args[0].type === 'Literal' ? Boolean(args[0].value) : f_isTruthyLiteral(args[0]))) {
               context.report({ node, messageId: 'constantAssertion', data: { detail: `ok(${literalDetail(args[0])})` } });
             }
             return;
@@ -357,7 +357,7 @@ export default {
         if (callee.type === 'MemberExpression' && !callee.computed && callee.property.type === 'Identifier' && callee.property.name === injectMember) {
           if (node.parent.type === 'ExpressionStatement') {
             const arg = node.arguments[0];
-            const hasOnce = arg && arg.type === 'ObjectExpression' && arg.properties.some((p) => p.type === 'Property' && !p.computed && p.key.type === 'Identifier' && p.key.name === 'once' && isTruthyLiteral(p.value));
+            const hasOnce = arg && arg.type === 'ObjectExpression' && arg.properties.some((p) => p.type === 'Property' && !p.computed && p.key.type === 'Identifier' && p.key.name === 'once' && f_isTruthyLiteral(p.value));
             if (!hasOnce) context.report({ node, messageId: 'unregisteredInject' });
           }
         }
@@ -365,7 +365,7 @@ export default {
         // Promise.catch 空回调吞错
         if (callee.type === 'MemberExpression' && !callee.computed && callee.property.type === 'Identifier' && callee.property.name === 'catch') {
           const fn = node.arguments.find((a) => a.type === 'ArrowFunctionExpression' || a.type === 'FunctionExpression');
-          if (fn && fn.body && fn.body.type === 'BlockStatement' && isCommentOnlyBody(fn.body, sourceCode)) {
+          if (fn && fn.body && fn.body.type === 'BlockStatement' && f_isCommentOnlyBody(fn.body, sourceCode)) {
             context.report({ node, messageId: 'swallowPromiseCatch' });
           }
         }
@@ -399,7 +399,7 @@ export default {
 
       CatchClause(node) {
         if (isException) return;
-        if (!node.body || !isCommentOnlyBody(node.body, sourceCode)) return;
+        if (!node.body || !f_isCommentOnlyBody(node.body, sourceCode)) return;
         if (isCleanupContext(node)) return;
         context.report({ node, messageId: 'swallowCatch', data: { context: node.param ? `（${node.param.name}）` : '' } });
       },

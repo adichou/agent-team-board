@@ -7,40 +7,40 @@
 // toast 与面板编排归 View。
 import { fetchApi, fetchApiResponse } from './http.mjs';
 
-const call = (components, pathname, opts = {}) =>
+const f_call = (components, pathname, opts = {}) =>
   fetchApiResponse(pathname, opts, components.state.project);
-const post = (components, pathname, payload) => call(components, pathname, { method: 'POST', body: payload ?? {} });
+const f_post = (components, pathname, payload) => f_call(components, pathname, { method: 'POST', body: payload ?? {} });
 
 // ---------- 批量开发轮：数据薄壳 ----------
 
-export const fetchBatchGlobal = (components) => call(components, '/api/batch/global');
-export const fetchBatchCurrent = (components) => call(components, '/api/batch/current');
-export const fetchBatchPrompt = (components) => call(components, '/api/batch/prompt');
-export const fetchBatchRecords = (components) => call(components, '/api/batch/records');
-export const createBatchRun = (components) => post(components, '/api/batch/create');
-export const pauseBatch = (components, payload) => post(components, '/api/batch/pause', payload);
-export const retryBatch = (components, payload) => post(components, '/api/batch/retry', payload);
-export const continueBatch = (components, payload) => post(components, '/api/batch/continue', payload);
-export const abortBatch = (components) => post(components, '/api/batch/abort');
-export const deleteBatch = (components, payload) => post(components, '/api/batch/delete', payload);
+export const fetchBatchGlobal = (components) => f_call(components, '/api/batch/global');
+export const fetchBatchCurrent = (components) => f_call(components, '/api/batch/current');
+export const fetchBatchPrompt = (components) => f_call(components, '/api/batch/prompt');
+export const fetchBatchRecords = (components) => f_call(components, '/api/batch/records');
+export const createBatchRun = (components) => f_post(components, '/api/batch/create');
+export const pauseBatch = (components, payload) => f_post(components, '/api/batch/pause', payload);
+export const retryBatch = (components, payload) => f_post(components, '/api/batch/retry', payload);
+export const continueBatch = (components, payload) => f_post(components, '/api/batch/continue', payload);
+export const abortBatch = (components) => f_post(components, '/api/batch/abort');
+export const deleteBatch = (components, payload) => f_post(components, '/api/batch/delete', payload);
 
 // ---------- 批量完善轮：数据薄壳 ----------
 
-const withQuery = (pathname, key, value) => (value == null ? pathname : `${pathname}?${key}=${encodeURIComponent(value)}`);
+const f_withQuery = (pathname, key, value) => (value == null ? pathname : `${pathname}?${key}=${encodeURIComponent(value)}`);
 
-export const fetchRefineCandidates = (components, ids) => call(components, withQuery('/api/refine/candidates', 'ids', ids));
-export const fetchRefineCurrent = (components) => call(components, '/api/refine/current');
-export const fetchRefineRecords = (components) => call(components, '/api/refine/records');
-export const createRefineRun = (components) => post(components, '/api/refine/create');
-export const pauseRefine = (components, payload) => post(components, '/api/refine/pause', payload);
-export const abortRefine = (components) => post(components, '/api/refine/abort');
-export const retryRefine = (components, payload) => post(components, '/api/refine/retry', payload);
+export const fetchRefineCandidates = (components, ids) => f_call(components, f_withQuery('/api/refine/candidates', 'ids', ids));
+export const fetchRefineCurrent = (components) => f_call(components, '/api/refine/current');
+export const fetchRefineRecords = (components) => f_call(components, '/api/refine/records');
+export const createRefineRun = (components) => f_post(components, '/api/refine/create');
+export const pauseRefine = (components, payload) => f_post(components, '/api/refine/pause', payload);
+export const abortRefine = (components) => f_post(components, '/api/refine/abort');
+export const retryRefine = (components, payload) => f_post(components, '/api/refine/retry', payload);
 
 // ---------- 任务模块散点通道（View 直调；fetchApi 语义：解析载荷 + 非 2xx 抛错） ----------
 
 // 确认流程恢复提示词：当前完善轮提示词（可按批次号定位历史轮）
 export function resumeRefinePrompt(components, batchId) {
-  return fetchApi(withQuery('/api/refine/current', 'batchId', batchId), {}, components.state.project);
+  return fetchApi(f_withQuery('/api/refine/current', 'batchId', batchId), {}, components.state.project);
 }
 
 // 终态记录单条重建（完善轮）：只带条目，提示词单一通用版

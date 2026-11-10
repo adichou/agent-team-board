@@ -5,9 +5,9 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { AtbError, writeJsonAtomic } from './core.mjs';
-const configFile=()=>process.env.ATB_BUILD_PUBLISH_CONFIG || path.join(os.homedir(),'.agent-team-board','build-publish.json');
+const f_configFile=()=>process.env.ATB_BUILD_PUBLISH_CONFIG || path.join(os.homedir(),'.agent-team-board','build-publish.json');
 export function readConfig(){
- try{return JSON.parse(fs.readFileSync(configFile(),'utf8'));}catch(e){if(e.code==='ENOENT')return {homepageRepoRoot:'',revision:0};throw new AtbError(`官网配置读取失败：${e.message}`);}
+ try{return JSON.parse(fs.readFileSync(f_configFile(),'utf8'));}catch(e){if(e.code==='ENOENT')return {homepageRepoRoot:'',revision:0};throw new AtbError(`官网配置读取失败：${e.message}`);}
 }
 export function validateRepo(value){
  const root=String(value||'').trim();
@@ -24,7 +24,7 @@ export function saveConfig(value){
  const homepageRepoRoot=validateRepo(value), old=readConfig();
  // REQ-20260916-004：保留 productIds 映射，官网仓库根变更才递增修订。
  const cfg={...old,homepageRepoRoot,revision:old.revision+(old.homepageRepoRoot===homepageRepoRoot?0:1)};
- fs.mkdirSync(path.dirname(configFile()),{recursive:true});writeJsonAtomic(configFile(),cfg);return cfg;
+ fs.mkdirSync(path.dirname(f_configFile()),{recursive:true});writeJsonAtomic(f_configFile(),cfg);return cfg;
 }
 // REQ-20260916-004：官网产品 id 默认取项目目录名，按项目覆盖映射（全局共享配置内）。
 export function resolveProductId(config,projectName){
@@ -39,7 +39,7 @@ export function saveProductId(projectName,productId){
   map[projectName]=id;
  }
  const cfg={...old,productIds:map};
- fs.mkdirSync(path.dirname(configFile()),{recursive:true});writeJsonAtomic(configFile(),cfg);return cfg;
+ fs.mkdirSync(path.dirname(f_configFile()),{recursive:true});writeJsonAtomic(f_configFile(),cfg);return cfg;
 }
 // REQ-20260929-004 上架目标位置：设置界面按项目保存，仅 App Store / 不涉及，默认不涉及。
 // 存储与 productIds 同模式（全局共享配置内按项目目录名映射）；取值 none 不落盘（清除映射，
@@ -60,7 +60,7 @@ export function saveReleaseTarget(projectName,target){
  const old=readConfig(),map={...(old.releaseTargets||{})};
  if(target==='none')delete map[name];else map[name]=target;
  const cfg={...old,releaseTargets:map};
- fs.mkdirSync(path.dirname(configFile()),{recursive:true});writeJsonAtomic(configFile(),cfg);return cfg;
+ fs.mkdirSync(path.dirname(f_configFile()),{recursive:true});writeJsonAtomic(f_configFile(),cfg);return cfg;
 }
 // ASC 凭据仅做存在性检测（设置界面一次性引导提示用）：只判断 ~/.appstoreconnect/config.json
 // 是否存在，不读内容（凭据内容不出现在界面与日志）。

@@ -22,20 +22,20 @@ export class ProductGitError extends AtbError {
   }
 }
 
-const head = (s, n = 4) => String(s || '').trim().split('\n').filter(Boolean).slice(0, n).join('；');
-const out = (r) => String(r.stdout || '').trim();
+const f_head = (s, n = 4) => String(s || '').trim().split('\n').filter(Boolean).slice(0, n).join('；');
+const f_out = (r) => String(r.stdout || '').trim();
 
-async function ok(exec, projectRoot, args, label) {
+async function f_ok(exec, projectRoot, args, label) {
   const r = await exec('git', args, { cwd: projectRoot });
   if (r.code !== 0) {
-    throw new ProductGitError(`${label || `git ${args[0]}`}失败：${head(r.stderr || r.stdout)}`, 'git-error');
+    throw new ProductGitError(`${label || `git ${args[0]}`}失败：${f_head(r.stderr || r.stdout)}`, 'git-error');
   }
-  return out(r);
+  return f_out(r);
 }
 
-async function maybe(exec, projectRoot, args) {
+async function f_maybe(exec, projectRoot, args) {
   try {
-    return await ok(exec, projectRoot, args, null);
+    return await f_ok(exec, projectRoot, args, null);
   } catch {
     return null;
   }
@@ -45,8 +45,8 @@ async function maybe(exec, projectRoot, args) {
 
 // 源码远端解析：origin 优先 → 唯一远端；无远端 / 多远端无 origin → 明确阻塞（不猜）
 export async function resolveSourceRemote(projectRoot, exec) {
-  const raw = await maybe(exec, projectRoot, ['remote']);
-  const remotes = out({ stdout: raw }).split('\n').map((s) => s.trim()).filter(Boolean);
+  const raw = await f_maybe(exec, projectRoot, ['remote']);
+  const remotes = f_out({ stdout: raw }).split('\n').map((s) => s.trim()).filter(Boolean);
   if (!remotes.length) {
     throw new ProductGitError('产品源码仓库未配置远端（git remote add origin <url>）：发布需将 main/dev 推送到源码远端', 'no-remote');
   }
@@ -60,7 +60,7 @@ export async function resolveSourceRemote(projectRoot, exec) {
       { candidates: remotes },
     );
   }
-  const urlRaw = await maybe(exec, projectRoot, ['remote', 'get-url', remote]);
+  const urlRaw = await f_maybe(exec, projectRoot, ['remote', 'get-url', remote]);
   if (urlRaw == null) {
     throw new ProductGitError(`读取远端 ${remote} 地址失败`, 'no-remote');
   }
@@ -69,7 +69,7 @@ export async function resolveSourceRemote(projectRoot, exec) {
 
 // 本地分支头（缺失 → null）
 export async function branchHead(projectRoot, exec, branch) {
-  const sha = await maybe(exec, projectRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`]);
+  const sha = await f_maybe(exec, projectRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`]);
   return sha ? sha.toLowerCase() : null;
 }
 
@@ -86,7 +86,7 @@ export async function verifyItemsOnMain(projectRoot, exec, items, mainSha, repla
   for (const it of items) {
     const commits = [...new Set((Array.isArray(it?.commits) && it.commits.length ? it.commits : [it?.commit])
       .map((c) => String(c || '').trim().toLowerCase()).filter(Boolean))];
-    let ok = commits.length > 0;
+    let f_ok = commits.length > 0;
     for (const c of commits) {
       let one = false;
       try {
@@ -99,9 +99,9 @@ export async function verifyItemsOnMain(projectRoot, exec, items, mainSha, repla
           one = r2.code === 0;
         } catch { one = false; }
       }
-      if (!one) { ok = false; break; }
+      if (!one) { f_ok = false; break; }
     }
-    if (!ok) missing.push(it.itemId);
+    if (!f_ok) missing.push(it.itemId);
   }
   return { ok: missing.length === 0, missing };
 }
@@ -113,7 +113,7 @@ export async function collectExtraCommits(projectRoot, exec, { mainSha, itemComm
   const args = ['log', mainSha, '--not', ...itemCommits.map(String), ...replayCommits.map(String), '--format=%H%x09%h%x09%an%x09%aI%x09%s'];
   let raw = '';
   try {
-    raw = await ok(exec, projectRoot, args, '归集额外提交');
+    raw = await f_ok(exec, projectRoot, args, '归集额外提交');
   } catch {
     return [];
   }
@@ -142,7 +142,7 @@ export async function readFrozenFile(projectRoot, exec, sha, relPath) {
 export async function worktreeDirtyFiles(projectRoot, exec) {
   const r = await exec('git', ['status', '--porcelain'], { cwd: projectRoot });
   if (r.code !== 0) {
-    throw new ProductGitError(`检查工作区失败：${head(r.stderr || r.stdout)}`, 'git-error');
+    throw new ProductGitError(`检查工作区失败：${f_head(r.stderr || r.stdout)}`, 'git-error');
   }
   const BOARD_DIR = 'agent-team-board/'; // REQ-20260916-007：新板根（runtime 被忽略，实际豁免 data/ 用户文档与迁移过渡路径）
   return String(r.stdout || '').split('\n').filter(Boolean).filter((line) => {
@@ -170,7 +170,7 @@ export async function switchMainVerifyHead(projectRoot, exec, { expectedMainSha,
       { files: dirty.slice(0, 20) },
     );
   }
-  const current = await maybe(exec, projectRoot, ['branch', '--show-current']);
+  const current = await f_maybe(exec, projectRoot, ['branch', '--show-current']);
   if (current !== mainBranch) {
     const r = await exec('git', ['checkout', mainBranch], { cwd: projectRoot });
     if (r.code !== 0) {
@@ -179,12 +179,12 @@ export async function switchMainVerifyHead(projectRoot, exec, { expectedMainSha,
       throw new ProductGitError(
         kind === 'occupied'
           ? `${mainBranch} 分支正被其他工作树（worktree）占用：请先移除占用的工作树或在其内完成操作（不强切）`
-          : `切换 ${mainBranch} 失败：${head(text)}`,
+          : `切换 ${mainBranch} 失败：${f_head(text)}`,
         kind,
       );
     }
   }
-  const headNow = (await ok(exec, projectRoot, ['rev-parse', 'HEAD'], `读取 ${mainBranch} HEAD`)).toLowerCase();
+  const headNow = (await f_ok(exec, projectRoot, ['rev-parse', 'HEAD'], `读取 ${mainBranch} HEAD`)).toLowerCase();
   if (headNow !== String(expectedMainSha).toLowerCase()) {
     throw new ProductGitError(
       `${mainBranch} 分支头已前进（当前 ${headNow.slice(0, 8)} ≠ 冻结 ${String(expectedMainSha).slice(0, 8)}）：不能把旧计划 SHA 冒充当前 ${mainBranch} 发布，请重新冻结后再启动`,
@@ -204,9 +204,9 @@ export async function atomicPushBranches(projectRoot, exec, { remote, mainBranch
     if (/atomic/i.test(text) && /disable|unsupported|advertise/i.test(text)) {
       throw new ProductGitError(`远端不支持 atomic 推送：${mainBranch}/dev 无法原子同批发布，已阻塞（不回退为可能仅成功一个分支的两次推送）`, 'atomic-unsupported');
     }
-    throw new ProductGitError(`推送被拒（${mainBranch}/dev 原子推送失败，不 force）：${head(text)}`, 'push-rejected');
+    throw new ProductGitError(`推送被拒（${mainBranch}/dev 原子推送失败，不 force）：${f_head(text)}`, 'push-rejected');
   }
-  return { ok: true, note: head(r.stderr || r.stdout || '推送完成', 6) };
+  return { ok: true, note: f_head(r.stderr || r.stdout || '推送完成', 6) };
 }
 
 // 远端核验：主分支/dev 两分支 SHA 必须都等于冻结值（单分支一致不算完成）
@@ -214,7 +214,7 @@ export async function atomicPushBranches(projectRoot, exec, { remote, mainBranch
 export async function verifyRemoteBranches(projectRoot, exec, { remote, mainSha, devSha, mainBranch = 'main' }) {
   const r = await exec('git', ['ls-remote', remote, `refs/heads/${mainBranch}`, 'refs/heads/dev'], { cwd: projectRoot, timeoutMs: 30000 });
   if (r.code !== 0) {
-    throw new ProductGitError(`核验读取远端失败：${head(r.stderr || r.stdout)}`, 'verify-unreachable');
+    throw new ProductGitError(`核验读取远端失败：${f_head(r.stderr || r.stdout)}`, 'verify-unreachable');
   }
   const actual = {};
   for (const line of String(r.stdout || '').trim().split('\n').filter(Boolean)) {
@@ -243,7 +243,7 @@ export async function precheckAtomicPushDryRun(projectRoot, exec, { remote, main
     if (/atomic/i.test(text) && /disable|unsupported|advertise/i.test(text)) {
       throw new ProductGitError(`远端不支持 atomic 推送（dry-run 探测）：${mainBranch}/dev 无法原子同批发布，预检阻塞`, 'atomic-unsupported');
     }
-    throw new ProductGitError(`推送预演失败（不推送）：${head(text)}`, 'dry-run-failed');
+    throw new ProductGitError(`推送预演失败（不推送）：${f_head(text)}`, 'dry-run-failed');
   }
   return { ok: true };
 }

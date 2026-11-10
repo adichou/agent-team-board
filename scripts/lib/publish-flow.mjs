@@ -130,7 +130,7 @@ const LANG_CODE_RE = /^[a-zA-Z]{2,3}$/;
 
 // 语言集校验（列表项）：空项（连续逗号）、非 2–3 字母缩写、重复项（不自动去重）均报错；
 // 返回 { langs }（小写归一）或 { langs: null, error }。
-function validateLangParts(parts) {
+function f_validateLangParts(parts) {
   const seen = new Set();
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i];
@@ -150,14 +150,14 @@ export function normalizeLangsList(list) {
   if (!Array.isArray(list) || !list.length) {
     return { langs: null, error: '语言集不能为空（至少一个语言缩写，如 cn,en）' };
   }
-  return validateLangParts(list.map((x) => String(x ?? '').trim()));
+  return f_validateLangParts(list.map((x) => String(x ?? '').trim()));
 }
 
 // 语言集字符串入参（输入框原文，逗号分隔）：空白容错 + 大小写归一。
 export function normalizeDocLangs(raw) {
   const s = String(raw ?? '').trim();
   if (!s) return { langs: null, error: '语言集不能为空（至少一个语言缩写，如 cn,en）' };
-  return validateLangParts(s.split(',').map((x) => x.trim()));
+  return f_validateLangParts(s.split(',').map((x) => x.trim()));
 }
 
 // 版本记录取语言集：v.langs 合法（数组或逗号串）则用之；缺失 / 非法整体回退默认 cn,en
@@ -260,14 +260,14 @@ export function restDocFiles(langs = DEFAULT_DOC_LANGS, customDocs = []) {
 
 // ---------- 提示词装配 ----------
 
-const shortHash = (h) => String(h || '').slice(0, 12);
+const f_shortHash = (h) => String(h || '').slice(0, 12);
 
 // BUG-20260921-005 关联范围精简（AI 总结 / AI 翻译同口径）：不再逐条内嵌条目标题。
 // REQ 条目仅列编号，并以路径规则引导子代理按编号自行读取条目说明文件（项目路径已在
 // 提示词头部给出，文件在磁盘可达）；BUG 条目对写作 / 翻译语境价值低，不逐条罗列、
 // 不引导读取，统一汇总为一句「修复了 N 个 bug」。条目编号形态经 build-store 校验
 // 必为 REQ-/BUG- 前缀；防御起见非 BUG 前缀一律按 REQ 清单处理。
-function docScopeLines(items = []) {
+function f_docScopeLines(items = []) {
   const lines = [];
   const reqIds = [];
   let bugCount = 0;
@@ -354,7 +354,7 @@ export function buildDocSummaryPrompt({ projectRoot, planId, items = [], runId =
     // BUG-20260929-002：单语言无切换行，省略本参数。
     ...(ls.length > 1 ? [`语言切换行（以 README 为例，各文档按本 KEY 对应语言文件名同构）：${docLangSwitchLine('README', ls)}`] : []),
     '关联范围（按实际代码与提交核实变化，不简单罗列需求 / Bug 原文）：',
-    ...docScopeLines(items),
+    ...f_docScopeLines(items),
   ];
   return [...common, '', ...params].join('\n');
 }
@@ -505,7 +505,7 @@ export function buildSiteWritingPrompt({ projectRoot, siteRoot, planId, baseline
   const lines = [];
   lines.push(`你是技术写作人员，在官网仓库（${siteRoot || '（未提供）'}）内完成「${planId}」（版本号 ${ver}）的官网同步。`);
   lines.push('');
-  lines.push(`项目仓库（已发布基准${baseline ? ` ${shortHash(baseline)}` : ''}）：${projectRoot || '（未提供）'}`);
+  lines.push(`项目仓库（已发布基准${baseline ? ` ${f_shortHash(baseline)}` : ''}）：${projectRoot || '（未提供）'}`);
   lines.push(`发布计划号：${planId}（版本号 ${ver}）`);
   lines.push('');
   lines.push('要求：');
@@ -683,7 +683,7 @@ export function evaluateDocsFlow(v, readFile, marks = {}, opts = {}) {
     const isDefault = !!f.single || f.lang === defaultLang; // 单文件类归默认语言组（默认语言页签展示并计数）
     let text = null;
     try { text = read(f.file); } catch { text = null; }
-    const diskHash = text == null ? null : hashOf(text);
+    const diskHash = text == null ? null : f_hashOf(text);
     const rec = reviewFiles[f.file] || null;
     // BUG-20260926-004：approved = hash 一致 + 审核基于当前范围（scopeStale 期间以时点校验
     // 判定新鲜度），不再以 !scopeStale 一票否决——范围变化后重新「通过审核」可恢复
@@ -750,7 +750,7 @@ export function evaluateDocsFlow(v, readFile, marks = {}, opts = {}) {
 
 // ---------- 文档状态机（提交口径：evaluateDocsState，合并门禁沿用） ----------
 
-const hashOf = (s) => crypto.createHash('sha256').update(String(s ?? '')).digest('hex');
+const f_hashOf = (s) => crypto.createHash('sha256').update(String(s ?? '')).digest('hex');
 
 // 评估发布文档状态（readFile(file) → 文本 | null，注入以便测试与真实 fs 解耦）：
 //   - 无提交记录（v.docs 缺失）：已有编写内容 → overall 'uncommitted'（已写未提交），
@@ -766,7 +766,7 @@ export function evaluateDocsState(v, readFile) {
   const files = publishDocFiles(langs, customDocs).map((f) => {
     const text = (() => { try { return read(f.file); } catch { return null; } })();
     const exists = text != null;
-    const diskHash = exists ? hashOf(text) : null;
+    const diskHash = exists ? f_hashOf(text) : null;
     const committedHash = record?.files?.[f.file] || null;
     let state;
     if (!record) state = 'unwritten';
@@ -824,10 +824,10 @@ export function publishScopeFingerprint(items, readFile, langs = DEFAULT_DOC_LAN
   // REQ-20260922-003：自定义文档随 pathspec 进入提交范围，内容一并参与指纹
   const docs = publishDocFiles(langs, customDocs).map((f) => {
     let h = null;
-    try { const t = read(f.file); h = t == null ? null : hashOf(t); } catch { h = null; }
+    try { const t = read(f.file); h = t == null ? null : f_hashOf(t); } catch { h = null; }
     return `${f.file}:${h}`;
   });
-  return hashOf(JSON.stringify({ items: part, docs }));
+  return f_hashOf(JSON.stringify({ items: part, docs }));
 }
 
 // ---------- 五步门禁 ----------

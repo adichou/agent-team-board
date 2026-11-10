@@ -13,7 +13,7 @@
 
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { AtbError, writeJsonAtomic } from './core.mjs';
+import { AtbError, writeJsonAtomic } from './core-base.mjs';
 
 export const TASK_KINDS = ['refine', 'develop'];
 export const TASK_AGENTS = ['zcode', 'codex'];
@@ -114,11 +114,11 @@ const REFINE_NAME_ONLY = '子代理会话命名统一为：<条目编号>（与�
 const DEV_HEAD_LINE = '每轮新启动一个子代理，按执行规范自行选择本批一个可实施条目，认领、实施、测试并上报。';
 const DEV_NAME_LINE = '每个子代理只做一项；子代理会话命名统一为：<条目编号>（与主调度会话区分）。';
 
-const isLegacyExecLine = (s) => /^执行 Agent：\S+。/.test(s) && s.includes('派发一项');
-const isLegacyNameLine = (s) =>
+const f_isLegacyExecLine = (s) => /^执行 Agent：\S+。/.test(s) && s.includes('派发一项');
+const f_isLegacyNameLine = (s) =>
   /^子代理会话命名统一为：.*-refine-<序号>，与主调度会话区分。$/.test(s)
   || /^子会话命名统一为：<条目编号>/.test(s);
-const isLegacyRefineHead = (s) =>
+const f_isLegacyRefineHead = (s) =>
   /^每轮新启动一个( general-purpose)? ?子 Agent，按执行流程完善本批一个[待已]接受条目的文档。$/.test(s);
 const LEGACY_DEV_HEAD = '每轮新启动一个 general-purpose 子 Agent，按执行规范自行选择本批';
 const LEGACY_DEV_BODY = '一个可实施条目，认领、实施、测试并上报。每个子 Agent 只做一项。';
@@ -137,7 +137,7 @@ const DEV_SCOPE_LINE_NOW = '只传项目根与规范路径，不复制本会话�
 
 // BUG-20260910-008：整行连续序列替换（完善约束段 OFF ⇄ ON 两方向归一共用）——命中 from 数组
 // 的完整连续行序列时整段替换为 to，全部出现处均替换；未命中原样返回（幂等）。
-function replaceLineSeq(lines, from, to) {
+function f_replaceLineSeq(lines, from, to) {
   if (!Array.isArray(from) || !from.length || !lines.includes(from[0])) return lines;
   const out = [];
   let i = 0;
@@ -178,7 +178,7 @@ export function normalizePromptForDisplay(prompt, { autoPlan = null } = {}) {
     const s = lines[i].trim();
     if (LEGACY_MODEL_LINE_RE.test(s)) { out.push(FOLLOW_SESSION_PROMPT_LINE); lastPushed = FOLLOW_SESSION_PROMPT_LINE; continue; }
     if (s.startsWith(LEGACY_FOLLOW_LINE_PREFIX) && s !== FOLLOW_SESSION_PROMPT_LINE) { out.push(FOLLOW_SESSION_PROMPT_LINE); lastPushed = FOLLOW_SESSION_PROMPT_LINE; continue; }
-    if (isLegacyExecLine(s)) continue; // 执行端行删除
+    if (f_isLegacyExecLine(s)) continue; // 执行端行删除
     // REQ-20260913-003：批次行与排队接续说明行删除（展示层，账本不回写）
     if (LEGACY_BATCH_LINE_RE.test(s)) continue;
     if (s.includes('nextBatch')) continue;
@@ -194,16 +194,16 @@ export function normalizePromptForDisplay(prompt, { autoPlan = null } = {}) {
       i++; // 消费合并的第二行
       continue;
     }
-    if (isLegacyRefineHead(s)) {
+    if (f_isLegacyRefineHead(s)) {
       // 其后首个非执行端行是旧命名行 → 按现行两行拆分（第二行由命名行规则输出）；否则单行完整句
       let j = i + 1;
-      while (j < lines.length && isLegacyExecLine(lines[j].trim())) j++;
-      const adjacentRename = j < lines.length && isLegacyNameLine(lines[j].trim());
+      while (j < lines.length && f_isLegacyExecLine(lines[j].trim())) j++;
+      const adjacentRename = j < lines.length && f_isLegacyNameLine(lines[j].trim());
       out.push(adjacentRename ? REFINE_HEAD_SPLIT : REFINE_HEAD_FULL);
       lastPushed = out[out.length - 1];
       continue;
     }
-    if (isLegacyNameLine(s)) {
+    if (f_isLegacyNameLine(s)) {
       const line = lastPushed === REFINE_HEAD_SPLIT ? REFINE_NAME_WITH_BODY : REFINE_NAME_ONLY;
       out.push(line);
       lastPushed = line;
@@ -216,13 +216,13 @@ export function normalizePromptForDisplay(prompt, { autoPlan = null } = {}) {
   // RFB-20260909-016~022 时代 Bug 分支未含界面展示要求、约束行演示许可只给需求；
   // 归一到现行口径（与生成层共用常量，见 REFINE_BUG_DOC_LINES / REFINE_DEMO_PERMIT_LINE），
   // 对现行生成输出幂等。
-  out = replaceLineSeq(out, [LEGACY_REFINE_BUG_DOC_LINE], REFINE_BUG_DOC_LINES);
-  out = replaceLineSeq(out, [LEGACY_REFINE_DEMO_PERMIT_REQ_ONLY], [REFINE_DEMO_PERMIT_LINE]);
+  out = f_replaceLineSeq(out, [LEGACY_REFINE_BUG_DOC_LINE], REFINE_BUG_DOC_LINES);
+  out = f_replaceLineSeq(out, [LEGACY_REFINE_DEMO_PERMIT_REQ_ONLY], [REFINE_DEMO_PERMIT_LINE]);
   // REQ-20260913-003：头行归一到现行「当前队列中最早」口径（两行拆分形态与单行旧句均收敛；
   // 对现行生成输出幂等——现行输出即 DEV_HEAD_NOW / REFINE_HEAD_NOW，不再命中旧序列）
-  out = replaceLineSeq(out, [DEV_HEAD_LINE], [DEV_HEAD_NOW]);
-  out = replaceLineSeq(out, [REFINE_HEAD_FULL], [REFINE_HEAD_NOW]);
-  out = replaceLineSeq(out, [REFINE_HEAD_SPLIT, REFINE_NAME_WITH_BODY], [REFINE_HEAD_NOW]);
+  out = f_replaceLineSeq(out, [DEV_HEAD_LINE], [DEV_HEAD_NOW]);
+  out = f_replaceLineSeq(out, [REFINE_HEAD_FULL], [REFINE_HEAD_NOW]);
+  out = f_replaceLineSeq(out, [REFINE_HEAD_SPLIT, REFINE_NAME_WITH_BODY], [REFINE_HEAD_NOW]);
   // REQ-20260913-003：措辞级收尾（旧头行归一后仍可能残留的批次量词）——「批次调度员」与
   // 存量冻结的「批量开发调度员 / 批量完善调度员」（REQ-20260913-005 改名前口径）统一归一为
   // 「AI 开发调度员 / AI 分析调度员」、「批次计数」→「本轮计数」、「本批」→「本轮」（含 AUTO_PLAN
@@ -239,18 +239,18 @@ export function normalizePromptForDisplay(prompt, { autoPlan = null } = {}) {
   }
   // BUG-20260910-008：完善约束段按开关分态归一（其余规则之上最后套用；对现行生成输出幂等）
   if (autoPlan === true) {
-    out = replaceLineSeq(out, [REFINE_SCHEDULER_KEEP_ACCEPTED_LINE], REFINE_SCHEDULER_AUTO_PLAN_LINES);
-    out = replaceLineSeq(out, [REFINE_WORKER_KEEP_ACCEPTED_LINE], REFINE_WORKER_AUTO_PLAN_LINES);
+    out = f_replaceLineSeq(out, [REFINE_SCHEDULER_KEEP_ACCEPTED_LINE], REFINE_SCHEDULER_AUTO_PLAN_LINES);
+    out = f_replaceLineSeq(out, [REFINE_WORKER_KEEP_ACCEPTED_LINE], REFINE_WORKER_AUTO_PLAN_LINES);
   } else if (autoPlan === false) {
-    out = replaceLineSeq(out, REFINE_SCHEDULER_AUTO_PLAN_LINES, [REFINE_SCHEDULER_KEEP_ACCEPTED_LINE]);
-    out = replaceLineSeq(out, REFINE_WORKER_AUTO_PLAN_LINES, [REFINE_WORKER_KEEP_ACCEPTED_LINE]);
+    out = f_replaceLineSeq(out, REFINE_SCHEDULER_AUTO_PLAN_LINES, [REFINE_SCHEDULER_KEEP_ACCEPTED_LINE]);
+    out = f_replaceLineSeq(out, REFINE_WORKER_AUTO_PLAN_LINES, [REFINE_WORKER_KEEP_ACCEPTED_LINE]);
   }
   return out.join('\n');
 }
 
 const MODEL_ID_MAX_CHARS = 120;
 
-function taskSettingsPath(dataDir) {
+function f_taskSettingsPath(dataDir) {
   return path.join(dataDir, 'runtime', 'tasks', 'settings.json');
 }
 
@@ -262,7 +262,7 @@ const MEIT_STACKS = ['node-js'];
 const MOCK_LIBRARY_SOURCES = ['local', 'github'];
 const MOCK_LIBRARY_FIELD_MAX = { name: 120, location: 500, revision: 200 };
 
-function defaultDevelopmentTesting() {
+function f_defaultDevelopmentTesting() {
   return {
     subcutaneousTdd: { enabled: false },
     meit: {
@@ -273,11 +273,11 @@ function defaultDevelopmentTesting() {
   };
 }
 
-const cloneDevelopmentTesting = (dt) => JSON.parse(JSON.stringify(dt));
+const f_cloneDevelopmentTesting = (dt) => JSON.parse(JSON.stringify(dt));
 
 // 宽松读归一：非法/缺失形态一律回落关闭与默认（与 agents/models/refine 读取口径一致）。
-function normalizeDevelopmentTesting(saved) {
-  const out = defaultDevelopmentTesting();
+function f_normalizeDevelopmentTesting(saved) {
+  const out = f_defaultDevelopmentTesting();
   const dt = saved && typeof saved.developmentTesting === 'object' ? saved.developmentTesting : null;
   if (!dt) return out;
   if (dt.subcutaneousTdd && typeof dt.subcutaneousTdd === 'object' && dt.subcutaneousTdd.enabled === true) {
@@ -297,7 +297,7 @@ function normalizeDevelopmentTesting(saved) {
 }
 
 // quality 保存（REQ-20261007-001）：必须 { enforceChangedBranch100: boolean }——非法值整体拒绝。
-function applyQualityPatch(cur, patchQuality) {
+function f_applyQualityPatch(cur, patchQuality) {
   if (!patchQuality || typeof patchQuality !== 'object') throw new AtbError('quality 必须是对象');
   if (typeof patchQuality.enforceChangedBranch100 !== 'boolean') {
     throw new AtbError(`quality.enforceChangedBranch100 必须是布尔值（项目分支覆盖率 100% 开关），得到：${JSON.stringify(patchQuality.enforceChangedBranch100)}`);
@@ -307,9 +307,9 @@ function applyQualityPatch(cur, patchQuality) {
 
 // developmentTesting 保存（REQ-20261007-001）：子键可局部提交（缺省保値），布尔字段严格校验，
 // MEIT 开启必须有库地址与可复现版本信息；非法值整体拒绝（不产生半截配置）。
-function applyDevelopmentTestingPatch(cur, patchDt) {
+function f_applyDevelopmentTestingPatch(cur, patchDt) {
   if (!patchDt || typeof patchDt !== 'object') throw new AtbError('developmentTesting 必须是对象');
-  const next = cloneDevelopmentTesting(cur.developmentTesting);
+  const next = f_cloneDevelopmentTesting(cur.developmentTesting);
   if (patchDt.subcutaneousTdd !== undefined) {
     const st = patchDt.subcutaneousTdd;
     if (!st || typeof st !== 'object') throw new AtbError('developmentTesting.subcutaneousTdd 必须是对象');
@@ -354,7 +354,7 @@ function applyDevelopmentTestingPatch(cur, patchDt) {
   cur.developmentTesting = next;
 }
 
-function defaultSettings() {
+function f_defaultSettings() {
   const models = {};
   for (const kind of TASK_KINDS) {
     models[kind] = {};
@@ -371,17 +371,17 @@ function defaultSettings() {
     litenvi: { enabled: false },
     // REQ-20261007-001：三组独立开关默认全关（口径见 defaultDevelopmentTesting / applyQualityPatch）
     quality: { enforceChangedBranch100: false },
-    developmentTesting: defaultDevelopmentTesting(),
+    developmentTesting: f_defaultDevelopmentTesting(),
   };
 }
 
 // 读取（缺省合并默认值；存量字段缺失回退默认，不整体覆盖）
 // REQ-20260908-026：全部隐藏是合法持久态（启动区据此禁用并提示），空列表不再回退全量
 export function loadTaskSettings(dataDir) {
-  const def = defaultSettings();
+  const def = f_defaultSettings();
   let saved = null;
   try {
-    saved = JSON.parse(fs.readFileSync(taskSettingsPath(dataDir), 'utf8'));
+    saved = JSON.parse(fs.readFileSync(f_taskSettingsPath(dataDir), 'utf8'));
   } catch { /* 未初始化 */ }
   if (!saved || typeof saved !== 'object') return def;
   const out = def;
@@ -419,7 +419,7 @@ export function loadTaskSettings(dataDir) {
   if (saved.quality && typeof saved.quality === 'object' && saved.quality.enforceChangedBranch100 === true) {
     out.quality.enforceChangedBranch100 = true;
   }
-  out.developmentTesting = normalizeDevelopmentTesting(saved);
+  out.developmentTesting = f_normalizeDevelopmentTesting(saved);
   out.litenvi.enabled = saved.litenvi?.enabled === true;
   // 未知分区（如过渡期残留的 commit）按既有口径忽略：读取不透出、保存不写回
   return out;
@@ -443,7 +443,7 @@ export function saveTaskSettings(dataDir, patch = {}) {
     litenvi: { ...cur.litenvi },
     // REQ-20261007-001：三组独立开关随既有分区一并保値（合并保存不丢字段）
     quality: { ...cur.quality },
-    developmentTesting: cloneDevelopmentTesting(cur.developmentTesting),
+    developmentTesting: f_cloneDevelopmentTesting(cur.developmentTesting),
   };
   if (patch.agents !== undefined) {
     if (!patch.agents || typeof patch.agents !== 'object') throw new AtbError('agents 必须是对象');
@@ -505,22 +505,22 @@ export function saveTaskSettings(dataDir, patch = {}) {
     next.refine.autoPlanAfterDone = patch.refine.autoPlanAfterDone;
   }
   // REQ-20261007-001：quality / developmentTesting 局部保存（缺省保値；非法整体拒绝见两个 apply 函数）
-  if (patch.quality !== undefined) applyQualityPatch(next, patch.quality);
+  if (patch.quality !== undefined) f_applyQualityPatch(next, patch.quality);
   if (patch.litenvi !== undefined) {
     if (!patch.litenvi || typeof patch.litenvi.enabled !== 'boolean') {
       throw new AtbError('litenvi.enabled 必须是布尔值');
     }
     next.litenvi.enabled = patch.litenvi.enabled;
   }
-  if (patch.developmentTesting !== undefined) applyDevelopmentTestingPatch(next, patch.developmentTesting);
-  fs.mkdirSync(path.dirname(taskSettingsPath(dataDir)), { recursive: true });
-  writeJsonAtomic(taskSettingsPath(dataDir), next);
+  if (patch.developmentTesting !== undefined) f_applyDevelopmentTestingPatch(next, patch.developmentTesting);
+  fs.mkdirSync(path.dirname(f_taskSettingsPath(dataDir)), { recursive: true });
+  writeJsonAtomic(f_taskSettingsPath(dataDir), next);
   return next;
 }
 
 // 任务启动区可见的执行 Agent（隐藏的 Agent 不出现在启动选项）
 export function visibleAgents(settings, kind) {
-  const s = settings || defaultSettings();
+  const s = settings || f_defaultSettings();
   const list = s.agents && Array.isArray(s.agents[kind]) ? s.agents[kind] : TASK_AGENTS;
   return TASK_AGENTS.filter((a) => list.includes(a));
 }

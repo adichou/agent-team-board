@@ -5,9 +5,9 @@
 // 执行日志增量收敛；词表与等待原因文案规则（CX_* 家族）归本域，View 留薄壳 / 经桥取用。
 import { fetchApi } from './http.mjs';
 
-const post = (components, pathname, payload) =>
+const f_post = (components, pathname, payload) =>
   fetchApi(pathname, { method: 'POST', body: payload ?? {} }, components.state.project);
-const withQuery = (pathname, key, value) => (value == null ? pathname : `${pathname}?${key}=${encodeURIComponent(value)}`);
+const f_withQuery = (pathname, key, value) => (value == null ? pathname : `${pathname}?${key}=${encodeURIComponent(value)}`);
 
 // ---------- 状态与运行记录 ----------
 
@@ -32,11 +32,11 @@ export const fetchDispatchPending = (components) => fetchApi('/api/dispatch/pend
 // ---------- 设置与模型 ----------
 
 export const fetchDispatchSettings = (components) => fetchApi('/api/dispatch/settings', {}, components.state.project);
-export const saveDispatchSettings = (components, codex) => post(components, '/api/dispatch/settings', { codex });
+export const saveDispatchSettings = (components, codex) => f_post(components, '/api/dispatch/settings', { codex });
 
 // 模型目录（refresh=true 触发服务端重新探测；默认只读缓存目录）
 export const fetchCodexModels = (components, refresh = false) =>
-  fetchApi(withQuery('/api/dispatch/codex/models', 'refresh', refresh ? '1' : null), {}, components.state.project);
+  fetchApi(f_withQuery('/api/dispatch/codex/models', 'refresh', refresh ? '1' : null), {}, components.state.project);
 
 export const fetchCodexModelInherit = (components) => fetchApi('/api/dispatch/codex/model-inherit', {}, components.state.project);
 
@@ -47,20 +47,20 @@ export const fetchDispatchPreflight = (components) => fetchApi('/api/dispatch/pr
 
 // 模型真实验证（M07：与正式运行同一解析与参数构造；显式时带 modelSelection）
 export const probeDispatchModel = (components, modelSelection) =>
-  post(components, '/api/dispatch/preflight/model', modelSelection.mode === 'explicit' ? { modelSelection } : {});
+  f_post(components, '/api/dispatch/preflight/model', modelSelection.mode === 'explicit' ? { modelSelection } : {});
 
 // 自动派发开关
-export const toggleCodexDispatch = (components, enabled) => post(components, '/api/dispatch/codex/toggle', { enabled });
+export const toggleCodexDispatch = (components, enabled) => f_post(components, '/api/dispatch/codex/toggle', { enabled });
 
 // 停止当前执行（先请求中断，确认回收后释放占用）
-export const stopCodexRun = (components) => post(components, '/api/dispatch/codex/stop', {});
+export const stopCodexRun = (components) => f_post(components, '/api/dispatch/codex/stop', {});
 
 // 按原配置恢复单条执行（绑定 runId 精确续跑）
-export const resumeDispatchItem = (components, runId) => post(components, '/api/dispatch/codex/resume-item', { runId });
+export const resumeDispatchItem = (components, runId) => f_post(components, '/api/dispatch/codex/resume-item', { runId });
 
 // 以新模型配置重试单条（原执行标记被替代）
 export const retryDispatchItem = (components, runId, modelSelection) =>
-  post(components, '/api/dispatch/codex/retry-item', { runId, modelSelection });
+  f_post(components, '/api/dispatch/codex/retry-item', { runId, modelSelection });
 
 // ---------- 业务 action（View–Action 契约） ----------
 
@@ -159,7 +159,7 @@ export const CX_SOURCE_LABEL = {
 };
 
 // HTML 转义（文案规则内嵌转义口径：调用方直接嵌入模板，不再重复转义——与 app.js esc 同词表）
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
+const f_esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[c]));
 
@@ -168,8 +168,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
 export function cxDepBlockedText(w) {
   const items = Array.isArray(w.items) ? w.items : [];
   const parts = items.map((x) => {
-    const who = x.title ? `${esc(x.id)} ${esc(x.title)}` : esc(String(x.id || ''));
-    const deps = (x.unsatisfied || []).map((u) => esc(String(u))).join('、') || '未知';
+    const who = x.title ? `${f_esc(x.id)} ${f_esc(x.title)}` : f_esc(String(x.id || ''));
+    const deps = (x.unsatisfied || []).map((u) => f_esc(String(u))).join('、') || '未知';
     return `${who} ← 前置未完成：${deps}`;
   });
   const count = Number(w.count) || items.length;
@@ -181,11 +181,11 @@ export function cxDepBlockedText(w) {
 // 可能包含错误正文/路径，统一在此 esc 后返回，调用方不再重复转义）。
 export function cxWaitingText(w) {
   if (!w) return '';
-  if (w.kind === 'paused') return `执行器已暂停：${esc(w.reason || '环境错误')}`;
-  if (w.kind === 'project-busy') return `项目被占用：${esc(w.holder || '未知执行')}（核对后自动继续）`;
-  if (w.kind === 'global-busy') return `全局执行中（首期全服务并发 1）：等待 ${esc(w.holder || '其他项目')}`;
+  if (w.kind === 'paused') return `执行器已暂停：${f_esc(w.reason || '环境错误')}`;
+  if (w.kind === 'project-busy') return `项目被占用：${f_esc(w.holder || '未知执行')}（核对后自动继续）`;
+  if (w.kind === 'global-busy') return `全局执行中（首期全服务并发 1）：等待 ${f_esc(w.holder || '其他项目')}`;
   if (w.kind === 'deps-blocked') return cxDepBlockedText(w); // BUG-20260906-005：与队列已空明确区分
-  return esc(CX_WAITING_LABEL[w.kind] || w.kind);
+  return f_esc(CX_WAITING_LABEL[w.kind] || w.kind);
 }
 
 // R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。

@@ -3,7 +3,7 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dataDirFrom } from './core.mjs';
+import { dataDirFrom } from './core-base.mjs';
 import { loadTaskSettings } from './task-settings.mjs';
 
 // 私有：从项目根的清单识别支持的技术栈，混合项目保留两个栈。
@@ -15,8 +15,8 @@ function f_detectStacks(projectRoot) {
   return stacks;
 }
 
-// 外部：供主调度、领取结果与单项执行者共用的测试要求；缺省或关闭返回空数组。
-export function litenviInstructions(projectRoot, phase) {
+// 内部：供主调度、领取结果与单项执行者（本包生产模块）共用的测试要求；缺省或关闭返回空数组。
+export function pkg_litenviInstructions(projectRoot, phase) {
   const dataDir = projectRoot && dataDirFrom(projectRoot);
   if (!dataDir || !loadTaskSettings(dataDir).litenvi.enabled) return [];
   const stacks = f_detectStacks(projectRoot);
@@ -62,9 +62,9 @@ export function litenviInstructions(projectRoot, phase) {
   return lines;
 }
 
-// 外部：只在开启时调整阶段约束并附加策略，所有关闭形态原样返回。
-export function applyLitenviPrompt(prompt, projectRoot, phase, instructions = null) {
-  const lines = instructions ?? litenviInstructions(projectRoot, phase);
+// 内部：只在开启时调整阶段约束并附加策略（本包生产消费），所有关闭形态原样返回。
+export function pkg_applyLitenviPrompt(prompt, projectRoot, phase, instructions = null) {
+  const lines = instructions ?? pkg_litenviInstructions(projectRoot, phase);
   if (!lines.length) return prompt;
   let next = prompt;
   if (phase === 'refine') {

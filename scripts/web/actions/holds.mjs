@@ -7,16 +7,16 @@
 //   草稿作答与复工。行为覆盖见 web-actions/holds-flow.mjs。
 import { fetchApi, fetchApiResponse } from './http.mjs';
 
-const call = (components, pathname, opts = {}) =>
+const f_call = (components, pathname, opts = {}) =>
   fetchApiResponse(pathname, opts, components.state.project);
-const post = (components, pathname, payload) => call(components, pathname, { method: 'POST', body: payload ?? {} });
-const withQuery = (pathname, key, value) => (value == null ? pathname : `${pathname}?${key}=${encodeURIComponent(value)}`);
+const f_post = (components, pathname, payload) => f_call(components, pathname, { method: 'POST', body: payload ?? {} });
+const f_withQuery = (pathname, key, value) => (value == null ? pathname : `${pathname}?${key}=${encodeURIComponent(value)}`);
 
-export const fetchHolds = (components, all) => call(components, withQuery('/api/holds', 'all', all ? '1' : null));
-export const fetchHold = (components, id) => call(components, `/api/hold/${encodeURIComponent(id)}`);
-export const answerHold = (components, id, payload) => post(components, `/api/hold/${encodeURIComponent(id)}/answer`, payload);
-export const resumeHold = (components, id) => post(components, `/api/hold/${encodeURIComponent(id)}/resume`);
-export const cancelHold = (components, id, payload) => post(components, `/api/hold/${encodeURIComponent(id)}/cancel`, payload);
+export const fetchHolds = (components, all) => f_call(components, f_withQuery('/api/holds', 'all', all ? '1' : null));
+export const fetchHold = (components, id) => f_call(components, `/api/hold/${encodeURIComponent(id)}`);
+export const answerHold = (components, id, payload) => f_post(components, `/api/hold/${encodeURIComponent(id)}/answer`, payload);
+export const resumeHold = (components, id) => f_post(components, `/api/hold/${encodeURIComponent(id)}/resume`);
+export const cancelHold = (components, id, payload) => f_post(components, `/api/hold/${encodeURIComponent(id)}/cancel`, payload);
 
 // ---------- 业务 action（View–Action 契约，行为覆盖见 web-actions/holds-flow.mjs） ----------
 

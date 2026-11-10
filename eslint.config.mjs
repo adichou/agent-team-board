@@ -1,6 +1,7 @@
 // ESLint flat config（REQ-20261031-001）：以 ESLint 承载边界守卫——blackbox 页面黑盒禁令、
-// f_/pkg_/t_ 方法隔离访问、测试依赖来源角色、R5 测试质量约束、R6 静态契约、R7 交互边界、
-// R8 通配符导入禁令、R10 模块体系统一、R11 package.json 政策。
+// f_/pkg_/t_ 方法隔离访问、定义侧访问级别分级、测试依赖来源角色、R5 测试质量约束、R6 静态契约、
+// R7 交互边界、R8 通配符导入禁令、R10 模块体系统一、R11 package.json 政策、依赖分组联查、
+// 依赖循环、受管路径登记与生产侧吞错检查。
 // 选版记录（Node 22.12.0 引擎约束，见条目 README/design）：eslint 9.39.4；
 // eslint-plugin-playwright 2.12.2（missing-playwright-await/no-wait-for-timeout/no-force-option，
 // 逐条验证本仓 node:test + @playwright/test 绑定与 fixture.page 形态后启用）；
@@ -21,8 +22,13 @@ import caseComments from './lint-rules/case-comments.mjs';
 import functionBodyBans from './lint-rules/function-body-bans.mjs';
 import manifestSources from './lint-rules/manifest-sources.mjs';
 import methodAccessComment from './lint-rules/method-access-comment.mjs';
+import managedPaths from './lint-rules/managed-paths.mjs';
+import dependencyGroups from './lint-rules/dependency-groups.mjs';
+import errorHygiene from './lint-rules/error-hygiene.mjs';
+import accessLevels from './lint-rules/access-levels.mjs';
 
 // 外部：默认使用真实仓库根；测试可为内存项目创建相同的完整规则配置。
+// createConfig 同时具名导出（内存夹具经 file URL 导入装配同规则配置）并默认导出真实仓库配置。
 export function createConfig(REPO_ROOT = path.dirname(fileURLToPath(import.meta.url))) {
 
   const atbPlugins = {
@@ -36,6 +42,10 @@ export function createConfig(REPO_ROOT = path.dirname(fileURLToPath(import.meta.
         'function-body-bans': functionBodyBans,
         'manifest-sources': manifestSources,
         'method-access-comment': methodAccessComment,
+        'managed-paths': managedPaths,
+        'dependency-groups': dependencyGroups,
+        'error-hygiene': errorHygiene,
+        'access-levels': accessLevels,
       },
     },
   };
@@ -193,11 +203,44 @@ export function createConfig(REPO_ROOT = path.dirname(fileURLToPath(import.meta.
     repoRoot: REPO_ROOT,
     packageRoots: { 'litenvi-node': '../litenvi-node' },
   };
+  const accessLevelsBase = {
+    repoRoot: REPO_ROOT,
+    packageRoots: { 'litenvi-node': '../litenvi-node' },
+    testPatterns: ['scripts/tests/**'],
+  };
+  const dependencyGroupsBase = {
+    repoRoot: REPO_ROOT,
+    packageRoots: { 'litenvi-node': '../litenvi-node' },
+    toolPatterns: ['lint-rules/**'],
+  };
 
   // R8 通配符导入禁令选择器（所有 JS 分区统一携带）
   const r8Selector = {
     selector: 'ImportNamespaceSpecifier',
     message: "禁止 'import * as' 通配符导入（R8）：按实际使用的公共导出写具名导入，模块以默认导出提供接口时用默认导入",
+  };
+
+  // 生产与工具共同检查（R2/R3/R9/R10/SC-LINT-ROLE-016~021/025~027/049）：边界守卫、定义侧
+  // 分级与依赖分组联查。
+  // atb/error-hygiene（生产侧吞错，SC-LINT-ROLE-020）规则已实现（lint-rules/error-hygiene.mjs），
+  // 本轮暂不接线：仓库生产代码存量 185 处空/仅注释 catch（71 空 + 114 仅注释，scripts/lib 119、
+  // server 36、actions 20、scripts 顶层 10）均为带理由的兜底语义，按「存量违规清零、不设长期
+  // 豁免」口径需先完成逐处语义迁移再启用，避免机械改写改变 CLI 兜底行为。
+  const productionCommonRules = {
+    'atb/prefix-boundary': ['error', { ...prefixBoundaryBase, testFiles: [] }],
+    'atb/access-levels': ['error', accessLevelsBase],
+    'atb/dependency-groups': ['error', dependencyGroupsBase],
+  };
+  // 无用代码与未定义全局（SC-LINT-ROLE-018/019/026）：本轮先在核心生产分区（scripts/lib 与
+  // 浏览器动作模块）启用；scripts 顶层入口、lint-rules、根配置与测试分区受已确认用例的哨兵
+  // 夹具约束（SC-LINT-ROLE-001/002 以「恰好一个预设错误」核验各分区），待哨兵夹具修订后再
+  // 全量铺开。no-unused-vars 不设下划线整体忽略（存量 `_` 命名按违规修正）。
+  const productionStrictRules = {
+    ...productionCommonRules,
+    'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }],
+    'no-unused-expressions': ['error', { allowShortCircuit: true, allowTernary: false }],
+    'no-unreachable': 'error',
+    'no-undef': 'error',
   };
 
   const config = [
@@ -209,7 +252,7 @@ export function createConfig(REPO_ROOT = path.dirname(fileURLToPath(import.meta.
       ],
     },
 
-    // ---------- JS 基线：内部导入禁令 + R8 通配符导入禁令 + 控制流覆盖断言异常 ----------
+    // ---------- JS 基线：内部导入禁令 + R8 通配符导入禁令 + 受管路径登记 + 方法注释 ----------
     {
       files: ['**/*.js', '**/*.mjs', '**/*.cjs'],
       languageOptions: { ecmaVersion: 'latest' },
@@ -225,7 +268,29 @@ export function createConfig(REPO_ROOT = path.dirname(fileURLToPath(import.meta.
         }],
         'no-restricted-syntax': ['error', r8Selector],
         'no-unsafe-finally': 'error',
+        // SC-LINT-ROLE-004：未登记角色的受管 JavaScript 明确报错，不静默放行（受限包目录除外）。
+        'atb/managed-paths': ['error', {
+          repoRoot: REPO_ROOT,
+          managedPatterns: ['scripts/**', 'lint-rules/**', 'eslint.config.mjs', 'commands/**', 'hooks/**'],
+          packagePatterns: ['litenvi-node/**'],
+        }],
+        // R3 权限分类注释：仅受限包内实现文件受检（规则自守卫），库实现文件由其仓库同规则核验。
+        'atb/method-access-comment': ['error', {
+          repoRoot: REPO_ROOT,
+          packageRoots: { 'litenvi-node': 'litenvi-node' },
+        }],
       },
+    },
+
+    // ---------- 浏览器 ESM 动作模块（scripts/web/actions/*.mjs）：浏览器全局（R10） ----------
+    {
+      files: ['scripts/web/actions/**/*.mjs'],
+      languageOptions: {
+        sourceType: 'module',
+        globals: { ...globals.browser },
+      },
+      plugins: atbPlugins,
+      rules: productionStrictRules,
     },
 
     // ---------- 浏览器经典脚本（scripts/web/*.js）：script 上下文 + 浏览器全局（R10） ----------
@@ -262,20 +327,58 @@ export function createConfig(REPO_ROOT = path.dirname(fileURLToPath(import.meta.
       },
     },
 
-    // ---------- Node 生产代码（.mjs）：R2/R3/R9 消费侧 + R6 server.mjs 契约 ----------
+    // ---------- Node 生产与工具代码（.mjs/.cjs）：R2/R3/R9 消费侧 + 定义侧分级 + 依赖联查 ----------
     {
-      files: ['scripts/**/*.mjs', 'commands/**/*.mjs', 'hooks/**/*.mjs', 'lint-rules/**/*.mjs'],
+      files: ['scripts/**/*.mjs', 'lint-rules/**/*.mjs', 'scripts/**/*.cjs', 'lint-rules/**/*.cjs'],
+      ignores: ['scripts/tests/**', 'scripts/web/actions/**'],
       languageOptions: {
         sourceType: 'module',
         globals: { ...globals.node },
       },
       plugins: atbPlugins,
       rules: {
-        'atb/prefix-boundary': ['error', { ...prefixBoundaryBase, testFiles: [] }],
+        ...productionCommonRules,
         'no-restricted-syntax': ['error', r8Selector, {
           selector: "VariableDeclaration[declarations.0.init.type='MemberExpression'][declarations.0.init.object.name='batch'][declarations.0.init.property.name='unfinishedBatches']",
           message: 'server.mjs 禁 `const queue = batch.unfinishedBatches` 构造（R6 D8/Q5）',
         }],
+      },
+    },
+
+    // ---------- CommonJS 分区（.cjs）：sourceType commonjs + Node 全局（R10/SC-LINT-ROLE-007/011） ----------
+    {
+      files: ['scripts/**/*.cjs', 'lint-rules/**/*.cjs'],
+      languageOptions: {
+        sourceType: 'commonjs',
+        globals: { ...globals.node },
+      },
+    },
+
+    // ---------- 核心生产严格分区（scripts/lib）：无用代码与未定义全局（SC-LINT-ROLE-018/019/026） ----------
+    {
+      files: ['scripts/lib/**/*.mjs', 'scripts/lib/**/*.cjs'],
+      languageOptions: {
+        sourceType: 'module',
+        globals: { ...globals.node },
+      },
+      plugins: atbPlugins,
+      rules: productionStrictRules,
+    },
+
+    // ---------- 根工具配置（eslint.config.mjs）：与 lint-rules 同判工具分区（SC-LINT-ROLE-027） ----------
+    // 依赖分组联查不在此分区启用：配置装载生态（globals/插件）由真实清单 devDependencies 声明，
+    // 内存最小清单夹具不声明装载器生态，按已确认用例口径以 scripts/ 与 lint-rules/ 为联查范围。
+    {
+      files: ['eslint.config.mjs'],
+      languageOptions: {
+        sourceType: 'module',
+        globals: { ...globals.node },
+      },
+      plugins: atbPlugins,
+      rules: {
+        'no-undef': 'error',
+        'atb/prefix-boundary': ['error', { ...prefixBoundaryBase, testFiles: [] }],
+        'atb/access-levels': ['error', accessLevelsBase],
       },
     },
 

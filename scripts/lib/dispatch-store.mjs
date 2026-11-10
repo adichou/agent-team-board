@@ -12,7 +12,7 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {
-  AtbError, writeJsonAtomic, resolveItemDir, readStatus,
+  AtbError, writeJsonAtomic, resolveItemDir,
   acquireLock, releaseLock, readImplLockIfExists,
 } from './core.mjs';
 import { dependenciesOf, readPolicies, saveItemPolicyFields, setDependencies } from './batch.mjs';
@@ -36,11 +36,11 @@ export function runDir(dataDir, runId) {
   return path.join(dispatchRoot(dataDir), 'runs', runId);
 }
 
-function ensureDir(dir) {
+function f_ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
 }
 
-function readJson(file) {
+function f_readJson(file) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
@@ -73,7 +73,7 @@ export function defaultSettings() {
 }
 
 export function loadSettings(dataDir) {
-  const saved = readJson(path.join(dispatchRoot(dataDir), 'settings.json'));
+  const saved = f_readJson(path.join(dispatchRoot(dataDir), 'settings.json'));
   const def = defaultSettings();
   if (!saved || typeof saved !== 'object') return def;
   return { ...def, ...saved, codex: { ...def.codex, ...(saved.codex || {}) } };
@@ -86,7 +86,7 @@ export function saveSettings(dataDir, patch) {
   // 共用字段（REQ-20260906-002 batch 层）：批次/run 计数器缺失时补结构，绝不丢弃
   // （defaults.batchLimit 已随上限设置移除，REQ-20260908-019；存量 defaults 经展开原样保留）
   next.counters = cur.counters || { batch: 0, run: 0 };
-  for (const [k, v] of Object.entries(next.codex)) {
+  for (const k of Object.keys(next.codex)) {
     if (SECRET_KEY_RE.test(k)) throw new AtbError(`配置不接受敏感字段：${k}（不收集密钥，沿用本机登录）`);
   }
   for (const [k, [min, max]] of Object.entries(SETTING_RANGE)) {
@@ -123,7 +123,7 @@ export function saveSettings(dataDir, patch) {
     next.codex.lastVerification = picked;
   }
   next.version = 1;
-  ensureDir(dispatchRoot(dataDir));
+  f_ensureDir(dispatchRoot(dataDir));
   writeJsonAtomic(path.join(dispatchRoot(dataDir), 'settings.json'), next);
   return next;
 }
@@ -183,7 +183,7 @@ export function saveItemModelSelection(dataDir, itemId, selection) {
 
 // ---------- 运行记录 ----------
 
-function newRunId() {
+function f_newRunId() {
   const d = new Date();
   const p = (n, l = 2) => String(n).padStart(l, '0');
   return `run-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${crypto.randomBytes(2).toString('hex')}`;
@@ -191,12 +191,12 @@ function newRunId() {
 
 // 创建顺序号：扫描现有 runs 取最大 seq + 1，listRuns 按 seq 排序，
 // 避免同秒创建的多条记录因 runId 随机后缀导致顺序漂移
-function nextSeq(dataDir) {
+function f_nextSeq(dataDir) {
   const root = path.join(dispatchRoot(dataDir), 'runs');
   let max = 0;
   if (fs.existsSync(root)) {
     for (const name of fs.readdirSync(root)) {
-      const r = readJson(path.join(root, name, 'run.json'));
+      const r = f_readJson(path.join(root, name, 'run.json'));
       if (r && Number.isInteger(r.seq) && r.seq > max) max = r.seq;
     }
   }
@@ -204,12 +204,12 @@ function nextSeq(dataDir) {
 }
 
 export function newRun(dataDir, { itemId, projectRoot, prompt, config = {}, batchId = null, modelSnapshot = null }) {
-  const runId = newRunId();
+  const runId = f_newRunId();
   const now = new Date().toISOString();
   const run = {
     version: 1,
     runId,
-    seq: nextSeq(dataDir),
+    seq: f_nextSeq(dataDir),
     batchId,
     itemId,
     projectRoot,
@@ -236,7 +236,7 @@ export function newRun(dataDir, { itemId, projectRoot, prompt, config = {}, batc
     supersedes: null,     // 主动切换模型产生的新尝试：{ runId, reason }
   };
   const dir = runDir(dataDir, runId);
-  ensureDir(dir);
+  f_ensureDir(dir);
   writeJsonAtomic(path.join(dir, 'run.json'), run);
   fs.writeFileSync(path.join(dir, 'events.jsonl'), '');
   fs.writeFileSync(path.join(dir, 'stderr.log'), '');
@@ -245,7 +245,7 @@ export function newRun(dataDir, { itemId, projectRoot, prompt, config = {}, batc
 }
 
 export function getRun(dataDir, runId) {
-  const run = readJson(path.join(runDir(dataDir, runId), 'run.json'));
+  const run = f_readJson(path.join(runDir(dataDir, runId), 'run.json'));
   if (!run || run.runId !== runId) throw new AtbError(`找不到运行记录：${runId}`);
   return run;
 }
@@ -261,12 +261,12 @@ export function updateRun(dataDir, runId, patch) {
 }
 
 // 本执行器的运行记录集合（同目录下还可能有 Zcode 批次的运行，按 executor 区分互不误读）
-function myRuns(dataDir) {
+function f_myRuns(dataDir) {
   const root = path.join(dispatchRoot(dataDir), 'runs');
   if (!fs.existsSync(root)) return [];
   const out = [];
   for (const id of fs.readdirSync(root)) {
-    const r = readJson(path.join(root, id, 'run.json'));
+    const r = f_readJson(path.join(root, id, 'run.json'));
     if (r && r.executor === MY_EXECUTOR) out.push(r);
   }
   out.sort((a, b) => (b.seq || 0) - (a.seq || 0) || (b.createdAt || '').localeCompare(a.createdAt || ''));
@@ -274,18 +274,18 @@ function myRuns(dataDir) {
 }
 
 export function listRuns(dataDir, { limit = 20, offset = 0 } = {}) {
-  const all = myRuns(dataDir);
+  const all = f_myRuns(dataDir);
   return { total: all.length, items: all.slice(offset, offset + limit) };
 }
 
 // 最近一次涉及条目的运行（条目详情「最近执行结果」入口用）
 export function lastRunForItem(dataDir, itemId) {
-  return myRuns(dataDir).find((r) => r.itemId === itemId) || null;
+  return f_myRuns(dataDir).find((r) => r.itemId === itemId) || null;
 }
 
 // 扫描非终态运行（崩溃恢复核对清单；cleanup_pending/needs_attention 也在此列——仍占用项目）
 export function listOpenRuns(dataDir) {
-  return myRuns(dataDir).filter((r) => !isTerminalPhase(r.phase));
+  return f_myRuns(dataDir).filter((r) => !isTerminalPhase(r.phase));
 }
 
 // ---------- 模型待处理记录（REQ-20260906-024：持久提示，重启/刷新后仍可找到） ----------
@@ -294,24 +294,24 @@ export function listOpenRuns(dataDir) {
 
 const PENDING_KINDS = ['config-unresolved', 'model-missing', 'model-denied', 'effort-unsupported', 'model-mismatch', 'provider-changed'];
 
-function pendingPath(dataDir) {
+function f_pendingPath(dataDir) {
   return path.join(dispatchRoot(dataDir), 'pending.json');
 }
 
-function readPendingFile(dataDir) {
-  const saved = readJson(pendingPath(dataDir));
+function f_readPendingFile(dataDir) {
+  const saved = f_readJson(f_pendingPath(dataDir));
   return saved && typeof saved.items === 'object' ? saved : { version: 1, items: {} };
 }
 
-function writePendingFile(dataDir, pending) {
-  ensureDir(dispatchRoot(dataDir));
-  writeJsonAtomic(pendingPath(dataDir), pending);
+function f_writePendingFile(dataDir, pending) {
+  f_ensureDir(dispatchRoot(dataDir));
+  writeJsonAtomic(f_pendingPath(dataDir), pending);
 }
 
 // 登记/合并待处理：同 itemId + kind + configFingerprint 视为同一问题，只更新时间与摘要
 export function addModelPending(dataDir, { itemId, runId = null, kind, summary, logRef = null, configFingerprint = null }) {
   if (!PENDING_KINDS.includes(kind)) throw new AtbError(`未知待处理分类：${kind}`);
-  const pending = readPendingFile(dataDir);
+  const pending = f_readPendingFile(dataDir);
   const now = new Date().toISOString();
   const dup = Object.values(pending.items).find((x) =>
     x.status === 'open' && x.itemId === itemId && x.kind === kind
@@ -321,7 +321,7 @@ export function addModelPending(dataDir, { itemId, runId = null, kind, summary, 
     dup.summary = String(summary || '').slice(0, 500) || dup.summary;
     if (runId) dup.runId = runId;
     if (logRef) dup.logRef = logRef;
-    writePendingFile(dataDir, pending);
+    f_writePendingFile(dataDir, pending);
     return dup;
   }
   const requestId = `pd-${now.replace(/[-:TZ.]/g, '').slice(0, 14)}-${crypto.randomBytes(2).toString('hex')}`;
@@ -333,12 +333,12 @@ export function addModelPending(dataDir, { itemId, runId = null, kind, summary, 
     status: 'open', createdAt: now, updatedAt: now,
   };
   pending.items[requestId] = rec;
-  writePendingFile(dataDir, pending);
+  f_writePendingFile(dataDir, pending);
   return rec;
 }
 
 export function listModelPending(dataDir, { onlyOpen = false } = {}) {
-  const pending = readPendingFile(dataDir);
+  const pending = f_readPendingFile(dataDir);
   let items = Object.values(pending.items);
   if (onlyOpen) items = items.filter((x) => x.status === 'open');
   items.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
@@ -347,7 +347,7 @@ export function listModelPending(dataDir, { onlyOpen = false } = {}) {
 
 // 修复并执行成功后才更新处理状态（resume/retry 成功上报后调用）
 export function resolveModelPending(dataDir, { itemId = null, requestId = null } = {}) {
-  const pending = readPendingFile(dataDir);
+  const pending = f_readPendingFile(dataDir);
   let n = 0;
   for (const rec of Object.values(pending.items)) {
     if (rec.status !== 'open') continue;
@@ -357,7 +357,7 @@ export function resolveModelPending(dataDir, { itemId = null, requestId = null }
     rec.resolvedAt = new Date().toISOString();
     n++;
   }
-  if (n) writePendingFile(dataDir, pending);
+  if (n) f_writePendingFile(dataDir, pending);
   return n;
 }
 
@@ -402,16 +402,16 @@ export function readLog(dataDir, runId, name, { offset = 0, limit = 256 * 1024 }
 // 语义与 REQ-20260906-002 批次层一致：无超时自动接管，异常走人工核对；
 // owner 必须与 worker 认领名（单号）一致，assertNoImplConflict 才会放行 worker 的 claim。
 
-function implLockPath(dataDir) {
+function f_implLockPath(dataDir) {
   return path.join(dataDir, 'runtime', '.locks', 'impl.lock');
 }
 
 // 获取实施互斥：payload 至少含 owner（=worker 认领名单号）；被占返回 { ok:false, holder }，绝不自动接管
 export function acquireProjectLock(dataDir, owner, { pid = process.pid, kind = 'codex', itemId = null, runId = null } = {}) {
-  ensureDir(path.join(dataDir, 'runtime', '.locks'));
+  f_ensureDir(path.join(dataDir, 'runtime', '.locks'));
   const payload = { kind, owner, pid, itemId, runId, at: new Date().toISOString() };
   try {
-    acquireLock(implLockPath(dataDir), Infinity, payload);
+    acquireLock(f_implLockPath(dataDir), Infinity, payload);
     return { ok: true, holder: payload };
   } catch (e) {
     if (!(e instanceof AtbError)) throw e;
@@ -424,7 +424,7 @@ export function stampProjectLock(dataDir, extra) {
   const cur = readImplLockIfExists(dataDir);
   if (!cur) return false;
   try {
-    fs.writeFileSync(implLockPath(dataDir), JSON.stringify({ ...cur, ...extra, at: new Date().toISOString() }));
+    fs.writeFileSync(f_implLockPath(dataDir), JSON.stringify({ ...cur, ...extra, at: new Date().toISOString() }));
     return true;
   } catch {
     return false;
@@ -444,7 +444,7 @@ export function releaseProjectLock(dataDir, owner, runId = null) {
   if (!holder) return false;
   const mine = (owner && holder.owner === owner) || (runId && holder.runId === runId);
   if (!mine) return false;
-  releaseLock(implLockPath(dataDir));
+  releaseLock(f_implLockPath(dataDir));
   return true;
 }
 

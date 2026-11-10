@@ -23,7 +23,7 @@ import { readModuleConfig } from './release-store.mjs';
 import { PREL_STATUS_LABEL, PRODUCT_STAGES, appendProductRunLog, listProductRuns, mutateProductRun, overallStatus, pushProductEvidence, readProductRun, savePrecheck } from './product-release-store.mjs';
 import { atomicPushBranches, branchHead, collectExtraCommits, precheckAtomicPushDryRun, readFrozenFile, resolveSourceRemote, switchMainVerifyHead, verifyItemsOnMain, verifyRemoteBranches, worktreeDirtyFiles } from './product-release-git.mjs';
 import { allocLocalPort, detectWebAppProfile, detectWebAppProfileFrom, startStaticServer } from './webapp-profile.mjs';
-import { checkSiteMaterials, materialsFingerprint, safeContentDir } from './site-materials.mjs';
+import { checkSiteMaterials, safeContentDir } from './site-materials.mjs';
 
 export class ProductStageError extends AtbError {
   constructor(message, kind = 'error', result = null) {
@@ -46,7 +46,7 @@ export function stopProductDeploy(runId) {
   }
 }
 
-function httpGet(url, timeoutMs = 10000) {
+function f_httpGet(url, timeoutMs = 10000) {
   return new Promise((resolve) => {
     const req = http.get(url, (res) => {
       let body = '';
@@ -94,7 +94,7 @@ export async function collectCurrentInputs({ dataDir, projectRoot, run, exec }) 
 /* ---------- 预检（全只读） ---------- */
 
 // 从冻结源码识别 Web App 构建方式（git show 读文件，不建工作树）
-async function detectFrozenWebApp(projectRoot, exec, mainSha) {
+async function f_detectFrozenWebApp(projectRoot, exec, mainSha) {
   const pkgText = await readFrozenFile(projectRoot, exec, mainSha, 'package.json');
   let packageJson = null;
   if (pkgText != null) {
@@ -104,7 +104,7 @@ async function detectFrozenWebApp(projectRoot, exec, mainSha) {
   return detectWebAppProfileFrom({ packageJson, hasIndexHtml: indexHtml != null });
 }
 
-function homepageRepoValid(repoRoot) {
+function f_homepageRepoValid(repoRoot) {
   if (!repoRoot) return { ok: false, detail: '官网仓库根目录未设置（首次使用请先在设置中配置，保存后返回继续）' };
   if (!fs.existsSync(repoRoot)) return { ok: false, detail: `官网仓库目录不存在：${repoRoot}` };
   const gitDir = path.join(repoRoot, '.git');
@@ -177,7 +177,7 @@ export async function runProductPrecheck({ dataDir, projectRoot, runId, exec }) 
     }
     // 官网配置与双语材料
     const cfg = readModuleConfig(dataDir);
-    const hp = homepageRepoValid(cfg.homepageRepoRoot || '');
+    const hp = f_homepageRepoValid(cfg.homepageRepoRoot || '');
     push('homepage-config', '官网仓库配置', hp.ok, hp.detail);
     if (hp.ok) {
       let contentDir = null;
@@ -195,7 +195,7 @@ export async function runProductPrecheck({ dataDir, projectRoot, runId, exec }) 
     }
     // Web App 自动识别（冻结源码）
     try {
-      const p = await detectFrozenWebApp(projectRoot, exec, run.frozen.mainSha);
+      const p = await f_detectFrozenWebApp(projectRoot, exec, run.frozen.mainSha);
       if (!p.detected) throw new AtbError(`${p.reason}；诊断：${p.diagnostics.join('；')}`);
       push('webapp-profile', 'Web App 自动识别', true, p.kind === 'static' ? '静态站点：无构建步骤，直接本机服务' : `${p.framework}：${p.buildCommand} → ${p.outputDir}`);
     } catch (e) {
@@ -246,9 +246,9 @@ export async function refreezeProductRun({ dataDir, projectRoot, runId, exec }) 
 
 /* ---------- Web App 构建（冻结源码隔离 worktree） ---------- */
 
-const copyTree = (from, to) => fs.cpSync(from, to, { recursive: true, filter: (src) => !src.includes(`${path.sep}.git`) });
+const f_copyTree = (from, to) => fs.cpSync(from, to, { recursive: true, filter: (src) => !src.includes(`${path.sep}.git`) });
 
-function dirDigest(dir) {
+function f_dirDigest(dir) {
   let files = 0;
   let bytes = 0;
   const walk = (d) => {
@@ -295,9 +295,9 @@ export async function buildWebAppFromFrozen({ projectRoot, runId, mainSha, exec 
     } else {
       // 静态项目：无构建步骤，整目录（除 .git）直接作为部署产物
       fs.rmSync(deployDir, { recursive: true, force: true });
-      copyTree(workDir, deployDir);
+      f_copyTree(workDir, deployDir);
     }
-    return { sourceSha: String(mainSha).toLowerCase(), deployDir, profile: p, artifact: dirDigest(deployDir) };
+    return { sourceSha: String(mainSha).toLowerCase(), deployDir, profile: p, artifact: f_dirDigest(deployDir) };
   } finally {
     const rm = await exec('git', ['worktree', 'remove', '--force', workDir], { cwd: projectRoot, timeoutMs: 60000 });
     if (rm.code !== 0) await exec('git', ['worktree', 'prune'], { cwd: projectRoot });
@@ -306,8 +306,8 @@ export async function buildWebAppFromFrozen({ projectRoot, runId, mainSha, exec 
 
 /* ---------- 阶段实现 ---------- */
 
-async function stageSyncSource(ctx) {
-  const { dataDir, projectRoot, run, exec, log } = ctx;
+async function f_stageSyncSource(ctx) {
+  const { projectRoot, run, exec, log } = ctx;
   const frozen = run.frozen;
   // REQ-20260916-005：主分支名按冻结记录取用（仅 master 历史仓库冻结时为 'master'；
   // 旧 run 无此字段时缺省 'main'，行为不变）
@@ -359,14 +359,14 @@ async function stageSyncSource(ctx) {
       }
     }
   }
-  const verify = await verifyRemoteBranches(projectRoot, exec, { remote: frozen.remote, mainSha: frozen.mainSha, devSha: frozen.devSha, mainBranch });
+  await verifyRemoteBranches(projectRoot, exec, { remote: frozen.remote, mainSha: frozen.mainSha, devSha: frozen.devSha, mainBranch });
   log(`远端核验通过：${mainBranch} ${frozen.mainSha.slice(0, 8)} · dev ${frozen.devSha.slice(0, 8)}`);
   pushProductEvidence(run, 'sync-source', `${mainBranch}/dev 原子推送并核验一致（远端 ${frozen.remote}）`, { mainSha: frozen.mainSha, devSha: frozen.devSha });
   return { remote: frozen.remote, mainBranch, mainSha: frozen.mainSha, devSha: frozen.devSha, skippedPush: already };
 }
 
-async function stageWebappBuild(ctx) {
-  const { dataDir, projectRoot, run, exec, log } = ctx;
+async function f_stageWebappBuild(ctx) {
+  const { projectRoot, run, exec, log } = ctx;
   const built = await buildWebAppFromFrozen({ projectRoot, runId: run.id, mainSha: run.frozen.mainSha, exec });
   const how = built.profile.kind === 'static' ? '静态直服（无构建步骤）' : `${built.profile.framework} ${built.profile.buildCommand}`;
   log(`Web App 构建完成：${how} → ${built.deployDir}（${built.artifact.files} 文件 / ${built.artifact.bytes} B，源码 ${built.sourceSha.slice(0, 8)}）`);
@@ -377,8 +377,8 @@ async function stageWebappBuild(ctx) {
   return { sourceSha: built.sourceSha, deployDir: built.deployDir, artifact: built.artifact, profile: built.profile };
 }
 
-async function stageWebappVerify(ctx) {
-  const { dataDir, projectRoot, run, log } = ctx;
+async function f_stageWebappVerify(ctx) {
+  const { run, log } = ctx;
   const buildStage = run.stages.find((s) => s.key === 'webapp-build')?.result || {};
   const deployDir = buildStage.deployDir || ctx.run.webapp?.build?.deployDir;
   if (!deployDir || !fs.existsSync(deployDir)) {
@@ -390,7 +390,7 @@ async function stageWebappVerify(ctx) {
     serve = await startStaticServer(deployDir, port);
     deployRegistry.set(run.id, { ...(deployRegistry.get(run.id) || {}), webapp: serve });
   }
-  const res = await httpGet(`${serve.url}/`);
+  const res = await f_httpGet(`${serve.url}/`);
   if (res.status !== 200 || !res.body.includes(run.frozen.version)) {
     throw new ProductStageError(
       `Web App 回验失败：本机入口 ${serve.url} 返回 ${res.status}${res.status === 200 ? '，页面未包含版本标识 ' + run.frozen.version : ''}（部署命令成功不等于上线，以回验为准）`,
@@ -404,7 +404,7 @@ async function stageWebappVerify(ctx) {
   return { localUrl: serve.url, port: serve.port, status: res.status };
 }
 
-async function stageSiteMaterials(ctx) {
+async function f_stageSiteMaterials(ctx) {
   const { run, log } = ctx;
   const contentDir = run.frozen.homepage?.contentDir;
   if (!contentDir) {
@@ -423,7 +423,7 @@ async function stageSiteMaterials(ctx) {
   return { files: m.files, fingerprint: m.fingerprint };
 }
 
-async function stageSiteDeploy(ctx) {
+async function f_stageSiteDeploy(ctx) {
   const { run, log } = ctx;
   const contentDir = run.frozen.homepage?.contentDir;
   let serveDir = contentDir;
@@ -452,7 +452,7 @@ async function stageSiteDeploy(ctx) {
   return { localUrl: serve.url, port: serve.port, serveDir };
 }
 
-async function stageSiteVerify(ctx) {
+async function f_stageSiteVerify(ctx) {
   const { run, log } = ctx;
   const entry = deployRegistry.get(run.id);
   const siteUrl = entry?.site?.url || run.targets.site?.localUrl;
@@ -462,7 +462,7 @@ async function stageSiteVerify(ctx) {
   const webappUrl = ctx.run.targets.webapp?.localUrl || '';
   const problems = [];
   for (const lang of ['zh', 'en']) {
-    const res = await httpGet(`${siteUrl}/${lang}/index.html`);
+    const res = await f_httpGet(`${siteUrl}/${lang}/index.html`);
     if (res.status !== 200) {
       problems.push(`${lang}: HTTP ${res.status}`);
       continue;
@@ -483,12 +483,12 @@ async function stageSiteVerify(ctx) {
 }
 
 const STAGE_IMPLS = {
-  'sync-source': stageSyncSource,
-  'webapp-build': stageWebappBuild,
-  'webapp-verify': stageWebappVerify,
-  'site-materials': stageSiteMaterials,
-  'site-deploy': stageSiteDeploy,
-  'site-verify': stageSiteVerify,
+  'sync-source': f_stageSyncSource,
+  'webapp-build': f_stageWebappBuild,
+  'webapp-verify': f_stageWebappVerify,
+  'site-materials': f_stageSiteMaterials,
+  'site-deploy': f_stageSiteDeploy,
+  'site-verify': f_stageSiteVerify,
 };
 const STAGE_KEYS = PRODUCT_STAGES.map((s) => s.key);
 

@@ -18,7 +18,7 @@ import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import {
   AtbError, resolveItemDir, readStatus, actor,
-} from './core.mjs';
+} from './core-base.mjs';
 import { confirmScopeForRun, pathStates, supplementCommitForRun } from './git-flow.mjs';
 import { legacyPaths, legacyRecoveryStatus } from './legacy-recovery.mjs';
 import {
@@ -31,10 +31,10 @@ import {
 // 原语再导出（server / CLI 直接引用；保持调用方单一 import 源）
 export { confirmOf, activeConfirmOf, unansweredRequired, answeredCount };
 
-const cleanText = (s) => String(s ?? '').trim();
-const clipped = (s) => [...cleanText(s)].length;
+const f_cleanText = (s) => String(s ?? '').trim();
+const f_clipped = (s) => [...f_cleanText(s)].length;
 
-function event(kind, by, note = '') {
+function f_event(kind, by, note = '') {
   return { at: new Date().toISOString(), kind, by: by || 'human', ...(note ? { note } : {}) };
 }
 
@@ -139,7 +139,7 @@ export function declareCommitConfirm(dataDir, { run, batch, autoCommit, projectR
     verify: null,
     keepNote: null,
     resolvedAt: null,
-    events: [event('declared', by || 'auto-commit', reason.slice(0, 120))],
+    events: [f_event('declared', by || 'auto-commit', reason.slice(0, 120))],
   };
   saveConfirmRecord(dataDir, itemId, rec);
   renderConfirmDoc(dataDir, itemId, st.title);
@@ -268,7 +268,7 @@ export function confirmTestTimeoutMs(dataDir, itemId, settingsTimeoutMin = null)
 // BUG-20260915-003 统一候选范围（清单计数 / 文件表 / 核验 / 确认补交同源）：
 // confirmScopeForRun 是唯一口径；本层按记录读取 run 并容错（run 缺失 / 非 git / 无快照
 // 返回 null——呈现「待核对」，不显示误导性 0）。
-function scopeOfRec(dataDir, projectRoot, rec) {
+function f_scopeOfRec(dataDir, projectRoot, rec) {
   const root = projectRoot || rec.projectRoot;
   if (!root || !rec.runId) return null;
   let run = null;
@@ -280,21 +280,21 @@ function scopeOfRec(dataDir, projectRoot, rec) {
   } catch { return null; }
 }
 
-const scopePaths = (scope) => (scope ? [...scope.attributed, ...scope.uncertain] : []);
+const f_scopePaths = (scope) => (scope ? [...scope.attributed, ...scope.uncertain] : []);
 
 // 已加载 run 的直接扫描（verify / continue 用；异常吞掉按无法扫描处理）
-function scopeOfRun(dataDir, run, root) {
+function f_scopeOfRun(dataDir, run, root) {
   try {
     return confirmScopeForRun({ dataDir, projectRoot: root, run });
   } catch { return null; }
 }
 
 // 核验原因（与面板分组计数同源）：先说总数与分组，再说归属待确认的处理要求。
-function scopeReasons(scope) {
+function f_scopeReasons(scope) {
   const a = scope.attributed.length;
   const u = scope.uncertain.length;
   if (!a && !u) return [];
-  const all = scopePaths(scope);
+  const all = f_scopePaths(scope);
   const shown = all.slice(0, 5).map((x) => x.path).join('、');
   const reasons = [
     `仍有 ${a + u} 个候选路径未入库（本单可归属 ${a} · 归属待确认 ${u}）：${shown}${all.length > 5 ? ` 等 ${all.length} 个` : ''}——与面板计数同源`,
@@ -313,16 +313,16 @@ function scopeReasons(scope) {
 export async function verifyCommitConfirm(dataDir, itemId, { projectRoot, runTests = false, by = 'human', onStage = null, testRunner = null } = {}) {
   const emit = (stage) => { if (typeof onStage === 'function') { try { onStage(stage); } catch { /* 进度回调失败不影响核验 */ } } };
   emit('verify');
-  const rec = requireDevelopWaiting(dataDir, itemId);
+  const rec = f_requireDevelopWaiting(dataDir, itemId);
   // BUG-20260922-004：resolved 后的重复核验幂等跳过——已闭环记录不再被核验结果覆写。
   if (rec.state === 'resolved') {
     return { ok: true, idempotent: true, itemId, batchId: rec.batchId };
   }
-  const run = requireRun(dataDir, rec);
+  const run = f_requireRun(dataDir, rec);
   const root = projectRoot || rec.projectRoot;
-  const scope = root ? scopeOfRun(dataDir, run, root) : null;
-  const paths = scopePaths(scope);
-  const reasons = scope ? scopeReasons(scope)
+  const scope = root ? f_scopeOfRun(dataDir, run, root) : null;
+  const paths = f_scopePaths(scope);
+  const reasons = scope ? f_scopeReasons(scope)
     : ['无法归因核验（非 git 仓库 / 缺少预留时工作区快照）：请人工在终端核对提交后重试'];
   let test = null;
   if (scope && !paths.length && runTests) {
@@ -333,7 +333,7 @@ export async function verifyCommitConfirm(dataDir, itemId, { projectRoot, runTes
     }
   }
   const ok = reasons.length === 0;
-  const verifiedEvent = event('verified', by, ok
+  const verifiedEvent = f_event('verified', by, ok
     ? '核验通过（指纹基线刷新为当前内容）'
     : `核验未通过（${reasons.length} 项；指纹基线刷新为当前内容）`);
   // BUG-20260922-004 过期写回守卫：await 测试期间记录被并发更新（人工确认 resolved /
@@ -343,7 +343,7 @@ export async function verifyCommitConfirm(dataDir, itemId, { projectRoot, runTes
   if (cur && cur.state === 'resolved') {
     return { ok: true, idempotent: true, itemId, batchId: cur.batchId };
   }
-  const staleReason = staleWriteBackReason(cur, rec);
+  const staleReason = f_staleWriteBackReason(cur, rec);
   if (staleReason) return { ok: false, itemId, reasons: [staleReason] };
   const merged = { ...cur };
   if (scope) {
@@ -366,11 +366,11 @@ export async function verifyCommitConfirm(dataDir, itemId, { projectRoot, runTes
 
 // 保持挂起（人工专属）：保留现场与队列暂停，记录处理说明；取消队列须另走显式终止/恢复。
 export function keepConfirm(dataDir, itemId, { note = '', by = 'human' } = {}) {
-  const rec = requireWaiting(dataDir, itemId);
-  note = cleanText(note);
-  if (clipped(note) > CONFIRM_TEXT_MAX_CHARS) throw new AtbError(`处理说明过长（≤${CONFIRM_TEXT_MAX_CHARS} 字）`);
+  const rec = f_requireWaiting(dataDir, itemId);
+  note = f_cleanText(note);
+  if (f_clipped(note) > CONFIRM_TEXT_MAX_CHARS) throw new AtbError(`处理说明过长（≤${CONFIRM_TEXT_MAX_CHARS} 字）`);
   rec.keepNote = note || null;
-  rec.events.push(event('kept', by, note || '保持挂起：现场与队列暂停保留'));
+  rec.events.push(f_event('kept', by, note || '保持挂起：现场与队列暂停保留'));
   saveConfirmRecord(dataDir, itemId, rec);
   renderConfirmDoc(dataDir, itemId, rec.title);
   return { ok: true, itemId, state: rec.state };
@@ -394,7 +394,7 @@ export function keepConfirm(dataDir, itemId, { note = '', by = 'human' } = {}) {
 // testRunner 可注入替身，缺省用 runProjectTestsAsync；结果与账本口径与同步版完全一致。
 export async function confirmCommitContinue(dataDir, itemId, { projectRoot = null, fingerprint = null, note = '', by = 'human', runTests = true, include = null, onStage = null, testRunner = null } = {}) {
   const emit = (stage) => { if (typeof onStage === 'function') { try { onStage(stage); } catch { /* 进度回调失败不影响确认 */ } } };
-  const rec = requireDevelopWaiting(dataDir, itemId);
+  const rec = f_requireDevelopWaiting(dataDir, itemId);
   if (rec.state === 'resolved') {
     return { ok: true, idempotent: true, itemId, batchId: rec.batchId };
   }
@@ -404,7 +404,7 @@ export async function confirmCommitContinue(dataDir, itemId, { projectRoot = nul
   emit('verify');
   const root = projectRoot || rec.projectRoot;
   if (!root) throw new AtbError('确认补交需要项目根目录（projectRoot）参数');
-  const run = requireRun(dataDir, rec);
+  const run = f_requireRun(dataDir, rec);
   const reasons = [];
   // 指纹比对（未携带指纹 = 无效确认：必须绑定人工所见内容版本）
   const carried = fingerprint && fingerprint.files && typeof fingerprint.files === 'object'
@@ -422,11 +422,11 @@ export async function confirmCommitContinue(dataDir, itemId, { projectRoot = nul
       else reasons.push(`路径 ${p} 内容已变（确认时所见与当前不一致），请重新核对差异`);
     }
     if (terminalSupplement.length) {
-      rec.events.push(event('terminal-supplement', by, `人工已在终端补交：${terminalSupplement.slice(0, 5).join('、')}`));
+      rec.events.push(f_event('terminal-supplement', by, `人工已在终端补交：${terminalSupplement.slice(0, 5).join('、')}`));
     }
   }
   // BUG-20260915-003：候选范围与归属选择（本单可归属 + 归属待确认中计入的路径）
-  const scope = scopeOfRun(dataDir, run, root);
+  const scope = f_scopeOfRun(dataDir, run, root);
   const declared = new Set([
     ...(rec.pendingManual || []),
     ...(rec.heldGroups ? [...(rec.heldGroups.test || []), ...(rec.heldGroups.biz || [])] : []),
@@ -456,7 +456,7 @@ export async function confirmCommitContinue(dataDir, itemId, { projectRoot = nul
   // 完整性 + 测试复验（只按确认范围：本单可归属 + 已计入；排除项保留工作区不算未入库）
   let test = null;
   if (!reasons.length && scope != null) {
-    const after = scopeOfRun(dataDir, run, root);
+    const after = f_scopeOfRun(dataDir, run, root);
     const left = after ? [
       ...after.attributed,
       ...after.uncertain.filter((x) => includeSet.has(x.path)),
@@ -472,10 +472,10 @@ export async function confirmCommitContinue(dataDir, itemId, { projectRoot = nul
       }
     }
   }
-  note = cleanText(note);
-  if (clipped(note) > CONFIRM_TEXT_MAX_CHARS) throw new AtbError(`处理说明过长（≤${CONFIRM_TEXT_MAX_CHARS} 字）`);
+  note = f_cleanText(note);
+  if (f_clipped(note) > CONFIRM_TEXT_MAX_CHARS) throw new AtbError(`处理说明过长（≤${CONFIRM_TEXT_MAX_CHARS} 字）`);
   if (reasons.length) {
-    const rejectedEvent = event('confirm-rejected', by, reasons[0].slice(0, 120));
+    const rejectedEvent = f_event('confirm-rejected', by, reasons[0].slice(0, 120));
     // BUG-20260922-004 过期写回守卫：await 期间记录已被并发更新——人工已确认恢复（resolved）
     // 时本次拒绝幂等成功返回（不复活 waiting、不抹 confirmed 事件）；其余过期形态明确拒绝
     // 不写回；仍 waiting 同轮 → 以最新记录为基座合并（并发留痕保留）。
@@ -483,7 +483,7 @@ export async function confirmCommitContinue(dataDir, itemId, { projectRoot = nul
     if (cur && cur.state === 'resolved') {
       return { ok: true, idempotent: true, itemId, batchId: cur.batchId };
     }
-    const staleReason = staleWriteBackReason(cur, rec);
+    const staleReason = f_staleWriteBackReason(cur, rec);
     if (staleReason) return { ok: false, itemId, reasons: [staleReason] };
     const merged = {
       ...cur,
@@ -506,7 +506,7 @@ export async function confirmCommitContinue(dataDir, itemId, { projectRoot = nul
   } else if (!supplementValue) {
     supplementValue = { commits: [], at: nowIso, by, note: '无可归因待补交路径（可能已由人工在终端补交）' };
   }
-  const confirmedEvent = event('confirmed', by, `确认并继续：${(supplementValue.commits || []).length} 组补交，核验通过，恢复队列`);
+  const confirmedEvent = f_event('confirmed', by, `确认并继续：${(supplementValue.commits || []).length} 组补交，核验通过，恢复队列`);
   // BUG-20260922-004 过期写回守卫：同失败路径——resolved 幂等返回 / 过期拒绝 / 同轮合并，
   // 绝不把已确认（resolved）记录回退成 waiting 或抹掉并发事件。
   const cur = confirmOf(dataDir, itemId);
@@ -516,7 +516,7 @@ export async function confirmCommitContinue(dataDir, itemId, { projectRoot = nul
       supplementCommits: ((cur.supplement && cur.supplement.commits) || []).map((c) => c.hash),
     };
   }
-  const staleReason = staleWriteBackReason(cur, rec);
+  const staleReason = f_staleWriteBackReason(cur, rec);
   if (staleReason) return { ok: false, itemId, reasons: [staleReason] };
   const merged = {
     ...cur,
@@ -536,7 +536,7 @@ export async function confirmCommitContinue(dataDir, itemId, { projectRoot = nul
   };
 }
 
-function requireWaiting(dataDir, itemId) {
+function f_requireWaiting(dataDir, itemId) {
   const rec = confirmOf(dataDir, itemId);
   if (!rec) throw new AtbError(`${itemId} 没有挂起确认记录（atb confirm list 查看）`);
   if (rec.state !== 'waiting') {
@@ -545,7 +545,7 @@ function requireWaiting(dataDir, itemId) {
   return rec;
 }
 
-function requireDevelopWaiting(dataDir, itemId) {
+function f_requireDevelopWaiting(dataDir, itemId) {
   const rec = confirmOf(dataDir, itemId);
   if (!rec || rec.kind !== 'develop') throw new AtbError(`${itemId} 没有待人工确认提交的挂起记录`);
   if (rec.state === 'resolved') return rec; // 幂等入口（verify / continue）
@@ -564,7 +564,7 @@ function requireDevelopWaiting(dataDir, itemId) {
 //   · 记录缺失 / 轮次或声明时间已变 → 过期拒绝（不覆盖新一轮现场）；
 //   · 状态已离开 waiting（resolved / cancelled / closed-done）→ 过期拒绝（终态不回退；
 //     调用方对 resolved 另行走幂等成功口径，绝不复活 waiting）。
-function staleWriteBackReason(cur, base) {
+function f_staleWriteBackReason(cur, base) {
   if (!cur) return '确认记录已不存在（可能已归档重开新一轮）：本次过期结果不写回，请按最新记录操作';
   if ((cur.round || 1) !== (base.round || 1)
     || String(cur.declaredAt || '') !== String(base.declaredAt || '')) {
@@ -577,7 +577,7 @@ function staleWriteBackReason(cur, base) {
 }
 
 // run 读取（含 projectRoot 便于核验；dispatch run 与账本解耦读取）
-function requireRun(dataDir, rec) {
+function f_requireRun(dataDir, rec) {
   const runFile = path.join(dataDir, 'runtime', 'dispatch', 'runs', rec.runId, 'run.json');
   let run = null;
   try {
@@ -594,7 +594,7 @@ function requireRun(dataDir, rec) {
 export function noteConfirmTaskInterrupted(dataDir, itemId, note) {
   const rec = confirmOf(dataDir, itemId);
   if (!rec) return false;
-  rec.events.push(event('task-interrupted', 'system', cleanText(note).slice(0, 120) || '服务重启，运行中的核验/确认任务已中断'));
+  rec.events.push(f_event('task-interrupted', 'system', f_cleanText(note).slice(0, 120) || '服务重启，运行中的核验/确认任务已中断'));
   saveConfirmRecord(dataDir, itemId, rec);
   renderConfirmDoc(dataDir, itemId, rec.title);
   return true;
@@ -610,18 +610,18 @@ export function declareAnalysisConfirm(dataDir, { itemId, runId, batchId, reason
   if (qsIn.length > CONFIRM_MAX_QUESTIONS) throw new AtbError(`问题最多 ${CONFIRM_MAX_QUESTIONS} 项（收到 ${qsIn.length} 项）`);
   const seen = new Set();
   const qs = qsIn.map((q, i) => {
-    const text = cleanText(q && q.text);
+    const text = f_cleanText(q && q.text);
     if (!text) throw new AtbError(`第 ${i + 1} 项问题文本不能为空`);
-    if (clipped(text) > CONFIRM_TEXT_MAX_CHARS) throw new AtbError(`问题过长（≤${CONFIRM_TEXT_MAX_CHARS} 字）：${text.slice(0, 20)}…`);
-    let id = cleanText(q.id) || `q${i + 1}`;
+    if (f_clipped(text) > CONFIRM_TEXT_MAX_CHARS) throw new AtbError(`问题过长（≤${CONFIRM_TEXT_MAX_CHARS} 字）：${text.slice(0, 20)}…`);
+    let id = f_cleanText(q.id) || `q${i + 1}`;
     if (seen.has(id)) id = `q${i + 1}`;
     seen.add(id);
     const options = (Array.isArray(q.options) ? q.options : []).map((o) => {
-      const label = cleanText(o && o.label);
+      const label = f_cleanText(o && o.label);
       if (!label) throw new AtbError(`${id} 选项文本不能为空`);
       return {
         label,
-        impact: cleanText(o && o.impact) || null,
+        impact: f_cleanText(o && o.impact) || null,
         recommended: Boolean(o && o.recommended),
       };
     });
@@ -632,11 +632,11 @@ export function declareAnalysisConfirm(dataDir, { itemId, runId, batchId, reason
       answer: null, answeredAt: null, answeredBy: null, note: null,
     };
   });
-  reason = cleanText(reason);
+  reason = f_cleanText(reason);
   if (!reason) throw new AtbError('分析挂起必须携带 reason（≤200 字短句说明阻塞原因）');
-  if (clipped(reason) > REASON_MAX_CHARS) throw new AtbError(`reason 过长（≤${REASON_MAX_CHARS} 字）`);
-  background = cleanText(background);
-  if (clipped(background) > CONFIRM_TEXT_MAX_CHARS) throw new AtbError(`background 过长（≤${CONFIRM_TEXT_MAX_CHARS} 字）`);
+  if (f_clipped(reason) > REASON_MAX_CHARS) throw new AtbError(`reason 过长（≤${REASON_MAX_CHARS} 字）`);
+  background = f_cleanText(background);
+  if (f_clipped(background) > CONFIRM_TEXT_MAX_CHARS) throw new AtbError(`background 过长（≤${CONFIRM_TEXT_MAX_CHARS} 字）`);
   // 活动轮（waiting 未答 / confirmed 已回传续跑未收尾）重新声明 = 问题清单更新：旧轮整体归档
   // （人工已答内容留痕可追溯），开新一轮并刷新版本绑定（旧确认自然过期，C19）。校验全部通过
   // 后才归档，非法入参不破坏在答现场。
@@ -647,7 +647,7 @@ export function declareAnalysisConfirm(dataDir, { itemId, runId, batchId, reason
   // 文档指纹绑定（C19）：确认时重算比对，声明后被编辑即过期须重新确认
   let docsFp = null;
   try {
-    docsFp = fingerprintOfDocs(dir);
+    docsFp = f_fingerprintOfDocs(dir);
   } catch { docsFp = null; }
   const rec = {
     state: 'waiting',
@@ -667,7 +667,7 @@ export function declareAnalysisConfirm(dataDir, { itemId, runId, batchId, reason
     questions: qs,
     docsFingerprint: docsFp,
     confirmedAt: null,
-    events: [event('declared', by || actor(), reason.slice(0, 120))],
+    events: [f_event('declared', by || actor(), reason.slice(0, 120))],
   };
   rec.questionsVersion = questionsVersionOf(rec);
   saveConfirmRecord(dataDir, itemId, rec);
@@ -676,7 +676,7 @@ export function declareAnalysisConfirm(dataDir, { itemId, runId, batchId, reason
 }
 
 // 文档指纹（分析侧绑定）：README + design + test-cases + ui-demo 内容 sha1（与 refine 指纹同文件集口径）
-function fingerprintOfDocs(dir) {
+function f_fingerprintOfDocs(dir) {
   const files = ['README.md', 'design.md', 'test-cases.md', 'ui-demo.html'];
   const h = crypto.createHash('sha1');
   for (const name of files) {
@@ -690,7 +690,7 @@ function fingerprintOfDocs(dir) {
 
 // 作答（人工专属；支持部分作答草稿——保存草稿不解除阻塞）
 export function answerAnalysisConfirm(dataDir, itemId, { answers = [], by = 'human' } = {}) {
-  const rec = requireWaiting(dataDir, itemId);
+  const rec = f_requireWaiting(dataDir, itemId);
   if (rec.kind !== 'analyze') throw new AtbError(`${itemId} 的挂起为提交核验型（${BLOCK_TYPE_LABEL.commit}），不作答问题`);
   const list = Array.isArray(answers) ? answers : [];
   if (!list.length) throw new AtbError('作答必须携带 answers: [{ q, text, note? }]（逐项作答，支持草稿）');
@@ -700,10 +700,10 @@ export function answerAnalysisConfirm(dataDir, itemId, { answers = [], by = 'hum
     if (!q) {
       throw new AtbError(`未知问题：${a && a.q}（本单问题号：${rec.questions.map((x) => x.id).join(' / ')}）`);
     }
-    const text = cleanText(a.text);
-    if (text && clipped(text) > CONFIRM_TEXT_MAX_CHARS) throw new AtbError(`${q.id} 答复过长（≤${CONFIRM_TEXT_MAX_CHARS} 字）`);
-    const note = cleanText(a.note || '');
-    if (clipped(note) > CONFIRM_TEXT_MAX_CHARS) throw new AtbError(`${q.id} 补充说明过长（≤${CONFIRM_TEXT_MAX_CHARS} 字）`);
+    const text = f_cleanText(a.text);
+    if (text && f_clipped(text) > CONFIRM_TEXT_MAX_CHARS) throw new AtbError(`${q.id} 答复过长（≤${CONFIRM_TEXT_MAX_CHARS} 字）`);
+    const note = f_cleanText(a.note || '');
+    if (f_clipped(note) > CONFIRM_TEXT_MAX_CHARS) throw new AtbError(`${q.id} 补充说明过长（≤${CONFIRM_TEXT_MAX_CHARS} 字）`);
     q.answer = text || null;
     q.note = note || null;
     if (text) {
@@ -714,7 +714,7 @@ export function answerAnalysisConfirm(dataDir, itemId, { answers = [], by = 'hum
       q.answeredBy = null;
     }
   }
-  rec.events.push(event('answered', by, `作答 ${list.length} 项（草稿即时保存）`));
+  rec.events.push(f_event('answered', by, `作答 ${list.length} 项（草稿即时保存）`));
   saveConfirmRecord(dataDir, itemId, rec);
   renderConfirmDoc(dataDir, itemId, rec.title);
   const missing = unansweredRequired(rec);
@@ -736,34 +736,34 @@ export function confirmAnalysisContinue(dataDir, itemId, { version = '', by = 'h
   if (rec0.state === 'confirmed') {
     return { ok: true, idempotent: true, itemId, runId: rec0.runId, batchId: rec0.batchId };
   }
-  const rec = requireWaiting(dataDir, itemId);
+  const rec = f_requireWaiting(dataDir, itemId);
   if (rec.kind !== 'analyze') throw new AtbError(`${itemId} 的挂起为提交核验型，不走分析确认`);
   const reasons = [];
   const missing = unansweredRequired(rec);
   if (missing.length) {
     reasons.push(`必答问题未答齐（缺 ${missing.join(' / ')}）：完成作答后才能确认并继续`);
   }
-  const wantVersion = cleanText(version);
+  const wantVersion = f_cleanText(version);
   if (!wantVersion) {
     reasons.push('确认未携带问题版本（无效确认）：请刷新面板核对当前问题清单后重试');
   } else if (wantVersion !== rec.questionsVersion) {
     reasons.push('确认已过期：问题清单或文档在确认前已更新，请按最新问题清单重新核对作答');
   }
   if (rec.docsFingerprint) {
-    const nowFp = fingerprintOfDocs(resolveItemDir(dataDir, itemId).dir);
+    const nowFp = f_fingerprintOfDocs(resolveItemDir(dataDir, itemId).dir);
     if (nowFp !== rec.docsFingerprint) {
       reasons.push('条目文档在声明后被修改：确认过期，请重新核对（如需保留修改请重新声明问题）');
     }
   }
   if (reasons.length) {
-    rec.events.push(event('confirm-rejected', by, reasons[0].slice(0, 120)));
+    rec.events.push(f_event('confirm-rejected', by, reasons[0].slice(0, 120)));
     saveConfirmRecord(dataDir, itemId, rec);
     renderConfirmDoc(dataDir, itemId, rec.title);
     return { ok: false, itemId, reasons };
   }
   rec.state = 'confirmed';
   rec.confirmedAt = new Date().toISOString();
-  rec.events.push(event('confirmed', by, '答案齐备且版本有效：回传当前条目续跑'));
+  rec.events.push(f_event('confirmed', by, '答案齐备且版本有效：回传当前条目续跑'));
   saveConfirmRecord(dataDir, itemId, rec);
   renderConfirmDoc(dataDir, itemId, rec.title);
   return { ok: true, itemId, runId: rec.runId, batchId: rec.batchId };
@@ -774,7 +774,7 @@ export function closeAnalysisConfirm(dataDir, itemId, { by = 'system' } = {}) {
   const rec = confirmOf(dataDir, itemId);
   if (!rec || rec.kind !== 'analyze' || rec.state !== 'confirmed') return false;
   rec.state = 'closed-done';
-  rec.events.push(event('closed-done', by, '分析收尾完成，随完成闭环'));
+  rec.events.push(f_event('closed-done', by, '分析收尾完成，随完成闭环'));
   saveConfirmRecord(dataDir, itemId, rec);
   renderConfirmDoc(dataDir, itemId, rec.title);
   return true;
@@ -782,7 +782,7 @@ export function closeAnalysisConfirm(dataDir, itemId, { by = 'system' } = {}) {
 
 // ---------- 呈现（CLI 清单 / Status Board 聚合，只读） ----------
 
-function viewRecord(dataDir, rec, { projectRoot = null } = {}) {
+function f_viewRecord(dataDir, rec, { projectRoot = null } = {}) {
   let status = '';
   try {
     status = readStatus(resolveItemDir(dataDir, rec.itemId).dir).status;
@@ -815,10 +815,10 @@ function viewRecord(dataDir, rec, { projectRoot = null } = {}) {
     // BUG-20260915-003：待人工计数与文件表/核验同源（候选范围实时扫描，含 git add 失败
     // 未生成 pendingManual 的现场）；无法扫描 → pendingCount:null（呈现「待核对」，
     // 不显示误导性 0）。
-    const scope = scopeOfRec(dataDir, projectRoot, rec);
+    const scope = f_scopeOfRec(dataDir, projectRoot, rec);
     const scopeKnown = scope != null;
     const pendingList = scopeKnown
-      ? scopePaths(scope).map((x) => x.path)
+      ? f_scopePaths(scope).map((x) => x.path)
       : [...(rec.pendingManual || []), ...heldPaths];
     return {
       ...base,
@@ -868,24 +868,24 @@ export function listConfirms(dataDir, { all = false, projectRoot = null } = {}) 
   recs.sort((a, b) =>
     String(a.declaredAt || '').localeCompare(String(b.declaredAt || '')) ||
     String(a.itemId || '').localeCompare(String(b.itemId || '')));
-  return { count: recs.length, items: recs.map((r) => viewRecord(dataDir, r, { projectRoot })) };
+  return { count: recs.length, items: recs.map((r) => f_viewRecord(dataDir, r, { projectRoot })) };
 }
 
 export function confirmDetail(dataDir, itemId, { projectRoot = null } = {}) {
   const rec = confirmOf(dataDir, itemId);
   if (!rec) throw new AtbError(`${itemId} 没有挂起确认记录（atb confirm list 查看全部）`);
-  const view = viewRecord(dataDir, rec, { projectRoot });
+  const view = f_viewRecord(dataDir, rec, { projectRoot });
   view.events = (rec.events || []).slice();
   view.archivedRounds = (readConfirms(dataDir).archived[itemId] || []).length;
   if (rec.kind === 'develop') {
     // BUG-20260915-003：文件表与计数/核验同源（候选范围实时扫描 + 归属分组 + 变更类型 +
     // 逐文件当前状态）；无法扫描回退声明字段口径并标记 scopeUnknown（「待核对」）。
-    const scope = scopeOfRec(dataDir, projectRoot, rec);
+    const scope = f_scopeOfRec(dataDir, projectRoot, rec);
     const root = projectRoot || rec.projectRoot;
     if (scope && root) {
-      const paths = scopePaths(scope).map((x) => x.path);
+      const paths = f_scopePaths(scope).map((x) => x.path);
       const states = pathStates(root, paths);
-      view.files = scopePaths(scope).map((x) => ({
+      view.files = f_scopePaths(scope).map((x) => ({
         path: x.path,
         group: scope.attributed.includes(x) ? 'own' : 'undetermined',
         kind: x.kind,

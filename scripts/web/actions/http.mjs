@@ -11,7 +11,7 @@ export function apiUrl(pathname, project) {
 
 // 请求体归一：普通对象 body 序列化为 JSON 文本并补 Content-Type（浏览器 fetch 不接受对象
 // body）；字符串 / 其他形态原样透传（调用方已自行序列化或为非 JSON 载荷）。
-function apiOpts(opts = {}) {
+function f_apiOpts(opts = {}) {
   if (opts.body && typeof opts.body === 'object') {
     return {
       ...opts,
@@ -32,7 +32,7 @@ export function apiError(status, statusText, body) {
 }
 
 export async function fetchApi(pathname, opts = {}, project) {
-  const r = await fetch(apiUrl(pathname, project), apiOpts(opts));
+  const r = await fetch(apiUrl(pathname, project), f_apiOpts(opts));
   let j = {};
   try { j = await r.json(); } catch {}
   if (!r.ok) throw apiError(r.status, r.statusText, j);
@@ -43,7 +43,7 @@ export async function fetchApi(pathname, opts = {}, project) {
 // headers }，让调用方（编排或用例）自行判定契约（创建 201、守卫 400/403/404、二进制附件等）。
 // body 的 JSON 解析用响应对象的 json()（宿主侧替身预解析，保证 realm 一致），本模块不做本地 parse。
 export async function fetchApiResponse(pathname, opts = {}, project) {
-  const r = await fetch(apiUrl(pathname, project), apiOpts(opts));
+  const r = await fetch(apiUrl(pathname, project), f_apiOpts(opts));
   let body = {};
   let text;
   try {

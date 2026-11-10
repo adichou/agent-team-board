@@ -73,41 +73,41 @@ export class GitStageError extends Error {
   }
 }
 
-const head = (s, n = 8) => String(s || '').trim().split('\n').filter(Boolean).slice(0, n).join('\n');
+const f_head = (s, n = 8) => String(s || '').trim().split('\n').filter(Boolean).slice(0, n).join('\n');
 
 /* ---------- 单阶段实现 ---------- */
 
-async function gitCmd(ctx, args, label, { raw = false } = {}) {
+async function f_gitCmd(ctx, args, label, { raw = false } = {}) {
   const { exec, projectRoot } = ctx;
   const r = await exec('git', args, { cwd: projectRoot });
-  if (label) ctx.log(`${label}：git ${args[0]} → exit ${r.code}${r.stderr ? `\n${head(r.stderr, 4)}` : ''}`);
+  if (label) ctx.log(`${label}：git ${args[0]} → exit ${r.code}${r.stderr ? `\n${f_head(r.stderr, 4)}` : ''}`);
   if (r.code !== 0) {
-    throw new GitStageError(`${label || 'git 命令'}失败：${head(scrubSecrets(r.stderr || r.stdout), 3)}`, 'git-error');
+    throw new GitStageError(`${label || 'git 命令'}失败：${f_head(scrubSecrets(r.stderr || r.stdout), 3)}`, 'git-error');
   }
   return raw ? r.stdout : r.stdout.trim();
 }
 
-async function tryGit(ctx, args) {
+async function f_tryGit(ctx, args) {
   try {
-    return await gitCmd(ctx, args, null);
+    return await f_gitCmd(ctx, args, null);
   } catch {
     return null;
   }
 }
 
 // 1. freeze：校验配置输入并冻结（无 remote / 非法 ref / 缺失校验配置明确阻塞）
-async function stageFreeze(ctx) {
+async function f_stageFreeze(ctx) {
   const { run } = ctx;
   const { remote, sourceBranch, targetBranch, tagName, checkCommand } = run.config;
   let remoteUrl;
   try {
-    remoteUrl = await gitCmd(ctx, ['remote', 'get-url', remote], `读取 remote「${remote}」`);
+    remoteUrl = await f_gitCmd(ctx, ['remote', 'get-url', remote], `读取 remote「${remote}」`);
   } catch (e) {
     throw new GitStageError(`未找到已配置的 remote「${remote}」：请先在仓库配置远端后再发布（本地预检明确阻塞，不跳过）`, 'no-remote', { remote });
   }
   let sourceOid;
   try {
-    sourceOid = await gitCmd(ctx, ['rev-parse', '--verify', `${sourceBranch}^{commit}`], `解析源分支 ${sourceBranch}`);
+    sourceOid = await f_gitCmd(ctx, ['rev-parse', '--verify', `${sourceBranch}^{commit}`], `解析源分支 ${sourceBranch}`);
   } catch {
     throw new GitStageError(`源分支「${sourceBranch}」不存在或无法解析提交`, 'bad-ref');
   }
@@ -115,7 +115,7 @@ async function stageFreeze(ctx) {
   if (tagName) {
     let tagOid;
     try {
-      tagOid = await gitCmd(ctx, ['rev-parse', '--verify', `refs/tags/${tagName}^{commit}`], `解析标签 ${tagName}`);
+      tagOid = await f_gitCmd(ctx, ['rev-parse', '--verify', `refs/tags/${tagName}^{commit}`], `解析标签 ${tagName}`);
     } catch {
       throw new GitStageError(`标签「${tagName}」在本地不存在：请先创建指向发布提交的标签（标签必须指向冻结提交，系统不自动改写仓库）`, 'bad-ref');
     }
@@ -131,22 +131,22 @@ async function stageFreeze(ctx) {
 }
 
 // 2. local-precheck：仓库 / 非 detached / 冻结提交存在 / 无未完成 merge-rebase / 工作区干净
-async function stageLocalPrecheck(ctx) {
+async function f_stageLocalPrecheck(ctx) {
   const { run, projectRoot } = ctx;
-  const inside = await tryGit(ctx, ['rev-parse', '--is-inside-work-tree']);
+  const inside = await f_tryGit(ctx, ['rev-parse', '--is-inside-work-tree']);
   if (inside !== 'true') throw new GitStageError('当前目录不是 Git 工作区', 'not-repo');
-  const headRef = await tryGit(ctx, ['symbolic-ref', '-q', 'HEAD']);
+  const headRef = await f_tryGit(ctx, ['symbolic-ref', '-q', 'HEAD']);
   if (headRef == null) throw new GitStageError('HEAD 处于 detached 状态：请先检出分支后再发布', 'detached');
   const sourceOid = run.frozen.sourceOid;
-  const still = await tryGit(ctx, ['rev-parse', '--verify', `${sourceOid}^{commit}`]);
+  const still = await f_tryGit(ctx, ['rev-parse', '--verify', `${sourceOid}^{commit}`]);
   if (!still) throw new GitStageError(`冻结的源提交 ${sourceOid.slice(0, 8)} 已不存在（历史被改写？）`, 'source-gone');
-  const gitDir = path.join(projectRoot, await gitCmd(ctx, ['rev-parse', '--git-dir'], '定位 .git'));
-  const mergeHead = await tryGit(ctx, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']);
+  const gitDir = path.join(projectRoot, await f_gitCmd(ctx, ['rev-parse', '--git-dir'], '定位 .git'));
+  const mergeHead = await f_tryGit(ctx, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']);
   if (mergeHead || fs.existsSync(path.join(gitDir, 'rebase-merge')) || fs.existsSync(path.join(gitDir, 'rebase-apply'))) {
     throw new GitStageError('存在未完成的 merge / rebase：请先完成或中止后再发布', 'in-progress');
   }
   // porcelain 的前两列是状态；保留首行空格，避免固定列路径解析错位。
-  const status = await gitCmd(ctx, ['status', '--porcelain'], '检查工作区', { raw: true });
+  const status = await f_gitCmd(ctx, ['status', '--porcelain'], '检查工作区', { raw: true });
   // 看板目录（agent-team-board/，REQ-20260916-007）是看板自身写入（条目文档 / 运行记录 / 阶段日志），
   // 不属于发布内容、也不应自阻塞流水线；其余任何脏路径（含暂存区）均阻塞。
   const BOARD_DIR = 'agent-team-board/'; // REQ-20260916-007：新板根（runtime 被忽略，实际豁免 data/ 用户文档与迁移过渡路径）
@@ -172,7 +172,7 @@ async function stageLocalPrecheck(ctx) {
 }
 
 // 3. fetch-remote：读取远端 OID 并判定 相同/可快进/落后/分叉；受保护分支阻塞
-async function stageFetchRemote(ctx) {
+async function f_stageFetchRemote(ctx) {
   const { run, cfg } = ctx;
   const { remote, targetBranch } = run.config;
   const remoteUrl = run.frozen.remoteUrl;
@@ -187,15 +187,15 @@ async function stageFetchRemote(ctx) {
   const sourceOid = run.frozen.sourceOid;
   const out = await ctx.exec('git', ['ls-remote', remote, `refs/heads/${targetBranch}`], { cwd: ctx.projectRoot, timeoutMs: 20000 });
   if (out.code !== 0) {
-    throw new GitStageError(`读取远端失败（git ls-remote）：${head(scrubSecrets(out.stderr || out.stdout), 3)}`, 'remote-unreachable');
+    throw new GitStageError(`读取远端失败（git ls-remote）：${f_head(scrubSecrets(out.stderr || out.stdout), 3)}`, 'remote-unreachable');
   }
   const remoteOid = (out.stdout.trim().split('\t')[0]) || null;
   // 本地缺远端对象时 fetch 目标引用（只更新本地对象库，不动本地分支），
   // 使 merge-base 祖先判定可用（否则落后 / 分叉无法区分）
   if (remoteOid) {
-    const known = await tryGit(ctx, ['cat-file', '-e', `${remoteOid}^{commit}`]);
+    const known = await f_tryGit(ctx, ['cat-file', '-e', `${remoteOid}^{commit}`]);
     if (known == null) {
-      await gitCmd(ctx, ['fetch', remote, targetBranch], `获取远端引用 ${targetBranch}`);
+      await f_gitCmd(ctx, ['fetch', remote, targetBranch], `获取远端引用 ${targetBranch}`);
     }
   }
   let relation;
@@ -204,11 +204,11 @@ async function stageFetchRemote(ctx) {
   } else if (remoteOid === sourceOid) {
     relation = 'same';
   } else {
-    const ff = await tryGit(ctx, ['merge-base', '--is-ancestor', remoteOid, sourceOid]);
+    const ff = await f_tryGit(ctx, ['merge-base', '--is-ancestor', remoteOid, sourceOid]);
     if (ff != null) {
       relation = 'fast-forward';
     } else {
-      const behind = await tryGit(ctx, ['merge-base', '--is-ancestor', sourceOid, remoteOid]);
+      const behind = await f_tryGit(ctx, ['merge-base', '--is-ancestor', sourceOid, remoteOid]);
       if (behind != null) {
         throw new GitStageError(
           `目标分支在远端领先于源提交（本地落后）：请先同步远端变更再发布（流水线不自动改写历史）`,
@@ -228,7 +228,7 @@ async function stageFetchRemote(ctx) {
 }
 
 // 4. quality-check：冻结提交的隔离 worktree 内执行项目校验命令
-async function stageQualityCheck(ctx) {
+async function f_stageQualityCheck(ctx) {
   const { run, dataDir } = ctx;
   const sourceOid = run.frozen.sourceOid;
   const command = run.config.checkCommand;
@@ -237,30 +237,30 @@ async function stageQualityCheck(ctx) {
   try {
     const addOut = await ctx.exec('git', ['worktree', 'add', '--detach', workDir, sourceOid], { cwd: ctx.projectRoot, timeoutMs: 60000 });
     if (addOut.code !== 0) {
-      throw new GitStageError(`创建隔离工作目录失败：${head(scrubSecrets(addOut.stderr || addOut.stdout), 3)}`, 'worktree');
+      throw new GitStageError(`创建隔离工作目录失败：${f_head(scrubSecrets(addOut.stderr || addOut.stdout), 3)}`, 'worktree');
     }
     added = true;
     ctx.log(`隔离工作目录：${workDir}（冻结提交 ${sourceOid.slice(0, 8)}）；执行校验：${command}`);
     const check = await ctx.exec('sh', ['-c', command], { cwd: workDir, timeoutMs: ctx.cfg.checkTimeoutMs || 600000 });
     const log = `${check.stdout || ''}${check.stderr ? `\n${check.stderr}` : ''}`.trim();
-    if (log) ctx.log(`校验输出：\n${head(log, 30)}`);
+    if (log) ctx.log(`校验输出：\n${f_head(log, 30)}`);
     if (check.code !== 0) {
       throw new GitStageError(`质量检查未通过（exit ${check.code}）：失败不可继续推送`, 'check-failed', {
-        command, exitCode: check.code, log: head(log, 50),
+        command, exitCode: check.code, log: f_head(log, 50),
       });
     }
-    return { command, exitCode: 0, log: head(log, 20), workDir };
+    return { command, exitCode: 0, log: f_head(log, 20), workDir };
   } finally {
     if (added) {
       const rm = await ctx.exec('git', ['worktree', 'remove', '--force', workDir], { cwd: ctx.projectRoot, timeoutMs: 60000 });
-      if (rm.code !== 0) ctx.log(`清理隔离工作目录失败（不影响判定）：${head(rm.stderr, 2)}`);
+      if (rm.code !== 0) ctx.log(`清理隔离工作目录失败（不影响判定）：${f_head(rm.stderr, 2)}`);
     }
     void dataDir;
   }
 }
 
 // 5. plan：待发布提交 + 标签冲突检测 + atomic 探测（dry-run 仅为预检）
-async function stagePlan(ctx) {
+async function f_stagePlan(ctx) {
   const { run } = ctx;
   const { remote, sourceBranch, targetBranch, tagName } = run.config;
   const sourceOid = run.frozen.sourceOid;
@@ -269,13 +269,13 @@ async function stagePlan(ctx) {
 
   let commits = [];
   if (remoteOid == null) {
-    commits = (await tryGit(ctx, ['log', '--oneline', '-30', sourceOid]) || '').split('\n').filter(Boolean);
+    commits = (await f_tryGit(ctx, ['log', '--oneline', '-30', sourceOid]) || '').split('\n').filter(Boolean);
     ctx.log('目标分支在远端不存在：将首次推送（新建远端分支）');
   } else if (fetch.relation === 'same') {
     commits = [];
     ctx.log('远端已与源提交一致：无待推送提交');
   } else {
-    commits = (await gitCmd(ctx, ['log', '--oneline', `${remoteOid}..${sourceOid}`], '统计待发布提交')).split('\n').filter(Boolean);
+    commits = (await f_gitCmd(ctx, ['log', '--oneline', `${remoteOid}..${sourceOid}`], '统计待发布提交')).split('\n').filter(Boolean);
   }
 
   // 标签：远端已有不同指向 → 拒绝覆盖；同指向 → 跳过重复推送
@@ -283,7 +283,7 @@ async function stagePlan(ctx) {
   if (tagName) {
     const tagOut = await ctx.exec('git', ['ls-remote', remote, `refs/tags/${tagName}`], { cwd: ctx.projectRoot, timeoutMs: 20000 });
     if (tagOut.code !== 0) {
-      throw new GitStageError(`读取远端标签失败：${head(scrubSecrets(tagOut.stderr), 2)}`, 'remote-unreachable');
+      throw new GitStageError(`读取远端标签失败：${f_head(scrubSecrets(tagOut.stderr), 2)}`, 'remote-unreachable');
     }
     const existing = tagOut.stdout.trim().split('\t')[0] || null;
     if (existing && existing !== sourceOid) {
@@ -312,14 +312,14 @@ async function stagePlan(ctx) {
       if (/atomic/i.test(errText)) {
         throw new GitStageError('远端不支持 atomic 推送：分支与标签无法原子同批发布。已阻塞（不静默降级为部分发布），请与远端管理员确认 receive.advertiseAtomic 或分两次发布', 'atomic-unsupported');
       }
-      throw new GitStageError(`推送预演（dry-run）失败：${head(errText, 3)}`, 'dry-run-failed');
+      throw new GitStageError(`推送预演（dry-run）失败：${f_head(errText, 3)}`, 'dry-run-failed');
     }
     atomic = true;
     ctx.log('atomic dry-run 通过：分支与标签将原子同批推送');
   } else if (pushAnything) {
     const dry = await ctx.exec('git', ['push', '--dry-run', remote, ...pushRefs], { cwd: ctx.projectRoot, timeoutMs: 60000 });
     if (dry.code !== 0) {
-      throw new GitStageError(`推送预演（dry-run）失败：${head(scrubSecrets(dry.stderr || dry.stdout), 3)}`, 'dry-run-failed');
+      throw new GitStageError(`推送预演（dry-run）失败：${f_head(scrubSecrets(dry.stderr || dry.stdout), 3)}`, 'dry-run-failed');
     }
     ctx.log('dry-run 预检通过（仅为预检，未推送）');
   }
@@ -333,14 +333,14 @@ async function stagePlan(ctx) {
 }
 
 // 6. push：计划复核 → 只推选定引用（默认仅快进，无 force/mirror/--all）
-async function stagePush(ctx) {
+async function f_stagePush(ctx) {
   const { run } = ctx;
   const { remote, sourceBranch, targetBranch } = run.config;
   const plan = run.stages.find((s) => s.key === 'plan')?.result || {};
   const sourceOid = run.frozen.sourceOid;
 
   // 计划有效性：源提交与远端均不得在计划确认后变化（并发远端更新不覆盖历史）
-  const srcNow = await tryGit(ctx, ['rev-parse', `refs/heads/${sourceBranch}`]);
+  const srcNow = await f_tryGit(ctx, ['rev-parse', `refs/heads/${sourceBranch}`]);
   if (srcNow !== sourceOid) {
     throw new GitStageError('发布计划已失效：源分支在计划确认后指向了新提交。请重新预检并启动新计划', 'plan-stale');
   }
@@ -380,21 +380,21 @@ async function stagePush(ctx) {
     throw e;
   }
   if (out.code !== 0) {
-    throw new GitStageError(`推送被拒绝：${head(scrubSecrets(out.stderr || out.stdout), 4)}`, 'push-rejected');
+    throw new GitStageError(`推送被拒绝：${f_head(scrubSecrets(out.stderr || out.stdout), 4)}`, 'push-rejected');
   }
-  ctx.log(head(out.stderr || '推送完成', 6));
-  return { note: head(out.stderr || '推送完成', 10) };
+  ctx.log(f_head(out.stderr || '推送完成', 6));
+  return { note: f_head(out.stderr || '推送完成', 10) };
 }
 
 // 7. verify：读取远端实际 ref 与冻结 OID 比对，一致才标成功
-async function stageVerify(ctx) {
+async function f_stageVerify(ctx) {
   const { run } = ctx;
   const { remote, targetBranch, tagName } = run.config;
   const sourceOid = run.frozen.sourceOid;
   const refs = [`refs/heads/${targetBranch}`, ...(tagName ? [`refs/tags/${tagName}`] : [])];
   const out = await ctx.exec('git', ['ls-remote', remote, ...refs], { cwd: ctx.projectRoot, timeoutMs: 20000 });
   if (out.code !== 0) {
-    throw new GitStageError(`核验读取远端失败：${head(scrubSecrets(out.stderr), 3)}`, 'verify-unreachable');
+    throw new GitStageError(`核验读取远端失败：${f_head(scrubSecrets(out.stderr), 3)}`, 'verify-unreachable');
   }
   const actual = {};
   for (const line of out.stdout.trim().split('\n').filter(Boolean)) {
@@ -425,13 +425,13 @@ async function stageVerify(ctx) {
 }
 
 const STAGE_IMPLS = {
-  freeze: stageFreeze,
-  'local-precheck': stageLocalPrecheck,
-  'fetch-remote': stageFetchRemote,
-  'quality-check': stageQualityCheck,
-  plan: stagePlan,
-  push: stagePush,
-  verify: stageVerify,
+  freeze: f_stageFreeze,
+  'local-precheck': f_stageLocalPrecheck,
+  'fetch-remote': f_stageFetchRemote,
+  'quality-check': f_stageQualityCheck,
+  plan: f_stagePlan,
+  push: f_stagePush,
+  verify: f_stageVerify,
 };
 
 /* ---------- 流水线驱动 ---------- */

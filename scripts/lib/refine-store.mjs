@@ -10,7 +10,7 @@
 // 文档基线在领取时点重冻结（BUG-20260908-011），仅用于 done 回执「文档确有变更」核验。
 
 import fs from 'litenvi-node/lite-fs.mjs';
-import { applyLitenviPrompt, litenviInstructions } from './litenvi-policy.mjs';
+import { pkg_applyLitenviPrompt, pkg_litenviInstructions } from './litenvi-policy.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -88,7 +88,7 @@ const UI_DEMO_QUALITY = REFINE_UI_DEMO_QUALITY;
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ATB_PATH = path.join(pluginRoot, 'scripts', 'atb.mjs');
 
-const readJson = (file) => {
+const f_readJson = (file) => {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
@@ -96,7 +96,7 @@ const readJson = (file) => {
   }
 };
 
-const nowIso = () => new Date().toISOString();
+const f_nowIso = () => new Date().toISOString();
 
 export function refineDir(dataDir) {
   return path.join(dataDir, 'runtime', 'refine');
@@ -111,7 +111,7 @@ export function refineRunDir(dataDir, runId) {
   if (!/^run-\d{8}-\d{6}-[0-9a-f]{4,}$/.test(String(runId))) throw new AtbError(`非法 runId：${runId}`);
   return path.join(refineRunsDir(dataDir), runId);
 }
-function refineBatchPath(dataDir, batchId) {
+function f_refineBatchPath(dataDir, batchId) {
   if (!/^RFB-\d{8}-\d{3,}$/.test(String(batchId))) throw new AtbError(`非法完善批次号：${batchId}`);
   return path.join(refineBatchesDir(dataDir), batchId, 'batch.json');
 }
@@ -121,7 +121,7 @@ export function ensureRefine(dataDir) {
   fs.mkdirSync(refineBatchesDir(dataDir), { recursive: true });
   fs.mkdirSync(refineRunsDir(dataDir), { recursive: true });
   const settingsPath = path.join(refineDir(dataDir), 'settings.json');
-  if (!readJson(settingsPath)) {
+  if (!f_readJson(settingsPath)) {
     writeJsonAtomic(settingsPath, { version: 1, counters: { batch: 0, run: 0 } });
   }
   const gi = path.join(dataDir, 'runtime', '.gitignore');
@@ -132,13 +132,13 @@ export function ensureRefine(dataDir) {
   if (add.length) fs.writeFileSync(gi, cur.replace(/\n*$/, '\n') + add.join('\n') + '\n');
 }
 
-function nextRefineId(dataDir, kind) {
+function f_nextRefineId(dataDir, kind) {
   const lockPath = path.join(dataDir, 'runtime', '.locks', 'refine-id.lock');
-  acquireLock(lockPath, REFINE_ID_LOCK_STALE_MS, { pid: process.pid, at: nowIso() });
+  acquireLock(lockPath, REFINE_ID_LOCK_STALE_MS, { pid: process.pid, at: f_nowIso() });
   try {
     ensureRefine(dataDir);
     const settingsPath = path.join(refineDir(dataDir), 'settings.json');
-    const cfg = readJson(settingsPath) || { version: 1, counters: {} };
+    const cfg = f_readJson(settingsPath) || { version: 1, counters: {} };
     cfg.counters[kind] = (cfg.counters[kind] || 0) + 1;
     writeJsonAtomic(settingsPath, cfg);
     return { seq: cfg.counters[kind], id: `${kind === 'batch' ? 'RFB' : 'run'}-${localDateStamp()}-${String(cfg.counters[kind]).padStart(3, '0')}` };
@@ -150,7 +150,7 @@ function nextRefineId(dataDir, kind) {
 // ---------- 完整性分析（启发式，保守报告关键缺失） ----------
 
 // 按 '## ' 标题切节；返回 { heading → 正文行[] }
-function sectionsOf(text) {
+function f_sectionsOf(text) {
   const out = {};
   let cur = '__head__';
   for (const line of String(text || '').split('\n')) {
@@ -165,21 +165,21 @@ function sectionsOf(text) {
   return out;
 }
 
-function findSection(sections, prefix) {
+function f_findSection(sections, prefix) {
   const key = Object.keys(sections).find((k) => k.startsWith(prefix));
   return key != null ? sections[key] : undefined; // undefined=节缺失；[]=节存在但为空
 }
 
 // 私有：兼容背景/痛点/规格三段正文，单独索引其嵌套的界面展示，保留旧文档解析口径。
 function f_analysisDocument(text) {
-  const top = sectionsOf(text);
-  const parts = ['背景', '痛点', '规格'].map(name => findSection(top, name));
+  const top = f_sectionsOf(text);
+  const parts = ['背景', '痛点', '规格'].map(name => f_findSection(top, name));
   if (parts.some(part => part === undefined)) return { sections: top, parts: null };
-  return { sections: sectionsOf(String(text).replace(/^#{3,6}(\s+)/gm, '##$1')), parts };
+  return { sections: f_sectionsOf(String(text).replace(/^#{3,6}(\s+)/gm, '##$1')), parts };
 }
 
 // 节正文剥空行与「（待补充）」占位后是否有实质内容；bareNumbering 兼容仅编号占位
-function bodyMeaningful(lines, { bareNumbering = false } = {}) {
+function f_bodyMeaningful(lines, { bareNumbering = false } = {}) {
   for (const raw of lines || []) {
     let s = raw.trim();
     if (!s) continue;
@@ -198,7 +198,7 @@ function bodyMeaningful(lines, { bareNumbering = false } = {}) {
 const UI_KEYWORDS = ['界面', 'UI', '页面', '弹窗', '面板', '按钮', '输入框', '布局', '拖拽', '抽屉', '顶栏', '边框'];
 
 // REQ-20260908-021：ui-demo.html 状态——missing=缺失；placeholder=空/仅注释占位；ok=有实质内容
-function uiDemoState(dir) {
+function f_uiDemoState(dir) {
   let raw = null;
   try { raw = fs.readFileSync(path.join(dir, UI_DEMO_FILE), 'utf8'); } catch { return 'missing'; }
   const stripped = raw.replace(/<!--[\s\S]*?-->/g, '').trim();
@@ -212,19 +212,19 @@ function uiDemoState(dir) {
 //    缺 ui-demo.html → 涉及 UI 缺 ui-demo.html 演示；文件空/仅注释占位 → ui-demo.html 演示待补充；
 //    节正文未链接 ./ui-demo.html → 界面展示节未链接 ./ui-demo.html（ASCII 线框降为可选补充）。
 //    兜底：节内写明「不涉及界面改动」即视为有效内容，不做演示三查（启发式误判保护，沿用 015）。
-function uiDemoReasons(secs, probeText, dir) {
+function f_uiDemoReasons(secs, probeText, dir) {
   const reasons = [];
-  const demo = findSection(secs, '界面展示');
+  const demo = f_findSection(secs, '界面展示');
   const demoText = demo === undefined ? '' : demo.join('');
   const isUiItem = UI_KEYWORDS.some((k) => probeText.includes(k))
     || demoText.includes(UI_DEMO_FILE); // 节内自行链接演示文件亦视为 UI 单
   const declaredNonUi = demo !== undefined && demoText.includes('不涉及界面改动');
   if (demo === undefined) {
     if (UI_KEYWORDS.some((k) => probeText.includes(k))) reasons.push('涉及 UI 需界面展示');
-  } else if (!bodyMeaningful(demo)) {
+  } else if (!f_bodyMeaningful(demo)) {
     reasons.push('界面展示待补充');
   } else if (isUiItem && !declaredNonUi) {
-    const st = uiDemoState(dir);
+    const st = f_uiDemoState(dir);
     if (st === 'missing') reasons.push('涉及 UI 缺 ui-demo.html 演示');
     else if (st === 'placeholder') reasons.push('ui-demo.html 演示待补充');
     else if (!demoText.includes(UI_DEMO_FILE)) reasons.push('界面展示节未链接 ./ui-demo.html');
@@ -238,18 +238,18 @@ function uiDemoReasons(secs, probeText, dir) {
 // 登记未带 --desc 时现象/期望为「（待补充）」占位文本，标题中的 UI 关键词（如「操作按钮」）
 // 此前不参与探测导致领取漏报（BUG-20260910-011 成因 3）。
 // 背景/痛点/规格三段式按三段正文整体探测，Bug 仍保留标题探测；嵌套界面展示由结构适配器索引。
-function h1TitleOf(secs) {
+function f_h1TitleOf(secs) {
   return (secs['__head__'] || []).filter((l) => /^#\s+\S/.test(l.trim())).join('');
 }
-function uiProbeOf(secs, type, parts = null) {
-  if (parts) return (type === 'bug' ? h1TitleOf(secs) : '') + parts.flat().join('');
+function f_uiProbeOf(secs, type, parts = null) {
+  if (parts) return (type === 'bug' ? f_h1TitleOf(secs) : '') + parts.flat().join('');
   if (type === 'requirement') {
-    const desc = findSection(secs, '描述');
+    const desc = f_findSection(secs, '描述');
     return desc === undefined ? '' : desc.join('');
   }
-  const phen = findSection(secs, '现象');
-  const want = findSection(secs, '期望');
-  return h1TitleOf(secs) + [phen, want].map((s) => (s === undefined ? '' : s.join(''))).join('');
+  const phen = f_findSection(secs, '现象');
+  const want = f_findSection(secs, '期望');
+  return f_h1TitleOf(secs) + [phen, want].map((s) => (s === undefined ? '' : s.join(''))).join('');
 }
 
 // BUG-20260910-011：done 回执完整性门槛（范围：UI 演示三查，design.md 定案 1）——只重跑 UI 演示
@@ -260,7 +260,7 @@ export function uiDemoGateReasons(dir, type) {
   let readme = null;
   try { readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8'); } catch { return []; }
   const { sections: secs, parts } = f_analysisDocument(readme);
-  return uiDemoReasons(secs, uiProbeOf(secs, type, parts), dir);
+  return f_uiDemoReasons(secs, f_uiProbeOf(secs, type, parts), dir);
 }
 
 export function analyzeItemDocs(dir, type) {
@@ -275,36 +275,36 @@ export function analyzeItemDocs(dir, type) {
     if (parts) {
       // 新结构的验收条件归入规格，不再要求重复生成旧版四节或顶层验收标题。
       for (const [i, name] of ['背景', '痛点', '规格'].entries()) {
-        if (!bodyMeaningful(parts[i].filter(line => !/^#{3,6}\s/.test(line)))) reasons.push(`README ${name}待补充`);
+        if (!f_bodyMeaningful(parts[i].filter(line => !/^#{3,6}\s/.test(line)))) reasons.push(`README ${name}待补充`);
       }
-      reasons.push(...uiDemoReasons(secs, uiProbeOf(secs, type, parts), dir));
+      reasons.push(...f_uiDemoReasons(secs, f_uiProbeOf(secs, type, parts), dir));
       const totalLen = parts.flat().join('').replace(/\s/g, '').replace(/[（(]?待补充[)）]?/g, '').length;
       if (totalLen < 30) reasons.push('README 说明过简');
       return { complete: reasons.length === 0, reasons };
     }
-    const desc = findSection(secs, '描述');
-    if (desc !== undefined && !bodyMeaningful(desc)) reasons.push('README 描述待补充');
+    const desc = f_findSection(secs, '描述');
+    if (desc !== undefined && !f_bodyMeaningful(desc)) reasons.push('README 描述待补充');
     if (type === 'requirement') {
-      const acc = findSection(secs, '验收标准');
+      const acc = f_findSection(secs, '验收标准');
       if (acc === undefined) reasons.push('缺验收标准');
-      else if (!bodyMeaningful(acc, { bareNumbering: true })) reasons.push('验收标准待补充');
+      else if (!f_bodyMeaningful(acc, { bareNumbering: true })) reasons.push('验收标准待补充');
       // REQ-20260908-015：完善判定收敛到 README——design/test-cases 属开发阶段文档，不再产生缺失原因。
       // REQ-20260908-021：涉及 UI 的需求，界面展示须为条目目录内可交互 html 演示（详见 uiDemoReasons 注释）。
-      reasons.push(...uiDemoReasons(secs, uiProbeOf(secs, 'requirement'), dir));
+      reasons.push(...f_uiDemoReasons(secs, f_uiProbeOf(secs, 'requirement'), dir));
     } else {
-      const phen = findSection(secs, '现象');
-      if (phen === undefined || !bodyMeaningful(phen)) reasons.push('缺现象说明');
-      const repro = findSection(secs, '复现');
-      if (repro === undefined || !bodyMeaningful(repro, { bareNumbering: true })) reasons.push('缺复现步骤');
-      const want = findSection(secs, '期望');
-      if (want === undefined || !bodyMeaningful(want)) reasons.push('缺期望结果');
-      const acc = findSection(secs, '验收');
-      if (acc === undefined || !bodyMeaningful(acc)) reasons.push('缺验收说明');
+      const phen = f_findSection(secs, '现象');
+      if (phen === undefined || !f_bodyMeaningful(phen)) reasons.push('缺现象说明');
+      const repro = f_findSection(secs, '复现');
+      if (repro === undefined || !f_bodyMeaningful(repro, { bareNumbering: true })) reasons.push('缺复现步骤');
+      const want = f_findSection(secs, '期望');
+      if (want === undefined || !f_bodyMeaningful(want)) reasons.push('缺期望结果');
+      const acc = f_findSection(secs, '验收');
+      if (acc === undefined || !f_bodyMeaningful(acc)) reasons.push('缺验收说明');
       // BUG-20260908-017：涉及 UI 的 Bug 与需求同等对待——以 标题+现象+期望行为 节为启发式探测文本
       //（BUG-20260910-011：探测文本纳入 README 一级标题行，见 uiProbeOf 注释），界面展示节 +
       // ui-demo.html 演示三查同需求侧口径（演示内容建议对照缺陷现象与期望修复后状态，见提示词）；
       // 不涉及 UI 的 Bug 不受影响。
-      reasons.push(...uiDemoReasons(secs, uiProbeOf(secs, 'bug'), dir));
+      reasons.push(...f_uiDemoReasons(secs, f_uiProbeOf(secs, 'bug'), dir));
     }
     // 说明过简：描述 + 验收（Bug 为现象/复现/期望/验收）实质内容合计 <30 字
     const bodyKeys = Object.keys(secs).filter((k) =>
@@ -322,7 +322,7 @@ export function analyzeItemDocs(dir, type) {
 // REQ-20260908-021：纳入约定的演示文件 ui-demo.html（存在时计入）——只补交互演示的 done 回执同样可记账。
 // REQ-20260908-025：指纹自带算法版本，返回 `v<N>:<40hex>`——四处冻结点（创建/吸收/重排队/领取）
 // 均经本函数落盘，基线随冻结时点携带算法版本；比对一律走 docsUnchangedSince（按基线版本口径重算）。
-function hashFiles(dir, files) {
+function f_hashFiles(dir, files) {
   const h = crypto.createHash('sha1');
   for (const name of files) {
     let content = null;
@@ -339,7 +339,7 @@ function hashFiles(dir, files) {
 export function docsFingerprintAt(dir, version) {
   const spec = FINGERPRINT_VERSIONS.find((v) => v.version === Number(version));
   if (!spec) throw new AtbError(`未知指纹算法版本：v${version}`);
-  return hashFiles(dir, spec.files);
+  return f_hashFiles(dir, spec.files);
 }
 
 export function docsFingerprint(dir) {
@@ -360,10 +360,10 @@ export function docsUnchangedSince(dir, baseline) {
   const m = /^v(\d+):([0-9a-f]{40})$/.exec(raw);
   if (m) {
     const spec = FINGERPRINT_VERSIONS.find((v) => v.version === Number(m[1]));
-    return spec ? hashFiles(dir, spec.files) === m[2] : false;
+    return spec ? f_hashFiles(dir, spec.files) === m[2] : false;
   }
   if (/^[0-9a-f]{40}$/.test(raw)) {
-    return FINGERPRINT_VERSIONS.some((v) => hashFiles(dir, v.files) === raw);
+    return FINGERPRINT_VERSIONS.some((v) => f_hashFiles(dir, v.files) === raw);
   }
   return false;
 }
@@ -392,21 +392,21 @@ export function refineCandidates(dataDir) {
 // ---------- 批次账本 ----------
 
 export function getRefineBatch(dataDir, batchId) {
-  const b = readJson(refineBatchPath(dataDir, batchId));
+  const b = f_readJson(f_refineBatchPath(dataDir, batchId));
   if (!b || b.batchId !== batchId) throw new AtbError(`找不到完善批次：${batchId}`);
   return b;
 }
 
-function saveRefineBatch(dataDir, batch) {
-  batch.lastActivityAt = nowIso();
-  writeJsonAtomic(refineBatchPath(dataDir, batch.batchId), batch);
+function f_saveRefineBatch(dataDir, batch) {
+  batch.lastActivityAt = f_nowIso();
+  writeJsonAtomic(f_refineBatchPath(dataDir, batch.batchId), batch);
 }
 
 export function listRefineBatches(dataDir) {
   const dir = refineBatchesDir(dataDir);
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir)
-    .map((n) => readJson(path.join(dir, n, 'batch.json')))
+    .map((n) => f_readJson(path.join(dir, n, 'batch.json')))
     .filter(Boolean)
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 }
@@ -483,7 +483,7 @@ export function buildRefinePrompt({ projectRoot, batchId = null, developer = nul
     '条目状态约束：',
     ...constraintLines,
   ];
-  return applyLitenviPrompt([...common, '', ...params].join('\n'), projectRoot, 'refine');
+  return pkg_applyLitenviPrompt([...common, '', ...params].join('\n'), projectRoot, 'refine');
 }
 
 // codex 单项提示词：条目目录/缺失原因/执行编号行供测试夹具与运行核验解析，保持整行稳定形态
@@ -527,7 +527,7 @@ export function buildRefineWorkerPrompt({ item, projectRoot, atbPath = ATB_PATH,
     // 末行续行（OFF/ON 约束行均以「、」收尾续接本行）：test-report/git commit 禁令与只编辑 markdown 许可
     `不要写 test-report.md、不要 git commit；只编辑条目目录下的 markdown（涉及 UI 的需求或 Bug 可另建约定的 ${UI_DEMO_FILE}）。`,
   ];
-  return applyLitenviPrompt([...common, '', ...params].join('\n'), projectRoot, 'refine', testingInstructions);
+  return pkg_applyLitenviPrompt([...common, '', ...params].join('\n'), projectRoot, 'refine', testingInstructions);
 }
 
 // ---------- 完善批次创建 ----------
@@ -567,12 +567,12 @@ export function createRefineBatch(dataDir, { ids = null, mode = REFINE_SUBAGENT_
   // 的空账本就地 finished，防旧空转轮卡住启动；其余未结束账本即进行中的一轮——
   // 拒绝重复启动（不排队、不新建对象）。
   for (const b of unfinishedRefineBatches(dataDir)) {
-    const st = refineBatchState(dataDir, b);
+    const st = f_refineBatchState(dataDir, b);
     const active = st.activeRuns.length > 0; // REQ-20260922-004：多在途口径（相位盘点）
     if (!active && st.counts.remaining === 0) {
       if (b.status !== 'finished') {
         b.status = 'finished';
-        saveRefineBatch(dataDir, b);
+        f_saveRefineBatch(dataDir, b);
       }
       continue;
     }
@@ -592,14 +592,14 @@ export function createRefineBatch(dataDir, { ids = null, mode = REFINE_SUBAGENT_
   }
   if (!base.length) throw new AtbError('没有可完善候选：已接受条目均已完善（或尚无已接受条目）');
 
-  const { id: batchId } = nextRefineId(dataDir, 'batch');
+  const { id: batchId } = f_nextRefineId(dataDir, 'batch');
   // REQ-20260913-003：不再冻结候选——缺省 seed 为空（领取时实时读取已接受未完善队列），
   // 仅显式 ids（终态任务单条目重建）作为队首种子落账（带基线/缺失原因快照）。
   const seed = scoped ? base.map((x) => {
     const dir = resolveItemDir(dataDir, x.id).dir;
     return { id: x.id, type: x.type, title: x.title, reasons: [...x.reasons], baseline: docsFingerprint(dir) };
   }) : [];
-  const testingInstructions = litenviInstructions(projectRoot, 'refine').join('\n');
+  const testingInstructions = pkg_litenviInstructions(projectRoot, 'refine').join('\n');
   const batch = {
     version: 1,
     batchId,
@@ -608,8 +608,8 @@ export function createRefineBatch(dataDir, { ids = null, mode = REFINE_SUBAGENT_
     agent: execAgent, // REQ-20260908-020：执行 Agent（子代理模式双 Agent 差异化提示词的依据）
     projectRoot,
     // REQ-20260910-027：developer 字段不再写（存量账本保留不迁移，读取侧不透出）
-    createdAt: nowIso(),
-    lastActivityAt: nowIso(),
+    createdAt: f_nowIso(),
+    lastActivityAt: f_nowIso(),
     status: 'prepared',
     pauseRequested: false,
     abortRequested: false,
@@ -620,14 +620,14 @@ export function createRefineBatch(dataDir, { ids = null, mode = REFINE_SUBAGENT_
     // 防止 Agent 把 done 后系统 accepted → planned 误判为约束违反而暂停推进）
     prompt: buildRefinePrompt({ projectRoot, agent: execAgent, modelSource: modelSource === 'follow' ? 'follow' : (modelSource === 'manual' ? 'manual' : null), model: modelSource === 'follow' ? null : model, level: modelSource === 'follow' ? null : level, autoPlan: refineAutoPlanOn(dataDir) }),
   };
-  fs.mkdirSync(path.dirname(refineBatchPath(dataDir, batchId)), { recursive: true });
-  saveRefineBatch(dataDir, batch);
+  fs.mkdirSync(path.dirname(f_refineBatchPath(dataDir, batchId)), { recursive: true });
+  f_saveRefineBatch(dataDir, batch);
   return { batch, created: true };
 }
 
 // ---------- 运行账本 ----------
 
-function newRunId(dataDir) {
+function f_newRunId(dataDir) {
   // 计数序列只用于落盘目录名唯一；展示形态与 oncall 执行一致 run-<date>-<time>-<rand>
   const d = new Date();
   const p = (n, l = 2) => String(n).padStart(l, '0');
@@ -636,19 +636,19 @@ function newRunId(dataDir) {
 }
 
 export function getRefineRun(dataDir, runId) {
-  const r = readJson(path.join(refineRunDir(dataDir, runId), 'run.json'));
+  const r = f_readJson(path.join(refineRunDir(dataDir, runId), 'run.json'));
   if (!r || r.runId !== runId) throw new AtbError(`找不到完善执行：${runId}`);
   return r;
 }
 
-function saveRefineRun(dataDir, run) {
-  run.updatedAt = nowIso();
+function f_saveRefineRun(dataDir, run) {
+  run.updatedAt = f_nowIso();
   writeJsonAtomic(path.join(refineRunDir(dataDir, run.runId), 'run.json'), run);
 }
 
-function newRefineRun(dataDir, { batchId, item, owner, mode = 'zcode', phase = 'reserved', prompt = null, executor = null }) {
+function f_newRefineRun(dataDir, { batchId, item, owner, mode = 'zcode', phase = 'reserved', prompt = null, executor = null }) {
   ensureRefine(dataDir);
-  const runId = newRunId(dataDir);
+  const runId = f_newRunId(dataDir);
   const run = {
     version: 1,
     runId,
@@ -657,7 +657,7 @@ function newRefineRun(dataDir, { batchId, item, owner, mode = 'zcode', phase = '
     owner: owner || actor(),
     mode,
     phase,
-    createdAt: nowIso(),
+    createdAt: f_nowIso(),
     startedAt: null,
     finishedAt: null,
     threadId: null,
@@ -670,22 +670,22 @@ function newRefineRun(dataDir, { batchId, item, owner, mode = 'zcode', phase = '
   if (prompt) run.prompt = prompt;
   if (executor) run.executor = executor;
   fs.mkdirSync(refineRunDir(dataDir, runId), { recursive: true });
-  saveRefineRun(dataDir, run);
+  f_saveRefineRun(dataDir, run);
   return run;
 }
 
 export function updateRefineRun(dataDir, runId, patch) {
   const cur = getRefineRun(dataDir, runId);
-  const next = { ...cur, ...patch, runId, updatedAt: nowIso() };
-  saveRefineRun(dataDir, next);
+  const next = { ...cur, ...patch, runId, updatedAt: f_nowIso() };
+  f_saveRefineRun(dataDir, next);
   return next;
 }
 
-function refineRunsOfBatch(dataDir, batchId) {
+function f_refineRunsOfBatch(dataDir, batchId) {
   const dir = refineRunsDir(dataDir);
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir)
-    .map((n) => readJson(path.join(dir, n, 'run.json')))
+    .map((n) => f_readJson(path.join(dir, n, 'run.json')))
     .filter((r) => r && r.batchId === batchId)
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 }
@@ -698,8 +698,8 @@ function refineRunsOfBatch(dataDir, batchId) {
 // 事实源为 runs 账本相位（batch.activeRunIds 仅为领取/回执维护的冗余账本，读取以相位为准，
 // 存量账本无该字段不迁移不误判）；currentRun = currentRunId 指向且非终态，否则回退最新在途
 // （兼容字段：多在途下指向最新领取，供旧读取方 / 全局简报单条展示）。
-function refineBatchState(dataDir, batch) {
-  const runs = refineRunsOfBatch(dataDir, batch.batchId);
+function f_refineBatchState(dataDir, batch) {
+  const runs = f_refineRunsOfBatch(dataDir, batch.batchId);
   const finalByItem = new Map();
   const activeByItem = new Set();
   for (const r of runs) {
@@ -716,7 +716,7 @@ function refineBatchState(dataDir, batch) {
       String(a.runId).localeCompare(String(b.runId)));
   const reacceptable = new Set();
   for (const id of finalByItem.keys()) {
-    if (reacceptedForRerun(dataDir, id)) reacceptable.add(id);
+    if (f_reacceptedForRerun(dataDir, id)) reacceptable.add(id);
   }
   // REQ-20260908-026：retryItems 标记「异常记录已重新执行」——条目回到待处理（队尾），
   // 不占终态计数；下一轮 next 重新领取产生新执行尝试（保留原记录与失败原因）。
@@ -745,15 +745,15 @@ function refineBatchState(dataDir, batch) {
 // REQ-20260922-004：账本在途 runId 列表（activeRunIds 缺失回退 currentRunId 单值——存量账本兼容）。
 // 与 refineBatchState.activeRuns（按 runs 相位盘点的事实源）配合使用：本组只维护账本字段，
 // 判定一律以相位为准，冗余差异（异常账本）会被读取侧自然过滤。
-function activeIdsOfBatch(batch) {
+function f_activeIdsOfBatch(batch) {
   const ids = Array.isArray(batch.activeRunIds) ? [...batch.activeRunIds] : [];
   if (batch.currentRunId && !ids.includes(batch.currentRunId)) ids.push(batch.currentRunId);
   return ids;
 }
 // 回执/释放/续跑收尾：仅移除自身 runId；currentRunId 等值时重指向剩余最新领取的在途（或置空），
 // 其余在途与计数不受影响（并行多在途隔离）。
-function removeActiveRunId(batch, runId) {
-  const ids = activeIdsOfBatch(batch).filter((x) => x !== runId);
+function f_removeActiveRunId(batch, runId) {
+  const ids = f_activeIdsOfBatch(batch).filter((x) => x !== runId);
   if (ids.length) batch.activeRunIds = ids;
   else delete batch.activeRunIds;
   if (batch.currentRunId === runId) batch.currentRunId = ids.length ? ids[ids.length - 1] : null;
@@ -765,7 +765,7 @@ function removeActiveRunId(batch, runId) {
 // - fail/release 回置的 unrefined 带 runId（整体替换清除标记）→ 不重领（fail 出局、release 换单语义不变，防无限重领）；
 // - skipRun 不写索引：出局条目（目录损坏/状态变化）的 states 仍是首次接受的无标记记录 → 不复活；
 // - 已移入计划等非 accepted 状态 → 不重领。
-function reacceptedForRerun(dataDir, itemId) {
+function f_reacceptedForRerun(dataDir, itemId) {
   const rec = readRefineStates(dataDir)[itemId];
   if (!rec || rec.state !== 'unrefined' || rec.runId || rec.reaccepted !== true) return false;
   try {
@@ -777,41 +777,41 @@ function reacceptedForRerun(dataDir, itemId) {
 
 // ---------- refine 互斥（.locks/refine.lock；无超时接管，异常走人工核对/释放） ----------
 
-function refineLockPath(dataDir) {
+function f_refineLockPath(dataDir) {
   return path.join(dataDir, 'runtime', '.locks', 'refine.lock');
 }
 
-function acquireRefineLock(dataDir, payload) {
-  acquireLock(refineLockPath(dataDir), Infinity, payload);
+function f_acquireRefineLock(dataDir, payload) {
+  acquireLock(f_refineLockPath(dataDir), Infinity, payload);
 }
 
-function readRefineLock(dataDir) {
+function f_readRefineLock(dataDir) {
   try {
-    return JSON.parse(fs.readFileSync(refineLockPath(dataDir), 'utf8'));
+    return JSON.parse(fs.readFileSync(f_refineLockPath(dataDir), 'utf8'));
   } catch {
     return null;
   }
 }
 
-function releaseRefineLockIf(dataDir, pred) {
-  const lock = readRefineLock(dataDir);
+function f_releaseRefineLockIf(dataDir, pred) {
+  const lock = f_readRefineLock(dataDir);
   if (lock && pred(lock)) {
-    try { fs.unlinkSync(refineLockPath(dataDir)); } catch {}
+    try { fs.unlinkSync(f_refineLockPath(dataDir)); } catch {}
   }
 }
 
 // 供 codex 执行器尝试占用（busy 时由调用方决定等待/跳过）
 export function tryAcquireRefineLock(dataDir, payload) {
   try {
-    acquireRefineLock(dataDir, payload);
+    f_acquireRefineLock(dataDir, payload);
     return { ok: true };
   } catch (e) {
-    const holder = readRefineLock(dataDir);
+    const holder = f_readRefineLock(dataDir);
     return { ok: false, holder, error: e.message };
   }
 }
 export function releaseRefineLockForRun(dataDir, runId, owner) {
-  releaseRefineLockIf(dataDir, (l) => l.runId === runId || l.owner === owner);
+  f_releaseRefineLockIf(dataDir, (l) => l.runId === runId || l.owner === owner);
 }
 
 // ---------- 领取与回执（zcode worker 入口） ----------
@@ -839,12 +839,12 @@ export function effectiveRefineCandidates(dataDir, batch) {
 // 实时吸收落盘（REQ-20260908-020 沿革）：把实时候选物化进账本（领取核验 done 时要按账本候选的
 // 基线比对「文档确有变更」）。调用点：next / check / summary / 回执收尾 / 释放 / 结算——展示层
 // 摘要读取同样吸收，保证面板待处理队列实时（新接受的单立即可见、立即可领取）。
-function absorbNewRefineCandidates(dataDir, batch) {
+function f_absorbNewRefineCandidates(dataDir, batch) {
   const known = new Set(batch.candidates.map((c) => c.id));
   const fresh = effectiveRefineCandidates(dataDir, batch).filter((c) => !known.has(c.id));
   if (fresh.length) {
     batch.candidates.push(...fresh);
-    saveRefineBatch(dataDir, batch);
+    f_saveRefineBatch(dataDir, batch);
   }
 }
 
@@ -852,8 +852,8 @@ function absorbNewRefineCandidates(dataDir, batch) {
 // 重冻结基线、刷新缺失原因（上一轮 done 的修改不视为人工篡改；done 核验「文档确有变更」
 // 口径不变，基线即重冻结时点指纹）。重排队只在每轮 next 扫描一次，同轮内一条目的再次领取
 // 仅源于「终态回执之后重新接受」这一人工事件，不会无限重领。
-function requeueReacceptedRefineItems(dataDir, batch) {
-  const probe = refineBatchState(dataDir, batch);
+function f_requeueReacceptedRefineItems(dataDir, batch) {
+  const probe = f_refineBatchState(dataDir, batch);
   const requeue = batch.candidates.filter((c) => probe.reacceptable.has(c.id));
   if (!requeue.length) return;
   const fresh = new Map(refineCandidates(dataDir).map((x) => [x.id, x]));
@@ -868,7 +868,7 @@ function requeueReacceptedRefineItems(dataDir, batch) {
     }
   }
   batch.candidates = [...batch.candidates.filter((c) => !requeued.has(c.id)), ...requeue];
-  saveRefineBatch(dataDir, batch);
+  f_saveRefineBatch(dataDir, batch);
 }
 
 export function nextRefineItem(dataDir, batchId, { owner = null } = {}) {
@@ -880,7 +880,7 @@ export function nextRefineItem(dataDir, batchId, { owner = null } = {}) {
   // 多子代理 CLI 并发领取不丢更新；操作完成即释放（30s 过期仅兜底挂死临界区）。
   // 条目互斥（同一时间一条目单执行者）由锁内重读的 activeByItem 保证，不放宽。
   const nextLockPath = path.join(dataDir, 'runtime', '.locks', 'refine-next.lock');
-  acquireLock(nextLockPath, REFINE_ID_LOCK_STALE_MS, { kind: 'refine-next', batchId, owner, at: nowIso() });
+  acquireLock(nextLockPath, REFINE_ID_LOCK_STALE_MS, { kind: 'refine-next', batchId, owner, at: f_nowIso() });
   try {
     const batch = getRefineBatch(dataDir, batchId);
     // 存量数据排队保护：存在更早的未结束完善账本时不得越过队首领取
@@ -891,11 +891,11 @@ export function nextRefineItem(dataDir, batchId, { owner = null } = {}) {
       throw new AtbError(`完善任务 ${batchId} 排队中：前序任务 ${prior.batchId} 尚未结束，不得抢先领取`);
     }
     if (batch.abortRequested) {
-      return { stop: 'aborted', counts: refineBatchState(dataDir, batch).counts, notice: '任务已终止：不再派发后续项' };
+      return { stop: 'aborted', counts: f_refineBatchState(dataDir, batch).counts, notice: '任务已终止：不再派发后续项' };
     }
-    absorbNewRefineCandidates(dataDir, batch); // 实时队列：先吸收新接受的未完善条目再盘点
-    requeueReacceptedRefineItems(dataDir, batch); // BUG-20260908-010：终态后重新接受的条目重排队尾并重冻结基线
-    const state0 = refineBatchState(dataDir, batch);
+    f_absorbNewRefineCandidates(dataDir, batch); // 实时队列：先吸收新接受的未完善条目再盘点
+    f_requeueReacceptedRefineItems(dataDir, batch); // BUG-20260908-010：终态后重新接受的条目重排队尾并重冻结基线
+    const state0 = f_refineBatchState(dataDir, batch);
     // REQ-20260914-001：存在「待人工确认分析」挂起时后续分析条目不得领取/派发（人工恢复领取
     // 也不放行，只有当前条目答案确认并续跑收尾后才继续）——不派空 worker。先于槽位判定：
     // 声明挂起的运行保持 reserved 是预期形态（等待人工确认后 interrupted 续跑），提示须直达确认
@@ -931,11 +931,11 @@ export function nextRefineItem(dataDir, batchId, { owner = null } = {}) {
         dir = resolveItemDir(dataDir, cand.id).dir;
         st = readStatus(dir);
       } catch {
-        skipRun(dataDir, batch, cand, '条目目录损坏，无法完善');
+        f_skipRun(dataDir, batch, cand, '条目目录损坏，无法完善');
         continue;
       }
       if (st.status !== 'accepted') {
-        skipRun(dataDir, batch, cand, `状态已变化（当前 ${st.status}），不再需要本批完善`);
+        f_skipRun(dataDir, batch, cand, `状态已变化（当前 ${st.status}），不再需要本批完善`);
         continue;
       }
       // BUG-20260908-011：文档指纹基线改在领取时冻结（派发该项、写运行前）——创建/吸收到领取
@@ -945,7 +945,7 @@ export function nextRefineItem(dataDir, batchId, { owner = null } = {}) {
       cand.baseline = docsFingerprint(dir);
       // BUG-20260908-013：领取落账继承批次执行 Agent（batch.agent 缺省回退 batch.mode，兼容旧批次），
       // 与 skipRun()/newCodexRefineRun() 口径一致，codex 批次不得误标 zcode
-      const run = newRefineRun(dataDir, {
+      const run = f_newRefineRun(dataDir, {
         batchId: batch.batchId,
         item: { id: cand.id, title: st.title },
         owner,
@@ -954,14 +954,14 @@ export function nextRefineItem(dataDir, batchId, { owner = null } = {}) {
       });
       // REQ-20260922-004：多在途账本——activeRunIds 追加（存量字段缺失回退 currentRunId 单值），
       // currentRunId 指向最新领取（兼容字段：check.current / 全局简报单条展示）
-      batch.activeRunIds = [...activeIdsOfBatch(batch), run.runId];
+      batch.activeRunIds = [...f_activeIdsOfBatch(batch), run.runId];
       batch.currentRunId = run.runId;
       batch.status = 'running';
       if (batch.retryItems && batch.retryItems[cand.id]) {
         delete batch.retryItems[cand.id]; // REQ-20260908-026：重试领取成功，清除标记（随下方落盘）
         if (!Object.keys(batch.retryItems).length) delete batch.retryItems;
       }
-      saveRefineBatch(dataDir, batch);
+      f_saveRefineBatch(dataDir, batch);
       // REQ-20260908-020：领取成功置「完善中」（执行账本索引，徽标随轮询可见）
       setRefineItemState(dataDir, cand.id, 'refining', { runId: run.runId });
       // REQ-20260914-001：上一轮「待人工确认分析」已确认续跑的条目，把人工答案随领取回传
@@ -993,7 +993,7 @@ export function nextRefineItem(dataDir, batchId, { owner = null } = {}) {
       };
     }
     // 无可领取：在途未清零时不收尾落账（等待回执后核对），在途清零才收尾并释放互斥
-    const state = refineBatchState(dataDir, batch);
+    const state = f_refineBatchState(dataDir, batch);
     if (state.activeRuns.length > 0) {
       return {
         stop: 'finished',
@@ -1004,10 +1004,10 @@ export function nextRefineItem(dataDir, batchId, { owner = null } = {}) {
     batch.currentRunId = null;
     delete batch.activeRunIds;
     batch.status = 'finished';
-    saveRefineBatch(dataDir, batch);
+    f_saveRefineBatch(dataDir, batch);
     // REQ-20260922-004：zcode 不再占用 refine.lock，收尾只清非 codex 遗留锁（kind 过滤），
     // 不得误删 codex 执行器占用的执行锁（tryAcquireRefineLock 持有）
-    releaseRefineLockIf(dataDir, (l) => l.kind !== 'codex-refine');
+    f_releaseRefineLockIf(dataDir, (l) => l.kind !== 'codex-refine');
     return {
       stop: state.counts.remaining > 0 ? 'blocked' : 'finished',
       counts: state.counts,
@@ -1048,7 +1048,7 @@ export function declareRefineHold(dataDir, runId, { reason = '', background = ''
   // 持久化暂停本完善队列（在途声明运行不受影响；后续 next 一律 stop=paused）
   batch.pauseRequested = true;
   if (batch.status === 'prepared' || batch.status === 'running') batch.status = 'paused';
-  saveRefineBatch(dataDir, batch);
+  f_saveRefineBatch(dataDir, batch);
   return {
     ok: true,
     runId,
@@ -1076,8 +1076,8 @@ export function resumeAfterAnalysisConfirm(dataDir, runId) {
   // REQ-20260922-004：并行下按运行自身判定（旧「= currentRunId」单值检查已移除；终态校验在前）
   run.phase = 'interrupted';
   run.reason = '人工确认分析：答案已回传，重排队首续跑';
-  run.finishedAt = nowIso();
-  saveRefineRun(dataDir, run);
+  run.finishedAt = f_nowIso();
+  f_saveRefineRun(dataDir, run);
   setRefineItemState(dataDir, run.itemId, 'unrefined', { runId });
   const cand = batch.candidates.find((c) => c.id === run.itemId);
   const { dir } = resolveItemDir(dataDir, run.itemId);
@@ -1091,17 +1091,17 @@ export function resumeAfterAnalysisConfirm(dataDir, runId) {
     }
   }
   batch.retryItems = { ...(batch.retryItems || {}), [run.itemId]: runId };
-  removeActiveRunId(batch, runId); // REQ-20260922-004：仅移除自身（其余在途不受影响）
+  f_removeActiveRunId(batch, runId); // REQ-20260922-004：仅移除自身（其余在途不受影响）
   batch.pauseRequested = false; // 确认闭环：解除队列暂停（当前条目队首续跑，完成后才到下一条）
-  const counts = refineBatchState(dataDir, batch).counts;
+  const counts = f_refineBatchState(dataDir, batch).counts;
   batch.status = counts.remaining > 0 ? 'running' : 'finished';
-  saveRefineBatch(dataDir, batch);
-  releaseRefineLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
+  f_saveRefineBatch(dataDir, batch);
+  f_releaseRefineLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
   return { ok: true, runId, itemId: run.itemId, batchId: batch.batchId };
 }
 
 // 出局落账（不占 currentRun；直接写终态 run 供记录展示）
-function skipRun(dataDir, batch, cand, reason) {  const run = newRefineRun(dataDir, {
+function f_skipRun(dataDir, batch, cand, reason) {  const run = f_newRefineRun(dataDir, {
     batchId: batch.batchId,
     item: { id: cand.id, title: cand.title },
     owner: 'refine',
@@ -1110,14 +1110,14 @@ function skipRun(dataDir, batch, cand, reason) {  const run = newRefineRun(dataD
   });
   run.phase = 'skipped';
   run.reason = String(reason).slice(0, REASON_MAX_CHARS);
-  run.finishedAt = nowIso();
-  saveRefineRun(dataDir, run);
+  run.finishedAt = f_nowIso();
+  f_saveRefineRun(dataDir, run);
   return run;
 }
 
 // REQ-20260908-014：运行标题——优先领取时快照 run.itemTitle，历史运行缺失时回退实时读条目；
 // 条目已被删除等读取失败返回 null（单号仍可追溯，标题缺失不报错）
-function titleOfRun(dataDir, run) {
+function f_titleOfRun(dataDir, run) {
   if (run && run.itemTitle != null) return run.itemTitle;
   try {
     return readStatus(resolveItemDir(dataDir, run.itemId).dir).title ?? null;
@@ -1231,7 +1231,7 @@ export function finishRefineRun(dataDir, runId, { result, summary = '', reason =
     }
     run.phase = 'done';
     run.summary = summary;
-    receipt = { version: 1, batchId: run.batchId, runId, itemId: run.itemId, title: titleOfRun(dataDir, run), result: 'done', summary };
+    receipt = { version: 1, batchId: run.batchId, runId, itemId: run.itemId, title: f_titleOfRun(dataDir, run), result: 'done', summary };
   } else if (result === 'failed') {
     reason = String(reason || '').trim();
     if (!reason) throw new AtbError('failed 回执必须携带简短 reason（≤200 字）');
@@ -1240,12 +1240,12 @@ export function finishRefineRun(dataDir, runId, { result, summary = '', reason =
     }
     run.phase = 'failed';
     run.reason = reason;
-    receipt = { version: 1, batchId: run.batchId, runId, itemId: run.itemId, title: titleOfRun(dataDir, run), result: 'failed', reason };
+    receipt = { version: 1, batchId: run.batchId, runId, itemId: run.itemId, title: f_titleOfRun(dataDir, run), result: 'failed', reason };
   } else {
     throw new AtbError(`result 必须是 done | failed，得到：${result}`);
   }
-  run.finishedAt = nowIso();
-  saveRefineRun(dataDir, run);
+  run.finishedAt = f_nowIso();
+  f_saveRefineRun(dataDir, run);
 
   // REQ-20260908-020：done 核验通过置「已完善」；fail 回置「未完善」（可被下一轮重新领取）
   setRefineItemState(dataDir, run.itemId, result === 'done' ? 'refined' : 'unrefined', { runId });
@@ -1262,16 +1262,16 @@ export function finishRefineRun(dataDir, runId, { result, summary = '', reason =
   if (result === 'done') {
     const plan = autoPlanRefinedItem(dataDir, run.itemId, runId);
     run.autoPlan = plan;
-    saveRefineRun(dataDir, run);
+    f_saveRefineRun(dataDir, run);
     receipt.autoPlan = plan;
   }
 
-  removeActiveRunId(batch, runId); // REQ-20260922-004：仅结算自身（currentRunId 等值时重指向剩余最新在途，其余在途不受影响）
-  absorbNewRefineCandidates(dataDir, batch); // BUG-20260908-010：收尾判定前实时吸收，运行中新接受的单不得漏
-  const state = refineBatchState(dataDir, batch);
+  f_removeActiveRunId(batch, runId); // REQ-20260922-004：仅结算自身（currentRunId 等值时重指向剩余最新在途，其余在途不受影响）
+  f_absorbNewRefineCandidates(dataDir, batch); // BUG-20260908-010：收尾判定前实时吸收，运行中新接受的单不得漏
+  const state = f_refineBatchState(dataDir, batch);
   batch.status = batch.pauseRequested ? 'paused' : (state.counts.remaining > 0 ? 'running' : 'finished');
-  saveRefineBatch(dataDir, batch);
-  releaseRefineLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
+  f_saveRefineBatch(dataDir, batch);
+  f_releaseRefineLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
 
   const bytes = Buffer.byteLength(JSON.stringify(receipt), 'utf8');
   if (bytes > RECEIPT_MAX_BYTES) {
@@ -1288,18 +1288,18 @@ export function releaseRefineRun(dataDir, runId, { reason = '' } = {}) {
   }
   run.phase = 'interrupted';
   run.reason = String(reason || '预留释放').slice(0, REASON_MAX_CHARS);
-  run.finishedAt = nowIso();
-  saveRefineRun(dataDir, run);
+  run.finishedAt = f_nowIso();
+  f_saveRefineRun(dataDir, run);
   setRefineItemState(dataDir, run.itemId, 'unrefined', { runId }); // REQ-20260908-020：释放回置未完善
   const batch = getRefineBatch(dataDir, run.batchId);
-  removeActiveRunId(batch, runId); // REQ-20260922-004：仅释放自身，其余在途不受影响
-  absorbNewRefineCandidates(dataDir, batch); // BUG-20260908-010：收尾判定前实时吸收
-  const state = refineBatchState(dataDir, batch);
+  f_removeActiveRunId(batch, runId); // REQ-20260922-004：仅释放自身，其余在途不受影响
+  f_absorbNewRefineCandidates(dataDir, batch); // BUG-20260908-010：收尾判定前实时吸收
+  const state = f_refineBatchState(dataDir, batch);
   if (!batch.pauseRequested) {
     batch.status = state.counts.remaining > 0 ? 'running' : 'finished';
   }
-  saveRefineBatch(dataDir, batch);
-  releaseRefineLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
+  f_saveRefineBatch(dataDir, batch);
+  f_releaseRefineLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
   return { ok: true, runId, itemId: run.itemId };
 }
 
@@ -1311,15 +1311,15 @@ export function releaseRefineRun(dataDir, runId, { reason = '' } = {}) {
 export function abortRefineBatch(dataDir, batchId) {
   const batch = getRefineBatch(dataDir, batchId);
   if (batch.abortRequested) {
-    return { ok: true, batchId, aborted: true, counts: refineBatchState(dataDir, batch).counts, notice: '任务已终止（幂等返回）' };
+    return { ok: true, batchId, aborted: true, counts: f_refineBatchState(dataDir, batch).counts, notice: '任务已终止（幂等返回）' };
   }
-  const state = refineBatchState(dataDir, batch);
+  const state = f_refineBatchState(dataDir, batch);
   for (const r of state.runs) {
     if (FINAL_REFINE_PHASES.has(r.phase)) continue;
     r.phase = 'interrupted';
     r.reason = '人工终止任务';
-    r.finishedAt = nowIso();
-    saveRefineRun(dataDir, r);
+    r.finishedAt = f_nowIso();
+    f_saveRefineRun(dataDir, r);
     setRefineItemState(dataDir, r.itemId, 'unrefined', { runId: r.runId });
   }
   const handled = new Set([...state.finalByItem.keys(), ...state.activeByItem.keys()]);
@@ -1327,16 +1327,16 @@ export function abortRefineBatch(dataDir, batchId) {
   // 实时候选同样需要落 skipped 出局账，终止后计数才归零）
   for (const cand of effectiveRefineCandidates(dataDir, batch)) {
     if (handled.has(cand.id)) continue;
-    skipRun(dataDir, batch, cand, '任务终止，剩余项出局');
+    f_skipRun(dataDir, batch, cand, '任务终止，剩余项出局');
   }
   batch.abortRequested = true;
   batch.aborted = true;
   batch.currentRunId = null;
   delete batch.activeRunIds; // REQ-20260922-004：多在途在途集合随终止清空
   batch.status = 'finished';
-  saveRefineBatch(dataDir, batch);
-  releaseRefineLockIf(dataDir, () => true);
-  const counts = refineBatchState(dataDir, batch).counts;
+  f_saveRefineBatch(dataDir, batch);
+  f_releaseRefineLockIf(dataDir, () => true);
+  const counts = f_refineBatchState(dataDir, batch).counts;
   return {
     ok: true,
     batchId,
@@ -1360,28 +1360,28 @@ export function pauseRefineBatch(dataDir, batchId, paused) {
   // 防止暂停请求把 finished 复活为 paused（恢复方向也不得把终止态翻回 running/prepared）
   if (refineBatchTerminalReason(batch)) return batch;
   batch.pauseRequested = Boolean(paused);
-  const state = refineBatchState(dataDir, batch);
+  const state = f_refineBatchState(dataDir, batch);
   const active = state.activeRuns.length > 0; // REQ-20260922-004：多在途口径（任一在途即不落 paused，在途继续执行完）
   if (paused && !active) batch.status = 'paused';
   else if (!paused && batch.status === 'paused') {
     batch.status = state.runs.length ? 'running' : 'prepared';
   }
-  saveRefineBatch(dataDir, batch);
+  f_saveRefineBatch(dataDir, batch);
   return batch;
 }
 
 // 运行终态后重估批次状态（codex 执行器结算调用；zcode 路径在回执内已处理）
 export function settleRefineBatch(dataDir, batchId) {
   const batch = getRefineBatch(dataDir, batchId);
-  absorbNewRefineCandidates(dataDir, batch); // BUG-20260908-010：结算判定前实时吸收
-  const state = refineBatchState(dataDir, batch);
+  f_absorbNewRefineCandidates(dataDir, batch); // BUG-20260908-010：结算判定前实时吸收
+  const state = f_refineBatchState(dataDir, batch);
   const active = state.activeRuns.length > 0; // REQ-20260922-004：多在途口径
   const next = batch.pauseRequested ? 'paused'
     : (state.counts.remaining === 0 ? 'finished'
       : (active || state.runs.length ? 'running' : 'prepared'));
   if (batch.status !== next) {
     batch.status = next;
-    saveRefineBatch(dataDir, batch);
+    f_saveRefineBatch(dataDir, batch);
   }
   return batch;
 }
@@ -1392,8 +1392,8 @@ export function checkRefineBatch(dataDir, batchId) {
   const batch = getRefineBatch(dataDir, batchId);
   // BUG-20260908-010：核对先实时吸收候选再判定 stop——运行中新接受的单（含同轮重新接受重排队项
   // 经 refineBatchState 计入 remaining）使 nextAction 保持 continue，不得因创建时快照耗尽提前收工。
-  absorbNewRefineCandidates(dataDir, batch);
-  const state = refineBatchState(dataDir, batch);
+  f_absorbNewRefineCandidates(dataDir, batch);
+  const state = f_refineBatchState(dataDir, batch);
   // REQ-20260922-004 多在途核对协议：current 保留单条（最新在途，兼容旧读取方），currents 为
   // 在途列表（≤ 上限，精简字段控体积）；nextAction 按「在途 < 上限且队列有余 → continue（补派）；
   // 满槽或队列余量全部在途 → needs_attention（等待任一回执）；队列取空且在途清零 → stop」。
@@ -1420,7 +1420,7 @@ export function checkRefineBatch(dataDir, batchId) {
     notice = '本轮完善队列已处理完毕（条目均保持已接受，后续流转由人工判断）';
     if (batch.status !== 'finished') {
       batch.status = 'finished';
-      saveRefineBatch(dataDir, batch);
+      f_saveRefineBatch(dataDir, batch);
     }
   } else if (nextable <= 0 || active >= REFINE_PARALLEL_LIMIT) {
     // REQ-20260922-004：满槽（在途 = 上限）或队列余量全部在途——等待任一子代理回执后核对补派；
@@ -1434,7 +1434,7 @@ export function checkRefineBatch(dataDir, batchId) {
     mode: batch.mode,
     status: batch.status,
     current: latest
-      ? { runId: latest.runId, itemId: latest.itemId, title: titleOfRun(dataDir, latest), owner: latest.owner, phase: latest.phase, at: latest.createdAt }
+      ? { runId: latest.runId, itemId: latest.itemId, title: f_titleOfRun(dataDir, latest), owner: latest.owner, phase: latest.phase, at: latest.createdAt }
       : null,
     currents: activeRuns.slice(-REFINE_PARALLEL_LIMIT).map((r) =>
       ({ runId: r.runId, itemId: r.itemId, owner: r.owner, phase: r.phase, at: r.createdAt })),
@@ -1450,7 +1450,7 @@ export function checkRefineBatch(dataDir, batchId) {
 }
 
 export function listRefineRuns(dataDir, batchId, { offset = 0, limit = 20 } = {}) {
-  const runs = refineRunsOfBatch(dataDir, batchId);
+  const runs = f_refineRunsOfBatch(dataDir, batchId);
   // REQ-20260908-026：attempt = 本任务内该条目的第几次执行（记录「第 N 次」展示）
   const attemptByRun = new Map();
   const seenPerItem = new Map();
@@ -1461,7 +1461,7 @@ export function listRefineRuns(dataDir, batchId, { offset = 0, limit = 20 } = {}
   const records = runs.slice(offset, offset + limit).map((r) => ({
     runId: r.runId,
     itemId: r.itemId,
-    title: titleOfRun(dataDir, r),
+    title: f_titleOfRun(dataDir, r),
     owner: r.owner,
     mode: r.mode,
     result: FINAL_REFINE_PHASES.has(r.phase) ? r.phase : 'in-flight',
@@ -1489,7 +1489,7 @@ export function retryRefineRun(dataDir, runId) {
   if (batch.abortRequested || batch.status === 'finished') {
     throw new AtbError(`完善任务 ${batch.batchId} 已${batch.abortRequested ? '终止' : '结束'}：请通过新一轮任务承接（按该条目重建并复制调度提示词）`);
   }
-  const state = refineBatchState(dataDir, batch);
+  const state = f_refineBatchState(dataDir, batch);
   if (state.activeByItem.has(run.itemId)) {
     throw new AtbError(`${run.itemId} 已有在途完善执行：不得重复派发`);
   }
@@ -1516,10 +1516,10 @@ export function retryRefineRun(dataDir, runId) {
     }
   }
   batch.retryItems = { ...(batch.retryItems || {}), [run.itemId]: runId };
-  const counts = refineBatchState(dataDir, batch).counts;
+  const counts = f_refineBatchState(dataDir, batch).counts;
   batch.status = batch.pauseRequested ? 'paused' : (counts.remaining > 0 ? 'running' : 'finished');
-  batch.lastActivityAt = nowIso();
-  saveRefineBatch(dataDir, batch);
+  batch.lastActivityAt = f_nowIso();
+  f_saveRefineBatch(dataDir, batch);
   const attempt = state.runs.filter((r) => r.itemId === run.itemId).length + 1;
   return {
     ok: true, batchId: batch.batchId, itemId: run.itemId, attempt,
@@ -1532,7 +1532,7 @@ export function refineSummary(dataDir, batchId = null) {
     ? getRefineBatch(dataDir, batchId)
     : queueHeadRefineBatch(dataDir);
   if (!batch) throw new AtbError('尚无完善批次：请先在看板创建');
-  const state = refineBatchState(dataDir, batch);
+  const state = f_refineBatchState(dataDir, batch);
   // BUG-20260908-018：首屏 5 条（性能口径）保留，但必须带 recordsTotal——
   // 否则面板出现「计数合计 > 5、列表只有 5 且无任何入口」的静默截断
   const { total, records } = listRefineRuns(dataDir, batch.batchId, { offset: 0, limit: 5 });
@@ -1541,7 +1541,7 @@ export function refineSummary(dataDir, batchId = null) {
     currentRun: state.currentRun,
     // REQ-20260922-004：多在途透出（面板概况区在途卡片数据源）；currentRun 保留（单条兼容）
     activeRuns: state.activeRuns.map((r) => ({
-      runId: r.runId, itemId: r.itemId, title: titleOfRun(dataDir, r),
+      runId: r.runId, itemId: r.itemId, title: f_titleOfRun(dataDir, r),
       owner: r.owner, phase: r.phase, createdAt: r.createdAt,
     })),
     counts: state.counts,
@@ -1578,7 +1578,7 @@ export function refineBatchPublicView(b, { autoPlan = null } = {}) {
 // 不写任何账本、不碰锁。queued 由服务端按「非队首的 prepared 批次」补标。
 export function refineBatchBrief(dataDir, batchOrId) {
   const b = typeof batchOrId === 'string' ? getRefineBatch(dataDir, batchOrId) : batchOrId;
-  const state = refineBatchState(dataDir, b);
+  const state = f_refineBatchState(dataDir, b);
   const cur = state.currentRun;
   return {
     kind: 'refine',
@@ -1591,7 +1591,7 @@ export function refineBatchBrief(dataDir, batchOrId) {
     createdAt: b.createdAt,
     lastActivityAt: b.lastActivityAt,
     current: cur
-      ? { itemId: cur.itemId, title: titleOfRun(dataDir, cur), owner: cur.owner, createdAt: cur.createdAt }
+      ? { itemId: cur.itemId, title: f_titleOfRun(dataDir, cur), owner: cur.owner, createdAt: cur.createdAt }
       : null,
     counts: { ...state.counts },
   };
@@ -1607,7 +1607,7 @@ export function newCodexRefineRun(dataDir, { batchId, item, projectRoot, atbPath
   // BUG-20260910-008：worker 提示词按当前开关分态冻结（与 buildRefinePrompt 同口径）
   const testingInstructions = getRefineBatch(dataDir, batchId).testingInstructions;
   const prompt = buildRefineWorkerPrompt({ item: payload, projectRoot, atbPath, runId: 'pending', autoPlan: refineAutoPlanOn(dataDir), testingInstructions: testingInstructions ? testingInstructions.split('\n') : [] });
-  const run = newRefineRun(dataDir, {
+  const run = f_newRefineRun(dataDir, {
     batchId,
     item: { id: item.id, title: item.title },
     owner: by || 'codex-refine',
@@ -1620,7 +1620,7 @@ export function newCodexRefineRun(dataDir, { batchId, item, projectRoot, atbPath
   fs.writeFileSync(path.join(dir, 'prompt.md'), prompt);
   fs.writeFileSync(path.join(dir, 'events.jsonl'), '');
   fs.writeFileSync(path.join(dir, 'stderr.log'), '');
-  saveRefineRun(dataDir, run);
+  f_saveRefineRun(dataDir, run);
   return run;
 }
 
@@ -1636,6 +1636,6 @@ export function listRefineRunsWithOpen(dataDir) {
   const dir = refineRunsDir(dataDir);
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir)
-    .map((n) => readJson(path.join(dir, n, 'run.json')))
+    .map((n) => f_readJson(path.join(dir, n, 'run.json')))
     .filter((r) => r && !FINAL_REFINE_PHASES.has(r.phase));
 }

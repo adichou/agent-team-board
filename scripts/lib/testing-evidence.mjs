@@ -17,7 +17,7 @@ export function itemEvidenceDir(dataDir, itemId) {
 }
 
 // 读单份 JSON：缺失返回 { missing:true }，损坏返回 { broken:true }，正常返回 { value }。
-function readJson(file) {
+function f_readJson(file) {
   let text;
   try {
     text = fs.readFileSync(file, 'utf8');
@@ -47,7 +47,7 @@ export function loadItemTestEvidence(dataDir, itemId) {
   const out = { status: 'ok', problems, manifest: null, analysisRed: null, developResults: null, fullResults: null };
   let present = 0;
   for (const [key, file] of Object.entries(files)) {
-    const r = readJson(file);
+    const r = f_readJson(file);
     if (r.missing) continue;
     present += 1;
     if (r.broken) {
@@ -135,7 +135,7 @@ export function testCasesPresentation(evidence) {
 export function loadItemCoverageEvidence(dataDir, itemId, runId) {
   const dir = itemEvidenceDir(dataDir, itemId);
   if (!dir) return { status: 'invalid', problems: ['条目编号非法'], summary: null, htmlAvailable: false };
-  const r = readJson(path.join(dir, 'coverage', 'summary.json'));
+  const r = f_readJson(path.join(dir, 'coverage', 'summary.json'));
   if (r.missing) return { status: 'empty', problems: [], summary: null, htmlAvailable: false };
   if (r.broken) return { status: 'broken', problems: ['coverage/summary.json 损坏'], summary: null, htmlAvailable: false };
   const summary = r.value;

@@ -11,7 +11,7 @@ import path from 'node:path';
 import { getItemDetail, resolveItemDir } from './core.mjs';
 
 // run.owner：恢复场景下已记录的执行 owner；提示词约定 worker 以单号认领（会话名=单号）
-function expectedOwners(run) {
+function f_expectedOwners(run) {
   const set = new Set([run.itemId]);
   if (run.owner) set.add(run.owner);
   return set;
@@ -27,7 +27,7 @@ export function verifyCompletion({ run, dataDir }) {
 
   const checks = {
     claimed: item.status === 'in-progress' || item.status === 'done',
-    owner: !!item.owner && expectedOwners(run).has(item.owner),
+    owner: !!item.owner && f_expectedOwners(run).has(item.owner),
   };
 
   // 人工已确认完成（done）：report 证据已被人验收过，按幂等成功核对

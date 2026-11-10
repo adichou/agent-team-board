@@ -64,7 +64,7 @@ export function normalizeModelSelection(sel) {
 
 // ---------- TOML 子集提取器（M01：只提取需要的键，解析不了的行如实记 parseSkipped） ----------
 
-function tomlScalar(raw) {
+function f_tomlScalar(raw) {
   const s = raw.trim();
   if (/^"/.test(s)) {
     const m = s.match(/^"((?:[^"\\]|\\.)*)"/);
@@ -109,7 +109,7 @@ export function extractTomlKeys(text, keys = ['model', 'model_reasoning_effort',
     if (!kv) continue;
     const key = kv[1].replace(/^"|"$/g, '');
     if (!want.has(key)) continue;
-    const value = tomlScalar(kv[2]);
+    const value = f_tomlScalar(kv[2]);
     if (value === null) continue; // 复杂值不猜测
     tables[table][key] = value;
     if (table === '') values[key] = { value, table };
@@ -150,7 +150,7 @@ export function readModelConfigLayers({ projectRoot, codexHome = null, env = pro
   return layers;
 }
 
-function tableValueOf(layer, keysImpl) {
+function f_tableValueOf(layer, keysImpl) {
   const parsed = keysImpl(layer.raw);
   return parsed.values;
 }
@@ -163,7 +163,7 @@ export function resolveInheritedModel(layers, { keys = extractTomlKeys } = {}) {
   let provider = null;
   for (const layer of layers) {
     if (!layer.exists || !layer.raw) continue;
-    const v = tableValueOf(layer, keys);
+    const v = f_tableValueOf(layer, keys);
     if (v.model && typeof v.model.value === 'string') { modelId = v.model.value; sources.model = layer.kind; }
     if (v.model_reasoning_effort && typeof v.model_reasoning_effort.value === 'string') { reasoningEffort = v.model_reasoning_effort.value; sources.reasoningEffort = layer.kind; }
     if (v.model_provider && typeof v.model_provider.value === 'string') { provider = v.model_provider.value; sources.provider = layer.kind; }
@@ -176,14 +176,14 @@ export function resolveInheritedModel(layers, { keys = extractTomlKeys } = {}) {
 
 // ---------- 选择优先级（M02：本项 explicit > 项目 explicit > 继承） ----------
 
-function norm(sel) {
+function f_norm(sel) {
   const r = normalizeModelSelection(sel);
   return r.ok ? r.value : { mode: 'inherit' };
 }
 
 export function effectiveSelection({ itemSelection = null, projectSelection = null } = {}) {
-  const item = norm(itemSelection);
-  const project = norm(projectSelection);
+  const item = f_norm(itemSelection);
+  const project = f_norm(projectSelection);
   if (item.mode === 'explicit') return { selection: item, source: 'item-explicit' };
   if (project.mode === 'explicit') return { selection: project, source: 'project-explicit' };
   return { selection: { mode: 'inherit' }, source: 'inherit' };
@@ -192,7 +192,7 @@ export function effectiveSelection({ itemSelection = null, projectSelection = nu
 // ---------- 模型目录（只读能力：codex debug models；不可用不伪报） ----------
 
 // 归一化目录条目：{slug, displayName, defaultEffort, efforts}
-function normCatalogEntry(m) {
+function f_normCatalogEntry(m) {
   if (!m || typeof m !== 'object') return null;
   const slug = m.slug || m.model || null;
   if (typeof slug !== 'string' || !slug) return null;
@@ -235,7 +235,7 @@ export function loadModelCatalog({ cliPath, cwd = null, env = null, runSync = nu
       let parsed = null;
       try { parsed = JSON.parse(r.stdout); } catch { parsed = null; }
       const models = Array.isArray(parsed?.models)
-        ? parsed.models.map(normCatalogEntry).filter(Boolean)
+        ? parsed.models.map(f_normCatalogEntry).filter(Boolean)
         : [];
       result = models.length
         ? { ok: true, reason: null, models, loadedAt: new Date().toISOString() }

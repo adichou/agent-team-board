@@ -22,7 +22,7 @@ export const DESC_MAX_CHARS = 120;
 // 测试代码路径前缀（README：本项目测试代码集中在 scripts/tests/*.test.mjs）
 export const TEST_PATH_PREFIX = 'scripts/tests/';
 
-const readJson = (file) => {
+const f_readJson = (file) => {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
@@ -41,18 +41,18 @@ export function commitRunsDir(dataDir) {
 
 // ---------- git 只读助手（本模块不执行任何 git 写操作） ----------
 
-function gitRaw(projectRoot, args) {
+function f_gitRaw(projectRoot, args) {
   return liteChildProcess.spawnSync('git', args, { cwd: projectRoot, encoding: 'utf8', timeout: 30_000 });
 }
 
 export function isGitRepo(projectRoot) {
-  const r = gitRaw(projectRoot, ['rev-parse', '--is-inside-work-tree']);
+  const r = f_gitRaw(projectRoot, ['rev-parse', '--is-inside-work-tree']);
   return r.status === 0 && String(r.stdout).trim() === 'true';
 }
 
 // 全量提交消息（%B 拼接）：幂等判定依据——「git 历史已含该单号」
 export function gitLogMessages(projectRoot) {
-  const r = gitRaw(projectRoot, ['log', '--format=%B%x00']);
+  const r = f_gitRaw(projectRoot, ['log', '--format=%B%x00']);
   return r.status === 0 ? String(r.stdout || '') : '';
 }
 
@@ -97,7 +97,7 @@ export function committedItemIndex(dataDir) {
   const byItem = new Map();
   if (!fs.existsSync(dir)) return byItem;
   const runs = fs.readdirSync(dir)
-    .map((n) => readJson(path.join(dir, n, 'run.json')))
+    .map((n) => f_readJson(path.join(dir, n, 'run.json')))
     .filter(Boolean)
     .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
   for (const r of runs) {

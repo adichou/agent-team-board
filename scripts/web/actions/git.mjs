@@ -4,13 +4,13 @@
 // 收敛与切 dev 收敛。设置页 DOM 与确认框归 View。
 import { fetchApi, fetchApiResponse } from './http.mjs';
 
-const call = (components, pathname, opts = {}) =>
+const f_call = (components, pathname, opts = {}) =>
   fetchApiResponse(pathname, opts, components.state.project);
-const post = (components, pathname, payload) => call(components, pathname, { method: 'POST', body: payload ?? {} });
+const f_post = (components, pathname, payload) => f_call(components, pathname, { method: 'POST', body: payload ?? {} });
 
-export const fetchBranchState = (components) => call(components, '/api/git/branch-state');
-export const initDevBoard = (components) => post(components, '/api/git/init-dev');
-export const fetchCommitStatus = (components) => call(components, '/api/commit/item-status');
+export const fetchBranchState = (components) => f_call(components, '/api/git/branch-state');
+export const initDevBoard = (components) => f_post(components, '/api/git/init-dev');
+export const fetchCommitStatus = (components) => f_call(components, '/api/commit/item-status');
 
 // ---------- 业务 action（View–Action 契约，行为覆盖见 web-actions/settings-flow.mjs） ----------
 

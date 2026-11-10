@@ -239,7 +239,7 @@ export const MARKETING_RULES = Object.freeze({
   EVIDENCE_TYPES: [['fact', '事实'], ['hypothesis', '假设'], ['unverified', '待确认']],
   STAGES: [['exploring', '探索'], ['validating', '验证'], ['launched', '上线'], ['growing', '增长']]
 });
-function marketingBusinessDefaults(state) {
+function f_marketingBusinessDefaults(state) {
   return {
     advancePayload: (to) => advancePayload(state.drawer?.draft || {}, to),
     blankPricing,
@@ -257,7 +257,7 @@ function marketingBusinessDefaults(state) {
 }
 
 export function createMarketingActions(components) {
-  const business = marketingBusinessDefaults(components.state);
+  const business = f_marketingBusinessDefaults(components.state);
   const {
     ACTIVITY_STATUS_LABEL = MARKETING_RULES.ACTIVITY_STATUS_LABEL,
     AI_ADOPT_TOAST = MARKETING_RULES.AI_ADOPT_TOAST,
@@ -1321,7 +1321,6 @@ export function createMarketingActions(components) {
     if (state.modal === m) m.saving = false;
     if (r.ok && r.json?.activity) {
       applyBoardResponse(r.json);
-      const id = r.json.activity.id;
       state.modal = null;
       state.drawer = buildDrawerDraft(r.json.activity); // 创建后直接打开详情抽屉
       showToast('行动已创建（草稿）');

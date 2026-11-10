@@ -33,12 +33,12 @@ export class AppleStageError extends Error {
   }
 }
 
-const head = (s, n = 8) => String(s || '').trim().split('\n').filter(Boolean).slice(0, n).join('\n');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const f_head = (s, n = 8) => String(s || '').trim().split('\n').filter(Boolean).slice(0, n).join('\n');
+const f_sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ---------- 阶段实现 ---------- */
 
-async function stageLocate(ctx) {
+async function f_stageLocate(ctx) {
   const { run, adapter } = ctx;
   const info = await adapter.locateApp({ projectRoot: ctx.projectRoot, config: run.config });
   const targets = Array.isArray(info.targets) ? info.targets : [];
@@ -71,7 +71,7 @@ async function stageLocate(ctx) {
   return { bundleId: chosen.bundleId, sku, target: chosen.name, targets: targets.map((t) => ({ name: t.name, bundleId: t.bundleId })), skuCollected: collected };
 }
 
-async function stageEnvCredentials(ctx) {
+async function f_stageEnvCredentials(ctx) {
   const { run, adapter } = ctx;
   const env = await adapter.checkEnv();
   const issues = [...(env.issues || [])];
@@ -91,7 +91,7 @@ async function stageEnvCredentials(ctx) {
   return { xcodeVersion: env.xcodeVersion || null, credentialsReference: cred.reference || '~/.appstoreconnect/config.json' };
 }
 
-async function stageMaterials(ctx) {
+async function f_stageMaterials(ctx) {
   const { run, adapter } = ctx;
   const locate = run.stages.find((s) => s.key === 'locate')?.result || {};
   const m = await adapter.checkMaterials({ sku: locate.sku, projectRoot: ctx.projectRoot, config: run.config });
@@ -103,7 +103,7 @@ async function stageMaterials(ctx) {
   return { summary: m.summary || null, fingerprints: m.fingerprints || [] };
 }
 
-async function stageBuild(ctx) {
+async function f_stageBuild(ctx) {
   const { run, adapter, exec } = ctx;
   const locate = run.stages.find((s) => s.key === 'locate')?.result || {};
   const { version, build } = run.config;
@@ -129,7 +129,7 @@ async function stageBuild(ctx) {
   return { artifact: b.artifact, sourceOid, xcodeVersion: envStage.xcodeVersion || null, identity };
 }
 
-async function stageUpload(ctx) {
+async function f_stageUpload(ctx) {
   const { run, adapter } = ctx;
   const locate = run.stages.find((s) => s.key === 'locate')?.result || {};
   const build = run.stages.find((s) => s.key === 'build')?.result || {};
@@ -174,11 +174,11 @@ async function stageUpload(ctx) {
         { uploadId, waitedMs: maxMs },
       );
     }
-    await sleep(pollMs);
+    await f_sleep(pollMs);
   }
 }
 
-async function stageSubmissionCheck(ctx) {
+async function f_stageSubmissionCheck(ctx) {
   const { run, adapter } = ctx;
   const locate = run.stages.find((s) => s.key === 'locate')?.result || {};
   const c = await adapter.checkSubmissionReadiness({ sku: locate.sku, version: run.config.version, config: run.config });
@@ -194,7 +194,7 @@ async function stageSubmissionCheck(ctx) {
   return { ascEntry: c.ascEntry || null };
 }
 
-async function stageReviewData(ctx) {
+async function f_stageReviewData(ctx) {
   const { run, adapter } = ctx;
   const locate = run.stages.find((s) => s.key === 'locate')?.result || {};
   const upload = run.stages.find((s) => s.key === 'upload')?.result || {};
@@ -223,13 +223,13 @@ async function stageReviewData(ctx) {
 }
 
 const STAGE_IMPLS = {
-  locate: stageLocate,
-  'env-credentials': stageEnvCredentials,
-  materials: stageMaterials,
-  build: stageBuild,
-  upload: stageUpload,
-  'submission-check': stageSubmissionCheck,
-  'review-data': stageReviewData,
+  locate: f_stageLocate,
+  'env-credentials': f_stageEnvCredentials,
+  materials: f_stageMaterials,
+  build: f_stageBuild,
+  upload: f_stageUpload,
+  'submission-check': f_stageSubmissionCheck,
+  'review-data': f_stageReviewData,
 };
 
 const STAGE_KEYS = APPLE_STAGES.map((s) => s.key);
@@ -363,7 +363,7 @@ export async function refreshAppleTrack({ dataDir, runId, adapter }) {
 const DEFAULT_APP_REPO = '/Users/adichou/Documents/src/app-info-repo';
 const ASC_CONFIG_PATH = path.join(os.homedir(), '.appstoreconnect', 'config.json');
 
-function runTool(cmd, args, { timeoutMs = 120000 } = {}) {
+function f_runTool(cmd, args, { timeoutMs = 120000 } = {}) {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, {});
     let stdout = '';
@@ -490,7 +490,7 @@ export function ascRequest(host, jwt, urlPath, method, body) {
 }
 
 // 从 app.yaml 文本最小化提取 bundleId → SKU（适配器内部使用；不解析完整 YAML）
-function parseAppYaml(text) {
+function f_parseAppYaml(text) {
   const map = {};
   for (const m of String(text || '').matchAll(/([a-zA-Z0-9.]+)\s*:\s*\n(?:[^\n]*\n)*?[ \t]+(?:sku|app_sku)\s*:\s*["']?([A-Za-z0-9._-]+)["']?/g)) {
     map[m[1]] = m[2];
@@ -529,13 +529,13 @@ export function findXcodeProject(projDir) {
 }
 
 // 取 pbxproj 一级段落文本（真实格式为 /* Begin <Name> section */ … /* End <Name> section */）
-function pbxprojSection(text, name) {
+function f_pbxprojSection(text, name) {
   const m = String(text || '').match(new RegExp(`/\\* Begin ${name} section \\*/([\\s\\S]*?)/\\* End ${name} section \\*/`));
   return m ? m[1] : '';
 }
 
 // 段落内顶层条目切分：GUID /* label */ = { … }（花括号计数，容忍 buildSettings 等嵌套块）
-function pbxprojEntries(sectionText) {
+function f_pbxprojEntries(sectionText) {
   const text = String(sectionText || '');
   const out = [];
   const re = /([0-9A-Fa-f]{24})\s*\/\* (.*?) \*\/\s*=\s*\{/g;
@@ -556,7 +556,7 @@ function pbxprojEntries(sectionText) {
 }
 
 // 条目体内取 `key = value;`（引号剥离；value 可带行尾 /* 注释 */）
-function pbxprojValue(body, key) {
+function f_pbxprojValue(body, key) {
   const m = String(body || '').match(new RegExp(`(?:^|[;\\n])\\s*${key}\\s*=\\s*("[^"]*"|[^;]+);`));
   return m ? m[1].trim().replace(/^"|"$/g, '') : null;
 }
@@ -580,8 +580,8 @@ export const ENTITLEMENT_CAPABILITY_RULES = [
 // SIRIKIT / WALLET 等）。APP_GROUPS 等不在枚举内——指引网页 / Xcode 人工开启。
 export const ASC_FIXABLE_CAPABILITIES = ['ICLOUD', 'PUSH_NOTIFICATIONS', 'ASSOCIATED_DOMAINS', 'SIRIKIT', 'WALLET'];
 
-const escapeRegExp = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const unescapeXml = (s) => String(s)
+const f_escapeRegExp = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const f_unescapeXml = (s) => String(s)
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
   .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
   .replace(/&amp;/g, '&');
@@ -589,18 +589,18 @@ const unescapeXml = (s) => String(s)
 // XML plist 最小取值：<key>k</key> 后的 <string>v</string> / <array><string>…</string></array> /
 // <true/>（bool，视为存在但无值）。自研理由（开源选型）：entitlements 只需这三种形态的
 // 确定性取值（约二十行），引入 plist 库的成本与依赖面高于自研（见条目 design.md）。
-function plistEntryOf(text, key) {
-  const km = String(text || '').match(new RegExp(`<key>\\s*${escapeRegExp(key)}\\s*</key>\\s*([\\s\\S]*?)(?=<key>|</dict>|$)`, 'i'));
+function f_plistEntryOf(text, key) {
+  const km = String(text || '').match(new RegExp(`<key>\\s*${f_escapeRegExp(key)}\\s*</key>\\s*([\\s\\S]*?)(?=<key>|</dict>|$)`, 'i'));
   if (!km) return null;
   const body = km[1];
   const arr = body.match(/<array>([\s\S]*?)<\/array>/i);
   if (arr) {
-    const vals = [...arr[1].matchAll(/<string>([\s\S]*?)<\/string>/gi)].map((m) => unescapeXml(m[1].trim())).filter(Boolean);
+    const vals = [...arr[1].matchAll(/<string>([\s\S]*?)<\/string>/gi)].map((m) => f_unescapeXml(m[1].trim())).filter(Boolean);
     return vals.length ? vals : [];
   }
   const st = body.match(/<string>([\s\S]*?)<\/string>/i);
   if (st) {
-    const v = unescapeXml(st[1].trim());
+    const v = f_unescapeXml(st[1].trim());
     return v ? [v] : [];
   }
   if (/<true\s*\/>/i.test(body)) return [];
@@ -613,7 +613,7 @@ export function parseEntitlementsCapabilities(text) {
   const out = [];
   for (const rule of ENTITLEMENT_CAPABILITY_RULES) {
     for (const key of rule.keys) {
-      const v = plistEntryOf(text, key);
+      const v = f_plistEntryOf(text, key);
       if (v == null) continue;
       out.push({ capability: rule.capability, label: rule.label, values: v });
       break; // 同一能力多键命中即止（不重复计）
@@ -656,7 +656,7 @@ export function signingErrorGuide(text) {
 }
 
 // 条目体内取 `key = ( GUID /* label */, … );` 列表
-function pbxprojGuidList(body, key) {
+function f_pbxprojGuidList(body, key) {
   const m = String(body || '').match(new RegExp(`${key}\\s*=\\s*\\(([\\s\\S]*?)\\);`));
   if (!m) return [];
   return [...m[1].matchAll(/([0-9A-Fa-f]{24})\s*\/\* (.*?) \*\//g)].map((x) => x[1]);
@@ -675,10 +675,10 @@ function pbxprojGuidList(body, key) {
 // （productType com.apple.product-type.application）优先排序，同类保持文件出现顺序；解析不到返回空。
 export function parsePbxprojTargets(text) {
   const src = String(text || '');
-  const nativeTargets = pbxprojEntries(pbxprojSection(src, 'PBXNativeTarget')).map((e) => ({
-    name: pbxprojValue(e.body, 'name') || e.label,
-    productType: pbxprojValue(e.body, 'productType'),
-    configList: (pbxprojValue(e.body, 'buildConfigurationList') || '').split(/\s+/)[0] || null,
+  const nativeTargets = f_pbxprojEntries(f_pbxprojSection(src, 'PBXNativeTarget')).map((e) => ({
+    name: f_pbxprojValue(e.body, 'name') || e.label,
+    productType: f_pbxprojValue(e.body, 'productType'),
+    configList: (f_pbxprojValue(e.body, 'buildConfigurationList') || '').split(/\s+/)[0] || null,
   }));
   const buildCfgBundle = {};
   const buildCfgName = {};
@@ -686,17 +686,17 @@ export function parsePbxprojTargets(text) {
   const buildCfgTeam = {};
   const buildCfgStyle = {};
   const buildCfgEnt = {};
-  for (const e of pbxprojEntries(pbxprojSection(src, 'XCBuildConfiguration'))) {
-    buildCfgBundle[e.guid] = pbxprojValue(e.body, 'PRODUCT_BUNDLE_IDENTIFIER');
-    buildCfgSdk[e.guid] = pbxprojValue(e.body, 'SDKROOT');
-    buildCfgName[e.guid] = pbxprojValue(e.body, 'name') || e.label;
-    buildCfgTeam[e.guid] = pbxprojValue(e.body, 'DEVELOPMENT_TEAM');
-    buildCfgStyle[e.guid] = pbxprojValue(e.body, 'CODE_SIGN_STYLE');
-    buildCfgEnt[e.guid] = pbxprojValue(e.body, 'CODE_SIGN_ENTITLEMENTS');
+  for (const e of f_pbxprojEntries(f_pbxprojSection(src, 'XCBuildConfiguration'))) {
+    buildCfgBundle[e.guid] = f_pbxprojValue(e.body, 'PRODUCT_BUNDLE_IDENTIFIER');
+    buildCfgSdk[e.guid] = f_pbxprojValue(e.body, 'SDKROOT');
+    buildCfgName[e.guid] = f_pbxprojValue(e.body, 'name') || e.label;
+    buildCfgTeam[e.guid] = f_pbxprojValue(e.body, 'DEVELOPMENT_TEAM');
+    buildCfgStyle[e.guid] = f_pbxprojValue(e.body, 'CODE_SIGN_STYLE');
+    buildCfgEnt[e.guid] = f_pbxprojValue(e.body, 'CODE_SIGN_ENTITLEMENTS');
   }
   const configLists = {};
-  for (const e of pbxprojEntries(pbxprojSection(src, 'XCConfigurationList'))) {
-    configLists[e.guid] = pbxprojGuidList(e.body, 'buildConfigurations');
+  for (const e of f_pbxprojEntries(f_pbxprojSection(src, 'XCConfigurationList'))) {
+    configLists[e.guid] = f_pbxprojGuidList(e.body, 'buildConfigurations');
   }
   const parsed = nativeTargets.map((tt) => {
     const guids = (tt.configList && configLists[tt.configList]) || [];
@@ -719,7 +719,7 @@ export function parsePbxprojTargets(text) {
 
 // 缺省 ExportOptions 内容序列化（固定五键的 XML plist；开源选型见条目 design.md——引入 plist
 // 库的成本高于十余行确定性序列化，自研）。值经最小 XML 转义。
-function exportOptionsPlistXml({ method, signingStyle, teamID, uploadSymbols = true, destination = 'export' }) {
+function f_exportOptionsPlistXml({ method, signingStyle, teamID, uploadSymbols = true, destination = 'export' }) {
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -739,8 +739,8 @@ function exportOptionsPlistXml({ method, signingStyle, teamID, uploadSymbols = t
 
 // method 分发方式取值：app-store-connect 为 Xcode 15.3+ 值，旧版 xcodebuild 不识别——探测本机
 // 版本回退旧值 app-store；探测失败按现代缺省值（export 仍由 xcodebuild 如实执行与报错）。
-async function resolveExportMethod() {
-  const v = await runTool('xcodebuild', ['-version'], { timeoutMs: 30000 });
+async function f_resolveExportMethod() {
+  const v = await f_runTool('xcodebuild', ['-version'], { timeoutMs: 30000 });
   const m = v.code === 0 ? (v.stdout.split('\n')[0] || '').match(/Xcode\s+(\d+)(?:\.(\d+))?/) : null;
   if (!m) return 'app-store-connect';
   const major = Number(m[1]);
@@ -775,7 +775,7 @@ export async function deriveDefaultExportOptions({ projectRoot, project, scheme 
     throw new Error(`target「${tt.name}」未配置 DEVELOPMENT_TEAM：无法自动生成 ExportOptions。请在项目根添加显式 ExportOptions.plist（手动签名 / 特殊分发场景保持显式覆盖），或在工程 Signing & Capabilities 配置开发团队`);
   }
   const signingStyle = String(tt.signingStyle || '').trim().toLowerCase() || 'automatic';
-  const method = await resolveExportMethod();
+  const method = await f_resolveExportMethod();
   return { method, signingStyle, teamID, uploadSymbols: true, destination: 'export' };
 }
 
@@ -844,7 +844,7 @@ export function readAscCredentials(ascConfigPath) {
 }
 
 // BUG-20260930-007：ascGetFn 为 ASC 查询响应桩注入点（与 runToolFn 同模式，供测试）。
-export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPath = ASC_CONFIG_PATH, runToolFn = runTool, ascGetFn = ascGet } = {}) {
+export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPath = ASC_CONFIG_PATH, runToolFn = f_runTool, ascGetFn = ascGet } = {}) {
   // BUG-20260930-005：凭据读取走统一导出的 readAscCredentials（返回 privateKeyPem，与
   // makeAscJwt 参数名对齐，整对象透传即正确签名）
   const readCred = () => readAscCredentials(ascConfigPath);
@@ -854,7 +854,7 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
   };
   const appYamlBundleMap = () => {
     const file = path.join(appRepoPath, 'app.yaml');
-    return fs.existsSync(file) ? parseAppYaml(fs.readFileSync(file, 'utf8')) : {};
+    return fs.existsSync(file) ? f_parseAppYaml(fs.readFileSync(file, 'utf8')) : {};
   };
 
   return {
@@ -893,7 +893,7 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
 
     async checkEnv() {
       const issues = [];
-      const v = await runTool('xcodebuild', ['-version'], { timeoutMs: 30000 });
+      const v = await f_runTool('xcodebuild', ['-version'], { timeoutMs: 30000 });
       const xcodeVersion = v.code === 0 ? (v.stdout.split('\n')[0] || '').replace('Xcode ', '') : null;
       if (!xcodeVersion) issues.push('未检测到 Xcode（xcodebuild -version 失败）：Apple 构建发布需要 macOS + Xcode');
       return { ok: issues.length === 0, issues, xcodeVersion };
@@ -908,7 +908,7 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
         if (!cred) return { configured: false, issues: ['config.json 缺少 keyId / issuerId / 私钥'], reference: ascConfigPath };
         return { configured: true, issues: [], reference: ascConfigPath };
       } catch (e) {
-        return { configured: false, issues: [`config.json 解析失败：${head(e.message, 1)}`], reference: ascConfigPath };
+        return { configured: false, issues: [`config.json 解析失败：${f_head(e.message, 1)}`], reference: ascConfigPath };
       }
     },
 
@@ -962,7 +962,7 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
       const outDir = path.join(os.tmpdir(), `${sourceOid === 'beta' ? 'atb-release-xc-beta' : 'atb-release-xc'}-${Date.now()}`);
       fs.mkdirSync(outDir, { recursive: true });
       const archive = path.join(outDir, `${config.scheme}.xcarchive`);
-      const r = await runTool('xcodebuild', [
+      const r = await f_runTool('xcodebuild', [
         '-project', config.projectPath, '-scheme', config.scheme,
         '-configuration', 'Release', '-archivePath', archive,
         `CURRENT_PROJECT_VERSION=${config.build}`, `MARKETING_VERSION=${config.version}`,
@@ -970,22 +970,22 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
       ], { timeoutMs: 1800000 });
       // REQ-20260930-002：签名错误翻译指引——原始错误保留在 issues（不改写不吞掉），guide
       //（命中常见签名错误模式时的中文操作指引）独立注入，由上层首屏展示。
-      if (r.code !== 0) return { ok: false, issues: [head(scrubSecrets(r.stderr || r.stdout), 6)], artifact: null, outDir, guide: signingErrorGuide(r.stderr || r.stdout) || undefined };
+      if (r.code !== 0) return { ok: false, issues: [f_head(scrubSecrets(r.stderr || r.stdout), 6)], artifact: null, outDir, guide: signingErrorGuide(r.stderr || r.stdout) || undefined };
       // REQ-20260930-001：exportOptionsPlist 显式文件优先（存在即用、内容透传）；缺失且带
       // exportOptions（缺省自动生成兜底，见 deriveDefaultExportOptions）时写入构建临时目录
       //（与 xcarchive 同目录，不进使用方项目）后使用。
       let eop = config.exportOptionsPlist || null;
       if (!eop && config.exportOptions) {
         eop = path.join(outDir, 'ExportOptions.plist');
-        fs.writeFileSync(eop, exportOptionsPlistXml(config.exportOptions));
+        fs.writeFileSync(eop, f_exportOptionsPlistXml(config.exportOptions));
       }
       const ipaDir = path.join(outDir, 'export');
-      const e = await runTool('xcodebuild', [
+      const e = await f_runTool('xcodebuild', [
         '-exportArchive', '-archivePath', archive, '-exportPath', ipaDir,
         '-exportOptionsPlist', eop || '/dev/null',
       ], { timeoutMs: 900000 });
       if (e.code !== 0) {
-        const detail = head(scrubSecrets(e.stderr || e.stdout), 4);
+        const detail = f_head(scrubSecrets(e.stderr || e.stdout), 4);
         return { ok: false, issues: [`export 失败：${detail || '需要 exportOptionsPlist（含签名与分发方式）'}`], artifact: null, outDir, guide: signingErrorGuide(e.stderr || e.stdout) || undefined };
       }
       const ipa = fs.readdirSync(ipaDir).map((f) => path.join(ipaDir, f)).find((f) => f.endsWith('.ipa'));
@@ -1010,7 +1010,7 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
       } catch { /* config.json 缺失或解析失败按未配置处理，不外抛细节 */ }
       if (!cred) throw new Error('ASC 凭据未配置：无法上传（需 config.json 提供 keyId/issuerId 与私钥）');
       const r = await runToolFn('xcrun', altoolUploadArgs({ artifactPath: artifact.path, keyId: cred.keyId, issuerId: cred.issuerId }), { timeoutMs: 1800000 });
-      if (r.code !== 0) throw new Error(`上传失败：${head(scrubSecrets(r.stderr || r.stdout), 4)}`);
+      if (r.code !== 0) throw new Error(`上传失败：${f_head(scrubSecrets(r.stderr || r.stdout), 4)}`);
       return { uploadId: `ipa:${path.basename(artifact.path)}:${Date.now()}` };
     },
 
@@ -1036,7 +1036,7 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
           if (app) ascEntry = `https://appstoreconnect.apple.com/apps/${app.id}`;
         }
       } catch (e) {
-        missing.push(`ASC 查询失败：${head(e.message, 1)}`);
+        missing.push(`ASC 查询失败：${f_head(e.message, 1)}`);
       }
       return { ok: missing.length === 0, missing, ascEntry };
     },
@@ -1085,7 +1085,7 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
           if (!bound) issues.push(`版本 ${version} 尚未绑定构建 ${build}（在 ASC 选择构建）`);
         }
       } catch (e) {
-        issues.push(`ASC 操作失败：${head(e.message, 2)}`);
+        issues.push(`ASC 操作失败：${f_head(e.message, 2)}`);
       }
       return { issues, versionCreated, bound, verified: verified && bound };
     },

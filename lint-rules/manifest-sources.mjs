@@ -11,7 +11,7 @@ const EXACT_VERSION = /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/;
 const BARE_TAG = /^[A-Za-z][\w.-]*$/;
 const DIST_TAGS = new Set(['latest', 'next', 'nightly', 'rc', 'beta', 'alpha', 'canary', 'insiders', 'legacy']);
 
-function depGroups(manifest) {
+function f_depGroups(manifest) {
   return ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
     .map((group) => [group, manifest[group] || {}]);
 }
@@ -57,7 +57,7 @@ export default {
         return; // valid-package-definition 已报 JSON 解析问题
       }
       const packageDir = path.dirname(context.filename);
-      for (const [group, deps] of depGroups(manifest)) {
+      for (const [group, deps] of f_depGroups(manifest)) {
         for (const [name, spec] of Object.entries(deps)) {
           if (typeof spec !== 'string') continue;
           if (spec.startsWith('file:') || spec.startsWith('link:')) {

@@ -5,16 +5,16 @@
 import { fetchApi, fetchApiResponse } from './http.mjs';
 import { createHomepageRepoController } from './homepageRepo.mjs';
 
-const call = (components, pathname, opts = {}) =>
+const f_call = (components, pathname, opts = {}) =>
   fetchApiResponse(pathname, opts, components.state.project);
-const post = (components, pathname, payload) => call(components, pathname, { method: 'POST', body: payload ?? {} });
+const f_post = (components, pathname, payload) => f_call(components, pathname, { method: 'POST', body: payload ?? {} });
 
-export const fetchTaskSettings = (components) => call(components, '/api/tasks/settings');
-export const saveTaskSettings = (components, payload) => post(components, '/api/tasks/settings', payload);
-export const fetchDispatchSettings = (components) => call(components, '/api/dispatch/settings');
-export const saveDispatchSettings = (components, payload) => post(components, '/api/dispatch/settings', payload);
-export const fetchCliCommands = (components) => call(components, '/api/cli/commands');
-export const fetchLayoutState = (components, payload) => post(components, '/api/layout/state', payload);
+export const fetchTaskSettings = (components) => f_call(components, '/api/tasks/settings');
+export const saveTaskSettings = (components, payload) => f_post(components, '/api/tasks/settings', payload);
+export const fetchDispatchSettings = (components) => f_call(components, '/api/dispatch/settings');
+export const saveDispatchSettings = (components, payload) => f_post(components, '/api/dispatch/settings', payload);
+export const fetchCliCommands = (components) => f_call(components, '/api/cli/commands');
+export const fetchLayoutState = (components, payload) => f_post(components, '/api/layout/state', payload);
 
 // ---------- 业务 action（View–Action 契约，行为覆盖见 web-actions/settings-flow.mjs） ----------
 

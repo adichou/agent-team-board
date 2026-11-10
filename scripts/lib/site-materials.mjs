@@ -18,7 +18,7 @@ export const REQUIRED_SITE_PAGES = [
   { key: 'changelog', label: '公开更新日志' },
 ];
 
-const sha256File = (file) => {
+const f_sha256File = (file) => {
   try {
     return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
   } catch {
@@ -48,7 +48,7 @@ export function checkSiteMaterials(contentDir) {
   for (const lang of SITE_LANGS) {
     for (const page of REQUIRED_SITE_PAGES) {
       const file = path.join(String(contentDir || ''), lang, `${page.key}.html`);
-      const hash = sha256File(file);
+      const hash = f_sha256File(file);
       if (hash == null) {
         missing.push({ lang, page: page.key, label: page.label, path: file });
       } else {

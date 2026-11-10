@@ -137,7 +137,7 @@ export function createState() {
   };
 }
 
-function createPanelStates() {
+function f_createPanelStates() {
   return {
     projPanel: { busy: false, mode: 'init', preview: null, pendingRemove: null, scan: null, batchCandidates: null, opener: null },
     editSide: { open: false, busy: false, id: null, project: null, heading: null, opener: null, origTitle: '', origDesc: '', seq: 0 },
@@ -249,7 +249,7 @@ export function createAppActions(components) {
   } = components;
   const searchDebounceMs = components.SEARCH_DEBOUNCE_MS ?? SEARCH_DEBOUNCE_MS;
   // 只补齐缺失字段；重复装配不得覆盖在途状态与用户草稿。
-  const panelDefaults = createPanelStates();
+  const panelDefaults = f_createPanelStates();
   for (const [name, container] of Object.entries({ projPanel, editSide, holdSide, confirmSide })) {
     if (!container) continue;
     for (const [key, value] of Object.entries(panelDefaults[name])) if (!Object.hasOwn(container, key)) container[key] = value;

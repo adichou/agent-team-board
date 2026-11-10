@@ -20,7 +20,7 @@
 import { autoCommitForRun, readManualRun, saveManualRunResult } from './git-flow.mjs';
 import { commitIncompleteReason, confirmOf, declareCommitConfirm } from './confirm-store.mjs';
 
-const clip = (s, n) => String(s ?? '').slice(0, n);
+const f_clip = (s, n) => String(s ?? '').slice(0, n);
 
 // 手动收口（永不抛错：失败原样记录在结果中，改动保留在工作区，重复上报可重试）。
 // 返回 { skipped, suspended: { itemId, reason } | null, autoCommit: <autoCommitForRun 结果> }。
@@ -69,7 +69,7 @@ export function closeoutManualReport({ dataDir, projectRoot, itemId }) {
   try {
     declareCommitConfirm(dataDir, { run: saved || run, batch: null, autoCommit, projectRoot });
   } catch (e) {
-    suspended = { itemId, reason: clip(`${reason}；挂起登记失败：${e && e.message ? e.message : e}`, 200) };
+    suspended = { itemId, reason: f_clip(`${reason}；挂起登记失败：${e && e.message ? e.message : e}`, 200) };
   }
   return { skipped: false, suspended, autoCommit };
 }

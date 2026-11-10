@@ -17,7 +17,7 @@ import {
   AtbError, writeJsonAtomic, localDateStamp,
 } from './core.mjs';
 
-const padNum = (n, len) => String(n).padStart(len, '0');
+const f_padNum = (n, len) => String(n).padStart(len, '0');
 // ref 名非法字符：空白 / ~ ^ : ? * [ ] \（git check-ref-format 口径的子集）
 const BAD_REF_CHARS = /[\s~^:?*[\]\\]/;
 
@@ -84,8 +84,8 @@ export class ReleaseConflictError extends AtbError {
   }
 }
 
-const nowIso = () => new Date().toISOString();
-const readJson = (file) => {
+const f_nowIso = () => new Date().toISOString();
+const f_readJson = (file) => {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
@@ -140,7 +140,7 @@ export function scrubSecrets(text) {
 
 export function readModuleConfig(dataDir) {
   const file = path.join(releasesDir(dataDir), 'config.json');
-  const cfg = readJson(file);
+  const cfg = f_readJson(file);
   if (!cfg) return { protectedBranches: [] };
   if (typeof cfg !== 'object' || Array.isArray(cfg)) {
     throw new AtbError('发布模块 config.json 已损坏，无法解析（请人工检查，系统不自动覆盖）');
@@ -173,7 +173,7 @@ export function saveHomepageRepoRoot(dataDir, repoRoot) {
 
 export function readSkuMap(dataDir) {
   const file = path.join(releasesDir(dataDir), 'sku-map.json');
-  const m = readJson(file);
+  const m = f_readJson(file);
   if (!m || typeof m !== 'object') return {};
   return m;
 }
@@ -184,19 +184,19 @@ export function saveSkuMapping(dataDir, { bundleId, sku, isDefault = false }) {
   if (!key || !val) throw new AtbError('bundleId 与 sku 均不能为空');
   fs.mkdirSync(releasesDir(dataDir), { recursive: true });
   const map = readSkuMap(dataDir);
-  map[key] = { sku: val, isDefault: !!isDefault, updatedAt: nowIso() };
+  map[key] = { sku: val, isDefault: !!isDefault, updatedAt: f_nowIso() };
   writeJsonAtomic(path.join(releasesDir(dataDir), 'sku-map.json'), map);
   return { bundleId: key, mapping: map[key] };
 }
 
 /* ---------- 运行记录 ---------- */
 
-const GIT_BAD_REF = (s) => BAD_REF_CHARS.test(s) || s.startsWith('-') || s.startsWith('refs/');
+const f_GIT_BAD_REF = (s) => BAD_REF_CHARS.test(s) || s.startsWith('-') || s.startsWith('refs/');
 
 // Electron 平台组合（REQ-20260910-030）：mac → macOS 应用包（dmg）、win → Windows 安装包（nsis）
 export const ELECTRON_PLATFORM_LABEL = { mac: 'macOS', win: 'Windows' };
 
-function validateElectronConfig(c, fields) {
+function f_validateElectronConfig(c, fields) {
   const str = (v) => (v == null ? '' : String(v).trim());
   const raw = Array.isArray(c.platforms) ? c.platforms : [];
   const platforms = [...new Set(raw.map((p) => String(p).trim()).filter(Boolean))];
@@ -223,7 +223,7 @@ function validateElectronConfig(c, fields) {
   }
 }
 
-function validateConfig(target, config) {
+function f_validateConfig(target, config) {
   const fields = {};
   const c = config && typeof config === 'object' ? config : {};
   const str = (v) => (v == null ? '' : String(v).trim());
@@ -231,7 +231,7 @@ function validateConfig(target, config) {
     if (!str(c.remote)) fields.remote = '必须选择已配置的 remote';
     if (!str(c.sourceBranch)) fields.sourceBranch = '必须填写源分支';
     if (!str(c.targetBranch)) fields.targetBranch = '必须填写目标分支';
-    if (GIT_BAD_REF(str(c.targetBranch))) {
+    if (f_GIT_BAD_REF(str(c.targetBranch))) {
       fields.targetBranch = '目标分支名非法（不能包含空白或 ref 元字符）';
     }
     if (str(c.tagName) && (BAD_REF_CHARS.test(str(c.tagName)) || str(c.tagName).startsWith('-'))) {
@@ -239,7 +239,7 @@ function validateConfig(target, config) {
     }
     if (!str(c.checkCommand)) fields.checkCommand = '必须配置项目校验命令（缺失校验配置将明确阻塞）';
   } else if (target === 'electron') {
-    validateElectronConfig(c, fields);
+    f_validateElectronConfig(c, fields);
   } else {
     if (!str(c.projectPath)) fields.projectPath = '必须选择 Xcode project / workspace';
     if (!str(c.scheme)) fields.scheme = '必须填写 scheme';
@@ -260,10 +260,10 @@ export function validateRunConfig(target, config) {
     const known = TARGET_TYPES.find((x) => x.key === target);
     throw new AtbError(known ? `目标类型「${known.label}」首期未开放（仅保留扩展设计）` : `非法目标类型：${target}`);
   }
-  validateConfig(target, config);
+  f_validateConfig(target, config);
 }
 
-function nextRunId(dataDir) {
+function f_nextRunId(dataDir) {
   const dir = runsDir(dataDir);
   let ids = [];
   try {
@@ -275,7 +275,7 @@ function nextRunId(dataDir) {
     .reduce((m, x) => Math.max(m, Number(x.slice(-3))), 0);
   // 非当日运行存在时不回退序号：取全局最大 +1 的保守做法（同日优先当日序号）
   const globalMax = ids.reduce((m, x) => Math.max(m, Number(x.slice(-3))), 0);
-  return `REL-${stamp}-${padNum(Math.max(todayMax, globalMax) + 1, 3)}`;
+  return `REL-${stamp}-${f_padNum(Math.max(todayMax, globalMax) + 1, 3)}`;
 }
 
 export function createRun(dataDir, { target, config, by = 'board', parentId = null }) {
@@ -283,18 +283,18 @@ export function createRun(dataDir, { target, config, by = 'board', parentId = nu
     const known = TARGET_TYPES.find((x) => x.key === target);
     throw new AtbError(known ? `目标类型「${known.label}」首期未开放（仅保留扩展设计）` : `非法目标类型：${target}`);
   }
-  validateConfig(target, config);
-  const id = nextRunId(dataDir);
+  f_validateConfig(target, config);
+  const id = f_nextRunId(dataDir);
   const run = {
     id, schemaVersion: RELEASE_SCHEMA_VERSION, target,
     status: 'draft',
     parentId: parentId || null,
-    createdAt: nowIso(), updatedAt: nowIso(),
+    createdAt: f_nowIso(), updatedAt: f_nowIso(),
     config: JSON.parse(JSON.stringify(config)),
     frozen: null,
     stages: stagesFor(target),
     evidence: [],
-    history: [{ at: nowIso(), action: 'create', by, note: `创建草稿（${TARGET_LABEL[target]}）` }],
+    history: [{ at: f_nowIso(), action: 'create', by, note: `创建草稿（${TARGET_LABEL[target]}）` }],
     simulated: false,
   };
   fs.mkdirSync(runDir(dataDir, id), { recursive: true });
@@ -305,7 +305,7 @@ export function createRun(dataDir, { target, config, by = 'board', parentId = nu
 
 export function readRun(dataDir, id) {
   if (!/^REL-\d{8}-\d{3}$/.test(String(id || ''))) throw new AtbError(`非法运行编号：${id}`);
-  const run = readJson(runFile(dataDir, id));
+  const run = f_readJson(runFile(dataDir, id));
   if (!run || run.id !== id) throw new AtbError(`找不到发布运行 ${id}`);
   return run;
 }
@@ -318,7 +318,7 @@ export function listRuns(dataDir) {
     return [];
   }
   return ids
-    .map((id) => readJson(runFile(dataDir, id)))
+    .map((id) => f_readJson(runFile(dataDir, id)))
     .filter(Boolean)
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
     .map((run) => summarizeRun(run));
@@ -358,8 +358,8 @@ export function runLabel(run) {
 export function mutateRun(dataDir, id, fn, { by = 'board', action = 'update', note = '' } = {}) {
   const run = readRun(dataDir, id);
   fn(run);
-  run.updatedAt = nowIso();
-  run.history.push({ at: nowIso(), action, by, note: note || undefined });
+  run.updatedAt = f_nowIso();
+  run.history.push({ at: f_nowIso(), action, by, note: note || undefined });
   writeJsonAtomic(runFile(dataDir, id), run);
   return run;
 }
@@ -425,7 +425,7 @@ export function cancelRemaining(run, reason = '') {
   for (const s of run.stages) {
     if (s.status === 'pending' || s.status === 'running') {
       s.status = 'canceled';
-      s.endedAt = nowIso();
+      s.endedAt = f_nowIso();
     }
   }
   run.status = 'canceled';
@@ -445,20 +445,20 @@ export function recoverInterrupted(dataDir, { skipIds = [] } = {}) {
   }
   for (const id of ids) {
     if (skipIds.includes(id)) continue;
-    const run = readJson(runFile(dataDir, id));
+    const run = f_readJson(runFile(dataDir, id));
     if (!run) continue;
     if (!['running', 'prechecking'].includes(run.status)) continue;
     const runningStage = run.stages.find((s) => s.status === 'running');
     if (!runningStage) continue;
     runningStage.status = 'failed';
-    runningStage.endedAt = nowIso();
+    runningStage.endedAt = f_nowIso();
     runningStage.error = {
       kind: 'interrupted',
       message: '服务重启导致执行中断：可重试本阶段（只重跑未完成操作；推送类操作重试前会先查询远端实际结果）',
     };
     run.status = 'failed';
-    run.updatedAt = nowIso();
-    run.history.push({ at: nowIso(), action: 'interrupted', by: 'system', note: '服务重启中断标记' });
+    run.updatedAt = f_nowIso();
+    run.history.push({ at: f_nowIso(), action: 'interrupted', by: 'system', note: '服务重启中断标记' });
     writeJsonAtomic(runFile(dataDir, id), run);
   }
 }
@@ -466,5 +466,5 @@ export function recoverInterrupted(dataDir, { skipIds = [] } = {}) {
 /* ---------- 证据记账 ---------- */
 
 export function pushEvidence(run, kind, note, extra = {}) {
-  run.evidence.push({ at: nowIso(), kind, note: scrubSecrets(note), ...extra });
+  run.evidence.push({ at: f_nowIso(), kind, note: scrubSecrets(note), ...extra });
 }

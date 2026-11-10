@@ -10,11 +10,11 @@ import path from 'node:path';
 export const REFINE_ITEM_STATES = ['unrefined', 'refining', 'refined'];
 export const REFINE_STATE_LABEL = { unrefined: '未完善', refining: '完善中', refined: '已完善' };
 
-function statesPath(dataDir) {
+function f_statesPath(dataDir) {
   return path.join(dataDir, 'runtime', 'refine', 'states.json');
 }
 
-function writeJsonAtomic(file, obj) {
+function f_writeJsonAtomic(file, obj) {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n');
   fs.renameSync(tmp, file);
@@ -22,7 +22,7 @@ function writeJsonAtomic(file, obj) {
 
 export function readRefineStates(dataDir) {
   try {
-    const j = JSON.parse(fs.readFileSync(statesPath(dataDir), 'utf8'));
+    const j = JSON.parse(fs.readFileSync(f_statesPath(dataDir), 'utf8'));
     if (j && typeof j.items === 'object' && j.items) return j.items;
   } catch { /* 缺失/损坏：视为无记录 */ }
   return {};
@@ -37,7 +37,7 @@ export function setRefineItemState(dataDir, itemId, state, extra = {}) {
   if (!REFINE_ITEM_STATES.includes(state)) {
     throw new Error(`非法完善状态：${state}（合法值：${REFINE_ITEM_STATES.join(' | ')}）`);
   }
-  const file = statesPath(dataDir);
+  const file = f_statesPath(dataDir);
   let j = null;
   try {
     j = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -51,7 +51,7 @@ export function setRefineItemState(dataDir, itemId, state, extra = {}) {
     ...(extra.reaccepted ? { reaccepted: true } : {}),
   };
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  writeJsonAtomic(file, j);
+  f_writeJsonAtomic(file, j);
   return j.items[itemId];
 }
 

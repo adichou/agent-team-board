@@ -11,18 +11,18 @@ import { minimatch } from './lib/attributions.mjs';
 const ITEM_ID = /\b(?:REQ|BUG)-\d{8}-\d{3}\b/;
 const PLACEHOLDERS = ['待补充', 'TODO'];
 
-function commentText(comment) {
+function f_commentText(comment) {
   return comment.type === 'Block' ? comment.value.replace(/\*/g, ' ') : comment.value;
 }
 
-function markerContent(text, marker) {
+function f_markerContent(text, marker) {
   const index = text.indexOf(marker);
   if (index === -1) return null;
   const rest = text.slice(index + marker.length).replace(/^[:：]?\s*/, '');
   return rest.split('\n').map((line) => line.trim()).filter(Boolean).join(' ').trim();
 }
 
-function isPlaceholder(content) {
+function f_isPlaceholder(content) {
   if (!content) return true;
   const compact = content.replace(/\s/g, '');
   return PLACEHOLDERS.some((word) => compact.startsWith(word) && compact.length <= word.length + 4);
@@ -166,9 +166,9 @@ export default {
       if (isException) return;
       // 1) 场景头注释
       const comments = headComments(node);
-      const headText = comments.map(commentText).join('\n');
-      const scenario = markerContent(headText, '场景');
-      if (!scenario || isPlaceholder(scenario)) {
+      const headText = comments.map(f_commentText).join('\n');
+      const scenario = f_markerContent(headText, '场景');
+      if (!scenario || f_isPlaceholder(scenario)) {
         context.report({ node, messageId: 'missingScenario', data: { title } });
         return;
       }
@@ -182,8 +182,8 @@ export default {
       if (!fn || !fn.body || fn.body.type !== 'BlockStatement') return;
       const inner = sourceCode.getCommentsInside(fn.body);
       const hasInput = inner.some((c) => {
-        const content = markerContent(commentText(c), '输入');
-        return content !== null && !isPlaceholder(content);
+        const content = f_markerContent(f_commentText(c), '输入');
+        return content !== null && !f_isPlaceholder(content);
       });
       if (!hasInput) {
         context.report({ node, messageId: 'missingInput', data: { title } });
@@ -191,14 +191,14 @@ export default {
       }
       // 3) 预期分组：编号连续性（子编号 a/b 归并同组）+ 占位检查 + 分组内断言
       const expectComments = inner
-        .filter((c) => /预期\s*\d*[a-zA-Z]*\s*[:：]/.test(commentText(c)))
+        .filter((c) => /预期\s*\d*[a-zA-Z]*\s*[:：]/.test(f_commentText(c)))
         .sort((a, b) => a.range[0] - b.range[0]);
       let numbered = 0;
       let unnumbered = 0;
       let previous = 0;
       let previousSub = false;
       for (const comment of expectComments) {
-        const text = commentText(comment);
+        const text = f_commentText(comment);
         const numberedMatch = text.match(/预期\s*(\d+)([a-zA-Z]*)\s*[:：]/);
         if (numberedMatch) {
           const current = Number(numberedMatch[1]);
@@ -218,13 +218,13 @@ export default {
             context.report({ node: comment, messageId: 'expectNumbering', data: { title, detail: '混用无编号「预期：」（仅单组兼容）' } });
           }
         }
-        if (isPlaceholder(numberedMatch
+        if (f_isPlaceholder(numberedMatch
           ? text.slice((numberedMatch.index || 0) + numberedMatch[0].length)
-          : markerContent(text, '预期'))) {
+          : f_markerContent(text, '预期'))) {
           context.report({ node: comment, messageId: 'expectPlaceholder', data: { title } });
           continue;
         }
-        const laterMarkers = inner.filter((c) => c.range[0] > comment.range[1] && /(?:预期\s*\d*[a-zA-Z]*\s*[:：]|输入\s*[:：])/.test(commentText(c))).sort((a, b) => a.range[0] - b.range[0]);
+        const laterMarkers = inner.filter((c) => c.range[0] > comment.range[1] && /(?:预期\s*\d*[a-zA-Z]*\s*[:：]|输入\s*[:：])/.test(f_commentText(c))).sort((a, b) => a.range[0] - b.range[0]);
         const groupEnd = laterMarkers.length > 0 ? laterMarkers[0].range[0] : fn.body.range[1] - 1;
         const hasAssertion = walkNodes(fn.body, (n) => {
           if (!n.range || n.range[0] < comment.range[1] || n.range[0] >= groupEnd) return false;

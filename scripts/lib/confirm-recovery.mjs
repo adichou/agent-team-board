@@ -65,7 +65,7 @@ export function instanceAlive(owner) {
 }
 
 // 恢复落账：标记 interrupted（带理由）+ 确认记录留痕（缺失时只落任务账本，与既有口径一致）
-function interruptConfirmTask(dataDir, seeded, { legacy }) {
+function f_interruptConfirmTask(dataDir, seeded, { legacy }) {
   const finishedAt = new Date().toISOString();
   const reason = legacy
     ? '服务重启，运行中的核验/确认任务已中断：结果未落账，请重新核验或确认'
@@ -88,7 +88,7 @@ export function recoverConfirmTasks(dataDir) {
     if (!seeded || seeded.status !== 'running') continue;
     const legacy = seeded.ownerPid == null;
     if (!legacy && instanceAlive({ pid: seeded.ownerPid, startedAt: seeded.ownerStartedAt })) continue;
-    interruptConfirmTask(dataDir, seeded, { legacy });
+    f_interruptConfirmTask(dataDir, seeded, { legacy });
     recovered++;
   }
   return recovered;
@@ -99,6 +99,6 @@ export function recoverConfirmTasks(dataDir) {
 export function recoverAbandonedConfirmTask(dataDir, task) {
   if (!task || task.status !== 'running' || task.ownerPid == null) return false;
   if (instanceAlive({ pid: task.ownerPid, startedAt: task.ownerStartedAt })) return false;
-  interruptConfirmTask(dataDir, task, { legacy: false });
+  f_interruptConfirmTask(dataDir, task, { legacy: false });
   return true;
 }

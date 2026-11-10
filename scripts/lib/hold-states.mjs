@@ -19,18 +19,18 @@ export const HOLD_STATE_LABEL = {
 export const HOLD_MAX_QUESTIONS = 20;
 export const HOLD_TEXT_MAX_CHARS = 200; // 问题 / 原因 / 答复共用短文本上限（与 REASON_MAX_CHARS 同口径）
 
-function holdsFile(dataDir) {
+function f_holdsFile(dataDir) {
   return path.join(dataDir, 'runtime', 'holds', 'holds.json');
 }
 
-function writeJsonAtomic(file, obj) {
+function f_writeJsonAtomic(file, obj) {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n');
   fs.renameSync(tmp, file);
 }
 
 // 幂等初始化：目录 + .gitignore（执行账本不进版本控制；与 refine 同口径）
-function ensureLedger(dataDir) {
+function f_ensureLedger(dataDir) {
   fs.mkdirSync(path.join(dataDir, 'runtime', 'holds'), { recursive: true });
   const gi = path.join(dataDir, 'runtime', '.gitignore');
   let cur = '';
@@ -42,7 +42,7 @@ function ensureLedger(dataDir) {
 
 export function readHolds(dataDir) {
   try {
-    const j = JSON.parse(fs.readFileSync(holdsFile(dataDir), 'utf8'));
+    const j = JSON.parse(fs.readFileSync(f_holdsFile(dataDir), 'utf8'));
     if (j && typeof j === 'object') {
       return {
         version: 1,
@@ -54,9 +54,9 @@ export function readHolds(dataDir) {
   return { version: 1, items: {}, archived: {} };
 }
 
-function writeHolds(dataDir, holds) {
-  ensureLedger(dataDir);
-  writeJsonAtomic(holdsFile(dataDir), holds);
+function f_writeHolds(dataDir, holds) {
+  f_ensureLedger(dataDir);
+  f_writeJsonAtomic(f_holdsFile(dataDir), holds);
 }
 
 // 条目当前（最近一轮）hold 记录；无记录返回 null
@@ -84,7 +84,7 @@ export function unansweredIds(rec) {
 export function saveHoldRecord(dataDir, itemId, rec) {
   const holds = readHolds(dataDir);
   holds.items[itemId] = { ...rec, updatedAt: new Date().toISOString() };
-  writeHolds(dataDir, holds);
+  f_writeHolds(dataDir, holds);
   return holds.items[itemId];
 }
 
@@ -95,7 +95,7 @@ export function archiveHoldRecord(dataDir, itemId) {
   if (!cur) return holds;
   holds.archived[itemId] = [...(holds.archived[itemId] || []), cur];
   delete holds.items[itemId];
-  writeHolds(dataDir, holds);
+  f_writeHolds(dataDir, holds);
   return holds;
 }
 
@@ -113,7 +113,7 @@ export function decisionsDocFile(dataDir, itemId) {
   return path.join(dataDir, 'runtime', 'holds', 'decisions', `${itemId}.md`);
 }
 
-function questionRow(q) {
+function f_questionRow(q) {
   const answered = q.answer != null && String(q.answer).trim();
   const cells = [
     q.id,
@@ -126,7 +126,7 @@ function questionRow(q) {
   return `| ${cells.join(' | ')} |`;
 }
 
-function roundSection(rec, { current = false } = {}) {
+function f_roundSection(rec, { current = false } = {}) {
   const lines = [];
   const label = HOLD_STATE_LABEL[rec.state] || rec.state;
   lines.push(`## 第 ${rec.round || 1} 轮${current ? '（当前）' : ''} · ${label}`);
@@ -138,7 +138,7 @@ function roundSection(rec, { current = false } = {}) {
   lines.push('');
   lines.push('| # | 问题 | 状态 | 人工答复 | 补充说明 | 作答 |');
   lines.push('| -- | ---- | ---- | -------- | -------- | ---- |');
-  for (const q of rec.questions) lines.push(questionRow(q));
+  for (const q of rec.questions) lines.push(f_questionRow(q));
   lines.push('');
   if (Array.isArray(rec.events) && rec.events.length) {
     lines.push('事件留痕：');
@@ -161,11 +161,11 @@ export function renderDecisionsDoc(dataDir, itemId, title) {
     '> 由 atb hold 机制维护（REQ-20260911-007）：worker 声明待人工决策 → 人工补决策 → 复工 / 闭环全程留痕（BUG-20260918-003 起属应用数据，落 runtime 不进 git）。请勿手改。',
     '',
   ];
-  if (cur) parts.push(roundSection(cur, { current: true }));
+  if (cur) parts.push(f_roundSection(cur, { current: true }));
   if (past.length) {
     parts.push('## 历史轮次');
     parts.push('');
-    for (const rec of past) parts.push(roundSection(rec), '');
+    for (const rec of past) parts.push(f_roundSection(rec), '');
   }
   try {
     const file = decisionsDocFile(dataDir, itemId);

@@ -19,7 +19,7 @@ import { docLangsOf, customDocsOf } from './publish-flow.mjs';
 
 const GIT_TIMEOUT_MS = 120_000;
 // 临时工作树根：优先系统临时目录；不可用（或挂载不允许执行 git）时回退项目内 .git/atb-tmp
-function realTmpdir() {
+function f_realTmpdir() {
   try {
     const p = fs.mkdtempSync(path.join(os.tmpdir(), 'atb-wt-probe-'));
     fs.rmSync(p, { recursive: true, force: true });
@@ -31,12 +31,12 @@ function realTmpdir() {
 // ref 名校验：防参数注入（不以 - 开头；仅安全字符；不含 .. ；无空白与 git 非法字符）
 const REF_RE = /^[A-Za-z0-9][A-Za-z0-9._\/-]*$/;
 
-function gitRaw(root, args, timeout = GIT_TIMEOUT_MS) {
+function f_gitRaw(root, args, timeout = GIT_TIMEOUT_MS) {
   return liteChildProcess.spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout });
 }
 
-function gitOk(root, args, label) {
-  const r = gitRaw(root, args);
+function f_gitOk(root, args, label) {
+  const r = f_gitRaw(root, args);
   if (r.status !== 0) {
     const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 4).join('；');
     throw new AtbError(`${label || `git ${args[0]}`}失败${detail ? `：${detail}` : ''}`.slice(0, 400));
@@ -45,7 +45,7 @@ function gitOk(root, args, label) {
 }
 
 export function isGitRepo(root) {
-  const r = gitRaw(root, ['rev-parse', '--is-inside-work-tree']);
+  const r = f_gitRaw(root, ['rev-parse', '--is-inside-work-tree']);
   return r.status === 0 && String(r.stdout).trim() === 'true';
 }
 
@@ -64,13 +64,13 @@ export function assertRefName(branch) {
 // master，两者皆无为 null）——前端 main 缺失提示与主分支行推送豁免以此为准。
 export function listBranches(root) {
   if (!isGitRepo(root)) return { isRepo: false, current: null, local: [], remote: [], remotes: [], mainBranch: null };
-  const current = String(gitRaw(root, ['branch', '--show-current']).stdout || '').trim() || null;
-  const local = String(gitRaw(root, ['branch', '--format=%(refname:short)']).stdout || '')
+  const current = String(f_gitRaw(root, ['branch', '--show-current']).stdout || '').trim() || null;
+  const local = String(f_gitRaw(root, ['branch', '--format=%(refname:short)']).stdout || '')
     .split('\n').map((s) => s.trim()).filter(Boolean);
-  const remote = String(gitRaw(root, ['branch', '-r', '--format=%(refname:short)']).stdout || '')
+  const remote = String(f_gitRaw(root, ['branch', '-r', '--format=%(refname:short)']).stdout || '')
     .split('\n').map((s) => s.trim())
     .filter((s) => s && !s.endsWith('/HEAD'));
-  return { isRepo: true, current, local, remote, remotes: remoteNames(root), mainBranch: resolveMainBranch(root) };
+  return { isRepo: true, current, local, remote, remotes: f_remoteNames(root), mainBranch: resolveMainBranch(root) };
 }
 
 // 只读：指定分支提交记录（分页，新→旧）。BUG-20260914-009：放开原「默认 50 / 上限 200 且无翻页」
@@ -92,29 +92,29 @@ export function branchLog(root, branch, { limit = 50, offset = 0 } = {}) {
   if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库，无法读取提交记录');
   const n = Math.max(1, Math.min(500, Math.floor(Number(limit) || 50)));
   const skip = Math.max(0, Math.floor(Number(offset) || 0));
-  gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], '分支不存在');
-  const total = Number(gitOk(root, ['rev-list', '--count', ref], '统计提交总数').trim()) || 0;
-  const out = gitOk(root, ['log', ref, '-n', String(n), '--skip', String(skip), '--format=%H%x09%h%x09%an%x09%aI%x09%P%x09%s'], '读取提交记录');
-  const tagMap = readCommitTags(root);
+  f_gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], '分支不存在');
+  const total = Number(f_gitOk(root, ['rev-list', '--count', ref], '统计提交总数').trim()) || 0;
+  const out = f_gitOk(root, ['log', ref, '-n', String(n), '--skip', String(skip), '--format=%H%x09%h%x09%an%x09%aI%x09%P%x09%s'], '读取提交记录');
+  const tagMap = f_readCommitTags(root);
   const commits = [];
   for (const line of out.split('\n')) {
     if (!line.trim()) continue;
-    const row = parseLogLine(line);
+    const row = f_parseLogLine(line);
     commits.push({ ...row, tags: tagMap.get(row.hash) || [] });
   }
   return { branch: ref, commits, total, limit: n, offset: skip };
 }
 
 // REQ-20260921-002：log --format 行解析（%H %h %an %aI %P %s，制表符分隔；subject 含余下制表符）。
-function parseLogLine(line) {
+function f_parseLogLine(line) {
   const [hash, short, author, date, parentsRaw, ...rest] = line.split('\t');
   return { hash, short, author, date, parents: parentsRaw ? parentsRaw.split(' ') : [], subject: rest.join('\t') };
 }
 
 // REQ-20260921-002：commit → 标签名数组映射（一次 for-each-ref 只读；annotated tag 以解引用
 // %(*objectname) 取实际 commit，lightweight tag 的 objectname 即 commit hash）。
-function readCommitTags(root) {
-  const out = gitOk(root, ['for-each-ref', 'refs/tags',
+function f_readCommitTags(root) {
+  const out = f_gitOk(root, ['for-each-ref', 'refs/tags',
     '--format=%(refname:short)%09%(objectname)%09%(*objectname)'], '读取标签');
   const map = new Map();
   for (const line of out.split('\n')) {
@@ -149,14 +149,14 @@ export function branchSearchLog(root, branch, { q, mode = 'filter', limit = 50, 
   if (!kw) return branchLog(root, ref, { limit, offset });
   const n = Math.max(1, Math.min(500, Math.floor(Number(limit) || 50)));
   const skip = Math.max(0, Math.floor(Number(offset) || 0));
-  gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], '分支不存在');
+  f_gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], '分支不存在');
   // 全量读取（含 parents / tags），匹配与闭包在 Node 侧完成
-  const tagMap = readCommitTags(root);
-  const out = gitOk(root, ['log', ref, '--format=%H%x09%h%x09%an%x09%aI%x09%P%x09%s'], '搜索提交记录');
+  const tagMap = f_readCommitTags(root);
+  const out = f_gitOk(root, ['log', ref, '--format=%H%x09%h%x09%an%x09%aI%x09%P%x09%s'], '搜索提交记录');
   const all = [];
   for (const line of out.split('\n')) {
     if (!line.trim()) continue;
-    const row = parseLogLine(line);
+    const row = f_parseLogLine(line);
     all.push({ ...row, tags: tagMap.get(row.hash) || [] });
   }
   // 匹配集（六字段 + 选中分支名语义）
@@ -210,7 +210,7 @@ export function branchSearchLog(root, branch, { q, mode = 'filter', limit = 50, 
 // 受限写：同步远端（fetch --all --prune；附带清理失效远端分支引用——design.md 落定口径）。
 export function fetchRemote(root) {
   if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再同步远端');
-  const r = gitRaw(root, ['fetch', '--all', '--prune']);
+  const r = f_gitRaw(root, ['fetch', '--all', '--prune']);
   const output = String(r.stderr || r.stdout || '').trim();
   if (r.status !== 0) throw new AtbError(`同步远端失败：${output.split('\n').filter(Boolean).slice(0, 4).join('；')}`.slice(0, 400));
   return { ok: true, output: output.slice(0, 800) };
@@ -226,7 +226,7 @@ export function fetchRemote(root) {
 // 跳过 master（dev 等其余分支照常推送）；main 与 master 并存仍只跳 main（无回归）。
 export function syncRemote(root, { remote } = {}) {
   fetchRemote(root); // 前置校验（非 git 仓库）+ fetch 失败整体报错口径复用
-  const remotes = remoteNames(root);
+  const remotes = f_remoteNames(root);
   if (!remotes.length) throw new AtbError('尚未配置远端（git remote add origin <url>），无法与远端同步');
   const rm = String(remote || '').trim();
   const target = rm && remotes.includes(rm) ? rm : (remotes.includes('origin') ? 'origin' : remotes[0]);
@@ -245,13 +245,13 @@ export function syncRemote(root, { remote } = {}) {
   return { ok: failed.length === 0, remote: target, fetch: { ok: true }, pushed, failed, skipped };
 }
 
-function remoteNames(root) {
-  return String(gitRaw(root, ['remote']).stdout || '').split('\n').map((s) => s.trim()).filter(Boolean);
+function f_remoteNames(root) {
+  return String(f_gitRaw(root, ['remote']).stdout || '').split('\n').map((s) => s.trim()).filter(Boolean);
 }
 
 // 本地分支是否已建立上游跟踪；返回 { remote, merge } 或 null。
-function upstreamOf(root, branch) {
-  const r = gitRaw(root, ['rev-parse', '--abbrev-ref', `${branch}@{upstream}`]);
+function f_upstreamOf(root, branch) {
+  const r = f_gitRaw(root, ['rev-parse', '--abbrev-ref', `${branch}@{upstream}`]);
   if (r.status !== 0) return null;
   const full = String(r.stdout || '').trim(); // 形如 origin/dev
   const i = full.indexOf('/');
@@ -265,13 +265,13 @@ export function pushBranch(root, { remote, branch } = {}) {
   const ref = assertRefName(branch);
   const rm = String(remote || '').trim();
   if (!REF_RE.test(rm)) throw new AtbError(`远端名不合法：${rm || '（空）'}`);
-  if (!remoteNames(root).includes(rm)) throw new AtbError(`远端 ${rm} 未配置（git remote add ${rm} <url>）`);
-  gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], '本地分支不存在');
-  const hadUpstream = upstreamOf(root, ref);
+  if (!f_remoteNames(root).includes(rm)) throw new AtbError(`远端 ${rm} 未配置（git remote add ${rm} <url>）`);
+  f_gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], '本地分支不存在');
+  const hadUpstream = f_upstreamOf(root, ref);
   const args = hadUpstream && hadUpstream.remote === rm
     ? ['push', rm, ref]
     : ['push', '-u', rm, ref];
-  const r = gitRaw(root, args);
+  const r = f_gitRaw(root, args);
   if (r.status !== 0) {
     const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 4).join('；');
     throw new AtbError(`推送 ${ref} 到 ${rm} 失败：${detail}`.slice(0, 400));
@@ -282,7 +282,7 @@ export function pushBranch(root, { remote, branch } = {}) {
 // BUG-20260921-015：条目多提交口径——items[].commits（数组）为事实源，旧单提交形态
 //（items[].commit）读取时兜底为 [commit]；隔离分析 / 合并重放 / 前置校验均按展开后的
 // 提交集合工作（与 build-store.commitsOf 同语义，Git 层不依赖数据层）。
-function commitsOf(it) {
+function f_commitsOf(it) {
   const arr = Array.isArray(it?.commits) && it.commits.length
     ? it.commits
     : (it?.commit ? [it.commit] : []);
@@ -297,12 +297,12 @@ function commitsOf(it) {
 // 时仍按 main 报缺失（与 build.js main 缺失提示口径一致）。
 export function precheckMerge(root, items = []) {
   if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再合并入 main');
-  const baseBranch = String(gitRaw(root, ['branch', '--show-current']).stdout || '').trim();
+  const baseBranch = String(f_gitRaw(root, ['branch', '--show-current']).stdout || '').trim();
   if (!baseBranch) throw new AtbError('当前处于 detached HEAD，无法自动合并；请先切到一个本地分支');
-  gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${resolveMainBranch(root) || 'main'}`], 'main 分支不存在');
+  f_gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${resolveMainBranch(root) || 'main'}`], 'main 分支不存在');
   for (const it of items) {
-    for (const c of commitsOf(it)) {
-      const r = gitRaw(root, ['rev-parse', '--verify', '--quiet', `${c}^{commit}`]);
+    for (const c of f_commitsOf(it)) {
+      const r = f_gitRaw(root, ['rev-parse', '--verify', '--quiet', `${c}^{commit}`]);
       if (r.status !== 0) throw new AtbError(`提交不存在：${it.itemId} → ${c.slice(0, 12)}`);
     }
   }
@@ -315,16 +315,16 @@ export function precheckMerge(root, items = []) {
 // 所选提交出发、排除目标分支可达历史后过滤回所选集合；已在目标分支内的提交不在输出中
 //（执行侧 isAncestorOf 幂等跳过），按输入顺序追加在末尾。rev-list 失败时回退输入顺序
 //（保留旧行为，不因排序失败阻塞合并）。
-function replayPairsOrdered(root, items, targetBranch) {
+function f_replayPairsOrdered(root, items, targetBranch) {
   const pairs = [];
   for (const it of items || []) {
-    for (const c of commitsOf(it)) pairs.push({ itemId: String(it.itemId || ''), commit: c });
+    for (const c of f_commitsOf(it)) pairs.push({ itemId: String(it.itemId || ''), commit: c });
   }
   if (pairs.length < 2) return pairs;
   const unique = [...new Set(pairs.map((p) => p.commit))];
   let seq = [];
   try {
-    const out = gitOk(root, ['rev-list', '--topo-order', '--reverse', `^${targetBranch}`, ...unique], '依赖排序');
+    const out = f_gitOk(root, ['rev-list', '--topo-order', '--reverse', `^${targetBranch}`, ...unique], '依赖排序');
     const inSet = new Set(unique);
     seq = out.split('\n').map((s) => s.trim().toLowerCase()).filter((h) => h && inSet.has(h));
   } catch { /* 排序失败回退输入顺序 */ }
@@ -351,8 +351,8 @@ export function mergeCommitsIntoMain(root, { versionId, versionName, items = [] 
   const inPlace = baseBranch === targetBranch; // 当前就在主分支：原地合并，无需临时工作树
   let wt = null;
   if (!inPlace) {
-    wt = path.join(realTmpdir(), `atb-merge-${versionId || 'v'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-    const r = gitRaw(root, ['worktree', 'add', wt, targetBranch]);
+    wt = path.join(f_realTmpdir(), `atb-merge-${versionId || 'v'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+    const r = f_gitRaw(root, ['worktree', 'add', wt, targetBranch]);
     if (r.status !== 0) {
       const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
       throw new AtbError(`创建合并工作树失败：${detail}`.slice(0, 300));
@@ -363,24 +363,24 @@ export function mergeCommitsIntoMain(root, { versionId, versionName, items = [] 
     // BUG-20260921-015：一条目多提交逐条展开合并（it.commit 单提交路径等价保留）
     outer:
     for (const it of items) {
-      for (const commit of commitsOf(it)) {
+      for (const commit of f_commitsOf(it)) {
         const msg = `build: ${versionName || versionId} 合并 ${it.itemId}（${versionId}）`;
-        const r = gitRaw(cwd, ['merge', '--no-ff', '-m', msg, commit]);
+        const r = f_gitRaw(cwd, ['merge', '--no-ff', '-m', msg, commit]);
         if (r.status === 0) {
           results.push({ itemId: it.itemId, commit, ok: true });
           continue;
         }
         const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
-        gitRaw(cwd, ['merge', '--abort']); // 冲突现场清理（best-effort，不吞并报错）
+        f_gitRaw(cwd, ['merge', '--abort']); // 冲突现场清理（best-effort，不吞并报错）
         results.push({ itemId: it.itemId, commit, ok: false, error: detail.slice(0, 300) || '合并失败' });
         break outer; // 逐条推进：一条失败即中止，保留已成功条目供重试续传
       }
     }
   } finally {
     if (wt) {
-      const rm = gitRaw(root, ['worktree', 'remove', '--force', wt]);
+      const rm = f_gitRaw(root, ['worktree', 'remove', '--force', wt]);
       if (rm.status !== 0) {
-        gitRaw(root, ['worktree', 'prune']);
+        f_gitRaw(root, ['worktree', 'prune']);
         warnings.push(`临时合并工作树清理失败（${String(rm.stderr || '').trim().slice(0, 120)}），可忽略或手动 git worktree prune`);
       }
     }
@@ -394,7 +394,7 @@ export function mergeCommitsIntoMain(root, { versionId, versionName, items = [] 
 // 阻止合并与推送，提示自行切回 dev 后重试；不自动切分支，也不允许经隔离执行绕过该前置。
 export function assertOnDev(root) {
   if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init）');
-  const current = String(gitRaw(root, ['branch', '--show-current']).stdout || '').trim();
+  const current = String(f_gitRaw(root, ['branch', '--show-current']).stdout || '').trim();
   if (!current) {
     throw new AtbError('当前处于 detached HEAD：请自行切换回 dev 后重试（发布前置：工作目录必须在 dev 分支）');
   }
@@ -408,7 +408,7 @@ export function assertOnDev(root) {
 export function isAncestorOf(root, commit, ref) {
   const h = String(commit || '').trim().toLowerCase();
   if (!/^[0-9a-f]{4,40}$/.test(h)) return false;
-  return gitRaw(root, ['merge-base', '--is-ancestor', h, String(ref || 'HEAD')]).status === 0;
+  return f_gitRaw(root, ['merge-base', '--is-ancestor', h, String(ref || 'HEAD')]).status === 0;
 }
 
 // 只读影响分析（合并前展示）：对每个所选提交列出「目标分支可达之外、又不属于所选集合」的
@@ -429,11 +429,11 @@ export function isAncestorOf(root, commit, ref) {
 export function analyzePublishIsolation(root, items = [], { langs, customDocs } = {}) {
   if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库，无法分析发布范围');
   const targetBranch = resolveMainBranch(root) || 'main';
-  const selected = new Set(items.flatMap((it) => commitsOf(it)));
-  const docNames = publishRootDocNames(langs, customDocs);
+  const selected = new Set(items.flatMap((it) => f_commitsOf(it)));
+  const docNames = f_publishRootDocNames(langs, customDocs);
   const byCommit = new Map();
   for (const it of items) {
-    for (const c of commitsOf(it)) {
+    for (const c of f_commitsOf(it)) {
       if (!byCommit.has(c)) byCommit.set(c, []);
       if (!byCommit.get(c).includes(it.itemId)) byCommit.get(c).push(it.itemId);
     }
@@ -444,7 +444,7 @@ export function analyzePublishIsolation(root, items = [], { langs, customDocs } 
   const perItem = items.map((it) => {
     const intermediates = [];
     const seen = new Set();
-    for (const commit of commitsOf(it)) {
+    for (const commit of f_commitsOf(it)) {
       try {
         // REQ-20260921-015：intermediates 附提交时间 %cI（date）；字段向后兼容（既有调用方不读）。
         // REQ-20260927-004：每行附 docOnly（发布文档提交分类，静态判定）。
@@ -454,7 +454,7 @@ export function analyzePublishIsolation(root, items = [], { langs, customDocs } 
         // 文件清单 → docOnly=false，与 diff-tree 不带 -m 的行为一致）。--no-renames 关闭
         // porcelain 默认 rename 折叠（遵守用户 diff.renames 配置会改变文件清单口径），
         // 重命名按删除 + 新增两路径展开，与 diff-tree（不带 -M）一致。
-        const out = gitOk(root, ['log', `${targetBranch}..${commit}`, '--format=%H%x09%cI%x09%s', '--name-only', '--no-renames'], '读取范围提交');
+        const out = f_gitOk(root, ['log', `${targetBranch}..${commit}`, '--format=%H%x09%cI%x09%s', '--name-only', '--no-renames'], '读取范围提交');
         // 输出按提交分块：<hash>\t<date>\t<subject> 行后跟空行与逐行文件名（文件行不含原始
         // 制表符——git 对含特殊字符路径按 C 风格转义输出，元信息行可凭 40-64 位 hash + \t 识别）。
         const logged = [];
@@ -472,11 +472,11 @@ export function analyzePublishIsolation(root, items = [], { langs, customDocs } 
         for (const c of logged) {
           if (selected.has(c.hash) || seen.has(c.hash)) continue;
           seen.add(c.hash);
-          intermediates.push({ hash: c.hash, date: c.date, subject: c.subject, docOnly: isReleaseDocCommit(c.files, docNames) });
+          intermediates.push({ hash: c.hash, date: c.date, subject: c.subject, docOnly: f_isReleaseDocCommit(c.files, docNames) });
         }
       } catch { /* 单条读取失败不阻塞整体分析（执行前 precheckMerge 兜底） */ }
     }
-    return { itemId: it.itemId, commit: commitsOf(it)[0] || String(it.commit || '').toLowerCase(), intermediates, count: intermediates.length };
+    return { itemId: it.itemId, commit: f_commitsOf(it)[0] || String(it.commit || '').toLowerCase(), intermediates, count: intermediates.length };
   });
   // REQ-20260927-004：发布文档祖先单列（按 hash 去重、附归属所选条目），M 与源码祖先 X 分开计数
   const docMap = new Map();
@@ -506,7 +506,7 @@ export function analyzePublishIsolation(root, items = [], { langs, customDocs } 
 // README / CHANGELOG / FEATURES / AGENTS / DESIGN 五类 × 语言集展开（首语言 <KEY>.md、
 // 其余 <KEY>_<lang>.md）+ v.customDocs 清单内自定义文档同构展开（归一复用 publish-flow）。
 const ISO_PUBLISH_DOC_KEYS = ['README', 'CHANGELOG', 'FEATURES', 'AGENTS', 'DESIGN'];
-function publishRootDocNames(langs, customDocs) {
+function f_publishRootDocNames(langs, customDocs) {
   const ls = docLangsOf({ langs });
   const names = new Set();
   for (const key of [...ISO_PUBLISH_DOC_KEYS, ...customDocsOf({ customDocs })]) {
@@ -519,7 +519,7 @@ function publishRootDocNames(langs, customDocs) {
 //（文件名精确匹配 = 只认根第一层，子目录同名不算）；无文件清单（merge / 空提交）按不分类
 // 处理（不阻塞分析，按现状展示）。BUG-20260930-006：入参改为已取回的文件清单（随
 // git log --name-only 批量带回），不再为每个提交单独起 git diff-tree 子进程。
-function isReleaseDocCommit(files, docNames) {
+function f_isReleaseDocCommit(files, docNames) {
   if (!files || !files.length) return false;
   return files.every((f) => docNames.has(f));
 }
@@ -543,7 +543,7 @@ export function mergeIsolatedIntoMain(root, { versionId, versionName, items = []
   const knownReplays = new Map((Array.isArray(replays) ? replays : [])
     .filter((r) => r && r.original && r.replayed)
     .map((r) => [String(r.original).toLowerCase(), String(r.replayed).toLowerCase()]));
-  const orderedPairs = replayPairsOrdered(root, items, targetBranch);
+  const orderedPairs = f_replayPairsOrdered(root, items, targetBranch);
   // 共享提交按 hash 去重：同一提交只进一次执行循环（各关联条目共享同一执行结果）
   const uniqueCommits = [];
   {
@@ -558,8 +558,8 @@ export function mergeIsolatedIntoMain(root, { versionId, versionName, items = []
   const inPlace = baseBranch === targetBranch; // 理论上 dev 前置下不出现；保留与旧实现一致的兜底
   let wt = null;
   if (!inPlace) {
-    wt = path.join(realTmpdir(), `atb-iso-${versionId || 'v'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-    const r = gitRaw(root, ['worktree', 'add', wt, targetBranch]);
+    wt = path.join(f_realTmpdir(), `atb-iso-${versionId || 'v'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+    const r = f_gitRaw(root, ['worktree', 'add', wt, targetBranch]);
     if (r.status !== 0) {
       const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
       throw new AtbError(`创建隔离合并工作树失败：${detail}`.slice(0, 300));
@@ -579,19 +579,19 @@ export function mergeIsolatedIntoMain(root, { versionId, versionName, items = []
         outcome.set(commit, { ok: true, alreadyIncluded: true });
         continue;
       }
-      const r = gitRaw(cwd, ['cherry-pick', '-x', commit]);
+      const r = f_gitRaw(cwd, ['cherry-pick', '-x', commit]);
       if (r.status === 0) {
-        const replayed = String(gitRaw(cwd, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
+        const replayed = String(f_gitRaw(cwd, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
         outcome.set(commit, { ok: true });
         replayRows.push({ itemId: orderedPairs.find((p) => p.commit === commit)?.itemId || '', original: commit, replayed });
         continue;
       }
       // 冲突可诊断：现场采集冲突文件清单（abort 前）与提交主题，报错含具体提交、文件和原因
-      const conflictFiles = String(gitRaw(cwd, ['diff', '--name-only', '--diff-filter=U']).stdout || '')
+      const conflictFiles = String(f_gitRaw(cwd, ['diff', '--name-only', '--diff-filter=U']).stdout || '')
         .split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 8);
-      const subject = String(gitRaw(root, ['log', '-1', '--format=%s', commit]).stdout || '').trim();
+      const subject = String(f_gitRaw(root, ['log', '-1', '--format=%s', commit]).stdout || '').trim();
       const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
-      gitRaw(cwd, ['cherry-pick', '--abort']); // 冲突现场清理（best-effort，不吞并报错）
+      f_gitRaw(cwd, ['cherry-pick', '--abort']); // 冲突现场清理（best-effort，不吞并报错）
       outcome.set(commit, {
         ok: false,
         error: `隔离合并冲突（提交 ${commit.slice(0, 12)}${subject ? `「${subject.slice(0, 80)}」` : ''}${conflictFiles.length ? `；冲突文件：${conflictFiles.join('、')}` : ''}）：${(detail || '冲突').slice(0, 240)}`.slice(0, 400),
@@ -600,9 +600,9 @@ export function mergeIsolatedIntoMain(root, { versionId, versionName, items = []
     }
   } finally {
     if (wt) {
-      const rm = gitRaw(root, ['worktree', 'remove', '--force', wt]);
+      const rm = f_gitRaw(root, ['worktree', 'remove', '--force', wt]);
       if (rm.status !== 0) {
-        gitRaw(root, ['worktree', 'prune']);
+        f_gitRaw(root, ['worktree', 'prune']);
         warnings.push(`临时隔离合并工作树清理失败（${String(rm.stderr || '').trim().slice(0, 120)}），可忽略或手动 git worktree prune`);
       }
     }
@@ -627,8 +627,8 @@ export function mergeDocsCommitIntoMain(root, { versionId, commitHash, replays =
   const targetBranch = resolveMainBranch(root) || 'main';
   const h = String(commitHash || '').trim().toLowerCase();
   if (!/^[0-9a-f]{40}$/.test(h)) throw new AtbError('文档合并缺少有效的文档提交号（40 位提交号）');
-  gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${targetBranch}`], `${targetBranch} 分支不存在`);
-  const probe = gitRaw(root, ['rev-parse', '--verify', '--quiet', `${h}^{commit}`]);
+  f_gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${targetBranch}`], `${targetBranch} 分支不存在`);
+  const probe = f_gitRaw(root, ['rev-parse', '--verify', '--quiet', `${h}^{commit}`]);
   if (probe.status !== 0) throw new AtbError(`文档提交不存在：${h.slice(0, 12)}`);
   const knownReplays = (Array.isArray(replays) ? replays : [])
     .filter((r) => r && r.original && r.replayed)
@@ -644,17 +644,17 @@ export function mergeDocsCommitIntoMain(root, { versionId, commitHash, replays =
   if (isAncestorOf(root, h, targetBranch)) {
     return { ok: true, alreadyIncluded: true, commitHash: h, replayedHash: h, replays: evidence() };
   }
-  const wt = path.join(realTmpdir(), `atb-docmerge-${versionId || 'v'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-  const r = gitRaw(root, ['worktree', 'add', wt, targetBranch]);
+  const wt = path.join(f_realTmpdir(), `atb-docmerge-${versionId || 'v'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const r = f_gitRaw(root, ['worktree', 'add', wt, targetBranch]);
   if (r.status !== 0) {
     const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
     throw new AtbError(`创建文档合并工作树失败：${detail}`.slice(0, 300));
   }
   try {
-    const pick = gitRaw(wt, ['cherry-pick', '-x', h]);
+    const pick = f_gitRaw(wt, ['cherry-pick', '-x', h]);
     if (pick.status === 0) {
-      const replayedHash = String(gitRaw(wt, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
-      const mainSha = String(gitRaw(wt, ['rev-parse', targetBranch]).stdout || '').trim().toLowerCase();
+      const replayedHash = String(f_gitRaw(wt, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
+      const mainSha = String(f_gitRaw(wt, ['rev-parse', targetBranch]).stdout || '').trim().toLowerCase();
       return {
         ok: true,
         commitHash: h,
@@ -668,25 +668,25 @@ export function mergeDocsCommitIntoMain(root, { versionId, commitHash, replays =
     // 文档内容（增量提交的树含此前文档提交的全部文件；白名单防止把 dev 上的业务文件带进
     // main）落到 main，并以「docs: 发布文档 <计划号>（重放 <short>）」建重放提交——文档
     // 合并的语义是文档内容进入 main（非逐行补丁），内容与文档提交时点一致，重放证据可溯。
-    gitRaw(wt, ['cherry-pick', '--abort']);
+    f_gitRaw(wt, ['cherry-pick', '--abort']);
     const whitelist = (Array.isArray(docFiles) ? docFiles : []).map((f) => path.basename(String(f || ''))).filter(Boolean);
-    const treeFiles = new Set(String(gitRaw(root, ['ls-tree', '--name-only', '-r', h]).stdout || '')
+    const treeFiles = new Set(String(f_gitRaw(root, ['ls-tree', '--name-only', '-r', h]).stdout || '')
       .split('\n').map((s) => s.trim()).filter(Boolean));
     const files = (whitelist.length ? whitelist : [...treeFiles]).filter((f) => treeFiles.has(f));
     if (!files.length) {
       const detail = String(pick.stderr || pick.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
       throw new AtbError(`文档合并冲突（提交 ${h.slice(0, 12)}）：${(detail || '冲突').slice(0, 300)}`.slice(0, 400));
     }
-    gitOk(wt, ['checkout', h, '--', ...files], '检出文档内容');
-    const diff = gitRaw(wt, ['diff', '--cached', '--quiet']);
+    f_gitOk(wt, ['checkout', h, '--', ...files], '检出文档内容');
+    const diff = f_gitRaw(wt, ['diff', '--cached', '--quiet']);
     if (diff.status === 0) {
       // 内容已与 main 一致（等价已合入）：不制造空提交
-      const mainSha = String(gitRaw(wt, ['rev-parse', targetBranch]).stdout || '').trim().toLowerCase();
+      const mainSha = String(f_gitRaw(wt, ['rev-parse', targetBranch]).stdout || '').trim().toLowerCase();
       return { ok: true, alreadyIncluded: true, commitHash: h, replayedHash: mainSha, mainSha, replays: [{ itemId: 'docs', original: h, replayed: mainSha }] };
     }
-    gitOk(wt, ['commit', '-m', `docs: 发布文档 ${versionId || ''}（重放 ${h.slice(0, 12)}）`.trim()], '提交文档重放');
-    const replayedHash = String(gitRaw(wt, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
-    const mainSha = String(gitRaw(wt, ['rev-parse', targetBranch]).stdout || '').trim().toLowerCase();
+    f_gitOk(wt, ['commit', '-m', `docs: 发布文档 ${versionId || ''}（重放 ${h.slice(0, 12)}）`.trim()], '提交文档重放');
+    const replayedHash = String(f_gitRaw(wt, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
+    const mainSha = String(f_gitRaw(wt, ['rev-parse', targetBranch]).stdout || '').trim().toLowerCase();
     return {
       ok: true,
       commitHash: h,
@@ -695,8 +695,8 @@ export function mergeDocsCommitIntoMain(root, { versionId, commitHash, replays =
       replays: [{ itemId: 'docs', original: h, replayed: replayedHash }],
     };
   } finally {
-    const rm = gitRaw(root, ['worktree', 'remove', '--force', wt]);
-    if (rm.status !== 0) gitRaw(root, ['worktree', 'prune']);
+    const rm = f_gitRaw(root, ['worktree', 'remove', '--force', wt]);
+    if (rm.status !== 0) f_gitRaw(root, ['worktree', 'prune']);
   }
 }
 
@@ -706,11 +706,11 @@ export function pushMainBranch(root, { remote } = {}) {
   if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再推送主分支');
   const rm = String(remote || '').trim();
   if (!REF_RE.test(rm)) throw new AtbError(`远端名不合法：${rm || '（空）'}`);
-  if (!remoteNames(root).includes(rm)) throw new AtbError(`远端 ${rm} 未配置（git remote add ${rm} <url>）`);
+  if (!f_remoteNames(root).includes(rm)) throw new AtbError(`远端 ${rm} 未配置（git remote add ${rm} <url>）`);
   const targetBranch = resolveMainBranch(root) || 'main';
-  gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${targetBranch}`], `${targetBranch} 分支不存在`);
-  const sha = gitOk(root, ['rev-parse', `refs/heads/${targetBranch}`], '读取主分支头').trim();
-  const r = gitRaw(root, ['push', rm, `refs/heads/${targetBranch}:refs/heads/${targetBranch}`]);
+  f_gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${targetBranch}`], `${targetBranch} 分支不存在`);
+  const sha = f_gitOk(root, ['rev-parse', `refs/heads/${targetBranch}`], '读取主分支头').trim();
+  const r = f_gitRaw(root, ['push', rm, `refs/heads/${targetBranch}:refs/heads/${targetBranch}`]);
   if (r.status !== 0) {
     const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 4).join('；');
     throw new AtbError(`推送主分支 ${targetBranch} 到 ${rm} 失败：${detail}`.slice(0, 400));
@@ -725,9 +725,9 @@ export function siteMainLog(siteRoot, { limit = 200 } = {}) {
   if (!isGitRepo(siteRoot)) throw new AtbError('官网目录不是 git 仓库，无法读取本地主分支提交');
   const branch = resolveMainBranch(siteRoot);
   if (!branch) throw new AtbError('官网仓库缺少本地 main / master 分支，无法检测');
-  gitOk(siteRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], '官网主分支不存在');
+  f_gitOk(siteRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], '官网主分支不存在');
   const n = Math.max(1, Math.min(5000, Math.floor(Number(limit) || 200)));
-  const out = gitOk(siteRoot, ['log', branch, '-n', String(n), '--format=%H%x09%cI%x09%s'], '读取官网提交记录');
+  const out = f_gitOk(siteRoot, ['log', branch, '-n', String(n), '--format=%H%x09%cI%x09%s'], '读取官网提交记录');
   const commits = [];
   for (const line of out.split('\n')) {
     if (!line.trim()) continue;
@@ -758,7 +758,7 @@ const DOC_IMAGE_FORBIDDEN_TOP_DIRS = ['scripts', 'commands', 'skills', 'hooks', 
 
 // 提取文档正文里的本地引用候选：Markdown ![alt](src "title")（src 可 <尖括号> 包裹）与
 // HTML <img src=…>（与 state-guard localImageRefsOf 同款正则）。
-function docLocalImageRefs(text) {
+function f_docLocalImageRefs(text) {
   const refs = [];
   const srcOf = (raw) => {
     const s = String(raw || '').trim();
@@ -775,7 +775,7 @@ function docLocalImageRefs(text) {
 
 // 引用 → 项目根内相对 posix 路径；不是本地图片引用（带 scheme、//、/、# 开头、逃逸项目根、
 // 非图片扩展名、落点在受保护源码目录 / 看板目录）返回 null。
-function docImageRefRel(root, rawRef) {
+function f_docImageRefRel(root, rawRef) {
   let ref = String(rawRef || '').trim();
   if (!ref) return null;
   try { ref = decodeURIComponent(ref); } catch { /* 含非法 % 序列按原文判定 */ }
@@ -791,7 +791,7 @@ function docImageRefRel(root, rawRef) {
 // 汇总：docFiles（根第一层 .md 清单）正文引用、磁盘存在且未被 .gitignore 忽略的本地图片
 // 相对 posix 清单（去重保序）。check-ignore 逐文件按退出码判定（0 = 被忽略 → 跳过，
 // 不强收入库、尊重忽略意图，也不因 add 失败阻断整个发布文档提交；其余一律并入）。
-function docReferencedImages(root, docFiles) {
+function f_docReferencedImages(root, docFiles) {
   const rels = new Set();
   for (const name of docFiles) {
     let text = '';
@@ -799,13 +799,13 @@ function docReferencedImages(root, docFiles) {
       if (!fs.statSync(path.join(root, name)).isFile()) continue;
       text = fs.readFileSync(path.join(root, name), 'utf8');
     } catch { continue; } // 单个文档缺失 / 损坏不影响其余
-    for (const raw of docLocalImageRefs(text)) {
-      const rel = docImageRefRel(root, raw);
+    for (const raw of f_docLocalImageRefs(text)) {
+      const rel = f_docImageRefRel(root, raw);
       if (!rel) continue;
       try { if (fs.statSync(path.join(root, rel)).isFile()) rels.add(rel); } catch { /* 缺图不入 */ }
     }
   }
-  return [...rels].filter((rel) => gitRaw(root, ['check-ignore', '--quiet', '--', rel]).status !== 0);
+  return [...rels].filter((rel) => f_gitRaw(root, ['check-ignore', '--quiet', '--', rel]).status !== 0);
 }
 
 // 受限写（文档提交）：只提交给定清单（REQ-20260921-010 起由调用方按语言集展开，如
@@ -823,13 +823,13 @@ export function commitPublishDocs(root, { message, files } = {}) {
   if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再提交文档');
   const existing = DOC_FILES.filter((f) => fs.existsSync(path.join(root, f)));
   if (!existing.length) throw new AtbError('尚无已编写的发布文档（先保存至少一个文档再提交）');
-  const images = docReferencedImages(root, existing);
+  const images = f_docReferencedImages(root, existing);
   const scope = [...existing, ...images];
-  gitOk(root, ['add', '--', ...scope], '暂存发布文档');
-  const diff = gitRaw(root, ['diff', '--cached', '--quiet', '--', ...scope]);
+  f_gitOk(root, ['add', '--', ...scope], '暂存发布文档');
+  const diff = f_gitRaw(root, ['diff', '--cached', '--quiet', '--', ...scope]);
   if (diff.status === 0) return { ok: true, noop: true, files: existing, images, hashes: null };
-  gitOk(root, ['commit', '-m', String(message || 'docs: 发布文档'), '--', ...scope], '提交发布文档');
-  const commitHash = gitOk(root, ['rev-parse', 'HEAD'], '读取文档提交').trim();
+  f_gitOk(root, ['commit', '-m', String(message || 'docs: 发布文档'), '--', ...scope], '提交发布文档');
+  const commitHash = f_gitOk(root, ['rev-parse', 'HEAD'], '读取文档提交').trim();
   const hashes = {};
   for (const f of existing) {
     hashes[f] = crypto.createHash('sha256').update(fs.readFileSync(path.join(root, f))).digest('hex');

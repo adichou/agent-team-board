@@ -24,21 +24,21 @@ export const PACK_EXCLUDES = [
 ];
 
 const EXCLUDE_SET = new Set(PACK_EXCLUDES);
-const isExcludedAtRoot = (name) => EXCLUDE_SET.has(name);
+const f_isExcludedAtRoot = (name) => EXCLUDE_SET.has(name);
 // 任意层级排除：版本库元数据与日志（名字不会与源码目录冲突）
-const isExcludedAnywhere = (name) => name === '.git' || name.endsWith('.log');
+const f_isExcludedAnywhere = (name) => name === '.git' || name.endsWith('.log');
 
-function copyTreeFiltered(from, to, excluded, atRoot = false) {
+function f_copyTreeFiltered(from, to, excluded, atRoot = false) {
   fs.mkdirSync(to, { recursive: true });
   for (const ent of fs.readdirSync(from, { withFileTypes: true })) {
     // 命名排除仅作用于插件根第一段（skills/agent-team-board 等同名子目录不受影响）
-    if ((atRoot && isExcludedAtRoot(ent.name)) || isExcludedAnywhere(ent.name)) {
+    if ((atRoot && f_isExcludedAtRoot(ent.name)) || f_isExcludedAnywhere(ent.name)) {
       excluded.push(ent.name);
       continue;
     }
     const src = path.join(from, ent.name);
     const dst = path.join(to, ent.name);
-    if (ent.isDirectory()) copyTreeFiltered(src, dst, excluded, false);
+    if (ent.isDirectory()) f_copyTreeFiltered(src, dst, excluded, false);
     else if (ent.isFile()) fs.copyFileSync(src, dst);
     // 符号链接等其他形态不进包（缓存安装形态由宿主自行建立）
   }
@@ -58,7 +58,7 @@ export function packPlugin(pluginRoot, outDir) {
     throw new AtbError('输出目录不能位于插件根内部');
   }
   const excluded = [];
-  copyTreeFiltered(from, to, excluded, true);
+  f_copyTreeFiltered(from, to, excluded, true);
   // 自校验：输出树中不含被排除路径；skills/ 完整在包
   const verify = verifyPack(to);
   if (!verify.ok) {
@@ -80,7 +80,7 @@ export function verifyPack(dir) {
   const walk = (d, atRoot) => {
     for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
       if (ent.name === '.DS_Store') continue;
-      if ((atRoot && isExcludedAtRoot(ent.name)) || isExcludedAnywhere(ent.name)) violations.push(ent.name);
+      if ((atRoot && f_isExcludedAtRoot(ent.name)) || f_isExcludedAnywhere(ent.name)) violations.push(ent.name);
       const p = path.join(d, ent.name);
       if (ent.isDirectory()) walk(p, false);
       else if (ent.isFile()) { files++; bytes += fs.statSync(p).size; }

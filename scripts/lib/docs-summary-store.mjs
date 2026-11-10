@@ -21,14 +21,14 @@ export const SUMMARY_FILE_STATES = ['pending', 'summarizing', 'summarized'];
 export const SUMMARY_RUN_PHASES = ['running', 'done', 'failed'];
 export const SUMMARY_REASON_MAX_CHARS = 200;
 
-const readJson = (file) => {
+const f_readJson = (file) => {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
     return null;
   }
 };
-const nowIso = () => new Date().toISOString();
+const f_nowIso = () => new Date().toISOString();
 
 export function docsSummaryDir(dataDir) {
   return path.join(dataDir, 'runtime', 'docs-summary');
@@ -51,7 +51,7 @@ export function ensureDocsSummary(dataDir) {
   if (!cur.split('\n').includes(wanted)) fs.writeFileSync(gi, cur.replace(/\n*$/, '\n') + wanted + '\n');
 }
 
-function newRunId() {
+function f_newRunId() {
   const d = new Date();
   const p = (n, l = 2) => String(n).padStart(l, '0');
   const rand = crypto.randomBytes(2).toString('hex');
@@ -60,52 +60,52 @@ function newRunId() {
 
 // ---------- 独立锁（.locks/summary.lock） ----------
 
-function summaryLockPath(dataDir) {
+function f_summaryLockPath(dataDir) {
   return path.join(dataDir, 'runtime', '.locks', 'summary.lock');
 }
-function readSummaryLock(dataDir) {
+function f_readSummaryLock(dataDir) {
   try {
-    return JSON.parse(fs.readFileSync(summaryLockPath(dataDir), 'utf8'));
+    return JSON.parse(fs.readFileSync(f_summaryLockPath(dataDir), 'utf8'));
   } catch {
     return null;
   }
 }
-function releaseSummaryLockIf(dataDir, pred) {
-  const lock = readSummaryLock(dataDir);
+function f_releaseSummaryLockIf(dataDir, pred) {
+  const lock = f_readSummaryLock(dataDir);
   if (lock && pred(lock)) {
-    try { fs.unlinkSync(summaryLockPath(dataDir)); } catch { /* 已释放 */ }
+    try { fs.unlinkSync(f_summaryLockPath(dataDir)); } catch { /* 已释放 */ }
   }
 }
 
 // ---------- 账本读写 ----------
 
 export function getSummaryRun(dataDir, runId) {
-  const r = readJson(path.join(docsSummaryRunDir(dataDir, runId), 'run.json'));
+  const r = f_readJson(path.join(docsSummaryRunDir(dataDir, runId), 'run.json'));
   if (!r || r.runId !== runId) throw new AtbError(`找不到 AI 总结执行：${runId}`);
   return r;
 }
 
-function saveSummaryRun(dataDir, run) {
-  run.updatedAt = nowIso();
+function f_saveSummaryRun(dataDir, run) {
+  run.updatedAt = f_nowIso();
   writeJsonAtomic(path.join(docsSummaryRunDir(dataDir, run.runId), 'run.json'), run);
 }
 
-function listSummaryRuns(dataDir) {
+function f_listSummaryRuns(dataDir) {
   const dir = docsSummaryRunsDir(dataDir);
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir)
-    .map((n) => readJson(path.join(dir, n, 'run.json')))
+    .map((n) => f_readJson(path.join(dir, n, 'run.json')))
     .filter(Boolean)
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
 }
 
 export function unfinishedSummaryRuns(dataDir) {
-  return listSummaryRuns(dataDir).filter((r) => r.phase === 'running');
+  return f_listSummaryRuns(dataDir).filter((r) => r.phase === 'running');
 }
 
 // 最新 run（任意状态）：文档编写页 / 任务模块的展示口径（进行中 / 失败 / 已完成）
 export function latestSummaryRun(dataDir, verId = null) {
-  const runs = verId ? listSummaryRuns(dataDir).filter((r) => r.verId === verId) : listSummaryRuns(dataDir);
+  const runs = verId ? f_listSummaryRuns(dataDir).filter((r) => r.verId === verId) : f_listSummaryRuns(dataDir);
   return runs.length ? runs[runs.length - 1] : null;
 }
 
@@ -127,7 +127,7 @@ export function createSummaryRun(dataDir, { verId, owner, langs, customDocs = []
       '请先完成或收尾当前任务后再启动',
     );
   }
-  const runId = newRunId();
+  const runId = f_newRunId();
   const files = {};
   const ls = docLangsOf({ langs });
   // 装默认语言（首语言）全部非单文件文件：标准 4 类 + 自定义文档默认语言 <KEY>.md
@@ -141,16 +141,16 @@ export function createSummaryRun(dataDir, { verId, owner, langs, customDocs = []
     owner: String(owner || 'summary').slice(0, 80),
     phase: 'running',
     files,
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
-    startedAt: nowIso(),
+    createdAt: f_nowIso(),
+    updatedAt: f_nowIso(),
+    startedAt: f_nowIso(),
     finishedAt: null,
     summary: null,
     reason: null,
   };
   fs.mkdirSync(docsSummaryRunDir(dataDir, runId), { recursive: true });
-  saveSummaryRun(dataDir, run);
-  acquireLock(summaryLockPath(dataDir), Infinity, { kind: 'summary', runId, owner: run.owner, at: nowIso() });
+  f_saveSummaryRun(dataDir, run);
+  acquireLock(f_summaryLockPath(dataDir), Infinity, { kind: 'summary', runId, owner: run.owner, at: f_nowIso() });
   return run;
 }
 
@@ -166,7 +166,7 @@ export function markSummaryFile(dataDir, runId, file, state) {
   }
   if (run.phase !== 'running') throw new AtbError(`运行 ${runId} 已收尾（${run.phase}）：不能再回执文件进度`);
   run.files[file] = state;
-  saveSummaryRun(dataDir, run);
+  f_saveSummaryRun(dataDir, run);
   return run;
 }
 
@@ -198,9 +198,9 @@ export function finishSummaryRun(dataDir, runId, { result, summary = '', reason 
   } else {
     throw new AtbError(`result 必须是 done | failed，得到：${result}`);
   }
-  run.finishedAt = nowIso();
-  saveSummaryRun(dataDir, run);
-  releaseSummaryLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
+  run.finishedAt = f_nowIso();
+  f_saveSummaryRun(dataDir, run);
+  f_releaseSummaryLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
   return run;
 }
 
@@ -211,7 +211,7 @@ export function finishSummaryRun(dataDir, runId, { result, summary = '', reason 
 export function summaryMarksForVer(dataDir, verId) {
   const summarized = new Set();
   const summarizing = new Set();
-  for (const run of listSummaryRuns(dataDir)) {
+  for (const run of f_listSummaryRuns(dataDir)) {
     if (run.verId !== String(verId || '')) continue;
     for (const [file, st] of Object.entries(run.files || {})) {
       if (st === 'summarized') summarized.add(file);

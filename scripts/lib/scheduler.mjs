@@ -6,15 +6,15 @@
 
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { applyLitenviPrompt } from './litenvi-policy.mjs';
-import { spawnSync } from 'node:child_process';
+import { pkg_applyLitenviPrompt } from './litenvi-policy.mjs';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { getItemDetail, listItems } from './core.mjs';
 import { acquireProjectLock, addModelPending, appendEvent, appendStderr, depsSatisfied, getRun, isTerminalPhase, lastRunForItem, listOpenRuns, loadItemModelSelection, loadSettings, newRun, readProjectLock, releaseProjectLock, resolveModelPending, runDir, saveItemModelSelection, saveSettings, stampProjectLock, updateRun } from './dispatch-store.mjs';
 import { startCodexExec, classifyFailure, readPidStartTime } from './codex-adapter.mjs';
 import { verifyCompletion } from './execution-verifier.mjs';
 import {
   effectiveSelection, readModelConfigLayers, resolveInheritedModel,
-  buildModelSnapshot, loadModelCatalog, fingerprintLayers, MODEL_FAILURE_KINDS,
+  buildModelSnapshot, loadModelCatalog, MODEL_FAILURE_KINDS,
 } from './codex-model-config.mjs';
 
 
@@ -85,7 +85,7 @@ export function buildWorkerPrompt({ itemId, title, projectRoot, atbCliPath, runI
     '',
     '完成后输出简短总结并结束本轮；不要继续处理其他条目，不要派发子任务。',
   ].join('\n');
-  return applyLitenviPrompt(prompt, projectRoot, 'develop');
+  return pkg_applyLitenviPrompt(prompt, projectRoot, 'develop');
 }
 
 export function buildResumePrompt({ itemId, atbCliPath, runId, missing, projectRoot = null }) {
@@ -96,12 +96,12 @@ export function buildResumePrompt({ itemId, atbCliPath, runId, missing, projectR
     '若未完毕：继续按条目文档 TDD 实施后上报。',
     '只处理这一个条目；不要引入其他条目的历史；完成后结束本轮。',
   ].join('\n');
-  return applyLitenviPrompt(prompt, projectRoot, 'develop');
+  return pkg_applyLitenviPrompt(prompt, projectRoot, 'develop');
 }
 
 // ---------- 工作区探针（C17：git 工作区不确定时暂停项目；非 git 项目无法判定，如实跳过） ----------
 
-function gitStatusSnapshot(projectRoot) {
+function f_gitStatusSnapshot(projectRoot) {
   if (!fs.existsSync(path.join(projectRoot, '.git'))) return null;
   // BUG-20260918-001：探针扫描注入 --no-optional-locks——批量执行期本探针随调度周期在 serve
   // 进程内运行，原生 git status 的机会性 index 刷新会创建/持有 .git/index.lock，与终端及
@@ -114,7 +114,7 @@ function gitStatusSnapshot(projectRoot) {
     .filter((l) => l && !/(^|\/)docs\/agent-team-board\//.test(l)); // 看板数据目录变化属正常
 }
 
-const workspaceChanged = (a, b) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
+const f_workspaceChanged = (a, b) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
 
 // ---------- 调度器 ----------
 
@@ -274,7 +274,7 @@ export function createScheduler({
     updateRun(dataDir, run.runId, { phase: 'starting' });
     S.current.phase = 'starting';
 
-    const workspaceBefore = gitStatusSnapshot(projectRoot);
+    const workspaceBefore = f_gitStatusSnapshot(projectRoot);
     const handle = startCodexExec({
       cliPath: cli.path || settings().cliPath,
       spawnArgs: cli.spawnArgs || null,
@@ -512,8 +512,8 @@ export function createScheduler({
     S.current = null;
     if (cur) {
       const before = cur.workspaceBefore;
-      const after = gitStatusSnapshot(projectRoot);
-      if (phaseLabel !== 'reported' && before !== undefined && workspaceChanged(before, after)) {
+      const after = f_gitStatusSnapshot(projectRoot);
+      if (phaseLabel !== 'reported' && before !== undefined && f_workspaceChanged(before, after)) {
         releaseOccupancy(cur);
         pauseExecutor('工作区有失败遗留改动，实施结果不确定：项目已暂停。请人工核对/处理改动后重新开启（不会自动清理改动）。');
         return;

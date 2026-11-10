@@ -20,7 +20,7 @@ const FRAMEWORK_DEPS = {
   'react-scripts': ['react-scripts'], '@vue/cli': ['@vue/cli-service'], svelte: ['svelte'],
 };
 
-function readPackageJson(srcDir) {
+function f_readPackageJson(srcDir) {
   try {
     return JSON.parse(fs.readFileSync(path.join(srcDir, 'package.json'), 'utf8'));
   } catch {
@@ -88,7 +88,7 @@ export function detectWebAppProfileFrom({ packageJson = null, hasIndexHtml = fal
 
 // 目录版（构建阶段对冻结 worktree 执行）。
 export function detectWebAppProfile(srcDir) {
-  const pkg = readPackageJson(srcDir);
+  const pkg = f_readPackageJson(srcDir);
   const hasIndexHtml = fs.existsSync(path.join(srcDir, 'index.html'));
   return detectWebAppProfileFrom({ packageJson: pkg, hasIndexHtml });
 }

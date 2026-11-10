@@ -29,44 +29,44 @@ const MOCK_LIBRARY_ADAPTERS = {
 
 const GITHUB_REPO_RE = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\.git)?$/;
 
-const fail = (reason, extra = {}) => ({ ok: false, reason, ...extra });
+const f_fail = (reason, extra = {}) => ({ ok: false, reason, ...extra });
 
 // 校验 Mock 环境选择：输入当前项目根与库选择草稿，输出可否启用及不可用原因。
 // selection：{ stack?, library: { name, source, location, revision }, confirmed? }
 export function validateDevelopmentTestingSelection(projectRoot, selection) {
-  if (!selection || typeof selection !== 'object') return fail('库选择必须是对象');
+  if (!selection || typeof selection !== 'object') return f_fail('库选择必须是对象');
   const stack = selection.stack ?? 'node-js';
-  if (stack !== 'node-js') return fail(`首期仅支持 Node.js 应用（stack=${stack}），其他技术栈暂不支持`);
-  if (!projectRoot || typeof projectRoot !== 'string') return fail('项目根不能为空');
+  if (stack !== 'node-js') return f_fail(`首期仅支持 Node.js 应用（stack=${stack}），其他技术栈暂不支持`);
+  if (!projectRoot || typeof projectRoot !== 'string') return f_fail('项目根不能为空');
   if (!fs.existsSync(path.join(projectRoot, 'package.json'))) {
-    return fail('未在项目根检测到 package.json，无法确认为 Node.js 应用（混合技术栈暂不支持整项目启用）');
+    return f_fail('未在项目根检测到 package.json，无法确认为 Node.js 应用（混合技术栈暂不支持整项目启用）');
   }
   const lib = selection.library;
-  if (!lib || typeof lib !== 'object') return fail('Mock 库选择必须是对象');
+  if (!lib || typeof lib !== 'object') return f_fail('Mock 库选择必须是对象');
   const name = typeof lib.name === 'string' ? lib.name.trim() : '';
   const adapter = MOCK_LIBRARY_ADAPTERS[name];
-  if (!adapter) return fail(`Mock 库 ${name || '(空)'} 暂无适配器核验能力（首期仅 ${Object.keys(MOCK_LIBRARY_ADAPTERS).join(' / ')}）`);
+  if (!adapter) return f_fail(`Mock 库 ${name || '(空)'} 暂无适配器核验能力（首期仅 ${Object.keys(MOCK_LIBRARY_ADAPTERS).join(' / ')}）`);
   const location = typeof lib.location === 'string' ? lib.location.trim() : '';
   const revision = typeof lib.revision === 'string' ? lib.revision.trim() : '';
   if (lib.source === 'local') {
-    if (!location) return fail('本地库路径不能为空');
-    if (!path.isAbsolute(location)) return fail('本地库路径必须是绝对路径');
+    if (!location) return f_fail('本地库路径不能为空');
+    if (!path.isAbsolute(location)) return f_fail('本地库路径必须是绝对路径');
     let real;
     try {
       real = fs.realpathSync(location);
     } catch {
-      return fail(`本地库路径不存在：${location}`);
+      return f_fail(`本地库路径不存在：${location}`);
     }
     let pkg;
     try {
       pkg = JSON.parse(fs.readFileSync(path.join(real, 'package.json'), 'utf8'));
     } catch {
-      return fail(`不是可用的库项目（缺少有效 package.json）：${location}`);
+      return f_fail(`不是可用的库项目（缺少有效 package.json）：${location}`);
     }
-    if (pkg.name !== name) return fail(`路径 package.json 名称（${pkg.name}）与所选库（${name}）不一致`);
-    if (typeof pkg.version !== 'string' || !pkg.version.trim()) return fail('无法解析库版本（package.json 缺少有效 version）');
+    if (pkg.name !== name) return f_fail(`路径 package.json 名称（${pkg.name}）与所选库（${name}）不一致`);
+    if (typeof pkg.version !== 'string' || !pkg.version.trim()) return f_fail('无法解析库版本（package.json 缺少有效 version）');
     const missing = adapter.requiredEntries.filter((entry) => !fs.existsSync(path.join(real, entry)));
-    if (missing.length) return fail(`库缺少适配器必需入口文件：${missing.join('、')}`);
+    if (missing.length) return f_fail(`库缺少适配器必需入口文件：${missing.join('、')}`);
     return {
       ok: true,
       stack: 'node-js',
@@ -76,10 +76,10 @@ export function validateDevelopmentTestingSelection(projectRoot, selection) {
     };
   }
   if (lib.source === 'github') {
-    if (!GITHUB_REPO_RE.test(location)) return fail(`GitHub 仓库地址无效：${location || '(空)'}（须为 https://github.com/<owner>/<repo>）`);
-    if (!revision) return fail('GitHub 来源必须提供可复现版本信息（commit / tag）');
+    if (!GITHUB_REPO_RE.test(location)) return f_fail(`GitHub 仓库地址无效：${location || '(空)'}（须为 https://github.com/<owner>/<repo>）`);
+    if (!revision) return f_fail('GitHub 来源必须提供可复现版本信息（commit / tag）');
     if (selection.confirmed !== true) {
-      return fail('GitHub 仓库与版本需人工确认实际存在（保存时不下载安装）', { requiresConfirmation: true });
+      return f_fail('GitHub 仓库与版本需人工确认实际存在（保存时不下载安装）', { requiresConfirmation: true });
     }
     return {
       ok: true,
@@ -89,5 +89,5 @@ export function validateDevelopmentTestingSelection(projectRoot, selection) {
       capabilitiesVerified: false,
     };
   }
-  return fail(`库来源非法：${lib.source}（只能是 local / github）`);
+  return f_fail(`库来源非法：${lib.source}（只能是 local / github）`);
 }

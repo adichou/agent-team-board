@@ -36,7 +36,7 @@ const GIT_TIMEOUT_MS = 60_000;
 
 // 扫描 data/（requirements/ 与 bugs/）全部条目目录：顶层需求、顶层独立 Bug、需求内嵌
 // 嵌套 Bug（与 core.listItems 的清单一致，重建后看板两处都能读到）。
-function collectItems(dataDir) {
+function f_collectItems(dataDir) {
   const items = [];
   const seen = new Set();
   const push = (dir) => {
@@ -72,7 +72,7 @@ function collectItems(dataDir) {
 // 条目元信息：标题取 README 首行「# <ID> 标题」（与 createItem 模板同口径），创建时间取
 // 「- 创建：<ISO>」行；README 缺失 / 首行不含 ID / 行不可解析时兜底（标题=ID、创建=现在），
 // 不因此失败。
-function readItemMeta(item) {
+function f_readItemMeta(item) {
   let title = item.id;
   let createdAt = null;
   try {
@@ -99,7 +99,7 @@ function readItemMeta(item) {
 // （%H 与消息以 \x1f 分隔、提交之间以 \x1e 分隔，多行消息不拆记录）。
 // done/submitted 判定与依据提交选择都基于本清单：含单号且主题非创建/删除留痕的提交
 // 才可作 done 依据（REQ-20260927-001 留痕排除）。
-function commitRecords(projectRoot) {
+function f_commitRecords(projectRoot) {
   const r = spawnSync('git', ['--no-optional-locks', 'log', '--format=%H%x1f%B%x1e'], {
     cwd: projectRoot, encoding: 'utf8', timeout: GIT_TIMEOUT_MS,
   });
@@ -122,7 +122,7 @@ function commitRecords(projectRoot) {
 
 // 状态文件是否由 rebuild 产生：全部 history 条目 by 均为 REBUILD_ACTOR（createItem 等
 // 正常流程的 history by 是会话名 / 人工标记，不会全等于重建标记；文件损坏按非重建处理）。
-function rebuildProduced(file, id) {
+function f_rebuildProduced(file, id) {
   try {
     const st = JSON.parse(fs.readFileSync(file, 'utf8'));
     return Boolean(
@@ -152,7 +152,7 @@ export function rebuildBoardStatus(dataDir) {
       if (!name.endsWith('.json')) continue;
       const base = name.slice(0, -'.json'.length);
       if (!ID_RE.test(base)) continue; // 只看条目状态文件，其余文件不据此拒绝
-      if (!rebuildProduced(path.join(statusDir, name), base)) {
+      if (!f_rebuildProduced(path.join(statusDir, name), base)) {
         throw new AtbError(
           `runtime/status/ 已存在条目状态文件（${base}.json，非 ${REBUILD_ACTOR} 产生），拒绝重建以免覆盖既有看板；` +
           '仅当 runtime 条目状态为空（或全部由 atb rebuild 产生）时允许重建。' +
@@ -163,10 +163,10 @@ export function rebuildBoardStatus(dataDir) {
     }
   }
 
-  const items = collectItems(dataDir);
+  const items = f_collectItems(dataDir);
   fs.mkdirSync(statusDir, { recursive: true }); // 不存在时自动创建骨架（幂等）
   const repo = isGitRepo(projectRoot);
-  const records = repo ? commitRecords(projectRoot) : [];
+  const records = repo ? f_commitRecords(projectRoot) : [];
 
   const now = new Date().toISOString();
   const lines = [];
@@ -190,7 +190,7 @@ export function rebuildBoardStatus(dataDir) {
     } else {
       // 判定与依据提交同源：存在非留痕的含单号提交 → done，否则 submitted
       status = basis ? 'done' : 'submitted';
-      const meta = readItemMeta(item);
+      const meta = f_readItemMeta(item);
       const st = {
         id: item.id,
         type: item.type,

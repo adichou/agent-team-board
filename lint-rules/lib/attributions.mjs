@@ -9,12 +9,12 @@ import path from 'node:path';
 export function minimatch(target, pattern) {
   const dirForm = pattern.endsWith('/');
   const normalized = dirForm ? pattern.slice(0, -1) : pattern;
-  const regex = globToRegExp(normalized);
+  const regex = f_globToRegExp(normalized);
   if (dirForm) return regex.test(target) || regex.test(`${target}/`) || Boolean(target.startsWith(normalized));
   return regex.test(target);
 }
 
-function globToRegExp(pattern) {
+function f_globToRegExp(pattern) {
   let out = '';
   for (let i = 0; i < pattern.length; i += 1) {
     const ch = pattern[i];

@@ -25,12 +25,12 @@ import {
 
 const GIT_TIMEOUT_MS = 60_000;
 
-function gitRaw(root, args) {
+function f_gitRaw(root, args) {
   return spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout: GIT_TIMEOUT_MS });
 }
 
-function gitOk(root, args, label) {
-  const r = gitRaw(root, args);
+function f_gitOk(root, args, label) {
+  const r = f_gitRaw(root, args);
   if (r.status !== 0) {
     const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
     throw new AtbError(`${label || `git ${args[0]}`}失败${detail ? `：${detail}` : ''}`.slice(0, 300));
@@ -38,20 +38,20 @@ function gitOk(root, args, label) {
   return String(r.stdout || '');
 }
 
-const isGitRepo = (root) => {
-  const r = gitRaw(root, ['rev-parse', '--is-inside-work-tree']);
+const f_isGitRepo = (root) => {
+  const r = f_gitRaw(root, ['rev-parse', '--is-inside-work-tree']);
   return r.status === 0 && String(r.stdout).trim() === 'true';
 };
 
 // 仓库内被 git 跟踪的路径集合（相对 root）
-function trackedFiles(root) {
-  const out = gitRaw(root, ['ls-files']);
+function f_trackedFiles(root) {
+  const out = f_gitRaw(root, ['ls-files']);
   if (out.status !== 0) return new Set();
   return new Set(String(out.stdout || '').split('\n').map((s) => s.trim()).filter(Boolean));
 }
 
 // 条目目录内的用户数据文件（迁移到 data/ 的部分）：status.json 除外全部保留
-const isItemStatusFile = (name) => name === 'status.json';
+const f_isItemStatusFile = (name) => name === 'status.json';
 
 // ---------- 探测（GET /api/layout/state 与迁移前置判断共用） ----------
 
@@ -76,39 +76,38 @@ export function layoutState(cwd) {
 
 // 单个条目目录迁移：文档 → data 同构路径；status.json → runtime/status/<ID>.json。
 // tracked 为仓库跟踪路径集合（无 git 时 null，全部按未跟踪处理）。
-function migrateItemDir(root, itemAbs, dataTargetAbs, runtimeStatusDir, tracked, moved) {
+function f_migrateItemDir(root, itemAbs, dataTargetAbs, runtimeStatusDir, tracked, moved) {
   const id = path.basename(itemAbs);
   fs.mkdirSync(dataTargetAbs, { recursive: true });
   for (const name of fs.readdirSync(itemAbs).sort()) {
     const src = path.join(itemAbs, name);
-    const rel = path.relative(root, src).split(path.sep).join('/');
     if (fs.statSync(src).isDirectory()) {
       // 嵌套 bugs 目录（data/requirements/<REQ>/bugs/<BUG>）递归按条目处理
       if (name === 'bugs') {
         for (const bugName of fs.readdirSync(src).sort()) {
-          migrateItemDir(root, path.join(src, bugName), path.join(dataTargetAbs, 'bugs', bugName), runtimeStatusDir, tracked, moved);
+          f_migrateItemDir(root, path.join(src, bugName), path.join(dataTargetAbs, 'bugs', bugName), runtimeStatusDir, tracked, moved);
         }
         continue;
       }
       // 其余子目录（attachments 等）：整目录搬移
       const dst = path.join(dataTargetAbs, name);
       fs.mkdirSync(path.dirname(dst), { recursive: true });
-      movePath(root, src, dst, tracked, moved);
+      f_movePath(root, src, dst, tracked, moved);
       continue;
     }
-    if (isItemStatusFile(name)) {
+    if (f_isItemStatusFile(name)) {
       const dst = path.join(runtimeStatusDir, `${id}.json`);
       fs.mkdirSync(path.dirname(dst), { recursive: true });
-      movePath(root, src, dst, tracked, moved, { untrack: true });
+      f_movePath(root, src, dst, tracked, moved, { untrack: true });
       continue;
     }
     const dst = path.join(dataTargetAbs, name);
-    movePath(root, src, dst, tracked, moved);
+    f_movePath(root, src, dst, tracked, moved);
   }
 }
 
 // 同名文件内容比对（字节级）：一致 → 判为已迁移/重复，不产生第二份副本
-function sameFileContent(a, b) {
+function f_sameFileContent(a, b) {
   const ba = fs.readFileSync(a);
   const bb = fs.readFileSync(b);
   return ba.length === bb.length && ba.equals(bb);
@@ -122,7 +121,7 @@ function sameFileContent(a, b) {
 //   · 同名同内容文件：判为已迁移/重复，保留一份副本（源已跟踪且目标未跟踪时移除目标
 //     副本后走 git mv / untrack 流程保历史；否则保留目标副本、清掉源副本）；
 //   · 同名异内容 / 目录-文件类型冲突：报「迁移冲突」并定位具体路径，双方数据原样保留。
-function movePath(root, src, dst, tracked, moved, { untrack = false } = {}) {
+function f_movePath(root, src, dst, tracked, moved, { untrack = false } = {}) {
   if (!fs.existsSync(src)) return; // 已迁移过（幂等重入）
   fs.mkdirSync(path.dirname(dst), { recursive: true });
   const rel = path.relative(root, src).split(path.sep).join('/');
@@ -132,20 +131,20 @@ function movePath(root, src, dst, tracked, moved, { untrack = false } = {}) {
     const dstDir = fs.statSync(dst).isDirectory();
     if (srcDir && dstDir) {
       for (const name of fs.readdirSync(src).sort()) {
-        movePath(root, path.join(src, name), path.join(dst, name), tracked, moved, { untrack });
+        f_movePath(root, path.join(src, name), path.join(dst, name), tracked, moved, { untrack });
       }
       try { if (!fs.readdirSync(src).length) fs.rmdirSync(src); } catch { /* 并发写入兜底：留待重试 */ }
       return;
     }
     if (!srcDir && !dstDir) {
-      if (!sameFileContent(src, dst)) {
+      if (!f_sameFileContent(src, dst)) {
         throw new AtbError(`迁移冲突：${dst}（源 ${src}）同名文件内容不同；双方数据均已保留，请人工核对处理后再重试`);
       }
       const dstTracked = tracked ? tracked.has(path.relative(root, dst).split(path.sep).join('/')) : false;
       if (isTracked && !dstTracked) {
         fs.rmSync(dst); // 内容一致：让位给 git mv / untrack 流程（保历史与跟踪口径）
       } else {
-        if (isTracked) gitOk(root, ['rm', '-q', '--', rel], 'git rm（重复副本清理）');
+        if (isTracked) f_gitOk(root, ['rm', '-q', '--', rel], 'git rm（重复副本清理）');
         else fs.rmSync(src);
         moved.dup.push(rel);
         return;
@@ -156,13 +155,13 @@ function movePath(root, src, dst, tracked, moved, { untrack = false } = {}) {
     }
   }
   if (untrack && isTracked) {
-    gitOk(root, ['rm', '-q', '--cached', '--', rel], 'git rm --cached');
+    f_gitOk(root, ['rm', '-q', '--cached', '--', rel], 'git rm --cached');
     fs.renameSync(src, dst);
     moved.untracked.push(rel);
     return;
   }
   if (isTracked) {
-    gitOk(root, ['mv', '--', rel, path.relative(root, dst).split(path.sep).join('/')], 'git mv');
+    f_gitOk(root, ['mv', '--', rel, path.relative(root, dst).split(path.sep).join('/')], 'git mv');
     moved.gitted.push(rel);
     return;
   }
@@ -170,7 +169,7 @@ function movePath(root, src, dst, tracked, moved, { untrack = false } = {}) {
   moved.plain.push(rel);
 }
 
-function removeEmptyDirsUp(dir, stop) {
+function f_removeEmptyDirsUp(dir, stop) {
   let cur = path.resolve(dir);
   const top = path.resolve(stop);
   for (;;) {
@@ -186,7 +185,7 @@ function removeEmptyDirsUp(dir, stop) {
 }
 
 // 递归清除 dir 下所有「只含空目录」的空目录树（迁移搬移后的残留壳），返回是否全空。
-function pruneEmptyTree(dir) {
+function f_pruneEmptyTree(dir) {
   let st;
   try { st = fs.statSync(dir); } catch { return true; }
   if (!st.isDirectory()) return false;
@@ -194,7 +193,7 @@ function pruneEmptyTree(dir) {
   for (const name of fs.readdirSync(dir)) {
     const p = path.join(dir, name);
     if (fs.statSync(p).isDirectory()) {
-      if (!pruneEmptyTree(p)) empty = false;
+      if (!f_pruneEmptyTree(p)) empty = false;
     } else {
       empty = false;
     }
@@ -226,12 +225,12 @@ export function migrateLayout(cwd, { skillsDir = null } = {}) {
   const board = path.join(root, BOARD_REL_DIR);
   const dataDir = path.join(board, 'data');
   const runtimeDir = path.join(board, 'runtime');
-  const hasGit = isGitRepo(root);
-  const tracked = hasGit ? trackedFiles(root) : null;
+  const hasGit = f_isGitRepo(root);
+  const tracked = hasGit ? f_trackedFiles(root) : null;
 
   // 迁移前条目清单（核验基线）：旧布局残留 ∪ 已迁入 data 的条目（部分迁移后重入续迁）
-  const before = itemInventory(legacyDir);
-  const beforeMigrated = itemInventory(dataDir, path.join(runtimeDir, 'status'));
+  const before = f_itemInventory(legacyDir);
+  const beforeMigrated = f_itemInventory(dataDir, path.join(runtimeDir, 'status'));
   for (const [id, rec] of beforeMigrated) if (!before.has(id)) before.set(id, rec);
 
   const moved = { gitted: [], plain: [], untracked: [], dup: [] };
@@ -244,44 +243,44 @@ export function migrateLayout(cwd, { skillsDir = null } = {}) {
     // skillsDir 显式给出时按用户数据处理
     if (name === 'batch-execution.md' && skillsDir) {
       fs.mkdirSync(skillsDir, { recursive: true });
-      movePath(root, src, path.join(skillsDir, name), tracked, moved);
+      f_movePath(root, src, path.join(skillsDir, name), tracked, moved);
       continue;
     }
     if (name === 'requirements' || name === 'bugs') {
       for (const itemName of fs.readdirSync(src).sort()) {
         const itemAbs = path.join(src, itemName);
         if (!fs.statSync(itemAbs).isDirectory()) { // 非条目杂项：归 runtime
-          movePath(root, itemAbs, path.join(runtimeDir, name, itemName), tracked, moved, { untrack: true });
+          f_movePath(root, itemAbs, path.join(runtimeDir, name, itemName), tracked, moved, { untrack: true });
           continue;
         }
-        migrateItemDir(root, itemAbs, path.join(dataDir, name, itemName), path.join(runtimeDir, 'status'), tracked, moved);
+        f_migrateItemDir(root, itemAbs, path.join(dataDir, name, itemName), path.join(runtimeDir, 'status'), tracked, moved);
       }
       continue;
     }
     // 其余（应用数据）：整目录/文件 → runtime，被跟踪者退出版本控制（本地保留）
-    movePath(root, src, path.join(runtimeDir, name), tracked, moved, { untrack: true });
+    f_movePath(root, src, path.join(runtimeDir, name), tracked, moved, { untrack: true });
   }
 
   // 兜底：旧前缀下仍被跟踪的残留（如空目录占位）退出索引；随后递归清除空旧目录
   if (hasGit) {
-    const still = [...trackedFiles(root)].filter((p) => p.startsWith(`${LEGACY_DATA_REL_DIR}/`));
+    const still = [...f_trackedFiles(root)].filter((p) => p.startsWith(`${LEGACY_DATA_REL_DIR}/`));
     for (const p of still) {
-      gitOk(root, ['rm', '-q', '--cached', '--ignore-unmatch', '--', p], 'git rm --cached 兜底');
+      f_gitOk(root, ['rm', '-q', '--cached', '--ignore-unmatch', '--', p], 'git rm --cached 兜底');
       moved.untracked.push(p);
     }
   }
-  pruneEmptyTree(legacyDir);
+  f_pruneEmptyTree(legacyDir);
   if (fs.existsSync(legacyDir)) {
-    removeEmptyDirsUp(legacyDir, root); // 旧目录仍有内容（不应发生）：仅清其上的空父链
+    f_removeEmptyDirsUp(legacyDir, root); // 旧目录仍有内容（不应发生）：仅清其上的空父链
   } else {
-    removeEmptyDirsUp(path.dirname(legacyDir), root); // 旧目录已清空：连带清空的 docs/ 壳
+    f_removeEmptyDirsUp(path.dirname(legacyDir), root); // 旧目录已清空：连带清空的 docs/ 壳
   }
   ensureRuntimeIgnore(root);
   // runtime/README.md 缺失时由 initData 模板重建口径：留空（后续首次写账本前 core 不强制）
   fs.mkdirSync(path.join(runtimeDir, 'status'), { recursive: true });
 
   // 迁移后核验：条目清单（ID/状态/标题）一致
-  const after = itemInventory(dataDir, path.join(runtimeDir, 'status'));
+  const after = f_itemInventory(dataDir, path.join(runtimeDir, 'status'));
   const beforeKeys = [...before.keys()].sort();
   const afterKeys = [...after.keys()].sort();
   if (JSON.stringify(beforeKeys) !== JSON.stringify(afterKeys)) {
@@ -305,7 +304,7 @@ export function migrateLayout(cwd, { skillsDir = null } = {}) {
 }
 
 // 条目清单：旧布局（status.json 在条目目录）与新布局（runtime/status/<ID>.json）双形态
-function itemInventory(itemsRootDir, statusDir = null) {
+function f_itemInventory(itemsRootDir, statusDir = null) {
   const map = new Map();
   const readJsonSafe = (f) => {
     try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; }

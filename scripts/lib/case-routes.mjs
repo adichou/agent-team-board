@@ -16,7 +16,7 @@ import { resolveCaseRef } from './case-source.mjs';
 import { runCase } from './case-run.mjs';
 import { runCoverage } from './case-coverage.mjs';
 
-const REGISTRY_PATH = () => process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
+const f_REGISTRY_PATH = () => process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
 
 function f_sendJson(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -44,7 +44,7 @@ function f_resolveProject(u) {
   if (!raw) throw new Error('缺少 project 参数');
   let registry;
   try {
-    registry = JSON.parse(fs.readFileSync(REGISTRY_PATH(), 'utf8'));
+    registry = JSON.parse(fs.readFileSync(f_REGISTRY_PATH(), 'utf8'));
   } catch {
     throw new Error('项目注册表不可读');
   }

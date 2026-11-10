@@ -17,7 +17,7 @@ const DOC_MARKER_RE = /<!-- agent-team-board:testing-policy[ ].*-->/;
 const VERSION_RE = /version=([0-9a-f]+)/;
 const HASH_LINE_RE = /^<!-- body-sha256=([0-9a-f]+) -->$/;
 
-const onOff = (b) => (b ? '开启' : '关闭');
+const f_onOff = (b) => (b ? '开启' : '关闭');
 
 // 规范版本：由两组配置派生（sha256 前 12 位；配置变化即版本漂移）
 export function policyVersion(settings) {
@@ -45,13 +45,13 @@ export function buildTestingPolicyDoc(settings, meta = {}) {
   lines.push('');
   lines.push('## 三个独立开关（默认关闭，互不联动）');
   lines.push('');
-  lines.push(`- 皮下测试驱动开发（Subcutaneous TDD）：${onOff(sub)}`);
+  lines.push(`- 皮下测试驱动开发（Subcutaneous TDD）：${f_onOff(sub)}`);
   if (sub) {
     lines.push('  - 新增代码采用 View–Action 分层：View 只做界面组装 / DOM / 事件 / 输入采集与显示适配；业务规则、业务状态、校验、默认值、资格与请求编排收归 Action');
     lines.push('  - 业务用例直接调用生产 Action 公开方法（先红后绿再重构）；展示与接线用例调用 View 方法与组件替身；不要求拆分存量 View 文件');
     lines.push('  - 需求 / Bug 分析须在 README 列 Action 方法计划（编号、位置、变更类型、输入输出副作用、用例关联）');
   }
-  lines.push(`- 模拟环境（MEIT）：${onOff(meitOn)}（首期仅 Node.js 应用）`);
+  lines.push(`- 模拟环境（MEIT）：${f_onOff(meitOn)}（首期仅 Node.js 应用）`);
   if (meitOn) {
     lines.push(`  - Mock 库：${lib.name}（来源 ${lib.source === 'github' ? 'GitHub 仓库' : '本地路径'}，版本 ${lib.revision || '未解析'}）`);
     lines.push(`  - 依赖标识：${lib.name}@${lib.revision || 'unresolved'}（可迁移标识；本机绝对路径仅作本地解析信息）`);
@@ -59,7 +59,7 @@ export function buildTestingPolicyDoc(settings, meta = {}) {
     lines.push('  - 每例环境独立，结束释放服务、任务、计时器和监听器；违规尝试被捕获仍判失败');
     lines.push('  - 存量用例不自动迁移，未迁移范围单独列明；迁移须走单独授权的新基线');
   }
-  lines.push(`- 项目分支覆盖率 100% 门槛：${onOff(quality)}`);
+  lines.push(`- 项目分支覆盖率 100% 门槛：${f_onOff(quality)}`);
   if (quality) {
     lines.push('  - 新增及修改函数的全部分支须覆盖（新增文件核验全部函数）；无分支函数标注 N/A 并核验执行');
     lines.push('  - 门禁按 covered === total 实际计数判定，不按四舍五入显示值；报告缺失 / 过期 / 未知时拒绝完成');
@@ -83,9 +83,9 @@ export function buildAgentsManagedBlock(settings, meta = {}) {
   const quality = !!(settings?.quality && settings.quality.enforceChangedBranch100 === true);
   const body = [
     `## 开发与测试规范（agent-team-board 托管，详细规范见 ${POLICY_DOC_REL}）`,
-    `- 皮下测试驱动开发（Subcutaneous TDD）：${onOff(sub)}`,
-    `- 模拟环境（MEIT）：${onOff(meitOn)}${meitOn ? `（${lib.name}@${lib.revision || 'unresolved'}）` : ''}`,
-    `- 项目分支覆盖率 100% 门槛：${onOff(quality)}`,
+    `- 皮下测试驱动开发（Subcutaneous TDD）：${f_onOff(sub)}`,
+    `- 模拟环境（MEIT）：${f_onOff(meitOn)}${meitOn ? `（${lib.name}@${lib.revision || 'unresolved'}）` : ''}`,
+    `- 项目分支覆盖率 100% 门槛：${f_onOff(quality)}`,
     `- AI 分析 / AI 开发（单项与批量）启动前读取 ${POLICY_DOC_REL} 并核对规范版本 version=${version}；不一致时拒绝以过期规范启动`,
   ];
   const hash = crypto.createHash('sha256').update(body.join('\n')).digest('hex');
@@ -93,14 +93,14 @@ export function buildAgentsManagedBlock(settings, meta = {}) {
 }
 
 // 原子写文本（临时文件 + rename，同目录）。
-function writeTextAtomic(file, content) {
+function f_writeTextAtomic(file, content) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp-${process.pid}`;
   fs.writeFileSync(tmp, content);
   fs.renameSync(tmp, file);
 }
 
-function extractBlock(text) {
+function f_extractBlock(text) {
   const start = text.indexOf(BLOCK_START);
   if (start === -1) return null;
   const end = text.indexOf(BLOCK_END, start);
@@ -109,7 +109,7 @@ function extractBlock(text) {
 }
 
 // 托管区块完好性：body 哈希行与实际内容一致（哈希口径不含版本行与哈希行自身；被人工编辑即判不完整）。
-function blockIntact(block) {
+function f_blockIntact(block) {
   const inner = block.slice(BLOCK_START.length, block.length - BLOCK_END.length).replace(/^\n/, '').replace(/\n$/, '');
   const lines = inner.split('\n');
   const hashLine = lines.find((l) => HASH_LINE_RE.test(l));
@@ -119,7 +119,7 @@ function blockIntact(block) {
   return crypto.createHash('sha256').update(body).digest('hex') === recorded;
 }
 
-const blockVersion = (block) => {
+const f_blockVersion = (block) => {
   const m = /<!-- version=([0-9a-f]+) -->/.exec(block);
   return m ? m[1] : null;
 };
@@ -147,9 +147,9 @@ export function syncTestingPolicy(projectRoot, settings, meta = {}) {
   if (agentsOriginal === null) agentsPlan = 'create';
   else if (!agentsOriginal.includes(BLOCK_START)) agentsPlan = 'append';
   else {
-    const existing = extractBlock(agentsOriginal);
+    const existing = f_extractBlock(agentsOriginal);
     if (existing === null) agentsPlan = 'conflict';
-    else if (!blockIntact(existing)) agentsPlan = 'conflict';
+    else if (!f_blockIntact(existing)) agentsPlan = 'conflict';
     else agentsPlan = existing === blockDesired ? 'keep' : 'replace';
   }
   if (docPlan === 'conflict' || agentsPlan === 'conflict') {
@@ -166,7 +166,7 @@ export function syncTestingPolicy(projectRoot, settings, meta = {}) {
   let docWritten = false;
   try {
     if (docPlan !== 'keep') {
-      writeTextAtomic(docPath, docDesired);
+      f_writeTextAtomic(docPath, docDesired);
       docWritten = true;
     }
   } catch (e) {
@@ -178,21 +178,21 @@ export function syncTestingPolicy(projectRoot, settings, meta = {}) {
   }
   // 目标二写入（失败回滚目标一：新建删除 / 替换还原）
   try {
-    if (agentsPlan === 'create') writeTextAtomic(agentsPath, `${blockDesired}\n`);
+    if (agentsPlan === 'create') f_writeTextAtomic(agentsPath, `${blockDesired}\n`);
     else if (agentsPlan === 'append') {
       let base = agentsOriginal;
       if (!base.endsWith('\n')) base += '\n';
-      writeTextAtomic(agentsPath, `${base}\n${blockDesired}\n`);
+      f_writeTextAtomic(agentsPath, `${base}\n${blockDesired}\n`);
     } else if (agentsPlan === 'replace') {
-      const existing = extractBlock(agentsOriginal);
-      writeTextAtomic(agentsPath, agentsOriginal.replace(existing, blockDesired));
+      const existing = f_extractBlock(agentsOriginal);
+      f_writeTextAtomic(agentsPath, agentsOriginal.replace(existing, blockDesired));
     }
   } catch (e) {
     const rollback = { status: docWritten ? 'rolled-back' : 'unchanged', path: POLICY_DOC_REL };
     try {
       if (docWritten) {
         if (docPlan === 'create') fs.rmSync(docPath, { force: true });
-        else writeTextAtomic(docPath, docOriginal);
+        else f_writeTextAtomic(docPath, docOriginal);
       }
     } catch (re) {
       rollback.status = 'rollback-failed';
@@ -214,12 +214,12 @@ export function readTestingPolicyState(projectRoot) {
   try { doc = fs.readFileSync(path.join(projectRoot, POLICY_DOC_REL), 'utf8'); } catch { /* 未生成 */ }
   try { agents = fs.readFileSync(path.join(projectRoot, AGENTS_REL), 'utf8'); } catch { /* 未生成 */ }
   const docVersion = doc && DOC_MARKER_RE.test(doc) ? (VERSION_RE.exec(doc)?.[1] ?? null) : null;
-  const block = agents ? extractBlock(agents) : null;
+  const block = agents ? f_extractBlock(agents) : null;
   const state = {
     docPresent: !!doc,
     docVersion,
     agentsBlock: !!block,
-    agentsVersion: block ? blockVersion(block) : null,
+    agentsVersion: block ? f_blockVersion(block) : null,
     upToDateWith(settings) {
       return state.docVersion === policyVersion(settings) && state.agentsVersion === state.docVersion;
     },

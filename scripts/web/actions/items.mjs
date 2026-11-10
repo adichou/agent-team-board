@@ -91,7 +91,7 @@ export async function postTransition(components, id, to, { force = false } = {})
 
 // 批量流转共用流水线：防重入 → 资格过滤（去重）→ 逐条流转（切换项目身份守卫中止、在途请求
 // 仍绑定原项目、失败保留勾选不回滚）→ 完成（single 单条成功按 flows 附撤销语义）。
-async function runBatchTransition(components, cfg, ids, { single = false } = {}) {
+async function f_runBatchTransition(components, cfg, ids, { single = false } = {}) {
   const { state } = components;
   const m = state[cfg.bucket];
   if (m.pending) return;
@@ -201,16 +201,16 @@ const BATCH_FLOWS = {
 };
 
 export function acceptItems(components, ids, { single = false } = {}) {
-  return runBatchTransition(components, BATCH_FLOWS.accept, ids, { single });
+  return f_runBatchTransition(components, BATCH_FLOWS.accept, ids, { single });
 }
 export function moveToPlanItems(components, ids) {
-  return runBatchTransition(components, BATCH_FLOWS.plan, ids, {});
+  return f_runBatchTransition(components, BATCH_FLOWS.plan, ids, {});
 }
 export function removeFromPlanItems(components, ids, { single = false } = {}) {
-  return runBatchTransition(components, BATCH_FLOWS.unplan, ids, { single });
+  return f_runBatchTransition(components, BATCH_FLOWS.unplan, ids, { single });
 }
 export function rejectToSubmittedItems(components, ids) {
-  return runBatchTransition(components, BATCH_FLOWS.reject, ids, {});
+  return f_runBatchTransition(components, BATCH_FLOWS.reject, ids, {});
 }
 
 // ---------- 条目详情（抽屉数据通道；渲染归 View） ----------

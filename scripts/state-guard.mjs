@@ -48,7 +48,7 @@ try {
 
 const toolInput = hook.tool_input || {};
 
-function deny(reason) {
+function f_deny(reason) {
   process.stderr.write(`[agent-team-board] 已拦截：${reason}\n`);
   process.exit(2);
 }
@@ -94,7 +94,7 @@ const CLAIM_LOCK_STALE_MS = 24 * 60 * 60 * 1000;
 // 可改（realpathAncestralHitsPluginRoot 内按「被引用图片集合」判定）、提交侧可随文档一并
 // 入库（pathspecIsReferencedRootDocImage），集合按文档正文静态解析，不入源码 / 看板目录。
 let exemptRootDocsCache = null;
-function exemptRootDocNames() {
+function f_exemptRootDocNames() {
   if (exemptRootDocsCache) return exemptRootDocsCache;
   const names = new Set(PUBLISH_DOC_KEYS.map((key) => `${key}.md`));
   const versionsRoot = path.join(PLUGIN_ROOT, 'agent-team-board', 'runtime', 'builds', 'versions');
@@ -114,8 +114,8 @@ function exemptRootDocNames() {
 }
 
 // 豁免精确到插件根第一层的文档单文件名（REQ-20260923-001 规则 5）。
-function isExemptRootDocName(name) {
-  return typeof name === 'string' && exemptRootDocNames().has(name);
+function f_isExemptRootDocName(name) {
+  return typeof name === 'string' && f_exemptRootDocNames().has(name);
 }
 
 // 归一路径为「插件根内绝对路径 + 相对 posix 路径」：目标已存在直接 realpath；目标不存在
@@ -123,7 +123,7 @@ function isExemptRootDocName(name) {
 // BUG-20260927-001 抽取为写入侧与提交侧共用实现）。返回 null = 插件根之外或解析失败；
 // relPosix 为 '' = 目标即插件根。absNorm 是归一后的绝对落点（realpath / 祖先 realpath +
 // 剩余段），REQ-20261008-001 分支豁免按它定位写目标实际所属的 Git 工作区。
-function pluginRootNormOf(absPath) {
+function f_pluginRootNormOf(absPath) {
   let abs = path.resolve(absPath);
   const suffix = [];
   for (;;) {
@@ -154,16 +154,16 @@ function pluginRootNormOf(absPath) {
   }
 }
 
-function pluginRootRelPosixOf(absPath) {
-  const n = pluginRootNormOf(absPath);
+function f_pluginRootRelPosixOf(absPath) {
+  const n = f_pluginRootNormOf(absPath);
   return n ? n.relPosix : null;
 }
 
 // REQ-20261008-001：合并判定——路径归一后命中插件源码保护范围时返回归一绝对落点（供
 // 分支豁免按实际工作区判定），否则返回 null。豁免口径与原 realpathAncestralHitsPluginRoot
 // 完全一致（docs/ 板根 / 根第一层发布文档 / 引用图片不放行范围）。
-function pluginSourceHitAbsOf(absPath) {
-  const n = pluginRootNormOf(absPath);
+function f_pluginSourceHitAbsOf(absPath) {
+  const n = f_pluginRootNormOf(absPath);
   if (!n) return null;
   const { relPosix, absNorm } = n;
   if (relPosix === '') return null; // 目标即插件根本身：与原 !relPosix 口径一致，不计入源码命中
@@ -171,14 +171,14 @@ function pluginSourceHitAbsOf(absPath) {
   if (relPosix === 'docs' || relPosix.startsWith('docs/')
     || relPosix === 'agent-team-board' || relPosix.startsWith('agent-team-board/')) return null;
   // 插件根第一层豁免发布文档（REQ-20260918-002 / REQ-20260923-001），豁免精确到单文件
-  if (relPosix.split('/').length === 1 && isExemptRootDocName(relPosix)) return null;
+  if (relPosix.split('/').length === 1 && f_isExemptRootDocName(relPosix)) return null;
   // BUG-20260927-001：发布文档正文引用的本地图片与文档同为纯资源，无锁写入放行
-  if (isReferencedRootDocImageRel(relPosix)) return null;
+  if (f_isReferencedRootDocImageRel(relPosix)) return null;
   return absNorm;
 }
 
 function realpathAncestralHitsPluginRoot(absPath) {
-  return pluginSourceHitAbsOf(absPath) !== null;
+  return f_pluginSourceHitAbsOf(absPath) !== null;
 }
 
 // ---------- BUG-20260927-001：发布文档引用的本地图片 ----------
@@ -193,7 +193,7 @@ const IMAGE_EXT_RE = /\.(?:png|jpe?g|gif|webp|svg|avif|ico|bmp|apng)$/i;
 
 // 提取文档正文里的本地引用候选：Markdown 图片 ![alt](src "title")（src 可 <尖括号> 包裹）
 // 与 HTML <img src=…>。
-function localImageRefsOf(text) {
+function f_localImageRefsOf(text) {
   const refs = [];
   const srcOf = (raw) => {
     const s = String(raw || '').trim();
@@ -210,7 +210,7 @@ function localImageRefsOf(text) {
 
 // 引用 → 插件根内相对 posix 路径；不是本地图片引用（带 scheme、//、/、# 开头、逃逸插件根、
 // 非图片扩展名、落点在受保护源码目录 / 看板目录）返回 null。
-function localImageRefRel(rawRef) {
+function f_localImageRefRel(rawRef) {
   let ref = String(rawRef || '').trim();
   if (!ref) return null;
   try { ref = decodeURIComponent(ref); } catch { /* 含非法 % 序列按原文判定 */ }
@@ -225,17 +225,17 @@ function localImageRefRel(rawRef) {
 }
 
 let referencedImagesCache = null;
-function referencedImageRelSet() {
+function f_referencedImageRelSet() {
   if (referencedImagesCache) return referencedImagesCache;
   const rels = new Set();
-  for (const name of exemptRootDocNames()) {
+  for (const name of f_exemptRootDocNames()) {
     let text = '';
     try {
       if (!fs.statSync(path.join(PLUGIN_ROOT, name)).isFile()) continue;
       text = fs.readFileSync(path.join(PLUGIN_ROOT, name), 'utf8');
     } catch { continue; } // 单个文档缺失 / 损坏不影响其余
-    for (const raw of localImageRefsOf(text)) {
-      const rel = localImageRefRel(raw);
+    for (const raw of f_localImageRefsOf(text)) {
+      const rel = f_localImageRefRel(raw);
       if (rel) rels.add(rel);
     }
   }
@@ -243,26 +243,26 @@ function referencedImageRelSet() {
   return rels;
 }
 
-function isReferencedRootDocImageRel(relPosix) {
-  return referencedImageRelSet().has(String(relPosix || ''));
+function f_isReferencedRootDocImageRel(relPosix) {
+  return f_referencedImageRelSet().has(String(relPosix || ''));
 }
 
 // 写入侧（realpathAncestralHitsPluginRoot）与提交侧 pathspec 判定共用：路径归一
 // （含目标不存在时的祖先回溯）后是否被引用图片集合成员。
-function isReferencedRootDocImage(absPath) {
-  const relPosix = pluginRootRelPosixOf(absPath);
-  return relPosix !== null && isReferencedRootDocImageRel(relPosix);
+function f_isReferencedRootDocImage(absPath) {
+  const relPosix = f_pluginRootRelPosixOf(absPath);
+  return relPosix !== null && f_isReferencedRootDocImageRel(relPosix);
 }
 
 // REQ-20260918-002 / REQ-20260923-001：判定路径归一后是否恰好是插件根第一层的豁免发布
 // 文档——提交豁免的范围口径，精确到单文件。
-function isPluginRootExemptDoc(absPath) {
-  const relPosix = pluginRootRelPosixOf(absPath);
-  return relPosix !== null && relPosix.split('/').length === 1 && isExemptRootDocName(relPosix);
+function f_isPluginRootExemptDoc(absPath) {
+  const relPosix = f_pluginRootRelPosixOf(absPath);
+  return relPosix !== null && relPosix.split('/').length === 1 && f_isExemptRootDocName(relPosix);
 }
 
 // 从 cwd 向上找看板板根（REQ-20260916-007 新布局），检查 runtime/.locks/ 下是否有未过期认领锁
-function hasValidClaimLock(cwd) {
+function f_hasValidClaimLock(cwd) {
   let dir = path.resolve(cwd || process.cwd());
   for (;;) {
     const locks = path.join(dir, 'agent-team-board', 'runtime', '.locks');
@@ -295,7 +295,7 @@ function hasValidClaimLock(cwd) {
 const PLUGIN_PROTECTED_BRANCHES = new Set(['dev', 'main']);
 
 // Git refname 禁用形态（git check-ref-format 子集，取保守判定：不合法 → 不豁免）
-function isValidGitBranchName(name) {
+function f_isValidGitBranchName(name) {
   return typeof name === 'string' && name.length > 0
     && !name.startsWith('-') && !name.startsWith('/') && !name.endsWith('/')
     && !name.endsWith('.lock') && name !== '@'
@@ -305,7 +305,7 @@ function isValidGitBranchName(name) {
 
 // 按工作区根（.git 所在目录）缓存本进程内的分支判定；null 表示该工作区不可豁免。
 const branchByWsRoot = new Map();
-function gitBranchOfPluginWorkspace(absNormTarget) {
+function f_gitBranchOfPluginWorkspace(absNormTarget) {
   try {
     let dir = path.resolve(absNormTarget);
     if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) dir = path.dirname(dir);
@@ -327,7 +327,7 @@ function gitBranchOfPluginWorkspace(absNormTarget) {
           const head = fs.readFileSync(headPath, 'utf8').trim();
           const rm = /^ref:\s*refs\/heads\/(\S.*)$/.exec(head);
           const name = rm ? rm[1].trim() : '';
-          branch = isValidGitBranchName(name) ? name : null; // detached HEAD / 异常内容 → null
+          branch = f_isValidGitBranchName(name) ? name : null; // detached HEAD / 异常内容 → null
         } catch {
           branch = null; // HEAD 缺失 / 不可读 / 损坏：保守不豁免
         }
@@ -344,17 +344,17 @@ function gitBranchOfPluginWorkspace(absNormTarget) {
 }
 
 // 该写目标是否因「目标工作区在非 dev/main 明确分支」而豁免认领锁要求。
-function pluginSourceBranchExempt(absNormTarget) {
-  const branch = gitBranchOfPluginWorkspace(absNormTarget);
+function f_pluginSourceBranchExempt(absNormTarget) {
+  const branch = f_gitBranchOfPluginWorkspace(absNormTarget);
   return branch !== null && !PLUGIN_PROTECTED_BRANCHES.has(branch);
 }
 
-function denyIfSourceLocked(absNorm) {
+function f_denyIfSourceLocked(absNorm) {
   // BUG-20260908-001：不再要求目标已存在——新建文件经祖先回溯同样判定（与 Bash 侧同口径）。
-  const hit = pluginSourceHitAbsOf(absNorm);
+  const hit = f_pluginSourceHitAbsOf(absNorm);
   // REQ-20261008-001：写目标工作区在非 dev/main 明确分支时豁免锁要求（fail-closed 不变）。
-  if (hit !== null && !hasValidClaimLock(hook.cwd) && !pluginSourceBranchExempt(hit)) {
-    deny(`插件源码受保护（${absNorm}）。${CODE_GUARD_HINT}`);
+  if (hit !== null && !f_hasValidClaimLock(hook.cwd) && !f_pluginSourceBranchExempt(hit)) {
+    f_deny(`插件源码受保护（${absNorm}）。${CODE_GUARD_HINT}`);
   }
 }
 
@@ -362,7 +362,7 @@ function denyIfSourceLocked(absNorm) {
 
 // Codex 宿主的文件编辑经 apply_patch 工具下发：目标路径在 patch 文本头部行，
 // tool_input 没有 file_path 字段（BUG-20260906-014）——无此解析时 file 模式会静默放行。
-function patchTargetPaths(command) {
+function f_patchTargetPaths(command) {
   const paths = [];
   const text = String(command || '');
   if (!text.includes('*** ')) return paths;
@@ -374,19 +374,19 @@ function patchTargetPaths(command) {
 }
 
 if (mode === 'file') {
-  const targets = [String(toolInput.file_path || toolInput.path || ''), ...patchTargetPaths(toolInput.command)];
+  const targets = [String(toolInput.file_path || toolInput.path || ''), ...f_patchTargetPaths(toolInput.command)];
   for (const fp of targets) {
     if (!fp) continue;
     const norm = path.resolve(hook.cwd || process.cwd(), fp);
     // REQ-20260916-007：条目实时状态迁 runtime/status/<ID>.json（机器状态文件，禁止直写）
     const isRuntimeStatus = /(^|\/)agent-team-board\/runtime\/status\/[^/]+\.json$/.test(norm);
     if (isRuntimeStatus) {
-      deny(
+      f_deny(
         `runtime/status 下的条目状态文件由 atb 维护，禁止直写修改（${norm}）。` +
         '状态变更只能通过 node <插件>/scripts/atb.mjs 的子命令完成。' + HUMAN_STATE_HINT
       );
     }
-    denyIfSourceLocked(norm);
+    f_denyIfSourceLocked(norm);
   }
   process.exit(0);
 }
@@ -394,7 +394,7 @@ if (mode === 'file') {
 // ---------- 模式二：Bash ----------
 
 // 轻量切分 shell 命令：只处理守卫关心的分隔符，并避免拆开引号内的 sed 脚本。
-function splitShellSegments(command) {
+function f_splitShellSegments(command) {
   const segments = [];
   let current = '';
   let quote = '';
@@ -439,7 +439,7 @@ function splitShellSegments(command) {
 }
 
 // 保留引号内文字为单个 token；只有未加引号的 > / >> 才作为重定向操作符。
-function shellTokens(segment) {
+function f_shellTokens(segment) {
   const tokens = [];
   let current = '';
   let quote = '';
@@ -488,7 +488,7 @@ function shellTokens(segment) {
   return tokens;
 }
 
-function commandName(token) {
+function f_commandName(token) {
   return path.basename(token || '').toLowerCase();
 }
 
@@ -496,7 +496,7 @@ function commandName(token) {
 // 实际就是 status / accepted。删除成对引号（而非替换为空格）后再切 token / 做子串匹配，
 // 防止引号拆词绕过守卫关键词；反斜杠转义保守保留原字符（\" 不会参与拼接，宁可漏并不可误并）。
 // 未闭合引号：已进入引号的后续内容按无引号字符保留（与 shell 报语法错误不执行相比偏保守拦截）。
-function stripPairedQuotes(str) {
+function f_stripPairedQuotes(str) {
   let out = '';
   let quote = '';
   let escaped = false;
@@ -525,7 +525,7 @@ function stripPairedQuotes(str) {
   return out;
 }
 
-function sedScripts(tokens, sedIndex) {
+function f_sedScripts(tokens, sedIndex) {
   const scripts = [];
   for (let i = sedIndex + 1; i < tokens.length; i++) {
     const token = tokens[i];
@@ -563,20 +563,20 @@ const SED_DANGEROUS_COMMAND = new RegExp(
   String.raw`(?:^|[;\n{}])\s*(?:(?:${SED_ADDRESS})(?:\s*,\s*(?:${SED_ADDRESS}))?\s*)?!?\s*[wWre](?=\s|$)`
 );
 
-function hasSedRewriteIntent(tokens) {
+function f_hasSedRewriteIntent(tokens) {
   for (let sedIndex = 0; sedIndex < tokens.length; sedIndex++) {
-    if (commandName(tokens[sedIndex]) !== 'sed') continue;
+    if (f_commandName(tokens[sedIndex]) !== 'sed') continue;
     const args = tokens.slice(sedIndex + 1);
     const hasInPlaceOption = args.some((token) =>
       /^--in-place(?:=.*)?$/.test(token) || /^-[^-]*i/.test(token)
     );
     if (hasInPlaceOption) return true;
-    if (sedScripts(tokens, sedIndex).some((script) => SED_DANGEROUS_COMMAND.test(script))) return true;
+    if (f_sedScripts(tokens, sedIndex).some((script) => SED_DANGEROUS_COMMAND.test(script))) return true;
   }
   return false;
 }
 
-function hasNonDiscardingRedirection(tokens) {
+function f_hasNonDiscardingRedirection(tokens) {
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i] !== '>' && tokens[i] !== '>>') continue;
     if (tokens[i + 1] !== '/dev/null') return true;
@@ -593,9 +593,9 @@ const INTERPRETER_EVAL_SHORTS = {
   ruby: 'e', perl: 'e', php: 'r', python: 'c', python3: 'c', osascript: 'e',
 };
 
-function hasInterpreterEvalIntent(tokens) {
+function f_hasInterpreterEvalIntent(tokens) {
   for (let i = 0; i < tokens.length; i++) {
-    const shorts = INTERPRETER_EVAL_SHORTS[commandName(tokens[i])];
+    const shorts = INTERPRETER_EVAL_SHORTS[f_commandName(tokens[i])];
     if (!shorts) continue;
     const shortFlag = new RegExp(`^-[^-]*[${shorts}]`);
     for (let j = i + 1; j < tokens.length; j++) {
@@ -617,22 +617,22 @@ function hasInterpreterEvalIntent(tokens) {
 
 // BUG-20260907-007：find 的写动作谓词——-delete 删除、-fprint/-fprint0/-fprintf/-fls
 // 写文件——直接产生落盘效果，计为改写意图；只读谓词（-name/-print 等）不受影响。
-function hasFindWriteAction(tokens) {
-  const findIndex = tokens.findIndex((token) => commandName(token) === 'find');
+function f_hasFindWriteAction(tokens) {
+  const findIndex = tokens.findIndex((token) => f_commandName(token) === 'find');
   return (
     findIndex !== -1 &&
     tokens.slice(findIndex + 1).some((token) => /^-(delete|fls|fprintf|fprint0?)(=|$)/.test(token))
   );
 }
 
-function hasRewriteIntent(segment) {
-  const tokens = shellTokens(segment);
-  if (hasNonDiscardingRedirection(tokens) || hasSedRewriteIntent(tokens)) return true;
-  if (tokens.some((token) => ['tee', 'cp', 'mv', 'rm', 'chmod'].includes(commandName(token)))) return true;
-  if (hasInterpreterEvalIntent(tokens)) return true; // 含既有 python -c 判例（扩展自本 Bug）
-  if (hasFindWriteAction(tokens)) return true;
+function f_hasRewriteIntent(segment) {
+  const tokens = f_shellTokens(segment);
+  if (f_hasNonDiscardingRedirection(tokens) || f_hasSedRewriteIntent(tokens)) return true;
+  if (tokens.some((token) => ['tee', 'cp', 'mv', 'rm', 'chmod'].includes(f_commandName(token)))) return true;
+  if (f_hasInterpreterEvalIntent(tokens)) return true; // 含既有 python -c 判例（扩展自本 Bug）
+  if (f_hasFindWriteAction(tokens)) return true;
 
-  const perlIndex = tokens.findIndex((token) => commandName(token) === 'perl');
+  const perlIndex = tokens.findIndex((token) => f_commandName(token) === 'perl');
   return perlIndex !== -1 && /^-pi/.test(tokens[perlIndex + 1] || '');
 }
 
@@ -644,29 +644,29 @@ function hasRewriteIntent(segment) {
 // 选项 / 环境变量 / URL 形态 token 跳过，避免把非路径操作数误判为源码目标。
 // REQ-20261008-001：token 命中插件源码时返回归一绝对落点（供分支豁免按实际工作区判定），
 // 未命中返回 null——与 tokenRealpathHitsPluginRoot 同一归一与豁免口径。
-function tokenPluginSourceHitAbs(token) {
+function f_tokenPluginSourceHitAbs(token) {
   const t = token.replace(/^(>{1,2})+/, '').replace(/[,:;]+$/, ''); // 吸附的重定向操作符与尾标点
   if (!t || t.startsWith('-') || t.startsWith('$') || t.includes('://')) return null;
   const expanded = t.startsWith('~') ? path.join(os.homedir(), t.slice(1)) : t;
   if (!expanded.includes('/')) return null; // 非路径形态（裸命令名等）
   // 含目标不存在（写新文件）时的最近存在祖先回溯（BUG-20260908-001 抽取为公共实现）
-  return pluginSourceHitAbsOf(path.resolve(hook.cwd || process.cwd(), expanded));
+  return f_pluginSourceHitAbsOf(path.resolve(hook.cwd || process.cwd(), expanded));
 }
 
-function tokenRealpathHitsPluginRoot(token) {
-  return tokenPluginSourceHitAbs(token) !== null;
+function f_tokenRealpathHitsPluginRoot(token) {
+  return f_tokenPluginSourceHitAbs(token) !== null;
 }
 
-function hitsPluginSource(seg) {
+function f_hitsPluginSource(seg) {
   if (seg.includes(PLUGIN_ROOT)) return true;
   if (/agent-team-board\/(scripts|commands|skills|hooks|\.zcode-plugin|\.codex-plugin|assets)(\/|$)/i.test(seg)) return true;
-  return seg.split(/\s+/).some(tokenRealpathHitsPluginRoot);
+  return seg.split(/\s+/).some(f_tokenRealpathHitsPluginRoot);
 }
 
 // 「条目状态目标」形态（REQ-20260916-007 新布局）：runtime/status/<ID>.json 的 / 前缀
 // 路径形态（文档/测试内容中「提及」不算），或 find 按名定位的谓词形态——BUG-20260907-007：
 // find 段中文件名与目录路径分离（`find <board> -name <ID>.json -delete`），路径形态匹配不到目标。
-function hitsBoardStatusTarget(norm) {
+function f_hitsBoardStatusTarget(norm) {
   // 路径形态允许通配/后缀变体（glob 如 REQ-20260907-00*.json）；find -name 谓词形态按精确文件名
   return /\/runtime\/status\/(REQ|BUG)-\d{8}-[^\/\s]*\.json/i.test(norm)
     || /(^|\s)-i?name\s+(REQ|BUG)-\d{8}-[^\s]*\.json(\s|$)/i.test(norm);
@@ -681,7 +681,7 @@ function hitsBoardStatusTarget(norm) {
 
 // sed 的文件操作数（-i 原地改写对象）：与 sedScripts 同一选项扫描骨架，首个脚本
 // token 之后的操作数才是文件（-e/--expression/--file 的参数均是脚本，不是写目标）。
-function sedFileOperands(tokens, sedIndex) {
+function f_sedFileOperands(tokens, sedIndex) {
   for (let i = sedIndex + 1; i < tokens.length; i++) {
     const token = tokens[i];
     if (token === '--') return tokens.slice(i + 1);
@@ -708,7 +708,7 @@ function sedFileOperands(tokens, sedIndex) {
 //   find      → -delete 删除遍历树：起点路径即目标；-fprint/-fprintf/-fprint0/-fls
 //               写清单文件：选项值即目标（起点仅被遍历读取）
 // 返回空数组 = 写目标不可静态解析，调用方回退段级检测。
-function rewriteTargetTokens(tokens) {
+function f_rewriteTargetTokens(tokens) {
   const targets = [];
   const isFlag = (t) => t.length > 1 && t.startsWith('-');
   const commandOps = (start, { lastOnly = false, withTargetDir = false } = {}) => {
@@ -732,7 +732,7 @@ function rewriteTargetTokens(tokens) {
       if (t && !t.startsWith('&')) targets.push(t);
       continue;
     }
-    const name = commandName(tokens[i]);
+    const name = f_commandName(tokens[i]);
     if (name === 'tee') targets.push(...commandOps(i + 1));
     else if (name === 'cp') targets.push(...commandOps(i + 1, { lastOnly: true, withTargetDir: true }));
     else if (name === 'mv' || name === 'rm' || name === 'chmod') targets.push(...commandOps(i + 1));
@@ -740,7 +740,7 @@ function rewriteTargetTokens(tokens) {
       const hasInPlace = tokens
         .slice(i + 1)
         .some((t) => /^--in-place(?:=.*)?$/.test(t) || /^-[^-]*i/.test(t));
-      if (hasInPlace) targets.push(...sedFileOperands(tokens, i));
+      if (hasInPlace) targets.push(...f_sedFileOperands(tokens, i));
     } else if (name === 'perl') {
       if (/^-pi/.test(tokens[i + 1] || '')) {
         let scriptConsumed = false; // -e 的参数或首个裸操作数是脚本，先跳过
@@ -769,13 +769,13 @@ function rewriteTargetTokens(tokens) {
 // 无锁 Bash 改写插件源码判定：写目标语义关联（BUG-20260907-013）。
 // REQ-20261008-001：多个写目标逐一核验——任一目标命中插件源码且其所属工作区不在
 // 非 dev/main 明确分支（无豁免）时拦截；全部命中的目标均获分支豁免才放行。
-function bashRewritesPluginSource(seg, norm) {
-  if (!hasRewriteIntent(seg) || !hitsPluginSource(norm)) return false;
-  const targets = rewriteTargetTokens(shellTokens(seg));
+function f_bashRewritesPluginSource(seg, norm) {
+  if (!f_hasRewriteIntent(seg) || !f_hitsPluginSource(norm)) return false;
+  const targets = f_rewriteTargetTokens(f_shellTokens(seg));
   if (targets.length === 0) return true; // 目标不可静态解析：回退段级检测保守拦截
   return targets.some((t) => {
-    const hit = tokenPluginSourceHitAbs(t);
-    return hit !== null && !pluginSourceBranchExempt(hit);
+    const hit = f_tokenPluginSourceHitAbs(t);
+    return hit !== null && !f_pluginSourceBranchExempt(hit);
   });
 }
 
@@ -790,9 +790,9 @@ function bashRewritesPluginSource(seg, norm) {
 // 解析 git 子命令：git [全局选项] <子命令> …（跳过 -C/-c/--git-dir 等带值选项）。
 // 段内任意位置匹配，作为「git→commit 字样序列存在性」检测供间接执行兜底使用；
 // 是否放行/拦截由命令位解析（gitAtCommandPosition 及其下游）决定。
-function gitSubcommandOf(tokens) {
+function f_gitSubcommandOf(tokens) {
   for (let i = 0; i < tokens.length; i++) {
-    if (commandName(tokens[i]) !== 'git') continue;
+    if (f_commandName(tokens[i]) !== 'git') continue;
     for (let j = i + 1; j < tokens.length; j++) {
       const t = tokens[j];
       if (t === '--') break;
@@ -816,18 +816,18 @@ function gitSubcommandOf(tokens) {
 const ITEM_DIR_RE = /^data\/(requirements|bugs)\/(REQ|BUG)-\d{8}-\d{3}(?:\/|$)/;
 const ITEM_ID_RE = /\b(?:REQ|BUG)-\d{8}-\d{3}\b/;
 
-function isItemUserDataAbs(absPath, boardRoot) {
+function f_isItemUserDataAbs(absPath, boardRoot) {
   const rel = path.relative(boardRoot, absPath).split(path.sep).join('/');
   return ITEM_DIR_RE.test(rel);
 }
 
 // REQ-20260917-002 定案：守卫只做命令文本静态分析——通配符不展开（含 glob 元字符
 // 的 pathspec 保守拦），magic 前缀（:(exclude)/:!/^ 排除形态）改变提交范围语义直接拦。
-function pathspecInItemScope(spec, baseDir, boardRoot) {
+function f_pathspecInItemScope(spec, baseDir, boardRoot) {
   const s = String(spec);
   if (!s || s === '-' || s.startsWith(':') || s.startsWith('^')) return false;
   if (/[*?[\]]/.test(s)) return false;
-  return isItemUserDataAbs(path.resolve(baseDir, s), boardRoot);
+  return f_isItemUserDataAbs(path.resolve(baseDir, s), boardRoot);
 }
 
 // REQ-20260918-002 / REQ-20260923-001：pathspec 归一后是否恰好是插件根第一层的豁免发布
@@ -836,21 +836,21 @@ function pathspecInItemScope(spec, baseDir, boardRoot) {
 // BUG-20260927-001：扩展一条「被引用本地图片」判定——pathspec 归一后是豁免发布文档正文
 // 引用的本地图片（插件根内相对路径、图片扩展名、不入源码 / 看板目录）同样在提交豁免范围，
 // 文档与其插图可一并入库，文档已提交时图片亦可配套授权提交。两种判定共用静态预检。
-function pathspecPassesStaticChecks(spec) {
+function f_pathspecPassesStaticChecks(spec) {
   const s = String(spec);
   return Boolean(s) && s !== '-' && !s.startsWith(':') && !s.startsWith('^') && !/[*?[\]]/.test(s);
 }
 
-function pathspecIsExemptRootDoc(spec, baseDir) {
-  if (!pathspecPassesStaticChecks(spec)) return false;
-  return isPluginRootExemptDoc(path.resolve(baseDir, spec));
+function f_pathspecIsExemptRootDoc(spec, baseDir) {
+  if (!f_pathspecPassesStaticChecks(spec)) return false;
+  return f_isPluginRootExemptDoc(path.resolve(baseDir, spec));
 }
 
 // BUG-20260927-001：pathspec 归一后是否为发布文档引用的本地图片（与 pathspecIsExemptRootDoc
 // 同一静态口径：magic 前缀 / glob 元字符不展开直接拦）。
-function pathspecIsReferencedRootDocImage(spec, baseDir) {
-  if (!pathspecPassesStaticChecks(spec)) return false;
-  return isReferencedRootDocImage(path.resolve(baseDir, spec));
+function f_pathspecIsReferencedRootDocImage(spec, baseDir) {
+  if (!f_pathspecPassesStaticChecks(spec)) return false;
+  return f_isReferencedRootDocImage(path.resolve(baseDir, spec));
 }
 
 // 环境变量赋值前缀 token（VAR=…）
@@ -859,20 +859,20 @@ const ENV_ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
 // REQ-20260917-002 命令位判定：git 处于命令位 = 段首或环境变量赋值前缀之后，
 // 参数文本（--desc "…git commit…" 等）中的 git 字样不构成提交命令。GIT_* 赋值
 // 前缀（GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE…）改变仓库落点/索引，非授权形态。
-function gitAtCommandPosition(tokens) {
+function f_gitAtCommandPosition(tokens) {
   let i = 0;
   let envBlocked = false;
   while (i < tokens.length && ENV_ASSIGN_RE.test(tokens[i])) {
     if (/^GIT_[A-Z0-9_]+=/.test(tokens[i])) envBlocked = true;
     i++;
   }
-  if (i >= tokens.length || commandName(tokens[i]) !== 'git') return null;
+  if (i >= tokens.length || f_commandName(tokens[i]) !== 'git') return null;
   return { start: i, envBlocked };
 }
 
 // 解析 git [全局选项] <子命令>。仅静态可核验的形态给出 subcommand；--git-dir /
 // --work-tree 等改变仓库落点的全局选项与带值不明的短选项按 blocked 保守拦。
-function parseGitInvocation(tokens, start) {
+function f_parseGitInvocation(tokens, start) {
   let i = start + 1;
   let cwdBase = null;
   for (; i < tokens.length; i++) {
@@ -904,7 +904,7 @@ function parseGitInvocation(tokens, start) {
 // git commit 参数解析：静态可核验的 -m/--message 消息与 pathspec；消息来源不可知
 // （-F/-t/-C 复用消息/无 -m）、范围语义不可静态核验（-a/--amend/-o/-i/-p/--fixup 等）、
 // 未知选项一律 blocked（定案：非授权形态拦，含 --amend——改写上一笔提交超出放行语义）。
-function parseCommitArgs(tokens, start) {
+function f_parseCommitArgs(tokens, start) {
   const messages = [];
   const pathspecs = [];
   let blocked = false;
@@ -961,17 +961,17 @@ const REINTERPRET_CMDS = new Set([
   'xargs', 'find', 'ssh', 'sudo', 'env', 'nohup', 'timeout', 'watch', 'parallel', 'make',
 ]);
 
-function commandPositionName(tokens) {
+function f_commandPositionName(tokens) {
   let i = 0;
   while (i < tokens.length && ENV_ASSIGN_RE.test(tokens[i])) i++;
-  return i < tokens.length ? commandName(tokens[i]) : null;
+  return i < tokens.length ? f_commandName(tokens[i]) : null;
 }
 
-function isReinterpretCommand(tokens) {
-  const name = commandPositionName(tokens);
+function f_isReinterpretCommand(tokens) {
+  const name = f_commandPositionName(tokens);
   if (!name) return false;
   if (REINTERPRET_CMDS.has(name)) return true;
-  if (INTERPRETER_EVAL_SHORTS[name]) return hasInterpreterEvalIntent(tokens);
+  if (INTERPRETER_EVAL_SHORTS[name]) return f_hasInterpreterEvalIntent(tokens);
   return false;
 }
 
@@ -982,12 +982,12 @@ const STDIN_SHELL_CMDS = new Set([
   'python', 'python3', 'perl', 'ruby', 'node', 'deno', 'bun',
 ]);
 
-function hasStdinShellConsumer(segments) {
+function f_hasStdinShellConsumer(segments) {
   for (const seg of segments) {
-    const toks = stripPairedQuotes(seg).split(/\s+/).filter(Boolean);
+    const toks = f_stripPairedQuotes(seg).split(/\s+/).filter(Boolean);
     let i = 0;
     while (i < toks.length && ENV_ASSIGN_RE.test(toks[i])) i++;
-    if (i >= toks.length || !STDIN_SHELL_CMDS.has(commandName(toks[i]))) continue;
+    if (i >= toks.length || !STDIN_SHELL_CMDS.has(f_commandName(toks[i]))) continue;
     if (toks.slice(i + 1).every((tok) => tok === '-' || (tok.length > 1 && tok.startsWith('-')))) return true;
   }
   return false;
@@ -1003,7 +1003,7 @@ const COMMIT_SCOPE_HINT =
   '源码、runtime 应用数据、status.json、无 pathspec 裸提交与 --amend 等不可静态核验形态不在此列。';
 
 // 从 cwd 向上找看板板根（agent-team-board/，REQ-20260916-007 新布局）；无看板 = 非看板项目，不管辖
-function boardDataDirOf(cwd) {
+function f_boardDataDirOf(cwd) {
   let dir = path.resolve(cwd || process.cwd());
   for (;;) {
     const cand = path.join(dir, 'agent-team-board');
@@ -1019,13 +1019,13 @@ if (mode === 'bash') {
   if (!cmd) process.exit(0);
 
   // 按 shell 分隔符切段，逐段检查，避免 ";"/"&&" 拼接绕过。
-  const segments = splitShellSegments(cmd);
+  const segments = f_splitShellSegments(cmd);
   // REQ-20260917-002：预扫描「stdin 消费的解释器」段（| bash / | python 等）——
   // 与段内 git→commit 字样序列跨段关联，堵 `echo "git commit …" | bash` 型绕过。
-  const stdinShellConsumer = hasStdinShellConsumer(segments);
+  const stdinShellConsumer = f_hasStdinShellConsumer(segments);
   for (const seg of segments) {
     // 先做引号内拼接归一（BUG-20260907-006），再切 token / 子串匹配：st""atus → status。
-    const norm = stripPairedQuotes(seg);
+    const norm = f_stripPairedQuotes(seg);
     const tokens = norm.split(/\s+/).filter(Boolean);
 
     // (1) 改写 intent 触碰 status.json（路径形态或 find -name 目标形态；cat 等只读放行——
@@ -1033,8 +1033,8 @@ if (mode === 'bash') {
     //     子串匹配用 norm（引号拼接归一，防 st""atus.json 绕过）；改写意图检测用原始 seg——
     //     hasRewriteIntent 内的 shellTokens 本就引号感知，传入去引号文本会把 's/>/x/' 里的
     //     > 误判为重定向（B1 回归教训）。
-    if (hitsBoardStatusTarget(norm) && /agent-team-board/i.test(norm) && hasRewriteIntent(seg)) {
-      deny(
+    if (f_hitsBoardStatusTarget(norm) && /agent-team-board/i.test(norm) && f_hasRewriteIntent(seg)) {
+      f_deny(
         `禁止用 Bash 改写 agent-team-board/runtime/status 下的条目状态文件（命令片段：${seg.trim()}）。` +
         '状态变更只能通过 atb 子命令完成；只读查看请用 atb show。' + HUMAN_STATE_HINT
       );
@@ -1052,7 +1052,7 @@ if (mode === 'bash') {
           return v === 'accepted' || v === 'planned' || v === 'done';
         });
         if (hit) {
-          deny(
+          f_deny(
             `Agent 不能把条目置为 accepted / planned / done（命令片段：${seg.trim()}）。` +
             'Agent 允许的状态操作：atb claim（认领 → in-progress）与 atb report（上报测试报告）。' +
             HUMAN_STATE_HINT
@@ -1065,7 +1065,7 @@ if (mode === 'bash') {
       if (newIdx !== -1) {
         const hit = tokens.slice(newIdx + 1).find((t) => t === '--accept' || t === '--accept=true');
         if (hit) {
-          deny(
+          f_deny(
             `Agent 不能用「创建并接受」一步置 accepted（命令片段：${seg.trim()}）。` +
             '创建后请保持 submitted，由人工在 Status Board 或终端执行接受。' + HUMAN_STATE_HINT
           );
@@ -1077,7 +1077,7 @@ if (mode === 'bash') {
       if (holdIdx !== -1) {
         const act = tokens[holdIdx + 1];
         if (act === 'answer' || act === 'resume' || act === 'cancel') {
-          deny(
+          f_deny(
             `Agent 不能代人工作出决策或复工（命令片段：${seg.trim()}）。` +
             '待人工决策的作答 / 复工 / 作废仅限人工：请在 Status Board「待人工确认」操作，或由用户在终端执行。'
           );
@@ -1090,7 +1090,7 @@ if (mode === 'bash') {
       if (confirmIdx !== -1) {
         const act = tokens[confirmIdx + 1];
         if (act === 'verify' || act === 'keep' || act === 'answer' || act === 'continue' || act === 'cancel') {
-          deny(
+          f_deny(
             `Agent 不能代人工完成挂起确认（命令片段：${seg.trim()}）。` +
             '重新核验 / 保持挂起 / 作答 / 确认并继续仅限人工：请在 Status Board 任务页「待人工确认」操作。'
           );
@@ -1109,7 +1109,7 @@ if (mode === 'bash') {
       const acceptMark = /\/api\/new/i.test(norm)
         && (/"?accept"?\s*:\s*true\b/i.test(norm) || /\baccept=true\b/i.test(norm));
       if (hit || acceptMark) {
-        deny(
+        f_deny(
           `Agent 不能通过 HTTP 调用 Status Board 的人工状态接口（命令片段：${seg.trim()}）。` + HUMAN_STATE_HINT
         );
       }
@@ -1118,7 +1118,7 @@ if (mode === 'bash') {
     // (3b) REQ-20260911-007：待人工决策写接口（/api/hold/<id>/answer|resume|cancel）同为人工专属；
     //      GET /api/holds 聚合清单与 /api/hold/<id> 详情为只读呈现，不在此列。
     if (/(7736|8888)|agent-team-board.*\/api\//i.test(norm) && /\/api\/hold\/[^/\s"']*\/(answer|resume|cancel)\b/i.test(norm)) {
-      deny(
+      f_deny(
         `Agent 不能通过 HTTP 代人工作出决策或复工（命令片段：${seg.trim()}）。` +
         '作答 / 复工 / 作废仅限人工：请在 Status Board「待人工确认」操作。'
       );
@@ -1127,7 +1127,7 @@ if (mode === 'bash') {
     // (3c) REQ-20260914-001：挂起确认写接口（/api/confirms/<id>/(answer|verify|keep|continue)）人工专属；
     //      GET /api/confirms 清单 / 详情 / diff 为只读呈现，不在此列。
     if (/(7736|8888)|agent-team-board.*\/api\//i.test(norm) && /\/api\/confirms\/[^/\s"']*\/(answer|verify|keep|continue)\b/i.test(norm)) {
-      deny(
+      f_deny(
         `Agent 不能通过 HTTP 代人工完成挂起确认（命令片段：${seg.trim()}）。` +
         '重新核验 / 保持挂起 / 作答 / 确认并继续仅限人工：请在 Status Board 任务页「待人工确认」操作。'
       );
@@ -1139,8 +1139,8 @@ if (mode === 'bash') {
     //     REQ-20261008-001：写目标所属工作区在非 dev/main 明确分支时按目标豁免锁要求
     //     （bashRewritesPluginSource 内逐目标核验，与 file 模式同一判定）。
     //     hasRewriteIntent 用原始 seg（引号感知）；hitsPluginSource 用 norm（路径可被引号拆词）。
-    if (!hasValidClaimLock(hook.cwd) && bashRewritesPluginSource(seg, norm)) {
-      deny(`插件源码受看板流程保护，禁止无认领锁时用 Bash 改写（命令片段：${seg.trim()}）。${CODE_GUARD_HINT}`);
+    if (!f_hasValidClaimLock(hook.cwd) && f_bashRewritesPluginSource(seg, norm)) {
+      f_deny(`插件源码受看板流程保护，禁止无认领锁时用 Bash 改写（命令片段：${seg.trim()}）。${CODE_GUARD_HINT}`);
     }
 
     // (5) REQ-20260911-009 + REQ-20260917-002 流程外 git commit（仅看板项目内）：
@@ -1151,17 +1151,17 @@ if (mode === 'bash') {
     //     再解释执行形态（bash -c/eval/xargs/find -exec）与 stdin 管道 shell 按
     //     真实提交意图保守拦截。token 化用 shellTokens（引号感知：-m "多词消息"
     //     保持单 token；st""atus 拼接归一等价，不弱于 norm.split 的防绕过口径）。
-    const gitTokens = shellTokens(seg);
-    const gitPos = gitAtCommandPosition(gitTokens);
+    const gitTokens = f_shellTokens(seg);
+    const gitPos = f_gitAtCommandPosition(gitTokens);
     if (gitPos) {
-      const inv = parseGitInvocation(gitTokens, gitPos.start);
+      const inv = f_parseGitInvocation(gitTokens, gitPos.start);
       if (gitPos.envBlocked || inv.blocked) {
-        deny(`git 提交形态无法静态核验（命令片段：${seg.trim()}）。${COMMIT_SCOPE_HINT}`);
+        f_deny(`git 提交形态无法静态核验（命令片段：${seg.trim()}）。${COMMIT_SCOPE_HINT}`);
       }
       if (inv.subcommand === 'commit') {
-        const boardDir = boardDataDirOf(hook.cwd);
+        const boardDir = f_boardDataDirOf(hook.cwd);
         if (boardDir) {
-          const args = parseCommitArgs(gitTokens, inv.argStart);
+          const args = f_parseCommitArgs(gitTokens, inv.argStart);
           const base = inv.cwdBase
             ? path.resolve(hook.cwd || process.cwd(), inv.cwdBase)
             : (hook.cwd || process.cwd());
@@ -1170,7 +1170,7 @@ if (mode === 'bash') {
             && args.pathspecs.length > 0
             && args.messages.length > 0
             && ITEM_ID_RE.test(args.messages.join('\n'))
-            && args.pathspecs.every((spec) => pathspecInItemScope(spec, base, boardDir));
+            && args.pathspecs.every((spec) => f_pathspecInItemScope(spec, base, boardDir));
           // 通道 ②（REQ-20260918-002 → REQ-20260923-001 扩展 → BUG-20260927-001 图片随文档）：
           // pathspec 全为插件根第一层豁免发布文档（README/CHANGELOG/FEATURES/AGENTS +
           // v.customDocs 清单内自定义文档）或其正文引用的本地图片 + 主题行符合提交规范
@@ -1185,17 +1185,17 @@ if (mode === 'bash') {
             && args.pathspecs.length > 0
             && subjectId !== null
             && validateCommitSubject(subjectLine, subjectId[0]) === null
-            && args.pathspecs.every((spec) => pathspecIsExemptRootDoc(spec, base)
-              || pathspecIsReferencedRootDocImage(spec, base)); // BUG-20260927-001：文档引用的本地图片
+            && args.pathspecs.every((spec) => f_pathspecIsExemptRootDoc(spec, base)
+              || f_pathspecIsReferencedRootDocImage(spec, base)); // BUG-20260927-001：文档引用的本地图片
           const allowed = itemDataOk || docCommitOk;
           if (!allowed) {
-            deny(`流程外 git commit 已拦截（命令片段：${seg.trim()}）。${COMMIT_SCOPE_HINT}`);
+            f_deny(`流程外 git commit 已拦截（命令片段：${seg.trim()}）。${COMMIT_SCOPE_HINT}`);
           }
         }
       }
-    } else if (gitSubcommandOf(tokens) === 'commit' && boardDataDirOf(hook.cwd)
-      && (isReinterpretCommand(tokens) || stdinShellConsumer)) {
-      deny(`疑似经间接执行提交（命令片段：${seg.trim()}）。${COMMIT_SCOPE_HINT}`);
+    } else if (f_gitSubcommandOf(tokens) === 'commit' && f_boardDataDirOf(hook.cwd)
+      && (f_isReinterpretCommand(tokens) || stdinShellConsumer)) {
+      f_deny(`疑似经间接执行提交（命令片段：${seg.trim()}）。${COMMIT_SCOPE_HINT}`);
     }
   }
   process.exit(0);

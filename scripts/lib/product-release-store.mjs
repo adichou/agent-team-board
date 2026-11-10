@@ -19,8 +19,8 @@ import crypto from 'node:crypto';
 import { AtbError, writeJsonAtomic, localDateStamp } from './core.mjs';
 import { scrubSecrets } from './release-store.mjs';
 
-const padNum = (n, len) => String(n).padStart(len, '0');
-const nowIso = () => new Date().toISOString();
+const f_padNum = (n, len) => String(n).padStart(len, '0');
+const f_nowIso = () => new Date().toISOString();
 const HASH_RE = /^[0-9a-f]{40}$/i;
 const VERSION_RE = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,31}$/;
 
@@ -60,7 +60,7 @@ export const productRunsRoot = (dataDir) => path.join(dataDir, 'runtime', 'relea
 export const productRunDir = (dataDir, id) => path.join(productRunsRoot(dataDir), id);
 export const productRunFile = (dataDir, id) => path.join(productRunDir(dataDir, id), 'run.json');
 
-const readJson = (file) => {
+const f_readJson = (file) => {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
@@ -68,7 +68,7 @@ const readJson = (file) => {
   }
 };
 
-function nextRunId(dataDir) {
+function f_nextRunId(dataDir) {
   let ids = [];
   try {
     ids = fs.readdirSync(productRunsRoot(dataDir)).filter((x) => /^PREL-\d{8}-\d{3}$/.test(x));
@@ -76,7 +76,7 @@ function nextRunId(dataDir) {
   const stamp = localDateStamp();
   const todayMax = ids.filter((x) => x.includes(stamp)).reduce((m, x) => Math.max(m, Number(x.slice(-3))), 0);
   const globalMax = ids.reduce((m, x) => Math.max(m, Number(x.slice(-3))), 0);
-  return `PREL-${stamp}-${padNum(Math.max(todayMax, globalMax) + 1, 3)}`;
+  return `PREL-${stamp}-${f_padNum(Math.max(todayMax, globalMax) + 1, 3)}`;
 }
 
 /* ---------- 冻结指纹与预检新鲜度 ---------- */
@@ -125,7 +125,7 @@ export function assertPrecheckFresh(run, currentInputs) {
 
 /* ---------- 运行记录 ---------- */
 
-function normalizeFreeze(freeze) {
+function f_normalizeFreeze(freeze) {
   const f = freeze && typeof freeze === 'object' ? freeze : {};
   const mainSha = String(f.mainSha || '').toLowerCase();
   const devSha = String(f.devSha || '').toLowerCase();
@@ -177,7 +177,7 @@ export function createProductRun(dataDir, { productId, bld, freeze, version, ver
   });
   if (!items.length) throw new AtbError('冻结失败：版本计划无关联条目快照');
   if (items.some((it) => !it.commits.length || it.commits.some((c) => !HASH_RE.test(c)))) throw new AtbError('冻结失败：条目快照缺少有效 commit');
-  const fz = normalizeFreeze(freeze);
+  const fz = f_normalizeFreeze(freeze);
   fz.items = items;
   // 同产品活动运行互斥
   const runs = listProductRuns(dataDir);
@@ -196,7 +196,7 @@ export function createProductRun(dataDir, { productId, bld, freeze, version, ver
       dup.id,
     );
   }
-  const id = nextRunId(dataDir);
+  const id = f_nextRunId(dataDir);
   const run = {
     id, schemaVersion: PREL_SCHEMA_VERSION,
     productId: product,
@@ -214,8 +214,8 @@ export function createProductRun(dataDir, { productId, bld, freeze, version, ver
     precheck: null,
     webapp: null,
     evidence: [],
-    history: [{ at: nowIso(), action: 'create', by, note: `从 ${bld.id} 创建产品发布草稿（冻结 main ${fz.mainSha.slice(0, 8)} / dev ${fz.devSha.slice(0, 8)}）` }],
-    createdAt: nowIso(), updatedAt: nowIso(),
+    history: [{ at: f_nowIso(), action: 'create', by, note: `从 ${bld.id} 创建产品发布草稿（冻结 main ${fz.mainSha.slice(0, 8)} / dev ${fz.devSha.slice(0, 8)}）` }],
+    createdAt: f_nowIso(), updatedAt: f_nowIso(),
   };
   fs.mkdirSync(path.join(productRunDir(dataDir, id), 'logs'), { recursive: true });
   writeJsonAtomic(productRunFile(dataDir, id), run);
@@ -224,7 +224,7 @@ export function createProductRun(dataDir, { productId, bld, freeze, version, ver
 
 export function readProductRun(dataDir, id) {
   if (!/^PREL-\d{8}-\d{3}$/.test(String(id || ''))) throw new AtbError(`非法产品发布运行编号：${id}`);
-  const run = readJson(productRunFile(dataDir, id));
+  const run = f_readJson(productRunFile(dataDir, id));
   if (!run || run.id !== id) throw new AtbError(`找不到产品发布运行 ${id}`);
   return run;
 }
@@ -237,7 +237,7 @@ export function listProductRuns(dataDir) {
     return [];
   }
   return ids
-    .map((id) => readJson(productRunFile(dataDir, id)))
+    .map((id) => f_readJson(productRunFile(dataDir, id)))
     .filter(Boolean)
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
@@ -279,8 +279,8 @@ export function overallStatus(run) {
 export function mutateProductRun(dataDir, id, fn, { by = 'board', action = 'update', note = '' } = {}) {
   const run = readProductRun(dataDir, id);
   fn(run);
-  run.updatedAt = nowIso();
-  run.history.push({ at: nowIso(), action, by, note: note || undefined });
+  run.updatedAt = f_nowIso();
+  run.history.push({ at: f_nowIso(), action, by, note: note || undefined });
   writeJsonAtomic(productRunFile(dataDir, id), run);
   return run;
 }
@@ -305,7 +305,7 @@ export function readProductRunLogs(dataDir, id) {
 }
 
 export function pushProductEvidence(run, kind, note, extra = {}) {
-  run.evidence.push({ at: nowIso(), kind, note: scrubSecrets(note), ...extra });
+  run.evidence.push({ at: f_nowIso(), kind, note: scrubSecrets(note), ...extra });
 }
 
 /* ---------- 互斥 / 预检落盘 / 重试取消 / 恢复 ---------- */
@@ -328,7 +328,7 @@ export function assertProductFree(dataDir, { exceptId = null } = {}) {
 export function savePrecheck(dataDir, id, { ok, checks = [], inputs = {} }) {
   return mutateProductRun(dataDir, id, (r) => {
     r.precheck = {
-      ranAt: nowIso(), ok: !!ok, checks,
+      ranAt: f_nowIso(), ok: !!ok, checks,
       inputs: JSON.parse(JSON.stringify(inputs)),
       fingerprint: computeFreezeFingerprint(inputs),
     };
@@ -354,7 +354,7 @@ export function cancelRemaining(run, reason = '') {
   for (const s of run.stages) {
     if (s.status === 'pending' || s.status === 'running') {
       s.status = 'canceled';
-      s.endedAt = nowIso();
+      s.endedAt = f_nowIso();
     }
   }
   for (const t of Object.keys(run.targets || {})) {
@@ -375,19 +375,19 @@ export function recoverInterruptedProductRuns(dataDir, { skipIds = [] } = {}) {
   let n = 0;
   for (const id of ids) {
     if (skipIds.includes(id)) continue;
-    const run = readJson(productRunFile(dataDir, id));
+    const run = f_readJson(productRunFile(dataDir, id));
     if (!run || !['running', 'prechecking'].includes(run.status)) continue;
     const runningStage = run.stages.find((s) => s.status === 'running');
     if (!runningStage) continue;
     runningStage.status = 'failed';
-    runningStage.endedAt = nowIso();
+    runningStage.endedAt = f_nowIso();
     runningStage.error = {
       kind: 'interrupted',
       message: '服务重启导致执行中断：可重试本阶段（只重跑未完成操作；推送类操作重试前会先查询远端实际结果）',
     };
     run.status = 'failed';
-    run.updatedAt = nowIso();
-    run.history.push({ at: nowIso(), action: 'interrupted', by: 'system', note: '服务重启中断标记' });
+    run.updatedAt = f_nowIso();
+    run.history.push({ at: f_nowIso(), action: 'interrupted', by: 'system', note: '服务重启中断标记' });
     writeJsonAtomic(productRunFile(dataDir, id), run);
     n++;
   }

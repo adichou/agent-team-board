@@ -6,7 +6,6 @@
 //   - 取消（先中断 → 宽限 → 组强杀）、超时、退出后同组残留工具回收
 // CLI 参数由静态预检按本机实际命令核验；resume 工作目录由 spawn.cwd 指定。
 
-import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { validateModelId, validateReasoningEffort, classifyModelFailure } from './codex-model-config.mjs';
@@ -103,20 +102,20 @@ export function classifyFailure(stderr, code) {
 }
 
 // 受控环境白名单：沿用本机登录（HOME）与 PATH，剔除无关注入面
-function controlledEnv(extra) {
+function f_controlledEnv(extra) {
   const keep = ['HOME', 'PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'XDG_CACHE_HOME', 'CODEX_HOME', 'SSH_AUTH_SOCK'];
   const env = { NO_COLOR: '1', TERM: 'dumb' };
   for (const k of keep) if (process.env[k] !== undefined) env[k] = process.env[k];
   return { ...env, ...(extra || {}) };
 }
 
-function threadIdOf(evt) {
+function f_threadIdOf(evt) {
   if (!evt || typeof evt !== 'object') return null;
   const v = evt.thread_id ?? evt.threadId ?? (evt.thread && evt.thread.id) ?? null;
   return typeof v === 'string' && v ? v : null;
 }
 
-const groupAlive = (pgid) => {
+const f_groupAlive = (pgid) => {
   try { process.kill(-pgid, 0); return true; } catch { return false; }
 };
 
@@ -153,7 +152,7 @@ export function startCodexExec({
   try {
     child = spawn(cliPath, fullArgs, {
       cwd: projectRoot,
-      env: controlledEnv(envMode),
+      env: f_controlledEnv(envMode),
       stdio: ['pipe', 'pipe', 'pipe'],
       detached: true, // 独立进程组：组身份 = child.pid，可整组精确回收，不误伤别的 Codex
     });
@@ -192,7 +191,7 @@ export function startCodexExec({
       onEvent({ kind: 'diagnostic', line });
       return;
     }
-    const tid = threadIdOf(evt) ?? (evt.type === 'thread.started' ? null : null);
+    const tid = f_threadIdOf(evt) ?? (evt.type === 'thread.started' ? null : null);
     if (tid && !state.threadId) state.threadId = tid;
     if (evt.type === 'thread.started' && !state.threadId && evt.id) state.threadId = String(evt.id);
     onEvent({ kind: 'event', event: evt });
@@ -241,7 +240,7 @@ export function startCodexExec({
     // CLI 退出 ≠ 组内工具已停：观察窗口内组仍存活则组强杀（仅本次归属的组）
     const deadline = Date.now() + settleMs;
     const pollSettle = () => {
-      if (spawnError || !groupAlive(pid)) return Promise.resolve(false);
+      if (spawnError || !f_groupAlive(pid)) return Promise.resolve(false);
       if (Date.now() >= deadline) {
         killGroup('SIGKILL');
         return Promise.resolve(true);

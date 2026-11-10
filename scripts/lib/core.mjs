@@ -4,7 +4,6 @@
 //   data/    用户条目文档（人读写 markdown，整目录进 git）；
 //   runtime/ 运行应用数据（status.json、计数器、锁与各模块账本，整目录被根 .gitignore 忽略）。
 
-import crypto from 'node:crypto';
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { refineStateOf, setRefineItemState } from './refine-states.mjs';
@@ -14,7 +13,7 @@ import { refineStateOf, setRefineItemState } from './refine-states.mjs';
 import { ensureDevWorkflow, captureManualTreeSnapshot } from './git-flow.mjs';
 // REQ-20260911-007 待人工决策账本（执行层索引，不写 status.json）——claim / 确认完成防呆钩子
 import {
-  activeHoldOf, unansweredCount, saveHoldRecord, renderDecisionsDoc, HOLD_STATE_LABEL,
+  activeHoldOf, unansweredCount, saveHoldRecord, renderDecisionsDoc,
 } from './hold-states.mjs';
 // REQ-20260914-001 挂起确认账本（执行层索引，不写 status.json）——claim 项目级挂起防呆钩子。
 // confirm-states 自包含（不 import core），此处引用无循环依赖。
@@ -25,34 +24,64 @@ import { waitingDevelopConfirm } from './confirm-states.mjs';
 import { cancelBlockedRunsWithItemDone } from './batch.mjs';
 // REQ-20261107-003：条目界面演示文件判定（getItemDetail 载荷 uiDemo 标记的单一真源）
 import { hasItemUiDemo } from './item-ui-demo.mjs';
+import {
+  AtbError,
+  BOARD_REL_DIR,
+  DATA_REL_DIR,
+  ID_RE,
+  LEGACY_DATA_REL_DIR,
+  acquireLock,
+  actor,
+  childBugs,
+  dataDirFrom,
+  ensureRuntimeIgnore,
+  implAttentionError,
+  listItems,
+  localDateStamp,
+  orderedDocs,
+  projectRootOfBoard,
+  readImplLockIfExists,
+  readJson,
+  readStatus,
+  releaseLock,
+  resolveItemDir,
+  statusFileOfItemDir,
+  writeJsonAtomic,
+} from './core-base.mjs';
+// 依赖循环治理：基础层公开接口经 core 再导出，保持既有消费方（atb.mjs / server.mjs / stores）导入面不变。
+export {
+  AtbError,
+  BOARD_REL_DIR,
+  DATA_REL_DIR,
+  DOC_ORDER,
+  LEGACY_DATA_REL_DIR,
+  RUNTIME_IGNORE_LINE,
+  TRACE_DOC_NAMES,
+  acquireLock,
+  actor,
+  assertNoImplAttention,
+  dataDirFrom,
+  ensureRuntimeIgnore,
+  itemsRoot,
+  listItems,
+  localDateStamp,
+  orderedDocs,
+  projectRootOfBoard,
+  readImplLockIfExists,
+  readStatus,
+  releaseLock,
+  resolveActorName,
+  resolveItemDir,
+  runtimePath,
+  runtimeRoot,
+  statusFileOfItemDir,
+  writeJsonAtomic,
+} from './core-base.mjs';
 
-// REQ-20260916-007 目录布局：项目根 agent-team-board/ 板根，下分 data/（用户数据）与
-// runtime/（应用数据）。DATA_REL_DIR 语义 = 板根相对路径（server wouldWrite 与错误提示口径）。
-export const BOARD_REL_DIR = 'agent-team-board';
-export const DATA_REL_DIR = BOARD_REL_DIR;
-export const LEGACY_DATA_REL_DIR = path.join('docs', 'agent-team-board'); // 仅供迁移入口识别，运行期不再使用
-// 根 .gitignore 的唯一忽略规则（REQ-20260916-007 忽略规则极简化）
-export const RUNTIME_IGNORE_LINE = `${BOARD_REL_DIR}/runtime/`;
 
-// 板根 → 用户数据根（条目文档）
-export function itemsRoot(boardRoot) {
-  return path.join(boardRoot, 'data');
-}
 
-// 板根 → 应用数据根（运行账本与状态）
-export function runtimeRoot(boardRoot) {
-  return path.join(boardRoot, 'runtime');
-}
 
-export function runtimePath(boardRoot, ...segs) {
-  return path.join(runtimeRoot(boardRoot), ...segs);
-}
 
-// 板根 → 项目根（旧布局 dataDir 位于 root/docs/agent-team-board 需上跳两级；
-// 新布局板根为 root/agent-team-board，仅上跳一级）
-export function projectRootOfBoard(boardRoot) {
-  return path.resolve(boardRoot, '..');
-}
 // pending-alignment 仅为存量兼容保留（历史条目仍可人工放行）；主流程不再进入。
 // planned（已计划，REQ-20260908-010）：accepted 与 in-progress 之间的人工排期档。
 export const STATES = ['submitted', 'accepted', 'planned', 'pending-alignment', 'in-progress', 'done'];
@@ -70,89 +99,21 @@ export const TRANSITIONS = {
 };
 // accepted / planned / done 仅限人工执行；Agent 侧由 hooks/state-guard.mjs 在 PreToolUse 确定性拦截。
 export const HUMAN_ONLY_TO = new Set(['accepted', 'planned', 'done']);
-export const DOC_ORDER = ['README.md', 'design.md', 'test-cases.md', 'test-report.md'];
-// BUG-20260918-003 留痕文档（confirmations.md / decisions.md）属应用数据：已迁 runtime/ 域，
-// 不再是条目文档——目录内如遇存量遗留也不得进详情页签与全局搜索（orderedDocs 是唯一口径源）。
-export const TRACE_DOC_NAMES = new Set(['confirmations.md', 'decisions.md']);
 
 const CONFIG_LOCK_STALE_MS = 30_000;
 const CLAIM_LOCK_STALE_MS = 24 * 60 * 60 * 1000;
 
-export class AtbError extends Error {}
 
-let __actorNameCache = null;
 
-// 会话名解析（REQ-20260901-005）：显式传入优先 → 环境会话 ID → 可读缺省名（前缀-MMDD-4位随机，进程内缓存）
-// 缺省名不再产生裸 terminal；前缀取 ATB_AGENT_NAME（如 zcode / codex），缺省 atb。
-export function resolveActorName(explicit) {
-  if (explicit) return explicit;
-  const envSession = process.env.ZCODE_SESSION_ID || process.env.CLAUDE_SESSION_ID;
-  if (envSession) return envSession;
-  if (!__actorNameCache) {
-    const prefix = (process.env.ATB_AGENT_NAME || 'atb').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24) || 'atb';
-    const d = new Date();
-    const p = (n) => String(n).padStart(2, '0');
-    const suffix = crypto.randomBytes(2).toString('hex');
-    __actorNameCache = `${prefix}-${p(d.getMonth() + 1)}${p(d.getDate())}-${suffix}`;
-  }
-  return __actorNameCache;
-}
 
-export function actor() {
-  return resolveActorName(null);
-}
-
-export function localDateStamp(d = new Date()) {
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
-}
-
-function padNum(n, len) {
+function f_padNum(n, len) {
   return String(n).padStart(len, '0');
 }
 
-function readJson(file) {
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {
-    return null;
-  }
-}
 
-export function writeJsonAtomic(file, obj) {
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n');
-  fs.renameSync(tmp, file);
-}
 
-// REQ-20260916-007：条目实时状态移出条目目录，落 runtime/status/<ID>.json（平铺按单存放，
-// 编号全局唯一）。readStatus/writeStatus 保持「条目目录」入参签名（全仓 35 处调用零改动）：
-// 以条目目录 basename 为编号，向上有界查找含 runtime 子目录的祖先定位板根。
-function boardRootFromItemDir(itemDir) {
-  let dir = path.resolve(itemDir);
-  for (let i = 0; i < 8; i++) {
-    if (fs.existsSync(path.join(dir, 'runtime'))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-  return null;
-}
 
-export function statusFileOfItemDir(itemDir) {
-  const board = boardRootFromItemDir(itemDir);
-  return board
-    ? path.join(board, 'runtime', 'status', `${path.basename(itemDir)}.json`)
-    : path.join(itemDir, 'status.json'); // 布局外兜底（理论不可达：initData 必建 runtime）
-}
 
-export function readStatus(dir) {
-  const st = readJson(statusFileOfItemDir(dir));
-  if (!st || !st.id || !st.status) {
-    throw new AtbError(`${dir} 缺少合法的状态文件（runtime/status/${path.basename(dir)}.json）`);
-  }
-  return st;
-}
 
 export function writeStatus(dir, st) {
   const file = statusFileOfItemDir(dir);
@@ -160,28 +121,13 @@ export function writeStatus(dir, st) {
   writeJsonAtomic(file, st);
 }
 
-function pushHistory(st, from, to, by, note = '') {
+function f_pushHistory(st, from, to, by, note = '') {
   st.history = st.history || [];
   st.history.push({ at: new Date().toISOString(), from, to, by, note });
 }
 
 // ---------- 数据目录定位 ----------
 
-// 向上查找板根：存在 agent-team-board/data 或 agent-team-board/runtime 即认定已初始化
-// （REQ-20260916-007 新布局唯一口径；旧布局 docs/agent-team-board 仅由 atb migrate 识别）。
-export function dataDirFrom(cwd) {
-  if (process.env.ATB_DIR) return path.resolve(process.env.ATB_DIR);
-  let dir = path.resolve(cwd);
-  for (;;) {
-    const board = path.join(dir, BOARD_REL_DIR);
-    if (fs.existsSync(path.join(board, 'data')) || fs.existsSync(path.join(board, 'runtime'))) {
-      return board;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
 
 export function requireDataDir(cwd) {
   const dir = dataDirFrom(cwd);
@@ -217,16 +163,6 @@ const DATA_README = `# Agent Team Board 运行数据（runtime/）
 本文件由模板生成，可随时重建。
 `;
 
-// 根 .gitignore 幂等追加唯一忽略规则（REQ-20260916-007 忽略规则极简化）。
-// initData / 迁移 / 运行期账本写入前调用，返回是否发生修改。
-export function ensureRuntimeIgnore(projectRoot) {
-  const gi = path.join(projectRoot, '.gitignore');
-  let cur = '';
-  try { cur = fs.readFileSync(gi, 'utf8'); } catch {}
-  if (cur.split('\n').includes(RUNTIME_IGNORE_LINE)) return false;
-  fs.writeFileSync(gi, cur.replace(/\n*$/, cur ? '\n' : '') + RUNTIME_IGNORE_LINE + '\n');
-  return true;
-}
 
 export function initData(cwd, { onGitWorkflowError = null } = {}) {
   const existing = dataDirFrom(cwd);
@@ -261,81 +197,16 @@ export function initData(cwd, { onGitWorkflowError = null } = {}) {
 // ---------- 原子锁（O_EXCL，过期自动接管） ----------
 // acquireLock/releaseLock 供 lib/batch.mjs 复用（批次计数器、实施互斥锁）
 
-export function acquireLock(lockPath, staleMs, payload) {
-  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
-  const body = JSON.stringify(payload);
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const fd = fs.openSync(lockPath, 'wx');
-      fs.writeFileSync(fd, body);
-      fs.closeSync(fd);
-      return;
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      let st = null;
-      let holder = null;
-      try {
-        st = fs.statSync(lockPath);
-        holder = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
-      } catch {}
-      const age = st ? Date.now() - st.mtimeMs : Infinity;
-      if (age > staleMs) {
-        try { fs.unlinkSync(lockPath); } catch {}
-        continue;
-      }
-      throw new AtbError(
-        `锁被占用：${path.basename(lockPath)}（持有者 ${holder?.owner || holder?.pid || '未知'}，` +
-        `${Math.round(age / 1000)} 秒前）`
-      );
-    }
-  }
-  throw new AtbError(`获取锁失败：${lockPath}`);
-}
 
-export function releaseLock(lockPath) {
-  try { fs.unlinkSync(lockPath); } catch {}
-}
 
 // ---------- 项目实施互斥（REQ-20260906-002，Zcode 批次 / Codex 派发 / 手工 claim 共用） ----------
 // .locks/impl.lock 在「预留 → 认领 → 实施 → 收尾核对」期间持有；无超时自动接管，异常走人工核对。
 
-export function readImplLockIfExists(dataDir) {
-  try {
-    const j = JSON.parse(fs.readFileSync(path.join(dataDir, 'runtime', '.locks', 'impl.lock'), 'utf8'));
-    return j && typeof j === 'object' ? j : null;
-  } catch {
-    return null;
-  }
-}
 
-// 失败待核对占用（BUG-20260906-003）：failed 且 safeToContinue=false 的回执不释放项目实施占用，
-// 而是把锁标记为 attention（项目暂停）。所有实施入口（含原锁属主）都不得再开工，
-// 直到人工在批次上恢复（暂停→恢复）后由批次层解除。
-// REQ-20260914-001：attentionKind='confirm' 为自动提交不完整挂起（待人工确认提交），
-// 恢复入口是任务页「待人工确认」的确认并继续（核验+补交通过后自动恢复）。
-function implAttentionError(impl) {
-  if (impl.attentionKind === 'confirm') {
-    return new AtbError(
-      `项目已挂起：${impl.itemId || '条目'} 自动提交不完整` +
-      `${impl.attentionReason ? `（${impl.attentionReason}）` : ''}，待人工确认提交；` +
-      '请到 Status Board 任务页「待人工确认」核对差异并确认后继续，队列与认领在确认通过后恢复'
-    );
-  }
-  return new AtbError(
-    `项目已暂停：批次 ${impl.batchId || '未知'} 的 ${impl.itemId || '条目'} 实施失败` +
-    `${impl.attentionReason ? `（${impl.attentionReason}）` : ''}，无法确认工作区可继续；` +
-    '请先到 Status Board「AI 开发」核对遗留改动，再通过 暂停→恢复 解除项目占用'
-  );
-}
 
-// 供各实施入口（批次 next 等）在占用实施互斥前检查：attention 期间一律拒绝
-export function assertNoImplAttention(dataDir) {
-  const impl = readImplLockIfExists(dataDir);
-  if (impl && impl.attention) throw implAttentionError(impl);
-}
 
 // 手工/普通认领前检查：批次/Codex/他人手工正在实施时不允许再认领本项目条目（锁属主本人放行）
-function assertNoImplConflict(dataDir, owner) {
+function f_assertNoImplConflict(dataDir, owner) {
   const impl = readImplLockIfExists(dataDir);
   if (!impl) return;
   if (impl.attention) throw implAttentionError(impl); // 失败待核对：属主本人也不放行（BUG-20260906-003）
@@ -352,15 +223,15 @@ function assertNoImplConflict(dataDir, owner) {
 
 // 手工/普通认领占用实施互斥（BUG-20260906-002）：claim 起到 report/确认完成前独占，
 // 与批次（batch）/Codex 派发（codex）共用 .locks/impl.lock，生命周期与认领锁对齐。
-function implLockPathOf(dataDir) {
+function f_implLockPathOf(dataDir) {
   return path.join(dataDir, 'runtime', '.locks', 'impl.lock');
 }
 
 // 手工认领占用实施互斥：同 owner 同条目幂等（含批次/Codex 属主续认，不覆盖其归属）；
 // 同 owner 异条目拒绝——同一时间本项目只能有一个实施任务；异 owner 由 assertNoImplConflict 先行拦截。
-function acquireImplLockForClaim(dataDir, id, owner, now) {
+function f_acquireImplLockForClaim(dataDir, id, owner, now) {
   try {
-    acquireLock(implLockPathOf(dataDir), Infinity, { kind: 'manual', itemId: id, owner, at: now });
+    acquireLock(f_implLockPathOf(dataDir), Infinity, { kind: 'manual', itemId: id, owner, at: now });
     return;
   } catch (e) {
     const holder = readImplLockIfExists(dataDir);
@@ -376,10 +247,10 @@ function acquireImplLockForClaim(dataDir, id, owner, now) {
 }
 
 // 释放手工实施占用：仅 kind=manual 且条目匹配时；批次/Codex 锁由各自收尾释放
-function releaseImplLockForManual(dataDir, id) {
+function f_releaseImplLockForManual(dataDir, id) {
   const impl = readImplLockIfExists(dataDir);
   if (impl && impl.kind === 'manual' && impl.itemId === id) {
-    releaseLock(implLockPathOf(dataDir));
+    releaseLock(f_implLockPathOf(dataDir));
   }
 }
 
@@ -400,7 +271,7 @@ export function nextId(dataDir, type) {
     cfg.counters[type] = (cfg.counters[type] || 0) + 1;
     writeJsonAtomic(cfgPath, cfg);
     const prefix = type === 'requirement' ? 'REQ' : 'BUG';
-    return `${prefix}-${today}-${padNum(cfg.counters[type], 3)}`;
+    return `${prefix}-${today}-${f_padNum(cfg.counters[type], 3)}`;
   } finally {
     releaseLock(lockPath);
   }
@@ -408,26 +279,7 @@ export function nextId(dataDir, type) {
 
 // ---------- 条目定位 ----------
 
-const ID_RE = /^(REQ|BUG)-\d{8}-\d{3,}$/;
 
-export function resolveItemDir(dataDir, id) {
-  if (typeof id !== 'string' || !ID_RE.test(id)) {
-    throw new AtbError(`非法编号：${id}（形如 REQ-YYYYMMDD-NNN / BUG-YYYYMMDD-NNN）`);
-  }
-  const type = id.startsWith('REQ') ? 'requirement' : 'bug';
-  const topDir = path.join(dataDir, 'data', type === 'requirement' ? 'requirements' : 'bugs', id);
-  if (fs.existsSync(topDir)) return { dir: topDir, type, nested: false };
-  if (type === 'bug') {
-    const reqRoot = path.join(dataDir, 'data', 'requirements');
-    if (fs.existsSync(reqRoot)) {
-      for (const name of fs.readdirSync(reqRoot)) {
-        const d = path.join(reqRoot, name, 'bugs', id);
-        if (fs.existsSync(d)) return { dir: d, type, nested: true };
-      }
-    }
-  }
-  throw new AtbError(`找不到 ${id}（可用 atb list 查看全部条目）`);
-}
 
 // ---------- 条目截图附件（REQ-20260909-009：新建需求 / Bug 描述支持截图） ----------
 // 校验与落盘口径全面对齐讨论单附件（REQ-20260907-001，oncall-store）：图片后缀白名单、
@@ -449,7 +301,7 @@ export function attachmentMime(name) {
 }
 
 // 附件文件名校验：不含路径分隔符/控制字符（含穿越形态直接拒绝，不静默改名），仅白名单图片后缀
-function safeAttachmentName(name) {
+function f_safeAttachmentName(name) {
   const base = String(name || '').trim();
   if (!base || base.startsWith('.') || base !== path.basename(base)) {
     throw new AtbError(`非法附件文件名：${name}`);
@@ -464,7 +316,7 @@ function safeAttachmentName(name) {
 
 // 落盘单个附件到 <dir>/attachments/：返回最终文件名（同名单附件自动加序号后缀，不覆盖既有文件）
 export function saveItemAttachment(dir, name, buf) {
-  const base = safeAttachmentName(name);
+  const base = f_safeAttachmentName(name);
   if (!Buffer.isBuffer(buf)) buf = Buffer.from(buf);
   if (buf.length > ATTACHMENT_MAX_BYTES) {
     throw new AtbError(`附件 ${(buf.length / 1024 / 1024).toFixed(1)}MB 超过 8MB 上限`);
@@ -485,7 +337,7 @@ export function saveItemAttachment(dir, name, buf) {
 
 // 读取条目附件：白名单 + 防穿越（basename 拒绝 ../）+ 8MB 在线展示上限
 export function readItemAttachment(dir, name) {
-  const base = safeAttachmentName(name);
+  const base = f_safeAttachmentName(name);
   const attDir = path.join(dir, 'attachments');
   const file = path.resolve(attDir, base);
   if (!(file + path.sep).startsWith(attDir + path.sep) || !fs.existsSync(file)) {
@@ -508,7 +360,7 @@ export function parseItemAttachments(list) {
   }
   return list.map((att) => {
     if (!att || typeof att !== 'object') throw new AtbError('附件格式非法（需要 { name, dataBase64 }）');
-    const name = safeAttachmentName(att.name);
+    const name = f_safeAttachmentName(att.name);
     let buf;
     if (typeof att.dataBase64 === 'string') buf = Buffer.from(att.dataBase64, 'base64');
     else if (Buffer.isBuffer(att.data)) buf = att.data;
@@ -522,7 +374,7 @@ export function parseItemAttachments(list) {
 
 // ---------- 创建 ----------
 
-function reqReadme(id, title, description) {
+function f_reqReadme(id, title, description) {
   return `# ${id} ${title}
 
 - 状态：submitted（待人工接受）
@@ -538,7 +390,7 @@ ${description || '（待补充）'}
 `;
 }
 
-function reqDesign(id, title) {
+function f_reqDesign(id, title) {
   return `# 设计 — ${id} ${title}
 
 > 由 Agent 在 /dev 开发前补充，人可随时批注。
@@ -561,7 +413,7 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 `;
 }
 
-function reqTestCases(id, title) {
+function f_reqTestCases(id, title) {
   return `# 测试用例 — ${id} ${title}
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
@@ -572,7 +424,7 @@ function reqTestCases(id, title) {
 }
 
 // REQ-20260908-009：Bug 一律独立创建，不再有归属需求；源单（引入来源）写 design.md。
-function bugReadme(id, title, description) {
+function f_bugReadme(id, title, description) {
   return `# ${id} ${title}
 
 - 状态：submitted（待人工接受）
@@ -592,7 +444,7 @@ ${description || '（待补充）'}
 }
 
 // Bug 设计说明书：核心是「引入来源（源单）」节（REQ-20260830-004 归因规范的落点）。
-function bugDesign(id, title) {
+function f_bugDesign(id, title) {
   return `# 设计 — ${id} ${title}
 
 > 由 Agent 在 /dev 开发前补充，人可随时批注。
@@ -674,12 +526,12 @@ export function createItem(dataDir, { type, title, description = '', parent = nu
     : description;
 
   if (type === 'requirement') {
-    fs.writeFileSync(path.join(dir, 'README.md'), reqReadme(id, title, descBody));
-    fs.writeFileSync(path.join(dir, 'design.md'), reqDesign(id, title));
-    fs.writeFileSync(path.join(dir, 'test-cases.md'), reqTestCases(id, title));
+    fs.writeFileSync(path.join(dir, 'README.md'), f_reqReadme(id, title, descBody));
+    fs.writeFileSync(path.join(dir, 'design.md'), f_reqDesign(id, title));
+    fs.writeFileSync(path.join(dir, 'test-cases.md'), f_reqTestCases(id, title));
   } else {
-    fs.writeFileSync(path.join(dir, 'README.md'), bugReadme(id, title, descBody));
-    fs.writeFileSync(path.join(dir, 'design.md'), bugDesign(id, title));
+    fs.writeFileSync(path.join(dir, 'README.md'), f_bugReadme(id, title, descBody));
+    fs.writeFileSync(path.join(dir, 'design.md'), f_bugDesign(id, title));
   }
 
   // REQ-20260910-015：创建并接受——文档全部落盘后再接受，失败回滚删除目录（要么完整 accepted、要么不留）
@@ -687,7 +539,7 @@ export function createItem(dataDir, { type, title, description = '', parent = nu
     try {
       st.status = 'accepted';
       st.updatedAt = new Date().toISOString();
-      pushHistory(st, 'submitted', 'accepted', by || actor(), '创建并接受');
+      f_pushHistory(st, 'submitted', 'accepted', by || actor(), '创建并接受');
       writeStatus(dir, st);
     } catch (e) {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -704,7 +556,7 @@ export function createItem(dataDir, { type, title, description = '', parent = nu
 
 // 标题同步：条目文档首行形如 `# [设计 — |测试用例 — ]ID 标题`（createItem 生成）。
 // 按 ID 定位首行，把 ID 之后的旧标题替换为新标题；首行不含 ID（用户完全改写过）则跳过不视为错误。
-function syncDocTitles(dir, id, oldTitle, newTitle) {
+function f_syncDocTitles(dir, id, oldTitle, newTitle) {
   for (const name of orderedDocs(dir)) {
     const file = path.join(dir, name);
     let text;
@@ -733,10 +585,10 @@ export function renameItem(dataDir, id, { title, by } = {}) {
   if ([...title].length > 120) throw new AtbError('标题过长（不超过 120 字）');
   if (title === st.title) throw new AtbError(`新标题与原标题相同（${st.title}），无需修改`);
   const oldTitle = st.title;
-  syncDocTitles(dir, id, oldTitle, title);
+  f_syncDocTitles(dir, id, oldTitle, title);
   st.title = title;
   st.updatedAt = new Date().toISOString();
-  pushHistory(st, st.status, st.status, by || actor(), `标题修改：「${oldTitle}」→「${title}」`);
+  f_pushHistory(st, st.status, st.status, by || actor(), `标题修改：「${oldTitle}」→「${title}」`);
   writeStatus(dir, st);
   return st;
 }
@@ -764,7 +616,7 @@ export function readDescriptionSection(dir, type) {
 
 // 整节替换 README 描述节：保留节标题行与后续章节，节体替换为新描述（空 → 「（待补充）」占位）。
 // 缺节时整体报错不落盘——宁可失败不可写错位置（不做模糊匹配兜底）。
-function writeDescriptionSection(dir, type, desc) {
+function f_writeDescriptionSection(dir, type, desc) {
   const heading = DESC_HEADING[type];
   const file = path.join(dir, 'README.md');
   const lines = fs.readFileSync(file, 'utf8').split('\n');
@@ -812,8 +664,8 @@ export function editItem(dataDir, id, { title, description, by } = {}) {
   const titleChanged = hasTitle && newTitle !== st.title;
   if (!titleChanged && !descChanged) throw new AtbError('标题与描述均无变化，无需保存');
   const oldTitle = st.title;
-  if (titleChanged) syncDocTitles(dir, id, oldTitle, newTitle);
-  if (descChanged) writeDescriptionSection(dir, type, String(description));
+  if (titleChanged) f_syncDocTitles(dir, id, oldTitle, newTitle);
+  if (descChanged) f_writeDescriptionSection(dir, type, String(description));
   if (titleChanged) st.title = newTitle;
   st.updatedAt = new Date().toISOString();
   const note = titleChanged && descChanged
@@ -821,7 +673,7 @@ export function editItem(dataDir, id, { title, description, by } = {}) {
     : titleChanged
       ? `标题修改：「${oldTitle}」→「${newTitle}」`
       : `描述修改（README「${DESC_HEADING[type]}」节整体替换）`;
-  pushHistory(st, st.status, st.status, by || actor(), note);
+  f_pushHistory(st, st.status, st.status, by || actor(), note);
   writeStatus(dir, st);
   return st;
 }
@@ -935,7 +787,7 @@ export function setStatus(dataDir, id, to, { by, note = '', force = false } = {}
     // 人工确认完成：释放认领锁（BUG-20260903-002），有锁=确有会话在开发中；
     // 手工实施占用同步释放（BUG-20260906-002，幂等：report 已释放则无操作）
     releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
-    releaseImplLockForManual(dataDir, id);
+    f_releaseImplLockForManual(dataDir, id);
     // BUG-20260916-003：自动关闭该条目名下仍处 blocked 终态的批次 run（账本留痕）；
     // 失败不阻断人工确认完成——batchState 读时口径（条目已 done）仍兜底计数归零。
     try {
@@ -951,7 +803,7 @@ export function setStatus(dataDir, id, to, { by, note = '', force = false } = {}
     st.owner = null;
     st.agentCompletedAt = null;
     releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
-    releaseImplLockForManual(dataDir, id);
+    f_releaseImplLockForManual(dataDir, id);
     note = note || '人工退回已计划，撤单重排';
   }
   if (from === 'done' && to === 'in-progress') {
@@ -960,10 +812,10 @@ export function setStatus(dataDir, id, to, { by, note = '', force = false } = {}
     st.owner = null;
     st.agentCompletedAt = null;
     releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
-    releaseImplLockForManual(dataDir, id);
+    f_releaseImplLockForManual(dataDir, id);
     note = note || '人工驳回完成，退回开发';
   }
-  pushHistory(st, from, to, by || actor(), note);
+  f_pushHistory(st, from, to, by || actor(), note);
   writeStatus(dir, st);
   // BUG-20260915-007：例外进入开发（认领受阻例外授权 status → in-progress，及驳回重开）
   // 捕获工作区快照，作为 report 无 run 收口提交的归因基线兜底（已 claim 的同周期保留最早快照）。
@@ -983,7 +835,7 @@ export function setStatus(dataDir, id, to, { by, note = '', force = false } = {}
   return { changed: true, status: st };
 }
 
-function acquireLockOrOwned(lockPath, staleMs, owner) {
+function f_acquireLockOrOwned(lockPath, staleMs, owner) {
   // 获取锁；若锁已被同一 owner 持有则视为幂等成功
   try {
     acquireLock(lockPath, staleMs, { owner, at: new Date().toISOString() });
@@ -1028,24 +880,24 @@ export function claim(dataDir, id, owner) {
     throw new AtbError(`${id} 已被 ${st.owner} 认领；请用 atb list 另选任务`);
   }
   // 项目实施互斥（REQ-20260906-002）：批次/Codex 派发/他人手工正在实施时拒绝认领（锁属主本人放行）
-  assertNoImplConflict(dataDir, owner);
+  f_assertNoImplConflict(dataDir, owner);
   const now = new Date().toISOString();
   if (st.status === 'accepted' || st.status === 'planned') {
     // 认领即实施（REQ-20260903-001 单阶段回退）；planned 与 accepted 同等对待
     // （REQ-20260908-010：调度器从已计划队列取单，认领即进入开发中）；
     // 手工/普通认领同样占用项目实施互斥（BUG-20260906-002），其余实施入口一律阻塞
-    acquireImplLockForClaim(dataDir, id, owner, now);
+    f_acquireImplLockForClaim(dataDir, id, owner, now);
     try {
       acquireLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`), CLAIM_LOCK_STALE_MS, { owner, at: now });
     } catch (e) {
-      releaseImplLockForManual(dataDir, id); // 条目锁获取失败：回滚刚占用的实施互斥
+      f_releaseImplLockForManual(dataDir, id); // 条目锁获取失败：回滚刚占用的实施互斥
       throw e;
     }
     const from = st.status;
     st.status = 'in-progress';
     st.owner = owner;
     st.updatedAt = now;
-    pushHistory(st, from, 'in-progress', owner, `认领（${owner}）`);
+    f_pushHistory(st, from, 'in-progress', owner, `认领（${owner}）`);
     writeStatus(dir, st);
     // BUG-20260915-007：认领即拍工作区快照（与批量预留 nextItem 同构）——report 无 run
     // 收口提交以此为归因基线。快照失败不阻断认领（收口按缺失快照口径处理）。
@@ -1056,8 +908,8 @@ export function claim(dataDir, id, owner) {
   }
   if (st.status === 'pending-alignment' || st.status === 'in-progress') {
     // 存量待对齐/in-progress 续认：同 owner 放行（补锁），异 owner 已被上方条目级检查拒绝
-    acquireImplLockForClaim(dataDir, id, owner, now);
-    acquireLockOrOwned(path.join(dataDir, 'runtime', '.locks', `${id}.lock`), CLAIM_LOCK_STALE_MS, owner);
+    f_acquireImplLockForClaim(dataDir, id, owner, now);
+    f_acquireLockOrOwned(path.join(dataDir, 'runtime', '.locks', `${id}.lock`), CLAIM_LOCK_STALE_MS, owner);
     if (!st.owner) st.owner = owner;
     writeStatus(dir, st);
     // 续认同属同一认领周期：captureManualTreeSnapshot 幂等保留最早快照（上一周期已收口则刷新）
@@ -1087,10 +939,10 @@ export function resumeItemToPlanned(dataDir, id, { by, note = '' } = {}) {
   st.status = 'planned';
   st.owner = null;
   st.updatedAt = now;
-  pushHistory(st, from, 'planned', by || actor(), note || '待人工决策复工（人工补齐决策，回已计划队列）');
+  f_pushHistory(st, from, 'planned', by || actor(), note || '待人工决策复工（人工补齐决策，回已计划队列）');
   writeStatus(dir, st);
   releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
-  releaseImplLockForManual(dataDir, id);
+  f_releaseImplLockForManual(dataDir, id);
   return st;
 }
 
@@ -1130,14 +982,14 @@ ${summary || '（未填写）'}
   st.lastReport = { at: now, coverage: cov, framework: framework || '', summary: summary || '', runId };
   st.agentCompletedAt = now;
   st.updatedAt = now;
-  pushHistory(st, st.status, st.status, by, `上报测试报告${cov != null ? `（覆盖率 ${cov}%）` : ''}，待人工确认完成`);
+  f_pushHistory(st, st.status, st.status, by, `上报测试报告${cov != null ? `（覆盖率 ${cov}%）` : ''}，待人工确认完成`);
   writeStatus(dir, st);
   // 上报即停止开发：释放认领锁（BUG-20260903-002）。条目仍为 in-progress（待人工确认），
   // 原认领者可随时 claim 续认补锁继续开发；guard 的「有锁=在开发中」放行条件因此重新收紧。
   releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
   // 手工实施占用一并释放（BUG-20260906-002）：上报后其余实施入口恢复；
   // 批次（kind=batch）/Codex（kind=codex）占用由各自回执收尾释放，此处不动。
-  releaseImplLockForManual(dataDir, id);
+  f_releaseImplLockForManual(dataDir, id);
   return st;
 }
 
@@ -1204,62 +1056,9 @@ export function pruneLocks(dataDir, { apply = true } = {}) {
 
 // ---------- 查询 ----------
 
-function readStatusSafe(dir) {
-  try {
-    return readStatus(dir);
-  } catch {
-    return null;
-  }
-}
 
-function childBugs(reqDir) {
-  const root = path.join(reqDir, 'bugs');
-  if (!fs.existsSync(root)) return [];
-  return fs
-    .readdirSync(root)
-    .sort()
-    .map((n) => readStatusSafe(path.join(root, n)))
-    .filter(Boolean);
-}
 
-export function listItems(dataDir) {
-  const items = [];
-  const reqRoot = path.join(dataDir, 'data', 'requirements');
-  if (fs.existsSync(reqRoot)) {
-    for (const name of fs.readdirSync(reqRoot).sort()) {
-      const dir = path.join(reqRoot, name);
-      if (!fs.statSync(dir).isDirectory()) continue;
-      const st = readStatusSafe(dir);
-      if (!st) continue;
-      const bugs = childBugs(dir);
-      st.bugs = bugs.map((b) => b.id);
-      st.bugCount = bugs.length;
-      st.openBugCount = bugs.filter((b) => b.status !== 'done').length;
-      items.push(st);
-      // 归属需求的 Bug 也是独立条目，需要出现在列表与看板列中
-      items.push(...bugs);
-    }
-  }
-  const bugRoot = path.join(dataDir, 'data', 'bugs');
-  if (fs.existsSync(bugRoot)) {
-    for (const name of fs.readdirSync(bugRoot).sort()) {
-      const dir = path.join(bugRoot, name);
-      if (!fs.statSync(dir).isDirectory()) continue;
-      const st = readStatusSafe(dir);
-      if (st) items.push(st);
-    }
-  }
-  return items.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
-}
 
-export function orderedDocs(dir) {
-  const present = new Set(
-    fs
-      .readdirSync(dir)
-      .filter((f) => f.endsWith('.md') && !TRACE_DOC_NAMES.has(f) && fs.statSync(path.join(dir, f)).isFile())
-  );
-  return [...DOC_ORDER.filter((n) => present.has(n)), ...[...present].filter((n) => !DOC_ORDER.includes(n)).sort()];
-}
 
 export function getItemDetail(dataDir, id) {
   const { dir } = resolveItemDir(dataDir, id);
@@ -1310,7 +1109,7 @@ export function moveBug(dataDir, id, parent) {
   const now = new Date().toISOString();
   st.parent = parent || null;
   st.updatedAt = now;
-  pushHistory(st, st.status, st.status, actor(), parent ? `归属变更为 ${parent}` : '改为独立 Bug');
+  f_pushHistory(st, st.status, st.status, actor(), parent ? `归属变更为 ${parent}` : '改为独立 Bug');
   writeStatus(destDir, st);
   return { moved: true };
 }

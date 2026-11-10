@@ -23,16 +23,16 @@ import { versionNumberOf } from './publish-flow.mjs';
 import { scrubSecrets } from './release-store.mjs';
 import { createRealAdapter as createRealAppleAdapter, findXcodeProject, makeAscJwt, ascGet, ascRequest, readAscCredentials, deriveDefaultExportOptions, pruneBetaBuildDirs, parsePbxprojTargets, parseEntitlementsCapabilities, reconcileCapabilities, ASC_FIXABLE_CAPABILITIES } from './release-apple.mjs';
 
-const nowIso = () => new Date().toISOString();
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const head = (s, n = 4) => String(s || '').trim().split('\n').filter(Boolean).slice(0, n).join('\n');
-const defaultBuildNo = () => String(Math.floor(Date.now() / 1000));
+const f_nowIso = () => new Date().toISOString();
+const f_sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const f_head = (s, n = 4) => String(s || '').trim().split('\n').filter(Boolean).slice(0, n).join('\n');
+const f_defaultBuildNo = () => String(Math.floor(Date.now() / 1000));
 
 // REQ-20260930-004：重新上传的新构建号——沿用时间戳秒口径自动生成（不提供手填），且必不
 // 同于上一构建号：同一秒内重传（生成值恰等于 prevBuild）时数字 +1 递增直至不同；prevBuild
 // 缺省 / 非数字时直接取当前时间戳（必然不同）。
 export function nextBuildNoOf(prevBuild) {
-  let n = defaultBuildNo();
+  let n = f_defaultBuildNo();
   const prev = String(prevBuild ?? '');
   if (prev && prev === n) {
     const base = Number(prev);
@@ -62,7 +62,7 @@ export const STOREFRONT_STATUS_LABEL = {
   idle: '未上架', running: '配置中', partial: '部分失败', ready: '待提审', released: '已上线',
 };
 
-const betaLinks = (b) => ({
+const f_betaLinks = (b) => ({
   ascEntry: b?.ascEntry || 'https://appstoreconnect.apple.com',
   testFlight: b?.testFlightUrl || 'https://appstoreconnect.apple.com',
 });
@@ -142,7 +142,7 @@ export async function syncWhatsNewFromChangelog({ dataDir, verId, projectRoot, v
   });
   if (!b0.sku) {
     patch((b) => {
-      b.infoSync = { state: 'failed', error: '尚未定位到应用：请先「推送到 TestFlight」完成构建上传后再同步 What\'s New', at: nowIso() };
+      b.infoSync = { state: 'failed', error: '尚未定位到应用：请先「推送到 TestFlight」完成构建上传后再同步 What\'s New', at: f_nowIso() };
     });
     return readVersion(dataDir, verId).beta;
   }
@@ -157,7 +157,7 @@ export async function syncWhatsNewFromChangelog({ dataDir, verId, projectRoot, v
     const error = md
       ? `未找到 CHANGELOG 对应版本小节（版本 ${ver}）：不写空文本；可在项目根 CHANGELOG.md 增加 ${ver} 小节后重试`
       : '未找到项目根 CHANGELOG.md（What\'s New 自动同步依赖该文件）：请先创建 CHANGELOG.md';
-    patch((b) => { b.infoSync = { state: 'missing', error, at: nowIso() }; });
+    patch((b) => { b.infoSync = { state: 'missing', error, at: f_nowIso() }; });
     return readVersion(dataDir, verId).beta;
   }
   return syncBetaInfo({
@@ -191,12 +191,12 @@ export function transientWhatsNewFailure(info) {
 // sleep 可注入（测试用小间隔）；attempts 含首次，<1 视为 1。
 export async function autoSyncWhatsNew({
   dataDir, verId, projectRoot, version, adapter,
-  attempts = 6, intervalMs = 30000, sleep: sleepFn = sleep,
+  attempts = 6, intervalMs = 30000, sleep: sleepFn = f_sleep,
 }) {
   const maxAttempts = Math.max(1, Number(attempts) || 1);
   const run = (nextAttempt) => syncWhatsNewFromChangelog({
     dataDir, verId, projectRoot, version, adapter,
-    retryMark: (lastError) => ({ attempt: nextAttempt, maxAttempts, lastError, at: nowIso() }),
+    retryMark: (lastError) => ({ attempt: nextAttempt, maxAttempts, lastError, at: f_nowIso() }),
   });
   let beta = await run(2);
   for (let attempt = 2; attempt <= maxAttempts && beta.infoSync?.state === 'syncing' && beta.infoSync?.retry; attempt += 1) {
@@ -207,7 +207,7 @@ export async function autoSyncWhatsNew({
     const error = String(beta.infoSync.retry.lastError || '同步失败（重试耗尽）');
     mutateVersion(dataDir, verId, (r) => {
       if (!r.beta) r.beta = {};
-      r.beta.infoSync = { state: 'failed', error, at: nowIso() };
+      r.beta.infoSync = { state: 'failed', error, at: f_nowIso() };
     });
     beta = readVersion(dataDir, verId).beta;
   }
@@ -224,7 +224,7 @@ export function betaView(v) {
       version: null, build: null, whatsNew: null, uploadId: null, sku: null,
       simulated: false, startedAt: null, completedAt: null, error: null,
       errorGuide: null, errorDetail: null, capabilityCheck: null, capabilityFix: null,
-      button: 'push', canComplete: false, infoSync: null, links: betaLinks(null),
+      button: 'push', canComplete: false, infoSync: null, links: f_betaLinks(null),
       nextStep: null, rebuildable: false, buildHistory: [],
     };
   }
@@ -267,7 +267,7 @@ export function betaView(v) {
     button,
     canComplete: status === 'testing',
     infoSync: b.infoSync || null,
-    links: betaLinks(b),
+    links: f_betaLinks(b),
     nextStep,
     rebuildable,
     // REQ-20260930-004：构建历史留痕（重新上传轮替的上一构建号 / uploadId），界面展示当前
@@ -320,7 +320,7 @@ export function assertBetaRebuildable(dataDir, verId) {
 }
 
 // REQ-20260930-002：能力预检失败信息（首屏指引）——缺失能力 / 容器名 + 两条处理路径。
-function capabilityPrecheckMessage(bundleId, missing) {
+function f_capabilityPrecheckMessage(bundleId, missing) {
   const lines = missing.map((m) => {
     const vals = (m.values || []).filter(Boolean);
     return `- ${m.label || m.capability}（${m.capability}）${vals.length ? `：${vals.join('、')}` : ''}`;
@@ -357,7 +357,7 @@ export async function runBetaPush({
   const prev = readVersion(dataDir, verId).beta || {};
   const ver = String(version ?? prev.version ?? '').trim();
   if (!ver) throw new AtbError('请填写内测版本号（默认带入发行版本号）');
-  const buildNo = rebuild ? nextBuildNoOf(prev.build) : String(build || prev.build || defaultBuildNo());
+  const buildNo = rebuild ? nextBuildNoOf(prev.build) : String(build || prev.build || f_defaultBuildNo());
   const patch = (fn) => mutateVersion(dataDir, verId, (r) => {
     if (!r.beta) r.beta = {};
     fn(r.beta);
@@ -371,7 +371,7 @@ export async function runBetaPush({
     const detail = e?.detail ? scrubSecrets(String(e.detail)) : null;
     patch((b) => {
       b.status = 'failed';
-      b.error = { message: msg, ...(guide ? { guide } : {}), ...(detail ? { detail } : {}), at: nowIso() };
+      b.error = { message: msg, ...(guide ? { guide } : {}), ...(detail ? { detail } : {}), at: f_nowIso() };
     });
     return { ok: false, beta: readBeta() };
   };
@@ -387,7 +387,7 @@ export async function runBetaPush({
       if (!rebuild) b.build = buildNo; // rebuild：新构建号延迟到上传成功写账（失败不错位）
       if (whatsNew != null) b.whatsNew = String(whatsNew);
       b.error = null;
-      b.startedAt = b.startedAt || nowIso();
+      b.startedAt = b.startedAt || f_nowIso();
       b.simulated = adapter.real === true ? false : true; // 模拟运行显式标注 simulated
     });
     if (!skipBuildUpload) {
@@ -420,13 +420,13 @@ export async function runBetaPush({
           projectRoot, project: info.project || null, target: chosen, bundleId: chosen.bundleId,
         });
         if (cap && cap.ok === false) {
-          patch((b) => { b.capabilityCheck = { state: 'failed', missing: cap.missing || [], checkedAt: nowIso() }; });
-          return fail(new AtbError(capabilityPrecheckMessage(chosen.bundleId, cap.missing || [])));
+          patch((b) => { b.capabilityCheck = { state: 'failed', missing: cap.missing || [], checkedAt: f_nowIso() }; });
+          return fail(new AtbError(f_capabilityPrecheckMessage(chosen.bundleId, cap.missing || [])));
         }
         patch((b) => {
           b.capabilityCheck = cap && cap.degraded
-            ? { state: 'degraded', warning: cap.warning || '签名能力预检降级为警告（ASC 不可核验，风险自担）', checkedAt: nowIso() }
-            : { state: 'passed', checkedAt: nowIso() };
+            ? { state: 'degraded', warning: cap.warning || '签名能力预检降级为警告（ASC 不可核验，风险自担）', checkedAt: f_nowIso() }
+            : { state: 'passed', checkedAt: f_nowIso() };
         });
       }
       patch((b) => { b.stage = 'upload'; });
@@ -438,7 +438,7 @@ export async function runBetaPush({
         if (rebuild && (prev.build || prev.uploadId)) {
           b.buildHistory = [
             ...(Array.isArray(prev.buildHistory) ? prev.buildHistory : []),
-            { ...(prev.build ? { build: prev.build } : {}), ...(prev.uploadId ? { uploadId: prev.uploadId } : {}), replacedAt: nowIso() },
+            { ...(prev.build ? { build: prev.build } : {}), ...(prev.uploadId ? { uploadId: prev.uploadId } : {}), replacedAt: f_nowIso() },
           ];
         }
         b.build = buildNo;
@@ -474,7 +474,7 @@ export async function runBetaPush({
       if (Date.now() >= deadline) {
         return fail(new AtbError('等待 ASC 处理超时：保持可恢复状态，可重试（重试将先查询已有上传，不重复上传）'));
       }
-      await sleep(pollMs);
+      await f_sleep(pollMs);
     }
   } catch (e) {
     return fail(e);
@@ -494,7 +494,7 @@ export function completeBeta(dataDir, verId) {
   }
   return mutateVersion(dataDir, verId, (r) => {
     r.beta.status = 'done';
-    r.beta.completedAt = nowIso();
+    r.beta.completedAt = f_nowIso();
   });
 }
 
@@ -519,34 +519,34 @@ export async function syncBetaInfo({ dataDir, verId, version, whatsNew, source =
     patch((b) => {
       b.version = ver;
       if (whatsNew != null) b.whatsNew = String(whatsNew);
-      b.infoSync = { state: 'failed', error: '尚未定位到应用：请先「推送到 TestFlight」完成构建上传后再同步版本信息', at: nowIso() };
+      b.infoSync = { state: 'failed', error: '尚未定位到应用：请先「推送到 TestFlight」完成构建上传后再同步版本信息', at: f_nowIso() };
     });
     return readVersion(dataDir, verId).beta;
   }
   patch((b) => {
     b.version = ver;
     if (whatsNew != null) b.whatsNew = String(whatsNew);
-    b.infoSync = { state: 'syncing', at: nowIso() };
+    b.infoSync = { state: 'syncing', at: f_nowIso() };
   });
   const cur = readVersion(dataDir, verId).beta;
   try {
     const r = await adapter.updateBetaInfo({ sku: b0.sku, version: ver, build: cur.build, whatsNew: cur.whatsNew });
     if (r && r.ok) {
-      patch((b) => { b.infoSync = { state: 'synced', at: nowIso(), ...(source ? { source } : {}) }; });
+      patch((b) => { b.infoSync = { state: 'synced', at: f_nowIso(), ...(source ? { source } : {}) }; });
     } else {
       const error = `同步失败：${(r && Array.isArray(r.issues) && r.issues.length ? r.issues.join('；') : '未知原因')}`;
       if (typeof retryMark === 'function' && WN_TRANSIENT_RE.test(error)) {
-        patch((b) => { b.infoSync = { state: 'syncing', at: nowIso(), retry: retryMark(error) }; });
+        patch((b) => { b.infoSync = { state: 'syncing', at: f_nowIso(), retry: retryMark(error) }; });
       } else {
-        patch((b) => { b.infoSync = { state: 'failed', error, at: nowIso() }; });
+        patch((b) => { b.infoSync = { state: 'failed', error, at: f_nowIso() }; });
       }
     }
   } catch (e) {
     const error = `同步失败：${scrubSecrets(String(e?.message || e))}`;
     if (typeof retryMark === 'function' && WN_TRANSIENT_RE.test(error)) {
-      patch((b) => { b.infoSync = { state: 'syncing', at: nowIso(), retry: retryMark(error) }; });
+      patch((b) => { b.infoSync = { state: 'syncing', at: f_nowIso(), retry: retryMark(error) }; });
     } else {
-      patch((b) => { b.infoSync = { state: 'failed', error, at: nowIso() }; });
+      patch((b) => { b.infoSync = { state: 'failed', error, at: f_nowIso() }; });
     }
   }
   return readVersion(dataDir, verId).beta;
@@ -582,8 +582,8 @@ export async function fixBetaCapabilities({ dataDir, verId, projectRoot, confirm
     // 当前已通过（或不可复核）：如实说明，不做任何 ASC 写操作
     patch((b) => {
       b.capabilityCheck = pre && pre.degraded
-        ? { state: 'degraded', warning: pre.warning || '签名能力预检降级为警告', checkedAt: nowIso() }
-        : { state: 'passed', checkedAt: nowIso() };
+        ? { state: 'degraded', warning: pre.warning || '签名能力预检降级为警告', checkedAt: f_nowIso() }
+        : { state: 'passed', checkedAt: f_nowIso() };
     });
     return { enabled: [], failed: [], unfixable: [], needsManual: [], recheck: pre, autoContinue: false, note: '预检当前已通过（或不可复核）：无需修复，可直接重试推送。' };
   }
@@ -621,12 +621,12 @@ export async function fixBetaCapabilities({ dataDir, verId, projectRoot, confirm
   const note = `${noteParts.join('；')}。`;
   patch((b) => {
     b.capabilityCheck = recheck && recheck.ok === false
-      ? { state: 'failed', missing: recheck.missing || [], checkedAt: nowIso() }
+      ? { state: 'failed', missing: recheck.missing || [], checkedAt: f_nowIso() }
       : recheck && recheck.degraded
-        ? { state: 'degraded', warning: recheck.warning || '签名能力预检降级为警告', checkedAt: nowIso() }
-        : { state: 'passed', checkedAt: nowIso() };
+        ? { state: 'degraded', warning: recheck.warning || '签名能力预检降级为警告', checkedAt: f_nowIso() }
+        : { state: 'passed', checkedAt: f_nowIso() };
     b.capabilityFix = {
-      at: nowIso(), enabled, failed,
+      at: f_nowIso(), enabled, failed,
       unfixable: unfixable.map((m) => ({ capability: m.capability, label: m.label || m.capability })),
       needsManual, note,
     };
@@ -642,7 +642,7 @@ export function recoverBeta(dataDir) {
     if (b && (b.status === 'pushing' || b.status === 'processing') && !active.has(`${dataDir}:${v.id}`)) {
       mutateVersion(dataDir, v.id, (r) => {
         r.beta.status = 'failed';
-        r.beta.error = { message: '服务中断，请重试内测推送（重试将先查询已有上传，不重复上传）', at: nowIso() };
+        r.beta.error = { message: '服务中断，请重试内测推送（重试将先查询已有上传，不重复上传）', at: f_nowIso() };
       });
     }
   }
@@ -672,7 +672,7 @@ export async function runStorefront({ dataDir, verId, adapter }) {
       const prev = new Map((s.items || []).map((x) => [x.key, x]));
       s.status = 'running';
       s.simulated = adapter.real === true ? false : true; // 模拟运行显式标注 simulated
-      s.updatedAt = nowIso();
+      s.updatedAt = f_nowIso();
       s.items = STOREFRONT_ITEMS.map((it) => {
         const p = prev.get(it.key);
         return p && p.state === 'done'
@@ -703,7 +703,7 @@ export async function runStorefront({ dataDir, verId, adapter }) {
           t.detail = scrubSecrets(String(e?.message || e));
         });
       }
-      patch((s) => { s.updatedAt = nowIso(); });
+      patch((s) => { s.updatedAt = f_nowIso(); });
     }
     // 全项执行完刷新上架状态（released 才算成功）
     let review = null;
@@ -717,7 +717,7 @@ export async function runStorefront({ dataDir, verId, adapter }) {
     else status = review && review.reviewState === 'released' ? 'released' : 'ready';
     patch((s) => {
       s.status = status;
-      s.updatedAt = nowIso();
+      s.updatedAt = f_nowIso();
       if (review) {
         s.reviewState = review.reviewState || null;
         s.reviewStateLabel = review.reviewStateLabel || review.reviewState || null;
@@ -751,7 +751,7 @@ export function ascJwtOf(ascConfigPath = ASC_CONFIG_PATH) {
 }
 
 // 按应用定位（bundleId == sku 优先，找不到报错——不误选第一个之外静默继续）。
-async function ascFindApp(jwt, sku) {
+async function f_ascFindApp(jwt, sku) {
   const r = await ascGet(ASC_HOST, jwt, '/v1/apps?limit=200');
   if (r.status !== 200 || !r.json?.data) throw new Error(`ASC 应用查询失败（HTTP ${r.status}）`);
   const app = r.json.data.find((a) => a.attributes && a.attributes.bundleId === sku);
@@ -762,14 +762,14 @@ async function ascFindApp(jwt, sku) {
 // 按版本号 + build 号查构建（内测 What's New / 加密声明 / 构建关联共用）。
 // BUG-20260930-009：抽出可注入 getter 版本（updateBetaInfo 经适配器 ascHttp 走注入端点，
 // 测试可隔离 ASC 网络；默认实现与 ascFindBuild 等价）。
-async function ascFindBuildVia(get, { version, build }) {
+async function f_ascFindBuildVia(get, { version, build }) {
   const r = await get(`/v1/builds?filter[preReleaseVersion.version]=${encodeURIComponent(version)}&filter[version]=${encodeURIComponent(build)}&limit=1`);
   if (r.status !== 200) throw new Error(`ASC 构建查询失败（HTTP ${r.status}）`);
   return r.json?.data?.[0] || null;
 }
 
-async function ascFindBuild(jwt, { version, build }) {
-  return ascFindBuildVia((p) => ascGet(ASC_HOST, jwt, p), { version, build });
+async function f_ascFindBuild(jwt, { version, build }) {
+  return f_ascFindBuildVia((p) => ascGet(ASC_HOST, jwt, p), { version, build });
 }
 
 // 真实适配器：包装既有 Apple 流水线适配器（凭据 / 定位 / 构建 / 上传 / 处理轮询 / 审核状态
@@ -842,7 +842,7 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, 
       try {
         enabled = await bundleCapabilitiesOf(bundleId);
       } catch (e) {
-        return { ok: true, degraded: true, warning: `ASC API 不可达：签名能力预检降级为警告（${head(e.message, 1)}，风险自担）`, declared };
+        return { ok: true, degraded: true, warning: `ASC API 不可达：签名能力预检降级为警告（${f_head(e.message, 1)}，风险自担）`, declared };
       }
       const missing = reconcileCapabilities({ declared, enabled });
       if (missing.length) return { ok: false, missing, declared, enabled };
@@ -924,7 +924,7 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, 
       try {
         const jwt = jwtOf();
         if (jwt) {
-          const app = await ascFindApp(jwt, sku);
+          const app = await f_ascFindApp(jwt, sku);
           ascEntry = `https://appstoreconnect.apple.com/apps/${app.id}`;
         }
       } catch { /* 链接缺失不阻塞 */ }
@@ -944,7 +944,7 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, 
         //（attributes: locale / whatsNew）——ASC Build 资源上不存在本实现曾误用的
         // betaBuildDetails relationship（恒失败、What's New 永远写不进 ASC，实测证据见条目
         // design.md 根因分析）。构建查询与本地化读写均经可注入 ascHttp（测试隔离 ASC 网络）。
-        const bd = await ascFindBuildVia(http.get, { version, build });
+        const bd = await f_ascFindBuildVia(http.get, { version, build });
         if (!bd) return { ok: false, issues: [`未在 ASC 查到构建 ${version} (${build})：请先推送构建`] };
         const lr = await http.get(`/v1/builds/${bd.id}/betaBuildLocalizations`);
         if (lr.status !== 200 || !lr.json || !Array.isArray(lr.json.data)) {
@@ -975,14 +975,14 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, 
         }
         return { ok: true, issues: [] };
       } catch (e) {
-        return { ok: false, issues: [head(e.message, 2)] };
+        return { ok: false, issues: [f_head(e.message, 2)] };
       }
     },
 
     async runStorefrontItem({ key, sku, version, build }) {
       const jwt = jwtOf();
       if (!jwt) throw new Error('ASC 凭据不可用：请先配置 ~/.appstoreconnect/config.json');
-      const app = await ascFindApp(jwt, sku);
+      const app = await f_ascFindApp(jwt, sku);
       const appEntry = `https://appstoreconnect.apple.com/apps/${app.id}`;
       // 版本记录（创建 / 复用）
       const ensureVersion = async () => {
@@ -1007,7 +1007,7 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, 
         return { ok: true, detail: created ? `版本 ${version} 已创建（元信息基线就位；What's New 经内测「同步到 ASC」维护）` : `版本 ${version} 复用已存在（What's New 经内测「同步到 ASC」维护）`, ascEntry: appEntry, versionId: vid };
       }
       if (key === 'encryption') {
-        const bd = await ascFindBuild(jwt, { version, build });
+        const bd = await f_ascFindBuild(jwt, { version, build });
         if (!bd) throw new Error(`未查到构建 ${version} (${build})：加密声明需构建就位后执行`);
         const r = await ascRequest(ASC_HOST, jwt, `/v1/builds/${bd.id}`, 'PATCH', {
           data: { type: 'builds', id: bd.id, attributes: { usesNonStandardEncryption: false } },
@@ -1023,7 +1023,7 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, 
         throw new Error(`隐私政策 URL 未配置：请在 ASC App 信息页填写后重试（${appEntry}/app-information）`);
       }
       if (key === 'build-link') {
-        const bd = await ascFindBuild(jwt, { version, build });
+        const bd = await f_ascFindBuild(jwt, { version, build });
         if (!bd) throw new Error(`未查到构建 ${version} (${build})：请先完成内测推送`);
         const { vid } = await ensureVersion();
         const vr = await ascGet(ASC_HOST, jwt, `/v1/appStoreVersions/${vid}?include=builds`);

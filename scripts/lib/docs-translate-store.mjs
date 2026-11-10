@@ -22,14 +22,14 @@ export const TRANSLATE_FILE_STATES = ['pending', 'translating', 'translated'];
 export const TRANSLATE_RUN_PHASES = ['running', 'done', 'failed'];
 export const TRANSLATE_REASON_MAX_CHARS = 200;
 
-const readJson = (file) => {
+const f_readJson = (file) => {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
     return null;
   }
 };
-const nowIso = () => new Date().toISOString();
+const f_nowIso = () => new Date().toISOString();
 
 export function docsTranslateDir(dataDir) {
   return path.join(dataDir, 'runtime', 'docs-translate');
@@ -52,7 +52,7 @@ export function ensureDocsTranslate(dataDir) {
   if (!cur.split('\n').includes(wanted)) fs.writeFileSync(gi, cur.replace(/\n*$/, '\n') + wanted + '\n');
 }
 
-function newRunId() {
+function f_newRunId() {
   const d = new Date();
   const p = (n, l = 2) => String(n).padStart(l, '0');
   const rand = crypto.randomBytes(2).toString('hex');
@@ -61,52 +61,52 @@ function newRunId() {
 
 // ---------- 独立锁（.locks/translate.lock） ----------
 
-function translateLockPath(dataDir) {
+function f_translateLockPath(dataDir) {
   return path.join(dataDir, 'runtime', '.locks', 'translate.lock');
 }
-function readTranslateLock(dataDir) {
+function f_readTranslateLock(dataDir) {
   try {
-    return JSON.parse(fs.readFileSync(translateLockPath(dataDir), 'utf8'));
+    return JSON.parse(fs.readFileSync(f_translateLockPath(dataDir), 'utf8'));
   } catch {
     return null;
   }
 }
-function releaseTranslateLockIf(dataDir, pred) {
-  const lock = readTranslateLock(dataDir);
+function f_releaseTranslateLockIf(dataDir, pred) {
+  const lock = f_readTranslateLock(dataDir);
   if (lock && pred(lock)) {
-    try { fs.unlinkSync(translateLockPath(dataDir)); } catch { /* 已释放 */ }
+    try { fs.unlinkSync(f_translateLockPath(dataDir)); } catch { /* 已释放 */ }
   }
 }
 
 // ---------- 账本读写 ----------
 
 export function getTranslateRun(dataDir, runId) {
-  const r = readJson(path.join(docsTranslateRunDir(dataDir, runId), 'run.json'));
+  const r = f_readJson(path.join(docsTranslateRunDir(dataDir, runId), 'run.json'));
   if (!r || r.runId !== runId) throw new AtbError(`找不到 AI 翻译执行：${runId}`);
   return r;
 }
 
-function saveTranslateRun(dataDir, run) {
-  run.updatedAt = nowIso();
+function f_saveTranslateRun(dataDir, run) {
+  run.updatedAt = f_nowIso();
   writeJsonAtomic(path.join(docsTranslateRunDir(dataDir, run.runId), 'run.json'), run);
 }
 
-function listTranslateRuns(dataDir) {
+function f_listTranslateRuns(dataDir) {
   const dir = docsTranslateRunsDir(dataDir);
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir)
-    .map((n) => readJson(path.join(dir, n, 'run.json')))
+    .map((n) => f_readJson(path.join(dir, n, 'run.json')))
     .filter(Boolean)
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
 }
 
 export function unfinishedTranslateRuns(dataDir) {
-  return listTranslateRuns(dataDir).filter((r) => r.phase === 'running');
+  return f_listTranslateRuns(dataDir).filter((r) => r.phase === 'running');
 }
 
 // 最新 run（任意状态）：文档编写页 / 任务模块的展示口径（进行中 / 失败 / 已完成）
 export function latestTranslateRun(dataDir, verId = null) {
-  const runs = verId ? listTranslateRuns(dataDir).filter((r) => r.verId === verId) : listTranslateRuns(dataDir);
+  const runs = verId ? f_listTranslateRuns(dataDir).filter((r) => r.verId === verId) : f_listTranslateRuns(dataDir);
   return runs.length ? runs[runs.length - 1] : null;
 }
 
@@ -116,7 +116,7 @@ export function latestTranslateRun(dataDir, verId = null) {
 // 默认语言文件属阶段一（AI 总结 + 审查），不经翻译产出；单文件类（LICENSE，
 // REQ-20260922-002 口径 B）不进 AI 翻译，同样排除；BUG-20260922-002 起自定义文档其余
 // 语言份 <KEY>_<lang>.md 进入（与标准 4 类同口径，随 customDocs 展开）。
-function restLangFiles(langs, customDocs = []) {
+function f_restLangFiles(langs, customDocs = []) {
   const ls = docLangsOf({ langs });
   return publishDocFiles(ls, customDocs).filter((f) => f.lang != null && f.lang !== ls[0]);
 }
@@ -130,7 +130,7 @@ export function createTranslateRun(dataDir, { verId, owner, langs, customDocs = 
   const id = String(verId || '').trim();
   if (!/^BLD-\d{8}-\d{3,}$/.test(id)) throw new AtbError(`版本计划号非法：${id || '（空）'}（形如 BLD-YYYYMMDD-NNN）`);
   ensureDocsTranslate(dataDir);
-  const files = restLangFiles(langs, customDocs);
+  const files = f_restLangFiles(langs, customDocs);
   if (!files.length) {
     throw new AtbError('语言集只有一个语言：无剩余语言文档可翻译（AI 翻译服务于语言集其余语言）');
   }
@@ -141,7 +141,7 @@ export function createTranslateRun(dataDir, { verId, owner, langs, customDocs = 
       '请先完成或收尾当前任务后再启动',
     );
   }
-  const runId = newRunId();
+  const runId = f_newRunId();
   const ledger = {};
   for (const f of files) ledger[f.file] = 'pending';
   const run = {
@@ -151,16 +151,16 @@ export function createTranslateRun(dataDir, { verId, owner, langs, customDocs = 
     owner: String(owner || 'translate').slice(0, 80),
     phase: 'running',
     files: ledger,
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
-    startedAt: nowIso(),
+    createdAt: f_nowIso(),
+    updatedAt: f_nowIso(),
+    startedAt: f_nowIso(),
     finishedAt: null,
     summary: null,
     reason: null,
   };
   fs.mkdirSync(docsTranslateRunDir(dataDir, runId), { recursive: true });
-  saveTranslateRun(dataDir, run);
-  acquireLock(translateLockPath(dataDir), Infinity, { kind: 'translate', runId, owner: run.owner, at: nowIso() });
+  f_saveTranslateRun(dataDir, run);
+  acquireLock(f_translateLockPath(dataDir), Infinity, { kind: 'translate', runId, owner: run.owner, at: f_nowIso() });
   return run;
 }
 
@@ -176,7 +176,7 @@ export function markTranslateFile(dataDir, runId, file, state) {
   }
   if (run.phase !== 'running') throw new AtbError(`运行 ${runId} 已收尾（${run.phase}）：不能再回执文件进度`);
   run.files[file] = state;
-  saveTranslateRun(dataDir, run);
+  f_saveTranslateRun(dataDir, run);
   return run;
 }
 
@@ -208,9 +208,9 @@ export function finishTranslateRun(dataDir, runId, { result, summary = '', reaso
   } else {
     throw new AtbError(`result 必须是 done | failed，得到：${result}`);
   }
-  run.finishedAt = nowIso();
-  saveTranslateRun(dataDir, run);
-  releaseTranslateLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
+  run.finishedAt = f_nowIso();
+  f_saveTranslateRun(dataDir, run);
+  f_releaseTranslateLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
   return run;
 }
 
@@ -221,7 +221,7 @@ export function finishTranslateRun(dataDir, runId, { result, summary = '', reaso
 export function translateMarksForVer(dataDir, verId) {
   const translated = new Set();
   const translating = new Set();
-  for (const run of listTranslateRuns(dataDir)) {
+  for (const run of f_listTranslateRuns(dataDir)) {
     if (run.verId !== String(verId || '')) continue;
     for (const [file, st] of Object.entries(run.files || {})) {
       if (st === 'translated') translated.add(file);

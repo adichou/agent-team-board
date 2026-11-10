@@ -25,23 +25,23 @@ export function createReleaseState() { return {
 // 账本的读取与写入通道（任务模块子面板的 AI 总结 / 翻译收敛已收归 actions/tasks.mjs）。
 import { fetchApi, fetchApiResponse } from './http.mjs';
 
-const call = (components, pathname, opts = {}) =>
+const f_call = (components, pathname, opts = {}) =>
   fetchApiResponse(pathname, opts, components.state.project);
-const post = (components, pathname, payload) => call(components, pathname, { method: 'POST', body: payload ?? {} });
+const f_post = (components, pathname, payload) => f_call(components, pathname, { method: 'POST', body: payload ?? {} });
 
-export const fetchReleaseState = (components) => call(components, '/api/release/state');
-export const fetchReleaseTargets = (components) => call(components, '/api/release/targets');
-export const createReleaseRun = (components, payload) => post(components, '/api/release/run', payload);
-export const fetchReleaseRun = (components, id) => call(components, `/api/release/run/${encodeURIComponent(id)}`);
-export const saveReleaseRun = (components, payload) => post(components, '/api/release/run/save', payload);
-export const saveSkuMapping = (components, payload) => post(components, '/api/release/sku', payload);
-export const fetchProductReleaseState = (components) => call(components, '/api/product-release/state');
-export const saveProductReleaseConfig = (components, payload) => post(components, '/api/product-release/config', payload);
-export const freezeFromBuild = (components, payload) => post(components, '/api/product-release/from-build', payload);
-export const fetchProductReleaseRun = (components, id) => call(components, `/api/product-release/run/${encodeURIComponent(id)}`);
-export const fetchProductReleasePlan = (components, id) => call(components, `/api/product-release/run/${encodeURIComponent(id)}/plan`);
-export const createBuildVersion = (components, payload) => post(components, '/api/build/version', payload);
-export const deleteBuildVersion = (components, payload) => post(components, '/api/build/version/delete', payload);
+export const fetchReleaseState = (components) => f_call(components, '/api/release/state');
+export const fetchReleaseTargets = (components) => f_call(components, '/api/release/targets');
+export const createReleaseRun = (components, payload) => f_post(components, '/api/release/run', payload);
+export const fetchReleaseRun = (components, id) => f_call(components, `/api/release/run/${encodeURIComponent(id)}`);
+export const saveReleaseRun = (components, payload) => f_post(components, '/api/release/run/save', payload);
+export const saveSkuMapping = (components, payload) => f_post(components, '/api/release/sku', payload);
+export const fetchProductReleaseState = (components) => f_call(components, '/api/product-release/state');
+export const saveProductReleaseConfig = (components, payload) => f_post(components, '/api/product-release/config', payload);
+export const freezeFromBuild = (components, payload) => f_post(components, '/api/product-release/from-build', payload);
+export const fetchProductReleaseRun = (components, id) => f_call(components, `/api/product-release/run/${encodeURIComponent(id)}`);
+export const fetchProductReleasePlan = (components, id) => f_call(components, `/api/product-release/run/${encodeURIComponent(id)}/plan`);
+export const createBuildVersion = (components, payload) => f_post(components, '/api/build/version', payload);
+export const deleteBuildVersion = (components, payload) => f_post(components, '/api/build/version/delete', payload);
 
 // 构建发布配置（官网仓库根 / 产品 ID / 上架目标）：设置页读取与保存（View 直调，解析载荷）
 export function fetchPublishConfig(components) {
@@ -97,7 +97,7 @@ export function createReleaseActions(components) {
     render,
     state
   } = components;
-  const post = (path, body) => api(path, {
+  const f_post = (path, body) => api(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body || {}),
@@ -293,12 +293,12 @@ export function createReleaseActions(components) {
     p.error = null;
     render();
     try {
-      let r = await post('/run', { target: p.type, config: p.values });
+      let r = await f_post('/run', { target: p.type, config: p.values });
       let data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.fields ? Object.values(data.fields).join('；') : (data.error || '创建失败'));
       const run = data.run;
       if (mode === 'precheck' || mode === 'start') {
-        r = await post('/run/precheck', { id: run.id });
+        r = await f_post('/run/precheck', { id: run.id });
         data = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(data.error || '预检失败');
         // 轮询预检结果（只读阶段；失败展示原因）
@@ -330,7 +330,7 @@ export function createReleaseActions(components) {
 
   async function actionRun(id, action) {
     if (!id) return;
-    const r = await post(`/run/${action}`, { id });
+    const r = await f_post(`/run/${action}`, { id });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) {
       state.error = data.error || `${action} 失败`;
@@ -392,13 +392,13 @@ export function createReleaseActions(components) {
   }
 
 
-  async function cancelRun() { if (!state.runId) return; await post('/run/cancel', { id: state.runId }); await refresh({ keepDetail: true }); if (state.runId) await fetchDetail(state.runId); }
-  async function refreshRun() { if (!state.runId) return; await post('/run/refresh', { id: state.runId }); await fetchDetail(state.runId); await refresh({ keepDetail: true }); }
+  async function cancelRun() { if (!state.runId) return; await f_post('/run/cancel', { id: state.runId }); await refresh({ keepDetail: true }); if (state.runId) await fetchDetail(state.runId); }
+  async function refreshRun() { if (!state.runId) return; await f_post('/run/refresh', { id: state.runId }); await fetchDetail(state.runId); await refresh({ keepDetail: true }); }
   async function confirmPlanStart() {
     const target = state.planModal?.run?.id;
     state.planModal = null;
     if (!target) return;
-    const r = await post('/run/start', { id: target });
+    const r = await f_post('/run/start', { id: target });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) state.error = data.error || '启动失败';
     state.runId = target;
@@ -488,7 +488,7 @@ export function createReleaseActions(components) {
     enter,
     hardReset,
     reset,
-    post,
+    f_post,
     ppost
   };
 }

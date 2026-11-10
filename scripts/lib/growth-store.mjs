@@ -59,9 +59,9 @@ export const CANDIDATE_KIND_LABEL = {
 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const nowIso = () => new Date().toISOString();
+const f_nowIso = () => new Date().toISOString();
 
-const readJson = (file) => {
+const f_readJson = (file) => {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
@@ -69,12 +69,12 @@ const readJson = (file) => {
   }
 };
 
-function strVal(v, { max = 2000 } = {}) {
+function f_strVal(v, { max = 2000 } = {}) {
   if (v == null) return '';
   return String(v).slice(0, max + 1);
 }
 
-function fieldError(message, fields) {
+function f_fieldError(message, fields) {
   const err = new AtbError(message);
   err.fields = fields;
   return err;
@@ -85,14 +85,14 @@ function fieldError(message, fields) {
 export function agentRunsDir(dataDir) {
   return path.join(marketingDir(dataDir), 'agent-runs');
 }
-function runDirOf(dataDir, id) { return path.join(agentRunsDir(dataDir), id); }
-function runFile(dataDir, id) { return path.join(runDirOf(dataDir, id), 'run.json'); }
-function draftFile(dataDir, id) { return path.join(runDirOf(dataDir, id), 'draft.md'); }
+function f_runDirOf(dataDir, id) { return path.join(agentRunsDir(dataDir), id); }
+function f_runFile(dataDir, id) { return path.join(f_runDirOf(dataDir, id), 'run.json'); }
+function f_draftFile(dataDir, id) { return path.join(f_runDirOf(dataDir, id), 'draft.md'); }
 
-function allocId(dataDir) {
+function f_allocId(dataDir) {
   for (let i = 0; i < 8; i++) {
     const id = `ar-${crypto.randomBytes(4).toString('hex')}`;
-    if (!fs.existsSync(runFile(dataDir, id))) return id;
+    if (!fs.existsSync(f_runFile(dataDir, id))) return id;
   }
   return `ar-${crypto.randomBytes(6).toString('hex')}`;
 }
@@ -100,9 +100,9 @@ function allocId(dataDir) {
 // ---------- 输入引用及版本（任务创建时从当前档案采集） ----------
 
 // 单个引用的当前版本：可变实体返回 revision；README / 不可变定价版本 / 复盘 → null（无版本要求）
-function currentRevisionOf(dataDir, ref) {
+function f_currentRevisionOf(dataDir, ref) {
   if (ref === 'profile.json') {
-    const p = readJson(profileFile(dataDir));
+    const p = f_readJson(profileFile(dataDir));
     if (!p || typeof p !== 'object') return null;
     return Number(p.revision) || 1;
   }
@@ -113,12 +113,12 @@ function currentRevisionOf(dataDir, ref) {
   else if (ref.startsWith('activities/')) dir = activitiesDir(dataDir);
   else if (ref.startsWith('metrics/observations/')) dir = observationsDir(dataDir);
   if (!dir) return null;
-  const raw = readJson(path.join(dir, path.basename(ref)));
+  const raw = f_readJson(path.join(dir, path.basename(ref)));
   if (!raw || typeof raw !== 'object') return null;
   return Number(raw.revision) || 1;
 }
 
-function entityRefs(dir, kindPrefix) {
+function f_entityRefs(dir, kindPrefix) {
   let names = [];
   try {
     names = fs.readdirSync(dir);
@@ -135,39 +135,39 @@ export function collectGrowthInputs(dataDir, { type, observation } = {}) {
   if (!fs.existsSync(profileFile(dataDir))) {
     return [{ ref: 'README.md', revision: null }]; // 空项目：仅 README 兜底
   }
-  const inputs = [{ ref: 'profile.json', revision: currentRevisionOf(dataDir, 'profile.json') }];
+  const inputs = [{ ref: 'profile.json', revision: f_currentRevisionOf(dataDir, 'profile.json') }];
   if (type === 'positioning') {
     inputs.push({ ref: 'README.md', revision: null });
   } else if (type === 'pricing') {
-    for (const ref of entityRefs(pricingDir(dataDir), 'pricing')) inputs.push({ ref, revision: null });
+    for (const ref of f_entityRefs(pricingDir(dataDir), 'pricing')) inputs.push({ ref, revision: null });
   } else if (type === 'channels') {
-    for (const ref of entityRefs(channelsDir(dataDir), 'channels')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
-    for (const ref of entityRefs(experimentsDir(dataDir), 'experiments')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
+    for (const ref of f_entityRefs(channelsDir(dataDir), 'channels')) inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
+    for (const ref of f_entityRefs(experimentsDir(dataDir), 'experiments')) inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
   } else if (type === 'content') {
-    for (const ref of entityRefs(experimentsDir(dataDir), 'experiments')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
-    for (const ref of entityRefs(activitiesDir(dataDir), 'activities')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
+    for (const ref of f_entityRefs(experimentsDir(dataDir), 'experiments')) inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
+    for (const ref of f_entityRefs(activitiesDir(dataDir), 'activities')) inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
   } else if (type === 'review') {
     const { from, to } = observation || {};
     if (!DATE_RE.test(String(from || '')) || !DATE_RE.test(String(to || ''))) {
       throw new AtbError('复盘任务必须指定合法观察期（YYYY-MM-DD 的 from/to）');
     }
-    for (const ref of entityRefs(observationsDir(dataDir), 'metrics/observations')) {
-      const o = readJson(path.join(observationsDir(dataDir), path.basename(ref)));
+    for (const ref of f_entityRefs(observationsDir(dataDir), 'metrics/observations')) {
+      const o = f_readJson(path.join(observationsDir(dataDir), path.basename(ref)));
       if (!o || typeof o !== 'object') continue;
       if (String(o.dateStart) <= String(to) && String(o.dateEnd) >= String(from)) {
-        inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
+        inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
       }
     }
-    for (const ref of entityRefs(experimentsDir(dataDir), 'experiments')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
-    for (const ref of entityRefs(activitiesDir(dataDir), 'activities')) inputs.push({ ref, revision: currentRevisionOf(dataDir, ref) });
-    for (const ref of entityRefs(reviewsDir(dataDir), 'reviews')) inputs.push({ ref, revision: null });
+    for (const ref of f_entityRefs(experimentsDir(dataDir), 'experiments')) inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
+    for (const ref of f_entityRefs(activitiesDir(dataDir), 'activities')) inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
+    for (const ref of f_entityRefs(reviewsDir(dataDir), 'reviews')) inputs.push({ ref, revision: null });
   }
   return inputs;
 }
 
 // ---------- 提示词（可复制到外部 Agent 会话；只复制不执行） ----------
 
-function inputLine(i) {
+function f_inputLine(i) {
   return `  · ${i.ref}${i.revision == null ? '（无版本要求）' : ` @ r${i.revision}`}`;
 }
 
@@ -185,7 +185,7 @@ export function buildGrowthPrompt({
   if (archiveMissing) {
     lines.push('- 输入：营销档案不存在（marketing/ 未初始化）。档案缺失，仅基于 README 与通用方法分析，输出须标注「档案缺失，仅基于 README 与通用方法」。');
   } else {
-    lines.push('- 输入（请严格按引用版本读取，不得读取其他项目）：', ...inputs.map(inputLine));
+    lines.push('- 输入（请严格按引用版本读取，不得读取其他项目）：', ...inputs.map(f_inputLine));
   }
   if (continueOf) {
     lines.push(`- 历史结果（接续任务，务必先读取后再继续）：agent-runs/${continueOf}/draft.md 及其采纳记录（见该任务 run.json），不要重复已采纳内容。`);
@@ -217,26 +217,26 @@ export function buildGrowthPrompt({
 
 export function createAgentRun(dataDir, { projectRoot, atbPath, type, observation = null, continueOf = null, by = 'board' }) {
   if (!projectRoot || !atbPath) throw new AtbError('缺少项目根或 CLI 路径，无法生成任务提示词');
-  if (!GROWTH_TYPES.includes(type)) throw fieldError('任务创建校验失败', { type: '任务类型必须是 梳理定位 / 分析定价 / 制定渠道计划 / 生成内容 / 复盘' });
+  if (!GROWTH_TYPES.includes(type)) throw f_fieldError('任务创建校验失败', { type: '任务类型必须是 梳理定位 / 分析定价 / 制定渠道计划 / 生成内容 / 复盘' });
   let obs = null;
   if (type === 'review') {
     const { from, to } = observation || {};
     if (!DATE_RE.test(String(from || '')) || !DATE_RE.test(String(to || '')) || String(from) > String(to)) {
-      throw fieldError('任务创建校验失败', { observation: '复盘任务需要合法观察期（from ≤ to，YYYY-MM-DD）' });
+      throw f_fieldError('任务创建校验失败', { observation: '复盘任务需要合法观察期（from ≤ to，YYYY-MM-DD）' });
     }
     obs = { from: String(from), to: String(to) };
   }
-  if (continueOf != null && !fs.existsSync(runFile(dataDir, String(continueOf)))) {
-    throw fieldError('任务创建校验失败', { continueOf: `接续的任务不存在：${continueOf}` });
+  if (continueOf != null && !fs.existsSync(f_runFile(dataDir, String(continueOf)))) {
+    throw f_fieldError('任务创建校验失败', { continueOf: `接续的任务不存在：${continueOf}` });
   }
   const archiveMissing = !fs.existsSync(profileFile(dataDir));
   const inputs = collectGrowthInputs(dataDir, { type, observation: obs });
 
-  const id = allocId(dataDir);
-  const ts = nowIso();
+  const id = f_allocId(dataDir);
+  const ts = f_nowIso();
   let adoptedNote = '';
   if (continueOf) {
-    const prev = readJson(runFile(dataDir, String(continueOf)));
+    const prev = f_readJson(f_runFile(dataDir, String(continueOf)));
     const settled = (prev?.draft?.candidates || [])
       .filter((c) => c.state === 'adopted').map((c) => c.title);
     if (settled.length) adoptedNote = `\n- 采纳记录（不要重复）：${settled.join('；')}`;
@@ -259,14 +259,14 @@ export function createAgentRun(dataDir, { projectRoot, atbPath, type, observatio
     draft: null,
     receipts: [],
   };
-  fs.mkdirSync(runDirOf(dataDir, id), { recursive: true });
-  writeJsonAtomic(runFile(dataDir, id), run);
+  fs.mkdirSync(f_runDirOf(dataDir, id), { recursive: true });
+  writeJsonAtomic(f_runFile(dataDir, id), run);
   return { run, prompt };
 }
 
 // ---------- 读取 ----------
 
-function normalizeRun(raw, id) {
+function f_normalizeRun(raw, id) {
   const r = raw || {};
   return {
     schemaVersion: GROWTH_SCHEMA_VERSION,
@@ -283,23 +283,23 @@ function normalizeRun(raw, id) {
     observation: r.observation && DATE_RE.test(String(r.observation.from)) && DATE_RE.test(String(r.observation.to))
       ? { from: String(r.observation.from), to: String(r.observation.to) }
       : null,
-    prompt: strVal(r.prompt),
+    prompt: f_strVal(r.prompt),
     status: ['waiting', 'received', 'done'].includes(r.status) ? r.status : 'waiting',
     session: typeof r.session === 'string' && r.session ? r.session : null,
     receiptAt: r.receiptAt || null,
-    summary: strVal(r.summary, { max: 500 }),
+    summary: f_strVal(r.summary, { max: 500 }),
     draftRef: typeof r.draftRef === 'string' && r.draftRef ? r.draftRef : null,
-    draft: normalizeDraft(r.draft),
+    draft: f_normalizeDraft(r.draft),
     receipts: Array.isArray(r.receipts)
       ? r.receipts.filter((x) => x && typeof x === 'object')
-        .map((x) => ({ at: x.at || '', result: String(x.result || ''), reason: strVal(x.reason, { max: 500 }) }))
+        .map((x) => ({ at: x.at || '', result: String(x.result || ''), reason: f_strVal(x.reason, { max: 500 }) }))
       : [],
   };
 }
 
-function normalizeDraft(d) {
+function f_normalizeDraft(d) {
   if (!d || typeof d !== 'object') return null;
-  const strArr = (v, max = 50) => (Array.isArray(v) ? v.slice(0, max).map((x) => strVal(x, { max: 2000 })) : []);
+  const strArr = (v, max = 50) => (Array.isArray(v) ? v.slice(0, max).map((x) => f_strVal(x, { max: 2000 })) : []);
   return {
     facts: strArr(d.facts),
     assumptions: strArr(d.assumptions),
@@ -312,40 +312,40 @@ function normalizeDraft(d) {
       ? d.candidates.filter((c) => c && typeof c === 'object').map((c) => ({
         id: String(c.id || ''),
         kind: CANDIDATE_KINDS.includes(c.kind) ? c.kind : null,
-        title: strVal(c.title),
-        reason: strVal(c.reason, { max: 2000 }),
-        verify: strVal(c.verify, { max: 2000 }),
-        adoptTo: strVal(c.adoptTo, { max: 500 }),
+        title: f_strVal(c.title),
+        reason: f_strVal(c.reason, { max: 2000 }),
+        verify: f_strVal(c.verify, { max: 2000 }),
+        adoptTo: f_strVal(c.adoptTo, { max: 500 }),
         data: c.data && typeof c.data === 'object' ? c.data : {},
         state: ['pending', 'adopted', 'kept'].includes(c.state) ? c.state : 'pending',
         editedAt: c.editedAt || null,
         adoptedAt: c.adoptedAt || null,
-        resultRef: strVal(c.resultRef, { max: 200 }),
+        resultRef: f_strVal(c.resultRef, { max: 200 }),
       }))
       : [],
   };
 }
 
-function listRunIds(dataDir) {
+function f_listRunIds(dataDir) {
   let names = [];
   try {
     names = fs.readdirSync(agentRunsDir(dataDir));
   } catch {
     return [];
   }
-  return names.filter((n) => fs.existsSync(runFile(dataDir, n))).sort();
+  return names.filter((n) => fs.existsSync(f_runFile(dataDir, n))).sort();
 }
 
-function readRunRaw(dataDir, id) {
-  const file = runFile(dataDir, String(id || ''));
+function f_readRunRaw(dataDir, id) {
+  const file = f_runFile(dataDir, String(id || ''));
   if (!fs.existsSync(file)) return null;
-  const raw = readJson(file);
+  const raw = f_readJson(file);
   if (!raw || typeof raw !== 'object') return { corrupt: true };
   return { raw };
 }
 
 // 运行记录列表（供看板列表：不含 prompt / draft 全文，详情另读）
-function runSummaryOf(run) {
+function f_runSummaryOf(run) {
   return {
     id: run.id,
     type: run.type,
@@ -379,29 +379,29 @@ export function readGrowth(dataDir) {
     return { initialized: false, skills: growthSkills(), runs: [] };
   }
   const runs = [];
-  for (const id of listRunIds(dataDir)) {
-    const got = readRunRaw(dataDir, id);
+  for (const id of f_listRunIds(dataDir)) {
+    const got = f_readRunRaw(dataDir, id);
     if (!got) continue;
     if (got.corrupt) {
       runs.push({ id, corrupt: true, status: 'corrupt' });
       continue;
     }
-    runs.push(runSummaryOf(normalizeRun(got.raw, id)));
+    runs.push(f_runSummaryOf(f_normalizeRun(got.raw, id)));
   }
   runs.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || String(a.id).localeCompare(String(b.id)));
   return { initialized: true, skills: growthSkills(), runs };
 }
 
 export function readAgentRun(dataDir, id) {
-  const got = readRunRaw(dataDir, id);
+  const got = f_readRunRaw(dataDir, id);
   if (got == null) throw new AtbError(`任务不存在：${id}（请确认 --dir 指向创建该任务的项目；跨项目写入会被拒绝）`);
   if (got.corrupt) throw new AtbError(`任务记录已损坏，无法解析（请人工检查，系统不自动覆盖）：${id}`);
-  return normalizeRun(got.raw, id);
+  return f_normalizeRun(got.raw, id);
 }
 
 // ---------- 回执（外部会话经统一 CLI/API 写入） ----------
 
-function validateDraft(d, fields) {
+function f_validateDraft(d, fields) {
   const strArr = (key, label) => {
     if (d[key] != null && !Array.isArray(d[key])) fields[key] = `${label}必须是文本数组`;
   };
@@ -437,11 +437,11 @@ function validateDraft(d, fields) {
 }
 
 // 过期输入检查：可变引用 revision 变化 / 文件缺失 → stale；复盘另要求观察期输入集合不变（新增观察同样改变基线）
-function staleReason(dataDir, run) {
+function f_staleReason(dataDir, run) {
   const problems = [];
   for (const i of run.inputs) {
     if (i.revision == null) continue; // README / 不可变定价版本 / 复盘：无版本要求
-    const cur = currentRevisionOf(dataDir, i.ref);
+    const cur = f_currentRevisionOf(dataDir, i.ref);
     if (cur == null || cur !== i.revision) {
       problems.push(`${i.ref} 任务输入 r${i.revision} < 当前 r${cur == null ? '（缺失）' : cur}`);
     }
@@ -455,7 +455,7 @@ function staleReason(dataDir, run) {
   return problems.length ? `输入基线过期：${problems.join('；')}。未写入草稿（不覆盖他人更新），请按当前版本重建任务` : null;
 }
 
-function draftMarkdown(run, d) {
+function f_draftMarkdown(run, d) {
   const sec = (title, arr) => `## ${title}\n${(arr || []).length ? arr.map((x) => `- ${x}`).join('\n') : '-（无）'}\n`;
   const lines = [
     `# project-growth 草稿 · ${run.id}（${GROWTH_TYPE_LABEL[run.type]}）`,
@@ -487,39 +487,39 @@ function draftMarkdown(run, d) {
   return lines.filter((x) => x !== '').join('\n');
 }
 
-function summarizeDraft(d) {
+function f_summarizeDraft(d) {
   if (d.insufficient) return '数据不足：仅输出补采建议，未生成结论（不虚构业绩或因果）。';
   return `输出 ${d.facts.length} 条事实、${d.assumptions.length} 条假设；候选 ${d.candidates.length} 项待逐项处理。`;
 }
 
 export function saveAgentRunReceipt(dataDir, { id, draft, session, by = 'board' }) {
   const runId = String(id || '');
-  const got = readRunRaw(dataDir, runId);
+  const got = f_readRunRaw(dataDir, runId);
   if (got == null) {
     throw new AtbError(`任务不存在：${runId}（请确认 --dir 指向创建该任务的项目；跨项目写入会被拒绝）`);
   }
   if (got.corrupt) throw new AtbError(`任务记录已损坏，无法解析（请人工检查，系统不自动覆盖）：${runId}`);
-  const run = normalizeRun(got.raw, runId);
+  const run = f_normalizeRun(got.raw, runId);
 
   // 幂等：相同任务重复回执跳过（不重复保存、不覆盖首次内容）
   if (run.status === 'received' || run.status === 'done') {
     const d = draft && typeof draft === 'object' ? draft : {};
-    const changed = JSON.stringify(normalizeDraft(d)) !== JSON.stringify(run.draft);
+    const changed = JSON.stringify(f_normalizeDraft(d)) !== JSON.stringify(run.draft);
     return { duplicate: true, contentChanged: changed, run };
   }
 
   const d = draft && typeof draft === 'object' ? draft : {};
   const fields = {};
-  validateDraft(d, fields);
-  if (Object.keys(fields).length) throw fieldError('草稿校验失败（未写入）', fields);
+  f_validateDraft(d, fields);
+  if (Object.keys(fields).length) throw f_fieldError('草稿校验失败（未写入）', fields);
 
   // 过期输入：拒绝写入，不覆盖他人更新
-  const stale = staleReason(dataDir, run);
+  const stale = f_staleReason(dataDir, run);
   if (stale) {
-    run.receipts.push({ at: nowIso(), result: 'rejected:stale', reason: stale });
-    run.updatedAt = nowIso();
+    run.receipts.push({ at: f_nowIso(), result: 'rejected:stale', reason: stale });
+    run.updatedAt = f_nowIso();
     run.revision += 1;
-    writeJsonAtomic(runFile(dataDir, run.id), run);
+    writeJsonAtomic(f_runFile(dataDir, run.id), run);
     throw new AtbError(stale);
   }
 
@@ -530,52 +530,52 @@ export function saveAgentRunReceipt(dataDir, { id, draft, session, by = 'board' 
     return {
       id: cid,
       kind: CANDIDATE_KINDS.includes(c.kind) ? c.kind : null,
-      title: strVal(c.title),
-      reason: strVal(c.reason, { max: 2000 }),
-      verify: strVal(c.verify, { max: 2000 }),
-      adoptTo: strVal(c.adoptTo, { max: 500 }),
+      title: f_strVal(c.title),
+      reason: f_strVal(c.reason, { max: 2000 }),
+      verify: f_strVal(c.verify, { max: 2000 }),
+      adoptTo: f_strVal(c.adoptTo, { max: 500 }),
       data: c.data && typeof c.data === 'object' ? c.data : {},
       state: 'pending', editedAt: null, adoptedAt: null, resultRef: '',
     };
   });
-  const normalized = normalizeDraft({
+  const normalized = f_normalizeDraft({
     facts: d.facts, assumptions: d.assumptions, toConfirm: d.toConfirm,
     evidence: d.evidence, missing: d.missing, advice: d.advice,
     insufficient: d.insufficient === true, candidates,
   });
 
-  const ts = nowIso();
+  const ts = f_nowIso();
   run.status = 'received';
-  run.session = strVal(session, { max: 100 }) || null;
+  run.session = f_strVal(session, { max: 100 }) || null;
   run.receiptAt = ts;
   run.updatedAt = ts;
-  run.summary = summarizeDraft(normalized);
+  run.summary = f_summarizeDraft(normalized);
   run.draftRef = `agent-runs/${run.id}/draft.md`;
   run.draft = normalized;
   run.receipts.push({ at: ts, result: 'success', reason: '' });
   run.revision += 1;
-  writeJsonAtomic(runFile(dataDir, run.id), run);
-  fs.writeFileSync(draftFile(dataDir, run.id), draftMarkdown(run, normalized), 'utf8');
+  writeJsonAtomic(f_runFile(dataDir, run.id), run);
+  fs.writeFileSync(f_draftFile(dataDir, run.id), f_draftMarkdown(run, normalized), 'utf8');
   return { duplicate: false, contentChanged: false, run };
 }
 
 // ---------- 候选处理（编辑 / 显式采纳 / 保留草稿） ----------
 
-function loadWritableRun(dataDir, id) {
+function f_loadWritableRun(dataDir, id) {
   const run = readAgentRun(dataDir, id);
   if (run.status === 'waiting') throw new AtbError('尚未收到结果：回执由外部会话写入后才能处理草稿');
   return run;
 }
 
-function persistRun(dataDir, run) {
-  run.updatedAt = nowIso();
+function f_persistRun(dataDir, run) {
+  run.updatedAt = f_nowIso();
   run.revision += 1;
-  writeJsonAtomic(runFile(dataDir, run.id), run);
-  if (run.draft) fs.writeFileSync(draftFile(dataDir, run.id), draftMarkdown(run, run.draft), 'utf8');
+  writeJsonAtomic(f_runFile(dataDir, run.id), run);
+  if (run.draft) fs.writeFileSync(f_draftFile(dataDir, run.id), f_draftMarkdown(run, run.draft), 'utf8');
   return run;
 }
 
-function settleRun(run) {
+function f_settleRun(run) {
   const cands = run.draft?.candidates || [];
   if (cands.length && cands.every((c) => c.state === 'adopted' || c.state === 'kept')) {
     run.status = 'done';
@@ -585,36 +585,36 @@ function settleRun(run) {
 }
 
 export function editAgentRunCandidate(dataDir, { id, candidateId, data, by = 'board' }) {
-  const run = loadWritableRun(dataDir, id);
+  const run = f_loadWritableRun(dataDir, id);
   const cand = run.draft.candidates.find((c) => c.id === String(candidateId || ''));
   if (!cand) throw new AtbError(`候选不存在：${candidateId}`);
   if (cand.state !== 'pending') throw new AtbError(`候选已${cand.state === 'adopted' ? '采纳' : '保留草稿'}，不能再编辑`);
   const fields = {};
-  const title = strVal(data?.title, { max: 500 });
+  const title = f_strVal(data?.title, { max: 500 });
   if (!title.trim()) fields.title = '候选标题不能为空';
-  if (Object.keys(fields).length) throw fieldError('候选编辑校验失败', fields);
+  if (Object.keys(fields).length) throw f_fieldError('候选编辑校验失败', fields);
   cand.title = title;
-  if (data?.verify != null) cand.verify = strVal(data.verify, { max: 2000 });
-  if (data?.reason != null) cand.reason = strVal(data.reason, { max: 2000 });
-  cand.editedAt = nowIso();
-  return { run: persistRun(dataDir, run) };
+  if (data?.verify != null) cand.verify = f_strVal(data.verify, { max: 2000 });
+  if (data?.reason != null) cand.reason = f_strVal(data.reason, { max: 2000 });
+  cand.editedAt = f_nowIso();
+  return { run: f_persistRun(dataDir, run) };
 }
 
 export function keepAgentRunCandidate(dataDir, { id, candidateId, by = 'board' }) {
-  const run = loadWritableRun(dataDir, id);
+  const run = f_loadWritableRun(dataDir, id);
   const cand = run.draft.candidates.find((c) => c.id === String(candidateId || ''));
   if (!cand) throw new AtbError(`候选不存在：${candidateId}`);
   if (cand.state === 'kept') return { already: true, run };
   if (cand.state === 'adopted') throw new AtbError('候选已采纳，不能再保留草稿');
   if (run.status === 'done') throw new AtbError('该任务候选已全部处理完（历史记录只读；如需继续请新建接续任务）');
   cand.state = 'kept';
-  settleRun(run);
-  return { already: false, run: persistRun(dataDir, run) };
+  f_settleRun(run);
+  return { already: false, run: f_persistRun(dataDir, run) };
 }
 
 // 显式采纳 → 经既有营销数据层写正式档案（校验 / 原子写 / 语义边界全部复用）
 export function adoptAgentRunCandidate(dataDir, { id, candidateId, data, by = 'board' }) {
-  const run = loadWritableRun(dataDir, id);
+  const run = f_loadWritableRun(dataDir, id);
   if (run.draft.insufficient) throw new AtbError('数据不足的草稿没有候选行动可采纳（先按补采建议录入数据，再生成复盘）');
   const cand = run.draft.candidates.find((c) => c.id === String(candidateId || ''));
   if (!cand) throw new AtbError(`候选不存在：${candidateId}`);
@@ -631,9 +631,9 @@ export function adoptAgentRunCandidate(dataDir, { id, candidateId, data, by = 'b
       if (!st.initialized) throw new AtbError('营销档案尚未初始化，无法采纳定位候选');
       const entry = {
         type: EVIDENCE_TYPES.includes(payload.type) ? payload.type : 'hypothesis',
-        content: strVal(payload.content, { max: 2000 }) || cand.title,
-        source: strVal(payload.source, { max: 500 }) || `agent-runs/${run.id}`,
-        collectedAt: nowIso().slice(0, 10),
+        content: f_strVal(payload.content, { max: 2000 }) || cand.title,
+        source: f_strVal(payload.source, { max: 500 }) || `agent-runs/${run.id}`,
+        collectedAt: f_nowIso().slice(0, 10),
       };
       const saved = saveProfile(dataDir, {
         revision: st.profile.revision,
@@ -670,11 +670,11 @@ export function adoptAgentRunCandidate(dataDir, { id, candidateId, data, by = 'b
       break;
     }
     default:
-      throw fieldError('候选采纳校验失败', { kind: `候选 kind 非法：${cand.kind}` });
+      throw f_fieldError('候选采纳校验失败', { kind: `候选 kind 非法：${cand.kind}` });
   }
   cand.state = 'adopted';
-  cand.adoptedAt = nowIso();
-  cand.resultRef = strVal(result.ref, { max: 200 });
-  settleRun(run);
-  return { already: false, run: persistRun(dataDir, run), result };
+  cand.adoptedAt = f_nowIso();
+  cand.resultRef = f_strVal(result.ref, { max: 200 });
+  f_settleRun(run);
+  return { already: false, run: f_persistRun(dataDir, run), result };
 }

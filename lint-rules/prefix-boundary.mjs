@@ -9,7 +9,7 @@ import { evaluateStaticString, minimatch, packageOf, packageNameOf } from './lib
 
 const PREFIX_KINDS = ['filePrivate', 'pkgInternal', 'testOnly', 'internal'];
 
-function classify(name, prefixes) {
+function f_classify(name, prefixes) {
   for (const kind of PREFIX_KINDS) {
     if (name.startsWith(prefixes[kind])) return kind;
   }
@@ -36,7 +36,7 @@ export default {
     }],
     messages: {
       filePrivateAccess: "'{{name}}' 是文件私有接口（{{prefix}}_ 前缀），禁止跨文件导入或经模块对象访问（R2）",
-      pkgInternalAccess: "'{{name}}' 是包内协作接口（{{prefix}}_ 前缀），文件 {{file}} 属于包 {{consumer}}，禁止跨包访问目标包 {{target}}（R2）",
+      pkgInternalAccess: "'{{name}}' 是包内协作接口（{{prefix}}_ 前缀），文件 {{file}} 属于包 {{consumer}}，目标包 {{target}}：禁止跨包访问，测试代码亦不得消费包内协作接口（R2）",
       testOnlyAccess: "'{{name}}' 是测试专用接口（{{prefix}}_ 前缀），生产文件 {{file}} 禁止引用或调用（R9）",
       internalAccess: "'{{name}}' 是内部接口（_ 前缀），{{reason}}（R3）",
       unresolvedMember: "受限来源对象上的动态成员访问无法静态解析，请改为明确属性名以便边界检查（R2/R9）",
@@ -98,15 +98,17 @@ export default {
     }
 
     function reportAccess(node, name, origin) {
-      const kind = classify(name, prefixes);
+      const kind = f_classify(name, prefixes);
       if (!kind) return false;
       if (kind === 'filePrivate') {
+        // f_ 只允许定义文件内使用：导入与经模块对象访问一律跨文件，来源不限仓内或受限包（R2/SC-LINT-ROLE-021）。
         context.report({ node, messageId: 'filePrivateAccess', data: { name, prefix: prefixes.filePrivate.replace('_', '') } });
         return true;
       }
       if (kind === 'pkgInternal') {
         const target = originPackage(origin);
-        if (target !== consumerPackage) {
+        // 跨包访问拒绝；测试角色对任何来源（含同包）的 pkg_ 均禁止（SC-LINT-ROLE-031）。
+        if (target !== consumerPackage || isTestFile || isTestFixture) {
           context.report({ node, messageId: 'pkgInternalAccess', data: { name, file: relative, consumer: consumerPackage, target } });
           return true;
         }
@@ -150,11 +152,13 @@ export default {
         case 'ChainExpression':
           return resolveBaseExpression(expr.expression);
         case 'CallExpression': {
-          // R10：require / createRequire 别名加载与全局 require 直调的返回值即来源模块
+          // R10：require / createRequire 别名加载与全局 require 直调的返回值即来源模块。
+          // 配置声明的 require 全局经 eslint 作用域表现为无定义绑定（defs 为空），同样按加载器识别。
           if (expr.callee.type === 'Identifier') {
             const scope = sourceCode.getScope(expr.callee);
             const binding = scope.references.find((r) => r.identifier === expr.callee)?.resolved || null;
-            const isLoaderCall = (binding && loaderBindings.has(binding)) || (!binding && expr.callee.name === 'require');
+            const isGlobalRequire = expr.callee.name === 'require' && (!binding || binding.defs.length === 0);
+            const isLoaderCall = (binding && loaderBindings.has(binding)) || isGlobalRequire;
             if (isLoaderCall) {
               const target = resolveLoadTarget(expr.arguments[0], expr);
               if (target && target.absolute) return { origin: target.absolute, specifier: target.specifier };
@@ -320,8 +324,8 @@ export default {
       }
     }
 
-    function checkExportedName(node, name, origin) {
-      const kind = classify(name, prefixes);
+    function checkExportedName(node, name, origin, surfaceOverride) {
+      const kind = f_classify(name, prefixes);
       if (kind === 'filePrivate') {
         context.report({ node, messageId: 'filePrivateExport', data: { name } });
         return;
@@ -331,8 +335,12 @@ export default {
         return;
       }
       if (kind === 'testOnly' && !isTestFile && !isTestFixture && !isLibraryImplementation()) {
-        // t_ 导出仅测试角色与库实现（受限包内）合法；本仓生产文件导出 t_ 即暴露测试接口（R9）。
-        context.report({ node, messageId: 'testOnlyExport', data: { name, file: relative } });
+        // R9 公开别名禁令：t_ 接口以非 t_ 导出名对外暴露即报错；原名导出的 t_ 接口是否
+        // 匹配当前调用方级别由 atb/access-levels 按引用位置判定（SC-LINT-ROLE-059）。
+        const surface = surfaceOverride ?? name;
+        if (!surface.startsWith(prefixes.testOnly)) {
+          context.report({ node, messageId: 'testOnlyExport', data: { name, file: relative } });
+        }
       }
     }
 
@@ -356,13 +364,14 @@ export default {
       return null;
     }
 
-    function checkIdentifierBindingName(node, name) {
+    function checkIdentifierBindingName(node, name, defaultSurface = false) {
       // 局部声明名前缀检查只在导出面进行；此处不拦非导出局部（设计口径：避免误伤解构占位）。
-      const kind = classify(name, prefixes);
+      const kind = f_classify(name, prefixes);
       if (kind === 'filePrivate' || kind === 'internal') {
         context.report({ node, messageId: kind === 'filePrivate' ? 'filePrivateExport' : 'internalExport', data: { name } });
-      } else if (kind === 'testOnly' && !isTestFile && !isTestFixture && !isLibraryImplementation()) {
-        // R9：库实现文件（受限包内）可以定义并正确导出 t_ 测试接口，不视为生产消费
+      } else if (kind === 'testOnly' && defaultSurface && !isTestFile && !isTestFixture && !isLibraryImplementation()) {
+        // 默认导出面把 t_ 接口挂到无名默认入口，等同公开别名（R9）；具名 t_ 导出由
+        // atb/access-levels 按引用位置判定级别。
         context.report({ node, messageId: 'testOnlyExport', data: { name, file: relative } });
       }
     }
@@ -403,7 +412,8 @@ export default {
             const root = pkgName && packageRoots.find(([name]) => name === pkgName);
             return root ? path.join(root[1], specifier.slice(pkgName.length + 1)) : null;
           })();
-        if (absolute && !isRestrictedOrigin(absolute)) return;
+        // 仓内与受限包来源一律按导入名核验：f_ 跨文件、pkg_ 跨包/测试消费、t_ 生产消费与
+        // 兼容期 _ 内部导入不再因来源在仓内而放行（SC-LINT-ROLE-021/031）。
         for (const spec of node.specifiers) {
           if (spec.type !== 'ImportSpecifier') continue;
           // 改名导入仍检查原导出名（R2/R3）；三方模块导出名按导出面口径核验
@@ -420,8 +430,9 @@ export default {
           const absolute = specifier.startsWith('.') ? path.resolve(path.dirname(filename), specifier) : (root ? path.join(root[1], specifier.slice(pkgName.length + 1)) : null);
           for (const spec of node.specifiers) {
             const exportedName = spec.local.name;
+            const surfaceName = spec.exported.name ?? String(spec.exported.value ?? exportedName);
             if (absolute && isRestrictedOrigin(absolute)) reportAccess(spec.local, exportedName, absolute);
-            else checkExportedName(spec.exported, exportedName, absolute);
+            else checkExportedName(spec.exported, exportedName, absolute, surfaceName);
           }
           return;
         }
@@ -429,8 +440,9 @@ export default {
           const scope = sourceCode.getScope(spec);
           const binding = scope.set.get(spec.local.name);
           const derived = binding && liteDerived.get(binding);
-          if (derived) checkExportedName(spec.exported, spec.exported.name, derived.origin);
-          else checkExportedName(spec.exported, spec.local.name, filename);
+          const surfaceName = spec.exported.name ?? String(spec.exported.value ?? spec.local.name);
+          if (derived) checkExportedName(spec.exported, spec.exported.name, derived.origin, surfaceName);
+          else checkExportedName(spec.exported, spec.local.name, filename, surfaceName);
         }
         if (node.declaration) {
           // export 声明只可能是 Function/Class/VariableDeclaration；按声明形态取绑定标识符
@@ -447,8 +459,8 @@ export default {
           const scope = sourceCode.getScope(decl);
           const binding = scope.set.get(decl.name);
           const derived = binding && liteDerived.get(binding);
-          if (derived) checkExportedName(decl, decl.name, derived.origin);
-          else checkIdentifierBindingName(decl, decl.name);
+          if (derived) checkExportedName(decl, decl.name, derived.origin, 'default');
+          else checkIdentifierBindingName(decl, decl.name, true);
           return;
         }
         if (decl.type === 'ObjectExpression') {
@@ -460,7 +472,7 @@ export default {
               const scope = sourceCode.getScope(prop.value);
               const binding = scope.set.get(prop.value.name);
               const derived = binding && liteDerived.get(binding);
-              checkExportedName(prop.value, prop.value.name, derived ? derived.origin : filename);
+              checkExportedName(prop.value, prop.value.name, derived ? derived.origin : filename, keyName ?? undefined);
             }
           }
         }
@@ -509,8 +521,11 @@ export default {
         if (callee.type === 'Identifier') {
           let isLoader = false;
           if (callee.name === 'require') {
-            // CommonJS 环境下 require 为内置全局（无绑定）；module 脚本中的同名 loader 按登记判断
-            isLoader = !scopeOf(callee).set.has(callee.name) || loaderBindings.has(scopeOf(callee).set.get(callee.name));
+            // CommonJS 环境下 require 为内置全局（无绑定或无定义的全局绑定）；module 脚本中的
+            // 同名 loader 按登记判断
+            const globalBinding = scopeOf(callee).set.get(callee.name);
+            const isImplicitRequire = !globalBinding || globalBinding.defs.length === 0;
+            isLoader = isImplicitRequire || loaderBindings.has(globalBinding);
           } else {
             isLoader = loaderBindings.has(scopeOf(callee).set.get(callee.name));
           }

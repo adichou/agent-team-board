@@ -24,14 +24,14 @@ export const DOCS_CHECK_PHASES = ['running', 'done', 'failed'];
 export const DOCS_CHECK_SUMMARY_MAX_CHARS = 200;
 export const DOCS_CHECK_ISSUES_MAX_CHARS = 2000;
 
-const readJson = (file) => {
+const f_readJson = (file) => {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
     return null;
   }
 };
-const nowIso = () => new Date().toISOString();
+const f_nowIso = () => new Date().toISOString();
 
 export function docsCheckDir(dataDir) {
   return path.join(dataDir, 'runtime', 'docs-check');
@@ -54,7 +54,7 @@ export function ensureDocsCheck(dataDir) {
   if (!cur.split('\n').includes(wanted)) fs.writeFileSync(gi, cur.replace(/\n*$/, '\n') + wanted + '\n');
 }
 
-function newRunId() {
+function f_newRunId() {
   const d = new Date();
   const p = (n, l = 2) => String(n).padStart(l, '0');
   const rand = crypto.randomBytes(2).toString('hex');
@@ -63,53 +63,53 @@ function newRunId() {
 
 // ---------- 独立锁（.locks/docscheck.lock） ----------
 
-function checkLockPath(dataDir) {
+function f_checkLockPath(dataDir) {
   return path.join(dataDir, 'runtime', '.locks', 'docscheck.lock');
 }
-function readCheckLock(dataDir) {
+function f_readCheckLock(dataDir) {
   try {
-    return JSON.parse(fs.readFileSync(checkLockPath(dataDir), 'utf8'));
+    return JSON.parse(fs.readFileSync(f_checkLockPath(dataDir), 'utf8'));
   } catch {
     return null;
   }
 }
-function releaseCheckLockIf(dataDir, pred) {
-  const lock = readCheckLock(dataDir);
+function f_releaseCheckLockIf(dataDir, pred) {
+  const lock = f_readCheckLock(dataDir);
   if (lock && pred(lock)) {
-    try { fs.unlinkSync(checkLockPath(dataDir)); } catch { /* 已释放 */ }
+    try { fs.unlinkSync(f_checkLockPath(dataDir)); } catch { /* 已释放 */ }
   }
 }
 
 // ---------- 账本读写 ----------
 
 export function getCheckRun(dataDir, runId) {
-  const r = readJson(path.join(docsCheckRunDir(dataDir, runId), 'run.json'));
+  const r = f_readJson(path.join(docsCheckRunDir(dataDir, runId), 'run.json'));
   if (!r || r.runId !== runId) throw new AtbError(`找不到 AI 校对执行：${runId}`);
   return r;
 }
 
-function saveCheckRun(dataDir, run) {
-  run.updatedAt = nowIso();
+function f_saveCheckRun(dataDir, run) {
+  run.updatedAt = f_nowIso();
   writeJsonAtomic(path.join(docsCheckRunDir(dataDir, run.runId), 'run.json'), run);
   return run;
 }
 
-function listCheckRuns(dataDir) {
+function f_listCheckRuns(dataDir) {
   const dir = docsCheckRunsDir(dataDir);
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir)
-    .map((n) => readJson(path.join(dir, n, 'run.json')))
+    .map((n) => f_readJson(path.join(dir, n, 'run.json')))
     .filter(Boolean)
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
 }
 
 export function unfinishedCheckRuns(dataDir) {
-  return listCheckRuns(dataDir).filter((r) => r.phase === 'running');
+  return f_listCheckRuns(dataDir).filter((r) => r.phase === 'running');
 }
 
 // 最新 run（任意状态）：文档编写页 / 任务模块的展示口径
 export function latestCheckRun(dataDir, verId = null) {
-  const runs = verId ? listCheckRuns(dataDir).filter((r) => r.verId === verId) : listCheckRuns(dataDir);
+  const runs = verId ? f_listCheckRuns(dataDir).filter((r) => r.verId === verId) : f_listCheckRuns(dataDir);
   return runs.length ? runs[runs.length - 1] : null;
 }
 
@@ -129,7 +129,7 @@ export function createCheckRun(dataDir, { verId, owner, langs, customDocs = [] }
       '请先完成或收尾当前任务后再启动',
     );
   }
-  const runId = newRunId();
+  const runId = f_newRunId();
   const files = {};
   const issues = {};
   const ls = docLangsOf({ langs });
@@ -143,16 +143,16 @@ export function createCheckRun(dataDir, { verId, owner, langs, customDocs = [] }
     files,
     issues,
     decisions: {}, // BUG-20260925-002 建议决断账本（键 'file|idx' → accepted/rejected/stale）
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
-    startedAt: nowIso(),
+    createdAt: f_nowIso(),
+    updatedAt: f_nowIso(),
+    startedAt: f_nowIso(),
     finishedAt: null,
     summary: null,
     reason: null,
   };
   fs.mkdirSync(docsCheckRunDir(dataDir, runId), { recursive: true });
-  saveCheckRun(dataDir, run);
-  acquireLock(checkLockPath(dataDir), Infinity, { kind: 'docscheck', runId, owner: run.owner, at: nowIso() });
+  f_saveCheckRun(dataDir, run);
+  acquireLock(f_checkLockPath(dataDir), Infinity, { kind: 'docscheck', runId, owner: run.owner, at: f_nowIso() });
   return run;
 }
 
@@ -177,7 +177,7 @@ export function markCheckFile(dataDir, runId, file, state, issues = '') {
     delete run.issues[file]; // checking / pass 清掉残留问题（本轮重查覆盖旧结论）
   }
   run.files[file] = state;
-  saveCheckRun(dataDir, run);
+  f_saveCheckRun(dataDir, run);
   return run;
 }
 
@@ -209,16 +209,16 @@ export function finishCheckRun(dataDir, runId, { result, summary = '', reason = 
   } else {
     throw new AtbError(`result 必须是 done | failed，得到：${result}`);
   }
-  run.finishedAt = nowIso();
-  saveCheckRun(dataDir, run);
-  releaseCheckLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
+  run.finishedAt = f_nowIso();
+  f_saveCheckRun(dataDir, run);
+  f_releaseCheckLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
   return run;
 }
 
 // ---------- BUG-20260925-002 建议决断账本（接受 / 拒绝 / 过期持久化） ----------
 
 // 建议行数（与前端 splitProofreadIssues 口径一致：按换行拆、trim、去空行）——idx 校验依据。
-const proofreadIssueRows = (text) => String(text ?? '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean).length;
+const f_proofreadIssueRows = (text) => String(text ?? '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean).length;
 
 // 逐条决断落库：UI「接受 / 拒绝 / 定位失败（过期 / 已应用）」后调用。校验：decision 三值、
 // run 属本版本、file 在 run 账本、idx 在该文件 issues 行数内、run 已收尾（done）才可记
@@ -234,14 +234,14 @@ export function recordCheckDecision(dataDir, { verId, runId, file, idx, decision
   if (!Object.prototype.hasOwnProperty.call(run.files || {}, f)) {
     throw new AtbError(`非 AI 校对目标文件：${f}（仅默认语言发布文档可记决断）`);
   }
-  const rows = proofreadIssueRows((run.issues || {})[f]);
+  const rows = f_proofreadIssueRows((run.issues || {})[f]);
   const i = Number(idx);
   if (!Number.isInteger(i) || i < 0 || i >= rows) {
     throw new AtbError(`建议序号越界：${idx}（${f} 共 ${rows} 条建议）`);
   }
   run.decisions = run.decisions || {}; // 旧 run（无字段）首次落库补空
   run.decisions[`${f}|${i}`] = decision;
-  saveCheckRun(dataDir, run);
+  f_saveCheckRun(dataDir, run);
   return run;
 }
 
@@ -249,7 +249,7 @@ export function recordCheckDecision(dataDir, { verId, runId, file, idx, decision
 // 有决断的 run 的决断条数；无则 0。决断按 runId 绑定不带入新 run（口径不变），此计数让
 // 界面可感知「刚处理过的建议为何回到待处理」。
 export function supersededCheckDecisionCount(dataDir, verId, currentRunId) {
-  const runs = listCheckRuns(dataDir).filter((r) => r.verId === String(verId || ''));
+  const runs = f_listCheckRuns(dataDir).filter((r) => r.verId === String(verId || ''));
   const at = runs.findIndex((r) => r.runId === String(currentRunId || ''));
   for (let i = (at === -1 ? runs.length : at) - 1; i >= 0; i--) {
     const n = Object.keys(runs[i].decisions || {}).length;

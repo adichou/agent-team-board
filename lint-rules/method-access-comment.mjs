@@ -10,7 +10,7 @@ import { minimatch, realpath } from './lib/attributions.mjs';
 const DEFAULT_TAGS = { filePrivate: '私有', pkgInternal: '内部', testOnly: '测试专用', public: '外部' };
 const DEFAULT_TEST_PATTERNS = ['**/tests/**', '**/*.test.mjs'];
 
-function classify(name, prefixes) {
+function f_classify(name, prefixes) {
   if (name.startsWith(prefixes.filePrivate)) return 'filePrivate';
   if (name.startsWith(prefixes.pkgInternal)) return 'pkgInternal';
   if (name.startsWith(prefixes.testOnly)) return 'testOnly';
@@ -18,7 +18,7 @@ function classify(name, prefixes) {
   return 'public';
 }
 
-function definedName(node) {
+function f_definedName(node) {
   if (node.type === 'MethodDefinition' || node.type === 'Property' || node.type === 'PropertyDefinition') {
     if (node.computed) return null;
     if (node.key.type === 'Identifier') return node.key.name;
@@ -29,7 +29,7 @@ function definedName(node) {
   return node.id ? node.id.name : null;
 }
 
-function isExportedDefinition(node) {
+function f_isExportedDefinition(node) {
   let current = node.parent;
   while (current) {
     if (current.type === 'ExportNamedDeclaration' || current.type === 'ExportDefaultDeclaration') return true;
@@ -83,6 +83,12 @@ export default {
     const sourceCode = context.sourceCode || context.getSourceCode();
     const allTags = Object.values(tags);
 
+    // 库实现文件（定义并导出 t_ 测试接口，R9）不按本仓消费侧规则要求注释：litenvi-node 仓
+    // 双侧部署同规则自行核验其实现注释，本仓侧重复要求会造成双仓口径漂移；未提供 t_ 接口的
+    // lite 模块仍按本规则核验（SC-LINT-ROLE-008/009 分工）。
+    const source = sourceCode.getText();
+    if (/(?:^|\n)\s*(?:export\s+)?(?:async\s+)?function\s+t_|[{,]\s*t_[\w$]+\s*\(/.test(source)) return {};
+
     function methodNodeName(node) {
       // 方法主体节点：MethodDefinition/Property 的函数值与函数声明本身；
       // 未匹配前三类时到访节点必为 FunctionDeclaration（visitor 只注册四类）
@@ -96,9 +102,9 @@ export default {
     function checkDefinition(node) {
       const defined = methodNodeName(node);
       if (!defined) return;
-      const name = definedName(defined);
+      const name = f_definedName(defined);
       if (!name) return;
-      const kind = classify(name, { filePrivate: 'f_', pkgInternal: 'pkg_', testOnly: 't_', internal: '_' });
+      const kind = f_classify(name, { filePrivate: 'f_', pkgInternal: 'pkg_', testOnly: 't_', internal: '_' });
       const expectedTag = tags[kind];
       // 导出函数的注释锚点取 export 语句（注释紧邻 export 关键字之前）
       const anchor = defined.type === 'FunctionDeclaration' && node.parent
@@ -111,7 +117,7 @@ export default {
         return;
       }
       if (!present.includes(expectedTag)) {
-        const reason = kind === 'public' && isExportedDefinition(defined) ? '无前缀公共方法已对外导出' : '与方法名前缀不符';
+        const reason = kind === 'public' && f_isExportedDefinition(defined) ? '无前缀公共方法已对外导出' : '与方法名前缀不符';
         context.report({ node: defined.type === 'FunctionDeclaration' ? defined.id : defined.key, messageId: 'methodCommentConflict', data: { name, found: present.join('／'), tag: expectedTag, reason } });
       }
     }

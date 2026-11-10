@@ -10,36 +10,36 @@
 import { fetchApi, fetchApiResponse } from './http.mjs';
 import { REQ_FILTER_DEFAULT, saveViewSnapshot } from './board.mjs';
 
-const call = (components, pathname, opts = {}) =>
+const f_call = (components, pathname, opts = {}) =>
   fetchApiResponse(pathname, opts, components.state.project);
-const post = (components, pathname, payload) => call(components, pathname, { method: 'POST', body: payload ?? {} });
-const withQuery = (pathname, key, value) => (value == null ? pathname : `${pathname}?${key}=${encodeURIComponent(value)}`);
+const f_post = (components, pathname, payload) => f_call(components, pathname, { method: 'POST', body: payload ?? {} });
+const f_withQuery = (pathname, key, value) => (value == null ? pathname : `${pathname}?${key}=${encodeURIComponent(value)}`);
 
 // ---------- 数据薄壳（API 口径） ----------
 
-export const fetchHealth = (components) => call(components, '/api/health');
-export const fetchWorkspaceApps = (components) => call(components, '/api/workspace/apps');
-export const scanProjects = (components) => post(components, '/api/project/scan');
-export const browseProjectDir = (components, path) => call(components, withQuery('/api/fs', 'path', path));
-export const readProjectFile = (components, path) => call(components, withQuery('/api/fs/file', 'path', path));
-export const readProjectRaw = (components, path) => call(components, withQuery('/api/fs/raw', 'path', path));
-export const registerProject = (components, payload) => post(components, '/api/register', payload);
-export const previewProject = (components, payload) => post(components, '/api/project/preview', payload);
-export const removeProject = (components, payload) => post(components, '/api/project/remove', payload);
-export const removeMissingProjects = (components, payload) => post(components, '/api/project/remove-missing', payload);
-export const migrateBoard = (components, payload) => post(components, '/api/migrate', payload);
-export const initBoard = (components, payload) => post(components, '/api/init', payload);
+export const fetchHealth = (components) => f_call(components, '/api/health');
+export const fetchWorkspaceApps = (components) => f_call(components, '/api/workspace/apps');
+export const scanProjects = (components) => f_post(components, '/api/project/scan');
+export const browseProjectDir = (components, path) => f_call(components, f_withQuery('/api/fs', 'path', path));
+export const readProjectFile = (components, path) => f_call(components, f_withQuery('/api/fs/file', 'path', path));
+export const readProjectRaw = (components, path) => f_call(components, f_withQuery('/api/fs/raw', 'path', path));
+export const registerProject = (components, payload) => f_post(components, '/api/register', payload);
+export const previewProject = (components, payload) => f_post(components, '/api/project/preview', payload);
+export const removeProject = (components, payload) => f_post(components, '/api/project/remove', payload);
+export const removeMissingProjects = (components, payload) => f_post(components, '/api/project/remove-missing', payload);
+export const migrateBoard = (components, payload) => f_post(components, '/api/migrate', payload);
+export const initBoard = (components, payload) => f_post(components, '/api/init', payload);
 
 // ---------- 文件浏览与探测散点通道（View 直调；fetchApi 语义：解析载荷 + 非 2xx 抛错） ----------
 
 // 目录条目列表（目录在前、文件在后，服务端排序）
 export function fetchDirEntries(components, path) {
-  return fetchApi(withQuery('/api/fs', 'path', path), {}, components.state.project);
+  return fetchApi(f_withQuery('/api/fs', 'path', path), {}, components.state.project);
 }
 
 // 项目文件内容（文本读取）
 export function fetchProjectFile(components, path) {
-  return fetchApi(withQuery('/api/fs/file', 'path', path), {}, components.state.project);
+  return fetchApi(f_withQuery('/api/fs/file', 'path', path), {}, components.state.project);
 }
 
 // 工作区工具探测（Zcode / Codex CLI 是否可用）
@@ -118,7 +118,7 @@ export async function refreshProjectRegistry(components) {
 // 无项目空态收敛（移出最后一项）：清理当前项目选择与旧项目画面残留，回到需求模块引导卡。
 // components 契约：forgetProjectChoice()（清除记忆选择）、renderSearchHits()、closeDrawer()、
 // closeBatchDrawer()、renderProjectSel()、setView(view)、renderBoard()、poll()。
-async function resetToNoProject(components) {
+async function f_resetToNoProject(components) {
   const { state } = components;
   state.project = null;
   if (!state.projects.length) state.projectsState = 'empty';
@@ -206,14 +206,14 @@ export async function switchProject(components, next) {
 }
 
 // 「移出/切换落位」共用：当前项目不在注册表时自动切到剩余首项或进入无项目空态。
-async function settleAfterRemoval(components) {
+async function f_settleAfterRemoval(components) {
   const { state } = components;
   const next = state.projects[0] ?? null;
   if (next) {
     await switchProject(components, next);
     return { switchedTo: next, cleared: false };
   }
-  await resetToNoProject(components);
+  await f_resetToNoProject(components);
   return { switchedTo: null, cleared: true };
 }
 
@@ -301,7 +301,7 @@ export async function removeProjectFromList(components, path) {
     const r = await fetchApi('/api/project/remove', { method: 'POST', body: { path } });
     applyProjectList(components, r.projects || []);
     components.renderProjectSel?.(); // 列表与项目切换器同步更新（不走注册表重拉）
-    const settled = path === state.project ? await settleAfterRemoval(components) : {};
+    const settled = path === state.project ? await f_settleAfterRemoval(components) : {};
     return { ok: true, removed: path, projects: r.projects, switchedTo: null, cleared: false, ...settled };
   } catch (e) {
     return { ok: false, error: e.message };
@@ -338,7 +338,7 @@ export async function removeMissingDirectories(components, paths) {
     const r = await fetchApi('/api/project/remove-missing', { method: 'POST', body: { paths } });
     applyProjectList(components, r.projects || []);
     components.renderProjectSel?.();
-    const settled = (r.removed || []).includes(state.project) ? await settleAfterRemoval(components) : {};
+    const settled = (r.removed || []).includes(state.project) ? await f_settleAfterRemoval(components) : {};
     return {
       ok: true, removed: r.removed || [], skipped: r.skipped || [], failed: r.failed || [],
       switchedTo: null, cleared: false, ...settled,

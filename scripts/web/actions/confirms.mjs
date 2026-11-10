@@ -9,19 +9,19 @@
 import { fetchApi, fetchApiResponse } from './http.mjs';
 import { AbortSignal } from 'litenvi-node/lite-browser-timer.mjs';
 
-const call = (components, pathname, opts = {}) =>
+const f_call = (components, pathname, opts = {}) =>
   fetchApiResponse(pathname, opts, components.state.project);
-const post = (components, pathname, payload) => call(components, pathname, { method: 'POST', body: payload ?? {} });
-const withQuery = (pathname, key, value) => (value == null ? pathname : `${pathname}?${key}=${encodeURIComponent(value)}`);
+const f_post = (components, pathname, payload) => f_call(components, pathname, { method: 'POST', body: payload ?? {} });
+const f_withQuery = (pathname, key, value) => (value == null ? pathname : `${pathname}?${key}=${encodeURIComponent(value)}`);
 
-export const fetchConfirms = (components, all) => call(components, withQuery('/api/confirms', 'all', all ? '1' : null));
-export const fetchConfirm = (components, id) => call(components, `/api/confirms/${encodeURIComponent(id)}`);
-export const fetchConfirmDiff = (components, id) => call(components, `/api/confirms/${encodeURIComponent(id)}/diff`);
-export const answerConfirm = (components, id, answers) => post(components, `/api/confirms/${encodeURIComponent(id)}/answer`, { answers });
-export const keepConfirm = (components, id, payload) => post(components, `/api/confirms/${encodeURIComponent(id)}/keep`, payload ?? {});
-export const fetchConfirmTask = (components, id) => call(components, `/api/confirms/${encodeURIComponent(id)}/task`);
-export const triggerConfirmVerify = (components, id, payload) => post(components, `/api/confirms/${encodeURIComponent(id)}/verify`, payload ?? {});
-export const confirmContinue = (components, id, payload) => post(components, `/api/confirms/${encodeURIComponent(id)}/continue`, payload ?? {});
+export const fetchConfirms = (components, all) => f_call(components, f_withQuery('/api/confirms', 'all', all ? '1' : null));
+export const fetchConfirm = (components, id) => f_call(components, `/api/confirms/${encodeURIComponent(id)}`);
+export const fetchConfirmDiff = (components, id) => f_call(components, `/api/confirms/${encodeURIComponent(id)}/diff`);
+export const answerConfirm = (components, id, answers) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/answer`, { answers });
+export const keepConfirm = (components, id, payload) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/keep`, payload ?? {});
+export const fetchConfirmTask = (components, id) => f_call(components, `/api/confirms/${encodeURIComponent(id)}/task`);
+export const triggerConfirmVerify = (components, id, payload) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/verify`, payload ?? {});
+export const confirmContinue = (components, id, payload) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/continue`, payload ?? {});
 
 // ---------- 业务 action（View–Action 契约，行为覆盖见 web-actions/confirms-flow.mjs） ----------
 
@@ -61,7 +61,7 @@ export function confirmRequestError(e) {
   }
   return e?.message || String(e);
 }
-const reqOpts = (opts = {}) => (
+const f_reqOpts = (opts = {}) => (
   typeof AbortSignal === 'undefined' || !AbortSignal.timeout
     ? opts
     : { ...opts, signal: AbortSignal.timeout(CONFIRM_REQ_TIMEOUT_MS) }
@@ -71,7 +71,7 @@ const reqOpts = (opts = {}) => (
 // accepted false 表示未启动（error 说明原因）。观察循环由本模块 watchConfirmTask 管理。
 export async function triggerVerify(components, id) {
   const { state } = components;
-  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/verify`, reqOpts({ method: 'POST', body: {} }), state.project);
+  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/verify`, f_reqOpts({ method: 'POST', body: {} }), state.project);
 }
 
 // 核验 / 确认任务运行态读取（观察循环轮询通道）：返回 { task }（task 为 null 表示句柄未落账）。
@@ -83,19 +83,19 @@ export async function fetchTaskState(components, id) {
 // 保持挂起：现场与队列暂停保留（note 可选）。
 export async function keepPending(components, id, note = '') {
   const { state } = components;
-  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/keep`, reqOpts({ method: 'POST', body: { note } }), state.project);
+  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/keep`, f_reqOpts({ method: 'POST', body: { note } }), state.project);
 }
 
 // 分析草稿作答：保存不解除阻塞；返回 { ready, missing? }（齐备提示归 View）。
 export async function answerPending(components, id, answers) {
   const { state } = components;
-  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/answer`, reqOpts({ method: 'POST', body: { answers } }), state.project);
+  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/answer`, f_reqOpts({ method: 'POST', body: { answers } }), state.project);
 }
 
 // 确认并继续：开发侧（fingerprint + note + include）为异步任务句柄，分析侧（version）同步确认。
 export async function continuePending(components, id, body) {
   const { state } = components;
-  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/continue`, reqOpts({ method: 'POST', body }), state.project);
+  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/continue`, f_reqOpts({ method: 'POST', body }), state.project);
 }
 
 // 差异读取：返回 { diff }（空差异 = 工作区与 Git 基线一致；语义渲染归 View）。

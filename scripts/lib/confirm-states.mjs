@@ -52,18 +52,18 @@ export function clipReasonKeepEnds(text, maxChars) {
   return `${chars.slice(0, headLen).join('')}${mark}${chars.slice(chars.length - tailLen).join('')}`;
 }
 
-function confirmsFile(dataDir) {
+function f_confirmsFile(dataDir) {
   return path.join(dataDir, 'runtime', 'confirms', 'confirms.json');
 }
 
-function writeJsonAtomic(file, obj) {
+function f_writeJsonAtomic(file, obj) {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n');
   fs.renameSync(tmp, file);
 }
 
 // 幂等初始化：目录 + .gitignore（执行账本不进版本控制；与 holds/refine 同口径）
-function ensureLedger(dataDir) {
+function f_ensureLedger(dataDir) {
   fs.mkdirSync(path.join(dataDir, 'runtime', 'confirms'), { recursive: true });
   const gi = path.join(dataDir, 'runtime', '.gitignore');
   let cur = '';
@@ -75,7 +75,7 @@ function ensureLedger(dataDir) {
 
 export function readConfirms(dataDir) {
   try {
-    const j = JSON.parse(fs.readFileSync(confirmsFile(dataDir), 'utf8'));
+    const j = JSON.parse(fs.readFileSync(f_confirmsFile(dataDir), 'utf8'));
     if (j && typeof j === 'object') {
       return {
         version: 1,
@@ -87,9 +87,9 @@ export function readConfirms(dataDir) {
   return { version: 1, items: {}, archived: {} };
 }
 
-function writeConfirms(dataDir, confirms) {
-  ensureLedger(dataDir);
-  writeJsonAtomic(confirmsFile(dataDir), confirms);
+function f_writeConfirms(dataDir, confirms) {
+  f_ensureLedger(dataDir);
+  f_writeJsonAtomic(f_confirmsFile(dataDir), confirms);
 }
 
 // 条目当前（最近一轮）挂起确认记录；无记录返回 null
@@ -147,7 +147,7 @@ export function waitingAnalyzeConfirm(dataDir) {
 export function saveConfirmRecord(dataDir, itemId, rec) {
   const confirms = readConfirms(dataDir);
   confirms.items[itemId] = { ...rec, updatedAt: new Date().toISOString() };
-  writeConfirms(dataDir, confirms);
+  f_writeConfirms(dataDir, confirms);
   return confirms.items[itemId];
 }
 
@@ -158,7 +158,7 @@ export function archiveConfirmRecord(dataDir, itemId) {
   if (!cur) return confirms;
   confirms.archived[itemId] = [...(confirms.archived[itemId] || []), cur];
   delete confirms.items[itemId];
-  writeConfirms(dataDir, confirms);
+  f_writeConfirms(dataDir, confirms);
   return confirms;
 }
 
@@ -172,13 +172,13 @@ export function archivedRounds(dataDir, itemId) {
 // 停摆（面板冻结数分钟）。改异步后任务运行态落此账本：前端 2 秒轮询读进度（阶段/开始
 // 时间/超时上限）；同条目互斥以本账本 running 状态为准；服务重启时遗留 running 任务由
 // 恢复逻辑标记 interrupted——不出现「测试跑完但确认没落账」的中间态（挂起保持 waiting）。
-function confirmTasksFile(dataDir) {
+function f_confirmTasksFile(dataDir) {
   return path.join(dataDir, 'runtime', 'confirms', 'tasks.json');
 }
 
 export function readConfirmTasks(dataDir) {
   try {
-    const j = JSON.parse(fs.readFileSync(confirmTasksFile(dataDir), 'utf8'));
+    const j = JSON.parse(fs.readFileSync(f_confirmTasksFile(dataDir), 'utf8'));
     if (j && typeof j === 'object' && j.tasks && typeof j.tasks === 'object') {
       return { version: 1, tasks: j.tasks };
     }
@@ -190,8 +190,8 @@ export function readConfirmTasks(dataDir) {
 export function saveConfirmTask(dataDir, task) {
   const ledger = readConfirmTasks(dataDir);
   ledger.tasks[task.itemId] = task;
-  ensureLedger(dataDir);
-  writeJsonAtomic(confirmTasksFile(dataDir), ledger);
+  f_ensureLedger(dataDir);
+  f_writeJsonAtomic(f_confirmTasksFile(dataDir), ledger);
   return ledger.tasks[task.itemId];
 }
 
@@ -230,11 +230,11 @@ export function confirmationsDocFile(dataDir, itemId) {
   return path.join(dataDir, 'runtime', 'confirms', 'confirmations', `${itemId}.md`);
 }
 
-function eventLine(e) {
+function f_eventLine(e) {
   return `- ${String(e.at || '').slice(0, 19).replace('T', ' ')} ${e.kind}${e.by ? `（${e.by}）` : ''}${e.note ? `：${String(e.note).slice(0, 120)}` : ''}`;
 }
 
-function commitFilesSection(rec) {
+function f_commitFilesSection(rec) {
   const lines = [];
   if (Array.isArray(rec.committedGroups) && rec.committedGroups.length) {
     lines.push('- 已提交分组：');
@@ -267,7 +267,7 @@ function commitFilesSection(rec) {
   return lines;
 }
 
-function analysisQuestionsSection(rec) {
+function f_analysisQuestionsSection(rec) {
   const lines = [];
   if (rec.background) lines.push(`- 背景：${rec.background}`);
   lines.push(`- 问题 ${rec.questions.length} 项：已答 ${answeredCount(rec)} · 必答未答 ${unansweredRequired(rec).length}`);
@@ -290,7 +290,7 @@ function analysisQuestionsSection(rec) {
   return lines;
 }
 
-function roundSection(rec, { current = false } = {}) {
+function f_roundSection(rec, { current = false } = {}) {
   const label = CONFIRM_STATE_LABEL[rec.state] || rec.state;
   const blockLabel = BLOCK_TYPE_LABEL[rec.blockType] || rec.blockType;
   const lines = [];
@@ -299,16 +299,16 @@ function roundSection(rec, { current = false } = {}) {
   lines.push(`- 声明：${rec.declaredAt || '?'}（${rec.declaredBy || '?'}）${rec.runId ? ` · 运行 ${rec.runId}` : ''}${rec.legacy ? ' · 历史账本恢复' : ''}`);
   if (rec.reason) lines.push(`- 原因：${rec.reason}`);
   if (rec.kind === 'develop') {
-    lines.push('', ...commitFilesSection(rec));
+    lines.push('', ...f_commitFilesSection(rec));
   } else {
-    lines.push('', ...analysisQuestionsSection(rec));
+    lines.push('', ...f_analysisQuestionsSection(rec));
   }
   if (rec.resolvedAt) lines.push(`- 确认恢复：${rec.resolvedAt}`);
   if (rec.confirmedAt) lines.push(`- 答案确认：${rec.confirmedAt}`);
   lines.push('');
   if (Array.isArray(rec.events) && rec.events.length) {
     lines.push('事件留痕：');
-    for (const e of rec.events) lines.push(eventLine(e));
+    for (const e of rec.events) lines.push(f_eventLine(e));
     lines.push('');
   }
   return lines.join('\n');
@@ -325,10 +325,10 @@ export function renderConfirmDoc(dataDir, itemId, title) {
     '> 由 atb 挂起确认机制维护（REQ-20260914-001）：自动提交不完整 / 分析问题挂起 → 人工核对与确认 → 恢复闭环全程留痕（BUG-20260918-003 起属应用数据，落 runtime 不进 git）。请勿手改。',
     '',
   ];
-  if (cur) parts.push(roundSection(cur, { current: true }));
+  if (cur) parts.push(f_roundSection(cur, { current: true }));
   if (past.length) {
     parts.push('## 历史轮次', '');
-    for (const rec of past) parts.push(roundSection(rec), '');
+    for (const rec of past) parts.push(f_roundSection(rec), '');
   }
   try {
     const file = confirmationsDocFile(dataDir, itemId);
