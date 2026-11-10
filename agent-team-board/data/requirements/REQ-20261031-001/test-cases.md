@@ -2,16 +2,17 @@
 
 ## 用例统计
 
-本单共 **73** 个具名测试用例，位于 `scripts/tests/lint/` 与 `scripts/tests/setting/`，分布如下：
+本单共 **75** 个具名测试用例，位于 `scripts/tests/lint/` 与 `scripts/tests/setting/`，分布如下：
 
 | 测试文件 | 用例 | 数量 |
 | -------- | ---- | ---- |
 | [roles-req-20261031-001.test.mjs](../../../../scripts/tests/lint/roles-req-20261031-001.test.mjs) | SC-LINT-IMPORT-001、SC-LINT-PLUGIN-001、SC-LINT-ROLE-001～059 | 61 |
 | [plugin-integration-req-20261031-001.test.mjs](../../../../scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs) | SC-LINT-IMPORT-001、SC-LINT-PLUGIN-001～004 | 5 |
-| [litenvi-req-20261031-001.test.mjs](../../../../scripts/tests/setting/litenvi-req-20261031-001.test.mjs) | SC-LITENVI-01～07 | 7 |
-| **合计** | | **73** |
+| [litenvi-req-20261031-001.test.mjs](../../../../scripts/tests/setting/litenvi-req-20261031-001.test.mjs) | SC-LITENVI-01～08 | 8 |
+| [litenvi-test-scope-req-20261031-001.test.mjs](../../../../scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs) | SC-LITENVI-SCOPE-01 | 1 |
+| **合计** | | **75** |
 
-实现状态：真实行为用例 19 个（litenvi 设置文件全部 7 个、plugin-integration 文件全部 5 个，及 roles 文件的 SC-LINT-IMPORT-001、SC-LINT-PLUGIN-001、SC-LINT-ROLE-001、SC-LINT-ROLE-045～047、SC-LINT-ROLE-059）；TDD 红灯占位 54 个（SC-LINT-ROLE-002～044、SC-LINT-ROLE-048～058，方法体内以 `assert.ok(false, 中文说明)` 占位，规则能力实现前保持失败）。roles 文件另有 1 个测试夹具用例（`testFixtureValue`，为 SC-LINT-ROLE-045 提供合规对照，不计入业务用例）。旧 `lint-req-20261031-001.test.mjs` 已删除，其历史引用不再保留，场景由 ROLE 系列用例承接；场景归属与测试策略详见 [test-strategy-review.md](./test-strategy-review.md) 与 [design.md](./design.md)。
+实现状态：真实行为用例 21 个（litenvi 设置与范围文件合计 9 个、plugin-integration 文件全部 5 个，及 roles 文件的 SC-LINT-IMPORT-001、SC-LINT-PLUGIN-001、SC-LINT-ROLE-001、SC-LINT-ROLE-045～047、SC-LINT-ROLE-059）；TDD 红灯占位 54 个（SC-LINT-ROLE-002～044、SC-LINT-ROLE-048～058，方法体内以 `assert.ok(false, 中文说明)` 占位，规则能力实现前保持失败）。roles 文件另有 1 个测试夹具用例（`testFixtureValue`，为 SC-LINT-ROLE-045 提供合规对照，不计入业务用例）。旧 `lint-req-20261031-001.test.mjs` 已删除，其历史引用不再保留，场景由 ROLE 系列用例承接；场景归属与测试策略详见 [test-strategy-review.md](./test-strategy-review.md) 与 [design.md](./design.md)。
 
 ## 具体用例
 
@@ -613,7 +614,7 @@
 }
 ```
 
-### litenvi-req-20261031-001.test.mjs（7 例）
+### litenvi-req-20261031-001.test.mjs（8 例）
 
 #### SC-LITENVI-01 默认关闭、保存回显与双语
 
@@ -675,5 +676,26 @@
 {
   "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
   "method": "testLitenviMixedStacks"
+}
+```
+
+
+#### SC-LITENVI-08 litenvi 下拉样式跟随站点主题
+
+```code-ref-js
+{
+  "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
+  "method": "testLitenviSelectThemed"
+}
+```
+
+### litenvi-test-scope-req-20261031-001.test.mjs（1 例）
+
+#### SC-LITENVI-SCOPE-01 开启后明确无需运行全量用例
+
+```code-ref-js
+{
+  "path": "scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs",
+  "method": "testLitenviExplicitTestScope"
 }
 ```
