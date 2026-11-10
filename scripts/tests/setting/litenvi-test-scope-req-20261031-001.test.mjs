@@ -35,3 +35,63 @@ test('SC-LITENVI-SCOPE-01 开启后明确无需运行全量用例', async functi
     }
   }
 });
+
+/**
+ * 场景：开启 litenvi 后，AI 分析领取规格变更需求时收到受影响用例说明与直接修订要求。
+ * 输入：【文件】Node 项目与一条 accepted 需求；【界面】开启 litenvi；【Agent】创建并领取分析任务。
+ * 预期：主调度与领取指令要求先在用例文档说明影响，再直接修改受影响用例。
+ * 单号：REQ-20261031-001。
+ */
+test('SC-LITENVI-SCOPE-02 分析说明规格影响并直接修改用例', async function testAnalysisRevisesAffectedCases(t) {
+  // 输入：从真实设置入口开启后创建分析任务。
+  const f = await openBoard(t, boardData({ items: [item(1, { status: 'accepted' })], seed(fs) {
+    fs.writeFileSync(`${PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
+  } }));
+  await f.page.locator('.view-tab[data-view="settings"]').click();
+  await f.page.locator('#tsLitenvi').selectOption('true');
+  await f.page.locator('#tsSave').click();
+  await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
+  const agent = createMockAgent({ projectRoot: PROJECT_ROOT });
+  const batch = await agent.json(['refine', 'create']);
+  const run = await agent.json(['refine', 'next', '--by', 'analysis-case-impact']);
+
+  // 预期 1：两个执行入口均明确记录受影响用例及变更依据。
+  assert.match(batch.prompt, /规格影响.*用例.*test-cases\.md.*用例编号.*影响.*修订原因/, '分析主调度应要求在用例文档逐项说明规格影响与修订依据');
+  assert.match(run.testingInstructions, /规格影响.*用例.*test-cases\.md.*用例编号.*影响.*修订原因/, '分析领取结果应包含同一影响说明要求');
+
+  // 预期 2：影响说明后直接修订用例，不将实际修改推到开发阶段。
+  assert.match(batch.prompt, /随后直接修改受影响的可执行用例/, '分析主调度应要求直接修改受影响的可执行用例');
+  assert.match(run.testingInstructions, /随后直接修改受影响的可执行用例/, '分析执行者应实际修订用例，不能只写说明');
+});
+
+/**
+ * 场景：开启 litenvi 后，AI 开发收到禁止篡改用例与 lint 规则的明确约束。
+ * 输入：【文件】Node 项目与一条 planned 需求；【界面】开启 litenvi；【Agent】创建并领取开发任务。
+ * 预期：主调度与 worker 规范均禁止为通过而删改用例、调整 lint 规则；用例问题返回分析处理。
+ * 单号：REQ-20261031-001。
+ */
+test('SC-LITENVI-SCOPE-03 开发不得删改用例或修改lint规则换取通过', async function testDevelopmentPreservesCasesAndLint(t) {
+  // 输入：从真实设置入口开启后创建开发任务。
+  const f = await openBoard(t, boardData({ items: [item(1, { status: 'planned' })], seed(fs) {
+    fs.writeFileSync(`${PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
+  } }));
+  await f.page.locator('.view-tab[data-view="settings"]').click();
+  await f.page.locator('#tsLitenvi').selectOption('true');
+  await f.page.locator('#tsSave').click();
+  await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
+  const agent = createMockAgent({ projectRoot: PROJECT_ROOT });
+  const batch = await agent.json(['batch', 'create']);
+  const run = await agent.json(['batch', 'next', '--by', 'development-integrity']);
+  const spec = f.environment.fs.readTextFile(run.workerSpec);
+
+  // 预期 1：为通过而篡改用例或 lint 规则的路径被明确禁止。
+  assert.match(batch.prompt, /绝对不允许通过删减或修改用例.*让用例通过/, '开发主调度应明确禁止删改用例换取通过');
+  assert.match(spec, /绝对不允许通过删减或修改用例.*让用例通过/, '开发执行规范应明确禁止删改用例换取通过');
+  assert.match(batch.prompt, /绝对不允许通过修改.*lint 规则.*让 lint 通过/, '开发主调度应明确禁止调整 lint 规则换取通过');
+  assert.match(spec, /绝对不允许通过修改.*lint 规则.*让 lint 通过/, '开发执行规范应明确禁止调整 lint 规则换取通过');
+
+  // 预期 2：用例问题归分析修订，开发不再被指示自行补齐或删改已确认用例。
+  assert.match(spec, /用例缺失.*先返回 AI 分析阶段.*用例修订.*继续开发/, '用例缺失或规格不一致应先返回分析修订后再开发');
+  assert.doesNotMatch(spec, /缺失或不完整的用例先补齐并跑红/, '开发执行规范不能残留自行补齐用例的旧要求');
+  assert.doesNotMatch(spec, /test-cases\.md 补用例跑红|先补用例跑红/, '开启后的开发规范不能继续指示开发执行者修改用例');
+});
