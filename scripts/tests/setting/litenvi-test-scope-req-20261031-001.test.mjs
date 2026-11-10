@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { openBoard, boardData, item, PROJECT_ROOT } from '../lite-board.mjs';
-import { createMockAgent } from '../mock-agent.mjs';
+import { openBoard, boardData, item, PROJECT_ROOT, BOARD_ROOT } from '../lite-board.mjs';
+import { createMockAgent, hookPluginRoot } from '../mock-agent.mjs';
 
 /**
  * 场景：用户选择是否引入 litenvi 后，开发主调度和领取规范明确对应的测试范围。
@@ -135,4 +135,94 @@ test('SC-LITENVI-SCOPE-04 按阶段接入可读取的技能入口', async functi
       assert.doesNotMatch(development.prompt + spec, /litenvi-dev skill：/, '关闭时开发及执行规范不能新增 litenvi 技能要求');
     }
   }
+});
+
+/**
+ * 场景：litenvi 分析任务按背景、痛点、规格顺序完善，并对缺失用户信息发起引导。
+ * 输入：【文件】Node 项目与 accepted 需求；【界面】开启 litenvi；【Agent】创建和领取分析任务。
+ * 预期：两个入口要求引导补充、正常流程先于异常流程、提供界面设计，再按规格维度统计和分组用例。
+ * 单号：REQ-20261031-001。
+ */
+test('SC-LITENVI-SCOPE-05 分析三段式及规格到用例的顺序', async function testStructuredAnalysisInstructions(t) {
+  // 输入：真实保存设置后读取实际交付的分析指令。
+  const f = await openBoard(t, boardData({ items: [item(1, { status: 'accepted' })], seed(fs) {
+    fs.writeFileSync(`${PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
+  } }));
+  await f.page.locator('.view-tab[data-view="settings"]').click();
+  await f.page.locator('#tsLitenvi').selectOption('true');
+  await f.page.locator('#tsSave').click();
+  await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
+  const agent = createMockAgent({ projectRoot: PROJECT_ROOT });
+  const batch = await agent.json(['refine', 'create']);
+  const run = await agent.json(['refine', 'next', '--by', 'structured-analysis']);
+
+  // 预期 1：主调度与领取要求明确相同的文档和引导顺序。
+  assert.match(batch.prompt, /背景 → 痛点 → 规格/, '主调度应明确三段式分析顺序');
+  assert.match(run.testingInstructions, /背景 → 痛点 → 规格/, '分析执行者应收到同一三段式要求');
+  assert.match(run.testingInstructions, /用户输入.*不足.*引导.*refine hold/, '背景或痛点不足应通过现有引导通道补充用户信息');
+  assert.match(batch.prompt, /先正常流程，后异常流程/, '规格必须先正常流程、后异常流程');
+  assert.match(run.testingInstructions, /涉及界面调整.*界面设计.*ui-demo\.html/, '涉及界面调整应要求设计与可交互演示');
+  assert.match(run.testingInstructions, /先写用例统计，再按规格维度分组.*用例/, '用例文档必须先统计、再按规格维度组织用例');
+});
+
+/**
+ * 场景：分析任务读取三段式需求/Bug，保持缺失信息提示和嵌套界面演示门槛。
+ * 输入：【文件】完整三段式需求/Bug、各主段待补需求、缺演示的界面需求和标题表明界面的 Bug；【Agent】逐项领取并完成。
+ * 预期：完整文档无旧标题缺失误报；缺背景仍提示；缺演示拒绝完成，工具补齐后实际收口。
+ * 单号：REQ-20261031-001。
+ */
+test('SC-LITENVI-SCOPE-06 三段式正文与界面演示检查兼容', async function testStructuredAnalysisDocumentCompatibility(t) {
+  const complete = '# 条目\n\n## 背景\n用户每天通过命令导出指定范围的记录，用于已有的离线核对工作。\n\n## 痛点\n用户反馈空记录时没有明确退出结果，无法区分无数据与执行失败。\n\n## 规格\n### 正常流程\n命令导出选择范围内的记录，保留顺序并写入指定输出文件。\n### 异常流程\n无记录时返回明确提示；写入失败时保留原有输出内容。\n';
+  const ids = ['REQ-20261001-001', 'BUG-20261001-002', 'REQ-20261001-003', 'REQ-20261001-004', 'BUG-20261001-005', 'REQ-20261001-006', 'REQ-20261001-007'];
+  const uiText = complete + '\n### 界面设计\n保存按钮在请求期间置灰。\n#### 界面展示\n[交互演示](./ui-demo.html)\n';
+  // 输入：真实候选文档使用新的三段式，保留一个用户信息缺口和一个 UI 产物缺口。
+  const f = await openBoard(t, boardData({ sourceDirectories: [hookPluginRoot()], items: [
+    item(1, { status: 'accepted', docs: { 'README.md': complete } }),
+    item(2, { id: ids[1], type: 'bug', status: 'accepted', docs: { 'README.md': complete } }),
+    item(3, { status: 'accepted', docs: { 'README.md': complete.replace('用户每天通过命令导出指定范围的记录，用于已有的离线核对工作。', '（待补充）') } }),
+    item(4, { status: 'accepted', docs: { 'README.md': uiText } }),
+    item(5, { id: ids[4], type: 'bug', status: 'accepted', docs: { 'README.md': complete.replace('# 条目', '# 导出按钮反馈缺失') } }),
+    item(6, { status: 'accepted', docs: { 'README.md': complete.replace('用户反馈空记录时没有明确退出结果，无法区分无数据与执行失败。', '（待补充）') } }),
+    item(7, { status: 'accepted', docs: { 'README.md': complete.split('## 规格')[0] + '## 规格\n### 正常流程\n（待补充）\n### 异常流程\n（待补充）\n' } }),
+  ], seed(fs) {
+    fs.writeFileSync(`${PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
+  } }));
+  await f.page.locator('.view-tab[data-view="settings"]').click();
+  await f.page.locator('#tsLitenvi').selectOption('true');
+  await f.page.locator('#tsSave').click();
+  await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
+  const agent = createMockAgent({ projectRoot: PROJECT_ROOT });
+  await agent.json(['refine', 'create']);
+  const observations = new Map();
+  for (let i = 0; i < ids.length; i++) {
+    const run = await agent.json(['refine', 'next', '--by', `structured-doc-${i}`]);
+    observations.set(run.itemId, run);
+    if (run.itemId !== ids[3]) await agent.call(['refine', 'release', run.runId, '--reason', '仅核对结构化缺失原因']);
+  }
+
+  // 预期 1：需求与 Bug 的新结构完整性检查可用，缺背景仍是实际缺失原因。
+  assert.deepEqual(observations.get(ids[0]).reasons, [], '完整三段式需求不能误报缺少旧验收标题');
+  assert.deepEqual(observations.get(ids[1]).reasons, [], '完整三段式 Bug 不能误报缺少旧四节标题');
+  assert.ok(observations.get(ids[2]).reasons.some(reason => reason.includes('背景')), '背景待补时必须提示信息缺失，不能假定已完整');
+  assert.ok(observations.get(ids[5]).reasons.some(reason => reason.includes('痛点')), '痛点待补时必须提示信息缺失，不能假定已完整');
+  assert.ok(observations.get(ids[6]).reasons.some(reason => reason.includes('规格')), '只有正常异常标题与占位内容不能视为规格已完整');
+  assert.ok(observations.get(ids[3]).reasons.some(reason => reason.includes('ui-demo.html')), '规格中的嵌套界面展示应检查实际演示文件');
+  assert.ok(observations.get(ids[4]).reasons.some(reason => reason.includes('界面展示')), '三段式 Bug 标题中的界面信息仍须触发设计与演示检查');
+
+  // 输入：分析工具实际修改文档，再提交缺演示的完成回执。
+  const uiRun = observations.get(ids[3]);
+  const write = await agent.write(`${BOARD_ROOT}/data/requirements/${ids[3]}/README.md`, uiText + '\n补充设计：失败后恢复保存入口，并保留当前草稿。\n');
+  assert.equal(write.blocked, false, '分析工具应能写入条目设计文档');
+  const rejected = await agent.run(['refine', 'done', uiRun.runId, '--summary', '三段式界面设计']);
+  // 预期 2：不能因采用新结构而绕过原有界面演示门槛。
+  assert.notEqual(rejected.code, 0, '三段式界面需求缺演示时也不得完成');
+  assert.match(rejected.out + rejected.err, /ui-demo\.html/, '拒绝原因应指明缺少演示文件');
+  assert.notEqual(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/refine/runs/${uiRun.runId}/run.json`)).phase, 'done', '缺少演示时分析运行不能被提前记为完成');
+  const demoWrite = await agent.write(`${BOARD_ROOT}/data/requirements/${ids[3]}/ui-demo.html`, '<!doctype html><button onclick="this.disabled=true">保存</button>');
+  assert.equal(demoWrite.blocked, false, '分析工具应能补齐条目内的可交互演示');
+  const done = await agent.json(['refine', 'done', uiRun.runId, '--summary', '补齐三段式设计与演示']);
+  assert.equal(done.result, 'done', '补齐实际演示后应正常完成分析');
+  assert.ok(f.environment.fs.readTextFile(`${BOARD_ROOT}/data/requirements/${ids[3]}/ui-demo.html`).includes('<button'), '完成应有实际演示产物，不能只依赖成功回执');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/refine/runs/${uiRun.runId}/run.json`)).phase, 'done', '补齐演示后完成结果应真实落入运行账本');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/status/${ids[3]}.json`)).status, 'accepted', '分析完成不能代替人工变更条目状态');
 });
