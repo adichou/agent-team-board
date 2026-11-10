@@ -3,7 +3,8 @@
 // 每轮领取实时读取全部已接受单（新接受的单自动进入本轮候选）；仅子代理模式（执行 Agent = zcode | codex），
 // 双 Agent 提示词差异化；单级完善三态（未完善/完善中/已完善）落 refine/states.json（执行账本，不进状态机）。
 // 与实施账本（dispatch/）、咨询账本（oncall/）完全隔离：不进 REQ/BUG 状态机、不占 impl.lock，
-// 条目全程保持 accepted；Agent 只编辑条目目录 markdown，不写业务源码、不调用 claim/report。
+// 条目全程保持 accepted；默认只补条目文档，litenvi 模式另按阶段技能补测试与依赖；
+// 两种模式均不实现业务功能、不调用 claim/report。兼容背景/痛点/规格正文及其中嵌套的界面展示。
 // 事实源：<dataDir>/refine/{settings.json, states.json, batches/RFB-YYYYMMDD-NNN/batch.json, runs/<runId>/run.json}
 // 全部 JSON 原子写入；候选快照（缺失原因 + 文档指纹基线）按项冻结用于并发/状态保护；
 // 文档基线在领取时点重冻结（BUG-20260908-011），仅用于 done 回执「文档确有变更」核验。
@@ -169,6 +170,14 @@ function findSection(sections, prefix) {
   return key != null ? sections[key] : undefined; // undefined=节缺失；[]=节存在但为空
 }
 
+// 私有：兼容背景/痛点/规格三段正文，单独索引其嵌套的界面展示，保留旧文档解析口径。
+function f_analysisDocument(text) {
+  const top = sectionsOf(text);
+  const parts = ['背景', '痛点', '规格'].map(name => findSection(top, name));
+  if (parts.some(part => part === undefined)) return { sections: top, parts: null };
+  return { sections: sectionsOf(String(text).replace(/^#{3,6}(\s+)/gm, '##$1')), parts };
+}
+
 // 节正文剥空行与「（待补充）」占位后是否有实质内容；bareNumbering 兼容仅编号占位
 function bodyMeaningful(lines, { bareNumbering = false } = {}) {
   for (const raw of lines || []) {
@@ -228,10 +237,12 @@ function uiDemoReasons(secs, probeText, dir) {
 // 需求 = 描述节正文（口径不变）；Bug = README 一级标题行（条目标题）+ 现象 + 期望行为——标题纳入：
 // 登记未带 --desc 时现象/期望为「（待补充）」占位文本，标题中的 UI 关键词（如「操作按钮」）
 // 此前不参与探测导致领取漏报（BUG-20260910-011 成因 3）。
+// 背景/痛点/规格三段式按三段正文整体探测，Bug 仍保留标题探测；嵌套界面展示由结构适配器索引。
 function h1TitleOf(secs) {
   return (secs['__head__'] || []).filter((l) => /^#\s+\S/.test(l.trim())).join('');
 }
-function uiProbeOf(secs, type) {
+function uiProbeOf(secs, type, parts = null) {
+  if (parts) return (type === 'bug' ? h1TitleOf(secs) : '') + parts.flat().join('');
   if (type === 'requirement') {
     const desc = findSection(secs, '描述');
     return desc === undefined ? '' : desc.join('');
@@ -248,8 +259,8 @@ function uiProbeOf(secs, type) {
 export function uiDemoGateReasons(dir, type) {
   let readme = null;
   try { readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8'); } catch { return []; }
-  const secs = sectionsOf(readme);
-  return uiDemoReasons(secs, uiProbeOf(secs, type), dir);
+  const { sections: secs, parts } = f_analysisDocument(readme);
+  return uiDemoReasons(secs, uiProbeOf(secs, type, parts), dir);
 }
 
 export function analyzeItemDocs(dir, type) {
@@ -260,7 +271,17 @@ export function analyzeItemDocs(dir, type) {
   if (readme == null) {
     reasons.push('README 缺失');
   } else {
-    const secs = sectionsOf(readme);
+    const { sections: secs, parts } = f_analysisDocument(readme);
+    if (parts) {
+      // 新结构的验收条件归入规格，不再要求重复生成旧版四节或顶层验收标题。
+      for (const [i, name] of ['背景', '痛点', '规格'].entries()) {
+        if (!bodyMeaningful(parts[i].filter(line => !/^#{3,6}\s/.test(line)))) reasons.push(`README ${name}待补充`);
+      }
+      reasons.push(...uiDemoReasons(secs, uiProbeOf(secs, type, parts), dir));
+      const totalLen = parts.flat().join('').replace(/\s/g, '').replace(/[（(]?待补充[)）]?/g, '').length;
+      if (totalLen < 30) reasons.push('README 说明过简');
+      return { complete: reasons.length === 0, reasons };
+    }
     const desc = findSection(secs, '描述');
     if (desc !== undefined && !bodyMeaningful(desc)) reasons.push('README 描述待补充');
     if (type === 'requirement') {

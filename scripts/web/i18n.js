@@ -9,6 +9,9 @@
 
 // ---------- 英文词典（静态精确：键 = 中文原文全文） ----------
 const EN = {
+  'README 背景待补充': 'README background needs more detail',
+  'README 痛点待补充': 'README pain points need more detail',
+  'README 规格待补充': 'README specifications need more detail',
   '是否引入 litenvi 依赖': 'Use litenvi dependencies',
   '否': 'No',
   '是': 'Yes',

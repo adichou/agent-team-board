@@ -11,7 +11,7 @@ description: Agent Team Board 看板工具（atb）：用 /req /bug /dev /board 
 
 ## litenvi 模式的阶段技能
 
-当前项目任务设置 `litenvi.enabled === true` 时，AI 分析读取 [litenvi-refine](../litenvi-refine/SKILL.md)，AI 开发读取 [litenvi-dev](../litenvi-dev/SKILL.md)。分析负责规格影响说明与可执行用例修订；开发按确认的用例修改业务实现，只运行 lint 和本单关联用例，无需全量，不得通过删改用例或调整 lint 规则换取通过。该模式的阶段职责和验证范围替代下文通用流程中的「分析仅补文档」「开发补用例」及全量验证要求；领取、状态机、回执与收口铁律不变。
+当前项目任务设置 `litenvi.enabled === true` 时，AI 分析读取 [litenvi-refine](../litenvi-refine/SKILL.md)，AI 开发读取 [litenvi-dev](../litenvi-dev/SKILL.md)。分析按背景、痛点、规格三段组织，用户信息不足先引导补充，规格先正常后异常并给出所需界面设计，再推导用例影响与修订；用例文档先统计、再按规格维度分组。开发按确认的用例修改业务实现，只运行 lint 和本单关联用例，无需全量，不得通过删改用例或调整 lint 规则换取通过。该模式的阶段职责和验证范围替代下文通用流程中的「分析仅补文档」「开发补用例」及全量验证要求；领取、状态机、回执与收口铁律不变。
 
 关闭或缺省时保持下文原流程；不因技能可用而自行开启模式。任务提示词给出的技能绝对路径可直接读取，宿主是否已索引技能不影响使用。
 

@@ -1,4 +1,4 @@
 interface:
   display_name: "litenvi AI 分析"
-  short_description: "在 litenvi 模式中分析规格影响、修订黑盒用例并交接开发"
-  default_prompt: "使用 $litenvi-refine 分析当前条目的规格影响，说明并修改受影响的 Blackbox 用例，记录运行结果并交接开发。"
+  short_description: "引导补齐背景与痛点，完善正常异常规格及界面设计，再生成黑盒用例"
+  default_prompt: "使用 $litenvi-refine 按背景、痛点、规格三段完善当前条目，信息不足先引导用户，先正常后异常并提供所需界面设计，再分析影响并生成按规格分组的 Blackbox 用例。"
