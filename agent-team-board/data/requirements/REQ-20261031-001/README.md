@@ -26,7 +26,7 @@
 - [ ] litenvi 设置：批量任务分区「是否引入 litenvi 依赖」默认否、按项目隔离保存、失败保留草稿可重试、已创建任务保留启动时策略快照；旧配置缺字段或历史非布尔值按关闭读取；中英文文案同步（SC-LITENVI-01～08）。
 - [ ] litenvi 开启后的 AI 流程：Node.js 引入 `litenvi-node`、SwiftPM/Xcode 引入 `litenvi-swift`、混合项目分别引入、未识别技术栈明确报告；AI 分析补全文档、依赖锁文件、测试装配与可执行 Blackbox 用例并通过公开入口验证；开启后 AI 开发只运行 lint 与本单关联用例，无需全量（SC-LITENVI-02、SC-LITENVI-SCOPE-01）。
 - [ ] 用例修订边界：分析在 test-cases.md 列明受影响用例、规格影响与修订依据后直接修订对应用例；开发不得删改用例、放宽断言、跳过测试或修改/禁用 lint 规则与配置换取通过（SC-LITENVI-SCOPE-02、03）。
-- [ ] 交付证据：`npm run lint` 通过；本单关联可执行用例通过。2026-11-10 规则实施轮（batch-20261110-133）实测：`litenvi-req-20261031-001`（8 例）+ `litenvi-test-scope-req-20261031-001`（6 例）+ `plugin-integration-req-20261031-001`（5 例）共 19/19 通过；`roles-req-20261031-001` 60 例中 57 通过、3 失败——SC-LINT-ROLE-020（生产侧吞错规则已实现，仓库 185 处存量空/仅注释 catch 语义迁移完成后接线）、SC-LINT-ROLE-026（view.js 夹具在 classic script 分区使用 export 与 SC-LINT-ROLE-005 解析错误预期冲突）、SC-LINT-ROLE-031（装配文件夹具 `../../lib/provider.mjs` 说明符解析脱离受管区域，上一轮即失败）均为夹具或存量迁移层面的待办，需分析修订或后续迁移轮处理，不是以历史报告冒充完成。本轮同步交付：atb/managed-paths、atb/dependency-groups（未声明/仅开发依赖联查 + 依赖循环）、atb/access-levels（定义侧分级）三条自研规则与 prefix-boundary 仓内归因改造、method-access-comment 接线、.cjs/根配置/actions 分区、core-base 循环治理下沉与 73 文件 648 个 f_ 前缀存量迁移（明细见 test-report.md 2026-11-10 节）。尚待人工明确的取值（模块分层允许依赖方向、动态执行入口清单、git/URL 来源政策）按「待确认」记录，明确前不认定对应分支已满足。
+- [ ] 交付证据：`npm run lint` 通过；本单关联可执行用例通过。2026-11-10 规则实施轮（batch-20261110-133）实测：`litenvi-req-20261031-001`（8 例）+ `litenvi-test-scope-req-20261031-001`（6 例）+ `plugin-integration-req-20261031-001`（5 例）共 19/19 通过；`roles-req-20261031-001` 59 例 59 通过、全绿——SC-LINT-ROLE-020 经 2026-11-10 人工决策整例删除（生产侧吞错规则 atb/error-hygiene 在 ATB 项目保持不启用：规则保留实现、不接线，不再以 185 处存量迁移为前置待办）；SC-LINT-ROLE-026/031 的夹具缺陷（classic script 分区误用 export、装配文件相对深度错一层）已于同日经用户评审夹具修订并实测转绿，不是以历史报告冒充完成。本轮同步交付：atb/managed-paths、atb/dependency-groups（未声明/仅开发依赖联查 + 依赖循环）、atb/access-levels（定义侧分级）三条自研规则与 prefix-boundary 仓内归因改造、method-access-comment 接线、.cjs/根配置/actions 分区、core-base 循环治理下沉与 73 文件 648 个 f_ 前缀存量迁移（明细见 test-report.md 2026-11-10 节）。尚待人工明确的取值（模块分层允许依赖方向、动态执行入口清单、git/URL 来源政策）按「待确认」记录，明确前不认定对应分支已满足。
 
 ## 背景痛点
 
@@ -98,7 +98,7 @@
 | 文件归类与运行环境 | 新增或移动文件未归类、模块体系与实际环境不符；合法 ESM、CommonJS、浏览器传统脚本及明确登记的 UMD 不误报。 | 统一枚举受管 `.js`／`.mjs`／`.cjs`，用同一份路径登记表确定角色；flat config 按路径设置 `sourceType` 与 Node／浏览器 globals。未匹配角色的受管文件由检查入口报错，不能依赖 ESLint 未匹配配置时的默认处理。 |
 | 定义、导出与访问级别 | 未导出实现缺少 `f_`、私有实现直接或间接导出、测试接口以公开别名暴露，以及权限分类注释缺失或矛盾。普通数据、原生协议字段与合法接口定义不误报。 | 自定义前缀边界与权限注释规则，关联函数／方法／对象定义、具名和默认导出、再导出及 CommonJS 导出；使用作用域绑定与导出关系判断，不以名称全文匹配。区分提供 `t_` 接口和消费 `t_` 接口。 |
 | 导入方式与依赖边界 | 通配符导入、未声明第三方依赖、受管本地模块循环及违反已明确分层方向的依赖。具名／合法默认导入、内置模块和合法依赖链放行。 | AST 选择器检查 `ImportNamespaceSpecifier`；静态导入限制结合自定义加载来源归因，覆盖动态 import、require／createRequire 与别名。解析目标并规范化真实路径，构建本地依赖图检查循环和已登记分层，止于第三方包边界。 |
-| 无用代码与错误传播 | 未使用导入、变量和局部函数、无效表达式、不可达语句、可识别吞错及 finally 覆盖异常；必要副作用、预期失败捕获和清理不误报。 | 启用 `no-unused-vars`、`no-unused-expressions`、`no-unreachable`、`no-empty`、`no-unsafe-finally` 等适用核心规则，自定义规则补充仅有注释的 catch、空 Promise.catch 回调及已知吞错形态；不配置下划线名称整体忽略，不自动删除有副作用的代码。 |
+| 无用代码与错误传播 | 未使用导入、变量和局部函数、无效表达式、不可达语句、可识别吞错及 finally 覆盖异常；必要副作用、预期失败捕获和清理不误报。**（2026-11-10 人工决策：生产侧吞错 `atb/error-hygiene` 在 ATB 项目保持不启用——规则保留实现、不接线，`SC-LINT-ROLE-020` 已按同一决策删除；测试分区吞错仍由 `atb/test-quality` 检查。）** | 启用 `no-unused-vars`、`no-unused-expressions`、`no-unreachable`、`no-empty`、`no-unsafe-finally` 等适用核心规则，自定义规则补充仅有注释的 catch、空 Promise.catch 回调及已知吞错形态（测试分区）；不配置下划线名称整体忽略，不自动删除有副作用的代码。 |
 | 别名、中转与动态脚本 | 换名、解构、可选链、静态属性、返回句柄或 helper 中转不能改变真实权限；已登记动态执行入口中可确定的脚本同样受检。 | 作用域和来源传播复用于各角色检查，包归属按真实路径判定；登记入口中的静态脚本单独解析并保留诊断位置映射。受限目标或脚本无法静态确定时明确报错，不执行生产模块求值，不把普通字符串当代码。 |
 
 **各角色需要叠加的检查**
