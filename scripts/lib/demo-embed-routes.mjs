@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { resolveItemDir } from './core.mjs';
 
-const REGISTRY_PATH = () => process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
+const f_REGISTRY_PATH = () => process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
 
 // 与既有 /demo/ 端点同口径的文件名白名单与大小上限（本模块副本常量：不触碰 server.mjs 既有代码，
 // 其套件内源码 SHA 自证口径不受影响）
@@ -39,18 +39,22 @@ function f_escapeHtmlText(s) {
   }[c]));
 }
 
-// 演示页滚动条主题注入（REQ-20261107-003 内嵌体验增强）：iframe 是独立文档，不继承看板
-// scripts/web/style.css 的滚动条主题（BUG-20260903-003），演示页默认渲染系统滚动条，与看板
-// 细滚动条观感不一致。色值对齐站点两套主题变量（浅 rgba(102,116,140,.35)/.55、深
-// rgba(139,152,173,.30)/.50），并随系统深色与演示页 data-theme 开关切换。
-// 通道选择（实测结论，Chromium）：本路由回包的 iframe 带 sandbox（无 allow-same-origin），
-// opaque origin 文档的标准 scrollbar-color 渲染路径被强制为浅色白轨道且色值失效；而顶层
-// 声明标准属性又会按规范禁用 ::-webkit-* 自定义兜底——两者叠加曾导致「白贯穿条」。
-// 因此标准属性（scrollbar-width/scrollbar-color）收敛进 @supports not selector() 包裹，
-// 仅供 Firefox 等无 webkit 通道的引擎使用；Chrome/Edge/Safari 走 webkit 自定义通道。
-// 放在文档 head 最前，演示页自身如显式定义滚动条样式可按后来者优先覆盖。注入块保持纯
-// ASCII：与演示页声明的任意 charset（utf-8 / gbk 等）无编码冲突；utf-16 等编码下 latin1
-// 定位失配则自动跳过注入。
+// 演示页滚动条主题注入（REQ-20261107-003 内嵌体验增强）。双场景（实测定性，Chromium）：
+// ① iframe 内嵌（本路由回包，iframe 带 sandbox 无 allow-same-origin）：src 加载的 opaque
+//    文档滚动条外观（颜色/圆角，标准与 ::-webkit-* 两通道）由浏览器合成器绘制，文档 CSS
+//    全部无法触达——默认渲染浅色白贯穿轨道，与看板深浅色主题冲突；但布局级 CSS（隐藏类）
+//    生效。故用内嵌标记脚本给 html 加 atb-embedded 类，配套隐藏规则限定该类：文档级滚动条
+//    隐藏（html scrollbar-width:none 标准 + html/body webkit 伪元素 width:0;display:none），
+//    限定 html/body 不误伤演示页内部滚动容器（代码块等，T4 实验验证）；滚轮/触控板滚动
+//    不受影响。
+// ② 系统浏览器直接打开演示文件（无 sandbox，非 top 场景判定为 false 不加类）：外观 CSS
+//    全部生效——外观串色值对齐站点两套主题变量（浅 rgba(102,116,140,.35)/.55、深
+//    rgba(139,152,173,.30)/.50），随系统深色与演示页 data-theme 开关切换；标准属性收敛进
+//    @supports not selector() 包裹（顶层声明标准属性会按规范禁用 ::-webkit-* 兜底），
+//    仅供 Firefox 等无 webkit 通道的引擎使用。
+// 注入放在文档 head 最前，演示页自身如显式定义滚动条样式可按后来者优先覆盖。注入块保持
+// 纯 ASCII：与演示页声明的任意 charset（utf-8 / gbk 等）无编码冲突；utf-16 等编码下
+// latin1 定位失配则自动跳过注入。
 const DEMO_SCROLLBAR_THEME_CSS = ':root{--atb-sb:rgba(102,116,140,.35);--atb-sb-h:rgba(102,116,140,.55)}'
   + '@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--atb-sb:rgba(139,152,173,.30);--atb-sb-h:rgba(139,152,173,.50)}}'
   + ':root[data-theme="dark"]{--atb-sb:rgba(139,152,173,.30);--atb-sb-h:rgba(139,152,173,.50)}'
@@ -59,7 +63,15 @@ const DEMO_SCROLLBAR_THEME_CSS = ':root{--atb-sb:rgba(102,116,140,.35);--atb-sb-
   + '::-webkit-scrollbar-thumb:hover{background:var(--atb-sb-h)}'
   + '::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}'
   + '@supports not selector(::-webkit-scrollbar){html{scrollbar-width:thin;scrollbar-color:var(--atb-sb) transparent}}';
-const DEMO_SCROLLBAR_THEME_STYLE = `<style data-atb-demo-theme>${DEMO_SCROLLBAR_THEME_CSS}</style>`;
+// iframe 内嵌场景的文档级滚动条隐藏（布局级，sandbox src 下实测生效；类由标记脚本添加）
+const DEMO_SCROLLBAR_EMBED_HIDE_CSS = 'html.atb-embedded{scrollbar-width:none}'
+  + 'html.atb-embedded::-webkit-scrollbar,body.atb-embedded::-webkit-scrollbar{width:0;height:0;display:none}';
+// 内嵌标记脚本：sandbox（opaque origin）iframe 中 window!==window.top 恒可判定；
+// try 包裹防御极端环境，类名与隐藏 CSS 联动。
+const DEMO_SCROLLBAR_EMBED_MARK_JS = '<script data-atb-demo-mark>'
+  + 'try{if(window!==window.top){document.documentElement.classList.add("atb-embedded")}}catch(e){}'
+  + '</script>';
+const DEMO_SCROLLBAR_THEME_STYLE = `<style data-atb-demo-theme>${DEMO_SCROLLBAR_THEME_CSS}${DEMO_SCROLLBAR_EMBED_HIDE_CSS}</style>${DEMO_SCROLLBAR_EMBED_MARK_JS}`;
 const DEMO_SCROLLBAR_THEME_BYTES = Buffer.from(DEMO_SCROLLBAR_THEME_STYLE, 'utf8');
 
 // 定位注入点（返回字节偏移，-1 表示不注入）：显式 `<head …>` 开标签后优先（head 内容最前，
@@ -127,7 +139,7 @@ function f_resolveProjectRoot(u) {
   if (!raw) throw new Error('缺少 project 参数');
   let registry;
   try {
-    registry = JSON.parse(fs.readFileSync(REGISTRY_PATH(), 'utf8'));
+    registry = JSON.parse(fs.readFileSync(f_REGISTRY_PATH(), 'utf8'));
   } catch {
     throw new Error('项目注册表不可读');
   }

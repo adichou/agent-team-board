@@ -220,12 +220,12 @@ export function createConfig(REPO_ROOT = path.dirname(fileURLToPath(import.meta.
     message: "禁止 'import * as' 通配符导入（R8）：按实际使用的公共导出写具名导入，模块以默认导出提供接口时用默认导入",
   };
 
-  // 生产与工具共同检查（R2/R3/R9/R10/SC-LINT-ROLE-016~021/025~027/049）：边界守卫、定义侧
+  // 生产与工具共同检查（R2/R3/R9/R10/SC-LINT-ROLE-016~019/021/025~027/049）：边界守卫、定义侧
   // 分级与依赖分组联查。
-  // atb/error-hygiene（生产侧吞错，SC-LINT-ROLE-020）规则已实现（lint-rules/error-hygiene.mjs），
-  // 本轮暂不接线：仓库生产代码存量 185 处空/仅注释 catch（71 空 + 114 仅注释，scripts/lib 119、
-  // server 36、actions 20、scripts 顶层 10）均为带理由的兜底语义，按「存量违规清零、不设长期
-  // 豁免」口径需先完成逐处语义迁移再启用，避免机械改写改变 CLI 兜底行为。
+  // atb/error-hygiene（生产侧吞错）规则保留实现（lint-rules/error-hygiene.mjs），经 2026-11-10
+  // 人工决策在 ATB 项目保持不启用、不接线（对应用例 SC-LINT-ROLE-020 已按同一决策删除）；
+  // 测试分区吞错仍由 atb/test-quality 检查。后续如需启用，须先逐处语义迁移存量空/仅注释
+  // catch（此前盘点 185 处：71 空 + 114 仅注释）再接线，不得以豁免或忽略项直接放开。
   const productionCommonRules = {
     'atb/prefix-boundary': ['error', { ...prefixBoundaryBase, testFiles: [] }],
     'atb/access-levels': ['error', accessLevelsBase],
