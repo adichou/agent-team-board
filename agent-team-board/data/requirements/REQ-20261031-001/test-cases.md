@@ -2,21 +2,23 @@
 
 ## 用例统计
 
-本单共 **80** 个具名测试用例，位于 `scripts/tests/lint/` 与 `scripts/tests/setting/`，分布如下：
+本单共 **79** 个具名测试用例，位于 `scripts/tests/lint/` 与 `scripts/tests/setting/`，分布如下：
 
 | 测试文件 | 用例 | 数量 |
 | -------- | ---- | ---- |
-| [roles-req-20261031-001.test.mjs](../../../../scripts/tests/lint/roles-req-20261031-001.test.mjs) | SC-LINT-IMPORT-001、SC-LINT-PLUGIN-001、SC-LINT-ROLE-001～059 | 61 |
+| [roles-req-20261031-001.test.mjs](../../../../scripts/tests/lint/roles-req-20261031-001.test.mjs) | SC-LINT-IMPORT-001、SC-LINT-PLUGIN-001、SC-LINT-ROLE-001～057、059 | 60 |
 | [plugin-integration-req-20261031-001.test.mjs](../../../../scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs) | SC-LINT-IMPORT-001、SC-LINT-PLUGIN-001～004 | 5 |
 | [litenvi-req-20261031-001.test.mjs](../../../../scripts/tests/setting/litenvi-req-20261031-001.test.mjs) | SC-LITENVI-01～08 | 8 |
 | [litenvi-test-scope-req-20261031-001.test.mjs](../../../../scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs) | SC-LITENVI-SCOPE-01～06 | 6 |
-| **合计** | | **80** |
+| **合计** | | **79** |
 
-实现状态：全部 80 个用例均为真实行为用例。litenvi 设置与范围文件合计 14 个、plugin-integration 文件全部 5 个、roles 文件 61 个（含 1 个测试夹具用例 `testFixtureValue`，为 SC-LINT-ROLE-045 提供合规对照，不计入业务用例）全部经真实检查入口驱动并断言实际诊断；其中 17 个 roles 用例为真实行为红灯——断言在真实执行后失败，指向尚未实现或尚未接线的规则能力（见下方「本轮红灯口径」），不再使用任何 `assert.ok(false)` 占位断言。旧 `lint-req-20261031-001.test.mjs` 已删除，其历史引用不再保留，场景由 ROLE 系列用例承接；场景归属与测试策略详见 [test-strategy-review.md](./test-strategy-review.md) 与 [design.md](./design.md)。
+实现状态：全部 79 个用例均为真实行为用例。litenvi 设置与范围文件合计 14 个、plugin-integration 文件全部 5 个、roles 文件 60 个（含 1 个测试夹具用例 `testFixtureValue`，为 SC-LINT-ROLE-045 提供合规对照，不计入业务用例）全部经真实检查入口驱动并断言实际诊断；2026-11-10 规则实施轮后 roles 60 例 57 通过，剩余 3 例红灯（SC-LINT-ROLE-020 生产侧吞错接线待存量迁移、SC-LINT-ROLE-026 与 SC-LINT-ROLE-031 为夹具层冲突/缺陷，需分析修订，见「本轮红灯口径」与 test-report.md），不再使用任何 `assert.ok(false)` 占位断言。旧 `lint-req-20261031-001.test.mjs` 已删除，其历史引用不再保留，场景由 ROLE 系列用例承接；场景归属与测试策略详见 [test-strategy-review.md](./test-strategy-review.md) 与 [design.md](./design.md)。
 
 本轮（litenvi 策略批次，2026-11-10）用例影响与修订：litenvi 项目策略要求可执行 Blackbox 用例、禁止以占位断言代替行为测试，据此将 roles 文件中 54 个 `assert.ok(false, …)` 占位用例（SC-LINT-ROLE-002～044、048～058）全部修订为真实行为用例——按各自 docblock 的输入/预期在内存卷播种合法与违规对照夹具，经 lite-cmd-eslint 加载真实项目配置执行，断言退出码、规则归属、位置与误报为零；同时修复 SC-LINT-ROLE-059 夹具装配缺陷（写 provider.mjs 前未创建父目录导致 ENOENT，修复后转为真实行为红灯）。修订不改变任何用例编号、方法名与规格映射，原占位期间的规格预期全部保留为真实断言。
 
-本轮红灯口径：`node --test scripts/tests/lint/roles-req-20261031-001.test.mjs` → 61 例中 44 通过、17 失败，失败均为未实现行为造成的真实断言红灯（非装配问题，各用例内的合法对照部分先行验证通过）：SC-LINT-ROLE-004（未归类文件静默放行）、006（定义侧 f_ 分级缺失）、007（.cjs 导出面未接线前缀边界）、008（atb/method-access-comment 未在配置启用）、011（.cjs 加载形态未接线）、016（生产/工具未声明依赖联查缺失）、017（依赖循环检查缺失）、018（no-unused-vars 等未启用）、019（no-unused-expressions 未启用）、020（生产侧吞错检查缺失）、021（仓内跨文件 f_ 归因缺失）、025（生产仅开发依赖联查缺失）、026（no-undef 未启用）、027（根 eslint.config.mjs 未纳入工具分区）、031（测试角色 pkg_ 禁令/仓内来源归因缺失）、049（声明与导入分组联查缺失）、059（按引用位置分级判定未实现）。上述能力由开发阶段实现对应规则/配置后转绿；关联套件 `node --test scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs scripts/tests/setting/litenvi-req-20261031-001.test.mjs scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs` → 19/19 通过；`npm run lint` 通过。
+本轮（2026-11-10）用户评审修订：移除 SC-LINT-ROLE-058（`testRolePendingCasesAndHistoricalReportsDoNotProveCompletion`，scripts/tests/lint/roles-req-20261031-001.test.mjs）。修订原因：该用例经真实子进程仅验证 node:test 运行器对失败断言的计数与非零退出——标准工具机制，不加载 ESLint 配置、不触发任何规则，与本单交付的边界守卫无行为关联，挂在 ROLE 分组与「验收证据」维度名不副实；经用户评审确认直接移除。其余用例编号、方法名、断言与规格映射不变；被移除用例原为通过状态，17 条红灯清单不受影响。[litenvi-test-report.md](./litenvi-test-report.md) 为移除前的实测记录，保留历史口径。
+
+本轮红灯口径（2026-11-10 规则实施轮更新）：`node --test scripts/tests/lint/roles-req-20261031-001.test.mjs` → 60 例中 57 通过、3 失败。本轮已实现并转绿：SC-LINT-ROLE-004（atb/managed-paths 未归类文件报错）、006/059（atb/access-levels 定义侧分级，含初始化序列豁免与级别声明注释触发的导出核验）、007/011（.cjs 分区接线前缀边界与 require 加载归因）、008（atb/method-access-comment 接线 + t_ 库实现文件跳过）、016/025/049（atb/dependency-groups 未声明与仅开发依赖联查）、017（依赖循环检查 + core-base 下沉消除六组存量环）、018/019（no-unused-vars/no-unused-expressions/no-unreachable 于 scripts/lib 与 actions 分区启用，20 处存量清理）、021/031 消费侧（prefix-boundary 仓内 f_/pkg_ 归因）、026 的 no-undef 部分、027（根 eslint.config.mjs 工具分区）。剩余 3 例失败均已定位为非本轮实现缺口：SC-LINT-ROLE-020 预期 3（生产侧吞错规则已实现但仓库 185 处存量 catch 语义迁移未完成，暂不接线，见 test-report.md）；SC-LINT-ROLE-026（view.js 夹具在 classic script 分区使用 export 语法，与 SC-LINT-ROLE-005 的解析错误预期冲突，需分析修订夹具）；SC-LINT-ROLE-031（装配文件夹具 `../../lib/provider.mjs` 实际解析脱离受管区域，上一轮即失败，需分析修订说明符）。关联套件 `node --test scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs scripts/tests/setting/litenvi-req-20261031-001.test.mjs scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs` → 19/19 通过；`npm run lint` 通过。
 
 本次规格影响：分析的交付新增既有用例影响说明及直接修订要求，新增 SC-LITENVI-SCOPE-02（testAnalysisRevisesAffectedCases），验证分析主调度和领取结果。开发的旧「用例缺失先补齐」要求与本次禁止开发自行删改用例的规格冲突，新增 SC-LITENVI-SCOPE-03（testDevelopmentPreservesCasesAndLint），验证禁止删改用例或调整 lint 规则换取通过、用例问题交回分析，以及实际 worker-spec 不再指导开发补用例。两例均位于 scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs。SC-LITENVI-SCOPE-01 的测试范围与既有 8 条设置用例的输入、预期保持不变，不删除或放宽原断言。
 
@@ -30,11 +32,11 @@
 | 访问级别与接口边界 | 18 |
 | 依赖来源与版本政策 | 12 |
 | 用例结构与执行可靠性 | 17 |
-| 规则消费、入口一致性与验收证据 | 15 |
+| 规则消费、入口一致性与验收证据 | 14 |
 | 项目级 litenvi 设置与技术栈 | 8 |
 | AI 分析流程、界面设计与规格到用例 | 3 |
 | AI 开发范围、验证完整性与技能路由 | 3 |
-| **合计** | **80** |
+| **合计** | **79** |
 
 分组以业务规格为依据，测试文件清单仅用于定位。跨维度用例只放一个主分组；技能路由同时关联分析与开发，统计不重复。以下各组先列正常流程及正常/异常对照，再列仅针对异常恢复的场景；17 个真实红灯用例在对应能力实现前保持失败，不代表已实现覆盖。
 
@@ -597,15 +599,6 @@
 {
   "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
   "method": "testRoleStaticResultsDoNotReplaceRuntimeAndReviewEvidence"
-}
-```
-
-##### SC-LINT-ROLE-058 占位和历史结果不被计为本轮交付
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRolePendingCasesAndHistoricalReportsDoNotProveCompletion"
 }
 ```
 
