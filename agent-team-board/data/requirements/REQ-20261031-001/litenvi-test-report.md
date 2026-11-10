@@ -71,3 +71,19 @@
 - litenvi-refine 的「编写并运行 Blackbox 用例」章节新增 12 类断言维度、适用条件与独立观测来源，三个完整组合场景及基线、负向断言等待与诊断要求。
 - 语义复核确认：具有状态/副作用的业务不能只凭响应成功；写入需验证最终存储和不应发生的变化；期望值独立于被测业务算法；纯计算接口不虚构外部环境测试，缺口按未覆盖如实交接。
 - skill-creator quick_validate 通过；相关既有技能回归 5/5、npm run lint 与本轮差异检查通过。本轮仅改技能与说明，没有修改用例、业务实现或 lint 规则；未跑全量、未测覆盖率。
+
+
+## 从用例文档保留的既有运行与验证记录
+
+- 运行命令（项目根执行）：`node --test scripts/tests/setting/litenvi-req-20261031-001.test.mjs scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs` → 16/16 通过、0 失败、0 跳过；`node --test scripts/tests/lint/roles-req-20261031-001.test.mjs` → 61 例中 6 通过、55 失败。`npm run lint` 状态以当轮开发记录为准。
+- 预期红灯口径：roles 套件 55 条失败为规则能力实现前的 TDD 预期红灯（SC-LINT-ROLE-002～044、048～058 为 `assert.ok(false, 中文说明)` 占位；SC-LINT-ROLE-059 在夹具播种时因父目录不存在 ENOENT）。这些用例在对应 lint 规则实现并通过真实判断前保持失败，不得删改断言、改为 skip/todo 或以历史报告冒充通过。
+- 依赖与环境：`litenvi-node` 以 `file:../litenvi-node`（0.1.0）在根 `package.json` dependencies 声明并实际可解析；用例经 litenvi 门面访问环境，mock/inject 显式声明并清理。
+
+
+## 补充验证：三段式分析、用户引导与规格分组用例
+
+- 新增 SC-LITENVI-SCOPE-05/06：实际提示词与旧文档检查先产生规格对应红灯，再实现新流程与格式兼容。缺依赖或工具装配问题单独排查，不计为有效业务红灯。
+- 设置、分析/开发 Agent、引导答复续跑、旧格式 UI 演示及国际化等关联回归共 87/87 通过；npm run lint 通过。现有引导完整往返继续使用既有 refine hold 回归验证，未伪造人工答案。
+- 需求与 Bug 的完整三段式不误报旧标题缺失；背景、痛点、规格占位仍提示；嵌套界面展示缺实际演示时拒绝 done，补齐产物后运行账本实际为 done，业务条目仍为 accepted。Bug 标题的 UI 信息仍参与门槛。
+- litenvi-refine 与 atb-test-writing 通过 skill-creator 结构校验；用例文档核验保留 80 个唯一引用、按 8 个规格维度分组，正文仅统计与具体用例两部分，历史运行记录保存在本报告。
+- 当前项目已开启 litenvi，依约仅运行 lint 与关联用例，未跑全量、未测覆盖率。既有 54 个占位及其他历史失败不计为本轮通过或整单完成。
