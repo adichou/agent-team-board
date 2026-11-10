@@ -1,4 +1,4 @@
 interface:
-  display_name: "litenvi AI 开发"
-  short_description: "按确认的黑盒用例实现业务，保持用例与 lint 规则并验证收口"
-  default_prompt: "使用 $litenvi-dev 按 AI 分析确认的用例实现当前条目，运行 lint 和本单关联测试，遵守验证完整性要求并收口。"
+  display_name: "AI 开发（通用 / litenvi）"
+  short_description: "按确认规格开发，统一控件样式和文档表达，按需应用 litenvi"
+  default_prompt: "使用 $litenvi-dev 的通用要求实现当前需求，保持 UI 样式一致、验证标准不变和文档易读；项目已开启 litenvi 时再执行专属流程。"

@@ -1,4 +1,4 @@
 interface:
-  display_name: "litenvi AI 分析"
-  short_description: "引导补齐背景与痛点，完善正常异常规格及界面设计，再生成黑盒用例"
-  default_prompt: "使用 $litenvi-refine 按背景、痛点、规格三段完善当前条目，信息不足先引导用户，先正常后异常并提供所需界面设计，再分析影响并生成按规格分组的 Blackbox 用例。"
+  display_name: "AI 分析（通用 / litenvi）"
+  short_description: "通用需求分析和黑盒用例设计，开启 litenvi 时核查能力缺口"
+  default_prompt: "使用 $litenvi-refine 的通用流程完善背景、痛点、规格和用例；项目已开启 litenvi 时先核查能力缺口，缺口未满足前不以本地扩展绕过。"
