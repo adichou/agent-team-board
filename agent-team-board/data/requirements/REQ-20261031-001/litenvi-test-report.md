@@ -75,8 +75,8 @@
 
 ## 从用例文档保留的既有运行与验证记录
 
-- 运行命令（项目根执行）：`node --test scripts/tests/setting/litenvi-req-20261031-001.test.mjs scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs` → 16/16 通过、0 失败、0 跳过；`node --test scripts/tests/lint/roles-req-20261031-001.test.mjs` → 61 例中 6 通过、55 失败。`npm run lint` 状态以当轮开发记录为准。
-- 预期红灯口径：roles 套件 55 条失败为规则能力实现前的 TDD 预期红灯（SC-LINT-ROLE-002～044、048～058 为 `assert.ok(false, 中文说明)` 占位；SC-LINT-ROLE-059 在夹具播种时因父目录不存在 ENOENT）。这些用例在对应 lint 规则实现并通过真实判断前保持失败，不得删改断言、改为 skip/todo 或以历史报告冒充通过。
+- 运行命令（项目根执行）：`node --test scripts/tests/setting/litenvi-req-20261031-001.test.mjs scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs` → 19/19 通过、0 失败、0 跳过（litenvi 设置 8 例 + 范围 6 例 + 插件集成 5 例）；`node --test scripts/tests/lint/roles-req-20261031-001.test.mjs` → 61 例中 44 通过、17 失败。`npm run lint` 通过（本轮实测）。
+- 预期红灯口径（2026-11-10 litenvi 策略轮更新）：roles 套件 54 个原 `assert.ok(false)` 占位用例已全部改为真实行为用例；17 条失败均为未实现行为造成的真实断言红灯（SC-LINT-ROLE-004/006/007/008/011/016/017/018/019/020/021/025/026/027/031/049/059，逐项缺口映射见 [test-cases.md](./test-cases.md)「本轮红灯口径」），各用例内的合法对照断言先行验证通过。这些用例在对应 lint 规则实现并通过真实判断前保持失败，不得删改断言、改为 skip/todo 或以历史报告冒充通过。
 - 依赖与环境：`litenvi-node` 以 `file:../litenvi-node`（0.1.0）在根 `package.json` dependencies 声明并实际可解析；用例经 litenvi 门面访问环境，mock/inject 显式声明并清理。
 
 
@@ -100,3 +100,20 @@
 
 - 删除「项目切换时旧响应迟到」组合示例，将异步与隔离维度以及保存示例按通用项目的实际业务入口、边界与状态表达。
 - 技能结构校验、5 条相关既有技能回归、npm run lint 及差异检查通过；未新增文档关键词测试，未改运行时代码、用例或 lint 规则，未跑全量或测量覆盖率。
+
+
+## 补充验证：占位断言全面转为真实 Blackbox 行为用例（2026-11-10 litenvi 策略轮）
+
+- 修订范围：`scripts/tests/lint/roles-req-20261031-001.test.mjs` 中 SC-LINT-ROLE-002～044、048～058 共 54 个用例从 `assert.ok(false, …)` 占位断言改为真实行为测试——按各自 docblock 输入/预期在 lite-fs 内存卷播种合法与违规夹具（多角色矩阵、受限包来源、软链、加载形态、测试规范形态、package.json 快照等），经 lite-cmd-eslint 以 Node 原生 `await import()` 加载真实 `eslint.config.mjs` 与 `lint-rules/` 规则执行检查，断言退出码、规则归属（ruleId/severity/行列）、诊断文本与合法对照零误报；并修复 SC-LINT-ROLE-059 夹具装配缺陷（provider.mjs 父目录未创建导致 ENOENT）。
+- 实测命令与结果：`node --test scripts/tests/lint/roles-req-20261031-001.test.mjs` → 61 例中 44 通过、17 失败；17 条失败逐项核对均为未实现或未接线能力的真实断言红灯（每个红灯用例内的合法对照断言先行执行并通过；非缺依赖、解析失败或环境穿透）。关联套件 `node --test scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs scripts/tests/setting/litenvi-req-20261031-001.test.mjs scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs` → 19/19 通过；`npm run lint` 通过（本文件自身亦受 atb 用例规范与来源角色约束）。
+- 新增真实可观测覆盖（本轮转绿部分示例）：排除路径不递归审计（ROLE-002）、角色按路径判定（003）、模块体系四类环境（005）、f_ 导出面泄漏三种 ESM 形态（007 前三快照）、t_ 提供与公开别名/生产消费（009）、前缀误报防护（010）、加载形态同权限（011 前 three）、别名/解构/句柄/转调归因（012）、真实路径与软链包归属（013）、evaluate 静态脚本（014）、通配符导入全角色（015）、跨包 pkg_（022）、t_ 生产消费四形态（023）、helper 中转测试能力（024）、工具权限与自检（027/028/029/030）、角色化能力登记（032）、装配入口链（033）、环境门面边界（034）、R5 用例规范全家（035～044）、本地依赖白名单（048）、git/URL 待确认不虚构（050）、入口一致性真实 npm run lint（051）、合法违规矩阵（052）、诊断定位（053）、窄例外（054）、命令真实执行与内存边界（055/056）、静态边界（057）、占位计失败的真实运行器行为（058，原生 node --test 子进程并清理 NODE_TEST_CONTEXT 避开递归运行保护）。
+- 未覆盖与边界：17 条红灯对应能力（定义侧分级、引用位置分级、.cjs/根配置分区接线、method-access-comment 启用、未声明/仅开发依赖联查、依赖循环、no-unused-vars/no-unused-expressions/no-undef、生产侧吞错、未归类文件报错、测试角色 pkg_ 禁令）由开发阶段实现；编辑器/CI 实际执行环境的同一性以 ROLE-051 的单一 flat config 与门禁接线为据，真实 CI 流水线执行仍待交付证据；本轮未测量覆盖率，不申报数值。
+
+
+## 补充验证：通用技能与 litenvi 专属指导
+
+本轮修改技能及相关入口文档，没有修改业务代码、可执行测试或 lint 规则。两个技能的结构校验通过；技能与命令的既有回归测试共 22 项全部通过；npm run lint 通过。
+
+逐段核对了以下场景：未安装 litenvi、未使用 ATB 的项目可以直接采用通用部分，不会因此获得跳过原检查的许可；已开启模式且缺少框架能力时，先等待上游补齐、复验并重新分析；普通业务代理打桩不被误认为框架扩展；用户批准的本地扩展只限批准范围。开发检查包括关闭、取消等次要控件及主题、交互状态。四类文档先给可读说明，再保留必要的技术证据。
+
+以上场景核对属于文档审阅，不是对真实项目执行了一轮模型分析或 UI 验证。本轮未修复截图按钮，未执行全量测试，也未测量覆盖率；相关回归通过不代表整单其他失败已解决。同一条目已有的测试修订与运行记录保留原文，不计为本轮新增成果。
