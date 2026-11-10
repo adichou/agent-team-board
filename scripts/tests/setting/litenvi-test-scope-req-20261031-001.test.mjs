@@ -1,6 +1,7 @@
 // 通过设置页和 Agent CLI 核验开启后的测试范围要求，以及默认关闭的兼容行为。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { openBoard, boardData, item, PROJECT_ROOT } from '../lite-board.mjs';
 import { createMockAgent } from '../mock-agent.mjs';
 
@@ -94,4 +95,44 @@ test('SC-LITENVI-SCOPE-03 开发不得删改用例或修改lint规则换取通�
   assert.match(spec, /用例缺失.*先返回 AI 分析阶段.*用例修订.*继续开发/, '用例缺失或规格不一致应先返回分析修订后再开发');
   assert.doesNotMatch(spec, /缺失或不完整的用例先补齐并跑红/, '开发执行规范不能残留自行补齐用例的旧要求');
   assert.doesNotMatch(spec, /test-cases\.md 补用例跑红|先补用例跑红/, '开启后的开发规范不能继续指示开发执行者修改用例');
+});
+
+/**
+ * 场景：开启 litenvi 后，两阶段任务指向可直接读取的各自技能文件；关闭保持原提示词。
+ * 输入：【文件】Node 项目、accepted 需求和 planned Bug；【界面】分别关闭、开启 litenvi；【Agent】创建并领取两阶段任务。
+ * 预期：分析引用 litenvi-refine，开发引用 litenvi-dev，路径来自当前插件且文件可读；关闭不新增技能指令。
+ * 单号：REQ-20261031-001。
+ */
+test('SC-LITENVI-SCOPE-04 按阶段接入可读取的技能入口', async function testLitenviPhaseSkillEntrypoints(t) {
+  // 输入：从真实页面保存模式，实际创建、领取任务。
+  for (const enabled of [false, true]) {
+    const f = await openBoard(t, boardData({ items: [item(1, { status: 'accepted' }), item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed(fs) {
+      fs.writeFileSync(`${PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
+    } }));
+    await f.page.locator('.view-tab[data-view="settings"]').click();
+    await f.page.locator('#tsLitenvi').selectOption(String(enabled));
+    await f.page.locator('#tsSave').click();
+    await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
+    const agent = createMockAgent({ projectRoot: PROJECT_ROOT });
+    const analysis = await agent.json(['refine', 'create']);
+    const analysisRun = await agent.json(['refine', 'next', '--by', 'skill-analysis']);
+    const development = await agent.json(['batch', 'create']);
+    const developmentRun = await agent.json(['batch', 'next', '--by', 'skill-development']);
+    const spec = f.environment.fs.readTextFile(developmentRun.workerSpec);
+    const refinePath = fileURLToPath(new URL('../../../skills/litenvi-refine/SKILL.md', import.meta.url));
+    const devPath = fileURLToPath(new URL('../../../skills/litenvi-dev/SKILL.md', import.meta.url));
+
+    // 预期 1：技能路由属于实际阶段，主调度与执行者拿到相同且可读取的插件资源。
+    if (enabled) {
+      assert.ok(analysis.prompt.includes(`litenvi-refine skill：${refinePath}`), '分析主调度应给出当前插件的 refine 技能路径');
+      assert.ok(analysisRun.testingInstructions.includes(`litenvi-refine skill：${refinePath}`), '分析领取指令应携带相同 refine 技能路径');
+      assert.ok(development.prompt.includes(`litenvi-dev skill：${devPath}`), '开发主调度应给出当前插件的 dev 技能路径');
+      assert.ok(spec.includes(`litenvi-dev skill：${devPath}`), '开发执行规范应携带相同 dev 技能路径');
+      assert.doesNotThrow(() => f.environment.fs.readTextFile(refinePath), undefined, '分析提示词引用的技能文件必须可读取');
+      assert.doesNotThrow(() => f.environment.fs.readTextFile(devPath), undefined, '开发提示词引用的技能文件必须可读取');
+    } else {
+      assert.doesNotMatch(analysis.prompt, /litenvi-refine skill：/, '关闭时分析不能新增 litenvi 技能要求');
+      assert.doesNotMatch(development.prompt + spec, /litenvi-dev skill：/, '关闭时开发及执行规范不能新增 litenvi 技能要求');
+    }
+  }
 });
