@@ -282,3 +282,12 @@ lite-cmd-eslint 移除同步迷你加载器、import/export 改写、eval/new Fu
 在共用 litenvi 策略中，分析新增「先说明受影响用例与修订原因，再直接修改可执行用例」要求；开发新增禁止以删改用例、放宽断言或调整 lint 规则/配置等手段换取通过的硬约束。移除开发阶段自行补齐用例的旧指令，改为先交回分析修订；开启时改写 worker-spec 与后台开发原来的「补用例跑红」步骤，关闭仍保持原提示词。
 
 两项新增验收通过真实设置页开启、Agent CLI 创建并领取任务，核验分析主调度/领取指令以及开发主调度/实际 worker-spec。中英文 AGENTS 同步条件约束，仍按根文档规则保留工作区；未修改 ESLint 规则或配置，未删减既有断言。
+
+
+## 2026-11-10 补充：litenvi 分阶段技能
+
+- 按 skill-creator 创建 skills/litenvi-refine 与 skills/litenvi-dev，分别包含 SKILL.md、宿主 UI 元数据；分析技能的 references/node.md 与 references/swift.md 按技术栈读取，不强制加载无关分支。技能只在目标项目已开启 litenvi 时适用，不能因已安装而自行改项目配置。
+- 分析技能承担规格映射、受影响用例说明、可执行测试与装配、实际运行及交接；开发技能保持已确认用例和 lint 规则，发现用例问题先交回分析。Swift 参考明确生命周期、TaskLauncher drain、identifier、NavigationLink 覆盖边界和真实 UI 自动化授权，不假定 ut-swift 在所有机器可用；当前环境可用时先读取。
+- 共用策略按阶段加入技能名和基于 import.meta.url 解析的当前插件绝对路径，不依赖宿主技能列表或硬编码个人工作区。主技能和 /dev 命令增加模式路由，关闭时保留原工作流。
+- 插件的 Codex/ZCode manifest 已将 ./skills 设为技能根，无需新增 manifest 字段。本机依 skill-ops 将 ~/AISkills/litenvi-* 链接到仓库技能，~/.zcode/skills/litenvi-* 链接到对应 ~/.codex/skills/litenvi-*；现有入口不覆盖。经链接读取时先解析真实路径，保证同插件的相对资源可达。
+- 新增一条页面/Agent CLI 集成用例先红后绿：验证两阶段的主调度和领取规范引用各自可读的文件，关闭不新增引用。文档结构由官方 quick_validate 校验，参考链接、UI 元数据和本机链接另行检查；未调用模型进行独立代理前向评估，不把结构校验当作未来代理必然遵循规则的证明。
