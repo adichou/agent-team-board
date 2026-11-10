@@ -11,11 +11,10 @@
   p { opacity: .75; } label { display: block; margin: 18px 0 6px; }
   select,button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #8888; }
   button { background: #3764d9; color: white; cursor: pointer; margin-right: 12px; }
-  pre { white-space: pre-wrap; padding: 16px; background: #8881; border-radius: 6px; }
   #status { color: #568b41; } small { opacity: .7; }
 </style>
 <h1>设置 · 批量任务</h1>
-<p>项目级配置演示。保存后查看后续 AI 任务的行为；当前任务保持启动时的策略。</p>
+<p>项目级配置演示。保存仅对后续新任务生效，当前任务保持启动时的策略。</p>
 <section>
   <h2>批量任务</h2>
   <p>两类批量任务均为子代理模式，子代理模型跟随主调度会话；保存仅对后续新任务生效。</p>
@@ -26,30 +25,12 @@
   <p>默认否。开启后，AI 分析按 Node.js / Swift 技术栈引入 litenvi-node / litenvi-swift 并编写 Blackbox 测试；AI 开发以 lint 和本单用例通过为目标。</p>
   <button id="save" type="button">保存批量任务设置</button><span id="status" role="status">已加载设置</span>
 </section>
-<section>
-  <h2>后续任务预览</h2>
-  <label for="stack">演示技术栈</label>
-  <select id="stack"><option value="node">Node.js</option><option value="swift">Swift</option><option value="other">未识别</option></select>
-  <pre id="preview" aria-live="polite"></pre>
-</section>
 <script>
   const enabled = document.querySelector('#enabled');
-  const stack = document.querySelector('#stack');
   const status = document.querySelector('#status');
-  let saved = false;
-  function render() {
-    const library = stack.value === 'node' ? 'litenvi-node（npm）' : 'litenvi-swift（SwiftPM）';
-    document.querySelector('#preview').textContent = !saved
-      ? 'AI 分析：保持当前文档完善提示词。\nAI 开发：保持当前开发提示词。'
-      : stack.value === 'other'
-        ? '未识别到支持的 Node.js 或 Swift 技术栈。明确报告原因并请求确认，不编造库或测试结果。'
-        : `依赖：${library}\nAI 分析：引入项目依赖并编写可执行 Blackbox 测试用例，补全测试文档。\nAI 开发：lint 静态扫描和本需求或 Bug 所涉及的测试用例执行通过。`;
-  }
   enabled.addEventListener('change', () => { status.textContent = '有未保存的更改'; });
   document.querySelector('#save').addEventListener('click', () => {
-    saved = enabled.value === 'true'; status.textContent = '已保存，仅对后续启动的任务生效'; render();
+    status.textContent = '已保存，仅对后续启动的任务生效';
   });
-  stack.addEventListener('change', render);
-  render();
 </script>
 </html>
