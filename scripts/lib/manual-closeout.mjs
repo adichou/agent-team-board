@@ -17,17 +17,17 @@
 // 故本编排独立成模块，由 CLI 在 core.report 成功后调用（历史上与 REQ-20260914-007 管理记录
 // 提交的 CLI 编排同一模式；该闭环已随 BUG-20260918-002 下线）。
 
-import { autoCommitForRun, readManualRun, saveManualRunResult } from './git-flow.mjs';
-import { commitIncompleteReason, confirmOf, declareCommitConfirm } from './confirm-store.mjs';
+import { i_autoCommitForRun, i_readManualRun, i_saveManualRunResult } from './git-flow.mjs';
+import { i_commitIncompleteReason, i_confirmOf, i_declareCommitConfirm } from './confirm-store.mjs';
 
 const f_clip = (s, n) => String(s ?? '').slice(0, n);
 
 // 手动收口（永不抛错：失败原样记录在结果中，改动保留在工作区，重复上报可重试）。
 // 返回 { skipped, suspended: { itemId, reason } | null, autoCommit: <autoCommitForRun 结果> }。
-export function closeoutManualReport({ dataDir, projectRoot, itemId }) {
+export function i_closeoutManualReport({ dataDir, projectRoot, itemId }) {
   // 已挂起待人工确认提交：提交动作转入确认闭环（重新核验 / 确认并继续的授权补交），
   // 不越权重放提交——与批量通道 retryAutoCommit 对挂起运行的重试守卫同口径。
-  const waiting = confirmOf(dataDir, itemId);
+  const waiting = i_confirmOf(dataDir, itemId);
   if (waiting && waiting.kind === 'develop' && waiting.state === 'waiting') {
     return {
       skipped: true,
@@ -39,7 +39,7 @@ export function closeoutManualReport({ dataDir, projectRoot, itemId }) {
       },
     };
   }
-  const run = readManualRun(dataDir, itemId);
+  const run = i_readManualRun(dataDir, itemId);
   if (!run) {
     // 历史认领（本机制上线前无快照）：无归因基线。不做猜测归因，也不登记无法经确认
     // 闭环解除的挂起（无快照的确认记录无法核验/补交，会把项目卡死在 waiting）——明确
@@ -54,9 +54,9 @@ export function closeoutManualReport({ dataDir, projectRoot, itemId }) {
       },
     };
   }
-  const autoCommit = autoCommitForRun({ dataDir, projectRoot, run });
-  const saved = saveManualRunResult(dataDir, itemId, autoCommit);
-  const reason = commitIncompleteReason(autoCommit);
+  const autoCommit = i_autoCommitForRun({ dataDir, projectRoot, run });
+  const saved = i_saveManualRunResult(dataDir, itemId, autoCommit);
+  const reason = i_commitIncompleteReason(autoCommit);
   if (!reason) {
     return { skipped: false, suspended: null, autoCommit };
   }
@@ -67,7 +67,7 @@ export function closeoutManualReport({ dataDir, projectRoot, itemId }) {
   // 如实并入挂起原因供人工核对。
   let suspended = { itemId, reason };
   try {
-    declareCommitConfirm(dataDir, { run: saved || run, batch: null, autoCommit, projectRoot });
+    i_declareCommitConfirm(dataDir, { run: saved || run, batch: null, autoCommit, projectRoot });
   } catch (e) {
     suspended = { itemId, reason: f_clip(`${reason}；挂起登记失败：${e && e.message ? e.message : e}`, 200) };
   }

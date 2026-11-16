@@ -1,5 +1,5 @@
 // 应用 action 的统一装配入口：业务域互相调用，View 只提供输入与显示能力。
-export function createApplicationActions(ports) {
+function f_createApplicationActions(ports) {
   const {
     state, projPanel, editSide, holdSide, confirmSide,
     homepageSettings, releaseTargetSettings, VIEWS, HIDDEN_VIEWS, HIDDEN_VIEW_LABEL,
@@ -43,14 +43,14 @@ export function createApplicationActions(ports) {
       toast,
       renderHolds,
       confirmDoneGuard: (...args) => holdInteractionActions().confirmDoneGuard(...args),
-      postTransition: (...args) => postTransition(...args),
+      postTransition: (...args) => i_postTransition(...args),
       renderBatchDrawer,
       appendRunLog: (...args) => appActions().readRunLog(...args),
       renderProjScanBar,
       renderProjPanelList,
       projNotice,
       closeProjPanel: (...args) => appActions().closeProjectPanel(...args),
-      switchProject: (...args) => switchProject(...args),
+      switchProject: (...args) => i_switchProject(...args),
       shortProject,
       refreshHealth: (...args) => refreshHealth(...args),
       poll: (...args) => boardInteractionActions().poll(...args),
@@ -59,7 +59,7 @@ export function createApplicationActions(ports) {
       syncProjectUrl,
       initFileBoard,
       renderSettingsView,
-      scopeIdsFor: (...args) => scopeIdsFor(...args),
+      scopeIdsFor: (...args) => i_scopeIdsFor(...args),
       renderBoard,
       refreshDrawer: (...args) => itemInteractionActions().refreshDrawer(...args),
       closeDocCtxMenu,
@@ -141,7 +141,7 @@ export function createApplicationActions(ports) {
       refreshGitState: (...args) => appActions().refreshGitState(...args),
       refreshLayoutState: (...args) => appActions().refreshLayoutState(...args),
       ensureTaskSettings: (...args) => appActions().ensureTaskSettings(...args),
-      switchProject: (...args) => switchProject(...args),
+      switchProject: (...args) => i_switchProject(...args),
       setView: (...args) => appActions().setView(...args),
       homepageSettings, releaseTargetSettings,
       paintSettingsView: paintSettingsView,
@@ -189,7 +189,7 @@ export function createApplicationActions(ports) {
       setView: (...args) => appActions().setView(...args),
       poll: (...args) => boardInteractionActions().poll(...args),
       setBusy: (busy) => { appActions().setShotBusy(busy); setNewFormBusy(busy); },
-      revealDiscussion: (id) => window.ATBOncall?.reveal(id)
+      revealDiscussion: (id) => window.pkg_ATBOncall?.reveal(id)
     });
     return newFormActionsInstance;
   }
@@ -207,7 +207,7 @@ export function createApplicationActions(ports) {
       showUiDemoFrame,
       showUiDemoFailed,
       focusEditTitle,
-      acceptItems: (...args) => acceptItems(...args),
+      acceptItems: (...args) => i_acceptItems(...args),
       closeDrawer: (...args) => appActions().closeDrawer(...args),
       closeEditPanel: (...args) => appActions().closeEditPanel(...args),
       confirmDoneGuard: (...args) => holdInteractionActions().confirmDoneGuard(...args),
@@ -215,7 +215,7 @@ export function createApplicationActions(ports) {
       editSide,
       openEditPanel,
       poll: (...args) => boardInteractionActions().poll(...args),
-      postTransition: (...args) => postTransition(...args),
+      postTransition: (...args) => i_postTransition(...args),
       readEditInput,
       refreshAfterTransition: (...args) => appActions().refreshAfterTransition(...args),
       refreshDrawer: (...args) => itemInteractionActions().refreshDrawer(...args),
@@ -321,9 +321,9 @@ export function createApplicationActions(ports) {
     return {
       state,
       candidates: {
-        acceptance: () => submittedItems(),
-        plan: () => planCandidates(),
-        impl: () => implCandidates(),
+        acceptance: () => i_submittedItems(),
+        plan: () => i_planCandidates(),
+        impl: () => i_implCandidates(),
       },
       sync: {
         acceptance: () => syncAcceptance(),
@@ -339,12 +339,12 @@ export function createApplicationActions(ports) {
     // 与选择器/目标条回调均由 action 驱动；返回 health 载荷供 boot 提取 defaultProject。
     return window.ATBActions.project.refreshProjectRegistry(projectComponents());
   }
-  async function switchProject(p) {
+  async function i_switchProject(p) {
     // 切换业务委托 action：按项目隔离重置全部业务态 → 注册表重拉 → 跨模块重置 → 首轮刷新
     // 与快照覆盖（详见 actions/project.mjs switchProject 契约；空目标/同名由 action 幂等早退）。
     await window.ATBActions.project.switchProject(projectComponents(), p);
   }
-  function searchVisibleItems(items) {
+  function i_searchVisibleItems(items) {
     return window.ATBActions.items.searchVisibleItems({ state }, items);
   }
   function detectNewItem(b) {
@@ -353,39 +353,39 @@ export function createApplicationActions(ports) {
   function applyReqFilter(items) {
     return window.ATBActions.board.filterBoardItems({ state }, items);
   }
-  function scopeIdsFor(id) {
+  function i_scopeIdsFor(id) {
     return window.ATBActions.items.scopeIdsFor({ state }, id);
   }
-  function drawerNeighbors() {
+  function i_drawerNeighbors() {
     return window.ATBActions.items.drawerNeighbors({ state });
   }
-  function submittedItems() {
+  function i_submittedItems() {
     return window.ATBActions.items.submittedItems({ state });
   }
-  function currentLaneSelection() {
+  function i_currentLaneSelection() {
     return window.ATBActions.items.currentLaneSelection({ state });
   }
-  async function acceptItems(ids, { single = false } = {}) {
+  async function i_acceptItems(ids, { single = false } = {}) {
     // 批量委托 action：防重入 / 资格过滤 / 项目身份守卫 / 失败保留勾选 / single 撤销全在 action
     return window.ATBActions.items.acceptItems(batchComponents(), ids, { single });
   }
-  async function postTransition(id, to, opts = {}) {
+  async function i_postTransition(id, to, opts = {}) {
     return window.ATBActions.items.postTransition({ state }, id, to, opts);
   }
   async function refreshHolds() {
     return window.ATBActions.holds.refreshHoldList(holdComponents());
   }
-  function implCandidates() {
+  function i_implCandidates() {
     return window.ATBActions.items.implCandidates({ state }); // 资格口径归 items action（薄壳）
   }
-  function plannedQueue() {
+  function i_plannedQueue() {
     return window.ATBActions.items.plannedQueue({ state });
   }
   async function removeFromPlan(ids, { single = false } = {}) {
     // 批量委托 action：资格过滤（开发中单出局并附注）/ single 撤销 / 失败保留勾选全在 action
     return window.ATBActions.items.removeFromPlanItems(batchComponents(), ids, { single });
   }
-  function planCandidates() {
+  function i_planCandidates() {
     return window.ATBActions.items.planCandidates({ state }); // 资格口径归 items action（薄壳）
   }
   async function moveToPlan(ids) {
@@ -396,10 +396,10 @@ export function createApplicationActions(ports) {
     // 批量委托 action：资格过滤（完善中单被服务端拦截计失败）/ 失败保留勾选全在 action
     return window.ATBActions.items.rejectToSubmittedItems(batchComponents(), ids);
   }
-  function buildDocRef({ id, name, path, start, end, text }) {
+  function i_buildDocRef({ id, name, path, start, end, text }) {
     return window.ATBActions.items.buildDocRef({ id, name, path, start, end, text });
   }
-  function shotValidate(name, size) {
+  function i_shotValidate(name, size) {
     return window.ATBActions.items.shotValidate(name, size, appActions().shotDraft().shots.length);
   }
   async function shotServeSupportsAttachments() {
@@ -412,7 +412,7 @@ export function createApplicationActions(ports) {
     // 页面化后不再有抽屉遮罩；保留状态重置供项目切换复用
     appActions().closeBatch();
   }
-  async function refreshWorkspaceApps(force = false) {
+  async function i_refreshWorkspaceApps(force = false) {
     return window.ATBActions.project.refreshWorkspaceApps(taskComponents(), { force });
   }
   async function refreshCommitStatus() {
@@ -432,29 +432,29 @@ export function createApplicationActions(ports) {
     get confirms() { return confirmInteractionActions(); },
     get board() { return boardInteractionActions(); },
     refreshHealth,
-    switchProject,
-    searchVisibleItems,
+    switchProject: i_switchProject,
+    searchVisibleItems: i_searchVisibleItems,
     detectNewItem,
     applyReqFilter,
-    scopeIdsFor,
-    drawerNeighbors,
-    submittedItems,
-    currentLaneSelection,
-    acceptItems,
-    postTransition,
+    scopeIdsFor: i_scopeIdsFor,
+    drawerNeighbors: i_drawerNeighbors,
+    submittedItems: i_submittedItems,
+    currentLaneSelection: i_currentLaneSelection,
+    acceptItems: i_acceptItems,
+    postTransition: i_postTransition,
     refreshHolds,
-    implCandidates,
-    plannedQueue,
+    implCandidates: i_implCandidates,
+    plannedQueue: i_plannedQueue,
     removeFromPlan,
-    planCandidates,
+    planCandidates: i_planCandidates,
     moveToPlan,
     rejectToSubmitted,
-    buildDocRef,
-    shotValidate,
+    buildDocRef: i_buildDocRef,
+    shotValidate: i_shotValidate,
     shotServeSupportsAttachments,
     discussionServeSupportsAttachments,
     closeBatchDrawer,
-    refreshWorkspaceApps,
+    refreshWorkspaceApps: i_refreshWorkspaceApps,
     refreshCommitStatus,
     saveFileSnapshot
   };
@@ -463,7 +463,7 @@ export function createApplicationActions(ports) {
 // REQ-20261007-001（AM-08）：测试证据域装配适配器——延迟实例化 testing 域，供装配层
 //（View / 应用装配）组合到详情与页签接线；迟到结果按「项目 | 条目」键隔离（testing 域合同）。
 // 独立导出而非改 createApplicationActions：工厂内全部委托函数属既有覆盖口径，不宜整体重测。
-export function createTestingDomain({ state }) {
+function f_createTestingDomain({ state }) {
   let instance = null;
   return {
     get actions() {
@@ -473,5 +473,5 @@ export function createTestingDomain({ state }) {
   };
 }
 
-// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { createApplicationActions, createTestingDomain };
+// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { createApplicationActions: f_createApplicationActions, createTestingDomain: f_createTestingDomain };

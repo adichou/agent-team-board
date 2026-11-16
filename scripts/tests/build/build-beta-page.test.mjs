@@ -5,11 +5,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBuild, selectVersion, VERSION } from './lite-build-util.mjs';
-import { CONFIG_FILE } from '../lite-board.mjs';
+import { t_openBuild, t_selectVersion, t_VERSION } from './lite-build-util.mjs';
+import { t_CONFIG_FILE } from '../lite-board.mjs';
 
-const CAP_FAILED = {
-  ...VERSION, id: 'BLD-20261008-002', name: '能力缺失版', version: '1.0.1',
+const f_CAP_FAILED = {
+  ...t_VERSION, id: 'BLD-20261008-002', name: '能力缺失版', version: '1.0.1',
   beta: {
     status: 'failed', version: '1.0.1', build: '101', whatsNew: null, sku: null,
     startedAt: '2026-09-30T00:00:00.000Z', completedAt: null, simulated: false,
@@ -30,12 +30,12 @@ const CAP_FAILED = {
   },
 };
 
-async function openBetaTab(t, version) {
-  const f = await openBuild(t, { versions: [version], seed(fs) {
-    fs.writeFileSync(CONFIG_FILE, JSON.stringify({ version: 1, revision: 1, productIds: { project: 'demo' }, releaseTargets: { project: 'app-store' } }));
+async function f_openBetaTab(t, version) {
+  const f = await t_openBuild(t, { versions: [version], seed(fs) {
+    fs.writeFileSync(t_CONFIG_FILE, JSON.stringify({ version: 1, revision: 1, productIds: { project: 'demo' }, releaseTargets: { project: 'app-store' } }));
   } });
   // 输入：选中目标版本；先进发布步触发五步装配，App Store 目标装配返回后页签补齐「内测」步
-  await selectVersion(f, version.id);
+  await t_selectVersion(f, version.id);
   await f.page.locator('[data-step="release"]').click();
   await expect(f.page.locator('[data-step="beta"]')).toBeVisible();
   await f.page.locator('[data-step="beta"]').click();
@@ -49,7 +49,7 @@ async function openBetaTab(t, version) {
  * 单号 REQ-20260930-002（来源 req-20260930-002.test.mjs）。 */
 test('SC-BUILD-BP-01 能力预检失败指引首屏', async t => {
   // 输入：内测失败（能力预检 failed）版本进入内测页签
-  const { f, pane } = await openBetaTab(t, CAP_FAILED);
+  const { f, pane } = await f_openBetaTab(t, f_CAP_FAILED);
   // 预期 1：指引首屏标题与两项能力分组标注
   const fixBox = pane.locator('.bld-beta-fix');
   await expect(fixBox).toContainText('签名能力预检未通过：App ID 缺失下列能力');
@@ -73,12 +73,12 @@ test('SC-BUILD-BP-01 能力预检失败指引首屏', async t => {
  * 单号 REQ-20260930-002（来源 req-20260930-002.test.mjs）。 */
 test('SC-BUILD-BP-02 一键修复确认门槛取消零执行', async t => {
   // 输入：进入内测页签，点击一键修复
-  const { f, pane } = await openBetaTab(t, CAP_FAILED);
+  const { f, pane } = await f_openBetaTab(t, f_CAP_FAILED);
   await pane.locator('[data-beta-fixcap]').click();
   // 预期 1：确认弹窗出现，标题带版本、警示文案与仅可修复能力（推送）在列，不可修复项（App Groups）不入清单
   const modal = f.page.locator('#bldBetaFixWrap');
   await expect(modal).toBeVisible();
-  await expect(modal).toContainText(`一键修复确认（${CAP_FAILED.id}）`);
+  await expect(modal).toContainText(`一键修复确认（${f_CAP_FAILED.id}）`);
   await expect(modal).toContainText('即将修改开发者账号');
   // 预期 1b：可修复清单仅白名单内能力（推送），不可修复项（App Groups）不入清单
   const rows = modal.locator('.rel-modal-body ul li');

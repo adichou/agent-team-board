@@ -5,7 +5,7 @@ const f_moduleFile = fileURLToPath(import.meta.resolve('litenvi-node/lite-browse
 const f_modulePath = '/vendor/litenvi-node/lite-browser-timer.mjs';
 
 // 内部方法：仅供包内服务装配使用；只开放明确列出的浏览器依赖，不暴露依赖目录。
-export function pkg_withBrowserTimerResource(next) {
+export function i_withBrowserTimerResource(next) {
   return (req, res) => {
     if (req.method !== 'GET' || req.url.split('?')[0] !== f_modulePath) return next(req, res);
     try {

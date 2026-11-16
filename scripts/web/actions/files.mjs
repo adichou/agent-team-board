@@ -1,7 +1,7 @@
 // 文件浏览业务：层栈、读取缓存、项目隔离与选择竞态；DOM 由 View 回调承接。
-import { fetchApi, apiUrl } from './http.mjs';
-export const DEFAULT_PATH = 'agent-team-board/data';
-export function openLayer(layers, dirPath) {
+import { i_fetchApi, i_apiUrl } from './http.mjs';
+const f_DEFAULT_PATH = 'agent-team-board/data';
+function f_openLayer(layers, dirPath) {
     const stack = Array.isArray(layers) ? layers : [];
     const dir = String(dirPath ?? '');
     const idx = stack.indexOf(dir);
@@ -10,7 +10,7 @@ export function openLayer(layers, dirPath) {
     return [...stack, dir];
   }
 
-export function truncateTo(layers, dirPath) {
+function f_truncateTo(layers, dirPath) {
     const stack = Array.isArray(layers) ? layers : [];
     const dir = String(dirPath ?? '');
     const idx = stack.indexOf(dir);
@@ -18,7 +18,7 @@ export function truncateTo(layers, dirPath) {
     return stack.slice(0, idx + 1);
   }
 
-export function crumbOf(layers, rootLabel) {
+function f_crumbOf(layers, rootLabel) {
     const stack = Array.isArray(layers) ? layers : [];
     const segs = [{ name: String(rootLabel ?? ''), path: '' }];
     for (const p of stack.slice(1)) {
@@ -26,15 +26,15 @@ export function crumbOf(layers, rootLabel) {
     }
     return segs;
   }
-export function createFilesActions(components) {
+function f_createFilesActions(components) {
   const { state, renderBanner, scrollLastLayer, showFile, saveSnapshot } = components;
-  function truncateLayer(path) { state.banner.layers = truncateTo(state.banner.layers, path); renderBanner(); saveSnapshot(); }
+  function truncateLayer(path) { state.banner.layers = f_truncateTo(state.banner.layers, path); renderBanner(); saveSnapshot(); }
   async function openDirLayer(path) {
     const banner = state.banner, project = state.project;
-    const layers = openLayer(banner.layers, path), deepest = layers.at(-1);
+    const layers = f_openLayer(banner.layers, path), deepest = layers.at(-1);
     if (deepest == null) return;
     if (!banner.entriesByPath[deepest]) {
-      const res = await fetchApi(`/api/fs?path=${encodeURIComponent(deepest)}`, {}, project);
+      const res = await i_fetchApi(`/api/fs?path=${encodeURIComponent(deepest)}`, {}, project);
       if (state.banner !== banner || state.project !== project) return;
       banner.entriesByPath[deepest] = res.entries;
     }
@@ -47,7 +47,7 @@ export function createFilesActions(components) {
     banner.refreshing = true;
     try {
       const fresh = await Promise.all(banner.layers.slice().map(async (path) => {
-        try { const res = await fetchApi(`/api/fs?path=${encodeURIComponent(path)}`, {}, project); return [path, res.entries]; }
+        try { const res = await i_fetchApi(`/api/fs?path=${encodeURIComponent(path)}`, {}, project); return [path, res.entries]; }
         catch { return null; }
       }));
       if (state.banner !== banner || state.project !== project) return;
@@ -62,13 +62,13 @@ export function createFilesActions(components) {
     banner.activeFile = key; renderBanner(); showFile({ phase: 'loading', key });
     const ext = key.includes('.') ? key.split('.').pop().toLowerCase() : '';
     if (['png','jpg','jpeg','gif','webp','svg','ico','bmp','avif'].includes(ext)) {
-      saveSnapshot(); showFile({ phase: 'ready', key, kind: 'image', url: apiUrl(`/api/fs/raw?path=${encodeURIComponent(key)}`, project) }); return;
+      saveSnapshot(); showFile({ phase: 'ready', key, kind: 'image', url: i_apiUrl(`/api/fs/raw?path=${encodeURIComponent(key)}`, project) }); return;
     }
     const isMd = ['md','markdown'].includes(ext), source = opts.source ?? !isMd;
     if (isMd) banner.mdSource = source;
     saveSnapshot();
     try {
-      const f = await fetchApi(`/api/fs/file?path=${encodeURIComponent(key)}`, {}, project);
+      const f = await i_fetchApi(`/api/fs/file?path=${encodeURIComponent(key)}`, {}, project);
       if (!mine()) return;
       showFile({ phase: 'ready', key, kind: isMd && !source ? 'markdown' : 'code', isMd, source, content: f.content, ext: f.ext, wrap: banner.wrap });
     } catch (e) { if (mine()) showFile({ phase: 'error', key, error: e.message }); }
@@ -92,15 +92,15 @@ export function createFilesActions(components) {
       return;
     }
     let prefix = '';
-    for (const seg of DEFAULT_PATH.split('/').filter(Boolean)) { prefix = prefix ? `${prefix}/${seg}` : seg; try { await openDirLayer(prefix); } catch { break; } }
+    for (const seg of f_DEFAULT_PATH.split('/').filter(Boolean)) { prefix = prefix ? `${prefix}/${seg}` : seg; try { await openDirLayer(prefix); } catch { break; } }
   }
   return { openDirLayer, refreshBannerLayers, openFile, truncateLayer, initialize };
 }
 
 // 文件横幅初值随项目切换重新创建。
-export function newBannerState() {
+function f_newBannerState() {
   return { initialized: false, layers: [], entriesByPath: {}, activeFile: null, mdSource: false, wrap: false, refreshing: false, restoredLayers: null, restoredFile: null };
 }
 
-// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { DEFAULT_PATH, openLayer, truncateTo, crumbOf, createFilesActions, newBannerState };
+// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { DEFAULT_PATH: f_DEFAULT_PATH, openLayer: f_openLayer, truncateTo: f_truncateTo, crumbOf: f_crumbOf, createFilesActions: f_createFilesActions, newBannerState: f_newBannerState };

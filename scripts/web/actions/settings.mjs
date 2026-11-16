@@ -2,19 +2,19 @@
 // 两层形态：数据薄壳（fetch* / save* / fetchLayoutState）透传原始响应；
 // 业务 action（View–Action 契约，行为覆盖见 web-actions/settings-flow.mjs）承接批量任务
 // 设置加载 / 保存收敛与布局检测收敛。官网配置委托独立 Controller，设置视图 DOM 与 toast 归 View。
-import { fetchApi, fetchApiResponse } from './http.mjs';
-import { createHomepageRepoController } from './homepageRepo.mjs';
+import { i_fetchApi, i_fetchApiResponse } from './http.mjs';
+import { i_createHomepageRepoController } from './homepageRepo.mjs';
 
 const f_call = (components, pathname, opts = {}) =>
-  fetchApiResponse(pathname, opts, components.state.project);
+  i_fetchApiResponse(pathname, opts, components.state.project);
 const f_post = (components, pathname, payload) => f_call(components, pathname, { method: 'POST', body: payload ?? {} });
 
-export const fetchTaskSettings = (components) => f_call(components, '/api/tasks/settings');
-export const saveTaskSettings = (components, payload) => f_post(components, '/api/tasks/settings', payload);
-export const fetchDispatchSettings = (components) => f_call(components, '/api/dispatch/settings');
-export const saveDispatchSettings = (components, payload) => f_post(components, '/api/dispatch/settings', payload);
-export const fetchCliCommands = (components) => f_call(components, '/api/cli/commands');
-export const fetchLayoutState = (components, payload) => f_post(components, '/api/layout/state', payload);
+const f_fetchTaskSettings = (components) => f_call(components, '/api/tasks/settings');
+const f_saveTaskSettings = (components, payload) => f_post(components, '/api/tasks/settings', payload);
+const f_fetchDispatchSettings = (components) => f_call(components, '/api/dispatch/settings');
+const f_saveDispatchSettings = (components, payload) => f_post(components, '/api/dispatch/settings', payload);
+const f_fetchCliCommands = (components) => f_call(components, '/api/cli/commands');
+const f_fetchLayoutState = (components, payload) => f_post(components, '/api/layout/state', payload);
 
 // ---------- 业务 action（View–Action 契约，行为覆盖见 web-actions/settings-flow.mjs） ----------
 
@@ -24,13 +24,13 @@ export const fetchLayoutState = (components, payload) => f_post(components, '/ap
 // 避免每轮轮询重复拉取）；失败且从未成功时 settings 置 null（视图渲染错误骨架）。
 // BUG-20261026-002：请求期间项目已切换时不回写——旧项目的迟到结果不得覆盖新项目状态
 //（新项目有自己的装配链路，loading/错误归新项目的加载所有）。
-export async function refreshTaskSettingsData(components) {
+async function f_refreshTaskSettingsData(components) {
   const { state } = components;
   const project = state.project;
   state.tasks.loading = true;
   state.tasks.error = null;
   try {
-    const r = await fetchApi('/api/tasks/settings', {}, project);
+    const r = await i_fetchApi('/api/tasks/settings', {}, project);
     if (state.project !== project)
       return { settings: state.tasks.settings, error: state.tasks.error };
     state.tasks.settings = r.settings || {};
@@ -49,10 +49,10 @@ export async function refreshTaskSettingsData(components) {
 // 保存批量任务设置（完善流转开关等）：非法值服务端整体拒绝不落半截配置（抛错由 View
 // 就近提示）；成功后以服务端返回收敛本地设置。BUG-20261026-002：请求期间项目已切换时
 // 不回写——服务端已按发起项目落盘，本地收敛只归发起时的项目所有。
-export async function saveTaskSettingsFlow(components, payload) {
+async function f_saveTaskSettingsFlow(components, payload) {
   const { state } = components;
   const project = state.project;
-  const r = await fetchApi('/api/tasks/settings', { method: 'POST', body: payload }, project);
+  const r = await i_fetchApi('/api/tasks/settings', { method: 'POST', body: payload }, project);
   if (state.project === project)
     state.tasks.settings = r.settings;
   return r;
@@ -62,11 +62,11 @@ export async function saveTaskSettingsFlow(components, payload) {
 // 失败记录 error，视图可重试）。busy 标志归 View。
 // BUG-20261102-005：成功路径同步清除上一轮 error——重试成功后旧「布局检测失败」不得残留
 //（原始实现 REQ-20260916-007 有此行，42c457b View 降级实现删除时未随迁到本 action）。
-export async function refreshLayoutStateData(components, projectRoot) {
+async function f_refreshLayoutStateData(components, projectRoot) {
   const { state } = components;
   state.layout.loading = true;
   try {
-    const d = await fetchApi('/api/layout/state', { method: 'POST', body: { path: projectRoot } });
+    const d = await i_fetchApi('/api/layout/state', { method: 'POST', body: { path: projectRoot } });
     state.layout.loading = false;
     state.layout.error = null;
     state.layout.data = d;
@@ -79,9 +79,9 @@ export async function refreshLayoutStateData(components, projectRoot) {
 }
 
 // View 只提供输入、确认和展示能力；业务分支与请求收敛由 action 管理。
-export function createSettingsInteractionActions(components) {
-  const { state, paintSettingsView, refreshGitState, refreshLayoutState, ensureTaskSettings, switchProject, setView, openBuildRelease, homepageSettings, releaseTargetSettings, branchCoverageSettings, developmentTestingSettings } = components;
-  const homepageRepo = createHomepageRepoController(state, homepageSettings);
+function f_createSettingsInteractionActions(components) {
+  const { state, paintSettingsView, refreshGitState, refreshLayoutState, ensureTaskSettings, switchProject: i_switchProject, setView, openBuildRelease, homepageSettings, releaseTargetSettings, branchCoverageSettings, developmentTestingSettings } = components;
+  const homepageRepo = i_createHomepageRepoController(state, homepageSettings);
   // 状态默认值由 action 补齐，保留已有草稿和请求代号。
   const defaults = {
     release: { value: 'none', loaded: false, busy: false, error: null, message: '', ascConfigured: true, seq: 0 },
@@ -158,7 +158,7 @@ export function createSettingsInteractionActions(components) {
     const b = bc, seq = ++b.seq;
     b.error = null;
     try {
-      const r = await fetchApi('/api/tasks/settings', {}, state.project);
+      const r = await i_fetchApi('/api/tasks/settings', {}, state.project);
       if (seq !== b.seq) return;
       // 服务端 loadTaskSettings 恒返回归一后的 quality 组（REQ-20261007-001 数据层合同）
       b.enabled = r.settings.quality.enforceChangedBranch100 === true;
@@ -175,7 +175,7 @@ export function createSettingsInteractionActions(components) {
     const mine = () => state.project === project && b.seq === seq;
     b.busy = true; b.error = null; paintSettingsView();
     try {
-      const r = await fetchApi('/api/tasks/quality', { method: 'POST', body: { quality: { enforceChangedBranch100: b.enabled } } }, project);
+      const r = await i_fetchApi('/api/tasks/quality', { method: 'POST', body: { quality: { enforceChangedBranch100: b.enabled } } }, project);
       if (!mine()) return;
       b.enabled = r.settings.quality.enforceChangedBranch100 === true;
       b.policyDoc = r.policyDoc;
@@ -189,7 +189,7 @@ export function createSettingsInteractionActions(components) {
     const d = dt, seq = ++d.seq;
     d.error = null;
     try {
-      const r = await fetchApi('/api/tasks/settings', {}, state.project);
+      const r = await i_fetchApi('/api/tasks/settings', {}, state.project);
       if (seq !== d.seq) return;
       adoptDevelopmentTesting(d, r.settings && r.settings.developmentTesting);
       d.loaded = true;
@@ -219,7 +219,7 @@ export function createSettingsInteractionActions(components) {
   async function validateMockEnvironmentSelection() {
     const d = dt, seq = ++d.seq;
     try {
-      const r = await fetchApi('/api/development-testing/validate', { method: 'POST', body: { selection: { stack: d.stack, library: d.library, confirmed: d.confirmed } } }, state.project);
+      const r = await i_fetchApi('/api/development-testing/validate', { method: 'POST', body: { selection: { stack: d.stack, library: d.library, confirmed: d.confirmed } } }, state.project);
       if (seq !== d.seq) return null;
       d.validation = r;
       d.message = r.ok ? `校验通过（版本 ${r.library.revision}）` : `校验未通过：${r.reason}`;
@@ -238,7 +238,7 @@ export function createSettingsInteractionActions(components) {
     const mine = () => state.project === project && d.seq === seq;
     d.busy = true; d.error = null; paintSettingsView();
     try {
-      const r = await fetchApi('/api/tasks/quality', { method: 'POST', body: { developmentTesting: developmentTestingPatchOf(d) } }, project);
+      const r = await i_fetchApi('/api/tasks/quality', { method: 'POST', body: { developmentTesting: developmentTestingPatchOf(d) } }, project);
       if (!mine()) return;
       adoptDevelopmentTesting(d, r.settings.developmentTesting);
       d.policyDoc = r.policyDoc;
@@ -285,7 +285,7 @@ export function createSettingsInteractionActions(components) {
   async function returnToRelease() {
     const source = homepageSettings.source;
     if (!source) return;
-    if (state.project !== source.project) await switchProject(source.project);
+    if (state.project !== source.project) await i_switchProject(source.project);
     setView('build');
     await openBuildRelease(source.versionId);
   }
@@ -321,5 +321,5 @@ export function createSettingsInteractionActions(components) {
   };
 }
 
-// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { fetchTaskSettings, saveTaskSettings, fetchDispatchSettings, saveDispatchSettings, fetchCliCommands, fetchLayoutState, refreshTaskSettingsData, saveTaskSettingsFlow, refreshLayoutStateData, createSettingsInteractionActions };
+// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { fetchTaskSettings: f_fetchTaskSettings, saveTaskSettings: f_saveTaskSettings, fetchDispatchSettings: f_fetchDispatchSettings, saveDispatchSettings: f_saveDispatchSettings, fetchCliCommands: f_fetchCliCommands, fetchLayoutState: f_fetchLayoutState, refreshTaskSettingsData: f_refreshTaskSettingsData, saveTaskSettingsFlow: f_saveTaskSettingsFlow, refreshLayoutStateData: f_refreshLayoutStateData, createSettingsInteractionActions: f_createSettingsInteractionActions };

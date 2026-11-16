@@ -4,31 +4,31 @@
 // 验证失败重试。用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按
 // 「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
-import os from 'node:os';
+import os from 'litenvi-node/lite-os.mjs';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { openBoard, BOARD_ROOT, PROJECT_ROOT, REGISTRY_FILE, boardData, item } from '../lite-board.mjs';
+import { t_openBoard, t_BOARD_ROOT, t_PROJECT_ROOT, t_REGISTRY_FILE, t_boardData, t_item } from '../lite-board.mjs';
 
-const RUN_ID = 'run-20261008-120000-00ab';
-const EVENTS = '{"type":"started","message":"日志第一行"}\n{"type":"finished","message":"日志第二行"}\n';
+const f_RUN_ID = 'run-20261008-120000-00ab';
+const f_EVENTS = '{"type":"started","message":"日志第一行"}\n{"type":"finished","message":"日志第二行"}\n';
 
-function seedRun(fs) {
-  const dir = `${BOARD_ROOT}/runtime/dispatch/runs/${RUN_ID}`;
+function f_seedRun(fs) {
+  const dir = `${t_BOARD_ROOT}/runtime/dispatch/runs/${f_RUN_ID}`;
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(`${dir}/run.json`, JSON.stringify({ runId: RUN_ID, executor: 'codex-exec', seq: 1, phase: 'blocked', itemId: 'REQ-20261001-001', title: '派发用例条目', threadId: 'thread-original', createdAt: '2026-10-08T04:00:00Z', attempts: [], modelSnapshot: { modelId: 'old-model', reasoningEffort: 'high' } }));
-  fs.writeFileSync(`${dir}/events.jsonl`, EVENTS);
+  fs.writeFileSync(`${dir}/run.json`, JSON.stringify({ runId: f_RUN_ID, executor: 'codex-exec', seq: 1, phase: 'blocked', itemId: 'REQ-20261001-001', title: '派发用例条目', threadId: 'thread-original', createdAt: '2026-10-08T04:00:00Z', attempts: [], modelSnapshot: { modelId: 'old-model', reasoningEffort: 'high' } }));
+  fs.writeFileSync(`${dir}/events.jsonl`, f_EVENTS);
   fs.writeFileSync(`${dir}/stderr.log`, '错误输出正文');
   fs.writeFileSync(`${dir}/final-message.md`, '最终回复正文');
 }
 
-async function openDispatch(t, options = {}) {
-  const f = await openBoard(t, options);
+async function f_openDispatch(t, options = {}) {
+  const f = await t_openBoard(t, options);
   // 时钟冻结在快照时刻：派发页相对时间展示与快照恢复确定性依赖
   await f.page.clock.install({ time: new Date('2026-10-08T04:00:00Z') });
   await f.page.clock.pauseAt(new Date('2026-10-08T04:00:01Z'));
   // 共享上下文不挂 init 脚本（跨用例泄漏）：页面装载后直写浏览快照，再带 view 参数重进
-  await f.page.evaluate(([key, snapshot]) => sessionStorage.setItem(key, JSON.stringify(snapshot)), [`atb.viewstate:${PROJECT_ROOT}`, { v: 1, view: 'runs', batchMode: 'codex' }]);
+  await f.page.evaluate(([key, snapshot]) => sessionStorage.setItem(key, JSON.stringify(snapshot)), [`atb.viewstate:${t_PROJECT_ROOT}`, { v: 1, view: 'runs', batchMode: 'codex' }]);
   const url = new URL(f.page.url());
   url.searchParams.set('view', 'runs');
   await f.page.goto(url.href);
@@ -40,7 +40,7 @@ async function openDispatch(t, options = {}) {
 /** 场景：schema v1 存量快照恢复派发页——配置默认值加载，不自动保存或消耗模型验证。单号 REQ-20261025-001（来源 dispatch-flow.mjs#dispatchDataConvergence、app-boundary-completion.mjs#retryEligibilityAndConfigDefaults）。 */
 test('SC-DISPATCH-01 存量快照恢复与配置默认值', async t => {
   // 输入：空看板；经浏览快照（sessionStorage viewstate）恢复 runs/codex 视图
-  const f = await openDispatch(t);
+  const f = await f_openDispatch(t);
   // 预期 1：兼容入口显示默认 60 分钟 / 重试 2 次 / 继承模式 / 派发关闭
   await expect(f.page.locator('#cxTimeout')).toHaveValue('60');
   await expect(f.page.locator('#cxRetries')).toHaveValue('2');
@@ -54,7 +54,7 @@ test('SC-DISPATCH-01 存量快照恢复与配置默认值', async t => {
 /** 场景：派发配置真实持久化（零次重试不被默认覆盖），刷新恢复且不重复保存。单号 REQ-20261025-001（来源 settings-api.mjs#dispatchSettingsRoundtrip、app-boundary-completion.mjs#retryEligibilityAndConfigDefaults）。 单号 REQ-20260906-003（来源 codex-ui.test.mjs）。 */
 test('SC-DISPATCH-02 配置保存与零次重试持久化', async t => {
   // 输入：默认配置；改 30 分钟 / 重试 0 / 开启重启恢复与非 Git 许可后保存
-  const f = await openDispatch(t);
+  const f = await f_openDispatch(t);
   await f.page.locator('#cxTimeout').fill('30');
   await f.page.locator('#cxRetries').fill('0');
   await f.page.locator('#cxResumeRestart').check();
@@ -62,7 +62,7 @@ test('SC-DISPATCH-02 配置保存与零次重试持久化', async t => {
   await f.page.locator('#cxSaveCfg').click();
   await expect(f.page.locator('#toast')).toContainText('已保存');
   // 预期 1：服务端逐字段持久化，零次重试为有效值
-  const saved = JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/dispatch/settings.json`)).codex;
+  const saved = JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/settings.json`)).codex;
   assert.equal(saved.timeoutMin, 30, '超时时限由服务器保存');
   assert.equal(saved.retries, 0, '零次重试是有效值');
   assert.equal(saved.resumeAfterRestart, true, '保存重启恢复许可');
@@ -81,7 +81,7 @@ test('SC-DISPATCH-02 配置保存与零次重试持久化', async t => {
 /** 场景：派发设置保存失败保留输入，重试保存成功并持久化。单号 REQ-20261025-001（来源 app-controls-completion.mjs#settingsFailureRetainsDraftAndRestoresBusy）。 */
 test('SC-DISPATCH-03 保存失败保留输入与重试', async t => {
   // 输入：settings 一次 503「派发保存失败」后填 45 分钟保存
-  const f = await openDispatch(t);
+  const f = await f_openDispatch(t);
   await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/settings', status: 503, body: { error: '派发保存失败' }, once: true });
   await f.page.locator('#cxTimeout').fill('45');
   await f.page.locator('#cxSaveCfg').click();
@@ -92,19 +92,19 @@ test('SC-DISPATCH-03 保存失败保留输入与重试', async t => {
   await f.page.locator('#cxSaveCfg').click();
   // 预期 2：重试成功且真实落盘
   await expect(f.page.locator('#toast')).toContainText('已保存');
-  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/dispatch/settings.json`)).codex.timeoutMin, 45, '重试应保存保留输入');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/settings.json`)).codex.timeoutMin, 45, '重试应保存保留输入');
 });
 
 /** 场景：显式模型逐字段持久化，切回继承再保存生效；保存配置不隐式验证模型。单号 REQ-20261025-001（来源 app-boundary-completion.mjs#verificationAndDraftBinding、settings-api.mjs#dispatchSettingsRoundtrip）。 */
 test('SC-DISPATCH-04 显式模型与恢复继承', async t => {
   // 输入：默认继承配置；切显式并填 test-model/high 保存
-  const f = await openDispatch(t);
+  const f = await f_openDispatch(t);
   await f.page.locator('#cxModelMode').selectOption('explicit');
   await f.page.locator('#cxModelId').fill('test-model');
   await f.page.locator('#cxEffortId').fill('high');
   await f.page.locator('#cxSaveCfg').click();
   await expect(f.page.locator('#toast')).toContainText('已保存');
-  const read = () => JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/dispatch/settings.json`)).codex.modelSelection;
+  const read = () => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/settings.json`)).codex.modelSelection;
   // 预期 1：显式选择逐字段持久化
   assert.deepEqual(read(), { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' }, '显式选择应逐字段持久化');
   // 输入：切回继承再保存
@@ -118,9 +118,9 @@ test('SC-DISPATCH-04 显式模型与恢复继承', async t => {
 /** 场景：待处理徽标计数与原因真实展示，点击导航到设置页且不自动派发/重试。单号 REQ-20261025-001（来源 dispatch-flow.mjs#dispatchPendingConvergence）。 */
 test('SC-DISPATCH-05 待处理徽标与原因导航', async t => {
   // 输入：一条 open 的 model-missing 待处理记录
-  const f = await openDispatch(t, { seed(fs) {
-    fs.mkdirSync(`${BOARD_ROOT}/runtime/dispatch`, { recursive: true });
-    fs.writeFileSync(`${BOARD_ROOT}/runtime/dispatch/pending.json`, JSON.stringify({ version: 1, items: { pd1: { requestId: 'pd1', itemId: 'REQ-20261001-001', kind: 'model-missing', status: 'open', summary: '指定模型不存在', createdAt: '2026-10-08T04:00:00Z', updatedAt: '2026-10-08T04:00:00Z' } } }));
+  const f = await f_openDispatch(t, { seed(fs) {
+    fs.mkdirSync(`${t_BOARD_ROOT}/runtime/dispatch`, { recursive: true });
+    fs.writeFileSync(`${t_BOARD_ROOT}/runtime/dispatch/pending.json`, JSON.stringify({ version: 1, items: { pd1: { requestId: 'pd1', itemId: 'REQ-20261001-001', kind: 'model-missing', status: 'open', summary: '指定模型不存在', createdAt: '2026-10-08T04:00:00Z', updatedAt: '2026-10-08T04:00:00Z' } } }));
   } });
   // 预期 1：徽标计数 1、原因真实展示
   await expect(f.page.locator('#cxPendingBadge')).toHaveText('待处理 1');
@@ -136,12 +136,12 @@ test('SC-DISPATCH-05 待处理徽标与原因导航', async t => {
 /** 场景：执行详情增量加载真实日志/错误/最终回复，缺报告明确空态，关闭不改记录。单号 REQ-20261025-001（来源 dispatch-flow.mjs#appendRunLogConvergence）。 单号 REQ-20260906-003（来源 codex-ui.test.mjs）。 */
 test('SC-DISPATCH-06 执行日志与最终回复页签', async t => {
   // 输入：blocked 运行（events 两行、stderr 与 final 各含独特正文），打开执行详情
-  const f = await openDispatch(t, boardData({ items: [item(1)], seed: seedRun }));
-  await f.page.locator(`[data-cxrun="${RUN_ID}"]`).first().click();
+  const f = await f_openDispatch(t, t_boardData({ items: [t_item(1)], seed: f_seedRun }));
+  await f.page.locator(`[data-cxrun="${f_RUN_ID}"]`).first().click();
   // 预期 1：详情头部展示原线程
   await expect(f.page.locator('#cxDetailBody')).toContainText('thread-original');
   // 预期 2：各页签正文与真实文件一一对应，缺报告明确空态
-  for (const [tab, text] of [['events', EVENTS], ['stderr', '错误输出正文'], ['final', '最终回复正文'], ['report', '尚无测试报告']]) {
+  for (const [tab, text] of [['events', f_EVENTS], ['stderr', '错误输出正文'], ['final', '最终回复正文'], ['report', '尚无测试报告']]) {
     await f.page.locator(`[data-cxlog="${tab}"]`).click();
     await expect(f.page.locator('#cxDetailBody')).toContainText(text);
   }
@@ -155,8 +155,8 @@ test('SC-DISPATCH-06 执行日志与最终回复页签', async t => {
 /** 场景：按原配置恢复绑定确切 runId，失败明确且详情保留。单号 REQ-20261025-001（来源 app-controls-completion.mjs#currentRunIsRequiredAndBoundToResume）。 单号 REQ-20260906-003（来源 codex-ui.test.mjs）。 单号 BUG-20260916-002（来源 retry-blocked-continue-20260916-002.test.mjs）。 */
 test('SC-DISPATCH-07 恢复绑定原运行与失败反馈', async t => {
   // 输入：blocked 且带原线程的运行；resume 一次 503「恢复失败」
-  const f = await openDispatch(t, boardData({ items: [item(1)], seed: seedRun }));
-  await f.page.locator(`[data-cxrun="${RUN_ID}"]`).first().click();
+  const f = await f_openDispatch(t, t_boardData({ items: [t_item(1)], seed: f_seedRun }));
+  await f.page.locator(`[data-cxrun="${f_RUN_ID}"]`).first().click();
   await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/codex/resume-item', status: 503, body: { error: '恢复失败' }, once: true });
   // 输入：点击按原配置恢复
   await f.page.locator('#cxResumeItem').click();
@@ -164,7 +164,7 @@ test('SC-DISPATCH-07 恢复绑定原运行与失败反馈', async t => {
   await expect(f.page.locator('#toast')).toContainText('恢复失败');
   const calls = f.requests('POST', '/api/dispatch/codex/resume-item');
   assert.equal(calls.length, 1, '恢复只下发一次请求');
-  assert.deepEqual(JSON.parse(calls[0].body), { runId: RUN_ID }, '恢复必须绑定确切原runId');
+  assert.deepEqual(JSON.parse(calls[0].body), { runId: f_RUN_ID }, '恢复必须绑定确切原runId');
   // 预期 2：详情不消失、不重建任务
   await expect(f.page.locator('#cxDetailBody')).toContainText('thread-original');
 });
@@ -172,7 +172,7 @@ test('SC-DISPATCH-07 恢复绑定原运行与失败反馈', async t => {
 /** 场景：模型验证失败保留输入（载荷去空白）、按钮恢复、不隐式保存配置。单号 REQ-20261025-001（来源 app-controls-completion.mjs#probeSingleFlightAndProjectIsolation）。 单号 BUG-20261102-003（来源 场景③回包闸门显式在途校验——区分闸门提前结算与页面真实重复请求）。 */
 test('SC-DISPATCH-08 模型验证失败保留输入与重试', async t => {
   // 输入：带空白模型与强度；模型验证注入 503
-  const f = await openDispatch(t);
+  const f = await f_openDispatch(t);
   await f.page.locator('#cxModelMode').selectOption('explicit');
   await f.page.locator('#cxModelId').fill(' test-model ');
   await f.page.locator('#cxEffortId').fill(' high ');
@@ -223,8 +223,8 @@ test('SC-DISPATCH-08 模型验证失败保留输入与重试', async t => {
 /** 场景：以新模型重试只绑定选中运行，失败保留目标与历史模型快照（在途重复触发由 action 层状态守卫拦截）。单号 REQ-20261025-001（来源 app-residual-completion.mjs#runPaginationAndRetryTargetRules、app-boundary-completion.mjs#retryEligibilityAndConfigDefaults）。 单号 REQ-20260906-003（来源 codex-ui.test.mjs）。 单号 REQ-20260906-024（来源 codex-model-dispatch.test.mjs）。 单号 REQ-20260908-026（来源 tasks-retry.test.mjs）。 单号 BUG-20261101-001（来源 bug-20261101-001.test.mjs，预期 4 状态守卫复现）。 */
 test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async t => {
   // 输入：blocked 且带原模型的运行；展开重试表单填 test-model/high，retry-item 一次 503
-  const f = await openDispatch(t, boardData({ items: [item(1, { status: 'planned' })], seed: seedRun }));
-  await f.page.locator(`[data-cxrun="${RUN_ID}"]`).click();
+  const f = await f_openDispatch(t, t_boardData({ items: [t_item(1, { status: 'planned' })], seed: f_seedRun }));
+  await f.page.locator(`[data-cxrun="${f_RUN_ID}"]`).click();
   await f.page.locator('#cxRetryForm summary').click();
   await f.page.locator('#cxRetryModel').fill(' test-model ');
   await f.page.locator('#cxRetryEffort').fill(' high ');
@@ -236,9 +236,9 @@ test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async t => {
   // 预期 2：失败文案可见、按钮恢复，载荷只含原 runId 与新模型
   await expect(f.page.locator('#toast')).toContainText('重试暂不可用');
   await expect(f.page.locator('#cxRetryItem')).toBeEnabled();
-  assert.deepEqual(JSON.parse(f.requests('POST', '/api/dispatch/codex/retry-item')[0].body), { runId: RUN_ID, modelSelection: { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' } }, '重试只提交选中运行及新模型');
+  assert.deepEqual(JSON.parse(f.requests('POST', '/api/dispatch/codex/retry-item')[0].body), { runId: f_RUN_ID, modelSelection: { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' } }, '重试只提交选中运行及新模型');
   // 预期 3：失败不改写历史模型快照
-  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/dispatch/runs/${RUN_ID}/run.json`)).modelSnapshot.modelId, 'old-model', '失败不能改写历史模型');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/runs/${f_RUN_ID}/run.json`)).modelSnapshot.modelId, 'old-model', '失败不能改写历史模型');
   // 输入：重试响应被闸门挂起（在途）时，对 busy 禁用按钮程序化派发点击——本机 Chromium 对
   // disabled 按钮的 dispatchEvent 仍会执行监听器（BUG-20261101-001 诊断），用例因此验证
   // 点击处理器状态守卫本身，不再依赖「disabled 按钮吞掉程序化事件」这一不成立前提
@@ -273,13 +273,13 @@ for (const fail of [true, false]) {
   const other = '/mock/dispatch-other';
   const gate = Promise.withResolvers();
   t.after(() => gate.resolve());
-  const f = await openDispatch(t, boardData({ items: [item(1, { status: 'planned' })], seed(fs) {
-    seedRun(fs);
+  const f = await f_openDispatch(t, t_boardData({ items: [t_item(1, { status: 'planned' })], seed(fs) {
+    f_seedRun(fs);
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks']) fs.mkdirSync(`${other}/agent-team-board/${dir}`, { recursive: true });
     fs.writeFileSync(`${other}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, date: '20261008', counters: { requirement: 0, bug: 0 } }));
-    fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, other] }));
+    fs.writeFileSync(t_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [t_PROJECT_ROOT, other] }));
   } }));
-  await f.page.locator(`[data-cxrun="${RUN_ID}"]`).click();
+  await f.page.locator(`[data-cxrun="${f_RUN_ID}"]`).click();
   await f.page.locator('#cxRetryForm summary').click();
   await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/codex/retry-item', ...(fail ? { status: 503, body: { error: '旧项目的迟到错误' } } : { phase: 'response' }), wait: gate.promise, once: true });
   const response = f.page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/api/dispatch/codex/retry-item'));
@@ -313,13 +313,13 @@ for (const switchProject of [false, true]) {
   // 闸门主动拒绝（模拟网络中断）为用例输入之一：断言拒绝原因为 Error，不静默吞掉
   gate.promise.catch((error) => { assert.ok(error instanceof Error, '闸门拒绝应为受控的模拟网络中断'); });
   t.after(() => gate.resolve());
-  const f = await openDispatch(t, boardData({ items: [item(1, { status: 'planned' })], seed(fs) {
-    seedRun(fs);
+  const f = await f_openDispatch(t, t_boardData({ items: [t_item(1, { status: 'planned' })], seed(fs) {
+    f_seedRun(fs);
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks']) fs.mkdirSync(`${other}/agent-team-board/${dir}`, { recursive: true });
     fs.writeFileSync(`${other}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, date: '20261008', counters: { requirement: 0, bug: 0 } }));
-    fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, other] }));
+    fs.writeFileSync(t_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [t_PROJECT_ROOT, other] }));
   } }));
-  await f.page.locator(`[data-cxrun="${RUN_ID}"]`).click();
+  await f.page.locator(`[data-cxrun="${f_RUN_ID}"]`).click();
   await f.page.locator('#cxRetryForm summary').click();
   await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/codex/retry-item', wait: gate.promise, once: true });
   const aborted = f.page.waitForEvent('requestfailed', request => request.method() === 'POST' && request.url().includes('/api/dispatch/codex/retry-item'));
@@ -352,10 +352,10 @@ for (const switchProject of [false, true]) {
  */
 test('历史执行对应条目不存在时重试显示拒绝原因', async t => {
   // 输入：仅播种历史执行（无条目）；打开详情点击重试按钮
-  const f = await openDispatch(t, { seed: seedRun });
-  const file = `${BOARD_ROOT}/runtime/dispatch/runs/${RUN_ID}/run.json`;
+  const f = await f_openDispatch(t, { seed: f_seedRun });
+  const file = `${t_BOARD_ROOT}/runtime/dispatch/runs/${f_RUN_ID}/run.json`;
   const before = f.environment.fs.readTextFile(file);
-  await f.page.locator(`[data-cxrun="${RUN_ID}"]`).click();
+  await f.page.locator(`[data-cxrun="${f_RUN_ID}"]`).click();
   await f.page.locator('#cxRetryForm summary').click();
   await f.page.locator('#cxRetryItem').click();
   await expect(f.page.locator('#toast')).toContainText('条目不存在');
@@ -384,16 +384,16 @@ test('SC-DISPATCH-11 恢复与重试资格矩阵', async t => {
     ['run-20261101-040000-0a07', 'failed', 'th5', false, true],
     ['run-20261101-040000-0a08', 'blocked', 'th6', true, true],
   ];
-  const f = await openDispatch(t, boardData({ items: [item(1)], seed(fs) {
+  const f = await f_openDispatch(t, t_boardData({ items: [t_item(1)], seed(fs) {
     for (const [runId, phase, threadId, , , cancelled] of matrix) {
-      const dir = `${BOARD_ROOT}/runtime/dispatch/runs/${runId}`;
+      const dir = `${t_BOARD_ROOT}/runtime/dispatch/runs/${runId}`;
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(`${dir}/run.json`, JSON.stringify({
         runId, executor: 'codex-exec', seq: 1, phase, itemId: 'REQ-20261001-001', title: '矩阵条目',
         ...(threadId ? { threadId } : {}), createdAt: '2026-10-08T04:00:00Z', attempts: [],
         ...(cancelled ? { cancelled: { kind: 'custom', at: '2026-10-08T04:01:00Z' } } : {}),
       }));
-      fs.writeFileSync(`${dir}/events.jsonl`, EVENTS);
+      fs.writeFileSync(`${dir}/events.jsonl`, f_EVENTS);
       fs.writeFileSync(`${dir}/stderr.log`, '');
       fs.writeFileSync(`${dir}/final-message.md`, '');
     }
@@ -422,12 +422,12 @@ test('SC-DISPATCH-12 继承解析与模型目录', async t => {
   // 输入：用户 config.toml 写 model+effort；派发设置显式登记 codex CLI 路径；
   // 用户级 codex 命令返回 debug models 目录（setup 期注册——先于页面装载生效）
   const MODELS = JSON.stringify({ models: [{ slug: 'gpt-x', supported_reasoning_levels: ['high'] }, { slug: 'gpt-y', supported_reasoning_levels: ['high', 'low'] }] });
-  const f = await openDispatch(t, { seed(fs) {
+  const f = await f_openDispatch(t, { seed(fs) {
       fs.writeFileSync(`${os.homedir()}/.codex/config.toml`, 'model = "gpt-x"\nmodel_reasoning_effort = "high"\n');
-      fs.mkdirSync(`${BOARD_ROOT}/runtime/dispatch`, { recursive: true });
-      fs.writeFileSync(`${BOARD_ROOT}/runtime/dispatch/settings.json`, JSON.stringify({ version: 1, codex: { cliPath: 'codex', cliPathExplicit: true } }));
+      fs.mkdirSync(`${t_BOARD_ROOT}/runtime/dispatch`, { recursive: true });
+      fs.writeFileSync(`${t_BOARD_ROOT}/runtime/dispatch/settings.json`, JSON.stringify({ version: 1, codex: { cliPath: 'codex', cliPathExplicit: true } }));
     }, setup() {
-      mgr.t_defineUserCommand('codex', { pkg_runSync: (argv) => (argv.includes('models')
+      mgr.t_defineUserCommand('codex', { i_runSync: (argv) => (argv.includes('models')
         ? { status: 0, stdout: MODELS, stderr: '' }
         : { status: 1, stdout: '', stderr: 'unsupported' }) });
     } });
@@ -466,12 +466,12 @@ test('SC-DISPATCH-12 继承解析与模型目录', async t => {
  */
 test('SC-DISPATCH-13 继承缺失与目录失败', async t => {
   // 输入：空继承配置（config.toml 为空）＋显式 CLI 模拟目录命令失败（exit 1）
-  const f = await openDispatch(t, { seed(fs) {
+  const f = await f_openDispatch(t, { seed(fs) {
       fs.writeFileSync(`${os.homedir()}/.codex/config.toml`, '');
-      fs.mkdirSync(`${BOARD_ROOT}/runtime/dispatch`, { recursive: true });
-      fs.writeFileSync(`${BOARD_ROOT}/runtime/dispatch/settings.json`, JSON.stringify({ version: 1, codex: { cliPath: 'codex-offline', cliPathExplicit: true } }));
+      fs.mkdirSync(`${t_BOARD_ROOT}/runtime/dispatch`, { recursive: true });
+      fs.writeFileSync(`${t_BOARD_ROOT}/runtime/dispatch/settings.json`, JSON.stringify({ version: 1, codex: { cliPath: 'codex-offline', cliPathExplicit: true } }));
     }, setup() {
-      mgr.t_defineUserCommand('codex-offline', { pkg_runSync: () => ({ status: 1, stdout: '', stderr: 'codex 不可用' }) });
+      mgr.t_defineUserCommand('codex-offline', { i_runSync: () => ({ status: 1, stdout: '', stderr: 'codex 不可用' }) });
     } });
   // 预期 1：缺失字段逐项列出（model、reasoning-effort），不猜测默认模型
   await expect(f.page.locator('#batchDrawer')).toContainText('无法解析继承值');
@@ -492,10 +492,10 @@ test('SC-DISPATCH-13 继承缺失与目录失败', async t => {
  * 单号 REQ-20261031-004（来源 app-residual-completion.mjs#runPaginationAndRetryTargetRules 分页段）。
  */
 test('SC-DISPATCH-14 运行分页与搜索不缩分页资格', async t => {
-  const f = await openDispatch(t, boardData({ items: [item(1)], seed(fs) {
+  const f = await f_openDispatch(t, t_boardData({ items: [t_item(1)], seed(fs) {
     for (let i = 0; i < 12; i++) {
       const runId = `run-20261101-050000-p${String(i).padStart(2, '0')}`;
-      const dir = `${BOARD_ROOT}/runtime/dispatch/runs/${runId}`;
+      const dir = `${t_BOARD_ROOT}/runtime/dispatch/runs/${runId}`;
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(`${dir}/run.json`, JSON.stringify({ runId, executor: 'codex-exec', seq: 1, phase: 'blocked', itemId: 'REQ-20261001-001', title: '分页条目', threadId: `th-${i}`, createdAt: `2026-10-08T04:${String(i).padStart(2, '0')}:00Z`, attempts: [] }));
       fs.writeFileSync(`${dir}/events.jsonl`, '');
@@ -519,7 +519,7 @@ test('SC-DISPATCH-14 运行分页与搜索不缩分页资格', async t => {
  */
 test('SC-DISPATCH-15 派发设置完整默认与拒绝矩阵', async t => {
   // 输入：空看板（无 Codex CLI）读默认设置；保存 30 分钟；提交 -1 越界值；尝试开启派发
-  const f = await openDispatch(t);
+  const f = await f_openDispatch(t);
   const before = f.requests('GET', '/api/dispatch/settings').at(-1).serverResponse.json;
   assert.equal(before.settings.codex.enabled, false, '默认不自动派发');
   assert.equal(before.settings.codex.timeoutMin, 60, '默认时限60分钟'); assert.equal(before.settings.codex.retries, 2, '默认重试2次');
@@ -527,7 +527,7 @@ test('SC-DISPATCH-15 派发设置完整默认与拒绝矩阵', async t => {
   assert.ok(before.atbCli.length > 0, '默认应展示可用atb命令路径');
   await expect(f.page.locator('input[name="apiKey"], input[name="token"], input[type="password"]')).toHaveCount(0);
   await f.page.locator('#cxTimeout').fill('30'); await f.page.locator('#cxSaveCfg').click(); await expect(f.page.locator('#toast')).toContainText('已保存');
-  const file = `${BOARD_ROOT}/runtime/dispatch/settings.json`, saved = f.environment.fs.readTextFile(file), data = JSON.parse(saved);
+  const file = `${t_BOARD_ROOT}/runtime/dispatch/settings.json`, saved = f.environment.fs.readTextFile(file), data = JSON.parse(saved);
   assert.equal(data.codex.timeoutMin, 30, '正式保存应生效'); assert.equal(data.codex.retries, 2, '未改重试保持默认'); assert.deepEqual(data.counters, { batch: 0, run: 0 }, '共享计数器应补齐');
   await f.page.locator('#cxTimeout').fill('-1'); await f.page.locator('#cxSaveCfg').click();
   await expect(f.page.locator('#toast')).toContainText('timeoutMin'); await expect(f.page.locator('#cxTimeout')).toHaveValue('-1');
@@ -550,9 +550,9 @@ test('SC-DISPATCH-15 派发设置完整默认与拒绝矩阵', async t => {
  */
 test('SC-DISPATCH-17 轮询签名保留草稿与惰性加载', async t => {
   // 输入：播种历史执行与一条待处理记录；修改时限输入框为 33 后快进两轮轮询
-  const f = await openDispatch(t, { seed(fs) {
-    seedRun(fs);
-    fs.writeFileSync(`${BOARD_ROOT}/runtime/dispatch/pending.json`, JSON.stringify({ version: 1, items: { pending1: { requestId: 'pending1', itemId: 'REQ-20261001-001', kind: 'model-missing', summary: '模型不存在', status: 'open', createdAt: '2026-10-08T04:00:00Z' } } }));
+  const f = await f_openDispatch(t, { seed(fs) {
+    f_seedRun(fs);
+    fs.writeFileSync(`${t_BOARD_ROOT}/runtime/dispatch/pending.json`, JSON.stringify({ version: 1, items: { pending1: { requestId: 'pending1', itemId: 'REQ-20261001-001', kind: 'model-missing', summary: '模型不存在', status: 'open', createdAt: '2026-10-08T04:00:00Z' } } }));
   } });
   await f.page.locator('#cxTimeout').fill('33'); await f.page.locator('#cxTimeout').focus();
   const paths = ['/api/dispatch/status', '/api/dispatch/runs', '/api/dispatch/pending'], before = paths.map(p => f.requests('GET', p).length);
@@ -578,10 +578,10 @@ test('SC-DISPATCH-18 日志字节增量与读取守卫', async t => {
   // 输入：构造超过 64KiB 且含中文尾段的 events 日志；详情内选 events 通道、加载更多、切 stderr、关闭详情
   const head = '中文日志\n'.repeat(4000);
   const content = head + 'x'.repeat(65536 - Buffer.byteLength(head)) + '唯一结尾\n';
-  const f = await openDispatch(t, { seed(fs) { seedRun(fs); fs.writeFileSync(`${BOARD_ROOT}/runtime/dispatch/runs/${RUN_ID}/events.jsonl`, content); const runFile = `${BOARD_ROOT}/runtime/dispatch/runs/${RUN_ID}/run.json`, run = JSON.parse(fs.readTextFile(runFile)); run.modelSnapshot.source = 'inherit'; fs.writeFileSync(runFile, JSON.stringify(run)); } });
-  const path = `/api/dispatch/runs/${RUN_ID}/log`;
+  const f = await f_openDispatch(t, { seed(fs) { f_seedRun(fs); fs.writeFileSync(`${t_BOARD_ROOT}/runtime/dispatch/runs/${f_RUN_ID}/events.jsonl`, content); const runFile = `${t_BOARD_ROOT}/runtime/dispatch/runs/${f_RUN_ID}/run.json`, run = JSON.parse(fs.readTextFile(runFile)); run.modelSnapshot.source = 'inherit'; fs.writeFileSync(runFile, JSON.stringify(run)); } });
+  const path = `/api/dispatch/runs/${f_RUN_ID}/log`;
   const isEvents = r => new URLSearchParams(r.query).get('name') === 'events';
-  await f.page.locator(`[data-cxrun="${RUN_ID}"]`).first().click();
+  await f.page.locator(`[data-cxrun="${f_RUN_ID}"]`).first().click();
   await expect(f.page.locator('#cxDetailBody')).toContainText('继承本机配置');
   const before = f.requests('GET', path).length; await f.page.clock.fastForward(2100);
   assert.equal(f.requests('GET', path).length, before, '未选择日志通道不能拉取日志');

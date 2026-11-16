@@ -2151,6 +2151,24 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
 .task-settings .ts-table td { border-bottom: 1px solid var(--border); padding: 8px 10px; vertical-align: middle; }
 .task-settings .ts-table td.ts-agent { font-weight: 500; white-space: nowrap; }
 .task-settings .ts-empty { margin-top: 4px; }
+/* litenvi 开关下拉（REQ-20261031-001）：裸 select 不命中任何主题规则时按 UA 原生白底渲染，深色主题下与站点不匹配；
+   对齐 .field select 的主题 token 口径（--bg / --text / --border + 圆角），color-scheme 跟随系统使弹出列表同步深浅色 */
+.task-settings .ts-block select {
+  margin: 3px 0 0;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  color-scheme: light dark;
+  cursor: pointer;
+}
+.task-settings .ts-block select:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+}
 
 /* REQ-20260908-026 任务面板：计数行 / 待处理队列（最近 2 条）/ 本轮处理记录四列表格 */
 .task-stats {

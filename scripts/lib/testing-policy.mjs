@@ -9,10 +9,10 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-export const POLICY_DOC_REL = 'docs/testing-policy.md';
-export const AGENTS_REL = 'AGENTS.md';
-export const BLOCK_START = '<!-- agent-team-board:testing-policy:start -->';
-export const BLOCK_END = '<!-- agent-team-board:testing-policy:end -->';
+const f_POLICY_DOC_REL = 'docs/testing-policy.md';
+const f_AGENTS_REL = 'AGENTS.md';
+const f_BLOCK_START = '<!-- agent-team-board:testing-policy:start -->';
+const f_BLOCK_END = '<!-- agent-team-board:testing-policy:end -->';
 const DOC_MARKER_RE = /<!-- agent-team-board:testing-policy[ ].*-->/;
 const VERSION_RE = /version=([0-9a-f]+)/;
 const HASH_LINE_RE = /^<!-- body-sha256=([0-9a-f]+) -->$/;
@@ -20,15 +20,15 @@ const HASH_LINE_RE = /^<!-- body-sha256=([0-9a-f]+) -->$/;
 const f_onOff = (b) => (b ? '开启' : '关闭');
 
 // 规范版本：由两组配置派生（sha256 前 12 位；配置变化即版本漂移）
-export function policyVersion(settings) {
+function f_policyVersion(settings) {
   const q = settings?.quality || { enforceChangedBranch100: false };
   const d = settings?.developmentTesting || null;
   return crypto.createHash('sha256').update(JSON.stringify({ quality: q, developmentTesting: d })).digest('hex').slice(0, 12);
 }
 
 // 生成规范文档正文（纯函数、确定性输出）。
-export function buildTestingPolicyDoc(settings, meta = {}) {
-  const version = policyVersion(settings);
+function f_buildTestingPolicyDoc(settings, meta = {}) {
+  const version = f_policyVersion(settings);
   const dt = settings?.developmentTesting || {};
   const sub = !!(dt.subcutaneousTdd && dt.subcutaneousTdd.enabled === true);
   const meit = dt.meit || {};
@@ -73,8 +73,8 @@ export function buildTestingPolicyDoc(settings, meta = {}) {
 }
 
 // 生成 AGENTS.md 托管区块（含 body 哈希防人工篡改行）。
-export function buildAgentsManagedBlock(settings, meta = {}) {
-  const version = policyVersion(settings);
+function f_buildAgentsManagedBlock(settings, meta = {}) {
+  const version = f_policyVersion(settings);
   const dt = settings?.developmentTesting || {};
   const sub = !!(dt.subcutaneousTdd && dt.subcutaneousTdd.enabled === true);
   const meit = dt.meit || {};
@@ -82,14 +82,14 @@ export function buildAgentsManagedBlock(settings, meta = {}) {
   const lib = meit.library || { name: 'litenvi-node', revision: '' };
   const quality = !!(settings?.quality && settings.quality.enforceChangedBranch100 === true);
   const body = [
-    `## 开发与测试规范（agent-team-board 托管，详细规范见 ${POLICY_DOC_REL}）`,
+    `## 开发与测试规范（agent-team-board 托管，详细规范见 ${f_POLICY_DOC_REL}）`,
     `- 皮下测试驱动开发（Subcutaneous TDD）：${f_onOff(sub)}`,
     `- 模拟环境（MEIT）：${f_onOff(meitOn)}${meitOn ? `（${lib.name}@${lib.revision || 'unresolved'}）` : ''}`,
     `- 项目分支覆盖率 100% 门槛：${f_onOff(quality)}`,
-    `- AI 分析 / AI 开发（单项与批量）启动前读取 ${POLICY_DOC_REL} 并核对规范版本 version=${version}；不一致时拒绝以过期规范启动`,
+    `- AI 分析 / AI 开发（单项与批量）启动前读取 ${f_POLICY_DOC_REL} 并核对规范版本 version=${version}；不一致时拒绝以过期规范启动`,
   ];
   const hash = crypto.createHash('sha256').update(body.join('\n')).digest('hex');
-  return [BLOCK_START, `<!-- version=${version} -->`, ...body, `<!-- body-sha256=${hash} -->`, BLOCK_END].join('\n');
+  return [f_BLOCK_START, `<!-- version=${version} -->`, ...body, `<!-- body-sha256=${hash} -->`, f_BLOCK_END].join('\n');
 }
 
 // 原子写文本（临时文件 + rename，同目录）。
@@ -101,16 +101,16 @@ function f_writeTextAtomic(file, content) {
 }
 
 function f_extractBlock(text) {
-  const start = text.indexOf(BLOCK_START);
-  if (start === -1) return null;
-  const end = text.indexOf(BLOCK_END, start);
+  const i_start = text.indexOf(f_BLOCK_START);
+  if (i_start === -1) return null;
+  const end = text.indexOf(f_BLOCK_END, i_start);
   if (end === -1) return null;
-  return text.slice(start, end + BLOCK_END.length);
+  return text.slice(i_start, end + f_BLOCK_END.length);
 }
 
 // 托管区块完好性：body 哈希行与实际内容一致（哈希口径不含版本行与哈希行自身；被人工编辑即判不完整）。
 function f_blockIntact(block) {
-  const inner = block.slice(BLOCK_START.length, block.length - BLOCK_END.length).replace(/^\n/, '').replace(/\n$/, '');
+  const inner = block.slice(f_BLOCK_START.length, block.length - f_BLOCK_END.length).replace(/^\n/, '').replace(/\n$/, '');
   const lines = inner.split('\n');
   const hashLine = lines.find((l) => HASH_LINE_RE.test(l));
   if (!hashLine) return false;
@@ -119,22 +119,19 @@ function f_blockIntact(block) {
   return crypto.createHash('sha256').update(body).digest('hex') === recorded;
 }
 
-const f_blockVersion = (block) => {
-  const m = /<!-- version=([0-9a-f]+) -->/.exec(block);
-  return m ? m[1] : null;
-};
+
 
 // 同步规范到被管理项目：返回 { status, doc: {status, path, reason?/error?}, agents: {…} }。
 // status：synced（两目标一致落盘）/ conflict（人工内容冲突，不写任何目标）/ failed（写入失败，已回滚或记录）。
-export function syncTestingPolicy(projectRoot, settings, meta = {}) {
-  const docDesired = buildTestingPolicyDoc(settings, meta);
-  const blockDesired = buildAgentsManagedBlock(settings, meta);
-  const docPath = path.join(projectRoot, POLICY_DOC_REL);
-  const agentsPath = path.join(projectRoot, AGENTS_REL);
+export function i_syncTestingPolicy(projectRoot, settings, meta = {}) {
+  const docDesired = f_buildTestingPolicyDoc(settings, meta);
+  const blockDesired = f_buildAgentsManagedBlock(settings, meta);
+  const docPath = path.join(projectRoot, f_POLICY_DOC_REL);
+  const agentsPath = path.join(projectRoot, f_AGENTS_REL);
   let docOriginal = null;
   let agentsOriginal = null;
-  try { docOriginal = fs.readFileSync(docPath, 'utf8'); } catch { /* 不存在 */ }
-  try { agentsOriginal = fs.readFileSync(agentsPath, 'utf8'); } catch { /* 不存在 */ }
+  try { docOriginal = fs.readFileSync(docPath, 'utf8'); } catch { docOriginal = null; } // 规范文档不存在：按 null 走下方 create 计划
+  try { agentsOriginal = fs.readFileSync(agentsPath, 'utf8'); } catch { agentsOriginal = null; } // AGENTS.md 不存在：按 null 走下方 create 计划
 
   // 目标一：docs/testing-policy.md —— 非系统同名文件判冲突
   let docPlan;
@@ -145,7 +142,7 @@ export function syncTestingPolicy(projectRoot, settings, meta = {}) {
   // 目标二：AGENTS.md —— 无标记追加；有标记校验完好性后替换
   let agentsPlan;
   if (agentsOriginal === null) agentsPlan = 'create';
-  else if (!agentsOriginal.includes(BLOCK_START)) agentsPlan = 'append';
+  else if (!agentsOriginal.includes(f_BLOCK_START)) agentsPlan = 'append';
   else {
     const existing = f_extractBlock(agentsOriginal);
     if (existing === null) agentsPlan = 'conflict';
@@ -155,8 +152,8 @@ export function syncTestingPolicy(projectRoot, settings, meta = {}) {
   if (docPlan === 'conflict' || agentsPlan === 'conflict') {
     return {
       status: 'conflict',
-      doc: { status: 'conflict', path: POLICY_DOC_REL, reason: docPlan === 'conflict' ? 'docs/testing-policy.md 已存在且非系统生成（保留原文，请人工处理）' : null },
-      agents: { status: 'conflict', path: AGENTS_REL, reason: agentsPlan === 'conflict' ? 'AGENTS.md 托管区块缺失结束标记或被人工编辑（保留原文，请人工处理）' : null },
+      doc: { status: 'conflict', path: f_POLICY_DOC_REL, reason: docPlan === 'conflict' ? 'docs/testing-policy.md 已存在且非系统生成（保留原文，请人工处理）' : null },
+      agents: { status: 'conflict', path: f_AGENTS_REL, reason: agentsPlan === 'conflict' ? 'AGENTS.md 托管区块缺失结束标记或被人工编辑（保留原文，请人工处理）' : null },
     };
   }
 
@@ -172,8 +169,8 @@ export function syncTestingPolicy(projectRoot, settings, meta = {}) {
   } catch (e) {
     return {
       status: 'failed',
-      doc: { status: 'failed', path: POLICY_DOC_REL, error: e.message },
-      agents: { status: 'skipped', path: AGENTS_REL },
+      doc: { status: 'failed', path: f_POLICY_DOC_REL, error: e.message },
+      agents: { status: 'skipped', path: f_AGENTS_REL },
     };
   }
   // 目标二写入（失败回滚目标一：新建删除 / 替换还原）
@@ -188,7 +185,7 @@ export function syncTestingPolicy(projectRoot, settings, meta = {}) {
       f_writeTextAtomic(agentsPath, agentsOriginal.replace(existing, blockDesired));
     }
   } catch (e) {
-    const rollback = { status: docWritten ? 'rolled-back' : 'unchanged', path: POLICY_DOC_REL };
+    const rollback = { status: docWritten ? 'rolled-back' : 'unchanged', path: f_POLICY_DOC_REL };
     try {
       if (docWritten) {
         if (docPlan === 'create') fs.rmSync(docPath, { force: true });
@@ -201,28 +198,11 @@ export function syncTestingPolicy(projectRoot, settings, meta = {}) {
     return {
       status: 'failed',
       doc: rollback,
-      agents: { status: 'failed', path: AGENTS_REL, error: e.message },
+      agents: { status: 'failed', path: f_AGENTS_REL, error: e.message },
     };
   }
-  return { status: 'synced', doc: { status: docStatus, path: POLICY_DOC_REL }, agents: { status: agentsStatus, path: AGENTS_REL } };
+  return { status: 'synced', doc: { status: docStatus, path: f_POLICY_DOC_REL }, agents: { status: agentsStatus, path: f_AGENTS_REL } };
 }
 
 // 读取当前项目的规范状态（AI 入口核对版本用）。upToDateWith(settings)：文档/区块版本与配置派生版本一致。
-export function readTestingPolicyState(projectRoot) {
-  let doc = null;
-  let agents = null;
-  try { doc = fs.readFileSync(path.join(projectRoot, POLICY_DOC_REL), 'utf8'); } catch { /* 未生成 */ }
-  try { agents = fs.readFileSync(path.join(projectRoot, AGENTS_REL), 'utf8'); } catch { /* 未生成 */ }
-  const docVersion = doc && DOC_MARKER_RE.test(doc) ? (VERSION_RE.exec(doc)?.[1] ?? null) : null;
-  const block = agents ? f_extractBlock(agents) : null;
-  const state = {
-    docPresent: !!doc,
-    docVersion,
-    agentsBlock: !!block,
-    agentsVersion: block ? f_blockVersion(block) : null,
-    upToDateWith(settings) {
-      return state.docVersion === policyVersion(settings) && state.agentsVersion === state.docVersion;
-    },
-  };
-  return state;
-}
+

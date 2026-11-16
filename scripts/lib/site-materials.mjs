@@ -7,11 +7,11 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { AtbError } from './core.mjs';
+import { i_AtbError } from './core.mjs';
 
-export const SITE_LANGS = ['zh', 'en'];
+const f_SITE_LANGS = ['zh', 'en'];
 // 必备页面（README §4：产品信息 / 访问使用方式 / 用户指南 FAQ / 更新日志；截图说明随页面携带）
-export const REQUIRED_SITE_PAGES = [
+const f_REQUIRED_SITE_PAGES = [
   { key: 'index', label: '产品信息' },
   { key: 'usage', label: '访问与使用方式' },
   { key: 'guide', label: '用户指南 / FAQ' },
@@ -27,26 +27,26 @@ const f_sha256File = (file) => {
 };
 
 // 项目名 → 安全子目录：仅 [A-Za-z0-9._-]，不得以 . - 开头外字符、不得含路径分隔/空白/越界。
-export function safeContentDir(repoRoot, productName) {
+export function i_safeContentDir(repoRoot, productName) {
   const name = String(productName || '').trim();
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || name.includes('..') || name === '.' || name === '..') {
-    throw new AtbError(`项目名「${name || '（空）'}」不是安全子目录（仅字母数字 . _ -，且不得越界）：请修正项目名后重试`);
+    throw new i_AtbError(`项目名「${name || '（空）'}」不是安全子目录（仅字母数字 . _ -，且不得越界）：请修正项目名后重试`);
   }
   const dir = path.join(String(repoRoot || ''), name);
   // 防御性：join 归一后必须仍在 repoRoot 内
   const root = path.resolve(String(repoRoot || ''));
   if (!path.resolve(dir).startsWith(root + path.sep)) {
-    throw new AtbError(`项目名「${name}」越出官网仓库目录：不允许路径越界`);
+    throw new i_AtbError(`项目名「${name}」越出官网仓库目录：不允许路径越界`);
   }
   return dir;
 }
 
 // 完整性核验：双语必备页逐文件存在 + 指纹；缺失以 {lang,page,label} 列出。
-export function checkSiteMaterials(contentDir) {
+export function i_checkSiteMaterials(contentDir) {
   const files = [];
   const missing = [];
-  for (const lang of SITE_LANGS) {
-    for (const page of REQUIRED_SITE_PAGES) {
+  for (const lang of f_SITE_LANGS) {
+    for (const page of f_REQUIRED_SITE_PAGES) {
       const file = path.join(String(contentDir || ''), lang, `${page.key}.html`);
       const hash = f_sha256File(file);
       if (hash == null) {
@@ -56,17 +56,11 @@ export function checkSiteMaterials(contentDir) {
       }
     }
   }
-  const fingerprint = files.length
+  const i_fingerprint = files.length
     ? crypto.createHash('sha256').update(files.map((f) => `${f.lang}/${f.page}:${f.hash}`).sort().join('\n')).digest('hex')
     : null;
-  return { ok: missing.length === 0, missing, files, fingerprint };
+  return { ok: missing.length === 0, missing, files, fingerprint: i_fingerprint };
 }
 
 // 指纹快捷读取（目录缺失 → null，交由上层按「配置缺失」口径阻塞）。
-export function materialsFingerprint(contentDir) {
-  try {
-    return checkSiteMaterials(contentDir).fingerprint;
-  } catch {
-    return null;
-  }
-}
+

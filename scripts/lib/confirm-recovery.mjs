@@ -14,9 +14,10 @@
 // 自研说明（REQ-20260909-015）：均为 10–30 行进程/文件原语，Node 内置 child_process/fs
 // 即可表达，未引入开源依赖。
 
-import { spawnSync } from 'node:child_process';
-import { readConfirmTasks, saveConfirmTask } from './confirm-states.mjs';
-import { noteConfirmTaskInterrupted } from './confirm-store.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+const { spawnSync } = liteChildProcess;
+import { i_readConfirmTasks, i_saveConfirmTask } from './confirm-states.mjs';
+import { i_noteConfirmTaskInterrupted } from './confirm-store.mjs';
 
 // 归属启动时间比对的容差：ps lstart 为秒级本地时间，记录侧为毫秒 ISO（进程启动后毫秒内取样），
 // 5 秒内视为同一实例（启动耗时远小于该值）；超出即判定 pid 已被其他进程复用。
@@ -26,7 +27,7 @@ const MONTHS = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7,
 
 // 探测进程实际启动时间（macOS / Linux procps 的 `ps -o lstart=`，LC_ALL=C 固定英文月份）。
 // 返回 Date；无法探测（ps 缺失 / 权限 / 输出不可解析）返回 null，调用方退化为存在性判定。
-export function probeProcessStartTime(pid) {
+function f_probeProcessStartTime(pid) {
   let r = null;
   try {
     r = spawnSync('ps', ['-p', String(pid), '-o', 'lstart='], {
@@ -48,7 +49,7 @@ export function probeProcessStartTime(pid) {
 //   · pid 不存在（ESRCH）→ 不存活；EPERM（存在但非本用户）按存活（无法排除即不误伤）；
 //   · 有 startedAt 且 ps 能实测该 pid 启动时间 → 比对（容差内才视为同一实例，辨识 PID 复用）；
 //   · 无 startedAt 或无法实测 → 退化为存在性判定（兼容形态 / 探测不可用）。
-export function instanceAlive(owner) {
+function f_instanceAlive(owner) {
   const pid = owner && Number(owner.pid);
   if (!Number.isInteger(pid) || pid <= 1) return false;
   try {
@@ -59,7 +60,7 @@ export function instanceAlive(owner) {
   }
   const startedAt = Date.parse(String((owner && owner.startedAt) || ''));
   if (!Number.isFinite(startedAt)) return true;
-  const probe = probeProcessStartTime(pid);
+  const probe = f_probeProcessStartTime(pid);
   if (!probe) return true;
   return Math.abs(probe.getTime() - startedAt) <= START_TIME_TOLERANCE_MS;
 }
@@ -71,23 +72,25 @@ function f_interruptConfirmTask(dataDir, seeded, { legacy }) {
     ? '服务重启，运行中的核验/确认任务已中断：结果未落账，请重新核验或确认'
     : `原执行实例（pid=${seeded.ownerPid}）已退出，运行中的核验/确认任务已中断：结果未落账，请重新核验或确认`;
   const task = { ...seeded, status: 'interrupted', reason, finishedAt, updatedAt: finishedAt };
-  saveConfirmTask(dataDir, task);
+  i_saveConfirmTask(dataDir, task);
   try {
-    noteConfirmTaskInterrupted(dataDir, task.itemId, reason);
-  } catch { /* 确认记录缺失（已闭环后遗留）：任务账本已标记，无需留痕 */ }
+    i_noteConfirmTaskInterrupted(dataDir, task.itemId, reason);
+  } catch (error) {
+    console.error(`确认记录中断留痕失败（不阻断恢复，任务账本已标记）：${error.message}`); // 确认记录缺失时内部静默返回 false，走到此处为存储读写失败
+  }
   return task;
 }
 
 // 启动恢复（server.mjs onListening 对注册表各项目调用，签名与语义延续 BUG-20260915-008）：
 // 遍历任务账本 running 记录——归属实例存活则跳过（不误伤），确认退出才恢复落账；
 // 历史无归属记录保持既有兼容中断口径。返回恢复条数。
-export function recoverConfirmTasks(dataDir) {
-  const ledger = readConfirmTasks(dataDir);
+export function i_recoverConfirmTasks(dataDir) {
+  const ledger = i_readConfirmTasks(dataDir);
   let recovered = 0;
   for (const seeded of Object.values(ledger.tasks)) {
     if (!seeded || seeded.status !== 'running') continue;
     const legacy = seeded.ownerPid == null;
-    if (!legacy && instanceAlive({ pid: seeded.ownerPid, startedAt: seeded.ownerStartedAt })) continue;
+    if (!legacy && f_instanceAlive({ pid: seeded.ownerPid, startedAt: seeded.ownerStartedAt })) continue;
     f_interruptConfirmTask(dataDir, seeded, { legacy });
     recovered++;
   }
@@ -96,9 +99,9 @@ export function recoverConfirmTasks(dataDir) {
 
 // 冲突路径单条恢复（startConfirmTask 同条目互斥时调用）：仅当任务归属实例已确认退出时
 // 恢复落账并返回 true（调用方继续接受新任务）；历史无归属或归属存活返回 false（保持互斥）。
-export function recoverAbandonedConfirmTask(dataDir, task) {
+export function i_recoverAbandonedConfirmTask(dataDir, task) {
   if (!task || task.status !== 'running' || task.ownerPid == null) return false;
-  if (instanceAlive({ pid: task.ownerPid, startedAt: task.ownerStartedAt })) return false;
+  if (f_instanceAlive({ pid: task.ownerPid, startedAt: task.ownerStartedAt })) return false;
   f_interruptConfirmTask(dataDir, task, { legacy: false });
   return true;
 }

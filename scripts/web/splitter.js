@@ -47,7 +47,7 @@
       startW = opts.getTreeWidth();
       applied = startW;
       if (splitter.setPointerCapture) {
-        try { splitter.setPointerCapture(e.pointerId); } catch {}
+        try { splitter.setPointerCapture(e.pointerId); } catch (error) { console.debug('splitter：setPointerCapture 失败（指针可能已释放），不阻断拖拽', error); }
       }
       splitter.classList.add('dragging');
       if (body) body.classList.add('splitting');
@@ -64,7 +64,7 @@
       splitter.classList.remove('dragging');
       if (body) body.classList.remove('splitting');
       if (splitter.releasePointerCapture) {
-        try { splitter.releasePointerCapture(e.pointerId); } catch {}
+        try { splitter.releasePointerCapture(e.pointerId); } catch (error) { console.debug('splitter：releasePointerCapture 失败（捕获可能已释放），不阻断收尾', error); }
       }
       opts.onCommit(applied);
     };

@@ -1,5 +1,5 @@
 // 业务初始值由 action 持有，经典脚本在桥就绪后补齐空容器。
-export function createCommandsState() { return {
+function f_createCommandsState() { return {
     project: null,
     phase: 'idle',    // idle | loading | ready | error
     error: null,
@@ -21,8 +21,8 @@ export function createCommandsState() { return {
 
 // REQ-20261007-001：commands 业务流程。状态与显示回调显式传入，DOM 和控件事件留在 View。
 // 工厂只建立闭包；API、计时器与持久化均在用户操作或刷新时执行。
-export function createCommandsActions(components) {
-  if (components.state && Object.keys(components.state).length === 0) Object.assign(components.state, createCommandsState());
+function f_createCommandsActions(components) {
+  if (components.state && Object.keys(components.state).length === 0) Object.assign(components.state, f_createCommandsState());
   const {
     confirmCommand,
     POLL_MS = 1000,
@@ -56,7 +56,7 @@ export function createCommandsActions(components) {
 
   function saveRecents(project, recents) {
     if (!project) return;
-    try { localStorage.setItem(recentKey(project), JSON.stringify(recents)); } catch { /* 记忆失败不阻塞执行 */ }
+    try { localStorage.setItem(recentKey(project), JSON.stringify(recents)); } catch (error) { console.debug('commands：最近执行记忆失败（存储不可用），不阻塞执行', error); }
   }
 
   function findCmd(name) {
@@ -333,5 +333,5 @@ export function createCommandsActions(components) {
   };
 }
 
-// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { createCommandsState, createCommandsActions };
+// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { createCommandsState: f_createCommandsState, createCommandsActions: f_createCommandsActions };

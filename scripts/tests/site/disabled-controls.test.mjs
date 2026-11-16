@@ -6,13 +6,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { BOARD_ROOT, boardData } from '../lite-board.mjs';
-import { openDevelop, openRefine, seedBatch, seedRun } from '../batch/batch-util.mjs';
+import { t_BOARD_ROOT, t_boardData } from '../lite-board.mjs';
+import { t_openDevelop, t_openRefine, t_seedBatch, t_seedRun } from '../batch/batch-util.mjs';
 
 // 读按钮的用户可见禁用态：computed opacity / cursor / class 列表 / title
-const visualOf = (loc) => loc.evaluate((el) => {
+const f_visualOf = (loc) => loc.evaluate((el) => {
   const s = getComputedStyle(el);
-  return { opacity: Number(s.opacity), cursor: s.cursor, classes: el.className, title: el.getAttribute('title') || '' }; /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
+  return { opacity: Number(s.opacity), cursor: s.cursor, classes: el.className, title: el.getAttribute('title') || '' };
 });
 
 /** 场景：通用禁用态视觉契约——空开发面板「启动」禁用时半透明 + not-allowed 光标
@@ -24,11 +24,11 @@ const visualOf = (loc) => loc.evaluate((el) => {
  */
 test('SC-SITE-07 空开发面板启动按钮禁用态视觉', async t => {
   // 输入：空看板进入 AI 开发面板
-  const f = await openDevelop(t, boardData({ items: [] }));
+  const f = await t_openDevelop(t, t_boardData({ items: [] }));
   const btn = f.page.locator('#devStart');
   // 预期 1：按钮禁用且 title 原因保留
   await expect(btn).toBeDisabled();
-  const v = await visualOf(btn);
+  const v = await f_visualOf(btn);
   assert.match(v.title, /暂无已计划候选/, `禁用时 title 原因保留：${v.title}`);
   // 预期 2：半透明 + not-allowed 光标（用户可见的禁用反馈）
   assert.ok(v.opacity > 0 && v.opacity < 1, `禁用态应为半透明（opacity=${v.opacity}）`);
@@ -47,28 +47,28 @@ test('SC-SITE-07 空开发面板启动按钮禁用态视觉', async t => {
  */
 test('SC-SITE-08 终态启动新一轮按钮禁用态视觉', async t => {
   // 输入：开发——已结束批次 + 一条 reported 记录、无已计划条目
-  const dev = await openDevelop(t, boardData({ seed(fs) {
-    seedBatch(fs, { status: 'finished', currentRunId: null });
-    seedRun(fs, { phase: 'reported' });
+  const dev = await t_openDevelop(t, t_boardData({ seed(fs) {
+    t_seedBatch(fs, { status: 'finished', currentRunId: null });
+    t_seedRun(fs, { phase: 'reported' });
   } }));
   const next = dev.page.locator('#batchNext');
   await expect(next).toBeDisabled();
   // 预期 1：开发「启动新一轮」禁用 + title 原因保留 + 通用禁用态视觉
-  const dv = await visualOf(next);
+  const dv = await f_visualOf(next);
   assert.match(dv.title, /暂无已计划候选/, `禁用时 title 原因保留：${dv.title}`);
   assert.ok(dv.opacity > 0 && dv.opacity < 1, `开发轮禁用态应为半透明（opacity=${dv.opacity}）`);
   assert.equal(dv.cursor, 'not-allowed', `开发轮禁用态应为 not-allowed（cursor=${dv.cursor}）`);
   assert.match(dv.classes, /\bbtn primary\b/, '开发轮 class 含 btn primary');
   // 输入：分析——已结束批次（空候选）
-  const refine = await openRefine(t, boardData({ seed(fs) {
-    fs.mkdirSync(`${BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900`, { recursive: true });
-    fs.writeFileSync(`${BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900/batch.json`, JSON.stringify({ version: 1, batchId: 'RFB-20261101-900', kind: 'refine', mode: 'subagent', agent: 'subagent', projectRoot: '/mock/project', status: 'finished', currentRunId: null, activeRunIds: [], candidates: [], createdAt: '2026-11-01T03:00:00.000Z', lastActivityAt: '2026-11-01T03:30:00.000Z', prompt: '提示词' }));
-    fs.writeFileSync(`${BOARD_ROOT}/runtime/refine/states.json`, JSON.stringify({ version: 1, items: {} }));
+  const refine = await t_openRefine(t, t_boardData({ seed(fs) {
+    fs.mkdirSync(`${t_BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900`, { recursive: true });
+    fs.writeFileSync(`${t_BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900/batch.json`, JSON.stringify({ version: 1, batchId: 'RFB-20261101-900', kind: 'refine', mode: 'subagent', agent: 'subagent', projectRoot: '/mock/project', status: 'finished', currentRunId: null, activeRunIds: [], candidates: [], createdAt: '2026-11-01T03:00:00.000Z', lastActivityAt: '2026-11-01T03:30:00.000Z', prompt: '提示词' }));
+    fs.writeFileSync(`${t_BOARD_ROOT}/runtime/refine/states.json`, JSON.stringify({ version: 1, items: {} }));
   } }));
   const rfNext = refine.page.locator('#refineNext');
   // 预期 2：分析「启动新一轮」禁用 + title 原因保留 + 通用禁用态视觉
   await expect(rfNext).toBeDisabled();
-  const rv = await visualOf(rfNext);
+  const rv = await f_visualOf(rfNext);
   assert.match(rv.title, /暂无可完善候选/, `禁用时 title 原因保留：${rv.title}`);
   assert.ok(rv.opacity > 0 && rv.opacity < 1, `分析轮禁用态应为半透明（opacity=${rv.opacity}）`);
   assert.equal(rv.cursor, 'not-allowed', `分析轮禁用态应为 not-allowed（cursor=${rv.cursor}）`);

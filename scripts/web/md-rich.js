@@ -19,13 +19,13 @@
 // 接不住其内部新增节点（图表容器同样豁免——SVG 文字是文档本体），必须插入时自译。
 // 同时作为普通脚本 / Node ESM 导入（模式对齐 i18n.js）：globalThis.ATBMdRich 供测试直测纯函数。
 
-function t99(s) {
+function f_t99(s) {
   try { const I = globalThis.ATBI18N; return I && typeof I.t === 'function' ? I.t(s) : s; } catch { return s; }
 }
 
 // 相对路径拼接（纯函数，供测试与宿主锚点计算）：'./x' 归一；'..' 轻归并；越出基层数时原样
 // 保留 '../'（前端不吞越权路径，交 /api/fs/raw 端点拒绝 → 占位提示，安全口径不放宽）。
-function relFrom(base, raw) {
+function f_relFrom(base, raw) {
   const r = String(raw || '').replace(/^\.\//, '');
   if (!r) return String(base || '');
   const segs = String(base || '').split('/').filter(Boolean);
@@ -41,29 +41,29 @@ function relFrom(base, raw) {
 
 /* ---------- 图片增强 ---------- */
 
-function isRewriteableImgSrc(raw) {
+function f_isRewriteableImgSrc(raw) {
   return !!raw && !raw.startsWith('#') && !raw.startsWith('/') && !/^[a-z][a-z0-9+.-]*:/i.test(raw);
 }
 
-function enhanceImages(container, opts) {
+function f_enhanceImages(container, opts) {
   for (const img of container.querySelectorAll('img')) {
     if (typeof img.getAttribute !== 'function' || img.getAttribute('data-md-rich') != null) continue;
-    try { img.setAttribute('data-md-rich', '1'); } catch { /* 假 DOM / 异常节点不阻断 */ }
+    try { img.setAttribute('data-md-rich', '1'); } catch (error) { console.debug('md-rich：图片 data-md-rich 标记设置失败（假 DOM / 异常节点），跳过', error); }
     const raw = img.getAttribute('src') || '';
     let rewrote = false;
-    if (isRewriteableImgSrc(raw) && typeof opts.imgBase === 'function') {
-      const url = opts.imgBase(relFrom('', raw));
+    if (f_isRewriteableImgSrc(raw) && typeof opts.imgBase === 'function') {
+      const url = opts.imgBase(f_relFrom('', raw));
       if (url) {
-        try { img.setAttribute('loading', 'lazy'); } catch { /* 同上 */ }
+        try { img.setAttribute('loading', 'lazy'); } catch (error) { console.debug('md-rich：图片 loading=lazy 设置失败（假 DOM / 异常节点），忽略', error); }
         img.src = url; // 真实 DOM：属性赋值触发按新 URL 加载
         rewrote = true;
       }
     }
-    attachImgError(img, raw, rewrote);
+    f_attachImgError(img, raw, rewrote);
   }
 }
 
-function attachImgError(img, raw, rewrote) {
+function f_attachImgError(img, raw, rewrote) {
   if (typeof img.addEventListener !== 'function') return;
   img.addEventListener('error', () => {
     try {
@@ -72,11 +72,11 @@ function attachImgError(img, raw, rewrote) {
       const p = doc.createElement('p');
       p.setAttribute('class', 'md-img-fallback muted small');
       p.setAttribute('data-md-rich', '1');
-      p.textContent = t99(rewrote
+      p.textContent = f_t99(rewrote
         ? `图片 ${raw} 无法加载（不存在、越出项目根或超过 8MB 上限）`
         : `图片 ${raw} 加载失败（外链不可达、路径不存在或格式不受支持）`);
       img.replaceWith(p);
-    } catch { /* 占位失败则退回浏览器原生裂图，不影响页面 */ }
+    } catch (error) { console.debug('md-rich：图片占位替换失败，退回浏览器原生裂图', error); }
   });
 }
 
@@ -85,7 +85,7 @@ function attachImgError(img, raw, rewrote) {
 let mermaidSeq = 0;
 let mermaidLoading = null;
 
-function darkMode() {
+function f_darkMode() {
   try {
     return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
   } catch { return false; }
@@ -120,7 +120,7 @@ const MERMAID_VARS = {
 
 // 懒加载 vendor 的 mermaid（/mermaid.min.js，BUG-20260923-002 licenses.md）。只在首次遇到
 // 图表围栏时动态注入：常规页面加载不背约 3.5MB 库；注入失败 / 8s 超时按「库加载失败」降级。
-function ensureMermaid() {
+function f_ensureMermaid() {
   if (globalThis.mermaid) return Promise.resolve(globalThis.mermaid);
   if (mermaidLoading) return mermaidLoading;
   if (typeof document === 'undefined' || !document.createElement || !(document.head || document.body)) {
@@ -139,14 +139,14 @@ function ensureMermaid() {
   return mermaidLoading;
 }
 
-function mermaidFailMsg(err) {
+function f_mermaidFailMsg(err) {
   let reason = '';
   try { reason = String((err && err.message) || err || '').split('\n')[0].slice(0, 120); } catch { reason = ''; }
-  return t99(`⚠ Mermaid 图表渲染失败（${reason}）：已回退为源码展示`);
+  return f_t99(`⚠ Mermaid 图表渲染失败（${reason}）：已回退为源码展示`);
 }
 
 // 失败 / 降级统一形态：可见提示条 + 源码块（pre data-md-keep 防二次包裹）
-function diagramFallback(target, kind, noteText, src) {
+function f_diagramFallback(target, kind, noteText, src) {
   const doc = typeof document !== 'undefined' ? document : null;
   if (!doc || typeof doc.createElement !== 'function' || typeof target.replaceWith !== 'function') return;
   const wrap = doc.createElement('div');
@@ -166,14 +166,14 @@ function diagramFallback(target, kind, noteText, src) {
   target.replaceWith(wrap);
 }
 
-function renderMermaidDiv(div, src) {
-  ensureMermaid().then((mermaid) => {
+function f_renderMermaidDiv(div, src) {
+  f_ensureMermaid().then((mermaid) => {
     if (!mermaid || div.getAttribute('data-pending') == null) {
-      if (!mermaid) diagramFallback(div, 'err', t99('⚠ Mermaid 渲染库加载失败（/mermaid.min.js）：已回退为源码展示'), src);
+      if (!mermaid) f_diagramFallback(div, 'err', f_t99('⚠ Mermaid 渲染库加载失败（/mermaid.min.js）：已回退为源码展示'), src);
       return;
     }
     try {
-      const dark = darkMode(); // 每次渲染现读外观：切换后重绘取值随之切换
+      const dark = f_darkMode(); // 每次渲染现读外观：切换后重绘取值随之切换
       mermaid.initialize({
         startOnLoad: false, // 手动按节点渲染，不自动扫描全页
         securityLevel: 'strict', // 转义标签文字（文档内容不可信）
@@ -184,14 +184,14 @@ function renderMermaidDiv(div, src) {
         if (div.getAttribute('data-pending') == null) return; // 已被后续状态覆盖
         div.innerHTML = (out && out.svg) || '';
         div.removeAttribute('data-pending');
-      }).catch((e) => diagramFallback(div, 'err', mermaidFailMsg(e), src));
+      }).catch((e) => f_diagramFallback(div, 'err', f_mermaidFailMsg(e), src));
     } catch (e) {
-      diagramFallback(div, 'err', mermaidFailMsg(e), src);
+      f_diagramFallback(div, 'err', f_mermaidFailMsg(e), src);
     }
-  }).catch((e) => diagramFallback(div, mermaidFailMsg(e), src));
+  }).catch((e) => f_diagramFallback(div, f_mermaidFailMsg(e), src));
 }
 
-function enhanceDiagrams(container) {
+function f_enhanceDiagrams(container) {
   for (const code of container.querySelectorAll('pre > code')) {
     const cls = (typeof code.getAttribute === 'function' && code.getAttribute('class')) || '';
     const m = /(?:^|\s)language-(mermaid|plantuml)\b/i.exec(cls);
@@ -202,7 +202,7 @@ function enhanceDiagrams(container) {
     const src = code.textContent || '';
     if (lang === 'plantuml') {
       // 本地渲染无可用库（官方 Java 实现；在线服务与本地优先原则冲突未获确认）——明确降级提示
-      diagramFallback(pre, 'note', t99('PlantUML 图表暂不支持本地渲染：为保持「本地优先 · 无外部依赖」未接入在线渲染服务，以下为源码'), src);
+      f_diagramFallback(pre, 'note', f_t99('PlantUML 图表暂不支持本地渲染：为保持「本地优先 · 无外部依赖」未接入在线渲染服务，以下为源码'), src);
       continue;
     }
     const doc = typeof document !== 'undefined' ? document : null;
@@ -214,25 +214,25 @@ function enhanceDiagrams(container) {
     div.setAttribute('data-i18n-skip', ''); // SVG 文字是文档本体，不进界面词典
     const note = doc.createElement('p');
     note.setAttribute('class', 'muted small md-mermaid-note');
-    note.textContent = t99('正在渲染 Mermaid 图表…'); // 豁免子树内自译（见文件头）
+    note.textContent = f_t99('正在渲染 Mermaid 图表…'); // 豁免子树内自译（见文件头）
     div.appendChild(note);
     pre.replaceWith(div);
   }
   // 待渲染容器统一渲染（新替换的围栏 + docCache 回填的「渲染中」占位同一路径，天然幂等）
   for (const div of container.querySelectorAll('.md-mermaid[data-pending]')) {
-    renderMermaidDiv(div, div.getAttribute('data-src') || '');
+    f_renderMermaidDiv(div, div.getAttribute('data-src') || '');
   }
 }
 
 /* ---------- 对外入口 ---------- */
 
-function enhance(container, opts = {}) {
+function f_enhance(container, opts = {}) {
   if (!container || typeof container.querySelectorAll !== 'function') return;
-  try { enhanceImages(container, opts); } catch { /* 增强失败不影响宿主渲染 */ }
-  try { enhanceDiagrams(container); } catch { /* 同上 */ }
+  try { f_enhanceImages(container, opts); } catch (error) { console.warn('md-rich：图片增强失败（不阻断宿主渲染）', error); }
+  try { f_enhanceDiagrams(container); } catch (error) { console.warn('md-rich：图表增强失败（不阻断宿主渲染）', error); }
 }
 
-const ATBMdRich = { enhance, relFrom };
+const ATBMdRich = { enhance: f_enhance, relFrom: f_relFrom };
 
 if (typeof window !== 'undefined') window.ATBMdRich = ATBMdRich;
 globalThis.ATBMdRich = ATBMdRich;
@@ -244,8 +244,8 @@ if (typeof document !== 'undefined' && typeof matchMedia === 'function') {
       for (const div of document.querySelectorAll('.md-mermaid[data-src]')) {
         if (div.getAttribute('data-pending') != null) continue;
         div.setAttribute('data-pending', '1');
-        renderMermaidDiv(div, div.getAttribute('data-src') || '');
+        f_renderMermaidDiv(div, div.getAttribute('data-src') || '');
       }
     });
-  } catch { /* 旧浏览器无 addEventListener：跳过重绘，主题待下次渲染 */ }
+  } catch (error) { console.debug('md-rich：深浅色变化监听注册失败（旧浏览器），跳过重绘', error); }
 }

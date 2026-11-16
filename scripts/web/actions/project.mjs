@@ -7,54 +7,54 @@
 //   界面回调）为参编排完整业务流——注册表状态收敛、切换隔离重置、移出后自动切换/清空、
 //   初始化/导入后落位新项目。action 感知并修改组件状态、经自身通道调用 API，不组装 DOM
 //   结构（布局与 DOM 映射归 View），浏览器副作用（localStorage / URL / 渲染）一律经回调。
-import { fetchApi, fetchApiResponse } from './http.mjs';
-import { REQ_FILTER_DEFAULT, saveViewSnapshot } from './board.mjs';
+import { i_fetchApi, i_fetchApiResponse } from './http.mjs';
+import { i_REQ_FILTER_DEFAULT, i_saveViewSnapshot } from './board.mjs';
 
 const f_call = (components, pathname, opts = {}) =>
-  fetchApiResponse(pathname, opts, components.state.project);
+  i_fetchApiResponse(pathname, opts, components.state.project);
 const f_post = (components, pathname, payload) => f_call(components, pathname, { method: 'POST', body: payload ?? {} });
 const f_withQuery = (pathname, key, value) => (value == null ? pathname : `${pathname}?${key}=${encodeURIComponent(value)}`);
 
 // ---------- 数据薄壳（API 口径） ----------
 
-export const fetchHealth = (components) => f_call(components, '/api/health');
-export const fetchWorkspaceApps = (components) => f_call(components, '/api/workspace/apps');
-export const scanProjects = (components) => f_post(components, '/api/project/scan');
-export const browseProjectDir = (components, path) => f_call(components, f_withQuery('/api/fs', 'path', path));
-export const readProjectFile = (components, path) => f_call(components, f_withQuery('/api/fs/file', 'path', path));
-export const readProjectRaw = (components, path) => f_call(components, f_withQuery('/api/fs/raw', 'path', path));
-export const registerProject = (components, payload) => f_post(components, '/api/register', payload);
-export const previewProject = (components, payload) => f_post(components, '/api/project/preview', payload);
-export const removeProject = (components, payload) => f_post(components, '/api/project/remove', payload);
-export const removeMissingProjects = (components, payload) => f_post(components, '/api/project/remove-missing', payload);
-export const migrateBoard = (components, payload) => f_post(components, '/api/migrate', payload);
-export const initBoard = (components, payload) => f_post(components, '/api/init', payload);
+const f_fetchHealth = (components) => f_call(components, '/api/health');
+const f_fetchWorkspaceApps = (components) => f_call(components, '/api/workspace/apps');
+const f_scanProjects = (components) => f_post(components, '/api/project/scan');
+const f_browseProjectDir = (components, path) => f_call(components, f_withQuery('/api/fs', 'path', path));
+const f_readProjectFile = (components, path) => f_call(components, f_withQuery('/api/fs/file', 'path', path));
+const f_readProjectRaw = (components, path) => f_call(components, f_withQuery('/api/fs/raw', 'path', path));
+const f_registerProject = (components, payload) => f_post(components, '/api/register', payload);
+const f_previewProject = (components, payload) => f_post(components, '/api/project/preview', payload);
+const f_removeProject = (components, payload) => f_post(components, '/api/project/remove', payload);
+const f_removeMissingProjects = (components, payload) => f_post(components, '/api/project/remove-missing', payload);
+const f_migrateBoard = (components, payload) => f_post(components, '/api/migrate', payload);
+const f_initBoard = (components, payload) => f_post(components, '/api/init', payload);
 
 // ---------- 文件浏览与探测散点通道（View 直调；fetchApi 语义：解析载荷 + 非 2xx 抛错） ----------
 
 // 目录条目列表（目录在前、文件在后，服务端排序）
-export function fetchDirEntries(components, path) {
-  return fetchApi(f_withQuery('/api/fs', 'path', path), {}, components.state.project);
+function f_fetchDirEntries(components, path) {
+  return i_fetchApi(f_withQuery('/api/fs', 'path', path), {}, components.state.project);
 }
 
 // 项目文件内容（文本读取）
-export function fetchProjectFile(components, path) {
-  return fetchApi(f_withQuery('/api/fs/file', 'path', path), {}, components.state.project);
+function f_fetchProjectFile(components, path) {
+  return i_fetchApi(f_withQuery('/api/fs/file', 'path', path), {}, components.state.project);
 }
 
 // 工作区工具探测（Zcode / Codex CLI 是否可用）
-export function probeWorkspaceApps(components) {
-  return fetchApi('/api/workspace/apps', {}, components.state.project);
+function f_probeWorkspaceApps(components) {
+  return i_fetchApi('/api/workspace/apps', {}, components.state.project);
 }
 
 // 看板初始化（当前项目缺 agent-team-board/ 时一键创建）
-export function runBoardInit(components) {
-  return fetchApi('/api/init', { method: 'POST' }, components.state.project);
+function f_runBoardInit(components) {
+  return i_fetchApi('/api/init', { method: 'POST' }, components.state.project);
 }
 
 // 数据布局迁移（旧布局 → data/ 与 runtime/ 分离；不带 project 参数——跨布局操作）
-export function migrateLayout(components, path) {
-  return fetchApi('/api/migrate', { method: 'POST', body: { path } }, null);
+function f_migrateLayout(components, path) {
+  return i_fetchApi('/api/migrate', { method: 'POST', body: { path } }, null);
 }
 
 // 深链宿主 app 探测收敛（GET /api/workspace/apps，只读存在性检查；REQ-20260910-002 /
@@ -64,13 +64,13 @@ export function migrateLayout(components, path) {
 // 探测通道故障不得砍掉功能入口，且探测不阻断页签与提示词复制（异步 fire-and-forget）。
 // components 契约：state.workspaceApps（zcode / codex / loaded / probing / failed）+
 // renderBatchDrawer?() 渲染回调（刷出头部入口最终态）。
-export async function refreshWorkspaceApps(components, { force = false } = {}) {
+async function f_refreshWorkspaceApps(components, { force = false } = {}) {
   const w = components.state.workspaceApps;
   if (w.loaded || w.probing || (w.failed && !force)) return { skipped: true };
   w.probing = true;
   w.failed = false;
   try {
-    const r = await probeWorkspaceApps(components);
+    const r = await f_probeWorkspaceApps(components);
     w.zcode = !!r.zcode;
     w.codex = !!r.codex;
     w.loaded = true;
@@ -88,7 +88,7 @@ export async function refreshWorkspaceApps(components, { force = false } = {}) {
 // 注册表统一收敛入口：赋值同时同步加载状态（非空 ok / 空 empty），并驱动新建面板目标条
 // 回调（面板关闭时由调用方 no-op）。各业务路径（移出 / 初始化 / 导入 / 注册表重拉 / boot
 // 首帧）不得绕过，防止局部路径残留旧注册表状态。
-export function applyProjectList(components, list) {
+function f_applyProjectList(components, list) {
   const { state } = components;
   state.projects = Array.isArray(list) ? list : [];
   state.projectsState = state.projects.length ? 'ok' : 'empty';
@@ -98,15 +98,15 @@ export function applyProjectList(components, list) {
 // 注册表重拉（带状态机）：loading 占位 → 就绪（ok/empty）或失败（error，选择器即重试入口）。
 // components 契约：renderProjectSel()（选择器重绘）、renderNewProjBanner(opts)（目标条同步）。
 // 返回 /api/health 载荷（boot 提取 defaultProject 用）；失败返回 null（error 态已就地收敛）。
-export async function refreshProjectRegistry(components) {
+async function f_refreshProjectRegistry(components) {
   const { state } = components;
   state.projectsState = 'loading';
   components.renderProjectSel?.();
   components.renderNewProjBanner?.();
   let health = null;
   try {
-    health = await fetchApi('/api/health', {}, state.project);
-    applyProjectList(components, health.projects || []);
+    health = await i_fetchApi('/api/health', {}, state.project);
+    f_applyProjectList(components, health.projects || []);
   } catch {
     state.projectsState = 'error';
   }
@@ -155,7 +155,7 @@ async function f_resetToNoProject(components) {
 //   poll()                           主轮询（新项目首轮数据）
 //   （切换收口直接调 board action saveViewSnapshot：重置后的默认态覆盖新项目快照）
 // 返回 { switched: true } | { skipped: true }（空目标或与当前项目同名）。
-export async function switchProject(components, next) {
+async function f_switchProject(components, next) {
   const { state } = components;
   if (!next || next === state.project) return { skipped: true };
   state.project = next;
@@ -174,7 +174,7 @@ export async function switchProject(components, next) {
   state.tasks = { loading: false, error: null, settings: null };
   // BUG-20261102-001：需求筛选档按项目隔离重置——旧项目档位不得带入新项目内存态，
   // 切换收口快照随写默认档（A/B 浏览快照互不串扰）
-  state.reqFilter = REQ_FILTER_DEFAULT;
+  state.reqFilter = i_REQ_FILTER_DEFAULT;
   // BUG-20261102-008：续跑提示词卡状态按项目隔离重置——confirms.resume 只按 itemId 作键、
   // resumeBusy 是容器级忙标志，跨项目复用会把旧项目「正在获取」与复制按钮禁用带入新项目。
   // 换新容器对象（对齐 BUG-20261026-002 tasks 口径）：旧项目在途复制回包凭「容器身份 +
@@ -198,10 +198,10 @@ export async function switchProject(components, next) {
   state.search.error = null;
   components.renderSearchHits?.();
   if (state.search?.q) components.runSearch?.();
-  await refreshProjectRegistry(components);
+  await f_refreshProjectRegistry(components);
   await components.resetModulesForProject?.(next);
   await components.poll?.();
-  saveViewSnapshot(components); // 切换收口：重置后的默认态覆盖新项目快照
+  i_saveViewSnapshot(components); // 切换收口：重置后的默认态覆盖新项目快照
   return { switched: true };
 }
 
@@ -210,7 +210,7 @@ async function f_settleAfterRemoval(components) {
   const { state } = components;
   const next = state.projects[0] ?? null;
   if (next) {
-    await switchProject(components, next);
+    await f_switchProject(components, next);
     return { switchedTo: next, cleared: false };
   }
   await f_resetToNoProject(components);
@@ -220,16 +220,16 @@ async function f_settleAfterRemoval(components) {
 // 提交前 UX 前置门（BUG-20261014-001）：宽松「疑似绝对路径」判定——覆盖 POSIX /、盘符
 // C:\|C:/、UNC \\server 三形态；确定性判定（path.isAbsolute）与目录存在性校验在服务端，
 // 本判定只为空路径/明显相对路径提供提交前就地提示，不得比服务端更严（Windows 形态曾误拦）。
-export function isLikelyAbsolutePath(raw) {
+function f_isLikelyAbsolutePath(raw) {
   return typeof raw === 'string' && /^(?:\/|[a-zA-Z]:[\\/]|\\\\)/.test(raw);
 }
 
 // 预检（初始化两步走 · 第一步）：解析路径并返回实际将写入的目标位置（不落盘）。
 // 注册表级端点：目标由 body.path 显式指定，不带 ?project=（不受当前项目影响）。
 // 返回 { ok, initialized, root, dataDir, wouldWrite } | { ok: false, error }。
-export async function previewInit(components, raw) {
+async function f_previewInit(components, raw) {
   try {
-    const r = await fetchApi('/api/project/preview', { method: 'POST', body: { path: raw } });
+    const r = await i_fetchApi('/api/project/preview', { method: 'POST', body: { path: raw } });
     return { ok: true, initialized: !!r.initialized, root: r.root, dataDir: r.dataDir, wouldWrite: r.wouldWrite };
   } catch (e) {
     return { ok: false, error: e.message };
@@ -239,13 +239,13 @@ export async function previewInit(components, raw) {
 // 初始化（第二步）：创建看板数据并加入注册表，随后落位新项目（注册表收敛 + 切换 + 首轮刷新）。
 // 初始化是目录状态变化：基线无条件重置，同名早退路径（初始化的就是当前项目）也生效。
 // 返回 { ok, root, dataDir } | { ok: false, error }。
-export async function initProject(components, raw) {
+async function f_initProject(components, raw) {
   const { state } = components;
   try {
-    const r = await fetchApi('/api/init', { method: 'POST', body: { path: raw } });
-    applyProjectList(components, r.projects || []);
+    const r = await i_fetchApi('/api/init', { method: 'POST', body: { path: raw } });
+    f_applyProjectList(components, r.projects || []);
     state.knownIds = null;
-    const switched = await switchProject(components, r.root);
+    const switched = await f_switchProject(components, r.root);
     if (switched.skipped) await components.poll?.(); // 初始化的就是当前项目：切换早退，主动刷新
     return { ok: true, root: r.root, dataDir: r.dataDir };
   } catch (e) {
@@ -256,7 +256,7 @@ export async function initProject(components, raw) {
 // BUG-20261014-002 git 就绪判定（纯规则）：initData 已对 git 环境性失败（Windows 权限/
 // 杀软拦截建 .git 等）降级放行，这里按 branch-state 载荷判定呈现口径——就绪 = 仓库存在
 // 且当前分支 dev；未就绪给恢复指引。gitReady 恒为布尔，无第三态。
-export function gitReadinessOf(gs) {
+function f_gitReadinessOf(gs) {
   if (gs && gs.isRepo && gs.branch === 'dev') return { gitReady: true, gitDetail: null };
   return {
     gitReady: false,
@@ -269,9 +269,9 @@ export function gitReadinessOf(gs) {
 // BUG-20261014-002 初始化后的 git 就绪态复核：复用既有只读 branch-state 端点（服务端
 // /api/init 与 handleApi 保持零改动，遵循 REQ-20261007-001 的路由外置先例）。复核通道
 // 失败返回 gitReady=null：不阻断初始化成功呈现，由设置页「Git 工作流」如实展示。
-export async function gitWorkflowReview(components) {
+async function f_gitWorkflowReview(components) {
   try {
-    return gitReadinessOf(await fetchApi('/api/git/branch-state'));
+    return f_gitReadinessOf(await i_fetchApi('/api/git/branch-state'));
   } catch {
     return { gitReady: null, gitDetail: null };
   }
@@ -279,13 +279,13 @@ export async function gitWorkflowReview(components) {
 
 // 导入：加入已有看板数据的项目并落位；未初始化目录由服务端拒绝（requireInitialized 语义）。
 // 返回 { ok, root, dataDir, existed } | { ok: false, error }。
-export async function importProject(components, raw) {
+async function f_importProject(components, raw) {
   const { state } = components;
   try {
-    const r = await fetchApi('/api/register', { method: 'POST', body: { path: raw, requireInitialized: true } });
+    const r = await i_fetchApi('/api/register', { method: 'POST', body: { path: raw, requireInitialized: true } });
     const existed = state.projects.includes(r.root);
-    applyProjectList(components, r.projects || []);
-    const switched = await switchProject(components, r.root);
+    f_applyProjectList(components, r.projects || []);
+    const switched = await f_switchProject(components, r.root);
     if (switched.skipped) await components.poll?.(); // 已在列表的重复导入：切换早退，主动刷新
     return { ok: true, root: r.root, dataDir: r.dataDir, existed };
   } catch (e) {
@@ -295,11 +295,11 @@ export async function importProject(components, raw) {
 
 // 移出（仅从列表移出，目录与文档保留）：若移出的是当前项目，自动切到剩余首项或进入无项目空态。
 // 返回 { ok, removed, projects, switchedTo, cleared } | { ok: false, error }。
-export async function removeProjectFromList(components, path) {
+async function f_removeProjectFromList(components, path) {
   const { state } = components;
   try {
-    const r = await fetchApi('/api/project/remove', { method: 'POST', body: { path } });
-    applyProjectList(components, r.projects || []);
+    const r = await i_fetchApi('/api/project/remove', { method: 'POST', body: { path } });
+    f_applyProjectList(components, r.projects || []);
     components.renderProjectSel?.(); // 列表与项目切换器同步更新（不走注册表重拉）
     const settled = path === state.project ? await f_settleAfterRemoval(components) : {};
     return { ok: true, removed: path, projects: r.projects, switchedTo: null, cleared: false, ...settled };
@@ -314,12 +314,12 @@ export async function removeProjectFromList(components, path) {
 // components 契约：projPanel（面板交互态容器）、onScanStart({ silent })（旧确认区失效与
 // 检测中提示/重绘；silent=true 为移出后的静默复扫，不出「检测中」提示）。
 // 返回 { ok, rows, summary, defaultProject } | { ok: false, error }。
-export async function scanProjectDirectories(components, { silent = false } = {}) {
+async function f_scanProjectDirectories(components, { silent = false } = {}) {
   const panel = components.projPanel;
   if (panel) panel.scan = { phase: 'scanning', rows: null, error: '' };
   components.onScanStart?.({ silent });
   try {
-    const r = await fetchApi('/api/project/scan', { method: 'POST', body: {} });
+    const r = await i_fetchApi('/api/project/scan', { method: 'POST', body: {} });
     const rows = r.projects || [];
     if (panel) panel.scan = { phase: 'done', rows: new Map(rows.map((row) => [row.path, row])), error: '' };
     return { ok: true, rows, summary: r.summary, defaultProject: r.defaultProject };
@@ -332,11 +332,11 @@ export async function scanProjectDirectories(components, { silent = false } = {}
 // 批量移出失效目录：服务端确认时逐项重新核实候选（已恢复存在/已不在列表/状态无法确定一律
 // 跳过并说明原因）；当前项目被移出时自动切换到剩余首项或进入无项目空态。
 // 返回 { ok, removed, skipped, failed, switchedTo, cleared } | { ok: false, error }。
-export async function removeMissingDirectories(components, paths) {
+async function f_removeMissingDirectories(components, paths) {
   const { state } = components;
   try {
-    const r = await fetchApi('/api/project/remove-missing', { method: 'POST', body: { paths } });
-    applyProjectList(components, r.projects || []);
+    const r = await i_fetchApi('/api/project/remove-missing', { method: 'POST', body: { paths } });
+    f_applyProjectList(components, r.projects || []);
     components.renderProjectSel?.();
     const settled = (r.removed || []).includes(state.project) ? await f_settleAfterRemoval(components) : {};
     return {
@@ -349,10 +349,10 @@ export async function removeMissingDirectories(components, paths) {
 }
 
 // 启动偏好与深链优先级归项目域，View 只提供当前位置并渲染选中项目。
-export function loadProjectChoice() { try { return localStorage.getItem('atb.project'); } catch { return null; } }
-export function rememberProjectChoice(project) { try { if (project) localStorage.setItem('atb.project', project); else localStorage.removeItem('atb.project'); } catch {} }
-export function createProjectBootActions({ views = ['status','oncall','build','runs','files','marketing','release','commands','settings'] } = {}) {
-  function resolveInitialProject(query, health) { return query.get('project') || loadProjectChoice() || health?.defaultProject || null; }
+function f_loadProjectChoice() { try { return localStorage.getItem('atb.project'); } catch { return null; } }
+function f_rememberProjectChoice(project) { try { if (project) localStorage.setItem('atb.project', project); else localStorage.removeItem('atb.project'); } catch (error) { console.debug('project：启动项目记忆失败（存储不可用），忽略', error); } }
+function f_createProjectBootActions({ views = ['status','oncall','build','runs','files','marketing','release','commands','settings'] } = {}) {
+  function resolveInitialProject(query, health) { return query.get('project') || f_loadProjectChoice() || health?.defaultProject || null; }
   function resolveInitialView(query, restored = {}) {
     const view = query.get('view');
     if (view === 'global' || (views.includes(view) && view !== 'status')) return view;
@@ -361,5 +361,5 @@ export function createProjectBootActions({ views = ['status','oncall','build','r
   return { resolveInitialProject, resolveInitialView };
 }
 
-// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { fetchHealth, fetchWorkspaceApps, scanProjects, browseProjectDir, readProjectFile, readProjectRaw, registerProject, previewProject, removeProject, removeMissingProjects, migrateBoard, initBoard, fetchDirEntries, fetchProjectFile, probeWorkspaceApps, runBoardInit, migrateLayout, refreshWorkspaceApps, applyProjectList, refreshProjectRegistry, switchProject, isLikelyAbsolutePath, previewInit, initProject, gitReadinessOf, gitWorkflowReview, importProject, removeProjectFromList, scanProjectDirectories, removeMissingDirectories, loadProjectChoice, rememberProjectChoice, createProjectBootActions };
+// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { fetchHealth: f_fetchHealth, fetchWorkspaceApps: f_fetchWorkspaceApps, scanProjects: f_scanProjects, browseProjectDir: f_browseProjectDir, readProjectFile: f_readProjectFile, readProjectRaw: f_readProjectRaw, registerProject: f_registerProject, previewProject: f_previewProject, removeProject: f_removeProject, removeMissingProjects: f_removeMissingProjects, migrateBoard: f_migrateBoard, initBoard: f_initBoard, fetchDirEntries: f_fetchDirEntries, fetchProjectFile: f_fetchProjectFile, probeWorkspaceApps: f_probeWorkspaceApps, runBoardInit: f_runBoardInit, migrateLayout: f_migrateLayout, refreshWorkspaceApps: f_refreshWorkspaceApps, applyProjectList: f_applyProjectList, refreshProjectRegistry: f_refreshProjectRegistry, switchProject: f_switchProject, isLikelyAbsolutePath: f_isLikelyAbsolutePath, previewInit: f_previewInit, initProject: f_initProject, gitReadinessOf: f_gitReadinessOf, gitWorkflowReview: f_gitWorkflowReview, importProject: f_importProject, removeProjectFromList: f_removeProjectFromList, scanProjectDirectories: f_scanProjectDirectories, removeMissingDirectories: f_removeMissingDirectories, loadProjectChoice: f_loadProjectChoice, rememberProjectChoice: f_rememberProjectChoice, createProjectBootActions: f_createProjectBootActions };

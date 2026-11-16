@@ -15,12 +15,13 @@
 
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+const { spawnSync } = liteChildProcess;
 import {
-  AtbError,
-  BOARD_REL_DIR,
-  LEGACY_DATA_REL_DIR,
-  ensureRuntimeIgnore,
+  i_AtbError,
+  i_BOARD_REL_DIR,
+  i_LEGACY_DATA_REL_DIR,
+  i_ensureRuntimeIgnore,
 } from './core.mjs';
 
 const GIT_TIMEOUT_MS = 60_000;
@@ -33,7 +34,7 @@ function f_gitOk(root, args, label) {
   const r = f_gitRaw(root, args);
   if (r.status !== 0) {
     const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
-    throw new AtbError(`${label || `git ${args[0]}`}失败${detail ? `：${detail}` : ''}`.slice(0, 300));
+    throw new i_AtbError(`${label || `git ${args[0]}`}失败${detail ? `：${detail}` : ''}`.slice(0, 300));
   }
   return String(r.stdout || '');
 }
@@ -55,14 +56,14 @@ const f_isItemStatusFile = (name) => name === 'status.json';
 
 // ---------- 探测（GET /api/layout/state 与迁移前置判断共用） ----------
 
-export function layoutState(cwd) {
+export function i_layoutState(cwd) {
   let dir = path.resolve(cwd);
   for (;;) {
-    const legacy = path.join(dir, LEGACY_DATA_REL_DIR);
+    const legacy = path.join(dir, i_LEGACY_DATA_REL_DIR);
     if (fs.existsSync(legacy)) {
       return { projectRoot: dir, legacy: true, modern: false, legacyDir: legacy };
     }
-    const board = path.join(dir, BOARD_REL_DIR);
+    const board = path.join(dir, i_BOARD_REL_DIR);
     if (fs.existsSync(path.join(board, 'data')) || fs.existsSync(path.join(board, 'runtime'))) {
       return { projectRoot: dir, legacy: false, modern: true, boardDir: board };
     }
@@ -133,12 +134,12 @@ function f_movePath(root, src, dst, tracked, moved, { untrack = false } = {}) {
       for (const name of fs.readdirSync(src).sort()) {
         f_movePath(root, path.join(src, name), path.join(dst, name), tracked, moved, { untrack });
       }
-      try { if (!fs.readdirSync(src).length) fs.rmdirSync(src); } catch { /* 并发写入兜底：留待重试 */ }
+      try { if (!fs.readdirSync(src).length) fs.rmdirSync(src); } catch (error) { console.warn(`迁移源目录移除失败（保留待重试）：${error.message}`); } // 并发写入兜底，不中断迁移
       return;
     }
     if (!srcDir && !dstDir) {
       if (!f_sameFileContent(src, dst)) {
-        throw new AtbError(`迁移冲突：${dst}（源 ${src}）同名文件内容不同；双方数据均已保留，请人工核对处理后再重试`);
+        throw new i_AtbError(`迁移冲突：${dst}（源 ${src}）同名文件内容不同；双方数据均已保留，请人工核对处理后再重试`);
       }
       const dstTracked = tracked ? tracked.has(path.relative(root, dst).split(path.sep).join('/')) : false;
       if (isTracked && !dstTracked) {
@@ -151,7 +152,7 @@ function f_movePath(root, src, dst, tracked, moved, { untrack = false } = {}) {
       }
     } else {
       const kind = (b) => (b ? '目录' : '文件');
-      throw new AtbError(`迁移冲突：${dst}（源 ${src}）类型不一致（源为${kind(srcDir)}、目标为${kind(dstDir)}）；双方数据均已保留，请人工核对处理后再重试`);
+      throw new i_AtbError(`迁移冲突：${dst}（源 ${src}）类型不一致（源为${kind(srcDir)}、目标为${kind(dstDir)}）；双方数据均已保留，请人工核对处理后再重试`);
     }
   }
   if (untrack && isTracked) {
@@ -199,19 +200,19 @@ function f_pruneEmptyTree(dir) {
     }
   }
   if (empty) {
-    try { fs.rmdirSync(dir); } catch { /* 并发写入兜底：保留待下次重试 */ }
+    try { fs.rmdirSync(dir); } catch (error) { console.warn(`空目录修剪失败（保留待下次重试）：${error.message}`); } // 并发写入兜底，不中断迁移
   }
   return empty;
 }
 
 // 主入口：迁移旧布局项目。返回迁移统计；已是新布局 → changed=false。
-export function migrateLayout(cwd, { skillsDir = null } = {}) {
-  const st = layoutState(cwd);
+export function i_migrateLayout(cwd, { skillsDir = null } = {}) {
+  const st = i_layoutState(cwd);
   if (!st.legacy) {
     if (st.modern) {
       return { changed: false, reason: '已是新布局（agent-team-board/），无需迁移', projectRoot: st.projectRoot };
     }
-    throw new AtbError('未找到旧布局数据（docs/agent-team-board）：请先在项目根执行 atb init');
+    throw new i_AtbError('未找到旧布局数据（docs/agent-team-board）：请先在项目根执行 atb init');
   }
   const root = st.projectRoot;
   const legacyDir = st.legacyDir;
@@ -222,7 +223,7 @@ export function migrateLayout(cwd, { skillsDir = null } = {}) {
     const own = path.join(root, 'skills', 'agent-team-board');
     if (fs.existsSync(path.join(own, 'SKILL.md'))) skillsDir = own;
   }
-  const board = path.join(root, BOARD_REL_DIR);
+  const board = path.join(root, i_BOARD_REL_DIR);
   const dataDir = path.join(board, 'data');
   const runtimeDir = path.join(board, 'runtime');
   const hasGit = f_isGitRepo(root);
@@ -263,7 +264,7 @@ export function migrateLayout(cwd, { skillsDir = null } = {}) {
 
   // 兜底：旧前缀下仍被跟踪的残留（如空目录占位）退出索引；随后递归清除空旧目录
   if (hasGit) {
-    const still = [...f_trackedFiles(root)].filter((p) => p.startsWith(`${LEGACY_DATA_REL_DIR}/`));
+    const still = [...f_trackedFiles(root)].filter((p) => p.startsWith(`${i_LEGACY_DATA_REL_DIR}/`));
     for (const p of still) {
       f_gitOk(root, ['rm', '-q', '--cached', '--ignore-unmatch', '--', p], 'git rm --cached 兜底');
       moved.untracked.push(p);
@@ -275,7 +276,7 @@ export function migrateLayout(cwd, { skillsDir = null } = {}) {
   } else {
     f_removeEmptyDirsUp(path.dirname(legacyDir), root); // 旧目录已清空：连带清空的 docs/ 壳
   }
-  ensureRuntimeIgnore(root);
+  i_ensureRuntimeIgnore(root);
   // runtime/README.md 缺失时由 initData 模板重建口径：留空（后续首次写账本前 core 不强制）
   fs.mkdirSync(path.join(runtimeDir, 'status'), { recursive: true });
 
@@ -284,12 +285,12 @@ export function migrateLayout(cwd, { skillsDir = null } = {}) {
   const beforeKeys = [...before.keys()].sort();
   const afterKeys = [...after.keys()].sort();
   if (JSON.stringify(beforeKeys) !== JSON.stringify(afterKeys)) {
-    throw new AtbError(`迁移核验失败：条目清单不一致（前 ${beforeKeys.length} 后 ${afterKeys.length}）；数据已保留，请人工核对后重试`);
+    throw new i_AtbError(`迁移核验失败：条目清单不一致（前 ${beforeKeys.length} 后 ${afterKeys.length}）；数据已保留，请人工核对后重试`);
   }
   for (const [id, rec] of before) {
     const a = after.get(id);
     if (!a || a.status !== rec.status || a.title !== rec.title) {
-      throw new AtbError(`迁移核验失败：${id} 状态/标题不一致（前 ${rec.status}/${rec.title} 后 ${a ? `${a.status}/${a.title}` : '缺失'}）`);
+      throw new i_AtbError(`迁移核验失败：${id} 状态/标题不一致（前 ${rec.status}/${rec.title} 后 ${a ? `${a.status}/${a.title}` : '缺失'}）`);
     }
   }
 

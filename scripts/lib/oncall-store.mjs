@@ -10,21 +10,21 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
-  AtbError, writeJsonAtomic, writeStatus, createItem, acquireLock, releaseLock,
-  localDateStamp, resolveItemDir, readStatus,
+  i_AtbError, i_writeJsonAtomic, i_writeStatus, i_createItem, i_acquireLock, i_releaseLock,
+  i_localDateStamp, i_resolveItemDir, i_readStatus,
   // REQ-20260909-009：附件白名单 / 大小 / 落盘 / 读取口径上收 core（条目截图与讨论单附件同一真源）
-  ATTACHMENT_MAX_BYTES, ATTACHMENT_IMAGE_MIME, attachmentMime, saveItemAttachment, readItemAttachment,
-  parseItemAttachments,
+  i_attachmentMime, i_saveItemAttachment, i_readItemAttachment,
+  i_parseItemAttachments,
   // REQ-20260916-007：提示词内命令需定位项目根（板根上一级）
-  projectRootOfBoard,
+  i_projectRootOfBoard,
 } from './core.mjs';
 // REQ-20260927-001：候选创建即留痕——同步提交新条目目录（内核与删除留痕同源）
-import { commitItemCreation } from './git-flow.mjs';
+import { i_commitItemCreation } from './git-flow.mjs';
 
-export const ONCALL_STATUS = ['pending', 'answering', 'answered', 'failed'];
-export const STAFF_MAX_CHARS = 30; // 与 REQ-20260907-002 开发人员长度限制对齐
-export const TITLE_MAX_CHARS = 120; // 与 core.createItem 标题限制一致
-export { ATTACHMENT_MAX_BYTES, ATTACHMENT_IMAGE_MIME, attachmentMime }; // 兼容既有引用（server.mjs / 测试）
+const f_ONCALL_STATUS = ['pending', 'answering', 'answered', 'failed'];
+const f_STAFF_MAX_CHARS = 30; // 与 REQ-20260907-002 开发人员长度限制对齐
+const f_TITLE_MAX_CHARS = 120; // 与 core.createItem 标题限制一致
+export { i_attachmentMime }; // 兼容既有引用（server.mjs / 测试）
 
 const ONCALL_LOCK_STALE_MS = 30_000;
 
@@ -40,42 +40,42 @@ const f_nowIso = () => new Date().toISOString();
 
 // ---------- 目录与初始化 ----------
 
-export function oncallDir(dataDir) {
+function f_oncallDir(dataDir) {
   return path.join(dataDir, 'runtime', 'oncall');
 }
-export function ticketsDir(dataDir) {
-  return path.join(oncallDir(dataDir), 'tickets');
+function f_ticketsDir(dataDir) {
+  return path.join(f_oncallDir(dataDir), 'tickets');
 }
-export function oncallRunsDir(dataDir) {
-  return path.join(oncallDir(dataDir), 'runs');
+function f_oncallRunsDir(dataDir) {
+  return path.join(f_oncallDir(dataDir), 'runs');
 }
-export function ticketDir(dataDir, id) {
+export function i_ticketDir(dataDir, id) {
   f_assertAskId(id);
-  return path.join(ticketsDir(dataDir), id);
+  return path.join(f_ticketsDir(dataDir), id);
 }
-export function oncallRunDir(dataDir, runId) {
-  if (!/^run-\d{8}-\d{6}-[0-9a-f]{4}$/.test(String(runId))) throw new AtbError(`非法 runId：${runId}`);
-  return path.join(oncallRunsDir(dataDir), runId);
+export function i_oncallRunDir(dataDir, runId) {
+  if (!/^run-\d{8}-\d{6}-[0-9a-f]{4}$/.test(String(runId))) throw new i_AtbError(`非法 runId：${runId}`);
+  return path.join(f_oncallRunsDir(dataDir), runId);
 }
 
 function f_assertAskId(id) {
   if (typeof id !== 'string' || !/^ASK-\d{8}-\d{3}$/.test(id)) {
-    throw new AtbError(`非法咨询单号：${id}（形如 ASK-YYYYMMDD-NNN）`);
+    throw new i_AtbError(`非法咨询单号：${id}（形如 ASK-YYYYMMDD-NNN）`);
   }
 }
 
 // 幂等初始化：目录 + 计数器 + .gitignore（执行账本不进版本控制；咨询单正文与附件随项目走）
-export function ensureOncall(dataDir) {
-  fs.mkdirSync(ticketsDir(dataDir), { recursive: true });
-  fs.mkdirSync(oncallRunsDir(dataDir), { recursive: true });
-  const settingsPath = path.join(oncallDir(dataDir), 'settings.json');
+function f_ensureOncall(dataDir) {
+  fs.mkdirSync(f_ticketsDir(dataDir), { recursive: true });
+  fs.mkdirSync(f_oncallRunsDir(dataDir), { recursive: true });
+  const settingsPath = path.join(f_oncallDir(dataDir), 'settings.json');
   if (!f_readJson(settingsPath)) {
-    writeJsonAtomic(settingsPath, { version: 1, date: localDateStamp(), counters: { ask: 0, run: 0 } });
+    i_writeJsonAtomic(settingsPath, { version: 1, date: i_localDateStamp(), counters: { ask: 0, run: 0 } });
   }
   const gi = path.join(dataDir, 'runtime', '.gitignore');
   const wanted = ['oncall/runs/'];
   let cur = '';
-  try { cur = fs.readFileSync(gi, 'utf8'); } catch {}
+  try { cur = fs.readFileSync(gi, 'utf8'); } catch { cur = ''; } // .gitignore 缺失：视为空文件，由下方统一补写
   const add = wanted.filter((l) => !cur.split('\n').includes(l));
   if (add.length) fs.writeFileSync(gi, cur.replace(/\n*$/, '\n') + add.join('\n') + '\n');
 }
@@ -84,25 +84,25 @@ export function ensureOncall(dataDir) {
 
 function f_nextOncallCounter(dataDir, kind) {
   const lockPath = path.join(dataDir, 'runtime', '.locks', 'oncall.lock');
-  acquireLock(lockPath, ONCALL_LOCK_STALE_MS, { pid: process.pid, at: f_nowIso() });
+  i_acquireLock(lockPath, ONCALL_LOCK_STALE_MS, { pid: process.pid, at: f_nowIso() });
   try {
-    ensureOncall(dataDir);
-    const settingsPath = path.join(oncallDir(dataDir), 'settings.json');
+    f_ensureOncall(dataDir);
+    const settingsPath = path.join(f_oncallDir(dataDir), 'settings.json');
     const cfg = f_readJson(settingsPath) || { version: 1, counters: {} };
-    const today = localDateStamp();
+    const today = i_localDateStamp();
     if (cfg.date !== today) {
       cfg.date = today;
       cfg.counters = { ask: 0, run: 0 };
     }
     cfg.counters[kind] = (cfg.counters[kind] || 0) + 1;
-    writeJsonAtomic(settingsPath, cfg);
+    i_writeJsonAtomic(settingsPath, cfg);
     return { seq: cfg.counters[kind], date: today };
   } finally {
-    releaseLock(lockPath);
+    i_releaseLock(lockPath);
   }
 }
 
-export function nextAskId(dataDir) {
+function f_nextAskId(dataDir) {
   const { seq, date } = f_nextOncallCounter(dataDir, 'ask');
   return `ASK-${date}-${String(seq).padStart(3, '0')}`;
 }
@@ -111,14 +111,14 @@ export function nextAskId(dataDir) {
 
 function f_readTicketMeta(dataDir, id) {
   f_assertAskId(id);
-  const meta = f_readJson(path.join(ticketDir(dataDir, id), 'ticket.json'));
-  if (!meta || meta.id !== id) throw new AtbError(`找不到咨询单：${id}（可用 atb oncall list 查看）`);
+  const meta = f_readJson(path.join(i_ticketDir(dataDir, id), 'ticket.json'));
+  if (!meta || meta.id !== id) throw new i_AtbError(`找不到咨询单：${id}（可用 atb oncall list 查看）`);
   return meta;
 }
 
 function f_writeTicketMeta(dataDir, meta) {
   meta.updatedAt = f_nowIso();
-  writeJsonAtomic(path.join(ticketDir(dataDir, meta.id), 'ticket.json'), meta);
+  i_writeJsonAtomic(path.join(i_ticketDir(dataDir, meta.id), 'ticket.json'), meta);
 }
 
 function f_pushHistory(meta, from, to, by, note = '') {
@@ -139,14 +139,14 @@ function f_roundAnswerFile(dir, no) {
 // REQ-20260909-009：白名单 / 大小 / 防穿越 / 同名去重口径上收 core（saveItemAttachment /
 // readItemAttachment），此处仅绑定讨论单目录（ticketDir）与 ASK 编号校验，行为不变。
 
-export function saveAttachment(dataDir, id, name, buf) {
+function f_saveAttachment(dataDir, id, name, buf) {
   f_assertAskId(id);
-  return saveItemAttachment(ticketDir(dataDir, id), name, buf);
+  return i_saveItemAttachment(i_ticketDir(dataDir, id), name, buf);
 }
 
-export function readAttachment(dataDir, id, name) {
+export function i_readAttachment(dataDir, id, name) {
   f_assertAskId(id);
-  return readItemAttachment(ticketDir(dataDir, id), name);
+  return i_readItemAttachment(i_ticketDir(dataDir, id), name);
 }
 
 // ---------- 需求绑定（REQ-20260908-022） ----------
@@ -155,8 +155,8 @@ export function readAttachment(dataDir, id, name) {
 function f_normalizeReqId(dataDir, req) {
   const id = String(req == null ? '' : req).trim();
   if (!id) return null;
-  const { type } = resolveItemDir(dataDir, id); // 非法格式 / 不存在在此抛错
-  if (type !== 'requirement') throw new AtbError(`仅支持关联需求（REQ-… 编号）：${id}`);
+  const { type } = i_resolveItemDir(dataDir, id); // 非法格式 / 不存在在此抛错
+  if (type !== 'requirement') throw new i_AtbError(`仅支持关联需求（REQ-… 编号）：${id}`);
   return id;
 }
 
@@ -165,21 +165,23 @@ const REQ_CONTEXT_DOCS = ['README.md', 'design.md', 'test-cases.md'];
 
 // 需求文档上下文：元信息（id/标题/状态）+ 三文档全文（存在才带）。
 // 需求目录已删除 → missing: true 且 docs 为空，不抛错（讨论单保留回溯价值）。
-export function reqContext(dataDir, reqId) {
+function f_reqContext(dataDir, reqId) {
   const out = { id: reqId, title: null, status: null, missing: false, docs: [] };
   try {
-    const { dir, type } = resolveItemDir(dataDir, reqId);
+    const { dir, type } = i_resolveItemDir(dataDir, reqId);
     if (type !== 'requirement') {
       out.missing = true;
       return out;
     }
-    const st = readStatus(dir);
+    const st = i_readStatus(dir);
     out.title = st.title || null;
     out.status = st.status || null;
     for (const name of REQ_CONTEXT_DOCS) {
       try {
         out.docs.push({ name, content: fs.readFileSync(path.join(dir, name), 'utf8') });
-      } catch { /* 单份缺失跳过 */ }
+      } catch {
+        continue; // 单份文档缺失：跳过该份，不中断其余文档读取
+      }
     }
   } catch {
     out.missing = true;
@@ -197,17 +199,17 @@ function f_reqContextHead(ctx) {
 function f_normalizeStaff(staff) {
   const s = String(staff == null ? '' : staff).trim();
   if (!s) return null;
-  if ([...s].length > STAFF_MAX_CHARS) {
-    throw new AtbError(`客服人员名称过长（不超过 ${STAFF_MAX_CHARS} 字，与 REQ-20260907-002 对齐）`);
+  if ([...s].length > f_STAFF_MAX_CHARS) {
+    throw new i_AtbError(`客服人员名称过长（不超过 ${f_STAFF_MAX_CHARS} 字，与 REQ-20260907-002 对齐）`);
   }
   return s;
 }
 
-export function createTicket(dataDir, { title, question, attachments = [], by = 'board', req = null }) {
-  ensureOncall(dataDir);
+export function i_createTicket(dataDir, { title, question, attachments = [], by = 'board', req = null }) {
+  f_ensureOncall(dataDir);
   title = String(title || '').trim();
-  if (!title) throw new AtbError('标题不能为空');
-  if ([...title].length > TITLE_MAX_CHARS) throw new AtbError(`标题过长（不超过 ${TITLE_MAX_CHARS} 字）`);
+  if (!title) throw new i_AtbError('标题不能为空');
+  if ([...title].length > f_TITLE_MAX_CHARS) throw new i_AtbError(`标题过长（不超过 ${f_TITLE_MAX_CHARS} 字）`);
   question = String(question == null ? '' : question);
   // REQ-20260908-013：创建时问题正文可空——留空（含纯空白）以已 trim 的标题作为正文，
   // 保证 question.md / 详情抽屉 / 派单提示词三处恒有内容；追问（askTicket）不放开。
@@ -215,19 +217,19 @@ export function createTicket(dataDir, { title, question, attachments = [], by = 
   // REQ-20260908-022：需求绑定讨论——创建时校验 reqId（仅 REQ- 编号且存在），落 ticket.json 可选字段
   const reqId = f_normalizeReqId(dataDir, req);
 
-  const id = nextAskId(dataDir);
-  const dir = ticketDir(dataDir, id);
+  const id = f_nextAskId(dataDir);
+  const dir = i_ticketDir(dataDir, id);
   fs.mkdirSync(path.join(dir, 'rounds', '1'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'question.md'), question);
 
   const saved = [];
   for (const att of attachments || []) {
-    if (!att || typeof att.name !== 'string') throw new AtbError('附件缺少文件名');
+    if (!att || typeof att.name !== 'string') throw new i_AtbError('附件缺少文件名');
     let buf;
     if (typeof att.dataBase64 === 'string') buf = Buffer.from(att.dataBase64, 'base64');
     else if (Buffer.isBuffer(att.data)) buf = att.data;
-    else throw new AtbError(`附件 ${att.name} 缺少数据（dataBase64）`);
-    saved.push(saveAttachment(dataDir, id, att.name, buf));
+    else throw new i_AtbError(`附件 ${att.name} 缺少数据（dataBase64）`);
+    saved.push(f_saveAttachment(dataDir, id, att.name, buf));
   }
 
   const now = f_nowIso();
@@ -247,7 +249,7 @@ export function createTicket(dataDir, { title, question, attachments = [], by = 
   return meta;
 }
 
-export function getTicket(dataDir, id) {
+export function i_getTicket(dataDir, id) {
   return f_readTicketMeta(dataDir, id);
 }
 
@@ -271,9 +273,9 @@ function f_ticketCard(meta) {
   };
 }
 
-export function listTickets(dataDir, { status = null, reqId = null } = {}) {
-  ensureOncall(dataDir);
-  const dir = ticketsDir(dataDir);
+export function i_listTickets(dataDir, { status = null, reqId = null } = {}) {
+  f_ensureOncall(dataDir);
+  const dir = f_ticketsDir(dataDir);
   const out = [];
   for (const name of fs.readdirSync(dir).sort()) {
     if (!/^ASK-\d{8}-\d{3}$/.test(name)) continue;
@@ -285,22 +287,22 @@ export function listTickets(dataDir, { status = null, reqId = null } = {}) {
   // REQ-20260908-022：按归属需求过滤（不校验存在性，无匹配即空——需求删除后过滤自然为空）
   if (reqId) cards = cards.filter((x) => x.reqId === reqId);
   if (!status) return cards;
-  if (!ONCALL_STATUS.includes(status)) throw new AtbError(`非法状态：${status}（合法值：${ONCALL_STATUS.join(' | ')}）`);
+  if (!f_ONCALL_STATUS.includes(status)) throw new i_AtbError(`非法状态：${status}（合法值：${f_ONCALL_STATUS.join(' | ')}）`);
   return cards.filter((x) => x.status === status);
 }
 
 // 全文视图：元数据 + 各轮问题/回答内容（详情页与 oncall show 用）；
 // REQ-20260908-022：绑定需求的单附带 req（元信息 + 文档全文上下文），未绑定为 null
-export function readTicketFull(dataDir, id) {
+export function i_readTicketFull(dataDir, id) {
   const meta = f_readTicketMeta(dataDir, id);
-  const dir = ticketDir(dataDir, id);
+  const dir = i_ticketDir(dataDir, id);
   const rounds = meta.rounds.map((r) => {
     const qFile = f_roundQuestionFile(dir, r.no);
     const aFile = f_roundAnswerFile(dir, r.no);
     let question = null;
     let answer = null;
-    try { question = fs.readFileSync(qFile, 'utf8'); } catch {}
-    try { answer = fs.readFileSync(aFile, 'utf8'); } catch {}
+    try { question = fs.readFileSync(qFile, 'utf8'); } catch { question = null; } // 该轮问题文件缺失或损坏：按空态处理
+    try { answer = fs.readFileSync(aFile, 'utf8'); } catch { answer = null; } // 该轮回答文件缺失或损坏：按空态处理
     return { ...r, question, answer };
   });
   const reqId = meta.reqId || null;
@@ -310,15 +312,15 @@ export function readTicketFull(dataDir, id) {
     dispatches: meta.dispatches,
     history: meta.history,
     rounds,
-    req: reqId ? reqContext(dataDir, reqId) : null,
+    req: reqId ? f_reqContext(dataDir, reqId) : null,
   };
 }
 
-export function askTicket(dataDir, id, { question, attachments = [], by = 'board' }) {
+export function i_askTicket(dataDir, id, { question, attachments = [], by = 'board' }) {
   const meta = f_readTicketMeta(dataDir, id);
   question = String(question == null ? '' : question);
-  if (!question.trim()) throw new AtbError('追问正文不能为空');
-  const dir = ticketDir(dataDir, id);
+  if (!question.trim()) throw new i_AtbError('追问正文不能为空');
+  const dir = i_ticketDir(dataDir, id);
   const no = meta.rounds.length + 1;
   fs.mkdirSync(path.join(dir, 'rounds', String(no)), { recursive: true });
   fs.writeFileSync(f_roundQuestionFile(dir, no), question);
@@ -327,8 +329,8 @@ export function askTicket(dataDir, id, { question, attachments = [], by = 'board
     let buf;
     if (typeof att.dataBase64 === 'string') buf = Buffer.from(att.dataBase64, 'base64');
     else if (Buffer.isBuffer(att.data)) buf = att.data;
-    else throw new AtbError(`附件 ${att && att.name} 缺少数据（dataBase64）`);
-    saved.push(saveAttachment(dataDir, id, att.name, buf));
+    else throw new i_AtbError(`附件 ${att && att.name} 缺少数据（dataBase64）`);
+    saved.push(f_saveAttachment(dataDir, id, att.name, buf));
   }
   meta.rounds.push({ no, mode: null, staff: null, by: null, dispatchedAt: null, answeredAt: null, error: null, attachments: saved });
   const from = meta.status;
@@ -340,14 +342,14 @@ export function askTicket(dataDir, id, { question, attachments = [], by = 'board
 
 // 派单（批量/单条共用）：把待回复单转回复中，写轮次派单信息与派单账本；
 // zcode 模式返回主调度提示词（人复制到 Zcode 新会话），codex 模式由服务端入队执行。
-export function dispatchTickets(dataDir, { ids, mode, staff = '', by = 'board', kind = 'batch' }) {
-  if (mode !== 'zcode' && mode !== 'codex') throw new AtbError(`派单模式必须是 zcode 或 codex（得到：${mode}）`);
-  if (!Array.isArray(ids) || !ids.length) throw new AtbError('ids 必须是非空编号数组');
+export function i_dispatchTickets(dataDir, { ids, mode, staff = '', by = 'board', kind = 'batch' }) {
+  if (mode !== 'zcode' && mode !== 'codex') throw new i_AtbError(`派单模式必须是 zcode 或 codex（得到：${mode}）`);
+  if (!Array.isArray(ids) || !ids.length) throw new i_AtbError('ids 必须是非空编号数组');
   const staffNorm = f_normalizeStaff(staff);
   const metas = ids.map((id) => {
     const meta = f_readTicketMeta(dataDir, id);
     if (meta.status !== 'pending') {
-      throw new AtbError(`${id} 当前状态 ${meta.status}，仅「待回复」可派单（追问后回待回复；失败单请用重派）`);
+      throw new i_AtbError(`${id} 当前状态 ${meta.status}，仅「待回复」可派单（追问后回待回复；失败单请用重派）`);
     }
     return meta;
   });
@@ -369,17 +371,17 @@ export function dispatchTickets(dataDir, { ids, mode, staff = '', by = 'board', 
   f_writeDispatchLedger(dataDir, ledger);
   const out = { dispatched: [...ids], mode, staff: staffNorm, at: now };
   if (mode === 'zcode') {
-    out.prompt = buildOncallPrompt({ projectRoot: f_projectRootOf(dataDir), ids: [...ids], staff: staffNorm, atbPath: f_atbPathOf() });
+    out.prompt = f_buildOncallPrompt({ projectRoot: f_projectRootOf(dataDir), ids: [...ids], staff: staffNorm, atbPath: f_atbPathOf() });
   }
   return out;
 }
 
 // 失败重派：failed 单按新模式重派（回答轮次沿用当前未答轮）
-export function redispatchTicket(dataDir, id, { mode, staff = '', by = 'board' }) {
-  if (mode !== 'zcode' && mode !== 'codex') throw new AtbError(`派单模式必须是 zcode 或 codex（得到：${mode}）`);
+export function i_redispatchTicket(dataDir, id, { mode, staff = '', by = 'board' }) {
+  if (mode !== 'zcode' && mode !== 'codex') throw new i_AtbError(`派单模式必须是 zcode 或 codex（得到：${mode}）`);
   const staffNorm = f_normalizeStaff(staff);
   const meta = f_readTicketMeta(dataDir, id);
-  if (meta.status !== 'failed') throw new AtbError(`${id} 当前状态 ${meta.status}，仅失败单可重派`);
+  if (meta.status !== 'failed') throw new i_AtbError(`${id} 当前状态 ${meta.status}，仅失败单可重派`);
   const now = f_nowIso();
   const round = meta.rounds[meta.rounds.length - 1];
   round.mode = mode;
@@ -394,7 +396,7 @@ export function redispatchTicket(dataDir, id, { mode, staff = '', by = 'board' }
   f_writeDispatchLedger(dataDir, ledger);
   const out = { dispatched: [id], mode, staff: staffNorm, at: now };
   if (mode === 'zcode') {
-    out.prompt = buildOncallPrompt({ projectRoot: f_projectRootOf(dataDir), ids: [id], staff: staffNorm, atbPath: f_atbPathOf() });
+    out.prompt = f_buildOncallPrompt({ projectRoot: f_projectRootOf(dataDir), ids: [id], staff: staffNorm, atbPath: f_atbPathOf() });
   }
   return out;
 }
@@ -402,16 +404,16 @@ export function redispatchTicket(dataDir, id, { mode, staff = '', by = 'board' }
 // 回答回传（受控入口，zcode 子 Agent / codex 服务自动回传共用）：
 // 落 rounds/N/answer.md，转已回复。最新轮未 answered 即可回传：
 // answering（派单后回传）/failed（失败单收到有效回答即转已回复）/pending（未派单直接补录）。
-export function answerTicket(dataDir, id, { answer, by, mode = 'zcode', staff = '' }) {
+export function i_answerTicket(dataDir, id, { answer, by, mode = 'zcode', staff = '' }) {
   const meta = f_readTicketMeta(dataDir, id);
   const pendingRound = meta.rounds[meta.rounds.length - 1];
   if (pendingRound.answeredAt) {
-    throw new AtbError(`${id} 最新轮（第 ${pendingRound.no} 轮）已回复；如需继续请先追问（oncall ask）`);
+    throw new i_AtbError(`${id} 最新轮（第 ${pendingRound.no} 轮）已回复；如需继续请先追问（oncall ask）`);
   }
   answer = String(answer == null ? '' : answer);
-  if (!answer.trim()) throw new AtbError('回答内容不能为空');
+  if (!answer.trim()) throw new i_AtbError('回答内容不能为空');
   const round = meta.rounds[meta.rounds.length - 1];
-  const dir = ticketDir(dataDir, id);
+  const dir = i_ticketDir(dataDir, id);
   fs.mkdirSync(path.join(dir, 'rounds', String(round.no)), { recursive: true });
   fs.writeFileSync(f_roundAnswerFile(dir, round.no), answer);
   const now = f_nowIso();
@@ -428,10 +430,10 @@ export function answerTicket(dataDir, id, { answer, by, mode = 'zcode', staff = 
 }
 
 // 失败落账：回复中 → 失败，原因记在当前轮（详情页展示原因与重派入口）
-export function failRound(dataDir, id, { error, by = 'server' }) {
+export function i_failRound(dataDir, id, { error, by = 'server' }) {
   const meta = f_readTicketMeta(dataDir, id);
   if (meta.status !== 'answering') {
-    throw new AtbError(`${id} 当前状态 ${meta.status}，仅回复中可记失败`);
+    throw new i_AtbError(`${id} 当前状态 ${meta.status}，仅回复中可记失败`);
   }
   const round = meta.rounds[meta.rounds.length - 1];
   round.error = String(error || '未知原因').slice(0, 800);
@@ -445,20 +447,20 @@ export function failRound(dataDir, id, { error, by = 'server' }) {
 // ---------- 派单账本 ----------
 
 function f_dispatchLedgerPath(dataDir) {
-  return path.join(oncallDir(dataDir), 'dispatches.json');
+  return path.join(f_oncallDir(dataDir), 'dispatches.json');
 }
 
 function f_readDispatchLedger(dataDir) {
-  ensureOncall(dataDir);
+  f_ensureOncall(dataDir);
   const saved = f_readJson(f_dispatchLedgerPath(dataDir));
   return saved && Array.isArray(saved.records) ? saved : { version: 1, records: [] };
 }
 
 function f_writeDispatchLedger(dataDir, ledger) {
-  writeJsonAtomic(f_dispatchLedgerPath(dataDir), ledger);
+  i_writeJsonAtomic(f_dispatchLedgerPath(dataDir), ledger);
 }
 
-export function listDispatches(dataDir) {
+export function i_listDispatches(dataDir) {
   return [...f_readDispatchLedger(dataDir).records].sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
@@ -468,16 +470,16 @@ export function listDispatches(dataDir) {
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ATB_PATH = path.join(pluginRoot, 'scripts', 'atb.mjs');
 const f_atbPathOf = () => ATB_PATH;
-const f_projectRootOf = (dataDir) => projectRootOfBoard(dataDir);
+const f_projectRootOf = (dataDir) => i_projectRootOfBoard(dataDir);
 
-export function oncallSessionName({ staff = null, date = null } = {}) {
-  const stamp = date || localDateStamp();
+export function i_oncallSessionName({ staff = null, date = null } = {}) {
+  const stamp = date || i_localDateStamp();
   return `oncall-${stamp}-${staff || '未指定'}`;
 }
 
 // zcode 主调度提示词（复制到 Zcode 本项目新会话；参考批次实施主调度模式）
-export function buildOncallPrompt({ projectRoot, ids, staff = null, atbPath = ATB_PATH }) {
-  const session = oncallSessionName({ staff });
+function f_buildOncallPrompt({ projectRoot, ids, staff = null, atbPath = ATB_PATH }) {
+  const session = i_oncallSessionName({ staff });
   return [
     '你是当前项目的 Oncall 咨询调度员，只负责派发与接收短回执。',
     `项目：${projectRoot}`,
@@ -502,9 +504,9 @@ export function buildOncallPrompt({ projectRoot, ids, staff = null, atbPath = AT
 
 // codex 单单提示词：把问题全文与历轮问答放进上下文，要求把完整回答作为最终回复输出
 // （服务在执行结束后把 final-message.md 自动回传看板，无需会话内调用 CLI）。
-export function buildOncallWorkerPrompt(dataDir, id) {
-  const full = readTicketFull(dataDir, id);
-  const dir = ticketDir(dataDir, id);
+export function i_buildOncallWorkerPrompt(dataDir, id) {
+  const full = i_readTicketFull(dataDir, id);
+  const dir = i_ticketDir(dataDir, id);
   const lines = [
     `请将当前会话名改为 ${id}。`,
     `你是本项目的 Oncall 咨询回答者，处理咨询单 ${id}：${full.title}`,
@@ -551,8 +553,8 @@ function f_newOncallRunId() {
 
 const ONCALL_RUN_PHASES = ['queued', 'running', 'answered', 'failed', 'skipped'];
 
-export function newOncallRun(dataDir, { ticketId, roundNo, projectRoot, prompt, staff = null, by = null, config = {} }) {
-  ensureOncall(dataDir);
+export function i_newOncallRun(dataDir, { ticketId, roundNo, projectRoot, prompt, staff = null, by = null, config = {} }) {
+  f_ensureOncall(dataDir);
   const { seq } = f_nextOncallCounter(dataDir, 'run');
   const runId = f_newOncallRunId();
   const now = f_nowIso();
@@ -577,34 +579,34 @@ export function newOncallRun(dataDir, { ticketId, roundNo, projectRoot, prompt, 
     attempts: [],
     result: null,
   };
-  const dir = oncallRunDir(dataDir, runId);
+  const dir = i_oncallRunDir(dataDir, runId);
   fs.mkdirSync(dir, { recursive: true });
-  writeJsonAtomic(path.join(dir, 'run.json'), run);
+  i_writeJsonAtomic(path.join(dir, 'run.json'), run);
   fs.writeFileSync(path.join(dir, 'events.jsonl'), '');
   fs.writeFileSync(path.join(dir, 'stderr.log'), '');
   fs.writeFileSync(path.join(dir, 'prompt.md'), run.prompt);
   return run;
 }
 
-export function getOncallRun(dataDir, runId) {
-  const run = f_readJson(path.join(oncallRunDir(dataDir, runId), 'run.json'));
-  if (!run || run.runId !== runId) throw new AtbError(`找不到 oncall 执行记录：${runId}`);
+export function i_getOncallRun(dataDir, runId) {
+  const run = f_readJson(path.join(i_oncallRunDir(dataDir, runId), 'run.json'));
+  if (!run || run.runId !== runId) throw new i_AtbError(`找不到 oncall 执行记录：${runId}`);
   return run;
 }
 
-export function updateOncallRun(dataDir, runId, patch) {
-  const cur = getOncallRun(dataDir, runId);
+export function i_updateOncallRun(dataDir, runId, patch) {
+  const cur = i_getOncallRun(dataDir, runId);
   if (patch.phase && !ONCALL_RUN_PHASES.includes(patch.phase)) {
-    throw new AtbError(`非法 oncall 执行阶段：${patch.phase}（合法值：${ONCALL_RUN_PHASES.join(' | ')}）`);
+    throw new i_AtbError(`非法 oncall 执行阶段：${patch.phase}（合法值：${ONCALL_RUN_PHASES.join(' | ')}）`);
   }
   const next = { ...cur, ...patch, runId, updatedAt: f_nowIso() };
-  writeJsonAtomic(path.join(oncallRunDir(dataDir, runId), 'run.json'), next);
+  i_writeJsonAtomic(path.join(i_oncallRunDir(dataDir, runId), 'run.json'), next);
   return next;
 }
 
-export function listOncallRuns(dataDir) {
-  ensureOncall(dataDir);
-  const dir = oncallRunsDir(dataDir);
+export function i_listOncallRuns(dataDir) {
+  f_ensureOncall(dataDir);
+  const dir = f_oncallRunsDir(dataDir);
   const out = [];
   for (const name of fs.readdirSync(dir)) {
     const r = f_readJson(path.join(dir, name, 'run.json'));
@@ -614,21 +616,15 @@ export function listOncallRuns(dataDir) {
   return out;
 }
 
-export function appendOncallEvent(dataDir, runId, event) {
-  fs.appendFileSync(path.join(oncallRunDir(dataDir, runId), 'events.jsonl'), JSON.stringify(event) + '\n');
+export function i_appendOncallEvent(dataDir, runId, event) {
+  fs.appendFileSync(path.join(i_oncallRunDir(dataDir, runId), 'events.jsonl'), JSON.stringify(event) + '\n');
 }
 
-export function appendOncallStderr(dataDir, runId, chunk) {
-  fs.appendFileSync(path.join(oncallRunDir(dataDir, runId), 'stderr.log'), chunk);
+export function i_appendOncallStderr(dataDir, runId, chunk) {
+  fs.appendFileSync(path.join(i_oncallRunDir(dataDir, runId), 'stderr.log'), chunk);
 }
 
-export function readOncallFinalMessage(dataDir, runId) {
-  try {
-    return fs.readFileSync(path.join(oncallRunDir(dataDir, runId), 'final-message.md'), 'utf8');
-  } catch {
-    return '';
-  }
-}
+
 
 // ========== 开放式讨论（REQ-20260909-004）：Agent 外部会话讨论 + 看板沉淀成果 ==========
 // 沿用 oncall/tickets/ASK-… 目录与 ticket.json，新增讨论语义：
@@ -637,7 +633,7 @@ export function readOncallFinalMessage(dataDir, runId) {
 //   minutes.md（纪要）、candidates.json（候选草稿）、PUBLISH.json（发布标记，最后写）
 // 讨论不绑定需求（reqId 恒 null）；旧单 reqId 字段保留只读兼容。
 
-export const DISCUSSION_STATUS = ['discussing', 'archived'];
+const f_DISCUSSION_STATUS = ['discussing', 'archived'];
 
 const DISC_MINUTES_FILE = 'minutes.md';
 const DISC_CANDIDATES_FILE = 'candidates.json';
@@ -649,7 +645,7 @@ const DISC_MINUTES_META_FILE = 'minutes.meta.json';
 const DISC_ROUND_FILE_RE = /^r\d{4}\.json$/;
 
 // 两态归一：archived 为已归档，其余（含旧 pending/answering/answered/failed）一律讨论中
-export function discussionStatusOf(meta) {
+function f_discussionStatusOf(meta) {
   return meta && meta.status === 'archived' ? 'archived' : 'discussing';
 }
 
@@ -659,17 +655,17 @@ export function discussionStatusOf(meta) {
 // 任一非法整单拒绝不留半成品；附件落 <讨论目录>/attachments/（复用讨论单既有口径），最终文件名记
 // ticket.json 顶层 attachments 字段（仅新讨论写；旧单轮次附件仍在 rounds[].attachments 不受影响）；
 // question.md（背景）末尾按添加顺序追加 ![截图](attachments/…) 引用行（对齐 createItem README 口径）。
-export function createDiscussion(dataDir, { title, background = '', by = 'board', attachments = [] }) {
-  ensureOncall(dataDir);
+export function i_createDiscussion(dataDir, { title, background = '', by = 'board', attachments = [] }) {
+  f_ensureOncall(dataDir);
   title = String(title || '').trim();
-  if (!title) throw new AtbError('标题不能为空');
-  if ([...title].length > TITLE_MAX_CHARS) throw new AtbError(`标题过长（不超过 ${TITLE_MAX_CHARS} 字）`);
+  if (!title) throw new i_AtbError('标题不能为空');
+  if ([...title].length > f_TITLE_MAX_CHARS) throw new i_AtbError(`标题过长（不超过 ${f_TITLE_MAX_CHARS} 字）`);
   background = String(background == null ? '' : background);
-  const atts = parseItemAttachments(attachments); // 先全量校验再占号（不合规不消耗单号）
-  const id = nextAskId(dataDir);
-  const dir = ticketDir(dataDir, id);
+  const atts = i_parseItemAttachments(attachments); // 先全量校验再占号（不合规不消耗单号）
+  const id = f_nextAskId(dataDir);
+  const dir = i_ticketDir(dataDir, id);
   fs.mkdirSync(dir, { recursive: true });
-  const saved = atts.map((a) => saveAttachment(dataDir, id, a.name, a.buf));
+  const saved = atts.map((a) => f_saveAttachment(dataDir, id, a.name, a.buf));
   const backgroundBody = saved.length
     ? (background.trim()
         ? `${background.trim()}\n\n${saved.map((n) => `![截图](attachments/${encodeURIComponent(n)})`).join('\n')}`
@@ -699,7 +695,7 @@ export function createDiscussion(dataDir, { title, background = '', by = 'board'
 // ---------- 成果读取（发布协议：只认 PUBLISH.json，拒绝半成品） ----------
 
 function f_discFilePath(dataDir, id, name) {
-  return path.join(ticketDir(dataDir, id), name);
+  return path.join(i_ticketDir(dataDir, id), name);
 }
 
 // 候选草稿结构校验：绑定编号、items 数组、逐条 id/type/title（失败返回可读原因）
@@ -717,7 +713,7 @@ function f_validateCandidates(raw, id) {
     if (it.type !== 'requirement' && it.type !== 'bug') return `候选条目 ${cid} 的 type 必须是 requirement 或 bug（得到：${it.type}）`;
     const title = String(it.title || '').trim();
     if (!title) return `候选条目 ${cid} 缺少标题`;
-    if ([...title].length > TITLE_MAX_CHARS) return `候选条目 ${cid} 标题过长（不超过 ${TITLE_MAX_CHARS} 字）`;
+    if ([...title].length > f_TITLE_MAX_CHARS) return `候选条目 ${cid} 标题过长（不超过 ${f_TITLE_MAX_CHARS} 字）`;
   }
   return null;
 }
@@ -738,7 +734,7 @@ function f_normalizeCandidates(raw) {
 
 // 读取讨论成果：waiting（未发布，含半成品）/ error（发布但不成套或非法，带原因）/ published。
 // published 首次读到时把 publishedAt 回写 ticket.json（幂等，后续沿用首见时间）。
-export function readOutcome(dataDir, id) {
+export function i_readOutcome(dataDir, id) {
   const meta = f_readTicketMeta(dataDir, id);
   const out = { state: 'waiting', reason: null, minutes: null, candidates: null, publishedAt: meta.publishedAt || null };
   if (!fs.existsSync(f_discFilePath(dataDir, id, DISC_PUBLISH_FILE))) return out;
@@ -752,7 +748,9 @@ export function readOutcome(dataDir, id) {
   let minutes = null;
   try {
     minutes = fs.readFileSync(f_discFilePath(dataDir, id, DISC_MINUTES_FILE), 'utf8');
-  } catch { /* below */ }
+  } catch {
+    minutes = null; // 纪要文件缺失：交给下方「已发布但缺少纪要」错误分支处理
+  }
   if (minutes == null || !minutes.trim()) {
     out.state = 'error';
     out.reason = `已发布但缺少纪要（${f_discFilePath(dataDir, id, DISC_MINUTES_FILE)}）`;
@@ -787,7 +785,7 @@ export function readOutcome(dataDir, id) {
 // 阶段（非状态）：recording 逐轮记录中（REQ-20260910-018）| waiting 等待纪要（旧收尾口径）|
 // ready 纪要已生成（含零候选）| drafts 有待创建草稿 | error 读取失败 | none 外部会话中 | archived 已归档
 function f_discussionPhase(meta, outcome, savedRounds = 0) {
-  const st = discussionStatusOf(meta);
+  const st = f_discussionStatusOf(meta);
   if (st === 'archived') return 'archived';
   if (outcome.state === 'error') return 'error';
   if (outcome.state === 'published') {
@@ -804,23 +802,26 @@ function f_discussionPhase(meta, outcome, savedRounds = 0) {
 function f_discussionCard(dataDir, meta) {
   let outcome;
   try {
-    outcome = readOutcome(dataDir, meta.id);
+    outcome = i_readOutcome(dataDir, meta.id);
   } catch {
     outcome = { state: 'error', reason: '成果读取失败（讨论目录可能被移动或删除）', minutes: null, candidates: { items: [] }, publishedAt: null };
   }
   let rounds = [];
   let minutes = { content: null, version: 0, updatedAt: null };
   try {
-    rounds = listDiscussionRounds(dataDir, meta.id);
-    minutes = readDiscussionMinutes(dataDir, meta.id);
-  } catch { /* 读侧容错：按零轮处理 */ }
+    rounds = f_listDiscussionRounds(dataDir, meta.id);
+    minutes = f_readDiscussionMinutes(dataDir, meta.id);
+  } catch {
+    rounds = []; // 读侧容错：轮次读取失败按零轮处理
+    minutes = { content: null, version: 0, updatedAt: null }; // 纪要读取失败按空纪要处理
+  }
   const lastRound = rounds.length ? rounds[rounds.length - 1] : null;
   const created = meta.created || {};
   return {
     id: meta.id,
     title: meta.title,
     reqId: meta.reqId || null,
-    status: discussionStatusOf(meta),
+    status: f_discussionStatusOf(meta),
     createdAt: meta.createdAt,
     updatedAt: meta.updatedAt,
     roundCount: rounds.length,
@@ -838,9 +839,9 @@ function f_discussionCard(dataDir, meta) {
   };
 }
 
-export function listDiscussions(dataDir, { status = null } = {}) {
-  ensureOncall(dataDir);
-  const dir = ticketsDir(dataDir);
+export function i_listDiscussions(dataDir, { status = null } = {}) {
+  f_ensureOncall(dataDir);
+  const dir = f_ticketsDir(dataDir);
   const out = [];
   for (const name of fs.readdirSync(dir).sort()) {
     if (!/^ASK-\d{8}-\d{3}$/.test(name)) continue;
@@ -848,11 +849,11 @@ export function listDiscussions(dataDir, { status = null } = {}) {
     if (meta && meta.id === name) out.push(meta);
   }
   if (status) {
-    if (!DISCUSSION_STATUS.includes(status)) {
-      throw new AtbError(`非法状态：${status}（合法值：${DISCUSSION_STATUS.join(' | ')}）`);
+    if (!f_DISCUSSION_STATUS.includes(status)) {
+      throw new i_AtbError(`非法状态：${status}（合法值：${f_DISCUSSION_STATUS.join(' | ')}）`);
     }
   }
-  const filtered = status ? out.filter((meta) => discussionStatusOf(meta) === status) : out;
+  const filtered = status ? out.filter((meta) => f_discussionStatusOf(meta) === status) : out;
   return filtered
     .map((meta) => f_discussionCard(dataDir, meta))
     .sort((a, b) =>
@@ -876,9 +877,9 @@ function f_fileUpdateCommitLines(id, extra = []) {
   ];
 }
 
-export function buildStartPrompt(dataDir, id) {
+function f_buildStartPrompt(dataDir, id) {
   const meta = f_readTicketMeta(dataDir, id);
-  const dir = ticketDir(dataDir, id);
+  const dir = i_ticketDir(dataDir, id);
   const atb = JSON.stringify(ATB_PATH);
   const projectRoot = JSON.stringify(f_projectRootOf(dataDir));
   const background = String(meta.background == null ? f_readQuestionSafe(dataDir, id) : meta.background).trim();
@@ -922,15 +923,15 @@ export function buildStartPrompt(dataDir, id) {
 
 function f_readQuestionSafe(dataDir, id) {
   try {
-    return fs.readFileSync(path.join(ticketDir(dataDir, id), 'question.md'), 'utf8');
+    return fs.readFileSync(path.join(i_ticketDir(dataDir, id), 'question.md'), 'utf8');
   } catch {
     return '';
   }
 }
 
-export function buildFinishPrompt(dataDir, id) {
+function f_buildFinishPrompt(dataDir, id) {
   const meta = f_readTicketMeta(dataDir, id);
-  const dir = ticketDir(dataDir, id);
+  const dir = i_ticketDir(dataDir, id);
   return [
     `请收尾讨论 ${meta.id}（${meta.title}），在当前会话内按顺序完成：`,
     '',
@@ -954,9 +955,9 @@ export function buildFinishPrompt(dataDir, id) {
 
 // 继续讨论提示词（REQ-20260910-018）：任意能访问本项目文档的新会话接续同一讨论——
 // 先读文档恢复上下文（不依赖聊天记忆），轮次编号接续、来源会话标记切换、不串讨论。
-export function buildContinuePrompt(dataDir, id) {
+function f_buildContinuePrompt(dataDir, id) {
   const meta = f_readTicketMeta(dataDir, id);
-  const dir = ticketDir(dataDir, id);
+  const dir = i_ticketDir(dataDir, id);
   const atb = JSON.stringify(ATB_PATH);
   const projectRoot = JSON.stringify(f_projectRootOf(dataDir));
   return [
@@ -986,9 +987,9 @@ export function buildContinuePrompt(dataDir, id) {
 
 // 整理结论提示词（REQ-20260910-018，替代原「讨论完毕」定位）：重新汇总已保存轮次重整纪要 +
 // 可选候选草稿（沿用发布协议）；整理不终止讨论、不自动创建条目、不是交流保存的前提。
-export function buildOrganizePrompt(dataDir, id) {
+function f_buildOrganizePrompt(dataDir, id) {
   const meta = f_readTicketMeta(dataDir, id);
-  const dir = ticketDir(dataDir, id);
+  const dir = i_ticketDir(dataDir, id);
   const atb = JSON.stringify(ATB_PATH);
   const projectRoot = JSON.stringify(f_projectRootOf(dataDir));
   return [
@@ -1007,7 +1008,7 @@ export function buildOrganizePrompt(dataDir, id) {
 
 // 讨论完毕（兼容保留，REQ-20260910-018 起 UI 改为「整理结论」，不再提供本入口）：
 // 置 finishPromptAt（可重复查看收尾提示词）；「等待纪要」仅为阶段反馈，状态保持讨论中
-export function requestFinish(dataDir, id, { by = 'board' } = {}) {
+export function i_requestFinish(dataDir, id, { by = 'board' } = {}) {
   const meta = f_readTicketMeta(dataDir, id);
   if (!meta.finishPromptAt) {
     meta.finishPromptAt = f_nowIso();
@@ -1020,7 +1021,7 @@ export function requestFinish(dataDir, id, { by = 'board' } = {}) {
 // ---------- 逐轮记录与纪要版本（REQ-20260910-018：统一追加入口 + 乐观版本） ----------
 
 function f_discRoundsDir(dataDir, id) {
-  return path.join(ticketDir(dataDir, id), DISC_ROUNDS_DIR);
+  return path.join(i_ticketDir(dataDir, id), DISC_ROUNDS_DIR);
 }
 
 function f_roundFileOf(dataDir, id, no) {
@@ -1029,7 +1030,7 @@ function f_roundFileOf(dataDir, id, no) {
 
 // 读取全部逐轮记录（按 no 升序）：跳过非法 JSON、结构不完整或 discussionId 不符的文件
 // （不串讨论、不展示半成品轮）；rounds 目录不存在或为空返回 []。
-export function listDiscussionRounds(dataDir, id) {
+function f_listDiscussionRounds(dataDir, id) {
   f_readTicketMeta(dataDir, id); // 归属校验：讨论必须存在
   const dir = f_discRoundsDir(dataDir, id);
   let names = [];
@@ -1065,16 +1066,16 @@ export function listDiscussionRounds(dataDir, id) {
 //   一轮一文件 ⇒ 多会话并发追加互不覆盖；
 // - 幂等：带 key 的追加若已存在同 key 轮次，直接返回既有轮并标记 duplicate（同轮重试不重复记录）；
 // - 成功后刷新 ticket.json updatedAt（fresh 读后仅改该字段，供列表排序与最近更新）。
-export function appendDiscussionRound(dataDir, id, { user, summary, session = null, key = null } = {}) {
+export function i_appendDiscussionRound(dataDir, id, { user, summary, session = null, key = null } = {}) {
   f_readTicketMeta(dataDir, id); // 归属校验（含编号合法性）
   user = String(user ?? '');
   summary = String(summary ?? '');
-  if (!user.trim()) throw new AtbError('用户原文不能为空（每轮必须保存用户输入原文）');
-  if (!summary.trim()) throw new AtbError('回复总结不能为空（每轮必须保存回复总结）');
+  if (!user.trim()) throw new i_AtbError('用户原文不能为空（每轮必须保存用户输入原文）');
+  if (!summary.trim()) throw new i_AtbError('回复总结不能为空（每轮必须保存回复总结）');
   session = session == null ? null : String(session);
   key = key == null || key === '' ? null : String(key);
 
-  const existing = listDiscussionRounds(dataDir, id);
+  const existing = f_listDiscussionRounds(dataDir, id);
   if (key) {
     const prev = existing.find((r) => r.key === key);
     if (prev) return { ...prev, duplicate: true };
@@ -1109,25 +1110,27 @@ export function appendDiscussionRound(dataDir, id, { user, summary, session = nu
       if (e.code === 'EEXIST') {
         no += 1;
       } else {
-        throw new AtbError(`保存轮次失败：${e.message}`);
+        throw new i_AtbError(`保存轮次失败：${e.message}`);
       }
     } finally {
       fs.rmSync(tmp, { force: true });
     }
   }
-  if (!placed) throw new AtbError('保存轮次失败：编号落位持续冲突，请稍后重试（同 key 重试不会产生重复轮次）');
+  if (!placed) throw new i_AtbError('保存轮次失败：编号落位持续冲突，请稍后重试（同 key 重试不会产生重复轮次）');
   f_touchDiscussion(dataDir, id);
   return { ...record, duplicate: false };
 }
 
 // 读取纪要：内容 + 乐观版本。旧发布协议写的 minutes.md 无 meta → 版本 0，updatedAt 回退文件 mtime。
-export function readDiscussionMinutes(dataDir, id) {
+function f_readDiscussionMinutes(dataDir, id) {
   f_readTicketMeta(dataDir, id);
-  const dir = ticketDir(dataDir, id);
+  const dir = i_ticketDir(dataDir, id);
   let content = null;
   try {
     content = fs.readFileSync(path.join(dir, DISC_MINUTES_FILE), 'utf8');
-  } catch { /* 无纪要 */ }
+  } catch {
+    content = null; // 纪要文件不存在：按无纪要处理
+  }
   const meta = f_readJson(path.join(dir, DISC_MINUTES_META_FILE));
   let version = 0;
   let updatedAt = null;
@@ -1137,30 +1140,32 @@ export function readDiscussionMinutes(dataDir, id) {
   } else if (content != null && content.trim()) {
     try {
       updatedAt = fs.statSync(path.join(dir, DISC_MINUTES_FILE)).mtime.toISOString();
-    } catch { /* 保持 null */ }
+    } catch {
+      updatedAt = null; // stat 失败（纪要刚被删除等竞态）：回退时间保持 null
+    }
   }
   return { content, version, updatedAt };
 }
 
 // 纪要更新（乐观版本校验）：baseVersion 与当前不符（他人已更新）→ 明确冲突报错，
 // 不静默覆盖；成功后 minutes.md 原子重写、版本 +1 并刷新 ticket.updatedAt。
-export function saveDiscussionMinutes(dataDir, id, { minutes, baseVersion } = {}) {
+export function i_saveDiscussionMinutes(dataDir, id, { minutes, baseVersion } = {}) {
   f_readTicketMeta(dataDir, id);
   minutes = String(minutes ?? '');
-  if (!minutes.trim()) throw new AtbError('纪要内容不能为空');
+  if (!minutes.trim()) throw new i_AtbError('纪要内容不能为空');
   if (baseVersion == null || !Number.isInteger(Number(baseVersion))) {
-    throw new AtbError('缺少纪要版本 baseVersion（先经 atb disc show 读取当前 minutesVersion 再整理）');
+    throw new i_AtbError('缺少纪要版本 baseVersion（先经 atb disc show 读取当前 minutesVersion 再整理）');
   }
-  const cur = readDiscussionMinutes(dataDir, id);
+  const cur = f_readDiscussionMinutes(dataDir, id);
   if (Number(baseVersion) !== cur.version) {
-    throw new AtbError(`纪要版本冲突：当前版本 ${cur.version}（提交 baseVersion ${baseVersion}），请重新读取最新纪要与全部轮次后再整理`);
+    throw new i_AtbError(`纪要版本冲突：当前版本 ${cur.version}（提交 baseVersion ${baseVersion}），请重新读取最新纪要与全部轮次后再整理`);
   }
-  const dir = ticketDir(dataDir, id);
+  const dir = i_ticketDir(dataDir, id);
   const now = f_nowIso();
   const tmp = path.join(dir, `${DISC_MINUTES_FILE}.${process.pid}.${Date.now()}.tmp`);
   fs.writeFileSync(tmp, minutes);
   fs.renameSync(tmp, path.join(dir, DISC_MINUTES_FILE));
-  writeJsonAtomic(path.join(dir, DISC_MINUTES_META_FILE), {
+  i_writeJsonAtomic(path.join(dir, DISC_MINUTES_META_FILE), {
     schema: 1,
     discussionId: id,
     minutesVersion: cur.version + 1,
@@ -1175,15 +1180,17 @@ function f_touchDiscussion(dataDir, id) {
   try {
     const meta = f_readTicketMeta(dataDir, id);
     meta.updatedAt = f_nowIso();
-    writeJsonAtomic(path.join(ticketDir(dataDir, id), 'ticket.json'), meta);
-  } catch { /* 讨论被并发删除等：轮文件已落盘，不因此报错 */ }
+    i_writeJsonAtomic(path.join(i_ticketDir(dataDir, id), 'ticket.json'), meta);
+  } catch (error) {
+    console.error(`讨论最近更新时间刷新失败（不阻断）：${error.message}`); // 讨论被并发删除等罕见竞态：轮文件已落盘，不因此报错
+  }
 }
 
 
 
-export function archiveDiscussion(dataDir, id, { by = 'board' } = {}) {
+export function i_archiveDiscussion(dataDir, id, { by = 'board' } = {}) {
   const meta = f_readTicketMeta(dataDir, id);
-  if (discussionStatusOf(meta) !== 'archived') {
+  if (f_discussionStatusOf(meta) !== 'archived') {
     const from = meta.status;
     meta.status = 'archived';
     f_pushHistory(meta, from, 'archived', by || 'board', '归档讨论（保留纪要与已创建条目）');
@@ -1192,7 +1199,7 @@ export function archiveDiscussion(dataDir, id, { by = 'board' } = {}) {
   return meta;
 }
 
-export function resumeDiscussion(dataDir, id, { by = 'board' } = {}) {
+export function i_resumeDiscussion(dataDir, id, { by = 'board' } = {}) {
   const meta = f_readTicketMeta(dataDir, id);
   if (meta.status !== 'discussing') {
     const from = meta.status;
@@ -1232,9 +1239,9 @@ function f_patchCreatedItemDocs(dir, type, meta, item) {
 // 批量创建勾选草稿：已创建的直接跳过（幂等）；单条失败记入结果不中断其他条目。
 // 每条成功后：条目 status.json 加 sourceDiscussion（只读字段，详情跳转用）、README 补
 // 来源行与验收/复现内容；ticket.json.created 记录 draftId → 条目映射。
-export function createItems(dataDir, id, { items, by = 'board' }) {
+export function i_createItems(dataDir, id, { items, by = 'board' }) {
   const meta = f_readTicketMeta(dataDir, id);
-  if (!Array.isArray(items) || !items.length) throw new AtbError('未选择草稿：请至少勾选一项后再创建');
+  if (!Array.isArray(items) || !items.length) throw new i_AtbError('未选择草稿：请至少勾选一项后再创建');
   meta.created = meta.created || {};
   const results = [];
   let okCount = 0;
@@ -1255,14 +1262,14 @@ export function createItems(dataDir, id, { items, by = 'board' }) {
       results.push({ draftId, ok: false, error: '标题不能为空（必填校验）' });
       continue;
     }
-    if ([...title].length > TITLE_MAX_CHARS) {
-      results.push({ draftId, ok: false, error: `标题过长（不超过 ${TITLE_MAX_CHARS} 字）` });
+    if ([...title].length > f_TITLE_MAX_CHARS) {
+      results.push({ draftId, ok: false, error: `标题过长（不超过 ${f_TITLE_MAX_CHARS} 字）` });
       continue;
     }
     const description = String(raw.description ?? '');
     const actual = String(raw.actual ?? '').trim();
     try {
-      const st = createItem(dataDir, {
+      const st = i_createItem(dataDir, {
         type,
         title,
         // Bug 实际结果并入现象描述（现象/复现/预期分节补写见 patchCreatedItemDocs）
@@ -1280,17 +1287,17 @@ export function createItems(dataDir, id, { items, by = 'board' }) {
         expected: String(raw.expected ?? ''),
         acceptance: String(raw.acceptance ?? ''),
       };
-      f_patchCreatedItemDocs(resolveItemDir(dataDir, st.id).dir, type, meta, item);
+      f_patchCreatedItemDocs(i_resolveItemDir(dataDir, st.id).dir, type, meta, item);
       // 条目侧来源讨论（双向关联；status.json 只读字段随条目走）
-      const st2 = readStatus(resolveItemDir(dataDir, st.id).dir);
+      const st2 = i_readStatus(i_resolveItemDir(dataDir, st.id).dir);
       st2.sourceDiscussion = { id: meta.id, title: meta.title };
-      writeStatus(resolveItemDir(dataDir, st.id).dir, st2);
+      i_writeStatus(i_resolveItemDir(dataDir, st.id).dir, st2);
       // REQ-20260927-001：创建即留痕——在文档补写（来源行 / 验收 / 复现）完成后再同步提交，
       // 保证补写内容一并入库；提交结果随逐条结果回显，失败不阻断批量创建
-      const gc = commitItemCreation({
-        projectRoot: projectRootOfBoard(dataDir),
+      const gc = i_commitItemCreation({
+        projectRoot: i_projectRootOfBoard(dataDir),
         itemId: st.id,
-        itemDir: resolveItemDir(dataDir, st.id).dir,
+        itemDir: i_resolveItemDir(dataDir, st.id).dir,
       });
       const gitCommit = gc.status === 'committed'
         ? { status: gc.status, shortHash: gc.shortHash, subject: gc.commit.subject }
@@ -1317,7 +1324,7 @@ function f_createdListOf(dataDir, meta) {
   return Object.entries(created).map(([draftId, rec]) => {
     const out = { draftId, itemId: rec.itemId, type: rec.type, title: rec.title, createdAt: rec.at, missing: false, itemTitle: null, itemStatus: null };
     try {
-      const st = readStatus(resolveItemDir(dataDir, rec.itemId).dir);
+      const st = i_readStatus(i_resolveItemDir(dataDir, rec.itemId).dir);
       out.itemTitle = st.title || rec.title;
       out.itemStatus = st.status || null;
     } catch {
@@ -1329,25 +1336,25 @@ function f_createdListOf(dataDir, meta) {
 
 // 旧单历史问答（只读保留；新讨论 rounds 为空返回 []）
 function f_legacyRoundsOf(dataDir, meta) {
-  const dir = ticketDir(dataDir, meta.id);
+  const dir = i_ticketDir(dataDir, meta.id);
   return (meta.rounds || []).map((r) => {
     let question = null;
     let answer = null;
-    try { question = fs.readFileSync(f_roundQuestionFile(dir, r.no), 'utf8'); } catch {}
-    try { answer = fs.readFileSync(f_roundAnswerFile(dir, r.no), 'utf8'); } catch {}
+    try { question = fs.readFileSync(f_roundQuestionFile(dir, r.no), 'utf8'); } catch { question = null; } // 旧轮次问题文件缺失或损坏：按空态处理
+    try { answer = fs.readFileSync(f_roundAnswerFile(dir, r.no), 'utf8'); } catch { answer = null; } // 旧轮次回答文件缺失或损坏：按空态处理
     return { ...r, question, answer };
   }).filter((r) => r.question != null || r.answer != null);
 }
 
-export function discussionFull(dataDir, id) {
+export function i_discussionFull(dataDir, id) {
   const meta = f_readTicketMeta(dataDir, id);
   const card = f_discussionCard(dataDir, meta);
-  const rounds = listDiscussionRounds(dataDir, id);
-  const minutes = readDiscussionMinutes(dataDir, id);
+  const rounds = f_listDiscussionRounds(dataDir, id);
+  const minutes = f_readDiscussionMinutes(dataDir, id);
   const lastRound = rounds.length ? rounds[rounds.length - 1] : null;
   let outcome;
   try {
-    outcome = readOutcome(dataDir, id);
+    outcome = i_readOutcome(dataDir, id);
   } catch {
     outcome = { state: 'error', reason: '成果读取失败（讨论目录可能被移动或删除）', minutes: null, candidates: { items: [] }, publishedAt: null };
   }
@@ -1357,10 +1364,10 @@ export function discussionFull(dataDir, id) {
     background: f_readQuestionSafe(dataDir, id),
     // REQ-20260910-028：创建时随单保存的截图清单（仅新讨论有；旧单轮次附件在 legacyRounds 内）
     attachments: [...(meta.attachments || [])],
-    startPrompt: buildStartPrompt(dataDir, id),
-    finishPrompt: buildFinishPrompt(dataDir, id), // 兼容保留（旧会话可能仍持收尾提示词）
-    continuePrompt: buildContinuePrompt(dataDir, id),
-    organizePrompt: buildOrganizePrompt(dataDir, id),
+    startPrompt: f_buildStartPrompt(dataDir, id),
+    finishPrompt: f_buildFinishPrompt(dataDir, id), // 兼容保留（旧会话可能仍持收尾提示词）
+    continuePrompt: f_buildContinuePrompt(dataDir, id),
+    organizePrompt: f_buildOrganizePrompt(dataDir, id),
     minutes: {
       content: minutes.content,
       version: minutes.version,

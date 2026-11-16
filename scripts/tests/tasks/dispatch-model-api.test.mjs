@@ -4,24 +4,24 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { openBoard } from '../lite-board.mjs';
-import { seedLedgerItem, installDispatchHook } from './dispatch-world.mjs';
+import { t_openBoard } from '../lite-board.mjs';
+import { t_seedLedgerItem, t_installDispatchHook } from './dispatch-world.mjs';
 
-installDispatchHook();
+t_installDispatchHook();
 
-const P = `/project=${encodeURIComponent('/mock/project')}`;
-const http = (f, method, p, body) => f.environment.http.request(method, p, body);
+const f_P = `/project=${encodeURIComponent('/mock/project')}`;
+const f_http = (f, method, p, body) => f.environment.http.request(method, p, body);
 
-let registered = false;
-function ensureCodex() {
-  if (registered) return;
-  registered = true;
+let f_registered = false;
+function f_ensureCodex() {
+  if (f_registered) return;
+  f_registered = true;
   mgr.t_defineUserCommand('model-api-codex', {
-    pkg_runSync(argv) {
+    i_runSync(argv) {
       if (argv.includes('models')) return { status: 0, stdout: JSON.stringify({ models: [{ slug: 'fake-astra', supported_reasoning_levels: ['high'] }, { slug: 'fake-mini', supported_reasoning_levels: ['medium'] }] }), stderr: '' };
       return { status: 0, stdout: 'codex\n', stderr: '' };
     },
-    pkg_run(argv, ctx, proc) {
+    i_run(argv, ctx, proc) {
       proc.stdout.write('{"type":"thread.started","thread_id":"mapi"}\n{"type":"item.completed","item":{"text":"done"}}\n');
       proc.emit('exit', 0, null);
       proc.emit('close', 0, null);
@@ -33,8 +33,8 @@ function ensureCodex() {
  * 单号：REQ-20260906-024（来源 codex-model-api.test.mjs T1 独有段）。 */
 test('T1-lite 设置非法选择矩阵与计数器保留', async t => {
   // 输入：经设置接口提交非法选择矩阵后读取共用计数器
-  const f = await openBoard(t, { setup: () => ensureCodex() });
-  const post = (body) => http(f, 'POST', `/api/dispatch/settings?${P.slice(1)}`, { codex: body });
+  const f = await t_openBoard(t, { setup: () => f_ensureCodex() });
+  const post = (body) => f_http(f, 'POST', `/api/dispatch/settings?${f_P.slice(1)}`, { codex: body });
   const bad1 = await post({ modelSelection: { mode: 'explicit', modelId: 'm' } });
   assert.equal(bad1.status, 400, 'explicit 缺强度应 400');
   const bad2 = await post({ modelSelection: { mode: 'explicit', modelId: 'm', reasoningEffort: 'low', apiKey: 'x' } });
@@ -49,8 +49,8 @@ test('T1-lite 设置非法选择矩阵与计数器保留', async t => {
  * 单号：REQ-20260906-024（来源 codex-model-api.test.mjs T2）。 */
 test('T2-lite 条目策略与依赖共存', async t => {
 // 输入：播种两条条目后经条目策略 API 提交模型/依赖变更与非法形态
-  const f = await openBoard(t, { seed(fs) { seedLedgerItem('/mock/project', { id: 'REQ-20260901-001', title: 'A' }); seedLedgerItem('/mock/project', { id: 'REQ-20260901-002', title: 'B' }); } });
-  const policy = (id, body) => http(f, 'POST', `/api/item/${id}/policy?${P.slice(1)}`, body);
+  const f = await t_openBoard(t, { seed(fs) { t_seedLedgerItem('/mock/project', { id: 'REQ-20260901-001', title: 'A' }); t_seedLedgerItem('/mock/project', { id: 'REQ-20260901-002', title: 'B' }); } });
+  const policy = (id, body) => f_http(f, 'POST', `/api/item/${id}/policy?${f_P.slice(1)}`, body);
   const a = 'REQ-20260901-001';
   const setModel = await policy(a, { modelSelection: { mode: 'explicit', modelId: 'fake-mini', reasoningEffort: 'medium' } });
   assert.equal(setModel.status, 200, setModel.text);

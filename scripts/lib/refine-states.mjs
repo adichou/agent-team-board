@@ -7,8 +7,8 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 
-export const REFINE_ITEM_STATES = ['unrefined', 'refining', 'refined'];
-export const REFINE_STATE_LABEL = { unrefined: '未完善', refining: '完善中', refined: '已完善' };
+const f_REFINE_ITEM_STATES = ['unrefined', 'refining', 'refined'];
+
 
 function f_statesPath(dataDir) {
   return path.join(dataDir, 'runtime', 'refine', 'states.json');
@@ -20,11 +20,13 @@ function f_writeJsonAtomic(file, obj) {
   fs.renameSync(tmp, file);
 }
 
-export function readRefineStates(dataDir) {
+export function i_readRefineStates(dataDir) {
   try {
     const j = JSON.parse(fs.readFileSync(f_statesPath(dataDir), 'utf8'));
     if (j && typeof j.items === 'object' && j.items) return j.items;
-  } catch { /* 缺失/损坏：视为无记录 */ }
+  } catch {
+    return {}; // 索引缺失/损坏：视为无记录
+  }
   return {};
 }
 
@@ -33,15 +35,17 @@ export function readRefineStates(dataDir) {
 // 置位——终态回执后条目被人工驳回再接受/移出计划回已接受的确定性事件标记（时间戳同毫秒不可靠）；
 // 后续领取（refining）/回执置位会整体替换记录，标记随之清除。
 // 条目目录缺失（如已删除）不阻断调用方——索引按 id 记录，删除的单不再展示徽标。
-export function setRefineItemState(dataDir, itemId, state, extra = {}) {
-  if (!REFINE_ITEM_STATES.includes(state)) {
-    throw new Error(`非法完善状态：${state}（合法值：${REFINE_ITEM_STATES.join(' | ')}）`);
+export function i_setRefineItemState(dataDir, itemId, state, extra = {}) {
+  if (!f_REFINE_ITEM_STATES.includes(state)) {
+    throw new Error(`非法完善状态：${state}（合法值：${f_REFINE_ITEM_STATES.join(' | ')}）`);
   }
   const file = f_statesPath(dataDir);
   let j = null;
   try {
     j = JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch { /* 首次写入 */ }
+  } catch {
+    j = null; // 首次写入或索引损坏：按全新结构重建
+  }
   if (!j || typeof j !== 'object') j = { version: 1, items: {} };
   if (!j.items || typeof j.items !== 'object') j.items = {};
   j.items[itemId] = {
@@ -56,7 +60,7 @@ export function setRefineItemState(dataDir, itemId, state, extra = {}) {
 }
 
 // 读取单个条目完善状态；无记录返回 null（已接受单展示口径按「未完善」处理）
-export function refineStateOf(dataDir, itemId) {
-  const rec = readRefineStates(dataDir)[itemId];
-  return rec && REFINE_ITEM_STATES.includes(rec.state) ? rec.state : null;
+export function i_refineStateOf(dataDir, itemId) {
+  const rec = i_readRefineStates(dataDir)[itemId];
+  return rec && f_REFINE_ITEM_STATES.includes(rec.state) ? rec.state : null;
 }

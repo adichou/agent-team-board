@@ -16,13 +16,13 @@
 // 拒绝 agentOnly）双过滤，Agent 在终端 / 各会话中以 CLI 照常使用。
 
 // 排除组前缀：生成与校验恒定排除，任何命令 token 序列不得以此开头
-const EXCLUDED_PREFIXES = ['oncall', 'disc', 'growth'];
+const i_EXCLUDED_PREFIXES = ['oncall', 'disc', 'growth'];
 
 // 参数形态：{ label, required, placeholder, flag }
 // - 无 flag：位置参数（按声明顺序拼接，如 show 的 ID）；
 // - 有 flag：带值旗标（表单值渲染并下发为 `--flag 值`，如 refine done 的 --summary），
 //   CLI 语义上必填的旗标在此声明 required，前端必填校验与命令预览统一走同一份数据。
-const CLI_GROUPS = [
+const f_CLI_GROUPS = [
   {
     id: 'data',
     label: '数据与分发',
@@ -392,21 +392,21 @@ const CLI_GROUPS = [
 // 扁平命令清单（生成 / 测试 / 白名单查找共用）。
 // agentOnly 归一化：组级或命令级任一标记即视为 AI Agent 工作流命令（REQ-20260922-001），
 // findCommand / validateRunRequest / 前端表单消费同一口径。
-function allCommands() {
-  return CLI_GROUPS.flatMap((g) => g.commands.map((c) => ({ ...c, agentOnly: !!(c.agentOnly || g.agentOnly), group: g.id, groupLabel: g.label })));
+function f_allCommands() {
+  return f_CLI_GROUPS.flatMap((g) => g.commands.map((c) => ({ ...c, agentOnly: !!(c.agentOnly || g.agentOnly), group: g.id, groupLabel: g.label })));
 }
 
 // 按完整命令名精确查找（'batch delete'；白名单不接受前缀或别名）
-function findCommand(name) {
+function f_findCommand(name) {
   const n = String(name || '').trim();
-  return allCommands().find((c) => c.name === n) || null;
+  return f_allCommands().find((c) => c.name === n) || null;
 }
 
 // 看板可见清单（REQ-20260922-001）：过滤 agentOnly 分组 / 命令，返回副本（不改注册表本体）。
 // 服务端 GET /api/cli/commands 的唯一分组来源——整组隐藏的分组不出现（无空分组标题残留），
 // 组内隐藏的命令从所属分组消失、分组标题与其余命令保留。
-function visibleGroups() {
-  return CLI_GROUPS
+function i_visibleGroups() {
+  return f_CLI_GROUPS
     .filter((g) => !g.agentOnly)
     .map((g) => ({ ...g, commands: g.commands.filter((c) => !c.agentOnly) }));
 }
@@ -418,13 +418,13 @@ function visibleGroups() {
 // - disabled 命令（cli 组等）白名单内也拒绝执行；
 // - args 必须是字符串数组（逐个传递给子进程，不经 shell 拼接）；
 // - args 携带 --dir 拒绝：项目根由服务端统一注入，不允许篡改下发目标。
-function validateRunRequest(body) {
+function i_validateRunRequest(body) {
   if (!body || typeof body !== 'object') return { ok: false, error: '请求体必须是 JSON 对象' };
   const { command, args } = body;
   if (typeof command !== 'string' || !command.trim()) {
     return { ok: false, error: 'command 必须是非空命令名字符串' };
   }
-  const spec = findCommand(command);
+  const spec = f_findCommand(command);
   if (!spec) {
     return { ok: false, error: `未注册命令：${command.trim()}（白名单仅接受命令清单内命令）` };
   }
@@ -462,4 +462,4 @@ function validateRunRequest(body) {
   return { ok: true, spec, tokens: spec.name.split(' '), args };
 }
 
-export { CLI_GROUPS, EXCLUDED_PREFIXES, allCommands, findCommand, visibleGroups, validateRunRequest };
+export  { i_EXCLUDED_PREFIXES, i_visibleGroups, i_validateRunRequest };

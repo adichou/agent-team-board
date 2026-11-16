@@ -1,35 +1,35 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMockAgent } from '../mock-agent.mjs';
+import { t_createMockAgent } from '../mock-agent.mjs';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { openDevelop, openRefine, boardData, item, PROJECT_ROOT, BOARD_ROOT } from '../batch/batch-util.mjs';
-import { openReqBoard, readState } from '../lite-board.mjs';
-import { SEL, row, openItem, drawerTab, holdQuestion, searchDocHit } from '../requirements/req-selectors.mjs';
+import { t_openDevelop, t_openRefine, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../batch/batch-util.mjs';
+import { t_openReqBoard, t_readState } from '../lite-board.mjs';
+import { t_SEL, t_row, t_openItem, t_drawerTab, t_holdQuestion, t_searchDocHit } from '../requirements/req-selectors.mjs';
 
-const mockAgent = createMockAgent({ projectRoot: PROJECT_ROOT });
-const OWNER = 'mock-agent';
+const f_mockAgent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
+const f_OWNER = 'mock-agent';
 
-function git(args) {
-  const result = liteChildProcess.spawnSync('git', args, { cwd: PROJECT_ROOT, encoding: 'utf8' });
+function f_git(args) {
+  const result = liteChildProcess.spawnSync('git', args, { cwd: t_PROJECT_ROOT, encoding: 'utf8' });
   assert.equal(result.status, 0, `内存 Git ${args.join(' ')} 应成功：${result.stderr}`);
   return result.stdout;
 }
 
-function setupGit() {
-  git(['init', '-b', 'dev']);
-  git(['add', '-A', '--', '.']);
-  git(['commit', '-q', '-m', '初始化']);
+function f_setupGit() {
+  f_git(['init', '-b', 'dev']);
+  f_git(['add', '-A', '--', '.']);
+  f_git(['commit', '-q', '-m', '初始化']);
 }
 
-function assertNoTrackedTraces(id) {
-  const dir = `${BOARD_ROOT}/data/requirements/${id}`;
+function f_assertNoTrackedTraces(id) {
+  const dir = `${t_BOARD_ROOT}/data/requirements/${id}`;
   assert.equal(liteFs.existsSync(`${dir}/confirmations.md`), false, '条目目录不应产生确认留痕');
   assert.equal(liteFs.existsSync(`${dir}/decisions.md`), false, '条目目录不应产生决策留痕');
-  assert.doesNotMatch(git(['status', '--porcelain', '-uall']), /confirmations\.md|decisions\.md/, 'Git 状态不应包含留痕文件');
-  assert.doesNotMatch(git(['ls-files']), /confirmations\.md|decisions\.md/, 'Git 不应跟踪留痕文件');
+  assert.doesNotMatch(f_git(['status', '--porcelain', '-uall']), /confirmations\.md|decisions\.md/, 'Git 状态不应包含留痕文件');
+  assert.doesNotMatch(f_git(['ls-files']), /confirmations\.md|decisions\.md/, 'Git 不应跟踪留痕文件');
 }
 
 /**
@@ -41,24 +41,24 @@ function assertNoTrackedTraces(id) {
 test('开发待确认完整流程的留痕保存在 runtime', async t => {
   // 输入：【文件】已计划需求与 Git 基线；【界面】启动任务、核验和确认；【Agent】领取、实施并上报，收口 add 注入失败。
   const id = 'REQ-20261001-021';
-  const f = await openDevelop(t, boardData({ items: [item(21, { status: 'planned' })],
-    seed(fs) { fs.writeFileSync(`${PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: setupGit }));
+  const f = await t_openDevelop(t, t_boardData({ items: [t_item(21, { status: 'planned' })],
+    seed(fs) { fs.writeFileSync(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: f_setupGit }));
   await f.page.locator('#devStart').click();
   await expect(f.page.locator('#batchDrawer')).toContainText('待启动');
-  const run = JSON.parse(await mockAgent.call(['batch', 'next', '--by', OWNER, '--json']));
+  const run = JSON.parse(await f_mockAgent.call(['batch', 'next', '--by', f_OWNER, '--json']));
   assert.equal(run.itemId, id, '应领取目标需求');
-  await mockAgent.call(['claim', id, '--by', OWNER]);
-  liteFs.appendFileSync(`${BOARD_ROOT}/data/requirements/${id}/README.md`, '\n实施内容\n');
-  await mockAgent.call(['report', id, '--summary', '实施完成', '--by', OWNER, '--run', run.runId]);
+  await f_mockAgent.call(['claim', id, '--by', f_OWNER]);
+  liteFs.appendFileSync(`${t_BOARD_ROOT}/data/requirements/${id}/README.md`, '\n实施内容\n');
+  await f_mockAgent.call(['report', id, '--summary', '实施完成', '--by', f_OWNER, '--run', run.runId]);
   const remove = mgr.command('git').t_inject({ subcommand: 'add', exit: 128, stderr: 'fatal: index.lock: File exists\n' });
   try {
-    const receipt = JSON.parse(await mockAgent.call(['run', 'receipt', run.runId, '--result', 'reported', '--report-ref', 'test-report.md', '--json']));
+    const receipt = JSON.parse(await f_mockAgent.call(['run', 'receipt', run.runId, '--result', 'reported', '--report-ref', 'test-report.md', '--json']));
     assert.equal(receipt.autoCommit.status, 'failed', '应通过实际收口失败触发待确认');
   } finally { remove(); }
-  const trace = `${BOARD_ROOT}/runtime/confirms/confirmations/${id}.md`;
+  const trace = `${t_BOARD_ROOT}/runtime/confirms/confirmations/${id}.md`;
   await expect.poll(() => liteFs.existsSync(trace)).toBe(true);
   assert.match(liteFs.readFileSync(trace, 'utf8'), /declared/, '声明事件应写入 runtime');
-  assertNoTrackedTraces(id);
+  f_assertNoTrackedTraces(id);
   await expect(f.page.locator(`[data-confirm-card="${id}"]`)).toBeVisible({ timeout: 15000 });
   await f.page.locator(`[data-confirm-panel="${id}"]`).click();
   await f.page.locator('#confirmVerifyBtn').click();
@@ -72,7 +72,7 @@ test('开发待确认完整流程的留痕保存在 runtime', async t => {
   const doc = liteFs.readFileSync(trace, 'utf8');
   assert.match(doc, /confirmed/, '确认事件应写入 runtime');
   assert.match(doc, /第 1 轮/, '留痕应保留轮次');
-  assertNoTrackedTraces(id);
+  f_assertNoTrackedTraces(id);
 });
 
 /**
@@ -84,33 +84,33 @@ test('开发待确认完整流程的留痕保存在 runtime', async t => {
 test('分析挂起到续跑完成的留痕保存在 runtime', async t => {
   // 输入：【文件】待完善的已接受需求；【界面】启动、回答问题并确认；【Agent】领取、挂起、续领和完成。
   const id = 'REQ-20261001-026';
-  const f = await openRefine(t, boardData({ items: [item(26, { status: 'accepted', description: '待补充' })],
-    seed(fs) { fs.writeFileSync(`${PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: setupGit }));
+  const f = await t_openRefine(t, t_boardData({ items: [t_item(26, { status: 'accepted', description: '待补充' })],
+    seed(fs) { fs.writeFileSync(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: f_setupGit }));
   await f.page.locator('#refineCreate').click();
   await expect(f.page.locator('#refinePause')).toBeVisible();
-  const first = JSON.parse(await mockAgent.call(['refine', 'next', '--by', OWNER, '--json']));
+  const first = JSON.parse(await f_mockAgent.call(['refine', 'next', '--by', f_OWNER, '--json']));
   assert.equal(first.itemId, id, '应领取待完善需求');
-  const declared = await mockAgent.call(['refine', 'hold', first.runId, '--reason', '方案待确认', '--question', '选 A 还是 B？', '--by', OWNER]);
+  const declared = await f_mockAgent.call(['refine', 'hold', first.runId, '--reason', '方案待确认', '--question', '选 A 还是 B？', '--by', f_OWNER]);
   assert.match(declared, /runtime\/confirms\/confirmations/, 'Agent 提示应指向 runtime 留痕');
-  const trace = `${BOARD_ROOT}/runtime/confirms/confirmations/${id}.md`;
+  const trace = `${t_BOARD_ROOT}/runtime/confirms/confirmations/${id}.md`;
   assert.match(liteFs.readFileSync(trace, 'utf8'), /选 A 还是 B/, '声明问题应写入 runtime');
   await expect(f.page.locator(`[data-confirm-card="${id}"]`)).toBeVisible({ timeout: 15000 });
   await f.page.locator(`[data-confirm-panel="${id}"]`).click();
   await f.page.locator('[data-cq="q1"]').fill('采用方案甲');
   await f.page.locator('#confirmContinueBtn').click();
-  await expect.poll(() => JSON.parse(liteFs.readFileSync(`${BOARD_ROOT}/runtime/confirms/confirms.json`, 'utf8')).items[id].state, { timeout: 15000 }).toBe('confirmed');
-  const next = JSON.parse(await mockAgent.call(['refine', 'next', '--by', OWNER, '--json']));
+  await expect.poll(() => JSON.parse(liteFs.readFileSync(`${t_BOARD_ROOT}/runtime/confirms/confirms.json`, 'utf8')).items[id].state, { timeout: 15000 }).toBe('confirmed');
+  const next = JSON.parse(await f_mockAgent.call(['refine', 'next', '--by', f_OWNER, '--json']));
   assert.equal(next.itemId, id, '确认后应续领同一需求');
   assert.notEqual(next.runId, first.runId, '续跑应使用新运行');
-  liteFs.appendFileSync(`${BOARD_ROOT}/data/requirements/${id}/README.md`, '\n补充完整的业务说明与验收内容。\n');
-  const done = JSON.parse(await mockAgent.call(['refine', 'done', next.runId, '--summary', '完善完成', '--json']));
+  liteFs.appendFileSync(`${t_BOARD_ROOT}/data/requirements/${id}/README.md`, '\n补充完整的业务说明与验收内容。\n');
+  const done = JSON.parse(await f_mockAgent.call(['refine', 'done', next.runId, '--summary', '完善完成', '--json']));
   assert.equal(done.result, 'done', '续跑应实际完成');
   const doc = liteFs.readFileSync(trace, 'utf8');
   assert.match(doc, /选 A 还是 B/, '应保留问题');
   assert.match(doc, /采用方案甲/, '应保留答复');
   assert.match(doc, /第 1 轮/, '应保留轮次');
   assert.match(doc, /closed|done/, '应记录完成闭环事件');
-  assertNoTrackedTraces(id);
+  f_assertNoTrackedTraces(id);
 });
 
 /**
@@ -122,39 +122,39 @@ test('分析挂起到续跑完成的留痕保存在 runtime', async t => {
 test('Agent 声明决策与页面复工生成多轮 runtime 留痕', async t => {
   // 输入：【文件】已计划需求与 Git 基线；【Agent】领取认领、声明两问并交 blocked 回执；【界面】作答复工。
   const id = 'REQ-20261001-022';
-  const f = await openDevelop(t, boardData({ items: [item(22, { status: 'planned' })],
-    seed(fs) { fs.writeFileSync(`${PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: setupGit }));
+  const f = await t_openDevelop(t, t_boardData({ items: [t_item(22, { status: 'planned' })],
+    seed(fs) { fs.writeFileSync(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: f_setupGit }));
   await f.page.locator('#devStart').click();
   await expect(f.page.locator('#batchDrawer')).toContainText('待启动');
-  const run = JSON.parse(await mockAgent.call(['batch', 'next', '--by', OWNER, '--json']));
-  await mockAgent.call(['claim', id, '--by', OWNER]);
-  const declared = await mockAgent.call(['hold', 'declare', id, '--question', '首批平台范围？', '--question', '覆盖率口径？', '--by', OWNER, '--run', run.runId]);
+  const run = JSON.parse(await f_mockAgent.call(['batch', 'next', '--by', f_OWNER, '--json']));
+  await f_mockAgent.call(['claim', id, '--by', f_OWNER]);
+  const declared = await f_mockAgent.call(['hold', 'declare', id, '--question', '首批平台范围？', '--question', '覆盖率口径？', '--by', f_OWNER, '--run', run.runId]);
   assert.match(declared, /agent-team-board\/runtime\/holds\/decisions/, 'Agent 提示应指向 runtime');
-  await mockAgent.call(['run', 'receipt', run.runId, '--result', 'blocked', '--reason', '待人工决策', '--json']);
-  const trace = `${BOARD_ROOT}/runtime/holds/decisions/${id}.md`;
+  await f_mockAgent.call(['run', 'receipt', run.runId, '--result', 'blocked', '--reason', '待人工决策', '--json']);
+  const trace = `${t_BOARD_ROOT}/runtime/holds/decisions/${id}.md`;
   assert.match(liteFs.readFileSync(trace, 'utf8'), /首批平台范围/, '声明问题应写入 runtime');
-  assertNoTrackedTraces(id);
+  f_assertNoTrackedTraces(id);
   await f.page.locator('[data-view="status"]').first().click();
-  const card = f.page.locator(SEL.holdCardOf(id));
+  const card = f.page.locator(t_SEL.holdCardOf(id));
   await expect(card).toBeVisible();
-  await card.locator(SEL.holdAnswerButton).click();
-  await f.page.locator(holdQuestion('q1')).fill('先做 iOS');
-  await f.page.locator(holdQuestion('q2')).fill('按分支覆盖');
-  await f.page.locator(SEL.holdPanelSave).click();
-  await expect(f.page.locator(SEL.holdPanelMessage)).toContainText('决策已齐备');
-  await f.page.locator(SEL.holdPanelCancel).click();
-  await card.locator(SEL.holdResumeButton).click();
-  await expect.poll(() => readState(f, id).status).toBe('planned');
+  await card.locator(t_SEL.holdAnswerButton).click();
+  await f.page.locator(t_holdQuestion('q1')).fill('先做 iOS');
+  await f.page.locator(t_holdQuestion('q2')).fill('按分支覆盖');
+  await f.page.locator(t_SEL.holdPanelSave).click();
+  await expect(f.page.locator(t_SEL.holdPanelMessage)).toContainText('决策已齐备');
+  await f.page.locator(t_SEL.holdPanelCancel).click();
+  await card.locator(t_SEL.holdResumeButton).click();
+  await expect.poll(() => t_readState(f, id).status).toBe('planned');
   let doc = liteFs.readFileSync(trace, 'utf8');
   assert.match(doc, /先做 iOS/, '应记录人工答复');
   assert.match(doc, /resumed/, '应记录复工事件');
-  assertNoTrackedTraces(id);
-  await mockAgent.call(['claim', id, '--by', 'mock-agent-2']);
-  await mockAgent.call(['hold', 'declare', id, '--question', '第二轮问题？', '--by', 'mock-agent-2']);
+  f_assertNoTrackedTraces(id);
+  await f_mockAgent.call(['claim', id, '--by', 'mock-agent-2']);
+  await f_mockAgent.call(['hold', 'declare', id, '--question', '第二轮问题？', '--by', 'mock-agent-2']);
   doc = liteFs.readFileSync(trace, 'utf8');
   assert.match(doc, /第 2 轮/, '应保留第二轮');
   assert.match(doc, /首批平台范围/, '应保留上一轮问题');
-  assertNoTrackedTraces(id);
+  f_assertNoTrackedTraces(id);
 });
 
 /**
@@ -166,25 +166,25 @@ test('Agent 声明决策与页面复工生成多轮 runtime 留痕', async t => 
 test('历史留痕不进入页面文档页签和搜索', async t => {
   // 输入：【文件】一个需求含普通文档和两个带独特词的旧留痕文件；【界面】打开详情并搜索各词。
   const id = 'REQ-20261001-023';
-  const f = await openReqBoard(t, boardData({ items: [item(23, { docs: {
+  const f = await t_openReqBoard(t, t_boardData({ items: [t_item(23, { docs: {
     'README.md': '# 普通文档\n\n普通可搜索词青鸟\n',
     'confirmations.md': '# 历史确认\n\n隐蔽确认词水杉\n',
     'decisions.md': '# 历史决策\n\n隐蔽决策词火山\n',
   } })] }));
-  await openItem(f, id);
-  await expect(f.page.locator(drawerTab('README.md'))).toBeVisible();
-  await expect(f.page.locator(drawerTab('confirmations.md'))).toHaveCount(0);
-  await expect(f.page.locator(drawerTab('decisions.md'))).toHaveCount(0);
-  await f.page.locator(SEL.drawerCloseButton).click();
+  await t_openItem(f, id);
+  await expect(f.page.locator(t_drawerTab('README.md'))).toBeVisible();
+  await expect(f.page.locator(t_drawerTab('confirmations.md'))).toHaveCount(0);
+  await expect(f.page.locator(t_drawerTab('decisions.md'))).toHaveCount(0);
+  await f.page.locator(t_SEL.drawerCloseButton).click();
   for (const word of ['隐蔽确认词水杉', '隐蔽决策词火山']) {
-    await f.page.locator(SEL.searchInput).fill(word);
-    await f.page.locator(SEL.searchInput).press('Enter');
-    await expect(f.page.locator(SEL.searchFeedback)).toContainText(/没有|无.*命中|未找到/);
-    await expect(row(f, id)).toHaveCount(0);
+    await f.page.locator(t_SEL.searchInput).fill(word);
+    await f.page.locator(t_SEL.searchInput).press('Enter');
+    await expect(f.page.locator(t_SEL.searchFeedback)).toContainText(/没有|无.*命中|未找到/);
+    await expect(t_row(f, id)).toHaveCount(0);
   }
-  await f.page.locator(SEL.searchInput).fill('普通可搜索词青鸟');
-  await f.page.locator(SEL.searchInput).press('Enter');
-  await expect(f.page.locator(searchDocHit(id)).first()).toBeVisible();
+  await f.page.locator(t_SEL.searchInput).fill('普通可搜索词青鸟');
+  await f.page.locator(t_SEL.searchInput).press('Enter');
+  await expect(f.page.locator(t_searchDocHit(id)).first()).toBeVisible();
 });
 
 /**
@@ -197,25 +197,25 @@ test('其他条目历史留痕出库随 Agent 自动收口提交', async t => {
   // 输入：【文件】其他条目的历史确认文件已入库；【界面】启动任务；【Agent】删除旧文件、迁入 runtime 并上报。
   const id = 'REQ-20261001-024', other = 'REQ-20261001-025';
   const old = `agent-team-board/data/requirements/${other}/confirmations.md`;
-  const trace = `${BOARD_ROOT}/runtime/confirms/confirmations/${other}.md`;
-  const f = await openDevelop(t, boardData({ items: [item(24, { status: 'planned' }), item(25, { status: 'submitted', docs: { 'confirmations.md': '历史确认内容\n' } })],
-    seed(fs) { fs.writeFileSync(`${PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: setupGit }));
-  assert.match(git(['ls-files']), /confirmations\.md/, '初始历史留痕应已被跟踪');
+  const trace = `${t_BOARD_ROOT}/runtime/confirms/confirmations/${other}.md`;
+  const f = await t_openDevelop(t, t_boardData({ items: [t_item(24, { status: 'planned' }), t_item(25, { status: 'submitted', docs: { 'confirmations.md': '历史确认内容\n' } })],
+    seed(fs) { fs.writeFileSync(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: f_setupGit }));
+  assert.match(f_git(['ls-files']), /confirmations\.md/, '初始历史留痕应已被跟踪');
   await f.page.locator('#devStart').click();
   await expect(f.page.locator('#batchDrawer')).toContainText('待启动');
-  const run = JSON.parse(await mockAgent.call(['batch', 'next', '--by', OWNER, '--json']));
+  const run = JSON.parse(await f_mockAgent.call(['batch', 'next', '--by', f_OWNER, '--json']));
   assert.equal(run.itemId, id, '应领取迁移实施需求');
-  await mockAgent.call(['claim', id, '--by', OWNER]);
-  git(['rm', '-q', '--', old]);
-  liteFs.mkdirSync(`${BOARD_ROOT}/runtime/confirms/confirmations`, { recursive: true });
+  await f_mockAgent.call(['claim', id, '--by', f_OWNER]);
+  f_git(['rm', '-q', '--', old]);
+  liteFs.mkdirSync(`${t_BOARD_ROOT}/runtime/confirms/confirmations`, { recursive: true });
   liteFs.writeFileSync(trace, '历史确认内容\n');
-  await mockAgent.call(['report', id, '--summary', '实施完成', '--by', OWNER, '--run', run.runId]);
-  const receipt = JSON.parse(await mockAgent.call(['run', 'receipt', run.runId, '--result', 'reported', '--report-ref', 'test-report.md', '--json']));
+  await f_mockAgent.call(['report', id, '--summary', '实施完成', '--by', f_OWNER, '--run', run.runId]);
+  const receipt = JSON.parse(await f_mockAgent.call(['run', 'receipt', run.runId, '--result', 'reported', '--report-ref', 'test-report.md', '--json']));
   assert.equal(receipt.autoCommit.status, 'committed', '迁移删除应实际自动提交');
-  assert.match(git(['diff-tree', '--no-commit-id', '--name-only', '-r', receipt.autoCommit.commits[0]]), /confirmations\.md/, '提交快照应包含历史文件删除');
-  assert.doesNotMatch(git(['ls-files']), /confirmations\.md/, '历史留痕不应继续被 Git 跟踪');
+  assert.match(f_git(['diff-tree', '--no-commit-id', '--name-only', '-r', receipt.autoCommit.commits[0]]), /confirmations\.md/, '提交快照应包含历史文件删除');
+  assert.doesNotMatch(f_git(['ls-files']), /confirmations\.md/, '历史留痕不应继续被 Git 跟踪');
   assert.equal(liteFs.readFileSync(trace, 'utf8'), '历史确认内容\n', 'runtime 应保留历史内容');
-  assert.match(git(['log', '--format=%s']), new RegExp(`doc: .* ${id}`), '迁移提交主题应包含本条目编号');
+  assert.match(f_git(['log', '--format=%s']), new RegExp(`doc: .* ${id}`), '迁移提交主题应包含本条目编号');
   await f.page.reload();
   await expect(f.page.locator('[data-confirm-card]')).toHaveCount(0);
 });

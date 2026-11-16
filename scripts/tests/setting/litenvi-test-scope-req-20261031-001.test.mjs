@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { openBoard, boardData, item, PROJECT_ROOT, BOARD_ROOT } from '../lite-board.mjs';
-import { createMockAgent, hookPluginRoot } from '../mock-agent.mjs';
+import { t_openBoard, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../lite-board.mjs';
+import { t_createMockAgent, t_hookPluginRoot } from '../mock-agent.mjs';
 
 /**
  * 场景：用户选择是否引入 litenvi 后，开发主调度和领取规范明确对应的测试范围。
@@ -14,14 +14,14 @@ import { createMockAgent, hookPluginRoot } from '../mock-agent.mjs';
 test('SC-LITENVI-SCOPE-01 开启后明确无需运行全量用例', async function testLitenviExplicitTestScope(t) {
   // 输入：两个独立内存世界分别验证关闭和开启。
   for (const enabled of [false, true]) {
-    const f = await openBoard(t, boardData({ items: [item(1, { status: 'planned' })], seed(fs) {
-      fs.writeFileSync(`${PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
+    const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'planned' })], seed(fs) {
+      fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
     } }));
     await f.page.locator('.view-tab[data-view="settings"]').click();
     await f.page.locator('#tsLitenvi').selectOption(String(enabled));
     await f.page.locator('#tsSave').click();
     await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
-    const agent = createMockAgent({ projectRoot: PROJECT_ROOT });
+    const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
     const batch = await agent.json(['batch', 'create']);
     const run = await agent.json(['batch', 'next', '--by', 'litenvi-test-scope']);
     const spec = f.environment.fs.readTextFile(run.workerSpec);
@@ -45,14 +45,14 @@ test('SC-LITENVI-SCOPE-01 开启后明确无需运行全量用例', async functi
  */
 test('SC-LITENVI-SCOPE-02 分析说明规格影响并直接修改用例', async function testAnalysisRevisesAffectedCases(t) {
   // 输入：从真实设置入口开启后创建分析任务。
-  const f = await openBoard(t, boardData({ items: [item(1, { status: 'accepted' })], seed(fs) {
-    fs.writeFileSync(`${PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
+  const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' })], seed(fs) {
+    fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
   } }));
   await f.page.locator('.view-tab[data-view="settings"]').click();
   await f.page.locator('#tsLitenvi').selectOption('true');
   await f.page.locator('#tsSave').click();
   await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
-  const agent = createMockAgent({ projectRoot: PROJECT_ROOT });
+  const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
   const batch = await agent.json(['refine', 'create']);
   const run = await agent.json(['refine', 'next', '--by', 'analysis-case-impact']);
 
@@ -73,14 +73,14 @@ test('SC-LITENVI-SCOPE-02 分析说明规格影响并直接修改用例', async 
  */
 test('SC-LITENVI-SCOPE-03 开发不得删改用例或修改lint规则换取通过', async function testDevelopmentPreservesCasesAndLint(t) {
   // 输入：从真实设置入口开启后创建开发任务。
-  const f = await openBoard(t, boardData({ items: [item(1, { status: 'planned' })], seed(fs) {
-    fs.writeFileSync(`${PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
+  const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'planned' })], seed(fs) {
+    fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
   } }));
   await f.page.locator('.view-tab[data-view="settings"]').click();
   await f.page.locator('#tsLitenvi').selectOption('true');
   await f.page.locator('#tsSave').click();
   await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
-  const agent = createMockAgent({ projectRoot: PROJECT_ROOT });
+  const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
   const batch = await agent.json(['batch', 'create']);
   const run = await agent.json(['batch', 'next', '--by', 'development-integrity']);
   const spec = f.environment.fs.readTextFile(run.workerSpec);
@@ -106,14 +106,14 @@ test('SC-LITENVI-SCOPE-03 开发不得删改用例或修改lint规则换取通�
 test('SC-LITENVI-SCOPE-04 按阶段接入可读取的技能入口', async function testLitenviPhaseSkillEntrypoints(t) {
   // 输入：从真实页面保存模式，实际创建、领取任务。
   for (const enabled of [false, true]) {
-    const f = await openBoard(t, boardData({ items: [item(1, { status: 'accepted' }), item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed(fs) {
-      fs.writeFileSync(`${PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
+    const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' }), t_item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed(fs) {
+      fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
     } }));
     await f.page.locator('.view-tab[data-view="settings"]').click();
     await f.page.locator('#tsLitenvi').selectOption(String(enabled));
     await f.page.locator('#tsSave').click();
     await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
-    const agent = createMockAgent({ projectRoot: PROJECT_ROOT });
+    const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
     const analysis = await agent.json(['refine', 'create']);
     const analysisRun = await agent.json(['refine', 'next', '--by', 'skill-analysis']);
     const development = await agent.json(['batch', 'create']);
@@ -145,14 +145,14 @@ test('SC-LITENVI-SCOPE-04 按阶段接入可读取的技能入口', async functi
  */
 test('SC-LITENVI-SCOPE-05 分析三段式及规格到用例的顺序', async function testStructuredAnalysisInstructions(t) {
   // 输入：真实保存设置后读取实际交付的分析指令。
-  const f = await openBoard(t, boardData({ items: [item(1, { status: 'accepted' })], seed(fs) {
-    fs.writeFileSync(`${PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
+  const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' })], seed(fs) {
+    fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
   } }));
   await f.page.locator('.view-tab[data-view="settings"]').click();
   await f.page.locator('#tsLitenvi').selectOption('true');
   await f.page.locator('#tsSave').click();
   await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
-  const agent = createMockAgent({ projectRoot: PROJECT_ROOT });
+  const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
   const batch = await agent.json(['refine', 'create']);
   const run = await agent.json(['refine', 'next', '--by', 'structured-analysis']);
 
@@ -176,22 +176,22 @@ test('SC-LITENVI-SCOPE-06 三段式正文与界面演示检查兼容', async fun
   const ids = ['REQ-20261001-001', 'BUG-20261001-002', 'REQ-20261001-003', 'REQ-20261001-004', 'BUG-20261001-005', 'REQ-20261001-006', 'REQ-20261001-007'];
   const uiText = complete + '\n### 界面设计\n保存按钮在请求期间置灰。\n#### 界面展示\n[交互演示](./ui-demo.html)\n';
   // 输入：真实候选文档使用新的三段式，保留一个用户信息缺口和一个 UI 产物缺口。
-  const f = await openBoard(t, boardData({ sourceDirectories: [hookPluginRoot()], items: [
-    item(1, { status: 'accepted', docs: { 'README.md': complete } }),
-    item(2, { id: ids[1], type: 'bug', status: 'accepted', docs: { 'README.md': complete } }),
-    item(3, { status: 'accepted', docs: { 'README.md': complete.replace('用户每天通过命令导出指定范围的记录，用于已有的离线核对工作。', '（待补充）') } }),
-    item(4, { status: 'accepted', docs: { 'README.md': uiText } }),
-    item(5, { id: ids[4], type: 'bug', status: 'accepted', docs: { 'README.md': complete.replace('# 条目', '# 导出按钮反馈缺失') } }),
-    item(6, { status: 'accepted', docs: { 'README.md': complete.replace('用户反馈空记录时没有明确退出结果，无法区分无数据与执行失败。', '（待补充）') } }),
-    item(7, { status: 'accepted', docs: { 'README.md': complete.split('## 规格')[0] + '## 规格\n### 正常流程\n（待补充）\n### 异常流程\n（待补充）\n' } }),
+  const f = await t_openBoard(t, t_boardData({ sourceDirectories: [t_hookPluginRoot()], items: [
+    t_item(1, { status: 'accepted', docs: { 'README.md': complete } }),
+    t_item(2, { id: ids[1], type: 'bug', status: 'accepted', docs: { 'README.md': complete } }),
+    t_item(3, { status: 'accepted', docs: { 'README.md': complete.replace('用户每天通过命令导出指定范围的记录，用于已有的离线核对工作。', '（待补充）') } }),
+    t_item(4, { status: 'accepted', docs: { 'README.md': uiText } }),
+    t_item(5, { id: ids[4], type: 'bug', status: 'accepted', docs: { 'README.md': complete.replace('# 条目', '# 导出按钮反馈缺失') } }),
+    t_item(6, { status: 'accepted', docs: { 'README.md': complete.replace('用户反馈空记录时没有明确退出结果，无法区分无数据与执行失败。', '（待补充）') } }),
+    t_item(7, { status: 'accepted', docs: { 'README.md': complete.split('## 规格')[0] + '## 规格\n### 正常流程\n（待补充）\n### 异常流程\n（待补充）\n' } }),
   ], seed(fs) {
-    fs.writeFileSync(`${PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
+    fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
   } }));
   await f.page.locator('.view-tab[data-view="settings"]').click();
   await f.page.locator('#tsLitenvi').selectOption('true');
   await f.page.locator('#tsSave').click();
   await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
-  const agent = createMockAgent({ projectRoot: PROJECT_ROOT });
+  const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
   await agent.json(['refine', 'create']);
   const observations = new Map();
   for (let i = 0; i < ids.length; i++) {
@@ -211,18 +211,18 @@ test('SC-LITENVI-SCOPE-06 三段式正文与界面演示检查兼容', async fun
 
   // 输入：分析工具实际修改文档，再提交缺演示的完成回执。
   const uiRun = observations.get(ids[3]);
-  const write = await agent.write(`${BOARD_ROOT}/data/requirements/${ids[3]}/README.md`, uiText + '\n补充设计：失败后恢复保存入口，并保留当前草稿。\n');
+  const write = await agent.write(`${t_BOARD_ROOT}/data/requirements/${ids[3]}/README.md`, uiText + '\n补充设计：失败后恢复保存入口，并保留当前草稿。\n');
   assert.equal(write.blocked, false, '分析工具应能写入条目设计文档');
   const rejected = await agent.run(['refine', 'done', uiRun.runId, '--summary', '三段式界面设计']);
   // 预期 2：不能因采用新结构而绕过原有界面演示门槛。
   assert.notEqual(rejected.code, 0, '三段式界面需求缺演示时也不得完成');
   assert.match(rejected.out + rejected.err, /ui-demo\.html/, '拒绝原因应指明缺少演示文件');
-  assert.notEqual(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/refine/runs/${uiRun.runId}/run.json`)).phase, 'done', '缺少演示时分析运行不能被提前记为完成');
-  const demoWrite = await agent.write(`${BOARD_ROOT}/data/requirements/${ids[3]}/ui-demo.html`, '<!doctype html><button onclick="this.disabled=true">保存</button>');
+  assert.notEqual(JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/refine/runs/${uiRun.runId}/run.json`)).phase, 'done', '缺少演示时分析运行不能被提前记为完成');
+  const demoWrite = await agent.write(`${t_BOARD_ROOT}/data/requirements/${ids[3]}/ui-demo.html`, '<!doctype html><button onclick="this.disabled=true">保存</button>');
   assert.equal(demoWrite.blocked, false, '分析工具应能补齐条目内的可交互演示');
   const done = await agent.json(['refine', 'done', uiRun.runId, '--summary', '补齐三段式设计与演示']);
   assert.equal(done.result, 'done', '补齐实际演示后应正常完成分析');
-  assert.ok(f.environment.fs.readTextFile(`${BOARD_ROOT}/data/requirements/${ids[3]}/ui-demo.html`).includes('<button'), '完成应有实际演示产物，不能只依赖成功回执');
-  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/refine/runs/${uiRun.runId}/run.json`)).phase, 'done', '补齐演示后完成结果应真实落入运行账本');
-  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/status/${ids[3]}.json`)).status, 'accepted', '分析完成不能代替人工变更条目状态');
+  assert.ok(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/data/requirements/${ids[3]}/ui-demo.html`).includes('<button'), '完成应有实际演示产物，不能只依赖成功回执');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/refine/runs/${uiRun.runId}/run.json`)).phase, 'done', '补齐演示后完成结果应真实落入运行账本');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/status/${ids[3]}.json`)).status, 'accepted', '分析完成不能代替人工变更条目状态');
 });

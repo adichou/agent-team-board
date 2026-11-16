@@ -4,17 +4,17 @@
 // 承接 to-do/dispatch-api.test.mjs T4b 拒绝矩阵 + T7。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PROJECT_ROOT, openBoard } from '../lite-board.mjs';
-import { seedLedgerItem } from './dispatch-world.mjs';
+import { t_PROJECT_ROOT, t_openBoard } from '../lite-board.mjs';
+import { t_seedLedgerItem } from './dispatch-world.mjs';
 
-const P = `?project=${encodeURIComponent(PROJECT_ROOT)}`;
+const f_P = `?project=${encodeURIComponent(t_PROJECT_ROOT)}`;
 
 /** 场景：T4b 独有——resume-item 拒绝矩阵——空请求体 400、不存在 runId ok:false + 错误口径。
  * 单号：BUG-20260906-008（来源 dispatch-api.test.mjs T4b 独有段；主流程由 SC-DISPATCH-07/24 覆盖）。 */
 test('resume-item 拒绝矩阵：空体 400 / 缺失 runId ok:false', async t => {
 // 输入：打开看板后直调 POST resume-item（空体与不存在 runId）
-  const f = await openBoard(t, {});
-  const post = (body) => f.environment.http.request('POST', `/api/dispatch/codex/resume-item?${P}`, body);
+  const f = await t_openBoard(t, {});
+  const post = (body) => f.environment.http.request('POST', `/api/dispatch/codex/resume-item?${f_P}`, body);
   const empty = await post({});
   assert.equal(empty.status, 400, `空请求体必须 400：${JSON.stringify(empty.json)}`);
   const missing = await post({ runId: 'run-not-exist' });
@@ -27,12 +27,12 @@ test('resume-item 拒绝矩阵：空体 400 / 缺失 runId ok:false', async t =>
  * 单号：REQ-20260907-007（来源 dispatch-api.test.mjs T7）。 */
 test('一键派单端点移除 404', async t => {
 // 输入：播种 accepted 条目后直调已移除的 POST /api/dispatch/codex/item 矩阵
-  const f = await openBoard(t, { seed(fs) { seedLedgerItem('/mock/project', { id: 'REQ-20260901-001', title: '只能批量开发', status: 'accepted' }); } });
+  const f = await t_openBoard(t, { seed(fs) { t_seedLedgerItem('/mock/project', { id: 'REQ-20260901-001', title: '只能批量开发', status: 'accepted' }); } });
   for (const body of [{ id: 'REQ-20260901-001' }, { id: '../../etc/passwd' }, { id: 'REQ-19990101-999' }]) {
-    const r = await f.environment.http.request('POST', `/api/dispatch/codex/item?${P}`, body);
+    const r = await f.environment.http.request('POST', `/api/dispatch/codex/item?${f_P}`, body);
     assert.equal(r.status, 404, `端点已移除应 404：${JSON.stringify(r.json)}`);
     assert.match(r.json.error, /未知接口/, '应是未注册路径 404 语义');
   }
-  const runs = await f.environment.http.request('GET', `/api/dispatch/runs?${P}`);
+  const runs = await f.environment.http.request('GET', `/api/dispatch/runs?${f_P}`);
   assert.equal((runs.json.items || []).length, 0, '不得创建任何执行记录');
 });

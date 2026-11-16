@@ -15,16 +15,16 @@ import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { commitCoverageReport } from './git-flow.mjs';
+import { i_commitCoverageReport } from './git-flow.mjs';
 
 const DEFAULT_TIMEOUT_MS = 600_000; // 覆盖率运行整个测试文件，超时上限高于单用例（case-run 120s）
 const MAX_FILES = 50;
 
-export const COVERAGE_REPORT_NAME = 'coverage-report.md';
+const f_COVERAGE_REPORT_NAME = 'coverage-report.md';
 
 // 从条目 test-cases.md 提取 code-ref-js 围栏引用的测试文件（JSON path 字段、保序去重）；
 // 缺文档或无有效引用时报错（路由层 400）。
-export function coverageFilesFromCasesDoc(itemDir) {
+function f_coverageFilesFromCasesDoc(itemDir) {
   let text = '';
   try {
     text = fs.readFileSync(path.join(itemDir, 'test-cases.md'), 'utf8');
@@ -75,10 +75,11 @@ function f_uniqueWithinRoot(root, paths) {
 // 加载）按真实源码路径归属计入覆盖率表（sourceURL 归属），不因位于项目根外而被排除。
 function f_coverageExcludeArgs() {
   const excludes = ['--test-coverage-exclude=**/node_modules/**'];
+  let facadeRoot = null;
   try {
-    const facadeRoot = fs.realpathSync(fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))).replace(/\/+$/, '');
-    excludes.push(`--test-coverage-exclude=${facadeRoot}/**`);
-  } catch { /* 测试门面不可解析（非本产品消费场景）：不追加该排除项 */ }
+    facadeRoot = fs.realpathSync(fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))).replace(/\/+$/, '');
+  } catch { facadeRoot = null; } // 测试门面不可解析（非本产品消费场景）：不追加该排除项
+  if (facadeRoot) excludes.push(`--test-coverage-exclude=${facadeRoot}/**`);
   return excludes;
 }
 
@@ -86,11 +87,11 @@ function f_coverageExcludeArgs() {
 // 引用（服务端解析，保序去重后逐一经 resolve 校验落在项目根内）；输入非法（缺文档 / 无引用 /
 // 越界 / 超上限）直接抛错（路由层 400），命令执行失败 / 超时 / 启动失败不抛错——结果如实
 // 写入报告。deps 供测试注入替身。
-export async function runCoverage({ root, itemDir, itemId }, deps = {}) {
+export async function i_runCoverage({ root, itemDir, itemId }, deps = {}) {
   const spawnFn = deps.spawn || ((...args) => liteChildProcess.spawn(...args));
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const timers = deps.timers || { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) };
-  const files = f_uniqueWithinRoot(root, coverageFilesFromCasesDoc(itemDir));
+  const files = f_uniqueWithinRoot(root, f_coverageFilesFromCasesDoc(itemDir));
   const abs = files.map((rel) => path.resolve(root, rel));
   const args = ['--test', '--experimental-test-coverage', ...f_coverageExcludeArgs(), ...abs];
   const command = `node ${args.join(' ')}`;
@@ -112,7 +113,7 @@ export async function runCoverage({ root, itemDir, itemId }, deps = {}) {
     }
     const timer = timers.set(() => {
       timedOut = true;
-      try { child.kill('SIGKILL'); } catch { /* 已退出：以 close 收口 */ }
+      try { child.kill('SIGKILL'); } catch (error) { console.warn(`超时终止发送失败（忽略）：${error.message}`); } // 已退出属常态，以 close 收口
       finish();
     }, timeoutMs);
     const finish = () => {
@@ -126,9 +127,9 @@ export async function runCoverage({ root, itemDir, itemId }, deps = {}) {
     child.on('error', (e) => { spawnError = f_errText(e); finish(); });
     child.on('close', (code, sig) => { exitCode = code; signal = sig; finish(); });
   });
-  const report = f_reportText({ run, root, itemId });
-  fs.writeFileSync(path.join(itemDir, COVERAGE_REPORT_NAME), report, 'utf8');
-  const commit = commitCoverageReport({ projectRoot: root, itemId, itemDir, fileName: COVERAGE_REPORT_NAME });
+  const i_report = f_reportText({ run, root, itemId });
+  fs.writeFileSync(path.join(itemDir, f_COVERAGE_REPORT_NAME), i_report, 'utf8');
+  const commit = i_commitCoverageReport({ projectRoot: root, itemId, itemDir, fileName: f_COVERAGE_REPORT_NAME });
   return {
     ok: true,
     exitCode: run.exitCode,
@@ -137,7 +138,7 @@ export async function runCoverage({ root, itemDir, itemId }, deps = {}) {
     durationMs: Date.now() - started,
     files,
     command,
-    reportFile: COVERAGE_REPORT_NAME,
+    reportFile: f_COVERAGE_REPORT_NAME,
     stdout: run.stdout,
     stderr: run.stderr,
     commit,
@@ -148,11 +149,11 @@ export async function runCoverage({ root, itemDir, itemId }, deps = {}) {
 // TAP 过程输出不进报告；无覆盖率表时（启动失败 / 超时中断）保留完整输出，不静默丢诊断信息。
 function f_coverageTableOf(stdout) {
   const text = String(stdout ?? '');
-  const start = text.indexOf('# start of coverage report');
-  if (start === -1) return text;
+  const i_start = text.indexOf('# start of coverage report');
+  if (i_start === -1) return text;
   const end = text.indexOf('# end of coverage report');
-  if (end === -1) return text.slice(start);
-  return text.slice(start, end + '# end of coverage report'.length);
+  if (end === -1) return text.slice(i_start);
+  return text.slice(i_start, end + '# end of coverage report'.length);
 }
 
 // 行级新增行计算（父版本 → 本版本）：公共前后缀裁剪后，中段做行级 LCS（规模上限内精确，

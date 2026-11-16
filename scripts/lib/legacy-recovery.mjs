@@ -2,14 +2,15 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
-import { AtbError } from './core-base.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+const { spawnSync } = liteChildProcess;
+import { i_AtbError } from './core-base.mjs';
 
-export function legacyPaths(ac) {
+export function i_legacyPaths(ac) {
   return [...new Set([...(ac.pendingManual || []), ...(ac.heldGroups?.test || []), ...(ac.heldGroups?.biz || [])])].sort();
 }
 function f_files(dataDir, runId) {
-  if (!/^run-[a-zA-Z0-9-]+$/.test(runId)) throw new AtbError('无效运行编号');
+  if (!/^run-[a-zA-Z0-9-]+$/.test(runId)) throw new i_AtbError('无效运行编号');
   return { ledger:path.join(dataDir,'runtime','dispatch','runs',runId,'auto-commit.json'), run:path.join(dataDir,'runtime','dispatch','runs',runId,'run.json'), record:path.join(dataDir,'runtime','confirms','recoveries',`${runId}.json`) }; // REQ-20260916-007：应用数据
 }
 function f_digest(text) { return crypto.createHash('sha256').update(text).digest('hex'); }
@@ -20,7 +21,7 @@ function f_git(root, args) {
 function f_validate(root, runId, run, ac, raw, rec) {
   if (rec.version!==1 || rec.runId!==runId || rec.itemId!==ac.itemId || run.itemId!==ac.itemId || run.runId!==runId || run.phase!=='reported' || rec.ledgerDigest!==f_digest(raw)) return '处理记录与原运行/账本不匹配';
   if (!['committed','withdrawn'].includes(rec.type) || !rec.note?.trim() || !rec.reviewedBy?.trim() || !Number.isFinite(Date.parse(rec.reviewedAt))) return '缺少处理类型或逐项核验说明';
-  const expected=legacyPaths(ac);
+  const expected=i_legacyPaths(ac);
   if (!expected.length || !Array.isArray(rec.paths) || rec.paths.length!==expected.length || new Set(rec.paths.map(p=>p.path)).size!==expected.length || rec.paths.some(p=>!expected.includes(p.path))) return '处理证据未完整覆盖遗留路径与暂扣路径';
   const anchors=(ac.commits || []).map(c=>c.hash);
   for (const proof of rec.paths) {
@@ -38,7 +39,7 @@ function f_validate(root, runId, run, ac, raw, rec) {
   return null;
 }
 
-export function legacyRecoveryStatus(dataDir, root, runId) {
+export function i_legacyRecoveryStatus(dataDir, root, runId) {
   const f=f_files(dataDir,runId);
   if (!fs.existsSync(f.record)) return {exists:false,valid:false};
   try {
@@ -48,14 +49,14 @@ export function legacyRecoveryStatus(dataDir, root, runId) {
   } catch {return {exists:true,valid:false,reason:'历史处理证据无法读取或格式损坏'};}
 }
 
-export function recordLegacyRecovery(dataDir,root,runId,evidence) {
+export function i_recordLegacyRecovery(dataDir,root,runId,evidence) {
   const f=f_files(dataDir,runId);
   const raw=fs.readFileSync(f.ledger,'utf8');
   const ac=JSON.parse(raw), run=JSON.parse(fs.readFileSync(f.run,'utf8'));
-  if (evidence.ledgerDigest && evidence.ledgerDigest !== f_digest(raw)) throw new AtbError('审阅时的原账本已变化，请重新核验');
+  if (evidence.ledgerDigest && evidence.ledgerDigest !== f_digest(raw)) throw new i_AtbError('审阅时的原账本已变化，请重新核验');
   const rec={...evidence,version:1,runId,itemId:ac.itemId,ledgerDigest:f_digest(raw),reviewedAt:new Date().toISOString()};
   const reason=f_validate(root,runId,run,ac,raw,rec);
-  if(reason) throw new AtbError(reason);
+  if(reason) throw new i_AtbError(reason);
   fs.mkdirSync(path.dirname(f.record),{recursive:true});
   const temp=`${f.record}.${crypto.randomBytes(6).toString('hex')}.tmp`;
   try {fs.writeFileSync(temp,JSON.stringify(rec,null,2)+'\n',{flag:'wx'});fs.renameSync(temp,f.record);}

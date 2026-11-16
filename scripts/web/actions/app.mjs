@@ -1,5 +1,5 @@
-export const SEARCH_DEBOUNCE_MS = 250;
-export const REFINE_PARALLEL_LIMIT = 3;
+const f_SEARCH_DEBOUNCE_MS = 250;
+const f_REFINE_PARALLEL_LIMIT = 3;
 const CONFIRM_TASK_STAGES = {
   continue: [['verify', '核验'], ['supplement', '补交'], ['test', '测试'], ['restore', '恢复队列']],
   verify: [['verify', '核验'], ['test', '测试']],
@@ -7,10 +7,10 @@ const CONFIRM_TASK_STAGES = {
 const CONFIRM_TASK_STAGE_TEXT = { verify: '正在核验', supplement: '正在补交', test: '测试运行中', restore: '正在恢复队列' };
 
 
-export const REQ_DONE_LIST_LIMIT = 100;
+const f_REQ_DONE_LIST_LIMIT = 100;
 const OSS_LICENSE_WHITELIST = ['MIT', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', 'ISC', '0BSD', 'Unlicense'];
 const OSS_LICENSE_BANNED_RE = /\b(?:AGPL|LGPL|GPL|SSPL)\b/i;
-export function createState() {
+function f_createState() {
   return {
       board: null,
       boardJson: '',
@@ -148,7 +148,7 @@ function f_createPanelStates() {
 
 // 应用级 action：跨域业务编排与派生规则；View 仅注入输入和展示回调。
 // View 只提供输入、确认和展示能力；业务分支与请求收敛由 action 管理。
-export function createAppActions(components) {
+function f_createAppActions(components) {
   const {
     state,
     projPanel,
@@ -165,14 +165,14 @@ export function createAppActions(components) {
     toast,
     renderHolds,
     confirmDoneGuard,
-    postTransition,
+    postTransition: i_postTransition,
     renderBatchDrawer,
     appendRunLog,
     renderProjScanBar,
     renderProjPanelList,
     projNotice,
     closeProjPanel,
-    switchProject,
+    switchProject: i_switchProject,
     shortProject,
     refreshHealth,
     poll,
@@ -181,13 +181,13 @@ export function createAppActions(components) {
     syncProjectUrl,
     initFileBoard,
     renderSettingsView,
-    scopeIdsFor,
+    scopeIdsFor: i_scopeIdsFor,
     renderBoard,
     refreshDrawer,
     closeDocCtxMenu,
     renderDrawerEmpty,
     loadEditContent,
-    descHeadingOf,
+    descHeadingOf: i_descHeadingOf,
     setEditBusy,
     restoreEditFocus,
     loadHoldQuestions,
@@ -247,7 +247,7 @@ export function createAppActions(components) {
     hideProjectManagementPanel,
     restoreProjectManagementFocus
   } = components;
-  const searchDebounceMs = components.SEARCH_DEBOUNCE_MS ?? SEARCH_DEBOUNCE_MS;
+  const searchDebounceMs = components.SEARCH_DEBOUNCE_MS ?? f_SEARCH_DEBOUNCE_MS;
   // 只补齐缺失字段；重复装配不得覆盖在途状态与用户草稿。
   const panelDefaults = f_createPanelStates();
   for (const [name, container] of Object.entries({ projPanel, editSide, holdSide, confirmSide })) {
@@ -310,12 +310,12 @@ export function createAppActions(components) {
   }
   function visibleItems() {
     const sorted = window.ATBActions.items.searchVisibleItems({ state }, window.ATBActions.board.filterBoardItems({ state }, state.board?.items || []));
-    if (state.reqFilter === 'done' && !state.search.q && sorted.length > REQ_DONE_LIST_LIMIT) {
-      return sorted.slice(0, REQ_DONE_LIST_LIMIT);
+    if (state.reqFilter === 'done' && !state.search.q && sorted.length > f_REQ_DONE_LIST_LIMIT) {
+      return sorted.slice(0, f_REQ_DONE_LIST_LIMIT);
     }
     return sorted;
   }
-  async function fetchDirEntries(dirPath) {
+  async function i_fetchDirEntries(dirPath) {
     const j = await window.ATBActions.project.fetchDirEntries({ state }, dirPath);
     return j.entries; // [{ name, dir, size, mtime }]，目录在前、文件在后（服务端排序）
   }
@@ -347,7 +347,7 @@ export function createAppActions(components) {
     if (!guard.proceed)
       return;
     try {
-      await postTransition(id, 'done', { force: guard.force });
+      await i_postTransition(id, 'done', { force: guard.force });
       toast(`✓ ${id} 已确认完成`);
       await refreshAfterTransition();
     }
@@ -423,7 +423,8 @@ export function createAppActions(components) {
         await appendRunLog(c.detail.runId, c.detail.logName);
       }
     }
-    catch {
+    catch (error) {
+      console.debug('codex 面板刷新失败：保留现有内容，不阻断界面', error); // 后台刷新失败属预期（服务短暂不可用），下轮操作再试
     }
   }
   async function openRunDetail(runId) {
@@ -636,7 +637,7 @@ export function createAppActions(components) {
       await refreshBatch();
   }
   async function openDrawer(id, keepScope = false) {
-    const navIds = keepScope && state.drawer.navIds?.length ? state.drawer.navIds : scopeIdsFor(id);
+    const navIds = keepScope && state.drawer.navIds?.length ? state.drawer.navIds : i_scopeIdsFor(id);
     state.drawer = { id, item: null, doc: null, navIds: navIds || null, deps: null, depsFetched: false, depFilter: '', tab: 'info', docCache: {} };
     if (state.view !== 'status')
       setView('status');
@@ -660,7 +661,7 @@ export function createAppActions(components) {
     editSide.open = true;
     editSide.id = id;
     editSide.project = state.project; // 读取与保存绑定打开时的项目
-    editSide.heading = descHeadingOf(it);
+    editSide.heading = i_descHeadingOf(it);
     editSide.opener = opener || null;
     editSide.origTitle = it.title;
     editSide.origDesc = '';
@@ -735,22 +736,22 @@ export function createAppActions(components) {
     if (v !== 'status')
       closeDrawer();
     if (v === 'commands')
-      window.ATBCommands?.enter(state.project);
+      window.pkg_ATBCommands?.enter(state.project);
     if (v === 'marketing')
-      window.ATBMarketing?.enter(state.project);
+      window.pkg_ATBMarketing?.enter(state.project);
     if (v === 'release')
-      window.ATBRelease?.enter(state.project);
+      window.pkg_ATBRelease?.enter(state.project);
     if (v === 'build')
-      window.ATBBuild?.enter(state.project);
+      window.pkg_ATBBuild?.enter(state.project);
     if (v === 'build')
-      window.ATBBuild?.setQuery(state.search.q);
+      window.pkg_ATBBuild?.setQuery(state.search.q);
     ensureSearchForView();
     syncProjectUrl();
     if (v === 'files')
       initFileBoard();
     if (v === 'oncall') {
-      window.ATBOncall?.setQuery(state.search.q);
-      window.ATBOncall?.poll(state.project, true);
+      window.pkg_ATBOncall?.setQuery(state.search.q);
+      window.pkg_ATBOncall?.poll(state.project, true);
     }
     if (v === 'runs')
       refreshBatch();
@@ -935,7 +936,8 @@ export function createAppActions(components) {
       if (mine())
         codex.settings = settings.settings;
     }
-    catch {
+    catch (error) {
+      console.debug('codex 设置刷新失败：沿用上次设置，不阻断探测收尾', error); // 设置拉取失败属预期（服务短暂不可用），后续操作再试
     }
     if (mine())
       renderBatchDrawer();
@@ -1042,7 +1044,7 @@ export function createAppActions(components) {
   }
   function updateModelEffort(model, effort) {
     setModelDraft('modelId', model);
-    const info = cxModelInfo(String(model || '').trim());
+    const info = i_cxModelInfo(String(model || '').trim());
     const cur = String(effort || '').trim();
     const reset = !!(info && info.efforts.length && cur && !info.efforts.includes(cur));
     if (reset)
@@ -1089,10 +1091,10 @@ export function createAppActions(components) {
         toast(e.message, true);
     }
   }
-  function cxModelInfo(modelId) {
+  function i_cxModelInfo(modelId) {
     return window.ATBActions.tasks.cxModelInfo({ state }, modelId); // 模型目录查询归任务域（薄壳）
   }
-  async function saveTaskSettings(enabled, status, busy, litenviEnabled = false) {
+  async function i_saveTaskSettings(enabled, status, busy, litenviEnabled = false) {
     const project = state.project, tasks = state.tasks;
     busy(true);
     try {
@@ -1204,7 +1206,7 @@ export function createAppActions(components) {
   }
   function initialize() {
     if (!Object.hasOwn(state, 'board'))
-      Object.assign(state, createState());
+      Object.assign(state, f_createState());
   }
   async function boot(urlParams) {
     initialize();
@@ -1306,7 +1308,7 @@ export function createAppActions(components) {
     }
     return { value, paths };
   }
-  function normalizeDrawerTab(tab) {
+  function i_normalizeDrawerTab(tab) {
     const it = state.drawer.item;
     // BUG-20261102-007：校验通过后须经 items 纯映射归一旧页签名（test-cases.md → cases）再落状态——
     // 此前原样返回旧值，快照恢复 / 深链被判有效却与当前页签序列恒不匹配，无任何页签选中。
@@ -1369,7 +1371,8 @@ export function createAppActions(components) {
         return;
       render(res);
     }
-    catch {
+    catch (error) {
+      console.debug('需求讨论列表刷新失败：保留现有内容，不阻断抽屉', error); // 轮询刷新失败属预期，下轮再试
     }
   }
   function setBatchMode(mode) {
@@ -1685,11 +1688,11 @@ export function createAppActions(components) {
       return; // 占位选项（无 value）不触发切换
     // REQ-20260910-019：营销档案有未保存内容时先确认——保存并切换 / 放弃 / 取消
     //（取消回弹项目选择器，不切换；保存失败弹窗保留可重试）
-    if (window.ATBMarketing?.hasUnsaved?.()) {
-      window.ATBMarketing.guardProjectSwitch(next, () => switchProject(next), () => renderProjectSel());
+    if (window.pkg_ATBMarketing?.hasUnsaved?.()) {
+      window.pkg_ATBMarketing.guardProjectSwitch(next, () => i_switchProject(next), () => renderProjectSel());
       return;
     }
-    switchProject(next);
+    i_switchProject(next);
   }
   function newSession(agent) {
     if (!state.project) {
@@ -1764,7 +1767,8 @@ export function createAppActions(components) {
     try {
       await window.ATBActions.git.refreshBranchState({ state }); // 加载态 / 数据 / 错误收敛在 action
     }
-    catch {
+    catch (error) {
+      console.debug('git 分支状态刷新失败：保留现有面板状态', error); // 错误展示已在 action 内收敛，此处仅防编排层异常
     }
   }
   async function refreshLayoutState() {
@@ -1773,7 +1777,8 @@ export function createAppActions(components) {
     try {
       await window.ATBActions.settings.refreshLayoutStateData({ state }, state.project); // 布局检测收敛在 action
     }
-    catch {
+    catch (error) {
+      console.debug('布局状态刷新失败：保留现有布局', error); // 轮询刷新失败属预期，下轮再试
     }
   }
   async function refreshCodexPending() {
@@ -1804,7 +1809,7 @@ export function createAppActions(components) {
       return;
     setProjBusy(true, '切换中…');
     try {
-      await switchProject(p);
+      await i_switchProject(p);
       projNotice(`已切换：${p}`);
     }
     catch (e) {
@@ -1850,7 +1855,7 @@ export function createAppActions(components) {
   }
   function boardListExtent() {
     const laneTotal = (state.board?.items || []).filter((it) => window.ATBActions.board.laneOf(it) === state.reqFilter).length;
-    return { laneTotal, doneCapped: state.reqFilter === 'done' && !state.search.q && laneTotal > REQ_DONE_LIST_LIMIT, limit: REQ_DONE_LIST_LIMIT };
+    return { laneTotal, doneCapped: state.reqFilter === 'done' && !state.search.q && laneTotal > f_REQ_DONE_LIST_LIMIT, limit: f_REQ_DONE_LIST_LIMIT };
   }
   function boardRenderSignature(items) {
     const commitParts = [state.commitStatus.error || '', items.filter((it) => it.status === 'done')
@@ -1858,7 +1863,7 @@ export function createAppActions(components) {
     const sig = JSON.stringify([state.search.q, state.reqFilter, state.reqSort, state.drawer.id, [...state.codexPending.byItem], commitParts, items.map((it) => [it.id, it.title, it.owner, it.agentCompletedAt, it.updatedAt, it.bugCount, it.openBugCount, it.status, it.refineState || '', it.hold ? `${it.hold.unanswered}/${it.hold.total}` : ''])]);
     return sig;
   }
-  function apiUrl(pathname, project = state.project) {
+  function i_apiUrl(pathname, project = state.project) {
     if (!project)
       return pathname;
     return `${pathname}${pathname.includes('?') ? '&' : '?'}project=${encodeURIComponent(project)}`;
@@ -1893,7 +1898,7 @@ export function createAppActions(components) {
     rememberNavigation();
     const mode = kind === 'refine' ? 'refine' : 'develop'; // REQ-20260911-010：commit 页签已随批量 Commit 回退移除
     if (projectRoot !== state.project)
-      await switchProject(projectRoot);
+      await i_switchProject(projectRoot);
     if (itemId) {
       setView('status');
       await openDrawer(itemId);
@@ -1904,7 +1909,7 @@ export function createAppActions(components) {
   async function navigateFromHistory(params) {
     const p = params.get('project'), v = params.get('view') || 'status';
     if (p && p !== state.project)
-      await switchProject(p);
+      await i_switchProject(p);
     else
       syncProjectUrl();
     if ((VIEWS.includes(v) || v === 'global') && v !== state.view)
@@ -1914,12 +1919,12 @@ export function createAppActions(components) {
     const view = detail.view;
     if (!view || !VIEWS.includes(view) || view === state.view) {
       if (view && view === state.view && detail.product)
-        window.ATBRelease?.showProduct?.();
+        window.pkg_ATBRelease?.showProduct?.();
       return;
     }
     setView(view);
     if (detail.product)
-      window.ATBRelease?.showProduct?.();
+      window.pkg_ATBRelease?.showProduct?.();
   }
   function confirmTaskElapsedText(task) {
     const startedMs = Date.parse(task.startedAt || '');
@@ -2029,21 +2034,21 @@ export function createAppActions(components) {
     return { hidden: !modules.some(m => m.message), error: modules.some(m => m.failures.length > 0) };
   }
   function resetModulesForProject(p) {
-    window.ATBOncall?.closeDrawer();
-    window.ATBMarketing?.reset?.();
-    window.ATBRelease?.reset?.();
+    window.pkg_ATBOncall?.closeDrawer();
+    window.pkg_ATBMarketing?.reset?.();
+    window.pkg_ATBRelease?.reset?.();
     if (state.view === 'commands')
-      window.ATBCommands?.enter(p);
+      window.pkg_ATBCommands?.enter(p);
     if (state.view === 'oncall')
-      return window.ATBOncall?.poll(p, true);
+      return window.pkg_ATBOncall?.poll(p, true);
     // BUG-20261026-002：停在设置视图时切项目，设置各分区按新项目重新装配——旧项目在途
     // 读取的加载态不再滞留（官网保存按钮不永久禁用），开关/表单回新项目默认值
     if (state.view === 'settings')
       renderSettingsView();
   }
   async function openBuildRelease(id) {
-    await window.ATBBuild?.openReleaseTab(id);
-    await window.ATBBuild?.refreshReleasePane();
+    await window.pkg_ATBBuild?.openReleaseTab(id);
+    await window.pkg_ATBBuild?.refreshReleasePane();
   }
   async function openDocumentHit(id, name) {
     await openDrawer(id);
@@ -2051,7 +2056,7 @@ export function createAppActions(components) {
   }
   function openDiscussion(id) {
     setView('oncall');
-    window.ATBOncall?.openItem(id);
+    window.pkg_ATBOncall?.openItem(id);
   }
   async function retryConfiguration(kind, paint) {
     if (kind === 'homepage')
@@ -2076,7 +2081,7 @@ export function createAppActions(components) {
   }
   function modelBlockPresentation(cfg) {
     const saved = cfg.modelSelection || { mode: 'inherit' }, draft = state.codex.modelDraft || {};
-    const sel = { mode: draft.mode ?? saved.mode ?? 'inherit', modelId: draft.modelId ?? saved.modelId ?? '', reasoningEffort: draft.effortId ?? saved.reasoningEffort ?? '' }, explicit = sel.mode === 'explicit', modelsOk = state.codex.models != null && state.codex.models.ok, models = modelsOk ? state.codex.models.models : [], info = explicit ? cxModelInfo(sel.modelId) : null;
+    const sel = { mode: draft.mode ?? saved.mode ?? 'inherit', modelId: draft.modelId ?? saved.modelId ?? '', reasoningEffort: draft.effortId ?? saved.reasoningEffort ?? '' }, explicit = sel.mode === 'explicit', modelsOk = state.codex.models != null && state.codex.models.ok, models = modelsOk ? state.codex.models.models : [], info = explicit ? i_cxModelInfo(sel.modelId) : null;
     return { sel, explicit, modelsOk, models, info, efforts: info ? info.efforts : [] };
   }
   function searchFeedbackModel() {
@@ -2112,7 +2117,7 @@ export function createAppActions(components) {
     return confirmSide.attr instanceof Map ? confirmSide.attr.get(path) || null : null;
   }
   function restoreModule(name, snap) {
-    const modules = { oncall: window.ATBOncall, marketing: window.ATBMarketing, release: window.ATBRelease, build: window.ATBBuild };
+    const modules = { oncall: window.pkg_ATBOncall, marketing: window.pkg_ATBMarketing, release: window.pkg_ATBRelease, build: window.pkg_ATBBuild };
     return modules[name]?.restoreView?.(snap);
   }
   function dispatchConfiguration() {
@@ -2221,7 +2226,7 @@ export function createAppActions(components) {
     selectOperable,
     deselectOperable,
     visibleItems,
-    fetchDirEntries,
+    fetchDirEntries: i_fetchDirEntries,
     toggleHoldTimeline,
     toggleHoldAnswered,
     holdCardConfirmDone,
@@ -2277,8 +2282,8 @@ export function createAppActions(components) {
     refreshModelCatalog,
     moreRunLog,
     readRunLog,
-    cxModelInfo,
-    saveTaskSettings,
+    cxModelInfo: i_cxModelInfo,
+    saveTaskSettings: i_saveTaskSettings,
     retrySettingsSection,
     migrateDataLayout,
     switchDevelopmentBranch,
@@ -2293,7 +2298,7 @@ export function createAppActions(components) {
     rememberBoardSignature,
     setConfirmAttribution,
     batchConfirmAttribution,
-    normalizeDrawerTab,
+    normalizeDrawerTab: i_normalizeDrawerTab,
     drawerDocument,
     cacheDrawerDocument,
     refreshReqDiscussions,
@@ -2348,7 +2353,7 @@ export function createAppActions(components) {
     confirmationList,
     boardListExtent,
     boardRenderSignature,
-    apiUrl,
+    apiUrl: i_apiUrl,
     selectionControls,
     canOpenNewForm,
     requestClosePanel,
@@ -2420,5 +2425,5 @@ export function createAppActions(components) {
   };
 }
 
-// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { SEARCH_DEBOUNCE_MS, REFINE_PARALLEL_LIMIT, REQ_DONE_LIST_LIMIT, createState, createAppActions };
+// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { SEARCH_DEBOUNCE_MS: f_SEARCH_DEBOUNCE_MS, REFINE_PARALLEL_LIMIT: f_REFINE_PARALLEL_LIMIT, REQ_DONE_LIST_LIMIT: f_REQ_DONE_LIST_LIMIT, createState: f_createState, createAppActions: f_createAppActions };

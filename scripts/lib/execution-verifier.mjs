@@ -8,7 +8,7 @@
 
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { getItemDetail, resolveItemDir } from './core.mjs';
+import { i_getItemDetail, i_resolveItemDir } from './core.mjs';
 
 // run.owner：恢复场景下已记录的执行 owner；提示词约定 worker 以单号认领（会话名=单号）
 function f_expectedOwners(run) {
@@ -17,10 +17,10 @@ function f_expectedOwners(run) {
   return set;
 }
 
-export function verifyCompletion({ run, dataDir }) {
+export function i_verifyCompletion({ run, dataDir }) {
   let item;
   try {
-    item = getItemDetail(dataDir, run.itemId);
+    item = i_getItemDetail(dataDir, run.itemId);
   } catch {
     return { reported: false, reason: 'item-missing', checks: {} };
   }
@@ -70,7 +70,7 @@ export function verifyCompletion({ run, dataDir }) {
   }
 
   try {
-    const dir = resolveItemDir(dataDir, run.itemId).dir;
+    const dir = i_resolveItemDir(dataDir, run.itemId).dir;
     const f = path.join(dir, 'test-report.md');
     checks.reportFile = fs.existsSync(f) && fs.statSync(f).size > 0;
   } catch {

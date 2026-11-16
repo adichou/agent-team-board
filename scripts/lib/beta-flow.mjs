@@ -15,13 +15,13 @@
 // 数据落点：版本记录（build-store 的 version.json，runtime 应用数据），随版本计划保留。
 
 import fs from 'litenvi-node/lite-fs.mjs';
-import os from 'node:os';
+import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
-import { AtbError } from './core.mjs';
-import { listVersions, mutateVersion, readVersion } from './build-store.mjs';
-import { versionNumberOf } from './publish-flow.mjs';
-import { scrubSecrets } from './release-store.mjs';
-import { createRealAdapter as createRealAppleAdapter, findXcodeProject, makeAscJwt, ascGet, ascRequest, readAscCredentials, deriveDefaultExportOptions, pruneBetaBuildDirs, parsePbxprojTargets, parseEntitlementsCapabilities, reconcileCapabilities, ASC_FIXABLE_CAPABILITIES } from './release-apple.mjs';
+import { i_AtbError } from './core.mjs';
+import { i_listVersions, i_mutateVersion, i_readVersion } from './build-store.mjs';
+import { i_versionNumberOf } from './publish-flow.mjs';
+import { i_scrubSecrets } from './release-store.mjs';
+import { i_createRealAdapter as createRealAppleAdapter, i_findXcodeProject, i_makeAscJwt, i_ascGet, i_ascRequest, i_readAscCredentials, i_deriveDefaultExportOptions, i_pruneBetaBuildDirs, i_parsePbxprojTargets, i_parseEntitlementsCapabilities, i_reconcileCapabilities, i_ASC_FIXABLE_CAPABILITIES } from './release-apple.mjs';
 
 const f_nowIso = () => new Date().toISOString();
 const f_sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,7 +31,7 @@ const f_defaultBuildNo = () => String(Math.floor(Date.now() / 1000));
 // REQ-20260930-004：重新上传的新构建号——沿用时间戳秒口径自动生成（不提供手填），且必不
 // 同于上一构建号：同一秒内重传（生成值恰等于 prevBuild）时数字 +1 递增直至不同；prevBuild
 // 缺省 / 非数字时直接取当前时间戳（必然不同）。
-export function nextBuildNoOf(prevBuild) {
+function f_nextBuildNoOf(prevBuild) {
   let n = f_defaultBuildNo();
   const prev = String(prevBuild ?? '');
   if (prev && prev === n) {
@@ -46,19 +46,19 @@ const active = new Set();
 
 /* ---------- 状态与标签（前端复用同口径渲染） ---------- */
 
-export const BETA_STATUS_LABEL = {
+const f_BETA_STATUS_LABEL = {
   idle: '未开始', pushing: '推送中', processing: '等待处理', testing: '内测中', done: '已完成', failed: '失败',
 };
-export const BETA_STAGE_LABEL = { build: '构建', upload: '上传', wait: 'ASC 处理' };
+const f_BETA_STAGE_LABEL = { build: '构建', upload: '上传', wait: 'ASC 处理' };
 
 // 上架自动化配置项清单（依 app-store-release skill 流程划分的 API 可自动化部分）。
-export const STOREFRONT_ITEMS = [
+const f_STOREFRONT_ITEMS = [
   { key: 'version-create', label: '创建 ASC 版本并填写元信息' },
   { key: 'encryption', label: '加密合规声明' },
   { key: 'privacy', label: 'App 隐私信息' },
   { key: 'build-link', label: '构建关联' },
 ];
-export const STOREFRONT_STATUS_LABEL = {
+const f_STOREFRONT_STATUS_LABEL = {
   idle: '未上架', running: '配置中', partial: '部分失败', ready: '待提审', released: '已上线',
 };
 
@@ -70,18 +70,18 @@ const f_betaLinks = (b) => ({
 // REQ-20260930-003：版本计划版本号（单一来源）——x.y.z 字段优先，存量计划回退计划编号
 // 派生口径（与 publish-plan 的 versionNumber 同链）；均无 → null（调用方明确报错指引先
 // 在版本计划填写版本号，不再提供手填入口）。
-export function planVersionOf(v) {
+export function i_planVersionOf(v) {
   const ver = String(v?.version ?? '').trim();
   if (ver) return ver;
-  return versionNumberOf(v?.id) || null;
+  return i_versionNumberOf(v?.id) || null;
 }
 
 // REQ-20260930-003：推送 / 同步请求的版本号锁定——请求体携带非空 version 且与版本计划
 // 值不同 → 拒绝（服务端强制取计划值，防绕过界面直改）；一致 / 缺省 / 空串放行。
-export function assertPlanVersion({ given, plan }) {
+export function i_assertPlanVersion({ given, plan: i_plan }) {
   const g = String(given ?? '').trim();
-  if (g && g !== plan) {
-    throw new AtbError(`内测版本号已锁定为版本计划值 ${plan}：请求携带的版本号（${g}）不一致，已拒绝`);
+  if (g && g !== i_plan) {
+    throw new i_AtbError(`内测版本号已锁定为版本计划值 ${i_plan}：请求携带的版本号（${g}）不一致，已拒绝`);
   }
 }
 
@@ -94,24 +94,24 @@ export function assertPlanVersion({ given, plan }) {
 //   长度上限 4000 字符（ASC whatsNew 字段上限），超出截断加省略号。
 const CHANGELOG_HEADING_RE = /^(#{1,3})\s+(.+?)\s*$/;
 const CHANGELOG_LINK_DEF_RE = /^\[[^\]]+\]:\s*\S/;
-export const WHATS_NEW_MAX = 4000;
+const f_WHATS_NEW_MAX = 4000;
 
-export function parseChangelogSection(md, version) {
+function f_parseChangelogSection(md, version) {
   const ver = String(version ?? '').trim();
   if (!ver || !md) return { found: false, text: null };
   const esc = ver.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const tokenRe = new RegExp(`(?<![\\w.-])v?\\[?${esc}\\]?(?![\\w.-])`);
   const lines = String(md).split('\n');
-  let start = -1;
+  let i_start = -1;
   let level = 0;
   for (let i = 0; i < lines.length; i++) {
     const m = CHANGELOG_HEADING_RE.exec(lines[i]);
     if (!m) continue;
-    if (tokenRe.test(m[2])) { start = i; level = m[1].length; break; }
+    if (tokenRe.test(m[2])) { i_start = i; level = m[1].length; break; }
   }
-  if (start < 0) return { found: false, text: null };
+  if (i_start < 0) return { found: false, text: null };
   const out = [];
-  for (let i = start + 1; i < lines.length; i++) {
+  for (let i = i_start + 1; i < lines.length; i++) {
     const m = CHANGELOG_HEADING_RE.exec(lines[i]);
     if (m && m[1].length <= level) break;
     out.push(lines[i]);
@@ -123,20 +123,20 @@ export function parseChangelogSection(md, version) {
   }
   const text = out.join('\n').trim();
   if (!text) return { found: false, text: null };
-  return { found: true, text: text.length > WHATS_NEW_MAX ? `${text.slice(0, WHATS_NEW_MAX - 1)}…` : text };
+  return { found: true, text: text.length > f_WHATS_NEW_MAX ? `${text.slice(0, f_WHATS_NEW_MAX - 1)}…` : text };
 }
 
 // REQ-20260930-003：What's New 自动取 CHANGELOG 同步——解析项目根 CHANGELOG.md 当前版本
 // 小节，经既有 syncBetaInfo / updateBetaInfo 链路写入 ASC What to Test。结果全部落
 // v.beta.infoSync（不抛错、不阻塞推送主流程）：synced（含 source 来源标注）/ missing
 //（CHANGELOG 缺失或无对应版本小节——如实提示、不写空文本）/ failed（含错误摘要，可重试）。
-export async function syncWhatsNewFromChangelog({ dataDir, verId, projectRoot, version, adapter, retryMark }) {
-  if (!adapter) adapter = createBetaAdapter();
-  const v0 = readVersion(dataDir, verId);
+export async function i_syncWhatsNewFromChangelog({ dataDir, verId, projectRoot, version, adapter, retryMark }) {
+  if (!adapter) adapter = i_createBetaAdapter();
+  const v0 = i_readVersion(dataDir, verId);
   const b0 = v0.beta || {};
-  const ver = String(version ?? b0.version ?? '').trim() || planVersionOf(v0);
-  if (!ver) throw new AtbError('版本计划缺少版本号（x.y.z），无法同步 What\'s New');
-  const patch = (fn) => mutateVersion(dataDir, verId, (r) => {
+  const ver = String(version ?? b0.version ?? '').trim() || i_planVersionOf(v0);
+  if (!ver) throw new i_AtbError('版本计划缺少版本号（x.y.z），无法同步 What\'s New');
+  const patch = (fn) => i_mutateVersion(dataDir, verId, (r) => {
     if (!r.beta) r.beta = {};
     fn(r.beta);
   });
@@ -144,7 +144,7 @@ export async function syncWhatsNewFromChangelog({ dataDir, verId, projectRoot, v
     patch((b) => {
       b.infoSync = { state: 'failed', error: '尚未定位到应用：请先「推送到 TestFlight」完成构建上传后再同步 What\'s New', at: f_nowIso() };
     });
-    return readVersion(dataDir, verId).beta;
+    return i_readVersion(dataDir, verId).beta;
   }
   let md = null;
   try {
@@ -152,15 +152,15 @@ export async function syncWhatsNewFromChangelog({ dataDir, verId, projectRoot, v
   } catch {
     md = null;
   }
-  const parsed = md ? parseChangelogSection(md, ver) : { found: false, text: null };
+  const parsed = md ? f_parseChangelogSection(md, ver) : { found: false, text: null };
   if (!parsed.found) {
     const error = md
       ? `未找到 CHANGELOG 对应版本小节（版本 ${ver}）：不写空文本；可在项目根 CHANGELOG.md 增加 ${ver} 小节后重试`
       : '未找到项目根 CHANGELOG.md（What\'s New 自动同步依赖该文件）：请先创建 CHANGELOG.md';
     patch((b) => { b.infoSync = { state: 'missing', error, at: f_nowIso() }; });
-    return readVersion(dataDir, verId).beta;
+    return i_readVersion(dataDir, verId).beta;
   }
-  return syncBetaInfo({
+  return f_syncBetaInfo({
     dataDir, verId, version: ver, whatsNew: parsed.text,
     source: `CHANGELOG · ${ver} 小节`,
     adapter,
@@ -177,9 +177,7 @@ const WN_TRANSIENT_RE = /未在 ASC 查到构建|HTTP 5\d\d|超时|ECONNRESET|EN
 // What to Test 写入 locale：内容来自中文 CHANGELOG → zh-Hans（无既有 zh-Hans localization 时
 // 创建用；已有其他语种时更新既有展示位，见 updateBetaInfo）。
 const WN_LOCALE = 'zh-Hans';
-export function transientWhatsNewFailure(info) {
-  return !!info && info.state === 'failed' && WN_TRANSIENT_RE.test(String(info.error || ''));
-}
+
 
 // BUG-20260930-009：What's New 自动同步带延迟重试——首次失败若属瞬时型（构建暂不可查 /
 // 网络·5xx，见 transientWhatsNewFailure），按固定间隔自动补写（默认共 6 次、间隔 30s，
@@ -189,12 +187,12 @@ export function transientWhatsNewFailure(info) {
 // 前端据 state==='syncing' 持续轮询、进度与结果均可见；成功 → synced；非瞬时失败 / missing
 // 不重试（如实终态）；重试耗尽仍瞬时失败 → 收口落 failed（错误为上次原因，可经界面手动重试）。
 // sleep 可注入（测试用小间隔）；attempts 含首次，<1 视为 1。
-export async function autoSyncWhatsNew({
+async function f_autoSyncWhatsNew({
   dataDir, verId, projectRoot, version, adapter,
   attempts = 6, intervalMs = 30000, sleep: sleepFn = f_sleep,
 }) {
   const maxAttempts = Math.max(1, Number(attempts) || 1);
-  const run = (nextAttempt) => syncWhatsNewFromChangelog({
+  const run = (nextAttempt) => i_syncWhatsNewFromChangelog({
     dataDir, verId, projectRoot, version, adapter,
     retryMark: (lastError) => ({ attempt: nextAttempt, maxAttempts, lastError, at: f_nowIso() }),
   });
@@ -205,22 +203,22 @@ export async function autoSyncWhatsNew({
   }
   if (beta.infoSync?.state === 'syncing' && beta.infoSync?.retry) {
     const error = String(beta.infoSync.retry.lastError || '同步失败（重试耗尽）');
-    mutateVersion(dataDir, verId, (r) => {
+    i_mutateVersion(dataDir, verId, (r) => {
       if (!r.beta) r.beta = {};
       r.beta.infoSync = { state: 'failed', error, at: f_nowIso() };
     });
-    beta = readVersion(dataDir, verId).beta;
+    beta = i_readVersion(dataDir, verId).beta;
   }
   return beta;
 }
 
 
 // 内测任务视图（纯函数求值，publish-plan 装配 / 前端渲染共用）。
-export function betaView(v) {
+export function i_betaView(v) {
   const b = v?.beta || null;
   if (!b) {
     return {
-      status: 'idle', statusLabel: BETA_STATUS_LABEL.idle, stage: null, stageLabel: null,
+      status: 'idle', statusLabel: f_BETA_STATUS_LABEL.idle, stage: null, stageLabel: null,
       version: null, build: null, whatsNew: null, uploadId: null, sku: null,
       simulated: false, startedAt: null, completedAt: null, error: null,
       errorGuide: null, errorDetail: null, capabilityCheck: null, capabilityFix: null,
@@ -246,9 +244,9 @@ export function betaView(v) {
     && !b.completedAt && !!(b.build || b.uploadId);
   return {
     status,
-    statusLabel: BETA_STATUS_LABEL[status] || status,
+    statusLabel: f_BETA_STATUS_LABEL[status] || status,
     stage: b.stage || null,
-    stageLabel: b.stage ? (BETA_STAGE_LABEL[b.stage] || b.stage) : null,
+    stageLabel: b.stage ? (f_BETA_STAGE_LABEL[b.stage] || b.stage) : null,
     version: b.version || null,
     build: b.build || null,
     whatsNew: b.whatsNew || null,
@@ -277,18 +275,18 @@ export function betaView(v) {
 }
 
 // 上架区域视图（纯函数求值）。
-export function storefrontView(v) {
+export function i_storefrontView(v) {
   const s = v?.storefront || null;
-  const emptyItems = STOREFRONT_ITEMS.map((x) => ({ ...x, state: 'pending', detail: null }));
+  const emptyItems = f_STOREFRONT_ITEMS.map((x) => ({ ...x, state: 'pending', detail: null }));
   if (!s) {
     return {
-      status: 'idle', statusLabel: STOREFRONT_STATUS_LABEL.idle, simulated: false,
+      status: 'idle', statusLabel: f_STOREFRONT_STATUS_LABEL.idle, simulated: false,
       items: emptyItems, ascEntry: null, reviewState: null, reviewStateLabel: null, updatedAt: null,
     };
   }
   return {
     status: s.status || 'idle',
-    statusLabel: STOREFRONT_STATUS_LABEL[s.status] || s.status || STOREFRONT_STATUS_LABEL.idle,
+    statusLabel: f_STOREFRONT_STATUS_LABEL[s.status] || s.status || f_STOREFRONT_STATUS_LABEL.idle,
     simulated: s.simulated === true,
     items: Array.isArray(s.items) && s.items.length ? s.items : emptyItems,
     ascEntry: s.ascEntry || null,
@@ -301,21 +299,21 @@ export function storefrontView(v) {
 /* ---------- 内测推送（TestFlight） ---------- */
 
 // 推送前校验：执行中防重复触发；已完成不可再推。
-export function assertBetaIdle(dataDir, verId) {
-  if (active.has(`${dataDir}:${verId}`)) throw new AtbError('内测推送执行中，请勿重复触发');
-  const b = readVersion(dataDir, verId).beta;
-  if (b?.completedAt) throw new AtbError('内测任务已完成，不可重复推送');
+function f_assertBetaIdle(dataDir, verId) {
+  if (active.has(`${dataDir}:${verId}`)) throw new i_AtbError('内测推送执行中，请勿重复触发');
+  const b = i_readVersion(dataDir, verId).beta;
+  if (b?.completedAt) throw new i_AtbError('内测任务已完成，不可重复推送');
 }
 
 // REQ-20260930-004 重新上传前校验（服务端路由与 runBetaPush 双重执行，防绕过界面直调）：
 // 执行中拒绝（与推送同一把 active 锁互斥）；已完成拒绝（done 后不提供重新上传——条目默认
 // 口径）；从未推送过（无 build 且无 uploadId）拒绝并指引直接首推（无「重新」可言）。
-export function assertBetaRebuildable(dataDir, verId) {
-  if (active.has(`${dataDir}:${verId}`)) throw new AtbError('内测推送执行中，请勿重复触发');
-  const b = readVersion(dataDir, verId).beta;
-  if (b?.completedAt) throw new AtbError('内测任务已完成，不可重新上传（如需再测请新建版本计划）');
+export function i_assertBetaRebuildable(dataDir, verId) {
+  if (active.has(`${dataDir}:${verId}`)) throw new i_AtbError('内测推送执行中，请勿重复触发');
+  const b = i_readVersion(dataDir, verId).beta;
+  if (b?.completedAt) throw new i_AtbError('内测任务已完成，不可重新上传（如需再测请新建版本计划）');
   if (!b || (!b.build && !b.uploadId)) {
-    throw new AtbError('尚未推送过构建：无需重新上传，请直接「推送到 TestFlight」');
+    throw new i_AtbError('尚未推送过构建：无需重新上传，请直接「推送到 TestFlight」');
   }
 }
 
@@ -344,31 +342,31 @@ function f_capabilityPrecheckMessage(bundleId, missing) {
 // 上一构建号，忽略外部 build 参数）；新构建号延迟到上传成功才写账（构建 / 上传失败时
 // b.build / b.uploadId 仍指向旧构建，与「重试推送」语义自洽，不展示未上 ASC 的构建号）；
 // 上一构建号 / uploadId 在轮替成功时落 v.beta.buildHistory 留痕（不静默丢弃）。
-export async function runBetaPush({
+export async function i_runBetaPush({
   dataDir, verId, projectRoot, version, build = null, whatsNew = null, rebuild = false, adapter,
   wait = { pollMs: 2000, maxMs: 600000 },
   // BUG-20260930-009：What's New 自动同步重试配置（attempts / intervalMs / sleep），透传
   // autoSyncWhatsNew；缺省走内置默认（6 次 / 30s）。
   syncRetry,
 }) {
-  if (!adapter) adapter = createBetaAdapter();
-  if (rebuild) assertBetaRebuildable(dataDir, verId);
-  else assertBetaIdle(dataDir, verId);
-  const prev = readVersion(dataDir, verId).beta || {};
+  if (!adapter) adapter = i_createBetaAdapter();
+  if (rebuild) i_assertBetaRebuildable(dataDir, verId);
+  else f_assertBetaIdle(dataDir, verId);
+  const prev = i_readVersion(dataDir, verId).beta || {};
   const ver = String(version ?? prev.version ?? '').trim();
-  if (!ver) throw new AtbError('请填写内测版本号（默认带入发行版本号）');
-  const buildNo = rebuild ? nextBuildNoOf(prev.build) : String(build || prev.build || f_defaultBuildNo());
-  const patch = (fn) => mutateVersion(dataDir, verId, (r) => {
+  if (!ver) throw new i_AtbError('请填写内测版本号（默认带入发行版本号）');
+  const buildNo = rebuild ? f_nextBuildNoOf(prev.build) : String(build || prev.build || f_defaultBuildNo());
+  const patch = (fn) => i_mutateVersion(dataDir, verId, (r) => {
     if (!r.beta) r.beta = {};
     fn(r.beta);
   });
-  const readBeta = () => readVersion(dataDir, verId).beta;
+  const readBeta = () => i_readVersion(dataDir, verId).beta;
   const fail = (e) => {
-    const msg = scrubSecrets(String(e?.message || e));
+    const msg = i_scrubSecrets(String(e?.message || e));
     // REQ-20260930-002：签名错误指引不吞不改写——message 恒为原始错误；guide（首屏指引）与
     // detail（原始 stderr，详情展开）独立落账（未携带则不写字段）。
-    const guide = e?.guide ? scrubSecrets(String(e.guide)) : null;
-    const detail = e?.detail ? scrubSecrets(String(e.detail)) : null;
+    const guide = e?.guide ? i_scrubSecrets(String(e.guide)) : null;
+    const detail = e?.detail ? i_scrubSecrets(String(e.detail)) : null;
     patch((b) => {
       b.status = 'failed';
       b.error = { message: msg, ...(guide ? { guide } : {}), ...(detail ? { detail } : {}), at: f_nowIso() };
@@ -393,12 +391,12 @@ export async function runBetaPush({
     if (!skipBuildUpload) {
       const cred = await adapter.checkCredentials();
       if (!cred.configured) {
-        return fail(new AtbError(`ASC 凭据未配置：${(cred.issues || []).join('；') || '未找到凭据'}。请参考 ~/.appstoreconnect/config.json（含 key id / issuer id / 私钥路径）完成配置；凭据内容不会进入看板数据或日志`));
+        return fail(new i_AtbError(`ASC 凭据未配置：${(cred.issues || []).join('；') || '未找到凭据'}。请参考 ~/.appstoreconnect/config.json（含 key id / issuer id / 私钥路径）完成配置；凭据内容不会进入看板数据或日志`));
       }
       const info = await adapter.locateApp({ projectRoot, config: {} });
       const targets = Array.isArray(info.targets) ? info.targets : [];
       if (!targets.length) {
-        return fail(new AtbError('未在工程中定位到任何 target（Bundle ID 解析失败）：无法推送 TestFlight，请确认工程为 Apple 应用工程'));
+        return fail(new i_AtbError('未在工程中定位到任何 target（Bundle ID 解析失败）：无法推送 TestFlight，请确认工程为 Apple 应用工程'));
       }
       // 多 target 按 app 优先规则选取（productType application 且优先 iOS——内测为 TestFlight
       // iOS 链路；测试 / watch / widget 扩展不作为推送目标；无 sdk 信息时视为可选）
@@ -421,7 +419,7 @@ export async function runBetaPush({
         });
         if (cap && cap.ok === false) {
           patch((b) => { b.capabilityCheck = { state: 'failed', missing: cap.missing || [], checkedAt: f_nowIso() }; });
-          return fail(new AtbError(f_capabilityPrecheckMessage(chosen.bundleId, cap.missing || [])));
+          return fail(new i_AtbError(f_capabilityPrecheckMessage(chosen.bundleId, cap.missing || [])));
         }
         patch((b) => {
           b.capabilityCheck = cap && cap.degraded
@@ -462,17 +460,17 @@ export async function runBetaPush({
         // BUG-20260930-009：一次性同步升级为带延迟重试（autoSyncWhatsNew）——构建刚转 VALID
         // 时 ASC 侧构建记录可能暂不可查（索引延迟，瞬时失败），自动按间隔补写，等待与结果均
         // 落 infoSync 透出。
-        void autoSyncWhatsNew({
+        void f_autoSyncWhatsNew({
           dataDir, verId, projectRoot, version: ver, adapter,
           ...(syncRetry || {}),
         }).catch(() => {});
         return { ok: true, beta: readBeta() };
       }
       if (q.state === 'INVALID') {
-        return fail(new AtbError(`ASC 处理失败（INVALID）：${q.reason || '未知原因（详见 ASC 后台）'}`));
+        return fail(new i_AtbError(`ASC 处理失败（INVALID）：${q.reason || '未知原因（详见 ASC 后台）'}`));
       }
       if (Date.now() >= deadline) {
-        return fail(new AtbError('等待 ASC 处理超时：保持可恢复状态，可重试（重试将先查询已有上传，不重复上传）'));
+        return fail(new i_AtbError('等待 ASC 处理超时：保持可恢复状态，可重试（重试将先查询已有上传，不重复上传）'));
       }
       await f_sleep(pollMs);
     }
@@ -485,14 +483,14 @@ export async function runBetaPush({
 
 // 内测完成：仅本版构建处理为 VALID（testing）后可点击；点击后任务结束并记录完成时点；
 // done 幂等（重复调用不抛错、不重复改写时点）。
-export function completeBeta(dataDir, verId) {
-  const v = readVersion(dataDir, verId);
+export function i_completeBeta(dataDir, verId) {
+  const v = i_readVersion(dataDir, verId);
   const b = v.beta;
   if (b?.completedAt) return v; // 幂等
   if (!b || b.status !== 'testing') {
-    throw new AtbError('本版构建处理为 VALID（内测中）后才能点击「内测完成」');
+    throw new i_AtbError('本版构建处理为 VALID（内测中）后才能点击「内测完成」');
   }
-  return mutateVersion(dataDir, verId, (r) => {
+  return i_mutateVersion(dataDir, verId, (r) => {
     r.beta.status = 'done';
     r.beta.completedAt = f_nowIso();
   });
@@ -505,13 +503,13 @@ export function completeBeta(dataDir, verId) {
 // 失败时不落终态 failed，而是落 syncing + retry 进度（自动重试的中间失败对轮询不可见，前端
 // 据 syncing 持续刷新直至 synced / 重试耗尽落 failed）；未传（手动 /beta/info）瞬时失败照常
 // 落 failed（即时反馈，可手动重试）。
-export async function syncBetaInfo({ dataDir, verId, version, whatsNew, source = null, adapter, retryMark }) {
-  if (!adapter) adapter = createBetaAdapter();
-  const v0 = readVersion(dataDir, verId);
+async function f_syncBetaInfo({ dataDir, verId, version, whatsNew, source = null, adapter, retryMark }) {
+  if (!adapter) adapter = i_createBetaAdapter();
+  const v0 = i_readVersion(dataDir, verId);
   const b0 = v0.beta || {};
   const ver = String(version ?? b0.version ?? '').trim();
-  if (!ver) throw new AtbError('请填写内测版本号');
-  const patch = (fn) => mutateVersion(dataDir, verId, (r) => {
+  if (!ver) throw new i_AtbError('请填写内测版本号');
+  const patch = (fn) => i_mutateVersion(dataDir, verId, (r) => {
     if (!r.beta) r.beta = {};
     fn(r.beta);
   });
@@ -521,14 +519,14 @@ export async function syncBetaInfo({ dataDir, verId, version, whatsNew, source =
       if (whatsNew != null) b.whatsNew = String(whatsNew);
       b.infoSync = { state: 'failed', error: '尚未定位到应用：请先「推送到 TestFlight」完成构建上传后再同步版本信息', at: f_nowIso() };
     });
-    return readVersion(dataDir, verId).beta;
+    return i_readVersion(dataDir, verId).beta;
   }
   patch((b) => {
     b.version = ver;
     if (whatsNew != null) b.whatsNew = String(whatsNew);
     b.infoSync = { state: 'syncing', at: f_nowIso() };
   });
-  const cur = readVersion(dataDir, verId).beta;
+  const cur = i_readVersion(dataDir, verId).beta;
   try {
     const r = await adapter.updateBetaInfo({ sku: b0.sku, version: ver, build: cur.build, whatsNew: cur.whatsNew });
     if (r && r.ok) {
@@ -542,14 +540,14 @@ export async function syncBetaInfo({ dataDir, verId, version, whatsNew, source =
       }
     }
   } catch (e) {
-    const error = `同步失败：${scrubSecrets(String(e?.message || e))}`;
+    const error = `同步失败：${i_scrubSecrets(String(e?.message || e))}`;
     if (typeof retryMark === 'function' && WN_TRANSIENT_RE.test(error)) {
       patch((b) => { b.infoSync = { state: 'syncing', at: f_nowIso(), retry: retryMark(error) }; });
     } else {
       patch((b) => { b.infoSync = { state: 'failed', error, at: f_nowIso() }; });
     }
   }
-  return readVersion(dataDir, verId).beta;
+  return i_readVersion(dataDir, verId).beta;
 }
 
 // REQ-20260930-002：缺失能力一键修复（经用户显式确认执行，confirm !== true 一律拒绝——
@@ -558,15 +556,15 @@ export async function syncBetaInfo({ dataDir, verId, version, whatsNew, source =
 // 能力如实标注需人工（needsManual / unfixable），指引 Xcode Signing & Capabilities 或网页
 // Identifiers 勾选；预检通过且无人工项 / 失败项才置 autoContinue（服务端据此自动续跑推送，
 // 避免容器未关联时 export 阶段再失败）。结果落 v.beta.capabilityFix / 更新 capabilityCheck。
-export async function fixBetaCapabilities({ dataDir, verId, projectRoot, confirm, adapter }) {
+export async function i_fixBetaCapabilities({ dataDir, verId, projectRoot, confirm, adapter }) {
   if (confirm !== true) {
-    throw new AtbError('一键修复将修改开发者账号（为 App ID 启用能力）：需在看板确认弹窗中显式确认后执行，不默认静默修改');
+    throw new i_AtbError('一键修复将修改开发者账号（为 App ID 启用能力）：需在看板确认弹窗中显式确认后执行，不默认静默修改');
   }
-  if (!adapter) adapter = createBetaAdapter();
-  const v0 = readVersion(dataDir, verId);
+  if (!adapter) adapter = i_createBetaAdapter();
+  const v0 = i_readVersion(dataDir, verId);
   const b0 = v0.beta || {};
-  if (!b0.bundleId) throw new AtbError('尚未定位到应用（bundleId）：请先发起内测推送，预检失败后再一键修复');
-  const patch = (fn) => mutateVersion(dataDir, verId, (r) => {
+  if (!b0.bundleId) throw new i_AtbError('尚未定位到应用（bundleId）：请先发起内测推送，预检失败后再一键修复');
+  const patch = (fn) => i_mutateVersion(dataDir, verId, (r) => {
     if (!r.beta) r.beta = {};
     fn(r.beta);
   });
@@ -636,11 +634,11 @@ export async function fixBetaCapabilities({ dataDir, verId, projectRoot, confirm
 
 // 服务重启恢复：pushing / processing 且无内存活动（服务重启后 active 为空）→ 置 failed
 //（服务中断，可重试；uploadId 保留，重试不重复上传）；不自动重跑已开始的阶段。
-export function recoverBeta(dataDir) {
-  for (const v of listVersions(dataDir)) {
+export function i_recoverBeta(dataDir) {
+  for (const v of i_listVersions(dataDir)) {
     const b = v.beta;
     if (b && (b.status === 'pushing' || b.status === 'processing') && !active.has(`${dataDir}:${v.id}`)) {
-      mutateVersion(dataDir, v.id, (r) => {
+      i_mutateVersion(dataDir, v.id, (r) => {
         r.beta.status = 'failed';
         r.beta.error = { message: '服务中断，请重试内测推送（重试将先查询已有上传，不重复上传）', at: f_nowIso() };
       });
@@ -654,15 +652,15 @@ export function recoverBeta(dataDir) {
 // done / failed；重试只执行未完成项（已 done 项不重复操作）；全项完成后经 fetchReleaseStatus
 // 刷新上架状态（released → 已上线；否则按审核状态展示「待提审」等，最终提审仍由用户在 ASC
 // 手动操作）。执行前须已完成内测推送（v.beta.sku 定位应用）。
-export async function runStorefront({ dataDir, verId, adapter }) {
-  if (!adapter) adapter = createBetaAdapter();
+export async function i_runStorefront({ dataDir, verId, adapter }) {
+  if (!adapter) adapter = i_createBetaAdapter();
   const key = `${dataDir}:${verId}:sf`;
-  if (active.has(key)) throw new AtbError('上架自动化执行中，请勿重复触发');
-  const v0 = readVersion(dataDir, verId);
+  if (active.has(key)) throw new i_AtbError('上架自动化执行中，请勿重复触发');
+  const v0 = i_readVersion(dataDir, verId);
   const beta = v0.beta || {};
-  if (!beta.sku) throw new AtbError('尚未定位到应用：请先完成「内测」推送（推送到 TestFlight）后再自动配置上架');
+  if (!beta.sku) throw new i_AtbError('尚未定位到应用：请先完成「内测」推送（推送到 TestFlight）后再自动配置上架');
   active.add(key);
-  const patch = (fn) => mutateVersion(dataDir, verId, (r) => {
+  const patch = (fn) => i_mutateVersion(dataDir, verId, (r) => {
     if (!r.storefront) r.storefront = {};
     fn(r.storefront);
   });
@@ -673,15 +671,15 @@ export async function runStorefront({ dataDir, verId, adapter }) {
       s.status = 'running';
       s.simulated = adapter.real === true ? false : true; // 模拟运行显式标注 simulated
       s.updatedAt = f_nowIso();
-      s.items = STOREFRONT_ITEMS.map((it) => {
+      s.items = f_STOREFRONT_ITEMS.map((it) => {
         const p = prev.get(it.key);
         return p && p.state === 'done'
           ? { ...it, state: 'done', detail: p.detail || null }
           : { ...it, state: 'pending', detail: null };
       });
     });
-    for (const item of STOREFRONT_ITEMS) {
-      const cur = readVersion(dataDir, verId).storefront;
+    for (const item of f_STOREFRONT_ITEMS) {
+      const cur = i_readVersion(dataDir, verId).storefront;
       const slot = (cur.items || []).find((x) => x.key === item.key);
       if (slot && slot.state === 'done') continue; // 已成功项不重复操作
       patch((s) => {
@@ -700,7 +698,7 @@ export async function runStorefront({ dataDir, verId, adapter }) {
         patch((s) => {
           const t = s.items.find((x) => x.key === item.key);
           t.state = 'failed';
-          t.detail = scrubSecrets(String(e?.message || e));
+          t.detail = i_scrubSecrets(String(e?.message || e));
         });
       }
       patch((s) => { s.updatedAt = f_nowIso(); });
@@ -709,9 +707,11 @@ export async function runStorefront({ dataDir, verId, adapter }) {
     let review = null;
     try {
       review = await adapter.fetchReleaseStatus({ sku: beta.sku, version: beta.version });
-    } catch { /* 状态刷新失败不改变清单结果，状态按清单汇总 */ }
+    } catch (error) {
+      console.warn(`上架状态刷新失败（不改变清单结果）：${error.message}`); // review 保持 null，状态按清单汇总
+    }
     let status;
-    let final = readVersion(dataDir, verId).storefront;
+    let final = i_readVersion(dataDir, verId).storefront;
     const allDone = (final.items || []).every((x) => x.state === 'done');
     if (!allDone) status = 'partial';
     else status = review && review.reviewState === 'released' ? 'released' : 'ready';
@@ -724,8 +724,8 @@ export async function runStorefront({ dataDir, verId, adapter }) {
         if (review.ascEntry) s.ascEntry = review.ascEntry;
       }
     });
-    final = readVersion(dataDir, verId).storefront;
-    return storefrontView({ storefront: final });
+    final = i_readVersion(dataDir, verId).storefront;
+    return i_storefrontView({ storefront: final });
   } finally {
     active.delete(key);
   }
@@ -740,11 +740,11 @@ const ASC_CONFIG_PATH = path.join(os.homedir(), '.appstoreconnect', 'config.json
 // 独立重复实现（只认驼峰 cfg.keyId / cfg.issuerId，未走 ~ / 相对路径规范化），收敛后下划线
 // 字段（key_id / issuer_id / key_path）与路径规范化同步生效，消除两处漂移隐患；
 // config 路径可注入（默认 ~/.appstoreconnect/config.json）供测试隔离真实用户目录。
-export function ascJwtOf(ascConfigPath = ASC_CONFIG_PATH) {
+function f_ascJwtOf(ascConfigPath = ASC_CONFIG_PATH) {
   // 只读取必要字段生成 JWT；内容永不进入看板数据或日志
   try {
-    const cred = readAscCredentials(ascConfigPath);
-    return cred ? makeAscJwt(cred) : null;
+    const cred = i_readAscCredentials(ascConfigPath);
+    return cred ? i_makeAscJwt(cred) : null;
   } catch {
     return null;
   }
@@ -752,7 +752,7 @@ export function ascJwtOf(ascConfigPath = ASC_CONFIG_PATH) {
 
 // 按应用定位（bundleId == sku 优先，找不到报错——不误选第一个之外静默继续）。
 async function f_ascFindApp(jwt, sku) {
-  const r = await ascGet(ASC_HOST, jwt, '/v1/apps?limit=200');
+  const r = await i_ascGet(ASC_HOST, jwt, '/v1/apps?limit=200');
   if (r.status !== 200 || !r.json?.data) throw new Error(`ASC 应用查询失败（HTTP ${r.status}）`);
   const app = r.json.data.find((a) => a.attributes && a.attributes.bundleId === sku);
   if (!app) throw new Error(`未在 ASC 定位到应用（Bundle ID ${sku}）：请检查 SKU 与 Bundle ID 映射`);
@@ -769,7 +769,7 @@ async function f_ascFindBuildVia(get, { version, build }) {
 }
 
 async function f_ascFindBuild(jwt, { version, build }) {
-  return f_ascFindBuildVia((p) => ascGet(ASC_HOST, jwt, p), { version, build });
+  return f_ascFindBuildVia((p) => i_ascGet(ASC_HOST, jwt, p), { version, build });
 }
 
 // 真实适配器：包装既有 Apple 流水线适配器（凭据 / 定位 / 构建 / 上传 / 处理轮询 / 审核状态
@@ -779,12 +779,12 @@ async function f_ascFindBuild(jwt, { version, build }) {
 // 供测试隔离 xcodebuild 与 ASC 网络（生产调用不传，行为不变）。
 // REQ-20260930-002：新增可选注入 ascHttp（ASC HTTP 桩：get(path) / request(path, method, body)，
 // 与 ascGet / ascRequest 同响应形态）——供测试隔离签名能力预检 / 一键修复的 ASC 网络调用。
-export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, ascHttp = null } = {}) {
+export function i_createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, ascHttp = null } = {}) {
   const apple = appleAdapter || createRealAppleAdapter();
-  const jwtOf = ascJwtProvider || ascJwtOf;
+  const jwtOf = ascJwtProvider || f_ascJwtOf;
   const http = ascHttp || {
-    get: (p) => ascGet(ASC_HOST, jwtOf(), p),
-    request: (p, method, body) => ascRequest(ASC_HOST, jwtOf(), p, method, body),
+    get: (p) => i_ascGet(ASC_HOST, jwtOf(), p),
+    request: (p, method, body) => i_ascRequest(ASC_HOST, jwtOf(), p, method, body),
   };
   // App ID（bundleId）定位：identifier 过滤查询（只读）。
   const bundleIdIdOf = async (bundleId) => {
@@ -819,18 +819,18 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, 
     async checkSigningCapabilities({ projectRoot, project, target, bundleId }) {
       const base = project || projectRoot || '.';
       const abs = path.isAbsolute(base) ? base : path.resolve(projectRoot || '.', base);
-      const xcodeproj = findXcodeProject(abs);
+      const xcodeproj = i_findXcodeProject(abs);
       const pbxPath = xcodeproj && path.join(xcodeproj, 'project.pbxproj');
       let declared = [];
       if (pbxPath && fs.existsSync(pbxPath)) {
-        const targets = parsePbxprojTargets(fs.readFileSync(pbxPath, 'utf8'));
+        const targets = i_parsePbxprojTargets(fs.readFileSync(pbxPath, 'utf8'));
         const tt = (target?.name && targets.find((x) => x.name === target.name))
           || targets.find((x) => x.bundleId === bundleId)
           || null;
         const entRel = tt?.entitlements;
         if (entRel) {
           const entPath = path.resolve(path.dirname(xcodeproj), entRel);
-          if (fs.existsSync(entPath)) declared = parseEntitlementsCapabilities(fs.readFileSync(entPath, 'utf8'));
+          if (fs.existsSync(entPath)) declared = i_parseEntitlementsCapabilities(fs.readFileSync(entPath, 'utf8'));
         }
       }
       if (!declared.length) return { ok: true, declared: [], note: '未声明能力类 entitlements：预检直通' };
@@ -844,7 +844,7 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, 
       } catch (e) {
         return { ok: true, degraded: true, warning: `ASC API 不可达：签名能力预检降级为警告（${f_head(e.message, 1)}，风险自担）`, declared };
       }
-      const missing = reconcileCapabilities({ declared, enabled });
+      const missing = i_reconcileCapabilities({ declared, enabled });
       if (missing.length) return { ok: false, missing, declared, enabled };
       return { ok: true, declared, enabled };
     },
@@ -860,7 +860,7 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, 
       const enabled = [];
       const failed = [];
       for (const capability of capabilities || []) {
-        if (!ASC_FIXABLE_CAPABILITIES.includes(capability)) {
+        if (!i_ASC_FIXABLE_CAPABILITIES.includes(capability)) {
           failed.push({ capability, error: '不在 ASC API 可自动修复白名单（bundleIdCapabilities 枚举外）：请走 Xcode Signing & Capabilities 或网页 Identifiers 人工开启' });
           continue;
         }
@@ -887,13 +887,13 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, 
       const explicit = fs.existsSync(eop) ? eop : null;
       const exportOptions = explicit
         ? null
-        : await deriveDefaultExportOptions({ projectRoot: projectRoot || '.', project: project || null, scheme });
+        : await i_deriveDefaultExportOptions({ projectRoot: projectRoot || '.', project: project || null, scheme });
       // REQ-20260930-001：构建临时目录卫生——本次构建开始前清理更早的失败目录（保留最近一次
       // 供排查）；本次目录在上传成功后清理（ipa 已上送 ASC）。
-      pruneBetaBuildDirs();
+      i_pruneBetaBuildDirs();
       // BUG-20260930-002：xcodebuild -project 必须指向 .xcodeproj 路径（locate 发现结果优先；
       // 缺失时在项目根就地重新发现；仍找不到回退 '.' 由 xcodebuild 如实报错——不伪造工程路径）
-      const xcodeproj = project || findXcodeProject(projectRoot || '.') || '.';
+      const xcodeproj = project || i_findXcodeProject(projectRoot || '.') || '.';
       const b = await apple.build({
         config: {
           projectPath: xcodeproj, scheme, version, build, platform: 'IOS',
@@ -917,7 +917,7 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, 
       const up = await apple.upload({ artifact: b.artifact, config: {}, sku });
       // 上传成功：本次构建临时目录使命完成（ipa 已上送 ASC）→ 即时清理；失败目录保留供排查。
       if (b.outDir) {
-        try { fs.rmSync(b.outDir, { recursive: true, force: true }); } catch { /* 清理失败不阻塞结果 */ }
+        try { fs.rmSync(b.outDir, { recursive: true, force: true }); } catch (error) { console.warn(`构建临时目录清理失败（不阻塞结果）：${error.message}`); }
       }
       // 链接：构建归属应用的 ASC 入口（查询失败不阻塞推送，链接回退通用入口）
       let ascEntry = null;
@@ -927,7 +927,7 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, 
           const app = await f_ascFindApp(jwt, sku);
           ascEntry = `https://appstoreconnect.apple.com/apps/${app.id}`;
         }
-      } catch { /* 链接缺失不阻塞 */ }
+      } catch { ascEntry = null; } // ASC 入口查询失败：保持空，链接回退通用入口
       return { uploadId: up.uploadId, ascEntry, testFlightUrl: ascEntry ? `${ascEntry}/testflight` : null };
     },
 
@@ -986,12 +986,12 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, 
       const appEntry = `https://appstoreconnect.apple.com/apps/${app.id}`;
       // 版本记录（创建 / 复用）
       const ensureVersion = async () => {
-        const vr = await ascGet(ASC_HOST, jwt, `/v1/apps/${app.id}/appStoreVersions?filter[version]=${encodeURIComponent(version)}&limit=1`);
+        const vr = await i_ascGet(ASC_HOST, jwt, `/v1/apps/${app.id}/appStoreVersions?filter[version]=${encodeURIComponent(version)}&limit=1`);
         if (vr.status !== 200) throw new Error(`版本查询失败（HTTP ${vr.status}）`);
         let vid = vr.json?.data?.[0]?.id || null;
         let created = false;
         if (!vid) {
-          const cr = await ascRequest(ASC_HOST, jwt, `/v1/apps/${app.id}/appStoreVersions`, 'POST', {
+          const cr = await i_ascRequest(ASC_HOST, jwt, `/v1/apps/${app.id}/appStoreVersions`, 'POST', {
             data: { type: 'appStoreVersions', attributes: { version, platform: 'IOS' } },
           });
           if (cr.status !== 201 || !cr.json?.data?.id) {
@@ -1009,7 +1009,7 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, 
       if (key === 'encryption') {
         const bd = await f_ascFindBuild(jwt, { version, build });
         if (!bd) throw new Error(`未查到构建 ${version} (${build})：加密声明需构建就位后执行`);
-        const r = await ascRequest(ASC_HOST, jwt, `/v1/builds/${bd.id}`, 'PATCH', {
+        const r = await i_ascRequest(ASC_HOST, jwt, `/v1/builds/${bd.id}`, 'PATCH', {
           data: { type: 'builds', id: bd.id, attributes: { usesNonStandardEncryption: false } },
         });
         if (r.status !== 200 && r.status !== 201) {
@@ -1026,10 +1026,10 @@ export function createBetaAdapter({ appleAdapter = null, ascJwtProvider = null, 
         const bd = await f_ascFindBuild(jwt, { version, build });
         if (!bd) throw new Error(`未查到构建 ${version} (${build})：请先完成内测推送`);
         const { vid } = await ensureVersion();
-        const vr = await ascGet(ASC_HOST, jwt, `/v1/appStoreVersions/${vid}?include=builds`);
+        const vr = await i_ascGet(ASC_HOST, jwt, `/v1/appStoreVersions/${vid}?include=builds`);
         const bound = (vr.json?.included || []).some((b) => b.id === bd.id);
         if (bound) return { ok: true, detail: `构建 ${build} 已关联到版本 ${version}`, ascEntry: appEntry };
-        const r = await ascRequest(ASC_HOST, jwt, `/v1/appStoreVersions/${vid}`, 'PATCH', {
+        const r = await i_ascRequest(ASC_HOST, jwt, `/v1/appStoreVersions/${vid}`, 'PATCH', {
           data: { type: 'appStoreVersions', id: vid, relationships: { builds: { data: [{ type: 'builds', id: bd.id }] } } },
         });
         if (r.status !== 200 && r.status !== 201) {

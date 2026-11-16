@@ -11,21 +11,21 @@ const ATBReqDisc = (() => {
   let actionInstance;
   function reqDiscussionActions() {
     if (!actionInstance) actionInstance = window.ATBActions.reqDiscussion.createReqDiscussionActions({
-      copyPlain: (...args) => copyPlain(...args),
+      copyPlain: (...args) => i_copyPlain(...args),
       latestRound: (...args) => latestRound(...args),
       parseBlocks: (...args) => parseBlocks(...args),
       readerActive: (...args) => readerActive(...args),
       render: (...args) => render(...args),
       state,
-      toast: (...args) => toast(...args)
+      toast: (...args) => i_toast(...args)
     });
     return actionInstance;
   }
 
   function readerActive() { const box = $('#reqDocDisc'); return !!(box && state.reqId && box.dataset.req === state.reqId); }
 
-  const $ = (s, el = document) => el.querySelector(s);
-  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const $ = (s, i_el = document) => i_el.querySelector(s);
+  const $$ = (s, i_el = document) => [...i_el.querySelectorAll(s)];
 
   const PHASE_LABEL = {
     idle: '尚未开始讨论',
@@ -50,34 +50,34 @@ const ATBReqDisc = (() => {
     quote: null,         // { blockIndex, startLine, endLine, text, whole }
   };
 
-  function esc(s) {
+  function i_esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
     }[c]));
   }
 
-  function fmtTime(iso) {
+  function i_fmtTime(iso) {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return '';
     const p = (n) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
   }
 
-  function sanitizeHtml(html) {
+  function i_sanitizeHtml(html) {
     return html
       .replace(/<script[\s\S]*?<\/script>/gi, '')
       .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
   }
 
-  function renderMd(md) {
+  function i_renderMd(md) {
     try {
-      return sanitizeHtml(window.marked.parse(md || ''));
+      return i_sanitizeHtml(window.marked.parse(md || ''));
     } catch {
-      return `<pre>${esc(md)}</pre>`;
+      return `<pre>${i_esc(md)}</pre>`;
     }
   }
 
-  function apiUrl(pathname) {
+  function i_apiUrl(pathname) {
     return reqDiscussionActions().apiUrl(...arguments);
   }
 
@@ -85,17 +85,17 @@ const ATBReqDisc = (() => {
     return reqDiscussionActions().api(...arguments);
   }
 
-  function toast(msg, isErr = false) {
-    const el = document.querySelector('#toast');
-    if (!el) return;
-    el.classList.toggle('err', isErr);
-    el.classList.remove('hidden');
-    el.textContent = msg;
-    clearTimeout(toast.__t);
-    toast.__t = setTimeout(() => el.classList.add('hidden'), 3600);
+  function i_toast(msg, isErr = false) {
+    const i_el = document.querySelector('#toast');
+    if (!i_el) return;
+    i_el.classList.toggle('err', isErr);
+    i_el.classList.remove('hidden');
+    i_el.textContent = msg;
+    clearTimeout(i_toast.__t);
+    i_toast.__t = setTimeout(() => i_el.classList.add('hidden'), 3600);
   }
 
-  async function copyPlain(text) {
+  async function i_copyPlain(text) {
     try {
       await navigator.clipboard.writeText(text);
       return true;
@@ -109,7 +109,7 @@ const ATBReqDisc = (() => {
         ta.select();
         ok = document.execCommand('copy');
         ta.remove();
-      } catch {}
+      } catch (error) { console.debug('req-disc：execCommand 复制失败，按复制失败处理', error); }
       return ok;
     }
   }
@@ -253,9 +253,9 @@ const ATBReqDisc = (() => {
     copy.className = 'btn small primary';
     copy.textContent = '复制内容';
     copy.addEventListener('click', async () => {
-      const ok = await copyPlain(ta.value);
+      const ok = await i_copyPlain(ta.value);
       if (ok) {
-        toast('已复制。请粘贴到 Agent 会话；此操作不代表 Agent 已连接。');
+        i_toast('已复制。请粘贴到 Agent 会话；此操作不代表 Agent 已连接。');
       } else {
         ta.focus();
         ta.select();
@@ -336,7 +336,7 @@ const ATBReqDisc = (() => {
       for (const q of [...d.quotes].reverse()) {
         const pre = document.createElement('pre');
         pre.className = 'rd-quote-snap';
-        pre.textContent = `${q.doc} · 第 ${q.startLine}${q.endLine > q.startLine ? `–${q.endLine}` : ''} 行 · v${q.version} · ${fmtTime(q.at)}\n${q.text}`;
+        pre.textContent = `${q.doc} · 第 ${q.startLine}${q.endLine > q.startLine ? `–${q.endLine}` : ''} 行 · v${q.version} · ${i_fmtTime(q.at)}\n${q.text}`;
         det.appendChild(pre);
       }
       pane.appendChild(det);
@@ -365,7 +365,7 @@ const ATBReqDisc = (() => {
       ln.title = '引用整段（含源行范围与版本）';
       ln.addEventListener('click', () => {
         if (!state.data) {
-          toast('请先开始讨论并生成绑定编号，再复制引用。', true);
+          i_toast('请先开始讨论并生成绑定编号，再复制引用。', true);
           return;
         }
         showQuoteBar(i, b.start + 1, b.end + 1, b.text, true);
@@ -394,7 +394,7 @@ const ATBReqDisc = (() => {
       } else {
         // 列表/引用/表格等：正常渲染，不做选文行映射（引导行号整段引用）
         body.classList.add('rd-rich');
-        body.innerHTML = renderMd(b.text);
+        body.innerHTML = i_renderMd(b.text);
         // BUG-20260923-002 富媒体增强：mermaid 渲染 / plantuml 降级 + 图片失败占位
         //（AI 文本无仓库锚点，不做相对路径改写）
         window.ATBMdRich?.enhance(body);
@@ -410,16 +410,16 @@ const ATBReqDisc = (() => {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount) return;
     if (!state.data) {
-      toast('请先开始讨论并生成绑定编号，再复制引用。', true);
+      i_toast('请先开始讨论并生成绑定编号，再复制引用。', true);
       return;
     }
     const range = sel.getRangeAt(0);
     const container = this;
-    const target = $$('.rd-selectable', container).find((t) => t.contains(range.startContainer) && t.contains(range.endContainer));
+    const target = $$('.rd-selectable', container).find((i_t) => i_t.contains(range.startContainer) && i_t.contains(range.endContainer));
     const selected = sel.toString();
     if (!target || !selected.trim()) {
       hideQuoteBar();
-      toast('该选择无法精确映射源行（跨段或列表/表格内），请点击源行号引用整段。', true);
+      i_toast('该选择无法精确映射源行（跨段或列表/表格内），请点击源行号引用整段。', true);
       return;
     }
     const row = target.closest('.rd-block');
@@ -563,12 +563,12 @@ const ATBReqDisc = (() => {
 
     const meta = document.createElement('p');
     meta.className = 'muted';
-    meta.textContent = `${d.id} · README.md · 读取于 ${fmtTime(out.publishedAt)}（区分明确共识 / Agent 建议 / 未决问题由纪要原文给出）`;
+    meta.textContent = `${d.id} · README.md · 读取于 ${i_fmtTime(out.publishedAt)}（区分明确共识 / Agent 建议 / 未决问题由纪要原文给出）`;
     pane.appendChild(meta);
 
     const body = document.createElement('div');
     body.className = 'rd-min-body md';
-    body.innerHTML = renderMd(out.minutes);
+    body.innerHTML = i_renderMd(out.minutes);
     // BUG-20260923-002 富媒体增强：纪要同为 Markdown（mermaid / plantuml / 图片失败占位）
     window.ATBMdRich?.enhance(body);
     pane.appendChild(body);
@@ -611,7 +611,7 @@ const ATBReqDisc = (() => {
       const a = round.applied;
       const n = document.createElement('div');
       n.className = 'notice ok';
-      n.textContent = `已应用 ${a.items.length} 项（v${a.beforeVersion} → v${a.afterVersion}）· ${fmtTime(a.at)} · 来源 ${a.sourceDiscussion || d.id} · 已保留 v${a.beforeVersion} 旧版快照；未勾选项未写入。重复点击或刷新不会再次写入。`;
+      n.textContent = `已应用 ${a.items.length} 项（v${a.beforeVersion} → v${a.afterVersion}）· ${i_fmtTime(a.at)} · 来源 ${a.sourceDiscussion || d.id} · 已保留 v${a.beforeVersion} 旧版快照；未勾选项未写入。重复点击或刷新不会再次写入。`;
       wrap.appendChild(n);
       for (const c of a.items) wrap.appendChild(buildChangeCard(c, true, true));
       if (state.actionError) {
@@ -727,4 +727,4 @@ const ATBReqDisc = (() => {
   return { mount, refresh };
 })();
 
-window.ATBReqDisc = ATBReqDisc;
+window.pkg_ATBReqDisc = ATBReqDisc;

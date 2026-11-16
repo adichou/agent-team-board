@@ -12,15 +12,15 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 
-export const REASON_MAX_CHARS = 200;   // 失败原因 / 摘要上限（与批次回执口径一致）
-export const RECEIPT_MAX_BYTES = 2048; // 回执/check 协议载荷上限
+   // 失败原因 / 摘要上限（与批次回执口径一致）
+ // 回执/check 协议载荷上限
 // 提交消息规范：类型五选一前缀 + 描述（不含单号）非空且 ≤120 字 + 消息含单号。
 // BUG-20260914-021：上限 20 → 120，与 core.mjs 条目标题上限（≤120 字）对齐——自动提交
 // 描述即条目标题，标题合规则消息必然过核验；拼装端不再截断，超上限走显式报错。
-export const COMMIT_TYPES = ['feat', 'fix', 'chore', 'doc', 'test'];
-export const DESC_MAX_CHARS = 120;
+const f_COMMIT_TYPES = ['feat', 'fix', 'chore', 'doc', 'test'];
+const f_DESC_MAX_CHARS = 120;
 // 测试代码路径前缀（README：本项目测试代码集中在 scripts/tests/*.test.mjs）
-export const TEST_PATH_PREFIX = 'scripts/tests/';
+export const i_TEST_PATH_PREFIX = 'scripts/tests/';
 
 const f_readJson = (file) => {
   try {
@@ -32,11 +32,11 @@ const f_readJson = (file) => {
 
 // ---------- 目录助手（事实源：<dataDir>/commits/runs/<runId>/run.json） ----------
 
-export function commitsDir(dataDir) {
+function f_commitsDir(dataDir) {
   return path.join(dataDir, 'runtime', 'commits');
 }
-export function commitRunsDir(dataDir) {
-  return path.join(commitsDir(dataDir), 'runs');
+function f_commitRunsDir(dataDir) {
+  return path.join(f_commitsDir(dataDir), 'runs');
 }
 
 // ---------- git 只读助手（本模块不执行任何 git 写操作） ----------
@@ -45,32 +45,32 @@ function f_gitRaw(projectRoot, args) {
   return liteChildProcess.spawnSync('git', args, { cwd: projectRoot, encoding: 'utf8', timeout: 30_000 });
 }
 
-export function isGitRepo(projectRoot) {
+export function i_isGitRepo(projectRoot) {
   const r = f_gitRaw(projectRoot, ['rev-parse', '--is-inside-work-tree']);
   return r.status === 0 && String(r.stdout).trim() === 'true';
 }
 
 // 全量提交消息（%B 拼接）：幂等判定依据——「git 历史已含该单号」
-export function gitLogMessages(projectRoot) {
+function f_gitLogMessages(projectRoot) {
   const r = f_gitRaw(projectRoot, ['log', '--format=%B%x00']);
   return r.status === 0 ? String(r.stdout || '') : '';
 }
 
-export function itemCommittedInGit(projectRoot, itemId, logText = null) {
-  const text = logText != null ? logText : gitLogMessages(projectRoot);
+export function i_itemCommittedInGit(projectRoot, itemId, logText = null) {
+  const text = logText != null ? logText : f_gitLogMessages(projectRoot);
   return text.includes(itemId);
 }
 
 // ---------- 提交规范核验（REQ-20260911-009 自动提交共用） ----------
 
-const SUBJECT_RE = new RegExp(`^(${COMMIT_TYPES.join('|')}):\\s*(.+)$`);
+const SUBJECT_RE = new RegExp(`^(${f_COMMIT_TYPES.join('|')}):\\s*(.+)$`);
 
 // 主题行核验：五类前缀 + 含单号 + 描述（去前缀与单号）非空且 ≤120 字（BUG-20260914-021 口径）
-export function validateCommitSubject(subject, itemId) {
+export function i_validateCommitSubject(subject, itemId) {
   const subj = String(subject || '').trim();
   const m = SUBJECT_RE.exec(subj);
   if (!m) {
-    return `提交消息主题必须是「类型: 描述 单号」（类型限 ${COMMIT_TYPES.join('/')}）：${subj}`;
+    return `提交消息主题必须是「类型: 描述 单号」（类型限 ${f_COMMIT_TYPES.join('/')}）：${subj}`;
   }
   if (!subj.includes(itemId)) return `提交消息必须包含单号 ${itemId}：${subj}`;
   // 描述 = 主题行去掉「类型: 」前缀与单号后的剩余文本（不含单号）
@@ -80,8 +80,8 @@ export function validateCommitSubject(subject, itemId) {
     .replace(/\s+/g, ' ')
     .trim();
   if (!desc) return `提交消息描述不能为空（格式「类型: 描述 单号」）：${subj}`;
-  if ([...desc].length > DESC_MAX_CHARS) {
-    return `提交消息描述超过 ${DESC_MAX_CHARS} 字（不含单号，当前 ${[...desc].length} 字）：${subj}`;
+  if ([...desc].length > f_DESC_MAX_CHARS) {
+    return `提交消息描述超过 ${f_DESC_MAX_CHARS} 字（不含单号，当前 ${[...desc].length} 字）：${subj}`;
   }
   return null;
 }
@@ -92,8 +92,8 @@ export function validateCommitSubject(subject, itemId) {
 // 账本；存量 CMT done 回执核验记录同口径）的完整 hash；失败/跳过/中断不计入——与
 // 「不得仅凭存在任意 Git hash 推定条目已提交」口径一致。同一条目多次运行按创建时间序
 // 合并去重；返回 Map<itemId, record>。
-export function committedItemIndex(dataDir) {
-  const dir = commitRunsDir(dataDir);
+export function i_committedItemIndex(dataDir) {
+  const dir = f_commitRunsDir(dataDir);
   const byItem = new Map();
   if (!fs.existsSync(dir)) return byItem;
   const runs = fs.readdirSync(dir)

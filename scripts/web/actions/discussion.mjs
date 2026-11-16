@@ -1,20 +1,20 @@
 // 前端业务 action。
-export const DISCUSSION_PHASE_HINT = Object.freeze({
+const f_DISCUSSION_PHASE_HINT = Object.freeze({
   recording: '逐轮记录中', waiting: '等待纪要', ready: '纪要已生成', drafts: '有待创建草稿',
   error: '纪要读取失败', none: '外部会话中', archived: '成果已保留',
 });
-export const discussionDraftKey = (discId, draftId) => `${discId}/${draftId}`;
+const f_discussionDraftKey = (discId, draftId) => `${discId}/${draftId}`;
 
 // REQ-20261007-001：oncall 业务流程。状态与显示回调显式传入，DOM 和控件事件留在 View。
 // 工厂只建立闭包；API、计时器与持久化均在用户操作或刷新时执行。
-export function createDiscussionActions(components) {
+function f_createDiscussionActions(components) {
   const {
-    PHASE_HINT = DISCUSSION_PHASE_HINT,
+    PHASE_HINT = f_DISCUSSION_PHASE_HINT,
     readListScroll = () => 0, setDetailOpen,
     FILTERS = [['discussing'], ['archived']],
     DISC_TABS = [{key:'minutes'},{key:'rounds'},{key:'actions'}], DISC_DEFAULT_TAB = 'minutes',
     detailEditing,
-    draftKey = discussionDraftKey,
+    draftKey = f_discussionDraftKey,
     emitState,
 
     renderDetail,
@@ -30,16 +30,16 @@ export function createDiscussionActions(components) {
     if (state.board) renderList();
   }
 
-  function apiUrl(pathname) {
+  function i_apiUrl(pathname) {
     const p = state.project;
     if (!p) return pathname;
     return `${pathname}${pathname.includes('?') ? '&' : '?'}project=${encodeURIComponent(p)}`;
   }
 
   async function api(pathname, opts) {
-    const r = await fetch(apiUrl(pathname), opts);
+    const r = await fetch(i_apiUrl(pathname), opts);
     let j = {};
-    try { j = await r.json(); } catch {}
+    try { j = await r.json(); } catch { j = {}; /* 响应非 JSON：保持空对象走下方状态码分支 */ }
     if (!r.ok) throw new Error(j.error || `${r.status} ${r.statusText}`);
     return j;
   }
@@ -216,8 +216,8 @@ export function createDiscussionActions(components) {
       }
       renderView();
       if (state.selectedId) await refreshDetail();
-    } catch {
-      /* 主轮询已有离线指示 */
+    } catch (error) {
+      console.debug('discussion：看板刷新失败（主轮询已有离线指示），保留现有内容', error); // 轮询路径不打断界面
     }
   }
 
@@ -273,7 +273,7 @@ export function createDiscussionActions(components) {
   function createCandidates(createdIds) { if(state.detail)doCreate((state.detail.candidates||[]).filter(x=>!createdIds.has(x.id))); }
   return { updateDraft, finishDraftEditing, createCandidates, openItem, closeDetail, snapshot, restoreView, discTabOf,
     setQuery,
-    apiUrl,
+    apiUrl: i_apiUrl,
     api,
     phaseHintOf,
     searchStats,
@@ -288,5 +288,5 @@ export function createDiscussionActions(components) {
   };
 }
 
-// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { DISCUSSION_PHASE_HINT, discussionDraftKey, createDiscussionActions };
+// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { DISCUSSION_PHASE_HINT: f_DISCUSSION_PHASE_HINT, discussionDraftKey: f_discussionDraftKey, createDiscussionActions: f_createDiscussionActions };

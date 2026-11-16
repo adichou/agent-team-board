@@ -19,29 +19,29 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 
-export const CONFIRM_KINDS = ['develop', 'analyze'];
-export const BLOCK_TYPES = { develop: 'commit', analyze: 'analysis' };
-export const CONFIRM_STATES = ['waiting', 'confirmed', 'resolved', 'closed-done', 'cancelled'];
-export const CONFIRM_STATE_LABEL = {
+
+
+
+export const i_CONFIRM_STATE_LABEL = {
   waiting: '待人工确认',
   confirmed: '已确认续跑',
   resolved: '已确认恢复',
   'closed-done': '随完成闭环',
   cancelled: '已作废',
 };
-export const BLOCK_TYPE_LABEL = {
+export const i_BLOCK_TYPE_LABEL = {
   commit: '待人工确认提交',
   analysis: '待人工确认分析',
 };
-export const KIND_LABEL = { develop: 'AI 开发', analyze: 'AI 分析' };
-export const REASON_MAX_CHARS = 200; // 挂起原因短句上限（与批次回执 reason 同口径）
-export const CONFIRM_TEXT_MAX_CHARS = 400; // 问题 / 背景 / 处理说明共用短文本上限
-export const CONFIRM_MAX_QUESTIONS = 20;
+export const i_KIND_LABEL = { develop: 'AI 开发', analyze: 'AI 分析' };
+export const i_REASON_MAX_CHARS = 200; // 挂起原因短句上限（与批次回执 reason 同口径）
+export const i_CONFIRM_TEXT_MAX_CHARS = 400; // 问题 / 背景 / 处理说明共用短文本上限
+export const i_CONFIRM_MAX_QUESTIONS = 20;
 
 // BUG-20260915-004 挂起原因保头保尾截断：超限时保留头段（现象开头：命令与路径前缀）与
 // 尾段（结论段，如 index.lock': File exists / 已提交 N 组），中段以省略号衔接——不再
 // slice 拦腰截断把报错中段整段丢掉；完整原文由 errorFull / 运行明细另存，展示层折叠查看。
-export function clipReasonKeepEnds(text, maxChars) {
+export function i_clipReasonKeepEnds(text, maxChars) {
   const s = String(text ?? '');
   const chars = [...s];
   const max = Math.max(20, Math.floor(Number(maxChars) || 0));
@@ -67,13 +67,13 @@ function f_ensureLedger(dataDir) {
   fs.mkdirSync(path.join(dataDir, 'runtime', 'confirms'), { recursive: true });
   const gi = path.join(dataDir, 'runtime', '.gitignore');
   let cur = '';
-  try { cur = fs.readFileSync(gi, 'utf8'); } catch {}
+  try { cur = fs.readFileSync(gi, 'utf8'); } catch { cur = ''; } // .gitignore 缺失：视为空文件，由下方统一补写
   if (!cur.split('\n').includes('confirms/')) {
     fs.writeFileSync(gi, cur.replace(/\n*$/, '\n') + 'confirms/\n');
   }
 }
 
-export function readConfirms(dataDir) {
+export function i_readConfirms(dataDir) {
   try {
     const j = JSON.parse(fs.readFileSync(f_confirmsFile(dataDir), 'utf8'));
     if (j && typeof j === 'object') {
@@ -83,7 +83,9 @@ export function readConfirms(dataDir) {
         archived: j.archived && typeof j.archived === 'object' ? j.archived : {},
       };
     }
-  } catch { /* 缺失/损坏：视为无记录 */ }
+  } catch {
+    return { version: 1, items: {}, archived: {} }; // 账本缺失/损坏：视为无记录
+  }
   return { version: 1, items: {}, archived: {} };
 }
 
@@ -93,41 +95,29 @@ function f_writeConfirms(dataDir, confirms) {
 }
 
 // 条目当前（最近一轮）挂起确认记录；无记录返回 null
-export function confirmOf(dataDir, itemId) {
-  return readConfirms(dataDir).items[itemId] || null;
+export function i_confirmOf(dataDir, itemId) {
+  return i_readConfirms(dataDir).items[itemId] || null;
 }
 
 // 活动记录（waiting；分析已确认续跑的 confirmed 仍是活动轮——续跑未收尾前不得开新一轮）
-export function activeConfirmOf(dataDir, itemId) {
-  const rec = confirmOf(dataDir, itemId);
+export function i_activeConfirmOf(dataDir, itemId) {
+  const rec = i_confirmOf(dataDir, itemId);
   return rec && (rec.state === 'waiting' || rec.state === 'confirmed') ? rec : null;
 }
 
 // 项目级活动记录（队列守卫用）：按 kind 过滤，最早声明在前
-export function activeConfirms(dataDir, kind = null) {
-  let recs = Object.values(readConfirms(dataDir).items)
-    .filter((r) => r.state === 'waiting' || r.state === 'confirmed');
-  if (kind) recs = recs.filter((r) => r.kind === kind);
-  recs.sort((a, b) =>
-    String(a.declaredAt || '').localeCompare(String(b.declaredAt || '')) ||
-    String(a.itemId || '').localeCompare(String(b.itemId || '')));
-  return recs;
-}
 
-export function activeDevelopConfirm(dataDir) {
-  return activeConfirms(dataDir, 'develop')[0] || null;
-}
 
-export function activeAnalyzeConfirm(dataDir) {
-  return activeConfirms(dataDir, 'analyze')[0] || null;
-}
+
+
+
 
 // 队列/认领守卫口径（比 active 更窄）：只看 state=waiting——
 //   · develop：resolved 已闭环不阻塞；confirmed 不存在于 develop 轮；
 //   · analyze：confirmed 表示答案已回传、条目已重排队首续跑——队列必须能派发该条目
 //     （续跑未收尾期间下一条本就轮不到；不能因 confirmed 记录暂停整队）。
-export function waitingConfirms(dataDir, kind = null) {
-  let recs = Object.values(readConfirms(dataDir).items).filter((r) => r.state === 'waiting');
+function f_waitingConfirms(dataDir, kind = null) {
+  let recs = Object.values(i_readConfirms(dataDir).items).filter((r) => r.state === 'waiting');
   if (kind) recs = recs.filter((r) => r.kind === kind);
   recs.sort((a, b) =>
     String(a.declaredAt || '').localeCompare(String(b.declaredAt || '')) ||
@@ -135,25 +125,25 @@ export function waitingConfirms(dataDir, kind = null) {
   return recs;
 }
 
-export function waitingDevelopConfirm(dataDir) {
-  return waitingConfirms(dataDir, 'develop')[0] || null;
+export function i_waitingDevelopConfirm(dataDir) {
+  return f_waitingConfirms(dataDir, 'develop')[0] || null;
 }
 
-export function waitingAnalyzeConfirm(dataDir) {
-  return waitingConfirms(dataDir, 'analyze')[0] || null;
+export function i_waitingAnalyzeConfirm(dataDir) {
+  return f_waitingConfirms(dataDir, 'analyze')[0] || null;
 }
 
 // 保存（整体替换该条目记录；调用方保证结构合法——confirm-store 负责校验）
-export function saveConfirmRecord(dataDir, itemId, rec) {
-  const confirms = readConfirms(dataDir);
+export function i_saveConfirmRecord(dataDir, itemId, rec) {
+  const confirms = i_readConfirms(dataDir);
   confirms.items[itemId] = { ...rec, updatedAt: new Date().toISOString() };
   f_writeConfirms(dataDir, confirms);
   return confirms.items[itemId];
 }
 
 // 当前轮终态归档（新一轮声明前调用）：旧记录移入 archived[itemId]
-export function archiveConfirmRecord(dataDir, itemId) {
-  const confirms = readConfirms(dataDir);
+export function i_archiveConfirmRecord(dataDir, itemId) {
+  const confirms = i_readConfirms(dataDir);
   const cur = confirms.items[itemId];
   if (!cur) return confirms;
   confirms.archived[itemId] = [...(confirms.archived[itemId] || []), cur];
@@ -162,9 +152,7 @@ export function archiveConfirmRecord(dataDir, itemId) {
   return confirms;
 }
 
-export function archivedRounds(dataDir, itemId) {
-  return (readConfirms(dataDir).archived[itemId] || []).length;
-}
+
 
 // ---------- BUG-20260915-008 核验/确认异步任务账本（服务进程运行态持久化） ----------
 // <dataDir>/confirms/tasks.json → { version, tasks: { [itemId]: task } }（每条目仅最近一次任务）。
@@ -176,19 +164,21 @@ function f_confirmTasksFile(dataDir) {
   return path.join(dataDir, 'runtime', 'confirms', 'tasks.json');
 }
 
-export function readConfirmTasks(dataDir) {
+export function i_readConfirmTasks(dataDir) {
   try {
     const j = JSON.parse(fs.readFileSync(f_confirmTasksFile(dataDir), 'utf8'));
     if (j && typeof j === 'object' && j.tasks && typeof j.tasks === 'object') {
       return { version: 1, tasks: j.tasks };
     }
-  } catch { /* 缺失/损坏：视为无任务 */ }
+  } catch {
+    return { version: 1, tasks: {} }; // 任务账本缺失/损坏：视为无任务
+  }
   return { version: 1, tasks: {} };
 }
 
 // 保存/覆盖单条任务（整体替换该条目任务记录；调用方保证结构合法）
-export function saveConfirmTask(dataDir, task) {
-  const ledger = readConfirmTasks(dataDir);
+export function i_saveConfirmTask(dataDir, task) {
+  const ledger = i_readConfirmTasks(dataDir);
   ledger.tasks[task.itemId] = task;
   f_ensureLedger(dataDir);
   f_writeJsonAtomic(f_confirmTasksFile(dataDir), ledger);
@@ -196,13 +186,13 @@ export function saveConfirmTask(dataDir, task) {
 }
 
 // 条目最近一次任务（running / done / failed / interrupted）；无任务返回 null
-export function confirmTaskOf(dataDir, itemId) {
-  return readConfirmTasks(dataDir).tasks[itemId] || null;
+export function i_confirmTaskOf(dataDir, itemId) {
+  return i_readConfirmTasks(dataDir).tasks[itemId] || null;
 }
 
 // ---------- 分析问题口径 ----------
 
-export function unansweredRequired(rec) {
+export function i_unansweredRequired(rec) {
   if (!rec || !Array.isArray(rec.questions)) return [];
   return rec.questions
     .filter((q) => q.required !== false)
@@ -210,13 +200,13 @@ export function unansweredRequired(rec) {
     .map((q) => q.id);
 }
 
-export function answeredCount(rec) {
+export function i_answeredCount(rec) {
   if (!rec || !Array.isArray(rec.questions)) return 0;
   return rec.questions.filter((q) => q.answer != null && String(q.answer).trim()).length;
 }
 
 // 问题与文档版本绑定（C19：新一轮声明/文档被改即过期）：轮次 + 声明时间 + 文档指纹
-export function questionsVersionOf(rec) {
+export function i_questionsVersionOf(rec) {
   return `r${rec.round || 1}@${rec.declaredAt}@${rec.docsFingerprint || ''}`;
 }
 
@@ -226,7 +216,7 @@ export function questionsVersionOf(rec) {
 // 由 confirm 机制在声明 / 作答 / 核验 / 确认 / 恢复 / 作废后整体重渲染（与 hold 的 decisions.md 同口径）。
 
 // 留痕文档路径（runtime 域；测试 / CLI 提示与实现共用同一口径）
-export function confirmationsDocFile(dataDir, itemId) {
+function f_confirmationsDocFile(dataDir, itemId) {
   return path.join(dataDir, 'runtime', 'confirms', 'confirmations', `${itemId}.md`);
 }
 
@@ -270,7 +260,7 @@ function f_commitFilesSection(rec) {
 function f_analysisQuestionsSection(rec) {
   const lines = [];
   if (rec.background) lines.push(`- 背景：${rec.background}`);
-  lines.push(`- 问题 ${rec.questions.length} 项：已答 ${answeredCount(rec)} · 必答未答 ${unansweredRequired(rec).length}`);
+  lines.push(`- 问题 ${rec.questions.length} 项：已答 ${i_answeredCount(rec)} · 必答未答 ${i_unansweredRequired(rec).length}`);
   lines.push('');
   lines.push('| # | 问题 | 必答 | 选项 | 人工答复 | 作答 |');
   lines.push('| -- | ---- | ---- | ---- | -------- | ---- |');
@@ -291,8 +281,8 @@ function f_analysisQuestionsSection(rec) {
 }
 
 function f_roundSection(rec, { current = false } = {}) {
-  const label = CONFIRM_STATE_LABEL[rec.state] || rec.state;
-  const blockLabel = BLOCK_TYPE_LABEL[rec.blockType] || rec.blockType;
+  const label = i_CONFIRM_STATE_LABEL[rec.state] || rec.state;
+  const blockLabel = i_BLOCK_TYPE_LABEL[rec.blockType] || rec.blockType;
   const lines = [];
   lines.push(`## 第 ${rec.round || 1} 轮${current ? '（当前）' : ''} · ${label} · ${blockLabel}`);
   lines.push('');
@@ -314,8 +304,8 @@ function f_roundSection(rec, { current = false } = {}) {
   return lines.join('\n');
 }
 
-export function renderConfirmDoc(dataDir, itemId, title) {
-  const confirms = readConfirms(dataDir);
+export function i_renderConfirmDoc(dataDir, itemId, title) {
+  const confirms = i_readConfirms(dataDir);
   const cur = confirms.items[itemId] || null;
   const past = confirms.archived[itemId] || [];
   if (!cur && !past.length) return false;
@@ -331,7 +321,7 @@ export function renderConfirmDoc(dataDir, itemId, title) {
     for (const rec of past) parts.push(f_roundSection(rec), '');
   }
   try {
-    const file = confirmationsDocFile(dataDir, itemId);
+    const file = f_confirmationsDocFile(dataDir, itemId);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, parts.join('\n').replace(/\n*$/, '\n'));
     return true;

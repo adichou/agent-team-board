@@ -29,22 +29,22 @@
 // 退出码：0 放行；2 拒绝（stderr 原因会反馈给 Agent）；其他非零视为错误。
 
 import fs from 'litenvi-node/lite-fs.mjs'; // 皮下门面（与 atb.mjs 同形态）：未 mock 时逐方法透传原生 fs；测试经虚拟 node 进程内执行时可读到暂存 stdin（fd 0）与内存卷看板世界
-import os from 'node:os';
+import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateCommitSubject } from './lib/commit-store.mjs';
-import { PUBLISH_DOC_KEYS, customDocsOf } from './lib/publish-flow.mjs';
+import { i_validateCommitSubject } from './lib/commit-store.mjs';
+import { i_PUBLISH_DOC_KEYS, i_customDocsOf } from './lib/publish-flow.mjs';
 
 const mode = process.argv[2];
 
 let raw = '';
 try {
   raw = fs.readFileSync(0, 'utf8');
-} catch {}
+} catch { raw = ''; } // stdin 不可读：按空输入处理，守卫降级为放行（钩子输入缺失不应阻断会话）
 let hook = {};
 try {
   hook = JSON.parse(raw);
-} catch {}
+} catch { hook = {}; } // 输入非合法 JSON：按空 hook 处理（toolInput 为空 → 全部检查落空并放行）
 
 const toolInput = hook.tool_input || {};
 
@@ -96,18 +96,18 @@ const CLAIM_LOCK_STALE_MS = 24 * 60 * 60 * 1000;
 let exemptRootDocsCache = null;
 function f_exemptRootDocNames() {
   if (exemptRootDocsCache) return exemptRootDocsCache;
-  const names = new Set(PUBLISH_DOC_KEYS.map((key) => `${key}.md`));
+  const names = new Set(i_PUBLISH_DOC_KEYS.map((key) => `${key}.md`));
   const versionsRoot = path.join(PLUGIN_ROOT, 'agent-team-board', 'runtime', 'builds', 'versions');
   let versionDirs = [];
   try {
     versionDirs = fs.readdirSync(versionsRoot);
-  } catch { /* 无看板版本记录（如缓存安装形态）→ 仅标准四类 */ }
+  } catch { versionDirs = []; } // 无看板版本记录（如缓存安装形态）→ 按空清单处理，仅标准四类豁免
   for (const name of versionDirs) {
     if (!/^BLD-\d{8}-\d{3}$/.test(name)) continue;
     try {
       const v = JSON.parse(fs.readFileSync(path.join(versionsRoot, name, 'version.json'), 'utf8'));
-      for (const key of customDocsOf(v)) names.add(`${key}.md`);
-    } catch { /* 单条版本记录损坏不影响其余 */ }
+      for (const key of i_customDocsOf(v)) names.add(`${key}.md`);
+    } catch { continue; } // 单条版本记录损坏不影响其余：跳过该版本目录继续
   }
   exemptRootDocsCache = names;
   return names;
@@ -177,9 +177,7 @@ function f_pluginSourceHitAbsOf(absPath) {
   return absNorm;
 }
 
-function realpathAncestralHitsPluginRoot(absPath) {
-  return f_pluginSourceHitAbsOf(absPath) !== null;
-}
+
 
 // ---------- BUG-20260927-001：发布文档引用的本地图片 ----------
 // 豁免发布文档正文可引用仓库内本地图片作插图，但既有豁免口径精确到文档单文件，图片既不能
@@ -213,7 +211,7 @@ function f_localImageRefsOf(text) {
 function f_localImageRefRel(rawRef) {
   let ref = String(rawRef || '').trim();
   if (!ref) return null;
-  try { ref = decodeURIComponent(ref); } catch { /* 含非法 % 序列按原文判定 */ }
+  try { ref = decodeURIComponent(ref); } catch { ref = String(rawRef || '').trim(); } // 含非法 % 序列：保持未解码原文继续判定
   if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) return null; // https: / data: / mailto: 等带 scheme
   if (ref.startsWith('//') || ref.startsWith('/') || ref.startsWith('#')) return null;
   const relPosix = path.relative(PLUGIN_ROOT, path.resolve(PLUGIN_ROOT, ref)).split(path.sep).join('/');
@@ -267,15 +265,17 @@ function f_hasValidClaimLock(cwd) {
   for (;;) {
     const locks = path.join(dir, 'agent-team-board', 'runtime', '.locks');
     if (fs.existsSync(locks)) {
+      let lockFiles = [];
       try {
-        for (const f of fs.readdirSync(locks)) {
-          if (!f.endsWith('.lock')) continue;
-          try {
-            const st = fs.statSync(path.join(locks, f));
-            if (Date.now() - st.mtimeMs < CLAIM_LOCK_STALE_MS) return true;
-          } catch {}
-        }
-      } catch {}
+        lockFiles = fs.readdirSync(locks);
+      } catch { lockFiles = []; } // 锁目录不可读：按空清单处理，走下方「无有效锁」回落
+      for (const f of lockFiles) {
+        if (!f.endsWith('.lock')) continue;
+        try {
+          const st = fs.statSync(path.join(locks, f));
+          if (Date.now() - st.mtimeMs < CLAIM_LOCK_STALE_MS) return true;
+        } catch { continue; } // 单个锁文件 stat 失败：跳过该锁，继续检查其余
+      }
       return false; // 找到看板但无有效锁
     }
     const parent = path.dirname(dir);
@@ -711,9 +711,9 @@ function f_sedFileOperands(tokens, sedIndex) {
 function f_rewriteTargetTokens(tokens) {
   const targets = [];
   const isFlag = (t) => t.length > 1 && t.startsWith('-');
-  const commandOps = (start, { lastOnly = false, withTargetDir = false } = {}) => {
+  const commandOps = (i_start, { lastOnly = false, withTargetDir = false } = {}) => {
     const ops = [];
-    for (let i = start; i < tokens.length; i++) {
+    for (let i = i_start; i < tokens.length; i++) {
       const t = tokens[i];
       if (t === '--') { for (let k = i + 1; k < tokens.length; k++) ops.push(tokens[k]); break; }
       if (t === '<') { i++; continue; } // 输入重定向对 < 来源：是读取目标，不是写目标
@@ -872,8 +872,8 @@ function f_gitAtCommandPosition(tokens) {
 
 // 解析 git [全局选项] <子命令>。仅静态可核验的形态给出 subcommand；--git-dir /
 // --work-tree 等改变仓库落点的全局选项与带值不明的短选项按 blocked 保守拦。
-function f_parseGitInvocation(tokens, start) {
-  let i = start + 1;
+function f_parseGitInvocation(tokens, i_start) {
+  let i = i_start + 1;
   let cwdBase = null;
   for (; i < tokens.length; i++) {
     const tok = tokens[i];
@@ -904,11 +904,11 @@ function f_parseGitInvocation(tokens, start) {
 // git commit 参数解析：静态可核验的 -m/--message 消息与 pathspec；消息来源不可知
 // （-F/-t/-C 复用消息/无 -m）、范围语义不可静态核验（-a/--amend/-o/-i/-p/--fixup 等）、
 // 未知选项一律 blocked（定案：非授权形态拦，含 --amend——改写上一笔提交超出放行语义）。
-function f_parseCommitArgs(tokens, start) {
+function f_parseCommitArgs(tokens, i_start) {
   const messages = [];
   const pathspecs = [];
   let blocked = false;
-  for (let i = start; i < tokens.length; i++) {
+  for (let i = i_start; i < tokens.length; i++) {
     const tok = tokens[i];
     if (tok === '--') { pathspecs.push(...tokens.slice(i + 1)); break; }
     if (tok.startsWith('--')) {
@@ -1184,7 +1184,7 @@ if (mode === 'bash') {
           const docCommitOk = !args.blocked
             && args.pathspecs.length > 0
             && subjectId !== null
-            && validateCommitSubject(subjectLine, subjectId[0]) === null
+            && i_validateCommitSubject(subjectLine, subjectId[0]) === null
             && args.pathspecs.every((spec) => f_pathspecIsExemptRootDoc(spec, base)
               || f_pathspecIsReferencedRootDocImage(spec, base)); // BUG-20260927-001：文档引用的本地图片
           const allowed = itemDataOk || docCommitOk;

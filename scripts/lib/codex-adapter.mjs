@@ -7,13 +7,14 @@
 // CLI 参数由静态预检按本机实际命令核验；resume 工作目录由 spawn.cwd 指定。
 
 import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
-import { validateModelId, validateReasoningEffort, classifyModelFailure } from './codex-model-config.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+const { spawn, execFileSync } = liteChildProcess;
+import { i_validateModelId, i_validateReasoningEffort, i_classifyModelFailure } from './codex-model-config.mjs';
 
 // 参数构造：数组直传 spawn，绝无 shell 拼接；'-' 表示提示词从 stdin 读
 // REQ-20260906-024：model/reasoningEffort 为有类型字段（HTTP 不接收任意 CLI 参数）。
 // 模型与强度必须成对出现：只覆盖其一会让另一个落在别的模型的默认值上，故缺一即全部不传。
-export function buildExecArgs({ projectRoot, finalMessageFile, resumeThreadId, allowNonGit = false, extraArgs = [], model = null, reasoningEffort = null }) {
+export function i_buildExecArgs({ projectRoot, finalMessageFile, resumeThreadId, allowNonGit = false, extraArgs = [], model = null, reasoningEffort = null }) {
   if (typeof projectRoot !== 'string' || !path.isAbsolute(projectRoot)) {
     throw new Error(`projectRoot 必须是绝对路径：${projectRoot}`);
   }
@@ -23,9 +24,9 @@ export function buildExecArgs({ projectRoot, finalMessageFile, resumeThreadId, a
     throw new Error('模型与推理强度必须同时提供（只覆盖其一会让另一项落在其他模型的默认值上）');
   }
   if (hasModel) {
-    const m = validateModelId(model);
+    const m = i_validateModelId(model);
     if (!m.ok) throw new Error(`模型 ID 非法：${m.error}`);
-    const e = validateReasoningEffort(reasoningEffort);
+    const e = i_validateReasoningEffort(reasoningEffort);
     if (!e.ok) throw new Error(`推理强度非法：${e.error}`);
   }
   const args = ['exec'];
@@ -49,7 +50,7 @@ export function buildExecArgs({ projectRoot, finalMessageFile, resumeThreadId, a
 }
 
 // 流式行解析：push() 喂 chunk，flush() 输出无尾换行的残行；CRLF 归一
-export function createLineParser(onLine) {
+function f_createLineParser(onLine) {
   let buf = '';
   return {
     push(chunk) {
@@ -74,7 +75,7 @@ export function createLineParser(onLine) {
 
 // 进程启动时刻（macOS 无 /proc，用 ps lstart；读取失败返回 null）
 // 与 PID 一起构成本次归属的身份指纹：重启后核对旧记录时防止 PID 复用误杀
-export function readPidStartTime(pid) {
+export function i_readPidStartTime(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return null;
   try {
     const out = execFileSync('ps', ['-p', String(pid), '-o', 'lstart='], { timeout: 2000, encoding: 'utf8' }).trim();
@@ -87,11 +88,11 @@ export function readPidStartTime(pid) {
 // 环境级失败分类（C14）：auth/quota 暂停执行器；network 按配置退避重试
 // REQ-20260906-024：模型类错误单独分类（M09/M10）——结构化特征优先，
 // 泛化 HTTP 400/404/429 不归为模型问题（保持 unknown 交人工核对）。
-export function classifyFailure(stderr, code) {
+export function i_classifyFailure(stderr, code) {
   const s = String(stderr || '');
   if (/not inside a trusted directory|not a git repository|skip-git-repo-check was not specified/i.test(s)) return { kind: 'project', retryable: false };
   if (/unexpected argument|unrecognized (?:option|argument)|unknown (?:option|argument)/i.test(s)) return { kind: 'cli-args', retryable: false };
-  const model = classifyModelFailure(s);
+  const model = i_classifyModelFailure(s);
   if (model) return { ...model, retryable: false };
   if (/\b401\b|unauthorized|not logged in|login required|auth/i.test(s)) return { kind: 'auth', retryable: false };
   if (/\b429\b|usage limit|quota|rate limit|余额|额度/i.test(s)) return { kind: 'quota', retryable: false };
@@ -126,7 +127,7 @@ const f_groupAlive = (pgid) => {
  *   cancel(reason) 幂等：SIGINT 组中断 → cancelGraceMs → SIGKILL 组强杀 → 等 exit
  * spawnArgs：夹具用（真 CLI 时省略，args[0] 即子命令）；envMode：注入受控环境变量。
  */
-export function startCodexExec({
+export function i_startCodexExec({
   cliPath,
   spawnArgs = null,     // 测试接缝：以 [fixture, ...] 形式替换被拉起目标
   projectRoot,
@@ -145,7 +146,7 @@ export function startCodexExec({
   onStderr = () => {},
   onPid = () => {},
 } = {}) {
-  const args = buildExecArgs({ projectRoot, finalMessageFile, resumeThreadId, allowNonGit, extraArgs, model, reasoningEffort });
+  const args = i_buildExecArgs({ projectRoot, finalMessageFile, resumeThreadId, allowNonGit, extraArgs, model, reasoningEffort });
   const fullArgs = spawnArgs ? [...spawnArgs, ...args] : args;
 
   let child;
@@ -168,7 +169,7 @@ export function startCodexExec({
   }
 
   const pid = child.pid ?? null;
-  const pidStartTime = pid ? readPidStartTime(pid) : null;
+  const pidStartTime = pid ? i_readPidStartTime(pid) : null;
   onPid(pid);
 
   const state = {
@@ -183,7 +184,7 @@ export function startCodexExec({
   let resolvePromise;
   const promise = new Promise((resolve) => { resolvePromise = resolve; });
 
-  const stdoutParser = createLineParser((line) => {
+  const stdoutParser = f_createLineParser((line) => {
     let evt = null;
     try {
       evt = JSON.parse(line);
@@ -207,8 +208,9 @@ export function startCodexExec({
   });
 
   const killGroup = (sig) => {
-    try { process.kill(-pid, sig); } catch {}
-    try { child.kill(sig); } catch {} // 组杀兜底单杀（主进程异常时）
+    // 进程组可能已整体退出（ESRCH 属终止竞态常态）：忽略；其余失败记录不阻断终止流程
+    try { process.kill(-pid, sig); } catch (error) { if (error.code !== 'ESRCH') console.warn(`进程组信号发送失败（忽略）：${error.message}`); }
+    try { child.kill(sig); } catch (error) { console.warn(`主进程信号发送失败（忽略）：${error.message}`); } // 组杀兜底单杀（主进程异常时）
   };
 
   let graceTimer = null;
@@ -222,7 +224,7 @@ export function startCodexExec({
     if (graceTimer.unref) graceTimer.unref();
   };
 
-  function cancel() { interrupt('user'); }
+  function i_cancel() { interrupt('user'); }
   const stopping = () => state.stopping;
 
   let timeoutTimer = null;
@@ -235,7 +237,7 @@ export function startCodexExec({
     stdoutParser.flush(); // 尾行（无换行）不丢
     if (graceTimer) clearTimeout(graceTimer);
     if (timeoutTimer) clearTimeout(timeoutTimer);
-    try { child.stdin.destroy(); } catch {}
+    try { child.stdin.destroy(); } catch (error) { console.warn(`子进程 stdin 关闭失败（忽略）：${error.message}`); } // 尽力而为清理，不阻断收尾
 
     // CLI 退出 ≠ 组内工具已停：观察窗口内组仍存活则组强杀（仅本次归属的组）
     const deadline = Date.now() + settleMs;
@@ -274,5 +276,5 @@ export function startCodexExec({
   child.stdin.write(prompt == null ? '' : String(prompt));
   child.stdin.end();
 
-  return { pid, args, promise, cancel, stopping, get spawnError() { return spawnErr; } };
+  return { pid, args, promise, cancel: i_cancel, stopping, get spawnError() { return spawnErr; } };
 }

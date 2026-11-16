@@ -14,12 +14,12 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { AtbError, acquireLock, writeJsonAtomic } from './core.mjs';
-import { publishDocFiles, docLangsOf } from './publish-flow.mjs';
+import { i_AtbError, i_acquireLock, i_writeJsonAtomic } from './core.mjs';
+import { i_publishDocFiles, i_docLangsOf } from './publish-flow.mjs';
 
-export const SUMMARY_FILE_STATES = ['pending', 'summarizing', 'summarized'];
-export const SUMMARY_RUN_PHASES = ['running', 'done', 'failed'];
-export const SUMMARY_REASON_MAX_CHARS = 200;
+const f_SUMMARY_FILE_STATES = ['pending', 'summarizing', 'summarized'];
+const f_SUMMARY_RUN_PHASES = ['running', 'done', 'failed'];
+const f_SUMMARY_REASON_MAX_CHARS = 200;
 
 const f_readJson = (file) => {
   try {
@@ -30,24 +30,24 @@ const f_readJson = (file) => {
 };
 const f_nowIso = () => new Date().toISOString();
 
-export function docsSummaryDir(dataDir) {
+function f_docsSummaryDir(dataDir) {
   return path.join(dataDir, 'runtime', 'docs-summary');
 }
-export function docsSummaryRunsDir(dataDir) {
-  return path.join(docsSummaryDir(dataDir), 'runs');
+function f_docsSummaryRunsDir(dataDir) {
+  return path.join(f_docsSummaryDir(dataDir), 'runs');
 }
-export function docsSummaryRunDir(dataDir, runId) {
-  if (!/^sum-\d{8}-\d{6}-[0-9a-f]{4,}$/.test(String(runId))) throw new AtbError(`非法 runId：${runId}`);
-  return path.join(docsSummaryRunsDir(dataDir), runId);
+function f_docsSummaryRunDir(dataDir, runId) {
+  if (!/^sum-\d{8}-\d{6}-[0-9a-f]{4,}$/.test(String(runId))) throw new i_AtbError(`非法 runId：${runId}`);
+  return path.join(f_docsSummaryRunsDir(dataDir), runId);
 }
 
 // 幂等初始化：目录 + .gitignore（执行账本不进版本控制）
-export function ensureDocsSummary(dataDir) {
-  fs.mkdirSync(docsSummaryRunsDir(dataDir), { recursive: true });
+function f_ensureDocsSummary(dataDir) {
+  fs.mkdirSync(f_docsSummaryRunsDir(dataDir), { recursive: true });
   const gi = path.join(dataDir, 'runtime', '.gitignore');
   const wanted = 'docs-summary/runs/';
   let cur = '';
-  try { cur = fs.readFileSync(gi, 'utf8'); } catch {}
+  try { cur = fs.readFileSync(gi, 'utf8'); } catch { cur = ''; } // .gitignore 缺失：视为空文件，由下方统一补写
   if (!cur.split('\n').includes(wanted)) fs.writeFileSync(gi, cur.replace(/\n*$/, '\n') + wanted + '\n');
 }
 
@@ -73,25 +73,29 @@ function f_readSummaryLock(dataDir) {
 function f_releaseSummaryLockIf(dataDir, pred) {
   const lock = f_readSummaryLock(dataDir);
   if (lock && pred(lock)) {
-    try { fs.unlinkSync(f_summaryLockPath(dataDir)); } catch { /* 已释放 */ }
+    try {
+      fs.unlinkSync(f_summaryLockPath(dataDir));
+    } catch (error) {
+      console.warn('总结锁文件清理失败（不阻断，后续加锁走陈旧锁判定）', error); // 并发下锁可能已被对方释放
+    }
   }
 }
 
 // ---------- 账本读写 ----------
 
-export function getSummaryRun(dataDir, runId) {
-  const r = f_readJson(path.join(docsSummaryRunDir(dataDir, runId), 'run.json'));
-  if (!r || r.runId !== runId) throw new AtbError(`找不到 AI 总结执行：${runId}`);
+export function i_getSummaryRun(dataDir, runId) {
+  const r = f_readJson(path.join(f_docsSummaryRunDir(dataDir, runId), 'run.json'));
+  if (!r || r.runId !== runId) throw new i_AtbError(`找不到 AI 总结执行：${runId}`);
   return r;
 }
 
 function f_saveSummaryRun(dataDir, run) {
   run.updatedAt = f_nowIso();
-  writeJsonAtomic(path.join(docsSummaryRunDir(dataDir, run.runId), 'run.json'), run);
+  i_writeJsonAtomic(path.join(f_docsSummaryRunDir(dataDir, run.runId), 'run.json'), run);
 }
 
 function f_listSummaryRuns(dataDir) {
-  const dir = docsSummaryRunsDir(dataDir);
+  const dir = f_docsSummaryRunsDir(dataDir);
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir)
     .map((n) => f_readJson(path.join(dir, n, 'run.json')))
@@ -99,12 +103,12 @@ function f_listSummaryRuns(dataDir) {
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
 }
 
-export function unfinishedSummaryRuns(dataDir) {
+export function i_unfinishedSummaryRuns(dataDir) {
   return f_listSummaryRuns(dataDir).filter((r) => r.phase === 'running');
 }
 
 // 最新 run（任意状态）：文档编写页 / 任务模块的展示口径（进行中 / 失败 / 已完成）
-export function latestSummaryRun(dataDir, verId = null) {
+export function i_latestSummaryRun(dataDir, verId = null) {
   const runs = verId ? f_listSummaryRuns(dataDir).filter((r) => r.verId === verId) : f_listSummaryRuns(dataDir);
   return runs.length ? runs[runs.length - 1] : null;
 }
@@ -116,24 +120,24 @@ export function latestSummaryRun(dataDir, verId = null) {
 // REQ-20260922-003：customDocs（版本记录 v.customDocs）随入参并入账本——自定义文档
 // 与标准 4 类并列逐文件回执（pending 起步，markSummaryFile 按 run 自身账本校验）。
 // 同一时间至多一个进行中的 run（锁单一，跨版本亦互斥）；重复 start 报错不排队。
-export function createSummaryRun(dataDir, { verId, owner, langs, customDocs = [] } = {}) {
+export function i_createSummaryRun(dataDir, { verId, owner, langs, customDocs = [] } = {}) {
   const id = String(verId || '').trim();
-  if (!/^BLD-\d{8}-\d{3,}$/.test(id)) throw new AtbError(`版本计划号非法：${id || '（空）'}（形如 BLD-YYYYMMDD-NNN）`);
-  ensureDocsSummary(dataDir);
-  const active = unfinishedSummaryRuns(dataDir);
+  if (!/^BLD-\d{8}-\d{3,}$/.test(id)) throw new i_AtbError(`版本计划号非法：${id || '（空）'}（形如 BLD-YYYYMMDD-NNN）`);
+  f_ensureDocsSummary(dataDir);
+  const active = i_unfinishedSummaryRuns(dataDir);
   if (active.length) {
-    throw new AtbError(
+    throw new i_AtbError(
       `已有进行中的 AI 总结任务（${active[0].verId}，owner ${active[0].owner}）：同一时间只有一轮执行；` +
       '请先完成或收尾当前任务后再启动',
     );
   }
   const runId = f_newRunId();
   const files = {};
-  const ls = docLangsOf({ langs });
+  const ls = i_docLangsOf({ langs });
   // 装默认语言（首语言）全部非单文件文件：标准 4 类 + 自定义文档默认语言 <KEY>.md
   //（BUG-20260922-002 起自定义随语言集展开，其余语言份属阶段二 AI 翻译，不进总结账本）；
   // 单文件类（LICENSE，lang=null，REQ-20260922-002 口径 B）不进 AI 总结
-  for (const f of publishDocFiles(ls, customDocs).filter((x) => x.lang === ls[0])) files[f.file] = 'pending';
+  for (const f of i_publishDocFiles(ls, customDocs).filter((x) => x.lang === ls[0])) files[f.file] = 'pending';
   const run = {
     version: 1,
     runId,
@@ -148,23 +152,23 @@ export function createSummaryRun(dataDir, { verId, owner, langs, customDocs = []
     summary: null,
     reason: null,
   };
-  fs.mkdirSync(docsSummaryRunDir(dataDir, runId), { recursive: true });
+  fs.mkdirSync(f_docsSummaryRunDir(dataDir, runId), { recursive: true });
   f_saveSummaryRun(dataDir, run);
-  acquireLock(f_summaryLockPath(dataDir), Infinity, { kind: 'summary', runId, owner: run.owner, at: f_nowIso() });
+  i_acquireLock(f_summaryLockPath(dataDir), Infinity, { kind: 'summary', runId, owner: run.owner, at: f_nowIso() });
   return run;
 }
 
 // 逐文件进度回执：summarizing（开始总结该文件）/ summarized（该文件总结完成，待人工审核）。
 // REQ-20260921-010：按 run 自身 files 账本校验（语言集随版本可变，不依赖全局固定白名单）。
-export function markSummaryFile(dataDir, runId, file, state) {
-  if (!SUMMARY_FILE_STATES.includes(state) || state === 'pending') {
-    throw new AtbError(`state 必须是 ${SUMMARY_FILE_STATES.filter((s) => s !== 'pending').join(' | ')}，得到：${state}`);
+export function i_markSummaryFile(dataDir, runId, file, state) {
+  if (!f_SUMMARY_FILE_STATES.includes(state) || state === 'pending') {
+    throw new i_AtbError(`state 必须是 ${f_SUMMARY_FILE_STATES.filter((s) => s !== 'pending').join(' | ')}，得到：${state}`);
   }
-  const run = getSummaryRun(dataDir, runId);
+  const run = i_getSummaryRun(dataDir, runId);
   if (!Object.prototype.hasOwnProperty.call(run.files || {}, String(file || ''))) {
-    throw new AtbError(`非发布文档文件：${file}（仅语言集内发布文档可回执）`);
+    throw new i_AtbError(`非发布文档文件：${file}（仅语言集内发布文档可回执）`);
   }
-  if (run.phase !== 'running') throw new AtbError(`运行 ${runId} 已收尾（${run.phase}）：不能再回执文件进度`);
+  if (run.phase !== 'running') throw new i_AtbError(`运行 ${runId} 已收尾（${run.phase}）：不能再回执文件进度`);
   run.files[file] = state;
   f_saveSummaryRun(dataDir, run);
   return run;
@@ -172,15 +176,15 @@ export function markSummaryFile(dataDir, runId, file, state) {
 
 // 收尾：done（本轮总结完成，待总结文件均进入已总结待审核）/ failed（中断，残留 summarizing
 // 回退为 pending/summarized 之前的实际完成态，不悬挂「正在总结」）。收尾释放独立锁。
-export function finishSummaryRun(dataDir, runId, { result, summary = '', reason = '' } = {}) {
-  const run = getSummaryRun(dataDir, runId);
-  if (SUMMARY_RUN_PHASES.includes(run.phase) && run.phase !== 'running') {
-    throw new AtbError(`运行 ${runId} 已收尾（${run.phase}），同一运行不得重复回执`);
+export function i_finishSummaryRun(dataDir, runId, { result, summary = '', reason = '' } = {}) {
+  const run = i_getSummaryRun(dataDir, runId);
+  if (f_SUMMARY_RUN_PHASES.includes(run.phase) && run.phase !== 'running') {
+    throw new i_AtbError(`运行 ${runId} 已收尾（${run.phase}），同一运行不得重复回执`);
   }
   if (result === 'done') {
     const s = String(summary || '').trim();
-    if (!s) throw new AtbError('done 回执必须携带 summary（要点，≤200 字）');
-    if ([...s].length > SUMMARY_REASON_MAX_CHARS) throw new AtbError(`summary 超过 ${SUMMARY_REASON_MAX_CHARS} 字`);
+    if (!s) throw new i_AtbError('done 回执必须携带 summary（要点，≤200 字）');
+    if ([...s].length > f_SUMMARY_REASON_MAX_CHARS) throw new i_AtbError(`summary 超过 ${f_SUMMARY_REASON_MAX_CHARS} 字`);
     run.phase = 'done';
     run.summary = s;
     for (const f of Object.keys(run.files)) {
@@ -188,15 +192,15 @@ export function finishSummaryRun(dataDir, runId, { result, summary = '', reason 
     }
   } else if (result === 'failed') {
     const rsn = String(reason || '').trim();
-    if (!rsn) throw new AtbError('failed 回执必须携带简短 reason（≤200 字）');
-    if ([...rsn].length > SUMMARY_REASON_MAX_CHARS) throw new AtbError(`reason 超过 ${SUMMARY_REASON_MAX_CHARS} 字`);
+    if (!rsn) throw new i_AtbError('failed 回执必须携带简短 reason（≤200 字）');
+    if ([...rsn].length > f_SUMMARY_REASON_MAX_CHARS) throw new i_AtbError(`reason 超过 ${f_SUMMARY_REASON_MAX_CHARS} 字`);
     run.phase = 'failed';
     run.reason = rsn;
     for (const f of Object.keys(run.files)) {
       if (run.files[f] === 'summarizing') run.files[f] = 'pending'; // 中断不悬挂「正在总结」
     }
   } else {
-    throw new AtbError(`result 必须是 done | failed，得到：${result}`);
+    throw new i_AtbError(`result 必须是 done | failed，得到：${result}`);
   }
   run.finishedAt = f_nowIso();
   f_saveSummaryRun(dataDir, run);
@@ -208,7 +212,7 @@ export function finishSummaryRun(dataDir, runId, { result, summary = '', reason 
 
 // 版本聚合标记：summarized = 任一 run 曾标记完成（跨 run 保留，重启不回退已总结状态）；
 // summarizing = 活动 run（phase=running）正在总结的文件（终态 run 不占——不悬挂）。
-export function summaryMarksForVer(dataDir, verId) {
+export function i_summaryMarksForVer(dataDir, verId) {
   const summarized = new Set();
   const summarizing = new Set();
   for (const run of f_listSummaryRuns(dataDir)) {
@@ -228,7 +232,7 @@ export function summaryMarksForVer(dataDir, verId) {
 // ---------- 视图（文档编写页 / 任务模块） ----------
 
 // 面板视图：进度计数（total 按账本文件数动态——语言集 4 × N）+ 当前文件 + 独立锁标注数据。
-export function summaryRunView(run) {
+export function i_summaryRunView(run) {
   if (!run) return null;
   const files = Object.entries(run.files || {});
   const summarized = files.filter(([, s]) => s === 'summarized').length;
@@ -254,8 +258,8 @@ export function summaryRunView(run) {
 // 全局任务面板简报（与 batch.batchBrief / refine.refineBatchBrief 同席）：仅未收尾 run 进全局，
 // 收尾（done/failed）即移出（「进行中展示、收尾移出」口径）。current 不带条目跳转挂点
 // （verId 不是 REQ/BUG 编号），前端按 kind=summary 分支渲染版本号与进度。
-export function summaryBrief(run) {
-  const view = summaryRunView(run);
+export function i_summaryBrief(run) {
+  const view = i_summaryRunView(run);
   if (!view) return null;
   return {
     kind: 'summary',

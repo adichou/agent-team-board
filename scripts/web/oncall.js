@@ -28,14 +28,14 @@ const ATBOncall = (() => {
       renderList: (...args) => renderList(...args),
       renderView: (...args) => renderView(...args),
       state,
-      toast: (...args) => toast(...args)
+      toast: (...args) => i_toast(...args)
     });
     return actionInstance;
   }
 
 
 
-  const $ = (s, el = document) => el.querySelector(s);
+  const $ = (s, i_el = document) => i_el.querySelector(s);
 
   const STATUS_LABEL = { discussing: '讨论中', archived: '已归档' };
   const STATUS_CLASS = { discussing: 'oc-discussing', archived: 'oc-archived' };
@@ -87,34 +87,34 @@ const ATBOncall = (() => {
     listScrollTop: 0,   // 窄屏进入详情前的列表滚动位置（返回恢复）
   };
 
-  function esc(s) {
+  function i_esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
     }[c]));
   }
 
-  function fmtTime(iso) {
+  function i_fmtTime(iso) {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return '';
     const p = (n) => String(n).padStart(2, '0');
     return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
   }
 
-  function sanitizeHtml(html) {
+  function i_sanitizeHtml(html) {
     return html
       .replace(/<script[\s\S]*?<\/script>/gi, '')
       .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
   }
 
-  function renderMd(md) {
+  function i_renderMd(md) {
     try {
-      return sanitizeHtml(window.marked.parse(md || ''));
+      return i_sanitizeHtml(window.marked.parse(md || ''));
     } catch {
-      return `<pre>${esc(md)}</pre>`;
+      return `<pre>${i_esc(md)}</pre>`;
     }
   }
 
-  function apiUrl(pathname) {
+  function i_apiUrl(pathname) {
     return discussionActions().apiUrl(...arguments);
   }
 
@@ -122,23 +122,23 @@ const ATBOncall = (() => {
     return discussionActions().api(...arguments);
   }
 
-  function toast(msg, isErr = false) {
-    const el = document.querySelector('#toast');
-    if (!el) return;
-    el.classList.toggle('err', isErr);
-    el.classList.remove('hidden');
-    el.replaceChildren();
-    el.textContent = msg;
-    clearTimeout(toast.__t);
-    toast.__t = setTimeout(() => el.classList.add('hidden'), 3600);
+  function i_toast(msg, isErr = false) {
+    const i_el = document.querySelector('#toast');
+    if (!i_el) return;
+    i_el.classList.toggle('err', isErr);
+    i_el.classList.remove('hidden');
+    i_el.replaceChildren();
+    i_el.textContent = msg;
+    clearTimeout(i_toast.__t);
+    i_toast.__t = setTimeout(() => i_el.classList.add('hidden'), 3600);
   }
 
   // 复制提示词：剪贴板 + execCommand 双回退；都失败时全选文本提示手动 ⌘C / Ctrl+C
-  async function copyPlain(text, textareaEl = null) {
+  async function i_copyPlain(text, textareaEl = null) {
     try {
       await navigator.clipboard.writeText(text);
       return true;
-    } catch {}
+    } catch (error) { console.debug('oncall：clipboard API 写入失败，改走 execCommand 回退', error); }
     try {
       const ta = document.createElement('textarea');
       ta.value = text;
@@ -148,7 +148,7 @@ const ATBOncall = (() => {
       const ok = document.execCommand('copy');
       ta.remove();
       if (ok) return true;
-    } catch {}
+    } catch (error) { console.debug('oncall：execCommand 复制失败，提示手动复制', error); }
     if (textareaEl) {
       textareaEl.focus();
       textareaEl.select();
@@ -222,7 +222,7 @@ const ATBOncall = (() => {
     if (!shown.length) {
       list.innerHTML = `<div class="notice oncall-empty-tip">${
         ql
-          ? `没有匹配「${esc(state.q)}」的讨论记录，清空搜索恢复。`
+          ? `没有匹配「${i_esc(state.q)}」的讨论记录，清空搜索恢复。`
           : discs.length
             ? '当前筛选下没有讨论记录。'
             : '暂无讨论记录：点击右上「＋ 新建」选择讨论，创建第一条开放式讨论。'
@@ -237,21 +237,21 @@ const ATBOncall = (() => {
         ? `<span title="已保存交流轮数">💬 已保存 ${d.roundCount} 轮</span>`
         : '';
       const lastSummary = d.lastSummary
-        ? `<div class="disc-last-summary" title="最新回复摘要">${esc(d.lastSummary)}</div>`
+        ? `<div class="disc-last-summary" title="最新回复摘要">${i_esc(d.lastSummary)}</div>`
         : '';
       card.innerHTML = `
         <div class="card-top">
-          <span class="cid">${esc(d.id)}</span>
+          <span class="cid">${i_esc(d.id)}</span>
           <span class="chip ${STATUS_CLASS[d.status] || ''}">${STATUS_LABEL[d.status] || d.status}</span>
           ${d.phase === 'error' ? '<span class="chip oc-failed" title="纪要读取失败">⚠ 读取失败</span>' : ''}
         </div>
-        <div class="card-title">${esc(d.title)}</div>
+        <div class="card-title">${i_esc(d.title)}</div>
         ${lastSummary}
         <div class="card-meta">
-          <span class="disc-phase">${esc(phaseHintOf(d))}</span>
+          <span class="disc-phase">${i_esc(phaseHintOf(d))}</span>
           ${roundInfo}
           ${d.createdCount ? `<span title="已创建成果">🧩 ${d.createdCount} 条已生成</span>` : ''}
-          <span class="m-time">${fmtTime(d.updatedAt)}</span>
+          <span class="m-time">${i_fmtTime(d.updatedAt)}</span>
         </div>`;
       card.addEventListener('click', () => openItem(d.id));
       return card;
@@ -296,8 +296,8 @@ const ATBOncall = (() => {
 
   // 详情编辑态保护：有输入聚焦时跳过重渲染，待失焦后应用（防 2s 轮询打断草稿编辑）
   function detailEditing() {
-    const el = document.activeElement;
-    return !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && $('#ocDetail')?.contains(el));
+    const i_el = document.activeElement;
+    return !!(i_el && (i_el.tagName === 'INPUT' || i_el.tagName === 'TEXTAREA') && $('#ocDetail')?.contains(i_el));
   }
 
   async function refreshDetail({ force = false, loading = false, restore = false } = {}) {
@@ -323,7 +323,7 @@ const ATBOncall = (() => {
       const stale = d.minutes?.stale ? '纪要待更新：可在 Agent 会话点「整理结论」重整纪要。' : '';
       return {
         cls: 'notice ok',
-        text: `已保存 ${d.roundCount} 轮交流记录${d.lastRoundAt ? `，最新保存 ${fmtTime(d.lastRoundAt)}` : ''}。${stale}`,
+        text: `已保存 ${d.roundCount} 轮交流记录${d.lastRoundAt ? `，最新保存 ${i_fmtTime(d.lastRoundAt)}` : ''}。${stale}`,
       };
     }
     if (o.state === 'published') {
@@ -349,7 +349,7 @@ const ATBOncall = (() => {
     return `
         <div class="disc-prompt">
           <label class="muted small" for="ocPromptText">${isOrganize ? '整理结论提示词（复制到 Agent 会话；整理不终止讨论）' : '启动提示词（复制到 Agent 新会话）'}</label>
-          <textarea id="ocPromptText" readonly rows="8">${esc(promptText || '')}</textarea>
+          <textarea id="ocPromptText" readonly rows="8">${i_esc(promptText || '')}</textarea>
           <div class="dep-toolbar">
             <button type="button" class="btn primary" id="ocCopyPrompt">复制提示词</button>
             <button type="button" class="btn" id="ocHidePrompt">收起</button>
@@ -373,8 +373,8 @@ const ATBOncall = (() => {
       const m = /^(?:\.\/)?attachments\/([^/]+)$/.exec(raw);
       if (!m) continue;
       let name = m[1];
-      try { name = decodeURIComponent(name); } catch { /* 保留原样 */ }
-      const url = apiUrl(`/api/discussion/${encodeURIComponent(id)}/attachment/${encodeURIComponent(name)}`);
+      try { name = decodeURIComponent(name); } catch { name = m[1]; /* 百分号编码非法：保留未解码原名 */ }
+      const url = i_apiUrl(`/api/discussion/${encodeURIComponent(id)}/attachment/${encodeURIComponent(name)}`);
       img.src = url;
       img.loading = 'lazy';
       img.classList.add('doc-shot');
@@ -411,18 +411,18 @@ const ATBOncall = (() => {
     const promptText = state.prompt ? (state.prompt.kind === 'organize' ? d.organizePrompt : d.startPrompt) : null;
     // 头部元信息（原「概况」页签归并）：创建 + 最近保存（逐轮记录口径）
     const metaLine = d.roundCount > 0
-      ? `已保存 ${d.roundCount} 轮 · 最新保存 ${fmtTime(d.lastRoundAt || d.updatedAt)} · 创建 ${fmtTime(d.createdAt)}`
-      : `创建 ${fmtTime(d.createdAt)} · 尚无已保存交流`;
+      ? `已保存 ${d.roundCount} 轮 · 最新保存 ${i_fmtTime(d.lastRoundAt || d.updatedAt)} · 创建 ${i_fmtTime(d.createdAt)}`
+      : `创建 ${i_fmtTime(d.createdAt)} · 尚无已保存交流`;
     wrap.innerHTML = `
       <header class="drawer-head">
         <div class="card-top">
           <button type="button" class="btn drawer-back" id="ocBack" title="返回列表" aria-label="返回列表">← 返回列表</button>
-          <span class="cid">${esc(d.id)}</span>
+          <span class="cid">${i_esc(d.id)}</span>
           <span class="chip ${STATUS_CLASS[d.status] || ''}">${STATUS_LABEL[d.status] || d.status}</span>
-          ${d.reqId ? '<button type="button" class="link oc-req" id="ocGotoReq" title="旧绑定需求，点击查看需求详情">🔗 ' + esc(d.reqId) + '</button>' : ''}
+          ${d.reqId ? '<button type="button" class="link oc-req" id="ocGotoReq" title="旧绑定需求，点击查看需求详情">🔗 ' + i_esc(d.reqId) + '</button>' : ''}
         </div>
-        <h2>${esc(d.title)}</h2>
-        <p class="muted small disc-head-meta">${esc(metaLine)}</p>
+        <h2>${i_esc(d.title)}</h2>
+        <p class="muted small disc-head-meta">${i_esc(metaLine)}</p>
         <div class="disc-actions">
           <button type="button" class="btn" id="ocStart" ${state.reading ? 'disabled' : ''} title="生成新会话启动提示词（逐轮保存约定）">启动提示词</button>
           <button type="button" class="btn" id="ocCopyContinue" ${state.reading ? 'disabled' : ''} title="复制继续讨论提示词：在任意能访问本项目文档的 Agent 会话接续同一讨论">复制继续讨论提示词</button>
@@ -437,7 +437,7 @@ const ATBOncall = (() => {
         <button type="button" class="tab drawer-tab${tab === 'actions' ? ' active' : ''}" role="tab" aria-selected="${tab === 'actions' ? 'true' : 'false'}" data-tab="actions">后续行动${draftsCount ? ` (${draftsCount})` : ''}</button>
       </nav>
       <div class="drawer-body">
-        <div id="ocNotice" class="${notice.cls}" role="status" aria-live="polite">${esc(notice.text)}
+        <div id="ocNotice" class="${notice.cls}" role="status" aria-live="polite">${i_esc(notice.text)}
           ${d.outcome && d.outcome.state === 'error' ? ' <button type="button" class="btn small" id="ocReread">重新读取纪要</button>' : ''}
         </div>
         ${promptHtml(promptText)}
@@ -462,8 +462,8 @@ const ATBOncall = (() => {
     wrap.querySelector('#ocOrganize')?.addEventListener('click', doOrganize);
     // 复制继续讨论提示词：直接复制并反馈（不展开提示词块）
     wrap.querySelector('#ocCopyContinue')?.addEventListener('click', async () => {
-      const ok = await copyPlain(d.continuePrompt || '');
-      toast(ok ? '✓ 继续讨论提示词已复制：粘贴到任意能访问本项目文档的 Agent 会话即可接续同一讨论' : '剪贴板不可用：请点「启动提示词」展开后手动选择复制', !ok);
+      const ok = await i_copyPlain(d.continuePrompt || '');
+      i_toast(ok ? '✓ 继续讨论提示词已复制：粘贴到任意能访问本项目文档的 Agent 会话即可接续同一讨论' : '剪贴板不可用：请点「启动提示词」展开后手动选择复制', !ok);
     });
     wrap.querySelector('#ocArchive')?.addEventListener('click', doArchiveToggle);
     wrap.querySelector('#ocReread')?.addEventListener('click', doReread);
@@ -472,8 +472,8 @@ const ATBOncall = (() => {
       renderDetail();
     });
     wrap.querySelector('#ocCopyPrompt')?.addEventListener('click', async () => {
-      const ok = await copyPlain(promptText || '', wrap.querySelector('#ocPromptText'));
-      toast(ok ? '✓ 提示词已复制，请粘贴到 Agent 会话' : '剪贴板不可用：已全选提示词，请按 ⌘C / Ctrl+C 手动复制', !ok);
+      const ok = await i_copyPlain(promptText || '', wrap.querySelector('#ocPromptText'));
+      i_toast(ok ? '✓ 提示词已复制，请粘贴到 Agent 会话' : '剪贴板不可用：已全选提示词，请按 ⌘C / Ctrl+C 手动复制', !ok);
     });
     for (const b of wrap.querySelectorAll('[data-tab]')) {
       b.addEventListener('click', () => {
@@ -503,14 +503,14 @@ const ATBOncall = (() => {
         <h4>历史问答（旧版看板代答记录，只读保留；旧单无逐轮记录，不补造）</h4>
         ${rounds.map((r) => `
           <section class="oncall-round">
-            <header class="oncall-round-head"><span class="chip">第 ${r.no} 轮</span>${r.mode ? `<span class="chip oc-mode">${esc(r.mode)}</span>` : ''}</header>
-            ${r.question ? `<div class="oncall-q md">${renderMd(r.question)}</div>` : ''}
+            <header class="oncall-round-head"><span class="chip">第 ${r.no} 轮</span>${r.mode ? `<span class="chip oc-mode">${i_esc(r.mode)}</span>` : ''}</header>
+            ${r.question ? `<div class="oncall-q md">${i_renderMd(r.question)}</div>` : ''}
             ${(r.attachments || []).map((name) => `
               <figure class="oncall-fig">
-                <img src="${apiUrl(`/api/oncall/ticket/${encodeURIComponent(d.id)}/attachment/${encodeURIComponent(name)}`)}" alt="附件 ${esc(name)}" data-lightbox="${apiUrl(`/api/oncall/ticket/${encodeURIComponent(d.id)}/attachment/${encodeURIComponent(name)}`)}" loading="lazy">
-                <figcaption class="muted small">${esc(name)}（点击放大）</figcaption>
+                <img src="${i_apiUrl(`/api/oncall/ticket/${encodeURIComponent(d.id)}/attachment/${encodeURIComponent(name)}`)}" alt="附件 ${i_esc(name)}" data-lightbox="${i_apiUrl(`/api/oncall/ticket/${encodeURIComponent(d.id)}/attachment/${encodeURIComponent(name)}`)}" loading="lazy">
+                <figcaption class="muted small">${i_esc(name)}（点击放大）</figcaption>
               </figure>`).join('')}
-            ${r.answer ? `<div class="oncall-a md">${renderMd(r.answer)}</div>` : ''}
+            ${r.answer ? `<div class="oncall-a md">${i_renderMd(r.answer)}</div>` : ''}
           </section>`).join('')}
       </section>`;
   }
@@ -519,14 +519,14 @@ const ATBOncall = (() => {
     const m = d.minutes || {};
     let minutesBody;
     if (state.reading) minutesBody = '<p class="muted">读取中……</p>';
-    else if (m.content && String(m.content).trim()) minutesBody = `<div class="md">${renderMd(m.content)}</div>`;
+    else if (m.content && String(m.content).trim()) minutesBody = `<div class="md">${i_renderMd(m.content)}</div>`;
     else minutesBody = '<p class="muted">尚无纪要：交流记录已逐轮保存，可点「整理结论」生成整理提示词重整纪要。</p>';
     // 纪要落后于最新轮次：显示待更新徽标（纪要可从逐轮记录重新整理）
     const staleBadge = m.stale ? '<span class="chip oc-failed" title="纪要落后于最新已保存轮次">⚠ 纪要待更新</span>' : '';
     return `
       <section class="disc-paper">
         <h4>讨论背景</h4>
-        <div class="md">${d.background && d.background.trim() ? renderMd(d.background) : '<p class="muted">（未填写背景）</p>'}</div>
+        <div class="md">${d.background && d.background.trim() ? i_renderMd(d.background) : '<p class="muted">（未填写背景）</p>'}</div>
         <h4>讨论纪要 ${staleBadge}</h4>
         ${minutesBody}
       </section>`;
@@ -535,14 +535,14 @@ const ATBOncall = (() => {
   // 单轮渲染：用户原文 + 回复总结 + 时间 + 稳定轮次标识 + 来源会话（长内容随区块自然展开阅读）
   function roundHtml(r, isLatest = false) {
     return `
-      <article class="disc-round${isLatest ? ' latest' : ''}" id="round-${esc(r.roundId)}">
+      <article class="disc-round${isLatest ? ' latest' : ''}" id="round-${i_esc(r.roundId)}">
         <header class="oncall-round-head">
-          <span class="chip">第 ${r.no} 轮 · ${esc(r.roundId)}</span>
+          <span class="chip">第 ${r.no} 轮 · ${i_esc(r.roundId)}</span>
           ${isLatest ? '<span class="chip oc-mode">最新</span>' : ''}
-          <span class="muted small">${fmtTime(r.at)}${r.session ? ` · 来源会话 ${esc(r.session)}` : ''}</span>
+          <span class="muted small">${i_fmtTime(r.at)}${r.session ? ` · 来源会话 ${i_esc(r.session)}` : ''}</span>
         </header>
-        <div class="oncall-q md"><p class="muted small">用户原文</p>${renderMd(r.user)}</div>
-        <div class="oncall-a md"><p class="muted small">回复总结</p>${renderMd(r.summary)}</div>
+        <div class="oncall-q md"><p class="muted small">用户原文</p>${i_renderMd(r.user)}</div>
+        <div class="oncall-a md"><p class="muted small">回复总结</p>${i_renderMd(r.summary)}</div>
       </article>`;
   }
 
@@ -583,13 +583,13 @@ const ATBOncall = (() => {
         ${created.map((c) => `
           <div class="disc-draft created">
             <div class="card-top">
-              <span class="chip">${ITEM_TYPE_LABEL[c.type] || esc(c.type)}</span>
-              <strong>${esc(c.itemTitle || c.title)}</strong>
+              <span class="chip">${ITEM_TYPE_LABEL[c.type] || i_esc(c.type)}</span>
+              <strong>${i_esc(c.itemTitle || c.title)}</strong>
             </div>
             <p class="small ${c.missing ? 'result-fail' : 'result-ok'}">
-              ${c.missing ? `${esc(c.itemId)} · 条目已删除（记录保留）` : `<span class="cid link" data-goto-item="${esc(c.itemId)}" role="button" title="跳转条目详情">${esc(c.itemId)}</span> · ${esc(itemStatusLabel(c.itemStatus))} · 来源 ${esc(d.id)}`}
+              ${c.missing ? `${i_esc(c.itemId)} · 条目已删除（记录保留）` : `<span class="cid link" data-goto-item="${i_esc(c.itemId)}" role="button" title="跳转条目详情">${i_esc(c.itemId)}</span> · ${i_esc(itemStatusLabel(c.itemStatus))} · 来源 ${i_esc(d.id)}`}
             </p>
-            ${c.missing ? '' : '<button type="button" class="btn small" data-jump-item="' + esc(c.itemId) + '">跳转条目详情</button>'}
+            ${c.missing ? '' : '<button type="button" class="btn small" data-jump-item="' + i_esc(c.itemId) + '">跳转条目详情</button>'}
           </div>`).join('')}
       </section>`;
   }
@@ -617,20 +617,20 @@ const ATBOncall = (() => {
           const res = state.createResults?.[draftKey(d.id, dr.id)];
           const disabled = state.creating ? 'disabled' : '';
           return `
-          <div class="disc-draft" data-draft="${esc(dr.id)}">
+          <div class="disc-draft" data-draft="${i_esc(dr.id)}">
             <label class="disc-draft-check">
               <input type="checkbox" data-field="selected" ${e.selected ? 'checked' : ''} ${disabled}>
-              <span>创建${ITEM_TYPE_LABEL[dr.type] || esc(dr.type)}${dr.type === 'bug' ? '（含复现 / 实际 / 预期）' : ''}</span>
+              <span>创建${ITEM_TYPE_LABEL[dr.type] || i_esc(dr.type)}${dr.type === 'bug' ? '（含复现 / 实际 / 预期）' : ''}</span>
             </label>
-            <p class="muted small">类型：${ITEM_TYPE_LABEL[dr.type] || esc(dr.type)} · 由纪要草稿生成，未经确认不会自动创建</p>
-            <label class="field">标题<input type="text" data-field="title" value="${esc(e.title)}" maxlength="120" ${disabled}></label>
-            <label class="field">描述 / 现象<textarea rows="3" data-field="description" ${disabled}>${esc(e.description)}</textarea></label>
+            <p class="muted small">类型：${ITEM_TYPE_LABEL[dr.type] || i_esc(dr.type)} · 由纪要草稿生成，未经确认不会自动创建</p>
+            <label class="field">标题<input type="text" data-field="title" value="${i_esc(e.title)}" maxlength="120" ${disabled}></label>
+            <label class="field">描述 / 现象<textarea rows="3" data-field="description" ${disabled}>${i_esc(e.description)}</textarea></label>
             ${dr.type === 'bug' ? `
-              <label class="field">复现步骤<textarea rows="2" data-field="repro" ${disabled}>${esc(e.repro)}</textarea></label>
-              <label class="field">实际结果<input type="text" data-field="actual" value="${esc(e.actual)}" ${disabled}></label>
-              <label class="field">预期结果<input type="text" data-field="expected" value="${esc(e.expected)}" ${disabled}></label>` : ''}
-            <label class="field">验收标准<textarea rows="2" data-field="acceptance" ${disabled}>${esc(e.acceptance)}</textarea></label>
-            ${res && !res.ok ? `<p class="result-fail small">创建失败：${esc(res.error || '未知原因')}</p><button type="button" class="btn small" data-retry="${esc(dr.id)}">重试此项</button>` : ''}
+              <label class="field">复现步骤<textarea rows="2" data-field="repro" ${disabled}>${i_esc(e.repro)}</textarea></label>
+              <label class="field">实际结果<input type="text" data-field="actual" value="${i_esc(e.actual)}" ${disabled}></label>
+              <label class="field">预期结果<input type="text" data-field="expected" value="${i_esc(e.expected)}" ${disabled}></label>` : ''}
+            <label class="field">验收标准<textarea rows="2" data-field="acceptance" ${disabled}>${i_esc(e.acceptance)}</textarea></label>
+            ${res && !res.ok ? `<p class="result-fail small">创建失败：${i_esc(res.error || '未知原因')}</p><button type="button" class="btn small" data-retry="${i_esc(dr.id)}">重试此项</button>` : ''}
           </div>`;
         }).join('')}
         <button type="button" class="btn primary" id="ocCreate" ${state.creating ? 'disabled' : ''}>${state.creating ? '创建中……' : '创建勾选的条目'}</button>
@@ -640,15 +640,15 @@ const ATBOncall = (() => {
   function bindDrafts(d, createdIds) {
     const wrap = $('#ocPane');
     if (!wrap) return;
-    for (const el of wrap.querySelectorAll('[data-draft] [data-field]')) {
-      const key = draftKey(d.id, el.closest('[data-draft]').dataset.draft);
-      const field = el.dataset.field;
+    for (const i_el of wrap.querySelectorAll('[data-draft] [data-field]')) {
+      const key = draftKey(d.id, i_el.closest('[data-draft]').dataset.draft);
+      const field = i_el.dataset.field;
       const apply = () => {
-        discussionActions().updateDraft(d.id, el.closest('[data-draft]').dataset.draft, { [field]: el.type === 'checkbox' ? el.checked : el.value });
+        discussionActions().updateDraft(d.id, i_el.closest('[data-draft]').dataset.draft, { [field]: i_el.type === 'checkbox' ? i_el.checked : i_el.value });
       };
-      el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', apply);
-      if (el.type !== 'checkbox') {
-        el.addEventListener('blur', () => {
+      i_el.addEventListener(i_el.type === 'checkbox' ? 'change' : 'input', apply);
+      if (i_el.type !== 'checkbox') {
+        i_el.addEventListener('blur', () => {
           apply();
           discussionActions().finishDraftEditing();
         });
@@ -703,7 +703,7 @@ const ATBOncall = (() => {
     return discussionActions().poll(...arguments);
   }
 
-  function init() {
+  function i_init() {
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       const lb = $('#oncallLightbox');
@@ -715,11 +715,11 @@ const ATBOncall = (() => {
     });
     $('#oncallLightbox')?.addEventListener('click', () => $('#oncallLightbox').classList.add('hidden'));
   }
-  init();
+  i_init();
 
   // app.js 挂钩：poll / setQuery（主循环与搜索）、reveal（统一新建定位）、openItem（跨模块跳入）、
   // snapshot / restoreView（REQ-20260910-001 刷新恢复：读取快照与刷新后落位）
   return { poll, closeDrawer, setQuery, searchStats, openItem, reveal, snapshot, restoreView };
 })();
 
-window.ATBOncall = ATBOncall;
+window.pkg_ATBOncall = ATBOncall;

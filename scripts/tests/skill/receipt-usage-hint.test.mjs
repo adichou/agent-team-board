@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 
-const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const f_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 
 /**
  * 场景：Agent 阅读 SKILL.md 的回执命令速查。
@@ -14,9 +14,9 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
  */
 test('H4 Skill 回执速查按结果说明必填参数', () => {
   // 输入：【文件】真实仓库的 skills/agent-team-board/SKILL.md。
-  liteFs.t_mock({ exclude: [ROOT] });
+  liteFs.t_mock({ exclude: [f_ROOT] });
   try {
-    const skill = liteFs.readFileSync(path.join(ROOT, 'skills', 'agent-team-board', 'SKILL.md'), 'utf8');
+    const skill = liteFs.readFileSync(path.join(f_ROOT, 'skills', 'agent-team-board', 'SKILL.md'), 'utf8');
     assert.doesNotMatch(skill, /run receipt <RUN-ID> --result reported\|blocked\|failed/, '速查不能将三种结果合为可选参数样式');
     assert.match(skill, /run receipt <RUN-ID> --result reported --report-ref/, 'reported 应写明必填报告引用');
     assert.match(skill, /blocked\/failed 必带 --reason/, 'blocked 和 failed 应写明必填原因');

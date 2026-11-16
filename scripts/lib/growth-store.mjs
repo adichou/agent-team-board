@@ -17,16 +17,16 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { AtbError, writeJsonAtomic } from './core.mjs';
-import { EVIDENCE_TYPES, activitiesDir, channelsDir, createActivity, createChannel, createExperiment, createReview, experimentsDir, marketingDir, observationsDir, pricingDir, profileFile, readState, reviewsDir, savePricing, saveProfile } from './marketing-store.mjs';
+import { i_AtbError, i_writeJsonAtomic } from './core.mjs';
+import { i_EVIDENCE_TYPES, i_activitiesDir, i_channelsDir, i_createActivity, i_createChannel, i_createExperiment, i_createReview, i_experimentsDir, i_marketingDir, i_observationsDir, i_pricingDir, i_profileFile, i_readState, i_reviewsDir, i_savePricing, i_saveProfile } from './marketing-store.mjs';
 
-export const GROWTH_SCHEMA_VERSION = 1;
+const f_GROWTH_SCHEMA_VERSION = 1;
 
-export const GROWTH_TYPES = ['positioning', 'pricing', 'channels', 'content', 'review'];
-export const GROWTH_TYPE_LABEL = {
+const f_GROWTH_TYPES = ['positioning', 'pricing', 'channels', 'content', 'review'];
+export const i_GROWTH_TYPE_LABEL = {
   positioning: '梳理定位', pricing: '分析定价', channels: '制定渠道计划', content: '生成内容', review: '复盘',
 };
-export const GROWTH_TYPE_GOAL = {
+const f_GROWTH_TYPE_GOAL = {
   positioning: '基于营销档案与项目 README，梳理目标受众、差异点与未决问题，输出可采纳的定位更新候选。',
   pricing: '基于营销档案、定价历史版本与指标快照，给出下一周期候选定价方案、建议理由与验证方法。',
   channels: '基于营销档案与现有渠道 / 实验，提出新渠道与实验候选，标注为待验证假设并给出验证标准。',
@@ -35,26 +35,26 @@ export const GROWTH_TYPE_GOAL = {
 };
 
 // 候选外部 skill（coreyhaines31/marketingskills，按入口映射）；当前未安装 → 能力缺口 + 手工兜底
-export const SKILL_SOURCE = 'https://github.com/coreyhaines31/marketingskills';
-export const SKILLS_BY_TYPE = {
+const f_SKILL_SOURCE = 'https://github.com/coreyhaines31/marketingskills';
+const f_SKILLS_BY_TYPE = {
   positioning: ['product-marketing'],
   pricing: ['pricing', 'product-marketing'],
   channels: ['marketing-plan', 'social'],
   content: ['content-strategy', 'copywriting'],
   review: ['analytics', 'attribution'],
 };
-export function growthSkills() {
+function f_growthSkills() {
   return {
     installed: false, // 未安装整套 skill；不默认全部加载，也不假称已运行
-    source: SKILL_SOURCE,
+    source: f_SKILL_SOURCE,
     note: '外部 skill 未安装：仅记录候选与来源；引入前须核验并固定版本、审阅写入行为与许可（MIT/Apache-2.0 等白名单）',
-    byType: SKILLS_BY_TYPE,
+    byType: f_SKILLS_BY_TYPE,
   };
 }
 
 // 候选行动落地类型（kind → 既有营销数据层入口）
-export const CANDIDATE_KINDS = ['positioning', 'pricing', 'channel', 'experiment', 'activity', 'review'];
-export const CANDIDATE_KIND_LABEL = {
+const f_CANDIDATE_KINDS = ['positioning', 'pricing', 'channel', 'experiment', 'activity', 'review'];
+export const i_CANDIDATE_KIND_LABEL = {
   positioning: '定位', pricing: '定价', channel: '渠道', experiment: '实验', activity: '行动', review: '复盘',
 };
 
@@ -75,17 +75,17 @@ function f_strVal(v, { max = 2000 } = {}) {
 }
 
 function f_fieldError(message, fields) {
-  const err = new AtbError(message);
+  const err = new i_AtbError(message);
   err.fields = fields;
   return err;
 }
 
 // ---------- 目录 ----------
 
-export function agentRunsDir(dataDir) {
-  return path.join(marketingDir(dataDir), 'agent-runs');
+function f_agentRunsDir(dataDir) {
+  return path.join(i_marketingDir(dataDir), 'agent-runs');
 }
-function f_runDirOf(dataDir, id) { return path.join(agentRunsDir(dataDir), id); }
+function f_runDirOf(dataDir, id) { return path.join(f_agentRunsDir(dataDir), id); }
 function f_runFile(dataDir, id) { return path.join(f_runDirOf(dataDir, id), 'run.json'); }
 function f_draftFile(dataDir, id) { return path.join(f_runDirOf(dataDir, id), 'draft.md'); }
 
@@ -102,16 +102,16 @@ function f_allocId(dataDir) {
 // 单个引用的当前版本：可变实体返回 revision；README / 不可变定价版本 / 复盘 → null（无版本要求）
 function f_currentRevisionOf(dataDir, ref) {
   if (ref === 'profile.json') {
-    const p = f_readJson(profileFile(dataDir));
+    const p = f_readJson(i_profileFile(dataDir));
     if (!p || typeof p !== 'object') return null;
     return Number(p.revision) || 1;
   }
   if (ref === 'README.md' || ref.startsWith('pricing/') || ref.startsWith('reviews/')) return null;
   let dir = null;
-  if (ref.startsWith('channels/')) dir = channelsDir(dataDir);
-  else if (ref.startsWith('experiments/')) dir = experimentsDir(dataDir);
-  else if (ref.startsWith('activities/')) dir = activitiesDir(dataDir);
-  else if (ref.startsWith('metrics/observations/')) dir = observationsDir(dataDir);
+  if (ref.startsWith('channels/')) dir = i_channelsDir(dataDir);
+  else if (ref.startsWith('experiments/')) dir = i_experimentsDir(dataDir);
+  else if (ref.startsWith('activities/')) dir = i_activitiesDir(dataDir);
+  else if (ref.startsWith('metrics/observations/')) dir = i_observationsDir(dataDir);
   if (!dir) return null;
   const raw = f_readJson(path.join(dir, path.basename(ref)));
   if (!raw || typeof raw !== 'object') return null;
@@ -130,39 +130,39 @@ function f_entityRefs(dir, kindPrefix) {
 }
 
 // 五类入口的输入集合（“外部 skill 所需上下文由适配层导出”，以 ATB 档案为唯一事实源）
-export function collectGrowthInputs(dataDir, { type, observation } = {}) {
-  if (!GROWTH_TYPES.includes(type)) throw new AtbError(`非法任务类型：${type}`);
-  if (!fs.existsSync(profileFile(dataDir))) {
+export function i_collectGrowthInputs(dataDir, { type, observation } = {}) {
+  if (!f_GROWTH_TYPES.includes(type)) throw new i_AtbError(`非法任务类型：${type}`);
+  if (!fs.existsSync(i_profileFile(dataDir))) {
     return [{ ref: 'README.md', revision: null }]; // 空项目：仅 README 兜底
   }
-  const inputs = [{ ref: 'profile.json', revision: f_currentRevisionOf(dataDir, 'profile.json') }];
+  const i_inputs = [{ ref: 'profile.json', revision: f_currentRevisionOf(dataDir, 'profile.json') }];
   if (type === 'positioning') {
-    inputs.push({ ref: 'README.md', revision: null });
+    i_inputs.push({ ref: 'README.md', revision: null });
   } else if (type === 'pricing') {
-    for (const ref of f_entityRefs(pricingDir(dataDir), 'pricing')) inputs.push({ ref, revision: null });
+    for (const ref of f_entityRefs(i_pricingDir(dataDir), 'pricing')) i_inputs.push({ ref, revision: null });
   } else if (type === 'channels') {
-    for (const ref of f_entityRefs(channelsDir(dataDir), 'channels')) inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
-    for (const ref of f_entityRefs(experimentsDir(dataDir), 'experiments')) inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
+    for (const ref of f_entityRefs(i_channelsDir(dataDir), 'channels')) i_inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
+    for (const ref of f_entityRefs(i_experimentsDir(dataDir), 'experiments')) i_inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
   } else if (type === 'content') {
-    for (const ref of f_entityRefs(experimentsDir(dataDir), 'experiments')) inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
-    for (const ref of f_entityRefs(activitiesDir(dataDir), 'activities')) inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
+    for (const ref of f_entityRefs(i_experimentsDir(dataDir), 'experiments')) i_inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
+    for (const ref of f_entityRefs(i_activitiesDir(dataDir), 'activities')) i_inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
   } else if (type === 'review') {
     const { from, to } = observation || {};
     if (!DATE_RE.test(String(from || '')) || !DATE_RE.test(String(to || ''))) {
-      throw new AtbError('复盘任务必须指定合法观察期（YYYY-MM-DD 的 from/to）');
+      throw new i_AtbError('复盘任务必须指定合法观察期（YYYY-MM-DD 的 from/to）');
     }
-    for (const ref of f_entityRefs(observationsDir(dataDir), 'metrics/observations')) {
-      const o = f_readJson(path.join(observationsDir(dataDir), path.basename(ref)));
+    for (const ref of f_entityRefs(i_observationsDir(dataDir), 'metrics/observations')) {
+      const o = f_readJson(path.join(i_observationsDir(dataDir), path.basename(ref)));
       if (!o || typeof o !== 'object') continue;
       if (String(o.dateStart) <= String(to) && String(o.dateEnd) >= String(from)) {
-        inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
+        i_inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
       }
     }
-    for (const ref of f_entityRefs(experimentsDir(dataDir), 'experiments')) inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
-    for (const ref of f_entityRefs(activitiesDir(dataDir), 'activities')) inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
-    for (const ref of f_entityRefs(reviewsDir(dataDir), 'reviews')) inputs.push({ ref, revision: null });
+    for (const ref of f_entityRefs(i_experimentsDir(dataDir), 'experiments')) i_inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
+    for (const ref of f_entityRefs(i_activitiesDir(dataDir), 'activities')) i_inputs.push({ ref, revision: f_currentRevisionOf(dataDir, ref) });
+    for (const ref of f_entityRefs(i_reviewsDir(dataDir), 'reviews')) i_inputs.push({ ref, revision: null });
   }
-  return inputs;
+  return i_inputs;
 }
 
 // ---------- 提示词（可复制到外部 Agent 会话；只复制不执行） ----------
@@ -171,26 +171,26 @@ function f_inputLine(i) {
   return `  · ${i.ref}${i.revision == null ? '（无版本要求）' : ` @ r${i.revision}`}`;
 }
 
-export function buildGrowthPrompt({
-  projectRoot, atbPath, type, inputs, runId, observation = null, continueOf = null, archiveMissing = false,
+function f_buildGrowthPrompt({
+  projectRoot, atbPath, type, inputs: i_inputs, runId, observation = null, continueOf = null, archiveMissing = false,
 }) {
   // REQ-20260916-007：营销资料属应用数据，落 <项目根>/agent-team-board/runtime/marketing（与 marketing-store 实际存储一致）
-  const marketingDir = path.join(projectRoot, 'agent-team-board', 'runtime', 'marketing');
+  const i_marketingDir = path.join(projectRoot, 'agent-team-board', 'runtime', 'marketing');
   const lines = [
-    `# project-growth 任务提示词（${GROWTH_TYPE_LABEL[type]}）`,
+    `# project-growth 任务提示词（${i_GROWTH_TYPE_LABEL[type]}）`,
     `- 项目：${projectRoot}（只允许访问该项目授权范围内的路径，不得读取其他项目）。`,
     '- 执行方式：本提示词由看板复制而来，请在可访问上述项目文件的 Agent 会话中人工执行；看板不会自动运行任何模型。',
-    `- 营销资料目录：${marketingDir}`,
+    `- 营销资料目录：${i_marketingDir}`,
   ];
   if (archiveMissing) {
     lines.push('- 输入：营销档案不存在（marketing/ 未初始化）。档案缺失，仅基于 README 与通用方法分析，输出须标注「档案缺失，仅基于 README 与通用方法」。');
   } else {
-    lines.push('- 输入（请严格按引用版本读取，不得读取其他项目）：', ...inputs.map(f_inputLine));
+    lines.push('- 输入（请严格按引用版本读取，不得读取其他项目）：', ...i_inputs.map(f_inputLine));
   }
   if (continueOf) {
     lines.push(`- 历史结果（接续任务，务必先读取后再继续）：agent-runs/${continueOf}/draft.md 及其采纳记录（见该任务 run.json），不要重复已采纳内容。`);
   }
-  lines.push(`- 目标任务：${GROWTH_TYPE_GOAL[type]}`);
+  lines.push(`- 目标任务：${f_GROWTH_TYPE_GOAL[type]}`);
   if (type === 'review') {
     lines.push(`- 观察期：${observation.from} ~ ${observation.to}（复盘结论必须引用该期实际指标快照；该期无数据时输出「数据不足」与补采建议，不生成虚构业绩或因果结论）。`);
   }
@@ -207,7 +207,7 @@ export function buildGrowthPrompt({
   );
   lines.push(
     '- 技能调用：（兜底模式）外部 skill 未安装：'
-    + `${SKILLS_BY_TYPE[type].join('、')}（来源 ${SKILL_SOURCE}，仅记录候选，未引入）。`
+    + `${f_SKILLS_BY_TYPE[type].join('、')}（来源 ${f_SKILL_SOURCE}，仅记录候选，未引入）。`
     + '请以通用营销方法人工完成分析，并在输出中注明「未经外部 skill」；看板不会假称已运行外部 skill。',
   );
   return lines.join('\n');
@@ -215,9 +215,9 @@ export function buildGrowthPrompt({
 
 // ---------- 任务创建（复制提示词时登记；状态 waiting = 尚未收到结果） ----------
 
-export function createAgentRun(dataDir, { projectRoot, atbPath, type, observation = null, continueOf = null, by = 'board' }) {
-  if (!projectRoot || !atbPath) throw new AtbError('缺少项目根或 CLI 路径，无法生成任务提示词');
-  if (!GROWTH_TYPES.includes(type)) throw f_fieldError('任务创建校验失败', { type: '任务类型必须是 梳理定位 / 分析定价 / 制定渠道计划 / 生成内容 / 复盘' });
+export function i_createAgentRun(dataDir, { projectRoot, atbPath, type, observation = null, continueOf = null, by = 'board' }) {
+  if (!projectRoot || !atbPath) throw new i_AtbError('缺少项目根或 CLI 路径，无法生成任务提示词');
+  if (!f_GROWTH_TYPES.includes(type)) throw f_fieldError('任务创建校验失败', { type: '任务类型必须是 梳理定位 / 分析定价 / 制定渠道计划 / 生成内容 / 复盘' });
   let obs = null;
   if (type === 'review') {
     const { from, to } = observation || {};
@@ -229,8 +229,8 @@ export function createAgentRun(dataDir, { projectRoot, atbPath, type, observatio
   if (continueOf != null && !fs.existsSync(f_runFile(dataDir, String(continueOf)))) {
     throw f_fieldError('任务创建校验失败', { continueOf: `接续的任务不存在：${continueOf}` });
   }
-  const archiveMissing = !fs.existsSync(profileFile(dataDir));
-  const inputs = collectGrowthInputs(dataDir, { type, observation: obs });
+  const archiveMissing = !fs.existsSync(i_profileFile(dataDir));
+  const i_inputs = i_collectGrowthInputs(dataDir, { type, observation: obs });
 
   const id = f_allocId(dataDir);
   const ts = f_nowIso();
@@ -241,13 +241,13 @@ export function createAgentRun(dataDir, { projectRoot, atbPath, type, observatio
       .filter((c) => c.state === 'adopted').map((c) => c.title);
     if (settled.length) adoptedNote = `\n- 采纳记录（不要重复）：${settled.join('；')}`;
   }
-  const prompt = buildGrowthPrompt({ projectRoot, atbPath, type, inputs, runId: id, observation: obs, continueOf, archiveMissing })
+  const prompt = f_buildGrowthPrompt({ projectRoot, atbPath, type, inputs: i_inputs, runId: id, observation: obs, continueOf, archiveMissing })
     + (continueOf ? adoptedNote : '');
   const run = {
-    schemaVersion: GROWTH_SCHEMA_VERSION,
+    schemaVersion: f_GROWTH_SCHEMA_VERSION,
     id, type,
     createdAt: ts, updatedAt: ts, revision: 1,
-    inputs,
+    inputs: i_inputs,
     continueOf: continueOf || null,
     observation: obs,
     prompt,
@@ -260,7 +260,7 @@ export function createAgentRun(dataDir, { projectRoot, atbPath, type, observatio
     receipts: [],
   };
   fs.mkdirSync(f_runDirOf(dataDir, id), { recursive: true });
-  writeJsonAtomic(f_runFile(dataDir, id), run);
+  i_writeJsonAtomic(f_runFile(dataDir, id), run);
   return { run, prompt };
 }
 
@@ -269,9 +269,9 @@ export function createAgentRun(dataDir, { projectRoot, atbPath, type, observatio
 function f_normalizeRun(raw, id) {
   const r = raw || {};
   return {
-    schemaVersion: GROWTH_SCHEMA_VERSION,
+    schemaVersion: f_GROWTH_SCHEMA_VERSION,
     id: String(r.id || id || ''),
-    type: GROWTH_TYPES.includes(r.type) ? r.type : 'positioning',
+    type: f_GROWTH_TYPES.includes(r.type) ? r.type : 'positioning',
     createdAt: r.createdAt || '',
     updatedAt: r.updatedAt || '',
     revision: Number(r.revision) || 1,
@@ -311,7 +311,7 @@ function f_normalizeDraft(d) {
     candidates: Array.isArray(d.candidates)
       ? d.candidates.filter((c) => c && typeof c === 'object').map((c) => ({
         id: String(c.id || ''),
-        kind: CANDIDATE_KINDS.includes(c.kind) ? c.kind : null,
+        kind: f_CANDIDATE_KINDS.includes(c.kind) ? c.kind : null,
         title: f_strVal(c.title),
         reason: f_strVal(c.reason, { max: 2000 }),
         verify: f_strVal(c.verify, { max: 2000 }),
@@ -329,7 +329,7 @@ function f_normalizeDraft(d) {
 function f_listRunIds(dataDir) {
   let names = [];
   try {
-    names = fs.readdirSync(agentRunsDir(dataDir));
+    names = fs.readdirSync(f_agentRunsDir(dataDir));
   } catch {
     return [];
   }
@@ -349,7 +349,7 @@ function f_runSummaryOf(run) {
   return {
     id: run.id,
     type: run.type,
-    typeLabel: GROWTH_TYPE_LABEL[run.type],
+    typeLabel: i_GROWTH_TYPE_LABEL[run.type],
     status: run.status,
     session: run.session,
     inputs: run.inputs,
@@ -374,9 +374,9 @@ function f_runSummaryOf(run) {
   };
 }
 
-export function readGrowth(dataDir) {
-  if (!dataDir || !fs.existsSync(profileFile(dataDir)) && !fs.existsSync(agentRunsDir(dataDir))) {
-    return { initialized: false, skills: growthSkills(), runs: [] };
+export function i_readGrowth(dataDir) {
+  if (!dataDir || !fs.existsSync(i_profileFile(dataDir)) && !fs.existsSync(f_agentRunsDir(dataDir))) {
+    return { initialized: false, skills: f_growthSkills(), runs: [] };
   }
   const runs = [];
   for (const id of f_listRunIds(dataDir)) {
@@ -389,13 +389,13 @@ export function readGrowth(dataDir) {
     runs.push(f_runSummaryOf(f_normalizeRun(got.raw, id)));
   }
   runs.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || String(a.id).localeCompare(String(b.id)));
-  return { initialized: true, skills: growthSkills(), runs };
+  return { initialized: true, skills: f_growthSkills(), runs };
 }
 
-export function readAgentRun(dataDir, id) {
+export function i_readAgentRun(dataDir, id) {
   const got = f_readRunRaw(dataDir, id);
-  if (got == null) throw new AtbError(`任务不存在：${id}（请确认 --dir 指向创建该任务的项目；跨项目写入会被拒绝）`);
-  if (got.corrupt) throw new AtbError(`任务记录已损坏，无法解析（请人工检查，系统不自动覆盖）：${id}`);
+  if (got == null) throw new i_AtbError(`任务不存在：${id}（请确认 --dir 指向创建该任务的项目；跨项目写入会被拒绝）`);
+  if (got.corrupt) throw new i_AtbError(`任务记录已损坏，无法解析（请人工检查，系统不自动覆盖）：${id}`);
   return f_normalizeRun(got.raw, id);
 }
 
@@ -428,7 +428,7 @@ function f_validateDraft(d, fields) {
       fields[base] = '候选格式非法';
       return;
     }
-    if (!CANDIDATE_KINDS.includes(c.kind)) fields[`${base}.kind`] = `候选 kind 必须是 ${CANDIDATE_KINDS.join(' / ')}`;
+    if (!f_CANDIDATE_KINDS.includes(c.kind)) fields[`${base}.kind`] = `候选 kind 必须是 ${f_CANDIDATE_KINDS.join(' / ')}`;
     if (!String(c.title || '').trim()) fields[`${base}.title`] = '候选标题不能为空';
     const cid = String(c.id || '').trim();
     if (cid && seen.has(cid)) fields[`${base}.id`] = '候选 id 重复';
@@ -447,7 +447,7 @@ function f_staleReason(dataDir, run) {
     }
   }
   if (run.type === 'review' && run.observation) {
-    const curRefs = collectGrowthInputs(dataDir, { type: 'review', observation: run.observation })
+    const curRefs = i_collectGrowthInputs(dataDir, { type: 'review', observation: run.observation })
       .map((i) => i.ref).sort().join('|');
     const oldRefs = run.inputs.map((i) => i.ref).sort().join('|');
     if (curRefs !== oldRefs) problems.push('观察期输入集合已变化（观察记录新增或删除）');
@@ -458,7 +458,7 @@ function f_staleReason(dataDir, run) {
 function f_draftMarkdown(run, d) {
   const sec = (title, arr) => `## ${title}\n${(arr || []).length ? arr.map((x) => `- ${x}`).join('\n') : '-（无）'}\n`;
   const lines = [
-    `# project-growth 草稿 · ${run.id}（${GROWTH_TYPE_LABEL[run.type]}）`,
+    `# project-growth 草稿 · ${run.id}（${i_GROWTH_TYPE_LABEL[run.type]}）`,
     '',
     `- 来源会话：${run.session || '—'}`,
     `- 回执时间：${run.receiptAt || ''}`,
@@ -477,7 +477,7 @@ function f_draftMarkdown(run, d) {
     lines.push(sec('缺失信息', d.missing));
     lines.push('## 候选行动（逐项处理：编辑 → 采纳 / 保留草稿）\n');
     for (const c of d.candidates) {
-      lines.push(`### [${c.id}] ${CANDIDATE_KIND_LABEL[c.kind] || c.kind} · ${c.title}`);
+      lines.push(`### [${c.id}] ${i_CANDIDATE_KIND_LABEL[c.kind] || c.kind} · ${c.title}`);
       if (c.reason) lines.push(`- 建议理由：${c.reason}`);
       if (c.verify) lines.push(`- 验证方法：${c.verify}`);
       if (c.adoptTo) lines.push(`- 显式采纳后写入：${c.adoptTo}`);
@@ -492,13 +492,13 @@ function f_summarizeDraft(d) {
   return `输出 ${d.facts.length} 条事实、${d.assumptions.length} 条假设；候选 ${d.candidates.length} 项待逐项处理。`;
 }
 
-export function saveAgentRunReceipt(dataDir, { id, draft, session, by = 'board' }) {
+export function i_saveAgentRunReceipt(dataDir, { id, draft, session, by = 'board' }) {
   const runId = String(id || '');
   const got = f_readRunRaw(dataDir, runId);
   if (got == null) {
-    throw new AtbError(`任务不存在：${runId}（请确认 --dir 指向创建该任务的项目；跨项目写入会被拒绝）`);
+    throw new i_AtbError(`任务不存在：${runId}（请确认 --dir 指向创建该任务的项目；跨项目写入会被拒绝）`);
   }
-  if (got.corrupt) throw new AtbError(`任务记录已损坏，无法解析（请人工检查，系统不自动覆盖）：${runId}`);
+  if (got.corrupt) throw new i_AtbError(`任务记录已损坏，无法解析（请人工检查，系统不自动覆盖）：${runId}`);
   const run = f_normalizeRun(got.raw, runId);
 
   // 幂等：相同任务重复回执跳过（不重复保存、不覆盖首次内容）
@@ -519,8 +519,8 @@ export function saveAgentRunReceipt(dataDir, { id, draft, session, by = 'board' 
     run.receipts.push({ at: f_nowIso(), result: 'rejected:stale', reason: stale });
     run.updatedAt = f_nowIso();
     run.revision += 1;
-    writeJsonAtomic(f_runFile(dataDir, run.id), run);
-    throw new AtbError(stale);
+    i_writeJsonAtomic(f_runFile(dataDir, run.id), run);
+    throw new i_AtbError(stale);
   }
 
   // 归一化候选（缺 id 顺延分配）
@@ -529,7 +529,7 @@ export function saveAgentRunReceipt(dataDir, { id, draft, session, by = 'board' 
     const cid = String(c.id || '').trim() || `c${++nextSeq.n}`;
     return {
       id: cid,
-      kind: CANDIDATE_KINDS.includes(c.kind) ? c.kind : null,
+      kind: f_CANDIDATE_KINDS.includes(c.kind) ? c.kind : null,
       title: f_strVal(c.title),
       reason: f_strVal(c.reason, { max: 2000 }),
       verify: f_strVal(c.verify, { max: 2000 }),
@@ -554,7 +554,7 @@ export function saveAgentRunReceipt(dataDir, { id, draft, session, by = 'board' 
   run.draft = normalized;
   run.receipts.push({ at: ts, result: 'success', reason: '' });
   run.revision += 1;
-  writeJsonAtomic(f_runFile(dataDir, run.id), run);
+  i_writeJsonAtomic(f_runFile(dataDir, run.id), run);
   fs.writeFileSync(f_draftFile(dataDir, run.id), f_draftMarkdown(run, normalized), 'utf8');
   return { duplicate: false, contentChanged: false, run };
 }
@@ -562,15 +562,15 @@ export function saveAgentRunReceipt(dataDir, { id, draft, session, by = 'board' 
 // ---------- 候选处理（编辑 / 显式采纳 / 保留草稿） ----------
 
 function f_loadWritableRun(dataDir, id) {
-  const run = readAgentRun(dataDir, id);
-  if (run.status === 'waiting') throw new AtbError('尚未收到结果：回执由外部会话写入后才能处理草稿');
+  const run = i_readAgentRun(dataDir, id);
+  if (run.status === 'waiting') throw new i_AtbError('尚未收到结果：回执由外部会话写入后才能处理草稿');
   return run;
 }
 
 function f_persistRun(dataDir, run) {
   run.updatedAt = f_nowIso();
   run.revision += 1;
-  writeJsonAtomic(f_runFile(dataDir, run.id), run);
+  i_writeJsonAtomic(f_runFile(dataDir, run.id), run);
   if (run.draft) fs.writeFileSync(f_draftFile(dataDir, run.id), f_draftMarkdown(run, run.draft), 'utf8');
   return run;
 }
@@ -584,11 +584,11 @@ function f_settleRun(run) {
   }
 }
 
-export function editAgentRunCandidate(dataDir, { id, candidateId, data, by = 'board' }) {
+export function i_editAgentRunCandidate(dataDir, { id, candidateId, data, by = 'board' }) {
   const run = f_loadWritableRun(dataDir, id);
   const cand = run.draft.candidates.find((c) => c.id === String(candidateId || ''));
-  if (!cand) throw new AtbError(`候选不存在：${candidateId}`);
-  if (cand.state !== 'pending') throw new AtbError(`候选已${cand.state === 'adopted' ? '采纳' : '保留草稿'}，不能再编辑`);
+  if (!cand) throw new i_AtbError(`候选不存在：${candidateId}`);
+  if (cand.state !== 'pending') throw new i_AtbError(`候选已${cand.state === 'adopted' ? '采纳' : '保留草稿'}，不能再编辑`);
   const fields = {};
   const title = f_strVal(data?.title, { max: 500 });
   if (!title.trim()) fields.title = '候选标题不能为空';
@@ -600,42 +600,42 @@ export function editAgentRunCandidate(dataDir, { id, candidateId, data, by = 'bo
   return { run: f_persistRun(dataDir, run) };
 }
 
-export function keepAgentRunCandidate(dataDir, { id, candidateId, by = 'board' }) {
+export function i_keepAgentRunCandidate(dataDir, { id, candidateId, by = 'board' }) {
   const run = f_loadWritableRun(dataDir, id);
   const cand = run.draft.candidates.find((c) => c.id === String(candidateId || ''));
-  if (!cand) throw new AtbError(`候选不存在：${candidateId}`);
+  if (!cand) throw new i_AtbError(`候选不存在：${candidateId}`);
   if (cand.state === 'kept') return { already: true, run };
-  if (cand.state === 'adopted') throw new AtbError('候选已采纳，不能再保留草稿');
-  if (run.status === 'done') throw new AtbError('该任务候选已全部处理完（历史记录只读；如需继续请新建接续任务）');
+  if (cand.state === 'adopted') throw new i_AtbError('候选已采纳，不能再保留草稿');
+  if (run.status === 'done') throw new i_AtbError('该任务候选已全部处理完（历史记录只读；如需继续请新建接续任务）');
   cand.state = 'kept';
   f_settleRun(run);
   return { already: false, run: f_persistRun(dataDir, run) };
 }
 
 // 显式采纳 → 经既有营销数据层写正式档案（校验 / 原子写 / 语义边界全部复用）
-export function adoptAgentRunCandidate(dataDir, { id, candidateId, data, by = 'board' }) {
+export function i_adoptAgentRunCandidate(dataDir, { id, candidateId, data, by = 'board' }) {
   const run = f_loadWritableRun(dataDir, id);
-  if (run.draft.insufficient) throw new AtbError('数据不足的草稿没有候选行动可采纳（先按补采建议录入数据，再生成复盘）');
+  if (run.draft.insufficient) throw new i_AtbError('数据不足的草稿没有候选行动可采纳（先按补采建议录入数据，再生成复盘）');
   const cand = run.draft.candidates.find((c) => c.id === String(candidateId || ''));
-  if (!cand) throw new AtbError(`候选不存在：${candidateId}`);
+  if (!cand) throw new i_AtbError(`候选不存在：${candidateId}`);
   // 幂等：已采纳候选重复采纳不重复写入（双击 / 重试安全）
   if (cand.state === 'adopted') return { already: true, run, result: { ref: cand.resultRef } };
-  if (cand.state === 'kept') throw new AtbError('候选已保留草稿；如需采纳请先编辑恢复（或重新生成候选）');
-  if (run.status === 'done') throw new AtbError('该任务候选已全部处理完（历史记录只读；如需继续请新建接续任务）');
+  if (cand.state === 'kept') throw new i_AtbError('候选已保留草稿；如需采纳请先编辑恢复（或重新生成候选）');
+  if (run.status === 'done') throw new i_AtbError('该任务候选已全部处理完（历史记录只读；如需继续请新建接续任务）');
 
   const payload = { ...cand.data, ...(data && typeof data === 'object' ? data : {}) };
   let result;
   switch (cand.kind) {
     case 'positioning': {
-      const st = readState(dataDir);
-      if (!st.initialized) throw new AtbError('营销档案尚未初始化，无法采纳定位候选');
+      const st = i_readState(dataDir);
+      if (!st.initialized) throw new i_AtbError('营销档案尚未初始化，无法采纳定位候选');
       const entry = {
-        type: EVIDENCE_TYPES.includes(payload.type) ? payload.type : 'hypothesis',
+        type: i_EVIDENCE_TYPES.includes(payload.type) ? payload.type : 'hypothesis',
         content: f_strVal(payload.content, { max: 2000 }) || cand.title,
         source: f_strVal(payload.source, { max: 500 }) || `agent-runs/${run.id}`,
         collectedAt: f_nowIso().slice(0, 10),
       };
-      const saved = saveProfile(dataDir, {
+      const saved = i_saveProfile(dataDir, {
         revision: st.profile.revision,
         positioning: st.profile.positioning,
         evidence: [...st.profile.evidence, entry],
@@ -645,27 +645,27 @@ export function adoptAgentRunCandidate(dataDir, { id, candidateId, data, by = 'b
       break;
     }
     case 'pricing': {
-      const r = savePricing(dataDir, { data: payload, by });
+      const r = i_savePricing(dataDir, { data: payload, by });
       result = { version: r.version.version, ref: `pricing/${r.version.version}.json` };
       break;
     }
     case 'channel': {
-      const r = createChannel(dataDir, { data: payload, by });
+      const r = i_createChannel(dataDir, { data: payload, by });
       result = { channel: r.channel, ref: `channels/${r.channel.id}.json` };
       break;
     }
     case 'experiment': {
-      const r = createExperiment(dataDir, { data: payload, by });
+      const r = i_createExperiment(dataDir, { data: payload, by });
       result = { experiment: r.experiment, ref: `experiments/${r.experiment.id}.json` };
       break;
     }
     case 'activity': {
-      const r = createActivity(dataDir, { data: payload, by });
+      const r = i_createActivity(dataDir, { data: payload, by });
       result = { activity: r.activity, ref: `activities/${r.activity.id}.json` };
       break;
     }
     case 'review': {
-      const r = createReview(dataDir, { data: payload, by });
+      const r = i_createReview(dataDir, { data: payload, by });
       result = { review: r.review, ref: `reviews/${r.review.id}.json` };
       break;
     }

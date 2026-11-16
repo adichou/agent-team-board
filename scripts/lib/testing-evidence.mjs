@@ -10,7 +10,7 @@ import path from 'node:path';
 const KIND_OF = { REQ: 'requirements', BUG: 'bugs' };
 
 // 条目目录归属：REQ- → data/requirements，BUG- → data/bugs；非法编号返回 null。
-export function itemEvidenceDir(dataDir, itemId) {
+export function i_itemEvidenceDir(dataDir, itemId) {
   const m = /^(REQ|BUG)-\d{4}\d{2}\d{2}-\d{3}$/.exec(String(itemId || ''));
   if (!m) return null;
   return path.join(dataDir, 'data', KIND_OF[m[1]], itemId);
@@ -34,8 +34,8 @@ function f_readJson(file) {
 }
 
 // 读取条目测试证据（用例 / 红绿 / 全量）。状态：ok / partial（部分缺失或损坏）/ empty（无任何文件）。
-export function loadItemTestEvidence(dataDir, itemId) {
-  const dir = itemEvidenceDir(dataDir, itemId);
+export function i_loadItemTestEvidence(dataDir, itemId) {
+  const dir = i_itemEvidenceDir(dataDir, itemId);
   if (!dir) return { status: 'invalid', problems: ['条目编号非法'], manifest: null, analysisRed: null, developResults: null, fullResults: null };
   const files = {
     manifest: path.join(dir, 'tests', 'manifest.json'),
@@ -71,7 +71,7 @@ export function loadItemTestEvidence(dataDir, itemId) {
 }
 
 // 用例展示模型：稳定 ID 行（方法关联 / 分析红灯 / 开发结果）+ 全量计数 + 状态标记。
-export function testCasesPresentation(evidence) {
+export function i_testCasesPresentation(evidence) {
   const manifest = evidence && evidence.manifest;
   if (!manifest) {
     return { empty: !!evidence && evidence.status === 'empty', rows: [], totals: null, analysisRed: false, developVerified: false, problems: ['尚无测试证据'] };
@@ -132,8 +132,8 @@ export function testCasesPresentation(evidence) {
 }
 
 // 读取覆盖率证据。runId 提供且与证据不符 → stale（保留可读摘要）；损坏 → broken；无文件 → empty。
-export function loadItemCoverageEvidence(dataDir, itemId, runId) {
-  const dir = itemEvidenceDir(dataDir, itemId);
+export function i_loadItemCoverageEvidence(dataDir, itemId, runId) {
+  const dir = i_itemEvidenceDir(dataDir, itemId);
   if (!dir) return { status: 'invalid', problems: ['条目编号非法'], summary: null, htmlAvailable: false };
   const r = f_readJson(path.join(dir, 'coverage', 'summary.json'));
   if (r.missing) return { status: 'empty', problems: [], summary: null, htmlAvailable: false };
@@ -147,7 +147,7 @@ export function loadItemCoverageEvidence(dataDir, itemId, runId) {
 }
 
 // 覆盖率展示模型：changed/all 计数独立；门禁 off / unmeasured / passed / failed（按 complete 实际计数）。
-export function coveragePresentation(coverageEvidence, settings) {
+export function i_coveragePresentation(coverageEvidence, settings) {
   const enabled = !!(settings && settings.quality && settings.quality.enforceChangedBranch100 === true);
   const summary = coverageEvidence && coverageEvidence.summary;
   const base = {

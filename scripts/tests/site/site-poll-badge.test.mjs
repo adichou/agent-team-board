@@ -5,9 +5,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBoard, boardData } from '../lite-board.mjs';
+import { t_openBoard, t_boardData } from '../lite-board.mjs';
 
-const styleOf = (page, selector, properties) => page.locator(selector).first().evaluate(
+const f_styleOf = (page, selector, properties) => page.locator(selector).first().evaluate(
   (el, props) => Object.fromEntries(props.map(p => [p, getComputedStyle(el)[p]])), properties);
 
 /** 场景：徽标结构与叠加定位——#pollState 渲染在 .brand 的徽标容器 .logo-badge 内（与 .logo
@@ -15,7 +15,7 @@ const styleOf = (page, selector, properties) => page.locator(selector).first().e
  * 右上角并带 halo 底色与 logo 渐变隔离。 单号 REQ-20260906-009（来源 logo-poll-badge.test.mjs）。 */
 test('SC-SITE-POLL-01 徽标结构与叠加定位', async t => {
   // 输入：空看板默认视口打开
-  const f = await openBoard(t, boardData());
+  const f = await t_openBoard(t, t_boardData());
   // 预期 1：#pollState 位于 .brand 内的 .logo-badge 容器且容器含 .logo；.top-actions 内无状态点
   const structure = await f.page.evaluate(() => {
     const poll = document.getElementById('pollState');
@@ -31,9 +31,9 @@ test('SC-SITE-POLL-01 徽标结构与叠加定位', async t => {
     { hasPoll: true, badgeInBrand: true, badgeHasLogo: true, inTopActions: false },
     `徽标应渲染在 .brand 的 .logo-badge 内且不回 .top-actions（实得 ${JSON.stringify(structure)}）`);
   // 预期 2：.logo-badge 为定位基准（relative），.poll 绝对定位且 top / right 负偏移悬出
-  const badgeStyle = await styleOf(f.page, '.logo-badge', ['position']);
+  const badgeStyle = await f_styleOf(f.page, '.logo-badge', ['position']);
   assert.equal(badgeStyle.position, 'relative', '徽标容器应为定位基准');
-  const pollStyle = await styleOf(f.page, '#pollState', ['position', 'top', 'right', 'boxShadow']);
+  const pollStyle = await f_styleOf(f.page, '#pollState', ['position', 'top', 'right', 'boxShadow']);
   assert.equal(pollStyle.position, 'absolute', '状态点应绝对定位叠加');
   assert.ok(pollStyle.top.startsWith('-'), `角标应向上悬出（top=${pollStyle.top}）`);
   assert.ok(pollStyle.right.startsWith('-'), `角标应向右悬出（right=${pollStyle.right}）`);
@@ -45,7 +45,7 @@ test('SC-SITE-POLL-01 徽标结构与叠加定位', async t => {
  * var(--done) 绿色。 单号 REQ-20260906-009（来源 logo-poll-badge.test.mjs）。 单号 REQ-20260903-002（来源 layout.test.mjs）。 */
 test('SC-SITE-POLL-02 在线配色与提示', async t => {
   // 输入：空看板打开，等服务连接
-  const f = await openBoard(t, boardData());
+  const f = await t_openBoard(t, t_boardData());
   // 预期 1：在线为实心圆点，仅保留图标（不带说明文字）
   await expect(f.page.locator('#pollState')).toHaveText('●');
   const cls = await f.page.locator('#pollState').getAttribute('class');
@@ -70,7 +70,7 @@ test('SC-SITE-POLL-02 在线配色与提示', async t => {
  * 单号 REQ-20260906-009（来源 logo-poll-badge.test.mjs）。 单号 REQ-20260903-002（来源 layout.test.mjs）。 */
 test('SC-SITE-POLL-03 离线降级与自动恢复', async t => {
   // 输入：空看板打开并确认在线，随后注入 /api/board 持续 503
-  const f = await openBoard(t, boardData());
+  const f = await t_openBoard(t, t_boardData());
   await expect(f.page.locator('#pollState')).toHaveText('●');
   const removeFault = f.environment.http.injectFault({ method: 'GET', path: '/api/board', status: 503 });
   try {

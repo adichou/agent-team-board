@@ -11,11 +11,11 @@
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import crypto from 'node:crypto';
 import fs from 'litenvi-node/lite-fs.mjs';
-import os from 'node:os';
+import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
-import { AtbError } from './core.mjs';
-import { DEV_BRANCH, resolveMainBranch } from './git-flow.mjs';
-import { docLangsOf, customDocsOf } from './publish-flow.mjs';
+import { i_AtbError } from './core.mjs';
+import { i_DEV_BRANCH, i_resolveMainBranch } from './git-flow.mjs';
+import { i_docLangsOf, i_customDocsOf } from './publish-flow.mjs';
 
 const GIT_TIMEOUT_MS = 120_000;
 // 临时工作树根：优先系统临时目录；不可用（或挂载不允许执行 git）时回退项目内 .git/atb-tmp
@@ -39,20 +39,20 @@ function f_gitOk(root, args, label) {
   const r = f_gitRaw(root, args);
   if (r.status !== 0) {
     const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 4).join('；');
-    throw new AtbError(`${label || `git ${args[0]}`}失败${detail ? `：${detail}` : ''}`.slice(0, 400));
+    throw new i_AtbError(`${label || `git ${args[0]}`}失败${detail ? `：${detail}` : ''}`.slice(0, 400));
   }
   return String(r.stdout || '');
 }
 
-export function isGitRepo(root) {
+export function i_isGitRepo(root) {
   const r = f_gitRaw(root, ['rev-parse', '--is-inside-work-tree']);
   return r.status === 0 && String(r.stdout).trim() === 'true';
 }
 
-export function assertRefName(branch) {
+function f_assertRefName(branch) {
   const name = String(branch || '').trim();
   if (!name || !REF_RE.test(name) || name.includes('..') || name.endsWith('.lock') || name.includes('//')) {
-    throw new AtbError(`分支名不合法：${branch || '（空）'}`);
+    throw new i_AtbError(`分支名不合法：${branch || '（空）'}`);
   }
   return name;
 }
@@ -62,15 +62,15 @@ export function assertRefName(branch) {
 // 「未配置远端」/「已配置但本地无跟踪引用」/「同步成功后仍为空 = 远端仓库为空」三种空态。
 // REQ-20260916-005：mainBranch = 主分支解析结果（优先 main，本地仅有 master 时回退
 // master，两者皆无为 null）——前端 main 缺失提示与主分支行推送豁免以此为准。
-export function listBranches(root) {
-  if (!isGitRepo(root)) return { isRepo: false, current: null, local: [], remote: [], remotes: [], mainBranch: null };
+export function i_listBranches(root) {
+  if (!i_isGitRepo(root)) return { isRepo: false, current: null, local: [], remote: [], remotes: [], mainBranch: null };
   const current = String(f_gitRaw(root, ['branch', '--show-current']).stdout || '').trim() || null;
   const local = String(f_gitRaw(root, ['branch', '--format=%(refname:short)']).stdout || '')
     .split('\n').map((s) => s.trim()).filter(Boolean);
   const remote = String(f_gitRaw(root, ['branch', '-r', '--format=%(refname:short)']).stdout || '')
     .split('\n').map((s) => s.trim())
     .filter((s) => s && !s.endsWith('/HEAD'));
-  return { isRepo: true, current, local, remote, remotes: f_remoteNames(root), mainBranch: resolveMainBranch(root) };
+  return { isRepo: true, current, local, remote, remotes: f_remoteNames(root), mainBranch: i_resolveMainBranch(root) };
 }
 
 // 只读：指定分支提交记录（分页，新→旧）。BUG-20260914-009：放开原「默认 50 / 上限 200 且无翻页」
@@ -87,9 +87,9 @@ export function listBranches(root) {
 // 引入的 main∪dev 双支并集（dualBranchScope / branchUnionLog 随之移除），所有分支一律
 // 单支可达集合，响应不再附 heads / mergeBase / side；已并入 main 的 dev 提交经合并提交
 // 自然可达，仍会出现在 main 视图。
-export function branchLog(root, branch, { limit = 50, offset = 0 } = {}) {
-  const ref = assertRefName(branch);
-  if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库，无法读取提交记录');
+export function i_branchLog(root, branch, { limit = 50, offset = 0 } = {}) {
+  const ref = f_assertRefName(branch);
+  if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库，无法读取提交记录');
   const n = Math.max(1, Math.min(500, Math.floor(Number(limit) || 50)));
   const skip = Math.max(0, Math.floor(Number(offset) || 0));
   f_gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], '分支不存在');
@@ -142,11 +142,11 @@ function f_readCommitTags(root) {
 //   与 matchedTotal，前端渲染后高亮定位；total 为全量数（分页条口径不变）。
 // q 空白（trim 后空）走 branchLog 默认分页；mode 非法值归一为 filter。校验口径与 branchLog
 // 一致（assertRefName / 非仓库 / refs/heads/<ref> 存在性），纯只读。
-export function branchSearchLog(root, branch, { q, mode = 'filter', limit = 50, offset = 0 } = {}) {
-  const ref = assertRefName(branch);
-  if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库，无法读取提交记录');
+export function i_branchSearchLog(root, branch, { q, mode = 'filter', limit = 50, offset = 0 } = {}) {
+  const ref = f_assertRefName(branch);
+  if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库，无法读取提交记录');
   const kw = String(q || '').trim().slice(0, 200);
-  if (!kw) return branchLog(root, ref, { limit, offset });
+  if (!kw) return i_branchLog(root, ref, { limit, offset });
   const n = Math.max(1, Math.min(500, Math.floor(Number(limit) || 50)));
   const skip = Math.max(0, Math.floor(Number(offset) || 0));
   f_gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], '分支不存在');
@@ -208,11 +208,11 @@ export function branchSearchLog(root, branch, { q, mode = 'filter', limit = 50, 
 //  ——已随 BUG-20260921-008「main 单支口径」整段移除：所有分支一律单支可达集合。）
 
 // 受限写：同步远端（fetch --all --prune；附带清理失效远端分支引用——design.md 落定口径）。
-export function fetchRemote(root) {
-  if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再同步远端');
+function f_fetchRemote(root) {
+  if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再同步远端');
   const r = f_gitRaw(root, ['fetch', '--all', '--prune']);
   const output = String(r.stderr || r.stdout || '').trim();
-  if (r.status !== 0) throw new AtbError(`同步远端失败：${output.split('\n').filter(Boolean).slice(0, 4).join('；')}`.slice(0, 400));
+  if (r.status !== 0) throw new i_AtbError(`同步远端失败：${output.split('\n').filter(Boolean).slice(0, 4).join('；')}`.slice(0, 400));
   return { ok: true, output: output.slice(0, 800) };
 }
 
@@ -224,20 +224,20 @@ export function fetchRemote(root) {
 // 远端第一个（与分支行推送确认框默认一致）。
 // REQ-20260916-005：受控推送跳过名单与主分支解析结果一致——本地仅有 master 的历史仓库
 // 跳过 master（dev 等其余分支照常推送）；main 与 master 并存仍只跳 main（无回归）。
-export function syncRemote(root, { remote } = {}) {
-  fetchRemote(root); // 前置校验（非 git 仓库）+ fetch 失败整体报错口径复用
+export function i_syncRemote(root, { remote } = {}) {
+  f_fetchRemote(root); // 前置校验（非 git 仓库）+ fetch 失败整体报错口径复用
   const remotes = f_remoteNames(root);
-  if (!remotes.length) throw new AtbError('尚未配置远端（git remote add origin <url>），无法与远端同步');
+  if (!remotes.length) throw new i_AtbError('尚未配置远端（git remote add origin <url>），无法与远端同步');
   const rm = String(remote || '').trim();
   const target = rm && remotes.includes(rm) ? rm : (remotes.includes('origin') ? 'origin' : remotes[0]);
-  const mainBranch = resolveMainBranch(root);
+  const mainBranch = i_resolveMainBranch(root);
   const pushed = [];
   const failed = [];
   const skipped = [];
-  for (const branch of listBranches(root).local) {
+  for (const branch of i_listBranches(root).local) {
     if (mainBranch && branch === mainBranch) { skipped.push(branch); continue; } // 主分支：发布模块受控推送
     try {
-      pushed.push({ branch, ...pushBranch(root, { remote: target, branch }) });
+      pushed.push({ branch, ...i_pushBranch(root, { remote: target, branch }) });
     } catch (e) {
       failed.push({ branch, error: String(e && e.message ? e.message : e).slice(0, 300) });
     }
@@ -260,12 +260,12 @@ function f_upstreamOf(root, branch) {
 }
 
 // 受限写：推送本地分支到远端。未建立上游跟踪的分支首推加 -u 建立跟踪（design.md 落定口径）。
-export function pushBranch(root, { remote, branch } = {}) {
-  if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再推送分支');
-  const ref = assertRefName(branch);
+export function i_pushBranch(root, { remote, branch } = {}) {
+  if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再推送分支');
+  const ref = f_assertRefName(branch);
   const rm = String(remote || '').trim();
-  if (!REF_RE.test(rm)) throw new AtbError(`远端名不合法：${rm || '（空）'}`);
-  if (!f_remoteNames(root).includes(rm)) throw new AtbError(`远端 ${rm} 未配置（git remote add ${rm} <url>）`);
+  if (!REF_RE.test(rm)) throw new i_AtbError(`远端名不合法：${rm || '（空）'}`);
+  if (!f_remoteNames(root).includes(rm)) throw new i_AtbError(`远端 ${rm} 未配置（git remote add ${rm} <url>）`);
   f_gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], '本地分支不存在');
   const hadUpstream = f_upstreamOf(root, ref);
   const args = hadUpstream && hadUpstream.remote === rm
@@ -274,7 +274,7 @@ export function pushBranch(root, { remote, branch } = {}) {
   const r = f_gitRaw(root, args);
   if (r.status !== 0) {
     const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 4).join('；');
-    throw new AtbError(`推送 ${ref} 到 ${rm} 失败：${detail}`.slice(0, 400));
+    throw new i_AtbError(`推送 ${ref} 到 ${rm} 失败：${detail}`.slice(0, 400));
   }
   return { ok: true, setUpstream: !(hadUpstream && hadUpstream.remote === rm), remoteBranch: `${rm}/${ref}`, hadUpstream: !!hadUpstream };
 }
@@ -295,15 +295,15 @@ function f_commitsOf(it) {
 // REQ-20260916-005：合并目标按主分支解析结果取 main 或 master（本地仅 master 的历史
 // 仓库以 master 为目标，不再报「main 分支不存在」）；两者皆无（如 dev-only 未补建）
 // 时仍按 main 报缺失（与 build.js main 缺失提示口径一致）。
-export function precheckMerge(root, items = []) {
-  if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再合并入 main');
+export function i_precheckMerge(root, items = []) {
+  if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再合并入 main');
   const baseBranch = String(f_gitRaw(root, ['branch', '--show-current']).stdout || '').trim();
-  if (!baseBranch) throw new AtbError('当前处于 detached HEAD，无法自动合并；请先切到一个本地分支');
-  f_gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${resolveMainBranch(root) || 'main'}`], 'main 分支不存在');
+  if (!baseBranch) throw new i_AtbError('当前处于 detached HEAD，无法自动合并；请先切到一个本地分支');
+  f_gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${i_resolveMainBranch(root) || 'main'}`], 'main 分支不存在');
   for (const it of items) {
     for (const c of f_commitsOf(it)) {
       const r = f_gitRaw(root, ['rev-parse', '--verify', '--quiet', `${c}^{commit}`]);
-      if (r.status !== 0) throw new AtbError(`提交不存在：${it.itemId} → ${c.slice(0, 12)}`);
+      if (r.status !== 0) throw new i_AtbError(`提交不存在：${it.itemId} → ${c.slice(0, 12)}`);
     }
   }
   return baseBranch;
@@ -327,7 +327,7 @@ function f_replayPairsOrdered(root, items, targetBranch) {
     const out = f_gitOk(root, ['rev-list', '--topo-order', '--reverse', `^${targetBranch}`, ...unique], '依赖排序');
     const inSet = new Set(unique);
     seq = out.split('\n').map((s) => s.trim().toLowerCase()).filter((h) => h && inSet.has(h));
-  } catch { /* 排序失败回退输入顺序 */ }
+  } catch { seq = []; } // rev-list 排序失败：置空走下方回退补齐，保留输入顺序不阻塞合并
   if (seq.length !== unique.length) {
     const seen = new Set(seq);
     seq = [...seq, ...unique.filter((h) => !seen.has(h))];
@@ -343,69 +343,26 @@ function f_replayPairsOrdered(root, items, targetBranch) {
 // 脏工作区不阻塞）；单条失败即中止并 git merge --abort，已成功条目保持已合并（重试只补
 // 未合并，幂等续传：已在主分支的提交再合并返回 Already up to date，结果仍为成功）。
 // REQ-20260916-005：主分支名按解析结果取 main 或 master（回退 master 场景合并入 master）。
-export function mergeCommitsIntoMain(root, { versionId, versionName, items = [] } = {}) {
-  const baseBranch = precheckMerge(root, items);
-  const targetBranch = resolveMainBranch(root) || 'main';
-  const results = [];
-  const warnings = [];
-  const inPlace = baseBranch === targetBranch; // 当前就在主分支：原地合并，无需临时工作树
-  let wt = null;
-  if (!inPlace) {
-    wt = path.join(f_realTmpdir(), `atb-merge-${versionId || 'v'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-    const r = f_gitRaw(root, ['worktree', 'add', wt, targetBranch]);
-    if (r.status !== 0) {
-      const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
-      throw new AtbError(`创建合并工作树失败：${detail}`.slice(0, 300));
-    }
-  }
-  const cwd = inPlace ? root : wt;
-  try {
-    // BUG-20260921-015：一条目多提交逐条展开合并（it.commit 单提交路径等价保留）
-    outer:
-    for (const it of items) {
-      for (const commit of f_commitsOf(it)) {
-        const msg = `build: ${versionName || versionId} 合并 ${it.itemId}（${versionId}）`;
-        const r = f_gitRaw(cwd, ['merge', '--no-ff', '-m', msg, commit]);
-        if (r.status === 0) {
-          results.push({ itemId: it.itemId, commit, ok: true });
-          continue;
-        }
-        const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
-        f_gitRaw(cwd, ['merge', '--abort']); // 冲突现场清理（best-effort，不吞并报错）
-        results.push({ itemId: it.itemId, commit, ok: false, error: detail.slice(0, 300) || '合并失败' });
-        break outer; // 逐条推进：一条失败即中止，保留已成功条目供重试续传
-      }
-    }
-  } finally {
-    if (wt) {
-      const rm = f_gitRaw(root, ['worktree', 'remove', '--force', wt]);
-      if (rm.status !== 0) {
-        f_gitRaw(root, ['worktree', 'prune']);
-        warnings.push(`临时合并工作树清理失败（${String(rm.stderr || '').trim().slice(0, 120)}），可忽略或手动 git worktree prune`);
-      }
-    }
-  }
-  return { results, baseBranch, warnings };
-}
+
 
 /* ---------- REQ-20260920-003 发布流程：dev 前置 / 隔离合并 / 主分支推送 / 官网读取 ---------- */
 
 // 发布前置（人工确认口径）：当前工作目录必须在 dev——main、其他分支及 detached HEAD 一律
 // 阻止合并与推送，提示自行切回 dev 后重试；不自动切分支，也不允许经隔离执行绕过该前置。
-export function assertOnDev(root) {
-  if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init）');
+export function i_assertOnDev(root) {
+  if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init）');
   const current = String(f_gitRaw(root, ['branch', '--show-current']).stdout || '').trim();
   if (!current) {
-    throw new AtbError('当前处于 detached HEAD：请自行切换回 dev 后重试（发布前置：工作目录必须在 dev 分支）');
+    throw new i_AtbError('当前处于 detached HEAD：请自行切换回 dev 后重试（发布前置：工作目录必须在 dev 分支）');
   }
-  if (current !== DEV_BRANCH) {
-    throw new AtbError(`当前分支是 ${current}，不在 dev：请自行切换回 dev 后重试（不自动切分支，也不能绕过该前置）`);
+  if (current !== i_DEV_BRANCH) {
+    throw new i_AtbError(`当前分支是 ${current}，不在 dev：请自行切换回 dev 后重试（不自动切分支，也不能绕过该前置）`);
   }
   return current;
 }
 
 // 只读：commit 是否为 ref 的祖先（merge-base --is-ancestor）。
-export function isAncestorOf(root, commit, ref) {
+function f_isAncestorOf(root, commit, ref) {
   const h = String(commit || '').trim().toLowerCase();
   if (!/^[0-9a-f]{4,40}$/.test(h)) return false;
   return f_gitRaw(root, ['merge-base', '--is-ancestor', h, String(ref || 'HEAD')]).status === 0;
@@ -426,9 +383,9 @@ export function isAncestorOf(root, commit, ref) {
 // 步处理，不随挑选合并」）；混合变更不分类按现状展示。分类为只读展示：不改变合并执行集合、
 // 拓扑排序、共享提交去重与冲突阻止行为；合并提交 / diff-tree 读取失败均按不分类处理（不阻塞）。
 // langs / customDocs 由调用方传入版本记录字段（缺省语言集 cn,en、无自定义文档）。
-export function analyzePublishIsolation(root, items = [], { langs, customDocs } = {}) {
-  if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库，无法分析发布范围');
-  const targetBranch = resolveMainBranch(root) || 'main';
+export function i_analyzePublishIsolation(root, items = [], { langs, customDocs } = {}) {
+  if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库，无法分析发布范围');
+  const targetBranch = i_resolveMainBranch(root) || 'main';
   const selected = new Set(items.flatMap((it) => f_commitsOf(it)));
   const docNames = f_publishRootDocNames(langs, customDocs);
   const byCommit = new Map();
@@ -474,7 +431,9 @@ export function analyzePublishIsolation(root, items = [], { langs, customDocs } 
           seen.add(c.hash);
           intermediates.push({ hash: c.hash, date: c.date, subject: c.subject, docOnly: f_isReleaseDocCommit(c.files, docNames) });
         }
-      } catch { /* 单条读取失败不阻塞整体分析（执行前 precheckMerge 兜底） */ }
+      } catch (error) {
+        console.error(`单条中间提交读取失败（不阻塞整体分析）：${error.message}`); // 该条 intermediates 记空，执行前 precheckMerge 兜底
+      }
     }
     return { itemId: it.itemId, commit: f_commitsOf(it)[0] || String(it.commit || '').toLowerCase(), intermediates, count: intermediates.length };
   });
@@ -507,9 +466,9 @@ export function analyzePublishIsolation(root, items = [], { langs, customDocs } 
 // 其余 <KEY>_<lang>.md）+ v.customDocs 清单内自定义文档同构展开（归一复用 publish-flow）。
 const ISO_PUBLISH_DOC_KEYS = ['README', 'CHANGELOG', 'FEATURES', 'AGENTS', 'DESIGN'];
 function f_publishRootDocNames(langs, customDocs) {
-  const ls = docLangsOf({ langs });
+  const ls = i_docLangsOf({ langs });
   const names = new Set();
-  for (const key of [...ISO_PUBLISH_DOC_KEYS, ...customDocsOf({ customDocs })]) {
+  for (const key of [...ISO_PUBLISH_DOC_KEYS, ...i_customDocsOf({ customDocs })]) {
     ls.forEach((lang, i) => names.add(`${key}${i === 0 ? '' : `_${lang}`}.md`));
   }
   return names;
@@ -537,9 +496,9 @@ function f_isReleaseDocCommit(files, docNames) {
 // REQ-20260926-002：条目与提交多对多——一个提交关联多个条目时按提交 hash 去重只执行一次
 //（不因多对多关系报混合提交错误），每个关联条目各记一行一致结果；冲突报错附冲突文件清单
 // 与该提交主题（可诊断：展示具体提交、文件和原因）。
-export function mergeIsolatedIntoMain(root, { versionId, versionName, items = [], replays = [] } = {}) {
-  const baseBranch = precheckMerge(root, items);
-  const targetBranch = resolveMainBranch(root) || 'main';
+export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = [], replays = [] } = {}) {
+  const baseBranch = i_precheckMerge(root, items);
+  const targetBranch = i_resolveMainBranch(root) || 'main';
   const knownReplays = new Map((Array.isArray(replays) ? replays : [])
     .filter((r) => r && r.original && r.replayed)
     .map((r) => [String(r.original).toLowerCase(), String(r.replayed).toLowerCase()]));
@@ -562,20 +521,20 @@ export function mergeIsolatedIntoMain(root, { versionId, versionName, items = []
     const r = f_gitRaw(root, ['worktree', 'add', wt, targetBranch]);
     if (r.status !== 0) {
       const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
-      throw new AtbError(`创建隔离合并工作树失败：${detail}`.slice(0, 300));
+      throw new i_AtbError(`创建隔离合并工作树失败：${detail}`.slice(0, 300));
     }
   }
   const cwd = inPlace ? root : wt;
   try {
     for (const commit of uniqueCommits) {
       // 幂等续传：原始提交已是主分支祖先（旧 --no-ff 版本 / 已并入）→ 记成功不重放
-      if (isAncestorOf(cwd, commit, targetBranch)) {
+      if (f_isAncestorOf(cwd, commit, targetBranch)) {
         outcome.set(commit, { ok: true, alreadyIncluded: true });
         continue;
       }
       // 幂等续传：该提交此前已重放（重放提交在主分支）→ 记成功不重放（补丁已在 main）
       const replayedKnown = knownReplays.get(commit);
-      if (replayedKnown && isAncestorOf(cwd, replayedKnown, targetBranch)) {
+      if (replayedKnown && f_isAncestorOf(cwd, replayedKnown, targetBranch)) {
         outcome.set(commit, { ok: true, alreadyIncluded: true });
         continue;
       }
@@ -622,14 +581,14 @@ export function mergeIsolatedIntoMain(root, { versionId, versionName, items = []
 // 重放提交在 main → alreadyIncluded 不重复执行（重试不产生重复提交）。执行隔离与冲突中止
 // 口径同 mergeIsolatedIntoMain；返回 { ok, commitHash, replayedHash, mainSha, replays,
 // alreadyIncluded? }。
-export function mergeDocsCommitIntoMain(root, { versionId, commitHash, replays = [], docFiles = [] } = {}) {
-  if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再合并文档');
-  const targetBranch = resolveMainBranch(root) || 'main';
+export function i_mergeDocsCommitIntoMain(root, { versionId, commitHash, replays = [], docFiles = [] } = {}) {
+  if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再合并文档');
+  const targetBranch = i_resolveMainBranch(root) || 'main';
   const h = String(commitHash || '').trim().toLowerCase();
-  if (!/^[0-9a-f]{40}$/.test(h)) throw new AtbError('文档合并缺少有效的文档提交号（40 位提交号）');
+  if (!/^[0-9a-f]{40}$/.test(h)) throw new i_AtbError('文档合并缺少有效的文档提交号（40 位提交号）');
   f_gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${targetBranch}`], `${targetBranch} 分支不存在`);
   const probe = f_gitRaw(root, ['rev-parse', '--verify', '--quiet', `${h}^{commit}`]);
-  if (probe.status !== 0) throw new AtbError(`文档提交不存在：${h.slice(0, 12)}`);
+  if (probe.status !== 0) throw new i_AtbError(`文档提交不存在：${h.slice(0, 12)}`);
   const knownReplays = (Array.isArray(replays) ? replays : [])
     .filter((r) => r && r.original && r.replayed)
     .map((r) => ({ original: String(r.original).toLowerCase(), replayed: String(r.replayed).toLowerCase() }));
@@ -637,18 +596,18 @@ export function mergeDocsCommitIntoMain(root, { versionId, commitHash, replays =
   const evidence = () => [{ itemId: 'docs', original: h, replayed: known.get(h) || h }];
   // 幂等：该文档提交此前已重放且重放提交在 main → 不重复 cherry-pick
   const replayedKnown = known.get(h);
-  if (replayedKnown && isAncestorOf(root, replayedKnown, targetBranch)) {
+  if (replayedKnown && f_isAncestorOf(root, replayedKnown, targetBranch)) {
     return { ok: true, alreadyIncluded: true, commitHash: h, replayedHash: replayedKnown, replays: evidence() };
   }
   // 幂等：原始文档提交已在 main（旧流程先文档后合并的存量计划）→ 不重放
-  if (isAncestorOf(root, h, targetBranch)) {
+  if (f_isAncestorOf(root, h, targetBranch)) {
     return { ok: true, alreadyIncluded: true, commitHash: h, replayedHash: h, replays: evidence() };
   }
   const wt = path.join(f_realTmpdir(), `atb-docmerge-${versionId || 'v'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   const r = f_gitRaw(root, ['worktree', 'add', wt, targetBranch]);
   if (r.status !== 0) {
     const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
-    throw new AtbError(`创建文档合并工作树失败：${detail}`.slice(0, 300));
+    throw new i_AtbError(`创建文档合并工作树失败：${detail}`.slice(0, 300));
   }
   try {
     const pick = f_gitRaw(wt, ['cherry-pick', '-x', h]);
@@ -675,7 +634,7 @@ export function mergeDocsCommitIntoMain(root, { versionId, commitHash, replays =
     const files = (whitelist.length ? whitelist : [...treeFiles]).filter((f) => treeFiles.has(f));
     if (!files.length) {
       const detail = String(pick.stderr || pick.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
-      throw new AtbError(`文档合并冲突（提交 ${h.slice(0, 12)}）：${(detail || '冲突').slice(0, 300)}`.slice(0, 400));
+      throw new i_AtbError(`文档合并冲突（提交 ${h.slice(0, 12)}）：${(detail || '冲突').slice(0, 300)}`.slice(0, 400));
     }
     f_gitOk(wt, ['checkout', h, '--', ...files], '检出文档内容');
     const diff = f_gitRaw(wt, ['diff', '--cached', '--quiet']);
@@ -702,18 +661,18 @@ export function mergeDocsCommitIntoMain(root, { versionId, commitHash, replays =
 
 // 受限写（正式发布第一步）：把本地主分支（解析结果 main / master）推送到所选远端。
 // 只推主分支本身（不推 dev、不强推、不 --force）；失败抛错由调用方保留重试入口。
-export function pushMainBranch(root, { remote } = {}) {
-  if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再推送主分支');
+export function i_pushMainBranch(root, { remote } = {}) {
+  if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再推送主分支');
   const rm = String(remote || '').trim();
-  if (!REF_RE.test(rm)) throw new AtbError(`远端名不合法：${rm || '（空）'}`);
-  if (!f_remoteNames(root).includes(rm)) throw new AtbError(`远端 ${rm} 未配置（git remote add ${rm} <url>）`);
-  const targetBranch = resolveMainBranch(root) || 'main';
+  if (!REF_RE.test(rm)) throw new i_AtbError(`远端名不合法：${rm || '（空）'}`);
+  if (!f_remoteNames(root).includes(rm)) throw new i_AtbError(`远端 ${rm} 未配置（git remote add ${rm} <url>）`);
+  const targetBranch = i_resolveMainBranch(root) || 'main';
   f_gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${targetBranch}`], `${targetBranch} 分支不存在`);
   const sha = f_gitOk(root, ['rev-parse', `refs/heads/${targetBranch}`], '读取主分支头').trim();
   const r = f_gitRaw(root, ['push', rm, `refs/heads/${targetBranch}:refs/heads/${targetBranch}`]);
   if (r.status !== 0) {
     const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 4).join('；');
-    throw new AtbError(`推送主分支 ${targetBranch} 到 ${rm} 失败：${detail}`.slice(0, 400));
+    throw new i_AtbError(`推送主分支 ${targetBranch} 到 ${rm} 失败：${detail}`.slice(0, 400));
   }
   return { ok: true, remote: rm, branch: targetBranch, sha };
 }
@@ -721,10 +680,10 @@ export function pushMainBranch(root, { remote } = {}) {
 // 只读（官网检测事实源）：读取官网仓库本地主分支提交（新→旧），主分支解析沿用 main 优先、
 // 仅无 main 时回退 master 的兼容规则；返回逐提交提交者时间（%cI，降低变基保留旧作者日期的
 // 漏检）。不 fetch、不触碰远端。
-export function siteMainLog(siteRoot, { limit = 200 } = {}) {
-  if (!isGitRepo(siteRoot)) throw new AtbError('官网目录不是 git 仓库，无法读取本地主分支提交');
-  const branch = resolveMainBranch(siteRoot);
-  if (!branch) throw new AtbError('官网仓库缺少本地 main / master 分支，无法检测');
+export function i_siteMainLog(siteRoot, { limit = 200 } = {}) {
+  if (!i_isGitRepo(siteRoot)) throw new i_AtbError('官网目录不是 git 仓库，无法读取本地主分支提交');
+  const branch = i_resolveMainBranch(siteRoot);
+  if (!branch) throw new i_AtbError('官网仓库缺少本地 main / master 分支，无法检测');
   f_gitOk(siteRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], '官网主分支不存在');
   const n = Math.max(1, Math.min(5000, Math.floor(Number(limit) || 200)));
   const out = f_gitOk(siteRoot, ['log', branch, '-n', String(n), '--format=%H%x09%cI%x09%s'], '读取官网提交记录');
@@ -738,11 +697,11 @@ export function siteMainLog(siteRoot, { limit = 200 } = {}) {
 }
 
 // 只读：证据有效性（官网历史改写 / 证据被移除后退回等待并解释原因）。
-export function siteEvidenceReachable(siteRoot, hash, branch) {
-  if (!isGitRepo(siteRoot) || !hash) return false;
-  const b = branch || resolveMainBranch(siteRoot);
+export function i_siteEvidenceReachable(siteRoot, hash, branch) {
+  if (!i_isGitRepo(siteRoot) || !hash) return false;
+  const b = branch || i_resolveMainBranch(siteRoot);
   if (!b) return false;
-  return isAncestorOf(siteRoot, hash, b);
+  return f_isAncestorOf(siteRoot, hash, b);
 }
 
 // ---------- BUG-20260928-003：发布文档引用的本地图片随文档一并提交 ----------
@@ -778,7 +737,7 @@ function f_docLocalImageRefs(text) {
 function f_docImageRefRel(root, rawRef) {
   let ref = String(rawRef || '').trim();
   if (!ref) return null;
-  try { ref = decodeURIComponent(ref); } catch { /* 含非法 % 序列按原文判定 */ }
+  try { ref = decodeURIComponent(ref); } catch { ref = String(rawRef || '').trim(); } // 含非法 % 序列：保留原文按未解码判定
   if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) return null; // https: / data: / mailto: 等带 scheme
   if (ref.startsWith('//') || ref.startsWith('/') || ref.startsWith('#')) return null;
   const relPosix = path.relative(root, path.resolve(root, ref)).split(path.sep).join('/');
@@ -802,7 +761,7 @@ function f_docReferencedImages(root, docFiles) {
     for (const raw of f_docLocalImageRefs(text)) {
       const rel = f_docImageRefRel(root, raw);
       if (!rel) continue;
-      try { if (fs.statSync(path.join(root, rel)).isFile()) rels.add(rel); } catch { /* 缺图不入 */ }
+      try { if (fs.statSync(path.join(root, rel)).isFile()) rels.add(rel); } catch { continue; } // 缺图（文档引用但磁盘不存在）：不入清单
     }
   }
   return [...rels].filter((rel) => f_gitRaw(root, ['check-ignore', '--quiet', '--', rel]).status !== 0);
@@ -816,13 +775,13 @@ function f_docReferencedImages(root, docFiles) {
 // 返回值 images = 并入的图片清单，files / hashes 仍为 .md 文档（recordDocsCommit 对文件名
 // 有发布文档白名单校验，图片不得混入）。files 缺省保留旧八字节点号清单（兼容既有调用方）。
 // 返回逐文件内容 sha256（供 recordDocsCommit 固化「提交时点磁盘内容」基准）。
-export function commitPublishDocs(root, { message, files } = {}) {
+export function i_commitPublishDocs(root, { message, files } = {}) {
   const DOC_FILES = Array.isArray(files) && files.length
     ? [...new Set(files.map((f) => path.basename(String(f || ''))))]
     : ['README.md', 'README.en.md', 'CHANGELOG.md', 'CHANGELOG.en.md', 'FEATURES.md', 'FEATURES.en.md', 'AGENTS.md', 'AGENTS.en.md'];
-  if (!isGitRepo(root)) throw new AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再提交文档');
+  if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再提交文档');
   const existing = DOC_FILES.filter((f) => fs.existsSync(path.join(root, f)));
-  if (!existing.length) throw new AtbError('尚无已编写的发布文档（先保存至少一个文档再提交）');
+  if (!existing.length) throw new i_AtbError('尚无已编写的发布文档（先保存至少一个文档再提交）');
   const images = f_docReferencedImages(root, existing);
   const scope = [...existing, ...images];
   f_gitOk(root, ['add', '--', ...scope], '暂存发布文档');

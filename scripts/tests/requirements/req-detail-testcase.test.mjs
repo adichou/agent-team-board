@@ -5,43 +5,41 @@
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
 import realFs from 'node:fs';
-import os from 'node:os';
+import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
 import { expect } from '@playwright/test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
-import { openReqBoard as openBaseBoard, boardData as baseBoardData, item, itemDirectory as baseItemDirectory } from '../lite-board.mjs';
-import { openItem, SEL, drawerTab } from './req-selectors.mjs';
+import { t_openReqBoard as openBaseBoard, t_boardData as baseBoardData, t_item, t_itemDirectory as baseItemDirectory } from '../lite-board.mjs';
+import { t_openItem, t_SEL, t_drawerTab } from './req-selectors.mjs';
 
-const DEMO_TEST_FILE = 'scripts/tests/demo.test.mjs';
-const RULE_FIXTURE_FILE = 'scripts/tests/requirements/fixtures/coverage-rule.fixture.mjs';
+const f_DEMO_TEST_FILE = 'scripts/tests/demo.test.mjs';
+const f_RULE_FIXTURE_FILE = 'scripts/tests/requirements/fixtures/coverage-rule.fixture.mjs';
 
 // 私有：仅测试源码留真实磁盘；项目的看板、Git 与报告数据仍由 lite-fs 写入内存卷。
-const PROJECT_ROOT = realFs.realpathSync(realFs.mkdtempSync(path.join(os.tmpdir(), 'atb-case-execution-')));
-const SOURCE_DIRECTORY = path.join(PROJECT_ROOT, 'scripts/tests');
-realFs.mkdirSync(SOURCE_DIRECTORY, { recursive: true });
-realFs.copyFileSync(new URL('./fixtures/case-execution.fixture.mjs', import.meta.url), path.join(PROJECT_ROOT, DEMO_TEST_FILE));
+const f_PROJECT_ROOT = realFs.realpathSync(realFs.mkdtempSync(path.join(os.tmpdir(), 'atb-case-execution-')));
+const f_SOURCE_DIRECTORY = path.join(f_PROJECT_ROOT, 'scripts/tests');
+realFs.mkdirSync(f_SOURCE_DIRECTORY, { recursive: true });
+realFs.copyFileSync(new URL('./fixtures/case-execution.fixture.mjs', import.meta.url), path.join(f_PROJECT_ROOT, f_DEMO_TEST_FILE));
 // TAB-07：覆盖率归属夹具复制进临时项目（覆盖率端点按项目根解析引用路径）；临时项目无
 // node_modules——把真实仓库 node_modules 逐包软链镜像过来（按 realpath，各包自身依赖回到
 // 真实仓库解析），夹具的 litenvi / eslint 引擎 / 配置插件导入均可解析。
-const REPOSITORY_ROOT = realFs.realpathSync(new URL('../../../', import.meta.url));
-realFs.mkdirSync(path.join(PROJECT_ROOT, 'scripts/tests/requirements/fixtures'), { recursive: true });
-realFs.copyFileSync(new URL('./fixtures/coverage-rule.fixture.mjs', import.meta.url), path.join(PROJECT_ROOT, RULE_FIXTURE_FILE));
-realFs.mkdirSync(path.join(SOURCE_DIRECTORY, 'lint'), { recursive: true });
-realFs.copyFileSync(new URL('../lint/native-eslint-fixture.mjs', import.meta.url), path.join(SOURCE_DIRECTORY, 'lint/native-eslint-fixture.mjs'));
-realFs.mkdirSync(path.join(PROJECT_ROOT, 'node_modules'), { recursive: true });
-for (const entry of realFs.readdirSync(path.join(REPOSITORY_ROOT, 'node_modules'))) {
+const f_REPOSITORY_ROOT = realFs.realpathSync(new URL('../../../', import.meta.url));
+realFs.mkdirSync(path.join(f_PROJECT_ROOT, 'scripts/tests/requirements/fixtures'), { recursive: true });
+realFs.copyFileSync(new URL('./fixtures/coverage-rule.fixture.mjs', import.meta.url), path.join(f_PROJECT_ROOT, f_RULE_FIXTURE_FILE));
+realFs.mkdirSync(path.join(f_PROJECT_ROOT, 'node_modules'), { recursive: true });
+for (const entry of realFs.readdirSync(path.join(f_REPOSITORY_ROOT, 'node_modules'))) {
   if (entry === '.bin') continue;
-  realFs.symlinkSync(realFs.realpathSync(path.join(REPOSITORY_ROOT, 'node_modules', entry)),
-    path.join(PROJECT_ROOT, 'node_modules', entry), 'dir');
+  realFs.symlinkSync(realFs.realpathSync(path.join(f_REPOSITORY_ROOT, 'node_modules', entry)),
+    path.join(f_PROJECT_ROOT, 'node_modules', entry), 'dir');
 }
-after(() => realFs.rmSync(PROJECT_ROOT, { recursive: true, force: true }));
+after(() => realFs.rmSync(f_PROJECT_ROOT, { recursive: true, force: true }));
 
 // 私有：准备项目路径及每例独立的真实计算输入，不包装断言。
-const boardData = provided => baseBoardData({ ...provided, projectRoot: PROJECT_ROOT, sourceDirectories: [SOURCE_DIRECTORY] });
-const itemDirectory = entry => baseItemDirectory(entry, PROJECT_ROOT);
-async function openReqBoard(t, provided) {
-  const inputs = { alphaInput: 2, marker: '真实夹具执行', repositoryRoot: REPOSITORY_ROOT, gate: null };
-  const channel = new BroadcastChannel(`atb-case-inputs:${PROJECT_ROOT}`);
+const f_boardData = provided => baseBoardData({ ...provided, projectRoot: f_PROJECT_ROOT, sourceDirectories: [f_SOURCE_DIRECTORY] });
+const f_itemDirectory = entry => baseItemDirectory(entry, f_PROJECT_ROOT);
+async function f_openReqBoard(t, provided) {
+  const inputs = { alphaInput: 2, marker: '真实夹具执行', repositoryRoot: f_REPOSITORY_ROOT, gate: null };
+  const channel = new BroadcastChannel(`atb-case-inputs:${f_PROJECT_ROOT}`);
   let pending = null;
   channel.onmessage = event => {
     if (event.data.type !== 'inputs') return;
@@ -62,7 +60,7 @@ async function openReqBoard(t, provided) {
   return { ...fixture, caseInputs: inputs };
 }
 
-const JAVA_SOURCE = [
+const f_JAVA_SOURCE = [
   'public class ExampleTest {',
   '  /** 保存用例 */',
   '  public void testSave() {',
@@ -72,7 +70,7 @@ const JAVA_SOURCE = [
   '',
 ].join('\n');
 
-const SWIFT_SOURCE = [
+const f_SWIFT_SOURCE = [
   'struct ExampleTests {',
   '  /// 保存用例',
   '  func testSave() {',
@@ -82,7 +80,7 @@ const SWIFT_SOURCE = [
   '',
 ].join('\n');
 
-const CASES_MD = [
+const f_CASES_MD = [
   '# 测试用例',
   '',
   '- 用例清单见下表',
@@ -101,13 +99,13 @@ const CASES_MD = [
   '### 用例 1（JS，可运行）',
   '',
   '```code-ref-js',
-  JSON.stringify({ path: DEMO_TEST_FILE, method: 'passCase' }, null, 2),
+  JSON.stringify({ path: f_DEMO_TEST_FILE, method: 'passCase' }, null, 2),
   '```',
   '',
   '### 用例 2（JS，失败反馈）',
   '',
   '```code-ref-js',
-  JSON.stringify({ path: DEMO_TEST_FILE, method: 'failCase' }, null, 2),
+  JSON.stringify({ path: f_DEMO_TEST_FILE, method: 'failCase' }, null, 2),
   '```',
   '',
   '### 其他语言（仅展示源码）',
@@ -122,9 +120,9 @@ const CASES_MD = [
   '',
 ].join('\n');
 
-function seedFixture(filesystem) {
-  filesystem.writeFileSync(`${PROJECT_ROOT}/src/ExampleTest.java`, JAVA_SOURCE);
-  filesystem.writeFileSync(`${PROJECT_ROOT}/Tests/ExampleTests.swift`, SWIFT_SOURCE);
+function f_seedFixture(filesystem) {
+  filesystem.writeFileSync(`${f_PROJECT_ROOT}/src/ExampleTest.java`, f_JAVA_SOURCE);
+  filesystem.writeFileSync(`${f_PROJECT_ROOT}/Tests/ExampleTests.swift`, f_SWIFT_SOURCE);
 }
 
 // 私有：真实夹具请求输入时进入闸门，放行后继续执行真实断言，不提供模拟结果。
@@ -146,25 +144,25 @@ const f_nodeCalls = () => liteChildProcess.t_calls().filter(call => call.command
 
 // REQ-20261107-001 运行全部工具栏是 #docView 内新增 div，会占用 nth-of-type 位——改用与
 // 元素类型无关的 nth= 引擎按 .coderef 匹配序定位卡片。
-const cardOf = (n) => `#docView .coderef >> nth=${n - 1}`;
+const f_cardOf = (n) => `#docView .coderef >> nth=${n - 1}`;
 
 // 等待测试用例页签渲染落定：「加载中…」占位被真实内容整块替换（从 DOM 消失）后再断言。
 // 只等待不断言：占位消失是渲染完成的可观察条件，不是被测业务规格——用 waitFor(detached)
 // 而非 expect，等待超时不冒充断言失败，断言全部留在各用例体内。
-const awaitCasesRendered = async (f) => {
-  await f.page.locator(`${SEL.docView} p.muted`, { hasText: '加载中…' }).waitFor({ state: 'detached' });
+const f_awaitCasesRendered = async (f) => {
+  await f.page.locator(`${t_SEL.docView} p.muted`, { hasText: '加载中…' }).waitFor({ state: 'detached' });
 };
 
 /** 场景：测试用例页签按 Markdown 渲染文档，code-ref-js/java/swift 渲染为引用卡片且仅 JS 有运行按钮。
  * 单号 REQ-20261107-001。 */
 test('SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染', async function testCasesTabRendersMarkdownAndRefCards(t) {
   // 输入：含标题/列表/表格/行内代码/普通围栏与三种 code-ref 围栏的 test-cases.md；项目根含对应源码文件
-  const a = item(1, { docs: { 'test-cases.md': CASES_MD } });
-  const f = await openReqBoard(t, boardData({ items: [a], seed: seedFixture }));
-  await openItem(f, a.id);
-  await f.page.locator(drawerTab('cases')).click();
-  await awaitCasesRendered(f);
-  const doc = f.page.locator(SEL.docView);
+  const a = t_item(1, { docs: { 'test-cases.md': f_CASES_MD } });
+  const f = await f_openReqBoard(t, f_boardData({ items: [a], seed: f_seedFixture }));
+  await t_openItem(f, a.id);
+  await f.page.locator(t_drawerTab('cases')).click();
+  await f_awaitCasesRendered(f);
+  const doc = f.page.locator(t_SEL.docView);
   // 预期 1：文档自带一级标题被剥除（与页签名、条目标题重复，h1 不出现），其余 Markdown 结构
   // 齐全（小节标题/列表/表格/行内代码/普通围栏），且普通围栏不转为引用卡片
   await expect(doc.locator('h1')).toHaveCount(0);
@@ -175,16 +173,16 @@ test('SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染', async 
   await expect(doc.locator('pre:not(.cr-code) code.language-bash')).toHaveCount(1);
   // 预期 2：三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片
   await expect(doc.locator('.coderef')).toHaveCount(4);
-  await expect(doc.locator('.coderef').first().locator('.cr-path')).toHaveText(DEMO_TEST_FILE);
+  await expect(doc.locator('.coderef').first().locator('.cr-path')).toHaveText(f_DEMO_TEST_FILE);
   await expect(doc.locator('.coderef').first().locator('.cr-method')).toHaveText('passCase');
   await expect(doc.locator('.coderef .cr-run')).toHaveCount(2);
   await expect(doc.locator('.coderef').nth(2).locator('.cr-lang')).toHaveText('Java');
   await expect(doc.locator('.coderef').nth(2).locator('.cr-run')).toHaveCount(0);
-  await expect(f.page.locator(cardOf(4)).locator('.cr-code code.language-swift')).toContainText('func testSave()');
-  await expect(f.page.locator(cardOf(4)).locator('.cr-run')).toHaveCount(0);
+  await expect(f.page.locator(f_cardOf(4)).locator('.cr-code code.language-swift')).toContainText('func testSave()');
+  await expect(f.page.locator(f_cardOf(4)).locator('.cr-run')).toHaveCount(0);
   // 预期 3：卡片源码来自服务端解析（含紧邻注释与完整方法），非文档内文本
-  await expect(f.page.locator(cardOf(1)).locator('.cr-code')).toContainText('目标：运行状态机');
-  await expect(f.page.locator(cardOf(1)).locator('.cr-code')).toContainText('test("通过用例α", function passCase()');
+  await expect(f.page.locator(f_cardOf(1)).locator('.cr-code')).toContainText('目标：运行状态机');
+  await expect(f.page.locator(f_cardOf(1)).locator('.cr-code')).toContainText('test("通过用例α", function passCase()');
   assert.ok(f.requests('GET', /\/api\/testing\/case-source/).length >= 4, '每个引用块应向服务端请求解析');
 });
 
@@ -193,30 +191,30 @@ test('SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染', async 
  * 单号 REQ-20261107-001。 */
 test('SC-CASES-TAB-02 JS 单用例运行状态机与结果归属', async function testSingleCaseRunStateMachineAndResultOwnership(t) {
   // 输入：两个可运行 JS 引用块；真实夹具 α 首次经闸门等待后通过，改变计算输入后再次运行失败；β 的真实断言失败。
-  const a = item(1, { docs: { 'test-cases.md': CASES_MD } });
-  const f = await openReqBoard(t, boardData({ items: [a], seed: seedFixture }));
+  const a = t_item(1, { docs: { 'test-cases.md': f_CASES_MD } });
+  const f = await f_openReqBoard(t, f_boardData({ items: [a], seed: f_seedFixture }));
   const gate = f_executionGate(t, f.caseInputs);
-  await openItem(f, a.id);
-  await f.page.locator(drawerTab('cases')).click();
-  await awaitCasesRendered(f);
-  const first = f.page.locator(cardOf(1)).locator('.cr-run');
-  const second = f.page.locator(cardOf(2)).locator('.cr-run');
+  await t_openItem(f, a.id);
+  await f.page.locator(t_drawerTab('cases')).click();
+  await f_awaitCasesRendered(f);
+  const first = f.page.locator(f_cardOf(1)).locator('.cr-run');
+  const second = f.page.locator(f_cardOf(2)).locator('.cr-run');
   // 预期 1：运行中按钮禁用防重复（闸门挂起期间稳定可断言），放行后显示绿色提勾且可再次运行
   await first.click();
   await gate.ready;
   await expect(first).toBeDisabled();
   await expect(first).toHaveText('运行中…');
   gate.releaseGate();
-  await expect(f.page.locator(cardOf(1)).locator('.badge-ok')).toHaveText('✓');
+  await expect(f.page.locator(f_cardOf(1)).locator('.badge-ok')).toHaveText('✓');
   await expect(first).toBeEnabled();
   await expect(first).toHaveText('运行');
   // 预期 2：失败块显示错误详情 tips 且不出现提勾
   await second.click();
-  await expect(f.page.locator(cardOf(2)).locator('.badge-ok')).toHaveCount(0);
-  await f.page.locator(cardOf(2)).locator('.tips-btn').click();
+  await expect(f.page.locator(f_cardOf(2)).locator('.badge-ok')).toHaveCount(0);
+  await f.page.locator(f_cardOf(2)).locator('.tips-btn').click();
   const tips = f.page.locator('.case-tips');
   await expect(tips).toContainText('失败用例β');
-  await expect(tips).toContainText(DEMO_TEST_FILE);
+  await expect(tips).toContainText(f_DEMO_TEST_FILE);
   await expect(tips).toContainText('node --test --test-name-pattern');
   await expect(tips).toContainText('断言失败说明');
   await tips.locator('.close').click();
@@ -224,9 +222,9 @@ test('SC-CASES-TAB-02 JS 单用例运行状态机与结果归属', async functio
   // 预期 3：改变实际计算输入后再次运行，真实失败替换旧结果，两块状态互不串联。
   f.caseInputs.alphaInput = 3;
   await first.click();
-  await expect(f.page.locator(cardOf(1)).locator('.badge-ok')).toHaveCount(0);
-  await expect(f.page.locator(cardOf(1)).locator('.tips-btn')).toHaveCount(1);
-  await expect(f.page.locator(cardOf(2)).locator('.tips-btn')).toHaveCount(1);
+  await expect(f.page.locator(f_cardOf(1)).locator('.badge-ok')).toHaveCount(0);
+  await expect(f.page.locator(f_cardOf(1)).locator('.tips-btn')).toHaveCount(1);
+  await expect(f.page.locator(f_cardOf(2)).locator('.tips-btn')).toHaveCount(1);
   // 命令形态：node --test --test-name-pattern 精确锚定用例名 + 测试文件
   const nodeCalls = f_nodeCalls();
   assert.ok(nodeCalls.length >= 3, '至少三次经 lite-cmd-node 真实派发');
@@ -249,17 +247,17 @@ test('SC-CASES-TAB-03 引用块错误隔离与缺文档空态', async function t
     '```',
     '',
     '```code-ref-js',
-    JSON.stringify({ path: DEMO_TEST_FILE, method: 'passCase' }),
+    JSON.stringify({ path: f_DEMO_TEST_FILE, method: 'passCase' }),
     '```',
     '',
   ].join('\n');
-  const a = item(1, { docs: { 'test-cases.md': brokenMd } });
-  const b = item(2);
-  const f = await openReqBoard(t, boardData({ items: [a, b], seed: seedFixture }));
-  await openItem(f, a.id);
-  await f.page.locator(drawerTab('cases')).click();
-  await awaitCasesRendered(f);
-  const doc = f.page.locator(SEL.docView);
+  const a = t_item(1, { docs: { 'test-cases.md': brokenMd } });
+  const b = t_item(2);
+  const f = await f_openReqBoard(t, f_boardData({ items: [a, b], seed: f_seedFixture }));
+  await t_openItem(f, a.id);
+  await f.page.locator(t_drawerTab('cases')).click();
+  await f_awaitCasesRendered(f);
+  const doc = f.page.locator(t_SEL.docView);
   // 预期 1：坏块显示块级错误（JSON 提示 / 引用错误），正常块继续渲染，整页不空白；
   // 文档一级标题同样被剥除，不影响错误隔离
   await expect(doc.locator('.coderef')).toHaveCount(3);
@@ -268,10 +266,10 @@ test('SC-CASES-TAB-03 引用块错误隔离与缺文档空态', async function t
   await expect(doc.locator('.coderef').nth(2).locator('.cr-run')).toHaveCount(1);
   await expect(doc.locator('h1')).toHaveCount(0);
   // 预期 2：无 test-cases.md 的条目显示「暂无测试用例文档」空态而非占位提示
-  await openItem(f, b.id);
-  await f.page.locator(drawerTab('cases')).click();
-  await awaitCasesRendered(f);
-  await expect(f.page.locator(`${SEL.docView} [data-cases-empty]`)).toHaveText('暂无测试用例文档');
+  await t_openItem(f, b.id);
+  await f.page.locator(t_drawerTab('cases')).click();
+  await f_awaitCasesRendered(f);
+  await expect(f.page.locator(`${t_SEL.docView} [data-cases-empty]`)).toHaveText('暂无测试用例文档');
 });
 
 /** 场景：「运行全部」逐个真实运行页签内全部可运行 JS 用例（Java／Swift 卡不参与），运行中
@@ -280,18 +278,18 @@ test('SC-CASES-TAB-03 引用块错误隔离与缺文档空态', async function t
  * 单号 REQ-20261107-001。 */
 test('SC-CASES-TAB-04 运行全部状态机与逐卡结果归属', async function testRunAllStateMachineAndPerCardResults(t) {
   // 输入：CASES_MD（α、β 两个可运行 JS 块 + Java／Swift 仅展示块）；真实夹具 α 通过（闸门观察运行中中间态）、β 的真实断言失败
-  const a = item(1, { docs: { 'test-cases.md': CASES_MD } });
-  const f = await openReqBoard(t, boardData({ items: [a], seed: seedFixture }));
+  const a = t_item(1, { docs: { 'test-cases.md': f_CASES_MD } });
+  const f = await f_openReqBoard(t, f_boardData({ items: [a], seed: f_seedFixture }));
   const gate = f_executionGate(t, f.caseInputs);
-  await openItem(f, a.id);
-  await f.page.locator(drawerTab('cases')).click();
-  await awaitCasesRendered(f);
+  await t_openItem(f, a.id);
+  await f.page.locator(t_drawerTab('cases')).click();
+  await f_awaitCasesRendered(f);
   const toolbar = f.page.locator('#drawer .drawer-title-row .cr-toolbar');
   const runAll = toolbar.locator('.cr-runall');
   // 预期 1：存在可运行 JS 用例时，工具栏出现在头部需求标题行内右侧（不在文档内容区）；
   // 点击后按钮禁用、显示进度，当前卡显示运行中、其余卡按钮同时禁用防并发单跑
   await expect(toolbar).toHaveCount(1);
-  await expect(f.page.locator(`${SEL.docView} .cr-toolbar`)).toHaveCount(0);
+  await expect(f.page.locator(`${t_SEL.docView} .cr-toolbar`)).toHaveCount(0);
   await expect(runAll).toBeEnabled();
   await expect(runAll).toHaveText('运行全部');
   await runAll.click();
@@ -299,19 +297,19 @@ test('SC-CASES-TAB-04 运行全部状态机与逐卡结果归属', async functio
   await expect(runAll).toBeDisabled();
   await expect(runAll).toHaveText('运行中…');
   await expect(toolbar.locator('.cr-runall-status')).toHaveText('运行全部进行中：0/2');
-  await expect(f.page.locator(cardOf(1)).locator('.cr-run')).toBeDisabled();
-  await expect(f.page.locator(cardOf(1)).locator('.cr-run')).toHaveText('运行中…');
-  await expect(f.page.locator(cardOf(2)).locator('.cr-run')).toBeDisabled();
-  await expect(f.page.locator(cardOf(2)).locator('.cr-run')).toHaveText('运行');
+  await expect(f.page.locator(f_cardOf(1)).locator('.cr-run')).toBeDisabled();
+  await expect(f.page.locator(f_cardOf(1)).locator('.cr-run')).toHaveText('运行中…');
+  await expect(f.page.locator(f_cardOf(2)).locator('.cr-run')).toBeDisabled();
+  await expect(f.page.locator(f_cardOf(2)).locator('.cr-run')).toHaveText('运行');
   // 预期 2：放行后逐卡出结果——α 绿勾、β 失败 tips；完成后按钮全部恢复可再次运行
   gate.releaseGate();
-  await expect(f.page.locator(cardOf(1)).locator('.badge-ok')).toHaveText('✓');
-  await expect(f.page.locator(cardOf(2)).locator('.badge-ok')).toHaveCount(0);
-  await expect(f.page.locator(cardOf(2)).locator('.tips-btn')).toHaveCount(1);
+  await expect(f.page.locator(f_cardOf(1)).locator('.badge-ok')).toHaveText('✓');
+  await expect(f.page.locator(f_cardOf(2)).locator('.badge-ok')).toHaveCount(0);
+  await expect(f.page.locator(f_cardOf(2)).locator('.tips-btn')).toHaveCount(1);
   await expect(runAll).toBeEnabled();
   await expect(runAll).toHaveText('运行全部');
-  await expect(f.page.locator(cardOf(1)).locator('.cr-run')).toBeEnabled();
-  await expect(f.page.locator(cardOf(2)).locator('.cr-run')).toBeEnabled();
+  await expect(f.page.locator(f_cardOf(1)).locator('.cr-run')).toBeEnabled();
+  await expect(f.page.locator(f_cardOf(2)).locator('.cr-run')).toBeEnabled();
   // 预期 3：存在失败时显示失败导航（↑／↓ 与失败计数）；恰好派发两次 node 命令（仅可运行 JS 块），
   // Java／Swift 块不发起任何运行请求
   await expect(toolbar.locator('.cr-nav')).toBeVisible();
@@ -322,10 +320,10 @@ test('SC-CASES-TAB-04 运行全部状态机与逐卡结果归属', async functio
   assert.match(nodeCalls[1], /--test-name-pattern \^失败用例β\$/, '第二个命令应精确锚定 β 用例');
   assert.equal(f.requests('POST', /\/api\/testing\/case-run/).length, 2, 'Java/Swift 块不应发起运行请求');
   // 预期 4：切走页签即清空头部工具栏，切回「测试用例」随重渲染重新出现，不残留旧工具栏
-  await f.page.locator(drawerTab('info')).click();
+  await f.page.locator(t_drawerTab('info')).click();
   await expect(f.page.locator('#drawer .cr-toolbar')).toHaveCount(0);
-  await f.page.locator(drawerTab('cases')).click();
-  await awaitCasesRendered(f);
+  await f.page.locator(t_drawerTab('cases')).click();
+  await f_awaitCasesRendered(f);
   await expect(toolbar).toHaveCount(1);
 });
 
@@ -334,48 +332,48 @@ test('SC-CASES-TAB-04 运行全部状态机与逐卡结果归属', async functio
  * 单号 REQ-20261107-001。 */
 test('SC-CASES-TAB-05 失败用例上下导航与全部通过态', async function testFailedCaseNavigationAndAllPassedState(t) {
   // 输入：条目 A 三张 JS 卡（α 通过、β 失败、β 再失败）；条目 B 单张 α 卡（全部通过对照）
-  const refBlock = (method) => ['```code-ref-js', JSON.stringify({ path: DEMO_TEST_FILE, method }, null, 2), '```', ''].join('\n');
+  const refBlock = (method) => ['```code-ref-js', JSON.stringify({ path: f_DEMO_TEST_FILE, method }, null, 2), '```', ''].join('\n');
   const navMd = ['# 测试用例', '', refBlock('passCase'), refBlock('failCase'), refBlock('failCase')].join('\n');
   const allPassMd = ['# 测试用例', '', refBlock('passCase')].join('\n');
-  const a = item(1, { docs: { 'test-cases.md': navMd } });
-  const b = item(2, { docs: { 'test-cases.md': allPassMd } });
-  const f = await openReqBoard(t, boardData({ items: [a, b], seed: seedFixture }));
-  await openItem(f, a.id);
-  await f.page.locator(drawerTab('cases')).click();
-  await awaitCasesRendered(f);
+  const a = t_item(1, { docs: { 'test-cases.md': navMd } });
+  const b = t_item(2, { docs: { 'test-cases.md': allPassMd } });
+  const f = await f_openReqBoard(t, f_boardData({ items: [a, b], seed: f_seedFixture }));
+  await t_openItem(f, a.id);
+  await f.page.locator(t_drawerTab('cases')).click();
+  await f_awaitCasesRendered(f);
   const toolbarA = f.page.locator('#drawer .drawer-title-row .cr-toolbar');
   await toolbarA.locator('.cr-runall').click();
   // 预期 1：三卡结果各自归属（α 绿勾、两张 β 卡均失败 tips），导航计数为「失败 2」
-  await expect(f.page.locator(cardOf(1)).locator('.badge-ok')).toHaveText('✓');
-  await expect(f.page.locator(cardOf(2)).locator('.tips-btn')).toHaveCount(1);
-  await expect(f.page.locator(cardOf(3)).locator('.tips-btn')).toHaveCount(1);
+  await expect(f.page.locator(f_cardOf(1)).locator('.badge-ok')).toHaveText('✓');
+  await expect(f.page.locator(f_cardOf(2)).locator('.tips-btn')).toHaveCount(1);
+  await expect(f.page.locator(f_cardOf(3)).locator('.tips-btn')).toHaveCount(1);
   await expect(toolbarA.locator('.cr-nav-status')).toHaveText('失败 2');
   // 预期 2：↓ 依次定位第一、第二张失败卡并高亮（cr-flash，旧高亮同步清除），计数 1/2 → 2/2；
   // 再 ↓ 从末尾循环回第一张
   await toolbarA.locator('.cr-nav-next').click();
-  await expect(f.page.locator(cardOf(2))).toHaveClass(/cr-flash/);
+  await expect(f.page.locator(f_cardOf(2))).toHaveClass(/cr-flash/);
   await expect(toolbarA.locator('.cr-nav-status')).toHaveText('失败 2 · 1/2');
   await toolbarA.locator('.cr-nav-next').click();
-  await expect(f.page.locator(cardOf(3))).toHaveClass(/cr-flash/);
-  await expect(f.page.locator(cardOf(2))).not.toHaveClass(/cr-flash/);
+  await expect(f.page.locator(f_cardOf(3))).toHaveClass(/cr-flash/);
+  await expect(f.page.locator(f_cardOf(2))).not.toHaveClass(/cr-flash/);
   await expect(toolbarA.locator('.cr-nav-status')).toHaveText('失败 2 · 2/2');
   await toolbarA.locator('.cr-nav-next').click();
-  await expect(f.page.locator(cardOf(2))).toHaveClass(/cr-flash/);
+  await expect(f.page.locator(f_cardOf(2))).toHaveClass(/cr-flash/);
   await expect(toolbarA.locator('.cr-nav-status')).toHaveText('失败 2 · 1/2');
   // 预期 3：↑ 反向回到上一张失败卡，计数同步回退
   await toolbarA.locator('.cr-nav-prev').click();
-  await expect(f.page.locator(cardOf(3))).toHaveClass(/cr-flash/);
+  await expect(f.page.locator(f_cardOf(3))).toHaveClass(/cr-flash/);
   await expect(toolbarA.locator('.cr-nav-status')).toHaveText('失败 2 · 2/2');
   // 预期 4：条目 B 单卡全部通过——状态显示全部通过计数，失败导航隐藏，不出现任何 tips
-  await openItem(f, b.id);
-  await f.page.locator(drawerTab('cases')).click();
-  await awaitCasesRendered(f);
+  await t_openItem(f, b.id);
+  await f.page.locator(t_drawerTab('cases')).click();
+  await f_awaitCasesRendered(f);
   const toolbarB = f.page.locator('#drawer .drawer-title-row .cr-toolbar');
   await toolbarB.locator('.cr-runall').click();
-  await expect(f.page.locator(cardOf(1)).locator('.badge-ok')).toHaveText('✓');
+  await expect(f.page.locator(f_cardOf(1)).locator('.badge-ok')).toHaveText('✓');
   await expect(toolbarB.locator('.cr-runall-status')).toHaveText('全部通过（1 个用例）');
   await expect(toolbarB.locator('.cr-nav')).toBeHidden();
-  await expect(f.page.locator(`${SEL.docView} .tips-btn`)).toHaveCount(0);
+  await expect(f.page.locator(`${t_SEL.docView} .tips-btn`)).toHaveCount(0);
   const nodeCalls = f_nodeCalls();
   assert.equal(nodeCalls.length, 4, '条目 A 三次 + 条目 B 一次共应派发 4 次 node 命令');
 });
@@ -392,47 +390,47 @@ test('SC-CASES-TAB-06 覆盖率页签生成报告落盘留痕与重复生成覆�
     '# 测试用例',
     '',
     '```code-ref-js',
-    JSON.stringify({ path: DEMO_TEST_FILE, method: 'passCase' }, null, 2),
+    JSON.stringify({ path: f_DEMO_TEST_FILE, method: 'passCase' }, null, 2),
     '```',
     '',
     '```code-ref-js',
-    JSON.stringify({ path: DEMO_TEST_FILE, method: 'failCase' }, null, 2),
+    JSON.stringify({ path: f_DEMO_TEST_FILE, method: 'failCase' }, null, 2),
     '```',
     '',
   ].join('\n');
-  const a = item(1, { docs: { 'test-cases.md': covMd } });
-  const f = await openReqBoard(t, boardData({ items: [a], seed(fs) {
-    seedFixture(fs);
-    fs.writeFileSync(`${PROJECT_ROOT}/docs/notes.md`, '板外零散笔记\n');
+  const a = t_item(1, { docs: { 'test-cases.md': covMd } });
+  const f = await f_openReqBoard(t, f_boardData({ items: [a], seed(fs) {
+    f_seedFixture(fs);
+    fs.writeFileSync(`${f_PROJECT_ROOT}/docs/notes.md`, '板外零散笔记\n');
   }, gitChanges: ['?? docs/notes.md'] }));
   f.caseInputs.marker = '首次生成';
   const gate = f_executionGate(t, f.caseInputs);
-  await openItem(f, a.id);
+  await t_openItem(f, a.id);
   // 预期 1：测试用例页签工具栏不提供覆盖率按钮；「测试覆盖率」页签头部提供该按钮，未生成时
   // 页签显示空态指引
-  await f.page.locator(drawerTab('cases')).click();
-  await awaitCasesRendered(f);
+  await f.page.locator(t_drawerTab('cases')).click();
+  await f_awaitCasesRendered(f);
   await expect(f.page.locator('#drawer .drawer-title-row .cr-toolbar .cr-coverage')).toHaveCount(0);
-  await f.page.locator(drawerTab('coverage')).click();
-  await awaitCasesRendered(f);
+  await f.page.locator(t_drawerTab('coverage')).click();
+  await f_awaitCasesRendered(f);
   const toolbar = f.page.locator('#drawer .drawer-title-row .cr-toolbar');
   const covBtn = toolbar.locator('.cr-coverage');
   await expect(covBtn).toHaveText('生成覆盖率报告');
   await expect(toolbar.locator('.cr-coverage-status')).toHaveCount(0); // 状态并入按钮文案，无侧边提示条
-  await expect(f.page.locator(`${SEL.docView} [data-coverage-empty]`)).toHaveText('尚未生成覆盖率报告');
+  await expect(f.page.locator(`${t_SEL.docView} [data-coverage-empty]`)).toHaveText('尚未生成覆盖率报告');
   // 范围锚定（未覆盖行只显示本单变更代码）：基线提交（主题不含单号）先纳入必然未覆盖的
   // neverBase；条目提交（主题含单号）追加 scopeProbe——两函数都未被执行，覆盖率表未覆盖行
   // 应含 scopeProbe（本单变更）、不含 neverBase（非本单变更）
-  const demoReal = path.join(PROJECT_ROOT, DEMO_TEST_FILE);
+  const demoReal = path.join(f_PROJECT_ROOT, f_DEMO_TEST_FILE);
   const originalSource = realFs.readFileSync(demoReal, 'utf8');
   const withBase = `${originalSource.replace(/\n+$/, '\n')}export function neverBase(n) {\n  return n * 7;\n}\n`;
   f.environment.fs.writeTextFile(demoReal, withBase);
-  f.environment.git.t_run(['add', DEMO_TEST_FILE]);
+  f.environment.git.t_run(['add', f_DEMO_TEST_FILE]);
   const baseCommit = f.environment.git.t_run(['commit', '-m', 'chore: 覆盖率范围基线（不含单号）']);
   assert.equal(baseCommit.status, 0, `基线提交应成功：${baseCommit.stderr}`);
   const withScope = `${withBase}export function scopeProbe(n) {\n  return n * 5;\n}\n`;
   f.environment.fs.writeTextFile(demoReal, withScope);
-  f.environment.git.t_run(['add', DEMO_TEST_FILE]);
+  f.environment.git.t_run(['add', f_DEMO_TEST_FILE]);
   const scopeCommit = f.environment.git.t_run(['commit', '-m', `feat: 覆盖率范围验证 ${a.id}`]);
   assert.equal(scopeCommit.status, 0, `条目提交应成功：${scopeCommit.stderr}`);
   const baseLine = withBase.split('\n').findIndex(l => l.includes('return n * 7;')) + 1;
@@ -457,9 +455,9 @@ test('SC-CASES-TAB-06 覆盖率页签生成报告落盘留痕与重复生成覆�
   await expect(covBtn).toBeEnabled();
   await expect(covBtn).toContainText('已生成并提交');
   const oldToolbar = await toolbar.elementHandle(); // 重建信号锚点（提交状态轮询将触发整抽屉重建）
-  const reportView = f.page.locator(`${SEL.docView} .coverage-report`);
+  const reportView = f.page.locator(`${t_SEL.docView} .coverage-report`);
   await expect(reportView.locator('pre').first()).toContainText('# start of coverage report');
-  const reportPath = `${itemDirectory(a)}/coverage-report.md`;
+  const reportPath = `${f_itemDirectory(a)}/coverage-report.md`;
   assert.ok(f.environment.fs.exists(reportPath), '覆盖率报告应落条目目录');
   const report1 = f.environment.fs.readTextFile(reportPath);
   assert.match(report1, /````text\n/, '运行输出应以代码围栏包裹（Markdown 预览）');
@@ -480,8 +478,8 @@ test('SC-CASES-TAB-06 覆盖率页签生成报告落盘留痕与重复生成覆�
   assert.ok(uncoveredCol.trim(), `demo 行应有未覆盖行：${demoRow}`);
   assert.match(uncoveredCol, new RegExp(`\\b${scopeLine}\\b`), `未覆盖行应含条目提交新增的 scopeProbe 行（${scopeLine}）：${demoRow}`);
   assert.doesNotMatch(uncoveredCol, new RegExp(`\\b${baseLine}\\b`), `未覆盖行不应含基线纳入的 neverBase 行（${baseLine}）——范围限定本单变更代码：${demoRow}`);
-  assert.equal(realFs.existsSync(path.join(PROJECT_ROOT, 'agent-team-board')), false, '报告和看板数据应留在内存卷，不能写入真实夹具项目');
-  assert.equal(realFs.existsSync(path.join(PROJECT_ROOT, '.git')), false, 'Git 留痕应留在内存卷，不能在真实夹具项目创建仓库');
+  assert.equal(realFs.existsSync(path.join(f_PROJECT_ROOT, 'agent-team-board')), false, '报告和看板数据应留在内存卷，不能写入真实夹具项目');
+  assert.equal(realFs.existsSync(path.join(f_PROJECT_ROOT, '.git')), false, 'Git 留痕应留在内存卷，不能在真实夹具项目创建仓库');
   const log1 = f.environment.git.t_log();
   assert.equal(log1.length, before + 1, '生成应恰产生一次留痕提交');
   const covCommit = log1.at(-1);
@@ -513,9 +511,9 @@ test('SC-CASES-TAB-06 覆盖率页签生成报告落盘留痕与重复生成覆�
   const gate2 = f_executionGate(t, f.caseInputs);
   await covBtn.click();
   await gate2.ready;
-  await f.page.locator(drawerTab('info')).click();
-  await f.page.locator(drawerTab('coverage')).click();
-  await awaitCasesRendered(f);
+  await f.page.locator(t_drawerTab('info')).click();
+  await f.page.locator(t_drawerTab('coverage')).click();
+  await f_awaitCasesRendered(f);
   await expect(covBtn).toBeDisabled();
   await expect(covBtn).toHaveText('生成中…');
   gate2.releaseGate();
@@ -527,13 +525,14 @@ test('SC-CASES-TAB-06 覆盖率页签生成报告落盘留痕与重复生成覆�
   assert.equal(log2.length, before + 1, '内容无差异的再次生成不产生空提交（跳过留痕）');
 });
 
-/** 场景：覆盖率报告的源码文件归属——以真实路径引用的自研规则模块（lint-rules）经
- * lite-cmd-eslint 执行时按源码路径进入覆盖率表（sourceURL 归属），覆盖率页签生成的报告
- * 含 lint-rules 条目与原生覆盖率表。
+/** 场景：覆盖率报告的源码文件归属——以真实路径引用的自研规则模块（atb-eslint-plugin，
+ * 经 node_modules 符号链接解析为真实路径）经
+ * 官方 Linter 执行时按源码路径进入覆盖率表，覆盖率页签生成的报告
+ * 含 atb-eslint-plugin 条目与原生覆盖率表。
  * 单号 REQ-20261107-001。 */
 test('SC-CASES-TAB-07 覆盖率报告按源码文件归属真实规则模块', async function testCoverageReportAttributesRealRuleModules(t) {
   // 输入：test-cases.md 引用 fixtures/coverage-rule.fixture.mjs（真实仓库路径，测试体内经
-  // lite-cmd-eslint 跑一次真实配置检查——规则按真实路径加载执行）；覆盖率页签生成报告
+  // 官方 Linter 执行真实配置检查——规则按真实路径加载执行）；覆盖率页签生成报告
   const ruleFixture = 'scripts/tests/requirements/fixtures/coverage-rule.fixture.mjs';
   const md = [
     '# 测试用例',
@@ -543,11 +542,11 @@ test('SC-CASES-TAB-07 覆盖率报告按源码文件归属真实规则模块', a
     '```',
     '',
   ].join('\n');
-  const a = item(1, { docs: { 'test-cases.md': md } });
-  const f = await openReqBoard(t, boardData({ items: [a], seed: seedFixture }));
-  await openItem(f, a.id);
-  await f.page.locator(drawerTab('coverage')).click();
-  await awaitCasesRendered(f);
+  const a = t_item(1, { docs: { 'test-cases.md': md } });
+  const f = await f_openReqBoard(t, f_boardData({ items: [a], seed: f_seedFixture }));
+  await t_openItem(f, a.id);
+  await f.page.locator(t_drawerTab('coverage')).click();
+  await f_awaitCasesRendered(f);
   const toolbar = f.page.locator('#drawer .drawer-title-row .cr-toolbar');
   const covBtn = toolbar.locator('.cr-coverage');
   await expect(covBtn).toHaveText('生成覆盖率报告');
@@ -555,16 +554,17 @@ test('SC-CASES-TAB-07 覆盖率报告按源码文件归属真实规则模块', a
   // 预期 1：生成（真实执行，无闸门）完成后提交回执并入按钮文案、报告落盘，恰一次留痕提交且仅报告文件
   await covBtn.click();
   await expect(covBtn).toContainText('已生成并提交');
-  const report = f.environment.fs.readTextFile(`${itemDirectory(a)}/coverage-report.md`);
+  const report = f.environment.fs.readTextFile(`${f_itemDirectory(a)}/coverage-report.md`);
   assert.match(report, /# start of coverage report/, '报告应含原生运行器覆盖率表');
   assert.doesNotMatch(report, new RegExp(a.id), '报告不应含条目单号（条目归属由留痕提交主题承载）');
   const log = f.environment.git.t_log();
   assert.equal(log.length, before + 1, '生成应恰产生一次留痕提交');
   assert.deepEqual(log.at(-1).paths, [`agent-team-board/data/requirements/${a.id}/coverage-report.md`], '留痕提交 pathspec 应仅覆盖率报告文件');
-  // 预期 2：真实规则模块按源码文件进入覆盖率表——配置引用的 lint-rules 规则以真实路径
-  // 执行（sourceURL 归属），报告覆盖率树含 lint-rules 目录与规则文件行覆盖数据
-  assert.match(report, /lint-rules/, '覆盖率树应包含 lint-rules 目录');
-  assert.match(report, /prefix-boundary\.mjs\s*\|\s*[\d.]+/, '真实规则模块应按源码路径进入覆盖率表并含行覆盖数据');
+  // 预期 2：真实规则模块按源码文件进入覆盖率表——配置引用的 atb-eslint-plugin 规则经
+  // node_modules 符号链接以真实路径执行（sourceURL 归属），报告覆盖率树含 atb-eslint-plugin
+  // 目录与规则文件行覆盖数据（树形对中间目录折叠显示，目录名后直接跟规则文件行）
+  assert.match(report, /# +atb-eslint-plugin +\|/, '覆盖率树应包含 atb-eslint-plugin 目录行');
+  assert.match(report, /no-out-of-level-access.mjs\s*\|\s*[\d.]+/, '真实规则模块应按源码路径进入覆盖率表并含行覆盖数据');
   assert.match(report, /line %.*branch %.*funcs %/, '覆盖率表应包含行、分支和函数指标');
-  await expect(f.page.locator(`${SEL.docView} .coverage-report pre`).first()).toContainText('lint-rules');
+  await expect(f.page.locator(`${t_SEL.docView} .coverage-report pre`).first()).toContainText('atb-eslint-plugin');
 });

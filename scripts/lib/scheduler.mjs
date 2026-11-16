@@ -6,15 +6,15 @@
 
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { pkg_applyLitenviPrompt } from './litenvi-policy.mjs';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { getItemDetail, listItems } from './core.mjs';
-import { acquireProjectLock, addModelPending, appendEvent, appendStderr, depsSatisfied, getRun, isTerminalPhase, lastRunForItem, listOpenRuns, loadItemModelSelection, loadSettings, newRun, readProjectLock, releaseProjectLock, resolveModelPending, runDir, saveItemModelSelection, saveSettings, stampProjectLock, updateRun } from './dispatch-store.mjs';
-import { startCodexExec, classifyFailure, readPidStartTime } from './codex-adapter.mjs';
-import { verifyCompletion } from './execution-verifier.mjs';
+import { i_applyLitenviPrompt } from './litenvi-policy.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+const { execFileSync, spawnSync } = liteChildProcess;
+import { i_getItemDetail, i_listItems } from './core.mjs';
+import { i_acquireProjectLock, i_addModelPending, i_appendEvent, i_appendStderr, i_depsSatisfied, i_getRun, i_isTerminalPhase, i_lastRunForItem, i_listOpenRuns, i_loadSettings, i_newRun, i_readProjectLock, i_releaseProjectLock, i_resolveModelPending, i_runDir, i_saveItemModelSelection, i_saveSettings, i_stampProjectLock, i_updateRun } from './dispatch-store.mjs';
+import { i_startCodexExec, i_classifyFailure, i_readPidStartTime } from './codex-adapter.mjs';
+import { i_verifyCompletion } from './execution-verifier.mjs';
 import {
-  effectiveSelection, readModelConfigLayers, resolveInheritedModel,
-  buildModelSnapshot, loadModelCatalog, MODEL_FAILURE_KINDS,
+  i_readModelConfigLayers, i_resolveInheritedModel, i_MODEL_FAILURE_KINDS,
 } from './codex-model-config.mjs';
 
 
@@ -22,35 +22,11 @@ import {
 // 优先级：本项 explicit > 项目 explicit > 本机有效配置继承。
 // 解析失败返回可诊断错误（kind=config-unresolved），由调用方阻止派发并登记待处理；绝不猜默认模型。
 
-export function resolveModelForItem({ dataDir, projectRoot, itemId, cliPath = null, noCache = false, catalogRun = null } = {}) {
-  const cfg = loadSettings(dataDir).codex;
-  const itemSel = loadItemModelSelection(dataDir, itemId);
-  const eff = effectiveSelection({ itemSelection: itemSel, projectSelection: cfg.modelSelection });
-  const cliVersion = cliPath ? probeCliVersion(cliPath) : null;
-  let catalog = null;
-  if (cliPath) {
-    catalog = loadModelCatalog({ cliPath, cwd: projectRoot, noCache, runSync: catalogRun || undefined });
-  }
-  if (eff.selection.mode === 'explicit') {
-    const snap = buildModelSnapshot({ selection: eff.selection, source: eff.source, catalog, cliVersion });
-    if (!snap.ok) return { ok: false, kind: 'config-unresolved', error: snap.error };
-    return { ok: true, snapshot: snap.snapshot, selection: eff.selection, source: eff.source };
-  }
-  const layers = readModelConfigLayers({ projectRoot });
-  const inherit = resolveInheritedModel(layers);
-  const snap = buildModelSnapshot({ selection: { mode: 'inherit' }, source: 'inherit', inherit, catalog, layers, cliVersion });
-  if (!snap.ok) {
-    return {
-      ok: false, kind: 'config-unresolved',
-      error: `沿用本机配置解析失败：${snap.error}。请在「模型与推理强度」中刷新配置或显式选择模型。`,
-    };
-  }
-  return { ok: true, snapshot: snap.snapshot, selection: eff.selection, source: 'inherit', layers, inherit };
-}
+
 
 // ---------- 全局并发闸（首期全服务自动实施并发固定 1） ----------
 
-export function createHub() {
+export function i_createHub() {
   let holder = null; // { projectRoot, itemId, title }
   return {
     tryAcquire(info) {
@@ -67,7 +43,7 @@ export function createHub() {
 
 // ---------- 提示词 ----------
 
-export function buildWorkerPrompt({ itemId, title, projectRoot, atbCliPath, runId }) {
+function f_buildWorkerPrompt({ itemId, title, projectRoot, atbCliPath, runId }) {
   const prompt = [
     `请将当前会话名改为 ${itemId}。`,
     `你是本项目的开发执行者，处理智能体团队看板条目 ${itemId}：${title}`,
@@ -85,10 +61,10 @@ export function buildWorkerPrompt({ itemId, title, projectRoot, atbCliPath, runI
     '',
     '完成后输出简短总结并结束本轮；不要继续处理其他条目，不要派发子任务。',
   ].join('\n');
-  return pkg_applyLitenviPrompt(prompt, projectRoot, 'develop');
+  return i_applyLitenviPrompt(prompt, projectRoot, 'develop');
 }
 
-export function buildResumePrompt({ itemId, atbCliPath, runId, missing, projectRoot = null }) {
+function f_buildResumePrompt({ itemId, atbCliPath, runId, missing, projectRoot = null }) {
   const prompt = [
     `继续条目 ${itemId} 的执行（执行编号 ${runId}，本项此前一轮已结束但未完成上报）。`,
     `缺失证据：${missing || '未收到有效 test-report 上报'}`,
@@ -96,7 +72,7 @@ export function buildResumePrompt({ itemId, atbCliPath, runId, missing, projectR
     '若未完毕：继续按条目文档 TDD 实施后上报。',
     '只处理这一个条目；不要引入其他条目的历史；完成后结束本轮。',
   ].join('\n');
-  return pkg_applyLitenviPrompt(prompt, projectRoot, 'develop');
+  return i_applyLitenviPrompt(prompt, projectRoot, 'develop');
 }
 
 // ---------- 工作区探针（C17：git 工作区不确定时暂停项目；非 git 项目无法判定，如实跳过） ----------
@@ -118,10 +94,10 @@ const f_workspaceChanged = (a, b) => JSON.stringify(a ?? null) !== JSON.stringif
 
 // ---------- 调度器 ----------
 
-export function createScheduler({
+export function i_createScheduler({
   projectRoot,
   dataDir,
-  hub = createHub(),
+  hub = i_createHub(),
   atbCliPath,
   cli = {},                 // { path, spawnArgs, envForRun }
   tickMs = 4000,
@@ -145,10 +121,10 @@ export function createScheduler({
     watchers: new Set(),
   };
 
-  const settings = () => loadSettings(dataDir).codex;
+  const settings = () => i_loadSettings(dataDir).codex;
   // 本地窄口径：仅写 codex 子树（改包内 store 的 saveSettings 全量签名）；命名区分避免遮蔽
-  // 同名导入（R8 迁移自 `store.saveSettings` 具名化，原 const saveSettings 自递归为迁移缺陷）
-  const saveCodexSettings = (patch) => saveSettings(dataDir, { codex: patch });
+  // 同名导入（迁移自 `store.saveSettings` 具名化，原 const saveSettings 自递归为迁移缺陷）
+  const saveCodexSettings = (patch) => i_saveSettings(dataDir, { codex: patch });
 
   // 模型目录读取接缝：生产直接 spawn CLI；测试经 cli.spawnArgs 前缀拉起夹具
   function modelCatalogRun(args, opts) {
@@ -194,14 +170,14 @@ export function createScheduler({
   }
 
   const itemDetail = (id) => {
-    try { return getItemDetail(dataDir, id); } catch { return null; }
+    try { return i_getItemDetail(dataDir, id); } catch { return null; }
   };
 
   // 项目互斥：unknown in-progress 执行（手工/Zcode，无账本归属）或收尾待核对 → 占用
   function findProjectBlocker(items) {
     for (const it of items) {
       if (it.status !== 'in-progress' || it.agentCompletedAt) continue;
-      const last = lastRunForItem(dataDir, it.id);
+      const last = i_lastRunForItem(dataDir, it.id);
       if (!last) return { kind: 'project-busy', holder: it.owner || '未知执行', itemId: it.id };
       if (last.phase === 'cleanup_pending' || last.phase === 'needs_attention') {
         return { kind: 'project-busy', holder: `收尾待核对（${it.id}）`, itemId: it.id };
@@ -212,36 +188,36 @@ export function createScheduler({
   }
 
   function selectCandidate() {
-    const items = listItems(dataDir);
+    const items = i_listItems(dataDir);
     const blocker = findProjectBlocker(items); // 互斥优先：项目被占时即便有候选也不取
     if (blocker) return { item: null, blocker };
     const statusOf = (id) => items.find((x) => x.id === id)?.status || 'submitted';
-    const openItemIds = new Set(listOpenRuns(dataDir).map((r) => r.itemId));
+    const openItemIds = new Set(i_listOpenRuns(dataDir).map((r) => r.itemId));
     // BUG-20260906-005：收集仅因依赖未满足被排除的已计划条目，用于把「依赖阻塞」与「队列已空」区分开
-    const depBlocked = [];
+    const i_depBlocked = [];
     const cands = items
       .filter((x) => x.status === 'planned' && !openItemIds.has(x.id))
       .filter((x) => {
         // 失败、受阻或中断过的条目不自动重派，避免新建 run 重置有限尝试预算。
         // 以持久化账本为准，关闭再开启或服务重启也必须等待人工恢复。
-        const last = lastRunForItem(dataDir, x.id);
+        const last = i_lastRunForItem(dataDir, x.id);
         if (last && ['blocked', 'failed', 'interrupted'].includes(last.phase)) return false;
-        const dep = depsSatisfied(dataDir, x.id, statusOf);
+        const dep = i_depsSatisfied(dataDir, x.id, statusOf);
         if (!dep.ok) {
-          depBlocked.push({ id: x.id, title: x.title, unsatisfied: dep.unsatisfied });
+          i_depBlocked.push({ id: x.id, title: x.title, unsatisfied: dep.unsatisfied });
           return false;
         }
         return true;
       });
     if (!cands.length) {
-      if (depBlocked.length) {
+      if (i_depBlocked.length) {
         return {
           item: null,
           // 上限截断防 waiting 载荷膨胀；count 保留真实总数
           blocker: {
             kind: 'deps-blocked',
-            count: depBlocked.length,
-            items: depBlocked.slice(0, 3).map((x) => ({ ...x, unsatisfied: x.unsatisfied.slice(0, 5) })),
+            count: i_depBlocked.length,
+            items: i_depBlocked.slice(0, 3).map((x) => ({ ...x, unsatisfied: x.unsatisfied.slice(0, 5) })),
           },
         };
       }
@@ -261,7 +237,7 @@ export function createScheduler({
   }
 
   function releaseOccupancy(cur = S.current) {
-    releaseProjectLock(dataDir, cur ? cur.itemId : null, cur ? cur.runId : null);
+    i_releaseProjectLock(dataDir, cur ? cur.itemId : null, cur ? cur.runId : null);
     hub.release(projectRoot);
   }
 
@@ -270,12 +246,12 @@ export function createScheduler({
   // 后来修改的项目/全局设置不影响同项续跑与重试。
   function spawnAttempt(run, { kind, resumeThreadId = null, prompt }) {
     const attemptNo = run.attempts.length + 1;
-    const finalMessageFile = path.join(runDir(dataDir, run.runId), 'final-message.md');
-    updateRun(dataDir, run.runId, { phase: 'starting' });
+    const finalMessageFile = path.join(i_runDir(dataDir, run.runId), 'final-message.md');
+    i_updateRun(dataDir, run.runId, { phase: 'starting' });
     S.current.phase = 'starting';
 
     const workspaceBefore = f_gitStatusSnapshot(projectRoot);
-    const handle = startCodexExec({
+    const handle = i_startCodexExec({
       cliPath: cli.path || settings().cliPath,
       spawnArgs: cli.spawnArgs || null,
       projectRoot,
@@ -290,7 +266,7 @@ export function createScheduler({
       settleMs,
       envMode: cli.envForRun ? cli.envForRun({ ...run, attemptNo }) : {},
       onEvent: ({ kind: k, event, line }) => {
-        appendEvent(dataDir, run.runId, k === 'diagnostic' ? { diag: line, at: new Date().toISOString() } : event);
+        i_appendEvent(dataDir, run.runId, k === 'diagnostic' ? { diag: line, at: new Date().toISOString() } : event);
         S.current.lastEventAt = new Date().toISOString();
         const evt = event;
         if (evt && evt.type === 'thread.started') {
@@ -298,7 +274,7 @@ export function createScheduler({
           if (tid && !run.threadId) {
             run.threadId = String(tid);
             S.current.threadId = run.threadId;
-            updateRun(dataDir, run.runId, { threadId: run.threadId }); // 拿到即持久化
+            i_updateRun(dataDir, run.runId, { threadId: run.threadId }); // 拿到即持久化
           }
         }
         // M17：运行时若返回实际模型标识，单独保存作核对；不把推断包装成服务端确认
@@ -307,10 +283,10 @@ export function createScheduler({
           : null;
         if (runtimeModel && !run.modelConfirmed) {
           run.modelConfirmed = runtimeModel;
-          updateRun(dataDir, run.runId, { modelConfirmed: runtimeModel });
+          i_updateRun(dataDir, run.runId, { modelConfirmed: runtimeModel });
           // 请求与返回不一致：记录异常并暂停后续派发（不自动换模型）
           if (run.modelSnapshot && runtimeModel !== run.modelSnapshot.modelId) {
-            addModelPending(dataDir, {
+            i_addModelPending(dataDir, {
               itemId: run.itemId, runId: run.runId, kind: 'model-mismatch',
               summary: `请求模型 ${run.modelSnapshot.modelId}，运行时返回 ${runtimeModel}；已暂停派发待核对`,
               logRef: { runId: run.runId, file: 'events' },
@@ -320,19 +296,19 @@ export function createScheduler({
           }
         }
       },
-      onStderr: (chunk) => appendStderr(dataDir, run.runId, chunk),
+      onStderr: (chunk) => i_appendStderr(dataDir, run.runId, chunk),
     });
 
     const attempt = {
       attemptNo, kind, resumeThreadId,
       startedAt: new Date().toISOString(),
       pid: handle.pid ?? null,
-      pidStartTime: handle.pid ? readPidStartTime(handle.pid) : null,
+      pidStartTime: handle.pid ? i_readPidStartTime(handle.pid) : null,
       exitCode: null, signal: null, endedAt: null, lingerKilled: null,
     };
     run.attempts.push(attempt);
     run.startedAt = run.startedAt || attempt.startedAt; // 内存对象与账本同步（核对器依赖）
-    updateRun(dataDir, run.runId, {
+    i_updateRun(dataDir, run.runId, {
       phase: 'running',
       startedAt: run.startedAt,
       attempts: run.attempts,
@@ -357,54 +333,54 @@ export function createScheduler({
 
     // 启动失败：无副作用，直接失败并暂停执行器（环境问题）
     if (res.spawnError) {
-      updateRun(dataDir, run.runId, {
+      i_updateRun(dataDir, run.runId, {
         attempts: run.attempts,
         phase: 'failed',
         endedAt: new Date().toISOString(),
         result: { reason: 'cli-spawn-failed', detail: res.spawnError.message },
       });
-      finishRun('failed');
+      i_finishRun('failed');
       pauseExecutor(`codex CLI 启动失败：${res.spawnError.message}。请在「检查运行环境」确认 CLI 路径后重新开启。`);
       return;
     }
 
     // 用户取消：停止中 → 确认回收后 interrupted
     if (res.cancelled) {
-      updateRun(dataDir, run.runId, {
+      i_updateRun(dataDir, run.runId, {
         attempts: run.attempts, phase: 'interrupted', endedAt: new Date().toISOString(),
         result: { reason: 'user-stop' },
       });
-      finishRun('interrupted');
+      i_finishRun('interrupted');
       return;
     }
 
     // 超时：单项尝试时限到
     if (res.timedOut) {
-      updateRun(dataDir, run.runId, {
+      i_updateRun(dataDir, run.runId, {
         attempts: run.attempts, phase: 'failed', endedAt: new Date().toISOString(),
         result: { reason: 'timeout', detail: `超过单项时限（${Math.round(timeoutMs / 60000)} 分钟）` },
       });
-      finishRun('failed');
+      i_finishRun('failed');
       return;
     }
 
     // 网络类可重试：退避后按确切 threadId 续（副作用不明且无会话 ID 时不重试）
-    const cls = classifyFailure(res.stderr, res.code);
+    const cls = i_classifyFailure(res.stderr, res.code);
     if (cls.kind === 'project' || cls.kind === 'cli-args') {
       const detail = String(res.stderr || '').trim().slice(-2000);
-      updateRun(dataDir, run.runId, {
+      i_updateRun(dataDir, run.runId, {
         attempts: run.attempts, phase: 'failed', endedAt: new Date().toISOString(),
         result: { reason: cls.kind, detail },
       });
-      finishRun('failed');
+      i_finishRun('failed');
       pauseExecutor(`Codex 运行环境不满足要求：${detail}。请检查运行环境后重新开启。`);
       return;
     }
     // 模型/配置类失败（M09）：暂停本项目自动派发 + 持久待处理记录；不自动换模型、不降级强度、
     // 不把整个队列逐项认领失败（暂停后不再取单）。条目业务状态保持 in-progress 等人工处置。
-    if (MODEL_FAILURE_KINDS.includes(cls.kind)) {
+    if (i_MODEL_FAILURE_KINDS.includes(cls.kind)) {
       const detail = String(res.stderr || '').trim().slice(-2000);
-      updateRun(dataDir, run.runId, {
+      i_updateRun(dataDir, run.runId, {
         attempts: run.attempts, phase: 'failed', endedAt: new Date().toISOString(),
         result: { reason: cls.kind, detail },
       });
@@ -413,14 +389,14 @@ export function createScheduler({
         'model-denied': '账户无权使用该模型',
         'effort-unsupported': '推理强度不被该模型支持',
       };
-      addModelPending(dataDir, {
+      i_addModelPending(dataDir, {
         itemId: run.itemId, runId: run.runId, kind: cls.kind,
         summary: `${labels[cls.kind] || cls.kind}：请求模型 ${run.modelSnapshot ? run.modelSnapshot.modelId : '（无快照）'}`
           + `${run.modelSnapshot ? ` / 强度 ${run.modelSnapshot.reasoningEffort}` : ''}。${detail.slice(-400)}`,
         logRef: { runId: run.runId, file: 'stderr' },
         configFingerprint: run.modelSnapshot ? run.modelSnapshot.configFingerprint : null,
       });
-      finishRun('failed');
+      i_finishRun('failed');
       pauseExecutor(`${labels[cls.kind] || '模型配置问题'}：已暂停本项目 Codex 自动派发。请在「模型与推理强度」检查设置或以新配置重试本项。`);
       return;
     }
@@ -428,59 +404,59 @@ export function createScheduler({
       const used = run.retriesUsed || 0;
       if (used < settings().retries) {
         run.retriesUsed = used + 1;
-        updateRun(dataDir, run.runId, { attempts: run.attempts, retriesUsed: run.retriesUsed });
+        i_updateRun(dataDir, run.runId, { attempts: run.attempts, retriesUsed: run.retriesUsed });
         const waitMs = backoffs[Math.min(used, backoffs.length - 1)] ?? 15000;
         S.waiting = { kind: 'retry-backoff', waitMs, attempt: run.retriesUsed };
         scheduleRetry(run, waitMs);
         return;
       }
-      updateRun(dataDir, run.runId, {
+      i_updateRun(dataDir, run.runId, {
         attempts: run.attempts, phase: 'failed', endedAt: new Date().toISOString(),
         result: { reason: 'network-retries-exhausted' },
       });
-      finishRun('failed');
+      i_finishRun('failed');
       return;
     }
     if (cls.kind === 'auth' || cls.kind === 'quota') {
       const label = cls.kind === 'auth' ? '认证失败（401/未登录）' : '额度不足（429/配额用尽）';
-      updateRun(dataDir, run.runId, {
+      i_updateRun(dataDir, run.runId, {
         attempts: run.attempts, phase: 'failed', endedAt: new Date().toISOString(),
         result: { reason: cls.kind },
       });
-      finishRun('failed');
+      i_finishRun('failed');
       pauseExecutor(`${label}：执行器已暂停，未领取其余条目。请在本机完成登录/额度确认后重新开启自动派发。`);
       return;
     }
 
     // 正常/异常退出 → 完成证据核对
-    const v = verifyCompletion({ run, dataDir });
+    const v = i_verifyCompletion({ run, dataDir });
     if (v.reported) {
-      updateRun(dataDir, run.runId, {
+      i_updateRun(dataDir, run.runId, {
         attempts: run.attempts, phase: 'reported', endedAt: new Date().toISOString(),
         result: { reason: 'reported', reportRef: 'test-report.md' },
       });
-      finishRun('reported');
+      i_finishRun('reported');
       return;
     }
 
     // 未上报：有确切会话 ID 且续跑轮数未满 → 有限续跑（默认最多追加 2 轮）。
     // cancelRequested 以账本现值核对：停止请求发出后不得再续跑/复活本次 run
     const resumeCount = run.attempts.filter((a) => a.kind === 'resume' || a.kind === 'retry').length;
-    const fresh = getRun(dataDir, run.runId);
+    const fresh = i_getRun(dataDir, run.runId);
     if (!fresh.cancelRequested && run.threadId && resumeCount < maxResumeRounds) {
-      updateRun(dataDir, run.runId, { attempts: run.attempts });
+      i_updateRun(dataDir, run.runId, { attempts: run.attempts });
       S.waiting = { kind: 'continuation', attempt: resumeCount + 1 };
-      const prompt = buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: v.reason, projectRoot });
+      const prompt = f_buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: v.reason, projectRoot });
       setTimeout(() => {
         if (S.current?.runId !== run.runId || S.stopping) return;
-        if (getRun(dataDir, run.runId).cancelRequested) return; // 二次核对：竞态下仍可能已请求停止
+        if (i_getRun(dataDir, run.runId).cancelRequested) return; // 二次核对：竞态下仍可能已请求停止
         spawnAttempt(run, { kind: 'resume', resumeThreadId: run.threadId, prompt });
       }, Math.min(200, tickMs)).unref?.();
       return;
     }
 
     // 续跑耗尽 / 无会话 ID：记录阻塞（业务状态保持 in-progress，等人工）
-    updateRun(dataDir, run.runId, {
+    i_updateRun(dataDir, run.runId, {
       attempts: run.attempts, phase: 'blocked', endedAt: new Date().toISOString(),
       result: {
         reason: run.threadId ? 'unfinished-after-continuation' : v.reason,
@@ -488,7 +464,7 @@ export function createScheduler({
           ['未获得会话 ID，无法续跑', String(res.stderr || '').trim().slice(-2000)].filter(Boolean).join('；'),
       },
     });
-    finishRun('blocked', { verify: v });
+    i_finishRun('blocked', { verify: v });
   }
 
   function scheduleRetry(run, waitMs) {
@@ -497,9 +473,9 @@ export function createScheduler({
       // BUG-20260906-007：停止请求撤销待执行重试——与续跑路径同级的内存+账本双重核对，竞态下也不复活
       const cur = S.current;
       const cancelled = S.stopping || !cur || cur.runId !== run.runId
-        || cur.cancelRequested || getRun(dataDir, run.runId).cancelRequested;
+        || cur.cancelRequested || i_getRun(dataDir, run.runId).cancelRequested;
       if (!cancelled) {
-        const prompt = buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: '网络错误自动重试', projectRoot });
+        const prompt = f_buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: '网络错误自动重试', projectRoot });
         spawnAttempt(run, { kind: 'retry', resumeThreadId: run.threadId || undefined, prompt });
       }
     }, waitMs);
@@ -507,7 +483,7 @@ export function createScheduler({
   }
 
   // run 收尾：工作区核对 → 释放占用（reported）或暂停（不确定）；S.current 清空
-  function finishRun(phaseLabel) {
+  function i_finishRun(phaseLabel) {
     const cur = S.current;
     S.current = null;
     if (cur) {
@@ -522,7 +498,8 @@ export function createScheduler({
     releaseOccupancy(cur);
     // 修复后执行成功上报 → 更新该条目的模型待处理状态（REQ-20260906-024 M11/M12）
     if (phaseLabel === 'reported' && cur) {
-      try { resolveModelPending(dataDir, { itemId: cur.itemId }); } catch {}
+      // 待处理状态文件读写失败罕见且不阻断收尾：记录保持 open，下次上报再收敛
+      try { i_resolveModelPending(dataDir, { itemId: cur.itemId }); } catch (error) { console.warn(`模型待处理状态更新失败（不阻断收尾）：${error.message}`); }
     }
     if (S.enabled && !S.paused) S.waiting = { kind: 'empty' };
   }
@@ -533,13 +510,13 @@ export function createScheduler({
   function startRunForItem(item) {
     // REQ-20260906-024：启动前解析最终模型与推理强度；失败不创建运行、不认领（M14），
     // 暂停本项目自动派发并登记持久待处理（M01/M11），待用户刷新/显式选择后重新开启。
-    const model = resolveModelForItem({
+    const model = i_resolveModelForItem({
       dataDir, projectRoot, itemId: item.id,
       cliPath: cli.path || settings().cliPath || null,
       catalogRun: modelCatalogRun,
     });
     if (!model.ok) {
-      addModelPending(dataDir, {
+      i_addModelPending(dataDir, {
         itemId: item.id, runId: null, kind: model.kind || 'config-unresolved',
         summary: `${model.error}`,
         logRef: null, configFingerprint: null,
@@ -561,7 +538,7 @@ export function createScheduler({
         error: `全局执行中（首期全服务并发 1）：等待 ${holder}`,
       };
     }
-    const lock = acquireProjectLock(dataDir, item.id, { itemId: item.id });
+    const lock = i_acquireProjectLock(dataDir, item.id, { itemId: item.id });
     if (!lock.ok) {
       hub.release(projectRoot);
       const h = lock.holder;
@@ -577,23 +554,23 @@ export function createScheduler({
     const detail = itemDetail(item.id);
     if (!detail || detail.status !== 'planned') {
       hub.release(projectRoot);
-      releaseProjectLock(dataDir, item.id);
+      i_releaseProjectLock(dataDir, item.id);
       return {
         ok: false,
         error: `条目已不在已计划状态（当前 ${detail ? detail.status : '不存在'}），不能派发`,
       };
     }
-    const run = newRun(dataDir, {
+    const run = i_newRun(dataDir, {
       itemId: item.id,
       projectRoot,
-      prompt: buildWorkerPrompt({ itemId: item.id, title: item.title, projectRoot, atbCliPath, runId: 'pending' }),
+      prompt: f_buildWorkerPrompt({ itemId: item.id, title: item.title, projectRoot, atbCliPath, runId: 'pending' }),
       config: settings(),
       modelSnapshot: model.snapshot, // REQ-20260906-024：配置快照随运行创建固定
     });
-    run.prompt = buildWorkerPrompt({ itemId: item.id, title: item.title, projectRoot, atbCliPath, runId: run.runId });
-    fs.writeFileSync(path.join(runDir(dataDir, run.runId), 'prompt.md'), run.prompt);
-    updateRun(dataDir, run.runId, { prompt: run.prompt });
-    stampProjectLock(dataDir, { runId: run.runId, itemId: item.id });
+    run.prompt = f_buildWorkerPrompt({ itemId: item.id, title: item.title, projectRoot, atbCliPath, runId: run.runId });
+    fs.writeFileSync(path.join(i_runDir(dataDir, run.runId), 'prompt.md'), run.prompt);
+    i_updateRun(dataDir, run.runId, { prompt: run.prompt });
+    i_stampProjectLock(dataDir, { runId: run.runId, itemId: item.id });
     S.current = {
       runId: run.runId, itemId: item.id, title: item.title,
       phase: run.phase, startedAt: null, lastEventAt: null, threadId: null,
@@ -646,7 +623,7 @@ export function createScheduler({
     enable() {
       const cfg = settings();
       if (!cfg.cliPath) {
-        const detected = detectCli();
+        const detected = i_detectCli();
         if (detected) saveCodexSettings({ cliPath: detected });
       }
       S.enabled = true;
@@ -662,8 +639,8 @@ export function createScheduler({
     },
     stopCurrent() {
       if (!S.current) return { ok: false, error: '当前无执行' };
-      const run = getRun(dataDir, S.current.runId);
-      updateRun(dataDir, run.runId, { cancelRequested: true, phase: 'cleanup_pending' });
+      const run = i_getRun(dataDir, S.current.runId);
+      i_updateRun(dataDir, run.runId, { cancelRequested: true, phase: 'cleanup_pending' });
       S.current.cancelRequested = true;
       S.current.phase = 'cleanup_pending';
       // BUG-20260906-007：网络退避等待期无活进程（旧 handle 已结束，cancel 无效），停止请求
@@ -671,11 +648,11 @@ export function createScheduler({
       if (S.retryTimer) {
         clearTimeout(S.retryTimer);
         S.retryTimer = null;
-        updateRun(dataDir, run.runId, {
+        i_updateRun(dataDir, run.runId, {
           attempts: run.attempts, phase: 'interrupted', endedAt: new Date().toISOString(),
           result: { reason: 'user-stop' },
         });
-        finishRun('interrupted');
+        i_finishRun('interrupted');
         return { ok: true };
       }
       S.current.handle?.cancel();
@@ -687,7 +664,7 @@ export function createScheduler({
       if (S.current) return { ok: false, error: '当前有执行进行中' };
       if (typeof runId !== 'string' || !runId.trim()) return { ok: false, error: '缺少 runId：恢复必须绑定当前查看的执行' };
       let target = null;
-      try { target = getRun(dataDir, runId); } catch { /* 不存在走下方统一报错 */ }
+      try { target = i_getRun(dataDir, runId); } catch { target = null; } // run 不存在：按空态走下方统一报错
       if (!target) return { ok: false, error: `执行不存在：${runId}` };
       if (target.phase !== 'blocked' && target.phase !== 'interrupted') {
         return { ok: false, error: `不可恢复：仅已收尾的 blocked/interrupted 执行可续跑（当前 ${target.phase}）` };
@@ -702,7 +679,7 @@ export function createScheduler({
       }
       // REQ-20260906-024 M05：提供方身份变化时暂停核对，不悄然改用另一个提供方
       if (target.modelSnapshot.provider) {
-        const curProvider = resolveInheritedModel(readModelConfigLayers({ projectRoot })).provider;
+        const curProvider = i_resolveInheritedModel(i_readModelConfigLayers({ projectRoot })).provider;
         if (curProvider && curProvider !== target.modelSnapshot.provider) {
           return {
             ok: false,
@@ -712,10 +689,10 @@ export function createScheduler({
       }
       const got = hub.tryAcquire({ projectRoot, itemId: target.itemId, title: 'resume' });
       if (!got.ok) return { ok: false, error: '全局执行中' };
-      const lock = acquireProjectLock(dataDir, target.itemId, { itemId: target.itemId });
+      const lock = i_acquireProjectLock(dataDir, target.itemId, { itemId: target.itemId });
       if (!lock.ok) { hub.release(projectRoot); return { ok: false, error: '项目被占用' }; }
-      stampProjectLock(dataDir, { runId: target.runId, itemId: target.itemId });
-      const run = getRun(dataDir, target.runId);
+      i_stampProjectLock(dataDir, { runId: target.runId, itemId: target.itemId });
+      const run = i_getRun(dataDir, target.runId);
       S.current = {
         runId: run.runId, itemId: run.itemId, title: itemDetail(run.itemId)?.title || run.itemId,
         phase: 'starting', startedAt: run.startedAt, lastEventAt: null, threadId: run.threadId,
@@ -724,7 +701,7 @@ export function createScheduler({
         reasoningEffort: run.modelSnapshot ? run.modelSnapshot.reasoningEffort : null,
         modelSource: run.modelSnapshot ? run.modelSnapshot.source : null,
       };
-      const prompt = buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: '人工触发的恢复本项', projectRoot });
+      const prompt = f_buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: '人工触发的恢复本项', projectRoot });
       spawnAttempt(run, { kind: 'resume', resumeThreadId: run.threadId, prompt });
       return { ok: true, runId: run.runId };
     },
@@ -736,14 +713,14 @@ export function createScheduler({
       if (S.current) return { ok: false, error: `当前有执行进行中（${S.current.itemId}），完成后可再试` };
       if (typeof runId !== 'string' || !runId.trim()) return { ok: false, error: '缺少 runId：重试必须绑定当前查看的执行' };
       let target = null;
-      try { target = getRun(dataDir, runId); } catch {}
+      try { target = i_getRun(dataDir, runId); } catch { target = null; } // run 不存在：按空态走下方统一报错
       if (!target) return { ok: false, error: `执行不存在：${runId}` };
       // 已收尾的终态执行（含已上报：用户主动切换模型场景）才可换配置重试
-      if (!isTerminalPhase(target.phase)) {
+      if (!i_isTerminalPhase(target.phase)) {
         return { ok: false, error: `不可重试：仅已收尾的执行可换配置重试（当前 ${target.phase}）` };
       }
       // 过期请求核对（M13）：该条目已有更新的执行记录时，旧 runId 的重试请求不得启动新任务
-      const latest = lastRunForItem(dataDir, target.itemId);
+      const latest = i_lastRunForItem(dataDir, target.itemId);
       if (latest && latest.runId !== target.runId) {
         return { ok: false, error: `该条目已有更新的执行记录（${latest.runId}），请刷新后对新记录操作` };
       }
@@ -755,46 +732,46 @@ export function createScheduler({
       // 先保存本项模型策略（影响本项后续新执行），再按新选择解析快照；解析失败不创建运行
       let savedSel = null;
       try {
-        savedSel = saveItemModelSelection(dataDir, target.itemId, modelSelection ?? { mode: 'inherit' });
+        savedSel = i_saveItemModelSelection(dataDir, target.itemId, modelSelection ?? { mode: 'inherit' });
       } catch (e) {
         return { ok: false, error: e.message };
       }
-      const model = resolveModelForItem({
+      const model = i_resolveModelForItem({
         dataDir, projectRoot, itemId: target.itemId,
         cliPath: cli.path || settings().cliPath || null, noCache: true,
         catalogRun: modelCatalogRun,
       });
       if (!model.ok) {
-        addModelPending(dataDir, {
+        i_addModelPending(dataDir, {
           itemId: target.itemId, runId: null, kind: 'config-unresolved', summary: model.error,
         });
         return { ok: false, error: model.error };
       }
       const got = hub.tryAcquire({ projectRoot, itemId: target.itemId, title: 'retry' });
       if (!got.ok) return { ok: false, error: '全局执行中' };
-      const lock = acquireProjectLock(dataDir, target.itemId, { itemId: target.itemId });
+      const lock = i_acquireProjectLock(dataDir, target.itemId, { itemId: target.itemId });
       if (!lock.ok) { hub.release(projectRoot); return { ok: false, error: '项目被占用' }; }
-      const prompt = buildWorkerPrompt({
+      const prompt = f_buildWorkerPrompt({
         itemId: target.itemId, title: detail.title, projectRoot, atbCliPath, runId: 'pending',
       });
-      const run = newRun(dataDir, {
+      const run = i_newRun(dataDir, {
         itemId: target.itemId, projectRoot, prompt, config: settings(),
         modelSnapshot: model.snapshot,
       });
-      run.prompt = buildWorkerPrompt({ itemId: target.itemId, title: detail.title, projectRoot, atbCliPath, runId: run.runId });
-      fs.writeFileSync(path.join(runDir(dataDir, run.runId), 'prompt.md'), run.prompt);
-      updateRun(dataDir, run.runId, {
+      run.prompt = f_buildWorkerPrompt({ itemId: target.itemId, title: detail.title, projectRoot, atbCliPath, runId: run.runId });
+      fs.writeFileSync(path.join(i_runDir(dataDir, run.runId), 'prompt.md'), run.prompt);
+      i_updateRun(dataDir, run.runId, {
         prompt: run.prompt,
         supersedes: { runId: target.runId, reason: 'model-change', at: new Date().toISOString() },
       });
-      stampProjectLock(dataDir, { runId: run.runId, itemId: target.itemId });
+      i_stampProjectLock(dataDir, { runId: run.runId, itemId: target.itemId });
       S.current = {
         runId: run.runId, itemId: target.itemId, title: detail.title,
         phase: run.phase, startedAt: null, lastEventAt: null, threadId: null,
         cancelRequested: false, attemptCount: 0, retriesUsed: 0,
         model: model.snapshot.modelId, reasoningEffort: model.snapshot.reasoningEffort, modelSource: model.snapshot.source,
       };
-      spawnAttempt(getRun(dataDir, run.runId), { kind: 'new', prompt: run.prompt });
+      spawnAttempt(i_getRun(dataDir, run.runId), { kind: 'new', prompt: run.prompt });
       return { ok: true, runId: run.runId, modelSelection: savedSel, supersedes: target.runId };
     },
     // REQ-20260907-007：一键派发 dispatchItem 已删除，派单只能通过批量开发；
@@ -805,14 +782,14 @@ export function createScheduler({
     recover() {
       const cfg = settings();
       const notes = [];
-      for (const run of listOpenRuns(dataDir)) {
+      for (const run of i_listOpenRuns(dataDir)) {
         const it = itemDetail(run.itemId);
         const last = run.attempts[run.attempts.length - 1];
         if (run.phase === 'reserved') {
           if (it && it.status === 'planned' && !it.owner) {
-            updateRun(dataDir, run.runId, { phase: 'failed', endedAt: new Date().toISOString(), result: { reason: 'recovered-reserved', detail: '服务在预留后未启动即退出，核对无副作用' }, recoveryNote: '恢复核销：预留后未启动' });
+            i_updateRun(dataDir, run.runId, { phase: 'failed', endedAt: new Date().toISOString(), result: { reason: 'recovered-reserved', detail: '服务在预留后未启动即退出，核对无副作用' }, recoveryNote: '恢复核销：预留后未启动' });
           } else {
-            updateRun(dataDir, run.runId, { phase: 'needs_attention', recoveryNote: '恢复：预留条目状态异常，请人工核对' });
+            i_updateRun(dataDir, run.runId, { phase: 'needs_attention', recoveryNote: '恢复：预留条目状态异常，请人工核对' });
           }
           continue;
         }
@@ -821,33 +798,33 @@ export function createScheduler({
         if (last?.pid) {
           try { process.kill(last.pid, 0); alive = true; } catch { alive = false; }
           if (alive && last.pidStartTime) {
-            const nowStart = readPidStartTime(last.pid);
+            const nowStart = i_readPidStartTime(last.pid);
             if (nowStart !== last.pidStartTime) alive = false; // PID 已被复用
           }
         }
         if (alive) {
-          updateRun(dataDir, run.runId, { phase: 'needs_attention', recoveryNote: '恢复：受管进程仍在执行，等待结束后请人工核对（不重复派发）' });
+          i_updateRun(dataDir, run.runId, { phase: 'needs_attention', recoveryNote: '恢复：受管进程仍在执行，等待结束后请人工核对（不重复派发）' });
           watchRecovered(run);
           notes.push(`${run.runId} 进程仍在执行，等待核对`);
           continue;
         }
-        const v = verifyCompletion({ run, dataDir });
+        const v = i_verifyCompletion({ run, dataDir });
         if (v.reported) {
-          updateRun(dataDir, run.runId, { phase: 'reported', endedAt: new Date().toISOString(), result: { reason: 'reported', reportRef: 'test-report.md' }, recoveryNote: '恢复核对：上报证据齐备' });
+          i_updateRun(dataDir, run.runId, { phase: 'reported', endedAt: new Date().toISOString(), result: { reason: 'reported', reportRef: 'test-report.md' }, recoveryNote: '恢复核对：上报证据齐备' });
         } else if (run.threadId) {
-          updateRun(dataDir, run.runId, { phase: 'blocked', endedAt: new Date().toISOString(), result: { reason: 'recovered-interrupted' }, recoveryNote: '恢复：会话中断（进程已退出），可用「恢复本项」按确切会话 ID 续跑' });
+          i_updateRun(dataDir, run.runId, { phase: 'blocked', endedAt: new Date().toISOString(), result: { reason: 'recovered-interrupted' }, recoveryNote: '恢复：会话中断（进程已退出），可用「恢复本项」按确切会话 ID 续跑' });
         } else {
-          updateRun(dataDir, run.runId, { phase: 'failed', endedAt: new Date().toISOString(), result: { reason: 'recovered-no-thread', detail: v.reason }, recoveryNote: '恢复：进程退出且无会话 ID' });
+          i_updateRun(dataDir, run.runId, { phase: 'failed', endedAt: new Date().toISOString(), result: { reason: 'recovered-no-thread', detail: v.reason }, recoveryNote: '恢复：进程退出且无会话 ID' });
         }
       }
       // 残留实施互斥核对：仅当属本执行器（kind codex）且持有者进程已死（PID 校验）才回收；
       // 其他归属（批次/手工）不动，走人工核对——与 impl.lock「无超时自动接管」约定一致
-      const lock = readProjectLock(dataDir);
+      const lock = i_readProjectLock(dataDir);
       if (lock && lock.kind === 'codex' && lock.pid) {
         let alive = false;
-        try { process.kill(lock.pid, 0); alive = true; } catch {}
+        try { process.kill(lock.pid, 0); alive = true; } catch { alive = false; } // 探测失败（进程已退出或不可达）：按不在处理走回收分支
         if (!alive) {
-          releaseProjectLock(dataDir, lock.owner, lock.runId);
+          i_releaseProjectLock(dataDir, lock.owner, lock.runId);
           notes.push(`回收了本执行器的残留实施锁（owner ${lock.owner}，进程已退出）`);
         } else {
           notes.push(`实施互斥仍被本执行器进程持有（owner ${lock.owner}）：等待其结束后请重新核对`);
@@ -855,12 +832,12 @@ export function createScheduler({
       }
       // 重启续跑策略：默认等待人工
       if (cfg.enabled) {
-        if (cfg.resumeAfterRestart && !listOpenRuns(dataDir).some((r) => r.phase === 'needs_attention')) {
+        if (cfg.resumeAfterRestart && !i_listOpenRuns(dataDir).some((r) => r.phase === 'needs_attention')) {
           S.enabled = true;
           notes.push('已恢复记录，核对通过，自动继续取单');
         } else {
           S.enabled = false;
-          saveSettings(dataDir, { codex: { enabled: false } });
+          i_saveSettings(dataDir, { codex: { enabled: false } });
           notes.push('已恢复记录，等待继续（「重启后自动继续」未开启或存在待核对执行）');
         }
       }
@@ -877,7 +854,7 @@ export function createScheduler({
       api.stop();
       if (S.retryTimer) { clearTimeout(S.retryTimer); S.retryTimer = null; }
       if (cancelCurrent && S.current?.handle) {
-        updateRun(dataDir, S.current.runId, { cancelRequested: true });
+        i_updateRun(dataDir, S.current.runId, { cancelRequested: true });
         S.current.handle.cancel();
       }
       const deadline = Date.now() + waitMs;
@@ -896,12 +873,12 @@ export function createScheduler({
       S.watchers.delete(timer);
       const last = run.attempts[run.attempts.length - 1];
       let alive = false;
-      try { process.kill(last.pid, 0); alive = true; } catch {}
+      try { process.kill(last.pid, 0); alive = true; } catch { alive = false; } // 探测失败（进程已退出）：结束观察进入核对结算
       if (alive) { watchRecovered(run); return; }
-      const fresh = getRun(dataDir, run.runId);
+      const fresh = i_getRun(dataDir, run.runId);
       if (fresh.phase !== 'needs_attention') return;
-      const v = verifyCompletion({ run: fresh, dataDir });
-      updateRun(dataDir, run.runId, {
+      const v = i_verifyCompletion({ run: fresh, dataDir });
+      i_updateRun(dataDir, run.runId, {
         phase: v.reported ? 'reported' : 'blocked',
         endedAt: new Date().toISOString(),
         result: { reason: v.reported ? 'reported' : 'recovered-then-incomplete', detail: v.reported ? null : v.reason },
@@ -917,18 +894,19 @@ export function createScheduler({
 
 // ---------- CLI 探测（显式配置 > PATH > 桌面包内置） ----------
 
-export function detectCli({ explicit } = {}) {
+export function i_detectCli({ explicit } = {}) {
   if (explicit) return explicit;
+  let out = null;
   try {
-    const out = execFileSync('which', ['codex'], { encoding: 'utf8', timeout: 2000 }).trim();
-    if (out && fs.existsSync(out)) return out;
-  } catch {}
+    out = execFileSync('which', ['codex'], { encoding: 'utf8', timeout: 2000 }).trim();
+  } catch { out = null; } // PATH 探测失败（未安装属常态）：回落到桌面包内置路径
+  if (out && fs.existsSync(out)) return out;
   const bundled = '/Applications/ChatGPT.app/Contents/Resources/codex';
   if (fs.existsSync(bundled)) return bundled;
   return null;
 }
 
-export function probeCliVersion(cliPath) {
+export function i_probeCliVersion(cliPath) {
   try {
     const r = spawnSync(cliPath, ['--version'], { encoding: 'utf8', timeout: 5000 });
     return r.status === 0 ? (r.stdout || '').trim() : null;

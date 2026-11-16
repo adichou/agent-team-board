@@ -11,40 +11,41 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+const { spawnSync } = liteChildProcess;
 
 // ---------- 形态校验（M06：数组直传之外的第二道防线） ----------
 
 // 模型 ID 形态：字母数字开头，允许 . : / _ + -（覆盖 slug 与 OSS 路径形态），≤200
-export const MODEL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:/+-]{0,199}$/;
+const f_MODEL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:/+-]{0,199}$/;
 // 推理强度形态：小写字母开头的小写字母/数字/连字符，≤40（档位随模型能力变化，不在此硬编码集合）
-export const EFFORT_RE = /^[a-z][a-z0-9-]{0,39}$/;
+const f_EFFORT_RE = /^[a-z][a-z0-9-]{0,39}$/;
 
-export function validateModelId(id) {
+export function i_validateModelId(id) {
   if (typeof id !== 'string' || !id.length) return { ok: false, error: '模型 ID 不能为空' };
   if (id.length > 200) return { ok: false, error: '模型 ID 过长（≤200 字符）' };
   if (/[\u0000-\u001f\u007f]/.test(id)) return { ok: false, error: '模型 ID 含控制字符' };
   if (id.startsWith('-')) return { ok: false, error: '模型 ID 不能是选项形态（以 - 开头）' };
   if (/\s/.test(id)) return { ok: false, error: '模型 ID 不能含空白字符' };
   if (/["'`$;|&<>\\]/.test(id)) return { ok: false, error: '模型 ID 含特殊字符' };
-  if (!MODEL_ID_RE.test(id)) return { ok: false, error: '模型 ID 形态非法' };
+  if (!f_MODEL_ID_RE.test(id)) return { ok: false, error: '模型 ID 形态非法' };
   return { ok: true, error: null };
 }
 
-export function validateReasoningEffort(e) {
+export function i_validateReasoningEffort(e) {
   if (typeof e !== 'string' || !e.length) return { ok: false, error: '推理强度不能为空' };
   if (e.length > 40) return { ok: false, error: '推理强度过长（≤40 字符）' };
   if (/[\u0000-\u001f\u007f\s]/.test(e)) return { ok: false, error: '推理强度含控制字符或空白' };
   if (e.startsWith('-')) return { ok: false, error: '推理强度不能是选项形态' };
   if (/["'`$;|&<>\\=]/.test(e)) return { ok: false, error: '推理强度含特殊字符' };
-  if (!EFFORT_RE.test(e)) return { ok: false, error: '推理强度形态非法' };
+  if (!f_EFFORT_RE.test(e)) return { ok: false, error: '推理强度形态非法' };
   return { ok: true, error: null };
 }
 
 const SECRET_FIELD_RE = /(api[-_]?(key|token)|secret|password|credential|bearer|auth)/i;
 
 // 归一化 modelSelection：缺省/inherit 通过；explicit 必须模型与强度成对且形态合法；不接受敏感字段
-export function normalizeModelSelection(sel) {
+export function i_normalizeModelSelection(sel) {
   if (sel == null) return { ok: true, value: { mode: 'inherit' } };
   if (typeof sel !== 'object' || Array.isArray(sel)) return { ok: false, error: 'modelSelection 必须是对象', value: null };
   for (const k of Object.keys(sel)) {
@@ -55,9 +56,9 @@ export function normalizeModelSelection(sel) {
   }
   if (sel.mode === 'inherit') return { ok: true, value: { mode: 'inherit' } };
   if (sel.mode !== 'explicit') return { ok: false, error: `mode 必须是 inherit 或 explicit（得到：${sel.mode}）`, value: null };
-  const m = validateModelId(sel.modelId);
+  const m = i_validateModelId(sel.modelId);
   if (!m.ok) return { ok: false, error: `modelId 非法：${m.error}`, value: null };
-  const e = validateReasoningEffort(sel.reasoningEffort);
+  const e = i_validateReasoningEffort(sel.reasoningEffort);
   if (!e.ok) return { ok: false, error: `reasoningEffort 非法：${e.error}（explicit 必须同时指定模型与推理强度）`, value: null };
   return { ok: true, value: { mode: 'explicit', modelId: sel.modelId, reasoningEffort: sel.reasoningEffort } };
 }
@@ -83,7 +84,7 @@ function f_tomlScalar(raw) {
 
 // 提取 keys 指定的标量键：返回 { values: {key:{value,table}}, tables: {<table>:{key:value}} , parseSkipped }
 // 语法外的行计入 parseSkipped（行号），不猜测含义；表头支持 [a] 与 [a.b]
-export function extractTomlKeys(text, keys = ['model', 'model_reasoning_effort', 'model_provider', 'profile']) {
+function f_extractTomlKeys(text, keys = ['model', 'model_reasoning_effort', 'model_provider', 'profile']) {
   const want = new Set(keys);
   const values = {};
   const tables = { '': {} };
@@ -120,7 +121,7 @@ export function extractTomlKeys(text, keys = ['model', 'model_reasoning_effort',
 // ---------- 配置层读取与继承解析（M01：按实际 CODEX_HOME / 项目层文件） ----------
 
 // 层序（低 → 高）：用户 config.toml → profile（config.toml [profiles.X] 表 → $CODEX_HOME/X.config.toml v2 文件）→ 项目 .codex/config.toml
-export function readModelConfigLayers({ projectRoot, codexHome = null, env = process.env, fsImpl = fs } = {}) {
+export function i_readModelConfigLayers({ projectRoot, codexHome = null, env = process.env, fsImpl = fs } = {}) {
   const home = codexHome || env.CODEX_HOME || path.join(env.HOME || '~', '.codex');
   const userPath = path.join(home, 'config.toml');
   const read = (p) => {
@@ -129,7 +130,7 @@ export function readModelConfigLayers({ projectRoot, codexHome = null, env = pro
   const user = { kind: 'user-config', path: userPath, ...read(userPath) };
   const layers = [user];
   // profile 选择：仅从用户层顶层 profile 键读取（项目层不允许覆盖 profile 选择，与 CLI 安全边界一致）
-  const userKeys = extractTomlKeys(user.raw);
+  const userKeys = f_extractTomlKeys(user.raw);
   const profileName = userKeys.values.profile?.value;
   if (typeof profileName === 'string' && profileName) {
     const table = userKeys.tables[`profiles.${profileName}`];
@@ -156,7 +157,7 @@ function f_tableValueOf(layer, keysImpl) {
 }
 
 // 继承解析：逐层（低 → 高）覆盖；只认显式配置值，不猜默认。effort 缺失留给目录默认补（buildModelSnapshot）
-export function resolveInheritedModel(layers, { keys = extractTomlKeys } = {}) {
+export function i_resolveInheritedModel(layers, { keys = f_extractTomlKeys } = {}) {
   const sources = { model: null, reasoningEffort: null, provider: null };
   let modelId = null;
   let reasoningEffort = null;
@@ -177,11 +178,11 @@ export function resolveInheritedModel(layers, { keys = extractTomlKeys } = {}) {
 // ---------- 选择优先级（M02：本项 explicit > 项目 explicit > 继承） ----------
 
 function f_norm(sel) {
-  const r = normalizeModelSelection(sel);
+  const r = i_normalizeModelSelection(sel);
   return r.ok ? r.value : { mode: 'inherit' };
 }
 
-export function effectiveSelection({ itemSelection = null, projectSelection = null } = {}) {
+export function i_effectiveSelection({ itemSelection = null, projectSelection = null } = {}) {
   const item = f_norm(itemSelection);
   const project = f_norm(projectSelection);
   if (item.mode === 'explicit') return { selection: item, source: 'item-explicit' };
@@ -212,7 +213,7 @@ const CATALOG_TTL_MS = 30_000;
 const catalogCache = new Map(); // key → { at, value }
 
 // 读取模型目录（只读能力 codex debug models；真实列表，非固定清单）。失败如实返回原因。
-export function loadModelCatalog({ cliPath, cwd = null, env = null, runSync = null, ttlMs = CATALOG_TTL_MS, noCache = false } = {}) {
+export function i_loadModelCatalog({ cliPath, cwd = null, env = null, runSync = null, ttlMs = CATALOG_TTL_MS, noCache = false } = {}) {
   if (typeof cliPath !== 'string' || !cliPath) {
     return { ok: false, reason: '未配置 codex CLI，无法读取模型目录', models: [] };
   }
@@ -249,7 +250,7 @@ export function loadModelCatalog({ cliPath, cwd = null, env = null, runSync = nu
 }
 
 // 从目录条目取档位（兼容 CLI 原始形态与 loadModelCatalog 归一化形态）
-export function catalogInfoFor(catalog, modelId) {
+function f_catalogInfoFor(catalog, modelId) {
   if (!catalog || !catalog.ok || !Array.isArray(catalog.models)) {
     return { known: false, efforts: [], defaultEffort: null, displayName: null };
   }
@@ -267,7 +268,7 @@ export function catalogInfoFor(catalog, modelId) {
 
 // ---------- 配置指纹（验证结果绑定配置版本；内容变化即失效） ----------
 
-export function fingerprintLayers(layers) {
+function f_fingerprintLayers(layers) {
   const h = crypto.createHash('sha256');
   for (const layer of layers || []) {
     h.update(String(layer.kind)); h.update('\0');
@@ -278,14 +279,14 @@ export function fingerprintLayers(layers) {
 
 // ---------- 快照构造（M03/M16：非敏感字段；已知不兼容拒绝；未知标注 unverified） ----------
 
-export function buildModelSnapshot({ selection, source, inherit = null, catalog = null, layers = [], cliVersion = null } = {}) {
-  const n = normalizeModelSelection(selection);
+export function i_buildModelSnapshot({ selection, source, inherit = null, catalog = null, layers = [], cliVersion = null } = {}) {
+  const n = i_normalizeModelSelection(selection);
   if (!n.ok) return { ok: false, error: n.error };
   const sel = n.value;
   const resolvedAt = new Date().toISOString();
 
   if (sel.mode === 'explicit') {
-    const info = catalogInfoFor(catalog, sel.modelId);
+    const info = f_catalogInfoFor(catalog, sel.modelId);
     if (info.known && info.efforts.length && !info.efforts.includes(sel.reasoningEffort)) {
       return {
         ok: false,
@@ -297,7 +298,7 @@ export function buildModelSnapshot({ selection, source, inherit = null, catalog 
       snapshot: {
         mode: 'explicit', modelId: sel.modelId, reasoningEffort: sel.reasoningEffort,
         provider: null, source, sources: {}, cliVersion,
-        configFingerprint: fingerprintLayers(layers), resolvedAt,
+        configFingerprint: f_fingerprintLayers(layers), resolvedAt,
         catalog: { known: info.known, effortSupported: info.known ? info.efforts.includes(sel.reasoningEffort) : null, defaultEffort: info.defaultEffort },
         verification: info.known ? 'unverified' : 'unverified', // 目录已知只代表形态合法，账户可用仍需真实验证
       },
@@ -308,7 +309,7 @@ export function buildModelSnapshot({ selection, source, inherit = null, catalog 
   if (!inherit || !inherit.modelId) {
     return { ok: false, error: '无法解析本机有效模型配置（未在任何配置层找到 model）：请显式选择模型后重试' };
   }
-  const info = catalogInfoFor(catalog, inherit.modelId);
+  const info = f_catalogInfoFor(catalog, inherit.modelId);
   let effort = inherit.reasoningEffort;
   let effortSource = inherit.sources.reasoningEffort;
   if (!effort && info.known && info.defaultEffort) {
@@ -327,7 +328,7 @@ export function buildModelSnapshot({ selection, source, inherit = null, catalog 
       mode: 'inherit', modelId: inherit.modelId, reasoningEffort: effort, provider: inherit.provider,
       source: 'inherit',
       sources: { model: inherit.sources.model, reasoningEffort: effortSource, provider: inherit.sources.provider },
-      cliVersion, configFingerprint: fingerprintLayers(layers), resolvedAt,
+      cliVersion, configFingerprint: f_fingerprintLayers(layers), resolvedAt,
       catalog: { known: info.known, effortSupported: info.known ? info.efforts.includes(effort) : null, defaultEffort: info.defaultEffort },
       verification: 'unverified',
     },
@@ -336,9 +337,9 @@ export function buildModelSnapshot({ selection, source, inherit = null, catalog 
 
 // ---------- 失败分类补充（M09/M10：结构化优先，泛化 HTTP 错误不归为模型问题） ----------
 
-export const MODEL_FAILURE_KINDS = ['model-missing', 'model-denied', 'effort-unsupported'];
+export const i_MODEL_FAILURE_KINDS = ['model-missing', 'model-denied', 'effort-unsupported'];
 
-export function classifyModelFailure(stderr) {
+export function i_classifyModelFailure(stderr) {
   const s = String(stderr || '');
   if (/model\s+["'“”]?[\w.:-]+["'”]?\s+(?:was\s+)?not\s+found|unknown\s+model|no\s+such\s+model|model\s+does\s+not\s+exist/i.test(s)) return { kind: 'model-missing' };
   if (/do\s+not\s+have\s+access\s+to\s+model|model\s+["'“”]?[\w.:-]+["'”]?\s+is\s+not\s+available|not\s+entitled|no\s+access\s+to\s+model|model\s+.*(?:403|permission)/i.test(s)) return { kind: 'model-denied' };

@@ -6,22 +6,22 @@
 // - 业务 action（View–Action 契约，行为覆盖见 web-actions/confirms-flow.mjs）：清单收敛
 //   （busyId 防打断 / 失败保留旧值）、详情写入、核验触发与任务态读取、保留挂起、草稿作答、
 //   挂起原因归类。面板业务编排（seq 迟到丢弃 / busy / 显式归属校验）归本模块；DOM 归 View。
-import { fetchApi, fetchApiResponse } from './http.mjs';
+import { i_fetchApi, i_fetchApiResponse } from './http.mjs';
 import { AbortSignal } from 'litenvi-node/lite-browser-timer.mjs';
 
 const f_call = (components, pathname, opts = {}) =>
-  fetchApiResponse(pathname, opts, components.state.project);
+  i_fetchApiResponse(pathname, opts, components.state.project);
 const f_post = (components, pathname, payload) => f_call(components, pathname, { method: 'POST', body: payload ?? {} });
 const f_withQuery = (pathname, key, value) => (value == null ? pathname : `${pathname}?${key}=${encodeURIComponent(value)}`);
 
-export const fetchConfirms = (components, all) => f_call(components, f_withQuery('/api/confirms', 'all', all ? '1' : null));
-export const fetchConfirm = (components, id) => f_call(components, `/api/confirms/${encodeURIComponent(id)}`);
-export const fetchConfirmDiff = (components, id) => f_call(components, `/api/confirms/${encodeURIComponent(id)}/diff`);
-export const answerConfirm = (components, id, answers) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/answer`, { answers });
-export const keepConfirm = (components, id, payload) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/keep`, payload ?? {});
-export const fetchConfirmTask = (components, id) => f_call(components, `/api/confirms/${encodeURIComponent(id)}/task`);
-export const triggerConfirmVerify = (components, id, payload) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/verify`, payload ?? {});
-export const confirmContinue = (components, id, payload) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/continue`, payload ?? {});
+const f_fetchConfirms = (components, all) => f_call(components, f_withQuery('/api/confirms', 'all', all ? '1' : null));
+const f_fetchConfirm = (components, id) => f_call(components, `/api/confirms/${encodeURIComponent(id)}`);
+const f_fetchConfirmDiff = (components, id) => f_call(components, `/api/confirms/${encodeURIComponent(id)}/diff`);
+const f_answerConfirm = (components, id, answers) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/answer`, { answers });
+const f_keepConfirm = (components, id, payload) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/keep`, payload ?? {});
+const f_fetchConfirmTask = (components, id) => f_call(components, `/api/confirms/${encodeURIComponent(id)}/task`);
+const f_triggerConfirmVerify = (components, id, payload) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/verify`, payload ?? {});
+const f_confirmContinue = (components, id, payload) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/continue`, payload ?? {});
 
 // ---------- 业务 action（View–Action 契约，行为覆盖见 web-actions/confirms-flow.mjs） ----------
 
@@ -31,11 +31,11 @@ export const confirmContinue = (components, id, payload) => f_post(components, `
 // 清单收敛：busyId（面板 / 卡片操作进行中）时跳过防打断表单（force = 操作完成后的强制
 // 刷新，绕过守卫）；失败保留上次数据并记录 error（下轮 / 重试自动恢复）；渲染回调始终
 // 驱动（错误条 / 卡片重绘归 View）。
-export async function refreshConfirmList(components, { force = false } = {}) {
+async function f_refreshConfirmList(components, { force = false } = {}) {
   const { state } = components;
   if (!force && state.confirms.busyId) return { skipped: true };
   try {
-    const r = await fetchApi('/api/confirms', {}, state.project);
+    const r = await i_fetchApi('/api/confirms', {}, state.project);
     state.confirms.data = r;
     state.confirms.error = null;
   } catch (e) {
@@ -47,15 +47,15 @@ export async function refreshConfirmList(components, { force = false } = {}) {
 
 // 详情纯读：GET 返回载荷（detail 映射写入归 View——迟到丢弃由面板 seq 守卫在 View 判定后
 // 才落账；非 2xx 抛错，View 就近显示读取失败并给重试）。
-export function loadConfirmDetailData(components, id) {
-  return fetchApi(`/api/confirms/${encodeURIComponent(id)}`, {}, components.state.project);
+function f_loadConfirmDetailData(components, id) {
+  return i_fetchApi(`/api/confirms/${encodeURIComponent(id)}`, {}, components.state.project);
 }
 
 // 面板动作请求统一 60 秒客户端超时（BUG-20260923-001：请求悬挂时忙标志与按钮不会永久
 // 停在「进行中」；服务端稍后实际完成的结论由轮询回填）。环境无 AbortSignal.timeout
 //（旧浏览器 / 测试沙箱）时优雅降级为无超时，不阻断动作。超时错误统一由 action 格式化。
 const CONFIRM_REQ_TIMEOUT_MS = 60_000;
-export function confirmRequestError(e) {
+function f_confirmRequestError(e) {
   if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
     return `请求超时（${Math.round(CONFIRM_REQ_TIMEOUT_MS / 1000)} 秒无响应）`;
   }
@@ -69,45 +69,45 @@ const f_reqOpts = (opts = {}) => (
 
 // 重新核验触发：POST 立即返回任务句柄（服务端异步跑核验与测试，不冻结面板）；
 // accepted false 表示未启动（error 说明原因）。观察循环由本模块 watchConfirmTask 管理。
-export async function triggerVerify(components, id) {
+async function f_triggerVerify(components, id) {
   const { state } = components;
-  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/verify`, f_reqOpts({ method: 'POST', body: {} }), state.project);
+  return i_fetchApi(`/api/confirms/${encodeURIComponent(id)}/verify`, f_reqOpts({ method: 'POST', body: {} }), state.project);
 }
 
 // 核验 / 确认任务运行态读取（观察循环轮询通道）：返回 { task }（task 为 null 表示句柄未落账）。
-export async function fetchTaskState(components, id) {
-  const r = await fetchApi(`/api/confirms/${encodeURIComponent(id)}/task`, {}, components.state.project);
+async function f_fetchTaskState(components, id) {
+  const r = await i_fetchApi(`/api/confirms/${encodeURIComponent(id)}/task`, {}, components.state.project);
   return r.task || null;
 }
 
 // 保持挂起：现场与队列暂停保留（note 可选）。
-export async function keepPending(components, id, note = '') {
+async function f_keepPending(components, id, note = '') {
   const { state } = components;
-  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/keep`, f_reqOpts({ method: 'POST', body: { note } }), state.project);
+  return i_fetchApi(`/api/confirms/${encodeURIComponent(id)}/keep`, f_reqOpts({ method: 'POST', body: { note } }), state.project);
 }
 
 // 分析草稿作答：保存不解除阻塞；返回 { ready, missing? }（齐备提示归 View）。
-export async function answerPending(components, id, answers) {
+async function f_answerPending(components, id, answers) {
   const { state } = components;
-  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/answer`, f_reqOpts({ method: 'POST', body: { answers } }), state.project);
+  return i_fetchApi(`/api/confirms/${encodeURIComponent(id)}/answer`, f_reqOpts({ method: 'POST', body: { answers } }), state.project);
 }
 
 // 确认并继续：开发侧（fingerprint + note + include）为异步任务句柄，分析侧（version）同步确认。
-export async function continuePending(components, id, body) {
+async function f_continuePending(components, id, body) {
   const { state } = components;
-  return fetchApi(`/api/confirms/${encodeURIComponent(id)}/continue`, f_reqOpts({ method: 'POST', body }), state.project);
+  return i_fetchApi(`/api/confirms/${encodeURIComponent(id)}/continue`, f_reqOpts({ method: 'POST', body }), state.project);
 }
 
 // 差异读取：返回 { diff }（空差异 = 工作区与 Git 基线一致；语义渲染归 View）。
-export async function loadDiff(components, id, path) {
+async function f_loadDiff(components, id, path) {
   const { state } = components;
-  const r = await fetchApi(`/api/confirms/${encodeURIComponent(id)}/diff?path=${encodeURIComponent(path)}`, {}, state.project);
+  const r = await i_fetchApi(`/api/confirms/${encodeURIComponent(id)}/diff?path=${encodeURIComponent(path)}`, {}, state.project);
   return { diff: r.diff || '' };
 }
 
 // 挂起原因归类：把（历史上可能被截断过的）git 机器输出翻译成「人话结论 + 处理指引」。
 // 只做建议，不自动重试、不代替人工确认；未知错误如实归「原因未知，附原始输出」，不编造原因。
-export function classifySuspendReason(text) {
+function f_classifySuspendReason(text) {
   const raw = String(text || '');
   if (/index\.lock/i.test(raw)) {
     return {
@@ -125,7 +125,7 @@ export function classifySuspendReason(text) {
 
 // BUG-20260915-003 待提交范围文案（卡片/面板共用）：计数与文件表/最近核验同源；
 // 无法扫描显示「待核对」，不显示误导性 0。纯文案规则，View 留同名薄壳委托。
-export function confirmScopeText(c) {
+function f_confirmScopeText(c) {
   if (c.scopeUnknown || c.pendingCount == null) {
     return '待提交：待核对（无法扫描工作区，不显示误导性 0）';
   }
@@ -135,7 +135,7 @@ export function confirmScopeText(c) {
 }
 
 // REQ-20261007-001：主页面confirms交互流程，View 注入输入收集与展示回调。
-export function createConfirmInteractionActions(components) {
+function f_createConfirmInteractionActions(components) {
   const {
     renderConfirmResumeCard = () => {},
     copyDispatchText,
@@ -144,7 +144,7 @@ export function createConfirmInteractionActions(components) {
     confirmAttrOf = (path) => components.confirmSide.attr?.get(path) || null,
     confirmComponents = () => components,
     confirmPanelMsg,
-    confirmReqErr = confirmRequestError,
+    confirmReqErr = f_confirmRequestError,
     confirmSide,
     endConfirmContinue,
 
@@ -436,7 +436,7 @@ export function createConfirmInteractionActions(components) {
 }
 
 // 分析答复归一：文本去空白，与所选方案不同的补充意见合并，空答复不保存。
-export function normalizeAnalysisAnswers(inputs) {
+function f_normalizeAnalysisAnswers(inputs) {
   const answers = [];
   for (const row of inputs) {
     const picked = row.picked || '', text = String(row.text || '').trim();
@@ -446,5 +446,5 @@ export function normalizeAnalysisAnswers(inputs) {
   return answers;
 }
 
-// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { fetchConfirms, fetchConfirm, fetchConfirmDiff, answerConfirm, keepConfirm, fetchConfirmTask, triggerConfirmVerify, confirmContinue, refreshConfirmList, loadConfirmDetailData, confirmRequestError, triggerVerify, fetchTaskState, keepPending, answerPending, continuePending, loadDiff, classifySuspendReason, confirmScopeText, createConfirmInteractionActions, normalizeAnalysisAnswers };
+// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { fetchConfirms: f_fetchConfirms, fetchConfirm: f_fetchConfirm, fetchConfirmDiff: f_fetchConfirmDiff, answerConfirm: f_answerConfirm, keepConfirm: f_keepConfirm, fetchConfirmTask: f_fetchConfirmTask, triggerConfirmVerify: f_triggerConfirmVerify, confirmContinue: f_confirmContinue, refreshConfirmList: f_refreshConfirmList, loadConfirmDetailData: f_loadConfirmDetailData, confirmRequestError: f_confirmRequestError, triggerVerify: f_triggerVerify, fetchTaskState: f_fetchTaskState, keepPending: f_keepPending, answerPending: f_answerPending, continuePending: f_continuePending, loadDiff: f_loadDiff, classifySuspendReason: f_classifySuspendReason, confirmScopeText: f_confirmScopeText, createConfirmInteractionActions: f_createConfirmInteractionActions, normalizeAnalysisAnswers: f_normalizeAnalysisAnswers };

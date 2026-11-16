@@ -5,31 +5,32 @@
 // 页面承接。用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」
 // 逐条注释。单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import liteFs from 'litenvi-node/lite-fs.mjs';
+const { readFileSync } = liteFs;
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBoard, boardData, item } from '../lite-board.mjs';
-import { openItem, drawerTab, SEL } from './req-selectors.mjs';
+import { t_openBoard, t_boardData, t_item } from '../lite-board.mjs';
+import { t_openItem, t_drawerTab, t_SEL } from './req-selectors.mjs';
 
-const REPO_ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url)));
-const DEMO_FILE = path.join(REPO_ROOT, 'agent-team-board', 'data', 'requirements', 'REQ-20260916-001', 'ui-demo.html');
-const demoUrl = () => pathToFileURL(DEMO_FILE).href;
+const f_REPO_ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+const f_DEMO_FILE = path.join(f_REPO_ROOT, 'agent-team-board', 'data', 'requirements', 'REQ-20260916-001', 'ui-demo.html');
+const f_demoUrl = () => pathToFileURL(f_DEMO_FILE).href;
 
 // 演示页交互入口（真实 DOM 锚点）
-const sceneBtn = (page, name) => page.locator(`#segScene [data-scene="${name}"]`);
-const blkBtn = (page, name) => page.locator(`#segBlocker [data-blk="${name}"]`);
-const flowBtn = (page, name) => page.locator(`#segFlow [data-flow="${name}"]`);
+const f_sceneBtn = (page, name) => page.locator(`#segScene [data-scene="${name}"]`);
+const f_blkBtn = (page, name) => page.locator(`#segBlocker [data-blk="${name}"]`);
+const f_flowBtn = (page, name) => page.locator(`#segFlow [data-flow="${name}"]`);
 
-async function openDemo(t) {
-  const f = await openBoard(t);
-  await f.page.goto(demoUrl());
+async function f_openDemo(t) {
+  const f = await t_openBoard(t);
+  await f.page.goto(f_demoUrl());
   return f;
 }
 
 // 展开阻塞列表并打开信息缺失条目的侧栏（blocker / 人工确认）
-async function expandList(page) {
+async function f_expandList(page) {
   await page.locator('#statBlk').click();
   await expect(page.locator('#blockList')).toBeVisible();
 }
@@ -38,29 +39,29 @@ async function expandList(page) {
  * 可重试；读取失败不当作「阻塞 0 项」，重试后恢复运行态。真实点击演示控制台切换场景。
  * 单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
 test('SC-REQ-AIBLK-01 概况五态独立反馈', async t => {
-  const { page } = await openDemo(t);
+  const { page } = await f_openDemo(t);
   // 预期 1：默认运行中——运行 chip、阻塞计数与待确认计数同排
   await expect(page.locator('.chip.run')).toHaveText('运行中');
   await expect(page.locator('#statBlk')).toHaveText(/⛔ 阻塞 2 项/);
   await expect(page.locator('#statAsk')).toHaveText(/❓ 待人工确认 1 项/);
   // 输入：切「已结束 · 仍有阻塞」
-  await sceneBtn(page, 'finished').click();
+  await f_sceneBtn(page, 'finished').click();
   // 预期 2：结束但有阻塞 chip + 明确提示批次结束不等于阻塞解除
   await expect(page.locator('.chip.done-warn')).toContainText('已结束 · 仍有 2 项阻塞');
   await expect(page.locator('.notice.warn')).toContainText('批次结束不等于阻塞解除');
   // 输入：切「已结束 · 无阻塞」
-  await sceneBtn(page, 'none').click();
+  await f_sceneBtn(page, 'none').click();
   // 预期 3：零阻塞固定展示「阻塞 0 项」，无待确认计数、无可展开计数按钮
   await expect(page.locator('.blk-stat.zero')).toHaveText('阻塞 0 项');
   await expect(page.locator('#statBlk')).toHaveCount(0);
   await expect(page.locator('#statAsk')).toHaveCount(0);
   // 输入：切「加载中」
-  await sceneBtn(page, 'loading').click();
+  await f_sceneBtn(page, 'loading').click();
   // 预期 4：骨架加载态有独立文案，计数与列表不可操作
   await expect(page.locator('#summaryArea')).toContainText('概况加载中');
   await expect(page.locator('#blockList')).toBeHidden();
   // 输入：切「读取失败」
-  await sceneBtn(page, 'error').click();
+  await f_sceneBtn(page, 'error').click();
   // 预期 5：读取失败独立反馈，明确不能当作「阻塞 0 项」，并提供重试入口
   await expect(page.locator('.chip')).toHaveText('概况读取失败');
   await expect(page.locator('.notice.err')).toContainText('不能当作「阻塞 0 项」展示');
@@ -75,9 +76,9 @@ test('SC-REQ-AIBLK-01 概况五态独立反馈', async t => {
 /** 场景：阻塞计数按条目去重计 1，展开列表逐轮展示历史轮次；决策类与依赖类状态标签分明，
  * 依赖类无人工确认入口。单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
 test('SC-REQ-AIBLK-02 去重计数与逐轮列表', async t => {
-  const { page } = await openDemo(t);
+  const { page } = await f_openDemo(t);
   // 输入：点击「⛔ 阻塞 2 项」展开
-  await expandList(page);
+  await f_expandList(page);
   // 预期 1：标题按条目去重口径，展开态写入 aria-expanded
   await expect(page.locator('#statBlk')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('#blockList h3')).toContainText('按条目去重，展开保留各轮次');
@@ -101,8 +102,8 @@ test('SC-REQ-AIBLK-02 去重计数与逐轮列表', async t => {
  * 失败态均有原因与重试，不把失败当作无阻塞，重试成功后恢复正文。侧栏打开时控制台被遮罩
  * 覆盖，切态须先关闭侧栏。单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
 test('SC-REQ-AIBLK-03 blocker 侧栏五态与重试', async t => {
-  const { page } = await openDemo(t);
-  await expandList(page);
+  const { page } = await f_openDemo(t);
+  await f_expandList(page);
   const side = page.locator('#blockerSide');
   // 输入：打开第 1 条 blocker（正常态）
   await page.locator('[data-open-blocker="0"]').click();
@@ -114,7 +115,7 @@ test('SC-REQ-AIBLK-03 blocker 侧栏五态与重试', async t => {
   // 输入：关闭侧栏 → 切「文件缺失」→ 再打开（侧栏开着时遮罩盖住控制台，不可切态）
   await page.locator('#blkSideClose').click();
   await expect(side).toBeHidden();
-  await blkBtn(page, 'missing').click();
+  await f_blkBtn(page, 'missing').click();
   await page.locator('[data-open-blocker="0"]').click();
   // 预期 2：缺失按「无法查看详情」反馈并提供重试
   await expect(side.locator('.notice')).toContainText('blocker 不存在');
@@ -122,7 +123,7 @@ test('SC-REQ-AIBLK-03 blocker 侧栏五态与重试', async t => {
   // 输入：关闭后依次切「读取失败」「无权访问」「路径越界」逐态核对
   for (const [state, text] of [['readFail', '读取失败：文件系统 I/O 错误'], ['noAccess', '无权访问'], ['escape', '已拒绝：路径越界']]) {
     await page.locator('#blkSideClose').click();
-    await blkBtn(page, state).click();
+    await f_blkBtn(page, state).click();
     await page.locator('[data-open-blocker="0"]').click();
     await expect(side.locator('.notice')).toContainText(text);
   }
@@ -132,15 +133,15 @@ test('SC-REQ-AIBLK-03 blocker 侧栏五态与重试', async t => {
   await page.locator('#blkRetry').click();
   // 预期 4：重试后恢复只读正文，控制台同步回「正常」态
   await expect(side.locator('pre.ro')).toBeVisible();
-  await expect(blkBtn(page, 'ok')).toHaveClass(/on/);
+  await expect(f_blkBtn(page, 'ok')).toHaveClass(/on/);
   await expect(page.locator('.toast').last()).toContainText('重试成功');
 });
 
 /** 场景：人工确认逐项作答——缺答案不能提交（按钮禁用 + 缺项指明）、保存草稿有反馈且阶段
  * 变为草稿、取消保留答案与草稿、重开侧栏恢复。单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
 test('SC-REQ-AIBLK-04 逐项作答、草稿与取消保留', async t => {
-  const { page } = await openDemo(t);
-  await expandList(page);
+  const { page } = await f_openDemo(t);
+  await f_expandList(page);
   // 输入：打开人工确认侧栏
   await page.locator('[data-open-confirm="0"]').click();
   const side = page.locator('#confirmSide');
@@ -180,8 +181,8 @@ test('SC-REQ-AIBLK-04 逐项作答、草稿与取消保留', async t => {
 /** 场景：差异预览按草稿实时生成——只刷新预览不重渲输入（保持焦点）、含待写文档三件的
  * 新增/删除行与白名单说明。单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
 test('SC-REQ-AIBLK-05 差异预览实时生成', async t => {
-  const { page } = await openDemo(t);
-  await expandList(page);
+  const { page } = await f_openDemo(t);
+  await f_expandList(page);
   await page.locator('[data-open-confirm="0"]').click();
   const side = page.locator('#confirmSide');
   const q1 = side.locator('textarea[data-q="q1"]');
@@ -208,10 +209,10 @@ test('SC-REQ-AIBLK-05 差异预览实时生成', async t => {
  * 忙态期间输入与操作全部禁用防重复。切链路须先关侧栏（遮罩覆盖控制台）。
  * 单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
 test('SC-REQ-AIBLK-06 分阶段失败重试与忙态防重复', async t => {
-  const { page } = await openDemo(t);
-  await expandList(page);
+  const { page } = await f_openDemo(t);
+  await f_expandList(page);
   // 输入：先切「保存失败」链路再打开人工确认侧栏并作答提交
-  await flowBtn(page, 'saveFail').click();
+  await f_flowBtn(page, 'saveFail').click();
   await page.locator('[data-open-confirm="0"]').click();
   const side = page.locator('#confirmSide');
   await side.locator('textarea[data-q="q1"]').fill('iOS');
@@ -228,7 +229,7 @@ test('SC-REQ-AIBLK-06 分阶段失败重试与忙态防重复', async t => {
   // 输入：关侧栏切「提交失败（文档已落盘）」，重开侧栏再点重试（阶段状态保留）
   await page.keyboard.press('Escape');
   await expect(side).toBeHidden();
-  await flowBtn(page, 'commitFail').click();
+  await f_flowBtn(page, 'commitFail').click();
   await page.locator('[data-open-confirm="0"]').click();
   await expect(page.locator('#cfPhase')).toHaveText('保存失败');
   await page.locator('#cfGo').click();
@@ -243,8 +244,8 @@ test('SC-REQ-AIBLK-06 分阶段失败重试与忙态防重复', async t => {
  * 阻塞计数保持（含待复工 1）、待确认清零、确认动作不自动重启实施、依赖类仍无确认入口。
  * 单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
 test('SC-REQ-AIBLK-07 确认成功态与计数口径', async t => {
-  const { page } = await openDemo(t);
-  await expandList(page);
+  const { page } = await f_openDemo(t);
+  await f_expandList(page);
   await page.locator('[data-open-confirm="0"]').click();
   await page.locator('#confirmSide textarea[data-q="q1"]').fill('全平台');
   await page.locator('#confirmSide textarea[data-q="q2"]').fill('分支覆盖 70%');
@@ -275,8 +276,8 @@ test('SC-REQ-AIBLK-07 确认成功态与计数口径', async t => {
 /** 场景：键盘与语义——Esc 关闭侧栏、遮罩点击关闭、按钮键盘焦点可见（:focus-visible）。
  * 单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
 test('SC-REQ-AIBLK-08 Esc 关闭与键盘焦点', async t => {
-  const { page } = await openDemo(t);
-  await expandList(page);
+  const { page } = await f_openDemo(t);
+  await f_expandList(page);
   // 输入：打开人工确认侧栏后按 Esc
   await page.locator('[data-open-confirm="0"]').click();
   await expect(page.locator('#confirmSide')).toBeVisible();
@@ -307,10 +308,10 @@ test('SC-REQ-AIBLK-08 Esc 关闭与键盘焦点', async t => {
 
 /** 场景：窄屏（≤720px）侧栏全宽、阻塞列表纵向单列布局。单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
 test('SC-REQ-AIBLK-09 窄屏布局', async t => {
-  const { page } = await openDemo(t);
+  const { page } = await f_openDemo(t);
   // 输入：视口收窄到 640px，展开列表并打开 blocker 侧栏
   await page.setViewportSize({ width: 640, height: 900 });
-  await expandList(page);
+  await f_expandList(page);
   await page.locator('[data-open-blocker="0"]').click();
   await expect(page.locator('#blockerSide')).toBeVisible();
   // 预期 1：侧栏全宽（100vw → 640px）
@@ -327,13 +328,13 @@ test('SC-REQ-AIBLK-09 窄屏布局', async t => {
  * 布局/交互/状态反馈三节说明与验收标准条目。README 内容运行时读真实条目文件。
  * 单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
 test('SC-REQ-AIBLK-10 README 界面展示节抽屉承接', async t => {
-  const readme = readFileSync(path.join(REPO_ROOT, 'agent-team-board', 'data', 'requirements', 'REQ-20260916-001', 'README.md'), 'utf8');
+  const readme = readFileSync(path.join(f_REPO_ROOT, 'agent-team-board', 'data', 'requirements', 'REQ-20260916-001', 'README.md'), 'utf8');
   // 输入：以真实 README 内容播种条目并打开看板详情
-  const it = item(1, { id: 'REQ-20260916-001', title: 'AI 开发任务概括展示阻塞并集成人工确认与文档自动提交', docs: { 'README.md': readme } });
-  const f = await openBoard(t, boardData({ items: [it] }));
-  await openItem(f, it.id);
-  await f.page.locator(drawerTab('README.md')).click();
-  const doc = f.page.locator(SEL.docView);
+  const it = t_item(1, { id: 'REQ-20260916-001', title: 'AI 开发任务概括展示阻塞并集成人工确认与文档自动提交', docs: { 'README.md': readme } });
+  const f = await t_openBoard(t, t_boardData({ items: [it] }));
+  await t_openItem(f, it.id);
+  await f.page.locator(t_drawerTab('README.md')).click();
+  const doc = f.page.locator(t_SEL.docView);
   // 预期 1：界面展示节渲染出 ui-demo.html 链接（相对链接可达演示工件）
   await expect(doc.locator('a[href*="ui-demo.html"]').first()).toBeVisible();
   // 预期 2：三节文字说明与验收标准条目随正文渲染

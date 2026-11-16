@@ -36,8 +36,8 @@ const ATBCommands = (() => {
 
 
 
-  const $ = (s, el = document) => el.querySelector(s);
-  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const $ = (s, i_el = document) => i_el.querySelector(s);
+  const $$ = (s, i_el = document) => [...i_el.querySelectorAll(s)];
 
   const HISTORY_LIMIT = 20; // 执行历史：会话内最近 20 次，超限淘汰最旧，无清空入口
   const RECENT_LIMIT = 10;  // 最近执行：按命令去重前 10（仅成功执行计入，失败不计入）
@@ -45,7 +45,7 @@ const ATBCommands = (() => {
 
   const state = window.ATBActions?.commands?.createCommandsState() || {};
 
-  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
+  const i_esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));
 
@@ -64,7 +64,7 @@ const ATBCommands = (() => {
     return commandsActions().saveRecents(...arguments);
   }
 
-  const toast = (m, isErr) => { try { if (typeof window !== 'undefined' && window.toast) window.toast(m, isErr); } catch { /* app.js 未加载 */ } };
+  const i_toast = (m, isErr) => { try { if (typeof window !== 'undefined' && window.f_toast) window.f_toast(m, isErr); } catch (error) { console.warn('toast 调用失败（不阻断命令输出）', error); } };
   const fmtDur = (ms) => `${(Number(ms || 0) / 1000).toFixed(1)}s`;
   const nowTime = () => new Date().toLocaleTimeString();
 
@@ -168,7 +168,7 @@ const ATBCommands = (() => {
       c.serve ? '<span class="cmd-tag warn">影响提示</span>' : '',
       c.disabled ? '<span class="cmd-tag dis">终端执行</span>' : '',
     ].join('');
-    return `<button type="button" class="cmd-item${on}${off}" data-c="${esc(c.name)}" aria-label="atb ${esc(c.name)}"><code>atb ${esc(c.name)}</code>${tags}${extraRight}</button>`;
+    return `<button type="button" class="cmd-item${on}${off}" data-c="${i_esc(c.name)}" aria-label="atb ${i_esc(c.name)}"><code>atb ${i_esc(c.name)}</code>${tags}${extraRight}</button>`;
   }
 
   function renderList() {
@@ -176,7 +176,7 @@ const ATBCommands = (() => {
     if (!host) return;
     if (state.phase === 'loading') { host.innerHTML = '<div class="cmd-notice">正在读取命令清单…</div>'; return; }
     if (state.phase === 'error') {
-      host.innerHTML = `<div class="cmd-notice">命令清单读取失败：${esc(state.error || '未知原因')}<br><button type="button" class="btn small" id="cmdRetryList">重试</button></div>`;
+      host.innerHTML = `<div class="cmd-notice">命令清单读取失败：${i_esc(state.error || '未知原因')}<br><button type="button" class="btn small" id="cmdRetryList">重试</button></div>`;
       $('#cmdRetryList', host)?.addEventListener('click', () => loadCatalog(true));
       return;
     }
@@ -186,7 +186,7 @@ const ATBCommands = (() => {
       const its = g.commands;
       if (!its.length) return ''; // 分组内无匹配时该分组隐藏
       any = true;
-      return `<p class="cmd-grp">${esc(g.label)}</p>${its.map((c) => cmdBtnHtml(c)).join('')}`;
+      return `<p class="cmd-grp">${i_esc(g.label)}</p>${its.map((c) => cmdBtnHtml(c)).join('')}`;
     }).join('');
     if (!any) {
       host.innerHTML = `<div class="cmd-notice">无匹配命令。<button type="button" class="btn small" id="cmdClearQ">清除搜索</button></div>`;
@@ -217,7 +217,7 @@ const ATBCommands = (() => {
     }
     host.innerHTML = visible.map((r) => {
       const c = findCmd(r.name);
-      return cmdBtnHtml(c, `<small>${esc(r.at)}</small>`);
+      return cmdBtnHtml(c, `<small>${i_esc(r.at)}</small>`);
     }).join('');
     $$('.cmd-item', host).forEach((b) => b.addEventListener('click', () => {
       commandsActions().selectRecent(b.dataset.c);
@@ -242,26 +242,26 @@ const ATBCommands = (() => {
     const needInit = controls.needInit;
     const argsHtml = (spec.args || []).length
       ? `<div class="cmd-params">${spec.args.map((a) => `
-          <label class="cmd-field"><span class="cmd-fl">${esc(a.label)}${a.flag ? ` <code>${esc(a.flag)}</code>` : ''}</span><span class="cmd-fr">${a.required ? '（必填）' : '（可选）'}</span>
-            <input data-k="${esc(a.label)}" data-flag="${esc(a.flag || '')}" placeholder="${esc(a.placeholder || '')}" value="${esc(argValue(spec, a))}">
+          <label class="cmd-field"><span class="cmd-fl">${i_esc(a.label)}${a.flag ? ` <code>${i_esc(a.flag)}</code>` : ''}</span><span class="cmd-fr">${a.required ? '（必填）' : '（可选）'}</span>
+            <input data-k="${i_esc(a.label)}" data-flag="${i_esc(a.flag || '')}" placeholder="${i_esc(a.placeholder || '')}" value="${i_esc(argValue(spec, a))}">
           </label>`).join('')}</div>`
       : '<p class="cmd-desc">该命令无位置参数。</p>';
     host.innerHTML = `
-      <h2 class="cmd-title"><code>atb ${esc(spec.name)}</code></h2>
-      <p class="cmd-desc">${esc(spec.desc || '')}</p>
-      ${spec.options ? `<p class="cmd-desc">常用选项：<code>${esc(spec.options)}</code></p>` : ''}
+      <h2 class="cmd-title"><code>atb ${i_esc(spec.name)}</code></h2>
+      <p class="cmd-desc">${i_esc(spec.desc || '')}</p>
+      ${spec.options ? `<p class="cmd-desc">常用选项：<code>${i_esc(spec.options)}</code></p>` : ''}
       ${argsHtml}
       <label class="cmd-field cmd-extra">附加参数（可选，空白分隔）
-        <input id="cmdExtra" placeholder="--json --by demo" value="${esc(state.extra)}">
+        <input id="cmdExtra" placeholder="--json --by demo" value="${i_esc(state.extra)}">
       </label>
       <pre class="cmd-preview" id="cmdPrev"></pre>
       ${spec.serve ? '<div class="cmd-notice">执行影响：版本一致时为「复用现有实例」的空操作，正常回显输出；磁盘代码较新时服务自动重启——本次响应会丢失、界面短暂断连，属预期而非执行失败，重启完成后界面自动恢复。</div>' : ''}
-      ${spec.disabled ? `<div class="cmd-notice">该命令面向本机终端环境（PATH / 常驻服务），不适合经网页下发；请在终端执行：<code>node scripts/atb.mjs ${esc(spec.name)}</code></div>` : ''}
+      ${spec.disabled ? `<div class="cmd-notice">该命令面向本机终端环境（PATH / 常驻服务），不适合经网页下发；请在终端执行：<code>node scripts/atb.mjs ${i_esc(spec.name)}</code></div>` : ''}
       ${needInit ? '<div class="cmd-notice">当前项目尚未初始化看板：该命令依赖看板数据，请先初始化。<button type="button" class="btn small" id="cmdGoInit">去初始化</button></div>' : ''}
       <div class="cmd-row">
         ${spec.disabled ? '<button type="button" class="btn primary" disabled>执行</button><span class="cmd-fb warn">界面已禁用执行入口</span>' : `
         <button type="button" class="btn primary" id="cmdRun" ${controls.disabled ? 'disabled' : ''}>${state.running ? '执行中…' : '执行'}</button>
-        ${miss.length ? `<span class="cmd-fb warn">必填项缺失：${esc(miss.join('、'))}</span>` : ''}
+        ${miss.length ? `<span class="cmd-fb warn">必填项缺失：${i_esc(miss.join('、'))}</span>` : ''}
         ${spec.long && !miss.length ? '<span class="cmd-fb">长耗时命令：异步执行，不阻塞看板轮询。</span>' : ''}`}
       </div>
       <p class="cmd-fb" id="cmdDetailFb" role="status" aria-live="polite"></p>`;
@@ -346,15 +346,15 @@ const ATBCommands = (() => {
       <h3 class="cmd-h">输出</h3>
       <div class="cmd-row">${meta}<button type="button" class="btn small" id="cmdCopyOut">复制输出</button></div>
       <div class="cmd-out">
-        <div class="cmd-out-sec"><span class="cmd-out-label">stdout</span><pre>${esc(out) || (r.ok && !err ? '（无输出）' : '')}</pre></div>
-        ${err ? `<div class="cmd-out-sec err"><span class="cmd-out-label">stderr</span><pre>${esc(err)}</pre></div>` : ''}
+        <div class="cmd-out-sec"><span class="cmd-out-label">stdout</span><pre>${i_esc(out) || (r.ok && !err ? '（无输出）' : '')}</pre></div>
+        ${err ? `<div class="cmd-out-sec err"><span class="cmd-out-label">stderr</span><pre>${i_esc(err)}</pre></div>` : ''}
       </div>`;
     $('#cmdCopyOut', host)?.addEventListener('click', async () => {
       const text = `${r.stdout || ''}${r.stderr ? `\n${r.stderr}` : ''}`.trim() || '（无输出）';
       try {
         await navigator.clipboard.writeText(text);
-        toast('已复制输出');
-      } catch { toast('剪贴板不可用：请手动选择输出文本复制', true); }
+        i_toast('已复制输出');
+      } catch { i_toast('剪贴板不可用：请手动选择输出文本复制', true); }
     });
   }
 
@@ -363,8 +363,8 @@ const ATBCommands = (() => {
     if (!host) return;
     const rows = state.history.map((h, n) => `
       <li class="cmd-hist-row">
-        <code class="cmd-hist-cmd">${esc(h.cmd)}</code>
-        <small>${esc(h.at)}</small>
+        <code class="cmd-hist-cmd">${i_esc(h.cmd)}</code>
+        <small>${i_esc(h.at)}</small>
         <span class="cmd-hist-st ${h.ok ? 'ok' : 'err'}">${h.ok ? '成功' : '失败'}</span>
         <button type="button" class="btn small quiet" data-n="${n}">回看输出</button>
       </li>`).join('');
@@ -398,4 +398,4 @@ const ATBCommands = (() => {
   };
 })();
 
-if (typeof window !== 'undefined') window.ATBCommands = ATBCommands;
+if (typeof window !== 'undefined') window.pkg_ATBCommands = ATBCommands;

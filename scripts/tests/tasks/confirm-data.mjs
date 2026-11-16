@@ -1,67 +1,67 @@
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
-import { BOARD_ROOT, PROJECT_ROOT } from '../lite-board.mjs';
+import { t_BOARD_ROOT, t_PROJECT_ROOT } from '../lite-board.mjs';
 
-export const CONFIRM_ID = 'REQ-20261008-001';
-const ID = CONFIRM_ID, RUN_ID = 'run-mockconfirm1';
-const NOW = '2026-10-08T04:00:00.000Z';
-const boardRootOf = () => BOARD_ROOT;
-const sha1 = content => createHash('sha1').update(content).digest('hex');
-const GITIGNORE = 'agent-team-board/runtime/\n';
-const PKG = JSON.stringify({ name: 'mock-project', version: '0.0.0', scripts: { test: 'node mock-test.js' } }, null, 2) + '\n';
-const FEATURE = 'feature code v1\n';
+export const t_CONFIRM_ID = 'REQ-20261008-001';
+const f_ID = t_CONFIRM_ID, f_RUN_ID = 'run-mockconfirm1';
+const f_NOW = '2026-10-08T04:00:00.000Z';
+const f_boardRootOf = () => t_BOARD_ROOT;
+const f_sha1 = content => createHash('sha1').update(content).digest('hex');
+const f_GITIGNORE = 'agent-team-board/runtime/\n';
+const f_PKG = JSON.stringify({ name: 'mock-project', version: '0.0.0', scripts: { test: 'node mock-test.js' } }, null, 2) + '\n';
+const f_FEATURE = 'feature code v1\n';
 
-export function seedDevelopConfirm(filesystem) {
-  const itemDir = `${boardRootOf()}/data/requirements/${ID}`;
+export function t_seedDevelopConfirm(filesystem) {
+  const itemDir = `${f_boardRootOf()}/data/requirements/${f_ID}`;
   filesystem.mkdirSync(itemDir, { recursive: true });
-  filesystem.writeFileSync(`${itemDir}/README.md`, `# ${ID} 待确认补交需求\n`);
-  filesystem.writeFileSync(`${itemDir}/design.md`, `# [设计 —] ${ID} 待确认补交需求\n`);
-  filesystem.writeFileSync(`${itemDir}/test-cases.md`, `# [测试用例 —] ${ID} 待确认补交需求\n`);
-  filesystem.writeFileSync(`${boardRootOf()}/runtime/status/${ID}.json`, JSON.stringify({
-    id: ID, type: 'requirement', title: '待确认补交需求', status: 'in-progress',
-    parent: null, owner: 'codex', createdAt: NOW, updatedAt: NOW,
+  filesystem.writeFileSync(`${itemDir}/README.md`, `# ${f_ID} 待确认补交需求\n`);
+  filesystem.writeFileSync(`${itemDir}/design.md`, `# [设计 —] ${f_ID} 待确认补交需求\n`);
+  filesystem.writeFileSync(`${itemDir}/test-cases.md`, `# [测试用例 —] ${f_ID} 待确认补交需求\n`);
+  filesystem.writeFileSync(`${f_boardRootOf()}/runtime/status/${f_ID}.json`, JSON.stringify({
+    id: f_ID, type: 'requirement', title: '待确认补交需求', status: 'in-progress',
+    parent: null, owner: 'codex', createdAt: f_NOW, updatedAt: f_NOW,
     agentCompletedAt: null, lastReport: null,
     history: [
-      { at: NOW, from: null, to: 'submitted', by: 'board' },
-      { at: NOW, from: 'submitted', to: 'accepted', by: 'board', note: '' },
-      { at: NOW, from: 'accepted', to: 'planned', by: 'board', note: '人工置为已计划' },
-      { at: NOW, from: 'planned', to: 'in-progress', by: 'codex', note: '认领（codex）' },
+      { at: f_NOW, from: null, to: 'submitted', by: 'board' },
+      { at: f_NOW, from: 'submitted', to: 'accepted', by: 'board', note: '' },
+      { at: f_NOW, from: 'accepted', to: 'planned', by: 'board', note: '人工置为已计划' },
+      { at: f_NOW, from: 'planned', to: 'in-progress', by: 'codex', note: '认领（codex）' },
     ],
   }, null, 2));
-  filesystem.writeFileSync(`${PROJECT_ROOT}/package.json`, PKG);
-  filesystem.mkdirSync(`${PROJECT_ROOT}/src`, { recursive: true });
-  filesystem.writeFileSync(`${PROJECT_ROOT}/src/feature.js`, FEATURE);
-  filesystem.mkdirSync(`${boardRootOf()}/runtime/dispatch/runs/${RUN_ID}`, { recursive: true });
-  filesystem.writeFileSync(`${boardRootOf()}/runtime/dispatch/runs/${RUN_ID}/run.json`, JSON.stringify({
-    runId: RUN_ID, itemId: ID, owner: 'codex', mode: 'zcode', status: 'reported',
+  filesystem.writeFileSync(`${t_PROJECT_ROOT}/package.json`, f_PKG);
+  filesystem.mkdirSync(`${t_PROJECT_ROOT}/src`, { recursive: true });
+  filesystem.writeFileSync(`${t_PROJECT_ROOT}/src/feature.js`, f_FEATURE);
+  filesystem.mkdirSync(`${f_boardRootOf()}/runtime/dispatch/runs/${f_RUN_ID}`, { recursive: true });
+  filesystem.writeFileSync(`${f_boardRootOf()}/runtime/dispatch/runs/${f_RUN_ID}/run.json`, JSON.stringify({
+    runId: f_RUN_ID, itemId: f_ID, owner: 'codex', mode: 'zcode', status: 'reported',
     treeSnapshot: {
       entries: { '.gitignore': '??', 'package.json': '??' },
-      untracked: { '.gitignore': sha1(GITIGNORE), 'package.json': sha1(PKG) },
+      untracked: { '.gitignore': f_sha1(f_GITIGNORE), 'package.json': f_sha1(f_PKG) },
       trackedHashes: {},
-      at: NOW,
+      at: f_NOW,
     },
   }, null, 2));
-  filesystem.mkdirSync(`${boardRootOf()}/runtime/confirms`, { recursive: true });
-  filesystem.writeFileSync(`${boardRootOf()}/runtime/confirms/confirms.json`, JSON.stringify({
+  filesystem.mkdirSync(`${f_boardRootOf()}/runtime/confirms`, { recursive: true });
+  filesystem.writeFileSync(`${f_boardRootOf()}/runtime/confirms/confirms.json`, JSON.stringify({
     version: 1,
     items: {
-      [ID]: {
-        state: 'waiting', round: 1, kind: 'develop', blockType: 'commit', itemId: ID,
-        title: '待确认补交需求', runId: RUN_ID, batchId: null, owner: 'codex',
-        declaredAt: NOW, declaredBy: 'auto-commit',
+      [f_ID]: {
+        state: 'waiting', round: 1, kind: 'develop', blockType: 'commit', itemId: f_ID,
+        title: '待确认补交需求', runId: f_RUN_ID, batchId: null, owner: 'codex',
+        declaredAt: f_NOW, declaredBy: 'auto-commit',
         reason: '自动提交不完整：存在归属不明或暂扣待人工路径', legacy: false,
-        projectRoot: PROJECT_ROOT,
-        fingerprint: { version: 1, files: { 'src/feature.js': sha1(FEATURE) } },
+        projectRoot: t_PROJECT_ROOT,
+        fingerprint: { version: 1, files: { 'src/feature.js': f_sha1(f_FEATURE) } },
         committedGroups: [], pendingManual: [], heldGroups: null,
         supplement: null, verify: null, keepNote: null, resolvedAt: null,
-        events: [{ at: NOW, kind: 'declared', by: 'auto-commit', note: '自动提交不完整' }],
+        events: [{ at: f_NOW, kind: 'declared', by: 'auto-commit', note: '自动提交不完整' }],
       },
     },
     archived: {},
   }, null, 2));
 }
 
-const analysisFiles = {
+const f_analysisFiles = {
   "/mock/project/agent-team-board/data/requirements/REQ-20261008-001/README.md": "# REQ-20261008-001 分析等待确认\n\n- 状态：submitted（待人工接受）\n- 创建：2026-10-08T04:00:00.000Z\n\n## 描述\n\n（待补充）\n\n## 验收标准\n\n- [ ] （待补充）\n",
   "/mock/project/agent-team-board/data/requirements/REQ-20261008-001/design.md": "# 设计 — REQ-20261008-001 分析等待确认\n\n> 由 Agent 在 /dev 开发前补充，人可随时批注。\n\n## 背景\n\n## 方案\n\n（技术选型、接口设计、影响面）\n\n**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入\n（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道\n且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：\nMIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等\n强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /\n引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），\n未使用开源库的条目不创建该文件。\n\n## 风险与边界\n",
   "/mock/project/agent-team-board/data/requirements/REQ-20261008-001/test-cases.md": "# 测试用例 — REQ-20261008-001 分析等待确认\n\n> TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。\n\n| # | 用例 | 优先级 | 结果 |\n| -- | ---- | ------ | ---- |\n",
@@ -76,8 +76,8 @@ const analysisFiles = {
   "/mock/project/agent-team-board/runtime/status/REQ-20261008-001.json": "{\n  \"id\": \"REQ-20261008-001\",\n  \"type\": \"requirement\",\n  \"title\": \"分析等待确认\",\n  \"status\": \"accepted\",\n  \"parent\": null,\n  \"owner\": null,\n  \"createdAt\": \"2026-10-08T04:00:00.000Z\",\n  \"updatedAt\": \"2026-10-08T04:00:00.000Z\",\n  \"agentCompletedAt\": null,\n  \"lastReport\": null,\n  \"history\": [\n    {\n      \"at\": \"2026-10-08T04:00:00.000Z\",\n      \"from\": null,\n      \"to\": \"submitted\",\n      \"by\": \"atb-1008-0101\"\n    },\n    {\n      \"at\": \"2026-10-08T04:00:00.000Z\",\n      \"from\": \"submitted\",\n      \"to\": \"accepted\",\n      \"by\": \"atb-1008-0101\",\n      \"note\": \"创建并接受\"\n    }\n  ]\n}\n"
 };
 
-export function seedAnalysisConfirm(filesystem) {
-  for (const [file, content] of Object.entries(analysisFiles)) {
+export function t_seedAnalysisConfirm(filesystem) {
+  for (const [file, content] of Object.entries(f_analysisFiles)) {
     filesystem.mkdirSync(dirname(file), { recursive: true });
     filesystem.writeFileSync(file, content);
   }

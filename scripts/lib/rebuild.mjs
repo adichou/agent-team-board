@@ -20,14 +20,15 @@
 
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { AtbError, writeJsonAtomic, projectRootOfBoard } from './core.mjs';
-import { isGitRepo } from './commit-store.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+const { spawnSync } = liteChildProcess;
+import { i_AtbError, i_writeJsonAtomic, i_projectRootOfBoard } from './core.mjs';
+import { i_isGitRepo } from './commit-store.mjs';
 // REQ-20260927-001：创建/删除留痕提交排除出 done 判定（判定标记真源在 git-flow）
-import { isItemTraceCommitSubject } from './git-flow.mjs';
+import { i_isItemTraceCommitSubject } from './git-flow.mjs';
 
 // history 留痕标记：重建产生的状态文件，其全部 history 条目 by 均为该值（幂等重跑识别依据）
-export const REBUILD_ACTOR = 'atb-rebuild';
+export const i_REBUILD_ACTOR = 'atb-rebuild';
 
 const ID_RE = /^(REQ|BUG)-\d{8}-\d{3,}$/;
 const GIT_TIMEOUT_MS = 60_000;
@@ -89,7 +90,10 @@ function f_readItemMeta(item) {
       if (!Number.isNaN(d.getTime())) createdAt = d.toISOString();
       break;
     }
-  } catch { /* README 缺失：走兜底 */ }
+  } catch {
+    title = item.id; // README 缺失或不可读：兜底标题=ID、创建时间=现在（读取为 try 内首个语句，无部分赋值可保留）
+    createdAt = null;
+  }
   return { title, createdAt };
 }
 
@@ -128,7 +132,7 @@ function f_rebuildProduced(file, id) {
     return Boolean(
       st && st.id === id
       && Array.isArray(st.history) && st.history.length > 0
-      && st.history.every((h) => h && h.by === REBUILD_ACTOR),
+      && st.history.every((h) => h && h.by === i_REBUILD_ACTOR),
     );
   } catch {
     return false;
@@ -140,10 +144,10 @@ function f_rebuildProduced(file, id) {
 // 从 git 历史重建 runtime/status/<ID>.json。入参为板根（agent-team-board/，CLI 经
 // core.requireDataDir 解析）。返回重建结果（清单 + 计数）供 CLI 呈现；条目文档与
 // runtime 其余文件不动，对 git 只读。
-export function rebuildBoardStatus(dataDir) {
-  if (!dataDir || typeof dataDir !== 'string') throw new AtbError('缺少看板数据目录');
+export function i_rebuildBoardStatus(dataDir) {
+  if (!dataDir || typeof dataDir !== 'string') throw new i_AtbError('缺少看板数据目录');
   const statusDir = path.join(dataDir, 'runtime', 'status');
-  const projectRoot = projectRootOfBoard(dataDir);
+  const projectRoot = i_projectRootOfBoard(dataDir);
 
   // 安全边界：runtime 条目状态非空时拒绝（既有文件全部由本命令产生 → 中断重跑，放行）
   const keptIds = new Map(); // id → status（沿用已判定状态）
@@ -153,8 +157,8 @@ export function rebuildBoardStatus(dataDir) {
       const base = name.slice(0, -'.json'.length);
       if (!ID_RE.test(base)) continue; // 只看条目状态文件，其余文件不据此拒绝
       if (!f_rebuildProduced(path.join(statusDir, name), base)) {
-        throw new AtbError(
-          `runtime/status/ 已存在条目状态文件（${base}.json，非 ${REBUILD_ACTOR} 产生），拒绝重建以免覆盖既有看板；` +
+        throw new i_AtbError(
+          `runtime/status/ 已存在条目状态文件（${base}.json，非 ${i_REBUILD_ACTOR} 产生），拒绝重建以免覆盖既有看板；` +
           '仅当 runtime 条目状态为空（或全部由 atb rebuild 产生）时允许重建。' +
           '如确需重建，请人工核对既有看板后清空 agent-team-board/runtime/status/ 再执行'
         );
@@ -165,7 +169,7 @@ export function rebuildBoardStatus(dataDir) {
 
   const items = f_collectItems(dataDir);
   fs.mkdirSync(statusDir, { recursive: true }); // 不存在时自动创建骨架（幂等）
-  const repo = isGitRepo(projectRoot);
+  const repo = i_isGitRepo(projectRoot);
   const records = repo ? f_commitRecords(projectRoot) : [];
 
   const now = new Date().toISOString();
@@ -177,7 +181,7 @@ export function rebuildBoardStatus(dataDir) {
   for (const item of items) {
     // 依据提交：完整历史消息含单号的最新一条**非留痕**提交（git log 新→旧，取首个命中；
     // REQ-20260927-001：doc: 创建条目|删除待接受条目 <单号> 留痕提交不得单独构成 done 依据）
-    const basis = records.find((c) => c.text.includes(item.id) && !isItemTraceCommitSubject(c.subject)) || null;
+    const basis = records.find((c) => c.text.includes(item.id) && !i_isItemTraceCommitSubject(c.subject)) || null;
     const onlyTrace = !basis && records.some((c) => c.text.includes(item.id));
     const basisText = basis
       ? `依据提交 ${basis.hash.slice(0, 10)} ${basis.subject}`
@@ -202,9 +206,9 @@ export function rebuildBoardStatus(dataDir) {
         updatedAt: now,
         agentCompletedAt: null,
         lastReport: null,
-        history: [{ at: now, from: null, to: status, by: REBUILD_ACTOR, note: `rebuild 从 git 历史重建（${basisText}）` }],
+        history: [{ at: now, from: null, to: status, by: i_REBUILD_ACTOR, note: `rebuild 从 git 历史重建（${basisText}）` }],
       };
-      writeJsonAtomic(path.join(statusDir, `${item.id}.json`), st);
+      i_writeJsonAtomic(path.join(statusDir, `${item.id}.json`), st);
       written++;
     }
     if (status === 'done') doneCount++;

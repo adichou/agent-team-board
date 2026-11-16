@@ -2,7 +2,7 @@
 
 // REQ-20261007-001：req-disc 业务流程。状态与显示回调显式传入，DOM 和控件事件留在 View。
 // 工厂只建立闭包；API、计时器与持久化均在用户操作或刷新时执行。
-export function createReqDiscussionActions(components) {
+function f_createReqDiscussionActions(components) {
   const {
     copyPlain,
     latestRound = () => window.ATBActions.items.reqDiscLatestRound({ state: components.state }),
@@ -14,16 +14,16 @@ export function createReqDiscussionActions(components) {
     toast
   } = components;
 
-  function apiUrl(pathname) {
+  function i_apiUrl(pathname) {
     const p = state.project;
     if (!p) return pathname;
     return `${pathname}${pathname.includes('?') ? '&' : '?'}project=${encodeURIComponent(p)}`;
   }
 
   async function api(pathname, opts) {
-    const r = await fetch(apiUrl(pathname), opts);
+    const r = await fetch(i_apiUrl(pathname), opts);
     let j = {};
-    try { j = await r.json(); } catch {}
+    try { j = await r.json(); } catch { j = {}; /* 响应非 JSON：保持空对象走下方状态码分支 */ }
     if (!r.ok) throw new Error(j.error || `${r.status} ${r.statusText}`);
     return j;
   }
@@ -292,7 +292,7 @@ export function createReqDiscussionActions(components) {
   function clearQuote() { state.quote = null; }
   return { openPrompt, setQuote, clearQuote, mount, setChecked,
     refresh,
-    apiUrl,
+    apiUrl: i_apiUrl,
     api,
     onCopyQuote,
     loadReader,
@@ -304,5 +304,5 @@ export function createReqDiscussionActions(components) {
   };
 }
 
-// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { createReqDiscussionActions };
+// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { createReqDiscussionActions: f_createReqDiscussionActions };

@@ -22,30 +22,29 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import {
-  AtbError,
-  DATA_REL_DIR,
-  writeJsonAtomic,
-  resolveItemDir,
-  readStatus,
-  ensureRuntimeIgnore,
-  projectRootOfBoard,
-  LEGACY_DATA_REL_DIR,
+  i_AtbError,
+  i_writeJsonAtomic,
+  i_resolveItemDir,
+  i_readStatus,
+  i_ensureRuntimeIgnore,
+  i_projectRootOfBoard,
+  i_LEGACY_DATA_REL_DIR,
 } from './core-base.mjs';
 import {
-  TEST_PATH_PREFIX,
-  validateCommitSubject,
-  itemCommittedInGit,
-  committedItemIndex,
+  i_TEST_PATH_PREFIX,
+  i_validateCommitSubject,
+  i_itemCommittedInGit,
+  i_committedItemIndex,
 } from './commit-store.mjs';
 
 // 复导出：发布隔离一键加入（BUG-20260926-003 归因证据 a）经 gitFlow 命名空间取提交账本索引
 //（commit-store 不被服务端直接引用，REQ-20260911-010 分层口径不变）。
-export { committedItemIndex };
 
-export const DEV_BRANCH = 'dev';
-export const MAIN_BRANCH = 'main';
+
+export const i_DEV_BRANCH = 'dev';
+export const i_MAIN_BRANCH = 'main';
 // REQ-20260916-005 历史仓库主分支回退名：本地 main 不存在而 master 存在时以 master 为主分支。
-export const FALLBACK_MAIN_BRANCH = 'master';
+const f_FALLBACK_MAIN_BRANCH = 'master';
 // 快照/提交时路径分块上限（防超长命令行）
 const PATH_CHUNK = 200;
 const GIT_TIMEOUT_MS = 60_000;
@@ -78,14 +77,14 @@ function f_gitOk(root, args, label) {
   const r = f_gitRaw(root, args);
   if (r.status !== 0) {
     const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 3).join('；');
-    throw new AtbError(`${label || `git ${args[0]}`}失败${detail ? `：${detail}` : ''}`);
+    throw new i_AtbError(`${label || `git ${args[0]}`}失败${detail ? `：${detail}` : ''}`);
   }
   return String(r.stdout || '');
 }
 
 // ---------- 1. 分支初始化（initData / 设置页按钮共用） ----------
 
-export function isGitRepo(root) {
+function f_isGitRepo(root) {
   const r = f_gitRaw(root, ['rev-parse', '--is-inside-work-tree']);
   return r.status === 0 && String(r.stdout).trim() === 'true';
 }
@@ -94,24 +93,24 @@ export function isGitRepo(root) {
 // devExists：refs/heads/dev 存在，或当前就在 dev（空仓库未出生的 dev 也算已就绪）。
 // mainBranch（REQ-20260916-005）：主分支解析结果——优先 main；本地 main 不存在而
 // master 存在时回退 master；两者皆无 / 非仓库为 null。仅以本地 refs 判定，不读远端。
-export function gitBranchState(root) {
-  if (!isGitRepo(root)) return { isRepo: false, branch: null, devExists: false, mainBranch: null };
+export function i_gitBranchState(root) {
+  if (!f_isGitRepo(root)) return { isRepo: false, branch: null, devExists: false, mainBranch: null };
   const branch = String(f_gitRaw(root, ['branch', '--show-current']).stdout || '').trim() || null;
-  const devExists = branch === DEV_BRANCH
-    || f_gitRaw(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${DEV_BRANCH}`]).status === 0;
-  return { isRepo: true, branch, devExists, mainBranch: resolveMainBranch(root) };
+  const devExists = branch === i_DEV_BRANCH
+    || f_gitRaw(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${i_DEV_BRANCH}`]).status === 0;
+  return { isRepo: true, branch, devExists, mainBranch: i_resolveMainBranch(root) };
 }
 
 // REQ-20260916-005 统一主分支解析：优先 main；本地 main 不存在而 master 存在时以
 // master 为主分支（兼容默认分支为 master 的历史仓库）；两者皆无返回 null（维持现状：
 // 新项目 git init -b main / ensureMainBranch 根提交补建口径）。main 与 master 并存时
 // 一律取 main（与既有行为一致，无回归）。只读本地 refs/heads，不读远端、不重命名分支。
-export function resolveMainBranch(root) {
-  if (f_gitRaw(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${MAIN_BRANCH}`]).status === 0) {
-    return MAIN_BRANCH;
+export function i_resolveMainBranch(root) {
+  if (f_gitRaw(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${i_MAIN_BRANCH}`]).status === 0) {
+    return i_MAIN_BRANCH;
   }
-  if (f_gitRaw(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${FALLBACK_MAIN_BRANCH}`]).status === 0) {
-    return FALLBACK_MAIN_BRANCH;
+  if (f_gitRaw(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${f_FALLBACK_MAIN_BRANCH}`]).status === 0) {
+    return f_FALLBACK_MAIN_BRANCH;
   }
   return null;
 }
@@ -121,27 +120,27 @@ export function resolveMainBranch(root) {
 // 首个提交自然落在 dev（README「待确认」的等价方案结论）。
 // BUG-20260914-003：该路径使 `refs/heads/main` 从未出生（构建模块「合并入 main」与
 // 分支浏览均以本地 main 存在为前提）——收尾调用 ensureMainBranch 幂等补建。
-export function ensureDevWorkflow(root) {
-  if (!isGitRepo(root)) {
-    f_gitOk(root, ['init', '-q', '-b', MAIN_BRANCH], 'git init');
+export function i_ensureDevWorkflow(root) {
+  if (!f_isGitRepo(root)) {
+    f_gitOk(root, ['init', '-q', '-b', i_MAIN_BRANCH], 'git init');
   }
-  const before = gitBranchState(root);
+  const before = i_gitBranchState(root);
   let devCreated = false;
   let switched = false;
   if (!before.devExists) {
     // 空仓库（HEAD 未出生）时等价于把未出生分支改名为 dev，首个提交自然落在 dev
-    f_gitOk(root, ['switch', '-q', '-c', DEV_BRANCH], '创建 dev 分支');
+    f_gitOk(root, ['switch', '-q', '-c', i_DEV_BRANCH], '创建 dev 分支');
     devCreated = true;
     switched = true;
-  } else if (before.branch !== DEV_BRANCH) {
-    f_gitOk(root, ['switch', '-q', DEV_BRANCH], '切换到 dev 分支');
+  } else if (before.branch !== i_DEV_BRANCH) {
+    f_gitOk(root, ['switch', '-q', i_DEV_BRANCH], '切换到 dev 分支');
     switched = true;
   }
-  const after = gitBranchState(root);
-  if (after.branch !== DEV_BRANCH) {
-    throw new AtbError(`初始化后当前分支应为 ${DEV_BRANCH}（实际 ${after.branch || '未知'}）`);
+  const after = i_gitBranchState(root);
+  if (after.branch !== i_DEV_BRANCH) {
+    throw new i_AtbError(`初始化后当前分支应为 ${i_DEV_BRANCH}（实际 ${after.branch || '未知'}）`);
   }
-  const mainCreated = ensureMainBranch(root);
+  const mainCreated = f_ensureMainBranch(root);
   return { isRepo: true, gitInited: !before.isRepo, devCreated, switched, mainCreated, before, after };
 }
 
@@ -154,18 +153,18 @@ export function ensureDevWorkflow(root) {
 // REQ-20260916-005 历史仓库回退：本地 main 不存在而 master 存在时主分支已解析为
 // master——此时不补建 main（补建会凭空多出一个与远端 origin/master 不对应的分支，
 // 后续版本合并 / 发布与用户实际主干脱节），dev 分支照常创建/切换。
-export function ensureMainBranch(root) {
-  if (f_gitRaw(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${MAIN_BRANCH}`]).status === 0) {
+function f_ensureMainBranch(root) {
+  if (f_gitRaw(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${i_MAIN_BRANCH}`]).status === 0) {
     return false; // main 已存在：幂等不动
   }
-  if (f_gitRaw(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${FALLBACK_MAIN_BRANCH}`]).status === 0) {
+  if (f_gitRaw(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${f_FALLBACK_MAIN_BRANCH}`]).status === 0) {
     return false; // 回退命中 master：master 即主分支，不补建 main
   }
   const roots = f_gitRaw(root, ['rev-list', '--max-parents=0', 'HEAD']);
   if (roots.status !== 0) return false; // HEAD 未出生（尚无提交）：无补建基点
   const first = String(roots.stdout || '').trim().split('\n').map((s) => s.trim()).filter(Boolean)[0];
   if (!first) return false;
-  f_gitOk(root, ['branch', MAIN_BRANCH, first], '补建 main 分支');
+  f_gitOk(root, ['branch', i_MAIN_BRANCH, first], '补建 main 分支');
   return true;
 }
 
@@ -188,8 +187,8 @@ const f_sha1Of = (file) => {
 // 差集永远看不到 → 改动永久无归属、静默留脏；比照未跟踪文件补记内容哈希作识别基线。
 // 旧快照（无 trackedHashes 字段）没有内容基线：差集维持升级前行为，不做猜测归因。
 // 非 git 项目返回 null（自动提交跳过）。
-export function workingTreeSnapshot(root) {
-  if (!isGitRepo(root)) return null;
+export function i_workingTreeSnapshot(root) {
+  if (!f_isGitRepo(root)) return null;
   const out = f_gitRaw(root, ['status', '--porcelain', '-uall']);
   if (out.status !== 0) return null;
   const entries = {};
@@ -219,8 +218,8 @@ export function workingTreeSnapshot(root) {
 //                   路径：无法区分「预留前改动」与「本单改动」，不得整文件自动提交 → 待人工。
 // 已被提交的路径退出 porcelain（不再脏）→ 不再计入（重试不重复提交）；
 // 预留前就脏且运行期间未动过的路径保持同码同哈希 → 不计入（不卷入无关改动）。
-export function diffWorkingTree(root, snapshot) {
-  const now = workingTreeSnapshot(root);
+function f_diffWorkingTree(root, snapshot) {
+  const now = i_workingTreeSnapshot(root);
   if (!now || !snapshot) return null;
   const changed = [];
   const dirtyTouched = [];
@@ -242,17 +241,13 @@ export function diffWorkingTree(root, snapshot) {
 }
 
 // 兼容口径：快照以来发生变化的全部路径（含待人工的 dirtyTouched）。
-export function changedPathsSince(root, snapshot) {
-  const diff = diffWorkingTree(root, snapshot);
-  if (!diff) return null;
-  return [...diff.changed, ...diff.dirtyTouched];
-}
+
 
 // REQ-20260916-007 忽略规则极简化：全部运行账本已随 runtime/ 整目录被根 .gitignore 忽略
 // （唯一规则 agent-team-board/runtime/），此处仅幂等保证根规则存在（自动提交/手动收口前兜底）。
 // 旧逐文件账本规则（commits/runs、dispatch/runs 等）随板内 .gitignore 废弃。
 function f_ensureLedgerIgnore(dataDir) {
-  return ensureRuntimeIgnore(projectRootOfBoard(dataDir));
+  return i_ensureRuntimeIgnore(i_projectRootOfBoard(dataDir));
 }
 
 // ---------- 2b. BUG-20260915-007 手动 /dev 收口 run 记录 ----------
@@ -262,12 +257,12 @@ function f_ensureLedgerIgnore(dataDir) {
 // 批量（batchRuns 按 batchId 过滤）/Codex（myRuns 按 executor 过滤）同目录互不误读；
 // 每个条目一条，新一轮认领周期覆盖。目录由 ensureLedgerIgnore 排除在版本控制外。
 
-export function manualRunIdOf(itemId) {
+function f_manualRunIdOf(itemId) {
   return `manual-${itemId}`;
 }
 
 function f_manualRunPath(dataDir, itemId) {
-  return path.join(dataDir, 'runtime', 'dispatch', 'runs', manualRunIdOf(itemId), 'run.json');
+  return path.join(dataDir, 'runtime', 'dispatch', 'runs', f_manualRunIdOf(itemId), 'run.json');
 }
 
 const f_readJsonFile = (file) => {
@@ -278,7 +273,7 @@ const f_readJsonFile = (file) => {
   }
 };
 
-export function readManualRun(dataDir, itemId) {
+export function i_readManualRun(dataDir, itemId) {
   const rec = f_readJsonFile(f_manualRunPath(dataDir, itemId));
   return rec && rec.itemId === itemId && rec.executor === 'manual' ? rec : null;
 }
@@ -307,10 +302,10 @@ const f_lineageFilePath = (dataDir, itemId) =>
 let lineageChainIndexCache = null;
 
 function f_lineageChainEntries(dataDir, itemId) {
-  const runsDir = path.join(dataDir, 'runtime', 'dispatch', 'runs');
+  const i_runsDir = path.join(dataDir, 'runtime', 'dispatch', 'runs');
   let dirMtime;
   try {
-    dirMtime = fs.statSync(runsDir).mtimeMs;
+    dirMtime = fs.statSync(i_runsDir).mtimeMs;
   } catch {
     return []; // 无运行账本目录：无可比对历史
   }
@@ -325,8 +320,8 @@ function f_lineageChainEntries(dataDir, itemId) {
     return lineageChainIndexCache.byItem.get(itemId) || [];
   }
   const byItem = new Map();
-  for (const name of fs.readdirSync(runsDir)) {
-    const r = f_readJsonFile(path.join(runsDir, name, 'run.json'));
+  for (const name of fs.readdirSync(i_runsDir)) {
+    const r = f_readJsonFile(path.join(i_runsDir, name, 'run.json'));
     if (!r || !r.itemId) continue; // 损坏账本 / 非运行记录
     if (!r.treeSnapshot || !r.treeSnapshot.entries) continue; // 无可比对快照（非 git 预留等）
     const entry = {
@@ -359,7 +354,7 @@ function f_lineageChainEntries(dataDir, itemId) {
 
 // 未收口链基线：同条目全部可比快照按创建时间新 → 旧回溯，越过最近一次 reported（该周期
 // 已收口，遗留已由其收口 / 确认闭环处理）即止，取链上最早快照；无链返回 null。
-export function unclosedChainBaseline(dataDir, itemId, currentRunId = null) {
+function f_unclosedChainBaseline(dataDir, itemId, currentRunId = null) {
   const cands = f_lineageChainEntries(dataDir, itemId)
     .filter((e) => e.runId !== String(currentRunId || ''))
     .sort((a, b) => b.at.localeCompare(a.at));
@@ -373,8 +368,8 @@ export function unclosedChainBaseline(dataDir, itemId, currentRunId = null) {
 
 // 撤单重排遗留路径：当前仍脏（nowSnap 在列）且在未收口链基线中干净的路径。
 // 「本轮差集不可见（不在 changed / dirtyTouched）」由调用方分支结构保证，此处不重复过滤。
-export function pendingLineagePaths({ dataDir, itemId, run, nowSnap }) {
-  const baseline = unclosedChainBaseline(dataDir, itemId, run ? run.runId : null);
+function f_pendingLineagePaths({ dataDir, itemId, run, nowSnap }) {
+  const baseline = f_unclosedChainBaseline(dataDir, itemId, run ? run.runId : null);
   if (!baseline) return new Set();
   if (!nowSnap) return new Set();
   return new Set(Object.keys(nowSnap.entries).filter((p) => baseline.entries[p] == null));
@@ -387,7 +382,9 @@ function f_archiveManualCycleSnapshot(dataDir, itemId, cur) {
   if (cur.phase === 'reported') {
     try {
       fs.unlinkSync(file);
-    } catch { /* 无账本可清 */ }
+    } catch (error) {
+      if (error.code !== 'ENOENT') console.warn(`归档清账失败（忽略）：${error.message}`); // 无账本可清（ENOENT）属常态，其余失败记录不阻断
+    }
     return null;
   }
   if (!cur.treeSnapshot || !cur.treeSnapshot.entries) return null;
@@ -396,7 +393,7 @@ function f_archiveManualCycleSnapshot(dataDir, itemId, cur) {
   cycles.push({ at: f_nowIso(), phase: cur.phase, snapshot: cur.treeSnapshot });
   const rec = { version: 1, itemId, cycles };
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  writeJsonAtomic(file, rec);
+  i_writeJsonAtomic(file, rec);
   return rec;
 }
 
@@ -404,8 +401,8 @@ function f_archiveManualCycleSnapshot(dataDir, itemId, cur) {
 //   同一认领周期（phase='reserved'）重复调用保留最早快照——认领锁过期重认等场景不丢
 //   前段改动的归因连续性；上一周期已收口（phase='reported'）则刷新快照开启新周期。
 // 非 git 项目 treeSnapshot=null（report 收口按「非 git」既有跳过口径处理）。
-export function captureManualTreeSnapshot({ dataDir, projectRoot, itemId, owner = null, note = null }) {
-  const cur = readManualRun(dataDir, itemId);
+export function i_captureManualTreeSnapshot({ dataDir, projectRoot, itemId, owner = null, note = null }) {
+  const cur = i_readManualRun(dataDir, itemId);
   if (cur && cur.phase === 'reserved') return cur;
   f_ensureLedgerIgnore(dataDir);
   // BUG-20261101-002：覆写上一周期记录前归档未收口周期快照（撤单重排遗留基线）；
@@ -414,7 +411,7 @@ export function captureManualTreeSnapshot({ dataDir, projectRoot, itemId, owner 
   const now = f_nowIso();
   const rec = {
     version: 1,
-    runId: manualRunIdOf(itemId),
+    runId: f_manualRunIdOf(itemId),
     batchId: null,
     itemId,
     executor: 'manual',
@@ -427,18 +424,18 @@ export function captureManualTreeSnapshot({ dataDir, projectRoot, itemId, owner 
     reason: null,
     reportRef: null,
     ...(note ? { snapshotNote: String(note) } : {}),
-    treeSnapshot: workingTreeSnapshot(projectRoot),
+    treeSnapshot: i_workingTreeSnapshot(projectRoot),
     autoCommit: null,
   };
   fs.mkdirSync(path.dirname(f_manualRunPath(dataDir, itemId)), { recursive: true });
-  writeJsonAtomic(f_manualRunPath(dataDir, itemId), rec);
+  i_writeJsonAtomic(f_manualRunPath(dataDir, itemId), rec);
   return rec;
 }
 
 // report 收口结果落账：phase='reported'（本轮上报已完成系统收口尝试），autoCommit 供
 // 重复上报的幂等判定与失败续传读取（autoCommitForRun 的 prevFailed 口径）。
-export function saveManualRunResult(dataDir, itemId, autoCommit) {
-  const cur = readManualRun(dataDir, itemId);
+export function i_saveManualRunResult(dataDir, itemId, autoCommit) {
+  const cur = i_readManualRun(dataDir, itemId);
   if (!cur) return null;
   const next = {
     ...cur,
@@ -447,7 +444,7 @@ export function saveManualRunResult(dataDir, itemId, autoCommit) {
     updatedAt: f_nowIso(),
     autoCommit,
   };
-  writeJsonAtomic(f_manualRunPath(dataDir, itemId), next);
+  i_writeJsonAtomic(f_manualRunPath(dataDir, itemId), next);
   return next;
 }
 
@@ -477,7 +474,7 @@ const f_isRootLevelDoc = (p) => {
 
 function f_owningItemIdOf(boardRel, p) {
   const pref = boardRel ? boardRel + '/' : 'agent-team-board/';
-  const legacyPref = LEGACY_DATA_REL_DIR.split(path.sep).join('/') + '/';
+  const legacyPref = i_LEGACY_DATA_REL_DIR.split(path.sep).join('/') + '/';
   let rest = null;
   let legacy = false;
   if (p.startsWith(pref)) rest = p.slice(pref.length);
@@ -540,7 +537,9 @@ function f_commitPaths(root, paths, subject) {
 // realpath 口径）。
 function f_realpathDeep(dir) {
   const abs = path.resolve(dir);
-  try { return fs.realpathSync(abs); } catch { /* 目录已删除：上溯 */ }
+  let real = null;
+  try { real = fs.realpathSync(abs); } catch { real = null; } // 目录已删除：按未解析处理，走下方祖先上溯回接
+  if (real !== null) return real;
   const parent = path.dirname(abs);
   const base = parent === abs ? abs : f_realpathDeep(parent);
   return path.join(base, path.basename(abs));
@@ -554,9 +553,9 @@ function f_realpathDeep(dir) {
 // 永不抛错：提交失败不回滚删除（目录已移除的事实保持），差异保留在工作区，reason
 // 携带人工补提交指引，不静默吞错。不写 commits 账本（committedItemIndex）：被删条目
 // 已不在看板，「已提交」徽标无从挂靠，只留 git 历史。
-export function commitItemDeletion({ projectRoot, itemId, itemDir }) {
+export function i_commitItemDeletion({ projectRoot, itemId, itemDir }) {
   try {
-    if (!isGitRepo(projectRoot)) {
+    if (!f_isGitRepo(projectRoot)) {
       return { status: 'skipped', commit: null, reason: '非 git 仓库，无法同步提交' };
     }
     const repoTop = fs.realpathSync(f_gitOk(projectRoot, ['rev-parse', '--show-toplevel'], '定位仓库根').trim());
@@ -572,8 +571,8 @@ export function commitItemDeletion({ projectRoot, itemId, itemDir }) {
     // 消息不含标题：恒过 validateCommitSubject（描述 ≤120 字），前缀 doc = 工程单据口径
     const subject = f_commitSubjectOf('doc', '删除待接受条目', itemId);
     const commit = f_commitPaths(projectRoot, [itemRel], subject);
-    const err = validateCommitSubject(commit.subject, itemId);
-    if (err) throw new AtbError(`删除提交消息不合规：${err}`);
+    const err = i_validateCommitSubject(commit.subject, itemId);
+    if (err) throw new i_AtbError(`删除提交消息不合规：${err}`);
     return { status: 'committed', commit, shortHash: String(commit.hash).slice(0, 7), reason: null };
   } catch (e) {
     const msg = String(e && e.message ? e.message : e).slice(0, 120);
@@ -598,9 +597,9 @@ export function commitItemDeletion({ projectRoot, itemId, itemDir }) {
 // commit」，创建留痕不是收口；atb commit log <ID> 经 git 历史消息扫描仍可检索到本提交。
 // 提交主题不含标题（与删除留痕取舍一致）：恒过 validateCommitSubject（描述 ≤120 字），
 // 且 subject 形态确定，可被 isItemTraceCommitSubject 精确识别供 rebuild 排除。
-export function commitItemCreation({ projectRoot, itemId, itemDir }) {
+export function i_commitItemCreation({ projectRoot, itemId, itemDir }) {
   try {
-    if (!isGitRepo(projectRoot)) {
+    if (!f_isGitRepo(projectRoot)) {
       return { status: 'skipped', commit: null, reason: '非 git 仓库，无法同步提交' };
     }
     if (!itemDir || !fs.existsSync(itemDir)) {
@@ -618,8 +617,8 @@ export function commitItemCreation({ projectRoot, itemId, itemDir }) {
     }
     const subject = f_commitSubjectOf('doc', '创建条目', itemId);
     const commit = f_commitPaths(projectRoot, [itemRel], subject);
-    const err = validateCommitSubject(commit.subject, itemId);
-    if (err) throw new AtbError(`创建提交消息不合规：${err}`);
+    const err = i_validateCommitSubject(commit.subject, itemId);
+    if (err) throw new i_AtbError(`创建提交消息不合规：${err}`);
     return { status: 'committed', commit, shortHash: String(commit.hash).slice(0, 7), reason: null };
   } catch (e) {
     const msg = String(e && e.message ? e.message : e).slice(0, 120);
@@ -636,9 +635,9 @@ export function commitItemCreation({ projectRoot, itemId, itemDir }) {
 //（仅该文件 pathspec、消息含单号、只 commit 不 push；多次生成覆盖原文件后再次提交，内容
 // 无差异则跳过、不产生空提交）。永不抛错：提交失败不回滚已生成的报告文件，reason 携带
 // 人工补提交指引。不写 commits 账本（同创建/删除留痕取舍——git 历史可检索）。
-export function commitCoverageReport({ projectRoot, itemId, itemDir, fileName }) {
+export function i_commitCoverageReport({ projectRoot, itemId, itemDir, fileName }) {
   try {
-    if (!isGitRepo(projectRoot)) {
+    if (!f_isGitRepo(projectRoot)) {
       return { status: 'skipped', commit: null, reason: '非 git 仓库，无法同步提交' };
     }
     if (!itemDir || !fs.existsSync(itemDir)) {
@@ -657,8 +656,8 @@ export function commitCoverageReport({ projectRoot, itemId, itemDir, fileName })
     }
     const subject = f_commitSubjectOf('doc', '测试覆盖率报告', itemId);
     const commit = f_commitPaths(projectRoot, [fileRel], subject);
-    const err = validateCommitSubject(commit.subject, itemId);
-    if (err) throw new AtbError(`覆盖率报告提交消息不合规：${err}`);
+    const err = i_validateCommitSubject(commit.subject, itemId);
+    if (err) throw new i_AtbError(`覆盖率报告提交消息不合规：${err}`);
     return { status: 'committed', commit, shortHash: String(commit.hash).slice(0, 7), reason: null };
   } catch (e) {
     const msg = String(e && e.message ? e.message : e).slice(0, 120);
@@ -676,16 +675,16 @@ export function commitCoverageReport({ projectRoot, itemId, itemDir, fileName })
 // 的条目被误判 done（其余形态如开发收口提交、正文含单号提交判定不变）。
 const ITEM_TRACE_SUBJECT_RE = /^doc: (?:创建条目|删除待接受条目) ((?:REQ|BUG)-\d{8}-\d{3,})$/;
 
-export function isItemTraceCommitSubject(subject) {
+export function i_isItemTraceCommitSubject(subject) {
   return ITEM_TRACE_SUBJECT_RE.test(String(subject || '').trim());
 }
 
 // 自动提交主入口（永不抛错：失败原样记录，改动保留在工作区，可 atb run autocommit 重试）。
 // run 需携带预留时的工作区快照（batch.nextItem 写入 run.treeSnapshot）。
-export function autoCommitForRun({ dataDir, projectRoot, run }) {
+export function i_autoCommitForRun({ dataDir, projectRoot, run }) {
   const itemId = run.itemId;
   try {
-    if (!isGitRepo(projectRoot)) {
+    if (!f_isGitRepo(projectRoot)) {
       return { status: 'skipped', commits: [], reason: '项目不是 git 仓库，无法自动提交' };
     }
     // 幂等：git 历史已含单号 → 整单跳过（重复上报/回执重放不产生新提交）。
@@ -695,14 +694,14 @@ export function autoCommitForRun({ dataDir, projectRoot, run }) {
     // 例外：上次尝试 failed（可能已有部分组提交落历史）时按差集续传，不做整单跳过——
     // 否则部分失败的单永远补不齐剩余分组。
     const prevFailed = run.autoCommit && run.autoCommit.status === 'failed';
-    if (!prevFailed && itemCommittedInGit(projectRoot, itemId)) {
+    if (!prevFailed && i_itemCommittedInGit(projectRoot, itemId)) {
       const diffNow = run.treeSnapshot && run.treeSnapshot.entries
-        ? diffWorkingTree(projectRoot, run.treeSnapshot)
+        ? f_diffWorkingTree(projectRoot, run.treeSnapshot)
         : null;
       // BUG-20261101-002：撤单重排遗留仍留在工作区时不得按「历史含单号」判完整跳过——
       // 继续进入归因流程，由 pendingManual 挂起待人工确认后经确认补交入库。
       const hasWork = Boolean(diffNow && (diffNow.changed.length || diffNow.dirtyTouched.length))
-        || pendingLineagePaths({ dataDir, itemId, run, nowSnap: workingTreeSnapshot(projectRoot) }).size > 0;
+        || f_pendingLineagePaths({ dataDir, itemId, run, nowSnap: i_workingTreeSnapshot(projectRoot) }).size > 0;
       if (!hasWork) {
         return { status: 'skipped', commits: [], reason: 'git 历史已含该单号提交且本单无可归因改动（幂等跳过）' };
       }
@@ -711,7 +710,7 @@ export function autoCommitForRun({ dataDir, projectRoot, run }) {
       return { status: 'skipped', commits: [], reason: '缺少预留时工作区快照（旧版本预留），不做猜测归因；可人工核对后经批量 commit 提交' };
     }
     f_ensureLedgerIgnore(dataDir);
-    const nowSnap = workingTreeSnapshot(projectRoot);
+    const nowSnap = i_workingTreeSnapshot(projectRoot);
     if (!nowSnap) {
       return { status: 'skipped', commits: [], reason: '无法读取当前工作区状态，跳过自动提交' };
     }
@@ -719,24 +718,24 @@ export function autoCommitForRun({ dataDir, projectRoot, run }) {
     // 动过、同码内容变——无法区分预留前/本单改动，不得整文件自动提交）。
     // diff 在此处不可能为 null（快照与当前状态均已核验非空；内部二次状态读取的竞态失效
     // 由外层兜底按 failed 落账，不再以空集猜测归因）。
-    const diff = diffWorkingTree(projectRoot, run.treeSnapshot);
+    const diff = f_diffWorkingTree(projectRoot, run.treeSnapshot);
     const changed = diff.changed;
     const dirtyTouched = diff.dirtyTouched;
     // BUG-20261101-002：撤单重排遗留路径集合（本轮差集不可见 + 未收口链基线中干净 + 当前仍脏）。
-    const lineageSet = pendingLineagePaths({ dataDir, itemId, run, nowSnap });
+    const lineageSet = f_pendingLineagePaths({ dataDir, itemId, run, nowSnap });
     if (!changed.length && !dirtyTouched.length && !Object.keys(nowSnap.entries).length) {
       return { status: 'skipped', commits: [], reason: '本单无待提交改动（工作区相对预留时无变化）' };
     }
 
-    const itemDir = resolveItemDir(dataDir, itemId).dir;
-    const title = readStatus(itemDir).title || itemId;
+    const itemDir = i_resolveItemDir(dataDir, itemId).dir;
+    const title = i_readStatus(itemDir).title || itemId;
     // BUG-20260914-021：描述完整保留条目标题，不再截断——核验上限（DESC_MAX_CHARS=120）
     // 已与条目标题上限对齐，标题合规则消息必然过核验；超限（遗留脏数据）走显式报错。
     const desc = String(title);
     const repoTop = f_gitOk(projectRoot, ['rev-parse', '--show-toplevel'], '定位仓库根').trim();
     const itemRel = path.relative(repoTop, itemDir);
     const boardRel = path.relative(repoTop, dataDir);
-    const legacyBoardRel = path.relative(repoTop, path.join(repoTop, LEGACY_DATA_REL_DIR));
+    const legacyBoardRel = path.relative(repoTop, path.join(repoTop, i_LEGACY_DATA_REL_DIR));
     const isBoardPath = (p) => p.startsWith(boardRel + '/')
       || p.startsWith(legacyBoardRel + '/')
       || (itemRel && (p === itemRel || p.startsWith(itemRel + '/')));
@@ -788,12 +787,12 @@ export function autoCommitForRun({ dataDir, projectRoot, run }) {
         if (lineageSet.has(p)) pendingManual.push(p);
         continue; // 看板外路径只认快照差集（同条目历史 run 遗留例外见上）
       }
-      if (p.startsWith(TEST_PATH_PREFIX)) groups.test.push(p);
+      if (p.startsWith(i_TEST_PATH_PREFIX)) groups.test.push(p);
       else groups.biz.push(p);
     }
 
     const bizType = itemId.startsWith('REQ') ? 'feat' : 'fix';
-    let plan = [
+    let i_plan = [
       ['doc', groups.doc, f_commitSubjectOf('doc', desc, itemId)],
       ['test', groups.test, f_commitSubjectOf('test', desc, itemId)],
       ['biz', groups.biz, f_commitSubjectOf(bizType, desc, itemId)],
@@ -805,9 +804,9 @@ export function autoCommitForRun({ dataDir, projectRoot, run }) {
     const heldGroups = pendingManual.length
       ? { test: groups.test.slice(), biz: groups.biz.slice() }
       : null;
-    if (pendingManual.length) plan = plan.filter(([kind]) => kind === 'doc');
+    if (pendingManual.length) i_plan = i_plan.filter(([kind]) => kind === 'doc');
 
-    if (!plan.length) {
+    if (!i_plan.length) {
       // 无可自动提交分组（可能仍有待人工路径 / 仅剩被忽略的根目录文档差异）：
       // 明细如实落盘，不误报 committed、不产生空提交
       const reason = pendingManual.length
@@ -835,10 +834,10 @@ export function autoCommitForRun({ dataDir, projectRoot, run }) {
 
     const commits = [];
     try {
-      for (const [kind, paths, subject] of plan) {
+      for (const [kind, paths, subject] of i_plan) {
         const c = f_commitPaths(projectRoot, paths, subject);
-        const err = validateCommitSubject(c.subject, itemId);
-        if (err) throw new AtbError(`${kind} 组提交消息不合规：${err}`);
+        const err = i_validateCommitSubject(c.subject, itemId);
+        if (err) throw new i_AtbError(`${kind} 组提交消息不合规：${err}`);
         commits.push(c);
       }
     } catch (e) {
@@ -891,13 +890,15 @@ export function autoCommitForRun({ dataDir, projectRoot, run }) {
     // 不再只留截断 reason——现场可诊断、面板可展示。
     const errorFull = String(e); // AtbError/Error 均含 message；非 Error 抛出物原样字符串化
     let title = itemId;
-    try { title = readStatus(resolveItemDir(dataDir, itemId).dir).title || itemId; } catch { /* 条目不可读 */ }
+    try { title = i_readStatus(i_resolveItemDir(dataDir, itemId).dir).title || itemId; } catch { title = itemId; } // 条目不可读（已删/损坏）：按单号兜底
     try {
       f_writeAutoCommitLedger(dataDir, {
         run, itemId, title, commits: [], excluded: [], pendingManual: [], heldGroups: null,
         statusOverride: 'failed', errorFull,
       });
-    } catch { /* 明细写失败不影响返回 */ }
+    } catch (error) {
+      console.error(`auto-commit 明细账写入失败（不影响返回）：${error.message}`); // 失败容忍：主返回已是 status=failed 的完整错误
+    }
     return {
       status: 'failed', commits: [], pendingManual: [], heldGroups: null,
       reason: errorFull.slice(0, 200), errorFull: errorFull.slice(0, 4000),
@@ -957,15 +958,15 @@ function f_writeAutoCommitLedger(dataDir, { run, itemId, title, commits, exclude
   if (commits.length) {
     const dir = path.join(dataDir, 'runtime', 'commits', 'runs', runId);
     fs.mkdirSync(dir, { recursive: true });
-    writeJsonAtomic(path.join(dir, 'run.json'), record);
+    i_writeJsonAtomic(path.join(dir, 'run.json'), record);
   }
   // 明细（运行目录，dispatch/runs 已被 .gitignore 排除）
   // BUG-20260915-003：提交失败也必须落明细（含 0 组提交失败）——status 如实标记 failed，
   // errorFull 保留完整原始错误供挂起确认面板展示与诊断（回执 reason 短句不再是无处可查的唯一线索）。
   try {
-    const runDir = path.join(dataDir, 'runtime', 'dispatch', 'runs', run.runId);
-    fs.mkdirSync(runDir, { recursive: true });
-    writeJsonAtomic(path.join(runDir, 'auto-commit.json'), {
+    const i_runDir = path.join(dataDir, 'runtime', 'dispatch', 'runs', run.runId);
+    fs.mkdirSync(i_runDir, { recursive: true });
+    i_writeJsonAtomic(path.join(i_runDir, 'auto-commit.json'), {
       ...record,
       status: statusOverride || (commits.length ? 'committed' : 'skipped'),
       excluded: excluded || [],
@@ -976,7 +977,9 @@ function f_writeAutoCommitLedger(dataDir, { run, itemId, title, commits, exclude
       ...(Array.isArray(ignoredDocs) && ignoredDocs.length ? { ignoredDocs } : {}),
       ...(errorFull ? { errorFull: String(errorFull).slice(0, 4000) } : {}),
     });
-  } catch { /* 明细写失败不影响主流程 */ }
+  } catch (error) {
+    console.error(`auto-commit 明细账写入失败（不影响主流程）：${error.message}`); // 失败容忍：run.json 主记录已落盘
+  }
   return record;
 }
 
@@ -984,14 +987,14 @@ function f_writeAutoCommitLedger(dataDir, { run, itemId, title, commits, exclude
 
 // 指定路径的当前工作区状态：porcelain 在列即脏（带内容 sha1），不在列即 clean。
 // 人工确认的指纹比对口径：脏→clean = 人工已在终端补交（允许方向）；脏→脏但内容变 = 内容已变（过期确认）。
-export function pathStates(root, paths) {
+export function i_pathStates(root, paths) {
   const out = {};
   const want = new Set((paths || []).filter(Boolean));
-  if (!want.size || !isGitRepo(root)) {
+  if (!want.size || !f_isGitRepo(root)) {
     for (const p of want) out[p] = 'clean';
     return out;
   }
-  const snap = workingTreeSnapshot(root);
+  const snap = i_workingTreeSnapshot(root);
   for (const p of want) {
     const code = snap.entries ? snap.entries[p] : undefined;
     if (code == null) { out[p] = 'clean'; continue; }
@@ -1003,8 +1006,8 @@ export function pathStates(root, paths) {
 
 // 单文件差异文本（UI「查看差异」用）：已跟踪走 git diff HEAD -- path；
 // 未跟踪与新增文件给出全文（标记为新文件）。只读操作。
-export function fileDiffText(root, p) {
-  if (!isGitRepo(root)) return null;
+export function i_fileDiffText(root, p) {
+  if (!f_isGitRepo(root)) return null;
   const rel = String(p || '').replace(/^\/+/, '');
   const tracked = f_gitRaw(root, ['ls-files', '--', rel]).status === 0
     && String(f_gitRaw(root, ['ls-files', '--', rel]).stdout || '').trim() !== '';
@@ -1039,26 +1042,26 @@ function f_changeKindOf(code) {
 //   不把根文档当候选（既不自动提交，也不要求人工逐项排除）；根文档由人工 / 发布文档流程处理。
 // 预留前已脏且运行期未动的非看板路径与本单无关，不计入。返回 null 表示无法扫描
 // （非 git / 无快照 / 状态不可读）——呈现层显示「待核对」，不得显示误导性 0。
-export function confirmScopeForRun({ dataDir, projectRoot, run }) {
-  if (!isGitRepo(projectRoot)) return null;
+export function i_confirmScopeForRun({ dataDir, projectRoot, run }) {
+  if (!f_isGitRepo(projectRoot)) return null;
   if (!run.treeSnapshot || !run.treeSnapshot.entries) return null;
-  const nowSnap = workingTreeSnapshot(projectRoot);
+  const nowSnap = i_workingTreeSnapshot(projectRoot);
   if (!nowSnap) return null;
   // diff 在此处不可能为 null（快照与当前状态均已核验非空；内部二次状态读取的竞态失效
   // 由调用方按「无法扫描 → null」容错呈现，不再以空集猜测）。
-  const diff = diffWorkingTree(projectRoot, run.treeSnapshot);
+  const diff = f_diffWorkingTree(projectRoot, run.treeSnapshot);
   const changed = diff.changed;
   const dirtyTouched = diff.dirtyTouched;
   // BUG-20261101-002：撤单重排遗留路径集合（与 autoCommitForRun 同构口径）。
-  const lineageSet = pendingLineagePaths({ dataDir, itemId: run.itemId, run, nowSnap });
+  const lineageSet = f_pendingLineagePaths({ dataDir, itemId: run.itemId, run, nowSnap });
   const preReservedDirty = (p) => Boolean(
     run.treeSnapshot.trackedHashes && run.treeSnapshot.trackedHashes[p] != null,
   );
-  const itemDir = resolveItemDir(dataDir, run.itemId).dir;
+  const itemDir = i_resolveItemDir(dataDir, run.itemId).dir;
   const repoTop = f_gitOk(projectRoot, ['rev-parse', '--show-toplevel'], '定位仓库根').trim();
   const itemRel = path.relative(repoTop, itemDir);
   const boardRel = path.relative(repoTop, dataDir);
-  const legacyBoardRel = path.relative(repoTop, path.join(repoTop, LEGACY_DATA_REL_DIR));
+  const legacyBoardRel = path.relative(repoTop, path.join(repoTop, i_LEGACY_DATA_REL_DIR));
   const boardPref = boardRel + '/';
   const attributed = [];
   const uncertain = [];
@@ -1094,21 +1097,21 @@ export function confirmScopeForRun({ dataDir, projectRoot, run }) {
 // （预留前已脏混合路径与暂扣 test/业务组按确认范围收纳）；不做 hunk 拆分。归属待确认中
 // 未计入的路径保留在工作区（全局文件不得静默整批并入）。doc 组照常 doc 前缀，其余统一
 // fix 前缀「fix: 人工确认补交 <单号>」。幂等：无可归因脏路径时不产生提交。
-export function supplementCommitForRun({ dataDir, projectRoot, run, include = [] }) {
+export function i_supplementCommitForRun({ dataDir, projectRoot, run, include = [] }) {
   const itemId = run.itemId;
   try {
-    const scope = confirmScopeForRun({ dataDir, projectRoot, run });
+    const scope = i_confirmScopeForRun({ dataDir, projectRoot, run });
     if (scope == null) {
       return { status: 'skipped', commits: [], reason: '无法归因补交（非 git 仓库 / 缺少预留快照 / 状态不可读）；请人工在终端提交' };
     }
     f_ensureLedgerIgnore(dataDir);
-    const itemDir = resolveItemDir(dataDir, itemId).dir;
-    const title = readStatus(itemDir).title || itemId;
+    const itemDir = i_resolveItemDir(dataDir, itemId).dir;
+    const title = i_readStatus(itemDir).title || itemId;
     // BUG-20260914-021：与 autoCommitForRun 同口径——描述完整保留标题，不截断。
     const desc = String(title);
     const repoTop = f_gitOk(projectRoot, ['rev-parse', '--show-toplevel'], '定位仓库根').trim();
     const boardPref = path.relative(repoTop, dataDir) + '/';
-    const legacyBoardPref = path.relative(repoTop, path.join(repoTop, LEGACY_DATA_REL_DIR)) + '/';
+    const legacyBoardPref = path.relative(repoTop, path.join(repoTop, i_LEGACY_DATA_REL_DIR)) + '/';
     const isDoc = (p) => p.startsWith(boardPref) || p.startsWith(legacyBoardPref);
     const includeSet = new Set((Array.isArray(include) ? include : []).filter(Boolean));
     const docPaths = [];
@@ -1118,17 +1121,17 @@ export function supplementCommitForRun({ dataDir, projectRoot, run, include = []
       if (!scope.uncertain.some((x) => x.path === p)) continue; // 现场已变（如已入库）：忽略
       (isDoc(p) ? docPaths : fixPaths).push(p);
     }
-    let plan = [
+    let i_plan = [
       ['doc', docPaths, f_commitSubjectOf('doc', desc, itemId)],
       ['fix', fixPaths, f_commitSubjectOf('fix', '人工确认补交', itemId)],
     ].filter(([, paths]) => paths.length);
-    if (!plan.length) {
+    if (!i_plan.length) {
       return { status: 'skipped', commits: [], excluded: scope.excluded, reason: '无可归因待补交路径（可能已全部入库）' };
     }
     const commits = [];
-    for (const [kind, paths, subject] of plan) {
-      const err0 = validateCommitSubject(subject, itemId);
-      if (err0) throw new AtbError(`${kind} 组补交消息不合规：${err0}`);
+    for (const [kind, paths, subject] of i_plan) {
+      const err0 = i_validateCommitSubject(subject, itemId);
+      if (err0) throw new i_AtbError(`${kind} 组补交消息不合规：${err0}`);
       const c = f_commitPaths(projectRoot, paths, subject);
       commits.push(c);
     }
@@ -1146,13 +1149,13 @@ export function supplementCommitForRun({ dataDir, projectRoot, run, include = []
 
 
 // 正向：条目 → 全部提交。账本（经核验）与 git 历史（消息含单号）合并去重，按时间升序。
-export function itemCommitLog(dataDir, projectRoot, itemId) {
+export function i_itemCommitLog(dataDir, projectRoot, itemId) {
   const byHash = new Map();
-  const rec = committedItemIndex(dataDir).get(itemId);
+  const rec = i_committedItemIndex(dataDir).get(itemId);
   if (rec) {
     for (const h of rec.commits || []) byHash.set(h, { hash: h, subject: '', via: 'ledger' });
   }
-  if (isGitRepo(projectRoot)) {
+  if (f_isGitRepo(projectRoot)) {
     const r = f_gitRaw(projectRoot, ['log', '--format=%H%x09%s']);
     if (r.status === 0) {
       for (const line of String(r.stdout || '').split('\n')) {
@@ -1168,9 +1171,9 @@ export function itemCommitLog(dataDir, projectRoot, itemId) {
 }
 
 // 反向：commit（hash 或消息文本）→ 条目。提取消息中的 REQ-/BUG- 单号并核验条目存在。
-export function itemOfCommit(dataDir, projectRoot, hashOrText) {
+export function i_itemOfCommit(dataDir, projectRoot, hashOrText) {
   let text = String(hashOrText || '').trim();
-  if (/^[0-9a-f]{7,40}$/i.test(text) && isGitRepo(projectRoot)) {
+  if (/^[0-9a-f]{7,40}$/i.test(text) && f_isGitRepo(projectRoot)) {
     const r = f_gitRaw(projectRoot, ['show', '-s', '--format=%B', text]);
     if (r.status !== 0) return null;
     text = String(r.stdout || '');
@@ -1178,9 +1181,11 @@ export function itemOfCommit(dataDir, projectRoot, hashOrText) {
   const ids = text.match(/(?:REQ|BUG)-\d{8}-\d{3,}/g) || [];
   for (const id of [...new Set(ids)]) {
     try {
-      const st = readStatus(resolveItemDir(dataDir, id).dir);
+      const st = i_readStatus(i_resolveItemDir(dataDir, id).dir);
       return { itemId: id, title: st.title };
-    } catch { /* 编号不在本看板：继续找下一个 */ }
+    } catch {
+      continue; // 编号不在本看板（条目已删或外部引用）：跳过继续找下一个
+    }
   }
   return null;
 }
@@ -1190,7 +1195,7 @@ export function itemOfCommit(dataDir, projectRoot, hashOrText) {
 // （消息含单号即关联）合并去重。一个 commit 消息含多个单号时自然关联多条目（一个 commit
 // 可以关联多个单号）；一个单号可关联多个 commit（自动提交 doc/test/业务分组）。
 // 非 git 项目退化为仅账本聚合。返回 Map<itemId, { itemId, commits, lastCommittedAt }>。
-export function itemCommitStatusIndex(dataDir, projectRoot) {
+export function i_itemCommitStatusIndex(dataDir, projectRoot) {
   const byItem = new Map();
   const merge = (itemId, hash, at) => {
     const rec = byItem.get(itemId) || { itemId, commits: [], lastCommittedAt: null };
@@ -1198,10 +1203,10 @@ export function itemCommitStatusIndex(dataDir, projectRoot) {
     if (at && String(at) > String(rec.lastCommittedAt || '')) rec.lastCommittedAt = at;
     byItem.set(itemId, rec);
   };
-  for (const rec of committedItemIndex(dataDir).values()) {
+  for (const rec of i_committedItemIndex(dataDir).values()) {
     for (const h of rec.commits || []) merge(rec.itemId, h, rec.lastCommittedAt);
   }
-  if (isGitRepo(projectRoot)) {
+  if (f_isGitRepo(projectRoot)) {
     const r = f_gitRaw(projectRoot, ['log', '--format=%H%x09%cI%x09%s']);
     if (r.status === 0) {
       for (const line of String(r.stdout || '').split('\n')) {
@@ -1222,7 +1227,7 @@ export function itemCommitStatusIndex(dataDir, projectRoot) {
 // （「doc: 标题 REQ-A（引用 REQ-B）」归属 REQ-A 而非 REQ-B）。无候选返回 null。
 // 注意：与 itemCommitStatusIndex 的宽口径「主题含单号即关联」（看板徽标 / 候选发现用）不同，
 // 本函数是归因证据，供发布隔离一键加入判定真实归属。
-export function subjectAttributionItemId(subject) {
+function f_subjectAttributionItemId(subject) {
   const outside = String(subject || '').replace(/（[^（）]*）|\([^()]*\)/g, ' ');
   const ids = outside.match(/(?:REQ|BUG)-\d{8}-\d{3,}/g) || [];
   return ids.length ? ids[ids.length - 1] : null;
@@ -1238,7 +1243,7 @@ export function subjectAttributionItemId(subject) {
 //     中段单号只算宽口径关联，不自动归属——与 subjectAttributionItemId 归因口径一致）；
 //   - 排序：两类均按 git 历史位置旧→新；账本登记但历史缺失的 hash 稳定排末尾（主题留空）。
 // 与 itemCommitStatusIndex（看板「已提交」徽标宽口径同源）相互独立，不改动其既有语义。
-export function autoAssociationIndex(dataDir, projectRoot) {
+export function i_autoAssociationIndex(dataDir, projectRoot) {
   const byItem = new Map();
   const recOf = (itemId) => {
     let r = byItem.get(itemId);
@@ -1247,7 +1252,7 @@ export function autoAssociationIndex(dataDir, projectRoot) {
   };
   // 1) git 历史：单次 log 拿全量（hash → 位置与主题），log 为新→旧，反转为旧→新
   const gitCommits = [];
-  if (isGitRepo(projectRoot)) {
+  if (f_isGitRepo(projectRoot)) {
     const r = f_gitRaw(projectRoot, ['log', '--format=%H%x09%s']);
     if (r.status === 0) {
       for (const line of String(r.stdout || '').split('\n')) {
@@ -1263,7 +1268,7 @@ export function autoAssociationIndex(dataDir, projectRoot) {
   for (const c of gitCommits) {
     const ids = c.subject.match(/(?:REQ|BUG)-\d{8}-\d{3,}/g) || [];
     if (!ids.length) continue;
-    const attr = subjectAttributionItemId(c.subject);
+    const attr = f_subjectAttributionItemId(c.subject);
     for (const id of new Set(ids)) {
       const r = recOf(id);
       if (id === attr) {
@@ -1275,7 +1280,7 @@ export function autoAssociationIndex(dataDir, projectRoot) {
   }
   // 2) 收口账本 → 自动关联（账本核验为强证据：覆盖 attribution 标注；宽口径中的同 hash
   //    移入自动集；历史缺失的 hash 先追加，排序步骤统一收口到末尾）
-  for (const lr of committedItemIndex(dataDir).values()) {
+  for (const lr of i_committedItemIndex(dataDir).values()) {
     const r = recOf(lr.itemId);
     for (const h of lr.commits || []) {
       const hash = String(h || '').toLowerCase();
@@ -1300,19 +1305,4 @@ export function autoAssociationIndex(dataDir, projectRoot) {
 // 变更同时触及多个条目目录 = 真实混合提交（安全保护依据，优先于账本 / 主题证据）；
 // 仅触及单一条目目录时作为账本 / 主题证据缺失时的兜底归属。非 git / 非法 hash / 异常返回
 // 空集合，不阻塞归因链其余证据；合并提交 diff-tree 缺省无路径输出（组合差异为空）→ 视为无路径证据。
-export function commitPathItemOwners(projectRoot, hash) {
-  const owners = new Set();
-  const h = String(hash || '').trim().toLowerCase();
-  if (!isGitRepo(projectRoot) || !/^[0-9a-f]{4,40}$/.test(h)) return owners;
-  const r = f_gitRaw(projectRoot, ['diff-tree', '--no-commit-id', '--name-only', '-r', h]);
-  if (r.status !== 0) return owners;
-  const base = String(DATA_REL_DIR || 'agent-team-board').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`(?:^|/)${base}/data/(?:requirements|bugs)/((?:REQ|BUG)-\\d{8}-\\d{3,})(?:/|$)`);
-  for (const line of String(r.stdout || '').split('\n')) {
-    const p = line.trim();
-    if (!p) continue;
-    const m = re.exec(p);
-    if (m) owners.add(m[1]);
-  }
-  return owners;
-}
+

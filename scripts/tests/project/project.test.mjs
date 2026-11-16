@@ -8,11 +8,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { openBoard, PROJECT_ROOT, BOARD_ROOT, REGISTRY_FILE, boardData, item } from '../lite-board.mjs';
-import { openItem, SEL } from '../requirements/req-selectors.mjs';
+import { t_openBoard, t_PROJECT_ROOT, t_BOARD_ROOT, t_REGISTRY_FILE, t_boardData, t_item } from '../lite-board.mjs';
+import { t_openItem, t_SEL } from '../requirements/req-selectors.mjs';
 
-async function openProjects(t, options = {}) {
-  const f = await openBoard(t, options);
+async function f_openProjects(t, options = {}) {
+  const f = await t_openBoard(t, options);
   await f.page.locator('#btnProjManage').click();
   await expect(f.page.locator('#projModalWrap')).toBeVisible();
   return f;
@@ -22,7 +22,7 @@ async function openProjects(t, options = {}) {
  * 前端校验误拦（请求到达服务端）。单号 REQ-20261025-001（来源 app-orchestration-completion.mjs#previewBeforeInit、project-manage.mjs#previewAndInitProjectFlow）。 单号 REQ-20260910-005（来源 project-manage-20260910-005.test.mjs）。 单号 BUG-20261026-001（来源 project-preview-bug-20261026-001.test.mjs）。 单号 REQ-20260910-014（来源 side-entry-panel-20260910-014.test.mjs）。 单号 BUG-20261014-001（来源 win-path-form-bug-20261014-001.test.mjs）。 */
 test('SC-PROJECT-01 路径校验与初始化预检', async t => {
   // 输入：空目录 /mock/new-project；项目管理→初始化模式
-  const f = await openProjects(t, { seed(fs) { fs.mkdirSync('/mock/new-project', { recursive: true }); } });
+  const f = await f_openProjects(t, { seed(fs) { fs.mkdirSync('/mock/new-project', { recursive: true }); } });
   await f.page.locator('#projMode').selectOption('init');
   await f.page.locator('#projSubmit').click();
   await expect(f.page.locator('#projNotice')).toContainText('请输入项目根目录的绝对路径');
@@ -66,7 +66,7 @@ test('SC-PROJECT-01 路径校验与初始化预检', async t => {
 /** 场景：修改预检路径必须重新解析，不能初始化旧目标。单号 REQ-20261025-001（来源 project-manage.mjs#previewAndInitProjectFlow、app-residual-completion.mjs#projectPreviewEligibilityAndLabels）。 */
 test('SC-PROJECT-02 修改路径使旧预检失效', async t => {
   // 输入：空目录 new-a/new-b；初始化模式解析 new-a
-  const f = await openProjects(t, { seed(fs) { for (const root of ['/mock/new-a', '/mock/new-b']) fs.mkdirSync(root, { recursive: true }); } });
+  const f = await f_openProjects(t, { seed(fs) { for (const root of ['/mock/new-a', '/mock/new-b']) fs.mkdirSync(root, { recursive: true }); } });
   await f.page.locator('#projMode').selectOption('init');
   await f.page.locator('#projPath').fill('/mock/new-a');
   await f.page.locator('#projSubmit').click();
@@ -85,28 +85,28 @@ test('SC-PROJECT-02 修改路径使旧预检失效', async t => {
 /** 场景：项目移出确认与取消，移出最后一个项目后选择器显示空态。单号 REQ-20261025-001（来源 project-manage.mjs#removeProjectFlow）。单号 REQ-20260910-005、REQ-20260910-014、BUG-20260921-011。 */
 test('SC-PROJECT-03 移出取消与确认保留磁盘数据', async t => {
   // 输入：已注册主项目；移出当前项目→取消
-  const f = await openProjects(t);
-  await f.page.locator(`[data-pj-remove="${PROJECT_ROOT}"]`).click();
+  const f = await f_openProjects(t);
+  await f.page.locator(`[data-pj-remove="${t_PROJECT_ROOT}"]`).click();
   await f.page.locator('#projRemoveCancel').click();
   // 预期 1：取消保留注册且零移出请求
-  await expect(f.page.locator(`[data-pj-remove="${PROJECT_ROOT}"]`)).toBeVisible();
+  await expect(f.page.locator(`[data-pj-remove="${t_PROJECT_ROOT}"]`)).toBeVisible();
   assert.equal(f.requests('POST', '/api/project/remove').length, 0, '取消不能移出项目');
   // 输入：再移出→确认
-  await f.page.locator(`[data-pj-remove="${PROJECT_ROOT}"]`).click();
+  await f.page.locator(`[data-pj-remove="${t_PROJECT_ROOT}"]`).click();
   await f.page.locator('#projRemoveOk').click();
   // 预期 2：确认移出后无项目空态，看板文件保留，只移出一次
   await expect(f.page.locator('#noProjectCard')).toBeVisible();
   await expect(f.page.locator('#projectSel')).toBeVisible();
   await expect(f.page.locator('#projectSel')).toContainText('暂无项目');
   await expect(f.page.locator('#projectSel')).toBeDisabled();
-  assert.equal(f.environment.fs.exists(BOARD_ROOT), true, '移出不能删除用户文件');
+  assert.equal(f.environment.fs.exists(t_BOARD_ROOT), true, '移出不能删除用户文件');
   assert.equal(f.requests('POST', '/api/project/remove').length, 1, '确认只移出一次');
 });
 
 /** 场景：注册表中不存在的目录可检测并批量移出。单号 REQ-20261025-001（来源 project-manage.mjs#scanAndRemoveMissingFlow、project-global.mjs#healthAndScanBaseline）。 单号 REQ-20260910-010（来源 missing-dir-detect-20260910-010.test.mjs）。 */
 test('SC-PROJECT-04 检测失效目录并批量移出', async t => {
   // 输入：注册表为主项目和 /mock/vanished（后者不存在）；点「检测」
-  const f = await openProjects(t, { seed(fs) { fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, '/mock/vanished'] })); } });
+  const f = await f_openProjects(t, { seed(fs) { fs.writeFileSync(t_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [t_PROJECT_ROOT, '/mock/vanished'] })); } });
   await f.page.locator('#projScanBtn').click();
   // 预期 1：检测报告 1 个缺失目录
   await expect(f.page.locator('#projScanSummary')).toContainText('1');
@@ -121,15 +121,15 @@ test('SC-PROJECT-04 检测失效目录并批量移出', async t => {
   await f.page.locator('#projBatchOk').click();
   // 预期 3：确认后保留主项目、移出丢失项，注册表只剩主项目
   await expect(f.page.locator('[data-pj-remove="/mock/vanished"]')).toHaveCount(0);
-  await expect(f.page.locator(`[data-pj-remove="${PROJECT_ROOT}"]`)).toBeVisible();
-  const registry = JSON.parse(f.environment.fs.readTextFile(REGISTRY_FILE));
-  assert.deepEqual(registry.projects, [PROJECT_ROOT], '只移除不存在的项目目录');
+  await expect(f.page.locator(`[data-pj-remove="${t_PROJECT_ROOT}"]`)).toBeVisible();
+  const registry = JSON.parse(f.environment.fs.readTextFile(t_REGISTRY_FILE));
+  assert.deepEqual(registry.projects, [t_PROJECT_ROOT], '只移除不存在的项目目录');
 });
 
 /** 场景：隐藏模块的旧深链回退到需求。单号 REQ-20261025-001（来源 app-boundary-completion.mjs#navigationAndVisibilityRules、restore-completion.mjs#snapshotRejectsDeletedDrawerAndInvalidModes）。 单号 REQ-20260911-002（来源 hide-marketing-release-20260911-002.test.mjs）。 单号 REQ-20260909-013（来源 hide-modules-20260909-013.test.mjs）。 */
 test('SC-PROJECT-05 隐藏模块旧深链回落需求', async t => {
   // 输入：空看板；分别直接打开 files/oncall/marketing/release 旧深链（lite 动态端口取当前页源）
-  const f = await openBoard(t);
+  const f = await t_openBoard(t);
   for (const view of ['files', 'oncall', 'marketing', 'release']) {
     const url = new URL(f.page.url());
     url.searchParams.set('view', view);
@@ -143,7 +143,7 @@ test('SC-PROJECT-05 隐藏模块旧深链回落需求', async t => {
 /** 场景：初始化预检成功后按钮明确进入人工确认步骤。单号 REQ-20261025-001（来源 app-residual-completion.mjs#projectPreviewEligibilityAndLabels）。 单号 BUG-20261026-001（来源 project-preview-bug-20261026-001.test.mjs）。 */
 test('SC-PROJECT-06 预检后显示确认初始化按钮', async t => {
   // 输入：尚未初始化的 /mock/new-project；填写绝对路径并解析
-  const f = await openProjects(t, { seed(fs) { fs.mkdirSync('/mock/new-project', { recursive: true }); } });
+  const f = await f_openProjects(t, { seed(fs) { fs.mkdirSync('/mock/new-project', { recursive: true }); } });
   await f.page.locator('#projPath').fill('/mock/new-project');
   await f.page.locator('#projSubmit').click();
   // 预期 1：显示实际写入位置，提交按钮切换为「确认初始化」
@@ -158,7 +158,7 @@ test('SC-PROJECT-07 导入已有项目与落位', async t => {
   // 输入：第二项目 /mock/second 有标准看板目录与 config（lite 多项目独立播种；原 Git
   // worktree 承接口径随 lite 化退役）；管理项目→导入模式，填写第二项目路径（带首尾空格）后提交
   const other = '/mock/second';
-  const f = await openProjects(t, { seed(fs) {
+  const f = await f_openProjects(t, { seed(fs) {
     for (const name of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks']) fs.mkdirSync(`${other}/agent-team-board/${name}`, { recursive: true });
     fs.writeFileSync(`${other}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, date: '20261008', counters: { requirement: 0, bug: 0 } }));
   } });
@@ -167,8 +167,8 @@ test('SC-PROJECT-07 导入已有项目与落位', async t => {
   await f.page.locator('#projSubmit').click();
   // 预期 1：注册表和选择器包含第二项目，当前项目切换过去
   await expect(f.page.locator('#projectSel')).toHaveValue(other);
-  const registry = JSON.parse(f.environment.fs.readTextFile(REGISTRY_FILE));
-  assert.deepEqual(registry.projects, [PROJECT_ROOT, other], '导入后注册表包含两个项目');
+  const registry = JSON.parse(f.environment.fs.readTextFile(t_REGISTRY_FILE));
+  assert.deepEqual(registry.projects, [t_PROJECT_ROOT, other], '导入后注册表包含两个项目');
   // 预期 2：一次导入仅注册一次，不发 init 请求（不覆盖已有配置）
   assert.equal(f.requests('POST', '/api/register').length, 1, '一次导入仅注册一次');
   assert.equal(f.requests('POST', '/api/init').length, 0, '导入已有项目不能重新初始化');
@@ -178,9 +178,9 @@ test('SC-PROJECT-07 导入已有项目与落位', async t => {
 test('SC-PROJECT-09 导入迟到不改变当前项目', async t => {
   // 输入：主项目已有一条待接受需求；第三项目 /mock/late 有标准看板目录与 config；其导入的
   // 注册 POST 响应被闸门挂起
-  const seeded = item(1, { title: '主项目原需求' });
+  const seeded = t_item(1, { title: '主项目原需求' });
   const late = '/mock/late';
-  const f = await openProjects(t, boardData({ items: [seeded], seed(fs) {
+  const f = await f_openProjects(t, t_boardData({ items: [seeded], seed(fs) {
     for (const name of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks']) fs.mkdirSync(`${late}/agent-team-board/${name}`, { recursive: true });
     fs.writeFileSync(`${late}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, date: '20261008', counters: { requirement: 0, bug: 0 } }));
   } }));
@@ -192,18 +192,18 @@ test('SC-PROJECT-09 导入迟到不改变当前项目', async t => {
     await f.page.locator('#projPath').fill(late);
     await f.page.locator('#projSubmit').click();
     await expect.poll(() => f.requests('POST', '/api/register').length).toBe(1);
-    await f.page.locator('#projectSel').selectOption(PROJECT_ROOT);
-    await expect(f.page.locator('#projectSel')).toHaveValue(PROJECT_ROOT);
+    await f.page.locator('#projectSel').selectOption(t_PROJECT_ROOT);
+    await expect(f.page.locator('#projectSel')).toHaveValue(t_PROJECT_ROOT);
     // 输入：② 释放迟到的注册响应
     gate.resolve();
     await expect.poll(() => f.requests('POST', '/api/register').filter(r => r.response).length).toBe(1);
     // 预期 1：导入完成即切换（与 SC-PROJECT-07 同口径，迟到响应不丢失切换）——选择器落到 /mock/late
     await expect(f.page.locator('#projectSel')).toHaveValue(late);
     // 预期 2：注册表收录两项目、零 init 请求（迟到导入不重新初始化）
-    assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(REGISTRY_FILE)).projects, [PROJECT_ROOT, late], '迟到导入仍完成入册');
+    assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_REGISTRY_FILE)).projects, [t_PROJECT_ROOT, late], '迟到导入仍完成入册');
     assert.equal(f.requests('POST', '/api/init').length, 0, '迟到导入不能重新初始化');
     // 输入：③ 切回主项目
-    await f.page.locator('#projectSel').selectOption(PROJECT_ROOT);
+    await f.page.locator('#projectSel').selectOption(t_PROJECT_ROOT);
     // 预期 3：主项目数据完好——原需求仍可见可读
     await expect(f.page.locator('#reqView')).toBeVisible();
     await expect(f.page.locator(`#reqList .req-row[data-id="${seeded.id}"]`)).toBeVisible();
@@ -213,22 +213,22 @@ test('SC-PROJECT-09 导入迟到不改变当前项目', async t => {
 /** 场景：未初始化目录不能作为已有项目导入。单号 REQ-20261025-001（来源 project-manage.mjs#importProjectFlow）。 单号 REQ-20260830-001（来源 multi-project.test.mjs）。 */
 test('SC-PROJECT-08 拒绝导入未初始化目录', async t => {
   // 输入：空目录 /mock/not-initialized；导入模式提交该路径
-  const f = await openProjects(t, { seed(fs) { fs.mkdirSync('/mock/not-initialized', { recursive: true }); } });
+  const f = await f_openProjects(t, { seed(fs) { fs.mkdirSync('/mock/not-initialized', { recursive: true }); } });
   await f.page.locator('#projMode').selectOption('import');
   await f.page.locator('#projPath').fill('/mock/not-initialized');
   await f.page.locator('#projSubmit').click();
   // 预期 1：显示未初始化提示，当前项目与注册表保持
   await expect(f.page.locator('#projNotice')).toContainText(/没有看板数据/);
-  await expect(f.page.locator('#projectSel')).toHaveValue(PROJECT_ROOT);
+  await expect(f.page.locator('#projectSel')).toHaveValue(t_PROJECT_ROOT);
   // 预期 2：不生成看板，不污染注册表
   assert.equal(f.environment.fs.exists('/mock/not-initialized/agent-team-board'), false, '导入失败不能创建看板');
-  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(REGISTRY_FILE)).projects, [PROJECT_ROOT], '失败导入不应污染注册表');
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_REGISTRY_FILE)).projects, [t_PROJECT_ROOT], '失败导入不应污染注册表');
 });
 
 /** 场景：注册表读取失败时新建表单目标条明确报错并禁用提交（不猜测项目名），经选择器重试成功后恢复。单号 REQ-20261031-004（来源 app-residual-completion.mjs#projectPreviewEligibilityAndLabels）。 单号 BUG-20260921-011（来源 bug-20260921-011.test.mjs T5/T6 失败态与重试接线段）。 */
 test('SC-PROJECT-10 注册表失败禁用创建并重试恢复', async t => {
   // 输入：首轮 GET /api/health 注入一次性 503「注册表暂不可读」（项目列表进入失败态）
-  const f = await openBoard(t, { faults: [{ method: 'GET', path: '/api/health', status: 503, body: { error: '注册表暂不可读' }, once: true }] });
+  const f = await t_openBoard(t, { faults: [{ method: 'GET', path: '/api/health', status: 503, body: { error: '注册表暂不可读' }, once: true }] });
   // 预期 1：项目选择器进入失败态——出现「加载失败，点此重试」占位
   await expect(f.page.locator('#projectSel')).toContainText('加载失败');
   // 输入：打开新建表单看目标项目条
@@ -240,7 +240,7 @@ test('SC-PROJECT-10 注册表失败禁用创建并重试恢复', async t => {
   // 输入：保持表单开着，通过选择器的重试占位触发注册表重拉
   await f.page.locator('#projectSel').selectOption('__retry__');
   // 预期 3：重试成功后目标条恢复当前项目与路径，提交恢复可用
-  await expect(f.page.locator('#newProjBanner')).toContainText(PROJECT_ROOT);
+  await expect(f.page.locator('#newProjBanner')).toContainText(t_PROJECT_ROOT);
   await expect(f.page.locator('#fSubmit')).toBeEnabled();
   await expect(f.page.locator('#fSubmitAccept')).toBeEnabled();
 });
@@ -252,21 +252,21 @@ test('SC-PROJECT-10 注册表失败禁用创建并重试恢复', async t => {
  * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#navigationAndVisibilityRules 深链/选择器段）。
  */
 test('SC-PROJECT-11 深链保留项目与模块且不改注册表', async t => {
-  const f = await openBoard(t);
+  const f = await t_openBoard(t);
   // 输入：带 project+view=runs 深链重进
   const url = new URL(f.page.url());
   url.searchParams.set('view', 'runs');
   await f.page.goto(url.href);
   // 预期 1：深链模块与项目选择器落位
   await expect(f.page.locator('#runsView')).toBeVisible();
-  await expect(f.page.locator('#projectSel')).toHaveValue(PROJECT_ROOT);
+  await expect(f.page.locator('#projectSel')).toHaveValue(t_PROJECT_ROOT);
   // 输入：带未注册项目 /mock/deep-view 的深链重进（无看板数据）
   url.searchParams.set('project', '/mock/deep-view');
   await f.page.goto(url.href);
   // 预期 2：选择器补入未注册的深链项目展示
   await expect(f.page.locator('#projectSel')).toHaveValue('/mock/deep-view');
   // 预期 3：注册表文件不被深链改写（仍只有主项目）
-  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(REGISTRY_FILE)).projects, [PROJECT_ROOT], '深链补入选择器不能改写注册表');
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_REGISTRY_FILE)).projects, [t_PROJECT_ROOT], '深链补入选择器不能改写注册表');
 });
 
 /**
@@ -276,7 +276,7 @@ test('SC-PROJECT-11 深链保留项目与模块且不改注册表', async t => {
  * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#moduleDispatchPreservesRestoreAndReleaseOrder 页签恢复段）。
  */
 test('SC-PROJECT-12 构建页签快照恢复与未知模块回落', async t => {
-  const f = await openBoard(t);
+  const f = await t_openBoard(t);
   // 输入：写入浏览快照（build 子页签 branches），带 view=build 重进
   await f.page.evaluate(([key, snapshot]) => sessionStorage.setItem(key, JSON.stringify(snapshot)),
     ['atb.viewstate:/mock/project', { v: 1, view: 'build', build: { tab: 'branches' } }]);
@@ -300,11 +300,11 @@ test('SC-PROJECT-12 构建页签快照恢复与未知模块回落', async t => {
  * 单号 REQ-20261031-004（来源 app-residual-completion.mjs#closeProjectPanelClearsConfirmationBeforeFocus 关闭段）。
  */
 test('SC-PROJECT-13 关闭面板清确认并还焦点', async t => {
-  const f = await openBoard(t);
+  const f = await t_openBoard(t);
   await f.page.locator('#btnProjManage').click();
   await expect(f.page.locator('#projModalWrap')).toBeVisible();
   // 输入：触发单项移出确认后关闭面板（明确不恢复焦点的关闭路径）
-  await f.page.locator(`[data-pj-remove="${PROJECT_ROOT}"]`).click();
+  await f.page.locator(`[data-pj-remove="${t_PROJECT_ROOT}"]`).click();
   await expect(f.page.locator('#projRemoveOk')).toBeVisible();
   await f.page.locator('#projClose').click();
   // 预期 1：面板与移出确认一并隐藏
@@ -324,12 +324,12 @@ test('SC-PROJECT-13 关闭面板清确认并还焦点', async t => {
  * 单号 REQ-20261031-004（来源 board-snapshot.mjs 快照项目隔离段）。 单号 BUG-20261102-001（来源 bug-20261102-001.test.mjs，切项目需求档位不跨项目串档）。
  */
 test('SC-PROJECT-14 浏览快照项目隔离', async t => {
-  const a = item(1, { status: 'accepted' }), done = item(2, { status: 'done' });
+  const a = t_item(1, { status: 'accepted' }), done = t_item(2, { status: 'done' });
   const second = '/mock/snap-second';
-  const f = await openBoard(t, boardData({ items: [a, done], seed(fs) {
+  const f = await t_openBoard(t, t_boardData({ items: [a, done], seed(fs) {
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks']) fs.mkdirSync(`${second}/agent-team-board/${dir}`, { recursive: true });
     fs.writeFileSync(`${second}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, date: '20261008', counters: { requirement: 0, bug: 0 } }));
-    fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, second] }));
+    fs.writeFileSync(t_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [t_PROJECT_ROOT, second] }));
   } }));
   // 输入：主项目切「已接受」档（快照落盘）
   await f.page.locator('#filterBar [data-filter="accepted"]').click();
@@ -338,7 +338,7 @@ test('SC-PROJECT-14 浏览快照项目隔离', async t => {
   await f.page.locator('#projectSel').selectOption(second);
   await f.page.locator('#filterBar [data-filter="done"]').click();
   await expect(f.page.locator('#filterBar [data-filter="done"]')).toHaveClass(/active/);
-  await f.page.locator('#projectSel').selectOption(PROJECT_ROOT);
+  await f.page.locator('#projectSel').selectOption(t_PROJECT_ROOT);
   await f.page.reload();
   // 预期：第二项目的「已完成」档不串扰主项目——done 不为 active，主项目回默认档
   await expect(f.page.locator('#filterBar [data-filter="done"]')).not.toHaveClass(/active/);
@@ -353,30 +353,30 @@ test('SC-PROJECT-14 浏览快照项目隔离', async t => {
  */
 test('SC-PROJECT-17 移出项目三态与列表收敛', async t => {
   // 输入：【文件】三个已注册项目及主项目条目；【界面】依次移出第三项目、当前主项目、剩余第二项目并确认。
-  const a = item(1), other = '/mock/remove-second', third = '/mock/remove-third';
-  const f = await openBoard(t, boardData({ items: [a], seed(fs) {
+  const a = t_item(1), other = '/mock/remove-second', third = '/mock/remove-third';
+  const f = await t_openBoard(t, t_boardData({ items: [a], seed(fs) {
     for (const root of [other, third]) {
       for (const dir of ['data/requirements', 'data/bugs', 'runtime/status']) fs.mkdirSync(`${root}/agent-team-board/${dir}`);
       fs.writeFileSync(`${root}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, counters: { requirement: 0, bug: 0 } }));
     }
-    fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, other, third] }));
+    fs.writeFileSync(t_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [t_PROJECT_ROOT, other, third] }));
   } }));
-  await openItem(f, a.id);
+  await t_openItem(f, a.id);
   await f.page.locator('#btnProjManage').click();
   await expect(f.page.locator('#projMode')).toHaveValue('init');
   await f.page.locator(`[data-pj-remove="${third}"]`).click();
   await f.page.locator('#projRemoveOk').click();
-  await expect(f.page.locator('#projectSel')).toHaveValue(PROJECT_ROOT);
-  await expect(f.page.locator(SEL.drawerTitle)).toContainText(a.title);
-  await f.page.locator(`[data-pj-remove="${PROJECT_ROOT}"]`).click();
+  await expect(f.page.locator('#projectSel')).toHaveValue(t_PROJECT_ROOT);
+  await expect(f.page.locator(t_SEL.drawerTitle)).toContainText(a.title);
+  await f.page.locator(`[data-pj-remove="${t_PROJECT_ROOT}"]`).click();
   await f.page.locator('#projRemoveOk').click();
   await expect(f.page.locator('#projectSel')).toHaveValue(other);
-  await expect(f.page.locator(SEL.drawerTitle)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.drawerTitle)).toHaveCount(0);
   await f.page.locator(`[data-pj-remove="${other}"]`).click();
   await f.page.locator('#projRemoveOk').click();
   await expect(f.page.locator('#noProjectCard')).toBeVisible();
-  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(REGISTRY_FILE)).projects, [], '最后项目移出后注册表应为空');
-  for (const root of [PROJECT_ROOT, other, third]) assert.equal(f.environment.fs.exists(`${root}/agent-team-board`), true, '移出不能删除项目数据');
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_REGISTRY_FILE)).projects, [], '最后项目移出后注册表应为空');
+  for (const root of [t_PROJECT_ROOT, other, third]) assert.equal(f.environment.fs.exists(`${root}/agent-team-board`), true, '移出不能删除项目数据');
   assert.equal(f.requests('POST', '/api/project/remove').length, 3, '三个明确确认各移出一次');
 });
 
@@ -389,7 +389,7 @@ test('SC-PROJECT-17 移出项目三态与列表收敛', async t => {
 test('SC-PROJECT-18 重复导入与注册表失败恢复', async t => {
   // 输入：【文件】未注册的已初始化第二项目；【界面】导入两次，挂起一次health故障，经选择器重试。
   const other = '/mock/import-again';
-  const f = await openProjects(t, { seed(fs) {
+  const f = await f_openProjects(t, { seed(fs) {
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status']) fs.mkdirSync(`${other}/agent-team-board/${dir}`);
     fs.writeFileSync(`${other}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, counters: { requirement: 0, bug: 0 } }));
   } });
@@ -404,12 +404,12 @@ test('SC-PROJECT-18 重复导入与注册表失败恢复', async t => {
   const calls = f.requests('POST', '/api/register');
   assert.equal(calls.length, 2, '每次显式导入各请求一次');
   assert.equal(calls[1].serverResponse.json.root, other, '重复导入仍落位同一真实项目');
-  const registry = f.environment.fs.readTextFile(REGISTRY_FILE);
+  const registry = f.environment.fs.readTextFile(t_REGISTRY_FILE);
   assert.equal(JSON.parse(registry).projects.filter(root => root === other).length, 1, '重复导入不能重复注册');
   await f.environment.http.injectFault({ method: 'GET', path: '/api/health', status: 503, body: { error: '注册表临时不可读' }, once: true });
   await f.page.reload();
   await expect(f.page.locator('#projectSel')).toContainText('加载失败');
-  assert.equal(f.environment.fs.readTextFile(REGISTRY_FILE), registry, '读取失败不能清空注册表');
+  assert.equal(f.environment.fs.readTextFile(t_REGISTRY_FILE), registry, '读取失败不能清空注册表');
   await f.page.locator('#projectSel').selectOption('__retry__');
   await expect(f.page.locator('#projectSel')).toHaveValue(other);
   assert.equal(f.requests('POST', '/api/init').length, 0, '已有项目导入及重读不能重新初始化');
@@ -423,7 +423,7 @@ test('SC-PROJECT-18 重复导入与注册表失败恢复', async t => {
  */
 test('SC-PROJECT-19 检测在途与静默复扫', async t => {
   // 输入：【文件】注册主项目和缺失目录；【界面】挂起真实扫描响应，检测后确认批量移出。
-  const f = await openProjects(t, { seed(fs) { fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, '/mock/vanished'] })); } });
+  const f = await f_openProjects(t, { seed(fs) { fs.writeFileSync(t_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [t_PROJECT_ROOT, '/mock/vanished'] })); } });
   await expect(f.page.locator('#projScanSummary')).toContainText('不存在 1 项');
   const gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'POST', path: '/api/project/scan', phase: 'response', wait: gate.promise, once: true });
@@ -437,7 +437,7 @@ test('SC-PROJECT-19 检测在途与静默复扫', async t => {
     await expect(f.page.locator('#projNotice')).toContainText('成功 1 项');
     await expect(f.page.locator('#projScanSummary')).toContainText('不存在 0 项');
     await expect(f.page.locator('#projNotice')).toContainText('成功 1 项');
-    assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(REGISTRY_FILE)).projects, [PROJECT_ROOT], '静默复扫不能恢复失效项目');
+    assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_REGISTRY_FILE)).projects, [t_PROJECT_ROOT], '静默复扫不能恢复失效项目');
     assert.equal(f.requests('POST', '/api/project/remove-missing').length, 1, '只按一次人工确认移出');
   } finally { gate.resolve(); }
 });
@@ -450,21 +450,21 @@ test('SC-PROJECT-19 检测在途与静默复扫', async t => {
  */
 test('SC-PROJECT-20 切项目清理选择并重发搜索', async t => {
   // 输入：【文件】两个项目相同单号、不同标题；【界面】搜索共享词，勾选并打开详情，再切项目。
-  const a = item(1, { title: '共享词 主项目' }), other = '/mock/search-second';
-  const f = await openBoard(t, boardData({ items: [a], seed(fs) {
+  const a = t_item(1, { title: '共享词 主项目' }), other = '/mock/search-second';
+  const f = await t_openBoard(t, t_boardData({ items: [a], seed(fs) {
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status']) fs.mkdirSync(`${other}/agent-team-board/${dir}`);
     fs.writeFileSync(`${other}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, counters: { requirement: 1, bug: 0 } }));
     fs.writeFileSync(`${other}/agent-team-board/runtime/status/${a.id}.json`, JSON.stringify({ ...a, title: '共享词 第二项目' }));
     fs.writeFileSync(`${other}/agent-team-board/data/requirements/${a.id}/README.md`, '# 共享词 第二项目\n');
-    fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, other] }));
+    fs.writeFileSync(t_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [t_PROJECT_ROOT, other] }));
   } }));
-  await f.page.locator(SEL.searchInput).fill('共享词'); await f.page.locator(SEL.searchInput).press('Enter');
-  await expect(f.page.locator(SEL.reqRows)).toHaveCount(1);
-  await f.page.locator(SEL.selectAllButton).click(); await openItem(f, a.id);
+  await f.page.locator(t_SEL.searchInput).fill('共享词'); await f.page.locator(t_SEL.searchInput).press('Enter');
+  await expect(f.page.locator(t_SEL.reqRows)).toHaveCount(1);
+  await f.page.locator(t_SEL.selectAllButton).click(); await t_openItem(f, a.id);
   await f.page.locator('#projectSel').selectOption(other);
-  await expect(f.page.locator(SEL.cardTitle)).toHaveText(['共享词 第二项目']);
-  await expect(f.page.locator(SEL.drawerTitle)).toHaveCount(0);
-  await expect(f.page.locator(SEL.listCheckedInputs)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.cardTitle)).toHaveText(['共享词 第二项目']);
+  await expect(f.page.locator(t_SEL.drawerTitle)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.listCheckedInputs)).toHaveCount(0);
   assert.equal(new URL(f.page.url()).searchParams.get('project'), other, 'URL应同步新项目');
   assert.ok(f.requests('GET', '/api/search').some(r => new URLSearchParams(r.query).get('project') === other), '非空搜索应按新项目重发');
   const before = f.requests('GET', '/api/board').length;
@@ -482,17 +482,17 @@ test('SC-PROJECT-20 切项目清理选择并重发搜索', async t => {
 test('SC-PROJECT-21 全失效目录移出后无项目', async t => {
   // 输入：【文件】两个缺失目录注册、主项目在移出记忆中；【界面】深链失效目录，检测后批量确认移出全部。
   const vanished = ['/mock/vanished-a', '/mock/vanished-b'];
-  const f = await openBoard(t, { seed(fs) {
-    const registry = JSON.parse(fs.readTextFile(REGISTRY_FILE));
-    fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ ...registry, projects: vanished, removed: [...registry.removed, PROJECT_ROOT] }));
+  const f = await t_openBoard(t, { seed(fs) {
+    const registry = JSON.parse(fs.readTextFile(t_REGISTRY_FILE));
+    fs.writeFileSync(t_REGISTRY_FILE, JSON.stringify({ ...registry, projects: vanished, removed: [...registry.removed, t_PROJECT_ROOT] }));
   } });
   const url = new URL(f.page.url()); url.searchParams.set('project', vanished[0]); await f.page.goto(url.href);
   await f.page.locator('#btnProjManage').click(); await f.page.locator('#projScanBtn').click();
   await expect(f.page.locator('#projScanSummary')).toContainText('共 2 项，不存在 2 项');
   await f.page.locator('#projRemoveMissingBtn').click(); await f.page.locator('#projBatchOk').click();
   await expect(f.page.locator('#noProjectCard')).toBeVisible();
-  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(REGISTRY_FILE)).projects, [], '全部失效项目应从注册表移出');
-  assert.equal(f.environment.fs.exists(BOARD_ROOT), true, '注册表清空不能删除真实项目数据');
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_REGISTRY_FILE)).projects, [], '全部失效项目应从注册表移出');
+  assert.equal(f.environment.fs.exists(t_BOARD_ROOT), true, '注册表清空不能删除真实项目数据');
   await f.page.reload(); await expect(f.page.locator('#noProjectCard')).toBeVisible();
   assert.equal(f.requests('POST', '/api/project/remove-missing').length, 1, '确认一次只批量移出一次');
 });
@@ -505,31 +505,31 @@ test('SC-PROJECT-21 全失效目录移出后无项目', async t => {
  */
 test('SC-PROJECT-22 启动优先级与失效快照恢复矩阵', async t => {
   // 输入：【文件】两个注册项目；【浏览器存储】保存第二项目及runs快照，主项目另一快照；【界面】逐步移除URL项目、保存选择，恢复旧页签和失效详情。
-  const a = item(1), other = '/mock/restore-second';
-  const f = await openBoard(t, boardData({ items: [a], seed(fs) {
+  const a = t_item(1), other = '/mock/restore-second';
+  const f = await t_openBoard(t, t_boardData({ items: [a], seed(fs) {
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status']) fs.mkdirSync(`${other}/agent-team-board/${dir}`);
     fs.writeFileSync(`${other}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, counters: { requirement: 0, bug: 0 } }));
-    const registry = JSON.parse(fs.readTextFile(REGISTRY_FILE)); registry.projects.push(other); fs.writeFileSync(REGISTRY_FILE, JSON.stringify(registry));
+    const registry = JSON.parse(fs.readTextFile(t_REGISTRY_FILE)); registry.projects.push(other); fs.writeFileSync(t_REGISTRY_FILE, JSON.stringify(registry));
   } }));
   await f.page.evaluate(([root, other]) => {
     localStorage.setItem('atb.project', other);
     sessionStorage.setItem(`atb.viewstate:${other}`, JSON.stringify({ v: 1, view: 'runs', batchMode: 'develop' }));
     sessionStorage.setItem(`atb.viewstate:${root}`, JSON.stringify({ v: 1, view: 'runs' }));
-  }, [PROJECT_ROOT, other]);
+  }, [t_PROJECT_ROOT, other]);
   const url = new URL(f.page.url()); url.searchParams.set('view', 'build'); await f.page.goto(url.href);
-  await expect(f.page.locator('#projectSel')).toHaveValue(PROJECT_ROOT); await expect(f.page.locator('#buildView')).toBeVisible();
+  await expect(f.page.locator('#projectSel')).toHaveValue(t_PROJECT_ROOT); await expect(f.page.locator('#buildView')).toBeVisible();
   await f.page.evaluate(other => localStorage.setItem('atb.project', other), other);
   url.searchParams.delete('project'); url.searchParams.delete('view'); await f.page.goto(url.href);
   await expect(f.page.locator('#projectSel')).toHaveValue(other); await expect(f.page.locator('#runsView')).toBeVisible();
   await f.page.evaluate(root => {
     localStorage.removeItem('atb.project');
     sessionStorage.setItem(`atb.viewstate:${root}`, JSON.stringify({ v: 1, view: 'bad', batchMode: 'commit', drawer: { id: 'deleted' }, searchQ: '恢复词' }));
-  }, PROJECT_ROOT);
+  }, t_PROJECT_ROOT);
   await f.page.goto(url.href);
-  await expect(f.page.locator('#projectSel')).toHaveValue(PROJECT_ROOT); await expect(f.page.locator('#reqView')).toBeVisible();
-  await expect(f.page.locator(SEL.searchInput)).toHaveValue('恢复词'); await expect(f.page.locator(SEL.drawerTitle)).toHaveCount(0);
+  await expect(f.page.locator('#projectSel')).toHaveValue(t_PROJECT_ROOT); await expect(f.page.locator('#reqView')).toBeVisible();
+  await expect(f.page.locator(t_SEL.searchInput)).toHaveValue('恢复词'); await expect(f.page.locator(t_SEL.drawerTitle)).toHaveCount(0);
   assert.equal(f.requests('GET', '/api/item/deleted').length, 0, '失效详情不能读取');
-  await f.page.evaluate(([root, id]) => sessionStorage.setItem(`atb.viewstate:${root}`, JSON.stringify({ v: 1, view: 'status', batchMode: 'commit', drawer: { id, tab: 'unknown.md' } })), [PROJECT_ROOT, a.id]);
+  await f.page.evaluate(([root, id]) => sessionStorage.setItem(`atb.viewstate:${root}`, JSON.stringify({ v: 1, view: 'status', batchMode: 'commit', drawer: { id, tab: 'unknown.md' } })), [t_PROJECT_ROOT, a.id]);
   await f.page.goto(url.href);
   await expect(f.page.locator('#drawer [data-tab="info"]')).toHaveClass(/active/);
   await f.page.getByRole('button', { name: '任务', exact: true }).click();
@@ -546,12 +546,12 @@ test('SC-PROJECT-22 启动优先级与失效快照恢复矩阵', async t => {
 test('SC-PROJECT-23 批量移出复核目录恢复与并发移出', async t => {
   // 输入：【文件】主项目与失效目录；【界面】扫描后外部恢复目录再确认，随后再次失效并扫描，用另一真实页面移出，再确认旧扫描。
   const vanished = '/mock/recovered';
-  const f = await openProjects(t, { seed(fs) { const registry = JSON.parse(fs.readTextFile(REGISTRY_FILE)); registry.projects.push(vanished); fs.writeFileSync(REGISTRY_FILE, JSON.stringify(registry)); } });
+  const f = await f_openProjects(t, { seed(fs) { const registry = JSON.parse(fs.readTextFile(t_REGISTRY_FILE)); registry.projects.push(vanished); fs.writeFileSync(t_REGISTRY_FILE, JSON.stringify(registry)); } });
   await f.page.locator('#projScanBtn').click(); await expect(f.page.locator('#projScanSummary')).toContainText('不存在 1 项');
   liteFs.mkdirSync(vanished);
   await f.page.locator('#projRemoveMissingBtn').click(); await f.page.locator('#projBatchOk').click();
   await expect(f.page.locator('#projNotice')).toContainText('成功 0 项，跳过 1 项');
-  assert.ok(JSON.parse(f.environment.fs.readTextFile(REGISTRY_FILE)).projects.includes(vanished), '恢复存在的目录不能被移出');
+  assert.ok(JSON.parse(f.environment.fs.readTextFile(t_REGISTRY_FILE)).projects.includes(vanished), '恢复存在的目录不能被移出');
   liteFs.rmdirSync(vanished); await f.page.locator('#projScanBtn').click(); await expect(f.page.locator('#projScanSummary')).toContainText('不存在 1 项');
   const otherPage = await f.context.newPage();
   try {
@@ -560,7 +560,7 @@ test('SC-PROJECT-23 批量移出复核目录恢复与并发移出', async t => {
     await expect(otherPage.locator(`[data-pj-remove="${vanished}"]`)).toHaveCount(0);
     await f.page.locator('#projRemoveMissingBtn').click(); await f.page.locator('#projBatchOk').click();
     await expect(f.page.locator('#projNotice')).toContainText('成功 0 项，跳过 1 项');
-    assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(REGISTRY_FILE)).projects, [PROJECT_ROOT], '并发移出的目录不能重复登记');
+    assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_REGISTRY_FILE)).projects, [t_PROJECT_ROOT], '并发移出的目录不能重复登记');
     assert.equal(f.environment.git.t_log().length, 0, '目录扫描和注册表管理不应产生Git提交');
   } finally { await otherPage.close(); }
 });
@@ -570,7 +570,7 @@ test('SC-PROJECT-23 批量移出复核目录恢复与并发移出', async t => {
  * 单号 BUG-20260921-011（来源 bug-20260921-011.test.mjs 首帧占位与宽度稳定段）。 */
 test('SC-PROJECT-24 选择器加载中占位不塌缩', async t => {
   // 输入：正常装载后挂起 /api/health 回包，整页刷新复现「列表加载中」首帧
-  const f = await openBoard(t);
+  const f = await t_openBoard(t);
   const gate = Promise.withResolvers();
   t.after(() => gate.resolve());
   await f.environment.http.injectFault({ method: 'GET', path: '/api/health', phase: 'response', wait: gate.promise });
@@ -587,6 +587,6 @@ test('SC-PROJECT-24 选择器加载中占位不塌缩', async t => {
   gate.resolve();
   // 预期 2：加载完成选项就位，加载中占位消失（异步谓词走 expect.poll 重试——直接把
   // Promise 塞给 expect 会在满载下拖过测试收尾，页面拆除后在途调用变 unhandledRejection）
-  await expect.poll(() => sel.locator('option').evaluateAll(os => os.map(o => o.value)).then(v => v.includes(PROJECT_ROOT)), { timeout: 10_000 }).toBe(true);
+  await expect.poll(() => sel.locator('option').evaluateAll(os => os.map(o => o.value)).then(v => v.includes(t_PROJECT_ROOT)), { timeout: 10_000 }).toBe(true);
   await expect(sel).not.toContainText('加载项目中');
 });

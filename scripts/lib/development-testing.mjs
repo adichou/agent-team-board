@@ -33,7 +33,7 @@ const f_fail = (reason, extra = {}) => ({ ok: false, reason, ...extra });
 
 // 校验 Mock 环境选择：输入当前项目根与库选择草稿，输出可否启用及不可用原因。
 // selection：{ stack?, library: { name, source, location, revision }, confirmed? }
-export function validateDevelopmentTestingSelection(projectRoot, selection) {
+export function i_validateDevelopmentTestingSelection(projectRoot, selection) {
   if (!selection || typeof selection !== 'object') return f_fail('库选择必须是对象');
   const stack = selection.stack ?? 'node-js';
   if (stack !== 'node-js') return f_fail(`首期仅支持 Node.js 应用（stack=${stack}），其他技术栈暂不支持`);

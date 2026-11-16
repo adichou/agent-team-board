@@ -9,12 +9,12 @@
 // 项目解析口径与 testing-routes 一致（注册表校验 + realpath 归一）但独立实现，不改动
 // REQ-20261007-001 既有函数（其套件内源码 SHA 自证不受影响）。
 import fs from 'litenvi-node/lite-fs.mjs';
-import os from 'node:os';
+import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
-import { dataDirFrom, resolveItemDir } from './core.mjs';
-import { resolveCaseRef } from './case-source.mjs';
-import { runCase } from './case-run.mjs';
-import { runCoverage } from './case-coverage.mjs';
+import { i_dataDirFrom, i_resolveItemDir } from './core.mjs';
+import { i_resolveCaseRef } from './case-source.mjs';
+import { i_runCase } from './case-run.mjs';
+import { i_runCoverage } from './case-coverage.mjs';
 
 const f_REGISTRY_PATH = () => process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
 
@@ -53,7 +53,7 @@ function f_resolveProject(u) {
   return fs.realpathSync(raw);
 }
 
-export async function handleCaseApiRoutes(req, res, u, pathname) {
+export async function i_handleCaseApiRoutes(req, res, u, pathname) {
   if (pathname !== '/api/testing/case-source' && pathname !== '/api/testing/case-run' && pathname !== '/api/testing/case-coverage') return false;
   try {
     if (req.method === 'GET' && pathname === '/api/testing/case-source') {
@@ -65,7 +65,7 @@ export async function handleCaseApiRoutes(req, res, u, pathname) {
         f_sendJson(res, 400, { error: '缺少 path/method/lang 参数' });
         return true;
       }
-      const result = resolveCaseRef({ root, path: rel, method, lang });
+      const result = i_resolveCaseRef({ root, path: rel, method, lang });
       if (!result.ok) {
         f_sendJson(res, 400, { error: result.error });
         return true;
@@ -80,7 +80,7 @@ export async function handleCaseApiRoutes(req, res, u, pathname) {
         f_sendJson(res, 400, { error: '缺少 path/method 参数' });
         return true;
       }
-      const result = await runCase({ root, path: body.path, method: body.method });
+      const result = await i_runCase({ root, path: body.path, method: body.method });
       if (!result.ok) {
         f_sendJson(res, 400, { error: result.error, phase: result.phase });
         return true;
@@ -95,10 +95,10 @@ export async function handleCaseApiRoutes(req, res, u, pathname) {
         f_sendJson(res, 400, { error: '缺少 item 参数' });
         return true;
       }
-      const dataDir = dataDirFrom(root);
+      const dataDir = i_dataDirFrom(root);
       if (!dataDir) throw new Error('项目尚未初始化看板数据目录');
-      const { dir: itemDir } = resolveItemDir(dataDir, body.item); // 非法编号 / 不存在在此抛错（400）
-      const result = await runCoverage({ root, itemDir, itemId: body.item });
+      const { dir: itemDir } = i_resolveItemDir(dataDir, body.item); // 非法编号 / 不存在在此抛错（400）
+      const result = await i_runCoverage({ root, itemDir, itemId: body.item });
       f_sendJson(res, 200, result);
       return true;
     }

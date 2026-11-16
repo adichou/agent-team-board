@@ -1,7 +1,7 @@
 // 官网仓库 Controller：只依赖后端 HTTP，不引用 View，也不保存输入草稿。
-import { fetchApi } from './http.mjs';
+import { i_fetchApi } from './http.mjs';
 
-export function createHomepageRepoController(state, homepageRepo = {}) {
+export function i_createHomepageRepoController(state, homepageRepo = {}) {
   Object.assign(homepageRepo, {
     name: '官网仓库',
     description: '所有项目全局共享。修改会影响所有项目后续预检，旧预检失效；历史运行目录快照保持原值。',
@@ -48,7 +48,7 @@ export function createHomepageRepoController(state, homepageRepo = {}) {
     const h = homepageRepo, project = state.project, seq = ++h.seq;
     h.loaded = false; h.busy = false; h.error = null; h.message = '';
     try {
-      const result = await fetchApi('/api/build-publish/config', {}, project);
+      const result = await i_fetchApi('/api/build-publish/config', {}, project);
       if (!isCurrent(project, seq)) return;
       h.value = result.config.homepageRepoRoot;
       h.productId = result.projectProductId;
@@ -66,7 +66,7 @@ export function createHomepageRepoController(state, homepageRepo = {}) {
     h.saveSeq = seq;
     h.busy = true; h.error = null; h.message = '';
     try {
-      const result = await fetchApi('/api/build-publish/config', {
+      const result = await i_fetchApi('/api/build-publish/config', {
         method: 'POST',
         body: { homepageRepoRoot: rootDirectory, productId: projectId },
       }, project);

@@ -6,7 +6,7 @@
 // 已渲染文档内容做业务性接管改写（链接 / 截图指向本域端点），不承担文档渲染本身。
 // API 通道统一 fetchApi 语义：成功返回解析后载荷，非 2xx 抛错（服务端 error 文案优先），
 // 错误由调用方承接（View toast、批量失败清单都依赖抛错语义）。行为覆盖见 web-actions/items-business.mjs。
-import { fetchApi, fetchApiResponse, apiError, apiUrl } from './http.mjs';
+import { i_fetchApi, i_fetchApiResponse, i_apiError, i_apiUrl } from './http.mjs';
 
 // ---------- 创建（REQ-20260910-015 创建并接受 / REQ-20260909-009 截图 / REQ-20260910-028 讨论单） ----------
 
@@ -15,11 +15,11 @@ import { fetchApi, fetchApiResponse, apiError, apiUrl } from './http.mjs';
 // 截图 attachments 形态 { name, base64 }，此处统一映射为服务端 dataBase64（按添加顺序一次提交）。
 // 非 2xx 抛错由调用方承接（保留已填内容与附件供重试；服务端整单拒绝不产生重复条目）。
 // 返回 { kind: 'item', item, accepted } | { kind: 'discussion', discussion }。
-export async function submitNewItem(components, payload, { accept = false } = {}) {
+async function f_submitNewItem(components, payload, { accept = false } = {}) {
   const { type, title, description, attachments = [] } = payload;
   const files = attachments.map((s) => ({ name: s.name, dataBase64: s.base64 }));
   if (type === 'ask') {
-    const res = await fetchApi('/api/discussion', {
+    const res = await i_fetchApi('/api/discussion', {
       method: 'POST',
       body: {
         title,
@@ -29,7 +29,7 @@ export async function submitNewItem(components, payload, { accept = false } = {}
     }, components.state.project);
     return { kind: 'discussion', discussion: res.discussion };
   }
-  const item = await fetchApi('/api/new', {
+  const item = await i_fetchApi('/api/new', {
     method: 'POST',
     body: {
       type,
@@ -48,31 +48,31 @@ export async function submitNewItem(components, payload, { accept = false } = {}
 // REQ-20260908-010 移出计划、REQ-20260910-011 重新接受/接受撤销）。退回已计划
 // （in-progress → planned，REQ-20260927-003）不入映射——撤销需重置回开发中并恢复占用，
 // 首版仅成功提示（drawerAction 显式跳过）。
-export const ACTION_UNDO = {
+const f_ACTION_UNDO = {
   done: { to: 'in-progress' },        // 撤销「确认完成」= 驳回完成
   'in-progress': { to: 'done' },      // 撤销「驳回完成」= 重新确认完成
   accepted: { to: 'submitted' },      // 撤销「接受」= 驳回接受
   submitted: { to: 'accepted' },      // 撤销「驳回接受」= 重新接受
   planned: { to: 'accepted' },        // 撤销「移入计划」= 移出计划
 };
-export function undoTargetFor(to) {
-  return ACTION_UNDO[to]?.to ?? null;
+function f_undoTargetFor(to) {
+  return f_ACTION_UNDO[to]?.to ?? null;
 }
 
 // 原始状态机词表（状态机 submitted → accepted → planned → in-progress → done 的行内文案，
 // 详情页「状态」字段共用；档位派生展示词表见 board.mjs LANE_LABEL）
-export const STATE_LABEL = {
+const f_STATE_LABEL = {
   submitted: '待接受', accepted: '已接受', planned: '已计划', 'in-progress': '开发中', done: '已完成',
 };
 // 流转动作词表（attemptTransition / drawerAction 的默认按钮标签）
-export const ACTION_LABEL = {
+const f_ACTION_LABEL = {
   accepted: '接受', done: '确认完成', 'in-progress': '驳回完成（退回开发）', 'submitted': '驳回接受（退回待接受）',
 };
 
 // 状态流转 POST：force 仅为确认完成越过未答决策的显式口径（服务端仍校验状态机）；
 // 非 2xx 抛错（非法边 / 守卫拒绝均抛服务端 error 文案）。
-export async function postTransition(components, id, to, { force = false } = {}) {
-  return fetchApi(`/api/item/${encodeURIComponent(id)}/status`, {
+async function f_postTransition(components, id, to, { force = false } = {}) {
+  return i_fetchApi(`/api/item/${encodeURIComponent(id)}/status`, {
     method: 'POST',
     body: { to, ...(force ? { force: true } : {}) },
   }, components.state.project);
@@ -113,7 +113,7 @@ async function f_runBatchTransition(components, cfg, ids, { single = false } = {
       // 切换项目后停止尚未发送的请求；在途请求仍绑定原项目。
       if (state[cfg.bucket] !== m) return;
       try {
-        await postTransition(components, id, cfg.to);
+        await f_postTransition(components, id, cfg.to);
         succeeded++;
         cfg.pickSelected(m, state, id);
       } catch (e) {
@@ -200,30 +200,30 @@ const BATCH_FLOWS = {
   },
 };
 
-export function acceptItems(components, ids, { single = false } = {}) {
+function f_acceptItems(components, ids, { single = false } = {}) {
   return f_runBatchTransition(components, BATCH_FLOWS.accept, ids, { single });
 }
-export function moveToPlanItems(components, ids) {
+function f_moveToPlanItems(components, ids) {
   return f_runBatchTransition(components, BATCH_FLOWS.plan, ids, {});
 }
-export function removeFromPlanItems(components, ids, { single = false } = {}) {
+function f_removeFromPlanItems(components, ids, { single = false } = {}) {
   return f_runBatchTransition(components, BATCH_FLOWS.unplan, ids, { single });
 }
-export function rejectToSubmittedItems(components, ids) {
+function f_rejectToSubmittedItems(components, ids) {
   return f_runBatchTransition(components, BATCH_FLOWS.reject, ids, {});
 }
 
 // ---------- 条目详情（抽屉数据通道；渲染归 View） ----------
 
 // 详情纯读：GET /api/item/<id>，返回条目载荷（非 2xx 抛错）。
-export function loadItemDetail(components, id) {
-  return fetchApi(`/api/item/${encodeURIComponent(id)}`, {}, components.state.project);
+function f_loadItemDetail(components, id) {
+  return i_fetchApi(`/api/item/${encodeURIComponent(id)}`, {}, components.state.project);
 }
 
 // 详情加载：纯读收敛进抽屉状态并返回载荷（非 2xx 抛错，View 关抽屉并提示）。
-export async function loadDrawerItem(components, id) {
+async function f_loadDrawerItem(components, id) {
   const { state } = components;
-  const item = await loadItemDetail(components, id);
+  const item = await f_loadItemDetail(components, id);
   state.drawer.item = item;
   return item;
 }
@@ -231,17 +231,17 @@ export async function loadDrawerItem(components, id) {
 // 删除待接受条目（REQ-20260908-003 / REQ-20260923-004）：返回 gitCommit 留痕反馈
 // （committed 含 shortHash / failed 带 reason / skipped 说明原因）或 null（旧服务无反馈）；
 // 非 2xx 抛错（非待接受守卫、条目不存在）。
-export async function deleteItemFlow(components, id) {
+async function f_deleteItemFlow(components, id) {
   const { state } = components;
-  const r = await fetchApi(`/api/item/${encodeURIComponent(id)}`, { method: 'DELETE' }, state.project);
+  const r = await i_fetchApi(`/api/item/${encodeURIComponent(id)}`, { method: 'DELETE' }, state.project);
   return r?.gitCommit ?? null;
 }
 
 // ---------- 改标题 / 编辑内容 / 文档与附件 / 搜索（读取与更新通道；渲染归 View） ----------
 
 // 改标题：仅待接受可改（服务端守卫），文档首行三份同步；返回更新后条目。
-export function renameItemTitle(components, id, title) {
-  return fetchApi(`/api/item/${encodeURIComponent(id)}/title`, {
+function f_renameItemTitle(components, id, title) {
+  return i_fetchApi(`/api/item/${encodeURIComponent(id)}/title`, {
     method: 'POST',
     body: { title },
   }, components.state.project);
@@ -249,8 +249,8 @@ export function renameItemTitle(components, id, title) {
 
 // 编辑内容：部分更新（title / description 至少其一）；返回更新后条目。
 // project 可选：条目编辑侧栏可跨项目编辑他项目条目（缺省用当前项目）。
-export function editItemContent(components, id, payload, project) {
-  return fetchApi(`/api/item/${encodeURIComponent(id)}/content`, {
+function f_editItemContent(components, id, payload, project) {
+  return i_fetchApi(`/api/item/${encodeURIComponent(id)}/content`, {
     method: 'POST',
     body: payload ?? {},
   }, project ?? components.state.project);
@@ -258,71 +258,71 @@ export function editItemContent(components, id, payload, project) {
 
 // 文档读取：仅条目目录白名单文档（服务端守卫）；返回文档载荷。
 // project 可选：同上（编辑侧栏预读他项目条目 README）。
-export function loadItemDoc(components, id, name, project) {
-  return fetchApi(`/api/item/${encodeURIComponent(id)}/doc/${encodeURIComponent(name)}`, {}, project ?? components.state.project);
+function f_loadItemDoc(components, id, name, project) {
+  return i_fetchApi(`/api/item/${encodeURIComponent(id)}/doc/${encodeURIComponent(name)}`, {}, project ?? components.state.project);
 }
 
 // 条目执行策略（依赖 + 模型选择）：GET 读取 / POST 部分保存（服务端校验自依赖与环）。
-export function fetchItemPolicy(components, id) {
-  return fetchApi(`/api/item/${encodeURIComponent(id)}/policy`, {}, components.state.project);
+function f_fetchItemPolicy(components, id) {
+  return i_fetchApi(`/api/item/${encodeURIComponent(id)}/policy`, {}, components.state.project);
 }
-export function saveItemPolicy(components, id, payload) {
-  return fetchApi(`/api/item/${encodeURIComponent(id)}/policy`, {
+function f_saveItemPolicy(components, id, payload) {
+  return i_fetchApi(`/api/item/${encodeURIComponent(id)}/policy`, {
     method: 'POST',
     body: payload ?? {},
   }, components.state.project);
 }
 
 // 条目关联讨论票据（需求详情「讨论纪要」区数据源；讨论模块暂隐藏，模板与机制保留）。
-export function fetchItemTickets(components, id) {
-  return fetchApi(`/api/oncall/tickets?req=${encodeURIComponent(id)}`, {}, components.state.project);
+function f_fetchItemTickets(components, id) {
+  return i_fetchApi(`/api/oncall/tickets?req=${encodeURIComponent(id)}`, {}, components.state.project);
 }
 
 // 服务版本预检探针（BUG-20260909-010 / REQ-20260910-028）：GET 占位附件端点，原始响应形态
 // （不抛错）。命中「未知接口：」404 = 服务进程早于截图功能上线；保守放行口径（2xx / 业务
 // 4xx / 网络异常）归 View 判定。
-export function probeItemAttachmentRoute(components) {
-  return fetchApiResponse('/api/item/REQ-20990101-999/attachment/probe.png', {}, components.state.project);
+function f_probeItemAttachmentRoute(components) {
+  return i_fetchApiResponse('/api/item/REQ-20990101-999/attachment/probe.png', {}, components.state.project);
 }
-export function probeDiscussionAttachmentRoute(components) {
-  return fetchApiResponse('/api/discussion/ASK-20990101-999/attachment/probe.png', {}, components.state.project);
+function f_probeDiscussionAttachmentRoute(components) {
+  return i_fetchApiResponse('/api/discussion/ASK-20990101-999/attachment/probe.png', {}, components.state.project);
 }
 
 // 附件读取：收敛为 { contentType, content }（View 展示图片 / 下载所需最小元数据）；
 // 非 2xx 抛错（扩展名白名单守卫）。
-export async function loadItemAttachment(components, id, name) {
-  const res = await fetchApiResponse(
+async function f_loadItemAttachment(components, id, name) {
+  const res = await i_fetchApiResponse(
     `/api/item/${encodeURIComponent(id)}/attachment/${encodeURIComponent(name)}`,
     {},
     components.state.project,
   );
-  if (!res.ok) throw apiError(res.status, res.statusText, res.body);
+  if (!res.ok) throw i_apiError(res.status, res.statusText, res.body);
   return { contentType: res.headers['Content-Type'], content: res.text ?? '' };
 }
 
 // ---------- 条目文档增强（已渲染文档的业务性接管；BUG-20260908-021 / BUG-20260909-005 / REQ-20260909-009） ----------
 
 // 文档资源路径规则与链接能力预检：返回数据，不接收 DOM 节点。
-export function docDemoUrl(components, itemId, name) {
-  return apiUrl(`/api/item/${encodeURIComponent(itemId)}/demo/${encodeURIComponent(name)}`, components.state.project);
+function f_docDemoUrl(components, itemId, name) {
+  return i_apiUrl(`/api/item/${encodeURIComponent(itemId)}/demo/${encodeURIComponent(name)}`, components.state.project);
 }
 
 // REQ-20261107-003：界面演示内嵌——demo-embed 端点 URL（iframe src）与预检原始响应形态
 // （不抛错保留状态码；失败态与重试数据源由编排层判定）。均固定约定文件 ui-demo.html。
-export function uiDemoEmbedUrl(components, itemId) {
-  return apiUrl(`/api/item/${encodeURIComponent(itemId)}/demo-embed/ui-demo.html`, components.state.project);
+function f_uiDemoEmbedUrl(components, itemId) {
+  return i_apiUrl(`/api/item/${encodeURIComponent(itemId)}/demo-embed/ui-demo.html`, components.state.project);
 }
-export function probeUiDemoEmbed(components, itemId) {
-  return fetchApiResponse(`/api/item/${encodeURIComponent(itemId)}/demo-embed/ui-demo.html`, {}, components.state.project);
+function f_probeUiDemoEmbed(components, itemId) {
+  return i_fetchApiResponse(`/api/item/${encodeURIComponent(itemId)}/demo-embed/ui-demo.html`, {}, components.state.project);
 }
-export function docAttachmentUrl(components, itemId, name) {
-  return apiUrl(`/api/item/${encodeURIComponent(itemId)}/attachment/${encodeURIComponent(name)}`, components.state.project);
+function f_docAttachmentUrl(components, itemId, name) {
+  return i_apiUrl(`/api/item/${encodeURIComponent(itemId)}/attachment/${encodeURIComponent(name)}`, components.state.project);
 }
-export function probeDemoLink(href) { return fetch(href); }
+function f_probeDemoLink(href) { return fetch(href); }
 
 // 新建表单的业务入口：校验、附件能力预检和防重复提交统一处理。
 // View 提供输入值与界面回调；请求固定使用开始提交时的项目，切项目后不改新页面。
-export function createNewFormActions(components) {
+function f_createNewFormActions(components) {
   let busy = false;
   async function submit(input, { accept = false } = {}) {
     if (busy) return;
@@ -338,15 +338,15 @@ export function createNewFormActions(components) {
     try {
       if (attachments.length) {
         const supported = type === 'ask'
-          ? await discussionAttachmentSupport(requestComponents)
-          : await itemAttachmentSupport(requestComponents);
+          ? await f_discussionAttachmentSupport(requestComponents)
+          : await f_itemAttachmentSupport(requestComponents);
         if (!current()) return;
         if (!supported) {
           components.toast('创建失败：看板服务版本过旧，提交会丢弃截图。请在终端运行 atb serve 自动重启过旧服务，然后重试', true);
           return;
         }
       }
-      const result = await submitNewItem(requestComponents, { type, title, description, attachments }, { accept });
+      const result = await f_submitNewItem(requestComponents, { type, title, description, attachments }, { accept });
       if (!current()) return;
       components.closeModal();
       if (type === 'ask') {
@@ -371,12 +371,12 @@ export function createNewFormActions(components) {
 // ---------- 条目域纯规则（无状态数据 / 文案 / 解析规则；View 留同名薄壳委托） ----------
 
 // 描述节标题：需求 / Bug 的 README 首节数据口径（编辑面板读取与保存共用）。
-export function descHeadingOf(it) {
+function f_descHeadingOf(it) {
   return it.type === 'bug' ? '## 现象' : '## 描述';
 }
 
 // 从 README 全文截取描述节原文（去首尾空行）；缺节返回 null。
-export function extractDocSection(text, heading) {
+function f_extractDocSection(text, heading) {
   const lines = String(text ?? '').split('\n');
   const start = lines.findIndex((l) => l.trim() === heading);
   if (start === -1) return null;
@@ -388,14 +388,14 @@ export function extractDocSection(text, heading) {
 }
 
 // 讨论状态徽标（两态口径；旧执行状态 pending/answering/answered/failed 归一为讨论中）。
-export function discStatusLabel(status) {
+function f_discStatusLabel(status) {
   return status === 'archived' ? '已归档' : '讨论中';
 }
 
 // 1 基源行块解析（适配自 req-disc parseBlocks，为与 marked 顶层节点 1:1 配对做了 CommonMark 化增强：
 // 松散列表跨空行合并、缩进续行/嵌套栅栏并入、段后未缩进懒续行并入、围栏按开栏记号长度收束、
 // 引用跨空行分块、异族列表相邻分块。返回 {kind, start, end, text}，start/end 为 1 基闭区间）
-export function docKindOfLine(l) {
+function f_docKindOfLine(l) {
   if (/^\s*(```|~~~)/.test(l)) return 'fence';
   if (/^#{1,6}\s+\S/.test(l)) return 'heading';
   if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) return 'list';
@@ -406,14 +406,14 @@ export function docKindOfLine(l) {
   return 'para';
 }
 
-export function parseDocBlocks(md) {
+function f_parseDocBlocks(md) {
   const lines = String(md ?? '').split('\n');
   const blocks = [];
   let i = 0;
   while (i < lines.length) {
     if (!lines[i].trim()) { i++; continue; }
     const start = i; // 0 基
-    const kind = docKindOfLine(lines[i]);
+    const kind = f_docKindOfLine(lines[i]);
     if (kind === 'fence') {
       const open = /^\s*(`{3,}|~{3,})/.exec(lines[i])[1];
       i++;
@@ -442,13 +442,13 @@ export function parseDocBlocks(md) {
           if (kind === 'quote') break;
           let j = i;
           while (j < lines.length && !lines[j].trim()) j++;
-          if (j < lines.length && ((docKindOfLine(lines[j]) === 'list' && fam(lines[j]) === family) || /^\s+\S/.test(lines[j]))) { i = j; last = lines[j - 1]; continue; }
+          if (j < lines.length && ((f_docKindOfLine(lines[j]) === 'list' && fam(lines[j]) === family) || /^\s+\S/.test(lines[j]))) { i = j; last = lines[j - 1]; continue; }
           break;
         }
-        const lk = docKindOfLine(l);
+        const lk = f_docKindOfLine(l);
         if (/^\s+\S/.test(l)) { i++; last = l; continue; } // 缩进续行（含嵌套栅栏/子列表）
         if (lk === kind && fam(l) === family) { i++; last = l; continue; } // 同族同类行
-        if (lk === 'para' && last.trim() && docKindOfLine(last) !== 'fence') { i++; last = l; continue; } // 懒续行
+        if (lk === 'para' && last.trim() && f_docKindOfLine(last) !== 'fence') { i++; last = l; continue; } // 懒续行
         break; // 其余（异族列表/标题/围栏/表格等）：顶层新块
       }
       blocks.push({ kind, start: start + 1, end: i, text: lines.slice(start, i).join('\n') });
@@ -456,14 +456,14 @@ export function parseDocBlocks(md) {
     }
     // para / table / html：连续同类非空行合并
     i++;
-    while (i < lines.length && lines[i].trim() && docKindOfLine(lines[i]) === kind) i++;
+    while (i < lines.length && lines[i].trim() && f_docKindOfLine(lines[i]) === kind) i++;
     blocks.push({ kind, start: start + 1, end: i, text: lines.slice(start, i).join('\n') });
   }
   return blocks;
 }
 
 // 配对校验：渲染元素文本应是块源文本（仅留字母数字后）的子序列——marked 只删改标记不改字符顺序
-export function docBlockMatches(elText, blockText) {
+function f_docBlockMatches(elText, blockText) {
   const hay = String(blockText ?? '').replace(/[^\p{L}\p{N}]/gu, '');
   const needle = String(elText ?? '').replace(/[^\p{L}\p{N}]/gu, '');
   if (!needle) return true; // hr 等无文本元素
@@ -475,7 +475,7 @@ export function docBlockMatches(elText, blockText) {
 }
 
 // 选区 → 源行范围换算（段内/围栏内精确到行，其余取整块）。
-export function docSelLines(blockStart, blockEnd, kind, beforeText, selText) {
+function f_docSelLines(blockStart, blockEnd, kind, beforeText, selText) {
   if (kind !== 'para' && kind !== 'fence') return { start: blockStart, end: blockEnd };
   const off = kind === 'fence' ? 1 : 0; // 围栏渲染文本不含首行 ``` 围栏
   const start = blockStart + off + beforeText.split('\n').length - 1;
@@ -484,7 +484,7 @@ export function docSelLines(blockStart, blockEnd, kind, beforeText, selText) {
 }
 
 // 文档讨论引用的磁盘路径：需求单 / 独立 Bug / 归属需求 Bug 三态；无项目根给相对路径。
-export function docRefPath(projectRoot, itemId, name, parent = null) {
+function f_docRefPath(projectRoot, itemId, name, parent = null) {
   let rel;
   if (itemId.startsWith('REQ-')) {
     rel = `agent-team-board/data/requirements/${itemId}/${name}`;
@@ -500,7 +500,7 @@ export function docRefPath(projectRoot, itemId, name, parent = null) {
 // REQ-20260914-004 追加「讨论要求」：改文件同轮同步 commit、message 含单号+问题摘要+回答摘要、
 // 回显本轮 commit log 与 commit 号（约定层面，看板不校验执行结果）；
 // BUG-20260914-019 末尾恰追加一个换行：用户粘贴后光标已在新行，随后输入的问题与提示词明确分行
-export function buildDocRef({ id, name, path, start, end, text }) {
+function f_buildDocRef({ id, name, path, start, end, text }) {
   const lines = [
     '【文档讨论引用】',
     `${id} / ${name} ${start === end ? `第 ${start} 行` : `第 ${start}–${end} 行`}`,
@@ -520,38 +520,38 @@ export function buildDocRef({ id, name, path, start, end, text }) {
 
 // ---------- 截图本地规则（新建表单；白名单 / 命名 / 大小与张数上限归条目域） ----------
 
-export const SHOT_MAX_COUNT = 9;               // 张数上限（design.md 定稿：README 建议 ≤9）
-export const SHOT_MAX_BYTES = 8 * 1024 * 1024; // 单张上限，与 core.ATTACHMENT_MAX_BYTES / /api/fs/raw 一致
-export const SHOT_IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico', 'bmp', 'avif'];
-export const SHOT_MIME_EXT = {
+const f_SHOT_MAX_COUNT = 9;               // 张数上限（design.md 定稿：README 建议 ≤9）
+const f_SHOT_MAX_BYTES = 8 * 1024 * 1024; // 单张上限，与 core.ATTACHMENT_MAX_BYTES / /api/fs/raw 一致
+const f_SHOT_IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico', 'bmp', 'avif'];
+const f_SHOT_MIME_EXT = {
   'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp',
   'image/svg+xml': 'svg', 'image/x-icon': 'ico', 'image/bmp': 'bmp', 'image/avif': 'avif',
 };
 
-export function shotExtOf(name) {
+function f_shotExtOf(name) {
   const m = /\.([a-z0-9]+)$/i.exec(String(name || '').trim());
   return m ? m[1].toLowerCase() : '';
 }
 
 // 粘贴的剪贴板图片自动命名：paste-<毫秒时间戳>.<后缀>（MIME 推断，未知兜底 png；无路径、白名单后缀）
-export function shotPasteName(file) {
-  const fromName = shotExtOf(file.name);
-  const ext = SHOT_IMAGE_EXT.includes(fromName)
+function f_shotPasteName(file) {
+  const fromName = f_shotExtOf(file.name);
+  const ext = f_SHOT_IMAGE_EXT.includes(fromName)
     ? fromName
-    : (SHOT_MIME_EXT[String(file.type || '').toLowerCase()] || 'png');
+    : (f_SHOT_MIME_EXT[String(file.type || '').toLowerCase()] || 'png');
   return `paste-${Date.now()}.${ext}`;
 }
 
-export function shotSizeText(n) {
+function f_shotSizeText(n) {
   return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`;
 }
 
 // 本地即时校验规则：返回错误文案或 null。count 为当前已入列张数（View 状态经参传入，
 // action 不持有列表状态）；不合法的项不进入缩略图列表，单张失败不影响其余。
-export function shotValidate(name, size, count) {
-  if (!SHOT_IMAGE_EXT.includes(shotExtOf(name))) return `仅支持 ${SHOT_IMAGE_EXT.join(' / ')}：${name}`;
-  if (size > SHOT_MAX_BYTES) return `截图 ${(size / 1024 / 1024).toFixed(1)}MB 超过 8MB 上限（${name}）`;
-  if (count >= SHOT_MAX_COUNT) return `截图最多 ${SHOT_MAX_COUNT} 张，已达上限`;
+function f_shotValidate(name, size, count) {
+  if (!f_SHOT_IMAGE_EXT.includes(f_shotExtOf(name))) return `仅支持 ${f_SHOT_IMAGE_EXT.join(' / ')}：${name}`;
+  if (size > f_SHOT_MAX_BYTES) return `截图 ${(size / 1024 / 1024).toFixed(1)}MB 超过 8MB 上限（${name}）`;
+  if (count >= f_SHOT_MAX_COUNT) return `截图最多 ${f_SHOT_MAX_COUNT} 张，已达上限`;
   return null;
 }
 
@@ -560,9 +560,9 @@ export function shotValidate(name, size, count) {
 // 带截图提交前的服务能力预检：探针（probeItemAttachmentRoute / probeDiscussionAttachmentRoute）
 // 命中「未知接口」= 服务进程早于附件功能上线 → false（View 拒绝提交给自愈指引，不静默丢截图）；
 // 保守放行口径：2xx / 业务 4xx / 网络异常一律 true，不放大误伤面。
-export async function itemAttachmentSupport(components) {
+async function f_itemAttachmentSupport(components) {
   try {
-    const r = await probeItemAttachmentRoute(components);
+    const r = await f_probeItemAttachmentRoute(components);
     if (r.ok) return true;
     return !(typeof r.body?.error === 'string' && r.body.error.startsWith('未知接口：'));
   } catch {
@@ -570,9 +570,9 @@ export async function itemAttachmentSupport(components) {
   }
 }
 
-export async function discussionAttachmentSupport(components) {
+async function f_discussionAttachmentSupport(components) {
   try {
-    const r = await probeDiscussionAttachmentRoute(components);
+    const r = await f_probeDiscussionAttachmentRoute(components);
     if (r.ok) return true;
     return !(typeof r.body?.error === 'string' && r.body.error.startsWith('未知接口：'));
   } catch {
@@ -583,7 +583,7 @@ export async function discussionAttachmentSupport(components) {
 // ---------- 需求文档讨论区块（req-disc.js 宿主）纯业务：阶段推导 / 轮次查询 / 源行块解析 ----------
 
 // 讨论阶段推导：published → review；error → error；末轮已给收尾提示词 → waiting；否则 active。
-export function reqDiscPhase(components) {
+function f_reqDiscPhase(components) {
   const data = components.state.data;
   if (!data) return 'idle';
   const r = data.rounds[data.rounds.length - 1];
@@ -593,14 +593,14 @@ export function reqDiscPhase(components) {
   return 'active';
 }
 
-export function reqDiscLatestRound(components) {
+function f_reqDiscLatestRound(components) {
   const data = components.state.data;
   return data?.rounds?.[data.rounds.length - 1] || null;
 }
 
 // 行种类判定（req-disc 简化口径：与 docKindOfLine 同词表，但块解析规则为 0 基简化版，
 // 不做松散列表合并 / 懒续行并入——讨论阅读器按源行定位，块边界从宽即可）。
-export function reqDiscKindOfLine(l) {
+function f_reqDiscKindOfLine(l) {
   if (/^\s*(```|~~~)/.test(l)) return 'fence';
   if (/^#{1,6}\s+\S/.test(l)) return 'heading';
   if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) return 'list';
@@ -612,14 +612,14 @@ export function reqDiscKindOfLine(l) {
 }
 
 // 1 基行号语境下的源行块解析（req-disc 简化版）：start/end 为 0 基闭区间，供阅读器标注选区。
-export function reqDiscParseBlocks(md) {
+function f_reqDiscParseBlocks(md) {
   const lines = String(md ?? '').split('\n');
   const blocks = [];
   let i = 0;
   while (i < lines.length) {
     if (!lines[i].trim()) { i++; continue; }
     const start = i;
-    const kind = reqDiscKindOfLine(lines[i]);
+    const kind = f_reqDiscKindOfLine(lines[i]);
     if (kind === 'fence') {
       const fence = lines[i].trim().startsWith('```') ? '```' : '~~~';
       i++;
@@ -635,10 +635,10 @@ export function reqDiscParseBlocks(md) {
     }
     if (kind === 'para') {
       i++;
-      while (i < lines.length && lines[i].trim() && reqDiscKindOfLine(lines[i]) === 'para') i++;
+      while (i < lines.length && lines[i].trim() && f_reqDiscKindOfLine(lines[i]) === 'para') i++;
     } else {
       i++;
-      while (i < lines.length && lines[i].trim() && reqDiscKindOfLine(lines[i]) === kind) i++;
+      while (i < lines.length && lines[i].trim() && f_reqDiscKindOfLine(lines[i]) === kind) i++;
     }
     blocks.push({ kind, start, end: i - 1, text: lines.slice(start, i).join('\n') });
   }
@@ -648,7 +648,7 @@ export function reqDiscParseBlocks(md) {
 // ---------- 条目列表状态查询 / 资格口径（读 components.state，无 DOM；View 留同名薄壳委托） ----------
 
 // 搜索叠加：有词且有命中索引时，列表与勾选池收窄到命中条目（REQ-20260906-015）。
-export function searchVisibleItems(components, items) {
+function f_searchVisibleItems(components, items) {
   const s = components.state.search || {};
   if (!s.q || !s.res) return items;
   const hit = new Set((s.res.items || []).map((it) => it.id));
@@ -657,22 +657,22 @@ export function searchVisibleItems(components, items) {
 
 // 待接受池：批量接受只作用于搜索可见行；档位不收窄勾选资格（REQ-20260906-015 / BUG-20260907-016：
 // 否则默认待接受档下待接受勾选与可实施勾选无法并存，切档即丢选择）。
-export function submittedItems(components) {
-  return searchVisibleItems(components, components.state.board?.items || []).filter((it) => it.status === 'submitted');
+function f_submittedItems(components) {
+  return f_searchVisibleItems(components, components.state.board?.items || []).filter((it) => it.status === 'submitted');
 }
 
 // 已接受池（批量移入计划 / 驳回待接受的资格口径）。
-export function planCandidates(components) {
-  return searchVisibleItems(components, components.state.board?.items || []).filter((it) => it.status === 'accepted');
+function f_planCandidates(components) {
+  return f_searchVisibleItems(components, components.state.board?.items || []).filter((it) => it.status === 'accepted');
 }
 
 // 已计划未认领池（批量移出计划 / 开发启动的资格口径）。
-export function implCandidates(components) {
-  return searchVisibleItems(components, components.state.board?.items || []).filter((it) => it.status === 'planned' && !it.owner);
+function f_implCandidates(components) {
+  return f_searchVisibleItems(components, components.state.board?.items || []).filter((it) => it.status === 'planned' && !it.owner);
 }
 
 // 开发启动队列预览：已计划未认领，最旧（创建时间）优先，与调度口径一致（REQ-20260908-010）。
-export function plannedQueue(components) {
+function f_plannedQueue(components) {
   return [...(components.state.board?.items || [])]
     .filter((it) => it.status === 'planned' && !it.owner)
     .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || String(a.id).localeCompare(String(b.id)));
@@ -680,14 +680,14 @@ export function plannedQueue(components) {
 
 // REQ-20260908-027 选择按档隔离：当前筛选档 → 勾选集合模块映射；
 // 开发中 / 待测试 / 已完成档无可勾选条目，不参与工具条计数与操作。
-export const LANE_SELECTION = { submitted: 'acceptance', accepted: 'plan', planned: 'impl' };
-export function currentLaneSelection(components) {
-  const key = LANE_SELECTION[components.state.reqFilter];
+const f_LANE_SELECTION = { submitted: 'acceptance', accepted: 'plan', planned: 'impl' };
+function f_currentLaneSelection(components) {
+  const key = f_LANE_SELECTION[components.state.reqFilter];
   return key ? components.state[key].selected : null;
 }
 
 // 详情导航：同状态遍历范围（打开时刻冻结，scopeIdsFor 供 openDrawer 落快照）。
-export function scopeIdsFor(components, id) {
+function f_scopeIdsFor(components, id) {
   const all = components.state.board?.items || [];
   const me = all.find((it) => it.id === id);
   if (!me) return null;
@@ -696,7 +696,7 @@ export function scopeIdsFor(components, id) {
 
 // 相邻条目计算：优先用打开时冻结的快照（状态流转后导航不漂移，BUG-20260903-001）；
 // 快照里的单号可能已被删除，按存活条目剔除防点空；快照缺失回退实时同状态过滤。
-export function drawerNeighbors(components) {
+function f_drawerNeighbors(components) {
   const { state } = components;
   const all = state.board?.items || [];
   const me = all.find((it) => it.id === state.drawer.id);
@@ -717,7 +717,7 @@ export function drawerNeighbors(components) {
 // ---------- 条目详情抽屉：文档页签展示规则（规则归 action，View 只按规则渲染） ----------
 
 // 页签文案（页名词 → 中文标签）：固定页签（info/disc）、文档页签与结构化测试页签统一归 action 管理
-export const DOC_LABEL = {
+const f_DOC_LABEL = {
   info: '基本信息',
   disc: '讨论纪要', // REQ-20260909-013：页签随讨论模块暂态隐藏（模板与数据机制保留，恢复见条目 design.md）
   'README.md': '说明',
@@ -728,25 +728,25 @@ export const DOC_LABEL = {
   coverage: '测试覆盖率', // REQ-20261007-001：独立覆盖率页签
 };
 // 固定文档/结构化页签（必显；证据缺失时渲染层给空态提示，不隐藏——TAB-02）。
-export const DRAWER_FIXED_DOC_TABS = ['README.md', 'design.md', 'cases', 'coverage'];
+const f_DRAWER_FIXED_DOC_TABS = ['README.md', 'design.md', 'cases', 'coverage'];
 // 结构化测试页签（证据经 testing 域读取展示，不按 docs 存在性判定）。
-export const DRAWER_STRUCTURED_TABS = ['cases', 'coverage'];
+const f_DRAWER_STRUCTURED_TABS = ['cases', 'coverage'];
 // 旧页签名 → 结构化页签映射（旧快照与深链恢复——TAB-03）。
-export const LEGACY_TAB_ALIASES = { 'test-cases.md': 'cases' };
-export const normalizeDrawerTab = (tab) => LEGACY_TAB_ALIASES[tab] || tab;
+const f_LEGACY_TAB_ALIASES = { 'test-cases.md': 'cases' };
+const f_normalizeDrawerTab = (tab) => f_LEGACY_TAB_ALIASES[tab] || tab;
 
 // REQ-20261107-001：结构化页签 → 条目目录 backing 文档映射（cases 页签内容来自 test-cases.md）。
-export const STRUCTURED_BACKING_DOC = { cases: 'test-cases.md' };
-export function backingDocOf(tab) {
-  return STRUCTURED_BACKING_DOC[tab] || tab;
+const f_STRUCTURED_BACKING_DOC = { cases: 'test-cases.md' };
+function f_backingDocOf(tab) {
+  return f_STRUCTURED_BACKING_DOC[tab] || tab;
 }
 
 // 文档页签序列：固定序列 + 条件附加——ui-demo（条目载荷 uiDemo 标记，REQ-20261107-003）插
 //「说明」之后；licenses.md 插「设计」之后。cases/coverage 为固定结构化页签（REQ-20261007-001）。
 // test-report.md（收口生成的测试报告文档）不设页签：条目详情不再展示，旧快照深链经
 // drawerTabValid 失效回落「基本信息」。
-export function drawerDocTabs(it) {
-  const tabs = [...DRAWER_FIXED_DOC_TABS];
+function f_drawerDocTabs(it) {
+  const tabs = [...f_DRAWER_FIXED_DOC_TABS];
   if ((it.docs || []).includes('licenses.md')) {
     tabs.splice(tabs.indexOf('design.md') + 1, 0, 'licenses.md');
   }
@@ -757,25 +757,25 @@ export function drawerDocTabs(it) {
 // 页签激活态有效性：info 恒有效；disc（讨论纪要）由 View 传入模块可见性（oncallVisible，
 // REQ-20260909-013 随讨论模块暂态隐藏）；文档/结构化页签以当前序列为准，旧页签名先归一
 //（REQ-20261007-001：test-cases.md 深链回落 cases），失效由 View 回落「基本信息」。
-export function drawerTabValid(tab, it, { oncallVisible = false } = {}) {
+function f_drawerTabValid(tab, it, { oncallVisible = false } = {}) {
   if (tab === 'info') return true;
   if (tab === 'disc') return oncallVisible;
-  return drawerDocTabs(it).includes(normalizeDrawerTab(tab));
+  return f_drawerDocTabs(it).includes(f_normalizeDrawerTab(tab));
 }
 
 // 全局搜索：条目 / 文档 / 文件三路命中；返回搜索载荷。
-export function searchItems(components, q) {
-  return fetchApi(`/api/search?q=${encodeURIComponent(q ?? '')}`, {}, components.state.project);
+function f_searchItems(components, q) {
+  return i_fetchApi(`/api/search?q=${encodeURIComponent(q ?? '')}`, {}, components.state.project);
 }
 
 // REQ-20261007-001：主页面items交互流程，View 注入输入收集与展示回调。
-export function createItemInteractionActions(components) {
+function f_createItemInteractionActions(components) {
   const {
     prepareEditRead, setEditView, fillEditForm, editReadError,
     renderDrawer, activateDrawerTab, showDocPlaceholder, renderItemDoc,
     showUiDemoLoading, showUiDemoFrame, showUiDemoFailed, // REQ-20261107-003：演示内嵌三态视图
     focusEditTitle,
-    acceptItems,
+    acceptItems: f_acceptItems,
     closeDrawer,
     closeEditPanel,
     confirmDoneGuard,
@@ -783,7 +783,7 @@ export function createItemInteractionActions(components) {
     editSide,
     openEditPanel,
     poll,
-    postTransition,
+    postTransition: f_postTransition,
     readEditInput,
     refreshAfterTransition,
 
@@ -870,7 +870,7 @@ export function createItemInteractionActions(components) {
     if (to === 'accepted') {
       const cur = (state.board?.items || []).find((x) => x.id === id);
       if (cur && cur.status === 'planned') return removeFromPlan([id]); // 已计划 → 已接受 = 移出计划
-      return acceptItems([id]);
+      return f_acceptItems([id]);
     }
     label = label || window.ATBActions.items.ACTION_LABEL[to] || to;
     // BUG-20260907-009：window.confirm 冻结内置浏览器，改页面内异步确认对话框
@@ -880,9 +880,9 @@ export function createItemInteractionActions(components) {
         // REQ-20260911-007：确认完成再经待人工决策防呆（未答项二次确认 → force）
         const guard = await confirmDoneGuard(id);
         if (!guard.proceed) return;
-        await postTransition(id, to, { force: guard.force });
+        await f_postTransition(id, to, { force: guard.force });
       } else {
-        await postTransition(id, to);
+        await f_postTransition(id, to);
       }
       toast(`✓ ${id} 已${label}`);
       await refreshAfterTransition();
@@ -896,7 +896,7 @@ export function createItemInteractionActions(components) {
       label: '撤销',
       run: async () => {
         try {
-          await postTransition(id, undoTo);
+          await f_postTransition(id, undoTo);
           toast(`↩ 已撤销 ${id}，状态已回退`);
           await refreshAfterTransition();
         } catch (e) {
@@ -921,14 +921,14 @@ export function createItemInteractionActions(components) {
         // REQ-20260910-011：批量函数本身已免确认；single 让成功 toast 附「撤销」按钮
         const cur = (state.board?.items || []).find((x) => x.id === id) || state.drawer.item;
         if (cur && cur.status === 'planned') return await removeFromPlan([id], { single: true });
-        return await acceptItems([id], { single: true });
+        return await f_acceptItems([id], { single: true });
       }
       if (to === 'done') {
         const guard = await confirmDoneGuard(id);
         if (!guard.proceed) return;
-        await postTransition(id, to, { force: guard.force });
+        await f_postTransition(id, to, { force: guard.force });
       } else {
-        await postTransition(id, to);
+        await f_postTransition(id, to);
       }
       // REQ-20260927-003：退回已计划（in-progress → planned）首版不附撤销——撤销需把单重新
       // 置回开发中并恢复占用，语义复杂；「移入计划」（accepted → planned）的撤销口径不变。
@@ -946,9 +946,9 @@ export function createItemInteractionActions(components) {
     const token = editSide.seq, { id, project, heading } = editSide;
     editSide.busy = false; setEditBusy(false); prepareEditRead(); setEditView('loading');
     try {
-      const res = await loadItemDoc({ state }, id, 'README.md', project);
+      const res = await f_loadItemDoc({ state }, id, 'README.md', project);
       if (!editSide.open || token !== editSide.seq) return;
-      const desc = extractDocSection(res.content, heading);
+      const desc = f_extractDocSection(res.content, heading);
       if (desc == null) throw new Error(`README 缺少「${heading}」节，无法编辑描述`);
       editSide.origDesc = desc; fillEditForm(editSide.origTitle, desc); setEditView('form'); focusEditTitle();
     } catch (e) { if (editSide.open && token === editSide.seq) { editReadError(e.message); setEditView('error'); } }
@@ -959,7 +959,7 @@ export function createItemInteractionActions(components) {
     const wasDemoTab = drawer.tab === 'ui-demo'; // REQ-20261107-003：进入时是否在演示页签（回落判定基准）
     const mine = () => state.drawer === drawer && state.project === project;
     try {
-      const item = await loadItemDetail({ state: { project } }, drawer.id);
+      const item = await f_loadItemDetail({ state: { project } }, drawer.id);
       if (!mine()) return;
       drawer.item = item;
       const j = JSON.stringify(item);
@@ -967,7 +967,7 @@ export function createItemInteractionActions(components) {
       drawer.itemJson = j; renderDrawer();
       if (drawer.doc) {
         const cur = drawer.doc;
-        if (item.docs.includes(backingDocOf(cur))) await loadDoc(cur, false);
+        if (item.docs.includes(f_backingDocOf(cur))) await loadDoc(cur, false);
         else { drawer.doc = null; if (drawer.tab === cur) activateDrawerTab('info'); else showDocPlaceholder(); }
       }
       // REQ-20261107-003：演示页签刷新重建——详情重渲染后仍在演示页签则重新预检装载内嵌框架；
@@ -983,7 +983,7 @@ export function createItemInteractionActions(components) {
     const mine = () => state.drawer === drawer && state.project === project && drawer.docSeq === seq;
     try {
       // REQ-20261107-001：结构化页签按 backing 文档名读取（cases → test-cases.md），页签态仍按页签名键控
-      const res = await loadItemDoc({ state }, drawer.id, backingDocOf(name), project);
+      const res = await f_loadItemDoc({ state }, drawer.id, f_backingDocOf(name), project);
       if (!mine()) return;
       drawer.doc = name; drawer.docContents ||= {}; drawer.docContents[name] = res.content;
       renderItemDoc(res.content, name);
@@ -1003,14 +1003,14 @@ export function createItemInteractionActions(components) {
     showUiDemoLoading();
     let res;
     try {
-      res = await probeUiDemoEmbed({ state }, id);
+      res = await f_probeUiDemoEmbed({ state }, id);
     } catch {
       if (mine()) showUiDemoFailed('网络异常或看板服务不可用');
       return;
     }
     if (!mine()) return;
     if (res.ok) {
-      showUiDemoFrame(uiDemoEmbedUrl({ state }, id));
+      showUiDemoFrame(f_uiDemoEmbedUrl({ state }, id));
       return;
     }
     showUiDemoFailed(res.body && typeof res.body.error === 'string' ? res.body.error : `${res.status} ${res.statusText}`);
@@ -1025,21 +1025,21 @@ const REFINE_BADGE = {
   refining: { label: '完善中', cls: 'rf-refining', hint: '子代理正在完善本文档；点击查看 AI 分析面板' },
   refined: { label: '已完善', cls: 'rf-refined', hint: '文档已由 AI 分析补全；点击查看 AI 分析面板' },
 };
-export function refineBadgeInfo(item) {
+function f_refineBadgeInfo(item) {
   if (item.status !== 'accepted') return null;
   return REFINE_BADGE[item.refineState] || REFINE_BADGE.unrefined;
 }
 
 // 文档 URL 资格与演示服务响应由条目域统一判定，View 只接管浏览器导航。
-export function docDemoName(raw) {
+function f_docDemoName(raw) {
   if(!raw||raw.startsWith('#')||/^[a-z][a-z0-9+.-]*:/i.test(raw))return null;
   const name=raw.replace(/^\.\//,'');return /^[A-Za-z0-9][A-Za-z0-9._-]*\.(html|htm)$/i.test(name)?name:null;
 }
-export function docImageName(raw) {return /^(?:\.\/)?attachments\/([^/]+)$/.exec(raw||'')?.[1]||null;}
-export async function demoNavigation(href) {
-  try {const r=await probeDemoLink(href);if(!r.ok&&(r.headers.get('content-type')||'').includes('application/json')){const j=await r.json();if(typeof j.error==='string'&&j.error.startsWith('未知接口：'))return {navigate:false,error:`${j.error}。看板服务版本过旧：请在终端运行 atb serve 自动重启过旧服务，然后重试`};}}catch{}
+function f_docImageName(raw) {return /^(?:\.\/)?attachments\/([^/]+)$/.exec(raw||'')?.[1]||null;}
+async function f_demoNavigation(href) {
+  try {const r=await f_probeDemoLink(href);if(!r.ok&&(r.headers.get('content-type')||'').includes('application/json')){const j=await r.json();if(typeof j.error==='string'&&j.error.startsWith('未知接口：'))return {navigate:false,error:`${j.error}。看板服务版本过旧：请在终端运行 atb serve 自动重启过旧服务，然后重试`};}}catch{return {navigate:true};/* 探测失败：按可导航处理，交给目标页自身兜底 */}
   return {navigate:true};
 }
 
-// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { submitNewItem, ACTION_UNDO, undoTargetFor, STATE_LABEL, ACTION_LABEL, postTransition, acceptItems, moveToPlanItems, removeFromPlanItems, rejectToSubmittedItems, loadItemDetail, loadDrawerItem, deleteItemFlow, renameItemTitle, editItemContent, loadItemDoc, fetchItemPolicy, saveItemPolicy, fetchItemTickets, probeItemAttachmentRoute, probeDiscussionAttachmentRoute, loadItemAttachment, docDemoUrl, docAttachmentUrl, uiDemoEmbedUrl, probeUiDemoEmbed, probeDemoLink, createNewFormActions, descHeadingOf, extractDocSection, discStatusLabel, docKindOfLine, parseDocBlocks, docBlockMatches, docSelLines, docRefPath, buildDocRef, SHOT_MAX_COUNT, SHOT_MAX_BYTES, SHOT_IMAGE_EXT, SHOT_MIME_EXT, shotExtOf, shotPasteName, shotSizeText, shotValidate, itemAttachmentSupport, discussionAttachmentSupport, reqDiscPhase, reqDiscLatestRound, reqDiscKindOfLine, reqDiscParseBlocks, searchVisibleItems, submittedItems, planCandidates, implCandidates, plannedQueue, LANE_SELECTION, currentLaneSelection, scopeIdsFor, drawerNeighbors, DOC_LABEL, DRAWER_FIXED_DOC_TABS, DRAWER_STRUCTURED_TABS, STRUCTURED_BACKING_DOC, LEGACY_TAB_ALIASES, normalizeDrawerTab, backingDocOf, drawerDocTabs, drawerTabValid, searchItems, createItemInteractionActions, refineBadgeInfo, docDemoName, docImageName, demoNavigation };
+// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { submitNewItem: f_submitNewItem, ACTION_UNDO: f_ACTION_UNDO, undoTargetFor: f_undoTargetFor, STATE_LABEL: f_STATE_LABEL, ACTION_LABEL: f_ACTION_LABEL, postTransition: f_postTransition, acceptItems: f_acceptItems, moveToPlanItems: f_moveToPlanItems, removeFromPlanItems: f_removeFromPlanItems, rejectToSubmittedItems: f_rejectToSubmittedItems, loadItemDetail: f_loadItemDetail, loadDrawerItem: f_loadDrawerItem, deleteItemFlow: f_deleteItemFlow, renameItemTitle: f_renameItemTitle, editItemContent: f_editItemContent, loadItemDoc: f_loadItemDoc, fetchItemPolicy: f_fetchItemPolicy, saveItemPolicy: f_saveItemPolicy, fetchItemTickets: f_fetchItemTickets, probeItemAttachmentRoute: f_probeItemAttachmentRoute, probeDiscussionAttachmentRoute: f_probeDiscussionAttachmentRoute, loadItemAttachment: f_loadItemAttachment, docDemoUrl: f_docDemoUrl, docAttachmentUrl: f_docAttachmentUrl, uiDemoEmbedUrl: f_uiDemoEmbedUrl, probeUiDemoEmbed: f_probeUiDemoEmbed, probeDemoLink: f_probeDemoLink, createNewFormActions: f_createNewFormActions, descHeadingOf: f_descHeadingOf, extractDocSection: f_extractDocSection, discStatusLabel: f_discStatusLabel, docKindOfLine: f_docKindOfLine, parseDocBlocks: f_parseDocBlocks, docBlockMatches: f_docBlockMatches, docSelLines: f_docSelLines, docRefPath: f_docRefPath, buildDocRef: f_buildDocRef, SHOT_MAX_COUNT: f_SHOT_MAX_COUNT, SHOT_MAX_BYTES: f_SHOT_MAX_BYTES, SHOT_IMAGE_EXT: f_SHOT_IMAGE_EXT, SHOT_MIME_EXT: f_SHOT_MIME_EXT, shotExtOf: f_shotExtOf, shotPasteName: f_shotPasteName, shotSizeText: f_shotSizeText, shotValidate: f_shotValidate, itemAttachmentSupport: f_itemAttachmentSupport, discussionAttachmentSupport: f_discussionAttachmentSupport, reqDiscPhase: f_reqDiscPhase, reqDiscLatestRound: f_reqDiscLatestRound, reqDiscKindOfLine: f_reqDiscKindOfLine, reqDiscParseBlocks: f_reqDiscParseBlocks, searchVisibleItems: f_searchVisibleItems, submittedItems: f_submittedItems, planCandidates: f_planCandidates, implCandidates: f_implCandidates, plannedQueue: f_plannedQueue, LANE_SELECTION: f_LANE_SELECTION, currentLaneSelection: f_currentLaneSelection, scopeIdsFor: f_scopeIdsFor, drawerNeighbors: f_drawerNeighbors, DOC_LABEL: f_DOC_LABEL, DRAWER_FIXED_DOC_TABS: f_DRAWER_FIXED_DOC_TABS, DRAWER_STRUCTURED_TABS: f_DRAWER_STRUCTURED_TABS, STRUCTURED_BACKING_DOC: f_STRUCTURED_BACKING_DOC, LEGACY_TAB_ALIASES: f_LEGACY_TAB_ALIASES, normalizeDrawerTab: f_normalizeDrawerTab, backingDocOf: f_backingDocOf, drawerDocTabs: f_drawerDocTabs, drawerTabValid: f_drawerTabValid, searchItems: f_searchItems, createItemInteractionActions: f_createItemInteractionActions, refineBadgeInfo: f_refineBadgeInfo, docDemoName: f_docDemoName, docImageName: f_docImageName, demoNavigation: f_demoNavigation };

@@ -3,8 +3,8 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { dataDirFrom } from './core-base.mjs';
-import { loadTaskSettings } from './task-settings.mjs';
+import { i_dataDirFrom } from './core-base.mjs';
+import { i_loadTaskSettings } from './task-settings.mjs';
 
 // 私有：从项目根的清单识别支持的技术栈，混合项目保留两个栈。
 function f_detectStacks(projectRoot) {
@@ -16,9 +16,9 @@ function f_detectStacks(projectRoot) {
 }
 
 // 内部：供主调度、领取结果与单项执行者（本包生产模块）共用的测试要求；缺省或关闭返回空数组。
-export function pkg_litenviInstructions(projectRoot, phase) {
-  const dataDir = projectRoot && dataDirFrom(projectRoot);
-  if (!dataDir || !loadTaskSettings(dataDir).litenvi.enabled) return [];
+export function i_litenviInstructions(projectRoot, phase) {
+  const dataDir = projectRoot && i_dataDirFrom(projectRoot);
+  if (!dataDir || !i_loadTaskSettings(dataDir).litenvi.enabled) return [];
   const stacks = f_detectStacks(projectRoot);
   const skill = phase === 'refine' ? 'litenvi-refine' : 'litenvi-dev';
   const skillPath = fileURLToPath(new URL(`../../skills/${skill}/SKILL.md`, import.meta.url));
@@ -40,10 +40,10 @@ export function pkg_litenviInstructions(projectRoot, phase) {
   );
   lines.push('依赖来源必须在目标项目可解析，不写死其他开发机的绝对路径；安装失败须如实报告，不能以文字说明代替依赖接入或测试执行。');
   if (phase === 'refine') lines.push(
-    'AI 分析正文按 背景 → 痛点 → 规格 三段组织；背景与痛点依据用户输入完善，信息不足时通过引导补问，批量任务使用 atb refine hold <RUN-ID> 持久记录问题并等待用户回答，不能编造用户意图。',
-    '规格从已确认的背景与痛点推导并发散，先正常流程，后异常流程；区分确认范围与待确认建议，写明前置条件、输入、操作、结果、状态和副作用，不把推测当作已确认验收要求。',
-    '规格涉及界面调整时必须给出界面设计，覆盖布局、控件交互与正常/异常状态，并提供 ui-demo.html 可交互演示与界面展示链接；随后从规格推导用例影响并生成或修订可执行测试用例。',
-    '测试用例文档先写用例统计，再按规格维度分组列出每个用例；每个规格维度内先列正常流程用例，再列异常流程用例，注明规格映射、输入、预期及实际文件/方法，影响说明归入统计部分，不按测试文件代替规格分组。',
+    'AI 分析先识别条目类型：需求正文按 背景 → 痛点 → 规格 三段组织，Bug 正文按 问题现象 → 复现步骤 → 预期行为 三段组织；所需事实依据用户输入完善，信息不足时通过引导补问，批量任务使用 atb refine hold <RUN-ID> 持久记录问题并等待用户回答，不能编造用户意图。',
+    '需求规格从已确认的背景与痛点推导并发散；Bug 预期行为明确修复后的正确结果与不可改变的行为，复现步骤写清环境、前置数据和真实入口操作，验收条件归入预期行为，不套用需求三段式。两类行为均先正常流程，后异常流程，区分确认范围与待确认建议，写明前置条件、输入、操作、结果、状态和副作用。',
+    '规格或预期行为涉及界面调整时必须给出界面设计，覆盖布局、控件交互与正常/异常状态，并提供 ui-demo.html 可交互演示与界面展示链接；随后从规格或预期行为推导用例影响并生成或修订可执行测试用例。',
+    '测试用例文档先写用例统计，再按规格维度分组（需求）或按预期行为分组（Bug）列出每个用例；需求用例按规格维度分组，Bug 用例按预期行为分组，不按测试文件或错误现象代替分组。每组内先正常后异常，注明对应规格或预期行为、输入、预期及实际文件/方法，影响说明归入统计部分。',
     'AI 分析交付：引入上述依赖并编写可执行的 Blackbox 测试用例，覆盖本需求或 Bug 的验收行为及适用的异常、取消、超时和竞态分支。',
     '通过页面、CLI 或公开接口驱动完整生产逻辑，只控制环境边界；禁止用源码字符串检查、占位断言或业务函数替身代替行为测试。',
     '允许修改测试文件、测试环境装配、依赖清单和锁文件；同时补全条目 test-cases.md，记录用例与规格的映射、实际运行命令及预期红灯，不实现本单业务功能。',
@@ -63,8 +63,8 @@ export function pkg_litenviInstructions(projectRoot, phase) {
 }
 
 // 内部：只在开启时调整阶段约束并附加策略（本包生产消费），所有关闭形态原样返回。
-export function pkg_applyLitenviPrompt(prompt, projectRoot, phase, instructions = null) {
-  const lines = instructions ?? pkg_litenviInstructions(projectRoot, phase);
+export function i_applyLitenviPrompt(prompt, projectRoot, phase, instructions = null) {
+  const lines = instructions ?? i_litenviInstructions(projectRoot, phase);
   if (!lines.length) return prompt;
   let next = prompt;
   if (phase === 'refine') {

@@ -4,7 +4,7 @@
 // 错误语义对齐看板前端契约：非 2xx 抛 Error（服务端 error 文案优先）；常驻服务版本过旧
 // 导致的「未知接口」404 附加自愈指引（BUG-20260907-017）。
 // 拼接公共 project 查询参数：本模块 fetch 通道与 items 文档增强（链接/截图改写）共用同一口径
-export function apiUrl(pathname, project) {
+export function i_apiUrl(pathname, project) {
   if (!project) return pathname;
   return `${pathname}${pathname.includes('?') ? '&' : '?'}project=${encodeURIComponent(project)}`;
 }
@@ -24,32 +24,32 @@ function f_apiOpts(opts = {}) {
 
 // 非 2xx 抛错文案口径（fetchApi 与原始响应收敛共用）：服务端 error 文案优先；
 // 常驻服务版本过旧导致的「未知接口」404 附加自愈指引（BUG-20260907-017）。
-export function apiError(status, statusText, body) {
+export function i_apiError(status, statusText, body) {
   if (typeof body?.error === 'string' && body.error.startsWith('未知接口：')) {
     return new Error(`${body.error}。看板服务版本过旧：请在终端运行 atb serve 自动重启过旧服务，然后刷新页面`);
   }
   return new Error(body?.error || `${status} ${statusText}`);
 }
 
-export async function fetchApi(pathname, opts = {}, project) {
-  const r = await fetch(apiUrl(pathname, project), f_apiOpts(opts));
+export async function i_fetchApi(pathname, opts = {}, project) {
+  const r = await fetch(i_apiUrl(pathname, project), f_apiOpts(opts));
   let j = {};
-  try { j = await r.json(); } catch {}
-  if (!r.ok) throw apiError(r.status, r.statusText, j);
+  try { j = await r.json(); } catch { j = {}; /* 响应非 JSON：保持空对象走下方状态码分支 */ }
+  if (!r.ok) throw i_apiError(r.status, r.statusText, j);
   return j;
 }
 
 // 原始响应形态：不抛错、保留状态码——供 action 层数据函数返回 { status, ok, body, text,
 // headers }，让调用方（编排或用例）自行判定契约（创建 201、守卫 400/403/404、二进制附件等）。
 // body 的 JSON 解析用响应对象的 json()（宿主侧替身预解析，保证 realm 一致），本模块不做本地 parse。
-export async function fetchApiResponse(pathname, opts = {}, project) {
-  const r = await fetch(apiUrl(pathname, project), f_apiOpts(opts));
+export async function i_fetchApiResponse(pathname, opts = {}, project) {
+  const r = await fetch(i_apiUrl(pathname, project), f_apiOpts(opts));
   let body = {};
   let text;
   try {
     body = await r.json();
   } catch {
-    try { text = await r.text(); } catch { /* 无响应体 */ }
+    try { text = await r.text(); } catch { text = undefined; /* 无响应体：保持 text 未定义 */ }
   }
   // Headers 的条目通过迭代读取；Content-Type 保留既有原始响应调用方的字段契约。
   const headers = Object.fromEntries(r.headers || []);
@@ -59,7 +59,4 @@ export async function fetchApiResponse(pathname, opts = {}, project) {
 
 // 原始响应收敛（薄壳之上业务编排用）：非 2xx 按 fetchApi 同款口径抛错，2xx 解包 body——
 // 业务 action 收归数据薄壳时保持前端错误文案契约不回归。
-export function unwrapApiResponse(res) {
-  if (!res.ok) throw apiError(res.status, res.statusText, res.body);
-  return res.body;
-}
+

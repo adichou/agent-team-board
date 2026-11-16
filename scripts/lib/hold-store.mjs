@@ -7,12 +7,12 @@
 // 与 blocked/failed 回执正交：worker 声明后仍按既有协议交 blocked 回执，历史语义零改动。
 
 import {
-  AtbError, resolveItemDir, readStatus, actor, resumeItemToPlanned,
+  i_AtbError, i_resolveItemDir, i_readStatus, i_actor, i_resumeItemToPlanned,
 } from './core.mjs';
 import {
-  readHolds, holdOf, activeHoldOf, unansweredCount, unansweredIds,
-  saveHoldRecord, archiveHoldRecord, renderDecisionsDoc,
-  HOLD_MAX_QUESTIONS, HOLD_TEXT_MAX_CHARS, HOLD_STATE_LABEL,
+  i_readHolds, i_holdOf, i_activeHoldOf, i_unansweredCount, i_unansweredIds,
+  i_saveHoldRecord, i_archiveHoldRecord, i_renderDecisionsDoc,
+  i_HOLD_MAX_QUESTIONS, i_HOLD_TEXT_MAX_CHARS, i_HOLD_STATE_LABEL,
 } from './hold-states.mjs';
 
 const f_cleanText = (s) => String(s ?? '').trim();
@@ -24,36 +24,36 @@ function f_event(kind, by, note = '') {
 
 // ---------- 声明（worker / 人工均可：存量滞留单由人工补登记） ----------
 
-export function declareHold(dataDir, itemId, { questions = [], reason = '', runId = null, by } = {}) {
-  const { dir } = resolveItemDir(dataDir, itemId); // 不存在在此抛错
-  const st = readStatus(dir);
+export function i_declareHold(dataDir, itemId, { questions = [], reason = '', runId = null, by } = {}) {
+  const { dir } = i_resolveItemDir(dataDir, itemId); // 不存在在此抛错
+  const st = i_readStatus(dir);
   if (st.status !== 'in-progress') {
-    throw new AtbError(`${itemId} 当前状态 ${st.status} 不能声明待人工决策（仅实施中受阻的 in-progress 条目）`);
+    throw new i_AtbError(`${itemId} 当前状态 ${st.status} 不能声明待人工决策（仅实施中受阻的 in-progress 条目）`);
   }
-  const active = activeHoldOf(dataDir, itemId);
+  const active = i_activeHoldOf(dataDir, itemId);
   if (active) {
-    throw new AtbError(
-      `${itemId} 已有待人工决策声明（${unansweredCount(active)} 项未答，${active.declaredBy || 'worker'} 声明）：` +
+    throw new i_AtbError(
+      `${itemId} 已有待人工决策声明（${i_unansweredCount(active)} 项未答，${active.declaredBy || 'worker'} 声明）：` +
       '请先补齐决策并复工，或作废后再声明新一轮'
     );
   }
   const qs = (Array.isArray(questions) ? questions : [questions]).map(f_cleanText).filter(Boolean);
-  if (!qs.length) throw new AtbError('声明必须携带至少一个决策问题（--question，可重复传入）');
-  if (qs.length > HOLD_MAX_QUESTIONS) throw new AtbError(`决策问题最多 ${HOLD_MAX_QUESTIONS} 项（收到 ${qs.length} 项）`);
+  if (!qs.length) throw new i_AtbError('声明必须携带至少一个决策问题（--question，可重复传入）');
+  if (qs.length > i_HOLD_MAX_QUESTIONS) throw new i_AtbError(`决策问题最多 ${i_HOLD_MAX_QUESTIONS} 项（收到 ${qs.length} 项）`);
   for (const q of qs) {
-    if (!f_clipped(q)) throw new AtbError('决策问题不能为空');
-    if (f_clipped(q) > HOLD_TEXT_MAX_CHARS) throw new AtbError(`决策问题过长（≤${HOLD_TEXT_MAX_CHARS} 字）：${q.slice(0, 20)}…`);
+    if (!f_clipped(q)) throw new i_AtbError('决策问题不能为空');
+    if (f_clipped(q) > i_HOLD_TEXT_MAX_CHARS) throw new i_AtbError(`决策问题过长（≤${i_HOLD_TEXT_MAX_CHARS} 字）：${q.slice(0, 20)}…`);
   }
   reason = f_cleanText(reason);
-  if (f_clipped(reason) > HOLD_TEXT_MAX_CHARS) throw new AtbError(`reason 过长（≤${HOLD_TEXT_MAX_CHARS} 字）`);
+  if (f_clipped(reason) > i_HOLD_TEXT_MAX_CHARS) throw new i_AtbError(`reason 过长（≤${i_HOLD_TEXT_MAX_CHARS} 字）`);
   if (runId != null) {
     runId = f_cleanText(runId) || null;
-    if (runId && runId.length > 64) throw new AtbError('runId 过长（≤64 字符）');
+    if (runId && runId.length > 64) throw new i_AtbError('runId 过长（≤64 字符）');
   }
-  const who = by || actor();
+  const who = by || i_actor();
   // 上一轮已终态（resumed/cancelled/closed-done）→ 归档后开新一轮
-  if (holdOf(dataDir, itemId)) archiveHoldRecord(dataDir, itemId);
-  const round = (readHolds(dataDir).archived[itemId] || []).length + 1;
+  if (i_holdOf(dataDir, itemId)) i_archiveHoldRecord(dataDir, itemId);
+  const round = (i_readHolds(dataDir).archived[itemId] || []).length + 1;
   const now = new Date().toISOString();
   const rec = {
     state: 'holding',
@@ -68,88 +68,88 @@ export function declareHold(dataDir, itemId, { questions = [], reason = '', runI
     })),
     events: [f_event('declared', who, reason || undefined)],
   };
-  saveHoldRecord(dataDir, itemId, rec);
-  renderDecisionsDoc(dataDir, itemId, st.title);
-  return saveHoldRecord(dataDir, itemId, rec);
+  i_saveHoldRecord(dataDir, itemId, rec);
+  i_renderDecisionsDoc(dataDir, itemId, st.title);
+  return i_saveHoldRecord(dataDir, itemId, rec);
 }
 
 // ---------- 人工决策作答（人工专属；支持部分作答草稿） ----------
 
-export function answerHold(dataDir, itemId, { answers = [], by } = {}) {
-  const { dir } = resolveItemDir(dataDir, itemId);
-  const st = readStatus(dir);
-  const rec = activeHoldOf(dataDir, itemId);
-  if (!rec) throw new AtbError(`${itemId} 没有待答的待人工决策声明（atb hold list 查看）`);
+export function i_answerHold(dataDir, itemId, { answers = [], by } = {}) {
+  const { dir } = i_resolveItemDir(dataDir, itemId);
+  const st = i_readStatus(dir);
+  const rec = i_activeHoldOf(dataDir, itemId);
+  if (!rec) throw new i_AtbError(`${itemId} 没有待答的待人工决策声明（atb hold list 查看）`);
   const list = Array.isArray(answers) ? answers : [answers];
-  if (!list.length) throw new AtbError('作答必须携带 --q <问题号> --text <答复>（可多次调用逐项作答）');
+  if (!list.length) throw new i_AtbError('作答必须携带 --q <问题号> --text <答复>（可多次调用逐项作答）');
   const who = by || 'human';
   const byId = new Map(rec.questions.map((q) => [q.id, q]));
   for (const a of list) {
     const q = byId.get(String(a.q || ''));
     if (!q) {
-      throw new AtbError(`未知决策问题：${a.q}（本单问题号：${rec.questions.map((x) => x.id).join(' / ')}）`);
+      throw new i_AtbError(`未知决策问题：${a.q}（本单问题号：${rec.questions.map((x) => x.id).join(' / ')}）`);
     }
     const text = f_cleanText(a.text);
-    if (!text) throw new AtbError(`${q.id} 答复不能为空`);
-    if (f_clipped(text) > HOLD_TEXT_MAX_CHARS) throw new AtbError(`${q.id} 答复过长（≤${HOLD_TEXT_MAX_CHARS} 字）`);
+    if (!text) throw new i_AtbError(`${q.id} 答复不能为空`);
+    if (f_clipped(text) > i_HOLD_TEXT_MAX_CHARS) throw new i_AtbError(`${q.id} 答复过长（≤${i_HOLD_TEXT_MAX_CHARS} 字）`);
     const note = f_cleanText(a.note || '');
-    if (f_clipped(note) > HOLD_TEXT_MAX_CHARS) throw new AtbError(`${q.id} 补充说明过长（≤${HOLD_TEXT_MAX_CHARS} 字）`);
+    if (f_clipped(note) > i_HOLD_TEXT_MAX_CHARS) throw new i_AtbError(`${q.id} 补充说明过长（≤${i_HOLD_TEXT_MAX_CHARS} 字）`);
     q.answer = text;
     q.note = note || null;
     q.answeredAt = new Date().toISOString();
     q.answeredBy = who;
     rec.events.push(f_event('answered', who, `${q.id} 已答`));
   }
-  saveHoldRecord(dataDir, itemId, rec);
-  renderDecisionsDoc(dataDir, itemId, st.title);
-  const unanswered = unansweredCount(rec);
+  i_saveHoldRecord(dataDir, itemId, rec);
+  i_renderDecisionsDoc(dataDir, itemId, st.title);
+  const unanswered = i_unansweredCount(rec);
   return {
     ok: true,
     itemId,
     unanswered,
     total: rec.questions.length,
-    ...(unanswered ? { missing: unansweredIds(rec) } : { ready: true }),
+    ...(unanswered ? { missing: i_unansweredIds(rec) } : { ready: true }),
   };
 }
 
 // ---------- 复工（人工专属：决策齐备 → 回 planned 队列） ----------
 
-export function resumeHold(dataDir, itemId, { by } = {}) {
-  resolveItemDir(dataDir, itemId);
-  const rec = activeHoldOf(dataDir, itemId);
-  if (!rec) throw new AtbError(`${itemId} 没有活动中的待人工决策声明，无需复工（atb hold list 查看）`);
-  const missing = unansweredIds(rec);
+export function i_resumeHold(dataDir, itemId, { by } = {}) {
+  i_resolveItemDir(dataDir, itemId);
+  const rec = i_activeHoldOf(dataDir, itemId);
+  if (!rec) throw new i_AtbError(`${itemId} 没有活动中的待人工决策声明，无需复工（atb hold list 查看）`);
+  const missing = i_unansweredIds(rec);
   if (missing.length) {
-    throw new AtbError(
+    throw new i_AtbError(
       `${itemId} 尚有 ${missing.length} 项决策未答（${missing.join(' / ')}），复工前请补齐` +
       `（atb hold answer ${itemId} --q <问题号> --text <答复>；问题清单见 atb hold show ${itemId}）`
     );
   }
   const who = by || 'human';
-  const st = resumeItemToPlanned(dataDir, itemId, {
+  const st = i_resumeItemToPlanned(dataDir, itemId, {
     by: who,
     note: `待人工决策复工（第 ${rec.round || 1} 轮决策已补齐，回已计划队列）`,
   });
   rec.state = 'resumed';
   rec.events.push(f_event('resumed', who, '决策补齐，复工回已计划（planned）'));
-  saveHoldRecord(dataDir, itemId, rec);
-  renderDecisionsDoc(dataDir, itemId, st.title);
+  i_saveHoldRecord(dataDir, itemId, rec);
+  i_renderDecisionsDoc(dataDir, itemId, st.title);
   return { ok: true, itemId, status: st.status, runId: rec.runId || null };
 }
 
 // ---------- 作废（人工专属：按其他方式处理，声明闭环、条目状态不动） ----------
 
-export function cancelHold(dataDir, itemId, { note = '', by } = {}) {
-  const { dir } = resolveItemDir(dataDir, itemId);
-  const rec = activeHoldOf(dataDir, itemId);
-  if (!rec) throw new AtbError(`${itemId} 没有活动中的待人工决策声明，无需作废`);
+export function i_cancelHold(dataDir, itemId, { note = '', by } = {}) {
+  const { dir } = i_resolveItemDir(dataDir, itemId);
+  const rec = i_activeHoldOf(dataDir, itemId);
+  if (!rec) throw new i_AtbError(`${itemId} 没有活动中的待人工决策声明，无需作废`);
   note = f_cleanText(note);
-  if (f_clipped(note) > HOLD_TEXT_MAX_CHARS) throw new AtbError(`note 过长（≤${HOLD_TEXT_MAX_CHARS} 字）`);
+  if (f_clipped(note) > i_HOLD_TEXT_MAX_CHARS) throw new i_AtbError(`note 过长（≤${i_HOLD_TEXT_MAX_CHARS} 字）`);
   const who = by || 'human';
   rec.state = 'cancelled';
   rec.events.push(f_event('cancelled', who, note || '人工作废声明（条目状态不变，按其他方式处理）'));
-  saveHoldRecord(dataDir, itemId, rec);
-  renderDecisionsDoc(dataDir, itemId, readStatus(dir).title);
+  i_saveHoldRecord(dataDir, itemId, rec);
+  i_renderDecisionsDoc(dataDir, itemId, i_readStatus(dir).title);
   return { ok: true, itemId, state: rec.state };
 }
 
@@ -159,16 +159,19 @@ function f_viewRecord(dataDir, rec) {
   let title = '';
   let status = '';
   try {
-    const st = readStatus(resolveItemDir(dataDir, rec.itemId).dir);
+    const st = i_readStatus(i_resolveItemDir(dataDir, rec.itemId).dir);
     title = st.title || '';
     status = st.status;
-  } catch { /* 条目已删除：按账面呈现 */ }
+  } catch {
+    title = ''; // 条目已删除：标题与状态按账面（空值）呈现
+    status = '';
+  }
   return {
     itemId: rec.itemId,
     title,
     status,
     state: rec.state,
-    stateLabel: HOLD_STATE_LABEL[rec.state] || rec.state,
+    stateLabel: i_HOLD_STATE_LABEL[rec.state] || rec.state,
     round: rec.round || 1,
     declaredAt: rec.declaredAt,
     declaredBy: rec.declaredBy,
@@ -179,32 +182,32 @@ function f_viewRecord(dataDir, rec) {
       answer: q.answer || null, answeredAt: q.answeredAt || null, answeredBy: q.answeredBy || null, note: q.note || null,
     })),
     total: rec.questions.length,
-    unanswered: unansweredCount(rec),
+    unanswered: i_unansweredCount(rec),
     updatedAt: rec.updatedAt || rec.declaredAt,
   };
 }
 
 // 活动清单（缺省仅 holding；all=true 含各终态最近一轮），最早声明在前（等待最久优先）
-export function listHolds(dataDir, { all = false } = {}) {
-  const holds = readHolds(dataDir);
+export function i_listHolds(dataDir, { all = false } = {}) {
+  const holds = i_readHolds(dataDir);
   let recs = Object.values(holds.items);
   if (!all) recs = recs.filter((r) => r.state === 'holding');
   recs.sort((a, b) => String(a.declaredAt || '').localeCompare(String(b.declaredAt || '')) || String(a.itemId).localeCompare(b.itemId));
   return { count: recs.length, items: recs.map((r) => f_viewRecord(dataDir, r)) };
 }
 
-export function holdDetail(dataDir, itemId) {
-  const rec = holdOf(dataDir, itemId);
-  if (!rec) throw new AtbError(`${itemId} 没有待人工决策记录（atb hold list 查看全部）`);
+export function i_holdDetail(dataDir, itemId) {
+  const rec = i_holdOf(dataDir, itemId);
+  if (!rec) throw new i_AtbError(`${itemId} 没有待人工决策记录（atb hold list 查看全部）`);
   const view = f_viewRecord(dataDir, rec);
-  const holds = readHolds(dataDir);
+  const holds = i_readHolds(dataDir);
   view.events = (rec.events || []).slice();
   view.archivedRounds = (holds.archived[itemId] || []).length;
   return view;
 }
 
 // 已等待时长的可读文案（CLI / 面板共用口径）
-export function waitingText(declaredAt, now = new Date()) {
+export function i_waitingText(declaredAt, now = new Date()) {
   const t = Date.parse(declaredAt || '');
   if (!Number.isFinite(t)) return '—';
   let s = Math.max(0, Math.floor((now.getTime() - t) / 1000));

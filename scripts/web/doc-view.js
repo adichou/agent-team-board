@@ -9,7 +9,7 @@
 // （noopener：演示页拿不到看板页引用）。其余链接——http(s) 等协议绝对地址、# 锚点、带子目录或
 // 越出条目的相对路径——保持原有行为不动；条目 markdown 源（含 ./ui-demo.html 写法）不改。
 // components = { state, toast? }：URL 拼接取当前项目，过旧指引经 toast 回调（见 guardDemoLinkClick）。
-function linkupDocDemo(components, view, itemId) {
+function i_linkupDocDemo(components, view, itemId) {
   if (!view || !itemId) return;
   for (const a of view.querySelectorAll('a[href]')) {
     const raw = a.getAttribute('href') || '';
@@ -21,7 +21,7 @@ function linkupDocDemo(components, view, itemId) {
     if (!a.title) a.title = '在新标签页打开交互演示';
     // BUG-20260909-005：点击预检接管（见 guardDemoLinkClick）——新标签直接导航不经
     // action 通道（actions/http.mjs），服务过旧的「未知接口」指引会丢失，这里先同步占位再预检分流。
-    a.addEventListener('click', (e) => guardDemoLinkClick(components, e, a.href));
+    a.addEventListener('click', (e) => i_guardDemoLinkClick(components, e, a.href));
   }
 }
 
@@ -36,7 +36,7 @@ function linkupDocDemo(components, view, itemId) {
 //   atb serve 自愈指引；
 // - 预检网络异常等 → 兜底直接导航占位标签（服务端人读提示页/演示页，与旧版直开等价）。
 // 仅拦截普通左键；中键/修饰键点击保留浏览器原生行为。弹窗被拦（tab 为 null）时交还默认导航。
-function guardDemoLinkClick(components, e, href) {
+function i_guardDemoLinkClick(components, e, href) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const tab = window.open('about:blank', '_blank');
   if (!tab) return; // 占位标签拿不到：不拦截默认导航，按原生 target=_blank 打开
@@ -59,14 +59,15 @@ function guardDemoLinkClick(components, e, href) {
 // http(s)/data: 等协议绝对地址、根相对路径、子目录形态保持原有行为不动。
 // 点击放大复用 #oncallLightbox（点击任意处 / Esc 关闭，对齐讨论单交互）；加载失败就地
 // 替换为占位说明，不渲染空白破图。
-function linkupDocImages(components, view, itemId) {
+function i_linkupDocImages(components, view, itemId) {
   if (!view || !itemId) return;
   const doc = components.doc || (typeof document !== 'undefined' ? document : null);
   for (const img of view.querySelectorAll('img')) {
     const raw = img.getAttribute('src') || '';
     let name = itemsOf(components).docImageName(raw);
     if (!name) continue;
-    try { name = decodeURIComponent(name); } catch { /* 保留原样 */ }
+    const rawName = name; // 供解码失败时显式回落保留原名
+    try { name = decodeURIComponent(name); } catch { name = rawName; /* 百分号编码非法：保留未解码原名 */ }
     const url = itemsOf(components).docAttachmentUrl(components, itemId, name);
     img.src = url;
     img.loading = 'lazy';
@@ -89,5 +90,5 @@ function linkupDocImages(components, view, itemId) {
 }
 
 
-  global.ATBDocView = { linkupDocDemo, linkupDocImages };
+  global.ATBDocView = { linkupDocDemo: i_linkupDocDemo, linkupDocImages: i_linkupDocImages };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { openBoard, BOARD_ROOT, PROJECT_ROOT, readItems, boardData, item } from '../lite-board.mjs';
-import { lane, openItem } from '../requirements/req-selectors.mjs';
+
+import { t_openBoard, t_BOARD_ROOT, t_PROJECT_ROOT, t_readItems, t_boardData, t_item } from '../lite-board.mjs';
+import { t_lane, t_openItem } from '../requirements/req-selectors.mjs';
 
 /**
  * 场景：空项目通过正式初始化入口建立看板及dev工作流，随后网页创建首条需求。
@@ -13,33 +13,33 @@ import { lane, openItem } from '../requirements/req-selectors.mjs';
  */
 test('SC-PROJECT-15 初始化落盘分支与首单', async t => {
   // 输入：【Git】空main仓库，使用完整内存Git命令模型；【界面】点初始化，创建“初始化后的首单”，两次刷新。
-  const f = await openBoard(t, { git: false, uninitializedBoard: true, async setup(env) {
+  const f = await t_openBoard(t, { git: false, uninitializedBoard: true, async setup(env) {
     assert.equal((await env.git.t_run(['init', '-b', 'main'])).status, 0, '准备空main仓库');
   } });
   await expect(f.page.locator('#initCard')).toBeVisible();
-  assert.equal(f.environment.fs.exists(`${BOARD_ROOT}/data`), false, '初始化前不能存在看板数据');
+  assert.equal(f.environment.fs.exists(`${t_BOARD_ROOT}/data`), false, '初始化前不能存在看板数据');
   await f.page.locator('#btnInit').click();
   await expect(f.page.locator('#initCard')).toBeHidden();
   for (const name of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/README.md']) {
-    assert.equal(f.environment.fs.exists(`${BOARD_ROOT}/${name}`), true, `初始化应生成${name}`);
+    assert.equal(f.environment.fs.exists(`${t_BOARD_ROOT}/${name}`), true, `初始化应生成${name}`);
   }
-  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(`${BOARD_ROOT}/runtime/config.json`)).counters, { requirement: 0, bug: 0 }, '新看板计数器应归零');
-  assert.match(f.environment.fs.readTextFile(`${PROJECT_ROOT}/.gitignore`), /agent-team-board\/runtime\//, '运行数据必须被Git忽略');
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/config.json`)).counters, { requirement: 0, bug: 0 }, '新看板计数器应归零');
+  assert.match(f.environment.fs.readTextFile(`${t_PROJECT_ROOT}/.gitignore`), /agent-team-board\/runtime\//, '运行数据必须被Git忽略');
   assert.equal((await f.environment.git.t_run(['branch', '--show-current'])).stdout.trim(), 'dev', '初始化后应位于dev');
 
   await f.page.locator('#btnNew').click();
   await f.page.locator('#fTitle').fill('初始化后的首单');
   await f.page.locator('#fDesc').fill('正式页面创建首条需求');
   await f.page.locator('#fSubmit').click();
-  await expect.poll(() => readItems(f).length).toBe(1);
-  const created = readItems(f)[0];
+  await expect.poll(() => t_readItems(f).length).toBe(1);
+  const created = t_readItems(f)[0];
   assert.match(created.id, /^REQ-\d{8}-001$/, '初始化后首次创建应从001编号');
   assert.equal(created.status, 'submitted', '首单应为待接受');
   assert.equal(f.environment.git.t_log().length, 1, '仅创建首单产生一条留痕提交');
   for (let read = 0; read < 2; read++) {
     await f.page.reload();
     await expect(f.page.locator('#reqList')).toContainText('初始化后的首单');
-    assert.equal(readItems(f).length, 1, '重读不能重复创建首单');
+    assert.equal(t_readItems(f).length, 1, '重读不能重复创建首单');
   }
   assert.equal(f.requests('POST', '/api/init').length, 1, '初始化只执行一次');
   assert.equal(f.requests('POST', '/api/new').length, 1, '首单只创建一次');
@@ -53,12 +53,12 @@ test('SC-PROJECT-15 初始化落盘分支与首单', async t => {
  */
 test('SC-PROJECT-16 Git工作流幂等与真实提交索引', async t => {
   // 输入：【Git】完整内存main仓库，一条主题含REQ-20261001-001的提交；【文件】两个已完成条目；【界面】设置切dev，再打开条目提交信息并重读。
-  const a = item(1, { status: 'done' }), b = item(2, { status: 'done' });
+  const a = t_item(1, { status: 'done' }), b = t_item(2, { status: 'done' });
   let hash;
-  const f = await openBoard(t, boardData({ git: false, items: [a, b], async setup(env) {
+  const f = await t_openBoard(t, t_boardData({ git: false, items: [a, b], async setup(env) {
     assert.equal((await env.git.t_run(['init', '-b', 'main'])).status, 0, '准备main仓库');
-    env.fs.writeTextFile(`${PROJECT_ROOT}/source.js`, '索引样本\n');
-    env.fs.writeTextFile(`${PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
+    env.fs.writeTextFile(`${t_PROJECT_ROOT}/source.js`, '索引样本\n');
+    env.fs.writeTextFile(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
     await env.git.t_run(['add', '.']);
     assert.equal((await env.git.t_run(['commit', '-m', `feat: 提交索引 ${a.id}`])).status, 0, '建立真实内存提交');
     hash = (await env.git.t_run(['rev-parse', 'HEAD'])).stdout.trim();
@@ -78,10 +78,10 @@ test('SC-PROJECT-16 Git工作流幂等与真实提交索引', async t => {
   const commits = f.environment.git.t_log();
   for (let read = 0; read < 2; read++) {
     await f.page.locator('[data-view="status"]').first().click();
-    await lane(f, 'done'); await openItem(f, a.id);
+    await t_lane(f, 'done'); await t_openItem(f, a.id);
     await expect(f.page.locator('#drawer .commit-hash').first()).toHaveText(hash.slice(0, 5));
     await expect(f.page.locator('#drawer .commit-hash').first()).toHaveAttribute('data-copy-hash', hash);
-    await openItem(f, b.id);
+    await t_openItem(f, b.id);
     await expect(f.page.locator('#drawer .commit-hash')).toHaveCount(0);
     await f.page.getByRole('button', { name: '设置', exact: true }).click();
     await expect(f.page.locator('#gwInit')).toBeDisabled();
@@ -98,14 +98,14 @@ test('SC-PROJECT-16 Git工作流幂等与真实提交索引', async t => {
  */
 test('SC-PROJECT-24 提交索引轮询联动与签名剪枝', async t => {
   // 输入：【文件/Git】done条目，main基线无关联单号；【界面】打开详情后外部提交主题带单号，再推进三个轮询周期。
-  const a = item(1, { status: 'done' });
-  const f = await openBoard(t, boardData({ git: false, items: [a], async setup(env) { await env.git.t_run(['init', '-b', 'main']);
-    env.fs.writeTextFile(`${PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); env.fs.writeTextFile(`${PROJECT_ROOT}/source.js`, 'v1\n');
+  const a = t_item(1, { status: 'done' });
+  const f = await t_openBoard(t, t_boardData({ git: false, items: [a], async setup(env) { await env.git.t_run(['init', '-b', 'main']);
+    env.fs.writeTextFile(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); env.fs.writeTextFile(`${t_PROJECT_ROOT}/source.js`, 'v1\n');
     await env.git.t_run(['add', '.']); await env.git.t_run(['commit', '-m', 'chore: 基线']);
   } }));
-  await lane(f, 'done'); await openItem(f, a.id); await expect(f.page.locator('#drawer .commit-hash')).toHaveCount(0);
+  await t_lane(f, 'done'); await t_openItem(f, a.id); await expect(f.page.locator('#drawer .commit-hash')).toHaveCount(0);
   await f.page.clock.install(); await f.page.clock.pauseAt(new Date());
-  f.environment.fs.writeTextFile(`${PROJECT_ROOT}/source.js`, 'v2\n');
+  f.environment.fs.writeTextFile(`${t_PROJECT_ROOT}/source.js`, 'v2\n');
   await f.environment.git.t_run(['add', 'source.js']); await f.environment.git.t_run(['commit', '-m', `feat: 外部提交 ${a.id}`]);
   const hash = (await f.environment.git.t_run(['rev-parse', 'HEAD'])).stdout.trim();
   await f.page.clock.fastForward(2100);

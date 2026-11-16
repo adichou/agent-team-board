@@ -8,9 +8,9 @@
 // 给人读 HTML 错误页；fetch 预检形态（Accept */* 等）给 JSON {error}，作为前端失败态与重试
 // 数据源。均只读项目内文件，不写任何条目状态。
 import fs from 'litenvi-node/lite-fs.mjs';
-import os from 'node:os';
+import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
-import { resolveItemDir } from './core.mjs';
+import { i_resolveItemDir } from './core.mjs';
 
 const f_REGISTRY_PATH = () => process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
 
@@ -150,7 +150,7 @@ function f_resolveProjectRoot(u) {
 
 // 路由入口：命中 /api/item/:id/demo-embed/:name 且 GET 才处理（返回 true），其余放行（false）。
 // 同步实现：守卫链与 ≤2MB 文件读取全为只读同步 fs，无请求体。
-export function handleDemoEmbedApiRoutes(req, res, u, pathname) {
+export function i_handleDemoEmbedApiRoutes(req, res, u, pathname) {
   const match = pathname.match(/^\/api\/item\/([^/]+)\/demo-embed\/([^/]+)$/);
   if (!match || req.method !== 'GET') return false;
   const asHtml = /text\/html/i.test(String(req.headers.accept));
@@ -165,7 +165,7 @@ export function handleDemoEmbedApiRoutes(req, res, u, pathname) {
     const name = decodeURIComponent(match[2]);
     let dir;
     try {
-      dir = resolveItemDir(board, id).dir;
+      dir = i_resolveItemDir(board, id).dir;
     } catch {
       f_respondError(res, 404, `条目 ${id} 在当前项目中不存在（或已删除）。`, asHtml);
       return true;
@@ -191,7 +191,7 @@ export function handleDemoEmbedApiRoutes(req, res, u, pathname) {
     try {
       const st = fs.statSync(real);
       if (st.isFile()) demo = { size: st.size };
-    } catch {}
+    } catch { demo = null; } // 竞态删除或 stat 失败：按不可打开处理，走下方统一报错
     if (!demo) {
       f_respondError(res, 400, `不是可打开的演示文件：${name}`, asHtml);
       return true;

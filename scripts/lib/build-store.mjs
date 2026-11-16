@@ -12,25 +12,25 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { AtbError, writeJsonAtomic } from './core.mjs';
-import { customDocFilesOf, customDocsExpandConflict, customDocsOf, docLangsOf, isPublishDocFile, normalizeCustomDocName, normalizeDocLangs, normalizeLangsList } from './publish-flow.mjs';
+import { i_AtbError, i_writeJsonAtomic } from './core.mjs';
+import { i_customDocFilesOf, i_customDocsExpandConflict, i_customDocsOf, i_docLangsOf, i_isPublishDocFile, i_normalizeCustomDocName, i_normalizeDocLangs, i_normalizeLangsList } from './publish-flow.mjs';
 
 const f_pad = (n, len) => String(n).padStart(len, '0');
 const f_nowIso = () => new Date().toISOString();
 const HASH_RE = /^[0-9a-f]{40}$/i;
 const ITEM_ID_RE = /^(?:REQ|BUG)-\d{8}-\d{3,}$/;
 
-export const NAME_MAX = 80;
-export const DESC_MAX = 4000;
-export const TARGET_BRANCH = 'main';
+const f_NAME_MAX = 80;
+const f_DESC_MAX = 4000;
+export const i_TARGET_BRANCH = 'main';
 
-export const VERSION_STATUSES = ['draft', 'merging', 'merged', 'failed'];
-export const VERSION_STATUS_LABEL = {
+
+export const i_VERSION_STATUS_LABEL = {
   draft: '计划中', merging: '合并中', merged: '已合并', failed: '失败',
 };
 
 // 冲突类（HTTP 409）：状态机不允许的操作（重复合并 / 锁定态增删编辑等）。
-export class BuildConflictError extends AtbError {}
+export class i_BuildConflictError extends i_AtbError {}
 
 const f_versionsRoot = (dataDir) => path.join(dataDir, 'runtime', 'builds', 'versions');
 
@@ -42,7 +42,7 @@ function f_writeVersion(dataDir, v) {
   const dir = path.join(f_versionsRoot(dataDir), v.id);
   fs.mkdirSync(dir, { recursive: true });
   v.updatedAt = f_nowIso();
-  writeJsonAtomic(path.join(dir, 'version.json'), v);
+  i_writeJsonAtomic(path.join(dir, 'version.json'), v);
   return v;
 }
 
@@ -61,7 +61,9 @@ function f_nextVersionId(dataDir) {
       const m = /^BLD-(\d{8})-(\d{3})$/.exec(name);
       if (m && m[1] === today) max = Math.max(max, Number(m[2]));
     }
-  } catch { /* 目录不存在 → 首个 */ }
+  } catch {
+    max = 0; // 版本目录不存在：从首个编号起
+  }
   return `BLD-${today}-${f_pad(max + 1, 3)}`;
 }
 
@@ -74,7 +76,7 @@ function f_defaultName() {
 // BUG-20260921-015：一条目可关联多个提交——入参支持 commit（单提交，向后兼容）或
 // commits（数组，允许为空）；落盘形态 commits 数组 + commit 别名（= 首个提交，旧读取方
 // 向后兼容）。同一条目内提交按 hash 去重。
-export function commitsOf(it) {
+export function i_commitsOf(it) {
   const arr = Array.isArray(it?.commits) && it.commits.length
     ? it.commits
     : (it?.commit ? [it.commit] : []);
@@ -83,20 +85,20 @@ export function commitsOf(it) {
 
 function f_normalizeItems(items, existingIds = new Set()) {
   if (!Array.isArray(items) || !items.length) {
-    throw new AtbError('版本至少关联一个条目（需求单 / Bug 单）');
+    throw new i_AtbError('版本至少关联一个条目（需求单 / Bug 单）');
   }
   const out = [];
   for (const raw of items) {
     const itemId = String(raw?.itemId || '').trim();
-    if (!ITEM_ID_RE.test(itemId)) throw new AtbError(`条目编号不合法：${itemId || '（空）'}`);
-    const commits = commitsOf(raw);
+    if (!ITEM_ID_RE.test(itemId)) throw new i_AtbError(`条目编号不合法：${itemId || '（空）'}`);
+    const commits = i_commitsOf(raw);
     const invalidShape = raw?.commits !== undefined && !Array.isArray(raw.commits);
     const supplied = Array.isArray(raw?.commits) ? raw.commits : (raw?.commit !== undefined ? [raw.commit] : []);
     if (invalidShape || supplied.some((c) => typeof c !== 'string' || !HASH_RE.test(c.trim().toLowerCase())) || commits.some((c) => !HASH_RE.test(c))) {
-      throw new AtbError(`${itemId} 缺少有效的关联 commit（40 位提交号）`);
+      throw new i_AtbError(`${itemId} 缺少有效的关联 commit（40 位提交号）`);
     }
-    if (existingIds.has(itemId)) throw new AtbError(`${itemId} 已在本版本中，不可重复添加`);
-    if (out.some((x) => x.itemId === itemId)) throw new AtbError(`${itemId} 重复提交`);
+    if (existingIds.has(itemId)) throw new i_AtbError(`${itemId} 已在本版本中，不可重复添加`);
+    if (out.some((x) => x.itemId === itemId)) throw new i_AtbError(`${itemId} 重复提交`);
     out.push({
       itemId,
       commit: commits[0],
@@ -114,18 +116,18 @@ function f_normalizeItems(items, existingIds = new Set()) {
 // 后续写操作（saveInfo / addItems / appendItemCommits …）都会以新形态整体写回。
 function f_migrateItems(items) {
   if (!Array.isArray(items)) return items;
-  return items.map((it) => (it && Array.isArray(it.commits) && it.commits.length ? it : { ...it, commits: commitsOf(it) }));
+  return items.map((it) => (it && Array.isArray(it.commits) && it.commits.length ? it : { ...it, commits: i_commitsOf(it) }));
 }
 
 function f_validateInfo({ name, description }) {
   const n = String(name ?? '').trim();
   const d = String(description ?? '');
-  if (n.length > NAME_MAX) throw new AtbError(`版本名称不超过 ${NAME_MAX} 字`);
-  if (d.length > DESC_MAX) throw new AtbError(`版本描述不超过 ${DESC_MAX} 字`);
+  if (n.length > f_NAME_MAX) throw new i_AtbError(`版本名称不超过 ${f_NAME_MAX} 字`);
+  if (d.length > f_DESC_MAX) throw new i_AtbError(`版本描述不超过 ${f_DESC_MAX} 字`);
   return { name: n, description: d };
 }
 
-export function listVersions(dataDir) {
+export function i_listVersions(dataDir) {
   const root = f_versionsRoot(dataDir);
   let names = [];
   try { names = fs.readdirSync(root); } catch { return []; }
@@ -145,17 +147,17 @@ function f_migrateVersion(v) {
   return { ...v, items: f_migrateItems(v.items) };
 }
 
-export function readVersion(dataDir, id) {
+export function i_readVersion(dataDir, id) {
   const v = f_readJsonSafe(path.join(f_versionsRoot(dataDir), String(id || ''), 'version.json'));
-  if (!v) throw new AtbError(`找不到版本计划：${id}`);
+  if (!v) throw new i_AtbError(`找不到版本计划：${id}`);
   return f_migrateVersion(v);
 }
 
 // REQ-20260929-004：版本记录局部更新入口（内测 v.beta / 上架 v.storefront 落账）——
 // 读改写整份 version.json（与 saveInfo / recordDocsMerge 等同原子写口径）；fn 直接改写
 // 传入的版本对象（如 r.beta = {...}），返回写回后的记录。
-export function mutateVersion(dataDir, id, fn) {
-  const v = readVersion(dataDir, id);
+export function i_mutateVersion(dataDir, id, fn) {
+  const v = i_readVersion(dataDir, id);
   if (typeof fn === 'function') fn(v);
   return f_writeVersion(dataDir, v);
 }
@@ -163,9 +165,9 @@ export function mutateVersion(dataDir, id, fn) {
 // BUG-20260914-004：跨版本占用索引——itemId → 所在版本 id（任一状态：draft/merging/merged/failed
 // 均视为占用）。excludeVersionId 用于「添加条目」路径排除目标版本自身（条目已在本版本中的
 // 重复添加由 normalizeItems 既有口径报「已在本版本中」）。
-export function occupiedItemMap(dataDir, { excludeVersionId = null } = {}) {
+export function i_occupiedItemMap(dataDir, { excludeVersionId = null } = {}) {
   const map = new Map();
-  for (const v of listVersions(dataDir)) {
+  for (const v of i_listVersions(dataDir)) {
     if (excludeVersionId && v.id === excludeVersionId) continue;
     for (const it of v.items || []) {
       if (!map.has(it.itemId)) map.set(it.itemId, v.id);
@@ -176,9 +178,9 @@ export function occupiedItemMap(dataDir, { excludeVersionId = null } = {}) {
 
 // 跨版本重复纳入兜底：任一条目已被其他版本占用 → AtbError（HTTP 400），报错含占用版本编号。
 function f_assertNotOccupied(dataDir, itemIds, excludeVersionId = null) {
-  const map = occupiedItemMap(dataDir, { excludeVersionId });
+  const map = i_occupiedItemMap(dataDir, { excludeVersionId });
   for (const id of itemIds) {
-    if (map.has(id)) throw new AtbError(`条目 ${id} 已纳入版本 ${map.get(id)}，不可重复纳入`);
+    if (map.has(id)) throw new i_AtbError(`条目 ${id} 已纳入版本 ${map.get(id)}，不可重复纳入`);
   }
 }
 
@@ -188,7 +190,7 @@ function f_assertNotOccupied(dataDir, itemIds, excludeVersionId = null) {
 // REQ-20260922-006 版本号：独立顶层 `version`（x.y.z 语义化格式），与计划编号（BLD-…，
 // 仍用于目录与审计）解耦；显示与发布提示词以 version 为准，存量数据无该字段时由
 // 展示层回退旧派生口径（YYYYMMDD-NNN），不迁移数据。
-export const VERSION_NUMBER_RE = /^\d+\.\d+\.\d+$/;
+const f_VERSION_NUMBER_RE = /^\d+\.\d+\.\d+$/;
 
 const f_verParts = (s) => {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(s ?? ''));
@@ -198,7 +200,7 @@ const f_verParts = (s) => {
 // 缺省自动分配：既有计划 version 的最大者 patch +1（major/minor/patch 数值比较）；无历史 0.1.0。
 function f_nextVersionNumber(dataDir) {
   let best = null;
-  for (const v of listVersions(dataDir)) {
+  for (const v of i_listVersions(dataDir)) {
     const cur = f_verParts(v.version);
     if (!cur) continue;
     if (!best
@@ -213,16 +215,16 @@ function f_nextVersionNumber(dataDir) {
 function f_resolveVersionNumber(dataDir, version) {
   const given = String(version ?? '').trim();
   if (!given) return f_nextVersionNumber(dataDir);
-  if (!VERSION_NUMBER_RE.test(given)) {
-    throw new AtbError(`版本号须为 x.y.z 语义化格式（如 0.1.0）：${given}`);
+  if (!f_VERSION_NUMBER_RE.test(given)) {
+    throw new i_AtbError(`版本号须为 x.y.z 语义化格式（如 0.1.0）：${given}`);
   }
-  for (const v of listVersions(dataDir)) {
-    if (v.version === given) throw new AtbError(`版本号 ${given} 已被版本计划 ${v.id} 使用，不可重复`);
+  for (const v of i_listVersions(dataDir)) {
+    if (v.version === given) throw new i_AtbError(`版本号 ${given} 已被版本计划 ${v.id} 使用，不可重复`);
   }
   return given;
 }
 
-export function createVersion(dataDir, { name, items, targetBranch = TARGET_BRANCH, version = null, by = 'board' } = {}) {
+export function i_createVersion(dataDir, { name, items, targetBranch = i_TARGET_BRANCH, version = null, by = 'board' } = {}) {
   const info = f_validateInfo({ name: name ?? '', description: '' });
   const normalized = f_normalizeItems(items);
   // BUG-20260914-004：先校验占用再分配编号，被拒绝的创建不占当日序列
@@ -234,7 +236,7 @@ export function createVersion(dataDir, { name, items, targetBranch = TARGET_BRAN
     name: info.name || f_defaultName(),
     description: '',
     status: 'draft',
-    targetBranch: String(targetBranch || TARGET_BRANCH),
+    targetBranch: String(targetBranch || i_TARGET_BRANCH),
     items: normalized,
     createdAt: f_nowIso(),
     updatedAt: f_nowIso(),
@@ -246,7 +248,7 @@ export function createVersion(dataDir, { name, items, targetBranch = TARGET_BRAN
 
 function f_assertEditableStatus(v, { allowMergingInfo = false } = {}) {
   if (v.status === 'merging' && !allowMergingInfo) {
-    throw new BuildConflictError('版本合并中，暂不可修改');
+    throw new i_BuildConflictError('版本合并中，暂不可修改');
   }
 }
 
@@ -257,7 +259,7 @@ function f_assertEditableStatus(v, { allowMergingInfo = false } = {}) {
 // 时（取消 ≠ 发布成功），该确认不再构成正式发布——存量「已确认但发布失败」计划据此恢复
 // 可编辑，无需手工改 runtime 数据。终态读取同一账本 run.json（build-publish-store 事实源）：
 // 账本缺失（被清理）时保守判已发布，避免误解锁真实发布过的版本。
-export function isReleased(v, dataDir = null) {
+export function i_isReleased(v, dataDir = null) {
   if (!(v && v.release && v.release.confirmedAt)) return false;
   if (!dataDir) return true; // 未提供数据目录（旧调用形态）：按 confirmedAt 现状判定
   const runId = v.release.confirmedRunId;
@@ -266,7 +268,7 @@ export function isReleased(v, dataDir = null) {
 }
 
 // 发布运行账本读取（只读；runId 形态校验防路径逃逸，非法 / 缺失返回 null）。
-export function publishRunOf(dataDir, runId) {
+function f_publishRunOf(dataDir, runId) {
   const id = String(runId || '');
   if (!/^BPUB-[A-Za-z0-9-]+$/.test(id)) return null;
   return f_readJsonSafe(path.join(dataDir, 'runtime', 'builds', 'publish-runs', id, 'run.json'));
@@ -274,7 +276,7 @@ export function publishRunOf(dataDir, runId) {
 
 // 失败口径（写侧回退与读取侧兜底共用的同一判定）：运行账本存在且终态为 failed / canceled。
 function f_publishRunFailedLike(dataDir, runId) {
-  const run = publishRunOf(dataDir, runId);
+  const run = f_publishRunOf(dataDir, runId);
   return !!run && ['failed', 'canceled'].includes(run.status);
 }
 
@@ -295,14 +297,14 @@ function f_listPublishRuns(dataDir) {
     .filter(Boolean)
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 }
-export function publishedByBld(dataDir) {
+export function i_publishedByBld(dataDir) {
   const out = new Map();
   for (const r of f_listPublishRuns(dataDir)) {
     if (r.status !== 'succeeded' || !r.bldId || out.has(r.bldId)) continue;
     out.set(r.bldId, { published: true, version: r.version, runId: r.id });
   }
-  for (const v of listVersions(dataDir)) {
-    if (out.has(v.id) || !isReleased(v, dataDir)) continue;
+  for (const v of i_listVersions(dataDir)) {
+    if (out.has(v.id) || !i_isReleased(v, dataDir)) continue;
     out.set(v.id, { published: true, version: v.version || null, runId: (v.release && v.release.confirmedRunId) || null });
   }
   return out;
@@ -313,33 +315,33 @@ export function publishedByBld(dataDir) {
 // 的锁定由既有 isReleased 链路承担（BuildConflictError → HTTP 409，文案「已正式发布」），
 // 两道合计完备（确认账存在时 isReleased 保守判已发布）。迁自 build-publish-store（REQ-
 // 20260929-002），保持异常类型与触发条件零变化。
-export const PUBLISHED_READ_ONLY = '已发布，版本计划仅可查看；如需调整请新建版本';
-export function assertUnpublished(dataDir, bldId) {
-  if (bldId && f_listPublishRuns(dataDir).some((r) => r.status === 'succeeded' && r.bldId === bldId)) throw new AtbError(PUBLISHED_READ_ONLY);
+const f_PUBLISHED_READ_ONLY = '已发布，版本计划仅可查看；如需调整请新建版本';
+export function i_assertUnpublished(dataDir, bldId) {
+  if (bldId && f_listPublishRuns(dataDir).some((r) => r.status === 'succeeded' && r.bldId === bldId)) throw new i_AtbError(f_PUBLISHED_READ_ONLY);
 }
 
 // 条目增删锁：合并中禁用增删；发布确认（正式发布）才锁定——merged（含已推送未确认）
 // 允许补关联条目 / 换 commit（随后重开合并只补未合并条目）。
 function f_assertItemsEditable(dataDir, v) {
-  assertUnpublished(dataDir, v.id);
-  if (v.status === 'merging') throw new BuildConflictError('版本合并中，条目不可增删');
-  if (isReleased(v, dataDir)) throw new BuildConflictError('版本已正式发布，条目已锁定（如需调整请新建版本）');
+  i_assertUnpublished(dataDir, v.id);
+  if (v.status === 'merging') throw new i_BuildConflictError('版本合并中，条目不可增删');
+  if (i_isReleased(v, dataDir)) throw new i_BuildConflictError('版本已正式发布，条目已锁定（如需调整请新建版本）');
 }
 
-export function saveInfo(dataDir, id, { name, description, by = 'board' } = {}) {
-  const v = readVersion(dataDir, id);
-  assertUnpublished(dataDir, v.id);
+export function i_saveInfo(dataDir, id, { name, description, by = 'board' } = {}) {
+  const v = i_readVersion(dataDir, id);
+  i_assertUnpublished(dataDir, v.id);
   f_assertEditableStatus(v);
   const info = f_validateInfo({ name: name ?? v.name, description: description ?? v.description });
-  if (!info.name) throw new AtbError('版本名称不能为空');
+  if (!info.name) throw new i_AtbError('版本名称不能为空');
   v.name = info.name;
   v.description = info.description;
   v.by = by;
   return f_writeVersion(dataDir, v);
 }
 
-export function addItems(dataDir, id, items, { by = 'board' } = {}) {
-  const v = readVersion(dataDir, id);
+export function i_addItems(dataDir, id, items, { by = 'board' } = {}) {
+  const v = i_readVersion(dataDir, id);
   f_assertItemsEditable(dataDir, v);
   const have = new Set(v.items.map((x) => x.itemId));
   const add = f_normalizeItems(items, have);
@@ -352,19 +354,19 @@ export function addItems(dataDir, id, items, { by = 'board' } = {}) {
   return v;
 }
 
-export function removeItems(dataDir, id, itemIds, { by = 'board' } = {}) {
-  const v = readVersion(dataDir, id);
+export function i_removeItems(dataDir, id, itemIds, { by = 'board' } = {}) {
+  const v = i_readVersion(dataDir, id);
   f_assertItemsEditable(dataDir, v);
   const ids = (Array.isArray(itemIds) ? itemIds : []).map(String);
-  if (!ids.length) throw new AtbError('未指定要移出的条目');
+  if (!ids.length) throw new i_AtbError('未指定要移出的条目');
   const set = new Set(ids);
   const removed = v.items.filter((x) => set.has(x.itemId));
-  if (!removed.length) throw new AtbError('所选条目均不在本版本中');
+  if (!removed.length) throw new i_AtbError('所选条目均不在本版本中');
   // REQ-20260926-002 已合入事实不可静默抹除：提交已合并入 main 的条目不可移出——
   // main 上的重放提交不回滚，计划内合入记录（mergedAt / 重放证据）保持可追溯；显式报错非静默。
   const mergedHits = removed.filter((x) => x.mergedAt);
   if (mergedHits.length) {
-    throw new BuildConflictError(`条目 ${mergedHits.map((x) => x.itemId).join('、')} 已合并入 main，不可移出（已合入事实保留在计划中；如需调整请新建版本）`);
+    throw new i_BuildConflictError(`条目 ${mergedHits.map((x) => x.itemId).join('、')} 已合并入 main，不可移出（已合入事实保留在计划中；如需调整请新建版本）`);
   }
   const keep = v.items.filter((x) => !set.has(x.itemId));
   v.items = keep; // 允许清空（draft/failed 态）：移出后可重新添加，合并确认按当前清单生成
@@ -377,18 +379,18 @@ export function removeItems(dataDir, id, itemIds, { by = 'board' } = {}) {
 // 换选条目 commit（BUG-20260920-005：合并中与推送完成后锁定，merged 未推送仍可修正关联）。
 // BUG-20260921-015：换选 = 整体替换该条目的提交集合（单提交语义，与旧口径一致）；补齐
 // 多提交场景走 appendItemCommits（保留原有关联追加）。
-export function setItemCommit(dataDir, id, itemId, commit, { by = 'board' } = {}) {
-  const v = readVersion(dataDir, id);
+export function i_setItemCommit(dataDir, id, itemId, commit, { by = 'board' } = {}) {
+  const v = i_readVersion(dataDir, id);
   f_assertItemsEditable(dataDir, v);
   const it = v.items.find((x) => x.itemId === String(itemId || ''));
-  if (!it) throw new AtbError(`${itemId} 不在本版本中`);
+  if (!it) throw new i_AtbError(`${itemId} 不在本版本中`);
   // REQ-20260926-002 已合入事实不可静默抹除：已合并条目更换提交关联会把 mergedAt 一并复位，
   // 使「已合入 main」在计划内显示为未发生——改为显式拦截；追加新提交走 appendItemCommits。
   if (it.mergedAt) {
-    throw new BuildConflictError(`条目 ${it.itemId} 已合并入 main，不可更换提交关联（追加新提交请用「补入提交」；如需调整请新建版本）`);
+    throw new i_BuildConflictError(`条目 ${it.itemId} 已合并入 main，不可更换提交关联（追加新提交请用「补入提交」；如需调整请新建版本）`);
   }
   const h = String(commit || '').trim().toLowerCase();
-  if (!HASH_RE.test(h)) throw new AtbError(`${itemId} 缺少有效的关联 commit（40 位提交号）`);
+  if (!HASH_RE.test(h)) throw new i_AtbError(`${itemId} 缺少有效的关联 commit（40 位提交号）`);
   const prev = it.commit;
   it.commit = h;
   it.commits = [h];
@@ -404,45 +406,20 @@ export function setItemCommit(dataDir, id, itemId, commit, { by = 'board' } = {}
 // 已在本版本的条目（新条目走 addItems）。保留条目原有关联与顺序，追加未持有的提交（按
 // hash 去重，幂等）；实际补入时该条目需重新合并（mergedAt / mergeError 复位）；发布范围
 // 变化联动 markDocsScopeStale（文档需重新核对 / 提交）。锁定口径与 addItems 一致。
-export function appendItemCommits(dataDir, id, additions, { by = 'board' } = {}) {
-  const v = readVersion(dataDir, id);
-  f_assertItemsEditable(dataDir, v);
-  const rows = Array.isArray(additions) ? additions : [];
-  if (!rows.length) return v;
-  const appended = [];
-  for (const row of rows) {
-    const it = v.items.find((x) => x.itemId === String(row?.itemId || ''));
-    if (!it) throw new AtbError(`${row?.itemId || '（空）'} 不在本版本中`);
-    const have = new Set(commitsOf(it));
-    const add = commitsOf(row).filter((h) => {
-      if (!HASH_RE.test(h)) throw new AtbError(`${it.itemId} 缺少有效的关联 commit（40 位提交号）`);
-      return !have.has(h);
-    });
-    if (!add.length) continue;
-    it.commits = [...have, ...add];
-    it.mergedAt = null; // 条目提交集合变化 → 需重新合并（已并入提交幂等记成功）
-    it.mergeError = null;
-    appended.push({ itemId: it.itemId, commits: add });
-  }
-  if (!appended.length) return v;
-  v.by = by;
-  // REQ-20260920-003：补入提交 → 发布范围变化，旧文档提交标识失效（需重新核对）
-  f_markDocsScopeStale(dataDir, v, `补入依赖提交：${appended.map((x) => `${x.itemId}（+${x.commits.length}）`).join('、')}`);
-  return v;
-}
 
-export function beginMerge(dataDir, id, { baseBranch = null, by = 'board' } = {}) {
-  const v = readVersion(dataDir, id);
+
+export function i_beginMerge(dataDir, id, { baseBranch = null, by = 'board' } = {}) {
+  const v = i_readVersion(dataDir, id);
   // merged（含已推送未确认）允许为补入条目重开合并（增量：只补未合并条目，已并入提交
   // 幂等记成功）；merging 维持锁定；发布确认（正式发布）后锁定。
   if (v.status === 'merging') {
-    throw new BuildConflictError(`当前状态（${VERSION_STATUS_LABEL[v.status] || v.status}）不可合并（合并进行中）`);
+    throw new i_BuildConflictError(`当前状态（${i_VERSION_STATUS_LABEL[v.status] || v.status}）不可合并（合并进行中）`);
   }
-  if (isReleased(v, dataDir)) {
-    throw new BuildConflictError('版本已正式发布，不可再合并（如需调整请新建版本）');
+  if (i_isReleased(v, dataDir)) {
+    throw new i_BuildConflictError('版本已正式发布，不可再合并（如需调整请新建版本）');
   }
   if (!['draft', 'failed', 'merged'].includes(v.status)) {
-    throw new BuildConflictError(`当前状态（${VERSION_STATUS_LABEL[v.status] || v.status}）不可合并`);
+    throw new i_BuildConflictError(`当前状态（${i_VERSION_STATUS_LABEL[v.status] || v.status}）不可合并`);
   }
   v.status = 'merging';
   v.merge.startedAt = f_nowIso();
@@ -458,9 +435,9 @@ export function beginMerge(dataDir, id, { baseBranch = null, by = 'board' } = {}
 // 原状（重试新增 / 中止未覆盖）。
 // REQ-20260915-002：可选 mainSha 记录合并完成后的 main 分支头（新计划作为冻结证据；
 // 旧计划无此字段时按「候选 + 额外提交」口径展示，不用时间戳或登记时 tip 代替冻结证据）。
-export function finishMerge(dataDir, id, { results = [], mainSha = null, by = 'board' } = {}) {
-  const v = readVersion(dataDir, id);
-  if (v.status !== 'merging') throw new BuildConflictError('版本不在合并中，无法写入合并结果');
+export function i_finishMerge(dataDir, id, { results = [], mainSha = null, by = 'board' } = {}) {
+  const v = i_readVersion(dataDir, id);
+  if (v.status !== 'merging') throw new i_BuildConflictError('版本不在合并中，无法写入合并结果');
   const byItem = new Map();
   for (const r of Array.isArray(results) ? results : []) {
     const key = String(r.itemId);
@@ -469,7 +446,7 @@ export function finishMerge(dataDir, id, { results = [], mainSha = null, by = 'b
   }
   for (const it of v.items) {
     // 空提交条目无重放动作，合并步骤直接完成。
-    const r = byItem.get(it.itemId) || (!commitsOf(it).length ? { ok: true } : null);
+    const r = byItem.get(it.itemId) || (!i_commitsOf(it).length ? { ok: true } : null);
     if (!r) continue; // 未覆盖到的条目（如重试新增）保持原状
     if (r.ok) {
       it.mergedAt = it.mergedAt || f_nowIso();
@@ -490,9 +467,9 @@ export function finishMerge(dataDir, id, { results = [], mainSha = null, by = 'b
 }
 
 // 服务重启恢复：merging → failed（不自动重跑；对齐 release recoverInterrupted 口径）。返回处理数。
-export function recoverMerging(dataDir) {
+export function i_recoverMerging(dataDir) {
   let n = 0;
-  for (const v of listVersions(dataDir)) {
+  for (const v of i_listVersions(dataDir)) {
     if (v.status !== 'merging') continue;
     v.status = 'failed';
     v.merge.error = v.merge.error || '服务重启中断合并，可重试';
@@ -508,11 +485,11 @@ export function recoverMerging(dataDir) {
 // 条目本身与提交不受影响，可重新纳入其他版本）；merged = 仅移除看板版本记录（提交已实际合并入
 // main，代码与 git 历史不动）；merging 禁删（合并执行中删除会破坏状态机，等合并结束再删）。
 // 对齐批次删除（deleteBatch）的整目录 fs.rmSync 口径。
-export function deleteVersion(dataDir, id) {
-  assertUnpublished(dataDir, id);
-  const v = readVersion(dataDir, id); // 不存在 → AtbError「找不到版本计划：<id>」
+export function i_deleteVersion(dataDir, id) {
+  i_assertUnpublished(dataDir, id);
+  const v = i_readVersion(dataDir, id); // 不存在 → AtbError「找不到版本计划：<id>」
   if (v.status === 'merging') {
-    throw new BuildConflictError('版本合并中，不可删除，请等合并结束后再删');
+    throw new i_BuildConflictError('版本合并中，不可删除，请等合并结束后再删');
   }
   fs.rmSync(path.join(f_versionsRoot(dataDir), v.id), { recursive: true, force: true });
   return { ok: true, id: v.id };
@@ -523,20 +500,17 @@ export function deleteVersion(dataDir, id) {
 // 范围指纹：条目 + 每条全部提交 hash（BUG-20260921-015：一条目多提交全量参与，补入提交
 // 即范围变化）。文档基准由 recordDocsCommit 时的 publishScopeFingerprint（含八文件内容
 // hash）另行固化，两者共同构成「旧快照不放行」依据。
-export function scopeFingerprintOf(v) {
-  const part = (v?.items || []).map((it) => `${it.itemId}:${commitsOf(it).join(',')}`).sort();
-  return crypto.createHash('sha256').update(JSON.stringify(part)).digest('hex');
-}
+
 
 // 记录文档提交：files = { '<文件名>': '<内容 sha256>' }（提交时点磁盘内容），scopeFp 为
 // publish-flow.publishScopeFingerprint（条目 + 文档基准）计算值；清除范围过期标记。
 // REQ-20260921-010：白名单按版本语言集判定（docLangsOf）。
-export function recordDocsCommit(dataDir, id, { commitHash, files, scopeFp } = {}) {
-  const v = readVersion(dataDir, id);
-  if (!/^[0-9a-f]{40}$/i.test(String(commitHash || ''))) throw new AtbError('文档提交记录缺少有效 commit hash');
-  if (!files || typeof files !== 'object') throw new AtbError('文档提交记录缺少文件清单');
+export function i_recordDocsCommit(dataDir, id, { commitHash, files, scopeFp } = {}) {
+  const v = i_readVersion(dataDir, id);
+  if (!/^[0-9a-f]{40}$/i.test(String(commitHash || ''))) throw new i_AtbError('文档提交记录缺少有效 commit hash');
+  if (!files || typeof files !== 'object') throw new i_AtbError('文档提交记录缺少文件清单');
   for (const name of Object.keys(files)) {
-    if (!isPublishDocFile(name, docLangsOf(v), customDocsOf(v))) throw new AtbError(`非发布文档文件：${name}`);
+    if (!i_isPublishDocFile(name, i_docLangsOf(v), i_customDocsOf(v))) throw new i_AtbError(`非发布文档文件：${name}`);
   }
   v.docs = {
     commitHash: String(commitHash).toLowerCase(),
@@ -574,19 +548,19 @@ function f_markDocsScopeStale(dataDir, v, reason) {
 // 自动回退「已总结待审核」；发布范围变化（scopeStale）后既有审核按 scopeChangedAt 时点失效，
 // BUG-20260926-004 起重新「通过审核」（本函数写入的时点晚于范围变化时点）即恢复——不再死锁。
 // hash 缺省按 readFile（缺省读项目根磁盘）现算当前内容。
-export function recordDocsReview(dataDir, id, { file, hash, readFile } = {}) {
-  const v = readVersion(dataDir, id);
-  if (!isPublishDocFile(file, docLangsOf(v), customDocsOf(v))) throw new AtbError(`非发布文档文件：${file || '（空）'}（仅语言集内文档可审核）`);
+export function i_recordDocsReview(dataDir, id, { file, hash, readFile } = {}) {
+  const v = i_readVersion(dataDir, id);
+  if (!i_isPublishDocFile(file, i_docLangsOf(v), i_customDocsOf(v))) throw new i_AtbError(`非发布文档文件：${file || '（空）'}（仅语言集内文档可审核）`);
   let h = String(hash || '');
   if (!h) {
     const read = typeof readFile === 'function'
       ? readFile
       : (f) => { try { return fs.readFileSync(path.join(f_projectRootGuess(dataDir), f), 'utf8'); } catch { return null; } };
     const text = read(file);
-    if (text == null) throw new AtbError(`${file} 不存在或不可读：先编写并保存再通过审核`);
+    if (text == null) throw new i_AtbError(`${file} 不存在或不可读：先编写并保存再通过审核`);
     h = crypto.createHash('sha256').update(text).digest('hex');
   }
-  if (!/^[0-9a-f]{64}$/.test(h)) throw new AtbError('审核记录缺少有效内容 hash（sha256）');
+  if (!/^[0-9a-f]{64}$/.test(h)) throw new i_AtbError('审核记录缺少有效内容 hash（sha256）');
   v.review = { files: { ...((v.review && v.review.files) || {}), [file]: { hash: h.toLowerCase(), at: f_nowIso() } } };
   v.by = 'board';
   return f_writeVersion(dataDir, v);
@@ -600,15 +574,15 @@ export function recordDocsReview(dataDir, id, { file, hash, readFile } = {}) {
 // MIGRATION_<lang>.md），扩展语言集导致既有自定义 KEY 展开撞名时拒绝保存（如单语言集下
 // MIGRATION 与 MIGRATION_FR 合法共存，加入 fr 后 MIGRATION 的 MIGRATION_fr.md 与
 // MIGRATION_FR.md 重名）。
-export function saveDocLangs(dataDir, id, { langs, by = 'board' } = {}) {
-  const v = readVersion(dataDir, id);
-  if (v.status === 'merging') throw new BuildConflictError('版本合并中，暂不可修改文档语言集');
-  if (isReleased(v, dataDir)) throw new BuildConflictError('已正式发布，范围锁定（如需调整请新建版本）');
-  const r = Array.isArray(langs) ? normalizeLangsList(langs) : normalizeDocLangs(langs);
-  if (r.error) throw new AtbError(r.error);
-  const conflict = customDocsExpandConflict(customDocsOf(v), r.langs);
+export function i_saveDocLangs(dataDir, id, { langs, by = 'board' } = {}) {
+  const v = i_readVersion(dataDir, id);
+  if (v.status === 'merging') throw new i_BuildConflictError('版本合并中，暂不可修改文档语言集');
+  if (i_isReleased(v, dataDir)) throw new i_BuildConflictError('已正式发布，范围锁定（如需调整请新建版本）');
+  const r = Array.isArray(langs) ? i_normalizeLangsList(langs) : i_normalizeDocLangs(langs);
+  if (r.error) throw new i_AtbError(r.error);
+  const conflict = i_customDocsExpandConflict(i_customDocsOf(v), r.langs);
   if (conflict) {
-    throw new AtbError(`语言集展开后自定义文档重名：${conflict.a} 与 ${conflict.b} 均展开出 ${conflict.file}；请先移除或改名其中一个自定义文档再改语言集`);
+    throw new i_AtbError(`语言集展开后自定义文档重名：${conflict.a} 与 ${conflict.b} 均展开出 ${conflict.file}；请先移除或改名其中一个自定义文档再改语言集`);
   }
   v.langs = r.langs;
   v.by = by;
@@ -620,13 +594,13 @@ export function saveDocLangs(dataDir, id, { langs, by = 'board' } = {}) {
 // 锁定增删；命名 / 去重 / 上限 / 展开重名校验经 publish-flow.normalizeCustomDocName（权威
 // 口径，前端 validateCustomDocName 镜像）。清单是文件清单唯一事实源的一部分：求值 / 审核白名单 /
 // AI 总结账本与提示词 / 完结快照 / 提交 pathspec 均随其展开。
-export function addCustomDoc(dataDir, id, { name, by = 'board' } = {}) {
-  const v = readVersion(dataDir, id);
-  if (v.status === 'merging') throw new BuildConflictError('版本合并中，暂不可修改自定义文档清单');
-  if (isReleased(v, dataDir)) throw new BuildConflictError('已正式发布，范围锁定，如需调整请新建版本');
-  const existing = customDocsOf(v);
-  const r = normalizeCustomDocName(name, { existing, langs: docLangsOf(v) });
-  if (r.error) throw new AtbError(r.error);
+export function i_addCustomDoc(dataDir, id, { name, by = 'board' } = {}) {
+  const v = i_readVersion(dataDir, id);
+  if (v.status === 'merging') throw new i_BuildConflictError('版本合并中，暂不可修改自定义文档清单');
+  if (i_isReleased(v, dataDir)) throw new i_BuildConflictError('已正式发布，范围锁定，如需调整请新建版本');
+  const existing = i_customDocsOf(v);
+  const r = i_normalizeCustomDocName(name, { existing, langs: i_docLangsOf(v) });
+  if (r.error) throw new i_AtbError(r.error);
   v.customDocs = [...existing, r.key];
   v.by = by;
   return f_writeVersion(dataDir, v);
@@ -640,14 +614,14 @@ export function addCustomDoc(dataDir, id, { name, by = 'board' } = {}) {
 //      文件；projectRoot 缺省按 dataDir 推断，删除失败不阻塞清单移除）。
 // 整体完结记录（v.review.finalized）随完结阶段去除（BUG-20260926-002）不再产生：历史版本
 // 记录中残留的旧快照不被读取（求值侧忽略口径），后续人工审核重写 v.review 时自然收敛。
-export function removeCustomDoc(dataDir, id, { key, by = 'board', projectRoot = null } = {}) {
-  const v = readVersion(dataDir, id);
-  if (v.status === 'merging') throw new BuildConflictError('版本合并中，暂不可修改自定义文档清单');
-  if (isReleased(v, dataDir)) throw new BuildConflictError('已正式发布，范围锁定，如需调整请新建版本');
+export function i_removeCustomDoc(dataDir, id, { key, by = 'board', projectRoot = null } = {}) {
+  const v = i_readVersion(dataDir, id);
+  if (v.status === 'merging') throw new i_BuildConflictError('版本合并中，暂不可修改自定义文档清单');
+  if (i_isReleased(v, dataDir)) throw new i_BuildConflictError('已正式发布，范围锁定，如需调整请新建版本');
   const k = String(key || '').trim().toUpperCase();
-  const existing = customDocsOf(v);
-  if (!existing.includes(k)) throw new AtbError(`自定义文档不在清单中：${k || '（空）'}`);
-  const removedFiles = customDocFilesOf(k, docLangsOf(v)).map((f) => f.file);
+  const existing = i_customDocsOf(v);
+  if (!existing.includes(k)) throw new i_AtbError(`自定义文档不在清单中：${k || '（空）'}`);
+  const removedFiles = i_customDocFilesOf(k, i_docLangsOf(v)).map((f) => f.file);
   if (v.review?.files && Object.keys(v.review.files).length) {
     const files = { ...v.review.files };
     for (const f of removedFiles) delete files[f];
@@ -655,7 +629,11 @@ export function removeCustomDoc(dataDir, id, { key, by = 'board', projectRoot = 
   }
   const root = projectRoot ? path.resolve(String(projectRoot)) : f_projectRootGuess(dataDir);
   for (const f of removedFiles) {
-    try { fs.rmSync(path.join(root, f), { force: true }); } catch { /* 磁盘清理失败不阻塞清单移除 */ }
+    try {
+      fs.rmSync(path.join(root, f), { force: true });
+    } catch (error) {
+      console.warn(`自定义文档文件清理失败（不阻塞清单移除）：${f}`, error); // 清单移除照常落账，残留文件人工清理
+    }
   }
   v.customDocs = existing.filter((x) => x !== k);
   v.by = by;
@@ -669,9 +647,9 @@ export function removeCustomDoc(dataDir, id, { key, by = 'board', projectRoot = 
 //     提交；mainSha = 合并后 main 头；replays = [{ itemId, original, replayed }] 重放证据；
 //   - 重试 / 范围变化后再次合并：history 逐次累积（已合入事实不抹除、可追溯），replays 按
 //     original 去重合并（同一原始提交不重复累积证据，重复合并幂等不丢既有记录）。
-export function recordDocsMerge(dataDir, id, { commitHash, replayedHash = null, mainSha = null, replays = [] } = {}) {
-  const v = readVersion(dataDir, id);
-  if (!/^[0-9a-f]{40}$/i.test(String(commitHash || ''))) throw new AtbError('文档合并记录缺少有效 commit hash');
+export function i_recordDocsMerge(dataDir, id, { commitHash, replayedHash = null, mainSha = null, replays = [] } = {}) {
+  const v = i_readVersion(dataDir, id);
+  if (!/^[0-9a-f]{40}$/i.test(String(commitHash || ''))) throw new i_AtbError('文档合并记录缺少有效 commit hash');
   const rows = (Array.isArray(replays) ? replays : [])
     .filter((r) => r && r.original && r.replayed)
     .map((r) => ({
@@ -705,9 +683,9 @@ export function recordDocsMerge(dataDir, id, { commitHash, replayedHash = null, 
 
 // 推送成功记录：同基准（同 sha）重试 / 页面重载不重置起点；基准变化（main 前进后重新推送
 // 成功）更新起点并作废旧官网命中证据（需重新核对目标范围）。
-export function recordPushSuccess(dataDir, id, { remote, sha } = {}) {
-  const v = readVersion(dataDir, id);
-  if (!/^[0-9a-f]{40}$/i.test(String(sha || ''))) throw new AtbError('推送成功记录缺少有效 sha');
+export function i_recordPushSuccess(dataDir, id, { remote, sha } = {}) {
+  const v = i_readVersion(dataDir, id);
+  if (!/^[0-9a-f]{40}$/i.test(String(sha || ''))) throw new i_AtbError('推送成功记录缺少有效 sha');
   const prev = v.release || {};
   const sameBaseline = prev.pushedSha && prev.pushedSha === String(sha).toLowerCase();
   v.release = {
@@ -732,8 +710,8 @@ export function recordPushSuccess(dataDir, id, { remote, sha } = {}) {
 // 发布运行以失败 / 取消终态结束时确认锁被 rollbackReleaseConfirm 回退，再发布时在此重新固化
 // 新的确认时点与运行编号（历史确认留痕在 publish-runs 与 run 账本中可追溯）；确认前已有的
 // 推送事实（pushedAt / site）原样保留。
-export function recordReleaseConfirm(dataDir, id, { runId = null } = {}) {
-  const v = readVersion(dataDir, id);
+export function i_recordReleaseConfirm(dataDir, id, { runId = null } = {}) {
+  const v = i_readVersion(dataDir, id);
   const prev = v.release || {};
   if (prev.confirmedAt) return v;
   const now = f_nowIso();
@@ -755,8 +733,8 @@ export function recordReleaseConfirm(dataDir, id, { runId = null } = {}) {
 // canceled，与 isReleased 兜底同一判定函数，读写两侧结论一致）时，清除 confirmedAt /
 // confirmedRunId，其余 release 字段（确认前的推送事实 pushedAt / pushedSha / site）原样
 // 保留；succeeded 运行不可逆（任何路径都不清除确认锁），运行不匹配 / 账本缺失为无操作。
-export function rollbackReleaseConfirm(dataDir, id, { runId = null } = {}) {
-  const v = readVersion(dataDir, id);
+export function i_rollbackReleaseConfirm(dataDir, id, { runId = null } = {}) {
+  const v = i_readVersion(dataDir, id);
   const prev = v.release || {};
   if (!prev.confirmedAt || !runId || prev.confirmedRunId !== runId) return v;
   if (!f_publishRunFailedLike(dataDir, runId)) return v;
@@ -769,8 +747,8 @@ export function rollbackReleaseConfirm(dataDir, id, { runId = null } = {}) {
 }
 
 // 官网扫描结果落盘（幂等覆写 site 子状态；保留 pushedAt / pushedSha 推送事实）。
-export function recordSiteScan(dataDir, id, scan) {
-  const v = readVersion(dataDir, id);
+export function i_recordSiteScan(dataDir, id, scan) {
+  const v = i_readVersion(dataDir, id);
   const prev = v.release || {};
   const s = scan || {};
   v.release = {
@@ -796,8 +774,8 @@ export function recordSiteScan(dataDir, id, scan) {
 // 重放证据落账：merge.replays = [{ itemId, original, replayed }]（隔离合并以 cherry-pick
 // 重放提交进 main，原始 commit 不再是 main 祖先；发布包含性检验据此认可重放提交）。
 // 重试分批执行时按 original 去重合并累积（不覆盖丢失此前批次的证据）。
-export function saveMergeReplays(dataDir, id, replays = []) {
-  const v = readVersion(dataDir, id);
+export function i_saveMergeReplays(dataDir, id, replays = []) {
+  const v = i_readVersion(dataDir, id);
   const prev = new Map((v.merge?.replays || []).map((r) => [r.original, r]));
   for (const r of Array.isArray(replays) ? replays : []) {
     if (!r.itemId || !r.original || !r.replayed) continue;

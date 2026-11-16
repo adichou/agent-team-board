@@ -2,7 +2,7 @@
 
 // View 的输入与显示能力集中传入，业务域之间的装配归 application action。
 let applicationActionsInstance;
-function applicationActions() {
+function f_applicationActions() {
   if (!applicationActionsInstance) applicationActionsInstance = window.ATBActions.application.createApplicationActions({
     state,
     projPanel,
@@ -15,140 +15,140 @@ function applicationActions() {
     HIDDEN_VIEWS,
     HIDDEN_VIEW_LABEL,
     TASK_PANES,
-    syncAcceptance: (...args) => syncAcceptance(...args),
-    syncPlan: (...args) => syncPlan(...args),
-    syncImpl: (...args) => syncImpl(...args),
-    toast: (...args) => toast(...args),
-    renderHolds: (...args) => renderHolds(...args),
-    renderBatchDrawer: (...args) => renderBatchDrawer(...args),
-    renderProjScanBar: (...args) => renderProjScanBar(...args),
-    renderProjPanelList: (...args) => renderProjPanelList(...args),
-    projNotice: (...args) => projNotice(...args),
-    shortProject: (...args) => shortProject(...args),
-    renderProjectSel: (...args) => renderProjectSel(...args),
-    updateSearchPlaceholder: (...args) => updateSearchPlaceholder(...args),
-    syncProjectUrl: (...args) => syncProjectUrl(...args),
-    initFileBoard: (...args) => initFileBoard(...args),
-    renderSettingsView: (...args) => renderSettingsView(...args),
-    renderBoard: (...args) => renderBoard(...args),
-    closeDocCtxMenu: (...args) => closeDocCtxMenu(...args),
-    renderDrawerEmpty: (...args) => renderDrawerEmpty(...args),
-    setEditBusy: (...args) => setEditBusy(...args),
-    restoreEditFocus: (...args) => restoreEditFocus(...args),
-    renderConfirmForm: (...args) => renderConfirmForm(...args),
-    setConfirmPanelView: (...args) => setConfirmPanelView(...args),
-    showProjTarget: (...args) => showProjTarget(...args),
-    focusProjPath: (...args) => focusProjPath(...args),
-    showConfirmReadError: (...args) => showConfirmReadError(...args),
-    showItemPolicy: (...args) => showItemPolicy(...args),
-    showPolicyError: (...args) => showPolicyError(...args),
-    showModelError: (...args) => showModelError(...args),
-    showDrawerLoading: (...args) => showDrawerLoading(...args),
-    hideDrawer: (...args) => hideDrawer(...args),
-    showEditPanel: (...args) => showEditPanel(...args),
-    hideEditPanel: (...args) => hideEditPanel(...args),
-    showHoldPanel: (...args) => showHoldPanel(...args),
-    hideHoldPanel: (...args) => hideHoldPanel(...args),
-    showConfirmPanel: (...args) => showConfirmPanel(...args),
-    hideConfirmPanel: (...args) => hideConfirmPanel(...args),
-    paintView: (...args) => paintView(...args),
-    showProjBatchConfirm: (...args) => showProjBatchConfirm(...args),
-    hideProjBatchConfirm: (...args) => hideProjBatchConfirm(...args),
-    showProjRemoveConfirm: (...args) => showProjRemoveConfirm(...args),
-    hideProjRemoveConfirm: (...args) => hideProjRemoveConfirm(...args),
-    projSetBusy: (...args) => projSetBusy(...args),
-    uiConfirm: (...args) => uiConfirm(...args),
-    showDispatchBadge: (...args) => showDispatchBadge(...args),
-    paintRunLog: (...args) => paintRunLog(...args),
-    paintProbeBusy: (...args) => paintProbeBusy(...args),
-    bindSearchOnce: (...args) => bindSearchOnce(...args),
-    syncSearchClearBtn: (...args) => syncSearchClearBtn(...args),
-    renderGlobalView: (...args) => renderGlobalView(...args),
-    showGlobalPanel: (...args) => showGlobalPanel(...args),
-    hideGlobalPanel: (...args) => hideGlobalPanel(...args),
-    copyDispatchText: (...args) => copyDispatchText(...args),
-    copyPlain: (...args) => copyPlain(...args),
-    uiCopyBox: (...args) => uiCopyBox(...args),
-    showProjPanel: (...args) => showProjPanel(...args),
-    rememberNavigation: (...args) => rememberNavigation(...args),
-    clearProjectPreviewView: (...args) => clearProjectPreviewView(...args),
-    hideProjectManagementPanel: (...args) => hideProjectManagementPanel(...args),
-    restoreProjectManagementFocus: (...args) => restoreProjectManagementFocus(...args),
-    renderBanner: (...args) => renderBanner(...args),
-    scrollLastLayer: (...args) => scrollLastLayer(...args),
-    showFile: (...args) => showFile(...args),
-    collectHoldAnswers: (...args) => collectHoldAnswers(...args),
-    holdPanelMsg: (...args) => holdPanelMsg(...args),
-    setHoldSaveBusy: (...args) => setHoldSaveBusy(...args),
-    setHoldPanelView: (...args) => setHoldPanelView(...args),
-    renderHoldQuestions: (...args) => renderHoldQuestions(...args),
-    renderHoldProgress: (...args) => renderHoldProgress(...args),
-    requestSessionOpen: (...args) => requestSessionOpen(...args),
-    setQuickEntryBusy: (...args) => setQuickEntryBusy(...args),
-    closeModal: (...args) => closeModal(...args),
-    setNewFormBusy: (...args) => setNewFormBusy(...args),
-    prepareEditRead: (...args) => prepareEditRead(...args),
-    setEditView: (...args) => setEditView(...args),
-    fillEditForm: (...args) => fillEditForm(...args),
-    editReadError: (...args) => editReadError(...args),
-    renderDrawer: (...args) => renderDrawer(...args),
-    activateDrawerTab: (...args) => activateDrawerTab(...args),
-    showDocPlaceholder: (...args) => showDocPlaceholder(...args),
-    renderItemDoc: (...args) => renderItemDoc(...args),
-    showUiDemoLoading: (...args) => showUiDemoLoading(...args), // REQ-20261107-003：演示内嵌三态视图
-    showUiDemoFrame: (...args) => showUiDemoFrame(...args),
-    showUiDemoFailed: (...args) => showUiDemoFailed(...args),
-    focusEditTitle: (...args) => focusEditTitle(...args),
-    editMsg: (...args) => editMsg(...args),
-    openEditPanel: (...args) => openEditPanel(...args),
-    readEditInput: (...args) => readEditInput(...args),
-    beginConfirmContinue: (...args) => beginConfirmContinue(...args),
-    collectAnalysisAnswers: (...args) => collectAnalysisAnswers(...args),
-    confirmPanelMsg: (...args) => confirmPanelMsg(...args),
-    endConfirmContinue: (...args) => endConfirmContinue(...args),
-    renderConfirmResumeCard: (...args) => renderConfirmResumeCard(...args),
-    readConfirmNote: (...args) => readConfirmNote(...args),
-    setConfirmButtonsDisabled: (...args) => setConfirmButtonsDisabled(...args),
-    restoreSearchInput: (...args) => restoreSearchInput(...args),
-    restoreGlobalSearchInput: (...args) => restoreGlobalSearchInput(...args),
-    clearSearchInput: (...args) => clearSearchInput(...args),
-    markConnection: (...args) => markConnection(...args),
-    readSearchQuery: (...args) => readSearchQuery(...args),
-    refreshReqDiscussions: (...args) => refreshReqDiscussions(...args),
-    renderSearchHits: (...args) => renderSearchHits(...args),
-    setSearchLoading: (...args) => setSearchLoading(...args),
-    renderNewProjBanner: (...args) => renderNewProjBanner(...args),
-    renderConfirmArea: (...args) => renderConfirmArea(...args),
-    paintSettingsView: () => paintSettingsView($('#settingsView')),
-    hideBoard: () => $('#board').classList.add('hidden')
+    syncAcceptance: (...args) => f_syncAcceptance(...args),
+    syncPlan: (...args) => f_syncPlan(...args),
+    syncImpl: (...args) => f_syncImpl(...args),
+    toast: (...args) => f_toast(...args),
+    renderHolds: (...args) => f_renderHolds(...args),
+    renderBatchDrawer: (...args) => f_renderBatchDrawer(...args),
+    renderProjScanBar: (...args) => f_renderProjScanBar(...args),
+    renderProjPanelList: (...args) => f_renderProjPanelList(...args),
+    projNotice: (...args) => f_projNotice(...args),
+    shortProject: (...args) => f_shortProject(...args),
+    renderProjectSel: (...args) => f_renderProjectSel(...args),
+    updateSearchPlaceholder: (...args) => f_updateSearchPlaceholder(...args),
+    syncProjectUrl: (...args) => f_syncProjectUrl(...args),
+    initFileBoard: (...args) => f_initFileBoard(...args),
+    renderSettingsView: (...args) => f_renderSettingsView(...args),
+    renderBoard: (...args) => f_renderBoard(...args),
+    closeDocCtxMenu: (...args) => f_closeDocCtxMenu(...args),
+    renderDrawerEmpty: (...args) => f_renderDrawerEmpty(...args),
+    setEditBusy: (...args) => f_setEditBusy(...args),
+    restoreEditFocus: (...args) => f_restoreEditFocus(...args),
+    renderConfirmForm: (...args) => f_renderConfirmForm(...args),
+    setConfirmPanelView: (...args) => f_setConfirmPanelView(...args),
+    showProjTarget: (...args) => f_showProjTarget(...args),
+    focusProjPath: (...args) => f_focusProjPath(...args),
+    showConfirmReadError: (...args) => f_showConfirmReadError(...args),
+    showItemPolicy: (...args) => f_showItemPolicy(...args),
+    showPolicyError: (...args) => f_showPolicyError(...args),
+    showModelError: (...args) => f_showModelError(...args),
+    showDrawerLoading: (...args) => f_showDrawerLoading(...args),
+    hideDrawer: (...args) => f_hideDrawer(...args),
+    showEditPanel: (...args) => f_showEditPanel(...args),
+    hideEditPanel: (...args) => f_hideEditPanel(...args),
+    showHoldPanel: (...args) => f_showHoldPanel(...args),
+    hideHoldPanel: (...args) => f_hideHoldPanel(...args),
+    showConfirmPanel: (...args) => f_showConfirmPanel(...args),
+    hideConfirmPanel: (...args) => f_hideConfirmPanel(...args),
+    paintView: (...args) => f_paintView(...args),
+    showProjBatchConfirm: (...args) => f_showProjBatchConfirm(...args),
+    hideProjBatchConfirm: (...args) => f_hideProjBatchConfirm(...args),
+    showProjRemoveConfirm: (...args) => f_showProjRemoveConfirm(...args),
+    hideProjRemoveConfirm: (...args) => f_hideProjRemoveConfirm(...args),
+    projSetBusy: (...args) => f_projSetBusy(...args),
+    uiConfirm: (...args) => f_uiConfirm(...args),
+    showDispatchBadge: (...args) => f_showDispatchBadge(...args),
+    paintRunLog: (...args) => f_paintRunLog(...args),
+    paintProbeBusy: (...args) => f_paintProbeBusy(...args),
+    bindSearchOnce: (...args) => f_bindSearchOnce(...args),
+    syncSearchClearBtn: (...args) => f_syncSearchClearBtn(...args),
+    renderGlobalView: (...args) => f_renderGlobalView(...args),
+    showGlobalPanel: (...args) => f_showGlobalPanel(...args),
+    hideGlobalPanel: (...args) => f_hideGlobalPanel(...args),
+    copyDispatchText: (...args) => f_copyDispatchText(...args),
+    copyPlain: (...args) => f_copyPlain(...args),
+    uiCopyBox: (...args) => f_uiCopyBox(...args),
+    showProjPanel: (...args) => f_showProjPanel(...args),
+    rememberNavigation: (...args) => f_rememberNavigation(...args),
+    clearProjectPreviewView: (...args) => f_clearProjectPreviewView(...args),
+    hideProjectManagementPanel: (...args) => f_hideProjectManagementPanel(...args),
+    restoreProjectManagementFocus: (...args) => f_restoreProjectManagementFocus(...args),
+    renderBanner: (...args) => f_renderBanner(...args),
+    scrollLastLayer: (...args) => f_scrollLastLayer(...args),
+    showFile: (...args) => f_showFile(...args),
+    collectHoldAnswers: (...args) => f_collectHoldAnswers(...args),
+    holdPanelMsg: (...args) => f_holdPanelMsg(...args),
+    setHoldSaveBusy: (...args) => f_setHoldSaveBusy(...args),
+    setHoldPanelView: (...args) => f_setHoldPanelView(...args),
+    renderHoldQuestions: (...args) => f_renderHoldQuestions(...args),
+    renderHoldProgress: (...args) => f_renderHoldProgress(...args),
+    requestSessionOpen: (...args) => f_requestSessionOpen(...args),
+    setQuickEntryBusy: (...args) => f_setQuickEntryBusy(...args),
+    closeModal: (...args) => f_closeModal(...args),
+    setNewFormBusy: (...args) => f_setNewFormBusy(...args),
+    prepareEditRead: (...args) => f_prepareEditRead(...args),
+    setEditView: (...args) => f_setEditView(...args),
+    fillEditForm: (...args) => f_fillEditForm(...args),
+    editReadError: (...args) => f_editReadError(...args),
+    renderDrawer: (...args) => f_renderDrawer(...args),
+    activateDrawerTab: (...args) => f_activateDrawerTab(...args),
+    showDocPlaceholder: (...args) => f_showDocPlaceholder(...args),
+    renderItemDoc: (...args) => f_renderItemDoc(...args),
+    showUiDemoLoading: (...args) => f_showUiDemoLoading(...args), // REQ-20261107-003：演示内嵌三态视图
+    showUiDemoFrame: (...args) => f_showUiDemoFrame(...args),
+    showUiDemoFailed: (...args) => f_showUiDemoFailed(...args),
+    focusEditTitle: (...args) => f_focusEditTitle(...args),
+    editMsg: (...args) => f_editMsg(...args),
+    openEditPanel: (...args) => f_openEditPanel(...args),
+    readEditInput: (...args) => f_readEditInput(...args),
+    beginConfirmContinue: (...args) => f_beginConfirmContinue(...args),
+    collectAnalysisAnswers: (...args) => f_collectAnalysisAnswers(...args),
+    confirmPanelMsg: (...args) => f_confirmPanelMsg(...args),
+    endConfirmContinue: (...args) => f_endConfirmContinue(...args),
+    renderConfirmResumeCard: (...args) => f_renderConfirmResumeCard(...args),
+    readConfirmNote: (...args) => f_readConfirmNote(...args),
+    setConfirmButtonsDisabled: (...args) => f_setConfirmButtonsDisabled(...args),
+    restoreSearchInput: (...args) => f_restoreSearchInput(...args),
+    restoreGlobalSearchInput: (...args) => f_restoreGlobalSearchInput(...args),
+    clearSearchInput: (...args) => f_clearSearchInput(...args),
+    markConnection: (...args) => f_markConnection(...args),
+    readSearchQuery: (...args) => f_readSearchQuery(...args),
+    refreshReqDiscussions: (...args) => f_refreshReqDiscussions(...args),
+    renderSearchHits: (...args) => f_renderSearchHits(...args),
+    setSearchLoading: (...args) => f_setSearchLoading(...args),
+    renderNewProjBanner: (...args) => f_renderNewProjBanner(...args),
+    renderConfirmArea: (...args) => f_renderConfirmArea(...args),
+    paintSettingsView: () => f_paintSettingsView(f_$('#settingsView')),
+    hideBoard: () => f_$('#board').classList.add('hidden')
   });
   return applicationActionsInstance;
 }
 
 
-function clearSearchInput() {
-  const input = $('#searchInput');
+function f_clearSearchInput() {
+  const input = f_$('#searchInput');
   if (!input) return;
   input.value = '';
   input.closest('.global-search')?.classList.remove('loading');
   input.focus();
 }
 
-function readEditInput() { return { title: $('#eTitle').value || '', desc: String($('#eDesc').value || '') }; }
-function focusEditTitle() { $('#eTitle').focus(); }
-function readSearchQuery() { return $('#searchInput')?.value || ''; }
-function setSearchLoading(loading) { $('#searchInput')?.closest('.global-search')?.classList.toggle('loading', loading); }
-function markConnection(online) { const el = $('#pollState'); if (!el) return; el.textContent = online ? '●' : '○'; el.title = online ? '实时连接：每 2 秒自动刷新' : '服务离线：数据停止刷新'; el.classList.toggle('off', !online); }
-function readConfirmNote() { return $('#confirmForm #confirmNote')?.value || ''; }
-function beginConfirmContinue(isDev) { const btn = $('#confirmContinueBtn'); const prev = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = isDev ? '正在核验提交与测试…' : '确认中…'; } return prev; }
-function endConfirmContinue(prev, disabled) { const btn = $('#confirmContinueBtn'); if (btn) { btn.disabled = disabled; btn.textContent = prev || '确认并继续'; } }
+function f_readEditInput() { return { title: f_$('#eTitle').value || '', desc: String(f_$('#eDesc').value || '') }; }
+function f_focusEditTitle() { f_$('#eTitle').focus(); }
+function f_readSearchQuery() { return f_$('#searchInput')?.value || ''; }
+function f_setSearchLoading(loading) { f_$('#searchInput')?.closest('.global-search')?.classList.toggle('loading', loading); }
+function f_markConnection(online) { const i_el = f_$('#pollState'); if (!i_el) return; i_el.textContent = online ? '●' : '○'; i_el.title = online ? '实时连接：每 2 秒自动刷新' : '服务离线：数据停止刷新'; i_el.classList.toggle('off', !online); }
+function f_readConfirmNote() { return f_$('#confirmForm #confirmNote')?.value || ''; }
+function f_beginConfirmContinue(isDev) { const btn = f_$('#confirmContinueBtn'); const prev = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = isDev ? '正在核验提交与测试…' : '确认中…'; } return prev; }
+function f_endConfirmContinue(prev, disabled) { const btn = f_$('#confirmContinueBtn'); if (btn) { btn.disabled = disabled; btn.textContent = prev || '确认并继续'; } }
 
 // Status Board 前端 —— 每 2 秒轮询 /api/board；人工操作走 POST API。
 
-const $ = (s, el = document) => el.querySelector(s);
+const f_$ = (s, i_el = document) => i_el.querySelector(s);
 
-function testFlagHtml(it) {
-  const im = applicationActions().app.itemPresentation(it);
+function f_testFlagHtml(it) {
+  const im = f_applicationActions().app.itemPresentation(it);
   return im.testFlag ? '<span class="flag">待测试</span>' : '';
 }
 
@@ -161,43 +161,43 @@ const FILE_VIEWER_FALLBACK_HINT = '<p class="muted">刷新前查看的文件已�
 
 const state = window.ATBActions?.app?.createState() || {};
 
-function esc(s) {
+function f_esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));
 }
 
-function fmtTime(iso) {
+function f_fmtTime(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const p = (n) => String(n).padStart(2, '0');
   return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-function shortOwner(o) {
+function f_shortOwner(o) {
   return String(o || '').length > 18 ? String(o).slice(0, 17) + '…' : o;
 }
 
 // 本地看板的内容来自自己仓库的 markdown；这里做一层轻量兜底防注入
-function sanitizeHtml(html) {
+function f_sanitizeHtml(html) {
   return html
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
 }
 
-function renderMd(md) {
+function f_renderMd(md) {
   try {
-    return sanitizeHtml(window.marked.parse(md || ''));
+    return f_sanitizeHtml(window.marked.parse(md || ''));
   } catch {
-    return `<pre>${esc(md)}</pre>`;
+    return `<pre>${f_esc(md)}</pre>`;
   }
 }
 
 let toastTimer = null;
-function toast(msg, isErr = false, action = null) {
-  const el = $('#toast');
-  el.classList.toggle('err', isErr);
-  el.classList.remove('hidden');
+function f_toast(msg, isErr = false, action = null) {
+  const i_el = f_$('#toast');
+  i_el.classList.toggle('err', isErr);
+  i_el.classList.remove('hidden');
   if (action) {
     const text = document.createElement('span');
     text.textContent = msg;
@@ -207,17 +207,17 @@ function toast(msg, isErr = false, action = null) {
     btn.textContent = action.label;
     btn.addEventListener('click', async () => {
       clearTimeout(toastTimer);
-      el.classList.add('hidden');
-      el.replaceChildren();
-      try { await action.run(); } catch (e) { toast(e.message, true); }
+      i_el.classList.add('hidden');
+      i_el.replaceChildren();
+      try { await action.run(); } catch (e) { f_toast(e.message, true); }
     });
-    el.replaceChildren(text, btn);
+    i_el.replaceChildren(text, btn);
   } else {
-    el.replaceChildren();
-    el.textContent = msg;
+    i_el.replaceChildren();
+    i_el.textContent = msg;
   }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.add('hidden'), action ? 8000 : 3200);
+  toastTimer = setTimeout(() => i_el.classList.add('hidden'), action ? 8000 : 3200);
 }
 
 /* ---------- 页内确认对话框（BUG-20260907-009） ---------- */
@@ -226,7 +226,7 @@ function toast(msg, isErr = false, action = null) {
 // 导致整页卡死、轮询停摆。uiConfirm 是异步页面内自绘对话框：返回 Promise<boolean>，
 // 不阻塞事件循环；样式复用 .modal-wrap / .modal / .modal-foot / .btn。
 let confirmActive = null; // 未决确认的收尾函数：同屏互斥，后来者自动取消旧框
-function uiConfirm({ title, message = '', confirmText = '确定', cancelText = '取消', danger = false } = {}) {
+function f_uiConfirm({ title, message = '', confirmText = '确定', cancelText = '取消', danger = false } = {}) {
   return new Promise((resolve) => {
     if (confirmActive) confirmActive(false); // 同屏至多一个确认框
     const close = (ok) => {
@@ -281,31 +281,31 @@ function uiConfirm({ title, message = '', confirmText = '确定', cancelText = '
 
 /* ---------- 项目定位与切换 ---------- */
 
-function shortProject(p) {
+function f_shortProject(p) {
   const parts = String(p).split('/').filter(Boolean);
   return parts.length ? parts[parts.length - 1] : String(p);
 }
 
-function syncProjectUrl() {
-  const q = applicationActions().app.navigationQuery();
+function f_syncProjectUrl() {
+  const q = f_applicationActions().app.navigationQuery();
   history.replaceState(null, '', location.pathname + (q ? `?${q}` : ''));
 }
 
-function renderNewProjBanner({ flash = false } = {}) {
-  const wrap = $('#modalWrap');
+function f_renderNewProjBanner({ flash = false } = {}) {
+  const wrap = f_$('#modalWrap');
   if (!wrap || wrap.classList.contains('hidden')) return;
-  const banner = $('#newProjBanner');
+  const banner = f_$('#newProjBanner');
   if (!banner) return;
-  const submit = $('#fSubmit');
-  const accept = $('#fSubmitAccept');
-  const note = $('#fSubmitNote');
+  const submit = f_$('#fSubmit');
+  const accept = f_$('#fSubmitAccept');
+  const note = f_$('#fSubmitNote');
   const setSubmit = (on) => {
     if (submit) submit.disabled = !on;
     if (accept) accept.disabled = !on;
     if (note) note.textContent = on ? '提交目标以上方项目条为准' : '目标项目未确认，提交已禁用';
   };
   banner.classList.remove('loading', 'error');
-  const model = applicationActions().app.newProjectPresentation();
+  const model = f_applicationActions().app.newProjectPresentation();
   if (model.phase === 'loading') {
     banner.classList.add('loading');
     banner.innerHTML =
@@ -333,8 +333,8 @@ function renderNewProjBanner({ flash = false } = {}) {
     '<span class="proj-banner-ico" aria-hidden="true">▣</span>' +
     '<div class="proj-banner-main">' +
     '<div class="proj-banner-cap">将创建到项目</div>' +
-    `<div class="proj-banner-name" title="${esc(p)}">${esc(shortProject(p))}</div>` +
-    `<div class="proj-banner-path" title="${esc(p)}">${esc(p)}</div>` +
+    `<div class="proj-banner-name" title="${f_esc(p)}">${f_esc(f_shortProject(p))}</div>` +
+    `<div class="proj-banner-path" title="${f_esc(p)}">${f_esc(p)}</div>` +
     (flash ? '<div class="proj-banner-switched">目标已切换（已填内容保留）</div>' : '') +
     '</div>';
   setSubmit(true);
@@ -345,10 +345,10 @@ function renderNewProjBanner({ flash = false } = {}) {
   }
 }
 
-function renderProjectSel() {
-  const sel = $('#projectSel');
+function f_renderProjectSel() {
+  const sel = f_$('#projectSel');
   if (!sel) return;
-  const { list, loading, error } = applicationActions().app.projectSelectionModel();
+  const { list, loading, error } = f_applicationActions().app.projectSelectionModel();
   sel.innerHTML = '';
   const placeholder = (text, title) => {
     const o = document.createElement('option');
@@ -361,7 +361,7 @@ function renderProjectSel() {
     // 尚不能确认项目：明确提示并禁用，不允许选择未加载的选项；
     // 已知项目（URL 深链 / 上次选择）显示其名称并标明加载中
     placeholder(
-      state.project ? `${shortProject(state.project)}（加载中…）` : '加载项目中…',
+      state.project ? `${f_shortProject(state.project)}（加载中…）` : '加载项目中…',
       state.project || '正在加载项目列表…',
     );
     sel.disabled = true;
@@ -378,7 +378,7 @@ function renderProjectSel() {
     for (const p of list) {
       const opt = document.createElement('option');
       opt.value = p;
-      opt.textContent = shortProject(p);
+      opt.textContent = f_shortProject(p);
       opt.title = p;
       opt.selected = p === state.project;
       sel.appendChild(opt);
@@ -393,38 +393,38 @@ function renderProjectSel() {
 // 面板内交互态（列表数据用 state.projects / state.project，与切换器同源）
 const projPanel = {};
 
-function projNotice(text, isErr = false) {
-  const el = $('#projNotice');
-  el.textContent = text || '';
-  el.classList.toggle('err', !!(isErr && text));
+function f_projNotice(text, isErr = false) {
+  const i_el = f_$('#projNotice');
+  i_el.textContent = text || '';
+  i_el.classList.toggle('err', !!(isErr && text));
 }
 
-function syncProjSubmitLabel() {
-  const s = $('#projSubmit');
-  s.textContent = applicationActions().app.projectSubmitLabel();
+function f_syncProjSubmitLabel() {
+  const s = f_$('#projSubmit');
+  s.textContent = f_applicationActions().app.projectSubmitLabel();
 }
 
 // busy 态：提交按钮 + 表单 + 列表操作 + 单项/批量移出确认整体禁用，完成后恢复
-function projSetBusy(on, label) {
-  const s = $('#projSubmit');
+function f_projSetBusy(on, label) {
+  const s = f_$('#projSubmit');
   s.disabled = on;
   if (on) s.textContent = label || '处理中…';
-  else syncProjSubmitLabel();
-  $('#projMode').disabled = on;
-  $('#projPath').disabled = on;
-  $('#projRemoveOk').disabled = on;
-  $('#projRemoveCancel').disabled = on;
-  $('#projBatchOk').disabled = on;
-  $('#projBatchCancel').disabled = on;
-  for (const b of $('#projList').querySelectorAll('button')) b.disabled = on;
-  renderProjScanBar(); // 检测条按钮随 busy 与检测态一并刷新
+  else f_syncProjSubmitLabel();
+  f_$('#projMode').disabled = on;
+  f_$('#projPath').disabled = on;
+  f_$('#projRemoveOk').disabled = on;
+  f_$('#projRemoveCancel').disabled = on;
+  f_$('#projBatchOk').disabled = on;
+  f_$('#projBatchCancel').disabled = on;
+  for (const b of f_$('#projList').querySelectorAll('button')) b.disabled = on;
+  f_renderProjScanBar(); // 检测条按钮随 busy 与检测态一并刷新
 }
 
 // 检测摘要 + 「重新检测」「移出所有不存在目录（N）」按钮状态
-function renderProjScanBar() { const sum = $('#projScanSummary'), scanBtn = $('#projScanBtn'), rmBtn = $('#projRemoveMissingBtn'); if (!sum || !scanBtn || !rmBtn) return; const m = applicationActions().app.projectScanSummary(); sum.textContent = m.text; scanBtn.disabled = m.busy; rmBtn.textContent = m.removeLabel; rmBtn.disabled = m.removeDisabled; }
+function f_renderProjScanBar() { const sum = f_$('#projScanSummary'), scanBtn = f_$('#projScanBtn'), rmBtn = f_$('#projRemoveMissingBtn'); if (!sum || !scanBtn || !rmBtn) return; const m = f_applicationActions().app.projectScanSummary(); sum.textContent = m.text; scanBtn.disabled = m.busy; rmBtn.textContent = m.removeLabel; rmBtn.disabled = m.removeDisabled; }
 
-function renderProjPanelList() {
-  const listEl = $('#projList');
+function f_renderProjPanelList() {
+  const listEl = f_$('#projList');
   const projects = state.projects;
   if (!projects.length) {
     listEl.innerHTML = '<div class="notice">暂无项目。使用上方表单初始化或导入项目。</div>';
@@ -432,32 +432,32 @@ function renderProjPanelList() {
   }
   // 同名目录靠完整路径区分；路径可换行不被截断（.proj-path overflow-wrap:anywhere）
   listEl.innerHTML = projects.map((p) => {
-    const st = applicationActions().app.projScanState(p);
+    const st = f_applicationActions().app.projScanState(p);
     return `
     <div class="proj-row">
       <div class="proj-info">
-        <div class="proj-name">${esc(shortProject(p))}${p === state.project ? '<span class="proj-cur">当前</span>' : ''}</div>
-        <div class="proj-path" title="${esc(p)}">${esc(p)}</div>
-        <div class="proj-scan-state ${st.cls}">${esc(st.text)}</div>
+        <div class="proj-name">${f_esc(f_shortProject(p))}${p === state.project ? '<span class="proj-cur">当前</span>' : ''}</div>
+        <div class="proj-path" title="${f_esc(p)}">${f_esc(p)}</div>
+        <div class="proj-scan-state ${st.cls}">${f_esc(st.text)}</div>
       </div>
       <div class="proj-acts">
-        <button type="button" class="btn small"${projPanel.busy ? ' disabled' : ''} data-pj-switch="${esc(p)}">切换</button>
-        <button type="button" class="btn small warn"${projPanel.busy ? ' disabled' : ''} data-pj-remove="${esc(p)}">移出</button>
+        <button type="button" class="btn small"${projPanel.busy ? ' disabled' : ''} data-pj-switch="${f_esc(p)}">切换</button>
+        <button type="button" class="btn small warn"${projPanel.busy ? ' disabled' : ''} data-pj-remove="${f_esc(p)}">移出</button>
       </div>
     </div>`;
   }).join('');
 }
 
-async function openProjPanel() {
-  if (!$('#projModalWrap').classList.contains('hidden')) return;
+async function f_openProjPanel() {
+  if (!f_$('#projModalWrap').classList.contains('hidden')) return;
   projPanel.opener = document.activeElement; // 记录打开入口（顶栏 / 空态卡），关闭后焦点返回
-  return applicationActions().app.openProjectManagement();
+  return f_applicationActions().app.openProjectManagement();
 }
 
-async function submitProjForm(e) { e.preventDefault(); return applicationActions().app.submitProjForm($('#projPath').value);
+async function f_submitProjForm(e) { e.preventDefault(); return f_applicationActions().app.submitProjForm(f_$('#projPath').value);
 }
 
-async function projListClick(e) { const sw = e.target.closest?.('[data-pj-switch]'); if (sw) return applicationActions().app.switchProjectFromPanel(sw.dataset.pjSwitch); const rm = e.target.closest?.('[data-pj-remove]'); if (rm) return applicationActions().app.requestRemoveProject(rm.dataset.pjRemove); }
+async function f_projListClick(e) { const sw = e.target.closest?.('[data-pj-switch]'); if (sw) return f_applicationActions().app.switchProjectFromPanel(sw.dataset.pjSwitch); const rm = e.target.closest?.('[data-pj-remove]'); if (rm) return f_applicationActions().app.requestRemoveProject(rm.dataset.pjRemove); }
 
 /* ---------- File Board：横幅文件浏览 + 语法高亮（REQ-20260906-007） ---------- */
 
@@ -486,15 +486,15 @@ const HIDDEN_VIEWS = new Set(['oncall', 'files', 'marketing', 'release']);
 const HIDDEN_VIEW_LABEL = { oncall: '讨论', files: '文件', marketing: '营销', release: '发布' };
 
 // 第三行内容同步：副标题 + 搜索框显隐（设置模块无搜索对象）
-function updatePageHead() {
-  const sub = $('#moduleSub');
+function f_updatePageHead() {
+  const sub = f_$('#moduleSub');
   if (sub) sub.textContent = MODULE_SUB[state.view] || '';
-  const search = $('#pageHead .module-search');
+  const search = f_$('#pageHead .module-search');
   if (search) search.classList.toggle('hidden', state.view === 'settings' || state.view === 'marketing' || state.view === 'release' || state.view === 'commands');
 }
 
-function syncReqSortVisibility() {
-  const sel = $('#reqSort');
+function f_syncReqSortVisibility() {
+  const sel = f_$('#reqSort');
   if (sel) {
     sel.classList.toggle('hidden', state.view !== 'status' || !state.board?.initialized);
     // BUG-20261021-001：app.js（同步脚本）先于 deferred 的 action 桥执行，顶层初始化时
@@ -519,64 +519,64 @@ const SEARCH_SCOPE = {
   runs: '任务',
 };
 
-function updateSearchPlaceholder() {
-  const input = $('#searchInput');
+function f_updateSearchPlaceholder() {
+  const input = f_$('#searchInput');
   if (!input) return;
   input.placeholder = SEARCH_PLACEHOLDER[state.view] || '';
-  const scope = $('#searchScope');
+  const scope = f_$('#searchScope');
   const label = SEARCH_SCOPE[state.view] || '';
   if (scope) scope.textContent = label;
   if (label) input.setAttribute('aria-label', `在${label}中搜索`); // 范围随模块同步到输入框无障碍名称
 }
 
-function syncSearchClearBtn() {
-  const btn = $('#searchClear');
+function f_syncSearchClearBtn() {
+  const btn = f_$('#searchClear');
   if (!btn) return;
-  btn.classList.toggle('hidden', !window.ATBActions.board.normalizeSearchQuery($('#searchInput')?.value));
+  btn.classList.toggle('hidden', !window.ATBActions.board.normalizeSearchQuery(f_$('#searchInput')?.value));
 }
 
-function bindSearchOnce() {
-  const input = $('#searchInput');
+function f_bindSearchOnce() {
+  const input = f_$('#searchInput');
   if (!input || input.dataset.searchBound) return;
   input.dataset.searchBound = '1';
-  input.addEventListener('input', () => applicationActions().app.scheduleSearch(input.value));
-  input.addEventListener('search', () => applicationActions().board.clearSearch());
+  input.addEventListener('input', () => f_applicationActions().app.scheduleSearch(input.value));
+  input.addEventListener('search', () => f_applicationActions().board.clearSearch());
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      applicationActions().app.scheduleSearch(input.value, true);
+      f_applicationActions().app.scheduleSearch(input.value, true);
     }
     if (e.key === 'Escape') {
       e.stopPropagation();
-      if (input.value) applicationActions().board.clearSearch();
+      if (input.value) f_applicationActions().board.clearSearch();
     }
   });
-  $('#searchClear')?.addEventListener('click', () => applicationActions().board.clearSearch());
+  f_$('#searchClear')?.addEventListener('click', () => f_applicationActions().board.clearSearch());
 }
 
 // 按当前视图渲染搜索反馈（旧名保留：原 #docHits / #fileSearchHits 两条带已统一到 #searchFeedback）
-function renderSearchHits() {
-  renderSearchFeedback();
+function f_renderSearchHits() {
+  f_renderSearchFeedback();
 }
 
-function renderSearchFeedback() {
-  const el = $('#searchFeedback');
-  if (!el) return;
-  const { s, view, remote, stale, hidden, truncated: hasTruncation } = applicationActions().app.searchFeedbackModel();
-  syncSearchClearBtn();
+function f_renderSearchFeedback() {
+  const i_el = f_$('#searchFeedback');
+  if (!i_el) return;
+  const { s, view, remote, stale, hidden, truncated: hasTruncation } = f_applicationActions().app.searchFeedbackModel();
+  f_syncSearchClearBtn();
   if (hidden) { // 未输入：隐藏反馈条，仅范围标签可见
-    el.classList.add('hidden');
-    el.replaceChildren();
+    i_el.classList.add('hidden');
+    i_el.replaceChildren();
     return;
   }
-  el.classList.remove('hidden');
-  const head = [`<span class="hits-title">「${esc(s.q)}」<span class="search-scope">· ${esc(SEARCH_SCOPE[view] || '')}</span></span>`];
+  i_el.classList.remove('hidden');
+  const head = [`<span class="hits-title">「${f_esc(s.q)}」<span class="search-scope">· ${f_esc(SEARCH_SCOPE[view] || '')}</span></span>`];
   if (s.error) {
-    head.push(`<span class="hits-error">搜索失败：${esc(s.error)}</span>`);
+    head.push(`<span class="hits-error">搜索失败：${f_esc(s.error)}</span>`);
   } else if (s.loading && remote) {
     head.push('<span class="hits-loading">正在搜索……</span>');
   }
-  if (stale) head.push(`<span class="hits-stale">旧结果（「${esc(s.resQ)}」）</span>`);
+  if (stale) head.push(`<span class="hits-stale">旧结果（「${f_esc(s.resQ)}」）</span>`);
   head.push('<button type="button" class="btn small hits-clear">清除搜索</button>');
   let body = '';
   if (s.error) {
@@ -587,15 +587,15 @@ function renderSearchFeedback() {
       const empty = !(r.items || []).length && !(r.docs || []).length && !(r.files || []).length;
       body = empty
         ? '<span class="hits-note">未找到匹配结果：换个关键词试试，或清除搜索恢复模块内容。</span>'
-        : (view === 'status' ? renderDocHits() : renderFileHits());
+        : (view === 'status' ? f_renderDocHits() : f_renderFileHits());
     } // 结果未到 / 加载新词：只显示「正在搜索」，不显示「无匹配」
   } else if (view === 'oncall') {
-    const st = window.ATBOncall?.searchStats?.();
+    const st = window.pkg_ATBOncall?.searchStats?.();
     if (st) body = `<span class="hits-note">命中 ${st.matched} / 共 ${st.total}（当前筛选可见 ${st.visible}）</span>`;
   } else if (view === 'runs') {
     body = '<span class="hits-note">关键词在下方面板内前端过滤（编号 / 标题 / 执行器），不发请求</span>';
   } else if (view === 'build') {
-    const st = window.ATBBuild?.searchStats?.();
+    const st = window.pkg_ATBBuild?.searchStats?.();
     body = st
       ? `<span class="hits-note">命中 ${st.matched} / 共 ${st.total} 个版本（按版本名 / 单号）</span>`
       : '<span class="hits-note">关键词在版本列表内前端过滤（版本名 / 单号），不发请求</span>';
@@ -603,38 +603,38 @@ function renderSearchFeedback() {
   const truncated = hasTruncation
     ? '<span class="hits-trunc">仅显示部分结果（每类前 50 条），请缩小关键词</span>'
     : '';
-  el.innerHTML = `
+  i_el.innerHTML = `
     <div class="hits-head">${head.join('')}${truncated}${s.error ? '<button type="button" class="btn small warn hits-retry">重试</button>' : ''}</div>
     <div class="hits-body">${body}</div>`;
-  el.querySelector('.hits-clear')?.addEventListener('click', () => applicationActions().board.clearSearch());
-  el.querySelector('.hits-retry')?.addEventListener('click', () => applicationActions().app.retrySearch());
-  for (const b of el.querySelectorAll('.hit-row.item')) {
-    b.addEventListener('click', () => applicationActions().app.openDrawer(b.dataset.hitId)); // 条目命中打开详情
+  i_el.querySelector('.hits-clear')?.addEventListener('click', () => f_applicationActions().board.clearSearch());
+  i_el.querySelector('.hits-retry')?.addEventListener('click', () => f_applicationActions().app.retrySearch());
+  for (const b of i_el.querySelectorAll('.hit-row.item')) {
+    b.addEventListener('click', () => f_applicationActions().app.openDrawer(b.dataset.hitId)); // 条目命中打开详情
   }
-  for (const b of el.querySelectorAll('.hit-row.doc')) {
-    b.addEventListener('click', () => applicationActions().app.openDocumentHit(b.dataset.hitId, b.dataset.hitDoc));
+  for (const b of i_el.querySelectorAll('.hit-row.doc')) {
+    b.addEventListener('click', () => f_applicationActions().app.openDocumentHit(b.dataset.hitId, b.dataset.hitDoc));
   }
-  for (const b of el.querySelectorAll('.hit-file')) {
-    b.addEventListener('click', () => applicationActions().files.openFile(b.dataset.path)); // 文件命中打开预览
+  for (const b of i_el.querySelectorAll('.hit-file')) {
+    b.addEventListener('click', () => f_applicationActions().files.openFile(b.dataset.path)); // 文件命中打开预览
   }
-  for (const b of el.querySelectorAll('[data-goto-view]')) {
-    b.addEventListener('click', () => applicationActions().app.setView(b.dataset.gotoView)); // 跨模块入口：只切视图，关键词保留由目标模块重新解释
+  for (const b of i_el.querySelectorAll('[data-goto-view]')) {
+    b.addEventListener('click', () => f_applicationActions().app.setView(b.dataset.gotoView)); // 跨模块入口：只切视图，关键词保留由目标模块重新解释
   }
 }
 
-function renderDocHits() {
+function f_renderDocHits() {
   const res = state.search.res || {};
   const items = res.items || [];
   const docs = res.docs || [];
   const files = res.files || [];
   const itemRows = items.map((it) => `
-      <button type="button" class="hit-row item" data-hit-id="${esc(it.id)}" title="${esc(it.id)} ${esc(it.title)}">
-        <span class="hit-id">${esc(it.id)}</span><span class="hit-text">${esc(it.title)}</span>
+      <button type="button" class="hit-row item" data-hit-id="${f_esc(it.id)}" title="${f_esc(it.id)} ${f_esc(it.title)}">
+        <span class="hit-id">${f_esc(it.id)}</span><span class="hit-text">${f_esc(it.title)}</span>
       </button>`).join('');
   const docRows = docs.map((d) => `
-      <button type="button" class="hit-row doc" data-hit-id="${esc(d.id)}" data-hit-doc="${esc(d.name)}" title="${esc(d.id)} / ${esc(d.name)}:${d.line}">
-        <span class="hit-id">${esc(d.id)}</span><span class="hit-doc">${esc(d.name)}:${d.line}</span>
-        <span class="hit-text">${esc(d.text)}</span>
+      <button type="button" class="hit-row doc" data-hit-id="${f_esc(d.id)}" data-hit-doc="${f_esc(d.name)}" title="${f_esc(d.id)} / ${f_esc(d.name)}:${d.line}">
+        <span class="hit-id">${f_esc(d.id)}</span><span class="hit-doc">${f_esc(d.name)}:${d.line}</span>
+        <span class="hit-text">${f_esc(d.text)}</span>
       </button>`).join('');
   return `
     <div class="hits-group"><span class="hits-group-title">条目 ${items.length}</span>${itemRows || '<span class="muted small">无命中</span>'}</div>
@@ -642,13 +642,13 @@ function renderDocHits() {
     ${HIDDEN_VIEWS.has('files') ? '' : `<button type="button" class="btn small quiet hits-goto" data-goto-view="files">文件 ${files.length} · 在文件查看</button>`}`;
 }
 
-function renderFileHits() {
+function f_renderFileHits() {
   const res = state.search.res || {};
   const files = res.files || [];
   const others = (res.items || []).length + (res.docs || []).length;
   const chips = files.map((f) => `
-      <button type="button" class="fchip file hit-file" data-path="${esc(f.path)}" data-kind="file" title="${esc(f.path)}">
-        <span class="fchip-icon file" aria-hidden="true"></span><span class="fchip-name">${esc(f.path)}</span>
+      <button type="button" class="fchip file hit-file" data-path="${f_esc(f.path)}" data-kind="file" title="${f_esc(f.path)}">
+        <span class="fchip-icon file" aria-hidden="true"></span><span class="fchip-name">${f_esc(f.path)}</span>
       </button>`).join('');
   return `
     <div class="hits-group"><span class="hits-group-title">文件 ${files.length}</span>${chips || '<span class="muted small">无命中文件</span>'}</div>
@@ -656,17 +656,17 @@ function renderFileHits() {
 }
 
 // 目录/文件 chip：data-path 为从项目根起的完整路径，data-kind 区分动作
-function fchipHtml(en, dirPath) {
+function f_fchipHtml(en, dirPath) {
   const p = dirPath ? `${dirPath}/${en.name}` : en.name;
   const isDir = !!en.dir;
   const active = !isDir && p === state.banner.activeFile ? ' active' : '';
-  return `<button type="button" class="fchip ${isDir ? 'dir' : 'file'}${active}" data-path="${esc(p)}" data-kind="${isDir ? 'dir' : 'file'}" title="${esc(p)}" aria-label="${isDir ? '打开目录' : '打开文件'} ${esc(en.name)}"><span class="fchip-icon ${isDir ? 'dir' : 'file'}" aria-hidden="true"></span><span class="fchip-name">${esc(en.name)}</span></button>`;
+  return `<button type="button" class="fchip ${isDir ? 'dir' : 'file'}${active}" data-path="${f_esc(p)}" data-kind="${isDir ? 'dir' : 'file'}" title="${f_esc(p)}" aria-label="${isDir ? '打开目录' : '打开文件'} ${f_esc(en.name)}"><span class="fchip-icon ${isDir ? 'dir' : 'file'}" aria-hidden="true"></span><span class="fchip-name">${f_esc(en.name)}</span></button>`;
 }
 
-function renderBanner() {
-  const crumbEl = $('#fileCrumb');
-  const stackEl = $('#bannerStack');
-  const segs = ATBBanner.crumbOf(state.banner.layers, shortProject(state.project || '项目'));
+function f_renderBanner() {
+  const crumbEl = f_$('#fileCrumb');
+  const stackEl = f_$('#bannerStack');
+  const segs = ATBBanner.crumbOf(state.banner.layers, f_shortProject(state.project || '项目'));
   crumbEl.replaceChildren(...segs.map((s, i) => {
     const item = document.createElement('span');
     item.className = 'crumb-item';
@@ -688,36 +688,36 @@ function renderBanner() {
   stackEl.innerHTML = state.banner.layers.map((dirPath) => {
     const entries = state.banner.entriesByPath[dirPath] || [];
     const chips = entries.length
-      ? entries.map((en) => fchipHtml(en, dirPath)).join('')
+      ? entries.map((en) => f_fchipHtml(en, dirPath)).join('')
       : '<span class="muted small banner-empty">（空目录）</span>';
-    return `<div class="banner-row" role="group" aria-label="${esc(dirPath || '项目根')}下的条目">${chips}</div>`;
+    return `<div class="banner-row" role="group" aria-label="${f_esc(dirPath || '项目根')}下的条目">${chips}</div>`;
   }).join('');
 }
 
 // 查看器工具条：当前文件相对路径 + 复制路径（md 追加 源码/渲染 切换；源码态追加 自动换行 开关）
 // wrap 仅源码视图调用点传入（boolean）：渲染态 md / 图片不传（undefined）→ 按钮不出现
-function viewerBarHtml(key, { isMd, mdSource, wrap }) {
+function f_viewerBarHtml(key, { isMd, mdSource, wrap }) {
   return `
     <div class="file-viewer-bar">
-      <span class="path" title="${esc(key)}">${esc(key)}</span>
+      <span class="path" title="${f_esc(key)}">${f_esc(key)}</span>
       <span class="file-viewer-acts">
         ${isMd ? `<button type="button" class="btn" data-md-toggle title="切换 Markdown 的渲染 / 源码视图">${mdSource ? '渲染' : '源码'}</button>` : ''}
         ${wrap === undefined ? '' : `<button type="button" class="btn${wrap ? ' active' : ''}" data-wrap-toggle aria-pressed="${wrap}" title="切换自动换行（设置在切换文件后保持）">${wrap ? '不换行' : '自动换行'}</button>`}
-        <button type="button" class="btn" data-copy-path="${esc(key)}" title="复制文件相对路径">复制路径</button>
+        <button type="button" class="btn" data-copy-path="${f_esc(key)}" title="复制文件相对路径">复制路径</button>
       </span>
     </div>`;
 }
 
-function elFromHtml(html) {
-  const t = document.createElement('template');
-  t.innerHTML = html.trim();
-  return t.content.firstElementChild;
+function f_elFromHtml(html) {
+  const i_t = document.createElement('template');
+  i_t.innerHTML = html.trim();
+  return i_t.content.firstElementChild;
 }
 
 // 源码视图：行号槽 + 语法高亮代码。两栏同一字体行高、代码不换行（水平滚动），
 // 行号与内容恒 1:1 对齐；行号槽 sticky 跟随，横向滚动时保持可见。
 // wrap=true（REQ-20260906-021）时容器挂 wrap class → CSS 软换行并隐藏行号槽
-function buildCodeView(key, content, ext, wrap) {
+function f_buildCodeView(key, content, ext, wrap) {
   const wrapEl = document.createElement('div');
   wrapEl.className = 'file-code';
   if (wrap) wrapEl.classList.add('wrap');
@@ -731,7 +731,7 @@ function buildCodeView(key, content, ext, wrap) {
     b.className = 'ln';
     b.setAttribute('data-line', String(i));
     b.setAttribute('data-path', key);
-    b.title = `复制 ${fileLineRef(key, i)} 到剪贴板`;
+    b.title = `复制 ${f_fileLineRef(key, i)} 到剪贴板`;
     b.textContent = String(i);
     frag.appendChild(b);
   }
@@ -744,18 +744,18 @@ function buildCodeView(key, content, ext, wrap) {
   pre.appendChild(code);
   wrapEl.append(lns, pre);
   if (window.hljs) {
-    try { window.hljs.highlightElement(code); } catch {}
+    try { window.hljs.highlightElement(code); } catch (error) { console.warn('源码高亮失败（保留纯文本，不阻断渲染）', error); }
   }
   return wrapEl;
 }
 
 // 讨论引用格式：相对路径:行号（如 scripts/web/app.js:123）
-function fileLineRef(p, n) {
+function f_fileLineRef(p, n) {
   return `${p}:${n}`;
 }
 
 // 通用剪贴板复制：navigator.clipboard 优先，非安全上下文/权限拒绝时 execCommand 降级
-async function copyPlain(text) {
+async function f_copyPlain(text) {
   try {
     await navigator.clipboard.writeText(text);
     return true;
@@ -769,71 +769,71 @@ async function copyPlain(text) {
       document.body.appendChild(ta);
       ta.select();
       ok = document.execCommand('copy');
-    } catch {} finally {
+    } catch (error) { console.debug('execCommand 复制回退失败，按复制失败处理', error); } finally {
       ta?.remove();
     }
     return ok;
   }
 }
 
-function bindFileViewerOnce() {
-  const viewer = $('#fileViewer');
+function f_bindFileViewerOnce() {
+  const viewer = f_$('#fileViewer');
   if (!viewer || viewer.dataset.viewerBound) return;
   viewer.dataset.viewerBound = '1';
   viewer.addEventListener('click', async (e) => {
     const ln = e.target.closest('.ln');
     if (ln) {
-      const ref = fileLineRef(ln.dataset.path, ln.dataset.line);
-      const ok = await copyPlain(ref);
-      toast(ok ? `已复制 ${ref}` : '复制失败，请手动复制', !ok);
+      const ref = f_fileLineRef(ln.dataset.path, ln.dataset.line);
+      const ok = await f_copyPlain(ref);
+      f_toast(ok ? `已复制 ${ref}` : '复制失败，请手动复制', !ok);
       return;
     }
     const cp = e.target.closest('[data-copy-path]');
     if (cp) {
-      const ok = await copyPlain(cp.dataset.copyPath);
-      toast(ok ? `已复制 ${cp.dataset.copyPath}` : '复制失败，请手动复制', !ok);
+      const ok = await f_copyPlain(cp.dataset.copyPath);
+      f_toast(ok ? `已复制 ${cp.dataset.copyPath}` : '复制失败，请手动复制', !ok);
       return;
     }
     if (e.target.closest('[data-md-toggle]')) {
-      applicationActions().files.openFile(state.banner.activeFile, { source: !state.banner.mdSource });
+      f_applicationActions().files.openFile(state.banner.activeFile, { source: !state.banner.mdSource });
       return;
     }
     if (e.target.closest('[data-wrap-toggle]')) {
-      applicationActions().app.toggleFileWrap();
-      applicationActions().files.openFile(state.banner.activeFile);
+      f_applicationActions().app.toggleFileWrap();
+      f_applicationActions().files.openFile(state.banner.activeFile);
     }
   });
 }
 
 // 幂等：首次进入加载根层，并逐层展开默认路径（与旧目录树行为一致）；
 // 默认路径任一层缺失（如未初始化看板的项目）时静默停在已展开层
-async function initFileBoard() {
-  const banner = $('#fileBanner');
+async function f_initFileBoard() {
+  const banner = f_$('#fileBanner');
   if (!banner.dataset.bannerBound) {
     banner.dataset.bannerBound = '1';
-    $('#fileBanner').addEventListener('click', (e) => {
+    f_$('#fileBanner').addEventListener('click', (e) => {
       const chip = e.target.closest('.fchip');
       if (chip) {
-        if (chip.dataset.kind === 'dir') applicationActions().files.openDirLayer(chip.dataset.path).catch((err) => toast(`读取目录失败：${err.message}`, true));
-        else applicationActions().files.openFile(chip.dataset.path);
+        if (chip.dataset.kind === 'dir') f_applicationActions().files.openDirLayer(chip.dataset.path).catch((err) => f_toast(`读取目录失败：${err.message}`, true));
+        else f_applicationActions().files.openFile(chip.dataset.path);
         return;
       }
       const seg = e.target.closest('.crumb-seg');
       if (seg) {
-        applicationActions().files.truncateLayer(seg.dataset.path ?? ''); // REQ-20260910-001：面包屑回跳后层栈进入快照
+        f_applicationActions().files.truncateLayer(seg.dataset.path ?? ''); // REQ-20260910-001：面包屑回跳后层栈进入快照
       }
     });
   }
-  bindFileViewerOnce(); // 工具条/行号点击委托（REQ-20260906-010，同样只绑一次）
+  f_bindFileViewerOnce(); // 工具条/行号点击委托（REQ-20260906-010，同样只绑一次）
   if (!window.ATBBanner || !window.hljs) {
-    $('#fileViewer').innerHTML = '<p class="muted">⚠ 文件视图组件（banner.js / highlight.js）未加载</p>';
+    f_$('#fileViewer').innerHTML = '<p class="muted">⚠ 文件视图组件（banner.js / highlight.js）未加载</p>';
     return;
   }
-  return applicationActions().files.initialize();
+  return f_applicationActions().files.initialize();
 }
 
-function renderFilterBar() {
-  const bar = $('#filterBar');
+function f_renderFilterBar() {
+  const bar = f_$('#filterBar');
   if (!bar) return;
   const items = state.board?.items || [];
   // chips 数据由 action 提供（key/label/count/active）
@@ -843,166 +843,166 @@ function renderFilterBar() {
 }
 
 
-function refineBadgeHtml(it, { clickable = true } = {}) {
+function f_refineBadgeHtml(it, { clickable = true } = {}) {
   const m = window.ATBActions.items.refineBadgeInfo(it);
   if (!m) return '';
-  return `<button type="button" class="refine-badge ${m.cls}" ${clickable ? 'data-goto-refine' : 'disabled'} title="${esc(m.hint)}">${m.label}</button>`;
+  return `<button type="button" class="refine-badge ${m.cls}" ${clickable ? 'data-goto-refine' : 'disabled'} title="${f_esc(m.hint)}">${m.label}</button>`;
 }
 
-function reqRowEl(it) {
-  const im = applicationActions().app.itemPresentation(it);
-  const el = document.createElement('article');
+function f_reqRowEl(it) {
+  const im = f_applicationActions().app.itemPresentation(it);
+  const i_el = document.createElement('article');
   const lane = window.ATBActions.board.laneOf(it);
   const picked = state.drawer.id === it.id;
-  el.className = `req-row s-${it.status}${picked ? ' picked' : ''}`;
-  el.dataset.id = it.id;
+  i_el.className = `req-row s-${it.status}${picked ? ' picked' : ''}`;
+  i_el.dataset.id = it.id;
   const laneHint = window.ATBActions.board.LANE_HINT[lane] || '';
-  el.title = picked ? `${laneHint ? `${laneHint}；` : ''}详情打开中（右侧抽屉正展示此条目）` : laneHint;
-  el.innerHTML = `
+  i_el.title = picked ? `${laneHint ? `${laneHint}；` : ''}详情打开中（右侧抽屉正展示此条目）` : laneHint;
+  i_el.innerHTML = `
     <div class="card-top">
-      ${im.submitted ? `<input type="checkbox" class="accept-check" data-select-id="${esc(it.id)}" aria-label="选择 ${esc(it.id)}">` : ''}
-      ${im.accepted ? `<input type="checkbox" class="accept-check" data-plan-id="${esc(it.id)}" aria-label="选择 ${esc(it.id)}">` : ''}
-      ${im.planned ? `<input type="checkbox" class="accept-check" data-impl-id="${esc(it.id)}" aria-label="选择 ${esc(it.id)}">` : ''}
-      ${itemIdHtml(it.id, { copy: false })} <!-- REQ-20260910-006：单号归信息区；BUG-20260910-007：操作图标化并与单号同排 -->
-      ${refineBadgeHtml(it)}
-      ${commitBadgeHtml(it, { inline: true })} <!-- BUG-20260912-003：完成条目提交状态原位直显短提交号（无「已提交」徽标与折叠层） -->
+      ${im.submitted ? `<input type="checkbox" class="accept-check" data-select-id="${f_esc(it.id)}" aria-label="选择 ${f_esc(it.id)}">` : ''}
+      ${im.accepted ? `<input type="checkbox" class="accept-check" data-plan-id="${f_esc(it.id)}" aria-label="选择 ${f_esc(it.id)}">` : ''}
+      ${im.planned ? `<input type="checkbox" class="accept-check" data-impl-id="${f_esc(it.id)}" aria-label="选择 ${f_esc(it.id)}">` : ''}
+      ${f_itemIdHtml(it.id, { copy: false })} <!-- REQ-20260910-006：单号归信息区；BUG-20260910-007：操作图标化并与单号同排 -->
+      ${f_refineBadgeHtml(it)}
+      ${f_commitBadgeHtml(it, { inline: true })} <!-- BUG-20260912-003：完成条目提交状态原位直显短提交号（无「已提交」徽标与折叠层） -->
       ${it.hold ? `<span class="flag hold-flag" title="待人工决策：${it.hold.unanswered} 项未答；到列表下方「待人工确认」区补决策并复工">⚠ 等人工决策</span>` : ''}
       ${im.confirmWaiting ? `<span class="flag confirm-flag" title="${im.confirmDevelop ? '自动提交不完整，队列已挂起' : '分析问题待人工确认，队列已挂起'}：${it.confirm.reason || ''}；到任务页「待人工确认」完成确认">⚠ ${im.confirmDevelop ? '待确认提交' : '待确认分析'}</span>` : ''}
       ${state.codexPending.byItem.has(it.id) ? '<span class="flag warn" title="模型配置待处理：点击行查看，或到设置模块的「模型与推理强度」处理">模型配置待处理</span>' : ''}
       <!-- BUG-20260910-007：四操作仅图标（⧉/✓/✎/🗑），动作与单号由 aria-label/title 提示，顺序与显隐规则不变 -->
       <span class="row-acts">
-        ${copyIdBtnHtml(it.id, { icon: true })}
-        ${im.submitted ? `<button type="button" class="btn small card-accept-btn icon-act" data-accept-id="${esc(it.id)}" aria-label="接受 ${esc(it.id)}" title="接受（仅待接受）">✓</button>` : ''}
-        ${im.submitted ? `<button type="button" class="btn small card-rename-btn icon-act" data-rename-id="${esc(it.id)}" aria-label="编辑 ${esc(it.id)} 标题与描述" title="编辑标题与描述（仅待接受）">✎</button>` : ''}
-        ${im.submitted ? `<button type="button" class="btn small card-del-btn icon-act" data-delete-id="${esc(it.id)}" aria-label="删除 ${esc(it.id)}" title="删除（仅待接受，移除整个条目目录且不可恢复）">🗑</button>` : ''}
+        ${f_copyIdBtnHtml(it.id, { icon: true })}
+        ${im.submitted ? `<button type="button" class="btn small card-accept-btn icon-act" data-accept-id="${f_esc(it.id)}" aria-label="接受 ${f_esc(it.id)}" title="接受（仅待接受）">✓</button>` : ''}
+        ${im.submitted ? `<button type="button" class="btn small card-rename-btn icon-act" data-rename-id="${f_esc(it.id)}" aria-label="编辑 ${f_esc(it.id)} 标题与描述" title="编辑标题与描述（仅待接受）">✎</button>` : ''}
+        ${im.submitted ? `<button type="button" class="btn small card-del-btn icon-act" data-delete-id="${f_esc(it.id)}" aria-label="删除 ${f_esc(it.id)}" title="删除（仅待接受，移除整个条目目录且不可恢复）">🗑</button>` : ''}
       </span>
     </div>
-    <div class="card-title">${esc(it.title)}</div>
+    <div class="card-title">${f_esc(it.title)}</div>
     <div class="card-meta">
       ${im.isRequirement && it.bugCount
         ? `<span title="下属 Bug">🛠 ${it.bugCount}${it.openBugCount ? ` 未完成 ${it.openBugCount}` : ''}</span>` : ''}
-      ${it.owner ? `<span title="认领者">👤 ${esc(shortOwner(it.owner))}</span>` : ''}
-      <span class="m-time">${fmtTime(it.updatedAt)}</span>
+      ${it.owner ? `<span title="认领者">👤 ${f_esc(f_shortOwner(it.owner))}</span>` : ''}
+      <span class="m-time">${f_fmtTime(it.updatedAt)}</span>
     </div>`;
-  const cid = el.querySelector('.cid');
+  const cid = i_el.querySelector('.cid');
   if (cid) cid.title = it.id;
   if (im.submitted) {
-    const check = el.querySelector('[data-select-id]');
+    const check = i_el.querySelector('[data-select-id]');
     check.checked = state.acceptance.selected.has(it.id);
     check.disabled = state.acceptance.pending;
     check.addEventListener('click', (e) => e.stopPropagation());
     check.addEventListener('change', () => {
-      applicationActions().app.setSelection('acceptance', it.id, check.checked);
-      syncAcceptance();
+      f_applicationActions().app.setSelection('acceptance', it.id, check.checked);
+      f_syncAcceptance();
     });
-    const accept = el.querySelector('[data-accept-id]');
+    const accept = i_el.querySelector('[data-accept-id]');
     accept.disabled = state.acceptance.pending;
     accept.addEventListener('click', (e) => {
       e.stopPropagation();
-      return applicationActions().acceptItems([it.id], { single: true }); // REQ-20260910-011：免确认，成功 toast 附撤销
+      return f_applicationActions().acceptItems([it.id], { single: true }); // REQ-20260910-011：免确认，成功 toast 附撤销
     });
-    bindRenameButtons(el); // REQ-20260908-011：待接受卡片编辑标题/描述（点击不冒泡打开详情）
-    bindDeleteButtons(el); // REQ-20260908-003：待接受卡片删除（点击不冒泡打开详情）
+    f_bindRenameButtons(i_el); // REQ-20260908-011：待接受卡片编辑标题/描述（点击不冒泡打开详情）
+    f_bindDeleteButtons(i_el); // REQ-20260908-003：待接受卡片删除（点击不冒泡打开详情）
   }
   if (im.accepted) {
-    const check = el.querySelector('[data-plan-id]');
+    const check = i_el.querySelector('[data-plan-id]');
     check.checked = state.plan.selected.has(it.id);
     check.disabled = state.plan.pending;
     check.addEventListener('click', (e) => e.stopPropagation());
     check.addEventListener('change', () => {
-      applicationActions().app.setSelection('plan', it.id, check.checked);
-      syncPlan(false);
+      f_applicationActions().app.setSelection('plan', it.id, check.checked);
+      f_syncPlan(false);
     });
     // REQ-20260908-020：完善徽标点击跳任务模块「批量完善」面板（不冒泡打开详情）
-    const badge = el.querySelector('[data-goto-refine]');
+    const badge = i_el.querySelector('[data-goto-refine]');
     if (badge) badge.addEventListener('click', (e) => {
       e.stopPropagation();
-      applicationActions().app.gotoRuns('refine');
+      f_applicationActions().app.gotoRuns('refine');
     });
   }
   if (im.planned) {
-    const check = el.querySelector('[data-impl-id]');
+    const check = i_el.querySelector('[data-impl-id]');
     check.checked = state.impl.selected.has(it.id);
     check.addEventListener('click', (e) => e.stopPropagation());
     check.addEventListener('change', () => {
-      applicationActions().app.setSelection('impl', it.id, check.checked);
-      syncImpl(false);
+      f_applicationActions().app.setSelection('impl', it.id, check.checked);
+      f_syncImpl(false);
     });
   }
-  bindCopyIdButtons(el);
-  bindCommitWidgets(el); // BUG-20260910-014：提交号复制 / 徽标重试不冒泡打开详情
-  el.addEventListener('click', () => applicationActions().app.openDrawer(it.id));
-  return el;
+  f_bindCopyIdButtons(i_el);
+  f_bindCommitWidgets(i_el); // BUG-20260910-014：提交号复制 / 徽标重试不冒泡打开详情
+  i_el.addEventListener('click', () => f_applicationActions().app.openDrawer(it.id));
+  return i_el;
 }
 
-function syncEmptyCards() {
+function f_syncEmptyCards() {
   const noProject = !!state.board?.noProject;
-  $('#initCard')?.classList.toggle('hidden', noProject);
-  $('#noProjectCard')?.classList.toggle('hidden', !noProject);
+  f_$('#initCard')?.classList.toggle('hidden', noProject);
+  f_$('#noProjectCard')?.classList.toggle('hidden', !noProject);
 }
 
-function renderBoard() {
+function f_renderBoard() {
   const b = state.board;
-  $('#dataDir').textContent = b.noProject ? '暂无项目：打开「管理项目」初始化或导入' : '';
+  f_$('#dataDir').textContent = b.noProject ? '暂无项目：打开「管理项目」初始化或导入' : '';
   const showStatus = state.view === 'status';
-  $('#board').classList.toggle('hidden', !showStatus || !b.initialized);
-  $('#emptyState').classList.toggle('hidden', !showStatus || b.initialized);
-  syncEmptyCards(); // 未初始化与无项目共用空态容器，按载荷切换卡片
-  $('#filterBar')?.classList.toggle('hidden', !showStatus || !b.initialized); // BUG-20260907-016 恢复第四行筛选条
-  syncReqSortVisibility(); // REQ-20260910-016：定位组排序入口随初始化状态显隐（未初始化 / 无项目隐藏）
-  renderHolds(); // REQ-20260911-007：待人工确认聚合区随看板渲染（未初始化 / 非需求模块隐藏）
+  f_$('#board').classList.toggle('hidden', !showStatus || !b.initialized);
+  f_$('#emptyState').classList.toggle('hidden', !showStatus || b.initialized);
+  f_syncEmptyCards(); // 未初始化与无项目共用空态容器，按载荷切换卡片
+  f_$('#filterBar')?.classList.toggle('hidden', !showStatus || !b.initialized); // BUG-20260907-016 恢复第四行筛选条
+  f_syncReqSortVisibility(); // REQ-20260910-016：定位组排序入口随初始化状态显隐（未初始化 / 无项目隐藏）
+  f_renderHolds(); // REQ-20260911-007：待人工确认聚合区随看板渲染（未初始化 / 非需求模块隐藏）
   if (!b.initialized) return;
 
-  renderFilterBar(); // BUG-20260907-016：五档 chips 带计数，随轮询刷新
-  const items = applicationActions().app.visibleItems();
-  const countHint = $('#reqCount');
+  f_renderFilterBar(); // BUG-20260907-016：五档 chips 带计数，随轮询刷新
+  const items = f_applicationActions().app.visibleItems();
+  const countHint = f_$('#reqCount');
   if (countHint) {
-    const hintText = applicationActions().app.boardCountHint(items);
+    const hintText = f_applicationActions().app.boardCountHint(items);
     if (countHint.textContent !== hintText) countHint.textContent = hintText;
     countHint.classList.toggle('hidden', !hintText);
   }
-  const sig = applicationActions().app.boardRenderSignature(items);
+  const sig = f_applicationActions().app.boardRenderSignature(items);
   if (sig !== state.listSig) {
-    applicationActions().app.rememberBoardSignature(sig);
-    const list = $('#reqList');
+    f_applicationActions().app.rememberBoardSignature(sig);
+    const list = f_$('#reqList');
     if (!items.length) {
       const empty = document.createElement('div');
       empty.className = 'notice req-empty';
       empty.textContent = (b.items || []).length ? '当前筛选与搜索下没有条目。' : '暂无需求或 Bug：点击右上「＋ 新建」创建第一条。';
       list.replaceChildren(empty);
     } else {
-      list.replaceChildren(...items.map(reqRowEl));
+      list.replaceChildren(...items.map(f_reqRowEl));
     }
   }
-  syncAcceptance();
-  syncImpl();
-  syncPlan(); // REQ-20260908-018：已接受勾选随轮询剪枝（对齐 impl 的 notify 语义）
+  f_syncAcceptance();
+  f_syncImpl();
+  f_syncPlan(); // REQ-20260908-018：已接受勾选随轮询剪枝（对齐 impl 的 notify 语义）
 }
 
 /* ---------- 单号显式复制按钮（REQ-20260906-006） ---------- */
 
-function copyIdBtnHtml(id, { icon = false } = {}) {
+function f_copyIdBtnHtml(id, { icon = false } = {}) {
   return icon
-    ? `<button type="button" class="btn copy-id-btn icon-act" data-copy-id="${esc(id)}" aria-label="复制单号 ${esc(id)}" title="复制单号 ${esc(id)}" aria-live="polite">⧉</button>`
-    : `<button type="button" class="btn copy-id-btn" data-copy-id="${esc(id)}" aria-label="复制单号 ${esc(id)}" aria-live="polite">复制</button>`;
+    ? `<button type="button" class="btn copy-id-btn icon-act" data-copy-id="${f_esc(id)}" aria-label="复制单号 ${f_esc(id)}" title="复制单号 ${f_esc(id)}" aria-live="polite">⧉</button>`
+    : `<button type="button" class="btn copy-id-btn" data-copy-id="${f_esc(id)}" aria-label="复制单号 ${f_esc(id)}" aria-live="polite">复制</button>`;
 }
 
-function itemIdHtml(id, { copy = true } = {}) {
-  return `<span class="item-id"><span class="cid">${esc(id)}</span>${copy ? copyIdBtnHtml(id) : ''}</span>`;
+function f_itemIdHtml(id, { copy = true } = {}) {
+  return `<span class="item-id"><span class="cid">${f_esc(id)}</span>${copy ? f_copyIdBtnHtml(id) : ''}</span>`;
 }
 
-function bindCopyIdButtons(root) {
+function f_bindCopyIdButtons(root) {
   for (const button of root.querySelectorAll('[data-copy-id]')) {
     button.addEventListener('click', (e) => {
       e.stopPropagation();
-      return copyId(button.dataset.copyId, button);
+      return f_copyId(button.dataset.copyId, button);
     });
   }
 }
 
-async function copyId(id, el) {
-  if (!el || el.disabled || el.dataset.copied) return;
-  el.disabled = true; // 异步复制和反馈期间防止重复提交
+async function f_copyId(id, i_el) {
+  if (!i_el || i_el.disabled || i_el.dataset.copied) return;
+  i_el.disabled = true; // 异步复制和反馈期间防止重复提交
   let ok = false;
   try {
     await navigator.clipboard.writeText(id);
@@ -1017,41 +1017,41 @@ async function copyId(id, el) {
       document.body.appendChild(ta);
       ta.select();
       ok = document.execCommand('copy');
-    } catch {} finally {
+    } catch (error) { console.debug('execCommand 复制回退失败，按复制失败处理', error); } finally {
       ta?.remove();
     }
   }
   if (ok) {
-    el.dataset.copied = '1';
-    const original = el.textContent;
-    const originalTitle = el.title || '';
-    if (el.classList.contains('icon-act')) {
-      el.textContent = '✓';
-      el.title = `已复制 ${id}`;
+    i_el.dataset.copied = '1';
+    const original = i_el.textContent;
+    const originalTitle = i_el.title || '';
+    if (i_el.classList.contains('icon-act')) {
+      i_el.textContent = '✓';
+      i_el.title = `已复制 ${id}`;
     } else {
-      el.textContent = '已复制 ✓';
+      i_el.textContent = '已复制 ✓';
     }
-    el.classList.add('copied');
+    i_el.classList.add('copied');
     setTimeout(() => {
-      el.textContent = original;
-      el.title = originalTitle;
-      el.classList.remove('copied');
-      delete el.dataset.copied;
-      el.disabled = false;
+      i_el.textContent = original;
+      i_el.title = originalTitle;
+      i_el.classList.remove('copied');
+      delete i_el.dataset.copied;
+      i_el.disabled = false;
     }, 1200);
   } else {
-    el.disabled = false;
-    toast('复制失败，请手动框选单号', true);
+    i_el.disabled = false;
+    f_toast('复制失败，请手动框选单号', true);
   }
 }
 
-function navDrawer(dir) {
-  const n = applicationActions().drawerNeighbors();
+function f_navDrawer(dir) {
+  const n = f_applicationActions().drawerNeighbors();
   const target = dir === 'prev' ? n.prev : n.next;
-  if (target) applicationActions().app.openDrawer(target.id, true); // 沿用冻结范围，不按目标条目实时状态重算
+  if (target) f_applicationActions().app.openDrawer(target.id, true); // 沿用冻结范围，不按目标条目实时状态重算
 }
 
-function drawerNavBtn(dir, target) {
+function f_drawerNavBtn(dir, target) {
   const isPrev = dir === 'prev';
   const label = isPrev ? '← 上一条' : '下一条 →';
   const disabled = target ? '' : ' aria-disabled="true" data-disabled="1"';
@@ -1060,67 +1060,67 @@ function drawerNavBtn(dir, target) {
   const title = target
     ? `${target.id} ${target.title}（${keyHint}）`
     : `${isPrev ? '已是第一条' : '已是最后一条'}（${keyHint}）`;
-  return `<button type="button" class="btn drawer-nav-btn" data-nav="${dir}"${disabled} title="${esc(title)}" aria-keyshortcuts="${isPrev ? 'ArrowLeft' : 'ArrowRight'}">${label}</button>`;
+  return `<button type="button" class="btn drawer-nav-btn" data-nav="${dir}"${disabled} title="${f_esc(title)}" aria-keyshortcuts="${isPrev ? 'ArrowLeft' : 'ArrowRight'}">${label}</button>`;
 }
 
 /* ---------- 快捷键（REQ-20260910-007：/ 聚焦搜索、? 帮助面板、方向键与 Esc 收敛守卫） ---------- */
 
 // 输入态判定：焦点在可编辑控件（含 contenteditable）时不响应单键快捷键，
 // 也不 preventDefault——输入的 / ? 等字符照常上屏（不吞字符）
-function isEditableTarget(t) {
-  if (!t) return false;
-  if (t.isContentEditable) return true;
-  const tag = t.tagName;
+function f_isEditableTarget(i_t) {
+  if (!i_t) return false;
+  if (i_t.isContentEditable) return true;
+  const tag = i_t.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 }
 
   // 任一弹窗 / 面板开启（统一新建 / 项目管理 / 待接受编辑侧拉面板 / 页内确认弹层）→ 单键快捷键让位，
   // Escape 沿用下方既有关闭优先级链
-  function anyModalOpen() {
-    if (!$('#modalWrap').classList.contains('hidden')) return true;
-    if (!$('#projModalWrap').classList.contains('hidden')) return true;
-    if (!$('#editModalWrap').classList.contains('hidden')) return true; // REQ-20260911-001 编辑侧拉面板
-    if (!$('#holdPanel').classList.contains('hidden')) return true; // REQ-20260911-007 人工决策侧拉面板
-    if (!$('#confirmPanel').classList.contains('hidden')) return true; // REQ-20260914-001 挂起确认侧拉面板
+  function f_anyModalOpen() {
+    if (!f_$('#modalWrap').classList.contains('hidden')) return true;
+    if (!f_$('#projModalWrap').classList.contains('hidden')) return true;
+    if (!f_$('#editModalWrap').classList.contains('hidden')) return true; // REQ-20260911-001 编辑侧拉面板
+    if (!f_$('#holdPanel').classList.contains('hidden')) return true; // REQ-20260911-007 人工决策侧拉面板
+    if (!f_$('#confirmPanel').classList.contains('hidden')) return true; // REQ-20260914-001 挂起确认侧拉面板
     return !!document.querySelector('.confirm-wrap'); // uiConfirm 动态弹层
   }
 
 // 当前模块搜索入口可用（设置模块隐藏搜索行时不响应 /）
-function searchEntryAvailable() {
-  const box = $('#pageHead .module-search');
+function f_searchEntryAvailable() {
+  const box = f_$('#pageHead .module-search');
   return !!box && !box.classList.contains('hidden');
 }
 
 // 快捷键帮助面板：节点常驻 index.html；打开记录入口焦点，关闭恢复；重复打开直接返回（不叠加面板）
 const shortcutHelp = { opener: null };
 
-function shortcutHelpOpen() {
-  const wrap = $('#shortcutHelpWrap');
+function f_shortcutHelpOpen() {
+  const wrap = f_$('#shortcutHelpWrap');
   return !!wrap && !wrap.classList.contains('hidden');
 }
 
-function openShortcutHelp() {
-  if (shortcutHelpOpen()) return; // 重复按 ? / 重复点击按钮不叠加面板
+function f_openShortcutHelp() {
+  if (f_shortcutHelpOpen()) return; // 重复按 ? / 重复点击按钮不叠加面板
   shortcutHelp.opener = document.activeElement;
-  $('#shortcutHelpWrap').classList.remove('hidden');
-  $('#shortcutHelpClose').focus(); // 焦点进入帮助（关闭按钮即首个可达控件）
+  f_$('#shortcutHelpWrap').classList.remove('hidden');
+  f_$('#shortcutHelpClose').focus(); // 焦点进入帮助（关闭按钮即首个可达控件）
 }
 
-function closeShortcutHelp() {
-  if (!shortcutHelpOpen()) return;
-  $('#shortcutHelpWrap').classList.add('hidden');
+function f_closeShortcutHelp() {
+  if (!f_shortcutHelpOpen()) return;
+  f_$('#shortcutHelpWrap').classList.add('hidden');
   const opener = shortcutHelp.opener;
   shortcutHelp.opener = null;
   if (opener && opener.isConnected) opener.focus(); // 关闭恢复至打开入口
-  else $('#btnShortcuts')?.focus(); // 入口已从 DOM 移除：回落始终可见的帮助按钮
+  else f_$('#btnShortcuts')?.focus(); // 入口已从 DOM 移除：回落始终可见的帮助按钮
 }
 
 // 帮助模态开启期间 Tab / Shift+Tab 圈定在面板内（首末回绕，Shift 反向）
-function trapShortcutHelpFocus(e) {
+function f_trapShortcutHelpFocus(e) {
   if (e.key !== 'Tab') return;
-  const panel = $('#shortcutHelpWrap');
+  const panel = f_$('#shortcutHelpWrap');
   const focusables = [...panel.querySelectorAll('button, [href], input, select, textarea')]
-    .filter((el) => !el.disabled && !el.closest('.hidden'));
+    .filter((i_el) => !i_el.disabled && !i_el.closest('.hidden'));
   if (!focusables.length) return;
   const first = focusables[0];
   const last = focusables[focusables.length - 1];
@@ -1137,40 +1137,40 @@ function trapShortcutHelpFocus(e) {
 // 全局单键快捷键处理器（REQ-20260910-007 收敛既有匿名处理器；document 冒泡阶段全页唯一注册点，
 // 单次按键只触发一次）。只触发现有界面入口对应行为（聚焦搜索 / 打开帮助 / 抽屉导航 / 关闭最上层
 // 面板），不发业务请求，不直接接受、计划、删除条目或启动批次。
-function onGlobalKeydown(e) {
+function f_onGlobalKeydown(e) {
   // 带 Ctrl / ⌘ / Alt 的组合键保留浏览器默认行为
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   // 帮助模态处于最上层：Tab 焦点圈定、Esc 只关帮助（一次只关一层），其余单键不响应
-  if (shortcutHelpOpen()) {
-    if (e.key === 'Tab') { trapShortcutHelpFocus(e); return; }
-    if (e.key === 'Escape') { e.preventDefault(); closeShortcutHelp(); return; }
+  if (f_shortcutHelpOpen()) {
+    if (e.key === 'Tab') { f_trapShortcutHelpFocus(e); return; }
+    if (e.key === 'Escape') { e.preventDefault(); f_closeShortcutHelp(); return; }
     return;
   }
   // 按住不放产生的重复事件与中文输入法组合输入不触发（长按不连发）
   if (e.repeat || e.isComposing) return;
-  const typing = isEditableTarget(e.target);
-  const modalOpen = anyModalOpen();
+  const typing = f_isEditableTarget(e.target);
+  const modalOpen = f_anyModalOpen();
   if (e.key === '/' && !typing && !modalOpen) {
     if (state.view === 'commands') {
       e.preventDefault();
-      window.ATBCommands?.focusSearch();
+      window.pkg_ATBCommands?.focusSearch();
       return;
     }
-    if (searchEntryAvailable()) {
+    if (f_searchEntryAvailable()) {
       e.preventDefault(); // 阻止 / 落入页面；聚焦后输入框内输入不受影响
-      $('#searchInput')?.focus();
+      f_$('#searchInput')?.focus();
       return;
     }
   }
   // `?` 打开快捷键帮助：非输入态且无其他弹窗
   if (e.key === '?' && !typing && !modalOpen) {
     e.preventDefault();
-    openShortcutHelp();
+    f_openShortcutHelp();
     return;
   }
   if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && state.drawer.id && !typing && !modalOpen) {
     e.preventDefault();
-    navDrawer(e.key === 'ArrowLeft' ? 'prev' : 'next');
+    f_navDrawer(e.key === 'ArrowLeft' ? 'prev' : 'next');
     return;
   }
   // Escape 关闭最上层可关闭面板（一次只关一层）：
@@ -1183,92 +1183,92 @@ function onGlobalKeydown(e) {
   if (e.key === 'Escape') {
     // REQ-20260910-017：截图预览处于最上层（覆盖新建面板）→ 只关预览一次只关一层；
     // 正常路径由 onShotPreviewKey 窗口捕获先拦截，此处为同一语义的链上兜底
-    if (shotPreviewOpen()) {
-      shotPreviewClose();
+    if (f_shotPreviewOpen()) {
+      f_shotPreviewClose();
       return;
     }
-    if (editPanelOpen()) { // REQ-20260911-001：编辑面板层，详情保留
-      applicationActions().app.requestClosePanel('edit');
+    if (f_editPanelOpen()) { // REQ-20260911-001：编辑面板层，详情保留
+      f_applicationActions().app.requestClosePanel('edit');
       return;
     }
-    if (holdPanelOpen()) { // REQ-20260911-007：人工决策面板层（保存中暂不可关闭）
-      applicationActions().app.requestClosePanel('hold');
+    if (f_holdPanelOpen()) { // REQ-20260911-007：人工决策面板层（保存中暂不可关闭）
+      f_applicationActions().app.requestClosePanel('hold');
       return;
     }
-    if (confirmPanelOpen()) { // BUG-20260923-001：挂起确认面板层随时可关——服务端确认/核验任务照常执行，进度与结论由任务页卡片轮询回填
-      applicationActions().app.closeConfirmPanel();
+    if (f_confirmPanelOpen()) { // BUG-20260923-001：挂起确认面板层随时可关——服务端确认/核验任务照常执行，进度与结论由任务页卡片轮询回填
+      f_applicationActions().app.closeConfirmPanel();
       return;
     }
-    if (!$('#projModalWrap').classList.contains('hidden')) {
-      applicationActions().app.closeProjectPanel();
+    if (!f_$('#projModalWrap').classList.contains('hidden')) {
+      f_applicationActions().app.closeProjectPanel();
       return;
     }
-    if (!$('#modalWrap').classList.contains('hidden')) {
-      closeModal();
+    if (!f_$('#modalWrap').classList.contains('hidden')) {
+      f_closeModal();
       return;
     }
     if (state.global.open) {
-      closeGlobalPanel();
+      f_closeGlobalPanel();
       return;
     }
-    applicationActions().app.closeDrawer();
+    f_applicationActions().app.closeDrawer();
   }
 }
 
 /* ---------- 剪贴板（REQ-20260907-007 起详情页一键派单已删除，现役调用方为批量开发提示词复制） ---------- */
 
 // 复制成功与否都返回布尔，失败给 toast
-function copyDispatchText(text) {
+function f_copyDispatchText(text) {
   return navigator.clipboard.writeText(text)
     .then(() => true)
-    .catch(() => { toast('复制失败，请手动复制提示词', true); return false; });
+    .catch(() => { f_toast('复制失败，请手动复制提示词', true); return false; });
 }
 
 // 只更新控件，不重建列表行，避免轮询打断焦点；新到条目不会继承全选。
-function syncAcceptance() {
-  const { a, lane, plan, cur, curCount, busy } = applicationActions().app.selectionModel();
-  const controls = applicationActions().app.selectionControls();
-  const group = $('#selGroup');
+function f_syncAcceptance() {
+  const { a, lane, plan, cur, curCount, busy } = f_applicationActions().app.selectionModel();
+  const controls = f_applicationActions().app.selectionControls();
+  const group = f_$('#selGroup');
   if (group) {
     group.classList.toggle('hidden', curCount === 0);
-    const count = $('#selCount');
+    const count = f_$('#selCount');
     if (count) count.textContent = `已选 ${curCount} 项`;
     const laneOfBtn = { '#acceptSelected': 'submitted', '#planAdd': 'accepted', '#planReject': 'accepted', '#planRemove': 'planned' };
     for (const [sel, laneKey] of Object.entries(laneOfBtn)) {
-      $(sel)?.classList.toggle('hidden', lane !== laneKey);
+      f_$(sel)?.classList.toggle('hidden', lane !== laneKey);
     }
-    const submit = $('#acceptSelected');
+    const submit = f_$('#acceptSelected');
     if (submit) {
       submit.disabled = controls.acceptDisabled;
       submit.textContent = a.pending ? '接受中…' : '接受所选';
     }
-    const planAdd = $('#planAdd');
+    const planAdd = f_$('#planAdd');
     if (planAdd) {
       planAdd.disabled = controls.planDisabled;
       planAdd.textContent = plan.pending ? '移入中…' : '移入计划';
     }
-    const planReject = $('#planReject');
+    const planReject = f_$('#planReject');
     if (planReject) {
       planReject.disabled = controls.rejectDisabled;
       planReject.textContent = state.reject.pending ? '驳回中…' : '驳回待接受';
     }
-    const planRemove = $('#planRemove');
+    const planRemove = f_$('#planRemove');
     if (planRemove) {
       planRemove.disabled = controls.removeDisabled;
       planRemove.textContent = state.impl.pending ? '移出中…' : '移出计划';
     }
     // 结果区按档呈现：只显示当前档对应模块的批量反馈（切档不打扰，切回仍可见）
     const resultMods = controls.resultMods;
-    const result = $('#acceptResult');
-    const html = resultMods.map((m) => `${esc(m.message)}${m.failures.length ? `<ul>${m.failures.map((f) => `<li>${esc(f.id)}：${esc(f.error)}</li>`).join('')}</ul>` : ''}`).join('');
+    const result = f_$('#acceptResult');
+    const html = resultMods.map((m) => `${f_esc(m.message)}${m.failures.length ? `<ul>${m.failures.map((f) => `<li>${f_esc(f.id)}：${f_esc(f.error)}</li>`).join('')}</ul>` : ''}`).join('');
     if (result.innerHTML !== html) result.innerHTML = html;
-    const feedback = applicationActions().app.batchResultPresentation(resultMods);
+    const feedback = f_applicationActions().app.batchResultPresentation(resultMods);
     result.classList.toggle('hidden', feedback.hidden);
     result.classList.toggle('err', feedback.error);
   }
-  const quick = $('#laneQuickEntry');
+  const quick = f_$('#laneQuickEntry');
   if (quick) {
-    const conf = applicationActions().app.laneQuickModel(lane);
+    const conf = f_applicationActions().app.laneQuickModel(lane);
     quick.classList.toggle('hidden', !conf);
     if (conf) {
       if (quick.textContent !== conf.label) quick.textContent = conf.label;
@@ -1278,12 +1278,12 @@ function syncAcceptance() {
     }
   }
   const laneSelectable = controls.selectable;
-  const selectBtn = $('#selectOperable');
+  const selectBtn = f_$('#selectOperable');
   if (selectBtn) {
     selectBtn.classList.toggle('hidden', !laneSelectable);
     selectBtn.disabled = controls.selectDisabled;
   }
-  const selectNoneBtn = $('#selectNone');
+  const selectNoneBtn = f_$('#selectNone');
   if (selectNoneBtn) {
     selectNoneBtn.classList.toggle('hidden', !laneSelectable);
     selectNoneBtn.disabled = controls.deselectDisabled;
@@ -1297,60 +1297,60 @@ function syncAcceptance() {
 
 const editSide = {};
 
-function editPanelOpen() {
-  return !$('#editModalWrap').classList.contains('hidden');
+function f_editPanelOpen() {
+  return !f_$('#editModalWrap').classList.contains('hidden');
 }
 
 // 内容区三态切换：loading（读取中）/ error（读取失败或缺节）/ form（可编辑表单）
-function setEditView(mode) {
-  $('#editLoading').classList.toggle('hidden', mode !== 'loading');
-  $('#editError').classList.toggle('hidden', mode !== 'error');
-  $('#editForm').classList.toggle('hidden', mode !== 'form');
+function f_setEditView(mode) {
+  f_$('#editLoading').classList.toggle('hidden', mode !== 'loading');
+  f_$('#editError').classList.toggle('hidden', mode !== 'error');
+  f_$('#editForm').classList.toggle('hidden', mode !== 'form');
 }
 
 // 面板反馈消息（校验 / 保存结果）：可被辅助技术读取（role=status aria-live=polite）
-function editMsg(text, isErr = false) {
-  const el = $('#editMsg');
-  el.textContent = text;
-  el.classList.toggle('err', isErr);
+function f_editMsg(text, isErr = false) {
+  const i_el = f_$('#editMsg');
+  i_el.textContent = text;
+  i_el.classList.toggle('err', isErr);
 }
 
 // 保存中锁定：禁用字段与全部关闭入口（✕ / 取消 / Esc），防未完成请求被误认为取消；
 // 读取中的禁用由 setEditView 隐藏表单 + disabled 兜底（保留关闭入口）。
-function setEditBusy(on) {
-  $('#eTitle').disabled = on;
-  $('#eDesc').disabled = on;
-  $('#editSave').disabled = on;
-  $('#editCancel').disabled = on;
-  $('#editClose').disabled = on;
-  $('#editSave').textContent = on ? '保存中…' : '保存';
+function f_setEditBusy(on) {
+  f_$('#eTitle').disabled = on;
+  f_$('#eDesc').disabled = on;
+  f_$('#editSave').disabled = on;
+  f_$('#editCancel').disabled = on;
+  f_$('#editClose').disabled = on;
+  f_$('#editSave').textContent = on ? '保存中…' : '保存';
 }
 
 // 焦点返回发起入口；看板重渲染后原按钮被替换时，按条目编号找回当前 DOM 的编辑入口
-function restoreEditFocus(opener, id) {
+function f_restoreEditFocus(opener, id) {
   if (opener && opener.isConnected) { opener.focus?.(); return; }
   const sel = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&');
   document.querySelector(`[data-rename-id="${sel}"]`)?.focus?.();
 }
 
-async function openEditPanel(id, it, opener) {
-  return applicationActions().app.openEditPanel(id, it, opener || document.activeElement);
+async function f_openEditPanel(id, it, opener) {
+  return f_applicationActions().app.openEditPanel(id, it, opener || document.activeElement);
 }
 
-function bindRenameButtons(root) {
+function f_bindRenameButtons(root) {
   for (const button of root.querySelectorAll('[data-rename-id]')) {
     button.addEventListener('click', (e) => {
       e.stopPropagation();
-      return applicationActions().items.editItem(button.dataset.renameId, button); // 入口按钮作为关闭后焦点返回锚点
+      return f_applicationActions().items.editItem(button.dataset.renameId, button); // 入口按钮作为关闭后焦点返回锚点
     });
   }
 }
 
-function bindDeleteButtons(root) {
+function f_bindDeleteButtons(root) {
   for (const button of root.querySelectorAll('[data-delete-id]')) {
     button.addEventListener('click', (e) => {
       e.stopPropagation();
-      return applicationActions().items.deleteItem(button.dataset.deleteId);
+      return f_applicationActions().items.deleteItem(button.dataset.deleteId);
     });
   }
 }
@@ -1359,10 +1359,10 @@ function bindDeleteButtons(root) {
 
 // 事件类型 → 中文标签（详情时间线用；与 hold-states 事件 kinds 一一对应）
 
-function fmtWait(iso) {
-  const t = Date.parse(iso || '');
-  if (!Number.isFinite(t)) return '—';
-  let s = Math.max(0, Math.floor((Date.now() - t) / 1000));
+function f_fmtWait(iso) {
+  const i_t = Date.parse(iso || '');
+  if (!Number.isFinite(i_t)) return '—';
+  let s = Math.max(0, Math.floor((Date.now() - i_t) / 1000));
   if (s < 60) return '刚刚';
   const m = Math.floor(s / 60);
   const h = Math.floor(m / 60);
@@ -1372,60 +1372,60 @@ function fmtWait(iso) {
   return `${m} 分`;
 }
 
-function holdTimelineHtml(h) {
-  const events = applicationActions().app.holdTimelineModel(h.itemId);
+function f_holdTimelineHtml(h) {
+  const events = f_applicationActions().app.holdTimelineModel(h.itemId);
   const rows = events.map((e) => {
     const label = e.label;
-    return `<li>${esc(fmtTime(e.at))} · ${esc(label)}${e.by ? `（${esc(e.by)}）` : ''}</li>`;
+    return `<li>${f_esc(f_fmtTime(e.at))} · ${f_esc(label)}${e.by ? `（${f_esc(e.by)}）` : ''}</li>`;
   }).join('');
-  const runLine = h.runId ? `<p class="hold-run">运行：${esc(h.runId)}（详情见 agent-team-board/runtime/dispatch/runs/，决策留痕见 agent-team-board/runtime/holds/decisions/）</p>` : '<p class="hold-run">决策留痕见 agent-team-board/runtime/holds/decisions/</p>';
-  return `<div class="hold-timeline" data-hold-timeline="${esc(h.itemId)}">
-    ${h.reason ? `<p class="hold-reason">受阻原因：${esc(h.reason)}</p>` : ''}
+  const runLine = h.runId ? `<p class="hold-run">运行：${f_esc(h.runId)}（详情见 agent-team-board/runtime/dispatch/runs/，决策留痕见 agent-team-board/runtime/holds/decisions/）</p>` : '<p class="hold-run">决策留痕见 agent-team-board/runtime/holds/decisions/</p>';
+  return `<div class="hold-timeline" data-hold-timeline="${f_esc(h.itemId)}">
+    ${h.reason ? `<p class="hold-reason">受阻原因：${f_esc(h.reason)}</p>` : ''}
     ${runLine}
     ${rows ? `<ul class="hold-events">${rows}</ul>` : '<p class="muted small">（暂无事件）</p>'}
   </div>`;
 }
 
-function holdCardHtml(h) {
-  const { expanded, foldOpen, openQs, answeredQs } = applicationActions().app.holdCardModel(h);
-  const resume = applicationActions().app.holdResumeModel(h);
+function f_holdCardHtml(h) {
+  const { expanded, foldOpen, openQs, answeredQs } = f_applicationActions().app.holdCardModel(h);
+  const resume = f_applicationActions().app.holdResumeModel(h);
   const resumeDisabled = resume.disabled ? ' disabled' : '';
-  const resumeTitle = ` title="${esc(resume.title)}"`;
-  const openRows = openQs.map((q) => `<li class="open" title="未答">○ ${esc(q.text)}</li>`).join('');
-  const answeredRows = answeredQs.map((q) => `<li class="answered" title="已答：${esc(q.answer)}">✓ ${esc(q.text)}</li>`).join('');
+  const resumeTitle = ` title="${f_esc(resume.title)}"`;
+  const openRows = openQs.map((q) => `<li class="open" title="未答">○ ${f_esc(q.text)}</li>`).join('');
+  const answeredRows = answeredQs.map((q) => `<li class="answered" title="已答：${f_esc(q.answer)}">✓ ${f_esc(q.text)}</li>`).join('');
   // 已答组折叠行：默认收起控制卡片高度；展开态经 answeredOpen 记录（轮询重绘不丢）
   const foldRow = answeredQs.length
-    ? `<li class="hold-fold-row"><button type="button" class="hold-fold" data-hold-fold="${esc(h.itemId)}" aria-expanded="${foldOpen}" title="展开 / 收起已答问题"><span class="fold-arrow" aria-hidden="true">${foldOpen ? '▾' : '▸'}</span>已答 ${answeredQs.length} 项</button>${foldOpen ? `<ul class="hold-qs hold-qs-nested">${answeredRows}</ul>` : ''}</li>`
+    ? `<li class="hold-fold-row"><button type="button" class="hold-fold" data-hold-fold="${f_esc(h.itemId)}" aria-expanded="${foldOpen}" title="展开 / 收起已答问题"><span class="fold-arrow" aria-hidden="true">${foldOpen ? '▾' : '▸'}</span>已答 ${answeredQs.length} 项</button>${foldOpen ? `<ul class="hold-qs hold-qs-nested">${answeredRows}</ul>` : ''}</li>`
     : '';
-  return `<article class="hold-card" data-hold-id="${esc(h.itemId)}">
+  return `<article class="hold-card" data-hold-id="${f_esc(h.itemId)}">
     <div class="card-top">
-      ${itemIdHtml(h.itemId)}
+      ${f_itemIdHtml(h.itemId)}
       <span class="flag hold-flag" title="worker 已声明待人工决策">⚠ 等人工决策</span>
-      <span class="muted small hold-wait">已等待 ${esc(fmtWait(h.declaredAt))}</span>
+      <span class="muted small hold-wait">已等待 ${f_esc(f_fmtWait(h.declaredAt))}</span>
     </div>
-    <div class="card-title">${esc(h.title || '（条目已删除）')}</div>
+    <div class="card-title">${f_esc(h.title || '（条目已删除）')}</div>
     <div class="hold-q-summary">
       <span class="unanswered-count">未答 ${h.unanswered}/${h.total}</span>
       <ul class="hold-qs">${openRows}${foldRow}</ul>
     </div>
     <div class="hold-acts">
       <span class="acts-primary">
-        <button type="button" class="btn small primary" data-hold-answer="${esc(h.itemId)}">补决策</button>
-        <button type="button" class="btn small accent" data-hold-resume="${esc(h.itemId)}"${resumeDisabled}${resumeTitle}>复工</button>
+        <button type="button" class="btn small primary" data-hold-answer="${f_esc(h.itemId)}">补决策</button>
+        <button type="button" class="btn small accent" data-hold-resume="${f_esc(h.itemId)}"${resumeDisabled}${resumeTitle}>复工</button>
       </span>
       <span class="acts-secondary">
-        <button type="button" class="btn small ghost" data-hold-toggle="${esc(h.itemId)}">${expanded ? '收起记录' : '查看进展记录'}</button>
-        <button type="button" class="btn small ghost" data-hold-done="${esc(h.itemId)}">确认完成</button>
+        <button type="button" class="btn small ghost" data-hold-toggle="${f_esc(h.itemId)}">${expanded ? '收起记录' : '查看进展记录'}</button>
+        <button type="button" class="btn small ghost" data-hold-done="${f_esc(h.itemId)}">确认完成</button>
       </span>
     </div>
-    ${expanded ? holdTimelineHtml(h) : ''}
+    ${expanded ? f_holdTimelineHtml(h) : ''}
   </article>`;
 }
 
 // 聚合区渲染：仅需求模块且已初始化时可见；空态整体隐藏（不占版面）；
 // 加载失败显示错误条 + 重试；签名剪枝避免轮询打断展开 / 点击
-function renderHolds() {
-  const area = $('#holdArea');
+function f_renderHolds() {
+  const area = f_$('#holdArea');
   if (!area) return;
   const showStatus = state.view === 'status';
   const b = state.board;
@@ -1435,10 +1435,10 @@ function renderHolds() {
     if (state.holds.error && showStatus && b?.initialized) {
       area.classList.remove('hidden');
       area.innerHTML = `<div class="hold-error" role="alert">
-        <span>待确认清单加载失败：${esc(state.holds.error)}</span>
+        <span>待确认清单加载失败：${f_esc(state.holds.error)}</span>
         <button type="button" class="btn small" data-hold-retry>重试</button>
       </div>`;
-      area.querySelector('[data-hold-retry]')?.addEventListener('click', () => applicationActions().refreshHolds());
+      area.querySelector('[data-hold-retry]')?.addEventListener('click', () => f_applicationActions().refreshHolds());
       return;
     }
     area.classList.add('hidden');
@@ -1452,28 +1452,28 @@ function renderHolds() {
     area.replaceChildren();
     return;
   }
-  const sig = applicationActions().app.holdsRenderSignature(items);
+  const sig = f_applicationActions().app.holdsRenderSignature(items);
   if (sig === state.holds.sig && area.dataset.rendered === '1') return;
-  applicationActions().app.rememberRenderSignature('holds', sig);
+  f_applicationActions().app.rememberRenderSignature('holds', sig);
   area.dataset.rendered = '1';
   area.classList.remove('hidden');
   area.innerHTML = `<header class="hold-area-head"><span class="hold-area-title">⚠ 待人工确认</span><span class="hold-count">${items.length}</span></header>
     <p class="muted small hold-area-sub">worker 声明受阻待人工决策的条目在此承接：补决策 → 复工回已计划队列；清单不随本轮任务结束消失</p>
-    ${items.map((h) => holdCardHtml(h)).join('')}`;
+    ${items.map((h) => f_holdCardHtml(h)).join('')}`;
   for (const btn of area.querySelectorAll('[data-hold-toggle]')) {
-    btn.addEventListener('click', () => applicationActions().app.toggleHoldTimeline(btn.dataset.holdToggle));
+    btn.addEventListener('click', () => f_applicationActions().app.toggleHoldTimeline(btn.dataset.holdToggle));
   }
   for (const btn of area.querySelectorAll('[data-hold-fold]')) {
-    btn.addEventListener('click', () => applicationActions().app.toggleHoldAnswered(btn.dataset.holdFold));
+    btn.addEventListener('click', () => f_applicationActions().app.toggleHoldAnswered(btn.dataset.holdFold));
   }
   for (const btn of area.querySelectorAll('[data-hold-answer]')) {
-    btn.addEventListener('click', () => openHoldPanel(btn.dataset.holdAnswer, btn));
+    btn.addEventListener('click', () => f_openHoldPanel(btn.dataset.holdAnswer, btn));
   }
   for (const btn of area.querySelectorAll('[data-hold-resume]')) {
-    btn.addEventListener('click', () => resumeHoldItem(btn.dataset.holdResume, btn));
+    btn.addEventListener('click', () => f_resumeHoldItem(btn.dataset.holdResume, btn));
   }
   for (const btn of area.querySelectorAll('[data-hold-done]')) {
-    btn.addEventListener('click', () => applicationActions().app.holdCardConfirmDone(btn.dataset.holdDone));
+    btn.addEventListener('click', () => f_applicationActions().app.holdCardConfirmDone(btn.dataset.holdDone));
   }
 }
 
@@ -1481,78 +1481,78 @@ function renderHolds() {
 
 const holdSide = {};
 
-function holdPanelOpen() {
-  const p = $('#holdPanel');
+function f_holdPanelOpen() {
+  const p = f_$('#holdPanel');
   return !!p && !p.classList.contains('hidden');
 }
 
-function setHoldPanelView(mode, error) {
-  if (error) $('#holdPanelErrorText').textContent = `决策项读取失败：${error}`;
-  $('#holdPanelLoading').classList.toggle('hidden', mode !== 'loading');
-  $('#holdPanelError').classList.toggle('hidden', mode !== 'error');
-  $('#holdForm').classList.toggle('hidden', mode !== 'form');
+function f_setHoldPanelView(mode, error) {
+  if (error) f_$('#holdPanelErrorText').textContent = `决策项读取失败：${error}`;
+  f_$('#holdPanelLoading').classList.toggle('hidden', mode !== 'loading');
+  f_$('#holdPanelError').classList.toggle('hidden', mode !== 'error');
+  f_$('#holdForm').classList.toggle('hidden', mode !== 'form');
   // REQ-20260919-002：常驻进度条与保存按钮随表单态显隐（底部区本身常驻不滚动）
-  $('#holdProgress').classList.toggle('hidden', mode !== 'form');
-  $('#holdPanelSave').classList.toggle('hidden', mode !== 'form');
+  f_$('#holdProgress').classList.toggle('hidden', mode !== 'form');
+  f_$('#holdPanelSave').classList.toggle('hidden', mode !== 'form');
 }
 
-function renderHoldProgress(unanswered, total) {
-  const box = $('#holdProgress');
+function f_renderHoldProgress(unanswered, total) {
+  const box = f_$('#holdProgress');
   if (!box) return;
-  const m = applicationActions().app.holdProgressModel(unanswered, total);
+  const m = f_applicationActions().app.holdProgressModel(unanswered, total);
   box.innerHTML = `<span class="hold-progress-pill${m.done ? ' done' : ''}">未答 ${unanswered}/${total}</span>
-    <span class="muted small">${esc(m.hint)}</span>`;
+    <span class="muted small">${f_esc(m.hint)}</span>`;
 }
 
 // REQ-20260919-002 答复框随内容增高（最小 2 行由 CSS 保障；上限 12 行后内部滚动）
-function holdAutoGrow(ta) {
+function f_holdAutoGrow(ta) {
   ta.style.height = 'auto';
   ta.style.height = `${ta.scrollHeight}px`;
 }
 
-function holdPanelMsg(text, isErr = false) {
-  const el = $('#holdPanelMsg');
-  el.textContent = text;
-  el.classList.toggle('err', isErr);
+function f_holdPanelMsg(text, isErr = false) {
+  const i_el = f_$('#holdPanelMsg');
+  i_el.textContent = text;
+  i_el.classList.toggle('err', isErr);
 }
 
-async function openHoldPanel(id, opener) {
-  return applicationActions().app.openHoldPanel(id, opener || document.activeElement);
+async function f_openHoldPanel(id, opener) {
+  return f_applicationActions().app.openHoldPanel(id, opener || document.activeElement);
 }
 
 // 复工：决策齐备后条目回已计划队列；失败（如状态已变化）如实提示、不静默变更
-async function resumeHoldItem(id, btn) {
+async function f_resumeHoldItem(id, btn) {
   const prev = btn?.textContent;
-  return applicationActions().holds.resumeHoldItem(id, { disabled: !!btn?.disabled, setBusy: (on) => {
+  return f_applicationActions().holds.resumeHoldItem(id, { disabled: !!btn?.disabled, setBusy: (on) => {
     if (btn) { btn.disabled = on; btn.textContent = on ? '复工中…' : prev || '复工'; }
   } });
 }
 
-function confirmKindChip(c) {
-  return `<span class="chip confirm-kind k-${esc(c.kind)}" title="${esc(c.kindLabel)}阻塞">${esc(c.kindLabel)}</span>`;
+function f_confirmKindChip(c) {
+  return `<span class="chip confirm-kind k-${f_esc(c.kind)}" title="${f_esc(c.kindLabel)}阻塞">${f_esc(c.kindLabel)}</span>`;
 }
 
 // BUG-20260915-004 归类结论条（琥珀条，默认展示层）：归类输入优先 error.full（完整原始
 // stderr）→ error.summary → reason；侧拉面板的完整输出折叠区由 Git 失败错误块提供，不重复。
-function confirmClassifyBarHtml(c) {
-  const { classification: cls } = applicationActions().app.confirmReasonModel(c);
+function f_confirmClassifyBarHtml(c) {
+  const { classification: cls } = f_applicationActions().app.confirmReasonModel(c);
   if (!cls) return '';
-  return `<p class="confirm-classify k-${esc(cls.kind)}"><span class="cls-mark" aria-hidden="true">⚠ </span><span class="cls-cause">${esc(cls.cause)}</span><span class="cls-hint">${esc(cls.hint)}</span></p>`;
+  return `<p class="confirm-classify k-${f_esc(cls.kind)}"><span class="cls-mark" aria-hidden="true">⚠ </span><span class="cls-cause">${f_esc(cls.cause)}</span><span class="cls-hint">${f_esc(cls.hint)}</span></p>`;
 }
 
 // BUG-20260915-004 挂起原因分层块（任务页卡片 / 队列横幅共用）：默认一行归类结论 +
 // <details> 折叠完整原始输出（不截断不丢段；reason 现象句与原始 stderr 一并保留）。
-function confirmReasonLayeredHtml(c) {
-  const { body, n } = applicationActions().app.confirmReasonModel(c);
+function f_confirmReasonLayeredHtml(c) {
+  const { body, n } = f_applicationActions().app.confirmReasonModel(c);
   if (!body) return '';
   return `<div class="confirm-reason-layered">
-    ${confirmClassifyBarHtml(c)}
-    <details class="confirm-reason-full"><summary>完整原始输出（${n} 字符，不截断）</summary><pre>${esc(body)}</pre></details>
+    ${f_confirmClassifyBarHtml(c)}
+    <details class="confirm-reason-full"><summary>完整原始输出（${n} 字符，不截断）</summary><pre>${f_esc(body)}</pre></details>
   </div>`;
 }
 
-function confirmTaskHtml(task) {
-  const model = applicationActions().app.confirmTaskModel(task);
+function f_confirmTaskHtml(task) {
+  const model = f_applicationActions().app.confirmTaskModel(task);
   if (!model) return '';
   const { stages: steps, stageText, elapsed, limitSec } = model;
   const stages = steps.map(({ label, mark, cls }) => `<span class="task-stage ${cls}">${label}${mark}</span>`).join('');
@@ -1562,8 +1562,8 @@ function confirmTaskHtml(task) {
   </div>`;
 }
 
-function confirmCardHtml(c) {
-  const cm = applicationActions().app.confirmPresentation(c);
+function f_confirmCardHtml(c) {
+  const cm = f_applicationActions().app.confirmPresentation(c);
   const taskRunning = cm.taskRunning;
   const busy = cm.cardBusy;
   const isDev = cm.isDev;
@@ -1578,50 +1578,50 @@ function confirmCardHtml(c) {
     bodyLine = `${c.total} 项问题（必答未答 ${miss}）${cm.confirmed ? ' · 已确认，续跑中' : ''}`;
   }
   const verifyLine = isDev && c.verify && c.verify.lastCheckAt
-    ? `<p class="confirm-verify ${c.verify.ok ? 'ok' : 'bad'}">最近核验（${fmtTime(c.verify.lastCheckAt)}）：${c.verify.ok ? '通过' : `未通过——${(c.verify.reasons || [])[0] || '见面板明细'}`}</p>`
+    ? `<p class="confirm-verify ${c.verify.ok ? 'ok' : 'bad'}">最近核验（${f_fmtTime(c.verify.lastCheckAt)}）：${c.verify.ok ? '通过' : `未通过——${(c.verify.reasons || [])[0] || '见面板明细'}`}</p>`
     : '';
   // BUG-20260915-004：git 失败现场（error 存在）改分层呈现——归类结论条 + 折叠完整原始输出，
   // 不再裸透传（历史上被拦腰截断的）机器报错；其余挂起原因已是人话，维持原段落。
   const reasonHtml = isDev && c.error
-    ? confirmReasonLayeredHtml(c)
-    : `<p class="confirm-reason">${esc(c.reason || '')}</p>`;
-  return `<article class="confirm-card" data-confirm-card="${esc(c.itemId)}">
+    ? f_confirmReasonLayeredHtml(c)
+    : `<p class="confirm-reason">${f_esc(c.reason || '')}</p>`;
+  return `<article class="confirm-card" data-confirm-card="${f_esc(c.itemId)}">
     <header class="confirm-card-head">
       <div>
-        ${confirmKindChip(c)}
-        <span class="chip confirm-type t-${esc(c.blockType)}">${esc(c.blockTypeLabel)}</span>
-        <span class="cid link" data-goto-item="${esc(c.itemId)}" role="button">${esc(c.itemId)}</span>
-        <span class="confirm-title">${esc(shortOwner(c.title))}</span>
+        ${f_confirmKindChip(c)}
+        <span class="chip confirm-type t-${f_esc(c.blockType)}">${f_esc(c.blockTypeLabel)}</span>
+        <span class="cid link" data-goto-item="${f_esc(c.itemId)}" role="button">${f_esc(c.itemId)}</span>
+        <span class="confirm-title">${f_esc(f_shortOwner(c.title))}</span>
         ${badge}
       </div>
-      <span class="muted small">已等待 ${fmtElapsed(c.declaredAt)}</span>
+      <span class="muted small">已等待 ${f_fmtElapsed(c.declaredAt)}</span>
     </header>
     ${reasonHtml}
-    <p class="confirm-counts">${esc(bodyLine)}</p>
+    <p class="confirm-counts">${f_esc(bodyLine)}</p>
     ${verifyLine}
-    ${confirmTaskHtml(c.task)}
-    ${c.keepNote ? `<p class="confirm-keep-note muted small">保持挂起说明：${esc(c.keepNote)}</p>` : ''}
+    ${f_confirmTaskHtml(c.task)}
+    ${c.keepNote ? `<p class="confirm-keep-note muted small">保持挂起说明：${f_esc(c.keepNote)}</p>` : ''}
     <div class="confirm-acts">
-      <button type="button" class="btn small" data-confirm-panel="${esc(c.itemId)}" title="${isDev ? '打开侧拉面板：核对文件、差异与核验结论后处理' : '打开侧拉面板：查看问题并逐项作答后确认'}">查看并确认</button>
-      ${isDev ? `<button type="button" class="btn small" data-confirm-verify="${esc(c.itemId)}"${busy ? ' disabled' : ''} title="重新核验：只检查不改现场（重算候选路径并运行测试）；终端已自行补交后或怀疑状态已变化时，用它刷新「最近核验」结论" aria-label="重新核验：只检查不改现场（重算候选路径并运行测试）；终端已自行补交后或怀疑状态已变化时，用它刷新「最近核验」结论">${busy ? '正在核验提交与测试…' : '重新核验'}</button>` : ''}
+      <button type="button" class="btn small" data-confirm-panel="${f_esc(c.itemId)}" title="${isDev ? '打开侧拉面板：核对文件、差异与核验结论后处理' : '打开侧拉面板：查看问题并逐项作答后确认'}">查看并确认</button>
+      ${isDev ? `<button type="button" class="btn small" data-confirm-verify="${f_esc(c.itemId)}"${busy ? ' disabled' : ''} title="重新核验：只检查不改现场（重算候选路径并运行测试）；终端已自行补交后或怀疑状态已变化时，用它刷新「最近核验」结论" aria-label="重新核验：只检查不改现场（重算候选路径并运行测试）；终端已自行补交后或怀疑状态已变化时，用它刷新「最近核验」结论">${busy ? '正在核验提交与测试…' : '重新核验'}</button>` : ''}
     </div>
   </article>`;
 }
 
 // 任务页置顶渲染（renderBatchDrawer 调用；无活动挂起时隐藏，不影响既有面板）
-function renderConfirmArea() {
-  const area = $('#confirmArea');
+function f_renderConfirmArea() {
+  const area = f_$('#confirmArea');
   if (!area) return;
-  const items = applicationActions().app.confirmationList();
+  const items = f_applicationActions().app.confirmationList();
   if (state.confirms.error && !state.confirms.data) {
     // 错误条不代表卡片已渲染，恢复后不能复用旧签名剪枝。
     delete area.dataset.rendered;
     area.classList.remove('hidden');
     area.innerHTML = `<div class="hold-error" role="alert">
-      <span>挂起确认清单加载失败：${esc(state.confirms.error)}</span>
+      <span>挂起确认清单加载失败：${f_esc(state.confirms.error)}</span>
       <button type="button" class="btn small" data-confirm-retry>重试</button>
     </div>`;
-    area.querySelector('[data-confirm-retry]')?.addEventListener('click', () => applicationActions().app.refreshConfirms(true));
+    area.querySelector('[data-confirm-retry]')?.addEventListener('click', () => f_applicationActions().app.refreshConfirms(true));
     return;
   }
   if (!items.length) {
@@ -1630,34 +1630,34 @@ function renderConfirmArea() {
     area.replaceChildren();
     return;
   }
-  const sig = applicationActions().app.confirmationRenderSignature(items);
+  const sig = f_applicationActions().app.confirmationRenderSignature(items);
   if (sig === state.confirms.sig && area.dataset.rendered === '1') return;
-  applicationActions().app.rememberRenderSignature('confirms', sig);
+  f_applicationActions().app.rememberRenderSignature('confirms', sig);
   area.dataset.rendered = '1';
   area.classList.remove('hidden');
   area.innerHTML = `<header class="hold-area-head">⚠ 待人工确认（${items.length}）——阻塞队列，确认后才继续</header>
-    ${items.map((c) => confirmCardHtml(c)).join('')}`;
+    ${items.map((c) => f_confirmCardHtml(c)).join('')}`;
   for (const btn of area.querySelectorAll('[data-confirm-panel]')) {
-    btn.addEventListener('click', () => openConfirmPanel(btn.dataset.confirmPanel, btn));
+    btn.addEventListener('click', () => f_openConfirmPanel(btn.dataset.confirmPanel, btn));
   }
   for (const btn of area.querySelectorAll('[data-confirm-verify]')) {
-    btn.addEventListener('click', () => verifyConfirmItem(btn.dataset.confirmVerify, btn));
+    btn.addEventListener('click', () => f_verifyConfirmItem(btn.dataset.confirmVerify, btn));
   }
 }
 
 // 队列区暂停横幅（develop / refine 面板 overview 共用）
-function confirmQueueBannerHtml(kind) {
-  const items = applicationActions().app.confirmationList(kind);
+function f_confirmQueueBannerHtml(kind) {
+  const items = f_applicationActions().app.confirmationList(kind);
   if (!items.length) return '';
   const c = items[0];
   // BUG-20260915-004：git 失败现场与卡片同款分层（归类结论条 + 折叠完整原始输出），
   // 不再裸透传截断串；无 error 的挂起原因维持括号短句。
-  const reasonPart = c.error ? confirmReasonLayeredHtml(c) : `（${esc(c.reason || '')}）`;
-  return `<div class="notice warn confirm-queue-banner">${esc(c.kindLabel)}队列：已暂停 · 阻塞于 <span class="cid" data-goto-item="${esc(c.itemId)}" role="button">${esc(c.itemId)}</span> · ${esc(c.blockTypeLabel)}${reasonPart}</div>`;
+  const reasonPart = c.error ? f_confirmReasonLayeredHtml(c) : `（${f_esc(c.reason || '')}）`;
+  return `<div class="notice warn confirm-queue-banner">${f_esc(c.kindLabel)}队列：已暂停 · 阻塞于 <span class="cid" data-goto-item="${f_esc(c.itemId)}" role="button">${f_esc(c.itemId)}</span> · ${f_esc(c.blockTypeLabel)}${reasonPart}</div>`;
 }
 
-async function verifyConfirmItem(id, btn) {
-  return applicationActions().confirms.verifyConfirmItem(id, !!btn?.disabled);
+async function f_verifyConfirmItem(id, btn) {
+  return f_applicationActions().confirms.verifyConfirmItem(id, !!btn?.disabled);
 }
 
 /* ---------- 挂起确认侧拉面板（统一入口：提交核验 / 分析表单按阻塞类型分形态） ---------- */
@@ -1665,55 +1665,55 @@ async function verifyConfirmItem(id, btn) {
 const confirmSide = {};
 
 
-function confirmPanelOpen() {
-  const p = $('#confirmPanel');
+function f_confirmPanelOpen() {
+  const p = f_$('#confirmPanel');
   return !!p && !p.classList.contains('hidden');
 }
 
-function setConfirmPanelView(mode) {
-  $('#confirmPanelLoading').classList.toggle('hidden', mode !== 'loading');
-  $('#confirmPanelError').classList.toggle('hidden', mode !== 'error');
-  $('#confirmForm').classList.toggle('hidden', mode !== 'form');
+function f_setConfirmPanelView(mode) {
+  f_$('#confirmPanelLoading').classList.toggle('hidden', mode !== 'loading');
+  f_$('#confirmPanelError').classList.toggle('hidden', mode !== 'error');
+  f_$('#confirmForm').classList.toggle('hidden', mode !== 'form');
   // BUG-20261031-002：反馈节点与表单尾区同为静态壳节点，随表单态同进退（loading/error 不显示）
-  $('#confirmFormFoot').classList.toggle('hidden', mode !== 'form');
-  $('#confirmPanelMsg').classList.toggle('hidden', mode !== 'form');
+  f_$('#confirmFormFoot').classList.toggle('hidden', mode !== 'form');
+  f_$('#confirmPanelMsg').classList.toggle('hidden', mode !== 'form');
 }
 
-function confirmPanelMsg(text, isErr = false) {
-  const el = $('#confirmPanelMsg');
+function f_confirmPanelMsg(text, isErr = false) {
+  const i_el = f_$('#confirmPanelMsg');
   // 首次打开时表单尚未渲染，消息节点不存在，不应阻断详情加载。
-  if (!el) return;
-  el.textContent = text;
-  el.classList.toggle('err', isErr);
+  if (!i_el) return;
+  i_el.textContent = text;
+  i_el.classList.toggle('err', isErr);
 }
 
-async function openConfirmPanel(id, opener) {
-  return applicationActions().app.openConfirmPanel(id, opener || document.activeElement);
+async function f_openConfirmPanel(id, opener) {
+  return f_applicationActions().app.openConfirmPanel(id, opener || document.activeElement);
 }
 
-function renderConfirmForm(d) {
-  const cm = applicationActions().app.confirmPresentation(d);
-  const controls = applicationActions().app.confirmationControls(d);
-  $('#confirmPanelTitle').textContent = `${d.blockTypeLabel} · ${d.itemId}`;
-  $('#confirmPanelScope').textContent = cm.isDev
+function f_renderConfirmForm(d) {
+  const cm = f_applicationActions().app.confirmPresentation(d);
+  const controls = f_applicationActions().app.confirmationControls(d);
+  f_$('#confirmPanelTitle').textContent = `${d.blockTypeLabel} · ${d.itemId}`;
+  f_$('#confirmPanelScope').textContent = cm.isDev
     ? '核对文件与差异后确认：服务端将重新核验、补交并验证测试，通过后恢复队列'
     : '逐项作答后确认：答案回传当前条目继续分析，未决问题清零才处理下一条';
-  const form = $('#confirmForm');
+  const form = f_$('#confirmForm');
   const busy = cm.busy;
   const resolved = cm.resolved;
   if (cm.isDev) {
-    const { files, own, undet, undetActive, unresolved } = applicationActions().app.confirmationFilesModel(d);
+    const { files, own, undet, undetActive, unresolved } = f_applicationActions().app.confirmationFilesModel(d);
     const kindCls = (k) => (k === '新增' ? 'k-add' : k === '删除' ? 'k-del' : 'k-mod');
     const fileRow = (f, withAttr) => `
       <tr>
-        <td class="cfile-path" title="${esc(f.path)}">${esc(f.path)}</td>
-        <td><span class="chg ${kindCls(f.kind)}">${esc(f.kind)}</span></td>
+        <td class="cfile-path" title="${f_esc(f.path)}">${f_esc(f.path)}</td>
+        <td><span class="chg ${kindCls(f.kind)}">${f_esc(f.kind)}</span></td>
         <td class="${f.committed ? 'st-in' : 'st-out'}">${f.committed ? '已入库' : '未提交'}</td>
-        <td>${f.committed ? '<span class="muted small">—</span>' : `<button type="button" class="btn small" data-confirm-diff="${esc(f.path)}">查看差异</button>`}</td>
-        ${withAttr ? `<td><select class="attr-select" data-confirm-attr="${esc(f.path)}" aria-label="归属选择"${controls.actionDisabled ? ' disabled' : ''}>
+        <td>${f.committed ? '<span class="muted small">—</span>' : `<button type="button" class="btn small" data-confirm-diff="${f_esc(f.path)}">查看差异</button>`}</td>
+        ${withAttr ? `<td><select class="attr-select" data-confirm-attr="${f_esc(f.path)}" aria-label="归属选择"${controls.actionDisabled ? ' disabled' : ''}>
           <option value="">待选择（归属待确认）</option>
-          <option value="include"${applicationActions().app.confirmAttrOf(f.path) === 'include' ? ' selected' : ''}>计入本次补交</option>
-          <option value="exclude"${applicationActions().app.confirmAttrOf(f.path) === 'exclude' ? ' selected' : ''}>排除（保持工作区）</option>
+          <option value="include"${f_applicationActions().app.confirmAttrOf(f.path) === 'include' ? ' selected' : ''}>计入本次补交</option>
+          <option value="exclude"${f_applicationActions().app.confirmAttrOf(f.path) === 'exclude' ? ' selected' : ''}>排除（保持工作区）</option>
         </select></td>` : ''}
       </tr>`;
 
@@ -1742,9 +1742,9 @@ function renderConfirmForm(d) {
     // Git 失败错误区：摘要 + 可折叠全文 + 复制；历史截断错误（无全文）明确说明信息不足。
     const errBlock = d.error ? `
       <div class="confirm-err-block" role="alert">
-        <p class="confirm-err-summary">Git 失败摘要：${esc(d.error.summary || '（无摘要）')}</p>
+        <p class="confirm-err-summary">Git 失败摘要：${f_esc(d.error.summary || '（无摘要）')}</p>
         ${d.error.full ? `
-          <details class="confirm-err-full"><summary>完整错误（点击展开 · 原始输出保留用于诊断）</summary><pre>${esc(d.error.full)}</pre></details>
+          <details class="confirm-err-full"><summary>完整错误（点击展开 · 原始输出保留用于诊断）</summary><pre>${f_esc(d.error.full)}</pre></details>
           <div class="confirm-err-actions"><button type="button" class="btn small" id="confirmCopyErrBtn">复制完整错误</button><span class="muted small">摘要可折叠，全文可展开 / 复制</span></div>`
   : '<p class="muted small">该错误在登记前已被截断且无原始日志可回溯：信息不足，不据此推断具体原因（不编造原因）。</p>'}
       </div>` : '';
@@ -1752,17 +1752,17 @@ function renderConfirmForm(d) {
       + (cm.scopeUnknown ? '' : ' <span class="muted small">｜口径：与文件表 / 最近核验同源</span>');
     const needReverify = cm.needReverify;
     const verifyRows = d.verify && d.verify.lastCheckAt
-      ? `<p class="confirm-verify ${d.verify.ok ? 'ok' : 'bad'}">最近核验（${fmtTime(d.verify.lastCheckAt)}）：${d.verify.ok ? '通过' : '未通过'}</p>
-        ${(d.verify.reasons || []).map((r) => `<p class="confirm-verify-reason">· ${esc(r)}</p>`).join('')}
-        ${d.verify.test && d.verify.test.tail ? `<details class="confirm-test-tail"><summary>测试输出（${esc(d.verify.test.cmd || 'npm test')} 退出码 ${d.verify.test.exitCode ?? '—'}）</summary><pre>${esc(d.verify.test.tail)}</pre></details>` : ''}`
+      ? `<p class="confirm-verify ${d.verify.ok ? 'ok' : 'bad'}">最近核验（${f_fmtTime(d.verify.lastCheckAt)}）：${d.verify.ok ? '通过' : '未通过'}</p>
+        ${(d.verify.reasons || []).map((r) => `<p class="confirm-verify-reason">· ${f_esc(r)}</p>`).join('')}
+        ${d.verify.test && d.verify.test.tail ? `<details class="confirm-test-tail"><summary>测试输出（${f_esc(d.verify.test.cmd || 'npm test')} 退出码 ${d.verify.test.exitCode ?? '—'}）</summary><pre>${f_esc(d.verify.test.tail)}</pre></details>` : ''}`
       : '<p class="muted small">尚未核验：确认时将自动重新核验并运行测试</p>';
     // BUG-20261031-002：表单拆两段渲染——内容区（至处理说明）入 #confirmForm，尾部（范围摘要 /
     // 任务卡 / 对照说明 / 按钮区）入静态壳 #confirmFormFoot；动作反馈 #confirmPanelMsg 独立
     // 驻留两段之间的静态壳，不随 innerHTML 重建（成功提示在详情回读后驻留，live region 节点
     // 身份稳定），视觉位置保持处理说明下方、按钮区上方。
     form.innerHTML = `
-      ${d.error ? confirmClassifyBarHtml(d) : ''}
-      <p class="confirm-reason">${esc(d.reason || '')}${d.legacy ? '（历史账本恢复）' : ''}</p>
+      ${d.error ? f_confirmClassifyBarHtml(d) : ''}
+      <p class="confirm-reason">${f_esc(d.reason || '')}${d.legacy ? '（历史账本恢复）' : ''}</p>
       <p class="confirm-counts">${countsLine}</p>
       ${errBlock}
       ${filesHtml}
@@ -1770,11 +1770,11 @@ function renderConfirmForm(d) {
       <div id="confirmDiffBox" class="confirm-diff-box"></div>
       ${verifyRows}
       <label class="field">处理说明（保持挂起时记录；确认时可留空）
-        <textarea id="confirmNote" rows="2" placeholder="如：已核对归属，整文件归本单">${esc(d.keepNote || '')}</textarea>
+        <textarea id="confirmNote" rows="2" placeholder="如：已核对归属，整文件归本单">${f_esc(d.keepNote || '')}</textarea>
       </label>`;
-    $('#confirmFormFoot').innerHTML = `
+    f_$('#confirmFormFoot').innerHTML = `
       <p class="confirm-scope-summary" id="confirmScopeSummary"></p>
-      ${d.task ? confirmTaskHtml(d.task) : ''}
+      ${d.task ? f_confirmTaskHtml(d.task) : ''}
       ${resolved ? '' : '<p class="muted small confirm-btn-guide">保持挂起＝暂不处理，说明留档，现场与队列暂停保留 · 重新核验＝只检查不改现场，重核提交状态并跑测试，刷新「最近核验」结论 · 确认并继续＝授权补交剩余路径＋复验测试＋恢复队列</p>'}
       <footer class="modal-foot">
         <button type="button" class="btn" id="confirmPanelCancel">关闭</button>
@@ -1782,33 +1782,33 @@ function renderConfirmForm(d) {
         <button type="button" class="btn" id="confirmVerifyBtn"${controls.actionDisabled ? ' disabled' : ''} title="重新核验：只检查不改现场（重算候选路径并运行测试）；终端已自行补交后或怀疑状态已变化时，用它刷新「最近核验」结论" aria-label="重新核验：只检查不改现场（重算候选路径并运行测试）；终端已自行补交后或怀疑状态已变化时，用它刷新「最近核验」结论">${busy ? '正在核验提交与测试…' : '重新核验'}</button>
         <button type="button" class="btn primary" id="confirmContinueBtn"${controls.continueDisabled ? ' disabled' : ''} title="${needReverify ? '内容或候选范围已变化：先「重新核验」核对最新差异' : '确认并继续：授权补交选中文件、复验测试，通过后恢复队列，一步闭环'}" aria-label="${needReverify ? '内容或候选范围已变化：先「重新核验」核对最新差异' : '确认并继续：授权补交选中文件、复验测试，通过后恢复队列，一步闭环'}">${resolved ? '已确认恢复' : '确认并继续'}</button>
       </footer>`;
-    updateConfirmScopeSummary(d);
-    bindConfirmFormActions(d);
+    f_updateConfirmScopeSummary(d);
+    f_bindConfirmFormActions(d);
   } else {
     const qs = (d.questions || []).map((q) => {
       const opts = (q.options || []).map((o, i) => `
         <label class="confirm-option">
-          <input type="radio" name="cq-${esc(q.id)}" value="${esc(o.label)}"${(q.answer || '') === o.label ? ' checked' : ''}>
-          <span>${esc(o.label)}${o.recommended ? '<em class="confirm-rec">（推荐）</em>' : ''}${o.impact ? `<small class="muted">——${esc(o.impact)}</small>` : ''}</small></span>
+          <input type="radio" name="cq-${f_esc(q.id)}" value="${f_esc(o.label)}"${(q.answer || '') === o.label ? ' checked' : ''}>
+          <span>${f_esc(o.label)}${o.recommended ? '<em class="confirm-rec">（推荐）</em>' : ''}${o.impact ? `<small class="muted">——${f_esc(o.impact)}</small>` : ''}</small></span>
         </label>`).join('');
       return `
       <fieldset class="hold-q confirm-q">
-        <legend class="${q.answer ? 'answered' : 'open'}">${q.answer ? '✓' : '○'} ${esc(q.id)} · ${esc(q.text)}${q.required ? '' : '（选答）'}</legend>
+        <legend class="${q.answer ? 'answered' : 'open'}">${q.answer ? '✓' : '○'} ${f_esc(q.id)} · ${f_esc(q.text)}${q.required ? '' : '（选答）'}</legend>
         ${opts || ''}
-        <textarea rows="2" data-cq="${esc(q.id)}" placeholder="${(q.options || []).length ? '选择方案，可在此补充意见' : '人工答复（必答）'}">${esc(q.answer || '')}</textarea>
+        <textarea rows="2" data-cq="${f_esc(q.id)}" placeholder="${(q.options || []).length ? '选择方案，可在此补充意见' : '人工答复（必答）'}">${f_esc(q.answer || '')}</textarea>
       </fieldset>`;
     }).join('');
     const miss = cm.miss;
     // BUG-20261031-002：同开发形态拆两段——尾区（续跑卡挂载点 / 对照说明 / 按钮区）入静态壳
     // #confirmFormFoot，反馈节点驻留两段之间不随重建
     form.innerHTML = `
-      ${d.background ? `<p class="confirm-background">背景：${esc(d.background)}</p>` : ''}
+      ${d.background ? `<p class="confirm-background">背景：${f_esc(d.background)}</p>` : ''}
       <p class="confirm-counts">问题 ${d.total} 项 · 已答 ${d.answered} · 必答未答 ${miss}${cm.confirmed ? ' · 已确认，答案续跑中' : ''}</p>
       ${qs}
       <label class="field">处理说明（保持挂起时记录）
-        <textarea id="confirmNote" rows="2" placeholder="可留空">${esc(d.keepNote || '')}</textarea>
+        <textarea id="confirmNote" rows="2" placeholder="可留空">${f_esc(d.keepNote || '')}</textarea>
       </label>`;
-    $('#confirmFormFoot').innerHTML = `
+    f_$('#confirmFormFoot').innerHTML = `
       <div id="confirmResumeCard"></div>
       ${resolved ? '' : '<p class="muted small confirm-btn-guide">保持挂起＝暂不处理，说明留档，队列保持暂停 · 保存草稿＝暂存作答，不确认不续跑 · 确认并继续＝答案回传当前条目继续分析，未决问题清零才处理下一条</p>'}
       <footer class="modal-foot">
@@ -1817,28 +1817,28 @@ function renderConfirmForm(d) {
         <button type="button" class="btn" id="confirmDraftBtn"${controls.actionDisabled ? ' disabled' : ''} title="保存草稿：暂存当前作答，不确认不续跑，稍后可继续作答" aria-label="保存草稿：暂存当前作答，不确认不续跑，稍后可继续作答">保存草稿</button>
         <button type="button" class="btn primary" id="confirmContinueBtn"${controls.actionDisabled ? ' disabled' : ''} title="确认并继续：答案回传当前条目继续分析；必答项全部作答才能确认" aria-label="确认并继续：答案回传当前条目继续分析；必答项全部作答才能确认">${resolved ? '已确认续跑' : '确认并继续'}</button>
       </footer>`;
-    bindConfirmFormActions(d);
-    renderConfirmResumeCard(d);
+    f_bindConfirmFormActions(d);
+    f_renderConfirmResumeCard(d);
   }
 }
 
 // 确认范围摘要（提交前展示实际将提交的文件）：本单可归属 N + 归属待确认已计入 M；
 // 归属待确认逐项选择后即时更新，未处理完提示须补选。
 // BUG-20261031-002：摘要节点随尾区渲染进 #confirmFormFoot，改按全局 id 查找（id 全页唯一）。
-function updateConfirmScopeSummary(d) { const el = $('#confirmScopeSummary'); if (!el) return; const m = applicationActions().app.confirmScopeModel(d); el.textContent = m.text; const hint = $('#confirmForm #confirmUnresolved'); if (hint) { hint.textContent = m.hint || ''; hint.classList.toggle('hidden', !m.unresolved); } }
+function f_updateConfirmScopeSummary(d) { const i_el = f_$('#confirmScopeSummary'); if (!i_el) return; const m = f_applicationActions().app.confirmScopeModel(d); i_el.textContent = m.text; const hint = f_$('#confirmForm #confirmUnresolved'); if (hint) { hint.textContent = m.hint || ''; hint.classList.toggle('hidden', !m.unresolved); } }
 
 // 面板动作绑定（归属选择 / 差异查看与重试 / 错误复制 / 保持挂起 / 重新核验 / 保存草稿 / 确认并继续）。
 // BUG-20261031-002：表单拆内容区（#confirmForm）与尾区（#confirmFormFoot，动作按钮所在）两个
 // 容器，绑定按元素所在容器分别挂接；四个动作开始时先清空上次反馈——提示只反映最近一次动作
 // 结果，不出现旧结论滞留误导。
-function bindConfirmFormActions(d) {
-  const form = $('#confirmForm');
-  const foot = $('#confirmFormFoot');
-  foot.querySelector('#confirmPanelCancel')?.addEventListener('click', () => applicationActions().app.closeConfirmPanel());
-  foot.querySelector('#confirmKeepBtn')?.addEventListener('click', () => { confirmPanelMsg(''); applicationActions().confirms.confirmKeepAction(d); });
-  foot.querySelector('#confirmVerifyBtn')?.addEventListener('click', () => { confirmPanelMsg(''); verifyConfirmItem(d.itemId, null).then(() => {}); });
-  foot.querySelector('#confirmDraftBtn')?.addEventListener('click', () => { confirmPanelMsg(''); applicationActions().confirms.confirmDraftAction(d); });
-  foot.querySelector('#confirmContinueBtn')?.addEventListener('click', () => { confirmPanelMsg(''); applicationActions().confirms.confirmContinueAction(d); });
+function f_bindConfirmFormActions(d) {
+  const form = f_$('#confirmForm');
+  const foot = f_$('#confirmFormFoot');
+  foot.querySelector('#confirmPanelCancel')?.addEventListener('click', () => f_applicationActions().app.closeConfirmPanel());
+  foot.querySelector('#confirmKeepBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmKeepAction(d); });
+  foot.querySelector('#confirmVerifyBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_verifyConfirmItem(d.itemId, null).then(() => {}); });
+  foot.querySelector('#confirmDraftBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmDraftAction(d); });
+  foot.querySelector('#confirmContinueBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmContinueAction(d); });
   form.querySelector('#confirmCopyErrBtn')?.addEventListener('click', async () => {
     const text = d.error?.full;
     if (!text) return;
@@ -1852,40 +1852,40 @@ function bindConfirmFormActions(d) {
         document.execCommand('copy');
         ta.remove();
       }
-      toast('已复制完整 Git 错误（原始输出保留用于诊断）');
+      f_toast('已复制完整 Git 错误（原始输出保留用于诊断）');
     } catch {
-      toast('复制失败：浏览器未授予剪贴板权限（可手动选中展开区复制）', true);
+      f_toast('复制失败：浏览器未授予剪贴板权限（可手动选中展开区复制）', true);
     }
   });
   // 归属待确认：计入 / 排除显式选择（不整页重渲染，处理说明等输入保留）
   for (const sel of form.querySelectorAll('[data-confirm-attr]')) {
     sel.addEventListener('change', () => {
-      applicationActions().app.setConfirmAttribution(sel.dataset.confirmAttr, sel.value);
-      updateConfirmScopeSummary(d);
+      f_applicationActions().app.setConfirmAttribution(sel.dataset.confirmAttr, sel.value);
+      f_updateConfirmScopeSummary(d);
     });
   }
   for (const btn of form.querySelectorAll('[data-confirm-batch]')) {
     btn.addEventListener('click', () => {
       if (btn.disabled) return;
-      const selection = applicationActions().app.batchConfirmAttribution(d, btn.dataset.confirmBatch);
+      const selection = f_applicationActions().app.batchConfirmAttribution(d, btn.dataset.confirmBatch);
       if (!selection) return;
       for (const sel of form.querySelectorAll('[data-confirm-attr]')) { if (selection.paths.includes(sel.dataset.confirmAttr)) sel.value = selection.value; }
-      updateConfirmScopeSummary(d);
+      f_updateConfirmScopeSummary(d);
     });
   }
   for (const btn of form.querySelectorAll('[data-confirm-diff]')) {
-    btn.addEventListener('click', () => loadConfirmDiff(d.itemId, btn.dataset.confirmDiff));
+    btn.addEventListener('click', () => f_loadConfirmDiff(d.itemId, btn.dataset.confirmDiff));
   }
 }
 
 // BUG-20261031-002：面板内任何输入即清空上次动作反馈——提示只反映最近一次动作结果，
 // 不出现「必答已齐」等旧结论滞留而用户已改动作答的误导。监听一次性绑在静态壳容器上，
 // 不随表单 innerHTML 重建重复绑定；反馈节点缺失（防御）与已空时不重复写。
-function bindConfirmMsgClearOnInput() {
-  for (const root of [$('#confirmForm'), $('#confirmFormFoot')]) {
+function f_bindConfirmMsgClearOnInput() {
+  for (const root of [f_$('#confirmForm'), f_$('#confirmFormFoot')]) {
     root.addEventListener('input', () => {
-      const msg = $('#confirmPanelMsg');
-      if (msg && msg.textContent) confirmPanelMsg('');
+      const msg = f_$('#confirmPanelMsg');
+      if (msg && msg.textContent) f_confirmPanelMsg('');
     });
   }
 }
@@ -1894,11 +1894,11 @@ function bindConfirmMsgClearOnInput() {
 // 空差异只表示工作区与 Git 基线一致（如已补交入库）。
 // REQ-20260916-006：成功路径交给语义渲染层（行级着色 / 行号 / 上下文折叠 / 统一并排 /
 // 字符级高亮）；渲染层缺失时回退纯文本 <pre>（优雅降级，加载 / 失败 / 重试语义不变）。
-async function loadConfirmDiff(itemId, p) { const box = $('#confirmForm #confirmDiffBox'); if (!box) return; box.innerHTML = '<p class="muted small">正在读取差异…</p>'; return applicationActions().app.loadConfirmDiff(itemId, p, (result) => { if (result.phase === 'error') { box.innerHTML = `<p class="edit-error-text">差异读取失败：${esc(result.error)}（读取失败不冒充无差异）</p><button type="button" class="btn small" id="confirmDiffRetry">重试</button>`; box.querySelector('#confirmDiffRetry')?.addEventListener('click', () => loadConfirmDiff(itemId, p)); return; } if (window.ATBDiffView?.mount) { window.ATBDiffView.mount(box, { path: p, diff: result.diff }); return; } box.innerHTML = `<details open class="confirm-diff"><summary>${esc(p)}（工作区 vs Git 基线）</summary><pre>${esc(result.diff || '（与 HEAD 一致：无差异——可能已补交入库）')}</pre></details>`; }); }
+async function f_loadConfirmDiff(itemId, p) { const box = f_$('#confirmForm #confirmDiffBox'); if (!box) return; box.innerHTML = '<p class="muted small">正在读取差异…</p>'; return f_applicationActions().app.loadConfirmDiff(itemId, p, (result) => { if (result.phase === 'error') { box.innerHTML = `<p class="edit-error-text">差异读取失败：${f_esc(result.error)}（读取失败不冒充无差异）</p><button type="button" class="btn small" id="confirmDiffRetry">重试</button>`; box.querySelector('#confirmDiffRetry')?.addEventListener('click', () => f_loadConfirmDiff(itemId, p)); return; } if (window.ATBDiffView?.mount) { window.ATBDiffView.mount(box, { path: p, diff: result.diff }); return; } box.innerHTML = `<details open class="confirm-diff"><summary>${f_esc(p)}（工作区 vs Git 基线）</summary><pre>${f_esc(result.diff || '（与 HEAD 一致：无差异——可能已补交入库）')}</pre></details>`; }); }
 
 // 分析草稿：收集选项 + 文本（文本优先；选了方案又有补充意见时合并），保存不解除阻塞
-function collectAnalysisAnswers() {
-  const form = $('#confirmForm');
+function f_collectAnalysisAnswers() {
+  const form = f_$('#confirmForm');
   const inputs = [...form.querySelectorAll('textarea[data-cq]')].map(ta => ({
     q: ta.dataset.cq, text: ta.value,
     picked: form.querySelector(`input[name="cq-${CSS.escape(ta.dataset.cq)}"]:checked`)?.value || ''
@@ -1906,10 +1906,10 @@ function collectAnalysisAnswers() {
   return window.ATBActions.confirms.normalizeAnalysisAnswers(inputs);
 }
 
-function setConfirmButtonsDisabled(disabled) {
+function f_setConfirmButtonsDisabled(disabled) {
   for (const sel of ['#confirmKeepBtn', '#confirmVerifyBtn', '#confirmDraftBtn', '#confirmContinueBtn']) {
-    const el = $(sel);
-    if (el) el.disabled = disabled;
+    const i_el = f_$(sel);
+    if (i_el) i_el.disabled = disabled;
   }
 }
 
@@ -1923,10 +1923,10 @@ function setConfirmButtonsDisabled(disabled) {
 
 // 续跑提示词卡（分析确认面板内，确认成功后常驻）：状态取 state.confirms.resume；
 // 已确认但无状态（页面重载 / 重开面板）渲染显式复制入口。只更新卡容器，不打断作答输入。
-function renderConfirmResumeCard(d, busy = !!state.confirms.resumeBusy) {
-  const model = applicationActions().app.confirmResumeModel(d);
+function f_renderConfirmResumeCard(d, busy = !!state.confirms.resumeBusy) {
+  const model = f_applicationActions().app.confirmResumeModel(d);
   if (!model) return;
-  const box = $('#confirmResumeCard'); // BUG-20261031-002：卡挂载点随尾区渲染进 #confirmFormFoot，按全局 id 查找
+  const box = f_$('#confirmResumeCard'); // BUG-20261031-002：卡挂载点随尾区渲染进 #confirmFormFoot，按全局 id 查找
   if (!box) return;
   const { st, meta } = model;
   if (!model.visible) { box.innerHTML = ''; return; }
@@ -1935,7 +1935,7 @@ function renderConfirmResumeCard(d, busy = !!state.confirms.resumeBusy) {
   if (!st) {
     body = `
       <p class="cr-line">已确认并加入续跑队列。续跑提示词需人工复制：重开面板不会自动复制。</p>
-      <p class="cr-meta">${esc(meta)}</p>
+      <p class="cr-meta">${f_esc(meta)}</p>
       ${agentNote}
       <div class="dep-toolbar">
         <button type="button" class="btn" id="confirmResumeCopy"${busy ? ' disabled' : ''} title="复制当前分析任务的续跑提示词（不新建任务、不重复确认）：需人工到 AI Agent 会话粘贴发送">复制续跑提示词</button>
@@ -1943,7 +1943,7 @@ function renderConfirmResumeCard(d, busy = !!state.confirms.resumeBusy) {
   } else if (model.fetching) {
     body = `
       <p class="cr-line">已确认并加入续跑队列，正在获取并自动复制续跑提示词…（仅本次确认自动复制一次；轮询 / 刷新不会覆盖剪贴板）</p>
-      <p class="cr-meta">${esc(meta)}</p>
+      <p class="cr-meta">${f_esc(meta)}</p>
       ${agentNote}`;
   } else if (model.copyResult) {
     const ok = model.copied;
@@ -1951,52 +1951,52 @@ function renderConfirmResumeCard(d, busy = !!state.confirms.resumeBusy) {
       <p class="cr-line ${ok ? 'ok' : 'bad'}">${ok
         ? '✓ 已确认并加入续跑队列。续跑提示词已复制，请到当前项目的 AI Agent 调度会话粘贴并发送，继续当前条目分析。'
         : '已确认并加入续跑队列，但续跑提示词复制失败：请手动选中下方提示词复制，或点「重新复制」（不会重复确认、不回滚答案、不新建任务）'}</p>
-      <p class="cr-meta">${esc(meta)}</p>
+      <p class="cr-meta">${f_esc(meta)}</p>
       ${agentNote}
       <div class="dep-toolbar">
         <span class="muted small">续跑提示词（当前分析任务，完整文本可选中手动复制）：</span>
         <button type="button" class="btn" id="confirmResumeRecopy"${busy ? ' disabled' : ''} title="重试复制同一份续跑提示词：不会重复确认、不创建新任务、不丢失答案">重新复制</button>
       </div>
-      <pre id="confirmResumePrompt" class="batch-prompt" tabindex="0">${esc(st.prompt || '')}</pre>`;
+      <pre id="confirmResumePrompt" class="batch-prompt" tabindex="0">${f_esc(st.prompt || '')}</pre>`;
   } else {
     // fetch-failed | empty：不复制空文本、不显示复制成功；保留已确认与排队结果，给重新获取
     const line = model.empty
       ? '当前分析任务的提示词为空：不复制空文本、不显示复制成功。已确认与排队结果保留，可点「重新获取」。'
       : `续跑提示词获取失败：${st.error || '未知原因'}。已确认与排队结果保留（不会重复确认），可点「重新获取」。`;
     body = `
-      <p class="cr-line bad">${esc(line)}</p>
-      <p class="cr-meta">${esc(meta)}</p>
+      <p class="cr-line bad">${f_esc(line)}</p>
+      <p class="cr-meta">${f_esc(meta)}</p>
       ${agentNote}
       <div class="dep-toolbar">
         <button type="button" class="btn" id="confirmResumeRefetch"${busy ? ' disabled' : ''} title="重新获取当前分析任务提示词并尝试复制：不会重复确认、不新建任务">重新获取</button>
       </div>`;
   }
-  box.innerHTML = `<div class="confirm-resume" data-status="${st ? esc(st.status) : 'manual'}">${body}</div>`;
-  box.querySelector('#confirmResumeRecopy')?.addEventListener('click', () => applicationActions().confirms.recopyResumePrompt(d));
-  box.querySelector('#confirmResumeRefetch')?.addEventListener('click', () => applicationActions().confirms.fetchAndCopyResumePrompt(d, d.batchId || null));
-  box.querySelector('#confirmResumeCopy')?.addEventListener('click', () => applicationActions().confirms.fetchAndCopyResumePrompt(d, d.batchId || null));
+  box.innerHTML = `<div class="confirm-resume" data-status="${st ? f_esc(st.status) : 'manual'}">${body}</div>`;
+  box.querySelector('#confirmResumeRecopy')?.addEventListener('click', () => f_applicationActions().confirms.recopyResumePrompt(d));
+  box.querySelector('#confirmResumeRefetch')?.addEventListener('click', () => f_applicationActions().confirms.fetchAndCopyResumePrompt(d, d.batchId || null));
+  box.querySelector('#confirmResumeCopy')?.addEventListener('click', () => f_applicationActions().confirms.fetchAndCopyResumePrompt(d, d.batchId || null));
 }
 
 // 只更新控件，不重建列表行（对齐批量接受的同步策略）；
 // notify=true（轮询路径）时失效剔除给 toast，用户主动操作传 false 不打扰
-function syncImpl(notify = true) {
-  const { m } = applicationActions().app.pruneImplSelection(notify);
+function f_syncImpl(notify = true) {
+  const { m } = f_applicationActions().app.pruneImplSelection(notify);
   for (const check of document.querySelectorAll('[data-impl-id]')) {
     check.checked = m.selected.has(check.dataset.implId);
-    check.disabled = applicationActions().app.anyBatchPending(); // REQ-20260908-027：批量进行中复选框防误触；勾选不再加行级边框
+    check.disabled = f_applicationActions().app.anyBatchPending(); // REQ-20260908-027：批量进行中复选框防误触；勾选不再加行级边框
   }
-  syncAcceptance(); // 选择工具条按当前档收窄（REQ-20260908-027）
+  f_syncAcceptance(); // 选择工具条按当前档收窄（REQ-20260908-027）
 }
 
 // 只更新控件，不重建列表行（对齐 syncImpl 的同步策略）；
 // notify=true（轮询路径）时失效剔除给 toast，用户主动操作传 false 不打扰
-function syncPlan(notify = true) {
-  const { m } = applicationActions().app.prunePlanSelection(notify);
+function f_syncPlan(notify = true) {
+  const { m } = f_applicationActions().app.prunePlanSelection(notify);
   for (const check of document.querySelectorAll('[data-plan-id]')) {
     check.checked = m.selected.has(check.dataset.planId);
     check.disabled = m.pending || state.reject.pending; // REQ-20260908-027：移入计划/驳回进行中防误触；勾选不再加行级边框
   }
-  syncAcceptance(); // 选择工具条按当前档收窄（REQ-20260908-027）
+  f_syncAcceptance(); // 选择工具条按当前档收窄（REQ-20260908-027）
 }
 
 // REQ-20260909-002：「清空选择」入口移除——清除选择统一用「全不选」图标按钮（REQ-20260910-026
@@ -2010,21 +2010,21 @@ function syncPlan(notify = true) {
 
 /* ---------- 抽屉 ---------- */
 
-function drawerOverlayMode() {
+function f_drawerOverlayMode() {
   return window.matchMedia ? window.matchMedia('(max-width: 1020px)').matches : true;
 }
 
 // 详情空态：宽屏常驻右栏显示引导；窄屏由 has-item 控制滑出，空态不覆盖列表
-function renderDrawerEmpty() {
-  const drawer = $('#drawer');
+function f_renderDrawerEmpty() {
+  const drawer = f_$('#drawer');
   if (drawer) drawer.innerHTML = '<div class="drawer-empty muted">选择左侧列表中的条目查看详情</div>';
 }
 
-function drawerActionsNoticeHtml(it) {
-  const im = applicationActions().app.itemPresentation(it);
+function f_drawerActionsNoticeHtml(it) {
+  const im = f_applicationActions().app.itemPresentation(it);
   switch (im.actionLayout) {
     case 'accepted':
-      return `<div class="notice info">未入计划。可点「移入计划」排入开发计划（开发启动后最旧优先处理），或在您使用的 Agent 会话运行 <code>/dev ${esc(it.id)}</code> 让 Agent 直接认领。</div>`;
+      return `<div class="notice info">未入计划。可点「移入计划」排入开发计划（开发启动后最旧优先处理），或在您使用的 Agent 会话运行 <code>/dev ${f_esc(it.id)}</code> 让 Agent 直接认领。</div>`;
     case 'planned': {
       return `<div class="notice info">已排入开发计划，开发启动后最旧优先自动处理；未进入开发中前可「移出计划」退回已接受。</div>`;
     }
@@ -2033,13 +2033,13 @@ function drawerActionsNoticeHtml(it) {
   }
 }
 
-function drawerActionsButtonHtml(it) {
-  const im = applicationActions().app.itemPresentation(it);
+function f_drawerActionsButtonHtml(it) {
+  const im = f_applicationActions().app.itemPresentation(it);
   switch (im.actionLayout) {
     case 'submitted':
       return `<button class="btn primary" data-act="accepted">✓ 接受</button>
-        <button class="btn" data-rename-id="${esc(it.id)}" aria-label="编辑 ${esc(it.id)} 标题与描述" title="编辑标题与描述（仅待接受）">✎ 修改</button>
-        <button class="btn danger" data-delete-id="${esc(it.id)}" aria-label="删除 ${esc(it.id)}" title="删除（仅待接受，移除整个条目目录且不可恢复）">🗑 删除</button>`;
+        <button class="btn" data-rename-id="${f_esc(it.id)}" aria-label="编辑 ${f_esc(it.id)} 标题与描述" title="编辑标题与描述（仅待接受）">✎ 修改</button>
+        <button class="btn danger" data-delete-id="${f_esc(it.id)}" aria-label="删除 ${f_esc(it.id)}" title="删除（仅待接受，移除整个条目目录且不可恢复）">🗑 删除</button>`;
     case 'accepted': {
       const refining = im.refining;
       return `<button class="btn" data-act="planned" data-label="移入计划">➤ 移入计划</button>
@@ -2059,135 +2059,135 @@ function drawerActionsButtonHtml(it) {
   }
 }
 
-function renderDrawer() {
+function f_renderDrawer() {
   const it = state.drawer.item;
   if (!it) return;
-  const im = applicationActions().app.itemPresentation(it);
-  closeDocCtxMenu(); // REQ-20260909-014：抽屉重渲染即收起右键菜单（菜单引用的 DOM 已重建）
-  applicationActions().app.normalizeDrawerTab(state.drawer.tab);
+  const im = f_applicationActions().app.itemPresentation(it);
+  f_closeDocCtxMenu(); // REQ-20260909-014：抽屉重渲染即收起右键菜单（菜单引用的 DOM 已重建）
+  f_applicationActions().app.normalizeDrawerTab(state.drawer.tab);
   const tab = state.drawer.tab;
-  const drawer = $('#drawer');
+  const drawer = f_$('#drawer');
   // REQ-20261107-001 重建保位：提交状态轮询等会整抽屉重建——同条目重建时记录用户当前
   // 滚动位置并在重建后恢复，不把视图拽回顶部（页面跳动）；按条目判定（页签切换不经
   // renderDrawer，实时滚动即当前页签的正确位置）；换条目归零（新上下文）
   const prevBody = drawer.querySelector('.drawer-body');
-  const restoreScroll = prevBody && renderDrawer.prevItemId === state.drawer.id ? prevBody.scrollTop : 0;
-  renderDrawer.prevItemId = state.drawer.id;
+  const restoreScroll = prevBody && f_renderDrawer.prevItemId === state.drawer.id ? prevBody.scrollTop : 0;
+  f_renderDrawer.prevItemId = state.drawer.id;
   drawer.innerHTML = `
     <header class="drawer-head">
       <div class="card-top">
-        ${itemIdHtml(it.id)}
+        ${f_itemIdHtml(it.id)}
         <nav class="tabs drawer-tabs" role="tablist" aria-label="详情分页">
-          <button type="button" class="tab drawer-tab${tab === 'info' ? ' active' : ''}" role="tab" aria-selected="${tab === 'info' ? 'true' : 'false'}" data-tab="info">${esc(window.ATBActions.items.DOC_LABEL.info)}</button>
-          ${window.ATBActions.items.drawerDocTabs(it).map((d) => `<button type="button" class="tab drawer-tab${tab === d ? ' active' : ''}" role="tab" aria-selected="${tab === d ? 'true' : 'false'}" data-tab="${esc(d)}">${esc(window.ATBActions.items.DOC_LABEL[d] || d)}</button>`).join('')}
-          ${HIDDEN_VIEWS.has('oncall') ? '' : `<button type="button" class="tab drawer-tab${tab === 'disc' ? ' active' : ''}" role="tab" aria-selected="${tab === 'disc' ? 'true' : 'false'}" data-tab="disc">${esc(window.ATBActions.items.DOC_LABEL.disc)}</button>`}
+          <button type="button" class="tab drawer-tab${tab === 'info' ? ' active' : ''}" role="tab" aria-selected="${tab === 'info' ? 'true' : 'false'}" data-tab="info">${f_esc(window.ATBActions.items.DOC_LABEL.info)}</button>
+          ${window.ATBActions.items.drawerDocTabs(it).map((d) => `<button type="button" class="tab drawer-tab${tab === d ? ' active' : ''}" role="tab" aria-selected="${tab === d ? 'true' : 'false'}" data-tab="${f_esc(d)}">${f_esc(window.ATBActions.items.DOC_LABEL[d] || d)}</button>`).join('')}
+          ${HIDDEN_VIEWS.has('oncall') ? '' : `<button type="button" class="tab drawer-tab${tab === 'disc' ? ' active' : ''}" role="tab" aria-selected="${tab === 'disc' ? 'true' : 'false'}" data-tab="disc">${f_esc(window.ATBActions.items.DOC_LABEL.disc)}</button>`}
         </nav>
-        ${testFlagHtml(it)}
+        ${f_testFlagHtml(it)}
         <button class="icon-btn" id="drawerClose" title="关闭" aria-label="关闭">✕</button>
       </div>
       <div class="drawer-title-row">
-        <h2>${esc(it.title)}</h2>
+        <h2>${f_esc(it.title)}</h2>
         <div class="cr-toolbar-host" data-cr-toolbar-host="1"></div>
       </div>
     </header>
     <div class="drawer-body">
       <section class="drawer-pane${tab === 'info' ? '' : ' hidden'}" data-pane="info" role="tabpanel" aria-label="基本信息">
       <section class="meta-grid">
-        <div><label>状态</label><span class="state s-${it.status}">${window.ATBActions.items.STATE_LABEL[it.status]}</span>${im.accepted ? refineBadgeHtml(it) : ''}</div>
+        <div><label>状态</label><span class="state s-${it.status}">${window.ATBActions.items.STATE_LABEL[it.status]}</span>${im.accepted ? f_refineBadgeHtml(it) : ''}</div>
         <div><label>类型</label><span>${im.isRequirement ? '需求' : 'Bug'}</span></div>
-        ${it.parent ? `<div><label>归属</label><span class="link" data-goto="${esc(it.parent)}">${esc(it.parent)}</span></div>` : ''}
-        ${!HIDDEN_VIEWS.has('oncall') && it.sourceDiscussion ? `<div><label>来源讨论</label><span class="link" data-goto-disc="${esc(it.sourceDiscussion.id)}" title="跳转到来源讨论详情">${esc(it.sourceDiscussion.id)}</span></div>` : ''}
-        <div><label>认领者</label><span>${esc(it.owner || '—')}</span></div>
-        <div><label>创建</label><span>${fmtTime(it.createdAt)}</span></div>
-        <div><label>更新</label><span>${fmtTime(it.updatedAt)}</span></div>
-        ${it.lastReport ? `<div><label>最近报告</label><span>${fmtTime(it.lastReport.at)}${it.lastReport.coverage != null ? ` · ${it.lastReport.coverage}%` : ''}</span></div>` : ''}
+        ${it.parent ? `<div><label>归属</label><span class="link" data-goto="${f_esc(it.parent)}">${f_esc(it.parent)}</span></div>` : ''}
+        ${!HIDDEN_VIEWS.has('oncall') && it.sourceDiscussion ? `<div><label>来源讨论</label><span class="link" data-goto-disc="${f_esc(it.sourceDiscussion.id)}" title="跳转到来源讨论详情">${f_esc(it.sourceDiscussion.id)}</span></div>` : ''}
+        <div><label>认领者</label><span>${f_esc(it.owner || '—')}</span></div>
+        <div><label>创建</label><span>${f_fmtTime(it.createdAt)}</span></div>
+        <div><label>更新</label><span>${f_fmtTime(it.updatedAt)}</span></div>
+        ${it.lastReport ? `<div><label>最近报告</label><span>${f_fmtTime(it.lastReport.at)}${it.lastReport.coverage != null ? ` · ${it.lastReport.coverage}%` : ''}</span></div>` : ''}
         ${im.done || (im.developing && it.agentCompletedAt) // REQ-20260911-009：待测试条目同样展示提交状态
-          ? `<div class="commit-status-cell-wide"><label>提交状态</label><span class="commit-status-cell">${commitBadgeHtml(it)}${commitStatusDetailHtml(it)}</span></div>` : ''}
+          ? `<div class="commit-status-cell-wide"><label>提交状态</label><span class="commit-status-cell">${f_commitBadgeHtml(it)}${f_commitStatusDetailHtml(it)}</span></div>` : ''}
       </section>
       ${it.agentCompletedAt && !im.done // REQ-20260907-005：已完成界面去掉上报待确认提示
         ? `<div class="notice ok">⚑ Agent 已上报完成${it.lastReport && it.lastReport.coverage != null ? `（覆盖率 ${it.lastReport.coverage}%）` : ''}，请人工测试。</div>`
         : ''}
-      ${drawerActionsNoticeHtml(it)}
+      ${f_drawerActionsNoticeHtml(it)}
       <div class="drawer-actions">
-        ${drawerNavBtn('prev', applicationActions().drawerNeighbors().prev)}
+        ${f_drawerNavBtn('prev', f_applicationActions().drawerNeighbors().prev)}
         <div class="drawer-actions-center">
-          ${drawerActionsButtonHtml(it) || '<span class="muted" style="font-size:12px">—</span>'}
-          <span class="drawer-nav-pos">${applicationActions().drawerNeighbors().idx + 1} / ${applicationActions().drawerNeighbors().total}</span>
+          ${f_drawerActionsButtonHtml(it) || '<span class="muted" style="font-size:12px">—</span>'}
+          <span class="drawer-nav-pos">${f_applicationActions().drawerNeighbors().idx + 1} / ${f_applicationActions().drawerNeighbors().total}</span>
         </div>
-        ${drawerNavBtn('next', applicationActions().drawerNeighbors().next)}
+        ${f_drawerNavBtn('next', f_applicationActions().drawerNeighbors().next)}
       </div>
       ${im.isRequirement && it.bugs && it.bugs.length
         ? `<section>
             <h4 style="margin:4px 0 6px">下属 Bug（${it.bugCount}，未完成 ${it.openBugCount}）</h4>
             <ul class="bug-list">
               ${it.bugs.map((b) => `
-                <li class="link" data-goto="${esc(b.id)}">
+                <li class="link" data-goto="${f_esc(b.id)}">
                   <span class="state-dot s-${b.status}"></span>
-                  ${itemIdHtml(b.id)}
-                  <span>${esc(b.title)}</span>
-                  ${testFlagHtml(b)}
+                  ${f_itemIdHtml(b.id)}
+                  <span>${f_esc(b.title)}</span>
+                  ${f_testFlagHtml(b)}
                 </li>`).join('')}
             </ul>
           </section>`
         : ''}
-      ${batchSettingsHtml(it)}
+      ${f_batchSettingsHtml(it)}
       </section>
       <section class="drawer-pane${tab !== 'info' && tab !== 'disc' ? '' : ' hidden'}" data-pane="doc" role="tabpanel" aria-label="文档">
         <article id="docView" class="md"><p class="muted">选择上方文档查看</p></article>
       </section>
       ${HIDDEN_VIEWS.has('oncall') ? '' : `<section class="drawer-pane${tab === 'disc' ? '' : ' hidden'}" data-pane="disc" role="tabpanel" aria-label="讨论纪要">
-        ${reqDiscussionsHtml(it)}
+        ${f_reqDiscussionsHtml(it)}
         ${im.isRequirement ? '<section id="reqDocDisc" class="req-doc-disc" aria-label="文档讨论、纪要归档与说明同步"></section>' : ''}
       </section>`}
     </div>`;
 
-  $('#drawerClose').addEventListener('click', (...args) => applicationActions().app.closeDrawer(...args)); // 唯一头部关闭出口；窄屏另有 Escape / 遮罩（BUG-20260909-007 移除冗余返回按钮）
+  f_$('#drawerClose').addEventListener('click', (...args) => f_applicationActions().app.closeDrawer(...args)); // 唯一头部关闭出口；窄屏另有 Escape / 遮罩（BUG-20260909-007 移除冗余返回按钮）
   for (const b of drawer.querySelectorAll('[data-nav]')) {
     b.addEventListener('click', () => {
-      if (!b.dataset.disabled) navDrawer(b.dataset.nav);
+      if (!b.dataset.disabled) f_navDrawer(b.dataset.nav);
     });
   }
   for (const b of drawer.querySelectorAll('[data-goto]')) {
-    b.addEventListener('click', () => applicationActions().app.openDrawer(b.dataset.goto));
+    b.addEventListener('click', () => f_applicationActions().app.openDrawer(b.dataset.goto));
   }
   for (const b of drawer.querySelectorAll('[data-goto-disc]')) {
     b.addEventListener('click', () => {
-      applicationActions().app.openDiscussion(b.dataset.gotoDisc);
+      f_applicationActions().app.openDiscussion(b.dataset.gotoDisc);
     });
   }
-  bindCopyIdButtons(drawer);
-  bindRenameButtons(drawer); // REQ-20260908-011：详情页待接受编辑标题/描述
-  bindDeleteButtons(drawer); // REQ-20260908-003：详情页待接受删除
-  bindCommitWidgets(drawer); // BUG-20260910-014：详情页提交号复制与提交状态重试
+  f_bindCopyIdButtons(drawer);
+  f_bindRenameButtons(drawer); // REQ-20260908-011：详情页待接受编辑标题/描述
+  f_bindDeleteButtons(drawer); // REQ-20260908-003：详情页待接受删除
+  f_bindCommitWidgets(drawer); // BUG-20260910-014：详情页提交号复制与提交状态重试
   for (const b of drawer.querySelectorAll('[data-act]')) {
-    b.addEventListener('click', () => applicationActions().items.drawerAction(it.id, b.dataset.act, b.dataset.label));
+    b.addEventListener('click', () => f_applicationActions().items.drawerAction(it.id, b.dataset.act, b.dataset.label));
   }
   for (const b of drawer.querySelectorAll('.drawer-tab')) {
-    b.addEventListener('click', () => activateDrawerTab(b.dataset.tab));
+    b.addEventListener('click', () => f_activateDrawerTab(b.dataset.tab));
   }
   for (const b of drawer.querySelectorAll('[data-goto-refine]')) {
-    b.addEventListener('click', () => applicationActions().app.gotoRuns('refine'));
+    b.addEventListener('click', () => f_applicationActions().app.gotoRuns('refine'));
   }
-  bindBatchSettings(drawer, it);
-  if (!HIDDEN_VIEWS.has('oncall')) bindReqDiscussions(it);
-  if (!HIDDEN_VIEWS.has('oncall') && im.isRequirement) window.ATBReqDisc?.mount(it.id, state.project);
-  syncAcceptance();
+  f_bindBatchSettings(drawer, it);
+  if (!HIDDEN_VIEWS.has('oncall')) f_bindReqDiscussions(it);
+  if (!HIDDEN_VIEWS.has('oncall') && im.isRequirement) window.pkg_ATBReqDisc?.mount(it.id, state.project);
+  f_syncAcceptance();
   // REQ-20261107-001：覆盖率页签随抽屉重建自装载——提交状态轮询（refreshCommitStatus）等
   // 路径会整体重建抽屉，报告页签不恢复即空白（生成完成 ≤2s 内恰有一次此类重建）；
   // 传入重建前滚动位置，报告为异步渲染，装载完成后恢复（此处先行恢复会被短占位截断）。
-  if (state.drawer.tab === 'coverage') renderCoveragePane(restoreScroll);
+  if (state.drawer.tab === 'coverage') f_renderCoveragePane(restoreScroll);
   const body = drawer.querySelector('.drawer-body');
   if (body && restoreScroll) body.scrollTop = restoreScroll; // 同步内容即时恢复（异步页签由装载函数补齐）
 }
 
-function activateDrawerTab(tab) {
-  const drawer = $('#drawer');
-  closeDocCtxMenu(); // REQ-20260909-014：切换页签收起右键菜单（不执行）
+function f_activateDrawerTab(tab) {
+  const drawer = f_$('#drawer');
+  f_closeDocCtxMenu(); // REQ-20260909-014：切换页签收起右键菜单（不执行）
   // REQ-20261107-001：头部工具栏宿主随页签切换清空——仅测试用例页签渲染后由 case-ref 增强层
   // 在解析落定时回填，切走即消失，不残留旧工具栏
   drawer.querySelector('[data-cr-toolbar-host]')?.replaceChildren();
   const it = state.drawer.item;
-  tab = applicationActions().app.normalizeDrawerTab(tab);
+  tab = f_applicationActions().app.normalizeDrawerTab(tab);
   window.ATBActions.board.saveViewSnapshot({ state }); // REQ-20260910-001：详情页签进入快照（失效页签已按回落值落盘）
   for (const b of drawer.querySelectorAll('.drawer-tab')) {
     const on = b.dataset.tab === tab;
@@ -2197,10 +2197,10 @@ function activateDrawerTab(tab) {
   const paneKey = tab === 'info' || tab === 'disc' ? tab : 'doc';
   for (const p of drawer.querySelectorAll('.drawer-pane')) p.classList.toggle('hidden', p.dataset.pane !== paneKey);
   if (paneKey !== 'doc') return;
-  const view = $('#docView');
+  const view = f_$('#docView');
   if (!view) return;
   if (tab === 'ui-demo') drawer.doc = null; // REQ-20261107-003：演示不走文档缓存位，避免残留旧文档键
-  const result = applicationActions().app.drawerDocument(tab);
+  const result = f_applicationActions().app.drawerDocument(tab);
   if (result.phase === 'absent') {
     // REQ-20261107-001：测试用例页签缺 test-cases.md 时给明确空态，不用占位提示
     view.innerHTML = tab === 'cases' ? '<p class="muted" data-cases-empty="1">暂无测试用例文档</p>' : '<p class="muted">尚未创建，开发阶段补充。</p>';
@@ -2209,7 +2209,7 @@ function activateDrawerTab(tab) {
   if (result.phase === 'unchanged') return;
   if (result.phase === 'cached') {
     view.innerHTML = result.content;
-    window.ATBDocView.linkupDocDemo({ state, toast }, view, state.drawer.id);
+    window.ATBDocView.linkupDocDemo({ state, toast: f_toast }, view, state.drawer.id);
     window.ATBDocView.linkupDocImages({ state }, view, state.drawer.id); // REQ-20260909-009：回填内容重新接管相对截图
     globalThis.ATBMdRich?.enhance(view);
     return;
@@ -2217,13 +2217,13 @@ function activateDrawerTab(tab) {
   view.innerHTML = '<p class="muted">加载中…</p>';
   // REQ-20261107-003：界面演示页签走内嵌装载（预检 → 三态视图）；REQ-20261107-001：测试
   // 覆盖率页签自装载（报告展示/空态 + 头部生成工具栏）；其余文档页签走文档读取
-  if (tab === 'ui-demo') applicationActions().items.loadUiDemoFrame();
-  else if (tab === 'coverage') renderCoveragePane();
-  else applicationActions().items.loadDoc(tab, false);
+  if (tab === 'ui-demo') f_applicationActions().items.loadUiDemoFrame();
+  else if (tab === 'coverage') f_renderCoveragePane();
+  else f_applicationActions().items.loadDoc(tab, false);
 }
 
-function reqDiscussionsHtml(it) {
-  const im = applicationActions().app.itemPresentation(it);
+function f_reqDiscussionsHtml(it) {
+  const im = f_applicationActions().app.itemPresentation(it);
   if (!im.isRequirement) return '<p class="muted">Bug 单暂不支持关联讨论；如需讨论请到「讨论」模块发起。</p>';
   return `
       <section class="req-disc">
@@ -2235,16 +2235,16 @@ function reqDiscussionsHtml(it) {
 }
 
 // 列表内容随主轮询由 refreshReqDiscussions 填充（见 poll）
-function bindReqDiscussions(it) {
-  refreshReqDiscussions();
+function f_bindReqDiscussions(it) {
+  f_refreshReqDiscussions();
 }
 
 // 拉取本需求的讨论列表并渲染（按签名去重；讨论状态变化不受 /api/board 影响，故挂主轮询独立刷新）
-async function refreshReqDiscussions() { const list = $('#reqDiscList'); if (!list) return; return applicationActions().app.refreshReqDiscussions((res) => {
+async function f_refreshReqDiscussions() { const list = f_$('#reqDiscList'); if (!list) return; return f_applicationActions().app.refreshReqDiscussions((res) => {
     const sig = JSON.stringify(res.tickets);
     if (list.dataset.sig === sig) return;
     list.dataset.sig = sig;
-    const count = $('#reqDiscCount');
+    const count = f_$('#reqDiscCount');
     if (count) count.textContent = `（${res.tickets.length}）`;
     if (!res.tickets.length) {
       list.innerHTML = '<li class="muted">无关联讨论记录。新版讨论不绑定需求；就本需求文档讨论请用上方「文档讨论」区块。</li>';
@@ -2255,13 +2255,13 @@ async function refreshReqDiscussions() { const list = $('#reqDiscList'); if (!li
       li.className = 'link';
       li.title = '点击进入讨论详情';
       li.innerHTML = `
-        <span class="cid">${esc(tk.id)}</span>
-        <span style="flex:1;min-width:120px">${esc(tk.title)}</span>
-        <span class="chip oc-${applicationActions().app.discussionPresentation(tk).cls}">${window.ATBActions.items.discStatusLabel(tk.status)}</span>
-        <span class="muted small">${tk.roundCount || 0} 轮 · ${fmtTime(tk.updatedAt)}</span>`;
+        <span class="cid">${f_esc(tk.id)}</span>
+        <span style="flex:1;min-width:120px">${f_esc(tk.title)}</span>
+        <span class="chip oc-${f_applicationActions().app.discussionPresentation(tk).cls}">${window.ATBActions.items.discStatusLabel(tk.status)}</span>
+        <span class="muted small">${tk.roundCount || 0} 轮 · ${f_fmtTime(tk.updatedAt)}</span>`;
       li.addEventListener('click', () => {
         // 跳入讨论模块并打开该讨论详情（旧绑定记录双向跳转）
-        applicationActions().app.openDiscussion(tk.id);
+        f_applicationActions().app.openDiscussion(tk.id);
       });
       return li;
     }));
@@ -2275,7 +2275,7 @@ async function refreshReqDiscussions() { const list = $('#reqDiscList'); if (!li
    0BSD / Unlicense）无警示；白名单外未知 / 待裁定许可（如 MPL-2.0）黄标「待确认」。纯展示层提示，不做
    合规硬校验、不阻塞阅读；无 License 列的表格整表跳过，不误标。 */
 
-function decorateLicensesDoc(view) {
+function f_decorateLicensesDoc(view) {
   if (!view) return;
   for (const table of view.querySelectorAll('table')) {
     const rows = [...table.querySelectorAll('tr')];
@@ -2286,7 +2286,7 @@ function decorateLicensesDoc(view) {
     for (const tr of rows.slice(1)) {
       const cells = [...tr.querySelectorAll('td')];
       const licCell = cells[licCol];
-      const assessment = applicationActions().app.licenseAssessment(licCell?.textContent);
+      const assessment = f_applicationActions().app.licenseAssessment(licCell?.textContent);
       if (!assessment) continue;
       const { cls, text } = assessment;
       const flag = document.createElement('span');
@@ -2299,34 +2299,34 @@ function decorateLicensesDoc(view) {
 
 // 渲染后标注：#docView 顶层元素与块按序 1:1 配对写 data-doc-*。一旦失准立即停止——失准区域
 // 右键不弹菜单（宁缺勿错，绝不给错行号）
-function annotateDocLines(view, md) {
+function f_annotateDocLines(view, md) {
   if (!view) return;
   const blocks = window.ATBActions.items.parseDocBlocks(md);
   const tops = [...view.children];
   let bi = 0;
-  for (const el of tops) {
+  for (const i_el of tops) {
     if (bi >= blocks.length) break;
-    if (!window.ATBActions.items.docBlockMatches(el.textContent, blocks[bi].text)) break;
-    el.dataset.docStart = String(blocks[bi].start);
-    el.dataset.docEnd = String(blocks[bi].end);
-    el.dataset.docKind = blocks[bi].kind;
+    if (!window.ATBActions.items.docBlockMatches(i_el.textContent, blocks[bi].text)) break;
+    i_el.dataset.docStart = String(blocks[bi].start);
+    i_el.dataset.docEnd = String(blocks[bi].end);
+    i_el.dataset.docKind = blocks[bi].kind;
     bi++;
   }
 }
 
 // 选文节点 → 所在已标注块元素（选区端点常是文本节点，需上溯其元素）
-function docBlockElFromNode(node, view) {
-  const el = node && node.nodeType === 3 ? node.parentElement : node;
-  if (!el || !el.closest || !view.contains(el)) return null;
-  return el.closest('[data-doc-start]');
+function f_docBlockElFromNode(node, view) {
+  const i_el = node && node.nodeType === 3 ? node.parentElement : node;
+  if (!i_el || !i_el.closest || !view.contains(i_el)) return null;
+  return i_el.closest('[data-doc-start]');
 }
 
 // 选区 → 源行映射：两端都落在已标注块内才可用；单块段落/代码内精确到行，跨块/富文本取覆盖范围
-function resolveDocSelection(sel, view) {
+function f_resolveDocSelection(sel, view) {
   if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
   const range = sel.getRangeAt(0);
-  const sEl = docBlockElFromNode(range.startContainer, view);
-  const eEl = docBlockElFromNode(range.endContainer, view);
+  const sEl = f_docBlockElFromNode(range.startContainer, view);
+  const eEl = f_docBlockElFromNode(range.endContainer, view);
   if (!sEl || !eEl) return null; // 选区越出文档区或落在未标注内容：交回落点模式
   const text = sel.toString();
   if (!text.trim()) return null;
@@ -2348,16 +2348,16 @@ let docCtxMenuEl = null;      // 菜单浮层单例
 let docCtxMenuInfo = null;    // 打开时的引用快照（点击时使用，防点击清除文档选区丢内容）
 let docCtxMenuCleanup = null; // 打开期间注册的临时监听清理函数
 
-function closeDocCtxMenu() {
+function f_closeDocCtxMenu() {
   if (docCtxMenuCleanup) { docCtxMenuCleanup(); docCtxMenuCleanup = null; }
   docCtxMenuEl?.remove();
   docCtxMenuEl = null;
   docCtxMenuInfo = null;
 }
 
-function openDocCtxMenu(x, y, info) {
+function f_openDocCtxMenu(x, y, info) {
   // 单例：再次右键先关旧菜单，位置跟随更新
-  closeDocCtxMenu();
+  f_closeDocCtxMenu();
   docCtxMenuInfo = info;
   const menu = document.createElement('div');
   menu.className = 'doc-ctx-menu';
@@ -2367,7 +2367,7 @@ function openDocCtxMenu(x, y, info) {
   btn.className = 'doc-ctx-item';
   btn.setAttribute('role', 'menuitem');
   btn.textContent = '💬 讨论';
-  btn.addEventListener('click', onDocCtxDiscuss);
+  btn.addEventListener('click', f_onDocCtxDiscuss);
   menu.appendChild(btn);
   document.body.appendChild(menu);
   const r = menu.getBoundingClientRect();
@@ -2375,11 +2375,11 @@ function openDocCtxMenu(x, y, info) {
   menu.style.top = `${y + r.height > window.innerHeight ? Math.max(8, y - r.height) : y}px`; // 视口下缘内收
   docCtxMenuEl = menu;
   // 收起通道：点外部 / Esc / 任意滚动（含文档区滚动）/ 视口变化——关闭且不执行；不阻止滚动与选择
-  const onDown = (e) => { if (!docCtxMenuEl?.contains(e.target)) closeDocCtxMenu(); };
+  const onDown = (e) => { if (!docCtxMenuEl?.contains(e.target)) f_closeDocCtxMenu(); };
   const onKey = (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeDocCtxMenu(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); f_closeDocCtxMenu(); }
   };
-  const onScroll = () => closeDocCtxMenu();
+  const onScroll = () => f_closeDocCtxMenu();
   document.addEventListener('pointerdown', onDown, true);
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('scroll', onScroll, true);
@@ -2392,16 +2392,16 @@ function openDocCtxMenu(x, y, info) {
   };
 }
 
-async function onDocCtxDiscuss() { const info = docCtxMenuInfo; closeDocCtxMenu(); return applicationActions().app.copyDocumentReference(info); }
+async function f_onDocCtxDiscuss() { const info = docCtxMenuInfo; f_closeDocCtxMenu(); return f_applicationActions().app.copyDocumentReference(info); }
 
-function onDocCtxMenu(e) {
-  const view = $('#docView');
+function f_onDocCtxMenu(e) {
+  const view = f_$('#docView');
   if (!view || !e.target || typeof e.target.closest !== 'function' || !view.contains(e.target)) return;
-  if (!applicationActions().app.docContextAvailable()) return;
+  if (!f_applicationActions().app.docContextAvailable()) return;
   if (e.target.closest('a, img')) return; // 链接/图片：放行原生菜单（复制链接/存图保留）
   const name = state.drawer.doc;
 
-  const selInfo = resolveDocSelection(window.getSelection(), view);
+  const selInfo = f_resolveDocSelection(window.getSelection(), view);
   const pointEl = e.target.closest('[data-doc-start]');
   let ref = null;
   if (selInfo) ref = selInfo; // 有选中：所选文字 + 对应源行（范围）
@@ -2409,15 +2409,15 @@ function onDocCtxMenu(e) {
   if (!ref) return; // 落点未标注（占位/配对失准区）：放行原生
   const path = window.ATBActions.items.docRefPath(state.project, state.drawer.id, name, state.drawer.item?.parent || null);
   e.preventDefault();
-  openDocCtxMenu(e.clientX, e.clientY, {
+  f_openDocCtxMenu(e.clientX, e.clientY, {
     name,
     rangeLabel: ref.start === ref.end ? `第 ${ref.start} 行` : `第 ${ref.start}–${ref.end} 行`,
-    text: applicationActions().buildDocRef({ id: state.drawer.id, name, path, start: ref.start, end: ref.end, text: ref.text }),
+    text: f_applicationActions().buildDocRef({ id: state.drawer.id, name, path, start: ref.start, end: ref.end, text: ref.text }),
   });
 }
 
 // 页内自绘手动复制引导（自绘原因同 uiConfirm：IAB 内同步 window.prompt 会冻结页面）
-function uiCopyBox(title, text) {
+function f_uiCopyBox(title, text) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-wrap confirm-wrap';
   const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
@@ -2456,66 +2456,66 @@ function uiCopyBox(title, text) {
   area.select(); // 全选便于直接 Ctrl/⌘+C
 }
 
-function shotError(msg) {
-  const el = $('#fShotError');
-  if (!el) return;
-  el.textContent = msg || '';
-  el.classList.toggle('hidden', !msg);
+function f_shotError(msg) {
+  const i_el = f_$('#fShotError');
+  if (!i_el) return;
+  i_el.textContent = msg || '';
+  i_el.classList.toggle('hidden', !msg);
 }
 
 // 就地校验 + 入列 + 重渲染（dataUrl 已由 FileReader 读好，缩略图与提交共用一次读取）
-function shotAddFile(shot) { const result = applicationActions().app.addShot(shot); if (!result.ok) { if (result.error) shotError(result.error); return false; } shotError(''); renderShots(); return true; }
+function f_shotAddFile(shot) { const result = f_applicationActions().app.addShot(shot); if (!result.ok) { if (result.error) f_shotError(result.error); return false; } f_shotError(''); f_renderShots(); return true; }
 
 // 读文件为 dataURL 后入列（文件选择与粘贴共用；nameOverride 供粘贴自动命名）
-function addShotFile(file, nameOverride) {
+function f_addShotFile(file, nameOverride) {
   return new Promise((resolve) => {
     const name = nameOverride || file.name;
     const reader = new FileReader();
-    reader.onload = () => resolve(shotAddFile({ name, size: file.size, dataUrl: String(reader.result || '') }));
+    reader.onload = () => resolve(f_shotAddFile({ name, size: file.size, dataUrl: String(reader.result || '') }));
     reader.onerror = () => {
-      shotError(`读取 ${name} 失败，请重试`);
+      f_shotError(`读取 ${name} 失败，请重试`);
       resolve(false);
     };
     reader.readAsDataURL(file);
   });
 }
 
-function shotRemove(i) { if (applicationActions().app.removeShot(i)) renderShots(); }
+function f_shotRemove(i) { if (f_applicationActions().app.removeShot(i)) f_renderShots(); }
 
-function renderShots() {
-  const controls = applicationActions().app.shotControls();
+function f_renderShots() {
+  const controls = f_applicationActions().app.shotControls();
   const { shots, busy } = controls;
-  const count = $('#fShotCount');
+  const count = f_$('#fShotCount');
   if (count) count.textContent = `${shots.length} / ${window.ATBActions.items.SHOT_MAX_COUNT}`;
-  const empty = $('#fShotEmpty');
+  const empty = f_$('#fShotEmpty');
   if (empty) empty.classList.toggle('hidden', shots.length > 0);
-  const list = $('#fShotList');
+  const list = f_$('#fShotList');
   if (!list) return;
   list.classList.toggle('hidden', shots.length === 0);
   // REQ-20260910-017：缩略图带「查看大图」入口（type=button 不提交表单）与双击提示；
   // 无截图时列表整体隐藏，不渲染预览入口
   list.innerHTML = shots.map((s, i) => `
-      <div class="shot-item" data-shot-i="${i}" title="${esc(s.name)} · 双击查看大图">
-        <img src="${s.dataUrl}" alt="${esc(s.name)}">
-        <span class="shot-meta">${esc(s.name)} · ${window.ATBActions.items.shotSizeText(s.size)}</span>
-        <button type="button" class="shot-view" data-shot-view="${i}" aria-label="查看大图 ${esc(s.name)}">查看大图</button>
-        <button type="button" class="shot-x" data-shot-i="${i}" aria-label="移除 ${esc(s.name)}"${busy ? ' disabled' : ''}>✕</button>
+      <div class="shot-item" data-shot-i="${i}" title="${f_esc(s.name)} · 双击查看大图">
+        <img src="${s.dataUrl}" alt="${f_esc(s.name)}">
+        <span class="shot-meta">${f_esc(s.name)} · ${window.ATBActions.items.shotSizeText(s.size)}</span>
+        <button type="button" class="shot-view" data-shot-view="${i}" aria-label="查看大图 ${f_esc(s.name)}">查看大图</button>
+        <button type="button" class="shot-x" data-shot-i="${i}" aria-label="移除 ${f_esc(s.name)}"${busy ? ' disabled' : ''}>✕</button>
       </div>`).join('');
-  const pick = $('#fShotPick');
+  const pick = f_$('#fShotPick');
   if (pick) pick.disabled = controls.pickDisabled; // 达上限禁用入口（粘贴路径仍有提示兜底）
   for (const b of list.querySelectorAll('.shot-x')) {
-    b.addEventListener('click', () => shotRemove(Number(b.dataset.shotI)));
+    b.addEventListener('click', () => f_shotRemove(Number(b.dataset.shotI)));
   }
   // REQ-20260910-017：双击缩略图查看大图（键盘路径走「查看大图」按钮）；
   // 双击落在移除 / 查看按钮上不触发（按钮有自己的单击行为）
   for (const item of list.querySelectorAll('.shot-item')) {
     item.addEventListener('dblclick', (e) => {
       if (e.target && e.target.closest && e.target.closest('.shot-x, .shot-view')) return;
-      shotPreviewShow(Number(item.dataset.shotI), item.querySelector('.shot-view'));
+      f_shotPreviewShow(Number(item.dataset.shotI), item.querySelector('.shot-view'));
     });
   }
   for (const b of list.querySelectorAll('.shot-view')) {
-    b.addEventListener('click', () => shotPreviewShow(Number(b.dataset.shotView), b));
+    b.addEventListener('click', () => f_shotPreviewShow(Number(b.dataset.shotView), b));
   }
 }
 
@@ -2527,21 +2527,21 @@ function renderShots() {
 // 回调失效（关闭或切换图片后不再被旧结果显示）；opener：触发入口（关闭后恢复焦点）。
 const shotPreview = { idx: -1, token: 0, opener: null };
 
-function shotPreviewOpen() {
-  const el = $('#shotPreview');
-  return !!el && !el.classList.contains('hidden');
+function f_shotPreviewOpen() {
+  const i_el = f_$('#shotPreview');
+  return !!i_el && !i_el.classList.contains('hidden');
 }
 
 // 打开第 i 张：先渲染「图片加载中」（图片隐藏挂载，load 后显示），失败换失败态（重试仅重载）
-function shotPreviewShow(i, opener) {
-  const shot = applicationActions().app.shotDraft().shots[i];
-  const box = $('#shotPreview');
+function f_shotPreviewShow(i, opener) {
+  const shot = f_applicationActions().app.shotDraft().shots[i];
+  const box = f_$('#shotPreview');
   if (!shot || !box) return;
   shotPreview.idx = i;
   if (opener) shotPreview.opener = opener; // 重试路径不传：保留首次打开的触发入口
   const token = ++shotPreview.token; // 旧预览的迟到加载结果自此全部失效
-  $('#shotPreviewName').textContent = shot.name;
-  const body = $('#shotPreviewBody');
+  f_$('#shotPreviewName').textContent = shot.name;
+  const body = f_$('#shotPreviewBody');
   const img = document.createElement('img');
   img.alt = `放大查看 ${shot.name}`;
   img.classList.add('hidden'); // 解码完成前不显示，先出「图片加载中」
@@ -2551,8 +2551,8 @@ function shotPreviewShow(i, opener) {
   tip.textContent = '图片加载中…';
   body.replaceChildren(img, tip);
   box.classList.remove('hidden');
-  window.addEventListener?.('keydown', onShotPreviewKey, true); // Esc / Tab 捕获（对齐 uiConfirm 先例）
-  $('#shotPreviewClose').focus(); // 焦点进入预览（关闭按钮即首个可达控件）
+  window.addEventListener?.('keydown', f_onShotPreviewKey, true); // Esc / Tab 捕获（对齐 uiConfirm 先例）
+  f_$('#shotPreviewClose').focus(); // 焦点进入预览（关闭按钮即首个可达控件）
   img.addEventListener('load', () => {
     if (token !== shotPreview.token) return; // 迟到结果忽略：已关闭 / 已切换 / 已重试
     img.classList.remove('hidden');
@@ -2567,27 +2567,27 @@ function shotPreviewShow(i, opener) {
     retry.type = 'button';
     retry.className = 'btn small';
     retry.textContent = '重试';
-    retry.addEventListener('click', () => shotPreviewShow(shotPreview.idx)); // 仅重载当前图，不新增附件
+    retry.addEventListener('click', () => f_shotPreviewShow(shotPreview.idx)); // 仅重载当前图，不新增附件
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'btn small';
     close.textContent = '关闭';
-    close.addEventListener('click', () => shotPreviewClose());
+    close.addEventListener('click', () => f_shotPreviewClose());
     body.replaceChildren(err, retry, close);
   });
 }
 
 // 关闭预览：只关一层（新建面板保持），恢复触发点焦点；restoreFocus=false 供退出整个表单时
 // 由 closeModal / openModal 走各自焦点口径
-function shotPreviewClose({ restoreFocus = true } = {}) {
-  const box = $('#shotPreview');
+function f_shotPreviewClose({ restoreFocus = true } = {}) {
+  const box = f_$('#shotPreview');
   if (!box || box.classList.contains('hidden')) return; // 幂等：未开不做事
   box.classList.add('hidden');
   shotPreview.token++; // 在途加载结果全部失效
   shotPreview.idx = -1;
-  const body = $('#shotPreviewBody');
+  const body = f_$('#shotPreviewBody');
   if (body) body.replaceChildren(); // 不遗留上一张大图
-  window.removeEventListener?.('keydown', onShotPreviewKey, true);
+  window.removeEventListener?.('keydown', f_onShotPreviewKey, true);
   const opener = shotPreview.opener;
   shotPreview.opener = null;
   if (restoreFocus && opener && opener.isConnected) opener.focus(); // 关闭后回到触发入口
@@ -2595,23 +2595,23 @@ function shotPreviewClose({ restoreFocus = true } = {}) {
 
 // 预览打开期间 Esc / Tab 的窗口捕获处理：Esc 只关预览（stopPropagation 不外溢关闭背景新建
 // 面板——一次只关一层），Tab 圈定在预览内循环不落背景表单
-function onShotPreviewKey(e) {
-  if (!shotPreviewOpen()) return;
+function f_onShotPreviewKey(e) {
+  if (!f_shotPreviewOpen()) return;
   if (e.key === 'Escape') {
     e.preventDefault();
     e.stopPropagation();
-    shotPreviewClose();
+    f_shotPreviewClose();
     return;
   }
-  if (e.key === 'Tab') trapShotPreviewFocus(e);
+  if (e.key === 'Tab') f_trapShotPreviewFocus(e);
 }
 
 // Tab / Shift+Tab 在预览内首末回绕（对齐快捷键帮助面板圈定先例；仅关闭与失败态按钮可达）
-function trapShotPreviewFocus(e) {
+function f_trapShotPreviewFocus(e) {
   if (e.key !== 'Tab') return;
-  const panel = $('#shotPreview');
+  const panel = f_$('#shotPreview');
   const focusables = [...panel.querySelectorAll('button')]
-    .filter((el) => !el.disabled && !el.closest('.hidden'));
+    .filter((i_el) => !i_el.disabled && !i_el.closest('.hidden'));
   if (!focusables.length) return;
   const first = focusables[0];
   const last = focusables[focusables.length - 1];
@@ -2624,68 +2624,68 @@ function trapShotPreviewFocus(e) {
   }
 }
 
-function syncNewFormFields() {
-  const model = applicationActions().app.newFormPresentation($('#fType').value);
-  $('#fSubmitAccept')?.classList.toggle('hidden', model.isDiscussion);
-  $('#fDescLabel').textContent = model.label;
-  $('#fDesc').placeholder = model.placeholder;
+function f_syncNewFormFields() {
+  const model = f_applicationActions().app.newFormPresentation(f_$('#fType').value);
+  f_$('#fSubmitAccept')?.classList.toggle('hidden', model.isDiscussion);
+  f_$('#fDescLabel').textContent = model.label;
+  f_$('#fDesc').placeholder = model.placeholder;
 }
 
-function openModal(type) {
-  const model = applicationActions().app.beginNewForm(type, !$('#modalWrap').classList.contains('hidden'));
+function f_openModal(type) {
+  const model = f_applicationActions().app.beginNewForm(type, !f_$('#modalWrap').classList.contains('hidden'));
   if (!model) return;
-  $('#fType').value = model.type;
-  $('#fTitle').value = '';
-  $('#fDesc').value = '';
-  shotError('');
-  shotPreviewClose({ restoreFocus: false }); // REQ-20260910-017：重开面板不遗留预览遮罩（随后焦点进标题框）
-  renderShots();
-  syncNewFormFields();
-  const submit = $('#fSubmit');
+  f_$('#fType').value = model.type;
+  f_$('#fTitle').value = '';
+  f_$('#fDesc').value = '';
+  f_shotError('');
+  f_shotPreviewClose({ restoreFocus: false }); // REQ-20260910-017：重开面板不遗留预览遮罩（随后焦点进标题框）
+  f_renderShots();
+  f_syncNewFormFields();
+  const submit = f_$('#fSubmit');
   submit.disabled = false;
   submit.textContent = '创建';
-  const acceptBtn = $('#fSubmitAccept'); // REQ-20260910-015：重开弹窗同步重置「创建并接受」按钮
+  const acceptBtn = f_$('#fSubmitAccept'); // REQ-20260910-015：重开弹窗同步重置「创建并接受」按钮
   if (acceptBtn) {
     acceptBtn.disabled = false;
     acceptBtn.textContent = '创建并接受';
   }
-  $('#modalWrap').classList.remove('hidden');
-  $('#btnNew')?.setAttribute('aria-expanded', 'true'); // REQ-20260910-014：入口开合联动
-  renderNewProjBanner(); // REQ-20260930-006：打开即渲染常驻目标项目条（置于按钮复位后，未确认态的禁用不被覆盖）
-  $('#fTitle').focus(); // 焦点进入面板首控件（沿弹窗先例：标题输入框）
+  f_$('#modalWrap').classList.remove('hidden');
+  f_$('#btnNew')?.setAttribute('aria-expanded', 'true'); // REQ-20260910-014：入口开合联动
+  f_renderNewProjBanner(); // REQ-20260930-006：打开即渲染常驻目标项目条（置于按钮复位后，未确认态的禁用不被覆盖）
+  f_$('#fTitle').focus(); // 焦点进入面板首控件（沿弹窗先例：标题输入框）
 }
 
-function closeModal({ focus = true } = {}) {
-  shotPreviewClose({ restoreFocus: false }); // REQ-20260910-017：退出整个新建表单同步清理预览遮罩
-  $('#modalWrap').classList.add('hidden');
-  $('#btnNew')?.setAttribute('aria-expanded', 'false'); // REQ-20260910-014：入口开合联动
-  if (focus) $('#btnNew')?.focus?.(); // 焦点返回入口
+function f_closeModal({ focus = true } = {}) {
+  f_shotPreviewClose({ restoreFocus: false }); // REQ-20260910-017：退出整个新建表单同步清理预览遮罩
+  f_$('#modalWrap').classList.add('hidden');
+  f_$('#btnNew')?.setAttribute('aria-expanded', 'false'); // REQ-20260910-014：入口开合联动
+  if (focus) f_$('#btnNew')?.focus?.(); // 焦点返回入口
 }
 
-async function submitNew(e, { accept = false } = {}) {
+async function f_submitNew(e, { accept = false } = {}) {
   e.preventDefault();
-  return applicationActions().app.submitNew({
-    type: $('#fType').value, title: $('#fTitle').value, description: $('#fDesc').value,
+  return f_applicationActions().app.submitNew({
+    type: f_$('#fType').value, title: f_$('#fTitle').value, description: f_$('#fDesc').value,
   }, { accept });
 }
 
-function setNewFormBusy(busy) {
-  renderShots();
-  const btn = $('#fSubmit');
+function f_setNewFormBusy(busy) {
+  f_renderShots();
+  const btn = f_$('#fSubmit');
   btn.disabled = busy;
   btn.textContent = busy ? '创建中…' : '创建';
-  const acceptBtn = $('#fSubmitAccept');
+  const acceptBtn = f_$('#fSubmitAccept');
   if (acceptBtn) { acceptBtn.disabled = busy; acceptBtn.textContent = busy ? '创建中…' : '创建并接受'; }
-  if (!busy) renderNewProjBanner();
+  if (!busy) f_renderNewProjBanner();
 }
 
 /* ---------- REQ-20260908-026：任务面板共用渲染（计数行 / 最近两条 / 耗时 / 重新执行） ---------- */
 
 // 当前项耗时：mm:ss（满 1 小时 h:mm:ss）；随 2s 轮询自然刷新
-function fmtElapsed(fromIso, nowMs = Date.now()) {
-  const t = Date.parse(fromIso);
-  if (!Number.isFinite(t) || t > nowMs) return '—';
-  let s = Math.floor((nowMs - t) / 1000);
+function f_fmtElapsed(fromIso, nowMs = Date.now()) {
+  const i_t = Date.parse(fromIso);
+  if (!Number.isFinite(i_t) || i_t > nowMs) return '—';
+  let s = Math.floor((nowMs - i_t) / 1000);
   const h = Math.floor(s / 3600);
   s -= h * 3600;
   const m = Math.floor(s / 60);
@@ -2695,7 +2695,7 @@ function fmtElapsed(fromIso, nowMs = Date.now()) {
 }
 
 // 运行面板计数行：已处理 / 异常 / 处理中 / 待处理（真实计数；终态待处理记 0，账面以附注保留）
-function taskStatsLine({ done, abnormal, active, remaining, total, extra = '' }) {
+function f_taskStatsLine({ done, abnormal, active, remaining, total, extra = '' }) {
   return `
     <div class="task-stats">
       <span>已处理 <b>${done}</b></span>
@@ -2706,14 +2706,14 @@ function taskStatsLine({ done, abnormal, active, remaining, total, extra = '' })
     </div>`;
 }
 
-function pendingQueueHtml(pending, { action = '待处理', q = '' } = {}) {
-  const { ql, items, total, shown, hidden, recent } = applicationActions().app.pendingQueueModel(pending, q);
+function f_pendingQueueHtml(pending, { action = '待处理', q = '' } = {}) {
+  const { ql, items, total, shown, hidden, recent } = f_applicationActions().app.pendingQueueModel(pending, q);
   const rows = recent.map((x) => `
     <li class="task-queue-item">
-      <span class="cid link" data-goto-item="${esc(x.id)}" role="button" title="查看条目">${esc(x.id)}</span>
-      <span class="dep-title" title="${esc(x.title || '')}">${esc(shortOwner(x.title || ''))}</span>
-      ${(x.reasons || []).length ? `<span class="task-queue-reasons">${x.reasons.map((rr) => `<span class="chip refine-lack" title="缺失原因">${esc(rr)}</span>`).join('')}</span>` : ''}
-      <span class="muted small">${esc(action)}</span>
+      <span class="cid link" data-goto-item="${f_esc(x.id)}" role="button" title="查看条目">${f_esc(x.id)}</span>
+      <span class="dep-title" title="${f_esc(x.title || '')}">${f_esc(f_shortOwner(x.title || ''))}</span>
+      ${(x.reasons || []).length ? `<span class="task-queue-reasons">${x.reasons.map((rr) => `<span class="chip refine-lack" title="缺失原因">${f_esc(rr)}</span>`).join('')}</span>` : ''}
+      <span class="muted small">${f_esc(action)}</span>
     </li>`).join('');
   return `
     <section class="task-queue">
@@ -2729,27 +2729,27 @@ function pendingQueueHtml(pending, { action = '待处理', q = '' } = {}) {
     </section>`;
 }
 
-function runAttemptsHtml(records, total, kind, q = '') {
-  const { ql, all, shown, hidden, n, recent } = applicationActions().app.runAttemptsModel(records, total, q);
-  const retryable = (r) => applicationActions().app.attemptPresentation(r).retryable;
-  const cancelledNote = (r) => applicationActions().app.attemptPresentation(r).cancelledNote;
+function f_runAttemptsHtml(records, total, kind, q = '') {
+  const { ql, all, shown, hidden, n, recent } = f_applicationActions().app.runAttemptsModel(records, total, q);
+  const retryable = (r) => f_applicationActions().app.attemptPresentation(r).retryable;
+  const cancelledNote = (r) => f_applicationActions().app.attemptPresentation(r).cancelledNote;
   const rows = recent.map((r) => `
     <tr>
       <td>
-        <span class="chip kind-chip">${esc(window.ATBActions.tasks.itemKindLabel(r.itemId))}</span>
-        <span class="cid link" data-goto-item="${esc(r.itemId)}" role="button" title="查看条目">${esc(r.itemId)}</span>
-        <span class="small rec-title" title="${esc(r.title || '')}">${esc(shortOwner(r.title || ''))}</span>
+        <span class="chip kind-chip">${f_esc(window.ATBActions.tasks.itemKindLabel(r.itemId))}</span>
+        <span class="cid link" data-goto-item="${f_esc(r.itemId)}" role="button" title="查看条目">${f_esc(r.itemId)}</span>
+        <span class="small rec-title" title="${f_esc(r.title || '')}">${f_esc(f_shortOwner(r.title || ''))}</span>
       </td>
       <td>
-        <span class="chip rs-${esc(r.result)}">${esc(window.ATBActions.tasks.ATTEMPT_RESULT_LABEL[r.result] || r.result)}</span>
-        ${cancelledNote(r) ? `<div class="muted small" title="${esc(cancelledNote(r))}">${esc(cancelledNote(r))}</div>` : ''}
-        ${r.summary ? `<div class="muted small" title="${esc(r.summary)}">${esc(shortOwner(String(r.summary)))}</div>` : ''}
-        ${r.reason ? `<div class="muted small" title="${esc(r.reason)}">${esc(shortOwner(String(r.reason)))}</div>` : ''}
-        ${r.autoPlan && window.ATBActions.tasks.autoPlanNoteOf(r.autoPlan) ? `<div class="muted small" title="${esc(window.ATBActions.tasks.autoPlanNoteOf(r.autoPlan))}">${esc(shortOwner(window.ATBActions.tasks.autoPlanNoteOf(r.autoPlan)))}</div>` : ''}
+        <span class="chip rs-${f_esc(r.result)}">${f_esc(window.ATBActions.tasks.ATTEMPT_RESULT_LABEL[r.result] || r.result)}</span>
+        ${cancelledNote(r) ? `<div class="muted small" title="${f_esc(cancelledNote(r))}">${f_esc(cancelledNote(r))}</div>` : ''}
+        ${r.summary ? `<div class="muted small" title="${f_esc(r.summary)}">${f_esc(f_shortOwner(String(r.summary)))}</div>` : ''}
+        ${r.reason ? `<div class="muted small" title="${f_esc(r.reason)}">${f_esc(f_shortOwner(String(r.reason)))}</div>` : ''}
+        ${r.autoPlan && window.ATBActions.tasks.autoPlanNoteOf(r.autoPlan) ? `<div class="muted small" title="${f_esc(window.ATBActions.tasks.autoPlanNoteOf(r.autoPlan))}">${f_esc(f_shortOwner(window.ATBActions.tasks.autoPlanNoteOf(r.autoPlan)))}</div>` : ''}
       </td>
-      <td>第 ${applicationActions().app.attemptPresentation(r).attempt} 次</td>
+      <td>第 ${f_applicationActions().app.attemptPresentation(r).attempt} 次</td>
       <td>${retryable(r)
-        ? `<button type="button" class="btn small" data-retry-run="${esc(r.runId)}" data-retry-kind="${esc(kind)}" title="保留原记录并增加一次执行尝试；不可重试时会给出原因与后续操作">重新执行</button>`
+        ? `<button type="button" class="btn small" data-retry-run="${f_esc(r.runId)}" data-retry-kind="${f_esc(kind)}" title="保留原记录并增加一次执行尝试；不可重试时会给出原因与后续操作">重新执行</button>`
         : '—'}</td>
     </tr>`).join('');
   return `
@@ -2765,40 +2765,38 @@ function runAttemptsHtml(records, total, kind, q = '') {
     </section>`;
 }
 
-function batchContinueHtml() {
+function f_batchContinueHtml() {
   const c = state.batchContinue;
   if (!c) return '';
   return `
     <div class="batch-prompt-block">
       <div class="dep-toolbar">
-        <span class="muted small">续接提示词（条目 ${esc(c.itemId)} · 沿用原认领身份 ${esc(c.owner)}）：在原项目会话粘贴发送，先确认旧子代理已停止</span>
+        <span class="muted small">续接提示词（条目 ${f_esc(c.itemId)} · 沿用原认领身份 ${f_esc(c.owner)}）：在原项目会话粘贴发送，先确认旧子代理已停止</span>
         <button type="button" class="btn" id="continueRecopy" title="复制失败可重试；重试复制不会创建新任务">重新复制</button>
       </div>
-      <pre id="continuePrompt" class="batch-prompt" tabindex="0">${esc(c.prompt)}</pre>
+      <pre id="continuePrompt" class="batch-prompt" tabindex="0">${f_esc(c.prompt)}</pre>
     </div>`;
 }
 
 // 兼容旧调用名：打开批量开发 = 进入任务模块「批量开发」子面板
-async function openBatchDrawer() {
-  await applicationActions().app.gotoRuns('develop');
-}
+
 
 /* ---------- 全局任务总览（REQ-20260910-003）：跨项目只读聚合 + 跳转 ---------- */
 
 // 面板开合（顶栏 #btnGlobal ↔ #globalPanel）。打开幂等（重复点击不叠加面板）；
 // 关闭归还焦点给入口；面板为临时层，不写入地址栏（旧 view=global 深链进入后由 syncProjectUrl 规范化）
-function openGlobalPanel() { if ($('#globalPanel')) return applicationActions().app.openGlobalPanel(); }
+function f_openGlobalPanel() { if (f_$('#globalPanel')) return f_applicationActions().app.openGlobalPanel(); }
 
-function closeGlobalPanel({ focus = true } = {}) { if ($('#globalPanel')) return applicationActions().app.closeGlobalPanel({ focus }); }
+function f_closeGlobalPanel({ focus = true } = {}) { if (f_$('#globalPanel')) return f_applicationActions().app.closeGlobalPanel({ focus }); }
 
 // 面板内独立搜索（前端过滤，不发请求）：词存 state.global.q，与第三行模块搜索互不影响；
 // 防抖复用 SEARCH_DEBOUNCE_MS；输入框内 Esc 只清空不冒泡（不触发全局关面板链）
-function bindGlobalPanelOnce() { const input = $('#globalSearchInput'); if (!input || input.dataset.searchBound) return; input.dataset.searchBound = '1'; input.addEventListener('input', () => applicationActions().app.setGlobalQuery(input.value)); input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); applicationActions().app.setGlobalQuery(input.value, true); } if (e.key === 'Escape') { e.stopPropagation(); if (input.value) { input.value = ''; applicationActions().app.setGlobalQuery('', true); } } }); $('#globalPanelClose')?.addEventListener('click', () => closeGlobalPanel()); }
+function f_bindGlobalPanelOnce() { const input = f_$('#globalSearchInput'); if (!input || input.dataset.searchBound) return; input.dataset.searchBound = '1'; input.addEventListener('input', () => f_applicationActions().app.setGlobalQuery(input.value)); input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); f_applicationActions().app.setGlobalQuery(input.value, true); } if (e.key === 'Escape') { e.stopPropagation(); if (input.value) { input.value = ''; f_applicationActions().app.setGlobalQuery('', true); } } }); f_$('#globalPanelClose')?.addEventListener('click', () => f_closeGlobalPanel()); }
 
-function globalFilterChipsHtml() {
+function f_globalFilterChipsHtml() {
   const g = state.global;
   const chip = ({ key, label }, cur) =>
-    `<button type="button" class="filter-chip${cur === key ? ' active' : ''}" data-gfilter="${esc(key)}">${esc(label)}</button>`;
+    `<button type="button" class="filter-chip${cur === key ? ' active' : ''}" data-gfilter="${f_esc(key)}">${f_esc(label)}</button>`;
   return `
     <nav class="global-filters" aria-label="全局任务筛选">
       ${window.ATBActions.tasks.GLOBAL_STATUS_FILTERS.map((f) => chip(f, g.statusFilter)).join('')}
@@ -2808,25 +2806,25 @@ function globalFilterChipsHtml() {
 }
 
 // 项目组内单条任务行（纯展示 + 跳转挂点，无任何写操作入口）
-function globalTaskRowHtml(task) {
+function f_globalTaskRowHtml(task) {
   const stKey = window.ATBActions.tasks.globalTaskStatusKey(task);
-  const { kind: effKind, inferred, label: kindLabel, unknown, rawLabel, documentTask } = applicationActions().app.globalRowPresentation(task); // BUG-20260911-007：类型兜底
+  const { kind: effKind, inferred, label: kindLabel, unknown, rawLabel, documentTask } = f_applicationActions().app.globalRowPresentation(task); // BUG-20260911-007：类型兜底
   const cnt = window.ATBActions.tasks.globalCountsParts(task);
   const cur = task.current;
   const kindWarn = inferred
-    ? `<span class="flag" title="${esc(`简报类型字段缺失或未知（${rawLabel}），已按账本标识前缀${unknown ? '未能识别类型，按「未知类型」兜底展示（仅在「全部类型」筛选下可见）' : `推断为${kindLabel}`}。常驻看板服务的路由在启动时固化而静态前端实时读盘，服务进程可能旧于前端：请重启看板服务（atb serve / npm run app）后刷新；若重启后仍出现请按 BUG-20260911-007 反馈`)}">${unknown ? '类型未知' : '类型推断'}</span>`
+    ? `<span class="flag" title="${f_esc(`简报类型字段缺失或未知（${rawLabel}），已按账本标识前缀${unknown ? '未能识别类型，按「未知类型」兜底展示（仅在「全部类型」筛选下可见）' : `推断为${kindLabel}`}。常驻看板服务的路由在启动时固化而静态前端实时读盘，服务进程可能旧于前端：请重启看板服务（atb serve / npm run app）后刷新；若重启后仍出现请按 BUG-20260911-007 反馈`)}">${unknown ? '类型未知' : '类型推断'}</span>`
     : '';
-  const sumCurFilePart = task.currentFile ? ` · 当前文件 ${esc(task.currentFile)}` : '';
+  const sumCurFilePart = task.currentFile ? ` · 当前文件 ${f_esc(task.currentFile)}` : '';
   const sumMid = documentTask // REQ-20260921-012：AI 翻译行同 summary 口径（版本号 + 进度 + 当前文件）
-    ? `<span class="muted">版本：</span><span class="cid">${esc(task.verId || (task.current && task.current.itemId) || '—')}</span><span class="muted small"> · 进度 ${cnt.done}/${cnt.total}<span>${sumCurFilePart}</span> · 执行会话 ${esc(shortOwner((task.current && task.current.owner) || '—'))}</span>`
+    ? `<span class="muted">版本：</span><span class="cid">${f_esc(task.verId || (task.current && task.current.itemId) || '—')}</span><span class="muted small"> · 进度 ${cnt.done}/${cnt.total}<span>${sumCurFilePart}</span> · 执行会话 ${f_esc(f_shortOwner((task.current && task.current.owner) || '—'))}</span>`
     : null;
   return `
-    <article class="global-task" data-ggoto-runs="${esc(effKind)}" data-gproject="${esc(task.root || '')}"
-             title="点击进入该项目任务模块（${esc(kindLabel)}）">
+    <article class="global-task" data-ggoto-runs="${f_esc(effKind)}" data-gproject="${f_esc(task.root || '')}"
+             title="点击进入该项目任务模块（${f_esc(kindLabel)}）">
       <div class="global-task-top">
-        <span class="chip batch-st ${task.aborted ? 's-aborted' : `s-${esc(stKey)}`}">${esc(window.ATBActions.tasks.batchStatusLabel(task.status))}</span>
+        <span class="chip batch-st ${task.aborted ? 's-aborted' : `s-${f_esc(stKey)}`}">${f_esc(window.ATBActions.tasks.batchStatusLabel(task.status))}</span>
         ${task.pauseRequested ? '<span class="flag" title="已请求暂停后续领取：当前项继续，完成后暂停">已请求暂停</span>' : ''}
-        <span class="chip kind-chip">${esc(kindLabel)}</span>
+        <span class="chip kind-chip">${f_esc(kindLabel)}</span>
         ${kindWarn}
         <button type="button" class="btn small global-enter">进入项目任务</button>
       </div>
@@ -2834,7 +2832,7 @@ function globalTaskRowHtml(task) {
         ${sumMid !== null
           ? sumMid
           : cur
-            ? `<span class="muted">当前：</span><span class="cid link" data-ggoto-item="${esc(cur.itemId)}" data-gproject="${esc(task.root || '')}" role="button" title="查看条目 ${esc(cur.itemId)}">${esc(cur.itemId)}</span><span class="dep-title" title="${esc(cur.title || '')}">${esc(shortOwner(cur.title || ''))}</span><span class="muted small">子代理会话 ${esc(shortOwner(cur.owner || ''))}</span>`
+            ? `<span class="muted">当前：</span><span class="cid link" data-ggoto-item="${f_esc(cur.itemId)}" data-gproject="${f_esc(task.root || '')}" role="button" title="查看条目 ${f_esc(cur.itemId)}">${f_esc(cur.itemId)}</span><span class="dep-title" title="${f_esc(cur.title || '')}">${f_esc(f_shortOwner(cur.title || ''))}</span><span class="muted small">子代理会话 ${f_esc(f_shortOwner(cur.owner || ''))}</span>`
             : '<span class="muted small">待启动：请在对应项目的 Agent 会话粘贴调度提示词后登记运行</span>'}
       </div>
       <div class="global-task-meta">
@@ -2842,24 +2840,24 @@ function globalTaskRowHtml(task) {
         <span>异常 <b>${cnt.abnormal}</b></span>
         <span>待处理 <b>${cnt.remaining}</b></span>
         <span class="muted small">共 ${cnt.total}</span>
-        <span>创建 ${fmtTime(task.createdAt)}</span>
-        <span>活动 ${fmtTime(task.lastActivityAt)}</span>
+        <span>创建 ${f_fmtTime(task.createdAt)}</span>
+        <span>活动 ${f_fmtTime(task.lastActivityAt)}</span>
       </div>
     </article>`;
 }
 
-function renderGlobalView() {
-  const view = $('#globalPanelBody');
+function f_renderGlobalView() {
+  const view = f_$('#globalPanelBody');
   if (!view) return;
-  const { g, q, sig } = applicationActions().app.globalRenderModel();
+  const { g, q, sig } = f_applicationActions().app.globalRenderModel();
   if (sig === g.sig) return;
-  applicationActions().app.rememberGlobalSignature(sig);
+  f_applicationActions().app.rememberGlobalSignature(sig);
 
   if (!g.data) {
     // 首载：骨架占位（不阻塞头部导航切换）；失败给错误说明（下轮轮询自动重试）
     view.innerHTML = g.loading
       ? `<div class="global-wrap">${[1, 2, 3].map(() => '<div class="global-skeleton-row"></div>').join('')}</div>`
-      : `<div class="global-wrap"><div class="notice warn">全局任务加载失败：${esc(g.error || '未知原因')}。正在随轮询自动重试；也可刷新页面重试。</div></div>`;
+      : `<div class="global-wrap"><div class="notice warn">全局任务加载失败：${f_esc(g.error || '未知原因')}。正在随轮询自动重试；也可刷新页面重试。</div></div>`;
     return;
   }
 
@@ -2875,83 +2873,83 @@ function renderGlobalView() {
     return;
   }
 
-  const { filtered, taskTotal, hasTasks } = applicationActions().app.globalTasksModel(projects, g, q);
+  const { filtered, taskTotal, hasTasks } = f_applicationActions().app.globalTasksModel(projects, g, q);
   // 汇总条计数按「全部在工作的任务」口径（不随筛选缩减，与需求筛选条计数口径一致）
   const groupsHtml = filtered.map((p) => {
     if (p.failed) {
       return `
         <section class="global-group">
           <header class="global-group-head">
-            <span class="global-proj-name" title="${esc(p.root)}">${esc(p.name || shortProject(p.root))}</span>
-            <span class="cid" title="${esc(p.root)}">${esc(p.root)}</span>
+            <span class="global-proj-name" title="${f_esc(p.root)}">${f_esc(p.name || f_shortProject(p.root))}</span>
+            <span class="cid" title="${f_esc(p.root)}">${f_esc(p.root)}</span>
           </header>
-          <div class="notice warn global-error-row">读取失败：${esc(p.error || '未知原因')}（随下轮轮询自动重试）</div>
+          <div class="notice warn global-error-row">读取失败：${f_esc(p.error || '未知原因')}（随下轮轮询自动重试）</div>
         </section>`;
     }
     if (!p.matched.length) return '';
     return `
       <section class="global-group">
         <header class="global-group-head">
-          <span class="global-proj-name">${esc(p.name || shortProject(p.root))}</span>
-          <span class="muted small" title="${esc(p.root)}">${esc(p.root)}</span>
+          <span class="global-proj-name">${f_esc(p.name || f_shortProject(p.root))}</span>
+          <span class="muted small" title="${f_esc(p.root)}">${f_esc(p.root)}</span>
           <span class="muted small">${p.matched.length} 个任务</span>
         </header>
-        ${p.matched.map(globalTaskRowHtml).join('')}
+        ${p.matched.map(f_globalTaskRowHtml).join('')}
       </section>`;
   }).join('');
 
   view.innerHTML = `
     <div class="global-wrap">
-      ${g.error ? `<div class="notice warn">刷新失败，正在重试：${esc(g.error)}（已保留上一次数据）</div>` : ''}
+      ${g.error ? `<div class="notice warn">刷新失败，正在重试：${f_esc(g.error)}（已保留上一次数据）</div>` : ''}
       <div class="global-summary">
         <span>${projects.length} 个项目 · <b>${taskTotal}</b> 个在工作的批量任务</span>
         <span class="global-summary-detail">${window.ATBActions.tasks.globalSummaryText(projects)}</span>
       </div>
-      ${globalFilterChipsHtml()}
+      ${f_globalFilterChipsHtml()}
       ${hasTasks
         ? (groupsHtml || '<div class="notice">当前筛选与搜索下没有匹配的任务。</div>')
         : '<div class="empty global-empty"><div class="empty-card"><h2>所有项目的批量任务均已收尾</h2><p>到各项目的任务模块（「任务」页签）可启动新的 AI 开发 / AI 分析任务（AI 总结到发布模块「文档编写」页启动）；新任务登记运行后会自动出现在这里。</p></div></div>'}
       <p class="muted small global-note">数据随看板轮询自动刷新（2 秒）；「暂停 / 终止 / 删除」等操作请点击任务进入对应项目的任务模块执行。</p>
     </div>`;
-  bindGlobalView(view);
+  f_bindGlobalView(view);
 }
 
-function bindGlobalView(view) {
+function f_bindGlobalView(view) {
   // 筛选 chips：纯前端过滤（汇总条「全部在工作」计数不变，任务列表随筛选联动）
   for (const chip of view.querySelectorAll('[data-gfilter]')) {
     chip.addEventListener('click', () => {
-      applicationActions().app.setGlobalFilter(chip.dataset.gfilter);
+      f_applicationActions().app.setGlobalFilter(chip.dataset.gfilter);
     });
   }
   // 当前条目编号：进入对应项目并打开条目详情（复用 data-goto-item 跳转语义）
-  for (const el of view.querySelectorAll('[data-ggoto-item]')) {
-    el.addEventListener('click', (e) => {
+  for (const i_el of view.querySelectorAll('[data-ggoto-item]')) {
+    i_el.addEventListener('click', (e) => {
       e.stopPropagation();
-      applicationActions().app.gotoProjectTask(el.dataset.gproject, el.closest('.global-task')?.dataset.ggotoRuns, el.dataset.ggotoItem);
+      f_applicationActions().app.gotoProjectTask(i_el.dataset.gproject, i_el.closest('.global-task')?.dataset.ggotoRuns, i_el.dataset.ggotoItem);
     });
   }
   // 任务行 / 「进入项目任务」按钮：切换项目 → 任务模块对应子面板
   for (const row of view.querySelectorAll('.global-task')) {
-    row.addEventListener('click', () => applicationActions().app.gotoProjectTask(row.dataset.gproject, row.dataset.ggotoRuns));
+    row.addEventListener('click', () => f_applicationActions().app.gotoProjectTask(row.dataset.gproject, row.dataset.ggotoRuns));
   }
   for (const btn of view.querySelectorAll('.global-enter')) {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const row = btn.closest('.global-task');
-      applicationActions().app.gotoProjectTask(row?.dataset.gproject, row?.dataset.ggotoRuns);
+      f_applicationActions().app.gotoProjectTask(row?.dataset.gproject, row?.dataset.ggotoRuns);
     });
   }
 }
 
-window.addEventListener('popstate', () => applicationActions().app.navigateFromHistory(new URLSearchParams(location.search)));
+window.addEventListener('popstate', () => f_applicationActions().app.navigateFromHistory(new URLSearchParams(location.search)));
 
 
 /* ---------- 开发启动（REQ-20260908-010；REQ-20260909-011 去 Agent 化）：统一入口 ---------- */
 
-function renderDevStartBar() {
-  const { queue, enabled, previewIds, overflow } = applicationActions().app.devStartModel();
+function f_renderDevStartBar() {
+  const { queue, enabled, previewIds, overflow } = f_applicationActions().app.devStartModel();
   const preview = enabled
-    ? `${previewIds.map(esc).join('、')}${overflow ? ` 等 ${queue.length} 项` : ''}`
+    ? `${previewIds.map(f_esc).join('、')}${overflow ? ` 等 ${queue.length} 项` : ''}`
     : '（空，等待已计划条目）';
   return `
     <section class="dev-start">
@@ -2963,19 +2961,19 @@ function renderDevStartBar() {
 }
 
 // 启动 = 批次创建 + 复制通用主调度提示词（子代理模式；模型跟随主调度会话）。
-async function startDevelopment() {
-  await applicationActions().tasks.createBatchAndCopy();
+async function f_startDevelopment() {
+  await f_applicationActions().tasks.createBatchAndCopy();
 }
 
-function bindDevStart(drawer) {
+function f_bindDevStart(drawer) {
   const start = drawer.querySelector('#devStart');
-  if (start) start.addEventListener('click', () => startDevelopment());
+  if (start) start.addEventListener('click', () => f_startDevelopment());
 }
 
-function renderBatchDrawer() {
-  const drawer = $('#batchDrawer');
+function f_renderBatchDrawer() {
+  const drawer = f_$('#batchDrawer');
   const mode = state.batch.mode;
-  const q = applicationActions().app.normalizedTaskQuery(); // 任务搜索（REQ-20260907-004）：编号/标题/执行器前端过滤
+  const q = f_applicationActions().app.normalizedTaskQuery(); // 任务搜索（REQ-20260907-004）：编号/标题/执行器前端过滤
   // BUG-20260910-009：q 只传给存量 Codex 深链面板；批量完善 / 批量开发面板各自在函数体内
   // 消费 state.search?.q 过滤列表（renderRefinePanel / renderZcodeBatchPanel，见各函数头注释）
   // REQ-20260908-020：任务模块收敛为「批量完善 / 批量开发」两类子面板；
@@ -2996,55 +2994,55 @@ function renderBatchDrawer() {
         <button class="tab ${mode === 'summary' ? 'active' : ''}" data-bmode="summary">AI 总结</button>
         <button class="tab ${mode === 'translate' ? 'active' : ''}" data-bmode="translate">AI 翻译</button>
       </nav>
-      <div class="ws-entry">${newSessionLinksHtml()}</div>
+      <div class="ws-entry">${f_newSessionLinksHtml()}</div>
     </header>
       <div class="drawer-body">
         <div id="confirmArea" class="confirm-area hidden" role="region" aria-label="待人工确认" aria-live="polite"></div>
-        ${mode === 'refine' ? renderRefinePanel() : mode === 'summary' ? renderSummaryPanel() : mode === 'translate' ? renderTranslatePanel() : `${!state.batchData?.batch ? renderDevStartBar() : ''}${mode === 'codex' ? renderCodexPanel(q) : renderZcodeBatchPanel()}`}
+        ${mode === 'refine' ? f_renderRefinePanel() : mode === 'summary' ? f_renderSummaryPanel() : mode === 'translate' ? f_renderTranslatePanel() : `${!state.batchData?.batch ? f_renderDevStartBar() : ''}${mode === 'codex' ? f_renderCodexPanel(q) : f_renderZcodeBatchPanel()}`}
       </div>`;
-  renderConfirmArea(); // REQ-20260914-001：任务页置顶「待人工确认」挂起卡片
-  bindBatchDrawer();
-  bindDevStart(drawer); // REQ-20260908-010：统一开发启动入口（执行 Agent zcode / codex，仅子代理模式）
-  if (mode === 'codex') bindCodexPanel(drawer);
+  f_renderConfirmArea(); // REQ-20260914-001：任务页置顶「待人工确认」挂起卡片
+  f_bindBatchDrawer();
+  f_bindDevStart(drawer); // REQ-20260908-010：统一开发启动入口（执行 Agent zcode / codex，仅子代理模式）
+  if (mode === 'codex') f_bindCodexPanel(drawer);
 }
 
 /* ---------- REQ-20260906-024 模型与推理强度 ---------- */
 
 // 目录 datalist：可搜索选择，也允许手动输入（标注尚未验证）——不把固定清单当账户可用列表
-function cxModelDatalistHtml(listId) {
-  const models = applicationActions().app.modelCatalog();
-  return `<datalist id="${listId}">${models.map((m) => `<option value="${esc(m.slug)}">${esc(m.displayName || '')}</option>`).join('')}</datalist>`;
+function f_cxModelDatalistHtml(listId) {
+  const models = f_applicationActions().app.modelCatalog();
+  return `<datalist id="${listId}">${models.map((m) => `<option value="${f_esc(m.slug)}">${f_esc(m.displayName || '')}</option>`).join('')}</datalist>`;
 }
 
-function cxInheritInfoHtml() {
-  const { inh, i, loaded, resolved, missing, modelSource, effortSource } = applicationActions().app.inheritPresentation();
+function f_cxInheritInfoHtml() {
+  const { inh, i, loaded, resolved, missing, modelSource, effortSource } = f_applicationActions().app.inheritPresentation();
   if (!loaded) return '<p class="muted small">继承值未加载：点击「刷新配置」解析本机有效配置。</p>';
   if (!resolved) {
-    return `<div class="notice warn">无法解析继承值（缺失：${esc(missing)}）。已阻止依赖该配置的新派发；可刷新配置或改为显式选择，不猜测默认模型。</div>`
-      + `<p class="muted small">配置层：${(inh.layers || []).map((l) => `${esc(l.kind)}${l.exists ? '' : '（缺）'}`).join(' → ') || '无'} · 解析时间 ${fmtTime(inh.resolvedAt)}</p>`;
+    return `<div class="notice warn">无法解析继承值（缺失：${f_esc(missing)}）。已阻止依赖该配置的新派发；可刷新配置或改为显式选择，不猜测默认模型。</div>`
+      + `<p class="muted small">配置层：${(inh.layers || []).map((l) => `${f_esc(l.kind)}${l.exists ? '' : '（缺）'}`).join(' → ') || '无'} · 解析时间 ${f_fmtTime(inh.resolvedAt)}</p>`;
   }
   return `
     <div class="meta-grid cx-inherit-info">
-      <div><label>模型</label><span><code>${esc(i.modelId)}</code>${applicationActions().app.cxModelInfo(i.modelId) ? '' : ' <span class="muted small">（目录未收录）</span>'}</span></div>
-      <div><label>推理强度</label><span>${esc(i.reasoningEffort || '未设置')}</span></div>
-      <div><label>来源</label><span>${esc(modelSource)} / 强度 ${esc(effortSource)}</span></div>
-      <div><label>解析时间</label><span>${fmtTime(inh.resolvedAt)}</span></div>
+      <div><label>模型</label><span><code>${f_esc(i.modelId)}</code>${f_applicationActions().app.cxModelInfo(i.modelId) ? '' : ' <span class="muted small">（目录未收录）</span>'}</span></div>
+      <div><label>推理强度</label><span>${f_esc(i.reasoningEffort || '未设置')}</span></div>
+      <div><label>来源</label><span>${f_esc(modelSource)} / 强度 ${f_esc(effortSource)}</span></div>
+      <div><label>解析时间</label><span>${f_fmtTime(inh.resolvedAt)}</span></div>
     </div>
     <p class="muted small">按实际 CLI、CODEX_HOME、Profile 与项目 .codex 配置层解析；模型列表存在不等于账户可用。</p>`;
 }
 
 // 验证结果展示：绑定模型/强度；当前表单值与验证时不一致 → 标注需要重新验证（旧响应不覆盖新配置）
-function cxVerificationHtml(modelId, effort) {
-  const { lv, stale, passed } = applicationActions().app.verificationModel(modelId, effort);
+function f_cxVerificationHtml(modelId, effort) {
+  const { lv, stale, passed } = f_applicationActions().app.verificationModel(modelId, effort);
   if (!lv) return '<p class="muted small">尚未进行真实验证（验证会产生一次模型请求，仅按钮触发）。</p>';
   const label = stale ? '需要重新验证（配置已变化，旧结果不适用）'
-    : lv.ok ? `验证通过 · ${fmtTime(lv.at)}${lv.error ? '' : ''}`
-    : `验证失败 · ${fmtTime(lv.at)}${lv.error ? ` · ${esc(String(lv.error).slice(0, 120))}` : ''}`;
+    : lv.ok ? `验证通过 · ${f_fmtTime(lv.at)}${lv.error ? '' : ''}`
+    : `验证失败 · ${f_fmtTime(lv.at)}${lv.error ? ` · ${f_esc(String(lv.error).slice(0, 120))}` : ''}`;
   return `<div class="notice ${passed ? 'ok' : 'warn'}">${stale ? '⏳ ' : ''}${label}</div>`;
 }
 
-function cxModelBlockHtml(cfg) {
-  const { sel, explicit, modelsOk, models, info, efforts } = applicationActions().app.modelBlockPresentation(cfg);
+function f_cxModelBlockHtml(cfg) {
+  const { sel, explicit, modelsOk, models, info, efforts } = f_applicationActions().app.modelBlockPresentation(cfg);
   return `
     <label class="field-inline">配置方式
       <select id="cxModelMode">
@@ -3055,33 +3053,33 @@ function cxModelBlockHtml(cfg) {
     ${explicit ? `
       <div class="cx-model-form">
         <label class="field-inline">模型（可搜索，或手动输入 ID）
-          <input id="cxModelId" list="cxModelList" value="${esc(sel.modelId || '')}" placeholder="如 gpt-6-astra" size="24">
-          ${cxModelDatalistHtml('cxModelList')}
+          <input id="cxModelId" list="cxModelList" value="${f_esc(sel.modelId || '')}" placeholder="如 gpt-6-astra" size="24">
+          ${f_cxModelDatalistHtml('cxModelList')}
           ${info ? '' : '<span class="muted small">尚未验证（目录未收录或未加载；验证按钮可真实触发一次）</span>'}
         </label>
         <label class="field-inline">推理强度
-          <input id="cxEffortId" list="cxEffortList" value="${esc(sel.reasoningEffort || '')}" placeholder="如 high" size="12">
-          <datalist id="cxEffortList">${efforts.map((e) => `<option value="${esc(e)}">`).join('')}</datalist>
-          ${info && info.efforts.length ? `<span class="muted small">该模型支持：${esc(info.efforts.join(' / '))}${info.defaultEffort ? `（默认 ${esc(info.defaultEffort)}）` : ''}</span>` : '<span class="muted small">该模型能力未知：强度不做兼容性冒认</span>'}
+          <input id="cxEffortId" list="cxEffortList" value="${f_esc(sel.reasoningEffort || '')}" placeholder="如 high" size="12">
+          <datalist id="cxEffortList">${efforts.map((e) => `<option value="${f_esc(e)}">`).join('')}</datalist>
+          ${info && info.efforts.length ? `<span class="muted small">该模型支持：${f_esc(info.efforts.join(' / '))}${info.defaultEffort ? `（默认 ${f_esc(info.defaultEffort)}）` : ''}</span>` : '<span class="muted small">该模型能力未知：强度不做兼容性冒认</span>'}
         </label>
         <div id="cxModelEffortHint" class="dep-error" aria-live="polite"></div>
-        ${cxVerificationHtml(sel.modelId, sel.reasoningEffort)}
+        ${f_cxVerificationHtml(sel.modelId, sel.reasoningEffort)}
       </div>
     ` : `
-      ${cxInheritInfoHtml()}
+      ${f_cxInheritInfoHtml()}
       <div class="dep-toolbar">
         <button type="button" class="btn" id="cxModelRefresh" title="重新解析本机有效配置（只读，不发模型请求）">刷新配置</button>
       </div>
-      ${cxVerificationHtml('', '')}
+      ${f_cxVerificationHtml('', '')}
     `}
     ${state.codex.models && !state.codex.models.ok
-      ? `<div class="notice warn">模型目录加载失败：${esc(state.codex.models.reason || '未知原因')}。可手动输入模型 ID（标注尚未验证）。</div>`
+      ? `<div class="notice warn">模型目录加载失败：${f_esc(state.codex.models.reason || '未知原因')}。可手动输入模型 ID（标注尚未验证）。</div>`
       : ''}
-    ${modelsOk ? `<p class="muted small">目录 ${models.length} 个模型（CLI 只读能力，${esc(state.codex.models.loadedAt ? fmtTime(state.codex.models.loadedAt) : '')}）；账户可用性以真实验证与实际运行为准。</p>` : ''}`;
+    ${modelsOk ? `<p class="muted small">目录 ${models.length} 个模型（CLI 只读能力，${f_esc(state.codex.models.loadedAt ? f_fmtTime(state.codex.models.loadedAt) : '')}）；账户可用性以真实验证与实际运行为准。</p>` : ''}`;
 }
 
 // 待处理区（M11）：持久提示；关闭抽屉只关闭展示，修复并执行成功后才自动关闭
-function renderCxPendingSection() {
+function f_renderCxPendingSection() {
   const items = state.codexPending.items || [];
   if (!items.length) return '';
   return `
@@ -3090,10 +3088,10 @@ function renderCxPendingSection() {
       <ul class="cx-pending-list">
         ${items.map((p) => `
           <li class="batch-record">
-            <span class="chip rs-blocked">${esc(window.ATBActions.dispatch.CX_PENDING_LABEL[p.kind] || p.kind)}</span>
-            <span class="cid link" data-goto-item="${esc(p.itemId)}" role="button">${esc(p.itemId)}</span>
-            ${p.runId ? `<span class="cid link" data-cxrun="${esc(p.runId)}" role="button" title="查看执行详情与日志">${esc(p.runId)}</span>` : '<span class="muted small">未启动执行</span>'}
-            <span class="muted small">${esc(String(p.summary || '').slice(0, 120))} · ${fmtTime(p.updatedAt)}</span>
+            <span class="chip rs-blocked">${f_esc(window.ATBActions.dispatch.CX_PENDING_LABEL[p.kind] || p.kind)}</span>
+            <span class="cid link" data-goto-item="${f_esc(p.itemId)}" role="button">${f_esc(p.itemId)}</span>
+            ${p.runId ? `<span class="cid link" data-cxrun="${f_esc(p.runId)}" role="button" title="查看执行详情与日志">${f_esc(p.runId)}</span>` : '<span class="muted small">未启动执行</span>'}
+            <span class="muted small">${f_esc(String(p.summary || '').slice(0, 120))} · ${f_fmtTime(p.updatedAt)}</span>
           </li>`).join('')}
       </ul>
       <p class="muted small">已暂停本项目 Codex 自动派发（不自动换模型/降级强度）。修复后在下方「检查设置」「重新验证」，或到执行详情「按原配置恢复本项 / 以新配置重试本项」。</p>
@@ -3101,11 +3099,11 @@ function renderCxPendingSection() {
 }
 
 // 任务模块 Codex 面板；q 为任务搜索词（runId/itemId/标题/执行来源，前端过滤，不匹配的执行记录隐藏）
-function renderCodexPanel(q = '') {
+function f_renderCodexPanel(q = '') {
   const c = state.codex;
   if (!c.status) return '<p class="muted">加载中…</p>';
   const st = c.status;
-  const cfg = applicationActions().app.dispatchConfiguration();
+  const cfg = f_applicationActions().app.dispatchConfiguration();
   const pre = c.preflight;
   const cur = st.current;
   return `
@@ -3118,20 +3116,20 @@ function renderCodexPanel(q = '') {
         </label>
         <span class="muted small">项目并发 1 · 全服务并发 1</span>
       </div>
-      ${st.paused ? `<div class="notice warn">${esc(st.pauseReason || '执行器已暂停')}</div>` : ''}
-      ${st.recoveryNote && !cur ? `<div class="notice info">${esc(st.recoveryNote)}</div>` : ''}
+      ${st.paused ? `<div class="notice warn">${f_esc(st.pauseReason || '执行器已暂停')}</div>` : ''}
+      ${st.recoveryNote && !cur ? `<div class="notice info">${f_esc(st.recoveryNote)}</div>` : ''}
       ${!cur && st.waiting ? `<div class="notice">${window.ATBActions.dispatch.cxWaitingText(st.waiting)}</div>` : ''}
     </section>
-    ${cur ? renderCxCurrent(cur) : ''}
-    ${renderCxPendingSection()}
+    ${cur ? f_renderCxCurrent(cur) : ''}
+    ${f_renderCxPendingSection()}
     <section class="cx-config">
       <h4>运行配置</h4>
       <div class="cx-model-block">
         <h5>模型与推理强度</h5>
-        ${cxModelBlockHtml(cfg)}
+        ${f_cxModelBlockHtml(cfg)}
       </div>
       <label class="field-inline">CLI 路径
-        <input id="cxCliPath" type="text" placeholder="自动探测（PATH / ChatGPT.app 内置）" value="${esc(cfg.cliPath || '')}" size="34">
+        <input id="cxCliPath" type="text" placeholder="自动探测（PATH / ChatGPT.app 内置）" value="${f_esc(cfg.cliPath || '')}" size="34">
       </label>
       <label class="field-inline">单项时限（分钟）
         <input id="cxTimeout" type="number" min="5" max="240" value="${cfg.timeoutMin}">
@@ -3157,27 +3155,27 @@ function renderCodexPanel(q = '') {
         <button type="button" class="btn" id="cxModelProbe" ${c.probing ? 'disabled' : ''} title="会真实发起一次最小 codex exec（消耗一次模型请求），需明确点击触发">验证模型可达</button>
       </div>
       ${pre ? `<ul class="cx-checks">${pre.checks.map((x) => `
-        <li class="${x.ok ? 'ok' : 'bad'}">${x.ok ? '✓' : '✗'} ${esc(x.label)}<span class="muted small"> ${esc(x.detail || '')}</span></li>`).join('')}
-      </ul><p class="muted small">${esc(pre.note || '')}</p>` : ''}
-      ${c.modelProbe ? `<div class="notice ${c.modelProbe.ok ? 'ok' : 'warn'}">模型验证${c.modelProbe.ok ? '通过' : '失败'}：${fmtTime(new Date().toISOString())}${c.modelProbe.durationMs ? ` · ${Math.round(c.modelProbe.durationMs / 100) / 10}s` : ''}${c.modelProbe.finalMessage ? ` · 回复「${esc(c.modelProbe.finalMessage.slice(0, 40))}」` : c.modelProbe.error ? `<br>${esc(c.modelProbe.error)}` : ''}</div>` : ''}
+        <li class="${x.ok ? 'ok' : 'bad'}">${x.ok ? '✓' : '✗'} ${f_esc(x.label)}<span class="muted small"> ${f_esc(x.detail || '')}</span></li>`).join('')}
+      </ul><p class="muted small">${f_esc(pre.note || '')}</p>` : ''}
+      ${c.modelProbe ? `<div class="notice ${c.modelProbe.ok ? 'ok' : 'warn'}">模型验证${c.modelProbe.ok ? '通过' : '失败'}：${f_fmtTime(new Date().toISOString())}${c.modelProbe.durationMs ? ` · ${Math.round(c.modelProbe.durationMs / 100) / 10}s` : ''}${c.modelProbe.finalMessage ? ` · 回复「${f_esc(c.modelProbe.finalMessage.slice(0, 40))}」` : c.modelProbe.error ? `<br>${f_esc(c.modelProbe.error)}` : ''}</div>` : ''}
     </section>
-    ${renderCxRuns(q)}
-    ${c.detail ? renderCxDetail() : ''}`;
+    ${f_renderCxRuns(q)}
+    ${c.detail ? f_renderCxDetail() : ''}`;
 }
 
-function renderCxCurrent(cur) {
-  const { phase, stopping } = applicationActions().app.codexCurrentModel(cur);
+function f_renderCxCurrent(cur) {
+  const { phase, stopping } = f_applicationActions().app.codexCurrentModel(cur);
   return `
     <section class="cx-current">
       <h4>当前执行</h4>
       <div class="meta-grid">
-        <div><label>条目</label><span><span class="cid link" data-goto-item="${esc(cur.itemId)}" role="button">${esc(cur.itemId)}</span> ${esc(shortOwner(cur.title || ''))}</span></div>
-        <div><label>阶段</label><span>${stopping ? '<b>停止中…</b>' : esc(phase)}</span></div>
-        <div><label>开始时间</label><span>${fmtTime(cur.startedAt)}</span></div>
-        <div><label>最后事件</label><span>${cur.lastEventAt ? fmtTime(cur.lastEventAt) : '—'}</span></div>
+        <div><label>条目</label><span><span class="cid link" data-goto-item="${f_esc(cur.itemId)}" role="button">${f_esc(cur.itemId)}</span> ${f_esc(f_shortOwner(cur.title || ''))}</span></div>
+        <div><label>阶段</label><span>${stopping ? '<b>停止中…</b>' : f_esc(phase)}</span></div>
+        <div><label>开始时间</label><span>${f_fmtTime(cur.startedAt)}</span></div>
+        <div><label>最后事件</label><span>${cur.lastEventAt ? f_fmtTime(cur.lastEventAt) : '—'}</span></div>
         <div><label>尝试次数</label><span>${cur.attempts}（续跑/重试计入）</span></div>
-        <div><label>会话 ID</label><span title="thread.started 提供的确切 ID；未获得不显示假 ID">${cur.threadId ? `<code>${esc(cur.threadId)}</code>` : '等待会话创建'}</span></div>
-        <div><label>模型</label><span title="本次执行创建时的配置快照；续跑/重试保持不变">${cur.model ? `<code>${esc(cur.model)}</code> / ${esc(cur.reasoningEffort || '')} · ${esc(window.ATBActions.dispatch.CX_SOURCE_LABEL[cur.modelSource] || cur.modelSource || '')}` : '未记录'}</span></div>
+        <div><label>会话 ID</label><span title="thread.started 提供的确切 ID；未获得不显示假 ID">${cur.threadId ? `<code>${f_esc(cur.threadId)}</code>` : '等待会话创建'}</span></div>
+        <div><label>模型</label><span title="本次执行创建时的配置快照；续跑/重试保持不变">${cur.model ? `<code>${f_esc(cur.model)}</code> / ${f_esc(cur.reasoningEffort || '')} · ${f_esc(window.ATBActions.dispatch.CX_SOURCE_LABEL[cur.modelSource] || cur.modelSource || '')}` : '未记录'}</span></div>
       </div>
       <div class="drawer-actions batch-actions">
         <button type="button" class="btn warn" id="cxStopCurrent" ${stopping ? 'disabled' : ''}>停止当前执行</button>
@@ -3186,14 +3184,14 @@ function renderCxCurrent(cur) {
     </section>`;
 }
 
-function renderCxRuns(q = '') {
-  const { c, runs, hidden, moreAvailable } = applicationActions().app.codexRunsModel(q);
+function f_renderCxRuns(q = '') {
+  const { c, runs, hidden, moreAvailable } = f_applicationActions().app.codexRunsModel(q);
   const rows = runs.map((r) => `
     <li class="batch-record">
-      <span class="chip rs-${esc(r.phase)}">${window.ATBActions.dispatch.CX_PHASE_LABEL[r.phase] || esc(r.phase)}</span>
-      <span class="cid link" data-goto-item="${esc(r.itemId)}" role="button">${esc(r.itemId)}</span>
-      <span class="cid link" data-cxrun="${esc(r.runId)}" role="button" title="查看执行详情（摘要/日志/最终回复/测试报告）">${esc(r.runId)}</span>
-      <span class="muted small">${r.threadId ? '' : '无会话 ID · '}${(r.attempts || []).length || 0} 次尝试 · ${r.startedAt ? fmtTime(r.startedAt) : '—'}${r.result?.reason ? ` · ${esc(r.result.reason)}` : ''}</span>
+      <span class="chip rs-${f_esc(r.phase)}">${window.ATBActions.dispatch.CX_PHASE_LABEL[r.phase] || f_esc(r.phase)}</span>
+      <span class="cid link" data-goto-item="${f_esc(r.itemId)}" role="button">${f_esc(r.itemId)}</span>
+      <span class="cid link" data-cxrun="${f_esc(r.runId)}" role="button" title="查看执行详情（摘要/日志/最终回复/测试报告）">${f_esc(r.runId)}</span>
+      <span class="muted small">${r.threadId ? '' : '无会话 ID · '}${(r.attempts || []).length || 0} 次尝试 · ${r.startedAt ? f_fmtTime(r.startedAt) : '—'}${r.result?.reason ? ` · ${f_esc(r.result.reason)}` : ''}</span>
     </li>`).join('');
   const more = moreAvailable
     ? `<button type="button" class="btn" id="cxMoreRuns">加载更多（${c.runs.length}/${c.runsTotal}）</button>`
@@ -3206,13 +3204,13 @@ function renderCxRuns(q = '') {
 }
 
 // 以新配置重试本项（M12）：当前执行已收尾时展开新配置表单；按钮旁直接展示目标与影响范围
-function cxRetryFormHtml(r) {
-  if (!applicationActions().app.runDetailPresentation(r).canRetry) return '';
+function f_cxRetryFormHtml(r) {
+  if (!f_applicationActions().app.runDetailPresentation(r).canRetry) return '';
   const lastModel = r.modelSnapshot ? `${r.modelSnapshot.modelId} / ${r.modelSnapshot.reasoningEffort}` : '历史记录未记录';
   return `
     <details class="dep-settings cx-retry" id="cxRetryForm">
       <summary>需要改模型？以新配置重试本项</summary>
-      <p class="muted small">原执行（${esc(r.runId)}，模型 ${esc(lastModel)}）与记录保留；本操作为本项建立关联的新执行，仍受互斥与会话恢复检查约束，重复点击只产生一次执行。</p>
+      <p class="muted small">原执行（${f_esc(r.runId)}，模型 ${f_esc(lastModel)}）与记录保留；本操作为本项建立关联的新执行，仍受互斥与会话恢复检查约束，重复点击只产生一次执行。</p>
       <label class="field-inline">配置方式
         <select id="cxRetryMode">
           <option value="explicit" selected>本项指定</option>
@@ -3220,10 +3218,10 @@ function cxRetryFormHtml(r) {
         </select>
       </label>
       <label class="field-inline">模型
-        <input id="cxRetryModel" list="cxModelList" value="${esc(r.modelSnapshot ? r.modelSnapshot.modelId : '')}" placeholder="模型 ID" size="24">
+        <input id="cxRetryModel" list="cxModelList" value="${f_esc(r.modelSnapshot ? r.modelSnapshot.modelId : '')}" placeholder="模型 ID" size="24">
       </label>
       <label class="field-inline">推理强度
-        <input id="cxRetryEffort" value="${esc(r.modelSnapshot ? r.modelSnapshot.reasoningEffort : '')}" placeholder="如 high" size="12">
+        <input id="cxRetryEffort" value="${f_esc(r.modelSnapshot ? r.modelSnapshot.reasoningEffort : '')}" placeholder="如 high" size="12">
       </label>
       <div class="dep-foot">
         <span id="cxRetryTarget" class="muted small"></span>
@@ -3232,7 +3230,7 @@ function cxRetryFormHtml(r) {
     </details>`;
 }
 
-function bindCxRetryForm(drawer, r) {
+function f_bindCxRetryForm(drawer, r) {
   const form = drawer.querySelector('#cxRetryForm');
   if (!form) return;
   const mode = drawer.querySelector('#cxRetryMode');
@@ -3240,37 +3238,37 @@ function bindCxRetryForm(drawer, r) {
   const effort = drawer.querySelector('#cxRetryEffort');
   const target = drawer.querySelector('#cxRetryTarget');
   const update = () => {
-    if (target) target.textContent = applicationActions().app.retryTargetText(r.itemId, { mode: mode.value, modelId: model.value, reasoningEffort: effort.value });
+    if (target) target.textContent = f_applicationActions().app.retryTargetText(r.itemId, { mode: mode.value, modelId: model.value, reasoningEffort: effort.value });
   };
-  for (const el of [mode, model, effort]) el.addEventListener('input', update);
+  for (const i_el of [mode, model, effort]) i_el.addEventListener('input', update);
   update();
   const btn = drawer.querySelector('#cxRetryItem');
-  if (btn) btn.addEventListener('click', () => applicationActions().app.retryCodex(r.runId, { mode: mode.value, modelId: model.value, reasoningEffort: effort.value }, (busy) => { btn.disabled = busy; }));
+  if (btn) btn.addEventListener('click', () => f_applicationActions().app.retryCodex(r.runId, { mode: mode.value, modelId: model.value, reasoningEffort: effort.value }, (busy) => { btn.disabled = busy; }));
 }
 
 // 读取模型表单为 modelSelection（显式时模型+强度成对；缺一按未填处理，后端 400 就地提示）
-function cxReadModelForm(drawer, { forVerify = false } = {}) {
-  return applicationActions().app.readModelForm({ mode: drawer.querySelector('#cxModelMode')?.value, modelId: drawer.querySelector('#cxModelId')?.value, reasoningEffort: drawer.querySelector('#cxEffortId')?.value });
+function f_cxReadModelForm(drawer, { forVerify = false } = {}) {
+  return f_applicationActions().app.readModelForm({ mode: drawer.querySelector('#cxModelMode')?.value, modelId: drawer.querySelector('#cxModelId')?.value, reasoningEffort: drawer.querySelector('#cxEffortId')?.value });
 }
 
-function bindCxModelBlock(drawer, onRerender) {
+function f_bindCxModelBlock(drawer, onRerender) {
   const modeSel = drawer.querySelector('#cxModelMode'), modelInput = drawer.querySelector('#cxModelId'), effortInput = drawer.querySelector('#cxEffortId');
   if (!modeSel) return;
-  modeSel.addEventListener('change', () => { applicationActions().app.setModelDraft('mode', modeSel.value); (onRerender || renderBatchDrawer)(); });
+  modeSel.addEventListener('change', () => { f_applicationActions().app.setModelDraft('mode', modeSel.value); (onRerender || f_renderBatchDrawer)(); });
   const refresh = drawer.querySelector('#cxModelRefresh');
-  refresh?.addEventListener('click', () => applicationActions().app.refreshModelCatalog(onRerender || renderBatchDrawer, (busy) => { refresh.disabled = busy; }));
+  refresh?.addEventListener('click', () => f_applicationActions().app.refreshModelCatalog(onRerender || f_renderBatchDrawer, (busy) => { refresh.disabled = busy; }));
   modelInput?.addEventListener('input', () => {
     if (!effortInput) return;
-    const { info, reset, hint } = applicationActions().app.updateModelEffort(modelInput.value, effortInput.value);
+    const { info, reset, hint } = f_applicationActions().app.updateModelEffort(modelInput.value, effortInput.value);
     const list = drawer.querySelector('#cxEffortList');
-    if (list && info) list.innerHTML = info.efforts.map((e) => `<option value="${esc(e)}">`).join('');
+    if (list && info) list.innerHTML = info.efforts.map((e) => `<option value="${f_esc(e)}">`).join('');
     if (reset) effortInput.value = '';
-    const el = drawer.querySelector('#cxModelEffortHint'); if (el) el.textContent = hint;
+    const i_el = drawer.querySelector('#cxModelEffortHint'); if (i_el) i_el.textContent = hint;
   });
-  effortInput?.addEventListener('input', () => applicationActions().app.setModelDraft('effortId', effortInput.value));
+  effortInput?.addEventListener('input', () => f_applicationActions().app.setModelDraft('effortId', effortInput.value));
 }
 
-function renderCxDetail() {
+function f_renderCxDetail() {
   const d = state.codex.detail;
   const r = d.run;
   const tabs = [
@@ -3278,32 +3276,32 @@ function renderCxDetail() {
   ];
   return `
     <section class="cx-detail">
-      <h4>执行详情 · ${esc(r.runId)}</h4>
+      <h4>执行详情 · ${f_esc(r.runId)}</h4>
       <div class="batch-status-line">
-        <span class="chip rs-${esc(r.phase)}">${window.ATBActions.dispatch.CX_PHASE_LABEL[r.phase] || esc(r.phase)}</span>
-        <span class="cid link" data-goto-item="${esc(r.itemId)}" role="button">${esc(r.itemId)}</span>
-        <span class="muted small">${r.threadId ? `会话 ${esc(r.threadId)}` : '无会话 ID'} · ${(r.attempts || []).length} 次尝试${r.result?.reason ? ` · ${esc(r.result.reason)}` : ''}</span>
+        <span class="chip rs-${f_esc(r.phase)}">${window.ATBActions.dispatch.CX_PHASE_LABEL[r.phase] || f_esc(r.phase)}</span>
+        <span class="cid link" data-goto-item="${f_esc(r.itemId)}" role="button">${f_esc(r.itemId)}</span>
+        <span class="muted small">${r.threadId ? `会话 ${f_esc(r.threadId)}` : '无会话 ID'} · ${(r.attempts || []).length} 次尝试${r.result?.reason ? ` · ${f_esc(r.result.reason)}` : ''}</span>
         <button type="button" class="icon-btn" id="cxCloseDetail" title="收起详情">✕</button>
       </div>
-      ${r.recoveryNote ? `<div class="notice info">${esc(r.recoveryNote)}</div>` : ''}
+      ${r.recoveryNote ? `<div class="notice info">${f_esc(r.recoveryNote)}</div>` : ''}
       <div class="drawer-actions batch-actions">
-        ${applicationActions().app.runDetailPresentation(r).canResume
+        ${f_applicationActions().app.runDetailPresentation(r).canResume
           ? '<button type="button" class="btn primary" id="cxResumeItem" title="使用已记录的确切会话 ID 与原配置快照续跑本项（不新开上下文）">按原配置恢复本项</button>'
           : '<span class="muted small">（仅记录了会话 ID 且已收尾的执行可恢复）</span>'}
         <button type="button" class="btn" disabled title="普通 codex exec 会话默认不进入桌面侧栏；可见性未验证前不提供跳转，请在看板查看日志">桌面入口未接通，请查看看板日志</button>
       </div>
-      ${cxRetryFormHtml(r)}
+      ${f_cxRetryFormHtml(r)}
       <nav class="tabs">${tabs.map(([k, label]) => `<button class="tab ${d.logName === k ? 'active' : ''}" data-cxlog="${k}">${label}</button>`).join('')}</nav>
-      <div id="cxDetailBody">${cxDetaiBodyHtml()}</div>
+      <div id="cxDetailBody">${f_cxDetaiBodyHtml()}</div>
     </section>`;
 }
 
-function cxDetaiBodyHtml() {
+function f_cxDetaiBodyHtml() {
   const d = state.codex.detail;
   const r = d.run;
   if (d.logName === 'summary') {
     const ms = r.modelSnapshot || null;
-    return `<pre class="batch-prompt" tabindex="0">${esc(JSON.stringify({
+    return `<pre class="batch-prompt" tabindex="0">${f_esc(JSON.stringify({
       runId: r.runId, itemId: r.itemId, phase: r.phase, threadId: r.threadId,
       startedAt: r.startedAt, endedAt: r.endedAt, retriesUsed: r.retriesUsed,
       cancelRequested: r.cancelRequested, result: r.result,
@@ -3312,40 +3310,40 @@ function cxDetaiBodyHtml() {
       supersedes: r.supersedes || null,
       attempts: (r.attempts || []).map((a) => ({ no: a.attemptNo, kind: a.kind, pid: a.pid, exitCode: a.exitCode, signal: a.signal, lingerKilled: a.lingerKilled })),
     }, null, 2))}</pre>
-    ${ms ? `<p class="muted small">请求模型 <code>${esc(ms.modelId)}</code> / 强度 ${esc(ms.reasoningEffort)} · 来源 ${esc(window.ATBActions.dispatch.CX_SOURCE_LABEL[ms.source] || ms.source || '')} · 快照时间 ${fmtTime(ms.resolvedAt)}${r.modelConfirmed ? ` · 运行时确认 <code>${esc(r.modelConfirmed)}</code>` : ' · 按记录配置请求，实际模型未返回'}</p>`
+    ${ms ? `<p class="muted small">请求模型 <code>${f_esc(ms.modelId)}</code> / 强度 ${f_esc(ms.reasoningEffort)} · 来源 ${f_esc(window.ATBActions.dispatch.CX_SOURCE_LABEL[ms.source] || ms.source || '')} · 快照时间 ${f_fmtTime(ms.resolvedAt)}${r.modelConfirmed ? ` · 运行时确认 <code>${f_esc(r.modelConfirmed)}</code>` : ' · 按记录配置请求，实际模型未返回'}</p>`
       : '<p class="muted small">该执行缺少模型快照（历史记录未记录）；恢复前需以新配置重试建立一次明确选择，不伪造旧模型。</p>'}`;
   }
   if (d.logName === 'report') {
     return d.testReport == null
       ? '<p class="muted">尚无测试报告（条目未上报）</p>'
-      : `<pre class="batch-prompt" tabindex="0">${esc(d.testReport)}</pre>`;
+      : `<pre class="batch-prompt" tabindex="0">${f_esc(d.testReport)}</pre>`;
   }
   if (d.logName === 'final') {
-    return `<pre class="batch-prompt" tabindex="0">${d.logData ? esc(d.logData) : '尚无最终回复'}</pre>`;
+    return `<pre class="batch-prompt" tabindex="0">${d.logData ? f_esc(d.logData) : '尚无最终回复'}</pre>`;
   }
-  return `<pre id="cxLogPre" class="batch-prompt" tabindex="0">${esc(d.logData || '')}</pre>
+  return `<pre id="cxLogPre" class="batch-prompt" tabindex="0">${f_esc(d.logData || '')}</pre>
     <div class="dep-foot">${d.logEof && !d.logData ? '<span class="muted small">（暂无内容）</span>' : ''}${d.logEof ? '<span class="muted small">已到末尾</span>' : '<button type="button" class="btn" id="cxMoreLog">加载更多日志</button>'} <span class="muted small">已加载 ${d.logData.length} 字符（增量读取，不整载全量）</span></div>`;
 }
 
-function bindCodexPanel(drawer) {
+function f_bindCodexPanel(drawer) {
   const toggle = drawer.querySelector('#cxToggle');
-  toggle?.addEventListener('change', () => applicationActions().app.toggleDispatch(toggle.checked, (value) => { toggle.checked = value; }));
-  drawer.querySelector('#cxSaveCfg')?.addEventListener('click', () => applicationActions().app.saveCodexSettings({
+  toggle?.addEventListener('change', () => f_applicationActions().app.toggleDispatch(toggle.checked, (value) => { toggle.checked = value; }));
+  drawer.querySelector('#cxSaveCfg')?.addEventListener('click', () => f_applicationActions().app.saveCodexSettings({
     cliPath: drawer.querySelector('#cxCliPath').value, timeoutMin: drawer.querySelector('#cxTimeout').value, retries: drawer.querySelector('#cxRetries').value,
-    resumeAfterRestart: drawer.querySelector('#cxResumeRestart').checked, allowNonGit: drawer.querySelector('#cxAllowNonGit').checked, modelSelection: cxReadModelForm(drawer),
+    resumeAfterRestart: drawer.querySelector('#cxResumeRestart').checked, allowNonGit: drawer.querySelector('#cxAllowNonGit').checked, modelSelection: f_cxReadModelForm(drawer),
   }));
-  bindCxModelBlock(drawer);
-  drawer.querySelector('#cxPreflight')?.addEventListener('click', () => applicationActions().app.preflightDispatch());
+  f_bindCxModelBlock(drawer);
+  drawer.querySelector('#cxPreflight')?.addEventListener('click', () => f_applicationActions().app.preflightDispatch());
   const probe = drawer.querySelector('#cxModelProbe');
-  probe?.addEventListener('click', () => applicationActions().app.probeModel(cxReadModelForm(drawer), (busy) => { probe.disabled = busy; probe.textContent = busy ? '验证中…（真实最小执行）' : '验证模型可达'; }));
-  drawer.querySelector('#cxStopCurrent')?.addEventListener('click', () => applicationActions().app.stopCodex());
-  for (const el of drawer.querySelectorAll('[data-cxrun]')) el.addEventListener('click', () => applicationActions().app.openRunDetail(el.dataset.cxrun));
-  drawer.querySelector('#cxMoreRuns')?.addEventListener('click', () => applicationActions().app.moreCodexRuns());
-  drawer.querySelector('#cxCloseDetail')?.addEventListener('click', () => applicationActions().app.closeCodexDetail());
-  for (const b of drawer.querySelectorAll('[data-cxlog]')) b.addEventListener('click', () => applicationActions().app.switchRunLog(b.dataset.cxlog));
-  drawer.querySelector('#cxMoreLog')?.addEventListener('click', () => applicationActions().app.moreRunLog());
-  drawer.querySelector('#cxResumeItem')?.addEventListener('click', () => applicationActions().app.resumeCodex());
-  if (state.codex.detail?.run) bindCxRetryForm(drawer, state.codex.detail.run);
+  probe?.addEventListener('click', () => f_applicationActions().app.probeModel(f_cxReadModelForm(drawer), (busy) => { probe.disabled = busy; probe.textContent = busy ? '验证中…（真实最小执行）' : '验证模型可达'; }));
+  drawer.querySelector('#cxStopCurrent')?.addEventListener('click', () => f_applicationActions().app.stopCodex());
+  for (const i_el of drawer.querySelectorAll('[data-cxrun]')) i_el.addEventListener('click', () => f_applicationActions().app.openRunDetail(i_el.dataset.cxrun));
+  drawer.querySelector('#cxMoreRuns')?.addEventListener('click', () => f_applicationActions().app.moreCodexRuns());
+  drawer.querySelector('#cxCloseDetail')?.addEventListener('click', () => f_applicationActions().app.closeCodexDetail());
+  for (const b of drawer.querySelectorAll('[data-cxlog]')) b.addEventListener('click', () => f_applicationActions().app.switchRunLog(b.dataset.cxlog));
+  drawer.querySelector('#cxMoreLog')?.addEventListener('click', () => f_applicationActions().app.moreRunLog());
+  drawer.querySelector('#cxResumeItem')?.addEventListener('click', () => f_applicationActions().app.resumeCodex());
+  if (state.codex.detail?.run) f_bindCxRetryForm(drawer, state.codex.detail.run);
 }
 
 
@@ -3361,8 +3359,8 @@ const TASK_PANES = [
 
 // 二级页签壳：渲染页签行 + 四个分区，当前分区无 hidden、其余隐藏（沿用 .hidden class 口径）。
 // 只组织布局，不拉数据（数据随 2 秒轮询更新，签名变化触发重渲染后按 store.pane 恢复当前分区）。
-function taskPaneShell(scope, store, panes) {
-  const cur = applicationActions().app.taskPaneOf(store);
+function f_taskPaneShell(scope, store, panes) {
+  const cur = f_applicationActions().app.taskPaneOf(store);
   const tabs = TASK_PANES.map((p) => `<button type="button" class="tab task-pane-tab${cur === p.key ? ' active' : ''}" role="tab" aria-selected="${cur === p.key ? 'true' : 'false'}" data-task-pane="${p.key}" data-task-scope="${scope}">${p.label}</button>`).join('');
   const wrap = (p) => `<section class="task-pane${cur === p.key ? '' : ' hidden'}" data-pane="${p.key}" data-pane-scope="${scope}" role="tabpanel" aria-label="${p.label}">${panes[p.key] || ''}</section>`;
   return `
@@ -3373,9 +3371,9 @@ function taskPaneShell(scope, store, panes) {
 // 二级页签切换：纯前端行为（不发起请求、不弹确认）；当前页签写入对应面板的记忆
 // （批量开发 state.batch.pane / 批量完善 state.refine.pane），一级页签来回切换与
 // 轮询重渲染均不重置；失效页签（含 Codex 深链等无归属入口）回落「概况」。
-function activateTaskPane(scope, pane) {
-  pane = applicationActions().app.selectTaskPane(scope, pane);
-  const drawer = $('#batchDrawer');
+function f_activateTaskPane(scope, pane) {
+  pane = f_applicationActions().app.selectTaskPane(scope, pane);
+  const drawer = f_$('#batchDrawer');
   if (!drawer) return;
   for (const b of drawer.querySelectorAll('.task-pane-tab')) {
     if (b.dataset.taskScope !== scope) continue; // 只动当前面板的页签（另一面板记忆不受影响）
@@ -3391,8 +3389,8 @@ function activateTaskPane(scope, pane) {
 
 /* ---------- 头部「去新建 XX 会话」入口（BUG-20260910-005，批量完善 / 批量开发共用） ---------- */
 
-function newSessionLinksHtml() {
-  const model = applicationActions().app.workspaceEntriesModel();
+function f_newSessionLinksHtml() {
+  const model = f_applicationActions().app.workspaceEntriesModel();
   if (model.failed) {
     return '<span class="ws-entry-state muted small">客户端检测失败：无法确认本机 Zcode / Codex 是否可用</span>'
       + '<a class="ws-entry-link" href="#" data-ws-retry title="重新检测本机 Zcode / Codex 客户端（只读存在性检查）">重新检测</a>'
@@ -3403,60 +3401,60 @@ function newSessionLinksHtml() {
   }
   return model.entries.map((c) => {
     if (c.missing) {
-      return `<a class="ws-entry-link is-off" aria-disabled="true" data-new-session="${c.agent}" title="${esc(c.missingTitle)}">${c.label}<span class="ws-entry-note">（未检测到）</span></a>`;
+      return `<a class="ws-entry-link is-off" aria-disabled="true" data-new-session="${c.agent}" title="${f_esc(c.missingTitle)}">${c.label}<span class="ws-entry-note">（未检测到）</span></a>`;
     }
     if (c.noProject) {
       return `<a class="ws-entry-link is-off" aria-disabled="true" data-new-session="${c.agent}" title="未选择项目：请先在顶栏选择项目后再新建会话">${c.label}</a>`;
     }
     const url = c.url;
-    return `<a class="ws-entry-link" href="${url}" data-new-session="${c.agent}" title="${esc(c.okTitle)}">${c.label}</a>`;
+    return `<a class="ws-entry-link" href="${url}" data-new-session="${c.agent}" title="${f_esc(c.okTitle)}">${c.label}</a>`;
   }).join('');
 }
 
-function renderZcodeBatchPanel() {
+function f_renderZcodeBatchPanel() {
   const data = state.batchData;
   if (!data) return '<p class="muted">加载中…</p>';
-  const ql = applicationActions().app.normalizedTaskQuery();
+  const ql = f_applicationActions().app.normalizedTaskQuery();
   if (!data.batch) {
     // 无任务：启动区（renderDevStartBar 已含「启动」按钮）+ 待处理队列（最近 2 条）
-    const { stats, queue } = applicationActions().app.developmentStartModel(data);
+    const { stats, queue } = f_applicationActions().app.developmentStartModel(data);
     return `
       <section class="batch-create">
         <div class="batch-stats">已计划候选 <b>${stats.candidates}</b> · 受依赖阻塞 <b>${stats.blocked}</b>（最旧优先，实时读取；运行中新置计划的条目自动进入队列）</div>
         ${stats.candidates ? '' : '<div class="notice">暂无已计划候选：请先在看板接受条目，并在详情页「移入计划」（仅已计划且未被认领的条目进入实时队列）。</div>'}
       </section>
-      ${pendingQueueHtml(queue, { action: '待开发', q: ql })}`;
+      ${f_pendingQueueHtml(queue, { action: '待开发', q: ql })}`;
   }
-  const { b, counts, rec, nextCandidates, terminal, batchDone, abnormal, extraParts, nextDisabled, nextTitle, currentLabel } = applicationActions().app.developPanelModel(data);
+  const { b, counts, rec, nextCandidates, terminal, batchDone, abnormal, extraParts, nextDisabled, nextTitle, currentLabel } = f_applicationActions().app.developPanelModel(data);
   const currentText = rec
-    ? `<span class="cid link" data-goto-item="${esc(rec.itemId)}" role="button">${esc(rec.itemId)}</span> ${esc(shortOwner(rec.title))}`
+    ? `<span class="cid link" data-goto-item="${f_esc(rec.itemId)}" role="button">${f_esc(rec.itemId)}</span> ${f_esc(f_shortOwner(rec.title))}`
     : currentLabel;
   // REQ-20260909-008：运行态按二级页签归组（概况/队列/提示词/记录），单屏切换不再长滚动；
   // 当前分区记忆在 state.batch.pane，一级页签切换与轮询重渲染均不重置
   // REQ-20260913-003：去批次概念——概况不再显示轮次编号 chip；轮次排队节与相关排队/删除
   // 入口随批次排队能力一并移除；队列分区仅保留实时待处理队列。
-  return taskPaneShell('develop', state.batch, {
+  return f_taskPaneShell('develop', state.batch, {
     overview: `
       <div class="batch-status-line">
-        <span class="chip batch-st ${b.aborted ? 's-aborted' : `s-${esc(b.status)}`}">${b.aborted ? '已终止' : window.ATBActions.tasks.batchStatusLabel(b.status)}</span>
-        <span class="muted small">${window.ATBActions.tasks.taskAgentModeText(b)} · 创建 ${fmtTime(b.createdAt)}</span>
+        <span class="chip batch-st ${b.aborted ? 's-aborted' : `s-${f_esc(b.status)}`}">${b.aborted ? '已终止' : window.ATBActions.tasks.batchStatusLabel(b.status)}</span>
+        <span class="muted small">${window.ATBActions.tasks.taskAgentModeText(b)} · 创建 ${f_fmtTime(b.createdAt)}</span>
       </div>
-      ${data.nextAction === 'needs_attention' ? `<div class="notice warn">${esc(data.notice || '执行状态待核对')}</div>` : ''}
-      ${confirmQueueBannerHtml('develop')}
+      ${data.nextAction === 'needs_attention' ? `<div class="notice warn">${f_esc(data.notice || '执行状态待核对')}</div>` : ''}
+      ${f_confirmQueueBannerHtml('develop')}
       ${b.aborted ? '<div class="notice warn">任务已人工终止：本轮全部处理记录已保留；在途子代理请在对应子代理会话人工停止。</div>' : ''}
       ${b.pauseRequested ? '<div class="notice info">已请求暂停后续领取：当前项继续执行，完成后暂停，不再领取下一项。</div>' : ''}
-      ${batchDone && !b.aborted ? `<div class="notice ok">${esc(data.notice || '本轮已处理完毕')}</div>` : ''}
+      ${batchDone && !b.aborted ? `<div class="notice ok">${f_esc(data.notice || '本轮已处理完毕')}</div>` : ''}
       ${batchDone ? `<div class="drawer-actions batch-actions">
         <button type="button" class="btn primary" id="batchNext" ${nextDisabled ? `disabled title="${nextTitle}"` : `title="${nextTitle}"`}>启动新一轮</button>
       </div>` : ''}
       <section class="meta-grid">
         <div><label>当前条目</label><span>${currentText}</span></div>
-        <div><label>子代理会话</label><span>${rec ? esc(rec.owner) : '—'}</span></div>
-        <div><label>开始时间</label><span>${rec ? fmtTime(rec.createdAt) : '—'}</span></div>
-        <div><label>耗时</label><span>${rec ? `已用时 ${fmtElapsed(rec.createdAt)}` : '—'}</span></div>
-        <div><label>最后活动</label><span>${fmtTime(b.lastActivityAt)}</span></div>
+        <div><label>子代理会话</label><span>${rec ? f_esc(rec.owner) : '—'}</span></div>
+        <div><label>开始时间</label><span>${rec ? f_fmtTime(rec.createdAt) : '—'}</span></div>
+        <div><label>耗时</label><span>${rec ? `已用时 ${f_fmtElapsed(rec.createdAt)}` : '—'}</span></div>
+        <div><label>最后活动</label><span>${f_fmtTime(b.lastActivityAt)}</span></div>
       </section>
-      ${taskStatsLine(applicationActions().app.developPanelModel().stats)}
+      ${f_taskStatsLine(f_applicationActions().app.developPanelModel().stats)}
       <div class="drawer-actions batch-actions">
         ${!terminal ? `<button type="button" class="btn ${b.pauseRequested ? 'primary' : 'warn'}" id="batchPause">${b.pauseRequested ? '恢复后续领取' : '暂停后续领取'}</button>` : ''}
         ${!batchDone ? '<button type="button" class="btn danger" id="batchAbort" title="停止派发后续项；剩余项出局；本轮记录保留；在途子代理需在对应会话人工停止">终止任务</button>' : ''}
@@ -3464,7 +3462,7 @@ function renderZcodeBatchPanel() {
       <p class="muted small">「暂停后续领取」只阻止领取下一项（当前项继续）；立即停止正在运行的工具请到 Zcode 原生任务界面操作。</p>`,
     // 队列分区：仅实时待处理队列（终态待处理记 0，给空态说明而非空白）
     queue: !terminal
-      ? pendingQueueHtml(data.pending || [], { action: '待开发', q: ql })
+      ? f_pendingQueueHtml(data.pending || [], { action: '待开发', q: ql })
       : '<p class="muted small" style="margin:2px 0 0">任务已收尾：本轮待处理队列已清空。</p>',
     prompt: `
       <div class="batch-prompt-block">
@@ -3473,19 +3471,19 @@ function renderZcodeBatchPanel() {
           <button type="button" class="btn" id="batchRecopy" title="复制失败可重试；重试复制不会创建新任务">重新复制</button>
           <button type="button" class="btn" id="batchResumeCopy" title="主会话退出/压缩后，新会话用同一提示词续接">复制续接提示词</button>
         </div>
-        <pre id="batchPrompt" class="batch-prompt" tabindex="0">${esc(b.prompt)}</pre>
+        <pre id="batchPrompt" class="batch-prompt" tabindex="0">${f_esc(b.prompt)}</pre>
       </div>`,
-    records: runAttemptsHtml(data.records, data.recordsTotal, 'develop', ql) + batchContinueHtml(),
+    records: f_runAttemptsHtml(data.records, data.recordsTotal, 'develop', ql) + f_batchContinueHtml(),
   });
 }
 
 
-function renderRefinePanel() {
+function f_renderRefinePanel() {
   // AI 分析并行上限由 action 提供，与服务端规则保持一致。
-  const REFINE_PARALLEL_LIMIT = window.ATBActions.app.REFINE_PARALLEL_LIMIT;
+  const i_REFINE_PARALLEL_LIMIT = window.ATBActions.app.REFINE_PARALLEL_LIMIT;
   const data = state.refine.data;
   if (!data) return '<p class="muted">加载中…</p>';
-  const { candidates: cands, canStart, query: ql } = applicationActions().app.refineStartModel(data);
+  const { candidates: cands, canStart, query: ql } = f_applicationActions().app.refineStartModel(data);
   if (!data.batch) {
     return `
       <section class="batch-create refine-create">
@@ -3497,54 +3495,54 @@ function renderRefinePanel() {
         </div>
         <p class="muted small">启动 = 创建任务并复制主调度提示词（复制成功 ≠ 执行中，登记运行后才算执行中）；提示词通用，可在任意一种 Agent 会话粘贴执行；条目保持 accepted，不占实施互斥。</p>` : `<div class="notice">暂无可完善候选：已接受条目均已完善（或尚无已接受条目）。</div>`}
       </section>
-      ${pendingQueueHtml(cands, { action: '待完善', q: ql })}`;
+      ${f_pendingQueueHtml(cands, { action: '待完善', q: ql })}`;
   }
-  const { b, counts, actives, lastReceipt, batchDone, doneNoticeOnly, batchTerminal, nextCands, nextDisabled, nextTitle, currentText } = applicationActions().app.refinePanelModel(data);
+  const { b, counts, actives, lastReceipt, batchDone, doneNoticeOnly, batchTerminal, nextCands, nextDisabled, nextTitle, currentText } = f_applicationActions().app.refinePanelModel(data);
   const activeCardsHtml = actives.map((r) => `
       <div class="refine-run-card">
-        <span class="cid link" data-goto-item="${esc(r.itemId)}" role="button" title="点击跳转条目详情">${esc(r.itemId)}</span>
-        <span class="refine-run-title">${esc(shortOwner(r.title || ''))}</span>
-        <span class="kv">子代理会话 ${esc(r.owner)}</span>
-        <span class="kv">开始时间 ${fmtTime(r.createdAt)}</span>
-        <span class="kv">已用时 ${fmtElapsed(r.createdAt)}</span>
+        <span class="cid link" data-goto-item="${f_esc(r.itemId)}" role="button" title="点击跳转条目详情">${f_esc(r.itemId)}</span>
+        <span class="refine-run-title">${f_esc(f_shortOwner(r.title || ''))}</span>
+        <span class="kv">子代理会话 ${f_esc(r.owner)}</span>
+        <span class="kv">开始时间 ${f_fmtTime(r.createdAt)}</span>
+        <span class="kv">已用时 ${f_fmtElapsed(r.createdAt)}</span>
       </div>`).join('');
-  return taskPaneShell('refine', state.refine, {
+  return f_taskPaneShell('refine', state.refine, {
     overview: `
       <div class="batch-status-line">
-        <span class="chip batch-st ${b.aborted ? 's-aborted' : `s-${esc(b.status)}`}">${b.aborted ? '已终止' : window.ATBActions.tasks.batchStatusLabel(b.status)}</span>
-        <span class="muted small">${window.ATBActions.tasks.taskAgentModeText(b)} · 创建 ${fmtTime(b.createdAt)}</span>
+        <span class="chip batch-st ${b.aborted ? 's-aborted' : `s-${f_esc(b.status)}`}">${b.aborted ? '已终止' : window.ATBActions.tasks.batchStatusLabel(b.status)}</span>
+        <span class="muted small">${window.ATBActions.tasks.taskAgentModeText(b)} · 创建 ${f_fmtTime(b.createdAt)}</span>
       </div>
-      ${data.notice && !doneNoticeOnly ? `<div class="notice">${esc(data.notice)}</div>` : ''}
-      ${confirmQueueBannerHtml('analyze')}
+      ${data.notice && !doneNoticeOnly ? `<div class="notice">${f_esc(data.notice)}</div>` : ''}
+      ${f_confirmQueueBannerHtml('analyze')}
       ${b.aborted ? '<div class="notice warn">任务已人工终止：本轮全部处理记录已保留；在途子代理请在对应子代理会话人工停止；终止后可立即「启动新一轮」。</div>' : ''}
       ${b.pauseRequested ? '<div class="notice info">已请求暂停后续领取：当前项继续执行，完成后暂停，不再领取下一项。</div>' : ''}
-      ${batchDone && !b.aborted ? `<div class="notice ok">${esc(data.notice || '本轮完善队列已处理完毕（条目均保持已接受，后续流转由人工判断）')}</div>` : ''}
+      ${batchDone && !b.aborted ? `<div class="notice ok">${f_esc(data.notice || '本轮完善队列已处理完毕（条目均保持已接受，后续流转由人工判断）')}</div>` : ''}
       ${batchDone ? `<div class="drawer-actions batch-actions">
         <button type="button" class="btn primary" id="refineNext" ${nextDisabled ? `disabled title="${nextTitle}"` : `title="${nextTitle}"`}>启动新一轮</button>
       </div>` : ''}
       ${actives.length ? `
-      <div class="refine-active-head" title="并行槽位：同时在途上限 3，超出时 refine next 返回等待回执提示">在途子代理 <b>${actives.length}</b>/${REFINE_PARALLEL_LIMIT}</div>
+      <div class="refine-active-head" title="并行槽位：同时在途上限 3，超出时 refine next 返回等待回执提示">在途子代理 <b>${actives.length}</b>/${i_REFINE_PARALLEL_LIMIT}</div>
       ${activeCardsHtml}
       <section class="meta-grid">
-        <div><label>最近回执</label><span class="small" title="${esc(String(lastReceipt ? (lastReceipt.summary || lastReceipt.reason || '') : ''))}">${esc(shortOwner(String(lastReceipt ? (lastReceipt.summary || lastReceipt.reason || '—') : '—')))}</span></div>
-        <div><label>最后活动</label><span>${fmtTime(b.lastActivityAt)}</span></div>
+        <div><label>最近回执</label><span class="small" title="${f_esc(String(lastReceipt ? (lastReceipt.summary || lastReceipt.reason || '') : ''))}">${f_esc(f_shortOwner(String(lastReceipt ? (lastReceipt.summary || lastReceipt.reason || '—') : '—')))}</span></div>
+        <div><label>最后活动</label><span>${f_fmtTime(b.lastActivityAt)}</span></div>
       </section>` : `
       <section class="meta-grid">
         <div><label>当前条目</label><span>${currentText}</span></div>
         <div><label>子代理会话</label><span>—</span></div>
         <div><label>开始时间</label><span>—</span></div>
         <div><label>耗时</label><span>—</span></div>
-        <div><label>最近回执</label><span class="small" title="${esc(String(lastReceipt ? (lastReceipt.summary || lastReceipt.reason || '') : ''))}">${esc(shortOwner(String(lastReceipt ? (lastReceipt.summary || lastReceipt.reason || '—') : '—')))}</span></div>
-        <div><label>最后活动</label><span>${fmtTime(b.lastActivityAt)}</span></div>
+        <div><label>最近回执</label><span class="small" title="${f_esc(String(lastReceipt ? (lastReceipt.summary || lastReceipt.reason || '') : ''))}">${f_esc(f_shortOwner(String(lastReceipt ? (lastReceipt.summary || lastReceipt.reason || '—') : '—')))}</span></div>
+        <div><label>最后活动</label><span>${f_fmtTime(b.lastActivityAt)}</span></div>
       </section>`}
-      ${taskStatsLine(applicationActions().app.refinePanelModel().stats)}
+      ${f_taskStatsLine(f_applicationActions().app.refinePanelModel().stats)}
       <div class="drawer-actions batch-actions">
         ${!batchTerminal ? `<button type="button" class="btn ${b.pauseRequested ? 'primary' : 'warn'}" id="refinePause">${b.pauseRequested ? '恢复后续领取' : '暂停后续领取'}</button>` : ''}
         ${!batchDone ? '<button type="button" class="btn danger" id="refineAbort" title="停止派发后续项；剩余项出局；本轮记录保留；在途子代理需在对应会话人工停止">终止任务</button>' : ''}
       </div>`,
     // 队列分区：待完善队列（终态给空态说明而非空白）
     queue: !batchTerminal
-      ? pendingQueueHtml(data.candidates || [], { action: '待完善', q: ql })
+      ? f_pendingQueueHtml(data.candidates || [], { action: '待完善', q: ql })
       : '<p class="muted small" style="margin:2px 0 0">任务已收尾：待完善队列已清空（条目保持已接受）。</p>',
     prompt: b.prompt ? `
       <div class="batch-prompt-block">
@@ -3552,9 +3550,9 @@ function renderRefinePanel() {
           <span class="muted small">主调度提示词（在本项目的 Agent 会话粘贴发送，提示词通用）：</span>
           <button type="button" class="btn" id="refineRecopy" title="重试复制不会创建新任务">重新复制</button>
         </div>
-        <pre id="refinePrompt" class="batch-prompt" tabindex="0">${esc(b.prompt)}</pre>
+        <pre id="refinePrompt" class="batch-prompt" tabindex="0">${f_esc(b.prompt)}</pre>
       </div>` : '<p class="muted small">暂无调度提示词。</p>',
-    records: runAttemptsHtml(data.records, data.recordsTotal, 'refine', ql),
+    records: f_runAttemptsHtml(data.records, data.recordsTotal, 'refine', ql),
   });
 }
 
@@ -3562,8 +3560,8 @@ function renderRefinePanel() {
 // 已完成 / 空态。入口在发布模块「文档编写」页（点击 AI 总结复制提示词启动），本面板只读展示。
 const SUMMARY_PHASE_LABEL = { running: '进行中', done: '已完成', failed: '失败' };
 
-function renderSummaryPanel() {
-  const { run, n, total, pct, running, failed } = applicationActions().app.docsTaskPresentation('summary');
+function f_renderSummaryPanel() {
+  const { run, n, total, pct, running, failed } = f_applicationActions().app.docsTaskPresentation('summary');
   if (!run) {
     return `
       <section class="batch-create summary-create">
@@ -3574,15 +3572,15 @@ function renderSummaryPanel() {
   const head = `
       <div class="batch-status-line">
         <span class="chip batch-st ${running ? 's-running' : failed ? 's-aborted' : 's-finished'}">${SUMMARY_PHASE_LABEL[run.phase] || run.phase}</span>
-        <span class="muted small">AI 总结 · ${esc(run.verId)} · 执行 ${esc(run.runId)} · 创建 ${fmtTime(run.createdAt)}</span>
+        <span class="muted small">AI 总结 · ${f_esc(run.verId)} · 执行 ${f_esc(run.runId)} · 创建 ${f_fmtTime(run.createdAt)}</span>
       </div>`;
   if (running) {
     return `
       <section>
         ${head}
         <div class="task-progress"><div class="task-progress-bar"><i style="width:${pct}%"></i></div><span class="muted small">${n}/${total}</span></div>
-        <p class="small" style="margin:6px 0">当前：<code>${esc(run.currentFile || '—')}</code>${run.currentFile ? '（正在总结）' : '（等待下一文件回执）'}</p>
-        <p class="muted small">锁：summary（独立锁，与 AI 分析 / AI 开发隔离，互不占用） · 执行会话 ${esc(run.owner)}</p>
+        <p class="small" style="margin:6px 0">当前：<code>${f_esc(run.currentFile || '—')}</code>${run.currentFile ? '（正在总结）' : '（等待下一文件回执）'}</p>
+        <p class="muted small">锁：summary（独立锁，与 AI 分析 / AI 开发隔离，互不占用） · 执行会话 ${f_esc(run.owner)}</p>
         <p class="muted small">进度由执行子代理经 atb summary file 逐文件回执，本面板随轮询自动刷新；完成后到发布模块「文档编写」页人工审查并提交。</p>
         <div class="drawer-actions" style="justify-content:flex-end">
           <button type="button" class="btn danger" id="summaryAbort" title="中断收尾：残留「正在总结」回退、已完成文件保留、释放独立锁 summary；在途子代理需在对应会话人工停止">终止任务</button>
@@ -3593,16 +3591,16 @@ function renderSummaryPanel() {
     return `
       <section>
         ${head}
-        <div class="notice warn">AI 总结中断：${esc(run.reason || '未知原因')}——文件状态不悬挂在「正在总结」，可到发布模块「文档编写」页再次点击「AI 总结」续跑（已总结完成的文件保留待审核状态）。</div>
-        <p class="muted small">中断时间 ${fmtTime(run.finishedAt || run.updatedAt)} · 执行会话 ${esc(run.owner)} · 锁已释放（summary）。</p>
+        <div class="notice warn">AI 总结中断：${f_esc(run.reason || '未知原因')}——文件状态不悬挂在「正在总结」，可到发布模块「文档编写」页再次点击「AI 总结」续跑（已总结完成的文件保留待审核状态）。</div>
+        <p class="muted small">中断时间 ${f_fmtTime(run.finishedAt || run.updatedAt)} · 执行会话 ${f_esc(run.owner)} · 锁已释放（summary）。</p>
       </section>`;
   }
   return `
       <section>
         ${head}
         <div class="notice ok">AI 总结已完成：${n}/${total} 个文件已总结（未总结的文件可在审查中直接处理），全部进入「已总结待审核」，等待人工审查。</div>
-        ${run.summary ? `<p class="small"><span class="muted small">要点：</span> ${esc(run.summary)}</p>` : ''}
-        <p class="muted small">完成时间 ${fmtTime(run.finishedAt || run.updatedAt)} · 下一步：发布模块「文档编写」页「审查」→「提交」。</p>
+        ${run.summary ? `<p class="small"><span class="muted small">要点：</span> ${f_esc(run.summary)}</p>` : ''}
+        <p class="muted small">完成时间 ${f_fmtTime(run.finishedAt || run.updatedAt)} · 下一步：发布模块「文档编写」页「审查」→「提交」。</p>
       </section>`;
 }
 
@@ -3611,8 +3609,8 @@ function renderSummaryPanel() {
 // 提示词启动），本面板只读展示。
 const TRANSLATE_PHASE_LABEL = { running: '进行中', done: '已完成', failed: '失败' };
 
-function renderTranslatePanel() {
-  const { run, n, total, pct, running, failed } = applicationActions().app.docsTaskPresentation('translate');
+function f_renderTranslatePanel() {
+  const { run, n, total, pct, running, failed } = f_applicationActions().app.docsTaskPresentation('translate');
   if (!run) {
     return `
       <section class="batch-create summary-create">
@@ -3623,15 +3621,15 @@ function renderTranslatePanel() {
   const head = `
       <div class="batch-status-line">
         <span class="chip batch-st ${running ? 's-running' : failed ? 's-aborted' : 's-finished'}">${TRANSLATE_PHASE_LABEL[run.phase] || run.phase}</span>
-        <span class="muted small">AI 翻译 · ${esc(run.verId)} · 执行 ${esc(run.runId)} · 创建 ${fmtTime(run.createdAt)}</span>
+        <span class="muted small">AI 翻译 · ${f_esc(run.verId)} · 执行 ${f_esc(run.runId)} · 创建 ${f_fmtTime(run.createdAt)}</span>
       </div>`;
   if (running) {
     return `
       <section>
         ${head}
         <div class="task-progress"><div class="task-progress-bar"><i style="width:${pct}%"></i></div><span class="muted small">${n}/${total}</span></div>
-        <p class="small" style="margin:6px 0">当前：<code>${esc(run.currentFile || '—')}</code>${run.currentFile ? '（正在翻译）' : '（等待下一文件回执）'}</p>
-        <p class="muted small">锁：translate（独立锁，与 AI 总结 / AI 分析 / AI 开发隔离，互不占用） · 执行会话 ${esc(run.owner)}</p>
+        <p class="small" style="margin:6px 0">当前：<code>${f_esc(run.currentFile || '—')}</code>${run.currentFile ? '（正在翻译）' : '（等待下一文件回执）'}</p>
+        <p class="muted small">锁：translate（独立锁，与 AI 总结 / AI 分析 / AI 开发隔离，互不占用） · 执行会话 ${f_esc(run.owner)}</p>
         <p class="muted small">进度由执行子代理经 atb translate file 逐文件回执，本面板随轮询自动刷新；完成后到发布模块「文档编写」页人工审查。</p>
         <div class="drawer-actions" style="justify-content:flex-end">
           <button type="button" class="btn danger" id="translateAbort" title="中断收尾：残留「正在翻译」回退、已完成文件保留、释放独立锁 translate；在途子代理需在对应会话人工停止">终止任务</button>
@@ -3642,23 +3640,23 @@ function renderTranslatePanel() {
     return `
       <section>
         ${head}
-        <div class="notice warn">AI 翻译中断：${esc(run.reason || '未知原因')}——文件状态不悬挂在「正在翻译」，可到发布模块「文档编写」页再次点击「AI 翻译」续跑（已翻译完成的文件保留待审核状态）。</div>
-        <p class="muted small">中断时间 ${fmtTime(run.finishedAt || run.updatedAt)} · 执行会话 ${esc(run.owner)} · 锁已释放（translate）。</p>
+        <div class="notice warn">AI 翻译中断：${f_esc(run.reason || '未知原因')}——文件状态不悬挂在「正在翻译」，可到发布模块「文档编写」页再次点击「AI 翻译」续跑（已翻译完成的文件保留待审核状态）。</div>
+        <p class="muted small">中断时间 ${f_fmtTime(run.finishedAt || run.updatedAt)} · 执行会话 ${f_esc(run.owner)} · 锁已释放（translate）。</p>
       </section>`;
   }
   return `
       <section>
         ${head}
         <div class="notice ok">AI 翻译已完成：${n}/${total} 个文件已翻译（未翻译的文件可在审查中直接处理），全部进入「已翻译待审核」，等待人工审查。</div>
-        ${run.summary ? `<p class="small"><span class="muted small">要点：</span> ${esc(run.summary)}</p>` : ''}
-        <p class="muted small">完成时间 ${fmtTime(run.finishedAt || run.updatedAt)} · 下一步：发布模块「文档编写」页「审查」→「提交」。</p>
+        ${run.summary ? `<p class="small"><span class="muted small">要点：</span> ${f_esc(run.summary)}</p>` : ''}
+        <p class="muted small">完成时间 ${f_fmtTime(run.finishedAt || run.updatedAt)} · 下一步：发布模块「文档编写」页「审查」→「提交」。</p>
       </section>`;
 }
 
-async function laneQuickCreate() {
-  const quick = $('#laneQuickEntry');
+async function f_laneQuickCreate() {
+  const quick = f_$('#laneQuickEntry');
   if (!quick) return;
-  return applicationActions().tasks.laneQuickCreate(quick.disabled);
+  return f_applicationActions().tasks.laneQuickCreate(quick.disabled);
 }
 
 /* ---------- 已完成条目提交状态（BUG-20260910-014 保留部分）：列表徽标 + 详情字段 ---------- */
@@ -3667,56 +3665,56 @@ async function laneQuickCreate() {
    REQ-20260911-009 索引）。BUG-20260912-003：展示格式调整——去掉「已提交」徽标与
    「N 个提交号」折叠层，提交号只显示前 5 位短号直显，双击短号复制完整 40 位 hash。 */
 
-function commitShortHash(h) {
+function f_commitShortHash(h) {
   return String(h).slice(0, 5);
 }
 
 // 提交号列表：5 位短号直显（完整 hash 悬停 title 可见）；双击短号复制完整值（data-copy-hash →
 // bindCommitWidgets dblclick），复制失败可手动框选完整值
-function commitHashListHtml(hashes) {
+function f_commitHashListHtml(hashes) {
   return `<div class="commit-hash-list">${hashes.map((h) => `
-    <code class="commit-hash" title="完整提交号：${esc(h)}（双击复制完整值）" data-copy-hash="${esc(h)}">${esc(commitShortHash(h))}</code>`).join('')}</div>`;
+    <code class="commit-hash" title="完整提交号：${f_esc(h)}（双击复制完整值）" data-copy-hash="${f_esc(h)}">${f_esc(f_commitShortHash(h))}</code>`).join('')}</div>`;
 }
 
-function commitBadgeHtml(it, { inline = false } = {}) {
-  const im = applicationActions().app.itemPresentation(it);
+function f_commitBadgeHtml(it, { inline = false } = {}) {
+  const im = f_applicationActions().app.itemPresentation(it);
   if (!im.commitVisible) return '';
   const cs = state.commitStatus || { map: {}, error: null };
   if (cs.error) {
-    return `<button type="button" class="commit-badge cm-error" data-commit-retry title="提交状态查询失败：${esc(cs.error)}。点击重试；已加载的成功记录保留。">提交状态加载失败</button>`;
+    return `<button type="button" class="commit-badge cm-error" data-commit-retry title="提交状态查询失败：${f_esc(cs.error)}。点击重试；已加载的成功记录保留。">提交状态加载失败</button>`;
   }
   const rec = (cs.map || {})[it.id];
   const hashes = (rec && rec.commits) || [];
   if (!hashes.length) {
     return `<span class="commit-badge cm-uncommitted" title="尚无关联提交（自动提交完成后更新标记）">未提交</span>`;
   }
-  return inline ? commitHashListHtml(hashes) : '';
+  return inline ? f_commitHashListHtml(hashes) : '';
 }
 
 // 详情页提交状态补充：短提交号列表（双击逐个复制完整值）；错误态给重试按钮
-function commitStatusDetailHtml(it) {
+function f_commitStatusDetailHtml(it) {
   const cs = state.commitStatus || { map: {}, error: null };
   if (cs.error) {
     return ' <button type="button" class="btn small" data-commit-retry title="重新读取提交状态">重试读取</button>';
   }
   const rec = (cs.map || {})[it.id];
   const hashes = (rec && rec.commits) || [];
-  return hashes.length ? commitHashListHtml(hashes) : '';
+  return hashes.length ? f_commitHashListHtml(hashes) : '';
 }
 
 // 提交号双击复制 / 状态重试：均不冒泡（不打断行点击打开详情）
-function bindCommitWidgets(root) {
-  for (const el of root.querySelectorAll('[data-copy-hash]')) {
-    el.addEventListener('click', (e) => e.stopPropagation()); // BUG-20260912-003：双击前的单击不冒泡（不误开详情抽屉）
-    el.addEventListener('dblclick', (e) => {
+function f_bindCommitWidgets(root) {
+  for (const i_el of root.querySelectorAll('[data-copy-hash]')) {
+    i_el.addEventListener('click', (e) => e.stopPropagation()); // BUG-20260912-003：双击前的单击不冒泡（不误开详情抽屉）
+    i_el.addEventListener('dblclick', (e) => {
       e.stopPropagation();
-      return copyHash(el.dataset.copyHash, el); // 双击短号复制完整 40 位 hash
+      return f_copyHash(i_el.dataset.copyHash, i_el); // 双击短号复制完整 40 位 hash
     });
   }
-  for (const el of root.querySelectorAll('[data-commit-retry]')) {
-    el.addEventListener('click', (e) => {
+  for (const i_el of root.querySelectorAll('[data-commit-retry]')) {
+    i_el.addEventListener('click', (e) => {
       e.stopPropagation();
-      return applicationActions().app.retryCommitStatus();
+      return f_applicationActions().app.retryCommitStatus();
     });
   }
 }
@@ -3724,9 +3722,9 @@ function bindCommitWidgets(root) {
 // 完整提交号复制（口径对齐 copyId：clipboard → execCommand 降级；失败提示手动框选完整值）。
 // BUG-20260912-003：复制对象从「复制」按钮变为短提交号 code——成功反馈改为 copied 高亮 +
 // toast（不再改写文本内容），复制内容仍为完整 40 位 hash。
-async function copyHash(hash, el) {
-  if (!el || el.dataset.copied) return;
-  el.dataset.copied = '1'; // 异步复制和反馈期间防止重复触发
+async function f_copyHash(hash, i_el) {
+  if (!i_el || i_el.dataset.copied) return;
+  i_el.dataset.copied = '1'; // 异步复制和反馈期间防止重复触发
   let ok = false;
   try {
     await navigator.clipboard.writeText(hash);
@@ -3740,39 +3738,39 @@ async function copyHash(hash, el) {
       document.body.appendChild(ta);
       ta.select();
       ok = document.execCommand('copy');
-    } catch {} finally {
+    } catch (error) { console.debug('execCommand 复制回退失败，按复制失败处理', error); } finally {
       ta?.remove();
     }
   }
   if (ok) {
-    el.classList.add('copied');
-    toast(`✓ 已复制完整提交号 ${commitShortHash(hash)}…`);
+    i_el.classList.add('copied');
+    f_toast(`✓ 已复制完整提交号 ${f_commitShortHash(hash)}…`);
     setTimeout(() => {
-      el.classList.remove('copied');
-      delete el.dataset.copied;
+      i_el.classList.remove('copied');
+      delete i_el.dataset.copied;
     }, 1200);
   } else {
-    delete el.dataset.copied;
-    toast('复制失败，请手动框选完整提交号', true);
+    delete i_el.dataset.copied;
+    f_toast('复制失败，请手动框选完整提交号', true);
   }
 }
 
-function bindBatchDrawer() {
-  const drawer = $('#batchDrawer');
+function f_bindBatchDrawer() {
+  const drawer = f_$('#batchDrawer');
   for (const b of drawer.querySelectorAll('[data-bmode]')) {
     b.addEventListener('click', () => {
-      applicationActions().app.setBatchMode(b.dataset.bmode);
+      f_applicationActions().app.setBatchMode(b.dataset.bmode);
     });
   }
   for (const b of drawer.querySelectorAll('.task-pane-tab')) {
-    b.addEventListener('click', () => activateTaskPane(b.dataset.taskScope, b.dataset.taskPane));
+    b.addEventListener('click', () => f_activateTaskPane(b.dataset.taskScope, b.dataset.taskPane));
   }
   const nextBtn = drawer.querySelector('#batchNext');
-  if (nextBtn) nextBtn.addEventListener('click', () => applicationActions().tasks.createBatchAndCopy());
+  if (nextBtn) nextBtn.addEventListener('click', () => f_applicationActions().tasks.createBatchAndCopy());
   const recopy = drawer.querySelector('#batchRecopy');
-  if (recopy) recopy.addEventListener('click', () => applicationActions().tasks.copyBatchPrompt('已复制提示词；请在当前项目的 Agent 会话粘贴发送'));
+  if (recopy) recopy.addEventListener('click', () => f_applicationActions().tasks.copyBatchPrompt('已复制提示词；请在当前项目的 Agent 会话粘贴发送'));
   const resumeCopy = drawer.querySelector('#batchResumeCopy');
-  if (resumeCopy) resumeCopy.addEventListener('click', () => applicationActions().tasks.copyBatchPrompt('已复制续接提示词；新主会话粘贴发送后先核对再继续'));
+  if (resumeCopy) resumeCopy.addEventListener('click', () => f_applicationActions().tasks.copyBatchPrompt('已复制续接提示词；新主会话粘贴发送后先核对再继续'));
   // BUG-20260910-005：头部「去新建 XX 会话」超链接（两面板共用绑定，data-new-session=zcode|codex）。
   // 单一触发路径（preventDefault 后统一按最新 state.project 构造深链）：鼠标点击与键盘
   // （聚焦后 Enter 触发 click）行为一致；点击不切页签、不重渲染、不动批次与队列；
@@ -3781,74 +3779,74 @@ function bindBatchDrawer() {
   // REQ-20260911-008：守卫通过后先自动复制当前面板最新提示词再跳深链（copyPromptAndOpenSession，
   // 复制完成后在函数内触发深链与 toast）；浏览器无法确认外部应用启动结果：只提示「已请求打开」，
   // 不宣称会话创建成功；未选项目 / 未检测到时点击仅说明原因，不导航也不复制。
-  for (const el of drawer.querySelectorAll('[data-new-session]')) {
-    el.addEventListener('click', (ev) => {
+  for (const i_el of drawer.querySelectorAll('[data-new-session]')) {
+    i_el.addEventListener('click', (ev) => {
       ev?.preventDefault?.();
-      applicationActions().app.newSession(el.dataset.newSession);
+      f_applicationActions().app.newSession(i_el.dataset.newSession);
     });
   }
   // 探测失败后的「重新检测」（force 绕过 failed 防重，探测结束自动重渲染刷出结果）
   const wsRetry = drawer.querySelector('[data-ws-retry]');
-  if (wsRetry) wsRetry.addEventListener('click', (ev) => { ev?.preventDefault?.(); applicationActions().refreshWorkspaceApps(true); });
-  applicationActions().refreshWorkspaceApps(); // 宿主探测（fire-and-forget；成功/失败均重渲染刷出头部入口最终态）
+  if (wsRetry) wsRetry.addEventListener('click', (ev) => { ev?.preventDefault?.(); f_applicationActions().refreshWorkspaceApps(true); });
+  f_applicationActions().refreshWorkspaceApps(); // 宿主探测（fire-and-forget；成功/失败均重渲染刷出头部入口最终态）
   const pauseBtn = drawer.querySelector('#batchPause');
-  if (pauseBtn) pauseBtn.addEventListener('click', (...args) => applicationActions().tasks.toggleBatchPause(...args));
-  for (const el of drawer.querySelectorAll('[data-retry-run]')) {
-    el.addEventListener('click', () => applicationActions().tasks.retryRunFromRecord(el.dataset.retryRun, el.dataset.retryKind));
+  if (pauseBtn) pauseBtn.addEventListener('click', (...args) => f_applicationActions().tasks.toggleBatchPause(...args));
+  for (const i_el of drawer.querySelectorAll('[data-retry-run]')) {
+    i_el.addEventListener('click', () => f_applicationActions().tasks.retryRunFromRecord(i_el.dataset.retryRun, i_el.dataset.retryKind));
   }
   const cRecopy = drawer.querySelector('#continueRecopy');
   if (cRecopy) cRecopy.addEventListener('click', async () => {
-    return applicationActions().app.recopyContinuation();
+    return f_applicationActions().app.recopyContinuation();
   });
   const rfCreate = drawer.querySelector('#refineCreate');
-  if (rfCreate) rfCreate.addEventListener('click', (...args) => applicationActions().tasks.createRefineBatchAndCopy(...args));
+  if (rfCreate) rfCreate.addEventListener('click', (...args) => f_applicationActions().tasks.createRefineBatchAndCopy(...args));
   const rfNext = drawer.querySelector('#refineNext');
-  if (rfNext) rfNext.addEventListener('click', (...args) => applicationActions().tasks.createRefineBatchAndCopy(...args)); // 复用同一创建流程
+  if (rfNext) rfNext.addEventListener('click', (...args) => f_applicationActions().tasks.createRefineBatchAndCopy(...args)); // 复用同一创建流程
   const rfPause = drawer.querySelector('#refinePause');
-  if (rfPause) rfPause.addEventListener('click', (...args) => applicationActions().tasks.toggleRefinePause(...args));
+  if (rfPause) rfPause.addEventListener('click', (...args) => f_applicationActions().tasks.toggleRefinePause(...args));
   const rfAbort = drawer.querySelector('#refineAbort');
-  if (rfAbort) rfAbort.addEventListener('click', (...args) => applicationActions().tasks.abortRefineTask(...args));
+  if (rfAbort) rfAbort.addEventListener('click', (...args) => f_applicationActions().tasks.abortRefineTask(...args));
   const devAbort = drawer.querySelector('#batchAbort');
-  if (devAbort) devAbort.addEventListener('click', (...args) => applicationActions().tasks.abortDevTask(...args));
+  if (devAbort) devAbort.addEventListener('click', (...args) => f_applicationActions().tasks.abortDevTask(...args));
   const sumAbort = drawer.querySelector('#summaryAbort');
-  if (sumAbort) sumAbort.addEventListener('click', (...args) => applicationActions().tasks.abortSummaryTask(...args));
+  if (sumAbort) sumAbort.addEventListener('click', (...args) => f_applicationActions().tasks.abortSummaryTask(...args));
   const trAbort = drawer.querySelector('#translateAbort');
-  if (trAbort) trAbort.addEventListener('click', (...args) => applicationActions().tasks.abortTranslateTask(...args));
+  if (trAbort) trAbort.addEventListener('click', (...args) => f_applicationActions().tasks.abortTranslateTask(...args));
   const rfRecopy = drawer.querySelector('#refineRecopy');
   if (rfRecopy) rfRecopy.addEventListener('click', async () => {
-    return applicationActions().app.recopyRefinePrompt();
+    return f_applicationActions().app.recopyRefinePrompt();
   });
-  bindCommitWidgets(drawer);
-  for (const el of drawer.querySelectorAll('[data-goto-item]')) {
-    el.addEventListener('click', () => applicationActions().app.openDrawer(el.dataset.gotoItem));
+  f_bindCommitWidgets(drawer);
+  for (const i_el of drawer.querySelectorAll('[data-goto-item]')) {
+    i_el.addEventListener('click', () => f_applicationActions().app.openDrawer(i_el.dataset.gotoItem));
   }
 }
 
 /* ---------- 条目详情：批量执行设置（依赖策略，REQ-20260906-002） ---------- */
 
-function depOptionsHtml(it) {
-  const { q, deps, items } = applicationActions().app.dependencyOptionsModel(it);
+function f_depOptionsHtml(it) {
+  const { q, deps, items } = f_applicationActions().app.dependencyOptionsModel(it);
   if (!items.length) return '<p class="muted small">没有匹配的条目</p>';
   return items.map((x) => `
     <label class="dep-option">
-      <input type="checkbox" value="${esc(x.id)}" ${deps.has(x.id) ? 'checked' : ''}>
+      <input type="checkbox" value="${f_esc(x.id)}" ${deps.has(x.id) ? 'checked' : ''}>
       <span class="state-dot s-${x.status}"></span>
-      <span class="cid dep-id">${esc(x.id)}</span>
-      <span class="dep-title">${esc(x.title)}</span>
+      <span class="cid dep-id">${f_esc(x.id)}</span>
+      <span class="dep-title">${f_esc(x.title)}</span>
     </label>`).join('');
 }
 
-function batchSettingsHtml(it) {
-  const { deps, lastRec, lastCx, cxModel, explicit, catalog } = applicationActions().app.batchSettingsModel(it);
+function f_batchSettingsHtml(it) {
+  const { deps, lastRec, lastCx, cxModel, explicit, catalog } = f_applicationActions().app.batchSettingsModel(it);
   return `
     <details class="dep-settings" id="depSettings">
       <summary>批量执行设置（依赖 ${deps.length} 项）</summary>
       <p class="muted small">前置条目人工验收完成后才自动实施；父子归属不算依赖。</p>
-      ${lastRec ? `<p class="small dep-last">最近 Zcode 执行：${window.ATBActions.tasks.RUN_RESULT_LABEL[lastRec.result] || esc(lastRec.result)} · ${fmtTime(lastRec.at)} · <span class="link" id="depOpenRecords" role="button">查看执行记录</span></p>` : ''}
-      ${lastCx ? `<p class="small dep-last">最近 Codex 执行：${window.ATBActions.dispatch.CX_PHASE_LABEL[lastCx.phase] || esc(lastCx.phase)} · ${fmtTime(lastCx.endedAt)}${cxModel ? ` · 模型 <code>${esc(cxModel.modelId)}</code> / ${esc(cxModel.reasoningEffort)}（${esc(window.ATBActions.dispatch.CX_SOURCE_LABEL[cxModel.source] || cxModel.source || '')}）` : ' · 历史记录未记录模型'} · <span class="link" id="depOpenCodexRun" data-cxrun="${esc(lastCx.runId)}" role="button">查看执行记录</span></p>` : ''}
-      ${it.modelPending ? `<div class="notice warn">模型配置待处理：${esc(window.ATBActions.dispatch.CX_PENDING_LABEL[it.modelPending.kind] || it.modelPending.kind)} —— ${esc(String(it.modelPending.summary || '').slice(0, 140))}。请到「设置 → 模型与推理强度」处理。</div>` : ''}
+      ${lastRec ? `<p class="small dep-last">最近 Zcode 执行：${window.ATBActions.tasks.RUN_RESULT_LABEL[lastRec.result] || f_esc(lastRec.result)} · ${f_fmtTime(lastRec.at)} · <span class="link" id="depOpenRecords" role="button">查看执行记录</span></p>` : ''}
+      ${lastCx ? `<p class="small dep-last">最近 Codex 执行：${window.ATBActions.dispatch.CX_PHASE_LABEL[lastCx.phase] || f_esc(lastCx.phase)} · ${f_fmtTime(lastCx.endedAt)}${cxModel ? ` · 模型 <code>${f_esc(cxModel.modelId)}</code> / ${f_esc(cxModel.reasoningEffort)}（${f_esc(window.ATBActions.dispatch.CX_SOURCE_LABEL[cxModel.source] || cxModel.source || '')}）` : ' · 历史记录未记录模型'} · <span class="link" id="depOpenCodexRun" data-cxrun="${f_esc(lastCx.runId)}" role="button">查看执行记录</span></p>` : ''}
+      ${it.modelPending ? `<div class="notice warn">模型配置待处理：${f_esc(window.ATBActions.dispatch.CX_PENDING_LABEL[it.modelPending.kind] || it.modelPending.kind)} —— ${f_esc(String(it.modelPending.summary || '').slice(0, 140))}。请到「设置 → 模型与推理强度」处理。</div>` : ''}
       <div class="dep-toolbar"><input id="depFilter" type="search" placeholder="搜索编号 / 标题过滤条目"></div>
-      <div class="dep-list" id="depList">${depOptionsHtml(it)}</div>
+      <div class="dep-list" id="depList">${f_depOptionsHtml(it)}</div>
       <div class="dep-foot">
         <span id="depError" class="dep-error"></span>
         <button type="button" class="btn" id="depSave">保存依赖</button>
@@ -3864,12 +3862,12 @@ function batchSettingsHtml(it) {
         </label>
         <div id="cxItemModelForm" class="cx-model-form">
           <label class="field-inline">模型
-            <input id="cxItemModelId" list="cxItemModelList" value="${esc((state.drawer.itemModel || {}).modelId || '')}" placeholder="模型 ID" size="24">
-            <datalist id="cxItemModelList">${catalog.map((m) => `<option value="${esc(m.slug)}">`).join('')}</datalist>
+            <input id="cxItemModelId" list="cxItemModelList" value="${f_esc((state.drawer.itemModel || {}).modelId || '')}" placeholder="模型 ID" size="24">
+            <datalist id="cxItemModelList">${catalog.map((m) => `<option value="${f_esc(m.slug)}">`).join('')}</datalist>
             <span class="muted small">不在目录中也可输入（标注尚未验证）</span>
           </label>
           <label class="field-inline">推理强度
-            <input id="cxItemEffortId" value="${esc((state.drawer.itemModel || {}).reasoningEffort || '')}" placeholder="如 high" size="12">
+            <input id="cxItemEffortId" value="${f_esc((state.drawer.itemModel || {}).reasoningEffort || '')}" placeholder="如 high" size="12">
           </label>
         </div>
         <div class="dep-foot">
@@ -3880,154 +3878,154 @@ function batchSettingsHtml(it) {
     </details>`;
 }
 
-function bindBatchSettings(drawer, it) {
+function f_bindBatchSettings(drawer, it) {
   const details = drawer.querySelector('#depSettings');
   if (!details) return;
-  details.addEventListener('toggle', () => { if (details.open) applicationActions().app.loadItemPolicy(it.id, (p) => paintItemPolicy(details, it, p)); });
+  details.addEventListener('toggle', () => { if (details.open) f_applicationActions().app.loadItemPolicy(it.id, (p) => f_paintItemPolicy(details, it, p)); });
   const filter = drawer.querySelector('#depFilter');
-  if (filter) filter.addEventListener('input', () => { applicationActions().app.setDependencyFilter(filter.value); details.querySelector('#depList').innerHTML = depOptionsHtml(it); });
+  if (filter) filter.addEventListener('input', () => { f_applicationActions().app.setDependencyFilter(filter.value); details.querySelector('#depList').innerHTML = f_depOptionsHtml(it); });
   drawer.querySelector('#depSave')?.addEventListener('click', () => {
     const ids = [...drawer.querySelectorAll('#depList input[type="checkbox"]:checked')].map((x) => x.value);
-    return applicationActions().app.saveDependencies(it.id, ids, (text) => { const err = drawer.querySelector('#depError'); if (err) err.textContent = text; });
+    return f_applicationActions().app.saveDependencies(it.id, ids, (text) => { const err = drawer.querySelector('#depError'); if (err) err.textContent = text; });
   });
-  drawer.querySelector('#depOpenCodexRun')?.addEventListener('click', (e) => { e.preventDefault(); applicationActions().app.openItemRun(e.currentTarget.dataset.cxrun); });
-  drawer.querySelector('#depOpenRecords')?.addEventListener('click', () => applicationActions().app.gotoRuns('develop'));
-  bindCxItemModel(drawer, it);
+  drawer.querySelector('#depOpenCodexRun')?.addEventListener('click', (e) => { e.preventDefault(); f_applicationActions().app.openItemRun(e.currentTarget.dataset.cxrun); });
+  drawer.querySelector('#depOpenRecords')?.addEventListener('click', () => f_applicationActions().app.gotoRuns('develop'));
+  f_bindCxItemModel(drawer, it);
 }
 
 // REQ-20260906-024：条目级「Codex 模型」折叠区交互（保存仅影响本项后续新执行）
-function syncItemModelForm(scope) {
+function f_syncItemModelForm(scope) {
   const mode = scope.querySelector('#cxItemModelMode');
   const form = scope.querySelector('#cxItemModelForm');
   if (mode && form) form.style.display = mode.value === 'explicit' ? '' : 'none';
 }
 
-function bindCxItemModel(drawer, it) {
+function f_bindCxItemModel(drawer, it) {
   const scope = drawer.querySelector('#cxItemModel');
   if (!scope) return;
   const mode = scope.querySelector('#cxItemModelMode');
-  if (mode) mode.addEventListener('change', () => syncItemModelForm(scope));
-  scope.querySelector('#cxItemModelSave')?.addEventListener('click', () => applicationActions().app.saveItemModel(it.id, {
+  if (mode) mode.addEventListener('change', () => f_syncItemModelForm(scope));
+  scope.querySelector('#cxItemModelSave')?.addEventListener('click', () => f_applicationActions().app.saveItemModel(it.id, {
     mode: mode.value, modelId: scope.querySelector('#cxItemModelId').value, reasoningEffort: scope.querySelector('#cxItemEffortId').value,
   }, (text) => { const err = scope.querySelector('#cxItemModelError'); if (err) err.textContent = text; }));
 }
 
 /* ---------- 事件绑定与启动 ---------- */
 
-$('#cxPendingBadge').addEventListener('click', () => applicationActions().app.setView('settings'));
-$('#btnNew').addEventListener('click', () => openModal());
-$('#modalClose').addEventListener('click', closeModal);
-$('#modalCancel').addEventListener('click', closeModal);
-$('#newForm').addEventListener('submit', submitNew);
-$('#fSubmitAccept').addEventListener('click', () => submitNew({ preventDefault() {} }, { accept: true }));
-$('#fType').addEventListener('change', () => syncNewFormFields());
-$('#fShotPick').addEventListener('click', () => {
-  if (!applicationActions().app.shotControls().busy) $('#fShotFile').click();
+f_$('#cxPendingBadge').addEventListener('click', () => f_applicationActions().app.setView('settings'));
+f_$('#btnNew').addEventListener('click', () => f_openModal());
+f_$('#modalClose').addEventListener('click', f_closeModal);
+f_$('#modalCancel').addEventListener('click', f_closeModal);
+f_$('#newForm').addEventListener('submit', f_submitNew);
+f_$('#fSubmitAccept').addEventListener('click', () => f_submitNew({ preventDefault() {} }, { accept: true }));
+f_$('#fType').addEventListener('change', () => f_syncNewFormFields());
+f_$('#fShotPick').addEventListener('click', () => {
+  if (!f_applicationActions().app.shotControls().busy) f_$('#fShotFile').click();
 });
-$('#fShotFile').addEventListener('change', async () => {
-  const input = $('#fShotFile');
+f_$('#fShotFile').addEventListener('change', async () => {
+  const input = f_$('#fShotFile');
   const files = [...(input.files || [])];
   input.value = ''; // 复位以允许再次选择同一文件
-  for (const f of files) await addShotFile(f);
+  for (const f of files) await f_addShotFile(f);
 });
 document.addEventListener('paste', (e) => {
-  if ($('#modalWrap').classList.contains('hidden') || !applicationActions().app.shotControls($('#fType').value).pasteAllowed) return;
-  const items = applicationActions().app.clipboardImages(e.clipboardData?.items);
+  if (f_$('#modalWrap').classList.contains('hidden') || !f_applicationActions().app.shotControls(f_$('#fType').value).pasteAllowed) return;
+  const items = f_applicationActions().app.clipboardImages(e.clipboardData?.items);
   if (!items.length) return; // 纯文本粘贴走默认行为（标题 / 描述输入不受影响）
   e.preventDefault();
   for (const it of items) {
     const file = it.getAsFile ? it.getAsFile() : null;
-    if (file) void addShotFile(file, window.ATBActions.items.shotPasteName(file)); // 自动命名 paste-<时间戳>.<后缀>
+    if (file) void f_addShotFile(file, window.ATBActions.items.shotPasteName(file)); // 自动命名 paste-<时间戳>.<后缀>
   }
 });
 // REQ-20260910-017：截图预览关闭——顶部关闭按钮；遮罩空白处点击关闭（点击图片本身 /
 // 按钮不关闭，背景新建表单被遮罩覆盖不可操作）；双击 / 键盘入口的绑定在 renderShots 内随
 // 缩略图列表重建，Esc / Tab 走 onShotPreviewKey 窗口捕获（打开时注册、关闭时移除）
-$('#shotPreviewClose')?.addEventListener('click', () => shotPreviewClose());
-$('#shotPreview')?.addEventListener('click', (e) => {
+f_$('#shotPreviewClose')?.addEventListener('click', () => f_shotPreviewClose());
+f_$('#shotPreview')?.addEventListener('click', (e) => {
   if (e.target && e.target.closest && e.target.closest('button, img')) return; // 图片与按钮本身不关闭
-  shotPreviewClose(); // 点在遮罩空白处：仅关闭预览
+  f_shotPreviewClose(); // 点在遮罩空白处：仅关闭预览
 });
-$('#acceptSelected').addEventListener('click', () => applicationActions().acceptItems([...state.acceptance.selected]));
-$('#planAdd').addEventListener('click', () => applicationActions().moveToPlan([...state.plan.selected])); // REQ-20260908-018：批量移入计划
-$('#planReject').addEventListener('click', () => applicationActions().rejectToSubmitted([...state.plan.selected])); // REQ-20260908-027：批量驳回待接受
-$('#planRemove').addEventListener('click', () => applicationActions().removeFromPlan([...state.impl.selected])); // REQ-20260908-010：批量移出计划
-$('#selectOperable').addEventListener('click', (...args) => applicationActions().app.selectOperable(...args));
-$('#selectNone').addEventListener('click', (...args) => applicationActions().app.deselectOperable(...args)); // REQ-20260908-027：全不选（仅当前档）
-$('#laneQuickEntry')?.addEventListener('click', laneQuickCreate);
-$('#mask').addEventListener('click', (...args) => applicationActions().app.closeDrawer(...args));
-$('#confirmPanelClose')?.addEventListener('click', () => applicationActions().app.closeConfirmPanel());
-$('#confirmPanelErrorClose')?.addEventListener('click', () => applicationActions().app.closeConfirmPanel());
-$('#confirmPanelErrorRetry')?.addEventListener('click', () => applicationActions().app.loadConfirmDetail());
-bindConfirmMsgClearOnInput(); // BUG-20261031-002：面板内输入即清空上次动作反馈（静态壳容器一次性绑定）
-document.addEventListener('contextmenu', onDocCtxMenu);
-document.addEventListener('keydown', onGlobalKeydown); // REQ-20260910-007：全局单键快捷键唯一注册点（具名处理器定义于绑定区之前）
+f_$('#acceptSelected').addEventListener('click', () => f_applicationActions().acceptItems([...state.acceptance.selected]));
+f_$('#planAdd').addEventListener('click', () => f_applicationActions().moveToPlan([...state.plan.selected])); // REQ-20260908-018：批量移入计划
+f_$('#planReject').addEventListener('click', () => f_applicationActions().rejectToSubmitted([...state.plan.selected])); // REQ-20260908-027：批量驳回待接受
+f_$('#planRemove').addEventListener('click', () => f_applicationActions().removeFromPlan([...state.impl.selected])); // REQ-20260908-010：批量移出计划
+f_$('#selectOperable').addEventListener('click', (...args) => f_applicationActions().app.selectOperable(...args));
+f_$('#selectNone').addEventListener('click', (...args) => f_applicationActions().app.deselectOperable(...args)); // REQ-20260908-027：全不选（仅当前档）
+f_$('#laneQuickEntry')?.addEventListener('click', f_laneQuickCreate);
+f_$('#mask').addEventListener('click', (...args) => f_applicationActions().app.closeDrawer(...args));
+f_$('#confirmPanelClose')?.addEventListener('click', () => f_applicationActions().app.closeConfirmPanel());
+f_$('#confirmPanelErrorClose')?.addEventListener('click', () => f_applicationActions().app.closeConfirmPanel());
+f_$('#confirmPanelErrorRetry')?.addEventListener('click', () => f_applicationActions().app.loadConfirmDetail());
+f_bindConfirmMsgClearOnInput(); // BUG-20261031-002：面板内输入即清空上次动作反馈（静态壳容器一次性绑定）
+document.addEventListener('contextmenu', f_onDocCtxMenu);
+document.addEventListener('keydown', f_onGlobalKeydown); // REQ-20260910-007：全局单键快捷键唯一注册点（具名处理器定义于绑定区之前）
 // 帮助面板入口接线（顶栏按钮 / 关闭按钮 / 遮罩点击，均走 open/closeShortcutHelp 同一守卫）
-$('#btnShortcuts')?.addEventListener('click', openShortcutHelp);
-$('#shortcutHelpClose')?.addEventListener('click', closeShortcutHelp);
-$('#shortcutHelpWrap')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) closeShortcutHelp(); });
-$('#btnInit').addEventListener('click', () => applicationActions().app.initializeBoard());
-$('#projectSel').addEventListener('change', (...args) => applicationActions().app.changeProject(args[0].target.value));
-$('#btnProjManage').addEventListener('click', openProjPanel);
-$('#btnGlobal')?.addEventListener('click', openGlobalPanel);
-bindGlobalPanelOnce();
-$('#btnOpenProjManage')?.addEventListener('click', openProjPanel);
-$('#projClose').addEventListener('click', (...args) => applicationActions().app.closeProjectPanel(...args));
-$('#projCancel').addEventListener('click', (...args) => applicationActions().app.closeProjectPanel(...args));
-$('#projForm').addEventListener('submit', submitProjForm);
-$('#projRemoveOk').addEventListener('click', (...args) => applicationActions().app.confirmRemoveProject(...args));
-$('#projRemoveCancel').addEventListener('click', (...args) => applicationActions().app.hideRemoveConfirm(...args)); // 取消不改变列表
-$('#projScanBtn').addEventListener('click', () => applicationActions().app.scanProjPanel());
-$('#projRemoveMissingBtn').addEventListener('click', (...args) => applicationActions().app.showBatchRemoveConfirm(...args));
-$('#projBatchOk').addEventListener('click', (...args) => applicationActions().app.confirmBatchRemove(...args));
-$('#projBatchCancel').addEventListener('click', () => { // 取消不产生任何变更
-  applicationActions().app.hideBatchRemoveConfirm();
-  projNotice('已取消，项目列表未变更。');
+f_$('#btnShortcuts')?.addEventListener('click', f_openShortcutHelp);
+f_$('#shortcutHelpClose')?.addEventListener('click', f_closeShortcutHelp);
+f_$('#shortcutHelpWrap')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) f_closeShortcutHelp(); });
+f_$('#btnInit').addEventListener('click', () => f_applicationActions().app.initializeBoard());
+f_$('#projectSel').addEventListener('change', (...args) => f_applicationActions().app.changeProject(args[0].target.value));
+f_$('#btnProjManage').addEventListener('click', f_openProjPanel);
+f_$('#btnGlobal')?.addEventListener('click', f_openGlobalPanel);
+f_bindGlobalPanelOnce();
+f_$('#btnOpenProjManage')?.addEventListener('click', f_openProjPanel);
+f_$('#projClose').addEventListener('click', (...args) => f_applicationActions().app.closeProjectPanel(...args));
+f_$('#projCancel').addEventListener('click', (...args) => f_applicationActions().app.closeProjectPanel(...args));
+f_$('#projForm').addEventListener('submit', f_submitProjForm);
+f_$('#projRemoveOk').addEventListener('click', (...args) => f_applicationActions().app.confirmRemoveProject(...args));
+f_$('#projRemoveCancel').addEventListener('click', (...args) => f_applicationActions().app.hideRemoveConfirm(...args)); // 取消不改变列表
+f_$('#projScanBtn').addEventListener('click', () => f_applicationActions().app.scanProjPanel());
+f_$('#projRemoveMissingBtn').addEventListener('click', (...args) => f_applicationActions().app.showBatchRemoveConfirm(...args));
+f_$('#projBatchOk').addEventListener('click', (...args) => f_applicationActions().app.confirmBatchRemove(...args));
+f_$('#projBatchCancel').addEventListener('click', () => { // 取消不产生任何变更
+  f_applicationActions().app.hideBatchRemoveConfirm();
+  f_projNotice('已取消，项目列表未变更。');
 });
-$('#projList').addEventListener('click', projListClick);
-$('#editClose')?.addEventListener('click', () => { applicationActions().app.requestClosePanel('edit'); }); // 保存中禁止关闭
-$('#editCancel')?.addEventListener('click', () => { applicationActions().app.requestClosePanel('edit'); }); // 取消不保存、不发写请求
-$('#editForm')?.addEventListener('submit', (e) => { e.preventDefault(); applicationActions().items.submitEditPanel(); });
-$('#eTitle')?.addEventListener('keydown', (e) => { // 标题 Enter 发起保存（preventDefault 防与表单 submit 双触发）
-  if (e.key === 'Enter') { e.preventDefault(); applicationActions().items.submitEditPanel(); }
+f_$('#projList').addEventListener('click', f_projListClick);
+f_$('#editClose')?.addEventListener('click', () => { f_applicationActions().app.requestClosePanel('edit'); }); // 保存中禁止关闭
+f_$('#editCancel')?.addEventListener('click', () => { f_applicationActions().app.requestClosePanel('edit'); }); // 取消不保存、不发写请求
+f_$('#editForm')?.addEventListener('submit', (e) => { e.preventDefault(); f_applicationActions().items.submitEditPanel(); });
+f_$('#eTitle')?.addEventListener('keydown', (e) => { // 标题 Enter 发起保存（preventDefault 防与表单 submit 双触发）
+  if (e.key === 'Enter') { e.preventDefault(); f_applicationActions().items.submitEditPanel(); }
 });
 // 描述文本域不接管 Enter（保持换行）；点击面板外不关闭（无遮罩，仅 ✕ / 取消 / Esc 关闭）
-$('#editRetry')?.addEventListener('click', () => applicationActions().items.loadEditContent()); // 读取失败重试：重新拉当前已保存内容
-$('#editErrorClose')?.addEventListener('click', () => applicationActions().app.closeEditPanel());
-$('#holdPanelClose')?.addEventListener('click', () => { applicationActions().app.requestClosePanel('hold'); });
-$('#holdPanelCancel')?.addEventListener('click', () => { applicationActions().app.requestClosePanel('hold'); });
-$('#holdPanelErrorClose')?.addEventListener('click', () => applicationActions().app.closeHoldPanel());
-$('#holdPanelRetry')?.addEventListener('click', () => applicationActions().holds.loadHoldQuestions());
-$('#holdForm')?.addEventListener('submit', (e) => { e.preventDefault(); return applicationActions().holds.saveHoldAnswers(); });
+f_$('#editRetry')?.addEventListener('click', () => f_applicationActions().items.loadEditContent()); // 读取失败重试：重新拉当前已保存内容
+f_$('#editErrorClose')?.addEventListener('click', () => f_applicationActions().app.closeEditPanel());
+f_$('#holdPanelClose')?.addEventListener('click', () => { f_applicationActions().app.requestClosePanel('hold'); });
+f_$('#holdPanelCancel')?.addEventListener('click', () => { f_applicationActions().app.requestClosePanel('hold'); });
+f_$('#holdPanelErrorClose')?.addEventListener('click', () => f_applicationActions().app.closeHoldPanel());
+f_$('#holdPanelRetry')?.addEventListener('click', () => f_applicationActions().holds.loadHoldQuestions());
+f_$('#holdForm')?.addEventListener('submit', (e) => { e.preventDefault(); return f_applicationActions().holds.saveHoldAnswers(); });
 // 操作切换 / 路径修改重置初始化确认步（目标位置可能已变，须重新解析确认）
-$('#projMode').addEventListener('change', () => {
-  applicationActions().app.projectPreviewInput($('#projMode').value);
+f_$('#projMode').addEventListener('change', () => {
+  f_applicationActions().app.projectPreviewInput(f_$('#projMode').value);
 });
-$('#projPath').addEventListener('input', () => {
-  applicationActions().app.projectPreviewInput(undefined, true);
+f_$('#projPath').addEventListener('input', () => {
+  f_applicationActions().app.projectPreviewInput(undefined, true);
 });
 for (const b of document.querySelectorAll('.view-tab')) {
-  b.addEventListener('click', () => applicationActions().app.setView(b.dataset.view));
+  b.addEventListener('click', () => f_applicationActions().app.setView(b.dataset.view));
 }
-$('#filterBar')?.addEventListener('click', (e) => {
+f_$('#filterBar')?.addEventListener('click', (e) => {
   const chip = e.target.closest?.('.filter-chip');
   if (!chip) return;
-  applicationActions().app.changeRequirementFilter(chip.dataset.filter);
+  f_applicationActions().app.changeRequirementFilter(chip.dataset.filter);
 });
-const reqSortSel = $('#reqSort');
+const reqSortSel = f_$('#reqSort');
 if (reqSortSel) {
   // BUG-20261021-001：此处执行时 action 桥尚未就绪、state 为空，不再对选择器赋值
   // （曾把 value 置空且 boot 后无人回写）；初始值由 HTML 默认选项承载，
   // 记忆恢复后的回显收敛到 syncReqSortVisibility。
   reqSortSel.addEventListener('change', () => {
-    applicationActions().app.changeRequirementSort(reqSortSel.value);
+    f_applicationActions().app.changeRequirementSort(reqSortSel.value);
   });
 }
 
 /* ---------- 设置模块（REQ-20260907-004；BUG-20260909-002 精简：模型/强度配置与运行环境检查移除） ---------- */
 
-function taskSettingsHtml(ts) {
-  const { autoPlan, litenviEnabled } = applicationActions().app.taskSettingsModel(ts);
+function f_taskSettingsHtml(ts) {
+  const { autoPlan, litenviEnabled } = f_applicationActions().app.taskSettingsModel(ts);
   return `
     <section class="cx-config task-settings">
       <h4>批量任务</h4>
@@ -4053,8 +4051,8 @@ function taskSettingsHtml(ts) {
     </section>`;
 }
 
-function taskSettingsAreaHtml() {
-  const model = applicationActions().app.taskSettingsModel();
+function f_taskSettingsAreaHtml() {
+  const model = f_applicationActions().app.taskSettingsModel();
   if (model.loading) {
     return `
     <section class="cx-config task-settings" aria-busy="true">
@@ -4066,15 +4064,15 @@ function taskSettingsAreaHtml() {
     return `
     <section class="cx-config task-settings">
       <h4>批量任务</h4>
-      <div class="notice err">任务设置加载失败：${esc(model.error)} <button type="button" class="btn small" id="tsRetry">重试</button></div>
+      <div class="notice err">任务设置加载失败：${f_esc(model.error)} <button type="button" class="btn small" id="tsRetry">重试</button></div>
     </section>`;
   }
   const ts = state.tasks.settings;
-  return taskSettingsHtml(ts);
+  return f_taskSettingsHtml(ts);
 }
 
-function gitWorkflowDescHtml(mainBranch) {
-  const mb = esc(applicationActions().app.mainBranchLabel(mainBranch));
+function f_gitWorkflowDescHtml(mainBranch) {
+  const mb = f_esc(f_applicationActions().app.mainBranchLabel(mainBranch));
   return `
       <p class="muted small" style="margin:0 0 2px">采用 dev + main 双分支协作：</p>
       <ul class="muted small" style="margin:2px 0 4px;padding-left:18px">
@@ -4083,8 +4081,8 @@ function gitWorkflowDescHtml(mainBranch) {
       </ul>`;
 }
 
-function gitWorkflowAreaHtml() {
-  const { g, d, onDev, switchDisabled, notRepo: missingRepo } = applicationActions().app.gitWorkflowModel();
+function f_gitWorkflowAreaHtml() {
+  const { g, d, onDev, switchDisabled, notRepo: missingRepo } = f_applicationActions().app.gitWorkflowModel();
   if (g.loading) {
     return `
     <section class="cx-config git-workflow" aria-busy="true">
@@ -4096,12 +4094,12 @@ function gitWorkflowAreaHtml() {
     return `
     <section class="cx-config git-workflow">
       <h4>Git 工作流</h4>
-      <div class="notice err">Git 状态加载失败：${esc(g.error)} <button type="button" class="btn small" id="gwRetry">重试</button></div>
+      <div class="notice err">Git 状态加载失败：${f_esc(g.error)} <button type="button" class="btn small" id="gwRetry">重试</button></div>
     </section>`;
   }
   const statusLine = missingRepo
     ? '当前分支：—（不是 git 仓库）'
-    : `当前分支：<span>${esc(d.branch || '未知')}</span> · dev 分支：<span>${d.devExists ? '已存在' : '未创建'}</span>`;
+    : `当前分支：<span>${f_esc(d.branch || '未知')}</span> · dev 分支：<span>${d.devExists ? '已存在' : '未创建'}</span>`;
   const btn = onDev
     ? `<button type="button" class="btn" id="gwInit" disabled>已在 dev 分支</button>`
     : `<button type="button" class="btn primary" id="gwInit"${switchDisabled ? ' disabled' : ''}>切换至 dev 分支</button>`;
@@ -4111,7 +4109,7 @@ function gitWorkflowAreaHtml() {
   return `
     <section class="cx-config git-workflow">
       <h4>Git 工作流</h4>
-      ${gitWorkflowDescHtml(d.mainBranch)}
+      ${f_gitWorkflowDescHtml(d.mainBranch)}
       ${notRepo}
       <div class="ts-block"><p style="margin:2px 0 0">${statusLine}</p></div>
       <div class="dep-toolbar">
@@ -4123,39 +4121,39 @@ function gitWorkflowAreaHtml() {
 
 const homepageSettings = {};
 window.addEventListener('atb:publish-settings', (event) => {
-  applicationActions().settings.receivePublishSettings(event.detail);
+  f_applicationActions().settings.receivePublishSettings(event.detail);
 });
-function homepageSettingsHtml() {
-  const { name, description, architectureDescription, rootDirectory, projectId, project, valuesVersion, loading, disabled, saveLabel, retryHidden, returnAvailable, message } = applicationActions().settings.homepagePresentation();
-  return `<section class="cx-config homepage" data-project="${esc(project)}" data-values-version="${valuesVersion}"><h4>${esc(name)}</h4>
-    <p>${esc(description)}</p>
+function f_homepageSettingsHtml() {
+  const { name, description, architectureDescription, rootDirectory, projectId, project, valuesVersion, loading, disabled, saveLabel, retryHidden, returnAvailable, message } = f_applicationActions().settings.homepagePresentation();
+  return `<section class="cx-config homepage" data-project="${f_esc(project)}" data-values-version="${valuesVersion}"><h4>${f_esc(name)}</h4>
+    <p>${f_esc(description)}</p>
     <p role="status" id="homepageLoading"${loading ? '' : ' hidden'}>正在读取官网配置…</p>
-    <label class="field">官网仓库根目录<input id="homepageRoot" value="${esc(rootDirectory)}" placeholder="完整绝对路径"${disabled ? ' disabled' : ''}></label>
-    <label class="field">官网产品 id 映射（当前项目）<input id="homepageProductId" value="${esc(projectId)}" placeholder="留空＝默认取项目目录名"${disabled ? ' disabled' : ''}></label>
-    <p>${esc(architectureDescription)}</p>
+    <label class="field">官网仓库根目录<input id="homepageRoot" value="${f_esc(rootDirectory)}" placeholder="完整绝对路径"${disabled ? ' disabled' : ''}></label>
+    <label class="field">官网产品 id 映射（当前项目）<input id="homepageProductId" value="${f_esc(projectId)}" placeholder="留空＝默认取项目目录名"${disabled ? ' disabled' : ''}></label>
+    <p>${f_esc(architectureDescription)}</p>
     <button type="button" class="btn primary" id="homepageSave"${disabled ? ' disabled' : ''}>${saveLabel}</button>
     <button type="button" class="btn" id="homepageRetry"${retryHidden ? ' hidden' : ''}>重新读取</button>
     ${returnAvailable ? '<button type="button" class="btn" id="homepageReturn">返回发布</button>' : ''}
-    <p role="status" id="homepageStatus">${esc(message)}</p></section>`;
+    <p role="status" id="homepageStatus">${f_esc(message)}</p></section>`;
 }
-function bindHomepageSettings(view) {
+function f_bindHomepageSettings(view) {
   const section = view.querySelector('.homepage');
   if (!section || section.dataset.bound) return;
   section.dataset.bound = 'true';
-  view.querySelector('#homepageRetry').addEventListener('click', () => applicationActions().app.retryConfiguration('homepage', () => paintSettingsView(view)));
+  view.querySelector('#homepageRetry').addEventListener('click', () => f_applicationActions().app.retryConfiguration('homepage', () => f_paintSettingsView(view)));
   view.querySelector('#homepageSave').addEventListener('click', async () => {
-    const pending = applicationActions().settings.saveHomepageSettings({
+    const pending = f_applicationActions().settings.saveHomepageSettings({
       rootDirectory: view.querySelector('#homepageRoot').value,
       projectId: view.querySelector('#homepageProductId').value,
     });
-    renderHomepageSettingsStatus(view);
+    f_renderHomepageSettingsStatus(view);
     await pending;
-    renderHomepageSettingsStatus(view);
+    f_renderHomepageSettingsStatus(view);
   });
-  view.querySelector('#homepageReturn')?.addEventListener('click', () => applicationActions().settings.returnToRelease());
+  view.querySelector('#homepageReturn')?.addEventListener('click', () => f_applicationActions().settings.returnToRelease());
 }
-function renderHomepageSettingsStatus(view) {
-  const data = applicationActions().settings.homepagePresentation();
+function f_renderHomepageSettingsStatus(view) {
+  const data = f_applicationActions().settings.homepagePresentation();
   const section = view.querySelector('.homepage');
   if (section.dataset.project !== data.project) return;
   if (section.dataset.valuesVersion !== String(data.valuesVersion)) {
@@ -4172,39 +4170,39 @@ function renderHomepageSettingsStatus(view) {
   view.querySelector('#homepageStatus').textContent = data.message;
 }
 
-function dispatchSettingsAreaHtml() {
+function f_dispatchSettingsAreaHtml() {
   if (!state.codex.settingsError) return '';
   return `
     <section class="cx-config dispatch-settings">
       <h4>派发设置</h4>
-      <div class="notice err">派发设置加载失败：${esc(state.codex.settingsError)} <button type="button" class="btn small" id="csRetry">重试</button></div>
+      <div class="notice err">派发设置加载失败：${f_esc(state.codex.settingsError)} <button type="button" class="btn small" id="csRetry">重试</button></div>
     </section>`;
 }
 
-function paintSettingsView(view) {
+function f_paintSettingsView(view) {
   // 保留输入框自身的内容；其他分区重绘时不建立或同步输入草稿。
   const homepage = view.querySelector('.homepage');
   view.innerHTML = `
     <div class="drawer-body settings-body">
-      ${dispatchSettingsAreaHtml()}
-      ${homepageSettingsHtml()}
-      ${releaseTargetSettingsHtml()}
-      ${taskSettingsAreaHtml()}
-      ${gitWorkflowAreaHtml()}
-      ${layoutMigrationAreaHtml()}
+      ${f_dispatchSettingsAreaHtml()}
+      ${f_homepageSettingsHtml()}
+      ${f_releaseTargetSettingsHtml()}
+      ${f_taskSettingsAreaHtml()}
+      ${f_gitWorkflowAreaHtml()}
+      ${f_layoutMigrationAreaHtml()}
     </div>`;
   const nextHomepage = view.querySelector('.homepage');
   if (homepage && homepage.dataset.project === nextHomepage.dataset.project
       && homepage.dataset.valuesVersion === nextHomepage.dataset.valuesVersion) nextHomepage.replaceWith(homepage);
-  renderHomepageSettingsStatus(view);
-  bindSettingsView(view);
-  bindHomepageSettings(view);
-  bindReleaseTargetSettings(view);
+  f_renderHomepageSettingsStatus(view);
+  f_bindSettingsView(view);
+  f_bindHomepageSettings(view);
+  f_bindReleaseTargetSettings(view);
 }
 
 const releaseTargetSettings = {};
-function releaseTargetSettingsHtml() {
-  const { rt, loading, disabled, credentialsMissing } = applicationActions().settings.releaseTargetPresentation();
+function f_releaseTargetSettingsHtml() {
+  const { rt, loading, disabled, credentialsMissing } = f_applicationActions().settings.releaseTargetPresentation();
   const opt = (val, label, desc) => `
       <label class="rt-opt"><input type="radio" name="releaseTarget" value="${val}"${rt.value === val ? ' checked' : ''}${disabled ? ' disabled' : ''}>
         <span class="rt-opt-body"><strong>${label}</strong><span class="muted small">${desc}</span></span></label>`;
@@ -4219,25 +4217,25 @@ function releaseTargetSettingsHtml() {
     <div class="dep-toolbar">
       <button type="button" class="btn primary" id="rtSave"${disabled ? ' disabled' : ''}>${rt.busy ? '保存中…' : '保存'}</button>
       ${rt.error ? '<button type="button" class="btn" id="rtRetry">重新读取</button>' : ''}
-      <span class="muted small" role="status">${esc(rt.error || rt.message)}</span>
+      <span class="muted small" role="status">${f_esc(rt.error || rt.message)}</span>
     </div>
   </section>`;
 }
-function bindReleaseTargetSettings(view) {
+function f_bindReleaseTargetSettings(view) {
   const rt = releaseTargetSettings;
-  view.querySelectorAll('input[name="releaseTarget"]').forEach((el) => {
-    el.addEventListener('change', () => {
-      applicationActions().settings.updateReleaseTarget(el.value);
-      paintSettingsView(view);
+  view.querySelectorAll('input[name="releaseTarget"]').forEach((i_el) => {
+    i_el.addEventListener('change', () => {
+      f_applicationActions().settings.updateReleaseTarget(i_el.value);
+      f_paintSettingsView(view);
     });
   });
-  view.querySelector('#rtRetry')?.addEventListener('click', () => applicationActions().app.retryConfiguration('release', () => paintSettingsView(view)));
-  view.querySelector('#rtSave')?.addEventListener('click', () => applicationActions().settings.saveReleaseTargetSettings(
+  view.querySelector('#rtRetry')?.addEventListener('click', () => f_applicationActions().app.retryConfiguration('release', () => f_paintSettingsView(view)));
+  view.querySelector('#rtSave')?.addEventListener('click', () => f_applicationActions().settings.saveReleaseTargetSettings(
     view.querySelector('input[name="releaseTarget"]:checked')?.value));
 }
 
-function layoutMigrationAreaHtml() {
-  const { l, d, migrateDisabled, legacy, label } = applicationActions().app.layoutPresentation();
+function f_layoutMigrationAreaHtml() {
+  const { l, d, migrateDisabled, legacy, label } = f_applicationActions().app.layoutPresentation();
   if (l.loading) {
     return `
     <section class="cx-config layout-migration" aria-busy="true">
@@ -4249,7 +4247,7 @@ function layoutMigrationAreaHtml() {
     return `
     <section class="cx-config layout-migration">
       <h4>数据布局迁移</h4>
-      <div class="notice err">布局检测失败：${esc(l.error)} <button type="button" class="btn small" id="lmRetry">重试</button></div>
+      <div class="notice err">布局检测失败：${f_esc(l.error)} <button type="button" class="btn small" id="lmRetry">重试</button></div>
     </section>`;
   }
   const btn = legacy
@@ -4259,7 +4257,7 @@ function layoutMigrationAreaHtml() {
     <section class="cx-config layout-migration">
       <h4>数据布局迁移</h4>
       <p class="muted small">用户数据（条目文档）在 agent-team-board/data/ 随 git 提交；应用数据（状态、账本）在 agent-team-board/runtime/ 本地留存、不进 git。</p>
-      <div class="ts-block"><p style="margin:2px 0 0">${esc(d.hint)}</p></div>
+      <div class="ts-block"><p style="margin:2px 0 0">${f_esc(d.hint)}</p></div>
       <div class="dep-toolbar">
         ${btn}
         <span class="muted small" id="lmStatus" role="status"></span>
@@ -4267,36 +4265,36 @@ function layoutMigrationAreaHtml() {
     </section>`;
 }
 
-async function renderSettingsView() {
-  if (!$('#settingsView')) return;
-  return applicationActions().settings.renderSettingsView();
+async function f_renderSettingsView() {
+  if (!f_$('#settingsView')) return;
+  return f_applicationActions().settings.renderSettingsView();
 }
 
-function bindSettingsView(view) {
-  const paint = () => paintSettingsView(view);
-  view.querySelector('#csRetry')?.addEventListener('click', () => applicationActions().app.retrySettingsSection('dispatch', paint));
-  view.querySelector('#tsRetry')?.addEventListener('click', () => renderSettingsView());
+function f_bindSettingsView(view) {
+  const paint = () => f_paintSettingsView(view);
+  view.querySelector('#csRetry')?.addEventListener('click', () => f_applicationActions().app.retrySettingsSection('dispatch', paint));
+  view.querySelector('#tsRetry')?.addEventListener('click', () => f_renderSettingsView());
   const tsStatus = view.querySelector('#tsStatus'), tsSave = view.querySelector('#tsSave');
   view.querySelector('#tsAutoPlan')?.addEventListener('change', () => { if (tsStatus) tsStatus.textContent = '有未保存的更改'; });
   view.querySelector('#tsLitenvi')?.addEventListener('change', () => { if (tsStatus) tsStatus.textContent = '有未保存的更改'; });
-  tsSave?.addEventListener('click', () => applicationActions().app.saveTaskSettings(view.querySelector('#tsAutoPlan')?.checked,
+  tsSave?.addEventListener('click', () => f_applicationActions().app.saveTaskSettings(view.querySelector('#tsAutoPlan')?.checked,
     (text) => { if (tsStatus) tsStatus.textContent = text; }, (busy) => { tsSave.disabled = busy; tsSave.textContent = busy ? '保存中…' : '保存批量任务设置'; }, view.querySelector('#tsLitenvi')?.value === 'true'));
-  for (const [id, kind] of [['#lmRetry', 'layout'], ['#gwRetry', 'git']]) view.querySelector(id)?.addEventListener('click', () => applicationActions().app.retrySettingsSection(kind, paint));
+  for (const [id, kind] of [['#lmRetry', 'layout'], ['#gwRetry', 'git']]) view.querySelector(id)?.addEventListener('click', () => f_applicationActions().app.retrySettingsSection(kind, paint));
   const lmMigrate = view.querySelector('#lmMigrate');
-  lmMigrate?.addEventListener('click', () => applicationActions().app.migrateDataLayout(paint, (text) => { const el = view.querySelector('#lmStatus'); if (el) el.textContent = text; }, (busy) => { lmMigrate.disabled = busy; }));
+  lmMigrate?.addEventListener('click', () => f_applicationActions().app.migrateDataLayout(paint, (text) => { const i_el = view.querySelector('#lmStatus'); if (i_el) i_el.textContent = text; }, (busy) => { lmMigrate.disabled = busy; }));
   const gwInit = view.querySelector('#gwInit');
-  gwInit?.addEventListener('click', () => applicationActions().app.switchDevelopmentBranch(paint, (text) => { const el = view.querySelector('#gwStatus'); if (el) el.textContent = text; }, (busy) => { gwInit.disabled = busy; }));
+  gwInit?.addEventListener('click', () => f_applicationActions().app.switchDevelopmentBranch(paint, (text) => { const i_el = view.querySelector('#gwStatus'); if (i_el) i_el.textContent = text; }, (busy) => { gwInit.disabled = busy; }));
 }
 
 /* ---------- 启动 ---------- */
 
-async function boot() {
-  return applicationActions().app.boot(new URLSearchParams(location.search));
+async function f_boot() {
+  return f_applicationActions().app.boot(new URLSearchParams(location.search));
 }
 
 window.addEventListener('atb:open-req', (e) => {
   const id = e.detail && e.detail.id;
-  if (id) applicationActions().app.openDrawer(id);
+  if (id) f_applicationActions().app.openDrawer(id);
 });
 
 window.addEventListener('atb:oncall-state', () => window.ATBActions.board.saveViewSnapshot({ state }));
@@ -4310,58 +4308,58 @@ window.addEventListener('atb:build-state', () => window.ATBActions.board.saveVie
 window.addEventListener('atb:open-item', (e) => {
   const id = e.detail && e.detail.id;
   if (id) {
-    applicationActions().app.setView('status');
-    applicationActions().app.openDrawer(id);
+    f_applicationActions().app.setView('status');
+    f_applicationActions().app.openDrawer(id);
   }
 });
 
-window.addEventListener('atb:goto-view', (e) => applicationActions().app.navigateViewEvent(e.detail));
+window.addEventListener('atb:goto-view', (e) => f_applicationActions().app.navigateViewEvent(e.detail));
 
 /* ---------- 启动时序（REQ-20261007-001 起看板域无条件委托桥） ---------- */
 
-if (window.ATBActions) boot();
-else window.addEventListener('atb:actions-ready', boot, { once: true });
+if (window.ATBActions) f_boot();
+else window.addEventListener('atb:actions-ready', f_boot, { once: true });
 
 
-function renderHoldQuestions(d) {
+function f_renderHoldQuestions(d) {
     const rows = d.questions.map((q) => `
       <fieldset class="hold-q">
-        <legend class="${q.answer ? 'answered' : 'open'}">${q.answer ? '✓' : '○'} ${esc(q.id)} · ${esc(q.text)}</legend>
-        <textarea rows="2" data-hq="${esc(q.id)}" data-hold-grow placeholder="人工答复（必填才计入已答）">${esc(q.answer || '')}</textarea>
-        <input type="text" data-hq-note="${esc(q.id)}" placeholder="补充说明（可选）" value="${esc(q.note || '')}">
+        <legend class="${q.answer ? 'answered' : 'open'}">${q.answer ? '✓' : '○'} ${f_esc(q.id)} · ${f_esc(q.text)}</legend>
+        <textarea rows="2" data-hq="${f_esc(q.id)}" data-hold-grow placeholder="人工答复（必填才计入已答）">${f_esc(q.answer || '')}</textarea>
+        <input type="text" data-hq-note="${f_esc(q.id)}" placeholder="补充说明（可选）" value="${f_esc(q.note || '')}">
       </fieldset>`).join('');
-    $('#holdQuestions').innerHTML = rows;
-    $('#holdFormMeta').textContent = `声明：${fmtTime(d.declaredAt)}（${d.declaredBy || '?'}）${d.reason ? ` · ${d.reason}` : ''} · 未答 ${d.unanswered}/${d.total}`;
-    renderHoldProgress(d.unanswered, d.total);
-    for (const ta of $('#holdQuestions').querySelectorAll('textarea[data-hold-grow]')) {
-      holdAutoGrow(ta);
-      ta.addEventListener('input', () => holdAutoGrow(ta));
+    f_$('#holdQuestions').innerHTML = rows;
+    f_$('#holdFormMeta').textContent = `声明：${f_fmtTime(d.declaredAt)}（${d.declaredBy || '?'}）${d.reason ? ` · ${d.reason}` : ''} · 未答 ${d.unanswered}/${d.total}`;
+    f_renderHoldProgress(d.unanswered, d.total);
+    for (const ta of f_$('#holdQuestions').querySelectorAll('textarea[data-hold-grow]')) {
+      f_holdAutoGrow(ta);
+      ta.addEventListener('input', () => f_holdAutoGrow(ta));
     }
 
     // 聚焦首个未答复框（部分作答后直达缺项；全已答时退回第一个）
-    const firstOpen = [...$('#holdQuestions').querySelectorAll('textarea[data-hq]')].find((ta) => !ta.value.trim());
-    (firstOpen || $('#holdQuestions textarea'))?.focus();
+    const firstOpen = [...f_$('#holdQuestions').querySelectorAll('textarea[data-hq]')].find((ta) => !ta.value.trim());
+    (firstOpen || f_$('#holdQuestions textarea'))?.focus();
 }
-function collectHoldAnswers() {
-  const inputs = [...$('#holdQuestions').querySelectorAll('textarea[data-hq]')].map(ta => ({
+function f_collectHoldAnswers() {
+  const inputs = [...f_$('#holdQuestions').querySelectorAll('textarea[data-hq]')].map(ta => ({
     q: ta.dataset.hq, text: ta.value,
-    note: $(`#holdQuestions [data-hq-note="${ta.dataset.hq}"]`)?.value || ''
+    note: f_$(`#holdQuestions [data-hq-note="${ta.dataset.hq}"]`)?.value || ''
   }));
   return window.ATBActions.holds.normalizeHoldAnswers(inputs);
 }
-function setHoldSaveBusy(on) { const btn = $('#holdPanelSave'); btn.disabled = on; btn.textContent = on ? '保存中…' : '保存决策'; }
+function f_setHoldSaveBusy(on) { const btn = f_$('#holdPanelSave'); btn.disabled = on; btn.textContent = on ? '保存中…' : '保存决策'; }
 
 
-function showFile(result) {
-  const viewer = $('#fileViewer');
+function f_showFile(result) {
+  const viewer = f_$('#fileViewer');
   const { key, source, isMd } = result;
   const f = result;
   if (result.phase === 'loading') { viewer.innerHTML = '<p class="muted">加载中…</p>'; return; }
   if (result.phase === 'missing') { viewer.innerHTML = FILE_VIEWER_FALLBACK_HINT; return; }
-  if (result.phase === 'init-error') { viewer.innerHTML = `<p class="muted">⚠ 文件横幅初始化失败：${esc(result.error)}</p>`; return; }
-  if (result.phase === 'error') { viewer.innerHTML = `<p class="muted">⚠ ${esc(result.error)}</p>`; return; }
+  if (result.phase === 'init-error') { viewer.innerHTML = `<p class="muted">⚠ 文件横幅初始化失败：${f_esc(result.error)}</p>`; return; }
+  if (result.phase === 'error') { viewer.innerHTML = `<p class="muted">⚠ ${f_esc(result.error)}</p>`; return; }
   if (result.kind === 'image') {
-    viewer.replaceChildren(elFromHtml(viewerBarHtml(key, { isMd: false })));
+    viewer.replaceChildren(f_elFromHtml(f_viewerBarHtml(key, { isMd: false })));
     const wrap = document.createElement('figure');
     wrap.className = 'file-image-wrap';
     const img = document.createElement('img');
@@ -4379,36 +4377,36 @@ function showFile(result) {
     return;
   }
   if (result.kind === 'markdown') {
-      viewer.replaceChildren(elFromHtml(viewerBarHtml(key, { isMd, mdSource: source })));
+      viewer.replaceChildren(f_elFromHtml(f_viewerBarHtml(key, { isMd, mdSource: source })));
       const div = document.createElement('div');
       div.className = 'md file-md';
-      div.innerHTML = renderMd(f.content);
-      globalThis.ATBMdRich?.enhance(div, { imgBase: (raw) => applicationActions().app.apiUrl(`/api/fs/raw?path=${encodeURIComponent(globalThis.ATBMdRich.relFrom(key.split('/').slice(0, -1).join('/'), raw))}`) });
+      div.innerHTML = f_renderMd(f.content);
+      globalThis.ATBMdRich?.enhance(div, { imgBase: (raw) => f_applicationActions().app.apiUrl(`/api/fs/raw?path=${encodeURIComponent(globalThis.ATBMdRich.relFrom(key.split('/').slice(0, -1).join('/'), raw))}`) });
       viewer.appendChild(div);
     return;
   }
-  viewer.replaceChildren(elFromHtml(viewerBarHtml(key, { isMd, mdSource: source, wrap: result.wrap })));
-  viewer.appendChild(buildCodeView(key, result.content, result.ext, result.wrap));
+  viewer.replaceChildren(f_elFromHtml(f_viewerBarHtml(key, { isMd, mdSource: source, wrap: result.wrap })));
+  viewer.appendChild(f_buildCodeView(key, result.content, result.ext, result.wrap));
 }
-function scrollLastLayer() { const rows = $('#bannerStack').querySelectorAll('.banner-row'); rows[rows.length - 1]?.scrollIntoView({ block: 'nearest', inline: 'start' }); }
+function f_scrollLastLayer() { const rows = f_$('#bannerStack').querySelectorAll('.banner-row'); rows[rows.length - 1]?.scrollIntoView({ block: 'nearest', inline: 'start' }); }
 
 // REQ-20261107-001：测试用例页签上方已有页签名与条目标题，test-cases.md 文档自带的第一个
 // 一级标题与之重复——渲染前剥除（仅当其位于正文最前；文档其余标题不受影响，无一级标题不动）。
-function stripCasesDocTitle(content) {
+function f_stripCasesDocTitle(content) {
   return String(content ?? '').replace(/^(?:[ \t]*\n)*#[ \t]+\S[^\n]*\n?/, '');
 }
 
-function renderItemDoc(content, name) {
-    if (name === 'cases') content = stripCasesDocTitle(content);
-    let html = renderMd(content);
-    const view = $('#docView');
-    if (view) view.innerHTML = renderMd(content);
-    window.ATBDocView.linkupDocDemo({ state, toast }, view, state.drawer.id); // BUG-20260908-021：接管相对 .html 演示链接（防站点根 404）
+function f_renderItemDoc(content, name) {
+    if (name === 'cases') content = f_stripCasesDocTitle(content);
+    let html = f_renderMd(content);
+    const view = f_$('#docView');
+    if (view) view.innerHTML = f_renderMd(content);
+    window.ATBDocView.linkupDocDemo({ state, toast: f_toast }, view, state.drawer.id); // BUG-20260908-021：接管相对 .html 演示链接（防站点根 404）
     window.ATBDocView.linkupDocImages({ state }, view, state.drawer.id); // REQ-20260909-009：接管相对截图引用（防站点根 404 + 点击放大）
     globalThis.ATBMdRich?.enhance(view);
     if (view) {
-      if (name === 'licenses.md') decorateLicensesDoc(view); // REQ-20260909-015：开源许可警示在写缓存前处理，缓存回填自带标识
-      annotateDocLines(view, content);
+      if (name === 'licenses.md') f_decorateLicensesDoc(view); // REQ-20260909-015：开源许可警示在写缓存前处理，缓存回填自带标识
+      f_annotateDocLines(view, content);
       html = view.innerHTML;
     }
     if (name === 'cases') {
@@ -4417,147 +4415,147 @@ function renderItemDoc(content, name) {
       globalThis.ATBCaseRef?.enhance(view, { project: state.project });
       return;
     }
-    applicationActions().app.cacheDrawerDocument(name, html); // REQ-20260909-006：缓存渲染结果，页签再次激活不重复请求
+    f_applicationActions().app.cacheDrawerDocument(name, html); // REQ-20260909-006：缓存渲染结果，页签再次激活不重复请求
 
 }
-function prepareEditRead() { $('#editSave').disabled = true; }
-function fillEditForm(title, desc) { $('#eTitle').value = title; $('#eDesc').value = desc; $('#editSave').disabled = false; }
-function editReadError(message) { $('#editErrorText').textContent = `读取描述失败：${message}`; $('#editRetry').focus(); }
-function showDocPlaceholder() { $('#docView').innerHTML = '<p class="muted">选择上方文档查看</p>'; }
+function f_prepareEditRead() { f_$('#editSave').disabled = true; }
+function f_fillEditForm(title, desc) { f_$('#eTitle').value = title; f_$('#eDesc').value = desc; f_$('#editSave').disabled = false; }
+function f_editReadError(message) { f_$('#editErrorText').textContent = `读取描述失败：${message}`; f_$('#editRetry').focus(); }
+function f_showDocPlaceholder() { f_$('#docView').innerHTML = '<p class="muted">选择上方文档查看</p>'; }
 
 // REQ-20261107-003：界面演示内嵌三态视图（装载编排归 action，View 只渲染）。
 // iframe 沙箱无 allow-same-origin / allow-top-navigation——演示脚本运行在不透明源，拿不到
 // 看板页引用与跨框 DOM、无法导航看板页面；服务端 CSP frame-ancestors 'self' 双保险。
-function showUiDemoLoading() {
-  const view = $('#docView');
+function f_showUiDemoLoading() {
+  const view = f_$('#docView');
   if (!view) return;
   view.classList.remove('ui-demo-host');
   view.innerHTML = '<p class="muted" data-ui-demo-loading="1">正在加载界面演示…</p>';
 }
-function showUiDemoFrame(url) {
-  const view = $('#docView');
+function f_showUiDemoFrame(url) {
+  const view = f_$('#docView');
   if (!view) return;
   view.classList.add('ui-demo-host');
-  view.innerHTML = `<div class="ui-demo-embed" data-ui-demo-embed="1"><iframe class="ui-demo-frame" title="界面演示" src="${esc(url)}" sandbox="allow-scripts allow-forms allow-modals"></iframe></div>`;
+  view.innerHTML = `<div class="ui-demo-embed" data-ui-demo-embed="1"><iframe class="ui-demo-frame" title="界面演示" src="${f_esc(url)}" sandbox="allow-scripts allow-forms allow-modals"></iframe></div>`;
 }
 // REQ-20261107-001：测试覆盖率页签自装载——报告（coverage-report.md）按 Markdown 预览渲染
 //（复用文档页签渲染管线，含 md-rich 增强）或显示空态指引，头部「生成覆盖率报告」工具栏由
 // case-ref 增强层挂载；不走文档缓存，重新生成后重读重渲染。restoreScroll 为抽屉重建前
 // 滚动位置（renderDrawer 传入）：报告异步渲染，装载完成后恢复，重建不把视图拽回顶部。
-function renderCoveragePane(restoreScroll = 0) {
-  const view = $('#docView');
+function f_renderCoveragePane(restoreScroll = 0) {
+  const view = f_$('#docView');
   if (!view) return;
   globalThis.ATBCaseRef?.enhanceCoverage(view, {
     project: state.project,
     item: state.drawer.id,
     restoreScroll,
     renderMarkdown(target, text) {
-      target.innerHTML = renderMd(text);
+      target.innerHTML = f_renderMd(text);
       globalThis.ATBMdRich?.enhance(target);
     },
   });
 }
 
-function showUiDemoFailed(message) {
-  const view = $('#docView');
+function f_showUiDemoFailed(message) {
+  const view = f_$('#docView');
   if (!view) return;
   view.classList.remove('ui-demo-host');
-  view.innerHTML = `<div class="ui-demo-failed" data-ui-demo-failed="1"><p class="ui-demo-failed-title">界面演示加载失败</p><p class="muted">${esc(message)}</p><button type="button" class="btn" data-ui-demo-retry>重试</button></div>`;
-  view.querySelector('[data-ui-demo-retry]').addEventListener('click', () => applicationActions().items.loadUiDemoFrame());
+  view.innerHTML = `<div class="ui-demo-failed" data-ui-demo-failed="1"><p class="ui-demo-failed-title">界面演示加载失败</p><p class="muted">${f_esc(message)}</p><button type="button" class="btn" data-ui-demo-retry>重试</button></div>`;
+  view.querySelector('[data-ui-demo-retry]').addEventListener('click', () => f_applicationActions().items.loadUiDemoFrame());
 }
 
-function restoreSearchInput(q) { const input = $('#searchInput'); if (input) input.value = q; }
-function restoreGlobalSearchInput(q) { const input = $('#globalSearchInput'); if (input) input.value = q; }
+function f_restoreSearchInput(q) { const input = f_$('#searchInput'); if (input) input.value = q; }
+function f_restoreGlobalSearchInput(q) { const input = f_$('#globalSearchInput'); if (input) input.value = q; }
 
-function requestSessionOpen(url) { location.href = url; }
-function setQuickEntryBusy(on) { const btn = $('#laneQuickEntry'); if (btn) btn.disabled = on; }
+function f_requestSessionOpen(url) { location.href = url; }
+function f_setQuickEntryBusy(on) { const btn = f_$('#laneQuickEntry'); if (btn) btn.disabled = on; }
 
-function showProjTarget(text) { const target = $('#projTarget'); target.classList.remove('hidden'); target.textContent = text; }
-function focusProjPath() { $('#projPath').focus(); }
-function showConfirmReadError(text) { $('#confirmPanelErrorText').textContent = text; }
+function f_showProjTarget(text) { const target = f_$('#projTarget'); target.classList.remove('hidden'); target.textContent = text; }
+function f_focusProjPath() { f_$('#projPath').focus(); }
+function f_showConfirmReadError(text) { f_$('#confirmPanelErrorText').textContent = text; }
 
-function showDrawerLoading() { const drawer = $('#drawer'); drawer.classList.add('has-item'); drawer.classList.remove('hidden'); drawer.innerHTML = '<div class="drawer-empty muted">加载中…</div>'; $('#mask').classList.toggle('hidden', !drawerOverlayMode()); }
-function hideDrawer() { const drawer = $('#drawer'); if (!drawer) return; drawer.classList.remove('has-item'); renderDrawerEmpty(); $('#mask')?.classList.add('hidden'); }
-function showEditPanel() { $('#editItemTitle').textContent = `编辑 ${editSide.id}`; $('#editScope').textContent = `仅待接受条目可改；保存后标题与条目文档首行同步，描述整体替换 README「${editSide.heading}」节。`; editMsg(''); setEditBusy(false); $('#editModalWrap').classList.remove('hidden'); }
-function hideEditPanel() { $('#editModalWrap').classList.add('hidden'); }
-function showHoldPanel() { $('#holdPanelTitle').textContent = `人工决策 · ${holdSide.id}`; holdPanelMsg(''); setHoldSaveBusy(false); $('#holdPanel').classList.remove('hidden'); }
-function hideHoldPanel() { $('#holdPanel').classList.add('hidden'); const opener = holdSide.opener; if (opener && opener.isConnected) opener.focus?.(); }
-function showConfirmPanel() { $('#confirmPanel').classList.remove('hidden'); confirmPanelMsg(''); }
-function hideConfirmPanel() { $('#confirmPanel').classList.add('hidden'); const opener = confirmSide.opener; if (opener && opener.isConnected) opener.focus?.(); }
+function f_showDrawerLoading() { const drawer = f_$('#drawer'); drawer.classList.add('has-item'); drawer.classList.remove('hidden'); drawer.innerHTML = '<div class="drawer-empty muted">加载中…</div>'; f_$('#mask').classList.toggle('hidden', !f_drawerOverlayMode()); }
+function f_hideDrawer() { const drawer = f_$('#drawer'); if (!drawer) return; drawer.classList.remove('has-item'); f_renderDrawerEmpty(); f_$('#mask')?.classList.add('hidden'); }
+function f_showEditPanel() { f_$('#editItemTitle').textContent = `编辑 ${editSide.id}`; f_$('#editScope').textContent = `仅待接受条目可改；保存后标题与条目文档首行同步，描述整体替换 README「${editSide.heading}」节。`; f_editMsg(''); f_setEditBusy(false); f_$('#editModalWrap').classList.remove('hidden'); }
+function f_hideEditPanel() { f_$('#editModalWrap').classList.add('hidden'); }
+function f_showHoldPanel() { f_$('#holdPanelTitle').textContent = `人工决策 · ${holdSide.id}`; f_holdPanelMsg(''); f_setHoldSaveBusy(false); f_$('#holdPanel').classList.remove('hidden'); }
+function f_hideHoldPanel() { f_$('#holdPanel').classList.add('hidden'); const opener = holdSide.opener; if (opener && opener.isConnected) opener.focus?.(); }
+function f_showConfirmPanel() { f_$('#confirmPanel').classList.remove('hidden'); f_confirmPanelMsg(''); }
+function f_hideConfirmPanel() { f_$('#confirmPanel').classList.add('hidden'); const opener = confirmSide.opener; if (opener && opener.isConnected) opener.focus?.(); }
 
-function paintView(v) {
+function f_paintView(v) {
   for (const b of document.querySelectorAll('.view-tab')) b.classList.toggle('active', b.dataset.view === v);
   const b = state.board;
   const showStatus = v === 'status';
-  $('#reqView').classList.toggle('hidden', !showStatus);
-  $('#board').classList.toggle('hidden', !showStatus || !b?.initialized);
-  $('#emptyState').classList.toggle('hidden', !showStatus || !!b?.initialized);
-  syncEmptyCards(); // REQ-20260910-005：无项目空态引导卡（noProject 载荷）
-  $('#filterBar')?.classList.toggle('hidden', !showStatus || !b?.initialized); // BUG-20260907-016 恢复第四行筛选条显隐
-  $('#fileView').classList.toggle('hidden', v !== 'files');
-  $('#oncallView').classList.toggle('hidden', v !== 'oncall');
-  $('#runsView').classList.toggle('hidden', v !== 'runs');
-  $('#commandsView').classList.toggle('hidden', v !== 'commands');
+  f_$('#reqView').classList.toggle('hidden', !showStatus);
+  f_$('#board').classList.toggle('hidden', !showStatus || !b?.initialized);
+  f_$('#emptyState').classList.toggle('hidden', !showStatus || !!b?.initialized);
+  f_syncEmptyCards(); // REQ-20260910-005：无项目空态引导卡（noProject 载荷）
+  f_$('#filterBar')?.classList.toggle('hidden', !showStatus || !b?.initialized); // BUG-20260907-016 恢复第四行筛选条显隐
+  f_$('#fileView').classList.toggle('hidden', v !== 'files');
+  f_$('#oncallView').classList.toggle('hidden', v !== 'oncall');
+  f_$('#runsView').classList.toggle('hidden', v !== 'runs');
+  f_$('#commandsView').classList.toggle('hidden', v !== 'commands');
 
-  $('#marketingView').classList.toggle('hidden', v !== 'marketing');
+  f_$('#marketingView').classList.toggle('hidden', v !== 'marketing');
 
-  $('#releaseView').classList.toggle('hidden', v !== 'release');
+  f_$('#releaseView').classList.toggle('hidden', v !== 'release');
 
-  $('#buildView').classList.toggle('hidden', v !== 'build');
+  f_$('#buildView').classList.toggle('hidden', v !== 'build');
 
-  $('#settingsView').classList.toggle('hidden', v !== 'settings');
+  f_$('#settingsView').classList.toggle('hidden', v !== 'settings');
 
 
-  updatePageHead();
-  syncReqSortVisibility(); // REQ-20260910-016：切模块隐藏需求排序菜单 / 回到需求恢复
-  updateSearchPlaceholder();
-  renderSearchHits(); // 关键词保留，按新视图重新解释（REQ-20260906-015）
+  f_updatePageHead();
+  f_syncReqSortVisibility(); // REQ-20260910-016：切模块隐藏需求排序菜单 / 回到需求恢复
+  f_updateSearchPlaceholder();
+  f_renderSearchHits(); // 关键词保留，按新视图重新解释（REQ-20260906-015）
 
 }
 
-function showProjBatchConfirm(list) { $('#projBatchText').textContent = `将移出 ${list.length} 个不存在的目录（仅从列表移出，不删除目录与文档，不停止任务；目录恢复后可重新导入）：\n${list.join('\n')}`; $('#projBatchConfirm').classList.remove('hidden'); $('#projBatchOk').focus(); }
-function hideProjBatchConfirm() { $('#projBatchConfirm')?.classList.add('hidden'); }
-function showProjRemoveConfirm(p) { $('#projConfirmText').textContent = `移出 ${shortProject(p)}？\n${p}\n仅从列表移出，目录及需求、Bug 文档保留；之后可重新导入。`; $('#projConfirm').classList.remove('hidden'); }
-function hideProjRemoveConfirm() { $('#projConfirm').classList.add('hidden'); }
+function f_showProjBatchConfirm(list) { f_$('#projBatchText').textContent = `将移出 ${list.length} 个不存在的目录（仅从列表移出，不删除目录与文档，不停止任务；目录恢复后可重新导入）：\n${list.join('\n')}`; f_$('#projBatchConfirm').classList.remove('hidden'); f_$('#projBatchOk').focus(); }
+function f_hideProjBatchConfirm() { f_$('#projBatchConfirm')?.classList.add('hidden'); }
+function f_showProjRemoveConfirm(p) { f_$('#projConfirmText').textContent = `移出 ${f_shortProject(p)}？\n${p}\n仅从列表移出，目录及需求、Bug 文档保留；之后可重新导入。`; f_$('#projConfirm').classList.remove('hidden'); }
+function f_hideProjRemoveConfirm() { f_$('#projConfirm').classList.add('hidden'); }
 
-function paintItemPolicy(details, it, p) {
-  details.querySelector('#depList').innerHTML = depOptionsHtml(it);
+function f_paintItemPolicy(details, it, p) {
+  details.querySelector('#depList').innerHTML = f_depOptionsHtml(it);
   const sum = details.querySelector('summary'); if (sum) sum.textContent = `批量执行设置（依赖 ${p.deps.length} 项）`;
-  for (const [id, value] of [['#cxItemModelMode', p.mode], ['#cxItemModelId', p.modelId], ['#cxItemEffortId', p.effortId]]) { const el = details.querySelector(id); if (el) el.value = value; }
-  const dl = details.querySelector('#cxItemModelList'); if (dl) dl.innerHTML = p.models.map((m) => `<option value="${esc(m.slug)}">`).join('');
-  syncItemModelForm(details);
+  for (const [id, value] of [['#cxItemModelMode', p.mode], ['#cxItemModelId', p.modelId], ['#cxItemEffortId', p.effortId]]) { const i_el = details.querySelector(id); if (i_el) i_el.value = value; }
+  const dl = details.querySelector('#cxItemModelList'); if (dl) dl.innerHTML = p.models.map((m) => `<option value="${f_esc(m.slug)}">`).join('');
+  f_syncItemModelForm(details);
 }
-function showItemPolicy(p) { const details = $('#depSettings'); if (details) paintItemPolicy(details, state.drawer.item, p); }
-function showPolicyError(text) { const el = $('#depError'); if (el) el.textContent = text; }
-function showModelError(text) { const el = $('#cxItemModelError'); if (el) el.textContent = text; }
+function f_showItemPolicy(p) { const details = f_$('#depSettings'); if (details) f_paintItemPolicy(details, state.drawer.item, p); }
+function f_showPolicyError(text) { const i_el = f_$('#depError'); if (i_el) i_el.textContent = text; }
+function f_showModelError(text) { const i_el = f_$('#cxItemModelError'); if (i_el) i_el.textContent = text; }
 
-function paintRunLog(d) { const pre = document.querySelector('#cxLogPre'); if (!pre) return; pre.textContent = d.logData || ''; pre.scrollTop = pre.scrollHeight; const more = pre.parentElement.querySelector('.dep-foot')?.querySelector('#cxMoreLog'); if (more) more.style.display = d.logEof ? 'none' : ''; }
-function paintProbeBusy(busy) { const probe = $('#cxModelProbe'); if (probe) { probe.disabled = busy; probe.textContent = busy ? '验证中…（真实最小执行）' : '验证模型可达'; } }
+function f_paintRunLog(d) { const pre = document.querySelector('#cxLogPre'); if (!pre) return; pre.textContent = d.logData || ''; pre.scrollTop = pre.scrollHeight; const more = pre.parentElement.querySelector('.dep-foot')?.querySelector('#cxMoreLog'); if (more) more.style.display = d.logEof ? 'none' : ''; }
+function f_paintProbeBusy(busy) { const probe = f_$('#cxModelProbe'); if (probe) { probe.disabled = busy; probe.textContent = busy ? '验证中…（真实最小执行）' : '验证模型可达'; } }
 
-function showGlobalPanel() { $('#globalPanel').classList.remove('hidden'); $('#btnGlobal')?.setAttribute('aria-expanded', 'true'); $('#globalPanelClose')?.focus(); }
-function hideGlobalPanel(focus) { $('#globalPanel').classList.add('hidden'); $('#btnGlobal')?.setAttribute('aria-expanded', 'false'); if (focus) $('#btnGlobal')?.focus(); }
+function f_showGlobalPanel() { f_$('#globalPanel').classList.remove('hidden'); f_$('#btnGlobal')?.setAttribute('aria-expanded', 'true'); f_$('#globalPanelClose')?.focus(); }
+function f_hideGlobalPanel(focus) { f_$('#globalPanel').classList.add('hidden'); f_$('#btnGlobal')?.setAttribute('aria-expanded', 'false'); if (focus) f_$('#btnGlobal')?.focus(); }
 
-function showDispatchBadge(r) { const badge = $('#cxPendingBadge'); if (badge) { badge.classList.toggle('hidden', !r.count); badge.textContent = `待处理 ${r.count}`; } }
+function f_showDispatchBadge(r) { const badge = f_$('#cxPendingBadge'); if (badge) { badge.classList.toggle('hidden', !r.count); badge.textContent = `待处理 ${r.count}`; } }
 
-function showProjPanel() {
-  const target = $('#projTarget');
+function f_showProjPanel() {
+  const target = f_$('#projTarget');
   target.classList.add('hidden');
   target.textContent = '';
-  projNotice('初始化 = 在新目录创建看板数据；导入 = 加入已有看板数据的项目；移出仅移出列表，目录与文档保留。');
-  $('#projModalWrap').classList.remove('hidden');
-  $('#btnProjManage')?.setAttribute('aria-expanded', 'true'); // REQ-20260910-014：入口开合联动
+  f_projNotice('初始化 = 在新目录创建看板数据；导入 = 加入已有看板数据的项目；移出仅移出列表，目录与文档保留。');
+  f_$('#projModalWrap').classList.remove('hidden');
+  f_$('#btnProjManage')?.setAttribute('aria-expanded', 'true'); // REQ-20260910-014：入口开合联动
 
 }
 
-function rememberNavigation() { try { history.pushState(null, '', location.pathname + location.search); } catch {} }
+function f_rememberNavigation() { try { history.pushState(null, '', location.pathname + location.search); } catch (error) { console.debug('导航历史记录失败（沙箱环境），忽略', error); } }
 
-function clearProjectPreviewView(clearNotice) { $('#projTarget').classList.add('hidden'); if (clearNotice) projNotice(''); syncProjSubmitLabel(); }
+function f_clearProjectPreviewView(clearNotice) { f_$('#projTarget').classList.add('hidden'); if (clearNotice) f_projNotice(''); f_syncProjSubmitLabel(); }
 
-function hideProjectManagementPanel() { $('#projModalWrap').classList.add('hidden'); $('#btnProjManage')?.setAttribute('aria-expanded', 'false'); }
-function restoreProjectManagementFocus(focus) {
+function f_hideProjectManagementPanel() { f_$('#projModalWrap').classList.add('hidden'); f_$('#btnProjManage')?.setAttribute('aria-expanded', 'false'); }
+function f_restoreProjectManagementFocus(focus) {
   if (!focus) return;
   const opener = projPanel.opener;
   projPanel.opener = null;
   if (opener && opener.isConnected) opener.focus?.();
-  else $('#btnProjManage')?.focus?.();
+  else f_$('#btnProjManage')?.focus?.();
 }

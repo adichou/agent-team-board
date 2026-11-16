@@ -5,28 +5,28 @@
 // 回验；发布不再要求源码远端与官网仓库配置。存量旧运行（含阶段 / 目标 / 目录数据）原样兼容。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+const { execFile } = liteChildProcess;
 import { promisify } from 'node:util';
-import { AtbError, listItems } from './core.mjs';
-import { MAIN_BRANCH, resolveMainBranch } from './git-flow.mjs';
-import { createRun, directoryInfo, fingerprint, listRuns, readConfig, readRun, releaseTargetOf, updateRun } from './build-publish-store.mjs';
-import { occupiedItemMap, readVersion, recordReleaseConfirm, rollbackReleaseConfirm } from './build-store.mjs';
-import { DOCS_FLOW_LABEL, evaluateDocsFlow, evaluateDocsState } from './publish-flow.mjs';
-import { createBetaAdapter } from './beta-flow.mjs';
-import { summaryMarksForVer } from './docs-summary-store.mjs';
-import { translateMarksForVer } from './docs-translate-store.mjs';
+import { i_AtbError, i_listItems } from './core.mjs';
+import { i_MAIN_BRANCH, i_resolveMainBranch } from './git-flow.mjs';
+import { i_createRun, i_directoryInfo, i_fingerprint, i_listRuns, i_readConfig, i_readRun, i_releaseTargetOf, i_updateRun } from './build-publish-store.mjs';
+import { i_occupiedItemMap, i_readVersion, i_recordReleaseConfirm, i_rollbackReleaseConfirm } from './build-store.mjs';
+import { i_DOCS_FLOW_LABEL, i_evaluateDocsFlow, i_evaluateDocsState } from './publish-flow.mjs';
+import { i_createBetaAdapter } from './beta-flow.mjs';
+import { i_summaryMarksForVer } from './docs-summary-store.mjs';
+import { i_translateMarksForVer } from './docs-translate-store.mjs';
 const exec=promisify(execFile);
 const active=new Map();
 // git 一律经 lite-git 门面（默认原样本机 spawnSync，测试可 mock 换内存实现）；口径与 command
 // 的 execFile 相同——失败带 stderr 抛错、成功取 stdout（调用侧 await 兼容同步返回）
-const f_git=(root,...args)=>{const r=liteChildProcess.spawnSync('git', args,{cwd:root,encoding:'utf8',timeout:180000,maxBuffer:8*1024*1024});if(r.status!==0)throw new AtbError(`git ${args[0]} 失败：${String(r.stderr||r.error||'').slice(0,1000)}`);return String(r.stdout||'').trim();};
+const f_git=(root,...args)=>{const r=liteChildProcess.spawnSync('git', args,{cwd:root,encoding:'utf8',timeout:180000,maxBuffer:8*1024*1024});if(r.status!==0)throw new i_AtbError(`git ${args[0]} 失败：${String(r.stderr||r.error||'').slice(0,1000)}`);return String(r.stdout||'').trim();};
 // BUG-20260929-003：主分支名统一按 resolveMainBranch() 解析取用（REQ-20260916-005 的
 // main→master 回退，git-flow 同源）；解析为 null（空仓库等无基点）时回退 main——维持既有
 // rev-parse refs/heads/main 报错路径不变。覆盖冻结 mainSha、文档合并核验与条目包含性核验。
-const f_mainBranchOf=(root)=>resolveMainBranch(root)||MAIN_BRANCH;
+const f_mainBranchOf=(root)=>i_resolveMainBranch(root)||i_MAIN_BRANCH;
 const f_mainRef=(root)=>`refs/heads/${f_mainBranchOf(root)}`;
-export async function inputs(root,run){
+export async function i_inputs(root,run){
  // REQ-20260929-002：冻结输入收敛为本地只读 refs——不再解析源码远端、不读官网配置与物料
  //（未配置官网仓库乃至无 origin 远端的项目均可发布；发布成败与源码构建形态无关）。
  const mainBranch=f_mainBranchOf(root);
@@ -40,7 +40,7 @@ const f_itemCommitsAll=(items)=>(Array.isArray(items)?items:[]).flatMap((it)=>[.
 async function f_isAncestor(root,commit,mainSha){
  try{await f_git(root,'merge-base','--is-ancestor',commit,mainSha);return true;}catch{return false;}
 }
-export async function assertItemsIncluded(root, items, mainSha, replays = []) {
+async function f_assertItemsIncluded(root, items, mainSha, replays = []) {
   const rs = (replays || []).map((r) => ({ ...r, original: String(r.original || '').toLowerCase() }));
   const included = async (commit) => {
     if (await f_isAncestor(root, commit, mainSha)) return true;
@@ -52,21 +52,21 @@ export async function assertItemsIncluded(root, items, mainSha, replays = []) {
     const commits = f_itemCommitsAll([item]);
     for (const commit of commits) {
       if (!(await included(commit))) {
-        throw new AtbError(`条目 ${item.itemId} 的提交（${String(commit).slice(0, 12)}）未包含在主分支（含重放证据核对）`);
+        throw new i_AtbError(`条目 ${item.itemId} 的提交（${String(commit).slice(0, 12)}）未包含在主分支（含重放证据核对）`);
       }
     }
   }
 }
-export async function create(dataDir,root,bld,version){
- if(bld.status!=='merged'||!bld.items?.length)throw new AtbError('仅已合并且包含条目的版本可创建发布');
+export async function i_create(dataDir,root,bld,version){
+ if(bld.status!=='merged'||!bld.items?.length)throw new i_AtbError('仅已合并且包含条目的版本可创建发布');
  const seed={productId:path.basename(root),bldId:bld.id,bldName:bld.name,version};
- const current=await inputs(root,seed);
- await assertItemsIncluded(root,bld.items,current.mainSha,bld.merge?.replays);
+ const current=await i_inputs(root,seed);
+ await f_assertItemsIncluded(root,bld.items,current.mainSha,bld.merge?.replays);
  const extra=await f_git(root,'log',current.mainSha,'--not',...f_itemCommitsAll(bld.items),...(bld.merge?.replays||[]).map(r=>r.replayed),'--format=%H %s');
- return createRun(dataDir,{...seed,frozen:{...current,items:bld.items,replays:bld.merge?.replays||[],extraCommits:extra.split('\n').filter(Boolean)}});
+ return i_createRun(dataDir,{...seed,frozen:{...current,items:bld.items,replays:bld.merge?.replays||[],extraCommits:extra.split('\n').filter(Boolean)}});
 }
 function f_assertIdle(dataDir,id){
- if(active.has(`${dataDir}:${id}`)||listRuns(dataDir).some(r=>r.id!==id&&['running','prechecking'].includes(r.status)))throw new AtbError('项目已有活动发布，请等待结束');
+ if(active.has(`${dataDir}:${id}`)||i_listRuns(dataDir).some(r=>r.id!==id&&['running','prechecking'].includes(r.status)))throw new i_AtbError('项目已有活动发布，请等待结束');
 }
 // BUG-20260928-011 预检口径重构：必选 2 项（①发布文档审核 / 提交 / 合并 main、②挑选条目
 // 合并 main——沿用 assertItemsIncluded 的重放证据口径）+ 可选提醒 1 项（已完成未挑选条目，
@@ -78,25 +78,25 @@ const f_docStatFile=(root)=>(f)=>{try{return fs.statSync(path.join(root,f)).mtim
 // 必选①：复用发布文档两阶段既有事实源（publish-flow 求值 + docs-summary / docs-translate
 // 账本标记 + 版本记录 docs / docsMerge 落账与重放证据），不重新发明判定。
 async function f_assertDocsReady(dataDir,root,run){
- const v=readVersion(dataDir,run.bldId); // 版本记录缺失 → 找不到版本计划，安全侧不通过
+ const v=i_readVersion(dataDir,run.bldId); // 版本记录缺失 → 找不到版本计划，安全侧不通过
  const read=f_docReadFile(root);
- const marks={...summaryMarksForVer(dataDir,v.id),...translateMarksForVer(dataDir,v.id)};
- const flowEval=evaluateDocsFlow(v,read,marks,{statFile:f_docStatFile(root)});
- if(flowEval.missing.length)throw new AtbError(`发布文档未全部审核通过：缺 ${flowEval.missing.length} 个（${flowEval.missing.map((m)=>`${m.file}（${DOCS_FLOW_LABEL[m.state]||m.state}）`).join('、')}）`);
- const docsEval=evaluateDocsState(v,read);
- if(docsEval.overall!=='committed')throw new AtbError(`发布文档未提交或已变化：${docsEval.reasons[0]||'请先提交发布文档'}`);
+ const marks={...i_summaryMarksForVer(dataDir,v.id),...i_translateMarksForVer(dataDir,v.id)};
+ const flowEval=i_evaluateDocsFlow(v,read,marks,{statFile:f_docStatFile(root)});
+ if(flowEval.missing.length)throw new i_AtbError(`发布文档未全部审核通过：缺 ${flowEval.missing.length} 个（${flowEval.missing.map((m)=>`${m.file}（${i_DOCS_FLOW_LABEL[m.state]||m.state}）`).join('、')}）`);
+ const docsEval=i_evaluateDocsState(v,read);
+ if(docsEval.overall!=='committed')throw new i_AtbError(`发布文档未提交或已变化：${docsEval.reasons[0]||'请先提交发布文档'}`);
  // 已合并入 main：认可「文档提交在 main」或「记录的重放提交在 main」两种证据（与条目包含性同口径）
  const docCommit=String(v.docs?.commitHash||'').toLowerCase();
  const replay=(v.docsMerge?.replays||[]).find((r)=>String(r.original||'').toLowerCase()===docCommit)?.replayed;
  const mainSha=await f_git(root,'rev-parse',f_mainRef(root));
- if(!(await f_isAncestor(root,String(replay||docCommit),mainSha)))throw new AtbError(`发布文档尚未合并到 main：请先完成「文档合并」步（文档提交 ${docCommit.slice(0,12)} 不在 main 历史中）`);
+ if(!(await f_isAncestor(root,String(replay||docCommit),mainSha)))throw new i_AtbError(`发布文档尚未合并到 main：请先完成「文档合并」步（文档提交 ${docCommit.slice(0,12)} 不在 main 历史中）`);
 }
 // 提醒项：当前项目已完成（done）但未纳入任何版本计划（任意状态均视为已挑选——含已发布
 // 版本，跨版本不重复提醒）的条目差集；读取失败不产生提醒（提醒不阻塞，宁可漏提不误拦）。
 function f_unpickedDoneItems(dataDir){
  try{
-  const occupied=occupiedItemMap(dataDir);
-  return listItems(dataDir).filter((i)=>i.status==='done'&&!occupied.has(i.id)).map((i)=>i.id);
+  const occupied=i_occupiedItemMap(dataDir);
+  return i_listItems(dataDir).filter((i)=>i.status==='done'&&!occupied.has(i.id)).map((i)=>i.id);
  }catch{return[];}
 }
 // REQ-20260929-004 上架目标 / ASC 适配器缺省解析：precheck / plan 的可选 opts 注入（测试
@@ -104,68 +104,68 @@ function f_unpickedDoneItems(dataDir){
 //（外部系统隔离）。目标为「不涉及」时输出与现状完全一致（零回归）。
 const f_resolveTargetOf=(root,releaseTarget)=>{
  if(releaseTarget!=null)return releaseTarget==='app-store'?'app-store':'none';
- try{return releaseTargetOf(readConfig(),path.basename(root||''));}catch{return 'none';}
+ try{return i_releaseTargetOf(i_readConfig(),path.basename(root||''));}catch{return 'none';}
 };
 // 必选③（REQ-20260929-004，仅目标为 App Store 时）：ASC 上架状态——版本在 ASC 上架成功
 //（已上线 / READY_FOR_SALE）才通过；未通过给出当前 ASC 状态与处理指引（阻塞发布）。
 async function f_assertStorefrontLive(dataDir,run,adapter){
- const v=readVersion(dataDir,run.bldId); // 版本记录缺失 → 未内测，安全侧不通过
+ const v=i_readVersion(dataDir,run.bldId); // 版本记录缺失 → 未内测，安全侧不通过
  const beta=v.beta||{};
- if(!beta.sku)throw new AtbError('尚未完成内测推送（未定位到应用）：请先在「内测」页签推送本版构建到 TestFlight');
+ if(!beta.sku)throw new i_AtbError('尚未完成内测推送（未定位到应用）：请先在「内测」页签推送本版构建到 TestFlight');
  const cred=await adapter.checkCredentials();
  if(!cred.configured){
-  throw new AtbError(`ASC 凭据未配置：${(cred.issues||[]).join('；')||'未找到凭据'}。请参考 ~/.appstoreconnect/config.json 完成配置（凭据内容不会进入看板数据或日志）`);
+  throw new i_AtbError(`ASC 凭据未配置：${(cred.issues||[]).join('；')||'未找到凭据'}。请参考 ~/.appstoreconnect/config.json 完成配置（凭据内容不会进入看板数据或日志）`);
  }
  const st=await adapter.fetchReleaseStatus({sku:beta.sku,version:run.version});
  if(!st||st.reviewState!=='released'){
   const label=(st&&(st.reviewStateLabel||st.reviewState))||'未知';
   const entry=(st&&st.ascEntry)||'https://appstoreconnect.apple.com';
-  throw new AtbError(`ASC 上架未完成（当前状态：${label}）：请在 App Store Connect 完成提审与上架（${entry}）；上架成功（已上线 / Ready for Sale）后才能发布`);
+  throw new i_AtbError(`ASC 上架未完成（当前状态：${label}）：请在 App Store Connect 完成提审与上架（${entry}）；上架成功（已上线 / Ready for Sale）后才能发布`);
  }
 }
-export async function precheck(dataDir,root,id,opts={}){
+export async function i_precheck(dataDir,root,id,opts={}){
  f_assertIdle(dataDir,id);
- let run=readRun(dataDir,id);
- if(!['draft','failed','canceled'].includes(run.status))throw new AtbError('当前状态不可预检');
+ let run=i_readRun(dataDir,id);
+ if(!['draft','failed','canceled'].includes(run.status))throw new i_AtbError('当前状态不可预检');
  const releaseTarget=f_resolveTargetOf(root,opts.releaseTarget);
  const key=`${dataDir}:${id}`;active.set(key,true);
- updateRun(dataDir,id,r=>{r.status='prechecking';});
+ i_updateRun(dataDir,id,r=>{r.status='prechecking';});
  const checks=[];
  const check=async(label,fn)=>{try{await fn();checks.push({label,ok:true});}catch(e){checks.push({label,ok:false,detail:e.message});}};
  let current=null;
  try{
   // 冻结输入：只算检查，不作为口径——失败不阻塞预检（plan 阶段反馈）。
-  try{current=await inputs(root,run);}catch{/* 分支缺失等问题交由 plan 阶段反馈 */}
+  try{current=await i_inputs(root,run);}catch(e){console.warn(`冻结输入读取失败（不阻塞预检，分支缺失等问题交由 plan 阶段反馈）：${e.message}`);} // current 保持未取到，指纹差异如实反映
   await check('发布文档',()=>f_assertDocsReady(dataDir,root,run));
   await check('挑选条目',async()=>{
-   let v=null;try{v=readVersion(dataDir,run.bldId);}catch{}
+   let v=null;try{v=i_readVersion(dataDir,run.bldId);}catch{v=null;} // 版本记录缺失：按空态回退下方冻结快照核验
    // 按版本计划当前清单核验（运行冻结后补入的条目同样覆盖；版本记录缺失回退冻结快照）
-   await assertItemsIncluded(root,v?.items?.length?v.items:run.frozen.items,await f_git(root,'rev-parse',f_mainRef(root)),v?.merge?.replays||run.frozen.replays||[]);
+   await f_assertItemsIncluded(root,v?.items?.length?v.items:run.frozen.items,await f_git(root,'rev-parse',f_mainRef(root)),v?.merge?.replays||run.frozen.replays||[]);
   });
   if(releaseTarget==='app-store'){
-   const adapter=opts.adapter||createBetaAdapter();
+   const adapter=opts.adapter||i_createBetaAdapter();
    await check('ASC 上架状态',()=>f_assertStorefrontLive(dataDir,run,adapter));
   }
   const remind=f_unpickedDoneItems(dataDir);
   if(remind.length)checks.push({label:'已完成未挑选条目',ok:true,advisory:true,detail:`存在 ${remind.length} 个已完成但未纳入任何版本计划的条目：${remind.join('、')}（不阻塞本次发布，可考虑纳入后续版本）`});
-  return updateRun(dataDir,id,r=>{
-   r.status=run.status==='failed'?'failed':'draft';r.precheck={ok:checks.every(c=>c.ok),checks,inputs:current,fingerprint:fingerprint(current),at:new Date().toISOString()};
+  return i_updateRun(dataDir,id,r=>{
+   r.status=run.status==='failed'?'failed':'draft';r.precheck={ok:checks.every(c=>c.ok),checks,inputs:current,fingerprint:i_fingerprint(current),at:new Date().toISOString()};
   });
  }finally{active.delete(key);}
 }
-export async function refreeze(dataDir,root,id){
- f_assertIdle(dataDir,id);const run=readRun(dataDir,id);
- if(!['draft','failed','canceled'].includes(run.status))throw new AtbError('当前状态不可重新冻结');
+export async function i_refreeze(dataDir,root,id){
+ f_assertIdle(dataDir,id);const run=i_readRun(dataDir,id);
+ if(!['draft','failed','canceled'].includes(run.status))throw new i_AtbError('当前状态不可重新冻结');
  // REQ-20260929-002：新发布运行无 stages（执行阶段已删除）；存量旧运行有执行证据仍不可替换冻结。
- if((run.stages||[]).some(s=>s.status==='done'))throw new AtbError('已有执行证据，请创建新发行版本，不能替换历史冻结');
- const current=await inputs(root,run);
- await assertItemsIncluded(root,run.frozen.items,current.mainSha,run.frozen.replays);
+ if((run.stages||[]).some(s=>s.status==='done'))throw new i_AtbError('已有执行证据，请创建新发行版本，不能替换历史冻结');
+ const current=await i_inputs(root,run);
+ await f_assertItemsIncluded(root,run.frozen.items,current.mainSha,run.frozen.replays);
  const extra=await f_git(root,'log',current.mainSha,'--not',...f_itemCommitsAll(run.frozen.items),...(run.frozen.replays||[]).map(r=>r.replayed),'--format=%H %s');
- return updateRun(dataDir,id,r=>{r.frozen={...r.frozen,...current,extraCommits:extra.split('\n').filter(Boolean)};r.precheck=null;r.status='draft';});
+ return i_updateRun(dataDir,id,r=>{r.frozen={...r.frozen,...current,extraCommits:extra.split('\n').filter(Boolean)};r.precheck=null;r.status='draft';});
 }
-export async function plan(dataDir,root,id,opts={}){
- const run=readRun(dataDir,id),current=await inputs(root,run);
- if(!run.precheck?.ok||run.precheck.fingerprint!==fingerprint(current))throw new AtbError('预检未通过或已失效，请重新预检');
+export async function i_plan(dataDir,root,id,opts={}){
+ const run=i_readRun(dataDir,id),current=await i_inputs(root,run);
+ if(!run.precheck?.ok||run.precheck.fingerprint!==i_fingerprint(current))throw new i_AtbError('预检未通过或已失效，请重新预检');
  // REQ-20260929-002：发布计划收敛为 1 条——确认后仅更新版本计划状态（原 3 条：原子推送
  // master/dev、构建 Web App 并本机回验、官网仓库 npm install / npm run build 并回验，全删）。
  // REQ-20260929-004：目标为 App Store 时追加 1 条上架状态说明行（二次确认弹窗与发布计划
@@ -178,37 +178,37 @@ export async function plan(dataDir,root,id,opts={}){
 // BUG-20260928-015 确认锁回退：发布运行以失败 / 取消终态收尾时调用（取消 ≠ 发布成功）。
 // 仅当该运行的确认仍挂账（confirmedRunId 匹配）且按失败口径判定时清除确认锁（成功不可逆）；
 // 版本记录缺失 / 写入失败不阻断发布收尾（与 start 处确认落账同宽口径）。
-const f_rollbackConfirm=(dataDir,run)=>{if(run?.bldId){try{rollbackReleaseConfirm(dataDir,run.bldId,{runId:run.id});}catch{/* 确认回退失败不阻断收尾 */}}};
-export async function start(dataDir,root,id,token){
- f_assertIdle(dataDir,id);const run=readRun(dataDir,id);
- if(!['draft','failed','canceled'].includes(run.status))throw new AtbError('当前状态不可发布');
- const p=await plan(dataDir,root,id);
- if(!token||token!==p.token)throw new AtbError('请先预览并确认当前发布计划');
+const f_rollbackConfirm=(dataDir,run)=>{if(run?.bldId){try{i_rollbackReleaseConfirm(dataDir,run.bldId,{runId:run.id});}catch(e){console.error(`确认锁回退失败（不阻断发布收尾）：${e.message}`);}}};
+export async function i_start(dataDir,root,id,token){
+ f_assertIdle(dataDir,id);const run=i_readRun(dataDir,id);
+ if(!['draft','failed','canceled'].includes(run.status))throw new i_AtbError('当前状态不可发布');
+ const p=await i_plan(dataDir,root,id);
+ if(!token||token!==p.token)throw new i_AtbError('请先预览并确认当前发布计划');
  // await 后重新抢占，防两个同时通过新鲜度检查的启动重复执行。
  f_assertIdle(dataDir,id);const key=`${dataDir}:${id}`;active.set(key,true);
  try{
-  updateRun(dataDir,id,r=>{r.status='running';r.cancelRequested=false;r.error=null;});
+  i_updateRun(dataDir,id,r=>{r.status='running';r.cancelRequested=false;r.error=null;});
   // REQ-20260929-002 发布动作收敛为状态更新：确认落账即正式发布（version.json
   // release.confirmedAt 幂等首认固化，releasedAt 取确认时点）——状态更新是唯一动作，落账
   // 失败即发布失败（不再吞错：run 置 failed 并回退确认锁，反馈原因可重试，不产生假成功）。
   try{
-   if(run.bldId)recordReleaseConfirm(dataDir,run.bldId,{runId:run.id});
+   if(run.bldId)i_recordReleaseConfirm(dataDir,run.bldId,{runId:run.id});
   }catch(e){
-   const failed=updateRun(dataDir,id,r=>{r.status='failed';r.error={message:e.message};});
+   const failed=i_updateRun(dataDir,id,r=>{r.status='failed';r.error={message:e.message};});
    f_rollbackConfirm(dataDir,failed);
    throw e;
   }
   // 无执行阶段：确认成功即终态 succeeded（不产生 stages / targets / directories）。
-  const fin=updateRun(dataDir,id,r=>{r.status='succeeded';});
+  const fin=i_updateRun(dataDir,id,r=>{r.status='succeeded';});
   return {run:fin};
  }finally{active.delete(key);}
 }
-export function cancel(dataDir,id){const run=updateRun(dataDir,id,r=>{if(['running','prechecking'].includes(r.status))r.cancelRequested=true;else if(r.status!=='succeeded')r.status='canceled';});if(run.status==='canceled')f_rollbackConfirm(dataDir,run);return run;}
-export function recover(dataDir){for(const r of listRuns(dataDir))if(['running','prechecking'].includes(r.status)&&!active.has(`${dataDir}:${r.id}`)){updateRun(dataDir,r.id,x=>{x.status='failed';x.error={message:'服务中断，请重新预检并确认重试'};});f_rollbackConfirm(dataDir,r);}}
-export async function openDirectory(dataDir,id,target,{platform=process.platform,open=p=>exec('/usr/bin/open',['-a','Finder',p])}={}){
+export function i_cancel(dataDir,id){const run=i_updateRun(dataDir,id,r=>{if(['running','prechecking'].includes(r.status))r.cancelRequested=true;else if(r.status!=='succeeded')r.status='canceled';});if(run.status==='canceled')f_rollbackConfirm(dataDir,run);return run;}
+export function i_recover(dataDir){for(const r of i_listRuns(dataDir))if(['running','prechecking'].includes(r.status)&&!active.has(`${dataDir}:${r.id}`)){i_updateRun(dataDir,r.id,x=>{x.status='failed';x.error={message:'服务中断，请重新预检并确认重试'};});f_rollbackConfirm(dataDir,r);}}
+export async function i_openDirectory(dataDir,id,target,{platform=process.platform,open=p=>exec('/usr/bin/open',['-a','Finder',p])}={}){
  // REQ-20260929-002：目录查看仅对存量旧运行有意义（新发布不产生目录数据），保留既有读取。
- const info=directoryInfo(readRun(dataDir,id),target);
- if(!info.available)throw new AtbError(info.reason);
- if(platform!=='darwin')throw new AtbError('Finder 仅在 macOS 本机可用');
+ const info=i_directoryInfo(i_readRun(dataDir,id),target);
+ if(!info.available)throw new i_AtbError(info.reason);
+ if(platform!=='darwin')throw new i_AtbError('Finder 仅在 macOS 本机可用');
  await open(info.path);return {message:'已请求 Finder 打开'};
 }

@@ -6,11 +6,11 @@ import { t_commitFixtureChange } from '../atb-git-proxy.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBuild } from './lite-build-util.mjs';
+import { t_openBuild } from './lite-build-util.mjs';
 
-async function openLog(t) {
+async function f_openLog(t) {
   // 输入：65 条 alice/bob 交错提交，登记 dev 分支并切换
-  const f = await openBuild(t, { git: false, versions: [], async setup(environment) {
+  const f = await t_openBuild(t, { git: false, versions: [], async setup(environment) {
     assert.equal(environment.git.t_run(['init', '-b', 'main']).status, 0, '日志夹具应建立实际空仓库');
     for (let n = 0; n < 65; n++) t_commitFixtureChange(environment, ['commit', '--only', '-m', n % 2 ? `feat: alice 提交 ${n}` : `chore: bob 提交 ${n}`, '--', '.gitignore']);
     await environment.git.t_run(['branch', 'dev']);
@@ -25,7 +25,7 @@ async function openLog(t) {
 /** 场景：提交历史分页初页 50 条；下一页失败保留已读页并按目标页偏移重试。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#logPagingFailureKeepsLoadedDataAndRetriesTarget）。 单号 REQ-20260913-001（来源 build-ui.test.mjs）。 */
 test('SC-BUILD-LOG-01 分页失败保留与目标页重试', async t => {
   // 输入：打开分支日志
-  const f = await openLog(t);
+  const f = await f_openLog(t);
   // 预期 1：初页展示第 1–50 条
   await expect(f.page.locator('.bld-log-range')).toContainText('1–50');
   // 输入：下一页请求注入一次 503
@@ -45,7 +45,7 @@ test('SC-BUILD-LOG-01 分页失败保留与目标页重试', async t => {
 /** 场景：搜索高亮/过滤保留关键词，清除恢复完整历史，切模式不丢词。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#searchModesPreserveQueryAndPagination）。 单号 REQ-20260913-001（来源 build-ui.test.mjs）。 */
 test('SC-BUILD-LOG-02 搜索模式与清除', async t => {
   // 输入：搜索 alice 并切过滤模式
-  const f = await openLog(t);
+  const f = await f_openLog(t);
   await f.page.locator('#bldLogSearchInput').fill('alice');
   await f.page.locator('#bldLogSearchGo').click();
   await expect(f.page.locator('#bldLogSearchInput')).toBeEnabled();
@@ -66,7 +66,7 @@ test('SC-BUILD-LOG-02 搜索模式与清除', async t => {
 /** 场景：切换分支清空搜索并回首页，保留过滤模式。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#branchChangeResetsSearchButPreservesMode）。 单号 REQ-20260913-001（来源 build-ui.test.mjs）。 */
 test('SC-BUILD-LOG-03 切分支重置关键词与分页', async t => {
   // 输入：搜索 alice 并切过滤模式，然后选择 main 分支
-  const f = await openLog(t);
+  const f = await f_openLog(t);
   await f.page.locator('#bldLogSearchInput').fill('alice');
   await f.page.locator('#bldLogSearchGo').click();
   await expect(f.page.locator('#bldLogSearchInput')).toBeEnabled();
@@ -88,7 +88,7 @@ test('SC-BUILD-LOG-03 切分支重置关键词与分页', async t => {
  * 渲染不出现空白；单支口径由服务端 branchLog 数据承载（本页按所选分支读取）。单号 REQ-20260920-001（来源 req-20260920-001.test.mjs）。 单号 REQ-20260921-002（来源 req-20260921-002.test.mjs）。 单号 BUG-20260921-007（来源 bug-20260921-007.test.mjs）。 单号 BUG-20260920-002（来源 bug-20260920-002.test.mjs）。 单号 BUG-20260921-006（来源 bug-20260921-006.test.mjs）。 单号 BUG-20260921-008（来源 bug-20260921-008.test.mjs）。 单号 BUG-20260914-003（来源 bug-branch-main-missing-20260914-003.test.mjs）。 */
 test('SC-BUILD-LOG-04 提交树拓扑渲染与翻页', async t => {
   // 输入：65 条含需求单号的提交（分两页），登记并切到 dev
-  const f = await openBuild(t, { git: false, versions: [], async setup(environment) {
+  const f = await t_openBuild(t, { git: false, versions: [], async setup(environment) {
     assert.equal(environment.git.t_run(['init', '-b', 'main']).status, 0, '日志夹具应建立实际空仓库');
     for (let n = 0; n < 65; n++) t_commitFixtureChange(environment, ['commit', '--only', '-m', `feat: 步进提交 ${n} REQ-20261001-001`, '--', '.gitignore']);
     await environment.git.t_run(['branch', 'dev']);
@@ -116,7 +116,7 @@ test('SC-BUILD-LOG-04 提交树拓扑渲染与翻页', async t => {
  * 本地分组列出全部分支，远端空态有可读解释。单号 BUG-20260914-005（来源 bug-sync-btn-wording-20260914-005.test.mjs）。 单号 BUG-20260914-011（来源 bug-sync-fetch-push-20260914-011.test.mjs）。 单号 BUG-20260914-012（来源 bug-branch-main-no-push-20260914-012.test.mjs）。 单号 BUG-20260914-017（来源 bug-sync-main-release-note-20260914-017.test.mjs）。 单号 BUG-20260914-006（来源 bug-remote-empty-explain-20260914-006.test.mjs）。 */
 test('SC-BUILD-LOG-05 分支同步按钮与推送口径', async t => {
   // 输入：dev（当前）+ main + feature 三分支，打开分支浏览
-  const f = await openBuild(t, { git: false, versions: [], async setup(environment) {
+  const f = await t_openBuild(t, { git: false, versions: [], async setup(environment) {
     assert.equal(environment.git.t_run(['init', '-b', 'main']).status, 0, '日志夹具应建立实际空仓库');
     for (let n = 0; n < 3; n++) t_commitFixtureChange(environment, ['commit', '--only', '-m', `feat: 提交 ${n}`, '--', '.gitignore']);
     await environment.git.t_run(['branch', 'dev']);

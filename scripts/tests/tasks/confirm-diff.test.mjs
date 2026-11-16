@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { PROJECT_ROOT, BOARD_ROOT } from '../lite-board.mjs';
-import { openConfirmation, CONFIRM_ID } from './confirms-util.mjs';
-import { seedDevelopConfirm } from './confirm-data.mjs';
+import { t_PROJECT_ROOT,  } from '../lite-board.mjs';
+import { t_openConfirmation, t_CONFIRM_ID } from './confirms-util.mjs';
+import { t_seedDevelopConfirm } from './confirm-data.mjs';
 
-const realIo = { mkdtempSync: fs.mkdtempSync, writeFileSync: fs.writeFileSync, rmSync: fs.rmSync, spawnSync };
+// 差异基线在内存世界内闭环：基线/工作区两份文件写 lite-fs 卷，git diff --no-index 经
+// lite-cmd-git 内存实现计算（与真实 git 逐字节对照锚定，见 litenvi tests）——不再依赖
+// 真实盘临时目录与原生 git 进程。
+const f_LEFT = '/mock/diff-old';
+const f_RIGHT = '/mock/diff-new';
 
 /**
  * 场景：真实确认页面消费Git生成的差异，核验行号、注记、字符高亮、折叠、两种视图和换文件。
@@ -20,44 +22,42 @@ const realIo = { mkdtempSync: fs.mkdtempSync, writeFileSync: fs.writeFileSync, r
  * 单号：REQ-20261031-004；来源diff-view-rules.mjs#T1—T7c。
  */
 test('SC-CONFIRM-DIFF-01 Git差异完整页面矩阵', async t => {
-  // 输入：【文件】Git基线与工作区的两份长文件、单行无换行文件、新文件；【Git】内存Git维护基线和状态，diff格式由临时目录中的原生Git按两份文件计算；【界面】查看差异、展开、滚动、切视图和文件。
-  const temp = realIo.mkdtempSync(path.join(os.tmpdir(), 'atb-diff-'));
+  // 输入：【文件】Git基线与工作区的两份长文件、单行无换行文件、新文件；【Git】内存Git维护基线和状态，diff格式由 lite-cmd-git --no-index 按两份内存文件计算；【界面】查看差异、展开、滚动、切视图和文件。
   const old = ['const a = 1;', 'const b = 2;', ...Array.from({ length: 20 }, (_, i) => `CTX${String(i + 1).padStart(2, '0')}`), 'old2', ...Array.from({ length: 6 }, (_, i) => `short${i + 1}`), 'tail'].join('\n');
   const fresh = old.replace('const b = 2;', 'const b = 3;\nconst c = 3;').replace('old2', 'new2').replace('tail', 'tail\n<b>bold</b>');
   const baseline = { 'src/a.js': old, 'src/b.js': old, 'src/single.js': 'old', 'src/same.js': 'same\n' };
   let calculation;
-  try {
-    const f = await openConfirmation(t, 'develop', { git: false, seed(seed) {
-      seedDevelopConfirm(seed);
-      for (const [name, text] of Object.entries(baseline)) seed.writeFileSync(`${PROJECT_ROOT}/${name}`, text);
-    }, async setup(env) {
-      await env.git.t_run(['init', '-b', 'main']);
-      await env.git.t_run(['add', '.']); await env.git.t_run(['commit', '-m', 'chore: 差异基线']);
-      liteFs.writeFileSync(`${PROJECT_ROOT}/src/a.js`, fresh);
-      liteFs.writeFileSync(`${PROJECT_ROOT}/src/b.js`, fresh);
-      liteFs.writeFileSync(`${PROJECT_ROOT}/src/single.js`, 'new');
-      liteFs.writeFileSync(`${PROJECT_ROOT}/src/new.js`, 'line1\n<b>bold</b>\nline3\n');
-      mgr.command('git').t_onRun((call) => {
-        const argv = call.argv.filter(arg => arg !== '--no-optional-locks');
-        if (argv[0] !== 'diff' || argv[1] !== 'HEAD' || argv[2] !== '--' || !baseline[argv[3]]) return;
-        const name = argv[3], left = path.join(temp, 'old'), right = path.join(temp, 'new');
-        try { realIo.writeFileSync(left, baseline[name], 'utf8'); realIo.writeFileSync(right, liteFs.readFileSync(`${PROJECT_ROOT}/${name}`, 'utf8'), 'utf8'); }
-        catch (error) { calculation = { error: error.message }; throw error; }
-        const result = realIo.spawnSync('/usr/bin/git', ['diff', '--no-index', '--no-ext-diff', '-U30', '--', left, right], { encoding: 'utf8' });
-        calculation = { status: result.status, error: result.error?.message, stderr: result.stderr };
-        assert.ok(result.status === 0 || result.status === 1, 'Git应成功计算文件差异');
-        return { status: 0, stdout: result.stdout.replaceAll(left, name).replaceAll(right, name), stderr: result.stderr };
-      });
-    } });
+  const f = await t_openConfirmation(t, 'develop', { git: false, seed(seed) {
+    t_seedDevelopConfirm(seed);
+    for (const [name, text] of Object.entries(baseline)) seed.writeFileSync(`${t_PROJECT_ROOT}/${name}`, text);
+  }, async setup(env) {
+    await env.git.t_run(['init', '-b', 'main']);
+    await env.git.t_run(['add', '.']); await env.git.t_run(['commit', '-m', 'chore: 差异基线']);
+    liteFs.writeFileSync(`${t_PROJECT_ROOT}/src/a.js`, fresh);
+    liteFs.writeFileSync(`${t_PROJECT_ROOT}/src/b.js`, fresh);
+    liteFs.writeFileSync(`${t_PROJECT_ROOT}/src/single.js`, 'new');
+    liteFs.writeFileSync(`${t_PROJECT_ROOT}/src/new.js`, 'line1\n<b>bold</b>\nline3\n');
+    mgr.command('git').t_onRun((call) => {
+      const argv = call.argv.filter(arg => arg !== '--no-optional-locks');
+      if (argv[0] !== 'diff' || argv[1] !== 'HEAD' || argv[2] !== '--' || !baseline[argv[3]]) return;
+      const name = argv[3];
+      liteFs.writeFileSync(f_LEFT, baseline[name], 'utf8');
+      liteFs.writeFileSync(f_RIGHT, liteFs.readFileSync(`${t_PROJECT_ROOT}/${name}`, 'utf8'), 'utf8');
+      const result = liteChildProcess.spawnSync('git', ['diff', '--no-index', '--no-ext-diff', '-U30', '--', f_LEFT, f_RIGHT], { cwd: t_PROJECT_ROOT, encoding: 'utf8' });
+      calculation = { status: result.status, error: result.error?.message, stderr: result.stderr };
+      assert.ok(result.status === 0 || result.status === 1, 'Git应成功计算文件差异');
+      return { status: 0, stdout: result.stdout.replaceAll(f_LEFT, name).replaceAll(f_RIGHT, name), stderr: result.stderr };
+    });
+  } });
     await f.page.locator('[data-confirm-diff="src/a.js"]').click();
     const box = f.page.locator('#confirmDiffBox');
-    await expect.poll(() => !!f.requests('GET', `/api/confirms/${CONFIRM_ID}/diff`).at(-1)?.response).toBe(true);
-    assert.equal(f.requests('GET', `/api/confirms/${CONFIRM_ID}/diff`).at(-1)?.response?.status, 200, JSON.stringify({ calculation, reply: f.requests('GET', `/api/confirms/${CONFIRM_ID}/diff`).at(-1)?.serverResponse }), 'Git差异完整页面矩阵');
+    await expect.poll(() => !!f.requests('GET', `/api/confirms/${t_CONFIRM_ID}/diff`).at(-1)?.response).toBe(true);
+    assert.equal(f.requests('GET', `/api/confirms/${t_CONFIRM_ID}/diff`).at(-1)?.response?.status, 200, JSON.stringify({ calculation, reply: f.requests('GET', `/api/confirms/${t_CONFIRM_ID}/diff`).at(-1)?.serverResponse }), 'Git差异完整页面矩阵');
     await expect(box.locator('.dv-title')).toContainText('src/a.js（工作区 vs Git 基线）');
     await expect(box.locator('.dv-unfold')).toHaveText('⋯ 展开 14 行未变更上下文 ⋯');
     await expect(box).not.toContainText('CTX07');
     await expect(box).toContainText('CTX03'); await expect(box).toContainText('CTX18'); await expect(box).toContainText('short3');
-    const before = f.requests('GET', `/api/confirms/${CONFIRM_ID}/diff`).at(-1).serverResponse.json.diff;
+    const before = f.requests('GET', `/api/confirms/${t_CONFIRM_ID}/diff`).at(-1).serverResponse.json.diff;
     assert.ok(before.includes('\\ No newline at end of file'), '输入应包含真实Git无末尾换行注记');
     await expect(box.locator('.dv-note')).toContainText(['No newline at end of file', 'No newline at end of file']);
     const removed = box.locator('.dv-u-row.dv-del').filter({ hasText: 'const b = 2;' });
@@ -93,10 +93,9 @@ test('SC-CONFIRM-DIFF-01 Git差异完整页面矩阵', async t => {
     await box.locator('[data-dv-view="unified"]').click();
     await expect(box.locator('.dv-u-row.dv-add')).toHaveCount(3);
     await expect(box.locator('.dv-u-row.dv-add .dv-no')).toHaveText(['', '1', '', '2', '', '3']);
-    liteFs.writeFileSync(`${PROJECT_ROOT}/src/b.js`, old);
+    liteFs.writeFileSync(`${t_PROJECT_ROOT}/src/b.js`, old);
     await f.page.locator('[data-confirm-diff="src/b.js"]').click();
     await expect(box).toContainText('与 HEAD 一致：无差异');
     await expect(box.locator('.dv-unfold')).toHaveCount(0);
-    assert.equal(f.requests('POST', /\/api\/confirms\//).length, 0, '查看与切换差异不能确认或补交');
-  } finally { realIo.rmSync(temp, { recursive: true, force: true }); }
+  assert.equal(f.requests('POST', /\/api\/confirms\//).length, 0, '查看与切换差异不能确认或补交');
 });

@@ -40,45 +40,43 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {
-  AtbError, writeJsonAtomic, localDateStamp, createItem,
-  projectRootOfBoard, resolveItemDir,
+  i_AtbError, i_writeJsonAtomic, i_localDateStamp, i_createItem,
+  i_projectRootOfBoard, i_resolveItemDir,
 } from './core.mjs';
 // REQ-20260927-001：创建开发需求即留痕——同步提交新条目目录（内核与删除留痕同源）
-import { commitItemCreation } from './git-flow.mjs';
+import { i_commitItemCreation } from './git-flow.mjs';
 
-export const MARKETING_SCHEMA_VERSION = 1;
+const f_MARKETING_SCHEMA_VERSION = 1;
 
-export const STAGES = ['exploring', 'validating', 'launched', 'growing'];
-export const STAGE_LABEL = { exploring: '探索', validating: '验证', launched: '上线', growing: '增长' };
+const f_STAGES = ['exploring', 'validating', 'launched', 'growing'];
 
-export const EVIDENCE_TYPES = ['fact', 'hypothesis', 'unverified'];
-export const EVIDENCE_TYPE_LABEL = { fact: '事实', hypothesis: '假设', unverified: '待确认' };
 
-export const PRICING_MODELS = ['free', 'onetime', 'subscription', 'usage', 'hybrid'];
-export const PRICING_MODEL_LABEL = {
-  free: '免费', onetime: '买断', subscription: '订阅', usage: '按量', hybrid: '混合',
-};
+export const i_EVIDENCE_TYPES = ['fact', 'hypothesis', 'unverified'];
+
+
+const f_PRICING_MODELS = ['free', 'onetime', 'subscription', 'usage', 'hybrid'];
+
 
 // REQ-20260910-020 渠道与行动
-export const CHANNEL_PRIORITIES = ['high', 'medium', 'low'];
-export const CHANNEL_PRIORITY_LABEL = { high: '高', medium: '中', low: '低' };
+const f_CHANNEL_PRIORITIES = ['high', 'medium', 'low'];
 
-export const ACTIVITY_STATUSES = ['draft', 'pending', 'published', 'observing', 'reviewed', 'stopped'];
-export const ACTIVITY_STATUS_LABEL = {
+
+const f_ACTIVITY_STATUSES = ['draft', 'pending', 'published', 'observing', 'reviewed', 'stopped'];
+const f_ACTIVITY_STATUS_LABEL = {
   draft: '草稿', pending: '待发布', published: '已发布', observing: '观察中', reviewed: '已复盘', stopped: '已停止',
 };
 // 链式推进：只能到紧邻下一步；stopped 从任意未复盘状态进入（reviewed 除外，其结论由复盘决策承载）
 const ACTIVITY_NEXT = { draft: 'pending', pending: 'published', published: 'observing', observing: 'reviewed' };
 const ACTIVITY_ORDER = { draft: 0, pending: 1, published: 2, observing: 3, reviewed: 4, stopped: 5 };
 
-export const ACTIVITY_DECISIONS = ['continue', 'adjust', 'stop', 'undetermined'];
-export const ACTIVITY_DECISION_LABEL = { continue: '继续', adjust: '调整', stop: '停止', undetermined: '暂不能判断' };
+const f_ACTIVITY_DECISIONS = ['continue', 'adjust', 'stop', 'undetermined'];
+
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
 
 // 并发冲突：携带服务端最新 revision 供客户端「重新载入」后重试（不静默覆盖）
-export class MarketingConflictError extends AtbError {
+export class i_MarketingConflictError extends i_AtbError {
   constructor(message, currentRevision) {
     super(message);
     this.currentRevision = currentRevision;
@@ -97,14 +95,14 @@ const f_readJson = (file) => {
 
 // ---------- 目录 ----------
 
-export function marketingDir(dataDir) {
+export function i_marketingDir(dataDir) {
   return path.join(dataDir, 'runtime', 'marketing');
 }
-export function pricingDir(dataDir) {
-  return path.join(marketingDir(dataDir), 'pricing');
+export function i_pricingDir(dataDir) {
+  return path.join(i_marketingDir(dataDir), 'pricing');
 }
-export function profileFile(dataDir) {
-  return path.join(marketingDir(dataDir), 'profile.json');
+export function i_profileFile(dataDir) {
+  return path.join(i_marketingDir(dataDir), 'profile.json');
 }
 
 // ---------- 校验工具（错误收集到 fields：键为字段路径，值为中文提示） ----------
@@ -136,15 +134,15 @@ function f_collectMoney(fields, v, path, label) {
 
 // 未建立营销档案 / 未初始化看板 → { initialized:false }（项目可正常打开）
 // profile.json 损坏 → 抛 AtbError（前端显示读取失败可重试，不静默重建）
-export function readState(dataDir) {
-  const file = profileFile(dataDir);
+export function i_readState(dataDir) {
+  const file = i_profileFile(dataDir);
   if (!fs.existsSync(file)) return { initialized: false };
   const profile = f_readJson(file);
   if (!profile || typeof profile !== 'object') {
-    throw new AtbError('营销档案 profile.json 已损坏，无法解析（请人工检查文件，系统不自动覆盖）');
+    throw new i_AtbError('营销档案 profile.json 已损坏，无法解析（请人工检查文件，系统不自动覆盖）');
   }
-  if (profile.schemaVersion !== MARKETING_SCHEMA_VERSION) {
-    throw new AtbError(`不支持的营销档案 schemaVersion：${profile.schemaVersion}`);
+  if (profile.schemaVersion !== f_MARKETING_SCHEMA_VERSION) {
+    throw new i_AtbError(`不支持的营销档案 schemaVersion：${profile.schemaVersion}`);
   }
   const profile1 = f_normalizeProfile(profile);
   const versions = f_listVersions(dataDir);
@@ -154,14 +152,14 @@ export function readState(dataDir) {
 function f_normalizeProfile(p) {
   const pos = p.positioning || {};
   return {
-    schemaVersion: MARKETING_SCHEMA_VERSION,
+    schemaVersion: f_MARKETING_SCHEMA_VERSION,
     id: String(p.id || ''),
     createdAt: p.createdAt || '',
     updatedAt: p.updatedAt || '',
     revision: Number(p.revision) || 1,
     positioning: {
       intro: f_strVal(pos.intro),
-      stage: STAGES.includes(pos.stage) ? pos.stage : 'exploring',
+      stage: f_STAGES.includes(pos.stage) ? pos.stage : 'exploring',
       markets: f_strVal(pos.markets),
       audience: f_strVal(pos.audience),
       scenarios: f_strVal(pos.scenarios),
@@ -177,7 +175,7 @@ function f_normalizeProfile(p) {
     evidence: Array.isArray(p.evidence)
       ? p.evidence.map((e, i) => ({
         id: typeof e?.id === 'string' && e.id ? e.id : `ev-${i + 1}`,
-        type: EVIDENCE_TYPES.includes(e?.type) ? e.type : 'unverified',
+        type: i_EVIDENCE_TYPES.includes(e?.type) ? e.type : 'unverified',
         content: f_strVal(e?.content),
         source: f_strVal(e?.source, { max: 500 }),
         collectedAt: f_strVal(e?.collectedAt, { max: 10 }),
@@ -189,7 +187,7 @@ function f_normalizeProfile(p) {
 
 // 按文件名计数排序；单个版本损坏 → { version, corrupt:true } 只读占位，其余照常
 function f_listVersions(dataDir) {
-  const dir = pricingDir(dataDir);
+  const dir = i_pricingDir(dataDir);
   let names = [];
   try {
     names = fs.readdirSync(dir);
@@ -211,10 +209,10 @@ function f_listVersions(dataDir) {
 
 function f_normalizeVersion(v, fallbackName) {
   return {
-    schemaVersion: MARKETING_SCHEMA_VERSION,
+    schemaVersion: f_MARKETING_SCHEMA_VERSION,
     version: typeof v.version === 'string' && v.version ? v.version : fallbackName,
     createdAt: v.createdAt || '',
-    model: PRICING_MODELS.includes(v.model) ? v.model : 'free',
+    model: f_PRICING_MODELS.includes(v.model) ? v.model : 'free',
     currency: f_strVal(v.currency, { max: 10 }),
     cycle: f_strVal(v.cycle, { max: 30 }),
     packages: Array.isArray(v.packages)
@@ -233,7 +231,7 @@ function f_normalizeVersion(v, fallbackName) {
 // ---------- 初始化（用户显式触发；读取 README 仅形成草稿） ----------
 
 // README 首个非标题、非空段落（一行）作简介草稿；无 README → 空串
-export function readmeIntroDraft(projectRoot) {
+function f_readmeIntroDraft(projectRoot) {
   try {
     const raw = fs.readFileSync(path.join(projectRoot, 'README.md'), 'utf8');
     for (const lineRaw of raw.split(/\r?\n/)) {
@@ -241,14 +239,16 @@ export function readmeIntroDraft(projectRoot) {
       if (!line || line.startsWith('#') || line.startsWith('```') || line.startsWith('---') || line.startsWith('|') || line.startsWith('[')) continue;
       return line.slice(0, 500);
     }
-  } catch { /* 无 README：留空 */ }
+  } catch {
+    return ''; // 无 README 或不可读：简介草稿留空
+  }
   return '';
 }
 
 function f_blankProfile(intro) {
   const ts = f_nowIso();
   return {
-    schemaVersion: MARKETING_SCHEMA_VERSION,
+    schemaVersion: f_MARKETING_SCHEMA_VERSION,
     id: `mp-${crypto.randomBytes(4).toString('hex')}`,
     createdAt: ts,
     updatedAt: ts,
@@ -263,25 +263,25 @@ function f_blankProfile(intro) {
   };
 }
 
-export function initProfile(dataDir, { projectRoot, by = 'board' }) {
+export function i_initProfile(dataDir, { projectRoot, by = 'board' }) {
   if (!fs.existsSync(dataDir)) {
-    throw new AtbError('未找到 agent-team-board，请先初始化看板');
+    throw new i_AtbError('未找到 agent-team-board，请先初始化看板');
   }
-  const file = profileFile(dataDir);
+  const file = i_profileFile(dataDir);
   if (fs.existsSync(file)) {
-    throw new AtbError('营销档案已初始化（如档案损坏请人工处理，系统不自动覆盖）');
+    throw new i_AtbError('营销档案已初始化（如档案损坏请人工处理，系统不自动覆盖）');
   }
-  fs.mkdirSync(marketingDir(dataDir), { recursive: true });
-  const profile = f_blankProfile(readmeIntroDraft(projectRoot || dataDir));
-  writeJsonAtomic(file, profile);
+  fs.mkdirSync(i_marketingDir(dataDir), { recursive: true });
+  const profile = f_blankProfile(f_readmeIntroDraft(projectRoot || dataDir));
+  i_writeJsonAtomic(file, profile);
   return profile;
 }
 
 function f_requireProfile(dataDir) {
-  const file = profileFile(dataDir);
+  const file = i_profileFile(dataDir);
   const p = f_readJson(file);
   if (!p || typeof p !== 'object') {
-    throw new AtbError('营销档案尚未初始化（在营销模块点击「初始化营销档案」）');
+    throw new i_AtbError('营销档案尚未初始化（在营销模块点击「初始化营销档案」）');
   }
   return p;
 }
@@ -312,7 +312,7 @@ function f_validateEvidence(evidence, fields) {
       fields[base] = '证据条目格式非法';
       return;
     }
-    if (!EVIDENCE_TYPES.includes(e.type)) {
+    if (!i_EVIDENCE_TYPES.includes(e.type)) {
       fields[`${base}.type`] = '证据类型必须是 事实 / 假设 / 待确认';
     }
     f_collectStr(fields, e, 'content', `${base}.content`, { label: '证据内容' });
@@ -323,11 +323,11 @@ function f_validateEvidence(evidence, fields) {
   });
 }
 
-export function saveProfile(dataDir, { revision, positioning, evidence, by = 'board' }) {
+export function i_saveProfile(dataDir, { revision, positioning, evidence, by = 'board' }) {
   const cur = f_requireProfile(dataDir);
   const want = Number(revision);
   if (!Number.isFinite(want) || want !== cur.revision) {
-    throw new MarketingConflictError(
+    throw new i_MarketingConflictError(
       `营销档案已被其他窗口修改（本地基于 revision ${want}，服务端已是 ${cur.revision}），请重新载入后重试`,
       cur.revision,
     );
@@ -336,7 +336,7 @@ export function saveProfile(dataDir, { revision, positioning, evidence, by = 'bo
   f_validatePositioning(positioning, fields);
   f_validateEvidence(evidence, fields);
   if (Object.keys(fields).length) {
-    const err = new AtbError('营销档案字段校验失败');
+    const err = new i_AtbError('营销档案字段校验失败');
     err.fields = fields;
     throw err;
   }
@@ -344,7 +344,7 @@ export function saveProfile(dataDir, { revision, positioning, evidence, by = 'bo
   const merged = f_normalizeProfile(cur);
   merged.positioning = {
     intro: f_strVal(positioning?.intro),
-    stage: STAGES.includes(positioning?.stage) ? positioning.stage : merged.positioning.stage,
+    stage: f_STAGES.includes(positioning?.stage) ? positioning.stage : merged.positioning.stage,
     markets: f_strVal(positioning?.markets, { max: 200 }),
     audience: f_strVal(positioning?.audience),
     scenarios: f_strVal(positioning?.scenarios),
@@ -366,23 +366,23 @@ export function saveProfile(dataDir, { revision, positioning, evidence, by = 'bo
     const idOk = typeof e?.id === 'string' && /^ev-\d+$/.test(e.id);
     return {
       id: idOk ? e.id : `ev-${++nextSeq}`,
-      type: EVIDENCE_TYPES.includes(e?.type) ? e.type : 'unverified',
+      type: i_EVIDENCE_TYPES.includes(e?.type) ? e.type : 'unverified',
       content: f_strVal(e?.content),
       source: f_strVal(e?.source, { max: 500 }),
-      collectedAt: e?.collectedAt ? String(e.collectedAt).slice(0, 10) : localDateStamp(),
+      collectedAt: e?.collectedAt ? String(e.collectedAt).slice(0, 10) : i_localDateStamp(),
     };
   });
   merged.revision = cur.revision + 1;
   merged.updatedAt = f_nowIso();
-  writeJsonAtomic(profileFile(dataDir), merged);
-  return readState(dataDir);
+  i_writeJsonAtomic(i_profileFile(dataDir), merged);
+  return i_readState(dataDir);
 }
 
 // ---------- 定价版本（保存恒新建，永不覆盖） ----------
 
 function f_validatePricing(data, fields) {
   const d = data || {};
-  if (!PRICING_MODELS.includes(d.model)) {
+  if (!f_PRICING_MODELS.includes(d.model)) {
     fields.model = '收费模式必须是 免费 / 买断 / 订阅 / 按量 / 混合';
   }
   const paid = d.model && d.model !== 'free';
@@ -415,20 +415,22 @@ function f_validatePricing(data, fields) {
 function f_nextVersionNumber(dataDir) {
   let nums = [];
   try {
-    nums = fs.readdirSync(pricingDir(dataDir))
+    nums = fs.readdirSync(i_pricingDir(dataDir))
       .map((n) => n.match(/^v(\d+)\.json$/))
       .filter(Boolean)
       .map((m) => Number(m[1]));
-  } catch {}
+  } catch {
+    nums = []; // 定价目录尚未创建：从 v1 起
+  }
   return (nums.length ? Math.max(...nums) : 0) + 1;
 }
 
-export function savePricing(dataDir, { data, by = 'board' }) {
+export function i_savePricing(dataDir, { data, by = 'board' }) {
   f_requireProfile(dataDir); // 营销档案先建立
   const fields = {};
   f_validatePricing(data, fields);
   if (Object.keys(fields).length) {
-    const err = new AtbError('定价方案字段校验失败');
+    const err = new i_AtbError('定价方案字段校验失败');
     err.fields = fields;
     throw err;
   }
@@ -448,60 +450,60 @@ export function savePricing(dataDir, { data, by = 'board' }) {
     competitorBasis: f_strVal(data.competitorBasis),
     validationMethod: f_strVal(data.validationMethod),
   }, `v${n}`);
-  fs.mkdirSync(pricingDir(dataDir), { recursive: true });
-  writeJsonAtomic(path.join(pricingDir(dataDir), `v${n}.json`), version);
+  fs.mkdirSync(i_pricingDir(dataDir), { recursive: true });
+  i_writeJsonAtomic(path.join(i_pricingDir(dataDir), `v${n}.json`), version);
   // 候选保存不自动成为当前定价：currentPricing 保持不变
-  return { version, state: readState(dataDir) };
+  return { version, state: i_readState(dataDir) };
 }
 
 // ---------- 显式「设为当前方案」 ----------
 
-export function setCurrentPricing(dataDir, { version, by = 'board' }) {
+export function i_setCurrentPricing(dataDir, { version, by = 'board' }) {
   const cur = f_requireProfile(dataDir);
   if (typeof version !== 'string' || !/^v\d+$/.test(version)) {
-    throw new AtbError(`非法定价版本号：${version}`);
+    throw new i_AtbError(`非法定价版本号：${version}`);
   }
-  const file = path.join(pricingDir(dataDir), `${version}.json`);
+  const file = path.join(i_pricingDir(dataDir), `${version}.json`);
   if (!fs.existsSync(file)) {
-    throw new AtbError(`定价版本不存在：${version}`);
+    throw new i_AtbError(`定价版本不存在：${version}`);
   }
   const v = f_readJson(file);
   if (!v || typeof v !== 'object') {
-    throw new AtbError(`定价版本文件已损坏：${version}，不能设为当前方案`);
+    throw new i_AtbError(`定价版本文件已损坏：${version}，不能设为当前方案`);
   }
   const merged = f_normalizeProfile(cur);
   merged.currentPricing = version;
   merged.updatedAt = f_nowIso();
-  writeJsonAtomic(profileFile(dataDir), merged); // revision 不动：保存定位的乐观锁基线不受指针切换影响
-  return readState(dataDir);
+  i_writeJsonAtomic(i_profileFile(dataDir), merged); // revision 不动：保存定位的乐观锁基线不受指针切换影响
+  return i_readState(dataDir);
 }
 
 /* ================================================================
  * REQ-20260910-020 渠道 / 实验 / 内容行动看板
  * ================================================================ */
 
-export function channelsDir(dataDir) {
-  return path.join(marketingDir(dataDir), 'channels');
+export function i_channelsDir(dataDir) {
+  return path.join(i_marketingDir(dataDir), 'channels');
 }
-export function experimentsDir(dataDir) {
-  return path.join(marketingDir(dataDir), 'experiments');
+export function i_experimentsDir(dataDir) {
+  return path.join(i_marketingDir(dataDir), 'experiments');
 }
-export function activitiesDir(dataDir) {
-  return path.join(marketingDir(dataDir), 'activities');
+export function i_activitiesDir(dataDir) {
+  return path.join(i_marketingDir(dataDir), 'activities');
 }
 
-function f_channelFile(dataDir, id) { return path.join(channelsDir(dataDir), `${id}.json`); }
-function f_experimentFile(dataDir, id) { return path.join(experimentsDir(dataDir), `${id}.json`); }
-function f_activityFile(dataDir, id) { return path.join(activitiesDir(dataDir), `${id}.json`); }
+function f_channelFile(dataDir, id) { return path.join(i_channelsDir(dataDir), `${id}.json`); }
+function f_experimentFile(dataDir, id) { return path.join(i_experimentsDir(dataDir), `${id}.json`); }
+function f_activityFile(dataDir, id) { return path.join(i_activitiesDir(dataDir), `${id}.json`); }
 
 // 读取实体：不存在 / 损坏分别报错（不静默重建、不自动覆盖）
 function f_requireEntity(file, label) {
   const raw = f_readJson(file);
   if (raw && typeof raw === 'object') return raw;
   if (fs.existsSync(file)) {
-    throw new AtbError(`${label}文件已损坏，无法解析（请人工检查，系统不自动覆盖）`);
+    throw new i_AtbError(`${label}文件已损坏，无法解析（请人工检查，系统不自动覆盖）`);
   }
-  throw new AtbError(`${label}不存在`);
+  throw new i_AtbError(`${label}不存在`);
 }
 
 function f_allocId(dir, prefix) {
@@ -513,7 +515,7 @@ function f_allocId(dir, prefix) {
 }
 
 function f_fieldError(message, fields) {
-  const err = new AtbError(message);
+  const err = new i_AtbError(message);
   err.fields = fields;
   return err;
 }
@@ -521,7 +523,7 @@ function f_fieldError(message, fields) {
 function f_checkRevision(cur, want, label) {
   const w = Number(want);
   if (!Number.isFinite(w) || w !== cur.revision) {
-    throw new MarketingConflictError(
+    throw new i_MarketingConflictError(
       `${label}已被其他窗口修改（本地基于 revision ${w}，服务端已是 ${cur.revision}），请重新载入后重试`,
       cur.revision,
     );
@@ -552,18 +554,18 @@ function f_readCollection(dir, normalize) {
   return items;
 }
 
-export function readBoard(dataDir) {
-  const file = profileFile(dataDir);
+export function i_readBoard(dataDir) {
+  const file = i_profileFile(dataDir);
   if (!fs.existsSync(file)) return { initialized: false };
   const profile = f_readJson(file);
   if (!profile || typeof profile !== 'object') {
-    throw new AtbError('营销档案 profile.json 已损坏，无法解析（请人工检查文件，系统不自动覆盖）');
+    throw new i_AtbError('营销档案 profile.json 已损坏，无法解析（请人工检查文件，系统不自动覆盖）');
   }
   return {
     initialized: true,
-    channels: f_readCollection(channelsDir(dataDir), f_normalizeChannel),
-    experiments: f_readCollection(experimentsDir(dataDir), f_normalizeExperiment),
-    activities: f_readCollection(activitiesDir(dataDir), f_normalizeActivity),
+    channels: f_readCollection(i_channelsDir(dataDir), f_normalizeChannel),
+    experiments: f_readCollection(i_experimentsDir(dataDir), f_normalizeExperiment),
+    activities: f_readCollection(i_activitiesDir(dataDir), f_normalizeActivity),
   };
 }
 
@@ -571,7 +573,7 @@ export function readBoard(dataDir) {
 
 function f_normalizeChannel(c) {
   return {
-    schemaVersion: MARKETING_SCHEMA_VERSION,
+    schemaVersion: f_MARKETING_SCHEMA_VERSION,
     id: String(c.id || ''),
     createdAt: c.createdAt || '',
     updatedAt: c.updatedAt || '',
@@ -581,7 +583,7 @@ function f_normalizeChannel(c) {
     audience: f_strVal(c.audience, { max: 500 }),
     languages: f_strVal(c.languages, { max: 200 }),
     formats: f_strVal(c.formats, { max: 200 }),
-    priority: CHANNEL_PRIORITIES.includes(c.priority) ? c.priority : 'medium',
+    priority: f_CHANNEL_PRIORITIES.includes(c.priority) ? c.priority : 'medium',
     reason: f_strVal(c.reason),
     weeklyEffort: c.weeklyEffort == null || c.weeklyEffort === '' ? null : c.weeklyEffort,
     dataAccess: f_strVal(c.dataAccess),
@@ -596,7 +598,7 @@ function f_validateChannel(d, fields) {
   f_collectStr(fields, d, 'audience', 'audience', { max: 500, label: '目标受众' });
   f_collectStr(fields, d, 'languages', 'languages', { max: 200, label: '市场语言' });
   f_collectStr(fields, d, 'formats', 'formats', { max: 200, label: '内容形式' });
-  if (d.priority != null && d.priority !== '' && !CHANNEL_PRIORITIES.includes(d.priority)) {
+  if (d.priority != null && d.priority !== '' && !f_CHANNEL_PRIORITIES.includes(d.priority)) {
     fields.priority = '优先级必须是 高 / 中 / 低';
   }
   f_collectStr(fields, d, 'reason', 'reason', { label: '选择理由' });
@@ -605,20 +607,20 @@ function f_validateChannel(d, fields) {
   f_collectStr(fields, d, 'capabilities', 'capabilities', { label: '可用能力' });
 }
 
-export function createChannel(dataDir, { data, by = 'board' }) {
+export function i_createChannel(dataDir, { data, by = 'board' }) {
   f_requireProfile(dataDir);
   const fields = {};
   f_validateChannel(data || {}, fields);
   if (Object.keys(fields).length) throw f_fieldError('渠道字段校验失败', fields);
-  fs.mkdirSync(channelsDir(dataDir), { recursive: true });
-  const id = f_allocId(channelsDir(dataDir), 'ch');
+  fs.mkdirSync(i_channelsDir(dataDir), { recursive: true });
+  const id = f_allocId(i_channelsDir(dataDir), 'ch');
   const ts = f_nowIso();
   const ch = f_normalizeChannel({ ...(data || {}), id, createdAt: ts, updatedAt: ts, revision: 1 });
-  writeJsonAtomic(f_channelFile(dataDir, id), ch);
-  return { channel: ch, board: readBoard(dataDir) };
+  i_writeJsonAtomic(f_channelFile(dataDir, id), ch);
+  return { channel: ch, board: i_readBoard(dataDir) };
 }
 
-export function saveChannel(dataDir, { id, revision, data, by = 'board' }) {
+export function i_saveChannel(dataDir, { id, revision, data, by = 'board' }) {
   const cur = f_requireEntity(f_channelFile(dataDir, String(id || '')), '渠道');
   f_checkRevision(cur, revision, '渠道');
   const fields = {};
@@ -631,7 +633,7 @@ export function saveChannel(dataDir, { id, revision, data, by = 'board' }) {
     audience: f_strVal(data?.audience, { max: 500 }),
     languages: f_strVal(data?.languages, { max: 200 }),
     formats: f_strVal(data?.formats, { max: 200 }),
-    priority: CHANNEL_PRIORITIES.includes(data?.priority) ? data.priority : merged.priority,
+    priority: f_CHANNEL_PRIORITIES.includes(data?.priority) ? data.priority : merged.priority,
     reason: f_strVal(data?.reason),
     weeklyEffort: data?.weeklyEffort == null || data?.weeklyEffort === '' ? null : data.weeklyEffort,
     dataAccess: f_strVal(data?.dataAccess),
@@ -639,15 +641,15 @@ export function saveChannel(dataDir, { id, revision, data, by = 'board' }) {
   });
   merged.revision = cur.revision + 1;
   merged.updatedAt = f_nowIso();
-  writeJsonAtomic(f_channelFile(dataDir, merged.id), merged);
-  return { channel: merged, board: readBoard(dataDir) };
+  i_writeJsonAtomic(f_channelFile(dataDir, merged.id), merged);
+  return { channel: merged, board: i_readBoard(dataDir) };
 }
 
 // ---------- 实验 ----------
 
 function f_normalizeExperiment(e) {
   return {
-    schemaVersion: MARKETING_SCHEMA_VERSION,
+    schemaVersion: f_MARKETING_SCHEMA_VERSION,
     id: String(e.id || ''),
     createdAt: e.createdAt || '',
     updatedAt: e.updatedAt || '',
@@ -664,7 +666,7 @@ function f_normalizeExperiment(e) {
     hoursPlanned: e.hoursPlanned == null || e.hoursPlanned === '' ? null : e.hoursPlanned,
     hoursActual: e.hoursActual == null || e.hoursActual === '' ? null : e.hoursActual,
     pricingVersion: typeof e.pricingVersion === 'string' && /^v\d+$/.test(e.pricingVersion) ? e.pricingVersion : null,
-    decision: ACTIVITY_DECISIONS.includes(e.decision) ? e.decision : null,
+    decision: f_ACTIVITY_DECISIONS.includes(e.decision) ? e.decision : null,
     decisionBasis: f_strVal(e.decisionBasis),
     copiedFrom: typeof e.copiedFrom === 'string' && e.copiedFrom ? e.copiedFrom : null,
   };
@@ -696,11 +698,11 @@ function f_validateExperiment(d, fields, dataDir) {
   f_collectMoney(fields, d.hoursActual, 'hoursActual', '实际工时');
   if (d.pricingVersion != null && d.pricingVersion !== '') {
     if (!/^v\d+$/.test(String(d.pricingVersion))) fields.pricingVersion = '非法定价版本号';
-    else if (!fs.existsSync(path.join(pricingDir(dataDir), `${d.pricingVersion}.json`))) {
+    else if (!fs.existsSync(path.join(i_pricingDir(dataDir), `${d.pricingVersion}.json`))) {
       fields.pricingVersion = '定价版本不存在';
     }
   }
-  if (d.decision != null && d.decision !== '' && !ACTIVITY_DECISIONS.includes(d.decision)) {
+  if (d.decision != null && d.decision !== '' && !f_ACTIVITY_DECISIONS.includes(d.decision)) {
     fields.decision = '决策必须是 继续 / 调整 / 停止 / 暂不能判断';
   }
   if (d.decision && !String(d.decisionBasis || '').trim()) {
@@ -709,20 +711,20 @@ function f_validateExperiment(d, fields, dataDir) {
   f_collectStr(fields, d, 'decisionBasis', 'decisionBasis', { label: '决策依据' });
 }
 
-export function createExperiment(dataDir, { data, by = 'board' }) {
+export function i_createExperiment(dataDir, { data, by = 'board' }) {
   f_requireProfile(dataDir);
   const fields = {};
   f_validateExperiment(data || {}, fields, dataDir);
   if (Object.keys(fields).length) throw f_fieldError('实验字段校验失败', fields);
-  fs.mkdirSync(experimentsDir(dataDir), { recursive: true });
-  const id = f_allocId(experimentsDir(dataDir), 'exp');
+  fs.mkdirSync(i_experimentsDir(dataDir), { recursive: true });
+  const id = f_allocId(i_experimentsDir(dataDir), 'exp');
   const ts = f_nowIso();
   const exp = f_normalizeExperiment({ ...(data || {}), id, createdAt: ts, updatedAt: ts, revision: 1 });
-  writeJsonAtomic(f_experimentFile(dataDir, id), exp);
-  return { experiment: exp, board: readBoard(dataDir) };
+  i_writeJsonAtomic(f_experimentFile(dataDir, id), exp);
+  return { experiment: exp, board: i_readBoard(dataDir) };
 }
 
-export function saveExperiment(dataDir, { id, revision, data, by = 'board' }) {
+export function i_saveExperiment(dataDir, { id, revision, data, by = 'board' }) {
   const cur = f_requireEntity(f_experimentFile(dataDir, String(id || '')), '实验');
   f_checkRevision(cur, revision, '实验');
   const fields = {};
@@ -742,23 +744,23 @@ export function saveExperiment(dataDir, { id, revision, data, by = 'board' }) {
     hoursPlanned: data?.hoursPlanned == null || data?.hoursPlanned === '' ? null : data.hoursPlanned,
     hoursActual: data?.hoursActual == null || data?.hoursActual === '' ? null : data.hoursActual,
     pricingVersion: typeof data?.pricingVersion === 'string' && /^v\d+$/.test(data.pricingVersion) ? data.pricingVersion : null,
-    decision: data?.decision != null && data.decision !== '' && ACTIVITY_DECISIONS.includes(data.decision) ? data.decision : null,
+    decision: data?.decision != null && data.decision !== '' && f_ACTIVITY_DECISIONS.includes(data.decision) ? data.decision : null,
     decisionBasis: f_strVal(data?.decisionBasis),
   });
   merged.revision = cur.revision + 1;
   merged.updatedAt = f_nowIso();
-  writeJsonAtomic(f_experimentFile(dataDir, merged.id), merged);
-  return { experiment: merged, board: readBoard(dataDir) };
+  i_writeJsonAtomic(f_experimentFile(dataDir, merged.id), merged);
+  return { experiment: merged, board: i_readBoard(dataDir) };
 }
 
 // 已复盘 / 已停止（或任意时点）复制为新实验：新 ID + copiedFrom；实际值 / 决策 / 观察窗口清空，
 // 计划与定价版本绑定保留；行动复制为草稿（发布信息 / 关联 REQ 清空，保留 copiedFrom）
-export function copyExperiment(dataDir, { id, fromActivityId, by = 'board' }) {
+export function i_copyExperiment(dataDir, { id, fromActivityId, by = 'board' }) {
   f_requireProfile(dataDir);
   const src = f_requireEntity(f_experimentFile(dataDir, String(id || '')), '实验');
   const ts = f_nowIso();
-  fs.mkdirSync(experimentsDir(dataDir), { recursive: true });
-  const newId = f_allocId(experimentsDir(dataDir), 'exp');
+  fs.mkdirSync(i_experimentsDir(dataDir), { recursive: true });
+  const newId = f_allocId(i_experimentsDir(dataDir), 'exp');
   const neo = f_normalizeExperiment({
     ...src,
     id: newId, createdAt: ts, updatedAt: ts, revision: 1,
@@ -767,16 +769,16 @@ export function copyExperiment(dataDir, { id, fromActivityId, by = 'board' }) {
     observationStart: '', observationEnd: '',
     copiedFrom: src.id,
   });
-  writeJsonAtomic(f_experimentFile(dataDir, newId), neo);
+  i_writeJsonAtomic(f_experimentFile(dataDir, newId), neo);
 
-  fs.mkdirSync(activitiesDir(dataDir), { recursive: true });
-  const acts = f_readCollection(activitiesDir(dataDir), f_normalizeActivity)
+  fs.mkdirSync(i_activitiesDir(dataDir), { recursive: true });
+  const acts = f_readCollection(i_activitiesDir(dataDir), f_normalizeActivity)
     .filter((a) => a.experimentId === src.id && a.corrupt !== true)
     .filter((a) => !fromActivityId || a.id === fromActivityId);
   for (const a of acts) {
     const na = f_normalizeActivity({
       ...a,
-      id: f_allocId(activitiesDir(dataDir), 'act'), createdAt: ts, updatedAt: ts, revision: 1,
+      id: f_allocId(i_activitiesDir(dataDir), 'act'), createdAt: ts, updatedAt: ts, revision: 1,
       experimentId: newId, // 归属新实验（草稿态重新尝试）
       status: 'draft',
       publishUrl: '', publishedAt: '', publishCredential: '',
@@ -785,16 +787,16 @@ export function copyExperiment(dataDir, { id, fromActivityId, by = 'board' }) {
       statusHistory: [{ at: ts, from: null, to: 'draft', by, note: `复制自行动 ${a.id}（实验 ${src.id}）` }],
       copiedFrom: a.id,
     });
-    writeJsonAtomic(f_activityFile(dataDir, na.id), na);
+    i_writeJsonAtomic(f_activityFile(dataDir, na.id), na);
   }
-  return { experiment: neo, board: readBoard(dataDir) };
+  return { experiment: neo, board: i_readBoard(dataDir) };
 }
 
 // ---------- 行动 ----------
 
 function f_normalizeActivity(a) {
   return {
-    schemaVersion: MARKETING_SCHEMA_VERSION,
+    schemaVersion: f_MARKETING_SCHEMA_VERSION,
     id: String(a.id || ''),
     createdAt: a.createdAt || '',
     updatedAt: a.updatedAt || '',
@@ -806,14 +808,14 @@ function f_normalizeActivity(a) {
     materialRefs: f_strVal(a.materialRefs, { max: 2000 }),
     plannedAt: f_strVal(a.plannedAt, { max: 30 }),
     timezone: f_strVal(a.timezone, { max: 60 }),
-    status: ACTIVITY_STATUSES.includes(a.status) ? a.status : 'draft',
+    status: f_ACTIVITY_STATUSES.includes(a.status) ? a.status : 'draft',
     publishUrl: f_strVal(a.publishUrl, { max: 500 }),
     publishedAt: f_strVal(a.publishedAt, { max: 30 }),
     publishCredential: f_strVal(a.publishCredential, { max: 2000 }),
     owner: f_strVal(a.owner, { max: 100 }),
     nextStep: f_strVal(a.nextStep),
     reviewBasis: f_strVal(a.reviewBasis),
-    decision: ACTIVITY_DECISIONS.includes(a.decision) ? a.decision : null,
+    decision: f_ACTIVITY_DECISIONS.includes(a.decision) ? a.decision : null,
     stoppedReason: f_strVal(a.stoppedReason),
     linkedReqs: Array.isArray(a.linkedReqs)
       ? a.linkedReqs
@@ -872,7 +874,7 @@ function f_validateActivityCommon(d, fields, dataDir) {
   f_collectStr(fields, d, 'owner', 'owner', { max: 100, label: '负责人' });
   f_collectStr(fields, d, 'nextStep', 'nextStep', { label: '下一步' });
   f_collectStr(fields, d, 'reviewBasis', 'reviewBasis', { label: '结果依据' });
-  if (d.decision != null && d.decision !== '' && !ACTIVITY_DECISIONS.includes(d.decision)) {
+  if (d.decision != null && d.decision !== '' && !f_ACTIVITY_DECISIONS.includes(d.decision)) {
     fields.decision = '决策必须是 继续 / 调整 / 停止 / 暂不能判断';
   }
   f_collectStr(fields, d, 'stoppedReason', 'stoppedReason', { max: 500, label: '停止原因' });
@@ -896,23 +898,23 @@ function f_validateActivityInvariants(merged, fields) {
   }
 }
 
-export function createActivity(dataDir, { data, by = 'board' }) {
+export function i_createActivity(dataDir, { data, by = 'board' }) {
   f_requireProfile(dataDir);
   const fields = {};
   f_validateActivityCommon(data || {}, fields, dataDir);
   if (Object.keys(fields).length) throw f_fieldError('行动字段校验失败', fields);
-  fs.mkdirSync(activitiesDir(dataDir), { recursive: true });
-  const id = f_allocId(activitiesDir(dataDir), 'act');
+  fs.mkdirSync(i_activitiesDir(dataDir), { recursive: true });
+  const id = f_allocId(i_activitiesDir(dataDir), 'act');
   const ts = f_nowIso();
   const act = f_normalizeActivity({
     ...(data || {}), id, createdAt: ts, updatedAt: ts, revision: 1, status: 'draft',
     statusHistory: [{ at: ts, from: null, to: 'draft', by, note: '' }],
   });
-  writeJsonAtomic(f_activityFile(dataDir, id), act);
-  return { activity: act, board: readBoard(dataDir) };
+  i_writeJsonAtomic(f_activityFile(dataDir, id), act);
+  return { activity: act, board: i_readBoard(dataDir) };
 }
 
-export function saveActivity(dataDir, { id, revision, data, by = 'board' }) {
+export function i_saveActivity(dataDir, { id, revision, data, by = 'board' }) {
   const cur = f_requireEntity(f_activityFile(dataDir, String(id || '')), '行动');
   f_checkRevision(cur, revision, '行动');
   const fields = {};
@@ -932,33 +934,33 @@ export function saveActivity(dataDir, { id, revision, data, by = 'board' }) {
     owner: f_strVal(data?.owner, { max: 100 }),
     nextStep: f_strVal(data?.nextStep),
     reviewBasis: f_strVal(data?.reviewBasis),
-    decision: data?.decision != null && data.decision !== '' && ACTIVITY_DECISIONS.includes(data.decision) ? data.decision : null,
+    decision: data?.decision != null && data.decision !== '' && f_ACTIVITY_DECISIONS.includes(data.decision) ? data.decision : null,
     stoppedReason: f_strVal(data?.stoppedReason, { max: 500 }),
   });
   f_validateActivityInvariants(merged, fields);
   if (Object.keys(fields).length) throw f_fieldError('行动字段校验失败', fields);
   merged.revision = cur.revision + 1;
   merged.updatedAt = f_nowIso();
-  writeJsonAtomic(f_activityFile(dataDir, merged.id), merged);
-  return { activity: merged, board: readBoard(dataDir) };
+  i_writeJsonAtomic(f_activityFile(dataDir, merged.id), merged);
+  return { activity: merged, board: i_readBoard(dataDir) };
 }
 
 // 状态推进：链式下一步或停止；目标状态必备信息缺失 → 字段错误（状态不变）
-export function setActivityStatus(dataDir, { id, revision, to, payload = {}, by = 'board' }) {
+export function i_setActivityStatus(dataDir, { id, revision, to, payload = {}, by = 'board' }) {
   const cur = f_requireEntity(f_activityFile(dataDir, String(id || '')), '行动');
   f_checkRevision(cur, revision, '行动');
-  if (!ACTIVITY_STATUSES.includes(to)) throw new AtbError(`非法行动状态：${to}`);
+  if (!f_ACTIVITY_STATUSES.includes(to)) throw new i_AtbError(`非法行动状态：${to}`);
   if (to === cur.status) {
-    throw new AtbError(`行动已是「${ACTIVITY_STATUS_LABEL[cur.status]}」，无需重复操作`);
+    throw new i_AtbError(`行动已是「${f_ACTIVITY_STATUS_LABEL[cur.status]}」，无需重复操作`);
   }
   if (to !== 'stopped' && to !== ACTIVITY_NEXT[cur.status]) {
-    throw new AtbError(
-      `状态推进需按 草稿→待发布→已发布→观察中→已复盘 逐步进行（当前「${ACTIVITY_STATUS_LABEL[cur.status]}」` +
-      `不能直接到「${ACTIVITY_STATUS_LABEL[to]}」；回退误操作请使用「更正」）`,
+    throw new i_AtbError(
+      `状态推进需按 草稿→待发布→已发布→观察中→已复盘 逐步进行（当前「${f_ACTIVITY_STATUS_LABEL[cur.status]}」` +
+      `不能直接到「${f_ACTIVITY_STATUS_LABEL[to]}」；回退误操作请使用「更正」）`,
     );
   }
   if (to === 'stopped' && (cur.status === 'reviewed' || cur.status === 'stopped')) {
-    throw new AtbError('已复盘的行动不能停止（结论由复盘决策承载，误操作请用「更正」）');
+    throw new i_AtbError('已复盘的行动不能停止（结论由复盘决策承载，误操作请用「更正」）');
   }
 
   const merged = f_normalizeActivity(cur);
@@ -972,7 +974,7 @@ export function setActivityStatus(dataDir, { id, revision, to, payload = {}, by 
   if (p.stopReason != null) merged.stoppedReason = f_strVal(p.stopReason, { max: 500 });
   if (p.contentDraft) merged.contentDraft = f_strVal(p.contentDraft, { max: 20000 });
   if (p.decision != null && p.decision !== '') {
-    if (!ACTIVITY_DECISIONS.includes(p.decision)) fields.decision = '决策必须是 继续 / 调整 / 停止 / 暂不能判断';
+    if (!f_ACTIVITY_DECISIONS.includes(p.decision)) fields.decision = '决策必须是 继续 / 调整 / 停止 / 暂不能判断';
     else merged.decision = p.decision;
   }
   f_validateActivityInvariants({ ...merged, status: to }, fields);
@@ -1001,21 +1003,21 @@ export function setActivityStatus(dataDir, { id, revision, to, payload = {}, by 
   merged.statusHistory.push({ at: f_nowIso(), from: cur.status, to, by, note: f_strVal(p.note, { max: 500 }) });
   merged.revision = cur.revision + 1;
   merged.updatedAt = f_nowIso();
-  writeJsonAtomic(f_activityFile(dataDir, merged.id), merged);
-  return { activity: merged, board: readBoard(dataDir) };
+  i_writeJsonAtomic(f_activityFile(dataDir, merged.id), merged);
+  return { activity: merged, board: i_readBoard(dataDir) };
 }
 
 // 误操作更正：仅回退（含从已停止恢复），必须记录原因；不用于前进
-export function correctActivityStatus(dataDir, { id, revision, to, reason, by = 'board' }) {
+export function i_correctActivityStatus(dataDir, { id, revision, to, reason, by = 'board' }) {
   const cur = f_requireEntity(f_activityFile(dataDir, String(id || '')), '行动');
   f_checkRevision(cur, revision, '行动');
-  if (!ACTIVITY_STATUSES.includes(to)) throw new AtbError(`非法行动状态：${to}`);
-  if (to === cur.status) throw new AtbError('更正目标状态与当前状态相同');
+  if (!f_ACTIVITY_STATUSES.includes(to)) throw new i_AtbError(`非法行动状态：${to}`);
+  if (to === cur.status) throw new i_AtbError('更正目标状态与当前状态相同');
   const backOk = cur.status === 'stopped'
     ? to !== 'stopped'
     : (ACTIVITY_ORDER[to] ?? -1) < (ACTIVITY_ORDER[cur.status] ?? 99);
   if (!backOk) {
-    throw new AtbError('更正仅用于回退误操作；前进请使用状态按钮（草稿→待发布→已发布→观察中→已复盘）');
+    throw new i_AtbError('更正仅用于回退误操作；前进请使用状态按钮（草稿→待发布→已发布→观察中→已复盘）');
   }
   const fields = {};
   if (!String(reason || '').trim()) fields.reason = '更正需记录原因（误操作说明）';
@@ -1027,14 +1029,14 @@ export function correctActivityStatus(dataDir, { id, revision, to, reason, by = 
   merged.statusHistory.push({ at: f_nowIso(), from: cur.status, to, by, note: f_strVal(reason, { max: 500 }), type: 'correct' });
   merged.revision = cur.revision + 1;
   merged.updatedAt = f_nowIso();
-  writeJsonAtomic(f_activityFile(dataDir, merged.id), merged);
-  return { activity: merged, board: readBoard(dataDir) };
+  i_writeJsonAtomic(f_activityFile(dataDir, merged.id), merged);
+  return { activity: merged, board: i_readBoard(dataDir) };
 }
 
 // 人工「创建开发需求」：经统一 createItem 落 submitted（不自动接受或实施），
 // REQ README 描述带行动来源（双向关联），行动 linkedReqs 记录编号；
 // 携带幂等 key：同 key 重试不重复创建（两阶段写入，REQ 创建成功前先占位）
-export function linkActivityReq(dataDir, { id, key, title, description = '', by = 'board' }) {
+export function i_linkActivityReq(dataDir, { id, key, title, description = '', by = 'board' }) {
   const cur = f_requireEntity(f_activityFile(dataDir, String(id || '')), '行动');
   const fields = {};
   const keyS = String(key || '').trim();
@@ -1046,7 +1048,7 @@ export function linkActivityReq(dataDir, { id, key, title, description = '', by 
 
   const existing = (cur.linkedReqs || []).find((l) => l && l.key === keyS);
   if (existing && existing.id) {
-    return { created: false, link: existing, board: readBoard(dataDir) };
+    return { created: false, link: existing, board: i_readBoard(dataDir) };
   }
 
   const ts = f_nowIso();
@@ -1055,23 +1057,23 @@ export function linkActivityReq(dataDir, { id, key, title, description = '', by 
     merged.linkedReqs.push({ id: '', key: keyS, title: titleS, createdAt: ts });
     merged.updatedAt = ts;
     merged.revision = cur.revision + 1;
-    writeJsonAtomic(f_activityFile(dataDir, merged.id), merged);
+    i_writeJsonAtomic(f_activityFile(dataDir, merged.id), merged);
   }
 
   const expPart = cur.experimentId ? ` · 实验 ${cur.experimentId}` : '';
-  const source = `来源：营销「渠道与行动」看板 · 行动 ${id}${expPart}（人工从行动详情创建，${localDateStamp()}）`;
+  const source = `来源：营销「渠道与行动」看板 · 行动 ${id}${expPart}（人工从行动详情创建，${i_localDateStamp()}）`;
   const desc = String(description || '').trim();
-  const st = createItem(dataDir, {
+  const st = i_createItem(dataDir, {
     type: 'requirement',
     title: titleS,
     description: desc ? `${desc}\n\n${source}` : source,
     by: 'board',
   });
   // REQ-20260927-001：创建即留痕——同步提交新条目目录（失败不阻断创建与关联，reason 随返回下发）
-  const gc = commitItemCreation({
-    projectRoot: projectRootOfBoard(dataDir),
+  const gc = i_commitItemCreation({
+    projectRoot: i_projectRootOfBoard(dataDir),
     itemId: st.id,
-    itemDir: resolveItemDir(dataDir, st.id).dir,
+    itemDir: i_resolveItemDir(dataDir, st.id).dir,
   });
   const gitCommit = gc.status === 'committed'
     ? { status: gc.status, shortHash: gc.shortHash, subject: gc.commit.subject }
@@ -1081,20 +1083,20 @@ export function linkActivityReq(dataDir, { id, key, title, description = '', by 
   const link = (fresh.linkedReqs || []).find((l) => l && l.key === keyS);
   if (link) link.id = st.id;
   fresh.updatedAt = f_nowIso();
-  writeJsonAtomic(f_activityFile(dataDir, fresh.id), fresh);
-  return { created: true, link: link || { id: st.id, key: keyS, title: titleS, createdAt: ts }, reqStatus: st, gitCommit, board: readBoard(dataDir) };
+  i_writeJsonAtomic(f_activityFile(dataDir, fresh.id), fresh);
+  return { created: true, link: link || { id: st.id, key: keyS, title: titleS, createdAt: ts }, reqStatus: st, gitCommit, board: i_readBoard(dataDir) };
 }
 
 /* ================================================================
  * REQ-20260910-021 效果与复盘：手工指标、CSV 导入与复盘
  * ================================================================ */
 
-export const METRIC_CATEGORIES = ['exposure', 'engagement', 'following', 'usage', 'commercial'];
-export const METRIC_CATEGORY_LABEL = {
+const f_METRIC_CATEGORIES = ['exposure', 'engagement', 'following', 'usage', 'commercial'];
+const f_METRIC_CATEGORY_LABEL = {
   exposure: '曝光', engagement: '互动', following: '持续关注', usage: '使用', commercial: '商业',
 };
-export const METRIC_KINDS = ['stock', 'delta', 'events', 'unique'];
-export const METRIC_KIND_LABEL = { stock: '存量', delta: '期间增量', events: '事件次数', unique: '独立人数' };
+const f_METRIC_KINDS = ['stock', 'delta', 'events', 'unique'];
+const f_METRIC_KIND_LABEL = { stock: '存量', delta: '期间增量', events: '事件次数', unique: '独立人数' };
 
 // 默认指标字典（首次读取播种；单位 / 口径随定义保存）
 const DEFAULT_METRICS = [
@@ -1123,20 +1125,20 @@ const DEFAULT_DERIVED = [
   { key: 'activationRate', name: '激活率', numerator: 'activations', denominator: 'visitors', unit: '%' },
 ];
 
-export function metricsDir(dataDir) {
-  return path.join(marketingDir(dataDir), 'metrics');
+function f_metricsDir(dataDir) {
+  return path.join(i_marketingDir(dataDir), 'metrics');
 }
-export function definitionsFile(dataDir) {
-  return path.join(metricsDir(dataDir), 'definitions.json');
+function f_definitionsFile(dataDir) {
+  return path.join(f_metricsDir(dataDir), 'definitions.json');
 }
-export function observationsDir(dataDir) {
-  return path.join(metricsDir(dataDir), 'observations');
+export function i_observationsDir(dataDir) {
+  return path.join(f_metricsDir(dataDir), 'observations');
 }
-export function reviewsDir(dataDir) {
-  return path.join(marketingDir(dataDir), 'reviews');
+export function i_reviewsDir(dataDir) {
+  return path.join(i_marketingDir(dataDir), 'reviews');
 }
-function f_observationFile(dataDir, id) { return path.join(observationsDir(dataDir), `${id}.json`); }
-function f_reviewFileOf(dataDir, id) { return path.join(reviewsDir(dataDir), `${id}.json`); }
+function f_observationFile(dataDir, id) { return path.join(i_observationsDir(dataDir), `${id}.json`); }
+function f_reviewFileOf(dataDir, id) { return path.join(i_reviewsDir(dataDir), `${id}.json`); }
 
 // 合法日历日期（YYYY-MM-DD，且真实存在，如 2026-02-30 拒绝）
 function f_isValidDate(v) {
@@ -1150,8 +1152,8 @@ function f_normalizeDefinition(d) {
   return {
     key: String(d?.key || ''),
     name: f_strVal(d?.name, { max: 50 }),
-    category: METRIC_CATEGORIES.includes(d?.category) ? d.category : 'usage',
-    kind: METRIC_KINDS.includes(d?.kind) ? d.kind : 'delta',
+    category: f_METRIC_CATEGORIES.includes(d?.category) ? d.category : 'usage',
+    kind: f_METRIC_KINDS.includes(d?.kind) ? d.kind : 'delta',
     unit: f_strVal(d?.unit, { max: 20 }),
     dedup: f_strVal(d?.dedup, { max: 100 }),
     money: d?.money === true,
@@ -1162,23 +1164,23 @@ function f_normalizeDefinition(d) {
 
 // ---------- 指标字典 ----------
 
-export function readMetricDefinitions(dataDir) {
+function f_readMetricDefinitions(dataDir) {
   f_requireProfile(dataDir);
-  const file = definitionsFile(dataDir);
+  const file = f_definitionsFile(dataDir);
   if (!fs.existsSync(file)) {
     const ts = f_nowIso();
     const seeded = {
-      schemaVersion: MARKETING_SCHEMA_VERSION,
+      schemaVersion: f_MARKETING_SCHEMA_VERSION,
       updatedAt: ts,
       definitions: DEFAULT_METRICS.map((d) => f_normalizeDefinition({ ...d, origin: 'builtin', createdAt: ts })),
     };
-    fs.mkdirSync(metricsDir(dataDir), { recursive: true });
-    writeJsonAtomic(file, seeded); // 首次读取播种默认字典（幂等：仅缺失时）
+    fs.mkdirSync(f_metricsDir(dataDir), { recursive: true });
+    i_writeJsonAtomic(file, seeded); // 首次读取播种默认字典（幂等：仅缺失时）
     return seeded;
   }
   const raw = f_readJson(file);
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.definitions)) {
-    throw new AtbError('指标定义 definitions.json 已损坏，无法解析（请人工检查文件，系统不自动覆盖）');
+    throw new i_AtbError('指标定义 definitions.json 已损坏，无法解析（请人工检查文件，系统不自动覆盖）');
   }
   return { ...raw, definitions: raw.definitions.map(f_normalizeDefinition) };
 }
@@ -1190,9 +1192,9 @@ function f_resolveMetric(definitions, keyOrName) {
   return definitions.find((d) => d.key === s) || definitions.find((d) => d.name === s) || null;
 }
 
-export function addMetricDefinition(dataDir, { data, by = 'board' }) {
+export function i_addMetricDefinition(dataDir, { data, by = 'board' }) {
   f_requireProfile(dataDir);
-  const cur = readMetricDefinitions(dataDir);
+  const cur = f_readMetricDefinitions(dataDir);
   const d = data || {};
   const fields = {};
   const name = String(d.name || '').trim();
@@ -1200,8 +1202,8 @@ export function addMetricDefinition(dataDir, { data, by = 'board' }) {
   if (name.length > 50) fields.name = '指标名称过长（≤50 字）';
   let key = String(d.key || '').trim();
   if (key && !/^[a-zA-Z0-9][a-zA-Z0-9-]{0,49}$/.test(key)) fields.key = '指标 key 只能含字母 / 数字 / 连字符（≤50 字）';
-  if (!METRIC_CATEGORIES.includes(d.category)) fields.category = '指标分类必须是 曝光 / 互动 / 持续关注 / 使用 / 商业';
-  if (!METRIC_KINDS.includes(d.kind)) fields.kind = '指标种类必须是 存量 / 期间增量 / 事件次数 / 独立人数';
+  if (!f_METRIC_CATEGORIES.includes(d.category)) fields.category = '指标分类必须是 曝光 / 互动 / 持续关注 / 使用 / 商业';
+  if (!f_METRIC_KINDS.includes(d.kind)) fields.kind = '指标种类必须是 存量 / 期间增量 / 事件次数 / 独立人数';
   const unit = String(d.unit || '').trim();
   if (!unit) fields.unit = '单位 / 币种不能为空（如 次 / 人 / CNY）';
   if (unit.length > 20) fields.unit = '单位过长（≤20 字）';
@@ -1217,11 +1219,11 @@ export function addMetricDefinition(dataDir, { data, by = 'board' }) {
     money: d.money === true, origin: 'custom', createdAt: f_nowIso(),
   });
   const next = {
-    schemaVersion: MARKETING_SCHEMA_VERSION,
+    schemaVersion: f_MARKETING_SCHEMA_VERSION,
     updatedAt: f_nowIso(),
     definitions: [...cur.definitions, def],
   };
-  writeJsonAtomic(definitionsFile(dataDir), next);
+  i_writeJsonAtomic(f_definitionsFile(dataDir), next);
   return { definition: def, definitions: next.definitions };
 }
 
@@ -1229,7 +1231,7 @@ export function addMetricDefinition(dataDir, { data, by = 'board' }) {
 
 function f_normalizeObservation(o) {
   return {
-    schemaVersion: MARKETING_SCHEMA_VERSION,
+    schemaVersion: f_MARKETING_SCHEMA_VERSION,
     id: String(o.id || ''),
     createdAt: o.createdAt || '',
     updatedAt: o.updatedAt || '',
@@ -1257,7 +1259,7 @@ function f_normalizeObservation(o) {
 
 // 损坏观察只读占位（corrupt:true），其余照常
 function f_readObservations(dataDir) {
-  return f_readCollection(observationsDir(dataDir), f_normalizeObservation);
+  return f_readCollection(i_observationsDir(dataDir), f_normalizeObservation);
 }
 
 // 观察键：指标 + 周期 + 归属（来源不入键——同键同值不重复计算，同键不同值走修订 / 冲突流程）
@@ -1274,9 +1276,9 @@ function f_obsValueEqual(a, b) {
 }
 
 // 手工录入 / 修订：同键同值幂等（不改来源）；同键不同值必须带修改理由（升 revision 入历史）
-export function recordObservation(dataDir, { data, by = 'board' }) {
+export function i_recordObservation(dataDir, { data, by = 'board' }) {
   f_requireProfile(dataDir);
-  const defs = readMetricDefinitions(dataDir).definitions;
+  const defs = f_readMetricDefinitions(dataDir).definitions;
   const d = data || {};
   const fields = {};
   const def = f_resolveMetric(defs, String(d.metricKey || '').trim());
@@ -1316,8 +1318,8 @@ export function recordObservation(dataDir, { data, by = 'board' }) {
   const existing = f_findObservationByKey(dataDir, key);
   const ts = f_nowIso();
   if (!existing) {
-    fs.mkdirSync(observationsDir(dataDir), { recursive: true });
-    const id = f_allocId(observationsDir(dataDir), 'obs');
+    fs.mkdirSync(i_observationsDir(dataDir), { recursive: true });
+    const id = f_allocId(i_observationsDir(dataDir), 'obs');
     const o = f_normalizeObservation({
       id, createdAt: ts, updatedAt: ts,
       metricKey: def.key, dateStart: String(d.dateStart), dateEnd: String(d.dateEnd), value,
@@ -1328,7 +1330,7 @@ export function recordObservation(dataDir, { data, by = 'board' }) {
       revision: 1,
       history: [{ rev: 1, value, reason: String(d.reason ?? '').trim() || '初始登记', by, at: ts }],
     });
-    writeJsonAtomic(f_observationFile(dataDir, o.id), o);
+    i_writeJsonAtomic(f_observationFile(dataDir, o.id), o);
     return { observation: o, created: true, revised: false };
   }
   if (f_obsValueEqual(existing.value, value)) {
@@ -1347,7 +1349,7 @@ export function recordObservation(dataDir, { data, by = 'board' }) {
   merged.revision = existing.revision + 1;
   merged.updatedAt = ts;
   merged.history = [...existing.history, { rev: merged.revision, value, reason: f_strVal(reason, { max: 500 }), by: f_strVal(by, { max: 100 }), at: ts }];
-  writeJsonAtomic(f_observationFile(dataDir, merged.id), merged);
+  i_writeJsonAtomic(f_observationFile(dataDir, merged.id), merged);
   return { observation: merged, created: false, revised: true };
 }
 
@@ -1368,7 +1370,7 @@ const IMPORT_HEADER_ALIASES = {
 const IMPORT_REQUIRED = ['start', 'end', 'metric', 'value'];
 
 // 模板（UTF-8 文本；服务端按 text/csv 返回，前端下载后填写）
-export function importTemplateCsv() {
+export function i_importTemplateCsv() {
   return [
     'date_start,date_end,metric,value,currency,channel,experiment,source,tz',
     '2026-09-01,2026-09-07,订阅新增,3,人,,,,UTC+8',
@@ -1435,7 +1437,7 @@ function f_resolveImportMapping(header, mapping) {
   }
   const missing = IMPORT_REQUIRED.filter((f) => merged[f] === undefined);
   if (missing.length) {
-    throw new AtbError(`字段映射缺少必填列（开始日期 / 结束日期 / 指标 / 值）：请映射 ${missing.join('、')}`);
+    throw new i_AtbError(`字段映射缺少必填列（开始日期 / 结束日期 / 指标 / 值）：请映射 ${missing.join('、')}`);
   }
   return merged;
 }
@@ -1466,7 +1468,7 @@ function f_buildImportRow(dataDir, defs, cells, map) {
   let channelId = null;
   const chanRaw = f_cellAt(cells, map, 'channel');
   if (chanRaw) {
-    const chans = f_readCollection(channelsDir(dataDir), f_normalizeChannel).filter((c) => c.corrupt !== true);
+    const chans = f_readCollection(i_channelsDir(dataDir), f_normalizeChannel).filter((c) => c.corrupt !== true);
     const ch = chans.find((c) => c.id === chanRaw)
       || chans.find((c) => c.platform === chanRaw)
       || chans.find((c) => String(c.platform).toLowerCase() === chanRaw.toLowerCase());
@@ -1476,7 +1478,7 @@ function f_buildImportRow(dataDir, defs, cells, map) {
   let experimentId = null;
   const expRaw = f_cellAt(cells, map, 'experiment');
   if (expRaw) {
-    const exps = f_readCollection(experimentsDir(dataDir), f_normalizeExperiment).filter((e) => e.corrupt !== true);
+    const exps = f_readCollection(i_experimentsDir(dataDir), f_normalizeExperiment).filter((e) => e.corrupt !== true);
     const exp = exps.find((e) => e.id === expRaw) || exps.find((e) => e.hypothesis === expRaw);
     if (!exp) return { ok: false, error: `关联实验不存在「${expRaw}」（可填实验 ID 或假设原文，或留空）` };
     experimentId = exp.id;
@@ -1496,11 +1498,11 @@ function f_buildImportRow(dataDir, defs, cells, map) {
 }
 
 // 预览：逐行校验与冲突识别（不写盘）；错误行带行号与原因
-export function previewImportCsv(dataDir, { csv, mapping } = {}) {
+export function i_previewImportCsv(dataDir, { csv, mapping } = {}) {
   f_requireProfile(dataDir);
-  const defs = readMetricDefinitions(dataDir).definitions;
+  const defs = f_readMetricDefinitions(dataDir).definitions;
   const parsed = f_parseCsv(csv);
-  if (!parsed.header.length) throw new AtbError('CSV 内容为空：请粘贴含表头的数据（可先下载模板）');
+  if (!parsed.header.length) throw new i_AtbError('CSV 内容为空：请粘贴含表头的数据（可先下载模板）');
   const map = f_resolveImportMapping(parsed.header, mapping);
   const seen = new Map(); // 文件内同键去重：同值幂等、不同值报错（不静默相加）
   const rows = [];
@@ -1544,9 +1546,9 @@ function f_importRowToData(row, reason) {
 }
 
 // 提交：存在任何错误行 → 原子拒绝（零写入）；冲突行需逐行选择修订（需理由）或跳过
-export function commitImportCsv(dataDir, { csv, mapping, choices = {}, by = 'board' } = {}) {
+export function i_commitImportCsv(dataDir, { csv, mapping, choices = {}, by = 'board' } = {}) {
   f_requireProfile(dataDir);
-  const p = previewImportCsv(dataDir, { csv, mapping });
+  const p = i_previewImportCsv(dataDir, { csv, mapping });
   const errs = p.rows.filter((x) => x.status === 'error');
   if (errs.length) {
     throw f_fieldError(
@@ -1574,14 +1576,14 @@ export function commitImportCsv(dataDir, { csv, mapping, choices = {}, by = 'boa
     if (r.status === 'conflict') {
       const ch = choices[r.rowNo];
       if (ch.action === 'skip') { skipped++; continue; }
-      const out = recordObservation(dataDir, { data: f_importRowToData(r, String(ch.reason ?? '').trim()), by });
+      const out = i_recordObservation(dataDir, { data: f_importRowToData(r, String(ch.reason ?? '').trim()), by });
       if (out.revised) revised++;
       continue;
     }
-    recordObservation(dataDir, { data: f_importRowToData(r, ''), by });
+    i_recordObservation(dataDir, { data: f_importRowToData(r, ''), by });
     created++;
   }
-  return { created, revised, unchanged, skipped, effect: readEffect(dataDir, {}) };
+  return { created, revised, unchanged, skipped, effect: i_readEffect(dataDir, {}) };
 }
 
 // ---------- 效果汇总（卡片 / 派生 / 观察 / 复盘） ----------
@@ -1601,8 +1603,8 @@ function f_scopeIdOf(o) { return `${o.channelId || ''}|${o.experimentId || ''}`;
 function f_buildEffectCard(def, list, chLabel) {
   const base = {
     metricKey: def.key, name: def.name, category: def.category,
-    categoryLabel: METRIC_CATEGORY_LABEL[def.category],
-    kind: def.kind, kindLabel: METRIC_KIND_LABEL[def.kind],
+    categoryLabel: f_METRIC_CATEGORY_LABEL[def.category],
+    kind: def.kind, kindLabel: f_METRIC_KIND_LABEL[def.kind],
     unit: def.unit, unitLabel: def.money ? '币种' : def.unit,
     dedup: def.dedup, money: !!def.money,
     status: 'none', value: null, unitText: '', revision: null,
@@ -1731,7 +1733,7 @@ function f_buildDerivedRate(d, obs) {
 
 function f_normalizeReview(rv) {
   return {
-    schemaVersion: MARKETING_SCHEMA_VERSION,
+    schemaVersion: f_MARKETING_SCHEMA_VERSION,
     id: String(rv.id || ''),
     createdAt: rv.createdAt || '',
     updatedAt: rv.updatedAt || '',
@@ -1763,11 +1765,11 @@ function f_normalizeReview(rv) {
 }
 
 function f_listReviews(dataDir) {
-  return f_readCollection(reviewsDir(dataDir), f_normalizeReview);
+  return f_readCollection(i_reviewsDir(dataDir), f_normalizeReview);
 }
 
 // 复盘：保存时固定观察快照（值与修订号），后续数据修订不改变历史复盘依据
-export function createReview(dataDir, { data, by = 'board' }) {
+export function i_createReview(dataDir, { data, by = 'board' }) {
   f_requireProfile(dataDir);
   const d = data || {};
   const fields = {};
@@ -1802,7 +1804,7 @@ export function createReview(dataDir, { data, by = 'board' }) {
   if (!insufficient && !inRange.length) {
     throw f_fieldError('复盘校验失败', { insufficient: '观察期内没有观察记录：请先录入数据，或勾选「数据不足」保存' });
   }
-  const defs = readMetricDefinitions(dataDir).definitions;
+  const defs = f_readMetricDefinitions(dataDir).definitions;
   const snapshot = inRange.map((o) => ({
     observationId: o.id,
     metricKey: o.metricKey,
@@ -1810,24 +1812,24 @@ export function createReview(dataDir, { data, by = 'board' }) {
     dateStart: o.dateStart, dateEnd: o.dateEnd,
     value: o.value, unit: o.unit, source: o.source, revision: o.revision,
   }));
-  fs.mkdirSync(reviewsDir(dataDir), { recursive: true });
-  const id = f_allocId(reviewsDir(dataDir), 'rev');
+  fs.mkdirSync(i_reviewsDir(dataDir), { recursive: true });
+  const id = f_allocId(i_reviewsDir(dataDir), 'rev');
   const ts = f_nowIso();
   const rv = f_normalizeReview({
     ...d, id, createdAt: ts, updatedAt: ts, insufficient, snapshot,
   });
-  writeJsonAtomic(f_reviewFileOf(dataDir, id), rv);
-  return { review: rv, effect: readEffect(dataDir, {}) };
+  i_writeJsonAtomic(f_reviewFileOf(dataDir, id), rv);
+  return { review: rv, effect: i_readEffect(dataDir, {}) };
 }
 
 // ---------- 效果页读取（两态：未初始化营销 → initialized:false） ----------
 
-export function readEffect(dataDir, { from, to, channelId, experimentId } = {}) {
-  if (!fs.existsSync(profileFile(dataDir))) return { initialized: false };
+export function i_readEffect(dataDir, { from, to, channelId, experimentId } = {}) {
+  if (!fs.existsSync(i_profileFile(dataDir))) return { initialized: false };
   f_requireProfile(dataDir); // 损坏 → 抛错（前端显示读取失败可重试，不静默重建）
-  const { definitions } = readMetricDefinitions(dataDir);
-  const channels = f_readCollection(channelsDir(dataDir), f_normalizeChannel);
-  const experiments = f_readCollection(experimentsDir(dataDir), f_normalizeExperiment);
+  const { definitions } = f_readMetricDefinitions(dataDir);
+  const channels = f_readCollection(i_channelsDir(dataDir), f_normalizeChannel);
+  const experiments = f_readCollection(i_experimentsDir(dataDir), f_normalizeExperiment);
   const chLabel = (id) => (id ? (channels.find((c) => c.id === id)?.platform || id) : '未指定归属');
   const fromS = f_isValidDate(from) ? String(from) : null;
   const toS = f_isValidDate(to) ? String(to) : null;

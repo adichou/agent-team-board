@@ -3,21 +3,22 @@
 // 成功与模拟失败、刷新恢复、恢复初始布局、四场景切换与未保存标记保持。用例注释格式：用例
 // 上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
-import { readFileSync, statSync, existsSync } from 'node:fs';
+import liteFs from 'litenvi-node/lite-fs.mjs';
+const { readFileSync, statSync, existsSync } = liteFs;
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBoard } from '../lite-board.mjs';
+import { t_openBoard } from '../lite-board.mjs';
 
-const REPO_ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url)));
-const DEMO_FILE = path.join(REPO_ROOT, 'agent-team-board', 'data', 'requirements', 'REQ-20260928-002', 'ui-demo.html');
-const demoUrl = () => pathToFileURL(DEMO_FILE).href;
+const f_REPO_ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+const f_DEMO_FILE = path.join(f_REPO_ROOT, 'agent-team-board', 'data', 'requirements', 'REQ-20260928-002', 'ui-demo.html');
+const f_demoUrl = () => pathToFileURL(f_DEMO_FILE).href;
 
 // 画布元素以 data-id 标识（演示页 dataset.id 口径）；控件（#save/#reset 等）为真实 id
-const posOf = (page, id) => page.locator(`[data-id="${id}"]`).evaluate((el) => ({ left: el.style.left, top: el.style.top }));
+const f_posOf = (page, id) => page.locator(`[data-id="${id}"]`).evaluate((el) => ({ left: el.style.left, top: el.style.top }));
 
-async function drag(page, id, dx, dy) {
+async function f_drag(page, id, dx, dy) {
   const box = await page.locator(`[data-id="${id}"]`).boundingBox();
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   await page.mouse.move(cx, cy);
@@ -31,17 +32,17 @@ async function drag(page, id, dx, dy) {
  * 单号 REQ-20260928-002（来源 req-20260928-002.test.mjs）。 */
 test('SC-REQ-DEMO-01 浏览只读与编辑拖拽', async t => {
   // 输入：打开演示页（真实浏览器）
-  const f = await openBoard(t);
-  await f.page.goto(demoUrl());
+  const f = await t_openBoard(t);
+  await f.page.goto(f_demoUrl());
   // 预期 1：默认浏览模式——徽标浏览态、无未保存标记、保存禁用
   await expect(f.page.locator('#modeBadge')).toHaveText('浏览模式');
   await expect(f.page.locator('#dirtyBadge')).toBeHidden();
   await expect(f.page.locator('#save')).toBeDisabled();
   // 输入：浏览模式下拖拽 cardB
-  const before = await posOf(f.page, 'cardB');
-  await drag(f.page, 'cardB', 120, 60);
+  const before = await f_posOf(f.page, 'cardB');
+  await f_drag(f.page, 'cardB', 120, 60);
   // 预期 2：浏览模式拖拽被忽略（位置不变、标记不出现）
-  assert.deepEqual(await posOf(f.page, 'cardB'), before, '浏览模式拖拽应被忽略');
+  assert.deepEqual(await f_posOf(f.page, 'cardB'), before, '浏览模式拖拽应被忽略');
   await expect(f.page.locator('#dirtyBadge')).toBeHidden();
   // 输入：开启编辑模式
   await f.page.locator('#editMode').check();
@@ -49,9 +50,9 @@ test('SC-REQ-DEMO-01 浏览只读与编辑拖拽', async t => {
   await expect(f.page.locator('#modeBadge')).toContainText('编辑模式');
   await expect(f.page.locator('#canvas')).toHaveClass(/editing/);
   // 输入：编辑模式拖拽 cardB
-  await drag(f.page, 'cardB', 120, 60);
+  await f_drag(f.page, 'cardB', 120, 60);
   // 预期 4：位置变化、反馈已移动、未保存标记出现、保存可用
-  assert.notEqual((await posOf(f.page, 'cardB')).left, before.left, '编辑模式拖拽应改变位置');
+  assert.notEqual((await f_posOf(f.page, 'cardB')).left, before.left, '编辑模式拖拽应改变位置');
   await expect(f.page.locator('#feedback')).toContainText('已移动');
   await expect(f.page.locator('#dirtyBadge')).toBeVisible();
   await expect(f.page.locator('#save')).toBeEnabled();
@@ -62,9 +63,9 @@ test('SC-REQ-DEMO-01 浏览只读与编辑拖拽', async t => {
  * 单号 REQ-20260928-002（来源 req-20260928-002.test.mjs）。 */
 test('SC-REQ-DEMO-02 钳制与保存刷新恢复', async t => {
   // 输入：打开演示页（大视口消除滚动条——钳制按拖拽时刻画布宽计算，滚动条出现会改变 clientWidth）、开编辑模式
-  const f = await openBoard(t);
+  const f = await t_openBoard(t);
   await f.page.setViewportSize({ width: 1280, height: 1400 });
-  await f.page.goto(demoUrl());
+  await f.page.goto(f_demoUrl());
   await f.page.locator('#editMode').check();
   // 输入：拖前测量画布与元素模型宽（演示页按模型宽 e.w 钳制，对应 computed width 而非
   // 含 padding 的 offsetWidth），把宽元素 top 拖向画布右上方远处
@@ -72,7 +73,7 @@ test('SC-REQ-DEMO-02 钳制与保存刷新恢复', async t => {
     const c = document.querySelector('#canvas'), el = document.querySelector('[data-id="top"]');
     return { cw: c.clientWidth, w: parseFloat(getComputedStyle(el).width) };
   });
-  await drag(f.page, 'top', 4000, -2000);
+  await f_drag(f.page, 'top', 4000, -2000);
   // 预期 1：位置被钳制在画布内（左 ≥2、右 ≤ 拖拽时刻画布宽-元素宽-2、上 ≥2）
   const pos = await f.page.evaluate(() => {
     const el = document.querySelector('[data-id="top"]');
@@ -84,25 +85,25 @@ test('SC-REQ-DEMO-02 钳制与保存刷新恢复', async t => {
   // 输入：恢复初始布局清场，再拖 cardA 后保存
   await f.page.locator('#reset').click();
   await expect(f.page.locator('#feedback')).toContainText('已恢复初始布局');
-  await drag(f.page, 'cardA', 160, 90);
+  await f_drag(f.page, 'cardA', 160, 90);
   await f.page.locator('#save').click();
   // 预期 2：保存成功反馈、未保存标记清除、localStorage 写入布局
   await expect(f.page.locator('#feedback')).toContainText('已保存');
   await expect(f.page.locator('#dirtyBadge')).toBeHidden();
   const stored = await f.page.evaluate((key) => JSON.parse(localStorage.getItem(key)), 'atb-req-20260928-002-layout');
   assert.ok(stored && stored.pos && stored.pos.cardA && Number.isFinite(stored.pos.cardA.x), 'localStorage 应记录 cardA 新位置');
-  const saved = await posOf(f.page, 'cardA');
+  const saved = await f_posOf(f.page, 'cardA');
   assert.equal(stored.pos.cardA.x, parseFloat(saved.left), '存储 x 应与页面位置一致');
   // 输入：刷新页面
   await f.page.reload();
   // 预期 3：启动恢复已保存位置并提示来源
   await expect(f.page.locator('#feedback')).toContainText('已恢复上次保存的布局');
-  assert.deepEqual(await posOf(f.page, 'cardA'), saved, '刷新后应恢复已保存位置');
+  assert.deepEqual(await f_posOf(f.page, 'cardA'), saved, '刷新后应恢复已保存位置');
   // 输入：点击恢复初始布局
   await f.page.locator('#editMode').check();
   await f.page.locator('#reset').click();
   // 预期 4：还原初始位置（cardA x=20 y=80）且存储清除
-  assert.deepEqual(await posOf(f.page, 'cardA'), { left: '20px', top: '80px' }, '应还原初始布局');
+  assert.deepEqual(await f_posOf(f.page, 'cardA'), { left: '20px', top: '80px' }, '应还原初始布局');
   const raw = await f.page.evaluate((key) => localStorage.getItem(key), 'atb-req-20260928-002-layout');
   assert.equal(raw, null, '恢复初始布局应清除存储');
 });
@@ -111,10 +112,10 @@ test('SC-REQ-DEMO-02 钳制与保存刷新恢复', async t => {
  * 可重试；取消模拟后重试保存成功。 单号 REQ-20260928-002（来源 req-20260928-002.test.mjs）。 */
 test('SC-REQ-DEMO-03 模拟保存失败不谎报', async t => {
   // 输入：打开演示页、开编辑、拖动 cardB、勾选模拟失败
-  const f = await openBoard(t);
-  await f.page.goto(demoUrl());
+  const f = await t_openBoard(t);
+  await f.page.goto(f_demoUrl());
   await f.page.locator('#editMode').check();
-  await drag(f.page, 'cardB', 100, 40);
+  await f_drag(f.page, 'cardB', 100, 40);
   await f.page.locator('#failSave').check();
   await f.page.locator('#save').click();
   // 预期 1：失败如实提示（错误样式）、不写存储、保存可重试、未保存标记保持
@@ -136,8 +137,8 @@ test('SC-REQ-DEMO-03 模拟保存失败不谎报', async t => {
  * 单号 REQ-20260928-002（来源 req-20260928-002.test.mjs）。 */
 test('SC-REQ-DEMO-04 场景切换与未保存保持', async t => {
   // 输入：打开演示页、开编辑模式
-  const f = await openBoard(t);
-  await f.page.goto(demoUrl());
+  const f = await t_openBoard(t);
+  await f.page.goto(f_demoUrl());
   await f.page.locator('#editMode').check();
   // 输入：切空态
   await f.page.locator('#scenario').selectOption('empty');
@@ -160,7 +161,7 @@ test('SC-REQ-DEMO-04 场景切换与未保存保持', async t => {
   await expect(f.page.locator('#feedback')).toContainText('重试成功');
   await expect(f.page.locator('#scenario')).toHaveValue('normal');
   // 输入：拖出未保存调整后场景往返（empty → normal）
-  await drag(f.page, 'actions', 60, 50);
+  await f_drag(f.page, 'actions', 60, 50);
   await expect(f.page.locator('#dirtyBadge')).toBeVisible();
   await f.page.locator('#scenario').selectOption('empty');
   await f.page.locator('#scenario').selectOption('normal');
@@ -175,7 +176,7 @@ test('SC-REQ-DEMO-04 场景切换与未保存保持', async t => {
  * SC-REQ-DEMO-01 的资源账本另证。 单号 REQ-20260928-002（来源 req-20260928-002.test.mjs）。 */
 test('SC-REQ-DEMO-05 演示工件单文件契约', async t => {
   // 输入：读入真实演示页源码与条目 README
-  const demo = readFileSync(DEMO_FILE, 'utf8');
+  const demo = readFileSync(f_DEMO_FILE, 'utf8');
   // 预期 1：单文件——内联 style/script、无外链与模块依赖
   assert.match(demo, /^<!doctype html>/i, 'doctype 开头');
   assert.ok(demo.includes('<style>') && demo.includes('<script>'), '内联 style 与 script');
@@ -185,10 +186,10 @@ test('SC-REQ-DEMO-05 演示工件单文件契约', async t => {
   assert.doesNotMatch(demo, /import\s|require\(/, '无模块依赖与构建痕迹');
   assert.ok(demo.includes('REQ-20260928-002'), '含条目编号锚点');
   // 预期 2：README 相对链接演示文件，文件在条目目录内且大小合理
-  const itemDir = path.dirname(DEMO_FILE);
+  const itemDir = path.dirname(f_DEMO_FILE);
   const readme = readFileSync(path.join(itemDir, 'README.md'), 'utf8');
   assert.match(readme, /\[打开可交互界面演示\]\(\.\/ui-demo\.html\)/, 'README 相对链接演示');
-  assert.ok(existsSync(DEMO_FILE), '演示文件存在');
-  const size = statSync(DEMO_FILE).size;
+  assert.ok(existsSync(f_DEMO_FILE), '演示文件存在');
+  const size = statSync(f_DEMO_FILE).size;
   assert.ok(size > 1000 && size < 2 * 1024 * 1024, `演示文件大小合理（${size} 字节）`);
 });

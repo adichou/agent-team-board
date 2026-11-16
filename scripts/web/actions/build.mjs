@@ -1,5 +1,5 @@
 // 业务初始值由 action 持有，经典脚本在桥就绪后补齐空容器。
-export function createBuildState() { return {
+function f_createBuildState() { return {
     project: null,
     phase: 'loading', // loading | ready | error
     error: null,
@@ -85,7 +85,7 @@ export function createBuildState() { return {
   }; }
 
 // 无界面时也使用生产规则；View 可显式传入配置，业务默认值由 action 持有。
-export const BUILD_RULES = Object.freeze({
+const f_BUILD_RULES = Object.freeze({
   STEP_KEYS_ALL: ['plan', 'merge', 'docs', 'docmerge', 'beta', 'release'],
   HASH_RE: /^[0-9a-f]{40}$/i,
   INFO_NAME_MAX: 80,
@@ -112,24 +112,24 @@ export const BUILD_RULES = Object.freeze({
 
 // REQ-20261007-001：build 业务流程。状态与显示回调显式传入，DOM 和控件事件留在 View。
 // 工厂只建立闭包；API、计时器与持久化均在用户操作或刷新时执行。
-export function createBuildActions(components) {
-  if (components.state && Object.keys(components.state).length === 0) Object.assign(components.state, createBuildState());
+function f_createBuildActions(components) {
+  if (components.state && Object.keys(components.state).length === 0) Object.assign(components.state, f_createBuildState());
   const {
-    BETA_POLL_MS = BUILD_RULES.BETA_POLL_MS,
-    CUSTOM_DOC_KEY_MAX = BUILD_RULES.CUSTOM_DOC_KEY_MAX,
-    CUSTOM_DOC_MAX = BUILD_RULES.CUSTOM_DOC_MAX,
-    DEFAULT_DOC_LANGS = BUILD_RULES.DEFAULT_DOC_LANGS,
-    DOCS_FLOW_LABEL = BUILD_RULES.DOCS_FLOW_LABEL,
-    DOC_KEYS = BUILD_RULES.DOC_KEYS,
-    DOC_SINGLE_KEYS = BUILD_RULES.DOC_SINGLE_KEYS,
-    HASH_RE = BUILD_RULES.HASH_RE,
+    BETA_POLL_MS = f_BUILD_RULES.BETA_POLL_MS,
+    CUSTOM_DOC_KEY_MAX = f_BUILD_RULES.CUSTOM_DOC_KEY_MAX,
+    CUSTOM_DOC_MAX = f_BUILD_RULES.CUSTOM_DOC_MAX,
+    DEFAULT_DOC_LANGS = f_BUILD_RULES.DEFAULT_DOC_LANGS,
+    DOCS_FLOW_LABEL = f_BUILD_RULES.DOCS_FLOW_LABEL,
+    DOC_KEYS = f_BUILD_RULES.DOC_KEYS,
+    DOC_SINGLE_KEYS = f_BUILD_RULES.DOC_SINGLE_KEYS,
+    HASH_RE = f_BUILD_RULES.HASH_RE,
     ITEMS_PAGE_SIZE = 10,
-    INFO_DESC_MAX = BUILD_RULES.INFO_DESC_MAX,
-    INFO_NAME_MAX = BUILD_RULES.INFO_NAME_MAX,
-    MERGE_PARTIAL_LABEL = BUILD_RULES.MERGE_PARTIAL_LABEL,
-    PUBLISHED_READ_ONLY = BUILD_RULES.PUBLISHED_READ_ONLY,
-    RELEASE_POLL_MS = BUILD_RULES.RELEASE_POLL_MS,
-    SUMMARY_POLL_MS = BUILD_RULES.SUMMARY_POLL_MS,
+    INFO_DESC_MAX = f_BUILD_RULES.INFO_DESC_MAX,
+    INFO_NAME_MAX = f_BUILD_RULES.INFO_NAME_MAX,
+    MERGE_PARTIAL_LABEL = f_BUILD_RULES.MERGE_PARTIAL_LABEL,
+    PUBLISHED_READ_ONLY = f_BUILD_RULES.PUBLISHED_READ_ONLY,
+    RELEASE_POLL_MS = f_BUILD_RULES.RELEASE_POLL_MS,
+    SUMMARY_POLL_MS = f_BUILD_RULES.SUMMARY_POLL_MS,
     copyText,
     focusPlanError = () => {},
     focusPlanEditor = () => {},
@@ -144,7 +144,7 @@ export function createBuildActions(components) {
     render: renderView,
     renderPreservingDocsScroll,
     short = (hash) => String(hash || '').slice(0, 8),
-    STEP_KEYS_ALL = BUILD_RULES.STEP_KEYS_ALL,
+    STEP_KEYS_ALL = f_BUILD_RULES.STEP_KEYS_ALL,
     state,
     syncAnswerDraft = () => {},
     syncPlanEditDraft = () => {},
@@ -208,7 +208,7 @@ export function createBuildActions(components) {
       stopReleasePoll(); // BUG-20260928-012：切换项目停止旧项目发布执行轮询
       render(); // 拉取前先呈现加载态
     }
-    refreshWorkspaceApps(); // BUG-20260913-005：宿主探测预热（fire-and-forget，loaded 后为 no-op）
+    i_refreshWorkspaceApps(); // BUG-20260913-005：宿主探测预热（fire-and-forget，loaded 后为 no-op）
     if (!state.data || changed) {
       await refresh();
       if (state.pendingRestore && state.phase === 'ready') {
@@ -307,7 +307,7 @@ export function createBuildActions(components) {
     if (v.status === 'merging' || releasedOf(v)) return;
     state.answer = { verId: v.id, text: '', parsed: null, draft: null, error: null, busy: false, copied: false };
     render();
-    refreshWorkspaceApps(); // BUG-20260913-005：入口探测（fire-and-forget；loaded / 进行中 / 已失败不重探）
+    i_refreshWorkspaceApps(); // BUG-20260913-005：入口探测（fire-and-forget；loaded / 进行中 / 已失败不重探）
   }
 
   function parseAnswerPreview(text) {
@@ -756,7 +756,7 @@ export function createBuildActions(components) {
     }
   }
 
-  async function refreshWorkspaceApps(force = false) {
+  async function i_refreshWorkspaceApps(force = false) {
     const w = state.workspaceApps;
     if (w.loaded || w.probing || (w.failed && !force)) return;
     w.probing = true;
@@ -1029,7 +1029,7 @@ export function createBuildActions(components) {
       stopReleasePoll();
       await ensureReleaseData(true);
       await refresh(); // 构建列表「已发布」标识随最新发布状态更新（单轮显式刷新，不额外轮询）
-    } catch { /* 网络异常下轮再试 */ }
+    } catch (error) { console.debug('build：发布状态轮询单轮失败，下轮再试', error); }
   }
 
   async function doPublishCheck() {
@@ -1677,7 +1677,7 @@ export function createBuildActions(components) {
       pf.plan = { ...(pf.plan || {}), summary: next, translate: nextTr, ...(data.docsFlow ? { docsFlow: data.docsFlow } : {}), docsCheck: nextChk };
       seedChkDecisions(pf); // BUG-20260925-002：docsCheck 替换后决断重播种（服务端账本 + 本会话同 run 覆盖）
       render();
-    } catch { /* 轮询网络异常静默 */ }
+    } catch (error) { console.debug('build：文档进度轮询单轮失败，下轮再试', error); }
   }
 
   function betaStageIndexOf(beta) {
@@ -1906,7 +1906,7 @@ export function createBuildActions(components) {
       pf.plan = data;
       if (!betaPollActive(data)) stopBetaPoll();
       render();
-    } catch { /* 网络异常下轮再试 */ }
+    } catch (error) { console.debug('build：发布计划轮询单轮失败，下轮再试', error); }
   }
 
   async function doSync() {
@@ -2727,7 +2727,7 @@ export function createBuildActions(components) {
     doPublishCheck,
     submitPlanEdit,
     doPush,
-    refreshWorkspaceApps,
+    refreshWorkspaceApps: i_refreshWorkspaceApps,
     api,
     doneCandidates,
     occupiedItemIds,
@@ -2842,5 +2842,5 @@ export function createBuildActions(components) {
   };
 }
 
-// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { createBuildState, BUILD_RULES, createBuildActions };
+// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { createBuildState: f_createBuildState, BUILD_RULES: f_BUILD_RULES, createBuildActions: f_createBuildActions };

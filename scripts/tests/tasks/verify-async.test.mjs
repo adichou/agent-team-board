@@ -15,15 +15,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { CONFIRM_ID, confirmRecord, openConfirmation } from './confirms-util.mjs';
-import { seedDevelopConfirm } from './confirm-data.mjs';
+import { t_CONFIRM_ID, t_confirmRecord, t_openConfirmation } from './confirms-util.mjs';
+import { t_seedDevelopConfirm } from './confirm-data.mjs';
 
-const VERIFY = `/api/confirms/${CONFIRM_ID}/verify`;
-const TASK = `/api/confirms/${CONFIRM_ID}/task`;
+const f_VERIFY = `/api/confirms/${t_CONFIRM_ID}/verify`;
+const f_TASK = `/api/confirms/${t_CONFIRM_ID}/task`;
 
 // 任务端点最近一次响应的 task 视图（页面轮询自动读取，expect.poll 轮询语义）
-const lastTask = (f) => {
-  const rs = f.requests('GET', TASK);
+const f_lastTask = (f) => {
+  const rs = f.requests('GET', f_TASK);
   const last = rs.at(-1);
   return last?.serverResponse?.json?.task || null;
 };
@@ -39,26 +39,26 @@ const lastTask = (f) => {
  * 单号 REQ-20261031-004；单号 BUG-20260915-008（来源 bug-async-verify-20260915-008.test.mjs#S1、A1 异步面）。 */
 test('SC-TASK-VERIFY-01 核验异步任务闭环', async t => {
   const gate = Promise.withResolvers();
-  const f = await openConfirmation(t, 'develop', {
+  const f = await t_openConfirmation(t, 'develop', {
     gitChanges: [],
-    seed(fs) { seedDevelopConfirm(fs); fs.writeFileSync('/mock/project/mock-test.js', 'process.exit(0)\n'); },
+    seed(fs) { t_seedDevelopConfirm(fs); fs.writeFileSync('/mock/project/mock-test.js', 'process.exit(0)\n'); },
     setup() {
       // 异步面挂闸（runProjectTestsAsync 经 spawn 派发）；同步面即时成功（其他调用方）
       mgr.t_defineUserCommand('npm', {
-        pkg_runSync: () => ({ status: 0, stdout: 'ok\n', stderr: '' }),
-        pkg_run(argv, ctx, proc) { gate.promise.then(() => { proc.emit('exit', 0, null); proc.emit('close', 0, null); }); },
+        i_runSync: () => ({ status: 0, stdout: 'ok\n', stderr: '' }),
+        i_run(argv, ctx, proc) { gate.promise.then(() => { proc.emit('exit', 0, null); proc.emit('close', 0, null); }); },
       });
     },
   });
   // 输入：点「重新核验」
   await f.page.locator('#confirmVerifyBtn').click();
   // 预期 1：POST 立即返回任务句柄——accepted、运行态、60 分钟超时上限、开始时间
-  await expect.poll(() => f.requests('POST', VERIFY).length).toBe(1);
-  const posted = f.requests('POST', VERIFY).at(-1);
+  await expect.poll(() => f.requests('POST', f_VERIFY).length).toBe(1);
+  const posted = f.requests('POST', f_VERIFY).at(-1);
   assert.equal(posted.serverResponse.status, 200, '核验异步任务闭环');
   const handle = posted.serverResponse.json;
   assert.equal(handle.accepted, true, `应返回任务句柄而非同步结果：${JSON.stringify(handle)}`);
-  assert.equal(handle.task.itemId, CONFIRM_ID, '核验异步任务闭环');
+  assert.equal(handle.task.itemId, t_CONFIRM_ID, '核验异步任务闭环');
   assert.equal(handle.task.status, 'running', '核验异步任务闭环');
   assert.equal(handle.task.timeoutMs, 3_600_000, '任务应携带超时上限（与批次执行同口径 60 分钟）');
   assert.ok(Date.parse(handle.task.startedAt), '任务应携带开始时间');
@@ -66,17 +66,17 @@ test('SC-TASK-VERIFY-01 核验异步任务闭环', async t => {
   await expect.poll(() => f.requests('GET', '/api/board').length, { timeout: 10_000 }).toBeGreaterThan(0);
   assert.equal(f.requests('GET', '/api/board').at(-1).serverResponse.status, 200, '测试运行期间看板接口应正常响应');
   // 预期 3：任务阶段推进到 test（核验阶段已过，测试在闸门处等待）
-  await expect.poll(() => lastTask(f)?.stage, { timeout: 15_000 }).toBe('test');
-  assert.equal(lastTask(f).status, 'running', '核验异步任务闭环');
+  await expect.poll(() => f_lastTask(f)?.stage, { timeout: 15_000 }).toBe('test');
+  assert.equal(f_lastTask(f).status, 'running', '核验异步任务闭环');
   // 输入：放行测试闸门
   gate.resolve();
   // 预期 4：任务完成且结果通过；核验结论落账（verify.ok 与测试结论回填）
-  await expect.poll(() => lastTask(f)?.status, { timeout: 15_000 }).toBe('done');
-  assert.equal(lastTask(f).result.ok, true, `核验结论应通过：${JSON.stringify(lastTask(f).result)}`);
-  await expect.poll(() => confirmRecord(f).verify?.ok, { timeout: 15_000 }).toBe(true);
-  assert.equal(confirmRecord(f).verify.test.ok, true, '测试结论回填 verify.test');
+  await expect.poll(() => f_lastTask(f)?.status, { timeout: 15_000 }).toBe('done');
+  assert.equal(f_lastTask(f).result.ok, true, `核验结论应通过：${JSON.stringify(f_lastTask(f).result)}`);
+  await expect.poll(() => t_confirmRecord(f).verify?.ok, { timeout: 15_000 }).toBe(true);
+  assert.equal(t_confirmRecord(f).verify.test.ok, true, '测试结论回填 verify.test');
   // 预期 5：记录仍保持挂起（核验不隐式确认）
-  assert.equal(confirmRecord(f).state, 'waiting', '核验不得隐式解除挂起');
+  assert.equal(t_confirmRecord(f).state, 'waiting', '核验不得隐式解除挂起');
 });
 
 /**
@@ -89,13 +89,13 @@ test('SC-TASK-VERIFY-01 核验异步任务闭环', async t => {
 test('SC-TASK-VERIFY-02 运行中互斥与完成解除', async t => {
   const gate1 = Promise.withResolvers(), gate2 = Promise.withResolvers();
   const queue = [gate1.promise, gate2.promise]; // npm 每次运行取队首闸门（两段核验各一段）
-  const f = await openConfirmation(t, 'develop', {
+  const f = await t_openConfirmation(t, 'develop', {
     gitChanges: [],
-    seed(fs) { seedDevelopConfirm(fs); fs.writeFileSync('/mock/project/mock-test.js', 'process.exit(0)\n'); },
+    seed(fs) { t_seedDevelopConfirm(fs); fs.writeFileSync('/mock/project/mock-test.js', 'process.exit(0)\n'); },
     setup() {
       mgr.t_defineUserCommand('npm', {
-        pkg_runSync: () => ({ status: 0, stdout: 'ok\n', stderr: '' }),
-        pkg_run(argv, ctx, proc) {
+        i_runSync: () => ({ status: 0, stdout: 'ok\n', stderr: '' }),
+        i_run(argv, ctx, proc) {
           const g = queue.length ? queue.shift() : Promise.resolve();
           g.then(() => { proc.emit('exit', 0, null); proc.emit('close', 0, null); });
         },
@@ -104,31 +104,31 @@ test('SC-TASK-VERIFY-02 运行中互斥与完成解除', async t => {
   });
   // 输入：点「重新核验」进入运行态
   await f.page.locator('#confirmVerifyBtn').click();
-  await expect.poll(() => lastTask(f)?.status).toBe('running');
-  const firstTaskId = lastTask(f).taskId;
+  await expect.poll(() => f_lastTask(f)?.status).toBe('running');
+  const firstTaskId = f_lastTask(f).taskId;
   // 预期 1：运行中「重新核验」按钮禁用（页面互斥面——防重复触发）
   await expect(f.page.locator('#confirmVerifyBtn')).toBeDisabled();
   // 预期 2：运行中任务句柄单一——恰一次核验请求，任务端点回传同一 taskId（不重复起任务）
-  assert.equal(f.requests('POST', VERIFY).length, 1, '运行中不得产生第二次核验请求');
+  assert.equal(f.requests('POST', f_VERIFY).length, 1, '运行中不得产生第二次核验请求');
   // 观察窗口改为可观察条件：页面任务轮询至少再推进一次后复核句柄与请求数
-  const pollsBefore = f.requests('GET', TASK).length;
-  await expect.poll(() => f.requests('GET', TASK).length, { timeout: 15_000 }).toBeGreaterThan(pollsBefore);
-  assert.equal(lastTask(f).taskId, firstTaskId, '运行中任务保持同一句柄');
-  assert.equal(f.requests('POST', VERIFY).length, 1, '观察窗口内仍无重复核验请求');
+  const pollsBefore = f.requests('GET', f_TASK).length;
+  await expect.poll(() => f.requests('GET', f_TASK).length, { timeout: 15_000 }).toBeGreaterThan(pollsBefore);
+  assert.equal(f_lastTask(f).taskId, firstTaskId, '运行中任务保持同一句柄');
+  assert.equal(f.requests('POST', f_VERIFY).length, 1, '观察窗口内仍无重复核验请求');
   // 输入：放行第一段测试
   gate1.resolve();
-  await expect.poll(() => lastTask(f)?.status, { timeout: 20_000 }).toBe('done');
+  await expect.poll(() => f_lastTask(f)?.status, { timeout: 20_000 }).toBe('done');
   // 预期 3：完成后按钮恢复可用（互斥解除）
   await expect(f.page.locator('#confirmVerifyBtn')).toBeEnabled();
   // 输入：再次点「重新核验」
   await f.page.locator('#confirmVerifyBtn').click();
-  await expect.poll(() => f.requests('POST', VERIFY).length).toBe(2);
-  const again = f.requests('POST', VERIFY).at(-1);
+  await expect.poll(() => f.requests('POST', f_VERIFY).length).toBe(2);
+  const again = f.requests('POST', f_VERIFY).at(-1);
   // 预期 4：互斥解除——再次返回 accepted 句柄且为新任务
   assert.equal(again.serverResponse.status, 200, `完成后互斥应解除：${JSON.stringify(again.serverResponse.json)}`);
   assert.equal(again.serverResponse.json.accepted, true, '完成后可再次核验');
   assert.notEqual(again.serverResponse.json.task.taskId, firstTaskId, '再次核验为新任务句柄');
   // 收尾：放行第二段，任务落定不跨用例悬挂
   gate2.resolve();
-  await expect.poll(() => lastTask(f)?.status, { timeout: 20_000 }).toBe('done');
+  await expect.poll(() => f_lastTask(f)?.status, { timeout: 20_000 }).toBe('done');
 });

@@ -12,6 +12,9 @@ const EN = {
   'README 背景待补充': 'README background needs more detail',
   'README 痛点待补充': 'README pain points need more detail',
   'README 规格待补充': 'README specifications need more detail',
+  'README 问题现象待补充': 'README problem description needs more detail',
+  'README 复现步骤待补充': 'README reproduction steps need more detail',
+  'README 预期行为待补充': 'README expected behavior needs more detail',
   '是否引入 litenvi 依赖': 'Use litenvi dependencies',
   '否': 'No',
   '是': 'Yes',
@@ -2415,37 +2418,37 @@ let lang = 'zh';
 let langFrom = 'auto';
 let baseTitle = null; // 初始（中文）文档标题，zh 模式还原用
 
-function storage() {
+function f_storage() {
   try { return globalThis.localStorage || null; } catch { return null; }
 }
 
-function detect(nav) {
+function f_detect(nav) {
   const n = nav || (typeof navigator !== 'undefined' ? navigator : null);
   if (!n) return 'zh';
   const langs = (n.languages && n.languages.length ? n.languages : [n.language]).filter(Boolean);
   return langs.some((l) => /^en[-_]/i.test(l) || /^en$/i.test(l)) ? 'en' : 'zh';
 }
 
-function initLang(nav) {
-  const saved = storage()?.getItem(STORAGE_KEY);
+function f_initLang(nav) {
+  const saved = f_storage()?.getItem(STORAGE_KEY);
   if (saved === 'en' || saved === 'zh') {
     lang = saved;
     langFrom = 'manual';
   } else {
-    lang = detect(nav);
+    lang = f_detect(nav);
     langFrom = 'auto';
   }
   return lang;
 }
 
-function getLang() { return lang; }
-function langSource() { return langFrom; }
+function f_getLang() { return lang; }
+function f_langSource() { return langFrom; }
 
-function setLang(next) {
+function f_setLang(next) {
   if (next !== 'en' && next !== 'zh') return lang;
   lang = next;
   langFrom = 'manual';
-  storage()?.setItem(STORAGE_KEY, next);
+  f_storage()?.setItem(STORAGE_KEY, next);
   return lang;
 }
 
@@ -2454,7 +2457,7 @@ function setLang(next) {
 const DYNAMIC_COMPILED = Object.entries(EN_DYNAMIC)
   .sort((a, b) => b[0].length - a[0].length)
   .map(([key, tpl]) => {
-    const source = '^' + key.split('◇').map(escapeRe).join('(.+?)') + '$';
+    const source = '^' + key.split('◇').map(f_escapeRe).join('(.+?)') + '$';
     return { re: new RegExp(source), tpl };
   });
 
@@ -2469,7 +2472,7 @@ const ZH_PATTERNS = Object.entries(EN_DYNAMIC)
   const parts = enTpl.split(/\$(\d+)/);
   let source = '^';
   for (let i = 0; i < parts.length; i += 2) {
-    source += escapeRe(parts[i]);
+    source += f_escapeRe(parts[i]);
     if (i + 1 < parts.length) source += '(.+?)';
   }
   source += '$';
@@ -2478,11 +2481,11 @@ const ZH_PATTERNS = Object.entries(EN_DYNAMIC)
   return { re: new RegExp(source), tpl: back };
 });
 
-function escapeRe(s) {
+function f_escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function t(s) {
+function f_t(s) {
   if (typeof s !== 'string') return s;
   if (lang === 'en') {
     if (Object.prototype.hasOwnProperty.call(EN, s)) return EN[s];
@@ -2502,22 +2505,22 @@ function t(s) {
 // 翻译一棵子树：文本节点全文命中才替换（保留前后空白）；四个属性同口径；
 // 跳过 SCRIPT/STYLE/CODE/PRE 与 data-i18n-skip 子树。只用 childNodes 递归，
 // 便于测试以假 DOM 驱动。
-function translateTree(root, skip) {
+function f_translateTree(root, skip) {
   if (!root) return;
   if (root.nodeType === 1) {
-    const el = root;
-    if (el.getAttribute && el.getAttribute('data-i18n-skip') != null) return;
-    if (SKIP_TAGS.has(el.tagName)) return;
+    const i_el = root;
+    if (i_el.getAttribute && i_el.getAttribute('data-i18n-skip') != null) return;
+    if (SKIP_TAGS.has(i_el.tagName)) return;
     if (!skip) {
       for (const attr of TRANSLATABLE_ATTRS) {
-        const v = el.getAttribute && el.getAttribute(attr);
+        const v = i_el.getAttribute && i_el.getAttribute(attr);
         if (typeof v === 'string' && v.trim()) {
-          const out = t(v.trim());
-          if (out !== v.trim()) el.setAttribute(attr, out);
+          const out = f_t(v.trim());
+          if (out !== v.trim()) i_el.setAttribute(attr, out);
         }
       }
     }
-    for (const child of el.childNodes || []) translateTree(child, skip);
+    for (const child of i_el.childNodes || []) f_translateTree(child, skip);
     return;
   }
   if (root.nodeType === 3) {
@@ -2525,11 +2528,11 @@ function translateTree(root, skip) {
     if (!raw.trim()) return;
     const m = raw.match(/^(\s*)([\s\S]*?)(\s*)$/);
     if (!m) return;
-    let out = t(m[2]);
+    let out = f_t(m[2]);
     if (out === m[2] && m[3]) {
       // BUG-20260912-001：词典值尾随空白（如 'Current branch: '）会被此处剥离的
       // 外侧空白吞掉，反向（en→zh）查不中；把空白贴回键里重试一次（往返不留英文残段）。
-      const out2 = t(m[2] + m[3]);
+      const out2 = f_t(m[2] + m[3]);
       if (out2 !== m[2] + m[3]) { root.nodeValue = m[1] + out2; return; }
     }
     if (out !== m[2]) root.nodeValue = m[1] + out + m[3];
@@ -2539,12 +2542,12 @@ function translateTree(root, skip) {
 // ---------- 浏览器侧接线（Node 测试环境自动跳过） ----------
 // paintLang：只做界面应用（DOM/标题/lang 属性/按钮态），不写存储、不改来源标记；
 // 初始自动检测（auto）与手动切换共用同一绘制路径
-function paintLang() {
+function f_paintLang() {
   if (typeof document === 'undefined' || !document.body) return;
   if (baseTitle == null) baseTitle = document.title;
   document.documentElement.setAttribute('lang', lang === 'en' ? 'en' : 'zh-CN');
   if (lang === 'en') {
-    document.title = t(baseTitle) || baseTitle;
+    document.title = f_t(baseTitle) || baseTitle;
   } else {
     document.title = baseTitle;
   }
@@ -2555,30 +2558,30 @@ function paintLang() {
       ? 'Switch to English · 当前：中文'
       : '切换到中文 · current: English';
   }
-  translateTree(document.body);
+  f_translateTree(document.body);
 }
 
 // applyLang：手动切换（写存储、标记 manual）并应用
-function applyLang(next) {
-  setLang(next);
-  paintLang();
+function f_applyLang(next) {
+  f_setLang(next);
+  f_paintLang();
 }
 
 let observer = null;
 let scheduled = false;
 
-function scheduleTranslate() {
+function f_scheduleTranslate() {
   if (scheduled || !observer) return;
   scheduled = true;
   setTimeout(() => {
     scheduled = false;
     if (!observer) return;
     observer.disconnect(); // 自身改写不产生新记录
-    try { translateTree(document.body); } finally { observeBody(); }
+    try { f_translateTree(document.body); } finally { f_observeBody(); }
   }, 0);
 }
 
-function observeBody() {
+function f_observeBody() {
   if (!observer) return;
   observer.observe(document.body, {
     childList: true,
@@ -2588,25 +2591,25 @@ function observeBody() {
   });
 }
 
-function init() {
-  initLang();
+function f_init() {
+  f_initLang();
   if (typeof document === 'undefined' || !document.body) return;
-  paintLang(); // 按当前语言（auto 检测或手动记忆）绘制静态界面；不写存储
+  f_paintLang(); // 按当前语言（auto 检测或手动记忆）绘制静态界面；不写存储
   const btn = document.getElementById('btnLang');
   if (btn) {
     btn.addEventListener('click', () => {
-      applyLang(lang === 'zh' ? 'en' : 'zh');
+      f_applyLang(lang === 'zh' ? 'en' : 'zh');
       btn.focus();
     });
   }
   if (typeof MutationObserver !== 'undefined') {
-    observer = new MutationObserver(scheduleTranslate);
-    observeBody();
+    observer = new MutationObserver(f_scheduleTranslate);
+    f_observeBody();
   }
 }
 
 const ATBI18N = {
-  detect, initLang, getLang, langSource, setLang, t, translateTree, applyLang, init,
+  detect: f_detect, initLang: f_initLang, getLang: f_getLang, langSource: f_langSource, setLang: f_setLang, t: f_t, translateTree: f_translateTree, applyLang: f_applyLang, init: f_init,
   // BUG-20260925-003：EN 已在上方 Object.assign 并入 EN_CLI——测试导出直接引用运行时
   // 同一对象，杜绝「测试查合并副本、运行时查主词典」的分叉再次漏检。
   _dict: { EN, EN_DYNAMIC, ALLOWLIST },
@@ -2616,4 +2619,4 @@ if (typeof window !== 'undefined') window.ATBI18N = ATBI18N;
 globalThis.ATBI18N = ATBI18N;
 
 // 浏览器：脚本位于 body 末尾，DOM 已就绪，立即初始化；Node（测试导入）：跳过 DOM 接线
-if (typeof document !== 'undefined') init();
+if (typeof document !== 'undefined') f_init();

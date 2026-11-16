@@ -15,7 +15,7 @@ const LANG_EXTS = { js: ['.js', '.mjs', '.cjs'], java: ['.java'], swift: ['.swif
 const MAX_BYTES = 2 * 1024 * 1024;
 
 // 方法引用解析主入口。恒返回结果对象（ok + 载荷 / ok:false + error），不抛异常。
-export function resolveCaseRef({ root, path: rel, method, lang }) {
+export function i_resolveCaseRef({ root, path: rel, method, lang }) {
   if (!LANG_EXTS[lang]) return { ok: false, error: `不支持的语言：${lang}` };
   if (typeof rel !== 'string' || !rel.trim()) return { ok: false, error: 'path 必须是非空字符串' };
   if (typeof method !== 'string' || !method.trim()) return { ok: false, error: 'method 必须是非空字符串' };
@@ -49,11 +49,11 @@ function f_resolveJs(source, method) {
   try {
     ast = espreeParse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true, loc: true, comment: true });
   } catch (e) {
-    return { error: `源码解析失败：${firstLine(e && e.message)}` };
+    return { error: `源码解析失败：${f_firstLine(e && e.message)}` };
   }
   const comments = ast.comments.map((c) => ({ start: c.range[0], end: c.range[1] }));
   const found = [];
-  walkAstNodes(ast, (node) => {
+  f_walkAstNodes(ast, (node) => {
     if (node.type === 'FunctionDeclaration' && node.id && node.id.name === method) {
       found.push({ node, kind: 'decl' });
       return;
@@ -79,12 +79,12 @@ function f_resolveJs(source, method) {
   if (!found.length) return { error: `未找到方法：${method}` };
   if (found.length > 1) return { error: `方法不唯一：${method}（${found.length} 处）` };
   const { node, kind } = found[0];
-  const start = node.range[0];
+  const i_start = node.range[0];
   let end = node.range[1];
   if (kind === 'test' && source[end] === ';') end += 1;
   const first = kind === 'test' ? node.arguments[0] : null;
   const caseName = first && first.type === 'Literal' && typeof first.value === 'string' && first.value.trim() ? first.value : null;
-  return { start, end, comments, caseName, runnable: caseName != null };
+  return { start: i_start, end, comments, caseName, runnable: caseName != null };
 }
 
 function f_isFunction(node) {
@@ -99,23 +99,23 @@ function f_keyName(key) {
 
 // 递归遍历 AST 节点（loc/range/regex 等元属性不入访，visit 按节点分发）。公开纯函数：
 // 生产解析与测试（合成节点覆盖防御分支）共用同一实现。
-export function walkAstNodes(node, visit) {
+function f_walkAstNodes(node, visit) {
   visit(node);
   for (const key of Object.keys(node)) {
     if (key === 'loc' || key === 'range' || key === 'regex') continue;
     const value = node[key];
     if (Array.isArray(value)) {
       for (const item of value) {
-        if (item && typeof item.type === 'string') walkAstNodes(item, visit);
+        if (item && typeof item.type === 'string') f_walkAstNodes(item, visit);
       }
     } else if (value && typeof value.type === 'string') {
-      walkAstNodes(value, visit);
+      f_walkAstNodes(value, visit);
     }
   }
 }
 
 // 首行截取（解析错误信息回传用）。公开纯函数。
-export function firstLine(text) {
+function f_firstLine(text) {
   const s = String(text ?? '');
   const cut = s.indexOf('\n');
   return cut === -1 ? s : s.slice(0, cut);
@@ -141,13 +141,13 @@ function f_maskStructure(source, comments, lang) {
   while (i < n) {
     const ch = source[i];
     if (ch === '/' && source[i + 1] === '/') {
-      const start = i;
+      const i_start = i;
       while (i < n && source[i] !== '\n') { out[i] = ' '; i++; }
-      comments.push({ start, end: i });
+      comments.push({ start: i_start, end: i });
       continue;
     }
     if (ch === '/' && source[i + 1] === '*') {
-      const start = i;
+      const i_start = i;
       let depth = 0;
       while (i < n) {
         if (isSwift && source[i] === '/' && source[i + 1] === '*') { out[i] = ' '; out[i + 1] = ' '; depth++; i += 2; continue; }
@@ -162,7 +162,7 @@ function f_maskStructure(source, comments, lang) {
         if (source[i] !== '\n') out[i] = ' ';
         i++;
       }
-      comments.push({ start, end: Math.min(i, n) });
+      comments.push({ start: i_start, end: Math.min(i, n) });
       continue;
     }
     if (ch === '"' || (!isSwift && ch === "'")) {
@@ -211,9 +211,9 @@ function f_scanDeclarations(masked, method, isSwift) {
 function f_prevWord(text, index) {
   let end = index;
   while (end > 0 && /\s/.test(text[end - 1])) end--;
-  const start = end - 1;
-  if (start < 0 || !/[A-Za-z0-9_$]/.test(text[start])) return '';
-  let begin = start;
+  const i_start = end - 1;
+  if (i_start < 0 || !/[A-Za-z0-9_$]/.test(text[i_start])) return '';
+  let begin = i_start;
   while (begin > 0 && /[A-Za-z0-9_$]/.test(text[begin - 1])) begin--;
   return text.slice(begin, end);
 }
@@ -247,9 +247,9 @@ function f_matchPair(text, openIndex, openCh, closeCh) {
 // ---------- 紧邻注释 ----------
 
 // 紧邻方法级注释：结束行恰为方法起始行前一行、且注释起始行行首仅空白的最后一条注释；无则 null。
-function f_adjacentComment(source, comments, start) {
+function f_adjacentComment(source, comments, i_start) {
   const index = f_lineIndex(source);
-  const startLine = f_lineOf(index, start);
+  const startLine = f_lineOf(index, i_start);
   let best = null;
   for (const c of comments) {
     if (f_lineOf(index, c.end) !== startLine - 1) continue;

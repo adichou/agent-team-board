@@ -9,10 +9,10 @@
 
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { AtbError } from './core.mjs';
+import { i_AtbError } from './core.mjs';
 
 // 排除清单（相对插件根的第一段路径 / 文件名）
-export const PACK_EXCLUDES = [
+const f_PACK_EXCLUDES = [
   'agent-team-board', // 项目根看板数据（data + runtime 均不进包）
   'AGENTS.md',        // 仅作仓库源码
   'node_modules',     // 开发工具链（零运行时依赖）
@@ -23,7 +23,7 @@ export const PACK_EXCLUDES = [
   '.git',             // 版本库元数据
 ];
 
-const EXCLUDE_SET = new Set(PACK_EXCLUDES);
+const EXCLUDE_SET = new Set(f_PACK_EXCLUDES);
 const f_isExcludedAtRoot = (name) => EXCLUDE_SET.has(name);
 // 任意层级排除：版本库元数据与日志（名字不会与源码目录冲突）
 const f_isExcludedAnywhere = (name) => name === '.git' || name.endsWith('.log');
@@ -45,24 +45,24 @@ function f_copyTreeFiltered(from, to, excluded, atRoot = false) {
 }
 
 // 打包到 outDir（须不存在或为空目录，防止覆写已有产物）。返回统计与自校验结果。
-export function packPlugin(pluginRoot, outDir) {
+export function i_packPlugin(pluginRoot, outDir) {
   const from = path.resolve(pluginRoot);
   const to = path.resolve(outDir);
-  if (!fs.existsSync(from)) throw new AtbError(`插件根不存在：${from}`);
+  if (!fs.existsSync(from)) throw new i_AtbError(`插件根不存在：${from}`);
   if (fs.existsSync(to)) {
     const left = fs.readdirSync(to).filter((n) => n !== '.DS_Store');
-    if (left.length) throw new AtbError(`输出目录非空（${left.slice(0, 3).join('、')}）：请指定空目录或先清理`);
+    if (left.length) throw new i_AtbError(`输出目录非空（${left.slice(0, 3).join('、')}）：请指定空目录或先清理`);
   }
   // 输出目录不应位于插件根内部（排除目录之外的自嵌套）
   if (to === from || to.startsWith(from + path.sep)) {
-    throw new AtbError('输出目录不能位于插件根内部');
+    throw new i_AtbError('输出目录不能位于插件根内部');
   }
   const excluded = [];
   f_copyTreeFiltered(from, to, excluded, true);
   // 自校验：输出树中不含被排除路径；skills/ 完整在包
-  const verify = verifyPack(to);
+  const verify = f_verifyPack(to);
   if (!verify.ok) {
-    throw new AtbError(`打包自校验失败：${verify.violations.slice(0, 5).join('、')}`);
+    throw new i_AtbError(`打包自校验失败：${verify.violations.slice(0, 5).join('、')}`);
   }
   return {
     outDir: to,
@@ -73,7 +73,7 @@ export function packPlugin(pluginRoot, outDir) {
   };
 }
 
-export function verifyPack(dir) {
+function f_verifyPack(dir) {
   const violations = [];
   let files = 0;
   let bytes = 0;

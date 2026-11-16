@@ -1,14 +1,14 @@
 import liteServer from 'litenvi-node/lite-server.mjs';
 import liteHttp from 'litenvi-node/lite-http.mjs';
 
-const HOST = 'api.appstoreconnect.apple.com';
+const f_HOST = 'api.appstoreconnect.apple.com';
 
 // 模拟 ASC 的构建与本地化资源；所有状态只存在测试进程内。
-export async function createMockAppleConnectStore({ builds = [], buildResponses = [], localizations = [] } = {}) {
+export async function t_createMockAppleConnectStore({ builds = [], buildResponses = [], localizations = [] } = {}) {
   if (!liteServer.isMocked() || !liteHttp.isMocked()) throw new Error('模拟 ASC 需要先启用 lite-server 和 lite-http');
   const state = { builds: structuredClone(builds), buildResponses: structuredClone(buildResponses), localizations: structuredClone(localizations), calls: [] };
   const server = liteServer.createServer((req, res) => {
-    const url = new URL(req.url, `https://${HOST}`);
+    const url = new URL(req.url, `https://${f_HOST}`);
     const chunks = [];
     req.on('data', chunk => chunks.push(chunk));
     req.on('end', () => {
@@ -43,7 +43,7 @@ export async function createMockAppleConnectStore({ builds = [], buildResponses 
       return reply(404, { errors: [{ detail: 'unknown endpoint' }] });
     });
   });
-  await new Promise((resolve, reject) => { server.once('error', reject); server.listen({ host: HOST, port: 443, virtual: true }, resolve); });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen({ host: f_HOST, port: 443, virtual: true }, resolve); });
   return Object.freeze({
     calls: () => structuredClone(state.calls),
     localizations: () => structuredClone(state.localizations),

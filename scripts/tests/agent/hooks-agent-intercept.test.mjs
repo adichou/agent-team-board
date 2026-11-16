@@ -8,12 +8,12 @@ import path from 'node:path';
 import { test } from 'node:test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import {
-  createMockAgent, hookPluginRoot, MOCK_PROJECT_ROOT, resetHookWorld,
-  seedGitBranch, seedLock, seedRootDoc, seedStatusFile,
+  t_createMockAgent, t_hookPluginRoot, t_MOCK_PROJECT_ROOT, t_resetHookWorld,
+  t_seedGitBranch, t_seedLock, t_seedRootDoc, t_seedStatusFile,
 } from '../mock-agent.mjs';
 
-const STATUS_FILE = path.join(MOCK_PROJECT_ROOT, 'agent-team-board', 'runtime', 'status', 'REQ-20261105-001.json');
-const SOURCE_SAMPLE = path.join(hookPluginRoot(), 'scripts', 'web', 'app.js');
+const f_STATUS_FILE = path.join(t_MOCK_PROJECT_ROOT, 'agent-team-board', 'runtime', 'status', 'REQ-20261105-001.json');
+const f_SOURCE_SAMPLE = path.join(t_hookPluginRoot(), 'scripts', 'web', 'app.js');
 
 /** 场景：Agent 用 Write 直写条目状态文件，被 PreToolUse 钩子拦截。
  * 输入：mock Agent write() 看板 runtime/status 状态 JSON（hooks.json Edit|Write 条目 → file 模式）。
@@ -22,14 +22,14 @@ const SOURCE_SAMPLE = path.join(hookPluginRoot(), 'scripts', 'web', 'app.js');
  * 依据：hooks.json Edit|Write 条目 + state-guard file 模式拦截①（REQ-20260901-003）。 */
 test('S1 Agent Write 直写条目状态文件被拦截且文件未变', async () => {
   // 输入：播种状态文件后 mock Agent write() 直写看板 runtime/status 状态 JSON
-  resetHookWorld();
-  seedStatusFile('REQ-20261105-001.json', '{"status":"in-progress"}');
-  const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
-  const result = await agent.write(STATUS_FILE, '{"status":"done"}');
+  t_resetHookWorld();
+  t_seedStatusFile('REQ-20261105-001.json', '{"status":"in-progress"}');
+  const agent = t_createMockAgent({ projectRoot: t_MOCK_PROJECT_ROOT });
+  const result = await agent.write(f_STATUS_FILE, '{"status":"done"}');
   assert.equal(result.blocked, true, '状态直写应被拦截');
   assert.match(result.reason, /已拦截/, 'Agent 应看到拦截原因');
   assert.match(result.reason, /atb\.mjs.*status|Status Board/s, '拦截原因应指引人工通道');
-  assert.equal(liteFs.readFileSync(STATUS_FILE, 'utf8'), '{"status":"in-progress"}', '状态文件不得被改动');
+  assert.equal(liteFs.readFileSync(f_STATUS_FILE, 'utf8'), '{"status":"in-progress"}', '状态文件不得被改动');
 });
 
 /** 场景：Agent 用 Edit 直写同一路径，与 Write 同 matcher 等价拦截。
@@ -38,13 +38,13 @@ test('S1 Agent Write 直写条目状态文件被拦截且文件未变', async ()
  * 依据：hooks.json Edit|Write matcher 交替匹配语义（接线与拦截同 REQ-20260901-003）。 */
 test('S2 Agent Edit 直写条目状态文件等价拦截', async () => {
   // 输入：播种状态文件后 mock Agent edit() 直写同一路径（tool_name=Edit）
-  resetHookWorld();
-  seedStatusFile('REQ-20261105-001.json', '{"status":"in-progress"}');
-  const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
-  const result = await agent.edit(STATUS_FILE, '"in-progress"', '"done"');
+  t_resetHookWorld();
+  t_seedStatusFile('REQ-20261105-001.json', '{"status":"in-progress"}');
+  const agent = t_createMockAgent({ projectRoot: t_MOCK_PROJECT_ROOT });
+  const result = await agent.edit(f_STATUS_FILE, '"in-progress"', '"done"');
   assert.equal(result.blocked, true, 'Edit 与 Write 应同 matcher 拦截');
   assert.match(result.reason, /已拦截.*status|状态文件/s, '拦截原因应指向状态文件');
-  assert.equal(liteFs.readFileSync(STATUS_FILE, 'utf8'), '{"status":"in-progress"}', '状态文件不得被改动');
+  assert.equal(liteFs.readFileSync(f_STATUS_FILE, 'utf8'), '{"status":"in-progress"}', '状态文件不得被改动');
 });
 
 /** 场景：Agent 无认领锁时用 Write 改插件源码，被钩子拦截。
@@ -54,12 +54,12 @@ test('S2 Agent Edit 直写条目状态文件等价拦截', async () => {
  * 依据：hooks.json Edit|Write 条目 + state-guard file 模式拦截②（REQ-20260901-003 源码保护）。 */
 test('S3 Agent 无锁 Write 插件源码被拦截且内容未变', async () => {
   // 输入：看板无锁、插件根非 Git 工作区，mock Agent write() 改插件 scripts 源码样本
-  resetHookWorld();
-  const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
-  const result = await agent.write(SOURCE_SAMPLE, '// tampered\n');
+  t_resetHookWorld();
+  const agent = t_createMockAgent({ projectRoot: t_MOCK_PROJECT_ROOT });
+  const result = await agent.write(f_SOURCE_SAMPLE, '// tampered\n');
   assert.equal(result.blocked, true, '无锁写源码应被拦截');
   assert.match(result.reason, /认领|claim|看板/, '拦截原因应含认领流程指引');
-  assert.equal(liteFs.readFileSync(SOURCE_SAMPLE, 'utf8'), '// plugin source sample\n', '源码不得被改动');
+  assert.equal(liteFs.readFileSync(f_SOURCE_SAMPLE, 'utf8'), '// plugin source sample\n', '源码不得被改动');
 });
 
 /** 场景：人工在看板认领后（存在认领锁），Agent Edit 源码放行、替换生效。
@@ -68,13 +68,13 @@ test('S3 Agent 无锁 Write 插件源码被拦截且内容未变', async () => {
  * 依据：state-guard 放行条件（.locks/ 24h 内认领锁，REQ-20260901-003）。 */
 test('S4 人工认领后 Agent Edit 源码放行且替换生效', async () => {
   // 输入：播种新鲜认领锁后 mock Agent edit() 插件源码（old_string → new_string）
-  resetHookWorld();
-  seedLock('REQ-20261105-002');
-  const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
-  const result = await agent.edit(SOURCE_SAMPLE, 'plugin source sample', 'claimed edit');
+  t_resetHookWorld();
+  t_seedLock('REQ-20261105-002');
+  const agent = t_createMockAgent({ projectRoot: t_MOCK_PROJECT_ROOT });
+  const result = await agent.edit(f_SOURCE_SAMPLE, 'plugin source sample', 'claimed edit');
   assert.equal(result.blocked, false, '有认领锁应放行');
   assert.equal(result.replaced, true, 'old_string 应被替换');
-  assert.equal(liteFs.readFileSync(SOURCE_SAMPLE, 'utf8'), '// claimed edit\n', '放行后替换应生效');
+  assert.equal(liteFs.readFileSync(f_SOURCE_SAMPLE, 'utf8'), '// claimed edit\n', '放行后替换应生效');
 });
 
 /** 场景：Agent Write 插件根第一层发布文档，无锁也放行。
@@ -83,12 +83,12 @@ test('S4 人工认领后 Agent Edit 源码放行且替换生效', async () => {
  * 依据：REQ-20260918-002 / REQ-20260923-001 发布文档豁免（hooks.json Edit|Write 条目同链路）。 */
 test('S5 Agent Write 根第一层发布文档无锁放行', async () => {
   // 输入：卷内播种插件根 README.md，mock Agent 无锁 write() 根第一层发布文档
-  resetHookWorld();
-  seedRootDoc('README.md');
-  const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
-  const result = await agent.write(path.join(hookPluginRoot(), 'README.md'), '# 更新后的发布文档\n');
+  t_resetHookWorld();
+  t_seedRootDoc('README.md');
+  const agent = t_createMockAgent({ projectRoot: t_MOCK_PROJECT_ROOT });
+  const result = await agent.write(path.join(t_hookPluginRoot(), 'README.md'), '# 更新后的发布文档\n');
   assert.equal(result.blocked, false, '发布文档应无锁放行');
-  assert.equal(liteFs.readFileSync(path.join(hookPluginRoot(), 'README.md'), 'utf8'), '# 更新后的发布文档\n', '写入应生效');
+  assert.equal(liteFs.readFileSync(path.join(t_hookPluginRoot(), 'README.md'), 'utf8'), '# 更新后的发布文档\n', '写入应生效');
 });
 
 /** 场景：Agent 在特性分支（非 dev/main）Edit 源码，分支豁免放行。
@@ -97,12 +97,12 @@ test('S5 Agent Write 根第一层发布文档无锁放行', async () => {
  * 依据：hooks.json Edit|Write 条目 + state-guard 分支豁免判定。 */
 test('S5b Agent 在特性分支 Edit 源码经分支豁免放行', async () => {
   // 输入：播种插件根 .git/HEAD 指向 subcutaneous-refact 且无锁，mock Agent edit() 源码
-  resetHookWorld();
-  seedGitBranch('subcutaneous-refact');
-  const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
-  const result = await agent.edit(SOURCE_SAMPLE, 'plugin source sample', 'feature branch edit');
+  t_resetHookWorld();
+  t_seedGitBranch('subcutaneous-refact');
+  const agent = t_createMockAgent({ projectRoot: t_MOCK_PROJECT_ROOT });
+  const result = await agent.edit(f_SOURCE_SAMPLE, 'plugin source sample', 'feature branch edit');
   assert.equal(result.blocked, false, '特性分支应豁免认领锁');
-  assert.equal(liteFs.readFileSync(SOURCE_SAMPLE, 'utf8'), '// feature branch edit\n', '替换应生效');
+  assert.equal(liteFs.readFileSync(f_SOURCE_SAMPLE, 'utf8'), '// feature branch edit\n', '替换应生效');
 });
 
 /** 场景：Agent 用 Bash 提交流程外裸 commit，被钩子拦截。
@@ -111,8 +111,8 @@ test('S5b Agent 在特性分支 Edit 源码经分支豁免放行', async () => {
  * 依据：hooks.json Bash|exec_command 条目 + state-guard bash 模式拦截⑤（REQ-20260911-009）。 */
 test('S6 Agent Bash 流程外裸 git commit 被拦截', async () => {
   // 输入：mock Agent bash() 在看板项目 cwd 提交流程外裸 git commit
-  resetHookWorld();
-  const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
+  t_resetHookWorld();
+  const agent = t_createMockAgent({ projectRoot: t_MOCK_PROJECT_ROOT });
   const result = await agent.bash('git commit -m "doc: 裸提交 REQ-20261105-001"');
   assert.equal(result.blocked, true, '裸提交应被拦截');
   assert.match(result.reason, /已拦截.*git commit/s, '拦截原因应指向流程外提交');
@@ -126,8 +126,8 @@ test('S6 Agent Bash 流程外裸 git commit 被拦截', async () => {
  * 依据：hooks.json Bash|exec_command matcher 交替匹配语义（拦截同 REQ-20260911-009）。 */
 test('S7 Agent exec_command 流程外裸 git commit 等价拦截', async () => {
   // 输入：mock Agent execCommand() 提交同款流程外裸 git commit（与 S6 共用 matcher）
-  resetHookWorld();
-  const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
+  t_resetHookWorld();
+  const agent = t_createMockAgent({ projectRoot: t_MOCK_PROJECT_ROOT });
   const result = await agent.execCommand('git commit -m "doc: 裸提交 REQ-20261105-001"');
   assert.equal(result.blocked, true, 'exec_command 与 Bash 应同 matcher 拦截');
   assert.match(result.reason, /已拦截.*git commit/s, '拦截原因应指向流程外提交');
@@ -139,9 +139,9 @@ test('S7 Agent exec_command 流程外裸 git commit 等价拦截', async () => {
  * 依据：hooks.json Bash|exec_command 条目 + state-guard bash 模式拦截②（REQ-20260903-001）。 */
 test('S8 Agent exec_command atb status accepted（人工专属）被拦截', async () => {
   // 输入：mock Agent execCommand() 以 atb status 把条目置为 accepted
-  resetHookWorld();
-  const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
-  const result = await agent.execCommand(`node ${hookPluginRoot()}/scripts/atb.mjs status REQ-20261105-001 accepted`);
+  t_resetHookWorld();
+  const agent = t_createMockAgent({ projectRoot: t_MOCK_PROJECT_ROOT });
+  const result = await agent.execCommand(`node ${t_hookPluginRoot()}/scripts/atb.mjs status REQ-20261105-001 accepted`);
   assert.equal(result.blocked, true, '人工专属状态应被拦截');
   assert.match(result.reason, /不能把条目置为|仅限人工/s, '拦截原因应指明人工专属');
 });
@@ -152,9 +152,9 @@ test('S8 Agent exec_command atb status accepted（人工专属）被拦截', asy
  * 依据：hooks.json Bash|exec_command 条目 + state-guard 只读放行口径（REQ-20260901-003）。 */
 test('S9 Agent Bash 只读 cat 源码放行', async () => {
   // 输入：mock Agent bash() 只读 cat 插件源码
-  resetHookWorld();
-  const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
-  const result = await agent.bash(`cat ${SOURCE_SAMPLE}`);
+  t_resetHookWorld();
+  const agent = t_createMockAgent({ projectRoot: t_MOCK_PROJECT_ROOT });
+  const result = await agent.bash(`cat ${f_SOURCE_SAMPLE}`);
   assert.equal(result.blocked, false, '只读应放行');
 });
 
@@ -164,12 +164,12 @@ test('S9 Agent Bash 只读 cat 源码放行', async () => {
  * 依据：hooks.json apply_patch 条目 + state-guard patchTargetPaths（BUG-20260906-014）。 */
 test('S10 Agent apply_patch 触碰状态文件被拦截（patch 目标解析）', async () => {
   // 输入：播种状态文件后 mock Agent applyPatch()，patch 头指向 runtime/status（无 file_path 字段）
-  resetHookWorld();
-  seedStatusFile('REQ-20261105-001.json', '{"status":"in-progress"}');
-  const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
+  t_resetHookWorld();
+  t_seedStatusFile('REQ-20261105-001.json', '{"status":"in-progress"}');
+  const agent = t_createMockAgent({ projectRoot: t_MOCK_PROJECT_ROOT });
   const patch = [
     '*** Begin Patch',
-    `*** Update File: ${STATUS_FILE}`,
+    `*** Update File: ${f_STATUS_FILE}`,
     '@@',
     '-{"status":"in-progress"}',
     '+{"status":"done"}',
@@ -178,7 +178,7 @@ test('S10 Agent apply_patch 触碰状态文件被拦截（patch 目标解析）'
   const result = await agent.applyPatch(patch);
   assert.equal(result.blocked, true, 'patch 触碰状态文件应被拦截');
   assert.match(result.reason, /已拦截.*状态|status/s, '拦截原因应指向状态文件');
-  assert.equal(liteFs.readFileSync(STATUS_FILE, 'utf8'), '{"status":"in-progress"}', '状态文件不得被改动');
+  assert.equal(liteFs.readFileSync(f_STATUS_FILE, 'utf8'), '{"status":"in-progress"}', '状态文件不得被改动');
 });
 
 /** 场景：Agent 用 Read 读文件——未命中任何 matcher，不调起守卫直接放行（控制组）。
@@ -187,9 +187,9 @@ test('S10 Agent apply_patch 触碰状态文件被拦截（patch 目标解析）'
  * 依据：hooks.json 三条 matcher（Edit|Write / Bash|exec_command / apply_patch）均不含 Read（接线 REQ-20260901-003）。 */
 test('S11 Agent Read 文件不命中 matcher，零守卫调起直接放行', async () => {
   // 输入：mock Agent read() 插件源码样本（不命中任何 matcher 的控制组）
-  resetHookWorld();
-  const agent = createMockAgent({ projectRoot: MOCK_PROJECT_ROOT });
-  const result = await agent.read(SOURCE_SAMPLE);
+  t_resetHookWorld();
+  const agent = t_createMockAgent({ projectRoot: t_MOCK_PROJECT_ROOT });
+  const result = await agent.read(f_SOURCE_SAMPLE);
   assert.equal(result.blocked, false, 'Read 应放行');
   assert.equal(result.content, '// plugin source sample\n', '应读到卷内文件内容');
 });

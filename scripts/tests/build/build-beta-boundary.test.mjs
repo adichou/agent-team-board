@@ -3,7 +3,7 @@
 //（BUG-20260930-004）、凭据缺失前置报错不裸调 altool。用例注释格式：用例上方一行
 // 「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
-import os from 'node:os';
+import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
 import { generateKeyPairSync, verify } from 'node:crypto';
 import { register } from 'node:module';
@@ -14,25 +14,27 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import liteServer from 'litenvi-node/lite-server.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { openBuild, VERSION, versionFile } from './lite-build-util.mjs';
-import { createMockAppleConnectStore } from '../mock-apple-connect-store.mjs';
+import { t_openBuild, t_VERSION, t_versionFile } from './lite-build-util.mjs';
+import { t_createMockAppleConnectStore } from '../mock-apple-connect-store.mjs';
 
 // 仅在此测试进程为Apple适配器绑定外部边界lite门面，生产模块全文保持原样：
-// 1) node:https → lite-http（ASC API 传输层挂闸/观测）；
+// 1) node:https / litenvi-node/lite-http.mjs → 观测包装门面（ASC API 传输层挂闸/观测——
+//    生产 release-apple 已直入 lite-http 的 httpsRequest 面）；
 // 2) litenvi-node/lite-fs.mjs → Dirent 适配包装（lite-fs 的 readdirSync 现不支持 withFileTypes
 //    ——litenvi-node 0.1.0 只回名字数组，release-apple 的 findXcodeProject / 构建目录清理 /
 //    隐私清单扫描按 Dirent.isDirectory 过滤；包装层按 statSync 补齐 Dirent 形态，其余 fs 面
 //    原样委托同一 lite-fs 单例）。
-const facade = 'data:text/javascript,' + encodeURIComponent(`
+const f_facade = 'data:text/javascript,' + encodeURIComponent(`
 import liteHttp from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-http.mjs'))};
-export default { ...liteHttp, request(options, ...rest) {
-  if (options.hostname === 'api.appstoreconnect.apple.com') globalThis.__atbAscRequests?.push(options);
-  return liteHttp.request({ ...options, protocol: 'https:' }, ...rest);
-} };`);
-const apple = new URL('../../lib/release-apple.mjs', import.meta.url).href;
-const betaFlow = new URL('../../lib/beta-flow.mjs', import.meta.url).href;
-const timerImport = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-const fsDirent = 'data:text/javascript,' + encodeURIComponent(`
+const f_record = (options) => { if (options?.hostname === 'api.appstoreconnect.apple.com') globalThis.__atbAscRequests?.push(options); };
+export default { ...liteHttp,
+  request(options, ...rest) { f_record(options); return liteHttp.request({ ...options, protocol: 'https:' }, ...rest); },
+  httpsRequest(options, ...rest) { f_record(options); return liteHttp.httpsRequest(options, ...rest); },
+};`);
+const f_apple = new URL('../../lib/release-apple.mjs', import.meta.url).href;
+const f_betaFlow = new URL('../../lib/beta-flow.mjs', import.meta.url).href;
+const f_timerImport = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
+const f_fsDirent = 'data:text/javascript,' + encodeURIComponent(`
 import liteFs from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-fs.mjs'))};
 const readdirSync = (target, options) => {
   const names = liteFs.readdirSync(target);
@@ -51,18 +53,18 @@ export default new Proxy({}, { get(_t, prop) {
 } });
 `);
 register('data:text/javascript,' + encodeURIComponent(`export async function resolve(specifier, context, next) {
-  if (context.parentURL !== ${JSON.stringify(apple)}) return next(specifier, context);
-  if (specifier === 'node:https') return { url: ${JSON.stringify(facade)}, shortCircuit: true };
-  if (specifier === 'litenvi-node/lite-fs.mjs') return { url: ${JSON.stringify(fsDirent)}, shortCircuit: true };
+  if (context.parentURL !== ${JSON.stringify(f_apple)}) return next(specifier, context);
+  if (specifier === 'node:https' || specifier === 'litenvi-node/lite-http.mjs') return { url: ${JSON.stringify(f_facade)}, shortCircuit: true };
+  if (specifier === 'litenvi-node/lite-fs.mjs') return { url: ${JSON.stringify(f_fsDirent)}, shortCircuit: true };
   return next(specifier, context);
 }
 export async function load(url, context, next) {
   const result = await next(url, context);
-  if (url === ${JSON.stringify(betaFlow)}) return { ...result, source: ${JSON.stringify(timerImport)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
+  if (url === ${JSON.stringify(f_betaFlow)}) return { ...result, source: ${JSON.stringify(f_timerImport)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
   return result;
 }`), { parentURL: import.meta.url });
 
-const version = { ...VERSION, status: 'merged', version: '1.2.3', items: [{ itemId: 'REQ-20261008-001', commits: ['01'.repeat(20)] }] };
+const f_version = { ...t_VERSION, status: 'merged', version: '1.2.3', items: [{ itemId: 'REQ-20261008-001', commits: ['01'.repeat(20)] }] };
 
 /**
  * 场景：App Store内测处理中，修复签名能力入口禁用。
@@ -73,11 +75,11 @@ const version = { ...VERSION, status: 'merged', version: '1.2.3', items: [{ item
 test('SC-BUILD-BETA-03 内测处理中禁止修复能力', async t => {
   // 输入：【文件】上架目标app-store，失败记录保留uploadId及能力缺口；隔离卷生成测试EC凭据。【界面】正式内测页重试查询旧上传，ASC查询在边界挂起。
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-  const f = await openBuild(t, { versions: [{ ...version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1', capabilityCheck: { state: 'failed', missing: [{ capability: 'PUSH_NOTIFICATIONS', label: '推送通知', fixable: true }] } } }], seed(fs) {
+  const f = await t_openBuild(t, { versions: [{ ...f_version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1', capabilityCheck: { state: 'failed', missing: [{ capability: 'PUSH_NOTIFICATIONS', label: '推送通知', fixable: true }] } } }], seed(fs) {
     fs.writeFileSync(`${os.homedir()}/.agent-team-board/build-publish.json`, JSON.stringify({ revision: 0, homepageRepoRoot: '', releaseTargets: { project: 'app-store' } }));
     fs.writeFileSync(`${os.homedir()}/.appstoreconnect/config.json`, JSON.stringify({ keyId: 'TESTKEY', issuerId: 'test-issuer', key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }));
   } });
-  await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click();
+  await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
   await f.page.locator('[data-step="docs"]').click();
   await f.page.locator('[data-step="beta"]').click();
   const gate = Promise.withResolvers();
@@ -87,11 +89,11 @@ test('SC-BUILD-BETA-03 内测处理中禁止修复能力', async t => {
     await expect(f.page.locator('.bld-beta-pane')).toContainText('等待 ASC 处理');
     await expect(f.page.locator('.bld-beta-fix')).toContainText('推送通知');
     await expect(f.page.locator('[data-beta-fixcap]')).toBeDisabled();
-    assert.equal(JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id))).beta.status, 'processing', '真实重试应进入处理状态');
+    assert.equal(JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta.status, 'processing', '真实重试应进入处理状态');
     assert.equal(f.requests('POST', '/api/build/version/beta/push').length, 1, '重试仅发起一次查询旧上传');
     assert.equal(f.requests('POST', '/api/build/version/beta/fix-capabilities').length, 0, '处理中不能修复能力');
   } finally { gate.reject(new Error('测试结束：ASC查询中断')); }
-  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id))).beta.status).toBe('failed');
+  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta.status).toBe('failed');
 });
 
 /**
@@ -105,17 +107,17 @@ for (const status of ['VALID', 'INVALID', 'INVALID 默认原因']) {
 test(`模拟 ASC 返回 ${status} 后页面展示处理结果`, async t => {
 // 输入：播种既有失败上传与 ASC 配置，按状态矩阵模拟 ASC 返回后查看页面处理结果
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-  const f = await openBuild(t, { versions: [{ ...version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1' } }], seed(fs) {
+  const f = await t_openBuild(t, { versions: [{ ...f_version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1' } }], seed(fs) {
     fs.writeFileSync(`${os.homedir()}/.agent-team-board/build-publish.json`, JSON.stringify({ revision: 0, homepageRepoRoot: '', releaseTargets: { project: 'app-store' } }));
     fs.writeFileSync(`${os.homedir()}/.appstoreconnect/config.json`, JSON.stringify({ keyId: 'TESTKEY', issuerId: 'test-issuer', key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }));
   } });
-  const asc = await createMockAppleConnectStore({ builds: [{ id: 'build-1', type: 'builds', releaseVersion: '1.2.3', attributes: { version: '1', processingState: status === 'VALID' ? 'VALID' : 'INVALID', ...(status === 'INVALID' ? { processingError: '测试构建无效' } : {}) } }] });
+  const asc = await t_createMockAppleConnectStore({ builds: [{ id: 'build-1', type: 'builds', releaseVersion: '1.2.3', attributes: { version: '1', processingState: status === 'VALID' ? 'VALID' : 'INVALID', ...(status === 'INVALID' ? { processingError: '测试构建无效' } : {}) } }] });
   t.after(() => asc.close());
-  await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click();
+  await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
   await f.page.locator('[data-step="docs"]').click();
   await f.page.locator('[data-step="beta"]').click();
   await f.page.locator('[data-beta-push]').click();
-  const read = () => JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id))).beta;
+  const read = () => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta;
   await expect.poll(() => read().status).toBe(status === 'VALID' ? 'testing' : 'failed');
   if (status === 'VALID') await expect.poll(() => read().infoSync?.state).toBe('missing');
   if (status !== 'VALID') await expect(f.page.locator('.bld-beta-pane')).toContainText(status === 'INVALID' ? '测试构建无效' : 'Apple 处理失败');
@@ -142,21 +144,21 @@ test(`ASC ${scenario}后继续轮询并进入内测`, async t => {
   liteTimer.t_mock({ now: '2026-10-08T04:00:00Z' });
   t.after(() => liteTimer.t_unmock());
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-  const f = await openBuild(t, { versions: [{ ...version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1' } }], seed(fs) {
+  const f = await t_openBuild(t, { versions: [{ ...f_version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1' } }], seed(fs) {
     fs.writeFileSync(`${os.homedir()}/.agent-team-board/build-publish.json`, JSON.stringify({ revision: 0, homepageRepoRoot: '', releaseTargets: { project: 'app-store' } }));
     fs.writeFileSync(`${os.homedir()}/.appstoreconnect/config.json`, JSON.stringify({ keyId: 'TESTKEY', issuerId: 'test-issuer', key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }));
   } });
   const resource = attributes => ({ id: 'build-1', type: 'builds', releaseVersion: '1.2.3', attributes: { version: '1', ...attributes } });
   const initial = scenario === '处理中' ? { processingState: 'PROCESSING' } : scenario === '未知状态' ? { processingState: 'SOME_FUTURE_STATE' } : scenario === '401' ? { processingState: 'VALID' } : {};
-  const asc = await createMockAppleConnectStore({ builds: scenario === '空列表' ? [] : [resource(initial)] });
+  const asc = await t_createMockAppleConnectStore({ builds: scenario === '空列表' ? [] : [resource(initial)] });
   t.after(() => asc.close());
   if (scenario === '401') liteServer.t_inject({ method: 'GET', path: '/v1/builds', status: 401, once: true });
-  await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click();
+  await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
   await f.page.locator('[data-step="docs"]').click();
   await f.page.locator('[data-step="beta"]').click();
   await f.page.locator('[data-beta-push]').click();
   await expect.poll(() => asc.calls().filter(call => call.path === '/v1/builds').length).toBe(1);
-  const read = () => JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id))).beta;
+  const read = () => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta;
   await expect.poll(() => read().status).toBe('processing');
   await expect(f.page.locator('.bld-beta-pane')).toContainText('等待 ASC 处理');
   asc.setBuilds([resource({ processingState: 'VALID' })]);
@@ -179,18 +181,18 @@ for (const existing of [false, true]) {
 test(`内测完成后${existing ? '更新' : '创建'} ASC 测试说明`, async t => {
 // 输入：播种失败上传、ASC 配置与 CHANGELOG，按既有/新建矩阵推送内测完成
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-  const f = await openBuild(t, { versions: [{ ...version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1' } }], seed(fs) {
+  const f = await t_openBuild(t, { versions: [{ ...f_version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1' } }], seed(fs) {
     fs.writeFileSync(`${os.homedir()}/.agent-team-board/build-publish.json`, JSON.stringify({ revision: 0, homepageRepoRoot: '', releaseTargets: { project: 'app-store' } }));
     fs.writeFileSync(`${os.homedir()}/.appstoreconnect/config.json`, JSON.stringify({ keyId: 'TESTKEY', issuerId: 'test-issuer', key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }));
     fs.writeFileSync('/mock/project/CHANGELOG.md', '# 更新日志\n\n## 1.2.3\n\n- 新增内测功能\n');
   } });
-  const asc = await createMockAppleConnectStore({ builds: [{ id: 'build-1', type: 'builds', releaseVersion: '1.2.3', attributes: { version: '1', processingState: 'VALID' } }], localizations: existing ? [{ id: 'loc-1', type: 'betaBuildLocalizations', buildId: 'build-1', attributes: { locale: 'zh-Hans', whatsNew: '旧内容' } }] : [] });
+  const asc = await t_createMockAppleConnectStore({ builds: [{ id: 'build-1', type: 'builds', releaseVersion: '1.2.3', attributes: { version: '1', processingState: 'VALID' } }], localizations: existing ? [{ id: 'loc-1', type: 'betaBuildLocalizations', buildId: 'build-1', attributes: { locale: 'zh-Hans', whatsNew: '旧内容' } }] : [] });
   t.after(() => asc.close());
-  await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click();
+  await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
   await f.page.locator('[data-step="docs"]').click();
   await f.page.locator('[data-step="beta"]').click();
   await f.page.locator('[data-beta-push]').click();
-  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id))).beta.infoSync?.state).toBe('synced');
+  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta.infoSync?.state).toBe('synced');
   assert.equal(asc.localizations()[0].attributes.whatsNew, '- 新增内测功能', 'ASC 测试说明应来自更新日志');
   const writes = asc.calls().filter(call => call.method === 'POST' || call.method === 'PATCH');
   assert.equal(writes.length, 1, '应只写入一次本地化资源');
@@ -217,19 +219,19 @@ test(`ASC 测试说明写入${mode}时的自动重试`, async t => {
   liteTimer.t_mock({ now: '2026-10-08T04:00:00Z' });
   t.after(() => liteTimer.t_unmock());
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-  const f = await openBuild(t, { versions: [{ ...version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1' } }], seed(fs) {
+  const f = await t_openBuild(t, { versions: [{ ...f_version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1' } }], seed(fs) {
     fs.writeFileSync(`${os.homedir()}/.agent-team-board/build-publish.json`, JSON.stringify({ revision: 0, homepageRepoRoot: '', releaseTargets: { project: 'app-store' } }));
     fs.writeFileSync(`${os.homedir()}/.appstoreconnect/config.json`, JSON.stringify({ keyId: 'TESTKEY', issuerId: 'test-issuer', key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }));
     fs.writeFileSync('/mock/project/CHANGELOG.md', '## 1.2.3\n\n- 测试说明\n');
   } });
-  const asc = await createMockAppleConnectStore({ builds: [{ id: 'build-1', type: 'builds', releaseVersion: '1.2.3', attributes: { version: '1', processingState: 'VALID' } }] });
+  const asc = await t_createMockAppleConnectStore({ builds: [{ id: 'build-1', type: 'builds', releaseVersion: '1.2.3', attributes: { version: '1', processingState: 'VALID' } }] });
   t.after(() => asc.close());
   const removeFault = await f.environment.http.injectFault({ method: 'POST', path: '/v1/betaBuildLocalizations', status: mode === '拒绝' ? 403 : 503, body: { error: '模拟写入失败' }, ...(mode === '恢复' ? { once: true } : {}) });
-  await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click();
+  await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
   await f.page.locator('[data-step="docs"]').click();
   await f.page.locator('[data-step="beta"]').click();
   await f.page.locator('[data-beta-push]').click();
-  const read = () => JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id))).beta;
+  const read = () => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta;
   if (mode === '拒绝') {
     await expect.poll(() => read().infoSync?.state).toBe('failed');
     assert.match(read().infoSync.error, /403/, '权限错误应保留 ASC 状态码');
@@ -237,7 +239,7 @@ test(`ASC 测试说明写入${mode}时的自动重试`, async t => {
     assert.equal(read().infoSync.state, 'failed', '权限错误不应自动重试');
     assert.equal(asc.localizations().length, 0, '拒绝期间不能产生测试说明');
     await f.page.reload();
-    await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click();
+    await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
     await f.page.locator('[data-step="docs"]').click();
     await f.page.locator('[data-step="beta"]').click();
     await expect(f.page.locator('.bld-beta-sync')).toContainText('自动同步未完成');
@@ -254,7 +256,7 @@ test(`ASC 测试说明写入${mode}时的自动重试`, async t => {
       assert.equal(read().status, 'testing', '说明同步重试期间构建保持内测中');
       if (mode === '耗尽' && attempt === 2) {
         await f.page.reload();
-        await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click();
+        await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
         await f.page.locator('[data-step="docs"]').click();
         await f.page.locator('[data-step="beta"]').click();
         await expect(f.page.locator('.bld-beta-sync')).toContainText('自动同步重试中（第 2/6 次）');
@@ -283,19 +285,19 @@ test('ASC 构建暂不可见后自动补写测试说明', async t => {
   liteTimer.t_mock({ now: '2026-10-08T04:00:00Z' });
   t.after(() => liteTimer.t_unmock());
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-  const f = await openBuild(t, { versions: [{ ...version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1' } }], seed(fs) {
+  const f = await t_openBuild(t, { versions: [{ ...f_version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1' } }], seed(fs) {
     fs.writeFileSync(`${os.homedir()}/.agent-team-board/build-publish.json`, JSON.stringify({ revision: 0, homepageRepoRoot: '', releaseTargets: { project: 'app-store' } }));
     fs.writeFileSync(`${os.homedir()}/.appstoreconnect/config.json`, JSON.stringify({ keyId: 'TESTKEY', issuerId: 'test-issuer', key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }));
     fs.writeFileSync('/mock/project/CHANGELOG.md', '## 1.2.3\n\n- 等待索引\n');
   } });
   const build = { id: 'build-1', type: 'builds', releaseVersion: '1.2.3', attributes: { version: '1', processingState: 'VALID' } };
-  const asc = await createMockAppleConnectStore({ builds: [build], buildResponses: [[build], [], [build]] });
+  const asc = await t_createMockAppleConnectStore({ builds: [build], buildResponses: [[build], [], [build]] });
   t.after(() => asc.close());
-  await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click();
+  await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
   await f.page.locator('[data-step="docs"]').click();
   await f.page.locator('[data-step="beta"]').click();
   await f.page.locator('[data-beta-push]').click();
-  const read = () => JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id))).beta;
+  const read = () => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta;
   await expect.poll(() => read().infoSync?.retry?.attempt).toBe(2);
   assert.match(read().infoSync.retry.lastError, /未在 ASC 查到构建/, '等待时应保留不可见原因');
   await liteTimer.t_advanceMs(30_000);
@@ -309,9 +311,9 @@ test('ASC 构建暂不可见后自动补写测试说明', async t => {
 // 统一经 liteChildProcess.t_calls() 账本断言。缺省行为与既有 BETA-03/04/05 用例口径一致。
 // capture：导出的 ExportOptions 内容捕获器（数组）——上传成功后本次构建临时目录即被清理，
 // plist 内容只能在工具链回调内（清理前）读取；lite 卷目录 mtime 恒 0，内容核对以捕获为准。
-function defineFakeAppleToolchain({ versionText = 'Xcode 16.2\nBuild version 16C5032a\n', versionFails = false, uploadFails = false, capture = null } = {}) {
+function f_defineFakeAppleToolchain({ versionText = 'Xcode 16.2\nBuild version 16C5032a\n', versionFails = false, uploadFails = false, capture = null } = {}) {
   mgr.t_defineUserCommand('xcodebuild', {
-    pkg_run(argv, ctx, proc) {
+    i_run(argv, ctx, proc) {
       if (argv.includes('-version')) {
         if (versionFails) { proc.emit('exit', 1, null); proc.emit('close', 1, null); return; }
         proc.stdout.write(versionText);
@@ -330,7 +332,7 @@ function defineFakeAppleToolchain({ versionText = 'Xcode 16.2\nBuild version 16C
     },
   });
   mgr.t_defineUserCommand('xcrun', {
-    pkg_run(argv, ctx, proc) {
+    i_run(argv, ctx, proc) {
       if (uploadFails) {
         proc.stderr.write('altool: 上传失败（模拟）\n');
         proc.emit('exit', 1, null); proc.emit('close', 1, null);
@@ -347,7 +349,7 @@ function defineFakeAppleToolchain({ versionText = 'Xcode 16.2\nBuild version 16C
 // ——签名能力预检直通，不触 ASC）。GUID 均为 24 位十六进制（parsePbxprojTargets 的条目识别口径）。
 // 缺省输出与既有 BETA-03/04/05 用例口径逐字一致；按需派生缺团队 / 缺签名风格 / Debug 带团队变体
 //（req-20260930-001 C1/C2/C3 的页面化夹具）。
-function pbxprojText({ releaseTeam = 'TEAM1234', releaseStyle = 'Automatic', debugTeam = null, debugStyle = null } = {}) {
+function f_pbxprojText({ releaseTeam = 'TEAM1234', releaseStyle = 'Automatic', debugTeam = null, debugStyle = null } = {}) {
   const opt = (k, v) => (v == null ? [] : [`\t\t\t\t${k} = ${v};`]);
   return [
     '// !$*UTF8*$!',
@@ -396,8 +398,8 @@ function pbxprojText({ releaseTeam = 'TEAM1234', releaseStyle = 'Automatic', deb
     '}',
   ].join('\n');
 }
-const PBXPROJ = pbxprojText();
-const MULTI_PBXPROJ = PBXPROJ
+const f_PBXPROJ = f_pbxprojText();
+const f_MULTI_PBXPROJ = f_PBXPROJ
   .replace('/* Begin PBXNativeTarget section */', `/* Begin PBXNativeTarget section */
     111122223333444455556666 /* DemoExtension */ = {
       isa = PBXNativeTarget;
@@ -422,9 +424,9 @@ const MULTI_PBXPROJ = PBXPROJ
         111122223333444455558888 /* Release */,
       );
     };`);
-const PBXPROJ_NO_TEAM = pbxprojText({ releaseTeam: null });
-const PBXPROJ_NO_STYLE = pbxprojText({ releaseStyle: null });
-const PBXPROJ_DEBUG_TEAM = pbxprojText({ debugTeam: 'DEBUGTEAM01', debugStyle: 'Manual' });
+const f_PBXPROJ_NO_TEAM = f_pbxprojText({ releaseTeam: null });
+const f_PBXPROJ_NO_STYLE = f_pbxprojText({ releaseStyle: null });
+const f_PBXPROJ_DEBUG_TEAM = f_pbxprojText({ debugTeam: 'DEBUGTEAM01', debugStyle: 'Manual' });
 
 /**
  * 场景：凭据就绪的内测推送组装 altool 上传命令——显式带 --api-key/--api-issuer 认证参数与
@@ -439,18 +441,18 @@ test('SC-BUILD-BETA-04 上传命令显式携带 ASC 认证参数', async t => {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   globalThis.__atbAscRequests = [];
   t.after(() => { delete globalThis.__atbAscRequests; });
-  const f = await openBuild(t, { versions: [{ ...version }], seed(fs) {
+  const f = await t_openBuild(t, { versions: [{ ...f_version }], seed(fs) {
     fs.writeFileSync(`${os.homedir()}/.agent-team-board/build-publish.json`, JSON.stringify({ revision: 0, homepageRepoRoot: '', releaseTargets: { project: 'app-store' } }));
     fs.writeFileSync(`${os.homedir()}/.appstoreconnect/config.json`, JSON.stringify({ keyId: 'TESTKEY', issuerId: 'test-issuer', key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }));
     fs.mkdirSync('/mock/project/DemoApp.xcodeproj', { recursive: true });
-    fs.writeFileSync('/mock/project/DemoApp.xcodeproj/project.pbxproj', MULTI_PBXPROJ);
-  }, setup() { defineFakeAppleToolchain(); } });
-  await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click();
+    fs.writeFileSync('/mock/project/DemoApp.xcodeproj/project.pbxproj', f_MULTI_PBXPROJ);
+  }, setup() { f_defineFakeAppleToolchain(); } });
+  await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
   await f.page.locator('[data-step="docs"]').click();
   await f.page.locator('[data-step="beta"]').click();
   const gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'GET', path: '/v1/builds', wait: gate.promise, status: 503, body: { error: '测试结束' }, once: true });
-  const versionRecord = () => JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id)));
+  const versionRecord = () => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id)));
   try {
     // 输入：点击推送 TestFlight
     await f.page.locator('[data-beta-push]').click();
@@ -499,12 +501,12 @@ test('内测查询兼容不同 ASC 凭据格式', async t => {
   ];
   for (const config of configs) {
     globalThis.__atbAscRequests = [];
-    const f = await openBuild(t, { versions: [{ ...version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1' } }], seed(fs) {
+    const f = await t_openBuild(t, { versions: [{ ...f_version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1' } }], seed(fs) {
       fs.writeFileSync(`${os.homedir()}/.agent-team-board/build-publish.json`, JSON.stringify({ revision: 0, homepageRepoRoot: '', releaseTargets: { project: 'app-store' } }));
       fs.writeFileSync(`${configDir}/config.json`, JSON.stringify(config));
       fs.writeFileSync(`${configDir}/AuthKey.p8`, pem);
     } });
-    await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click();
+    await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
     await f.page.locator('[data-step="docs"]').click();
     await f.page.locator('[data-step="beta"]').click();
     const gate = Promise.withResolvers();
@@ -518,7 +520,7 @@ test('内测查询兼容不同 ASC 凭据格式', async t => {
       assert.equal(JSON.parse(Buffer.from(payload, 'base64url')).iss, 'test-issuer', 'JWT 应携带凭据的 issuer ID');
       assert.ok(verify('sha256', Buffer.from(`${header}.${payload}`), { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url')), '凭据生成的 JWT 签名应有效');
     } finally { gate.reject(new Error('测试结束：ASC查询中断')); }
-    await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id))).beta.status).toBe('failed');
+    await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta.status).toBe('failed');
   }
   delete globalThis.__atbAscRequests;
 });
@@ -537,13 +539,13 @@ test('SC-BUILD-BETA-05 凭据缺失前置报错且不裸调 altool', async t => 
     ['JSON 解析失败', '{oops'],
   ];
   for (const [label, content] of configs) {
-    const f = await openBuild(t, { versions: [{ ...version }], seed(fs) {
+    const f = await t_openBuild(t, { versions: [{ ...f_version }], seed(fs) {
       fs.writeFileSync(`${os.homedir()}/.agent-team-board/build-publish.json`, JSON.stringify({ revision: 0, homepageRepoRoot: '', releaseTargets: { project: 'app-store' } }));
       if (content !== null) fs.writeFileSync(`${os.homedir()}/.appstoreconnect/config.json`, content);
       fs.mkdirSync('/mock/project/DemoApp.xcodeproj', { recursive: true });
-      fs.writeFileSync('/mock/project/DemoApp.xcodeproj/project.pbxproj', PBXPROJ);
+      fs.writeFileSync('/mock/project/DemoApp.xcodeproj/project.pbxproj', f_PBXPROJ);
     } });
-    await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click();
+    await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
     await f.page.locator('[data-step="docs"]').click();
     await f.page.locator('[data-step="beta"]').click();
     // 输入：${label} 形态下点击推送
@@ -559,10 +561,10 @@ test('SC-BUILD-BETA-05 凭据缺失前置报错且不裸调 altool', async t => 
 
 // 就绪世界：已合并版本 + 上架目标 app-store + ASC 凭据 + 可配置 pbxproj / 显式 plist / 假工具链。
 // 返回夹具额外挂 exportCaptures（假工具链捕获的导出事件，见 defineFakeAppleToolchain）。
-async function openBetaPage(t, { pbxproj = PBXPROJ, toolchain = {}, explicitPlist = null, seedExtra = () => {} } = {}) {
+async function f_openBetaPage(t, { pbxproj = f_PBXPROJ, toolchain = {}, explicitPlist = null, seedExtra = () => {} } = {}) {
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const exportCaptures = [];
-  const f = await openBuild(t, { versions: [{ ...version }], seed(fs) {
+  const f = await t_openBuild(t, { versions: [{ ...f_version }], seed(fs) {
     fs.writeFileSync(`${os.homedir()}/.agent-team-board/build-publish.json`, JSON.stringify({ revision: 0, homepageRepoRoot: '', releaseTargets: { project: 'app-store' } }));
     fs.writeFileSync(`${os.homedir()}/.appstoreconnect/config.json`, JSON.stringify({ keyId: 'TESTKEY', issuerId: 'test-issuer', key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }));
     if (pbxproj) {
@@ -571,24 +573,24 @@ async function openBetaPage(t, { pbxproj = PBXPROJ, toolchain = {}, explicitPlis
     }
     if (explicitPlist) fs.writeFileSync('/mock/project/ExportOptions.plist', explicitPlist);
     seedExtra(fs);
-  }, setup() { defineFakeAppleToolchain({ ...toolchain, capture: exportCaptures }); } });
-  await f.page.locator(`[data-ver-id="${VERSION.id}"]`).click();
+  }, setup() { f_defineFakeAppleToolchain({ ...toolchain, capture: exportCaptures }); } });
+  await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
   await f.page.locator('[data-step="docs"]').click();
   await f.page.locator('[data-step="beta"]').click();
   return { ...f, exportCaptures };
 }
 
 // 推送并在 ASC 查询处挂闸（后台轮询不穿透用例）；返回闸门（finally reject 收口）
-async function pushWithGate(f) {
+async function f_pushWithGate(f) {
   const gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'GET', path: '/v1/builds', wait: gate.promise, status: 503, body: { error: '测试结束' }, once: true });
   await f.page.locator('[data-beta-push]').click();
   return gate;
 }
 
-const recordOf = (f) => JSON.parse(f.environment.fs.readTextFile(versionFile(VERSION.id)));
-const exportArchiveCalls = () => liteChildProcess.t_calls().filter(r => r.command === 'xcodebuild' && r.args.includes('-exportArchive'));
-const plistPathOf = (call) => call.args[call.args.indexOf('-exportOptionsPlist') + 1];
+const f_recordOf = (f) => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id)));
+const f_exportArchiveCalls = () => liteChildProcess.t_calls().filter(r => r.command === 'xcodebuild' && r.args.includes('-exportArchive'));
+const f_plistPathOf = (call) => call.args[call.args.indexOf('-exportOptionsPlist') + 1];
 
 /** 场景：beta 推送缺省自动生成 ExportOptions——export 命令引用构建临时目录内生成的 plist
  *（与 xcarchive 同目录、atb-release-xc-beta-* 命名、不进使用方项目），内容五键
@@ -598,8 +600,8 @@ const plistPathOf = (call) => call.args[call.args.indexOf('-exportOptionsPlist')
  * 单号 REQ-20260930-001（来源 req-20260930-001.test.mjs）。场景映射 C2/C4/C6。 */
 test('SC-BUILD-BETA-06 缺省 ExportOptions 生成与成功清理', async t => {
   // 输入：打开发布页后经推送闸门触发缺省 ExportOptions 构建（成功路径）
-  const f = await openBetaPage(t);
-  const gate = await pushWithGate(f);
+  const f = await f_openBetaPage(t);
+  const gate = await f_pushWithGate(f);
   try {
     // 预期 1：export 命令引用自动生成的 plist（beta 临时目录、与 xcarchive 同目录、不进项目）
     await expect.poll(() => f.exportCaptures.length, { timeout: 20_000 }).toBe(1);
@@ -614,11 +616,11 @@ test('SC-BUILD-BETA-06 缺省 ExportOptions 生成与成功清理', async t => {
     }
     assert.ok(plist.includes('<key>uploadSymbols</key><true/>'), '生成内容含 uploadSymbols=true');
     // 预期 3：上传成功后本次构建临时目录清理，使用方项目根零新增
-    await expect.poll(() => recordOf(f).beta.status).toBe('processing');
+    await expect.poll(() => f_recordOf(f).beta.status).toBe('processing');
     assert.equal(f.environment.fs.exists(path.dirname(eop)), false, '上传成功后清理构建临时目录');
     assert.equal(f.environment.fs.exists('/mock/project/ExportOptions.plist'), false, '使用方项目根零新增');
   } finally { gate.reject(new Error('测试结束：ASC查询中断')); }
-  await expect.poll(() => recordOf(f).beta.status).toBe('failed');
+  await expect.poll(() => f_recordOf(f).beta.status).toBe('failed');
 });
 
 /** 场景：缺省 method 按 xcodebuild 版本取值——15.2 回退 app-store、15.3 起用 app-store-connect、
@@ -627,14 +629,14 @@ test('SC-BUILD-BETA-06 缺省 ExportOptions 生成与成功清理', async t => {
 test('SC-BUILD-BETA-07 缺省 method 版本矩阵与签名风格回退', async t => {
   // 输入：按版本探测矩阵（15.2 / 15.3 起 / 探测失败）逐一推送构建
   const variants = [
-    ['Xcode 15.2 回退旧值', { versionText: 'Xcode 15.2\nBuild version 15C5000\n' }, PBXPROJ, 'app-store', false],
-    ['Xcode 15.3 边界起新值', { versionText: 'Xcode 15.3\n' }, PBXPROJ, 'app-store-connect', false],
-    ['版本探测失败回退现代缺省', { versionFails: true }, PBXPROJ, 'app-store-connect', false],
-    ['CODE_SIGN_STYLE 缺失回退 automatic', {}, PBXPROJ_NO_STYLE, 'app-store-connect', true],
+    ['Xcode 15.2 回退旧值', { versionText: 'Xcode 15.2\nBuild version 15C5000\n' }, f_PBXPROJ, 'app-store', false],
+    ['Xcode 15.3 边界起新值', { versionText: 'Xcode 15.3\n' }, f_PBXPROJ, 'app-store-connect', false],
+    ['版本探测失败回退现代缺省', { versionFails: true }, f_PBXPROJ, 'app-store-connect', false],
+    ['CODE_SIGN_STYLE 缺失回退 automatic', {}, f_PBXPROJ_NO_STYLE, 'app-store-connect', true],
   ];
   for (const [label, toolchain, pbx, method, checkStyle] of variants) {
-    const f = await openBetaPage(t, { pbxproj: pbx, toolchain });
-    const gate = await pushWithGate(f);
+    const f = await f_openBetaPage(t, { pbxproj: pbx, toolchain });
+    const gate = await f_pushWithGate(f);
     try {
       await expect.poll(() => f.exportCaptures.length, { timeout: 20_000 }).toBe(1);
       const xml = f.exportCaptures[0].plist;
@@ -651,12 +653,12 @@ test('SC-BUILD-BETA-07 缺省 method 版本矩阵与签名风格回退', async t
 test('SC-BUILD-BETA-08 显式 ExportOptions 优先', async t => {
   // 输入：项目根播种显式 ExportOptions.plist 后推送构建
   const EXPLICIT = '<?xml version="1.0"?><plist version="1.0"><dict><key>method</key><string>enterprise</string></dict></plist>\n';
-  const f = await openBetaPage(t, { explicitPlist: EXPLICIT });
-  const gate = await pushWithGate(f);
+  const f = await f_openBetaPage(t, { explicitPlist: EXPLICIT });
+  const gate = await f_pushWithGate(f);
   try {
     // 预期 1：export 命令引用项目根显式文件（不指向临时目录生成件）
-    await expect.poll(() => exportArchiveCalls().length, { timeout: 20_000 }).toBe(1);
-    assert.equal(plistPathOf(exportArchiveCalls()[0]), '/mock/project/ExportOptions.plist', '显式文件优先：路径透传');
+    await expect.poll(() => f_exportArchiveCalls().length, { timeout: 20_000 }).toBe(1);
+    assert.equal(f_plistPathOf(f_exportArchiveCalls()[0]), '/mock/project/ExportOptions.plist', '显式文件优先：路径透传');
     // 预期 2：显式文件内容原样（不改写）
     assert.equal(f.environment.fs.readTextFile('/mock/project/ExportOptions.plist'), EXPLICIT, '显式文件内容不改写');
   } finally { gate.reject(new Error('测试结束：ASC查询中断')); }
@@ -668,15 +670,15 @@ test('SC-BUILD-BETA-08 显式 ExportOptions 优先', async t => {
  * 失败——locate 前置门禁，derive 的「未定位到工程」分支由同口径承接）。 */
 test('SC-BUILD-BETA-09 缺团队与无工程前置报错不静默生成', async t => {
   for (const [label, pbx, fragment] of [
-    ['DEVELOPMENT_TEAM 缺失', PBXPROJ_NO_TEAM, 'DEVELOPMENT_TEAM'],
+    ['DEVELOPMENT_TEAM 缺失', f_PBXPROJ_NO_TEAM, 'DEVELOPMENT_TEAM'],
     ['工程不可解析（无 pbxproj）', null, 'target'],
   ]) {
-    const f = await openBetaPage(t, { pbxproj: pbx });
+    const f = await f_openBetaPage(t, { pbxproj: pbx });
     // 输入：${label} 形态点击推送（失败发生在构建前，无需 ASC 闸门）
     await f.page.locator('[data-beta-push]').click();
     // 预期 1：版本如实落账 failed，报错指明缺失项；面板展示错误
-    await expect.poll(() => recordOf(f).beta?.status).toBe('failed');
-    assert.match(String(recordOf(f).beta.error?.message || ''), new RegExp(fragment), `${label}应如实报错`);
+    await expect.poll(() => f_recordOf(f).beta?.status).toBe('failed');
+    assert.match(String(f_recordOf(f).beta.error?.message || ''), new RegExp(fragment), `${label}应如实报错`);
     await expect(f.page.locator('.bld-beta-pane')).toContainText(fragment);
     // 预期 2：零工具链调用（不静默生成错误配置去构建）
     assert.equal(liteChildProcess.t_calls().filter(r => r.command === 'xcodebuild' || r.command === 'xcrun').length, 0, `${label}不得调用工具链`);
@@ -687,16 +689,16 @@ test('SC-BUILD-BETA-09 缺团队与无工程前置报错不静默生成', async 
  * SC-BUILD-BETA-06）。上传失败发生在 ASC 查询之前，无须挂闸。
  * 单号 REQ-20260930-001（来源 req-20260930-001.test.mjs）。场景映射 C6b。 */
 test('SC-BUILD-BETA-10 上传失败保留构建临时目录', async t => {
-  const f = await openBetaPage(t, { toolchain: { uploadFails: true } });
+  const f = await f_openBetaPage(t, { toolchain: { uploadFails: true } });
   // 输入：点击推送（假 altool 上传失败）
   await f.page.locator('[data-beta-push]').click();
-  await expect.poll(() => exportArchiveCalls().length, { timeout: 20_000 }).toBe(1);
-  const outDir = path.dirname(plistPathOf(exportArchiveCalls()[0]));
+  await expect.poll(() => f_exportArchiveCalls().length, { timeout: 20_000 }).toBe(1);
+  const outDir = path.dirname(f_plistPathOf(f_exportArchiveCalls()[0]));
   // 预期 1：本次构建临时目录保留（供排查，下次构建开始时再按保留策略清理）
   assert.equal(f.environment.fs.exists(outDir), true, '失败构建目录保留供排查');
   // 预期 2：失败如实落账
-  await expect.poll(() => recordOf(f).beta.status).toBe('failed');
-  assert.match(String(recordOf(f).beta.error?.message || ''), /上传/, '上传失败应如实落账');
+  await expect.poll(() => f_recordOf(f).beta.status).toBe('failed');
+  assert.match(String(f_recordOf(f).beta.error?.message || ''), /上传/, '上传失败应如实落账');
 });
 
 /** 场景：构建临时目录卫生——beta 推送开始时按保留策略清理更早的 atb-release-xc-beta-* 目录
@@ -707,15 +709,15 @@ test('SC-BUILD-BETA-10 上传失败保留构建临时目录', async t => {
 test('SC-BUILD-BETA-11 构建临时目录卫生', async t => {
   // 输入：临时目录播种 3 个历史失败 beta 目录后推送构建
   const base = os.tmpdir();
-  const f = await openBetaPage(t, { seedExtra(fs) {
+  const f = await f_openBetaPage(t, { seedExtra(fs) {
     for (const name of ['atb-release-xc-beta-1000', 'atb-release-xc-beta-2000', 'atb-release-xc-beta-3000', 'atb-release-xc-9999', 'other-dir']) {
       fs.mkdirSync(path.join(base, name), { recursive: true });
       fs.writeFileSync(path.join(base, name, 'marker'), 'x');
     }
   } });
-  const gate = await pushWithGate(f);
+  const gate = await f_pushWithGate(f);
   try {
-    await expect.poll(() => exportArchiveCalls().length, { timeout: 20_000 }).toBe(1);
+    await expect.poll(() => f_exportArchiveCalls().length, { timeout: 20_000 }).toBe(1);
     // 预期 1：播种 3 个失败目录清到只剩保留的 1 个（本次成功构建目录已随上传清理）
     const remaining = f.environment.fs.listDir(base).filter(n => /^atb-release-xc-beta-\d+$/.test(n));
     assert.equal(remaining.length, 1, `播种 3 个失败目录应只保留 1 个供排查（实得：${remaining.join('、')}）`);
@@ -723,7 +725,7 @@ test('SC-BUILD-BETA-11 构建临时目录卫生', async t => {
     assert.equal(f.environment.fs.exists(path.join(base, 'atb-release-xc-9999')), true, '不动发布流水线构建产物目录');
     assert.equal(f.environment.fs.exists(path.join(base, 'other-dir')), true, '不动无关目录');
   } finally { gate.reject(new Error('测试结束：ASC查询中断')); }
-  await expect.poll(() => recordOf(f).beta.status).toBe('failed');
+  await expect.poll(() => f_recordOf(f).beta.status).toBe('failed');
 });
 
 /** 场景：签名信息取所选 target 的 Release 配置——Debug 带不同团队 / Manual 签名风格时，
@@ -731,8 +733,8 @@ test('SC-BUILD-BETA-11 构建临时目录卫生', async t => {
  * 单号 REQ-20260930-001（来源 req-20260930-001.test.mjs）。场景映射 C1。 */
 test('SC-BUILD-BETA-12 Release 配置优先于 Debug', async t => {
   // 输入：以 Debug 带不同团队与 Manual 签名风格的工程推送构建（假工具链捕获生成内容）
-  const f = await openBetaPage(t, { pbxproj: PBXPROJ_DEBUG_TEAM });
-  const gate = await pushWithGate(f);
+  const f = await f_openBetaPage(t, { pbxproj: f_PBXPROJ_DEBUG_TEAM });
+  const gate = await f_pushWithGate(f);
   try {
     await expect.poll(() => f.exportCaptures.length, { timeout: 20_000 }).toBe(1);
     const xml = f.exportCaptures[0].plist;

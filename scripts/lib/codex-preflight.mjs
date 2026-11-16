@@ -1,16 +1,17 @@
 // BUG-20260906-010：静态检查只证明实际检查过的条件，不调用模型。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { buildExecArgs } from './codex-adapter.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+const { spawnSync } = liteChildProcess;
+import { i_buildExecArgs } from './codex-adapter.mjs';
 
-export function checkCodexEnvironment({ cliPath, projectRoot, dataDir, allowNonGit = false }) {
+export function i_checkCodexEnvironment({ cliPath, projectRoot, dataDir, allowNonGit = false }) {
   const checks = [];
   let executable = false;
   try {
     fs.accessSync(cliPath, fs.constants.X_OK);
     executable = fs.statSync(cliPath).isFile();
-  } catch {}
+  } catch { executable = false; } // CLI 路径不可达或不可执行：按未通过上报检查项
   checks.push({ id: 'cli', ok: executable, label: 'codex CLI 可执行', detail: cliPath || '未探测到 codex CLI' });
 
   const probe = (args) => executable ? spawnSync(cliPath, args, {
@@ -21,7 +22,7 @@ export function checkCodexEnvironment({ cliPath, projectRoot, dataDir, allowNonG
     label: 'CLI 版本', detail: version?.stdout?.trim() || '无法获取版本' });
 
   const results = [null, '00000000-0000-0000-0000-000000000000'].map((resumeThreadId) => {
-    const args = buildExecArgs({ projectRoot, resumeThreadId, allowNonGit,
+    const args = i_buildExecArgs({ projectRoot, resumeThreadId, allowNonGit,
       finalMessageFile: path.join(dataDir, 'runtime', 'dispatch', 'preflight-output-unused.md') });
     // --help 仅检查实际参数能否解析，不创建会话、不写最终回复、不发送提示词。
     const result = probe([...args, '--help']);
@@ -46,7 +47,7 @@ export function checkCodexEnvironment({ cliPath, projectRoot, dataDir, allowNonG
   try {
     for (const dir of [projectRoot, dataDir]) fs.accessSync(dir, fs.constants.R_OK | fs.constants.W_OK);
     writable = true;
-  } catch {}
+  } catch { writable = false; } // 任一目录不可读写：按未通过上报检查项
   checks.push({ id: 'project-access', ok: writable, label: '服务进程可读写项目与看板目录',
     detail: writable ? '文件访问检查通过；CLI 内部沙箱权限仍以本机配置和实际运行结果为准' : '项目或看板目录不可读写' });
   return checks;

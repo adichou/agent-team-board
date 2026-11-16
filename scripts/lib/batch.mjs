@@ -8,40 +8,40 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  AtbError,
-  acquireLock,
-  releaseLock,
-  resolveItemDir,
-  readStatus,
-  writeJsonAtomic,
-  listItems,
-  orderedDocs,
-  actor,
-  localDateStamp,
-  readImplLockIfExists,
-  assertNoImplAttention,
+  i_AtbError,
+  i_acquireLock,
+  i_releaseLock,
+  i_resolveItemDir,
+  i_readStatus,
+  i_writeJsonAtomic,
+  i_listItems,
+  i_orderedDocs,
+  i_actor,
+  i_localDateStamp,
+  i_readImplLockIfExists,
+  i_assertNoImplAttention,
 } from './core-base.mjs';
-import { FOLLOW_SESSION_PROMPT_LINE } from './task-settings.mjs';
-import { pkg_applyLitenviPrompt } from './litenvi-policy.mjs';
-import { autoCommitForRun, workingTreeSnapshot } from './git-flow.mjs';
-import { commitIncompleteReason, declareCommitConfirm } from './confirm-store.mjs';
-import { waitingDevelopConfirm, clipReasonKeepEnds } from './confirm-states.mjs';
+import { i_FOLLOW_SESSION_PROMPT_LINE } from './task-settings.mjs';
+import { i_applyLitenviPrompt } from './litenvi-policy.mjs';
+import { i_autoCommitForRun, i_workingTreeSnapshot } from './git-flow.mjs';
+import { i_commitIncompleteReason, i_declareCommitConfirm } from './confirm-store.mjs';
+import { i_waitingDevelopConfirm, i_clipReasonKeepEnds } from './confirm-states.mjs';
 
 // REQ-20260908-019：批次上限设置已移除（BATCH_LIMIT_* 常量随之删除）——
 // 上限原本只截断创建时点的初始快照，REQ-20260908-010 实时队列后已无实际约束意义。
 // REQ-20260906-023：批次账本保留上限——batches/ 最多保留 100 个批次目录，超出删除最旧的
-export const BATCH_RETENTION_MAX = 100;
+export const i_BATCH_RETENTION_MAX = 100;
 // 协议载荷上限（REQ-20260906-002 §4）：回执与核对响应分别不超过 2 KiB UTF-8
-export const RECEIPT_MAX_BYTES = 2048;
-export const CHECK_MAX_BYTES = 2048;
-export const REASON_MAX_CHARS = 200;
+export const i_RECEIPT_MAX_BYTES = 2048;
+export const i_CHECK_MAX_BYTES = 2048;
+export const i_REASON_MAX_CHARS = 200;
 // REQ-20260910-027：批次开发人员设置（REQ-20260907-002）已整体移除——
 // 名称规范化校验与长度上限常量删除；createBatch 的同名入参保留但忽略（兼容旧调用）。
 
 // 批次阶段与运行阶段属于执行账本，不写入条目 status
-export const BATCH_STATUSES = ['prepared', 'running', 'paused', 'needs_attention', 'finished'];
-export const FINAL_RUN_PHASES = new Set(['reported', 'blocked', 'failed']);
-export const RESULTS = ['reported', 'blocked', 'failed'];
+export const i_BATCH_STATUSES = ['prepared', 'running', 'paused', 'needs_attention', 'finished'];
+export const i_FINAL_RUN_PHASES = new Set(['reported', 'blocked', 'failed']);
+export const i_RESULTS = ['reported', 'blocked', 'failed'];
 
 const DISPATCH_LOCK_STALE_MS = 30_000;
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -72,16 +72,16 @@ function f_runsDir(dataDir) {
 
 // ---------- 初始化（幂等） ----------
 
-export function ensureDispatch(dataDir) {
+export function i_ensureDispatch(dataDir) {
   fs.mkdirSync(f_dispatchDir(dataDir), { recursive: true });
   const settingsPath = path.join(f_dispatchDir(dataDir), 'settings.json');
   if (!f_readJson(settingsPath)) {
     // REQ-20260908-019：defaults.batchLimit 随上限设置移除，初始化只写计数器
-    writeJsonAtomic(settingsPath, { version: 1, counters: { batch: 0, run: 0 } });
+    i_writeJsonAtomic(settingsPath, { version: 1, counters: { batch: 0, run: 0 } });
   }
   const policiesPath = path.join(f_dispatchDir(dataDir), 'policies.json');
   if (!f_readJson(policiesPath)) {
-    writeJsonAtomic(policiesPath, { version: 1, items: {} });
+    i_writeJsonAtomic(policiesPath, { version: 1, items: {} });
   }
   // 执行规范快照进项目数据目录：提示词引用项目内路径，插件升级不致悬空
   const specDst = path.join(f_dispatchDir(dataDir), 'worker-spec.md');
@@ -96,7 +96,7 @@ export function ensureDispatch(dataDir) {
   const gi = path.join(dataDir, 'runtime', '.gitignore');
   const wanted = ['dispatch/runs/', 'dispatch/batches/'];
   let cur = '';
-  try { cur = fs.readFileSync(gi, 'utf8'); } catch {}
+  try { cur = fs.readFileSync(gi, 'utf8'); } catch { cur = ''; } // runtime/.gitignore 不存在：按空文件处理（幂等追加自愈）
   const add = wanted.filter((l) => !cur.split('\n').includes(l));
   if (add.length) fs.writeFileSync(gi, cur.replace(/\n*$/, '\n') + add.join('\n') + '\n');
 }
@@ -105,16 +105,16 @@ export function ensureDispatch(dataDir) {
 
 function f_nextDispatchId(dataDir, kind) {
   const lockPath = path.join(dataDir, 'runtime', '.locks', 'dispatch.lock');
-  acquireLock(lockPath, DISPATCH_LOCK_STALE_MS, { pid: process.pid, at: f_nowIso() });
+  i_acquireLock(lockPath, DISPATCH_LOCK_STALE_MS, { pid: process.pid, at: f_nowIso() });
   try {
-    ensureDispatch(dataDir);
+    i_ensureDispatch(dataDir);
     const settingsPath = path.join(f_dispatchDir(dataDir), 'settings.json');
     const cfg = f_readJson(settingsPath) || { version: 1, counters: {} };
     cfg.counters[kind] = (cfg.counters[kind] || 0) + 1;
-    writeJsonAtomic(settingsPath, cfg);
-    return `${kind}-${localDateStamp()}-${String(cfg.counters[kind]).padStart(3, '0')}`;
+    i_writeJsonAtomic(settingsPath, cfg);
+    return `${kind}-${i_localDateStamp()}-${String(cfg.counters[kind]).padStart(3, '0')}`;
   } finally {
-    releaseLock(lockPath);
+    i_releaseLock(lockPath);
   }
 }
 
@@ -122,21 +122,21 @@ function f_nextDispatchId(dataDir, kind) {
 
 // 结构与 REQ-20260906-003 dispatch-store 对齐：{ version, items: { <id>: { dependsOn } } }；
 // 读取兼容历史 deps 形态，写入统一 items，避免两个调度器互相清空依赖。
-export function readPolicies(dataDir) {
-  ensureDispatch(dataDir);
+export function i_readPolicies(dataDir) {
+  i_ensureDispatch(dataDir);
   const saved = f_readJson(path.join(f_dispatchDir(dataDir), 'policies.json'));
   const items = saved && typeof saved.items === 'object' ? saved.items : (saved && typeof saved.deps === 'object' ? saved.deps : {});
   return { version: 1, items };
 }
 
 function f_writePolicies(dataDir, policies) {
-  writeJsonAtomic(path.join(f_dispatchDir(dataDir), 'policies.json'), policies);
+  i_writeJsonAtomic(path.join(f_dispatchDir(dataDir), 'policies.json'), policies);
 }
 
 // 校验并保存依赖：不存在 / 自依赖 / 成环就地报错（供 UI 400 与 CLI 提示共用）
-export function setDependencies(dataDir, itemId, dependsOn) {
+export function i_setDependencies(dataDir, itemId, dependsOn) {
   try {
-    resolveItemDir(dataDir, itemId);
+    i_resolveItemDir(dataDir, itemId);
   } catch {
     return { ok: false, errors: [`条目不存在：${itemId}`] };
   }
@@ -155,13 +155,13 @@ export function setDependencies(dataDir, itemId, dependsOn) {
       continue;
     }
     try {
-      resolveItemDir(dataDir, dep);
+      i_resolveItemDir(dataDir, dep);
     } catch {
       errors.push(`依赖不存在：${dep}`);
     }
   }
   // 成环检测：以「其余条目现有策略 + 本次改动」构成的图做 DFS
-  const policies = readPolicies(dataDir);
+  const policies = i_readPolicies(dataDir);
   const graph = {};
   for (const [id, v] of Object.entries(policies.items)) {
     if (id !== itemId) graph[id] = [...(v.dependsOn || [])];
@@ -205,36 +205,36 @@ export function setDependencies(dataDir, itemId, dependsOn) {
 
 // REQ-20260906-024：合并写入条目策略的附加字段（如 modelSelection），保留 dependsOn 等既有字段。
 // 调用方负责字段校验（dispatch-store.normalizeModelSelection）；此处只做存在性校验与合并落盘。
-export function saveItemPolicyFields(dataDir, itemId, patch) {
+export function i_saveItemPolicyFields(dataDir, itemId, patch) {
   try {
-    resolveItemDir(dataDir, itemId);
+    i_resolveItemDir(dataDir, itemId);
   } catch {
     return { ok: false, errors: [`条目不存在：${itemId}`] };
   }
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
     return { ok: false, errors: ['patch 必须是对象'] };
   }
-  const policies = readPolicies(dataDir);
+  const policies = i_readPolicies(dataDir);
   const cur = policies.items[itemId] || {};
   const next = { version: 1, items: { ...policies.items, [itemId]: { ...cur, ...patch } } };
   f_writePolicies(dataDir, next);
   return { ok: true, fields: next.items[itemId] };
 }
 
-export function dependenciesOf(dataDir, itemId) {
-  const p = readPolicies(dataDir);
+export function i_dependenciesOf(dataDir, itemId) {
+  const p = i_readPolicies(dataDir);
   return [...((p.items[itemId] || {}).dependsOn || [])];
 }
 
 // 依赖未全部人工验收（done）→ 返回阻塞原因；父子归属不算依赖
-export function depBlocked(dataDir, itemId, policies = null) {
-  const deps = (policies || readPolicies(dataDir)).items[itemId];
+export function i_depBlocked(dataDir, itemId, policies = null) {
+  const deps = (policies || i_readPolicies(dataDir)).items[itemId];
   const list = (deps && deps.dependsOn) || [];
   if (!list.length) return null;
   for (const dep of list) {
     let st = null;
     try {
-      st = readStatus(resolveItemDir(dataDir, dep).dir);
+      st = i_readStatus(i_resolveItemDir(dataDir, dep).dir);
     } catch {
       return `依赖不存在：${dep}`;
     }
@@ -246,8 +246,8 @@ export function depBlocked(dataDir, itemId, policies = null) {
 // ---------- 候选选单（REQ-20260908-010：仅 planned 未认领；最旧优先 = 创建时间升序 → 编号） ----------
 // 旧口径（accepted 且需求优先于 Bug）已随「已计划」状态退役：需求原文「先处理最旧的单」。
 
-export function candidateItems(dataDir) {
-  return listItems(dataDir)
+export function i_candidateItems(dataDir) {
+  return i_listItems(dataDir)
     .filter((x) => x.status === 'planned' && !x.owner)
     .sort((a, b) =>
       String(a.createdAt || '').localeCompare(String(b.createdAt || '')) ||
@@ -265,18 +265,18 @@ function f_runPath(dataDir, runId) {
   return path.join(f_runsDir(dataDir), runId, 'run.json');
 }
 
-export function getBatch(dataDir, batchId) {
+export function i_getBatch(dataDir, batchId) {
   const b = f_readJson(f_batchPath(dataDir, batchId));
-  if (!b || !b.batchId) throw new AtbError(`找不到批次：${batchId}`);
+  if (!b || !b.batchId) throw new i_AtbError(`找不到批次：${batchId}`);
   return b;
 }
 
 function f_saveBatch(dataDir, batch) {
   batch.lastActivityAt = f_nowIso();
-  writeJsonAtomic(f_batchPath(dataDir, batch.batchId), batch);
+  i_writeJsonAtomic(f_batchPath(dataDir, batch.batchId), batch);
 }
 
-export function listBatches(dataDir) {
+export function i_listBatches(dataDir) {
   const dir = f_batchesDir(dataDir);
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir)
@@ -285,15 +285,15 @@ export function listBatches(dataDir) {
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 }
 
-export function latestBatch(dataDir, mode = null) {
-  const all = listBatches(dataDir).filter((b) => !mode || b.mode === mode);
+export function i_latestBatch(dataDir, mode = null) {
+  const all = i_listBatches(dataDir).filter((b) => !mode || b.mode === mode);
   return all[0] || null;
 }
 
 // REQ-20260906-025 批次排队：未结束批次（status !== 'finished'）按创建时间升序构成
 // 项目级单队列（次键 batchId 字符串序，与 prune 同口径）；账本无需迁移，原 batch.json 即队列成员。
-export function unfinishedBatches(dataDir) {
-  return listBatches(dataDir)
+export function i_unfinishedBatches(dataDir) {
+  return i_listBatches(dataDir)
     .filter((b) => b.status !== 'finished')
     .sort((a, b) =>
       String(a.createdAt || '').localeCompare(String(b.createdAt || '')) ||
@@ -302,16 +302,16 @@ export function unfinishedBatches(dataDir) {
 
 // 队首 = 最早未结束批次：next/check/summary 与 serve/UI 的缺省解析目标。
 // 无未结束批次时调用方回退 latestBatch（保留「已结束批次面板 / 创建下一批」展示语义）。
-export function queueHeadBatch(dataDir) {
-  return unfinishedBatches(dataDir)[0] || null;
+export function i_queueHeadBatch(dataDir) {
+  return i_unfinishedBatches(dataDir)[0] || null;
 }
 
 // 批次保留清理（REQ-20260906-023）：保留最近 keep 个批次目录，更旧的删除。
 // 「最旧」按 createdAt（次键 batchId，编号含日期与全局递增序号，字符串序即创建序）；
 // 存在未收尾运行（在途执行）的批次跳过不删，防止删除正在执行的批次账本；
 // 单个批次删除失败跳过继续，不向调用方抛错。返回 { kept, removed: [batchId…] }（removed 旧→新）。
-export function pruneBatches(dataDir, keep = BATCH_RETENTION_MAX) {
-  const all = listBatches(dataDir)
+export function i_pruneBatches(dataDir, keep = i_BATCH_RETENTION_MAX) {
+  const all = i_listBatches(dataDir)
     .sort((a, b) =>
       String(a.createdAt || '').localeCompare(String(b.createdAt || '')) ||
       String(a.batchId).localeCompare(String(b.batchId))); // 升序：旧 → 新
@@ -319,19 +319,21 @@ export function pruneBatches(dataDir, keep = BATCH_RETENTION_MAX) {
   for (const b of all.slice(0, Math.max(0, all.length - keep))) {
     if (b.currentRunId) {
       const run = f_readJson(f_runPath(dataDir, b.currentRunId));
-      if (run && !FINAL_RUN_PHASES.has(run.phase) && run.phase !== 'interrupted' && run.phase !== 'skipped') continue; // 在途保护
+      if (run && !i_FINAL_RUN_PHASES.has(run.phase) && run.phase !== 'interrupted' && run.phase !== 'skipped') continue; // 在途保护
     }
     try {
       fs.rmSync(path.join(f_batchesDir(dataDir), b.batchId), { recursive: true, force: true });
       removed.push(b.batchId);
-    } catch { /* 目录异常：跳过该批次，不中断创建流程 */ }
+    } catch (error) {
+      console.error(`批次目录删除失败（跳过该批次，不中断创建流程）：${error.message}`); // 单个失败不向调用方抛错，removed 不计该批次
+    }
   }
   return { kept: all.length - removed.length, removed };
 }
 
-export function getRun(dataDir, runId) {
+export function i_getRun(dataDir, runId) {
   const r = f_readJson(f_runPath(dataDir, runId));
-  if (!r || !r.runId) throw new AtbError(`找不到运行：${runId}`);
+  if (!r || !r.runId) throw new i_AtbError(`找不到运行：${runId}`);
   return r;
 }
 
@@ -340,15 +342,15 @@ export function getRun(dataDir, runId) {
 // needs_attention 批次承载 attention 项目占用的恢复入口（暂停→恢复），删除会丢失入口，故拒绝。
 // 仅移除批次账本目录（与 pruneBatches 同口径）：runs/ 运行记录与条目业务状态不动，
 // 被删批次的候选回到可入批候选池；队列为动态计算，删除后位次自动前移、防抢随之解除。
-export function deleteBatch(dataDir, batchId) {
-  const batch = getBatch(dataDir, batchId);
+export function i_deleteBatch(dataDir, batchId) {
+  const batch = i_getBatch(dataDir, batchId);
   const state = f_batchState(dataDir, batch);
   const open = state.runs.find((r) => !f_FINAL_OR_SKIP(r.phase) && r.phase !== 'interrupted');
   if (open) {
-    throw new AtbError(`批次 ${batchId} 正在执行（${open.runId} ${open.itemId}，owner ${open.owner}，${open.phase}），不能删除；请先收尾后在途运行`);
+    throw new i_AtbError(`批次 ${batchId} 正在执行（${open.runId} ${open.itemId}，owner ${open.owner}，${open.phase}），不能删除；请先收尾后在途运行`);
   }
   if (batch.status === 'needs_attention') {
-    throw new AtbError(`批次 ${batchId} 待人工核对（needs_attention），请先到 Status Board 核对并恢复后再删除`);
+    throw new i_AtbError(`批次 ${batchId} 待人工核对（needs_attention），请先到 Status Board 核对并恢复后再删除`);
   }
   fs.rmSync(path.join(f_batchesDir(dataDir), batchId), { recursive: true, force: true });
   return { ok: true, batchId };
@@ -356,7 +358,7 @@ export function deleteBatch(dataDir, batchId) {
 
 function f_saveRun(dataDir, run) {
   run.updatedAt = f_nowIso();
-  writeJsonAtomic(f_runPath(dataDir, run.runId), run);
+  i_writeJsonAtomic(f_runPath(dataDir, run.runId), run);
 }
 
 // 本批全部运行（按创建时间倒序）
@@ -373,7 +375,7 @@ function f_batchRuns(dataDir, batchId) {
 // REQ-20260908-020：skipped（任务终止出局）同为终态——计入 counts.skipped 且不再算待处理。
 // REQ-20260908-026：retryItems 标记「异常/已中断记录已重新执行」——该条目回到待处理
 // （不计入异常终态计数），下一轮 next 重新领取并产生新执行尝试（保留原记录）。
-const f_FINAL_OR_SKIP = (phase) => FINAL_RUN_PHASES.has(phase) || phase === 'skipped';
+const f_FINAL_OR_SKIP = (phase) => i_FINAL_RUN_PHASES.has(phase) || phase === 'skipped';
 // 批次动态状态：终态运行映射、计数、在途运行（候选按实时口径盘点，REQ-20260913-003）
 // REQ-20260908-020：skipped（任务终止出局）同为终态——计入 counts.skipped 且不再算待处理。
 // REQ-20260908-026：retryItems 标记「异常/已中断记录已重新执行」——该条目回到待处理
@@ -383,7 +385,7 @@ const f_FINAL_OR_SKIP = (phase) => FINAL_RUN_PHASES.has(phase) || phase === 'ski
 // 均不再计入受阻；finalByItem 终态占位不变（done 条目不在候选池，remaining / next 不受影响）。
 function f_itemIsDone(dataDir, itemId) {
   try {
-    return readStatus(resolveItemDir(dataDir, itemId).dir).status === 'done';
+    return i_readStatus(i_resolveItemDir(dataDir, itemId).dir).status === 'done';
   } catch {
     return false; // 条目不可读：按未完成处理，保持计数口径保守
   }
@@ -406,7 +408,7 @@ function f_batchState(dataDir, batch) {
   if (batch.currentRunId) {
     currentRun = runs.find((r) => r.runId === batch.currentRunId) || f_readJson(f_runPath(dataDir, batch.currentRunId));
   }
-  const candidates = effectiveCandidates(dataDir, batch);
+  const candidates = i_effectiveCandidates(dataDir, batch);
   const counts = {
     total: candidates.length,
     reported: 0,
@@ -435,22 +437,22 @@ function f_batchState(dataDir, batch) {
 // 已有终态运行跳过；目录损坏 / 盘点后被认领或流转（含升级前遗留的 accepted 候选）→ 出局；
 // 依赖未满足 → 受阻；否则可派发。check 的 stop 判定与 next 的 stop=blocked 收尾共用，保证两处不会口径漂移。
 function f_remainingDisposition(dataDir, batch, state, policies = null) {
-  const pol = policies || readPolicies(dataDir);
+  const pol = policies || i_readPolicies(dataDir);
   const blockedIds = [];
   const outIds = [];
   let dispatchable = 0;
-  for (const itemId of effectiveCandidates(dataDir, batch)) {
+  for (const itemId of i_effectiveCandidates(dataDir, batch)) {
     // REQ-20260908-026：retryItems 标记的条目已回到待处理，按普通候选盘点
     if (state.finalByItem.has(itemId) && !state.retryItems.has(itemId)) continue;
     let st = null;
     try {
-      st = readStatus(resolveItemDir(dataDir, itemId).dir);
+      st = i_readStatus(i_resolveItemDir(dataDir, itemId).dir);
     } catch {
       outIds.push(itemId); // 条目目录损坏：不可派发
       continue;
     }
     if (st.status !== 'planned' || st.owner) { outIds.push(itemId); continue; }
-    if (depBlocked(dataDir, itemId, pol)) { blockedIds.push(itemId); continue; }
+    if (i_depBlocked(dataDir, itemId, pol)) { blockedIds.push(itemId); continue; }
     dispatchable++;
   }
   return { dispatchable, blockedIds, outIds };
@@ -468,12 +470,12 @@ function f_remainingDisposition(dataDir, batch, state, policies = null) {
 // REQ-20260921-006 提示词缓存命中优化：重组为「静态段在前 + 尾部运行参数区」——角色与调度纪律
 // 构成稳定公共前缀；随调用变化的值（项目根 / 规范路径 / atbPath）与条件行（模型跟随行）收敛到
 // 尾部参数区，不再出现在前部（条件行不再改变公共前缀）。调度/领取/回执/锁语义不变。
-export function generatePrompt({ projectRoot, workerSpecPath, batchId = null, developer = null, agent = null, modelSource = null, model = null, level = null, atbPath = ATB_PATH }) {
+export function i_generatePrompt({ projectRoot, workerSpecPath, batchId = null, developer = null, agent = null, modelSource = null, model = null, level = null, atbPath = ATB_PATH }) {
   void batchId; // REQ-20260913-003：调度不依赖批次标识，参数仅作兼容
   void agent; // REQ-20260909-011：执行端无关，参数仅作兼容
   void developer; // REQ-20260910-027：开发人员已移除，参数仅作兼容
   const modelLine = modelSource === 'follow' || modelSource === 'manual' || model || level
-    ? [FOLLOW_SESSION_PROMPT_LINE]
+    ? [i_FOLLOW_SESSION_PROMPT_LINE]
     : [];
   const common = [
     '你是当前项目的 AI 开发调度员，只负责派发与接收短回执。',
@@ -497,7 +499,7 @@ export function generatePrompt({ projectRoot, workerSpecPath, batchId = null, de
     `调度核对入口：node ${atbPath} batch check --dir ${projectRoot}`,
     ...modelLine,
   ];
-  return pkg_applyLitenviPrompt([...common, '', ...params].join('\n'), projectRoot, 'develop');
+  return i_applyLitenviPrompt([...common, '', ...params].join('\n'), projectRoot, 'develop');
 }
 
 // 启动一轮批量开发（REQ-20260913-003 去批次化）：不再冻结候选快照、不再排队——
@@ -510,12 +512,12 @@ export function generatePrompt({ projectRoot, workerSpecPath, batchId = null, de
 // 现役调用方为终态任务「按原配置重试本项」的单条目重建（REQ-20260908-026）。
 // REQ-20260909-011：agent 缺省记通用子代理模式标识 subagent；mode 维持 'zcode'。
 // REQ-20260909-005：modelSource（follow | manual）来自调用方；follow 时忽略 model/level。
-export function createBatch(dataDir, { ids = null, projectRoot, mode = 'zcode', agent = null, developer = null, modelSource = null, model = null, level = null } = {}) {
-  ensureDispatch(dataDir);
+export function i_createBatch(dataDir, { ids = null, projectRoot, mode = 'zcode', agent = null, developer = null, modelSource = null, model = null, level = null } = {}) {
+  i_ensureDispatch(dataDir);
   void developer; // REQ-20260910-027：开发人员设置已移除，入参保留但忽略（不再校验/落账）
   const execAgent = agent === 'codex' || agent === 'zcode' ? agent : 'subagent';
   if (ids != null && !Array.isArray(ids)) {
-    throw new AtbError('ids 必须是编号数组');
+    throw new i_AtbError('ids 必须是编号数组');
   }
   const scoped = ids != null;
 
@@ -524,9 +526,9 @@ export function createBatch(dataDir, { ids = null, projectRoot, mode = 'zcode', 
   // 同一时间只有一个执行会话，zcode 轮同样拦下 codex 启动）：无在途运行且无剩余（实时口径）
   // 的未结束账本就地收尾，防旧空转轮卡住启动；待核对（needs_attention）轮承载人工恢复入口，
   // 不自动收尾——按重复启动拒绝；其余未结束账本即进行中的一轮——不排队、不新建对象。
-  for (const b of unfinishedBatches(dataDir)) {
+  for (const b of i_unfinishedBatches(dataDir)) {
     const st = f_batchState(dataDir, b);
-    const active = st.currentRun && !FINAL_RUN_PHASES.has(st.currentRun.phase);
+    const active = st.currentRun && !i_FINAL_RUN_PHASES.has(st.currentRun.phase);
     if (b.status !== 'needs_attention' && !active && st.counts.remaining === 0) {
       if (b.status !== 'finished') {
         b.status = 'finished';
@@ -534,34 +536,34 @@ export function createBatch(dataDir, { ids = null, projectRoot, mode = 'zcode', 
       }
       continue;
     }
-    throw new AtbError(
+    throw new i_AtbError(
       `已有进行中的任务（${b.status === 'prepared' ? '待启动' : '执行中'}）：同一时间只有一轮执行，无需重复启动；` +
       '如需重开请先完成、恢复或终止当前任务',
     );
   }
 
   const want = scoped ? new Set(ids.filter((x) => typeof x === 'string')) : null;
-  let base = candidateItems(dataDir);
+  let base = i_candidateItems(dataDir);
   if (scoped) base = base.filter((x) => want.has(x.id));
   // scoped 空集先报错（显式指定集合无候选，错误信息指向重新指定/置计划）
   if (scoped && !base.length) {
-    throw new AtbError('指定的条目均不可入队：可能已被认领或不在已计划状态');
+    throw new i_AtbError('指定的条目均不可入队：可能已被认领或不在已计划状态');
   }
   if (!scoped && !base.length) {
-    throw new AtbError('没有可实施候选：请先在 Status Board 接受条目并「移入计划」（仅 planned 且未被认领的条目会进入实时队列）');
+    throw new i_AtbError('没有可实施候选：请先在 Status Board 接受条目并「移入计划」（仅 planned 且未被认领的条目会进入实时队列）');
   }
 
   const batchId = f_nextDispatchId(dataDir, 'batch');
   let workerSpecPath = path.join(f_dispatchDir(dataDir), 'worker-spec.md');
   const originalSpec = fs.readFileSync(workerSpecPath, 'utf8');
-  const selectedSpec = pkg_applyLitenviPrompt(originalSpec, projectRoot, 'develop');
+  const selectedSpec = i_applyLitenviPrompt(originalSpec, projectRoot, 'develop');
   if (selectedSpec !== originalSpec) {
     // 开启时为本轮冻结规范，避免开关切换污染其他批次或默认关闭的行为。
     workerSpecPath = path.join(path.dirname(f_batchPath(dataDir, batchId)), 'worker-spec.md');
     fs.mkdirSync(path.dirname(workerSpecPath), { recursive: true });
     fs.writeFileSync(workerSpecPath, selectedSpec);
   }
-  const prompt = generatePrompt({ projectRoot, workerSpecPath, agent: execAgent, modelSource: modelSource === 'follow' ? 'follow' : (modelSource === 'manual' ? 'manual' : null), model: modelSource === 'follow' ? null : model, level: modelSource === 'follow' ? null : level });
+  const prompt = i_generatePrompt({ projectRoot, workerSpecPath, agent: execAgent, modelSource: modelSource === 'follow' ? 'follow' : (modelSource === 'manual' ? 'manual' : null), model: modelSource === 'follow' ? null : model, level: modelSource === 'follow' ? null : level });
   const batch = {
     batchId,
     mode,
@@ -583,22 +585,22 @@ export function createBatch(dataDir, { ids = null, projectRoot, mode = 'zcode', 
   fs.mkdirSync(path.dirname(f_batchPath(dataDir, batchId)), { recursive: true });
   f_saveBatch(dataDir, batch);
   // REQ-20260906-023：新账本落盘后清理超出保留上限的最旧记录
-  const pruned = pruneBatches(dataDir);
+  const pruned = i_pruneBatches(dataDir);
   return { batch, created: true, pruned };
 }
 
 // 创建时的受阻计数（供看板展示，依赖后续满足会动态解除；实时口径含未入账候选）
-export function blockedCountAtCreate(dataDir, batch) {
-  const policies = readPolicies(dataDir);
-  return effectiveCandidates(dataDir, batch)
+export function i_blockedCountAtCreate(dataDir, batch) {
+  const policies = i_readPolicies(dataDir);
+  return i_effectiveCandidates(dataDir, batch)
     .filter((id) => {
       try {
-        return readStatus(resolveItemDir(dataDir, id).dir).status === 'planned';
+        return i_readStatus(i_resolveItemDir(dataDir, id).dir).status === 'planned';
       } catch {
         return false;
       }
     })
-    .filter((id) => depBlocked(dataDir, id, policies)).length;
+    .filter((id) => i_depBlocked(dataDir, id, policies)).length;
 }
 
 // ---------- 实施互斥（.locks/impl.lock；无超时接管，异常走人工核对） ----------
@@ -608,29 +610,33 @@ function f_implLockPath(dataDir) {
 }
 
 function f_acquireImplLock(dataDir, payload) {
-  assertNoImplAttention(dataDir); // 失败待核对期间其他批次同样不得开工（BUG-20260906-003）
-  acquireLock(f_implLockPath(dataDir), Infinity, payload); // Infinity：不因过期自动接管
+  i_assertNoImplAttention(dataDir); // 失败待核对期间其他批次同样不得开工（BUG-20260906-003）
+  i_acquireLock(f_implLockPath(dataDir), Infinity, payload); // Infinity：不因过期自动接管
 }
 
 // 预留成功后补写锁内容（runId/itemId），供 claim 冲突提示指明在实施哪一条
 function f_stampImplLock(dataDir, extra) {
   try {
-    const cur = readImplLockIfExists(dataDir) || {};
+    const cur = i_readImplLockIfExists(dataDir) || {};
     fs.writeFileSync(f_implLockPath(dataDir), JSON.stringify({ ...cur, ...extra }));
-  } catch {}
+  } catch (error) {
+    console.warn(`实施锁补写失败（忽略）：${error.message}`); // 尽力而为的锁信息补写：失败只影响冲突提示详略，不影响互斥本身
+  }
 }
 
 // 失败待核对占用（BUG-20260906-003）：本运行的失败无法确认工作区可继续时，
 // 不释放实施互斥，改为在锁上标记 attention（项目暂停），其他入口一律被拒；
 // 人工在批次上恢复（暂停→恢复）后由 pauseBatch 解除。
 function f_holdImplAttention(dataDir, run, reason) {
-  const lock = readImplLockIfExists(dataDir);
+  const lock = i_readImplLockIfExists(dataDir);
   if (lock && (lock.runId === run.runId || lock.owner === run.owner)) {
     try {
       fs.writeFileSync(f_implLockPath(dataDir), JSON.stringify({
         ...lock, attention: true, attentionReason: reason, attentionAt: f_nowIso(),
       }));
-    } catch {}
+    } catch (error) {
+      console.error(`实施互斥 attention 标记写入失败（项目暂停可能未生效，请人工核对实施锁）：${error.message}`); // 安全标记写失败不抛错（不改变返回面），但必须显式留痕
+    }
   }
 }
 
@@ -638,20 +644,22 @@ function f_holdImplAttention(dataDir, run, reason) {
 // 但恢复入口是「待人工确认提交」的确认并继续（核验+补交通过后 resumeAfterConfirm 解除），
 // 不依赖暂停→恢复按钮；attentionKind='confirm' 供提示文案区分指引。
 function f_holdConfirmAttention(dataDir, run, reason) {
-  const lock = readImplLockIfExists(dataDir);
+  const lock = i_readImplLockIfExists(dataDir);
   if (lock && (lock.runId === run.runId || lock.owner === run.owner)) {
     try {
       fs.writeFileSync(f_implLockPath(dataDir), JSON.stringify({
         ...lock, attention: true, attentionKind: 'confirm', attentionReason: reason, attentionAt: f_nowIso(),
       }));
-    } catch {}
+    } catch (error) {
+      console.error(`实施互斥 attention 标记写入失败（项目暂停可能未生效，请人工核对实施锁）：${error.message}`); // 安全标记写失败不抛错（不改变返回面），但必须显式留痕
+    }
   }
 }
 
 function f_releaseImplLockIf(dataDir, pred) {
-  const lock = readImplLockIfExists(dataDir);
+  const lock = i_readImplLockIfExists(dataDir);
   if (lock && pred(lock)) {
-    try { fs.unlinkSync(f_implLockPath(dataDir)); } catch {}
+    try { fs.unlinkSync(f_implLockPath(dataDir)); } catch (error) { if (error.code !== 'ENOENT') console.warn(`实施锁释放失败（忽略）：${error.message}`); } // 已不存在视为已释放
   }
 }
 
@@ -660,38 +668,38 @@ function f_releaseImplLockIf(dataDir, pred) {
 // 实时候选（REQ-20260913-003）：批次概念退役后，本轮执行不再冻结候选快照——每次盘点都实时
 // 读取当前已计划队列（最旧优先）。返回生效候选 = 账本已登记候选（含显式 ids 队首种子与存量账本）
 // ∪ 当前实时候选（排除其他未结束账本已登记条目，兼容存量排队数据，一个条目至多属于一轮）。
-export function effectiveCandidates(dataDir, batch) {
+export function i_effectiveCandidates(dataDir, batch) {
   const known = new Set(batch.candidates);
-  for (const other of unfinishedBatches(dataDir)) {
+  for (const other of i_unfinishedBatches(dataDir)) {
     if (other.batchId !== batch.batchId) {
       for (const id of other.candidates || []) known.add(id);
     }
   }
-  return [...batch.candidates, ...candidateItems(dataDir).filter((x) => !known.has(x.id)).map((x) => x.id)];
+  return [...batch.candidates, ...i_candidateItems(dataDir).filter((x) => !known.has(x.id)).map((x) => x.id)];
 }
 
-export function nextItem(dataDir, batchId, { owner = null } = {}) {
-  owner = owner || actor();
-  const batch = getBatch(dataDir, batchId);
+export function i_nextItem(dataDir, batchId, { owner = null } = {}) {
+  owner = owner || i_actor();
+  const batch = i_getBatch(dataDir, batchId);
   if (batch.status === 'needs_attention') {
-    throw new AtbError(`任务 ${batchId} 待人工核对（needs_attention），请先到 Status Board 查看失败原因`);
+    throw new i_AtbError(`任务 ${batchId} 待人工核对（needs_attention），请先到 Status Board 查看失败原因`);
   }
   // 存量数据防抢：存在更早的未结束账本时本轮仍在排队，不得越过队首领取；
   // impl 互斥为第二道防线，此检查保证 A 项间空隙 B 也不会被派发。
-  const prior = unfinishedBatches(dataDir).find((b) => b.batchId !== batchId &&
+  const prior = i_unfinishedBatches(dataDir).find((b) => b.batchId !== batchId &&
     (String(b.createdAt || '').localeCompare(String(batch.createdAt || '')) < 0 ||
       (String(b.createdAt || '') === String(batch.createdAt || '') && b.batchId < batchId)));
   if (prior) {
-    throw new AtbError(`任务 ${batchId} 排队中：前序任务 ${prior.batchId} 尚未结束，当前任务结束后自动接续，不得抢先领取`);
+    throw new i_AtbError(`任务 ${batchId} 排队中：前序任务 ${prior.batchId} 尚未结束，当前任务结束后自动接续，不得抢先领取`);
   }
   // REQ-20260908-020：任务已终止——停止派发（在途执行不受影响，需在对应子代理会话人工停止）
   if (batch.abortRequested) {
     return { stop: 'aborted', counts: f_batchState(dataDir, batch).counts, notice: '任务已终止：不再派发后续项' };
   }
   const state0 = f_batchState(dataDir, batch);
-  if (state0.currentRun && !FINAL_RUN_PHASES.has(state0.currentRun.phase)) {
+  if (state0.currentRun && !i_FINAL_RUN_PHASES.has(state0.currentRun.phase)) {
     const r = state0.currentRun;
-    throw new AtbError(
+    throw new i_AtbError(
       `当前执行未收尾：${r.runId}（${r.itemId}，owner ${r.owner}，${r.phase}）。` +
       '先核对旧子 Agent 是否结束，不得创建第二个实施任务'
     );
@@ -699,7 +707,7 @@ export function nextItem(dataDir, batchId, { owner = null } = {}) {
   // REQ-20260914-001：存在活动的「待人工确认提交」挂起时不得派发后续项（人工恢复领取也不放行，
   // 只有确认并继续闭环后才恢复）——notice 指明阻塞条目与原因，不派空 worker。先于 pauseRequested
   // 判定：挂起暂停是最具体的原因，提示须直达确认入口。只看 waiting（resolved 已闭环不阻塞）。
-  const waitingConfirm = waitingDevelopConfirm(dataDir);
+  const waitingConfirm = i_waitingDevelopConfirm(dataDir);
   if (waitingConfirm) {
     return {
       stop: 'paused',
@@ -714,19 +722,19 @@ export function nextItem(dataDir, batchId, { owner = null } = {}) {
   // 项目实施互斥：预留 → 认领 → 实施 → 收尾核对 全程持有（跨进程文件锁），
   // 回执收尾（finishRun/releaseReservation）才释放；获取失败即说明被占用（Z04）
   f_acquireImplLock(dataDir, { kind: 'batch', batchId, owner, at: f_nowIso() });
-  const policies = readPolicies(dataDir);
-  const candidates = effectiveCandidates(dataDir, batch);
+  const policies = i_readPolicies(dataDir);
+  const candidates = i_effectiveCandidates(dataDir, batch);
   for (const itemId of candidates) {
     // 已有终态运行跳过；REQ-20260908-026：retryItems 标记的条目重新领取（新执行尝试）
     if (state0.finalByItem.has(itemId) && !state0.retryItems.has(itemId)) continue;
     let st = null;
     try {
-      st = readStatus(resolveItemDir(dataDir, itemId).dir);
+      st = i_readStatus(i_resolveItemDir(dataDir, itemId).dir);
     } catch {
       continue; // 条目目录损坏：跳过，不派发
     }
     if (st.status !== 'planned' || st.owner) continue; // 已被认领/流转：自然出局
-    if (depBlocked(dataDir, itemId, policies)) continue; // 依赖未满足：本轮跳过
+    if (i_depBlocked(dataDir, itemId, policies)) continue; // 依赖未满足：本轮跳过
     if (batch.retryItems && batch.retryItems[itemId]) {
       delete batch.retryItems[itemId]; // 重新领取成功：清除重试标记（随下方 saveBatch 落盘）
       if (!Object.keys(batch.retryItems).length) delete batch.retryItems;
@@ -750,20 +758,20 @@ export function nextItem(dataDir, batchId, { owner = null } = {}) {
     fs.mkdirSync(path.dirname(f_runPath(dataDir, runId)), { recursive: true });
     // REQ-20260911-009：预留即拍工作区快照——回执核验通过后的自动提交以此为归因基线
     // （期间未变化的预留前脏改动不卷入；非 git 项目为 null，收尾时明确跳过）。
-    run.treeSnapshot = workingTreeSnapshot(batch.projectRoot);
+    run.treeSnapshot = i_workingTreeSnapshot(batch.projectRoot);
     f_saveRun(dataDir, run);
     f_stampImplLock(dataDir, { runId, itemId });
     batch.currentRunId = runId;
     batch.status = 'running'; // 有效运行登记：待启动 → 执行中
     f_saveBatch(dataDir, batch);
-    const dir = resolveItemDir(dataDir, itemId).dir;
+    const dir = i_resolveItemDir(dataDir, itemId).dir;
     return {
       runId,
       batchId,
       itemId,
       title: st.title,
       itemDir: dir,
-      docs: orderedDocs(dir),
+      docs: i_orderedDocs(dir),
       workerSpec: batch.workerSpecPath || path.join(f_dispatchDir(dataDir), 'worker-spec.md'),
       owner,
     };
@@ -784,23 +792,23 @@ export function nextItem(dataDir, batchId, { owner = null } = {}) {
 }
 
 // 预留释放：仅限「尚未认领」或「已被他人认领」的竞态；本运行已认领则拒绝
-export function releaseReservation(dataDir, runId, { reason = '' } = {}) {
-  const run = getRun(dataDir, runId);
-  if (FINAL_RUN_PHASES.has(run.phase) || run.phase === 'interrupted') {
-    throw new AtbError(`运行 ${runId} 已收尾（${run.phase}），无需释放`);
+export function i_releaseReservation(dataDir, runId, { reason = '' } = {}) {
+  const run = i_getRun(dataDir, runId);
+  if (i_FINAL_RUN_PHASES.has(run.phase) || run.phase === 'interrupted') {
+    throw new i_AtbError(`运行 ${runId} 已收尾（${run.phase}），无需释放`);
   }
-  const st = readStatus(resolveItemDir(dataDir, run.itemId).dir);
+  const st = i_readStatus(i_resolveItemDir(dataDir, run.itemId).dir);
   if (st.status !== 'accepted' && st.owner === run.owner) {
-    throw new AtbError(
+    throw new i_AtbError(
       `${run.itemId} 已被本运行认领（in-progress，owner ${run.owner}）；` +
       '认领后的失败保持业务状态，请改用 run receipt --result failed 收尾'
     );
   }
   run.phase = 'interrupted';
-  run.reason = String(reason || '预留释放').slice(0, REASON_MAX_CHARS);
+  run.reason = String(reason || '预留释放').slice(0, i_REASON_MAX_CHARS);
   run.finishedAt = f_nowIso();
   f_saveRun(dataDir, run);
-  const batch = getBatch(dataDir, run.batchId);
+  const batch = i_getBatch(dataDir, run.batchId);
   if (batch.currentRunId === runId) batch.currentRunId = null;
   const state = f_batchState(dataDir, batch);
   if (!batch.pauseRequested) {
@@ -817,29 +825,29 @@ export function releaseReservation(dataDir, runId, { reason = '' } = {}) {
 // （标记 retryItems，计数改记待处理、保留原记录与失败原因），下一轮 next 重新领取产生新尝试。
 // 不自动修改人工管理的业务状态：被认领条目一律拒绝并给出人工处理指引；
 // 终态任务不在此路径——由前端以该条目重建新的待启动任务并复制调度提示词承接。
-export function retryRun(dataDir, runId) {
-  const run = getRun(dataDir, runId);
+export function i_retryRun(dataDir, runId) {
+  const run = i_getRun(dataDir, runId);
   if (run.phase === 'reported' || run.phase === 'skipped') {
-    throw new AtbError(`运行 ${runId} 结果为 ${run.phase}（非异常记录），无需重新执行`);
+    throw new i_AtbError(`运行 ${runId} 结果为 ${run.phase}（非异常记录），无需重新执行`);
   }
-  if (!FINAL_RUN_PHASES.has(run.phase) && run.phase !== 'interrupted') {
-    throw new AtbError(`运行 ${runId} 尚未收尾（${run.phase}）：在途执行不得重复派发，请先核对旧子代理是否结束`);
+  if (!i_FINAL_RUN_PHASES.has(run.phase) && run.phase !== 'interrupted') {
+    throw new i_AtbError(`运行 ${runId} 尚未收尾（${run.phase}）：在途执行不得重复派发，请先核对旧子代理是否结束`);
   }
-  const batch = getBatch(dataDir, run.batchId);
+  const batch = i_getBatch(dataDir, run.batchId);
   if (batch.status === 'needs_attention') {
-    throw new AtbError(`任务 ${batch.batchId} 待人工核对（needs_attention）：请先在面板恢复领取（暂停→恢复）后再重试`);
+    throw new i_AtbError(`任务 ${batch.batchId} 待人工核对（needs_attention）：请先在面板恢复领取（暂停→恢复）后再重试`);
   }
   if (batch.abortRequested || batch.status === 'finished') {
-    throw new AtbError(`任务 ${batch.batchId} 已${batch.abortRequested ? '终止' : '结束'}：请通过新一轮任务承接（按该条目重建并复制调度提示词）`);
+    throw new i_AtbError(`任务 ${batch.batchId} 已${batch.abortRequested ? '终止' : '结束'}：请通过新一轮任务承接（按该条目重建并复制调度提示词）`);
   }
   const state = f_batchState(dataDir, batch);
   if (state.runs.some((r) => r.itemId === run.itemId && !f_FINAL_OR_SKIP(r.phase) && r.phase !== 'interrupted')) {
-    throw new AtbError(`${run.itemId} 已有在途执行：不得重复派发造成双执行`);
+    throw new i_AtbError(`${run.itemId} 已有在途执行：不得重复派发造成双执行`);
   }
-  const { dir } = resolveItemDir(dataDir, run.itemId);
-  const st = readStatus(dir);
+  const { dir } = i_resolveItemDir(dataDir, run.itemId);
+  const st = i_readStatus(dir);
   if (st.status !== 'planned' || st.owner) {
-    throw new AtbError(
+    throw new i_AtbError(
       `${run.itemId} 当前为 ${st.status}${st.owner ? `（由 ${st.owner} 认领）` : ''}：重新执行不自动修改人工管理的业务状态，` +
       '请先确认旧子代理已停止并在 Status Board 人工处理该条目（回到已计划且未认领），再点「重新执行」',
     );
@@ -885,8 +893,8 @@ function f_itemInFlightRun(dataDir, itemId) {
 // 按单项 /dev 流程继续实施、测试、上报。不新建 run 账目、不改人工管理的业务状态。
 // 返回：{ ok:true, prompt,… } 或 { ok:false, fallback:'none'|'rebuild', message }——
 // fallback=none（在途防线）由前端直接展示指引；fallback=rebuild 维持既有重建路径与报错口径。
-export function continueRun(dataDir, runId, { projectRoot = null, atbPath = ATB_PATH } = {}) {
-  const run = getRun(dataDir, runId);
+export function i_continueRun(dataDir, runId, { projectRoot = null, atbPath = ATB_PATH } = {}) {
+  const run = i_getRun(dataDir, runId);
   // 防线优先（防双执行）：该条目存在在途（非终态）运行 → 不得生成续接提示词
   const inflight = f_itemInFlightRun(dataDir, run.itemId);
   if (inflight) {
@@ -901,15 +909,15 @@ export function continueRun(dataDir, runId, { projectRoot = null, atbPath = ATB_
       message: `运行 ${runId} 结果为 ${run.phase}（非受阻记录）：续接仅适用于 blocked 回执的记录，请走原「重新执行」路径`,
     };
   }
-  const { dir } = resolveItemDir(dataDir, run.itemId);
-  const st = readStatus(dir);
+  const { dir } = i_resolveItemDir(dataDir, run.itemId);
+  const st = i_readStatus(dir);
   if (st.status !== 'in-progress' || st.owner !== run.owner) {
     return {
       ok: false, fallback: 'rebuild',
       message: `${run.itemId} 当前为 ${st.status}${st.owner ? `（由 ${st.owner} 认领）` : ''}：不满足续接条件（须仍为 in-progress 且由原认领身份 ${run.owner} 持有），请按原路径处理`,
     };
   }
-  const root0 = projectRoot || getBatch(dataDir, run.batchId).projectRoot;
+  const root0 = projectRoot || i_getBatch(dataDir, run.batchId).projectRoot;
   const workerSpecPath = path.join(f_dispatchDir(dataDir), 'worker-spec.md');
   const prompt = [
     '你是本项目的单项续接执行代理，只负责一项，完成后即结束；不得派发新的子代理。',
@@ -934,7 +942,7 @@ export function continueRun(dataDir, runId, { projectRoot = null, atbPath = ATB_
     '- 不代替人工接受条目或确认完成（accepted / planned / done 仅限人工）；',
     '- 不修改人工管理的业务状态（不退回已计划、不清除认领身份）。',
   ].join('\n');
-  return { ok: true, runId, itemId: run.itemId, title: st.title || '', owner: run.owner, prompt: pkg_applyLitenviPrompt(prompt, root0, 'develop') };
+  return { ok: true, runId, itemId: run.itemId, title: st.title || '', owner: run.owner, prompt: i_applyLitenviPrompt(prompt, root0, 'develop') };
 }
 
 // ---------- 已取消回执（BUG-20260916-003） ----------
@@ -946,14 +954,14 @@ export function continueRun(dataDir, runId, { projectRoot = null, atbPath = ATB_
 // 只处理批次账本（batchId 非空）：manual-<ID> 归因记录（executor='manual'）与
 // codex-exec 运行（各有独立口径）不改写。由 core.setStatus 在 done 流转时调用；
 // 留痕失败不阻断人工确认完成（读时口径按条目 done 兜底）。
-export function cancelBlockedRunsWithItemDone(dataDir, itemId, { by = null, note = '随条目完成关闭' } = {}) {
+export function i_cancelBlockedRunsWithItemDone(dataDir, itemId, { by = null, note = '随条目完成关闭' } = {}) {
   const dir = f_runsDir(dataDir);
   if (!fs.existsSync(dir)) return { cancelled: [] };
   const cancelled = [];
   for (const name of fs.readdirSync(dir)) {
     const r = f_readJson(path.join(dir, name, 'run.json'));
     if (!r || r.itemId !== itemId || !r.batchId || r.phase !== 'blocked' || r.cancelled) continue;
-    r.cancelled = { at: f_nowIso(), kind: 'item-done', by: by || actor(), note };
+    r.cancelled = { at: f_nowIso(), kind: 'item-done', by: by || i_actor(), note };
     f_saveRun(dataDir, r);
     cancelled.push(r.runId);
   }
@@ -972,27 +980,27 @@ function f_buildReceipt(run, { result, reportRef, reason, safeToContinue }) {
   return receipt;
 }
 
-export function finishRun(dataDir, runId, { result, reason = '', reportRef = null, safeToContinue = null } = {}) {
-  const run = getRun(dataDir, runId);
-  if (FINAL_RUN_PHASES.has(run.phase)) {
+export function i_finishRun(dataDir, runId, { result, reason = '', reportRef = null, safeToContinue = null } = {}) {
+  const run = i_getRun(dataDir, runId);
+  if (i_FINAL_RUN_PHASES.has(run.phase)) {
     const same =
       run.phase === result &&
       (result !== 'reported' || run.reportRef === reportRef) &&
       (result === 'reported' || (run.reason || '') === (reason || ''));
-    if (!same) throw new AtbError(`运行 ${runId} 已有回执（${run.phase}），同一运行不得提交不同回执`);
+    if (!same) throw new i_AtbError(`运行 ${runId} 已有回执（${run.phase}），同一运行不得提交不同回执`);
     return { ok: true, idempotent: true, receipt: f_readJson(path.join(f_runsDir(dataDir), runId, 'receipt.json')) };
   }
-  if (!RESULTS.includes(result)) {
-    throw new AtbError(`result 必须是 ${RESULTS.join(' | ')}，得到：${result}`);
+  if (!i_RESULTS.includes(result)) {
+    throw new i_AtbError(`result 必须是 ${i_RESULTS.join(' | ')}，得到：${result}`);
   }
   if (result === 'reported') {
-    if (!reportRef) throw new AtbError('reported 回执必须携带 reportRef（条目 test-report 的相对引用），修正示例：atb run receipt <RUN-ID> --result reported --report-ref test-report.md');
-    if ([...String(reason || '')].length) throw new AtbError('reported 回执不带 reason；异常情况请用 blocked/failed');
+    if (!reportRef) throw new i_AtbError('reported 回执必须携带 reportRef（条目 test-report 的相对引用），修正示例：atb run receipt <RUN-ID> --result reported --report-ref test-report.md');
+    if ([...String(reason || '')].length) throw new i_AtbError('reported 回执不带 reason；异常情况请用 blocked/failed');
   } else {
     reason = String(reason || '').trim();
-    if (!reason) throw new AtbError(`${result} 回执必须携带简短 reason（详细错误落盘后引用）`);
-    if ([...reason].length > REASON_MAX_CHARS) {
-      throw new AtbError(`reason 超过 ${REASON_MAX_CHARS} 字：完整错误请写入运行目录文件，回执只留短摘要`);
+    if (!reason) throw new i_AtbError(`${result} 回执必须携带简短 reason（详细错误落盘后引用）`);
+    if ([...reason].length > i_REASON_MAX_CHARS) {
+      throw new i_AtbError(`reason 超过 ${i_REASON_MAX_CHARS} 字：完整错误请写入运行目录文件，回执只留短摘要`);
     }
   }
   const safe = safeToContinue == null ? result === 'blocked' : Boolean(safeToContinue);
@@ -1000,24 +1008,24 @@ export function finishRun(dataDir, runId, { result, reason = '', reportRef = nul
 
   // 证据核对（Z10）：reported 必须能关联本次 runId/owner/条目与新的上报时间
   if (result === 'reported') {
-    const st = readStatus(resolveItemDir(dataDir, run.itemId).dir);
+    const st = i_readStatus(i_resolveItemDir(dataDir, run.itemId).dir);
     if (st.status !== 'in-progress') {
-      throw new AtbError(`证据不符：${run.itemId} 当前是 ${st.status}（应为 in-progress，即本运行认领后上报）`);
+      throw new i_AtbError(`证据不符：${run.itemId} 当前是 ${st.status}（应为 in-progress，即本运行认领后上报）`);
     }
     if (st.owner !== run.owner) {
-      throw new AtbError(`证据不符：条目 owner 是 ${st.owner}，与运行 owner ${run.owner} 不一致`);
+      throw new i_AtbError(`证据不符：条目 owner 是 ${st.owner}，与运行 owner ${run.owner} 不一致`);
     }
     const rep = st.lastReport;
     if (!rep || rep.runId !== run.runId) {
-      throw new AtbError('证据不符：本次上报未关联该 runId（atb report 需带 --run；旧报告不能当作本次完成）');
+      throw new i_AtbError('证据不符：本次上报未关联该 runId（atb report 需带 --run；旧报告不能当作本次完成）');
     }
     if (String(rep.at).localeCompare(String(run.createdAt)) < 0) {
-      throw new AtbError('证据不符：report 时间早于本次运行创建时间，旧报告不能通过核对');
+      throw new i_AtbError('证据不符：report 时间早于本次运行创建时间，旧报告不能通过核对');
     }
-    const refAbs = path.resolve(resolveItemDir(dataDir, run.itemId).dir, reportRef);
-    const itemAbs = resolveItemDir(dataDir, run.itemId).dir;
+    const refAbs = path.resolve(i_resolveItemDir(dataDir, run.itemId).dir, reportRef);
+    const itemAbs = i_resolveItemDir(dataDir, run.itemId).dir;
     if (!(refAbs + path.sep).startsWith(itemAbs + path.sep) || !fs.existsSync(refAbs)) {
-      throw new AtbError(`reportRef 不在条目目录内或不存在：${reportRef}`);
+      throw new i_AtbError(`reportRef 不在条目目录内或不存在：${reportRef}`);
     }
   }
 
@@ -1028,8 +1036,8 @@ export function finishRun(dataDir, runId, { result, reason = '', reportRef = nul
   let autoCommit = null;
   let suspendReason = null; // REQ-20260914-001：提交不完整 → 挂起当前条目并暂停队列
   if (result === 'reported') {
-    const flowBatch = getBatch(dataDir, run.batchId);
-    autoCommit = autoCommitForRun({ dataDir, projectRoot: flowBatch.projectRoot, run });
+    const flowBatch = i_getBatch(dataDir, run.batchId);
+    autoCommit = i_autoCommitForRun({ dataDir, projectRoot: flowBatch.projectRoot, run });
     receipt.autoCommit = {
       status: autoCommit.status,
       commits: (autoCommit.commits || []).map((c) => c.hash),
@@ -1047,17 +1055,17 @@ export function finishRun(dataDir, runId, { result, reason = '', reportRef = nul
     // REQ-20260914-001：提交完整性是收尾与后续派发的前置——归属不明 / 暂扣 / 失败 /
     // 无法确认完整时挂起当前条目（待人工确认提交）并持久化暂停队列，文档或部分文件
     // 提交成功不得视为开发完成，后续项不得继续执行。
-    suspendReason = commitIncompleteReason(autoCommit);
+    suspendReason = i_commitIncompleteReason(autoCommit);
     if (suspendReason) {
       // BUG-20260915-004：回执挂起原因不再 slice(0, 120) 拦腰截断（会把报错中段关键结论
       // 整段截掉）；保头保尾 + 提高上限至 REASON_MAX_CHARS，超长时中段以省略号衔接。
-      receipt.suspended = { itemId: run.itemId, blockType: 'commit', reason: clipReasonKeepEnds(suspendReason, REASON_MAX_CHARS) };
+      receipt.suspended = { itemId: run.itemId, blockType: 'commit', reason: i_clipReasonKeepEnds(suspendReason, i_REASON_MAX_CHARS) };
     }
   }
 
   const bytes = Buffer.byteLength(JSON.stringify(receipt), 'utf8');
-  if (bytes > RECEIPT_MAX_BYTES) {
-    throw new AtbError(`回执超过 ${RECEIPT_MAX_BYTES} 字节（${bytes}）：请缩短 reason、用 reportRef 引用详细文件`);
+  if (bytes > i_RECEIPT_MAX_BYTES) {
+    throw new i_AtbError(`回执超过 ${i_RECEIPT_MAX_BYTES} 字节（${bytes}）：请缩短 reason、用 reportRef 引用详细文件`);
   }
 
   run.phase = result;
@@ -1068,9 +1076,9 @@ export function finishRun(dataDir, runId, { result, reason = '', reportRef = nul
   if (autoCommit) run.autoCommit = autoCommit;
   f_saveRun(dataDir, run);
   fs.mkdirSync(path.join(f_runsDir(dataDir), runId), { recursive: true });
-  writeJsonAtomic(path.join(f_runsDir(dataDir), runId, 'receipt.json'), receipt);
+  i_writeJsonAtomic(path.join(f_runsDir(dataDir), runId, 'receipt.json'), receipt);
 
-  const batch = getBatch(dataDir, run.batchId);
+  const batch = i_getBatch(dataDir, run.batchId);
   if (batch.currentRunId === runId) batch.currentRunId = null;
   // BUG-20260919-001：已终止批次不复活——在途子代理被人工终止后仍可能补交回执（interrupted
   // 不在 FINAL_RUN_PHASES，回执不拒绝、上方已照常落账），但收尾重算不得把 abortRequested 终态
@@ -1090,13 +1098,13 @@ export function finishRun(dataDir, runId, { result, reason = '', reportRef = nul
     // 执行权；当前条目的核验/补交/恢复入口不经实施锁，不发生死锁）。确认并继续闭环
     // （核验+补交+测试全过）后由服务端 resumeAfterConfirm 解除。
     try {
-      declareCommitConfirm(dataDir, {
+      i_declareCommitConfirm(dataDir, {
         run, batch, autoCommit, projectRoot: batch.projectRoot,
       });
     } catch (e) {
       // 声明失败（如已有活动记录）不阻断回执落账，如实带入 notice 供人工核对
       // BUG-20260915-004：原因同样保头保尾，不再拦腰截断丢关键段
-      suspendReason = `${clipReasonKeepEnds(suspendReason, 120)}；挂起登记失败：${String(e.message || e).slice(0, 60)}`;
+      suspendReason = `${i_clipReasonKeepEnds(suspendReason, 120)}；挂起登记失败：${String(e.message || e).slice(0, 60)}`;
     }
     batch.pauseRequested = true;
     batch.status = 'paused';
@@ -1120,13 +1128,13 @@ export function finishRun(dataDir, runId, { result, reason = '', reportRef = nul
 // （幂等：git 历史已含单号或工作区无归属改动时按 skipped 返回，不产生重复提交）。
 // REQ-20260914-001：该条目已声明「待人工确认提交」挂起时，补交走确认闭环
 // （重新核验 / 确认并继续的授权补交），重试入口不越过人工确认直接提交。
-export function retryAutoCommit(dataDir, runId) {
-  const run = getRun(dataDir, runId);
+export function i_retryAutoCommit(dataDir, runId) {
+  const run = i_getRun(dataDir, runId);
   if (run.phase !== 'reported') {
-    throw new AtbError(`运行 ${runId} 当前为 ${run.phase}：只有回执核验通过（reported）的运行才能重试自动提交`);
+    throw new i_AtbError(`运行 ${runId} 当前为 ${run.phase}：只有回执核验通过（reported）的运行才能重试自动提交`);
   }
-  const flowBatch = getBatch(dataDir, run.batchId);
-  const waiting = waitingDevelopConfirm(dataDir);
+  const flowBatch = i_getBatch(dataDir, run.batchId);
+  const waiting = i_waitingDevelopConfirm(dataDir);
   if (waiting && waiting.itemId === run.itemId) {
     return {
       ok: true, runId, itemId: run.itemId,
@@ -1136,21 +1144,21 @@ export function retryAutoCommit(dataDir, runId) {
       },
     };
   }
-  const autoCommit = autoCommitForRun({ dataDir, projectRoot: flowBatch.projectRoot, run });
+  const autoCommit = i_autoCommitForRun({ dataDir, projectRoot: flowBatch.projectRoot, run });
   run.autoCommit = autoCommit;
   f_saveRun(dataDir, run);
   return { ok: true, runId, itemId: run.itemId, autoCommit };
 }
 
 // 最小核对（主调度入口）：只含当前执行、计数与 nextAction，≤2 KiB
-export function checkBatch(dataDir, batchId) {
-  const batch = getBatch(dataDir, batchId);
+export function i_checkBatch(dataDir, batchId) {
+  const batch = i_getBatch(dataDir, batchId);
   const state = f_batchState(dataDir, batch);
   const currentRun = state.currentRun;
-  const active = currentRun && !FINAL_RUN_PHASES.has(currentRun.phase) && currentRun.phase !== 'interrupted';
+  const active = currentRun && !i_FINAL_RUN_PHASES.has(currentRun.phase) && currentRun.phase !== 'interrupted';
   // BUG-20261025-001：挂起事实源与 nextItem 同口径——只看确认账本 waiting 记录（权威事实源），
   // 不看可被人工「暂停→恢复」单独清掉的 batch.pauseRequested 标志，两入口判定不再分叉
-  const waitingConfirm = waitingDevelopConfirm(dataDir);
+  const waitingConfirm = i_waitingDevelopConfirm(dataDir);
 
   let nextAction = 'continue';
   let notice = '';
@@ -1160,7 +1168,7 @@ export function checkBatch(dataDir, batchId) {
     notice = `当前执行未收尾（${currentRun.runId} ${currentRun.itemId} owner ${currentRun.owner}），执行状态待核对`;
   } else if (batch.status === 'needs_attention') {
     nextAction = 'needs_attention';
-    const bad = state.runs.find((r) => FINAL_RUN_PHASES.has(r.phase) && r.phase !== 'reported');
+    const bad = state.runs.find((r) => i_FINAL_RUN_PHASES.has(r.phase) && r.phase !== 'reported');
     notice = `任务待人工核对：${bad ? `${bad.itemId} ${bad.phase}（${bad.reason || ''}）` : '存在失败/受阻运行'}`
       + '；核对遗留改动后通过 暂停→恢复 解除项目占用';
   } else if (batch.abortRequested) {
@@ -1216,8 +1224,8 @@ export function checkBatch(dataDir, batchId) {
     notice: notice || undefined,
   };
   const bytes = Buffer.byteLength(JSON.stringify(payload), 'utf8');
-  if (bytes > CHECK_MAX_BYTES) {
-    throw new AtbError(`核对响应超过 ${CHECK_MAX_BYTES} 字节（${bytes}）：请检查 notice/reason 长度`);
+  if (bytes > i_CHECK_MAX_BYTES) {
+    throw new i_AtbError(`核对响应超过 ${i_CHECK_MAX_BYTES} 字节（${bytes}）：请检查 notice/reason 长度`);
   }
   return payload;
 }
@@ -1226,21 +1234,21 @@ export function checkBatch(dataDir, batchId) {
 
 // BUG-20260908-023：终态批次判定——已终止（abortRequested/aborted）或已结束（finished）的开发批次
 // 不得再被暂停/恢复改写状态；返回可读原因（供 CLI/HTTP 入口透传明确错误），非终态返回 null
-export function batchTerminalReason(batch) {
+export function i_batchTerminalReason(batch) {
   if (batch.abortRequested || batch.aborted) return '任务已人工终止，不能暂停/恢复';
   if (batch.status === 'finished') return '任务已结束，不能暂停/恢复';
   return null;
 }
 
-export function pauseBatch(dataDir, batchId, paused) {
-  const batch = getBatch(dataDir, batchId);
+export function i_pauseBatch(dataDir, batchId, paused) {
+  const batch = i_getBatch(dataDir, batchId);
   // BUG-20260908-023：终态批次（已终止/已结束）幂等拒绝——不写 pauseRequested、不改 status，
   // 防止暂停请求把 finished 复活为 paused（恢复方向也不得把终止态翻回 running）；
   // 已终止批次的 attention 占用在 abortBatch 内已全量释放，拒绝不影响恢复解除占用的语义
-  if (batchTerminalReason(batch)) return batch;
+  if (i_batchTerminalReason(batch)) return batch;
   batch.pauseRequested = Boolean(paused);
   const state = f_batchState(dataDir, batch);
-  const active = state.currentRun && !FINAL_RUN_PHASES.has(state.currentRun.phase);
+  const active = state.currentRun && !i_FINAL_RUN_PHASES.has(state.currentRun.phase);
   if (paused && !active) batch.status = 'paused';
   else if (!paused && batch.status === 'paused') batch.status = 'running';
   f_saveBatch(dataDir, batch);
@@ -1252,21 +1260,21 @@ export function pauseBatch(dataDir, batchId, paused) {
 // REQ-20260914-001 确认并继续（提交核验通过后恢复队列）：由服务端在 confirmCommitContinue
 // 成功后调用。语义 = 解除该批次的挂起暂停 + 释放 attentionKind='confirm' 的项目实施占用；
 // 与人工「恢复后续领取」按钮共用通路（幂等），队列从下一条继续（当前条目已收尾 reported）。
-export function resumeAfterConfirm(dataDir, batchId) {
-  const batch = getBatch(dataDir, batchId);
-  const term = batchTerminalReason(batch);
+export function i_resumeAfterConfirm(dataDir, batchId) {
+  const batch = i_getBatch(dataDir, batchId);
+  const term = i_batchTerminalReason(batch);
   if (term) {
     // 已终止/已结束的批次无需恢复：占用已在终止时全量释放，如实返回
     return { ok: true, batchId, alreadyTerminal: true, notice: term };
   }
-  const before = readImplLockIfExists(dataDir);
-  pauseBatch(dataDir, batchId, false);
-  const after = readImplLockIfExists(dataDir);
+  const before = i_readImplLockIfExists(dataDir);
+  i_pauseBatch(dataDir, batchId, false);
+  const after = i_readImplLockIfExists(dataDir);
   return {
     ok: true,
     batchId,
     released: Boolean(before && (before.attention || before.attentionKind)) && (!after || !after.attention),
-    status: getBatch(dataDir, batchId).status,
+    status: i_getBatch(dataDir, batchId).status,
   };
 }
 
@@ -1285,7 +1293,7 @@ function f_skipBatchRun(dataDir, batch, itemId, reason) {
     childSessionId: null,
     attempts: 0,
     cancelRequested: false,
-    reason: String(reason).slice(0, REASON_MAX_CHARS),
+    reason: String(reason).slice(0, i_REASON_MAX_CHARS),
     reportRef: null,
     finishedAt: f_nowIso(),
   };
@@ -1299,8 +1307,8 @@ function f_skipBatchRun(dataDir, batch, itemId, reason) {
 // - 在途/排队运行落 interrupted 并注明人工终止（已认领条目的业务状态不动，由人工后续处理）；
 // - 剩余未领取项落 skipped 出局账；impl 互斥全部释放（含 attention 占用）；批次转 finished + aborted 终止态。
 // 在途子代理运行在主调度会话内，看板无法直接停止——notice 提示到对应会话人工停止。
-export function abortBatch(dataDir, batchId) {
-  const batch = getBatch(dataDir, batchId);
+export function i_abortBatch(dataDir, batchId) {
+  const batch = i_getBatch(dataDir, batchId);
   if (batch.abortRequested) {
     // BUG-20260919-001：幂等分支不能只返回——账本可能已被在途回执复活（abortRequested=true +
     // status=running 并存，队首永久 stop=aborted 阻塞后续批次派发）。重复终止应具备自愈能力：
@@ -1316,7 +1324,7 @@ export function abortBatch(dataDir, batchId) {
       f_saveRun(dataDir, r);
     }
     const handled = new Set(state.runs.filter((r) => f_FINAL_OR_SKIP(r.phase) || r.phase === 'interrupted').map((r) => r.itemId));
-    for (const itemId of effectiveCandidates(dataDir, batch)) {
+    for (const itemId of i_effectiveCandidates(dataDir, batch)) {
       if (handled.has(itemId)) continue;
       f_skipBatchRun(dataDir, batch, itemId, '任务终止，剩余项出局（幂等修复）');
     }
@@ -1336,7 +1344,7 @@ export function abortBatch(dataDir, batchId) {
     f_saveRun(dataDir, r);
   }
   const handled = new Set(state.runs.filter((r) => f_FINAL_OR_SKIP(r.phase) || r.phase === 'interrupted').map((r) => r.itemId));
-  for (const itemId of effectiveCandidates(dataDir, batch)) {
+  for (const itemId of i_effectiveCandidates(dataDir, batch)) {
     if (handled.has(itemId)) continue;
     f_skipBatchRun(dataDir, batch, itemId, '任务终止，剩余项出局');
   }
@@ -1356,7 +1364,7 @@ export function abortBatch(dataDir, batchId) {
   };
 }
 
-export function listRuns(dataDir, batchId, { offset = 0, limit = 20 } = {}) {
+export function i_listRuns(dataDir, batchId, { offset = 0, limit = 20 } = {}) {
   const runs = f_batchRuns(dataDir, batchId);
   // REQ-20260908-026：attempt = 本批次内该条目的第几次执行（按创建时间正序计数，供记录「第 N 次」展示）
   const attemptByRun = new Map();
@@ -1372,7 +1380,7 @@ export function listRuns(dataDir, batchId, { offset = 0, limit = 20 } = {}) {
     title: f_itemTitleOrEmpty(dataDir, r.itemId),
     owner: r.owner,
     // REQ-20260908-020：skipped（终止出局）原样透出，其余非终态映射 in-flight
-    result: FINAL_RUN_PHASES.has(r.phase) || r.phase === 'interrupted' || r.phase === 'skipped' ? r.phase : 'in-flight',
+    result: i_FINAL_RUN_PHASES.has(r.phase) || r.phase === 'interrupted' || r.phase === 'skipped' ? r.phase : 'in-flight',
     // BUG-20260916-003：已取消的受阻回执透出标注（写时留痕优先；条目已 done 的存量
     // 未标记 run 就地识别为 legacy），供面板展示「已取消（…）」并收敛「重新执行」入口。
     cancelled: r.phase === 'blocked'
@@ -1391,7 +1399,7 @@ export function listRuns(dataDir, batchId, { offset = 0, limit = 20 } = {}) {
 // 条目标题读取（容错）：与 server.mjs /api/batch/current 的 currentRun 同口径
 function f_itemTitleOrEmpty(dataDir, itemId) {
   try {
-    return readStatus(resolveItemDir(dataDir, itemId).dir).title || '';
+    return i_readStatus(i_resolveItemDir(dataDir, itemId).dir).title || '';
   } catch {
     return '';
   }
@@ -1400,25 +1408,25 @@ function f_itemTitleOrEmpty(dataDir, itemId) {
 // 批次摘要（新主会话续接 / 看板展示）：当前执行、计数、最近记录与提示词（候选实时口径）。
 // 缺省解析队首（最早未结束账本），排队账本不被最新账本顶掉；
 // 全部结束时回退最新账本（已结束面板 / 启动新一轮入口语义）。
-export function batchSummary(dataDir, batchId = null) {
+export function i_batchSummary(dataDir, batchId = null) {
   const batch = batchId
-    ? getBatch(dataDir, batchId)
-    : (queueHeadBatch(dataDir) || latestBatch(dataDir));
-  if (!batch) throw new AtbError('尚无进行中的任务：请先在看板启动');
+    ? i_getBatch(dataDir, batchId)
+    : (i_queueHeadBatch(dataDir) || i_latestBatch(dataDir));
+  if (!batch) throw new i_AtbError('尚无进行中的任务：请先在看板启动');
   const state = f_batchState(dataDir, batch);
-  const policies = readPolicies(dataDir);
-  const blockedIds = effectiveCandidates(dataDir, batch)
-    .filter((id) => (!state.finalByItem.has(id) || state.retryItems.has(id)) && depBlocked(dataDir, id, policies))
+  const policies = i_readPolicies(dataDir);
+  const blockedIds = i_effectiveCandidates(dataDir, batch)
+    .filter((id) => (!state.finalByItem.has(id) || state.retryItems.has(id)) && i_depBlocked(dataDir, id, policies))
     .filter((id) => {
       try {
-        return readStatus(resolveItemDir(dataDir, id).dir).status === 'planned';
+        return i_readStatus(i_resolveItemDir(dataDir, id).dir).status === 'planned';
       } catch {
         return false;
       }
     });
-  const { records, total: recordsTotal } = listRuns(dataDir, batch.batchId, { offset: 0, limit: 5 });
+  const { records, total: recordsTotal } = i_listRuns(dataDir, batch.batchId, { offset: 0, limit: 5 });
   // REQ-20260908-026：待处理队列（按领取顺序，含重试标记条目）——面板仅展示最近 2 条
-  const pending = effectiveCandidates(dataDir, batch)
+  const pending = i_effectiveCandidates(dataDir, batch)
     .filter((id) => !state.finalByItem.has(id) || state.retryItems.has(id))
     .map((id) => ({ id, title: f_itemTitleOrEmpty(dataDir, id) }));
   return {
@@ -1429,15 +1437,15 @@ export function batchSummary(dataDir, batchId = null) {
     records,
     recordsTotal, // REQ-20260908-026：完整账面数（展示上限仅为界面限制）
     pending,
-    check: checkBatch(dataDir, batch.batchId),
+    check: i_checkBatch(dataDir, batch.batchId),
   };
 }
 
 // REQ-20260910-003 全局看板：本轮执行简报（纯只读，REQ-20260913-003 起不透出批次号）。
 // 计数与当前项与 /api/batch/current 面板同源（batchState 同一函数，实时候选口径）；
 // 不调用 checkBatch（它可能改账本状态）、不写任何账本、不碰锁。
-export function batchBrief(dataDir, batchOrId) {
-  const b = typeof batchOrId === 'string' ? getBatch(dataDir, batchOrId) : batchOrId;
+export function i_batchBrief(dataDir, batchOrId) {
+  const b = typeof batchOrId === 'string' ? i_getBatch(dataDir, batchOrId) : batchOrId;
   const state = f_batchState(dataDir, b);
   const cur = state.currentRun;
   return {

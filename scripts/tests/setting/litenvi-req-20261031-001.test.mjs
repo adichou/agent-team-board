@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBoard, boardData, item, PROJECT_ROOT, BOARD_ROOT, REGISTRY_FILE } from '../lite-board.mjs';
-import { createMockAgent } from '../mock-agent.mjs';
+import { t_openBoard, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT, t_REGISTRY_FILE } from '../lite-board.mjs';
+import { t_createMockAgent } from '../mock-agent.mjs';
 
-const SETTINGS = `${BOARD_ROOT}/runtime/tasks/settings.json`;
-const agent = createMockAgent({ projectRoot: PROJECT_ROOT });
+const f_SETTINGS = `${t_BOARD_ROOT}/runtime/tasks/settings.json`;
+const f_agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
 
 // 私有：经页面设置入口修改草稿并保存，不隐藏断言。
 async function f_saveLitenvi(page, enabled) {
@@ -24,7 +24,7 @@ async function f_saveLitenvi(page, enabled) {
  */
 test('SC-LITENVI-01 默认关闭、保存回显与双语', async function testLitenviSettingsRoundtrip(t) {
   // 输入：空项目打开设置页。
-  const f = await openBoard(t);
+  const f = await t_openBoard(t);
   await f.page.locator('.view-tab[data-view="settings"]').click();
   // 预期 1：新配置默认否。
   await expect(f.page.getByLabel('是否引入 litenvi 依赖'), '新项目应默认不引入 litenvi').toHaveValue('false');
@@ -33,7 +33,7 @@ test('SC-LITENVI-01 默认关闭、保存回显与双语', async function testLi
   // 输入：开启后保存，两次重新读取。
   await f_saveLitenvi(f.page, true);
   // 预期 2：落盘与刷新回显一致，读取不触发保存。
-  assert.equal(JSON.parse(f.environment.fs.readTextFile(SETTINGS)).litenvi.enabled, true, '开启应持久化为布尔 true');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(f_SETTINGS)).litenvi.enabled, true, '开启应持久化为布尔 true');
   for (let i = 0; i < 2; i++) {
     await f.page.reload();
     await expect(f.page.locator('#tsLitenvi'), '刷新后应保留开启状态').toHaveValue('true');
@@ -48,7 +48,7 @@ test('SC-LITENVI-01 默认关闭、保存回显与双语', async function testLi
   await f.page.locator('#tsLitenvi').selectOption('false');
   await f.page.locator('#tsSave').click();
   await f.page.locator('#tsStatus').filter({ hasText: 'Saved' }).waitFor();
-  assert.equal(JSON.parse(f.environment.fs.readTextFile(SETTINGS)).litenvi.enabled, false, '关闭应持久化为布尔 false');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(f_SETTINGS)).litenvi.enabled, false, '关闭应持久化为布尔 false');
 });
 
 /**
@@ -60,14 +60,14 @@ test('SC-LITENVI-01 默认关闭、保存回显与双语', async function testLi
 test('SC-LITENVI-02 Node 分析与开发提示词贯通', async function testNodeLitenviWorkflow(t) {
   // 输入：真实 CLI 驱动需求分析与独立 Bug 开发。
   const bugId = 'BUG-20261001-002';
-  const f = await openBoard(t, boardData({ items: [item(1, { status: 'accepted' }), item(2, { id: bugId, type: 'bug', status: 'planned' })], seed(fs) {
-    fs.writeFileSync(`${PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'node-app', version: '1.0.0' }));
+  const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' }), t_item(2, { id: bugId, type: 'bug', status: 'planned' })], seed(fs) {
+    fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'node-app', version: '1.0.0' }));
   } }));
   await f_saveLitenvi(f.page, true);
-  const analysis = await agent.json(['refine', 'create']);
-  const analysisRun = await agent.json(['refine', 'next', '--by', 'litenvi-analysis']);
-  const development = await agent.json(['batch', 'create']);
-  const developmentRun = await agent.json(['batch', 'next', '--by', 'litenvi-development']);
+  const analysis = await f_agent.json(['refine', 'create']);
+  const analysisRun = await f_agent.json(['refine', 'next', '--by', 'litenvi-analysis']);
+  const development = await f_agent.json(['batch', 'create']);
+  const developmentRun = await f_agent.json(['batch', 'next', '--by', 'litenvi-development']);
 
   // 预期 1：主调度与领取后的分析要求一致，不再限制为只改 markdown。
   assert.match(analysis.prompt, /litenvi-node/, 'Node 分析应明确引入 litenvi-node');
@@ -93,12 +93,12 @@ test('SC-LITENVI-02 Node 分析与开发提示词贯通', async function testNod
 test('SC-LITENVI-03 Swift 与不支持技术栈', async function testLitenviStackSelection(t) {
   // 输入：三个独立的内存项目世界。
   for (const marker of ['Package.swift', 'App.xcodeproj', null]) {
-    const f = await openBoard(t, boardData({ items: [item(1, { status: 'accepted' })], seed(fs) {
-      if (marker === 'Package.swift') fs.writeFileSync(`${PROJECT_ROOT}/${marker}`, '// swift-tools-version: 6.0\n');
-      if (marker === 'App.xcodeproj') fs.mkdirSync(`${PROJECT_ROOT}/${marker}`);
+    const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' })], seed(fs) {
+      if (marker === 'Package.swift') fs.writeFileSync(`${t_PROJECT_ROOT}/${marker}`, '// swift-tools-version: 6.0\n');
+      if (marker === 'App.xcodeproj') fs.mkdirSync(`${t_PROJECT_ROOT}/${marker}`);
     } }));
     await f_saveLitenvi(f.page, true);
-    const analysis = await agent.json(['refine', 'create']);
+    const analysis = await f_agent.json(['refine', 'create']);
     // 预期 1：技术栈决定实际依赖，不写死开发机路径。
     if (marker) {
       assert.match(analysis.prompt, /litenvi-swift/, `${marker} 应选择 litenvi-swift`);
@@ -121,12 +121,12 @@ test('SC-LITENVI-04 关闭时原提示词保持一致', async function testLiten
   let baseline;
   // 输入：严格布尔开关的三种关闭形态。
   for (const litenvi of [undefined, { enabled: false }, { enabled: 'true' }]) {
-    await openBoard(t, boardData({ items: [item(1, { status: 'accepted' }), item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed(fs) {
-      fs.mkdirSync(`${BOARD_ROOT}/runtime/tasks`, { recursive: true });
-      fs.writeFileSync(SETTINGS, JSON.stringify({ version: 1, litenvi }));
+    await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' }), t_item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed(fs) {
+      fs.mkdirSync(`${t_BOARD_ROOT}/runtime/tasks`, { recursive: true });
+      fs.writeFileSync(f_SETTINGS, JSON.stringify({ version: 1, litenvi }));
     } }));
-    const analysis = await agent.json(['refine', 'create']);
-    const development = await agent.json(['batch', 'create']);
+    const analysis = await f_agent.json(['refine', 'create']);
+    const development = await f_agent.json(['batch', 'create']);
     const observed = { analysis: analysis.prompt, development: development.prompt };
     baseline ??= observed;
     // 预期 1：所有关闭形态生成完全相同的原提示词。
@@ -145,10 +145,10 @@ test('SC-LITENVI-04 关闭时原提示词保持一致', async function testLiten
 test('SC-LITENVI-05 保存失败重试与项目隔离', async function testLitenviSaveFailureAndIsolation(t) {
   const second = '/mock/second-litenvi';
   // 输入：两个注册项目，后端首次保存失败。
-  const f = await openBoard(t, { seed(fs) {
+  const f = await t_openBoard(t, { seed(fs) {
     fs.mkdirSync(`${second}/agent-team-board/data/requirements`, { recursive: true });
     fs.mkdirSync(`${second}/agent-team-board/runtime`, { recursive: true });
-    fs.writeFileSync(REGISTRY_FILE, JSON.stringify({ version: 1, projects: [PROJECT_ROOT, second] }));
+    fs.writeFileSync(t_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [t_PROJECT_ROOT, second] }));
   } });
   await f.page.locator('.view-tab[data-view="settings"]').click();
   await f.page.locator('#tsLitenvi').selectOption('true');
@@ -161,7 +161,7 @@ test('SC-LITENVI-05 保存失败重试与项目隔离', async function testLiten
   await f.page.locator('#tsSave').click();
   await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
   // 预期 2：原项目保存成功，新项目仍默认关闭。
-  assert.equal(JSON.parse(f.environment.fs.readTextFile(SETTINGS)).litenvi.enabled, true, '重试应保存原项目开关');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(f_SETTINGS)).litenvi.enabled, true, '重试应保存原项目开关');
   await f.page.locator('#projectSel').selectOption(second);
   await expect(f.page.locator('#tsLitenvi'), '项目切换不能继承上个项目开关').toHaveValue('false');
 });
@@ -174,19 +174,19 @@ test('SC-LITENVI-05 保存失败重试与项目隔离', async function testLiten
  */
 test('SC-LITENVI-06 任务策略快照不受后续开关影响', async function testLitenviTaskPolicySnapshot(t) {
   // 输入：任务创建后再关闭配置。
-  const f = await openBoard(t, boardData({ items: [item(1, { status: 'accepted' }), item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed(fs) {
-    fs.writeFileSync(`${PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
+  const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' }), t_item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed(fs) {
+    fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
   } }));
   await f_saveLitenvi(f.page, true);
-  await agent.json(['refine', 'create']);
-  await agent.json(['batch', 'create']);
+  await f_agent.json(['refine', 'create']);
+  await f_agent.json(['batch', 'create']);
   await f_saveLitenvi(f.page, false);
-  const analysis = await agent.json(['refine', 'next', '--by', 'snapshot-analysis']);
-  const development = await agent.json(['batch', 'next', '--by', 'snapshot-development']);
+  const analysis = await f_agent.json(['refine', 'next', '--by', 'snapshot-analysis']);
+  const development = await f_agent.json(['batch', 'next', '--by', 'snapshot-development']);
   // 预期 1：任务冻结策略与创建时保持一致。
   assert.match(analysis.testingInstructions, /可执行.*Blackbox/, '已创建分析任务不能丢失 Blackbox 用例要求');
   assert.match(f.environment.fs.readTextFile(development.workerSpec), /lint 静态扫描.*本需求或 Bug/, '已创建开发任务应保持本单测试目标');
-  assert.equal(JSON.parse(f.environment.fs.readTextFile(SETTINGS)).litenvi.enabled, false, '全局开关实际已关闭，任务仍沿用原快照');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(f_SETTINGS)).litenvi.enabled, false, '全局开关实际已关闭，任务仍沿用原快照');
 });
 
 /**
@@ -197,12 +197,12 @@ test('SC-LITENVI-06 任务策略快照不受后续开关影响', async function 
  */
 test('SC-LITENVI-07 混合技术栈分别引入对应依赖', async function testLitenviMixedStacks(t) {
   // 输入：同时具有两个技术栈清单的项目。
-  const f = await openBoard(t, boardData({ items: [item(1, { status: 'accepted' })], seed(fs) {
-    fs.writeFileSync(`${PROJECT_ROOT}/package.json`, '{"name":"swift-build-tools"}');
-    fs.writeFileSync(`${PROJECT_ROOT}/Package.swift`, '// swift-tools-version: 6.0\n');
+  const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' })], seed(fs) {
+    fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, '{"name":"swift-build-tools"}');
+    fs.writeFileSync(`${t_PROJECT_ROOT}/Package.swift`, '// swift-tools-version: 6.0\n');
   } }));
   await f_saveLitenvi(f.page, true);
-  const analysis = await agent.json(['refine', 'create']);
+  const analysis = await f_agent.json(['refine', 'create']);
   // 预期 1：保留两个技术栈的依赖要求。
   assert.match(analysis.prompt, /Node.js：引入 litenvi-node/, 'Node 部分应使用 litenvi-node');
   assert.match(analysis.prompt, /Swift：通过 SwiftPM.*引入 litenvi-swift/, 'Swift 部分应使用 litenvi-swift');

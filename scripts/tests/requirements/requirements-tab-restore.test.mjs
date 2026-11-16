@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { boardData, item, openBoard, PROJECT_ROOT } from '../lite-board.mjs';
+import { t_boardData, t_item, t_openBoard, t_PROJECT_ROOT } from '../lite-board.mjs';
 
 // BUG-20261102-007 修复回归：旧测试页签快照恢复归一当前页签。
 // app.mjs normalizeDrawerTab 此前校验旧值有效却原样保留 test-cases.md，渲染层无任何页签匹配。
 
 // 快照播种 + 刷新恢复：写入 atb.viewstate 后 reload，等待详情抽屉打开。
-async function restoreDrawer(f, root, id, tab) {
+async function f_restoreDrawer(f, root, id, tab) {
   await f.page.evaluate(([root, id, tab]) => sessionStorage.setItem(`atb.viewstate:${root}`, JSON.stringify({ v: 1, view: 'status', drawer: { id, tab } })), [root, id, tab]);
   await f.page.reload();
   await expect(f.page.locator('#drawer')).toBeVisible();
@@ -21,9 +21,9 @@ async function restoreDrawer(f, root, id, tab) {
  */
 test('SC-REQ-TAB-01 旧测试用例页签快照恢复', async t => {
   // 输入：【文件】一个真实需求；【浏览状态】当前项目的历史快照 drawer.tab 为 test-cases.md；【界面】刷新页面恢复详情。
-  const a = item(1);
-  const f = await openBoard(t, boardData({ items: [a] }));
-  await restoreDrawer(f, PROJECT_ROOT, a.id, 'test-cases.md');
+  const a = t_item(1);
+  const f = await t_openBoard(t, t_boardData({ items: [a] }));
+  await f_restoreDrawer(f, t_PROJECT_ROOT, a.id, 'test-cases.md');
   const cases = f.page.locator('#drawer [data-tab="cases"]');
   await expect(cases).toHaveClass(/active/);
   await expect(cases).toHaveAttribute('aria-selected', 'true');
@@ -39,9 +39,9 @@ test('SC-REQ-TAB-01 旧测试用例页签快照恢复', async t => {
  */
 test('SC-REQ-TAB-02 当前 cases 页签快照恢复', async t => {
   // 输入：【浏览状态】快照 drawer.tab 为 cases；【界面】刷新恢复详情。
-  const a = item(1);
-  const f = await openBoard(t, boardData({ items: [a] }));
-  await restoreDrawer(f, PROJECT_ROOT, a.id, 'cases');
+  const a = t_item(1);
+  const f = await t_openBoard(t, t_boardData({ items: [a] }));
+  await f_restoreDrawer(f, t_PROJECT_ROOT, a.id, 'cases');
   const cases = f.page.locator('#drawer [data-tab="cases"]');
   await expect(cases).toHaveClass(/active/);
   await expect(cases).toHaveAttribute('aria-selected', 'true');
@@ -56,9 +56,9 @@ test('SC-REQ-TAB-02 当前 cases 页签快照恢复', async t => {
  */
 test('SC-REQ-TAB-03 失效页签快照回落基本信息', async t => {
   // 输入：【浏览状态】快照 drawer.tab 为未知值 unknown.md；【界面】刷新恢复详情。
-  const a = item(1);
-  const f = await openBoard(t, boardData({ items: [a] }));
-  await restoreDrawer(f, PROJECT_ROOT, a.id, 'unknown.md');
+  const a = t_item(1);
+  const f = await t_openBoard(t, t_boardData({ items: [a] }));
+  await f_restoreDrawer(f, t_PROJECT_ROOT, a.id, 'unknown.md');
   const info = f.page.locator('#drawer [data-tab="info"]');
   await expect(info).toHaveClass(/active/);
   await expect(info).toHaveAttribute('aria-selected', 'true');
@@ -75,9 +75,9 @@ test('SC-REQ-TAB-03 失效页签快照回落基本信息', async t => {
  */
 test('SC-REQ-TAB-04 有效文档页签快照恢复', async t => {
   // 输入：【文件】条目含 design.md；【浏览状态】快照 drawer.tab 为 design.md；【界面】刷新恢复详情。
-  const a = item(1, { docs: { 'design.md': '# 设计\n\n设计说明内容。\n' } });
-  const f = await openBoard(t, boardData({ items: [a] }));
-  await restoreDrawer(f, PROJECT_ROOT, a.id, 'design.md');
+  const a = t_item(1, { docs: { 'design.md': '# 设计\n\n设计说明内容。\n' } });
+  const f = await t_openBoard(t, t_boardData({ items: [a] }));
+  await f_restoreDrawer(f, t_PROJECT_ROOT, a.id, 'design.md');
   const design = f.page.locator('#drawer [data-tab="design.md"]');
   await expect(design).toHaveClass(/active/);
   await expect(design).toHaveAttribute('aria-selected', 'true');
@@ -95,13 +95,13 @@ test('SC-REQ-TAB-04 有效文档页签快照恢复', async t => {
  */
 test('SC-REQ-TAB-05 页签序列与文案规则', async t => {
   // 输入：【文件】条目含 design.md/licenses.md/test-report.md 三文档；【界面】打开详情抽屉读取页签序列与文案。
-  const a = item(1, { docs: {
+  const a = t_item(1, { docs: {
     'design.md': '# 设计\n\n设计正文。\n',
     'licenses.md': '# 开源许可\n\nMIT 许可。\n',
     'test-report.md': '# 测试报告\n\n报告正文。\n',
   } });
-  const f = await openBoard(t, boardData({ items: [a] }));
-  await restoreDrawer(f, PROJECT_ROOT, a.id, 'design.md');
+  const f = await t_openBoard(t, t_boardData({ items: [a] }));
+  await f_restoreDrawer(f, t_PROJECT_ROOT, a.id, 'design.md');
   // 预期 1：页签序列——info 固定首位，README/design 固定，licenses 插设计之后，cases/coverage
   // 固定结构化页签（证据空态不隐藏）；「测试报告」页签已删除，test-report.md 文档存在也不出现；
   // disc 随讨论模块暂态隐藏不出现在序列中

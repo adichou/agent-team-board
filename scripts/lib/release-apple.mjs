@@ -15,17 +15,19 @@
 //     跟踪区分 待审核/审核中/被拒（保留原因）/待开发者发布/处理中/已上线，仅已上线标成功。
 
 import fs from 'litenvi-node/lite-fs.mjs';
-import os from 'node:os';
+import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import https from 'node:https';
-import { spawn } from 'node:child_process';
+import liteHttp from 'litenvi-node/lite-http.mjs';
+const https = { request: liteHttp.httpsRequest, get: liteHttp.httpsGet };
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+const { spawn } = liteChildProcess;
 import {
-  readRun, mutateRun, appendStageLog, scrubSecrets, pushEvidence, saveSkuMapping, readSkuMap, APPLE_STAGES,
+  i_readRun, i_mutateRun, i_appendStageLog, i_scrubSecrets, i_pushEvidence, i_saveSkuMapping, i_readSkuMap, i_APPLE_STAGES,
 } from './release-store.mjs';
-import { realExec } from './release-git.mjs';
+import { i_realExec } from './release-git.mjs';
 
-export class AppleStageError extends Error {
+class f_AppleStageError extends Error {
   constructor(message, kind = 'error', result = null) {
     super(message);
     this.kind = kind;
@@ -43,19 +45,19 @@ async function f_stageLocate(ctx) {
   const info = await adapter.locateApp({ projectRoot: ctx.projectRoot, config: run.config });
   const targets = Array.isArray(info.targets) ? info.targets : [];
   if (!targets.length) {
-    throw new AppleStageError('未在工程中定位到任何 target（Bundle ID 解析失败）：请确认 project/workspace 与 scheme', 'no-target');
+    throw new f_AppleStageError('未在工程中定位到任何 target（Bundle ID 解析失败）：请确认 project/workspace 与 scheme', 'no-target');
   }
   let chosen;
   if (targets.length > 1 && !run.config.target) {
     const list = targets.map((t) => `${t.name}（${t.bundleId}）`).join('、');
-    throw new AppleStageError(`工程包含多个 target，匹配歧义：${list}。请在运行配置中显式选择 target（不误选）`, 'ambiguous', { targets });
+    throw new f_AppleStageError(`工程包含多个 target，匹配歧义：${list}。请在运行配置中显式选择 target（不误选）`, 'ambiguous', { targets });
   }
   chosen = run.config.target ? targets.find((t) => t.name === run.config.target) : targets[0];
   if (!chosen) {
-    throw new AppleStageError(`配置的 target「${run.config.target}」不存在：可选 ${targets.map((t) => t.name).join('、')}`, 'no-target');
+    throw new f_AppleStageError(`配置的 target「${run.config.target}」不存在：可选 ${targets.map((t) => t.name).join('、')}`, 'no-target');
   }
   // SKU：配置显式 > app.yaml 匹配 > 已存映射；首次无登记收集（默认 Bundle ID）并持久化
-  const map = readSkuMap(ctx.dataDir);
+  const map = i_readSkuMap(ctx.dataDir);
   let sku = run.config.sku || info.matchedSku || map[chosen.bundleId]?.sku || null;
   let collected = false;
   let isDefault = false;
@@ -63,9 +65,9 @@ async function f_stageLocate(ctx) {
     sku = chosen.bundleId; // 默认 Bundle ID
     isDefault = !(run.config.sku || info.matchedSku);
     collected = true;
-    saveSkuMapping(ctx.dataDir, { bundleId: chosen.bundleId, sku, isDefault });
+    i_saveSkuMapping(ctx.dataDir, { bundleId: chosen.bundleId, sku, isDefault });
     ctx.log(`SKU 首次收集：${chosen.bundleId} → ${sku}${isDefault ? '（默认 Bundle ID，可后续修订）' : ''}`);
-    pushEvidence(run, 'sku-collect', `SKU 首次收集：${chosen.bundleId} → ${sku}${isDefault ? '（默认 Bundle ID）' : ''}`);
+    i_pushEvidence(run, 'sku-collect', `SKU 首次收集：${chosen.bundleId} → ${sku}${isDefault ? '（默认 Bundle ID）' : ''}`);
   }
   ctx.log(`定位：target ${chosen.name}，Bundle ID ${chosen.bundleId}，SKU ${sku}`);
   return { bundleId: chosen.bundleId, sku, target: chosen.name, targets: targets.map((t) => ({ name: t.name, bundleId: t.bundleId })), skuCollected: collected };
@@ -76,11 +78,11 @@ async function f_stageEnvCredentials(ctx) {
   const env = await adapter.checkEnv();
   const issues = [...(env.issues || [])];
   if (!env.ok) {
-    throw new AppleStageError(`环境检查未通过：\n- ${issues.join('\n- ') || '未知问题'}`, 'env');
+    throw new f_AppleStageError(`环境检查未通过：\n- ${issues.join('\n- ') || '未知问题'}`, 'env');
   }
   const cred = await adapter.checkCredentials();
   if (!cred.configured) {
-    throw new AppleStageError(
+    throw new f_AppleStageError(
       `ASC 凭据未配置：${(cred.issues || []).join('；') || '未找到凭据'}。请参考 ~/.appstoreconnect/config.json（含 key id / issuer id / 私钥路径）完成配置；凭据内容不会进入看板数据或日志`,
       'credentials',
       { reference: cred.reference || '~/.appstoreconnect/config.json' },
@@ -97,7 +99,7 @@ async function f_stageMaterials(ctx) {
   const m = await adapter.checkMaterials({ sku: locate.sku, projectRoot: ctx.projectRoot, config: run.config });
   if (!m.ok) {
     const lines = (m.issues || []).map((i) => `${i.kind ? `[${i.kind}] ` : ''}${i.message}`);
-    throw new AppleStageError(`资料与合规校验未通过：\n- ${lines.join('\n- ') || '未知问题'}`, 'materials');
+    throw new f_AppleStageError(`资料与合规校验未通过：\n- ${lines.join('\n- ') || '未知问题'}`, 'materials');
   }
   ctx.log(`资料就绪：截图 ${(m.summary?.screenshots ?? '?')} 张；隐私清单 ${m.summary?.privacyManifest ? '已含' : '—'}；加密声明 ${m.summary?.encryptionDeclared ? '已声明' : '—'}（材料沿用 SKU 目录，只留摘要与指纹）`);
   return { summary: m.summary || null, fingerprints: m.fingerprints || [] };
@@ -110,22 +112,22 @@ async function f_stageBuild(ctx) {
   // 产物必须可追溯到源提交：工程须为 Git 仓库
   const gitOut = await exec('git', ['rev-parse', 'HEAD'], { cwd: ctx.projectRoot, timeoutMs: 15000 });
   if (gitOut.code !== 0) {
-    throw new AppleStageError('工程不是 Git 仓库：构建产物无法追溯到源提交（必须先纳入 Git）', 'no-git');
+    throw new f_AppleStageError('工程不是 Git 仓库：构建产物无法追溯到源提交（必须先纳入 Git）', 'no-git');
   }
   const sourceOid = gitOut.stdout.trim();
   // 重复版本 build 检测
   const cmp = await adapter.compareBuild({ sku: locate.sku, version, build });
   if (cmp && cmp.exists) {
-    throw new AppleStageError(`ASC 已存在版本 ${version} (${build}) 的构建：请递增 build 号（重复构建可检测，不盲目重传）`, 'duplicate-build');
+    throw new f_AppleStageError(`ASC 已存在版本 ${version} (${build}) 的构建：请递增 build 号（重复构建可检测，不盲目重传）`, 'duplicate-build');
   }
   const b = await adapter.build({ config: run.config, sourceOid, sku: locate.sku });
   if (!b.ok) {
-    throw new AppleStageError(`构建失败：\n- ${(b.issues || []).join('\n- ') || '未知问题'}`, 'build-failed');
+    throw new f_AppleStageError(`构建失败：\n- ${(b.issues || []).join('\n- ') || '未知问题'}`, 'build-failed');
   }
   const envStage = run.stages.find((s) => s.key === 'env-credentials')?.result || {};
   const identity = `${run.config.platform} ${version} (${build}) @ ${sourceOid.slice(0, 10)}`;
   ctx.log(`构建完成：${b.artifact.path}（${b.artifact.digest}，${b.artifact.sizeBytes}B）；身份 ${identity}（产物留本地）`);
-  pushEvidence(run, 'build', `产物指纹 ${b.artifact.digest}（源提交 ${sourceOid.slice(0, 10)}）`, { sourceOid, digest: b.artifact.digest });
+  i_pushEvidence(run, 'build', `产物指纹 ${b.artifact.digest}（源提交 ${sourceOid.slice(0, 10)}）`, { sourceOid, digest: b.artifact.digest });
   return { artifact: b.artifact, sourceOid, xcodeVersion: envStage.xcodeVersion || null, identity };
 }
 
@@ -147,14 +149,14 @@ async function f_stageUpload(ctx) {
       return { uploadId, state: 'VALID', note: '查询确认已有上传为 VALID（未重复上传）' };
     }
     if (firstQuery.state === 'INVALID') {
-      throw new AppleStageError(`上传处理失败（INVALID）：${firstQuery.reason || '未知原因'}`, 'upload-invalid', { uploadId });
+      throw new f_AppleStageError(`上传处理失败（INVALID）：${firstQuery.reason || '未知原因'}`, 'upload-invalid', { uploadId });
     }
   } else {
     const up = await adapter.upload({ artifact: build.artifact, config: run.config, sku: locate.sku });
     uploadId = up.uploadId;
     ctx.log(`已上传（标识 ${uploadId}）：等待 Apple 处理`);
   }
-  pushEvidence(run, 'upload', `上传标识 ${uploadId}`, { uploadId });
+  i_pushEvidence(run, 'upload', `上传标识 ${uploadId}`, { uploadId });
 
   const deadline = Date.now() + (firstQuery ? 0 : maxMs);
   for (;;) {
@@ -165,10 +167,10 @@ async function f_stageUpload(ctx) {
       return { uploadId, state: 'VALID' };
     }
     if (q.state === 'INVALID') {
-      throw new AppleStageError(`上传处理失败（INVALID）：${q.reason || '未知原因'}`, 'upload-invalid', { uploadId });
+      throw new f_AppleStageError(`上传处理失败（INVALID）：${q.reason || '未知原因'}`, 'upload-invalid', { uploadId });
     }
     if (Date.now() >= deadline) {
-      throw new AppleStageError(
+      throw new f_AppleStageError(
         '等待 Apple 处理超时：保持可恢复状态，可重试（重试将先按应用/版本/build 查询已有上传，不重复上传）',
         'wait-timeout',
         { uploadId, waitedMs: maxMs },
@@ -184,7 +186,7 @@ async function f_stageSubmissionCheck(ctx) {
   const c = await adapter.checkSubmissionReadiness({ sku: locate.sku, version: run.config.version, config: run.config });
   if (!c.ok) {
     const missing = (c.missing || []).map((m) => (typeof m === 'string' ? m : m.message));
-    throw new AppleStageError(
+    throw new f_AppleStageError(
       `提审前检查未完成：\n- ${missing.join('\n- ') || '未知缺项'}\nAPI 无法设置的项目请在 ASC 人工处理（${c.ascEntry || 'https://appstoreconnect.apple.com'}），完成前阻塞后续`,
       'submission-check',
       { missing },
@@ -209,14 +211,14 @@ async function f_stageReviewData(ctx) {
     uploadId: upload.uploadId, config: run.config,
   });
   if (r.issues && r.issues.length) {
-    throw new AppleStageError(`审核数据准备失败：\n- ${r.issues.join('\n- ')}`, 'review-data');
+    throw new f_AppleStageError(`审核数据准备失败：\n- ${r.issues.join('\n- ')}`, 'review-data');
   }
   if (!r.verified) {
-    throw new AppleStageError('审核数据查询回验未通过（以 ASC 实际状态为准）', 'review-data');
+    throw new f_AppleStageError('审核数据查询回验未通过（以 ASC 实际状态为准）', 'review-data');
   }
   const ascEntry = r.ascEntry || sub.ascEntry || null;
   ctx.log(`审核数据就绪：版本${r.versionCreated ? '已创建' : '复用已存在'}、构建已绑定、回验通过 → 待人工提审（${ascEntry}）`);
-  pushEvidence(run, 'review-data', `版本${r.versionCreated ? '创建' : '复用'}并绑定构建 ${run.config.version} (${run.config.build})，回验通过`);
+  i_pushEvidence(run, 'review-data', `版本${r.versionCreated ? '创建' : '复用'}并绑定构建 ${run.config.version} (${run.config.build})，回验通过`);
   // 完成后停在待人工提审：最终 Submit for Review 由用户在 ASC 手动操作（模块不调用提审接口）
   run.status = 'waiting-manual';
   return { versionCreated: !!r.versionCreated, bound: !!r.bound, verified: true, ascEntry };
@@ -232,23 +234,23 @@ const STAGE_IMPLS = {
   'review-data': f_stageReviewData,
 };
 
-const STAGE_KEYS = APPLE_STAGES.map((s) => s.key);
+const STAGE_KEYS = i_APPLE_STAGES.map((s) => s.key);
 
 /* ---------- 流水线驱动 ---------- */
 
 // 执行 Apple 流水线：默认 locate→review-data（track 阶段由用户人工提审后经 refreshTrack 跟踪）；
 // through=materials 为预检（只读，不上传）；from 指定起点（重试场景配合 store.resetForRetry）。
-export async function runApplePipeline({
+export async function i_runApplePipeline({
   dataDir, projectRoot, runId, adapter, exec, wait = { pollMs: 2000, maxMs: 600000 },
   through = 'review-data', from = null, refreshTrack = false,
 }) {
-  if (!exec) exec = realExec();
-  if (refreshTrack) return refreshAppleTrack({ dataDir, runId, adapter });
+  if (!exec) exec = i_realExec();
+  if (refreshTrack) return f_refreshAppleTrack({ dataDir, runId, adapter });
   const throughIdx = STAGE_KEYS.indexOf(through);
   if (throughIdx === -1) throw new Error(`未知 Apple 阶段：${through}`);
   const precheckOnly = through === 'materials';
 
-  let run = mutateRun(dataDir, runId, (r) => {
+  let run = i_mutateRun(dataDir, runId, (r) => {
     r.status = precheckOnly ? 'prechecking' : 'running';
     // 模拟适配器运行显式标注 simulated（不表述为真实上传成功）
     r.simulated = adapter.real === true ? false : true;
@@ -261,24 +263,24 @@ export async function runApplePipeline({
       const stageDef = run.stages.find((s) => s.key === key);
       if (!stageDef || stageDef.status === 'done' || stageDef.status === 'skipped') continue;
       // 取消后续阶段：每阶段执行前核对最新状态（外部取消请求即时生效）
-      const disk = readRun(dataDir, runId);
+      const disk = i_readRun(dataDir, runId);
       if (disk.status === 'canceled') return disk;
-      run = mutateRun(dataDir, runId, (r) => {
+      run = i_mutateRun(dataDir, runId, (r) => {
         const s = r.stages.find((x) => x.key === key);
         s.status = 'running';
         s.startedAt = new Date().toISOString();
       }, { by: 'board', action: `stage:${key}:start` });
       const ctx = {
         dataDir, projectRoot, adapter, exec, wait,
-        run: readRun(dataDir, runId),
-        log: (line) => appendStageLog(dataDir, runId, key, line),
+        run: i_readRun(dataDir, runId),
+        log: (line) => i_appendStageLog(dataDir, runId, key, line),
       };
       try {
         const ctxRun = ctx.run;
         const evidenceBefore = ctxRun.evidence.length;
         const result = await STAGE_IMPLS[key](ctx);
         const stageEvidence = ctxRun.evidence.slice(evidenceBefore);
-        run = mutateRun(dataDir, runId, (r) => {
+        run = i_mutateRun(dataDir, runId, (r) => {
           const s = r.stages.find((x) => x.key === key);
           s.status = 'done';
           s.endedAt = new Date().toISOString();
@@ -289,22 +291,22 @@ export async function runApplePipeline({
           }
         }, { by: 'board', action: `stage:${key}:done` });
       } catch (e) {
-        const result = e instanceof AppleStageError ? e.stageResult : null;
-        run = mutateRun(dataDir, runId, (r) => {
+        const result = e instanceof f_AppleStageError ? e.stageResult : null;
+        run = i_mutateRun(dataDir, runId, (r) => {
           const s = r.stages.find((x) => x.key === key);
           s.status = 'failed';
           s.endedAt = new Date().toISOString();
-          s.error = { message: scrubSecrets(e.message || String(e)), kind: e instanceof AppleStageError ? e.kind : 'error' };
+          s.error = { message: i_scrubSecrets(e.message || String(e)), kind: e instanceof f_AppleStageError ? e.kind : 'error' };
           if (result) s.result = { ...(s.result || {}), ...result };
           r.status = 'failed';
         }, { by: 'board', action: `stage:${key}:failed` });
-        appendStageLog(dataDir, runId, key, `阶段失败（${e instanceof AppleStageError ? e.kind : 'error'}）：${e.message}`);
+        i_appendStageLog(dataDir, runId, key, `阶段失败（${e instanceof f_AppleStageError ? e.kind : 'error'}）：${e.message}`);
         return run;
       }
     }
   }
 
-  return mutateRun(dataDir, runId, (r) => {
+  return i_mutateRun(dataDir, runId, (r) => {
     const rd = r.stages.find((x) => x.key === 'review-data');
     if (precheckOnly) {
       if (r.status === 'prechecking') r.status = 'draft';
@@ -323,8 +325,8 @@ const RELEASE_STATE_LABEL = {
   pending_release: '待开发者发布', processing: '处理中', released: '已上线',
 };
 
-export async function refreshAppleTrack({ dataDir, runId, adapter }) {
-  const run0 = readRun(dataDir, runId);
+async function f_refreshAppleTrack({ dataDir, runId, adapter }) {
+  const run0 = i_readRun(dataDir, runId);
   if (run0.status !== 'waiting-manual' && run0.status !== 'succeeded') {
     return run0; // 未到跟踪阶段：刷新为只读操作，不改状态
   }
@@ -334,8 +336,8 @@ export async function refreshAppleTrack({ dataDir, runId, adapter }) {
   const st = await adapter.fetchReleaseStatus({ sku: locate.sku, version: run0.config.version, config: run0.config });
   const state = st.reviewState;
   const label = RELEASE_STATE_LABEL[state] || state;
-  appendStageLog(dataDir, runId, 'track', `刷新审核状态：${label}${st.rejectionNotes ? `（${st.rejectionNotes}）` : ''}`);
-  return mutateRun(dataDir, runId, (r) => {
+  i_appendStageLog(dataDir, runId, 'track', `刷新审核状态：${label}${st.rejectionNotes ? `（${st.rejectionNotes}）` : ''}`);
+  return i_mutateRun(dataDir, runId, (r) => {
     const t = r.stages.find((x) => x.key === 'track');
     t.result = { ...(t.result || {}), reviewState: state, reviewStateLabel: label, ascEntry: st.ascEntry || ascEntry, rejectionNotes: st.rejectionNotes || null, checkedAt: new Date().toISOString() };
     if (state === 'released') {
@@ -343,7 +345,7 @@ export async function refreshAppleTrack({ dataDir, runId, adapter }) {
       t.status = 'done';
       t.endedAt = new Date().toISOString();
       r.status = 'succeeded';
-      pushEvidence(r, 'track', '商店已上线（查询确认）');
+      i_pushEvidence(r, 'track', '商店已上线（查询确认）');
     } else if (state === 'rejected') {
       // 被拒保留原因；修订版本应启动关联新运行（parentId）
       t.status = 'failed';
@@ -381,7 +383,7 @@ function f_runTool(cmd, args, { timeoutMs = 120000 } = {}) {
 // BUG-20260930-003：node:crypto 对 EC 密钥输出 ASN.1 DER 签名（SEQUENCE 包 r/s 两个
 // INTEGER），而 RFC 7518 §3.4 规定 JWS ES256 签名为 raw 格式（r‖s 各 32 字节大端拼接，
 // 共 64 字节）——Apple 服务端按规范校验，DER 直接 401。纯函数导出供测试。
-export function derToJwsRaw(der) {
+function f_derToJwsRaw(der) {
   const buf = Buffer.isBuffer(der) ? der : Buffer.from(der);
   let off = 0;
   const expectTag = (tag, what) => {
@@ -414,13 +416,13 @@ export function derToJwsRaw(der) {
   return Buffer.concat(parts);
 }
 
-export function makeAscJwt({ keyId, issuerId, privateKeyPem }) {
+export function i_makeAscJwt({ keyId, issuerId, privateKeyPem }) {
   const enc = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
   const header = enc({ alg: 'ES256', kid: keyId, typ: 'JWT' });
   const now = Math.floor(Date.now() / 1000);
   const payload = enc({ iss: issuerId, iat: now, exp: now + 1200, aud: 'appstoreconnect-v1' });
   const der = crypto.createSign('SHA256').update(`${header}.${payload}`).sign(privateKeyPem);
-  const signature = derToJwsRaw(der).toString('base64url'); // DER → JWS raw（64 字节）
+  const signature = f_derToJwsRaw(der).toString('base64url'); // DER → JWS raw（64 字节）
   return `${header}.${payload}.${signature}`;
 }
 
@@ -429,7 +431,7 @@ export function makeAscJwt({ keyId, issuerId, privateKeyPem }) {
 // 完成判定以 processingState 为准：VALID → 成功；INVALID → 失败（带 processingError）；
 // 其余（含 PROCESSING / 未知枚举 / 缺字段）→ 继续等待；查询不到构建（非 200 / 空列表）
 // 维持「尚不可见」等待语义。
-export function ascBuildProcessingState(r) {
+function f_ascBuildProcessingState(r) {
   if (!r || r.status !== 200 || !r.json || !r.json.data || !r.json.data.length) {
     return { state: 'PROCESSING', note: `尚不可见（HTTP ${r ? r.status : 0}）` };
   }
@@ -440,7 +442,7 @@ export function ascBuildProcessingState(r) {
     : { state: st === 'INVALID' ? 'INVALID' : 'PROCESSING', reason: st === 'INVALID' ? (attrs.processingError || 'Apple 处理失败') : null };
 }
 
-export function ascGet(host, jwt, urlPath) {
+export function i_ascGet(host, jwt, urlPath) {
   return new Promise((resolve, reject) => {
     const req = https.request({
       hostname: host, path: urlPath, method: 'GET',
@@ -451,7 +453,7 @@ export function ascGet(host, jwt, urlPath) {
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => {
         let json = null;
-        try { json = JSON.parse(Buffer.concat(chunks).toString() || '{}'); } catch { /* 非 JSON */ }
+        try { json = JSON.parse(Buffer.concat(chunks).toString() || '{}'); } catch { json = null; } // 非 JSON 响应（HTML 错误页/空体）：按无响应体处理，由调用方按 status 判定
         resolve({ status: res.statusCode, json });
       });
     });
@@ -463,7 +465,7 @@ export function ascGet(host, jwt, urlPath) {
 
 // REQ-20260929-004：ASC 写请求助手（POST / PATCH / DELETE，与 ascGet 同响应形态）——
 // beta-flow 的版本创建 / 元信息填写 / 加密声明 / 构建关联经此调用；错误不吞（如实回报）。
-export function ascRequest(host, jwt, urlPath, method, body) {
+export function i_ascRequest(host, jwt, urlPath, method, body) {
   return new Promise((resolve, reject) => {
     const payload = body == null ? '' : JSON.stringify(body);
     const req = https.request({
@@ -478,7 +480,7 @@ export function ascRequest(host, jwt, urlPath, method, body) {
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => {
         let json = null;
-        try { json = JSON.parse(Buffer.concat(chunks).toString() || '{}'); } catch { /* 非 JSON */ }
+        try { json = JSON.parse(Buffer.concat(chunks).toString() || '{}'); } catch { json = null; } // 非 JSON 响应（HTML 错误页/空体）：按无响应体处理，由调用方按 status 判定
         resolve({ status: res.statusCode, json });
       });
     });
@@ -508,7 +510,7 @@ function f_parseAppYaml(text) {
 //     指向的 pbxproj 缺失由调用方如实报「未定位到任何 target」）；
 //   - 否则在 projDir 一层目录内搜 *.xcodeproj/project.pbxproj（按名排序，确定性取第一个）；
 //   - 找不到返回 null——不静默降级。
-export function findXcodeProject(projDir) {
+export function i_findXcodeProject(projDir) {
   const dir = String(projDir || '');
   if (!dir) return null;
   // 显式 .xcodeproj 目录
@@ -524,7 +526,9 @@ export function findXcodeProject(projDir) {
     for (const name of names) {
       if (fs.existsSync(path.join(dir, name, 'project.pbxproj'))) return path.join(dir, name);
     }
-  } catch { /* 目录不存在或不可读 → null */ }
+  } catch {
+    return null; // 目录不存在或不可读：按未找到处理
+  }
   return null;
 }
 
@@ -541,15 +545,15 @@ function f_pbxprojEntries(sectionText) {
   const re = /([0-9A-Fa-f]{24})\s*\/\* (.*?) \*\/\s*=\s*\{/g;
   let m;
   while ((m = re.exec(text)) !== null) {
-    const start = re.lastIndex;
+    const i_start = re.lastIndex;
     let depth = 1;
-    let i = start;
+    let i = i_start;
     for (; i < text.length && depth > 0; i += 1) {
       const ch = text[i];
       if (ch === '{') depth += 1;
       else if (ch === '}') depth -= 1;
     }
-    out.push({ guid: m[1], label: m[2], body: text.slice(start, Math.max(start, i - 1)) });
+    out.push({ guid: m[1], label: m[2], body: text.slice(i_start, Math.max(i_start, i - 1)) });
     re.lastIndex = i; // 从闭合括号之后继续（嵌套条目不计入顶层）
   }
   return out;
@@ -565,7 +569,7 @@ function f_pbxprojValue(body, key) {
 
 // entitlements 键 → ASC bundleIdCapabilities 能力映射（对账口径；keys 按序尝试，命中即止）。
 // 声明的值（容器 / 组 / 域名等）随行保留，供预检错误信息与修复指引引用。
-export const ENTITLEMENT_CAPABILITY_RULES = [
+const f_ENTITLEMENT_CAPABILITY_RULES = [
   { keys: ['com.apple.developer.icloud-container-identifiers', 'com.apple.developer.icloud-services', 'com.apple.developer.ubiquity-container-identifiers', 'com.apple.developer.ubiquity-kvstore-identifier'], capability: 'ICLOUD', label: 'iCloud' },
   { keys: ['aps-environment'], capability: 'PUSH_NOTIFICATIONS', label: '推送通知（Push Notifications）' },
   { keys: ['com.apple.developer.associated-domains'], capability: 'ASSOCIATED_DOMAINS', label: '关联域名（Associated Domains）' },
@@ -578,7 +582,7 @@ export const ENTITLEMENT_CAPABILITY_RULES = [
 // bundleIdCapabilities 枚举内、可经 POST 启用的能力白名单（2026-09-30 现场实测口径：
 // POST 启用 ICLOUD 返回 201；枚举含 ICLOUD / PUSH_NOTIFICATIONS / ASSOCIATED_DOMAINS /
 // SIRIKIT / WALLET 等）。APP_GROUPS 等不在枚举内——指引网页 / Xcode 人工开启。
-export const ASC_FIXABLE_CAPABILITIES = ['ICLOUD', 'PUSH_NOTIFICATIONS', 'ASSOCIATED_DOMAINS', 'SIRIKIT', 'WALLET'];
+export const i_ASC_FIXABLE_CAPABILITIES = ['ICLOUD', 'PUSH_NOTIFICATIONS', 'ASSOCIATED_DOMAINS', 'SIRIKIT', 'WALLET'];
 
 const f_escapeRegExp = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const f_unescapeXml = (s) => String(s)
@@ -609,9 +613,9 @@ function f_plistEntryOf(text, key) {
 
 // 解析 entitlements 文本为能力类声明清单：[{ capability, label, values }]（values = 声明的
 // 容器 / 组 / 域名等；非能力类键与无法解析的文本一律返回空——预检直通，不虚构）。
-export function parseEntitlementsCapabilities(text) {
+export function i_parseEntitlementsCapabilities(text) {
   const out = [];
-  for (const rule of ENTITLEMENT_CAPABILITY_RULES) {
+  for (const rule of f_ENTITLEMENT_CAPABILITY_RULES) {
     for (const key of rule.keys) {
       const v = f_plistEntryOf(text, key);
       if (v == null) continue;
@@ -624,11 +628,11 @@ export function parseEntitlementsCapabilities(text) {
 
 // 能力对账（纯函数）：entitlements 声明 vs App ID 已启用能力（大小写不敏感）→ 缺失清单，
 // 逐项标注是否可经 ASC API（bundleIdCapabilities 白名单）自动修复。
-export function reconcileCapabilities({ declared, enabled }) {
+export function i_reconcileCapabilities({ declared, enabled }) {
   const enabledSet = new Set((enabled || []).map((x) => String(x).toUpperCase()));
   return (declared || [])
     .filter((d) => !enabledSet.has(String(d.capability).toUpperCase()))
-    .map((d) => ({ capability: d.capability, label: d.label || d.capability, values: d.values || [], fixable: ASC_FIXABLE_CAPABILITIES.includes(d.capability) }));
+    .map((d) => ({ capability: d.capability, label: d.label || d.capability, values: d.values || [], fixable: i_ASC_FIXABLE_CAPABILITIES.includes(d.capability) }));
 }
 
 // xcodebuild 常见签名错误模式匹配 → 中文操作指引（只追加，不改写不吞掉原始错误；未命中返回
@@ -637,7 +641,7 @@ export function reconcileCapabilities({ declared, enabled }) {
 //   2) No profiles for 'X' were found（自动签名 / Team / 账号 membership）；
 //   3) No signing certificate … found（证书安装与信任）；
 //   4) requires … iCloudContainerEnvironment（ExportOptions 缺 iCloud 环境值）。
-export function signingErrorGuide(text) {
+function f_signingErrorGuide(text) {
   const src = String(text || '');
   if (!src) return null;
   if (/doesn't include .{0,160}?(capability|entitlements)/i.test(src) || /doesn't support .{0,160}?entitlements/i.test(src)) {
@@ -673,7 +677,7 @@ function f_pbxprojGuidList(body, key) {
 //   供 build 前签名能力预检解析能力类声明）。
 // 返回 [{ name, bundleId, productType, sdk, developmentTeam, signingStyle, entitlements }]，app target
 // （productType com.apple.product-type.application）优先排序，同类保持文件出现顺序；解析不到返回空。
-export function parsePbxprojTargets(text) {
+export function i_parsePbxprojTargets(text) {
   const src = String(text || '');
   const nativeTargets = f_pbxprojEntries(f_pbxprojSection(src, 'PBXNativeTarget')).map((e) => ({
     name: f_pbxprojValue(e.body, 'name') || e.label,
@@ -754,15 +758,15 @@ async function f_resolveExportMethod() {
 //   - DEVELOPMENT_TEAM 无法解析时如实报错（提示补显式文件或工程签名配置），不静默生成错误配置；
 //   - uploadSymbols=true、destination=export；method 见 resolveExportMethod。
 // 生成的文件由适配器 build 写入构建临时目录（与 xcarchive 同目录，不进使用方项目）。
-export async function deriveDefaultExportOptions({ projectRoot, project, scheme }) {
+export async function i_deriveDefaultExportOptions({ projectRoot, project, scheme }) {
   const base = project || projectRoot || '.';
   const abs = path.isAbsolute(base) ? base : path.resolve(projectRoot || '.', base);
-  const xcodeproj = findXcodeProject(abs);
+  const xcodeproj = i_findXcodeProject(abs);
   const pbxPath = xcodeproj && path.join(xcodeproj, 'project.pbxproj');
   if (!pbxPath || !fs.existsSync(pbxPath)) {
     throw new Error('未定位到 Xcode 工程（project.pbxproj）：无法自动生成 ExportOptions。请在项目根添加显式 ExportOptions.plist（含签名与分发方式）');
   }
-  const targets = parsePbxprojTargets(fs.readFileSync(pbxPath, 'utf8'));
+  const targets = i_parsePbxprojTargets(fs.readFileSync(pbxPath, 'utf8'));
   const tt = targets.find((x) => x.name === scheme)
     || targets.find((x) => x.productType === 'com.apple.product-type.application')
     || targets[0]
@@ -783,7 +787,7 @@ export async function deriveDefaultExportOptions({ projectRoot, project, scheme 
 // 前调用：失败遗留目录保留最近一次供排查，更早的清理；只动 beta 目录，不动发布流水线留本地
 // 追溯的构建产物目录（atb-release-xc-<ts>，无 -beta- 标记）。上传成功后的本次目录由
 // pushBetaBuild 即时清理。tmpDir 参数供测试注入隔离目录。
-export function pruneBetaBuildDirs({ tmpDir = os.tmpdir() } = {}) {
+export function i_pruneBetaBuildDirs({ tmpDir = os.tmpdir() } = {}) {
   let entries;
   try {
     entries = fs.readdirSync(tmpDir, { withFileTypes: true });
@@ -796,18 +800,20 @@ export function pruneBetaBuildDirs({ tmpDir = os.tmpdir() } = {}) {
     const p = path.join(tmpDir, e.name);
     try {
       dirs.push({ p, mtime: fs.statSync(p).mtimeMs });
-    } catch { /* 已消失 */ }
+    } catch {
+      continue; // 临时目录已消失（并发清理）：跳过该目录
+    }
   }
   dirs.sort((a, b) => b.mtime - a.mtime);
   for (const d of dirs.slice(1)) { // 保留最近一次（供排查），更早清理
-    try { fs.rmSync(d.p, { recursive: true, force: true }); } catch { /* 清理失败不阻塞 */ }
+    try { fs.rmSync(d.p, { recursive: true, force: true }); } catch (error) { console.warn(`临时构建目录清理失败（不阻塞）：${error.message}`); }
   }
 }
 
 // BUG-20260930-001：ASC 私钥路径规范化（导出纯函数供测试）——`~` / `~/` 前缀展开到
 // os.homedir()（不做 shell 级 tilde-expansion，如 ~user/，与主流工具一致）；相对路径
 // 锚定 config.json 所在目录解析（原先按进程 cwd，行为不可预期）；绝对路径原样；空值 null。
-export function resolveAscKeyPath(ascConfigPath, keyPath) {
+function f_resolveAscKeyPath(ascConfigPath, keyPath) {
   const raw = String(keyPath == null ? '' : keyPath).trim();
   if (!raw) return null;
   if (raw === '~') return os.homedir();
@@ -820,7 +826,7 @@ export function resolveAscKeyPath(ascConfigPath, keyPath) {
 // 认证 `--api-key <KEYID> --api-issuer <ISSUERID>`；仅指定 KEYID（不带路径）时 altool 才会在
 // ./private_keys、~/private_keys、~/.private_keys、~/.appstoreconnect/private_keys 自动查找
 // AuthKey_<KEYID>.p8，故不显式传 key 文件路径。
-export function altoolUploadArgs({ artifactPath, keyId, issuerId }) {
+function f_altoolUploadArgs({ artifactPath, keyId, issuerId }) {
   return ['altool', '--upload-app', '-f', artifactPath, '--type', 'ios', '--api-key', keyId, '--api-issuer', issuerId];
 }
 
@@ -833,24 +839,24 @@ export function altoolUploadArgs({ artifactPath, keyId, issuerId }) {
 // keyFile / key_path / privateKeyPath 优先级与内联 key / privateKey 兜底不变；私钥路径经
 // resolveAscKeyPath 规范化（~ 前缀展开、相对路径锚定 config 所在目录）。
 // 字段不全返回 null；config 缺失 / 解析失败抛出（兜底口径由调用方决定）。
-export function readAscCredentials(ascConfigPath) {
+export function i_readAscCredentials(ascConfigPath) {
   const cfg = JSON.parse(fs.readFileSync(ascConfigPath, 'utf8'));
   const keyId = cfg.keyId || cfg.key_id;
   const issuerId = cfg.issuerId || cfg.issuer_id;
-  const keyPath = resolveAscKeyPath(ascConfigPath, cfg.keyFile || cfg.key_path || cfg.privateKeyPath);
+  const keyPath = f_resolveAscKeyPath(ascConfigPath, cfg.keyFile || cfg.key_path || cfg.privateKeyPath);
   const privateKeyPem = keyPath && fs.existsSync(keyPath) ? fs.readFileSync(keyPath, 'utf8') : (cfg.key || cfg.privateKey);
   if (!privateKeyPem || !keyId || !issuerId) return null;
   return { keyId, issuerId, privateKeyPem };
 }
 
 // BUG-20260930-007：ascGetFn 为 ASC 查询响应桩注入点（与 runToolFn 同模式，供测试）。
-export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPath = ASC_CONFIG_PATH, runToolFn = f_runTool, ascGetFn = ascGet } = {}) {
+export function i_createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPath = ASC_CONFIG_PATH, runToolFn = f_runTool, ascGetFn = i_ascGet } = {}) {
   // BUG-20260930-005：凭据读取走统一导出的 readAscCredentials（返回 privateKeyPem，与
   // makeAscJwt 参数名对齐，整对象透传即正确签名）
-  const readCred = () => readAscCredentials(ascConfigPath);
+  const readCred = () => i_readAscCredentials(ascConfigPath);
   const ascJwt = () => {
     const cred = readCred();
-    return cred ? makeAscJwt(cred) : null;
+    return cred ? i_makeAscJwt(cred) : null;
   };
   const appYamlBundleMap = () => {
     const file = path.join(appRepoPath, 'app.yaml');
@@ -868,11 +874,11 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
       const projDir = config.projectPath && path.isAbsolute(config.projectPath)
         ? config.projectPath : path.join(projectRoot, config.projectPath || '.');
       // BUG-20260930-002：真实工程 pbxproj 位于 *.xcodeproj/ 子目录——先发现工程再读 pbxproj
-      const xcodeproj = findXcodeProject(projDir);
+      const xcodeproj = i_findXcodeProject(projDir);
       const pbxPath = xcodeproj ? path.join(xcodeproj, 'project.pbxproj') : null;
       if (!pbxPath || !fs.existsSync(pbxPath)) return { targets: [], matchedSku: null };
       const text = fs.readFileSync(pbxPath, 'utf8');
-      const parsed = parsePbxprojTargets(text).filter((tt) => tt.bundleId);
+      const parsed = i_parsePbxprojTargets(text).filter((tt) => tt.bundleId);
       // 推送目标只取 app target（productType application；测试 / widget 扩展不作为推送目标）；
       // 多 app target（iOS + macOS + watch 同为 application 类型）时按 SDKROOT 只取 iOS app
       // （内测 / 上架链路为 TestFlight iOS）；无 iOS app 时如实带回全部 app target（歧义
@@ -927,7 +933,9 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
               if (hit) return hit;
             }
           }
-        } catch { /* 忽略不可读目录 */ }
+        } catch {
+          return null; // 目录不可读：跳过该子树，其余分支继续找
+        }
         return null;
       };
       const privacy = findPrivacy(projectRoot);
@@ -951,7 +959,7 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
       if (!jwt) throw new Error('ASC 凭据不可用');
       const appId = null; // 版本比较按 builds 查询过滤（appId 由 locate 阶段补充后传入）
       void appId;
-      const r = await ascGet('api.appstoreconnect.apple.com', jwt, `/v1/builds?filter[preReleaseVersion.version]=${encodeURIComponent(version)}&filter[version]=${encodeURIComponent(build)}&limit=1`);
+      const r = await i_ascGet('api.appstoreconnect.apple.com', jwt, `/v1/builds?filter[preReleaseVersion.version]=${encodeURIComponent(version)}&filter[version]=${encodeURIComponent(build)}&limit=1`);
       if (r.status !== 200) return { exists: false, note: `查询失败（${r.status}）` };
       return { exists: !!(r.json.data && r.json.data.length) };
     },
@@ -970,7 +978,7 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
       ], { timeoutMs: 1800000 });
       // REQ-20260930-002：签名错误翻译指引——原始错误保留在 issues（不改写不吞掉），guide
       //（命中常见签名错误模式时的中文操作指引）独立注入，由上层首屏展示。
-      if (r.code !== 0) return { ok: false, issues: [f_head(scrubSecrets(r.stderr || r.stdout), 6)], artifact: null, outDir, guide: signingErrorGuide(r.stderr || r.stdout) || undefined };
+      if (r.code !== 0) return { ok: false, issues: [f_head(i_scrubSecrets(r.stderr || r.stdout), 6)], artifact: null, outDir, guide: f_signingErrorGuide(r.stderr || r.stdout) || undefined };
       // REQ-20260930-001：exportOptionsPlist 显式文件优先（存在即用、内容透传）；缺失且带
       // exportOptions（缺省自动生成兜底，见 deriveDefaultExportOptions）时写入构建临时目录
       //（与 xcarchive 同目录，不进使用方项目）后使用。
@@ -985,8 +993,8 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
         '-exportOptionsPlist', eop || '/dev/null',
       ], { timeoutMs: 900000 });
       if (e.code !== 0) {
-        const detail = f_head(scrubSecrets(e.stderr || e.stdout), 4);
-        return { ok: false, issues: [`export 失败：${detail || '需要 exportOptionsPlist（含签名与分发方式）'}`], artifact: null, outDir, guide: signingErrorGuide(e.stderr || e.stdout) || undefined };
+        const detail = f_head(i_scrubSecrets(e.stderr || e.stdout), 4);
+        return { ok: false, issues: [`export 失败：${detail || '需要 exportOptionsPlist（含签名与分发方式）'}`], artifact: null, outDir, guide: f_signingErrorGuide(e.stderr || e.stdout) || undefined };
       }
       const ipa = fs.readdirSync(ipaDir).map((f) => path.join(ipaDir, f)).find((f) => f.endsWith('.ipa'));
       if (!ipa) return { ok: false, issues: ['export 未产出 .ipa'], artifact: null, outDir };
@@ -1007,10 +1015,10 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
       let cred = null;
       try {
         cred = readCred();
-      } catch { /* config.json 缺失或解析失败按未配置处理，不外抛细节 */ }
+      } catch { cred = null; } // config.json 缺失或解析失败：按未配置处理，下方统一报「凭据未配置」
       if (!cred) throw new Error('ASC 凭据未配置：无法上传（需 config.json 提供 keyId/issuerId 与私钥）');
-      const r = await runToolFn('xcrun', altoolUploadArgs({ artifactPath: artifact.path, keyId: cred.keyId, issuerId: cred.issuerId }), { timeoutMs: 1800000 });
-      if (r.code !== 0) throw new Error(`上传失败：${f_head(scrubSecrets(r.stderr || r.stdout), 4)}`);
+      const r = await runToolFn('xcrun', f_altoolUploadArgs({ artifactPath: artifact.path, keyId: cred.keyId, issuerId: cred.issuerId }), { timeoutMs: 1800000 });
+      if (r.code !== 0) throw new Error(`上传失败：${f_head(i_scrubSecrets(r.stderr || r.stdout), 4)}`);
       return { uploadId: `ipa:${path.basename(artifact.path)}:${Date.now()}` };
     },
 
@@ -1021,7 +1029,7 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
       if (!jwt) throw new Error('ASC 凭据不可用');
       const r = await ascGetFn('api.appstoreconnect.apple.com', jwt, `/v1/builds?filter[preReleaseVersion.version]=${encodeURIComponent(version)}&filter[version]=${encodeURIComponent(build)}&limit=1`);
       void sku;
-      return ascBuildProcessingState(r);
+      return f_ascBuildProcessingState(r);
     },
 
     async checkSubmissionReadiness({ sku }) {
@@ -1030,7 +1038,7 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
       let ascEntry = 'https://appstoreconnect.apple.com';
       if (!jwt) return { ok: false, missing: ['ASC 凭据不可用（无法核验必填资料）'], ascEntry };
       try {
-        const r = await ascGet('api.appstoreconnect.apple.com', jwt, '/v1/apps?limit=200');
+        const r = await i_ascGet('api.appstoreconnect.apple.com', jwt, '/v1/apps?limit=200');
         if (r.status === 200 && r.json.data) {
           const app = r.json.data.find((a) => (a.attributes && a.attributes.bundleId) === sku) || r.json.data[0];
           if (app) ascEntry = `https://appstoreconnect.apple.com/apps/${app.id}`;
@@ -1050,10 +1058,10 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
       let bound = false;
       let verified = false;
       try {
-        const apps = await ascGet('api.appstoreconnect.apple.com', jwt, '/v1/apps?limit=200');
+        const apps = await i_ascGet('api.appstoreconnect.apple.com', jwt, '/v1/apps?limit=200');
         const app = (apps.json.data || []).find((a) => a.attributes.bundleId === sku) || (apps.json.data || [])[0];
         if (!app) return { issues: ['未在 ASC 定位到应用（检查 SKU 与 Bundle ID 映射）'], versionCreated, bound, verified };
-        const versions = await ascGet('api.appstoreconnect.apple.com', jwt, `/v1/apps/${app.id}/appStoreVersions?filter[version]=${encodeURIComponent(version)}&limit=1`);
+        const versions = await i_ascGet('api.appstoreconnect.apple.com', jwt, `/v1/apps/${app.id}/appStoreVersions?filter[version]=${encodeURIComponent(version)}&limit=1`);
         let versionId = versions.json.data && versions.json.data[0] ? versions.json.data[0].id : null;
         if (!versionId) {
           // 创建准确版本（幂等：已存在则复用，不重复创建）
@@ -1078,7 +1086,7 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
           }
         }
         if (versionId) {
-          const back = await ascGet('api.appstoreconnect.apple.com', jwt, `/v1/appStoreVersions/${versionId}?include=builds`);
+          const back = await i_ascGet('api.appstoreconnect.apple.com', jwt, `/v1/appStoreVersions/${versionId}?include=builds`);
           verified = back.status === 200;
           const builds = back.json.included || [];
           bound = builds.some((b) => b.attributes && String(b.attributes.version) === String(build));
@@ -1093,10 +1101,10 @@ export function createRealAdapter({ appRepoPath = DEFAULT_APP_REPO, ascConfigPat
     async fetchReleaseStatus({ sku, version }) {
       const jwt = ascJwt();
       if (!jwt) return { reviewState: 'pending', note: 'ASC 凭据不可用，无法刷新真实状态' };
-      const apps = await ascGet('api.appstoreconnect.apple.com', jwt, '/v1/apps?limit=200');
+      const apps = await i_ascGet('api.appstoreconnect.apple.com', jwt, '/v1/apps?limit=200');
       const app = (apps.json.data || []).find((a) => a.attributes.bundleId === sku) || (apps.json.data || [])[0];
       if (!app) return { reviewState: 'pending', note: '未定位到应用' };
-      const versions = await ascGet('api.appstoreconnect.apple.com', jwt, `/v1/apps/${app.id}/appStoreVersions?filter[version]=${encodeURIComponent(version)}&limit=1`);
+      const versions = await i_ascGet('api.appstoreconnect.apple.com', jwt, `/v1/apps/${app.id}/appStoreVersions?filter[version]=${encodeURIComponent(version)}&limit=1`);
       const v = versions.json.data && versions.json.data[0];
       const ascEntry = `https://appstoreconnect.apple.com/apps/${app.id}`;
       const stateMap = {

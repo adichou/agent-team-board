@@ -5,25 +5,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBoard, boardData, item, itemDirectory, BOARD_ROOT, clipboard } from '../lite-board.mjs';
-import { row, lane, openItem, SEL } from '../requirements/req-selectors.mjs';
+import { t_openBoard, t_boardData, t_item, t_itemDirectory, t_BOARD_ROOT, t_clipboard } from '../lite-board.mjs';
+import { t_row, t_lane, t_openItem, t_SEL } from '../requirements/req-selectors.mjs';
 
 /** 场景：submitted 行操作区按钮固定顺序与信息区无复制——复制(图标) → 接受 → 修改 → 删除
  * 依次渲染于同一 .row-acts，单号信息区不再内嵌复制按钮。
  * 单号 REQ-20260910-006（来源 req-row-actions-inline.test.mjs）。 */
 test('SC-REQ-ROW-01 行内按钮顺序与信息区无复制', async t => {
   // 输入：一个 submitted 条目
-  const items = [item(1)];
-  const f = await openBoard(t, boardData({ items }));
-  const acts = row(f, items[0].id).locator('.row-acts .btn');
+  const items = [t_item(1)];
+  const f = await t_openBoard(t, t_boardData({ items }));
+  const acts = t_row(f, items[0].id).locator('.row-acts .btn');
   // 预期 1：操作区恰四个按钮，DOM 顺序为 复制 → 接受 → 修改 → 删除
-  const order = await acts.evaluateAll((els) => els.map((el) => el.getAttribute('data-copy-id') != null /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
-    ? 'copy' : el.getAttribute('data-accept-id') != null ? 'accept' /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
-    : el.getAttribute('data-rename-id') != null ? 'rename' : el.hasAttribute('data-delete-id') ? 'delete' : 'other')); /* eslint-disable-line playwright/missing-playwright-await -- evaluate 回调内为同步 DOM API，非 locator 异步方法 */
+  const order = await acts.evaluateAll((els) => els.map((el) => el.getAttribute('data-copy-id') != null
+    ? 'copy' : el.getAttribute('data-accept-id') != null ? 'accept'
+    : el.getAttribute('data-rename-id') != null ? 'rename' : el.hasAttribute('data-delete-id') ? 'delete' : 'other'));
   assert.deepEqual(order, ['copy', 'accept', 'rename', 'delete'], '按钮顺序应为 复制 → 接受 → 修改 → 删除');
   // 预期 2：信息区（单号 .item-id）无复制按钮，复制入口只在操作区且为图标模式
-  await expect(row(f, items[0].id).locator('.item-id [data-copy-id]')).toHaveCount(0);
-  await expect(row(f, items[0].id).locator('.row-acts [data-copy-id]'))
+  await expect(t_row(f, items[0].id).locator('.item-id [data-copy-id]')).toHaveCount(0);
+  await expect(t_row(f, items[0].id).locator('.row-acts [data-copy-id]'))
     .toHaveAttribute('aria-label', `复制单号 ${items[0].id}`);
 });
 
@@ -31,14 +31,14 @@ test('SC-REQ-ROW-01 行内按钮顺序与信息区无复制', async t => {
  * 单号 REQ-20260910-006（来源 req-row-actions-inline.test.mjs）。 */
 test('SC-REQ-ROW-02 动作按钮仅 submitted 渲染', async t => {
   // 输入：submitted 与 accepted 条目各一
-  const items = [item(1), item(2, { status: 'accepted' })];
-  const f = await openBoard(t, boardData({ items }));
+  const items = [t_item(1), t_item(2, { status: 'accepted' })];
+  const f = await t_openBoard(t, t_boardData({ items }));
   // 预期 1：submitted 行有接受/修改/删除
-  await expect(row(f, items[0].id).locator('[data-accept-id]')).toHaveCount(1);
+  await expect(t_row(f, items[0].id).locator('[data-accept-id]')).toHaveCount(1);
   // 输入：切到已接受档
-  await lane(f, 'accepted');
+  await t_lane(f, 'accepted');
   // 预期 2：accepted 行操作区仅剩复制按钮（无接受/修改/删除）
-  const acceptedRow = row(f, items[1].id);
+  const acceptedRow = t_row(f, items[1].id);
   await expect(acceptedRow.locator('.row-acts .btn')).toHaveCount(1);
   await expect(acceptedRow.locator('.row-acts .btn[data-copy-id]')).toHaveCount(1);
   await expect(acceptedRow.locator('[data-accept-id], [data-rename-id], [data-delete-id]')).toHaveCount(0);
@@ -49,9 +49,9 @@ test('SC-REQ-ROW-02 动作按钮仅 submitted 渲染', async t => {
  * 单号 REQ-20260910-006（来源 req-row-actions-inline.test.mjs）。 */
 test('SC-REQ-ROW-03 极窄容器操作区单行局部滚动', async t => {
   // 输入：submitted 条目 + 窄视口（320px 手机宽度）
-  const items = [item(1)];
-  const f = await openBoard(t, boardData({ items }), { viewport: { width: 320, height: 600 } });
-  const acts = row(f, items[0].id).locator('.row-acts');
+  const items = [t_item(1)];
+  const f = await t_openBoard(t, t_boardData({ items }), { viewport: { width: 320, height: 600 } });
+  const acts = t_row(f, items[0].id).locator('.row-acts');
   // 预期 1：操作区样式口径——nowrap 不换行、整体不压缩、上限 100%、溢出局部横向滚动
   const style = await acts.evaluate((el) => {
     const cs = getComputedStyle(el);
@@ -73,16 +73,16 @@ test('SC-REQ-ROW-03 极窄容器操作区单行局部滚动', async t => {
  * 单号 REQ-20260910-006（来源 req-row-actions-inline.test.mjs）。 */
 test('SC-REQ-ROW-04 抽屉与 Bug 子项内嵌复制', async t => {
   // 输入：一个需求 + 其目录下嵌套的存量下属 Bug（不经创建流程，对齐存量数据口径）
-  const req = item(1);
-  const bug = item(2, { id: 'BUG-20261001-002', type: 'bug', parent: req.id, title: '下属缺陷' });
-  const f = await openBoard(t, boardData({ items: [req], seed(fs) {
-    const directory = `${itemDirectory(req)}/bugs/${bug.id}`;
+  const req = t_item(1);
+  const bug = t_item(2, { id: 'BUG-20261001-002', type: 'bug', parent: req.id, title: '下属缺陷' });
+  const f = await t_openBoard(t, t_boardData({ items: [req], seed(fs) {
+    const directory = `${t_itemDirectory(req)}/bugs/${bug.id}`;
     fs.mkdirSync(directory, { recursive: true });
     fs.writeFileSync(`${directory}/README.md`, `# ${bug.id}\n\n## 现象\n\n历史缺陷正文`);
-    fs.writeFileSync(`${BOARD_ROOT}/runtime/status/${bug.id}.json`, JSON.stringify(bug));
+    fs.writeFileSync(`${t_BOARD_ROOT}/runtime/status/${bug.id}.json`, JSON.stringify(bug));
   } }));
-  await openItem(f, req.id);
-  const drawer = f.page.locator(SEL.drawer);
+  await t_openItem(f, req.id);
+  const drawer = f.page.locator(t_SEL.drawer);
   // 预期 1：抽屉头部单号内嵌复制按钮（默认非图标模式，文案「复制」）
   const headCopy = drawer.locator('.drawer-head [data-copy-id]');
   await expect(headCopy).toHaveCount(1);
@@ -90,7 +90,7 @@ test('SC-REQ-ROW-04 抽屉与 Bug 子项内嵌复制', async t => {
   // 输入：点击头部复制按钮
   await headCopy.click();
   // 预期 2：剪贴板写入需求单号（绑定与冒泡阻断行为保持）
-  assert.equal(await clipboard(f), req.id, '抽屉头部复制应写入需求单号');
+  assert.equal(await t_clipboard(f), req.id, '抽屉头部复制应写入需求单号');
   // 预期 3：Bug 子项单号同样内嵌复制按钮
   const bugCopy = drawer.locator('.bug-list [data-copy-id]');
   await expect(bugCopy).toHaveCount(1);

@@ -5,17 +5,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBuild, selectVersion, VERSION } from './lite-build-util.mjs';
-import { PROJECT_ROOT } from '../lite-board.mjs';
+import { t_openBuild, t_selectVersion, t_VERSION } from './lite-build-util.mjs';
+import { t_PROJECT_ROOT } from '../lite-board.mjs';
 
 /** 场景：发布文档相对图片走真实 raw 端点加载，失效图片显示原路径占位而非裸裂图。单号 REQ-20261025-001（来源 md-rich-rules.mjs#L3-1、L3-2、L4-1）。 单号 REQ-20260921-011（来源 req-20260921-011.test.mjs）。 */
 test('SC-BUILD-RICH-01 相对图片与失败占位', async t => {
   // 输入：合并版本；根 README 含有效图 good.svg 与缺失图 missing.png 的相对引用
-  const f = await openBuild(t, { versions: [{ ...VERSION, status: 'merged' }], seed(fs) {
-    fs.writeFileSync(`${PROJECT_ROOT}/README.md`, '# 图片\n\n![有效图](./good.svg)\n\n![失效图](./missing.png)\n');
-    fs.writeFileSync(`${PROJECT_ROOT}/good.svg`, '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="red"/></svg>');
+  const f = await t_openBuild(t, { versions: [{ ...t_VERSION, status: 'merged' }], seed(fs) {
+    fs.writeFileSync(`${t_PROJECT_ROOT}/README.md`, '# 图片\n\n![有效图](./good.svg)\n\n![失效图](./missing.png)\n');
+    fs.writeFileSync(`${t_PROJECT_ROOT}/good.svg`, '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="red"/></svg>');
   } });
-  await selectVersion(f);
+  await t_selectVersion(f);
   await f.page.locator('[data-step="docs"]').click();
   // 等发布流程数据就绪再点审查：审查按钮恒渲染，但 pf 未就绪时 openReview 只弹 toast 不开
   // 弹窗——串行下点击通常跑赢数据加载，高负载（并行跑批 / 慢机）会输掉竞态；语言集输入框
@@ -43,12 +43,12 @@ test('SC-BUILD-RICH-02 相对路径矩阵与占位双语', async t => {
   const gate = Promise.withResolvers();
   const forms = [['dot', './good.svg', 'good.svg'], ['bare', 'good.svg', 'good.svg'], ['parent', 'assets/../good.svg', 'good.svg'], ['escape', '../../outside.svg', '../../outside.svg']];
   const text = '# 路径矩阵\n\n' + forms.map(([alt, src]) => `![${alt}](${src})`).join('\n\n');
-  const f = await openBuild(t, { versions: [{ ...VERSION, status: 'merged' }], seed(fs) {
-    fs.writeFileSync(`${PROJECT_ROOT}/README.md`, text);
-    fs.writeFileSync(`${PROJECT_ROOT}/good.svg`, '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>');
+  const f = await t_openBuild(t, { versions: [{ ...t_VERSION, status: 'merged' }], seed(fs) {
+    fs.writeFileSync(`${t_PROJECT_ROOT}/README.md`, text);
+    fs.writeFileSync(`${t_PROJECT_ROOT}/good.svg`, '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>');
   }, faults: [{ method: 'GET', path: '/api/fs/raw', phase: 'response', wait: gate.promise }] });
   try {
-    await selectVersion(f); await f.page.locator('[data-step="docs"]').click(); await expect(f.page.locator('#bldDocLangs')).toBeEnabled();
+    await t_selectVersion(f); await f.page.locator('[data-step="docs"]').click(); await expect(f.page.locator('#bldDocLangs')).toBeEnabled();
     await f.page.locator('[data-pf-review]').click();
     for (const [alt, , rel] of forms) {
       const image = f.page.locator(`#bldReviewWrap img[alt="${alt}"]`);
@@ -56,7 +56,7 @@ test('SC-BUILD-RICH-02 相对路径矩阵与占位双语', async t => {
       const url = new URL(await image.getAttribute('src'), f.page.url());
       assert.equal(url.pathname, '/api/fs/raw', '正式文档应使用项目文件读取端点');
       assert.equal(url.searchParams.get('path'), rel, '相对路径应轻归一，越界部分交端点拒绝');
-      assert.equal(url.searchParams.get('project'), PROJECT_ROOT, '图片应绑定真实项目');
+      assert.equal(url.searchParams.get('project'), t_PROJECT_ROOT, '图片应绑定真实项目');
     }
     gate.resolve();
     for (const alt of ['dot', 'bare', 'parent']) await expect.poll(() => f.page.locator(`#bldReviewWrap img[alt="${alt}"]`).evaluate(el => el.naturalWidth)).toBe(16);
@@ -69,7 +69,7 @@ test('SC-BUILD-RICH-02 相对路径矩阵与占位双语', async t => {
     await f.page.locator('[data-review-close]').first().click();
     await f.page.locator('#btnLang').click(); await f.page.locator('[data-pf-review]').click();
     await expect(fallback).toContainText('图片 ../../outside.svg 无法加载');
-    assert.equal(f.environment.fs.readTextFile(`${PROJECT_ROOT}/README.md`), text, '预览和语言切换不能修改原文');
+    assert.equal(f.environment.fs.readTextFile(`${t_PROJECT_ROOT}/README.md`), text, '预览和语言切换不能修改原文');
     assert.equal(f.requests('POST', /\/docs\/save/).length, 0, '图片预览不能保存文档');
   } finally { gate.resolve(); }
 });

@@ -10,9 +10,9 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { AtbError, writeJsonAtomic, acquireLock, releaseLock, localDateStamp, resolveItemDir, projectRootOfBoard } from './core.mjs';
+import { i_AtbError, i_writeJsonAtomic, i_acquireLock, i_releaseLock, i_localDateStamp, i_resolveItemDir, i_projectRootOfBoard } from './core.mjs';
 
-export const DISC_QUOTE_DOCS = ['README.md']; // 引用快照白名单：本项面向需求说明（README）
+const f_DISC_QUOTE_DOCS = ['README.md']; // 引用快照白名单：本项面向需求说明（README）
 const DISC_LOCK_STALE_MS = 30_000;
 const QUOTE_MAX_CHARS = 4000; // 引用原文快照上限（超长截断，防元数据膨胀）
 const QUOTES_MAX = 100; // 引用快照条数上限（超出丢最旧）
@@ -29,26 +29,26 @@ const f_nowIso = () => new Date().toISOString();
 
 // ---------- 目录与初始化 ----------
 
-export function discussionsDir(dataDir) {
+function f_discussionsDir(dataDir) {
   return path.join(dataDir, 'runtime', 'discussions');
 }
 
-export function discussionDir(dataDir, id) {
+function f_discussionDir(dataDir, id) {
   f_assertDiscId(id);
-  return path.join(discussionsDir(dataDir), id);
+  return path.join(f_discussionsDir(dataDir), id);
 }
 
 function f_assertDiscId(id) {
   if (typeof id !== 'string' || !/^DISC-\d{8}-\d{3}$/.test(id)) {
-    throw new AtbError(`非法讨论编号：${id}（形如 DISC-YYYYMMDD-NNN）`);
+    throw new i_AtbError(`非法讨论编号：${id}（形如 DISC-YYYYMMDD-NNN）`);
   }
 }
 
-export function ensureDiscussions(dataDir) {
-  fs.mkdirSync(discussionsDir(dataDir), { recursive: true });
-  const settingsPath = path.join(discussionsDir(dataDir), 'settings.json');
+function f_ensureDiscussions(dataDir) {
+  fs.mkdirSync(f_discussionsDir(dataDir), { recursive: true });
+  const settingsPath = path.join(f_discussionsDir(dataDir), 'settings.json');
   if (!f_readJson(settingsPath)) {
-    writeJsonAtomic(settingsPath, { version: 1, date: localDateStamp(), counters: { disc: 0 } });
+    i_writeJsonAtomic(settingsPath, { version: 1, date: i_localDateStamp(), counters: { disc: 0 } });
   }
 }
 
@@ -56,25 +56,25 @@ export function ensureDiscussions(dataDir) {
 
 function f_nextDiscCounter(dataDir) {
   const lockPath = path.join(dataDir, 'runtime', '.locks', 'disc.lock');
-  acquireLock(lockPath, DISC_LOCK_STALE_MS, { pid: process.pid, at: f_nowIso() });
+  i_acquireLock(lockPath, DISC_LOCK_STALE_MS, { pid: process.pid, at: f_nowIso() });
   try {
-    ensureDiscussions(dataDir);
-    const settingsPath = path.join(discussionsDir(dataDir), 'settings.json');
+    f_ensureDiscussions(dataDir);
+    const settingsPath = path.join(f_discussionsDir(dataDir), 'settings.json');
     const cfg = f_readJson(settingsPath) || { version: 1, counters: {} };
-    const today = localDateStamp();
+    const today = i_localDateStamp();
     if (cfg.date !== today) {
       cfg.date = today;
       cfg.counters = { disc: 0 };
     }
     cfg.counters.disc = (cfg.counters.disc || 0) + 1;
-    writeJsonAtomic(settingsPath, cfg);
+    i_writeJsonAtomic(settingsPath, cfg);
     return { seq: cfg.counters.disc, date: today };
   } finally {
-    releaseLock(lockPath);
+    i_releaseLock(lockPath);
   }
 }
 
-export function nextDiscId(dataDir) {
+function f_nextDiscId(dataDir) {
   const { seq, date } = f_nextDiscCounter(dataDir);
   return `DISC-${date}-${String(seq).padStart(3, '0')}`;
 }
@@ -83,14 +83,14 @@ export function nextDiscId(dataDir) {
 
 function f_readMeta(dataDir, id) {
   f_assertDiscId(id);
-  const meta = f_readJson(path.join(discussionDir(dataDir, id), 'discussion.json'));
-  if (!meta || meta.id !== id) throw new AtbError(`找不到讨论：${id}`);
+  const meta = f_readJson(path.join(f_discussionDir(dataDir, id), 'discussion.json'));
+  if (!meta || meta.id !== id) throw new i_AtbError(`找不到讨论：${id}`);
   return meta;
 }
 
 function f_writeMeta(dataDir, meta) {
   meta.updatedAt = f_nowIso();
-  writeJsonAtomic(path.join(discussionDir(dataDir, meta.id), 'discussion.json'), meta);
+  i_writeJsonAtomic(path.join(f_discussionDir(dataDir, meta.id), 'discussion.json'), meta);
 }
 
 function f_pushHistory(meta, by, note) {
@@ -101,19 +101,19 @@ function f_pushHistory(meta, by, note) {
 // reqId 校验：仅接受 REQ- 编号且条目存在（与 oncall normalizeReqId 同口径）
 function f_normalizeReqId(dataDir, req) {
   const id = String(req == null ? '' : req).trim();
-  if (!id) throw new AtbError('文档讨论必须绑定需求（REQ-… 编号）');
-  const { type } = resolveItemDir(dataDir, id);
-  if (type !== 'requirement') throw new AtbError(`仅支持关联需求（REQ-… 编号）：${id}`);
+  if (!id) throw new i_AtbError('文档讨论必须绑定需求（REQ-… 编号）');
+  const { type } = i_resolveItemDir(dataDir, id);
+  if (type !== 'requirement') throw new i_AtbError(`仅支持关联需求（REQ-… 编号）：${id}`);
   return id;
 }
 
 // ---------- 创建 / 查询 ----------
 
-export function createDiscussion(dataDir, { reqId, by = 'board' }) {
-  ensureDiscussions(dataDir);
+export function i_createDiscussion(dataDir, { reqId, by = 'board' }) {
+  f_ensureDiscussions(dataDir);
   const req = f_normalizeReqId(dataDir, reqId);
-  const id = nextDiscId(dataDir);
-  const dir = discussionDir(dataDir, id);
+  const id = f_nextDiscId(dataDir);
+  const dir = f_discussionDir(dataDir, id);
   fs.mkdirSync(path.join(dir, 'rounds', '1'), { recursive: true });
   const now = f_nowIso();
   const meta = {
@@ -131,13 +131,13 @@ export function createDiscussion(dataDir, { reqId, by = 'board' }) {
   return meta;
 }
 
-export function getDiscussion(dataDir, id) {
+export function i_getDiscussion(dataDir, id) {
   return f_readMeta(dataDir, id);
 }
 
-export function listDiscussions(dataDir, { reqId = null } = {}) {
-  ensureDiscussions(dataDir);
-  const dir = discussionsDir(dataDir);
+function f_listDiscussions(dataDir, { reqId = null } = {}) {
+  f_ensureDiscussions(dataDir);
+  const dir = f_discussionsDir(dataDir);
   const out = [];
   for (const name of fs.readdirSync(dir).sort()) {
     if (!/^DISC-\d{8}-\d{3}$/.test(name)) continue;
@@ -150,8 +150,8 @@ export function listDiscussions(dataDir, { reqId = null } = {}) {
 }
 
 // 需求当前（最新）讨论：需求抽屉区块数据源；无讨论返回 null
-export function latestDiscussion(dataDir, reqId) {
-  const list = listDiscussions(dataDir, { reqId });
+function f_latestDiscussion(dataDir, reqId) {
+  const list = f_listDiscussions(dataDir, { reqId });
   return list.length ? list[list.length - 1] : null;
 }
 
@@ -160,12 +160,12 @@ function f_latestRound(meta) {
 }
 
 function f_roundDirOf(dataDir, id, no) {
-  return path.join(discussionDir(dataDir, id), 'rounds', String(no));
+  return path.join(f_discussionDir(dataDir, id), 'rounds', String(no));
 }
 
 // ---------- 提示词（启动 / 收尾；同一讨论/需求/轮次标识） ----------
 
-const f_projectRootOf = (dataDir) => projectRootOfBoard(dataDir);
+const f_projectRootOf = (dataDir) => i_projectRootOfBoard(dataDir);
 
 function f_reqDocEntry(dataDir, meta) {
   const reqDir = f_coreResolveItemDir(dataDir, meta.reqId);
@@ -174,10 +174,10 @@ function f_reqDocEntry(dataDir, meta) {
 
 // resolveItemDir 是函数引用导入，这里单独包一层便于测试内替换（无 mock 也可直接用）
 function f_coreResolveItemDir(dataDir, reqId) {
-  return resolveItemDir(dataDir, reqId).dir;
+  return i_resolveItemDir(dataDir, reqId).dir;
 }
 
-export function buildStartPrompt(dataDir, id) {
+function f_buildStartPrompt(dataDir, id) {
   const meta = f_readMeta(dataDir, id);
   const round = f_latestRound(meta);
   const docs = f_reqDocEntry(dataDir, meta);
@@ -203,7 +203,7 @@ export function buildStartPrompt(dataDir, id) {
   ].join('\n') + '\n';
 }
 
-export function buildFinishPrompt(dataDir, id) {
+function f_buildFinishPrompt(dataDir, id) {
   const meta = f_readMeta(dataDir, id);
   const round = f_latestRound(meta);
   const rd = f_roundDirOf(dataDir, id, round.no);
@@ -226,7 +226,7 @@ export function buildFinishPrompt(dataDir, id) {
 
 function f_safeReqTitle(dataDir, meta) {
   try {
-    const { dir } = resolveItemDir(dataDir, meta.reqId);
+    const { dir } = i_resolveItemDir(dataDir, meta.reqId);
     const st = f_readJson(path.join(dir, 'status.json'));
     return (st && st.title) || meta.reqId;
   } catch {
@@ -235,7 +235,7 @@ function f_safeReqTitle(dataDir, meta) {
 }
 
 // 讨论完毕：置 finishPromptAt（可重复查看收尾提示词，不另开轮）
-export function requestFinish(dataDir, id, { by = 'board' } = {}) {
+export function i_requestFinish(dataDir, id, { by = 'board' } = {}) {
   const meta = f_readMeta(dataDir, id);
   const round = f_latestRound(meta);
   round.finishPromptAt = round.finishPromptAt || f_nowIso();
@@ -245,7 +245,7 @@ export function requestFinish(dataDir, id, { by = 'board' } = {}) {
 }
 
 // 继续讨论：同一讨论开新轮（旧轮归档/应用记录保留，不覆盖）
-export function continueDiscussion(dataDir, id, { by = 'board' } = {}) {
+export function i_continueDiscussion(dataDir, id, { by = 'board' } = {}) {
   const meta = f_readMeta(dataDir, id);
   const no = meta.rounds.length + 1;
   fs.mkdirSync(f_roundDirOf(dataDir, id, no), { recursive: true });
@@ -281,11 +281,11 @@ function f_validateDraft(draft, meta, no) {
 
 // 读取某轮成果：waiting（未发布）/ error（发布但不成套、非法或绑定不符）/ published（成套）
 // 默认读最新轮；published 首次读到时回写 round.publishedAt（幂等，后续沿用首见时间）。
-export function readOutcome(dataDir, id, roundNo = null) {
+function f_readOutcome(dataDir, id, roundNo = null) {
   const meta = f_readMeta(dataDir, id);
   const no = roundNo == null ? f_latestRound(meta).no : Number(roundNo);
   const round = meta.rounds.find((r) => r.no === no);
-  if (!round) throw new AtbError(`不存在第 ${no} 轮`);
+  if (!round) throw new i_AtbError(`不存在第 ${no} 轮`);
   const rd = f_roundDirOf(dataDir, id, no);
   const out = { round: no, state: 'waiting', reason: null, minutes: null, draft: null, publishedAt: null };
 
@@ -300,7 +300,9 @@ export function readOutcome(dataDir, id, roundNo = null) {
   let minutes = null;
   try {
     minutes = fs.readFileSync(path.join(rd, 'minutes.md'), 'utf8');
-  } catch { /* below */ }
+  } catch {
+    minutes = null; // 纪要文件缺失：交给下方「已发布但缺少纪要」错误分支处理
+  }
   if (minutes == null) {
     out.state = 'error';
     out.reason = `已发布但缺少纪要（${path.join(rd, 'minutes.md')}）`;
@@ -334,19 +336,19 @@ export function readOutcome(dataDir, id, roundNo = null) {
 
 // ---------- 引用快照 ----------
 
-export function saveQuote(dataDir, id, { doc, startLine, endLine, version, text, by = 'board' }) {
+export function i_saveQuote(dataDir, id, { doc, startLine, endLine, version, text, by = 'board' }) {
   const meta = f_readMeta(dataDir, id);
   const name = String(doc || '').trim();
-  if (!DISC_QUOTE_DOCS.includes(name)) throw new AtbError(`引用文档仅支持：${DISC_QUOTE_DOCS.join(' / ')}（得到：${doc}）`);
+  if (!f_DISC_QUOTE_DOCS.includes(name)) throw new i_AtbError(`引用文档仅支持：${f_DISC_QUOTE_DOCS.join(' / ')}（得到：${doc}）`);
   const s = Number(startLine);
   const e = Number(endLine == null ? startLine : endLine);
   if (!Number.isInteger(s) || !Number.isInteger(e) || s < 1 || e < s) {
-    throw new AtbError(`非法源行范围：${startLine}-${endLine}`);
+    throw new i_AtbError(`非法源行范围：${startLine}-${endLine}`);
   }
   const v = Number(version);
-  if (!Number.isInteger(v) || v < 1) throw new AtbError(`非法版本号：${version}`);
+  if (!Number.isInteger(v) || v < 1) throw new i_AtbError(`非法版本号：${version}`);
   const snapshot = String(text == null ? '' : text).slice(0, QUOTE_MAX_CHARS);
-  if (!snapshot.trim()) throw new AtbError('引用原文不能为空');
+  if (!snapshot.trim()) throw new i_AtbError('引用原文不能为空');
   meta.quotes.push({ at: f_nowIso(), by: by || 'board', doc: name, startLine: s, endLine: e, version: v, text: snapshot });
   if (meta.quotes.length > QUOTES_MAX) meta.quotes = meta.quotes.slice(-QUOTES_MAX);
   f_pushHistory(meta, by || 'board', `复制引用（${name} 第 ${s}${e > s ? `-${e}` : ''} 行 · v${v}）`);
@@ -356,11 +358,11 @@ export function saveQuote(dataDir, id, { doc, startLine, endLine, version, text,
 
 // ---------- 归档（只记标记，不写 README） ----------
 
-export function archiveRound(dataDir, id, { by = 'board', round = null } = {}) {
+export function i_archiveRound(dataDir, id, { by = 'board', round = null } = {}) {
   const meta = f_readMeta(dataDir, id);
   const r = round == null ? f_latestRound(meta) : meta.rounds.find((x) => x.no === Number(round));
-  if (!r) throw new AtbError(`不存在第 ${round} 轮`);
-  if (!r.publishedAt) throw new AtbError(`第 ${r.no} 轮尚未发布纪要，暂不能归档`);
+  if (!r) throw new i_AtbError(`不存在第 ${round} 轮`);
+  if (!r.publishedAt) throw new i_AtbError(`第 ${r.no} 轮尚未发布纪要，暂不能归档`);
   if (!r.archivedAt) {
     r.archivedAt = f_nowIso();
     f_pushHistory(meta, by, `归档第 ${r.no} 轮纪要（不改说明）`);
@@ -380,51 +382,51 @@ function f_writeTextAtomic(file, content) {
 }
 
 function f_readReqReadme(dataDir, reqId) {
-  const { dir } = resolveItemDir(dataDir, reqId);
+  const { dir } = i_resolveItemDir(dataDir, reqId);
   const file = path.join(dir, 'README.md');
-  if (!fs.existsSync(file)) throw new AtbError(`需求 ${reqId} 缺少 README.md，无法应用说明修改`);
+  if (!fs.existsSync(file)) throw new i_AtbError(`需求 ${reqId} 缺少 README.md，无法应用说明修改`);
   return { file, content: fs.readFileSync(file, 'utf8') };
 }
 
-export function applyDraft(dataDir, id, { selected, by = 'board' }) {
+export function i_applyDraft(dataDir, id, { selected, by = 'board' }) {
   const meta = f_readMeta(dataDir, id);
   const round = f_latestRound(meta);
-  const outcome = readOutcome(dataDir, id);
+  const outcome = f_readOutcome(dataDir, id);
   if (outcome.state !== 'published') {
-    throw new AtbError(`第 ${round.no} 轮尚未发布成套成果（${outcome.state === 'waiting' ? '等待纪要与草稿' : outcome.reason}），不能应用`);
+    throw new i_AtbError(`第 ${round.no} 轮尚未发布成套成果（${outcome.state === 'waiting' ? '等待纪要与草稿' : outcome.reason}），不能应用`);
   }
   if (round.applied) {
     return { ...round.applied, alreadyApplied: true }; // 幂等：刷新/重复点击不二次写入
   }
   const changes = outcome.draft.changes || [];
-  if (!Array.isArray(selected) || !selected.length) throw new AtbError('未选择修改：请至少勾选一项后再应用');
+  if (!Array.isArray(selected) || !selected.length) throw new i_AtbError('未选择修改：请至少勾选一项后再应用');
 
   const byId = new Map(changes.map((c) => [String(c.id), c]));
   const picks = [];
   for (const sid of selected) {
     const c = byId.get(String(sid));
-    if (!c) throw new AtbError(`草稿中不存在修改项：${sid}（请在勾选范围内应用）`);
+    if (!c) throw new i_AtbError(`草稿中不存在修改项：${sid}（请在勾选范围内应用）`);
     picks.push(c);
   }
-  if (!changes.length) throw new AtbError('本次无说明修改（草稿 changes 为空），无需应用');
+  if (!changes.length) throw new i_AtbError('本次无说明修改（草稿 changes 为空），无需应用');
 
   const { file, content } = f_readReqReadme(dataDir, meta.reqId);
   // 基线校验：README 已被手动编辑 → 保留草稿与快照，阻止覆盖
   if (f_sha256(content) !== String(outcome.draft.baseline || '').toLowerCase()) {
-    throw new AtbError('说明已变化：README 与草稿基线不一致，请在原会话重新生成草稿后再应用');
+    throw new i_AtbError('说明已变化：README 与草稿基线不一致，请在原会话重新生成草稿后再应用');
   }
   // 逐项校验 + 顺序替换：任一失败整体中止，不产生部分写入
   let next = content;
   for (const c of picks) {
     const first = next.indexOf(c.before);
-    if (first < 0) throw new AtbError(`修改项 ${c.id} 的原文未在 README 中找到（可能已被应用或说明已变化）`);
-    if (next.indexOf(c.before, first + 1) >= 0) throw new AtbError(`修改项 ${c.id} 的原文在 README 中出现多次，无法定位唯一替换位置`);
+    if (first < 0) throw new i_AtbError(`修改项 ${c.id} 的原文未在 README 中找到（可能已被应用或说明已变化）`);
+    if (next.indexOf(c.before, first + 1) >= 0) throw new i_AtbError(`修改项 ${c.id} 的原文在 README 中出现多次，无法定位唯一替换位置`);
     next = next.slice(0, first) + c.after + next.slice(first + c.before.length);
   }
 
   const beforeVersion = meta.readmeVersion;
   // 保留应用前完整旧版（readme-versions/vN.md；重试场景内容一致可覆盖）
-  const verDir = path.join(discussionDir(dataDir, id), 'readme-versions');
+  const verDir = path.join(f_discussionDir(dataDir, id), 'readme-versions');
   fs.mkdirSync(verDir, { recursive: true });
   fs.writeFileSync(path.join(verDir, `v${beforeVersion}.md`), content);
   f_writeTextAtomic(file, next);
@@ -448,20 +450,20 @@ export function applyDraft(dataDir, id, { selected, by = 'board' }) {
 // ---------- 全量视图（需求抽屉区块 / API 数据源） ----------
 
 // 最新讨论 + 最新轮成果 + 两类提示词现算（prompt 始终基于当前轮生成）
-export function discussionFull(dataDir, reqId) {
-  const meta = latestDiscussion(dataDir, reqId);
+export function i_discussionFull(dataDir, reqId) {
+  const meta = f_latestDiscussion(dataDir, reqId);
   if (!meta) return null;
   let outcome;
   try {
-    outcome = readOutcome(dataDir, meta.id);
+    outcome = f_readOutcome(dataDir, meta.id);
   } catch {
     outcome = { round: f_latestRound(meta).no, state: 'error', reason: '成果读取失败（讨论目录可能被移动或删除）', minutes: null, draft: null, publishedAt: null };
   }
   return {
     ...meta,
     projectRoot: f_projectRootOf(dataDir),
-    startPrompt: buildStartPrompt(dataDir, meta.id),
-    finishPrompt: buildFinishPrompt(dataDir, meta.id),
+    startPrompt: f_buildStartPrompt(dataDir, meta.id),
+    finishPrompt: f_buildFinishPrompt(dataDir, meta.id),
     outcome,
   };
 }

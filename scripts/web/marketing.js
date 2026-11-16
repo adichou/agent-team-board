@@ -54,24 +54,24 @@ const ATBMarketing = (() => {
       DEFAULT_TAB,
       EVIDENCE_TYPES,
       STAGES,
-      advancePayload: (...args) => advancePayload(...args),
+      advancePayload: (...args) => i_advancePayload(...args),
       applyPendingRestore: (...args) => applyPendingRestore(...args),
-      blankPricing: (...args) => blankPricing(...args),
-      boardActivity: (...args) => boardActivity(...args),
-      boardChannel: (...args) => boardChannel(...args),
-      boardExperiment: (...args) => boardExperiment(...args),
-      clientValidate: (...args) => clientValidate(...args),
-      clientValidatePricing: (...args) => clientValidatePricing(...args),
+      blankPricing: (...args) => i_blankPricing(...args),
+      boardActivity: (...args) => i_boardActivity(...args),
+      boardChannel: (...args) => i_boardChannel(...args),
+      boardExperiment: (...args) => i_boardExperiment(...args),
+      clientValidate: (...args) => i_clientValidate(...args),
+      clientValidatePricing: (...args) => i_clientValidatePricing(...args),
       closeSwitchDialog: (...args) => closeSwitchDialog(...args),
       copyTextGrowth: (...args) => copyTextGrowth(...args),
-      defaultVersionSel: (...args) => defaultVersionSel(...args),
-      drawerClientCheck: (...args) => drawerClientCheck(...args),
-      effectData: (...args) => effectData(...args),
+      defaultVersionSel: (...args) => i_defaultVersionSel(...args),
+      drawerClientCheck: (...args) => i_drawerClientCheck(...args),
+      effectData: (...args) => i_effectData(...args),
       focusBoardError: (...args) => focusBoardError(...args),
       focusFirstError: (...args) => focusFirstError(...args),
-      growthData: (...args) => growthData(...args),
-      importMappingOf: (...args) => importMappingOf(...args),
-      isValidDateStr: (...args) => isValidDateStr(...args),
+      growthData: (...args) => i_growthData(...args),
+      importMappingOf: (...args) => i_importMappingOf(...args),
+      isValidDateStr: (...args) => i_isValidDateStr(...args),
       notifyState: (...args) => notifyState(...args),
       render: (...args) => render(...args),
       setSwitchSaving: (...args) => setSwitchSaving(...args),
@@ -81,7 +81,7 @@ const ATBMarketing = (() => {
       showToastGrowth: (...args) => showToastGrowth(...args),
       state,
       syncButtons: (...args) => syncButtons(...args),
-      todayStr: (...args) => todayStr(...args)
+      todayStr: (...args) => i_todayStr(...args)
     });
     return actionInstance;
   }
@@ -90,7 +90,7 @@ const ATBMarketing = (() => {
   function setSwitchSaving(busy) { const btn = $('#mktSwitchSave'); if (btn) btn.disabled = busy; }
   function showSwitchSaveError() { const txt = $('#mktSwitchText'); if (txt) txt.textContent = '保存未完成（校验失败 / 并发冲突 / 网络错误）：编辑内容已保留，可重试保存、放弃或取消。'; }
 
-  const $ = (s, el = document) => el.querySelector(s);
+  const $ = (s, i_el = document) => i_el.querySelector(s);
 
   const TABS = [
     { key: 'overview', label: '概览' },
@@ -195,13 +195,13 @@ const ATBMarketing = (() => {
 
   /* ---------- 工具 ---------- */
 
-  function esc(s) {
+  function i_esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
     }[c]));
   }
 
-  function fmtTime(iso) {
+  function i_fmtTime(iso) {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return '';
     const p = (n) => String(n).padStart(2, '0');
@@ -225,7 +225,7 @@ const ATBMarketing = (() => {
   function notifyState() {
     try {
       window.dispatchEvent?.(new CustomEvent('atb:marketing-state'));
-    } catch { /* 派发失败不影响功能 */ }
+    } catch (error) { console.warn('营销状态事件派发失败（不影响功能）', error); }
   }
 
   function viewEl() {
@@ -235,11 +235,11 @@ const ATBMarketing = (() => {
   /* ---------- 草稿 ---------- */
 
   // 空白形态工厂已收归营销域 action（actions/marketing.mjs），View 留薄壳。
-  function blankPackage() {
+  function i_blankPackage() {
     return window.ATBActions.marketing.blankPackage();
   }
 
-  function blankPricing() {
+  function i_blankPricing() {
     return window.ATBActions.marketing.blankPricing();
   }
 
@@ -252,11 +252,11 @@ const ATBMarketing = (() => {
   }
 
   // 版本选择默认值 / 当前版本查询（口径归营销域 action，薄壳）
-  function defaultVersionSel() {
+  function i_defaultVersionSel() {
     return window.ATBActions.marketing.defaultVersionSel({ state });
   }
 
-  function currentVersion() {
+  function i_currentVersion() {
     return window.ATBActions.marketing.currentVersion({ state });
   }
 
@@ -273,7 +273,7 @@ const ATBMarketing = (() => {
   /* ---------- 保存（定位 + 证据） ---------- */
 
   // 客户端只拦「确定非法且常见」的（负数、缺币种 / 缺订阅周期）；规则本体归营销域 action（薄壳）
-  function clientValidate() {
+  function i_clientValidate() {
     return window.ATBActions.marketing.clientValidate(state.draft?.positioning || {});
   }
 
@@ -289,7 +289,7 @@ const ATBMarketing = (() => {
   /* ---------- 定价候选（保存恒新建版本） ---------- */
 
   // 定价候选校验规则归营销域 action（薄壳）
-  function clientValidatePricing() {
+  function i_clientValidatePricing() {
     return window.ATBActions.marketing.clientValidatePricing(state.priceDraft || {});
   }
 
@@ -327,7 +327,7 @@ const ATBMarketing = (() => {
   /* ---------- 未保存切换项目守卫（弹窗在 index.html #mktSwitchWrap） ---------- */
 
   // 未保存判定（口径归营销域 action，薄壳）
-  function hasUnsaved() {
+  function i_hasUnsaved() {
     return window.ATBActions.marketing.hasUnsaved({ state });
   }
 
@@ -363,23 +363,23 @@ const ATBMarketing = (() => {
   /* ---------- 渲染 ---------- */
 
   function tabBtnsHtml() {
-    return TABS.map((t) => {
-      const active = state.tab === t.key ? ' active' : '';
-      if (t.disabled) {
-        return `<button type="button" class="mkt-tab disabled${active}" data-tab="${t.key}" disabled title="${esc(t.hint)}（暂不可用）">${esc(t.label)}<span class="mkt-tab-hint">暂不可用</span></button>`;
+    return TABS.map((i_t) => {
+      const active = state.tab === i_t.key ? ' active' : '';
+      if (i_t.disabled) {
+        return `<button type="button" class="mkt-tab disabled${active}" data-tab="${i_t.key}" disabled title="${i_esc(i_t.hint)}（暂不可用）">${i_esc(i_t.label)}<span class="mkt-tab-hint">暂不可用</span></button>`;
       }
-      return `<button type="button" class="mkt-tab${active}" data-tab="${t.key}">${esc(t.label)}</button>`;
+      return `<button type="button" class="mkt-tab${active}" data-tab="${i_t.key}">${i_esc(i_t.label)}</button>`;
     }).join('');
   }
 
   function overviewHtml() {
     const pos = state.data?.profile?.positioning || {};
-    const cur = currentVersion();
+    const cur = i_currentVersion();
     const card = (label, val, hint) => `
       <div class="mkt-card">
-        <p class="mkt-card-label">${esc(label)}</p>
-        <p class="mkt-card-value">${esc(val || '—')}</p>
-        ${hint ? `<p class="mkt-card-hint">${esc(hint)}</p>` : ''}
+        <p class="mkt-card-label">${i_esc(label)}</p>
+        <p class="mkt-card-value">${i_esc(val || '—')}</p>
+        ${hint ? `<p class="mkt-card-hint">${i_esc(hint)}</p>` : ''}
       </div>`;
     const pricingText = cur
       ? `${versionLine(cur)}${(cur.packages || []).length ? ` · ${(cur.packages || []).length} 个套餐` : ''}`
@@ -395,15 +395,15 @@ const ATBMarketing = (() => {
         <section class="mkt-block">
           <h4>定位摘要</h4>
           <dl class="mkt-dl">
-            <dt>目标受众</dt><dd>${esc(pos.audience) || '<span class="muted">未填写</span>'}</dd>
-            <dt>痛点</dt><dd>${esc(pos.painPoints) || '<span class="muted">未填写</span>'}</dd>
-            <dt>差异点</dt><dd>${esc(pos.differentiators) || '<span class="muted">未填写</span>'}</dd>
+            <dt>目标受众</dt><dd>${i_esc(pos.audience) || '<span class="muted">未填写</span>'}</dd>
+            <dt>痛点</dt><dd>${i_esc(pos.painPoints) || '<span class="muted">未填写</span>'}</dd>
+            <dt>差异点</dt><dd>${i_esc(pos.differentiators) || '<span class="muted">未填写</span>'}</dd>
           </dl>
         </section>
         <section class="mkt-block">
           <h4>当前定价</h4>
           ${cur
-            ? `<p class="mkt-pricing-line">${esc(pricingText)}</p><p class="muted small">候选版本保存不会自动成为当前方案；历史版本在「定位与定价」页只读查看。</p>`
+            ? `<p class="mkt-pricing-line">${i_esc(pricingText)}</p><p class="muted small">候选版本保存不会自动成为当前方案；历史版本在「定位与定价」页只读查看。</p>`
             : '<p class="muted">未设定。在「定位与定价」页保存定价方案后，显式点击「设为当前方案」。</p>'}
         </section>
         <section class="mkt-block">
@@ -422,17 +422,17 @@ const ATBMarketing = (() => {
   }
 
   function fieldErrHtml(field) {
-    return `<p class="field-err" data-err-for="${esc(field)}" role="alert"></p>`;
+    return `<p class="field-err" data-err-for="${i_esc(field)}" role="alert"></p>`;
   }
 
   function positioningFormHtml() {
     const d = state.draft.positioning;
     const sel = (id, val, opts, label) => `
-      <label class="field">${esc(label)}
-        <select id="${id}">${opts.map(([k, l]) => `<option value="${esc(k)}"${k === val ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      <label class="field">${i_esc(label)}
+        <select id="${id}">${opts.map(([k, l]) => `<option value="${i_esc(k)}"${k === val ? ' selected' : ''}>${i_esc(l)}</option>`).join('')}</select>
       </label>`;
     const area = (id, label, rows = 2, ph = '') => `
-      <label class="field">${esc(label)}<textarea id="${id}" rows="${rows}" placeholder="${esc(ph)}"></textarea></label>
+      <label class="field">${i_esc(label)}<textarea id="${id}" rows="${rows}" placeholder="${i_esc(ph)}"></textarea></label>
       ${fieldErrHtml(`positioning.${idToField(id)}`)}`;
     return `
       <div class="mkt-form-head">
@@ -471,8 +471,8 @@ const ATBMarketing = (() => {
     const rows = state.draft.evidence.map((e, i) => `
       <div class="mkt-ev-row" data-ev="${i}">
         <div class="mkt-ev-grid">
-          <select id="mktEvType-${i}" title="证据类型">${EVIDENCE_TYPES.map(([k, l]) => `<option value="${esc(k)}"${k === e.type ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-          <input id="mktEvDate-${i}" type="date" value="${esc(e.collectedAt || '')}" title="采集日期">
+          <select id="mktEvType-${i}" title="证据类型">${EVIDENCE_TYPES.map(([k, l]) => `<option value="${i_esc(k)}"${k === e.type ? ' selected' : ''}>${i_esc(l)}</option>`).join('')}</select>
+          <input id="mktEvDate-${i}" type="date" value="${i_esc(e.collectedAt || '')}" title="采集日期">
         </div>
         <input id="mktEvContent-${i}" placeholder="证据内容（事实 / 假设 / 待确认）">
         ${fieldErrHtml(`evidence.${i}.content`)}
@@ -507,13 +507,13 @@ const ATBMarketing = (() => {
         <p class="muted small">保存即新建版本并保留历史；不会自动成为当前定价，「设为当前方案」在右侧版本历史中显式操作。</p>
       </div>
       <label class="field">收费模式
-        <select id="mktPriceModel">${PRICING_MODELS.map(([k, l]) => `<option value="${esc(k)}"${k === d.model ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+        <select id="mktPriceModel">${PRICING_MODELS.map(([k, l]) => `<option value="${i_esc(k)}"${k === d.model ? ' selected' : ''}>${i_esc(l)}</option>`).join('')}</select>
       </label>
       <div class="mkt-num-row">
         <label class="field">币种${needCurrency ? '' : '（免费可空）'}<input id="mktPriceCurrency" placeholder="例 CNY / USD"></label>
         ${fieldErrHtml('currency')}
         <label class="field">收费周期${needCycle ? '' : '（仅订阅需要）'}
-          <select id="mktPriceCycle"><option value="">— 请选择 —</option>${CYCLES.map(([k, l]) => `<option value="${esc(k)}"${k === d.cycle ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+          <select id="mktPriceCycle"><option value="">— 请选择 —</option>${CYCLES.map(([k, l]) => `<option value="${i_esc(k)}"${k === d.cycle ? ' selected' : ''}>${i_esc(l)}</option>`).join('')}</select>
         </label>
         ${fieldErrHtml('cycle')}
       </div>
@@ -535,29 +535,29 @@ const ATBMarketing = (() => {
       const active = state.versionSel === v.version;
       return `
         <div class="mkt-ver-row${active ? ' picked' : ''}">
-          <button type="button" class="btn small quiet mkt-ver-btn" id="mktVerBtn-${esc(v.version)}" title="只读查看该版本">${esc(corrupt ? `${v.version}（文件损坏，只读占位）` : versionLine(v))}</button>
+          <button type="button" class="btn small quiet mkt-ver-btn" id="mktVerBtn-${i_esc(v.version)}" title="只读查看该版本">${i_esc(corrupt ? `${v.version}（文件损坏，只读占位）` : versionLine(v))}</button>
           ${v.version === cur ? '<span class="mkt-cur-badge">当前</span>' : ''}
-          ${!corrupt && v.version !== cur ? `<button type="button" class="btn small" id="mktSetCurrent-${esc(v.version)}"${state.settingCurrent ? ' disabled' : ''}>设为当前方案</button>` : ''}
+          ${!corrupt && v.version !== cur ? `<button type="button" class="btn small" id="mktSetCurrent-${i_esc(v.version)}"${state.settingCurrent ? ' disabled' : ''}>设为当前方案</button>` : ''}
         </div>`;
     }).join('') : '<p class="muted">暂无定价版本：在左侧保存第一个候选。</p>';
     return `
       <h4>版本历史</h4>
       <div class="mkt-ver-list">${rows}</div>
       <div id="mktVerDetail" class="mkt-ver-detail" aria-live="polite"></div>
-      ${state.opError ? `<p class="notice err">${esc(state.opError)}</p>` : ''}`;
+      ${state.opError ? `<p class="notice err">${i_esc(state.opError)}</p>` : ''}`;
   }
 
   function versionDetailHtml() {
     const v = (state.data?.versions || []).find((x) => x.version === state.versionSel);
     if (!v) return '<p class="muted small">选择上方版本只读查看。</p>';
-    if (v.corrupt) return `<p class="notice err">${esc(v.version)} 文件损坏：只读占位保留历史位，不能设为当前方案。</p>`;
+    if (v.corrupt) return `<p class="notice err">${i_esc(v.version)} 文件损坏：只读占位保留历史位，不能设为当前方案。</p>`;
     const pkgs = (v.packages || []).map((p) => `
-      <tr><td>${esc(p.name) || '—'}</td><td>${esc(p.benefits) || '—'}</td><td>${p.price == null ? '<span class="muted">未知</span>' : esc(p.price)}</td></tr>`).join('');
+      <tr><td>${i_esc(p.name) || '—'}</td><td>${i_esc(p.benefits) || '—'}</td><td>${p.price == null ? '<span class="muted">未知</span>' : i_esc(p.price)}</td></tr>`).join('');
     return `
-      <p class="mkt-ro-head"><span class="mkt-ro">只读</span> ${esc(versionLine(v))}${v.version === (state.data?.current) ? ' <span class="mkt-cur-badge">当前</span>' : ''}<span class="muted small"> · 创建于 ${esc(fmtTime(v.createdAt))}</span></p>
+      <p class="mkt-ro-head"><span class="mkt-ro">只读</span> ${i_esc(versionLine(v))}${v.version === (state.data?.current) ? ' <span class="mkt-cur-badge">当前</span>' : ''}<span class="muted small"> · 创建于 ${i_esc(i_fmtTime(v.createdAt))}</span></p>
       <dl class="mkt-dl">
-        <dt>成本与竞品依据</dt><dd>${esc(v.costBasis) || '<span class="muted">未填写</span>'}</dd>
-        <dt>验证方法</dt><dd>${esc(v.validationMethod) || '<span class="muted">未填写</span>'}</dd>
+        <dt>成本与竞品依据</dt><dd>${i_esc(v.costBasis) || '<span class="muted">未填写</span>'}</dd>
+        <dt>验证方法</dt><dd>${i_esc(v.validationMethod) || '<span class="muted">未填写</span>'}</dd>
       </dl>
       ${pkgs ? `<table class="mkt-pkg-table"><thead><tr><th>套餐</th><th>权益</th><th>候选价格</th></tr></thead><tbody>${pkgs}</tbody></table>` : '<p class="muted small">无套餐。</p>'}`;
   }
@@ -567,15 +567,15 @@ const ATBMarketing = (() => {
    * ================================================================ */
 
   // 效果数据查询族（口径归营销域 action，薄壳）
-  function effectData() {
+  function i_effectData() {
     return window.ATBActions.marketing.effectData({ state });
   }
-  function effCard(metricKey) { return window.ATBActions.marketing.effCard({ state }, metricKey); }
-  function metricNameOf(key) { return window.ATBActions.marketing.metricNameOf({ state }, key); }
-  function channelLabelOf(id) {
+  function i_effCard(metricKey) { return window.ATBActions.marketing.effCard({ state }, metricKey); }
+  function i_metricNameOf(key) { return window.ATBActions.marketing.metricNameOf({ state }, key); }
+  function i_channelLabelOf(id) {
     return window.ATBActions.marketing.channelLabelOf({ state }, id);
   }
-  function expLabelOf(id) { return window.ATBActions.marketing.expLabelOf({ state }, id); }
+  function i_expLabelOf(id) { return window.ATBActions.marketing.expLabelOf({ state }, id); }
 
   function ensureEffect() {
     return marketingActions().ensureEffect(...arguments);
@@ -590,12 +590,12 @@ const ATBMarketing = (() => {
   }
 
   // 千分位格式化归营销域 action（薄壳）
-  function fmtNum(n) {
+  function i_fmtNum(n) {
     return window.ATBActions.marketing.fmtNum(n);
   }
 
   // 客户端日历校验（与服务端一致：2026-02-30 / 09-32 拒绝；规则归营销域 action，薄壳）
-  function isValidDateStr(s) {
+  function i_isValidDateStr(s) {
     return window.ATBActions.marketing.isValidDateStr(s);
   }
 
@@ -605,31 +605,31 @@ const ATBMarketing = (() => {
     if (c.status === 'none') return '<span class="mkt-eff-none">未录入</span>';
     if (c.status === 'split') return '<span class="mkt-eff-split">分开呈现</span>';
     if (c.value == null) return '<span class="mkt-eff-none">未知（空值）</span>';
-    return `${esc(fmtNum(c.value))}${c.value === 0 ? '<span class="mkt-zero-badge">真实零</span>' : ''}${c.unitText ? `<span class="mkt-eff-unit">${esc(c.unitText)}</span>` : ''}`;
+    return `${i_esc(i_fmtNum(c.value))}${c.value === 0 ? '<span class="mkt-zero-badge">真实零</span>' : ''}${c.unitText ? `<span class="mkt-eff-unit">${i_esc(c.unitText)}</span>` : ''}`;
   }
 
   function effCardHtml(c) {
     const parts = (c.parts || []).map((p) => `
-      <span class="mkt-eff-part">${esc(p.channelLabel || channelLabelOf(p.channelId))} ${p.value == null ? '未知' : esc(fmtNum(p.value))}${p.unit ? ` ${esc(p.unit)}` : ''} · ${esc(p.period)}</span>`).join('');
-    const src = (c.sources || []).map((s) => `${esc(s.source)} · ${esc(fmtTime(s.updatedAt))}`).join('；');
+      <span class="mkt-eff-part">${i_esc(p.channelLabel || i_channelLabelOf(p.channelId))} ${p.value == null ? '未知' : i_esc(i_fmtNum(p.value))}${p.unit ? ` ${i_esc(p.unit)}` : ''} · ${i_esc(p.period)}</span>`).join('');
+    const src = (c.sources || []).map((s) => `${i_esc(s.source)} · ${i_esc(i_fmtTime(s.updatedAt))}`).join('；');
     return `
-      <button type="button" class="mkt-eff-card${state.effMetric === c.metricKey ? ' picked' : ''}" id="mktEffCard-${esc(c.metricKey)}" data-metric="${esc(c.metricKey)}" title="点击查看指标定义与原始记录">
-        <span class="mkt-eff-name">${esc(c.name)}</span>
+      <button type="button" class="mkt-eff-card${state.effMetric === c.metricKey ? ' picked' : ''}" id="mktEffCard-${i_esc(c.metricKey)}" data-metric="${i_esc(c.metricKey)}" title="点击查看指标定义与原始记录">
+        <span class="mkt-eff-name">${i_esc(c.name)}</span>
         <span class="mkt-eff-val">${effValueHtml(c)}</span>
         ${c.status === 'split' && parts ? `<span class="mkt-eff-parts">${parts}</span>` : ''}
-        ${c.note ? `<span class="mkt-eff-note">${esc(c.note)}</span>` : ''}
-        ${src ? `<span class="mkt-eff-src">来源：${esc(src)}</span>` : ''}
+        ${c.note ? `<span class="mkt-eff-note">${i_esc(c.note)}</span>` : ''}
+        ${src ? `<span class="mkt-eff-src">来源：${i_esc(src)}</span>` : ''}
       </button>`;
   }
 
   function effToolbarHtml(e) {
-    const chOpts = `<option value="">全部渠道</option>${(e.channels || []).map((c) => `<option value="${esc(c.id)}"${state.effChan === c.id ? ' selected' : ''}>${esc(c.platform || c.id)}${c.corrupt ? '（损坏）' : ''}</option>`).join('')}`;
-    const expOpts = `<option value="">全部实验</option>${(e.experiments || []).map((x) => `<option value="${esc(x.id)}"${state.effExp === x.id ? ' selected' : ''}>${esc(String(x.hypothesis || x.id).slice(0, 18))}${x.corrupt ? '（损坏）' : ''}</option>`).join('')}`;
+    const chOpts = `<option value="">全部渠道</option>${(e.channels || []).map((c) => `<option value="${i_esc(c.id)}"${state.effChan === c.id ? ' selected' : ''}>${i_esc(c.platform || c.id)}${c.corrupt ? '（损坏）' : ''}</option>`).join('')}`;
+    const expOpts = `<option value="">全部实验</option>${(e.experiments || []).map((x) => `<option value="${i_esc(x.id)}"${state.effExp === x.id ? ' selected' : ''}>${i_esc(String(x.hypothesis || x.id).slice(0, 18))}${x.corrupt ? '（损坏）' : ''}</option>`).join('')}`;
     const hasFilter = !!(state.effFrom || state.effTo || state.effChan || state.effExp);
     return `
       <div class="mkt-toolbar">
-        <label class="mkt-filter">从<input id="mktEffFrom" type="date" value="${esc(state.effFrom)}"></label>
-        <label class="mkt-filter">至<input id="mktEffTo" type="date" value="${esc(state.effTo)}"></label>
+        <label class="mkt-filter">从<input id="mktEffFrom" type="date" value="${i_esc(state.effFrom)}"></label>
+        <label class="mkt-filter">至<input id="mktEffTo" type="date" value="${i_esc(state.effTo)}"></label>
         <label class="mkt-filter">渠道<select id="mktEffChan">${chOpts}</select></label>
         <label class="mkt-filter">实验<select id="mktEffExp">${expOpts}</select></label>
         ${hasFilter ? '<button type="button" class="btn small quiet" id="mktEffClear">清除筛选</button>' : ''}
@@ -647,12 +647,12 @@ const ATBMarketing = (() => {
       let val;
       if (d.status === 'value') {
         const pct = Number.isFinite(d.value) ? (d.value * 100).toFixed(1).replace(/\.0$/, '') : '?';
-        val = `<b>${esc(pct)}%</b>${d.period ? `<span class="muted small">（${esc(d.period)}）</span>` : ''}`;
+        val = `<b>${i_esc(pct)}%</b>${d.period ? `<span class="muted small">（${i_esc(d.period)}）</span>` : ''}`;
       } else {
         val = '<span class="mkt-eff-na">不可计算</span>';
       }
       return `
-        <span class="mkt-eff-derive"><span class="mkt-eff-derive-name">${esc(d.name)}</span> ${val}${d.reason ? `<span class="mkt-eff-note">${esc(d.reason)}</span>` : ''}</span>`;
+        <span class="mkt-eff-derive"><span class="mkt-eff-derive-name">${i_esc(d.name)}</span> ${val}${d.reason ? `<span class="mkt-eff-note">${i_esc(d.reason)}</span>` : ''}</span>`;
     }).join('');
     return items ? `<div class="mkt-eff-derived" aria-label="派生指标">${items}</div>` : '';
   }
@@ -662,8 +662,8 @@ const ATBMarketing = (() => {
       .map(([key, label]) => ({ key, label, cards: (e.cards || []).filter((c) => c.category === key) }))
       .filter((g) => g.cards.length);
     return groups.map((g) => `
-      <section class="mkt-eff-cat" aria-label="${esc(g.label)}">
-        <h5>${esc(g.label)}<span class="mkt-eff-cat-count">${g.cards.length}</span></h5>
+      <section class="mkt-eff-cat" aria-label="${i_esc(g.label)}">
+        <h5>${i_esc(g.label)}<span class="mkt-eff-cat-count">${g.cards.length}</span></h5>
         <div class="mkt-eff-cards">${g.cards.map(effCardHtml).join('')}</div>
       </section>`).join('');
   }
@@ -673,7 +673,7 @@ const ATBMarketing = (() => {
     const max = Math.max(0, ...series.map((o) => (o.value == null ? 0 : o.value)));
     const bars = series.map((o) => {
       const h = max > 0 ? Math.max(4, Math.round(((o.value || 0) / max) * 100)) : 4;
-      return `<div class="mkt-cbar" title="${esc(o.dateStart)}~${esc(o.dateEnd)}：${o.value == null ? '未知' : esc(fmtNum(o.value))}"><i style="height:${h}%"></i><span>${esc(String(o.dateEnd).slice(5))}</span></div>`;
+      return `<div class="mkt-cbar" title="${i_esc(o.dateStart)}~${i_esc(o.dateEnd)}：${o.value == null ? '未知' : i_esc(i_fmtNum(o.value))}"><i style="height:${h}%"></i><span>${i_esc(String(o.dateEnd).slice(5))}</span></div>`;
     }).join('');
     return `<div class="mkt-trend" aria-label="趋势">${bars}</div><p class="muted small">按周期展示；口径（去重 / 币种 / 归属）不同的记录请分别在筛选中查看。</p>`;
   }
@@ -681,29 +681,29 @@ const ATBMarketing = (() => {
   function effDetailHtml() {
     const key = state.effMetric;
     if (!key) return '';
-    const e = effectData();
-    const c = effCard(key);
+    const e = i_effectData();
+    const c = i_effCard(key);
     const def = (e?.definitions || []).find((d) => d.key === key) || null;
     if (!e || !c || !def) return '';
     const rows = (e.observations || []).filter((o) => o.metricKey === key && o.corrupt !== true);
     const hist = rows.map((o) => `
       <details class="mkt-hist">
-        <summary>r${o.revision} · ${esc(fmtTime(o.updatedAt))} · ${esc(o.source)}（修订历史 ${(o.history || []).length}）</summary>
-        <ul class="mkt-obs-hist">${(o.history || []).slice().reverse().map((hh) => `<li>r${hh.rev} · ${hh.value == null ? '未知' : esc(fmtNum(hh.value))}${hh.reason ? ` · 理由：${esc(hh.reason)}` : ''}${hh.by ? ` · ${esc(hh.by)}` : ''}</li>`).join('')}</ul>
+        <summary>r${o.revision} · ${i_esc(i_fmtTime(o.updatedAt))} · ${i_esc(o.source)}（修订历史 ${(o.history || []).length}）</summary>
+        <ul class="mkt-obs-hist">${(o.history || []).slice().reverse().map((hh) => `<li>r${hh.rev} · ${hh.value == null ? '未知' : i_esc(i_fmtNum(hh.value))}${hh.reason ? ` · 理由：${i_esc(hh.reason)}` : ''}${hh.by ? ` · ${i_esc(hh.by)}` : ''}</li>`).join('')}</ul>
       </details>`).join('');
     const trend = def.kind !== 'stock' && rows.length
       ? effTrendHtml(def, rows)
       : '<p class="muted small">存量指标不跨日期相加，不展示趋势求和。</p>';
     return `
       <section class="mkt-block mkt-eff-detail" aria-label="指标详情">
-        <h4>${esc(def.name)} <span class="muted small">${esc(METRIC_KIND_LABEL[def.kind] || '')} · ${def.money ? '币种随记录' : esc(def.unit || '')}</span></h4>
+        <h4>${i_esc(def.name)} <span class="muted small">${i_esc(METRIC_KIND_LABEL[def.kind] || '')} · ${def.money ? '币种随记录' : i_esc(def.unit || '')}</span></h4>
         <dl class="mkt-dl">
-          <dt>去重口径</dt><dd>${esc(def.dedup || '—')}</dd>
+          <dt>去重口径</dt><dd>${i_esc(def.dedup || '—')}</dd>
           <dt>观察记录</dt><dd>${rows.length} 条（当前筛选范围内）</dd>
         </dl>
         ${trend}
         ${rows.length ? `<table class="mkt-obs-table"><thead><tr><th>期间</th><th>值</th><th>口径</th><th>来源</th><th>修订</th></tr></thead><tbody>
-          ${rows.map((o) => `<tr><td>${esc(o.dateStart)}~${esc(o.dateEnd)}</td><td>${o.value == null ? '<span class="muted">未知</span>' : esc(fmtNum(o.value))}${o.value === 0 ? ' <span class="mkt-zero-badge">真实零</span>' : ''}${o.unit ? ` ${esc(o.unit)}` : ''}</td><td>${esc(channelLabelOf(o.channelId))}${o.experimentId ? ` · 实验 ${esc(String(expLabelOf(o.experimentId)).slice(0, 12))}` : ''}</td><td>${esc(o.source)}</td><td>r${o.revision}</td></tr>`).join('')}
+          ${rows.map((o) => `<tr><td>${i_esc(o.dateStart)}~${i_esc(o.dateEnd)}</td><td>${o.value == null ? '<span class="muted">未知</span>' : i_esc(i_fmtNum(o.value))}${o.value === 0 ? ' <span class="mkt-zero-badge">真实零</span>' : ''}${o.unit ? ` ${i_esc(o.unit)}` : ''}</td><td>${i_esc(i_channelLabelOf(o.channelId))}${o.experimentId ? ` · 实验 ${i_esc(String(i_expLabelOf(o.experimentId)).slice(0, 12))}` : ''}</td><td>${i_esc(o.source)}</td><td>r${o.revision}</td></tr>`).join('')}
         </tbody></table>
         ${hist}` : '<p class="muted small">尚无观察记录：点「录入指标」或「导入CSV」。</p>'}
       </section>`;
@@ -713,8 +713,8 @@ const ATBMarketing = (() => {
     const rows = e.observations || [];
     if (!rows.length) return '<section class="mkt-block"><h4>原始观察记录</h4><p class="muted">尚无观察记录：点「录入指标」或「导入CSV」开始积累数据。</p></section>';
     const trs = rows.map((o) => (o.corrupt === true
-      ? `<tr><td colspan="7">${esc(o.id)}（文件损坏，只读占位）</td></tr>`
-      : `<tr><td>${esc(metricNameOf(o.metricKey))}</td><td>${esc(o.dateStart)}~${esc(o.dateEnd)}</td><td>${o.value == null ? '<span class="muted">未知</span>' : esc(fmtNum(o.value))}${o.value === 0 ? ' <span class="mkt-zero-badge">真实零</span>' : ''}</td><td>${esc(o.unit || '—')}</td><td>${esc(channelLabelOf(o.channelId))}${o.experimentId ? ` · ${esc(String(expLabelOf(o.experimentId)).slice(0, 12))}` : ''}</td><td>${esc(o.source)}</td><td>r${o.revision}</td></tr>`)).join('');
+      ? `<tr><td colspan="7">${i_esc(o.id)}（文件损坏，只读占位）</td></tr>`
+      : `<tr><td>${i_esc(i_metricNameOf(o.metricKey))}</td><td>${i_esc(o.dateStart)}~${i_esc(o.dateEnd)}</td><td>${o.value == null ? '<span class="muted">未知</span>' : i_esc(i_fmtNum(o.value))}${o.value === 0 ? ' <span class="mkt-zero-badge">真实零</span>' : ''}</td><td>${i_esc(o.unit || '—')}</td><td>${i_esc(i_channelLabelOf(o.channelId))}${o.experimentId ? ` · ${i_esc(String(i_expLabelOf(o.experimentId)).slice(0, 12))}` : ''}</td><td>${i_esc(o.source)}</td><td>r${o.revision}</td></tr>`)).join('');
     return `
       <section class="mkt-block" aria-label="原始观察记录">
         <h4>原始观察记录（${rows.length}）</h4>
@@ -726,16 +726,16 @@ const ATBMarketing = (() => {
     const rows = (e.reviews || []).map((rv) => `
       <article class="mkt-review-card">
         <header>
-          <b>${esc(rv.periodStart)}~${esc(rv.periodEnd)}</b>
-          ${rv.experimentId ? `<span class="mkt-act-chip">${esc(String(expLabelOf(rv.experimentId)).slice(0, 16))}</span>` : ''}
+          <b>${i_esc(rv.periodStart)}~${i_esc(rv.periodEnd)}</b>
+          ${rv.experimentId ? `<span class="mkt-act-chip">${i_esc(String(i_expLabelOf(rv.experimentId)).slice(0, 16))}</span>` : ''}
           ${rv.insufficient
             ? '<span class="mkt-review-flag na">数据不足</span>'
             : `<span class="mkt-review-flag ok">依据快照（固定 ${rv.snapshot.length} 项 · 不随修订改变）</span>`}
         </header>
-        ${rv.insufficient ? '' : `<dl class="mkt-dl"><dt>目标</dt><dd>${esc(rv.target) || '—'}</dd><dt>实际</dt><dd>${esc(rv.actual) || '—'}</dd></dl>`}
-        <p class="mkt-review-conc">${esc(rv.conclusion)}</p>
-        ${rv.nextStep ? `<p class="muted small">下一步：${esc(rv.nextStep)}</p>` : ''}
-        ${rv.snapshot.length ? `<details class="mkt-hist"><summary>依据快照（保存时固定，含值与修订号）</summary><ul class="mkt-obs-hist">${rv.snapshot.map((s) => `<li>${esc(s.metricName)} · ${esc(s.dateStart)}~${esc(s.dateEnd)} · ${s.value == null ? '未知' : esc(fmtNum(s.value))} ${esc(s.unit || '')} · r${s.revision}</li>`).join('')}</ul></details>` : ''}
+        ${rv.insufficient ? '' : `<dl class="mkt-dl"><dt>目标</dt><dd>${i_esc(rv.target) || '—'}</dd><dt>实际</dt><dd>${i_esc(rv.actual) || '—'}</dd></dl>`}
+        <p class="mkt-review-conc">${i_esc(rv.conclusion)}</p>
+        ${rv.nextStep ? `<p class="muted small">下一步：${i_esc(rv.nextStep)}</p>` : ''}
+        ${rv.snapshot.length ? `<details class="mkt-hist"><summary>依据快照（保存时固定，含值与修订号）</summary><ul class="mkt-obs-hist">${rv.snapshot.map((s) => `<li>${i_esc(s.metricName)} · ${i_esc(s.dateStart)}~${i_esc(s.dateEnd)} · ${s.value == null ? '未知' : i_esc(i_fmtNum(s.value))} ${i_esc(s.unit || '')} · r${s.revision}</li>`).join('')}</ul></details>` : ''}
       </article>`).join('');
     return `
       <section class="mkt-block" aria-label="复盘记录">
@@ -751,11 +751,11 @@ const ATBMarketing = (() => {
     if (state.effectPhase === 'error') {
       return `
         <div class="mkt-phase">
-          <div class="notice err">效果与复盘读取失败：${esc(state.effectError || '未知错误')}</div>
+          <div class="notice err">效果与复盘读取失败：${i_esc(state.effectError || '未知错误')}</div>
           <button type="button" class="btn" id="mktEffRetry">重试</button>
         </div>`;
     }
-    const e = effectData();
+    const e = i_effectData();
     if (!e) return '<div class="mkt-phase"><p class="muted">营销档案尚未初始化：先在「定位与定价」页建立营销档案。</p></div>';
     return `
       ${effToolbarHtml(e)}
@@ -787,23 +787,23 @@ const ATBMarketing = (() => {
   }
 
   function importModalHtml(m) {
-    const errBox = m.error ? `<p class="notice err">${esc(m.error)}</p>` : '';
+    const errBox = m.error ? `<p class="notice err">${i_esc(m.error)}</p>` : '';
     const fieldErr = m.fieldErrors && Object.keys(m.fieldErrors).length
-      ? `<p class="notice err">${esc(Object.values(m.fieldErrors)[0])}</p>` : '';
+      ? `<p class="notice err">${i_esc(Object.values(m.fieldErrors)[0])}</p>` : '';
     if (m.step === 1) {
       return modalShell('导入 CSV（1/3 粘贴数据）', `
         <div class="mkt-imp-steps">粘贴数据 → 字段映射 → 预览校验 → 确认结果</div>
         <label class="field">CSV 文本（UTF-8，首行为表头）<textarea id="mktImpCsv" rows="8" placeholder="粘贴 CSV 内容（可先下载模板）"></textarea></label>
         ${errBox}
-        <p class="muted small"><a id="mktImpTpl" href="${esc(url('/api/marketing/import/template'))}" download="metrics-template.csv">下载模板</a> · 同一文件重复导入为无变化；与现有记录值不同需逐行选择修订或跳过。</p>`,
+        <p class="muted small"><a id="mktImpTpl" href="${i_esc(url('/api/marketing/import/template'))}" download="metrics-template.csv">下载模板</a> · 同一文件重复导入为无变化；与现有记录值不同需逐行选择修订或跳过。</p>`,
       `<button type="button" class="btn primary" id="mktImpNext"${m.busy ? ' disabled' : ''}>下一步：字段映射</button>`);
     }
     if (m.step === 2) {
       const rowsHtml = (m.header || []).map((col, i) => `
-        <label class="mkt-imp-map-row">「${esc(col)}」映射为
+        <label class="mkt-imp-map-row">「${i_esc(col)}」映射为
           <select id="mktImpMap-${i}" data-col="${i}">
             <option value="">（按表头自动识别）</option>
-            ${IMPORT_MAP_FIELDS.map(([v, l]) => `<option value="${esc(v)}"${(m.colFields || {})[i] === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}
+            ${IMPORT_MAP_FIELDS.map(([v, l]) => `<option value="${i_esc(v)}"${(m.colFields || {})[i] === v ? ' selected' : ''}>${i_esc(l)}</option>`).join('')}
           </select>
         </label>`).join('');
       return modalShell('导入 CSV（2/3 字段映射）', `
@@ -821,12 +821,12 @@ const ATBMarketing = (() => {
         return `
         <tr class="${bad ? 'mkt-imp-rowerr' : ''}">
           <td>第 ${rw.rowNo} 行</td>
-          <td>${esc(IMP_STATUS_LABEL[rw.status] || rw.status)}</td>
-          <td>${esc(rw.metricName || rw.metricKey || '')}</td>
-          <td>${esc(rw.dateStart || '')}~${esc(rw.dateEnd || '')}</td>
-          <td>${rw.value == null ? '未知' : esc(fmtNum(rw.value))}${rw.unit ? ` ${esc(rw.unit)}` : ''}</td>
-          <td>${bad ? `<span class="mkt-imp-errmsg">${esc(rw.error)}</span>`
-            : conflict ? `<span class="mkt-imp-errmsg">现有 ${rw.existingValue == null ? '未知' : esc(fmtNum(rw.existingValue))}（r${rw.existingRevision}）</span>`
+          <td>${i_esc(IMP_STATUS_LABEL[rw.status] || rw.status)}</td>
+          <td>${i_esc(rw.metricName || rw.metricKey || '')}</td>
+          <td>${i_esc(rw.dateStart || '')}~${i_esc(rw.dateEnd || '')}</td>
+          <td>${rw.value == null ? '未知' : i_esc(i_fmtNum(rw.value))}${rw.unit ? ` ${i_esc(rw.unit)}` : ''}</td>
+          <td>${bad ? `<span class="mkt-imp-errmsg">${i_esc(rw.error)}</span>`
+            : conflict ? `<span class="mkt-imp-errmsg">现有 ${rw.existingValue == null ? '未知' : i_esc(i_fmtNum(rw.existingValue))}（r${rw.existingRevision}）</span>`
             : rw.status === 'same' ? '与现有记录一致（无变化）' : ''}</td>
           <td>${conflict ? `
             <label class="mkt-imp-choice"><input type="radio" name="impChoice-${rw.rowNo}" id="mktImpChoice-${rw.rowNo}-revise" value="revise">修订</label>
@@ -853,7 +853,7 @@ const ATBMarketing = (() => {
   /* ---------- 提交 ---------- */
 
   // CSV 列映射规则归营销域 action（薄壳）
-  function importMappingOf(m) {
+  function i_importMappingOf(m) {
     return window.ATBActions.marketing.importMappingOf(m);
   }
 
@@ -886,18 +886,18 @@ const ATBMarketing = (() => {
   function bindEffect() {
     const view = viewEl();
     if (!view) return;
-    const el = (sel) => view.querySelector(sel);
-    const e = effectData();
+    const i_el = (sel) => view.querySelector(sel);
+    const e = i_effectData();
 
     for (const [sel, key] of [['#mktEffFrom', 'effFrom'], ['#mktEffTo', 'effTo']]) {
-      const n = el(sel);
+      const n = i_el(sel);
       if (n) n.addEventListener('input', () => { state[key] = n.value || ''; render(); refreshEffect(); });
     }
-    const chanSel = el('#mktEffChan');
+    const chanSel = i_el('#mktEffChan');
     if (chanSel) chanSel.addEventListener('input', () => { state.effChan = chanSel.value || ''; render(); refreshEffect(); notifyState(); });
-    const expSel = el('#mktEffExp');
+    const expSel = i_el('#mktEffExp');
     if (expSel) expSel.addEventListener('input', () => { state.effExp = expSel.value || ''; render(); refreshEffect(); notifyState(); });
-    el('#mktEffClear')?.addEventListener('click', () => {
+    i_el('#mktEffClear')?.addEventListener('click', () => {
       state.effFrom = '';
       state.effTo = '';
       state.effChan = '';
@@ -906,14 +906,14 @@ const ATBMarketing = (() => {
       refreshEffect();
       notifyState();
     });
-    el('#mktEffRetry')?.addEventListener('click', () => refreshEffect());
-    el('#mktAddObs')?.addEventListener('click', () => { marketingActions().openModal('observation'); });
-    el('#mktImportCsv')?.addEventListener('click', () => { marketingActions().openModal('import'); });
-    el('#mktAddReview')?.addEventListener('click', () => { marketingActions().openModal('review'); });
-    el('#mktAddMetric')?.addEventListener('click', () => { marketingActions().openModal('metric'); });
+    i_el('#mktEffRetry')?.addEventListener('click', () => refreshEffect());
+    i_el('#mktAddObs')?.addEventListener('click', () => { marketingActions().openModal('observation'); });
+    i_el('#mktImportCsv')?.addEventListener('click', () => { marketingActions().openModal('import'); });
+    i_el('#mktAddReview')?.addEventListener('click', () => { marketingActions().openModal('review'); });
+    i_el('#mktAddMetric')?.addEventListener('click', () => { marketingActions().openModal('metric'); });
 
     for (const c of e?.cards || []) {
-      el(`#mktEffCard-${c.metricKey}`)?.addEventListener('click', () => {
+      i_el(`#mktEffCard-${c.metricKey}`)?.addEventListener('click', () => {
         state.effMetric = state.effMetric === c.metricKey ? null : c.metricKey;
         render();
         notifyState();
@@ -923,18 +923,18 @@ const ATBMarketing = (() => {
     const m = state.modal;
     if (m) {
       if (m.kind === 'import') {
-        const csvTa = el('#mktImpCsv');
+        const csvTa = i_el('#mktImpCsv');
         if (csvTa) {
           csvTa.value = m.csv || '';
           csvTa.addEventListener('input', () => { marketingActions().updateModal({ csv: csvTa.value }); });
         }
-        el('#mktImpNext')?.addEventListener('click', () => importNext());
-        el('#mktImpBack')?.addEventListener('click', () => importBack());
-        el('#mktImpSubmit')?.addEventListener('click', () => importSubmit());
-        el('#mktImpClose')?.addEventListener('click', () => { state.modal = null; render(); });
+        i_el('#mktImpNext')?.addEventListener('click', () => importNext());
+        i_el('#mktImpBack')?.addEventListener('click', () => importBack());
+        i_el('#mktImpSubmit')?.addEventListener('click', () => importSubmit());
+        i_el('#mktImpClose')?.addEventListener('click', () => { state.modal = null; render(); });
         if (m.step === 2) {
           for (let i = 0; i < (m.header || []).length; i++) {
-            const n = el(`#mktImpMap-${i}`);
+            const n = i_el(`#mktImpMap-${i}`);
             if (!n) continue;
             n.value = (m.colFields || {})[i] || '';
             n.addEventListener('input', () => { marketingActions().updateImportColumn(i, n.value); });
@@ -944,13 +944,13 @@ const ATBMarketing = (() => {
           for (const rw of (m.preview?.rows) || []) {
             if (rw.status !== 'conflict') continue;
             for (const act of ['revise', 'skip']) {
-              const rEl = el(`#mktImpChoice-${rw.rowNo}-${act}`);
+              const rEl = i_el(`#mktImpChoice-${rw.rowNo}-${act}`);
               if (!rEl) continue;
               rEl.addEventListener('input', () => {
                 marketingActions().updateImportChoice(rw.rowNo, { action: act });
               });
             }
-            const ri = el(`#mktImpReason-${rw.rowNo}`);
+            const ri = i_el(`#mktImpReason-${rw.rowNo}`);
             if (ri) {
               ri.value = (m.choices[rw.rowNo] || {}).reason || '';
               ri.addEventListener('input', () => {
@@ -961,23 +961,23 @@ const ATBMarketing = (() => {
         }
       } else {
         for (const [sel, key] of MODAL_FIELDS[m.kind] || []) {
-          const n = el(sel);
+          const n = i_el(sel);
           if (!n) continue;
           n.value = m[key] ?? '';
           n.addEventListener('input', () => { marketingActions().updateModal({ [key]: n.value }); });
         }
         if (m.kind === 'review') {
-          const ins = el('#mktRvInsufficient');
+          const ins = i_el('#mktRvInsufficient');
           if (ins) {
             ins.checked = m.insufficient === true;
             ins.addEventListener('input', () => { m.insufficient = ins.checked; });
           }
         }
-        el('#mktObsSave')?.addEventListener('click', () => submitObservationModal());
-        el('#mktRvSave')?.addEventListener('click', () => submitReviewModal());
-        el('#mktMdSave')?.addEventListener('click', () => submitMetricModal());
+        i_el('#mktObsSave')?.addEventListener('click', () => submitObservationModal());
+        i_el('#mktRvSave')?.addEventListener('click', () => submitReviewModal());
+        i_el('#mktMdSave')?.addEventListener('click', () => submitMetricModal());
       }
-      el('#mktModalCancel')?.addEventListener('click', () => { state.modal = null; render(); });
+      i_el('#mktModalCancel')?.addEventListener('click', () => { state.modal = null; render(); });
       paintModalErrors();
     }
   }
@@ -987,12 +987,12 @@ const ATBMarketing = (() => {
    * ================================================================ */
 
   // 看板数据查询族（口径归营销域 action，薄壳）
-  function boardData() {
+  function i_boardData() {
     return window.ATBActions.marketing.boardData({ state });
   }
-  function boardChannel(id) { return window.ATBActions.marketing.boardChannel({ state }, id); }
-  function boardExperiment(id) { return window.ATBActions.marketing.boardExperiment({ state }, id); }
-  function boardActivity(id) { return window.ATBActions.marketing.boardActivity({ state }, id); }
+  function i_boardChannel(id) { return window.ATBActions.marketing.boardChannel({ state }, id); }
+  function i_boardExperiment(id) { return window.ATBActions.marketing.boardExperiment({ state }, id); }
+  function i_boardActivity(id) { return window.ATBActions.marketing.boardActivity({ state }, id); }
 
   function ensureBoard() {
     return marketingActions().ensureBoard(...arguments);
@@ -1040,12 +1040,12 @@ const ATBMarketing = (() => {
   }
 
   // 推进校验 / 载荷拆分规则归营销域 action（薄壳）
-  function drawerClientCheck(to) {
+  function i_drawerClientCheck(to) {
     return window.ATBActions.marketing.drawerClientCheck(state.drawer?.draft || {}, to);
   }
 
   // 推进请求只带目标状态需要的登记信息，不携带内容正文（文案不经状态接口发送）
-  function advancePayload(to) {
+  function i_advancePayload(to) {
     return window.ATBActions.marketing.advancePayload(state.drawer?.draft || {}, to);
   }
 
@@ -1104,7 +1104,7 @@ const ATBMarketing = (() => {
   /* ---------- 看板渲染 ---------- */
 
   // 逾期规则归营销域 action（薄壳）
-  function isOverdue(a) {
+  function i_isOverdue(a) {
     return window.ATBActions.marketing.isOverdue(a);
   }
 
@@ -1128,11 +1128,11 @@ const ATBMarketing = (() => {
     if (state.boardPhase === 'error') {
       return `
         <div class="mkt-phase">
-          <div class="notice err">渠道与行动读取失败：${esc(state.boardError || '未知错误')}</div>
+          <div class="notice err">渠道与行动读取失败：${i_esc(state.boardError || '未知错误')}</div>
           <button type="button" class="btn" id="mktBoardRetry">重试</button>
         </div>`;
     }
-    const b = boardData();
+    const b = i_boardData();
     if (!b || !(b.channels || []).length) {
       return `
         ${aiButtonsHtml([['channels', '制定渠道计划'], ['content', '生成内容']])}
@@ -1147,7 +1147,7 @@ const ATBMarketing = (() => {
           </div>
         </div>`;
     }
-    const filtered = filteredActivities();
+    const filtered = i_filteredActivities();
     const noMatch = (b.channels || []).length > 0 && filtered.length === 0 && (state.chanFilter || state.expFilter || state.narrowStatus);
     return `
       ${aiButtonsHtml([['channels', '制定渠道计划'], ['content', '生成内容']])}
@@ -1162,9 +1162,9 @@ const ATBMarketing = (() => {
   }
 
   function boardToolbarHtml() {
-    const b = boardData();
-    const chOpts = `<option value="">全部渠道</option>${(b.channels || []).map((c) => `<option value="${esc(c.id)}"${state.chanFilter === c.id ? ' selected' : ''}>${esc(c.platform || c.id)}${c.corrupt ? '（损坏）' : ''}</option>`).join('')}`;
-    const expOpts = `<option value="">全部实验</option>${(b.experiments || []).filter((e) => !state.chanFilter || e.channelId === state.chanFilter).map((e) => `<option value="${esc(e.id)}"${state.expFilter === e.id ? ' selected' : ''}>${esc((e.hypothesis || '').slice(0, 18) || e.id)}</option>`).join('')}`;
+    const b = i_boardData();
+    const chOpts = `<option value="">全部渠道</option>${(b.channels || []).map((c) => `<option value="${i_esc(c.id)}"${state.chanFilter === c.id ? ' selected' : ''}>${i_esc(c.platform || c.id)}${c.corrupt ? '（损坏）' : ''}</option>`).join('')}`;
+    const expOpts = `<option value="">全部实验</option>${(b.experiments || []).filter((e) => !state.chanFilter || e.channelId === state.chanFilter).map((e) => `<option value="${i_esc(e.id)}"${state.expFilter === e.id ? ' selected' : ''}>${i_esc((e.hypothesis || '').slice(0, 18) || e.id)}</option>`).join('')}`;
     const hasFilter = !!(state.chanFilter || state.expFilter);
     return `
       <div class="mkt-toolbar">
@@ -1180,7 +1180,7 @@ const ATBMarketing = (() => {
   }
 
   function experimentStripHtml() {
-    const b = boardData();
+    const b = i_boardData();
     const exps = (b.experiments || []).filter((e) => !state.chanFilter || e.channelId === state.chanFilter);
     if (!exps.length) return '';
     const chips = exps.map((e) => {
@@ -1188,52 +1188,52 @@ const ATBMarketing = (() => {
       const sel = state.expFilter === e.id;
       return `
         <div class="mkt-exp-chip${sel ? ' picked' : ''}${e.corrupt ? ' corrupt' : ''}">
-          <button type="button" class="mkt-exp-main" id="mktExpChip-${esc(e.id)}" title="点击按该实验筛选行动">
-            <span class="mkt-exp-h">${esc(e.corrupt ? `${e.id}（文件损坏）` : (e.hypothesis || '未填写假设'))}</span>
-            <span class="mkt-exp-meta">${esc(expChipLine(e))}${actCount ? ` · ${actCount} 条行动` : ''}</span>
+          <button type="button" class="mkt-exp-main" id="mktExpChip-${i_esc(e.id)}" title="点击按该实验筛选行动">
+            <span class="mkt-exp-h">${i_esc(e.corrupt ? `${e.id}（文件损坏）` : (e.hypothesis || '未填写假设'))}</span>
+            <span class="mkt-exp-meta">${i_esc(expChipLine(e))}${actCount ? ` · ${actCount} 条行动` : ''}</span>
           </button>
           ${e.corrupt ? '' : `
-          <button type="button" class="btn small quiet" id="mktExpEdit-${esc(e.id)}" title="编辑实验">编辑</button>
-          <button type="button" class="btn small quiet" id="mktExpCopy-${esc(e.id)}" title="复制为新实验（新 ID、保留来源、行动置为草稿）">复制为新实验</button>`}
+          <button type="button" class="btn small quiet" id="mktExpEdit-${i_esc(e.id)}" title="编辑实验">编辑</button>
+          <button type="button" class="btn small quiet" id="mktExpCopy-${i_esc(e.id)}" title="复制为新实验（新 ID、保留来源、行动置为草稿）">复制为新实验</button>`}
         </div>`;
     }).join('');
     return `<div class="mkt-exp-strip" aria-label="实验">${chips}</div>`;
   }
 
   // 活动列表筛选（口径归营销域 action，薄壳）
-  function filteredActivities() {
+  function i_filteredActivities() {
     return window.ATBActions.marketing.filteredActivities({ state });
   }
 
   function activityCardHtml(a) {
-    const ch = boardChannel(a.channelId);
-    const exp = a.experimentId ? boardExperiment(a.experimentId) : null;
-    const overdue = isOverdue(a);
+    const ch = i_boardChannel(a.channelId);
+    const exp = a.experimentId ? i_boardExperiment(a.experimentId) : null;
+    const overdue = i_isOverdue(a);
     return `
-      <button type="button" class="mkt-act-card" id="mktCard-${esc(a.id)}" data-act="${esc(a.id)}">
-        <span class="mkt-act-title">${esc(cardHeadline(a))}</span>
-        <span class="mkt-act-meta">${esc(ch?.platform || a.channelId || '未知渠道')}</span>
-        ${a.plannedAt ? `<span class="mkt-act-meta">${esc(a.plannedAt)}${a.timezone ? `（${esc(a.timezone)}）` : ''}</span>` : ''}
-        ${exp?.primaryMetric ? `<span class="mkt-act-chip">${esc(exp.primaryMetric)}</span>` : ''}
-        ${a.owner ? `<span class="mkt-act-meta">${esc(a.owner)}</span>` : ''}
+      <button type="button" class="mkt-act-card" id="mktCard-${i_esc(a.id)}" data-act="${i_esc(a.id)}">
+        <span class="mkt-act-title">${i_esc(cardHeadline(a))}</span>
+        <span class="mkt-act-meta">${i_esc(ch?.platform || a.channelId || '未知渠道')}</span>
+        ${a.plannedAt ? `<span class="mkt-act-meta">${i_esc(a.plannedAt)}${a.timezone ? `（${i_esc(a.timezone)}）` : ''}</span>` : ''}
+        ${exp?.primaryMetric ? `<span class="mkt-act-chip">${i_esc(exp.primaryMetric)}</span>` : ''}
+        ${a.owner ? `<span class="mkt-act-meta">${i_esc(a.owner)}</span>` : ''}
         ${overdue ? '<span class="mkt-overdue">逾期</span>' : ''}
       </button>`;
   }
 
   function boardColumnsHtml() {
-    const acts = filteredActivities();
+    const acts = i_filteredActivities();
     const cols = ACTIVITY_COLS.map(([key, label]) => {
       const list = acts.filter((a) => a.status === key);
       const narrowHide = state.narrowStatus && key !== state.narrowStatus ? ' narrow-hidden' : '';
       return `
         <div class="mkt-col${narrowHide}" data-status="${key}">
-          <div class="mkt-col-head"><span>${esc(label)}</span><span class="mkt-col-count">${list.length}</span></div>
+          <div class="mkt-col-head"><span>${i_esc(label)}</span><span class="mkt-col-count">${list.length}</span></div>
           <div class="mkt-col-body">${list.map(activityCardHtml).join('') || '<p class="muted small">—</p>'}</div>
         </div>`;
     }).join('');
     return `
       <div class="mkt-narrow-filter">
-        <label class="mkt-filter">状态筛选<select id="mktNarrowStatus"><option value="">全部状态</option>${ACTIVITY_COLS.map(([k, l]) => `<option value="${esc(k)}"${state.narrowStatus === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+        <label class="mkt-filter">状态筛选<select id="mktNarrowStatus"><option value="">全部状态</option>${ACTIVITY_COLS.map(([k, l]) => `<option value="${i_esc(k)}"${state.narrowStatus === k ? ' selected' : ''}>${i_esc(l)}</option>`).join('')}</select></label>
       </div>
       <div class="mkt-board" aria-label="行动状态列">${cols}</div>`;
   }
@@ -1241,13 +1241,13 @@ const ATBMarketing = (() => {
   /* ---------- 详情抽屉（基本信息 / 内容素材 / 结果与关联） ---------- */
 
   function bFieldErr(field) {
-    return `<p class="field-err" data-err-for="${esc(field)}" role="alert"></p>`;
+    return `<p class="field-err" data-err-for="${i_esc(field)}" role="alert"></p>`;
   }
 
   function drawerStatusActionsHtml(a, d) {
     const next = ACTIVITY_NEXT[a.status];
     const nextLabel = next ? ACTIVITY_STATUS_LABEL[next] : '';
-    const btn = (id, label, title = '') => `<button type="button" class="btn small primary" id="${id}"${d.saving ? ' disabled' : ''} title="${esc(title)}">${esc(label)}</button>`;
+    const btn = (id, label, title = '') => `<button type="button" class="btn small primary" id="${id}"${d.saving ? ' disabled' : ''} title="${i_esc(title)}">${i_esc(label)}</button>`;
     let html = '';
     if (next) {
       if (next === 'pending') {
@@ -1269,7 +1269,7 @@ const ATBMarketing = (() => {
           <label class="field">结果依据（数据来源与口径）<textarea id="mktReviewBasis" rows="2" placeholder="例：两周内落地页访问 62 次（口径：仅本链接 UTM）"></textarea></label>
           ${bFieldErr('reviewBasis')}
           <label class="field">决策
-            <select id="mktReviewDecision"><option value="">— 请选择 —</option>${ACTIVITY_DECISIONS.map(([k, l]) => `<option value="${esc(k)}"${d.draft.decision === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+            <select id="mktReviewDecision"><option value="">— 请选择 —</option>${ACTIVITY_DECISIONS.map(([k, l]) => `<option value="${i_esc(k)}"${d.draft.decision === k ? ' selected' : ''}>${i_esc(l)}</option>`).join('')}</select>
           </label>
           ${bFieldErr('decision')}
           ${btn('mktAdvance', '完成复盘')}`;
@@ -1284,8 +1284,8 @@ const ATBMarketing = (() => {
     }
     if (a.status === 'reviewed' || a.status === 'stopped') {
       const summary = a.status === 'reviewed'
-        ? `复盘结论：${esc(a.reviewBasis || '—')} · 决策：${esc(ACTIVITY_DECISION_LABEL[a.decision] || '—')}`
-        : `停止原因：${esc(a.stoppedReason || '—')}`;
+        ? `复盘结论：${i_esc(a.reviewBasis || '—')} · 决策：${i_esc(ACTIVITY_DECISION_LABEL[a.decision] || '—')}`
+        : `停止原因：${i_esc(a.stoppedReason || '—')}`;
       html += `<p class="muted small">${summary}</p>${btn('mktCopyExp', '复制为新实验', '新实验新 ID、保留来源；行动复制为草稿')}`;
     }
     if (a.status !== 'draft') {
@@ -1293,7 +1293,7 @@ const ATBMarketing = (() => {
       html += `
         <div class="mkt-drawer-sub">更正（误操作回退，记录原因与历史）</div>
         <div class="mkt-correct-row">
-          <select id="mktCorrectTo">${back.map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join('')}</select>
+          <select id="mktCorrectTo">${back.map(([k, l]) => `<option value="${i_esc(k)}">${i_esc(l)}</option>`).join('')}</select>
           <input id="mktCorrectReason" placeholder="误操作说明（必填）">
           <button type="button" class="btn small quiet" id="mktCorrectBtn"${d.saving ? ' disabled' : ''}>更正</button>
         </div>
@@ -1303,21 +1303,21 @@ const ATBMarketing = (() => {
   }
 
   function drawerHtml(d) {
-    const a = boardActivity(d.id);
+    const a = i_boardActivity(d.id);
     if (!a) return '';
-    const b = boardData();
-    const chOpts = `<option value="">— 选择渠道 —</option>${(b.channels || []).map((c) => `<option value="${esc(c.id)}"${d.draft.channelId === c.id ? ' selected' : ''}>${esc(c.platform || c.id)}</option>`).join('')}`;
-    const expOpts = `<option value="">（不关联实验）</option>${(b.experiments || []).map((e) => `<option value="${esc(e.id)}"${d.draft.experimentId === e.id ? ' selected' : ''}>${esc((e.hypothesis || '').slice(0, 18) || e.id)}</option>`).join('')}`;
+    const b = i_boardData();
+    const chOpts = `<option value="">— 选择渠道 —</option>${(b.channels || []).map((c) => `<option value="${i_esc(c.id)}"${d.draft.channelId === c.id ? ' selected' : ''}>${i_esc(c.platform || c.id)}</option>`).join('')}`;
+    const expOpts = `<option value="">（不关联实验）</option>${(b.experiments || []).map((e) => `<option value="${i_esc(e.id)}"${d.draft.experimentId === e.id ? ' selected' : ''}>${i_esc((e.hypothesis || '').slice(0, 18) || e.id)}</option>`).join('')}`;
     const hist = (a.statusHistory || []).slice(-8).reverse().map((h) => `
-      <li><span class="muted small">${esc(fmtTime(h.at))}</span> ${h.from ? `${esc(ACTIVITY_STATUS_LABEL[h.from] || h.from)}→` : ''}${esc(ACTIVITY_STATUS_LABEL[h.to] || h.to)}${h.type === 'correct' ? '（更正）' : ''}${h.note ? `<span class="muted small">：${esc(h.note)}</span>` : ''}</li>`).join('');
+      <li><span class="muted small">${i_esc(i_fmtTime(h.at))}</span> ${h.from ? `${i_esc(ACTIVITY_STATUS_LABEL[h.from] || h.from)}→` : ''}${i_esc(ACTIVITY_STATUS_LABEL[h.to] || h.to)}${h.type === 'correct' ? '（更正）' : ''}${h.note ? `<span class="muted small">：${i_esc(h.note)}</span>` : ''}</li>`).join('');
     const reqRows = (a.linkedReqs || []).map((l) => l.id
-      ? `<li><button type="button" class="btn small quiet mkt-req-link" id="mktReqLink-${esc(l.id)}" title="跳转到需求详情">${esc(l.id)}</button><span class="muted small">${esc(l.title)}</span></li>`
-      : `<li><span class="muted">${esc(l.title)}（创建中 / 上次失败，重试同一 key）</span></li>`).join('');
+      ? `<li><button type="button" class="btn small quiet mkt-req-link" id="mktReqLink-${i_esc(l.id)}" title="跳转到需求详情">${i_esc(l.id)}</button><span class="muted small">${i_esc(l.title)}</span></li>`
+      : `<li><span class="muted">${i_esc(l.title)}（创建中 / 上次失败，重试同一 key）</span></li>`).join('');
     return `
       <div class="mkt-drawer-wrap">
         <aside class="mkt-drawer" id="mktDrawer" aria-label="行动详情">
           <header class="mkt-drawer-head">
-            <h4>行动详情 <span class="mkt-status-chip" data-status="${esc(a.status)}">${esc(ACTIVITY_STATUS_LABEL[a.status] || a.status)}</span>${isOverdue(a) ? '<span class="mkt-overdue">逾期</span>' : ''}</h4>
+            <h4>行动详情 <span class="mkt-status-chip" data-status="${i_esc(a.status)}">${i_esc(ACTIVITY_STATUS_LABEL[a.status] || a.status)}</span>${i_isOverdue(a) ? '<span class="mkt-overdue">逾期</span>' : ''}</h4>
             <button type="button" class="btn small quiet" id="mktDrawerClose">关闭</button>
           </header>
           <div class="mkt-drawer-body">
@@ -1350,7 +1350,7 @@ const ATBMarketing = (() => {
               <h5>结果与关联</h5>
               ${drawerStatusActionsHtml(a, d)}
               ${d.conflict ? `<p class="notice err">检测到并发修改：点「重新载入」更新基线（本地草稿已保留），再操作。</p><button type="button" class="btn small" id="mktDrawerReload">重新载入</button>` : ''}
-              ${d.error ? `<p class="notice err">${esc(d.error)}</p>` : ''}
+              ${d.error ? `<p class="notice err">${i_esc(d.error)}</p>` : ''}
               <label class="field">下一步<input id="mktNextStep" placeholder="发布后要做什么"></label>
               <div class="mkt-drawer-sub">关联开发需求（人工创建，进入 submitted；不自动接受或实施）</div>
               ${reqRows ? `<ul class="mkt-req-list">${reqRows}</ul>` : '<p class="muted small">尚无关联需求。</p>'}
@@ -1360,7 +1360,7 @@ const ATBMarketing = (() => {
           <footer class="mkt-save-foot">
             <button type="button" class="btn primary" id="mktDrawerSave"${d.saving ? ' disabled' : ''}>${d.saving ? '保存中…' : '保存'}</button>
             ${d.dirty ? '<button type="button" class="btn small quiet" id="mktDrawerDiscard">放弃修改</button>' : ''}
-            <span class="muted small" id="mktDrawerState" role="status" aria-live="polite">${d.savedAt ? `已保存 · ${esc(fmtTime(d.savedAt))}` : (d.dirty ? '有未保存的修改' : '')}</span>
+            <span class="muted small" id="mktDrawerState" role="status" aria-live="polite">${d.savedAt ? `已保存 · ${i_esc(i_fmtTime(d.savedAt))}` : (d.dirty ? '有未保存的修改' : '')}</span>
           </footer>
         </aside>
       </div>`;
@@ -1371,8 +1371,8 @@ const ATBMarketing = (() => {
   function modalShell(title, inner, foot) {
     return `
       <div class="mkt-modal-wrap" id="mktModalWrap">
-        <div class="mkt-modal" role="dialog" aria-label="${esc(title)}">
-          <header class="mkt-drawer-head"><h4>${esc(title)}</h4><button type="button" class="btn small quiet" id="mktModalCancel">取消</button></header>
+        <div class="mkt-modal" role="dialog" aria-label="${i_esc(title)}">
+          <header class="mkt-drawer-head"><h4>${i_esc(title)}</h4><button type="button" class="btn small quiet" id="mktModalCancel">取消</button></header>
           <div class="mkt-modal-body">${inner}</div>
           <footer class="mkt-save-foot">${foot}</footer>
         </div>
@@ -1380,18 +1380,18 @@ const ATBMarketing = (() => {
   }
 
   function mErr(field) {
-    return `<p class="field-err" data-err-for="m.${esc(field)}" role="alert"></p>`;
+    return `<p class="field-err" data-err-for="m.${i_esc(field)}" role="alert"></p>`;
   }
 
   function modalHtml(m) {
     if (m.kind === 'import') return importModalHtml(m);
-    const errBox = m.error ? `<p class="notice err">${esc(m.error)}</p>` : '';
+    const errBox = m.error ? `<p class="notice err">${i_esc(m.error)}</p>` : '';
     const saveBtn = (id, label) => `<button type="button" class="btn primary" id="${id}"${m.saving ? ' disabled' : ''}>${m.saving ? '提交中…' : label}</button>`;
     if (m.kind === 'observation') {
-      const e = effectData();
-      const metOpts = `<option value="">— 选择指标 —</option>${(e?.definitions || []).map((d) => `<option value="${esc(d.key)}"${m.metricKey === d.key ? ' selected' : ''}>${esc(d.name)}${d.money ? '（需币种）' : ''}</option>`).join('')}`;
-      const chOpts = `<option value="">（无渠道归属）</option>${(e?.channels || []).map((c) => `<option value="${esc(c.id)}"${m.channelId === c.id ? ' selected' : ''}>${esc(c.platform || c.id)}</option>`).join('')}`;
-      const expOpts = `<option value="">（无实验归属）</option>${(e?.experiments || []).map((x) => `<option value="${esc(x.id)}"${m.experimentId === x.id ? ' selected' : ''}>${esc(String(x.hypothesis || x.id).slice(0, 18))}</option>`).join('')}`;
+      const e = i_effectData();
+      const metOpts = `<option value="">— 选择指标 —</option>${(e?.definitions || []).map((d) => `<option value="${i_esc(d.key)}"${m.metricKey === d.key ? ' selected' : ''}>${i_esc(d.name)}${d.money ? '（需币种）' : ''}</option>`).join('')}`;
+      const chOpts = `<option value="">（无渠道归属）</option>${(e?.channels || []).map((c) => `<option value="${i_esc(c.id)}"${m.channelId === c.id ? ' selected' : ''}>${i_esc(c.platform || c.id)}</option>`).join('')}`;
+      const expOpts = `<option value="">（无实验归属）</option>${(e?.experiments || []).map((x) => `<option value="${i_esc(x.id)}"${m.experimentId === x.id ? ' selected' : ''}>${i_esc(String(x.hypothesis || x.id).slice(0, 18))}</option>`).join('')}`;
       return modalShell('录入指标观察', `
         <p class="muted small">空值 = 未知，0 = 真实零；同周期同归属同指标为同一观察——数值变化走修订（需理由），不重复累计。</p>
         <label class="field">指标（必填）<select id="mktObsMetric">${metOpts}</select></label>
@@ -1419,8 +1419,8 @@ const ATBMarketing = (() => {
         ${errBox}`, saveBtn('mktObsSave', '保存观察'));
     }
     if (m.kind === 'review') {
-      const e = effectData();
-      const expOpts = `<option value="">（不关联实验）</option>${(e?.experiments || []).map((x) => `<option value="${esc(x.id)}"${m.experimentId === x.id ? ' selected' : ''}>${esc(String(x.hypothesis || x.id).slice(0, 18))}</option>`).join('')}`;
+      const e = i_effectData();
+      const expOpts = `<option value="">（不关联实验）</option>${(e?.experiments || []).map((x) => `<option value="${i_esc(x.id)}"${m.experimentId === x.id ? ' selected' : ''}>${i_esc(String(x.hypothesis || x.id).slice(0, 18))}</option>`).join('')}`;
       return modalShell('新建复盘', `
         <p class="muted small">保存时固定观察快照（值与修订号），后续数据修订不改变本次复盘依据；无数据可保存「数据不足」。</p>
         <label class="field">关联实验（保存后复盘归属该实验）<select id="mktRvExp">${expOpts}</select></label>
@@ -1450,8 +1450,8 @@ const ATBMarketing = (() => {
         <label class="field">key（可空自动分配）<input id="mktMdKey" placeholder="如 emailOpens"></label>
         ${mErr('key')}
         <div class="mkt-num-row">
-          <label class="field">分类<select id="mktMdCategory">${METRIC_CATEGORIES.map(([k, l]) => `<option value="${esc(k)}"${m.category === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-          <label class="field">种类<select id="mktMdKind">${METRIC_KINDS.map(([k, l]) => `<option value="${esc(k)}"${m.kind === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+          <label class="field">分类<select id="mktMdCategory">${METRIC_CATEGORIES.map(([k, l]) => `<option value="${i_esc(k)}"${m.category === k ? ' selected' : ''}>${i_esc(l)}</option>`).join('')}</select></label>
+          <label class="field">种类<select id="mktMdKind">${METRIC_KINDS.map(([k, l]) => `<option value="${i_esc(k)}"${m.kind === k ? ' selected' : ''}>${i_esc(l)}</option>`).join('')}</select></label>
           <label class="field">单位 / 币种<input id="mktMdUnit" placeholder="如 次 / 人 / CNY"></label>
         </div>
         ${mErr('unit')}
@@ -1466,7 +1466,7 @@ const ATBMarketing = (() => {
         <label class="field">目标受众<input id="mktChAudience" placeholder="谁在这个渠道"></label>
         <label class="field">市场语言<input id="mktChLanguages" placeholder="如 中文 / 英文"></label>
         <label class="field">内容形式<input id="mktChFormats" placeholder="如 短帖 / 长文 / 视频"></label>
-        <label class="field">优先级<select id="mktChPriority">${CHANNEL_PRIORITIES.map(([k, l]) => `<option value="${esc(k)}"${m.priority === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+        <label class="field">优先级<select id="mktChPriority">${CHANNEL_PRIORITIES.map(([k, l]) => `<option value="${i_esc(k)}"${m.priority === k ? ' selected' : ''}>${i_esc(l)}</option>`).join('')}</select></label>
         <label class="field">选择理由（待验证假设）<textarea id="mktChReason" rows="2" placeholder="为什么选这个渠道"></textarea></label>
         <div class="mkt-num-row">
           <label class="field">每周投入（小时，可空）<input id="mktChEffort" type="number" min="0" step="any" placeholder="未知留空"></label>
@@ -1477,9 +1477,9 @@ const ATBMarketing = (() => {
         ${errBox}`, saveBtn('mktChSave', '保存渠道'));
     }
     if (m.kind === 'experiment') {
-      const b = boardData();
-      const chOpts = `<option value="">（不绑定渠道）</option>${(b?.channels || []).map((c) => `<option value="${esc(c.id)}"${m.channelId === c.id ? ' selected' : ''}>${esc(c.platform || c.id)}</option>`).join('')}`;
-      const vOpts = `<option value="">（不绑定定价）</option>${(state.data?.versions || []).map((v) => `<option value="${esc(v.version)}"${m.pricingVersion === v.version ? ' selected' : ''}>${esc(v.version)}${v.corrupt ? '（损坏）' : ''}</option>`).join('')}`;
+      const b = i_boardData();
+      const chOpts = `<option value="">（不绑定渠道）</option>${(b?.channels || []).map((c) => `<option value="${i_esc(c.id)}"${m.channelId === c.id ? ' selected' : ''}>${i_esc(c.platform || c.id)}</option>`).join('')}`;
+      const vOpts = `<option value="">（不绑定定价）</option>${(state.data?.versions || []).map((v) => `<option value="${i_esc(v.version)}"${m.pricingVersion === v.version ? ' selected' : ''}>${i_esc(v.version)}${v.corrupt ? '（损坏）' : ''}</option>`).join('')}`;
       return modalShell(m.editId ? '编辑实验' : '新建实验', `
         <label class="field">渠道${chOpts ? `<select id="mktExpChannel">${chOpts}</select>` : ''}</label>
         ${mErr('channelId')}
@@ -1504,16 +1504,16 @@ const ATBMarketing = (() => {
         </div>
         ${mErr('pricingVersion')}
         ${m.editId ? `
-          <label class="field">最终决策<select id="mktExpDecision"><option value="">（未决策）</option>${ACTIVITY_DECISIONS.map(([k, l]) => `<option value="${esc(k)}"${m.decision === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+          <label class="field">最终决策<select id="mktExpDecision"><option value="">（未决策）</option>${ACTIVITY_DECISIONS.map(([k, l]) => `<option value="${i_esc(k)}"${m.decision === k ? ' selected' : ''}>${i_esc(l)}</option>`).join('')}</select></label>
           ${mErr('decision')}
           <label class="field">决策依据<textarea id="mktExpDecisionBasis" rows="2" placeholder="记录决策时必填"></textarea></label>
           ${mErr('decisionBasis')}` : ''}
         ${errBox}`, saveBtn('mktExpSave', '保存实验'));
     }
     if (m.kind === 'activity') {
-      const b = boardData();
-      const chOpts = `<option value="">— 选择渠道（必填）—</option>${(b?.channels || []).map((c) => `<option value="${esc(c.id)}"${m.channelId === c.id ? ' selected' : ''}>${esc(c.platform || c.id)}</option>`).join('')}`;
-      const expOpts = `<option value="">（不关联实验）</option>${(b?.experiments || []).filter((e) => !m.channelId || e.channelId === m.channelId).map((e) => `<option value="${esc(e.id)}"${m.experimentId === e.id ? ' selected' : ''}>${esc((e.hypothesis || '').slice(0, 18) || e.id)}</option>`).join('')}`;
+      const b = i_boardData();
+      const chOpts = `<option value="">— 选择渠道（必填）—</option>${(b?.channels || []).map((c) => `<option value="${i_esc(c.id)}"${m.channelId === c.id ? ' selected' : ''}>${i_esc(c.platform || c.id)}</option>`).join('')}`;
+      const expOpts = `<option value="">（不关联实验）</option>${(b?.experiments || []).filter((e) => !m.channelId || e.channelId === m.channelId).map((e) => `<option value="${i_esc(e.id)}"${m.experimentId === e.id ? ' selected' : ''}>${i_esc((e.hypothesis || '').slice(0, 18) || e.id)}</option>`).join('')}`;
       return modalShell('新建行动', `
         <label class="field">标题 / 主题<input id="mktActTitle" placeholder="如：演示视频"></label>
         <label class="field">渠道（必填）<select id="mktActChannel">${chOpts}</select></label>
@@ -1638,7 +1638,7 @@ const ATBMarketing = (() => {
   };
 
   // 增长数据查询（口径归营销域 action，薄壳）
-  function growthData() {
+  function i_growthData() {
     return window.ATBActions.marketing.growthData({ state });
   }
 
@@ -1718,7 +1718,7 @@ const ATBMarketing = (() => {
   function aiButtonsHtml(types) {
     return `
       <div class="mkt-ai-row">
-        ${types.map(([ty, label]) => `<button type="button" class="btn small mkt-ai-btn" data-ai-type="${ty}">✦ ${esc(label)}</button>`).join('')}
+        ${types.map(([ty, label]) => `<button type="button" class="btn small mkt-ai-btn" data-ai-type="${ty}">✦ ${i_esc(label)}</button>`).join('')}
         <span class="muted small">复制提示词到外部 Agent 会话执行，回执经统一 CLI 写入；界面不自动运行模型。</span>
       </div>`;
   }
@@ -1727,35 +1727,35 @@ const ATBMarketing = (() => {
     const p = state.aiPanel;
     if (!p) return '';
     const skills = state.growth?.skills;
-    const typeOpts = AI_ENTRIES.map(([k, l]) => `<option value="${k}"${p.type === k ? ' selected' : ''}>${esc(l)}</option>`).join('');
+    const typeOpts = AI_ENTRIES.map(([k, l]) => `<option value="${k}"${p.type === k ? ' selected' : ''}>${i_esc(l)}</option>`).join('');
     const skillNames = skills?.byType?.[p.type] || [];
     const inputsRows = (p.inputs || []).map((i) => `
-      <tr><td>${esc(i.ref)}</td><td>${i.revision == null ? '<span class="muted">（无版本要求）</span>' : `r${i.revision}`}</td></tr>`).join('');
+      <tr><td>${i_esc(i.ref)}</td><td>${i.revision == null ? '<span class="muted">（无版本要求）</span>' : `r${i.revision}`}</td></tr>`).join('');
     return `
       <div class="mkt-modal-wrap" id="mktAiWrap">
         <div class="mkt-modal" role="dialog" aria-label="project-growth 任务面板">
-          <header class="mkt-drawer-head"><h4>project-growth 任务 · ${esc(AI_TYPE_LABEL[p.type])}</h4><button type="button" class="btn small quiet" id="mktAiClose">关闭</button></header>
+          <header class="mkt-drawer-head"><h4>project-growth 任务 · ${i_esc(AI_TYPE_LABEL[p.type])}</h4><button type="button" class="btn small quiet" id="mktAiClose">关闭</button></header>
           <div class="mkt-modal-body">
             <p class="muted small">在可访问项目文件的 Agent 会话中执行；看板只复制提示词，不自动运行任何模型。没有回执不宣称已保存。</p>
             <label class="field">任务入口（五类）<select id="mktAiType">${typeOpts}</select></label>
             ${p.type === 'review' ? `
             <div class="mkt-num-row">
-              <label class="field">观察期从<input id="mktAiFrom" type="date" value="${esc(p.from)}"></label>
-              <label class="field">至<input id="mktAiTo" type="date" value="${esc(p.to)}"></label>
+              <label class="field">观察期从<input id="mktAiFrom" type="date" value="${i_esc(p.from)}"></label>
+              <label class="field">至<input id="mktAiTo" type="date" value="${i_esc(p.to)}"></label>
             </div>
             <p class="muted small">复盘结论必须引用该期实际指标快照；该期无数据时输出「数据不足」与补采建议，不生成虚构业绩或因果结论。</p>` : ''}
             ${skills && skills.installed === false ? `
-            <p class="notice warn">技能缺失：外部 skill（${esc(skillNames.join('、') || '—')}）未安装，能力缺口如上；将复制<strong>手工提示词兜底</strong>（不含外部 skill 调用，输出须注明「未经外部 skill」）。看板不会假称已运行外部 skill。</p>` : `
-            <p class="notice">外部 skill 按需加载：${esc(skillNames.join('、'))}（来源 ${esc(skills?.source || '')}）。</p>`}
+            <p class="notice warn">技能缺失：外部 skill（${i_esc(skillNames.join('、') || '—')}）未安装，能力缺口如上；将复制<strong>手工提示词兜底</strong>（不含外部 skill 调用，输出须注明「未经外部 skill」）。看板不会假称已运行外部 skill。</p>` : `
+            <p class="notice">外部 skill 按需加载：${i_esc(skillNames.join('、'))}（来源 ${i_esc(skills?.source || '')}）。</p>`}
             <h5>将使用的项目资料（按引用版本读取，不读取其他项目）</h5>
             ${p.inputsPhase === 'loading' ? '<p class="muted small">正在读取资料引用…</p>'
-              : p.inputsPhase === 'error' ? `<p class="notice err">无法读取项目资料：${esc(p.error || '未知错误')}。空项目仅提供基于 README 的兜底提示词（输出会标注「档案缺失」）。</p>`
+              : p.inputsPhase === 'error' ? `<p class="notice err">无法读取项目资料：${i_esc(p.error || '未知错误')}。空项目仅提供基于 README 的兜底提示词（输出会标注「档案缺失」）。</p>`
               : `<table class="mkt-ai-table"><thead><tr><th>资料引用</th><th>任务输入版本</th></tr></thead><tbody>${inputsRows}</tbody></table>`}
-            ${p.error ? `<p class="notice err">${esc(p.error)}</p>` : ''}
+            ${p.error ? `<p class="notice err">${i_esc(p.error)}</p>` : ''}
             ${p.created ? `
-            <p class="notice ok">已登记任务 ${esc(p.created.id)}：提示词已复制（仅复制，不执行）。当前状态：<strong>尚未收到结果</strong>——回执由外部会话写入后此处与运行记录才会更新。</p>
+            <p class="notice ok">已登记任务 ${i_esc(p.created.id)}：提示词已复制（仅复制，不执行）。当前状态：<strong>尚未收到结果</strong>——回执由外部会话写入后此处与运行记录才会更新。</p>
             <h5>任务提示词（留档，可再次复制）</h5>
-            <pre class="mkt-ai-pre">${esc(p.created.prompt)}</pre>` : ''}
+            <pre class="mkt-ai-pre">${i_esc(p.created.prompt)}</pre>` : ''}
           </div>
           <footer class="mkt-save-foot">
             <button type="button" class="btn primary" id="mktAiCopy"${p.busy ? ' disabled' : ''}>${p.busy ? '创建中…' : (p.created ? '再次复制任务提示词' : '复制任务提示词')}</button>
@@ -1772,7 +1772,7 @@ const ATBMarketing = (() => {
       <div class="mkt-modal-wrap">
         <div class="mkt-modal" role="dialog" aria-label="运行详情读取失败">
           <header class="mkt-drawer-head"><h4>运行详情读取失败</h4><button type="button" class="btn small quiet" id="mktAiRunClose">关闭</button></header>
-          <div class="mkt-modal-body"><p class="notice err">${esc(state.aiRunError)}</p></div>
+          <div class="mkt-modal-body"><p class="notice err">${i_esc(state.aiRunError)}</p></div>
         </div>
       </div>`;
     }
@@ -1784,9 +1784,9 @@ const ATBMarketing = (() => {
     }
     const d = run.draft;
     const meta = (k, v) => `<div><span class="muted small">${k}：</span>${v}</div>`;
-    const inputsText = (run.inputs || []).map((i) => `${esc(i.ref)}${i.revision == null ? '' : `@r${i.revision}`}`).join(' · ');
+    const inputsText = (run.inputs || []).map((i) => `${i_esc(i.ref)}${i.revision == null ? '' : `@r${i.revision}`}`).join(' · ');
     const sec = (title, arr) => `
-      <div class="mkt-ai-dbox"><h6>${esc(title)}</h6><ul>${(arr || []).length ? arr.map((x) => `<li>${esc(x)}</li>`).join('') : '<li class="muted">—</li>'}</ul></div>`;
+      <div class="mkt-ai-dbox"><h6>${i_esc(title)}</h6><ul>${(arr || []).length ? arr.map((x) => `<li>${i_esc(x)}</li>`).join('') : '<li class="muted">—</li>'}</ul></div>`;
     const waiting = run.status === 'waiting';
     const stale = waiting && run.receipts && run.receipts.length
       && run.receipts[run.receipts.length - 1].result === 'rejected:stale';
@@ -1798,39 +1798,39 @@ const ATBMarketing = (() => {
         const kept = c.state === 'kept';
         return `
         <div class="mkt-ai-cand${adopted ? ' adopted' : kept ? ' kept' : ''}">
-          <div class="ttl"><span class="mkt-ai-badge acc">${esc(AI_CAND_KIND_LABEL[c.kind] || c.kind || '候选')}</span> ${esc(c.title)}
+          <div class="ttl"><span class="mkt-ai-badge acc">${i_esc(AI_CAND_KIND_LABEL[c.kind] || c.kind || '候选')}</span> ${i_esc(c.title)}
             ${adopted ? '<span class="mkt-ai-badge ok">已采纳</span>' : ''}${kept ? '<span class="mkt-ai-badge">保留草稿</span>' : ''}
-            ${c.resultRef ? `<span class="muted small">→ ${esc(c.resultRef)}</span>` : ''}</div>
-          ${c.reason ? `<div class="kv">建议理由：${esc(c.reason)}</div>` : ''}
-          ${c.verify ? `<div class="kv">验证方法：${esc(c.verify)}</div>` : ''}
-          ${c.adoptTo ? `<div class="kv">显式采纳后写入：${esc(c.adoptTo)}</div>` : ''}
+            ${c.resultRef ? `<span class="muted small">→ ${i_esc(c.resultRef)}</span>` : ''}</div>
+          ${c.reason ? `<div class="kv">建议理由：${i_esc(c.reason)}</div>` : ''}
+          ${c.verify ? `<div class="kv">验证方法：${i_esc(c.verify)}</div>` : ''}
+          ${c.adoptTo ? `<div class="kv">显式采纳后写入：${i_esc(c.adoptTo)}</div>` : ''}
           ${!adopted && !kept && !waiting ? `
           <div class="ops">
-            <button type="button" class="btn small quiet" id="mktAiCandEdit-${esc(c.id)}">编辑</button>
-            <button type="button" class="btn small primary" id="mktAiCandAdopt-${esc(c.id)}"${state.aiRunBusy ? ' disabled' : ''}>采纳</button>
-            <button type="button" class="btn small quiet" id="mktAiCandKeep-${esc(c.id)}"${state.aiRunBusy ? ' disabled' : ''}>保留草稿</button>
+            <button type="button" class="btn small quiet" id="mktAiCandEdit-${i_esc(c.id)}">编辑</button>
+            <button type="button" class="btn small primary" id="mktAiCandAdopt-${i_esc(c.id)}"${state.aiRunBusy ? ' disabled' : ''}>采纳</button>
+            <button type="button" class="btn small quiet" id="mktAiCandKeep-${i_esc(c.id)}"${state.aiRunBusy ? ' disabled' : ''}>保留草稿</button>
           </div>` : ''}
         </div>`;
       }).join(''));
     return `
       <div class="mkt-modal-wrap" id="mktAiRunWrap">
         <div class="mkt-modal" role="dialog" aria-label="返回草稿">
-          <header class="mkt-drawer-head"><h4>返回草稿 · ${esc(run.id)}（${esc(AI_TYPE_LABEL[run.type] || run.type)}${run.observation ? ` · ${esc(run.observation.from)}~${esc(run.observation.to)}` : ''}${run.continueOf ? ` · 接续 ${esc(run.continueOf)}` : ''}）</h4><button type="button" class="btn small quiet" id="mktAiRunClose">关闭</button></header>
+          <header class="mkt-drawer-head"><h4>返回草稿 · ${i_esc(run.id)}（${i_esc(AI_TYPE_LABEL[run.type] || run.type)}${run.observation ? ` · ${i_esc(run.observation.from)}~${i_esc(run.observation.to)}` : ''}${run.continueOf ? ` · 接续 ${i_esc(run.continueOf)}` : ''}）</h4><button type="button" class="btn small quiet" id="mktAiRunClose">关闭</button></header>
           <div class="mkt-modal-body">
             <div class="mkt-ai-meta">
-              ${meta('来源会话', esc(run.session || '—'))}
-              ${meta('写入时间', esc(run.receiptAt ? fmtTime(run.receiptAt) : '—'))}
-              ${meta('草稿引用', esc(run.draftRef || '—（未写入）'))}
+              ${meta('来源会话', i_esc(run.session || '—'))}
+              ${meta('写入时间', i_esc(run.receiptAt ? i_fmtTime(run.receiptAt) : '—'))}
+              ${meta('草稿引用', i_esc(run.draftRef || '—（未写入）'))}
               ${meta('输入引用及版本', inputsText || '—')}
-              ${meta('执行结果', esc(lastReceipt ? lastReceipt.result : 'waiting'))}
+              ${meta('执行结果', i_esc(lastReceipt ? lastReceipt.result : 'waiting'))}
             </div>
             ${waiting ? `
             <p class="notice warn">尚未收到结果：提示词已复制（仅复制，不执行），回执由外部会话经统一 CLI 写入后才会展示草稿；没有回执不宣称已保存。</p>
-            ${stale ? `<p class="notice err">${esc(lastReceipt.reason || '输入基线过期：回执未写入（不覆盖他人更新）')}——可按当前版本重建任务后重新执行。</p>` : ''}
+            ${stale ? `<p class="notice err">${i_esc(lastReceipt.reason || '输入基线过期：回执未写入（不覆盖他人更新）')}——可按当前版本重建任务后重新执行。</p>` : ''}
             <h5>任务提示词（留档）</h5>
-            <pre class="mkt-ai-pre">${esc(run.prompt || '')}</pre>` : ''}
-            ${state.aiRunNotice ? `<p class="notice ok">${esc(state.aiRunNotice)}</p>` : ''}
-            ${state.aiRunError ? `<p class="notice err">${esc(state.aiRunError)}</p>` : ''}
+            <pre class="mkt-ai-pre">${i_esc(run.prompt || '')}</pre>` : ''}
+            ${state.aiRunNotice ? `<p class="notice ok">${i_esc(state.aiRunNotice)}</p>` : ''}
+            ${state.aiRunError ? `<p class="notice err">${i_esc(state.aiRunError)}</p>` : ''}
             ${d ? `
             <div class="mkt-ai-cols">${sec('事实', d.facts)}${sec('假设', d.assumptions)}${sec('待确认', d.toConfirm)}</div>
             <h5>证据引用</h5>${sec('证据（含版本）', d.evidence)}
@@ -1838,10 +1838,10 @@ const ATBMarketing = (() => {
             ${!d.insufficient ? `<h5>缺失信息</h5>${sec('缺失信息', d.missing)}` : ''}` : ''}
           </div>
           <footer class="mkt-save-foot">
-            ${waiting && stale ? `<button type="button" class="btn small" id="mktAiRebuild-${esc(run.id)}">按当前版本重建任务</button>` : ''}
+            ${waiting && stale ? `<button type="button" class="btn small" id="mktAiRebuild-${i_esc(run.id)}">按当前版本重建任务</button>` : ''}
             <span class="mkt-toolbar-spacer"></span>
             <button type="button" class="btn quiet" id="mktAiRunClose2">关闭</button>
-            ${!waiting ? `<button type="button" class="btn primary" id="mktAiRunContinue-${esc(run.id)}">复制继续任务提示词</button>` : ''}
+            ${!waiting ? `<button type="button" class="btn primary" id="mktAiRunContinue-${i_esc(run.id)}">复制继续任务提示词</button>` : ''}
           </footer>
         </div>
       </div>`;
@@ -1855,10 +1855,10 @@ const ATBMarketing = (() => {
         <div class="mkt-modal" role="dialog" aria-label="编辑候选">
           <header class="mkt-drawer-head"><h4>编辑候选（保存回草稿，尚未采纳）</h4><button type="button" class="btn small quiet" id="mktAiEditCancel">取消</button></header>
           <div class="mkt-modal-body">
-            <label class="field">标题 / 内容<textarea id="mktAiEditTitle" rows="3">${esc(e.title)}</textarea></label>
-            <label class="field">验证方法<textarea id="mktAiEditVerify" rows="2">${esc(e.verify)}</textarea></label>
-            <label class="field">建议理由<textarea id="mktAiEditReason" rows="2">${esc(e.reason)}</textarea></label>
-            ${e.error ? `<p class="notice err">${esc(e.error)}</p>` : ''}
+            <label class="field">标题 / 内容<textarea id="mktAiEditTitle" rows="3">${i_esc(e.title)}</textarea></label>
+            <label class="field">验证方法<textarea id="mktAiEditVerify" rows="2">${i_esc(e.verify)}</textarea></label>
+            <label class="field">建议理由<textarea id="mktAiEditReason" rows="2">${i_esc(e.reason)}</textarea></label>
+            ${e.error ? `<p class="notice err">${i_esc(e.error)}</p>` : ''}
           </div>
           <footer class="mkt-save-foot">
             <button type="button" class="btn quiet" id="mktAiEditCancel2">取消</button>
@@ -1869,15 +1869,15 @@ const ATBMarketing = (() => {
   }
 
   function growthRunsHtml() {
-    const g = growthData();
+    const g = i_growthData();
     if (!g) return state.growthPhase === 'error'
-      ? `<section class="mkt-block"><h4>AI 运行记录</h4><p class="notice err">运行记录读取失败：${esc(state.growthError || '未知错误')}</p><button type="button" class="btn small" id="mktGrowthRetry">重试</button></section>`
+      ? `<section class="mkt-block"><h4>AI 运行记录</h4><p class="notice err">运行记录读取失败：${i_esc(state.growthError || '未知错误')}</p><button type="button" class="btn small" id="mktGrowthRetry">重试</button></section>`
       : '';
     const rows = (g.runs || []).map((r) => {
       if (r.corrupt) {
-        return `<tr><td>${esc(r.id)}</td><td colspan="7"><span class="mkt-ai-badge err">记录损坏（只读占位，请人工检查文件，系统不自动覆盖）</span></td></tr>`;
+        return `<tr><td>${i_esc(r.id)}</td><td colspan="7"><span class="mkt-ai-badge err">记录损坏（只读占位，请人工检查文件，系统不自动覆盖）</span></td></tr>`;
       }
-      const inputs = (r.inputs || []).map((i) => `${esc(i.ref)}${i.revision == null ? '' : `@r${i.revision}`}`).join(' · ');
+      const inputs = (r.inputs || []).map((i) => `${i_esc(i.ref)}${i.revision == null ? '' : `@r${i.revision}`}`).join(' · ');
       let status;
       if (r.status === 'waiting') {
         status = r.result === 'rejected:stale'
@@ -1887,17 +1887,17 @@ const ATBMarketing = (() => {
       else status = '<span class="mkt-ai-badge ok">已处理</span>';
       const counts = r.candidateCounts;
       const ops = `
-        <button type="button" class="btn small quiet" id="mktAiRun-${esc(r.id)}">${r.status === 'waiting' ? '详情' : '查看草稿'}</button>
-        ${r.status !== 'waiting' ? `<button type="button" class="btn small quiet" id="mktAiContinue-${esc(r.id)}">复制继续任务提示词</button>` : ''}`;
+        <button type="button" class="btn small quiet" id="mktAiRun-${i_esc(r.id)}">${r.status === 'waiting' ? '详情' : '查看草稿'}</button>
+        ${r.status !== 'waiting' ? `<button type="button" class="btn small quiet" id="mktAiContinue-${i_esc(r.id)}">复制继续任务提示词</button>` : ''}`;
       return `
         <tr>
-          <td>${esc(r.id)}${r.continueOf ? `<div class="muted small">接续 ${esc(r.continueOf)}</div>` : ''}</td>
-          <td>${esc(r.typeLabel || AI_TYPE_LABEL[r.type] || r.type)}</td>
+          <td>${i_esc(r.id)}${r.continueOf ? `<div class="muted small">接续 ${i_esc(r.continueOf)}</div>` : ''}</td>
+          <td>${i_esc(r.typeLabel || AI_TYPE_LABEL[r.type] || r.type)}</td>
           <td class="mkt-ai-inputs">${inputs || '—'}</td>
           <td>${status}${counts && counts.pending ? `<div class="muted small">待处理候选 ${counts.pending} 项</div>` : ''}</td>
-          <td>${esc(r.receiptAt ? fmtTime(r.receiptAt) : '—')}</td>
-          <td>${esc(r.session || '—')}</td>
-          <td>${esc(r.result)}</td>
+          <td>${i_esc(r.receiptAt ? i_fmtTime(r.receiptAt) : '—')}</td>
+          <td>${i_esc(r.session || '—')}</td>
+          <td>${i_esc(r.result)}</td>
           <td>${ops}</td>
         </tr>`;
     }).join('');
@@ -1921,7 +1921,7 @@ const ATBMarketing = (() => {
     if (state.phase === 'error') {
       view.innerHTML = `
         <div class="mkt-phase">
-          <div class="notice err">营销档案读取失败：${esc(state.loadError || '未知错误')}</div>
+          <div class="notice err">营销档案读取失败：${i_esc(state.loadError || '未知错误')}</div>
           <button type="button" class="btn" id="mktRetry">重试</button>
         </div>`;
       view.querySelector('#mktRetry')?.addEventListener('click', () => refresh());
@@ -1934,7 +1934,7 @@ const ATBMarketing = (() => {
           <div class="empty-card">
             <h2>尚未建立营销档案</h2>
             <p>为当前项目建立营销档案：定位、证据与定价版本管理。初始化由你显式触发，会读取项目 README 生成简介草稿（仅作起点，不代表市场需求已被验证）。</p>
-            ${state.initError ? `<p class="notice err">${esc(state.initError)}</p>` : ''}
+            ${state.initError ? `<p class="notice err">${i_esc(state.initError)}</p>` : ''}
             <button type="button" class="btn primary" id="mktInit"${state.busyInit ? ' disabled' : ''}>${state.busyInit ? '正在建立…' : '初始化营销档案'}</button>
           </div>
         </div>`;
@@ -1985,7 +1985,7 @@ const ATBMarketing = (() => {
   function bind() {
     const view = viewEl();
     if (!view || !state.draft) return;
-    const el = (sel) => view.querySelector(sel);
+    const i_el = (sel) => view.querySelector(sel);
 
     for (const b of view.querySelectorAll('.mkt-tab')) {
       if (b.disabled) continue;
@@ -1994,14 +1994,14 @@ const ATBMarketing = (() => {
 
     // 定位字段
     for (const [sel, key] of POS_FIELDS) {
-      const n = el(sel);
+      const n = i_el(sel);
       if (!n) continue;
       n.value = state.draft.positioning[key] ?? '';
       n.addEventListener('input', () => {
         marketingActions().updatePositioning({ [key]: n.value });
       });
     }
-    const stage = el('#mktStage');
+    const stage = i_el('#mktStage');
     if (stage) {
       stage.value = state.draft.positioning.stage;
       stage.addEventListener('input', () => {
@@ -2009,7 +2009,7 @@ const ATBMarketing = (() => {
       });
     }
     for (const [sel, key] of [['#mktBudget', 'budget'], ['#mktHours', 'weeklyHours']]) {
-      const n = el(sel);
+      const n = i_el(sel);
       if (!n) continue;
       n.value = state.draft.positioning[key] == null ? '' : state.draft.positioning[key];
       n.addEventListener('input', () => {
@@ -2020,36 +2020,36 @@ const ATBMarketing = (() => {
     // 证据
     for (let i = 0; i < state.draft.evidence.length; i++) {
       const row = state.draft.evidence[i];
-      const type = el(`#mktEvType-${i}`);
+      const type = i_el(`#mktEvType-${i}`);
       if (type) {
         type.value = row.type;
         type.addEventListener('input', () => { marketingActions().updateEvidence(i, { type: type.value }); });
       }
-      const date = el(`#mktEvDate-${i}`);
+      const date = i_el(`#mktEvDate-${i}`);
       if (date) {
         date.value = row.collectedAt || '';
         date.addEventListener('input', () => { marketingActions().updateEvidence(i, { collectedAt: date.value }); });
       }
-      const content = el(`#mktEvContent-${i}`);
+      const content = i_el(`#mktEvContent-${i}`);
       if (content) {
         content.value = row.content;
         content.addEventListener('input', () => { marketingActions().updateEvidence(i, { content: content.value }); });
       }
-      const source = el(`#mktEvSource-${i}`);
+      const source = i_el(`#mktEvSource-${i}`);
       if (source) {
         source.value = row.source;
         source.addEventListener('input', () => { marketingActions().updateEvidence(i, { source: source.value }); });
       }
-      el(`#mktEvDel-${i}`)?.addEventListener('click', () => {
+      i_el(`#mktEvDel-${i}`)?.addEventListener('click', () => {
         marketingActions().removeEvidence(i);
       });
     }
-    el('#mktEvAdd')?.addEventListener('click', () => {
+    i_el('#mktEvAdd')?.addEventListener('click', () => {
       marketingActions().addEvidence();
     });
 
     // 定价候选
-    const pm = el('#mktPriceModel');
+    const pm = i_el('#mktPriceModel');
     if (pm) {
       pm.value = state.priceDraft.model;
       pm.addEventListener('input', () => {
@@ -2057,12 +2057,12 @@ const ATBMarketing = (() => {
         render(); // 币种 / 周期必填提示随模式切换
       });
     }
-    const pc = el('#mktPriceCurrency');
+    const pc = i_el('#mktPriceCurrency');
     if (pc) {
       pc.value = state.priceDraft.currency;
       pc.addEventListener('input', () => { marketingActions().updatePriceDraft({ currency: pc.value }); });
     }
-    const pcy = el('#mktPriceCycle');
+    const pcy = i_el('#mktPriceCycle');
     if (pcy) {
       pcy.value = state.priceDraft.cycle;
       pcy.addEventListener('input', () => { marketingActions().updatePriceDraft({ cycle: pcy.value }); });
@@ -2070,38 +2070,38 @@ const ATBMarketing = (() => {
     for (let i = 0; i < state.priceDraft.packages.length; i++) {
       const p = state.priceDraft.packages[i];
       for (const [suffix, key] of [['Name', 'name'], ['Benefits', 'benefits'], ['Price', 'price']]) {
-        const n = el(`#mktPkg${suffix}-${i}`);
+        const n = i_el(`#mktPkg${suffix}-${i}`);
         if (!n) continue;
         n.value = p[key] == null ? '' : p[key];
         n.addEventListener('input', () => {
           marketingActions().updatePricePackage(i, { [key]: n.value });
         });
       }
-      el(`#mktPkgDel-${i}`)?.addEventListener('click', () => {
+      i_el(`#mktPkgDel-${i}`)?.addEventListener('click', () => {
         marketingActions().removePricePackage(i);
       });
     }
-    el('#mktPkgAdd')?.addEventListener('click', () => {
+    i_el('#mktPkgAdd')?.addEventListener('click', () => {
       marketingActions().addPricePackage();
     });
     for (const [sel, key] of [['#mktPriceCost', 'costBasis'], ['#mktPriceValidation', 'validationMethod']]) {
-      const n = el(sel);
+      const n = i_el(sel);
       if (!n) continue;
       n.value = state.priceDraft[key];
       n.addEventListener('input', () => { marketingActions().updatePriceDraft({ [key]: n.value }); });
     }
-    el('#mktPriceSave')?.addEventListener('click', () => savePricingNow());
-    el('#mktSave')?.addEventListener('click', () => saveNow());
-    el('#mktReload')?.addEventListener('click', () => reloadFromServer());
+    i_el('#mktPriceSave')?.addEventListener('click', () => savePricingNow());
+    i_el('#mktSave')?.addEventListener('click', () => saveNow());
+    i_el('#mktReload')?.addEventListener('click', () => reloadFromServer());
 
     // 版本历史
     for (const v of state.data?.versions || []) {
-      el(`#mktVerBtn-${v.version}`)?.addEventListener('click', () => selectVersion(v.version));
+      i_el(`#mktVerBtn-${v.version}`)?.addEventListener('click', () => selectVersion(v.version));
       if (v.corrupt !== true && v.version !== state.data?.current) {
-        el(`#mktSetCurrent-${v.version}`)?.addEventListener('click', () => setCurrent(v.version));
+        i_el(`#mktSetCurrent-${v.version}`)?.addEventListener('click', () => setCurrent(v.version));
       }
     }
-    const detail = el('#mktVerDetail');
+    const detail = i_el('#mktVerDetail');
     if (detail) detail.innerHTML = versionDetailHtml();
 
     syncButtons();
@@ -2118,18 +2118,18 @@ const ATBMarketing = (() => {
   function bindGrowth() {
     const view = viewEl();
     if (!view) return;
-    const el = (sel) => view.querySelector(sel);
+    const i_el = (sel) => view.querySelector(sel);
 
     // 五类入口按钮（各页右上角）
     for (const [ty] of AI_ENTRIES) {
-      el(`[data-ai-type="${ty}"]`)?.addEventListener('click', () => openAiPanel(ty));
+      i_el(`[data-ai-type="${ty}"]`)?.addEventListener('click', () => openAiPanel(ty));
     }
-    el('#mktGrowthRetry')?.addEventListener('click', () => refreshGrowth());
+    i_el('#mktGrowthRetry')?.addEventListener('click', () => refreshGrowth());
 
     // 任务面板
     const p = state.aiPanel;
     if (p) {
-      const typeSel = el('#mktAiType');
+      const typeSel = i_el('#mktAiType');
       if (typeSel) {
         typeSel.value = p.type;
         typeSel.addEventListener('input', () => {
@@ -2137,7 +2137,7 @@ const ATBMarketing = (() => {
         });
       }
       for (const [sel, key] of [['#mktAiFrom', 'from'], ['#mktAiTo', 'to']]) {
-        const n = el(sel);
+        const n = i_el(sel);
         if (n) {
           n.value = p[key];
           n.addEventListener('input', () => {
@@ -2145,50 +2145,50 @@ const ATBMarketing = (() => {
           });
         }
       }
-      el('#mktAiClose')?.addEventListener('click', () => { state.aiPanel = null; render(); });
-      el('#mktAiCopy')?.addEventListener('click', () => aiCopyPrompt());
+      i_el('#mktAiClose')?.addEventListener('click', () => { state.aiPanel = null; render(); });
+      i_el('#mktAiCopy')?.addEventListener('click', () => aiCopyPrompt());
     }
 
     // 运行记录列表
-    for (const r of growthData()?.runs || []) {
+    for (const r of i_growthData()?.runs || []) {
       if (r.corrupt) continue;
-      el(`#mktAiRun-${r.id}`)?.addEventListener('click', () => openAiRun(r.id));
-      if (r.status !== 'waiting') el(`#mktAiContinue-${r.id}`)?.addEventListener('click', () => aiContinuePrompt(r.id));
+      i_el(`#mktAiRun-${r.id}`)?.addEventListener('click', () => openAiRun(r.id));
+      if (r.status !== 'waiting') i_el(`#mktAiContinue-${r.id}`)?.addEventListener('click', () => aiContinuePrompt(r.id));
     }
 
     // 草稿处理 / 详情面板
     const run = state.aiRun;
     if (run && run.phase !== 'loading') {
-      el('#mktAiRunClose')?.addEventListener('click', () => { state.aiRun = null; state.aiRunError = null; state.aiRunNotice = null; render(); });
-      el('#mktAiRunClose2')?.addEventListener('click', () => { state.aiRun = null; state.aiRunError = null; state.aiRunNotice = null; render(); });
-      el(`#mktAiRunContinue-${run.id}`)?.addEventListener('click', () => aiContinuePrompt(run.id));
-      el(`#mktAiRebuild-${run.id}`)?.addEventListener('click', () => {
+      i_el('#mktAiRunClose')?.addEventListener('click', () => { state.aiRun = null; state.aiRunError = null; state.aiRunNotice = null; render(); });
+      i_el('#mktAiRunClose2')?.addEventListener('click', () => { state.aiRun = null; state.aiRunError = null; state.aiRunNotice = null; render(); });
+      i_el(`#mktAiRunContinue-${run.id}`)?.addEventListener('click', () => aiContinuePrompt(run.id));
+      i_el(`#mktAiRebuild-${run.id}`)?.addEventListener('click', () => {
         state.aiRun = null;
         openAiPanel(run.type, run.observation);
       });
       for (const c of run.draft?.candidates || []) {
         if (c.state !== 'pending' || run.status === 'waiting') continue;
-        el(`#mktAiCandAdopt-${c.id}`)?.addEventListener('click', () => aiSettle(c.id, 'adopt'));
-        el(`#mktAiCandKeep-${c.id}`)?.addEventListener('click', () => aiSettle(c.id, 'keep'));
-        el(`#mktAiCandEdit-${c.id}`)?.addEventListener('click', () => aiEditOpen(c.id));
+        i_el(`#mktAiCandAdopt-${c.id}`)?.addEventListener('click', () => aiSettle(c.id, 'adopt'));
+        i_el(`#mktAiCandKeep-${c.id}`)?.addEventListener('click', () => aiSettle(c.id, 'keep'));
+        i_el(`#mktAiCandEdit-${c.id}`)?.addEventListener('click', () => aiEditOpen(c.id));
       }
     } else if (state.aiRunError) {
-      el('#mktAiRunClose')?.addEventListener('click', () => { state.aiRunError = null; render(); });
+      i_el('#mktAiRunClose')?.addEventListener('click', () => { state.aiRunError = null; render(); });
     }
 
     // 候选编辑弹层
     const e = state.aiEdit;
     if (e) {
       for (const [sel, key] of [['#mktAiEditTitle', 'title'], ['#mktAiEditVerify', 'verify'], ['#mktAiEditReason', 'reason']]) {
-        const n = el(sel);
+        const n = i_el(sel);
         if (n) {
           n.value = e[key];
           n.addEventListener('input', () => { marketingActions().updateAiEdit({ [key]: n.value }); });
         }
       }
-      el('#mktAiEditCancel')?.addEventListener('click', () => { state.aiEdit = null; render(); });
-      el('#mktAiEditCancel2')?.addEventListener('click', () => { state.aiEdit = null; render(); });
-      el('#mktAiEditSave')?.addEventListener('click', () => aiEditSave());
+      i_el('#mktAiEditCancel')?.addEventListener('click', () => { state.aiEdit = null; render(); });
+      i_el('#mktAiEditCancel2')?.addEventListener('click', () => { state.aiEdit = null; render(); });
+      i_el('#mktAiEditSave')?.addEventListener('click', () => aiEditSave());
     }
   }
 
@@ -2243,22 +2243,22 @@ const ATBMarketing = (() => {
   function bindBoard() {
     const view = viewEl();
     if (!view) return;
-    const el = (sel) => view.querySelector(sel);
+    const i_el = (sel) => view.querySelector(sel);
 
     // 工具栏与筛选
-    const chanSel = el('#mktChanFilter');
+    const chanSel = i_el('#mktChanFilter');
     if (chanSel) {
       chanSel.addEventListener('input', () => {
         state.chanFilter = chanSel.value || '';
         if (state.expFilter) {
-          const exp = boardExperiment(state.expFilter);
+          const exp = i_boardExperiment(state.expFilter);
           if (exp && exp.channelId !== state.chanFilter) state.expFilter = ''; // 渠道变化后实验筛选跟随
         }
         render();
         notifyState();
       });
     }
-    const expSel = el('#mktExpFilter');
+    const expSel = i_el('#mktExpFilter');
     if (expSel) {
       expSel.addEventListener('input', () => {
         state.expFilter = expSel.value || '';
@@ -2266,28 +2266,28 @@ const ATBMarketing = (() => {
         notifyState();
       });
     }
-    el('#mktClearFilters')?.addEventListener('click', () => {
+    i_el('#mktClearFilters')?.addEventListener('click', () => {
       state.chanFilter = '';
       state.expFilter = '';
       state.narrowStatus = '';
       render();
       notifyState();
     });
-    const narrowSel = el('#mktNarrowStatus');
+    const narrowSel = i_el('#mktNarrowStatus');
     if (narrowSel) {
       narrowSel.addEventListener('input', () => {
         state.narrowStatus = narrowSel.value || '';
         render();
       });
     }
-    el('#mktAddChannel')?.addEventListener('click', () => { marketingActions().openModal('channel'); });
-    el('#mktAddExperiment')?.addEventListener('click', () => {
+    i_el('#mktAddChannel')?.addEventListener('click', () => { marketingActions().openModal('channel'); });
+    i_el('#mktAddExperiment')?.addEventListener('click', () => {
       marketingActions().openModal('experiment');
     });
-    el('#mktAddActivity')?.addEventListener('click', () => { marketingActions().openModal('activity'); });
-    el('#mktBoardRetry')?.addEventListener('click', () => refreshBoard());
-    el('#mktEditChannel')?.addEventListener('click', () => {
-      const c = boardChannel(state.chanFilter);
+    i_el('#mktAddActivity')?.addEventListener('click', () => { marketingActions().openModal('activity'); });
+    i_el('#mktBoardRetry')?.addEventListener('click', () => refreshBoard());
+    i_el('#mktEditChannel')?.addEventListener('click', () => {
+      const c = i_boardChannel(state.chanFilter);
       if (!c || c.corrupt) return;
       state.modal = {
         ...blankChannelModal(),
@@ -2301,14 +2301,14 @@ const ATBMarketing = (() => {
     });
 
     // 实验条
-    for (const e of boardData()?.experiments || []) {
+    for (const e of i_boardData()?.experiments || []) {
       if (e.corrupt) continue;
-      el(`#mktExpChip-${e.id}`)?.addEventListener('click', () => {
+      i_el(`#mktExpChip-${e.id}`)?.addEventListener('click', () => {
         state.expFilter = state.expFilter === e.id ? '' : e.id;
         render();
         notifyState();
       });
-      el(`#mktExpEdit-${e.id}`)?.addEventListener('click', () => {
+      i_el(`#mktExpEdit-${e.id}`)?.addEventListener('click', () => {
         state.modal = {
           ...blankExperimentModal(),
           editId: e.id, baseRevision: e.revision,
@@ -2323,20 +2323,20 @@ const ATBMarketing = (() => {
         };
         render();
       });
-      el(`#mktExpCopy-${e.id}`)?.addEventListener('click', () => copyExperimentNow(e.id, null));
+      i_el(`#mktExpCopy-${e.id}`)?.addEventListener('click', () => copyExperimentNow(e.id, null));
     }
 
     // 卡片 → 详情抽屉
-    for (const a of (boardData()?.activities || [])) {
+    for (const a of (i_boardData()?.activities || [])) {
       if (a.corrupt) continue;
-      el(`#mktCard-${a.id}`)?.addEventListener('click', () => openDrawer(a.id));
+      i_el(`#mktCard-${a.id}`)?.addEventListener('click', () => openDrawer(a.id));
     }
 
     // 抽屉
     const d = state.drawer;
     if (d) {
       for (const [sel, key] of DRAWER_FIELDS) {
-        const n = el(sel);
+        const n = i_el(sel);
         if (!n) continue;
         n.value = d.draft[key] ?? '';
         n.addEventListener('input', () => {
@@ -2345,41 +2345,41 @@ const ATBMarketing = (() => {
         });
       }
       for (const [sel, key] of DRAWER_SELECTS) {
-        const n = el(sel);
+        const n = i_el(sel);
         if (!n) continue;
         n.value = d.draft[key] ?? '';
         n.addEventListener('input', () => {
           marketingActions().updateDrawerDraft({ [key]: n.value });
         });
       }
-      el('#mktDrawerClose')?.addEventListener('click', () => closeDrawer());
-      el('#mktDrawerSave')?.addEventListener('click', () => saveDrawerNow());
-      el('#mktDrawerDiscard')?.addEventListener('click', () => {
+      i_el('#mktDrawerClose')?.addEventListener('click', () => closeDrawer());
+      i_el('#mktDrawerSave')?.addEventListener('click', () => saveDrawerNow());
+      i_el('#mktDrawerDiscard')?.addEventListener('click', () => {
         marketingActions().discardDrawerDraft();
       });
-      el('#mktDrawerReload')?.addEventListener('click', () => drawerReload());
-      el('#mktCopyText')?.addEventListener('click', () => copyContentText());
-      el('#mktAdvance')?.addEventListener('click', () => {
+      i_el('#mktDrawerReload')?.addEventListener('click', () => drawerReload());
+      i_el('#mktCopyText')?.addEventListener('click', () => copyContentText());
+      i_el('#mktAdvance')?.addEventListener('click', () => {
         marketingActions().advanceDrawer();
       });
-      el('#mktStopBtn')?.addEventListener('click', () => drawerTransition('stopped'));
-      el('#mktCopyExp')?.addEventListener('click', () => {
-        const live = boardActivity(d.id);
+      i_el('#mktStopBtn')?.addEventListener('click', () => drawerTransition('stopped'));
+      i_el('#mktCopyExp')?.addEventListener('click', () => {
+        const live = i_boardActivity(d.id);
         if (live?.experimentId) copyExperimentNow(live.experimentId, live.id);
       });
-      el('#mktCorrectBtn')?.addEventListener('click', () => {
-        const to = el('#mktCorrectTo')?.value || '';
-        const reason = el('#mktCorrectReason')?.value || '';
+      i_el('#mktCorrectBtn')?.addEventListener('click', () => {
+        const to = i_el('#mktCorrectTo')?.value || '';
+        const reason = i_el('#mktCorrectReason')?.value || '';
         if (!to) return;
         drawerTransition(to, '/api/marketing/activity/correct', { reason });
       });
-      el('#mktCreateReq')?.addEventListener('click', () => openReqModal());
-      for (const l of boardActivity(d.id)?.linkedReqs || []) {
+      i_el('#mktCreateReq')?.addEventListener('click', () => openReqModal());
+      for (const l of i_boardActivity(d.id)?.linkedReqs || []) {
         if (!l.id) continue;
-        el(`#mktReqLink-${l.id}`)?.addEventListener('click', () => {
+        i_el(`#mktReqLink-${l.id}`)?.addEventListener('click', () => {
           try {
             window.dispatchEvent?.(new CustomEvent('atb:open-item', { detail: { id: l.id } }));
-          } catch { /* 派发失败不影响 */ }
+          } catch (error) { console.warn('营销条目跳转事件派发失败（不影响功能）', error); }
         });
       }
       paintBoardErrors();
@@ -2390,16 +2390,16 @@ const ATBMarketing = (() => {
     const m = state.modal;
     if (m) {
       for (const [sel, key] of MODAL_FIELDS[m.kind] || []) {
-        const n = el(sel);
+        const n = i_el(sel);
         if (!n) continue;
         n.value = m[key] ?? '';
         n.addEventListener('input', () => { marketingActions().updateModal({ [key]: n.value }); });
       }
-      el('#mktModalCancel')?.addEventListener('click', () => { state.modal = null; render(); });
-      el('#mktChSave')?.addEventListener('click', () => submitChannelModal());
-      el('#mktExpSave')?.addEventListener('click', () => submitExperimentModal());
-      el('#mktActSave')?.addEventListener('click', () => submitActivityModal());
-      el('#mktReqSubmit')?.addEventListener('click', () => submitReqModal());
+      i_el('#mktModalCancel')?.addEventListener('click', () => { state.modal = null; render(); });
+      i_el('#mktChSave')?.addEventListener('click', () => submitChannelModal());
+      i_el('#mktExpSave')?.addEventListener('click', () => submitExperimentModal());
+      i_el('#mktActSave')?.addEventListener('click', () => submitActivityModal());
+      i_el('#mktReqSubmit')?.addEventListener('click', () => submitReqModal());
       paintModalErrors();
     }
   }
@@ -2430,12 +2430,12 @@ const ATBMarketing = (() => {
     if (d.saving) { n.textContent = '保存中…'; return; }
     if (d.conflict) { n.textContent = '检测到并发修改：点「重新载入」更新基线后重试。'; return; }
     if (d.error) { n.textContent = `操作失败：${d.error}（内容已保留，可重试）`; return; }
-    if (d.savedAt) { n.textContent = `已保存 · ${fmtTime(d.savedAt)}`; return; }
+    if (d.savedAt) { n.textContent = `已保存 · ${i_fmtTime(d.savedAt)}`; return; }
     n.textContent = d.dirty ? '有未保存的修改' : '';
   }
 
   // 当日字符串（口径归营销域 action，薄壳）
-  function todayStr() {
+  function i_todayStr() {
     return window.ATBActions.marketing.todayStr();
   }
 
@@ -2472,7 +2472,7 @@ const ATBMarketing = (() => {
       n.textContent = `保存失败：${state.saveError}（编辑内容已保留，可重试）`;
       return;
     }
-    if (state.savedAt) { n.textContent = `已保存 · ${fmtTime(state.savedAt)}`; return; }
+    if (state.savedAt) { n.textContent = `已保存 · ${i_fmtTime(state.savedAt)}`; return; }
     n.textContent = state.dirty ? '有未保存的修改' : '';
   }
 
@@ -2482,7 +2482,7 @@ const ATBMarketing = (() => {
     if (!n) return;
     if (state.pricingSaving) { n.textContent = '保存中…'; return; }
     if (state.priceSaveError) { n.textContent = `保存失败：${state.priceSaveError}（编辑内容已保留，可重试）`; return; }
-    if (state.priceSavedAt) { n.textContent = `已保存为新版本 · ${fmtTime(state.priceSavedAt)}`; return; }
+    if (state.priceSavedAt) { n.textContent = `已保存为新版本 · ${i_fmtTime(state.priceSavedAt)}`; return; }
     n.textContent = '';
   }
 
@@ -2512,7 +2512,7 @@ const ATBMarketing = (() => {
 
   /* ---------- 启动绑定（弹窗在 index.html，常驻节点一次性绑定） ---------- */
 
-  function init() {
+  function i_init() {
     $('#mktSwitchSave')?.addEventListener('click', saveAndSwitch);
     $('#mktSwitchDiscard')?.addEventListener('click', discardAndSwitch);
     $('#mktSwitchCancel')?.addEventListener('click', cancelSwitch);
@@ -2527,17 +2527,17 @@ const ATBMarketing = (() => {
       if (state.aiPanel) { state.aiPanel = null; render(); }
     });
   }
-  init();
+  i_init();
 
   // app.js 挂钩：enter（setView 激活）、reset（switchProject 隔离）、hasUnsaved / guardProjectSwitch
   // （项目切换守卫）、discardDraft（放弃）、snapshot / restoreView（REQ-20260910-001 刷新恢复）、
   // draftRevision（测试与调试基线）；refreshBoard / refreshEffect 为看板与效果页读取入口（测试与重试用）
   return {
     enter, refresh, reset, setTab, selectVersion,
-    snapshot, restoreView, hasUnsaved, discardDraft,
+    snapshot, restoreView, hasUnsaved: i_hasUnsaved, discardDraft,
     guardProjectSwitch, saveNow, draftRevision: () => state.baseRevision,
     refreshBoard, refreshEffect,
   };
 })();
 
-window.ATBMarketing = ATBMarketing;
+window.pkg_ATBMarketing = ATBMarketing;

@@ -2,27 +2,27 @@
 // 两层形态：数据薄壳（fetchBranchState / initDevBoard / fetchCommitStatus）透传原始响应；
 // 业务 action（View–Action 契约，行为覆盖见 web-actions/settings-flow.mjs）承接分支状态
 // 收敛与切 dev 收敛。设置页 DOM 与确认框归 View。
-import { fetchApi, fetchApiResponse } from './http.mjs';
+import { i_fetchApi, i_fetchApiResponse } from './http.mjs';
 
 const f_call = (components, pathname, opts = {}) =>
-  fetchApiResponse(pathname, opts, components.state.project);
+  i_fetchApiResponse(pathname, opts, components.state.project);
 const f_post = (components, pathname, payload) => f_call(components, pathname, { method: 'POST', body: payload ?? {} });
 
-export const fetchBranchState = (components) => f_call(components, '/api/git/branch-state');
-export const initDevBoard = (components) => f_post(components, '/api/git/init-dev');
-export const fetchCommitStatus = (components) => f_call(components, '/api/commit/item-status');
+const f_fetchBranchState = (components) => f_call(components, '/api/git/branch-state');
+const f_initDevBoard = (components) => f_post(components, '/api/git/init-dev');
+const f_fetchCommitStatus = (components) => f_call(components, '/api/commit/item-status');
 
 // ---------- 业务 action（View–Action 契约，行为覆盖见 web-actions/settings-flow.mjs） ----------
 
 // components 契约：state（git：{ loading, data, error }）。
 
 // 分支状态加载（设置页进入 / 切 dev 后刷新）：失败保留上次数据并记录 error（可重试）。
-export async function refreshBranchState(components) {
+async function f_refreshBranchState(components) {
   const { state } = components;
   state.git.loading = true;
   state.git.error = null;
   try {
-    const d = await fetchApi('/api/git/branch-state', {}, state.project);
+    const d = await i_fetchApi('/api/git/branch-state', {}, state.project);
     state.git.loading = false;
     state.git.data = d;
     return d;
@@ -34,9 +34,9 @@ export async function refreshBranchState(components) {
 }
 
 // 切换至 dev 分支：dev 不存在按需创建再切换；仅本地操作不 push（失败保留现场可重试，抛错）。
-export async function switchDevBranch(components) {
+async function f_switchDevBranch(components) {
   const { state } = components;
-  return fetchApi('/api/git/init-dev', { method: 'POST', body: {} }, state.project);
+  return i_fetchApi('/api/git/init-dev', { method: 'POST', body: {} }, state.project);
 }
 
 // 已完成条目提交状态收敛（BUG-20260910-014 换源保留部分）：失败保留上次数据（error 记录，
@@ -44,11 +44,11 @@ export async function switchDevBranch(components) {
 // （列表签名内部剪枝），详情打开时同步详情提交状态字段。
 // components 契约：state.commitStatus（map / sig / loading / error）/ state.drawer +
 // renderBoard() 渲染回调 + renderDrawer?() 详情同步回调。
-export async function refreshCommitStatusData(components) {
+async function f_refreshCommitStatusData(components) {
   const cs = components.state.commitStatus;
   cs.loading = true;
   try {
-    const r = await fetchApi('/api/commit/item-status', {}, components.state.project);
+    const r = await i_fetchApi('/api/commit/item-status', {}, components.state.project);
     cs.loading = false;
     cs.error = null;
     cs.map = r.statuses || {};
@@ -64,5 +64,5 @@ export async function refreshCommitStatusData(components) {
   return { changed: true };
 }
 
-// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { fetchBranchState, initDevBoard, fetchCommitStatus, refreshBranchState, switchDevBranch, refreshCommitStatusData };
+// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { fetchBranchState: f_fetchBranchState, initDevBoard: f_initDevBoard, fetchCommitStatus: f_fetchCommitStatus, refreshBranchState: f_refreshBranchState, switchDevBranch: f_switchDevBranch, refreshCommitStatusData: f_refreshCommitStatusData };

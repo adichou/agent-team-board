@@ -1,5 +1,5 @@
 // 业务初始值由 action 持有，经典脚本在桥就绪后补齐空容器。
-export function createReleaseState() { return {
+function f_createReleaseState() { return {
     project: null,
     phase: 'loading', // loading | ready | error
     error: null,
@@ -23,63 +23,63 @@ export function createReleaseState() { return {
 
 // 发布域 action：版本计划发布运行账本、SKU 映射、产品发布状态与配置、冻结链路与构建版本
 // 账本的读取与写入通道（任务模块子面板的 AI 总结 / 翻译收敛已收归 actions/tasks.mjs）。
-import { fetchApi, fetchApiResponse } from './http.mjs';
+import { i_fetchApi, i_fetchApiResponse } from './http.mjs';
 
 const f_call = (components, pathname, opts = {}) =>
-  fetchApiResponse(pathname, opts, components.state.project);
+  i_fetchApiResponse(pathname, opts, components.state.project);
 const f_post = (components, pathname, payload) => f_call(components, pathname, { method: 'POST', body: payload ?? {} });
 
-export const fetchReleaseState = (components) => f_call(components, '/api/release/state');
-export const fetchReleaseTargets = (components) => f_call(components, '/api/release/targets');
-export const createReleaseRun = (components, payload) => f_post(components, '/api/release/run', payload);
-export const fetchReleaseRun = (components, id) => f_call(components, `/api/release/run/${encodeURIComponent(id)}`);
-export const saveReleaseRun = (components, payload) => f_post(components, '/api/release/run/save', payload);
-export const saveSkuMapping = (components, payload) => f_post(components, '/api/release/sku', payload);
-export const fetchProductReleaseState = (components) => f_call(components, '/api/product-release/state');
-export const saveProductReleaseConfig = (components, payload) => f_post(components, '/api/product-release/config', payload);
-export const freezeFromBuild = (components, payload) => f_post(components, '/api/product-release/from-build', payload);
-export const fetchProductReleaseRun = (components, id) => f_call(components, `/api/product-release/run/${encodeURIComponent(id)}`);
-export const fetchProductReleasePlan = (components, id) => f_call(components, `/api/product-release/run/${encodeURIComponent(id)}/plan`);
-export const createBuildVersion = (components, payload) => f_post(components, '/api/build/version', payload);
-export const deleteBuildVersion = (components, payload) => f_post(components, '/api/build/version/delete', payload);
+const f_fetchReleaseState = (components) => f_call(components, '/api/release/state');
+const f_fetchReleaseTargets = (components) => f_call(components, '/api/release/targets');
+const f_createReleaseRun = (components, payload) => f_post(components, '/api/release/run', payload);
+const f_fetchReleaseRun = (components, id) => f_call(components, `/api/release/run/${encodeURIComponent(id)}`);
+const f_saveReleaseRun = (components, payload) => f_post(components, '/api/release/run/save', payload);
+const f_saveSkuMapping = (components, payload) => f_post(components, '/api/release/sku', payload);
+const f_fetchProductReleaseState = (components) => f_call(components, '/api/product-release/state');
+const f_saveProductReleaseConfig = (components, payload) => f_post(components, '/api/product-release/config', payload);
+const f_freezeFromBuild = (components, payload) => f_post(components, '/api/product-release/from-build', payload);
+const f_fetchProductReleaseRun = (components, id) => f_call(components, `/api/product-release/run/${encodeURIComponent(id)}`);
+const f_fetchProductReleasePlan = (components, id) => f_call(components, `/api/product-release/run/${encodeURIComponent(id)}/plan`);
+const f_createBuildVersion = (components, payload) => f_post(components, '/api/build/version', payload);
+const f_deleteBuildVersion = (components, payload) => f_post(components, '/api/build/version/delete', payload);
 
 // 构建发布配置（官网仓库根 / 产品 ID / 上架目标）：设置页读取与保存（View 直调，解析载荷）
-export function fetchPublishConfig(components) {
-  return fetchApi('/api/build-publish/config', {}, components.state.project);
+function f_fetchPublishConfig(components) {
+  return i_fetchApi('/api/build-publish/config', {}, components.state.project);
 }
-export function savePublishConfig(components, payload) {
-  return fetchApi('/api/build-publish/config', { method: 'POST', body: payload ?? {} }, components.state.project);
+function f_savePublishConfig(components, payload) {
+  return i_fetchApi('/api/build-publish/config', { method: 'POST', body: payload ?? {} }, components.state.project);
 }
 
 // ---------- 发布域词表与筛选口径（无状态；release.js View 留薄壳 / 经桥取用） ----------
 
 // 发布目标（表单与列表共用顺序）：web / storage 预留未开放。
-export const RELEASE_TARGETS = [
+const f_RELEASE_TARGETS = [
   { key: 'git', label: 'Git 远端', enabled: true },
   { key: 'apple', label: 'Apple App Store', enabled: true },
   { key: 'electron', label: '桌面应用（Electron）', enabled: true },
   { key: 'web', label: '网站', enabled: false },
   { key: 'storage', label: '网络存储', enabled: false },
 ];
-export const RELEASE_TARGET_LABEL = Object.fromEntries(RELEASE_TARGETS.map((x) => [x.key, x.label]));
-export const RELEASE_PLATFORM_LABEL = { mac: 'macOS', win: 'Windows' };
-export const RELEASE_CHIP_CLASS = (target) => (target === 'git' ? 'git' : target === 'apple' ? 'apple' : target === 'electron' ? 'electron' : 'web');
-export const RELEASE_STATUS_LABEL = {
+const f_RELEASE_TARGET_LABEL = Object.fromEntries(f_RELEASE_TARGETS.map((x) => [x.key, x.label]));
+const f_RELEASE_PLATFORM_LABEL = { mac: 'macOS', win: 'Windows' };
+const f_RELEASE_CHIP_CLASS = (target) => (target === 'git' ? 'git' : target === 'apple' ? 'apple' : target === 'electron' ? 'electron' : 'web');
+const f_RELEASE_STATUS_LABEL = {
   draft: '草稿', prechecking: '预检', running: '进行中', 'waiting-manual': '等待人工',
   succeeded: '成功', failed: '失败', canceled: '已取消',
 };
-export const RELEASE_STATUS_ORDER = ['draft', 'prechecking', 'running', 'waiting-manual', 'succeeded', 'failed', 'canceled'];
+const f_RELEASE_STATUS_ORDER = ['draft', 'prechecking', 'running', 'waiting-manual', 'succeeded', 'failed', 'canceled'];
 
 // 产品发布运行状态词表（PREL 二级页签，REQ-20260915-002）：成功态文案为「已发布」。
-export const RELEASE_PRODUCT_STATUS_LABEL = {
+const f_RELEASE_PRODUCT_STATUS_LABEL = {
   draft: '草稿', prechecking: '预检', running: '进行中', 'waiting-manual': '等待人工',
   succeeded: '已发布', failed: '失败', canceled: '已取消',
 };
 // 产品发布产物目标状态词表（webapp / site 等 targets 键）。
-export const RELEASE_TARGET_STATUS_LABEL = { pending: '待执行', running: '进行中', done: '已完成', failed: '失败', canceled: '已取消' };
+const f_RELEASE_TARGET_STATUS_LABEL = { pending: '待执行', running: '进行中', done: '已完成', failed: '失败', canceled: '已取消' };
 
 // 运行列表筛选：目标 + 状态双维（空值 = 不过滤），保序不过滤翻页。
-export function filterReleaseRuns(components, runs) {
+function f_filterReleaseRuns(components, runs) {
   const { targetFilter, statusFilter } = components.state;
   return (runs || []).filter((r) => (!targetFilter || r.target === targetFilter)
     && (!statusFilter || r.status === statusFilter));
@@ -87,8 +87,8 @@ export function filterReleaseRuns(components, runs) {
 
 // REQ-20261007-001：release 业务流程。状态与显示回调显式传入，DOM 和控件事件留在 View。
 // 工厂只建立闭包；API、计时器与持久化均在用户操作或刷新时执行。
-export function createReleaseActions(components) {
-  if (components.state && Object.keys(components.state).length === 0) Object.assign(components.state, createReleaseState());
+function f_createReleaseActions(components) {
+  if (components.state && Object.keys(components.state).length === 0) Object.assign(components.state, f_createReleaseState());
   const {
     TABS = [['overview'], ['logs'], ['artifacts'], ['history']],
     collectNewValues,
@@ -493,5 +493,5 @@ export function createReleaseActions(components) {
   };
 }
 
-// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { createReleaseState, fetchReleaseState, fetchReleaseTargets, createReleaseRun, fetchReleaseRun, saveReleaseRun, saveSkuMapping, fetchProductReleaseState, saveProductReleaseConfig, freezeFromBuild, fetchProductReleaseRun, fetchProductReleasePlan, createBuildVersion, deleteBuildVersion, fetchPublishConfig, savePublishConfig, RELEASE_TARGETS, RELEASE_TARGET_LABEL, RELEASE_PLATFORM_LABEL, RELEASE_CHIP_CLASS, RELEASE_STATUS_LABEL, RELEASE_STATUS_ORDER, RELEASE_PRODUCT_STATUS_LABEL, RELEASE_TARGET_STATUS_LABEL, filterReleaseRuns, createReleaseActions };
+// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { createReleaseState: f_createReleaseState, fetchReleaseState: f_fetchReleaseState, fetchReleaseTargets: f_fetchReleaseTargets, createReleaseRun: f_createReleaseRun, fetchReleaseRun: f_fetchReleaseRun, saveReleaseRun: f_saveReleaseRun, saveSkuMapping: f_saveSkuMapping, fetchProductReleaseState: f_fetchProductReleaseState, saveProductReleaseConfig: f_saveProductReleaseConfig, freezeFromBuild: f_freezeFromBuild, fetchProductReleaseRun: f_fetchProductReleaseRun, fetchProductReleasePlan: f_fetchProductReleasePlan, createBuildVersion: f_createBuildVersion, deleteBuildVersion: f_deleteBuildVersion, fetchPublishConfig: f_fetchPublishConfig, savePublishConfig: f_savePublishConfig, RELEASE_TARGETS: f_RELEASE_TARGETS, RELEASE_TARGET_LABEL: f_RELEASE_TARGET_LABEL, RELEASE_PLATFORM_LABEL: f_RELEASE_PLATFORM_LABEL, RELEASE_CHIP_CLASS: f_RELEASE_CHIP_CLASS, RELEASE_STATUS_LABEL: f_RELEASE_STATUS_LABEL, RELEASE_STATUS_ORDER: f_RELEASE_STATUS_ORDER, RELEASE_PRODUCT_STATUS_LABEL: f_RELEASE_PRODUCT_STATUS_LABEL, RELEASE_TARGET_STATUS_LABEL: f_RELEASE_TARGET_STATUS_LABEL, filterReleaseRuns: f_filterReleaseRuns, createReleaseActions: f_createReleaseActions };

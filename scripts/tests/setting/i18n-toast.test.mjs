@@ -6,8 +6,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { boardData, item, openReqBoard } from '../lite-board.mjs';
-import { SEL } from '../requirements/req-selectors.mjs';
+import { t_boardData, t_item, t_openReqBoard } from '../lite-board.mjs';
+import { t_SEL } from '../requirements/req-selectors.mjs';
 
 /**
  * 场景：中文「✓ …」操作 toast 在轮询整页重翻下幂等——跨两个轮询周期文本恒定、不叠加「已」，
@@ -18,13 +18,13 @@ import { SEL } from '../requirements/req-selectors.mjs';
  */
 test('SC-SETTING-19 操作 toast 轮询重翻幂等不叠字', async t => {
   // 输入：一个待接受条目 REQ-20261001-001，点卡片「接受」
-  const a = item(1), f = await openReqBoard(t, boardData({ items: [a] }));
+  const a = t_item(1), f = await t_openReqBoard(t, t_boardData({ items: [a] }));
   await f.page.locator('#reqList').getByRole('button', { name: `接受 ${a.id}`, exact: true }).click();
-  const msg = f.page.locator(SEL.toast).locator('span').first();
+  const msg = f.page.locator(t_SEL.toast).locator('span').first();
   const expected = `✓ ${a.id} 已接受`;
   // 预期 1：toast 消息逐字为「✓ <单号> 已接受」且提供撤销动作
   await expect(msg).toHaveText(expected);
-  await expect(f.page.locator(SEL.toast).getByRole('button', { name: '撤销', exact: true })).toBeVisible();
+  await expect(f.page.locator(t_SEL.toast).getByRole('button', { name: '撤销', exact: true })).toBeVisible();
   // 输入：等待全局轮询跨过两个周期（toast 8s 长驻窗口内）——以 /api/board 读取推进为可观察时钟
   const boardPolls = () => f.requests('GET', '/api/board').length;
   await expect.poll(boardPolls, { timeout: 10_000 }).toBeGreaterThan(0);
@@ -34,7 +34,7 @@ test('SC-SETTING-19 操作 toast 轮询重翻幂等不叠字', async t => {
   await expect.poll(boardPolls, { timeout: 10_000 }).toBeGreaterThan(boardPolls());
   // 预期 3：第二轮重翻后仍不变，撤销按钮保持
   await expect(msg).toHaveText(expected);
-  await expect(f.page.locator(SEL.toast).getByRole('button', { name: '撤销', exact: true })).toBeVisible();
+  await expect(f.page.locator(t_SEL.toast).getByRole('button', { name: '撤销', exact: true })).toBeVisible();
 });
 
 /**
@@ -46,9 +46,9 @@ test('SC-SETTING-19 操作 toast 轮询重翻幂等不叠字', async t => {
  */
 test('SC-SETTING-20 toast 中英往返与 en 重翻幂等', async t => {
   // 输入：接受产生 toast 后切换顶栏语言按钮
-  const a = item(1), f = await openReqBoard(t, boardData({ items: [a] }));
+  const a = t_item(1), f = await t_openReqBoard(t, t_boardData({ items: [a] }));
   await f.page.locator('#reqList').getByRole('button', { name: `接受 ${a.id}`, exact: true }).click();
-  const msg = f.page.locator(SEL.toast).locator('span').first();
+  const msg = f.page.locator(t_SEL.toast).locator('span').first();
   await expect(msg).toHaveText(`✓ ${a.id} 已接受`);
   await f.page.locator('#btnLang').click();
   // 预期 1：切 en 后 toast 译出「✓ <单号> accepted」

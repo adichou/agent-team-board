@@ -5,13 +5,13 @@
 
 // ---------- 空白形态工厂 ----------
 
-export function blankPackage() {
+function f_blankPackage() {
   return { name: '', benefits: '', price: '' };
 }
 
-export function blankPricing() {
+function f_blankPricing() {
   return {
-    model: 'free', currency: '', cycle: '', packages: [blankPackage()],
+    model: 'free', currency: '', cycle: '', packages: [f_blankPackage()],
     costBasis: '', competitorBasis: '', validationMethod: '',
   };
 }
@@ -19,7 +19,7 @@ export function blankPricing() {
 // ---------- 客户端校验（只拦「确定非法且常见」的；其余交服务端权威校验回显） ----------
 
 // 定位档案：负数预算 / 负数周投入（未知请留空）。
-export function clientValidate(positioning) {
+function f_clientValidate(positioning) {
   const errs = {};
   const p = positioning || {};
   for (const [k, label] of [['budget', '预算'], ['weeklyHours', '每周可投入工时']]) {
@@ -32,7 +32,7 @@ export function clientValidate(positioning) {
 }
 
 // 定价候选：收费必填币种、订阅必填周期、候选价格非负。
-export function clientValidatePricing(priceDraft) {
+function f_clientValidatePricing(priceDraft) {
   const errs = {};
   const d = priceDraft || {};
   if (d.model && d.model !== 'free' && !String(d.currency || '').trim()) {
@@ -51,7 +51,7 @@ export function clientValidatePricing(priceDraft) {
 }
 
 // 看板活动状态推进：按目标状态要求登记项（文案不经状态接口发送的载荷拆分见 advancePayload）。
-export function drawerClientCheck(draft, to) {
+function f_drawerClientCheck(draft, to) {
   const errs = {};
   const g = draft || {};
   if (to === 'pending' && !String(g.contentDraft || '').trim()) {
@@ -74,7 +74,7 @@ export function drawerClientCheck(draft, to) {
 }
 
 // 推进请求只带目标状态需要的登记信息，不携带内容正文（文案不经状态接口发送）。
-export function advancePayload(draft, to) {
+function f_advancePayload(draft, to) {
   const g = draft || {};
   if (to === 'published') {
     return { publishedAt: g.publishedAt, publishUrl: g.publishUrl, publishCredential: g.publishCredential };
@@ -91,28 +91,28 @@ export function advancePayload(draft, to) {
 // ---------- 纯工具规则 ----------
 
 // 数值千分位（非有限数原样字符串回显）。
-export function fmtNum(n) {
+function f_fmtNum(n) {
   if (n == null) return '';
   const num = Number(n);
   return Number.isFinite(num) ? num.toLocaleString() : String(n);
 }
 
 // 客户端日历校验（与服务端一致：2026-02-30 / 09-32 拒绝）。
-export function isValidDateStr(s) {
+function f_isValidDateStr(s) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))) return false;
   const [y, m, d] = String(s).split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
-export function todayStr() {
+function f_todayStr() {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 // 活动逾期：仅 draft / pending 两态且计划时间已过才算逾期。
-export function isOverdue(a) {
+function f_isOverdue(a) {
   if (a.status !== 'draft' && a.status !== 'pending') return false;
   if (!a.plannedAt) return false;
   const t = new Date(a.plannedAt);
@@ -120,7 +120,7 @@ export function isOverdue(a) {
 }
 
 // CSV 导入列映射：弹窗列勾选 { 列序: 字段名 } → { 字段名: 列序 }。
-export function importMappingOf(m) {
+function f_importMappingOf(m) {
   const mapping = {};
   for (const [i, f] of Object.entries(m.colFields || {})) if (f) mapping[f] = Number(i);
   return mapping;
@@ -129,7 +129,7 @@ export function importMappingOf(m) {
 // ---------- 数据查询（读 components.state） ----------
 
 // 版本选择默认值：当前版本优先，否则最后一个候选。
-export function defaultVersionSel(components) {
+function f_defaultVersionSel(components) {
   const data = components.state.data;
   if (!data) return null;
   if (data.current) return data.current;
@@ -137,14 +137,14 @@ export function defaultVersionSel(components) {
   return vs.length ? vs[vs.length - 1].version : null;
 }
 
-export function currentVersion(components) {
+function f_currentVersion(components) {
   const cur = components.state.data?.current;
   if (!cur) return null;
   return (components.state.data?.versions || []).find((v) => v.version === cur) || null;
 }
 
 // 未保存判定：定位 / 定价草稿、抽屉编辑、弹窗填写任一存在即有未保存（切换项目守卫用）。
-export function hasUnsaved(components) {
+function f_hasUnsaved(components) {
   const state = components.state;
   return state.phase === 'ready' && !!(
     state.dirty
@@ -156,42 +156,42 @@ export function hasUnsaved(components) {
 
 // ---------- 效果数据（effect）查询 ----------
 
-export function effectData(components) {
+function f_effectData(components) {
   const effect = components.state.effect;
   return effect && effect.initialized === true ? effect : null;
 }
-export function effCard(components, metricKey) {
-  return (effectData(components)?.cards || []).find((c) => c.metricKey === metricKey) || null;
+function f_effCard(components, metricKey) {
+  return (f_effectData(components)?.cards || []).find((c) => c.metricKey === metricKey) || null;
 }
-export function metricNameOf(components, key) {
-  return (effectData(components)?.definitions || []).find((d) => d.key === key)?.name || key;
+function f_metricNameOf(components, key) {
+  return (f_effectData(components)?.definitions || []).find((d) => d.key === key)?.name || key;
 }
-export function channelLabelOf(components, id) {
-  return id ? ((effectData(components)?.channels || []).find((c) => c.id === id)?.platform || id) : '未指定归属';
+function f_channelLabelOf(components, id) {
+  return id ? ((f_effectData(components)?.channels || []).find((c) => c.id === id)?.platform || id) : '未指定归属';
 }
-export function expLabelOf(components, id) {
-  return (effectData(components)?.experiments || []).find((x) => x.id === id)?.hypothesis || id;
+function f_expLabelOf(components, id) {
+  return (f_effectData(components)?.experiments || []).find((x) => x.id === id)?.hypothesis || id;
 }
 
 // ---------- 渠道与行动看板（board）查询 ----------
 
-export function boardData(components) {
+function f_boardData(components) {
   const board = components.state.board;
   return board && board.initialized === true ? board : null;
 }
-export function boardChannel(components, id) {
-  return (boardData(components)?.channels || []).find((c) => c.id === id) || null;
+function f_boardChannel(components, id) {
+  return (f_boardData(components)?.channels || []).find((c) => c.id === id) || null;
 }
-export function boardExperiment(components, id) {
-  return (boardData(components)?.experiments || []).find((e) => e.id === id) || null;
+function f_boardExperiment(components, id) {
+  return (f_boardData(components)?.experiments || []).find((e) => e.id === id) || null;
 }
-export function boardActivity(components, id) {
-  return (boardData(components)?.activities || []).find((a) => a.id === id) || null;
+function f_boardActivity(components, id) {
+  return (f_boardData(components)?.activities || []).find((a) => a.id === id) || null;
 }
 
 // 看板活动列表：剔除损坏行，按渠道 / 实验筛选（空值 = 不过滤），保序。
-export function filteredActivities(components) {
-  const b = boardData(components);
+function f_filteredActivities(components) {
+  const b = f_boardData(components);
   const { chanFilter, expFilter } = components.state;
   return (b.activities || []).filter((a) => a.corrupt !== true)
     .filter((a) => !chanFilter || a.channelId === chanFilter)
@@ -200,7 +200,7 @@ export function filteredActivities(components) {
 
 // ---------- 增长 AI（growth）查询 ----------
 
-export function growthData(components) {
+function f_growthData(components) {
   const growth = components.state.growth;
   return growth && growth.initialized === true ? growth : null;
 }
@@ -212,7 +212,7 @@ export function growthData(components) {
 // 工厂只建立闭包；API、计时器与持久化均在用户操作或刷新时执行。
 
 // 业务依赖使用本模块的真实规则；View 只需提供输入与展示能力。
-export const MARKETING_RULES = Object.freeze({
+const f_MARKETING_RULES = Object.freeze({
   TABS: [
     { key: 'overview', label: '概览' },
     { key: 'positioning', label: '定位与定价' },
@@ -241,50 +241,50 @@ export const MARKETING_RULES = Object.freeze({
 });
 function f_marketingBusinessDefaults(state) {
   return {
-    advancePayload: (to) => advancePayload(state.drawer?.draft || {}, to),
-    blankPricing,
-    boardActivity: (id) => boardActivity({ state }, id),
-    boardChannel: (id) => boardChannel({ state }, id),
-    boardExperiment: (id) => boardExperiment({ state }, id),
-    clientValidate: () => clientValidate(state.draft?.positioning || {}),
-    clientValidatePricing: () => clientValidatePricing(state.priceDraft || {}),
-    defaultVersionSel: () => defaultVersionSel({ state }),
-    drawerClientCheck: (to) => drawerClientCheck(state.drawer?.draft || {}, to),
-    effectData: () => effectData({ state }),
-    growthData: () => growthData({ state }),
-    importMappingOf, isValidDateStr, todayStr,
+    advancePayload: (to) => f_advancePayload(state.drawer?.draft || {}, to),
+    blankPricing: f_blankPricing,
+    boardActivity: (id) => f_boardActivity({ state }, id),
+    boardChannel: (id) => f_boardChannel({ state }, id),
+    boardExperiment: (id) => f_boardExperiment({ state }, id),
+    clientValidate: () => f_clientValidate(state.draft?.positioning || {}),
+    clientValidatePricing: () => f_clientValidatePricing(state.priceDraft || {}),
+    defaultVersionSel: () => f_defaultVersionSel({ state }),
+    drawerClientCheck: (to) => f_drawerClientCheck(state.drawer?.draft || {}, to),
+    effectData: () => f_effectData({ state }),
+    growthData: () => f_growthData({ state }),
+    importMappingOf: f_importMappingOf, isValidDateStr: f_isValidDateStr, todayStr: f_todayStr,
   };
 }
 
-export function createMarketingActions(components) {
+function f_createMarketingActions(components) {
   const business = f_marketingBusinessDefaults(components.state);
   const {
-    ACTIVITY_STATUS_LABEL = MARKETING_RULES.ACTIVITY_STATUS_LABEL,
-    AI_ADOPT_TOAST = MARKETING_RULES.AI_ADOPT_TOAST,
-    AI_TYPE_LABEL = MARKETING_RULES.AI_TYPE_LABEL,
-    DEFAULT_TAB = MARKETING_RULES.DEFAULT_TAB,
-    EVIDENCE_TYPES = MARKETING_RULES.EVIDENCE_TYPES,
-    STAGES = MARKETING_RULES.STAGES,
-    advancePayload = business.advancePayload,
-    TABS = MARKETING_RULES.TABS,
+    ACTIVITY_STATUS_LABEL = f_MARKETING_RULES.ACTIVITY_STATUS_LABEL,
+    AI_ADOPT_TOAST = f_MARKETING_RULES.AI_ADOPT_TOAST,
+    AI_TYPE_LABEL = f_MARKETING_RULES.AI_TYPE_LABEL,
+    DEFAULT_TAB = f_MARKETING_RULES.DEFAULT_TAB,
+    EVIDENCE_TYPES = f_MARKETING_RULES.EVIDENCE_TYPES,
+    STAGES = f_MARKETING_RULES.STAGES,
+    advancePayload: f_advancePayload = business.advancePayload,
+    TABS = f_MARKETING_RULES.TABS,
     applyTab,
     showSwitchDialog,
-    blankPricing = business.blankPricing,
-    boardActivity = business.boardActivity,
-    boardChannel = business.boardChannel,
-    boardExperiment = business.boardExperiment,
-    clientValidate = business.clientValidate,
-    clientValidatePricing = business.clientValidatePricing,
+    blankPricing: f_blankPricing = business.blankPricing,
+    boardActivity: f_boardActivity = business.boardActivity,
+    boardChannel: f_boardChannel = business.boardChannel,
+    boardExperiment: f_boardExperiment = business.boardExperiment,
+    clientValidate: f_clientValidate = business.clientValidate,
+    clientValidatePricing: f_clientValidatePricing = business.clientValidatePricing,
     closeSwitchDialog,
     copyTextGrowth,
-    defaultVersionSel = business.defaultVersionSel,
-    drawerClientCheck = business.drawerClientCheck,
-    effectData = business.effectData,
+    defaultVersionSel: f_defaultVersionSel = business.defaultVersionSel,
+    drawerClientCheck: f_drawerClientCheck = business.drawerClientCheck,
+    effectData: f_effectData = business.effectData,
     focusBoardError,
     focusFirstError,
-    growthData = business.growthData,
-    importMappingOf = business.importMappingOf,
-    isValidDateStr = business.isValidDateStr,
+    growthData: f_growthData = business.growthData,
+    importMappingOf: f_importMappingOf = business.importMappingOf,
+    isValidDateStr: f_isValidDateStr = business.isValidDateStr,
     notifyState,
     render,
     setSwitchSaving,
@@ -294,7 +294,7 @@ export function createMarketingActions(components) {
     showToastGrowth,
     state,
     syncButtons,
-    todayStr = business.todayStr
+    todayStr: f_todayStr = business.todayStr
   } = components;
 
   // View 收集的输入只改变草稿，不触发保存或项目切换。
@@ -385,7 +385,7 @@ export function createMarketingActions(components) {
       : undefined;
     const r = await fetch(url(pathname), opts);
     let j = {};
-    try { j = await r.json(); } catch { /* 空响应体 */ }
+    try { j = await r.json(); } catch { j = {}; /* 空响应体：保持空对象，交调用方按 ok/status 分流 */ }
     return { ok: r.ok, status: r.status, json: j };
   }
 
@@ -413,7 +413,7 @@ export function createMarketingActions(components) {
         content: e.content || '', source: e.source || '', collectedAt: (e.collectedAt || '').slice(0, 10),
       })),
     };
-    state.priceDraft = blankPricing();
+    state.priceDraft = f_blankPricing();
     state.dirty = false;
     state.priceDirty = false;
     state.fieldErrors = {};
@@ -425,7 +425,7 @@ export function createMarketingActions(components) {
   function applyServerState(payload) {
     state.data = payload;
     if (payload?.profile?.revision) state.baseRevision = payload.profile.revision;
-    if (!state.versionSel) state.versionSel = defaultVersionSel();
+    if (!state.versionSel) state.versionSel = f_defaultVersionSel();
   }
 
   async function refresh() {
@@ -479,7 +479,7 @@ export function createMarketingActions(components) {
 
   async function saveNow() {
     if (state.saving) return false;
-    const errs = clientValidate();
+    const errs = f_clientValidate();
     if (Object.keys(errs).length) {
       state.fieldErrors = { ...state.fieldErrors, ...errs };
       render();
@@ -556,7 +556,7 @@ export function createMarketingActions(components) {
 
   async function savePricingNow() {
     if (state.pricingSaving) return false;
-    const errs = clientValidatePricing();
+    const errs = f_clientValidatePricing();
     if (Object.keys(errs).length) {
       state.priceFieldErrors = { ...state.priceFieldErrors, ...errs };
       render();
@@ -587,7 +587,7 @@ export function createMarketingActions(components) {
       applyServerState(r.json.state);
       state.priceDirty = false;
       state.priceSavedAt = new Date().toISOString();
-      state.priceDraft = blankPricing(); // 新候选从头填写；刚保存的版本在右侧版本历史可只读查看
+      state.priceDraft = f_blankPricing(); // 新候选从头填写；刚保存的版本在右侧版本历史可只读查看
       state.priceFieldErrors = {};
       state.priceSaveError = null;
       if (r.json.version?.version) state.versionSel = r.json.version.version;
@@ -640,7 +640,7 @@ export function createMarketingActions(components) {
     state.priceDirty = false;
     state.modal = null;
     if (state.drawer && state.board) {
-      const live = boardActivity(state.drawer.id);
+      const live = f_boardActivity(state.drawer.id);
       state.drawer = live ? buildDrawerDraft(live) : null;
     }
     render();
@@ -685,7 +685,7 @@ export function createMarketingActions(components) {
   }
 
   function sanitizeEffectRefs() {
-    const e = effectData();
+    const e = f_effectData();
     if (!e) return;
     if (state.effChan && !(e.channels || []).some((c) => c.id === state.effChan)) state.effChan = '';
     if (state.effExp && !(e.experiments || []).some((x) => x.id === state.effExp)) state.effExp = '';
@@ -724,7 +724,7 @@ export function createMarketingActions(components) {
   function blankObservationModal() {
     return {
       kind: 'observation', metricKey: '', value: '', unit: '',
-      dateStart: todayStr(), dateEnd: todayStr(),
+      dateStart: f_todayStr(), dateEnd: f_todayStr(),
       channelId: '', experimentId: '', source: '手工记录', timezone: 'UTC+8', reason: '',
       fieldErrors: {}, error: null, saving: false,
     };
@@ -774,7 +774,7 @@ export function createMarketingActions(components) {
       render();
       let r;
       try {
-        r = await apiJson('/api/marketing/import/preview', { csv: m.csv, mapping: importMappingOf(m) });
+        r = await apiJson('/api/marketing/import/preview', { csv: m.csv, mapping: f_importMappingOf(m) });
       } catch (e) {
         r = { ok: false, status: 0, json: { error: `网络错误：${e.message}` } };
       }
@@ -827,7 +827,7 @@ export function createMarketingActions(components) {
     render();
     let r;
     try {
-      r = await apiJson('/api/marketing/import/commit', { csv: m.csv, mapping: importMappingOf(m), choices: m.choices });
+      r = await apiJson('/api/marketing/import/commit', { csv: m.csv, mapping: f_importMappingOf(m), choices: m.choices });
     } catch (e) {
       r = { ok: false, status: 0, json: { error: `网络错误：${e.message}` } };
     }
@@ -850,9 +850,9 @@ export function createMarketingActions(components) {
     if (!m || m.saving) return;
     const errs = {};
     if (!m.metricKey) errs.metricKey = '请选择指标';
-    if (!isValidDateStr(m.dateStart)) errs.dateStart = '开始日期应为合法的 YYYY-MM-DD';
-    if (!isValidDateStr(m.dateEnd)) errs.dateEnd = '结束日期应为合法的 YYYY-MM-DD';
-    if (isValidDateStr(m.dateStart) && isValidDateStr(m.dateEnd) && String(m.dateStart) > String(m.dateEnd)) {
+    if (!f_isValidDateStr(m.dateStart)) errs.dateStart = '开始日期应为合法的 YYYY-MM-DD';
+    if (!f_isValidDateStr(m.dateEnd)) errs.dateEnd = '结束日期应为合法的 YYYY-MM-DD';
+    if (f_isValidDateStr(m.dateStart) && f_isValidDateStr(m.dateEnd) && String(m.dateStart) > String(m.dateEnd)) {
       errs.dateEnd = '结束日期不能早于开始日期';
     }
     if (m.value !== '' && m.value != null) {
@@ -895,9 +895,9 @@ export function createMarketingActions(components) {
     const m = state.modal;
     if (!m || m.saving) return;
     const errs = {};
-    if (!isValidDateStr(m.periodStart)) errs.periodStart = '观察开始应为合法的 YYYY-MM-DD';
-    if (!isValidDateStr(m.periodEnd)) errs.periodEnd = '观察结束应为合法的 YYYY-MM-DD';
-    if (isValidDateStr(m.periodStart) && isValidDateStr(m.periodEnd) && String(m.periodStart) > String(m.periodEnd)) {
+    if (!f_isValidDateStr(m.periodStart)) errs.periodStart = '观察开始应为合法的 YYYY-MM-DD';
+    if (!f_isValidDateStr(m.periodEnd)) errs.periodEnd = '观察结束应为合法的 YYYY-MM-DD';
+    if (f_isValidDateStr(m.periodStart) && f_isValidDateStr(m.periodEnd) && String(m.periodStart) > String(m.periodEnd)) {
       errs.periodEnd = '观察结束不能早于观察开始';
     }
     if (!String(m.conclusion || '').trim()) errs.conclusion = '复盘结论不能为空';
@@ -972,15 +972,15 @@ export function createMarketingActions(components) {
   }
 
   function sanitizeBoardRefs() {
-    if (state.chanFilter && !boardChannel(state.chanFilter)) state.chanFilter = '';
-    if (state.expFilter && !boardExperiment(state.expFilter)) state.expFilter = '';
+    if (state.chanFilter && !f_boardChannel(state.chanFilter)) state.chanFilter = '';
+    if (state.expFilter && !f_boardExperiment(state.expFilter)) state.expFilter = '';
     if (state.drawer) {
-      const live = boardActivity(state.drawer.id);
+      const live = f_boardActivity(state.drawer.id);
       if (!live || live.corrupt) state.drawer = null;
       else if (!state.drawer.dirty) state.drawer.baseRevision = live.revision;
     }
     if (state.pendingDrawerId) {
-      const live = boardActivity(state.pendingDrawerId);
+      const live = f_boardActivity(state.pendingDrawerId);
       if (live && !state.drawer) {
         state.drawer = buildDrawerDraft(live);
         state.pendingDrawerId = null;
@@ -1053,7 +1053,7 @@ export function createMarketingActions(components) {
   }
 
   function openDrawer(id) {
-    const a = boardActivity(id);
+    const a = f_boardActivity(id);
     if (!a || a.corrupt) return;
     state.drawer = buildDrawerDraft(a);
     state.modal = null;
@@ -1090,7 +1090,7 @@ export function createMarketingActions(components) {
     d.saving = false;
     if (r.ok && r.json?.activity) {
       applyBoardResponse(r.json);
-      const live = boardActivity(d.id);
+      const live = f_boardActivity(d.id);
       if (live) d.baseRevision = live.revision;
       d.dirty = false;
       d.savedAt = new Date().toISOString();
@@ -1119,7 +1119,7 @@ export function createMarketingActions(components) {
     const d = state.drawer;
     if (!d) return;
     await refreshBoard();
-    const live = d.id ? boardActivity(d.id) : null;
+    const live = d.id ? f_boardActivity(d.id) : null;
     if (live && state.drawer) {
       state.drawer.baseRevision = live.revision;
       state.drawer.conflict = false;
@@ -1133,7 +1133,7 @@ export function createMarketingActions(components) {
     if (!d || d.saving) return false;
     const errs = endpoint === '/api/marketing/activity/correct'
       ? (String(extra.reason || '').trim() ? {} : { reason: '更正需记录原因（误操作说明）' })
-      : drawerClientCheck(to);
+      : f_drawerClientCheck(to);
     if (Object.keys(errs).length) {
       d.fieldErrors = { ...d.fieldErrors, ...errs };
       render();
@@ -1150,7 +1150,7 @@ export function createMarketingActions(components) {
         revision: d.baseRevision,
         to,
         ...extra,
-        ...(endpoint === '/api/marketing/activity/status' ? { payload: advancePayload(to) } : {}),
+        ...(endpoint === '/api/marketing/activity/status' ? { payload: f_advancePayload(to) } : {}),
       });
     } catch (e) {
       r = { ok: false, status: 0, json: { error: `网络错误：${e.message}` } };
@@ -1158,7 +1158,7 @@ export function createMarketingActions(components) {
     d.saving = false;
     if (r.ok && r.json?.board) {
       applyBoardResponse(r.json);
-      const live = boardActivity(d.id);
+      const live = f_boardActivity(d.id);
       if (live) d.baseRevision = live.revision;
       d.fieldErrors = {};
       d.conflict = false;
@@ -1354,12 +1354,12 @@ export function createMarketingActions(components) {
     if (state.modal === m) m.saving = false;
     if (r.ok && r.json?.link?.id) {
       // 就地合并关联（响应 board 缺该条时也可展示）
-      const live = boardActivity(d.id);
+      const live = f_boardActivity(d.id);
       if (live) {
         live.linkedReqs = [...(live.linkedReqs || []).filter((l) => l.key !== r.json.link.key), r.json.link];
       }
       applyBoardResponse(r.json);
-      const live2 = boardActivity(d.id);
+      const live2 = f_boardActivity(d.id);
       if (live2 && !(live2.linkedReqs || []).some((l) => l.id === r.json.link.id)) {
         live2.linkedReqs = [...(live2.linkedReqs || []), r.json.link];
       }
@@ -1432,8 +1432,8 @@ export function createMarketingActions(components) {
     const ty = AI_TYPE_LABEL[type] ? type : 'positioning';
     state.aiPanel = {
       type: ty,
-      from: observation?.from || state.effFrom || todayStr(),
-      to: observation?.to || state.effTo || todayStr(),
+      from: observation?.from || state.effFrom || f_todayStr(),
+      to: observation?.to || state.effTo || f_todayStr(),
       inputs: null, inputsPhase: 'loading',
       busy: false, created: null, error: null,
     };
@@ -1503,7 +1503,7 @@ export function createMarketingActions(components) {
   }
 
   async function aiContinuePrompt(runId) {
-    const src = (growthData()?.runs || []).find((x) => x.id === runId) || state.aiRun;
+    const src = (f_growthData()?.runs || []).find((x) => x.id === runId) || state.aiRun;
     const body = { type: src?.type || 'positioning', continueOf: runId };
     if (src?.observation) {
       body.from = src.observation.from;
@@ -1732,16 +1732,16 @@ export function createMarketingActions(components) {
 
 
   function updateEvidence(index, input) { if (!state.draft || state.saving || !state.draft.evidence[index]) return false; Object.assign(state.draft.evidence[index], input); markDirty(); return true; }
-  function addEvidence() { if (!state.draft || state.saving) return; state.draft.evidence.push({ id:'', type:'unverified', content:'', source:'', collectedAt:todayStr() }); markDirty(); render(); }
+  function addEvidence() { if (!state.draft || state.saving) return; state.draft.evidence.push({ id:'', type:'unverified', content:'', source:'', collectedAt:f_todayStr() }); markDirty(); render(); }
   function removeEvidence(index) { if (!state.draft || state.saving) return; state.draft.evidence.splice(index,1); state.fieldErrors={}; markDirty(); render(); }
   function updatePricePackage(index, input) { if (!state.priceDraft || state.pricingSaving || !state.priceDraft.packages[index]) return false; Object.assign(state.priceDraft.packages[index], input); state.priceDirty=true; return true; }
-  function addPricePackage() { if (!state.priceDraft || state.pricingSaving) return; state.priceDraft.packages.push(blankPackage()); state.priceDirty=true; render(); }
+  function addPricePackage() { if (!state.priceDraft || state.pricingSaving) return; state.priceDraft.packages.push(f_blankPackage()); state.priceDirty=true; render(); }
   function removePricePackage(index) { if (!state.priceDraft || state.pricingSaving) return; state.priceDraft.packages.splice(index,1); state.priceFieldErrors={}; state.priceDirty=true; render(); }
   function updateAiPanel(input) { const p=state.aiPanel; if(!p||p.busy)return; const changedType=Object.hasOwn(input,'type'); Object.assign(p,input); if(changedType)p.created=null; p.inputs=null;p.inputsPhase='loading';if(changedType)render();return aiLoadInputs(); }
   function updateAiEdit(input) { if(state.aiEdit&&!state.aiEdit.busy)Object.assign(state.aiEdit,input); }
   function updateDrawerDraft(input) { if(!state.drawer||state.drawer.saving)return;Object.assign(state.drawer.draft,input);drawerMarkDirty(); }
-  function discardDrawerDraft() { const d=state.drawer;if(!d||d.saving)return;const live=boardActivity(d.id);if(live)state.drawer=buildDrawerDraft(live);render(); }
-  function advanceDrawer() { const live=state.drawer?boardActivity(state.drawer.id):null;const to=live?({draft:'pending',pending:'published',published:'observing',observing:'reviewed'})[live.status]:null;if(to)return drawerTransition(to); }
+  function discardDrawerDraft() { const d=state.drawer;if(!d||d.saving)return;const live=f_boardActivity(d.id);if(live)state.drawer=buildDrawerDraft(live);render(); }
+  function advanceDrawer() { const live=state.drawer?f_boardActivity(state.drawer.id):null;const to=live?({draft:'pending',pending:'published',published:'observing',observing:'reviewed'})[live.status]:null;if(to)return drawerTransition(to); }
   function updateModal(input) { if(state.modal&&!state.modal.saving)Object.assign(state.modal,input); }
   function updateImportColumn(index, value) { if(!state.modal||state.modal.saving)return;state.modal.colFields={...(state.modal.colFields||{}),[index]:value}; }
   function updateImportChoice(rowNo, input) { if(!state.modal||state.modal.saving)return;state.modal.choices={...state.modal.choices,[rowNo]:{...(state.modal.choices[rowNo]||{action:''}),...input}}; }
@@ -1821,5 +1821,5 @@ export function createMarketingActions(components) {
   };
 }
 
-// R8 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { blankPackage, blankPricing, clientValidate, clientValidatePricing, drawerClientCheck, advancePayload, fmtNum, isValidDateStr, todayStr, isOverdue, importMappingOf, defaultVersionSel, currentVersion, hasUnsaved, effectData, effCard, metricNameOf, channelLabelOf, expLabelOf, boardData, boardChannel, boardExperiment, boardActivity, filteredActivities, growthData, MARKETING_RULES, createMarketingActions };
+// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
+export default { blankPackage: f_blankPackage, blankPricing: f_blankPricing, clientValidate: f_clientValidate, clientValidatePricing: f_clientValidatePricing, drawerClientCheck: f_drawerClientCheck, advancePayload: f_advancePayload, fmtNum: f_fmtNum, isValidDateStr: f_isValidDateStr, todayStr: f_todayStr, isOverdue: f_isOverdue, importMappingOf: f_importMappingOf, defaultVersionSel: f_defaultVersionSel, currentVersion: f_currentVersion, hasUnsaved: f_hasUnsaved, effectData: f_effectData, effCard: f_effCard, metricNameOf: f_metricNameOf, channelLabelOf: f_channelLabelOf, expLabelOf: f_expLabelOf, boardData: f_boardData, boardChannel: f_boardChannel, boardExperiment: f_boardExperiment, boardActivity: f_boardActivity, filteredActivities: f_filteredActivities, growthData: f_growthData, MARKETING_RULES: f_MARKETING_RULES, createMarketingActions: f_createMarketingActions };
