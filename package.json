@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "private": true,
   "description": "Agent Team Board —— 智能体团队看板",
+  "bin": {
+    "atb": "scripts/atb.mjs"
+  },
   "scripts": {
     "lint": "eslint . --max-warnings 0",
     "pretest": "npm run lint",

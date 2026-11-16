@@ -15,6 +15,8 @@ export function createConfig(root = import.meta.dirname) {
     plugins: { playwright: pluginPlaywright },
     // package.json 清单面（JSON parser 自备依赖）：未使用运行时依赖 + 入口面指向核验 + dist-tag 禁令
     packageJson: { parser: pluginPackageJson.configs.recommended.languageOptions.parser },
+    // UI 分区接线（测试三分区模型）：Status Board 服务经 atb serve 启动（入口文件 ∈ bin 声明）
+    uiTest: { startup: 'scripts/atb.mjs serve' },
   });
 }
 
