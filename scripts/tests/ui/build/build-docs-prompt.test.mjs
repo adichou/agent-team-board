@@ -30,7 +30,7 @@ async function f_approveDefaultDocs(f, extra = []) {
   for (const file of ['README.md', 'CHANGELOG.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE.md', ...extra]) {
     await f.page.locator(`[data-review-tab="${file.replace('.md', '')}"]`).click();
     await f.page.locator(`[data-review-approve="${file}"]`).click();
-    await expect(f.page.locator(`[data-review-approve="${file}"]`)).toContainText('已审核');
+    await expect(f.page.locator(`[data-review-approve="${file}"]`), "检查当前操作结果：f.page.locator(`[data-review-approve=\"${file}\"]`)").toContainText('已审核');
   }
   await f.page.locator('[data-review-close], #bldReviewClose').first().click();
 }
@@ -45,7 +45,7 @@ test('SC-BUILD-DOC-PROMPT-01 总结提示词关联范围精简', async t => {
   const f = await t_openDocuments(t, { version: { items: [{ itemId: 'REQ-20261001-001' }, { itemId: 'REQ-20261001-002' }, { itemId: 'BUG-20261001-001' }] } });
   await f.page.locator('[data-pf-summary]').click();
   // 预期 1：总结提示词展示框出现（默认折叠，展开后可见）
-  await expect(f_summaryBox(f)).toBeAttached();
+  await expect(f_summaryBox(f), "总结提示词展示框出现（默认折叠，展开后可见）：f_summaryBox(f)").toBeAttached();
   await f_expandPromptBox(f_summaryBox(f));
   const text = await f_summaryBox(f).inputValue();
   // 预期 2：REQ 仅编号行；BUG 汇总一句；路径规则在；关联范围节在
@@ -70,7 +70,7 @@ test('总结提示词在大型计划下保持精简且空范围不编造条目',
   const items = Array.from({ length: 341 }, (_, i) => ({ itemId: `REQ-20261001-${String(i + 1).padStart(3, '0')}`, title }));
   const big = await t_openDocuments(t, { version: { items } });
   await big.page.locator('[data-pf-summary]').click();
-  await expect(f_summaryBox(big)).toBeAttached();
+  await expect(f_summaryBox(big), "总结提示词在大型计划下保持精简且空范围不编造条目：f_summaryBox(big)").toBeAttached();
   await f_expandPromptBox(f_summaryBox(big));
   const text = await f_summaryBox(big).inputValue();
   assert.ok(text.includes('REQ-20261001-341'), '提示词应包含最后一个需求编号');
@@ -79,7 +79,7 @@ test('总结提示词在大型计划下保持精简且空范围不编造条目',
 
   const empty = await t_openDocuments(t, { version: { items: [] } });
   await empty.page.locator('[data-pf-summary]').click();
-  await expect(f_summaryBox(empty)).toBeAttached();
+  await expect(f_summaryBox(empty), "总结提示词在大型计划下保持精简且空范围不编造条目：f_summaryBox(empty)").toBeAttached();
   await f_expandPromptBox(f_summaryBox(empty));
   const emptyText = await f_summaryBox(empty).inputValue();
   assert.ok(!emptyText.includes('修复了 0 个 bug'), '空范围不应产生缺陷汇总');
@@ -115,7 +115,7 @@ test('SC-BUILD-DOC-PROMPT-02 三提示词版本号同源与回退', async t => {
   // 输入：VERSION 带 version 1.0.0；点 ① 总结
   const f = await t_openDocuments(t, { version: { version: '1.0.0' } });
   await f.page.locator('[data-pf-summary]').click();
-  await expect(f_summaryBox(f)).toBeAttached();
+  await expect(f_summaryBox(f), "SC-BUILD-DOC-PROMPT-02 三提示词版本号同源与回退：f_summaryBox(f)").toBeAttached();
   await f_expandPromptBox(f_summaryBox(f));
   const sumText = await f_summaryBox(f).inputValue();
   // 预期 1：总结提示词取 x.y.z，无派生号
@@ -124,11 +124,11 @@ test('SC-BUILD-DOC-PROMPT-02 三提示词版本号同源与回退', async t => {
   // 输入：过审后点 ④ 翻译、③ 校对
   await f_approveDefaultDocs(f);
   await f.page.locator('[data-pf-translate]').click();
-  await expect(f_translateBox(f)).toBeAttached();
+  await expect(f_translateBox(f), "总结提示词取 x.y.z，无派生号：f_translateBox(f)").toBeAttached();
   await f_expandPromptBox(f_translateBox(f));
   const trText = await f_translateBox(f).inputValue();
   await f.page.locator('[data-pf-proofstep]').click();
-  await expect.poll(() => t_clipboard(f)).toContain('发布计划号：BLD-20261008-001（版本号 1.0.0）');
+  await expect.poll(() => t_clipboard(f), { message: "总结提示词取 x.y.z，无派生号：() => t_clipboard(f)" }).toContain('发布计划号：BLD-20261008-001（版本号 1.0.0）');
   // 预期 2：翻译提示词首行取 x.y.z；校对剪贴板同源；均无派生号
   assert.ok(trText.startsWith(`你是发布文档 AI 翻译任务的派发协调者，负责「BLD-20261008-001」（版本号 1.0.0）的翻译派发`), '翻译提示词首行应取 x.y.z');
   assert.ok(!trText.includes('版本号 20261008-001'), '翻译提示词不得回退派生号');
@@ -137,7 +137,7 @@ test('SC-BUILD-DOC-PROMPT-02 三提示词版本号同源与回退', async t => {
   // 输入：新世界 VERSION 不带 version 字段（存量计划口径）
   const f2 = await t_openDocuments(t);
   await f2.page.locator('[data-pf-summary]').click();
-  await expect(f_summaryBox(f2)).toBeAttached();
+  await expect(f_summaryBox(f2), "翻译提示词首行取 x.y.z；校对剪贴板同源；均无派生号：f_summaryBox(f2)").toBeAttached();
   await f_expandPromptBox(f_summaryBox(f2));
   // 预期 3：回退计划编号派生号
   const text2 = await f_summaryBox(f2).inputValue();
@@ -173,7 +173,7 @@ test('SC-BUILD-DOC-PROMPT-03 翻译提示词不带单号', async t => {
   const f = await t_openDocuments(t, { version: { items: [{ itemId: 'REQ-20261001-001' }, { itemId: 'BUG-20261001-002' }] } });
   await f_approveDefaultDocs(f);
   await f.page.locator('[data-pf-translate]').click();
-  await expect(f_translateBox(f)).toBeAttached();
+  await expect(f_translateBox(f), "SC-BUILD-DOC-PROMPT-03 翻译提示词不带单号：f_translateBox(f)").toBeAttached();
   await f_expandPromptBox(f_translateBox(f));
   const text = await f_translateBox(f).inputValue();
   // 预期 1：无任何条目单号与关联范围痕迹
@@ -195,7 +195,7 @@ test('SC-BUILD-DOC-PROMPT-04 翻译链接文本保持基准', async t => {
   const f = await t_openDocuments(t);
   await f_approveDefaultDocs(f);
   await f.page.locator('[data-pf-translate]').click();
-  await expect(f_translateBox(f)).toBeAttached();
+  await expect(f_translateBox(f), "SC-BUILD-DOC-PROMPT-04 翻译链接文本保持基准：f_translateBox(f)").toBeAttached();
   await f_expandPromptBox(f_translateBox(f));
   const text = await f_translateBox(f).inputValue();
   // 预期：链接目标 + 链接文本双约束在位，示例为 [AGENTS.md](./AGENTS_en.md)
@@ -218,7 +218,7 @@ test('多语言自定义文档翻译提示词按文件派发', async t => {
   } });
   await f_approveDefaultDocs(f, ['MIGRATION.md']);
   await f.page.locator('[data-pf-translate]').click();
-  await expect(f_translateBox(f)).toBeAttached();
+  await expect(f_translateBox(f), "多语言自定义文档翻译提示词按文件派发：f_translateBox(f)").toBeAttached();
   await f_expandPromptBox(f_translateBox(f));
   const text = await f_translateBox(f).inputValue();
   assert.ok(text.includes('每个目标文件各派发一个子代理') && text.includes('全部并行'), '应按目标文件并行派发');
@@ -243,11 +243,11 @@ test('SC-BUILD-DOC-PROMPT-05 图片语种进翻译与校对', async t => {
   const f = await t_openDocuments(t);
   await f_approveDefaultDocs(f);
   await f.page.locator('[data-pf-translate]').click();
-  await expect(f_translateBox(f)).toBeAttached();
+  await expect(f_translateBox(f), "SC-BUILD-DOC-PROMPT-05 图片语种进翻译与校对：f_translateBox(f)").toBeAttached();
   await f_expandPromptBox(f_translateBox(f));
   const trText = await f_translateBox(f).inputValue();
   await f.page.locator('[data-pf-proofstep]').click();
-  await expect.poll(() => t_clipboard(f)).toContain('图片语种核查');
+  await expect.poll(() => t_clipboard(f), { message: "SC-BUILD-DOC-PROMPT-05 图片语种进翻译与校对：() => t_clipboard(f)" }).toContain('图片语种核查');
   // 预期 1：翻译提示词图片改写约束在位
   assert.ok(trText.includes('一律改写为 image/foo_<目标语言>.png'), '翻译应携带图片语种改写约束');
   assert.ok(trText.includes('不阻塞、不强求'), '图片缺失不应阻塞');
@@ -266,7 +266,7 @@ test('SC-BUILD-DOC-PROMPT-06 图片改写措辞消歧', async t => {
   const f = await t_openDocuments(t);
   await f_approveDefaultDocs(f);
   await f.page.locator('[data-pf-translate]').click();
-  await expect(f_translateBox(f)).toBeAttached();
+  await expect(f_translateBox(f), "SC-BUILD-DOC-PROMPT-06 图片改写措辞消歧：f_translateBox(f)").toBeAttached();
   await f_expandPromptBox(f_translateBox(f));
   const text = await f_translateBox(f).inputValue();
   // 预期 1：消歧后的完整口径在位
@@ -283,7 +283,7 @@ test('SC-BUILD-DOC-PROMPT-07 多语言切换行进三提示词', async t => {
   // 输入：语言集 cn,en,ja；点 ① 总结
   const f = await t_openDocuments(t, { version: { langs: ['cn', 'en', 'ja'] } });
   await f.page.locator('[data-pf-summary]').click();
-  await expect(f_summaryBox(f)).toBeAttached();
+  await expect(f_summaryBox(f), "SC-BUILD-DOC-PROMPT-07 多语言切换行进三提示词：f_summaryBox(f)").toBeAttached();
   await f_expandPromptBox(f_summaryBox(f));
   const sumText = await f_summaryBox(f).inputValue();
   // 预期 1：总结提示词切换行约束与完整示例在位
@@ -293,7 +293,7 @@ test('SC-BUILD-DOC-PROMPT-07 多语言切换行进三提示词', async t => {
   // 输入：默认语言过审后点 ④ 翻译
   await f_approveDefaultDocs(f);
   await f.page.locator('[data-pf-translate]').click();
-  await expect(f_translateBox(f)).toBeAttached();
+  await expect(f_translateBox(f), "总结提示词切换行约束与完整示例在位：f_translateBox(f)").toBeAttached();
   await f_expandPromptBox(f_translateBox(f));
   const trText = await f_translateBox(f).inputValue();
   // 预期 2：翻译镜像约束与同一示例在位
@@ -301,7 +301,7 @@ test('SC-BUILD-DOC-PROMPT-07 多语言切换行进三提示词', async t => {
   assert.ok(trText.includes(switchLine), '翻译应携带同一切换行示例');
   // 输入：点 ③ 校对
   await f.page.locator('[data-pf-proofstep]').click();
-  await expect.poll(() => t_clipboard(f)).toContain('语言切换行核查');
+  await expect.poll(() => t_clipboard(f), { message: "翻译镜像约束与同一示例在位：() => t_clipboard(f)" }).toContain('语言切换行核查');
   // 预期 3：校对核查约束与示例在位（缺失 / 不全必报）
   const proofText = await t_clipboard(f);
   assert.ok(proofText.includes('该行缺失、语言集不全或链接目标不正确的必须'), '校对应缺失必报');
@@ -314,8 +314,8 @@ test('SC-BUILD-DOC-PROMPT-08 单语言免切换行', async t => {
   // 输入：语言集仅 cn；点 ① 总结
   const f = await t_openDocuments(t, { version: { langs: ['cn'] } });
   await f.page.locator('[data-pf-summary]').click();
-  await expect(f_summaryBox(f)).toBeAttached();
-  await expect(f_summaryBox(f)).toBeAttached();
+  await expect(f_summaryBox(f), "SC-BUILD-DOC-PROMPT-08 单语言免切换行：f_summaryBox(f)").toBeAttached();
+  await expect(f_summaryBox(f), "SC-BUILD-DOC-PROMPT-08 单语言免切换行：f_summaryBox(f)").toBeAttached();
   await f_expandPromptBox(f_summaryBox(f));
   const sumText = await f_summaryBox(f).inputValue();
   // 预期 1：总结单语言分态约束在位，无切换行示例与其余语言阶段说明
@@ -326,7 +326,7 @@ test('SC-BUILD-DOC-PROMPT-08 单语言免切换行', async t => {
   // 输入：默认语言过审（校对门禁）后点 ③ 校对
   await f_approveDefaultDocs(f);
   await f.page.locator('[data-pf-proofstep]').click();
-  await expect.poll(() => t_clipboard(f)).toContain('单语言发布不要求语言切换行');
+  await expect.poll(() => t_clipboard(f), { message: "总结单语言分态约束在位，无切换行示例与其余语言阶段说明：() => t_clipboard(f)" }).toContain('单语言发布不要求语言切换行');
   // 预期 2：校对免除存在性要求，旧行只提示人工确认移除
   const proofText = await t_clipboard(f);
   assert.ok(proofText.includes('提示用户确认移除'), '旧切换行应提示人工确认移除');
@@ -361,12 +361,12 @@ test('不同语言顺序的总结和校对提示覆盖页面与 Agent', async t 
     const options = { version: { langs: sample.langs, customDocs: ['MIGRATION'] }, seed(fs) { fs.writeFileSync(`${t_PROJECT_ROOT}/MIGRATION.md`, '# MIGRATION\n'); } };
     const page = await t_openDocuments(t, options);
     await page.page.locator('[data-pf-summary]').click();
-    await expect(f_summaryBox(page)).toBeAttached();
+    await expect(f_summaryBox(page), "不同语言顺序的总结和校对提示覆盖页面与 Agent：f_summaryBox(page)").toBeAttached();
     await f_expandPromptBox(f_summaryBox(page));
     const summary = await f_summaryBox(page).inputValue();
     await f_approveDefaultDocs(page, ['MIGRATION.md']);
     await page.page.locator('[data-pf-proofstep]').click();
-    await expect.poll(() => t_clipboard(page)).toContain('校对');
+    await expect.poll(() => t_clipboard(page), { message: "不同语言顺序的总结和校对提示覆盖页面与 Agent：() => t_clipboard(page)" }).toContain('校对');
     check(summary, await t_clipboard(page), sample);
 
     const agentPage = await t_openDocuments(t, options);
@@ -411,7 +411,7 @@ test('SC-BUILD-DOC-PROMPT-10 总结提示词静态前缀契约', async t => {
   // 输入：版本 A（1.0.0，关联一 REQ 一 BUG）启动 AI 总结
   const f = await t_openDocuments(t, { version: { version: '1.0.0', items: [{ itemId: 'REQ-20261001-001' }, { itemId: 'BUG-20261001-001' }] } });
   await f.page.locator('[data-pf-summary]').click();
-  await expect(f_summaryBox(f)).toBeAttached();
+  await expect(f_summaryBox(f), "SC-BUILD-DOC-PROMPT-10 总结提示词静态前缀契约：f_summaryBox(f)").toBeAttached();
   await f_expandPromptBox(f_summaryBox(f));
   const first = await f_summaryBox(f).inputValue();
   const firstPrefix = prefixOf(first);
@@ -430,7 +430,7 @@ test('SC-BUILD-DOC-PROMPT-10 总结提示词静态前缀契约', async t => {
   // 输入：新世界版本 B（2.0.0，只关联另一 REQ）再启动 AI 总结
   const f2 = await t_openDocuments(t, { version: { version: '2.0.0', items: [{ itemId: 'REQ-20261001-002' }] } });
   await f2.page.locator('[data-pf-summary]').click();
-  await expect(f_summaryBox(f2)).toBeAttached();
+  await expect(f_summaryBox(f2), "恒定回执命令段（占位符形态）与核心写作约束在静态前缀：f_summaryBox(f2)").toBeAttached();
   await f_expandPromptBox(f_summaryBox(f2));
   const second = await f_summaryBox(f2).inputValue();
   // 预期 3：执行编号/版本号/关联范围不同而静态前缀逐字一致

@@ -27,10 +27,10 @@ async function f_openBetaTab(t, version) {
   // 输入：选中目标版本；先进入发布步触发五步装配加载，App Store 目标装配返回后页签补齐「内测」步
   await t_selectVersion(f, version.id);
   await f.page.locator('[data-step="release"]').click();
-  await expect(f.page.locator('[data-step="beta"]')).toBeVisible();
+  await expect(f.page.locator('[data-step="beta"]'), "检查当前操作结果：f.page.locator('[data-step=\"beta\"]')").toBeVisible();
   await f.page.locator('[data-step="beta"]').click();
   const pane = f.page.locator(`[data-beta-ver="${version.id}"]`);
-  await expect(pane).toBeVisible();
+  await expect(pane, "检查当前操作结果：pane").toBeVisible();
   return { f, pane };
 }
 
@@ -40,19 +40,19 @@ test('SC-BUILD-BETA-01 内测页签布局与 What 移除', async t => {
   // 输入：未推送版本进入内测页签
   const { f, pane } = await f_openBetaTab(t, f_IDLE);
   // 预期 1：What's New 展示区整体不存在——容器、标题行、同步状态与摘要引用均不渲染
-  await expect(f.page.locator('.bld-beta-wn, [class*="bld-beta-wn"]')).toHaveCount(0);
-  await expect(pane).not.toContainText("What's New（自动取 CHANGELOG");
-  await expect(pane).not.toContainText('✓ 已同步（来源：');
+  await expect(f.page.locator('.bld-beta-wn, [class*="bld-beta-wn"]'), "What's New 展示区整体不存在——容器、标题行、同步状态与摘要引用均不渲染：f.page.locator('.bld-beta-wn, [class*=\"bld-beta-wn\"]')").toHaveCount(0);
+  await expect(pane, "What's New 展示区整体不存在——容器、标题行、同步状态与摘要引用均不渲染：pane").not.toContainText("What's New（自动取 CHANGELOG");
+  await expect(pane, "What's New 展示区整体不存在——容器、标题行、同步状态与摘要引用均不渲染：pane").not.toContainText('✓ 已同步（来源：');
   // 预期 2：手动同步入口不存在——「同步 What's New 到 ASC / 重试同步」按钮与 data-beta-info 全清
-  await expect(pane).not.toContainText("同步 What's New 到 ASC");
-  await expect(f.page.locator('[data-beta-info]')).toHaveCount(0);
+  await expect(pane, "手动同步入口不存在——「同步 What's New 到 ASC / 重试同步」按钮与 data-beta-info 全清：pane").not.toContainText("同步 What's New 到 ASC");
+  await expect(f.page.locator('[data-beta-info]'), "手动同步入口不存在——「同步 What's New 到 ASC / 重试同步」按钮与 data-beta-info 全清：f.page.locator('[data-beta-info]')").toHaveCount(0);
   // 预期 3：版本信息事实行保留——版本号取自版本计划只读、构建号留空并注明推送时自动生成
-  await expect(pane.locator('.bld-beta-facts')).toContainText('取自版本计划，只读');
-  await expect(pane.locator('.bld-beta-facts')).toContainText('（推送时自动生成）');
+  await expect(pane.locator('.bld-beta-facts'), "版本信息事实行保留——版本号取自版本计划只读、构建号留空并注明推送时自动生成：pane.locator('.bld-beta-facts')").toContainText('取自版本计划，只读');
+  await expect(pane.locator('.bld-beta-facts'), "版本信息事实行保留——版本号取自版本计划只读、构建号留空并注明推送时自动生成：pane.locator('.bld-beta-facts')").toContainText('（推送时自动生成）');
   // 预期 4：推送主入口保留（未推送态主按钮为推送到 TestFlight）
-  await expect(pane.locator('[data-beta-push]')).toHaveText('推送到 TestFlight');
+  await expect(pane.locator('[data-beta-push]'), "推送主入口保留（未推送态主按钮为推送到 TestFlight）：pane.locator('[data-beta-push]')").toHaveText('推送到 TestFlight');
   // 预期 5：内测任务卡阶段进度行保留（构建 → 上传 → ASC 处理 → 内测）
-  await expect(pane.locator('.bld-beta-stages')).toContainText('内测');
+  await expect(pane.locator('.bld-beta-stages'), "内测任务卡阶段进度行保留（构建 → 上传 → ASC 处理 → 内测）：pane.locator('.bld-beta-stages')").toContainText('内测');
 });
 
 /** 场景：内测中版本的内测页签——任务卡徽标与主按钮（内测完成/重新上传新构建）保留，下一步
@@ -62,15 +62,15 @@ test('SC-BUILD-BETA-02 内测中版本指引与事实行', async t => {
   // 输入：内测中版本（status=testing、构建号 168）进入内测页签
   const { f, pane } = await f_openBetaTab(t, f_TESTING);
   // 预期 1：What's New 区与手动同步入口在运行态同样不渲染
-  await expect(f.page.locator('.bld-beta-wn, [class*="bld-beta-wn"]')).toHaveCount(0);
-  await expect(f.page.locator('[data-beta-info]')).toHaveCount(0);
-  await expect(pane).not.toContainText("What's New（自动取 CHANGELOG");
+  await expect(f.page.locator('.bld-beta-wn, [class*="bld-beta-wn"]'), "What's New 区与手动同步入口在运行态同样不渲染：f.page.locator('.bld-beta-wn, [class*=\"bld-beta-wn\"]')").toHaveCount(0);
+  await expect(f.page.locator('[data-beta-info]'), "What's New 区与手动同步入口在运行态同样不渲染：f.page.locator('[data-beta-info]')").toHaveCount(0);
+  await expect(pane, "What's New 区与手动同步入口在运行态同样不渲染：pane").not.toContainText("What's New（自动取 CHANGELOG");
   // 预期 2：下一步指引保留——「▶ 下一步：到 TestFlight 把构建 168 加入相应测试组」与入口链接
-  await expect(pane.locator('[data-beta-nextstep]')).toContainText('▶ 下一步：到 TestFlight 把构建 168 加入相应测试组');
+  await expect(pane.locator('[data-beta-nextstep]'), "下一步指引保留——「▶ 下一步：到 TestFlight 把构建 168 加入相应测试组」与入口链接：pane.locator('[data-beta-nextstep]')").toContainText('▶ 下一步：到 TestFlight 把构建 168 加入相应测试组');
   // 预期 3：版本号/构建号只读事实行保留——版本号 1.2.3（取自版本计划）、构建号 168（自动生成）
-  await expect(pane.locator('.bld-beta-facts')).toContainText('1.2.3');
-  await expect(pane.locator('.bld-beta-facts')).toContainText('（自动生成，只读）');
+  await expect(pane.locator('.bld-beta-facts'), "版本号/构建号只读事实行保留——版本号 1.2.3（取自版本计划）、构建号 168（自动生成）：pane.locator('.bld-beta-facts')").toContainText('1.2.3');
+  await expect(pane.locator('.bld-beta-facts'), "版本号/构建号只读事实行保留——版本号 1.2.3（取自版本计划）、构建号 168（自动生成）：pane.locator('.bld-beta-facts')").toContainText('（自动生成，只读）');
   // 预期 4：内测任务卡主按钮为「内测完成」，重新上传新构建入口并存（testing 态 rebuildable）
-  await expect(pane.locator('[data-beta-complete]')).toHaveText('内测完成');
-  await expect(pane.locator('[data-beta-rebuild]')).toHaveText('重新上传新构建');
+  await expect(pane.locator('[data-beta-complete]'), "内测任务卡主按钮为「内测完成」，重新上传新构建入口并存（testing 态 rebuildable）：pane.locator('[data-beta-complete]')").toHaveText('内测完成');
+  await expect(pane.locator('[data-beta-rebuild]'), "内测任务卡主按钮为「内测完成」，重新上传新构建入口并存（testing 态 rebuildable）：pane.locator('[data-beta-rebuild]')").toHaveText('重新上传新构建');
 });

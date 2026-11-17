@@ -32,7 +32,7 @@ async function f_openDispatch(t, options = {}) {
   const url = new URL(f.page.url());
   url.searchParams.set('view', 'runs');
   await f.page.goto(url.href);
-  await expect(f.page.locator('#cxSaveCfg')).toBeVisible();
+  await expect(f.page.locator('#cxSaveCfg'), "检查当前操作结果：f.page.locator('#cxSaveCfg')").toBeVisible();
   await f.page.waitForLoadState('networkidle');
   return f;
 }
@@ -42,10 +42,10 @@ test('SC-DISPATCH-01 存量快照恢复与配置默认值', async t => {
   // 输入：空看板；经浏览快照（sessionStorage viewstate）恢复 runs/codex 视图
   const f = await f_openDispatch(t);
   // 预期 1：兼容入口显示默认 60 分钟 / 重试 2 次 / 继承模式 / 派发关闭
-  await expect(f.page.locator('#cxTimeout')).toHaveValue('60');
-  await expect(f.page.locator('#cxRetries')).toHaveValue('2');
-  await expect(f.page.locator('#cxModelMode')).toHaveValue('inherit');
-  await expect(f.page.locator('#cxToggle')).not.toBeChecked();
+  await expect(f.page.locator('#cxTimeout'), "兼容入口显示默认 60 分钟 / 重试 2 次 / 继承模式 / 派发关闭：f.page.locator('#cxTimeout')").toHaveValue('60');
+  await expect(f.page.locator('#cxRetries'), "兼容入口显示默认 60 分钟 / 重试 2 次 / 继承模式 / 派发关闭：f.page.locator('#cxRetries')").toHaveValue('2');
+  await expect(f.page.locator('#cxModelMode'), "兼容入口显示默认 60 分钟 / 重试 2 次 / 继承模式 / 派发关闭：f.page.locator('#cxModelMode')").toHaveValue('inherit');
+  await expect(f.page.locator('#cxToggle'), "兼容入口显示默认 60 分钟 / 重试 2 次 / 继承模式 / 派发关闭：f.page.locator('#cxToggle')").not.toBeChecked();
   // 预期 2：恢复浏览不自动保存配置、不消耗模型验证请求
   assert.equal(f.requests('POST', '/api/dispatch/settings').length, 0, '恢复浏览快照不能自动保存配置');
   assert.equal(f.requests('POST', '/api/dispatch/preflight/model').length, 0, '恢复页面不能消耗模型验证请求');
@@ -60,7 +60,7 @@ test('SC-DISPATCH-02 配置保存与零次重试持久化', async t => {
   await f.page.locator('#cxResumeRestart').check();
   await f.page.locator('#cxAllowNonGit').check();
   await f.page.locator('#cxSaveCfg').click();
-  await expect(f.page.locator('#toast')).toContainText('已保存');
+  await expect(f.page.locator('#toast'), "SC-DISPATCH-02 配置保存与零次重试持久化：f.page.locator('#toast')").toContainText('已保存');
   // 预期 1：服务端逐字段持久化，零次重试为有效值
   const saved = JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/settings.json`)).codex;
   assert.equal(saved.timeoutMin, 30, '超时时限由服务器保存');
@@ -71,8 +71,8 @@ test('SC-DISPATCH-02 配置保存与零次重试持久化', async t => {
   for (let i = 0; i < 2; i++) {
     await f.page.reload();
     // 预期 2：刷新恢复保存值
-    await expect(f.page.locator('#cxTimeout')).toHaveValue('30');
-    await expect(f.page.locator('#cxRetries')).toHaveValue('0');
+    await expect(f.page.locator('#cxTimeout'), "刷新恢复保存值：f.page.locator('#cxTimeout')").toHaveValue('30');
+    await expect(f.page.locator('#cxRetries'), "刷新恢复保存值：f.page.locator('#cxRetries')").toHaveValue('0');
   }
   // 预期 3：重复读取不重复保存
   assert.equal(f.requests('POST', '/api/dispatch/settings').length, 1, '重复读取不能保存配置');
@@ -86,12 +86,12 @@ test('SC-DISPATCH-03 保存失败保留输入与重试', async t => {
   await f.page.locator('#cxTimeout').fill('45');
   await f.page.locator('#cxSaveCfg').click();
   // 预期 1：失败文案可见、输入保留、未持久化 45
-  await expect(f.page.locator('#toast')).toContainText('派发保存失败');
-  await expect(f.page.locator('#cxTimeout')).toHaveValue('45');
+  await expect(f.page.locator('#toast'), "失败文案可见、输入保留、未持久化 45：f.page.locator('#toast')").toContainText('派发保存失败');
+  await expect(f.page.locator('#cxTimeout'), "失败文案可见、输入保留、未持久化 45：f.page.locator('#cxTimeout')").toHaveValue('45');
   // 输入：再次保存
   await f.page.locator('#cxSaveCfg').click();
   // 预期 2：重试成功且真实落盘
-  await expect(f.page.locator('#toast')).toContainText('已保存');
+  await expect(f.page.locator('#toast'), "重试成功且真实落盘：f.page.locator('#toast')").toContainText('已保存');
   assert.equal(JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/settings.json`)).codex.timeoutMin, 45, '重试应保存保留输入');
 });
 
@@ -103,7 +103,7 @@ test('SC-DISPATCH-04 显式模型与恢复继承', async t => {
   await f.page.locator('#cxModelId').fill('test-model');
   await f.page.locator('#cxEffortId').fill('high');
   await f.page.locator('#cxSaveCfg').click();
-  await expect(f.page.locator('#toast')).toContainText('已保存');
+  await expect(f.page.locator('#toast'), "SC-DISPATCH-04 显式模型与恢复继承：f.page.locator('#toast')").toContainText('已保存');
   const read = () => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/settings.json`)).codex.modelSelection;
   // 预期 1：显式选择逐字段持久化
   assert.deepEqual(read(), { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' }, '显式选择应逐字段持久化');
@@ -111,7 +111,7 @@ test('SC-DISPATCH-04 显式模型与恢复继承', async t => {
   await f.page.locator('#cxModelMode').selectOption('inherit');
   await f.page.locator('#cxSaveCfg').click();
   // 预期 2：继承模式生效，全程零模型验证请求
-  await expect.poll(() => read().mode).toBe('inherit');
+  await expect.poll(() => read().mode, { message: "继承模式生效，全程零模型验证请求：() => read().mode" }).toBe('inherit');
   assert.equal(f.requests('POST', '/api/dispatch/preflight/model').length, 0, '保存配置不能隐式验证模型');
 });
 
@@ -123,12 +123,12 @@ test('SC-DISPATCH-05 待处理徽标与原因导航', async t => {
     fs.writeFileSync(`${t_BOARD_ROOT}/runtime/dispatch/pending.json`, JSON.stringify({ version: 1, items: { pd1: { requestId: 'pd1', itemId: 'REQ-20261001-001', kind: 'model-missing', status: 'open', summary: '指定模型不存在', createdAt: '2026-10-08T04:00:00Z', updatedAt: '2026-10-08T04:00:00Z' } } }));
   } });
   // 预期 1：徽标计数 1、原因真实展示
-  await expect(f.page.locator('#cxPendingBadge')).toHaveText('待处理 1');
-  await expect(f.page.locator('.cx-pending')).toContainText('指定模型不存在');
+  await expect(f.page.locator('#cxPendingBadge'), "徽标计数 1、原因真实展示：f.page.locator('#cxPendingBadge')").toHaveText('待处理 1');
+  await expect(f.page.locator('.cx-pending'), "徽标计数 1、原因真实展示：f.page.locator('.cx-pending')").toContainText('指定模型不存在');
   // 输入：点击待处理徽标
   await f.page.locator('#cxPendingBadge').click();
   // 预期 2：进入设置页，零派发开启与重试请求
-  await expect(f.page.locator('#settingsView')).toBeVisible();
+  await expect(f.page.locator('#settingsView'), "进入设置页，零派发开启与重试请求：f.page.locator('#settingsView')").toBeVisible();
   assert.equal(f.requests('POST', '/api/dispatch/codex/toggle').length, 0, '查看待处理不能自动开启派发');
   assert.equal(f.requests('POST', '/api/dispatch/codex/retry-item').length, 0, '查看待处理不能自动重试');
 });
@@ -139,16 +139,16 @@ test('SC-DISPATCH-06 执行日志与最终回复页签', async t => {
   const f = await f_openDispatch(t, t_boardData({ items: [t_item(1)], seed: f_seedRun }));
   await f.page.locator(`[data-cxrun="${f_RUN_ID}"]`).first().click();
   // 预期 1：详情头部展示原线程
-  await expect(f.page.locator('#cxDetailBody')).toContainText('thread-original');
+  await expect(f.page.locator('#cxDetailBody'), "详情头部展示原线程：f.page.locator('#cxDetailBody')").toContainText('thread-original');
   // 预期 2：各页签正文与真实文件一一对应，缺报告明确空态
   for (const [tab, text] of [['events', f_EVENTS], ['stderr', '错误输出正文'], ['final', '最终回复正文'], ['report', '尚无测试报告']]) {
     await f.page.locator(`[data-cxlog="${tab}"]`).click();
-    await expect(f.page.locator('#cxDetailBody')).toContainText(text);
+    await expect(f.page.locator('#cxDetailBody'), "各页签正文与真实文件一一对应，缺报告明确空态：f.page.locator('#cxDetailBody')").toContainText(text);
   }
   // 输入：关闭详情
   await f.page.locator('#cxCloseDetail').click();
   // 预期 3：详情收起且不触发恢复执行
-  await expect(f.page.locator('#cxDetailBody')).toHaveCount(0);
+  await expect(f.page.locator('#cxDetailBody'), "详情收起且不触发恢复执行：f.page.locator('#cxDetailBody')").toHaveCount(0);
   assert.equal(f.requests('POST', '/api/dispatch/codex/resume-item').length, 0, '查看日志不能恢复执行');
 });
 
@@ -161,12 +161,12 @@ test('SC-DISPATCH-07 恢复绑定原运行与失败反馈', async t => {
   // 输入：点击按原配置恢复
   await f.page.locator('#cxResumeItem').click();
   // 预期 1：失败文案可见，恰好一次请求且只携带原 runId
-  await expect(f.page.locator('#toast')).toContainText('恢复失败');
+  await expect(f.page.locator('#toast'), "失败文案可见，恰好一次请求且只携带原 runId：f.page.locator('#toast')").toContainText('恢复失败');
   const calls = f.requests('POST', '/api/dispatch/codex/resume-item');
   assert.equal(calls.length, 1, '恢复只下发一次请求');
   assert.deepEqual(JSON.parse(calls[0].body), { runId: f_RUN_ID }, '恢复必须绑定确切原runId');
   // 预期 2：详情不消失、不重建任务
-  await expect(f.page.locator('#cxDetailBody')).toContainText('thread-original');
+  await expect(f.page.locator('#cxDetailBody'), "详情不消失、不重建任务：f.page.locator('#cxDetailBody')").toContainText('thread-original');
 });
 
 /** 场景：模型验证失败保留输入（载荷去空白）、按钮恢复、不隐式保存配置。单号 REQ-20261025-001（来源 app-controls-completion.mjs#probeSingleFlightAndProjectIsolation）。 单号 BUG-20261102-003（来源 场景③回包闸门显式在途校验——区分闸门提前结算与页面真实重复请求）。 */
@@ -182,16 +182,16 @@ test('SC-DISPATCH-08 模型验证失败保留输入与重试', async t => {
   // 输入：点击验证模型
   await f.page.locator('#cxModelProbe').click();
   // 预期 1：错误可见、按钮恢复、输入保留原样
-  await expect(f.page.locator('#batchDrawer')).toContainText('模型验证离线');
-  await expect(f.page.locator('#cxModelProbe')).toBeEnabled();
-  await expect(f.page.locator('#cxModelId')).toHaveValue(' test-model ');
+  await expect(f.page.locator('#batchDrawer'), "错误可见、按钮恢复、输入保留原样：f.page.locator('#batchDrawer')").toContainText('模型验证离线');
+  await expect(f.page.locator('#cxModelProbe'), "错误可见、按钮恢复、输入保留原样：f.page.locator('#cxModelProbe')").toBeEnabled();
+  await expect(f.page.locator('#cxModelId'), "错误可见、按钮恢复、输入保留原样：f.page.locator('#cxModelId')").toHaveValue(' test-model ');
   // 预期 2：验证载荷去空白
   assert.deepEqual(JSON.parse(f.requests('POST', '/api/dispatch/preflight/model')[0].body), { modelSelection: { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' } }, '验证载荷应去空白');
   // 输入：再次验证
   await f.page.locator('#cxModelProbe').click();
   // 预期 3：重试各一次，不隐式保存配置
-  await expect.poll(() => f.requests('POST', '/api/dispatch/preflight/model').length).toBe(2);
-  await expect(f.page.locator('#cxModelProbe')).toBeEnabled();
+  await expect.poll(() => f.requests('POST', '/api/dispatch/preflight/model').length, { message: "重试各一次，不隐式保存配置：() => f.requests('POST', '/api/dispatch/preflight/model').length" }).toBe(2);
+  await expect(f.page.locator('#cxModelProbe'), "重试各一次，不隐式保存配置：f.page.locator('#cxModelProbe')").toBeEnabled();
   clearFailure();
   assert.equal(f.requests('POST', '/api/dispatch/settings').length, 0, '验证模型不隐式保存配置');
   // 输入：③ 第三次验证的响应被闸门挂起（在途），再点击一次原按钮位置
@@ -202,10 +202,10 @@ test('SC-DISPATCH-08 模型验证失败保留输入与重试', async t => {
   try {
     const rect = await f.page.locator('#cxModelProbe').boundingBox();
     await f.page.locator('#cxModelProbe').click();
-    await expect(f.page.locator('#cxModelProbe')).toBeDisabled();
+    await expect(f.page.locator('#cxModelProbe'), "重试各一次，不隐式保存配置：f.page.locator('#cxModelProbe')").toBeDisabled();
     // 预期 4a：第 3 次请求已到账本且响应仍在闸门中等待（status 0 未结算）——显式区分
     // 「回包闸门失效提前结算」与「被测页面真实产生重复请求」（BUG-20261102-003）
-    await expect.poll(() => f.requests('POST', '/api/dispatch/preflight/model').length).toBe(3);
+    await expect.poll(() => f.requests('POST', '/api/dispatch/preflight/model').length, { message: "第 3 次请求已到账本且响应仍在闸门中等待（status 0 未结算）——显式区分：() => f.requests('POST', '/api/dispatch/preflight/model').length" }).toBe(3);
     assert.equal(f.requests('POST', '/api/dispatch/preflight/model')[2].status, 0, '闸门释放前第 3 次响应应仍在等待，不得提前结算');
     await f.page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
     // 预期 4：验证在途不重复请求（单飞）
@@ -213,10 +213,10 @@ test('SC-DISPATCH-08 模型验证失败保留输入与重试', async t => {
     // 输入：④ 放行迟到响应（原输入仍为 test-model）
     gate.resolve();
     // 预期 5：迟到响应只结束忙态——零设置写入、输入保持、按钮恢复
-    await expect.poll(() => f.requests('POST', '/api/dispatch/preflight/model').filter(r => r.response).length).toBe(3);
+    await expect.poll(() => f.requests('POST', '/api/dispatch/preflight/model').filter(r => r.response).length, { message: "迟到响应只结束忙态——零设置写入、输入保持、按钮恢复：() => f.requests('POST', '/api/dispatch/preflight/model').filter(r => r.response).length" }).toBe(3);
     assert.equal(f.requests('POST', '/api/dispatch/settings').length, 0, '迟到验证不得写设置');
-    await expect(f.page.locator('#cxModelId')).toHaveValue(' test-model ');
-    await expect(f.page.locator('#cxModelProbe')).toBeEnabled();
+    await expect(f.page.locator('#cxModelId'), "迟到响应只结束忙态——零设置写入、输入保持、按钮恢复：f.page.locator('#cxModelId')").toHaveValue(' test-model ');
+    await expect(f.page.locator('#cxModelProbe'), "迟到响应只结束忙态——零设置写入、输入保持、按钮恢复：f.page.locator('#cxModelProbe')").toBeEnabled();
   } finally { gate.resolve(); }
 });
 
@@ -229,13 +229,13 @@ test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async t => {
   await f.page.locator('#cxRetryModel').fill(' test-model ');
   await f.page.locator('#cxRetryEffort').fill(' high ');
   // 预期 1：目标文案与表单一致
-  await expect(f.page.locator('#cxRetryTarget')).toContainText('模型 test-model / 强度 high');
+  await expect(f.page.locator('#cxRetryTarget'), "目标文案与表单一致：f.page.locator('#cxRetryTarget')").toContainText('模型 test-model / 强度 high');
   await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/codex/retry-item', status: 503, body: { error: '重试暂不可用' }, once: true });
   // 输入：点击重试
   await f.page.locator('#cxRetryItem').click();
   // 预期 2：失败文案可见、按钮恢复，载荷只含原 runId 与新模型
-  await expect(f.page.locator('#toast')).toContainText('重试暂不可用');
-  await expect(f.page.locator('#cxRetryItem')).toBeEnabled();
+  await expect(f.page.locator('#toast'), "失败文案可见、按钮恢复，载荷只含原 runId 与新模型：f.page.locator('#toast')").toContainText('重试暂不可用');
+  await expect(f.page.locator('#cxRetryItem'), "失败文案可见、按钮恢复，载荷只含原 runId 与新模型：f.page.locator('#cxRetryItem')").toBeEnabled();
   assert.deepEqual(JSON.parse(f.requests('POST', '/api/dispatch/codex/retry-item')[0].body), { runId: f_RUN_ID, modelSelection: { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' } }, '重试只提交选中运行及新模型');
   // 预期 3：失败不改写历史模型快照
   assert.equal(JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/runs/${f_RUN_ID}/run.json`)).modelSnapshot.modelId, 'old-model', '失败不能改写历史模型');
@@ -246,10 +246,10 @@ test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async t => {
   await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/codex/retry-item', wait: gate.promise, once: true });
   try {
     await f.page.locator('#cxRetryItem').click();
-    await expect.poll(() => f.requests('POST', '/api/dispatch/codex/retry-item').length).toBe(2);
+    await expect.poll(() => f.requests('POST', '/api/dispatch/codex/retry-item').length, { message: "失败不改写历史模型快照：() => f.requests('POST', '/api/dispatch/codex/retry-item').length" }).toBe(2);
     const retry = f.page.locator('#cxRetryItem');
     // 预期 4a：busy 窗口内按钮 disabled
-    await expect(retry).toBeDisabled();
+    await expect(retry, "busy 窗口内按钮 disabled：retry").toBeDisabled();
     await retry.dispatchEvent('click');
     // 用例页时钟处于 pauseAt 冻结态：rAF/原生定时器不自行前进，等待须走假时钟推进（clock 控制为
     // R5 认可的合法同步手段，禁的是固定真实睡眠猜测完成）；300ms < 2s 轮询周期，不误触发轮询
@@ -257,7 +257,7 @@ test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async t => {
     // 预期 4：在途重复触发不产生第二个请求（状态守卫拦截，不依赖 disabled 吞事件）
     assert.equal(f.requests('POST', '/api/dispatch/codex/retry-item').length, 2, '在途重试重复触发不得产生第二个请求');
   } finally { gate.resolve(); }
-  await expect(f.page.locator('#toast')).toContainText('已以新配置启动');
+  await expect(f.page.locator('#toast'), "在途重复触发不产生第二个请求（状态守卫拦截，不依赖 disabled 吞事件）：f.page.locator('#toast')").toContainText('已以新配置启动');
 });
 
 /**
@@ -284,17 +284,17 @@ for (const fail of [true, false]) {
   await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/codex/retry-item', ...(fail ? { status: 503, body: { error: '旧项目的迟到错误' } } : { phase: 'response' }), wait: gate.promise, once: true });
   const response = f.page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/api/dispatch/codex/retry-item'));
   await f.page.locator('#cxRetryItem').click();
-  await expect.poll(() => f.requests('POST', '/api/dispatch/codex/retry-item').length).toBe(1);
+  await expect.poll(() => f.requests('POST', '/api/dispatch/codex/retry-item').length, { message: "检查当前操作结果：() => f.requests('POST', '/api/dispatch/codex/retry-item').length" }).toBe(1);
   await f.page.locator('#projectSel').selectOption(other);
-  await expect(f.page.locator('#projectSel')).toHaveValue(other);
+  await expect(f.page.locator('#projectSel'), "检查当前操作结果：f.page.locator('#projectSel')").toHaveValue(other);
   gate.resolve();
   const reply = await response;
   assert.equal(reply.status(), fail ? 503 : 200, '旧项目请求应收到预期响应');
   if (!fail) assert.equal((await reply.json()).ok, true, '成功场景应确实启动新一轮');
   await f.page.waitForLoadState('networkidle');
-  await expect(f.page.locator('#projectSel')).toHaveValue(other);
-  await expect(f.page.locator('#toast')).not.toContainText('旧项目的迟到错误');
-  await expect(f.page.locator('#toast')).not.toContainText('已以新配置启动');
+  await expect(f.page.locator('#projectSel'), "检查当前操作结果：f.page.locator('#projectSel')").toHaveValue(other);
+  await expect(f.page.locator('#toast'), "检查当前操作结果：f.page.locator('#toast')").not.toContainText('旧项目的迟到错误');
+  await expect(f.page.locator('#toast'), "检查当前操作结果：f.page.locator('#toast')").not.toContainText('已以新配置启动');
   });
 }
 
@@ -324,22 +324,22 @@ for (const switchProject of [false, true]) {
   await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/codex/retry-item', wait: gate.promise, once: true });
   const aborted = f.page.waitForEvent('requestfailed', request => request.method() === 'POST' && request.url().includes('/api/dispatch/codex/retry-item'));
   await f.page.locator('#cxRetryItem').click();
-  await expect.poll(() => f.requests('POST', '/api/dispatch/codex/retry-item').length).toBe(1);
-  await expect(f.page.locator('#cxRetryItem')).toBeDisabled();
+  await expect.poll(() => f.requests('POST', '/api/dispatch/codex/retry-item').length, { message: "检查当前操作结果：() => f.requests('POST', '/api/dispatch/codex/retry-item').length" }).toBe(1);
+  await expect(f.page.locator('#cxRetryItem'), "检查当前操作结果：f.page.locator('#cxRetryItem')").toBeDisabled();
   if (switchProject) {
     await f.page.locator('#projectSel').selectOption(other);
-    await expect(f.page.locator('#projectSel')).toHaveValue(other);
+    await expect(f.page.locator('#projectSel'), "检查当前操作结果：f.page.locator('#projectSel')").toHaveValue(other);
   }
   gate.reject(new Error('模拟网络中断'));
   await aborted;
   if (switchProject) {
     await f.page.waitForLoadState('networkidle');
-    await expect(f.page.locator('#projectSel')).toHaveValue(other);
-    await expect(f.page.locator('#toast')).not.toContainText('Failed to fetch');
+    await expect(f.page.locator('#projectSel'), "检查当前操作结果：f.page.locator('#projectSel')").toHaveValue(other);
+    await expect(f.page.locator('#toast'), "检查当前操作结果：f.page.locator('#toast')").not.toContainText('Failed to fetch');
   } else {
-    await expect(f.page.locator('#toast')).toContainText('Failed to fetch');
-    await expect(f.page.locator('#cxRetryItem')).toBeEnabled();
-    await expect(f.page.locator('#cxRetryForm')).toBeVisible();
+    await expect(f.page.locator('#toast'), "检查当前操作结果：f.page.locator('#toast')").toContainText('Failed to fetch');
+    await expect(f.page.locator('#cxRetryItem'), "检查当前操作结果：f.page.locator('#cxRetryItem')").toBeEnabled();
+    await expect(f.page.locator('#cxRetryForm'), "检查当前操作结果：f.page.locator('#cxRetryForm')").toBeVisible();
   }
   });
 }
@@ -358,8 +358,8 @@ test('历史执行对应条目不存在时重试显示拒绝原因', async t => 
   await f.page.locator(`[data-cxrun="${f_RUN_ID}"]`).click();
   await f.page.locator('#cxRetryForm summary').click();
   await f.page.locator('#cxRetryItem').click();
-  await expect(f.page.locator('#toast')).toContainText('条目不存在');
-  await expect(f.page.locator('#cxRetryItem')).toBeEnabled();
+  await expect(f.page.locator('#toast'), "历史执行对应条目不存在时重试显示拒绝原因：f.page.locator('#toast')").toContainText('条目不存在');
+  await expect(f.page.locator('#cxRetryItem'), "历史执行对应条目不存在时重试显示拒绝原因：f.page.locator('#cxRetryItem')").toBeEnabled();
   assert.equal(f.environment.fs.readTextFile(file), before, '拒绝重试不能修改历史执行');
 });
 
@@ -432,28 +432,28 @@ test('SC-DISPATCH-12 继承解析与模型目录', async t => {
         : { status: 1, stdout: '', stderr: 'unsupported' }) });
     } });
   // 预期 1：继承信息解析成功——模型/强度可见，不出现缺失警告
-  await expect(f.page.locator('#batchDrawer .cx-inherit-info')).toContainText('gpt-x');
-  await expect(f.page.locator('#batchDrawer .cx-inherit-info')).toContainText('high');
-  await expect(f.page.locator('#batchDrawer')).not.toContainText('无法解析继承值');
+  await expect(f.page.locator('#batchDrawer .cx-inherit-info'), "继承信息解析成功——模型/强度可见，不出现缺失警告：f.page.locator('#batchDrawer .cx-inherit-info')").toContainText('gpt-x');
+  await expect(f.page.locator('#batchDrawer .cx-inherit-info'), "继承信息解析成功——模型/强度可见，不出现缺失警告：f.page.locator('#batchDrawer .cx-inherit-info')").toContainText('high');
+  await expect(f.page.locator('#batchDrawer'), "继承信息解析成功——模型/强度可见，不出现缺失警告：f.page.locator('#batchDrawer')").not.toContainText('无法解析继承值');
   // 输入：切显式模式（时钟冻结无轮询，模式切换强制重渲染目录 datalist），先填未收录的 ghost
   await f.page.locator('#cxModelMode').selectOption('explicit');
   await f.page.locator('#cxModelId').fill('gpt-ghost');
   // 预期 2：模型目录 datalist 收录目录条目
-  await expect(f.page.locator('#cxModelList option[value="gpt-x"]')).toHaveCount(1);
-  await expect(f.page.locator('#cxModelList option[value="gpt-y"]')).toHaveCount(1);
+  await expect(f.page.locator('#cxModelList option[value="gpt-x"]'), "模型目录 datalist 收录目录条目：f.page.locator('#cxModelList option[value=\"gpt-x\"]')").toHaveCount(1);
+  await expect(f.page.locator('#cxModelList option[value="gpt-y"]'), "模型目录 datalist 收录目录条目：f.page.locator('#cxModelList option[value=\"gpt-y\"]')").toHaveCount(1);
   // 输入：保存未收录的 ghost 模型（保存后回显目录标注；保存不发模型验证请求）
   await f.page.locator('#cxEffortId').fill('high');
   await f.page.locator('#cxModelId').fill('gpt-ghost');
   await f.page.locator('#cxSaveCfg').click();
-  await expect(f.page.locator('#toast')).toContainText('已保存');
+  await expect(f.page.locator('#toast'), "模型目录 datalist 收录目录条目：f.page.locator('#toast')").toContainText('已保存');
   // 预期 3：目录未收录的模型明确标注「尚未验证（目录未收录或未加载」
-  await expect(f.page.locator('#batchDrawer')).toContainText('尚未验证（目录未收录或未加载');
+  await expect(f.page.locator('#batchDrawer'), "目录未收录的模型明确标注「尚未验证（目录未收录或未加载」：f.page.locator('#batchDrawer')").toContainText('尚未验证（目录未收录或未加载');
   // 输入：改填收录的 gpt-x 再保存
   await f.page.locator('#cxModelId').fill('gpt-x');
   await f.page.locator('#cxSaveCfg').click();
-  await expect(f.page.locator('#toast')).toContainText('已保存');
+  await expect(f.page.locator('#toast'), "目录未收录的模型明确标注「尚未验证（目录未收录或未加载」：f.page.locator('#toast')").toContainText('已保存');
   // 预期 4：收录模型不再出现未收录标注，且全程零模型验证请求
-  await expect(f.page.locator('#batchDrawer')).not.toContainText('目录未收录');
+  await expect(f.page.locator('#batchDrawer'), "收录模型不再出现未收录标注，且全程零模型验证请求：f.page.locator('#batchDrawer')").not.toContainText('目录未收录');
   assert.equal(f.requests('POST', '/api/dispatch/preflight/model').length, 0, '目录标注不得消耗模型验证');
 });
 
@@ -474,14 +474,14 @@ test('SC-DISPATCH-13 继承缺失与目录失败', async t => {
       mgr.t_defineUserCommand('codex-offline', { i_runSync: () => ({ status: 1, stdout: '', stderr: 'codex 不可用' }) });
     } });
   // 预期 1：缺失字段逐项列出（model、reasoning-effort），不猜测默认模型
-  await expect(f.page.locator('#batchDrawer')).toContainText('无法解析继承值');
-  await expect(f.page.locator('#batchDrawer')).toContainText('model、reasoning-effort');
+  await expect(f.page.locator('#batchDrawer'), "缺失字段逐项列出（model、reasoning-effort），不猜测默认模型：f.page.locator('#batchDrawer')").toContainText('无法解析继承值');
+  await expect(f.page.locator('#batchDrawer'), "缺失字段逐项列出（model、reasoning-effort），不猜测默认模型：f.page.locator('#batchDrawer')").toContainText('model、reasoning-effort');
   // 预期 2：目录失败如实展示
-  await expect(f.page.locator('#batchDrawer')).toContainText('模型目录加载失败');
+  await expect(f.page.locator('#batchDrawer'), "目录失败如实展示：f.page.locator('#batchDrawer')").toContainText('模型目录加载失败');
   // 预期 3：显式手输不受目录失败影响
   await f.page.locator('#cxModelMode').selectOption('explicit');
   await f.page.locator('#cxModelId').fill('manual-model');
-  await expect(f.page.locator('#cxModelId')).toHaveValue('manual-model');
+  await expect(f.page.locator('#cxModelId'), "显式手输不受目录失败影响：f.page.locator('#cxModelId')").toHaveValue('manual-model');
 });
 
 /**
@@ -504,11 +504,11 @@ test('SC-DISPATCH-14 运行分页与搜索不缩分页资格', async t => {
     }
   } }));
   // 预期 1：首屏 10 行且「更多」可见
-  await expect(f.page.locator('[data-cxrun]')).toHaveCount(10, { timeout: 10_000 });
-  await expect(f.page.locator('#cxMoreRuns')).toBeVisible();
+  await expect(f.page.locator('[data-cxrun]'), "首屏 10 行且「更多」可见：f.page.locator('[data-cxrun]')").toHaveCount(10, { timeout: 10_000 });
+  await expect(f.page.locator('#cxMoreRuns'), "首屏 10 行且「更多」可见：f.page.locator('#cxMoreRuns')").toBeVisible();
   // 输入：点「更多」加载下一页
   await f.page.locator('#cxMoreRuns').click();
-  await expect(f.page.locator('[data-cxrun]')).toHaveCount(12, { timeout: 10_000 });
+  await expect(f.page.locator('[data-cxrun]'), "首屏 10 行且「更多」可见：f.page.locator('[data-cxrun]')").toHaveCount(12, { timeout: 10_000 });
 });
 
 /**
@@ -525,17 +525,17 @@ test('SC-DISPATCH-15 派发设置完整默认与拒绝矩阵', async t => {
   assert.equal(before.settings.codex.timeoutMin, 60, '默认时限60分钟'); assert.equal(before.settings.codex.retries, 2, '默认重试2次');
   assert.equal(before.settings.codex.cliPath, null, '隔离世界无CLI时不能猜测路径'); assert.equal(before.detectedCli, null, '探测结果应为空');
   assert.ok(before.atbCli.length > 0, '默认应展示可用atb命令路径');
-  await expect(f.page.locator('input[name="apiKey"], input[name="token"], input[type="password"]')).toHaveCount(0);
-  await f.page.locator('#cxTimeout').fill('30'); await f.page.locator('#cxSaveCfg').click(); await expect(f.page.locator('#toast')).toContainText('已保存');
+  await expect(f.page.locator('input[name="apiKey"], input[name="token"], input[type="password"]'), "SC-DISPATCH-15 派发设置完整默认与拒绝矩阵：f.page.locator('input[name=\"apiKey\"], input[name=\"token\"], input[type=\"password\"]')").toHaveCount(0);
+  await f.page.locator('#cxTimeout').fill('30'); await f.page.locator('#cxSaveCfg').click(); await expect(f.page.locator('#toast'), "SC-DISPATCH-15 派发设置完整默认与拒绝矩阵：f.page.locator('#toast')").toContainText('已保存');
   const file = `${t_BOARD_ROOT}/runtime/dispatch/settings.json`, saved = f.environment.fs.readTextFile(file), data = JSON.parse(saved);
   assert.equal(data.codex.timeoutMin, 30, '正式保存应生效'); assert.equal(data.codex.retries, 2, '未改重试保持默认'); assert.deepEqual(data.counters, { batch: 0, run: 0 }, '共享计数器应补齐');
   await f.page.locator('#cxTimeout').fill('-1'); await f.page.locator('#cxSaveCfg').click();
-  await expect(f.page.locator('#toast')).toContainText('timeoutMin'); await expect(f.page.locator('#cxTimeout')).toHaveValue('-1');
+  await expect(f.page.locator('#toast'), "SC-DISPATCH-15 派发设置完整默认与拒绝矩阵：f.page.locator('#toast')").toContainText('timeoutMin'); await expect(f.page.locator('#cxTimeout'), "SC-DISPATCH-15 派发设置完整默认与拒绝矩阵：f.page.locator('#cxTimeout')").toHaveValue('-1');
   assert.equal(f.requests('POST', '/api/dispatch/settings').at(-1).serverResponse.status, 400, '越界参数应由真实服务器拒绝');
   assert.equal(f.environment.fs.readTextFile(file), saved, '拒绝不能覆盖已保存配置');
-  await f.page.locator('#cxTimeout').fill('30'); await f.page.locator('#cxToggle').check();
-  await expect(f.page.locator('#toast')).toContainText('运行环境未通过检查');
-  await expect(f.page.locator('#cxToggle')).not.toBeChecked();
+  await f.page.locator('#cxTimeout').fill('30'); await f.page.locator('#cxToggle').click();
+  await expect(f.page.locator('#toast'), "SC-DISPATCH-15 派发设置完整默认与拒绝矩阵：f.page.locator('#toast')").toContainText('运行环境未通过检查');
+  await expect(f.page.locator('#cxToggle'), "SC-DISPATCH-15 派发设置完整默认与拒绝矩阵：f.page.locator('#cxToggle')").not.toBeChecked();
   assert.equal(JSON.parse(f.environment.fs.readTextFile(file)).codex.enabled, false, '未安装CLI不能开启自动派发');
   for (const call of f.requests('POST', '/api/dispatch/settings')) assert.equal(/apiKey|token|secret/.test(call.body), false, '页面载荷不得夹带敏感字段');
   assert.equal(/apiKey|token|secret/.test(f.environment.fs.readTextFile(file)), false, '配置不能落敏感字段');
@@ -559,9 +559,9 @@ test('SC-DISPATCH-17 轮询签名保留草稿与惰性加载', async t => {
   const settings = f.requests('GET', '/api/dispatch/settings').length, apps = f.requests('GET', '/api/workspace/apps').length;
   for (let turn = 0; turn < 2; turn++) {
     await f.page.clock.fastForward(2100);
-    for (let n = 0; n < paths.length; n++) await expect.poll(() => f.requests('GET', paths[n]).length).toBeGreaterThan(before[n] + turn);
-    await expect(f.page.locator('#cxTimeout')).toHaveValue('33'); await expect(f.page.locator('#cxTimeout')).toBeFocused();
-    await expect(f.page.locator('#batchDrawer')).toContainText('模型不存在');
+    for (let n = 0; n < paths.length; n++) await expect.poll(() => f.requests('GET', paths[n]).length, { message: "SC-DISPATCH-17 轮询签名保留草稿与惰性加载：() => f.requests('GET', paths[n]).length" }).toBeGreaterThan(before[n] + turn);
+    await expect(f.page.locator('#cxTimeout'), "SC-DISPATCH-17 轮询签名保留草稿与惰性加载：f.page.locator('#cxTimeout')").toHaveValue('33'); await expect(f.page.locator('#cxTimeout'), "SC-DISPATCH-17 轮询签名保留草稿与惰性加载：f.page.locator('#cxTimeout')").toBeFocused();
+    await expect(f.page.locator('#batchDrawer'), "SC-DISPATCH-17 轮询签名保留草稿与惰性加载：f.page.locator('#batchDrawer')").toContainText('模型不存在');
   }
   assert.equal(f.requests('GET', '/api/dispatch/settings').length, settings, '轮询已加载设置不能重复获取');
   assert.equal(f.requests('GET', '/api/workspace/apps').length, apps, '宿主检测就绪后不能重复探测');
@@ -582,14 +582,14 @@ test('SC-DISPATCH-18 日志字节增量与读取守卫', async t => {
   const path = `/api/dispatch/runs/${f_RUN_ID}/log`;
   const isEvents = r => new URLSearchParams(r.query).get('name') === 'events';
   await f.page.locator(`[data-cxrun="${f_RUN_ID}"]`).first().click();
-  await expect(f.page.locator('#cxDetailBody')).toContainText('继承本机配置');
+  await expect(f.page.locator('#cxDetailBody'), "SC-DISPATCH-18 日志字节增量与读取守卫：f.page.locator('#cxDetailBody')").toContainText('继承本机配置');
   const before = f.requests('GET', path).length; await f.page.clock.fastForward(2100);
   assert.equal(f.requests('GET', path).length, before, '未选择日志通道不能拉取日志');
-  await f.page.locator('[data-cxlog="events"]').click(); await expect(f.page.locator('#cxMoreLog')).toBeVisible();
+  await f.page.locator('[data-cxlog="events"]').click(); await expect(f.page.locator('#cxMoreLog'), "SC-DISPATCH-18 日志字节增量与读取守卫：f.page.locator('#cxMoreLog')").toBeVisible();
   const first = f.requests('GET', path).filter(isEvents)[0];
   assert.equal(new URLSearchParams(first.query).get('offset'), '0', '首段应从字节0开始');
   await f.page.locator('#cxMoreLog').click();
-  await expect(f.page.locator('#cxLogPre')).toContainText('唯一结尾');
+  await expect(f.page.locator('#cxLogPre'), "SC-DISPATCH-18 日志字节增量与读取守卫：f.page.locator('#cxLogPre')").toContainText('唯一结尾');
   assert.equal(await f.page.locator('#cxLogPre').innerText(), content, '两段日志应完整且不重不漏');
   const calls = f.requests('GET', path).filter(isEvents);
   assert.equal(Number(new URLSearchParams(calls[1].query).get('offset')), first.serverResponse.json.nextOffset, '下一段应使用真实字节偏移');
@@ -597,7 +597,7 @@ test('SC-DISPATCH-18 日志字节增量与读取守卫', async t => {
   assert.equal(calls[1].serverResponse.json.nextOffset, Buffer.byteLength(content), '末段偏移应与完整UTF8字节数一致');
   const reads = calls.length; await f.page.clock.fastForward(4200);
   assert.equal(f.requests('GET', path).filter(isEvents).length, reads, '到末尾后非手动轮询应跳过');
-  await f.page.locator('[data-cxlog="stderr"]').click(); await expect(f.page.locator('#cxLogPre')).toHaveText('错误输出正文');
+  await f.page.locator('[data-cxlog="stderr"]').click(); await expect(f.page.locator('#cxLogPre'), "SC-DISPATCH-18 日志字节增量与读取守卫：f.page.locator('#cxLogPre')").toHaveText('错误输出正文');
   await f.page.locator('#cxCloseDetail').click(); const closedReads = f.requests('GET', path).length;
   await f.page.clock.fastForward(4200); assert.equal(f.requests('GET', path).length, closedReads, '关闭详情后不能继续拉日志');
   assert.equal(f.requests('POST', /./).length, 0, '日志浏览不能恢复或重试执行');

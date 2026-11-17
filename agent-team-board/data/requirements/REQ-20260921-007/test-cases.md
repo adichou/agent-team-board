@@ -1,4 +1,5 @@
 # 测试用例 — REQ-20260921-007 发布模块的 AI 写作改成 AI 总结，并优化提示词显示布局
+> 测试文件（2026-11-03 页面收编退役）：`scripts/tests/blackbox/build/build-docs-entry.test.mjs`——顶层旧测试 `req-20260921-007.test.mjs` 退役，逐条映射见 scripts/tests/lib/retired-top-tests-page-batch.json。
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
 

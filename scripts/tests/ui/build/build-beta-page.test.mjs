@@ -37,10 +37,10 @@ async function f_openBetaTab(t, version) {
   // 输入：选中目标版本；先进发布步触发五步装配，App Store 目标装配返回后页签补齐「内测」步
   await t_selectVersion(f, version.id);
   await f.page.locator('[data-step="release"]').click();
-  await expect(f.page.locator('[data-step="beta"]')).toBeVisible();
+  await expect(f.page.locator('[data-step="beta"]'), "检查当前操作结果：f.page.locator('[data-step=\"beta\"]')").toBeVisible();
   await f.page.locator('[data-step="beta"]').click();
   const pane = f.page.locator(`[data-beta-ver="${version.id}"]`);
-  await expect(pane).toBeVisible();
+  await expect(pane, "检查当前操作结果：pane").toBeVisible();
   return { f, pane };
 }
 
@@ -52,20 +52,20 @@ test('SC-BUILD-BP-01 能力预检失败指引首屏', async t => {
   const { f, pane } = await f_openBetaTab(t, f_CAP_FAILED);
   // 预期 1：指引首屏标题与两项能力分组标注
   const fixBox = pane.locator('.bld-beta-fix');
-  await expect(fixBox).toContainText('签名能力预检未通过：App ID 缺失下列能力');
-  await expect(fixBox).toContainText('推送（Push Notifications）');
-  await expect(fixBox).toContainText('可经 ASC API 自动启用');
-  await expect(fixBox).toContainText('App Groups');
-  await expect(fixBox).toContainText('需人工处理');
+  await expect(fixBox, "指引首屏标题与两项能力分组标注：fixBox").toContainText('签名能力预检未通过：App ID 缺失下列能力');
+  await expect(fixBox, "指引首屏标题与两项能力分组标注：fixBox").toContainText('推送（Push Notifications）');
+  await expect(fixBox, "指引首屏标题与两项能力分组标注：fixBox").toContainText('可经 ASC API 自动启用');
+  await expect(fixBox, "指引首屏标题与两项能力分组标注：fixBox").toContainText('App Groups');
+  await expect(fixBox, "指引首屏标题与两项能力分组标注：fixBox").toContainText('需人工处理');
   // 预期 2：一键修复入口可见，人工路径说明在位
-  await expect(fixBox.locator('[data-beta-fixcap]')).toBeVisible();
-  await expect(fixBox).toContainText('iCloud 容器注册与关联、App Groups 等无 API 项须人工处理');
+  await expect(fixBox.locator('[data-beta-fixcap]'), "一键修复入口可见，人工路径说明在位：fixBox.locator('[data-beta-fixcap]')").toBeVisible();
+  await expect(fixBox, "一键修复入口可见，人工路径说明在位：fixBox").toContainText('iCloud 容器注册与关联、App Groups 等无 API 项须人工处理');
   // 预期 3：原始错误折叠区默认收起，展开后显示原始错误
   const detail = pane.locator('.bld-beta-err-detail');
-  await expect(detail).toBeAttached();
+  await expect(detail, "原始错误折叠区默认收起，展开后显示原始错误：detail").toBeAttached();
   assert.equal(await detail.evaluate((el) => el.open), false, '原始错误详情应默认折叠');
   await detail.locator('summary').click();
-  await expect(detail.locator('pre')).toContainText('altool 输出原始日志片段');
+  await expect(detail.locator('pre'), "原始错误折叠区默认收起，展开后显示原始错误：detail.locator('pre')").toContainText('altool 输出原始日志片段');
 });
 
 /** 场景：一键修复二次确认门槛（页画面）——点击修复先出确认弹窗（警示文案 + 仅白名单内
@@ -77,16 +77,16 @@ test('SC-BUILD-BP-02 一键修复确认门槛取消零执行', async t => {
   await pane.locator('[data-beta-fixcap]').click();
   // 预期 1：确认弹窗出现，标题带版本、警示文案与仅可修复能力（推送）在列，不可修复项（App Groups）不入清单
   const modal = f.page.locator('#bldBetaFixWrap');
-  await expect(modal).toBeVisible();
-  await expect(modal).toContainText(`一键修复确认（${f_CAP_FAILED.id}）`);
-  await expect(modal).toContainText('即将修改开发者账号');
+  await expect(modal, "确认弹窗出现，标题带版本、警示文案与仅可修复能力（推送）在列，不可修复项（App Groups）不入清单：modal").toBeVisible();
+  await expect(modal, "确认弹窗出现，标题带版本、警示文案与仅可修复能力（推送）在列，不可修复项（App Groups）不入清单：modal").toContainText(`一键修复确认（${f_CAP_FAILED.id}）`);
+  await expect(modal, "确认弹窗出现，标题带版本、警示文案与仅可修复能力（推送）在列，不可修复项（App Groups）不入清单：modal").toContainText('即将修改开发者账号');
   // 预期 1b：可修复清单仅白名单内能力（推送），不可修复项（App Groups）不入清单
   const rows = modal.locator('.rel-modal-body ul li');
-  await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText('推送（Push Notifications）');
+  await expect(rows, "可修复清单仅白名单内能力（推送），不可修复项（App Groups）不入清单：rows").toHaveCount(1);
+  await expect(rows.first(), "可修复清单仅白名单内能力（推送），不可修复项（App Groups）不入清单：rows.first()").toContainText('推送（Push Notifications）');
   // 输入：点取消
   await modal.locator('#bldBetaFixCancel').click();
   // 预期 2：弹窗关闭且零修复请求（无确认不执行）
-  await expect(modal).toHaveCount(0);
+  await expect(modal, "弹窗关闭且零修复请求（无确认不执行）：modal").toHaveCount(0);
   assert.equal(f.requests('POST', '/api/build/beta/fix-capabilities').length, 0, '取消后不得发起修复请求');
 });

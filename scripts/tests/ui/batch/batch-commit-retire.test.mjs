@@ -40,8 +40,8 @@ test('SC-BATCH-COMMIT-02 全局面板无commit行且账本只读', async t => {
   const legacyBefore = f.environment.fs.readTextFile(`${t_BOARD_ROOT}/commits/batches/CMT-20990909-001/batch.json`);
   await f.page.locator('#btnGlobal').click();
   // 预期 1：存量 CMT 批次不产生任务行，面板呈现收尾空态（存量/损坏账本不降级面板）
-  await expect(f.page.locator('.global-task')).toHaveCount(0);
-  await expect(f.page.locator('.global-empty')).toContainText('均已收尾');
+  await expect(f.page.locator('.global-task'), "存量 CMT 批次不产生任务行，面板呈现收尾空态（存量/损坏账本不降级面板）：f.page.locator('.global-task')").toHaveCount(0);
+  await expect(f.page.locator('.global-empty'), "存量 CMT 批次不产生任务行，面板呈现收尾空态（存量/损坏账本不降级面板）：f.page.locator('.global-empty')").toContainText('均已收尾');
   // 预期 2：筛选档无 commit 类型
   const filters = await f.page.locator('.global-filters [data-gfilter]').allTextContents();
   assert.ok(filters.every(label => !/commit/i.test(label)), `筛选档不应有 commit（实得 ${JSON.stringify(filters)}）`);
@@ -63,7 +63,7 @@ test('SC-BATCH-COMMIT-03 已完成条目未提交徽标', async t => {
   await t_lane(f, 'done');
   // 预期 1：行内直显「未提交」徽标（空索引＝全部未提交口径）
   const badge = t_row(f, a.id).locator('.commit-badge');
-  await expect(badge).toHaveText('未提交');
+  await expect(badge, "行内直显「未提交」徽标（空索引＝全部未提交口径）：badge").toHaveText('未提交');
   // 预期 2：提交状态经 /api/commit/item-status 换源取数
   await expect.poll(() => f.requests('GET', '/api/commit/item-status').length, { message: '应经 item-status 取提交状态' }).toBeGreaterThan(0);
   // 预期 3：不再请求已回退的批量 Commit 端点
@@ -85,7 +85,7 @@ test('SC-BATCH-COMMIT-04 关联提交短号直显', async t => {
   await t_lane(f, 'done');
   // 预期 1：行内直显关联提交短号（.commit-hash，短号形态）
   const hash = t_row(f, a.id).locator('.commit-hash');
-  await expect(hash).toHaveCount(1);
+  await expect(hash, "行内直显关联提交短号（.commit-hash，短号形态）：hash").toHaveCount(1);
   const short = await hash.first().textContent();
   assert.match(short, /^[0-9a-f]{4,12}$/, `应直显提交短号（实得 ${short}）`);
   // 预期 2：短号携带完整提交号复制契约（data-copy-hash）

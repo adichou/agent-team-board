@@ -16,7 +16,7 @@ async function f_approveDefaultDocs(f) {
   for (const file of f_DEFAULT_DOCS) {
     await f.page.locator(`[data-review-tab="${file.replace('.md', '')}"]`).click();
     await f.page.locator(`[data-review-approve="${file}"]`).click();
-    await expect(f.page.locator(`[data-review-approve="${file}"]`)).toContainText('已审核');
+    await expect(f.page.locator(`[data-review-approve="${file}"]`), "检查当前操作结果：f.page.locator(`[data-review-approve=\"${file}\"]`)").toContainText('已审核');
   }
   await f.page.locator('[data-review-close], #bldReviewClose').first().click();
 }
@@ -30,17 +30,17 @@ test('SC-BUILD-DE-01 提示词预览默认折叠无旧文案', async t => {
   await f.page.locator('[data-pf-summary]').click();
   // 预期 1：提示词框已出现且默认折叠（details 无 open）
   const boxes = f.page.locator('details.bld-docs-prompt-box');
-  await expect(boxes.first()).toBeAttached();
+  await expect(boxes.first(), "提示词框已出现且默认折叠（details 无 open）：boxes.first()").toBeAttached();
   const openCount = await boxes.evaluateAll((els) => els.filter((el) => el.open).length);
   assert.equal(openCount, 0, '提示词预览应默认折叠（不带 open）');
   // 输入：展开总结提示词框
   const summaryBox = f.page.locator('details.bld-docs-prompt-box:has([data-pf-copy-prompt]) textarea.bld-docs-prompt');
   await summaryBox.locator('xpath=ancestor::details').locator('summary').click();
   // 预期 2：展开后提示词全文 textarea 与复制提示词按钮可见可达
-  await expect(summaryBox).toBeVisible();
-  await expect(f.page.locator('[data-pf-copy-prompt]')).toBeVisible();
+  await expect(summaryBox, "展开后提示词全文 textarea 与复制提示词按钮可见可达：summaryBox").toBeVisible();
+  await expect(f.page.locator('[data-pf-copy-prompt]'), "展开后提示词全文 textarea 与复制提示词按钮可见可达：f.page.locator('[data-pf-copy-prompt]')").toBeVisible();
   // 预期 3：发布页无「AI 写作」旧文案残留
-  await expect(f.page.locator('#buildView')).not.toContainText('AI 写作');
+  await expect(f.page.locator('#buildView'), "发布页无「AI 写作」旧文案残留：f.page.locator('#buildView')").not.toContainText('AI 写作');
 });
 
 /** 场景：完结对核对话框整体移除无残留——文档与翻译步（含 AI 总结运行前后）不渲染
@@ -50,12 +50,12 @@ test('SC-BUILD-DE-02 完结对核对话框无残留', async t => {
   // 输入：进入文档与翻译步并触发一次 AI 总结（覆盖按钮区重渲染前后两个时点）
   const f = await t_openDocuments(t);
   await f.page.locator('[data-pf-summary]').click();
-  await expect(f.page.locator('[data-pf-copy-prompt]').first()).toBeAttached();
+  await expect(f.page.locator('[data-pf-copy-prompt]').first(), "SC-BUILD-DE-02 完结对核对话框无残留：f.page.locator('[data-pf-copy-prompt]').first()").toBeAttached();
   // 预期：完结对核元素零残留
-  await expect(f.page.locator('[data-pf-finalize]')).toHaveCount(0);
-  await expect(f.page.locator('[data-pf-checks]')).toHaveCount(0);
-  await expect(f.page.locator('#buildView')).not.toContainText('确认完结');
-  await expect(f.page.locator('#buildView')).not.toContainText('运行自动检查');
+  await expect(f.page.locator('[data-pf-finalize]'), "完结对核元素零残留：f.page.locator('[data-pf-finalize]')").toHaveCount(0);
+  await expect(f.page.locator('[data-pf-checks]'), "完结对核元素零残留：f.page.locator('[data-pf-checks]')").toHaveCount(0);
+  await expect(f.page.locator('#buildView'), "完结对核元素零残留：f.page.locator('#buildView')").not.toContainText('确认完结');
+  await expect(f.page.locator('#buildView'), "完结对核元素零残留：f.page.locator('#buildView')").not.toContainText('运行自动检查');
 });
 
 /** 场景：校对能力不随对话框移除——默认语言过审后 ③ AI 校对入口真实可用（提示词复制进
@@ -64,13 +64,13 @@ test('SC-BUILD-DE-02 完结对核对话框无残留', async t => {
 test('SC-BUILD-DE-03 校对入口与建议栏保留', async t => {
   // 输入：进入文档与翻译步，审查对话框逐文件通过默认语言五份文档
   const f = await t_openDocuments(t);
-  await expect(f.page.locator('.bld-docs-chk')).toBeVisible();
-  await expect(f.page.locator('.bld-docs-chk')).toContainText('校对建议');
+  await expect(f.page.locator('.bld-docs-chk'), "SC-BUILD-DE-03 校对入口与建议栏保留：f.page.locator('.bld-docs-chk')").toBeVisible();
+  await expect(f.page.locator('.bld-docs-chk'), "SC-BUILD-DE-03 校对入口与建议栏保留：f.page.locator('.bld-docs-chk')").toContainText('校对建议');
   await f_approveDefaultDocs(f);
   // 输入：点击 ③ AI 校对（复制校对提示词）
   await f.page.locator('[data-pf-proofstep]').click();
   // 预期 1：成功回执出现（校对启动并复制）
-  await expect(f.page.locator('#toast')).toContainText('AI 校对提示词已复制');
+  await expect(f.page.locator('#toast'), "成功回执出现（校对启动并复制）：f.page.locator('#toast')").toContainText('AI 校对提示词已复制');
   // 预期 2：校对提示词写入剪贴板
-  await expect.poll(() => t_clipboard(f), { timeout: 5000 }).toContain('校对');
+  await expect.poll(() => t_clipboard(f), { timeout: 5000 , message: "校对提示词写入剪贴板：() => t_clipboard(f)"}).toContain('校对');
 });

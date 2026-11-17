@@ -16,10 +16,10 @@ test('SC-PROJECT-15 初始化落盘分支与首单', async t => {
   const f = await t_openBoard(t, { git: false, uninitializedBoard: true, async setup(env) {
     assert.equal((await env.git.t_run(['init', '-b', 'main'])).status, 0, '准备空main仓库');
   } });
-  await expect(f.page.locator('#initCard')).toBeVisible();
+  await expect(f.page.locator('#initCard'), "SC-PROJECT-15 初始化落盘分支与首单：f.page.locator('#initCard')").toBeVisible();
   assert.equal(f.environment.fs.exists(`${t_BOARD_ROOT}/data`), false, '初始化前不能存在看板数据');
   await f.page.locator('#btnInit').click();
-  await expect(f.page.locator('#initCard')).toBeHidden();
+  await expect(f.page.locator('#initCard'), "SC-PROJECT-15 初始化落盘分支与首单：f.page.locator('#initCard')").toBeHidden();
   for (const name of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/README.md']) {
     assert.equal(f.environment.fs.exists(`${t_BOARD_ROOT}/${name}`), true, `初始化应生成${name}`);
   }
@@ -31,14 +31,14 @@ test('SC-PROJECT-15 初始化落盘分支与首单', async t => {
   await f.page.locator('#fTitle').fill('初始化后的首单');
   await f.page.locator('#fDesc').fill('正式页面创建首条需求');
   await f.page.locator('#fSubmit').click();
-  await expect.poll(() => t_readItems(f).length).toBe(1);
+  await expect.poll(() => t_readItems(f).length, { message: "SC-PROJECT-15 初始化落盘分支与首单：() => t_readItems(f).length" }).toBe(1);
   const created = t_readItems(f)[0];
   assert.match(created.id, /^REQ-\d{8}-001$/, '初始化后首次创建应从001编号');
   assert.equal(created.status, 'submitted', '首单应为待接受');
   assert.equal(f.environment.git.t_log().length, 1, '仅创建首单产生一条留痕提交');
   for (let read = 0; read < 2; read++) {
     await f.page.reload();
-    await expect(f.page.locator('#reqList')).toContainText('初始化后的首单');
+    await expect(f.page.locator('#reqList'), "SC-PROJECT-15 初始化落盘分支与首单：f.page.locator('#reqList')").toContainText('初始化后的首单');
     assert.equal(t_readItems(f).length, 1, '重读不能重复创建首单');
   }
   assert.equal(f.requests('POST', '/api/init').length, 1, '初始化只执行一次');
@@ -64,14 +64,14 @@ test('SC-PROJECT-16 Git工作流幂等与真实提交索引', async t => {
     hash = (await env.git.t_run(['rev-parse', 'HEAD'])).stdout.trim();
   } }));
   await f.page.getByRole('button', { name: '设置', exact: true }).click();
-  await expect(f.page.locator('.git-workflow')).toContainText('main');
-  await expect(f.page.locator('#gwInit')).toBeEnabled();
+  await expect(f.page.locator('.git-workflow'), "SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('.git-workflow')").toContainText('main');
+  await expect(f.page.locator('#gwInit'), "SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('#gwInit')").toBeEnabled();
   await f.page.locator('#gwInit').click();
   await f.page.locator('.confirm-wrap').getByRole('button', { name: '切换至 dev', exact: true }).click();
-  await expect.poll(() => f.requests('POST', '/api/git/init-dev').at(-1)?.serverResponse).toBeTruthy();
+  await expect.poll(() => f.requests('POST', '/api/git/init-dev').at(-1)?.serverResponse, { message: "SC-PROJECT-16 Git工作流幂等与真实提交索引：() => f.requests('POST', '/api/git/init-dev').at(-1)?.serverResponse" }).toBeTruthy();
   const switched = f.requests('POST', '/api/git/init-dev').at(-1).serverResponse;
   assert.equal(switched.status, 200, `正式Git切换应成功：${JSON.stringify(switched.json)}`);
-  await expect(f.page.locator('#gwInit')).toBeDisabled();
+  await expect(f.page.locator('#gwInit'), "SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('#gwInit')").toBeDisabled();
   assert.equal((await f.environment.git.t_run(['branch', '--show-current'])).stdout.trim(), 'dev', '正式页面应切到dev');
   assert.equal((await f.environment.git.t_run(['rev-parse', 'refs/heads/main'])).stdout.trim(), hash, '切dev不得改写main提交');
   assert.equal((await f.environment.git.t_run(['rev-parse', 'HEAD'])).stdout.trim(), hash, '新dev应继承main基线');
@@ -79,12 +79,12 @@ test('SC-PROJECT-16 Git工作流幂等与真实提交索引', async t => {
   for (let read = 0; read < 2; read++) {
     await f.page.locator('[data-view="status"]').first().click();
     await t_lane(f, 'done'); await t_openItem(f, a.id);
-    await expect(f.page.locator('#drawer .commit-hash').first()).toHaveText(hash.slice(0, 5));
-    await expect(f.page.locator('#drawer .commit-hash').first()).toHaveAttribute('data-copy-hash', hash);
+    await expect(f.page.locator('#drawer .commit-hash').first(), "SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('#drawer .commit-hash').first()").toHaveText(hash.slice(0, 5));
+    await expect(f.page.locator('#drawer .commit-hash').first(), "SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('#drawer .commit-hash').first()").toHaveAttribute('data-copy-hash', hash);
     await t_openItem(f, b.id);
-    await expect(f.page.locator('#drawer .commit-hash')).toHaveCount(0);
+    await expect(f.page.locator('#drawer .commit-hash'), "SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('#drawer .commit-hash')").toHaveCount(0);
     await f.page.getByRole('button', { name: '设置', exact: true }).click();
-    await expect(f.page.locator('#gwInit')).toBeDisabled();
+    await expect(f.page.locator('#gwInit'), "SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('#gwInit')").toBeDisabled();
   }
   assert.deepEqual(f.environment.git.t_log(), commits, '索引和设置重读不得追加提交');
   assert.equal(f.requests('POST', '/api/git/init-dev').length, 1, '就绪后不再提供重复切换');
@@ -103,19 +103,19 @@ test('SC-PROJECT-24 提交索引轮询联动与签名剪枝', async t => {
     env.fs.writeTextFile(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); env.fs.writeTextFile(`${t_PROJECT_ROOT}/source.js`, 'v1\n');
     await env.git.t_run(['add', '.']); await env.git.t_run(['commit', '-m', 'chore: 基线']);
   } }));
-  await t_lane(f, 'done'); await t_openItem(f, a.id); await expect(f.page.locator('#drawer .commit-hash')).toHaveCount(0);
+  await t_lane(f, 'done'); await t_openItem(f, a.id); await expect(f.page.locator('#drawer .commit-hash'), "SC-PROJECT-24 提交索引轮询联动与签名剪枝：f.page.locator('#drawer .commit-hash')").toHaveCount(0);
   await f.page.clock.install(); await f.page.clock.pauseAt(new Date());
   f.environment.fs.writeTextFile(`${t_PROJECT_ROOT}/source.js`, 'v2\n');
   await f.environment.git.t_run(['add', 'source.js']); await f.environment.git.t_run(['commit', '-m', `feat: 外部提交 ${a.id}`]);
   const hash = (await f.environment.git.t_run(['rev-parse', 'HEAD'])).stdout.trim();
   await f.page.clock.fastForward(2100);
-  await expect(f.page.locator('#drawer .commit-hash').first()).toHaveAttribute('data-copy-hash', hash);
-  await expect(f.page.locator(`#reqList [data-id="${a.id}"] .commit-hash`).first()).toHaveAttribute('data-copy-hash', hash);
+  await expect(f.page.locator('#drawer .commit-hash').first(), "SC-PROJECT-24 提交索引轮询联动与签名剪枝：f.page.locator('#drawer .commit-hash').first()").toHaveAttribute('data-copy-hash', hash);
+  await expect(f.page.locator(`#reqList [data-id="${a.id}"] .commit-hash`).first(), "SC-PROJECT-24 提交索引轮询联动与签名剪枝：f.page.locator(`#reqList [data-id=\"${a.id}\"] .commit-hash`).first()").toHaveAttribute('data-copy-hash', hash);
   const title = await f.page.locator('#drawer h2').elementHandle(), commits = f.environment.git.t_log();
   for (let read = 0; read < 2; read++) {
     await f.page.clock.fastForward(2100);
     assert.equal(await title.evaluate(el => el.isConnected && el === document.querySelector('#drawer h2')), true, '签名不变不能重建已打开详情');
-    await expect(f.page.locator('#drawer .commit-hash').first()).toHaveAttribute('data-copy-hash', hash);
+    await expect(f.page.locator('#drawer .commit-hash').first(), "SC-PROJECT-24 提交索引轮询联动与签名剪枝：f.page.locator('#drawer .commit-hash').first()").toHaveAttribute('data-copy-hash', hash);
   }
   assert.deepEqual(f.environment.git.t_log(), commits, '索引重读不得追加Git提交');
   assert.equal(f.requests('POST', /./).length, 0, '轮询不能修改条目');

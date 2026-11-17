@@ -12,9 +12,9 @@ const f_readme = id => `${t_BOARD_ROOT}/data/${id.startsWith('BUG-') ? 'bugs' : 
 
 async function f_start(t, items) {
   const f = await t_openRefine(t, t_boardData({ items }));
-  await expect(f.page.locator('#refineCreate')).toBeEnabled();
+  await expect(f.page.locator('#refineCreate'), "检查当前操作结果：f.page.locator('#refineCreate')").toBeEnabled();
   await f.page.locator('#refineCreate').click();
-  await expect(f.page.locator('#refinePause')).toBeVisible();
+  await expect(f.page.locator('#refinePause'), "检查当前操作结果：f.page.locator('#refinePause')").toBeVisible();
   return f;
 }
 
@@ -31,7 +31,7 @@ test('领取后未修改拒绝完成，Agent 补全后收口', async t => {
   const run = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   assert.equal(run.itemId, target.id, '应领取目标需求');
   await f.page.reload();
-  await expect(f.page.locator('#batchDrawer')).toContainText(target.id);
+  await expect(f.page.locator('#batchDrawer'), "领取后未修改拒绝完成，Agent 补全后收口：f.page.locator('#batchDrawer')").toContainText(target.id);
   const rejected = await f_agent.run(['refine', 'done', run.runId, '--summary', '没有修改']);
   assert.notEqual(rejected.code, 0, '领取后未修改应拒绝完成');
   assert.match(rejected.err + rejected.out, /未检测到补全变更|基线一致/, '应说明文档没有变化');
@@ -43,7 +43,7 @@ test('领取后未修改拒绝完成，Agent 补全后收口', async t => {
   assert.equal(check.counts.done, 1, '完成计数应为一');
   assert.equal(check.counts.skipped, 0, '正常完成不应产生跳过记录');
   await f.page.reload();
-  await expect(f.page.locator('#batchDrawer')).toContainText('补全文档');
+  await expect(f.page.locator('#batchDrawer'), "领取后未修改拒绝完成，Agent 补全后收口：f.page.locator('#batchDrawer')").toContainText('补全文档');
 });
 
 /**
@@ -61,22 +61,22 @@ test('页面暂停与恢复约束 Agent 领取和释放', async t => {
   assert.equal(run.itemId, first.id, '应先领取首条');
   await f_agent.call(['refine', 'release', run.runId, '--reason', '认领冲突']);
   await f.page.locator('#refinePause').click();
-  await expect(f.page.locator('#refinePause')).toContainText('恢复');
+  await expect(f.page.locator('#refinePause'), "页面暂停与恢复约束 Agent 领取和释放：f.page.locator('#refinePause')").toContainText('恢复');
   const paused = await f_agent.run(['refine', 'next', '--by', f_OWNER]);
   assert.notEqual(paused.code, 0, '暂停时不得领取');
   assert.match(paused.err + paused.out, /暂停/, '应说明暂停原因');
   await f.page.locator('#refinePause').click();
-  await expect(f.page.locator('#refinePause')).toContainText('暂停');
+  await expect(f.page.locator('#refinePause'), "页面暂停与恢复约束 Agent 领取和释放：f.page.locator('#refinePause')").toContainText('暂停');
   const next = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   assert.equal(next.itemId, second.id, '释放后应优先领取另一条');
   const invalid = await f_agent.run(['refine', 'done', 'run-00000000-000000-0000', '--summary', '无效运行']);
   assert.notEqual(invalid.code, 0, '不存在的运行不得完成');
   await f_agent.call(['refine', 'pause']);
   await f.page.reload();
-  await expect(f.page.locator('#refinePause')).toContainText('恢复');
+  await expect(f.page.locator('#refinePause'), "页面暂停与恢复约束 Agent 领取和释放：f.page.locator('#refinePause')").toContainText('恢复');
   await f_agent.call(['refine', 'pause', '--off']);
   await f.page.reload();
-  await expect(f.page.locator('#refinePause')).toContainText('暂停');
+  await expect(f.page.locator('#refinePause'), "页面暂停与恢复约束 Agent 领取和释放：f.page.locator('#refinePause')").toContainText('暂停');
 });
 
 /**
@@ -95,7 +95,7 @@ test('在途期间页面接受的新需求进入后续候选', async t => {
   await f.page.locator('[data-view="status"]').first().click();
   await t_lane(f, 'submitted');
   await t_row(f, second.id).getByRole('button', { name: `接受 ${second.id}`, exact: true }).click();
-  await expect(f.page.locator('#toast')).toContainText('已接受');
+  await expect(f.page.locator('#toast'), "在途期间页面接受的新需求进入后续候选：f.page.locator('#toast')").toContainText('已接受');
   const failed = await f_agent.json(['refine', 'fail', run.runId, '--reason', '信息不足']);
   assert.equal(failed.result, 'failed', '首轮失败应真实记账');
   const check = await f_agent.json(['refine', 'check']);
@@ -135,7 +135,7 @@ test('界面缺陷必须补演示才可完成', async t => {
   const done = await f_agent.json(['refine', 'done', runId, '--summary', '补充演示']);
   assert.equal(done.result, 'done', '补齐演示后应完成');
   await f.page.reload();
-  await expect(f.page.locator('#batchDrawer')).toContainText('补充演示');
+  await expect(f.page.locator('#batchDrawer'), "界面缺陷必须补演示才可完成：f.page.locator('#batchDrawer')").toContainText('补充演示');
 });
 
 /**
@@ -157,9 +157,9 @@ test('页面驳回再接受后 Agent 重新领取并再次完善', async t => {
   await t_lane(f, 'accepted');
   await t_openItem(f, first.id);
   await f.page.locator(t_drawerAct('submitted')).click();
-  await expect(f.page.locator('#toast')).toContainText('已驳回');
+  await expect(f.page.locator('#toast'), "页面驳回再接受后 Agent 重新领取并再次完善：f.page.locator('#toast')").toContainText('已驳回');
   await f.page.locator(t_drawerAct('accepted')).click();
-  await expect(f.page.locator('#toast')).toContainText('已接受');
+  await expect(f.page.locator('#toast'), "页面驳回再接受后 Agent 重新领取并再次完善：f.page.locator('#toast')").toContainText('已接受');
   const other = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   assert.equal(other.itemId, second.id, '其他候选应排在重新接受的条目前面');
   await f_agent.json(['refine', 'fail', other.runId, '--reason', '信息不足']);
@@ -183,7 +183,7 @@ test('需求和 Bug 并行领取并分别完成和失败', async t => {
   const req = t_item(9, { status: 'accepted', description: '待补充' });
   const bug = t_item(10, { id: 'BUG-20261001-010', type: 'bug', status: 'accepted', title: '导出异常', description: '待补充' });
   const f = await f_start(t, [req, bug]);
-  await expect(f.page.locator('#refinePrompt')).toContainText('atb refine next');
+  await expect(f.page.locator('#refinePrompt'), "需求和 Bug 并行领取并分别完成和失败：f.page.locator('#refinePrompt')").toContainText('atb refine next');
   const duplicate = await f_agent.run(['refine', 'create']);
   assert.notEqual(duplicate.code, 0, '进行中的任务不得重复创建');
   assert.match(duplicate.err + duplicate.out, /已有进行中的完善任务/, '应说明已有完善任务');
@@ -209,8 +209,8 @@ test('需求和 Bug 并行领取并分别完成和失败', async t => {
   assert.equal(check.counts.done, 1, '完成数应为一');
   assert.equal(check.counts.failed, 1, '失败数应为一');
   await f.page.reload();
-  await expect(f.page.locator('#batchDrawer')).toContainText('需求已完善');
-  await expect(f.page.locator('#batchDrawer')).toContainText('缺少复现信息');
+  await expect(f.page.locator('#batchDrawer'), "需求和 Bug 并行领取并分别完成和失败：f.page.locator('#batchDrawer')").toContainText('需求已完善');
+  await expect(f.page.locator('#batchDrawer'), "需求和 Bug 并行领取并分别完成和失败：f.page.locator('#batchDrawer')").toContainText('缺少复现信息');
   const records = await f_agent.call(['refine', 'records']);
   assert.match(records, /done/, 'Agent 记录应包含完成');
   assert.match(records, /failed/, 'Agent 记录应包含失败');
@@ -241,7 +241,7 @@ test('界面需求缺演示时拒绝完成，补齐后通过', async t => {
   const done = await f_agent.json(['refine', 'done', run.runId, '--summary', '需求演示已补齐']);
   assert.equal(done.result, 'done', '补齐后应完成');
   await f.page.reload();
-  await expect(f.page.locator('#batchDrawer')).toContainText('需求演示已补齐');
+  await expect(f.page.locator('#batchDrawer'), "界面需求缺演示时拒绝完成，补齐后通过：f.page.locator('#batchDrawer')").toContainText('需求演示已补齐');
 });
 
 /**
@@ -259,7 +259,7 @@ test('页面终止后 Agent 不能暂停或恢复完善任务', async t => {
   assert.ok(batchId, '领取结果应包含批次编号');
   await f.page.locator('#refineAbort').click();
   await f.page.locator('.confirm-box .modal-foot button', { hasText: '终止任务' }).click();
-  await expect(f.page.locator('#batchDrawer')).toContainText('已终止');
+  await expect(f.page.locator('#batchDrawer'), "页面终止后 Agent 不能暂停或恢复完善任务：f.page.locator('#batchDrawer')").toContainText('已终止');
   for (const args of [['refine', 'pause', '--batch', batchId], ['refine', 'pause', '--batch', batchId, '--off']]) {
     const result = await f_agent.run(args);
     assert.notEqual(result.code, 0, '终止后不得暂停或恢复');
@@ -280,18 +280,18 @@ test('页面接受需求后才能启动分析并由 Agent 领取', async t => {
   // 输入：【文件】一个待接受需求；【界面】查看分析空态，接受条目并启动分析；【Agent】领取并查看文本指引。
   const req = t_item(13, { status: 'submitted', description: '待补充' });
   const f = await t_openRefine(t, t_boardData({ items: [req] }));
-  await expect(f.page.locator('#refineCreate')).toHaveCount(0);
-  await expect(f.page.locator('#batchDrawer')).toContainText('暂无可完善候选');
+  await expect(f.page.locator('#refineCreate'), "页面接受需求后才能启动分析并由 Agent 领取：f.page.locator('#refineCreate')").toHaveCount(0);
+  await expect(f.page.locator('#batchDrawer'), "页面接受需求后才能启动分析并由 Agent 领取：f.page.locator('#batchDrawer')").toContainText('暂无可完善候选');
   assert.equal(f.requests('POST', '/api/refine/create').length, 0, '无候选时不得创建分析');
   await f.page.locator('[data-view="status"]').first().click();
   await t_lane(f, 'submitted');
   await t_row(f, req.id).getByRole('button', { name: `接受 ${req.id}`, exact: true }).click();
-  await expect(f.page.locator('#toast')).toContainText('已接受');
+  await expect(f.page.locator('#toast'), "页面接受需求后才能启动分析并由 Agent 领取：f.page.locator('#toast')").toContainText('已接受');
   await f.page.getByRole('button', { name: '任务', exact: true }).click();
   await f.page.locator('[data-bmode="refine"]').click();
-  await expect(f.page.locator('#refineCreate')).toBeEnabled();
+  await expect(f.page.locator('#refineCreate'), "页面接受需求后才能启动分析并由 Agent 领取：f.page.locator('#refineCreate')").toBeEnabled();
   await f.page.locator('#refineCreate').click();
-  await expect(f.page.locator('#refinePause')).toBeVisible();
+  await expect(f.page.locator('#refinePause'), "页面接受需求后才能启动分析并由 Agent 领取：f.page.locator('#refinePause')").toBeVisible();
   const output = await f_agent.call(['refine', 'next', '--by', f_OWNER]);
   assert.match(output, new RegExp(req.id), '应领取刚接受的需求');
   assert.match(output, /需求只补 README/, '领取指引应说明需求文档范围');
@@ -313,14 +313,14 @@ test('指定候选目录损坏及状态变化后只领取有效需求', async t 
   const f = await f_start(t, [damaged, planned, valid]);
   await f.page.locator('#refineAbort').click();
   await f.page.locator('.confirm-box .modal-foot button', { hasText: '终止任务' }).click();
-  await expect(f.page.locator('#batchDrawer')).toContainText('已终止');
+  await expect(f.page.locator('#batchDrawer'), "指定候选目录损坏及状态变化后只领取有效需求：f.page.locator('#batchDrawer')").toContainText('已终止');
   const created = await f_agent.json(['refine', 'create', '--ids', [damaged.id, planned.id, valid.id].join(',')]);
   assert.equal(created.created, true, '应实际创建指定候选的新轮');
   await f.page.locator('[data-view="status"]').first().click();
   await t_lane(f, 'accepted');
   await t_openItem(f, planned.id);
   await f.page.locator(t_drawerAct('planned')).click();
-  await expect(f.page.locator('#toast')).toContainText('已移入计划');
+  await expect(f.page.locator('#toast'), "指定候选目录损坏及状态变化后只领取有效需求：f.page.locator('#toast')").toContainText('已移入计划');
   liteFs.rmSync(`${t_BOARD_ROOT}/data/requirements/${damaged.id}`, { recursive: true, force: true });
   const run = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   assert.equal(run.itemId, valid.id, '只应领取剩余的有效需求');
@@ -342,9 +342,9 @@ test('指定候选目录损坏及状态变化后只领取有效需求', async t 
   assert.equal(after.records.filter(record => record.result === 'skipped').length, 2, '重复领取不得增加出局记录');
   await f.page.getByRole('button', { name: '任务', exact: true }).click();
   await f.page.locator('[data-bmode="refine"]').click();
-  await expect(f.page.locator('#batchDrawer .task-stats')).toContainText('已处理 1');
-  await expect(f.page.locator('#batchDrawer .task-stats')).toContainText('出局 2');
-  await expect(f.page.locator('#batchDrawer')).toContainText(/条目目录损坏|状态已变化/);
+  await expect(f.page.locator('#batchDrawer .task-stats'), "指定候选目录损坏及状态变化后只领取有效需求：f.page.locator('#batchDrawer .task-stats')").toContainText('已处理 1');
+  await expect(f.page.locator('#batchDrawer .task-stats'), "指定候选目录损坏及状态变化后只领取有效需求：f.page.locator('#batchDrawer .task-stats')").toContainText('出局 2');
+  await expect(f.page.locator('#batchDrawer'), "指定候选目录损坏及状态变化后只领取有效需求：f.page.locator('#batchDrawer')").toContainText(/条目目录损坏|状态已变化/);
 });
 
 /**
@@ -371,7 +371,7 @@ test('分析失败后继续领取其他候选并正常收尾', async t => {
   const records = await f_agent.json(['refine', 'records']);
   assert.equal(records.records.filter(r => r.itemId === first.id).length, 1, '失败条目不得反复领取');
   await f.page.reload();
-  await expect(f.page.locator('#batchDrawer')).toContainText('已结束');
+  await expect(f.page.locator('#batchDrawer'), "分析失败后继续领取其他候选并正常收尾：f.page.locator('#batchDrawer')").toContainText('已结束');
 });
 
 /**
@@ -393,9 +393,9 @@ test('页面移出计划后需求再次进入分析候选', async t => {
   await t_lane(f, 'accepted');
   await t_openItem(f, first.id);
   await f.page.locator(t_drawerAct('planned')).click();
-  await expect(f.page.locator('#toast')).toContainText('已移入计划');
+  await expect(f.page.locator('#toast'), "页面移出计划后需求再次进入分析候选：f.page.locator('#toast')").toContainText('已移入计划');
   await f.page.locator(t_drawerAct('accepted')).click();
-  await expect(f.page.locator('#toast')).toContainText('已移出计划');
+  await expect(f.page.locator('#toast'), "页面移出计划后需求再次进入分析候选：f.page.locator('#toast')").toContainText('已移出计划');
   const other = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   assert.equal(other.itemId, second.id, '原有候选应先处理');
   await f_agent.json(['refine', 'fail', other.runId, '--reason', '信息不足']);
@@ -429,7 +429,7 @@ test('非界面缺陷及不涉及界面改动的声明不要求演示', async t 
     assert.equal(liteFs.existsSync(`${t_BOARD_ROOT}/data/bugs/${bug.id}/ui-demo.html`), false, '不应虚构演示文件');
   }
   await f.page.reload();
-  await expect(f.page.locator('#batchDrawer .task-stats')).toContainText('已处理 2');
+  await expect(f.page.locator('#batchDrawer .task-stats'), "非界面缺陷及不涉及界面改动的声明不要求演示：f.page.locator('#batchDrawer .task-stats')").toContainText('已处理 2');
 });
 
 /**
@@ -475,14 +475,14 @@ test('旧版分析提示词在页面展示时补齐 Bug 演示要求', async t =
   const f = await t_openRefine(t, t_boardData({ seed(fs) { fs.writeFileSync(file, original); } }));
   await f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]').click();
   const shown = f.page.locator('#refinePrompt');
-  await expect(shown).toContainText('涉及 UI 的 Bug');
-  await expect(shown).toContainText('同样须提供界面展示');
-  await expect(shown).toContainText('涉及 UI 的需求或 Bug 可另建约定的 ui-demo.html');
-  await expect(shown).not.toContainText(legacy);
+  await expect(shown, "旧版分析提示词在页面展示时补齐 Bug 演示要求：shown").toContainText('涉及 UI 的 Bug');
+  await expect(shown, "旧版分析提示词在页面展示时补齐 Bug 演示要求：shown").toContainText('同样须提供界面展示');
+  await expect(shown, "旧版分析提示词在页面展示时补齐 Bug 演示要求：shown").toContainText('涉及 UI 的需求或 Bug 可另建约定的 ui-demo.html');
+  await expect(shown, "旧版分析提示词在页面展示时补齐 Bug 演示要求：shown").not.toContainText(legacy);
   assert.equal(liteFs.readFileSync(file, 'utf8'), original, '页面读取不能回写历史账本');
   await f.page.reload();
   await f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]').click();
-  await expect(shown).toContainText('同样须提供界面展示');
+  await expect(shown, "旧版分析提示词在页面展示时补齐 Bug 演示要求：shown").toContainText('同样须提供界面展示');
   assert.equal(liteFs.readFileSync(file, 'utf8'), original, '再次读取不能改写账本');
 });
 

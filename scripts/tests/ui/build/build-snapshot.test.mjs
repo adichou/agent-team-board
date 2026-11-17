@@ -21,16 +21,16 @@ test('构建状态事件保存选中版本，刷新两次恢复', { timeout: 60_
   await f.page.locator('#bldEditInfo').click();
   await f.page.locator('#bldPlanNameInput').fill('快照恢复版本');
   await f.page.locator('#bldPlanSave').click();
-  await expect(f.page.locator('#bldPlanNameInput')).toHaveCount(0);
+  await expect(f.page.locator('#bldPlanNameInput'), "构建状态事件保存选中版本，刷新两次恢复：f.page.locator('#bldPlanNameInput')").toHaveCount(0);
   const stored = JSON.parse(f.environment.fs.readTextFile(t_versionFile(second.id)));
   assert.equal(stored.name, '快照恢复版本', '修改应真实落盘到第二版本');
   assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))), t_VERSION, '未选中版本不得被修改');
 
   for (let i = 0; i < 2; i++) {
     await f.page.reload();
-    await expect(f.page.locator('#bldEditInfo')).toBeVisible();
+    await expect(f.page.locator('#bldEditInfo'), "构建状态事件保存选中版本，刷新两次恢复：f.page.locator('#bldEditInfo')").toBeVisible();
     await f.page.locator('#bldEditInfo').click();
-    await expect(f.page.locator('#bldPlanNameInput')).toHaveValue(stored.name);
+    await expect(f.page.locator('#bldPlanNameInput'), "构建状态事件保存选中版本，刷新两次恢复：f.page.locator('#bldPlanNameInput')").toHaveValue(stored.name);
     await f.page.locator('#bldPlanCancel').click();
     assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_versionFile(second.id))), stored, '刷新重读不得改写保存内容');
   }
@@ -42,17 +42,17 @@ test('构建状态事件保存选中版本，刷新两次恢复', { timeout: 60_
 test('构建子页签切换写浏览快照，刷新保持', async t => {
   // 输入：草稿版本构建页，默认「版本计划」子页签
   const f = await t_openBuild(t);
-  await expect(f.page.locator('[data-bld-tab="versions"]')).toHaveClass(/active/);
+  await expect(f.page.locator('[data-bld-tab="versions"]'), "构建子页签切换写浏览快照，刷新保持：f.page.locator('[data-bld-tab=\"versions\"]')").toHaveClass(/active/);
   // 输入：点「分支浏览」子页签
   await f.page.locator('[data-bld-tab="branches"]').click();
-  await expect(f.page.locator('[data-bld-tab="branches"]')).toHaveClass(/active/);
+  await expect(f.page.locator('[data-bld-tab="branches"]'), "构建子页签切换写浏览快照，刷新保持：f.page.locator('[data-bld-tab=\"branches\"]')").toHaveClass(/active/);
   // 预期 1：切换即落快照（sessionStorage 含 branches 子页签）
   const snap = await f.page.evaluate(() => { for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); if (k.includes('viewstate')) return sessionStorage.getItem(k); } return null; });
   assert.ok(snap && JSON.parse(snap).build?.tab === 'branches', `子页签切换应即时落快照（实际：${snap}）`);
   // 输入：整页刷新
   await f.page.reload();
-  await expect(f.page.locator('#buildView')).toBeVisible();
+  await expect(f.page.locator('#buildView'), "切换即落快照（sessionStorage 含 branches 子页签）：f.page.locator('#buildView')").toBeVisible();
   // 预期 2：刷新后仍停留「分支浏览」
-  await expect(f.page.locator('[data-bld-tab="branches"]')).toHaveClass(/active/);
-  await expect(f.page.locator('[data-bld-tab="versions"]')).not.toHaveClass(/active/);
+  await expect(f.page.locator('[data-bld-tab="branches"]'), "刷新后仍停留「分支浏览」：f.page.locator('[data-bld-tab=\"branches\"]')").toHaveClass(/active/);
+  await expect(f.page.locator('[data-bld-tab="versions"]'), "刷新后仍停留「分支浏览」：f.page.locator('[data-bld-tab=\"versions\"]')").not.toHaveClass(/active/);
 });

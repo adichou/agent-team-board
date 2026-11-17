@@ -17,21 +17,21 @@ test('SC-REQ-BATCH-01 全选全不选和选择不打开详情', async t => {
   // 输入：三个待接受条目 REQ-20261001-001/002/003
   const items = [t_item(1), t_item(2), t_item(3)], f = await t_openReqBoard(t, t_boardData({ items }));
   // 输入：① 初始观察「全不选」禁用
-  await expect(f.page.locator(t_SEL.selectNoneButton)).toBeDisabled();
+  await expect(f.page.locator(t_SEL.selectNoneButton), "SC-REQ-BATCH-01 全选全不选和选择不打开详情：f.page.locator(t_SEL.selectNoneButton)").toBeDisabled();
   // 输入：② 勾选 001
   await t_row(f, items[0].id).getByRole('checkbox').check();
   // 预期 1：计数为已选 1 项，且勾选不打开详情抽屉
-  await expect(f.page.locator(t_SEL.selectionCount)).toHaveText('已选 1 项');
-  await expect(f.page.locator(t_SEL.drawerTitle)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.selectionCount), "计数为已选 1 项，且勾选不打开详情抽屉：f.page.locator(t_SEL.selectionCount)").toHaveText('已选 1 项');
+  await expect(f.page.locator(t_SEL.drawerTitle), "计数为已选 1 项，且勾选不打开详情抽屉：f.page.locator(t_SEL.drawerTitle)").toHaveCount(0);
   // 输入：③ 点「全选」
   await f.page.locator(t_SEL.selectAllButton).click();
   // 预期 2：计数为已选 3 项
-  await expect(f.page.locator(t_SEL.selectionCount)).toHaveText('已选 3 项');
+  await expect(f.page.locator(t_SEL.selectionCount), "计数为已选 3 项：f.page.locator(t_SEL.selectionCount)").toHaveText('已选 3 项');
   // 输入：④ 点「全不选」
   await f.page.locator(t_SEL.selectNoneButton).click();
   // 预期 3：全不选后动作组隐藏、无勾选残留
-  await expect(f.page.locator(t_SEL.selectionBar)).toBeHidden();
-  await expect(f.page.locator(t_SEL.listCheckedInputs)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.selectionBar), "全不选后动作组隐藏、无勾选残留：f.page.locator(t_SEL.selectionBar)").toBeHidden();
+  await expect(f.page.locator(t_SEL.listCheckedInputs), "全不选后动作组隐藏、无勾选残留：f.page.locator(t_SEL.listCheckedInputs)").toHaveCount(0);
   // 预期 4：三条目状态均未变化（仍待接受）
   assert.ok(items.every(it => t_readState(f, it.id).status === 'submitted'), '三条目状态均未变化（仍待接受）');
 });
@@ -47,16 +47,16 @@ test('SC-REQ-BATCH-02 搜索范围内批量接受', async t => {
   await f.page.locator(t_SEL.searchInput).fill('待处理');
   await f.page.locator(t_SEL.searchInput).press('Enter');
   // 预期 1：列表只剩当前档命中的 2 行（已计划档的丁不可见）
-  await expect(f.page.locator(t_SEL.reqRows)).toHaveCount(2);
-  await expect(t_row(f, planned.id)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.reqRows), "列表只剩当前档命中的 2 行（已计划档的丁不可见）：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
+  await expect(t_row(f, planned.id), "列表只剩当前档命中的 2 行（已计划档的丁不可见）：t_row(f, planned.id)").toHaveCount(0);
   // 输入：② 点「全选」
   await f.page.locator(t_SEL.selectAllButton).click();
   // 预期 2：全选只选可见匹配的 2 条（已选 2 项，不含其他档命中项）
-  await expect(f.page.locator(t_SEL.selectionCount)).toHaveText('已选 2 项');
+  await expect(f.page.locator(t_SEL.selectionCount), "全选只选可见匹配的 2 条（已选 2 项，不含其他档命中项）：f.page.locator(t_SEL.selectionCount)").toHaveText('已选 2 项');
   // 输入：③ 点「接受所选」
   await f.page.locator(t_SEL.acceptSelectedButton).click();
   // 预期 3：批量接受后甲乙 accepted、丙仍 submitted
-  await expect(f.page.locator(t_SEL.batchResult)).toContainText('成功 2 条');
+  await expect(f.page.locator(t_SEL.batchResult), "批量接受后甲乙 accepted、丙仍 submitted：f.page.locator(t_SEL.batchResult)").toContainText('成功 2 条');
   assert.equal(t_readState(f, items[0].id).status, 'accepted', '搜索范围内批量接受');
   assert.equal(t_readState(f, items[1].id).status, 'accepted', '搜索范围内批量接受');
   assert.equal(t_readState(f, items[2].id).status, 'submitted', '搜索范围内批量接受');
@@ -73,10 +73,10 @@ test('SC-REQ-BATCH-03 批量移入计划', async t => {
   await f.page.locator(t_SEL.selectAllButton).click();
   await f.page.locator(t_SEL.planAddButton).click();
   // 预期 1：结果提示「成功 2 条」
-  await expect(f.page.locator(t_SEL.batchResult)).toContainText('成功 2 条');
+  await expect(f.page.locator(t_SEL.batchResult), "结果提示「成功 2 条」：f.page.locator(t_SEL.batchResult)").toContainText('成功 2 条');
   // 预期 2：两状态均 planned，勾选清除
   assert.ok(items.every(it => t_readState(f, it.id).status === 'planned'), '两状态均 planned，勾选清除');
-  await expect(f.page.locator(t_SEL.listCheckedInputs)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.listCheckedInputs), "两状态均 planned，勾选清除：f.page.locator(t_SEL.listCheckedInputs)").toHaveCount(0);
 });
 
 /** 场景：已接受条目批量驳回回待接受，结果提示成功数、状态回 submitted 且勾选清除。单号 REQ-20261021-001。 */
@@ -88,10 +88,10 @@ test('SC-REQ-BATCH-04 批量驳回待接受', async t => {
   await f.page.locator(t_SEL.selectAllButton).click();
   await f.page.locator(t_SEL.planRejectButton).click();
   // 预期 1：结果提示「成功 2 条」
-  await expect(f.page.locator(t_SEL.batchResult)).toContainText('成功 2 条');
+  await expect(f.page.locator(t_SEL.batchResult), "结果提示「成功 2 条」：f.page.locator(t_SEL.batchResult)").toContainText('成功 2 条');
   // 预期 2：两状态均回 submitted，勾选清除
   assert.ok(items.every(it => t_readState(f, it.id).status === 'submitted'), '两状态均回 submitted，勾选清除');
-  await expect(f.page.locator(t_SEL.listCheckedInputs)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.listCheckedInputs), "两状态均回 submitted，勾选清除：f.page.locator(t_SEL.listCheckedInputs)").toHaveCount(0);
 });
 
 /** 场景：已计划条目批量移出计划回已接受，结果提示成功数且勾选清除。单号 REQ-20261021-001。 单号 REQ-20260908-010（来源 planned-state.test.mjs）。 */
@@ -103,10 +103,10 @@ test('SC-REQ-BATCH-05 批量移出计划', async t => {
   await f.page.locator(t_SEL.selectAllButton).click();
   await f.page.locator(t_SEL.planRemoveButton).click();
   // 预期 1：结果提示「成功 2 条」
-  await expect(f.page.locator(t_SEL.batchResult)).toContainText('成功 2 条');
+  await expect(f.page.locator(t_SEL.batchResult), "结果提示「成功 2 条」：f.page.locator(t_SEL.batchResult)").toContainText('成功 2 条');
   // 预期 2：两状态均回 accepted，勾选清除
   assert.ok(items.every(it => t_readState(f, it.id).status === 'accepted'), '两状态均回 accepted，勾选清除');
-  await expect(f.page.locator(t_SEL.listCheckedInputs)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.listCheckedInputs), "两状态均回 accepted，勾选清除：f.page.locator(t_SEL.listCheckedInputs)").toHaveCount(0);
 });
 
 /** 场景：批量接受部分失败保留失败项勾选，重试只补做失败条目且成功项不重复写。单号 REQ-20261021-001。 单号 REQ-20260906-017（来源 accept-ui.test.mjs）。 */
@@ -119,16 +119,16 @@ test('SC-REQ-BATCH-06 批量部分失败并只重试失败项', async t => {
   await f.page.locator(t_SEL.selectAllButton).click();
   await f.page.locator(t_SEL.acceptSelectedButton).click();
   // 预期 1：首次提示「成功 1 条，失败 1 条」且含失败原因
-  await expect(f.page.locator(t_SEL.batchResult)).toContainText('成功 1 条，失败 1 条');
-  await expect(f.page.locator(t_SEL.batchResult)).toContainText('第二项暂不可用');
+  await expect(f.page.locator(t_SEL.batchResult), "首次提示「成功 1 条，失败 1 条」且含失败原因：f.page.locator(t_SEL.batchResult)").toContainText('成功 1 条，失败 1 条');
+  await expect(f.page.locator(t_SEL.batchResult), "首次提示「成功 1 条，失败 1 条」且含失败原因：f.page.locator(t_SEL.batchResult)").toContainText('第二项暂不可用');
   // 预期 2：甲不回滚（accepted），乙保留原状态与勾选
   assert.equal(t_readState(f, a.id).status, 'accepted', '甲不回滚（accepted），乙保留原状态与勾选');
   assert.equal(t_readState(f, b.id).status, 'submitted', '批量部分失败并只重试失败项');
-  await expect(t_row(f, b.id).getByRole('checkbox')).toBeChecked();
+  await expect(t_row(f, b.id).getByRole('checkbox'), "甲不回滚（accepted），乙保留原状态与勾选：t_row(f, b.id).getByRole('checkbox')").toBeChecked();
   // 输入：③ 不重新勾选，再点「接受所选」只重试乙
   await f.page.locator(t_SEL.acceptSelectedButton).click();
   // 预期 3：重试后乙 accepted，甲的 POST 仍只有 1 次（不重复写）
-  await expect.poll(() => t_readState(f, b.id).status).toBe('accepted');
+  await expect.poll(() => t_readState(f, b.id).status, { message: "重试后乙 accepted，甲的 POST 仍只有 1 次（不重复写）：() => t_readState(f, b.id).status" }).toBe('accepted');
   assert.equal(f.requests('POST', `/api/item/${a.id}/status`).length, 1, '批量部分失败并只重试失败项');
   assert.equal(f.requests('POST', `/api/item/${b.id}/status`).length, 2, '批量部分失败并只重试失败项');
 });
@@ -143,30 +143,30 @@ test('SC-REQ-BATCH-07 档位选择隔离和非选择档隐藏控件', async t =>
   // 输入：② 切已接受档勾选 002
   await t_lane(f, 'accepted');
   // 预期 1：跨档切换后选择条隐藏（选择不跨档泄漏）
-  await expect(f.page.locator(t_SEL.selectionBar)).toBeHidden();
+  await expect(f.page.locator(t_SEL.selectionBar), "跨档切换后选择条隐藏（选择不跨档泄漏）：f.page.locator(t_SEL.selectionBar)").toBeHidden();
   await t_row(f, b.id).getByRole('checkbox').check();
   // 预期 2：已接受档动作组随选择显隐（有「移入计划」、无「接受所选」）
-  await expect(f.page.locator(t_SEL.planAddButton)).toBeVisible();
-  await expect(f.page.locator(t_SEL.acceptSelectedButton)).toBeHidden();
+  await expect(f.page.locator(t_SEL.planAddButton), "已接受档动作组随选择显隐（有「移入计划」、无「接受所选」）：f.page.locator(t_SEL.planAddButton)").toBeVisible();
+  await expect(f.page.locator(t_SEL.acceptSelectedButton), "已接受档动作组随选择显隐（有「移入计划」、无「接受所选」）：f.page.locator(t_SEL.acceptSelectedButton)").toBeHidden();
   // 输入：③ 切回待接受档看 001
   await t_lane(f, 'submitted');
   // 预期 3：选择桶按档位隔离互不覆盖（回待接受档 001 仍勾选）
-  await expect(t_row(f, a.id).getByRole('checkbox')).toBeChecked();
+  await expect(t_row(f, a.id).getByRole('checkbox'), "选择桶按档位隔离互不覆盖（回待接受档 001 仍勾选）：t_row(f, a.id).getByRole('checkbox')").toBeChecked();
   // 输入：③b 切已接受档点「全不选」——只清当前档
   await t_lane(f, 'accepted');
   await f.page.locator(t_SEL.selectNoneButton).click();
   // 预期 3b：已接受档清空、动作条隐藏
-  await expect(f.page.locator(t_SEL.selectionBar)).toBeHidden();
-  await expect(t_row(f, b.id).getByRole('checkbox')).not.toBeChecked();
+  await expect(f.page.locator(t_SEL.selectionBar), "已接受档清空、动作条隐藏：f.page.locator(t_SEL.selectionBar)").toBeHidden();
+  await expect(t_row(f, b.id).getByRole('checkbox'), "已接受档清空、动作条隐藏：t_row(f, b.id).getByRole('checkbox')").not.toBeChecked();
   // 输入：③c 切回待接受档
   await t_lane(f, 'submitted');
   // 预期 3c：清空仅当前档——待接受档 001 的勾选不受其他档全不选影响
-  await expect(t_row(f, a.id).getByRole('checkbox')).toBeChecked();
+  await expect(t_row(f, a.id).getByRole('checkbox'), "清空仅当前档——待接受档 001 的勾选不受其他档全不选影响：t_row(f, a.id).getByRole('checkbox')").toBeChecked();
   // 输入：④ 切开发中档
   await t_lane(f, 'developing');
   // 预期 4：开发中档整体隐藏批量选择控件
-  await expect(f.page.locator(t_SEL.selectAllButton)).toBeHidden();
-  await expect(f.page.locator(t_SEL.selectionBar)).toBeHidden();
+  await expect(f.page.locator(t_SEL.selectAllButton), "开发中档整体隐藏批量选择控件：f.page.locator(t_SEL.selectAllButton)").toBeHidden();
+  await expect(f.page.locator(t_SEL.selectionBar), "开发中档整体隐藏批量选择控件：f.page.locator(t_SEL.selectionBar)").toBeHidden();
 });
 
 /** 场景：批量接受在途时接受按钮与勾选框禁用，强制触发不产生第二个请求，放行后最终 accepted。单号 REQ-20261021-001。 单号 REQ-20260908-027（来源 selection-lane-scope.test.mjs）。 */
@@ -181,16 +181,16 @@ test('SC-REQ-BATCH-08 批量接受在途禁止重复操作', async t => {
     await f.page.locator(t_SEL.selectAllButton).click();
     await f.page.locator(t_SEL.acceptSelectedButton).click();
     // 预期 1：在途期间接受按钮与勾选框禁用
-    await expect(f.page.locator(t_SEL.acceptSelectedButton)).toBeDisabled();
-    await expect(t_row(f, a.id).getByRole('checkbox')).toBeDisabled();
+    await expect(f.page.locator(t_SEL.acceptSelectedButton), "在途期间接受按钮与勾选框禁用：f.page.locator(t_SEL.acceptSelectedButton)").toBeDisabled();
+    await expect(t_row(f, a.id).getByRole('checkbox'), "在途期间接受按钮与勾选框禁用：t_row(f, a.id).getByRole('checkbox')").toBeDisabled();
     // 输入：② 在按钮禁用状态下再用 dispatchEvent 强制点击一次
     await f.page.locator(t_SEL.acceptSelectedButton).dispatchEvent('click');
     // 预期 2：强制点击不产生第二个 POST（仅 1 次）
-    await expect.poll(() => f.requests('POST', `/api/item/${a.id}/status`).length).toBe(1);
+    await expect.poll(() => f.requests('POST', `/api/item/${a.id}/status`).length, { message: "强制点击不产生第二个 POST（仅 1 次）：() => f.requests('POST', `/api/item/${a.id}/status`).length" }).toBe(1);
     // 输入：③ 释放闸门放行请求
   } finally { gate.resolve(); }
   // 预期 3：放行后条目最终 accepted
-  await expect.poll(() => t_readState(f, a.id).status).toBe('accepted');
+  await expect.poll(() => t_readState(f, a.id).status, { message: "放行后条目最终 accepted：() => t_readState(f, a.id).status" }).toBe('accepted');
 });
 
 /**
@@ -207,13 +207,13 @@ test('SC-REQ-BATCH-09 文件写入部分失败与精确重试', async t => {
   try {
     await f.page.locator(t_SEL.selectAllButton).click();
     await f.page.locator(t_SEL.acceptSelectedButton).click();
-    await expect(f.page.locator(t_SEL.batchResult)).toContainText('成功 1 条，失败 1 条');
+    await expect(f.page.locator(t_SEL.batchResult), "SC-REQ-BATCH-09 文件写入部分失败与精确重试：f.page.locator(t_SEL.batchResult)").toContainText('成功 1 条，失败 1 条');
     assert.equal(t_readState(f, a.id).status, 'accepted', '成功项不应回滚');
     assert.equal(f.environment.fs.readTextFile(file), before, '失败项状态和历史必须逐字不变');
-    await expect(t_row(f, b.id).getByRole('checkbox')).toBeChecked();
+    await expect(t_row(f, b.id).getByRole('checkbox'), "SC-REQ-BATCH-09 文件写入部分失败与精确重试：t_row(f, b.id).getByRole('checkbox')").toBeChecked();
   } finally { remove(); }
   await f.page.locator(t_SEL.acceptSelectedButton).click();
-  await expect.poll(() => t_readState(f, b.id).status).toBe('accepted');
+  await expect.poll(() => t_readState(f, b.id).status, { message: "SC-REQ-BATCH-09 文件写入部分失败与精确重试：() => t_readState(f, b.id).status" }).toBe('accepted');
   assert.equal(t_readState(f, a.id).history.length, 1, '成功项只记录一次流转');
   assert.equal(t_readState(f, b.id).history.length, 1, '失败尝试不得计入历史');
   assert.equal(f.requests('POST', `/api/item/${a.id}/status`).length, 1, '成功项不能重复请求');
@@ -240,10 +240,10 @@ test('SC-REQ-BATCH-10 切项目停止剩余批量请求', async t => {
   await f.environment.http.injectFault({ method: 'POST', path: /\/api\/item\/[^/]+\/status$/, phase: 'response', wait: gate.promise, once: true });
   try {
     await f.page.locator(t_SEL.selectAllButton).click(); await f.page.locator(t_SEL.acceptSelectedButton).click();
-    await expect.poll(() => f.requests('POST', /\/status$/).length).toBe(1);
-    await f.page.locator('#projectSel').selectOption(other); await expect(f.page.locator(t_SEL.reqRows)).toHaveCount(0);
-    gate.resolve(); await expect.poll(() => f.requests('POST', /\/status$/).filter(r => !!r.response).length).toBe(1);
-    await expect(f.page.locator(t_SEL.listCheckedInputs)).toHaveCount(0);
+    await expect.poll(() => f.requests('POST', /\/status$/).length, { message: "SC-REQ-BATCH-10 切项目停止剩余批量请求：() => f.requests('POST', /\\/status$/).length" }).toBe(1);
+    await f.page.locator('#projectSel').selectOption(other); await expect(f.page.locator(t_SEL.reqRows), "SC-REQ-BATCH-10 切项目停止剩余批量请求：f.page.locator(t_SEL.reqRows)").toHaveCount(0);
+    gate.resolve(); await expect.poll(() => f.requests('POST', /\/status$/).filter(r => !!r.response).length, { message: "SC-REQ-BATCH-10 切项目停止剩余批量请求：() => f.requests('POST', /\\/status$/).filter(r => !!r.response).length" }).toBe(1);
+    await expect(f.page.locator(t_SEL.listCheckedInputs), "SC-REQ-BATCH-10 切项目停止剩余批量请求：f.page.locator(t_SEL.listCheckedInputs)").toHaveCount(0);
     assert.equal(items.filter(a => t_readState(f, a.id).status === 'accepted').length, 1, '只应接受已经发出的首条');
     assert.equal(items.filter(a => t_readState(f, a.id).status === 'submitted').length, 2, '切项目应阻止未发出的两条');
     assert.equal(f.requests('POST', /\/status$/).length, 1, '旧批量任务不能在新项目继续请求');

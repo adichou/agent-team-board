@@ -17,13 +17,13 @@ test('SC-REQ-RICH-02 Mermaid真实渲染与缓存重开', async t => {
   await t_openItem(f, a.id);
   await f.page.locator(t_drawerTab('design.md')).click();
   // 预期 1：真实 vendor 懒加载后生成 SVG 且含图内文本
-  await expect(f.page.locator(`${t_SEL.docView} .md-mermaid svg`)).toHaveCount(1, { timeout: 15_000 });
-  await expect(f.page.locator(`${t_SEL.docView} .md-mermaid`)).toContainText('开始');
+  await expect(f.page.locator(`${t_SEL.docView} .md-mermaid svg`), "真实 vendor 懒加载后生成 SVG 且含图内文本：f.page.locator(`${t_SEL.docView} .md-mermaid svg`)").toHaveCount(1, { timeout: 15_000 });
+  await expect(f.page.locator(`${t_SEL.docView} .md-mermaid`), "真实 vendor 懒加载后生成 SVG 且含图内文本：f.page.locator(`${t_SEL.docView} .md-mermaid`)").toContainText('开始');
   // 输入：切「信息」页签再切回设计
   await f.page.locator(t_drawerTab('info')).click();
   await f.page.locator(t_drawerTab('design.md')).click();
   // 预期 2：重开无重复容器或源码裸块，文档缓存不重复读取
-  await expect(f.page.locator(`${t_SEL.docView} .md-mermaid svg`)).toHaveCount(1);
+  await expect(f.page.locator(`${t_SEL.docView} .md-mermaid svg`), "重开无重复容器或源码裸块，文档缓存不重复读取：f.page.locator(`${t_SEL.docView} .md-mermaid svg`)").toHaveCount(1);
   assert.equal(f.requests('GET', `/api/item/${a.id}/doc/design.md`).length, 1, '文档缓存重开不重复读取');
   // 输入：记录浅色外观的渲染产物，切换系统外观为深色后重渲染
   const lightSvg = await f.page.locator(`${t_SEL.docView} .md-mermaid svg`).first().evaluate(el => el.outerHTML);
@@ -31,7 +31,7 @@ test('SC-REQ-RICH-02 Mermaid真实渲染与缓存重开', async t => {
   await f.page.locator(t_drawerTab('info')).click();
   await f.page.locator(t_drawerTab('design.md')).click();
   // 预期 3：深色外观下重渲染取深色主题（同图渲染产物随外观切换变化）
-  await expect(f.page.locator(`${t_SEL.docView} .md-mermaid svg`)).toHaveCount(1, { timeout: 15_000 });
+  await expect(f.page.locator(`${t_SEL.docView} .md-mermaid svg`), "深色外观下重渲染取深色主题（同图渲染产物随外观切换变化）：f.page.locator(`${t_SEL.docView} .md-mermaid svg`)").toHaveCount(1, { timeout: 15_000 });
   const darkSvg = await f.page.locator(`${t_SEL.docView} .md-mermaid svg`).first().evaluate(el => el.outerHTML);
   assert.notEqual(darkSvg, lightSvg, '深浅色外观切换后 Mermaid 渲染配色应随外观自适应');
 });
@@ -44,11 +44,11 @@ test('SC-REQ-RICH-03 Mermaid解析失败源码回退', async t => {
   await t_openItem(f, a.id);
   await f.page.locator(t_drawerTab('design.md')).click();
   // 预期 1：真实库拒绝后给出可读失败原因并保留源码
-  await expect(f.page.locator(t_SEL.docView)).toContainText(/图表.*失败|渲染失败/, { timeout: 15_000 });
-  await expect(f.page.locator(`${t_SEL.docView} pre`)).toContainText('this is not a valid diagram');
+  await expect(f.page.locator(t_SEL.docView), "真实库拒绝后给出可读失败原因并保留源码：f.page.locator(t_SEL.docView)").toContainText(/图表.*失败|渲染失败/, { timeout: 15_000 });
+  await expect(f.page.locator(`${t_SEL.docView} pre`), "真实库拒绝后给出可读失败原因并保留源码：f.page.locator(`${t_SEL.docView} pre`)").toContainText('this is not a valid diagram');
   // 预期 2：不让页面失去操作能力——抽屉可正常关闭
   await f.page.locator(t_SEL.drawerCloseButton).click();
-  await expect(f.page.locator(t_SEL.drawerTitle)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.drawerTitle), "不让页面失去操作能力——抽屉可正常关闭：f.page.locator(t_SEL.drawerTitle)").toHaveCount(0);
 });
 
 /**
@@ -65,16 +65,16 @@ test('SC-REQ-RICH-04 大写图表降级与普通代码共存', async t => {
   f.page.on('pageerror', collect); t.after(() => f.page.off('pageerror', collect));
   await t_openItem(f, a.id); await f.page.locator(t_drawerTab('design.md')).click();
   for (let pass = 0; pass < 2; pass++) {
-    await expect(f.page.locator(`${t_SEL.docView} .md-mermaid svg`)).toHaveCount(1, { timeout: 15_000 });
-    await expect(f.page.locator(`${t_SEL.docView} .md-diagram-fallback`)).toHaveCount(1);
-    await expect(f.page.locator(`${t_SEL.docView} .md-diagram-note`)).toContainText('PlantUML');
-    await expect(f.page.locator(`${t_SEL.docView} [data-md-keep]`)).toHaveText('@startuml\nAlice -> Bob: hello\n@enduml');
-    await expect(f.page.locator(`${t_SEL.docView} code.language-javascript`)).toHaveText('const x = "<b>用户代码</b>";');
-    await expect(f.page.locator(`${t_SEL.docView} code b`)).toHaveCount(0);
+    await expect(f.page.locator(`${t_SEL.docView} .md-mermaid svg`), "SC-REQ-RICH-04 大写图表降级与普通代码共存：f.page.locator(`${t_SEL.docView} .md-mermaid svg`)").toHaveCount(1, { timeout: 15_000 });
+    await expect(f.page.locator(`${t_SEL.docView} .md-diagram-fallback`), "SC-REQ-RICH-04 大写图表降级与普通代码共存：f.page.locator(`${t_SEL.docView} .md-diagram-fallback`)").toHaveCount(1);
+    await expect(f.page.locator(`${t_SEL.docView} .md-diagram-note`), "SC-REQ-RICH-04 大写图表降级与普通代码共存：f.page.locator(`${t_SEL.docView} .md-diagram-note`)").toContainText('PlantUML');
+    await expect(f.page.locator(`${t_SEL.docView} [data-md-keep]`), "SC-REQ-RICH-04 大写图表降级与普通代码共存：f.page.locator(`${t_SEL.docView} [data-md-keep]`)").toHaveText('@startuml\nAlice -> Bob: hello\n@enduml');
+    await expect(f.page.locator(`${t_SEL.docView} code.language-javascript`), "SC-REQ-RICH-04 大写图表降级与普通代码共存：f.page.locator(`${t_SEL.docView} code.language-javascript`)").toHaveText('const x = "<b>用户代码</b>";');
+    await expect(f.page.locator(`${t_SEL.docView} code b`), "SC-REQ-RICH-04 大写图表降级与普通代码共存：f.page.locator(`${t_SEL.docView} code b`)").toHaveCount(0);
     await f.page.locator(t_drawerTab('info')).click(); await f.page.locator(t_drawerTab('design.md')).click();
   }
   assert.equal(f.requests('GET', `/api/item/${a.id}/doc/design.md`).length, 1, '重开应复用原文缓存');
-  await f.page.locator(t_SEL.drawerCloseButton).click(); await expect(f.page.locator(t_SEL.drawerTitle)).toHaveCount(0);
+  await f.page.locator(t_SEL.drawerCloseButton).click(); await expect(f.page.locator(t_SEL.drawerTitle), "SC-REQ-RICH-04 大写图表降级与普通代码共存：f.page.locator(t_SEL.drawerTitle)").toHaveCount(0);
   assert.deepEqual(errors, [], '图表、普通代码及关闭后的无文档容器均不能使页面抛错');
   assert.equal(f.requests('POST', /./).length, 0, '渲染及重开不能修改文档');
 });
@@ -92,13 +92,13 @@ test('SC-REQ-RICH-05 图表资源失败回退与重开', async t => {
   const remove = await f.environment.http.injectFault({ method: 'GET', path: '/mermaid.min.js', phase: 'response', status: 503, body: '图表资源离线', once: true });
   try {
     await t_openItem(f, a.id); await f.page.locator(t_drawerTab('design.md')).click();
-    await expect(f.page.locator(t_SEL.docView)).toContainText('Mermaid 渲染库加载失败');
-    await expect(f.page.locator(`${t_SEL.docView} [data-md-keep]`)).toHaveCount(1);
-    await expect(f.page.locator(`${t_SEL.docView} pre`)).toHaveText('flowchart TD\n A --> B');
-    await f.page.locator(t_drawerTab('README.md')).click(); await expect(f.page.locator(t_SEL.docView)).toContainText(a.title);
+    await expect(f.page.locator(t_SEL.docView), "SC-REQ-RICH-05 图表资源失败回退与重开：f.page.locator(t_SEL.docView)").toContainText('Mermaid 渲染库加载失败');
+    await expect(f.page.locator(`${t_SEL.docView} [data-md-keep]`), "SC-REQ-RICH-05 图表资源失败回退与重开：f.page.locator(`${t_SEL.docView} [data-md-keep]`)").toHaveCount(1);
+    await expect(f.page.locator(`${t_SEL.docView} pre`), "SC-REQ-RICH-05 图表资源失败回退与重开：f.page.locator(`${t_SEL.docView} pre`)").toHaveText('flowchart TD\n A --> B');
+    await f.page.locator(t_drawerTab('README.md')).click(); await expect(f.page.locator(t_SEL.docView), "SC-REQ-RICH-05 图表资源失败回退与重开：f.page.locator(t_SEL.docView)").toContainText(a.title);
     await f.page.locator(t_drawerTab('design.md')).click();
-    await expect(f.page.locator(`${t_SEL.docView} .md-diagram-fallback`)).toHaveCount(1);
-    await f.page.locator(t_SEL.drawerCloseButton).click(); await expect(f.page.locator(t_SEL.drawerTitle)).toHaveCount(0);
+    await expect(f.page.locator(`${t_SEL.docView} .md-diagram-fallback`), "SC-REQ-RICH-05 图表资源失败回退与重开：f.page.locator(`${t_SEL.docView} .md-diagram-fallback`)").toHaveCount(1);
+    await f.page.locator(t_SEL.drawerCloseButton).click(); await expect(f.page.locator(t_SEL.drawerTitle), "SC-REQ-RICH-05 图表资源失败回退与重开：f.page.locator(t_SEL.drawerTitle)").toHaveCount(0);
     assert.equal(f.requests('POST', /./).length, 0, '资源失败不能写业务数据');
   } finally { remove(); }
 });
@@ -116,13 +116,13 @@ test('SC-REQ-RICH-06 加载中图表缓存回填', async t => {
   await f.environment.http.injectFault({ method: 'GET', path: '/mermaid.min.js', phase: 'response', wait: gate.promise, once: true });
   try {
     await t_openItem(f, a.id); await f.page.locator(t_drawerTab('design.md')).click();
-    await expect(f.page.locator(`${t_SEL.docView} .md-mermaid[data-pending]`)).toHaveCount(1);
+    await expect(f.page.locator(`${t_SEL.docView} .md-mermaid[data-pending]`), "SC-REQ-RICH-06 加载中图表缓存回填：f.page.locator(`${t_SEL.docView} .md-mermaid[data-pending]`)").toHaveCount(1);
     await f.page.locator(t_drawerTab('info')).click(); await f.page.locator(t_drawerTab('design.md')).click();
-    await expect(f.page.locator(`${t_SEL.docView} .md-mermaid[data-pending]`)).toHaveCount(1);
-    gate.resolve(); await expect(f.page.locator(`${t_SEL.docView} .md-mermaid svg`)).toHaveCount(1, { timeout: 15_000 });
-    await expect(f.page.locator(`${t_SEL.docView} .md-mermaid[data-pending]`)).toHaveCount(0);
+    await expect(f.page.locator(`${t_SEL.docView} .md-mermaid[data-pending]`), "SC-REQ-RICH-06 加载中图表缓存回填：f.page.locator(`${t_SEL.docView} .md-mermaid[data-pending]`)").toHaveCount(1);
+    gate.resolve(); await expect(f.page.locator(`${t_SEL.docView} .md-mermaid svg`), "SC-REQ-RICH-06 加载中图表缓存回填：f.page.locator(`${t_SEL.docView} .md-mermaid svg`)").toHaveCount(1, { timeout: 15_000 });
+    await expect(f.page.locator(`${t_SEL.docView} .md-mermaid[data-pending]`), "SC-REQ-RICH-06 加载中图表缓存回填：f.page.locator(`${t_SEL.docView} .md-mermaid[data-pending]`)").toHaveCount(0);
     await f.page.locator(t_drawerTab('info')).click(); await f.page.locator(t_drawerTab('design.md')).click();
-    await expect(f.page.locator(`${t_SEL.docView} .md-mermaid svg`)).toHaveCount(1);
+    await expect(f.page.locator(`${t_SEL.docView} .md-mermaid svg`), "SC-REQ-RICH-06 加载中图表缓存回填：f.page.locator(`${t_SEL.docView} .md-mermaid svg`)").toHaveCount(1);
     assert.equal(f.requests('GET', '/mermaid.min.js').length, 1, '并发待渲染应共享真实库加载');
     assert.equal(f.requests('GET', `/api/item/${a.id}/doc/design.md`).length, 1, '重开应使用文档缓存');
     assert.equal(f.requests('POST', /./).length, 0, '图表缓存恢复不能保存文档');

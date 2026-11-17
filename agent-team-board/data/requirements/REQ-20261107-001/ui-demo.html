@@ -108,14 +108,14 @@
   .cr-error .why { color: var(--muted); font-size: 12px; margin-top: 2px; }
 
   /* ---------- 运行全部工具栏与失败导航（头部标题右侧宿主） ---------- */
-  .d-tools { display: inline-flex; flex: none; }
+  .d-tools { display: inline-flex; flex: none; max-width: 62%; min-width: 0; }
   .d-tools:empty { display: none; }
   .cr-toolbar {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+    display: flex; align-items: center; flex-wrap: nowrap; gap: 10px; min-width: 0;
     font-size: 12.5px;
   }
-  .cr-toolbar .cr-runall { font-size: 12.5px; padding: 3px 12px; color: var(--accent); border-color: var(--accent); font-weight: 600; }
-  .cr-toolbar .cr-runall-status { color: var(--muted); }
+  .cr-toolbar .cr-runall { font-size: 12.5px; padding: 3px 12px; color: var(--accent); border-color: var(--accent); font-weight: 600; white-space: nowrap; }
+  .cr-toolbar .cr-runall-status { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .cr-toolbar .cr-nav { display: inline-flex; align-items: center; gap: 6px; }
   .cr-toolbar .cr-nav.hidden { display: none; }
   .cr-toolbar .cr-nav-btn { font-size: 13px; padding: 2px 9px; line-height: 1.4; }
@@ -180,7 +180,9 @@
     用于观察状态流转与错误详情弹层；真实实现将调用 <code>node --test --test-name-pattern … &lt;测试文件&gt;</code>。
     头部需求标题右侧的「运行全部」按文档顺序逐卡运行全部可运行 JS 用例（每卡同样采用上方所选模拟结果——
     选择失败类结果可体验 ↑／↓ 失败导航：循环定位、滚动居中与高亮；选择「通过」可体验全部通过态；
-    切走页签工具栏即消失，切回随重渲染恢复）。
+    切走页签工具栏即消失，切回随重渲染恢复）。「测试覆盖率」页签按 Markdown 预览展示报告
+  （或空态指引），头部「生成覆盖率报告」模拟内置覆盖率整体运行与留痕提交回执（真实实现
+    落条目目录 coverage-report.md 并自动提交，重新生成覆盖并再次提交）。
     运行结果不改变条目状态，不能替代全量测试。
   </p>
 
@@ -195,6 +197,7 @@
       <button data-tab="other">需求说明</button>
       <button data-tab="other">设计</button>
       <button data-tab="cases" class="active">测试用例</button>
+      <button data-tab="coverage">测试覆盖率</button>
       <button data-tab="other">测试报告</button>
     </div>
     <div class="d-body" id="docBody"><!-- 场景内容由脚本注入 --></div>
@@ -536,13 +539,83 @@
     if (!btn) return;
     this.querySelectorAll('button').forEach(function (b) { b.classList.toggle('active', b === btn); });
     if (btn.dataset.tab === 'cases') renderScene();
+    else if (btn.dataset.tab === 'coverage') renderCoverageScene();
     else {
       var host = document.querySelector('[data-tools-host]');
       if (host) host.replaceChildren();   // 切走页签即清空头部工具栏（与真实实现口径一致）
       docBody.className = 'd-body placeholder';
-      docBody.innerHTML = '<div>演示仅覆盖「测试用例」页签；其余页签行为不变（点击上方「测试用例」返回）。</div>';
+      docBody.innerHTML = '<div>演示仅覆盖「测试用例」「测试覆盖率」页签；其余页签行为不变。</div>';
     }
   });
+
+  /* ================= 测试覆盖率页签（演示模拟） ================= */
+  var demoReport = null; // 未生成 → null（空态）
+
+  function renderCoverageScene() {
+    docBody.className = 'd-body';
+    docBody.innerHTML = '';
+    if (demoReport == null) {
+      var empty = document.createElement('p');
+      empty.className = 'muted';
+      empty.setAttribute('data-coverage-empty', '1');
+      empty.textContent = '尚未生成覆盖率报告';
+      docBody.appendChild(empty);
+      var hint = document.createElement('p');
+      hint.className = 'muted';
+      hint.textContent = '点击右上「生成覆盖率报告」按钮，运行测试用例页签引用的测试文件并生成报告';
+      docBody.appendChild(hint);
+    } else {
+      // Markdown 预览示意：仅「运行输出」（覆盖率表）与「标准错误输出」两节（与真实报告形态对齐）
+      var md = document.createElement('div');
+      md.className = 'md coverage-report';
+      var sections = demoReport.split(/^## /m).filter(function (s) { return s.trim(); });
+      sections.forEach(function (section) {
+        var title = section.split('\n')[0].trim();
+        var body = section.slice(title.length + 1).replace(/^\s*````text\n?/, '').replace(/````\s*$/, '').trim();
+        md.appendChild(Object.assign(document.createElement('p'), { textContent: title }));
+        var pre = document.createElement('pre');
+        pre.style.cssText = 'border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:10px 12px;font-size:12px;line-height:1.6;overflow:auto;white-space:pre;margin:0 0 .8em';
+        pre.textContent = body || '（无）';
+        md.appendChild(pre);
+      });
+      docBody.appendChild(md);
+    }
+    var host = document.querySelector('[data-tools-host]');
+    if (!host) return;
+    host.replaceChildren();
+    var bar = document.createElement('div');
+    bar.className = 'cr-toolbar';
+    bar.innerHTML =
+      '<button class="cr-coverage" type="button" title="运行涉及的测试文件并按 Node 内置覆盖率机制生成报告（演示模拟）">生成覆盖率报告</button>';
+    var genBtn = bar.querySelector('.cr-coverage');
+    genBtn.addEventListener('click', function () {
+      if (genBtn.disabled) return;
+      genBtn.disabled = true;
+      genBtn.textContent = '生成中…';
+      setTimeout(function () {
+        demoReport = [
+          '## 运行输出',
+          '',
+          '# start of coverage report',
+          '# ------------------------------------------------------------------------------',
+          '# file                                      | line % | branch % | funcs % | uncovered lines',
+          '# ------------------------------------------------------------------------------',
+          '# scripts/lib/case-run.mjs                  | 100.00 |   100.00 |  100.00 |',
+          '# scripts/web/case-ref.js                   |  96.40 |    92.30 |  100.00 | 120-121',
+          '# all files                                 |  98.20 |    96.10 |  100.00 |',
+          '# end of coverage report',
+          '',
+          '## 标准错误输出',
+          '',
+          '（演示数据；真实实现自动提交入库，运行输出仅保留覆盖率表）'
+        ].join('\n');
+        genBtn.disabled = false;
+        genBtn.textContent = '已生成并提交demo0' + Math.floor(Math.random() * 90 + 10);
+        renderCoverageScene();
+      }, 1200);
+    });
+    host.appendChild(bar);
+  }
 
   /* ================= JS 单用例模拟运行（单跑与运行全部共用结果应用） ================= */
   var runOutSel = document.getElementById('runOutSel');
@@ -592,6 +665,7 @@
     bar.className = 'cr-toolbar';
     bar.innerHTML =
       '<button class="cr-runall" type="button">运行全部</button>' +
+      '<button class="cr-coverage" type="button" title="运行涉及的测试文件并按 Node 内置覆盖率机制生成报告（演示模拟）">生成覆盖率报告</button>' +
       '<span class="cr-runall-status"></span>' +
       '<span class="cr-nav hidden">' +
       '<button class="cr-nav-btn cr-nav-prev" type="button" title="上一个失败用例">↑</button>' +
@@ -599,9 +673,32 @@
       '<button class="cr-nav-btn cr-nav-next" type="button" title="下一个失败用例">↓</button>' +
       '</span>';
     bar.querySelector('.cr-runall').addEventListener('click', function () { startRunAll(bar); });
+    bar.querySelector('.cr-coverage').addEventListener('click', function () { startCoverage(bar); });
     bar.querySelector('.cr-nav-prev').addEventListener('click', function () { navigateFailure(bar, -1); });
     bar.querySelector('.cr-nav-next').addEventListener('click', function () { navigateFailure(bar, 1); });
     return bar;
+  }
+
+  // 生成覆盖率报告（演示模拟：整体运行 + 报告落条目目录并留痕提交由服务端承担，此处仅演示
+  // 互斥禁用与状态回执；重复点击内容相同则提示无差异跳过）。
+  function startCoverage(bar) {
+    if (bar.dataset.running === '1') return;
+    bar.dataset.running = '1';
+    var runAll = bar.querySelector('.cr-runall');
+    var cov = bar.querySelector('.cr-coverage');
+    var status = bar.querySelector('.cr-runall-status');
+    runAll.disabled = true;
+    cov.disabled = true;
+    status.textContent = '覆盖率报告生成中…';
+    setTimeout(function () {
+      runAll.disabled = false;
+      cov.disabled = false;
+      status.textContent = bar.dataset.covered === '1'
+        ? '覆盖率报告已生成（内容无差异，未重复提交）'
+        : '覆盖率报告已生成并提交 demo01a（演示模拟）';
+      bar.dataset.covered = '1';
+      bar.dataset.running = '';
+    }, 1200);
   }
 
   // 存在可运行卡时把工具栏挂进头部标题右侧宿主（无 runnable 卡不显示）；场景切换先清空宿主。
@@ -631,6 +728,7 @@
     nav.classList.add('hidden');
     navStatus.textContent = '';
     bar._current = null;
+    bar.querySelector('.cr-coverage').disabled = true; // 与覆盖率生成互斥
     runAll.disabled = true;
     runAll.classList.add('running');
     runAll.textContent = '运行中…';
@@ -640,6 +738,7 @@
       if (i >= cards.length) {
         bar.dataset.running = '';
         runAll.disabled = false;
+        bar.querySelector('.cr-coverage').disabled = false;
         runAll.classList.remove('running');
         runAll.textContent = '运行全部';
         var failed = runnableCards().filter(function (el) { return el.dataset.result === 'failed'; });

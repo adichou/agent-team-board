@@ -27,7 +27,7 @@ test('SC-SITE-07 空开发面板启动按钮禁用态视觉', async t => {
   const f = await t_openDevelop(t, t_boardData({ items: [] }));
   const btn = f.page.locator('#devStart');
   // 预期 1：按钮禁用且 title 原因保留
-  await expect(btn).toBeDisabled();
+  await expect(btn, "按钮禁用且 title 原因保留：btn").toBeDisabled();
   const v = await f_visualOf(btn);
   assert.match(v.title, /暂无已计划候选/, `禁用时 title 原因保留：${v.title}`);
   // 预期 2：半透明 + not-allowed 光标（用户可见的禁用反馈）
@@ -52,7 +52,7 @@ test('SC-SITE-08 终态启动新一轮按钮禁用态视觉', async t => {
     t_seedRun(fs, { phase: 'reported' });
   } }));
   const next = dev.page.locator('#batchNext');
-  await expect(next).toBeDisabled();
+  await expect(next, "SC-SITE-08 终态启动新一轮按钮禁用态视觉：next").toBeDisabled();
   // 预期 1：开发「启动新一轮」禁用 + title 原因保留 + 通用禁用态视觉
   const dv = await f_visualOf(next);
   assert.match(dv.title, /暂无已计划候选/, `禁用时 title 原因保留：${dv.title}`);
@@ -67,7 +67,7 @@ test('SC-SITE-08 终态启动新一轮按钮禁用态视觉', async t => {
   } }));
   const rfNext = refine.page.locator('#refineNext');
   // 预期 2：分析「启动新一轮」禁用 + title 原因保留 + 通用禁用态视觉
-  await expect(rfNext).toBeDisabled();
+  await expect(rfNext, "分析「启动新一轮」禁用 + title 原因保留 + 通用禁用态视觉：rfNext").toBeDisabled();
   const rv = await f_visualOf(rfNext);
   assert.match(rv.title, /暂无可完善候选/, `禁用时 title 原因保留：${rv.title}`);
   assert.ok(rv.opacity > 0 && rv.opacity < 1, `分析轮禁用态应为半透明（opacity=${rv.opacity}）`);

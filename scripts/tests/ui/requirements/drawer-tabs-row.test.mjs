@@ -28,9 +28,9 @@ test('SC-REQ-TABSROW-01 页签行收进单号行', async t => {
   const a = t_item(1, { docs: f_FULL_DOCS }), f = await t_openReqBoard(t, t_boardData({ items: [a] }));
   await t_openItem(f, a.id);
   // 预期 1：页签 nav 在单号行 .card-top 内；#drawer 直接子级不再有独立页签行
-  await expect(f.page.locator('#drawer .card-top .drawer-tabs')).toHaveCount(1);
-  await expect(f.page.locator('#drawer > .drawer-tabs')).toHaveCount(0);
-  await expect(f.page.locator('#drawer .drawer-head .drawer-body')).toHaveCount(0);
+  await expect(f.page.locator('#drawer .card-top .drawer-tabs'), "页签 nav 在单号行 .card-top 内；#drawer 直接子级不再有独立页签行：f.page.locator('#drawer .card-top .drawer-tabs')").toHaveCount(1);
+  await expect(f.page.locator('#drawer > .drawer-tabs'), "页签 nav 在单号行 .card-top 内；#drawer 直接子级不再有独立页签行：f.page.locator('#drawer > .drawer-tabs')").toHaveCount(0);
+  await expect(f.page.locator('#drawer .drawer-head .drawer-body'), "页签 nav 在单号行 .card-top 内；#drawer 直接子级不再有独立页签行：f.page.locator('#drawer .drawer-head .drawer-body')").toHaveCount(0);
   // 预期 2：单号行内顺序 编号 → 页签 → 关闭按钮，且同一行对齐（y 差 < 8px）
   const cardTop = await f.page.locator('#drawer .card-top').boundingBox();
   const idBox = await f.page.locator('#drawer .cid').first().boundingBox();
@@ -85,18 +85,18 @@ test('SC-REQ-TABSROW-03 页签切换交互不回归', async t => {
   // 点「设计」页签
   await f.page.locator(t_drawerTab('design.md')).click();
   // 预期 1：选中态与正文同步（aria-selected true + 设计正文）
-  await expect(f.page.locator(t_drawerTab('design.md'))).toHaveAttribute('aria-selected', 'true');
-  await expect(f.page.locator(t_SEL.docView)).toContainText('设计正文独特词');
+  await expect(f.page.locator(t_drawerTab('design.md')), "选中态与正文同步（aria-selected true + 设计正文）：f.page.locator(t_drawerTab('design.md'))").toHaveAttribute('aria-selected', 'true');
+  await expect(f.page.locator(t_SEL.docView), "选中态与正文同步（aria-selected true + 设计正文）：f.page.locator(t_SEL.docView)").toContainText('设计正文独特词');
   // 输入：② 点「测试用例」页签
   await f.page.locator(t_drawerTab('cases')).click();
   // 预期 2：测试用例正文渲染（结构化页签读 test-cases.md）
-  await expect(f.page.locator(t_SEL.docView)).toContainText('用例正文独特词');
+  await expect(f.page.locator(t_SEL.docView), "测试用例正文渲染（结构化页签读 test-cases.md）：f.page.locator(t_SEL.docView)").toContainText('用例正文独特词');
   // 输入：③ 另开无 design.md 的条目并点「设计」
   const bare = t_item(2), f2 = await t_openReqBoard(t, t_boardData({ items: [bare] }));
   await t_openItem(f2, bare.id);
   await f2.page.locator(t_drawerTab('design.md')).click();
   // 预期 3：缺失空态文案不变
-  await expect(f2.page.locator(t_SEL.docView)).toContainText('尚未创建，开发阶段补充。');
+  await expect(f2.page.locator(t_SEL.docView), "缺失空态文案不变：f2.page.locator(t_SEL.docView)").toContainText('尚未创建，开发阶段补充。');
 });
 
 /** 场景：窄屏覆盖层页签过多在单号行内换行、无横向滚动、关闭按钮保持右上可达可点。
@@ -124,7 +124,7 @@ test('SC-REQ-TABSROW-04 窄屏页签换行与关闭可达', async t => {
   // 输入：点关闭按钮
   await f.page.locator(t_SEL.drawerCloseButton).click();
   // 预期 4：关闭仍生效
-  await expect(f.page.locator(t_SEL.drawerTitle)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.drawerTitle), "关闭仍生效：f.page.locator(t_SEL.drawerTitle)").toHaveCount(0);
 });
 
 /** 场景：头部通用样式作用域隔离——#drawer 内页签行按新样式渲染（padding 0、无自带底边线、
@@ -144,12 +144,12 @@ test('SC-REQ-TABSROW-05 通用头部样式作用域隔离', async t => {
   await f.page.locator(t_SEL.drawerCloseButton).click();
   await f.page.locator('#navRuns, [data-view="runs"], [data-nav="runs"]').first().click();
   const batchHead = f.page.locator('#batchDrawer .drawer-head');
-  await expect(batchHead).toBeVisible();
+  await expect(batchHead, "#drawer 单号行内页签行——padding 0、无自带底边线（新样式只作用于条目详情抽屉）：batchHead").toBeVisible();
   // 预期 2：任务面板头部内边距保持 12px（.batch-drawer 专属规则未受 #drawer 作用域影响）
   const batchPt = await batchHead.evaluate(el => getComputedStyle(el).paddingTop);
   assert.equal(batchPt, '12px', `任务面板头部内边距应保持不变：${batchPt}`);
   // 预期 3：任务面板头部无条目详情页签行混入
-  await expect(batchHead.locator('.drawer-tabs')).toHaveCount(0);
+  await expect(batchHead.locator('.drawer-tabs'), "任务面板头部无条目详情页签行混入：batchHead.locator('.drawer-tabs')").toHaveCount(0);
 });
 
 /** 场景：可达性不回归——nav 仍为 role=tablist、页签 role=tab + aria-selected；焦点顺序单号行内
@@ -159,13 +159,13 @@ test('SC-REQ-TABSROW-06 页签语义与焦点顺序', async t => {
   const a = t_item(1), f = await t_openReqBoard(t, t_boardData({ items: [a] }));
   await t_openItem(f, a.id);
   // 预期 1：tablist / tab 语义保持
-  await expect(f.page.locator('#drawer .card-top .drawer-tabs')).toHaveAttribute('role', 'tablist');
-  await expect(f.page.locator('#drawer .card-top .drawer-tab').first()).toHaveAttribute('role', 'tab');
+  await expect(f.page.locator('#drawer .card-top .drawer-tabs'), "tablist / tab 语义保持：f.page.locator('#drawer .card-top .drawer-tabs')").toHaveAttribute('role', 'tablist');
+  await expect(f.page.locator('#drawer .card-top .drawer-tab').first(), "tablist / tab 语义保持：f.page.locator('#drawer .card-top .drawer-tab').first()").toHaveAttribute('role', 'tab');
   // 输入：聚焦编号复制按钮后按 Tab
   await f.page.locator('#drawer [data-copy-id]').first().focus();
   await f.page.keyboard.press('Tab');
   // 预期 2：焦点落在首个页签（单号行内 编号 → 页签 顺序）
-  await expect(f.page.locator('#drawer .card-top .drawer-tab').first()).toBeFocused();
+  await expect(f.page.locator('#drawer .card-top .drawer-tab').first(), "焦点落在首个页签（单号行内 编号 → 页签 顺序）：f.page.locator('#drawer .card-top .drawer-tab').first()").toBeFocused();
   // 预期 3：页签 focus-visible 焦点环样式保留（键盘聚焦后 outline 2px solid）
   const outline = await f.page.locator('#drawer .card-top .drawer-tab').first()
     .evaluate(el => `${getComputedStyle(el).outlineWidth}|${getComputedStyle(el).outlineStyle}`);
@@ -206,10 +206,10 @@ test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_00
   await t_openItem(f, planReq.id); // 下属 Bug 列表
   // 输入：点下属 Bug 链（data-goto 监听器执行 → Bug 单详情）
   await f.page.locator(`#drawer [data-goto="${bugChild.id}"]`).first().click();
-  await expect(f.page.locator(t_SEL.drawerTitle)).toHaveText(bugChild.title);
+  await expect(f.page.locator(t_SEL.drawerTitle), "SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵：f.page.locator(t_SEL.drawerTitle)").toHaveText(bugChild.title);
   // 预期 1：Bug 单详情提交状态 + 上报通知（覆盖率 85%）
-  await expect(f.page.locator('#drawer .commit-status-cell-wide')).toContainText('提交状态');
-  await expect(f.page.locator('#drawer .notice.ok')).toContainText('覆盖率 85%');
+  await expect(f.page.locator('#drawer .commit-status-cell-wide'), "Bug 单详情提交状态 + 上报通知（覆盖率 85%）：f.page.locator('#drawer .commit-status-cell-wide')").toContainText('提交状态');
+  await expect(f.page.locator('#drawer .notice.ok'), "Bug 单详情提交状态 + 上报通知（覆盖率 85%）：f.page.locator('#drawer .notice.ok')").toContainText('覆盖率 85%');
   await f.page.locator(t_SEL.drawerCloseButton).click();
   await t_lane(f, 'developing');
   await t_openItem(f, devQuiet.id); // 开发中未上报（提交状态不出现）
@@ -228,7 +228,7 @@ test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_00
   await f.page.evaluate(() => document.querySelector('#drawer [data-nav="prev"]').click());
   // 输入：② 点「下一条」（分支真路径 → 打开第二条）
   await f.page.locator('#drawer [data-nav="next"]').click();
-  await expect(f.page.locator(t_SEL.drawerTitle)).toHaveText(aReq2.title);
+  await expect(f.page.locator(t_SEL.drawerTitle), "Bug 单详情提交状态 + 上报通知（覆盖率 85%）：f.page.locator(t_SEL.drawerTitle)").toHaveText(aReq2.title);
   await f.page.locator(t_SEL.drawerCloseButton).click();
 
   // —— 渲染分支补齐（形态一）：文档页签激活态、占位操作按钮、空条目守卫、讨论模块可见但无来源讨论 ——

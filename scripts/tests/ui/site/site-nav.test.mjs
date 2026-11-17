@@ -30,7 +30,7 @@ test('SC-SITE-11 模块导航结构与 CI 无残留', async t => {
   for (const view of views) {
     await f.page.locator(`.module-nav [data-view="${view}"]`).click();
     // 预期 2：每个页签切换后页面无 ci 视图容器（#ciView 不存在）
-    await expect(f.page.locator('#ciView')).toHaveCount(0);
+    await expect(f.page.locator('#ciView'), "每个页签切换后页面无 ci 视图容器（#ciView 不存在）：f.page.locator('#ciView')").toHaveCount(0);
   }
 });
 

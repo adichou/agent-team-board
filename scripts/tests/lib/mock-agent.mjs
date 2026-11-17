@@ -59,8 +59,7 @@ function f_ensureHookFixture() {
     if (error.code !== 'EEXIST') throw error;
   }
   process.on('exit', () => {
-    // eslint-disable-next-line atb/no-silent-catch -- 进程退出阶段的临时夹具清理 catch：进程即将终止，失败（目录被占用等）无从上抛也无处置手段，临时目录留在 os.tmpdir 由系统回收
-    try { f_realFs.rmSync(tmpRoot, { recursive: true, force: true }); } catch { /* 尽力而为 */ }
+    try { f_realFs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (error) { console.warn(`测试收尾清理临时目录失败：${error.message}`); }
   });
   f_hookFixture = { tmpRoot, pluginRoot };
   return f_hookFixture;
@@ -130,6 +129,8 @@ function f_seedWorldSkeleton(projectRoot) {
 // realpath 与夹具卷外播种样本（scripts/web 样本、根发布文档、.git/HEAD）须经真实盘解析，
 // 与夹具同一落点（临时根 mkdtemp 私有，进程退出清理）。
 export function t_resetHookWorld(projectRoot = t_MOCK_PROJECT_ROOT) {
+  // 临时源码夹具可复用，但调用方上一例可能已 unmock；每次复位都重新确保进程门面可用。
+  liteChildProcess.t_mock();
   liteFs.t_unmock();
   liteFs.t_mock({ exclude: [f_REPO_ROOT, f_LITENVI_ROOT, f_ensureHookFixture().tmpRoot] });
   liteChildProcess.t_reset();

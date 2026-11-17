@@ -27,7 +27,7 @@ test('页面启动后 Agent 可按回执提示修正缺失参数', async t => {
   assert.match(text, /atb run receipt <RUN-ID> --result reported --report-ref/, '子命令帮助应列出报告引用');
   assert.match(text, /--result blocked\|failed --reason/, '子命令帮助应列出异常原因');
   await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchDrawer')).toContainText('待启动');
+  await expect(f.page.locator('#batchDrawer'), "页面启动后 Agent 可按回执提示修正缺失参数：f.page.locator('#batchDrawer')").toContainText('待启动');
   const run = await f_agent.json(['batch', 'next', '--by', 'mock-agent']);
   assert.equal(run.itemId, target.id, '应领取页面启动的任务');
   const bad = await f_agent.run(['run', 'receipt', run.runId, '--result', 'reported']);
@@ -45,5 +45,5 @@ test('页面启动后 Agent 可按回执提示修正缺失参数', async t => {
   assert.equal(receipt.result, 'reported', '补齐报告引用后回执应成功');
   assert.equal(receipt.itemId, target.id, '成功回执应关联原任务');
   await f.page.reload();
-  await expect(f.page.locator('#batchDrawer')).toContainText(target.id);
+  await expect(f.page.locator('#batchDrawer'), "页面启动后 Agent 可按回执提示修正缺失参数：f.page.locator('#batchDrawer')").toContainText(target.id);
 });

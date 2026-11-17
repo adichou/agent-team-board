@@ -134,9 +134,9 @@
 | **WA-034**<br>`stopPredicateEndsObservationAfterExactlyOneRead` | P | [SC-CONFIRM-21](../../../../scripts/tests/blackbox/tasks/confirms.test.mjs) | 真实确认任务运行时关闭面板，再推进时间并放行旧响应 | 通过正式开发确认和真实npm边界闸门触发异步任务：首次task响应在途时Esc关闭，释放后仅一次观察、无迟到成功反馈；正常重新核验首次读到done/ok即结束并显示核验通过。旧stop谓词及默认观察器均改为完整页面入口。 | 已迁移，目标用例已核验 |
 | **WA-035**<br>`defaultObserverReturnsTerminalTask` | P | [SC-CONFIRM-21](../../../../scripts/tests/blackbox/tasks/confirms.test.mjs) | 从正式确认按钮启动真实任务，让命令边界进入成功终态 | 通过正式开发确认和真实npm边界闸门触发异步任务：首次task响应在途时Esc关闭，释放后仅一次观察、无迟到成功反馈；正常重新核验首次读到done/ok即结束并显示核验通过。旧stop谓词及默认观察器均改为完整页面入口。 | 已迁移，目标用例已核验 |
 
-## contract-confirms-completion.mjs（保留）
+## contract-confirms-completion-bug-20261102-008.mjs（待处理）
 
-原标识 `confirms-completion.mjs`；[当前保留文件](../../../../scripts/tests/web-actions/contract-confirms-completion.mjs)。
+原标识 `confirms-completion.mjs`；[当前待处理文件](../../../../scripts/tests/to-do/contract-confirms-completion-bug-20261102-008.mjs)。
 
 | 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
@@ -249,9 +249,9 @@
 | **WA-084**<br>`initDevWorkflowLifecycle` | P | [SC-PROJECT-16](../../../../scripts/tests/blackbox/project/project-init.test.mjs) | 正式设置页初始化dev，创建条目后重复检查/初始化 | 正式页面逐项验证真实Git初始化前后分支、HEAD和条目提交索引；文档链接11种形态、附件6种形态、真实新标签/noopener、灯箱和404占位。目标按本例对应场景列出。 | 已迁移，目标用例已核验 |
 | **WA-085**<br>`itemStatusFromGitLog` | P | [SC-PROJECT-16](../../../../scripts/tests/blackbox/project/project-init.test.mjs) | 从页面创建条目并打开详情的提交记录，重复查询 | 正式页面逐项验证真实Git初始化前后分支、HEAD和条目提交索引；文档链接11种形态、附件6种形态、真实新标签/noopener、灯箱和404占位。目标按本例对应场景列出。 | 已迁移，目标用例已核验 |
 
-## contract-holds-completion.mjs（保留）
+## contract-holds-completion-bug-20261102-004.mjs（待处理）
 
-原标识 `holds-completion.mjs`；[当前保留文件](../../../../scripts/tests/web-actions/contract-holds-completion.mjs)。
+原标识 `holds-completion.mjs`；[当前待处理文件](../../../../scripts/tests/to-do/contract-holds-completion-bug-20261102-004.mjs)。
 
 | 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
@@ -544,22 +544,22 @@
 | **WA-197**<br>`staleHomepageReadCannotOverwriteNewProject` | P | [SC-SETTING-11](../../../../scripts/tests/blackbox/setting/settings.test.mjs) | A官网读取慢，切B加载后放A | 挂起官网真实读取响应，切项目并输入新草稿，放行后新草稿不被旧值覆盖且零保存。 | 已迁移，目标用例已核验 |
 | **WA-198**<br>`targetSaveSingleFlightAndReleaseContextPreserved` | 隐藏退役 | — | 原隐藏业务断言不再执行 | 用户决定退役该隐藏断言；不声称该断言已有页面覆盖。 | 已退役 |
 
-## contract-mixed-hidden-settings-factory-completion.mjs（保留）
+## contract-mixed-hidden-settings-factory-completion-bug-20261102-006.mjs（待处理）
 
-原标识 `settings-factory-completion.mjs`；[当前保留文件](../../../../scripts/tests/web-actions/contract-mixed-hidden-settings-factory-completion.mjs)。
+原标识 `settings-factory-completion.mjs`；[当前待处理文件](../../../../scripts/tests/to-do/contract-mixed-hidden-settings-factory-completion-bug-20261102-006.mjs)。
 
 | 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **WA-199**<br>`seqAndOwnershipBranches` | 缺陷受阻 | [SC-SETTING-TARGET-01](../../../../scripts/tests/blackbox/setting/settings-target-project-isolation.test.mjs) | 官网/发布目标的A/B读取或保存先后返回成功/失败 | BUG-20261102-006 已在真实页面复现，页面用例暂标 todo，不计通过；保留原旧例。 | 已登记 Bug，保留旧例 |
+| **WA-199**<br>`seqAndOwnershipBranches` | 缺陷受阻 | [SC-SETTING-TARGET-01](../../../../scripts/tests/blackbox/setting/settings-target-project-isolation.test.mjs) | 官网/发布目标的A/B读取或保存先后返回成功/失败 | BUG-20261102-006 已在真实页面复现，页面用例暂标 todo，不计通过；旧例挂起 to-do/（文件名关联该 bug），待修复后回收或退役。 | 已登记 Bug，保留旧例 |
 | **WA-200**<br>`homepageAndReleaseLoadBranches` | P | [SC-SETTING-05](../../../../scripts/tests/blackbox/setting/settings.test.mjs)<br>[SC-SETTING-07](../../../../scripts/tests/blackbox/setting/settings.test.mjs)<br>[SC-SETTING-17](../../../../scripts/tests/blackbox/setting/settings.test.mjs)<br>[SC-SETTING-18](../../../../scripts/tests/blackbox/setting/settings.test.mjs) | 官网/目标加载、迟到、故障重试与ASC凭据缺位/存在 | 真实页面加载资格、默认none、错误与重读恢复；旧读取成功/503在途切项目后新草稿和目标不变；ASC存在与缺失均通过真实凭据文件存在性展示。 | 已迁移，目标用例已核验 |
-| **WA-201**<br>`homepageAndReleaseSaveBranches` | 缺陷受阻 | [SC-SETTING-TARGET-01](../../../../scripts/tests/blackbox/setting/settings-target-project-isolation.test.mjs) | 正式官网/目标表单保存中改值/重复点击，跨项目后放旧成功/失败 | BUG-20261102-006 已在真实页面复现，页面用例暂标 todo，不计通过；保留原旧例。 | 已登记 Bug，保留旧例 |
+| **WA-201**<br>`homepageAndReleaseSaveBranches` | 缺陷受阻 | [SC-SETTING-TARGET-01](../../../../scripts/tests/blackbox/setting/settings-target-project-isolation.test.mjs) | 正式官网/目标表单保存中改值/重复点击，跨项目后放旧成功/失败 | BUG-20261102-006 已在真实页面复现，页面用例暂标 todo，不计通过；旧例挂起 to-do/（文件名关联该 bug），待修复后回收或退役。 | 已登记 Bug，保留旧例 |
 | **WA-202**<br>`returnToReleaseAndDispatchSettings` | 隐藏退役 | — | 原隐藏业务断言不再执行 | 用户决定退役该隐藏断言；不声称该断言已有页面覆盖。 | 已退役 |
 | **WA-203**<br>`renderSettingsViewFlowAndPresentationBranches` | 隐藏退役 | — | 原隐藏业务断言不再执行 | 用户决定退役该隐藏断言；不声称该断言已有页面覆盖。 | 已退役 |
 | **WA-204**<br>`newToggleLateAndPolicyDocStatusBranches` | 隐藏退役 | — | 原隐藏业务断言不再执行 | 用户决定退役该隐藏断言；不声称该断言已有页面覆盖。 | 已退役 |
 
 ## contract-settings-flow.mjs（保留）
 
-原标识 `settings-flow.mjs`；[当前保留文件](../../../../scripts/tests/web-actions/contract-settings-flow.mjs)。
+原标识 `settings-flow.mjs`；[当前保留文件](../../../../scripts/tests/to-do/contract-settings-flow-bug-20261102-005.mjs)。
 
 | 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
@@ -622,9 +622,9 @@
 | **WA-226**<br>`abortRequiresExplicitConfirmation` | P | [SC-TASK-07](../../../../scripts/tests/blackbox/tasks/tasks.test.mjs) | 正式任务终止先取消再确认 | 正式危险确认取消零终止请求，再确认一次真实终止并展示终止态。 | 已迁移，目标用例已核验 |
 | **WA-227**<br>`globalFailureKeepsPreviousDataAndRetryClearsError` | P | [SC-TASK-06](../../../../scripts/tests/blackbox/tasks/tasks.test.mjs) | 全局任务读取503后恢复重试 | 全局真实任务已加载后503保留原行，下一轮成功恢复；全局搜索不请求搜索API且总数保留。 | 已迁移，目标用例已核验 |
 
-## contract-mixed-hidden-testing-domain.mjs（保留）
+## contract-mixed-hidden-testing-domain-bug-20261102-007.mjs（待处理）
 
-原标识 `testing-domain.mjs`；[当前保留文件](../../../../scripts/tests/web-actions/contract-mixed-hidden-testing-domain.mjs)。
+原标识 `testing-domain.mjs`；[当前待处理文件](../../../../scripts/tests/to-do/contract-mixed-hidden-testing-domain-bug-20261102-007.mjs)。
 
 | 编号 / 原用例 | 本次范围 | 正式页面目标 | 页面场景与操作 | P验收点 / 隐藏项处理 | 状态 |
 | --- | --- | --- | --- | --- | --- |
@@ -632,7 +632,7 @@
 | **WA-229**<br>`emptyAndStaleEvidence` | 隐藏退役 | — | 原隐藏业务断言不再执行 | 用户决定退役该隐藏断言；不声称该断言已有页面覆盖。 | 已退役 |
 | **WA-230**<br>`failureKeepsOldDataAndLateDrop` | 隐藏退役 | — | 原隐藏业务断言不再执行 | 用户决定退役该隐藏断言；不声称该断言已有页面覆盖。 | 已退役 |
 | **WA-231**<br>`refreshEntryPoints` | 隐藏退役 | — | 原隐藏业务断言不再执行 | 用户决定退役该隐藏断言；不声称该断言已有页面覆盖。 | 已退役 |
-| **WA-232**<br>`drawerTabRules` | 缺陷受阻 | [SC-REQ-TAB-01](../../../../scripts/tests/blackbox/requirements/requirements-tab-restore.test.mjs) | 正式需求/Bug详情在report/licenses/旧页签快照各场景切换 | BUG-20261102-007 已在真实页面复现，页面用例暂标 todo，不计通过；保留原旧例。 | 已登记 Bug，保留旧例 |
+| **WA-232**<br>`drawerTabRules` | 缺陷受阻 | [SC-REQ-TAB-01](../../../../scripts/tests/blackbox/requirements/requirements-tab-restore.test.mjs) | 正式需求/Bug详情在report/licenses/旧页签快照各场景切换 | BUG-20261102-007 已在真实页面复现，页面用例暂标 todo，不计通过；旧例挂起 to-do/（文件名关联该 bug），待修复后回收或退役。 | 已登记 Bug，保留旧例 |
 
 ## contract-hidden-time-local-fmt.mjs（隐藏用例已退役）
 

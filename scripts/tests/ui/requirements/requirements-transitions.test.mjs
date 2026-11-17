@@ -25,14 +25,14 @@ test('SC-REQ-FLOW-01 卡片接受与撤销', async t => {
   assert.ok(Math.abs(cidBox.y - acceptBox.y) < 8, `接受按钮应与单号同排：y ${cidBox.y} vs ${acceptBox.y}`);
   await t_row(f, a.id).getByRole('button', { name: `接受 ${a.id}`, exact: true }).click();
   // 预期 2：接受后 toast 提供撤销，状态落盘 accepted 且不误开详情
-  await expect(f.page.locator(t_SEL.toast)).toContainText('已接受');
-  await expect.poll(() => t_readState(f, a.id).status).toBe('accepted');
-  await expect(f.page.locator(t_SEL.drawerTitle)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.toast), "接受后 toast 提供撤销，状态落盘 accepted 且不误开详情：f.page.locator(t_SEL.toast)").toContainText('已接受');
+  await expect.poll(() => t_readState(f, a.id).status, { message: "接受后 toast 提供撤销，状态落盘 accepted 且不误开详情：() => t_readState(f, a.id).status" }).toBe('accepted');
+  await expect(f.page.locator(t_SEL.drawerTitle), "接受后 toast 提供撤销，状态落盘 accepted 且不误开详情：f.page.locator(t_SEL.drawerTitle)").toHaveCount(0);
   // 输入：点 toast 内「撤销」
   await f.page.locator(t_SEL.toast).getByRole('button', { name: '撤销', exact: true }).click();
   // 预期 3：撤销后回 submitted 且列表行恢复
-  await expect(t_row(f, a.id)).toBeVisible();
-  await expect.poll(() => t_readState(f, a.id).status).toBe('submitted');
+  await expect(t_row(f, a.id), "撤销后回 submitted 且列表行恢复：t_row(f, a.id)").toBeVisible();
+  await expect.poll(() => t_readState(f, a.id).status, { message: "撤销后回 submitted 且列表行恢复：() => t_readState(f, a.id).status" }).toBe('submitted');
 });
 
 // 后续 FLOW-03~09 同构：起点状态 → 详情操作 → 断言落盘与历史 → 撤销回起点。
@@ -47,13 +47,13 @@ test('SC-REQ-FLOW-02 详情接受', async t => {
   // 输入：点详情操作「接受」
   await f.page.locator(t_drawerAct('accepted')).click();
   // 预期 1：状态落盘 accepted 且 history 记录迁移
-  await expect.poll(() => t_readState(f, a.id).status).toBe('accepted');
-  await expect.poll(() => t_readState(f, a.id).history.some(event => event.to === 'accepted')).toBe(true);
+  await expect.poll(() => t_readState(f, a.id).status, { message: "状态落盘 accepted 且 history 记录迁移：() => t_readState(f, a.id).status" }).toBe('accepted');
+  await expect.poll(() => t_readState(f, a.id).history.some(event => event.to === 'accepted'), { message: "状态落盘 accepted 且 history 记录迁移：() => t_readState(f, a.id).history.some(event => event.to === 'accepted')" }).toBe(true);
 
   // 输入：toast 撤销
   await f.page.locator(t_SEL.toast).getByRole('button', { name: '撤销', exact: true }).click();
   // 预期 2：撤销后回 submitted
-  await expect.poll(() => t_readState(f, a.id).status).toBe('submitted');
+  await expect.poll(() => t_readState(f, a.id).status, { message: "撤销后回 submitted：() => t_readState(f, a.id).status" }).toBe('submitted');
 });
 
 /** 场景：移入计划及撤销。单号 REQ-20261021-001。 单号 REQ-20260910-011（来源 no-confirm-undo-20260910-011.test.mjs）。 单号 REQ-20260908-010（来源 planned-state.test.mjs）。 */
@@ -66,13 +66,13 @@ test('SC-REQ-FLOW-03 移入计划及撤销', async t => {
   // 输入：点「移入计划」
   await f.page.locator(t_drawerAct('planned')).click();
   // 预期 1：落盘 planned 且 history 记录
-  await expect.poll(() => t_readState(f, a.id).status).toBe('planned');
-  await expect.poll(() => t_readState(f, a.id).history.some(event => event.to === 'planned')).toBe(true);
+  await expect.poll(() => t_readState(f, a.id).status, { message: "落盘 planned 且 history 记录：() => t_readState(f, a.id).status" }).toBe('planned');
+  await expect.poll(() => t_readState(f, a.id).history.some(event => event.to === 'planned'), { message: "落盘 planned 且 history 记录：() => t_readState(f, a.id).history.some(event => event.to === 'planned')" }).toBe(true);
 
   // 输入：toast 撤销
   await f.page.locator(t_SEL.toast).getByRole('button', { name: '撤销', exact: true }).click();
   // 预期 2：撤销后回 accepted
-  await expect.poll(() => t_readState(f, a.id).status).toBe('accepted');
+  await expect.poll(() => t_readState(f, a.id).status, { message: "撤销后回 accepted：() => t_readState(f, a.id).status" }).toBe('accepted');
 });
 
 /** 场景：驳回接受及撤销。单号 REQ-20261021-001。 单号 REQ-20260907-011（来源 rename-reject.test.mjs）。 */
@@ -85,13 +85,13 @@ test('SC-REQ-FLOW-04 驳回接受及撤销', async t => {
   // 输入：点「驳回待接受」
   await f.page.locator(t_drawerAct('submitted')).click();
   // 预期 1：落盘 submitted 且 history 记录
-  await expect.poll(() => t_readState(f, a.id).status).toBe('submitted');
-  await expect.poll(() => t_readState(f, a.id).history.some(event => event.to === 'submitted')).toBe(true);
+  await expect.poll(() => t_readState(f, a.id).status, { message: "落盘 submitted 且 history 记录：() => t_readState(f, a.id).status" }).toBe('submitted');
+  await expect.poll(() => t_readState(f, a.id).history.some(event => event.to === 'submitted'), { message: "落盘 submitted 且 history 记录：() => t_readState(f, a.id).history.some(event => event.to === 'submitted')" }).toBe(true);
 
   // 输入：toast 撤销
   await f.page.locator(t_SEL.toast).getByRole('button', { name: '撤销', exact: true }).click();
   // 预期 2：撤销后回 accepted
-  await expect.poll(() => t_readState(f, a.id).status).toBe('accepted');
+  await expect.poll(() => t_readState(f, a.id).status, { message: "撤销后回 accepted：() => t_readState(f, a.id).status" }).toBe('accepted');
 });
 
 /** 场景：移出计划及撤销。单号 REQ-20261021-001。 单号 REQ-20260910-011（来源 no-confirm-undo-20260910-011.test.mjs）。 单号 REQ-20260908-010（来源 planned-state.test.mjs）。 */
@@ -104,13 +104,13 @@ test('SC-REQ-FLOW-05 移出计划及撤销', async t => {
   // 输入：点「接受」（移出计划）
   await f.page.locator(t_drawerAct('accepted')).click();
   // 预期 1：落盘 accepted 且 history 记录
-  await expect.poll(() => t_readState(f, a.id).status).toBe('accepted');
-  await expect.poll(() => t_readState(f, a.id).history.some(event => event.to === 'accepted')).toBe(true);
+  await expect.poll(() => t_readState(f, a.id).status, { message: "落盘 accepted 且 history 记录：() => t_readState(f, a.id).status" }).toBe('accepted');
+  await expect.poll(() => t_readState(f, a.id).history.some(event => event.to === 'accepted'), { message: "落盘 accepted 且 history 记录：() => t_readState(f, a.id).history.some(event => event.to === 'accepted')" }).toBe(true);
 
   // 输入：toast 撤销
   await f.page.locator(t_SEL.toast).getByRole('button', { name: '撤销', exact: true }).click();
   // 预期 2：撤销后回 planned
-  await expect.poll(() => t_readState(f, a.id).status).toBe('planned');
+  await expect.poll(() => t_readState(f, a.id).status, { message: "撤销后回 planned：() => t_readState(f, a.id).status" }).toBe('planned');
 });
 
 /** 场景：开发中退回已计划。单号 REQ-20261021-001。 单号 REQ-20260927-003（来源 req-20260927-003.test.mjs）。 */
@@ -123,14 +123,14 @@ test('SC-REQ-FLOW-06 开发中退回已计划', async t => {
   // 输入：点「退回已计划」
   await f.page.locator(t_drawerAct('planned')).click();
   // 预期 1：落盘 planned 且 history 记录
-  await expect.poll(() => t_readState(f, a.id).status).toBe('planned');
-  await expect.poll(() => t_readState(f, a.id).history.some(event => event.to === 'planned')).toBe(true);
+  await expect.poll(() => t_readState(f, a.id).status, { message: "落盘 planned 且 history 记录：() => t_readState(f, a.id).status" }).toBe('planned');
+  await expect.poll(() => t_readState(f, a.id).history.some(event => event.to === 'planned'), { message: "落盘 planned 且 history 记录：() => t_readState(f, a.id).history.some(event => event.to === 'planned')" }).toBe(true);
 
   // 预期 2：退回计划清空认领（owner=null）与上报标记（agentCompletedAt=null）
-  await expect.poll(() => t_readState(f, a.id).owner).toBe(null);
-  await expect.poll(() => t_readState(f, a.id).agentCompletedAt).toBe(null);
+  await expect.poll(() => t_readState(f, a.id).owner, { message: "退回计划清空认领（owner=null）与上报标记（agentCompletedAt=null）：() => t_readState(f, a.id).owner" }).toBe(null);
+  await expect.poll(() => t_readState(f, a.id).agentCompletedAt, { message: "退回计划清空认领（owner=null）与上报标记（agentCompletedAt=null）：() => t_readState(f, a.id).agentCompletedAt" }).toBe(null);
   // 预期 3：无撤销入口（退回不可撤销）
-  await expect(f.page.locator(t_SEL.toastAction)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.toastAction), "无撤销入口（退回不可撤销）：f.page.locator(t_SEL.toastAction)").toHaveCount(0);
 });
 
 /** 场景：待测试退回已计划。单号 REQ-20261021-001。 单号 REQ-20260906-013（来源 confirm-lane.test.mjs）。 单号 REQ-20260927-003（来源 req-20260927-003.test.mjs）。 */
@@ -144,14 +144,14 @@ test('SC-REQ-FLOW-07 待测试退回已计划', async t => {
   // 输入：点「退回已计划」
   await f.page.locator(t_drawerAct('planned')).click();
   // 预期 1：落盘 planned 且 history 记录
-  await expect.poll(() => t_readState(f, a.id).status).toBe('planned');
-  await expect.poll(() => t_readState(f, a.id).history.some(event => event.to === 'planned')).toBe(true);
+  await expect.poll(() => t_readState(f, a.id).status, { message: "落盘 planned 且 history 记录：() => t_readState(f, a.id).status" }).toBe('planned');
+  await expect.poll(() => t_readState(f, a.id).history.some(event => event.to === 'planned'), { message: "落盘 planned 且 history 记录：() => t_readState(f, a.id).history.some(event => event.to === 'planned')" }).toBe(true);
 
   // 预期 2：认领与上报标记一并清空
-  await expect.poll(() => t_readState(f, a.id).owner).toBe(null);
-  await expect.poll(() => t_readState(f, a.id).agentCompletedAt).toBe(null);
+  await expect.poll(() => t_readState(f, a.id).owner, { message: "认领与上报标记一并清空：() => t_readState(f, a.id).owner" }).toBe(null);
+  await expect.poll(() => t_readState(f, a.id).agentCompletedAt, { message: "认领与上报标记一并清空：() => t_readState(f, a.id).agentCompletedAt" }).toBe(null);
   // 预期 3：无撤销入口
-  await expect(f.page.locator(t_SEL.toastAction)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.toastAction), "无撤销入口：f.page.locator(t_SEL.toastAction)").toHaveCount(0);
 });
 
 /** 场景：待测试确认完成及撤销。单号 REQ-20261021-001。 单号 BUG-20260918-002（来源 bug-20260918-002.test.mjs）。 单号 REQ-20260906-014（来源 drawer-undo.test.mjs）。 */
@@ -164,13 +164,13 @@ test('SC-REQ-FLOW-08 待测试确认完成及撤销', async t => {
   // 输入：点「确认完成」
   await f.page.locator(t_drawerAct('done')).click();
   // 预期 1：落盘 done 且 history 记录
-  await expect.poll(() => t_readState(f, a.id).status).toBe('done');
-  await expect.poll(() => t_readState(f, a.id).history.some(event => event.to === 'done')).toBe(true);
+  await expect.poll(() => t_readState(f, a.id).status, { message: "落盘 done 且 history 记录：() => t_readState(f, a.id).status" }).toBe('done');
+  await expect.poll(() => t_readState(f, a.id).history.some(event => event.to === 'done'), { message: "落盘 done 且 history 记录：() => t_readState(f, a.id).history.some(event => event.to === 'done')" }).toBe(true);
 
   // 输入：toast 撤销
   await f.page.locator(t_SEL.toast).getByRole('button', { name: '撤销', exact: true }).click();
   // 预期 2：撤销后回 in-progress
-  await expect.poll(() => t_readState(f, a.id).status).toBe('in-progress');
+  await expect.poll(() => t_readState(f, a.id).status, { message: "撤销后回 in-progress：() => t_readState(f, a.id).status" }).toBe('in-progress');
 });
 
 /** 场景：驳回完成及撤销。单号 REQ-20261021-001。 单号 REQ-20260906-014（来源 drawer-undo.test.mjs）。 */
@@ -183,13 +183,13 @@ test('SC-REQ-FLOW-09 驳回完成及撤销', async t => {
   // 输入：点「驳回完成」（回开发中）
   await f.page.locator(t_drawerAct('in-progress')).click();
   // 预期 1：落盘 in-progress 且 history 记录
-  await expect.poll(() => t_readState(f, a.id).status).toBe('in-progress');
-  await expect.poll(() => t_readState(f, a.id).history.some(event => event.to === 'in-progress')).toBe(true);
+  await expect.poll(() => t_readState(f, a.id).status, { message: "落盘 in-progress 且 history 记录：() => t_readState(f, a.id).status" }).toBe('in-progress');
+  await expect.poll(() => t_readState(f, a.id).history.some(event => event.to === 'in-progress'), { message: "落盘 in-progress 且 history 记录：() => t_readState(f, a.id).history.some(event => event.to === 'in-progress')" }).toBe(true);
 
   // 输入：toast 撤销
   await f.page.locator(t_SEL.toast).getByRole('button', { name: '撤销', exact: true }).click();
   // 预期 2：撤销后回 done
-  await expect.poll(() => t_readState(f, a.id).status).toBe('done');
+  await expect.poll(() => t_readState(f, a.id).status, { message: "撤销后回 done：() => t_readState(f, a.id).status" }).toBe('done');
 });
 
 /** 场景：状态变更失败后重试。单号 REQ-20261021-001。 */
@@ -203,13 +203,13 @@ test('SC-REQ-FLOW-10 状态变更失败后重试', async t => {
   // 输入：点「移入计划」（失败）
   await f.page.locator(t_drawerAct('planned')).click();
   // 预期 1：失败时 toast 可见、状态与 history 均不变（history 仍空）
-  await expect(f.page.locator(t_SEL.toast)).toContainText('状态操作暂不可用');
-  await expect.poll(() => t_readState(f, a.id).status).toBe('accepted');
+  await expect(f.page.locator(t_SEL.toast), "失败时 toast 可见、状态与 history 均不变（history 仍空）：f.page.locator(t_SEL.toast)").toContainText('状态操作暂不可用');
+  await expect.poll(() => t_readState(f, a.id).status, { message: "失败时 toast 可见、状态与 history 均不变（history 仍空）：() => t_readState(f, a.id).status" }).toBe('accepted');
   assert.equal(t_readState(f, a.id).history.length, 0, '状态变更失败后重试');
   // 输入：再点一次重试
   await f.page.locator(t_drawerAct('planned')).click();
   // 预期 2：重试后落盘 planned
-  await expect.poll(() => t_readState(f, a.id).status).toBe('planned');
+  await expect.poll(() => t_readState(f, a.id).status, { message: "重试后落盘 planned：() => t_readState(f, a.id).status" }).toBe('planned');
 });
 
 /** 场景：完善中的条目禁止驳回。单号 REQ-20261021-001。 */
@@ -224,11 +224,11 @@ test('SC-REQ-FLOW-11 完善中的条目禁止驳回', async t => {
   // 输入：已接受档看列表行徽标
   await t_lane(f, 'accepted');
   // 预期 1：行显示「完善中」徽标
-  await expect(t_row(f, a.id).locator(t_SEL.refineBadge)).toHaveText('完善中');
+  await expect(t_row(f, a.id).locator(t_SEL.refineBadge), "行显示「完善中」徽标：t_row(f, a.id).locator(t_SEL.refineBadge)").toHaveText('完善中');
   // 输入：打开详情看点「驳回待接受」
   await t_openItem(f, a.id);
   // 预期 2：驳回按钮禁用（完善中不可驳回）但详情仍可查看
-  await expect(f.page.locator(t_drawerAct('submitted'))).toBeDisabled();
+  await expect(f.page.locator(t_drawerAct('submitted')), "驳回按钮禁用（完善中不可驳回）但详情仍可查看：f.page.locator(t_drawerAct('submitted'))").toBeDisabled();
 });
 
 /**
@@ -244,18 +244,18 @@ test('SC-REQ-FLOW-12 状态文件EIO与解除后重试', async t => {
   const remove = liteFs.t_inject({ op: 'writeFileSync', matches: path => path.includes('/runtime/status/') && path.includes(a.id), code: 'EIO' });
   try {
     await t_row(f, a.id).getByRole('button', { name: `接受 ${a.id}`, exact: true }).click();
-    await expect(f.page.locator(t_SEL.toast)).toContainText('失败 1 条');
+    await expect(f.page.locator(t_SEL.toast), "SC-REQ-FLOW-12 状态文件EIO与解除后重试：f.page.locator(t_SEL.toast)").toContainText('失败 1 条');
     assert.equal(f.requests('POST', `/api/item/${a.id}/status`)[0].serverResponse.status, 500, '真实文件写故障应返回500');
     assert.match(f.requests('POST', `/api/item/${a.id}/status`)[0].serverResponse.json.error, /EIO|写入失败/, '后端错误应保留真实文件故障原因');
     assert.equal(f.environment.fs.readTextFile(file), before, '写失败不能留下状态或历史改动');
   } finally { remove(); }
   await t_row(f, a.id).getByRole('button', { name: `接受 ${a.id}`, exact: true }).click();
-  await expect.poll(() => t_readState(f, a.id).status).toBe('accepted');
+  await expect.poll(() => t_readState(f, a.id).status, { message: "SC-REQ-FLOW-12 状态文件EIO与解除后重试：() => t_readState(f, a.id).status" }).toBe('accepted');
   assert.equal(t_readState(f, a.id).history.length, 1, '失败不记历史，只有成功接受一条');
   const saved = f.environment.fs.readTextFile(file);
   for (let read = 0; read < 2; read++) {
     await f.page.reload(); await t_lane(f, 'accepted');
-    await expect(t_row(f, a.id)).toBeVisible();
+    await expect(t_row(f, a.id), "SC-REQ-FLOW-12 状态文件EIO与解除后重试：t_row(f, a.id)").toBeVisible();
     assert.equal(f.environment.fs.readTextFile(file), saved, '重读不能改写状态或时间');
   }
   assert.equal(f.requests('POST', `/api/item/${a.id}/status`).length, 2, '失败和显式重试各一次');
@@ -272,17 +272,17 @@ test('SC-REQ-FLOW-13 计划入口前置条件与重复保护', async t => {
   // 输入：【文件】待接受条目；【界面】详情先查看资格，再接受并计划，连续重开两次。
   const a = t_item(1), f = await t_openReqBoard(t, t_boardData({ items: [a] }));
   await t_openItem(f, a.id);
-  await expect(f.page.locator(t_drawerAct('planned'))).toHaveCount(0);
+  await expect(f.page.locator(t_drawerAct('planned')), "SC-REQ-FLOW-13 计划入口前置条件与重复保护：f.page.locator(t_drawerAct('planned'))").toHaveCount(0);
   assert.equal(f.requests('POST', `/api/item/${a.id}/status`).length, 0, '未接受条目不能直接计划');
   await f.page.locator(t_drawerAct('accepted')).click();
-  await expect.poll(() => t_readState(f, a.id).status).toBe('accepted');
+  await expect.poll(() => t_readState(f, a.id).status, { message: "SC-REQ-FLOW-13 计划入口前置条件与重复保护：() => t_readState(f, a.id).status" }).toBe('accepted');
   await f.page.locator(t_drawerAct('planned')).click();
-  await expect.poll(() => t_readState(f, a.id).status).toBe('planned');
+  await expect.poll(() => t_readState(f, a.id).status, { message: "SC-REQ-FLOW-13 计划入口前置条件与重复保护：() => t_readState(f, a.id).status" }).toBe('planned');
   const planned = t_readState(f, a.id);
   assert.equal(planned.owner, null, '移入计划不能自动认领');
   for (let read = 0; read < 2; read++) {
     await f.page.reload(); await t_lane(f, 'planned'); await t_openItem(f, a.id);
-    await expect(f.page.locator(t_drawerAct('planned'))).toHaveCount(0);
+    await expect(f.page.locator(t_drawerAct('planned')), "SC-REQ-FLOW-13 计划入口前置条件与重复保护：f.page.locator(t_drawerAct('planned'))").toHaveCount(0);
     assert.deepEqual(t_readState(f, a.id), planned, '重复查看不能追加历史或刷新更新时间');
   }
   assert.equal(f.requests('POST', `/api/item/${a.id}/status`).length, 2, '只执行接受和计划两次操作');
@@ -303,9 +303,9 @@ test('SC-REQ-FLOW-14 确认完成释放认领锁', async t => {
   // 输入：点「确认完成」
   await f.page.locator(t_drawerAct('done')).click();
   // 预期 1：落盘 done
-  await expect.poll(() => t_readState(f, a.id).status).toBe('done');
+  await expect.poll(() => t_readState(f, a.id).status, { message: "落盘 done：() => t_readState(f, a.id).status" }).toBe('done');
   // 预期 2：认领锁文件随确认完成释放
-  await expect.poll(() => f.environment.fs.exists(lockFile)).toBe(false);
+  await expect.poll(() => f.environment.fs.exists(lockFile), { message: "认领锁文件随确认完成释放：() => f.environment.fs.exists(lockFile)" }).toBe(false);
   // 预期 3：确认完成不产生管理提交（Git 工作区零新提交）
   assert.equal(f.environment.git.t_log().length, 0, '确认完成不得产生管理提交');
 });
@@ -325,9 +325,9 @@ test('SC-REQ-FLOW-15 驳回清理残留锁', async t => {
   // 输入：点「驳回完成」（回开发中）
   await f.page.locator(t_drawerAct('in-progress')).click();
   // 预期 1：落盘 in-progress
-  await expect.poll(() => t_readState(f, a.id).status).toBe('in-progress');
+  await expect.poll(() => t_readState(f, a.id).status, { message: "落盘 in-progress：() => t_readState(f, a.id).status" }).toBe('in-progress');
   // 预期 2：残留锁文件被清理
-  await expect.poll(() => f.environment.fs.exists(lockFile)).toBe(false);
+  await expect.poll(() => f.environment.fs.exists(lockFile), { message: "残留锁文件被清理：() => f.environment.fs.exists(lockFile)" }).toBe(false);
 });
 
 /** 场景：移入计划档位按钮与指引文案契约——accepted 行档位悬停提示与详情按钮统一「移入计划」
@@ -339,19 +339,19 @@ test('SC-REQ-FLOW-16 移入计划档位按钮与指引文案', async t => {
   const f = await t_openReqBoard(t, t_boardData({ items: [a, b] }));
   // 预期 1：accepted 行档位悬停提示指引「移入计划」（LANE_HINT 单一事实源透出在行 title 上）
   await t_lane(f, 'accepted');
-  await expect(t_row(f, a.id)).toHaveAttribute('title', /排入开发计划/);
+  await expect(t_row(f, a.id), "accepted 行档位悬停提示指引「移入计划」（LANE_HINT 单一事实源透出在行 title 上）：t_row(f, a.id)").toHaveAttribute('title', /排入开发计划/);
   // 输入：打开 accepted 详情
   await t_openItem(f, a.id);
   // 预期 2：操作按钮为「移入计划」契约（data-act=planned + data-label=移入计划），无旧文案
   const moveBtn = f.page.locator(t_drawerAct('planned'));
-  await expect(moveBtn).toHaveText(/移入计划/);
+  await expect(moveBtn, "操作按钮为「移入计划」契约（data-act=planned + data-label=移入计划），无旧文案：moveBtn").toHaveText(/移入计划/);
   assert.equal(await moveBtn.getAttribute('data-label'), '移入计划', '按钮应保留 data-label=移入计划 契约');
   assert.equal(await f.page.getByText('改为已计划').count(), 0, '页面不应再出现旧文案「改为已计划」');
   // 输入：切已计划档打开 planned 详情
   await t_lane(f, 'planned');
   await t_openItem(f, b.id);
   // 预期 3：planned 档「移出计划」文案不受影响（data-act=accepted）
-  await expect(f.page.locator(t_drawerAct('accepted'))).toHaveText(/移出计划/);
+  await expect(f.page.locator(t_drawerAct('accepted')), "planned 档「移出计划」文案不受影响（data-act=accepted）：f.page.locator(t_drawerAct('accepted'))").toHaveText(/移出计划/);
 });
 
 /** 场景：存量 pending-alignment 条目移出主流程——六档列表均不渲染、无「对齐」按钮，新条目
@@ -364,11 +364,11 @@ test('SC-REQ-FLOW-17 存量待对齐条目移出主流程', async t => {
   // 预期 1：六档均不渲染存量待对齐条目（主流程无进入边、无该档）
   for (const l of ['submitted', 'accepted', 'planned', 'developing', 'confirming', 'done']) {
     await t_lane(f, l);
-    await expect(t_row(f, legacy.id)).toHaveCount(0);
+    await expect(t_row(f, legacy.id), "六档均不渲染存量待对齐条目（主流程无进入边、无该档）：t_row(f, legacy.id)").toHaveCount(0);
   }
   // 预期 2：对照条目在待接受档正常可见，页面无「对齐」按钮
   await t_lane(f, 'submitted');
-  await expect(t_row(f, fresh.id)).toBeVisible();
+  await expect(t_row(f, fresh.id), "对照条目在待接受档正常可见，页面无「对齐」按钮：t_row(f, fresh.id)").toBeVisible();
   assert.equal(await f.page.getByRole('button', { name: /对齐/ }).count(), 0, '不应再有「对齐」按钮');
 });
 

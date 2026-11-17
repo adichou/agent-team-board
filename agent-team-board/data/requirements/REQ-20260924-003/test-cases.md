@@ -1,4 +1,5 @@
 # 测试用例 — REQ-20260924-003 整体审查完结弹窗布局精简：仅保留整体审查阶段实际检查项
+> 测试文件（2026-11-03 页面收编退役）：`scripts/tests/blackbox/build/build-docs-entry.test.mjs`——顶层旧测试 `req-20260924-003.test.mjs` 退役，逐条映射见 scripts/tests/lib/retired-top-tests-page-batch.json。
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
 

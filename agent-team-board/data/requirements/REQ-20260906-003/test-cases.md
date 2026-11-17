@@ -2,6 +2,8 @@
 
 > 2026-09-06 独立复测：**验收不通过**。下表保留实施时记录，不能作为当前总体验收结论；本次失败、复现脚本及未验证边界见 [最新测试报告](test-report.md)。
 
+> 2026-11-11 人工决策删除 `scripts/tests/tasks/codex-adapter.test.mjs`（A1–A11）：Codex 自动派发的看板入口已隐藏（REQ-20260908-020），不再维护该入口的进程内契约用例。下表中 ✅/◐ 引用的 A* 为删除前的历史执行记录，不代表当前仍有可执行用例；codex-adapter 引擎本身仍服务 AI 分析（refine）与值班分析（oncall）。
+
 状态：假 CLI 自动化已执行（六套测试：dispatch-store / codex-adapter / execution-verifier / scheduler / dispatch-api / codex-ui，全绿）；真机静态预检通过（codex-cli 0.153.1）。真实 Codex 连续执行与取消/恢复（C22/C23）待人工在隔离项目见证，未执行前不称为已支持真实无人值守。
 
 | 编号 | 场景与可检查结果 | 优先级 | 方法 | 结果 |

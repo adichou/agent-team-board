@@ -1,7 +1,7 @@
 # 测试用例 — REQ-20260928-002 UI demo 要提供类似 UI 拖拽修改能力，方便用户直接进行修改保存。
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
-> 实现测试：`scripts/tests/req-20260928-002.test.mjs`（静态契约读真实 `ui-demo.html` 与
+> 测试文件（2026-11-03 页面收编退役）：`scripts/tests/blackbox/requirements/req-ui-demo.test.mjs`——顶层旧测试 `req-20260928-002.test.mjs` 退役，逐条映射见 scripts/tests/lib/retired-top-tests-page-batch.json。
 > README；行为断言用 node:vm 提取演示页内 `<script>` 在假 DOM + 假 localStorage 沙箱执行，
 > 参照 req-20260921-016.test.mjs 分层口径）。演示页随完善轮先行产出，实现轮按验收契约
 > 回验并驱动修正（S1 场景往返丢未保存标记的修正如实记录）。

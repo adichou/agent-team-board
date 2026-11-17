@@ -14,12 +14,13 @@
 
 ## TDD 与收口
 
-1. **测试先行与覆盖率门槛**：在 scripts/tests/ 新增 `<前缀>-<单号小写>.test.mjs`（先跑红），实现后跑绿；每次代码修改，新增及修改函数的**分支覆盖率必须达到 100%**（新增文件核验全部函数），交付前 `npm test` 全量必须通过。覆盖率以**套件内自证**为准（REQ-20261021-011）：插桩执行变更范围后由套件内用例直接断言分支覆盖 100%（含源码 SHA-256 一致性校验），不满足即 `npm test` 红——过程证据固化为套件内断言与退出码，执行留痕 txt 与 coverage/execution/case-catalog 等过程 json 不再写入条目目录，过程输出仅留存本地临时目录调试；未覆盖分支必须清零，不以全仓平均值、行覆盖率或用例全部通过代替。通过 Mock 覆盖正常、错误、取消、超时和竞态等适用分支；不得替换被测业务逻辑、删除断言或排除未覆盖代码以凑足指标。未实测或未达到 100% 时不得宣称覆盖率达标或完成该次代码交付。
+1. **测试先行与覆盖率报告**：在 scripts/tests/ 新增 `<前缀>-<单号小写>.test.mjs`（先跑红），实现后跑绿；交付前 `npm test` 全量必须通过（不含覆盖率参数，不以覆盖率失败）。**litenvi 开启时例外**：当前项目启用「是否引入 litenvi 依赖」后，AI 开发只运行 lint 静态扫描和本需求或 Bug 所涉及的测试用例，无需运行全量用例；关闭时仍按前述全量要求执行。启用该策略时，AI 分析发现需求或 Bug 规格影响用例，须先在条目 test-cases.md（项目既有名称为 testcase.md 时沿用）列明受影响用例及修订依据，再直接修改对应可执行用例；AI 开发绝对不得通过删减或修改用例、放宽断言、跳过测试让用例通过，也不得修改或禁用 lint 规则、配置、忽略项及扫描范围让 lint 通过。用例问题先交回 AI 分析修订，开发只修正业务实现。覆盖率统一使用 Node 内置测试覆盖率机制形成报告：按需运行 `npm run test:coverage`（`node --test --experimental-test-coverage`）查看报告即可——覆盖率仅作报告参考，不设强制门槛，不要求套件内插桩自证（原 REQ-20261021-011 套件内自证口径已取消，istanbul-lib-instrument 依赖已移除）。通过 Mock 覆盖正常、错误、取消、超时和竞态等适用分支；不得替换被测业务逻辑、删除断言或排除未覆盖代码以凑数字。未实测时不得宣称覆盖率数字。
 2. **report 收口**：完成后 `node scripts/atb.mjs report <ID> --summary "…"`——系统按认领时工作区快照归因，自动把本单源码、测试与条目文档改动提交到 dev（只 commit 不 push）；条目文档（条目目录内 README/design/test-cases/test-report.md 等，工程单据、用户数据）随收口 doc 组提交（`doc: <标题> <单号>`），看板板级共享路径（迁移搬移、留痕出库等）仍随收口收纳；**根第一层文档**（根目录 `.md`，含 README/AGENTS/CHANGELOG/FEATURES/DESIGN 与语言变体、LICENSE.md 等）不随收口提交、不触发暂扣（REQ-20260923-002）——差异保留在工作区，由人工/发布文档流程处理。**开发收口不要手工 git commit**（收口提交由系统自动完成，不经 Agent Bash）、**不要自动 push**、**不要把条目置为 done**；report 后用 `atb show <ID> --json` 与 `atb commit log <ID>` 核验待测试状态与提交 hash（源码、测试与条目文档的提交 hash；根目录文档差异留在工作区走发布文档流程）。文档讨论轮的条目文档提交放行口径见下表（REQ-20260917-002）。
 3. **受阻走 hold**：实施中需人工决策（范围 / 方案取舍 / 账号真机操作等）时，`atb hold declare` 声明问题清单并交 blocked 回执；不得代替人工作答或复工。
 
 ## 质量基线
 
+- **所有文档说人话**：所有新建、修改和自动生成的文档都必须通俗易懂，不限于需求、Bug、设计、用例、报告、计划、指南、发布说明、协作规则或技能指引。按用途先讲清问题、结论、影响或操作，再给必要的技术细节；术语和缩写应解释，不能只堆编号、路径、命令、表格或日志。保留准确条件、固定格式和原始证据，不为了简化表达改变事实。具体写法见 [通俗文档指引](skills/litenvi-refine/references/plain-language.md)，无论是否开启 litenvi 都适用。
 - **中英文同步**：界面文案集中在 scripts/web/i18n.js（中文原文为键：静态精确 EN / 动态 EN_DYNAMIC 插值），任何文案改动必须同步两语言并跑 i18n 相关测试（BUG-20260912-001）。
 - **开源选型**：按 REQ-20260909-015 执行——优先复用成熟开源库并以依赖方式引入（npm），禁止复制库源码进仓库；License 仅用 MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense 白名单；引入时在该条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址）。
 - **提交主题**：带条目编号，规范校验在 scripts/lib/commit-store.mjs（自动收口提交已按此生成）。
@@ -30,6 +31,7 @@
 | ---- | ---- |
 | 全量测试 | `npm test`（= `node --test scripts/tests/**/*.test.mjs`，递归发现全部用例） |
 | 单个测试 | `node --test scripts/tests/<area>/<name>.test.mjs` |
+| 覆盖率报告 | `npm run test:coverage`（`node --test --experimental-test-coverage`，内置报告仅参考，不设门槛） |
 | 直写条目状态文件 / 置人工状态被拦 | 改用 atb 子命令；接受 / 置计划 / 确认完成请人工操作 |
 | 无认领锁改源码被拦 | 先登记 → 人工接受并移入计划 → `atb claim` 认领后再改；根第一层发布文档（README / CHANGELOG / FEATURES / AGENTS 与 `v.customDocs` 清单内自定义文档）无锁可直接改（REQ-20260918-002 / REQ-20260923-001）；写目标工作区在非 dev/main 明确本地分支（如 codex/tdd-mock）时源码写入免锁（REQ-20261008-001，分支按写目标实时判定，非 Git / detached HEAD / 判定失败不豁免） |
 | Bash 里 git commit 被拦 | 开发收口：`atb report` 后系统自动收口提交（提交源码、测试与条目文档；根目录文档不随收口提交、不触发暂扣——REQ-20260923-002，留在工作区走下方发布文档口径），无需手工提交。文档讨论轮放行口径（REQ-20260917-002）：仅含 `agent-team-board/data/{requirements,bugs}/<条目ID>/` 条目目录用户数据 + 命令带 pathspec + 提交主题含条目编号（`doc: … REQ-/BUG-…`）三者同时满足才放行。发布文档放行口径（REQ-20260918-002 / REQ-20260923-001）：pathspec 全为根第一层豁免发布文档 + 主题行「类型: 描述 单号」合规；无 pathspec 裸提交、范围含源码 / runtime 应用数据 / status.json、主题无单号、`--amend` 等不可静态核验形态仍拦 |

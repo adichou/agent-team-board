@@ -170,7 +170,7 @@ export const t_rowAcceptOf = id => `#reqList [data-accept-id="${id}"]`;
 export async function t_lane(fixture, key) {
   const button = fixture.page.locator(t_SEL.laneChipOf(key));
   await button.click();
-  await expect(button).toHaveClass(/active/);
+  await expect(button, "检查当前操作结果：button").toHaveClass(/active/);
 }
 
 export function t_row(fixture, id) {
@@ -180,6 +180,6 @@ export function t_row(fixture, id) {
 
 export async function t_openItem(fixture, id) {
   await t_row(fixture, id).click();
-  await expect(fixture.page.locator(t_SEL.drawerTitle)).toBeVisible();
-  await expect(fixture.page.locator(t_SEL.drawerItemId).first()).toHaveText(id);
+  await expect(fixture.page.locator(t_SEL.drawerTitle), "检查当前操作结果：fixture.page.locator(t_SEL.drawerTitle)").toBeVisible();
+  await expect(fixture.page.locator(t_SEL.drawerItemId).first(), "检查当前操作结果：fixture.page.locator(t_SEL.drawerItemId).first()").toHaveText(id);
 }

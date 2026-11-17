@@ -18,7 +18,7 @@ const f_source = readFileSync(f_dependency, 'utf8');
 test('同源模块：完整页面启动与资源白名单', async t => {
   // 输入：打开分析确认，读取模块与未知资源并尝试 POST
   const f = await t_openConfirmation(t);
-  await expect(f.page.locator('#confirmForm')).toContainText('必答未答 1');
+  await expect(f.page.locator('#confirmForm'), "同源模块：完整页面启动与资源白名单：f.page.locator('#confirmForm')").toContainText('必答未答 1');
   const origin = new URL(f.page.url()).origin;
   const response = await f.page.request.get(`${origin}${f_resource}?v=1`);
   assert.equal(response.status(), 200, '固定模块地址应可读取');
@@ -54,17 +54,17 @@ test('确认超时：门面取消、释放忙态、撤销重试与导航隔离',
     // 预期 1：出现 60 秒超时提示且无自动重发
     await f.page.locator('#confirmNote').fill('稍后继续');
     await f.page.locator('#confirmKeepBtn').click();
-    await expect(f.page.locator('#confirmKeepBtn')).toBeDisabled();
-    await expect.poll(() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/keep`).length).toBe(1);
+    await expect(f.page.locator('#confirmKeepBtn'), "出现 60 秒超时提示且无自动重发：f.page.locator('#confirmKeepBtn')").toBeDisabled();
+    await expect.poll(() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/keep`).length, { message: "出现 60 秒超时提示且无自动重发：() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/keep`).length" }).toBe(1);
     await f.environment.timers.t_fireSingalTimeout();
-    await expect(f.page.locator('#confirmPanelMsg')).toContainText(/请求超时.*60 秒/);
-    await expect(f.page.locator('#confirmKeepBtn')).toBeEnabled();
+    await expect(f.page.locator('#confirmPanelMsg'), "出现 60 秒超时提示且无自动重发：f.page.locator('#confirmPanelMsg')").toContainText(/请求超时.*60 秒/);
+    await expect(f.page.locator('#confirmKeepBtn'), "出现 60 秒超时提示且无自动重发：f.page.locator('#confirmKeepBtn')").toBeEnabled();
     assert.equal(f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/keep`).length, 1, '超时不得自动重发');
     // 预期 2：撤销门面 mock 后可重试，重试说明落盘、重读一致
     gate.resolve();
     await f.environment.timers.t_setTimerMock(null);
     await f.page.locator('#confirmKeepBtn').click();
-    await expect(f.page.locator('#confirmPanelMsg')).toContainText('已保持挂起');
+    await expect(f.page.locator('#confirmPanelMsg'), "撤销门面 mock 后可重试，重试说明落盘、重读一致：f.page.locator('#confirmPanelMsg')").toContainText('已保持挂起');
     const saved = t_confirmRecord(f);
     assert.equal(saved.keepNote, '稍后继续', '重试说明应落盘');
     assert.equal(saved.state, 'waiting', '保持挂起不能变更为已确认');
@@ -73,7 +73,7 @@ test('确认超时：门面取消、释放忙态、撤销重试与导航隔离',
     // 预期 3：导航后的新模块实例默认透传原生超时，全局原生信号保持可用
     await f.environment.timers.t_setTimerMock({ mode: 'gate' });
     await f.page.reload();
-    await expect(f.page.locator('#pollState')).toBeVisible();
+    await expect(f.page.locator('#pollState'), "导航后的新模块实例默认透传原生超时，全局原生信号保持可用：f.page.locator('#pollState')").toBeVisible();
     const afterNavigation = await f.page.evaluate(`import('litenvi-node/lite-browser-timer.mjs').then(({AbortSignal}) => new Promise(resolve => {
       const signal = AbortSignal.timeout(5);
       signal.addEventListener('abort', () => resolve(signal.reason.name), {once: true});

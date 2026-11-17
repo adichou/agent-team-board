@@ -191,6 +191,10 @@ test('SC-BATCH-48 终止后补交 blocked（safe）/failed（unsafe）回执：�
 test('SC-BATCH-49 终止幂等自愈：复活账本重复 abort 修复为 finished、剩余候选补 skipped、清 currentRunId、不误放后续锁', async () => {
   // 输入：终止批次 A 并让在途回执复活账本（直改 batch.json 注入），后续批次 B 持有项目实施锁；再次 abortBatch A。
   const p = f_mkProject();
+  // 用例体直写锁文件经门面完成 mock 装配——排除系统临时目录（本项目所在），文件头声明的
+  // 真实 fs 临时项目语义由排除域透传承接，子进程不受父进程门面影响。macOS 的 /var 是
+  // /private/var 符号链接，f_mkProject 已对 mkdtemp 结果 realpath，排除域两种形态都登记。
+  fs.t_mock({ exclude: [fs.realpathSync(os.tmpdir()), os.tmpdir()] });
   try {
     const item1 = f_mkItem(p, 'bug', '在途项', { backMs: 3000 });
     const item2 = f_mkItem(p, 'requirement', '排队项-2', { backMs: 2000 });
@@ -245,7 +249,7 @@ test('SC-BATCH-49 终止幂等自愈：复活账本重复 abort 修复为 finish
       .filter((b) => !['finished', 'deleted'].includes(b.status));
     assert.deepEqual(unfinished.map((b) => b.batchId), [btB], '幂等修复后未结束队列应只剩后续批次 B');
     assert.equal(JSON.parse(fs.readFileSync(path.join(p.dataDir, 'runtime', 'dispatch', 'batches', btA, 'batch.json'), 'utf8')).status, 'finished', '终止幂等自愈：复活账本重复 abort 修复为 finished、剩余候选补 ski…');
-  } finally { f_cleanup(p); }
+  } finally { f_cleanup(p); fs.t_unmock(); }
 });
 
 // ---------- SC-BATCH-50 队列接续 ----------

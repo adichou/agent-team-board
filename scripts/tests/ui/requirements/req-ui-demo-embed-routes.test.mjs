@@ -5,7 +5,7 @@
 // HOME 回退经 lite-os homedir 覆盖；夹具全部落内存卷，?project 指向假根。
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteOs from 'litenvi-node/lite-os.mjs';
 import { t_openBoard, t_BOARD_ROOT } from '../../lib/lite-board.mjs';
@@ -15,7 +15,12 @@ const f_ITEM = 'REQ-20261107-003';
 const f_URL = `/api/item/${f_ITEM}/demo-embed/ui-demo.html`;
 const f_THEME_MARKER = '<style data-atb-demo-theme>';
 
-// 注册表形态切换（逐请求读取；finally 统一还原）
+const f_originalRegistry = process.env.ATB_REGISTRY;
+after(() => {
+  if (f_originalRegistry === undefined) delete process.env.ATB_REGISTRY; else process.env.ATB_REGISTRY = f_originalRegistry;
+});
+
+// 注册表形态切换（逐请求读取；finally 清理本例输入，文件结束后恢复宿主原值）
 function f_setRegistry(content, file = '/mock/registry.json') {
   liteFs.writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content));
   process.env.ATB_REGISTRY = file;

@@ -11,4 +11,4 @@
 | T5 | style.css 无 .ci- 样式残留 | P1 | 通过（revert-ci-board T5） |
 | T6 | 回归：npm test 全量零失败（workbench-layout W2/default-port V1 契约同步更新） | P0 | 通过（80 文件 0 失败） |
 
-TDD 执行记录：revert-ci-board.test.mjs 先于回退编写并跑红（5/5 失败），回退实施后跑绿（5/5 通过）。
+> 测试文件（2026-11-03 页面收编退役）：`scripts/tests/blackbox/site/site-nav.test.mjs`——顶层旧测试 `revert-ci-board.test.mjs` 退役，逐条映射见 scripts/tests/lib/retired-top-tests-page-batch.json。

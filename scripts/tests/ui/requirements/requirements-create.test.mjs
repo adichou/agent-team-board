@@ -21,28 +21,28 @@ test('SC-REQ-CREATE-01 新建面板打开取消与重开', async t => {
   // 输入：① 点「新建」
   await f.page.locator(t_SEL.newButton).click();
   // 预期 1：面板可见、目标项目横幅明确（短名与完整路径同显、提交可用）、焦点进标题框
-  await expect(f.page.locator(t_SEL.newModal)).toBeVisible();
-  await expect(f.page.locator(t_SEL.newProjectBanner)).toContainText(t_PROJECT_ROOT);
-  await expect(f.page.locator('#newProjBanner .proj-banner-cap')).toHaveText('将创建到项目');
-  await expect(f.page.locator('#newProjBanner .proj-banner-name')).toBeVisible();
-  await expect(f.page.locator('#newProjBanner .proj-banner-path')).toHaveText(t_PROJECT_ROOT);
-  await expect(f.page.locator(t_SEL.newSubmitButton)).toBeEnabled();
-  await expect(f.page.locator(t_SEL.newTitleInput)).toBeFocused();
+  await expect(f.page.locator(t_SEL.newModal), "面板可见、目标项目横幅明确（短名与完整路径同显、提交可用）、焦点进标题框：f.page.locator(t_SEL.newModal)").toBeVisible();
+  await expect(f.page.locator(t_SEL.newProjectBanner), "面板可见、目标项目横幅明确（短名与完整路径同显、提交可用）、焦点进标题框：f.page.locator(t_SEL.newProjectBanner)").toContainText(t_PROJECT_ROOT);
+  await expect(f.page.locator('#newProjBanner .proj-banner-cap'), "面板可见、目标项目横幅明确（短名与完整路径同显、提交可用）、焦点进标题框：f.page.locator('#newProjBanner .proj-banner-cap')").toHaveText('将创建到项目');
+  await expect(f.page.locator('#newProjBanner .proj-banner-name'), "面板可见、目标项目横幅明确（短名与完整路径同显、提交可用）、焦点进标题框：f.page.locator('#newProjBanner .proj-banner-name')").toBeVisible();
+  await expect(f.page.locator('#newProjBanner .proj-banner-path'), "面板可见、目标项目横幅明确（短名与完整路径同显、提交可用）、焦点进标题框：f.page.locator('#newProjBanner .proj-banner-path')").toHaveText(t_PROJECT_ROOT);
+  await expect(f.page.locator(t_SEL.newSubmitButton), "面板可见、目标项目横幅明确（短名与完整路径同显、提交可用）、焦点进标题框：f.page.locator(t_SEL.newSubmitButton)").toBeEnabled();
+  await expect(f.page.locator(t_SEL.newTitleInput), "面板可见、目标项目横幅明确（短名与完整路径同显、提交可用）、焦点进标题框：f.page.locator(t_SEL.newTitleInput)").toBeFocused();
   // 输入：② 填标题「未提交草稿」后点取消
   await f.page.locator(t_SEL.newTitleInput).fill('未提交草稿');
   await f.page.locator(t_SEL.newCancelButton).click();
   // 预期 2：取消后面板关闭、焦点回新建按钮、零写入
-  await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
-  await expect(f.page.locator(t_SEL.newButton)).toBeFocused();
+  await expect(f.page.locator(t_SEL.newModal), "取消后面板关闭、焦点回新建按钮、零写入：f.page.locator(t_SEL.newModal)").toBeHidden();
+  await expect(f.page.locator(t_SEL.newButton), "取消后面板关闭、焦点回新建按钮、零写入：f.page.locator(t_SEL.newButton)").toBeFocused();
   assert.equal(t_readItems(f).length, 0, '新建面板打开取消与重开');
   // 输入：③ 再点「新建」看表单
   await f.page.locator(t_SEL.newButton).click();
   // 预期 3：重开表单清空
-  await expect(f.page.locator(t_SEL.newTitleInput)).toHaveValue('');
+  await expect(f.page.locator(t_SEL.newTitleInput), "重开表单清空：f.page.locator(t_SEL.newTitleInput)").toHaveValue('');
   // 输入：④ 按 Esc
   await f.page.keyboard.press('Escape');
   // 预期 4：Esc 可关闭面板
-  await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
+  await expect(f.page.locator(t_SEL.newModal), "Esc 可关闭面板：f.page.locator(t_SEL.newModal)").toBeHidden();
 });
 
 /** 场景：空白标题由前端拦截提示，不发出新建请求也不落盘。单号 REQ-20261021-001。 */
@@ -53,7 +53,7 @@ test('SC-REQ-CREATE-02 空白标题在前端拒绝', async t => {
   await f.page.locator(t_SEL.newTitleInput).fill('   ');
   await f.page.locator(t_SEL.newSubmitAcceptButton).click();
   // 预期 1：toast「标题不能为空」
-  await expect(f.page.locator(t_SEL.toast)).toContainText('标题不能为空');
+  await expect(f.page.locator(t_SEL.toast), "toast「标题不能为空」：f.page.locator(t_SEL.toast)").toContainText('标题不能为空');
   // 预期 2：无新建 POST、无条目落盘（前端拦截，不依赖后端校验）
   assert.equal(f.requests('POST', '/api/new').length, 0, '无新建 POST、无条目落盘（前端拦截，不依赖后端校验）');
   assert.equal(t_readItems(f).length, 0, '空白标题在前端拒绝');
@@ -69,8 +69,8 @@ test('SC-REQ-CREATE-03 创建需求并持久化说明', async t => {
   await f.page.locator(t_SEL.newDescInput).fill('  第一行\n第二行  ');
   await f.page.locator(t_SEL.newSubmitButton).click();
   // 预期 1：面板关闭、列表可见新条目，标题/描述归一（去首尾空白、保留内部换行）、状态待接受
-  await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
-  await expect(f.page.locator(t_SEL.reqList)).toContainText('新增需求');
+  await expect(f.page.locator(t_SEL.newModal), "面板关闭、列表可见新条目，标题/描述归一（去首尾空白、保留内部换行）、状态待接受：f.page.locator(t_SEL.newModal)").toBeHidden();
+  await expect(f.page.locator(t_SEL.reqList), "面板关闭、列表可见新条目，标题/描述归一（去首尾空白、保留内部换行）、状态待接受：f.page.locator(t_SEL.reqList)").toContainText('新增需求');
   const [created] = t_readItems(f);
   assert.equal(created.title, '新增需求', '创建需求并持久化说明');
   assert.equal(created.status, 'submitted', '创建需求并持久化说明');
@@ -90,14 +90,14 @@ test('SC-REQ-CREATE-04 创建需求并接受', async t => {
   await f.page.locator(t_SEL.newTitleInput).fill('一步接受需求');
   await f.page.locator(t_SEL.newSubmitAcceptButton).click();
   // 预期 1：单次请求直接落盘 accepted（无额外状态 POST）
-  await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
+  await expect(f.page.locator(t_SEL.newModal), "单次请求直接落盘 accepted（无额外状态 POST）：f.page.locator(t_SEL.newModal)").toBeHidden();
   const [created] = t_readItems(f);
   assert.equal(created.status, 'accepted', '创建需求并接受');
   assert.equal(f.requests('POST', `/api/item/${created.id}/status`).length, 0, '创建需求并接受');
   // 输入：切「已接受」档看列表
   await t_lane(f, 'accepted');
   // 预期 2：已接受档列表可见该条目
-  await expect(t_row(f, created.id)).toContainText('一步接受需求');
+  await expect(t_row(f, created.id), "已接受档列表可见该条目：t_row(f, created.id)").toContainText('一步接受需求');
 });
 
 /** 场景：切类型创建独立 Bug——BUG- 编号、parent 为空、目录在 bugs/、README 用「## 现象」。单号 REQ-20261021-001。 单号 REQ-20260908-009（来源 bug-standalone-origin.test.mjs）。 */
@@ -107,14 +107,14 @@ test('SC-REQ-CREATE-05 切换类型创建独立 Bug', async t => {
   await f.page.locator(t_SEL.newButton).click();
   await f.page.locator(t_SEL.newTypeSelect).selectOption('bug');
   // 预期 1：类型切换后描述标签变为「描述」
-  await expect(f.page.locator(t_SEL.newDescLabel)).toHaveText('描述');
+  await expect(f.page.locator(t_SEL.newDescLabel), "类型切换后描述标签变为「描述」：f.page.locator(t_SEL.newDescLabel)").toHaveText('描述');
   // 预期 1b：新建表单无「归属需求」下拉（Bug 一律独立创建，不提交 parent）
-  await expect(f.page.locator('#fParent, [name="fParent"]')).toHaveCount(0);
+  await expect(f.page.locator('#fParent, [name="fParent"]'), "新建表单无「归属需求」下拉（Bug 一律独立创建，不提交 parent）：f.page.locator('#fParent, [name=\"fParent\"]')").toHaveCount(0);
   await f.page.locator(t_SEL.newTitleInput).fill('修复需求列表故障');
   await f.page.locator(t_SEL.newDescInput).fill('打开列表后发生故障。');
   await f.page.locator(t_SEL.newSubmitButton).click();
   // 预期 2：生成独立 BUG- 编号（非从属、parent=null）
-  await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
+  await expect(f.page.locator(t_SEL.newModal), "生成独立 BUG- 编号（非从属、parent=null）：f.page.locator(t_SEL.newModal)").toBeHidden();
   const [created] = t_readItems(f);
   assert.equal(created.type, 'bug', '切换类型创建独立 Bug');
   assert.match(created.id, /^BUG-/, '切换类型创建独立 Bug');
@@ -127,9 +127,9 @@ test('SC-REQ-CREATE-05 切换类型创建独立 Bug', async t => {
   // 预期 4：moveBug 归属的存量 Bug（parent 非空）仍可正常读取整理
   const legacy = t_item(2, { id: 'BUG-20260901-001', type: 'bug', parent: 'REQ-20260901-002', title: '存量归属 Bug' });
   const f2 = await t_openReqBoard(t, t_boardData({ items: [legacy] }));
-  await expect(t_row(f2, legacy.id)).toBeVisible();
+  await expect(t_row(f2, legacy.id), "moveBug 归属的存量 Bug（parent 非空）仍可正常读取整理：t_row(f2, legacy.id)").toBeVisible();
   await t_openItem(f2, legacy.id);
-  await expect(f2.page.locator(t_SEL.drawerInfoPane)).toContainText('REQ-20260901-002');
+  await expect(f2.page.locator(t_SEL.drawerInfoPane), "moveBug 归属的存量 Bug（parent 非空）仍可正常读取整理：f2.page.locator(t_SEL.drawerInfoPane)").toContainText('REQ-20260901-002');
 });
 
 /** 场景：创建失败 toast 报错并保留标题描述草稿，重试成功恰一条落盘。单号 REQ-20261021-001。 */
@@ -143,14 +143,14 @@ test('SC-REQ-CREATE-06 创建失败保留草稿并可重试', async t => {
   await f.page.locator(t_SEL.newDescInput).fill('必须保留描述');
   await f.page.locator(t_SEL.newSubmitButton).click();
   // 预期 1：失败 toast 可见、标题描述草稿保留、零条目
-  await expect(f.page.locator(t_SEL.toast)).toContainText('创建服务暂不可用');
-  await expect(f.page.locator(t_SEL.newTitleInput)).toHaveValue('失败后重试');
-  await expect(f.page.locator(t_SEL.newDescInput)).toHaveValue('必须保留描述');
+  await expect(f.page.locator(t_SEL.toast), "失败 toast 可见、标题描述草稿保留、零条目：f.page.locator(t_SEL.toast)").toContainText('创建服务暂不可用');
+  await expect(f.page.locator(t_SEL.newTitleInput), "失败 toast 可见、标题描述草稿保留、零条目：f.page.locator(t_SEL.newTitleInput)").toHaveValue('失败后重试');
+  await expect(f.page.locator(t_SEL.newDescInput), "失败 toast 可见、标题描述草稿保留、零条目：f.page.locator(t_SEL.newDescInput)").toHaveValue('必须保留描述');
   assert.equal(t_readItems(f).length, 0, '创建失败保留草稿并可重试');
   // 输入：③ 再点创建（重试）
   await f.page.locator(t_SEL.newSubmitButton).click();
   // 预期 2：重试后面板关闭、恰一条落盘、共 2 次 POST
-  await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
+  await expect(f.page.locator(t_SEL.newModal), "重试后面板关闭、恰一条落盘、共 2 次 POST：f.page.locator(t_SEL.newModal)").toBeHidden();
   assert.equal(t_readItems(f).length, 1, '创建失败保留草稿并可重试');
   assert.equal(f.requests('POST', '/api/new').length, 2, '创建失败保留草稿并可重试');
 });
@@ -167,16 +167,16 @@ test('SC-REQ-CREATE-07 创建在途禁用重复提交', async t => {
     await f.page.locator(t_SEL.newTitleInput).fill('  只创建一次  ');
     await f.page.locator(t_SEL.newSubmitButton).click();
     // 预期 1：两个提交按钮均禁用
-    await expect(f.page.locator(t_SEL.newSubmitButton)).toBeDisabled();
-    await expect(f.page.locator(t_SEL.newSubmitAcceptButton)).toBeDisabled();
+    await expect(f.page.locator(t_SEL.newSubmitButton), "两个提交按钮均禁用：f.page.locator(t_SEL.newSubmitButton)").toBeDisabled();
+    await expect(f.page.locator(t_SEL.newSubmitAcceptButton), "两个提交按钮均禁用：f.page.locator(t_SEL.newSubmitAcceptButton)").toBeDisabled();
     // 输入：② 按钮忙态下 dispatchEvent 强制再提交
     await f.page.locator(t_SEL.newForm).dispatchEvent('submit');
     // 预期 2：强制提交不产生第二个 POST
-    await expect.poll(() => f.requests('POST', '/api/new').length).toBe(1);
+    await expect.poll(() => f.requests('POST', '/api/new').length, { message: "强制提交不产生第二个 POST：() => f.requests('POST', '/api/new').length" }).toBe(1);
     // 输入：③ 释放闸门放行请求
   } finally { gate.resolve(); }
   // 预期 3：放行后正常创建一条，标题归一去空白
-  await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
+  await expect(f.page.locator(t_SEL.newModal), "放行后正常创建一条，标题归一去空白：f.page.locator(t_SEL.newModal)").toBeHidden();
   const [created] = t_readItems(f);
   assert.equal(created.title, '只创建一次', '创建在途禁用重复提交');
   // 预期 4：请求绑定发起时的目标项目（公共 project 查询参数为当前项目根，不因迟到漂移）
@@ -193,27 +193,27 @@ test('SC-REQ-CREATE-08 上传截图移除与预览', async t => {
   await f.page.locator(t_SEL.newButton).click();
   await f.page.locator(t_SEL.shotFileInput).setInputFiles(f_image);
   // 预期 1：上传计数 1/9
-  await expect(f.page.locator(t_SEL.shotCount)).toHaveText('1 / 9');
+  await expect(f.page.locator(t_SEL.shotCount), "上传计数 1/9：f.page.locator(t_SEL.shotCount)").toHaveText('1 / 9');
   // 输入：② 双击缩略图打开大图预览（双击放大预览）
   await f.page.locator('.shot-item').first().dblclick();
   // 预期 2：预览显示文件名与图像
-  await expect(f.page.locator(t_SEL.shotPreview)).toBeVisible();
-  await expect(f.page.locator(t_SEL.shotPreviewName)).toHaveText('example.svg');
-  await expect(f.page.locator(t_SEL.shotPreviewImage)).toBeVisible();
+  await expect(f.page.locator(t_SEL.shotPreview), "预览显示文件名与图像：f.page.locator(t_SEL.shotPreview)").toBeVisible();
+  await expect(f.page.locator(t_SEL.shotPreviewName), "预览显示文件名与图像：f.page.locator(t_SEL.shotPreviewName)").toHaveText('example.svg');
+  await expect(f.page.locator(t_SEL.shotPreviewImage), "预览显示文件名与图像：f.page.locator(t_SEL.shotPreviewImage)").toBeVisible();
   // 输入：③ Esc 关闭预览；④ 点「查看大图」按钮同样打开预览（键盘路径）
   await f.page.keyboard.press('Escape');
-  await expect(f.page.locator(t_SEL.shotPreview)).toBeHidden();
+  await expect(f.page.locator(t_SEL.shotPreview), "预览显示文件名与图像：f.page.locator(t_SEL.shotPreview)").toBeHidden();
   await f.page.locator('[data-shot-view="0"]').click();
-  await expect(f.page.locator(t_SEL.shotPreview)).toBeVisible();
+  await expect(f.page.locator(t_SEL.shotPreview), "预览显示文件名与图像：f.page.locator(t_SEL.shotPreview)").toBeVisible();
   // 输入：⑤ Esc 关闭预览
   await f.page.keyboard.press('Escape');
   // 预期 3：关闭预览只影响预览层（新建面板仍在）
-  await expect(f.page.locator(t_SEL.shotPreview)).toBeHidden();
-  await expect(f.page.locator(t_SEL.newModal)).toBeVisible();
+  await expect(f.page.locator(t_SEL.shotPreview), "关闭预览只影响预览层（新建面板仍在）：f.page.locator(t_SEL.shotPreview)").toBeHidden();
+  await expect(f.page.locator(t_SEL.newModal), "关闭预览只影响预览层（新建面板仍在）：f.page.locator(t_SEL.newModal)").toBeVisible();
   // 输入：⑥ 点「移除 example.svg」
   await f.page.getByRole('button', { name: '移除 example.svg', exact: true }).click();
   // 预期 4：移除后计数 0/9，全程无创建 POST
-  await expect(f.page.locator(t_SEL.shotCount)).toHaveText('0 / 9');
+  await expect(f.page.locator(t_SEL.shotCount), "移除后计数 0/9，全程无创建 POST：f.page.locator(t_SEL.shotCount)").toHaveText('0 / 9');
   assert.equal(f.requests('POST', '/api/new').length, 0, '上传截图移除与预览');
 });
 
@@ -225,17 +225,17 @@ test('SC-REQ-CREATE-09 截图数量与类型大小校验', async t => {
   await f.page.locator(t_SEL.newButton).click();
   await f.page.locator(t_SEL.shotFileInput).setInputFiles({ name: 'document.pdf', mimeType: 'application/pdf', buffer: Buffer.from('pdf') });
   // 预期 1：PDF 被拒（仅支持图片），计数不变
-  await expect(f.page.locator(t_SEL.shotError)).toContainText('仅支持');
-  await expect(f.page.locator(t_SEL.shotCount)).toHaveText('0 / 9');
+  await expect(f.page.locator(t_SEL.shotError), "PDF 被拒（仅支持图片），计数不变：f.page.locator(t_SEL.shotError)").toContainText('仅支持');
+  await expect(f.page.locator(t_SEL.shotCount), "PDF 被拒（仅支持图片），计数不变：f.page.locator(t_SEL.shotCount)").toHaveText('0 / 9');
   // 输入：第二组超 8MB 的 PNG
   await f.page.locator(t_SEL.shotFileInput).setInputFiles({ name: 'large.png', mimeType: 'image/png', buffer: Buffer.alloc(8 * 1024 * 1024 + 1) });
   // 预期 2：超 8MB 被拒
-  await expect(f.page.locator(t_SEL.shotError)).toContainText('超过 8MB');
+  await expect(f.page.locator(t_SEL.shotError), "超 8MB 被拒：f.page.locator(t_SEL.shotError)").toContainText('超过 8MB');
   // 输入：第三组 10 张合法 SVG
   await f.page.locator(t_SEL.shotFileInput).setInputFiles(Array.from({ length: 10 }, (_, n) => ({ ...f_image, name: `shot-${n}.svg` })));
   // 预期 3：第 10 张被拒（最多 9 张），仅 9 张加入
-  await expect(f.page.locator(t_SEL.shotCount)).toHaveText('9 / 9');
-  await expect(f.page.locator(t_SEL.shotError)).toContainText('最多 9 张');
+  await expect(f.page.locator(t_SEL.shotCount), "第 10 张被拒（最多 9 张），仅 9 张加入：f.page.locator(t_SEL.shotCount)").toHaveText('9 / 9');
+  await expect(f.page.locator(t_SEL.shotError), "第 10 张被拒（最多 9 张），仅 9 张加入：f.page.locator(t_SEL.shotError)").toContainText('最多 9 张');
 });
 
 /** 场景：带截图创建后附件按字节归档到 attachments/，README 引用并在文档页真实渲染。单号 REQ-20261021-001。 单号 REQ-20260909-009（来源 item-attachment-serve.test.mjs）。 单号 REQ-20260909-009（来源 item-attachment-store.test.mjs）。 */
@@ -246,9 +246,9 @@ test('SC-REQ-CREATE-10 带截图创建并归档附件', async t => {
   await f.page.locator(t_SEL.newButton).click();
   await f.page.locator(t_SEL.newTitleInput).fill('带截图需求');
   await f.page.locator(t_SEL.shotFileInput).setInputFiles(f_image);
-  await expect(f.page.locator(t_SEL.shotCount)).toHaveText('1 / 9');
+  await expect(f.page.locator(t_SEL.shotCount), "SC-REQ-CREATE-10 带截图创建并归档附件：f.page.locator(t_SEL.shotCount)").toHaveText('1 / 9');
   await f.page.locator(t_SEL.newSubmitButton).click();
-  await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
+  await expect(f.page.locator(t_SEL.newModal), "SC-REQ-CREATE-10 带截图创建并归档附件：f.page.locator(t_SEL.newModal)").toBeHidden();
   // 预期 1：附件按字节原样归档到条目 attachments/
   const [created] = t_readItems(f);
   const directory = t_itemDirectory(created);
@@ -260,7 +260,7 @@ test('SC-REQ-CREATE-10 带截图创建并归档附件', async t => {
   await t_row(f, created.id).click();
   await f.page.locator(t_drawerTab('README.md')).click();
   // 预期 3：文档页真实渲染出图片
-  await expect(f.page.locator(t_SEL.docImage)).toBeVisible();
+  await expect(f.page.locator(t_SEL.docImage), "文档页真实渲染出图片：f.page.locator(t_SEL.docImage)").toBeVisible();
 });
 
 /** 场景：截图能力预检失败提示服务版本过旧并保留草稿截图，故障消失后重试创建成功。单号 REQ-20261021-001。 单号 REQ-20260909-009（来源 item-shot-ui.test.mjs）。 */
@@ -273,17 +273,17 @@ test('SC-REQ-CREATE-11 截图能力预检失败保留草稿', async t => {
   await f.page.locator(t_SEL.newButton).click();
   await f.page.locator(t_SEL.newTitleInput).fill('截图能力检测');
   await f.page.locator(t_SEL.shotFileInput).setInputFiles(f_image);
-  await expect(f.page.locator(t_SEL.shotCount)).toHaveText('1 / 9');
+  await expect(f.page.locator(t_SEL.shotCount), "SC-REQ-CREATE-11 截图能力预检失败保留草稿：f.page.locator(t_SEL.shotCount)").toHaveText('1 / 9');
   // 输入：③ 点创建（预检失败）
   await f.page.locator(t_SEL.newSubmitButton).click();
   // 预期 1：失败提示指引「服务版本过旧」需重启，零创建 POST，草稿与截图保留
-  await expect(f.page.locator(t_SEL.toast)).toContainText('服务版本过旧');
+  await expect(f.page.locator(t_SEL.toast), "失败提示指引「服务版本过旧」需重启，零创建 POST，草稿与截图保留：f.page.locator(t_SEL.toast)").toContainText('服务版本过旧');
   assert.equal(f.requests('POST', '/api/new').length, 0, '截图能力预检失败保留草稿');
-  await expect(f.page.locator(t_SEL.shotCount)).toHaveText('1 / 9');
+  await expect(f.page.locator(t_SEL.shotCount), "失败提示指引「服务版本过旧」需重启，零创建 POST，草稿与截图保留：f.page.locator(t_SEL.shotCount)").toHaveText('1 / 9');
   // 输入：④ 故障消失后再点创建
   await f.page.locator(t_SEL.newSubmitButton).click();
   // 预期 2：重试创建成功
-  await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
+  await expect(f.page.locator(t_SEL.newModal), "重试创建成功：f.page.locator(t_SEL.newModal)").toBeHidden();
   assert.equal(t_readItems(f).length, 1, '截图能力预检失败保留草稿');
 });
 
@@ -297,10 +297,10 @@ test('SC-REQ-CREATE-12 标题中的 HTML 按文字展示', async t => {
   await f.page.locator(t_SEL.newTitleInput).fill(title);
   await f.page.locator(t_SEL.newSubmitButton).click();
   // 预期 1：列表标题按纯文字原样显示（含尖括号）
-  await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
-  await expect(f.page.locator(t_SEL.cardTitle)).toHaveText(title);
+  await expect(f.page.locator(t_SEL.newModal), "列表标题按纯文字原样显示（含尖括号）：f.page.locator(t_SEL.newModal)").toBeHidden();
+  await expect(f.page.locator(t_SEL.cardTitle), "列表标题按纯文字原样显示（含尖括号）：f.page.locator(t_SEL.cardTitle)").toHaveText(title);
   // 预期 2：不渲染 img 元素、不发出标签内资源请求，落盘标题原样
-  await expect(f.page.locator(t_SEL.cardTitleImage)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.cardTitleImage), "不渲染 img 元素、不发出标签内资源请求，落盘标题原样：f.page.locator(t_SEL.cardTitleImage)").toHaveCount(0);
   assert.equal(t_readItems(f)[0].title, title, '标题中的 HTML 按文字展示');
 });
 
@@ -327,12 +327,12 @@ test('SC-REQ-CREATE-13 粘贴分流图片入截图', async t => {
     document.dispatchEvent(ev);
   });
   // 预期 1：只有 PNG 进入截图草稿
-  await expect(f.page.locator(t_SEL.shotCount)).toHaveText('1 / 9');
+  await expect(f.page.locator(t_SEL.shotCount), "只有 PNG 进入截图草稿：f.page.locator(t_SEL.shotCount)").toHaveText('1 / 9');
   // 输入：正常输入描述文本
   await f.page.locator(t_SEL.newDescInput).fill('粘贴截图后的描述');
   // 预期 2：描述文本保留，PDF 未加入截图
-  await expect(f.page.locator(t_SEL.newDescInput)).toHaveValue('粘贴截图后的描述');
-  await expect(f.page.locator(t_SEL.shotCount)).toHaveText('1 / 9');
+  await expect(f.page.locator(t_SEL.newDescInput), "描述文本保留，PDF 未加入截图：f.page.locator(t_SEL.newDescInput)").toHaveValue('粘贴截图后的描述');
+  await expect(f.page.locator(t_SEL.shotCount), "描述文本保留，PDF 未加入截图：f.page.locator(t_SEL.shotCount)").toHaveText('1 / 9');
 });
 
 /**
@@ -353,8 +353,8 @@ test('SC-REQ-CREATE-14 探针网络失败仍创建接受并保留附件', async 
     await f.page.locator(t_SEL.newButton).click(); await f.page.locator(t_SEL.newTypeSelect).selectOption('bug');
     await f.page.locator(t_SEL.newTitleInput).fill('  双图Bug  '); await f.page.locator(t_SEL.newDescInput).fill('  带两张截图  ');
     await f.page.locator(t_SEL.shotFileInput).setInputFiles([{ name: 'a.png', mimeType: 'image/png', buffer: png }, { name: 'b.jpg', mimeType: 'image/jpeg', buffer: png }]);
-    await expect(f.page.locator(t_SEL.shotCount)).toHaveText('2 / 9');
-    await f.page.locator(t_SEL.newSubmitAcceptButton).click(); await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
+    await expect(f.page.locator(t_SEL.shotCount), "SC-REQ-CREATE-14 探针网络失败仍创建接受并保留附件：f.page.locator(t_SEL.shotCount)").toHaveText('2 / 9');
+    await f.page.locator(t_SEL.newSubmitAcceptButton).click(); await expect(f.page.locator(t_SEL.newModal), "SC-REQ-CREATE-14 探针网络失败仍创建接受并保留附件：f.page.locator(t_SEL.newModal)").toBeHidden();
     assert.ok(blocked.length > 0, '浏览器探针应真实发生网络阻断');
     const calls = f.requests('POST', '/api/new'); assert.equal(calls.length, 1, '网络探针失败仍只创建一次');
     assert.deepEqual(JSON.parse(calls[0].body), { type: 'bug', title: '双图Bug', description: '带两张截图', accept: true, attachments: [{ name: 'a.png', dataBase64: png.toString('base64') }, { name: 'b.jpg', dataBase64: png.toString('base64') }] }, '附件和接受标记应由真实页面映射');
@@ -383,19 +383,19 @@ test('SC-REQ-CREATE-15 创建迟到隔离新项目草稿', async t => {
   await f.environment.http.injectFault({ method: 'POST', path: '/api/new', phase: 'response', wait: gate.promise, once: true });
   try {
     await f.page.locator(t_SEL.newButton).click(); await f.page.locator(t_SEL.newTitleInput).fill('主项目迟到创建');
-    await f.page.locator(t_SEL.newSubmitButton).click(); await expect(f.page.locator(t_SEL.newSubmitButton)).toBeDisabled();
+    await f.page.locator(t_SEL.newSubmitButton).click(); await expect(f.page.locator(t_SEL.newSubmitButton), "SC-REQ-CREATE-15 创建迟到隔离新项目草稿：f.page.locator(t_SEL.newSubmitButton)").toBeDisabled();
     await f.page.locator('#projectSel').selectOption(other);
-    await expect(f.page.locator(t_SEL.newProjectBanner)).toContainText(other);
+    await expect(f.page.locator(t_SEL.newProjectBanner), "SC-REQ-CREATE-15 创建迟到隔离新项目草稿：f.page.locator(t_SEL.newProjectBanner)").toContainText(other);
     await f.page.locator(t_SEL.newTitleInput).fill('第二项目新草稿');
-    gate.resolve(); await expect.poll(() => f.requests('POST', '/api/new').filter(r => !!r.response).length).toBe(1);
-    await expect(f.page.locator(t_SEL.newModal)).toBeVisible(); await expect(f.page.locator(t_SEL.newTitleInput)).toHaveValue('第二项目新草稿');
-    await expect(f.page.locator(t_SEL.newSubmitButton)).toBeEnabled(); await f.page.locator(t_SEL.newSubmitButton).click();
-    await expect(f.page.locator(t_SEL.newModal)).toBeHidden(); await expect(f.page.locator(t_SEL.reqList)).toContainText('第二项目新草稿');
+    gate.resolve(); await expect.poll(() => f.requests('POST', '/api/new').filter(r => !!r.response).length, { message: "SC-REQ-CREATE-15 创建迟到隔离新项目草稿：() => f.requests('POST', '/api/new').filter(r => !!r.response).length" }).toBe(1);
+    await expect(f.page.locator(t_SEL.newModal), "SC-REQ-CREATE-15 创建迟到隔离新项目草稿：f.page.locator(t_SEL.newModal)").toBeVisible(); await expect(f.page.locator(t_SEL.newTitleInput), "SC-REQ-CREATE-15 创建迟到隔离新项目草稿：f.page.locator(t_SEL.newTitleInput)").toHaveValue('第二项目新草稿');
+    await expect(f.page.locator(t_SEL.newSubmitButton), "SC-REQ-CREATE-15 创建迟到隔离新项目草稿：f.page.locator(t_SEL.newSubmitButton)").toBeEnabled(); await f.page.locator(t_SEL.newSubmitButton).click();
+    await expect(f.page.locator(t_SEL.newModal), "SC-REQ-CREATE-15 创建迟到隔离新项目草稿：f.page.locator(t_SEL.newModal)").toBeHidden(); await expect(f.page.locator(t_SEL.reqList), "SC-REQ-CREATE-15 创建迟到隔离新项目草稿：f.page.locator(t_SEL.reqList)").toContainText('第二项目新草稿');
     const calls = f.requests('POST', '/api/new');
     assert.deepEqual(calls.map(r => new URLSearchParams(r.query).get('project')), [t_PROJECT_ROOT, other], '创建请求应绑定各自发起项目');
     assert.equal(t_readItems(f)[0].title, '主项目迟到创建', '旧项目应仅保存旧标题');
     assert.equal(f.environment.fs.listDir(`${other}/agent-team-board/runtime/status`).length, 1, '新项目只创建自己的条目');
-    await f.page.reload(); await expect(f.page.locator(t_SEL.reqList)).toContainText('第二项目新草稿');
+    await f.page.reload(); await expect(f.page.locator(t_SEL.reqList), "SC-REQ-CREATE-15 创建迟到隔离新项目草稿：f.page.locator(t_SEL.reqList)").toContainText('第二项目新草稿');
     assert.equal(f.requests('POST', '/api/new').length, 2, '重读不能重复创建');
   } finally { gate.resolve(); }
 });
@@ -412,13 +412,13 @@ test('SC-REQ-CREATE-16 编号携带当日日期且可继续操作', async t => {
   await f.page.locator(t_SEL.newButton).click();
   await f.page.locator(t_SEL.newTitleInput).fill('当日编号条目');
   await f.page.locator(t_SEL.newSubmitButton).click();
-  await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
+  await expect(f.page.locator(t_SEL.newModal), "SC-REQ-CREATE-16 编号携带当日日期且可继续操作：f.page.locator(t_SEL.newModal)").toBeHidden();
   // 预期 1：编号匹配 REQ-<当日本地日期>-NNN，页面列表按真实编号展示
   const [created] = t_readItems(f);
   assert.match(created.id, new RegExp(`^REQ-${stamp}-\\d{3}$`), `编号应携带当日本地日期（实际：${created.id}）`);
-  await expect(f.page.locator(`#reqList`)).toContainText(created.id);
+  await expect(f.page.locator(`#reqList`), "编号匹配 REQ-<当日本地日期>-NNN，页面列表按真实编号展示：f.page.locator(`#reqList`)").toContainText(created.id);
   // 输入：③ 用捕获的真实编号继续状态操作（行内接受）
   await f.page.locator(t_rowAcceptOf(created.id)).click();
   // 预期 2：接受成功落账（捕获的编号与运行日期无关，可继续操作）
-  await expect.poll(() => t_readState(f, created.id).status).toBe('accepted');
+  await expect.poll(() => t_readState(f, created.id).status, { message: "接受成功落账（捕获的编号与运行日期无关，可继续操作）：() => t_readState(f, created.id).status" }).toBe('accepted');
 });

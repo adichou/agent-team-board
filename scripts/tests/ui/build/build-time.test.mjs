@@ -29,9 +29,9 @@ test('SC-BUILD-TIME-01 三时区跨年偏移与空值页面矩阵', async t => {
     for (const [timezoneId, expected] of Object.entries(times)) {
       await protocol.send('Emulation.setTimezoneOverride', { timezoneId });
       await f.page.goto(`${new URL(f.page.url()).origin}/?project=${encodeURIComponent(t_PROJECT_ROOT)}`);
-      for (let n = 0; n < dates.length; n++) await expect(f.page.locator(`#reqList [data-id="REQ-20261001-${String(n + 1).padStart(3, '0')}"] .m-time`)).toHaveText(expected[n].slice(5));
+      for (let n = 0; n < dates.length; n++) await expect(f.page.locator(`#reqList [data-id="REQ-20261001-${String(n + 1).padStart(3, '0')}"] .m-time`), "SC-BUILD-TIME-01 三时区跨年偏移与空值页面矩阵：f.page.locator(`#reqList [data-id=\"REQ-20261001-${String(n + 1).padStart(3, '0')}\"] .m-time`)").toHaveText(expected[n].slice(5));
       await f.page.getByRole('button', { name: '发布', exact: true }).click();
-      for (let n = 0; n < inputs.length; n++) await expect(f.page.locator(`[data-ver-id="BLD-20261008-${101 + n}"]`)).toContainText(`更新 ${expected[n] || '—'}`);
+      for (let n = 0; n < inputs.length; n++) await expect(f.page.locator(`[data-ver-id="BLD-20261008-${101 + n}"]`), "SC-BUILD-TIME-01 三时区跨年偏移与空值页面矩阵：f.page.locator(`[data-ver-id=\"BLD-20261008-${101 + n}\"]`)").toContainText(`更新 ${expected[n] || '—'}`);
     }
     assert.equal(f.requests('POST', /./).length, 0, '切时区和浏览时间不能写入版本或条目');
   } finally { await protocol.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Shanghai' }); await protocol.detach(); }

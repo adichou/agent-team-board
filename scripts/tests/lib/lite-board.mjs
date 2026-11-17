@@ -78,7 +78,6 @@ async function f_ensureServer() {
   // 端口先于一切：预检空闲口落 env——CLI 装配 spawn 时显式携带（serve 读 ATB_PORT 起守护，
   // server.mjs 模块加载期读取绑定）；引导后从 lite-server 取实际绑定端口推 ORIGIN
   const port = await f_reservePort();
-  process.env.ATB_PORT = String(port);
   // 不设 ATB_DIR：dataDirFrom 对它无条件短路（core.mjs），会令所有项目恒解析到同一板根、
   // initialized 恒真——留空才能按「项目根向上找 agent-team-board/data」的真实口径逐项目解析
   liteHttp.t_mock();

@@ -22,8 +22,8 @@ test('SC-REQ-ROW-01 行内按钮顺序与信息区无复制', async t => {
     : el.getAttribute('data-rename-id') != null ? 'rename' : el.hasAttribute('data-delete-id') ? 'delete' : 'other'));
   assert.deepEqual(order, ['copy', 'accept', 'rename', 'delete'], '按钮顺序应为 复制 → 接受 → 修改 → 删除');
   // 预期 2：信息区（单号 .item-id）无复制按钮，复制入口只在操作区且为图标模式
-  await expect(t_row(f, items[0].id).locator('.item-id [data-copy-id]')).toHaveCount(0);
-  await expect(t_row(f, items[0].id).locator('.row-acts [data-copy-id]'))
+  await expect(t_row(f, items[0].id).locator('.item-id [data-copy-id]'), "信息区（单号 .item-id）无复制按钮，复制入口只在操作区且为图标模式：t_row(f, items[0].id).locator('.item-id [data-copy-id]')").toHaveCount(0);
+  await expect(t_row(f, items[0].id).locator('.row-acts [data-copy-id]'), "信息区（单号 .item-id）无复制按钮，复制入口只在操作区且为图标模式：t_row(f, items[0].id).locator('.row-acts [data-copy-id]')")
     .toHaveAttribute('aria-label', `复制单号 ${items[0].id}`);
 });
 
@@ -34,14 +34,14 @@ test('SC-REQ-ROW-02 动作按钮仅 submitted 渲染', async t => {
   const items = [t_item(1), t_item(2, { status: 'accepted' })];
   const f = await t_openBoard(t, t_boardData({ items }));
   // 预期 1：submitted 行有接受/修改/删除
-  await expect(t_row(f, items[0].id).locator('[data-accept-id]')).toHaveCount(1);
+  await expect(t_row(f, items[0].id).locator('[data-accept-id]'), "submitted 行有接受/修改/删除：t_row(f, items[0].id).locator('[data-accept-id]')").toHaveCount(1);
   // 输入：切到已接受档
   await t_lane(f, 'accepted');
   // 预期 2：accepted 行操作区仅剩复制按钮（无接受/修改/删除）
   const acceptedRow = t_row(f, items[1].id);
-  await expect(acceptedRow.locator('.row-acts .btn')).toHaveCount(1);
-  await expect(acceptedRow.locator('.row-acts .btn[data-copy-id]')).toHaveCount(1);
-  await expect(acceptedRow.locator('[data-accept-id], [data-rename-id], [data-delete-id]')).toHaveCount(0);
+  await expect(acceptedRow.locator('.row-acts .btn'), "accepted 行操作区仅剩复制按钮（无接受/修改/删除）：acceptedRow.locator('.row-acts .btn')").toHaveCount(1);
+  await expect(acceptedRow.locator('.row-acts .btn[data-copy-id]'), "accepted 行操作区仅剩复制按钮（无接受/修改/删除）：acceptedRow.locator('.row-acts .btn[data-copy-id]')").toHaveCount(1);
+  await expect(acceptedRow.locator('[data-accept-id], [data-rename-id], [data-delete-id]'), "accepted 行操作区仅剩复制按钮（无接受/修改/删除）：acceptedRow.locator('[data-accept-id], [data-rename-id], [data-delete-id]')").toHaveCount(0);
 });
 
 /** 场景：极窄容器操作区为不可拆分单行——nowrap 不内换行、max-width 100% 不撑破卡片、
@@ -85,14 +85,14 @@ test('SC-REQ-ROW-04 抽屉与 Bug 子项内嵌复制', async t => {
   const drawer = f.page.locator(t_SEL.drawer);
   // 预期 1：抽屉头部单号内嵌复制按钮（默认非图标模式，文案「复制」）
   const headCopy = drawer.locator('.drawer-head [data-copy-id]');
-  await expect(headCopy).toHaveCount(1);
-  await expect(headCopy).toHaveText('复制');
+  await expect(headCopy, "抽屉头部单号内嵌复制按钮（默认非图标模式，文案「复制」）：headCopy").toHaveCount(1);
+  await expect(headCopy, "抽屉头部单号内嵌复制按钮（默认非图标模式，文案「复制」）：headCopy").toHaveText('复制');
   // 输入：点击头部复制按钮
   await headCopy.click();
   // 预期 2：剪贴板写入需求单号（绑定与冒泡阻断行为保持）
   assert.equal(await t_clipboard(f), req.id, '抽屉头部复制应写入需求单号');
   // 预期 3：Bug 子项单号同样内嵌复制按钮
   const bugCopy = drawer.locator('.bug-list [data-copy-id]');
-  await expect(bugCopy).toHaveCount(1);
-  await expect(bugCopy).toHaveAttribute('aria-label', `复制单号 ${bug.id}`);
+  await expect(bugCopy, "Bug 子项单号同样内嵌复制按钮：bugCopy").toHaveCount(1);
+  await expect(bugCopy, "Bug 子项单号同样内嵌复制按钮：bugCopy").toHaveAttribute('aria-label', `复制单号 ${bug.id}`);
 });

@@ -18,15 +18,15 @@ test('SC-BATCH-08 进度计数与记录明细', async t => {
     t_seedRun(fs, { runId: 'run-20261101-040000-00a2', itemId: 'REQ-20261001-002', phase: 'failed', reason: '环境错误' });
   } }));
   // 预期 1：概况计数行按运行结果统计
-  await expect(f.page.locator('#batchDrawer .task-stats')).toContainText('已处理 1');
-  await expect(f.page.locator('#batchDrawer .task-stats')).toContainText('异常 1');
+  await expect(f.page.locator('#batchDrawer .task-stats'), "概况计数行按运行结果统计：f.page.locator('#batchDrawer .task-stats')").toContainText('已处理 1');
+  await expect(f.page.locator('#batchDrawer .task-stats'), "概况计数行按运行结果统计：f.page.locator('#batchDrawer .task-stats')").toContainText('异常 1');
   // 输入：切到记录分区
   const records = await t_openPane(f, 'records');
   // 预期 2：两行记录各含条目号，状态 chip 对应
-  await expect(records.locator('.attempt-table tbody tr', { hasText: 'REQ-20261001-001' })).toHaveCount(1);
-  await expect(records.locator('.attempt-table tbody tr', { hasText: 'REQ-20261001-002' })).toHaveCount(1);
-  await expect(records.locator('.attempt-table .chip.rs-reported')).toHaveCount(1);
-  await expect(records.locator('.attempt-table .chip.rs-failed')).toHaveCount(1);
+  await expect(records.locator('.attempt-table tbody tr', { hasText: 'REQ-20261001-001' }), "两行记录各含条目号，状态 chip 对应：records.locator('.attempt-table tbody tr', { hasText: 'REQ-20261001-001' })").toHaveCount(1);
+  await expect(records.locator('.attempt-table tbody tr', { hasText: 'REQ-20261001-002' }), "两行记录各含条目号，状态 chip 对应：records.locator('.attempt-table tbody tr', { hasText: 'REQ-20261001-002' })").toHaveCount(1);
+  await expect(records.locator('.attempt-table .chip.rs-reported'), "两行记录各含条目号，状态 chip 对应：records.locator('.attempt-table .chip.rs-reported')").toHaveCount(1);
+  await expect(records.locator('.attempt-table .chip.rs-failed'), "两行记录各含条目号，状态 chip 对应：records.locator('.attempt-table .chip.rs-failed')").toHaveCount(1);
 });
 
 /**
@@ -41,9 +41,9 @@ test('SC-BATCH-09 存量账本缺终止字段按未终止渲染', async t => {
     t_seedBatch(fs, { status: 'running', omitFields: ['abortRequested', 'pauseRequested'] });
   } }));
   // 预期 1：不误标已终止
-  await expect(f.page.locator('#batchDrawer .chip.batch-st')).not.toContainText('已终止');
+  await expect(f.page.locator('#batchDrawer .chip.batch-st'), "不误标已终止：f.page.locator('#batchDrawer .chip.batch-st')").not.toContainText('已终止');
   // 预期 2：暂停按钮为初始口径
-  await expect(f.page.locator('#batchPause')).toContainText('暂停后续领取');
+  await expect(f.page.locator('#batchPause'), "暂停按钮为初始口径：f.page.locator('#batchPause')").toContainText('暂停后续领取');
 });
 
 /**
@@ -59,10 +59,10 @@ test('SC-BATCH-10 后位账本不渲染且无排队文案', async t => {
     t_seedBatch(fs, { batchId: 'batch-20261101-040000-00c2', status: 'prepared' });
   } }));
   // 预期 1：只渲染队首一轮
-  await expect(f.page.locator('#batchDrawer .chip.batch-st')).toContainText('执行中');
-  await expect(f.page.locator('#batchDrawer .chip.batch-st')).toHaveCount(1);
+  await expect(f.page.locator('#batchDrawer .chip.batch-st'), "只渲染队首一轮：f.page.locator('#batchDrawer .chip.batch-st')").toContainText('执行中');
+  await expect(f.page.locator('#batchDrawer .chip.batch-st'), "只渲染队首一轮：f.page.locator('#batchDrawer .chip.batch-st')").toHaveCount(1);
   // 预期 2：面板无排队字样
-  await expect(f.page.locator('#batchDrawer')).not.toContainText('排队');
+  await expect(f.page.locator('#batchDrawer'), "面板无排队字样：f.page.locator('#batchDrawer')").not.toContainText('排队');
 });
 
 /**
@@ -75,14 +75,14 @@ test('SC-BATCH-11 无模块大标题且语义锚点保留', async t => {
   // 输入：打开 AI 开发面板
   const f = await t_openDevelop(t, t_boardData({ items: [t_item(1, { status: 'planned', title: '批量条目一' })] }));
   // 预期 1：面板内无 h2 大标题
-  await expect(f.page.locator('#batchDrawer h2')).toHaveCount(0);
+  await expect(f.page.locator('#batchDrawer h2'), "面板内无 h2 大标题：f.page.locator('#batchDrawer h2')").toHaveCount(0);
   // 预期 2：语义锚点保留
-  await expect(f.page.locator('#runsView')).toHaveAttribute('aria-label', '任务');
-  await expect(f.page.locator('#batchDrawer')).toHaveAttribute('aria-label', '任务面板');
+  await expect(f.page.locator('#runsView'), "语义锚点保留：f.page.locator('#runsView')").toHaveAttribute('aria-label', '任务');
+  await expect(f.page.locator('#batchDrawer'), "语义锚点保留：f.page.locator('#batchDrawer')").toHaveAttribute('aria-label', '任务面板');
   // 输入：切换到 AI 分析面板
   await f.page.locator('.batch-modes .tab[data-bmode="refine"]').click();
   // 预期 3：AI 分析面板同口径无 h2
-  await expect(f.page.locator('#batchDrawer h2')).toHaveCount(0);
+  await expect(f.page.locator('#batchDrawer h2'), "AI 分析面板同口径无 h2：f.page.locator('#batchDrawer h2')").toHaveCount(0);
 });
 
 /**
@@ -97,10 +97,10 @@ test('SC-BATCH-12 开发人员字段零透出', async t => {
     t_seedBatch(fs, { developer: '张三' });
   } }));
   // 预期 1：面板不透出遗留值与开发人员概念
-  await expect(f.page.locator('#batchDrawer')).not.toContainText('张三');
-  await expect(f.page.locator('#batchDrawer')).not.toContainText('开发人员');
+  await expect(f.page.locator('#batchDrawer'), "面板不透出遗留值与开发人员概念：f.page.locator('#batchDrawer')").not.toContainText('张三');
+  await expect(f.page.locator('#batchDrawer'), "面板不透出遗留值与开发人员概念：f.page.locator('#batchDrawer')").not.toContainText('开发人员');
   // 输入：打开无批次的启动区对照
   const empty = await t_openDevelop(t);
   // 预期 2：启动区无开发人员预填
-  await expect(empty.page.locator('#batchDrawer .dev-start')).not.toContainText('开发人员');
+  await expect(empty.page.locator('#batchDrawer .dev-start'), "启动区无开发人员预填：empty.page.locator('#batchDrawer .dev-start')").not.toContainText('开发人员');
 });

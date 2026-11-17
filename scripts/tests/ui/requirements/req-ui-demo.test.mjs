@@ -35,27 +35,27 @@ test('SC-REQ-DEMO-01 浏览只读与编辑拖拽', async t => {
   const f = await t_openBoard(t);
   await f.page.goto(f_demoUrl());
   // 预期 1：默认浏览模式——徽标浏览态、无未保存标记、保存禁用
-  await expect(f.page.locator('#modeBadge')).toHaveText('浏览模式');
-  await expect(f.page.locator('#dirtyBadge')).toBeHidden();
-  await expect(f.page.locator('#save')).toBeDisabled();
+  await expect(f.page.locator('#modeBadge'), "默认浏览模式——徽标浏览态、无未保存标记、保存禁用：f.page.locator('#modeBadge')").toHaveText('浏览模式');
+  await expect(f.page.locator('#dirtyBadge'), "默认浏览模式——徽标浏览态、无未保存标记、保存禁用：f.page.locator('#dirtyBadge')").toBeHidden();
+  await expect(f.page.locator('#save'), "默认浏览模式——徽标浏览态、无未保存标记、保存禁用：f.page.locator('#save')").toBeDisabled();
   // 输入：浏览模式下拖拽 cardB
   const before = await f_posOf(f.page, 'cardB');
   await f_drag(f.page, 'cardB', 120, 60);
   // 预期 2：浏览模式拖拽被忽略（位置不变、标记不出现）
   assert.deepEqual(await f_posOf(f.page, 'cardB'), before, '浏览模式拖拽应被忽略');
-  await expect(f.page.locator('#dirtyBadge')).toBeHidden();
+  await expect(f.page.locator('#dirtyBadge'), "浏览模式拖拽被忽略（位置不变、标记不出现）：f.page.locator('#dirtyBadge')").toBeHidden();
   // 输入：开启编辑模式
   await f.page.locator('#editMode').check();
   // 预期 3：编辑徽标与画布 editing 态
-  await expect(f.page.locator('#modeBadge')).toContainText('编辑模式');
-  await expect(f.page.locator('#canvas')).toHaveClass(/editing/);
+  await expect(f.page.locator('#modeBadge'), "编辑徽标与画布 editing 态：f.page.locator('#modeBadge')").toContainText('编辑模式');
+  await expect(f.page.locator('#canvas'), "编辑徽标与画布 editing 态：f.page.locator('#canvas')").toHaveClass(/editing/);
   // 输入：编辑模式拖拽 cardB
   await f_drag(f.page, 'cardB', 120, 60);
   // 预期 4：位置变化、反馈已移动、未保存标记出现、保存可用
   assert.notEqual((await f_posOf(f.page, 'cardB')).left, before.left, '编辑模式拖拽应改变位置');
-  await expect(f.page.locator('#feedback')).toContainText('已移动');
-  await expect(f.page.locator('#dirtyBadge')).toBeVisible();
-  await expect(f.page.locator('#save')).toBeEnabled();
+  await expect(f.page.locator('#feedback'), "位置变化、反馈已移动、未保存标记出现、保存可用：f.page.locator('#feedback')").toContainText('已移动');
+  await expect(f.page.locator('#dirtyBadge'), "位置变化、反馈已移动、未保存标记出现、保存可用：f.page.locator('#dirtyBadge')").toBeVisible();
+  await expect(f.page.locator('#save'), "位置变化、反馈已移动、未保存标记出现、保存可用：f.page.locator('#save')").toBeEnabled();
 });
 
 /** 场景：越界钳制与保存/刷新恢复/还原初始——拖出边界被钳制在画布内；保存写入 localStorage
@@ -84,12 +84,12 @@ test('SC-REQ-DEMO-02 钳制与保存刷新恢复', async t => {
   assert.ok(pos.top >= 2, `纵向应钳制在画布内：top=${pos.top}`);
   // 输入：恢复初始布局清场，再拖 cardA 后保存
   await f.page.locator('#reset').click();
-  await expect(f.page.locator('#feedback')).toContainText('已恢复初始布局');
+  await expect(f.page.locator('#feedback'), "位置被钳制在画布内（左 ≥2、右 ≤ 拖拽时刻画布宽-元素宽-2、上 ≥2）：f.page.locator('#feedback')").toContainText('已恢复初始布局');
   await f_drag(f.page, 'cardA', 160, 90);
   await f.page.locator('#save').click();
   // 预期 2：保存成功反馈、未保存标记清除、localStorage 写入布局
-  await expect(f.page.locator('#feedback')).toContainText('已保存');
-  await expect(f.page.locator('#dirtyBadge')).toBeHidden();
+  await expect(f.page.locator('#feedback'), "保存成功反馈、未保存标记清除、localStorage 写入布局：f.page.locator('#feedback')").toContainText('已保存');
+  await expect(f.page.locator('#dirtyBadge'), "保存成功反馈、未保存标记清除、localStorage 写入布局：f.page.locator('#dirtyBadge')").toBeHidden();
   const stored = await f.page.evaluate((key) => JSON.parse(localStorage.getItem(key)), 'atb-req-20260928-002-layout');
   assert.ok(stored && stored.pos && stored.pos.cardA && Number.isFinite(stored.pos.cardA.x), 'localStorage 应记录 cardA 新位置');
   const saved = await f_posOf(f.page, 'cardA');
@@ -97,7 +97,7 @@ test('SC-REQ-DEMO-02 钳制与保存刷新恢复', async t => {
   // 输入：刷新页面
   await f.page.reload();
   // 预期 3：启动恢复已保存位置并提示来源
-  await expect(f.page.locator('#feedback')).toContainText('已恢复上次保存的布局');
+  await expect(f.page.locator('#feedback'), "启动恢复已保存位置并提示来源：f.page.locator('#feedback')").toContainText('已恢复上次保存的布局');
   assert.deepEqual(await f_posOf(f.page, 'cardA'), saved, '刷新后应恢复已保存位置');
   // 输入：点击恢复初始布局
   await f.page.locator('#editMode').check();
@@ -119,17 +119,17 @@ test('SC-REQ-DEMO-03 模拟保存失败不谎报', async t => {
   await f.page.locator('#failSave').check();
   await f.page.locator('#save').click();
   // 预期 1：失败如实提示（错误样式）、不写存储、保存可重试、未保存标记保持
-  await expect(f.page.locator('#feedback')).toContainText('保存失败');
-  await expect(f.page.locator('#feedback')).toHaveClass(/error/);
+  await expect(f.page.locator('#feedback'), "失败如实提示（错误样式）、不写存储、保存可重试、未保存标记保持：f.page.locator('#feedback')").toContainText('保存失败');
+  await expect(f.page.locator('#feedback'), "失败如实提示（错误样式）、不写存储、保存可重试、未保存标记保持：f.page.locator('#feedback')").toHaveClass(/error/);
   const raw = await f.page.evaluate((key) => localStorage.getItem(key), 'atb-req-20260928-002-layout');
   assert.equal(raw, null, '失败不得写存储');
-  await expect(f.page.locator('#save')).toBeEnabled();
-  await expect(f.page.locator('#dirtyBadge')).toBeVisible();
+  await expect(f.page.locator('#save'), "失败如实提示（错误样式）、不写存储、保存可重试、未保存标记保持：f.page.locator('#save')").toBeEnabled();
+  await expect(f.page.locator('#dirtyBadge'), "失败如实提示（错误样式）、不写存储、保存可重试、未保存标记保持：f.page.locator('#dirtyBadge')").toBeVisible();
   // 输入：取消模拟失败再保存
   await f.page.locator('#failSave').uncheck();
   await f.page.locator('#save').click();
   // 预期 2：重试保存成功
-  await expect(f.page.locator('#feedback')).toContainText('已保存');
+  await expect(f.page.locator('#feedback'), "重试保存成功：f.page.locator('#feedback')").toContainText('已保存');
 });
 
 /** 场景：四场景状态切换——空态无元素且保存禁用；加载态可模拟完成回正常；失败态可重试；
@@ -143,32 +143,32 @@ test('SC-REQ-DEMO-04 场景切换与未保存保持', async t => {
   // 输入：切空态
   await f.page.locator('#scenario').selectOption('empty');
   // 预期 1：空态画布无元素提示、保存禁用、无 editing 态（不可拖拽）
-  await expect(f.page.locator('#canvas')).toContainText('空态');
-  await expect(f.page.locator('#save')).toBeDisabled();
+  await expect(f.page.locator('#canvas'), "空态画布无元素提示、保存禁用、无 editing 态（不可拖拽）：f.page.locator('#canvas')").toContainText('空态');
+  await expect(f.page.locator('#save'), "空态画布无元素提示、保存禁用、无 editing 态（不可拖拽）：f.page.locator('#save')").toBeDisabled();
   assert.equal(await f.page.locator('#canvas').evaluate((el) => el.className.trim()), '', '空态不应有 editing 态');
   // 输入：切加载态并点「模拟加载完成」
   await f.page.locator('#scenario').selectOption('loading');
-  await expect(f.page.locator('#canvas')).toContainText('布局加载中');
+  await expect(f.page.locator('#canvas'), "空态画布无元素提示、保存禁用、无 editing 态（不可拖拽）：f.page.locator('#canvas')").toContainText('布局加载中');
   await f.page.locator('#loaded').click();
   // 预期 2：回到正常场景，元素恢复
-  await expect(f.page.locator('#feedback')).toContainText('布局加载完成');
-  await expect(f.page.locator('#scenario')).toHaveValue('normal');
+  await expect(f.page.locator('#feedback'), "回到正常场景，元素恢复：f.page.locator('#feedback')").toContainText('布局加载完成');
+  await expect(f.page.locator('#scenario'), "回到正常场景，元素恢复：f.page.locator('#scenario')").toHaveValue('normal');
   // 输入：切失败态并点重试
   await f.page.locator('#scenario').selectOption('error');
-  await expect(f.page.locator('#canvas')).toContainText('布局加载失败');
+  await expect(f.page.locator('#canvas'), "回到正常场景，元素恢复：f.page.locator('#canvas')").toContainText('布局加载失败');
   await f.page.locator('#retry').click();
   // 预期 3：重试成功回到正常
-  await expect(f.page.locator('#feedback')).toContainText('重试成功');
-  await expect(f.page.locator('#scenario')).toHaveValue('normal');
+  await expect(f.page.locator('#feedback'), "重试成功回到正常：f.page.locator('#feedback')").toContainText('重试成功');
+  await expect(f.page.locator('#scenario'), "重试成功回到正常：f.page.locator('#scenario')").toHaveValue('normal');
   // 输入：拖出未保存调整后场景往返（empty → normal）
   await f_drag(f.page, 'actions', 60, 50);
-  await expect(f.page.locator('#dirtyBadge')).toBeVisible();
+  await expect(f.page.locator('#dirtyBadge'), "重试成功回到正常：f.page.locator('#dirtyBadge')").toBeVisible();
   await f.page.locator('#scenario').selectOption('empty');
   await f.page.locator('#scenario').selectOption('normal');
   // 预期 4：未保存标记不丢失、保存仍可用且成功
-  await expect(f.page.locator('#dirtyBadge')).toBeVisible();
+  await expect(f.page.locator('#dirtyBadge'), "未保存标记不丢失、保存仍可用且成功：f.page.locator('#dirtyBadge')").toBeVisible();
   await f.page.locator('#save').click();
-  await expect(f.page.locator('#feedback')).toContainText('已保存');
+  await expect(f.page.locator('#feedback'), "未保存标记不丢失、保存仍可用且成功：f.page.locator('#feedback')").toContainText('已保存');
 });
 
 /** 场景：演示工件单文件契约（S1/S3 静态面，浏览器不可见部分）——无外链资源与模块依赖、

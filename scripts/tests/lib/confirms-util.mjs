@@ -22,8 +22,8 @@ export async function t_openConfirmation(t, kind = 'analyze', options = {}) {
   const seed = kind === 'analyze' ? t_seedAnalysisConfirm : t_seedDevelopConfirm;
   const f = await t_openBoard(t, { seed, ...options });
   await f.page.getByRole('button', { name: '任务', exact: true }).click();
-  await expect(f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`)).toBeVisible();
+  await expect(f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`), "检查当前操作结果：f.page.locator(`[data-confirm-card=\"${t_CONFIRM_ID}\"]`)").toBeVisible();
   await f.page.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
-  await expect(f.page.locator('#confirmForm')).toBeVisible();
+  await expect(f.page.locator('#confirmForm'), "检查当前操作结果：f.page.locator('#confirmForm')").toBeVisible();
   return f;
 }

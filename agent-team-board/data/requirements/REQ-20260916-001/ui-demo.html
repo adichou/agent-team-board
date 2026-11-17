@@ -101,6 +101,7 @@
   .side { position: fixed; top: 0; right: 0; bottom: 0; width: min(480px, 92vw); background: var(--panel);
     border-left: 1px solid var(--line); z-index: 41; display: flex; flex-direction: column;
     box-shadow: -6px 0 24px rgba(0,0,0,.14); }
+  .side.hidden { display: none; }
   .side-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
   .side-head h2 { font-size: 14px; margin: 0; flex: 1; }
   .side-body { padding: 12px 16px; overflow-y: auto; flex: 1; }
@@ -596,7 +597,7 @@ function syncSeg(segId, attr, val) {
   for (const b of el(segId).querySelectorAll('button')) b.classList.toggle('on', b.dataset[attr] === val);
 }
 function syncBackdrop() {
-  el('backdrop').classList.toggle('hidden', S.blockerOpen || S.confirmOpen);
+  el('backdrop').classList.toggle('hidden', !(S.blockerOpen || S.confirmOpen));
 }
 function render() {
   syncSeg('segScene', 'scene', S.scene);

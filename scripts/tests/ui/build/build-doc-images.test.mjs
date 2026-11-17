@@ -42,13 +42,13 @@ test('页面提交发布文档时只包含引用的本地图片', async t => {
   for (const file of ['README.md', 'CHANGELOG.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE.md']) {
     await f.page.locator(`[data-review-tab="${file.replace('.md', '')}"]`).click();
     await f.page.locator(`[data-review-approve="${file}"]`).click();
-    await expect(f.page.locator(`[data-review-approve="${file}"]`)).toContainText('已审核');
+    await expect(f.page.locator(`[data-review-approve="${file}"]`), "页面提交发布文档时只包含引用的本地图片：f.page.locator(`[data-review-approve=\"${file}\"]`)").toContainText('已审核');
   }
   await f.page.locator('[data-review-close], #bldReviewClose').first().click();
-  await expect(f.page.locator('[data-pf-commit]')).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(f.page.locator('[data-pf-commit]'), "页面提交发布文档时只包含引用的本地图片：f.page.locator('[data-pf-commit]')").not.toHaveAttribute('aria-disabled', 'true');
   await f.page.locator('[data-pf-commit]').click();
-  await expect(f.page.locator('#toast')).toContainText('文档已提交');
-  await expect(f.page.locator('[data-pf-commit]')).toContainText('已提交');
+  await expect(f.page.locator('#toast'), "页面提交发布文档时只包含引用的本地图片：f.page.locator('#toast')").toContainText('文档已提交');
+  await expect(f.page.locator('[data-pf-commit]'), "页面提交发布文档时只包含引用的本地图片：f.page.locator('[data-pf-commit]')").toContainText('已提交');
   const paths = f_git(['ls-tree', '-r', '--name-only', 'HEAD']).split('\n');
   assert.ok(paths.includes('README.md') && paths.includes('image/a.png') && paths.includes('image/b.png'), '文档和两种引用方式的图片应进入提交');
   assert.ok(!paths.includes('image/unused.png') && !paths.includes('image/ignored.png') && !paths.includes('scripts/secret.png') && !paths.includes('unrelated.txt'), '未引用、忽略及源码目录的图片与其他暂存文件不能夹带');
@@ -78,12 +78,12 @@ test('页面提交区分仅图片变化与全部无变化', async t => {
     for (const file of ['README.md', 'CHANGELOG.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE.md']) {
       await f.page.locator(`[data-review-tab="${file.replace('.md', '')}"]`).click();
       await f.page.locator(`[data-review-approve="${file}"]`).click();
-      await expect(f.page.locator(`[data-review-approve="${file}"]`)).toContainText('已审核');
+      await expect(f.page.locator(`[data-review-approve="${file}"]`), "页面提交区分仅图片变化与全部无变化：f.page.locator(`[data-review-approve=\"${file}\"]`)").toContainText('已审核');
     }
     await f.page.locator('[data-review-close], #bldReviewClose').first().click();
-    await expect(f.page.locator('[data-pf-commit]')).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(f.page.locator('[data-pf-commit]'), "页面提交区分仅图片变化与全部无变化：f.page.locator('[data-pf-commit]')").not.toHaveAttribute('aria-disabled', 'true');
     await f.page.locator('[data-pf-commit]').click();
-    await expect(f.page.locator('#toast')).toContainText(imageCommitted ? '文档无变化，未空提交' : '文档已提交');
+    await expect(f.page.locator('#toast'), "页面提交区分仅图片变化与全部无变化：f.page.locator('#toast')").toContainText(imageCommitted ? '文档无变化，未空提交' : '文档已提交');
     assert.equal(f_git(['rev-parse', 'HEAD']) === before, imageCommitted, '仅图片新增应产生提交；全部无变化不能制造空提交');
     assert.ok(f_git(['ls-tree', '-r', '--name-only', 'HEAD']).split('\n').includes('image/a.png'), '提交快照应包含被引用的图片');
   }

@@ -1,4 +1,5 @@
 # 测试用例 — REQ-20260921-013 AI 完善按钮移动到版本详细内容的版本计划页签内。版本计划页签改名为概况
+> 测试文件（2026-11-03 页面收编退役）：`scripts/tests/blackbox/build/build-ver-card.test.mjs`——顶层旧测试 `req-20260921-013.test.mjs` 退役，逐条映射见 scripts/tests/lib/retired-top-tests-page-batch.json。
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
 

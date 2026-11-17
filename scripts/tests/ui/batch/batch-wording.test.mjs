@@ -15,11 +15,11 @@ test('SC-BATCH-WORD-01 面板新文案与旧词零出现', async t => {
   // 输入：一个已计划条目，打开 AI 开发面板
   const f = await t_openDevelop(t, t_boardData({ items: [t_item(1, { status: 'planned' })] }));
   // 预期 1：AI 开发面板可见新词说明
-  await expect(f.page.locator('#batchDrawer')).toContainText('AI 开发');
+  await expect(f.page.locator('#batchDrawer'), "AI 开发面板可见新词说明：f.page.locator('#batchDrawer')").toContainText('AI 开发');
   // 输入：切 AI 分析面板
   await f.page.locator('#batchDrawer [data-bmode="refine"]').click();
   // 预期 2：AI 分析说明可见，两面板均无旧词
-  await expect(f.page.locator('#batchDrawer')).toContainText('AI 分析');
+  await expect(f.page.locator('#batchDrawer'), "AI 分析说明可见，两面板均无旧词：f.page.locator('#batchDrawer')").toContainText('AI 分析');
   assert.equal(await f.page.locator('#batchDrawer').getByText(/批量开发|批量完善/).count(), 0,
     '面板不应再出现旧词「批量开发 / 批量完善」');
 });
@@ -49,7 +49,7 @@ test('SC-BATCH-WORD-03 开发人员输入移除且启动区保留', async t => {
   // 预期 1：启动区无开发人员输入框，启动按钮保留
   assert.equal(await f.page.locator('#batchDrawer input[placeholder*="开发人员"]').count(), 0,
     '不应再有开发人员输入框');
-  await expect(f.page.locator('#devStart')).toBeVisible();
+  await expect(f.page.locator('#devStart'), "启动区无开发人员输入框，启动按钮保留：f.page.locator('#devStart')").toBeVisible();
   // 预期 2：AI 开发面板无「开发人员」字片段
   assert.equal(await f.page.locator('#batchDrawer').getByText('开发人员').count(), 0,
     '面板不应出现「开发人员」');
@@ -69,6 +69,6 @@ test('SC-BATCH-WORD-04 EN界面词条同步', async t => {
   const f = await t_openDevelop(t);
   await f.page.locator('#btnLang').click();
   // 预期 1：模式页签译为英文新词
-  await expect(f.page.locator('#batchDrawer [data-bmode="develop"]')).toHaveText('AI development');
-  await expect(f.page.locator('#batchDrawer [data-bmode="refine"]')).toHaveText('AI analysis');
+  await expect(f.page.locator('#batchDrawer [data-bmode="develop"]'), "模式页签译为英文新词：f.page.locator('#batchDrawer [data-bmode=\"develop\"]')").toHaveText('AI development');
+  await expect(f.page.locator('#batchDrawer [data-bmode="refine"]'), "模式页签译为英文新词：f.page.locator('#batchDrawer [data-bmode=\"refine\"]')").toHaveText('AI analysis');
 });

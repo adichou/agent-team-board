@@ -1,7 +1,7 @@
 # 测试用例 — REQ-20260922-004 AI 分析要支持并行子代理模式，可同时最多展开 3 个子代理认领需求分析
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
-> 新增测试文件：scripts/tests/req-20260922-004.test.mjs（P1~P11）；既有测试按新口径更新：
+> 测试文件（2026-11-03 页面收编退役）：`scripts/tests/blackbox/tasks/refine-panel.test.mjs`——顶层旧测试 `req-20260922-004.test.mjs` 退役，逐条映射见 scripts/tests/lib/retired-top-tests-page-batch.json。
 > refine-store.test.mjs R5（并行领取 + 锁断言）、refine-cli.test.mjs R10（未收尾改并行领取）、
 > tasks-refine.test.mjs T6（领取锁断言）。
 

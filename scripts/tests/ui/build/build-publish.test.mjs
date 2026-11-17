@@ -40,7 +40,7 @@ async function f_openPublish(t, options = {}) {
   } });
   await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
   await f.page.locator('[data-step="release"]').click();
-  await expect(f.page.locator('[data-rel-publish]')).toBeVisible();
+  await expect(f.page.locator('[data-rel-publish]'), "检查当前操作结果：f.page.locator('[data-rel-publish]')").toBeVisible();
   return f;
 }
 
@@ -54,7 +54,7 @@ test('SC-BUILD-PUBLISH-01 检查与明确确认分离', async t => {
   assert.equal(f.requests('POST', '/api/build-publish/from-build').length, 0, '进入发布步骤不创建发布运行');
   // 输入：点击发布，等待检查完成
   await f.page.locator('[data-rel-publish]').click();
-  await expect(f.page.locator('#bldRelGo')).toHaveText('确认发布');
+  await expect(f.page.locator('#bldRelGo'), "进入发布步骤不创建发布运行：f.page.locator('#bldRelGo')").toHaveText('确认发布');
   // 预期 2：检查绑定选中版本与发行号，计划 token 由真实检查返回
   assert.deepEqual(JSON.parse(f.requests('POST', '/api/build-publish/from-build')[0].body), { bldId: t_VERSION.id, version: '1.2.3' }, '发布检查绑定选中版本与发行号');
   const plan = f.environment.http.requests.find(r => /\/api\/build-publish\/run\/[^/]+\/plan$/.test(r.path));
@@ -64,15 +64,15 @@ test('SC-BUILD-PUBLISH-01 检查与明确确认分离', async t => {
   // 输入：人工点击确认发布
   await f.page.locator('#bldRelGo').click();
   // 预期 4：确认提交当前计划 token，真实版本记录标记已发布
-  await expect(f.page.locator('#bldPublishWrap')).toHaveCount(0);
+  await expect(f.page.locator('#bldPublishWrap'), "确认提交当前计划 token，真实版本记录标记已发布：f.page.locator('#bldPublishWrap')").toHaveCount(0);
   assert.deepEqual(JSON.parse(f.environment.http.requests.find(r => r.path.endsWith('/start')).body), { token: plan.serverResponse.json.plan.token }, '确认应提交当前计划token');
   assert.ok(JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).release.confirmedAt, '确认后真实版本记录应标记已发布');
   // 预期 4b：发布时间取确认时点——releasedAt 与 release.confirmedAt 同刻落账
   const published = JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id)));
   assert.equal(published.releasedAt, published.release.confirmedAt, 'releasedAt 应与确认时点同刻');
   // 预期 5：发布成功后左侧版本卡片显示「已发布」标签（release 汇总联动刷新）
-  await expect(f.page.locator(`[data-ver-id="${t_VERSION.id}"]`)).toContainText('已发布');
-  await expect(f.page.locator('[data-rel-publish]')).toHaveText('已发布');
+  await expect(f.page.locator(`[data-ver-id="${t_VERSION.id}"]`), "发布成功后左侧版本卡片显示「已发布」标签（release 汇总联动刷新）：f.page.locator(`[data-ver-id=\"${t_VERSION.id}\"]`)").toContainText('已发布');
+  await expect(f.page.locator('[data-rel-publish]'), "发布成功后左侧版本卡片显示「已发布」标签（release 汇总联动刷新）：f.page.locator('[data-rel-publish]')").toHaveText('已发布');
   // 预期 6：默认「不涉及」上架目标下为五步页签（无「内测」步；步骤键取服务端装配）；
   // 本世界无官网仓库配置，发布仍一键走通（官网物料不再参与预检口径）
   assert.equal(await f.page.locator('[data-step="beta"]').count(), 0, '不涉及时不出现内测步');
@@ -86,13 +86,13 @@ test('SC-BUILD-PUBLISH-02 检查失败重试不提前发布', async t => {
   // 输入：点击发布
   await f.page.locator('[data-rel-publish]').click();
   // 预期 1：失败文案可见，零计划与发布请求
-  await expect(f.page.locator('#bldPublishWrap')).toContainText('检查通道暂不可用');
+  await expect(f.page.locator('#bldPublishWrap'), "失败文案可见，零计划与发布请求：f.page.locator('#bldPublishWrap')").toContainText('检查通道暂不可用');
   assert.equal(f.environment.http.requests.filter(r => r.path.endsWith('/plan') || r.path.endsWith('/start')).length, 0, '失败检查不能取得计划或发布');
   // 输入：关闭错误后再次打开发布
   await f.page.locator('#bldRelBack').click();
   await f.page.locator('[data-rel-publish]').click();
   // 预期 2：重试重新检查并进入待确认，仍零发布
-  await expect(f.page.locator('#bldRelGo')).toHaveText('确认发布');
+  await expect(f.page.locator('#bldRelGo'), "重试重新检查并进入待确认，仍零发布：f.page.locator('#bldRelGo')").toHaveText('确认发布');
   assert.equal(f.environment.http.requests.filter(r => r.path.endsWith('/precheck')).length, 2, '重试应重新检查');
   assert.equal(f.environment.http.requests.filter(r => r.path.endsWith('/start')).length, 0, '重试仍需明确确认');
 });
@@ -107,14 +107,14 @@ test('SC-BUILD-PUBLISH-03 检查在途防重与关闭保护', async t => {
   // 输入：点击发布（检查在途）
   await f.page.locator('[data-rel-publish]').click();
   // 预期 1：取消与确认按钮均禁用，请求只创建一次
-  await expect(f.page.locator('#bldRelCancel')).toBeDisabled();
-  await expect(f.page.locator('#bldRelGo')).toBeDisabled();
-  await expect(f.page.locator('[data-rel-publish]')).toHaveText('发布中…');
-  await expect.poll(() => f.requests('POST', '/api/build-publish/from-build').length).toBe(1);
+  await expect(f.page.locator('#bldRelCancel'), "取消与确认按钮均禁用，请求只创建一次：f.page.locator('#bldRelCancel')").toBeDisabled();
+  await expect(f.page.locator('#bldRelGo'), "取消与确认按钮均禁用，请求只创建一次：f.page.locator('#bldRelGo')").toBeDisabled();
+  await expect(f.page.locator('[data-rel-publish]'), "取消与确认按钮均禁用，请求只创建一次：f.page.locator('[data-rel-publish]')").toHaveText('发布中…');
+  await expect.poll(() => f.requests('POST', '/api/build-publish/from-build').length, { message: "取消与确认按钮均禁用，请求只创建一次：() => f.requests('POST', '/api/build-publish/from-build').length" }).toBe(1);
   // 输入：放行检查响应
   release();
   // 预期 2：进入待确认，检查不重复创建
-  await expect(f.page.locator('#bldRelGo')).toHaveText('确认发布');
+  await expect(f.page.locator('#bldRelGo'), "进入待确认，检查不重复创建：f.page.locator('#bldRelGo')").toHaveText('确认发布');
   assert.equal(f.requests('POST', '/api/build-publish/from-build').length, 1, '检查完成不重复创建');
 });
 
@@ -124,7 +124,7 @@ test('SC-BUILD-PUBLISH-04 草稿和已发布版本禁止重复发布', async t =
   for (const input of [{ status: 'draft', items: [{ itemId: 'REQ-20261008-001', commits: ['02'.repeat(20)] }] }, { release: { confirmedAt: '2026-10-08T04:00:00.000Z', confirmedRunId: 'BPUB-00000000-0000-4000-8000-000000000001' } }]) {
     const f = await f_openPublish(t, { version: input });
     // 预期：发布按钮禁用，零发布运行创建
-    await expect(f.page.locator('[data-rel-publish]')).toBeDisabled();
+    await expect(f.page.locator('[data-rel-publish]'), "发布按钮禁用，零发布运行创建：f.page.locator('[data-rel-publish]')").toBeDisabled();
     assert.equal(f.requests('POST', '/api/build-publish/from-build').length, 0, '只读版本不能创建发布运行');
   }
 });
@@ -137,12 +137,12 @@ test('SC-BUILD-PUBLISH-05 预检口径必选项缺口', async t => {
   // 输入：点击发布（检查执行）
   await f.page.locator('[data-rel-publish]').click();
   // 预期 1：检查未通过——缺口逐项列出（未审核文件名可见），不读取计划、零发布
-  await expect(f.page.locator('#bldPublishWrap')).toContainText('README.md', { timeout: 15_000 });
+  await expect(f.page.locator('#bldPublishWrap'), "检查未通过——缺口逐项列出（未审核文件名可见），不读取计划、零发布：f.page.locator('#bldPublishWrap')").toContainText('README.md', { timeout: 15_000 });
   assert.equal(f.environment.http.requests.filter(r => r.path.endsWith('/plan') || r.path.endsWith('/start')).length, 0, '预检未过不读取计划或发布');
   // 输入：关闭后重试检查（缺口仍在，依旧不发布）
   await f.page.locator('#bldRelBack').click();
   await f.page.locator('[data-rel-publish]').click();
-  await expect(f.page.locator('#bldPublishWrap')).toContainText('README.md', { timeout: 15_000 });
+  await expect(f.page.locator('#bldPublishWrap'), "检查未通过——缺口逐项列出（未审核文件名可见），不读取计划、零发布：f.page.locator('#bldPublishWrap')").toContainText('README.md', { timeout: 15_000 });
   assert.equal(f.environment.http.requests.filter(r => r.path.endsWith('/start')).length, 0, '重试检查仍不发布');
 });
 
@@ -154,9 +154,9 @@ test('SC-BUILD-PUBLISH-06 发布零 git 工作区操作', async t => {
   const callsBefore = liteChildProcess.t_calls().length;
   // 输入：检查通过后人工确认发布
   await f.page.locator('[data-rel-publish]').click();
-  await expect(f.page.locator('#bldRelGo')).toHaveText('确认发布');
+  await expect(f.page.locator('#bldRelGo'), "SC-BUILD-PUBLISH-06 发布零 git 工作区操作：f.page.locator('#bldRelGo')").toHaveText('确认发布');
   await f.page.locator('#bldRelGo').click();
-  await expect(f.page.locator('[data-rel-publish]')).toHaveText('已发布');
+  await expect(f.page.locator('[data-rel-publish]'), "SC-BUILD-PUBLISH-06 发布零 git 工作区操作：f.page.locator('[data-rel-publish]')").toHaveText('已发布');
   // 预期 1：账本无工作区变更类 git 调用（发布确认即终态，不切分支不推送）
   const gitArgs = liteChildProcess.t_calls().slice(callsBefore).filter(r => r.command === 'git').map(r => r.args);
   const writes = gitArgs.filter(a => ['checkout', 'switch', 'push', 'pull', 'reset', 'revert', 'merge'].includes(a[0] === '--no-optional-locks' ? a[1] : a[0]));
@@ -172,9 +172,9 @@ test('SC-BUILD-PUBLISH-07 冻结链主分支解析', async t => {
   const f = await f_openPublish(t);
   // 输入：检查并确认发布（冻结链创建发布运行）
   await f.page.locator('[data-rel-publish]').click();
-  await expect(f.page.locator('#bldRelGo')).toHaveText('确认发布');
+  await expect(f.page.locator('#bldRelGo'), "SC-BUILD-PUBLISH-07 冻结链主分支解析：f.page.locator('#bldRelGo')").toHaveText('确认发布');
   await f.page.locator('#bldRelGo').click();
-  await expect(f.page.locator('[data-rel-publish]')).toHaveText('已发布');
+  await expect(f.page.locator('[data-rel-publish]'), "SC-BUILD-PUBLISH-07 冻结链主分支解析：f.page.locator('[data-rel-publish]')").toHaveText('已发布');
   // 预期：发布运行记录冻结 mainBranch=main（resolveMainBranch 读取账本分支集）
   const runDir = `${t_BOARD_ROOT}/runtime/builds/publish-runs`;
   const ids = f.environment.fs.listDir(runDir);
@@ -219,7 +219,7 @@ test(`${branch} 主干前进后仍可以从页面发布`, async t => {
   await f.page.locator('[data-step="release"]').click();
   await f.page.locator('[data-rel-publish]').click();
   const runDir = `${t_BOARD_ROOT}/runtime/builds/publish-runs`;
-  await expect.poll(() => { try { return f.environment.fs.listDir(runDir).length; } catch { return 0; } }).toBe(1);
+  await expect.poll(() => { try { return f.environment.fs.listDir(runDir).length; } catch { return 0; } }, { message: "检查当前操作结果：() => { try { return f.environment.fs.listDir(runDir).length; } catch { return 0; } }" }).toBe(1);
   const [id] = f.environment.fs.listDir(runDir);
   const run = JSON.parse(f.environment.fs.readTextFile(`${runDir}/${id}/run.json`));
   assert.equal(run.frozen.mainBranch, branch, '运行冻结基线应含主干分支名');
@@ -230,9 +230,9 @@ test(`${branch} 主干前进后仍可以从页面发布`, async t => {
   git(['commit', '-m', '主干前进']);
   git(['switch', 'dev']);
   release();
-  await expect(f.page.locator('#bldRelGo')).toHaveText('确认发布');
+  await expect(f.page.locator('#bldRelGo'), "检查当前操作结果：f.page.locator('#bldRelGo')").toHaveText('确认发布');
   await f.page.locator('#bldRelGo').click();
-  await expect(f.page.locator('[data-rel-publish]')).toHaveText('已发布');
+  await expect(f.page.locator('[data-rel-publish]'), "检查当前操作结果：f.page.locator('[data-rel-publish]')").toHaveText('已发布');
   assert.equal(git(['branch', '--show-current']), 'dev', '发布完成应停在 dev 分支');
   assert.equal(git(['rev-parse', 'HEAD']), masterHead, '发布后 HEAD 应保持冻结的主干提交');
   assert.equal(liteChildProcess.t_calls().filter(call => call.command === 'git' && call.args[0] === 'push').length, 0, '发布不推送远端');
@@ -258,6 +258,6 @@ test('没有主干的项目在页面显示发布检查错误', async t => {
   await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
   await f.page.locator('[data-step="release"]').click();
   await f.page.locator('[data-rel-publish]').click();
-  await expect(f.page.locator('#bldPublishWrap')).toContainText('refs/heads/main');
+  await expect(f.page.locator('#bldPublishWrap'), "没有主干的项目在页面显示发布检查错误：f.page.locator('#bldPublishWrap')").toContainText('refs/heads/main');
   assert.equal(JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).release, undefined, '检查失败不能发布');
 });

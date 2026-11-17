@@ -53,7 +53,7 @@ test('SC-TASK-VERIFY-01 核验异步任务闭环', async t => {
   // 输入：点「重新核验」
   await f.page.locator('#confirmVerifyBtn').click();
   // 预期 1：POST 立即返回任务句柄——accepted、运行态、60 分钟超时上限、开始时间
-  await expect.poll(() => f.requests('POST', f_VERIFY).length).toBe(1);
+  await expect.poll(() => f.requests('POST', f_VERIFY).length, { message: "POST 立即返回任务句柄——accepted、运行态、60 分钟超时上限、开始时间：() => f.requests('POST', f_VERIFY).length" }).toBe(1);
   const posted = f.requests('POST', f_VERIFY).at(-1);
   assert.equal(posted.serverResponse.status, 200, '核验异步任务闭环');
   const handle = posted.serverResponse.json;
@@ -63,17 +63,17 @@ test('SC-TASK-VERIFY-01 核验异步任务闭环', async t => {
   assert.equal(handle.task.timeoutMs, 3_600_000, '任务应携带超时上限（与批次执行同口径 60 分钟）');
   assert.ok(Date.parse(handle.task.startedAt), '任务应携带开始时间');
   // 预期 2：测试运行期间（闸门未放行）看板接口照常响应——不出现整页冻结
-  await expect.poll(() => f.requests('GET', '/api/board').length, { timeout: 10_000 }).toBeGreaterThan(0);
+  await expect.poll(() => f.requests('GET', '/api/board').length, { timeout: 10_000 , message: "测试运行期间（闸门未放行）看板接口照常响应——不出现整页冻结：() => f.requests('GET', '/api/board').length"}).toBeGreaterThan(0);
   assert.equal(f.requests('GET', '/api/board').at(-1).serverResponse.status, 200, '测试运行期间看板接口应正常响应');
   // 预期 3：任务阶段推进到 test（核验阶段已过，测试在闸门处等待）
-  await expect.poll(() => f_lastTask(f)?.stage, { timeout: 15_000 }).toBe('test');
+  await expect.poll(() => f_lastTask(f)?.stage, { timeout: 15_000 , message: "任务阶段推进到 test（核验阶段已过，测试在闸门处等待）：() => f_lastTask(f)?.stage"}).toBe('test');
   assert.equal(f_lastTask(f).status, 'running', '核验异步任务闭环');
   // 输入：放行测试闸门
   gate.resolve();
   // 预期 4：任务完成且结果通过；核验结论落账（verify.ok 与测试结论回填）
-  await expect.poll(() => f_lastTask(f)?.status, { timeout: 15_000 }).toBe('done');
+  await expect.poll(() => f_lastTask(f)?.status, { timeout: 15_000 , message: "任务完成且结果通过；核验结论落账（verify.ok 与测试结论回填）：() => f_lastTask(f)?.status"}).toBe('done');
   assert.equal(f_lastTask(f).result.ok, true, `核验结论应通过：${JSON.stringify(f_lastTask(f).result)}`);
-  await expect.poll(() => t_confirmRecord(f).verify?.ok, { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => t_confirmRecord(f).verify?.ok, { timeout: 15_000 , message: "任务完成且结果通过；核验结论落账（verify.ok 与测试结论回填）：() => t_confirmRecord(f).verify?.ok"}).toBe(true);
   assert.equal(t_confirmRecord(f).verify.test.ok, true, '测试结论回填 verify.test');
   // 预期 5：记录仍保持挂起（核验不隐式确认）
   assert.equal(t_confirmRecord(f).state, 'waiting', '核验不得隐式解除挂起');
@@ -104,25 +104,25 @@ test('SC-TASK-VERIFY-02 运行中互斥与完成解除', async t => {
   });
   // 输入：点「重新核验」进入运行态
   await f.page.locator('#confirmVerifyBtn').click();
-  await expect.poll(() => f_lastTask(f)?.status).toBe('running');
+  await expect.poll(() => f_lastTask(f)?.status, { message: "SC-TASK-VERIFY-02 运行中互斥与完成解除：() => f_lastTask(f)?.status" }).toBe('running');
   const firstTaskId = f_lastTask(f).taskId;
   // 预期 1：运行中「重新核验」按钮禁用（页面互斥面——防重复触发）
-  await expect(f.page.locator('#confirmVerifyBtn')).toBeDisabled();
+  await expect(f.page.locator('#confirmVerifyBtn'), "运行中「重新核验」按钮禁用（页面互斥面——防重复触发）：f.page.locator('#confirmVerifyBtn')").toBeDisabled();
   // 预期 2：运行中任务句柄单一——恰一次核验请求，任务端点回传同一 taskId（不重复起任务）
   assert.equal(f.requests('POST', f_VERIFY).length, 1, '运行中不得产生第二次核验请求');
   // 观察窗口改为可观察条件：页面任务轮询至少再推进一次后复核句柄与请求数
   const pollsBefore = f.requests('GET', f_TASK).length;
-  await expect.poll(() => f.requests('GET', f_TASK).length, { timeout: 15_000 }).toBeGreaterThan(pollsBefore);
+  await expect.poll(() => f.requests('GET', f_TASK).length, { timeout: 15_000 , message: "运行中任务句柄单一——恰一次核验请求，任务端点回传同一 taskId（不重复起任务）：() => f.requests('GET', f_TASK).length"}).toBeGreaterThan(pollsBefore);
   assert.equal(f_lastTask(f).taskId, firstTaskId, '运行中任务保持同一句柄');
   assert.equal(f.requests('POST', f_VERIFY).length, 1, '观察窗口内仍无重复核验请求');
   // 输入：放行第一段测试
   gate1.resolve();
-  await expect.poll(() => f_lastTask(f)?.status, { timeout: 20_000 }).toBe('done');
+  await expect.poll(() => f_lastTask(f)?.status, { timeout: 20_000 , message: "运行中任务句柄单一——恰一次核验请求，任务端点回传同一 taskId（不重复起任务）：() => f_lastTask(f)?.status"}).toBe('done');
   // 预期 3：完成后按钮恢复可用（互斥解除）
-  await expect(f.page.locator('#confirmVerifyBtn')).toBeEnabled();
+  await expect(f.page.locator('#confirmVerifyBtn'), "完成后按钮恢复可用（互斥解除）：f.page.locator('#confirmVerifyBtn')").toBeEnabled();
   // 输入：再次点「重新核验」
   await f.page.locator('#confirmVerifyBtn').click();
-  await expect.poll(() => f.requests('POST', f_VERIFY).length).toBe(2);
+  await expect.poll(() => f.requests('POST', f_VERIFY).length, { message: "完成后按钮恢复可用（互斥解除）：() => f.requests('POST', f_VERIFY).length" }).toBe(2);
   const again = f.requests('POST', f_VERIFY).at(-1);
   // 预期 4：互斥解除——再次返回 accepted 句柄且为新任务
   assert.equal(again.serverResponse.status, 200, `完成后互斥应解除：${JSON.stringify(again.serverResponse.json)}`);
@@ -130,5 +130,5 @@ test('SC-TASK-VERIFY-02 运行中互斥与完成解除', async t => {
   assert.notEqual(again.serverResponse.json.task.taskId, firstTaskId, '再次核验为新任务句柄');
   // 收尾：放行第二段，任务落定不跨用例悬挂
   gate2.resolve();
-  await expect.poll(() => f_lastTask(f)?.status, { timeout: 20_000 }).toBe('done');
+  await expect.poll(() => f_lastTask(f)?.status, { timeout: 20_000 , message: "互斥解除——再次返回 accepted 句柄且为新任务：() => f_lastTask(f)?.status"}).toBe('done');
 });

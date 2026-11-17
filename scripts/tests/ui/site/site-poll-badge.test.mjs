@@ -47,7 +47,7 @@ test('SC-SITE-POLL-02 在线配色与提示', async t => {
   // 输入：空看板打开，等服务连接
   const f = await t_openBoard(t, t_boardData());
   // 预期 1：在线为实心圆点，仅保留图标（不带说明文字）
-  await expect(f.page.locator('#pollState')).toHaveText('●');
+  await expect(f.page.locator('#pollState'), "在线为实心圆点，仅保留图标（不带说明文字）：f.page.locator('#pollState')").toHaveText('●');
   const cls = await f.page.locator('#pollState').getAttribute('class');
   assert.ok(!/\boff\b/.test(cls ?? ''), `在线态不得带 off class（实得 class="${cls}"）`);
   // 预期 2：title 为在线说明（说明放悬停提示）
@@ -71,7 +71,7 @@ test('SC-SITE-POLL-02 在线配色与提示', async t => {
 test('SC-SITE-POLL-03 离线降级与自动恢复', async t => {
   // 输入：空看板打开并确认在线，随后注入 /api/board 持续 503
   const f = await t_openBoard(t, t_boardData());
-  await expect(f.page.locator('#pollState')).toHaveText('●');
+  await expect(f.page.locator('#pollState'), "SC-SITE-POLL-03 离线降级与自动恢复：f.page.locator('#pollState')").toHaveText('●');
   const removeFault = f.environment.http.injectFault({ method: 'GET', path: '/api/board', status: 503 });
   try {
     // 预期 1：下个轮询周期（2s）转离线空心圆

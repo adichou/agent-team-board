@@ -31,7 +31,7 @@ async function f_startRun(t) {
     },
   }));
   await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchDrawer')).toContainText('待启动');
+  await expect(f.page.locator('#batchDrawer'), "检查当前操作结果：f.page.locator('#batchDrawer')").toContainText('待启动');
   const next = JSON.parse(await f_mockAgent.call(['batch', 'next', '--by', f_OWNER, '--json']));
   assert.equal(next.itemId, f_ID, '模拟 Agent 应领取页面启动的任务');
   await f_mockAgent.call(['claim', f_ID, '--by', f_OWNER]);
@@ -58,8 +58,8 @@ test('B1 已暂存删除的共享文件随自动收口提交', async t => {
   assert.doesNotMatch(f_git(['ls-tree', '--name-only', '-r', 'HEAD']), /board-shared\.json/, '提交快照不应再含共享文件');
   assert.doesNotMatch(f_git(['status', '--porcelain']), /board-shared\.json/, '提交后删除不应仍处于工作区');
   await f.page.reload();
-  await expect(f.page.locator('#batchDrawer')).toBeVisible();
-  await expect(f.page.locator('[data-confirm-card]')).toHaveCount(0);
+  await expect(f.page.locator('#batchDrawer'), "B1 已暂存删除的共享文件随自动收口提交：f.page.locator('#batchDrawer')").toBeVisible();
+  await expect(f.page.locator('[data-confirm-card]'), "B1 已暂存删除的共享文件随自动收口提交：f.page.locator('[data-confirm-card]')").toHaveCount(0);
 });
 
 /**
@@ -79,20 +79,20 @@ test('B2 索引锁失败后排除共享路径并补交', async t => {
   } finally { removeFault(); }
   assert.equal(receipt.autoCommit.status, 'failed', '索引锁应使自动收口失败');
   assert.equal(f_git(['rev-list', '--count', 'HEAD']).trim(), before, '失败时不得新增提交');
-  await expect(f.page.locator(`[data-confirm-card="${f_ID}"]`)).toBeVisible({ timeout: 15000 });
+  await expect(f.page.locator(`[data-confirm-card="${f_ID}"]`), "B2 索引锁失败后排除共享路径并补交：f.page.locator(`[data-confirm-card=\"${f_ID}\"]`)").toBeVisible({ timeout: 15000 });
   const check = await f_mockAgent.json(['batch', 'check']);
   assert.equal(check.nextAction, 'stop', '自动提交失败后核对不得继续派发');
   assert.match(check.notice, /待人工确认/, '核对应说明需要人工确认');
   const next = await f_mockAgent.run(['batch', 'next', '--by', f_OWNER]);
   assert.notEqual(next.code, 0, '未确认前不能领取');
   await f.page.locator(`[data-confirm-panel="${f_ID}"]`).click();
-  await expect(f.page.locator('#confirmForm')).toBeVisible();
-  await expect(f.page.locator('.confirm-err-summary')).toBeVisible();
+  await expect(f.page.locator('#confirmForm'), "B2 索引锁失败后排除共享路径并补交：f.page.locator('#confirmForm')").toBeVisible();
+  await expect(f.page.locator('.confirm-err-summary'), "B2 索引锁失败后排除共享路径并补交：f.page.locator('.confirm-err-summary')").toBeVisible();
   await f.page.locator('.confirm-err-full summary').click();
-  await expect(f.page.locator('.confirm-err-full pre')).toContainText('index.lock');
+  await expect(f.page.locator('.confirm-err-full pre'), "B2 索引锁失败后排除共享路径并补交：f.page.locator('.confirm-err-full pre')").toContainText('index.lock');
   await f.page.locator(`[data-confirm-attr="${f_SHARED}"]`).selectOption('exclude');
   await f.page.locator('#confirmContinueBtn').click();
-  await expect(f.page.locator(`[data-confirm-card="${f_ID}"]`)).toHaveCount(0, { timeout: 20000 });
+  await expect(f.page.locator(`[data-confirm-card="${f_ID}"]`), "B2 索引锁失败后排除共享路径并补交：f.page.locator(`[data-confirm-card=\"${f_ID}\"]`)").toHaveCount(0, { timeout: 20000 });
   assert.equal(Number(f_git(['rev-list', '--count', 'HEAD']).trim()), Number(before) + 1, '补交应恰好产生一个提交');
   assert.match(f_git(['status', '--porcelain']), /D  agent-team-board\/data\/shared\/board-shared\.json/, '排除的共享删除应留在工作区');
   assert.match(f_git(['ls-tree', '--name-only', '-r', 'HEAD']), /board-shared\.json/, '排除的文件应仍在提交快照中');
@@ -115,12 +115,12 @@ test('B3 提交失败后计入共享删除并补交', async t => {
   } finally { removeFault(); }
   assert.equal(receipt.autoCommit.status, 'failed', '提交故障应使自动收口失败');
   assert.equal(f_git(['rev-list', '--count', 'HEAD']).trim(), before, '提交失败时不得新增提交');
-  await expect(f.page.locator(`[data-confirm-card="${f_ID}"]`)).toBeVisible({ timeout: 15000 });
+  await expect(f.page.locator(`[data-confirm-card="${f_ID}"]`), "B3 提交失败后计入共享删除并补交：f.page.locator(`[data-confirm-card=\"${f_ID}\"]`)").toBeVisible({ timeout: 15000 });
   await f.page.locator(`[data-confirm-panel="${f_ID}"]`).click();
-  await expect(f.page.locator('#confirmForm')).toBeVisible();
+  await expect(f.page.locator('#confirmForm'), "B3 提交失败后计入共享删除并补交：f.page.locator('#confirmForm')").toBeVisible();
   await f.page.locator(`[data-confirm-attr="${f_SHARED}"]`).selectOption('include');
   await f.page.locator('#confirmContinueBtn').click();
-  await expect(f.page.locator(`[data-confirm-card="${f_ID}"]`)).toHaveCount(0, { timeout: 20000 });
+  await expect(f.page.locator(`[data-confirm-card="${f_ID}"]`), "B3 提交失败后计入共享删除并补交：f.page.locator(`[data-confirm-card=\"${f_ID}\"]`)").toHaveCount(0, { timeout: 20000 });
   assert.equal(Number(f_git(['rev-list', '--count', 'HEAD']).trim()), Number(before) + 1, '补交应恰好产生一个提交');
   assert.doesNotMatch(f_git(['ls-tree', '--name-only', '-r', 'HEAD']), /board-shared\.json/, '补交快照应收录共享文件删除');
   assert.doesNotMatch(f_git(['status', '--porcelain']), /board-shared\.json/, '补交后共享文件不应仍处于工作区差异');

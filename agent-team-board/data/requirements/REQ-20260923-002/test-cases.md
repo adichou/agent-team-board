@@ -4,7 +4,7 @@
 
 | # | 用例 | 优先级 | 结果 |
 | -- | ---- | ------ | ---- |
-| N1 | 批量收口恢复提交条目文档：认领后在条目目录新增/修改 markdown（design / test-cases / README / test-report）+ 改源码与测试 → 收口 3 组；doc 提交（`git show --name-only`）含本单条目目录路径、主题 `doc: <标题> <单号>`；回执与运行账本不再出现本单条目目录的 `ignoredDocs` 条目；条目目录收口后干净；test / 业务组归因不变 | P0 | 通过（req-20260923-002.test.mjs N1） |
+> 测试文件（2026-11-03 页面收编退役）：`scripts/tests/blackbox/batch/batch-autocommit.test.mjs（SC-BATCH-36~39 承接页面面；git 归因层按 REQ-20261031-004 台账挂起 batch-cli）`——顶层旧测试 `req-20260923-002.test.mjs` 退役，逐条映射见 scripts/tests/lib/retired-top-tests-page-batch.json。
 | N2 | 根目录文档忽略（run-20260923-356 对照）：认领前根 README.md / AGENTS.md 已有人工未提交改动 + 运行期本单又改同一根文档（含新增未跟踪根 .md）→ 全部新提交不含任何根第一层文档路径；根文档差异保留工作区（未提交未还原）；无 `pendingManual`、不挂起（回执无 suspended、批次不暂停、无确认记录）、test / 业务组照常提交、实施锁释放；`confirmScopeForRun` 候选（attributed / uncertain / excluded）不含根文档 | P0 | 通过（N2） |
 | N3 | 手动 /dev 通道（atb claim → atb report）同口径：条目文档随收口 doc 组提交、根文档不提交保留工作区 | P0 | 通过（N3） |
 | N4 | 仅根文档改动（直接调 `autoCommitForRun`）：skipped、无新提交、不误报 committed、不挂起（`commitIncompleteReason` 为 null）、明细 auto-commit.json 如实记录 `ignoredDocs` | P0 | 通过（N4） |

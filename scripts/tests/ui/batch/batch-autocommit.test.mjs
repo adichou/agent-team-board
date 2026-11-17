@@ -28,11 +28,11 @@ test('待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续�
     fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }));
     t_seedBatch(fs, { pauseRequested: false });
   }, gitChanges: dirty }));
-  await expect(f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`)).toBeVisible();
+  await expect(f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`), "待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续派发：f.page.locator(`[data-confirm-card=\"${t_CONFIRM_ID}\"]`)").toBeVisible();
   await f.page.locator('#batchPause').click();
-  await expect(f.page.locator('#batchPause')).toContainText('恢复后续领取');
+  await expect(f.page.locator('#batchPause'), "待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续派发：f.page.locator('#batchPause')").toContainText('恢复后续领取');
   await f.page.locator('#batchPause').click();
-  await expect(f.page.locator('#batchPause')).toContainText('暂停后续领取');
+  await expect(f.page.locator('#batchPause'), "待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续派发：f.page.locator('#batchPause')").toContainText('暂停后续领取');
   const check = await f_mockAgent.json(['batch', 'check']);
   const next = await f_mockAgent.run(['batch', 'next', '--by', 'mock-agent']);
   assert.equal(check.nextAction, 'stop', '待确认期间核对不得放行');
@@ -41,7 +41,7 @@ test('待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续�
   assert.match(check.notice, /待人工确认/, '挂起提示应指出需要人工确认');
   await f.page.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
   await f.page.locator('#confirmContinueBtn').click();
-  await expect.poll(() => t_confirmRecord(f).state, { timeout: 20_000 }).toBe('resolved');
+  await expect.poll(() => t_confirmRecord(f).state, { timeout: 20_000 , message: "待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续派发：() => t_confirmRecord(f).state"}).toBe('resolved');
   const resumed = await f_mockAgent.json(['batch', 'check']);
   assert.equal(resumed.nextAction, 'continue', '确认完成后核对应允许继续');
   const assigned = await f_mockAgent.json(['batch', 'next', '--by', 'mock-agent']);
@@ -61,7 +61,7 @@ test('待确认提交与在途执行并存时优先提示核对在途', async t 
     t_seedBatch(fs, { currentRunId: t_RUN_ID });
     t_seedRun(fs, { phase: 'running', finishedAt: null });
   } }));
-  await expect(f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`)).toBeVisible();
+  await expect(f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`), "待确认提交与在途执行并存时优先提示核对在途：f.page.locator(`[data-confirm-card=\"${t_CONFIRM_ID}\"]`)").toBeVisible();
   const check = await f_mockAgent.json(['batch', 'check']);
   assert.equal(check.nextAction, 'needs_attention', '在途执行应要求核对');
   assert.match(check.notice, /当前执行未收尾/, '核对提示应指明仍在执行');
@@ -80,10 +80,10 @@ test('待确认提交存在时人工终止优先于挂起', async t => {
     t_seedDevelopConfirm(fs);
     t_seedBatch(fs);
   } }));
-  await expect(f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`)).toBeVisible();
+  await expect(f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`), "待确认提交存在时人工终止优先于挂起：f.page.locator(`[data-confirm-card=\"${t_CONFIRM_ID}\"]`)").toBeVisible();
   await f.page.locator('#batchAbort').click();
   await f.page.locator('.confirm-box .modal-foot button', { hasText: '终止任务' }).click();
-  await expect(f.page.locator('#batchDrawer')).toContainText('任务已人工终止');
+  await expect(f.page.locator('#batchDrawer'), "待确认提交存在时人工终止优先于挂起：f.page.locator('#batchDrawer')").toContainText('任务已人工终止');
   const check = await f_mockAgent.json(['batch', 'check']);
   assert.equal(check.nextAction, 'stop', '人工终止应停止派发');
   assert.match(check.notice, /人工终止/, '核对应提示人工终止');
@@ -101,7 +101,7 @@ test('队列已结束但确认未闭环时不提示可启动新一轮', async t 
     t_seedDevelopConfirm(fs);
     t_seedBatch(fs, { status: 'finished' });
   } }));
-  await expect(f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`)).toBeVisible();
+  await expect(f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`), "队列已结束但确认未闭环时不提示可启动新一轮：f.page.locator(`[data-confirm-card=\"${t_CONFIRM_ID}\"]`)").toBeVisible();
   const check = await f_mockAgent.json(['batch', 'check', '--batch', t_BATCH_ID]);
   const next = await f_mockAgent.run(['batch', 'next', '--batch', t_BATCH_ID, '--by', 'mock-agent']);
   assert.equal(check.nextAction, 'stop', '待确认提交应阻止继续');
@@ -125,7 +125,7 @@ test('待确认提交与失败记录并存时优先提示人工核对', async t 
     t_seedBatch(fs, { status: 'needs_attention' });
     t_seedRun(fs, { phase: 'failed', reason: '模拟执行失败' });
   } }));
-  await expect(f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`)).toBeVisible();
+  await expect(f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`), "待确认提交与失败记录并存时优先提示人工核对：f.page.locator(`[data-confirm-card=\"${t_CONFIRM_ID}\"]`)").toBeVisible();
   const check = await f_mockAgent.json(['batch', 'check', '--batch', t_BATCH_ID]);
   assert.equal(check.nextAction, 'needs_attention', '失败记录应要求人工核对');
   assert.match(check.notice, /任务待人工核对/, '核对提示应说明失败记录需要人工处理');
@@ -145,14 +145,14 @@ test('SC-BATCH-36 收尾挂起卡片与队列暂停通知', async t => {
   }, gitChanges: ['?? .gitignore', '?? package.json', '?? src/feature.js'] }));
   // 预期 1：挂起卡片可见，带查看与核验入口
   const card = f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`);
-  await expect(card).toBeVisible();
-  await expect(card.getByRole('button', { name: '查看并确认' })).toBeVisible();
-  await expect(card.getByRole('button', { name: '重新核验' })).toBeVisible();
+  await expect(card, "挂起卡片可见，带查看与核验入口：card").toBeVisible();
+  await expect(card.getByRole('button', { name: '查看并确认' }), "挂起卡片可见，带查看与核验入口：card.getByRole('button', { name: '查看并确认' })").toBeVisible();
+  await expect(card.getByRole('button', { name: '重新核验' }), "挂起卡片可见，带查看与核验入口：card.getByRole('button', { name: '重新核验' })").toBeVisible();
   // 预期 2：队列阻塞横幅与暂停通知可见，卡片含原因与提交统计
-  await expect(f.page.locator('#batchDrawer')).toContainText('待人工确认（1）——阻塞队列，确认后才继续');
-  await expect(f.page.locator('#batchDrawer')).toContainText('已请求暂停后续领取');
-  await expect(f.page.locator('#batchDrawer')).toContainText('待人工确认提交');
-  await expect(f.page.locator('#batchDrawer')).toContainText('自动提交不完整');
+  await expect(f.page.locator('#batchDrawer'), "队列阻塞横幅与暂停通知可见，卡片含原因与提交统计：f.page.locator('#batchDrawer')").toContainText('待人工确认（1）——阻塞队列，确认后才继续');
+  await expect(f.page.locator('#batchDrawer'), "队列阻塞横幅与暂停通知可见，卡片含原因与提交统计：f.page.locator('#batchDrawer')").toContainText('已请求暂停后续领取');
+  await expect(f.page.locator('#batchDrawer'), "队列阻塞横幅与暂停通知可见，卡片含原因与提交统计：f.page.locator('#batchDrawer')").toContainText('待人工确认提交');
+  await expect(f.page.locator('#batchDrawer'), "队列阻塞横幅与暂停通知可见，卡片含原因与提交统计：f.page.locator('#batchDrawer')").toContainText('自动提交不完整');
 });
 
 /**
@@ -171,15 +171,15 @@ test('SC-BATCH-37 确认并继续后挂起退场', async t => {
     t_seedBatch(fs, { pauseRequested: true });
   }, gitChanges: dirty }));
   await f.page.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
-  await expect(f.page.locator('#confirmForm')).toBeVisible();
+  await expect(f.page.locator('#confirmForm'), "SC-BATCH-37 确认并继续后挂起退场：f.page.locator('#confirmForm')").toBeVisible();
   // 输入：点确认并继续（授权补交剩余路径）
   await f.page.locator('#confirmContinueBtn').click();
   // 预期 1：确认记录闭环为 resolved
-  await expect.poll(() => t_confirmRecord(f).state, { timeout: 20_000 }).toBe('resolved');
+  await expect.poll(() => t_confirmRecord(f).state, { timeout: 20_000 , message: "确认记录闭环为 resolved：() => t_confirmRecord(f).state"}).toBe('resolved');
   // 预期 2：补交提交落 git 账本
-  await expect.poll(() => JSON.stringify(f.environment.git.t_log()), { timeout: 20_000 }).toContain('人工确认补交');
+  await expect.poll(() => JSON.stringify(f.environment.git.t_log()), { timeout: 20_000 , message: "补交提交落 git 账本：() => JSON.stringify(f.environment.git.t_log())"}).toContain('人工确认补交');
   // 预期 3：挂起卡片退场
-  await expect(f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`)).toHaveCount(0);
+  await expect(f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`), "挂起卡片退场：f.page.locator(`[data-confirm-card=\"${t_CONFIRM_ID}\"]`)").toHaveCount(0);
 });
 
 /**
@@ -198,12 +198,12 @@ test('SC-BATCH-38 保持挂起队列不恢复', async t => {
   await f.page.locator('#confirmNote').fill('稍后核对');
   await f.page.locator('#confirmKeepBtn').click();
   // 预期 1：面板确认已保持挂起，记录仍 waiting
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText('已保持挂起');
+  await expect(f.page.locator('#confirmPanelMsg'), "面板确认已保持挂起，记录仍 waiting：f.page.locator('#confirmPanelMsg')").toContainText('已保持挂起');
   assert.equal(t_confirmRecord(f).state, 'waiting', '保持挂起不得解除记录');
   // 预期 2：挂起卡片（含保持说明）与队列阻塞横幅保持
-  await expect(f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`)).toBeVisible();
-  await expect(f.page.locator('#batchDrawer')).toContainText('保持挂起说明：稍后核对');
-  await expect(f.page.locator('#batchDrawer')).toContainText('待人工确认（1）——阻塞队列，确认后才继续');
+  await expect(f.page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`), "挂起卡片（含保持说明）与队列阻塞横幅保持：f.page.locator(`[data-confirm-card=\"${t_CONFIRM_ID}\"]`)").toBeVisible();
+  await expect(f.page.locator('#batchDrawer'), "挂起卡片（含保持说明）与队列阻塞横幅保持：f.page.locator('#batchDrawer')").toContainText('保持挂起说明：稍后核对');
+  await expect(f.page.locator('#batchDrawer'), "挂起卡片（含保持说明）与队列阻塞横幅保持：f.page.locator('#batchDrawer')").toContainText('待人工确认（1）——阻塞队列，确认后才继续');
 });
 
 /**
@@ -216,7 +216,7 @@ test('SC-BATCH-39 正常收尾无挂起面', async t => {
   // 输入：装载无确认记录的运行中批次
   const f = await t_openDevelop(t, t_boardData({ items: [t_item(1, { status: 'planned' })], seed(fs) { t_seedBatch(fs); } }));
   // 预期 1：无挂起卡片
-  await expect(f.page.locator('[data-confirm-card]')).toHaveCount(0);
+  await expect(f.page.locator('[data-confirm-card]'), "无挂起卡片：f.page.locator('[data-confirm-card]')").toHaveCount(0);
   // 预期 2：概况无队列暂停通知
-  await expect(f.page.locator('#batchDrawer')).not.toContainText('队列已暂停');
+  await expect(f.page.locator('#batchDrawer'), "概况无队列暂停通知：f.page.locator('#batchDrawer')").not.toContainText('队列已暂停');
 });

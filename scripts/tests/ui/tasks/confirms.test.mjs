@@ -14,14 +14,14 @@ test('SC-CONFIRM-01 分析问题展示与重开', async t => {
   // 输入：已接受需求、暂停的分析批次和两问题确认记录（Q1 必答含推荐方案A，Q2 选答）
   const f = await t_openConfirmation(t);
   // 预期 1：必答计数与选答题展示正确，推荐项带标记
-  await expect(f.page.locator('#confirmForm')).toContainText('必答未答 1');
-  await expect(f.page.locator('#confirmForm')).toContainText('Q2 · 补充兼容要求（选答）');
-  await expect(f.page.locator('.confirm-rec')).toHaveText('（推荐）');
+  await expect(f.page.locator('#confirmForm'), "必答计数与选答题展示正确，推荐项带标记：f.page.locator('#confirmForm')").toContainText('必答未答 1');
+  await expect(f.page.locator('#confirmForm'), "必答计数与选答题展示正确，推荐项带标记：f.page.locator('#confirmForm')").toContainText('Q2 · 补充兼容要求（选答）');
+  await expect(f.page.locator('.confirm-rec'), "必答计数与选答题展示正确，推荐项带标记：f.page.locator('.confirm-rec')").toHaveText('（推荐）');
   // 输入：关闭面板再重开
   await f.page.locator('#confirmPanelCancel').click();
   await f.page.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
   // 预期 2：重开回显一致
-  await expect(f.page.locator('#confirmForm')).toContainText('必答未答 1');
+  await expect(f.page.locator('#confirmForm'), "重开回显一致：f.page.locator('#confirmForm')").toContainText('必答未答 1');
   // 预期 3：纯读取不发送作答或确认请求
   assert.equal(f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/answer`).length, 0, '读取问题不自动保存答案');
   assert.equal(f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).length, 0, '重开表单不自动确认');
@@ -36,7 +36,7 @@ test('SC-CONFIRM-02 分析草稿合并保存与重读', async t => {
   await f.page.locator('[data-cq="Q2"]').fill(' 继续支持导入 ');
   await f.page.locator('#confirmDraftBtn').click();
   // 预期 1：草稿保存提示；记录仍 waiting（不解除队列阻塞）
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText('草稿已保存');
+  await expect(f.page.locator('#confirmPanelMsg'), "草稿保存提示；记录仍 waiting（不解除队列阻塞）：f.page.locator('#confirmPanelMsg')").toContainText('草稿已保存');
   const saved = t_confirmRecord(f);
   assert.equal(saved.state, 'waiting', '保存草稿不能解除队列阻塞');
   // 预期 2：方案与补充分别归一并按格式合并
@@ -46,7 +46,7 @@ test('SC-CONFIRM-02 分析草稿合并保存与重读', async t => {
     await f.page.locator('#confirmPanelCancel').click();
     await f.page.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
     // 预期 3：重读回显保存值
-    await expect(f.page.locator('[data-cq="Q1"]')).toHaveValue(saved.questions[0].answer);
+    await expect(f.page.locator('[data-cq="Q1"]'), "重读回显保存值：f.page.locator('[data-cq=\"Q1\"]')").toHaveValue(saved.questions[0].answer);
   }
   // 预期 4：两次重读不重复保存，草稿不隐式继续
   assert.equal(f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/answer`).length, 1, '两次重读不能重复保存');
@@ -61,14 +61,14 @@ test('SC-CONFIRM-03 保持挂起只提交说明', async t => {
   await f.page.locator('#confirmNote').fill('先保持挂起');
   await f.page.locator('#confirmKeepBtn').click();
   // 预期 1：保持挂起成功提示，请求只携带 note
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText('已保持挂起');
+  await expect(f.page.locator('#confirmPanelMsg'), "保持挂起成功提示，请求只携带 note：f.page.locator('#confirmPanelMsg')").toContainText('已保持挂起');
   const calls = f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/keep`);
   assert.equal(calls.length, 1, '保持挂起只写一次');
   assert.deepEqual(JSON.parse(calls[0].body), { note: '先保持挂起' }, '保持挂起不夹带表单答案');
   // 预期 2：队列保持 waiting，未保存答案不落盘
   assert.equal(t_confirmRecord(f).state, 'waiting', '保持挂起不续跑');
   assert.equal(t_confirmRecord(f).questions[0].answer, null, '未保存的问题答案不得落盘');
-  await expect(f.page.locator('#confirmKeepBtn')).toBeEnabled();
+  await expect(f.page.locator('#confirmKeepBtn'), "队列保持 waiting，未保存答案不落盘：f.page.locator('#confirmKeepBtn')").toBeEnabled();
 });
 
 /** 场景：必答未答时前端阻止确认继续——明确提示、记录 waiting、零 continue 请求（分析侧挂起声明后队列暂停、必答不自动视为已答）。单号 REQ-20261025-001（来源 confirm-lifecycle-migration.mjs#analysisSavesAnswersThenConfirmsAndCopiesResumeOnce）。 单号 REQ-20260914-001（来源 confirm-analyze-20260914-001.test.mjs）。 */
@@ -77,7 +77,7 @@ test('SC-CONFIRM-04 未答必答不能继续', async t => {
   const f = await t_openConfirmation(t);
   await f.page.locator('#confirmContinueBtn').click();
   // 预期：必答提示可见、记录保持 waiting、前端拦截不发请求
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText(/必答|未答/);
+  await expect(f.page.locator('#confirmPanelMsg'), "必答提示可见、记录保持 waiting、前端拦截不发请求：f.page.locator('#confirmPanelMsg')").toContainText(/必答|未答/);
   assert.equal(t_confirmRecord(f).state, 'waiting', '未答问题不能确认成功');
   assert.equal(f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).length, 0, '前端应在未答时阻止确认');
 });
@@ -89,8 +89,8 @@ test('SC-CONFIRM-05 分析确认与续跑提示词复用', async t => {
   await f.page.locator('[data-cq="Q1"]').fill('采用方案A');
   await f.page.locator('#confirmContinueBtn').click();
   // 预期 1：确认记录 confirmed、剪贴板取得续跑提示词（真实批次）
-  await expect.poll(() => t_confirmRecord(f).state).toBe('confirmed');
-  await expect.poll(() => t_clipboard(f)).toContain('/mock/project');
+  await expect.poll(() => t_confirmRecord(f).state, { message: "确认记录 confirmed、剪贴板取得续跑提示词（真实批次）：() => t_confirmRecord(f).state" }).toBe('confirmed');
+  await expect.poll(() => t_clipboard(f), { message: "确认记录 confirmed、剪贴板取得续跑提示词（真实批次）：() => t_clipboard(f)" }).toContain('/mock/project');
   // 预期 2：请求次序 answer 在前、continue 在后
   const writes = f.environment.http.requests.filter(r => r.method === 'POST' && r.path.startsWith(`/api/confirms/${t_CONFIRM_ID}/`));
   assert.deepEqual(writes.map(r => r.path), [`/api/confirms/${t_CONFIRM_ID}/answer`, `/api/confirms/${t_CONFIRM_ID}/continue`], '确认必须先保存答案再继续');
@@ -98,13 +98,13 @@ test('SC-CONFIRM-05 分析确认与续跑提示词复用', async t => {
   // 对齐轮询边界再取基线：页面 2s 轮询会读 /api/refine/current，若基线快照落在两轮之间，
   // 高负载下断言窗口拉长会让背景轮询落进窗口误判 +1；等一轮落定后再快照，点击与同步断言
   // 落在下一轮之前的窗口内（与后台读不再竞态）
-  await expect.poll(() => f.requests('GET', '/api/refine/current').length).toBeGreaterThan(1);
+  await expect.poll(() => f.requests('GET', '/api/refine/current').length, { message: "请求次序 answer 在前、continue 在后：() => f.requests('GET', '/api/refine/current').length" }).toBeGreaterThan(1);
   const reads = f.requests('GET', '/api/refine/current').length;
   // 输入：重新复制提示词
   await f.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ }).click();
   // 预期 3：复用已读提示词（零新读），剪贴板内容一致，不重复确认
   assert.equal(f.requests('GET', '/api/refine/current').length, reads, '重新复制复用已读提示词');
-  await expect.poll(() => t_clipboard(f)).toBe(prompt);
+  await expect.poll(() => t_clipboard(f), { message: "复用已读提示词（零新读），剪贴板内容一致，不重复确认：() => t_clipboard(f)" }).toBe(prompt);
   assert.equal(f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).length, 1, '重新复制不能再确认');
   // 预期 4：真实确认将原分析运行转入续跑队列（run phase → interrupted）
   const run = JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/refine/runs/run-20261008-120000-0202/run.json`));
@@ -120,13 +120,13 @@ test('SC-CONFIRM-06 作答失败保留草稿重试', async t => {
   await f.page.locator('[data-cq="Q1"]').fill('失败保留答案');
   await f.page.locator('#confirmDraftBtn').click();
   // 预期 1：失败文案可见、输入保留、按钮恢复
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText('作答保存失败');
-  await expect(f.page.locator('[data-cq="Q1"]')).toHaveValue('失败保留答案');
-  await expect(f.page.locator('#confirmDraftBtn')).toBeEnabled();
+  await expect(f.page.locator('#confirmPanelMsg'), "失败文案可见、输入保留、按钮恢复：f.page.locator('#confirmPanelMsg')").toContainText('作答保存失败');
+  await expect(f.page.locator('[data-cq="Q1"]'), "失败文案可见、输入保留、按钮恢复：f.page.locator('[data-cq=\"Q1\"]')").toHaveValue('失败保留答案');
+  await expect(f.page.locator('#confirmDraftBtn'), "失败文案可见、输入保留、按钮恢复：f.page.locator('#confirmDraftBtn')").toBeEnabled();
   // 输入：再次保存
   await f.page.locator('#confirmDraftBtn').click();
   // 预期 2：重试真实落盘且不自动继续
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText('草稿已保存');
+  await expect(f.page.locator('#confirmPanelMsg'), "重试真实落盘且不自动继续：f.page.locator('#confirmPanelMsg')").toContainText('草稿已保存');
   assert.equal(t_confirmRecord(f).questions[0].answer, '失败保留答案', '重试应保存用户保留的回答');
 });
 
@@ -139,21 +139,21 @@ test('SC-CONFIRM-07 开发确认候选与保持挂起', async t => {
   const f = await t_openConfirmation(t, 'develop', { gitChanges: ['?? .gitignore', '?? package.json', '?? src/feature.js', '?? agent-team-board/data/shared/scratch.md'] });
   // 预期 1：三动作按钮均带 title 与 aria-label（悬停/读屏可见场景与后果），按钮区上方有可见对照指引行
   for (const btn of ['#confirmKeepBtn', '#confirmVerifyBtn', '#confirmContinueBtn']) {
-    await expect(f.page.locator(btn)).toHaveAttribute('title', /.+/);
-    await expect(f.page.locator(btn)).toHaveAttribute('aria-label', /.+/);
+    await expect(f.page.locator(btn), "三动作按钮均带 title 与 aria-label（悬停/读屏可见场景与后果），按钮区上方有可见对照指引行：f.page.locator(btn)").toHaveAttribute('title', /.+/);
+    await expect(f.page.locator(btn), "三动作按钮均带 title 与 aria-label（悬停/读屏可见场景与后果），按钮区上方有可见对照指引行：f.page.locator(btn)").toHaveAttribute('aria-label', /.+/);
   }
-  await expect(f.page.locator('.confirm-btn-guide')).toContainText('保持挂起＝暂不处理');
-  await expect(f.page.locator('.confirm-btn-guide')).toContainText('确认并继续＝授权补交剩余路径');
+  await expect(f.page.locator('.confirm-btn-guide'), "三动作按钮均带 title 与 aria-label（悬停/读屏可见场景与后果），按钮区上方有可见对照指引行：f.page.locator('.confirm-btn-guide')").toContainText('保持挂起＝暂不处理');
+  await expect(f.page.locator('.confirm-btn-guide'), "三动作按钮均带 title 与 aria-label（悬停/读屏可见场景与后果），按钮区上方有可见对照指引行：f.page.locator('.confirm-btn-guide')").toContainText('确认并继续＝授权补交剩余路径');
   // 预期 2：真实候选文件可见；归属待确认组提供批量计入/排除条（不依赖逐项选择）
-  await expect(f.page.locator('#confirmForm')).toContainText('src/feature.js');
-  await expect(f.page.locator('#confirmForm')).toContainText('归属待确认');
-  await expect(f.page.locator('[data-confirm-batch="include"]')).toBeVisible();
-  await expect(f.page.locator('[data-confirm-batch="exclude"]')).toBeVisible();
+  await expect(f.page.locator('#confirmForm'), "真实候选文件可见；归属待确认组提供批量计入/排除条（不依赖逐项选择）：f.page.locator('#confirmForm')").toContainText('src/feature.js');
+  await expect(f.page.locator('#confirmForm'), "真实候选文件可见；归属待确认组提供批量计入/排除条（不依赖逐项选择）：f.page.locator('#confirmForm')").toContainText('归属待确认');
+  await expect(f.page.locator('[data-confirm-batch="include"]'), "真实候选文件可见；归属待确认组提供批量计入/排除条（不依赖逐项选择）：f.page.locator('[data-confirm-batch=\"include\"]')").toBeVisible();
+  await expect(f.page.locator('[data-confirm-batch="exclude"]'), "真实候选文件可见；归属待确认组提供批量计入/排除条（不依赖逐项选择）：f.page.locator('[data-confirm-batch=\"exclude\"]')").toBeVisible();
   const before = f.environment.git.t_log();
   // 输入：填写说明后保持挂起
   await f.page.locator('#confirmNote').fill('稍后核对');
   await f.page.locator('#confirmKeepBtn').click();
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText('已保持挂起');
+  await expect(f.page.locator('#confirmPanelMsg'), "真实候选文件可见；归属待确认组提供批量计入/排除条（不依赖逐项选择）：f.page.locator('#confirmPanelMsg')").toContainText('已保持挂起');
   // 预期 3：说明落盘、记录保持挂起、零补交提交
   assert.equal(t_confirmRecord(f).keepNote, '稍后核对', '保持挂起说明应落盘');
   assert.equal(t_confirmRecord(f).state, 'waiting', '记录应保持挂起');
@@ -169,15 +169,15 @@ test('SC-CONFIRM-08 差异失败重试与视图切换', async t => {
   // 输入：查看差异
   await f.page.locator('[data-confirm-diff="src/feature.js"]').click();
   // 预期 1：失败明确展示
-  await expect(f.page.locator('#confirmDiffBox')).toContainText('差异暂不可读');
+  await expect(f.page.locator('#confirmDiffBox'), "失败明确展示：f.page.locator('#confirmDiffBox')").toContainText('差异暂不可读');
   // 输入：重试后切换并排/统一视图
   await f.page.locator('#confirmDiffRetry').click();
   // 预期 2：真实新文件全文展示（未跟踪文件按内容直读）
-  await expect(f.page.locator('#confirmDiffBox')).toContainText('feature code v1');
+  await expect(f.page.locator('#confirmDiffBox'), "真实新文件全文展示（未跟踪文件按内容直读）：f.page.locator('#confirmDiffBox')").toContainText('feature code v1');
   await f.page.locator('[data-dv-view="split"]').click();
-  await expect(f.page.locator('[data-dv-view="split"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(f.page.locator('[data-dv-view="split"]'), "真实新文件全文展示（未跟踪文件按内容直读）：f.page.locator('[data-dv-view=\"split\"]')").toHaveAttribute('aria-pressed', 'true');
   await f.page.locator('[data-dv-view="unified"]').click();
-  await expect(f.page.locator('[data-dv-view="unified"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(f.page.locator('[data-dv-view="unified"]'), "真实新文件全文展示（未跟踪文件按内容直读）：f.page.locator('[data-dv-view=\"unified\"]')").toHaveAttribute('aria-pressed', 'true');
   // 预期 3：失败与重试各读一次，视图切换不重读
   assert.equal(f.requests('GET', `/api/confirms/${t_CONFIRM_ID}/diff`).length, 2, '失败和重试各读一次，视图切换不重读');
 });
@@ -190,12 +190,12 @@ test('SC-CONFIRM-09 详情读取失败重试', async t => {
   await f.environment.http.injectFault({ method: 'GET', path: `/api/confirms/${t_CONFIRM_ID}`, status: 503, body: { error: '确认详情不可读' }, once: true });
   await f.page.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
   // 预期 1：错误可见、表单隐藏（不伪造）
-  await expect(f.page.locator('#confirmPanelError')).toContainText('确认详情不可读');
-  await expect(f.page.locator('#confirmForm')).toBeHidden();
+  await expect(f.page.locator('#confirmPanelError'), "错误可见、表单隐藏（不伪造）：f.page.locator('#confirmPanelError')").toContainText('确认详情不可读');
+  await expect(f.page.locator('#confirmForm'), "错误可见、表单隐藏（不伪造）：f.page.locator('#confirmForm')").toBeHidden();
   // 输入：点击重试
   await f.page.locator('#confirmPanelErrorRetry').click();
   // 预期 2：问题真实回显，零写请求
-  await expect(f.page.locator('#confirmForm')).toContainText('采用哪种存储方案');
+  await expect(f.page.locator('#confirmForm'), "问题真实回显，零写请求：f.page.locator('#confirmForm')").toContainText('采用哪种存储方案');
   assert.equal(f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/answer`).length, 0, '详情重试不能保存作答');
 });
 
@@ -208,23 +208,23 @@ test('SC-CONFIRM-10 旧草稿响应不释放新面板忙态', async t => {
     // 输入：保存旧回答（响应挂起），关闭重开面板后填新回答再保存（第二次挂起）
     await f.page.locator('[data-cq="Q1"]').fill('旧回答');
     await f.page.locator('#confirmDraftBtn').click();
-    await expect.poll(() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/answer`).length).toBe(1);
+    await expect.poll(() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/answer`).length, { message: "SC-CONFIRM-10 旧草稿响应不释放新面板忙态：() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/answer`).length" }).toBe(1);
     await f.page.locator('#confirmPanelClose').click();
     await f.page.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
     await f.page.locator('[data-cq="Q1"]').fill('新回答');
     await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${t_CONFIRM_ID}/answer`, wait: second.promise, once: true });
     await f.page.locator('#confirmDraftBtn').click();
-    await expect.poll(() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/answer`).length).toBe(2);
+    await expect.poll(() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/answer`).length, { message: "SC-CONFIRM-10 旧草稿响应不释放新面板忙态：() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/answer`).length" }).toBe(2);
     // 输入：放行旧响应
     first.resolve();
-    await expect.poll(() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/answer`).filter(r => r.response).length).toBe(1);
+    await expect.poll(() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/answer`).filter(r => r.response).length, { message: "SC-CONFIRM-10 旧草稿响应不释放新面板忙态：() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/answer`).filter(r => r.response).length" }).toBe(1);
     // 预期 1：新保存按钮保持禁用（busy 不被旧响应释放）、输入保持新回答
-    await expect(f.page.locator('#confirmDraftBtn')).toBeDisabled();
-    await expect(f.page.locator('[data-cq="Q1"]')).toHaveValue('新回答');
+    await expect(f.page.locator('#confirmDraftBtn'), "新保存按钮保持禁用（busy 不被旧响应释放）、输入保持新回答：f.page.locator('#confirmDraftBtn')").toBeDisabled();
+    await expect(f.page.locator('[data-cq="Q1"]'), "新保存按钮保持禁用（busy 不被旧响应释放）、输入保持新回答：f.page.locator('[data-cq=\"Q1\"]')").toHaveValue('新回答');
     // 输入：放行新响应
     second.resolve();
     // 预期 2：按钮恢复、最新回答最终落盘
-    await expect(f.page.locator('#confirmDraftBtn')).toBeEnabled();
+    await expect(f.page.locator('#confirmDraftBtn'), "按钮恢复、最新回答最终落盘：f.page.locator('#confirmDraftBtn')").toBeEnabled();
     assert.equal(t_confirmRecord(f).questions[0].answer, '新回答', '最新表单的回答应最终持久化');
   } finally { first.resolve(); second.resolve(); }
 });
@@ -243,14 +243,14 @@ test('SC-CONFIRM-11 六十秒超时释放忙态', async t => {
   try {
     await f.page.locator('[data-cq="Q1"]').fill('等待超时的回答');
     await f.page.locator('#confirmContinueBtn').click();
-    await expect(f.page.locator('#confirmContinueBtn')).toBeDisabled();
-    await expect.poll(() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).length).toBe(1);
+    await expect(f.page.locator('#confirmContinueBtn'), "SC-CONFIRM-11 六十秒超时释放忙态：f.page.locator('#confirmContinueBtn')").toBeDisabled();
+    await expect.poll(() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).length, { message: "SC-CONFIRM-11 六十秒超时释放忙态：() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).length" }).toBe(1);
     await f.environment.timers.t_fireSingalTimeout();
-    await expect(f.page.locator('#confirmPanelMsg')).toContainText(/请求超时.*60 秒.*可重试/);
-    await expect(f.page.locator('#confirmContinueBtn')).toBeEnabled();
+    await expect(f.page.locator('#confirmPanelMsg'), "SC-CONFIRM-11 六十秒超时释放忙态：f.page.locator('#confirmPanelMsg')").toContainText(/请求超时.*60 秒.*可重试/);
+    await expect(f.page.locator('#confirmContinueBtn'), "SC-CONFIRM-11 六十秒超时释放忙态：f.page.locator('#confirmContinueBtn')").toBeEnabled();
     assert.equal(f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).length, 1, '超时不自动重复确认');
     gate.resolve();
-    await expect(f.page.locator('#confirmPanelMsg')).toContainText(/请求超时/);
+    await expect(f.page.locator('#confirmPanelMsg'), "SC-CONFIRM-11 六十秒超时释放忙态：f.page.locator('#confirmPanelMsg')").toContainText(/请求超时/);
     assert.equal(f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).length, 1, '迟到响应不触发重复确认');
   } finally { gate.resolve(); }
 });
@@ -268,16 +268,16 @@ test('SC-CONFIRM-12 busy关闭入口与原因归类', async t => {
   f.environment.fs.writeTextFile(ledgerFile, JSON.stringify(ledger, null, 2));
   await f.page.locator('#confirmPanelCancel').click();
   await f.page.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
-  await expect(f.page.locator('#confirmForm')).toBeVisible();
+  await expect(f.page.locator('#confirmForm'), "SC-CONFIRM-12 busy关闭入口与原因归类：f.page.locator('#confirmForm')").toBeVisible();
   // 预期 1：归类结论条给出 index-lock 人话结论与处理指引；队列卡片挂起原因按归类呈现「人话结论」条（可重试）
-  await expect(f.page.locator('.confirm-classify.k-index-lock').first()).toContainText('git 索引被并发进程占用（瞬时冲突，可重试）', { timeout: 10_000 });
+  await expect(f.page.locator('.confirm-classify.k-index-lock').first(), "归类结论条给出 index-lock 人话结论与处理指引；队列卡片挂起原因按归类呈现「人话结论」条（可重试）：f.page.locator('.confirm-classify.k-index-lock').first()").toContainText('git 索引被并发进程占用（瞬时冲突，可重试）', { timeout: 10_000 });
   // 预期 2：面板内错误块保留摘要与完整原始输出（含 index.lock / File exists 关键段），可复制
-  await expect(f.page.locator('.confirm-err-summary')).toContainText('Git 失败摘要：自动提交失败');
-  await expect(f.page.locator('.confirm-err-full summary')).toContainText('完整错误');
+  await expect(f.page.locator('.confirm-err-summary'), "面板内错误块保留摘要与完整原始输出（含 index.lock / File exists 关键段），可复制：f.page.locator('.confirm-err-summary')").toContainText('Git 失败摘要：自动提交失败');
+  await expect(f.page.locator('.confirm-err-full summary'), "面板内错误块保留摘要与完整原始输出（含 index.lock / File exists 关键段），可复制：f.page.locator('.confirm-err-full summary')").toContainText('完整错误');
   await f.page.locator('.confirm-err-full summary').click();
-  await expect(f.page.locator('.confirm-err-full pre')).toContainText('index.lock');
-  await expect(f.page.locator('.confirm-err-full pre')).toContainText('File exists');
-  await expect(f.page.locator('#confirmCopyErrBtn')).toBeVisible();
+  await expect(f.page.locator('.confirm-err-full pre'), "面板内错误块保留摘要与完整原始输出（含 index.lock / File exists 关键段），可复制：f.page.locator('.confirm-err-full pre')").toContainText('index.lock');
+  await expect(f.page.locator('.confirm-err-full pre'), "面板内错误块保留摘要与完整原始输出（含 index.lock / File exists 关键段），可复制：f.page.locator('.confirm-err-full pre')").toContainText('File exists');
+  await expect(f.page.locator('#confirmCopyErrBtn'), "面板内错误块保留摘要与完整原始输出（含 index.lock / File exists 关键段），可复制：f.page.locator('#confirmCopyErrBtn')").toBeVisible();
   // 输入：busy 期间（确认并继续 POST 传输层挂起——请求在途不达服务端，按钮同步禁用）
   // 依次用三个关闭入口关闭
   const gates = [Promise.withResolvers(), Promise.withResolvers(), Promise.withResolvers()];
@@ -285,29 +285,29 @@ test('SC-CONFIRM-12 busy关闭入口与原因归类', async t => {
     // 输入：① 点「确认并继续」（busy 立即生效；开发确认无必答问题），Esc 关闭
     await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${t_CONFIRM_ID}/continue`, wait: gates[0].promise, once: true });
     await f.page.locator('#confirmContinueBtn').click();
-    await expect(f.page.locator('#confirmContinueBtn')).toBeDisabled();
+    await expect(f.page.locator('#confirmContinueBtn'), "面板内错误块保留摘要与完整原始输出（含 index.lock / File exists 关键段），可复制：f.page.locator('#confirmContinueBtn')").toBeDisabled();
     await f.page.locator('#confirmContinueBtn').dispatchEvent('click');
     // 预期 3：在途重复触发不产生第二个确认请求（busy 门控）
     assert.equal(f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).length, 1, 'busy 中重复点击不应重复确认');
     await f.page.keyboard.press('Escape');
     // 预期 4：busy 中 Esc 仍可关闭面板（只动 UI，不触网不中断任务）
-    await expect(f.page.locator('#confirmForm')).toBeHidden();
+    await expect(f.page.locator('#confirmForm'), "busy 中 Esc 仍可关闭面板（只动 UI，不触网不中断任务）：f.page.locator('#confirmForm')").toBeHidden();
     // 输入：重开面板再触发 busy，② 底部「关闭」关闭
     await f.page.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
-    await expect(f.page.locator('#confirmForm')).toBeVisible();
+    await expect(f.page.locator('#confirmForm'), "busy 中 Esc 仍可关闭面板（只动 UI，不触网不中断任务）：f.page.locator('#confirmForm')").toBeVisible();
     await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${t_CONFIRM_ID}/continue`, wait: gates[1].promise, once: true });
     await f.page.locator('#confirmContinueBtn').click();
-    await expect(f.page.locator('#confirmContinueBtn')).toBeDisabled();
+    await expect(f.page.locator('#confirmContinueBtn'), "busy 中 Esc 仍可关闭面板（只动 UI，不触网不中断任务）：f.page.locator('#confirmContinueBtn')").toBeDisabled();
     await f.page.locator('#confirmPanelCancel').click();
-    await expect(f.page.locator('#confirmForm')).toBeHidden();
+    await expect(f.page.locator('#confirmForm'), "busy 中 Esc 仍可关闭面板（只动 UI，不触网不中断任务）：f.page.locator('#confirmForm')").toBeHidden();
     // 输入：重开再触发 busy，③ 头部 ✕ 关闭
     await f.page.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
-    await expect(f.page.locator('#confirmForm')).toBeVisible();
+    await expect(f.page.locator('#confirmForm'), "busy 中 Esc 仍可关闭面板（只动 UI，不触网不中断任务）：f.page.locator('#confirmForm')").toBeVisible();
     await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${t_CONFIRM_ID}/continue`, wait: gates[2].promise, once: true });
     await f.page.locator('#confirmContinueBtn').click();
-    await expect(f.page.locator('#confirmContinueBtn')).toBeDisabled();
+    await expect(f.page.locator('#confirmContinueBtn'), "busy 中 Esc 仍可关闭面板（只动 UI，不触网不中断任务）：f.page.locator('#confirmContinueBtn')").toBeDisabled();
     await f.page.locator('#confirmPanelClose').click();
-    await expect(f.page.locator('#confirmForm')).toBeHidden();
+    await expect(f.page.locator('#confirmForm'), "busy 中 Esc 仍可关闭面板（只动 UI，不触网不中断任务）：f.page.locator('#confirmForm')").toBeHidden();
   } finally { for (const g of gates) g.resolve(); }
 });
 
@@ -341,7 +341,7 @@ test('SC-CONFIRM-13 归属未选全拦截与 include 载荷', async t => {
   // 输入：① 未选归属直接点「确认并继续」
   await f.page.locator('#confirmContinueBtn').click();
   // 预期 1：前端拦截——须补选提示可见、零确认请求
-  await expect(f.page.locator('#confirmForm #confirmUnresolved')).toBeVisible();
+  await expect(f.page.locator('#confirmForm #confirmUnresolved'), "前端拦截——须补选提示可见、零确认请求：f.page.locator('#confirmForm #confirmUnresolved')").toBeVisible();
   assert.equal(f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).length, 0, '归属未选全不得发确认请求');
   // 输入：② 逐项归属：scratch.md 计入、scratch2.md 排除；填写说明后确认
   await f.page.locator('[data-confirm-attr="agent-team-board/data/shared/scratch.md"]').selectOption('include');
@@ -355,8 +355,8 @@ test('SC-CONFIRM-13 归属未选全拦截与 include 载荷', async t => {
     fingerprint: t_confirmRecord(f).fingerprint, note: '人工确认', include: ['agent-team-board/data/shared/scratch.md'],
   }, '载荷只携带计入路径与声明指纹');
   // 预期 3：声明后内容已变 → 需重新核验：继续按钮禁用并指向「重新核验」
-  await expect(f.page.locator('#confirmContinueBtn')).toBeDisabled();
-  await expect(f.page.locator('#confirmContinueBtn')).toHaveAttribute('title', /先「重新核验」/);
+  await expect(f.page.locator('#confirmContinueBtn'), "声明后内容已变 → 需重新核验：继续按钮禁用并指向「重新核验」：f.page.locator('#confirmContinueBtn')").toBeDisabled();
+  await expect(f.page.locator('#confirmContinueBtn'), "声明后内容已变 → 需重新核验：继续按钮禁用并指向「重新核验」：f.page.locator('#confirmContinueBtn')").toHaveAttribute('title', /先「重新核验」/);
 });
 
 /**
@@ -383,20 +383,20 @@ test('SC-CONFIRM-14 关闭后迟到成功不发布', async t => {
   try {
     // 输入：① 点「确认并继续」（busy 中）后用 Esc 关闭面板
     await f.page.locator('#confirmContinueBtn').click();
-    await expect(f.page.locator('#confirmContinueBtn')).toBeDisabled();
+    await expect(f.page.locator('#confirmContinueBtn'), "SC-CONFIRM-14 关闭后迟到成功不发布：f.page.locator('#confirmContinueBtn')").toBeDisabled();
     await f.page.keyboard.press('Escape');
-    await expect(f.page.locator('#confirmForm')).toBeHidden();
+    await expect(f.page.locator('#confirmForm'), "SC-CONFIRM-14 关闭后迟到成功不发布：f.page.locator('#confirmForm')").toBeHidden();
     // 输入：② 释放迟到的成功响应
     gate.resolve();
-    await expect.poll(() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).filter(r => r.response).length).toBe(1);
+    await expect.poll(() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).filter(r => r.response).length, { message: "SC-CONFIRM-14 关闭后迟到成功不发布：() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).filter(r => r.response).length" }).toBe(1);
     // 预期 1：服务端真实恢复（记录 resolved）——迟到成功确已发生
-    await expect.poll(() => t_confirmRecord(f).state).toBe('resolved');
+    await expect.poll(() => t_confirmRecord(f).state, { message: "服务端真实恢复（记录 resolved）——迟到成功确已发生：() => t_confirmRecord(f).state" }).toBe('resolved');
     // 预期 2：迟到成功不向已关闭面板发布「已确认恢复」toast——面板已关，确认端点轮询停增，
     // 观察时钟改用全局 /api/board 轮询（页面处理响应与 toast 的周期仍在推进）
     const boardPolls = () => f.requests('GET', '/api/board').length;
     const pollsBeforeToast = boardPolls();
-    await expect.poll(boardPolls, { timeout: 10_000 }).toBeGreaterThan(pollsBeforeToast);
-    await expect(f.page.locator('#toast')).not.toContainText('已确认恢复');
+    await expect.poll(boardPolls, { timeout: 10_000 , message: "迟到成功不向已关闭面板发布「已确认恢复」toast——面板已关，确认端点轮询停增，：boardPolls"}).toBeGreaterThan(pollsBeforeToast);
+    await expect(f.page.locator('#toast'), "迟到成功不向已关闭面板发布「已确认恢复」toast——面板已关，确认端点轮询停增，：f.page.locator('#toast')").not.toContainText('已确认恢复');
   } finally { gate.resolve(); }
 });
 
@@ -423,9 +423,9 @@ test('SC-CONFIRM-15 确认任务阶段进度与终态收敛', async t => {
   await f.page.clock.pauseAt(new Date('2026-10-08T04:00:05Z'));
   // 预期 1：任务卡片进度呈现阶段、已运行秒数与默认上限（队列卡为进度数据源）
   const page = f.page.locator('body');
-  await expect(page).toContainText('测试运行中');
-  await expect(page).toContainText('已运行 5 秒');
-  await expect(page).toContainText('超时上限 3600 秒');
+  await expect(page, "任务卡片进度呈现阶段、已运行秒数与默认上限（队列卡为进度数据源）：page").toContainText('测试运行中');
+  await expect(page, "任务卡片进度呈现阶段、已运行秒数与默认上限（队列卡为进度数据源）：page").toContainText('已运行 5 秒');
+  await expect(page, "任务卡片进度呈现阶段、已运行秒数与默认上限（队列卡为进度数据源）：page").toContainText('超时上限 3600 秒');
   // 预期 2：任务结束后不再显示进行中进度
   const ledgerFile = `${t_BOARD_ROOT}/runtime/confirms/tasks.json`;
   const ledger = JSON.parse(f.environment.fs.readTextFile(ledgerFile));
@@ -433,7 +433,7 @@ test('SC-CONFIRM-15 确认任务阶段进度与终态收敛', async t => {
   f.environment.fs.writeTextFile(ledgerFile, JSON.stringify(ledger));
   await f.page.locator('#confirmPanelClose').click();
   await f.page.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
-  await expect(f.page.locator('body')).not.toContainText('测试运行中');
+  await expect(f.page.locator('body'), "任务结束后不再显示进行中进度：f.page.locator('body')").not.toContainText('测试运行中');
 });
 
 /**
@@ -446,15 +446,15 @@ test('SC-CONFIRM-15 确认任务阶段进度与终态收敛', async t => {
 test('SC-CONFIRM-16 续跑卡归属与复制失败保留', async t => {
   // 输入：开发确认面板（无分析确认）
   const dev = await t_openConfirmation(t, 'develop', { gitChanges: ['?? .gitignore', '?? package.json', '?? src/feature.js'] });
-  await expect(dev.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ })).toHaveCount(0, { message: '开发确认面板不得出现分析续跑卡' });
+  await expect(dev.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ }), "SC-CONFIRM-16 续跑卡归属与复制失败保留：dev.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ })").toHaveCount(0, { message: '开发确认面板不得出现分析续跑卡' });
   await dev.page.locator('#confirmPanelCancel').click();
 
   // 输入：分析确认答齐并确认成功，出现续跑卡
   const f = await t_openConfirmation(t);
   await f.page.locator('[data-cq="Q1"]').fill('采用方案A');
   await f.page.locator('#confirmContinueBtn').click();
-  await expect.poll(() => t_confirmRecord(f).state).toBe('confirmed');
-  await expect(f.page.locator('#confirmResumeCard')).toContainText('重新复制');
+  await expect.poll(() => t_confirmRecord(f).state, { message: "SC-CONFIRM-16 续跑卡归属与复制失败保留：() => t_confirmRecord(f).state" }).toBe('confirmed');
+  await expect(f.page.locator('#confirmResumeCard'), "SC-CONFIRM-16 续跑卡归属与复制失败保留：f.page.locator('#confirmResumeCard')").toContainText('重新复制');
   const prompt = await t_clipboard(f);
   const promptReads = f.requests('GET', '/api/refine/current').length;
 
@@ -465,14 +465,14 @@ test('SC-CONFIRM-16 续跑卡归属与复制失败保留', async t => {
   });
   await f.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ }).click();
   // 预期 1：失败说明可见（复制失败不静默），提示词原文保留在卡内
-  await expect(f.page.locator('#confirmResumeCard')).toContainText(/复制失败/);
-  await expect(f.page.locator('#confirmResumeCard')).toContainText('/mock/project');
+  await expect(f.page.locator('#confirmResumeCard'), "失败说明可见（复制失败不静默），提示词原文保留在卡内：f.page.locator('#confirmResumeCard')").toContainText(/复制失败/);
+  await expect(f.page.locator('#confirmResumeCard'), "失败说明可见（复制失败不静默），提示词原文保留在卡内：f.page.locator('#confirmResumeCard')").toContainText('/mock/project');
 
   // 输入：恢复剪贴板后重试复制
   await f.page.evaluate(() => { navigator.clipboard.writeText = window.__realWriteText; });
   await f.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ }).click();
   // 预期 2：重试复制恢复同一份提示词，且不重复确认
-  await expect.poll(() => t_clipboard(f)).toBe(prompt);
+  await expect.poll(() => t_clipboard(f), { message: "重试复制恢复同一份提示词，且不重复确认：() => t_clipboard(f)" }).toBe(prompt);
   assert.equal(f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).length, 1, '重新复制不得重复确认');
   assert.equal(f.requests('GET', '/api/refine/current').length, promptReads, '重新复制应复用原提示词，不重复读取批次');
 });
@@ -506,10 +506,10 @@ test('SC-CONFIRM-18 重新核验刷新指纹且不隐式继续', async t => {
   // 输入：点「重新核验」
   await f.page.locator('#confirmVerifyBtn').click();
   // 预期 1：核验真实执行——记录落核验结论与时间戳
-  await expect.poll(() => t_confirmRecord(f).verify?.lastCheckAt, { timeout: 15_000 }).toBeTruthy();
+  await expect.poll(() => t_confirmRecord(f).verify?.lastCheckAt, { timeout: 15_000 , message: "核验真实执行——记录落核验结论与时间戳：() => t_confirmRecord(f).verify?.lastCheckAt"}).toBeTruthy();
   // 预期 2：候选清零（补交把全部候选路径入库，工作区干净）
-  await expect.poll(() => (t_confirmRecord(f).verify?.remaining || []).length, { timeout: 15_000 }).toBe(0);
-  await expect(f.page.locator('#confirmForm')).toContainText('最近核验');
+  await expect.poll(() => (t_confirmRecord(f).verify?.remaining || []).length, { timeout: 15_000 , message: "候选清零（补交把全部候选路径入库，工作区干净）：() => (t_confirmRecord(f).verify?.remaining || []).length"}).toBe(0);
+  await expect(f.page.locator('#confirmForm'), "候选清零（补交把全部候选路径入库，工作区干净）：f.page.locator('#confirmForm')").toContainText('最近核验');
   assert.equal(t_confirmRecord(f).state, 'waiting', '重新核验不得隐式解除挂起');
   assert.equal(f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).length, 0, '核验动作不得提交继续请求');
 });
@@ -535,10 +535,10 @@ test('SC-CONFIRM-19 测试失败时继续被拒绝', async t => {
   // 输入：点「确认并继续」（测试失败）
   await f.page.locator('#confirmContinueBtn').click();
   // 预期 1：测试失败不能恢复——记录仍 waiting，核验结论含测试失败原因
-  await expect.poll(() => t_confirmRecord(f).state, { timeout: 20_000 }).toBe('waiting');
-  await expect.poll(() => (t_confirmRecord(f).verify?.reasons || []).some((r) => /测试/.test(r)), { timeout: 20_000 }).toBe(true);
+  await expect.poll(() => t_confirmRecord(f).state, { timeout: 20_000 , message: "测试失败不能恢复——记录仍 waiting，核验结论含测试失败原因：() => t_confirmRecord(f).state"}).toBe('waiting');
+  await expect.poll(() => (t_confirmRecord(f).verify?.reasons || []).some((r) => /测试/.test(r)), { timeout: 20_000 , message: "测试失败不能恢复——记录仍 waiting，核验结论含测试失败原因：() => (t_confirmRecord(f).verify?.reasons || []).some((r) => /测试/.test(r))"}).toBe(true);
   // 预期 2：后台核验任务终态失败（npm 退出码 1），不静默成功（账本异步落盘，容错读交 poll 重试）
-  await expect.poll(() => t_confirmTaskRecord(f)?.status, { timeout: 20_000 }).toBe('done');
+  await expect.poll(() => t_confirmTaskRecord(f)?.status, { timeout: 20_000 , message: "后台核验任务终态失败（npm 退出码 1），不静默成功（账本异步落盘，容错读交 poll 重试）：() => t_confirmTaskRecord(f)?.status"}).toBe('done');
   const task = JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[t_CONFIRM_ID];
   assert.equal(task.result.ok, false, '失败任务结论不得伪成功');
 });
@@ -557,10 +557,10 @@ test('SC-CONFIRM-20 分析答复归一完整矩阵', async t => {
     await f.page.locator('[data-cq="Q1"]').fill(text);
     await f.page.locator('#confirmDraftBtn').click();
     if (expected === null) {
-      await expect(f.page.locator('#confirmPanelMsg')).toContainText(/至少|必答|填写/);
+      await expect(f.page.locator('#confirmPanelMsg'), "SC-CONFIRM-20 分析答复归一完整矩阵：f.page.locator('#confirmPanelMsg')").toContainText(/至少|必答|填写/);
       assert.equal(f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/answer`).length, 0, '空白答案不发送');
     } else {
-      await expect(f.page.locator('#confirmPanelMsg')).toContainText('草稿已保存');
+      await expect(f.page.locator('#confirmPanelMsg'), "SC-CONFIRM-20 分析答复归一完整矩阵：f.page.locator('#confirmPanelMsg')").toContainText('草稿已保存');
       assert.equal(t_confirmRecord(f).questions[0].answer, expected, '选择与补充应按约定去重归一');
       assert.deepEqual(JSON.parse(f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/answer`)[0].body), { answers: [{ q: 'Q1', text: expected }] }, '载荷只包含有效答案，不携带空Q2');
     }
@@ -598,21 +598,21 @@ test('SC-CONFIRM-21 关闭停止观察与默认终态返回', async t => {
       if (close) {
         await f.page.locator('#confirmContinueBtn').click();
         try {
-          await expect.poll(() => f.requests('GET', endpoint).length, { timeout: 20_000 }).toBe(1);
+          await expect.poll(() => f.requests('GET', endpoint).length, { timeout: 20_000 , message: "SC-CONFIRM-21 关闭停止观察与默认终态返回：() => f.requests('GET', endpoint).length"}).toBe(1);
         } catch (error) {
           const calls = f.environment.http.requests.filter(r => r.path.includes('/confirms')).map(r => ({ method: r.method, path: r.path, response: r.serverResponse?.status }));
           throw new Error(`确认任务未开始观察：${await f.page.locator('#confirmPanelMsg').innerText()}；请求 ${JSON.stringify(calls)}`, { cause: error });
         }
-        await f.page.keyboard.press('Escape'); await expect(f.page.locator('#confirmForm')).toBeHidden();
+        await f.page.keyboard.press('Escape'); await expect(f.page.locator('#confirmForm'), "SC-CONFIRM-21 关闭停止观察与默认终态返回：f.page.locator('#confirmForm')").toBeHidden();
         read.resolve();
-        await expect.poll(() => f.requests('GET', endpoint).filter(r => !!r.response).length).toBe(1);
+        await expect.poll(() => f.requests('GET', endpoint).filter(r => !!r.response).length, { message: "SC-CONFIRM-21 关闭停止观察与默认终态返回：() => f.requests('GET', endpoint).filter(r => !!r.response).length" }).toBe(1);
         await f.page.clock.fastForward(5000);
         assert.equal(f.requests('GET', endpoint).length, 1, '关闭后停止谓词应结束观察，不继续空转');
-        await expect(f.page.locator('#toast')).not.toContainText('已确认恢复');
+        await expect(f.page.locator('#toast'), "SC-CONFIRM-21 关闭停止观察与默认终态返回：f.page.locator('#toast')").not.toContainText('已确认恢复');
       } else {
         run.resolve();
         await f.page.locator('#confirmVerifyBtn').click();
-        await expect(f.page.locator('#toast')).toContainText('核验通过', { timeout: 20_000 });
+        await expect(f.page.locator('#toast'), "SC-CONFIRM-21 关闭停止观察与默认终态返回：f.page.locator('#toast')").toContainText('核验通过', { timeout: 20_000 });
         const tasks = f.requests('GET', endpoint);
         assert.equal(tasks.length, 1, '默认观察器首次读到终态即结束');
         assert.equal(tasks[0].serverResponse.json.task.status, 'done', '观察返回真实完成任务');
@@ -620,7 +620,7 @@ test('SC-CONFIRM-21 关闭停止观察与默认终态返回', async t => {
       }
     } finally {
       read.resolve(); run.resolve();
-      await expect.poll(() => t_confirmTaskRecord(f)?.status, { timeout: 20_000 }).not.toBe('running');
+      await expect.poll(() => t_confirmTaskRecord(f)?.status, { timeout: 20_000 , message: "SC-CONFIRM-21 关闭停止观察与默认终态返回：() => t_confirmTaskRecord(f)?.status"}).not.toBe('running');
     }
   }
 });
@@ -646,14 +646,14 @@ test('SC-CONFIRM-22 空续跑提示词与读取单飞', async t => {
   await f.environment.http.injectFault({ method: 'GET', path: '/api/refine/current', phase: 'response', wait: gate.promise, once: true });
   try {
     const button = f.page.locator('#confirmResumeCopy'), rect = await button.boundingBox();
-    await button.click(); await expect(f.page.locator('#confirmResumeCard')).toContainText('正在获取');
+    await button.click(); await expect(f.page.locator('#confirmResumeCard'), "SC-CONFIRM-22 空续跑提示词与读取单飞：f.page.locator('#confirmResumeCard')").toContainText('正在获取');
     await f.page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
     assert.equal(f.requests('GET', '/api/refine/current').length, before + 1, '在途只能获取一次');
-    gate.resolve(); await expect(f.page.locator('#confirmResumeCard')).toContainText('提示词为空');
+    gate.resolve(); await expect(f.page.locator('#confirmResumeCard'), "SC-CONFIRM-22 空续跑提示词与读取单飞：f.page.locator('#confirmResumeCard')").toContainText('提示词为空');
     assert.equal(await t_clipboard(f), '空提示词不能覆盖', '空白提示词不能触发复制');
-    await expect(f.page.locator('#confirmResumeRefetch')).toBeEnabled(); await f.page.locator('#confirmResumeRefetch').click();
-    await expect.poll(() => f.requests('GET', '/api/refine/current').length).toBe(before + 2);
-    await expect(f.page.locator('#confirmResumeRefetch')).toBeEnabled();
+    await expect(f.page.locator('#confirmResumeRefetch'), "SC-CONFIRM-22 空续跑提示词与读取单飞：f.page.locator('#confirmResumeRefetch')").toBeEnabled(); await f.page.locator('#confirmResumeRefetch').click();
+    await expect.poll(() => f.requests('GET', '/api/refine/current').length, { message: "SC-CONFIRM-22 空续跑提示词与读取单飞：() => f.requests('GET', '/api/refine/current').length" }).toBe(before + 2);
+    await expect(f.page.locator('#confirmResumeRefetch'), "SC-CONFIRM-22 空续跑提示词与读取单飞：f.page.locator('#confirmResumeRefetch')").toBeEnabled();
     assert.equal(f.requests('POST', /./).length, 0, '获取和重试不能重复确认或创建');
   } finally { gate.resolve(); }
 });
@@ -679,14 +679,14 @@ test('SC-CONFIRM-23 批量归属排除已入库路径与摘要', async t => {
     async setup(env) { await env.git.t_run(['commit', '--only', '-m', `fix: 已入库共享路径 ${t_CONFIRM_ID}`, '--', committed]); },
   });
   assert.equal(f.environment.git.t_isCommitted(committed), true, '环境应具有已入库路径事实');
-  await expect(f.page.locator(`[data-confirm-attr="${committed}"]`)).toHaveCount(0);
-  await expect(f.page.locator('#confirmForm .cfile-path').filter({ hasText: committed })).toHaveCount(0);
-  await expect(f.page.locator(`[data-confirm-attr="${external}"]`)).toHaveValue('');
+  await expect(f.page.locator(`[data-confirm-attr="${committed}"]`), "SC-CONFIRM-23 批量归属排除已入库路径与摘要：f.page.locator(`[data-confirm-attr=\"${committed}\"]`)").toHaveCount(0);
+  await expect(f.page.locator('#confirmForm .cfile-path').filter({ hasText: committed }), "SC-CONFIRM-23 批量归属排除已入库路径与摘要：f.page.locator('#confirmForm .cfile-path').filter({ hasText: committed })").toHaveCount(0);
+  await expect(f.page.locator(`[data-confirm-attr="${external}"]`), "SC-CONFIRM-23 批量归属排除已入库路径与摘要：f.page.locator(`[data-confirm-attr=\"${external}\"]`)").toHaveValue('');
   await f.page.locator('[data-confirm-batch="include"]').click();
-  await expect(f.page.locator(`[data-confirm-attr="${external}"]`)).toHaveValue('include');
-  await expect(f.page.locator('#confirmScopeSummary')).toContainText('将补交 2 个路径');
+  await expect(f.page.locator(`[data-confirm-attr="${external}"]`), "SC-CONFIRM-23 批量归属排除已入库路径与摘要：f.page.locator(`[data-confirm-attr=\"${external}\"]`)").toHaveValue('include');
+  await expect(f.page.locator('#confirmScopeSummary'), "SC-CONFIRM-23 批量归属排除已入库路径与摘要：f.page.locator('#confirmScopeSummary')").toContainText('将补交 2 个路径');
   await f.page.locator(`[data-confirm-attr="${external}"]`).selectOption('exclude');
-  await expect(f.page.locator('#confirmScopeSummary')).toContainText('将补交 1 个路径');
+  await expect(f.page.locator('#confirmScopeSummary'), "SC-CONFIRM-23 批量归属排除已入库路径与摘要：f.page.locator('#confirmScopeSummary')").toContainText('将补交 1 个路径');
   assert.equal(f.environment.fs.readTextFile(`${t_PROJECT_ROOT}/${committed}`), '已入库文件\n', '归属编辑不能修改已入库文件');
   assert.equal(f.environment.fs.readTextFile(`${t_PROJECT_ROOT}/${external}`), '待定文件\n', '排除仅编辑本次范围，不能写工作文件');
   assert.equal(f.requests('POST', /./).length, 0, '编辑归属不应隐式确认补交');
@@ -702,9 +702,9 @@ test('SC-CONFIRM-24 成功提示详情回读后驻留', async t => {
   await f.page.evaluate(() => { window.__bugMsgEl = document.querySelector('#confirmPanelMsg'); });
   await f.page.locator('#confirmDraftBtn').click();
   // 预期 1：成功提示写入，详情回读确实发生后提示仍在
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText('草稿已保存');
-  await expect.poll(() => f.requests('GET', `/api/confirms/${t_CONFIRM_ID}`).length).toBeGreaterThan(1);
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText('草稿已保存');
+  await expect(f.page.locator('#confirmPanelMsg'), "成功提示写入，详情回读确实发生后提示仍在：f.page.locator('#confirmPanelMsg')").toContainText('草稿已保存');
+  await expect.poll(() => f.requests('GET', `/api/confirms/${t_CONFIRM_ID}`).length, { message: "成功提示写入，详情回读确实发生后提示仍在：() => f.requests('GET', `/api/confirms/${t_CONFIRM_ID}`).length" }).toBeGreaterThan(1);
+  await expect(f.page.locator('#confirmPanelMsg'), "成功提示写入，详情回读确实发生后提示仍在：f.page.locator('#confirmPanelMsg')").toContainText('草稿已保存');
   // 预期 2：重渲染前后反馈节点同一、无重复 id、role/aria-live 保持
   const identity = await f.page.evaluate(() => ({
     same: window.__bugMsgEl === document.querySelector('#confirmPanelMsg'),
@@ -731,9 +731,9 @@ test('SC-CONFIRM-24 成功提示详情回读后驻留', async t => {
   await f2.page.locator('#confirmNote').fill('稍后核对');
   await f2.page.locator('#confirmKeepBtn').click();
   // 预期 4：保持挂起成功提示同样在详情回读后驻留，说明落盘且记录保持挂起
-  await expect(f2.page.locator('#confirmPanelMsg')).toContainText('已保持挂起');
-  await expect.poll(() => f2.requests('GET', `/api/confirms/${t_CONFIRM_ID}`).length).toBeGreaterThan(1);
-  await expect(f2.page.locator('#confirmPanelMsg')).toContainText('已保持挂起');
+  await expect(f2.page.locator('#confirmPanelMsg'), "保持挂起成功提示同样在详情回读后驻留，说明落盘且记录保持挂起：f2.page.locator('#confirmPanelMsg')").toContainText('已保持挂起');
+  await expect.poll(() => f2.requests('GET', `/api/confirms/${t_CONFIRM_ID}`).length, { message: "保持挂起成功提示同样在详情回读后驻留，说明落盘且记录保持挂起：() => f2.requests('GET', `/api/confirms/${t_CONFIRM_ID}`).length" }).toBeGreaterThan(1);
+  await expect(f2.page.locator('#confirmPanelMsg'), "保持挂起成功提示同样在详情回读后驻留，说明落盘且记录保持挂起：f2.page.locator('#confirmPanelMsg')").toContainText('已保持挂起');
   assert.equal(t_confirmRecord(f2).keepNote, '稍后核对', '保持挂起说明应落盘');
   assert.equal(t_confirmRecord(f2).state, 'waiting', '记录应保持挂起');
 });
@@ -745,24 +745,24 @@ test('SC-CONFIRM-25 输入与新动作开始即清空旧反馈', async t => {
   const f = await t_openConfirmation(t);
   await f.page.locator('[data-cq="Q1"]').fill('先答一次');
   await f.page.locator('#confirmDraftBtn').click();
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText('草稿已保存');
+  await expect(f.page.locator('#confirmPanelMsg'), "SC-CONFIRM-25 输入与新动作开始即清空旧反馈：f.page.locator('#confirmPanelMsg')").toContainText('草稿已保存');
   await f.page.locator('#confirmNote').fill('改主意了');
   // 预期 1：旧成功提示立即清空（提示只反映最近一次动作结果）
-  await expect(f.page.locator('#confirmPanelMsg')).toHaveText('');
+  await expect(f.page.locator('#confirmPanelMsg'), "旧成功提示立即清空（提示只反映最近一次动作结果）：f.page.locator('#confirmPanelMsg')").toHaveText('');
   // 输入：保持挂起请求用响应闸门挂起——点击瞬间旧反馈应已清空
   const gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${t_CONFIRM_ID}/keep`, wait: gate.promise, once: true });
   t.after(() => gate.resolve());
   await f.page.locator('#confirmKeepBtn').click();
-  await expect.poll(() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/keep`).length).toBe(1);
+  await expect.poll(() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/keep`).length, { message: "旧成功提示立即清空（提示只反映最近一次动作结果）：() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/keep`).length" }).toBe(1);
   // 预期 2：请求在途期间旧提示已清空（动作开始即清，而非等结果）
-  await expect(f.page.locator('#confirmPanelMsg')).toHaveText('');
+  await expect(f.page.locator('#confirmPanelMsg'), "请求在途期间旧提示已清空（动作开始即清，而非等结果）：f.page.locator('#confirmPanelMsg')").toHaveText('');
   // 输入：放行响应
   gate.resolve();
   // 预期 3：本次结果写入并在详情回读后驻留
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText('已保持挂起');
-  await expect.poll(() => f.requests('GET', `/api/confirms/${t_CONFIRM_ID}`).length).toBeGreaterThan(1);
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText('已保持挂起');
+  await expect(f.page.locator('#confirmPanelMsg'), "本次结果写入并在详情回读后驻留：f.page.locator('#confirmPanelMsg')").toContainText('已保持挂起');
+  await expect.poll(() => f.requests('GET', `/api/confirms/${t_CONFIRM_ID}`).length, { message: "本次结果写入并在详情回读后驻留：() => f.requests('GET', `/api/confirms/${t_CONFIRM_ID}`).length" }).toBeGreaterThan(1);
+  await expect(f.page.locator('#confirmPanelMsg'), "本次结果写入并在详情回读后驻留：f.page.locator('#confirmPanelMsg')").toContainText('已保持挂起');
 });
 
 /** 场景：面板关闭重开清空反馈且答案回显不回归；详情读取失败与重试不显示此前的成功反馈。
@@ -772,31 +772,31 @@ test('SC-CONFIRM-26 重开与失败重试不回旧成功信息', async t => {
   const f = await t_openConfirmation(t);
   await f.page.locator('[data-cq="Q1"]').fill('重开验证');
   await f.page.locator('#confirmDraftBtn').click();
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText('草稿已保存');
+  await expect(f.page.locator('#confirmPanelMsg'), "SC-CONFIRM-26 重开与失败重试不回旧成功信息：f.page.locator('#confirmPanelMsg')").toContainText('草稿已保存');
   await f.page.locator('#confirmPanelCancel').click();
   await f.page.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
   // 预期 1：重开不显示上次反馈，答案回显等既有行为不回归
-  await expect(f.page.locator('#confirmForm')).toBeVisible();
-  await expect(f.page.locator('#confirmPanelMsg')).toHaveText('');
-  await expect(f.page.locator('[data-cq="Q1"]')).toHaveValue('重开验证');
+  await expect(f.page.locator('#confirmForm'), "重开不显示上次反馈，答案回显等既有行为不回归：f.page.locator('#confirmForm')").toBeVisible();
+  await expect(f.page.locator('#confirmPanelMsg'), "重开不显示上次反馈，答案回显等既有行为不回归：f.page.locator('#confirmPanelMsg')").toHaveText('');
+  await expect(f.page.locator('[data-cq="Q1"]'), "重开不显示上次反馈，答案回显等既有行为不回归：f.page.locator('[data-cq=\"Q1\"]')").toHaveValue('重开验证');
   // 输入：再次草稿成功后关闭，注入详情 GET 503 再重开
   await f.page.locator('#confirmDraftBtn').click();
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText('草稿已保存');
+  await expect(f.page.locator('#confirmPanelMsg'), "重开不显示上次反馈，答案回显等既有行为不回归：f.page.locator('#confirmPanelMsg')").toContainText('草稿已保存');
   await f.page.locator('#confirmPanelCancel').click();
   await f.environment.http.injectFault({ method: 'GET', path: `/api/confirms/${t_CONFIRM_ID}`, status: 503, body: { error: '确认详情不可读' }, once: true });
   await f.page.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
   // 预期 2：失败态反馈区隐藏且为空（不显示上一动作成功信息）
-  await expect(f.page.locator('#confirmPanelError')).toContainText('确认详情不可读');
+  await expect(f.page.locator('#confirmPanelError'), "失败态反馈区隐藏且为空（不显示上一动作成功信息）：f.page.locator('#confirmPanelError')").toContainText('确认详情不可读');
   assert.ok(
     await f.page.evaluate(() => document.querySelector('#confirmPanelMsg').classList.contains('hidden')),
     '非表单态反馈区应隐藏',
   );
-  await expect(f.page.locator('#confirmPanelMsg')).toHaveText('');
+  await expect(f.page.locator('#confirmPanelMsg'), "失败态反馈区隐藏且为空（不显示上一动作成功信息）：f.page.locator('#confirmPanelMsg')").toHaveText('');
   // 输入：重试成功
   await f.page.locator('#confirmPanelErrorRetry').click();
-  await expect(f.page.locator('#confirmForm')).toContainText('采用哪种存储方案');
+  await expect(f.page.locator('#confirmForm'), "失败态反馈区隐藏且为空（不显示上一动作成功信息）：f.page.locator('#confirmForm')").toContainText('采用哪种存储方案');
   // 预期 3：重试成功后反馈区仍为空（不带回旧成功信息）
-  await expect(f.page.locator('#confirmPanelMsg')).toHaveText('');
+  await expect(f.page.locator('#confirmPanelMsg'), "重试成功后反馈区仍为空（不带回旧成功信息）：f.page.locator('#confirmPanelMsg')").toHaveText('');
 });
 
 /** 场景：确认留痕落 runtime 应用数据区不进 git——留痕文件在 runtime/confirms/confirmations/
@@ -807,10 +807,10 @@ test('SC-CONFIRM-27 确认留痕落 runtime 不进 git', async t => {
   // 输入：填写说明后保持挂起（产生确认留痕）
   await f.page.locator('#confirmNote').fill('留痕落点核对');
   await f.page.locator('#confirmKeepBtn').click();
-  await expect.poll(() => t_confirmRecord(f).state).toBe('waiting');
+  await expect.poll(() => t_confirmRecord(f).state, { message: "SC-CONFIRM-27 确认留痕落 runtime 不进 git：() => t_confirmRecord(f).state" }).toBe('waiting');
   // 预期 1：留痕文件落在 runtime 应用数据区（详情文档页签只列条目目录，天然不含留痕）
   const confirmationFile = `${t_BOARD_ROOT}/runtime/confirms/confirmations/${t_CONFIRM_ID}.md`;
-  await expect.poll(() => f.environment.fs.exists(confirmationFile)).toBe(true);
+  await expect.poll(() => f.environment.fs.exists(confirmationFile), { message: "留痕文件落在 runtime 应用数据区（详情文档页签只列条目目录，天然不含留痕）：() => f.environment.fs.exists(confirmationFile)" }).toBe(true);
   // 预期 2：条目目录（文档页签数据源）不得出现留痕文件（旧位置残留即本 Bug 形态）
   assert.equal(f.environment.fs.exists(`${t_BOARD_ROOT}/data/requirements/${t_CONFIRM_ID}/confirmations.md`), false, '条目目录不得残留确认留痕');
   // 预期 3：确认全程零 Git 提交；调用账本无留痕文件 pathspec
@@ -834,7 +834,7 @@ test('SC-CONFIRM-28 核验超时口径随设置生效', async t => {
   // 输入：点「重新核验」
   await f.page.locator('#confirmVerifyBtn').click();
   // 预期 1：新任务超时上限按设置 5 分钟取值（settings.timeoutMin × 60_000），非硬编码 600 秒
-  await expect.poll(() => t_confirmTaskRecord(f)?.timeoutMs, { timeout: 15_000 }).toBe(300_000);
+  await expect.poll(() => t_confirmTaskRecord(f)?.timeoutMs, { timeout: 15_000 , message: "新任务超时上限按设置 5 分钟取值（settings.timeoutMin × 60_000），非硬编码 600 秒：() => t_confirmTaskRecord(f)?.timeoutMs"}).toBe(300_000);
   // 预期 2：核验不隐式解除挂起
   assert.equal(t_confirmRecord(f).state, 'waiting', '核验不得隐式继续');
 });
@@ -876,7 +876,7 @@ test('SC-CONFIRM-32 核验超时口径矩阵：默认/run 优先/账本缺失回
     // 输入：点「重新核验」
     await f.page.locator('#confirmVerifyBtn').click();
     // 预期：任务超时上限按口径链取值，绝不回落硬编码 600 秒
-    await expect.poll(() => timeoutMsOf(f), { timeout: 15_000 }).toBe(expected);
+    await expect.poll(() => timeoutMsOf(f), { timeout: 15_000 , message: "任务超时上限按口径链取值，绝不回落硬编码 600 秒：() => timeoutMsOf(f)"}).toBe(expected);
     assert.notEqual(timeoutMsOf(f), 600_000, `${label}：不得出现硬编码 600 秒口径`);
   }
 });
@@ -902,7 +902,7 @@ test('SC-CONFIRM-33 核验无测试脚本项目按 skipped 跳过', async t => {
   // 输入：点「重新核验」
   await f.page.locator('#confirmVerifyBtn').click();
   // 预期 1：核验按通过方向落账，测试结果如实记 skipped 与原因
-  await expect.poll(() => t_confirmRecord(f).verify?.test?.skipped, { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => t_confirmRecord(f).verify?.test?.skipped, { timeout: 15_000 , message: "核验按通过方向落账，测试结果如实记 skipped 与原因：() => t_confirmRecord(f).verify?.test?.skipped"}).toBe(true);
   assert.equal(t_confirmRecord(f).verify.ok, true, '跳过测试不得算核验失败');
   assert.ok(/无 package.json/.test(t_confirmRecord(f).verify.test.reason), `原因应写明无 package.json：${t_confirmRecord(f).verify.test.reason}`);
   // 预期 2：核验不隐式解除挂起，npm 零调用
@@ -921,7 +921,7 @@ test('SC-CONFIRM-30 只读扫描带可选锁豁免前缀', async t => {
   });
   // 输入：重新核验（触发工作区快照与差异只读扫描）
   await f.page.locator('#confirmVerifyBtn').click();
-  await expect.poll(() => t_confirmRecord(f).verify?.lastCheckAt, { timeout: 15_000 }).toBeTruthy();
+  await expect.poll(() => t_confirmRecord(f).verify?.lastCheckAt, { timeout: 15_000 , message: "SC-CONFIRM-30 只读扫描带可选锁豁免前缀：() => t_confirmRecord(f).verify?.lastCheckAt"}).toBeTruthy();
   // 预期：账本内 status / diff 只读调用首参均为 --no-optional-locks，且确实产生了扫描
   const gitArgs = liteChildProcess.t_calls().filter(r => r.command === 'git').map(r => r.args);
   const reads = gitArgs.filter(a => ['status', 'diff', 'diff-files', 'log'].includes(a[0] === '--no-optional-locks' ? a[1] : a[0]));

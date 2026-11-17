@@ -433,7 +433,7 @@
 
 ### confirms-completion.mjs
 
-保留位置：`scripts/tests/web-actions/contract-confirms-completion.mjs`。
+原保留位置：`scripts/tests/web-actions/contract-confirms-completion.mjs`；现移至 [BUG-20261102-008 待处理文件](../../../../scripts/tests/to-do/contract-confirms-completion-bug-20261102-008.mjs)。
 
 | 原用例 | 本轮处理 | 黑盒目标 / 静态目标 | 保留理由或替换边界 |
 | --- | --- | --- | --- |
@@ -622,7 +622,7 @@
 
 ### holds-completion.mjs
 
-保留位置：`scripts/tests/web-actions/contract-holds-completion.mjs`。
+原保留位置：`scripts/tests/web-actions/contract-holds-completion.mjs`；现移至 [BUG-20261102-004 待处理文件](../../../../scripts/tests/to-do/contract-holds-completion-bug-20261102-004.mjs)。
 
 | 原用例 | 本轮处理 | 黑盒目标 / 静态目标 | 保留理由或替换边界 |
 | --- | --- | --- | --- |
@@ -973,7 +973,7 @@
 
 ### settings-flow.mjs
 
-保留位置：`scripts/tests/web-actions/contract-settings-flow.mjs`。
+保留位置：`scripts/tests/to-do/contract-settings-flow-bug-20261102-005.mjs`。
 
 | 原用例 | 本轮处理 | 黑盒目标 / 静态目标 | 保留理由或替换边界 |
 | --- | --- | --- | --- |

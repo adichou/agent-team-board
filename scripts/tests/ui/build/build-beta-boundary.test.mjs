@@ -86,14 +86,14 @@ test('SC-BUILD-BETA-03 内测处理中禁止修复能力', async t => {
   await f.environment.http.injectFault({ method: 'GET', path: '/v1/builds', wait: gate.promise, status: 503, body: { error: '测试查询结束' }, once: true });
   try {
     await f.page.locator('[data-beta-push]').click();
-    await expect(f.page.locator('.bld-beta-pane')).toContainText('等待 ASC 处理');
-    await expect(f.page.locator('.bld-beta-fix')).toContainText('推送通知');
-    await expect(f.page.locator('[data-beta-fixcap]')).toBeDisabled();
+    await expect(f.page.locator('.bld-beta-pane'), "SC-BUILD-BETA-03 内测处理中禁止修复能力：f.page.locator('.bld-beta-pane')").toContainText('等待 ASC 处理');
+    await expect(f.page.locator('.bld-beta-fix'), "SC-BUILD-BETA-03 内测处理中禁止修复能力：f.page.locator('.bld-beta-fix')").toContainText('推送通知');
+    await expect(f.page.locator('[data-beta-fixcap]'), "SC-BUILD-BETA-03 内测处理中禁止修复能力：f.page.locator('[data-beta-fixcap]')").toBeDisabled();
     assert.equal(JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta.status, 'processing', '真实重试应进入处理状态');
     assert.equal(f.requests('POST', '/api/build/version/beta/push').length, 1, '重试仅发起一次查询旧上传');
     assert.equal(f.requests('POST', '/api/build/version/beta/fix-capabilities').length, 0, '处理中不能修复能力');
   } finally { gate.reject(new Error('测试结束：ASC查询中断')); }
-  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta.status).toBe('failed');
+  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta.status, { message: "SC-BUILD-BETA-03 内测处理中禁止修复能力：() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta.status" }).toBe('failed');
 });
 
 /**
@@ -118,9 +118,9 @@ test(`模拟 ASC 返回 ${status} 后页面展示处理结果`, async t => {
   await f.page.locator('[data-step="beta"]').click();
   await f.page.locator('[data-beta-push]').click();
   const read = () => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta;
-  await expect.poll(() => read().status).toBe(status === 'VALID' ? 'testing' : 'failed');
-  if (status === 'VALID') await expect.poll(() => read().infoSync?.state).toBe('missing');
-  if (status !== 'VALID') await expect(f.page.locator('.bld-beta-pane')).toContainText(status === 'INVALID' ? '测试构建无效' : 'Apple 处理失败');
+  await expect.poll(() => read().status, { message: "检查当前操作结果：() => read().status" }).toBe(status === 'VALID' ? 'testing' : 'failed');
+  if (status === 'VALID') await expect.poll(() => read().infoSync?.state, { message: "检查当前操作结果：() => read().infoSync?.state" }).toBe('missing');
+  if (status !== 'VALID') await expect(f.page.locator('.bld-beta-pane'), "检查当前操作结果：f.page.locator('.bld-beta-pane')").toContainText(status === 'INVALID' ? '测试构建无效' : 'Apple 处理失败');
   const call = asc.calls().find(entry => entry.path === '/v1/builds');
   assert.ok(call, '应查询模拟 ASC 构建');
   const query = new URLSearchParams(call.query);
@@ -157,14 +157,14 @@ test(`ASC ${scenario}后继续轮询并进入内测`, async t => {
   await f.page.locator('[data-step="docs"]').click();
   await f.page.locator('[data-step="beta"]').click();
   await f.page.locator('[data-beta-push]').click();
-  await expect.poll(() => asc.calls().filter(call => call.path === '/v1/builds').length).toBe(1);
+  await expect.poll(() => asc.calls().filter(call => call.path === '/v1/builds').length, { message: "检查当前操作结果：() => asc.calls().filter(call => call.path === '/v1/builds').length" }).toBe(1);
   const read = () => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta;
-  await expect.poll(() => read().status).toBe('processing');
-  await expect(f.page.locator('.bld-beta-pane')).toContainText('等待 ASC 处理');
+  await expect.poll(() => read().status, { message: "检查当前操作结果：() => read().status" }).toBe('processing');
+  await expect(f.page.locator('.bld-beta-pane'), "检查当前操作结果：f.page.locator('.bld-beta-pane')").toContainText('等待 ASC 处理');
   asc.setBuilds([resource({ processingState: 'VALID' })]);
   await liteTimer.t_advanceMs(2_000);
-  await expect.poll(() => read().status).toBe('testing');
-  await expect.poll(() => read().infoSync?.state).toBe('missing');
+  await expect.poll(() => read().status, { message: "检查当前操作结果：() => read().status" }).toBe('testing');
+  await expect.poll(() => read().infoSync?.state, { message: "检查当前操作结果：() => read().infoSync?.state" }).toBe('missing');
   assert.equal(asc.calls().filter(call => call.path === '/v1/builds').length, 2, '应先查询一次再轮询一次');
   assert.equal(liteChildProcess.t_calls().filter(call => call.command === 'xcrun').length, 0, '已有上传不能重复上传');
 });
@@ -192,7 +192,7 @@ test(`内测完成后${existing ? '更新' : '创建'} ASC 测试说明`, async 
   await f.page.locator('[data-step="docs"]').click();
   await f.page.locator('[data-step="beta"]').click();
   await f.page.locator('[data-beta-push]').click();
-  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta.infoSync?.state).toBe('synced');
+  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta.infoSync?.state, { message: "检查当前操作结果：() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta.infoSync?.state" }).toBe('synced');
   assert.equal(asc.localizations()[0].attributes.whatsNew, '- 新增内测功能', 'ASC 测试说明应来自更新日志');
   const writes = asc.calls().filter(call => call.method === 'POST' || call.method === 'PATCH');
   assert.equal(writes.length, 1, '应只写入一次本地化资源');
@@ -233,7 +233,7 @@ test(`ASC 测试说明写入${mode}时的自动重试`, async t => {
   await f.page.locator('[data-beta-push]').click();
   const read = () => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta;
   if (mode === '拒绝') {
-    await expect.poll(() => read().infoSync?.state).toBe('failed');
+    await expect.poll(() => read().infoSync?.state, { message: "检查当前操作结果：() => read().infoSync?.state" }).toBe('failed');
     assert.match(read().infoSync.error, /403/, '权限错误应保留 ASC 状态码');
     await liteTimer.t_advanceMs(180_000);
     assert.equal(read().infoSync.state, 'failed', '权限错误不应自动重试');
@@ -242,31 +242,31 @@ test(`ASC 测试说明写入${mode}时的自动重试`, async t => {
     await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
     await f.page.locator('[data-step="docs"]').click();
     await f.page.locator('[data-step="beta"]').click();
-    await expect(f.page.locator('.bld-beta-sync')).toContainText('自动同步未完成');
+    await expect(f.page.locator('.bld-beta-sync'), "检查当前操作结果：f.page.locator('.bld-beta-sync')").toContainText('自动同步未完成');
     await f.page.locator('#btnLang').click();
-    await expect(f.page.locator('[data-beta-wn-retry]')).toHaveText('Retry sync');
+    await expect(f.page.locator('[data-beta-wn-retry]'), "检查当前操作结果：f.page.locator('[data-beta-wn-retry]')").toHaveText('Retry sync');
     await f.page.locator('#btnLang').click();
     removeFault();
     await f.page.locator('[data-beta-wn-retry]').click();
-    await expect.poll(() => read().infoSync?.state).toBe('synced');
+    await expect.poll(() => read().infoSync?.state, { message: "检查当前操作结果：() => read().infoSync?.state" }).toBe('synced');
     assert.equal(asc.localizations()[0].attributes.whatsNew, '- 测试说明', '人工重试应写入测试说明');
   } else {
     for (let attempt = 2; attempt <= (mode === '恢复' ? 2 : 6); attempt++) {
-      await expect.poll(() => read().infoSync?.retry?.attempt).toBe(attempt);
+      await expect.poll(() => read().infoSync?.retry?.attempt, { message: "检查当前操作结果：() => read().infoSync?.retry?.attempt" }).toBe(attempt);
       assert.equal(read().status, 'testing', '说明同步重试期间构建保持内测中');
       if (mode === '耗尽' && attempt === 2) {
         await f.page.reload();
         await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
         await f.page.locator('[data-step="docs"]').click();
         await f.page.locator('[data-step="beta"]').click();
-        await expect(f.page.locator('.bld-beta-sync')).toContainText('自动同步重试中（第 2/6 次）');
+        await expect(f.page.locator('.bld-beta-sync'), "检查当前操作结果：f.page.locator('.bld-beta-sync')").toContainText('自动同步重试中（第 2/6 次）');
         await f.page.locator('#btnLang').click();
-        await expect(f.page.locator('.bld-beta-sync')).toContainText('retrying (attempt 2/6)');
+        await expect(f.page.locator('.bld-beta-sync'), "检查当前操作结果：f.page.locator('.bld-beta-sync')").toContainText('retrying (attempt 2/6)');
         await f.page.locator('#btnLang').click();
       }
       await liteTimer.t_advanceMs(30_000);
     }
-    await expect.poll(() => read().infoSync?.state).toBe(mode === '恢复' ? 'synced' : 'failed');
+    await expect.poll(() => read().infoSync?.state, { message: "检查当前操作结果：() => read().infoSync?.state" }).toBe(mode === '恢复' ? 'synced' : 'failed');
     if (mode === '恢复') assert.equal(asc.localizations()[0].attributes.whatsNew, '- 测试说明', '故障恢复后应实际写入');
     else assert.match(read().infoSync.error, /503/, '重试耗尽应保留最后错误');
   }
@@ -298,10 +298,10 @@ test('ASC 构建暂不可见后自动补写测试说明', async t => {
   await f.page.locator('[data-step="beta"]').click();
   await f.page.locator('[data-beta-push]').click();
   const read = () => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta;
-  await expect.poll(() => read().infoSync?.retry?.attempt).toBe(2);
+  await expect.poll(() => read().infoSync?.retry?.attempt, { message: "ASC 构建暂不可见后自动补写测试说明：() => read().infoSync?.retry?.attempt" }).toBe(2);
   assert.match(read().infoSync.retry.lastError, /未在 ASC 查到构建/, '等待时应保留不可见原因');
   await liteTimer.t_advanceMs(30_000);
-  await expect.poll(() => read().infoSync?.state).toBe('synced');
+  await expect.poll(() => read().infoSync?.state, { message: "ASC 构建暂不可见后自动补写测试说明：() => read().infoSync?.state" }).toBe('synced');
   assert.equal(asc.localizations()[0].attributes.whatsNew, '- 等待索引', '索引恢复后应写入真实说明');
   assert.equal(asc.calls().filter(call => call.path === '/v1/builds').length, 3, '应经历初次确认、不可见和重试');
 });
@@ -458,19 +458,19 @@ test('SC-BUILD-BETA-04 上传命令显式携带 ASC 认证参数', async t => {
     await f.page.locator('[data-beta-push]').click();
     // 预期 1：构建后恰好一次 xcrun altool 上传，整组参数次序稳定：--upload-app/-f <ipa>/
     // --type ios/--api-key/--api-issuer 成对带值，无 key 文件路径（altool 标准目录自动发现）
-    await expect.poll(() => liteChildProcess.t_calls().filter(r => r.command === 'xcrun').length, { timeout: 20_000 }).toBe(1);
+    await expect.poll(() => liteChildProcess.t_calls().filter(r => r.command === 'xcrun').length, { timeout: 20_000 , message: "构建后恰好一次 xcrun altool 上传，整组参数次序稳定：--upload-app/-f <ipa>/：() => liteChildProcess.t_calls().filter(r => r.command === 'xcrun').length"}).toBe(1);
     const args = liteChildProcess.t_calls().find(r => r.command === 'xcrun').args;
     const ipa = args[args.indexOf('-f') + 1];
     assert.ok(ipa.endsWith('DemoApp.ipa'), `ipa 路径进命令：${ipa}`);
     assert.deepEqual(args, ['altool', '--upload-app', '-f', ipa, '--type', 'ios', '--api-key', 'TESTKEY', '--api-issuer', 'test-issuer'], 'altool 参数次序与认证参数对');
     // 预期 2：版本进入 processing，uploadId 为 ipa: 标识、sku 取自工程 Bundle ID
-    await expect.poll(() => versionRecord().beta.status).toBe('processing');
+    await expect.poll(() => versionRecord().beta.status, { message: "版本进入 processing，uploadId 为 ipa: 标识、sku 取自工程 Bundle ID：() => versionRecord().beta.status" }).toBe('processing');
     assert.ok(String(versionRecord().beta.uploadId).startsWith('ipa:'), `uploadId 为 ipa: 标识：${versionRecord().beta.uploadId}`);
     assert.equal(versionRecord().beta.sku, 'com.example.demo', '上传命令显式携带 ASC 认证参数');
     const archive = liteChildProcess.t_calls().find(r => r.command === 'xcodebuild' && r.args.includes('archive'));
     assert.equal(archive.args[archive.args.indexOf('-project') + 1], '/mock/project/DemoApp.xcodeproj', '构建参数应使用工程目录');
     assert.equal(f.requests('POST', '/api/build/version/beta/push').length, 1, '一次推送仅一次上传请求');
-    await expect.poll(() => globalThis.__atbAscRequests.length).toBeGreaterThan(0);
+    await expect.poll(() => globalThis.__atbAscRequests.length, { message: "版本进入 processing，uploadId 为 ipa: 标识、sku 取自工程 Bundle ID：() => globalThis.__atbAscRequests.length" }).toBeGreaterThan(0);
     const authorization = globalThis.__atbAscRequests[0].headers.Authorization;
     assert.match(authorization, /^Bearer /, 'ASC 查询应携带 Bearer JWT');
     const [header, payload, signature] = authorization.slice(7).split('.');
@@ -479,7 +479,7 @@ test('SC-BUILD-BETA-04 上传命令显式携带 ASC 认证参数', async t => {
     assert.equal(Buffer.from(signature, 'base64url').length, 64, 'ES256 签名应使用 64 字节 JWS 格式');
     assert.equal(verify('sha256', Buffer.from(`${header}.${payload}`), { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url')), true, '应能使用公钥验证 JWT 签名');
   } finally { gate.reject(new Error('测试结束：ASC查询中断')); }
-  await expect.poll(() => versionRecord().beta.status).toBe('failed');
+  await expect.poll(() => versionRecord().beta.status, { message: "版本进入 processing，uploadId 为 ipa: 标识、sku 取自工程 Bundle ID：() => versionRecord().beta.status" }).toBe('failed');
 });
 
 /**
@@ -513,14 +513,14 @@ test('内测查询兼容不同 ASC 凭据格式', async t => {
     await f.environment.http.injectFault({ method: 'GET', path: '/v1/builds', wait: gate.promise, status: 503, body: { error: '测试结束' }, once: true });
     try {
       await f.page.locator('[data-beta-push]').click();
-      await expect.poll(() => globalThis.__atbAscRequests.length).toBeGreaterThan(0);
+      await expect.poll(() => globalThis.__atbAscRequests.length, { message: "内测查询兼容不同 ASC 凭据格式：() => globalThis.__atbAscRequests.length" }).toBeGreaterThan(0);
       const authorization = globalThis.__atbAscRequests[0].headers.Authorization;
       const [header, payload, signature] = authorization.slice(7).split('.');
       assert.equal(JSON.parse(Buffer.from(header, 'base64url')).kid, 'TESTKEY', 'JWT 应携带凭据的 key ID');
       assert.equal(JSON.parse(Buffer.from(payload, 'base64url')).iss, 'test-issuer', 'JWT 应携带凭据的 issuer ID');
       assert.ok(verify('sha256', Buffer.from(`${header}.${payload}`), { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url')), '凭据生成的 JWT 签名应有效');
     } finally { gate.reject(new Error('测试结束：ASC查询中断')); }
-    await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta.status).toBe('failed');
+    await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta.status, { message: "内测查询兼容不同 ASC 凭据格式：() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta.status" }).toBe('failed');
   }
   delete globalThis.__atbAscRequests;
 });
@@ -551,7 +551,7 @@ test('SC-BUILD-BETA-05 凭据缺失前置报错且不裸调 altool', async t => 
     // 输入：${label} 形态下点击推送
     await f.page.locator('[data-beta-push]').click();
     // 预期 1：面板前置报「ASC 凭据未配置」
-    await expect(f.page.locator('.bld-beta-pane')).toContainText('ASC 凭据未配置');
+    await expect(f.page.locator('.bld-beta-pane'), "面板前置报「ASC 凭据未配置」：f.page.locator('.bld-beta-pane')").toContainText('ASC 凭据未配置');
     // 预期 2：不裸调 altool（零工具链调用）
     assert.equal(liteChildProcess.t_calls().filter(r => r.command === 'xcrun' || r.command === 'xcodebuild').length, 0, `${label}：凭据缺失不得调用工具链`);
   }
@@ -605,7 +605,7 @@ test('SC-BUILD-BETA-06 缺省 ExportOptions 生成与成功清理', async t => {
   const gate = await f_pushWithGate(f);
   try {
     // 预期 1：export 命令引用自动生成的 plist（beta 临时目录、与 xcarchive 同目录、不进项目）
-    await expect.poll(() => f.exportCaptures.length, { timeout: 20_000 }).toBe(1);
+    await expect.poll(() => f.exportCaptures.length, { timeout: 20_000 , message: "export 命令引用自动生成的 plist（beta 临时目录、与 xcarchive 同目录、不进项目）：() => f.exportCaptures.length"}).toBe(1);
     const { argv, eop, plist } = f.exportCaptures[0];
     assert.match(path.basename(path.dirname(eop)), /^atb-release-xc-beta-\d+$/, '生成文件在 beta 构建临时目录');
     assert.equal(eop, path.join(path.dirname(argv[argv.indexOf('-archivePath') + 1]), 'ExportOptions.plist'), '生成文件与 xcarchive 同目录');
@@ -617,7 +617,7 @@ test('SC-BUILD-BETA-06 缺省 ExportOptions 生成与成功清理', async t => {
     }
     assert.ok(plist.includes('<key>uploadSymbols</key><true/>'), '生成内容含 uploadSymbols=true');
     // 预期 3：上传成功后本次构建临时目录清理，使用方项目根零新增
-    await expect.poll(() => f_recordOf(f).beta.status).toBe('processing');
+    await expect.poll(() => f_recordOf(f).beta.status, { message: "上传成功后本次构建临时目录清理，使用方项目根零新增：() => f_recordOf(f).beta.status" }).toBe('processing');
     assert.equal(f.environment.fs.exists(path.dirname(eop)), false, '上传成功后清理构建临时目录');
     assert.equal(f.environment.fs.exists('/mock/project/ExportOptions.plist'), false, '使用方项目根零新增');
   } finally {
@@ -641,7 +641,7 @@ test('SC-BUILD-BETA-07 缺省 method 版本矩阵与签名风格回退', async t
     const f = await f_openBetaPage(t, { pbxproj: pbx, toolchain });
     const gate = await f_pushWithGate(f);
     try {
-      await expect.poll(() => f.exportCaptures.length, { timeout: 20_000 }).toBe(1);
+      await expect.poll(() => f.exportCaptures.length, { timeout: 20_000 , message: "SC-BUILD-BETA-07 缺省 method 版本矩阵与签名风格回退：() => f.exportCaptures.length"}).toBe(1);
       const xml = f.exportCaptures[0].plist;
       assert.ok(xml, `${label}：生成文件应真实落盘`);
       assert.ok(xml.includes(`<key>method</key><string>${method}</string>`), `${label}：method 应为 ${method}`);
@@ -663,7 +663,7 @@ test('SC-BUILD-BETA-08 显式 ExportOptions 优先', async t => {
   const gate = await f_pushWithGate(f);
   try {
     // 预期 1：export 命令引用项目根显式文件（不指向临时目录生成件）
-    await expect.poll(() => f_exportArchiveCalls().length, { timeout: 20_000 }).toBe(1);
+    await expect.poll(() => f_exportArchiveCalls().length, { timeout: 20_000 , message: "export 命令引用项目根显式文件（不指向临时目录生成件）：() => f_exportArchiveCalls().length"}).toBe(1);
     assert.equal(f_plistPathOf(f_exportArchiveCalls()[0]), '/mock/project/ExportOptions.plist', '显式文件优先：路径透传');
     // 预期 2：显式文件内容原样（不改写）
     assert.equal(f.environment.fs.readTextFile('/mock/project/ExportOptions.plist'), EXPLICIT, '显式文件内容不改写');
@@ -686,9 +686,9 @@ test('SC-BUILD-BETA-09 缺团队与无工程前置报错不静默生成', async 
     // 输入：${label} 形态点击推送（失败发生在构建前，无需 ASC 闸门）
     await f.page.locator('[data-beta-push]').click();
     // 预期 1：版本如实落账 failed，报错指明缺失项；面板展示错误
-    await expect.poll(() => f_recordOf(f).beta?.status).toBe('failed');
+    await expect.poll(() => f_recordOf(f).beta?.status, { message: "版本如实落账 failed，报错指明缺失项；面板展示错误：() => f_recordOf(f).beta?.status" }).toBe('failed');
     assert.match(String(f_recordOf(f).beta.error?.message || ''), new RegExp(fragment), `${label}应如实报错`);
-    await expect(f.page.locator('.bld-beta-pane')).toContainText(fragment);
+    await expect(f.page.locator('.bld-beta-pane'), "版本如实落账 failed，报错指明缺失项；面板展示错误：f.page.locator('.bld-beta-pane')").toContainText(fragment);
     // 预期 2：零工具链调用（不静默生成错误配置去构建）
     assert.equal(liteChildProcess.t_calls().filter(r => r.command === 'xcodebuild' || r.command === 'xcrun').length, 0, `${label}不得调用工具链`);
   }
@@ -701,12 +701,12 @@ test('SC-BUILD-BETA-10 上传失败保留构建临时目录', async t => {
   const f = await f_openBetaPage(t, { toolchain: { uploadFails: true } });
   // 输入：点击推送（假 altool 上传失败）
   await f.page.locator('[data-beta-push]').click();
-  await expect.poll(() => f_exportArchiveCalls().length, { timeout: 20_000 }).toBe(1);
+  await expect.poll(() => f_exportArchiveCalls().length, { timeout: 20_000 , message: "SC-BUILD-BETA-10 上传失败保留构建临时目录：() => f_exportArchiveCalls().length"}).toBe(1);
   const outDir = path.dirname(f_plistPathOf(f_exportArchiveCalls()[0]));
   // 预期 1：本次构建临时目录保留（供排查，下次构建开始时再按保留策略清理）
   assert.equal(f.environment.fs.exists(outDir), true, '失败构建目录保留供排查');
   // 预期 2：失败如实落账
-  await expect.poll(() => f_recordOf(f).beta.status).toBe('failed');
+  await expect.poll(() => f_recordOf(f).beta.status, { message: "失败如实落账：() => f_recordOf(f).beta.status" }).toBe('failed');
   assert.match(String(f_recordOf(f).beta.error?.message || ''), /上传/, '上传失败应如实落账');
 });
 
@@ -726,7 +726,7 @@ test('SC-BUILD-BETA-11 构建临时目录卫生', async t => {
   } });
   const gate = await f_pushWithGate(f);
   try {
-    await expect.poll(() => f_exportArchiveCalls().length, { timeout: 20_000 }).toBe(1);
+    await expect.poll(() => f_exportArchiveCalls().length, { timeout: 20_000 , message: "SC-BUILD-BETA-11 构建临时目录卫生：() => f_exportArchiveCalls().length"}).toBe(1);
     // 预期 1：播种 3 个失败目录清到只剩保留的 1 个（本次成功构建目录已随上传清理）
     const remaining = f.environment.fs.listDir(base).filter(n => /^atb-release-xc-beta-\d+$/.test(n));
     assert.equal(remaining.length, 1, `播种 3 个失败目录应只保留 1 个供排查（实得：${remaining.join('、')}）`);
@@ -747,7 +747,7 @@ test('SC-BUILD-BETA-12 Release 配置优先于 Debug', async t => {
   const f = await f_openBetaPage(t, { pbxproj: f_PBXPROJ_DEBUG_TEAM });
   const gate = await f_pushWithGate(f);
   try {
-    await expect.poll(() => f.exportCaptures.length, { timeout: 20_000 }).toBe(1);
+    await expect.poll(() => f.exportCaptures.length, { timeout: 20_000 , message: "SC-BUILD-BETA-12 Release 配置优先于 Debug：() => f.exportCaptures.length"}).toBe(1);
     const xml = f.exportCaptures[0].plist;
     assert.ok(xml, '生成文件应真实落盘');
     assert.ok(xml.includes('<key>teamID</key><string>TEAM1234</string>'), 'teamID 取 Release 配置（非 Debug）');

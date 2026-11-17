@@ -43,27 +43,27 @@ test('SC-CONFIRM-31 切项目后旧续跑响应不覆盖新项目', async t => {
   await f.environment.http.injectFault({ method: 'GET', path: '/api/refine/current', query: { project: t_PROJECT_ROOT }, phase: 'response', wait: gate.promise, once: true });
   try {
     await f.page.locator('#confirmResumeCopy').click();
-    await expect(f.page.locator('#confirmResumeCard')).toContainText('正在获取');
-    await expect.poll(() => f.requests('GET', '/api/refine/current').filter(r => new URLSearchParams(r.query).get('project') === t_PROJECT_ROOT).length).toBe(initialReads + 1);
+    await expect(f.page.locator('#confirmResumeCard'), "SC-CONFIRM-31 切项目后旧续跑响应不覆盖新项目：f.page.locator('#confirmResumeCard')").toContainText('正在获取');
+    await expect.poll(() => f.requests('GET', '/api/refine/current').filter(r => new URLSearchParams(r.query).get('project') === t_PROJECT_ROOT).length, { message: "SC-CONFIRM-31 切项目后旧续跑响应不覆盖新项目：() => f.requests('GET', '/api/refine/current').filter(r => new URLSearchParams(r.query).get('project') === t_P" }).toBe(initialReads + 1);
 
     await f.page.locator('#projectSel').selectOption(second);
     await f.page.getByRole('button', { name: '任务', exact: true }).click();
     await f.page.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
-    await expect(f.page.locator('#confirmResumeCopy')).toBeVisible();
+    await expect(f.page.locator('#confirmResumeCopy'), "SC-CONFIRM-31 切项目后旧续跑响应不覆盖新项目：f.page.locator('#confirmResumeCopy')").toBeVisible();
     const secondReads = f.requests('GET', '/api/refine/current').filter(r => new URLSearchParams(r.query).get('project') === second).length;
     await f.environment.http.injectFault({ method: 'GET', path: '/api/refine/current', query: { project: second }, phase: 'response', wait: secondGate.promise, once: true });
     await f.page.locator('#confirmResumeCopy').click();
-    await expect(f.page.locator('#confirmResumeCard')).toContainText('正在获取');
+    await expect(f.page.locator('#confirmResumeCard'), "SC-CONFIRM-31 切项目后旧续跑响应不覆盖新项目：f.page.locator('#confirmResumeCard')").toContainText('正在获取');
 
     gate.resolve();
-    await expect.poll(() => f.requests('GET', '/api/refine/current').filter(r => new URLSearchParams(r.query).get('project') === t_PROJECT_ROOT && r.response).length).toBe(initialReads + 1);
-    await expect(f.page.locator('#confirmResumeCard')).toContainText('正在获取');
+    await expect.poll(() => f.requests('GET', '/api/refine/current').filter(r => new URLSearchParams(r.query).get('project') === t_PROJECT_ROOT && r.response).length, { message: "SC-CONFIRM-31 切项目后旧续跑响应不覆盖新项目：() => f.requests('GET', '/api/refine/current').filter(r => new URLSearchParams(r.query).get('project') === t_P" }).toBe(initialReads + 1);
+    await expect(f.page.locator('#confirmResumeCard'), "SC-CONFIRM-31 切项目后旧续跑响应不覆盖新项目：f.page.locator('#confirmResumeCard')").toContainText('正在获取');
     assert.equal(await t_clipboard(f), '剪贴板基线', '旧响应不能在新项目复制结束前覆盖剪贴板');
     secondGate.resolve();
-    await expect.poll(() => t_clipboard(f)).toBe('项目 B 续跑提示词');
+    await expect.poll(() => t_clipboard(f), { message: "SC-CONFIRM-31 切项目后旧续跑响应不覆盖新项目：() => t_clipboard(f)" }).toBe('项目 B 续跑提示词');
     assert.equal(await t_clipboard(f), '项目 B 续跑提示词', '旧响应不能覆盖新项目的剪贴板');
-    await expect(f.page.locator('#confirmResumeCard')).toContainText('项目 B 续跑提示词');
-    await expect(f.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ })).toBeEnabled();
+    await expect(f.page.locator('#confirmResumeCard'), "SC-CONFIRM-31 切项目后旧续跑响应不覆盖新项目：f.page.locator('#confirmResumeCard')").toContainText('项目 B 续跑提示词');
+    await expect(f.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ }), "SC-CONFIRM-31 切项目后旧续跑响应不覆盖新项目：f.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ })").toBeEnabled();
     assert.equal(f.requests('GET', '/api/refine/current').filter(r => new URLSearchParams(r.query).get('project') === second).length, secondReads + 1, '复制应恰好读取一次新项目续跑提示词');
     assert.equal(f.requests('POST', /./).length, 0, '读取和切换不得触发确认或创建');
   } finally { gate.resolve(); secondGate.resolve(); }

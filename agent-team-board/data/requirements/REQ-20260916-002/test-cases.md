@@ -1,7 +1,7 @@
 # 测试用例 — REQ-20260916-002 补充发布流水线可识别的 Web App 静态入口（仓库根 index.html 产品落地页）
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
-> 测试文件：`scripts/tests/root-index-webapp-entry-20260916-002.test.mjs`（纯文件内容断言，无子进程、无端口）。
+> 测试文件（2026-11-03 页面收编退役）：`scripts/tests/blackbox/site/root-index.test.mjs`——顶层旧测试 `root-index-webapp-entry-20260916-002.test.mjs` 退役，逐条映射见 scripts/tests/lib/retired-top-tests-page-batch.json。
 
 | # | 用例 | 优先级 | 结果 |
 | -- | ---- | ------ | ---- |

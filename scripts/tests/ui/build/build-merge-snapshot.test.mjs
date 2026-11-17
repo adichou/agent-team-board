@@ -44,12 +44,12 @@ test('页面合并版本后保存主分支提交快照', async t => {
   await f.page.locator('[data-step="merge"]').click();
   await f.page.locator(`[data-ver-merge="${t_VERSION.id}"]`).click();
   await f.page.locator('#bldMergeGo').click();
-  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).status).toBe('merged');
+  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).status, { message: "页面合并版本后保存主分支提交快照：() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).status" }).toBe('merged');
   const saved = JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id)));
   assert.equal(saved.merge.mainSha, f_git(['rev-parse', 'refs/heads/main']), '版本快照应记录合并后的主分支提交');
   assert.notEqual(saved.merge.mainSha, head, '合并后主分支应包含条目提交');
   await f.page.reload();
-  await expect(f.page.locator(`[data-ver-id="${t_VERSION.id}"]`)).toContainText('代码已并入');
+  await expect(f.page.locator(`[data-ver-id="${t_VERSION.id}"]`), "页面合并版本后保存主分支提交快照：f.page.locator(`[data-ver-id=\"${t_VERSION.id}\"]`)").toContainText('代码已并入');
 });
 
 /**
@@ -92,10 +92,10 @@ for (const inMain of [true, false]) {
     const count = Number(f_git(['rev-list', '--count', 'main']));
     await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
     await f.page.locator('[data-step="merge"]').click();
-    await expect(f.page.locator('.bld-iso-note')).toContainText('共享提交 1 处');
+    await expect(f.page.locator('.bld-iso-note'), "检查当前操作结果：f.page.locator('.bld-iso-note')").toContainText('共享提交 1 处');
     await f.page.locator(`[data-ver-merge="${t_VERSION.id}"]`).click();
     await f.page.locator('#bldMergeGo').click();
-    await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).status).toBe('merged');
+    await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).status, { message: "检查当前操作结果：() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).status" }).toBe('merged');
     const saved = JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id)));
     assert.ok(saved.items.every(entry => entry.mergedAt), '所有关联条目都应合并成功');
     assert.equal(saved.merge.replays.length, 1, '仅尚未合入的提交应重放一次');
@@ -138,7 +138,7 @@ test('合并页分析 Git 调用数不随未选祖先数量增加', async t => {
     const before = liteChildProcess.t_calls().length;
     await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
     await f.page.locator('[data-step="merge"]').click();
-    await expect(f.page.locator('.bld-iso-sum')).toContainText(`共 ${size} 个未选祖先提交`);
+    await expect(f.page.locator('.bld-iso-sum'), "合并页分析 Git 调用数不随未选祖先数量增加：f.page.locator('.bld-iso-sum')").toContainText(`共 ${size} 个未选祖先提交`);
     const calls = liteChildProcess.t_calls().slice(before).filter(call => call.command === 'git');
     assert.equal(calls.filter(call => call.args.includes('diff-tree')).length, 0, '不逐个读取祖先文件');
     totals.push(calls.length);
@@ -183,8 +183,8 @@ test('合并页分类文档、重命名和合并提交', async t => {
   });
   await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
   await f.page.locator('[data-step="merge"]').click();
-  await expect(f.page.locator('.bld-iso-sum')).toContainText('共 5 个未选祖先提交');
-  await expect(f.page.locator('.bld-iso-docs summary')).toContainText('另有 2 个发布文档提交');
+  await expect(f.page.locator('.bld-iso-sum'), "合并页分类文档、重命名和合并提交：f.page.locator('.bld-iso-sum')").toContainText('共 5 个未选祖先提交');
+  await expect(f.page.locator('.bld-iso-docs summary'), "合并页分类文档、重命名和合并提交：f.page.locator('.bld-iso-docs summary')").toContainText('另有 2 个发布文档提交');
   await f.page.locator('.bld-iso-deps summary').click();
   await f.page.locator('.bld-iso-docs summary').click();
   const dependencies = await f.page.locator('.bld-iso-deps li').allTextContents();
@@ -224,10 +224,10 @@ test('合并页对多条目共享文档祖先去重', async t => {
   await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
   await f.page.locator('[data-step="merge"]').click();
   const note = f.page.locator('.bld-iso-note');
-  await expect(note).toContainText('共享提交 1 处');
-  await expect(note).toHaveAttribute('title', new RegExp(`${a.id}.*${b.id}|${b.id}.*${a.id}`));
-  await expect(f.page.locator('.bld-iso-docs summary')).toContainText('另有 1 个发布文档提交');
+  await expect(note, "合并页对多条目共享文档祖先去重：note").toContainText('共享提交 1 处');
+  await expect(note, "合并页对多条目共享文档祖先去重：note").toHaveAttribute('title', new RegExp(`${a.id}.*${b.id}|${b.id}.*${a.id}`));
+  await expect(f.page.locator('.bld-iso-docs summary'), "合并页对多条目共享文档祖先去重：f.page.locator('.bld-iso-docs summary')").toContainText('另有 1 个发布文档提交');
   await f.page.locator('.bld-iso-docs summary').click();
-  await expect(f.page.locator('.bld-iso-docs li')).toHaveCount(1);
-  await expect(f.page.locator('.bld-iso-docs li')).toContainText('共享发布文档');
+  await expect(f.page.locator('.bld-iso-docs li'), "合并页对多条目共享文档祖先去重：f.page.locator('.bld-iso-docs li')").toHaveCount(1);
+  await expect(f.page.locator('.bld-iso-docs li'), "合并页对多条目共享文档祖先去重：f.page.locator('.bld-iso-docs li')").toContainText('共享发布文档');
 });

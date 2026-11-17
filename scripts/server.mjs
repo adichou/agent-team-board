@@ -79,6 +79,7 @@ import {
 const HOST = process.env.ATB_HOST || '127.0.0.1';
 const cwd = liteProcess.cwd();
 const SERVER_STARTED_AT = new Date().toISOString(); // BUG-20260907-017：health 暴露，供 atb serve 判定服务新旧
+const SERVER_PID = process.pid; // 实例身份在启动时固定，与 startedAt 配对，不随请求执行上下文改变。
 const webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
 const ATB_CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'atb.mjs'); // project-growth 提示词中的统一回执 CLI（绝对路径）
 const REGISTRY_PATH = process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
@@ -3232,7 +3233,7 @@ function f_startConfirmTask({ dataDir, root, itemId, action, params }) {
     timeoutMs: i_confirmTestTimeoutMs(dataDir, itemId, i_loadSettings(dataDir).codex.timeoutMin),
     // BUG-20261023-001：绑定执行实例归属（pid + 启动时间，与 /api/health 同源，现场取证口径
     // 一致）——其他实例启动恢复时据此核对原实例是否仍存活，不得把存活实例的任务判为中断。
-    ownerPid: process.pid,
+    ownerPid: SERVER_PID,
     ownerStartedAt: SERVER_STARTED_AT,
     by: 'board',
     result: null,
@@ -3304,7 +3305,7 @@ async function f_handleApi(req, res, u, pathname) {
       // BUG-20260907-017：暴露进程 pid 与启动时间——服务为常驻进程、路由集启动时固化，
       // 静态前端却实时读盘；代码更新后旧进程缺新接口（如 /api/refine/*）而前端已更新，
       // 出现「未知接口」报错。atb serve 据此识别版本过旧并自动重启。
-      pid: process.pid,
+      pid: SERVER_PID,
       startedAt: SERVER_STARTED_AT,
       projects: f_loadRegistry().projects,
       defaultProject: f_defaultProjectRoot(),

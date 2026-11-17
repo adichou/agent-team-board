@@ -38,7 +38,7 @@ test('页面扫描与 Agent 暂存重叠时不竞争索引锁', async t => {
     },
   }));
   await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchDrawer')).toContainText('待启动');
+  await expect(f.page.locator('#batchDrawer'), "页面扫描与 Agent 暂存重叠时不竞争索引锁：f.page.locator('#batchDrawer')").toContainText('待启动');
   const run = JSON.parse(await f_mockAgent.call(['batch', 'next', '--by', f_OWNER, '--json']));
   assert.equal(run.itemId, f_ID, '模拟 Agent 应领取页面启动的任务');
   await f_mockAgent.call(['claim', f_ID, '--by', f_OWNER]);
@@ -52,8 +52,8 @@ test('页面扫描与 Agent 暂存重叠时不竞争索引锁', async t => {
   } finally { fail(); }
   assert.equal(receipt.autoCommit.status, 'failed', '写入故障应真实产生待确认');
   const card = f.page.locator(`[data-confirm-card="${f_ID}"]`);
-  await expect(card).toBeVisible({ timeout: 15000 });
-  await expect(card.locator('.confirm-counts')).toContainText('待提交：');
+  await expect(card, "页面扫描与 Agent 暂存重叠时不竞争索引锁：card").toBeVisible({ timeout: 15000 });
+  await expect(card.locator('.confirm-counts'), "页面扫描与 Agent 暂存重叠时不竞争索引锁：card.locator('.confirm-counts')").toContainText('待提交：');
   const counts = await card.locator('.confirm-counts').innerText();
   assert.doesNotMatch(counts, /待核对/, '初始扫描应成功');
 
@@ -63,17 +63,17 @@ test('页面扫描与 Agent 暂存重叠时不竞争索引锁', async t => {
   } });
   try {
     await f.page.locator(`[data-confirm-panel="${f_ID}"]`).click();
-    await expect(f.page.locator('#confirmForm')).toBeVisible();
-    await expect.poll(() => Boolean(overlap), { timeout: 15000 }).toBe(true);
+    await expect(f.page.locator('#confirmForm'), "页面扫描与 Agent 暂存重叠时不竞争索引锁：f.page.locator('#confirmForm')").toBeVisible();
+    await expect.poll(() => Boolean(overlap), { timeout: 15000 , message: "页面扫描与 Agent 暂存重叠时不竞争索引锁：() => Boolean(overlap)"}).toBe(true);
   } finally { removeScan(); }
   assert.equal(overlap.event.root, t_PROJECT_ROOT, '扫描应属于当前项目');
   assert.equal(overlap.event.optionalLocks, false, '页面只读扫描应关闭可选锁');
   assert.equal(overlap.event.lockAcquired, false, '扫描期间不得持有索引锁');
   assert.equal(overlap.write.status, 0, `扫描期间暂存应成功：${overlap.write.stderr}`);
   assert.match(f_git(['status', '--porcelain']).stdout, /A  src\/new\.js/, '重叠写入应实际更新暂存区');
-  await expect(f.page.locator('#confirmForm')).toContainText('src/tracked.js');
-  await expect(f.page.locator('#confirmForm')).toContainText('src/new.js');
-  await expect(card.locator('.confirm-counts')).toHaveText(counts);
+  await expect(f.page.locator('#confirmForm'), "页面扫描与 Agent 暂存重叠时不竞争索引锁：f.page.locator('#confirmForm')").toContainText('src/tracked.js');
+  await expect(f.page.locator('#confirmForm'), "页面扫描与 Agent 暂存重叠时不竞争索引锁：f.page.locator('#confirmForm')").toContainText('src/new.js');
+  await expect(card.locator('.confirm-counts'), "页面扫描与 Agent 暂存重叠时不竞争索引锁：card.locator('.confirm-counts')").toHaveText(counts);
 
   const lockPath = `${t_PROJECT_ROOT}/.git/index.lock`;
   const lock = liteFs.openSync(lockPath, 'wx');
@@ -84,9 +84,9 @@ test('页面扫描与 Agent 暂存重叠时不竞争索引锁', async t => {
   } });
   try {
     await f.page.reload();
-    await expect(card).toBeVisible({ timeout: 15000 });
-    await expect.poll(() => Boolean(scanWhileLocked), { timeout: 15000 }).toBe(true);
-    await expect(card.locator('.confirm-counts')).toHaveText(counts);
+    await expect(card, "页面扫描与 Agent 暂存重叠时不竞争索引锁：card").toBeVisible({ timeout: 15000 });
+    await expect.poll(() => Boolean(scanWhileLocked), { timeout: 15000 , message: "页面扫描与 Agent 暂存重叠时不竞争索引锁：() => Boolean(scanWhileLocked)"}).toBe(true);
+    await expect(card.locator('.confirm-counts'), "页面扫描与 Agent 暂存重叠时不竞争索引锁：card.locator('.confirm-counts')").toHaveText(counts);
     assert.equal(scanWhileLocked.event.optionalLocks, false, '持锁时页面扫描仍应关闭可选锁');
     assert.equal(scanWhileLocked.event.lockAcquired, false, '页面扫描不得取得外部持有的锁');
     assert.equal(scanWhileLocked.write.status, 128, '外部锁确实应阻止另一写入');
@@ -101,6 +101,6 @@ test('页面扫描与 Agent 暂存重叠时不竞争索引锁', async t => {
   assert.equal(resumed.status, 0, `外部写锁释放后应可暂存：${resumed.stderr}`);
   const commit = f_git(['commit', '-m', '模拟 Agent 提交']);
   assert.equal(commit.status, 0, `模拟 Agent 应能提交暂存文件：${commit.stderr}`);
-  await expect(card.locator('.confirm-counts')).not.toHaveText(counts, { timeout: 15000 });
+  await expect(card.locator('.confirm-counts'), "页面扫描与 Agent 暂存重叠时不竞争索引锁：card.locator('.confirm-counts')").not.toHaveText(counts, { timeout: 15000 });
   assert.doesNotMatch(f_git(['status', '--porcelain']).stdout, /src\/(tracked|new)\.js/, '提交的文件不应仍为工作区差异');
 });

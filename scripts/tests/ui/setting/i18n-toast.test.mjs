@@ -23,18 +23,18 @@ test('SC-SETTING-19 操作 toast 轮询重翻幂等不叠字', async t => {
   const msg = f.page.locator(t_SEL.toast).locator('span').first();
   const expected = `✓ ${a.id} 已接受`;
   // 预期 1：toast 消息逐字为「✓ <单号> 已接受」且提供撤销动作
-  await expect(msg).toHaveText(expected);
-  await expect(f.page.locator(t_SEL.toast).getByRole('button', { name: '撤销', exact: true })).toBeVisible();
+  await expect(msg, "toast 消息逐字为「✓ <单号> 已接受」且提供撤销动作：msg").toHaveText(expected);
+  await expect(f.page.locator(t_SEL.toast).getByRole('button', { name: '撤销', exact: true }), "toast 消息逐字为「✓ <单号> 已接受」且提供撤销动作：f.page.locator(t_SEL.toast).getByRole('button', { name: '撤销', exact: true })").toBeVisible();
   // 输入：等待全局轮询跨过两个周期（toast 8s 长驻窗口内）——以 /api/board 读取推进为可观察时钟
   const boardPolls = () => f.requests('GET', '/api/board').length;
-  await expect.poll(boardPolls, { timeout: 10_000 }).toBeGreaterThan(0);
-  await expect.poll(boardPolls, { timeout: 10_000 }).toBeGreaterThan(boardPolls());
+  await expect.poll(boardPolls, { timeout: 10_000 , message: "toast 消息逐字为「✓ <单号> 已接受」且提供撤销动作：boardPolls"}).toBeGreaterThan(0);
+  await expect.poll(boardPolls, { timeout: 10_000 , message: "toast 消息逐字为「✓ <单号> 已接受」且提供撤销动作：boardPolls"}).toBeGreaterThan(boardPolls());
   // 预期 2：第一轮重翻后消息仍逐字不变（不叠加「已」）
-  await expect(msg).toHaveText(expected);
-  await expect.poll(boardPolls, { timeout: 10_000 }).toBeGreaterThan(boardPolls());
+  await expect(msg, "第一轮重翻后消息仍逐字不变（不叠加「已」）：msg").toHaveText(expected);
+  await expect.poll(boardPolls, { timeout: 10_000 , message: "第一轮重翻后消息仍逐字不变（不叠加「已」）：boardPolls"}).toBeGreaterThan(boardPolls());
   // 预期 3：第二轮重翻后仍不变，撤销按钮保持
-  await expect(msg).toHaveText(expected);
-  await expect(f.page.locator(t_SEL.toast).getByRole('button', { name: '撤销', exact: true })).toBeVisible();
+  await expect(msg, "第二轮重翻后仍不变，撤销按钮保持：msg").toHaveText(expected);
+  await expect(f.page.locator(t_SEL.toast).getByRole('button', { name: '撤销', exact: true }), "第二轮重翻后仍不变，撤销按钮保持：f.page.locator(t_SEL.toast).getByRole('button', { name: '撤销', exact: true })").toBeVisible();
 });
 
 /**
@@ -49,19 +49,19 @@ test('SC-SETTING-20 toast 中英往返与 en 重翻幂等', async t => {
   const a = t_item(1), f = await t_openReqBoard(t, t_boardData({ items: [a] }));
   await f.page.locator('#reqList').getByRole('button', { name: `接受 ${a.id}`, exact: true }).click();
   const msg = f.page.locator(t_SEL.toast).locator('span').first();
-  await expect(msg).toHaveText(`✓ ${a.id} 已接受`);
+  await expect(msg, "SC-SETTING-20 toast 中英往返与 en 重翻幂等：msg").toHaveText(`✓ ${a.id} 已接受`);
   await f.page.locator('#btnLang').click();
   // 预期 1：切 en 后 toast 译出「✓ <单号> accepted」
-  await expect(msg).toHaveText(`✓ ${a.id} accepted`);
+  await expect(msg, "切 en 后 toast 译出「✓ <单号> accepted」：msg").toHaveText(`✓ ${a.id} accepted`);
   // 输入：en 停留跨一个轮询周期（以 /api/board 读取推进为可观察时钟）
   const enBoardPolls = () => f.requests('GET', '/api/board').length;
-  await expect.poll(enBoardPolls, { timeout: 10_000 }).toBeGreaterThan(0);
-  await expect.poll(enBoardPolls, { timeout: 10_000 }).toBeGreaterThan(enBoardPolls());
+  await expect.poll(enBoardPolls, { timeout: 10_000 , message: "切 en 后 toast 译出「✓ <单号> accepted」：enBoardPolls"}).toBeGreaterThan(0);
+  await expect.poll(enBoardPolls, { timeout: 10_000 , message: "切 en 后 toast 译出「✓ <单号> accepted」：enBoardPolls"}).toBeGreaterThan(enBoardPolls());
   // 预期 2：en 文案稳定不变形
-  await expect(msg).toHaveText(`✓ ${a.id} accepted`);
+  await expect(msg, "en 文案稳定不变形：msg").toHaveText(`✓ ${a.id} accepted`);
   // 输入：切回中文
   await f.page.locator('#btnLang').click();
   // 预期 3：中文逐字还原（无叠字、无英文残留）
-  await expect(msg).toHaveText(`✓ ${a.id} 已接受`);
+  await expect(msg, "中文逐字还原（无叠字、无英文残留）：msg").toHaveText(`✓ ${a.id} 已接受`);
   assert.ok(/^zh/.test(await f.page.evaluate(() => document.documentElement.getAttribute('lang'))), '切回中文 html lang 同步还原中文系');
 });

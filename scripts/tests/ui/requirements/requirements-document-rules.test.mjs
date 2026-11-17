@@ -17,17 +17,17 @@ test('SC-REQ-DOC-01 完整块形态的正式引用行号', async t => {
   const a = t_item(1, { docs: { 'README.md': f_markdown } }), f = await t_openReqBoard(t, t_boardData({ items: [a] }));
   await t_openItem(f, a.id); await f.page.locator(t_drawerTab('README.md')).click();
   const blocks = [['heading', 1, 1], ['para', 3, 4], ['list', 6, 14], ['table', 16, 18], ['quote', 20, 20], ['quote', 22, 22], ['fence', 24, 26], ['fence', 28, 30], ['list', 32, 32], ['list', 33, 33], ['hr', 35, 35], ['list', 37, 38], ['para', 40, 40]];
-  await expect(f.page.locator(`${t_SEL.docView} [data-doc-start]`)).toHaveCount(blocks.length);
+  await expect(f.page.locator(`${t_SEL.docView} [data-doc-start]`), "SC-REQ-DOC-01 完整块形态的正式引用行号：f.page.locator(`${t_SEL.docView} [data-doc-start]`)").toHaveCount(blocks.length);
   for (const [kind, start, end] of blocks) {
     const block = f.page.locator(`${t_SEL.docView} > [data-doc-start="${start}"]`);
-    await expect(block).toHaveAttribute('data-doc-kind', kind);
-    await expect(block).toHaveAttribute('data-doc-end', String(end));
+    await expect(block, "SC-REQ-DOC-01 完整块形态的正式引用行号：block").toHaveAttribute('data-doc-kind', kind);
+    await expect(block, "SC-REQ-DOC-01 完整块形态的正式引用行号：block").toHaveAttribute('data-doc-end', String(end));
     await block.scrollIntoViewIfNeeded();
     await f.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await block.click({ button: 'right' });
     await f.page.getByRole('menuitem', { name: '💬 讨论', exact: true }).click();
     const range = start === end ? `第 ${start} 行` : `第 ${start}–${end} 行`;
-    await expect.poll(() => t_clipboard(f)).toContain(`${a.id} / README.md ${range}`);
+    await expect.poll(() => t_clipboard(f), { message: "SC-REQ-DOC-01 完整块形态的正式引用行号：() => t_clipboard(f)" }).toContain(`${a.id} / README.md ${range}`);
     const ref = await t_clipboard(f);
     assert.ok(ref.includes(`文档：${t_PROJECT_ROOT}/agent-team-board/data/requirements/${a.id}/README.md`), '引用应使用真实项目内条目路径');
     assert.match(ref, /【讨论要求】|同轮同步执行 git commit/, '引用应包含讨论约定');
@@ -65,7 +65,7 @@ test('SC-REQ-DOC-02 选区精确行与整块回退', async t => {
     });
     await f.page.mouse.click(point.x, point.y, { button: 'right' });
     await f.page.getByRole('menuitem', { name: '💬 讨论', exact: true }).click();
-    await expect.poll(() => t_clipboard(f)).toContain(`${a.id} / README.md ${range}`);
+    await expect.poll(() => t_clipboard(f), { message: "SC-REQ-DOC-02 选区精确行与整块回退：() => t_clipboard(f)" }).toContain(`${a.id} / README.md ${range}`);
     assert.ok((await t_clipboard(f)).includes(`原文：\n${selected}`), '引用应保留所选原文');
   }
   assert.equal(f.requests('POST', /./).length, 0, '选区引用不能保存或创建条目');
@@ -89,7 +89,7 @@ test('SC-REQ-DOC-03 引用路径的需求与两类Bug矩阵', async t => {
     await f.page.evaluate(() => window.getSelection().removeAllRanges());
     await f.page.locator(`${t_SEL.docView} > [data-doc-start="1"]`).click({ button: 'right' });
     await f.page.getByRole('menuitem', { name: '💬 讨论', exact: true }).click();
-    await expect.poll(() => t_clipboard(f)).toContain(`${a.id} / README.md 第 1 行`);
+    await expect.poll(() => t_clipboard(f), { message: "SC-REQ-DOC-03 引用路径的需求与两类Bug矩阵：() => t_clipboard(f)" }).toContain(`${a.id} / README.md 第 1 行`);
     const ref = await t_clipboard(f);
     assert.ok(ref.includes(`${t_PROJECT_ROOT}/agent-team-board/data/${directory}/README.md`), '引用路径应与实际条目目录一致');
     assert.equal(ref.includes('原文：'), false, '无选区引用不添加原文段');
@@ -116,15 +116,15 @@ test('SC-REQ-DOC-04 演示链接完整形态矩阵', async t => {
       const rewritten = new URL(await link.getAttribute('href'), f.page.url());
       assert.equal(rewritten.pathname, `/api/item/${a.id}/demo/${name}`, '演示应绑定本条目文件');
       assert.equal(rewritten.searchParams.get('project'), t_PROJECT_ROOT, '演示应绑定当前项目');
-      await expect(link).toHaveAttribute('target', '_blank');
-      await expect(link).toHaveAttribute('rel', /noopener/);
+      await expect(link, "SC-REQ-DOC-04 演示链接完整形态矩阵：link").toHaveAttribute('target', '_blank');
+      await expect(link, "SC-REQ-DOC-04 演示链接完整形态矩阵：link").toHaveAttribute('rel', /noopener/);
       const opened = f.context.waitForEvent('page'); await link.click(); const popup = await opened;
       try {
-        await expect(popup.getByRole('heading', { name: '真实演示内容' })).toBeVisible();
+        await expect(popup.getByRole('heading', { name: '真实演示内容' }), "SC-REQ-DOC-04 演示链接完整形态矩阵：popup.getByRole('heading', { name: '真实演示内容' })").toBeVisible();
         assert.equal(await popup.evaluate(() => window.opener), null, '演示标签不能取得看板引用');
       } finally { await popup.close(); }
     } else {
-      await expect(link).toHaveAttribute('href', href);
+      await expect(link, "SC-REQ-DOC-04 演示链接完整形态矩阵：link").toHaveAttribute('href', href);
       assert.equal(await link.getAttribute('target'), null, '不支持的形态不强制新标签');
     }
   }
@@ -151,18 +151,18 @@ test('SC-REQ-DOC-05 截图形态灯箱与失败占位', async t => {
       const url = new URL(await image.getAttribute('src'), f.page.url());
       assert.equal(decodeURIComponent(url.pathname), `/api/item/${a.id}/attachment/${name}`, '接管URL应解码再按文件名编码');
       assert.equal(url.searchParams.get('project'), t_PROJECT_ROOT, '截图应绑定当前项目');
-      await expect(image).toHaveAttribute('loading', 'lazy');
+      await expect(image, "SC-REQ-DOC-05 截图形态灯箱与失败占位：image").toHaveAttribute('loading', 'lazy');
     }
     for (const [index, src] of untouched.entries()) {
-      if (index === 1 || index === 4) await expect(f.page.locator(`${t_SEL.docView} .md-img-fallback`).filter({ hasText: src })).toContainText(src);
-      else await expect(f.page.locator(`${t_SEL.docView} img[alt="keep${index}"]`)).toHaveAttribute('src', src);
+      if (index === 1 || index === 4) await expect(f.page.locator(`${t_SEL.docView} .md-img-fallback`).filter({ hasText: src }), "SC-REQ-DOC-05 截图形态灯箱与失败占位：f.page.locator(`${t_SEL.docView} .md-img-fallback`).filter({ hasText: src })").toContainText(src);
+      else await expect(f.page.locator(`${t_SEL.docView} img[alt="keep${index}"]`), "SC-REQ-DOC-05 截图形态灯箱与失败占位：f.page.locator(`${t_SEL.docView} img[alt=\"keep${index}\"]`)").toHaveAttribute('src', src);
     }
     const image = f.page.locator(`${t_SEL.docView} img[alt="rel"]`);
     const url = await image.getAttribute('src'); await image.click();
-    await expect(f.page.locator('#oncallLightbox')).toBeVisible();
-    await expect(f.page.locator('#oncallLightbox img')).toHaveAttribute('src', url);
+    await expect(f.page.locator('#oncallLightbox'), "SC-REQ-DOC-05 截图形态灯箱与失败占位：f.page.locator('#oncallLightbox')").toBeVisible();
+    await expect(f.page.locator('#oncallLightbox img'), "SC-REQ-DOC-05 截图形态灯箱与失败占位：f.page.locator('#oncallLightbox img')").toHaveAttribute('src', url);
     gate.resolve();
-    await expect(f.page.locator(t_SEL.docView)).toContainText('截图 c.png 无法加载');
+    await expect(f.page.locator(t_SEL.docView), "SC-REQ-DOC-05 截图形态灯箱与失败占位：f.page.locator(t_SEL.docView)").toContainText('截图 c.png 无法加载');
     assert.equal(f.requests('POST', /./).length, 0, '截图浏览不能写文件或创建条目');
   } finally { gate.resolve(); }
 });

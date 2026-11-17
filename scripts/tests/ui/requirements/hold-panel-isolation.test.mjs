@@ -22,26 +22,26 @@ test('SC-REQ-HOLD-10 再次打开后旧保存不释放新保存忙态', async t 
     await card.locator(t_SEL.holdAnswerButton).click();
     await f.page.locator(t_holdQuestion('q1')).fill('第一版答复');
     await f.page.locator(t_SEL.holdPanelSave).click();
-    await expect.poll(() => f.requests('POST', endpoint).length).toBe(1);
-    await expect(f.page.locator(t_SEL.holdPanelSave)).toBeDisabled();
+    await expect.poll(() => f.requests('POST', endpoint).length, { message: "SC-REQ-HOLD-10 再次打开后旧保存不释放新保存忙态：() => f.requests('POST', endpoint).length" }).toBe(1);
+    await expect(f.page.locator(t_SEL.holdPanelSave), "SC-REQ-HOLD-10 再次打开后旧保存不释放新保存忙态：f.page.locator(t_SEL.holdPanelSave)").toBeDisabled();
 
     await card.locator(t_SEL.holdAnswerButton).click();
-    await expect(f.page.locator(t_SEL.holdPanelSave)).toBeEnabled();
+    await expect(f.page.locator(t_SEL.holdPanelSave), "SC-REQ-HOLD-10 再次打开后旧保存不释放新保存忙态：f.page.locator(t_SEL.holdPanelSave)").toBeEnabled();
     await f.page.locator(t_holdQuestion('q1')).fill('第二版答复');
     await f.environment.http.injectFault({ method: 'POST', path: endpoint, phase: 'response', wait: current.promise, once: true });
     await f.page.locator(t_SEL.holdPanelSave).click();
-    await expect.poll(() => f.requests('POST', endpoint).length).toBe(2);
-    await expect(f.page.locator(t_SEL.holdPanelSave)).toBeDisabled();
+    await expect.poll(() => f.requests('POST', endpoint).length, { message: "SC-REQ-HOLD-10 再次打开后旧保存不释放新保存忙态：() => f.requests('POST', endpoint).length" }).toBe(2);
+    await expect(f.page.locator(t_SEL.holdPanelSave), "SC-REQ-HOLD-10 再次打开后旧保存不释放新保存忙态：f.page.locator(t_SEL.holdPanelSave)").toBeDisabled();
 
     old.resolve();
-    await expect.poll(() => f.requests('POST', endpoint).filter(r => r.response).length).toBe(1);
-    await expect(f.page.locator(t_SEL.holdPanelSave)).toBeDisabled();
-    await expect(f.page.locator(t_SEL.holdPanelMessage)).not.toContainText('草稿已保存');
-    await expect(f.page.locator(t_holdQuestion('q1'))).toHaveValue('第二版答复');
+    await expect.poll(() => f.requests('POST', endpoint).filter(r => r.response).length, { message: "SC-REQ-HOLD-10 再次打开后旧保存不释放新保存忙态：() => f.requests('POST', endpoint).filter(r => r.response).length" }).toBe(1);
+    await expect(f.page.locator(t_SEL.holdPanelSave), "SC-REQ-HOLD-10 再次打开后旧保存不释放新保存忙态：f.page.locator(t_SEL.holdPanelSave)").toBeDisabled();
+    await expect(f.page.locator(t_SEL.holdPanelMessage), "SC-REQ-HOLD-10 再次打开后旧保存不释放新保存忙态：f.page.locator(t_SEL.holdPanelMessage)").not.toContainText('草稿已保存');
+    await expect(f.page.locator(t_holdQuestion('q1')), "SC-REQ-HOLD-10 再次打开后旧保存不释放新保存忙态：f.page.locator(t_holdQuestion('q1'))").toHaveValue('第二版答复');
 
     current.resolve();
-    await expect(f.page.locator(t_SEL.holdPanelSave)).toBeEnabled();
-    await expect(f.page.locator(t_SEL.holdPanelMessage)).toContainText('草稿已保存');
+    await expect(f.page.locator(t_SEL.holdPanelSave), "SC-REQ-HOLD-10 再次打开后旧保存不释放新保存忙态：f.page.locator(t_SEL.holdPanelSave)").toBeEnabled();
+    await expect(f.page.locator(t_SEL.holdPanelMessage), "SC-REQ-HOLD-10 再次打开后旧保存不释放新保存忙态：f.page.locator(t_SEL.holdPanelMessage)").toContainText('草稿已保存');
     assert.equal(f.requests('POST', `/api/hold/${held.id}/resume`).length, 0, '保存答复不能隐式复工');
     assert.equal(JSON.parse(f.requests('POST', endpoint)[1].body).answers[0].text, '第二版答复', '第二次保存应发送新答复');
   } finally { old.resolve(); current.resolve(); }

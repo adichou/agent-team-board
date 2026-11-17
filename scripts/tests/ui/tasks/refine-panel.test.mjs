@@ -13,7 +13,7 @@ async function f_openRefine(t, options = {}) {
   const f = await t_openBoard(t, options);
   await f.page.getByRole('button', { name: '任务', exact: true }).click();
   await f.page.locator('[data-bmode="refine"]').click();
-  await expect(f.page.locator('#batchDrawer')).toBeVisible();
+  await expect(f.page.locator('#batchDrawer'), "检查当前操作结果：f.page.locator('#batchDrawer')").toBeVisible();
   return f;
 }
 
@@ -24,9 +24,9 @@ test('SC-TASK-REFINE-01 在途卡片与统计联动', async t => {
   // 输入：两个已接受条目，页面创建分析批次
   const items = [t_item(1, { status: 'accepted' }), t_item(2, { status: 'accepted' })];
   const f = await f_openRefine(t, t_boardData({ items }));
-  await expect(f.page.locator('#refineCreate')).toBeEnabled();
+  await expect(f.page.locator('#refineCreate'), "SC-TASK-REFINE-01 在途卡片与统计联动：f.page.locator('#refineCreate')").toBeEnabled();
   await f.page.locator('#refineCreate').click();
-  await expect(f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]')).toBeVisible();
+  await expect(f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]'), "SC-TASK-REFINE-01 在途卡片与统计联动：f.page.locator('[data-task-pane=\"prompt\"][data-task-scope=\"refine\"]')").toBeVisible();
   // 输入：读取批次账本，播种一条在途 run（对齐 refine-store 生产账本形态：相位 reserved 非终态）
   const batches = f.environment.fs.listDir(`${t_BOARD_ROOT}/runtime/refine/batches`);
   assert.equal(batches.length, 1, '页面创建应落一个批次账本');
@@ -46,19 +46,19 @@ test('SC-TASK-REFINE-01 在途卡片与统计联动', async t => {
   // 输入：重进 refine 模式触发面板重读账本
   await f.page.locator('[data-bmode="refine"]').click();
   // 预期 1：在途子代理标题计数 1/3
-  await expect(f.page.locator('.refine-active-head')).toContainText('在途子代理');
-  await expect(f.page.locator('.refine-active-head')).toContainText('1/3');
+  await expect(f.page.locator('.refine-active-head'), "在途子代理标题计数 1/3：f.page.locator('.refine-active-head')").toContainText('在途子代理');
+  await expect(f.page.locator('.refine-active-head'), "在途子代理标题计数 1/3：f.page.locator('.refine-active-head')").toContainText('1/3');
   // 预期 2：在途卡片渲染——条目单号可点跳转、子代理会话与已用时在位
   const card = f.page.locator('.refine-run-card', { has: f.page.locator(`[data-goto-item="${items[0].id}"]`) });
-  await expect(card).toBeVisible();
-  await expect(card).toContainText('子代理会话 worker-1');
-  await expect(card).toContainText('已用时');
+  await expect(card, "在途卡片渲染——条目单号可点跳转、子代理会话与已用时在位：card").toBeVisible();
+  await expect(card, "在途卡片渲染——条目单号可点跳转、子代理会话与已用时在位：card").toContainText('子代理会话 worker-1');
+  await expect(card, "在途卡片渲染——条目单号可点跳转、子代理会话与已用时在位：card").toContainText('已用时');
   // 预期 3：统计行「处理中 1」= 在途数
-  await expect(f.page.locator('#batchDrawer')).toContainText('处理中');
+  await expect(f.page.locator('#batchDrawer'), "统计行「处理中 1」= 在途数：f.page.locator('#batchDrawer')").toContainText('处理中');
   const stats = await f.page.locator('#batchDrawer .task-stats').innerText();
   assert.match(stats, /处理中\s*1/, `统计行处理中应等于在途数 1：${stats.replace(/\n/g, ' ')}`);
   // 输入：点击在途卡片条目编号（跳转 span 本体）
   await card.locator(`[data-goto-item="${items[0].id}"]`).click();
   // 预期 4：切回需求视图并打开该条目详情抽屉
-  await expect(f.page.locator('#drawer .cid').first()).toHaveText(items[0].id, { timeout: 10_000 });
+  await expect(f.page.locator('#drawer .cid').first(), "切回需求视图并打开该条目详情抽屉：f.page.locator('#drawer .cid').first()").toHaveText(items[0].id, { timeout: 10_000 });
 });

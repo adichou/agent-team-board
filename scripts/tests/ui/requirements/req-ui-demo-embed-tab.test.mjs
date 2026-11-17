@@ -94,7 +94,7 @@ test('SC-DEMO-TAB-01/02 页签按演示文件显隐且紧邻说明', async t => 
   await t_lane(f, 'planned');
   await t_openItem(f, planReq.id);
   await f.page.locator(`#drawer [data-goto="${nested.id}"]`).first().click();
-  await expect(f.page.locator(t_SEL.drawerItemId).first()).toHaveText(nested.id);
+  await expect(f.page.locator(t_SEL.drawerItemId).first(), "存量归属 Bug（嵌套目录）同规则：f.page.locator(t_SEL.drawerItemId).first()").toHaveText(nested.id);
   const nestedTabs = await f.page.locator('#drawer .drawer-tab').evaluateAll(els => els.map(el => el.dataset.tab));
   assert.ok(nestedTabs.includes('ui-demo'), `存量归属 Bug 带演示文件应显示页签：${nestedTabs.join(' → ')}`);
 });
@@ -114,17 +114,17 @@ test('SC-DEMO-TAB-03 加载态与内嵌交互', async t => {
   });
   await f.page.locator(t_drawerTab('ui-demo')).click();
   // 预期 1：加载期间「正在加载界面演示」可见
-  await expect(f.page.locator('[data-ui-demo-loading]')).toHaveText('正在加载界面演示…');
+  await expect(f.page.locator('[data-ui-demo-loading]'), "加载期间「正在加载界面演示」可见：f.page.locator('[data-ui-demo-loading]')").toHaveText('正在加载界面演示…');
   // 输入：放行预检
   release();
   rm();
   // 预期 2：演示在内容区内嵌展示（demo-embed 端点 + iframe）
-  await expect(f.page.locator('#docView iframe.ui-demo-frame')).toHaveCount(1);
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('演示标题');
+  await expect(f.page.locator('#docView iframe.ui-demo-frame'), "演示在内容区内嵌展示（demo-embed 端点 + iframe）：f.page.locator('#docView iframe.ui-demo-frame')").toHaveCount(1);
+  await expect(f_demoFrame(f).locator('h1'), "演示在内容区内嵌展示（demo-embed 端点 + iframe）：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
   // 预期 3：演示内输入与按钮交互可用
   await f_demoFrame(f).locator('#demo-input').fill('你好');
   await f_demoFrame(f).locator('#demo-btn').click();
-  await expect(f_demoFrame(f).locator('#demo-out')).toHaveText('已点击：你好');
+  await expect(f_demoFrame(f).locator('#demo-out'), "演示内输入与按钮交互可用：f_demoFrame(f).locator('#demo-out')").toHaveText('已点击：你好');
 });
 
 /** 场景：内嵌演示与看板隔离——iframe sandbox 无 allow-same-origin / allow-top-navigation；
@@ -135,7 +135,7 @@ test('SC-DEMO-TAB-04 沙箱隔离与服务端安全头', async t => {
   const f = await t_openReqBoard(t, f_seedDemo(demo));
   await t_openItem(f, demo.id);
   await f.page.locator(t_drawerTab('ui-demo')).click();
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('演示标题');
+  await expect(f_demoFrame(f).locator('h1'), "SC-DEMO-TAB-04 沙箱隔离与服务端安全头：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
   // 预期 1：sandbox 允许脚本 / 表单 / 弹窗，但无 allow-same-origin 与 allow-top-navigation
   const sandbox = await f.page.locator('#docView iframe.ui-demo-frame').getAttribute('sandbox');
   assert.match(sandbox, /allow-scripts/, '演示脚本应可运行');
@@ -164,17 +164,17 @@ test('SC-DEMO-TAB-05 失败态与重试', async t => {
   });
   await f.page.locator(t_drawerTab('ui-demo')).click();
   // 预期 1：页签保留，失败标题 + 原因 + 重试可见，不残留 iframe
-  await expect(f.page.locator('[data-ui-demo-failed] .ui-demo-failed-title')).toHaveText('界面演示加载失败');
-  await expect(f.page.locator('[data-ui-demo-failed] .muted')).toContainText('演示文件不存在');
-  await expect(f.page.locator('[data-ui-demo-retry]')).toBeVisible();
-  await expect(f.page.locator(t_drawerTab('ui-demo'))).toBeVisible();
-  await expect(f.page.locator('#docView iframe')).toHaveCount(0);
+  await expect(f.page.locator('[data-ui-demo-failed] .ui-demo-failed-title'), "页签保留，失败标题 + 原因 + 重试可见，不残留 iframe：f.page.locator('[data-ui-demo-failed] .ui-demo-failed-title')").toHaveText('界面演示加载失败');
+  await expect(f.page.locator('[data-ui-demo-failed] .muted'), "页签保留，失败标题 + 原因 + 重试可见，不残留 iframe：f.page.locator('[data-ui-demo-failed] .muted')").toContainText('演示文件不存在');
+  await expect(f.page.locator('[data-ui-demo-retry]'), "页签保留，失败标题 + 原因 + 重试可见，不残留 iframe：f.page.locator('[data-ui-demo-retry]')").toBeVisible();
+  await expect(f.page.locator(t_drawerTab('ui-demo')), "页签保留，失败标题 + 原因 + 重试可见，不残留 iframe：f.page.locator(t_drawerTab('ui-demo'))").toBeVisible();
+  await expect(f.page.locator('#docView iframe'), "页签保留，失败标题 + 原因 + 重试可见，不残留 iframe：f.page.locator('#docView iframe')").toHaveCount(0);
   // 输入：点重试（故障已消费）
   await f.page.locator('[data-ui-demo-retry]').click();
   // 预期 2：重试成功恢复演示内容，失败区不再残留
-  await expect(f.page.locator('#docView iframe.ui-demo-frame')).toHaveCount(1);
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('演示标题');
-  await expect(f.page.locator('[data-ui-demo-failed]')).toHaveCount(0);
+  await expect(f.page.locator('#docView iframe.ui-demo-frame'), "重试成功恢复演示内容，失败区不再残留：f.page.locator('#docView iframe.ui-demo-frame')").toHaveCount(1);
+  await expect(f_demoFrame(f).locator('h1'), "重试成功恢复演示内容，失败区不再残留：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
+  await expect(f.page.locator('[data-ui-demo-failed]'), "重试成功恢复演示内容，失败区不再残留：f.page.locator('[data-ui-demo-failed]')").toHaveCount(0);
 });
 
 /** 场景：停留在「界面演示」页签时演示文件被删除：刷新详情后页签移除并回到「说明」页签
@@ -185,16 +185,16 @@ test('SC-DEMO-TAB-06 演示文件删除后刷新回落说明', async t => {
   const f = await t_openReqBoard(t, f_seedDemo(demo));
   await t_openItem(f, demo.id);
   await f.page.locator(t_drawerTab('ui-demo')).click();
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('演示标题');
+  await expect(f_demoFrame(f).locator('h1'), "SC-DEMO-TAB-06 演示文件删除后刷新回落说明：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
   liteFs.unlinkSync(`${t_itemDirectory(demo)}/ui-demo.html`);
   // 输入：刷新详情（refreshDrawer 为应用内详情刷新生产入口：轮询变更 / 流转 / 重开均经它）
   await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
   // 预期 1：页签移除并回到「说明」页签，说明内容展示
-  await expect(f.page.locator(t_drawerTab('ui-demo'))).toHaveCount(0);
-  await expect(f.page.locator(t_drawerTab('README.md'))).toHaveAttribute('aria-selected', 'true');
-  await expect(f.page.locator(t_SEL.docView)).toContainText('需求 1 的原始描述');
+  await expect(f.page.locator(t_drawerTab('ui-demo')), "页签移除并回到「说明」页签，说明内容展示：f.page.locator(t_drawerTab('ui-demo'))").toHaveCount(0);
+  await expect(f.page.locator(t_drawerTab('README.md')), "页签移除并回到「说明」页签，说明内容展示：f.page.locator(t_drawerTab('README.md'))").toHaveAttribute('aria-selected', 'true');
+  await expect(f.page.locator(t_SEL.docView), "页签移除并回到「说明」页签，说明内容展示：f.page.locator(t_SEL.docView)").toContainText('需求 1 的原始描述');
   // 预期 2：不残留已删除文件的旧演示画面
-  await expect(f.page.locator('#docView iframe')).toHaveCount(0);
+  await expect(f.page.locator('#docView iframe'), "不残留已删除文件的旧演示画面：f.page.locator('#docView iframe')").toHaveCount(0);
 });
 
 /** 场景：条目间切换页签显隐与演示内容各自正确，不出现上一条目的画面；说明页签往返切换正常。
@@ -213,23 +213,23 @@ test('SC-DEMO-TAB-07 条目切换内容隔离与往返', async t => {
   await t_openItem(f, demo.id);
   // 输入：说明 ↔ 界面演示往返
   await f.page.locator(t_drawerTab('ui-demo')).click();
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('演示标题');
+  await expect(f_demoFrame(f).locator('h1'), "SC-DEMO-TAB-07 条目切换内容隔离与往返：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
   await f.page.locator(t_drawerTab('README.md')).click();
-  await expect(f.page.locator(t_SEL.docView)).toContainText('需求 1 的原始描述');
-  await expect(f.page.locator('#docView iframe')).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.docView), "SC-DEMO-TAB-07 条目切换内容隔离与往返：f.page.locator(t_SEL.docView)").toContainText('需求 1 的原始描述');
+  await expect(f.page.locator('#docView iframe'), "SC-DEMO-TAB-07 条目切换内容隔离与往返：f.page.locator('#docView iframe')").toHaveCount(0);
   await f.page.locator(t_drawerTab('ui-demo')).click();
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('演示标题');
+  await expect(f_demoFrame(f).locator('h1'), "SC-DEMO-TAB-07 条目切换内容隔离与往返：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
   // 输入：切到无演示条目再切到独立 Bug 条目（演示内容不同）
   await f.page.locator(t_SEL.drawerCloseButton).click();
   await t_openItem(f, bare.id);
   // 预期 1：无演示条目无页签、无 iframe 残留
-  await expect(f.page.locator(t_drawerTab('ui-demo'))).toHaveCount(0);
-  await expect(f.page.locator('#docView iframe')).toHaveCount(0);
+  await expect(f.page.locator(t_drawerTab('ui-demo')), "无演示条目无页签、无 iframe 残留：f.page.locator(t_drawerTab('ui-demo'))").toHaveCount(0);
+  await expect(f.page.locator('#docView iframe'), "无演示条目无页签、无 iframe 残留：f.page.locator('#docView iframe')").toHaveCount(0);
   await f.page.locator(t_SEL.drawerCloseButton).click();
   await t_openItem(f, bug.id);
   await f.page.locator(t_drawerTab('ui-demo')).click();
   // 预期 2：显示当前条目自己的演示内容，不出现上一条目的画面
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('Bug演示标题');
+  await expect(f_demoFrame(f).locator('h1'), "显示当前条目自己的演示内容，不出现上一条目的画面：f_demoFrame(f).locator('h1')").toHaveText('Bug演示标题');
 });
 
 /** 场景：新增文案（页签 / 加载中 / 失败 / 重试）中英文随语言切换正确。单号 REQ-20261107-003。 */
@@ -240,7 +240,7 @@ test('SC-DEMO-TAB-08 中英文文案随语言切换', async t => {
   await t_openItem(f, demo.id);
   await f.page.locator('#btnLang').click();
   // 预期 1：页签英文 UI demo
-  await expect(f.page.locator(t_drawerTab('ui-demo'))).toHaveText('UI demo');
+  await expect(f.page.locator(t_drawerTab('ui-demo')), "页签英文 UI demo：f.page.locator(t_drawerTab('ui-demo'))").toHaveText('UI demo');
   // 输入：预检挂起 → 点页签
   let release;
   const gate = { promise: new Promise((r) => { release = r; }) };
@@ -250,10 +250,10 @@ test('SC-DEMO-TAB-08 中英文文案随语言切换', async t => {
   });
   await f.page.locator(t_drawerTab('ui-demo')).click();
   // 预期 2：加载中英文文案
-  await expect(f.page.locator('[data-ui-demo-loading]')).toHaveText('Loading UI demo…');
+  await expect(f.page.locator('[data-ui-demo-loading]'), "加载中英文文案：f.page.locator('[data-ui-demo-loading]')").toHaveText('Loading UI demo…');
   release();
   rm();
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('演示标题');
+  await expect(f_demoFrame(f).locator('h1'), "加载中英文文案：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
   // 输入：预检 500 → 切走再切回触发失败态
   f.environment.http.injectFault({
     phase: 'response', method: 'GET', path: `/api/item/${demo.id}/demo-embed/ui-demo.html`,
@@ -262,16 +262,16 @@ test('SC-DEMO-TAB-08 中英文文案随语言切换', async t => {
   await f.page.locator(t_drawerTab('README.md')).click();
   await f.page.locator(t_drawerTab('ui-demo')).click();
   // 预期 3：失败标题与重试英文文案（原因保留服务端原文）
-  await expect(f.page.locator('[data-ui-demo-failed] .ui-demo-failed-title')).toHaveText('UI demo failed to load');
-  await expect(f.page.locator('[data-ui-demo-retry]')).toHaveText('Retry');
+  await expect(f.page.locator('[data-ui-demo-failed] .ui-demo-failed-title'), "失败标题与重试英文文案（原因保留服务端原文）：f.page.locator('[data-ui-demo-failed] .ui-demo-failed-title')").toHaveText('UI demo failed to load');
+  await expect(f.page.locator('[data-ui-demo-retry]'), "失败标题与重试英文文案（原因保留服务端原文）：f.page.locator('[data-ui-demo-retry]')").toHaveText('Retry');
   // 输入：切回中文
   await f.page.locator('#btnLang').click();
   // 预期 4：失败区中文文案恢复
-  await expect(f.page.locator('[data-ui-demo-failed] .ui-demo-failed-title')).toHaveText('界面演示加载失败');
-  await expect(f.page.locator('[data-ui-demo-retry]')).toHaveText('重试');
+  await expect(f.page.locator('[data-ui-demo-failed] .ui-demo-failed-title'), "失败区中文文案恢复：f.page.locator('[data-ui-demo-failed] .ui-demo-failed-title')").toHaveText('界面演示加载失败');
+  await expect(f.page.locator('[data-ui-demo-retry]'), "失败区中文文案恢复：f.page.locator('[data-ui-demo-retry]')").toHaveText('重试');
   // 输入：重试（故障已消费）→ 演示恢复
   await f.page.locator('[data-ui-demo-retry]').click();
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('演示标题');
+  await expect(f_demoFrame(f).locator('h1'), "失败区中文文案恢复：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
 });
 
 // ---------- 页签函数矩阵与迟到回调隔离（原套件内自证形态转行为用例） ----------
@@ -360,20 +360,20 @@ test('COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态', {
   // —— f_activateDrawerTab 自然路径矩阵：演示（首次 || 右路）/ 文档 loading / unchanged / cached /
   // 结构化 loading / 缺席空态（cases / design 两种三元路径）——
   await f.page.locator(t_drawerTab('ui-demo')).click();
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('演示标题');
+  await expect(f_demoFrame(f).locator('h1'), "纯函数矩阵全部落地：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
   await f.page.locator(t_drawerTab('design.md')).click();
-  await expect(f.page.locator(t_SEL.docView)).toContainText('设计正文独特词');
+  await expect(f.page.locator(t_SEL.docView), "纯函数矩阵全部落地：f.page.locator(t_SEL.docView)").toContainText('设计正文独特词');
   await f.page.locator(t_drawerTab('design.md')).click(); // unchanged
   await f.page.locator(t_drawerTab('README.md')).click(); // cached（README 已在缓存）
-  await expect(f.page.locator(t_SEL.docView)).toContainText('需求 1 的原始描述');
+  await expect(f.page.locator(t_SEL.docView), "纯函数矩阵全部落地：f.page.locator(t_SEL.docView)").toContainText('需求 1 的原始描述');
   await f.page.locator(t_drawerTab('cases')).click(); // 结构化 loading 尾路
-  await expect(f.page.locator(t_SEL.docView)).toContainText('用例正文独特词');
+  await expect(f.page.locator(t_SEL.docView), "纯函数矩阵全部落地：f.page.locator(t_SEL.docView)").toContainText('用例正文独特词');
   await f.page.locator(t_SEL.drawerCloseButton).click();
   await t_openItem(f, demoOnly.id);
   await f.page.locator(t_drawerTab('cases')).click(); // 结构化缺 backing → 明确空态
-  await expect(f.page.locator('[data-cases-empty]')).toHaveText('暂无测试用例文档');
+  await expect(f.page.locator('[data-cases-empty]'), "纯函数矩阵全部落地：f.page.locator('[data-cases-empty]')").toHaveText('暂无测试用例文档');
   await f.page.locator(t_drawerTab('design.md')).click(); // 缺文档占位（三元假路）
-  await expect(f.page.locator(t_SEL.docView)).toContainText('尚未创建，开发阶段补充。');
+  await expect(f.page.locator(t_SEL.docView), "纯函数矩阵全部落地：f.page.locator(t_SEL.docView)").toContainText('尚未创建，开发阶段补充。');
 
   // —— f_activateDrawerTab 挂载点缺位短路（环境夹具：移除 #docView 后激活文档页签）——
   const noView = await f.page.evaluate(() => {
@@ -387,17 +387,17 @@ test('COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态', {
 
   // —— 演示删除回落：refreshDrawer 的 wasDemoTab 真 + tab 回落说明补载 ——
   await f.page.locator(t_drawerTab('ui-demo')).click();
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('演示标题');
+  await expect(f_demoFrame(f).locator('h1'), "纯函数矩阵全部落地：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
   liteFs.unlinkSync(`${t_itemDirectory(demoOnly)}/ui-demo.html`);
   await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
-  await expect(f.page.locator(t_drawerTab('ui-demo'))).toHaveCount(0);
-  await expect(f.page.locator(t_drawerTab('README.md'))).toHaveAttribute('aria-selected', 'true');
-  await expect(f.page.locator(t_SEL.docView)).toContainText('需求 3 的原始描述');
+  await expect(f.page.locator(t_drawerTab('ui-demo')), "纯函数矩阵全部落地：f.page.locator(t_drawerTab('ui-demo'))").toHaveCount(0);
+  await expect(f.page.locator(t_drawerTab('README.md')), "纯函数矩阵全部落地：f.page.locator(t_drawerTab('README.md'))").toHaveAttribute('aria-selected', 'true');
+  await expect(f.page.locator(t_SEL.docView), "纯函数矩阵全部落地：f.page.locator(t_SEL.docView)").toContainText('需求 3 的原始描述');
 
   // —— 迟到回调隔离与守卫早退（loadUiDemoFrame / refreshDrawer 的 mine 假路径全操作数）——
   await t_openItem(f, demo.id);
   await f.page.locator(t_drawerTab('ui-demo')).click();
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('演示标题');
+  await expect(f_demoFrame(f).locator('h1'), "纯函数矩阵全部落地：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
   const stale = await f.page.evaluate(async (demoId) => {
     const root = f_applicationActions();
     const app = root.app, items = root.items;
@@ -457,7 +457,7 @@ test('COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态', {
   assert.equal(stale.guardsExited, true, 'item 空 / 无演示 / 非演示页签守卫早退');
   // 输入：预检网络拒绝（环境夹具：fetch 置拒后立即还原）→ 失败态文案（catch 真 + mine 真）
   await f.page.locator(t_drawerTab('ui-demo')).click();
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('演示标题');
+  await expect(f_demoFrame(f).locator('h1'), "纯函数矩阵全部落地：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
   const networkFailed = await f.page.evaluate(async () => {
     const savedFetch = window.fetch;
     window.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
@@ -482,7 +482,7 @@ test('COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态', {
   assert.equal(silentOnStale, true, '迟到网络失败静默');
   // 输入：重载演示页签恢复内嵌（守卫早退后状态复位核验）
   await f.page.locator(t_drawerTab('ui-demo')).click();
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('演示标题');
+  await expect(f_demoFrame(f).locator('h1'), "纯函数矩阵全部落地：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
 
   // —— refreshDrawer 其余形态：演示页签重建 / JSON 未变剪枝 / 文档仍在重载 / 文档缺席回落
   // （tab 相同 → info；tab 不同 → 占位）/ 空抽屉早退 / 挂载点缺位三态视图 / 详情失败两分支 ——
@@ -490,22 +490,22 @@ test('COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态', {
   const detailNow = JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/status/${demo.id}.json`));
   f.environment.fs.writeTextFile(`${t_BOARD_ROOT}/runtime/status/${demo.id}.json`, JSON.stringify({ ...detailNow, title: '改名后的需求 1' }));
   await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
-  await expect(f.page.locator(t_SEL.drawerHeadTitle)).toHaveText('改名后的需求 1');
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('演示标题');
+  await expect(f.page.locator(t_SEL.drawerHeadTitle), "纯函数矩阵全部落地：f.page.locator(t_SEL.drawerHeadTitle)").toHaveText('改名后的需求 1');
+  await expect(f_demoFrame(f).locator('h1'), "纯函数矩阵全部落地：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
   // 输入：再次刷新（JSON 未变 → 剪枝）仍保留内嵌
   await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('演示标题');
+  await expect(f_demoFrame(f).locator('h1'), "纯函数矩阵全部落地：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
   // 输入：激活 README（doc=README）→ 状态文件 updatedAt 变更 → 刷新（文档仍在 → loadDoc 重载路径）
   await f.page.locator(t_drawerTab('README.md')).click();
-  await expect(f.page.locator(t_SEL.docView)).toContainText('需求 1 的原始描述');
+  await expect(f.page.locator(t_SEL.docView), "纯函数矩阵全部落地：f.page.locator(t_SEL.docView)").toContainText('需求 1 的原始描述');
   const detailAfter = JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/status/${demo.id}.json`));
   f.environment.fs.writeTextFile(`${t_BOARD_ROOT}/runtime/status/${demo.id}.json`, JSON.stringify({ ...detailAfter, updatedAt: '2026-10-02T08:00:00.000Z' }));
   await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
-  await expect(f.page.locator(t_SEL.docView)).toContainText('需求 1 的原始描述');
+  await expect(f.page.locator(t_SEL.docView), "纯函数矩阵全部落地：f.page.locator(t_SEL.docView)").toContainText('需求 1 的原始描述');
   // 输入：删除 README.md → 刷新（文档缺席：tab===cur → f_activateDrawerTab('info')）
   liteFs.unlinkSync(`${t_itemDirectory(demo)}/README.md`);
   await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
-  await expect(f.page.locator(t_drawerTab('info'))).toHaveAttribute('aria-selected', 'true');
+  await expect(f.page.locator(t_drawerTab('info')), "纯函数矩阵全部落地：f.page.locator(t_drawerTab('info'))").toHaveAttribute('aria-selected', 'true');
   // 输入：恢复 README → 激活 README 重建 doc → 切回 info（doc 留存）→ 再删 README → 刷新
   // （文档缺席：tab≠cur → f_showDocPlaceholder 占位路径）
   const readmeText = `# ${demo.id} 改名后的需求 1\n\n## 描述\n\n需求 1 的原始描述。\n\n## 验收标准\n\n- 页面操作符合预期。\n`;
@@ -516,7 +516,7 @@ test('COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态', {
   liteFs.unlinkSync(`${t_itemDirectory(demo)}/README.md`);
   await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
   // 预期 2：说明正文回落占位（f_showDocPlaceholder），页签仍在（固定页签）
-  await expect(f.page.locator(t_SEL.docView)).toContainText('选择上方文档查看');
+  await expect(f.page.locator(t_SEL.docView), "说明正文回落占位（f_showDocPlaceholder），页签仍在（固定页签）：f.page.locator(t_SEL.docView)").toContainText('选择上方文档查看');
   // 输入：空抽屉早退（refreshDrawer / loadUiDemoFrame 的 !id 形态）+ 挂载点缺位三态视图
   await f.page.locator(t_SEL.drawerCloseButton).click();
   const closed = await f.page.evaluate(() => {
@@ -540,8 +540,8 @@ test('COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态', {
   await t_openItem(f, demo.id);
   f.environment.http.injectFault({ phase: 'response', method: 'GET', path: `/api/item/${demo.id}`, status: 500, body: { error: '详情读取故障' }, once: true });
   await f.page.evaluate(() => f_applicationActions().items.refreshDrawer());
-  await expect(f.page.locator(t_SEL.toast)).toContainText('详情读取故障');
-  await expect(f.page.locator(t_SEL.drawerTitle)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.toast), "说明正文回落占位（f_showDocPlaceholder），页签仍在（固定页签）：f.page.locator(t_SEL.toast)").toContainText('详情读取故障');
+  await expect(f.page.locator(t_SEL.drawerTitle), "说明正文回落占位（f_showDocPlaceholder），页签仍在（固定页签）：f.page.locator(t_SEL.drawerTitle)").toHaveCount(0);
   // 输入：详情读取失败 + 切项目（catch 假路径：mine 假 → 静默不关抽屉）
   await t_openItem(f, demo.id);
   f.environment.http.injectFault({ phase: 'response', method: 'GET', path: `/api/item/${demo.id}`, status: 500, body: { error: '详情读取故障' }, once: true });
@@ -561,16 +561,16 @@ test('COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态', {
   // 输入：500 故障回 JSON 错误体（失败原因三元真路 → 服务端 error 文案）
   f.environment.http.injectFault({ phase: 'response', method: 'GET', path: `/api/item/${demo.id}/demo-embed/ui-demo.html`, status: 500, body: { error: '演示文件不存在：ui-demo.html（条目 REQ-20261001-001 目录内未找到）' }, once: true });
   await f.page.locator(t_drawerTab('ui-demo')).click();
-  await expect(f.page.locator('[data-ui-demo-failed]')).toBeVisible();
-  await expect(f.page.locator('[data-ui-demo-failed] .muted')).toContainText('演示文件不存在');
+  await expect(f.page.locator('[data-ui-demo-failed]'), "说明正文回落占位（f_showDocPlaceholder），页签仍在（固定页签）：f.page.locator('[data-ui-demo-failed]')").toBeVisible();
+  await expect(f.page.locator('[data-ui-demo-failed] .muted'), "说明正文回落占位（f_showDocPlaceholder），页签仍在（固定页签）：f.page.locator('[data-ui-demo-failed] .muted')").toContainText('演示文件不存在');
   // 输入：502 故障回非 JSON 字符串体（失败原因三元假路 → 状态码文案）
   f.environment.http.injectFault({ phase: 'response', method: 'GET', path: `/api/item/${demo.id}/demo-embed/ui-demo.html`, status: 502, body: '网关错误文本', once: true });
   await f.page.locator(t_drawerTab('README.md')).click();
   await f.page.locator(t_drawerTab('ui-demo')).click();
-  await expect(f.page.locator('[data-ui-demo-failed] .muted')).toContainText('502');
+  await expect(f.page.locator('[data-ui-demo-failed] .muted'), "说明正文回落占位（f_showDocPlaceholder），页签仍在（固定页签）：f.page.locator('[data-ui-demo-failed] .muted')").toContainText('502');
   // 输入：重试恢复演示，再补 disc 页签形态（|| 右路 paneKey='disc'）
   await f.page.locator('[data-ui-demo-retry]').click();
-  await expect(f_demoFrame(f).locator('h1')).toHaveText('演示标题');
+  await expect(f_demoFrame(f).locator('h1'), "说明正文回落占位（f_showDocPlaceholder），页签仍在（固定页签）：f_demoFrame(f).locator('h1')").toHaveText('演示标题');
   const discShown = await f.page.evaluate(() => {
     HIDDEN_VIEWS.delete('oncall');
     f_renderDrawer();

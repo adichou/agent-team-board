@@ -22,25 +22,25 @@ test('SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑', async t 
   const old = Promise.withResolvers(), current = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'POST', path: '/api/build-publish/config', query: { project: t_PROJECT_ROOT }, phase: 'response', wait: old.promise, once: true });
   try {
-    await expect(f.page.locator('#rtSave')).toBeEnabled();
+    await expect(f.page.locator('#rtSave'), "SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑：f.page.locator('#rtSave')").toBeEnabled();
     await f.page.locator('input[name="releaseTarget"][value="app-store"]').check();
     await f.page.locator('#rtSave').click();
-    await expect(f.page.locator('#rtSave')).toBeDisabled();
+    await expect(f.page.locator('#rtSave'), "SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑：f.page.locator('#rtSave')").toBeDisabled();
     await f.page.locator('#projectSel').selectOption(second);
-    await expect(f.page.locator('#homepageSave')).toBeEnabled();
-    await expect(f.page.locator('input[name="releaseTarget"][value="app-store"]')).toBeEnabled();
-    await expect(f.page.locator('#rtSave')).toBeEnabled();
+    await expect(f.page.locator('#homepageSave'), "SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑：f.page.locator('#homepageSave')").toBeEnabled();
+    await expect(f.page.locator('input[name="releaseTarget"][value="app-store"]'), "SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑：f.page.locator('input[name=\"releaseTarget\"][value=\"app-store\"]')").toBeEnabled();
+    await expect(f.page.locator('#rtSave'), "SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑：f.page.locator('#rtSave')").toBeEnabled();
     await f.page.locator('input[name="releaseTarget"][value="app-store"]').check();
     await f.environment.http.injectFault({ method: 'POST', path: '/api/build-publish/config', query: { project: second }, phase: 'response', wait: current.promise, once: true });
     await f.page.locator('#rtSave').click();
-    await expect.poll(() => f.requests('POST', '/api/build-publish/config').length).toBe(2);
-    await expect(f.page.locator('#rtSave')).toBeDisabled();
+    await expect.poll(() => f.requests('POST', '/api/build-publish/config').length, { message: "SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑：() => f.requests('POST', '/api/build-publish/config').length" }).toBe(2);
+    await expect(f.page.locator('#rtSave'), "SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑：f.page.locator('#rtSave')").toBeDisabled();
     old.resolve();
-    await expect.poll(() => f.requests('POST', '/api/build-publish/config').filter(r => new URLSearchParams(r.query).get('project') === t_PROJECT_ROOT && r.response).length).toBe(1);
-    await expect(f.page.locator('#rtSave')).toBeDisabled();
-    await expect(f.page.locator('input[name="releaseTarget"][value="app-store"]')).toBeChecked();
+    await expect.poll(() => f.requests('POST', '/api/build-publish/config').filter(r => new URLSearchParams(r.query).get('project') === t_PROJECT_ROOT && r.response).length, { message: "SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑：() => f.requests('POST', '/api/build-publish/config').filter(r => new URLSearchParams(r.query).get('project') " }).toBe(1);
+    await expect(f.page.locator('#rtSave'), "SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑：f.page.locator('#rtSave')").toBeDisabled();
+    await expect(f.page.locator('input[name="releaseTarget"][value="app-store"]'), "SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑：f.page.locator('input[name=\"releaseTarget\"][value=\"app-store\"]')").toBeChecked();
     current.resolve();
-    await expect(f.page.locator('#rtSave')).toBeEnabled();
+    await expect(f.page.locator('#rtSave'), "SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑：f.page.locator('#rtSave')").toBeEnabled();
     assert.deepEqual(f.requests('POST', '/api/build-publish/config').map(r => new URLSearchParams(r.query).get('project')), [t_PROJECT_ROOT, second], '两次保存必须分别绑定对应项目');
   } finally { old.resolve(); current.resolve(); }
 });

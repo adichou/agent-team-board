@@ -40,13 +40,13 @@ test('SC-SEARCH-01 单号片段跨类型命中大小写不敏感', async t => {
     await f.page.locator(t_SEL.searchInput).fill(q);
     await f.page.locator(t_SEL.searchInput).press('Enter');
     // 预期 1：REQ 片段命中需求，两个 Bug 单号不出现
-    await expect.poll(() => f_hitIds(f)).toEqual(['REQ-20261001-001']);
+    await expect.poll(() => f_hitIds(f), { message: "REQ 片段命中需求，两个 Bug 单号不出现：() => f_hitIds(f)" }).toEqual(['REQ-20261001-001']);
   }
   // 输入：bug- 片段搜索
   await f.page.locator(t_SEL.searchInput).fill('bug-');
   await f.page.locator(t_SEL.searchInput).press('Enter');
   // 预期 2：bug- 命中归属 Bug 与独立 Bug（大小写不敏感）
-  await expect.poll(() => f_hitIds(f)).toEqual(['BUG-20261001-002', 'BUG-20261001-003']);
+  await expect.poll(() => f_hitIds(f), { message: "bug- 命中归属 Bug 与独立 Bug（大小写不敏感）：() => f_hitIds(f)" }).toEqual(['BUG-20261001-002', 'BUG-20261001-003']);
   // 预期 3：条目命中行含 type/title/status（页面行 title 属性带单号与标题）
   const titles = await f.page.locator('#searchFeedback .hit-row.item').evaluateAll(nodes => nodes.map(n => n.getAttribute('title')));
   for (const t of titles) assert.ok(/BUG-20261001-\d{3}/.test(t), `命中行应带单号与标题：${t}`);
@@ -64,7 +64,7 @@ test('SC-SEARCH-02 标题关键词跨类型精确命中', async t => {
   ]));
   await f.page.locator(t_SEL.searchInput).fill('验证码');
   await f.page.locator(t_SEL.searchInput).press('Enter');
-  await expect.poll(() => f_hitIds(f)).toEqual(['REQ-20261001-001', 'BUG-20261001-002']);
+  await expect.poll(() => f_hitIds(f), { message: "SC-SEARCH-02 标题关键词跨类型精确命中：() => f_hitIds(f)" }).toEqual(['REQ-20261001-001', 'BUG-20261001-002']);
 });
 
 /** 场景：文档正文命中返回 id/name/line/text——README 正文与 design.md 两处同词双命中。
@@ -83,14 +83,14 @@ test('SC-SEARCH-03 文档双命中结构与行号正文', async t => {
   await f.page.locator(t_SEL.searchInput).fill(f_ZEBRA);
   await f.page.locator(t_SEL.searchInput).press('Enter');
   // 预期 1：两份文档命中该条目，文档名恰为 README.md 与 design.md
-  await expect.poll(() => f.page.locator('#searchFeedback .hit-row.doc').count(), { timeout: 5_000 }).toBe(2);
+  await expect.poll(() => f.page.locator('#searchFeedback .hit-row.doc').count(), { timeout: 5_000 , message: "两份文档命中该条目，文档名恰为 README.md 与 design.md：() => f.page.locator('#searchFeedback .hit-row.doc').count()"}).toBe(2);
   const docs = await f.page.locator('#searchFeedback .hit-row.doc').evaluateAll(nodes => nodes.map(n => ({ id: n.dataset.hitId, doc: n.dataset.hitDoc, title: n.getAttribute('title') })));
   assert.deepEqual(docs.map(d => `${d.id}/${d.doc}`).sort(), ['REQ-20261001-001/README.md', 'REQ-20261001-001/design.md'], `应双文档命中：${JSON.stringify(docs)}`);
   // 预期 2：行号与关键词正文可见（title 形如「单号 / 文档名:行号」且行号为 1 起整数）
   for (const d of docs) {
     const line = Number(d.title.split(':').pop());
     assert.ok(Number.isInteger(line) && line >= 1, `命中行号应为 1 起整数：${d.title}`);
-    await expect(f.page.locator('#searchFeedback .hit-row.doc').filter({ hasText: d.doc.split('/')[1] || d.doc })).toContainText(f_ZEBRA);
+    await expect(f.page.locator('#searchFeedback .hit-row.doc').filter({ hasText: d.doc.split('/')[1] || d.doc }), "行号与关键词正文可见（title 形如「单号 / 文档名:行号」且行号为 1 起整数）：f.page.locator('#searchFeedback .hit-row.doc').filter({ hasText: d.doc.split('/')[1] || d.doc })").toContainText(f_ZEBRA);
   }
   // 直调独立事实源：响应 docs 结构逐条含 id/name/line/text
   const j = await f_searchReq(f, f_ZEBRA);
@@ -115,7 +115,7 @@ test('SC-SEARCH-04 H1 不算内容命中', async t => {
   await f.page.locator(t_SEL.searchInput).fill('BUG-20261001-001');
   await f.page.locator(t_SEL.searchInput).press('Enter');
   // 预期 1：条目桶命中该 Bug
-  await expect.poll(() => f_hitIds(f)).toEqual(['BUG-20261001-001']);
+  await expect.poll(() => f_hitIds(f), { message: "条目桶命中该 Bug：() => f_hitIds(f)" }).toEqual(['BUG-20261001-001']);
   // 预期 2：文档桶零命中（H1 是标题冗余）
   assert.equal(await f.page.locator('#searchFeedback .hit-row.doc').count(), 0, '搜单号不得把 README 顶行顶成内容命中');
 });
@@ -184,7 +184,7 @@ test('SC-SEARCH-07 每类五十条截断与页面提示', async t => {
   await f.page.locator(t_SEL.searchInput).fill('zzmatch');
   await f.page.locator(t_SEL.searchInput).press('Enter');
   // 预期 2：反馈条出现截断提示（文件桶页面展示未接线，提示为该口径的页面可见面）
-  await expect(f.page.locator(t_SEL.searchFeedback)).toContainText('仅显示部分结果');
+  await expect(f.page.locator(t_SEL.searchFeedback), "反馈条出现截断提示（文件桶页面展示未接线，提示为该口径的页面可见面）：f.page.locator(t_SEL.searchFeedback)").toContainText('仅显示部分结果');
 });
 
 /** 场景：未初始化看板的项目仍可搜项目文件，items/docs 为空（直调第二项目根）。

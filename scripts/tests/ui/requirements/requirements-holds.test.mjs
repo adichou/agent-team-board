@@ -29,18 +29,18 @@ test('SC-REQ-HOLD-01 人工决策聚合卡与时间线', async t => {
   // 输入：① 在需求页看聚合卡（未答数、复工按钮）
   const card = f.page.locator(f_CARD);
   // 预期 1：卡显示「未答 2/2」，有未答时复工按钮禁用
-  await expect(card).toBeVisible();
-  await expect(card).toContainText('未答 2/2');
-  await expect(card.locator(t_SEL.holdResumeButton)).toBeDisabled();
+  await expect(card, "卡显示「未答 2/2」，有未答时复工按钮禁用：card").toBeVisible();
+  await expect(card, "卡显示「未答 2/2」，有未答时复工按钮禁用：card").toContainText('未答 2/2');
+  await expect(card.locator(t_SEL.holdResumeButton), "卡显示「未答 2/2」，有未答时复工按钮禁用：card.locator(t_SEL.holdResumeButton)").toBeDisabled();
   // 输入：② 点「查看进展记录」展开时间线
   await card.locator(t_SEL.holdTimelineToggle).click();
   // 预期 2：时间线展开可见受阻原因「等待产品决策」，按钮变「收起记录」
-  await expect(card).toContainText('等待产品决策');
-  await expect(card.locator(t_SEL.holdTimelineToggle)).toHaveText('收起记录');
+  await expect(card, "时间线展开可见受阻原因「等待产品决策」，按钮变「收起记录」：card").toContainText('等待产品决策');
+  await expect(card.locator(t_SEL.holdTimelineToggle), "时间线展开可见受阻原因「等待产品决策」，按钮变「收起记录」：card.locator(t_SEL.holdTimelineToggle)").toHaveText('收起记录');
   // 输入：③ 再收起
   await card.locator(t_SEL.holdTimelineToggle).click();
   // 预期 3：时间线可收起，按钮恢复「查看进展记录」
-  await expect(card.locator(t_SEL.holdTimelineToggle)).toHaveText('查看进展记录');
+  await expect(card.locator(t_SEL.holdTimelineToggle), "时间线可收起，按钮恢复「查看进展记录」：card.locator(t_SEL.holdTimelineToggle)").toHaveText('查看进展记录');
 });
 
 /** 场景：部分答复存为草稿（答复与说明去空格落盘、复工仍禁用），重开面板回显已存草稿并直达首个未答、进度常驻。单号 REQ-20261021-001。 单号 REQ-20260919-002（来源 req-20260919-002.test.mjs）。 */
@@ -50,30 +50,30 @@ test('SC-REQ-HOLD-02 部分答复保存草稿与重开', async t => {
   // 输入：① 点聚合卡「作答」
   await f.page.locator(f_CARD).locator(t_SEL.holdAnswerButton).click();
   // 预期 1：作答面板打开（q1 问题可见）
-  await expect(f.page.locator(t_holdQuestion('q1'))).toBeVisible();
+  await expect(f.page.locator(t_holdQuestion('q1')), "作答面板打开（q1 问题可见）：f.page.locator(t_holdQuestion('q1'))").toBeVisible();
   // 输入：② q1 答「  Bearer 令牌 」、补充说明「  仅内部访问  」（q2 留空）；③ 点保存
   await f.page.locator(t_holdQuestion('q1')).fill('  Bearer 令牌  ');
   await f.page.locator(t_holdQuestionNote('q1')).fill('  仅内部访问  ');
   await f.page.locator(t_holdQuestionNote('q2')).fill('只有说明的空答复不保存');
   await f.page.locator(t_SEL.holdPanelSave).click();
   // 预期 2：保存提示「尚缺 1 项」，holds.json 中 q1 答复/说明均去首尾空格落盘
-  await expect(f.page.locator(t_SEL.holdPanelMessage)).toContainText('尚缺 1 项');
+  await expect(f.page.locator(t_SEL.holdPanelMessage), "保存提示「尚缺 1 项」，holds.json 中 q1 答复/说明均去首尾空格落盘：f.page.locator(t_SEL.holdPanelMessage)").toContainText('尚缺 1 项');
   assert.equal(f_holdRecord(f).questions[0].answer, 'Bearer 令牌', '部分答复保存草稿与重开');
   assert.equal(f_holdRecord(f).questions[0].note, '仅内部访问', '部分答复保存草稿与重开');
   assert.deepEqual(JSON.parse(f.requests('POST', `/api/hold/${f_HELD.id}/answer`)[0].body), { answers: [{ q: 'q1', text: 'Bearer 令牌', note: '仅内部访问' }] }, '保存载荷应归一且过滤空白问题');
   assert.equal(f.requests('POST', `/api/hold/${f_HELD.id}/answer`).length, 1, '部分作答仅保存一次');
   assert.equal(f.requests('POST', `/api/hold/${f_HELD.id}/resume`).length, 0, '草稿保存不能隐式复工');
   // 预期 3：仍有未答，复工按钮保持禁用
-  await expect(f.page.locator(f_CARD).locator(t_SEL.holdResumeButton)).toBeDisabled();
+  await expect(f.page.locator(f_CARD).locator(t_SEL.holdResumeButton), "仍有未答，复工按钮保持禁用：f.page.locator(f_CARD).locator(t_SEL.holdResumeButton)").toBeDisabled();
   // 输入：④ 取消面板、展开卡片再重新点「作答」
   await f.page.locator(t_SEL.holdPanelCancel).click();
   await f.page.locator(f_CARD).locator(t_SEL.holdFoldButton).click();
-  await expect(f.page.locator(f_CARD)).toContainText('接口采用哪种鉴权');
+  await expect(f.page.locator(f_CARD), "仍有未答，复工按钮保持禁用：f.page.locator(f_CARD)").toContainText('接口采用哪种鉴权');
   await f.page.locator(f_CARD).locator(t_SEL.holdAnswerButton).click();
   // 预期 4：重开面板 q1 保留已存草稿
-  await expect(f.page.locator(t_holdQuestion('q1'))).toHaveValue('Bearer 令牌');
+  await expect(f.page.locator(t_holdQuestion('q1')), "重开面板 q1 保留已存草稿：f.page.locator(t_holdQuestion('q1'))").toHaveValue('Bearer 令牌');
   // 预期 5：进度条常驻显示「未答 1/2」（部分作答后仍可见）
-  await expect(f.page.locator('#holdProgress .hold-progress-pill')).toHaveText('未答 1/2');
+  await expect(f.page.locator('#holdProgress .hold-progress-pill'), "进度条常驻显示「未答 1/2」（部分作答后仍可见）：f.page.locator('#holdProgress .hold-progress-pill')").toHaveText('未答 1/2');
   // 预期 6：答复框随内容增高（输入长文本后行高变大，auto-grow）
   const before = await f.page.locator(t_holdQuestion('q2')).evaluate(el => el.getBoundingClientRect().height);
   await f.page.locator(t_holdQuestion('q2')).fill('多行答复第一行\n多行答复第二行\n多行答复第三行');
@@ -91,21 +91,21 @@ test('SC-REQ-HOLD-03 答齐决策复工回计划', async t => {
   await f.page.locator(t_holdQuestion('q2')).fill('兼容 v2');
   await f.page.locator(t_SEL.holdPanelSave).click();
   // 预期 1：答齐后保存提示「决策已齐备」
-  await expect(f.page.locator(t_SEL.holdPanelMessage)).toContainText('决策已齐备');
+  await expect(f.page.locator(t_SEL.holdPanelMessage), "答齐后保存提示「决策已齐备」：f.page.locator(t_SEL.holdPanelMessage)").toContainText('决策已齐备');
   // 输入：② 取消面板
   await f.page.locator(t_SEL.holdPanelCancel).click();
   // 预期 2：复工按钮启用
-  await expect(f.page.locator(f_CARD).locator(t_SEL.holdResumeButton)).toBeEnabled();
+  await expect(f.page.locator(f_CARD).locator(t_SEL.holdResumeButton), "复工按钮启用：f.page.locator(f_CARD).locator(t_SEL.holdResumeButton)").toBeEnabled();
   // 输入：③ 点「复工」
   await f.page.locator(f_CARD).locator(t_SEL.holdResumeButton).click();
   // 预期 3：复工后条目回 planned、认领清空，holds.json 状态转 resumed，聚合卡消失
-  await expect.poll(() => t_readState(f, f_HELD.id).status).toBe('planned');
+  await expect.poll(() => t_readState(f, f_HELD.id).status, { message: "复工后条目回 planned、认领清空，holds.json 状态转 resumed，聚合卡消失：() => t_readState(f, f_HELD.id).status" }).toBe('planned');
   assert.equal(t_readState(f, f_HELD.id).owner, null, '答齐决策复工回计划');
   assert.equal(f_holdRecord(f).state, 'resumed', '答齐决策复工回计划');
   assert.equal(t_readState(f, f_HELD.id).history.at(-1).to, 'planned', '复工应追加计划流转历史');
   assert.match(t_readState(f, f_HELD.id).history.at(-1).note, /待人工决策复工/, '复工历史应携带决策补齐原因');
   assert.equal(f.environment.git.t_log().length, 0, '决策保存与复工不产生Git提交');
-  await expect(f.page.locator(f_CARD)).toHaveCount(0);
+  await expect(f.page.locator(f_CARD), "复工后条目回 planned、认领清空，holds.json 状态转 resumed，聚合卡消失：f.page.locator(f_CARD)").toHaveCount(0);
   // 预期 4：决策留痕 decisions/<id>.md 生成
   assert.ok(f.environment.fs.exists(`${t_BOARD_ROOT}/runtime/holds/decisions/${f_HELD.id}.md`), '决策留痕 decisions/<id>.md 生成');
 });
@@ -119,7 +119,7 @@ test('SC-REQ-HOLD-04 空答复拒绝保存', async t => {
   await f.page.locator(t_holdQuestion('q1')).fill('   ');
   await f.page.locator(t_SEL.holdPanelSave).click();
   // 预期 1：面板提示「请至少填写一项」
-  await expect(f.page.locator(t_SEL.holdPanelMessage)).toContainText('请至少填写一项');
+  await expect(f.page.locator(t_SEL.holdPanelMessage), "面板提示「请至少填写一项」：f.page.locator(t_SEL.holdPanelMessage)").toContainText('请至少填写一项');
   // 预期 2：不发出保存 POST，决策记录保持未答
   assert.equal(f.requests('POST', `/api/hold/${f_HELD.id}/answer`).length, 0, '不发出保存 POST，决策记录保持未答');
   assert.equal(f_holdRecord(f).questions[0].answer, null, '空答复拒绝保存');
@@ -134,12 +134,12 @@ test('SC-REQ-HOLD-05 决策读取失败重试', async t => {
   // 输入：② 点「作答」打开面板（读取失败）
   await f.page.locator(f_CARD).locator(t_SEL.holdAnswerButton).click();
   // 预期 1：失败时错误文案可见、问题表单隐藏
-  await expect(f.page.locator(t_SEL.holdPanelError)).toContainText('决策读取故障');
-  await expect(f.page.locator(t_SEL.holdForm)).toBeHidden();
+  await expect(f.page.locator(t_SEL.holdPanelError), "失败时错误文案可见、问题表单隐藏：f.page.locator(t_SEL.holdPanelError)").toContainText('决策读取故障');
+  await expect(f.page.locator(t_SEL.holdForm), "失败时错误文案可见、问题表单隐藏：f.page.locator(t_SEL.holdForm)").toBeHidden();
   // 输入：③ 点面板内重试
   await f.page.locator(t_SEL.holdPanelRetry).click();
   // 预期 2：重试后问题列表恢复显示
-  await expect(f.page.locator(t_holdQuestion('q1'))).toBeVisible();
+  await expect(f.page.locator(t_holdQuestion('q1')), "重试后问题列表恢复显示：f.page.locator(t_holdQuestion('q1'))").toBeVisible();
 });
 
 /** 场景：答复保存失败保留输入草稿且 holds.json 不变，重试后答复落盘。单号 REQ-20261021-001。 */
@@ -153,13 +153,13 @@ test('SC-REQ-HOLD-06 决策保存失败保留输入', async t => {
   await f.page.locator(t_holdQuestion('q1')).fill('保存草稿');
   await f.page.locator(t_SEL.holdPanelSave).click();
   // 预期 1：失败时错误可见且输入框保留草稿、holds.json 不变
-  await expect(f.page.locator(t_SEL.holdPanelMessage)).toContainText('决策保存故障');
-  await expect(f.page.locator(t_holdQuestion('q1'))).toHaveValue('保存草稿');
+  await expect(f.page.locator(t_SEL.holdPanelMessage), "失败时错误可见且输入框保留草稿、holds.json 不变：f.page.locator(t_SEL.holdPanelMessage)").toContainText('决策保存故障');
+  await expect(f.page.locator(t_holdQuestion('q1')), "失败时错误可见且输入框保留草稿、holds.json 不变：f.page.locator(t_holdQuestion('q1'))").toHaveValue('保存草稿');
   assert.equal(f_holdRecord(f).questions[0].answer, null, '决策保存失败保留输入');
   // 输入：③ 再次点保存重试
   await f.page.locator(t_SEL.holdPanelSave).click();
   // 预期 2：重试后提示「尚缺 1 项」，q1 答复落盘
-  await expect(f.page.locator(t_SEL.holdPanelMessage)).toContainText('尚缺 1 项');
+  await expect(f.page.locator(t_SEL.holdPanelMessage), "重试后提示「尚缺 1 项」，q1 答复落盘：f.page.locator(t_SEL.holdPanelMessage)").toContainText('尚缺 1 项');
   assert.equal(f_holdRecord(f).questions[0].answer, '保存草稿', '决策保存失败保留输入');
 });
 
@@ -171,10 +171,10 @@ test('SC-REQ-HOLD-07 未答决策确认完成的取消与强制留痕', async t 
   await t_lane(f, 'developing');
   await t_openItem(f, f_HELD.id);
   // 预期 1：有未答决策时「移入计划」动作禁用
-  await expect(f.page.locator(t_drawerAct('planned'))).toBeDisabled();
+  await expect(f.page.locator(t_drawerAct('planned')), "有未答决策时「移入计划」动作禁用：f.page.locator(t_drawerAct('planned'))").toBeDisabled();
   // 输入：② 点「确认完成」→ 确认框显示「2 项决策未答」→ 点「取消」
   await f.page.locator(t_drawerAct('done')).click();
-  await expect(f.page.locator('.confirm-box')).toContainText('2 项决策未答');
+  await expect(f.page.locator('.confirm-box'), "有未答决策时「移入计划」动作禁用：f.page.locator('.confirm-box')").toContainText('2 项决策未答');
   await f.page.locator('.confirm-box').getByRole('button', { name: '取消', exact: true }).click();
   // 预期 2：取消路径零状态 POST
   assert.equal(f.requests('POST', `/api/item/${f_HELD.id}/status`).length, 0, '取消路径零状态 POST');
@@ -182,7 +182,7 @@ test('SC-REQ-HOLD-07 未答决策确认完成的取消与强制留痕', async t 
   await f.page.locator(t_drawerAct('done')).click();
   await f.page.locator('.confirm-box').getByRole('button', { name: '仍要确认完成', exact: true }).click();
   // 预期 3：强制路径条目转 done，请求体携带 force:true
-  await expect.poll(() => t_readState(f, f_HELD.id).status).toBe('done');
+  await expect.poll(() => t_readState(f, f_HELD.id).status, { message: "强制路径条目转 done，请求体携带 force:true：() => t_readState(f, f_HELD.id).status" }).toBe('done');
   assert.equal(JSON.parse(f.requests('POST', `/api/item/${f_HELD.id}/status`)[0].body).force, true, '未答决策确认完成的取消与强制留痕');
   // 预期 4：决策记录闭环（state=closed-done）
   assert.equal(f_holdRecord(f).state, 'closed-done', '决策记录闭环（state=closed-done）');
@@ -194,11 +194,11 @@ test('SC-REQ-HOLD-08 决策聚合读取失败及重试', async t => {
   // 一次性 503「聚合读取故障」
   const f = await f_openHeldBoard(t, { faults: [{ method: 'GET', path: '/api/holds', status: 503, body: { error: '聚合读取故障' }, once: true }] });
   // 预期 1：错误只出现在聚合区（需求列表本身仍可用）
-  await expect(f.page.locator(t_SEL.holdArea)).toContainText('聚合读取故障');
+  await expect(f.page.locator(t_SEL.holdArea), "错误只出现在聚合区（需求列表本身仍可用）：f.page.locator(t_SEL.holdArea)").toContainText('聚合读取故障');
   // 输入：② 点聚合区重试
   await f.page.locator(t_SEL.holdAreaRetry).click();
   // 预期 2：重试后聚合卡恢复显示
-  await expect(f.page.locator(f_CARD)).toBeVisible();
+  await expect(f.page.locator(f_CARD), "重试后聚合卡恢复显示：f.page.locator(f_CARD)").toBeVisible();
 });
 
 /**
@@ -262,19 +262,19 @@ test('SC-REQ-HOLD-11 旧项目清单迟到隔离', async t => {
     fs.writeFileSync(`${other}/agent-team-board/runtime/holds/holds.json`, JSON.stringify(holds));
     fs.writeFileSync(t_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [t_PROJECT_ROOT, other] }));
   } });
-  await expect(f.page.locator(f_CARD)).toBeVisible();
+  await expect(f.page.locator(f_CARD), "SC-REQ-HOLD-11 旧项目清单迟到隔离：f.page.locator(f_CARD)").toBeVisible();
   const gate = Promise.withResolvers();
   const reads = f.requests('GET', '/api/holds').length;
   const completed = f.requests('GET', '/api/holds').filter(r => new URLSearchParams(r.query).get('project') === t_PROJECT_ROOT && r.response).length;
   await f.environment.http.injectFault({ method: 'GET', path: '/api/holds', query: { project: t_PROJECT_ROOT }, phase: 'response', wait: gate.promise, once: true });
   try {
-    await expect.poll(() => f.requests('GET', '/api/holds').length, { timeout: 6_000 }).toBeGreaterThan(reads);
+    await expect.poll(() => f.requests('GET', '/api/holds').length, { timeout: 6_000 , message: "SC-REQ-HOLD-11 旧项目清单迟到隔离：() => f.requests('GET', '/api/holds').length"}).toBeGreaterThan(reads);
     await f.page.locator('#projectSel').selectOption(other);
-    await expect(f.page.locator(f_CARD)).toContainText('第二项目问题');
+    await expect(f.page.locator(f_CARD), "SC-REQ-HOLD-11 旧项目清单迟到隔离：f.page.locator(f_CARD)").toContainText('第二项目问题');
     gate.resolve();
-    await expect.poll(() => f.requests('GET', '/api/holds').filter(r => new URLSearchParams(r.query).get('project') === t_PROJECT_ROOT && r.response).length).toBe(completed + 1);
-    await expect(f.page.locator(f_CARD)).toContainText('第二项目问题');
-    await expect(f.page.locator('#projectSel')).toHaveValue(other);
+    await expect.poll(() => f.requests('GET', '/api/holds').filter(r => new URLSearchParams(r.query).get('project') === t_PROJECT_ROOT && r.response).length, { message: "SC-REQ-HOLD-11 旧项目清单迟到隔离：() => f.requests('GET', '/api/holds').filter(r => new URLSearchParams(r.query).get('project') === t_PROJECT_RO" }).toBe(completed + 1);
+    await expect(f.page.locator(f_CARD), "SC-REQ-HOLD-11 旧项目清单迟到隔离：f.page.locator(f_CARD)").toContainText('第二项目问题');
+    await expect(f.page.locator('#projectSel'), "SC-REQ-HOLD-11 旧项目清单迟到隔离：f.page.locator('#projectSel')").toHaveValue(other);
     assert.equal(f.requests('POST', /./).length, 0, '切换与迟到读取不能写入决策');
   } finally { gate.resolve(); }
 });
@@ -293,15 +293,15 @@ test('SC-REQ-HOLD-12 正式命令页作废声明', async t => {
   await t_pickCommand(f, 'hold cancel');
   await f.page.locator('.cmd-params input').first().fill(f_HELD.id);
   await f.page.locator('#cmdRun').click();
-  await expect(f.page.locator('.cmd-outwrap')).toContainText('成功 · 退出码 0');
+  await expect(f.page.locator('.cmd-outwrap'), "SC-REQ-HOLD-12 正式命令页作废声明：f.page.locator('.cmd-outwrap')").toContainText('成功 · 退出码 0');
   assert.equal(f_holdRecord(f).state, 'cancelled', '作废声明应独立落为cancelled');
   assert.deepEqual(t_readState(f, f_HELD.id), before, '作废不得改写条目状态、认领或历史');
   await f.page.locator('#cmdRun').click();
-  await expect(f.page.locator('.cmd-outwrap')).toContainText('失败');
-  await expect(f.page.locator('.cmd-outwrap')).toContainText('没有活动中的待人工决策声明');
+  await expect(f.page.locator('.cmd-outwrap'), "SC-REQ-HOLD-12 正式命令页作废声明：f.page.locator('.cmd-outwrap')").toContainText('失败');
+  await expect(f.page.locator('.cmd-outwrap'), "SC-REQ-HOLD-12 正式命令页作废声明：f.page.locator('.cmd-outwrap')").toContainText('没有活动中的待人工决策声明');
   for (let read = 0; read < 2; read++) {
     await f.page.locator('[data-view="status"]').first().click();
-    await expect(f.page.locator(f_CARD)).toHaveCount(0);
+    await expect(f.page.locator(f_CARD), "SC-REQ-HOLD-12 正式命令页作废声明：f.page.locator(f_CARD)").toHaveCount(0);
     assert.deepEqual(t_readState(f, f_HELD.id), before, '重读不得改变条目');
   }
   assert.deepEqual(f.environment.git.t_log(), commits, '决策作废和重读不产生Git提交');
@@ -317,17 +317,17 @@ test('SC-REQ-HOLD-12 正式命令页作废声明', async t => {
 test('SC-REQ-HOLD-13 空记录资格与缺失确认查询', async t => {
   // 输入：【文件】空看板；【界面】查看需求及任务页，再用confirm show查询REQ-20990101-999。
   const f = await t_openReqBoard(t);
-  await expect(f.page.locator('[data-hold-id]')).toHaveCount(0);
+  await expect(f.page.locator('[data-hold-id]'), "SC-REQ-HOLD-13 空记录资格与缺失确认查询：f.page.locator('[data-hold-id]')").toHaveCount(0);
   await f.page.getByRole('button', { name: '任务', exact: true }).click();
-  await expect(f.page.locator('[data-confirm-card]')).toHaveCount(0);
-  await expect(f.page.locator('#confirmForm')).toBeHidden();
+  await expect(f.page.locator('[data-confirm-card]'), "SC-REQ-HOLD-13 空记录资格与缺失确认查询：f.page.locator('[data-confirm-card]')").toHaveCount(0);
+  await expect(f.page.locator('#confirmForm'), "SC-REQ-HOLD-13 空记录资格与缺失确认查询：f.page.locator('#confirmForm')").toBeHidden();
   await f.page.getByRole('button', { name: '命令', exact: true }).click();
   await f.page.locator('#commandsView [data-tab="all"]').click();
   await t_pickCommand(f, 'confirm show');
   await f.page.locator('.cmd-params input').first().fill('REQ-20990101-999');
   await f.page.locator('#cmdRun').click();
-  await expect(f.page.locator('.cmd-outwrap')).toContainText('失败');
-  await expect(f.page.locator('.cmd-outwrap')).toContainText(/没有|不存在|未找到/);
+  await expect(f.page.locator('.cmd-outwrap'), "SC-REQ-HOLD-13 空记录资格与缺失确认查询：f.page.locator('.cmd-outwrap')").toContainText('失败');
+  await expect(f.page.locator('.cmd-outwrap'), "SC-REQ-HOLD-13 空记录资格与缺失确认查询：f.page.locator('.cmd-outwrap')").toContainText(/没有|不存在|未找到/);
   assert.equal(f.requests('POST', /\/api\/(hold|confirms)\//).length, 0, '不存在记录不能发起作答、确认或差异操作');
   assert.equal(f.environment.git.t_log().length, 0, '空记录浏览不能产生Git提交');
 });
@@ -340,10 +340,10 @@ test('SC-REQ-HOLD-14 holds 聚合响应无暂扣汇总字段', async t => {
   // 输入：种子受阻条目（holds.json 一条 holding 记录）
   const f = await f_openHeldBoard(t);
   // 预期 1：聚合区渲染受阻卡（原口径功能面正常）
-  await expect(f.page.locator(f_CARD)).toBeVisible();
+  await expect(f.page.locator(f_CARD), "聚合区渲染受阻卡（原口径功能面正常）：f.page.locator(f_CARD)").toBeVisible();
   // 输入：刷新正式页面，观察页面发出的聚合读取
   await f.page.reload();
-  await expect.poll(() => f.requests('GET', '/api/holds').filter(call => call.serverResponse).length).toBeGreaterThan(0);
+  await expect.poll(() => f.requests('GET', '/api/holds').filter(call => call.serverResponse).length, { message: "聚合区渲染受阻卡（原口径功能面正常）：() => f.requests('GET', '/api/holds').filter(call => call.serverResponse).length" }).toBeGreaterThan(0);
   const r = f.requests('GET', '/api/holds').find(call => call.serverResponse).serverResponse;
   // 预期 2：200 JSON 且为 items 清单原口径
   assert.equal(r.status, 200, '聚合接口应 200');

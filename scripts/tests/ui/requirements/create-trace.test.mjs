@@ -27,9 +27,9 @@ test('SC-REQ-TRACE-01 创建留痕提交范围与徽标', async t => {
   await f.page.locator(t_SEL.newButton).click();
   await f.page.locator(t_SEL.newTitleInput).fill('留痕验证需求');
   await f.page.locator(t_SEL.newSubmitButton).click();
-  await expect(f.page.locator(t_SEL.toast)).toContainText('已创建');
+  await expect(f.page.locator(t_SEL.toast), "SC-REQ-TRACE-01 创建留痕提交范围与徽标：f.page.locator(t_SEL.toast)").toContainText('已创建');
   const reqId = (await f.page.locator(t_SEL.toast).innerText()).match(/(REQ-\d{8}-\d{3})/)[1];
-  await expect(t_row(f, reqId)).toBeVisible();
+  await expect(t_row(f, reqId), "SC-REQ-TRACE-01 创建留痕提交范围与徽标：t_row(f, reqId)").toBeVisible();
   // 预期 1：恰一次新提交，subject 为「doc: 创建条目 <单号> 标题」形态且带单号
   const log = f.environment.git.t_log();
   assert.equal(log.length, before + 1, `创建应恰产生一次提交（前 ${before}，现 ${log.length}）`);
@@ -45,10 +45,10 @@ test('SC-REQ-TRACE-01 创建留痕提交范围与徽标', async t => {
   await f.page.locator(t_SEL.newTypeSelect).selectOption('bug');
   await f.page.locator(t_SEL.newTitleInput).fill('留痕验证缺陷');
   await f.page.locator(t_SEL.newSubmitButton).click();
-  await expect(f.page.locator('#reqList .req-row[data-id^="BUG-"]').first()).toBeVisible();
+  await expect(f.page.locator('#reqList .req-row[data-id^="BUG-"]').first(), "pathspec 仅新条目目录——范围外脏改动（他条目 README 与板外 docs/notes.md）不入提交：f.page.locator('#reqList .req-row[data-id^=\"BUG-\"]').first()").toBeVisible();
   const bugCreation = f.environment.git.t_log().at(-1);
   const bugId = bugCreation.subject.match(/(BUG-\d{8}-\d{3})/)[1];
-  await expect(t_row(f, bugId)).toBeVisible();
+  await expect(t_row(f, bugId), "pathspec 仅新条目目录——范围外脏改动（他条目 README 与板外 docs/notes.md）不入提交：t_row(f, bugId)").toBeVisible();
   // 预期 3：Bug 创建同口径——新提交 subject 带单号，pathspec 仅 bugs 条目目录
   assert.match(bugCreation.subject, new RegExp(`^doc: 创建条目 ${bugId}`), `Bug 创建提交主题应带单号：${bugCreation.subject}`);
   for (const p of bugCreation.paths) {

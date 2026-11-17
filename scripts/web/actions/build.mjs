@@ -211,10 +211,6 @@ function f_createBuildActions(components) {
     i_refreshWorkspaceApps(); // BUG-20260913-005：宿主探测预热（fire-and-forget，loaded 后为 no-op）
     if (!state.data || changed) {
       await refresh();
-      if (state.pendingRestore && state.phase === 'ready') {
-        applyPendingRestore();
-        render();
-      }
       return;
     }
     if (!state.rendered) render();
@@ -467,6 +463,8 @@ function f_createBuildActions(components) {
       if (!state.selVerId || !ids.has(state.selVerId)) {
         state.selVerId = (data.versions || [])[0]?.id || null;
       }
+      // 成功读取统一消费暂存快照，首次失败后的页面重试也能恢复原浏览位置。
+      applyPendingRestore();
     } catch (e) {
       state.phase = state.data ? 'ready' : 'error';
       state.error = e.message;
@@ -2371,6 +2369,8 @@ function f_createBuildActions(components) {
       : (snap.step && LEGACY_STEP_KEY[snap.step]) || 'plan';
     state.logBranch = typeof snap.logBranch === 'string' ? snap.logBranch : null;
     state.pendingRestore = null;
+    // 失败启动期间可能已保存默认态；恢复成功后沿统一写者更新快照，保证再次刷新仍可恢复。
+    components.notifyState?.();
     if (state.tab === 'branches' && !state.branches) loadBranches();
     if (state.logBranch) selectBranch(state.logBranch);
   }

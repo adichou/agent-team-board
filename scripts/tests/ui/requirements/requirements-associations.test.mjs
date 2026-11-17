@@ -20,14 +20,14 @@ test('SC-REQ-ASSOC-01 待测试报告元信息与无提交标记', async t => {
   // 输入：① 切「待测试」档看列表行
   await t_lane(f, 'confirming');
   // 预期 1：列表行展示认领者 codex
-  await expect(t_row(f, a.id)).toContainText('codex');
+  await expect(t_row(f, a.id), "列表行展示认领者 codex：t_row(f, a.id)").toContainText('codex');
   // 输入：② 点开条目详情抽屉
   await t_openItem(f, a.id);
   // 预期 2：详情展示覆盖率 85% 与待人工测试提示
-  await expect(f.page.locator(t_SEL.drawer)).toContainText('85%');
-  await expect(f.page.locator(t_SEL.drawer)).toContainText('请人工测试');
+  await expect(f.page.locator(t_SEL.drawer), "详情展示覆盖率 85% 与待人工测试提示：f.page.locator(t_SEL.drawer)").toContainText('85%');
+  await expect(f.page.locator(t_SEL.drawer), "详情展示覆盖率 85% 与待人工测试提示：f.page.locator(t_SEL.drawer)").toContainText('请人工测试');
   // 预期 3：无关联提交时明确「未提交」
-  await expect(f.page.locator(t_SEL.drawer)).toContainText('未提交');
+  await expect(f.page.locator(t_SEL.drawer), "无关联提交时明确「未提交」：f.page.locator(t_SEL.drawer)").toContainText('未提交');
 });
 
 /** 场景：已完成条目列表行展示关联 Git 提交徽标（dev 到待测试自动提交与快照归因提交同链路呈现），双击徽标复制完整 hash 且不误开详情。单号 REQ-20261021-001。 单号 BUG-20260912-003（来源 bug-commit-hash-display-20260912-003.test.mjs）。 单号 BUG-20260910-014（来源 commit-ui-20260910-014.test.mjs）。 单号 REQ-20260911-009（来源 dev-flow-20260911-009.test.mjs）。 */
@@ -43,15 +43,15 @@ test('SC-REQ-ASSOC-02 关联 Git 提交号展示及复制', async t => {
   await t_lane(f, 'done');
   const hash = f.environment.git.t_log()[0].hash;
   // 预期 1：徽标 data-copy-hash 等于真实提交 hash
-  await expect(t_row(f, a.id).locator(t_SEL.commitHashBadge)).toHaveAttribute('data-copy-hash', hash);
+  await expect(t_row(f, a.id).locator(t_SEL.commitHashBadge), "徽标 data-copy-hash 等于真实提交 hash：t_row(f, a.id).locator(t_SEL.commitHashBadge)").toHaveAttribute('data-copy-hash', hash);
   // 预期 1b：关联提交主题含条目单号（开发到待测试自动 commit 的条目/提交索引口径）
   assert.match(f.environment.git.t_log()[0].subject, new RegExp(a.id), '关联提交主题含条目单号（开发到待测试自动 commit 的条目/提交索引口径）');
   // 输入：② 双击徽标复制完整 hash
   await t_row(f, a.id).locator(t_SEL.commitHashBadge).dblclick();
   // 预期 2：双击后剪贴板为完整 hash
-  await expect.poll(() => t_clipboard(f)).toBe(hash);
+  await expect.poll(() => t_clipboard(f), { message: "双击后剪贴板为完整 hash：() => t_clipboard(f)" }).toBe(hash);
   // 预期 3：不误打开详情抽屉
-  await expect(f.page.locator(t_SEL.drawerTitle)).toHaveCount(0);
+  await expect(f.page.locator(t_SEL.drawerTitle), "不误打开详情抽屉：f.page.locator(t_SEL.drawerTitle)").toHaveCount(0);
 });
 
 /** 场景：提交状态查询失败就地显示重试徽标，重试后恢复真实「未提交」状态。单号 REQ-20261021-001。 单号 BUG-20260910-014（来源 commit-ui-20260910-014.test.mjs）。 */
@@ -62,12 +62,12 @@ test('SC-REQ-ASSOC-03 提交查询失败可就地重试', async t => {
   const f = await t_openReqBoard(t, t_boardData({ items: [a], faults: [{ method: 'GET', path: '/api/commit/item-status', status: 503, body: { error: '提交查询故障' }, once: true }] }));
   await t_lane(f, 'done');
   // 预期 1：失败时显示重试徽标
-  await expect(t_row(f, a.id).locator(t_SEL.commitRetryBadge)).toBeVisible();
+  await expect(t_row(f, a.id).locator(t_SEL.commitRetryBadge), "失败时显示重试徽标：t_row(f, a.id).locator(t_SEL.commitRetryBadge)").toBeVisible();
   // 输入：② 点行内重试徽标
   await t_row(f, a.id).locator(t_SEL.commitRetryBadge).click();
   // 预期 2：重试后恢复真实「未提交」状态，重试入口消失
-  await expect(t_row(f, a.id)).toContainText('未提交');
-  await expect(t_row(f, a.id).locator(t_SEL.commitRetryBadge)).toHaveCount(0);
+  await expect(t_row(f, a.id), "重试后恢复真实「未提交」状态，重试入口消失：t_row(f, a.id)").toContainText('未提交');
+  await expect(t_row(f, a.id).locator(t_SEL.commitRetryBadge), "重试后恢复真实「未提交」状态，重试入口消失：t_row(f, a.id).locator(t_SEL.commitRetryBadge)").toHaveCount(0);
 });
 
 /** 场景：存量下属 Bug 计入需求列表行计数与详情子列表，点击 Bug 行可导航到该 Bug。单号 REQ-20261021-001。 */
@@ -83,15 +83,15 @@ test('SC-REQ-ASSOC-04 存量下属 Bug 关联与导航', async t => {
   } }));
   // 输入：① 看需求列表行的 Bug 计数
   // 预期 1：列表行显示 Bug 数量 1
-  await expect(t_row(f, a.id)).toContainText('1');
+  await expect(t_row(f, a.id), "列表行显示 Bug 数量 1：t_row(f, a.id)").toContainText('1');
   // 输入：② 打开需求详情抽屉看下属 Bug 列表
   await t_openItem(f, a.id);
   // 预期 2：详情子列表含 Bug 标题
-  await expect(f.page.locator(t_SEL.drawerBugList)).toContainText(b.title);
+  await expect(f.page.locator(t_SEL.drawerBugList), "详情子列表含 Bug 标题：f.page.locator(t_SEL.drawerBugList)").toContainText(b.title);
   // 输入：③ 点击 Bug 行跳转
   await f.page.locator(t_drawerGoto(b.id)).click();
   // 预期 3：点击后抽屉切换为该 Bug 内容
-  await expect(f.page.locator(t_SEL.drawerTitle)).toHaveText(b.title);
+  await expect(f.page.locator(t_SEL.drawerTitle), "点击后抽屉切换为该 Bug 内容：f.page.locator(t_SEL.drawerTitle)").toHaveText(b.title);
 });
 
 /** 场景：Markdown 文档渲染清理脚本与事件属性，安全正文正常展示。单号 REQ-20261021-001。 */
@@ -103,9 +103,9 @@ test('SC-REQ-ASSOC-05 Markdown 文档移除脚本和事件属性', async t => {
   await t_openItem(f, a.id);
   await f.page.locator(t_drawerTab('README.md')).click();
   // 预期 1：安全正文正常展示
-  await expect(f.page.locator(t_SEL.docView)).toContainText('安全正文');
+  await expect(f.page.locator(t_SEL.docView), "安全正文正常展示：f.page.locator(t_SEL.docView)").toContainText('安全正文');
   // 预期 2：脚本与事件属性被清理（DOM 中无 script/[onclick]）
-  await expect(f.page.locator('#docView script, #docView [onclick]')).toHaveCount(0);
+  await expect(f.page.locator('#docView script, #docView [onclick]'), "脚本与事件属性被清理（DOM 中无 script/[onclick]）：f.page.locator('#docView script, #docView [onclick]')").toHaveCount(0);
   // 预期 3：脚本未执行副作用（body 未被打上 data-unsafe 标记）
   assert.equal(await f.page.locator('body').getAttribute('data-unsafe'), null, '脚本未执行副作用（body 未被打上 data-unsafe 标记）');
 });
@@ -124,14 +124,14 @@ test('SC-REQ-ASSOC-06 文档截图灯箱与失效占位', async t => {
   await t_openItem(f, a.id);
   await f.page.locator(t_drawerTab('README.md')).click();
   // 预期 1：缺失截图显示「无法加载」占位
-  await expect(f.page.locator(t_SEL.docView)).toContainText('missing.svg 无法加载');
+  await expect(f.page.locator(t_SEL.docView), "缺失截图显示「无法加载」占位：f.page.locator(t_SEL.docView)").toContainText('missing.svg 无法加载');
   // 输入：② 点击合法截图
   await f.page.locator(t_SEL.docImage).click();
   // 预期 2：合法截图点击进入灯箱放大
-  await expect(f.page.locator(t_SEL.lightbox)).toBeVisible();
+  await expect(f.page.locator(t_SEL.lightbox), "合法截图点击进入灯箱放大：f.page.locator(t_SEL.lightbox)").toBeVisible();
   // 输入：③ 按 Escape 关闭灯箱
   await f.page.keyboard.press('Escape');
   // 预期 3：Escape 关闭灯箱
-  await expect(f.page.locator(t_SEL.lightbox)).toBeHidden();
+  await expect(f.page.locator(t_SEL.lightbox), "Escape 关闭灯箱：f.page.locator(t_SEL.lightbox)").toBeHidden();
 });
 

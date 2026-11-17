@@ -10,7 +10,7 @@ import { t_boardData, t_item, t_openBoard, t_PROJECT_ROOT } from '../../lib/lite
 async function f_restoreDrawer(f, root, id, tab) {
   await f.page.evaluate(([root, id, tab]) => sessionStorage.setItem(`atb.viewstate:${root}`, JSON.stringify({ v: 1, view: 'status', drawer: { id, tab } })), [root, id, tab]);
   await f.page.reload();
-  await expect(f.page.locator('#drawer')).toBeVisible();
+  await expect(f.page.locator('#drawer'), "检查当前操作结果：f.page.locator('#drawer')").toBeVisible();
 }
 
 /**
@@ -25,9 +25,9 @@ test('SC-REQ-TAB-01 旧测试用例页签快照恢复', async t => {
   const f = await t_openBoard(t, t_boardData({ items: [a] }));
   await f_restoreDrawer(f, t_PROJECT_ROOT, a.id, 'test-cases.md');
   const cases = f.page.locator('#drawer [data-tab="cases"]');
-  await expect(cases).toHaveClass(/active/);
-  await expect(cases).toHaveAttribute('aria-selected', 'true');
-  await expect(f.page.locator('#drawer [data-pane="doc"]')).toBeVisible(); // 内容区与选中页签一致
+  await expect(cases, "SC-REQ-TAB-01 旧测试用例页签快照恢复：cases").toHaveClass(/active/);
+  await expect(cases, "SC-REQ-TAB-01 旧测试用例页签快照恢复：cases").toHaveAttribute('aria-selected', 'true');
+  await expect(f.page.locator('#drawer [data-pane="doc"]'), "SC-REQ-TAB-01 旧测试用例页签快照恢复：f.page.locator('#drawer [data-pane=\"doc\"]')").toBeVisible(); // 内容区与选中页签一致
   assert.equal(f.requests('POST', /\/api\/item\//).length, 0, '恢复快照不得修改条目');
 });
 
@@ -43,9 +43,9 @@ test('SC-REQ-TAB-02 当前 cases 页签快照恢复', async t => {
   const f = await t_openBoard(t, t_boardData({ items: [a] }));
   await f_restoreDrawer(f, t_PROJECT_ROOT, a.id, 'cases');
   const cases = f.page.locator('#drawer [data-tab="cases"]');
-  await expect(cases).toHaveClass(/active/);
-  await expect(cases).toHaveAttribute('aria-selected', 'true');
-  await expect(f.page.locator('#drawer [data-pane="doc"]')).toBeVisible();
+  await expect(cases, "SC-REQ-TAB-02 当前 cases 页签快照恢复：cases").toHaveClass(/active/);
+  await expect(cases, "SC-REQ-TAB-02 当前 cases 页签快照恢复：cases").toHaveAttribute('aria-selected', 'true');
+  await expect(f.page.locator('#drawer [data-pane="doc"]'), "SC-REQ-TAB-02 当前 cases 页签快照恢复：f.page.locator('#drawer [data-pane=\"doc\"]')").toBeVisible();
 });
 
 /**
@@ -60,8 +60,8 @@ test('SC-REQ-TAB-03 失效页签快照回落基本信息', async t => {
   const f = await t_openBoard(t, t_boardData({ items: [a] }));
   await f_restoreDrawer(f, t_PROJECT_ROOT, a.id, 'unknown.md');
   const info = f.page.locator('#drawer [data-tab="info"]');
-  await expect(info).toHaveClass(/active/);
-  await expect(info).toHaveAttribute('aria-selected', 'true');
+  await expect(info, "SC-REQ-TAB-03 失效页签快照回落基本信息：info").toHaveClass(/active/);
+  await expect(info, "SC-REQ-TAB-03 失效页签快照回落基本信息：info").toHaveAttribute('aria-selected', 'true');
   const tabIds = [];
   for (const b of await f.page.locator('#drawer .drawer-tab').all()) tabIds.push(await b.getAttribute('data-tab'));
   assert.ok(!tabIds.includes('unknown.md'), '旧页签名不得显示为额外页签');
@@ -79,9 +79,9 @@ test('SC-REQ-TAB-04 有效文档页签快照恢复', async t => {
   const f = await t_openBoard(t, t_boardData({ items: [a] }));
   await f_restoreDrawer(f, t_PROJECT_ROOT, a.id, 'design.md');
   const design = f.page.locator('#drawer [data-tab="design.md"]');
-  await expect(design).toHaveClass(/active/);
-  await expect(design).toHaveAttribute('aria-selected', 'true');
-  await expect(f.page.locator('#drawer [data-pane="doc"]')).toBeVisible();
+  await expect(design, "SC-REQ-TAB-04 有效文档页签快照恢复：design").toHaveClass(/active/);
+  await expect(design, "SC-REQ-TAB-04 有效文档页签快照恢复：design").toHaveAttribute('aria-selected', 'true');
+  await expect(f.page.locator('#drawer [data-pane="doc"]'), "SC-REQ-TAB-04 有效文档页签快照恢复：f.page.locator('#drawer [data-pane=\"doc\"]')").toBeVisible();
 });
 
 /**

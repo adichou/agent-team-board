@@ -19,10 +19,10 @@ test('SC-BUILD-BRH-01 分支浏览注册 master 行', async t => {
   await f.page.locator('[data-view="build"]').click();
   await f.page.locator('[data-bld-tab="branches"]').click();
   // 预期 1：本地组展示当前分支 dev 行与注册的 master 行
-  await expect(f.page.locator('#buildView [data-branch="dev"]').first()).toBeVisible();
-  await expect(f.page.locator('#buildView [data-branch="master"]')).toBeVisible();
+  await expect(f.page.locator('#buildView [data-branch="dev"]').first(), "本地组展示当前分支 dev 行与注册的 master 行：f.page.locator('#buildView [data-branch=\"dev\"]').first()").toBeVisible();
+  await expect(f.page.locator('#buildView [data-branch="master"]'), "本地组展示当前分支 dev 行与注册的 master 行：f.page.locator('#buildView [data-branch=\"master\"]')").toBeVisible();
   // 预期 2：不出现「本地缺少 main 分支」误导提示（main 在账本中存在）
-  await expect(f.page.locator('#buildView')).not.toContainText('本地缺少 main 分支');
+  await expect(f.page.locator('#buildView'), "不出现「本地缺少 main 分支」误导提示（main 在账本中存在）：f.page.locator('#buildView')").not.toContainText('本地缺少 main 分支');
 });
 
 /** 场景：设置页 Git 工作流职责句中英切换——中文态句子齐备；切 EN 后职责句被译
@@ -33,16 +33,16 @@ test('SC-BUILD-BRH-02 职责句中英切换往返', async t => {
   const f = await t_openSettings(t);
   const workflow = f.page.locator('.git-workflow');
   // 预期 1：中文职责句齐备（主分支名插值两侧半句）
-  await expect(workflow).toContainText('分支承载需求设计、开发和测试；');
-  await expect(workflow).toContainText('分支承载版本构建，发布构建物。');
+  await expect(workflow, "中文职责句齐备（主分支名插值两侧半句）：workflow").toContainText('分支承载需求设计、开发和测试；');
+  await expect(workflow, "中文职责句齐备（主分支名插值两侧半句）：workflow").toContainText('分支承载版本构建，发布构建物。');
   // 输入：顶栏切换 EN
   await f.page.locator('#btnLang').click();
   // 预期 2：职责句被译为英文（span 拆分两段均可译）
-  await expect(workflow).toContainText(/dev branch/i);
-  await expect(workflow).toContainText(/branch carries version builds/i);
+  await expect(workflow, "职责句被译为英文（span 拆分两段均可译）：workflow").toContainText(/dev branch/i);
+  await expect(workflow, "职责句被译为英文（span 拆分两段均可译）：workflow").toContainText(/branch carries version builds/i);
   // 输入：切回 zh
   await f.page.locator('#btnLang').click();
   // 预期 3：往返还原
-  await expect(workflow).toContainText('分支承载需求设计、开发和测试；');
-  await expect(workflow).toContainText('分支承载版本构建，发布构建物。');
+  await expect(workflow, "往返还原：workflow").toContainText('分支承载需求设计、开发和测试；');
+  await expect(workflow, "往返还原：workflow").toContainText('分支承载版本构建，发布构建物。');
 });

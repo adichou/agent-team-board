@@ -9,7 +9,7 @@ export async function t_openSettings(t, options = {}) {
   const removers = [];
   for (const fault of faults) removers.push(f.environment.http.injectFault(fault));
   await f.page.getByRole('button', { name: '设置', exact: true }).click();
-  await expect(f.page.locator('#settingsView')).toBeVisible();
+  await expect(f.page.locator('#settingsView'), "检查当前操作结果：f.page.locator('#settingsView')").toBeVisible();
   return { ...f, clearFaults: () => removers.forEach(remove => remove()) };
 }
 
@@ -17,6 +17,6 @@ export async function t_openSettings(t, options = {}) {
 export async function t_openHomepageSettings(t, options) {
   const fixture = await t_openBoard(t, { viewport: { width: 1280, height: 720 }, ...options });
   await fixture.page.getByRole('button', { name: '设置', exact: true }).click();
-  await expect(fixture.page.locator('#homepageRoot')).toBeEnabled();
+  await expect(fixture.page.locator('#homepageRoot'), "检查当前操作结果：fixture.page.locator('#homepageRoot')").toBeEnabled();
   return { ...fixture, homepageRequests: method => fixture.requests(method, '/api/build-publish/config') };
 }

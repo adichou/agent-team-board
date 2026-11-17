@@ -4,7 +4,7 @@
 // 命令边界执行；同进程内直接调 core.claim/report 等价于原链真实 worker 的 atb claim/report 入口
 // （微任务延迟对齐真实子进程事件时序）。承接 scripts/tests/scheduler.test.mjs D1-D7。
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import { expect } from '@playwright/test';
 import { t_REGISTRY_FILE, t_openBoard } from '../../lib/lite-board.mjs';
 import {
@@ -17,6 +17,12 @@ t_installDispatchHook();
 
 // 调度节奏加速：server.mjs 原生环境旋钮（schedulerFor 创建期读取）——真实时钟的 4s tick /
 // 1.5s settle 会把七例拖近 30s 单文件预算；300ms 档只压缩等待、行为语义不变
+const f_originalTick = process.env.ATB_TICK_MS;
+const f_originalSettle = process.env.ATB_SETTLE_MS;
+after(() => {
+  if (f_originalTick === undefined) delete process.env.ATB_TICK_MS; else process.env.ATB_TICK_MS = f_originalTick;
+  if (f_originalSettle === undefined) delete process.env.ATB_SETTLE_MS; else process.env.ATB_SETTLE_MS = f_originalSettle;
+});
 process.env.ATB_TICK_MS = '300';
 process.env.ATB_SETTLE_MS = '300';
 
@@ -61,7 +67,7 @@ async function f_openDispatch(t, { root, worker, seed, setup }) {
 
 async function f_enable(f, root) {
   await f.page.locator('#cxToggle').check();
-  await expect.poll(() => f_statusApi(f, root).then(s => s.enabled), { timeout: 10_000 }).toBe(true);
+  await expect.poll(() => f_statusApi(f, root).then(s => s.enabled), { timeout: 10_000 , message: "检查当前操作结果：() => f_statusApi(f, root).then(s => s.enabled)"}).toBe(true);
 }
 
 async function f_disable(f, root) {
@@ -75,14 +81,14 @@ async function f_disable(f, root) {
   if (f_readJson(f, settingsFile).codex.enabled !== false) {
     await f.environment.http.request('POST', `/api/dispatch/codex/toggle?project=${encodeURIComponent(root)}`, {});
   }
-  await expect.poll(() => f_readJson(f, settingsFile).codex.enabled, { timeout: 10_000 }).toBe(false);
+  await expect.poll(() => f_readJson(f, settingsFile).codex.enabled, { timeout: 10_000 , message: "检查当前操作结果：() => f_readJson(f, settingsFile).codex.enabled"}).toBe(false);
 }
 
 
 const f_waitDone = (f, root, expect_ = {}) => expect.poll(() => {
   const runs = f_runsOf(f, root);
   return runs.every(r => expect_.phase ? r.phase === expect_.phase : ['reported', 'blocked', 'interrupted', 'failed'].includes(r.phase));
-}, { timeout: 25_000 }).toBe(true);
+}, { timeout: 25_000 , message: "检查当前操作结果：() => { const runs = f_runsOf(f, root); return runs.every(r => expect_.phase ? r.phase === expect_.phase : ['r"}).toBe(true);
 
 /** 场景：选单最旧优先（纯创建时间序），依赖未满足与 submitted 不进候选；前两项终态后等待原因转依赖阻塞。
  * 输入：【文件】独立根内最旧 Bug、需求、依赖未满足需求（policies 指向前置）、submitted 各一条；
@@ -106,14 +112,14 @@ test('SC-DISPATCH-21 选单最旧优先与依赖排除', async t => {
   try {
     await f_enable(f, root);
     // 预期 1：首个 run 为创建最早的 Bug
-    await expect.poll(() => f_runsOf(f, root).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+    await expect.poll(() => f_runsOf(f, root).length, { timeout: 15_000 , message: "首个 run 为创建最早的 Bug：() => f_runsOf(f, root).length"}).toBeGreaterThanOrEqual(1);
     assert.equal(f_runsOf(f, root)[0].itemId, 'BUG-20260901-001', '创建最早的 Bug 应最先被处理');
     // 预期 2：两条 planned 依次各得一 run，依赖项与 submitted 零 run
-    await expect.poll(() => f_runsOf(f, root).length, { timeout: 25_000 }).toBe(2);
+    await expect.poll(() => f_runsOf(f, root).length, { timeout: 25_000 , message: "两条 planned 依次各得一 run，依赖项与 submitted 零 run：() => f_runsOf(f, root).length"}).toBe(2);
     await f_waitDone(f, root);
     assert.deepEqual(f_runsOf(f, root).map(r => r.itemId), ['BUG-20260901-001', 'REQ-20260902-002'], '应按最旧序派发两条 planned');
     // 预期 3：下一个调度周期内等待原因转为依赖阻塞
-    await expect.poll(() => f_statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 }).toBe('deps-blocked');
+    await expect.poll(() => f_statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 , message: "下一个调度周期内等待原因转为依赖阻塞：() => f_statusApi(f, root).then(s => s.waiting?.kind)"}).toBe('deps-blocked');
     assert.equal((await f_statusApi(f, root)).waiting.count, 1, '依赖阻塞计数应为 1');
   } finally {
     t_releaseHangs();
@@ -135,9 +141,9 @@ test('SC-DISPATCH-22 空队列不调模型与后置计划实时领取', async t 
   } });
   try {
     await f.page.locator('#cxToggle').check();
-    await expect.poll(() => f_statusApi(f, root).then(s => s.enabled), { timeout: 10_000 }).toBe(true);
+    await expect.poll(() => f_statusApi(f, root).then(s => s.enabled), { timeout: 10_000 , message: "SC-DISPATCH-22 空队列不调模型与后置计划实时领取：() => f_statusApi(f, root).then(s => s.enabled)"}).toBe(true);
     // 预期 1：调度器可观察地报告空队列等待后，仍零运行记录
-    await expect.poll(() => f_statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 }).toBe('empty');
+    await expect.poll(() => f_statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 , message: "调度器可观察地报告空队列等待后，仍零运行记录：() => f_statusApi(f, root).then(s => s.waiting?.kind)"}).toBe('empty');
     assert.equal(f.environment.fs.exists(t_runsRootOf(root)), false, '空队列不得生成运行记录');
     // 输入：切需求视图，已接受档勾选条目移入计划
     await f.page.getByRole('button', { name: '需求', exact: true }).click();
@@ -145,9 +151,9 @@ test('SC-DISPATCH-22 空队列不调模型与后置计划实时领取', async t 
     await f.page.locator('#reqList .req-row input[type="checkbox"]').first().check();
     await f.page.locator('#planAdd').click();
     // 预期 2：置计划后实时领取并上报成功
-    await expect.poll(() => f_runsOf(f, root).length, { timeout: 15_000 }).toBe(1);
-    await expect.poll(() => f_runsOf(f, root)[0]?.phase, { timeout: 15_000 }).toBe('reported');
-    await expect.poll(() => f_statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 }).toBe('empty');
+    await expect.poll(() => f_runsOf(f, root).length, { timeout: 15_000 , message: "置计划后实时领取并上报成功：() => f_runsOf(f, root).length"}).toBe(1);
+    await expect.poll(() => f_runsOf(f, root)[0]?.phase, { timeout: 15_000 , message: "置计划后实时领取并上报成功：() => f_runsOf(f, root)[0]?.phase"}).toBe('reported');
+    await expect.poll(() => f_statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 , message: "置计划后实时领取并上报成功：() => f_statusApi(f, root).then(s => s.waiting?.kind)"}).toBe('empty');
   } finally {
     t_releaseHangs();
     await f_disable(f, root);
@@ -171,8 +177,8 @@ test('SC-DISPATCH-23 连续多项独立会话与上报释放锁', async t => {
   } });
   try {
     await f_enable(f, root);
-    await expect.poll(() => f_runsOf(f, root).length, { timeout: 25_000 }).toBe(2);
-    await expect.poll(() => f_runsOf(f, root).every(r => r.phase === 'reported'), { timeout: 15_000 }).toBe(true);
+    await expect.poll(() => f_runsOf(f, root).length, { timeout: 25_000 , message: "SC-DISPATCH-23 连续多项独立会话与上报释放锁：() => f_runsOf(f, root).length"}).toBe(2);
+    await expect.poll(() => f_runsOf(f, root).every(r => r.phase === 'reported'), { timeout: 15_000 , message: "SC-DISPATCH-23 连续多项独立会话与上报释放锁：() => f_runsOf(f, root).every(r => r.phase === 'reported')"}).toBe(true);
     const runs = f_runsOf(f, root);
     assert.ok(runs[0].threadId && runs[1].threadId, '两 run 都应有会话 ID');
     assert.notEqual(runs[0].threadId, runs[1].threadId, '各项必须是不同会话');
@@ -204,7 +210,7 @@ test('SC-DISPATCH-24 未上报续跑绑定原会话后上报', async t => {
   } });
   try {
     await f_enable(f, root);
-    await expect.poll(() => f_runsOf(f, root)[0]?.phase, { timeout: 25_000 }).toBe('reported');
+    await expect.poll(() => f_runsOf(f, root)[0]?.phase, { timeout: 25_000 , message: "SC-DISPATCH-24 未上报续跑绑定原会话后上报：() => f_runsOf(f, root)[0]?.phase"}).toBe('reported');
     const run = f_runsOf(f, root)[0];
     assert.equal(run.attempts.length, 2, '初始 + 续跑共两次尝试');
     assert.equal(run.attempts[1].kind, 'resume', '第二轮应为续跑');
@@ -231,11 +237,11 @@ test('SC-DISPATCH-25 续跑上限转 blocked', async t => {
   } });
   try {
     await f_enable(f, root);
-    await expect.poll(() => f_runsOf(f, root)[0]?.phase, { timeout: 25_000 }).toBe('blocked');
+    await expect.poll(() => f_runsOf(f, root)[0]?.phase, { timeout: 25_000 , message: "SC-DISPATCH-25 续跑上限转 blocked：() => f_runsOf(f, root)[0]?.phase"}).toBe('blocked');
     const run = f_runsOf(f, root)[0];
     assert.equal(run.attempts.length, 3, '1 次初始 + 2 次续跑');
     assert.equal(run.result.reason, 'unfinished-after-continuation', '超限原因口径');
-    await expect.poll(() => f_statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 }).toBe('empty');
+    await expect.poll(() => f_statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 , message: "SC-DISPATCH-25 续跑上限转 blocked：() => f_statusApi(f, root).then(s => s.waiting?.kind)"}).toBe('empty');
     assert.equal(f_runsOf(f, root).length, 1, '同条目不得重复派发新 run');
   } finally {
     t_releaseHangs();
@@ -260,7 +266,7 @@ test('SC-DISPATCH-26 关闭开关只停领取当前继续', async t => {
     await f_enable(f, root);
     await f_disable(f, root);
     t_releaseHangs(); // 输入：放行当前执行收尾
-    await expect.poll(() => f_runsOf(f, root)[0]?.phase, { timeout: 25_000 }).toBe('reported');
+    await expect.poll(() => f_runsOf(f, root)[0]?.phase, { timeout: 25_000 , message: "SC-DISPATCH-26 关闭开关只停领取当前继续：() => f_runsOf(f, root)[0]?.phase"}).toBe('reported');
     assert.equal((await f_statusApi(f, root)).enabled, false, '关闭后调度器应为停用态');
     assert.equal(f_runsOf(f, root).length, 1, '关闭后不得再领取新条目');
     assert.equal(f_itemStatus(f, root, 'REQ-20260901-002').status, 'planned', '第二条应保持已计划');
@@ -291,16 +297,16 @@ test('SC-DISPATCH-27 停止当前确认回收', async t => {
     await f.page.locator('#cxStopCurrent').click();
     await f.page.locator('.confirm-wrap').getByRole('button', { name: '停止', exact: true }).click();
     // 预期 1：停止请求已持久化
-    await expect.poll(() => { try { return f_readJson(f, runFile).cancelRequested; } catch { return false; } }, { timeout: 10_000 }).toBe(true);
+    await expect.poll(() => { try { return f_readJson(f, runFile).cancelRequested; } catch { return false; } }, { timeout: 10_000 , message: "停止请求已持久化：() => { try { return f_readJson(f, runFile).cancelRequested; } catch { return false; } }"}).toBe(true);
     // 预期 2：确认回收后 interrupted/user-stop、项目锁释放
-    await expect.poll(() => { try { return f_readJson(f, runFile).phase; } catch { return ''; } }, { timeout: 20_000 }).toBe('interrupted');
+    await expect.poll(() => { try { return f_readJson(f, runFile).phase; } catch { return ''; } }, { timeout: 20_000 , message: "确认回收后 interrupted/user-stop、项目锁释放：() => { try { return f_readJson(f, runFile).phase; } catch { return ''; } }"}).toBe('interrupted');
     assert.equal(f_readJson(f, runFile).result.reason, 'user-stop', '停止原因口径');
     assert.equal(f.environment.fs.exists(`${root}/agent-team-board/runtime/dispatch/impl.lock`), false, '结束后应释放实施占用');
     // 预期 3：attempt 记录受管进程 pid 与 SIGINT 回收，同条目不复活
     const attempt = f_readJson(f, runFile).attempts[0];
     assert.ok(attempt.pid, '应记录受管进程 PID');
     assert.equal(attempt.signal, 'SIGINT', '受管进程应以 SIGINT 回收');
-    await expect.poll(() => f_statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 }).toBe('empty');
+    await expect.poll(() => f_statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 , message: "attempt 记录受管进程 pid 与 SIGINT 回收，同条目不复活：() => f_statusApi(f, root).then(s => s.waiting?.kind)"}).toBe('empty');
     assert.equal(f_runsOf(f, root).length, 1, '停止后不得复活同条目');
   } finally {
     t_releaseHangs();

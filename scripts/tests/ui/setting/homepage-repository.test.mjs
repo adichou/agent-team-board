@@ -16,15 +16,15 @@ test('SC-HOMEPAGE-01 初始化查看官网仓库设置', async t => {
   const section = page.locator('#settingsView .homepage');
 
   // 预期 1：分区说明与种子字段回显，表单可用、无错误与加载态
-  await expect(section.getByRole('heading', { name: '官网仓库', exact: true })).toBeVisible();
-  await expect(section).toContainText('所有项目全局共享');
-  await expect(section).toContainText('Vite + Vue');
-  await expect(page.getByLabel('官网仓库根目录', { exact: true })).toHaveValue(t_INITIAL_CONFIG.homepageRepoRoot);
-  await expect(page.getByLabel('官网产品 id 映射（当前项目）', { exact: true })).toHaveValue(t_INITIAL_CONFIG.productIds.project);
-  await expect(section.getByRole('button', { name: '保存', exact: true })).toBeEnabled();
-  await expect(page.locator('#homepageLoading')).toBeHidden();
-  await expect(page.locator('#homepageRetry')).toBeHidden();
-  await expect(page.locator('#homepageStatus')).toBeEmpty();
+  await expect(section.getByRole('heading', { name: '官网仓库', exact: true }), "分区说明与种子字段回显，表单可用、无错误与加载态：section.getByRole('heading', { name: '官网仓库', exact: true })").toBeVisible();
+  await expect(section, "分区说明与种子字段回显，表单可用、无错误与加载态：section").toContainText('所有项目全局共享');
+  await expect(section, "分区说明与种子字段回显，表单可用、无错误与加载态：section").toContainText('Vite + Vue');
+  await expect(page.getByLabel('官网仓库根目录', { exact: true }), "分区说明与种子字段回显，表单可用、无错误与加载态：page.getByLabel('官网仓库根目录', { exact: true })").toHaveValue(t_INITIAL_CONFIG.homepageRepoRoot);
+  await expect(page.getByLabel('官网产品 id 映射（当前项目）', { exact: true }), "分区说明与种子字段回显，表单可用、无错误与加载态：page.getByLabel('官网产品 id 映射（当前项目）', { exact: true })").toHaveValue(t_INITIAL_CONFIG.productIds.project);
+  await expect(section.getByRole('button', { name: '保存', exact: true }), "分区说明与种子字段回显，表单可用、无错误与加载态：section.getByRole('button', { name: '保存', exact: true })").toBeEnabled();
+  await expect(page.locator('#homepageLoading'), "分区说明与种子字段回显，表单可用、无错误与加载态：page.locator('#homepageLoading')").toBeHidden();
+  await expect(page.locator('#homepageRetry'), "分区说明与种子字段回显，表单可用、无错误与加载态：page.locator('#homepageRetry')").toBeHidden();
+  await expect(page.locator('#homepageStatus'), "分区说明与种子字段回显，表单可用、无错误与加载态：page.locator('#homepageStatus')").toBeEmpty();
   // 预期 2：读取请求全部绑定当前项目且由真实服务端成功生成
   const reads = homepageRequests('GET');
   assert.ok(reads.length > 0, '真实页面应通过后端读取官网配置');
@@ -62,8 +62,8 @@ test('SC-HOMEPAGE-02 修改保存官网仓库设置', async t => {
   const root = page.getByLabel('官网仓库根目录', { exact: true });
   const productId = page.getByLabel('官网产品 id 映射（当前项目）', { exact: true });
   // 预期 1：表单初值来自种子（修改从已知起点出发）
-  await expect(root).toHaveValue(t_INITIAL_CONFIG.homepageRepoRoot);
-  await expect(productId).toHaveValue(t_INITIAL_CONFIG.productIds.project);
+  await expect(root, "表单初值来自种子（修改从已知起点出发）：root").toHaveValue(t_INITIAL_CONFIG.homepageRepoRoot);
+  await expect(productId, "表单初值来自种子（修改从已知起点出发）：productId").toHaveValue(t_INITIAL_CONFIG.productIds.project);
   // 输入：根目录与产品 id 均输入带前后空白的值
   await root.fill(` ${t_UPDATED_ROOT} `);
   await productId.fill(' official-site ');
@@ -73,10 +73,10 @@ test('SC-HOMEPAGE-02 修改保存官网仓库设置', async t => {
   // 输入：点击保存
   await page.locator('#settingsView .homepage').getByRole('button', { name: '保存', exact: true }).click();
   // 预期 3：成功提示、表单显示归一值、按钮恢复
-  await expect(page.locator('#homepageStatus')).toHaveText('已保存。旧预检已失效，请返回发布重新预检。');
-  await expect(root).toHaveValue(t_UPDATED_ROOT);
-  await expect(productId).toHaveValue('official-site');
-  await expect(page.locator('#homepageSave')).toBeEnabled();
+  await expect(page.locator('#homepageStatus'), "成功提示、表单显示归一值、按钮恢复：page.locator('#homepageStatus')").toHaveText('已保存。旧预检已失效，请返回发布重新预检。');
+  await expect(root, "成功提示、表单显示归一值、按钮恢复：root").toHaveValue(t_UPDATED_ROOT);
+  await expect(productId, "成功提示、表单显示归一值、按钮恢复：productId").toHaveValue('official-site');
+  await expect(page.locator('#homepageSave'), "成功提示、表单显示归一值、按钮恢复：page.locator('#homepageSave')").toBeEnabled();
   // 预期 4：一次点击一次保存，请求绑定当前项目、提交原始输入（归一在生产后端）、真实 200
   const saves = homepageRequests('POST');
   assert.equal(saves.length, 1, '一次点击只能产生一次保存请求');
@@ -92,9 +92,9 @@ test('SC-HOMEPAGE-02 修改保存官网仓库设置', async t => {
   for (const round of [1, 2]) {
     const readsBeforeReload = homepageRequests('GET').length;
     await page.reload();
-    await expect(root).toHaveValue(t_UPDATED_ROOT);
-    await expect(productId).toHaveValue('official-site');
-    await expect(page.locator('#homepageSave')).toBeEnabled();
+    await expect(root, "持久化 = 新根 + 修订 3→4 + 当前项目键更新，其他项目键保留：root").toHaveValue(t_UPDATED_ROOT);
+    await expect(productId, "持久化 = 新根 + 修订 3→4 + 当前项目键更新，其他项目键保留：productId").toHaveValue('official-site');
+    await expect(page.locator('#homepageSave'), "持久化 = 新根 + 修订 3→4 + 当前项目键更新，其他项目键保留：page.locator('#homepageSave')").toBeEnabled();
     assert.ok(homepageRequests('GET').length > readsBeforeReload, `第 ${round} 次刷新应从后端重读`);
     assert.equal(homepageRequests('POST').length, 1, `第 ${round} 次刷新不能重复保存`);
     assert.deepEqual(JSON.parse(environment.fs.readTextFile(t_CONFIG_FILE)), expected, `第 ${round} 次重读保持相同持久化结果`);

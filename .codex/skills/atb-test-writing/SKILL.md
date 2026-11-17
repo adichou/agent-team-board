@@ -7,6 +7,8 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 
 面向在本仓库编写 `scripts/tests/` 测试用例的 Agent 与人。核心思想：**完整生产代码 + 假环境边界**——不截断源码、不替换业务函数、不 monkey-patch 宿主进程；页面用例跑真实页面与生产前后端（真实 loopback socket + 共享真实浏览器），假世界只落在门面边界。
 
+所有新建、修改和自动生成的文档都要通俗易懂，不只限于用例和报告。按 [通俗文档指引](../../../skills/litenvi-refine/references/plain-language.md) 先说明要验证什么、怎样操作、结果及影响，再附必要的定位信息和证据；保留真实命令、原始数据与规定格式，不能只堆术语、编号或日志。
+
 ## 流程铁律
 
 - 改 `scripts/` 前先登记条目并认领（dev/main 受 state-guard 拦截；非 dev/main 特性分支免锁，REQ-20261008-001）。完成后 `atb report` 收口：不手工 commit、不 push、不置 done。
@@ -21,12 +23,12 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 - **不把需求变更固化为源码禁令**：功能迁移、下线或界面调整，不构成永久禁止某些函数名、旧文案、接口路径、HTML 片段或变量声明形式的理由。不得因此新增 ESLint 禁词规则，也不得将同类源码检查搬回业务测试；按变更后的规格调整行为用例。
 - **架构规范按可验证性选择承载方式**：场景／输入／预期格式、单号、预期编号、断言诊断消息都属于测试架构规范，必须遵守；其内容是否准确、完整、可诊断主要由本 skill 指导大模型编写并通过评审核对，不以关键字或编号匹配代替语义验证。循环依赖、访问越界、未使用绑定、异步等待错误等可可靠静态识别的部分由 ESLint 自动检查。
 - **用例最低结构必须通过 ESLint 检查**：每个测试用例必须有紧邻且非空的方法级注释、显式且非空的用例名，每条 `assert`／`expect` 必须提供非空失败说明；缺失任一项均按 `error` 报错。文件头或其他用例的注释不能代替当前用例注释，测试框架自动生成的名称、断言库默认错误信息不能代替显式名称和失败说明。规则按真实测试与断言 API 绑定识别；注释和说明的内容是否准确、有意义，以及场景／输入／预期等详细格式仍由本 skill 和评审核对。
-- **测试可靠性必须通过 ESLint 强制检查**：固定睡眠、Playwright `force` 强制操作、`only`／`skip`／`todo` 测试标记均作为 ESLint 规则约束，违规按 `error` 阻断，不只依靠本 skill 或评审。检查覆盖测试用例及 helper 中相应 API 的调用、测试注册选项和 TestContext 操作，按真实来源识别，不能仅靠方法名禁词；假时钟步进不属于固定睡眠。当前由 `playwright/no-wait-for-timeout`、`playwright/no-force-option` 和 `atb/test-quality` 承载，后续重组配置时必须保留这些检查职责。
-- **测试只能访问公开与测试专用接口**：内部业务实现的字段和方法至少应标为 `pkg_` 包内级别，文件私有实现用 `f_` 等更严格级别；测试用例及其 helper 对被测模块的依赖只能使用公开接口和 `t_` 测试专用接口，禁止导入或访问 `pkg_`、`f_`、`_` 内部接口，即使测试文件与实现处于同一包内也不放行。该约束同时覆盖具名导入、默认导出对象的成员访问和返回句柄，不得通过改名、解构、再导出或 helper 中转绕过。
+- **测试可靠性必须通过 ESLint 强制检查**：固定睡眠、Playwright `force` 强制操作、`only`／`skip`／`todo` 测试标记均作为 ESLint 规则约束，违规按 `error` 阻断，不只依靠本 skill 或评审。检查覆盖测试用例及 helper 中相应 API 的调用、测试注册选项和 TestContext 操作，按真实来源识别，不能仅靠方法名禁词；假时钟步进不属于固定睡眠。当前由 `atb/no-bad-test-patterns` 承载，工厂默认以 error 启用，不设 scanPath、exceptionFiles 或断言 helper 名称白名单，后续重组配置时必须保留这些检查职责。
+- **测试只能访问公开与测试专用接口**：内部业务实现的字段和方法至少应标为 `i_` 包内级别，文件私有实现用 `f_` 等更严格级别；测试用例及其 helper 对被测模块的依赖只能使用公开接口和 `t_` 测试专用接口，禁止导入或访问 `i_`、`f_` 内部接口，即使测试文件与实现处于同一包内也不放行。该约束同时覆盖具名导入、默认导出对象的成员访问和返回句柄，不得通过改名、解构、再导出或 helper 中转绕过。
 - **边界检查按访问级别与来源归因**：「页面测试经公共入口驱动，不直接访问内部业务实现」通过接口访问级别控制，由 ESLint 识别真实导入来源、变量绑定及受限成员；不另设针对 `action`、`exports`、`route` 等业务名称的禁词规则。页面黑盒、接口契约、环境装配与测试辅助模块可按职责限定依赖来源，但不因此放宽上述访问级别；来源例外应限定到具体能力，避免整文件豁免其他边界。
-- **访问级别首先由定义与导出范围约束**：受检实现中未导出的方法和对象绑定必须使用 `f_`，仅供定义文件内部使用；导出的方法和对象按允许的调用方声明级别：仅包内生产实现使用的接口为 `pkg_`，允许包外测试使用但禁止生产调用的接口为 `t_`，允许包外生产代码使用的接口为公开接口。测试及其 helper 仍只能访问公开和 `t_` 接口，不能因同包而使用 `pkg_`。允许范围由接口设计与显式声明确定，再由实际引用校验；不能仅因当前没有外部调用就自动认定为包内接口。
-- **导出与访问按真实可达关系检查**：导出判断须覆盖直接导出、先定义后导出、默认导出对象、对象成员及再导出，不能只看定义节点是否写在 `export` 语句内；对象经导出可达的接口成员按其声明级别检查，不能将其误判为未导出实现。`f_` 被直接或间接暴露、未导出实现未标为 `f_`、`pkg_` 被跨包或测试访问、`t_` 被生产代码访问等均须由 ESLint 按 `error` 报错，不得通过别名、解构、返回句柄或中转放宽边界。
-- **访问注释是级别一致性检查的一部分**：方法和对象定义处注明 `f_`「私有」、`pkg_`「内部」、`t_`「测试专用」、公开接口「外部」，调用处无需重复标注；兼容期 `_` 仅按内部接口识别，不能替代新代码的明确分级。检查必须覆盖声明、实际导出、调用方身份和注释是否一致，不能只验证注释是否含分类关键字。`method-access-comment` 与访问边界规则共同承担此职责，并须在实际受检文件范围启用；仅注册或只核验注释不算完成。
+- **访问级别首先由定义与导出范围约束**：受检实现中未导出的方法和对象绑定必须使用 `f_`，仅供定义文件内部使用；导出的方法和对象按允许的调用方声明级别：仅包内生产实现使用的接口为 `i_`，允许包外测试使用但禁止生产调用的接口为 `t_`，允许包外生产代码使用的接口为公开接口。测试及其 helper 仍只能访问公开和 `t_` 接口，不能因同包而使用 `i_`。允许范围由接口设计与显式声明确定，再由实际引用校验；不能仅因当前没有外部调用就自动认定为包内接口。
+- **导出与访问按真实可达关系检查**：导出判断须覆盖直接导出、先定义后导出、默认导出对象、对象成员及再导出，不能只看定义节点是否写在 `export` 语句内；对象经导出可达的接口成员按其声明级别检查，不能将其误判为未导出实现。`f_` 被直接或间接暴露、未导出实现未标为 `f_`、`i_` 被跨包或测试访问、`t_` 被生产代码访问等均须由 ESLint 按 `error` 报错，不得通过别名、解构、返回句柄或中转放宽边界。
+- **访问注释是级别一致性检查的一部分**：方法和对象定义处注明 `f_`「私有」、`i_`「内部」、`t_`「测试专用」、公开接口「外部」，调用处无需重复标注；检查必须覆盖声明、实际导出、调用方身份和注释是否一致，不能只验证注释是否含分类关键字。`method-access-comment` 与访问边界规则共同承担此职责，并须在实际受检文件范围启用；仅注册或只核验注释不算完成。
 - **清理未使用代码**：检查并删除未使用的导入绑定、变量、函数及无效表达式、不可达语句，不以改成下划线名称或虚假引用掩盖。删除前核对初始化和模块加载的副作用；函数返回值未使用不代表调用无用，必要的副作用调用与导入应保留。
 - **规则自身的测试属于行为验证**：开发 ESLint 规则时，可以输入合规／违规代码片段，断言规则是否报告及报告内容；不能以此为由在业务测试中恢复生产源码形态检查。
 
@@ -37,6 +39,7 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 - **分别验证业务行为和代理接线**：纯逻辑第三方库在业务测试中真实执行，验证本项目对实际结果的处理；依赖外部环境的库在业务测试中通过代理桩验证本项目对各种响应的处理，代理的消费侧集成核对真实包加载、配置、接口接线及必要的真实返回。不承担第三方内部实现的完整黑盒套件，也不为其内部原生 I/O 扩大隔离要求。自研 ESLint 规则仍用合法／违规输入验证自身逻辑；第三方规则按实际环境依赖选择直接执行或代理隔离。
 - **不为第三方内部行为扩大测试环境**：不增加“npm 插件内部 `node:fs` 必须被自动转换为 lite-fs”这类要求，也不为此 monkey-patch 宿主内置模块、同步替换 ESM 导出或重写整条第三方依赖链。需要验证自研插件内部 I/O 时，直接修改插件使用 lite 组件；访问权限和禁止业务直调的既有规则仍然适用。
 - **命令自身的契约继续验证**：虚拟 Node 的命令启动、参数、输入输出、退出和信号，以及 lite 门面、配置加载和规则装配的公共行为，仍是应验证的环境能力。不要把撤销不适用的第三方内部隔离用例，扩大成删除这些有效断言。存量自动转发实现应另按源码流程迁移，更新 skill 不表示实现已经移除。
+- **外部命令输出可以在命令边界模拟**：页面验证 ATB 如何消费 `node --test` 的结果时，可使用 `mgr.command('node').t_onRun` 提供原始 TAP、标准错误、退出码或覆盖率表，并用 Promise 闸门控制运行中状态。ATB 的命令构造、输出解析、报告保存、Git 留痕和页面展示必须真实执行；不预置 ATB API 的最终响应，也不能用该钩子跳过被测 ATB CLI。源码展示示例放入内存卷，无需真实 ESM 临时目录。此类用例不能声称实际执行了 Node 测试或测得覆盖率；Node 执行能力由 litenvi-node 的命令测试验证。
 
 ## 环境准备（litenvi-node 依赖安装）
 
@@ -48,13 +51,17 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 
 ## 用例文件与运行
 
-- `npm test` = `node --test scripts/tests/**/*.test.mjs`：node:test 递归发现所有 `*.test.mjs`，**没有聚合入口脚本**（run-all / action.test.mjs 均已退役）。
-- 用例按被测模块放 `scripts/tests/<area>/`（agent / batch / build / commands / i18n / requirements / setting / site / skill / tasks 等），命名 `<前缀>-<单号小写>.test.mjs`；新增用例文件放进对应 area 子目录即被自动发现。
-- tests 根只放共享骨架，不放用例：`lite-board.mjs`（页面用例装配）、`mock-agent.mjs`（Agent 双边界）、`atb-git-proxy.mjs`（git 沙盒）、`browser-signals.mjs`（页面信号门面）、`mock-apple-connect-store.mjs`（上架目标夹具）。
+- `npm test` = `node --test "scripts/tests/**/*.test.mjs"`：node:test 递归发现所有 `*.test.mjs`，**没有聚合入口脚本**（run-all / action.test.mjs 均已退役）。
+- 用例先按入口类型放入 `scripts/tests/bin/<area>/`、`scripts/tests/export/<area>/`、`scripts/tests/ui/<area>/` 或 `scripts/tests/config/`，再按被测模块分组，文件命名 `<前缀>-<单号小写>.test.mjs`。例如 CLI 回执放 `bin/batch/`，公开 API 放 `export/<area>/`，真实页面放 `ui/<area>/`；目录本身不代替入口验证。纯配置守护使用 config 分区的约定文件名，实际读取登记配置并断言关键字段，不添加无关入口。Agent hook 通过 `hooksDir` 目录内 JSON 声明命令，同样放 `bin/`；配置守护沿约定名称 `hooks.test.mjs`、`codex.test.mjs`，读取真实 JSON、断言 hooks 字段并验证命令接线，不把守卫加入 npm bin 来迁就分区。
+- 共享骨架与 fixtures 放 `scripts/tests/lib/`，不作为测试用例分区：`lite-board.mjs`（页面用例装配）、`mock-agent.mjs`（Agent 双边界）、`atb-git-proxy.mjs`（git 沙盒）、`browser-signals.mjs`（页面信号门面）、`mock-apple-connect-store.mjs`（上架目标夹具）。
+
+入口条件统一见 [Node 测试入口与分区](../../../skills/litenvi-refine/references/test-entry.md)。`no-undeclared-entry-in-test` 按每个测试文件检查，并追踪已调用的 helper。ATB 的 UI 装配经 `atb serve` 启动、导航到 `127.0.0.1:{port}/`；export 用例须导入清单公开面，读取源码或文档不能替代公开 API。分析先记录用例影响，开发不得补一个无关入口来消除报错。
 
 ## 用例文档结构与源码引用语法
 
 `test-cases.md` 固定为两部分结构，开篇统计、随后直接列用例，不写执行流水、历史沿革与策略叙事（执行结果归 test-report.md，方案与策略归 design.md）：
+
+需求条目按规格维度分组；Bug 条目的说明按问题现象、复现步骤、预期行为组织，用例则按预期行为分组。下文“规格维度”用于 Bug 时指对应的预期行为，每组引用其实际编号或名称；原复现步骤作为用例操作，断言验证修复后应有结果。
 
 - **第一部分·用例统计**：第一段先统计测试用例情况——总数、各规格维度对应的用例编号/数量、涉及哪些测试文件及方法；一句话加统计表承载，并如实划分真实行为用例与 TDD 红灯占位（`assert.ok(false, 中文说明)`）的数量。用例影响与变更依据放在统计部分；测试文件已删除或用例迁移时，历史引用不保留，在统计段一句说明承接关系与去向。
 - **第二部分·具体用例**：统计后按规格维度分组，组内先正常流程、后异常流程；每个用例一个独立小节标题（用例编号＋一句话场景，与 `test()` 注册名一致）加一个引用块，明确对应规格。不能按测试文件分组代替规格维度，跨维度用例选一个主分组并列出关联规格，统计只计一次；用例之间不再插入统计、叙事或执行记录段落。
@@ -79,8 +86,8 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 ## 测试骨架（litenvi-node lite 门面）
 
 - `litenvi-node`（独立仓库，npm `file:../litenvi-node` 引入）：跨项目通用假世界门面——lite-fs 内存卷、lite-http / lite-server 服务与故障观测面、lite-child_process 虚拟子进程分派、lite-process 虚拟 cwd、lite-cmd-* 命令集、lite-browser 共享真实浏览器。零业务语义，禁止往里加业务逻辑。
-- `scripts/tests/lite-board.mjs`（页面用例骨架）：`openBoard(t, options)` 逐例装配——卷复位 + localStorage/sessionStorage 清空 + 视口复位 + 种子（`options.seed`，node:fs 风格写入）+ git 沙盒（`options.gitChanges`）+ 故障注入（`options.faults`；`phase: 'response'` 走 lite-server，传输层走 lite-http）+ 共享页 goto，等 `#reqView` 与首轮轮询落定后返回 fixture（`page` / `context` / `environment.fs` / `environment.http.injectFault` / `environment.git` / `environment.timers` / `requests(method, target)` 请求账本）。`PROJECT_ROOT = /mock/project`，`BOARD_ROOT = /mock/project/agent-team-board`；真实仓库根是黑名单排除——页面壳静态资源（scripts/web）与代码 mtime 探测走真实盘，业务数据全落内存卷。派发等非默认视图：在 openBoard 基础上写 sessionStorage 浏览快照后带 view 参数重进（对齐 `tasks/dispatch.test.mjs` 的 `openDispatch`）。
-- `scripts/tests/mock-agent.mjs`（Agent 用例双边界）：① CLI 边界 `agent.json / agent.run / agent.call`——虚拟子进程完整执行 `scripts/atb.mjs`，模拟 Agent 终端调用（零真实 OS 进程，数据操作全在已装配的内存世界）；② 工具调用边界——Agent 发起 write/edit/bash 等工具调用，mock 宿主解析真实 `hooks/hooks.json` 按 matcher 调起 `state-guard.mjs`（真盘临时插件根），退出码 2 = 拦截、0 = 放行（验证源码保护锁）。
+- `scripts/tests/lib/lite-board.mjs`（页面用例骨架）：`t_openBoard(t, options)` 逐例装配——先退出旧应用页面，在同源且无应用脚本的页面清空 localStorage/sessionStorage，再复位数据卷 + 视口复位 + 种子（`options.seed`，node:fs 风格写入）+ git 沙盒（`options.gitChanges`）+ 故障注入（`options.faults`；`phase: 'response'` 走 lite-server，传输层走 lite-http）+ 共享页 goto，等 `#reqView` 与首轮轮询落定后返回 fixture（`page` / `context` / `environment.fs` / `environment.http.injectFault` / `environment.git` / `environment.timers` / `requests(method, target)` 请求账本）。`PROJECT_ROOT = /mock/project`，`BOARD_ROOT = /mock/project/agent-team-board`；真实仓库根是黑名单排除——页面壳静态资源（scripts/web）与代码 mtime 探测走真实盘，业务数据全落内存卷。派发等非默认视图：在 openBoard 基础上写 sessionStorage 浏览快照后带 view 参数重进（对齐 `tasks/dispatch.test.mjs` 的 `openDispatch`）。
+- `scripts/tests/lib/mock-agent.mjs`（Agent 用例双边界）：① CLI 边界 `agent.json / agent.run / agent.call`——虚拟子进程完整执行 `scripts/atb.mjs`，模拟 Agent 终端调用（零真实 OS 进程，数据操作全在已装配的内存世界）；② 工具调用边界——Agent 发起 write/edit/bash 等工具调用，mock 宿主解析真实 `hooks/hooks.json` 按 matcher 调起 `state-guard.mjs`（真盘临时插件根），退出码 2 = 拦截、0 = 放行（验证源码保护锁）。
 - 收口：骨架在根级 `after` 里关共享浏览器与 lite-server socket（双常驻句柄不关，测试进程不退、被按预算强杀判失败）；`liteChildProcess.t_reset()` 逐例清零调用账本，绝对计数断言不受前例污染。用例间隔离 = 卷复位 + 存储清空 + 重新 goto，不得依赖上一例残留。
 
 ## 设计铁律
@@ -88,6 +95,7 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 - **入口覆盖**：交互入口分浏览器页面、Agent 调用、终端命令三类。页面与 Agent 两类优先覆盖：通过页面操作验证用户行为；通过 mock-agent 完整执行 `atb.mjs` 模拟 Agent 调用，不启动真实 CLI 进程。终端的 `bin/atb` 包装器及 shell、符号链接启动行为不在范围内，不得声称已覆盖。存在页面入口时，不能仅覆盖 Agent 调用，HTTP 调用也不能代替页面操作；跨入口流程按实际参与者驱动，例如用户在页面启动任务，模拟 Agent 领取并交回执，再回到页面核验结果。不得以预置最终结果代替关键业务流程的实际执行；因入口或隔离环境缺口无法覆盖时，明确记录未覆盖范围，不得宣称完整覆盖。
 - **确定性**：假根看板计数器日期固定 20261008——单号可硬断言；页面时钟用 Playwright `page.clock` 冻结/步进（对齐 `tasks/dispatch.test.mjs`）；随机与时序经门面可控。
 - **写通道仅两个**：装配期 `options.seed` 回调、被测业务自身。观测面（`fixture.requests` / `environment.fs` / `environment.git`）只读。
+- **架构边界预检**：`atb/no-test-boundary-violations` 默认检查业务函数替换、测试文件依赖、公共活账本写入、命令钩子复位和进程状态恢复；合法的环境数据写入与独立快照修改不等于业务替换。跨模块动态调用和未声明的分层无法完整证明，仍须按设计评审，不以 lint 通过代替行为证据。
 - **独立事实源**：不只信 HTTP 响应与页面回显；用 `environment.fs` 落盘、`environment.git` 与 `fixture.requests` 互相印证。
 - **等待可观察条件**：不使用固定时长睡眠猜测异步完成；等待页面状态、请求、落账等真实完成信号。测试时间本身的行为时，通过假时钟冻结或步进到目标时刻，不以真实睡眠替代。
 - **渲染落定后再断言（否定断言防假通过）**：页面异步加载有占位态（如「加载中…」）时，否定断言（`toHaveCount(0)` 等「元素不存在」类）在占位空 DOM 阶段即满足而**假通过**，断言结果随之依赖断言顺序——不允许靠调整断言先后来规避。正确做法：触发加载后先等占位从 DOM 消失（Playwright `locator.waitFor({ state: 'detached' })`）再断言内容；等待只用纯等待原语，不得把自动重试的 `expect` 当等待用（占位消失是可观察条件而非被测规格，等待不冒充断言，断言全部留在用例体内，见「断言规范」节）。
@@ -110,11 +118,13 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 
 ## 用例骨架
 
+以下示例放在 `scripts/tests/ui/requirements/`，共享模块从 `../../lib/` 导入。
+
 ```js
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { openBoard, BOARD_ROOT, readState } from '../lite-board.mjs';
+import { t_openBoard, t_BOARD_ROOT, t_readState } from '../../lib/lite-board.mjs';
 
 /**
  * 场景：页面接受需求，状态真实落账且不产生多余写请求。
@@ -124,8 +134,8 @@ import { openBoard, BOARD_ROOT, readState } from '../lite-board.mjs';
  */
 test('SC-XXX-01 场景一句话', async t => {
   // 输入：种子一条 submitted 需求并打开看板
-  const f = await openBoard(t, { seed(fs) {
-    fs.writeFileSync(`${BOARD_ROOT}/runtime/status/REQ-20261008-001.json`,
+  const f = await t_openBoard(t, { seed(fs) {
+    fs.writeFileSync(`${t_BOARD_ROOT}/runtime/status/REQ-20261008-001.json`,
       JSON.stringify({ id: 'REQ-20261008-001', status: 'submitted' }));
   } });
   const writes = f.requests('POST', '/api/status').length; // 初始基线
@@ -133,9 +143,9 @@ test('SC-XXX-01 场景一句话', async t => {
   await f.page.getByRole('button', { name: '接受 REQ-20261008-001', exact: true }).click();
   await expect(f.page.locator('#toast'), '接受需求后应显示已接受提示').toContainText('已接受');
   // 预期 2：状态真实落盘、写请求恰好一条
-  assert.equal(readState(f, 'REQ-20261008-001').status, 'accepted', '状态应真实落为 accepted');
+  assert.equal(t_readState(f, 'REQ-20261008-001').status, 'accepted', '状态应真实落为 accepted');
   assert.equal(f.requests('POST', '/api/status').length, writes + 1, '状态写请求恰好一条');
 });
 ```
 
-> 骨架只示意装配与断言形态；页面选择器、种子结构与入口流程以各 area 现有用例为准（如 `tasks/dispatch.test.mjs`、`tasks/refine-agent.test.mjs`、`batch/batch-agent.test.mjs`）。
+> 骨架只示意装配与断言形态；页面选择器、种子结构与入口流程以各 area 现有用例为准（如 `ui/tasks/dispatch.test.mjs`、`ui/tasks/refine-agent.test.mjs`、`ui/batch/batch-agent.test.mjs`）。

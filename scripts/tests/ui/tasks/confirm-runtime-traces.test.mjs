@@ -44,7 +44,7 @@ test('开发待确认完整流程的留痕保存在 runtime', async t => {
   const f = await t_openDevelop(t, t_boardData({ items: [t_item(21, { status: 'planned' })],
     seed(fs) { fs.writeFileSync(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: f_setupGit }));
   await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchDrawer')).toContainText('待启动');
+  await expect(f.page.locator('#batchDrawer'), "开发待确认完整流程的留痕保存在 runtime：f.page.locator('#batchDrawer')").toContainText('待启动');
   const run = JSON.parse(await f_mockAgent.call(['batch', 'next', '--by', f_OWNER, '--json']));
   assert.equal(run.itemId, id, '应领取目标需求');
   await f_mockAgent.call(['claim', id, '--by', f_OWNER]);
@@ -56,19 +56,19 @@ test('开发待确认完整流程的留痕保存在 runtime', async t => {
     assert.equal(receipt.autoCommit.status, 'failed', '应通过实际收口失败触发待确认');
   } finally { remove(); }
   const trace = `${t_BOARD_ROOT}/runtime/confirms/confirmations/${id}.md`;
-  await expect.poll(() => liteFs.existsSync(trace)).toBe(true);
+  await expect.poll(() => liteFs.existsSync(trace), { message: "开发待确认完整流程的留痕保存在 runtime：() => liteFs.existsSync(trace)" }).toBe(true);
   assert.match(liteFs.readFileSync(trace, 'utf8'), /declared/, '声明事件应写入 runtime');
   f_assertNoTrackedTraces(id);
-  await expect(f.page.locator(`[data-confirm-card="${id}"]`)).toBeVisible({ timeout: 15000 });
+  await expect(f.page.locator(`[data-confirm-card="${id}"]`), "开发待确认完整流程的留痕保存在 runtime：f.page.locator(`[data-confirm-card=\"${id}\"]`)").toBeVisible({ timeout: 15000 });
   await f.page.locator(`[data-confirm-panel="${id}"]`).click();
   await f.page.locator('#confirmVerifyBtn').click();
-  await expect.poll(() => liteFs.readFileSync(trace, 'utf8'), { timeout: 20000 }).toMatch(/verified/);
+  await expect.poll(() => liteFs.readFileSync(trace, 'utf8'), { timeout: 20000 , message: "开发待确认完整流程的留痕保存在 runtime：() => liteFs.readFileSync(trace, 'utf8')"}).toMatch(/verified/);
   await f.page.locator('#confirmNote').fill('人工核对');
   await f.page.locator('#confirmKeepBtn').click();
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText('已保持挂起');
+  await expect(f.page.locator('#confirmPanelMsg'), "开发待确认完整流程的留痕保存在 runtime：f.page.locator('#confirmPanelMsg')").toContainText('已保持挂起');
   assert.match(liteFs.readFileSync(trace, 'utf8'), /kept/, '保持挂起事件应写入 runtime');
   await f.page.locator('#confirmContinueBtn').click();
-  await expect(f.page.locator(`[data-confirm-card="${id}"]`)).toHaveCount(0, { timeout: 20000 });
+  await expect(f.page.locator(`[data-confirm-card="${id}"]`), "开发待确认完整流程的留痕保存在 runtime：f.page.locator(`[data-confirm-card=\"${id}\"]`)").toHaveCount(0, { timeout: 20000 });
   const doc = liteFs.readFileSync(trace, 'utf8');
   assert.match(doc, /confirmed/, '确认事件应写入 runtime');
   assert.match(doc, /第 1 轮/, '留痕应保留轮次');
@@ -87,18 +87,18 @@ test('分析挂起到续跑完成的留痕保存在 runtime', async t => {
   const f = await t_openRefine(t, t_boardData({ items: [t_item(26, { status: 'accepted', description: '待补充' })],
     seed(fs) { fs.writeFileSync(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: f_setupGit }));
   await f.page.locator('#refineCreate').click();
-  await expect(f.page.locator('#refinePause')).toBeVisible();
+  await expect(f.page.locator('#refinePause'), "分析挂起到续跑完成的留痕保存在 runtime：f.page.locator('#refinePause')").toBeVisible();
   const first = JSON.parse(await f_mockAgent.call(['refine', 'next', '--by', f_OWNER, '--json']));
   assert.equal(first.itemId, id, '应领取待完善需求');
   const declared = await f_mockAgent.call(['refine', 'hold', first.runId, '--reason', '方案待确认', '--question', '选 A 还是 B？', '--by', f_OWNER]);
   assert.match(declared, /runtime\/confirms\/confirmations/, 'Agent 提示应指向 runtime 留痕');
   const trace = `${t_BOARD_ROOT}/runtime/confirms/confirmations/${id}.md`;
   assert.match(liteFs.readFileSync(trace, 'utf8'), /选 A 还是 B/, '声明问题应写入 runtime');
-  await expect(f.page.locator(`[data-confirm-card="${id}"]`)).toBeVisible({ timeout: 15000 });
+  await expect(f.page.locator(`[data-confirm-card="${id}"]`), "分析挂起到续跑完成的留痕保存在 runtime：f.page.locator(`[data-confirm-card=\"${id}\"]`)").toBeVisible({ timeout: 15000 });
   await f.page.locator(`[data-confirm-panel="${id}"]`).click();
   await f.page.locator('[data-cq="q1"]').fill('采用方案甲');
   await f.page.locator('#confirmContinueBtn').click();
-  await expect.poll(() => JSON.parse(liteFs.readFileSync(`${t_BOARD_ROOT}/runtime/confirms/confirms.json`, 'utf8')).items[id].state, { timeout: 15000 }).toBe('confirmed');
+  await expect.poll(() => JSON.parse(liteFs.readFileSync(`${t_BOARD_ROOT}/runtime/confirms/confirms.json`, 'utf8')).items[id].state, { timeout: 15000 , message: "分析挂起到续跑完成的留痕保存在 runtime：() => JSON.parse(liteFs.readFileSync(`${t_BOARD_ROOT}/runtime/confirms/confirms.json`, 'utf8')).items[id].stat"}).toBe('confirmed');
   const next = JSON.parse(await f_mockAgent.call(['refine', 'next', '--by', f_OWNER, '--json']));
   assert.equal(next.itemId, id, '确认后应续领同一需求');
   assert.notEqual(next.runId, first.runId, '续跑应使用新运行');
@@ -125,7 +125,7 @@ test('Agent 声明决策与页面复工生成多轮 runtime 留痕', async t => 
   const f = await t_openDevelop(t, t_boardData({ items: [t_item(22, { status: 'planned' })],
     seed(fs) { fs.writeFileSync(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: f_setupGit }));
   await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchDrawer')).toContainText('待启动');
+  await expect(f.page.locator('#batchDrawer'), "Agent 声明决策与页面复工生成多轮 runtime 留痕：f.page.locator('#batchDrawer')").toContainText('待启动');
   const run = JSON.parse(await f_mockAgent.call(['batch', 'next', '--by', f_OWNER, '--json']));
   await f_mockAgent.call(['claim', id, '--by', f_OWNER]);
   const declared = await f_mockAgent.call(['hold', 'declare', id, '--question', '首批平台范围？', '--question', '覆盖率口径？', '--by', f_OWNER, '--run', run.runId]);
@@ -136,15 +136,15 @@ test('Agent 声明决策与页面复工生成多轮 runtime 留痕', async t => 
   f_assertNoTrackedTraces(id);
   await f.page.locator('[data-view="status"]').first().click();
   const card = f.page.locator(t_SEL.holdCardOf(id));
-  await expect(card).toBeVisible();
+  await expect(card, "Agent 声明决策与页面复工生成多轮 runtime 留痕：card").toBeVisible();
   await card.locator(t_SEL.holdAnswerButton).click();
   await f.page.locator(t_holdQuestion('q1')).fill('先做 iOS');
   await f.page.locator(t_holdQuestion('q2')).fill('按分支覆盖');
   await f.page.locator(t_SEL.holdPanelSave).click();
-  await expect(f.page.locator(t_SEL.holdPanelMessage)).toContainText('决策已齐备');
+  await expect(f.page.locator(t_SEL.holdPanelMessage), "Agent 声明决策与页面复工生成多轮 runtime 留痕：f.page.locator(t_SEL.holdPanelMessage)").toContainText('决策已齐备');
   await f.page.locator(t_SEL.holdPanelCancel).click();
   await card.locator(t_SEL.holdResumeButton).click();
-  await expect.poll(() => t_readState(f, id).status).toBe('planned');
+  await expect.poll(() => t_readState(f, id).status, { message: "Agent 声明决策与页面复工生成多轮 runtime 留痕：() => t_readState(f, id).status" }).toBe('planned');
   let doc = liteFs.readFileSync(trace, 'utf8');
   assert.match(doc, /先做 iOS/, '应记录人工答复');
   assert.match(doc, /resumed/, '应记录复工事件');
@@ -172,19 +172,19 @@ test('历史留痕不进入页面文档页签和搜索', async t => {
     'decisions.md': '# 历史决策\n\n隐蔽决策词火山\n',
   } })] }));
   await t_openItem(f, id);
-  await expect(f.page.locator(t_drawerTab('README.md'))).toBeVisible();
-  await expect(f.page.locator(t_drawerTab('confirmations.md'))).toHaveCount(0);
-  await expect(f.page.locator(t_drawerTab('decisions.md'))).toHaveCount(0);
+  await expect(f.page.locator(t_drawerTab('README.md')), "历史留痕不进入页面文档页签和搜索：f.page.locator(t_drawerTab('README.md'))").toBeVisible();
+  await expect(f.page.locator(t_drawerTab('confirmations.md')), "历史留痕不进入页面文档页签和搜索：f.page.locator(t_drawerTab('confirmations.md'))").toHaveCount(0);
+  await expect(f.page.locator(t_drawerTab('decisions.md')), "历史留痕不进入页面文档页签和搜索：f.page.locator(t_drawerTab('decisions.md'))").toHaveCount(0);
   await f.page.locator(t_SEL.drawerCloseButton).click();
   for (const word of ['隐蔽确认词水杉', '隐蔽决策词火山']) {
     await f.page.locator(t_SEL.searchInput).fill(word);
     await f.page.locator(t_SEL.searchInput).press('Enter');
-    await expect(f.page.locator(t_SEL.searchFeedback)).toContainText(/没有|无.*命中|未找到/);
-    await expect(t_row(f, id)).toHaveCount(0);
+    await expect(f.page.locator(t_SEL.searchFeedback), "历史留痕不进入页面文档页签和搜索：f.page.locator(t_SEL.searchFeedback)").toContainText(/没有|无.*命中|未找到/);
+    await expect(t_row(f, id), "历史留痕不进入页面文档页签和搜索：t_row(f, id)").toHaveCount(0);
   }
   await f.page.locator(t_SEL.searchInput).fill('普通可搜索词青鸟');
   await f.page.locator(t_SEL.searchInput).press('Enter');
-  await expect(f.page.locator(t_searchDocHit(id)).first()).toBeVisible();
+  await expect(f.page.locator(t_searchDocHit(id)).first(), "历史留痕不进入页面文档页签和搜索：f.page.locator(t_searchDocHit(id)).first()").toBeVisible();
 });
 
 /**
@@ -202,7 +202,7 @@ test('其他条目历史留痕出库随 Agent 自动收口提交', async t => {
     seed(fs) { fs.writeFileSync(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: f_setupGit }));
   assert.match(f_git(['ls-files']), /confirmations\.md/, '初始历史留痕应已被跟踪');
   await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchDrawer')).toContainText('待启动');
+  await expect(f.page.locator('#batchDrawer'), "其他条目历史留痕出库随 Agent 自动收口提交：f.page.locator('#batchDrawer')").toContainText('待启动');
   const run = JSON.parse(await f_mockAgent.call(['batch', 'next', '--by', f_OWNER, '--json']));
   assert.equal(run.itemId, id, '应领取迁移实施需求');
   await f_mockAgent.call(['claim', id, '--by', f_OWNER]);
@@ -217,5 +217,5 @@ test('其他条目历史留痕出库随 Agent 自动收口提交', async t => {
   assert.equal(liteFs.readFileSync(trace, 'utf8'), '历史确认内容\n', 'runtime 应保留历史内容');
   assert.match(f_git(['log', '--format=%s']), new RegExp(`doc: .* ${id}`), '迁移提交主题应包含本条目编号');
   await f.page.reload();
-  await expect(f.page.locator('[data-confirm-card]')).toHaveCount(0);
+  await expect(f.page.locator('[data-confirm-card]'), "其他条目历史留痕出库随 Agent 自动收口提交：f.page.locator('[data-confirm-card]')").toHaveCount(0);
 });

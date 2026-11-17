@@ -1,19 +1,14 @@
 // i18n 接线（REQ-20260911-005 W1/W2）：index.html 在 app.js 之前引入 i18n.js、顶栏存在
 // 语言切换按钮 #btnLang；app.js 零改动（不引用 i18n 机制，保持解耦）。
 import assert from 'node:assert/strict';
-import liteFs from 'litenvi-node/lite-fs.mjs';
-const { readFileSync } = liteFs;
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-
-const f_webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'web');
-const f_html = readFileSync(path.join(f_webRoot, 'index.html'), 'utf8');
-const f_appJs = readFileSync(path.join(f_webRoot, 'app.js'), 'utf8');
+import { t_openBoard } from '../../lib/lite-board.mjs';
 
 /** 场景：W1a index.html 引入 /i18n.js 且位于 /app.js 之前。单号 REQ-20260911-005。 */
-test('W1a index.html 引入顺序 i18n.js 在 app.js 之前', () => {
-  // 输入：读取生产 index.html 文本定位两个脚本的引入位置
+test('W1a index.html 引入顺序 i18n.js 在 app.js 之前', async t => {
+  // 输入：打开真实页面，读取浏览器实际加载的 HTML。
+  const { page } = await t_openBoard(t);
+  const f_html = await page.content();
   const i18nIdx = f_html.indexOf('<script src="/i18n.js"></script>');
   const appIdx = f_html.indexOf('<script src="/app.js"></script>');
   assert.ok(i18nIdx > 0, '缺少 <script src="/i18n.js"></script>');
@@ -22,7 +17,9 @@ test('W1a index.html 引入顺序 i18n.js 在 app.js 之前', () => {
 });
 
 /** 场景：W1b 顶栏存在语言切换按钮 #btnLang（位于快捷键按钮之前）。单号 REQ-20260911-005。 */
-test('W1b 顶栏存在 #btnLang 且位于快捷键按钮之前', () => {
+test('W1b 顶栏存在 #btnLang 且位于快捷键按钮之前', async t => {
+  const { page } = await t_openBoard(t);
+  const f_html = await page.content();
   // 输入：在 index.html 文本中定位 #btnLang 与 #btnShortcuts
   const btnIdx = f_html.indexOf('id="btnLang"');
   const keysIdx = f_html.indexOf('id="btnShortcuts"');
@@ -32,17 +29,25 @@ test('W1b 顶栏存在 #btnLang 且位于快捷键按钮之前', () => {
 });
 
 /** 场景：W1c app.js 零改动——不引用 i18n 机制（运行时翻译层完全外置）。单号 REQ-20260911-005。 */
-test('W1c app.js 不引用 i18n 机制', () => {
-  // 输入：读取生产 app.js 文本检索 i18n 机制引用
+test('W1c app.js 不引用 i18n 机制', async t => {
+  // 输入：从页面使用的服务读取发布脚本，验证外置翻译层与应用脚本解耦。
+  const { page } = await t_openBoard(t);
+  const response = await page.request.get(new URL('/app.js', page.url()).href);
+  assert.equal(response.status(), 200, '页面使用的 app.js 应正常提供');
+  const f_appJs = await response.text();
   assert.doesNotMatch(f_appJs, /ATBI18N/i, 'app.js 不应引用 ATBI18N');
   assert.doesNotMatch(f_appJs, /i18n/i, 'app.js 不应包含 i18n 标识');
 });
 
 /** 场景：W2 i18n.js 存在且挂载 window.ATBI18N。单号 REQ-20260911-005。 */
-test('W2 i18n.js 挂载 ATBI18N 并持久化', () => {
-  // 输入：在生产 i18n.js 上下文中读取 window.ATBI18N 并调用持久化接口
-  const src = readFileSync(path.join(f_webRoot, 'i18n.js'), 'utf8');
+test('W2 i18n.js 挂载 ATBI18N 并持久化', async t => {
+  // 输入：读取页面发布的翻译脚本，并核对浏览器中实际挂载的对象。
+  const { page } = await t_openBoard(t);
+  const response = await page.request.get(new URL('/i18n.js', page.url()).href);
+  assert.equal(response.status(), 200, '页面使用的翻译脚本应正常提供');
+  const src = await response.text();
   assert.match(src, /ATBI18N/, 'i18n.js 应定义 ATBI18N');
   assert.match(src, /localStorage/, '应持久化语言选择');
   assert.match(src, /navigator\.languages/, '应按系统语言检测');
+  assert.equal(await page.evaluate(() => typeof window.ATBI18N), 'object', '翻译脚本应在真实页面挂载 ATBI18N');
 });

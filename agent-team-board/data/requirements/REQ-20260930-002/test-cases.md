@@ -1,7 +1,7 @@
 # 测试用例 — REQ-20260930-002 beta 推送签名能力预检与签名错误指引增强
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
-> 测试文件：`scripts/tests/req-20260930-002.test.mjs`（C8 回归由全量 npm test 覆盖）。
+> 测试文件（2026-11-03 页面收编退役）：`scripts/tests/blackbox/build/build-beta-page.test.mjs`——顶层旧测试 `req-20260930-002.test.mjs` 退役，逐条映射见 scripts/tests/lib/retired-top-tests-page-batch.json。
 
 | # | 用例 | 优先级 | 结果 |
 | -- | ---- | ------ | ---- |

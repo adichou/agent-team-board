@@ -15,13 +15,13 @@ export async function t_openBuild(t, options = {}) {
     seed(fs);
   } });
   await fixture.page.getByRole('button', { name: '发布', exact: true }).click();
-  await expect(fixture.page.locator('#buildView')).toBeVisible();
+  await expect(fixture.page.locator('#buildView'), "检查当前操作结果：fixture.page.locator('#buildView')").toBeVisible();
   return fixture;
 }
 
 export async function t_selectVersion(fixture, id = t_VERSION.id) {
   await fixture.page.locator(`[data-ver-id="${id}"]`).click();
-  await expect(fixture.page.locator('#bldEditInfo')).toBeVisible();
+  await expect(fixture.page.locator('#bldEditInfo'), "检查当前操作结果：fixture.page.locator('#bldEditInfo')").toBeVisible();
 }
 
 /** 装配「已合并版本 + 五份默认语言文档」并进入发布页文档与翻译步骤（英文份未创建）。
@@ -36,6 +36,6 @@ export async function t_openDocuments(t, options = {}) {
   } });
   await t_selectVersion(f);
   await f.page.locator('[data-step="docs"]').click();
-  await expect(f.page.locator('#bldDocLangs')).toBeEnabled();
+  await expect(f.page.locator('#bldDocLangs'), "检查当前操作结果：f.page.locator('#bldDocLangs')").toBeEnabled();
   return f;
 }

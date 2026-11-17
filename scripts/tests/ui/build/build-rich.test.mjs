@@ -20,14 +20,14 @@ test('SC-BUILD-RICH-01 相对图片与失败占位', async t => {
   // 等发布流程数据就绪再点审查：审查按钮恒渲染，但 pf 未就绪时 openReview 只弹 toast 不开
   // 弹窗——串行下点击通常跑赢数据加载，高负载（并行跑批 / 慢机）会输掉竞态；语言集输入框
   // 仅在 phase==='ready' 时可编辑，以其作为就绪信号（重负载实测就绪可达 19s，放宽到 30s）
-  await expect(f.page.locator('#bldDocLangs')).toBeEnabled({ timeout: 30_000 });
+  await expect(f.page.locator('#bldDocLangs'), "SC-BUILD-RICH-01 相对图片与失败占位：f.page.locator('#bldDocLangs')").toBeEnabled({ timeout: 30_000 });
   await f.page.locator('[data-pf-review]').click();
   // 预期 1：有效图经 /api/fs/raw 真实读取并展示
-  await expect(f.page.locator('#bldReviewWrap img[alt="有效图"]')).toBeVisible({ timeout: 15_000 });
-  await expect(f.page.locator('#bldReviewWrap img[alt="有效图"]')).toHaveAttribute('src', /\/api\/fs\/raw\?/);
+  await expect(f.page.locator('#bldReviewWrap img[alt="有效图"]'), "有效图经 /api/fs/raw 真实读取并展示：f.page.locator('#bldReviewWrap img[alt=\"有效图\"]')").toBeVisible({ timeout: 15_000 });
+  await expect(f.page.locator('#bldReviewWrap img[alt="有效图"]'), "有效图经 /api/fs/raw 真实读取并展示：f.page.locator('#bldReviewWrap img[alt=\"有效图\"]')").toHaveAttribute('src', /\/api\/fs\/raw\?/);
   // 预期 2：缺失图显示原路径占位、不渲染 img（无裸裂图）
-  await expect(f.page.locator('#bldReviewWrap .md-img-fallback')).toContainText('missing.png', { timeout: 10_000 });
-  await expect(f.page.locator('#bldReviewWrap img[alt="失效图"]')).toHaveCount(0);
+  await expect(f.page.locator('#bldReviewWrap .md-img-fallback'), "缺失图显示原路径占位、不渲染 img（无裸裂图）：f.page.locator('#bldReviewWrap .md-img-fallback')").toContainText('missing.png', { timeout: 10_000 });
+  await expect(f.page.locator('#bldReviewWrap img[alt="失效图"]'), "缺失图显示原路径占位、不渲染 img（无裸裂图）：f.page.locator('#bldReviewWrap img[alt=\"失效图\"]')").toHaveCount(0);
   // 预期 3：图片确实走真实文件读取端点
   assert.ok(f.requests('GET', '/api/fs/raw').length >= 2, '图片应走真实文件读取端点');
 });
@@ -48,27 +48,27 @@ test('SC-BUILD-RICH-02 相对路径矩阵与占位双语', async t => {
     fs.writeFileSync(`${t_PROJECT_ROOT}/good.svg`, '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>');
   }, faults: [{ method: 'GET', path: '/api/fs/raw', phase: 'response', wait: gate.promise }] });
   try {
-    await t_selectVersion(f); await f.page.locator('[data-step="docs"]').click(); await expect(f.page.locator('#bldDocLangs')).toBeEnabled();
+    await t_selectVersion(f); await f.page.locator('[data-step="docs"]').click(); await expect(f.page.locator('#bldDocLangs'), "SC-BUILD-RICH-02 相对路径矩阵与占位双语：f.page.locator('#bldDocLangs')").toBeEnabled();
     await f.page.locator('[data-pf-review]').click();
     for (const [alt, , rel] of forms) {
       const image = f.page.locator(`#bldReviewWrap img[alt="${alt}"]`);
-      await expect(image).toHaveAttribute('loading', 'lazy'); await expect(image).toHaveAttribute('data-md-rich', '1');
+      await expect(image, "SC-BUILD-RICH-02 相对路径矩阵与占位双语：image").toHaveAttribute('loading', 'lazy'); await expect(image, "SC-BUILD-RICH-02 相对路径矩阵与占位双语：image").toHaveAttribute('data-md-rich', '1');
       const url = new URL(await image.getAttribute('src'), f.page.url());
       assert.equal(url.pathname, '/api/fs/raw', '正式文档应使用项目文件读取端点');
       assert.equal(url.searchParams.get('path'), rel, '相对路径应轻归一，越界部分交端点拒绝');
       assert.equal(url.searchParams.get('project'), t_PROJECT_ROOT, '图片应绑定真实项目');
     }
     gate.resolve();
-    for (const alt of ['dot', 'bare', 'parent']) await expect.poll(() => f.page.locator(`#bldReviewWrap img[alt="${alt}"]`).evaluate(el => el.naturalWidth)).toBe(16);
+    for (const alt of ['dot', 'bare', 'parent']) await expect.poll(() => f.page.locator(`#bldReviewWrap img[alt="${alt}"]`).evaluate(el => el.naturalWidth), { message: "SC-BUILD-RICH-02 相对路径矩阵与占位双语：() => f.page.locator(`#bldReviewWrap img[alt=\"${alt}\"]`).evaluate(el => el.naturalWidth)" }).toBe(16);
     const fallback = f.page.locator('#bldReviewWrap .md-img-fallback');
-    await expect(fallback).toContainText('图片 ../../../outside.svg 无法加载');
+    await expect(fallback, "SC-BUILD-RICH-02 相对路径矩阵与占位双语：fallback").toContainText('图片 ../../../outside.svg 无法加载');
     await f.page.locator('[data-review-close]').first().click();
     await f.page.locator('#btnLang').click(); await f.page.locator('[data-pf-review]').click();
-    await expect(fallback).toContainText('failed to load');
-    await expect(fallback).toContainText('../../../outside.svg');
+    await expect(fallback, "SC-BUILD-RICH-02 相对路径矩阵与占位双语：fallback").toContainText('failed to load');
+    await expect(fallback, "SC-BUILD-RICH-02 相对路径矩阵与占位双语：fallback").toContainText('../../../outside.svg');
     await f.page.locator('[data-review-close]').first().click();
     await f.page.locator('#btnLang').click(); await f.page.locator('[data-pf-review]').click();
-    await expect(fallback).toContainText('图片 ../../../outside.svg 无法加载');
+    await expect(fallback, "SC-BUILD-RICH-02 相对路径矩阵与占位双语：fallback").toContainText('图片 ../../../outside.svg 无法加载');
     assert.equal(f.environment.fs.readTextFile(`${t_PROJECT_ROOT}/README.md`), text, '预览和语言切换不能修改原文');
     assert.equal(f.requests('POST', /\/docs\/save/).length, 0, '图片预览不能保存文档');
   } finally { gate.resolve(); }

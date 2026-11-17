@@ -227,7 +227,7 @@ LOCK-05-READONLY：在可信冻结初态下，Git --output / --ext-diff / --text
 | development-testing-meit-req-20261007-001.test.mjs | MEIT-01～05（Node 栈/package.json 核验/入口能力/名称版本/GitHub 形态+确认/无适配器拒绝/非法输入） |
 | testing-policy-doc-req-20261007-001.test.mjs | DOC-01～03、DOC-05（首次生成/人工内容保留/幂等/关闭不残留/冲突原文不动/失败回滚/版本漂移读取） |
 | testing-evidence-req-20261007-001.test.mjs | TAB-02、CASE-01～05、COV 展示（完整证据组合/空态/部分缺失损坏/旧 runId/门禁状态机/边界回退） |
-| testing-routes-req-20261007-001.test.mjs | R1～R8：四条新路由（保存+校验+证据+HTML）、未注册项目/未初始化/非法条目拒绝、createServer 回调回归（静态/405/403/400/500/handleApi 透传）、缺省环境启动与显式强退时限 |
+| testing-service-contract-req-20261007-001.test.mjs | 皮下重构收编（原 testing-routes-req-20261007-001.test.mjs 退役，台账 lib/retired-testing-contracts-req-20261007-001.json）：R1～R6 四条新路由契约面（保存+校验+证据+HTML）、未注册/未初始化/非法条目/注册表不可读拒绝、createServer 回调回归（静态/405/403/ghost 500）→ SC-DEVTEST-API-01～07、11、12（lite 服务面，无浏览器）；R7 请求流中断回退与 R8 缺省环境启动/SIGTERM 强退为进程生命周期契约，lite 世界不可构造，随台账 parked |
 | web-actions/settings-quality-devtesting.mjs | AM-01～03/09～11 action 层（读取/保存/保稿/单飞/校验确认/迟到隔离/展示模型/缺省模型容错） |
 | web-actions/settings-factory-completion.mjs | 工厂既有分支随改动纳入口径：官网/上架读取保存全分支、returnToRelease 三分支、派发设置、renderSettingsView、seq/mine 归属、规范冲突/失败文案 |
 | web-actions/testing-domain.mjs | AM-05～07 action 层（证据读取展示/空态过期/失败保留旧数据/双读竞态/刷新入口）+ 页签规则（TAB-01/03） |

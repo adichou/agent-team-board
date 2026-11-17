@@ -19,12 +19,12 @@ test('SC-REQ-ROBUST-01 首次看板读取失败与重载恢复', async t => {
   const a = t_item(1);
   const f = await t_openReqBoard(t, t_boardData({ items: [a], faults: [{ method: 'GET', path: '/api/board', status: 503, body: { error: '看板暂不可读' }, once: true }] }));
   // 预期 1：首读失败标记离线
-  await expect(f.page.locator(t_SEL.pollState)).toHaveClass(/off/);
+  await expect(f.page.locator(t_SEL.pollState), "首读失败标记离线：f.page.locator(t_SEL.pollState)").toHaveClass(/off/);
   // 输入：浏览器 reload
   await f.page.reload();
   // 预期 2：重载后真实列表可见、标记恢复在线
-  await expect(t_row(f, a.id)).toBeVisible();
-  await expect(f.page.locator(t_SEL.pollState)).not.toHaveClass(/off/);
+  await expect(t_row(f, a.id), "重载后真实列表可见、标记恢复在线：t_row(f, a.id)").toBeVisible();
+  await expect(f.page.locator(t_SEL.pollState), "重载后真实列表可见、标记恢复在线：f.page.locator(t_SEL.pollState)").not.toHaveClass(/off/);
   // 预期 3：磁盘数据无自动写入
   assert.equal(t_readItems(f).length, 1, '磁盘数据无自动写入');
 });
@@ -38,14 +38,14 @@ test('SC-REQ-ROBUST-02 关闭编辑面板后迟到读取不回填', async t => {
   try {
     // 输入：点条目「重命名」（编辑面板进入加载态），面板尚在加载时点关闭
     await t_row(f, a.id).locator(t_SEL.renameButton).click();
-    await expect(f.page.locator(t_SEL.editLoading)).toBeVisible();
+    await expect(f.page.locator(t_SEL.editLoading), "SC-REQ-ROBUST-02 关闭编辑面板后迟到读取不回填：f.page.locator(t_SEL.editLoading)").toBeVisible();
     await f.page.locator(t_SEL.editCloseButton).click();
     // 输入：释放闸门，让迟到的 README 响应到达
   } finally { gate.resolve(); }
   // 预期 1：该请求恰一次且有响应
-  await expect.poll(() => f.requests('GET', `/api/item/${a.id}/doc/README.md`).filter(r => r.response).length).toBe(1);
+  await expect.poll(() => f.requests('GET', `/api/item/${a.id}/doc/README.md`).filter(r => r.response).length, { message: "该请求恰一次且有响应：() => f.requests('GET', `/api/item/${a.id}/doc/README.md`).filter(r => r.response).length" }).toBe(1);
   // 预期 2：面板保持关闭，迟到的旧响应不重开面板、不改变任何状态
-  await expect(f.page.locator(t_SEL.editModal)).toBeHidden();
+  await expect(f.page.locator(t_SEL.editModal), "面板保持关闭，迟到的旧响应不重开面板、不改变任何状态：f.page.locator(t_SEL.editModal)").toBeHidden();
 });
 
 /** 场景：文档迟到响应不覆盖新页签。单号 REQ-20261021-001。 */
@@ -59,17 +59,17 @@ test('SC-REQ-ROBUST-03 文档迟到响应不覆盖新页签', async t => {
   try {
     // 输入：点 README 页签（请求挂起中）后切到 design.md 页签
     await f.page.locator(t_drawerTab('README.md')).click();
-    await expect.poll(() => f.requests('GET', `/api/item/${a.id}/doc/README.md`).length).toBe(1);
+    await expect.poll(() => f.requests('GET', `/api/item/${a.id}/doc/README.md`).length, { message: "SC-REQ-ROBUST-03 文档迟到响应不覆盖新页签：() => f.requests('GET', `/api/item/${a.id}/doc/README.md`).length" }).toBe(1);
     await f.page.locator(t_drawerTab('design.md')).click();
     // 预期 1：design 正文立即显示
-    await expect(f.page.locator(t_SEL.docView)).toContainText('当前设计正文');
+    await expect(f.page.locator(t_SEL.docView), "design 正文立即显示：f.page.locator(t_SEL.docView)").toContainText('当前设计正文');
     // 输入：释放闸门
   } finally { gate.resolve(); }
   // 预期 2：迟到的 README 响应被丢弃——有响应恰一次但不渲染
-  await expect.poll(() => f.requests('GET', `/api/item/${a.id}/doc/README.md`).filter(r => r.response).length).toBe(1);
+  await expect.poll(() => f.requests('GET', `/api/item/${a.id}/doc/README.md`).filter(r => r.response).length, { message: "迟到的 README 响应被丢弃——有响应恰一次但不渲染：() => f.requests('GET', `/api/item/${a.id}/doc/README.md`).filter(r => r.response).length" }).toBe(1);
   // 预期 3：design 正文与选中页签保持
-  await expect(f.page.locator(t_SEL.docView)).toContainText('当前设计正文');
-  await expect(f.page.locator(t_drawerTab('design.md'))).toHaveAttribute('aria-selected', 'true');
+  await expect(f.page.locator(t_SEL.docView), "design 正文与选中页签保持：f.page.locator(t_SEL.docView)").toContainText('当前设计正文');
+  await expect(f.page.locator(t_drawerTab('design.md')), "design 正文与选中页签保持：f.page.locator(t_drawerTab('design.md'))").toHaveAttribute('aria-selected', 'true');
 });
 
 /** 场景：搜索旧响应不覆盖新关键词。单号 REQ-20261021-001。 */
@@ -82,19 +82,19 @@ test('SC-REQ-ROBUST-04 搜索旧响应不覆盖新关键词', async t => {
     // 输入：搜「旧词」（请求挂起中），不等结果直接改搜「新词」
     await f.page.locator(t_SEL.searchInput).fill('旧词');
     await f.page.locator(t_SEL.searchInput).press('Enter');
-    await expect.poll(() => f.requests('GET', '/api/search').length).toBe(1);
+    await expect.poll(() => f.requests('GET', '/api/search').length, { message: "SC-REQ-ROBUST-04 搜索旧响应不覆盖新关键词：() => f.requests('GET', '/api/search').length" }).toBe(1);
     await f.page.locator(t_SEL.searchInput).fill('新词');
     await f.page.locator(t_SEL.searchInput).press('Enter');
     // 预期 1：新词结果与输入框保持，旧条目不出现
-    await expect(t_row(f, b.id)).toBeVisible();
-    await expect(t_row(f, a.id)).toBeHidden();
+    await expect(t_row(f, b.id), "新词结果与输入框保持，旧条目不出现：t_row(f, b.id)").toBeVisible();
+    await expect(t_row(f, a.id), "新词结果与输入框保持，旧条目不出现：t_row(f, a.id)").toBeHidden();
     // 输入：释放旧请求
   } finally { gate.resolve(); }
   // 预期 2：旧响应到达后被丢弃——两次请求均有响应，旧条目仍不出现
-  await expect.poll(() => f.requests('GET', '/api/search').filter(r => r.response).length).toBe(2);
-  await expect(f.page.locator(t_SEL.searchInput)).toHaveValue('新词');
-  await expect(t_row(f, b.id)).toBeVisible();
-  await expect(t_row(f, a.id)).toBeHidden();
+  await expect.poll(() => f.requests('GET', '/api/search').filter(r => r.response).length, { message: "旧响应到达后被丢弃——两次请求均有响应，旧条目仍不出现：() => f.requests('GET', '/api/search').filter(r => r.response).length" }).toBe(2);
+  await expect(f.page.locator(t_SEL.searchInput), "旧响应到达后被丢弃——两次请求均有响应，旧条目仍不出现：f.page.locator(t_SEL.searchInput)").toHaveValue('新词');
+  await expect(t_row(f, b.id), "旧响应到达后被丢弃——两次请求均有响应，旧条目仍不出现：t_row(f, b.id)").toBeVisible();
+  await expect(t_row(f, a.id), "旧响应到达后被丢弃——两次请求均有响应，旧条目仍不出现：t_row(f, a.id)").toBeHidden();
 });
 
 /** 场景：新建条目不抢占当前详情。单号 REQ-20261021-001。 单号 REQ-20260908-017（来源 new-item-nav.test.mjs）。 */
@@ -106,10 +106,10 @@ test('SC-REQ-ROBUST-05 新建条目不抢占当前详情', async t => {
   await f.page.locator(t_SEL.newTitleInput).fill('新条目不抢详情');
   await f.page.locator(t_SEL.newSubmitButton).click();
   // 预期 1：新条目出现在列表、弹窗关闭
-  await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
-  await expect(f.page.locator(t_SEL.reqList)).toContainText('新条目不抢详情');
+  await expect(f.page.locator(t_SEL.newModal), "新条目出现在列表、弹窗关闭：f.page.locator(t_SEL.newModal)").toBeHidden();
+  await expect(f.page.locator(t_SEL.reqList), "新条目出现在列表、弹窗关闭：f.page.locator(t_SEL.reqList)").toContainText('新条目不抢详情');
   // 预期 2：原条目详情保持打开不被抢占
-  await expect(f.page.locator(t_SEL.drawerTitle)).toHaveText(a.title);
+  await expect(f.page.locator(t_SEL.drawerTitle), "原条目详情保持打开不被抢占：f.page.locator(t_SEL.drawerTitle)").toHaveText(a.title);
   // 预期 3：磁盘条目变 2 条
   assert.equal(t_readItems(f).length, 2, '磁盘条目变 2 条');
 });
@@ -121,13 +121,13 @@ test('SC-REQ-ROBUST-06 轮询吸收另一个浏览器页面的变更', async t =
   await t_openItem(f, a.id);
   const second = await f.context.newPage();
   await second.goto(f.page.url());
-  await expect(second.locator(t_rowOf(a.id))).toBeVisible();
+  await expect(second.locator(t_rowOf(a.id)), "SC-REQ-ROBUST-06 轮询吸收另一个浏览器页面的变更：second.locator(t_rowOf(a.id))").toBeVisible();
   // 输入：在页面 B 对该条目执行「接受」，回看页面 A 的列表与详情
   await second.locator(t_rowAcceptOf(a.id)).click();
   // 预期 1：A 经轮询吸收外部变更——列表移除该条目
-  await expect(t_row(f, a.id)).toHaveCount(0);
+  await expect(t_row(f, a.id), "A 经轮询吸收外部变更——列表移除该条目：t_row(f, a.id)").toHaveCount(0);
   // 预期 2：详情状态更新为已接受（多窗口一致性）
-  await expect(f.page.locator(t_SEL.drawerInfoPane)).toContainText('已接受');
+  await expect(f.page.locator(t_SEL.drawerInfoPane), "详情状态更新为已接受（多窗口一致性）：f.page.locator(t_SEL.drawerInfoPane)").toContainText('已接受');
   await second.close();
 });
 
@@ -140,15 +140,15 @@ test('SC-REQ-ROBUST-07 无项目空态与管理入口', async t => {
   await f.page.locator(t_SEL.projectRemoveOf(t_PROJECT_ROOT)).click();
   await f.page.locator(t_SEL.projectRemoveConfirm).click();
   // 预期 1：显示「暂无项目」卡、初始化卡隐藏
-  await expect(f.page.locator(t_SEL.noProjectCard)).toBeVisible();
-  await expect(f.page.locator(t_SEL.initCard)).toBeHidden();
+  await expect(f.page.locator(t_SEL.noProjectCard), "显示「暂无项目」卡、初始化卡隐藏：f.page.locator(t_SEL.noProjectCard)").toBeVisible();
+  await expect(f.page.locator(t_SEL.initCard), "显示「暂无项目」卡、初始化卡隐藏：f.page.locator(t_SEL.initCard)").toBeHidden();
   // 预期 2：移出只改注册表——项目数据目录仍在磁盘
   assert.ok(f.environment.fs.exists(t_BOARD_ROOT), '移出列表不能删除项目数据');
   // 输入：关闭面板后再从入口重新打开
   await f.page.locator(t_SEL.projectModalClose).click();
   await f.page.locator(t_SEL.projectManageOpenButton).click();
   // 预期 3：管理面板可再次打开
-  await expect(f.page.locator(t_SEL.projectModal)).toBeVisible();
+  await expect(f.page.locator(t_SEL.projectModal), "管理面板可再次打开：f.page.locator(t_SEL.projectModal)").toBeVisible();
 });
 
 /** 场景：切换项目隔离列表与新建目标。单号 REQ-20261021-001。 */
@@ -168,16 +168,16 @@ test('SC-REQ-ROBUST-08 切换项目隔离列表与新建目标', async t => {
   // 输入：项目下拉切到第二项目
   await f.page.locator(t_SEL.projectSelect).selectOption(other);
   // 预期 1：切换后只显示第二项目条目（列表隔离）
-  await expect(t_row(f, b.id)).toBeVisible();
-  await expect(t_row(f, a.id)).toHaveCount(0);
+  await expect(t_row(f, b.id), "切换后只显示第二项目条目（列表隔离）：t_row(f, b.id)").toBeVisible();
+  await expect(t_row(f, a.id), "切换后只显示第二项目条目（列表隔离）：t_row(f, a.id)").toHaveCount(0);
   // 输入：点「新建」填标题「第二项目新增」提交
   await f.page.locator(t_SEL.newButton).click();
   // 预期 2：新建横幅提示目标为 other 项目
-  await expect(f.page.locator(t_SEL.newProjectBanner)).toContainText('other');
+  await expect(f.page.locator(t_SEL.newProjectBanner), "新建横幅提示目标为 other 项目：f.page.locator(t_SEL.newProjectBanner)").toContainText('other');
   await f.page.locator(t_SEL.newTitleInput).fill('第二项目新增');
   await f.page.locator(t_SEL.newSubmitButton).click();
   // 预期 3：提交后弹窗关闭，创建 POST 的 project 参数指向第二项目，状态目录落 2 个条目文件
-  await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
+  await expect(f.page.locator(t_SEL.newModal), "提交后弹窗关闭，创建 POST 的 project 参数指向第二项目，状态目录落 2 个条目文件：f.page.locator(t_SEL.newModal)").toBeHidden();
   const call = f.requests('POST', '/api/new')[0];
   assert.equal(new URLSearchParams(call.query).get('project'), other, '切换项目隔离列表与新建目标');
   assert.equal(f.environment.fs.listDir(`${other}/agent-team-board/runtime/status`).length, 2, '切换项目隔离列表与新建目标');
@@ -200,9 +200,9 @@ test('SC-REQ-ROBUST-09 未知接口错误附加重启指引', async t => {
   await f.page.locator(t_SEL.newTitleInput).fill('旧服务上的创建尝试');
   await f.page.locator(t_SEL.newSubmitButton).click();
   // 预期 1：toast 含原始错误与完整重启指引（apiError 识别「未知接口：」前缀追加指引）
-  await expect(f.page.locator(t_SEL.toast)).toContainText('未知接口：POST /api/new');
-  await expect(f.page.locator(t_SEL.toast)).toContainText('看板服务版本过旧');
-  await expect(f.page.locator(t_SEL.toast)).toContainText('atb serve');
+  await expect(f.page.locator(t_SEL.toast), "toast 含原始错误与完整重启指引（apiError 识别「未知接口：」前缀追加指引）：f.page.locator(t_SEL.toast)").toContainText('未知接口：POST /api/new');
+  await expect(f.page.locator(t_SEL.toast), "toast 含原始错误与完整重启指引（apiError 识别「未知接口：」前缀追加指引）：f.page.locator(t_SEL.toast)").toContainText('看板服务版本过旧');
+  await expect(f.page.locator(t_SEL.toast), "toast 含原始错误与完整重启指引（apiError 识别「未知接口：」前缀追加指引）：f.page.locator(t_SEL.toast)").toContainText('atb serve');
   // 预期 2：404 不创建条目，磁盘零写入
   assert.equal(t_readItems(f).length, 1, '未知接口 404 不得创建条目');
 });

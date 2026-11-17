@@ -30,7 +30,7 @@ test('SC-REQ-LIFE-01 创建需求完整持久化与留痕', async t => {
   await f.page.locator(t_SEL.newTitleInput).fill('首个端到端创建需求');
   await f.page.locator(t_SEL.newDescInput).fill('验证创建后的持久化结果');
   await f.page.locator(t_SEL.newSubmitButton).click();
-  await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
+  await expect(f.page.locator(t_SEL.newModal), "空看板三个数据目录均为空且无留痕提交：f.page.locator(t_SEL.newModal)").toBeHidden();
   // 预期 2：确定性编号与创建时间，类型/标题正确持久化，未认领 submitted
   const [stored] = t_readItems(f);
   assert.equal(stored.id, `REQ-${f_localDateStamp()}-001`, '初始计数器从 001 起生成确定性单号');
@@ -61,7 +61,7 @@ test('SC-REQ-LIFE-01 创建需求完整持久化与留痕', async t => {
   // 输入：连续两次整页刷新
   for (let i = 0; i < 2; i++) {
     await f.page.reload();
-    await expect(t_row(f, stored.id)).toContainText(stored.title);
+    await expect(t_row(f, stored.id), "创建结果来自真实服务端 201 响应，Git 留痕回执与独立账本相符：t_row(f, stored.id)").toContainText(stored.title);
     assert.deepEqual(t_readItems(f), [stored], '刷新重读保持同一完整状态');
   }
   // 预期 6：重复读取不再创建、不追加留痕
@@ -77,7 +77,7 @@ test('SC-REQ-LIFE-02 创建并接受及计划刷新', async t => {
   await f.page.locator(t_SEL.newButton).click();
   await f.page.locator(t_SEL.newTitleInput).fill('一步接受需求');
   await f.page.locator(t_SEL.newSubmitAcceptButton).click();
-  await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
+  await expect(f.page.locator(t_SEL.newModal), "SC-REQ-LIFE-02 创建并接受及计划刷新：f.page.locator(t_SEL.newModal)").toBeHidden();
   // 预期 1：创建历史恰两条且备注「创建并接受」
   const [a] = t_readItems(f);
   assert.deepEqual(a.history.map(({ from, to, note }) => ({ from, to, note })), [{ from: null, to: 'submitted', note: undefined }, { from: 'submitted', to: 'accepted', note: '创建并接受' }], '创建并接受应恰含两条历史');
@@ -88,7 +88,7 @@ test('SC-REQ-LIFE-02 创建并接受及计划刷新', async t => {
   assert.equal(f.requests('GET', `/api/item/${a.id}`).at(-1).serverResponse.json.refineState, 'unrefined', '已接受需求应进入未完善候选');
   await f.page.locator(t_drawerAct('planned')).click();
   // 预期 3：规划后历史追加第三条
-  await expect.poll(() => t_readState(f, a.id).status).toBe('planned');
+  await expect.poll(() => t_readState(f, a.id).status, { message: "规划后历史追加第三条：() => t_readState(f, a.id).status" }).toBe('planned');
   assert.equal(t_readState(f, a.id).history.length, 3, '直接移入计划追加第三条历史');
   for (let i = 0; i < 2; i++) {
     await f.page.reload();
@@ -110,7 +110,7 @@ test('SC-REQ-LIFE-03 驳回再接受与计划重入完整历史', async t => {
   await f.page.locator(t_SEL.newButton).click();
   await f.page.locator(t_SEL.newTitleInput).fill('循环流转需求');
   await f.page.locator(t_SEL.newSubmitButton).click();
-  await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
+  await expect(f.page.locator(t_SEL.newModal), "SC-REQ-LIFE-03 驳回再接受与计划重入完整历史：f.page.locator(t_SEL.newModal)").toBeHidden();
   const [a] = t_readItems(f);
   // 输入：依次操作 accepted→submitted→accepted→planned→accepted→planned（逐档从详情动作按钮流转）
   for (const [from, to] of [['submitted', 'accepted'], ['accepted', 'submitted'], ['submitted', 'accepted'], ['accepted', 'planned'], ['planned', 'accepted'], ['accepted', 'planned']]) {
@@ -118,7 +118,7 @@ test('SC-REQ-LIFE-03 驳回再接受与计划重入完整历史', async t => {
     await t_openItem(f, a.id);
     await f.page.locator(t_drawerAct(to)).click();
     // 预期 1：每次状态真实落盘且 owner 始终为空（不自动认领）
-    await expect.poll(() => t_readState(f, a.id).status).toBe(to);
+    await expect.poll(() => t_readState(f, a.id).status, { message: "每次状态真实落盘且 owner 始终为空（不自动认领）：() => t_readState(f, a.id).status" }).toBe(to);
     assert.equal(t_readState(f, a.id).owner, null, '人工状态流转不能自动认领');
     await f.page.locator(t_SEL.drawerCloseButton).click();
   }
@@ -132,7 +132,7 @@ test('SC-REQ-LIFE-03 驳回再接受与计划重入完整历史', async t => {
   for (let i = 0; i < 2; i++) {
     await f.page.reload();
     await t_lane(f, 'planned');
-    await expect(t_row(f, a.id)).toBeVisible();
+    await expect(t_row(f, a.id), "完整历史顺序逐步保留，驳回/移出计划/重新规划的备注准确：t_row(f, a.id)").toBeVisible();
     // 预期 3：刷新重读与最终状态一致（不改历史）
     assert.deepEqual(t_readState(f, a.id), saved, '重复读取不改历史');
   }
@@ -149,7 +149,7 @@ test('SC-REQ-LIFE-04 独立Bug删除与编号递增', async t => {
     await f.page.locator(t_SEL.newTypeSelect).selectOption('bug');
     await f.page.locator(t_SEL.newTitleInput).fill(`独立Bug${number}`);
     await f.page.locator(t_SEL.newSubmitButton).click();
-    await expect(f.page.locator(t_SEL.newModal)).toBeHidden();
+    await expect(f.page.locator(t_SEL.newModal), "SC-REQ-LIFE-04 独立Bug删除与编号递增：f.page.locator(t_SEL.newModal)").toBeHidden();
     // 预期 1：编号连续递增（删除后不回退）、parent 为空独立创建、仅两份文档
     const [a] = t_readItems(f);
     assert.equal(a.id, `BUG-${f_localDateStamp()}-00${number}`, '删除后编号不应回退');
@@ -161,7 +161,7 @@ test('SC-REQ-LIFE-04 独立Bug删除与编号递增', async t => {
       await f.page.locator(t_SEL.drawerDeleteButton).click();
       await f.page.locator('.confirm-box').getByRole('button', { name: '删除', exact: true }).click();
       // 预期 2：删除清理条目目录、状态文件与 bugs 目录归空，计数器不回退
-      await expect.poll(() => t_readItems(f).length).toBe(0);
+      await expect.poll(() => t_readItems(f).length, { message: "删除清理条目目录、状态文件与 bugs 目录归空，计数器不回退：() => t_readItems(f).length" }).toBe(0);
       assert.equal(f.environment.fs.exists(t_itemDirectory(a)), false, '删除应清除Bug目录');
       assert.equal(f.environment.fs.exists(`${t_BOARD_ROOT}/runtime/status/${a.id}.json`), false, '删除应清除状态');
       assert.deepEqual(f.environment.fs.listDir(`${t_BOARD_ROOT}/data/bugs`), [], 'Bug目录应回空');

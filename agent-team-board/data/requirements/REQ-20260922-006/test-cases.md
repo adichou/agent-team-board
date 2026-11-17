@@ -1,4 +1,5 @@
 # 测试用例 — REQ-20260922-006 发布版本的版本号改成 x.y.z 格式，发布时间以推送到远端仓库 main 分支的时间为准。
+> 测试文件（2026-11-03 页面收编退役）：`scripts/tests/blackbox/build/build-ver-card.test.mjs`——顶层旧测试 `req-20260922-006.test.mjs` 退役，逐条映射见 scripts/tests/lib/retired-top-tests-page-batch.json。
 
 > TDD 流程：先在这里列出用例并跑红，再实现代码跑绿。
 

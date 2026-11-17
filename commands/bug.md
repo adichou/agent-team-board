@@ -10,7 +10,7 @@ skills: agent-team-board
 步骤：
 
 1. 项目尚未初始化时先执行 `node <插件根>/scripts/atb.mjs init`。
-2. 提炼一句标题；现象、复现步骤、期望行为放 `--desc`。
+2. 提炼一句标题；问题现象、复现步骤、预期行为放 `--desc`。完善后的 Bug 说明文档按这三段组织，缺失信息引导用户补充；测试用例文档先写统计，再按预期行为分组，不套用需求的背景、痛点、规格格式。
 3. 执行 `node <插件根>/scripts/atb.mjs new bug "<标题>" --desc "<描述>"`（Bug 一律独立创建，不再支持 `--req` 归属需求）。
 4. 回报新编号（形如 BUG-YYYYMMDD-NNN，独立 Bug），提醒用户到 Status Board 确认接受。不要替用户接受。
 

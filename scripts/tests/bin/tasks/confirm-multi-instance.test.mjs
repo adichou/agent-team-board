@@ -70,7 +70,7 @@ test('归属实例存活且时间匹配时确认并继续被互斥拒绝', async
   // 「页面互斥被绕过时服务端 409 仍互斥」的形态（SC-CONFIRM-12 同法）
   await f.page.locator('#confirmContinueBtn').dispatchEvent('click');
   // 预期 1：页面呈现确认失败（可重试），记录保持 waiting
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText(/确认失败|运行中/, { timeout: 10_000 });
+  await expect(f.page.locator('#confirmPanelMsg'), "页面呈现确认失败（可重试），记录保持 waiting：f.page.locator('#confirmPanelMsg')").toContainText(/确认失败|运行中/, { timeout: 10_000 });
   assert.equal(t_confirmRecord(f).state, 'waiting', '互斥拒绝不得改变记录状态');
   // 预期 2：播种任务原样保留（taskId/status 不变，无恢复中断）
   const taskAfter = JSON.parse(f.environment.fs.readTextFile(tasksFile)).tasks[t_CONFIRM_ID];
@@ -108,7 +108,7 @@ test('归属实例存活但探测不可用时退化为存在性判定保持互�
   // 同前：页面互斥禁用态下经 dispatchEvent 触发（服务端防线形态）
   await f.page.locator('#confirmContinueBtn').dispatchEvent('click');
   // 预期 1：探测不可用退化为存在性判定（pid 在登记表）→ 保持互斥 409
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText(/确认失败|运行中/, { timeout: 10_000 });
+  await expect(f.page.locator('#confirmPanelMsg'), "探测不可用退化为存在性判定（pid 在登记表）→ 保持互斥 409：f.page.locator('#confirmPanelMsg')").toContainText(/确认失败|运行中/, { timeout: 10_000 });
   assert.equal(t_confirmRecord(f).state, 'waiting', '退化存在性判定仍应保持互斥');
   const taskAfter = JSON.parse(f.environment.fs.readTextFile(tasksFile)).tasks[t_CONFIRM_ID];
   assert.equal(taskAfter.taskId, 'seeded-owner-task', '探测不可用不得误伤存活实例的任务');
@@ -150,9 +150,9 @@ test('归属实例已退出时确认并继续先恢复再接受并完成闭环',
   // 输入：点「确认并继续」（归属已退出 → 先恢复再接受）。页面互斥禁用态下经 dispatchEvent 触发
   await f.page.locator('#confirmContinueBtn').dispatchEvent('click');
   // 预期 1：恢复中断事件落确认记录，新任务接受并完成（测试真实执行）
-  await expect.poll(() => (t_confirmRecord(f).events || []).some(e => e.kind === 'task-interrupted'), { timeout: 15_000 }).toBe(true);
-  await expect.poll(() => t_confirmRecord(f).state, { timeout: 20_000 }).toBe('resolved');
-  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[t_CONFIRM_ID]?.status, { timeout: 20_000 }).toBe('done');
+  await expect.poll(() => (t_confirmRecord(f).events || []).some(e => e.kind === 'task-interrupted'), { timeout: 15_000 , message: "恢复中断事件落确认记录，新任务接受并完成（测试真实执行）：() => (t_confirmRecord(f).events || []).some(e => e.kind === 'task-interrupted')"}).toBe(true);
+  await expect.poll(() => t_confirmRecord(f).state, { timeout: 20_000 , message: "恢复中断事件落确认记录，新任务接受并完成（测试真实执行）：() => t_confirmRecord(f).state"}).toBe('resolved');
+  await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[t_CONFIRM_ID]?.status, { timeout: 20_000 , message: "恢复中断事件落确认记录，新任务接受并完成（测试真实执行）：() => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[t_CONFIRM"}).toBe('done');
   const finished = JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[t_CONFIRM_ID];
   assert.equal(finished.result.ok, true, '接管的新任务应真实完成');
   assert.notEqual(finished.taskId, 'seeded-owner-task', '新任务应为新句柄');
@@ -178,8 +178,7 @@ test('归属 pid 被复用时间不匹配时确认并继续先恢复再接受', 
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
   let owner;
   // 孤儿守护先于播种注册：种子阶段失败也回收存活子进程（其 ref 定时器会扣住测试进程不退）
-  // eslint-disable-next-line atb/no-silent-catch -- 测试收尾兜底强杀孤儿守护进程：kill 失败多半是已自行退出（目的已达成），收尾路径无处置手段，报出来也无从行动
-  t.after(() => { try { owner?.kill('SIGKILL'); } catch { /* 已退出 */ } });
+  t.after(() => { try { owner?.kill('SIGKILL'); } catch (error) { console.warn(`测试收尾结束守护进程失败：${error.message}`); } });
   f = await t_openConfirmation(t, 'develop', {
     gitChanges: dirty,
     seed(fs) {
@@ -194,8 +193,8 @@ test('归属 pid 被复用时间不匹配时确认并继续先恢复再接受', 
   // 页面互斥禁用态下经 dispatchEvent 触发（服务端防线形态）
   await f.page.locator('#confirmContinueBtn').dispatchEvent('click');
   // 预期 1：时间不匹配 → 判定复用 → 恢复中断 + 新任务完成闭环
-  await expect.poll(() => (t_confirmRecord(f).events || []).some(e => e.kind === 'task-interrupted'), { timeout: 15_000 }).toBe(true);
-  await expect.poll(() => t_confirmRecord(f).state, { timeout: 20_000 }).toBe('resolved');
+  await expect.poll(() => (t_confirmRecord(f).events || []).some(e => e.kind === 'task-interrupted'), { timeout: 15_000 , message: "时间不匹配 → 判定复用 → 恢复中断 + 新任务完成闭环：() => (t_confirmRecord(f).events || []).some(e => e.kind === 'task-interrupted')"}).toBe(true);
+  await expect.poll(() => t_confirmRecord(f).state, { timeout: 20_000 , message: "时间不匹配 → 判定复用 → 恢复中断 + 新任务完成闭环：() => t_confirmRecord(f).state"}).toBe('resolved');
   const finished = JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[t_CONFIRM_ID];
   assert.equal(finished.status, 'done', '复用归属应先恢复再接受新任务');
   assert.equal(finished.result.ok, true, '接管的新任务应真实完成');
@@ -223,7 +222,7 @@ test('历史无归属任务保持互斥且零探测', async t => {
   // 页面互斥禁用态下经 dispatchEvent 触发（服务端防线形态）
   await f.page.locator('#confirmContinueBtn').dispatchEvent('click');
   // 预期 1：保守拒绝（无法核对归属 → 不恢复不接管）
-  await expect(f.page.locator('#confirmPanelMsg')).toContainText(/确认失败|运行中/, { timeout: 10_000 });
+  await expect(f.page.locator('#confirmPanelMsg'), "保守拒绝（无法核对归属 → 不恢复不接管）：f.page.locator('#confirmPanelMsg')").toContainText(/确认失败|运行中/, { timeout: 10_000 });
   assert.equal(t_confirmRecord(f).state, 'waiting', 'legacy 任务互斥不得解除');
   const taskAfter = JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[t_CONFIRM_ID];
   assert.equal(taskAfter.taskId, 'seeded-owner-task', 'legacy 任务原样保留');
@@ -259,7 +258,7 @@ test('第二实例启动不会中断第一实例正在确认的任务', async t 
   });
   const task = () => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[t_CONFIRM_ID];
   await f.page.locator('#confirmContinueBtn').click();
-  await expect.poll(() => task()?.status, { timeout: 15_000 }).toBe('running');
+  await expect.poll(() => task()?.status, { timeout: 15_000 , message: "第二实例启动不会中断第一实例正在确认的任务：() => task()?.status"}).toBe('running');
   const initial = task();
   const port = await f_freePort();
   const server = liteChildProcess.spawn('node', [fileURLToPath(new URL('../../../atb.mjs', import.meta.url)), 'serve'], {
@@ -277,16 +276,16 @@ test('第二实例启动不会中断第一实例正在确认的任务', async t 
   t.after(() => other.close());
   await other.goto(`http://127.0.0.1:${port}/?project=${encodeURIComponent(t_PROJECT_ROOT)}`);
   await other.getByRole('button', { name: '任务', exact: true }).click();
-  await expect(other.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`)).toBeVisible();
+  await expect(other.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`), "第二实例启动不会中断第一实例正在确认的任务：other.locator(`[data-confirm-card=\"${t_CONFIRM_ID}\"]`)").toBeVisible();
   assert.equal(task().taskId, initial.taskId, '新实例应保留原任务标识');
   assert.equal(task().status, 'running', '新实例不能中断存活实例的任务');
   const legacy = JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks['REQ-20261008-099'];
   assert.equal(legacy.status, 'interrupted', '无归属的历史任务应按重启恢复');
   await other.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
-  await expect(other.locator('#confirmContinueBtn')).toBeDisabled();
+  await expect(other.locator('#confirmContinueBtn'), "第二实例启动不会中断第一实例正在确认的任务：other.locator('#confirmContinueBtn')").toBeDisabled();
   assert.equal(task().taskId, initial.taskId, '重复确认不能替换存活实例的任务');
   gate.resolve();
-  await expect.poll(() => task()?.status, { timeout: 20_000 }).toBe('done');
+  await expect.poll(() => task()?.status, { timeout: 20_000 , message: "第二实例启动不会中断第一实例正在确认的任务：() => task()?.status"}).toBe('done');
   assert.equal(task().result.ok, true, '原实例的确认任务应成功完成');
   assert.equal(t_confirmRecord(f).state, 'resolved', '确认记录应完成闭环');
   assert.ok((t_confirmRecord(f).events || []).some(event => event.kind === 'confirmed'), '确认事件应保留');
@@ -325,7 +324,7 @@ test('新实例完成确认后旧测试失败不能回退结果', async t => {
   });
   const task = () => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[t_CONFIRM_ID];
   await f.page.locator('#confirmContinueBtn').click();
-  await expect.poll(() => count, { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => count, { timeout: 15_000 , message: "新实例完成确认后旧测试失败不能回退结果：() => count"}).toBe(1);
   const staleTaskId = task().taskId;
   const port = await f_freePort();
   const server = liteChildProcess.spawn('node', [fileURLToPath(new URL('../../../atb.mjs', import.meta.url)), 'serve'], {
@@ -342,10 +341,10 @@ test('新实例完成确认后旧测试失败不能回退结果', async t => {
   await page.goto(`http://127.0.0.1:${port}/?project=${encodeURIComponent(t_PROJECT_ROOT)}`);
   await page.getByRole('button', { name: '任务', exact: true }).click();
   await page.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
-  await expect.poll(() => task()?.status).toBe('interrupted');
+  await expect.poll(() => task()?.status, { message: "新实例完成确认后旧测试失败不能回退结果：() => task()?.status" }).toBe('interrupted');
   await page.locator('#confirmContinueBtn').click();
-  await expect.poll(() => task()?.taskId).not.toBe(staleTaskId);
-  await expect.poll(() => task()?.status, { timeout: 15_000 }).toBe('done');
+  await expect.poll(() => task()?.taskId, { message: "新实例完成确认后旧测试失败不能回退结果：() => task()?.taskId" }).not.toBe(staleTaskId);
+  await expect.poll(() => task()?.status, { timeout: 15_000 , message: "新实例完成确认后旧测试失败不能回退结果：() => task()?.status"}).toBe('done');
   assert.equal(task().result.ok, true, '新实例应成功确认');
   const completedTaskId = task().taskId;
   assert.equal(t_confirmRecord(f).state, 'resolved', '新实例应完成确认');
@@ -353,7 +352,7 @@ test('新实例完成确认后旧测试失败不能回退结果', async t => {
   await oldExited.promise;
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(count, 2, '两次确认应各执行一次测试');
-  await expect.poll(() => t_confirmRecord(f).state).toBe('resolved');
+  await expect.poll(() => t_confirmRecord(f).state, { message: "新实例完成确认后旧测试失败不能回退结果：() => t_confirmRecord(f).state" }).toBe('resolved');
   assert.equal(task().taskId, completedTaskId, '旧任务不得覆盖新任务');
   assert.ok(!t_confirmRecord(f).events.some(event => event.kind === 'confirm-rejected'), '旧失败不得增加拒绝事件');
 });
@@ -384,7 +383,7 @@ test('新实例恢复时保留中断留痕和旧核验结论', async t => {
   });
   const task = () => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[t_CONFIRM_ID];
   await f.page.locator('#confirmVerifyBtn').click();
-  await expect.poll(() => started, { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => started, { timeout: 15_000 , message: "新实例恢复时保留中断留痕和旧核验结论：() => started"}).toBe(true);
   const port = await f_freePort();
   const server = liteChildProcess.spawn('node', [fileURLToPath(new URL('../../../atb.mjs', import.meta.url)), 'serve'], {
     cwd: t_PROJECT_ROOT, env: { ...process.env, ATB_PORT: String(port) },
@@ -399,10 +398,10 @@ test('新实例恢复时保留中断留痕和旧核验结论', async t => {
   t.after(() => page.close());
   await page.goto(`http://127.0.0.1:${port}/?project=${encodeURIComponent(t_PROJECT_ROOT)}`);
   await page.getByRole('button', { name: '任务', exact: true }).click();
-  await expect(page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`)).toBeVisible();
-  await expect.poll(() => task()?.status).toBe('interrupted');
+  await expect(page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`), "新实例恢复时保留中断留痕和旧核验结论：page.locator(`[data-confirm-card=\"${t_CONFIRM_ID}\"]`)").toBeVisible();
+  await expect.poll(() => task()?.status, { message: "新实例恢复时保留中断留痕和旧核验结论：() => task()?.status" }).toBe('interrupted');
   gate.resolve();
-  await expect.poll(() => (t_confirmRecord(f).events || []).some(event => event.kind === 'verified'), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => (t_confirmRecord(f).events || []).some(event => event.kind === 'verified'), { timeout: 15_000 , message: "新实例恢复时保留中断留痕和旧核验结论：() => (t_confirmRecord(f).events || []).some(event => event.kind === 'verified')"}).toBe(true);
   const record = t_confirmRecord(f);
   const events = record.events.map(event => event.kind);
   assert.equal(record.state, 'waiting', '核验不能替代人工确认');
@@ -444,7 +443,7 @@ test('属主 PID 已被复用时新实例恢复历史确认任务', async t => {
   t.after(() => page.close());
   await page.goto(`http://127.0.0.1:${port}/?project=${encodeURIComponent(t_PROJECT_ROOT)}`);
   await page.getByRole('button', { name: '任务', exact: true }).click();
-  await expect(page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`)).toBeVisible();
+  await expect(page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`), "属主 PID 已被复用时新实例恢复历史确认任务：page.locator(`[data-confirm-card=\"${t_CONFIRM_ID}\"]`)").toBeVisible();
   const task = JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[t_CONFIRM_ID];
   assert.equal(task.status, 'interrupted', '启动时间不同的进程不能被当作旧任务属主');
   assert.match(task.reason, /已退出/, '中断理由应指明原实例已退出');
@@ -467,7 +466,7 @@ test('resolved 后重复确认幂等拒绝不复活等待', async t => {
   });
   const tasksFile = `${t_BOARD_ROOT}/runtime/confirms/tasks.json`;
   await f.page.locator('#confirmContinueBtn').click();
-  await expect.poll(() => t_confirmRecord(f).state, { timeout: 20_000 }).toBe('resolved');
+  await expect.poll(() => t_confirmRecord(f).state, { timeout: 20_000 , message: "resolved 后重复确认幂等拒绝不复活等待：() => t_confirmRecord(f).state"}).toBe('resolved');
   const before = t_confirmRecord(f);
   const postsBefore = f.requests('POST', new RegExp(`/api/confirms/${t_CONFIRM_ID}/continue`)).length;
   // 输入：页面同源重复提交确认（携带闭环时的同一内容指纹，端点与面板按钮一致）
@@ -478,7 +477,7 @@ test('resolved 后重复确认幂等拒绝不复活等待', async t => {
   }, { id: t_CONFIRM_ID, body: { fingerprint: before.fingerprint, note: '' } });
   await expect.poll(
     () => f.requests('POST', new RegExp(`/api/confirms/${t_CONFIRM_ID}/continue`)).length,
-    { timeout: 10_000 },
+    { timeout: 10_000 , message: "resolved 后重复确认幂等拒绝不复活等待：() => f.requests('POST', new RegExp(`/api/confirms/${t_CONFIRM_ID}/continue`)).length"},
   ).toBeGreaterThan(postsBefore);
   const after = t_confirmRecord(f);
   assert.equal(after.state, 'resolved', '重复确认不得复活 waiting');
@@ -486,7 +485,7 @@ test('resolved 后重复确认幂等拒绝不复活等待', async t => {
   // 异步任务包装器会新建任务句柄；核心幂等在记录层（不复活不重复事件），任务自身正常完成
   await expect.poll(
     () => JSON.parse(f.environment.fs.readTextFile(tasksFile)).tasks[t_CONFIRM_ID]?.status,
-    { timeout: 15_000 },
+    { timeout: 15_000 , message: "resolved 后重复确认幂等拒绝不复活等待：() => JSON.parse(f.environment.fs.readTextFile(tasksFile)).tasks[t_CONFIRM_ID]?.status"},
   ).toBe('done');
   const taskAfter = JSON.parse(f.environment.fs.readTextFile(tasksFile)).tasks[t_CONFIRM_ID];
   assert.ok(taskAfter.result && taskAfter.result.idempotent === true, `幂等确认应返回 idempotent：${JSON.stringify(taskAfter.result)}`);
@@ -508,14 +507,14 @@ test('resolved 后重复核验幂等跳过不覆写闭环记录', async t => {
   });
   const tasksFile = `${t_BOARD_ROOT}/runtime/confirms/tasks.json`;
   await f.page.locator('#confirmContinueBtn').click();
-  await expect.poll(() => t_confirmRecord(f).state, { timeout: 20_000 }).toBe('resolved');
+  await expect.poll(() => t_confirmRecord(f).state, { timeout: 20_000 , message: "resolved 后重复核验幂等跳过不覆写闭环记录：() => t_confirmRecord(f).state"}).toBe('resolved');
   const before = t_confirmRecord(f);
   const taskBefore = JSON.parse(f.environment.fs.readTextFile(tasksFile)).tasks[t_CONFIRM_ID];
   const postsBefore = f.requests('POST', new RegExp(`/api/confirms/${t_CONFIRM_ID}/verify`)).length;
   await f.page.locator('#confirmVerifyBtn').dispatchEvent('click');
   await expect.poll(
     () => f.requests('POST', new RegExp(`/api/confirms/${t_CONFIRM_ID}/verify`)).length,
-    { timeout: 10_000 },
+    { timeout: 10_000 , message: "resolved 后重复核验幂等跳过不覆写闭环记录：() => f.requests('POST', new RegExp(`/api/confirms/${t_CONFIRM_ID}/verify`)).length"},
   ).toBeGreaterThan(postsBefore);
   const after = t_confirmRecord(f);
   assert.equal(after.state, 'resolved', 'resolved 后核验应幂等跳过，不改终态');
@@ -524,7 +523,7 @@ test('resolved 后重复核验幂等跳过不覆写闭环记录', async t => {
   // 异步任务包装器会新建任务句柄并正常完成；核心幂等在记录层（不覆写闭环记录）
   await expect.poll(
     () => JSON.parse(f.environment.fs.readTextFile(tasksFile)).tasks[t_CONFIRM_ID]?.status,
-    { timeout: 15_000 },
+    { timeout: 15_000 , message: "resolved 后重复核验幂等跳过不覆写闭环记录：() => JSON.parse(f.environment.fs.readTextFile(tasksFile)).tasks[t_CONFIRM_ID]?.status"},
   ).toBe('done');
   const taskAfter = JSON.parse(f.environment.fs.readTextFile(tasksFile)).tasks[t_CONFIRM_ID];
   assert.ok(taskAfter.result && taskAfter.result.idempotent === true, `幂等核验应返回 idempotent：${JSON.stringify(taskAfter.result)}`);
@@ -548,7 +547,7 @@ test('换轮归档隔离：新一轮记录承接核验写、旧轮归档冻结',
   });
   const confirmsFile = `${t_BOARD_ROOT}/runtime/confirms/confirms.json`;
   await f.page.locator('#confirmContinueBtn').click();
-  await expect.poll(() => t_confirmRecord(f).state, { timeout: 20_000 }).toBe('resolved');
+  await expect.poll(() => t_confirmRecord(f).state, { timeout: 20_000 , message: "换轮归档隔离：新一轮记录承接核验写、旧轮归档冻结：() => t_confirmRecord(f).state"}).toBe('resolved');
   const round1 = t_confirmRecord(f);
   // 输入：下一单挂起声明——第 1 轮整条移入归档，第 2 轮 waiting 记录落账（declareCommitConfirm 的归档产物形态）
   const ledger = JSON.parse(f.environment.fs.readTextFile(confirmsFile));
@@ -563,7 +562,7 @@ test('换轮归档隔离：新一轮记录承接核验写、旧轮归档冻结',
   f.environment.fs.writeTextFile(confirmsFile, JSON.stringify(ledger, null, 2));
   // 输入：对第 2 轮触发页面核验
   await f.page.locator('#confirmVerifyBtn').dispatchEvent('click');
-  await expect.poll(() => (t_confirmRecord(f).events || []).some(e => e.kind === 'verified'), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => (t_confirmRecord(f).events || []).some(e => e.kind === 'verified'), { timeout: 15_000 , message: "换轮归档隔离：新一轮记录承接核验写、旧轮归档冻结：() => (t_confirmRecord(f).events || []).some(e => e.kind === 'verified')"}).toBe(true);
   // 预期 1：核验写落第 2 轮活动记录，保持 waiting
   const active = t_confirmRecord(f);
   assert.equal(active.round, 2, '活动记录应为第 2 轮');
@@ -601,7 +600,7 @@ test('原实例退出后第二实例提示确认任务已中断', async t => {
   });
   const task = () => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[t_CONFIRM_ID];
   await f.page.locator('#confirmContinueBtn').click();
-  await expect.poll(() => task()?.status, { timeout: 15_000 }).toBe('running');
+  await expect.poll(() => task()?.status, { timeout: 15_000 , message: "原实例退出后第二实例提示确认任务已中断：() => task()?.status"}).toBe('running');
   const ownerPid = task().ownerPid;
   liteProcess.kill(ownerPid, 'SIGKILL');
   const isolatedPort = await f_freePort();
@@ -629,15 +628,15 @@ test('原实例退出后第二实例提示确认任务已中断', async t => {
   t.after(() => page.close());
   await page.goto(`http://127.0.0.1:${port}/?project=${encodeURIComponent(t_PROJECT_ROOT)}`);
   await page.getByRole('button', { name: '任务', exact: true }).click();
-  await expect(page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`)).toBeVisible();
-  await expect.poll(() => task()?.status).toBe('interrupted');
+  await expect(page.locator(`[data-confirm-card="${t_CONFIRM_ID}"]`), "原实例退出后第二实例提示确认任务已中断：page.locator(`[data-confirm-card=\"${t_CONFIRM_ID}\"]`)").toBeVisible();
+  await expect.poll(() => task()?.status, { message: "原实例退出后第二实例提示确认任务已中断：() => task()?.status" }).toBe('interrupted');
   assert.match(task().reason, /已退出/, '中断理由应指明原实例已退出');
   assert.ok(t_confirmRecord(f).events.some(event => event.kind === 'task-interrupted'), '确认记录应留下中断事件');
   const interruptedTaskId = task().taskId;
   await page.locator(`[data-confirm-panel="${t_CONFIRM_ID}"]`).click();
   await page.locator('#confirmVerifyBtn').click();
-  await expect.poll(() => task()?.taskId).not.toBe(interruptedTaskId);
+  await expect.poll(() => task()?.taskId, { message: "原实例退出后第二实例提示确认任务已中断：() => task()?.taskId" }).not.toBe(interruptedTaskId);
   gate.resolve();
-  await expect.poll(() => task()?.status, { timeout: 15_000 }).toBe('done');
+  await expect.poll(() => task()?.status, { timeout: 15_000 , message: "原实例退出后第二实例提示确认任务已中断：() => task()?.status"}).toBe('done');
   assert.equal(task().result.ok, true, '中断后应能通过页面重新核验');
 });

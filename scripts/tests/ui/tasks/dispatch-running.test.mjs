@@ -49,10 +49,10 @@ test('SC-DISPATCH-16 当前执行停止取消与开关持久化', async t => {
   const url = new URL(f.page.url()); url.searchParams.set('view', 'runs'); await f.page.goto(url.href);
   let runId;
   try {
-    await expect(f.page.locator('#cxToggle')).not.toBeChecked(); await f.page.locator('#cxToggle').check();
-    await expect.poll(() => !!f.requests('POST', '/api/dispatch/codex/toggle').at(-1)?.serverResponse).toBe(true);
+    await expect(f.page.locator('#cxToggle'), "SC-DISPATCH-16 当前执行停止取消与开关持久化：f.page.locator('#cxToggle')").not.toBeChecked(); await f.page.locator('#cxToggle').check();
+    await expect.poll(() => !!f.requests('POST', '/api/dispatch/codex/toggle').at(-1)?.serverResponse, { message: "SC-DISPATCH-16 当前执行停止取消与开关持久化：() => !!f.requests('POST', '/api/dispatch/codex/toggle').at(-1)?.serverResponse" }).toBe(true);
     assert.equal(f.requests('POST', '/api/dispatch/codex/toggle').at(-1).serverResponse.status, 200, JSON.stringify(f.requests('POST', '/api/dispatch/codex/toggle').at(-1).serverResponse.json), '当前执行停止取消与开关持久化');
-    await expect(f.page.locator('#cxStopCurrent')).toBeVisible({ timeout: 15_000 });
+    await expect(f.page.locator('#cxStopCurrent'), "SC-DISPATCH-16 当前执行停止取消与开关持久化：f.page.locator('#cxStopCurrent')").toBeVisible({ timeout: 15_000 });
     runId = f.requests('GET', '/api/dispatch/status').at(-1).serverResponse.json.current.runId;
     assert.equal(f.requests('GET', '/api/dispatch/status').at(-1).serverResponse.json.waiting, null, '真实执行期间不能显示等待原因');
     assert.equal(JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/settings.json`)).codex.enabled, true, '真实开关应持久化开启');
@@ -61,12 +61,12 @@ test('SC-DISPATCH-16 当前执行停止取消与开关持久化', async t => {
     await f.page.locator('#cxStopCurrent').click(); await f.page.locator('.confirm-wrap').getByRole('button', { name: '取消', exact: true }).click();
     assert.equal(f.requests('POST', '/api/dispatch/codex/stop').length, 0, '取消停止确认不能发停止请求');
     assert.equal(JSON.parse(f.environment.fs.readTextFile(runFile)).phase, 'running', '取消后当前执行仍在运行');
-    await expect(f.page.locator('#cxStopCurrent')).toBeEnabled();
+    await expect(f.page.locator('#cxStopCurrent'), "SC-DISPATCH-16 当前执行停止取消与开关持久化：f.page.locator('#cxStopCurrent')").toBeEnabled();
     await f.page.locator('#cxToggle').uncheck();
-    await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/settings.json`)).codex.enabled).toBe(false);
+    await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/settings.json`)).codex.enabled, { message: "SC-DISPATCH-16 当前执行停止取消与开关持久化：() => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/settings.json`)).codex.enable" }).toBe(false);
   } finally {
     gate.resolve();
-    if (runId) await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/runs/${runId}/run.json`)).phase, { timeout: 20_000 }).not.toBe('running');
+    if (runId) await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/runs/${runId}/run.json`)).phase, { timeout: 20_000 , message: "SC-DISPATCH-16 当前执行停止取消与开关持久化：() => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/runs/${runId}/run.json`)).pha"}).not.toBe('running');
   }
 });
 
@@ -91,13 +91,13 @@ test('SC-DISPATCH-19 空队列与依赖等待真实文案', async t => {
     const url = new URL(f.page.url()); url.searchParams.set('view', 'runs'); await f.page.goto(url.href);
     try {
       await f.page.locator('#cxToggle').check();
-      await expect(f.page.locator('#batchDrawer')).toContainText(blocked ? '依赖阻塞：2 项' : '队列已空：等待已计划条目');
+      await expect(f.page.locator('#batchDrawer'), "SC-DISPATCH-19 空队列与依赖等待真实文案：f.page.locator('#batchDrawer')").toContainText(blocked ? '依赖阻塞：2 项' : '队列已空：等待已计划条目');
       const status = f.requests('GET', '/api/dispatch/status').at(-1).serverResponse.json;
       assert.equal(status.waiting.kind, blocked ? 'deps-blocked' : 'empty', '说明应来自真实调度等待原因');
       if (blocked) {
-        await expect(f.page.locator('#batchDrawer')).toContainText('<b>标题</b>');
-        await expect(f.page.locator('#batchDrawer b').filter({ hasText: '标题' })).toHaveCount(0);
-        await expect(f.page.locator('#batchDrawer')).toContainText(`前置未完成：${prerequisite.id}`);
+        await expect(f.page.locator('#batchDrawer'), "SC-DISPATCH-19 空队列与依赖等待真实文案：f.page.locator('#batchDrawer')").toContainText('<b>标题</b>');
+        await expect(f.page.locator('#batchDrawer b').filter({ hasText: '标题' }), "SC-DISPATCH-19 空队列与依赖等待真实文案：f.page.locator('#batchDrawer b').filter({ hasText: '标题' })").toHaveCount(0);
+        await expect(f.page.locator('#batchDrawer'), "SC-DISPATCH-19 空队列与依赖等待真实文案：f.page.locator('#batchDrawer')").toContainText(`前置未完成：${prerequisite.id}`);
       }
       assert.equal(f.environment.fs.exists(`${t_BOARD_ROOT}/runtime/dispatch/runs`), false, '无可派发条目不得生成模型运行');
     } finally { if (await f.page.locator('#cxToggle').isChecked()) await f.page.locator('#cxToggle').uncheck(); }

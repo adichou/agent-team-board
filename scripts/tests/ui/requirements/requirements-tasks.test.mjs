@@ -18,26 +18,26 @@ test('SC-REQ-TASK-01 AI 快捷入口资格和完善徽标跳转', async t => {
   // README.md 文档，下同，不再逐例重复）
   const a = t_item(1, { status: 'accepted' }), f = await t_openReqBoard(t, t_boardData({ items: [a] }));
   // 预期 1：默认档无该条目候选，快捷入口隐藏
-  await expect(f.page.locator(t_SEL.laneQuickEntry)).toBeHidden();
+  await expect(f.page.locator(t_SEL.laneQuickEntry), "默认档无该条目候选，快捷入口隐藏：f.page.locator(t_SEL.laneQuickEntry)").toBeHidden();
   // 输入：切「已计划」档（该档无候选）
   await t_lane(f, 'planned');
   // 预期 2：无候选时快捷入口禁用
-  await expect(f.page.locator(t_SEL.laneQuickEntry)).toBeDisabled();
+  await expect(f.page.locator(t_SEL.laneQuickEntry), "无候选时快捷入口禁用：f.page.locator(t_SEL.laneQuickEntry)").toBeDisabled();
   // 输入：切回「已接受」档
   await t_lane(f, 'accepted');
   // 预期 3：有候选的档位快捷入口启用
-  await expect(f.page.locator(t_SEL.laneQuickEntry)).toBeEnabled();
+  await expect(f.page.locator(t_SEL.laneQuickEntry), "有候选的档位快捷入口启用：f.page.locator(t_SEL.laneQuickEntry)").toBeEnabled();
   // 输入：点击条目行上的完善徽标
   await t_row(f, a.id).locator(t_SEL.refineBadgeLink).click();
   // 预期 4：徽标跳转进入 AI 分析面板（含「AI 分析」文案）
-  await expect(f.page.locator(t_SEL.runsView)).toBeVisible();
-  await expect(f.page.locator(t_SEL.batchDrawer)).toContainText('AI 分析');
+  await expect(f.page.locator(t_SEL.runsView), "徽标跳转进入 AI 分析面板（含「AI 分析」文案）：f.page.locator(t_SEL.runsView)").toBeVisible();
+  await expect(f.page.locator(t_SEL.batchDrawer), "徽标跳转进入 AI 分析面板（含「AI 分析」文案）：f.page.locator(t_SEL.batchDrawer)").toContainText('AI 分析');
   // 输入：回到需求页切「已完成」档（批量 Commit 面板已随人工批量提交流程回退移除）
   await f.page.locator('[data-view="status"]').first().click();
   await t_lane(f, 'accepted');
   await t_lane(f, 'done');
   // 预期 5：done 档无快捷入口（不留禁用态死控件），点击不发生 Commit 导航请求
-  await expect(f.page.locator(t_SEL.laneQuickEntry)).toBeHidden();
+  await expect(f.page.locator(t_SEL.laneQuickEntry), "done 档无快捷入口（不留禁用态死控件），点击不发生 Commit 导航请求：f.page.locator(t_SEL.laneQuickEntry)").toBeHidden();
   assert.equal(f.requests('POST', '/api/commit/current').length, 0, 'AI 快捷入口资格和完善徽标跳转');
   assert.equal(f.requests('POST', '/api/commit/create').length, 0, 'AI 快捷入口资格和完善徽标跳转');
 });
@@ -55,20 +55,20 @@ test('SC-REQ-TASK-02 AI 分析创建与提示词复制不受搜索勾选收窄',
   const searches = f.requests('GET', '/api/search');
   assert.equal(searches.length, 1, 'AI 分析创建与提示词复制不受搜索勾选收窄');
   assert.equal(new URLSearchParams(searches[0].query).get('q'), '分析候选甲', 'AI 分析创建与提示词复制不受搜索勾选收窄');
-  await expect(f.page.locator(t_SEL.reqRows)).toHaveCount(1);
+  await expect(f.page.locator(t_SEL.reqRows), "搜索词归一进请求（q 去首尾空白），列表只剩 1 行：f.page.locator(t_SEL.reqRows)").toHaveCount(1);
   await t_row(f, a.id).getByRole('checkbox').check();
   // 输入：点快捷入口创建分析任务
   await f.page.locator(t_SEL.laneQuickEntry).click();
   // 预期 2：任务覆盖全部候选——toast「候选 2」，不受搜索勾选收窄
-  await expect(f.page.locator(t_SEL.toast)).toContainText('候选 2');
+  await expect(f.page.locator(t_SEL.toast), "任务覆盖全部候选——toast「候选 2」，不受搜索勾选收窄：f.page.locator(t_SEL.toast)").toContainText('候选 2');
   // 预期 3：停留需求页
-  await expect(f.page.locator(t_SEL.reqView)).toBeVisible();
+  await expect(f.page.locator(t_SEL.reqView), "停留需求页：f.page.locator(t_SEL.reqView)").toBeVisible();
   // 预期 4：POST /api/refine/create 恰一次且响应 200
   const calls = f.requests('POST', '/api/refine/create');
   assert.equal(calls.length, 1, 'AI 分析创建与提示词复制不受搜索勾选收窄');
   assert.equal(calls[0].serverResponse.status, 200, 'AI 分析创建与提示词复制不受搜索勾选收窄');
   // 预期 5：提示词进入剪贴板（含项目根路径）
-  await expect.poll(() => t_clipboard(f)).toContain(t_PROJECT_ROOT);
+  await expect.poll(() => t_clipboard(f), { message: "提示词进入剪贴板（含项目根路径）：() => t_clipboard(f)" }).toContain(t_PROJECT_ROOT);
 });
 
 /** 场景：AI 开发创建与提示词复制。单号 REQ-20261021-001。 单号 REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）。 单号 REQ-20260917-001（来源 req-20260917-001.test.mjs）。 */
@@ -85,12 +85,12 @@ test('SC-REQ-TASK-03 AI 开发创建与提示词复制', async t => {
   await t_lane(f, 'planned');
   await f.page.locator(t_SEL.laneQuickEntry).click();
   // 预期 1：toast「提示词已复制」且停留需求页
-  await expect(f.page.locator(t_SEL.toast)).toContainText('提示词已复制');
-  await expect(f.page.locator(t_SEL.reqView)).toBeVisible();
+  await expect(f.page.locator(t_SEL.toast), "toast「提示词已复制」且停留需求页：f.page.locator(t_SEL.toast)").toContainText('提示词已复制');
+  await expect(f.page.locator(t_SEL.reqView), "toast「提示词已复制」且停留需求页：f.page.locator(t_SEL.reqView)").toBeVisible();
   // 预期 2：POST /api/batch/create 恰一次
   assert.equal(f.requests('POST', '/api/batch/create').length, 1, 'POST /api/batch/create 恰一次');
   // 预期 3：剪贴板含项目根路径；条目状态仍已计划
-  await expect.poll(() => t_clipboard(f)).toContain(t_PROJECT_ROOT);
+  await expect.poll(() => t_clipboard(f), { message: "剪贴板含项目根路径；条目状态仍已计划：() => t_clipboard(f)" }).toContain(t_PROJECT_ROOT);
 });
 
 /** 场景：AI 分析启动失败可恢复。单号 REQ-20261021-001。 */
@@ -103,11 +103,11 @@ test('SC-REQ-TASK-04 AI 分析启动失败可恢复', async t => {
   // 输入：点快捷入口（失败），随后再次点击重试
   await f.page.locator(t_SEL.laneQuickEntry).click();
   // 预期 1：首次 toast 显示错误文案且按钮恢复可用
-  await expect(f.page.locator(t_SEL.toast)).toContainText('分析任务暂不可创建');
-  await expect(f.page.locator(t_SEL.laneQuickEntry)).toBeEnabled();
+  await expect(f.page.locator(t_SEL.toast), "首次 toast 显示错误文案且按钮恢复可用：f.page.locator(t_SEL.toast)").toContainText('分析任务暂不可创建');
+  await expect(f.page.locator(t_SEL.laneQuickEntry), "首次 toast 显示错误文案且按钮恢复可用：f.page.locator(t_SEL.laneQuickEntry)").toBeEnabled();
   await f.page.locator(t_SEL.laneQuickEntry).click();
   // 预期 2：重试成功（「提示词已复制」），refine/create 共 2 次调用
-  await expect(f.page.locator(t_SEL.toast)).toContainText('提示词已复制');
+  await expect(f.page.locator(t_SEL.toast), "重试成功（「提示词已复制」），refine/create 共 2 次调用：f.page.locator(t_SEL.toast)").toContainText('提示词已复制');
   assert.equal(f.requests('POST', '/api/refine/create').length, 2, 'AI 分析启动失败可恢复');
 });
 
@@ -122,9 +122,9 @@ test('SC-REQ-TASK-05 全部已完善时分析禁用', async t => {
   } }));
   await t_lane(f, 'accepted');
   // 预期 1：条目行显示「已完善」徽标
-  await expect(t_row(f, a.id).locator(t_SEL.refineBadge)).toHaveText('已完善');
+  await expect(t_row(f, a.id).locator(t_SEL.refineBadge), "条目行显示「已完善」徽标：t_row(f, a.id).locator(t_SEL.refineBadge)").toHaveText('已完善');
   // 预期 2：快捷入口（分析）禁用
-  await expect(f.page.locator(t_SEL.laneQuickEntry)).toBeDisabled();
+  await expect(f.page.locator(t_SEL.laneQuickEntry), "快捷入口（分析）禁用：f.page.locator(t_SEL.laneQuickEntry)").toBeDisabled();
 });
 
 /**
@@ -142,10 +142,10 @@ test('SC-REQ-TASK-06 完善徽标三态与存量回退', async t => {
   } }));
   await t_lane(f, 'accepted');
   for (const [index, label] of ['未完善', '完善中', '已完善', '未完善', '未完善'].entries()) {
-    await expect(t_row(f, items[index].id).locator(t_SEL.refineBadge)).toHaveText(label);
+    await expect(t_row(f, items[index].id).locator(t_SEL.refineBadge), "SC-REQ-TASK-06 完善徽标三态与存量回退：t_row(f, items[index].id).locator(t_SEL.refineBadge)").toHaveText(label);
   }
   await t_lane(f, 'planned');
-  await expect(t_row(f, items[5].id).locator(t_SEL.refineBadge)).toHaveCount(0);
+  await expect(t_row(f, items[5].id).locator(t_SEL.refineBadge), "SC-REQ-TASK-06 完善徽标三态与存量回退：t_row(f, items[5].id).locator(t_SEL.refineBadge)").toHaveCount(0);
   assert.equal(f.requests('POST', /./).length, 0, '完善徽标展示不能写状态');
 });
 
@@ -163,13 +163,13 @@ test('SC-REQ-TASK-07 快捷创建复制失败仍保留任务', async t => {
   await f.page.evaluate(() => { window.savedTaskWrite = navigator.clipboard.writeText; navigator.clipboard.writeText = () => Promise.reject(new Error('剪贴板拒绝')); });
   try {
     await f.page.locator(t_SEL.laneQuickEntry).click();
-    await expect(f.page.locator('#toast')).toContainText('任务已创建，但复制失败');
-    await expect(f.page.locator(t_SEL.laneQuickEntry)).toBeEnabled(); await expect(f.page.locator(t_SEL.reqView)).toBeVisible();
+    await expect(f.page.locator('#toast'), "SC-REQ-TASK-07 快捷创建复制失败仍保留任务：f.page.locator('#toast')").toContainText('任务已创建，但复制失败');
+    await expect(f.page.locator(t_SEL.laneQuickEntry), "SC-REQ-TASK-07 快捷创建复制失败仍保留任务：f.page.locator(t_SEL.laneQuickEntry)").toBeEnabled(); await expect(f.page.locator(t_SEL.reqView), "SC-REQ-TASK-07 快捷创建复制失败仍保留任务：f.page.locator(t_SEL.reqView)").toBeVisible();
     const call = f.requests('POST', '/api/refine/create')[0];
     assert.equal(call.serverResponse.status, 200, '复制失败不应撤销已创建的任务');
     await f.page.getByRole('button', { name: '任务', exact: true }).click(); await f.page.locator('[data-bmode="refine"]').click();
     await f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]').click();
-    await expect(f.page.locator('#batchDrawer pre')).toContainText(call.serverResponse.json.prompt);
+    await expect(f.page.locator('#batchDrawer pre'), "SC-REQ-TASK-07 快捷创建复制失败仍保留任务：f.page.locator('#batchDrawer pre')").toContainText(call.serverResponse.json.prompt);
     assert.equal(f.requests('POST', '/api/refine/create').length, 1, '查看提示词不重复创建任务');
   } finally { await f.page.evaluate(() => { navigator.clipboard.writeText = window.savedTaskWrite; }); }
 });
