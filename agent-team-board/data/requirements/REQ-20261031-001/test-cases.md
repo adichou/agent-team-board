@@ -2,6 +2,9 @@
 
 ## 用例统计
 
+2026-11-18 新增 JS 规则设置 8 个贯通用例，保留既有用例。规格影响：设置页新增独立分区，不改批量任务按钮；默认规则维持全开；Swift 旧预期保持。新增文件 scripts/tests/ui/setting/eslint-rules-req-20261031-001.test.mjs。覆盖：SC-JS-RULE-01 目录/必选/持久化/实际 lint；02 分析开发技能与冻结提示词；03 非法配置和项目隔离；04 保存失败草稿和重试；05 Swift 不适用；06 技能冲突；07 跨项目迟到响应隔离；08 技能写入失败回滚与重试。插件新增 scripts/tests/export/rule-selection.test.mjs，验证目录覆盖、选择严格校验、运行时读取与 ESLint 诊断。先红后实现，执行结果另记测试报告。
+
+
 本单共 **80** 个具名测试用例，位于 `scripts/tests/lint/` 与 `scripts/tests/setting/`，分布如下：
 
 | 测试文件 | 用例 | 数量 |
@@ -805,3 +808,12 @@
 ```code-ref-js
 {"path":"scripts/tests/setting/litenvi-bug-doc-req-20261031-001.test.mjs","method":"testBugAnalysisInstructions"}
 ```
+
+
+### JS 规则设置与技能同步（2026-11-18）
+
+正常流程：SC-JS-RULE-01 展示全部实际规则、必选不能关闭、可选保存刷新、真实 lint 随选择变化；SC-JS-RULE-02 选中规则进入项目阶段技能与 Agent CLI，变更后旧任务快照保留；SC-JS-RULE-03 两项目设置隔离且非法输入不落盘。
+
+异常流程：SC-JS-RULE-04 保存故障保留草稿且重试成功；SC-JS-RULE-05 纯 Swift 不生成 JS 文件；SC-JS-RULE-06 人工技能冲突不覆盖且恢复后可重新同步。具体断言位于新增测试文件同名用例。
+
+SC-JS-RULE-07 使用两个响应闸门验证项目切换期间旧保存不能覆盖新项目草稿或提前解除忙态；SC-JS-RULE-08 注入第二份技能写入故障，验证回滚、重试与重复保存幂等。测试06只验证人工冲突原文保护，人工处理步骤不作为已自动验证。

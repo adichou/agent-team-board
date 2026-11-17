@@ -34,3 +34,18 @@
   });
 </script>
 </html>
+<section id="jsRulesDemo">
+  <h2>JavaScript ESLint 规则</h2>
+  <p>非测试规则必须开启；测试规则可按项目选择。这里只演示交互，不修改项目。</p>
+  <label><input type="checkbox" checked disabled> 禁止循环导入（必选）</label>
+  <code>atb/no-import-cycles</code><p>避免模块互相依赖导致加载和维护问题。</p>
+  <label><input type="checkbox" checked id="demoJsQuality"> 测试质量与异步等待（可选）</label>
+  <code>atb/no-bad-patterns-in-test</code><p>检查有效断言、说明、失败诊断和异步等待。</p>
+  <button type="button" id="demoJsSave">保存规则设置</button>
+  <p id="demoJsStatus" role="status">默认保留当前全部规则。</p>
+  <p>纯 Swift 项目显示不适用，原有 Swift 设置与技能保持现状。</p>
+</section>
+<script>
+document.querySelector('#demoJsQuality').addEventListener('change', () => { document.querySelector('#demoJsStatus').textContent = '有未保存的更改'; });
+document.querySelector('#demoJsSave').addEventListener('click', () => { document.querySelector('#demoJsStatus').textContent = document.querySelector('#demoJsQuality').checked ? '已保存；分析和开发技能包含测试质量规则。' : '已保存；分析和开发技能移除测试质量门禁，其余规则保留。'; });
+</script>
