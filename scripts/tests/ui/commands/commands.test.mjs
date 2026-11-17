@@ -8,8 +8,8 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openCommands, t_pickCommand } from '../../commands/commands-util.mjs';
-import { t_openBoard, t_boardData, t_item, t_PROJECT_ROOT, t_clipboard, t_SCRATCH_ROOT, t_REGISTRY_FILE } from '../../lite-board.mjs';
+import { t_openCommands, t_pickCommand } from '../../lib/commands-util.mjs';
+import { t_openBoard, t_boardData, t_item, t_PROJECT_ROOT, t_clipboard, t_SCRATCH_ROOT, t_REGISTRY_FILE } from '../../lib/lite-board.mjs';
 
 /** 场景：命令目录可搜索、空结果有清除入口，清除后恢复全量目录；AI Agent 工作流命令
  * （agentOnly）在看板目录与搜索结果中均不提供执行入口。单号 REQ-20261025-001（来源 commands-boundary-completion.mjs）。 单号 REQ-20260922-001（来源 req-20260922-001.test.mjs）。 */

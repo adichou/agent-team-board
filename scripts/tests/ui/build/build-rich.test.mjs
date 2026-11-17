@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBuild, t_selectVersion, t_VERSION } from '../../build/lite-build-util.mjs';
-import { t_PROJECT_ROOT } from '../../lite-board.mjs';
+import { t_openBuild, t_selectVersion, t_VERSION } from '../../lib/lite-build-util.mjs';
+import { t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 /** 场景：发布文档相对图片走真实 raw 端点加载，失效图片显示原路径占位而非裸裂图。单号 REQ-20261025-001（来源 md-rich-rules.mjs#L3-1、L3-2、L4-1）。 单号 REQ-20260921-011（来源 req-20260921-011.test.mjs）。 */
 test('SC-BUILD-RICH-01 相对图片与失败占位', async t => {
@@ -61,14 +61,14 @@ test('SC-BUILD-RICH-02 相对路径矩阵与占位双语', async t => {
     gate.resolve();
     for (const alt of ['dot', 'bare', 'parent']) await expect.poll(() => f.page.locator(`#bldReviewWrap img[alt="${alt}"]`).evaluate(el => el.naturalWidth)).toBe(16);
     const fallback = f.page.locator('#bldReviewWrap .md-img-fallback');
-    await expect(fallback).toContainText('图片 ../../outside.svg 无法加载');
+    await expect(fallback).toContainText('图片 ../../../outside.svg 无法加载');
     await f.page.locator('[data-review-close]').first().click();
     await f.page.locator('#btnLang').click(); await f.page.locator('[data-pf-review]').click();
     await expect(fallback).toContainText('failed to load');
     await expect(fallback).toContainText('../../../outside.svg');
     await f.page.locator('[data-review-close]').first().click();
     await f.page.locator('#btnLang').click(); await f.page.locator('[data-pf-review]').click();
-    await expect(fallback).toContainText('图片 ../../outside.svg 无法加载');
+    await expect(fallback).toContainText('图片 ../../../outside.svg 无法加载');
     assert.equal(f.environment.fs.readTextFile(`${t_PROJECT_ROOT}/README.md`), text, '预览和语言切换不能修改原文');
     assert.equal(f.requests('POST', /\/docs\/save/).length, 0, '图片预览不能保存文档');
   } finally { gate.resolve(); }

@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { t_BOARD_ROOT, t_PROJECT_ROOT, t_openReqBoard, t_boardData, t_item, t_itemDirectory } from '../../lite-board.mjs';
-import { t_lane, t_openItem, t_SEL, t_drawerTab } from '../../requirements/req-selectors.mjs';
+import { t_BOARD_ROOT, t_PROJECT_ROOT, t_openReqBoard, t_boardData, t_item, t_itemDirectory } from '../../lib/lite-board.mjs';
+import { t_lane, t_openItem, t_SEL, t_drawerTab } from '../../lib/req-selectors.mjs';
 
 // 单文件演示夹具：内联 CSS/JS、无外网依赖（REQ-20260908-021 约定），标题逐条目区分以便断言
 // 「不出现上一条目的画面」；按钮 + 输入 + 输出覆盖演示内交互。

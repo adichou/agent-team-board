@@ -5,9 +5,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_SEL, t_row } from '../../requirements/req-selectors.mjs';
-import { t_openReqBoard } from '../../lite-board.mjs';
-import { t_boardData, t_item } from '../../lite-board.mjs';
+import { t_SEL, t_row } from '../../lib/req-selectors.mjs';
+import { t_openReqBoard } from '../../lib/lite-board.mjs';
+import { t_boardData, t_item } from '../../lib/lite-board.mjs';
 
 /** 场景：旧搜索迟到不覆盖新搜索。单号 REQ-20261025-001（来源 form-search-migration.mjs#newerSearchWinsAgainstLateResponse）。 */
 test('SC-REQ-SEARCH-01 新搜索胜过迟到旧响应', async t => {

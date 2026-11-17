@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { t_openBoard, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lite-board.mjs';
-import { t_createMockAgent, t_hookPluginRoot } from '../../mock-agent.mjs';
+import { t_openBoard, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lib/lite-board.mjs';
+import { t_createMockAgent, t_hookPluginRoot } from '../../lib/mock-agent.mjs';
 
 /**
  * 场景：用户选择是否引入 litenvi 后，开发主调度和领取规范明确对应的测试范围。

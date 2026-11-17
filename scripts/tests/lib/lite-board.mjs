@@ -36,7 +36,7 @@ const f_liteBrowser = { ...browser, t_setTimerMock, t_fireSingalTimeout, t_tickI
 // lite 口径项目根 = 虚拟假根（对齐旧链 VM 的 /mock/project）：整棵项目树落内存卷，根级发布
 // 文档/工作区文件与真实仓库天然隔离，杜绝越界写穿透真实磁盘。真实仓库根仅作黑名单排除——
 // 页面壳静态资源（scripts/web）与代码 mtime 探测走真实盘，其余全卷内。
-const f_REAL_ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url))); // scripts/tests/ → 真实仓库根
+const f_REAL_ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url))); // scripts/tests/ → 真实仓库根
 const t_PROJECT_ROOT = '/mock/project';
 export { t_PROJECT_ROOT };
 export const t_BOARD_ROOT = path.join(t_PROJECT_ROOT, 'agent-team-board');
@@ -207,6 +207,11 @@ export async function t_openBoard(t, provided = {}) {
   const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, gitChanges: [], timerMock: null, projectRoot: t_PROJECT_ROOT, sourceDirectories: [], ...provided };
   await f_ensureServer();
   for (const rm of f_faultRemovers.splice(0)) rm(); // 上一用例注入的故障统一清除
+  const page = f_liteBrowser.page();
+  // 先退出旧应用，再清理存储和数据卷：旧文档的异步回调或退出事件可能补写浏览快照。
+  // 同源健康接口没有应用脚本，可安全访问存储，且不会启动轮询消耗下一例的故障。
+  await page.goto(`${f_ORIGIN}/api/health`);
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   mgr.command('git').t_onRun(null);
   liteChildProcess.t_reset(); // 调用账本逐例清零（命令配置与回包脚本保留）：绝对计数断言不受前例污染
   f_resetVolume(options.uninitializedBoard, options.projectRoot, options.sourceDirectories);
@@ -214,12 +219,6 @@ export async function t_openBoard(t, provided = {}) {
   f_gitBaseline = options.uninitializedBoard || options.git === false ? null : t_seedGitRepository(options.projectRoot, options.gitChanges);
   liteChildProcess.t_reset();
   if (options.setup) await options.setup({ fs: f_envFs(), http: { ...f_envHttpFace(), get requests() { return liteServer.t_requests(); } }, git: f_envGit(options.projectRoot) }); // 旧契约：setup 先于故障注入（快照 getter——每次访问重取，poll 轮询语义等价活账本）
-  const page = f_liteBrowser.page();
-  // 共享页上例结束已在源上，原地清存储省一次完整 SPA 装载（~60ms/例）；首个用例页面
-  // 初始在 about:blank（或中途被用例导航离开源）时 page.url() 不以 ORIGIN 开头，仍走 goto
-  if (!page.url().startsWith(f_ORIGIN)) await page.goto(f_ORIGIN);
-  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }); // 视图等 SPA 状态可能落任一存储，双清才回到默认视图
-  await page.goto('about:blank'); // 停掉首段装载页的轮询定时器：其 2s 轮询会在故障注入后、真实装载前消耗 once 故障
   // 视口逐例复位再按需收窄：共享页的视口是跨用例残留态，不复位会毒化后续用例（窄屏布局改变点击目标）
   await page.setViewportSize(options.viewport ?? { width: 1440, height: 1000 });
   for (const fault of options.faults) f_injectFault(fault);

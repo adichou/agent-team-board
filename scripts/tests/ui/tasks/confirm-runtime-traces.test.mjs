@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { t_createMockAgent } from '../../mock-agent.mjs';
+import { t_createMockAgent } from '../../lib/mock-agent.mjs';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { t_openDevelop, t_openRefine, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../batch/batch-util.mjs';
-import { t_openReqBoard, t_readState } from '../../lite-board.mjs';
-import { t_SEL, t_row, t_openItem, t_drawerTab, t_holdQuestion, t_searchDocHit } from '../../requirements/req-selectors.mjs';
+import { t_openDevelop, t_openRefine, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lib/batch-util.mjs';
+import { t_openReqBoard, t_readState } from '../../lib/lite-board.mjs';
+import { t_SEL, t_row, t_openItem, t_drawerTab, t_holdQuestion, t_searchDocHit } from '../../lib/req-selectors.mjs';
 
 const f_mockAgent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
 const f_OWNER = 'mock-agent';

@@ -6,8 +6,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_BOARD_ROOT, t_openReqBoard, t_readItems, t_readState, t_itemDirectory } from '../../lite-board.mjs';
-import { t_SEL, t_row, t_lane, t_openItem, t_drawerAct } from '../../requirements/req-selectors.mjs';
+import { t_BOARD_ROOT, t_openReqBoard, t_readItems, t_readState, t_itemDirectory } from '../../lib/lite-board.mjs';
+import { t_SEL, t_row, t_lane, t_openItem, t_drawerAct } from '../../lib/req-selectors.mjs';
 
 // lite 口径为真实时钟：确定性单号的日期段按当日动态计算（格式对齐生产 localDateStamp，
 // 期望值在测试侧独立推导，不导入生产内部实现——REQ-20261031-001 R7）

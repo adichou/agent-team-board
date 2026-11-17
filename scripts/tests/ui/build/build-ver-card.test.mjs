@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBuild } from '../../build/lite-build-util.mjs';
+import { t_openBuild } from '../../lib/lite-build-util.mjs';
 
 const f_H1 = 'a'.repeat(40);
 const f_DRAFT = 'BLD-20260921-001';

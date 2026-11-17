@@ -8,8 +8,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_boardData, t_item } from '../../lite-board.mjs';
-import { t_row, t_openItem, t_SEL } from '../../requirements/req-selectors.mjs';
+import { t_openBoard, t_boardData, t_item } from '../../lib/lite-board.mjs';
+import { t_row, t_openItem, t_SEL } from '../../lib/req-selectors.mjs';
 
 const f_styleOf = (page, selector, properties) => page.locator(selector).first().evaluate(
   (el, props) => Object.fromEntries(props.map(p => [p, getComputedStyle(el)[p]])), properties);

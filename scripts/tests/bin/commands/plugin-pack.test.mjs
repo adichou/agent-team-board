@@ -6,8 +6,8 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import 'litenvi-node/lite-cmd-node.mjs';
-import { t_openBoard, t_PROJECT_ROOT } from '../../lite-board.mjs';
-import { t_createMockAgent } from '../../mock-agent.mjs';
+import { t_openBoard, t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { t_createMockAgent } from '../../lib/mock-agent.mjs';
 
 const f_PLUGIN_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_OUTPUT = '/mock/plugin-distribution';

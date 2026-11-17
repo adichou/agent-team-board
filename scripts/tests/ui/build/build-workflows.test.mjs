@@ -3,13 +3,13 @@
 // 整组提交关联、删除确认/失败重试、读取失败重试、添加条目跨版本占用排除、创建单飞、合并
 // 确认与失败重试。用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按
 // 「预期 1/2/…」逐条注释。
-import { t_commitFixtureChange } from '../../atb-git-proxy.mjs';
+import { t_commitFixtureChange } from '../../lib/atb-git-proxy.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 
-import { t_openBuild, t_VERSION, t_versionFile } from '../../build/lite-build-util.mjs';
-import { t_boardData, t_item, t_PROJECT_ROOT } from '../../lite-board.mjs';
+import { t_openBuild, t_VERSION, t_versionFile } from '../../lib/lite-build-util.mjs';
+import { t_boardData, t_item, t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 /** 场景：创建面板只列未占用已完成条目，支持全选全不选；勾选不创建版本；候选行原生 tips
  * 只显示标题；无候选空态口径只出现一次；「＋ 新建版本」在页签工具行可用。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#candidateEligibilityAndAllSelection）。 单号 BUG-20260914-004（来源 bug-build-candidate-occupied-20260914-004.test.mjs）。 单号 BUG-20260913-001（来源 bug-build-candidates-done-only-20260913-001.test.mjs）。 单号 BUG-20260914-002（来源 bug-build-pick-all-render-20260914-002.test.mjs）。 单号 REQ-20260913-001（来源 build-ui.test.mjs）。 单号 BUG-20260913-002（来源 bug-build-candidate-tips-title-20260913-002.test.mjs）。 单号 BUG-20260914-008（来源 bug-build-scope-dup-empty-20260914-008.test.mjs）。 单号 REQ-20260915-003（来源 build-release-card-items-search-20260915-003.test.mjs）。 */
@@ -277,15 +277,15 @@ test('SC-BUILD-FLOW-11 合并页隔离分析呈现', async t => {
 
 /**
  * 场景：构建模块浏览快照恢复——刷新带 view=build 重进后落回离开前的子页签（分支浏览）。
- * 输入：【界面】写入含 build 子页签的浏览快照（sessionStorage viewstate），带 view=build 重进。
+ * 输入：【界面】版本列表就绪后点击分支浏览，带 view=build 重进。
  * 预期：构建页可见且快照页签 active（分支浏览），不回落默认页签。
  * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#moduleDispatchPreservesRestoreAndReleaseOrder 页签恢复段）。
  */
 test('SC-BUILD-FLOW-12 构建页签快照恢复', async t => {
-  // 输入：【界面】写入含 build 子页签的浏览快照（sessionStorage viewstate），带 view=build 重进。
+  // 输入：等待真实版本列表就绪，通过页面操作建立快照，避免初始加载覆盖直接注入的存储。
   const f = await t_openBuild(t);
-  await f.page.evaluate(([key, snapshot]) => sessionStorage.setItem(key, JSON.stringify(snapshot)),
-    ['atb.viewstate:/mock/project', { v: 1, view: 'build', build: { tab: 'branches' } }]);
+  await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).waitFor({ state: 'visible' });
+  await f.page.locator('[data-bld-tab="branches"]').click();
   const url = new URL(f.page.url());
   url.searchParams.set('view', 'build');
   await f.page.goto(url.href);

@@ -6,8 +6,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_BOARD_ROOT, t_boardData } from '../../lite-board.mjs';
-import { t_openDevelop, t_openRefine, t_seedBatch, t_seedRun } from '../../batch/batch-util.mjs';
+import { t_BOARD_ROOT, t_boardData } from '../../lib/lite-board.mjs';
+import { t_openDevelop, t_openRefine, t_seedBatch, t_seedRun } from '../../lib/batch-util.mjs';
 
 // 读按钮的用户可见禁用态：computed opacity / cursor / class 列表 / title
 const f_visualOf = (loc) => loc.evaluate((el) => {

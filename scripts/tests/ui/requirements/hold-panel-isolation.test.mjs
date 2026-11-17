@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_boardData, t_item, t_openReqBoard, t_seedHold } from '../../lite-board.mjs';
-import { t_holdQuestion, t_SEL } from '../../requirements/req-selectors.mjs';
+import { t_boardData, t_item, t_openReqBoard, t_seedHold } from '../../lib/lite-board.mjs';
+import { t_holdQuestion, t_SEL } from '../../lib/req-selectors.mjs';
 
 /**
  * 场景：挂起作答保存中从受阻卡重新打开面板，旧响应不能释放新保存的忙态。

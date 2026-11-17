@@ -2,7 +2,7 @@
 // 断言口径：用户可见的业务规格；页面与模拟 Agent 联动场景见 batch-agent.test.mjs。
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openDevelop, t_openPane, t_seedBatch, t_seedRun, t_boardData, t_item } from '../../batch/batch-util.mjs';
+import { t_openDevelop, t_openPane, t_seedBatch, t_seedRun, t_boardData, t_item } from '../../lib/batch-util.mjs';
 
 /**
  * 场景：进度与结果集中展示。

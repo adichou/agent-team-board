@@ -5,9 +5,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openItem, t_SEL, t_drawerTab } from '../../requirements/req-selectors.mjs';
-import { t_openReqBoard } from '../../lite-board.mjs';
-import { t_boardData, t_item } from '../../lite-board.mjs';
+import { t_openItem, t_SEL, t_drawerTab } from '../../lib/req-selectors.mjs';
+import { t_openReqBoard } from '../../lib/lite-board.mjs';
+import { t_boardData, t_item } from '../../lib/lite-board.mjs';
 
 /** 场景：官方本地 Mermaid 库渲染图表并从文档缓存重开，图表配色随看板深浅色外观自适应（每次渲染现读外观）。单号 REQ-20261025-001（来源 md-rich-rules.mjs#L3-3、L3-6）。 单号 REQ-20260923-003（来源 req-20260923-003.test.mjs）。 */
 test('SC-REQ-RICH-02 Mermaid真实渲染与缓存重开', async t => {

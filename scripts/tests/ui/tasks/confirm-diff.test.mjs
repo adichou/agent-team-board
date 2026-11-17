@@ -5,9 +5,9 @@ import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { t_PROJECT_ROOT,  } from '../../lite-board.mjs';
-import { t_openConfirmation, t_CONFIRM_ID } from '../../tasks/confirms-util.mjs';
-import { t_seedDevelopConfirm } from '../../tasks/confirm-data.mjs';
+import { t_PROJECT_ROOT,  } from '../../lib/lite-board.mjs';
+import { t_openConfirmation, t_CONFIRM_ID } from '../../lib/confirms-util.mjs';
+import { t_seedDevelopConfirm } from '../../lib/confirm-data.mjs';
 
 // 差异基线在内存世界内闭环：基线/工作区两份文件写 lite-fs 卷，git diff --no-index 经
 // lite-cmd-git 内存实现计算（与真实 git 逐字节对照锚定，见 litenvi tests）——不再依赖

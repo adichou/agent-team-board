@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_boardData } from '../../lite-board.mjs';
+import { t_openBoard, t_boardData } from '../../lib/lite-board.mjs';
 
 const f_styleOf = (page, selector, properties) => page.locator(selector).first().evaluate(
   (el, props) => Object.fromEntries(props.map(p => [p, getComputedStyle(el)[p]])), properties);

@@ -6,11 +6,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_PROJECT_ROOT, t_BOARD_ROOT, t_SCRATCH_ROOT, t_REGISTRY_FILE, t_openReqBoard, t_readItems } from '../../lite-board.mjs';
+import { t_PROJECT_ROOT, t_BOARD_ROOT, t_SCRATCH_ROOT, t_REGISTRY_FILE, t_openReqBoard, t_readItems } from '../../lib/lite-board.mjs';
 import path from 'node:path';
-import { t_row, t_openItem, t_SEL, t_drawerTab, t_rowOf, t_rowAcceptOf } from '../../requirements/req-selectors.mjs';
+import { t_row, t_openItem, t_SEL, t_drawerTab, t_rowOf, t_rowAcceptOf } from '../../lib/req-selectors.mjs';
 
-import { t_boardData, t_item } from '../../lite-board.mjs';
+import { t_boardData, t_item } from '../../lib/lite-board.mjs';
 
 /** 场景：首次看板读取失败与重载恢复。单号 REQ-20261021-001。
  * 单号 REQ-20261022-001（来源 native-process-scenarios.mjs）。 */

@@ -6,9 +6,9 @@ import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
-import { t_BOARD_ROOT, t_PROJECT_ROOT } from '../../lite-board.mjs';
-import { t_CONFIRM_ID, t_confirmRecord, t_openConfirmation } from '../../tasks/confirms-util.mjs';
-import { t_seedDevelopConfirm } from '../../tasks/confirm-data.mjs';
+import { t_BOARD_ROOT, t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { t_CONFIRM_ID, t_confirmRecord, t_openConfirmation } from '../../lib/confirms-util.mjs';
+import { t_seedDevelopConfirm } from '../../lib/confirm-data.mjs';
 
 async function f_freePort() {
   const socket = net.createServer();

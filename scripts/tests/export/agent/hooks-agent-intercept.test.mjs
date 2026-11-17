@@ -10,7 +10,7 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import {
   t_createMockAgent, t_hookPluginRoot, t_MOCK_PROJECT_ROOT, t_resetHookWorld,
   t_seedGitBranch, t_seedLock, t_seedRootDoc, t_seedStatusFile,
-} from '../../mock-agent.mjs';
+} from '../../lib/mock-agent.mjs';
 
 const f_STATUS_FILE = path.join(t_MOCK_PROJECT_ROOT, 'agent-team-board', 'runtime', 'status', 'REQ-20261105-001.json');
 const f_SOURCE_SAMPLE = path.join(t_hookPluginRoot(), 'scripts', 'web', 'app.js');

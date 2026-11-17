@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBuild, t_selectVersion, t_VERSION, t_versionFile } from '../../build/lite-build-util.mjs';
-import { t_BOARD_ROOT } from '../../lite-board.mjs';
+import { t_openBuild, t_selectVersion, t_VERSION, t_versionFile } from '../../lib/lite-build-util.mjs';
+import { t_BOARD_ROOT } from '../../lib/lite-board.mjs';
 
 /** 场景：编辑表单回显版本信息，取消不写入（零保存请求、文件原样）。单号 REQ-20261025-001（来源 build-edit-migration.mjs#editorOpeningAndValidation、cancelAndSelectionDiscardEditorWithoutSave）。 单号 REQ-20260921-014（来源 build-plan-edit-req-20260921-014.test.mjs）。 */
 test('SC-BUILD-EDIT-01 版本编辑回显与取消', async t => {

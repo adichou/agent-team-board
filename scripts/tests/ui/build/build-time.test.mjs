@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_PROJECT_ROOT, t_BOARD_ROOT, t_boardData, t_item } from '../../lite-board.mjs';
+import { t_openBoard, t_PROJECT_ROOT, t_BOARD_ROOT, t_boardData, t_item } from '../../lib/lite-board.mjs';
 
 /**
  * 场景：需求列表与发布版本时间在三个浏览器本地时区正确展示，跨年、显式偏移及空值可读。

@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBuild, t_selectVersion, t_VERSION } from '../../build/lite-build-util.mjs';
-import { t_CONFIG_FILE } from '../../lite-board.mjs';
+import { t_openBuild, t_selectVersion, t_VERSION } from '../../lib/lite-build-util.mjs';
+import { t_CONFIG_FILE } from '../../lib/lite-board.mjs';
 
 const f_CAP_FAILED = {
   ...t_VERSION, id: 'BLD-20261008-002', name: '能力缺失版', version: '1.0.1',

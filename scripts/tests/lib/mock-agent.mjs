@@ -22,8 +22,8 @@ t_installNodeCommands();
 // 真实 fs 孤岛（世界装配层的钩子夹具须落在真实盘，虚拟 node 经 exclude 白名单读取）。
 const f_realFs = process.getBuiltinModule('node:fs');
 
-const f_HERE = path.dirname(fileURLToPath(import.meta.url)); // scripts/tests
-const f_REPO_ROOT = path.resolve(f_HERE, '..', '..');
+const f_HERE = path.dirname(fileURLToPath(import.meta.url)); // scripts/tests/lib
+const f_REPO_ROOT = path.resolve(f_HERE, '..', '..', '..');
 const f_ATB = path.join(f_REPO_ROOT, 'scripts', 'atb.mjs');
 const f_LITENVI_ROOT = path.dirname(fileURLToPath(new URL(import.meta.resolve('litenvi-node/lite-fs.mjs'))));
 const f_HOOKS_FILE = path.join(f_REPO_ROOT, 'hooks', 'hooks.json');

@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT, t_REGISTRY_FILE } from '../../lite-board.mjs';
-import { t_createMockAgent } from '../../mock-agent.mjs';
+import { t_openBoard, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT, t_REGISTRY_FILE } from '../../lib/lite-board.mjs';
+import { t_createMockAgent } from '../../lib/mock-agent.mjs';
 
 const f_SETTINGS = `${t_BOARD_ROOT}/runtime/tasks/settings.json`;
 const f_agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });

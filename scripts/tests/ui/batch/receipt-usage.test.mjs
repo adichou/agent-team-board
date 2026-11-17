@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_createMockAgent } from '../../mock-agent.mjs';
-import { t_openDevelop, t_boardData, t_item, t_PROJECT_ROOT } from '../../batch/batch-util.mjs';
+import { t_createMockAgent } from '../../lib/mock-agent.mjs';
+import { t_openDevelop, t_boardData, t_item, t_PROJECT_ROOT } from '../../lib/batch-util.mjs';
 
 const f_agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
 

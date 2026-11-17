@@ -5,9 +5,9 @@ import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { t_clipboard, t_BOARD_ROOT, t_PROJECT_ROOT } from '../../lite-board.mjs';
-import { t_openConfirmation, t_confirmRecord, t_confirmTaskRecord, t_CONFIRM_ID } from '../../tasks/confirms-util.mjs';
-import { t_seedDevelopConfirm, t_seedAnalysisConfirm } from '../../tasks/confirm-data.mjs';
+import { t_clipboard, t_BOARD_ROOT, t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { t_openConfirmation, t_confirmRecord, t_confirmTaskRecord, t_CONFIRM_ID } from '../../lib/confirms-util.mjs';
+import { t_seedDevelopConfirm, t_seedAnalysisConfirm } from '../../lib/confirm-data.mjs';
 
 /** 场景：分析确认表单展示必答/选答与推荐项，关闭重开回显一致，纯读取零写请求。单号 REQ-20261025-001（来源 confirms-flow.mjs#detailAnswerKeep）。 单号 BUG-20260915-001（来源 bug-confirm-panel-open-20260915-001.test.mjs）。 */
 test('SC-CONFIRM-01 分析问题展示与重开', async t => {

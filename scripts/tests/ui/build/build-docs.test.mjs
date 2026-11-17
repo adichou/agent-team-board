@@ -9,8 +9,8 @@ import nativeFs from 'litenvi-node/lite-fs.mjs';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openDocuments, t_VERSION, t_versionFile } from '../../build/lite-build-util.mjs';
-import { t_PROJECT_ROOT } from '../../lite-board.mjs';
+import { t_openDocuments, t_VERSION, t_versionFile } from '../../lib/lite-build-util.mjs';
+import { t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 // 与服务端 hashOf 同口径：审核记录 hash = sha256(文件全文)
 const f_sha256 = (text) => createHash('sha256').update(String(text)).digest('hex');
@@ -25,12 +25,12 @@ test('实际中英文发布文档在审查页展示正确图片和链接', async
   // 输入：【文件】仓库现有的默认及英文发布文档和引用的本地图片；【界面】逐份查看 README、变更、特性、协作规则和设计文档。
   const docs = ['README', 'CHANGELOG', 'FEATURES', 'AGENTS', 'DESIGN'];
   const actual = Object.fromEntries(docs.flatMap(key => [key, `${key}_en`]).flatMap(name => {
-    const file = fileURLToPath(new URL(`../../../${name}.md`, import.meta.url));
+    const file = fileURLToPath(new URL(`../../../../${name}.md`, import.meta.url));
     return nativeFs.existsSync(file) ? [[`${name}.md`, nativeFs.readFileSync(file, 'utf8')]] : [];
   }));
   assert.ok(actual['README_en.md'], '仓库应包含英文 README');
   const imagePaths = [...new Set(Object.values(actual).flatMap(text => [...text.matchAll(/!\[[^\]]*\]\((image\/[^)]+)\)/g)].map(match => match[1])))];
-  const imageFiles = imagePaths.map(name => [name, nativeFs.readFileSync(new URL(`../../../${name}`, import.meta.url))]);
+  const imageFiles = imagePaths.map(name => [name, nativeFs.readFileSync(new URL(`../../../../${name}`, import.meta.url))]);
   const f = await t_openDocuments(t, { version: { langs: ['cn', 'en'], customDocs: ['DESIGN'] }, seed(fs) {
     for (const [name, content] of [...Object.entries(actual), ...imageFiles]) fs.writeFileSync(`${t_PROJECT_ROOT}/${name}`, content);
   } });

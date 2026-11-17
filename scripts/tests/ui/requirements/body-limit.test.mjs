@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { t_boardData, t_itemDirectory, t_openReqBoard, t_readItems } from '../../lite-board.mjs';
-import { t_SEL, t_row } from '../../requirements/req-selectors.mjs';
+import { t_boardData, t_itemDirectory, t_openReqBoard, t_readItems } from '../../lib/lite-board.mjs';
+import { t_SEL, t_row } from '../../lib/req-selectors.mjs';
 
 const f_MiB = 1024 * 1024;
 const f_svgFile = (name, size) => {

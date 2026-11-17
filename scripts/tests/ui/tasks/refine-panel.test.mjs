@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_boardData, t_item, t_BOARD_ROOT } from '../../lite-board.mjs';
+import { t_openBoard, t_boardData, t_item, t_BOARD_ROOT } from '../../lib/lite-board.mjs';
 
 const f_NOW = '2026-11-03T00:00:00.000Z';
 

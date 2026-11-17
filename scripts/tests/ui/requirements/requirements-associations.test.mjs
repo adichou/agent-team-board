@@ -6,10 +6,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_clipboard, t_BOARD_ROOT, t_openReqBoard, t_itemDirectory } from '../../lite-board.mjs';
-import { t_row, t_lane, t_openItem, t_SEL, t_drawerTab, t_drawerGoto } from '../../requirements/req-selectors.mjs';
+import { t_clipboard, t_BOARD_ROOT, t_openReqBoard, t_itemDirectory } from '../../lib/lite-board.mjs';
+import { t_row, t_lane, t_openItem, t_SEL, t_drawerTab, t_drawerGoto } from '../../lib/req-selectors.mjs';
 
-import { t_boardData, t_item } from '../../lite-board.mjs';
+import { t_boardData, t_item } from '../../lib/lite-board.mjs';
 
 /** 场景：待测试条目列表与详情展示报告元信息（认领者、覆盖率），无关联提交时明确「未提交」。单号 REQ-20261021-001。 */
 test('SC-REQ-ASSOC-01 待测试报告元信息与无提交标记', async t => {

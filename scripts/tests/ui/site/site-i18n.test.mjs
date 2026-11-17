@@ -6,8 +6,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_boardData, t_item } from '../../lite-board.mjs';
-import { t_row, t_SEL } from '../../requirements/req-selectors.mjs';
+import { t_openBoard, t_boardData, t_item } from '../../lib/lite-board.mjs';
+import { t_row, t_SEL } from '../../lib/req-selectors.mjs';
 
 /** 场景：顶栏语言切换往返——EN 态静态界面被译（页签「需求」→Requirements、「＋ 新建」→
  * + New、筛选档「待接受」→Pending），html lang 属性与按钮态同步；切回 zh 全部还原。

@@ -5,9 +5,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_PROJECT_ROOT } from '../../lite-board.mjs';
-import { t_openHomepageSettings } from '../../setting/setting_util.mjs';
-import { t_CONFIG_FILE, t_INITIAL_CONFIG, t_UPDATED_ROOT, t_seedHomepageData } from '../../lite-board.mjs';
+import { t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { t_openHomepageSettings } from '../../lib/setting_util.mjs';
+import { t_CONFIG_FILE, t_INITIAL_CONFIG, t_UPDATED_ROOT, t_seedHomepageData } from '../../lib/lite-board.mjs';
 
 /** 场景：初始化查看官网仓库设置——只读展示种子字段、请求绑定当前项目、零写入。单号 REQ-20261020-001。 单号 REQ-20261016-001（来源 homepage-controller-req-20261016-001.test.mjs）。 */
 test('SC-HOMEPAGE-01 初始化查看官网仓库设置', async t => {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openSettings } from '../../setting/setting_util.mjs';
+import { t_openSettings } from '../../lib/setting_util.mjs';
 
 /**
  * 场景：设置页布局检测失败后重试成功，显示当前布局而不是旧错误。

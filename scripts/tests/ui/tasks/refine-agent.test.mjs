@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { t_createMockAgent } from '../../mock-agent.mjs';
-import { t_openRefine, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../batch/batch-util.mjs';
-import { t_lane, t_row, t_openItem, t_drawerAct } from '../../requirements/req-selectors.mjs';
+import { t_createMockAgent } from '../../lib/mock-agent.mjs';
+import { t_openRefine, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lib/batch-util.mjs';
+import { t_lane, t_row, t_openItem, t_drawerAct } from '../../lib/req-selectors.mjs';
 
 const f_agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
 const f_OWNER = 'refine-agent';

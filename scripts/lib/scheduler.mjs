@@ -10,10 +10,11 @@ import { i_applyLitenviPrompt } from './litenvi-policy.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { execFileSync, spawnSync } = liteChildProcess;
 import { i_getItemDetail, i_listItems } from './core.mjs';
-import { i_acquireProjectLock, i_addModelPending, i_appendEvent, i_appendStderr, i_depsSatisfied, i_getRun, i_isTerminalPhase, i_lastRunForItem, i_listOpenRuns, i_loadSettings, i_newRun, i_readProjectLock, i_releaseProjectLock, i_resolveModelPending, i_runDir, i_saveItemModelSelection, i_saveSettings, i_stampProjectLock, i_updateRun } from './dispatch-store.mjs';
+import { i_acquireProjectLock, i_addModelPending, i_appendEvent, i_appendStderr, i_depsSatisfied, i_getRun, i_isTerminalPhase, i_lastRunForItem, i_listOpenRuns, i_loadItemModelSelection, i_loadSettings, i_newRun, i_readProjectLock, i_releaseProjectLock, i_resolveModelPending, i_runDir, i_saveItemModelSelection, i_saveSettings, i_stampProjectLock, i_updateRun } from './dispatch-store.mjs';
 import { i_startCodexExec, i_classifyFailure, i_readPidStartTime } from './codex-adapter.mjs';
 import { i_verifyCompletion } from './execution-verifier.mjs';
 import {
+  i_buildModelSnapshot, i_effectiveSelection, i_loadModelCatalog,
   i_readModelConfigLayers, i_resolveInheritedModel, i_MODEL_FAILURE_KINDS,
 } from './codex-model-config.mjs';
 
@@ -504,13 +505,25 @@ export function i_createScheduler({
     if (S.enabled && !S.paused) S.waiting = { kind: 'empty' };
   }
 
+  // 私有：解析条目与项目的生效选择，复用配置模块的校验并返回 { ok, snapshot, error? }。
+  // 目录不可用时，显式配置仍可形成尚未验证的快照；继承缺失与已知不兼容组合由构建器拒绝。
+  function f_resolveModelForItem({ dataDir, projectRoot, itemId, cliPath = null, noCache = false, catalogRun = null } = {}) {
+    const itemSelection = i_loadItemModelSelection(dataDir, itemId);
+    const projectSelection = (i_loadSettings(dataDir)?.codex?.modelSelection) || null;
+    const eff = i_effectiveSelection({ itemSelection, projectSelection });
+    const layers = i_readModelConfigLayers({ projectRoot });
+    const inherit = eff.source === 'inherit' ? i_resolveInheritedModel(layers, {}) : null;
+    const catalog = i_loadModelCatalog({ cliPath, cwd: projectRoot, runSync: catalogRun || null, noCache });
+    return i_buildModelSnapshot({ selection: eff.selection, source: eff.source, inherit, catalog, layers, cliVersion: catalog.cliVersion || null });
+  }
+
   // ---- 为已选定条目启动 run（自动选单与一键派发 REQ-20260906-019 共用）----
   // hub 全局并发 → 项目实施锁 → 复核 accepted → 账本预留 → prompt 落盘 → 后台执行。
   // 失败返回 { ok:false, error, waiting? }：tick 把 waiting 呈现为等待态，dispatchItem 直接报 error。
   function startRunForItem(item) {
     // REQ-20260906-024：启动前解析最终模型与推理强度；失败不创建运行、不认领（M14），
     // 暂停本项目自动派发并登记持久待处理（M01/M11），待用户刷新/显式选择后重新开启。
-    const model = i_resolveModelForItem({
+    const model = f_resolveModelForItem({
       dataDir, projectRoot, itemId: item.id,
       cliPath: cli.path || settings().cliPath || null,
       catalogRun: modelCatalogRun,
@@ -736,7 +749,7 @@ export function i_createScheduler({
       } catch (e) {
         return { ok: false, error: e.message };
       }
-      const model = i_resolveModelForItem({
+      const model = f_resolveModelForItem({
         dataDir, projectRoot, itemId: target.itemId,
         cliPath: cli.path || settings().cliPath || null, noCache: true,
         catalogRun: modelCatalogRun,

@@ -8,9 +8,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openDocuments } from '../../build/lite-build-util.mjs';
-import { t_clipboard, t_PROJECT_ROOT, t_seedHomepageData } from '../../lite-board.mjs';
-import { t_createMockAgent } from '../../mock-agent.mjs';
+import { t_openDocuments } from '../../lib/lite-build-util.mjs';
+import { t_clipboard, t_PROJECT_ROOT, t_seedHomepageData } from '../../lib/lite-board.mjs';
+import { t_createMockAgent } from '../../lib/mock-agent.mjs';
 
 // 总结 / 翻译两个 promptBox 同类同名（details.bld-docs-prompt-box > textarea.bld-docs-prompt），
 // 按复制按钮 data-pf-copy-prompt / data-pf-copy-tprompt 区分归属。

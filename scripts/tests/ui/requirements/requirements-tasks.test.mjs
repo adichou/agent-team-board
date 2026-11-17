@@ -3,14 +3,14 @@
 // 收窄不影响分析任务覆盖全部候选与提示词复制、开发任务创建（目标 dev 分支）与提示词复制、
 // 分析启动失败可重试恢复、全部已完善时分析禁用。
 // 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
-import { t_commitFixtureChange } from '../../atb-git-proxy.mjs';
+import { t_commitFixtureChange } from '../../lib/atb-git-proxy.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_clipboard, t_BOARD_ROOT, t_PROJECT_ROOT, t_openReqBoard } from '../../lite-board.mjs';
-import { t_row, t_lane, t_SEL } from '../../requirements/req-selectors.mjs';
+import { t_clipboard, t_BOARD_ROOT, t_PROJECT_ROOT, t_openReqBoard } from '../../lib/lite-board.mjs';
+import { t_row, t_lane, t_SEL } from '../../lib/req-selectors.mjs';
 
-import { t_boardData, t_item } from '../../lite-board.mjs';
+import { t_boardData, t_item } from '../../lib/lite-board.mjs';
 
 /** 场景：AI 快捷入口资格和完善徽标跳转，已完成档无 Commit 快捷入口（批量提交流程已回退）。单号 REQ-20261021-001。 单号 REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）。 单号 REQ-20260914-005（来源 quick-entry-revert-20260914-005.test.mjs）。 单号 BUG-20260911-005（来源 lane-quick-entry-commit-20260911-005.test.mjs）。 */
 test('SC-REQ-TASK-01 AI 快捷入口资格和完善徽标跳转', async t => {

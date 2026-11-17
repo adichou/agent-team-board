@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { t_createMockAgent } from '../../mock-agent.mjs';
+import { t_createMockAgent } from '../../lib/mock-agent.mjs';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { t_openDevelop, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../batch/batch-util.mjs';
+import { t_openDevelop, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lib/batch-util.mjs';
 
 const f_mockAgent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
 const f_ID = 'REQ-20261001-001';

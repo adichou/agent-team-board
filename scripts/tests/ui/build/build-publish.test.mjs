@@ -9,8 +9,8 @@ import { expect } from '@playwright/test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 
-import { t_openBuild, t_VERSION, t_versionFile } from '../../build/lite-build-util.mjs';
-import { t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lite-board.mjs';
+import { t_openBuild, t_VERSION, t_versionFile } from '../../lib/lite-build-util.mjs';
+import { t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lib/lite-board.mjs';
 
 const f_names = ['README.md', 'CHANGELOG.md', 'FEATURES.md', 'AGENTS.md', 'README_en.md', 'CHANGELOG_en.md', 'FEATURES_en.md', 'AGENTS_en.md', 'LICENSE.md'];
 const f_files = Object.fromEntries(f_names.map(name => [name, createHash('sha256').update(`# ${name}\n`).digest('hex')]));

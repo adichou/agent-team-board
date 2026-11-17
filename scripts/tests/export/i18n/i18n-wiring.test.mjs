@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
-const f_webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'web');
+const f_webRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'web');
 const f_html = readFileSync(path.join(f_webRoot, 'index.html'), 'utf8');
 const f_appJs = readFileSync(path.join(f_webRoot, 'app.js'), 'utf8');
 

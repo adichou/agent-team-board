@@ -8,7 +8,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteOs from 'litenvi-node/lite-os.mjs';
-import { t_openBoard, t_BOARD_ROOT } from '../../lite-board.mjs';
+import { t_openBoard, t_BOARD_ROOT } from '../../lib/lite-board.mjs';
 
 const f_DEMO_BODY = '<!doctype html><html><body><h1>界面演示正文</h1></body></html>';
 const f_ITEM = 'REQ-20261107-003';

@@ -61,6 +61,18 @@ export const i_REFINE_SCHEDULER_AUTO_PLAN_LINES = [
   'nextAction=continue 时继续派发下一个子代理；',
 ];
 
+// worker 版互斥行对（OFF = 硬性约束行留在完善子代理提示词；ON = 整段换成自动流转告知——
+// 措辞与 scheduler 版同构，作用对象为完善子代理；重建：原定义随误删轮丢失，按消费点
+// （f_replaceLineSeq 的锚行机制）与 scheduler 同构恢复）。
+const f_REFINE_WORKER_KEEP_ACCEPTED_LINE = '硬性约束：完善期间条目保持 accepted（已接受）；不要修改业务源码；不要修改条目 status.json；';
+const f_REFINE_WORKER_AUTO_PLAN_LINES = [
+  '硬性约束：完善期间条目保持 accepted（已接受）；不要修改业务源码；不要修改条目 status.json；',
+  '不要执行 atb status（改条目状态仅限人工与系统）；本轮已开启「完善完成后自动转入计划」：',
+  '你（完善子代理）的 refine done 回执核验通过后，系统（非 Agent）会自动把条目 accepted → planned（回显「已自动转入计划」）；',
+  '看到该输出或条目变为 planned 均属预期系统行为，不要据此暂停、中止或等待人工确认——照常 refine check，',
+  'nextAction=continue 时继续派发下一个子代理；',
+];
+
 
 
 // BUG-20260910-011：完善提示词的演示质量门槛与 Bug 分支四行文案——生成层（refine-store 的
@@ -230,10 +242,10 @@ export function i_normalizePromptForDisplay(prompt, { autoPlan = null } = {}) {
   // BUG-20260910-008：完善约束段按开关分态归一（其余规则之上最后套用；对现行生成输出幂等）
   if (autoPlan === true) {
     out = f_replaceLineSeq(out, [i_REFINE_SCHEDULER_KEEP_ACCEPTED_LINE], i_REFINE_SCHEDULER_AUTO_PLAN_LINES);
-    out = f_replaceLineSeq(out, [i_REFINE_WORKER_KEEP_ACCEPTED_LINE], i_REFINE_WORKER_AUTO_PLAN_LINES);
+    out = f_replaceLineSeq(out, [f_REFINE_WORKER_KEEP_ACCEPTED_LINE], f_REFINE_WORKER_AUTO_PLAN_LINES);
   } else if (autoPlan === false) {
     out = f_replaceLineSeq(out, i_REFINE_SCHEDULER_AUTO_PLAN_LINES, [i_REFINE_SCHEDULER_KEEP_ACCEPTED_LINE]);
-    out = f_replaceLineSeq(out, i_REFINE_WORKER_AUTO_PLAN_LINES, [i_REFINE_WORKER_KEEP_ACCEPTED_LINE]);
+    out = f_replaceLineSeq(out, f_REFINE_WORKER_AUTO_PLAN_LINES, [f_REFINE_WORKER_KEEP_ACCEPTED_LINE]);
   }
   return out.join('\n');
 }

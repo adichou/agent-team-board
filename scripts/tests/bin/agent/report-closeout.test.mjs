@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
-import { t_BOARD_ROOT, t_PROJECT_ROOT, t_openBoard } from '../../lite-board.mjs';
-import { t_seedLedgerItem } from '../../tasks/dispatch-world.mjs';
+import { t_BOARD_ROOT, t_PROJECT_ROOT, t_openBoard } from '../../lib/lite-board.mjs';
+import { t_seedLedgerItem } from '../../lib/dispatch-world.mjs';
 
 const f_ATB_CLI = new URL('../../../atb.mjs', import.meta.url).pathname;
 const f_runAtb = async (args) => {

@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_boardData, t_item, t_itemDirectory, t_BOARD_ROOT, t_clipboard } from '../../lite-board.mjs';
-import { t_row, t_lane, t_openItem, t_SEL } from '../../requirements/req-selectors.mjs';
+import { t_openBoard, t_boardData, t_item, t_itemDirectory, t_BOARD_ROOT, t_clipboard } from '../../lib/lite-board.mjs';
+import { t_row, t_lane, t_openItem, t_SEL } from '../../lib/req-selectors.mjs';
 
 /** 场景：submitted 行操作区按钮固定顺序与信息区无复制——复制(图标) → 接受 → 修改 → 删除
  * 依次渲染于同一 .row-acts，单号信息区不再内嵌复制按钮。

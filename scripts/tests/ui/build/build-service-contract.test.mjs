@@ -9,8 +9,8 @@
 // 单号：REQ-20261031-004；来源 scripts/tests/build-service-contract-req-20261031-004.test.mjs。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { t_openBoard, t_boardData, t_item, t_PROJECT_ROOT } from '../../lite-board.mjs';
-import { t_versionFile } from '../../build/lite-build-util.mjs';
+import { t_openBoard, t_boardData, t_item, t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { t_versionFile } from '../../lib/lite-build-util.mjs';
 
 const f_P = `?project=${encodeURIComponent(t_PROJECT_ROOT)}`;
 

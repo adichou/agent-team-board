@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { t_openBoard } from '../../lite-board.mjs';
-import { t_seedLedgerItem, t_installDispatchHook } from '../../tasks/dispatch-world.mjs';
+import { t_openBoard } from '../../lib/lite-board.mjs';
+import { t_seedLedgerItem, t_installDispatchHook } from '../../lib/dispatch-world.mjs';
 
 t_installDispatchHook();
 

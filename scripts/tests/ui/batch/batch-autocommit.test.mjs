@@ -6,10 +6,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_PROJECT_ROOT, t_openDevelop, t_seedBatch, t_seedRun, t_boardData, t_item, t_BATCH_ID, t_RUN_ID } from '../../batch/batch-util.mjs';
-import { t_CONFIRM_ID, t_confirmRecord } from '../../tasks/confirms-util.mjs';
-import { t_seedDevelopConfirm } from '../../tasks/confirm-data.mjs';
-import { t_createMockAgent } from '../../mock-agent.mjs';
+import { t_PROJECT_ROOT, t_openDevelop, t_seedBatch, t_seedRun, t_boardData, t_item, t_BATCH_ID, t_RUN_ID } from '../../lib/batch-util.mjs';
+import { t_CONFIRM_ID, t_confirmRecord } from '../../lib/confirms-util.mjs';
+import { t_seedDevelopConfirm } from '../../lib/confirm-data.mjs';
+import { t_createMockAgent } from '../../lib/mock-agent.mjs';
 
 const f_mockAgent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
 

@@ -6,12 +6,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_REGISTRY_FILE, t_openBoard } from '../../lite-board.mjs';
+import { t_REGISTRY_FILE, t_openBoard } from '../../lib/lite-board.mjs';
 import {
   t_installDispatchHook, t_newDispatchRoot, t_dataDirOf, t_runsRootOf,
   t_seedLedgerItem, t_seedDispatchSettings, t_seedPolicies, t_defineWorker, t_releaseHangs,
-} from '../../tasks/dispatch-world.mjs';
-import { t_lane } from '../../requirements/req-selectors.mjs';
+} from '../../lib/dispatch-world.mjs';
+import { t_lane } from '../../lib/req-selectors.mjs';
 
 t_installDispatchHook();
 

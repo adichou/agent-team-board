@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_PROJECT_ROOT, t_REGISTRY_FILE, t_SCRATCH_ROOT } from '../../lite-board.mjs';
-import { t_openSettings } from '../../setting/setting_util.mjs';
+import { t_PROJECT_ROOT, t_REGISTRY_FILE, t_SCRATCH_ROOT } from '../../lib/lite-board.mjs';
+import { t_openSettings } from '../../lib/setting_util.mjs';
 
 /**
  * 场景：项目 A 的上架目标保存响应在途时切换项目 B，B 可独立编辑和保存。

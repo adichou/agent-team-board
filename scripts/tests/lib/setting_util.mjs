@@ -1,7 +1,7 @@
 // setting 模块 lite 工具：openSettings/openHomepageSettings 用例面不变，底层走 lite-board
 // 内存后端——不经旧 utils→litenvi 链（backend: 'process' 契约随 lite 化退役）。
 import { expect } from '@playwright/test';
-import { t_openBoard } from '../lite-board.mjs';
+import { t_openBoard } from './lite-board.mjs';
 
 export async function t_openSettings(t, options = {}) {
   const { faults = [], ...rest } = options;

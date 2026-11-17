@@ -9,9 +9,9 @@ import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
-import { t_openBoard, t_BOARD_ROOT, t_PROJECT_ROOT, t_boardData, t_item, t_readState } from '../../lite-board.mjs';
+import { t_openBoard, t_BOARD_ROOT, t_PROJECT_ROOT, t_boardData, t_item, t_readState } from '../../lib/lite-board.mjs';
 
-const f_modules = ['scheduler', 'codex-adapter', 'codex-preflight'].map(name => new URL(`../../lib/${name}.mjs`, import.meta.url).href);
+const f_modules = ['scheduler', 'codex-adapter', 'codex-preflight'].map(name => new URL(`../../../lib/${name}.mjs`, import.meta.url).href);
 const f_child = 'data:text/javascript,' + encodeURIComponent(`import cp from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-child_process.mjs'))}; export const spawn = cp.spawn, spawnSync = cp.spawnSync, execFileSync = cp.execFileSync;`);
 const f_processModule = import.meta.resolve('litenvi-node/lite-process.mjs');
 const f_timerModule = import.meta.resolve('litenvi-node/lite-timer.mjs');

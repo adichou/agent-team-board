@@ -2,13 +2,13 @@
 // litenvi-node（lite 链）。覆盖面：批量任务设置的保存/刷新/失败重试/项目切换竞态、上架目标
 // 与官网仓库配置的保存/读取故障恢复、布局检测只读、Git 工作流 dev 切换与重复读取。用例注释
 // 格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
-import { t_commitFixtureChange } from '../../atb-git-proxy.mjs';
+import { t_commitFixtureChange } from '../../lib/atb-git-proxy.mjs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openSettings } from '../../setting/setting_util.mjs';
-import { t_PROJECT_ROOT, t_BOARD_ROOT, t_SCRATCH_ROOT, t_REGISTRY_FILE, t_CONFIG_FILE, t_INITIAL_CONFIG, t_seedHomepageData, t_item, t_boardData } from '../../lite-board.mjs';
+import { t_openSettings } from '../../lib/setting_util.mjs';
+import { t_PROJECT_ROOT, t_BOARD_ROOT, t_SCRATCH_ROOT, t_REGISTRY_FILE, t_CONFIG_FILE, t_INITIAL_CONFIG, t_seedHomepageData, t_item, t_boardData } from '../../lib/lite-board.mjs';
 
 // 第二项目播种（lite 多项目口径，原 Git worktree 承接退役）：标准目录骨架 + registry 双注册
 const f_SECOND_ROOT = path.join(t_SCRATCH_ROOT, 'second');
@@ -564,9 +564,9 @@ test('SC-SETTING-19 无批量Commit分区且保存载荷不含commit', async t =
  * 预期：相对路径 400 报错、配置文件原样；有效值保存 revision 3→4；重复保存仍为 4。
  * 单号 REQ-20261031-004；单号 BUG-20260916-001（来源 build-publish-20260916-001.test.mjs#全局配置验证失败不覆盖有效值）。 */
 test('SC-SETTING-21 官网配置校验拒绝与修订幂等', async t => {
-  const { t_CONFIG_FILE: t_CONFIG_FILE, t_INITIAL_CONFIG: t_INITIAL_CONFIG, t_UPDATED_ROOT: t_UPDATED_ROOT, t_seedHomepageData } = await import('../../lite-board.mjs');
+  const { t_CONFIG_FILE: t_CONFIG_FILE, t_INITIAL_CONFIG: t_INITIAL_CONFIG, t_UPDATED_ROOT: t_UPDATED_ROOT, t_seedHomepageData } = await import('../../lib/lite-board.mjs');
   const configOnDisk = () => JSON.parse(f.environment.fs.readTextFile(t_CONFIG_FILE));
-  const { t_openSettings } = await import('../../setting/setting_util.mjs');
+  const { t_openSettings } = await import('../../lib/setting_util.mjs');
   // 输入：既有有效配置（revision 3）
   const f = await t_openSettings(t, { seed(fs) { t_seedHomepageData(fs); } });
   const rootInput = f.page.locator('#homepageRoot');

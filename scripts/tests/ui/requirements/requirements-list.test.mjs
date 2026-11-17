@@ -7,10 +7,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { t_lane, t_row, t_openItem, t_SEL, t_searchDocHit, t_drawerTab } from '../../requirements/req-selectors.mjs';
+import { t_lane, t_row, t_openItem, t_SEL, t_searchDocHit, t_drawerTab } from '../../lib/req-selectors.mjs';
 
-import { t_BOARD_ROOT, t_PROJECT_ROOT, t_openReqBoard, t_readState, t_readItems } from '../../lite-board.mjs';
-import { t_boardData, t_item, t_itemDirectory, t_seedHomepageData, t_CONFIG_FILE, t_INITIAL_CONFIG, t_UPDATED_ROOT } from '../../lite-board.mjs';
+import { t_BOARD_ROOT, t_PROJECT_ROOT, t_openReqBoard, t_readState, t_readItems } from '../../lib/lite-board.mjs';
+import { t_boardData, t_item, t_itemDirectory, t_seedHomepageData, t_CONFIG_FILE, t_INITIAL_CONFIG, t_UPDATED_ROOT } from '../../lib/lite-board.mjs';
 
 /** 场景：初始化后的需求列表空态，打开首页直接观察，不隐式生成条目或官网配置。
  * 单号 REQ-20261021-001。单号 REQ-20261021-003（来源 subcutaneous-data-req-20261021-003.test.mjs）。 */

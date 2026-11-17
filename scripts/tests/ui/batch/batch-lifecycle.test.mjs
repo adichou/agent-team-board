@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openDevelop, t_openPane, t_seedBatch, t_readBatchLedger, t_BOARD_ROOT, t_boardData, t_item } from '../../batch/batch-util.mjs';
+import { t_openDevelop, t_openPane, t_seedBatch, t_readBatchLedger, t_BOARD_ROOT, t_boardData, t_item } from '../../lib/batch-util.mjs';
 
 /**
  * 场景：已有待启动批次时不渲染启动区。

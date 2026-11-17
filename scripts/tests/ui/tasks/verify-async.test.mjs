@@ -15,8 +15,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { t_CONFIRM_ID, t_confirmRecord, t_openConfirmation } from '../../tasks/confirms-util.mjs';
-import { t_seedDevelopConfirm } from '../../tasks/confirm-data.mjs';
+import { t_CONFIRM_ID, t_confirmRecord, t_openConfirmation } from '../../lib/confirms-util.mjs';
+import { t_seedDevelopConfirm } from '../../lib/confirm-data.mjs';
 
 const f_VERIFY = `/api/confirms/${t_CONFIRM_ID}/verify`;
 const f_TASK = `/api/confirms/${t_CONFIRM_ID}/task`;

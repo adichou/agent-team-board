@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_boardData, t_item, t_openBoard, t_PROJECT_ROOT } from '../../lite-board.mjs';
+import { t_boardData, t_item, t_openBoard, t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 // BUG-20261102-007 修复回归：旧测试页签快照恢复归一当前页签。
 // app.mjs normalizeDrawerTab 此前校验旧值有效却原样保留 test-cases.md，渲染层无任何页签匹配。

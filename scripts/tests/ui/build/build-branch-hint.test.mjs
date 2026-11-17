@@ -6,8 +6,8 @@
 
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_boardData } from '../../lite-board.mjs';
-import { t_openSettings } from '../../setting/setting_util.mjs';
+import { t_openBoard, t_boardData } from '../../lib/lite-board.mjs';
+import { t_openSettings } from '../../lib/setting_util.mjs';
 
 /** 场景：分支浏览真实分支账本——经 git.t_run 注册 master 分支后，分支页本地组展示 master 行
  * 与当前分支 dev 行，不出现「本地缺少 main 分支」提示（lite 账本恒含 main）。

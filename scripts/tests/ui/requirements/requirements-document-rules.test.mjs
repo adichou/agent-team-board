@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openReqBoard, t_boardData, t_item, t_clipboard, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lite-board.mjs';
-import { t_openItem, t_drawerTab, t_SEL } from '../../requirements/req-selectors.mjs';
+import { t_openReqBoard, t_boardData, t_item, t_clipboard, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lib/lite-board.mjs';
+import { t_openItem, t_drawerTab, t_SEL } from '../../lib/req-selectors.mjs';
 
 const f_markdown = ['# 标题', '', '第一段第一行', '第一段第二行', '', '- 项目一', '- 项目二', '  ```js', '  const x = 1;', '  ```', '', '- 松散项一', '', '- 松散项二', '', '| 列A | 列B |', '| -- | -- |', '| a1 | b1 |', '', '> 引用行', '', '> 另一引用', '', '```', '代码一', '```', '', '````', '内含 ``` 三反引号', '````', '', '1. 有序项', '- 无序项', '', '---', '', '- 列表项', '懒续行段落', '', '尾段'].join('\n');
 

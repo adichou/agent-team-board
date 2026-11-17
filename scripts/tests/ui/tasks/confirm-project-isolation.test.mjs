@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_clipboard, t_PROJECT_ROOT, t_REGISTRY_FILE, t_SCRATCH_ROOT } from '../../lite-board.mjs';
-import { t_CONFIRM_ID, t_openConfirmation } from '../../tasks/confirms-util.mjs';
-import { t_seedAnalysisConfirm } from '../../tasks/confirm-data.mjs';
+import { t_clipboard, t_PROJECT_ROOT, t_REGISTRY_FILE, t_SCRATCH_ROOT } from '../../lib/lite-board.mjs';
+import { t_CONFIRM_ID, t_openConfirmation } from '../../lib/confirms-util.mjs';
+import { t_seedAnalysisConfirm } from '../../lib/confirm-data.mjs';
 
 /**
  * 场景：分析续跑提示词读取在途时切换项目，旧响应不能影响新项目。

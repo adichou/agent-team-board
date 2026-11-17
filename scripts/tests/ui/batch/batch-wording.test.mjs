@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openDevelop, t_openPane, t_seedBatch, t_readBatchLedger, t_boardData, t_item } from '../../batch/batch-util.mjs';
+import { t_openDevelop, t_openPane, t_seedBatch, t_readBatchLedger, t_boardData, t_item } from '../../lib/batch-util.mjs';
 
 /** 场景：任务面板新文案与旧词零出现——AI 开发 / AI 分析两面板说明均为新词口径，页面不出现
  * 「批量开发 / 批量完善」旧词。 单号 REQ-20260913-005（来源 copy-rename-20260913-005.test.mjs#W1a、W1b）。 */

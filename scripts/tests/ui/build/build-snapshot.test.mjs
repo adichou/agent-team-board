@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBuild, t_selectVersion, t_VERSION, t_versionFile } from '../../build/lite-build-util.mjs';
+import { t_openBuild, t_selectVersion, t_VERSION, t_versionFile } from '../../lib/lite-build-util.mjs';
 
 /**
  * 场景：发布页选择第二版本并修改名称，连续刷新两次恢复选中版本和保存内容。

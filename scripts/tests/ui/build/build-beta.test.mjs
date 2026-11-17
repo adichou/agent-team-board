@@ -5,8 +5,8 @@
 
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBuild, t_selectVersion, t_VERSION } from '../../build/lite-build-util.mjs';
-import { t_CONFIG_FILE } from '../../lite-board.mjs';
+import { t_openBuild, t_selectVersion, t_VERSION } from '../../lib/lite-build-util.mjs';
+import { t_CONFIG_FILE } from '../../lib/lite-board.mjs';
 
 // 上架目标 App Store（releaseTargets.project）+ 两个版本：未推送（无 beta 记录）与内测中。
 const f_IDLE = { ...t_VERSION, id: 'BLD-20261008-001', name: '未推送版' };

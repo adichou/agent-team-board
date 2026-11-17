@@ -6,11 +6,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_BOARD_ROOT, t_PROJECT_ROOT, t_REGISTRY_FILE, t_openReqBoard, t_readState } from '../../lite-board.mjs';
-import { t_pickCommand } from '../../commands/commands-util.mjs';
-import { t_lane, t_openItem, t_SEL, t_drawerAct, t_holdQuestion, t_holdQuestionNote } from '../../requirements/req-selectors.mjs';
+import { t_BOARD_ROOT, t_PROJECT_ROOT, t_REGISTRY_FILE, t_openReqBoard, t_readState } from '../../lib/lite-board.mjs';
+import { t_pickCommand } from '../../lib/commands-util.mjs';
+import { t_lane, t_openItem, t_SEL, t_drawerAct, t_holdQuestion, t_holdQuestionNote } from '../../lib/req-selectors.mjs';
 
-import { t_boardData, t_item, t_seedHold } from '../../lite-board.mjs';
+import { t_boardData, t_item, t_seedHold } from '../../lib/lite-board.mjs';
 // 共享受阻条目（SC-REQ-HOLD 系列用例共用种子，完整口径见 SC-REQ-HOLD-01 的输入注释）
 const f_HELD = t_item(1, { status: 'in-progress', owner: 'codex' });
 const f_CARD = `[data-hold-id="${f_HELD.id}"]`;

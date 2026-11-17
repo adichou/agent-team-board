@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { t_openBoard, t_BOARD_ROOT, t_PROJECT_ROOT, t_boardData, t_item } from '../../lite-board.mjs';
+import { t_openBoard, t_BOARD_ROOT, t_PROJECT_ROOT, t_boardData, t_item } from '../../lib/lite-board.mjs';
 
 // 测试进程仅重绑原生子进程与信号边界，三个生产模块全文加载，调度和执行逻辑不替换。
 const f_modules = ['scheduler', 'codex-adapter', 'codex-preflight'].map(name => new URL(`../../lib/${name}.mjs`, import.meta.url).href);

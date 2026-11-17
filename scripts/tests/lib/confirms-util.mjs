@@ -1,7 +1,7 @@
 // tasks 模块 lite 工具（确认面板）：openConfirmation/confirmRecord 用例面不变，底层走
 // lite-board 内存后端——不经旧 utils→litenvi 链（backend: 'process' 契约随 lite 化退役）。
 import { expect } from '@playwright/test';
-import { t_openBoard, t_BOARD_ROOT } from '../lite-board.mjs';
+import { t_openBoard, t_BOARD_ROOT } from './lite-board.mjs';
 import { t_seedAnalysisConfirm, t_seedDevelopConfirm, t_CONFIRM_ID } from './confirm-data.mjs';
 
 export { t_CONFIRM_ID };

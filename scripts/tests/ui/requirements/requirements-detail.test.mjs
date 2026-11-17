@@ -6,10 +6,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_clipboard, t_BOARD_ROOT, t_openReqBoard, t_readState } from '../../lite-board.mjs';
-import { t_row, t_lane, t_openItem, t_SEL, t_drawerTab } from '../../requirements/req-selectors.mjs';
+import { t_clipboard, t_BOARD_ROOT, t_openReqBoard, t_readState } from '../../lib/lite-board.mjs';
+import { t_row, t_lane, t_openItem, t_SEL, t_drawerTab } from '../../lib/req-selectors.mjs';
 
-import { t_boardData, t_item } from '../../lite-board.mjs';
+import { t_boardData, t_item } from '../../lib/lite-board.mjs';
 
 /** 场景：详情抽屉打开/关闭生命周期（DETAIL 系列地基用例）——行点击打开回显标题状态并高亮选中行，关闭按钮与 Escape 两路关闭清空并取消高亮。单号 REQ-20261021-001。 单号 BUG-20260908-020（来源 accepted-batch-entry.test.mjs）。 */
 test('SC-REQ-DETAIL-01 详情打开高亮与关闭', async t => {

@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard } from '../../lite-board.mjs';
+import { t_openBoard } from '../../lib/lite-board.mjs';
 
 const f_REPO_ROOT = path.resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
 const f_read = (...rel) => readFileSync(path.join(f_REPO_ROOT, ...rel), 'utf8');

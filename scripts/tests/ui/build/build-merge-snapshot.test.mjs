@@ -4,8 +4,8 @@ import { expect } from '@playwright/test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 
-import { t_openBuild, t_VERSION, t_versionFile } from '../../build/lite-build-util.mjs';
-import { t_boardData, t_item, t_PROJECT_ROOT } from '../../lite-board.mjs';
+import { t_openBuild, t_VERSION, t_versionFile } from '../../lib/lite-build-util.mjs';
+import { t_boardData, t_item, t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 function f_git(args) {
   const result = liteChildProcess.spawnSync('git', args, { cwd: t_PROJECT_ROOT, encoding: 'utf8' });

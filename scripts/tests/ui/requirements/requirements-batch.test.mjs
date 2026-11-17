@@ -7,10 +7,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { t_BOARD_ROOT, t_REGISTRY_FILE, t_openReqBoard, t_readState } from '../../lite-board.mjs';
-import { t_row, t_lane, t_SEL } from '../../requirements/req-selectors.mjs';
+import { t_BOARD_ROOT, t_REGISTRY_FILE, t_openReqBoard, t_readState } from '../../lib/lite-board.mjs';
+import { t_row, t_lane, t_SEL } from '../../lib/req-selectors.mjs';
 
-import { t_boardData, t_item } from '../../lite-board.mjs';
+import { t_boardData, t_item } from '../../lib/lite-board.mjs';
 
 /** 场景：批量选择全选/全不选与计数联动，选择不打开详情抽屉且不改条目状态。单号 REQ-20261021-001。 单号 REQ-20260909-002（来源 selection-bar-merge.test.mjs）。 */
 test('SC-REQ-BATCH-01 全选全不选和选择不打开详情', async t => {

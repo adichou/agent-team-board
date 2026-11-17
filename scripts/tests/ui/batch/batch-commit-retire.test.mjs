@@ -7,9 +7,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openDevelop, t_BOARD_ROOT, t_PROJECT_ROOT, t_boardData, t_item } from '../../batch/batch-util.mjs';
-import { t_openBoard } from '../../lite-board.mjs';
-import { t_lane, t_row } from '../../requirements/req-selectors.mjs';
+import { t_openDevelop, t_BOARD_ROOT, t_PROJECT_ROOT, t_boardData, t_item } from '../../lib/batch-util.mjs';
+import { t_openBoard } from '../../lib/lite-board.mjs';
+import { t_lane, t_row } from '../../lib/req-selectors.mjs';
 
 /** 场景：任务模块无批量 Commit 面板与入口——模式页签不含 commit 模式，页面无「开始
  * Commit / 批量 Commit」残留文案，无 commit 批次数据请求。 单号 REQ-20260911-010（来源 commit-rollback-20260911-010.test.mjs#R7、R8）。 */

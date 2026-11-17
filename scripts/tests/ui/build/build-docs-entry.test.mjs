@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openDocuments } from '../../build/lite-build-util.mjs';
-import { t_clipboard } from '../../lite-board.mjs';
+import { t_openDocuments } from '../../lib/lite-build-util.mjs';
+import { t_clipboard } from '../../lib/lite-board.mjs';
 
 const f_DEFAULT_DOCS = ['README.md', 'CHANGELOG.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE.md'];
 

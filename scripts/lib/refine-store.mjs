@@ -20,6 +20,7 @@ import {
   i_releaseLock,
   i_resolveItemDir,
   i_readStatus,
+  i_writeStatus,
   i_writeJsonAtomic,
   i_listItems,
   i_orderedDocs,
@@ -585,9 +586,60 @@ function f_newRunId(dataDir) {
 
 
 
+// ---------- refine 运行记录原语（重建：原实现随误删轮丢失，按 dispatch-store 同域镜像 +
+// 调用点语义恢复；推断细节见各行注释） ----------
+// 私有：refine 运行目录（镜像 dispatch-store 的 i_runDir——refine 域落 refine/runs/<runId>）。
+function f_refineRunDir(dataDir, runId) {
+  if (!/^run-\d{8}-\d{6}-[0-9a-f]{4}$/.test(String(runId))) throw new i_AtbError(`非法 refine runId：${runId}`);
+  return path.join(dataDir, 'runtime', 'refine', 'runs', runId);
+}
+
+// 读取一轮完善运行记录（镜像 i_getRun：runId 一致性核验，不一致即账本异常）。
+function f_getRefineRun(dataDir, runId) {
+  const file = path.join(f_refineRunDir(dataDir, runId), 'run.json');
+  let run = null;
+  try { run = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {
+    throw new i_AtbError(`找不到 refine 运行记录：${runId}`);
+  }
+  if (!run || run.runId !== runId) throw new i_AtbError(`找不到 refine 运行记录：${runId}`);
+  return run;
+}
+
+// REQ-20260908-025：按基线自带版本口径重算条目文档指纹与冻结基线比对——一致（未检测到
+// 补全变更）返回 true。指纹口径与候选冻结时点一致（f_docsFingerprint）。
+function f_docsUnchangedSince(dir, baseline) {
+  return f_docsFingerprint(dir) === baseline;
+}
+
+// REQ-20260909-010：完善 done 后自动转入计划（系统流转，非 Agent 命令）。返回 plan 对象：
+// { transitioned: true } 成功流转；{ reason: 'not-enabled' } 开关关闭；{ reason: 'not-accepted:<状态>' }
+// 条目不在 accepted；{ reason: 'status-read-failed' } 状态读取失败。任何异常不阻断回执，由
+// 调用方随运行账本落盘。
+function f_autoPlanRefinedItem(dataDir, itemId, runId) {
+  if (!i_refineAutoPlanOn(dataDir)) return { reason: 'not-enabled' };
+  let st;
+  try {
+    st = i_readStatus(i_resolveItemDir(dataDir, itemId).dir);
+  } catch {
+    return { reason: 'status-read-failed' };
+  }
+  if (st.status !== 'accepted') return { reason: `not-accepted:${st.status}` };
+  const now = new Date().toISOString();
+  const next = {
+    ...st,
+    status: 'planned',
+    updatedAt: now,
+    history: [...(st.history || []), { at: now, from: 'accepted', to: 'planned', by: 'system', note: `完善 done 回执核验通过，自动转入计划（run ${runId}）` }],
+  };
+  i_writeStatus(i_resolveItemDir(dataDir, itemId).dir, next);
+  return { transitioned: true };
+}
+
+
+
 function f_saveRefineRun(dataDir, run) {
   run.updatedAt = f_nowIso();
-  i_writeJsonAtomic(path.join(i_refineRunDir(dataDir, run.runId), 'run.json'), run);
+  i_writeJsonAtomic(path.join(f_refineRunDir(dataDir, run.runId), 'run.json'), run);
 }
 
 function f_newRefineRun(dataDir, { batchId, item, owner, mode = 'zcode', phase = 'reserved', prompt = null, executor = null }) {
@@ -613,7 +665,7 @@ function f_newRefineRun(dataDir, { batchId, item, owner, mode = 'zcode', phase =
   if (item.title != null) run.itemTitle = item.title;
   if (prompt) run.prompt = prompt;
   if (executor) run.executor = executor;
-  fs.mkdirSync(i_refineRunDir(dataDir, runId), { recursive: true });
+  fs.mkdirSync(f_refineRunDir(dataDir, runId), { recursive: true });
   f_saveRefineRun(dataDir, run);
   return run;
 }
@@ -955,7 +1007,7 @@ export function i_nextRefineItem(dataDir, batchId, { owner = null } = {}) {
 // 「挂起：待人工确认分析」，持久化暂停本完善队列（pauseRequested，后续领取/派发均被拒）。
 // 不得用文档已生成/部分分析完成代替人工确认：done 回执在有活动挂起时被拒（见 finishRefineRun）。
 export function i_declareRefineHold(dataDir, runId, { reason = '', background = '', questions = [], by = null } = {}) {
-  const run = i_getRefineRun(dataDir, runId);
+  const run = f_getRefineRun(dataDir, runId);
   if (f_FINAL_REFINE_PHASES.has(run.phase)) {
     throw new i_AtbError(`运行 ${runId} 已收尾（${run.phase}）：不能声明挂起，请核对后换单或重建任务`);
   }
@@ -996,7 +1048,7 @@ export function i_declareRefineHold(dataDir, runId, { reason = '', background = 
 // ——下一次 refine next 优先领取该条目并携带人工答案（continuation）继续未完成步骤。
 // 幂等：重复调用不产生重复启动（run 已 interrupted 直接返回）。
 export function i_resumeAfterAnalysisConfirm(dataDir, runId) {
-  const run = i_getRefineRun(dataDir, runId);
+  const run = f_getRefineRun(dataDir, runId);
   const batch = i_getRefineBatch(dataDir, run.batchId);
   if (run.phase === 'interrupted' && batch.retryItems && batch.retryItems[run.itemId] === runId) {
     return { ok: true, idempotent: true, runId, itemId: run.itemId, batchId: batch.batchId };
@@ -1086,7 +1138,7 @@ export function i_autoPlanResultText(i_plan) {
 }
 
 export function i_finishRefineRun(dataDir, runId, { result, summary = '', reason = '' } = {}) {
-  const run = i_getRefineRun(dataDir, runId);
+  const run = f_getRefineRun(dataDir, runId);
   if (f_FINAL_REFINE_PHASES.has(run.phase)) {
     throw new i_AtbError(`运行 ${runId} 已收尾（${run.phase}），同一运行不得重复回执`);
   }
@@ -1119,7 +1171,7 @@ export function i_finishRefineRun(dataDir, runId, { result, summary = '', reason
       throw new i_AtbError(`条目已离开已接受状态（当前 ${st.status}）：完善结果请人工核对，改用 refine fail 登记原因`);
     }
     // REQ-20260908-025：按基线自带版本口径重算比对（cand 缺失仍按「一致」拒绝，语义不变）
-    if (cand ? i_docsUnchangedSince(dir, cand.baseline) : true) {
+    if (cand ? f_docsUnchangedSince(dir, cand.baseline) : true) {
       throw new i_AtbError('文档内容与冻结基线一致：未检测到补全变更，不能记完成');
     }
     // BUG-20260910-011：done 完整性门槛（UI 演示三查）——「已完善」标记与 analyzeItemDocs 的完整性
@@ -1165,7 +1217,7 @@ export function i_finishRefineRun(dataDir, runId, { result, summary = '', reason
   // 流转由回执处理内部系统执行（非 Agent 命令，Agent 纪律与 state-guard 拦截不变）；任何异常都不
   // 阻断回执——结果随运行账本落盘（面板记录标注数据源）并并入回执 JSON。
   if (result === 'done') {
-    const i_plan = i_autoPlanRefinedItem(dataDir, run.itemId, runId);
+    const i_plan = f_autoPlanRefinedItem(dataDir, run.itemId, runId);
     run.autoPlan = i_plan;
     f_saveRefineRun(dataDir, run);
     receipt.autoPlan = i_plan;
@@ -1187,7 +1239,7 @@ export function i_finishRefineRun(dataDir, runId, { result, summary = '', reason
 
 // 释放未回执的预留（认领冲突换单等）：interrupted 终态 + 释放互斥
 export function i_releaseRefineRun(dataDir, runId, { reason = '' } = {}) {
-  const run = i_getRefineRun(dataDir, runId);
+  const run = f_getRefineRun(dataDir, runId);
   if (f_FINAL_REFINE_PHASES.has(run.phase)) {
     throw new i_AtbError(`运行 ${runId} 已收尾（${run.phase}），无需释放`);
   }
@@ -1370,7 +1422,7 @@ export function i_listRefineRuns(dataDir, batchId, { offset = 0, limit = 20 } = 
 // 原记录与失败原因保留，计数改记待处理，下一轮 next 重新领取产生新尝试。
 // 条目须仍处于已接受（不自动改业务状态）；终态任务由前端以该条目重建新任务承接。
 export function i_retryRefineRun(dataDir, runId) {
-  const run = i_getRefineRun(dataDir, runId);
+  const run = f_getRefineRun(dataDir, runId);
   if (run.phase === 'done' || run.phase === 'skipped') {
     throw new i_AtbError(`完善执行 ${runId} 结果为 ${run.phase}（非异常记录），无需重新执行`);
   }

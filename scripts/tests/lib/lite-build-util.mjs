@@ -1,6 +1,6 @@
 // build 模块工具：经 lite-board 装配页面、版本种子及内存后端。
 import { expect } from '@playwright/test';
-import { t_openBoard, t_BOARD_ROOT, t_PROJECT_ROOT } from '../lite-board.mjs';
+import { t_openBoard, t_BOARD_ROOT, t_PROJECT_ROOT } from './lite-board.mjs';
 
 export const t_VERSION = { id: 'BLD-20261008-001', name: 'v1.0', description: '原始版本说明', status: 'draft', items: [] };
 export const t_versionFile = (id) => `${t_BOARD_ROOT}/runtime/builds/versions/${id}/version.json`;

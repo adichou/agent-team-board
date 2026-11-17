@@ -14,8 +14,8 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import liteServer from 'litenvi-node/lite-server.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { t_openBuild, t_VERSION, t_versionFile } from '../../build/lite-build-util.mjs';
-import { t_createMockAppleConnectStore } from '../../mock-apple-connect-store.mjs';
+import { t_openBuild, t_VERSION, t_versionFile } from '../../lib/lite-build-util.mjs';
+import { t_createMockAppleConnectStore } from '../../lib/mock-apple-connect-store.mjs';
 
 // 仅在此测试进程为Apple适配器绑定外部边界lite门面，生产模块全文保持原样：
 // 1) node:https / litenvi-node/lite-http.mjs → 观测包装门面（ASC API 传输层挂闸/观测——
@@ -580,11 +580,12 @@ async function f_openBetaPage(t, { pbxproj = f_PBXPROJ, toolchain = {}, explicit
   return { ...f, exportCaptures };
 }
 
-// 推送并在 ASC 查询处挂闸（后台轮询不穿透用例）；返回闸门（finally reject 收口）
+// 私有：推送并等待上传后的 ASC 查询阶段，再交还闸门；调用方中断查询后须等待失败落账。
 async function f_pushWithGate(f) {
   const gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'GET', path: '/v1/builds', wait: gate.promise, status: 503, body: { error: '测试结束' }, once: true });
   await f.page.locator('[data-beta-push]').click();
+  await f.page.getByRole('button', { name: '等待 ASC 处理…', exact: true }).waitFor({ state: 'visible' });
   return gate;
 }
 
@@ -619,8 +620,10 @@ test('SC-BUILD-BETA-06 缺省 ExportOptions 生成与成功清理', async t => {
     await expect.poll(() => f_recordOf(f).beta.status).toBe('processing');
     assert.equal(f.environment.fs.exists(path.dirname(eop)), false, '上传成功后清理构建临时目录');
     assert.equal(f.environment.fs.exists('/mock/project/ExportOptions.plist'), false, '使用方项目根零新增');
-  } finally { gate.reject(new Error('测试结束：ASC查询中断')); }
-  await expect.poll(() => f_recordOf(f).beta.status).toBe('failed');
+  } finally {
+    gate.reject(new Error('测试结束：ASC查询中断'));
+    await expect.poll(() => f_recordOf(f).beta.status, { message: '当前推送必须失败落账后才能结束用例' }).toBe('failed');
+  }
 });
 
 /** 场景：缺省 method 按 xcodebuild 版本取值——15.2 回退 app-store、15.3 起用 app-store-connect、
@@ -644,7 +647,10 @@ test('SC-BUILD-BETA-07 缺省 method 版本矩阵与签名风格回退', async t
       assert.ok(xml.includes(`<key>method</key><string>${method}</string>`), `${label}：method 应为 ${method}`);
       assert.ok(xml.includes('<key>teamID</key><string>TEAM1234</string>'), `${label}：teamID 取 Release 配置`);
       if (checkStyle) assert.ok(xml.includes('<key>signingStyle</key><string>automatic</string>'), `${label}：签名风格缺失回退 automatic`);
-    } finally { gate.reject(new Error('测试结束：ASC查询中断')); }
+    } finally {
+      gate.reject(new Error('测试结束：ASC查询中断'));
+      await expect.poll(() => f_recordOf(f).beta.status, { message: `${label}：后台推送必须失败落账后才能开始下一矩阵项` }).toBe('failed');
+    }
   }
 });
 
@@ -661,7 +667,10 @@ test('SC-BUILD-BETA-08 显式 ExportOptions 优先', async t => {
     assert.equal(f_plistPathOf(f_exportArchiveCalls()[0]), '/mock/project/ExportOptions.plist', '显式文件优先：路径透传');
     // 预期 2：显式文件内容原样（不改写）
     assert.equal(f.environment.fs.readTextFile('/mock/project/ExportOptions.plist'), EXPLICIT, '显式文件内容不改写');
-  } finally { gate.reject(new Error('测试结束：ASC查询中断')); }
+  } finally {
+    gate.reject(new Error('测试结束：ASC查询中断'));
+    await expect.poll(() => f_recordOf(f).beta.status, { message: '显式导出配置用例结束前后台推送必须失败落账' }).toBe('failed');
+  }
 });
 
 /** 场景：工程签名配置缺失时前置如实报错——DEVELOPMENT_TEAM 缺失报错含字段名；无工程
@@ -724,8 +733,10 @@ test('SC-BUILD-BETA-11 构建临时目录卫生', async t => {
     // 预期 2：流水线目录与无关目录不动
     assert.equal(f.environment.fs.exists(path.join(base, 'atb-release-xc-9999')), true, '不动发布流水线构建产物目录');
     assert.equal(f.environment.fs.exists(path.join(base, 'other-dir')), true, '不动无关目录');
-  } finally { gate.reject(new Error('测试结束：ASC查询中断')); }
-  await expect.poll(() => f_recordOf(f).beta.status).toBe('failed');
+  } finally {
+    gate.reject(new Error('测试结束：ASC查询中断'));
+    await expect.poll(() => f_recordOf(f).beta.status, { message: '目录清理用例结束前后台推送必须失败落账' }).toBe('failed');
+  }
 });
 
 /** 场景：签名信息取所选 target 的 Release 配置——Debug 带不同团队 / Manual 签名风格时，
@@ -742,5 +753,8 @@ test('SC-BUILD-BETA-12 Release 配置优先于 Debug', async t => {
     assert.ok(xml.includes('<key>teamID</key><string>TEAM1234</string>'), 'teamID 取 Release 配置（非 Debug）');
     assert.ok(xml.includes('<key>signingStyle</key><string>automatic</string>'), 'signingStyle 取 Release 配置（非 Debug Manual）');
     assert.ok(!xml.includes('DEBUGTEAM01'), '不得取 Debug 团队');
-  } finally { gate.reject(new Error('测试结束：ASC查询中断')); }
+  } finally {
+    gate.reject(new Error('测试结束：ASC查询中断'));
+    await expect.poll(() => f_recordOf(f).beta.status, { message: 'Release 配置用例结束前后台推送必须失败落账' }).toBe('failed');
+  }
 });

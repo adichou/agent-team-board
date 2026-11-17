@@ -7,10 +7,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { t_REGISTRY_FILE } from '../../lite-board.mjs';
-import { t_row, t_rowAcceptOf, t_lane, t_openItem, t_SEL, t_drawerTab } from '../../requirements/req-selectors.mjs';
-import { t_openReqBoard, t_readItems, t_readState, t_itemDirectory, t_PROJECT_ROOT } from '../../lite-board.mjs';
-import { t_boardData, t_item } from '../../lite-board.mjs';
+import { t_REGISTRY_FILE } from '../../lib/lite-board.mjs';
+import { t_row, t_rowAcceptOf, t_lane, t_openItem, t_SEL, t_drawerTab } from '../../lib/req-selectors.mjs';
+import { t_openReqBoard, t_readItems, t_readState, t_itemDirectory, t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { t_boardData, t_item } from '../../lib/lite-board.mjs';
 const f_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="red"/></svg>';
 const f_image = { name: 'example.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(f_SVG) };
 

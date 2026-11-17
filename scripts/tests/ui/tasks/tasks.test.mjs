@@ -2,11 +2,11 @@
 // 使用 litenvi-node（lite 链）。覆盖面：空态防误启动、分析/开发任务创建与提示词复制复用、
 // 暂停恢复与显式终止确认、启动失败重试、全局面板搜索过滤与读取失败自动恢复。用例注释格式：
 // 用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
-import { t_commitFixtureChange } from '../../atb-git-proxy.mjs';
+import { t_commitFixtureChange } from '../../lib/atb-git-proxy.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_clipboard, t_BOARD_ROOT, t_boardData, t_item } from '../../lite-board.mjs';
+import { t_openBoard, t_clipboard, t_BOARD_ROOT, t_boardData, t_item } from '../../lib/lite-board.mjs';
 
 async function f_openTasks(t, mode, options = {}) {
   const f = await t_openBoard(t, options);

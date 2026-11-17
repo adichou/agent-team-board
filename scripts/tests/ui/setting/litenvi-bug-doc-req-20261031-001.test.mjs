@@ -1,8 +1,8 @@
 // 通过分析任务 CLI 验证 Bug 文档格式、信息缺口与界面演示门槛，环境使用内存卷。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { t_openBoard, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lite-board.mjs';
-import { t_createMockAgent, t_hookPluginRoot } from '../../mock-agent.mjs';
+import { t_openBoard, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lib/lite-board.mjs';
+import { t_createMockAgent, t_hookPluginRoot } from '../../lib/mock-agent.mjs';
 
 /**
  * 场景：Bug 使用问题现象、复现步骤、预期行为三段，分析流程仍检查缺失信息和界面演示。

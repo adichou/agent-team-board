@@ -8,7 +8,7 @@ const { readFileSync } = liteFs;
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openConfirmation, t_confirmRecord, t_CONFIRM_ID } from '../../tasks/confirms-util.mjs';
+import { t_openConfirmation, t_confirmRecord, t_CONFIRM_ID } from '../../lib/confirms-util.mjs';
 
 const f_resource = '/vendor/litenvi-node/lite-browser-timer.mjs';
 const f_dependency = fileURLToPath(import.meta.resolve('litenvi-node/lite-browser-timer.mjs'));

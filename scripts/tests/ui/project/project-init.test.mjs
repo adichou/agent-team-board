@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 
-import { t_openBoard, t_BOARD_ROOT, t_PROJECT_ROOT, t_readItems, t_boardData, t_item } from '../../lite-board.mjs';
-import { t_lane, t_openItem } from '../../requirements/req-selectors.mjs';
+import { t_openBoard, t_BOARD_ROOT, t_PROJECT_ROOT, t_readItems, t_boardData, t_item } from '../../lib/lite-board.mjs';
+import { t_lane, t_openItem } from '../../lib/req-selectors.mjs';
 
 /**
  * 场景：空项目通过正式初始化入口建立看板及dev工作流，随后网页创建首条需求。

@@ -11,8 +11,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_boardData, t_item } from '../../lite-board.mjs';
-import { t_openItem, t_drawerTab, t_SEL } from '../../requirements/req-selectors.mjs';
+import { t_openBoard, t_boardData, t_item } from '../../lib/lite-board.mjs';
+import { t_openItem, t_drawerTab, t_SEL } from '../../lib/req-selectors.mjs';
 
 const f_REPO_ROOT = path.resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
 const f_DEMO_FILE = path.join(f_REPO_ROOT, 'agent-team-board', 'data', 'requirements', 'REQ-20260916-001', 'ui-demo.html');

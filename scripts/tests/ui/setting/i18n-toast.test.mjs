@@ -6,8 +6,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_boardData, t_item, t_openReqBoard } from '../../lite-board.mjs';
-import { t_SEL } from '../../requirements/req-selectors.mjs';
+import { t_boardData, t_item, t_openReqBoard } from '../../lib/lite-board.mjs';
+import { t_SEL } from '../../lib/req-selectors.mjs';
 
 /**
  * 场景：中文「✓ …」操作 toast 在轮询整页重翻下幂等——跨两个轮询周期文本恒定、不叠加「已」，

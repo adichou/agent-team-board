@@ -2,11 +2,11 @@
 // litenvi-node（lite 链）。覆盖面：真实 Git 提交历史分页与失败重试、搜索高亮/过滤/清除、
 // 分支切换的重置与保留口径。用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；
 // 断言按「预期 1/2/…」逐条注释。
-import { t_commitFixtureChange } from '../../atb-git-proxy.mjs';
+import { t_commitFixtureChange } from '../../lib/atb-git-proxy.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBuild } from '../../build/lite-build-util.mjs';
+import { t_openBuild } from '../../lib/lite-build-util.mjs';
 
 async function f_openLog(t) {
   // 输入：65 条 alice/bob 交错提交，登记 dev 分支并切换

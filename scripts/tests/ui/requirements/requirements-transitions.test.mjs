@@ -10,10 +10,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { t_BOARD_ROOT, t_openReqBoard, t_readState } from '../../lite-board.mjs';
-import { t_row, t_lane, t_openItem, t_SEL, t_drawerAct } from '../../requirements/req-selectors.mjs';
+import { t_BOARD_ROOT, t_openReqBoard, t_readState } from '../../lib/lite-board.mjs';
+import { t_row, t_lane, t_openItem, t_SEL, t_drawerAct } from '../../lib/req-selectors.mjs';
 
-import { t_boardData, t_item } from '../../lite-board.mjs';
+import { t_boardData, t_item } from '../../lib/lite-board.mjs';
 
 /** 场景：卡片接受与撤销，「接受」按钮内联在单号行（信息区同排）。单号 REQ-20261021-001。 单号 REQ-20260906-017（来源 accept-ui.test.mjs）。 单号 REQ-20260906-014（来源 drawer-undo.test.mjs）。 单号 REQ-20260910-011（来源 no-confirm-undo-20260910-011.test.mjs）。 单号 REQ-20260906-020（来源 pending-accept-inline.test.mjs）。 */
 test('SC-REQ-FLOW-01 卡片接受与撤销', async t => {

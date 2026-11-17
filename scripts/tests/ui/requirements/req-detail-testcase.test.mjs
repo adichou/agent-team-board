@@ -9,8 +9,8 @@ import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
 import { expect } from '@playwright/test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
-import { t_openReqBoard as openBaseBoard, t_boardData as baseBoardData, t_item, t_itemDirectory as baseItemDirectory } from '../../lite-board.mjs';
-import { t_openItem, t_SEL, t_drawerTab } from '../../requirements/req-selectors.mjs';
+import { t_openReqBoard as openBaseBoard, t_boardData as baseBoardData, t_item, t_itemDirectory as baseItemDirectory } from '../../lib/lite-board.mjs';
+import { t_openItem, t_SEL, t_drawerTab } from '../../lib/req-selectors.mjs';
 
 const f_DEMO_TEST_FILE = 'scripts/tests/demo.test.mjs';
 const f_RULE_FIXTURE_FILE = 'scripts/tests/requirements/fixtures/coverage-rule.fixture.mjs';
@@ -19,13 +19,13 @@ const f_RULE_FIXTURE_FILE = 'scripts/tests/requirements/fixtures/coverage-rule.f
 const f_PROJECT_ROOT = realFs.realpathSync(realFs.mkdtempSync(path.join(os.tmpdir(), 'atb-case-execution-')));
 const f_SOURCE_DIRECTORY = path.join(f_PROJECT_ROOT, 'scripts/tests');
 realFs.mkdirSync(f_SOURCE_DIRECTORY, { recursive: true });
-realFs.copyFileSync(new URL('../../requirements/fixtures/case-execution.fixture.mjs', import.meta.url), path.join(f_PROJECT_ROOT, f_DEMO_TEST_FILE));
+realFs.copyFileSync(new URL('../../lib/fixtures/case-execution.fixture.mjs', import.meta.url), path.join(f_PROJECT_ROOT, f_DEMO_TEST_FILE));
 // TAB-07：覆盖率归属夹具复制进临时项目（覆盖率端点按项目根解析引用路径）；临时项目无
 // node_modules——把真实仓库 node_modules 逐包软链镜像过来（按 realpath，各包自身依赖回到
 // 真实仓库解析），夹具的 litenvi / eslint 引擎 / 配置插件导入均可解析。
 const f_REPOSITORY_ROOT = realFs.realpathSync(new URL('../../../../', import.meta.url));
 realFs.mkdirSync(path.join(f_PROJECT_ROOT, 'scripts/tests/requirements/fixtures'), { recursive: true });
-realFs.copyFileSync(new URL('../../requirements/fixtures/coverage-rule.fixture.mjs', import.meta.url), path.join(f_PROJECT_ROOT, f_RULE_FIXTURE_FILE));
+realFs.copyFileSync(new URL('../../lib/fixtures/coverage-rule.fixture.mjs', import.meta.url), path.join(f_PROJECT_ROOT, f_RULE_FIXTURE_FILE));
 realFs.mkdirSync(path.join(f_PROJECT_ROOT, 'node_modules'), { recursive: true });
 for (const entry of realFs.readdirSync(path.join(f_REPOSITORY_ROOT, 'node_modules'))) {
   if (entry === '.bin') continue;

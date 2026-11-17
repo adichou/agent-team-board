@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 
-import { t_openDocuments } from '../../build/lite-build-util.mjs';
-import { t_PROJECT_ROOT } from '../../lite-board.mjs';
+import { t_openDocuments } from '../../lib/lite-build-util.mjs';
+import { t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 function f_git(args) {
   const result = liteChildProcess.spawnSync('git', args, { cwd: t_PROJECT_ROOT, encoding: 'utf8' });

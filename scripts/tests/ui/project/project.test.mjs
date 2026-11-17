@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { t_openBoard, t_PROJECT_ROOT, t_BOARD_ROOT, t_REGISTRY_FILE, t_boardData, t_item } from '../../lite-board.mjs';
-import { t_openItem, t_SEL } from '../../requirements/req-selectors.mjs';
+import { t_openBoard, t_PROJECT_ROOT, t_BOARD_ROOT, t_REGISTRY_FILE, t_boardData, t_item } from '../../lib/lite-board.mjs';
+import { t_openItem, t_SEL } from '../../lib/req-selectors.mjs';
 
 async function f_openProjects(t, options = {}) {
   const f = await t_openBoard(t, options);

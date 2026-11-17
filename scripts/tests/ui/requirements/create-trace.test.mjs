@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_BOARD_ROOT, t_openBoard, t_boardData, t_item, t_itemDirectory } from '../../lite-board.mjs';
-import { t_SEL, t_row } from '../../requirements/req-selectors.mjs';
+import { t_BOARD_ROOT, t_openBoard, t_boardData, t_item, t_itemDirectory } from '../../lib/lite-board.mjs';
+import { t_SEL, t_row } from '../../lib/req-selectors.mjs';
 
 /** 场景：页面创建需求 / Bug 的留痕提交范围——范围外预置脏改动（他条目文档改动 + 板外文件）
  * 不入创建提交且原样留在工作区；创建提交 subject 带条目编号、pathspec 仅新条目目录，列表行

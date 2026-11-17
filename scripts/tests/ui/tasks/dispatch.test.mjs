@@ -8,7 +8,7 @@ import os from 'litenvi-node/lite-os.mjs';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { t_openBoard, t_BOARD_ROOT, t_PROJECT_ROOT, t_REGISTRY_FILE, t_boardData, t_item } from '../../lite-board.mjs';
+import { t_openBoard, t_BOARD_ROOT, t_PROJECT_ROOT, t_REGISTRY_FILE, t_boardData, t_item } from '../../lib/lite-board.mjs';
 
 const f_RUN_ID = 'run-20261008-120000-00ab';
 const f_EVENTS = '{"type":"started","message":"日志第一行"}\n{"type":"finished","message":"日志第二行"}\n';

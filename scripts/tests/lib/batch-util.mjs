@@ -1,7 +1,7 @@
 // AI 开发任务模块（批量实施）页面用例脚手架：任务面板打开入口 + 批次/运行账本种子。
 // 账本形状对齐 lib/batch.mjs 落账字段（batches/<batchId>/batch.json、runs/<runId>/run.json），
 // 只种生产读取侧实际消费的字段；页面断言一律走真实入口渲染，不读内部实现。
-import { t_openBoard, t_BOARD_ROOT, t_PROJECT_ROOT, t_boardData, t_item } from '../lite-board.mjs';
+import { t_openBoard, t_BOARD_ROOT, t_PROJECT_ROOT, t_boardData, t_item } from './lite-board.mjs';
 
 export { t_BOARD_ROOT, t_PROJECT_ROOT, t_boardData, t_item };
 

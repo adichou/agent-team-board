@@ -6,9 +6,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_row, t_lane, t_openItem, t_SEL } from '../../requirements/req-selectors.mjs';
-import { t_openReqBoard, t_readState, t_readItems, t_itemDirectory } from '../../lite-board.mjs';
-import { t_boardData, t_item } from '../../lite-board.mjs';
+import { t_row, t_lane, t_openItem, t_SEL } from '../../lib/req-selectors.mjs';
+import { t_openReqBoard, t_readState, t_readItems, t_itemDirectory } from '../../lib/lite-board.mjs';
+import { t_boardData, t_item } from '../../lib/lite-board.mjs';
 
 /** 场景：编辑入口回填种子标题描述且不误开详情，编辑面板为右侧侧拉面板（与「＋ 新建」同形态），取消后面板关闭且零写入。单号 REQ-20261021-001。 单号 REQ-20260908-011（来源 edit-content.test.mjs）。 单号 REQ-20260911-001（来源 edit-side-panel-20260911-001.test.mjs）。 */
 test('SC-REQ-EDIT-01 编辑初始值与取消', async t => {

@@ -4,8 +4,8 @@
 // 承接 to-do/dispatch-api.test.mjs T4b 拒绝矩阵 + T7。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { t_PROJECT_ROOT, t_openBoard } from '../../lite-board.mjs';
-import { t_seedLedgerItem } from '../../tasks/dispatch-world.mjs';
+import { t_PROJECT_ROOT, t_openBoard } from '../../lib/lite-board.mjs';
+import { t_seedLedgerItem } from '../../lib/dispatch-world.mjs';
 
 const f_P = `?project=${encodeURIComponent(t_PROJECT_ROOT)}`;
 
