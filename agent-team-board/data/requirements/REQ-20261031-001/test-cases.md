@@ -2,7 +2,16 @@
 
 ## 用例统计
 
-2026-11-20 布局重构新增 4 例，文件 scripts/tests/ui/setting/settings-layout-req-20261031-001.test.mjs：SC-SETTINGS-LAYOUT-01 验证分区定位和草稿不丢失且零保存；02 验证可选/必选分组、展开及真实保存；03 验证手机/平板导航、控件可操作与无横向溢出，并核对窄屏英文导航换行不遮住标题；04 验证规则加载失败后定位重试。既有设置与 JS 规则的业务预期不变，不删除或放宽旧断言。先跑新增用例红灯，再实现布局，随后执行相关回归和 lint。
+本轮（2026-11-21 设置页单屏面板与代码规范去配置化）用例影响与修订：设置页重构为「左栏分类 + 单屏面板」，五个面板为任务流程、上架目标、官网配置、Git 工作流、数据布局（点按切换、不再锚点长页滚动）；代码规范不再提供界面配置——规则事实唯一来源是被管理项目的 eslint.config.mjs（atb-eslint-plugin 工厂接线），「是否引入 litenvi 依赖」改由项目清单推导（Node 看 package.json 的 dependencies/devDependencies，Swift 看 Package.swift 声明）。用户确认口径：下线功能与接口必须同步删除对应测试用例。据此修订：
+
+- 整文件删除 scripts/tests/ui/setting/eslint-rules-req-20261031-001.test.mjs（原 10 例 SC-JS-RULE-01～08）：规则勾选面板、/api/eslint/settings 接口与「保存后同步项目技能」机制整体下线，该文件全部用例只钉在下线界面上，随功能同步移除。
+- 改写 settings-layout-req-20261031-001.test.mjs 四例：SC-01 五面板点按切换保留未保存草稿（原锚点导航口径）；SC-02 面板内保存真实落盘且不离开当前面板（替代旧「规则分组与展开后保存」）；SC-03 手机/平板横滑分类行可操作且不横向溢出；SC-04 任务设置读取失败局部报错、重试恢复且不阻塞其余面板（替代旧「规则加载失败重试」）。旧规则分组断言随面板下线删除，未放宽任何保留断言。
+- 改写 litenvi 三件（litenvi-req / litenvi-test-scope / litenvi-bug-doc）：原「设置页开关」输入全部改为清单播种（package.json / Package.swift 声明 litenvi 依赖）；SC-LITENVI-01 重写为「清单依赖推导引入状态」（dependencies、devDependencies、未声明三分支，替代旧设置页开关往返用例）；SC-LITENVI-04 补充「未引入的 JS 项目仅注入指路行（指向 eslint.config.mjs）且提示词不出现 litenvi」断言；SC-LITENVI-05 重写为「任务策略快照不受后续清单变化影响」（旧「保存失败重试与项目隔离」用例随界面开关下线删除，项目隔离由各项目独立清单天然承接）。保留用例的编号、行为断言与规格映射不变。
+- 关联面：settings.test.mjs 删除已下线 UI 的三处文案断言（任务设置导语、Git 工作流三点描述、官网卡片标题），交互断言改为经面板切换后执行（新增 setting_util.mjs 的 t_switchSettingsPanel 助手与 t_openSettings 的 panel 选项）；homepage-repository.test.mjs 分区标题断言改为折叠说明断言（官网 description 保留在折叠内，信息不丢失）。
+
+验证：npm run lint 通过（0 警告）；scripts/tests/ui/setting/ 全部 24 例通过；litenvi 三件 14 例通过；tasks.test.mjs 25 例通过；scripts/tests/config/eslint.config.test.mjs 通过。
+
+2026-11-20 布局重构新增 4 例，文件 scripts/tests/ui/setting/settings-layout-req-20261031-001.test.mjs：SC-SETTINGS-LAYOUT-01 验证分区定位和草稿不丢失且零保存；02 验证可选/必选分组、展开及真实保存；03 验证手机/平板导航、控件可操作与无横向溢出，并核对窄屏英文导航换行不遮住标题；04 验证规则加载失败后定位重试。既有设置与 JS 规则的业务预期不变，不删除或放宽旧断言。先跑新增用例红灯，再实现布局，随后执行相关回归和 lint。（注：本批 02/04 的规则面板口径已被 2026-11-21 去配置化批次替代，见上方修订记录。）
 
 2026-11-18 新增 JS 规则设置 8 个贯通用例，保留既有用例。规格影响：设置页新增独立分区，不改批量任务按钮；默认规则维持全开；Swift 旧预期保持。新增文件 scripts/tests/ui/setting/eslint-rules-req-20261031-001.test.mjs。覆盖：SC-JS-RULE-01 目录/必选/持久化/实际 lint；02 分析开发技能与冻结提示词；03 非法配置和项目隔离；04 保存失败草稿和重试；05 Swift 不适用；06 技能冲突；07 跨项目迟到响应隔离；08 技能写入失败回滚与重试。插件新增 scripts/tests/export/rule-selection.test.mjs，验证目录覆盖、选择严格校验、运行时读取与 ESLint 诊断。先红后实现，执行结果另记测试报告。
 

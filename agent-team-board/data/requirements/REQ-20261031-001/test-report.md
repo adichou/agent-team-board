@@ -1,13 +1,13 @@
 # 测试报告 — REQ-20261031-001 引入 ESLint 承载边界守卫：blackbox 页面黑盒禁令与 f_/pkg_ 方法隔离访问规则
 
-- 时间：2026-11-20T13:26:30.455Z
-- 执行者：codex-settings-layout-20261120
-- 测试框架：node:test + Playwright + ESLint
+- 时间：2026-11-20T16:42:21.965Z
+- 执行者：sess_40dd9cab-1e8c-4794-8609-df45fe7ddbf1
+- 测试框架：未填写
 - 覆盖率：未统计
 
 ## 总结
 
-设置页布局已重构为分区导航与响应式卡片：任务流程、代码规范、发布与官网、项目维护；六条测试规则直接展示，十四条必选规则折叠查看；原有保存行为保留。新增四例覆盖定位不丢草稿、规则展开保存、手机和平板及窄屏英文定位、加载失败重试。关联40/40，三仓全量 npm test（含 lint）通过：ATB 703/703、litenvi-node 267/267、插件523/523；桌面/手机、中英文和深浅色实际渲染已核对。历史报告见 test-report-before-layout-20261120.md。源码提交与推送仍受此前门禁限制，未宣称已完成。
+设置页重构为左栏分类+单屏面板（五面板点按切换、草稿保留、重绘不弹回面板）；代码规范去配置化：删除规则面板与 /api/eslint/settings，规则以项目 eslint.config.mjs 为准；litenvi 引入状态改由项目清单推导（package.json/Package.swift），任务设置仅存自动计划开关。下线面（eslint-policy 技能同步、testing-policy 规则枚举、任务设置 eslint/litenvi 分区）与测试同步删除/改写：删 eslint-rules 用例文件（10 例），改写 settings-layout 四例与 litenvi 三件，关联断言逐项修订（依据见条目 test-cases.md 本轮记录）。验证：npm run lint 通过；关联 70 例（setting 24、litenvi 14、tasks 25、config 1、i18n-toast 等）全部通过。未测量覆盖率。
 
 ## 明细
 

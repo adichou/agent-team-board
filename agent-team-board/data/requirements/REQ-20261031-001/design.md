@@ -384,3 +384,12 @@ ATB 新增 /api/eslint/settings 读写入口、独立设置分区和 action 草�
 ### 2026-11-20 布局验证结果
 
 四条新增布局用例先红后绿，覆盖分区定位、草稿保留、规则展开与真实保存、窄屏和英文标题不被导航遮挡、局部读取失败重试。相关设置与 i18n 回归 40/40。最终三仓 npm test（含 lint）：ATB 703/703、litenvi-node 267/267、atb-eslint-plugin 523/523，均无失败、取消或跳过。实际渲染核对桌面/手机、中文/英文、深浅色；独立 ui-demo.html 的展开和保存反馈也已通过浏览器操作确认。未测量覆盖率。源码仍受先前提交门禁限制，不宣称已提交或已推送。
+
+
+## 2026-11-21：设置页单屏面板与代码规范去配置化
+
+经用户在演示稿上逐项确认，设置页骨架从「锚点长页 + 四分区」改为「左栏分类 + 单屏面板」：左栏五个分类按钮（任务流程、上架目标、官网配置、Git 工作流、数据布局），点按只切换 hidden 与激活态、不重绘面板，未保存草稿天然保留；重绘（保存、重试、单选变更）保持用户所在面板不弹回。面板不再自带标题与导语（分区身份由左栏承担），底部统一为保存工具条；上架目标单选升级为选中态卡片，长说明（目标影响、官网同步机制）收进折叠。窄屏左栏收成横滑 chips。
+
+同批经用户确认「代码规范去配置化」：设置页删除代码规范面板，规则不再由看板设置存储或枚举，事实唯一来源是被管理项目的 eslint.config.mjs（atb-eslint-plugin 工厂接线）；「是否引入 litenvi 依赖」不再有界面开关，由项目清单推导——Node 看 package.json 的 dependencies/devDependencies（litenvi-node / litenvi-swift 任一声明即引入），Swift 看 Package.swift 声明 litenvi-swift。随之整体下线并从代码移除：/api/eslint/settings 路由、任务设置存储的 eslint 与 litenvi 分区、eslint-policy 的规则视图与技能同步机制（i_eslintSettingsView / i_syncEslintSkills）、testing-policy 的 ESLint 规则枚举段、web actions 的规则选择动作域。eslint-policy 保留唯一职责：为任务提示词提供「JS 项目规范」指路行（指向 eslint.config.mjs，不枚举规则）。存量 settings.json 中的 eslint / litenvi 键按「未知分区忽略」口径自然失效，读取不透出、保存不写回。
+
+验证口径（litenvi 开启）：npm run lint 通过；scripts/tests/ui/setting/ 24 例、litenvi 三件 14 例、tasks.test.mjs 25 例、config/eslint.config.test.mjs 1 例全部通过。用例删除与改写的依据逐项记录在 test-cases.md 本轮修订段（下线功能与测试同步删除）。未测量覆盖率；提交与推送由收口流程与人工决定。
