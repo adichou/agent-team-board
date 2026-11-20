@@ -1,51 +1,27 @@
 <!doctype html>
 <html lang="zh-CN">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>项目级 litenvi 设置演示</title>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>设置页布局重构演示</title>
 <style>
-  :root { color-scheme: light dark; font: 15px/1.6 system-ui,sans-serif; }
-  body { margin: 40px auto; max-width: 760px; padding: 0 20px; }
-  section { border: 1px solid #8886; border-radius: 12px; padding: 24px; margin: 20px 0; }
-  h1 { font-size: 24px; } h2 { font-size: 19px; margin-top: 0; }
-  p { opacity: .75; } label { display: block; margin: 18px 0 6px; }
-  select,button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #8888; }
-  button { background: #3764d9; color: white; cursor: pointer; margin-right: 12px; }
-  #status { color: #568b41; } small { opacity: .7; }
-</style>
-<h1>设置 · 批量任务</h1>
-<p>项目级配置演示。保存仅对后续新任务生效，当前任务保持启动时的策略。</p>
-<section>
-  <h2>批量任务</h2>
-  <p>两类批量任务均为子代理模式，子代理模型跟随主调度会话；保存仅对后续新任务生效。</p>
-  <label><input type="checkbox"> 完善完成后自动转入计划</label>
-  <small>开启后完善完成即自动移入计划；默认关闭＝人工移入计划。</small>
-  <label for="enabled">是否引入 litenvi 依赖</label>
-  <select id="enabled"><option value="false">否</option><option value="true">是</option></select>
-  <p>默认否。开启后，AI 分析按 Node.js / Swift 技术栈引入 litenvi-node / litenvi-swift 并编写 Blackbox 测试；AI 开发以 lint 和本单用例通过为目标。</p>
-  <button id="save" type="button">保存批量任务设置</button><span id="status" role="status">已加载设置</span>
-</section>
+:root{color-scheme:light dark;--bg:#f4f6fa;--panel:#fff;--text:#192334;--muted:#61708a;--border:#dce3ef;--primary:#2563eb;font:14px/1.6 system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text)}main{max-width:1240px;margin:auto;padding:32px 24px}.page-head{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:24px}h1{margin:0;font-size:24px}h2{font-size:17px;margin:0 0 4px}h3{font-size:14px;margin:0 0 12px}p{margin:6px 0 14px;color:var(--muted);font-size:13px}code{font-size:11px;overflow-wrap:anywhere;color:var(--muted)}.layout{display:grid;grid-template-columns:180px minmax(0,1fr);gap:28px;align-items:start}nav{position:sticky;top:20px;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:10px}nav a{display:block;padding:13px 10px;border-radius:8px;text-decoration:none;color:var(--text)}nav a:hover{background:var(--bg);color:var(--primary)}.content{display:grid;gap:28px;min-width:0}.group{scroll-margin-top:20px;min-width:0}.card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:20px;min-width:0}.pair,.rule-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.rule{background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:13px;min-width:0}.rule label{display:flex;align-items:start;gap:8px;margin-bottom:8px;font-weight:600;font-size:13px}.rule p{margin:5px 0 0;font-size:12px}input[type=checkbox]{accent-color:var(--primary);width:16px;height:16px;flex:none}input[type=text],select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:8px;max-width:100%}input[type=text]{display:block;width:100%;margin:6px 0 12px}label{font-size:13px}button{font:inherit;color:#fff;background:var(--primary);border:1px solid var(--primary);border-radius:8px;padding:7px 13px;cursor:pointer}.toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:20px}.status{font-size:12px;color:var(--muted)}details{margin-top:16px;border:1px solid var(--border);border-radius:9px}summary{padding:13px;cursor:pointer;font-size:13px}details .rule-grid{padding:0 10px 10px}a:focus-visible,summary:focus-visible,button:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
+@media(prefers-color-scheme:dark){:root{--bg:#0d121b;--panel:#171e2a;--text:#e6edf6;--muted:#a2afc5;--border:#2b3547;--primary:#3b82f6}}@media(max-width:820px){main{padding:20px 14px}.layout{display:block}nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));top:0;z-index:1;padding:5px;box-shadow:0 -12px 0 var(--bg)}nav a{text-align:center;padding:10px 2px;font-size:12px}.content{margin-top:20px}.group{scroll-margin-top:100px}.page-head{align-items:start;flex-direction:column;gap:8px}.pair{grid-template-columns:1fr}}@media(max-width:600px){.rule-grid{grid-template-columns:1fr}}
+</style></head>
+<body><main><header class="page-head"><div><h1>设置</h1><p>管理当前项目的任务流程、代码规范与发布配置。</p></div><code>界面演示 · 不会保存真实项目</code></header>
+<div class="layout"><nav aria-label="设置分区"><a href="#automation">任务流程</a><a href="#quality">代码规范</a><a href="#publishing">发布与官网</a><a href="#maintenance">项目维护</a></nav><div class="content">
+<section class="group" id="automation"><h2>任务流程</h2><p>配置批量任务的流转与测试依赖。</p><div class="card"><h3>批量任务</h3><div class="pair"><div><label><input type="checkbox"> 完善完成后自动转入计划</label><p>开启后完善完成即自动移入计划。</p></div><div><label>是否引入 litenvi 依赖 <select><option>否</option><option>是</option></select></label><p>开启后按项目技术栈装配测试环境。</p></div></div><div class="toolbar"><button data-save>保存批量任务设置</button><span class="status" role="status">已加载设置</span></div></div></section>
+<section class="group" id="quality"><h2>代码规范</h2><p>按项目选择测试规则，并同步分析和开发技能。</p><div class="card"><h3>JavaScript ESLint 规则</h3><p>测试规则可选，必选规则始终启用。Swift 保持现有设置。</p><div class="rule-grid" id="optionalRules"></div><details><summary>查看必选规则 · 14 项始终启用</summary><div class="rule-grid" id="mandatoryRules"></div></details><div class="toolbar"><button data-save>保存规则设置</button><span class="status" role="status">已加载设置</span></div></div></section>
+<section class="group" id="publishing"><h2>发布与官网</h2><p>配置发布目标和产品官网的关联信息。</p><div class="pair"><div class="card"><h3>官网仓库</h3><label>官网仓库根目录<input type="text" placeholder="完整绝对路径"></label><label>官网产品 id 映射<input type="text" placeholder="留空使用默认值"></label><div class="toolbar"><button data-save>保存官网配置</button><span class="status" role="status"></span></div></div><div class="card"><h3>上架目标</h3><p><label><input type="radio" name="release" checked> 无</label></p><p><label><input type="radio" name="release"> App Store</label></p><div class="toolbar"><button data-save>保存上架目标</button><span class="status" role="status"></span></div></div></div></section>
+<section class="group" id="maintenance"><h2>项目维护</h2><p>查看分支协作方式与项目数据布局。</p><div class="pair"><div class="card"><h3>Git 工作流</h3><p>dev 承载开发和测试，main 承载发布。</p><p>当前分支：dev</p></div><div class="card"><h3>数据布局迁移</h3><p>条目文档随 Git 管理；运行数据仅本地保存。</p><p>已是新布局，无需迁移。</p></div></div></section>
+</div></div></main>
 <script>
-  const enabled = document.querySelector('#enabled');
-  const status = document.querySelector('#status');
-  enabled.addEventListener('change', () => { status.textContent = '有未保存的更改'; });
-  document.querySelector('#save').addEventListener('click', () => {
-    status.textContent = '已保存，仅对后续启动的任务生效';
-  });
-</script>
-</html>
-<section id="jsRulesDemo">
-  <h2>JavaScript ESLint 规则</h2>
-  <p>非测试规则必须开启；测试规则可按项目选择。这里只演示交互，不修改项目。</p>
-  <label><input type="checkbox" checked disabled> 禁止循环导入（必选）</label>
-  <code>atb/no-import-cycles</code><p>避免模块互相依赖导致加载和维护问题。</p>
-  <label><input type="checkbox" checked id="demoJsQuality"> 测试质量与异步等待（可选）</label>
-  <code>atb/no-bad-patterns-in-test</code><p>检查有效断言、说明、失败诊断和异步等待。</p>
-  <button type="button" id="demoJsSave">保存规则设置</button>
-  <p id="demoJsStatus" role="status">默认保留当前全部规则。</p>
-  <p>纯 Swift 项目显示不适用，原有 Swift 设置与技能保持现状。</p>
-</section>
-<script>
-document.querySelector('#demoJsQuality').addEventListener('change', () => { document.querySelector('#demoJsStatus').textContent = '有未保存的更改'; });
-document.querySelector('#demoJsSave').addEventListener('click', () => { document.querySelector('#demoJsStatus').textContent = document.querySelector('#demoJsQuality').checked ? '已保存；分析和开发技能包含测试质量规则。' : '已保存；分析和开发技能移除测试质量门禁，其余规则保留。'; });
-</script>
+const rules = [{"id":"no-restricted-syntax","title":"明确导入与静态依赖","description":"禁止通配符导入；共享库禁用动态导入，保持依赖可检查。","enTitle":"Explicit imports","enDescription":"Disallow namespace imports and dynamic imports in shared libraries.","testRelated":false},{"id":"no-unsafe-finally","title":"安全清理流程","description":"禁止 finally 中的 return 等语句吞掉原始结果或异常。","enTitle":"Safe cleanup","enDescription":"Prevent finally statements from hiding results or errors.","testRelated":false},{"id":"atb/no-silent-catch","title":"明确处理异常","description":"捕获异常后必须明确处理，不能使用空 catch 吞掉失败。","enTitle":"Handle errors","enDescription":"Require explicit handling instead of empty catch blocks.","testRelated":false},{"id":"atb/no-undeclared-dependencies-imports","title":"声明依赖与使用范围","description":"导入的包必须登记；生产代码不能依赖只供开发使用的包。","enTitle":"Declared dependencies","enDescription":"Require declared packages and keep development dependencies out of production.","testRelated":false},{"id":"atb/no-unused-exports","title":"清理无用导出","description":"删除没有实际使用者的导出，减少不必要的公开接口。","enTitle":"Used exports","enDescription":"Remove exports with no actual consumers.","testRelated":false},{"id":"atb/no-unused-file-private-codes","title":"清理无用私有代码","description":"检查没有使用的文件私有实现，保留必要副作用。","enTitle":"Used private code","enDescription":"Remove unused file-private code while preserving required side effects.","testRelated":false},{"id":"atb/no-unused-imports","title":"清理无用导入","description":"删除没有被实际引用的导入绑定。","enTitle":"Used imports","enDescription":"Remove unused import bindings.","testRelated":false},{"id":"atb/no-unused-runtime-dependencies-in-package","title":"清理无用运行依赖","description":"检查 package.json 中未被项目实际使用的运行依赖。","enTitle":"Used runtime dependencies","enDescription":"Check runtime dependencies against actual package usage.","testRelated":false},{"id":"atb/no-wrong-exports-in-package","title":"正确声明公开入口","description":"清单入口不能指向测试或构建工具内部文件。","enTitle":"Valid public entries","enDescription":"Keep package entries from exposing tests or build-tool internals.","testRelated":false},{"id":"atb/no-loose-dependency-specs","title":"稳定依赖版本","description":"禁止 latest 等浮动版本标签，避免安装结果无声变化。","enTitle":"Stable dependency versions","enDescription":"Disallow floating version tags such as latest.","testRelated":false},{"id":"atb/no-wrong-access-level","title":"正确声明访问级别","description":"按公开、包内、文件私有和测试专用职责声明接口级别。","enTitle":"Declared access levels","enDescription":"Declare public, internal, file-private and test-only interfaces consistently.","testRelated":false},{"id":"atb/no-out-of-level-access","title":"禁止越级访问","description":"调用方只能访问其身份允许的接口，别名和中转不能绕过。","enTitle":"Allowed access","enDescription":"Restrict interface access by caller role, including aliases.","testRelated":false},{"id":"no-restricted-imports","title":"共享库依赖方向","description":"共享库不能上溯导入入口或库外实现，共同能力应下沉或注入。","enTitle":"Shared-library dependencies","enDescription":"Keep shared libraries from importing parent entries or outside implementations.","testRelated":false},{"id":"atb/no-import-cycles","title":"禁止循环导入","description":"避免模块循环依赖；静态解析真实模块之间的导入关系。","enTitle":"No circular imports","enDescription":"Detect circular dependencies between statically resolved modules.","testRelated":false},{"id":"atb/no-undeclared-entry-in-test","title":"测试入口与分区","description":"按测试文件检查命令、公开 API、页面或配置入口，允许追踪实际调用的 helper。","enTitle":"Declared test entries","enDescription":"Require the declared CLI, public API, page or configuration entry for each test file.","testRelated":true},{"id":"atb/no-blacklist-modules-in-test","title":"测试环境模块约束","description":"测试通过环境门面控制文件、网络和子进程；原生模块例外须明确登记。","enTitle":"Test environment modules","enDescription":"Use controlled environment facades; explicitly register native-module exceptions.","testRelated":true},{"id":"atb/no-missing-config-tests","title":"关键配置守护测试","description":"package、ESLint 和 hook 配置必须有真实读取与关键字段断言。","enTitle":"Configuration tests","enDescription":"Require real reads and field assertions for package, ESLint and hook configuration.","testRelated":true},{"id":"atb/no-unmocked-litenvi-in-test","title":"测试环境装配与复位","description":"使用 lite 门面时显式启用测试世界，并登记对应的复位。","enTitle":"Mock environment lifecycle","enDescription":"Explicitly enable and reset lite test environments.","testRelated":true},{"id":"atb/no-boundary-violations-in-test","title":"黑盒与模块边界","description":"禁止替换业务实现、依赖其他测试或篡改观察账本；检查清理登记。","enTitle":"Black-box boundaries","enDescription":"Prevent business replacements, test-file dependencies and ledger mutations; check cleanup registration.","testRelated":true},{"id":"atb/no-bad-patterns-in-test","title":"测试质量与异步等待","description":"检查有效断言、名称说明、失败诊断、异步等待、吞错和页面操作。","enTitle":"Test quality and async waits","enDescription":"Check assertions, explanations, diagnostics, async waits, swallowed errors and page interactions.","testRelated":true}];
+for (const rule of rules) {
+  const card = document.createElement('div'); card.className = 'rule';
+  const label = document.createElement('label'), input = document.createElement('input'); input.type = 'checkbox'; input.checked = true; input.disabled = !rule.testRelated;
+  label.append(input, document.createTextNode(rule.title));
+  const code = document.createElement('code'); code.textContent = rule.id;
+  const description = document.createElement('p'); description.textContent = rule.description;
+  card.append(label, code, description); document.querySelector(rule.testRelated ? '#optionalRules' : '#mandatoryRules').append(card);
+}
+for (const button of document.querySelectorAll('[data-save]')) button.addEventListener('click', () => { button.parentElement.querySelector('.status').textContent = '演示已保存，真实项目未修改'; });
+for (const input of document.querySelectorAll('input,select')) input.addEventListener('change', () => { const status = input.closest('.card')?.querySelector('.status'); if (status) status.textContent = '有未保存的更改'; });
+</script></body></html>
