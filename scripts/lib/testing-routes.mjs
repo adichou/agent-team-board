@@ -7,6 +7,7 @@
 //   POST /api/development-testing/validate —— 库选择核验（只读，不下载安装）
 //   GET  /api/testing/evidence             —— 条目测试用例 / 覆盖率证据与门禁展示模型
 //   GET  /api/testing/report               —— 条目归档覆盖率 HTML 只读（绑定项目与条目，无任意路径）
+// （/api/eslint/settings 随 REQ-20261031-001 代码规范去配置化下线，路由整体移除）
 // 未匹配路径返回 false 放行给 handleApi。
 import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
@@ -14,7 +15,6 @@ import path from 'node:path';
 import { i_AtbError, i_dataDirFrom } from './core.mjs';
 import { i_saveTaskSettings, i_loadTaskSettings } from './task-settings.mjs';
 import { i_validateDevelopmentTestingSelection } from './development-testing.mjs';
-import { i_eslintSettingsView, i_syncEslintSkills } from './eslint-policy.mjs';
 import { i_syncTestingPolicy } from './testing-policy.mjs';
 import { i_loadItemTestEvidence, i_testCasesPresentation, i_loadItemCoverageEvidence, i_coveragePresentation, i_itemEvidenceDir } from './testing-evidence.mjs';
 
@@ -69,20 +69,6 @@ function f_validateMeitEnable(root, next) {
 }
 
 export async function i_handleTestingApiRoutes(req, res, u, pathname) {
-  if (pathname === '/api/eslint/settings' && ['GET', 'POST'].includes(req.method)) {
-    const { root, dataDir } = f_resolveRegisteredProject(u);
-    const current = i_loadTaskSettings(dataDir);
-    const view = i_eslintSettingsView(root, current);
-    if (req.method === 'GET') { f_sendJson(res, 200, view); return true; }
-    if (!view.applicable) throw new i_AtbError('仅适用于 JavaScript 项目，Swift 保持现状');
-    const body = await f_readJsonBody(req);
-    if (!Object.hasOwn(body, 'testRules')) throw new i_AtbError('缺少 ESLint 测试规则选择');
-    const settings = i_saveTaskSettings(dataDir, { eslint: { testRules: body.testRules } });
-    const policyDoc = i_syncTestingPolicy(root, settings);
-    const skills = policyDoc.status === 'synced' ? i_syncEslintSkills(root, settings) : { status: policyDoc.status };
-    f_sendJson(res, 200, { ...i_eslintSettingsView(root, settings), policyDoc, skills });
-    return true;
-  }
   if (req.method === 'POST' && pathname === '/api/tasks/quality') {
     const { root, dataDir } = f_resolveRegisteredProject(u);
     const body = await f_readJsonBody(req);

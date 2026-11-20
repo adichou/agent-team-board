@@ -18,7 +18,7 @@ test('SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑', async t 
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks']) fs.mkdirSync(`${second}/agent-team-board/${dir}`);
     fs.writeFileSync(`${second}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, date: '20261008', counters: { requirement: 0, bug: 0 } }));
     fs.writeFileSync(t_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [t_PROJECT_ROOT, second] }));
-  } });
+  }, panel: '上架目标' });
   const old = Promise.withResolvers(), current = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'POST', path: '/api/build-publish/config', query: { project: t_PROJECT_ROOT }, phase: 'response', wait: old.promise, once: true });
   try {

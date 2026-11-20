@@ -58,20 +58,19 @@ test('SC-LITENVI-BUGDOC-01 Bug三段正文保留信息与界面演示门槛', as
 
 /**
  * 场景：分析任务将需求规格与 Bug 预期行为作为各自的说明和用例组织依据。
- * 输入：【文件】Node 项目和已接受 Bug；【界面】分别关闭和开启 litenvi；【Agent】创建并领取分析任务。
- * 预期：两种模式均指示 Bug 三段格式；开启时主调度与执行者明确需求按规格、Bug 按预期行为分组。
+ * 输入：【文件】Node 项目和已接受 Bug；【文件】清单分别未引入、引入 litenvi-node；【Agent】创建并领取分析任务。
+ * 预期：两种模式均指示 Bug 三段格式；引入时主调度与执行者明确需求按规格、Bug 按预期行为分组。
  * 单号：REQ-20261031-001。
  */
 test('SC-LITENVI-BUGDOC-02 分析指令区分需求规格与Bug预期行为', async function testBugAnalysisInstructions(t) {
-  // 输入：通过真实设置入口保存配置并生成分析任务。
+  // 输入：清单实际引入状态驱动提示词装配并生成分析任务。
   for (const enabled of [false, true]) {
     const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { id: 'BUG-20261001-001', type: 'bug', status: 'accepted' })], seed(fs) {
-      fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
+      fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, JSON.stringify({
+        name: 'node-app', version: '1.0.0',
+        dependencies: enabled ? { 'litenvi-node': '^1.0.0' } : { express: '^4.0.0' },
+      }));
     } }));
-    await f.page.locator('.view-tab[data-view="settings"]').click();
-    await f.page.locator('#tsLitenvi').selectOption(String(enabled));
-    await f.page.locator('#tsSave').click();
-    await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
     const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
     const batch = await agent.json(['refine', 'create']);
     const run = await agent.json(['refine', 'next', '--by', 'bug-document-instructions']);

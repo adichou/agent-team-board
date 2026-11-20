@@ -34,8 +34,7 @@ test('SC-SETTING-01 批量任务设置保存与刷新', async t => {
   // 预期 1：自动转计划初态关闭，当前零提交账本
   await expect(f.page.locator('#tsAutoPlan'), "自动转计划初态关闭，当前零提交账本：f.page.locator('#tsAutoPlan')").not.toBeChecked();
   const commits = f.environment.git.t_log();
-  // 预期 1b：分区说明为精简单句，开关可见说明与 title 提示为同一短句
-  await expect(f.page.locator('.task-settings > p'), "分区说明为精简单句，开关可见说明与 title 提示为同一短句：f.page.locator('.task-settings > p')").toHaveText('两类批量任务均为子代理模式，子代理模型跟随主调度会话；保存仅对后续新任务生效。');
+  // 预期 1b：面板无卡片级导语，开关说明为唯一短句（REQ-20261031-001 起分区说明由面板头承担）
   await expect(f.page.locator('.task-settings .ts-block:has(#tsAutoPlan) > p'), '自动计划开关的说明应保持原文').toHaveText('开启后完善完成即自动移入计划；默认关闭＝人工移入计划。');
   // 预期 1c：无「运行参数 / 运行环境」残留分区，无「项目设置」视图级大标题
   await expect(f.page.locator('#settingsView'), "无「运行参数 / 运行环境」残留分区，无「项目设置」视图级大标题：f.page.locator('#settingsView')").not.toContainText('运行参数');
@@ -101,15 +100,18 @@ test('SC-SETTING-03 任务设置读取失败重试', async t => {
   assert.equal(f.requests('POST', '/api/tasks/settings').length, 0, '读取重试不应保存');
   // 输入：重新打开设置页并注入派发配置读取故障（旧布局项目同型：/api/dispatch/settings 必失败）
   const f2 = await t_openSettings(t, { faults: [{ method: 'GET', path: '/api/dispatch/settings', status: 400, body: { error: '未找到 agent-team-board，请先初始化' } }] });
-  // 预期 3：整页不失败——Git 工作流与数据布局迁移分区照常呈现，迁移入口仍在
-  await expect(f2.page.locator('.git-workflow h4'), "整页不失败——Git 工作流与数据布局迁移分区照常呈现，迁移入口仍在：f2.page.locator('.git-workflow h4')").toHaveText('Git 工作流');
-  await expect(f2.page.locator('.layout-migration h4'), "整页不失败——Git 工作流与数据布局迁移分区照常呈现，迁移入口仍在：f2.page.locator('.layout-migration h4')").toHaveText('数据布局迁移');
-  await expect(f2.page.locator('#lmMigrate'), "整页不失败——Git 工作流与数据布局迁移分区照常呈现，迁移入口仍在：f2.page.locator('#lmMigrate')").toBeVisible();
   // 预期 4：失败只落在派发分区内的错误条（带重试），不吞掉其他分区
   await expect(f2.page.locator('#csRetry'), "失败只落在派发分区内的错误条（带重试），不吞掉其他分区：f2.page.locator('#csRetry')").toBeVisible();
   const failedReads = f2.requests('GET', '/api/dispatch/settings').length;
   f2.clearFaults(); await f2.page.locator('#csRetry').click();
   await expect(f2.page.locator('#csRetry'), "失败只落在派发分区内的错误条（带重试），不吞掉其他分区：f2.page.locator('#csRetry')").toHaveCount(0);
+  // 预期 3：整页不失败——左栏切换到 Git 工作流与数据布局面板照常呈现，迁移入口仍在（REQ-20261031-001 起分区标题由左栏分类承担）
+  const nav = f2.page.getByRole('navigation', { name: '设置分区', exact: true });
+  await nav.getByRole('button', { name: 'Git 工作流', exact: true }).click();
+  await expect(f2.page.locator('.git-workflow'), "整页不失败——Git 工作流与数据布局迁移面板照常呈现，迁移入口仍在：f2.page.locator('.git-workflow')").toContainText('dev 分支');
+  await expect(f2.page.locator('#gwInit'), "整页不失败——Git 工作流与数据布局迁移面板照常呈现，迁移入口仍在：f2.page.locator('#gwInit')").toBeVisible();
+  await nav.getByRole('button', { name: '数据布局', exact: true }).click();
+  await expect(f2.page.locator('#lmMigrate'), "整页不失败——Git 工作流与数据布局迁移面板照常呈现，迁移入口仍在：f2.page.locator('#lmMigrate')").toBeVisible();
   assert.equal(f2.requests('GET', '/api/dispatch/settings').length, failedReads + 1, '显式重试应只补读一次派发设置');
   await f2.page.locator('[data-view="commands"]').first().click(); await f2.page.getByRole('button', { name: '设置', exact: true }).click();
   await expect(f2.page.locator('#tsSave'), "失败只落在派发分区内的错误条（带重试），不吞掉其他分区：f2.page.locator('#tsSave')").toBeEnabled();
@@ -119,7 +121,7 @@ test('SC-SETTING-03 任务设置读取失败重试', async t => {
 /** 场景：上架目标只更新当前项目键（其他项目保留），保存一次、刷新维持。单号 REQ-20261025-001（来源 settings-completion.mjs#targetSaveSingleFlightAndReleaseContextPreserved）。 */
 test('SC-SETTING-04 上架目标保存与项目隔离', async t => {
   // 输入：官网配置种子（project=none、other=app-store）
-  const f = await t_openSettings(t, { seed: t_seedHomepageData });
+  const f = await t_openSettings(t, { seed: t_seedHomepageData, panel: '上架目标' });
   // 预期 1：当前项目初态 none
   await expect(f.page.locator('input[name="releaseTarget"][value="none"]'), "当前项目初态 none：f.page.locator('input[name=\"releaseTarget\"][value=\"none\"]')").toBeChecked();
   await expect(f.page.locator('#rtSave'), "当前项目初态 none：f.page.locator('#rtSave')").toBeEnabled();
@@ -143,7 +145,7 @@ test('SC-SETTING-04 上架目标保存与项目隔离', async t => {
 /** 场景：上架目标读取失败展示错误并提供重试，重试恢复默认 none 且零写入。单号 REQ-20261025-001（来源 settings-factory-completion.mjs#homepageAndReleaseLoadBranches）。 */
 test('SC-SETTING-05 上架目标读取失败恢复', async t => {
   // 输入：目标 GET 一次 503「目标不可读」
-  const f = await t_openSettings(t, { faults: [{ method: 'GET', path: '/api/build-publish/config', status: 503, body: { error: '目标不可读' } }] });
+  const f = await t_openSettings(t, { faults: [{ method: 'GET', path: '/api/build-publish/config', status: 503, body: { error: '目标不可读' } }], panel: '上架目标' });
   await expect(f.page.locator('.release-target'), "SC-SETTING-05 上架目标读取失败恢复：f.page.locator('.release-target')").toContainText('目标不可读');
   // 输入：清除故障后重新读取
   f.clearFaults();
@@ -157,7 +159,7 @@ test('SC-SETTING-05 上架目标读取失败恢复', async t => {
 /** 场景：官网保存失败保留原始输入与配置文件，重试采用服务端归一值。单号 REQ-20261025-001（来源 settings-completion.mjs#homepageSaveFailureKeepsInputAndRetryConverges）。 */
 test('SC-SETTING-06 官网保存失败保留草稿重试', async t => {
   // 输入：官网配置与有效替换仓库；保存 POST 一次 400「目录不可用」
-  const f = await t_openSettings(t, { seed: t_seedHomepageData });
+  const f = await t_openSettings(t, { seed: t_seedHomepageData, panel: '官网配置' });
   await expect(f.page.locator('#homepageSave'), "SC-SETTING-06 官网保存失败保留草稿重试：f.page.locator('#homepageSave')").toBeEnabled();
   await f.environment.http.injectFault({ method: 'POST', path: '/api/build-publish/config', status: 400, body: { error: '目录不可用' }, once: true });
   // 输入：输入带前后空白的目录与产品 id 后保存
@@ -182,7 +184,7 @@ test('SC-SETTING-06 官网保存失败保留草稿重试', async t => {
 /** 场景：官网配置读取失败禁止保存，重读后显示真实值且零写请求。单号 REQ-20261025-001（来源 settings-factory-completion.mjs#homepageAndReleaseLoadBranches）。 */
 test('SC-SETTING-07 官网读取失败重试', async t => {
   // 输入：已有官网配置；GET 一次 503「官网暂不可读」
-  const f = await t_openSettings(t, { seed: t_seedHomepageData, faults: [{ method: 'GET', path: '/api/build-publish/config', status: 503, body: { error: '官网暂不可读' }, once: true }] });
+  const f = await t_openSettings(t, { seed: t_seedHomepageData, faults: [{ method: 'GET', path: '/api/build-publish/config', status: 503, body: { error: '官网暂不可读' }, once: true }], panel: '官网配置' });
   // 预期 1：错误可见且保存禁用
   await expect(f.page.locator('#homepageStatus'), "错误可见且保存禁用：f.page.locator('#homepageStatus')").toContainText('官网暂不可读');
   await expect(f.page.locator('#homepageSave'), "错误可见且保存禁用：f.page.locator('#homepageSave')").toBeDisabled();
@@ -215,15 +217,9 @@ test('SC-SETTING-09 切换dev与重复读取', async t => {
     t_commitFixtureChange(env, ['commit', '--only', '-m', 'chore: 初始化分支', '--', '.gitignore']);
     await env.git.t_run(['branch', 'dev']);
     await env.git.t_run(['switch', 'main']);
-  } });
-  // 预期 1：分区描述覆盖三点（双分支协作总述 / dev 与 main 职责 / 单开发完自动提交到本地不 push），
-  // 详细描述在就绪态始终展示（含非 dev 状态）
-  const workflow = f.page.locator('.git-workflow');
-  await expect(workflow, "分区描述覆盖三点（双分支协作总述 / dev 与 main 职责 / 单开发完自动提交到本地不 push），：workflow").toContainText('采用 dev + main 双分支协作');
-  await expect(workflow, "分区描述覆盖三点（双分支协作总述 / dev 与 main 职责 / 单开发完自动提交到本地不 push），：workflow").toContainText('分支承载需求设计、开发和测试');
-  await expect(workflow, "分区描述覆盖三点（双分支协作总述 / dev 与 main 职责 / 单开发完自动提交到本地不 push），：workflow").toContainText('分支承载版本构建');
-  await expect(workflow, "分区描述覆盖三点（双分支协作总述 / dev 与 main 职责 / 单开发完自动提交到本地不 push），：workflow").toContainText('自动提交到本地（仅本地分支操作，不 push）');
-  // 预期 2：初始化入口可用
+  }, panel: 'Git 工作流' });
+  // 预期 1：初始化入口可用（REQ-20261031-001 起分区描述文案由文档承载，面板只保留状态与操作）
+  await expect(f.page.locator('#gwInit'), "初始化入口可用：f.page.locator('#gwInit')").toBeEnabled();
   await expect(f.page.locator('#gwInit'), "初始化入口可用：f.page.locator('#gwInit')").toBeEnabled();
   // 输入：点击初始化并在确认框切换
   await f.page.locator('#gwInit').click();
@@ -284,6 +280,7 @@ test('SC-SETTING-11 旧官网读取不回填新草稿', async t => {
     await expect.poll(() => f.requests('GET', '/api/build-publish/config').length, { message: "SC-SETTING-11 旧官网读取不回填新草稿：() => f.requests('GET', '/api/build-publish/config').length" }).toBeGreaterThan(reads);
     await f.page.locator('#projectSel').selectOption(f_SECOND_ROOT);
     await expect(f.page.locator('#homepageSave'), "SC-SETTING-11 旧官网读取不回填新草稿：f.page.locator('#homepageSave')").toBeEnabled();
+    await f.page.getByRole('navigation', { name: '设置分区', exact: true }).getByRole('button', { name: '官网配置', exact: true }).click();
     await f.page.locator('#homepageProductId').fill('second-new-draft');
     // 输入：放行迟到的旧读取响应
     gate.resolve();
@@ -348,7 +345,7 @@ test('SC-SETTING-13 一键迁移成功与冲突如实反馈', async t => {
     f_seedLegacyProject(fs, f_LEGACY_ROOT);
     f_seedLegacyProject(fs, f_CONFLICT_ROOT, { conflict: true });
     fs.writeFileSync(t_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [t_PROJECT_ROOT, f_LEGACY_ROOT, f_CONFLICT_ROOT] }));
-  } });
+  }, panel: '数据布局' });
   await f.page.locator('#projectSel').selectOption(f_LEGACY_ROOT);
   // 预期 1：迁移入口可用并标注旧布局提示
   const migrate = f.page.locator('#lmMigrate');
@@ -442,7 +439,7 @@ test('SC-SETTING-15 历史非布尔设置默认关闭', async t => {
  */
 test('SC-SETTING-16 官网保存跨项目迟到与再次保存', async t => {
   // 输入：【文件】两个注册项目和有效官网仓库；【界面】旧官网保存响应在途时切项目、填新产品id，然后放行并保存。
-  const f = await t_openSettings(t, { seed(fs) { t_seedHomepageData(fs); f_seedSecondProject(fs); } });
+  const f = await t_openSettings(t, { seed(fs) { t_seedHomepageData(fs); f_seedSecondProject(fs); }, panel: '官网配置' });
   const gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'POST', path: '/api/build-publish/config', phase: 'response', wait: gate.promise, once: true });
   try {
@@ -477,7 +474,7 @@ test('SC-SETTING-16 官网保存跨项目迟到与再次保存', async t => {
 test('SC-SETTING-17 配置加载资格与目标单飞', async t => {
   // 输入：【文件】空默认设置；【界面】挂起配置读取，放行后选择App Store，再挂起保存响应并重复点击坐标。
   const read = Promise.withResolvers(), write = Promise.withResolvers();
-  const f = await t_openSettings(t, { faults: [{ method: 'GET', path: '/api/build-publish/config', phase: 'response', wait: read.promise }] });
+  const f = await t_openSettings(t, { faults: [{ method: 'GET', path: '/api/build-publish/config', phase: 'response', wait: read.promise }], panel: '上架目标' });
   try {
     await expect(f.page.locator('#homepageSave'), "SC-SETTING-17 配置加载资格与目标单飞：f.page.locator('#homepageSave')").toBeDisabled();
     await expect(f.page.locator('#rtSave'), "SC-SETTING-17 配置加载资格与目标单飞：f.page.locator('#rtSave')").toBeDisabled();
@@ -512,6 +509,7 @@ test('SC-SETTING-18 配置读取保存迟到成功与错误矩阵', async t => {
     const f = await t_openSettings(t, { seed(fs) { t_seedHomepageData(fs); f_seedSecondProject(fs); fs.writeFileSync(`${path.dirname(t_REGISTRY_FILE)}/../.appstoreconnect/config.json`, '{}'); }, faults: mode === 'read' ? [fault] : [] });
     try {
       if (mode === 'save') {
+        await f.page.getByRole('navigation', { name: '设置分区', exact: true }).getByRole('button', { name: '上架目标', exact: true }).click();
         await expect(f.page.locator('#rtSave'), "SC-SETTING-18 配置读取保存迟到成功与错误矩阵：f.page.locator('#rtSave')").toBeEnabled();
         await f.page.locator('input[name="releaseTarget"][value="app-store"]').check();
         await f.environment.http.injectFault(fault); await f.page.locator('#rtSave').click();
@@ -521,8 +519,12 @@ test('SC-SETTING-18 配置读取保存迟到成功与错误矩阵', async t => {
       await expect(f.page.locator('#homepageSave'), "SC-SETTING-18 配置读取保存迟到成功与错误矩阵：f.page.locator('#homepageSave')").toBeEnabled();
       await expect.poll(() => f.requests('GET', '/api/build-publish/config').filter(r => new URLSearchParams(r.query).get('project') === f_SECOND_ROOT && !r.response).length, { message: "SC-SETTING-18 配置读取保存迟到成功与错误矩阵：() => f.requests('GET', '/api/build-publish/config').filter(r => new URLSearchParams(r.query).get('project') =" }).toBe(0);
       await f.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await f.page.getByRole('navigation', { name: '设置分区', exact: true }).getByRole('button', { name: '官网配置', exact: true }).click();
       await f.page.locator('#homepageProductId').fill('new-project-draft');
-      if (mode === 'read') await f.page.locator('input[name="releaseTarget"][value="app-store"]').check();
+      if (mode === 'read') {
+        await f.page.getByRole('navigation', { name: '设置分区', exact: true }).getByRole('button', { name: '上架目标', exact: true }).click();
+        await f.page.locator('input[name="releaseTarget"][value="app-store"]').check();
+      }
       gate.resolve();
       await expect.poll(() => f.requests(fault.method, fault.path).filter(r => new URLSearchParams(r.query).get('project') === t_PROJECT_ROOT && !r.response).length, { message: "SC-SETTING-18 配置读取保存迟到成功与错误矩阵：() => f.requests(fault.method, fault.path).filter(r => new URLSearchParams(r.query).get('project') === t_PROJE" }).toBe(0);
       await expect(f.page.locator('#homepageProductId'), `${mode}/${fail}迟到不能覆盖新项目草稿`).toHaveValue('new-project-draft');
@@ -530,6 +532,7 @@ test('SC-SETTING-18 配置读取保存迟到成功与错误矩阵', async t => {
       await expect(f.page.locator('.homepage'), "SC-SETTING-18 配置读取保存迟到成功与错误矩阵：f.page.locator('.homepage')").not.toContainText('旧项目配置错误'); await expect(f.page.locator('.release-target'), "SC-SETTING-18 配置读取保存迟到成功与错误矩阵：f.page.locator('.release-target')").not.toContainText('旧项目配置错误');
       await expect(f.page.locator('.release-target'), "SC-SETTING-18 配置读取保存迟到成功与错误矩阵：f.page.locator('.release-target')").not.toContainText('未检测到 ASC 凭据');
       await expect(f.page.locator('#homepageSave'), "SC-SETTING-18 配置读取保存迟到成功与错误矩阵：f.page.locator('#homepageSave')").toBeEnabled(); await expect(f.page.locator('#rtSave'), "SC-SETTING-18 配置读取保存迟到成功与错误矩阵：f.page.locator('#rtSave')").toBeEnabled();
+      await f.page.getByRole('navigation', { name: '设置分区', exact: true }).getByRole('button', { name: '官网配置', exact: true }).click();
       await f.page.locator('#homepageSave').click(); await expect(f.page.locator('#homepageStatus'), "SC-SETTING-18 配置读取保存迟到成功与错误矩阵：f.page.locator('#homepageStatus')").toContainText('已保存');
       assert.equal(new URLSearchParams(f.requests('POST', '/api/build-publish/config').at(-1).query).get('project'), f_SECOND_ROOT, '后续保存必须属于新项目');
     } finally { gate.resolve(); }
@@ -568,7 +571,7 @@ test('SC-SETTING-21 官网配置校验拒绝与修订幂等', async t => {
   const configOnDisk = () => JSON.parse(f.environment.fs.readTextFile(t_CONFIG_FILE));
   const { t_openSettings } = await import('../../lib/setting_util.mjs');
   // 输入：既有有效配置（revision 3）
-  const f = await t_openSettings(t, { seed(fs) { t_seedHomepageData(fs); } });
+  const f = await t_openSettings(t, { seed(fs) { t_seedHomepageData(fs); }, panel: '官网配置' });
   const rootInput = f.page.locator('#homepageRoot');
   // 预期 1：相对路径保存被拒，配置文件原样（有效值不被覆盖）
   await rootInput.fill('relative/path');

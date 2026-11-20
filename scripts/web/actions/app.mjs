@@ -1094,11 +1094,12 @@ function f_createAppActions(components) {
   function i_cxModelInfo(modelId) {
     return window.ATBActions.tasks.cxModelInfo({ state }, modelId); // 模型目录查询归任务域（薄壳）
   }
-  async function i_saveTaskSettings(enabled, status, busy, litenviEnabled = false) {
+  // REQ-20261031-001：litenvi 是否引入改由项目清单推导，保存面只剩完善流转开关。
+  async function i_saveTaskSettings(enabled, status, busy) {
     const project = state.project, tasks = state.tasks;
     busy(true);
     try {
-      await window.ATBActions.settings.saveTaskSettingsFlow({ state }, { refine: { autoPlanAfterDone: !!enabled }, litenvi: { enabled: litenviEnabled === true } });
+      await window.ATBActions.settings.saveTaskSettingsFlow({ state }, { refine: { autoPlanAfterDone: !!enabled } });
       if (state.project !== project || state.tasks !== tasks)
         return;
       status('已保存，仅对后续启动的任务生效');
@@ -2162,7 +2163,7 @@ function f_createAppActions(components) {
     return poll();
   }
   function taskSettingsModel(settings = state.tasks.settings) {
-    return { loading: !!state.tasks.loading, error: state.tasks.error, autoPlan: settings?.refine?.autoPlanAfterDone === true, litenviEnabled: settings?.litenvi?.enabled === true };
+    return { loading: !!state.tasks.loading, error: state.tasks.error, autoPlan: settings?.refine?.autoPlanAfterDone === true };
   }
   function beginNewForm(type, alreadyOpen) {
     if (!canOpenNewForm() || alreadyOpen) return null;

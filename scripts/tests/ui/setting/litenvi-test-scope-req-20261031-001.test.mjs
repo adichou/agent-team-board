@@ -1,26 +1,28 @@
-// 通过设置页和 Agent CLI 核验开启后的测试范围要求，以及默认关闭的兼容行为。
+// 通过项目清单引入状态和 Agent CLI 核验开启后的测试范围要求，以及未引入时的兼容行为（REQ-20261031-001 去配置化）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { t_openBoard, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lib/lite-board.mjs';
 import { t_createMockAgent, t_hookPluginRoot } from '../../lib/mock-agent.mjs';
 
+// 私有：装配 Node 项目清单——dependencies 声明 litenvi-node 即视为引入。
+const f_seedNodeProject = (enabled) => (fs) => {
+  fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, JSON.stringify({
+    name: 'node-app', version: '1.0.0',
+    ...(enabled ? { dependencies: { 'litenvi-node': '^1.0.0' } } : { dependencies: { express: '^4.0.0' } }),
+  }));
+};
+
 /**
- * 场景：用户选择是否引入 litenvi 后，开发主调度和领取规范明确对应的测试范围。
- * 输入：【文件】Node 项目与一条 planned 需求；【界面】分别关闭、开启 litenvi 并保存；【Agent】创建和领取开发任务。
- * 预期：开启明确无需运行全量用例，同时保留 lint 与本单测试要求；关闭不增加全量豁免。
+ * 场景：清单引入 litenvi-node 后，开发主调度和领取规范明确对应的测试范围。
+ * 输入：【文件】Node 项目与一条 planned 需求；【文件】分别未引入、引入 litenvi-node；【Agent】创建和领取开发任务。
+ * 预期：引入后明确无需运行全量用例，同时保留 lint 与本单测试要求；未引入不增加全量豁免。
  * 单号：REQ-20261031-001。
  */
-test('SC-LITENVI-SCOPE-01 开启后明确无需运行全量用例', async function testLitenviExplicitTestScope(t) {
-  // 输入：两个独立内存世界分别验证关闭和开启。
+test('SC-LITENVI-SCOPE-01 引入后明确无需运行全量用例', async function testLitenviExplicitTestScope(t) {
+  // 输入：两个独立内存世界分别验证未引入和引入。
   for (const enabled of [false, true]) {
-    const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'planned' })], seed(fs) {
-      fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
-    } }));
-    await f.page.locator('.view-tab[data-view="settings"]').click();
-    await f.page.locator('#tsLitenvi').selectOption(String(enabled));
-    await f.page.locator('#tsSave').click();
-    await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
+    const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'planned' })], seed: f_seedNodeProject(enabled) }));
     const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
     const batch = await agent.json(['batch', 'create']);
     const run = await agent.json(['batch', 'next', '--by', 'litenvi-test-scope']);
@@ -28,30 +30,24 @@ test('SC-LITENVI-SCOPE-01 开启后明确无需运行全量用例', async functi
 
     // 预期 1：两处真正交付给执行者的文本遵循同一范围。
     if (enabled) {
-      assert.match(batch.prompt, /只运行 lint 静态扫描和本需求或 Bug 所涉及的测试用例，无需运行全量用例/, '开启后的主调度应明确无需全量，仅运行 lint 和本单测试');
-      assert.match(spec, /只运行 lint 静态扫描和本需求或 Bug 所涉及的测试用例，无需运行全量用例/, '开启后的开发执行规范应明确无需全量，仅运行 lint 和本单测试');
+      assert.match(batch.prompt, /只运行 lint 静态扫描和本需求或 Bug 所涉及的测试用例，无需运行全量用例/, '引入后的主调度应明确无需全量，仅运行 lint 和本单测试');
+      assert.match(spec, /只运行 lint 静态扫描和本需求或 Bug 所涉及的测试用例，无需运行全量用例/, '引入后的开发执行规范应明确无需全量，仅运行 lint 和本单测试');
     } else {
-      assert.doesNotMatch(batch.prompt, /无需运行全量用例/, '关闭时主调度不能获得全量测试豁免');
-      assert.doesNotMatch(spec, /无需运行全量用例/, '关闭时开发执行规范不能获得全量测试豁免');
+      assert.doesNotMatch(batch.prompt, /无需运行全量用例/, '未引入时主调度不能获得全量测试豁免');
+      assert.doesNotMatch(spec, /无需运行全量用例/, '未引入时开发执行规范不能获得全量测试豁免');
     }
   }
 });
 
 /**
- * 场景：开启 litenvi 后，AI 分析领取规格变更需求时收到受影响用例说明与直接修订要求。
- * 输入：【文件】Node 项目与一条 accepted 需求；【界面】开启 litenvi；【Agent】创建并领取分析任务。
+ * 场景：引入 litenvi 后，AI 分析领取规格变更需求时收到受影响用例说明与直接修订要求。
+ * 输入：【文件】引入 litenvi-node 的 Node 项目与一条 accepted 需求；【Agent】创建并领取分析任务。
  * 预期：主调度与领取指令要求先在用例文档说明影响，再直接修改受影响用例。
  * 单号：REQ-20261031-001。
  */
 test('SC-LITENVI-SCOPE-02 分析说明规格影响并直接修改用例', async function testAnalysisRevisesAffectedCases(t) {
-  // 输入：从真实设置入口开启后创建分析任务。
-  const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' })], seed(fs) {
-    fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
-  } }));
-  await f.page.locator('.view-tab[data-view="settings"]').click();
-  await f.page.locator('#tsLitenvi').selectOption('true');
-  await f.page.locator('#tsSave').click();
-  await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
+  // 输入：清单引入 litenvi 后创建分析任务。
+  const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' })], seed: f_seedNodeProject(true) }));
   const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
   const batch = await agent.json(['refine', 'create']);
   const run = await agent.json(['refine', 'next', '--by', 'analysis-case-impact']);
@@ -66,20 +62,14 @@ test('SC-LITENVI-SCOPE-02 分析说明规格影响并直接修改用例', async 
 });
 
 /**
- * 场景：开启 litenvi 后，AI 开发收到禁止篡改用例与 lint 规则的明确约束。
- * 输入：【文件】Node 项目与一条 planned 需求；【界面】开启 litenvi；【Agent】创建并领取开发任务。
+ * 场景：引入 litenvi 后，AI 开发收到禁止篡改用例与 lint 规则的明确约束。
+ * 输入：【文件】引入 litenvi-node 的 Node 项目与一条 planned 需求；【Agent】创建并领取开发任务。
  * 预期：主调度与 worker 规范均禁止为通过而删改用例、调整 lint 规则；用例问题返回分析处理。
  * 单号：REQ-20261031-001。
  */
 test('SC-LITENVI-SCOPE-03 开发不得删改用例或修改lint规则换取通过', async function testDevelopmentPreservesCasesAndLint(t) {
-  // 输入：从真实设置入口开启后创建开发任务。
-  const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'planned' })], seed(fs) {
-    fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
-  } }));
-  await f.page.locator('.view-tab[data-view="settings"]').click();
-  await f.page.locator('#tsLitenvi').selectOption('true');
-  await f.page.locator('#tsSave').click();
-  await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
+  // 输入：清单引入 litenvi 后创建开发任务。
+  const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'planned' })], seed: f_seedNodeProject(true) }));
   const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
   const batch = await agent.json(['batch', 'create']);
   const run = await agent.json(['batch', 'next', '--by', 'development-integrity']);
@@ -94,25 +84,19 @@ test('SC-LITENVI-SCOPE-03 开发不得删改用例或修改lint规则换取通�
   // 预期 2：用例问题归分析修订，开发不再被指示自行补齐或删改已确认用例。
   assert.match(spec, /用例缺失.*先返回 AI 分析阶段.*用例修订.*继续开发/, '用例缺失或规格不一致应先返回分析修订后再开发');
   assert.doesNotMatch(spec, /缺失或不完整的用例先补齐并跑红/, '开发执行规范不能残留自行补齐用例的旧要求');
-  assert.doesNotMatch(spec, /test-cases\.md 补用例跑红|先补用例跑红/, '开启后的开发规范不能继续指示开发执行者修改用例');
+  assert.doesNotMatch(spec, /test-cases\.md 补用例跑红|先补用例跑红/, '引入后的开发规范不能继续指示开发执行者修改用例');
 });
 
 /**
- * 场景：开启 litenvi 后，两阶段任务指向可直接读取的各自技能文件；关闭保持原提示词。
- * 输入：【文件】Node 项目、accepted 需求和 planned Bug；【界面】分别关闭、开启 litenvi；【Agent】创建并领取两阶段任务。
- * 预期：分析引用 litenvi-refine，开发引用 litenvi-dev，路径来自当前插件且文件可读；关闭不新增技能指令。
+ * 场景：引入 litenvi 后，两阶段任务指向可直接读取的各自技能文件；未引入保持原提示词。
+ * 输入：【文件】Node 项目、accepted 需求和 planned Bug；【文件】分别未引入、引入 litenvi-node；【Agent】创建并领取两阶段任务。
+ * 预期：分析引用 litenvi-refine，开发引用 litenvi-dev，路径来自当前插件且文件可读；未引入不新增技能指令。
  * 单号：REQ-20261031-001。
  */
 test('SC-LITENVI-SCOPE-04 按阶段接入可读取的技能入口', async function testLitenviPhaseSkillEntrypoints(t) {
-  // 输入：从真实页面保存模式，实际创建、领取任务。
+  // 输入：清单实际引入状态驱动任务装配，创建并领取任务。
   for (const enabled of [false, true]) {
-    const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' }), t_item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed(fs) {
-      fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
-    } }));
-    await f.page.locator('.view-tab[data-view="settings"]').click();
-    await f.page.locator('#tsLitenvi').selectOption(String(enabled));
-    await f.page.locator('#tsSave').click();
-    await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
+    const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' }), t_item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed: f_seedNodeProject(enabled) }));
     const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
     const analysis = await agent.json(['refine', 'create']);
     const analysisRun = await agent.json(['refine', 'next', '--by', 'skill-analysis']);
@@ -131,27 +115,21 @@ test('SC-LITENVI-SCOPE-04 按阶段接入可读取的技能入口', async functi
       assert.doesNotThrow(() => f.environment.fs.readTextFile(refinePath), undefined, '分析提示词引用的技能文件必须可读取');
       assert.doesNotThrow(() => f.environment.fs.readTextFile(devPath), undefined, '开发提示词引用的技能文件必须可读取');
     } else {
-      assert.doesNotMatch(analysis.prompt, /litenvi-refine skill：/, '关闭时分析不能新增 litenvi 技能要求');
-      assert.doesNotMatch(development.prompt + spec, /litenvi-dev skill：/, '关闭时开发及执行规范不能新增 litenvi 技能要求');
+      assert.doesNotMatch(analysis.prompt, /litenvi-refine skill：/, '未引入时分析不能新增 litenvi 技能要求');
+      assert.doesNotMatch(development.prompt + spec, /litenvi-dev skill：/, '未引入时开发及执行规范不能新增 litenvi 技能要求');
     }
   }
 });
 
 /**
  * 场景：litenvi 分析任务按背景、痛点、规格顺序完善，并对缺失用户信息发起引导。
- * 输入：【文件】Node 项目与 accepted 需求；【界面】开启 litenvi；【Agent】创建和领取分析任务。
+ * 输入：【文件】引入 litenvi-node 的 Node 项目与 accepted 需求；【Agent】创建和领取分析任务。
  * 预期：两个入口要求引导补充、正常流程先于异常流程、提供界面设计，再按规格维度统计和分组用例。
  * 单号：REQ-20261031-001。
  */
 test('SC-LITENVI-SCOPE-05 分析三段式及规格到用例的顺序', async function testStructuredAnalysisInstructions(t) {
-  // 输入：真实保存设置后读取实际交付的分析指令。
-  const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' })], seed(fs) {
-    fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
-  } }));
-  await f.page.locator('.view-tab[data-view="settings"]').click();
-  await f.page.locator('#tsLitenvi').selectOption('true');
-  await f.page.locator('#tsSave').click();
-  await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
+  // 输入：清单引入 litenvi 后读取实际交付的分析指令。
+  const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' })], seed: f_seedNodeProject(true) }));
   const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
   const batch = await agent.json(['refine', 'create']);
   const run = await agent.json(['refine', 'next', '--by', 'structured-analysis']);
@@ -184,13 +162,7 @@ test('SC-LITENVI-SCOPE-06 三段式正文与界面演示检查兼容', async fun
     t_item(5, { id: ids[4], type: 'bug', status: 'accepted', docs: { 'README.md': complete.replace('# 条目', '# 导出按钮反馈缺失') } }),
     t_item(6, { status: 'accepted', docs: { 'README.md': complete.replace('用户反馈空记录时没有明确退出结果，无法区分无数据与执行失败。', '（待补充）') } }),
     t_item(7, { status: 'accepted', docs: { 'README.md': complete.split('## 规格')[0] + '## 规格\n### 正常流程\n（待补充）\n### 异常流程\n（待补充）\n' } }),
-  ], seed(fs) {
-    fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, '{"name":"node-app"}');
-  } }));
-  await f.page.locator('.view-tab[data-view="settings"]').click();
-  await f.page.locator('#tsLitenvi').selectOption('true');
-  await f.page.locator('#tsSave').click();
-  await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
+  ], seed: f_seedNodeProject(true) }));
   const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
   await agent.json(['refine', 'create']);
   const observations = new Map();

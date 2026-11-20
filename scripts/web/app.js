@@ -4025,27 +4025,17 @@ if (reqSortSel) {
 /* ---------- 设置模块（REQ-20260907-004；BUG-20260909-002 精简：模型/强度配置与运行环境检查移除） ---------- */
 
 function f_taskSettingsHtml(ts) {
-  const { autoPlan, litenviEnabled } = f_applicationActions().app.taskSettingsModel(ts);
+  const { autoPlan } = f_applicationActions().app.taskSettingsModel(ts);
   return `
     <section class="cx-config task-settings">
-      <h4>批量任务</h4>
-      <p class="muted small">两类批量任务均为子代理模式，子代理模型跟随主调度会话；保存仅对后续新任务生效。</p>
       <div class="ts-block">
-        <label class="field-inline" title="开启后完善完成即自动移入计划；默认关闭＝人工移入计划。">
+        <label class="field-inline">
           <input type="checkbox" id="tsAutoPlan" aria-label="完善完成后自动转入计划"${autoPlan ? ' checked' : ''}> 完善完成后自动转入计划
         </label>
         <p class="muted small" style="margin:2px 0 0">开启后完善完成即自动移入计划；默认关闭＝人工移入计划。</p>
       </div>
-      <div class="ts-block">
-        <label class="field-inline" for="tsLitenvi">是否引入 litenvi 依赖</label>
-        <select id="tsLitenvi" aria-label="是否引入 litenvi 依赖">
-          <option value="false"${!litenviEnabled ? ' selected' : ''}>否</option>
-          <option value="true"${litenviEnabled ? ' selected' : ''}>是</option>
-        </select>
-        <p class="muted small" style="margin:2px 0 0">默认否。开启后，AI 分析按 Node.js / Swift 技术栈引入 litenvi-node / litenvi-swift 并编写 Blackbox 测试；AI 开发以 lint 和本单用例通过为目标。</p>
-      </div>
       <div class="dep-toolbar">
-        <button type="button" class="btn primary" id="tsSave">保存批量任务设置</button>
+        <button type="button" class="btn primary" id="tsSave">保存</button>
         <span class="muted small" id="tsStatus" role="status">已加载设置</span>
       </div>
     </section>`;
@@ -4056,14 +4046,12 @@ function f_taskSettingsAreaHtml() {
   if (model.loading) {
     return `
     <section class="cx-config task-settings" aria-busy="true">
-      <h4>批量任务</h4>
       <p class="muted small">正在加载任务设置…</p>
     </section>`;
   }
   if (model.error) {
     return `
     <section class="cx-config task-settings">
-      <h4>批量任务</h4>
       <div class="notice err">任务设置加载失败：${f_esc(model.error)} <button type="button" class="btn small" id="tsRetry">重试</button></div>
     </section>`;
   }
@@ -4071,50 +4059,17 @@ function f_taskSettingsAreaHtml() {
   return f_taskSettingsHtml(ts);
 }
 
-// 规则含义、必选身份和草稿均来自 action；View 仅装配控件与提交用户选择。
-function f_eslintRulesAreaHtml(mandatoryOpen = false) {
-  const d = f_applicationActions().settings.eslintRulesPresentation();
-  if (!d.loaded) return `<section class="cx-config eslint-rules" id="eslintRules"><h4>JavaScript ESLint 规则</h4>${d.error ? `<div class="notice err">${f_esc(d.error)} <button class="btn small" id="eslintRulesRetry">重试</button></div>` : '<p class="muted small">正在加载规则…</p>'}</section>`;
-  if (!d.applicable) return '<section class="cx-config eslint-rules" id="eslintRules"><h4>JavaScript ESLint 规则</h4><p class="muted small">仅适用于 JavaScript 项目；Swift 保持现有设置。</p></section>';
-  // 私有：将同一目录中的规则绘制为统一卡片，选择状态仍由 action 提供。
-  const f_row = rule => `<div class="rule-card" data-rule-row="${f_esc(rule.id)}">
-    <label class="field-inline"><input type="checkbox" data-rule="${f_esc(rule.id)}" aria-label="${f_esc(rule.id)}"${!rule.testRelated || d.testRules[rule.id] ? ' checked' : ''}${!rule.testRelated || d.busy ? ' disabled' : ''}><span class="rule-title">${f_esc(rule.title)}</span><span class="rule-badge">${rule.testRelated ? '可选' : '必选'}</span></label>
-    <code class="rule-id">${f_esc(rule.id)}</code><p class="muted small rule-description">${f_esc(rule.description)}</p></div>`;
-  const optional = d.rules.filter(rule => rule.testRelated);
-  const mandatory = d.rules.filter(rule => !rule.testRelated);
-  return `<section class="cx-config eslint-rules" id="eslintRules"><h4>JavaScript ESLint 规则</h4><p class="muted small">非测试规则必须开启；测试规则可按项目选择，默认保留全部开启。保存后同步项目分析和开发技能。</p>
-    <div class="rule-group-heading"><h5>测试规则</h5><span class="muted small">可按项目选择</span></div>
-    <div class="rule-grid" id="eslintOptionalRules">${optional.map(f_row).join('')}</div>
-    <details class="rule-mandatory" id="eslintMandatoryRules"${mandatoryOpen ? ' open' : ''}>
-      <summary><span>查看必选规则</span><span class="rule-count">${mandatory.length}</span><span class="muted small">始终启用</span></summary>
-      <div class="rule-grid">${mandatory.map(f_row).join('')}</div>
-    </details>
-    <div class="dep-toolbar"><button class="btn primary" id="eslintRulesSave"${d.busy ? ' disabled' : ''}>${d.busy ? '保存中…' : '保存规则设置'}</button><span id="eslintRulesStatus" role="status" class="${d.error ? 'notice err' : 'muted small'}">${f_esc(d.error || d.message)}</span></div></section>`;
-}
-
-function f_gitWorkflowDescHtml(mainBranch) {
-  const mb = f_esc(f_applicationActions().app.mainBranchLabel(mainBranch));
-  return `
-      <p class="muted small" style="margin:0 0 2px">采用 dev + main 双分支协作：</p>
-      <ul class="muted small" style="margin:2px 0 4px;padding-left:18px">
-        <li>dev 分支承载需求设计、开发和测试；<span>${mb}</span> 分支承载版本构建，发布构建物。</li>
-        <li>每个需求或 Bug 单开发完自动提交到本地（仅本地分支操作，不 push）。</li>
-      </ul>`;
-}
-
 function f_gitWorkflowAreaHtml() {
   const { g, d, onDev, switchDisabled, notRepo: missingRepo } = f_applicationActions().app.gitWorkflowModel();
   if (g.loading) {
     return `
     <section class="cx-config git-workflow" aria-busy="true">
-      <h4>Git 工作流</h4>
       <p class="muted small">正在获取 Git 状态…</p>
     </section>`;
   }
   if (g.error) {
     return `
     <section class="cx-config git-workflow">
-      <h4>Git 工作流</h4>
       <div class="notice err">Git 状态加载失败：${f_esc(g.error)} <button type="button" class="btn small" id="gwRetry">重试</button></div>
     </section>`;
   }
@@ -4129,8 +4084,6 @@ function f_gitWorkflowAreaHtml() {
     : '';
   return `
     <section class="cx-config git-workflow">
-      <h4>Git 工作流</h4>
-      ${f_gitWorkflowDescHtml(d.mainBranch)}
       ${notRepo}
       <div class="ts-block"><p style="margin:2px 0 0">${statusLine}</p></div>
       <div class="dep-toolbar">
@@ -4145,17 +4098,21 @@ window.addEventListener('atb:publish-settings', (event) => {
   f_applicationActions().settings.receivePublishSettings(event.detail);
 });
 function f_homepageSettingsHtml() {
-  const { name, description, architectureDescription, rootDirectory, projectId, project, valuesVersion, loading, disabled, saveLabel, retryHidden, returnAvailable, message } = f_applicationActions().settings.homepagePresentation();
-  return `<section class="cx-config homepage" data-project="${f_esc(project)}" data-values-version="${valuesVersion}"><h4>${f_esc(name)}</h4>
-    <p>${f_esc(description)}</p>
+  const { description, architectureDescription, rootDirectory, projectId, project, valuesVersion, loading, disabled, saveLabel, retryHidden, returnAvailable, message } = f_applicationActions().settings.homepagePresentation();
+  return `<section class="cx-config homepage" data-project="${f_esc(project)}" data-values-version="${valuesVersion}">
     <p role="status" id="homepageLoading"${loading ? '' : ' hidden'}>正在读取官网配置…</p>
     <label class="field">官网仓库根目录<input id="homepageRoot" value="${f_esc(rootDirectory)}" placeholder="完整绝对路径"${disabled ? ' disabled' : ''}></label>
     <label class="field">官网产品 id 映射（当前项目）<input id="homepageProductId" value="${f_esc(projectId)}" placeholder="留空＝默认取项目目录名"${disabled ? ' disabled' : ''}></label>
-    <p>${f_esc(architectureDescription)}</p>
-    <button type="button" class="btn primary" id="homepageSave"${disabled ? ' disabled' : ''}>${saveLabel}</button>
-    <button type="button" class="btn" id="homepageRetry"${retryHidden ? ' hidden' : ''}>重新读取</button>
-    ${returnAvailable ? '<button type="button" class="btn" id="homepageReturn">返回发布</button>' : ''}
-    <p role="status" id="homepageStatus">${f_esc(message)}</p></section>`;
+    <details class="settings-fold"><summary>官网仓库同步机制说明</summary>
+      <p class="muted small" style="margin:6px 0 0">${f_esc(description)}</p>
+      <p class="muted small" style="margin:4px 0 0">${f_esc(architectureDescription)}</p>
+    </details>
+    <div class="dep-toolbar">
+      <button type="button" class="btn primary" id="homepageSave"${disabled ? ' disabled' : ''}>${saveLabel}</button>
+      <button type="button" class="btn" id="homepageRetry"${retryHidden ? ' hidden' : ''}>重新读取</button>
+      ${returnAvailable ? '<button type="button" class="btn" id="homepageReturn">返回发布</button>' : ''}
+      <span role="status" id="homepageStatus" class="muted small">${f_esc(message)}</span>
+    </div></section>`;
 }
 function f_bindHomepageSettings(view) {
   const section = view.querySelector('.homepage');
@@ -4202,46 +4159,55 @@ function f_dispatchSettingsAreaHtml() {
 
 function f_paintSettingsView(view) {
   // 保留输入框自身的内容；其他分区重绘时不建立或同步输入草稿。
+  // REQ-20261031-001：左栏分类 + 单屏面板——点按切换当前面板，不做长页锚点滚动；
+  // 重绘（保存、重试、单选变更）保持用户所在面板不弹回；代码规范不再提供界面配置
+  // （规则以项目 eslint.config.mjs 接线为准）。
   const homepage = view.querySelector('.homepage');
-  const mandatoryOpen = view.querySelector('#eslintMandatoryRules')?.open === true;
+  const currentPanel = view.querySelector('.settings-panel:not([hidden])')?.id;
   view.innerHTML = `
     <div class="drawer-body settings-body">
-      <header class="settings-header"><div><h2>设置</h2><p>管理当前项目的任务流程、代码规范与发布配置。</p></div><code class="settings-project" title="${f_esc(state.project)}">${f_esc(state.project)}</code></header>
       <div class="settings-layout">
         <nav class="settings-nav" aria-label="设置分区">
-          <p class="settings-nav-label">快速定位</p>
-          <a href="#settings-automation" aria-label="任务流程"><span>任务流程</span><small>自动流转与测试依赖</small></a>
-          <a href="#settings-quality" aria-label="代码规范"><span>代码规范</span><small>规则选择与 AI 指引</small></a>
-          <a href="#settings-publishing" aria-label="发布与官网"><span>发布与官网</span><small>发布目标与官网仓库</small></a>
-          <a href="#settings-maintenance" aria-label="项目维护"><span>项目维护</span><small>分支协作与数据布局</small></a>
+          <button type="button" class="settings-nav-item" data-panel="settings-flow">任务流程</button>
+          <button type="button" class="settings-nav-item" data-panel="settings-target">上架目标</button>
+          <button type="button" class="settings-nav-item" data-panel="settings-homepage">官网配置</button>
+          <button type="button" class="settings-nav-item" data-panel="settings-git">Git 工作流</button>
+          <button type="button" class="settings-nav-item" data-panel="settings-layout">数据布局</button>
         </nav>
-        <div class="settings-content">
-          <section class="settings-section" id="settings-automation" aria-labelledby="settingsAutomationTitle">
-            <header><h3 id="settingsAutomationTitle">任务流程</h3><p>配置批量任务的流转与测试依赖。</p></header>
-            <div class="settings-cards">${f_dispatchSettingsAreaHtml()}${f_taskSettingsAreaHtml()}</div>
-          </section>
-          <section class="settings-section" id="settings-quality" aria-labelledby="settingsQualityTitle">
-            <header><h3 id="settingsQualityTitle">代码规范</h3><p>按项目选择测试规则，并同步分析和开发技能。</p></header>
-            <div class="settings-cards">${f_eslintRulesAreaHtml(mandatoryOpen)}</div>
-          </section>
-          <section class="settings-section" id="settings-publishing" aria-labelledby="settingsPublishingTitle">
-            <header><h3 id="settingsPublishingTitle">发布与官网</h3><p>配置发布目标和产品官网的关联信息。</p></header>
-            <div class="settings-cards settings-cards-pair">${f_homepageSettingsHtml()}${f_releaseTargetSettingsHtml()}</div>
-          </section>
-          <section class="settings-section" id="settings-maintenance" aria-labelledby="settingsMaintenanceTitle">
-            <header><h3 id="settingsMaintenanceTitle">项目维护</h3><p>查看分支协作方式与项目数据布局。</p></header>
-            <div class="settings-cards settings-cards-pair">${f_gitWorkflowAreaHtml()}${f_layoutMigrationAreaHtml()}</div>
-          </section>
+        <div class="settings-panels">
+          <section class="settings-panel" id="settings-flow" hidden>${f_dispatchSettingsAreaHtml()}${f_taskSettingsAreaHtml()}</section>
+          <section class="settings-panel" id="settings-target" hidden>${f_releaseTargetSettingsHtml()}</section>
+          <section class="settings-panel" id="settings-homepage" hidden>${f_homepageSettingsHtml()}</section>
+          <section class="settings-panel" id="settings-git" hidden>${f_gitWorkflowAreaHtml()}</section>
+          <section class="settings-panel" id="settings-layout" hidden>${f_layoutMigrationAreaHtml()}</section>
         </div>
       </div>
     </div>`;
+  const activeId = currentPanel && view.querySelector(`[data-panel="${currentPanel}"]`) ? currentPanel : 'settings-flow';
+  view.querySelectorAll('.settings-nav-item').forEach((btn) => {
+    if (btn.dataset.panel === activeId) btn.setAttribute('aria-current', 'true');
+    else btn.removeAttribute('aria-current');
+  });
+  view.querySelectorAll('.settings-panel').forEach((panel) => { panel.hidden = panel.id !== activeId; });
   const nextHomepage = view.querySelector('.homepage');
   if (homepage && homepage.dataset.project === nextHomepage.dataset.project
       && homepage.dataset.valuesVersion === nextHomepage.dataset.valuesVersion) nextHomepage.replaceWith(homepage);
   f_renderHomepageSettingsStatus(view);
+  f_bindSettingsNav(view);
   f_bindSettingsView(view);
   f_bindHomepageSettings(view);
   f_bindReleaseTargetSettings(view);
+}
+
+// 私有：左栏分类切换——只翻 hidden 与激活态，不重绘面板（未保存草稿天然保留）。
+function f_bindSettingsNav(view) {
+  for (const btn of view.querySelectorAll('.settings-nav-item')) btn.addEventListener('click', () => {
+    for (const item of view.querySelectorAll('.settings-nav-item')) {
+      if (item === btn) item.setAttribute('aria-current', 'true');
+      else item.removeAttribute('aria-current');
+    }
+    for (const panel of view.querySelectorAll('.settings-panel')) panel.hidden = panel.id !== btn.dataset.panel;
+  });
 }
 
 const releaseTargetSettings = {};
@@ -4250,14 +4216,17 @@ function f_releaseTargetSettingsHtml() {
   const opt = (val, label, desc) => `
       <label class="rt-opt"><input type="radio" name="releaseTarget" value="${val}"${rt.value === val ? ' checked' : ''}${disabled ? ' disabled' : ''}>
         <span class="rt-opt-body"><strong>${label}</strong><span class="muted small">${desc}</span></span></label>`;
-  return `<section class="cx-config release-target"><h4>上架目标</h4>
-    <p class="muted small">当前项目的上架目标位置（按项目保存，保存后版本计划页签与发布检查即时按新目标生效）。</p>
+  return `<section class="cx-config release-target">
     ${loading ? '<p role="status">正在读取上架目标…</p>' : ''}
-    <div class="rt-opts">
-      ${opt('app-store', 'App Store', '版本计划变为六步（「文档合并」后插入「内测」）；发布页出现上架区域，发布检查增加「ASC 上架状态」检测项（已上线才通过）')}
-      ${opt('none', '不涉及', '版本计划保持五步，发布页无上架区域、发布检查与现状一致（默认）')}
-    </div>
     ${credentialsMissing ? '<p class="muted small">⚠ 未检测到 ASC 凭据（~/.appstoreconnect/config.json）：目标为 App Store 时，内测与上架前需先完成配置（凭据内容不会进入看板数据或日志）。</p>' : ''}
+    <div class="rt-opts">
+      ${opt('app-store', 'App Store', '启用内测与上架检查流程')}
+      ${opt('none', '不涉及', '保持五步版本计划（默认）')}
+    </div>
+    <details class="settings-fold"><summary>各目标的具体影响</summary>
+      <p class="muted small" style="margin:6px 0 0">App Store：版本计划变为六步（「文档合并」后插入「内测」）；发布页出现上架区域，发布检查增加「ASC 上架状态」检测项（已上线才通过）。</p>
+      <p class="muted small" style="margin:4px 0 0">不涉及：版本计划保持五步，发布页无上架区域，发布检查与现状一致。</p>
+    </details>
     <div class="dep-toolbar">
       <button type="button" class="btn primary" id="rtSave"${disabled ? ' disabled' : ''}>${rt.busy ? '保存中…' : '保存'}</button>
       ${rt.error ? '<button type="button" class="btn" id="rtRetry">重新读取</button>' : ''}
@@ -4283,14 +4252,12 @@ function f_layoutMigrationAreaHtml() {
   if (l.loading) {
     return `
     <section class="cx-config layout-migration" aria-busy="true">
-      <h4>数据布局迁移</h4>
       <p class="muted small">正在检测数据布局…</p>
     </section>`;
   }
   if (l.error) {
     return `
     <section class="cx-config layout-migration">
-      <h4>数据布局迁移</h4>
       <div class="notice err">布局检测失败：${f_esc(l.error)} <button type="button" class="btn small" id="lmRetry">重试</button></div>
     </section>`;
   }
@@ -4299,8 +4266,6 @@ function f_layoutMigrationAreaHtml() {
     : `<button type="button" class="btn" id="lmMigrate" disabled>${label}</button>`;
   return `
     <section class="cx-config layout-migration">
-      <h4>数据布局迁移</h4>
-      <p class="muted small">用户数据（条目文档）在 agent-team-board/data/ 随 git 提交；应用数据（状态、账本）在 agent-team-board/runtime/ 本地留存、不进 git。</p>
       <div class="ts-block"><p style="margin:2px 0 0">${f_esc(d.hint)}</p></div>
       <div class="dep-toolbar">
         ${btn}
@@ -4318,17 +4283,10 @@ function f_bindSettingsView(view) {
   const paint = () => f_paintSettingsView(view);
   view.querySelector('#csRetry')?.addEventListener('click', () => f_applicationActions().app.retrySettingsSection('dispatch', paint));
   view.querySelector('#tsRetry')?.addEventListener('click', () => f_renderSettingsView());
-  view.querySelector('#eslintRulesSave')?.addEventListener('click', () => f_applicationActions().settings.saveEslintRules());
-  view.querySelector('#eslintRulesRetry')?.addEventListener('click', () => f_applicationActions().settings.retryEslintRules());
-  for (const input of view.querySelectorAll('#eslintRules input[data-rule]')) input.addEventListener('change', () => {
-    f_applicationActions().settings.updateEslintRule(input.dataset.rule, input.checked);
-    view.querySelector('#eslintRulesStatus').textContent = '有未保存的更改';
-  });
   const tsStatus = view.querySelector('#tsStatus'), tsSave = view.querySelector('#tsSave');
   view.querySelector('#tsAutoPlan')?.addEventListener('change', () => { if (tsStatus) tsStatus.textContent = '有未保存的更改'; });
-  view.querySelector('#tsLitenvi')?.addEventListener('change', () => { if (tsStatus) tsStatus.textContent = '有未保存的更改'; });
   tsSave?.addEventListener('click', () => f_applicationActions().app.saveTaskSettings(view.querySelector('#tsAutoPlan')?.checked,
-    (text) => { if (tsStatus) tsStatus.textContent = text; }, (busy) => { tsSave.disabled = busy; tsSave.textContent = busy ? '保存中…' : '保存批量任务设置'; }, view.querySelector('#tsLitenvi')?.value === 'true'));
+    (text) => { if (tsStatus) tsStatus.textContent = text; }, (busy) => { tsSave.disabled = busy; tsSave.textContent = busy ? '保存中…' : '保存'; }));
   for (const [id, kind] of [['#lmRetry', 'layout'], ['#gwRetry', 'git']]) view.querySelector(id)?.addEventListener('click', () => f_applicationActions().app.retrySettingsSection(kind, paint));
   const lmMigrate = view.querySelector('#lmMigrate');
   lmMigrate?.addEventListener('click', () => f_applicationActions().app.migrateDataLayout(paint, (text) => { const i_el = view.querySelector('#lmStatus'); if (i_el) i_el.textContent = text; }, (busy) => { lmMigrate.disabled = busy; }));

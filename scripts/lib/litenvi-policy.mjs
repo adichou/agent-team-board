@@ -1,11 +1,10 @@
-// 项目级 litenvi 提示词策略：关闭时逐字保留原提示词，开启时按项目清单选择依赖。
-// 保存配置只保存开关；依赖解析、安装与测试由后续 AI 任务在目标项目中执行。
+// 项目级 litenvi 提示词策略：项目清单未引入 litenvi 时逐字保留原提示词，已引入时按技术栈选择依赖。
+// 是否引入以项目清单实际声明推导（REQ-20261031-001 起不再提供看板界面开关）：
+// Node 看 package.json、Swift 看 Package.swift；依赖解析、安装与测试由后续 AI 任务在目标项目中执行。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { i_dataDirFrom } from './core-base.mjs';
 import { i_jsRuleInstructions } from './eslint-policy.mjs';
-import { i_loadTaskSettings } from './task-settings.mjs';
 
 // 私有：从项目根的清单识别支持的技术栈，混合项目保留两个栈。
 function f_detectStacks(projectRoot) {
@@ -16,15 +15,33 @@ function f_detectStacks(projectRoot) {
   return stacks;
 }
 
-// 内部：主调度、领取结果与单项执行者共用的阶段要求；JS 规则选择独立于 litenvi 开关。
+// 私有：项目是否已引入 litenvi 依赖——Node 以 package.json 的 dependencies/devDependencies
+// 声明 litenvi-node / litenvi-swift 为准；Swift 以 Package.swift 声明 litenvi-swift 为准。
+// 清单缺失或损坏一律视为未引入（不抛错，沿策略层的宽松读口径）。
+function f_litenviEnabledFromManifest(projectRoot) {
+  try {
+    const packageFile = path.join(projectRoot, 'package.json');
+    if (fs.existsSync(packageFile)) {
+      const manifest = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
+      const deps = { ...manifest.dependencies, ...manifest.devDependencies };
+      if (Object.hasOwn(deps, 'litenvi-node') || Object.hasOwn(deps, 'litenvi-swift')) return true;
+    }
+    const swiftFile = path.join(projectRoot, 'Package.swift');
+    if (fs.existsSync(swiftFile) && fs.readFileSync(swiftFile, 'utf8').includes('litenvi-swift')) return true;
+  } catch {
+    return false; // 清单读取/解析失败：按未引入处理，不在提示词装配层放大故障
+  }
+  return false;
+}
+
+// 内部：主调度、领取结果与单项执行者共用的阶段要求；JS 规则指引独立于 litenvi 引入状态。
 export function i_litenviInstructions(projectRoot, phase) {
-  const dataDir = projectRoot && i_dataDirFrom(projectRoot);
-  if (!dataDir || !i_loadTaskSettings(dataDir).litenvi.enabled) return i_jsRuleInstructions(projectRoot, phase);
+  if (!projectRoot || !f_litenviEnabledFromManifest(projectRoot)) return i_jsRuleInstructions(projectRoot);
   const stacks = f_detectStacks(projectRoot);
   const skill = phase === 'refine' ? 'litenvi-refine' : 'litenvi-dev';
   const skillPath = fileURLToPath(new URL(`../../skills/${skill}/SKILL.md`, import.meta.url));
   const lines = [
-    'litenvi 项目测试策略（本项目已开启「是否引入 litenvi 依赖」）：',
+    'litenvi 项目测试策略（项目清单已引入 litenvi 依赖）：',
     `执行前必须阅读并应用 ${skill} skill：${skillPath}`,
     '主调度须把该技能路径与本项目策略传给每个执行者；宿主未索引技能时直接读取上述文件，不能因未出现在技能列表中而跳过。',
   ];
@@ -60,15 +77,15 @@ export function i_litenviInstructions(projectRoot, phase) {
     '按项目技术栈执行实际 lint 命令与本单关联用例命令，记录命令、范围、退出码与结果；不得跳过、删除断言或缩小应覆盖的范围以换取通过。',
     '本策略以 lint 和本单关联用例通过作为 AI 开发目标，替代旧提示词中的全量测试完成目标；保留认领、上报、回执和人工验收纪律，不测量则不报告覆盖率数值。',
   );
-  return [...lines, ...i_jsRuleInstructions(projectRoot, phase)];
+  return [...lines, ...i_jsRuleInstructions(projectRoot)];
 }
 
-// 内部：附加项目阶段规则；只有 litenvi 开启时改写测试流程，已冻结 JS 快照保持原样。
+// 内部：附加项目阶段规则；只有项目清单已引入 litenvi 时改写测试流程，已冻结快照保持原样。
 export function i_applyLitenviPrompt(prompt, projectRoot, phase, instructions = null) {
   const lines = instructions ?? i_litenviInstructions(projectRoot, phase);
   if (!lines.length) return prompt;
-  if (prompt.includes('JS ESLint 项目规则（任务创建时快照）：')) return prompt;
-  if (!i_dataDirFrom(projectRoot) || !i_loadTaskSettings(i_dataDirFrom(projectRoot)).litenvi.enabled) return `${prompt}\n\n${lines.join('\n')}`;
+  if (prompt.includes('JS 项目规范（任务创建时快照）：')) return prompt;
+  if (!f_litenviEnabledFromManifest(projectRoot)) return `${prompt}\n\n${lines.join('\n')}`;
   let next = prompt;
   if (phase === 'refine') {
     next = next.replaceAll('需求只补 README：', '需求补 README 与测试用例：')

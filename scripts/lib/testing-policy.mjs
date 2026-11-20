@@ -8,7 +8,6 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { ruleCatalog, resolveTestRules } from 'atb-eslint-plugin/config.mjs';
 
 const f_POLICY_DOC_REL = 'docs/testing-policy.md';
 const f_AGENTS_REL = 'AGENTS.md';
@@ -20,11 +19,12 @@ const HASH_LINE_RE = /^<!-- body-sha256=([0-9a-f]+) -->$/;
 
 const f_onOff = (b) => (b ? '开启' : '关闭');
 
-// 规范版本：由两组配置派生（sha256 前 12 位；配置变化即版本漂移）
+// 规范版本：由两组配置派生（sha256 前 12 位；配置变化即版本漂移）。
+// eslint 设置分区随 REQ-20261031-001 代码规范去配置化下线，不再参与版本派生。
 function f_policyVersion(settings) {
   const q = settings?.quality || { enforceChangedBranch100: false };
   const d = settings?.developmentTesting || null;
-  return crypto.createHash('sha256').update(JSON.stringify({ quality: q, developmentTesting: d, ...(settings?.eslint ? { eslint: settings.eslint } : {}) })).digest('hex').slice(0, 12);
+  return crypto.createHash('sha256').update(JSON.stringify({ quality: q, developmentTesting: d })).digest('hex').slice(0, 12);
 }
 
 // 生成规范文档正文（纯函数、确定性输出）。
@@ -66,13 +66,6 @@ function f_buildTestingPolicyDoc(settings, meta = {}) {
     lines.push('  - 门禁按 covered === total 实际计数判定，不按四舍五入显示值；报告缺失 / 过期 / 未知时拒绝完成');
   }
   lines.push('');
-  if (meta.eslintRules) {
-    lines.push('## JavaScript ESLint 已选规则');
-    lines.push('');
-    lines.push('非测试规则必选，测试规则按项目设置。Swift 不受此选择影响。分析与开发读取 .agents/skills/atb-js-analysis/SKILL.md 和 .agents/skills/atb-js-development/SKILL.md；任务已有冻结快照时沿该快照。');
-    lines.push(...meta.eslintRules.map(rule => `- ${rule.id}：${rule.description}`));
-    lines.push('');
-  }
   lines.push('## 始终有效的既有规则（不随开关解除）');
   lines.push('');
   lines.push('- 测试冻结与全量测试通过门禁持续执行；本项目更严格的人工规则继续有效');
@@ -96,7 +89,6 @@ function f_buildAgentsManagedBlock(settings, meta = {}) {
     `- 项目分支覆盖率 100% 门槛：${f_onOff(quality)}`,
     `- AI 分析 / AI 开发（单项与批量）启动前读取 ${f_POLICY_DOC_REL} 并核对规范版本 version=${version}；不一致时拒绝以过期规范启动`,
   ];
-  if (meta.eslintRules) body.push('- JavaScript 分析读取 .agents/skills/atb-js-analysis/SKILL.md，开发读取 .agents/skills/atb-js-development/SKILL.md；按项目已选 ESLint 规则执行，Swift 沿用现有技能。');
   const hash = crypto.createHash('sha256').update(body.join('\n')).digest('hex');
   return [f_BLOCK_START, `<!-- version=${version} -->`, ...body, `<!-- body-sha256=${hash} -->`, f_BLOCK_END].join('\n');
 }
@@ -132,11 +124,9 @@ function f_blockIntact(block) {
 
 // 同步规范到被管理项目：返回 { status, doc: {status, path, reason?/error?}, agents: {…} }。
 // status：synced（两目标一致落盘）/ conflict（人工内容冲突，不写任何目标）/ failed（写入失败，已回滚或记录）。
+// eslint 规则段随 REQ-20261031-001 代码规范去配置化下线：规范文档不再枚举 ESLint 规则，
+// 规则以项目 eslint.config.mjs 接线为准。
 export function i_syncTestingPolicy(projectRoot, settings, meta = {}) {
-  if (settings.eslint && fs.existsSync(path.join(projectRoot, 'package.json'))) {
-    const selected = resolveTestRules(settings.eslint.testRules);
-    meta = { ...meta, eslintRules: ruleCatalog.filter(rule => !rule.testRelated || selected[rule.id]) };
-  }
   const docDesired = f_buildTestingPolicyDoc(settings, meta);
   const blockDesired = f_buildAgentsManagedBlock(settings, meta);
   const docPath = path.join(projectRoot, f_POLICY_DOC_REL);

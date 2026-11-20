@@ -15,8 +15,8 @@ test('SC-HOMEPAGE-01 初始化查看官网仓库设置', async t => {
   const { page, environment, homepageRequests } = await t_openHomepageSettings(t, { seed: t_seedHomepageData });
   const section = page.locator('#settingsView .homepage');
 
-  // 预期 1：分区说明与种子字段回显，表单可用、无错误与加载态
-  await expect(section.getByRole('heading', { name: '官网仓库', exact: true }), "分区说明与种子字段回显，表单可用、无错误与加载态：section.getByRole('heading', { name: '官网仓库', exact: true })").toBeVisible();
+  // 预期 1：分区说明与种子字段回显，表单可用、无错误与加载态（REQ-20261031-001 起分区标题由左栏分类承担）
+  await expect(section.locator('.settings-fold summary'), "分区说明与种子字段回显，表单可用、无错误与加载态：section.locator('.settings-fold summary')").toContainText('官网仓库同步机制说明');
   await expect(section, "分区说明与种子字段回显，表单可用、无错误与加载态：section").toContainText('所有项目全局共享');
   await expect(section, "分区说明与种子字段回显，表单可用、无错误与加载态：section").toContainText('Vite + Vue');
   await expect(page.getByLabel('官网仓库根目录', { exact: true }), "分区说明与种子字段回显，表单可用、无错误与加载态：page.getByLabel('官网仓库根目录', { exact: true })").toHaveValue(t_INITIAL_CONFIG.homepageRepoRoot);

@@ -7,13 +7,11 @@
 //     agents:  { refine: ['zcode','codex'], develop: ['zcode','codex'] },   // 任务启动区可见的执行 Agent
 //     models:  { refine: { zcode: { source, model, level }, codex: { source, model, level } },
 //                develop: { zcode: { source, model, level }, codex: { source, model, level } } },
-//     refine:  { autoPlanAfterDone: false },                                // 完善流转开关
-//     litenvi: { enabled: false } }                                         // 项目测试依赖开关
+//     refine:  { autoPlanAfterDone: false } }                               // 完善流转开关
 // level 缺省值（仅为手动档缺省建议，可改）：完善工作流高智能档（补需求/单说明），开发工作流一般智能档。
 
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { resolveTestRules } from 'atb-eslint-plugin/config.mjs';
 import { i_AtbError, i_writeJsonAtomic } from './core-base.mjs';
 
 const f_TASK_KINDS = ['refine', 'develop'];
@@ -371,7 +369,6 @@ function f_defaultSettings() {
     models,
     // REQ-20260909-010：完善完成后自动转入计划——默认关闭（= 手动移入计划，保持现状）
     refine: { autoPlanAfterDone: false },
-    litenvi: { enabled: false },
     // REQ-20261007-001：三组独立开关默认全关（口径见 defaultDevelopmentTesting / applyQualityPatch）
     quality: { enforceChangedBranch100: false },
     developmentTesting: f_defaultDevelopmentTesting(),
@@ -425,9 +422,8 @@ export function i_loadTaskSettings(dataDir) {
     out.quality.enforceChangedBranch100 = true;
   }
   out.developmentTesting = f_normalizeDevelopmentTesting(saved);
-  out.litenvi.enabled = saved.litenvi?.enabled === true;
-  if (saved.eslint !== undefined) out.eslint = { testRules: resolveTestRules(saved.eslint.testRules) };
-  // 未知分区（如过渡期残留的 commit）按既有口径忽略：读取不透出、保存不写回
+  // 未知分区（如过渡期残留的 commit / eslint / litenvi，随 REQ-20261031-001 去配置化下线）
+  // 按既有口径忽略：读取不透出、保存不写回
   return out;
 }
 
@@ -440,23 +436,16 @@ export function i_saveTaskSettings(dataDir, patch = {}) {
   const cur = i_loadTaskSettings(dataDir);
   const next = {
     version: 1,
-    ...(cur.eslint ? { eslint: { testRules: { ...cur.eslint.testRules } } } : {}),
     agents: { refine: [...cur.agents.refine], develop: [...cur.agents.develop] },
     models: {
       refine: { zcode: { ...cur.models.refine.zcode }, codex: { ...cur.models.refine.codex } },
       develop: { zcode: { ...cur.models.develop.zcode }, codex: { ...cur.models.develop.codex } },
     },
     refine: { ...cur.refine },
-    litenvi: { ...cur.litenvi },
     // REQ-20261007-001：三组独立开关随既有分区一并保値（合并保存不丢字段）
     quality: { ...cur.quality },
     developmentTesting: f_cloneDevelopmentTesting(cur.developmentTesting),
   };
-  if (patch.eslint !== undefined) {
-    if (!patch.eslint || typeof patch.eslint !== 'object' || Array.isArray(patch.eslint)) throw new i_AtbError('ESLint 设置必须是对象');
-    try { next.eslint = { testRules: resolveTestRules(patch.eslint.testRules) }; }
-    catch (error) { throw new i_AtbError(error.message); }
-  }
   if (patch.agents !== undefined) {
     if (!patch.agents || typeof patch.agents !== 'object') throw new i_AtbError('agents 必须是对象');
     for (const kind of f_TASK_KINDS) {
@@ -518,12 +507,6 @@ export function i_saveTaskSettings(dataDir, patch = {}) {
   }
   // REQ-20261007-001：quality / developmentTesting 局部保存（缺省保値；非法整体拒绝见两个 apply 函数）
   if (patch.quality !== undefined) f_applyQualityPatch(next, patch.quality);
-  if (patch.litenvi !== undefined) {
-    if (!patch.litenvi || typeof patch.litenvi.enabled !== 'boolean') {
-      throw new i_AtbError('litenvi.enabled 必须是布尔值');
-    }
-    next.litenvi.enabled = patch.litenvi.enabled;
-  }
   if (patch.developmentTesting !== undefined) f_applyDevelopmentTestingPatch(next, patch.developmentTesting);
   fs.mkdirSync(path.dirname(f_taskSettingsPath(dataDir)), { recursive: true });
   i_writeJsonAtomic(f_taskSettingsPath(dataDir), next);
