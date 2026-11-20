@@ -301,13 +301,8 @@ const EN = {
   '正在迁移…': 'Migrating…',
   '✓ 已迁移到新布局（条目文档进 data/，应用数据本地留存）': '✓ Migrated to the new layout (item documents in data/, application data kept locally)',
   '无需迁移': 'nothing to migrate',
-  // REQ-20260912-001 设置页「Git 工作流」详细描述（双分支协作 / 分支职责 / 自动提交）
-  '采用 dev + main 双分支协作：': 'Adopt the dev + main dual-branch workflow:',
-  // REQ-20260916-005：职责句主分支名随解析结果显示（仅 master 历史仓库为 master）——
-  // 分支名以 <span> 拆为独立文本节点，整句键拆为前后两段（默认 main 场景三段拼接与原句一致）。
-  'dev 分支承载需求设计、开发和测试；': 'The dev branch carries requirement design, development, and testing; ',
-  '分支承载版本构建，发布构建物。': 'branch carries version builds and release artifacts.',
-  '每个需求或 Bug 单开发完自动提交到本地（仅本地分支操作，不 push）。': 'Each requirement or bug item is auto-committed locally once development finishes (local branch operations only, no push).',
+  // （REQ-20260912-001 / REQ-20260916-005 的 Git 工作流职责描述句随 REQ-20261031-001 单屏面板化下线：
+  //   面板只保留状态与操作，分支协作说明由仓库文档承载，词典键同步删除。）
   // REQ-20260920-002 确认 / 执行 / 结果反馈同步改为切换导向（dev 不存在先创建再切换在正文言明）；
   // 旧初始化导向词条（正在创建并切换到… / 初始化 dev 分支？ / 初始化并切换 / 已就绪 toast）随实现移除。
   '正在切换至 dev 分支…': 'Switching to the dev branch…',

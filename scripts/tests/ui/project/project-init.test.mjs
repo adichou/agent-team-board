@@ -4,6 +4,7 @@ import { expect } from '@playwright/test';
 
 import { t_openBoard, t_BOARD_ROOT, t_PROJECT_ROOT, t_readItems, t_boardData, t_item } from '../../lib/lite-board.mjs';
 import { t_lane, t_openItem } from '../../lib/req-selectors.mjs';
+import { t_switchSettingsPanel } from '../../lib/setting_util.mjs';
 
 /**
  * 场景：空项目通过正式初始化入口建立看板及dev工作流，随后网页创建首条需求。
@@ -64,6 +65,7 @@ test('SC-PROJECT-16 Git工作流幂等与真实提交索引', async t => {
     hash = (await env.git.t_run(['rev-parse', 'HEAD'])).stdout.trim();
   } }));
   await f.page.getByRole('button', { name: '设置', exact: true }).click();
+  await t_switchSettingsPanel(f.page, 'Git 工作流');
   await expect(f.page.locator('.git-workflow'), "SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('.git-workflow')").toContainText('main');
   await expect(f.page.locator('#gwInit'), "SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('#gwInit')").toBeEnabled();
   await f.page.locator('#gwInit').click();
@@ -84,6 +86,7 @@ test('SC-PROJECT-16 Git工作流幂等与真实提交索引', async t => {
     await t_openItem(f, b.id);
     await expect(f.page.locator('#drawer .commit-hash'), "SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('#drawer .commit-hash')").toHaveCount(0);
     await f.page.getByRole('button', { name: '设置', exact: true }).click();
+    await t_switchSettingsPanel(f.page, 'Git 工作流');
     await expect(f.page.locator('#gwInit'), "SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('#gwInit')").toBeDisabled();
   }
   assert.deepEqual(f.environment.git.t_log(), commits, '索引和设置重读不得追加提交');
