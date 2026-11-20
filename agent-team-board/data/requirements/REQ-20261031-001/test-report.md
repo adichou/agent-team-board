@@ -1,13 +1,13 @@
 # 测试报告 — REQ-20261031-001 引入 ESLint 承载边界守卫：blackbox 页面黑盒禁令与 f_/pkg_ 方法隔离访问规则
 
-- 时间：2026-11-20T16:42:21.965Z
+- 时间：2026-11-20T17:04:35.495Z
 - 执行者：sess_40dd9cab-1e8c-4794-8609-df45fe7ddbf1
 - 测试框架：未填写
 - 覆盖率：未统计
 
 ## 总结
 
-设置页重构为左栏分类+单屏面板（五面板点按切换、草稿保留、重绘不弹回面板）；代码规范去配置化：删除规则面板与 /api/eslint/settings，规则以项目 eslint.config.mjs 为准；litenvi 引入状态改由项目清单推导（package.json/Package.swift），任务设置仅存自动计划开关。下线面（eslint-policy 技能同步、testing-policy 规则枚举、任务设置 eslint/litenvi 分区）与测试同步删除/改写：删 eslint-rules 用例文件（10 例），改写 settings-layout 四例与 litenvi 三件，关联断言逐项修订（依据见条目 test-cases.md 本轮记录）。验证：npm run lint 通过；关联 70 例（setting 24、litenvi 14、tasks 25、config 1、i18n-toast 等）全部通过。未测量覆盖率。
+全量复跑修复两处漏网断言：① SC-BUILD-BRH-02（Git 工作流职责句中英切换）整例删除——职责描述句已随单屏面板化从界面下线、由仓库文档承载，i18n 死键同步清理；② SC-PROJECT-16 改为经 t_switchSettingsPanel 先切入 Git 工作流面板再操作 #gwInit（面板化后入口在面板内），断言与行为预期不变。修后 npm run lint 通过（0 警告），全量 npm test 693/693 全部通过（原 694 例减本批同步删除 1 例），无失败、取消或跳过。用例处理依据已追记条目 test-cases.md 本轮修订段。
 
 ## 明细
 

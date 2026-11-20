@@ -9,7 +9,7 @@
 - 改写 litenvi 三件（litenvi-req / litenvi-test-scope / litenvi-bug-doc）：原「设置页开关」输入全部改为清单播种（package.json / Package.swift 声明 litenvi 依赖）；SC-LITENVI-01 重写为「清单依赖推导引入状态」（dependencies、devDependencies、未声明三分支，替代旧设置页开关往返用例）；SC-LITENVI-04 补充「未引入的 JS 项目仅注入指路行（指向 eslint.config.mjs）且提示词不出现 litenvi」断言；SC-LITENVI-05 重写为「任务策略快照不受后续清单变化影响」（旧「保存失败重试与项目隔离」用例随界面开关下线删除，项目隔离由各项目独立清单天然承接）。保留用例的编号、行为断言与规格映射不变。
 - 关联面：settings.test.mjs 删除已下线 UI 的三处文案断言（任务设置导语、Git 工作流三点描述、官网卡片标题），交互断言改为经面板切换后执行（新增 setting_util.mjs 的 t_switchSettingsPanel 助手与 t_openSettings 的 panel 选项）；homepage-repository.test.mjs 分区标题断言改为折叠说明断言（官网 description 保留在折叠内，信息不丢失）。
 
-验证：npm run lint 通过（0 警告）；scripts/tests/ui/setting/ 全部 24 例通过；litenvi 三件 14 例通过；tasks.test.mjs 25 例通过；scripts/tests/config/eslint.config.test.mjs 通过。
+验证：npm run lint 通过（0 警告）；scripts/tests/ui/setting/ 全部 24 例通过；litenvi 三件 14 例通过；tasks.test.mjs 25 例通过；scripts/tests/config/eslint.config.test.mjs 通过。全量复跑（694 例）暴露两处漏网断言，随本轮一并处理：① scripts/tests/ui/build/build-branch-hint.test.mjs 的 SC-BUILD-BRH-02（职责句中英切换往返）整例删除——该用例唯一标的「Git 工作流职责描述句」已随单屏面板化从界面下线（改由仓库文档承载），i18n 死键同步清理；② scripts/tests/ui/project/project-init.test.mjs 的 SC-PROJECT-16 改为经 t_switchSettingsPanel 先切入「Git 工作流」面板再操作 #gwInit（面板化后入口在面板内，断言与行为预期不变）。修后两文件实测通过。
 
 2026-11-20 布局重构新增 4 例，文件 scripts/tests/ui/setting/settings-layout-req-20261031-001.test.mjs：SC-SETTINGS-LAYOUT-01 验证分区定位和草稿不丢失且零保存；02 验证可选/必选分组、展开及真实保存；03 验证手机/平板导航、控件可操作与无横向溢出，并核对窄屏英文导航换行不遮住标题；04 验证规则加载失败后定位重试。既有设置与 JS 规则的业务预期不变，不删除或放宽旧断言。先跑新增用例红灯，再实现布局，随后执行相关回归和 lint。（注：本批 02/04 的规则面板口径已被 2026-11-21 去配置化批次替代，见上方修订记录。）
 
