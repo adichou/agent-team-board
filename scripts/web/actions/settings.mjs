@@ -82,6 +82,7 @@ async function f_refreshLayoutStateData(components, projectRoot) {
 function f_createSettingsInteractionActions(components) {
   const { state, paintSettingsView, refreshGitState, refreshLayoutState, ensureTaskSettings, switchProject: i_switchProject, setView, openBuildRelease, homepageSettings, releaseTargetSettings, branchCoverageSettings, developmentTestingSettings } = components;
   const homepageRepo = i_createHomepageRepoController(state, homepageSettings);
+  const eslintPolicy = state.eslintRules ||= { project: null, loaded: false, busy: false, error: null, message: '', rules: [], testRules: {}, applicable: false, seq: 0 };
   // 状态默认值由 action 补齐，保留已有草稿和请求代号。
   const defaults = {
     release: { value: 'none', loaded: false, busy: false, error: null, message: '', ascConfigured: true, seq: 0 },
@@ -96,6 +97,39 @@ function f_createSettingsInteractionActions(components) {
   // REQ-20261007-001：新模型缺省容错——View 未注入模型时使用局部缺省对象（不向 View 回写）
   const bc = branchCoverageSettings || JSON.parse(JSON.stringify(defaults.branchCoverage));
   const dt = developmentTestingSettings || JSON.parse(JSON.stringify(defaults.developmentTesting));
+  // 项目规则草稿归 action 持有，迟到请求只回写其发起项目。
+  function eslintRulesPresentation() { return eslintPolicy; }
+  async function loadEslintRules() {
+    const d = eslintPolicy, project = state.project, seq = ++d.seq;
+    Object.assign(d, { project, loaded: false, busy: false, error: null, message: '', rules: [], testRules: {} });
+    try {
+      const result = await i_fetchApi('/api/eslint/settings', {}, project);
+      if (state.project === project && d.seq === seq) Object.assign(d, result, { loaded: true });
+    } catch (error) { if (state.project === project && d.seq === seq) d.error = error.message; }
+  }
+  function updateEslintRule(id, enabled) {
+    const d = eslintPolicy;
+    if (d.busy || !Object.hasOwn(d.testRules, id)) return;
+    d.testRules[id] = enabled === true;
+    d.message = '有未保存的更改';
+  }
+  async function saveEslintRules() {
+    const d = eslintPolicy;
+    if (d.busy || !d.loaded || !d.applicable) return;
+    const project = state.project, seq = ++d.seq;
+    const mine = () => state.project === project && d.seq === seq;
+    d.busy = true; d.error = null; paintSettingsView();
+    try {
+      const result = await i_fetchApi('/api/eslint/settings', { method: 'POST', body: { testRules: { ...d.testRules } } }, project);
+      if (!mine()) return;
+      Object.assign(d, { rules: result.rules, testRules: result.testRules });
+      d.message = result.policyDoc.status === 'synced' && result.skills.status === 'synced' ? '已保存；项目技能已同步'
+        : [result.policyDoc.status, result.skills.status].includes('conflict') ? '已保存；项目规范或技能同步冲突，请处理后重新保存' : '已保存；项目规范或技能同步失败，请重试';
+    } catch (error) { if (mine()) d.error = error.message; }
+    finally { if (mine()) { d.busy = false; paintSettingsView(); } }
+  }
+  async function retryEslintRules() { await loadEslintRules(); paintSettingsView(); }
+
   function homepagePresentation() {
     return homepageRepo.getStatus();
   }
@@ -290,6 +324,7 @@ function f_createSettingsInteractionActions(components) {
     await openBuildRelease(source.versionId);
   }
   async function renderSettingsView() {
+    const eslintLoad = loadEslintRules();
     // 阶段一（REQ-20260909-001）：先渲染加载骨架——任务设置区显示「正在加载任务设置」，
     // 编辑与保存禁用，避免未加载完成就覆盖配置
     state.tasks.loading = true;
@@ -310,10 +345,12 @@ function f_createSettingsInteractionActions(components) {
     await layoutLoad;
     await branchCoverageLoad;
     await developmentTestingLoad;
+    await eslintLoad;
     paintSettingsView(); // 阶段二：就绪渲染——各分区加载失败各自就近显示原因与重试，互不吞并
   }
 
   return {
+    eslintRulesPresentation, updateEslintRule, saveEslintRules, retryEslintRules,
     homepagePresentation, releaseTargetPresentation, receivePublishSettings, updateReleaseTarget, saveHomepageSettings, saveReleaseTargetSettings, returnToRelease, renderSettingsView, loadHomepageSettings, loadReleaseTargetSettings, loadDispatchSettings,
     // REQ-20261007-001：项目覆盖率开关与开发测试规范（AM-01～03 / AM-09～11）
     branchCoveragePolicyPresentation, loadBranchCoveragePolicy, saveBranchCoveragePolicy,

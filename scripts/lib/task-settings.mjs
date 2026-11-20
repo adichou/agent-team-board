@@ -13,6 +13,7 @@
 
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
+import { resolveTestRules } from 'atb-eslint-plugin/config.mjs';
 import { i_AtbError, i_writeJsonAtomic } from './core-base.mjs';
 
 const f_TASK_KINDS = ['refine', 'develop'];
@@ -425,6 +426,7 @@ export function i_loadTaskSettings(dataDir) {
   }
   out.developmentTesting = f_normalizeDevelopmentTesting(saved);
   out.litenvi.enabled = saved.litenvi?.enabled === true;
+  if (saved.eslint !== undefined) out.eslint = { testRules: resolveTestRules(saved.eslint.testRules) };
   // 未知分区（如过渡期残留的 commit）按既有口径忽略：读取不透出、保存不写回
   return out;
 }
@@ -438,6 +440,7 @@ export function i_saveTaskSettings(dataDir, patch = {}) {
   const cur = i_loadTaskSettings(dataDir);
   const next = {
     version: 1,
+    ...(cur.eslint ? { eslint: { testRules: { ...cur.eslint.testRules } } } : {}),
     agents: { refine: [...cur.agents.refine], develop: [...cur.agents.develop] },
     models: {
       refine: { zcode: { ...cur.models.refine.zcode }, codex: { ...cur.models.refine.codex } },
@@ -449,6 +452,11 @@ export function i_saveTaskSettings(dataDir, patch = {}) {
     quality: { ...cur.quality },
     developmentTesting: f_cloneDevelopmentTesting(cur.developmentTesting),
   };
+  if (patch.eslint !== undefined) {
+    if (!patch.eslint || typeof patch.eslint !== 'object' || Array.isArray(patch.eslint)) throw new i_AtbError('ESLint 设置必须是对象');
+    try { next.eslint = { testRules: resolveTestRules(patch.eslint.testRules) }; }
+    catch (error) { throw new i_AtbError(error.message); }
+  }
   if (patch.agents !== undefined) {
     if (!patch.agents || typeof patch.agents !== 'object') throw new i_AtbError('agents 必须是对象');
     for (const kind of f_TASK_KINDS) {

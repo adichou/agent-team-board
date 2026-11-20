@@ -4071,6 +4071,27 @@ function f_taskSettingsAreaHtml() {
   return f_taskSettingsHtml(ts);
 }
 
+// 规则含义、必选身份和草稿均来自 action；View 仅装配控件与提交用户选择。
+function f_eslintRulesAreaHtml(mandatoryOpen = false) {
+  const d = f_applicationActions().settings.eslintRulesPresentation();
+  if (!d.loaded) return `<section class="cx-config eslint-rules" id="eslintRules"><h4>JavaScript ESLint 规则</h4>${d.error ? `<div class="notice err">${f_esc(d.error)} <button class="btn small" id="eslintRulesRetry">重试</button></div>` : '<p class="muted small">正在加载规则…</p>'}</section>`;
+  if (!d.applicable) return '<section class="cx-config eslint-rules" id="eslintRules"><h4>JavaScript ESLint 规则</h4><p class="muted small">仅适用于 JavaScript 项目；Swift 保持现有设置。</p></section>';
+  // 私有：将同一目录中的规则绘制为统一卡片，选择状态仍由 action 提供。
+  const f_row = rule => `<div class="rule-card" data-rule-row="${f_esc(rule.id)}">
+    <label class="field-inline"><input type="checkbox" data-rule="${f_esc(rule.id)}" aria-label="${f_esc(rule.id)}"${!rule.testRelated || d.testRules[rule.id] ? ' checked' : ''}${!rule.testRelated || d.busy ? ' disabled' : ''}><span class="rule-title">${f_esc(rule.title)}</span><span class="rule-badge">${rule.testRelated ? '可选' : '必选'}</span></label>
+    <code class="rule-id">${f_esc(rule.id)}</code><p class="muted small rule-description">${f_esc(rule.description)}</p></div>`;
+  const optional = d.rules.filter(rule => rule.testRelated);
+  const mandatory = d.rules.filter(rule => !rule.testRelated);
+  return `<section class="cx-config eslint-rules" id="eslintRules"><h4>JavaScript ESLint 规则</h4><p class="muted small">非测试规则必须开启；测试规则可按项目选择，默认保留全部开启。保存后同步项目分析和开发技能。</p>
+    <div class="rule-group-heading"><h5>测试规则</h5><span class="muted small">可按项目选择</span></div>
+    <div class="rule-grid" id="eslintOptionalRules">${optional.map(f_row).join('')}</div>
+    <details class="rule-mandatory" id="eslintMandatoryRules"${mandatoryOpen ? ' open' : ''}>
+      <summary><span>查看必选规则</span><span class="rule-count">${mandatory.length}</span><span class="muted small">始终启用</span></summary>
+      <div class="rule-grid">${mandatory.map(f_row).join('')}</div>
+    </details>
+    <div class="dep-toolbar"><button class="btn primary" id="eslintRulesSave"${d.busy ? ' disabled' : ''}>${d.busy ? '保存中…' : '保存规则设置'}</button><span id="eslintRulesStatus" role="status" class="${d.error ? 'notice err' : 'muted small'}">${f_esc(d.error || d.message)}</span></div></section>`;
+}
+
 function f_gitWorkflowDescHtml(mainBranch) {
   const mb = f_esc(f_applicationActions().app.mainBranchLabel(mainBranch));
   return `
@@ -4182,14 +4203,37 @@ function f_dispatchSettingsAreaHtml() {
 function f_paintSettingsView(view) {
   // 保留输入框自身的内容；其他分区重绘时不建立或同步输入草稿。
   const homepage = view.querySelector('.homepage');
+  const mandatoryOpen = view.querySelector('#eslintMandatoryRules')?.open === true;
   view.innerHTML = `
     <div class="drawer-body settings-body">
-      ${f_dispatchSettingsAreaHtml()}
-      ${f_homepageSettingsHtml()}
-      ${f_releaseTargetSettingsHtml()}
-      ${f_taskSettingsAreaHtml()}
-      ${f_gitWorkflowAreaHtml()}
-      ${f_layoutMigrationAreaHtml()}
+      <header class="settings-header"><div><h2>设置</h2><p>管理当前项目的任务流程、代码规范与发布配置。</p></div><code class="settings-project" title="${f_esc(state.project)}">${f_esc(state.project)}</code></header>
+      <div class="settings-layout">
+        <nav class="settings-nav" aria-label="设置分区">
+          <p class="settings-nav-label">快速定位</p>
+          <a href="#settings-automation" aria-label="任务流程"><span>任务流程</span><small>自动流转与测试依赖</small></a>
+          <a href="#settings-quality" aria-label="代码规范"><span>代码规范</span><small>规则选择与 AI 指引</small></a>
+          <a href="#settings-publishing" aria-label="发布与官网"><span>发布与官网</span><small>发布目标与官网仓库</small></a>
+          <a href="#settings-maintenance" aria-label="项目维护"><span>项目维护</span><small>分支协作与数据布局</small></a>
+        </nav>
+        <div class="settings-content">
+          <section class="settings-section" id="settings-automation" aria-labelledby="settingsAutomationTitle">
+            <header><h3 id="settingsAutomationTitle">任务流程</h3><p>配置批量任务的流转与测试依赖。</p></header>
+            <div class="settings-cards">${f_dispatchSettingsAreaHtml()}${f_taskSettingsAreaHtml()}</div>
+          </section>
+          <section class="settings-section" id="settings-quality" aria-labelledby="settingsQualityTitle">
+            <header><h3 id="settingsQualityTitle">代码规范</h3><p>按项目选择测试规则，并同步分析和开发技能。</p></header>
+            <div class="settings-cards">${f_eslintRulesAreaHtml(mandatoryOpen)}</div>
+          </section>
+          <section class="settings-section" id="settings-publishing" aria-labelledby="settingsPublishingTitle">
+            <header><h3 id="settingsPublishingTitle">发布与官网</h3><p>配置发布目标和产品官网的关联信息。</p></header>
+            <div class="settings-cards settings-cards-pair">${f_homepageSettingsHtml()}${f_releaseTargetSettingsHtml()}</div>
+          </section>
+          <section class="settings-section" id="settings-maintenance" aria-labelledby="settingsMaintenanceTitle">
+            <header><h3 id="settingsMaintenanceTitle">项目维护</h3><p>查看分支协作方式与项目数据布局。</p></header>
+            <div class="settings-cards settings-cards-pair">${f_gitWorkflowAreaHtml()}${f_layoutMigrationAreaHtml()}</div>
+          </section>
+        </div>
+      </div>
     </div>`;
   const nextHomepage = view.querySelector('.homepage');
   if (homepage && homepage.dataset.project === nextHomepage.dataset.project
@@ -4274,6 +4318,12 @@ function f_bindSettingsView(view) {
   const paint = () => f_paintSettingsView(view);
   view.querySelector('#csRetry')?.addEventListener('click', () => f_applicationActions().app.retrySettingsSection('dispatch', paint));
   view.querySelector('#tsRetry')?.addEventListener('click', () => f_renderSettingsView());
+  view.querySelector('#eslintRulesSave')?.addEventListener('click', () => f_applicationActions().settings.saveEslintRules());
+  view.querySelector('#eslintRulesRetry')?.addEventListener('click', () => f_applicationActions().settings.retryEslintRules());
+  for (const input of view.querySelectorAll('#eslintRules input[data-rule]')) input.addEventListener('change', () => {
+    f_applicationActions().settings.updateEslintRule(input.dataset.rule, input.checked);
+    view.querySelector('#eslintRulesStatus').textContent = '有未保存的更改';
+  });
   const tsStatus = view.querySelector('#tsStatus'), tsSave = view.querySelector('#tsSave');
   view.querySelector('#tsAutoPlan')?.addEventListener('change', () => { if (tsStatus) tsStatus.textContent = '有未保存的更改'; });
   view.querySelector('#tsLitenvi')?.addEventListener('change', () => { if (tsStatus) tsStatus.textContent = '有未保存的更改'; });

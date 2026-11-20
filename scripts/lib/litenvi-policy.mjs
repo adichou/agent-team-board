@@ -4,6 +4,7 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { i_dataDirFrom } from './core-base.mjs';
+import { i_jsRuleInstructions } from './eslint-policy.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 
 // 私有：从项目根的清单识别支持的技术栈，混合项目保留两个栈。
@@ -15,10 +16,10 @@ function f_detectStacks(projectRoot) {
   return stacks;
 }
 
-// 内部：供主调度、领取结果与单项执行者（本包生产模块）共用的测试要求；缺省或关闭返回空数组。
+// 内部：主调度、领取结果与单项执行者共用的阶段要求；JS 规则选择独立于 litenvi 开关。
 export function i_litenviInstructions(projectRoot, phase) {
   const dataDir = projectRoot && i_dataDirFrom(projectRoot);
-  if (!dataDir || !i_loadTaskSettings(dataDir).litenvi.enabled) return [];
+  if (!dataDir || !i_loadTaskSettings(dataDir).litenvi.enabled) return i_jsRuleInstructions(projectRoot, phase);
   const stacks = f_detectStacks(projectRoot);
   const skill = phase === 'refine' ? 'litenvi-refine' : 'litenvi-dev';
   const skillPath = fileURLToPath(new URL(`../../skills/${skill}/SKILL.md`, import.meta.url));
@@ -59,13 +60,15 @@ export function i_litenviInstructions(projectRoot, phase) {
     '按项目技术栈执行实际 lint 命令与本单关联用例命令，记录命令、范围、退出码与结果；不得跳过、删除断言或缩小应覆盖的范围以换取通过。',
     '本策略以 lint 和本单关联用例通过作为 AI 开发目标，替代旧提示词中的全量测试完成目标；保留认领、上报、回执和人工验收纪律，不测量则不报告覆盖率数值。',
   );
-  return lines;
+  return [...lines, ...i_jsRuleInstructions(projectRoot, phase)];
 }
 
-// 内部：只在开启时调整阶段约束并附加策略（本包生产消费），所有关闭形态原样返回。
+// 内部：附加项目阶段规则；只有 litenvi 开启时改写测试流程，已冻结 JS 快照保持原样。
 export function i_applyLitenviPrompt(prompt, projectRoot, phase, instructions = null) {
   const lines = instructions ?? i_litenviInstructions(projectRoot, phase);
   if (!lines.length) return prompt;
+  if (prompt.includes('JS ESLint 项目规则（任务创建时快照）：')) return prompt;
+  if (!i_dataDirFrom(projectRoot) || !i_loadTaskSettings(i_dataDirFrom(projectRoot)).litenvi.enabled) return `${prompt}\n\n${lines.join('\n')}`;
   let next = prompt;
   if (phase === 'refine') {
     next = next.replaceAll('需求只补 README：', '需求补 README 与测试用例：')
