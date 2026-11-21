@@ -20,3 +20,5 @@
 - **globals 17.14.0（MIT）**：flat config 浏览器/Node 分区全局声明。
 
 2026-11-18：`atb-eslint-plugin` 0.1.0（MIT，仓库 https://github.com/adichou/atb-eslint-plugin）沿用 npm `file:../atb-eslint-plugin` 本地依赖，由 devDependencies 移至 dependencies。原因是设置服务需要在运行时读取公开规则目录和校验选择，不只在开发时运行 ESLint。没有复制插件源码或新增其他库。
+
+2026-11-21：用户取消规则选择功能，运行时不再导入插件目录或校验器，`atb-eslint-plugin` 移回 devDependencies；来源和 License 不变。

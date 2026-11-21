@@ -1,13 +1,13 @@
 # 测试报告 — REQ-20261031-001 引入 ESLint 承载边界守卫：blackbox 页面黑盒禁令与 f_/pkg_ 方法隔离访问规则
 
-- 时间：2026-11-20T17:04:35.495Z
-- 执行者：sess_40dd9cab-1e8c-4794-8609-df45fe7ddbf1
-- 测试框架：未填写
+- 时间：2026-11-21T02:22:53.261Z
+- 执行者：codex-eslint-settings-revert
+- 测试框架：node:test + ESLint + Playwright
 - 覆盖率：未统计
 
 ## 总结
 
-全量复跑修复两处漏网断言：① SC-BUILD-BRH-02（Git 工作流职责句中英切换）整例删除——职责描述句已随单屏面板化从界面下线、由仓库文档承载，i18n 死键同步清理；② SC-PROJECT-16 改为经 t_switchSettingsPanel 先切入 Git 工作流面板再操作 #gwInit（面板化后入口在面板内），断言与行为预期不变。修后 npm run lint 通过（0 警告），全量 npm test 693/693 全部通过（原 694 例减本批同步删除 1 例），无失败、取消或跳过。用例处理依据已追记条目 test-cases.md 本轮修订段。
+按用户要求取消 ATB 的 ESLint 规则设置需求，清理插件 testRules 参数、ruleCatalog/resolveTestRules 及 runtime 设置读取，删除规则选择专用模块和两例测试，由 config.test.mjs 两例回归验证固定规则始终生效、历史设置或损坏 JSON 不影响真实诊断、旧参数明确拒绝。四份 skill 及测试入口指引清除按选择生成或读取项目技能的要求；插件依赖回到 devDependencies。保留当前设置页布局、清单识别 litenvi、通用 lint 指引、独立规则改进与用户原有改动。两例先红后绿，三仓 npm test（含 lint）全部通过：ATB 693/693、litenvi-node 267/267、atb-eslint-plugin 523/523；四份 skill 结构校验和 diff 检查通过，未测量覆盖率。
 
 ## 明细
 

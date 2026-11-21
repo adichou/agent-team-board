@@ -364,6 +364,8 @@ lite-cmd-eslint 移除同步迷你加载器、import/export 改写、eval/new Fu
 
 ## 2026-11-18：JS 规则选择实现
 
+历史实现记录：规则选择需求于 2026-11-21 取消，当前范围见本文末尾的回退记录。
+
 规则事实源放在 atb-eslint-plugin 公共配置工厂：ruleCatalog 提供 20 条实际规则的双语说明和测试身份，resolveTestRules 严格校验六项可选规则。工厂每次创建配置重新读取目标项目 runtime/tasks/settings.json，不改根配置源码、不影响必选检查。默认选择全开，确保旧项目没有自动放宽。
 
 ATB 新增 /api/eslint/settings 读写入口、独立设置分区和 action 草稿；同一选择驱动落盘、真实 lint 及 .agents/skills 下两份项目技能。规范文档和 AGENTS 托管区块引用阶段技能；保存冲突与失败单独反馈，人工内容不覆盖。项目模型保存在应用 state，避免重复创建 action 时丢失请求结果；请求按项目和序号归属，迟到结果不写入新项目。
@@ -393,3 +395,12 @@ ATB 新增 /api/eslint/settings 读写入口、独立设置分区和 action 草�
 同批经用户确认「代码规范去配置化」：设置页删除代码规范面板，规则不再由看板设置存储或枚举，事实唯一来源是被管理项目的 eslint.config.mjs（atb-eslint-plugin 工厂接线）；「是否引入 litenvi 依赖」不再有界面开关，由项目清单推导——Node 看 package.json 的 dependencies/devDependencies（litenvi-node / litenvi-swift 任一声明即引入），Swift 看 Package.swift 声明 litenvi-swift。随之整体下线并从代码移除：/api/eslint/settings 路由、任务设置存储的 eslint 与 litenvi 分区、eslint-policy 的规则视图与技能同步机制（i_eslintSettingsView / i_syncEslintSkills）、testing-policy 的 ESLint 规则枚举段、web actions 的规则选择动作域。eslint-policy 保留唯一职责：为任务提示词提供「JS 项目规范」指路行（指向 eslint.config.mjs，不枚举规则）。存量 settings.json 中的 eslint / litenvi 键按「未知分区忽略」口径自然失效，读取不透出、保存不写回。
 
 验证口径（litenvi 开启）：npm run lint 通过；scripts/tests/ui/setting/ 24 例、litenvi 三件 14 例、tasks.test.mjs 25 例、config/eslint.config.test.mjs 1 例全部通过。用例删除与改写的依据逐项记录在 test-cases.md 本轮修订段（下线功能与测试同步删除）。未测量覆盖率；提交与推送由收口流程与人工决定。
+
+
+## 2026-11-21：取消 ESLint 规则设置并清理残留
+
+用户明确取消在 ATB 中配置 ESLint 规则的需求。本轮保留现有单屏设置布局、从项目清单识别 litenvi 的逻辑、通用 lint 事实源指引、规则重命名及其独立修复。既有提交已删除规则设置 UI、API、设置存储与项目技能生成，本轮补齐插件及 skill 的残留清理。
+
+插件移除 testRules 参数、ruleCatalog / resolveTestRules 导出和读取 ATB runtime 设置的模块；配置工厂恢复固定 error 级别，旧调用传 testRules 明确报不支持。旧设置文件保留为用户数据，内容（包括损坏 JSON）不再影响 ESLint。四份共享 skill 与测试入口指引删除按选择读取、生成项目技能的要求，其他测试规范保留。ATB 的插件依赖恢复为仅开发时使用，litenvi-node 没有与本功能相关的实现需要回退，原有未提交规则名称同步保留。
+
+两条新回归先在原实现上失败（旧选择仍关闭规则、旧参数未被拒绝），回退后通过；完整验证结果在本轮报告中记录。原规则选择专用两例随取消的功能移除，由 config.test.mjs 两条回归接替。
