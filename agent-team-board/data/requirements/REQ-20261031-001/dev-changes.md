@@ -1,55 +1,53 @@
 ## 概览
 
-- 关联提交：81 条（其中分析/文档轮 54 条不计入本报告）
+- 关联提交：83 条（其中分析/文档轮 56 条不计入本报告）
 - 开发变更文件：376 个
 
 ## 配置变更
 
-- `eslint.config.mjs`（M） · 10a90b6、9caae74、536b270、5763c80、a0f2aa9、91fcc25
+- `eslint.config.mjs`（A） · 10a90b6、9caae74、536b270、5763c80、a0f2aa9、91fcc25
 - `.gitignore`（M） · a0f2aa9
 
 ## 依赖引入
 
-- 新增依赖：atb-eslint-plugin（devDependencies）
-- 移除依赖：atb-eslint-plugin（dependencies）
-- 新增依赖：atb-eslint-plugin（dependencies）
-- 移除依赖：atb-eslint-plugin（devDependencies）
-- 移除依赖：istanbul-lib-instrument（devDependencies）
+- 新增依赖：espree（dependencies）
 - 新增依赖：@eslint/json（devDependencies）
+- 新增依赖：atb-eslint-plugin（devDependencies）
 - 新增依赖：eslint（devDependencies）
 - 新增依赖：eslint-plugin-package-json（devDependencies）
 - 新增依赖：eslint-plugin-playwright（devDependencies）
 - 新增依赖：globals（devDependencies）
+- 移除依赖：istanbul-lib-instrument（devDependencies）
 
 ## 测试用例修改
 
-- `scripts/tests/ui/build/build-branch-hint.test.mjs`（M） · e4dc5af、8ef603c、10a90b6
-- `scripts/tests/ui/project/project-init.test.mjs`（M） · e4dc5af、8ef603c、10a90b6
-- `scripts/tests/lib/setting_util.mjs`（M） · 5fa7388、8ef603c
+- `scripts/tests/ui/build/build-branch-hint.test.mjs`（A） · e4dc5af、8ef603c、10a90b6
+- `scripts/tests/ui/project/project-init.test.mjs`（A） · e4dc5af、8ef603c、10a90b6
+- `scripts/tests/lib/setting_util.mjs`（A） · 5fa7388、8ef603c
 - `scripts/tests/ui/setting/eslint-rules-req-20261031-001.test.mjs`（D） · 5fa7388、23eb613
-- `scripts/tests/ui/setting/homepage-repository.test.mjs`（M） · 5fa7388、8ef603c、10a90b6
-- `scripts/tests/ui/setting/litenvi-bug-doc-req-20261031-001.test.mjs`（M） · 5fa7388、8ef603c、10a90b6
-- `scripts/tests/ui/setting/litenvi-req-20261031-001.test.mjs`（M） · 5fa7388、8ef603c、10a90b6
-- `scripts/tests/ui/setting/litenvi-test-scope-req-20261031-001.test.mjs`（M） · 5fa7388、8ef603c、10a90b6
-- `scripts/tests/ui/setting/settings-layout-req-20261031-001.test.mjs`（M） · 5fa7388、23eb613
-- `scripts/tests/ui/setting/settings-layout-retry.test.mjs`（M） · 5fa7388、8ef603c、10a90b6
-- `scripts/tests/ui/setting/settings-target-project-isolation.test.mjs`（M） · 5fa7388、8ef603c、10a90b6
-- `scripts/tests/ui/setting/settings.test.mjs`（M） · 5fa7388、8ef603c、10a90b6
+- `scripts/tests/ui/setting/homepage-repository.test.mjs`（A） · 5fa7388、8ef603c、10a90b6
+- `scripts/tests/ui/setting/litenvi-bug-doc-req-20261031-001.test.mjs`（A） · 5fa7388、8ef603c、10a90b6
+- `scripts/tests/ui/setting/litenvi-req-20261031-001.test.mjs`（A） · 5fa7388、8ef603c、10a90b6
+- `scripts/tests/ui/setting/litenvi-test-scope-req-20261031-001.test.mjs`（A） · 5fa7388、8ef603c、10a90b6
+- `scripts/tests/ui/setting/settings-layout-req-20261031-001.test.mjs`（A） · 5fa7388、23eb613
+- `scripts/tests/ui/setting/settings-layout-retry.test.mjs`（A） · 5fa7388、8ef603c、10a90b6
+- `scripts/tests/ui/setting/settings-target-project-isolation.test.mjs`（A） · 5fa7388、8ef603c、10a90b6
+- `scripts/tests/ui/setting/settings.test.mjs`（A） · 5fa7388、8ef603c、10a90b6
 - `scripts/tests/bin/batch/batch-receipt.test.mjs`（A） · 6af9e2d
 - `scripts/tests/export/batch/batch-receipt.test.mjs`（D） · 6af9e2d、10a90b6
 - `scripts/tests/atb-git-proxy.mjs`（D） · 8ef603c
 - `scripts/tests/batch/batch-util.mjs`（D） · 8ef603c、9caae74
-- `scripts/tests/bin/agent/claim-msg.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/bin/agent/dev-closeout.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/bin/agent/report-closeout.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/bin/commands/plugin-pack.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/bin/tasks/confirm-multi-instance.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/bin/tasks/service-lifecycle.test.mjs`（M） · 8ef603c、10a90b6
+- `scripts/tests/bin/agent/claim-msg.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/bin/agent/dev-closeout.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/bin/agent/report-closeout.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/bin/commands/plugin-pack.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/bin/tasks/confirm-multi-instance.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/bin/tasks/service-lifecycle.test.mjs`（A） · 8ef603c、10a90b6
 - `scripts/tests/browser-signals.mjs`（D） · 8ef603c
 - `scripts/tests/build/lite-build-util.mjs`（D） · 8ef603c、9caae74
 - `scripts/tests/commands/commands-util.mjs`（D） · 8ef603c、9caae74
-- `scripts/tests/export/agent/hooks-agent-intercept.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/export/i18n/i18n-wiring.test.mjs`（M） · 8ef603c、10a90b6
+- `scripts/tests/export/agent/hooks-agent-intercept.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/export/i18n/i18n-wiring.test.mjs`（A） · 8ef603c、10a90b6
 - `scripts/tests/i18n/js-string-scanner.mjs`（D） · 8ef603c、9caae74
 - `scripts/tests/lib/atb-git-proxy.mjs`（A） · 8ef603c
 - `scripts/tests/lib/batch-util.mjs`（A） · 8ef603c
@@ -75,85 +73,85 @@
 - `scripts/tests/tasks/confirm-data.mjs`（D） · 8ef603c、9caae74
 - `scripts/tests/tasks/confirms-util.mjs`（D） · 8ef603c、9caae74
 - `scripts/tests/tasks/dispatch-world.mjs`（D） · 8ef603c、9caae74、91fcc25
-- `scripts/tests/ui/batch/batch-agent.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/batch/batch-autocommit.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/batch/batch-commit-retire.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/batch/batch-lifecycle.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/batch/batch-run-view.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/batch/batch-staged-delete.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/batch/batch-wording.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/batch/receipt-usage.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-answer.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-beta-boundary.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-beta-page.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-beta.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-doc-images.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-docs-entry.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-docs-prompt.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-docs.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-edit.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-log.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-merge-snapshot.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-publish.test.mjs`（M） · 8ef603c、10a90b6
+- `scripts/tests/ui/batch/batch-agent.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/batch/batch-autocommit.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/batch/batch-commit-retire.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/batch/batch-lifecycle.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/batch/batch-run-view.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/batch/batch-staged-delete.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/batch/batch-wording.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/batch/receipt-usage.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-answer.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-beta-boundary.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-beta-page.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-beta.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-doc-images.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-docs-entry.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-docs-prompt.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-docs.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-edit.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-log.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-merge-snapshot.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-publish.test.mjs`（A） · 8ef603c、10a90b6
 - `scripts/tests/ui/build/build-restore-bug-20261110-001.test.mjs`（A） · 8ef603c
-- `scripts/tests/ui/build/build-rich.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-service-contract.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-snapshot.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-time.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-ver-card.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/build/build-workflows.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/commands/commands.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/project/project.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/body-limit.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/create-trace.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/drawer-tabs-row.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/hold-panel-isolation.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/req-detail-testcase.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/req-row-actions.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/req-ui-demo-ai-blockers.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/req-ui-demo-embed-routes.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/req-ui-demo-embed-tab.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/req-ui-demo.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/requirements-associations.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/requirements-batch.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/requirements-create.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/requirements-detail.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/requirements-document-rules.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/requirements-edit.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/requirements-holds.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/requirements-lifecycle.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/requirements-list.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/requirements-policy.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/requirements-races.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/requirements-resilience.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/requirements-rich.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/requirements-tab-restore.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/requirements-tasks.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/requirements-transitions.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/requirements/search-api.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/setting/i18n-toast.test.mjs`（M） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-rich.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-service-contract.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-snapshot.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-time.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-ver-card.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/build/build-workflows.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/commands/commands.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/project/project.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/body-limit.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/create-trace.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/drawer-tabs-row.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/hold-panel-isolation.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/req-detail-testcase.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/req-row-actions.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/req-ui-demo-ai-blockers.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/req-ui-demo-embed-routes.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/req-ui-demo-embed-tab.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/req-ui-demo.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/requirements-associations.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/requirements-batch.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/requirements-create.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/requirements-detail.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/requirements-document-rules.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/requirements-edit.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/requirements-holds.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/requirements-lifecycle.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/requirements-list.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/requirements-policy.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/requirements-races.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/requirements-resilience.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/requirements-rich.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/requirements-tab-restore.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/requirements-tasks.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/requirements-transitions.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/requirements/search-api.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/setting/i18n-toast.test.mjs`（A） · 8ef603c、10a90b6
 - `scripts/tests/ui/site/board-isolation-bug-20261117-001.test.mjs`（A） · 8ef603c
-- `scripts/tests/ui/site/disabled-controls.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/site/site-i18n.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/site/site-layout.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/site/site-nav.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/site/site-poll-badge.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/tasks/browser-timer.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/tasks/confirm-diff.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/tasks/confirm-git-lock.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/tasks/confirm-project-isolation.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/tasks/confirm-runtime-traces.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/tasks/confirms.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/tasks/dispatch-api-residual.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/tasks/dispatch-model-api.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/tasks/dispatch-running.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/tasks/dispatch-scheduling.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/tasks/dispatch-timeout.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/tasks/dispatch.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/tasks/refine-agent.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/tasks/refine-panel.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/tasks/tasks.test.mjs`（M） · 8ef603c、10a90b6
-- `scripts/tests/ui/tasks/verify-async.test.mjs`（M） · 8ef603c、10a90b6
+- `scripts/tests/ui/site/disabled-controls.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/site/site-i18n.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/site/site-layout.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/site/site-nav.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/site/site-poll-badge.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/tasks/browser-timer.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/tasks/confirm-diff.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/tasks/confirm-git-lock.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/tasks/confirm-project-isolation.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/tasks/confirm-runtime-traces.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/tasks/confirms.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/tasks/dispatch-api-residual.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/tasks/dispatch-model-api.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/tasks/dispatch-running.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/tasks/dispatch-scheduling.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/tasks/dispatch-timeout.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/tasks/dispatch.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/tasks/refine-agent.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/tasks/refine-panel.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/tasks/tasks.test.mjs`（A） · 8ef603c、10a90b6
+- `scripts/tests/ui/tasks/verify-async.test.mjs`（A） · 8ef603c、10a90b6
 - `scripts/tests/agent/claim-msg.test.mjs`（D） · 10a90b6、9caae74、91fcc25
 - `scripts/tests/agent/dev-closeout.test.mjs`（D） · 10a90b6、9caae74、91fcc25
 - `scripts/tests/agent/hooks-agent-intercept.test.mjs`（D） · 10a90b6、9caae74、91fcc25
@@ -264,15 +262,14 @@
 
 ## 公开接口变更
 
-- package.json 入口字段 "bin" 变更 · 10a90b6
-- `scripts/lib/litenvi-policy.mjs`：新增导出 litenviInstructions、applyLitenviPrompt；移除导出 litenviInstructions、applyLitenviPrompt · 5fa7388、23eb613、9caae74、5763c80、bbd2c48、af9e3d5、6f96865、876803b、a0f2aa9
+- package.json 入口字段 "bin" 变更 · 6fd930e
 - `scripts/lib/task-settings.mjs`：移除导出 TASK_KINDS、TASK_AGENTS、TASK_LEVELS、TASK_LEVEL_LABEL、TASK_KIND_LABEL、TASK_AGENT_LABEL、TASK_MODEL_SOURCES、TASK_SOURCE_LABEL、defaultLevelOf、FOLLOW_SESSION_PROMPT_LINE、normalizePromptModelLine、REFINE_SCHEDULER_KEEP_ACCEPTED_LINE、REFINE_SCHEDULER_AUTO_PLAN_LINES、REFINE_WORKER_KEEP_ACCEPTED_LINE、REFINE_WORKER_AUTO_PLAN_LINES、REFINE_UI_DEMO_QUALITY、REFINE_BUG_DOC_LINES、REFINE_DEMO_PERMIT_LINE、normalizePromptForDisplay、loadTaskSettings、saveTaskSettings、visibleAgents、modelConfigOf、autoPlanAfterRefineDone · 5fa7388、23eb613、8ef603c、9caae74、5763c80、a0f2aa9
 - `scripts/lib/testing-policy.mjs`：移除导出 POLICY_DOC_REL、AGENTS_REL、BLOCK_START、BLOCK_END、policyVersion、buildTestingPolicyDoc、buildAgentsManagedBlock、syncTestingPolicy、readTestingPolicyState · 5fa7388、23eb613、9caae74、5763c80
 - `scripts/lib/testing-routes.mjs`：移除导出 handleTestingApiRoutes · 5fa7388、23eb613、9caae74、5763c80
 - `scripts/web/actions/app.mjs`：新增导出 default；移除导出 SEARCH_DEBOUNCE_MS、REFINE_PARALLEL_LIMIT、REQ_DONE_LIST_LIMIT、createState、createAppActions · 5fa7388、9caae74、5763c80、a0f2aa9、91fcc25
 - `scripts/web/actions/settings.mjs`：新增导出 default；移除导出 fetchTaskSettings、saveTaskSettings、fetchDispatchSettings、saveDispatchSettings、fetchCliCommands、fetchLayoutState、refreshTaskSettingsData、saveTaskSettingsFlow、refreshLayoutStateData、createSettingsInteractionActions · 5fa7388、23eb613、9caae74、5763c80、91fcc25
 - `scripts/lib/refine-store.mjs`：移除导出 REASON_MAX_CHARS、RECEIPT_MAX_BYTES、REFINE_PARALLEL_LIMIT、REFINE_MODES、REFINE_SUBAGENT_MODE、REFINE_BATCH_STATUSES、FINAL_REFINE_PHASES、REFINE_RESULT_LABEL、FINGERPRINT_VERSION、refineDir、refineBatchesDir、refineRunsDir、refineRunDir、ensureRefine、uiDemoGateReasons、analyzeItemDocs、docsFingerprintAt、docsFingerprint、docsUnchangedSince、refineCandidates、getRefineBatch、listRefineBatches、unfinishedRefineBatches、queueHeadRefineBatch、buildRefinePrompt、buildRefineWorkerPrompt、refineAutoPlanOn、createRefineBatch、getRefineRun、updateRefineRun、tryAcquireRefineLock、releaseRefineLockForRun、effectiveRefineCandidates、nextRefineItem、declareRefineHold、resumeAfterAnalysisConfirm、autoPlanRefinedItem、autoPlanResultText、finishRefineRun、releaseRefineRun、abortRefineBatch、refineBatchTerminalReason、pauseRefineBatch、settleRefineBatch、checkRefineBatch、listRefineRuns、retryRefineRun、refineSummary、refineBatchPublicView、refineBatchBrief、newCodexRefineRun、appendRefineEvent、appendRefineStderr、listRefineRunsWithOpen · 8ef603c、9caae74、5763c80、bbd2c48、a0f2aa9、91fcc25
-- `scripts/lib/scheduler.mjs`：移除导出 resolveModelForItem、createHub、buildWorkerPrompt、buildResumePrompt、createScheduler、detectCli、probeCliVersion、store · 8ef603c、9caae74、5763c80、a0f2aa9、91fcc25
+- `scripts/lib/scheduler.mjs`：移除导出 store、resolveModelForItem、createHub、buildWorkerPrompt、buildResumePrompt、createScheduler、detectCli、probeCliVersion · 8ef603c、9caae74、5763c80、a0f2aa9、91fcc25
 - `scripts/atb.mjs`：移除导出 serveCmd · 9caae74、5763c80、a0f2aa9、91fcc25
 - `scripts/lib/batch.mjs`：移除导出 BATCH_RETENTION_MAX、RECEIPT_MAX_BYTES、CHECK_MAX_BYTES、REASON_MAX_CHARS、BATCH_STATUSES、FINAL_RUN_PHASES、RESULTS、ensureDispatch、readPolicies、setDependencies、saveItemPolicyFields、dependenciesOf、depBlocked、candidateItems、getBatch、listBatches、latestBatch、unfinishedBatches、queueHeadBatch、pruneBatches、getRun、deleteBatch、generatePrompt、createBatch、blockedCountAtCreate、effectiveCandidates、nextItem、releaseReservation、retryRun、continueRun、cancelBlockedRunsWithItemDone、finishRun、retryAutoCommit、checkBatch、batchTerminalReason、pauseBatch、resumeAfterConfirm、abortBatch、listRuns、batchSummary、batchBrief · 9caae74、5763c80、a0f2aa9、91fcc25
 - `scripts/lib/beta-flow.mjs`：移除导出 nextBuildNoOf、BETA_STATUS_LABEL、BETA_STAGE_LABEL、STOREFRONT_ITEMS、STOREFRONT_STATUS_LABEL、planVersionOf、assertPlanVersion、WHATS_NEW_MAX、parseChangelogSection、syncWhatsNewFromChangelog、transientWhatsNewFailure、autoSyncWhatsNew、betaView、storefrontView、assertBetaIdle、assertBetaRebuildable、runBetaPush、completeBeta、syncBetaInfo、fixBetaCapabilities、recoverBeta、runStorefront、ascJwtOf、createBetaAdapter · 9caae74、5763c80、91fcc25
@@ -281,7 +278,6 @@
 - `scripts/lib/build-publish-store.mjs`：移除导出 readConfig、validateRepo、saveConfig、resolveProductId、saveProductId、RELEASE_TARGETS、RELEASE_TARGET_LABEL、releaseTargetOf、saveReleaseTarget、ascConfigured、runsRoot、runDir、readRun、listRuns、createRun、updateRun、fingerprint、directoryInfo · 9caae74、5763c80
 - `scripts/lib/build-publish.mjs`：移除导出 inputs、assertItemsIncluded、create、precheck、refreeze、plan、start、cancel、recover、openDirectory · 9caae74、5763c80、91fcc25
 - `scripts/lib/build-store.mjs`：移除导出 NAME_MAX、DESC_MAX、TARGET_BRANCH、VERSION_STATUSES、VERSION_STATUS_LABEL、BuildConflictError、commitsOf、listVersions、readVersion、mutateVersion、occupiedItemMap、VERSION_NUMBER_RE、createVersion、isReleased、publishRunOf、publishedByBld、PUBLISHED_READ_ONLY、assertUnpublished、saveInfo、addItems、removeItems、setItemCommit、appendItemCommits、beginMerge、finishMerge、recoverMerging、deleteVersion、scopeFingerprintOf、recordDocsCommit、recordDocsReview、saveDocLangs、addCustomDoc、removeCustomDoc、recordDocsMerge、recordPushSuccess、recordReleaseConfirm、rollbackReleaseConfirm、recordSiteScan、saveMergeReplays · 9caae74、5763c80、91fcc25
-- `scripts/lib/case-coverage.mjs`：新增导出 COVERAGE_REPORT_NAME、coverageFilesFromCasesDoc、runCoverage；移除导出 COVERAGE_REPORT_NAME、coverageFilesFromCasesDoc、runCoverage · 9caae74、a0f2aa9
 - `scripts/lib/case-routes.mjs`：移除导出 handleCaseApiRoutes · 9caae74、5763c80、a0f2aa9
 - `scripts/lib/case-run.mjs`：移除导出 escapeRegExp、unescapeTapName、runCase · 9caae74
 - `scripts/lib/case-source.mjs`：移除导出 resolveCaseRef、walkAstNodes、firstLine · 9caae74
@@ -293,8 +289,7 @@
 - `scripts/lib/confirm-recovery.mjs`：移除导出 probeProcessStartTime、instanceAlive、recoverConfirmTasks、recoverAbandonedConfirmTask · 9caae74、5763c80、91fcc25
 - `scripts/lib/confirm-states.mjs`：移除导出 CONFIRM_KINDS、BLOCK_TYPES、CONFIRM_STATES、CONFIRM_STATE_LABEL、BLOCK_TYPE_LABEL、KIND_LABEL、REASON_MAX_CHARS、CONFIRM_TEXT_MAX_CHARS、CONFIRM_MAX_QUESTIONS、clipReasonKeepEnds、readConfirms、confirmOf、activeConfirmOf、activeConfirms、activeDevelopConfirm、activeAnalyzeConfirm、waitingConfirms、waitingDevelopConfirm、waitingAnalyzeConfirm、saveConfirmRecord、archiveConfirmRecord、archivedRounds、readConfirmTasks、saveConfirmTask、confirmTaskOf、unansweredRequired、answeredCount、questionsVersionOf、confirmationsDocFile、renderConfirmDoc · 9caae74、5763c80
 - `scripts/lib/confirm-store.mjs`：移除导出 confirmOf、activeConfirmOf、unansweredRequired、answeredCount、commitIncompleteReason、commitFingerprint、declareCommitConfirm、runProjectTests、runProjectTestsAsync、confirmTestTimeoutMs、verifyCommitConfirm、keepConfirm、confirmCommitContinue、noteConfirmTaskInterrupted、declareAnalysisConfirm、answerAnalysisConfirm、confirmAnalysisContinue、closeAnalysisConfirm、listConfirms、confirmDetail、legacyConfirmViews、waitingText · 9caae74、5763c80、91fcc25
-- `scripts/lib/core-base.mjs`：新增导出 BOARD_REL_DIR、DATA_REL_DIR、LEGACY_DATA_REL_DIR、RUNTIME_IGNORE_LINE、itemsRoot、runtimeRoot、runtimePath、projectRootOfBoard、DOC_ORDER、TRACE_DOC_NAMES、AtbError、resolveActorName、actor、localDateStamp、readJson、writeJsonAtomic、statusFileOfItemDir、readStatus、dataDirFrom、ensureRuntimeIgnore、acquireLock、releaseLock、readImplLockIfExists、implAttentionError、assertNoImplAttention、ID_RE、resolveItemDir、childBugs、listItems、orderedDocs；移除导出 BOARD_REL_DIR、DATA_REL_DIR、LEGACY_DATA_REL_DIR、RUNTIME_IGNORE_LINE、itemsRoot、runtimeRoot、runtimePath、projectRootOfBoard、DOC_ORDER、TRACE_DOC_NAMES、AtbError、resolveActorName、actor、localDateStamp、readJson、writeJsonAtomic、statusFileOfItemDir、readStatus、dataDirFrom、ensureRuntimeIgnore、acquireLock、releaseLock、readImplLockIfExists、implAttentionError、assertNoImplAttention、ID_RE、resolveItemDir、childBugs、listItems、orderedDocs · 9caae74、5763c80
-- `scripts/lib/core.mjs`：移除导出 AtbError、BOARD_REL_DIR、DATA_REL_DIR、DOC_ORDER、LEGACY_DATA_REL_DIR、RUNTIME_IGNORE_LINE、TRACE_DOC_NAMES、acquireLock、actor、assertNoImplAttention、dataDirFrom、ensureRuntimeIgnore、itemsRoot、listItems、localDateStamp、orderedDocs、projectRootOfBoard、readImplLockIfExists、readStatus、releaseLock、resolveActorName、resolveItemDir、runtimePath、runtimeRoot、statusFileOfItemDir、writeJsonAtomic、STATES、TRANSITIONS、HUMAN_ONLY_TO、writeStatus、requireDataDir、gitRootFrom、initData、nextId、ATTACHMENT_MAX_BYTES、ATTACHMENT_IMAGE_MIME、ITEM_ATTACHMENTS_MAX、attachmentMime、saveItemAttachment、readItemAttachment、parseItemAttachments、createItem、renameItem、readDescriptionSection、editItem、deleteItem、setStatus、claim、resumeItemToPlanned、report、pruneLocks、getItemDetail、readDoc、moveBug、boardData、BOARD_SORTS、sortBoardItems、__resetActorCacheForTest · 9caae74、5763c80、a0f2aa9、91fcc25
+- `scripts/lib/core.mjs`：移除导出 BOARD_REL_DIR、DATA_REL_DIR、LEGACY_DATA_REL_DIR、RUNTIME_IGNORE_LINE、itemsRoot、runtimeRoot、runtimePath、projectRootOfBoard、STATES、TRANSITIONS、HUMAN_ONLY_TO、DOC_ORDER、TRACE_DOC_NAMES、AtbError、resolveActorName、__resetActorCacheForTest、actor、localDateStamp、writeJsonAtomic、statusFileOfItemDir、readStatus、writeStatus、dataDirFrom、requireDataDir、gitRootFrom、ensureRuntimeIgnore、initData、acquireLock、releaseLock、readImplLockIfExists、assertNoImplAttention、nextId、resolveItemDir、ATTACHMENT_MAX_BYTES、ATTACHMENT_IMAGE_MIME、ITEM_ATTACHMENTS_MAX、attachmentMime、saveItemAttachment、readItemAttachment、parseItemAttachments、createItem、renameItem、readDescriptionSection、editItem、deleteItem、setStatus、claim、resumeItemToPlanned、report、pruneLocks、listItems、orderedDocs、getItemDetail、readDoc、moveBug、boardData、BOARD_SORTS、sortBoardItems · 9caae74、5763c80、a0f2aa9、91fcc25
 - `scripts/lib/demo-embed-routes.mjs`：移除导出 handleDemoEmbedApiRoutes · 9caae74、536b270、a0f2aa9
 - `scripts/lib/development-testing.mjs`：移除导出 validateDevelopmentTestingSelection · 9caae74、5763c80
 - `scripts/lib/dispatch-store.mjs`：移除导出 RUN_PHASES、TERMINAL_PHASES、isTerminalPhase、dispatchRoot、runDir、defaultSettings、loadSettings、saveSettings、loadPolicies、loadItemPolicy、saveItemPolicy、depsSatisfied、loadItemModelSelection、saveItemModelSelection、newRun、getRun、updateRun、listRuns、lastRunForItem、listOpenRuns、addModelPending、listModelPending、resolveModelPending、appendEvent、appendStderr、writeFinalMessage、readLog、acquireProjectLock、stampProjectLock、touchProjectLock、releaseProjectLock、readProjectLock · 9caae74、5763c80、91fcc25
@@ -303,7 +298,7 @@
 - `scripts/lib/docs-summary-store.mjs`：移除导出 SUMMARY_FILE_STATES、SUMMARY_RUN_PHASES、SUMMARY_REASON_MAX_CHARS、docsSummaryDir、docsSummaryRunsDir、docsSummaryRunDir、ensureDocsSummary、getSummaryRun、unfinishedSummaryRuns、latestSummaryRun、createSummaryRun、markSummaryFile、finishSummaryRun、summaryMarksForVer、summaryRunView、summaryBrief · 9caae74、5763c80
 - `scripts/lib/docs-translate-store.mjs`：移除导出 TRANSLATE_FILE_STATES、TRANSLATE_RUN_PHASES、TRANSLATE_REASON_MAX_CHARS、docsTranslateDir、docsTranslateRunsDir、docsTranslateRunDir、ensureDocsTranslate、getTranslateRun、unfinishedTranslateRuns、latestTranslateRun、createTranslateRun、markTranslateFile、finishTranslateRun、translateMarksForVer、translateRunView、translateBrief · 9caae74、5763c80
 - `scripts/lib/execution-verifier.mjs`：移除导出 verifyCompletion · 9caae74、5763c80
-- `scripts/lib/git-flow.mjs`：新增导出 commitCoverageReport；移除导出 committedItemIndex、DEV_BRANCH、MAIN_BRANCH、FALLBACK_MAIN_BRANCH、isGitRepo、gitBranchState、resolveMainBranch、ensureDevWorkflow、ensureMainBranch、workingTreeSnapshot、diffWorkingTree、changedPathsSince、manualRunIdOf、readManualRun、unclosedChainBaseline、pendingLineagePaths、captureManualTreeSnapshot、saveManualRunResult、commitItemDeletion、commitItemCreation、commitCoverageReport、isItemTraceCommitSubject、autoCommitForRun、pathStates、fileDiffText、confirmScopeForRun、supplementCommitForRun、itemCommitLog、itemOfCommit、itemCommitStatusIndex、subjectAttributionItemId、autoAssociationIndex、commitPathItemOwners · 9caae74、5763c80、a0f2aa9
+- `scripts/lib/git-flow.mjs`：移除导出 committedItemIndex、DEV_BRANCH、MAIN_BRANCH、FALLBACK_MAIN_BRANCH、isGitRepo、gitBranchState、resolveMainBranch、ensureDevWorkflow、ensureMainBranch、workingTreeSnapshot、diffWorkingTree、changedPathsSince、manualRunIdOf、readManualRun、unclosedChainBaseline、pendingLineagePaths、captureManualTreeSnapshot、saveManualRunResult、commitItemDeletion、commitItemCreation、isItemTraceCommitSubject、autoCommitForRun、pathStates、fileDiffText、confirmScopeForRun、supplementCommitForRun、itemCommitLog、itemOfCommit、itemCommitStatusIndex、subjectAttributionItemId、autoAssociationIndex、commitPathItemOwners · 9caae74、5763c80、a0f2aa9
 - `scripts/lib/growth-store.mjs`：移除导出 GROWTH_SCHEMA_VERSION、GROWTH_TYPES、GROWTH_TYPE_LABEL、GROWTH_TYPE_GOAL、SKILL_SOURCE、SKILLS_BY_TYPE、growthSkills、CANDIDATE_KINDS、CANDIDATE_KIND_LABEL、agentRunsDir、collectGrowthInputs、buildGrowthPrompt、createAgentRun、readGrowth、readAgentRun、saveAgentRunReceipt、editAgentRunCandidate、keepAgentRunCandidate、adoptAgentRunCandidate · 9caae74、5763c80、91fcc25
 - `scripts/lib/hold-states.mjs`：移除导出 HOLD_STATES、HOLD_STATE_LABEL、HOLD_MAX_QUESTIONS、HOLD_TEXT_MAX_CHARS、readHolds、holdOf、activeHoldOf、unansweredCount、unansweredIds、saveHoldRecord、archiveHoldRecord、activeHoldCount、decisionsDocFile、renderDecisionsDoc · 9caae74、5763c80
 - `scripts/lib/hold-store.mjs`：移除导出 declareHold、answerHold、resumeHold、cancelHold、listHolds、holdDetail、waitingText · 9caae74、5763c80
@@ -340,7 +335,7 @@
 - `scripts/web/actions/holds.mjs`：新增导出 default；移除导出 fetchHolds、fetchHold、answerHold、resumeHold、cancelHold、refreshHoldList、loadHoldTimeline、loadHoldDetail、saveHoldAnswers、resumeHoldItem、holdUnanswered、createHoldInteractionActions、normalizeHoldAnswers · 9caae74、5763c80、91fcc25
 - `scripts/web/actions/homepageRepo.mjs`：移除导出 createHomepageRepoController · 9caae74
 - `scripts/web/actions/http.mjs`：移除导出 apiUrl、apiError、fetchApi、fetchApiResponse、unwrapApiResponse · 9caae74、5763c80
-- `scripts/web/actions/items.mjs`：新增导出 default；移除导出 submitNewItem、ACTION_UNDO、undoTargetFor、STATE_LABEL、ACTION_LABEL、postTransition、acceptItems、moveToPlanItems、removeFromPlanItems、rejectToSubmittedItems、loadItemDetail、loadDrawerItem、deleteItemFlow、renameItemTitle、editItemContent、loadItemDoc、fetchItemPolicy、saveItemPolicy、fetchItemTickets、probeItemAttachmentRoute、probeDiscussionAttachmentRoute、loadItemAttachment、docDemoUrl、uiDemoEmbedUrl、probeUiDemoEmbed、docAttachmentUrl、probeDemoLink、createNewFormActions、descHeadingOf、extractDocSection、discStatusLabel、docKindOfLine、parseDocBlocks、docBlockMatches、docSelLines、docRefPath、buildDocRef、SHOT_MAX_COUNT、SHOT_MAX_BYTES、SHOT_IMAGE_EXT、SHOT_MIME_EXT、shotExtOf、shotPasteName、shotSizeText、shotValidate、itemAttachmentSupport、discussionAttachmentSupport、reqDiscPhase、reqDiscLatestRound、reqDiscKindOfLine、reqDiscParseBlocks、searchVisibleItems、submittedItems、planCandidates、implCandidates、plannedQueue、LANE_SELECTION、currentLaneSelection、scopeIdsFor、drawerNeighbors、DOC_LABEL、DRAWER_FIXED_DOC_TABS、DRAWER_STRUCTURED_TABS、LEGACY_TAB_ALIASES、normalizeDrawerTab、STRUCTURED_BACKING_DOC、backingDocOf、drawerDocTabs、drawerTabValid、searchItems、createItemInteractionActions、refineBadgeInfo、docDemoName、docImageName、demoNavigation · 9caae74、5763c80、a0f2aa9、91fcc25
+- `scripts/web/actions/items.mjs`：新增导出 default；移除导出 submitNewItem、ACTION_UNDO、undoTargetFor、STATE_LABEL、ACTION_LABEL、postTransition、acceptItems、moveToPlanItems、removeFromPlanItems、rejectToSubmittedItems、loadItemDetail、loadDrawerItem、deleteItemFlow、renameItemTitle、editItemContent、loadItemDoc、fetchItemPolicy、saveItemPolicy、fetchItemTickets、probeItemAttachmentRoute、probeDiscussionAttachmentRoute、loadItemAttachment、docDemoUrl、docAttachmentUrl、probeDemoLink、createNewFormActions、descHeadingOf、extractDocSection、discStatusLabel、docKindOfLine、parseDocBlocks、docBlockMatches、docSelLines、docRefPath、buildDocRef、SHOT_MAX_COUNT、SHOT_MAX_BYTES、SHOT_IMAGE_EXT、SHOT_MIME_EXT、shotExtOf、shotPasteName、shotSizeText、shotValidate、itemAttachmentSupport、discussionAttachmentSupport、reqDiscPhase、reqDiscLatestRound、reqDiscKindOfLine、reqDiscParseBlocks、searchVisibleItems、submittedItems、planCandidates、implCandidates、plannedQueue、LANE_SELECTION、currentLaneSelection、scopeIdsFor、drawerNeighbors、DOC_LABEL、DRAWER_FIXED_DOC_TABS、DRAWER_STRUCTURED_TABS、LEGACY_TAB_ALIASES、normalizeDrawerTab、drawerDocTabs、drawerTabValid、searchItems、createItemInteractionActions、refineBadgeInfo、docDemoName、docImageName、demoNavigation · 9caae74、5763c80、a0f2aa9、91fcc25
 - `scripts/web/actions/marketing.mjs`：新增导出 default；移除导出 blankPackage、blankPricing、clientValidate、clientValidatePricing、drawerClientCheck、advancePayload、fmtNum、isValidDateStr、todayStr、isOverdue、importMappingOf、defaultVersionSel、currentVersion、hasUnsaved、effectData、effCard、metricNameOf、channelLabelOf、expLabelOf、boardData、boardChannel、boardExperiment、boardActivity、filteredActivities、growthData、MARKETING_RULES、createMarketingActions · 9caae74、5763c80、91fcc25
 - `scripts/web/actions/project.mjs`：新增导出 default；移除导出 fetchHealth、fetchWorkspaceApps、scanProjects、browseProjectDir、readProjectFile、readProjectRaw、registerProject、previewProject、removeProject、removeMissingProjects、migrateBoard、initBoard、fetchDirEntries、fetchProjectFile、probeWorkspaceApps、runBoardInit、migrateLayout、refreshWorkspaceApps、applyProjectList、refreshProjectRegistry、switchProject、isLikelyAbsolutePath、previewInit、initProject、gitReadinessOf、gitWorkflowReview、importProject、removeProjectFromList、scanProjectDirectories、removeMissingDirectories、loadProjectChoice、rememberProjectChoice、createProjectBootActions · 9caae74、5763c80、91fcc25
 - `scripts/web/actions/release.mjs`：新增导出 default；移除导出 createReleaseState、fetchReleaseState、fetchReleaseTargets、createReleaseRun、fetchReleaseRun、saveReleaseRun、saveSkuMapping、fetchProductReleaseState、saveProductReleaseConfig、freezeFromBuild、fetchProductReleaseRun、fetchProductReleasePlan、createBuildVersion、deleteBuildVersion、fetchPublishConfig、savePublishConfig、RELEASE_TARGETS、RELEASE_TARGET_LABEL、RELEASE_PLATFORM_LABEL、RELEASE_CHIP_CLASS、RELEASE_STATUS_LABEL、RELEASE_STATUS_ORDER、RELEASE_PRODUCT_STATUS_LABEL、RELEASE_TARGET_STATUS_LABEL、filterReleaseRuns、createReleaseActions · 9caae74、5763c80、91fcc25
@@ -352,12 +347,13 @@
 
 - `.codex/skills/atb-test-writing/SKILL.md`（M） · 6fd930e、23eb613、bbd2c48、4223b29、a0f2aa9
 - `skills/agent-team-board/SKILL.md`（M） · 6fd930e、23eb613、778c279、1c19c79、bbd2c48、af9e3d5
-- `skills/litenvi-dev/SKILL.md`（M） · 6fd930e、23eb613、1c19c79、4223b29、af9e3d5
-- `skills/litenvi-refine/SKILL.md`（M） · 6fd930e、23eb613、1c19c79、bd0f6da、95339b1、bbd2c48、f7611d0、4223b29、af9e3d5
+- `skills/litenvi-dev/SKILL.md`（A） · 6fd930e、23eb613、1c19c79、4223b29、af9e3d5
+- `skills/litenvi-refine/SKILL.md`（A） · 6fd930e、23eb613、1c19c79、bd0f6da、95339b1、bbd2c48、f7611d0、4223b29、af9e3d5
 - `skills/litenvi-refine/references/test-entry.md`（M） · 6fd930e、23eb613
 - `scripts/web/i18n.js`（M） · e4dc5af、5fa7388、23eb613、9caae74、bbd2c48、a0f2aa9
 - `.zcode/config.json`（M） · 5fa7388
-- `scripts/lib/eslint-policy.mjs`（M） · 5fa7388、23eb613
+- `scripts/lib/eslint-policy.mjs`（A） · 5fa7388、23eb613
+- `scripts/lib/litenvi-policy.mjs`（A） · 5fa7388、23eb613、9caae74、5763c80、bbd2c48、af9e3d5、6f96865、876803b、a0f2aa9
 - `scripts/web/app.js`（M） · 5fa7388、23eb613、9caae74、a0f2aa9
 - `scripts/web/style.css`（M） · 5fa7388、23eb613、9caae74、a0f2aa9
 - `lint-rules/access-levels.mjs`（D） · 9caae74、5763c80
@@ -375,6 +371,8 @@
 - `lint-rules/test-sources.mjs`（D） · 9caae74、a0f2aa9、91fcc25
 - `scripts/api-extract.mjs`（A） · 9caae74
 - `scripts/lib/browser-timer-resource.mjs`（M） · 9caae74
+- `scripts/lib/case-coverage.mjs`（A） · 9caae74、a0f2aa9
+- `scripts/lib/core-base.mjs`（A） · 9caae74、5763c80
 - `scripts/server.mjs`（M） · 9caae74、5763c80、a0f2aa9、91fcc25
 - `scripts/state-guard.mjs`（M） · 9caae74、5763c80、a0f2aa9
 - `scripts/web/actions/bridge.mjs`（M） · 9caae74、91fcc25
@@ -390,10 +388,10 @@
 - `scripts/web/req-disc.js`（M） · 9caae74
 - `scripts/web/splitter.js`（M） · 9caae74
 - `commands/dev.md`（M） · 778c279、1c19c79、af9e3d5
-- `skills/litenvi-dev/agents/openai.yaml`（M） · 1c19c79、af9e3d5
-- `skills/litenvi-refine/agents/openai.yaml`（M） · 1c19c79、bbd2c48、af9e3d5
+- `skills/litenvi-dev/agents/openai.yaml`（A） · 1c19c79、af9e3d5
+- `skills/litenvi-refine/agents/openai.yaml`（A） · 1c19c79、bbd2c48、af9e3d5
 - `skills/litenvi-refine/references/plain-language.md`（A） · 1c19c79
-- `skills/litenvi-refine/references/node.md`（M） · 4223b29、af9e3d5
+- `skills/litenvi-refine/references/node.md`（A） · 4223b29、af9e3d5
 - `skills/litenvi-refine/references/swift.md`（A） · af9e3d5
 - `.zcode/plans/plan-sess_0db47a76-8c86-444e-bb9b-ede2855ff944.md`（D） · a0f2aa9
 - `.zcode/plans/plan-sess_3d35d116-c113-46bb-94e8-4a261a0ffbff.md`（D） · a0f2aa9
@@ -405,6 +403,8 @@
 
 ## 排除的分析/文档轮提交
 
+- 7caae11 doc: 测试覆盖率报告 REQ-20261031-001
+- 2332cc5 doc: 开发代码变更报告 REQ-20261031-001
 - ab08daa doc: 测试覆盖率报告 REQ-20261031-001
 - 1736e3c doc: 开发代码变更报告 REQ-20261031-001
 - 9bad5c1 doc: 测试覆盖率报告 REQ-20261031-001
