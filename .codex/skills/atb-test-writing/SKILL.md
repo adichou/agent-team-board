@@ -16,10 +16,6 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 - 证据口径：过程证据固化为**测试断言 + `npm test` 退出码**——全量退出码 0 即为本单证据；覆盖率统一以 `npm run test:coverage`（`node --test --experimental-test-coverage`）内置报告为准，仅作报告参考，不设套件内插桩自证门槛（原 REQ-20261021-011 口径已取消，istanbul-lib-instrument 依赖已移除）；过程输出仅留存本地临时目录调试。
 - 单跑用例：`node --test scripts/tests/<area>/<用例名>.test.mjs`。单号日期段按本机时区当日动态计算，不依赖固定时区。
 
-## JS 项目规则设置
-
-消费项目已保存 ESLint 规则选择时，先读取本项目阶段技能和任务冻结快照；不把未选测试规则宣称为强制 lint 门禁。规则目录、必选身份和说明以公共工厂 ruleCatalog 为准，Swift 保持原状。ATB 仓库自身另行明确的测试质量、入口和黑盒约定继续有效，关闭某条自动检查不能代替变更这些约定的授权。
-
 ## 测试与静态检查的职责边界
 
 - **业务测试验证当前规格**：通过真实入口验证可观察的行为、结果、错误反馈与状态变化；不通过读取源码、匹配函数名、字符串或指定实现写法来证明业务正确。规格要求的界面文案可以通过页面断言验证。

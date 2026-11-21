@@ -25,8 +25,6 @@ description: Agent Team Board 看板工具（atb）：用 /req /bug /dev /board 
 
 Node 项目启用测试入口检查时，分析与开发按 [测试入口与分区](../litenvi-refine/references/test-entry.md) 读取清单与 UI 配置、选择测试目录，并记录实际调用的 helper；本节仅路由到阶段指引，不改变领取、状态机和收口规则。
 
-JS 项目在设置页保存 ESLint 选择后，分析和开发还须读取项目 `.agents/skills/atb-js-analysis/SKILL.md`、`.agents/skills/atb-js-development/SKILL.md` 及任务的冻结规则快照：非测试规则必选，测试规则按保存选择。这个项目规则入口独立于 litenvi 开关；Swift 沿原流程，不套用 JS 设置。详细步骤见两个阶段技能的「JavaScript 项目规则选择」。
-
 ## 数据规范
 
 ```

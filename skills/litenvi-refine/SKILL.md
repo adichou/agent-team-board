@@ -18,12 +18,6 @@ description: 分析需求或 Bug：需求按背景、痛点、规格组织，Bug
 
 ## 通用描述
 
-### JavaScript 项目规则选择
-
-JS 项目已在 ATB 保存 ESLint 设置时，先读取项目 `agent-team-board/runtime/tasks/settings.json` 的 `eslint.testRules`，再读取本阶段项目技能：分析为 `.agents/skills/atb-js-analysis/SKILL.md`，开发为 `.agents/skills/atb-js-development/SKILL.md`。非测试规则必选；六条测试规则按项目选择启用，不把关闭项继续描述为强制 lint 门禁。目录与说明由 `atb-eslint-plugin/config.mjs` 的 `ruleCatalog` 提供，实际检查由同一工厂读取项目设置。技能缺失或提示冲突时先处理同步问题，不能声称已按新规则接入。
-
-任务提示词已有冻结规则快照时沿该快照，不能将后来修改的技能当作旧任务的新授权。不得为消除诊断自行更改选择；关闭某条 lint 检查也不撤销项目另行明确的协作约定、真实验证责任和测试断言。未保存此设置的项目沿原规则；Swift 不读取这些 JS 技能，保持原状。
-
 ### 确定本轮边界
 
 - 读取目标项目的协作规则、需求/设计/用例文档及已有测试入口，明确本轮目标和授权范围。沿用项目的文件与任务组织，不为使用本技能引入新的管理系统。使用 ATB 时沿已有条目与 RUN-ID 执行，不重复创建或领取。
