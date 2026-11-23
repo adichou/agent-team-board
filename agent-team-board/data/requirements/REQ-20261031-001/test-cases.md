@@ -16,18 +16,17 @@
 2026-11-18 新增 JS 规则设置 8 个贯通用例，保留既有用例。规格影响：设置页新增独立分区，不改批量任务按钮；默认规则维持全开；Swift 旧预期保持。新增文件 scripts/tests/ui/setting/eslint-rules-req-20261031-001.test.mjs。覆盖：SC-JS-RULE-01 目录/必选/持久化/实际 lint；02 分析开发技能与冻结提示词；03 非法配置和项目隔离；04 保存失败草稿和重试；05 Swift 不适用；06 技能冲突；07 跨项目迟到响应隔离；08 技能写入失败回滚与重试。插件新增 scripts/tests/export/rule-selection.test.mjs，验证目录覆盖、选择严格校验、运行时读取与 ESLint 诊断。先红后实现，执行结果另记测试报告。
 
 
-本单共 **80** 个具名测试用例，位于 `scripts/tests/lint/` 与 `scripts/tests/setting/`，分布如下：
+本单现存 **18** 个具名测试用例，位于 `scripts/tests/ui/setting/`，分布如下：
 
 | 测试文件 | 用例 | 数量 |
 | -------- | ---- | ---- |
-| [roles-req-20261031-001.test.mjs](../../../../scripts/tests/lint/roles-req-20261031-001.test.mjs) | SC-LINT-IMPORT-001、SC-LINT-PLUGIN-001、SC-LINT-ROLE-001～019、021～057、059 | 59 |
-| [plugin-integration-req-20261031-001.test.mjs](../../../../scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs) | SC-LINT-IMPORT-001、SC-LINT-PLUGIN-001～004 | 5 |
-| [litenvi-req-20261031-001.test.mjs](../../../../scripts/tests/setting/litenvi-req-20261031-001.test.mjs) | SC-LITENVI-01～08 | 8 |
-| [litenvi-test-scope-req-20261031-001.test.mjs](../../../../scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs) | SC-LITENVI-SCOPE-01～06 | 6 |
-| [litenvi-bug-doc-req-20261031-001.test.mjs](../../../../scripts/tests/setting/litenvi-bug-doc-req-20261031-001.test.mjs) | SC-LITENVI-BUGDOC-01～02 | 2 |
-| **合计** | | **80** |
+| [litenvi-req-20261031-001.test.mjs](../../../../scripts/tests/ui/setting/litenvi-req-20261031-001.test.mjs) | SC-LITENVI-01～06 | 6 |
+| [litenvi-test-scope-req-20261031-001.test.mjs](../../../../scripts/tests/ui/setting/litenvi-test-scope-req-20261031-001.test.mjs) | SC-LITENVI-SCOPE-01～06 | 6 |
+| [litenvi-bug-doc-req-20261031-001.test.mjs](../../../../scripts/tests/ui/setting/litenvi-bug-doc-req-20261031-001.test.mjs) | SC-LITENVI-BUGDOC-01～02 | 2 |
+| [settings-layout-req-20261031-001.test.mjs](../../../../scripts/tests/ui/setting/settings-layout-req-20261031-001.test.mjs) | SC-SETTINGS-LAYOUT-01～04 | 4 |
+| **合计** | | **18** |
 
-实现状态：全部 80 个用例均为真实行为用例。litenvi 设置、范围与 Bug 文档文件合计 16 个、plugin-integration 文件全部 5 个、roles 文件 59 个（含 1 个测试夹具用例 `testFixtureValue`，为 SC-LINT-ROLE-045 提供合规对照，不计入业务用例）全部经真实检查入口驱动并断言实际诊断；2026-11-10 规则实施轮后 60 例 57 通过；同日用户评审夹具修订（SC-LINT-ROLE-026/031）后 59 例全绿（SC-LINT-ROLE-020 经同日人工决策删除：生产侧吞错规则 atb/error-hygiene 在 ATB 项目保持不启用，见「本轮红灯口径」与修订记录），不再使用任何 `assert.ok(false)` 占位断言。旧 `lint-req-20261031-001.test.mjs` 已删除，其历史引用不再保留，场景由 ROLE 系列用例承接；场景归属与测试策略详见 [test-strategy-review.md](./test-strategy-review.md) 与 [design.md](./design.md)。
+本轮（2026-11-21）用例索引同步：roles-req（59 例）与 plugin-integration-req（5 例）两个测试文件已在上一轮提交 9caae74c 中随「lint-rules 旧本地规则目录退役（规则迁移至 atb-eslint-plugin 承载，由插件自有 523 例测试覆盖）」而删除，同日 ESLint 规则设置需求亦经用户确认取消（见 test-report.md）。据此同步移除上方两文件对应的 64 条具名用例记录与五个分组，历史修订段落保留原文作为过程留痕；规则行为验证现由 atb-eslint-plugin 仓库自有测试承接，本单保留 litenvi 提示词策略、单屏面板布局两类现存用例。litenvi 三件已按去配置化口径改写（引入状态由项目清单推导），用例编号与方法名以「具体用例」一节为准。
 
 本轮（litenvi 策略批次，2026-11-10）用例影响与修订：litenvi 项目策略要求可执行 Blackbox 用例、禁止以占位断言代替行为测试，据此将 roles 文件中 54 个 `assert.ok(false, …)` 占位用例（SC-LINT-ROLE-002～044、048～058）全部修订为真实行为用例——按各自 docblock 的输入/预期在内存卷播种合法与违规对照夹具，经 lite-cmd-eslint 加载真实项目配置执行，断言退出码、规则归属、位置与误报为零；同时修复 SC-LINT-ROLE-059 夹具装配缺陷（写 provider.mjs 前未创建父目录导致 ENOENT，修复后转为真实行为红灯）。修订不改变任何用例编号、方法名与规格映射，原占位期间的规格预期全部保留为真实断言。
 
@@ -51,628 +50,29 @@
 
 | 规格维度 | 用例数量 |
 | --- | --- |
-| 受检范围与角色归因 | 4 |
-| 访问级别与接口边界 | 18 |
-| 依赖来源与版本政策 | 11 |
-| 用例结构与执行可靠性 | 17 |
-| 规则消费、入口一致性与验收证据 | 14 |
-| 项目级 litenvi 设置与技术栈 | 8 |
+| 项目级 litenvi 设置与技术栈（清单推导） | 6 |
 | AI 分析流程、界面设计与规格到用例 | 3 |
 | AI 开发范围、验证完整性与技能路由 | 3 |
-| **合计** | **78** |
+| Bug 说明格式与预期行为分组 | 2 |
+| 设置页单屏面板 | 4 |
+| **合计** | **18** |
 
-分组以业务规格为依据，测试文件清单仅用于定位。跨维度用例只放一个主分组；技能路由同时关联分析与开发，统计不重复。以下各组先列正常流程及正常/异常对照，再列仅针对异常恢复的场景；17 个真实红灯用例在对应能力实现前保持失败，不代表已实现覆盖。
+分组以业务规格为依据，测试文件清单仅用于定位。跨维度用例只放一个主分组；技能路由同时关联分析与开发，统计不重复。以下各组先列正常流程及正常/异常对照，再列仅针对异常恢复的场景。
 
 本轮 Bug 文档格式调整新增 2 个真实入口用例：说明按问题现象、复现步骤、预期行为组织，按预期行为分组用例；验证完整文档不误报旧标题缺失、信息不足仍提示、嵌套界面演示门槛不被绕过，以及实际分析提示词的两类分组说明。既有三段式 Bug 兼容用例保留，表示旧文档仍可读取，不再作为新 Bug 的编写模板。新增用例先跑红，结果记录在测试报告。
 
 ## 具体用例
 
-### 受检范围与角色归因
-
-#### 正常流程及正常/异常对照
-
-##### SC-LINT-ROLE-001 受管代码和依赖清单进入检查
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleManagedJavaScriptAndManifestAreChecked"
-}
-```
-
-##### SC-LINT-ROLE-002 排除路径不被递归审计
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleExcludedPathsAreNotRecursivelyAudited"
-}
-```
-
-##### SC-LINT-ROLE-003 角色由路径确定而非文件名
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRolePathsDetermineCallerPermissions"
-}
-```
-
-##### SC-LINT-ROLE-004 新增未知文件与跨角色移动不能漏检
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleNewAndMovedFilesAreReclassified"
-}
-```
-
-### 访问级别与接口边界
-
-#### 正常流程及正常/异常对照
-
-##### SC-LINT-ROLE-005 模块体系与 Node 和浏览器环境匹配
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleRuntimeModuleModesAreRespected"
-}
-```
-
-##### SC-LINT-ROLE-059 非导出方法一律 f_ 前缀且导出面不做级别检查
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleNonExportedMethodsRequireFilePrivatePrefix"
-}
-```
-
-##### SC-LINT-ROLE-006 未导出实现须明确文件私有
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRolePrivateDefinitionsRequireFileScopePrefix"
-}
-```
-
-##### SC-LINT-ROLE-007 文件私有实现不得经不同导出形式泄漏
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRolePrivateExportsAreRejectedInEveryForm"
-}
-```
-
-##### SC-LINT-ROLE-008 权限分类注释与实际级别一致
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleAccessCommentsMatchDeclaredPermissions"
-}
-```
-
-##### SC-LINT-ROLE-009 允许提供测试接口但禁止公开别名
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleTestApiDefinitionsDoNotPermitPublicAliases"
-}
-```
-
-##### SC-LINT-ROLE-010 普通数据和协议成员不被前缀误伤
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleUnrelatedNamesAndProtocolMembersAreAccepted"
-}
-```
-
-##### SC-LINT-ROLE-011 各模块加载形式执行同一权限
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleLoadersPreserveSourcePermissions"
-}
-```
-
-##### SC-LINT-ROLE-012 别名解构及返回句柄不能放宽权限
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleAliasesAndReturnedHandlesPreservePermissions"
-}
-```
-
-##### SC-LINT-ROLE-013 真实路径与软链决定包归属
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleRealPathsDeterminePackageBoundaries"
-}
-```
-
-##### SC-LINT-ROLE-014 登记动态入口中的静态脚本同样受检
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleRegisteredExecutionPayloadsAreChecked"
-}
-```
-
-##### SC-LINT-ROLE-021 生产调用只能在定义文件内使用私有实现
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleProductionFileScopeIsEnforced"
-}
-```
-
-##### SC-LINT-ROLE-022 生产代码同包内部与跨包公开访问有区分
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleProductionPackageScopeIsEnforced"
-}
-```
-
-##### SC-LINT-ROLE-023 生产代码不得引用或调用测试专用接口
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleProductionCannotConsumeTestInterfaces"
-}
-```
-
-##### SC-LINT-ROLE-024 生产代码不能经测试 helper 取得测试能力
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleProductionCannotTransitTestHelpers"
-}
-```
-
-##### SC-LINT-ROLE-025 生产代码不能依赖仅开发依赖
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleProductionCannotUseDevelopmentOnlyDependencies"
-}
-```
-
-##### SC-LINT-ROLE-026 生产文件不获得测试全局变量
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleProductionGlobalsFollowActualRuntime"
-}
-```
-
-##### SC-LINT-ROLE-027 工具代码访问权限与生产一致
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleToolsUseProductionAccessPermissions"
-}
-```
-
-### 依赖来源与版本政策
-
-#### 正常流程及正常/异常对照
-
-##### SC-LINT-ROLE-015 所有代码角色禁止通配符导入
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleNamespaceImportsAreRejected"
-}
-```
-
-##### SC-LINT-ROLE-016 各角色的未声明依赖均报错
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleUndeclaredDependenciesAreRejected"
-}
-```
-
-##### SC-LINT-ROLE-017 依赖循环与已明确分层方向可检查
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleDependencyCyclesAndKnownLayersAreChecked"
-}
-```
-
-##### SC-LINT-ROLE-018 未使用绑定与无效语句被检出
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleUnusedCodeCannotBeHiddenByRenaming"
-}
-```
-
-##### SC-LINT-ROLE-019 必要初始化与副作用不能误删
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleNecessarySideEffectsArePreserved"
-}
-```
-
-##### SC-LINT-ROLE-045 依赖清单使用独立 JSON 检查
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleManifestUsesIndependentJsonValidation"
-}
-```
-
-##### SC-LINT-ROLE-046 四类直接依赖精确版本政策一致
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleRegistryDependenciesRequireExactVersions"
-}
-```
-
-##### SC-LINT-ROLE-047 重复依赖检查保留合法 peer 与开发配套
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleManifestDuplicatePoliciesKeepLegalPeerDevelopmentPairs"
-}
-```
-
-##### SC-LINT-ROLE-048 本地依赖按包名和真实目标放行
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleApprovedLocalDependencyUsesRealTarget"
-}
-```
-
-##### SC-LINT-ROLE-049 声明合法不能替代导入依赖分组检查
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleManifestAndImportsAreCheckedTogether"
-}
-```
-
-##### SC-LINT-ROLE-050 待确认来源政策不被虚构为已实施
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleUndecidedGitAndUrlPoliciesStayExplicit"
-}
-```
-
-### 用例结构与执行可靠性
-
-#### 正常流程及正常/异常对照
-
-##### SC-LINT-ROLE-028 工具允许已声明开发依赖
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleToolsCanUseDeclaredDevelopmentDependencies"
-}
-```
-
-##### SC-LINT-ROLE-029 检查器源码自身也执行共同检查
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleToolsAreNotExemptFromCommonChecks"
-}
-```
-
-##### SC-LINT-ROLE-030 工具中的规则描述不是测试用例
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleToolDefinitionsAreNotMistakenForTestRegistrations"
-}
-```
-
-##### SC-LINT-ROLE-031 用例装配与辅助文件具有相同接口权限
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleAllTestFilesSharePublicAndTestOnlyPermissions"
-}
-```
-
-##### SC-LINT-ROLE-032 测试能力例外按文件和能力登记
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleCapabilitiesRemainFileSpecific"
-}
-```
-
-##### SC-LINT-ROLE-033 装配必须实际连接公开入口
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleAssemblyRequiresARealPublicEntryChain"
-}
-```
-
-##### SC-LINT-ROLE-034 测试不得越过环境门面边界
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleTestsCannotBypassEnvironmentFacades"
-}
-```
-
-##### SC-LINT-ROLE-035 真实用例必须具名且有自己的注释
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleRealCasesNeedNamesAndOwnComments"
-}
-```
-
-##### SC-LINT-ROLE-036 每条断言提供非空诊断说明
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleAssertionsNeedExplicitFailureMessages"
-}
-```
-
-##### SC-LINT-ROLE-037 断言直接写在当前用例预期组内
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleAssertionsRemainInsideCurrentCases"
-}
-```
-
-##### SC-LINT-ROLE-038 操作观测和恒真断言不能冒充验证
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleObservationsDoNotReplaceAssertions"
-}
-```
-
-##### SC-LINT-ROLE-039 固定睡眠与合法条件等待有区分
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleTestsWaitForObservableCompletion"
-}
-```
-
-##### SC-LINT-ROLE-040 异步操作断言与子测试不能丢弃
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleAsyncOperationsAndAssertionsAreObserved"
-}
-```
-
-##### SC-LINT-ROLE-041 异常断言和完成机制不能混用
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleExceptionAssertionsAndCompletionModesAreValid"
-}
-```
-
-##### SC-LINT-ROLE-042 页面操作不能强制越过交互条件
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRolePageActionsRespectRealInteractionConditions"
-}
-```
-
-##### SC-LINT-ROLE-043 执行缩减标记不得换取通过
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleOnlySkipAndTodoCannotReduceExecution"
-}
-```
-
-##### SC-LINT-ROLE-044 故障闸门及临时资源有清理归属
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleResourcesHaveExplicitCleanupOwnership"
-}
-```
-
-### 规则消费、入口一致性与验收证据
-
-#### 正常流程及正常/异常对照
-
-##### SC-LINT-IMPORT-001 内部原名与改名导入均由专用规则拒绝
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRestrictedImportsRejectOriginalNamesAndAliases"
-}
-```
-
-##### SC-LINT-PLUGIN-001 Playwright 真实规则直接参与项目检查
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testPlaywrightPluginUsesRealProjectConfiguration"
-}
-```
-
-##### SC-LINT-ROLE-051 检查入口复用同一配置和角色定义
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleLintPretestEditorAndCiShareConfiguration"
-}
-```
-
-##### SC-LINT-ROLE-052 角色与检查矩阵具有合法违规对照
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleEveryApplicableCheckHasPositiveAndNegativeInputs"
-}
-```
-
-##### SC-LINT-ROLE-053 诊断可直接定位权限和依赖问题
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleDiagnosticsExposeLocationRoleAndSource"
-}
-```
-
-##### SC-LINT-ROLE-054 窄例外不能掩盖同文件其他违规
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleNarrowExceptionsCannotHideOtherViolations"
-}
-```
-
-##### SC-LINT-ROLE-055 消费 ESLint 模拟命令时真实执行规则
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleEslintCommandRunsActualRulesAgainstMemoryFiles"
-}
-```
-
-##### SC-LINT-ROLE-056 ESLint 命令不静默越过内存边界
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleEslintCommandRespectsMemoryFilesystemBoundary"
-}
-```
-
-##### SC-LINT-ROLE-057 静态结论不冒充语义及运行时验收
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/roles-req-20261031-001.test.mjs",
-  "method": "testRoleStaticResultsDoNotReplaceRuntimeAndReviewEvidence"
-}
-```
-
-##### SC-LINT-IMPORT-001 生产、测试及工具代码均禁止内部原名与改名导入
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs",
-  "method": "testRestrictedImportsRejectOriginalNamesAndAliases"
-}
-```
-
-##### SC-LINT-PLUGIN-001 Playwright 真实规则直接参与项目检查
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs",
-  "method": "testPlaywrightPluginUsesRealProjectConfiguration"
-}
-```
-
-##### SC-LINT-PLUGIN-002 清单字段规则通过真实项目配置接线
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs",
-  "method": "testManifestFieldsUseRealProjectConfiguration"
-}
-```
-
-##### SC-LINT-PLUGIN-003 四类依赖的版本与标签政策真实执行
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs",
-  "method": "testManifestVersionsAndTagsUseActualRules"
-}
-```
-
-##### SC-LINT-PLUGIN-004 重复依赖规则符合项目配套政策
-
-```code-ref-js
-{
-  "path": "scripts/tests/lint/plugin-integration-req-20261031-001.test.mjs",
-  "method": "testManifestDuplicatesKeepPeerDevelopmentPairs"
-}
-```
-
 ### 项目级 litenvi 设置与技术栈
 
 #### 正常流程及正常/异常对照
 
-##### SC-LITENVI-01 默认关闭、保存回显与双语
+##### SC-LITENVI-01 清单依赖推导引入状态
 
 ```code-ref-js
 {
-  "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
-  "method": "testLitenviSettingsRoundtrip"
+  "path": "scripts/tests/ui/setting/litenvi-req-20261031-001.test.mjs",
+  "method": "testLitenviManifestDerivation"
 }
 ```
 
@@ -680,64 +80,44 @@
 
 ```code-ref-js
 {
-  "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
+  "path": "scripts/tests/ui/setting/litenvi-req-20261031-001.test.mjs",
   "method": "testNodeLitenviWorkflow"
 }
 ```
 
-##### SC-LITENVI-03 Swift 与不支持技术栈
+##### SC-LITENVI-03 Swift 清单声明与无清单项目
 
 ```code-ref-js
 {
-  "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
+  "path": "scripts/tests/ui/setting/litenvi-req-20261031-001.test.mjs",
   "method": "testLitenviStackSelection"
 }
 ```
 
-##### SC-LITENVI-04 关闭时原提示词保持一致
+##### SC-LITENVI-04 未引入时保持原提示词并指向项目配置
 
 ```code-ref-js
 {
-  "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
+  "path": "scripts/tests/ui/setting/litenvi-req-20261031-001.test.mjs",
   "method": "testLitenviDisabledCompatibility"
 }
 ```
 
-##### SC-LITENVI-06 任务策略快照不受后续开关影响
+##### SC-LITENVI-05 任务策略快照不受后续清单变化影响
 
 ```code-ref-js
 {
-  "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
+  "path": "scripts/tests/ui/setting/litenvi-req-20261031-001.test.mjs",
   "method": "testLitenviTaskPolicySnapshot"
 }
 ```
 
-##### SC-LITENVI-07 混合技术栈分别引入对应依赖
+##### SC-LITENVI-06 混合技术栈分别引入对应依赖
 
 ```code-ref-js
 {
-  "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
+  "path": "scripts/tests/ui/setting/litenvi-req-20261031-001.test.mjs",
   "method": "testLitenviMixedStacks"
-}
-```
-
-##### SC-LITENVI-08 litenvi 下拉样式跟随站点主题
-
-```code-ref-js
-{
-  "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
-  "method": "testLitenviSelectThemed"
-}
-```
-
-#### 异常流程
-
-##### SC-LITENVI-05 保存失败重试与项目隔离
-
-```code-ref-js
-{
-  "path": "scripts/tests/setting/litenvi-req-20261031-001.test.mjs",
-  "method": "testLitenviSaveFailureAndIsolation"
 }
 ```
 
@@ -749,7 +129,7 @@
 
 ```code-ref-js
 {
-  "path": "scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs",
+  "path": "scripts/tests/ui/setting/litenvi-test-scope-req-20261031-001.test.mjs",
   "method": "testAnalysisRevisesAffectedCases"
 }
 ```
@@ -758,7 +138,7 @@
 
 ```code-ref-js
 {
-  "path": "scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs",
+  "path": "scripts/tests/ui/setting/litenvi-test-scope-req-20261031-001.test.mjs",
   "method": "testStructuredAnalysisInstructions"
 }
 ```
@@ -767,7 +147,7 @@
 
 ```code-ref-js
 {
-  "path": "scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs",
+  "path": "scripts/tests/ui/setting/litenvi-test-scope-req-20261031-001.test.mjs",
   "method": "testStructuredAnalysisDocumentCompatibility"
 }
 ```
@@ -776,11 +156,11 @@
 
 #### 正常流程及正常/异常对照
 
-##### SC-LITENVI-SCOPE-01 开启后明确无需运行全量用例
+##### SC-LITENVI-SCOPE-01 引入后明确无需运行全量用例
 
 ```code-ref-js
 {
-  "path": "scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs",
+  "path": "scripts/tests/ui/setting/litenvi-test-scope-req-20261031-001.test.mjs",
   "method": "testLitenviExplicitTestScope"
 }
 ```
@@ -789,7 +169,7 @@
 
 ```code-ref-js
 {
-  "path": "scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs",
+  "path": "scripts/tests/ui/setting/litenvi-test-scope-req-20261031-001.test.mjs",
   "method": "testDevelopmentPreservesCasesAndLint"
 }
 ```
@@ -798,7 +178,7 @@
 
 ```code-ref-js
 {
-  "path": "scripts/tests/setting/litenvi-test-scope-req-20261031-001.test.mjs",
+  "path": "scripts/tests/ui/setting/litenvi-test-scope-req-20261031-001.test.mjs",
   "method": "testLitenviPhaseSkillEntrypoints"
 }
 ```
@@ -811,15 +191,57 @@
 ##### SC-LITENVI-BUGDOC-01 Bug三段正文保留信息与界面演示门槛
 
 ```code-ref-js
-{"path":"scripts/tests/setting/litenvi-bug-doc-req-20261031-001.test.mjs","method":"testBugDocumentSectionsAndUiGate"}
+{"path":"scripts/tests/ui/setting/litenvi-bug-doc-req-20261031-001.test.mjs","method":"testBugDocumentSectionsAndUiGate"}
 ```
 
 ##### SC-LITENVI-BUGDOC-02 分析指令区分需求规格与Bug预期行为
 
 ```code-ref-js
-{"path":"scripts/tests/setting/litenvi-bug-doc-req-20261031-001.test.mjs","method":"testBugAnalysisInstructions"}
+{"path":"scripts/tests/ui/setting/litenvi-bug-doc-req-20261031-001.test.mjs","method":"testBugAnalysisInstructions"}
 ```
 
+
+### 设置页单屏面板
+
+#### 正常流程及正常/异常对照
+
+##### SC-SETTINGS-LAYOUT-01 面板切换保留未保存输入
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/setting/settings-layout-req-20261031-001.test.mjs",
+  "method": "testSettingsPanelSwitchKeepsDrafts"
+}
+```
+
+##### SC-SETTINGS-LAYOUT-02 面板内保存落盘且不离开面板
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/setting/settings-layout-req-20261031-001.test.mjs",
+  "method": "testPanelSavePersistsAndStays"
+}
+```
+
+##### SC-SETTINGS-LAYOUT-03 手机和平板布局可操作
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/setting/settings-layout-req-20261031-001.test.mjs",
+  "method": "testResponsivePanelsOperable"
+}
+```
+
+#### 异常流程
+
+##### SC-SETTINGS-LAYOUT-04 任务设置加载失败仍可重试与切换
+
+```code-ref-js
+{
+  "path": "scripts/tests/ui/setting/settings-layout-req-20261031-001.test.mjs",
+  "method": "testTaskSettingsFailureRetryAndSwitch"
+}
+```
 
 ### JS 规则设置与技能同步（2026-11-18，2026-11-21 已取消）
 
@@ -830,3 +252,47 @@
 异常流程：SC-JS-RULE-04 保存故障保留草稿且重试成功；SC-JS-RULE-05 纯 Swift 不生成 JS 文件；SC-JS-RULE-06 人工技能冲突不覆盖且恢复后可重新同步。具体断言位于新增测试文件同名用例。
 
 SC-JS-RULE-07 使用两个响应闸门验证项目切换期间旧保存不能覆盖新项目草稿或提前解除忙态；SC-JS-RULE-08 注入第二份技能写入故障，验证回滚、重试与重复保存幂等。测试06只验证人工冲突原文保护，人工处理步骤不作为已自动验证。
+
+
+### 2026-11-22：测试接口区分包内 i_ 与对外 t_
+
+用户确认：测试文件内私有实现用 f_；本项目测试文件间协作用 i_；跨包提供的测试接口用 t_，须位于声明的 JS 导入入口。生产代码仍不能导入测试侧 i_，测试代码仍不能访问生产侧 i_；跨包 i_ 不放行。原测试 helper 的 t_ 迁为 i_，保留 litenvi-node 对外测试门面的 t_ 名称和行为。
+
+受影响用例：插件 no-wrong-access-level.test.mjs 的测试导出级别、no-out-of-level-access.test.mjs 的访问矩阵、no-unused-exports 的受众分类以及 package 入口测试；补充 test-interface-levels.test.mjs，验证同侧包内访问、两侧隔离、跨包访问、别名和模块成员、入口登记与再导出。三仓测试 helper、导入绑定和调用随符号迁移，不改业务断言、执行入口与验证范围；t_mock/t_unmock/t_inject 等第三方测试门面保持原接口。文档和 skill 同步新的角色边界。
+### 原生环境能力统一入口（2026-11-22）
+
+新增插件规则用例 40 例，位于 atb-eslint-plugin 的 scripts/tests/export/no-native-environment-imports.test.mjs；覆盖来源识别、角色范围、精确授权与错误配置，全部为真实 Linter 行为验证，无占位。三仓既有配置守护同步规则名称及适配器事实，ATB 相关生命周期、钩子与端口用例保持业务预期。
+
+用户确认将原生环境能力约束扩展到生产代码，保留纯计算模块及测试框架。新增统一规则验证生产、测试、工具文件不能直接加载 fs/http/https/net/tls/dgram/dns/child_process/worker_threads/os/process/timers 等环境模块；包含裸名、子路径、再导出、动态 import、require 别名、createRequire 和 getBuiltinModule。运行时未知的内置模块加载目标明确报告，普通动态加载目标保留静态边界不作猜测；影子变量不误判。
+
+底层适配器按项目内精确文件、模块与用途登记，不接受目录或通配符；测试原生对照沿既有精确模块例外，不给其他文件或模块扩权。既有测试专用黑名单规则保留兼容导出，工厂改用统一规则，原有测试入口限制仍然生效。新增规则用例及工厂接线用例；既有工厂断言按新规则 ID 和选项更新，不修改业务行为预期。
+
+ATB 的端口探测使用现有 lite-server 创建临时监听，不新增通用门面；宿主钩子真实 ESM 夹具保留精确 fs 授权。litenvi-node 的原生底层模块与原生对照按实际能力登记，普通 Git 测试的临时目录改用 lite-os，OS 原生比较保留独立事实源。生产模块导入约束不等同于全局 fetch/process 所有成员禁用：浏览器 fetch、纯环境标识和现有进程协议保持原职责。
+### 模块黑名单规则收敛（2026-11-23）
+
+当前模块规则用例 47 例，统一位于 atb-eslint-plugin/scripts/tests/export/no-blacklist-module-imports.test.mjs；原两份测试文件已合并删除。另有 required-test-entry.test.mjs 的嵌套包根路径用例。重复场景合并，已撤出的旧语义不再作为验收条件，无占位或跳过。
+
+用户要求把原生环境加载识别合并到原测试黑名单规则，并统一命名为 no-blacklist-module-imports。只保留这一条规则与合并后的测试文件，不保留旧名兼容注册。全项目固定原生环境组及追加黑名单语义保持；撤出旧测试规则的仅限 testDir、空黑名单关闭及整组覆盖场景，保留其仍适用的模块归一、子路径、导入形态、精确授权和影子变量验证。
+
+生产底层与测试对照共用 exceptionFilesAllowModules，所有 file 均相对项目根。删除 nativeAdapters，模块规则不再接收 testDir；测试入口规则仍使用 testDir 识别分区，但共享例外改为相对项目根解析。三仓配置与守护测试同步路径；生产授权不能放行其他测试文件，原生子进程登记仍不能绕过本包 bin/export 分区。测试补充统一授权、非法路径、旧参数拒绝及普通包子路径场景，原业务断言不放宽。
+
+新增嵌套包场景用于验证授权始终相对 ESLint 项目根，而不随被测包根改变；该夹具在 scripts/ 登记子包，API 放 scripts/api.mjs，测试仍在 scripts/tests/export/。公开 API 不放进测试目录冒充业务入口。该包为纯 API 包，明确关闭 UI 检查，不借用外层包的启动命令。
+### 模块规则取消配置例外（2026-11-23）
+
+当前模块规则用例 55 例，沿用 no-blacklist-module-imports.test.mjs。原可配置例外场景迁为固定包身份与文件/模块匹配场景，新增全部底层边界、包名和公开结构分别校验、无效包清单、越界软链接及旧参数拒绝；不再验收已删除的配置例外能力。
+
+用户要求 no-blacklist-module-imports 删除 exceptionFilesAllowModules，并把 litenvi-node 现有底层及原生对照清单内置。工厂和测试入口规则同步删除该参数；模块与入口检查共用内置权限，按包名、ESM 公开入口结构、真实文件归属及精确文件/模块判定。普通项目同名文件、其他模块、嵌套普通包和越界软链接不继承权限；旧参数明确拒绝。
+
+规则用例迁移到固定 litenvi 包夹具，保留全部加载器与黑名单检查；撤出可配置例外路径和理由校验，替换为内置身份、防扩权及旧参数拒绝。入口原生对照的合法夹具使用 scripts/tests/export/native-reference.test.mjs 与真实包公开结构；普通项目、本包 bin、面外导入和第三方门面限制保持。
+
+ATB 的 mock-agent 删除 getBuiltinModule，临时真实 ESM 源码通过 lite-fs 在卷 mock 前准备，suite 结束后通过同一门面清理；两个界面用例文件把该夹具准备移到测试运行前，业务输入及断言不改。三仓配置守护同步取消授权数组，确认规则仍启用，并实际验证普通项目不能获得同名文件权限。
+### 配置工厂移除冗余 root（2026-11-23）
+
+用户要求删除 createConfig 的 root 参数。当前该参数只做必填绝对路径校验，未参与配置生成；本轮移除参数、校验及无用导入，三仓调用不再传入 root。保持各规则的 context.cwd 或最近 package.json 路径基准，不引入新的路径推断，也不在本轮内置 JSON parser。
+
+原“合法 root”“缺 root”“相对 root”测试改为：无参数与空对象生成相同默认配置；旧绝对、相对 root 入参均明确报不支持。保留真实 ESLint 夹具的 cwd 和文件路径，原规则行为及清单 parser 检查不变，更新调用处和文档说明。
+### 配置工厂内置 JSON parser（2026-11-23）
+
+用户要求删除 packageJson 入参，将既有 JSON parser 固定到公共配置工厂。默认启用未使用运行时依赖、错误入口和宽松版本标签三条清单规则，仅使用原第三方 parser，不继承其 recommended 规则。保留 packageJsonPath 定制目标，旧 packageJson 调用明确拒绝。
+
+更新默认配置分组及真实 JSON 解析用例，补测三条规则在无参数工厂下实际报告，以及旧参数拒绝；原清单有效输入与规则预期不放宽。eslint-plugin-package-json 从插件 devDependencies 移入 dependencies，消费方无其他用途时移除直接依赖及重复导入；锁文件同步，版本保持 0.91.2。依赖分组测试的根配置 devDependency 样例改用仍处于开发依赖的 eslint-plugin-playwright，保留原受众校验。

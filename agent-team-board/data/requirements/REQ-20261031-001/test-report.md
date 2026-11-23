@@ -1,13 +1,13 @@
 # 测试报告 — REQ-20261031-001 引入 ESLint 承载边界守卫：blackbox 页面黑盒禁令与 f_/pkg_ 方法隔离访问规则
 
-- 时间：2026-11-21T02:22:53.261Z
-- 执行者：codex-eslint-settings-revert
-- 测试框架：node:test + ESLint + Playwright
+- 时间：2026-11-23T00:30:49.183Z
+- 执行者：sess_40dd9cab-1e8c-4794-8609-df45fe7ddbf1
+- 测试框架：未填写
 - 覆盖率：未统计
 
 ## 总结
 
-按用户要求取消 ATB 的 ESLint 规则设置需求，清理插件 testRules 参数、ruleCatalog/resolveTestRules 及 runtime 设置读取，删除规则选择专用模块和两例测试，由 config.test.mjs 两例回归验证固定规则始终生效、历史设置或损坏 JSON 不影响真实诊断、旧参数明确拒绝。四份 skill 及测试入口指引清除按选择生成或读取项目技能的要求；插件依赖回到 devDependencies。保留当前设置页布局、清单识别 litenvi、通用 lint 指引、独立规则改进与用户原有改动。两例先红后绿，三仓 npm test（含 lint）全部通过：ATB 693/693、litenvi-node 267/267、atb-eslint-plugin 523/523；四份 skill 结构校验和 diff 检查通过，未测量覆盖率。
+设置页重构（代码规范去配置化）与代码评审报告：测试报告页签两块（用例评审+代码变更评审）、开发代码变更四类归档与 dev-changes 工件、详情弹层体系（左右两栏/git diff 配色/分组复制/依赖并入配置）、公开接口按动作×入口定义口径、生成忙态与自动切换修复；三仓全量测试通过（695/267/638）
 
 ## 明细
 

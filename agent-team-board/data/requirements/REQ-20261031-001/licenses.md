@@ -6,7 +6,7 @@
 | ---- | ---- | ---- | ---- | ---- |
 | eslint | 9.39.4 | devDependencies（npm registry，精确版本） | MIT | https://github.com/eslint/eslint |
 | eslint-plugin-playwright | 2.12.2 | devDependencies（npm registry，精确版本） | MIT | https://github.com/mskelton/eslint-plugin-playwright |
-| eslint-plugin-package-json | 0.91.2 | devDependencies（npm registry，精确版本） | MIT | https://github.com/JoshuaKGoldberg/eslint-plugin-package-json |
+| eslint-plugin-package-json | 0.91.2 | atb-eslint-plugin 的 dependencies（npm registry，精确版本；公共工厂固定使用其 parser） | MIT | https://github.com/michaelfaith/eslint-plugin-package-json |
 | globals | 17.14.0 | devDependencies（npm registry，精确版本） | MIT | https://github.com/sindresorhus/globals |
 | @eslint/json | 0.14.0 | devDependencies（npm registry，精确版本） | Apache-2.0 | https://github.com/eslint/json |
 
@@ -22,3 +22,5 @@
 2026-11-18：`atb-eslint-plugin` 0.1.0（MIT，仓库 https://github.com/adichou/atb-eslint-plugin）沿用 npm `file:../atb-eslint-plugin` 本地依赖，由 devDependencies 移至 dependencies。原因是设置服务需要在运行时读取公开规则目录和校验选择，不只在开发时运行 ESLint。没有复制插件源码或新增其他库。
 
 2026-11-21：用户取消规则选择功能，运行时不再导入插件目录或校验器，`atb-eslint-plugin` 移回 devDependencies；来源和 License 不变。
+
+2026-11-23：JSON parser 固定由 atb-eslint-plugin 提供，eslint-plugin-package-json 从该插件的开发依赖移入运行时依赖，版本仍为 0.91.2、License 仍为 MIT。ATB 和 litenvi-node 删除该包的重复直接依赖，改由公共工厂接线；只使用其 parser，不整体继承第三方 recommended 规则。三仓锁文件按现有离线缓存同步，没有复制库源码。
