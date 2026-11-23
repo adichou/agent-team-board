@@ -147,5 +147,5 @@ function f_normalizeHoldAnswers(inputs) {
   return inputs.map(row => ({ q: row.q, text: String(row.text || '').trim(), note: String(row.note || '').trim() })).filter(row => row.text);
 }
 
-// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { fetchHolds: f_fetchHolds, fetchHold: f_fetchHold, answerHold: f_answerHold, resumeHold: f_resumeHold, cancelHold: f_cancelHold, refreshHoldList: f_refreshHoldList, loadHoldTimeline: f_loadHoldTimeline, loadHoldDetail: f_loadHoldDetail, saveHoldAnswers: f_saveHoldAnswers, resumeHoldItem: f_resumeHoldItem, holdUnanswered: f_holdUnanswered, createHoldInteractionActions: f_createHoldInteractionActions, normalizeHoldAnswers: f_normalizeHoldAnswers };
+// 内部：聚合本域 action，供同包桥接层通过具名导入使用。
+export const i_holdsActions = { fetchHolds: f_fetchHolds, fetchHold: f_fetchHold, answerHold: f_answerHold, resumeHold: f_resumeHold, cancelHold: f_cancelHold, refreshHoldList: f_refreshHoldList, loadHoldTimeline: f_loadHoldTimeline, loadHoldDetail: f_loadHoldDetail, saveHoldAnswers: f_saveHoldAnswers, resumeHoldItem: f_resumeHoldItem, holdUnanswered: f_holdUnanswered, createHoldInteractionActions: f_createHoldInteractionActions, normalizeHoldAnswers: f_normalizeHoldAnswers };

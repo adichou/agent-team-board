@@ -473,5 +473,5 @@ function f_createTestingDomain({ state }) {
   };
 }
 
-// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { createApplicationActions: f_createApplicationActions, createTestingDomain: f_createTestingDomain };
+// 内部：聚合本域 action，供同包桥接层通过具名导入使用。
+export const i_applicationActions = { createApplicationActions: f_createApplicationActions, createTestingDomain: f_createTestingDomain };

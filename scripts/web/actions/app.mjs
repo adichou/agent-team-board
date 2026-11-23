@@ -2425,5 +2425,5 @@ function f_createAppActions(components) {
   };
 }
 
-// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { SEARCH_DEBOUNCE_MS: f_SEARCH_DEBOUNCE_MS, REFINE_PARALLEL_LIMIT: f_REFINE_PARALLEL_LIMIT, REQ_DONE_LIST_LIMIT: f_REQ_DONE_LIST_LIMIT, createState: f_createState, createAppActions: f_createAppActions };
+// 内部：聚合本域 action，供同包桥接层通过具名导入使用。
+export const i_appActions = { SEARCH_DEBOUNCE_MS: f_SEARCH_DEBOUNCE_MS, REFINE_PARALLEL_LIMIT: f_REFINE_PARALLEL_LIMIT, REQ_DONE_LIST_LIMIT: f_REQ_DONE_LIST_LIMIT, createState: f_createState, createAppActions: f_createAppActions };

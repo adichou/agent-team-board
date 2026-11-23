@@ -64,5 +64,5 @@ async function f_refreshCommitStatusData(components) {
   return { changed: true };
 }
 
-// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { fetchBranchState: f_fetchBranchState, initDevBoard: f_initDevBoard, fetchCommitStatus: f_fetchCommitStatus, refreshBranchState: f_refreshBranchState, switchDevBranch: f_switchDevBranch, refreshCommitStatusData: f_refreshCommitStatusData };
+// 内部：聚合本域 action，供同包桥接层通过具名导入使用。
+export const i_gitActions = { fetchBranchState: f_fetchBranchState, initDevBoard: f_initDevBoard, fetchCommitStatus: f_fetchCommitStatus, refreshBranchState: f_refreshBranchState, switchDevBranch: f_switchDevBranch, refreshCommitStatusData: f_refreshCommitStatusData };

@@ -333,5 +333,5 @@ function f_createCommandsActions(components) {
   };
 }
 
-// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { createCommandsState: f_createCommandsState, createCommandsActions: f_createCommandsActions };
+// 内部：聚合本域 action，供同包桥接层通过具名导入使用。
+export const i_commandsActions = { createCommandsState: f_createCommandsState, createCommandsActions: f_createCommandsActions };

@@ -288,5 +288,5 @@ function f_createDiscussionActions(components) {
   };
 }
 
-// 迁移聚合导出（REQ-20261031-001）：action 桥以默认导入取本模块公共接口对象。
-export default { DISCUSSION_PHASE_HINT: f_DISCUSSION_PHASE_HINT, discussionDraftKey: f_discussionDraftKey, createDiscussionActions: f_createDiscussionActions };
+// 内部：聚合本域 action，供同包桥接层通过具名导入使用。
+export const i_discussionActions = { DISCUSSION_PHASE_HINT: f_DISCUSSION_PHASE_HINT, discussionDraftKey: f_discussionDraftKey, createDiscussionActions: f_createDiscussionActions };
