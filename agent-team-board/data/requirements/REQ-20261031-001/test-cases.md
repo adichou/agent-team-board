@@ -327,3 +327,129 @@ ATB 的 mock-agent 删除 getBuiltinModule，临时真实 ESM 源码通过 lite-
 项目存在 litenvi-node 依赖；本轮先执行关联用例，并按需要运行 npm test 检查跨模块影响。不测量覆盖率，不报告覆盖率数值。
 
 消费侧迁移验证结果：npm run lint 通过；npm test 全量 695/695 通过（包含上表关联页面用例），失败/取消/跳过均为 0。19 项未登记公开出口已清除；没有修改既有测试输入或断言，也没有通过调整规则、入口清单、忽略范围放行。此前记录的「19 项尚待迁移」为发现时状态，本轮经用户确认后已经处理完成。
+
+### 2026-11-23：模块加载先于接口访问的边界检查
+
+用户确认：跨包引用必须使用包名，禁止通过相对路径、绝对路径、file URL 或软链接直接加载其他包；同包文件路径继续允许。加载边界先判定，通过后再按 f_/i_/t_ 检查接口。生产文件不得加载测试目录，包括无绑定的初始化导入、默认/具名导入、动态加载和再导出。测试文件之间的依赖限制继续保留在 no-boundary-violations-in-test，不迁入访问规则。
+
+| 受影响用例 | 规格变化与修订依据 | 执行范围 |
+| --- | --- | --- |
+| test-interface-levels.test.mjs 的生产访问测试侧 i_ 与嵌套跨包路径场景 | 模块加载违规先报告 productionDependsOnTests / crossPackagePath，不再重复报告成员级违规；包名访问 i_/t_ 的原断言保留 | 插件 scripts/tests/export/test-interface-levels.test.mjs |
+| test-boundaries.test.mjs 的生产依赖测试准备 | 该项归入 no-out-of-level-access，边界规则不重复报告；测试依赖其他测试文件仍由原规则检查 | 插件 scripts/tests/export/test-boundaries.test.mjs |
+| no-out-of-level-access.test.mjs 的动态目标与加载器 | 既有接口权限保持；动态目标策略另行明确，按用户答复记录，不通过静默豁免规避 | 插件 scripts/tests/export/no-out-of-level-access.test.mjs |
+| 新增模块加载矩阵 | 包内/跨包、作用域遮蔽、软链接、条件入口、包名自引用、URL/path 常量、require/createRequire 基准及接口检查顺序均经真实 Linter 验证 | 插件 scripts/tests/export/module-access.test.mjs |
+
+测试环境仍使用 lite-fs 内存项目和真实 ESLint 引擎，不执行受检代码，不替换规则结果。只迁移诊断归属和明确改变的前置顺序，不放宽原有接口权限；新增用例先红后绿。
+
+本轮实现与验证：新增 module-access.test.mjs 共 62 例（含两条规则组合时的诊断归属），与原有接口、测试角色和边界用例一起通过；插件 npm test（包含 lint）全量 747/747，通过且无失败、取消或跳过。ATB 和 litenvi-node 的 npm run lint 均通过。本轮不迁移测试互相依赖检查，原 testFileDependency 保留在 no-boundary-violations-in-test，且仅对测试侧执行；生产加载测试目录或可执行测试由访问规则报告一次。插件自身五处跨包直连 lite-fs 源码已改用现有包名入口。
+
+动态目标策略已由用户确认：仅检查可静态确定的目标，保留动态加载。来源不能确认时停止归因，不因未知目标报错，也不声称已经证明其不会跨包；当前实现与此选择一致，无需修改业务实现或重新运行测试。本轮未增加规则或配置豁免。插件修改尚在工作区，当前 ATB 存在其他并行改动，本轮没有通过其 report 自动收纳无关源码，也未手工提交或推送。
+
+### 2026-11-23：按接口契约统一观察数据只读
+
+用户确认：通过明确的模块和方法契约识别观察来源，再由 ESLint 追踪数据及写入，不因接口返回副本而放行修改。首批登记 lite-server.t_requests、lite-child_process.t_calls、lite-process.t_exitCodes，以及命令注册状态查询 lite-cmd-mgr.t_defined；不把所有 t_ 方法、普通同名变量或环境输入当作观察数据。接口读取、断言和生成独立数据继续允许。
+
+只读身份覆盖 API 别名、数组和对象解构、嵌套成员、可确认的同文件 helper 参数/返回值、读取方法的回调和返回的共享记录。检查赋值/删除/自增自减、数组原地修改、Object/Reflect 写入、已解析的方法别名和 call/apply/bind。对显式新建容器区分其自身与共享的只读记录：容器可写不代表其中的记录可写；map 生成的独立数据保持可用。不新增文件例外，不用反射或跨文件包装绕过规则；无法确认的任意跨模块动态数据流不宣称已经证明。
+
+| 受影响用例 | 规格依据与修订动作 | 运行范围 |
+| --- | --- | --- |
+| 插件 test-boundaries.test.mjs 的 t_calls 快照可修改用例 | 用户取消观察快照可修改的规则例外，预期改为 observationMutation；读取与普通对象场景保留 | 插件原边界用例 |
+| 新增观察只读矩阵 | 真实 Linter 验证精确来源、别名、嵌套/解构、helper、回调、Object/Reflect、借用方法，以及新对象/数组的共享边界 | 插件 scripts/tests/export/readonly-observations.test.mjs |
+| litenvi-node lite-child_process 的参数与选项快照隔离 | 不再直接修改观察返回值；保留原始输入修改、失败调用入账和原始内容断言，新增两次读取在数组/记录/args/options 层的引用独立断言 | litenvi-node scripts/tests/export/lite-child_process.test.mjs |
+| 其他消费侧已有用例 | 先按真实 lint 诊断核实；只有新规格影响的写法才迁移，业务断言与公共入口保持 | 三仓 lint 与相关用例 |
+
+先更新本影响记录，再修改规则用例并跑红；实际实现只能满足已固定的新标准，不删除断言或更改 lint 配置换取通过。litenvi-node 测试迁移遵循其 AGENTS.md 和 litenvi-node-dev skill，不自动提交该仓库。
+
+实施结果：新增只读矩阵共 89 例，覆盖准确模块身份、局部遮蔽、读取和独立数据放行、别名/解构、分支、helper/闭包、回调、循环、浅复制共享字段及 Object/Reflect 和借用方法。未调用 helper 不得影响主流程的变量来源，函数体内直接修改观察数据仍会报告。每批新增用例先红后绿；与原边界套件定向合计 118/118 通过。
+
+最终验证：插件 npm test（含 lint）836/836 通过；litenvi-node npm test（含 lint）267/267 通过，最终规则变动后再执行其 lint 通过；ATB npm run lint 通过。以上测试失败、取消、跳过均为 0，未统计覆盖率。本轮只迁移 litenvi-node 自身测试中的三处观察结果修改，保留输入修改和账本内容断言，增加数组、记录、args、options 的引用独立断言；未修改 lint 配置、忽略范围或业务实现。任意跨模块动态数据流仍超出本规则可证明的范围。
+
+插件和 litenvi-node 的本轮改动保留在工作区；ATB 工作区另有进行中的源码改动，本轮没有调用 report 收纳无关源码，也没有手工提交或推送。
+
+### 2026-11-23：移除内部库入口依赖与加载副作用检查
+
+用户明确要求从 no-boundary-violations-in-test 移除「禁止内部库反向依赖入口」和「禁止内部库加载时产生副作用」。原 test-boundaries.test.mjs 中的入口依赖、默认/具名 fs 顶层写入改为该规则不报告，并补充顶层监听和进程状态赋值、库内声明入口的回归验证；这些是规格取消后的预期变化，不是为通过测试放宽既有标准。
+
+内部库导入库外业务代码仍由 no-business-imports-in-lib 检查，补测两条规则组合时仅产生该规则的 outsideLib 诊断。其余测试边界、观察数据只读、命令钩子复位、测试全局状态恢复保持。移除无用途的 libDir/hooksDir 规则参数与清单/入口分析，配置工厂的边界规则仅传 testDir 并匹配测试目录。先跑修订后的用例确认旧实现失败，再移除实现并运行插件全量及消费仓 lint；不提交工作区其他改动。
+
+验证结果：修订后的用例在旧实现下有 6 项失败，移除后相关四组套件 241/241 通过；插件 npm test（含 lint）全量 839/839 通过，失败、取消、跳过均为 0。ATB 与 litenvi-node 的 npm run lint 均通过。两项旧诊断及其入口分析已删除，保留库目录规则的单次诊断；没有新增忽略项。未执行提交、推送或 ATB report。
+
+### 2026-11-23：配置参数直接传递
+
+用户要求将 hooksDir 和 uiTest 同 packageJsonPath 一样改为直接传递，并检查同类写法。配置工厂剩余两处 hooksDir 条件展开及一处 uiTest 条件展开取消；buildToolDir 等参数已是直接传递。hooksDir 的空字符串继续关闭 hook 发现；uiTest 的 null 继续关闭 UI 分区，规则运行逻辑不变，schema 需明确接受既有工厂默认值 null。
+
+配置测试的默认参数结构同步包含 hooksDir 空字符串；入口规则新增省略、null、enabled=false 三种关闭写法行为一致的真实 Linter 验证，并确认布尔值、字符串和数组等错误 uiTest 类型仍被拒绝。先运行新增行为用例确认旧 schema 拒绝 null，再修改参数桥接与 schema；不改变实际业务入口校验或文件忽略范围。
+
+验证结果：旧 schema 在新增 null 场景失败；修改后配置、入口与 hook 相关 90 项用例通过，插件 npm test（含 lint）全量 840/840 通过，失败、取消、跳过均为 0。ATB、litenvi-node lint 均通过。配置工厂已无同类条件参数展开；诊断可选 data 和测试夹具的条件构造具有不同用途，未修改。工作区改动未提交或推送。
+
+### 2026-11-23：测试回调必须具名以支持方法引用
+
+用户要求测试回调不能匿名，否则 testcase.md 的 code-ref 方法引用无法定位、展示和运行。当前看板仅将 test()/it() 的内联具名回调识别为可运行注册，因此 no-bad-patterns-in-test 新增内联具名函数回调检查，并要求回调名在文件内可唯一定位；普通 hook、套件以及非测试同名函数不受命名检查。现有用例标题非空、说明、断言等要求保持，不用函数名代替用例标题。
+
+新增真实 ESLint 矩阵覆盖同步/异步箭头、匿名 function、具名 function、别名 runner、子测试、Playwright、回调引用和名称歧义；先跑红，再实现。原质量规则测试字符串改用具名回调以隔离其原有诊断，原断言不削减。三仓受影响的可执行测试只迁移回调形式并生成文件内唯一且有意义的方法名，保留用例标题、输入、断言、注释及异步语义；转换前检查箭头的词法 this/arguments 等特殊用法，避免改变行为。ATB 处于特性分支，迁移仅触及测试注册回调，不改看板源码或他人进行中的业务改动；不提交或运行 report 收纳无关改动。
+
+验证结果：新增 22 项命名用例在旧实现下有 13 项失败，新增检查后 22/22 通过；连同原质量与配置回归共 178/178 通过。插件全量 npm test（含 lint）862/862、litenvi-node 全量 267/267、ATB 全量 697/697 通过，失败、取消、跳过均为 0。三仓最终 lint 均通过，未测量覆盖率。
+
+本轮在插件 21 个文件中命名 121 个回调、litenvi-node 18 个文件中命名 267 个回调、ATB 95 个文件中命名 650 个回调，共 1,038 个。转换前未发现依赖词法 this/arguments/super/new.target 的回调；转换快照经 AST 归因重新核对，134 个文件中的测试标题、参数、async 标记与主体均保持，现有具名方法不改名。仅对原质量规则受检字符串同步具名化，原诊断与断言保留；ATB 编写指南及两仓 README 同步。动态生成标题的单例运行仍受看板现有解析边界限制，命名规则不执行源码求运行时标题。改动保留工作区，未提交、推送或 report。
+
+### 2026-11-23：统一吞错检查归属
+
+用户要求在 no-silent-catch 增加 Promise.catch 空拒绝回调检查，并从 no-bad-patterns-in-test 移除重复的空 catch 检查。本轮将两种吞错检查均集中到全域启用的 no-silent-catch，生产、工具、测试采用同一标准；不保留质量规则中的 Promise.catch 副本，避免测试侧双报。
+
+新增真实 Linter 矩阵覆盖原生 Promise 构造/标准聚合与返回链、稳定别名、可确认的本地 async 返回值、空回调与注释、回调引用、局部遮蔽、普通同名方法、未知返回值和可写别名。只对能确认的 Promise 和空块回调报错；非空处理、未传拒绝回调及未知动态对象保持原有边界，不宣称已证明错误得到有效处理。原质量规则的吞错样例改为由该规则放行，保留其代码并通过组合规则与全配置用例确认仍由 no-silent-catch 报告一次；原 no-silent-catch 的 catch 诊断与位置断言保持。新增用例先红，再迁移实现与诊断归属；不改配置扫描范围或增加豁免。
+
+消费侧实际 lint 检出五处：ATB beta-flow 自动同步一处、scheduler 周期/启用/恢复调度三处，以及 litenvi-node 同步命令钩子误返回 Promise 的拒绝防护一处。按新规格将空拒绝处理改为记录带场景的原始异常，保持后台流程和同步钩子的 TypeError 拒绝行为；不插入无意义语句或配置例外。ATB 验证调度与内测推送既有用例；litenvi-node 验证同步钩子与异步命令契约，原输入与断言保持。
+
+验证结果：初始 38 项矩阵在旧实现下有 23 项失败，后续补充原生 fetch/影子 fetch 和异步生成器边界，最终矩阵 41/41 通过。异步生成器返回迭代器，不能仅因 async 关键字推断为 Promise；该补漏也先红后绿。原 no-silent-catch 的 15 项用例保留，质量套件六个吞错样例完整移至其合法输入组，组合测试与全配置回归确认两种吞错均只由统一规则报告一次。
+
+最终 npm test（均含 lint）：插件 904/904、litenvi-node 267/267、ATB 697/697 通过，失败、取消、跳过均为 0；三仓最终 lint 均通过。未统计覆盖率，未添加忽略项、未关闭或降级规则。工作区改动未提交、推送或 report，保留其他进行中的改动。
+
+### 2026-11-23：按职责拆分两条综合测试规则
+
+用户要求 no-boundary-violations-in-test 和 no-bad-patterns-in-test 分类拆分。本轮按具体职责提供独立规则，删除旧 ID 及源文件，不保留综合规则别名或过滤诊断的转发壳。默认检查范围、强度、消息编号及静态分析边界保持；no-silent-catch 等其他规则不变。
+
+原边界五项分别归入 no-business-replacement-in-test、no-test-case-imports-in-test、no-observation-mutation-in-test、no-unreset-command-hooks-in-test、no-unrestored-process-state-in-test。原质量检查拆为 no-reduced-test-execution、no-invalid-test-definition、no-missing-test-description、no-invalid-test-assertions、no-unawaited-test-operations、no-fixed-sleep-in-test、no-untracked-injections-in-test、no-fake-page-interactions-in-test。allowedTestOptions 归定义规则，requireItemNumber 归说明规则，页面选项直接归页面规则；既有默认值保持。
+
+先新增分类与诊断归属用例跑红，再拆实现。原有正反例代码、预期消息、位置与不修复要求保留，通过真实 Linter 同时启用新规则验证完整行为和唯一归属，不能通过只启用其中一项掩盖串扰。测试 helper 仅装配规则与选项，不复刻检查或隐藏断言。同步迁移插件注册、配置工厂、公开导入测试、三仓文档和测试编写指南；配置默认启用全部新规则，无新增忽略项或自由例外。
+
+实施结果：13 条规则各有独立实现和对应消息，两个旧源文件、插件 ID 与命名导出已移除；共享模块仅提供绑定、常量、页面识别与清理位置分析，不保留诊断过滤转发壳。配置按四类分块，五条隔离和状态清理规则继续收到 testDir。页面选项取消原 pageInteraction 包装，默认行为保持，其余选项仅在所属规则可用。
+
+分类矩阵最初 14 项在旧实现下全部失败，拆分后通过；补充自定义测试目录及选项归属，最终 16/16 通过。迁移后的相关原用例首次定向 417/417 通过。原 RuleTester 质量套件改为真实 Linter 同时启用八条新规则，保留原代码、诊断集合和禁止自动修复要求，并增加规则归属断言；同位置不同规则的诊断按完整集合比较，不依赖监听器登记先后。其他规则的 RuleTester 和位置断言保持。最终插件 npm test（含 lint）920/920 通过，失败、取消、跳过均为 0；ATB 与 litenvi-node lint 通过。本轮没有重新运行消费仓行为全量，也未统计覆盖率、提交或推送。
+
+### 2026-11-24：执行标记规则改名
+
+用户明确指定将 no-reduced-test-execution 改为 no-skip-test-exectution，按指定拼写同步规则文件、插件注册与命名导出、默认配置、测试装配数据、README 和测试编写指南。只调整标识，不改变 only/skip/todo 检查、默认启用范围、选项或消息编号；不保留旧别名。沿用完整分类与质量回归验证新入口，不增加只检查替换文本的镜像测试。
+
+验证：插件 npm test（包含 lint）920/920 通过，失败、取消、跳过均为 0；ATB 与 litenvi-node lint 均通过。活动源码、配置和 README 中无旧规则 ID 或旧命名导出残留；历史过程记录保留原名。未重新运行消费仓行为全量，未提交或推送。
+
+### 2026-11-24：测试注释规则改名
+
+用户指出该规则检查的是注释，名称不应使用 description。本轮改为 no-missing-test-comment，命名导出同步为 missingTestComment，更新文件、配置、注册、测试装配和说明文档；诊断文字明确使用「测试注释」。紧邻非空注释及可选单号校验的逻辑、参数和消息编号保持，不保留旧名称别名。沿用分类、选项归属和质量矩阵验证，不新增镜像测试。
+
+验证：插件 npm test（含 lint）920/920 通过，失败、取消、跳过均为 0；ATB、litenvi-node lint 通过。活动源码、配置与 README 无旧 ID 或旧命名导出残留。未提交或推送。
+
+### 2026-11-24：观察数据规则改名
+
+用户选择 no-observation-data-write-in-test，替换 no-observation-mutation-in-test。同步规则文件、插件 ID、命名导出 observationDataWriteInTest、默认配置、公开入口测试、分类装配数据、README 和测试编写指南。只读来源、别名追踪、允许修改独立数据的边界及 observationMutation 消息编号保持，不保留旧别名。沿用观察矩阵与分类集成回归，不增加镜像测试。
+
+验证：插件 npm test（含 lint）920/920 通过，失败、取消、跳过均为 0；ATB 与 litenvi-node lint 通过。活动源码、配置与 README 已无旧规则 ID 或旧命名导出；历史过程记录保留。未提交或推送。
+
+### 2026-11-24：onRun 钩子复位规则改名
+
+用户指定名称 no-unreset-onRun-hooks-in-test，按其 onRun 大小写同步文件名、插件 ID、命名导出 unresetOnRunHooksInTest、配置、测试与使用指南。规则仍仅检查可确认的命令 t_onRun 钩子及同命令的复位登记，参数、消息编号和判断逻辑保持，不调整其他清理规则或保留旧别名。沿用完整分类和边界回归验证新入口。
+
+验证：插件 npm test（含 lint）920/920 通过，失败、取消、跳过均为 0；ATB 与 litenvi-node lint 通过。活动源码、配置和 README 已无旧 ID 或旧命名导出残留，历史过程记录保留。未提交或推送。
+
+### 2026-11-24：故障注入清理规则改名
+
+用户指定将 no-untracked-injections-in-test 改为 no-uncleanup-injection-in-test，命名导出同步为 uncleanupInjectionInTest。同步规则文件、注册、配置、测试装配数据和 README，不保留旧别名。只调整名称，仍检查非 once 注入是否丢弃移除句柄，不扩展为证明清理函数已执行；消息编号与默认启用范围保持。沿用分类与质量回归验证新入口。
+
+验证：插件 npm test（含 lint）920/920 通过，失败、取消、跳过均为 0；ATB 与 litenvi-node lint 通过。活动源码、配置和 README 无旧规则 ID 或旧命名导出残留。未提交或推送。
+
+### 2026-11-24：配置测试允许规则集中分组
+
+用户将同作用范围的测试规范规则集中到一个配置块，审查确认规则、参数、扫描范围和 error 级别保持，配置块由 20 个变为 16 个。用户要求同步测试：移除 config.test.mjs 的两处固定块数断言，以及通过完整 rules 对象要求某条规则独占配置块的假设；按规则 ID 检查原有规则、参数与文件范围，并补全 14 条测试规则的范围和等级核验、重复规则键核验。JSON parser 的真实 ESLint 执行及三条清单规则行为断言保留。
+
+修改前配置套件 48 项中 2 项因固定块数失败，此为已确认的结构调整红灯。只修订与分组相关的断言，不修改配置或业务规则换取通过，不将预期数量简单改为 16，也不删减实际接线与行为要求。
+
+实施结果：配置测试改为按规则 ID 核验启用值，保留参数、范围和真实 ESLint 行为断言，新增 14 条测试规则的完整接线核验和重复规则键检查；原有用例标题、输入及 JSON parser 行为验证保留。配置与分类定向 64/64 通过，插件 npm test（含 lint）全量 920/920 通过，失败、取消、跳过均为 0。本轮只修改配置测试及本单记录，保留用户合并后的配置，未提交或推送。
