@@ -6,104 +6,104 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_clipboard, t_BOARD_ROOT, t_openReqBoard, t_itemDirectory } from '../../lib/lite-board.mjs';
-import { t_row, t_lane, t_openItem, t_SEL, t_drawerTab, t_drawerGoto } from '../../lib/req-selectors.mjs';
+import { i_clipboard, i_BOARD_ROOT, i_openReqBoard, i_itemDirectory } from '../../lib/lite-board.mjs';
+import { i_row, i_lane, i_openItem, i_SEL, i_drawerTab, i_drawerGoto } from '../../lib/req-selectors.mjs';
 
-import { t_boardData, t_item } from '../../lib/lite-board.mjs';
+import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
 /** 场景：待测试条目列表与详情展示报告元信息（认领者、覆盖率），无关联提交时明确「未提交」。单号 REQ-20261021-001。 */
 test('SC-REQ-ASSOC-01 待测试报告元信息与无提交标记', async t => {
   // 输入：条目 REQ-20261001-001 状态 in-progress（待测试档）、认领者 codex-worker、
   // agentCompletedAt 已设、lastReport 上报覆盖率 85%
-  const a = t_item(1, { status: 'in-progress', owner: 'codex-worker', agentCompletedAt: '2026-10-07T10:00:00Z', lastReport: { at: '2026-10-07T10:00:00Z', coverage: 85 } });
-  const f = await t_openReqBoard(t, t_boardData({ items: [a] }));
+  const a = i_item(1, { status: 'in-progress', owner: 'codex-worker', agentCompletedAt: '2026-10-07T10:00:00Z', lastReport: { at: '2026-10-07T10:00:00Z', coverage: 85 } });
+  const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   // 输入：① 切「待测试」档看列表行
-  await t_lane(f, 'confirming');
+  await i_lane(f, 'confirming');
   // 预期 1：列表行展示认领者 codex
-  await expect(t_row(f, a.id), "列表行展示认领者 codex：t_row(f, a.id)").toContainText('codex');
+  await expect(i_row(f, a.id), "列表行展示认领者 codex：t_row(f, a.id)").toContainText('codex');
   // 输入：② 点开条目详情抽屉
-  await t_openItem(f, a.id);
+  await i_openItem(f, a.id);
   // 预期 2：详情展示覆盖率 85% 与待人工测试提示
-  await expect(f.page.locator(t_SEL.drawer), "详情展示覆盖率 85% 与待人工测试提示：f.page.locator(t_SEL.drawer)").toContainText('85%');
-  await expect(f.page.locator(t_SEL.drawer), "详情展示覆盖率 85% 与待人工测试提示：f.page.locator(t_SEL.drawer)").toContainText('请人工测试');
+  await expect(f.page.locator(i_SEL.drawer), "详情展示覆盖率 85% 与待人工测试提示：f.page.locator(t_SEL.drawer)").toContainText('85%');
+  await expect(f.page.locator(i_SEL.drawer), "详情展示覆盖率 85% 与待人工测试提示：f.page.locator(t_SEL.drawer)").toContainText('请人工测试');
   // 预期 3：无关联提交时明确「未提交」
-  await expect(f.page.locator(t_SEL.drawer), "无关联提交时明确「未提交」：f.page.locator(t_SEL.drawer)").toContainText('未提交');
+  await expect(f.page.locator(i_SEL.drawer), "无关联提交时明确「未提交」：f.page.locator(t_SEL.drawer)").toContainText('未提交');
 });
 
 /** 场景：已完成条目列表行展示关联 Git 提交徽标（dev 到待测试自动提交与快照归因提交同链路呈现），双击徽标复制完整 hash 且不误开详情。单号 REQ-20261021-001。 单号 BUG-20260912-003（来源 bug-commit-hash-display-20260912-003.test.mjs）。 单号 BUG-20260910-014（来源 commit-ui-20260910-014.test.mjs）。 单号 REQ-20260911-009（来源 dev-flow-20260911-009.test.mjs）。 */
 test('SC-REQ-ASSOC-02 关联 Git 提交号展示及复制', async t => {
   // 输入：条目 REQ-20261001-001 状态 done；内存仓库 init main 后提交一次（主题 feat: 需求提交
   // REQ-…，仅该条目 README）
-  const a = t_item(1, { status: 'done' });
-  const f = await t_openReqBoard(t, t_boardData({ git: false, items: [a], setup(environment) {
-    environment.git.t_run(['init', '-b', 'main']);
-    environment.git.t_run(['commit', '--only', '-m', `feat: 需求提交 ${a.id}`, '--', `agent-team-board/data/requirements/${a.id}/README.md`]);
+  const a = i_item(1, { status: 'done' });
+  const f = await i_openReqBoard(t, i_boardData({ git: false, items: [a], setup(environment) {
+    environment.git.i_run(['init', '-b', 'main']);
+    environment.git.i_run(['commit', '--only', '-m', `feat: 需求提交 ${a.id}`, '--', `agent-team-board/data/requirements/${a.id}/README.md`]);
   } }));
   // 输入：① 切「已完成」档看列表行的提交徽标
-  await t_lane(f, 'done');
-  const hash = f.environment.git.t_log()[0].hash;
+  await i_lane(f, 'done');
+  const hash = f.environment.git.i_log()[0].hash;
   // 预期 1：徽标 data-copy-hash 等于真实提交 hash
-  await expect(t_row(f, a.id).locator(t_SEL.commitHashBadge), "徽标 data-copy-hash 等于真实提交 hash：t_row(f, a.id).locator(t_SEL.commitHashBadge)").toHaveAttribute('data-copy-hash', hash);
+  await expect(i_row(f, a.id).locator(i_SEL.commitHashBadge), "徽标 data-copy-hash 等于真实提交 hash：t_row(f, a.id).locator(t_SEL.commitHashBadge)").toHaveAttribute('data-copy-hash', hash);
   // 预期 1b：关联提交主题含条目单号（开发到待测试自动 commit 的条目/提交索引口径）
-  assert.match(f.environment.git.t_log()[0].subject, new RegExp(a.id), '关联提交主题含条目单号（开发到待测试自动 commit 的条目/提交索引口径）');
+  assert.match(f.environment.git.i_log()[0].subject, new RegExp(a.id), '关联提交主题含条目单号（开发到待测试自动 commit 的条目/提交索引口径）');
   // 输入：② 双击徽标复制完整 hash
-  await t_row(f, a.id).locator(t_SEL.commitHashBadge).dblclick();
+  await i_row(f, a.id).locator(i_SEL.commitHashBadge).dblclick();
   // 预期 2：双击后剪贴板为完整 hash
-  await expect.poll(() => t_clipboard(f), { message: "双击后剪贴板为完整 hash：() => t_clipboard(f)" }).toBe(hash);
+  await expect.poll(() => i_clipboard(f), { message: "双击后剪贴板为完整 hash：() => t_clipboard(f)" }).toBe(hash);
   // 预期 3：不误打开详情抽屉
-  await expect(f.page.locator(t_SEL.drawerTitle), "不误打开详情抽屉：f.page.locator(t_SEL.drawerTitle)").toHaveCount(0);
+  await expect(f.page.locator(i_SEL.drawerTitle), "不误打开详情抽屉：f.page.locator(t_SEL.drawerTitle)").toHaveCount(0);
 });
 
 /** 场景：提交状态查询失败就地显示重试徽标，重试后恢复真实「未提交」状态。单号 REQ-20261021-001。 单号 BUG-20260910-014（来源 commit-ui-20260910-014.test.mjs）。 */
 test('SC-REQ-ASSOC-03 提交查询失败可就地重试', async t => {
   // 输入：条目 REQ-20261001-001 状态 done，无 Git 仓库（真实结果为无提交）；① 提交状态查询
   // 首次注入 503「提交查询故障」
-  const a = t_item(1, { status: 'done' });
-  const f = await t_openReqBoard(t, t_boardData({ items: [a], faults: [{ method: 'GET', path: '/api/commit/item-status', status: 503, body: { error: '提交查询故障' }, once: true }] }));
-  await t_lane(f, 'done');
+  const a = i_item(1, { status: 'done' });
+  const f = await i_openReqBoard(t, i_boardData({ items: [a], faults: [{ method: 'GET', path: '/api/commit/item-status', status: 503, body: { error: '提交查询故障' }, once: true }] }));
+  await i_lane(f, 'done');
   // 预期 1：失败时显示重试徽标
-  await expect(t_row(f, a.id).locator(t_SEL.commitRetryBadge), "失败时显示重试徽标：t_row(f, a.id).locator(t_SEL.commitRetryBadge)").toBeVisible();
+  await expect(i_row(f, a.id).locator(i_SEL.commitRetryBadge), "失败时显示重试徽标：t_row(f, a.id).locator(t_SEL.commitRetryBadge)").toBeVisible();
   // 输入：② 点行内重试徽标
-  await t_row(f, a.id).locator(t_SEL.commitRetryBadge).click();
+  await i_row(f, a.id).locator(i_SEL.commitRetryBadge).click();
   // 预期 2：重试后恢复真实「未提交」状态，重试入口消失
-  await expect(t_row(f, a.id), "重试后恢复真实「未提交」状态，重试入口消失：t_row(f, a.id)").toContainText('未提交');
-  await expect(t_row(f, a.id).locator(t_SEL.commitRetryBadge), "重试后恢复真实「未提交」状态，重试入口消失：t_row(f, a.id).locator(t_SEL.commitRetryBadge)").toHaveCount(0);
+  await expect(i_row(f, a.id), "重试后恢复真实「未提交」状态，重试入口消失：t_row(f, a.id)").toContainText('未提交');
+  await expect(i_row(f, a.id).locator(i_SEL.commitRetryBadge), "重试后恢复真实「未提交」状态，重试入口消失：t_row(f, a.id).locator(t_SEL.commitRetryBadge)").toHaveCount(0);
 });
 
 /** 场景：存量下属 Bug 计入需求列表行计数与详情子列表，点击 Bug 行可导航到该 Bug。单号 REQ-20261021-001。 */
 test('SC-REQ-ASSOC-04 存量下属 Bug 关联与导航', async t => {
   // 输入：需求 REQ-20261001-001；历史嵌套 Bug BUG-20261001-002「历史下属缺陷」parent 指向该需求
-  const a = t_item(1), b = t_item(2, { id: 'BUG-20261001-002', type: 'bug', parent: a.id, title: '历史下属缺陷' });
+  const a = i_item(1), b = i_item(2, { id: 'BUG-20261001-002', type: 'bug', parent: a.id, title: '历史下属缺陷' });
   // 输入：直接构造需求目录下 bugs/BUG-…/README.md 与 runtime/status 状态文件（模拟存量数据，不经创建流程）
-  const f = await t_openReqBoard(t, t_boardData({ items: [a], seed(fs) {
-    const directory = `${t_itemDirectory(a)}/bugs/${b.id}`;
+  const f = await i_openReqBoard(t, i_boardData({ items: [a], seed(fs) {
+    const directory = `${i_itemDirectory(a)}/bugs/${b.id}`;
     fs.mkdirSync(directory, { recursive: true });
     fs.writeFileSync(`${directory}/README.md`, `# ${b.id}\n\n## 现象\n\n历史缺陷正文`);
-    fs.writeFileSync(`${t_BOARD_ROOT}/runtime/status/${b.id}.json`, JSON.stringify(b));
+    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/status/${b.id}.json`, JSON.stringify(b));
   } }));
   // 输入：① 看需求列表行的 Bug 计数
   // 预期 1：列表行显示 Bug 数量 1
-  await expect(t_row(f, a.id), "列表行显示 Bug 数量 1：t_row(f, a.id)").toContainText('1');
+  await expect(i_row(f, a.id), "列表行显示 Bug 数量 1：t_row(f, a.id)").toContainText('1');
   // 输入：② 打开需求详情抽屉看下属 Bug 列表
-  await t_openItem(f, a.id);
+  await i_openItem(f, a.id);
   // 预期 2：详情子列表含 Bug 标题
-  await expect(f.page.locator(t_SEL.drawerBugList), "详情子列表含 Bug 标题：f.page.locator(t_SEL.drawerBugList)").toContainText(b.title);
+  await expect(f.page.locator(i_SEL.drawerBugList), "详情子列表含 Bug 标题：f.page.locator(t_SEL.drawerBugList)").toContainText(b.title);
   // 输入：③ 点击 Bug 行跳转
-  await f.page.locator(t_drawerGoto(b.id)).click();
+  await f.page.locator(i_drawerGoto(b.id)).click();
   // 预期 3：点击后抽屉切换为该 Bug 内容
-  await expect(f.page.locator(t_SEL.drawerTitle), "点击后抽屉切换为该 Bug 内容：f.page.locator(t_SEL.drawerTitle)").toHaveText(b.title);
+  await expect(f.page.locator(i_SEL.drawerTitle), "点击后抽屉切换为该 Bug 内容：f.page.locator(t_SEL.drawerTitle)").toHaveText(b.title);
 });
 
 /** 场景：Markdown 文档渲染清理脚本与事件属性，安全正文正常展示。单号 REQ-20261021-001。 */
 test('SC-REQ-ASSOC-05 Markdown 文档移除脚本和事件属性', async t => {
   // 输入：条目 REQ-20261001-001，其 README.md 含 <script> 标签与 <p onclick=…> 段落
-  const a = t_item(1, { docs: { 'README.md': '# 安全文档\n\n<script>document.body.dataset.unsafe="1"</script>\n\n<p onclick="document.body.dataset.unsafe=1">安全正文</p>' } });
-  const f = await t_openReqBoard(t, t_boardData({ items: [a] }));
+  const a = i_item(1, { docs: { 'README.md': '# 安全文档\n\n<script>document.body.dataset.unsafe="1"</script>\n\n<p onclick="document.body.dataset.unsafe=1">安全正文</p>' } });
+  const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   // 输入：① 打开条目详情抽屉；② 切到 README.md 文档页签
-  await t_openItem(f, a.id);
-  await f.page.locator(t_drawerTab('README.md')).click();
+  await i_openItem(f, a.id);
+  await f.page.locator(i_drawerTab('README.md')).click();
   // 预期 1：安全正文正常展示
-  await expect(f.page.locator(t_SEL.docView), "安全正文正常展示：f.page.locator(t_SEL.docView)").toContainText('安全正文');
+  await expect(f.page.locator(i_SEL.docView), "安全正文正常展示：f.page.locator(t_SEL.docView)").toContainText('安全正文');
   // 预期 2：脚本与事件属性被清理（DOM 中无 script/[onclick]）
   await expect(f.page.locator('#docView script, #docView [onclick]'), "脚本与事件属性被清理（DOM 中无 script/[onclick]）：f.page.locator('#docView script, #docView [onclick]')").toHaveCount(0);
   // 预期 3：脚本未执行副作用（body 未被打上 data-unsafe 标记）
@@ -114,24 +114,24 @@ test('SC-REQ-ASSOC-05 Markdown 文档移除脚本和事件属性', async t => {
 test('SC-REQ-ASSOC-06 文档截图灯箱与失效占位', async t => {
   // 输入：条目 REQ-20261001-001，README.md 引用两张截图：attachments/good.svg 与
   // attachments/missing.svg（文件不存在）
-  const a = t_item(1, { docs: { 'README.md': '# 截图\n\n![合法](attachments/good.svg)\n\n![缺失](attachments/missing.svg)' } });
+  const a = i_item(1, { docs: { 'README.md': '# 截图\n\n![合法](attachments/good.svg)\n\n![缺失](attachments/missing.svg)' } });
   // 输入：种子已构造合法 SVG attachments/good.svg
-  const f = await t_openReqBoard(t, t_boardData({ items: [a], seed(fs) {
-    fs.mkdirSync(`${t_itemDirectory(a)}/attachments`, { recursive: true });
-    fs.writeFileSync(`${t_itemDirectory(a)}/attachments/good.svg`, '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>');
+  const f = await i_openReqBoard(t, i_boardData({ items: [a], seed(fs) {
+    fs.mkdirSync(`${i_itemDirectory(a)}/attachments`, { recursive: true });
+    fs.writeFileSync(`${i_itemDirectory(a)}/attachments/good.svg`, '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>');
   } }));
   // 输入：① 打开详情抽屉切到 README.md 页签
-  await t_openItem(f, a.id);
-  await f.page.locator(t_drawerTab('README.md')).click();
+  await i_openItem(f, a.id);
+  await f.page.locator(i_drawerTab('README.md')).click();
   // 预期 1：缺失截图显示「无法加载」占位
-  await expect(f.page.locator(t_SEL.docView), "缺失截图显示「无法加载」占位：f.page.locator(t_SEL.docView)").toContainText('missing.svg 无法加载');
+  await expect(f.page.locator(i_SEL.docView), "缺失截图显示「无法加载」占位：f.page.locator(t_SEL.docView)").toContainText('missing.svg 无法加载');
   // 输入：② 点击合法截图
-  await f.page.locator(t_SEL.docImage).click();
+  await f.page.locator(i_SEL.docImage).click();
   // 预期 2：合法截图点击进入灯箱放大
-  await expect(f.page.locator(t_SEL.lightbox), "合法截图点击进入灯箱放大：f.page.locator(t_SEL.lightbox)").toBeVisible();
+  await expect(f.page.locator(i_SEL.lightbox), "合法截图点击进入灯箱放大：f.page.locator(t_SEL.lightbox)").toBeVisible();
   // 输入：③ 按 Escape 关闭灯箱
   await f.page.keyboard.press('Escape');
   // 预期 3：Escape 关闭灯箱
-  await expect(f.page.locator(t_SEL.lightbox), "Escape 关闭灯箱：f.page.locator(t_SEL.lightbox)").toBeHidden();
+  await expect(f.page.locator(i_SEL.lightbox), "Escape 关闭灯箱：f.page.locator(t_SEL.lightbox)").toBeHidden();
 });
 

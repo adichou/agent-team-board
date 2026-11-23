@@ -8,21 +8,21 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 
-import { t_PROJECT_ROOT, t_openReqBoard } from '../../lib/lite-board.mjs';
-import { t_boardData, t_item } from '../../lib/lite-board.mjs';
-import { t_SEL,  } from '../../lib/req-selectors.mjs';
+import { i_PROJECT_ROOT, i_openReqBoard } from '../../lib/lite-board.mjs';
+import { i_boardData, i_item } from '../../lib/lite-board.mjs';
+import { i_SEL,  } from '../../lib/req-selectors.mjs';
 
 const f_RAW_PROJECT = '/mock/search-raw';
 const f_ZEBRA = 'ZEBRA-CROSSING';
 
 // 搜索种子：一个需求（README 正文与 design.md 各含关键词）+ 归属 Bug + 独立 Bug（BUG- 前缀单号）
 function f_searchSeed(items) {
-  return t_boardData({ items });
+  return i_boardData({ items });
 }
 
 const f_hitIds = (f) => f.page.locator('#searchFeedback .hit-row.item').evaluateAll(nodes => nodes.map(n => n.dataset.hitId));
 
-const f_searchReq = (f, q, proj = t_PROJECT_ROOT) =>
+const f_searchReq = (f, q, proj = i_PROJECT_ROOT) =>
   f.environment.http.request('GET', `/api/search?q=${encodeURIComponent(q)}&project=${encodeURIComponent(proj)}`);
 
 /** 场景：单号片段命中大小写不敏感且跨类型精确——REQ- 片段只命中需求、bug- 片段命中两个 Bug。
@@ -31,20 +31,20 @@ const f_searchReq = (f, q, proj = t_PROJECT_ROOT) =>
  * REQ 片段结果；每行含 type/title/status。
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S2）。 */
 test('SC-SEARCH-01 单号片段跨类型命中大小写不敏感', async t => {
-  const f = await t_openReqBoard(t, f_searchSeed([
-    t_item(1, { title: '登录页面支持验证码' }),
-    t_item(2, { id: 'BUG-20261001-002', type: 'bug', parent: 'REQ-20261001-001', title: '验证码输入框闪烁' }),
-    t_item(3, { id: 'BUG-20261001-003', type: 'bug', title: '无关的标题完全不同' }),
+  const f = await i_openReqBoard(t, f_searchSeed([
+    i_item(1, { title: '登录页面支持验证码' }),
+    i_item(2, { id: 'BUG-20261001-002', type: 'bug', parent: 'REQ-20261001-001', title: '验证码输入框闪烁' }),
+    i_item(3, { id: 'BUG-20261001-003', type: 'bug', title: '无关的标题完全不同' }),
   ]));
   for (const q of ['req-', 'REQ-']) {
-    await f.page.locator(t_SEL.searchInput).fill(q);
-    await f.page.locator(t_SEL.searchInput).press('Enter');
+    await f.page.locator(i_SEL.searchInput).fill(q);
+    await f.page.locator(i_SEL.searchInput).press('Enter');
     // 预期 1：REQ 片段命中需求，两个 Bug 单号不出现
     await expect.poll(() => f_hitIds(f), { message: "REQ 片段命中需求，两个 Bug 单号不出现：() => f_hitIds(f)" }).toEqual(['REQ-20261001-001']);
   }
   // 输入：bug- 片段搜索
-  await f.page.locator(t_SEL.searchInput).fill('bug-');
-  await f.page.locator(t_SEL.searchInput).press('Enter');
+  await f.page.locator(i_SEL.searchInput).fill('bug-');
+  await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 2：bug- 命中归属 Bug 与独立 Bug（大小写不敏感）
   await expect.poll(() => f_hitIds(f), { message: "bug- 命中归属 Bug 与独立 Bug（大小写不敏感）：() => f_hitIds(f)" }).toEqual(['BUG-20261001-002', 'BUG-20261001-003']);
   // 预期 3：条目命中行含 type/title/status（页面行 title 属性带单号与标题）
@@ -57,13 +57,13 @@ test('SC-SEARCH-01 单号片段跨类型命中大小写不敏感', async t => {
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S3）。 */
 test('SC-SEARCH-02 标题关键词跨类型精确命中', async t => {
   // 输入：【文件】同上种子；【界面】以「验证码」回车搜索。
-  const f = await t_openReqBoard(t, f_searchSeed([
-    t_item(1, { title: '登录页面支持验证码' }),
-    t_item(2, { id: 'BUG-20261001-002', type: 'bug', parent: 'REQ-20261001-001', title: '验证码输入框闪烁' }),
-    t_item(3, { id: 'BUG-20261001-003', type: 'bug', title: '无关的标题完全不同' }),
+  const f = await i_openReqBoard(t, f_searchSeed([
+    i_item(1, { title: '登录页面支持验证码' }),
+    i_item(2, { id: 'BUG-20261001-002', type: 'bug', parent: 'REQ-20261001-001', title: '验证码输入框闪烁' }),
+    i_item(3, { id: 'BUG-20261001-003', type: 'bug', title: '无关的标题完全不同' }),
   ]));
-  await f.page.locator(t_SEL.searchInput).fill('验证码');
-  await f.page.locator(t_SEL.searchInput).press('Enter');
+  await f.page.locator(i_SEL.searchInput).fill('验证码');
+  await f.page.locator(i_SEL.searchInput).press('Enter');
   await expect.poll(() => f_hitIds(f), { message: "SC-SEARCH-02 标题关键词跨类型精确命中：() => f_hitIds(f)" }).toEqual(['REQ-20261001-001', 'BUG-20261001-002']);
 });
 
@@ -73,15 +73,15 @@ test('SC-SEARCH-02 标题关键词跨类型精确命中', async t => {
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S4）。 */
 test('SC-SEARCH-03 文档双命中结构与行号正文', async t => {
   // 输入：【文件】需求正文与 design.md 各含 ZEBRA-CROSSING；【界面】以关键词回车搜索。
-  const f = await t_openReqBoard(t, f_searchSeed([
-    t_item(1, {
+  const f = await i_openReqBoard(t, f_searchSeed([
+    i_item(1, {
       title: '登录页面支持验证码',
       description: `补充正文提到 ${f_ZEBRA} 才算内容命中。`,
       docs: { 'design.md': `# 设计\n\n## 实施记录\n\n方案采用 ${f_ZEBRA} 布局算法。\n` },
     }),
   ]));
-  await f.page.locator(t_SEL.searchInput).fill(f_ZEBRA);
-  await f.page.locator(t_SEL.searchInput).press('Enter');
+  await f.page.locator(i_SEL.searchInput).fill(f_ZEBRA);
+  await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 1：两份文档命中该条目，文档名恰为 README.md 与 design.md
   await expect.poll(() => f.page.locator('#searchFeedback .hit-row.doc').count(), { timeout: 5_000 , message: "两份文档命中该条目，文档名恰为 README.md 与 design.md：() => f.page.locator('#searchFeedback .hit-row.doc').count()"}).toBe(2);
   const docs = await f.page.locator('#searchFeedback .hit-row.doc').evaluateAll(nodes => nodes.map(n => ({ id: n.dataset.hitId, doc: n.dataset.hitDoc, title: n.getAttribute('title') })));
@@ -109,11 +109,11 @@ test('SC-SEARCH-03 文档双命中结构与行号正文', async t => {
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S5）。 */
 test('SC-SEARCH-04 H1 不算内容命中', async t => {
   // 输入：【文件】独立 Bug（README 首行 H1 含其单号，正文不含）；【界面】以完整单号回车搜索。
-  const f = await t_openReqBoard(t, f_searchSeed([
-    t_item(1, { id: 'BUG-20261001-001', type: 'bug', title: '无关的标题完全不同' }),
+  const f = await i_openReqBoard(t, f_searchSeed([
+    i_item(1, { id: 'BUG-20261001-001', type: 'bug', title: '无关的标题完全不同' }),
   ]));
-  await f.page.locator(t_SEL.searchInput).fill('BUG-20261001-001');
-  await f.page.locator(t_SEL.searchInput).press('Enter');
+  await f.page.locator(i_SEL.searchInput).fill('BUG-20261001-001');
+  await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 1：条目桶命中该 Bug
   await expect.poll(() => f_hitIds(f), { message: "条目桶命中该 Bug：() => f_hitIds(f)" }).toEqual(['BUG-20261001-001']);
   // 预期 2：文档桶零命中（H1 是标题冗余）
@@ -126,8 +126,8 @@ test('SC-SEARCH-04 H1 不算内容命中', async t => {
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S1）。 */
 test('SC-SEARCH-05 缺失与空白 q 三桶为空', async t => {
   // 输入：【文件】空看板；【请求】直调缺失 q、空 q、纯空白 q 三形态。
-  const f = await t_openReqBoard(t, t_boardData({ items: [] }));
-  const base = `/api/search?project=${encodeURIComponent(t_PROJECT_ROOT)}`;
+  const f = await i_openReqBoard(t, i_boardData({ items: [] }));
+  const base = `/api/search?project=${encodeURIComponent(i_PROJECT_ROOT)}`;
   for (const qs of ['', '&q=', `&q=${encodeURIComponent('   ')}`]) {
     const j = await f.environment.http.request('GET', `${base}${qs}`);
     assert.equal(j.status, 200, `缺失/空白 q 应 200：${qs}`);
@@ -142,13 +142,13 @@ test('SC-SEARCH-05 缺失与空白 q 三桶为空', async t => {
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S6/S7）。 */
 test('SC-SEARCH-06 文件名大小写命中与忽略目录', async t => {
   // 输入：【文件】src/deep/Logger.MJS、logger-notes.txt 与 node_modules/.git/.hidden 同名文件；  【请求】直调 q=logger。
-  const f = await t_openReqBoard(t, t_boardData({ items: [], seed(fs) {
-    fs.writeFileSync(`${t_PROJECT_ROOT}/src/app.js`, 'console.log(1)\n');
-    fs.writeFileSync(`${t_PROJECT_ROOT}/src/deep/Logger.MJS`, 'export const L = 1\n');
-    fs.writeFileSync(`${t_PROJECT_ROOT}/logger-notes.txt`, 'notes\n');
-    fs.writeFileSync(`${t_PROJECT_ROOT}/node_modules/pkg/logger.js`, 'x');
-    fs.writeFileSync(`${t_PROJECT_ROOT}/.git/logger.cfg`, 'x');
-    fs.writeFileSync(`${t_PROJECT_ROOT}/.hidden/logger.txt`, 'x');
+  const f = await i_openReqBoard(t, i_boardData({ items: [], seed(fs) {
+    fs.writeFileSync(`${i_PROJECT_ROOT}/src/app.js`, 'console.log(1)\n');
+    fs.writeFileSync(`${i_PROJECT_ROOT}/src/deep/Logger.MJS`, 'export const L = 1\n');
+    fs.writeFileSync(`${i_PROJECT_ROOT}/logger-notes.txt`, 'notes\n');
+    fs.writeFileSync(`${i_PROJECT_ROOT}/node_modules/pkg/logger.js`, 'x');
+    fs.writeFileSync(`${i_PROJECT_ROOT}/.git/logger.cfg`, 'x');
+    fs.writeFileSync(`${i_PROJECT_ROOT}/.hidden/logger.txt`, 'x');
   } }));
   const j = await f_searchReq(f, 'logger');
   assert.equal(j.status, 200, '文件名大小写命中与忽略目录');
@@ -173,18 +173,18 @@ test('SC-SEARCH-06 文件名大小写命中与忽略目录', async t => {
  * 预期：直调 files 恰 50 条且 truncated 含 files；页面反馈条出现「仅显示部分结果」提示。
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S8）。 */
 test('SC-SEARCH-07 每类五十条截断与页面提示', async t => {
-  const f = await t_openReqBoard(t, t_boardData({ items: [], seed(fs) {
-    for (let i = 0; i < 61; i++) fs.writeFileSync(`${t_PROJECT_ROOT}/many/zzmatch-${String(i).padStart(2, '0')}.txt`, 'x');
+  const f = await i_openReqBoard(t, i_boardData({ items: [], seed(fs) {
+    for (let i = 0; i < 61; i++) fs.writeFileSync(`${i_PROJECT_ROOT}/many/zzmatch-${String(i).padStart(2, '0')}.txt`, 'x');
   } }));
   // 预期 1：直调截断为 50 条并标记 files
   const j = await f_searchReq(f, 'zzmatch');
   assert.equal(j.json.files.length, 50, `files 应截断为 50（实际 ${j.json.files.length}）`);
   assert.ok(Array.isArray(j.json.truncated) && j.json.truncated.includes('files'), `truncated 应标记 files：${JSON.stringify(j.json.truncated)}`);
   // 输入：页面同词搜索
-  await f.page.locator(t_SEL.searchInput).fill('zzmatch');
-  await f.page.locator(t_SEL.searchInput).press('Enter');
+  await f.page.locator(i_SEL.searchInput).fill('zzmatch');
+  await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 2：反馈条出现截断提示（文件桶页面展示未接线，提示为该口径的页面可见面）
-  await expect(f.page.locator(t_SEL.searchFeedback), "反馈条出现截断提示（文件桶页面展示未接线，提示为该口径的页面可见面）：f.page.locator(t_SEL.searchFeedback)").toContainText('仅显示部分结果');
+  await expect(f.page.locator(i_SEL.searchFeedback), "反馈条出现截断提示（文件桶页面展示未接线，提示为该口径的页面可见面）：f.page.locator(t_SEL.searchFeedback)").toContainText('仅显示部分结果');
 });
 
 /** 场景：未初始化看板的项目仍可搜项目文件，items/docs 为空（直调第二项目根）。
@@ -193,7 +193,7 @@ test('SC-SEARCH-07 每类五十条截断与页面提示', async t => {
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S9）。 */
 test('SC-SEARCH-08 未初始化项目仅文件桶可搜', async t => {
   // 输入：【文件】/mock/search-raw 下 solo-file.md（无看板骨架）；【请求】直调带该 project。
-  const f = await t_openReqBoard(t, t_boardData({ items: [], seed(fs) {
+  const f = await i_openReqBoard(t, i_boardData({ items: [], seed(fs) {
     fs.writeFileSync(`${f_RAW_PROJECT}/sub/keep.txt`, 'x');
     fs.writeFileSync(`${f_RAW_PROJECT}/solo-file.md`, 'x');
   } }));

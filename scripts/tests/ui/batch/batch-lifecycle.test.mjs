@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openDevelop, t_openPane, t_seedBatch, t_readBatchLedger, t_BOARD_ROOT, t_boardData, t_item } from '../../lib/batch-util.mjs';
+import { i_openDevelop, i_openPane, i_seedBatch, i_readBatchLedger, i_BOARD_ROOT, i_boardData, i_item } from '../../lib/batch-util.mjs';
 
 /**
  * 场景：已有待启动批次时不渲染启动区。
@@ -14,7 +14,7 @@ import { t_openDevelop, t_openPane, t_seedBatch, t_readBatchLedger, t_BOARD_ROOT
  */
 test('SC-BATCH-01 有待启动任务时不渲染启动区', async t => {
   // 输入：装载 prepared 批次账本并打开任务面板
-  const f = await t_openDevelop(t, { seed(fs) { t_seedBatch(fs, { status: 'prepared' }); } });
+  const f = await i_openDevelop(t, { seed(fs) { i_seedBatch(fs, { status: 'prepared' }); } });
   // 预期 1：有批次时不渲染启动区
   await expect(f.page.locator('#devStart'), "有批次时不渲染启动区：f.page.locator('#devStart')").toHaveCount(0);
   // 预期 2：状态 chip 为待启动
@@ -29,7 +29,7 @@ test('SC-BATCH-01 有待启动任务时不渲染启动区', async t => {
  */
 test('SC-BATCH-02 无候选时启动禁用并指引', async t => {
   // 输入：空看板打开任务面板
-  const f = await t_openDevelop(t);
+  const f = await i_openDevelop(t);
   const start = f.page.locator('#devStart');
   // 预期 1：启动按钮禁用
   await expect(start, "启动按钮禁用：start").toBeDisabled();
@@ -45,17 +45,17 @@ test('SC-BATCH-02 无候选时启动禁用并指引', async t => {
  */
 test('SC-BATCH-03 全受阻建轮就地收尾', async t => {
   // 输入：planned 条目 + 缺失依赖策略种子，点击启动
-  const f = await t_openDevelop(t, t_boardData({ items: [t_item(1, { status: 'planned' })], seed(fs) {
-    fs.mkdirSync(`${t_BOARD_ROOT}/runtime/dispatch`, { recursive: true });
-    fs.writeFileSync(`${t_BOARD_ROOT}/runtime/dispatch/policies.json`, JSON.stringify({ items: { 'REQ-20261001-001': { dependsOn: ['REQ-20260901-001'] } } }));
+  const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
+    fs.mkdirSync(`${i_BOARD_ROOT}/runtime/dispatch`, { recursive: true });
+    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/policies.json`, JSON.stringify({ items: { 'REQ-20261001-001': { dependsOn: ['REQ-20260901-001'] } } }));
   } }));
   await f.page.locator('#devStart').click();
   // 预期 1：队列取空判受阻，批次收尾显示已结束
   await expect(f.page.locator('#batchDrawer .chip.batch-st'), "队列取空判受阻，批次收尾显示已结束：f.page.locator('#batchDrawer .chip.batch-st')").toContainText('已结束');
   // 预期 2：恰建一轮
-  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/settings.json`)).counters.batch, 1, '恰建一轮');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/dispatch/settings.json`)).counters.batch, 1, '恰建一轮');
   // 预期 3：未派任何运行
-  const records = await t_openPane(f, 'records');
+  const records = await i_openPane(f, 'records');
   await expect(records.locator('.attempt-table'), "未派任何运行：records.locator('.attempt-table')").toContainText('暂无执行记录');
 });
 
@@ -67,7 +67,7 @@ test('SC-BATCH-03 全受阻建轮就地收尾', async t => {
  */
 test('SC-BATCH-04 执行中不排队且无排队文案', async t => {
   // 输入：装载 running 批次与 planned 条目
-  const f = await t_openDevelop(t, t_boardData({ items: [t_item(1, { status: 'planned' })], seed(fs) { t_seedBatch(fs, { status: 'running' }); } }));
+  const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) { i_seedBatch(fs, { status: 'running' }); } }));
   // 预期 1：执行中不渲染启动区
   await expect(f.page.locator('#devStart'), "执行中不渲染启动区：f.page.locator('#devStart')").toHaveCount(0);
   // 预期 2：状态 chip 为执行中
@@ -84,19 +84,19 @@ test('SC-BATCH-04 执行中不排队且无排队文案', async t => {
  */
 test('SC-BATCH-05 暂停后续领取与恢复', async t => {
   // 输入：running 批次面板，点击暂停
-  const f = await t_openDevelop(t, t_boardData({ items: [t_item(1, { status: 'planned' })], seed(fs) { t_seedBatch(fs); } }));
+  const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) { i_seedBatch(fs); } }));
   await f.page.locator('#batchPause').click();
   // 预期 1：暂停通知可见、按钮变恢复
   await expect(f.page.locator('#batchDrawer'), "暂停通知可见、按钮变恢复：f.page.locator('#batchDrawer')").toContainText('已请求暂停后续领取');
   await expect(f.page.locator('#batchPause'), "暂停通知可见、按钮变恢复：f.page.locator('#batchPause')").toContainText('恢复后续领取');
   // 预期 2：真实落账且只发一次暂停请求
-  assert.equal(t_readBatchLedger(f).pauseRequested, true, '真实落账且只发一次暂停请求');
+  assert.equal(i_readBatchLedger(f).pauseRequested, true, '真实落账且只发一次暂停请求');
   assert.equal(f.requests('POST', '/api/batch/pause').length, 1, '暂停后续领取与恢复');
   // 输入：点击恢复
   await f.page.locator('#batchPause').click();
   // 预期 3：恢复后控件与账本复位
   await expect(f.page.locator('#batchPause'), "恢复后控件与账本复位：f.page.locator('#batchPause')").toContainText('暂停后续领取');
-  assert.equal(t_readBatchLedger(f).pauseRequested, false, '暂停后续领取与恢复');
+  assert.equal(i_readBatchLedger(f).pauseRequested, false, '暂停后续领取与恢复');
 });
 
 /**
@@ -107,16 +107,16 @@ test('SC-BATCH-05 暂停后续领取与恢复', async t => {
  */
 test('SC-BATCH-06 终止任务与自然结束对照', async t => {
   // 输入：running 批次面板，点击终止并确认弹层
-  const f = await t_openDevelop(t, t_boardData({ items: [t_item(1, { status: 'planned' })], seed(fs) { t_seedBatch(fs); } }));
+  const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) { i_seedBatch(fs); } }));
   await f.page.locator('#batchAbort').click();
   await f.page.locator('.confirm-box .modal-foot button', { hasText: '终止任务' }).click();
   // 预期 1：人工终止通知与状态 chip
   await expect(f.page.locator('#batchDrawer'), "人工终止通知与状态 chip：f.page.locator('#batchDrawer')").toContainText('任务已人工终止');
   await expect(f.page.locator('#batchDrawer .chip.batch-st'), "人工终止通知与状态 chip：f.page.locator('#batchDrawer .chip.batch-st')").toContainText('已终止');
   // 预期 2：账本落 abortRequested
-  assert.equal(t_readBatchLedger(f).abortRequested, true, '账本落 abortRequested');
+  assert.equal(i_readBatchLedger(f).abortRequested, true, '账本落 abortRequested');
   // 输入：装载自然结束（finished 无终止标记）批次对照
-  const done = await t_openDevelop(t, { seed(fs) { t_seedBatch(fs, { status: 'finished' }); } });
+  const done = await i_openDevelop(t, { seed(fs) { i_seedBatch(fs, { status: 'finished' }); } });
   // 预期 3：自然结束不误标已终止
   await expect(done.page.locator('#batchDrawer .chip.batch-st'), "自然结束不误标已终止：done.page.locator('#batchDrawer .chip.batch-st')").not.toContainText('已终止');
 });
@@ -129,7 +129,7 @@ test('SC-BATCH-06 终止任务与自然结束对照', async t => {
  */
 test('SC-BATCH-07 已终止批次控制退场', async t => {
   // 输入：装载已终止批次
-  const f = await t_openDevelop(t, { seed(fs) { t_seedBatch(fs, { status: 'finished', abortRequested: true }); } });
+  const f = await i_openDevelop(t, { seed(fs) { i_seedBatch(fs, { status: 'finished', abortRequested: true }); } });
   // 预期 1：暂停与终止控件退场
   await expect(f.page.locator('#batchPause'), "暂停与终止控件退场：f.page.locator('#batchPause')").toHaveCount(0);
   await expect(f.page.locator('#batchAbort'), "暂停与终止控件退场：f.page.locator('#batchAbort')").toHaveCount(0);

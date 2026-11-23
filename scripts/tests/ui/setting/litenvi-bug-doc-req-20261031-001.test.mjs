@@ -1,8 +1,11 @@
 // 通过分析任务 CLI 验证 Bug 文档格式、信息缺口与界面演示门槛，环境使用内存卷。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { t_openBoard, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lib/lite-board.mjs';
-import { t_createMockAgent, t_hookPluginRoot } from '../../lib/mock-agent.mjs';
+import { i_openBoard, i_boardData, i_item, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
+import { i_createMockAgent, i_hookPluginRoot } from '../../lib/mock-agent.mjs';
+
+// 源码夹具必须先于任何内存卷装配准备，业务数据仍在 mock 世界。
+const f_HOOK_ROOT = i_hookPluginRoot();
 
 /**
  * 场景：Bug 使用问题现象、复现步骤、预期行为三段，分析流程仍检查缺失信息和界面演示。
@@ -19,10 +22,10 @@ test('SC-LITENVI-BUGDOC-01 Bug三段正文保留信息与界面演示门槛', as
   const uiDocument = document + '\n### 界面设计\n导出按钮显示处理结果，失败后允许重试。\n#### 界面展示\n[交互演示](./ui-demo.html)\n';
   const ids = Array.from({ length: 5 }, (_, i) => `BUG-20261001-${String(i + 1).padStart(3, '0')}`);
   const documents = [document, document.replace(phenomenon, '（待补充）'), document.replace(steps, '1.\n2.'), document.replace(expected, '（待补充）'), uiDocument];
-  const f = await t_openBoard(t, t_boardData({ sourceDirectories: [t_hookPluginRoot()], items: documents.map((text, i) => t_item(i + 1, {
+  const f = await i_openBoard(t, i_boardData({ sourceDirectories: [f_HOOK_ROOT], items: documents.map((text, i) => i_item(i + 1, {
     id: ids[i], type: 'bug', status: 'accepted', docs: { 'README.md': text },
   })) }));
-  const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
+  const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
   await agent.json(['refine', 'create']);
   const runs = new Map();
   for (let i = 0; i < ids.length; i++) {
@@ -40,20 +43,20 @@ test('SC-LITENVI-BUGDOC-01 Bug三段正文保留信息与界面演示门槛', as
   assert.ok(uiRun.reasons.some(reason => reason.includes('ui-demo.html')), '预期行为内的界面展示应检查实际演示产物');
 
   // 输入：工具写入真实文档变化后，先提交缺演示的回执，再补齐演示。
-  const directory = `${t_BOARD_ROOT}/data/bugs/${ids[4]}`;
+  const directory = `${i_BOARD_ROOT}/data/bugs/${ids[4]}`;
   const write = await agent.write(`${directory}/README.md`, uiDocument + '\n异常恢复：导出失败后保留原文件，允许再次操作。\n');
   assert.equal(write.blocked, false, '分析工具应能修改 Bug 用户文档');
   const rejected = await agent.run(['refine', 'done', uiRun.runId, '--summary', '补充 Bug 预期行为']);
   // 预期 2：采用三段新格式不能绕过界面门槛，也不能代替人工改变条目状态。
   assert.notEqual(rejected.code, 0, '缺少实际演示时 Bug 分析不能完成');
   assert.match(rejected.out + rejected.err, /ui-demo\.html/, '完成拒绝原因应指出缺少演示产物');
-  assert.notEqual(JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/refine/runs/${uiRun.runId}/run.json`)).phase, 'done', '被拒绝的完成不能写成已完成账本');
+  assert.notEqual(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/refine/runs/${uiRun.runId}/run.json`)).phase, 'done', '被拒绝的完成不能写成已完成账本');
   const demoWrite = await agent.write(`${directory}/ui-demo.html`, '<!doctype html><button onclick="this.textContent=\'没有数据\'">导出</button>');
   assert.equal(demoWrite.blocked, false, '分析工具应能创建条目内的交互演示');
   const done = await agent.json(['refine', 'done', uiRun.runId, '--summary', '补齐 Bug 预期行为与演示']);
   assert.equal(done.result, 'done', '补齐演示后 Bug 分析应能完成');
-  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/refine/runs/${uiRun.runId}/run.json`)).phase, 'done', '完成结果应真实保存到分析账本');
-  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/status/${ids[4]}.json`)).status, 'accepted', '分析完成后条目仍应保持人工已接受状态');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/refine/runs/${uiRun.runId}/run.json`)).phase, 'done', '完成结果应真实保存到分析账本');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${ids[4]}.json`)).status, 'accepted', '分析完成后条目仍应保持人工已接受状态');
 });
 
 /**
@@ -65,13 +68,13 @@ test('SC-LITENVI-BUGDOC-01 Bug三段正文保留信息与界面演示门槛', as
 test('SC-LITENVI-BUGDOC-02 分析指令区分需求规格与Bug预期行为', async function testBugAnalysisInstructions(t) {
   // 输入：清单实际引入状态驱动提示词装配并生成分析任务。
   for (const enabled of [false, true]) {
-    const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { id: 'BUG-20261001-001', type: 'bug', status: 'accepted' })], seed(fs) {
-      fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, JSON.stringify({
+    const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { id: 'BUG-20261001-001', type: 'bug', status: 'accepted' })], seed(fs) {
+      fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({
         name: 'node-app', version: '1.0.0',
         dependencies: enabled ? { 'litenvi-node': '^1.0.0' } : { express: '^4.0.0' },
       }));
     } }));
-    const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
+    const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
     const batch = await agent.json(['refine', 'create']);
     const run = await agent.json(['refine', 'next', '--by', 'bug-document-instructions']);
 

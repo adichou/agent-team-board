@@ -8,13 +8,13 @@ function f_runGit(root, argv) {
   return liteChildProcess.spawnSync('git', argv, { cwd: root, encoding: 'utf8' });
 }
 
-// 测试专用：为日志/分页场景修改夹具文件，再执行实际 Git 提交命令。
-export function t_commitFixtureChange(environment, argv) {
-  const root = environment.git.t_run(['rev-parse', '--show-toplevel']).stdout.trim();
+// 内部：为日志/分页场景修改夹具文件，再执行实际 Git 提交命令。
+export function i_commitFixtureChange(environment, argv) {
+  const root = environment.git.i_run(['rev-parse', '--show-toplevel']).stdout.trim();
   const file = path.join(root, '.gitignore');
   const before = environment.fs.exists(file) ? environment.fs.readTextFile(file) : 'agent-team-board/runtime/\n';
   environment.fs.writeTextFile(file, `${before}\n# ${argv.join(' ')}\n`);
-  const result = environment.git.t_run(argv);
+  const result = environment.git.i_run(argv);
   if (result.status !== 0) throw new Error(`创建历史夹具提交失败：${result.stderr || result.stdout}`);
   return result;
 }
@@ -36,9 +36,9 @@ function f_filesIn(root, directory = '') {
     });
 }
 
-// 测试专用：gitChanges 仅描述初始文件状态，建立基线后实际写入、暂存或删除文件。
+// 内部：gitChanges 仅描述初始文件状态，建立基线后实际写入、暂存或删除文件。
 // 后续状态完全由内存 Git 决定，不再重复求值或根据调用账本合成。
-export function t_seedGitRepository(root, gitChanges = []) {
+export function i_seedGitRepository(root, gitChanges = []) {
   const changes = gitChanges.map(line => ({ state: line.slice(0, 2), file: line.slice(3) }));
   const originals = new Map();
   liteFs.mkdirSync(root, { recursive: true });
@@ -75,15 +75,15 @@ export function t_seedGitRepository(root, gitChanges = []) {
   return baseline;
 }
 
-// 测试专用：创建实际内存仓库的执行与观测句柄。
-export function t_gitFace(root, baseline = null) {
+// 内部：创建实际内存仓库的执行与观测句柄。
+export function i_gitFace(root, baseline = null) {
   return {
-    // 测试专用：执行夹具 Git 命令并返回实际结果。
-    t_run(argv) {
+    // 内部：执行夹具 Git 命令并返回实际结果。
+    i_run(argv) {
       return f_runGit(root, argv);
     },
-    // 测试专用：读取用例新增提交，范围边界由实际基线提交定义。
-    t_log() {
+    // 内部：读取用例新增提交，范围边界由实际基线提交定义。
+    i_log() {
       if (f_runGit(root, ['rev-parse', '--verify', 'HEAD']).status !== 0) return [];
       const range = baseline ? [`${baseline}..HEAD`] : [];
       const output = f_checkedGit(root, ['log', '--format=%H%x00%s', ...range]);
@@ -93,8 +93,8 @@ export function t_gitFace(root, baseline = null) {
         return { hash, subject, paths };
       });
     },
-    // 测试专用：查询路径是否已存在于 HEAD 提交树。
-    t_isCommitted(file) {
+    // 内部：查询路径是否已存在于 HEAD 提交树。
+    i_isCommitted(file) {
       file = path.isAbsolute(file) ? path.relative(root, file) : file;
       const result = f_runGit(root, ['ls-tree', '--name-only', '-r', 'HEAD']);
       return result.status === 0 && result.stdout.split('\n').some(target => target === file || target.startsWith(`${file.replace(/\/$/, '')}/`));

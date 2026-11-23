@@ -9,7 +9,7 @@ import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
-import { t_openBoard, t_BOARD_ROOT, t_PROJECT_ROOT, t_boardData, t_item, t_readState } from '../../lib/lite-board.mjs';
+import { i_openBoard, i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_readState } from '../../lib/lite-board.mjs';
 
 const f_modules = ['scheduler', 'codex-adapter', 'codex-preflight'].map(name => new URL(`../../../lib/${name}.mjs`, import.meta.url).href);
 const f_child = 'data:text/javascript,' + encodeURIComponent(`import cp from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-child_process.mjs'))}; export const spawn = cp.spawn, spawnSync = cp.spawnSync, execFileSync = cp.execFileSync;`);
@@ -50,9 +50,9 @@ test('SC-DISPATCH-20 超时强杀：SIGINT 回收、failed(timeout) 落账、不
   // loop 链的 tick 定时器必须落在冻结世界（后 mock 会把首链留在原生真实时钟上）
   liteTimer.t_unmock();
   liteTimer.t_mock({ now: '2026-10-08T04:00:00.000Z' });
-  const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'planned' }), t_item(2, { status: 'planned' })], seed(fs) {
-    fs.mkdirSync(`${t_BOARD_ROOT}/runtime/dispatch`, { recursive: true });
-    fs.writeFileSync(`${t_BOARD_ROOT}/runtime/dispatch/settings.json`, JSON.stringify({ version: 1, codex: { cliPath: '/mock/bin/codex-hang', cliPathExplicit: true, enabled: false, allowNonGit: true, retries: 0, modelSelection: { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' } } }));
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'planned' }), i_item(2, { status: 'planned' })], seed(fs) {
+    fs.mkdirSync(`${i_BOARD_ROOT}/runtime/dispatch`, { recursive: true });
+    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/settings.json`, JSON.stringify({ version: 1, codex: { cliPath: '/mock/bin/codex-hang', cliPathExplicit: true, enabled: false, allowNonGit: true, retries: 0, modelSelection: { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' } } }));
   }, setup() {
     mgr.t_defineUserCommand('codex-hang', {
       i_runSync(argv) {
@@ -66,10 +66,10 @@ test('SC-DISPATCH-20 超时强杀：SIGINT 回收、failed(timeout) 落账、不
     });
     liteFs.chmodSync('/mock/bin/codex-hang', 0o755);
   } }));
-  const settingsFile = `${t_BOARD_ROOT}/runtime/dispatch/settings.json`, runsDir = `${t_BOARD_ROOT}/runtime/dispatch/runs`;
+  const settingsFile = `${i_BOARD_ROOT}/runtime/dispatch/settings.json`, runsDir = `${i_BOARD_ROOT}/runtime/dispatch/runs`;
   let runId;
   try {
-    await f.page.evaluate(([key, value]) => sessionStorage.setItem(key, JSON.stringify(value)), [`atb.viewstate:${t_PROJECT_ROOT}`, { v: 1, view: 'runs', batchMode: 'codex' }]);
+    await f.page.evaluate(([key, value]) => sessionStorage.setItem(key, JSON.stringify(value)), [`atb.viewstate:${i_PROJECT_ROOT}`, { v: 1, view: 'runs', batchMode: 'codex' }]);
     const url = new URL(f.page.url()); url.searchParams.set('view', 'runs'); await f.page.goto(url.href);
     // 输入：开启自动派发（首轮派发在开启时同步发生，看门狗落在冻结世界）
     await f.page.locator('#cxToggle').check();
@@ -82,7 +82,7 @@ test('SC-DISPATCH-20 超时强杀：SIGINT 回收、failed(timeout) 落账、不
     await expect.poll(() => f_readJson(f, runFile).phase, { message: "真实调度同步领取——当前执行可见、run running、线程已记录、条目保持 planned：() => f_readJson(f, runFile).phase" }).toBe('running');
     assert.equal(f_readJson(f, runFile).threadId, 'hang-thread', '执行线程应已持久化');
     assert.equal(f_readJson(f, runFile).attempts.length, 1, '初始尝试恰一次');
-    assert.equal(t_readState(f, 'REQ-20261001-001').status, 'planned', '执行器不能伪造认领');
+    assert.equal(i_readState(f, 'REQ-20261001-001').status, 'planned', '执行器不能伪造认领');
 
     // 输入：推进虚拟时钟越过生产单项时限（60 分钟默认；途中 900 次 tick < 时钟循环上限）
     await liteTimer.t_advanceMs(60 * 60_000);
@@ -92,11 +92,11 @@ test('SC-DISPATCH-20 超时强杀：SIGINT 回收、failed(timeout) 落账、不
     assert.ok(f_readJson(f, runFile).result.detail.includes('超过单项时限（60 分钟）'), `明细应含真实时限：${f_readJson(f, runFile).result.detail}`);
     assert.equal(f_readJson(f, runFile).attempts.length, 1, '尝试预算不得跨 run 重置');
     assert.equal(f_readJson(f, runFile).attempts[0].signal, 'SIGINT', '看门狗应以 SIGINT 中断执行');
-    assert.equal(t_readState(f, 'REQ-20261001-001').status, 'planned', '超时后条目仍不得被伪造认领');
+    assert.equal(i_readState(f, 'REQ-20261001-001').status, 'planned', '超时后条目仍不得被伪造认领');
 
     // 预期 3：执行器不因超时暂停——开关保持开启、无暂停原因、当前执行清空
     assert.equal(f_readJson(f, settingsFile).codex.enabled, true, '超时不是环境级失败，开关应保持开启');
-    const status = await f.environment.http.request('GET', `/api/dispatch/status?project=${encodeURIComponent(t_PROJECT_ROOT)}`);
+    const status = await f.environment.http.request('GET', `/api/dispatch/status?project=${encodeURIComponent(i_PROJECT_ROOT)}`);
     assert.equal(status.json.paused, false, '超时不得暂停执行器');
     assert.equal(status.json.current, null, '强杀结算后当前执行应清空');
 
@@ -107,7 +107,7 @@ test('SC-DISPATCH-20 超时强杀：SIGINT 回收、failed(timeout) 落账、不
     const nextId = runIds.find(id => id !== runId);
     await expect.poll(() => f_readJson(f, `${runsDir}/${nextId}/run.json`).phase, { message: "失败条目不重派，后续已计划条目正常派发：() => f_readJson(f, `${runsDir}/${nextId}/run.json`).phase" }).toBe('running', { timeout: 15_000 });
     assert.equal(f_readJson(f, `${runsDir}/${nextId}/run.json`).itemId, 'REQ-20261001-002', '失败项不得阻塞后续条目派发');
-    assert.equal(t_readState(f, 'REQ-20261001-001').status, 'planned', '后续派发不得改写失败条目状态');
+    assert.equal(i_readState(f, 'REQ-20261001-001').status, 'planned', '后续派发不得改写失败条目状态');
   } finally {
     gate.resolve();
     liteTimer.t_unmock();

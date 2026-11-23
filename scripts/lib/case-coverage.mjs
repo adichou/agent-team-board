@@ -289,16 +289,46 @@ function f_renderUncoveredRow(parts, text) {
   return parts.join('|');
 }
 
-// 报告正文（Markdown）：仅「运行输出」与「标准错误输出」两节（人工反馈：元信息列表整体
-// 去掉——生成时间/文件清单/命令/退出结果不再进报告，条目归属由留痕提交主题承载，运行
-// 结果由覆盖率表与输出本身呈现）。运行输出仅保留末尾原生覆盖率表，且未覆盖行按本单关联
-// 提交的变更行过滤（4 反引号围栏——覆盖率表偶含 3 反引号不破围栏；text 语言标注等宽渲染）；
-// 标准错误输出原样保留。两节内容确定（不含时间等变量），重复生成内容相同时由留痕通道按
+// 报告正文（Markdown，REQ-20261031-001 起节序为「用例统计 → 覆盖率 → 标准错误输出」）：
+// 「用例统计」来自 TAP 尾部汇总行（先统计，后覆盖率情况——评审报告第一块的阅读顺序）；
+// 「覆盖率」仅保留末尾原生覆盖率表，且未覆盖行按本单关联提交的变更行过滤（4 反引号围栏——
+// 覆盖率表偶含 3 反引号不破围栏；text 语言标注等宽渲染）；人工反馈的元信息列表（生成时间/
+// 文件清单/命令/退出结果）仍不进报告，条目归属由留痕提交主题承载。
+// 私有：TAP 汇总统计——node:test 的 TAP 尾部汇总行（# tests / # pass / # fail / #
+// cancelled / # skipped），缺失的维度不显示（如 --test 只跑部分文件时无全量口径）。
+function f_tapStatsOf(stdout) {
+  const pick = (re) => {
+    const m = re.exec(stdout);
+    return m ? Number(m[1]) : null;
+  };
+  return {
+    total: pick(/# tests (\d+)/),
+    pass: pick(/# pass (\d+)/),
+    fail: pick(/# fail (\d+)/),
+    cancelled: pick(/# cancelled (\d+)/),
+    skipped: pick(/# skipped (\d+)/),
+  };
+}
+
+// 标准错误输出原样保留。节序：先「用例统计」（TAP 汇总），再「覆盖率」（原生覆盖率表），
+// 最后「标准错误输出」；三节内容确定（不含时间等变量），重复生成内容相同时由留痕通道按
 // 无差异跳过提交。
 function f_reportText({ run, root, itemId }) {
   const table = f_scopeUncovered(f_coverageTableOf(run.stdout), root, f_commitScope(root, itemId));
+  const stats = f_tapStatsOf(run.stdout);
+  const statLines = [
+    ['用例总数', stats.total],
+    ['通过', stats.pass],
+    ['失败', stats.fail],
+    ['取消', stats.cancelled],
+    ['跳过', stats.skipped],
+  ].filter(([, v]) => v != null).map(([label, v]) => `- ${label}：${v}`);
   return [
-    '## 运行输出',
+    '## 用例统计',
+    '',
+    ...(statLines.length ? statLines : ['- （命令输出未含用例统计）']),
+    '',
+    '## 覆盖率',
     '',
     '````text',
     table || '（无）',

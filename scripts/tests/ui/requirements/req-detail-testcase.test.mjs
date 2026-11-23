@@ -9,8 +9,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
-import { t_openReqBoard as openBaseBoard, t_boardData as baseBoardData, t_item, t_itemDirectory as baseItemDirectory } from '../../lib/lite-board.mjs';
-import { t_openItem, t_SEL, t_drawerTab } from '../../lib/req-selectors.mjs';
+import { i_openReqBoard as openBaseBoard, i_boardData as baseBoardData, i_item, i_itemDirectory as baseItemDirectory } from '../../lib/lite-board.mjs';
+import { i_openItem, i_SEL, i_drawerTab, i_lane } from '../../lib/req-selectors.mjs';
 
 const f_DEMO_TEST_FILE = 'scripts/tests/demo.test.mjs';
 const f_RULE_FIXTURE_FILE = 'scripts/tests/requirements/fixtures/coverage-rule.fixture.mjs';
@@ -143,19 +143,19 @@ const f_cardOf = (n) => `#docView .coderef >> nth=${n - 1}`;
 // 只等待不断言：占位消失是渲染完成的可观察条件，不是被测业务规格——用 waitFor(detached)
 // 而非 expect，等待超时不冒充断言失败，断言全部留在各用例体内。
 const f_awaitCasesRendered = async (f) => {
-  await f.page.locator(`${t_SEL.docView} p.muted`, { hasText: '加载中…' }).waitFor({ state: 'detached' });
+  await f.page.locator(`${i_SEL.docView} p.muted`, { hasText: '加载中…' }).waitFor({ state: 'detached' });
 };
 
 /** 场景：测试用例页签按 Markdown 渲染文档，code-ref-js/java/swift 渲染为引用卡片且仅 JS 有运行按钮。
  * 单号 REQ-20261107-001。 */
 test('SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染', async function testCasesTabRendersMarkdownAndRefCards(t) {
   // 输入：含标题/列表/表格/行内代码/普通围栏与三种 code-ref 围栏的 test-cases.md；项目根含对应源码文件
-  const a = t_item(1, { docs: { 'test-cases.md': f_CASES_MD } });
+  const a = i_item(1, { docs: { 'test-cases.md': f_CASES_MD } });
   const f = await f_openReqBoard(t, f_boardData({ items: [a], seed: f_seedFixture }));
-  await t_openItem(f, a.id);
-  await f.page.locator(t_drawerTab('cases')).click();
+  await i_openItem(f, a.id);
+  await f.page.locator(i_drawerTab('cases')).click();
   await f_awaitCasesRendered(f);
-  const doc = f.page.locator(t_SEL.docView);
+  const doc = f.page.locator(i_SEL.docView);
   // 预期 1：文档自带一级标题被剥除（与页签名、条目标题重复，h1 不出现），其余 Markdown 结构
   // 齐全（小节标题/列表/表格/行内代码/普通围栏），且普通围栏不转为引用卡片
   await expect(doc.locator('h1'), "文档自带一级标题被剥除（与页签名、条目标题重复，h1 不出现），其余 Markdown 结构：doc.locator('h1')").toHaveCount(0);
@@ -184,11 +184,11 @@ test('SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染', async 
  * 单号 REQ-20261107-001。 */
 test('SC-CASES-TAB-02 JS 单用例运行状态机与结果归属', async function testSingleCaseRunStateMachineAndResultOwnership(t) {
   // 输入：两个可运行 JS 引用块；命令钩子首次返回 α 通过、再次返回 α 失败，β 始终失败；首次经闸门等待。
-  const a = t_item(1, { docs: { 'test-cases.md': f_CASES_MD } });
+  const a = i_item(1, { docs: { 'test-cases.md': f_CASES_MD } });
   const f = await f_openReqBoard(t, f_boardData({ items: [a], seed: f_seedFixture }));
   const gate = f_executionGate(t, f.commandOutputs);
-  await t_openItem(f, a.id);
-  await f.page.locator(t_drawerTab('cases')).click();
+  await i_openItem(f, a.id);
+  await f.page.locator(i_drawerTab('cases')).click();
   await f_awaitCasesRendered(f);
   const first = f.page.locator(f_cardOf(1)).locator('.cr-run');
   const second = f.page.locator(f_cardOf(2)).locator('.cr-run');
@@ -248,13 +248,13 @@ test('SC-CASES-TAB-03 引用块错误隔离与缺文档空态', async function t
     '```',
     '',
   ].join('\n');
-  const a = t_item(1, { docs: { 'test-cases.md': brokenMd } });
-  const b = t_item(2);
+  const a = i_item(1, { docs: { 'test-cases.md': brokenMd } });
+  const b = i_item(2);
   const f = await f_openReqBoard(t, f_boardData({ items: [a, b], seed: f_seedFixture }));
-  await t_openItem(f, a.id);
-  await f.page.locator(t_drawerTab('cases')).click();
+  await i_openItem(f, a.id);
+  await f.page.locator(i_drawerTab('cases')).click();
   await f_awaitCasesRendered(f);
-  const doc = f.page.locator(t_SEL.docView);
+  const doc = f.page.locator(i_SEL.docView);
   // 预期 1：坏块显示块级错误（JSON 提示 / 引用错误），正常块继续渲染，整页不空白；
   // 文档一级标题同样被剥除，不影响错误隔离
   await expect(doc.locator('.coderef'), "坏块显示块级错误（JSON 提示 / 引用错误），正常块继续渲染，整页不空白；：doc.locator('.coderef')").toHaveCount(3);
@@ -263,10 +263,10 @@ test('SC-CASES-TAB-03 引用块错误隔离与缺文档空态', async function t
   await expect(doc.locator('.coderef').nth(2).locator('.cr-run'), "坏块显示块级错误（JSON 提示 / 引用错误），正常块继续渲染，整页不空白；：doc.locator('.coderef').nth(2).locator('.cr-run')").toHaveCount(1);
   await expect(doc.locator('h1'), "坏块显示块级错误（JSON 提示 / 引用错误），正常块继续渲染，整页不空白；：doc.locator('h1')").toHaveCount(0);
   // 预期 2：无 test-cases.md 的条目显示「暂无测试用例文档」空态而非占位提示
-  await t_openItem(f, b.id);
-  await f.page.locator(t_drawerTab('cases')).click();
+  await i_openItem(f, b.id);
+  await f.page.locator(i_drawerTab('cases')).click();
   await f_awaitCasesRendered(f);
-  await expect(f.page.locator(`${t_SEL.docView} [data-cases-empty]`), "无 test-cases.md 的条目显示「暂无测试用例文档」空态而非占位提示：f.page.locator(`${t_SEL.docView} [data-cases-empty]`)").toHaveText('暂无测试用例文档');
+  await expect(f.page.locator(`${i_SEL.docView} [data-cases-empty]`), "无 test-cases.md 的条目显示「暂无测试用例文档」空态而非占位提示：f.page.locator(`${t_SEL.docView} [data-cases-empty]`)").toHaveText('暂无测试用例文档');
 });
 
 /** 场景：「运行全部」逐个运行页签内全部可运行 JS 用例（Java／Swift 卡不参与），运行中
@@ -275,18 +275,18 @@ test('SC-CASES-TAB-03 引用块错误隔离与缺文档空态', async function t
  * 单号 REQ-20261107-001。 */
 test('SC-CASES-TAB-04 运行全部状态机与逐卡结果归属', async function testRunAllStateMachineAndPerCardResults(t) {
   // 输入：CASES_MD（α、β 两个可运行 JS 块 + Java／Swift 仅展示块）；命令输出 α 通过（闸门观察运行中中间态）、β 失败
-  const a = t_item(1, { docs: { 'test-cases.md': f_CASES_MD } });
+  const a = i_item(1, { docs: { 'test-cases.md': f_CASES_MD } });
   const f = await f_openReqBoard(t, f_boardData({ items: [a], seed: f_seedFixture }));
   const gate = f_executionGate(t, f.commandOutputs);
-  await t_openItem(f, a.id);
-  await f.page.locator(t_drawerTab('cases')).click();
+  await i_openItem(f, a.id);
+  await f.page.locator(i_drawerTab('cases')).click();
   await f_awaitCasesRendered(f);
   const toolbar = f.page.locator('#drawer .drawer-title-row .cr-toolbar');
   const runAll = toolbar.locator('.cr-runall');
   // 预期 1：存在可运行 JS 用例时，工具栏出现在头部需求标题行内右侧（不在文档内容区）；
   // 点击后按钮禁用、显示进度，当前卡显示运行中、其余卡按钮同时禁用防并发单跑
   await expect(toolbar, "存在可运行 JS 用例时，工具栏出现在头部需求标题行内右侧（不在文档内容区）；：toolbar").toHaveCount(1);
-  await expect(f.page.locator(`${t_SEL.docView} .cr-toolbar`), "存在可运行 JS 用例时，工具栏出现在头部需求标题行内右侧（不在文档内容区）；：f.page.locator(`${t_SEL.docView} .cr-toolbar`)").toHaveCount(0);
+  await expect(f.page.locator(`${i_SEL.docView} .cr-toolbar`), "存在可运行 JS 用例时，工具栏出现在头部需求标题行内右侧（不在文档内容区）；：f.page.locator(`${t_SEL.docView} .cr-toolbar`)").toHaveCount(0);
   await expect(runAll, "存在可运行 JS 用例时，工具栏出现在头部需求标题行内右侧（不在文档内容区）；：runAll").toBeEnabled();
   await expect(runAll, "存在可运行 JS 用例时，工具栏出现在头部需求标题行内右侧（不在文档内容区）；：runAll").toHaveText('运行全部');
   await runAll.click();
@@ -317,9 +317,9 @@ test('SC-CASES-TAB-04 运行全部状态机与逐卡结果归属', async functio
   assert.match(nodeCalls[1], /--test-name-pattern \^失败用例β\$/, '第二个命令应精确锚定 β 用例');
   assert.equal(f.requests('POST', /\/api\/testing\/case-run/).length, 2, 'Java/Swift 块不应发起运行请求');
   // 预期 4：切走页签即清空头部工具栏，切回「测试用例」随重渲染重新出现，不残留旧工具栏
-  await f.page.locator(t_drawerTab('info')).click();
+  await f.page.locator(i_drawerTab('info')).click();
   await expect(f.page.locator('#drawer .cr-toolbar'), "切走页签即清空头部工具栏，切回「测试用例」随重渲染重新出现，不残留旧工具栏：f.page.locator('#drawer .cr-toolbar')").toHaveCount(0);
-  await f.page.locator(t_drawerTab('cases')).click();
+  await f.page.locator(i_drawerTab('cases')).click();
   await f_awaitCasesRendered(f);
   await expect(toolbar, "切走页签即清空头部工具栏，切回「测试用例」随重渲染重新出现，不残留旧工具栏：toolbar").toHaveCount(1);
 });
@@ -332,11 +332,11 @@ test('SC-CASES-TAB-05 失败用例上下导航与全部通过态', async functio
   const refBlock = (method) => ['```code-ref-js', JSON.stringify({ path: f_DEMO_TEST_FILE, method }, null, 2), '```', ''].join('\n');
   const navMd = ['# 测试用例', '', refBlock('passCase'), refBlock('failCase'), refBlock('failCase')].join('\n');
   const allPassMd = ['# 测试用例', '', refBlock('passCase')].join('\n');
-  const a = t_item(1, { docs: { 'test-cases.md': navMd } });
-  const b = t_item(2, { docs: { 'test-cases.md': allPassMd } });
+  const a = i_item(1, { docs: { 'test-cases.md': navMd } });
+  const b = i_item(2, { docs: { 'test-cases.md': allPassMd } });
   const f = await f_openReqBoard(t, f_boardData({ items: [a, b], seed: f_seedFixture }));
-  await t_openItem(f, a.id);
-  await f.page.locator(t_drawerTab('cases')).click();
+  await i_openItem(f, a.id);
+  await f.page.locator(i_drawerTab('cases')).click();
   await f_awaitCasesRendered(f);
   const toolbarA = f.page.locator('#drawer .drawer-title-row .cr-toolbar');
   await toolbarA.locator('.cr-runall').click();
@@ -362,27 +362,27 @@ test('SC-CASES-TAB-05 失败用例上下导航与全部通过态', async functio
   await expect(f.page.locator(f_cardOf(3)), "↑ 反向回到上一张失败卡，计数同步回退：f.page.locator(f_cardOf(3))").toHaveClass(/cr-flash/);
   await expect(toolbarA.locator('.cr-nav-status'), "↑ 反向回到上一张失败卡，计数同步回退：toolbarA.locator('.cr-nav-status')").toHaveText('失败 2 · 2/2');
   // 预期 4：条目 B 单卡全部通过——状态显示全部通过计数，失败导航隐藏，不出现任何 tips
-  await t_openItem(f, b.id);
-  await f.page.locator(t_drawerTab('cases')).click();
+  await i_openItem(f, b.id);
+  await f.page.locator(i_drawerTab('cases')).click();
   await f_awaitCasesRendered(f);
   const toolbarB = f.page.locator('#drawer .drawer-title-row .cr-toolbar');
   await toolbarB.locator('.cr-runall').click();
   await expect(f.page.locator(f_cardOf(1)).locator('.badge-ok'), "条目 B 单卡全部通过——状态显示全部通过计数，失败导航隐藏，不出现任何 tips：f.page.locator(f_cardOf(1)).locator('.badge-ok')").toHaveText('✓');
   await expect(toolbarB.locator('.cr-runall-status'), "条目 B 单卡全部通过——状态显示全部通过计数，失败导航隐藏，不出现任何 tips：toolbarB.locator('.cr-runall-status')").toHaveText('全部通过（1 个用例）');
   await expect(toolbarB.locator('.cr-nav'), "条目 B 单卡全部通过——状态显示全部通过计数，失败导航隐藏，不出现任何 tips：toolbarB.locator('.cr-nav')").toBeHidden();
-  await expect(f.page.locator(`${t_SEL.docView} .tips-btn`), "条目 B 单卡全部通过——状态显示全部通过计数，失败导航隐藏，不出现任何 tips：f.page.locator(`${t_SEL.docView} .tips-btn`)").toHaveCount(0);
+  await expect(f.page.locator(`${i_SEL.docView} .tips-btn`), "条目 B 单卡全部通过——状态显示全部通过计数，失败导航隐藏，不出现任何 tips：f.page.locator(`${t_SEL.docView} .tips-btn`)").toHaveCount(0);
   const nodeCalls = f_nodeCalls();
   assert.equal(nodeCalls.length, 4, '条目 A 三次 + 条目 B 一次共应派发 4 次 node 命令');
 });
 
-/** 场景：「测试覆盖率」页签头部提供「生成覆盖率报告」——服务端按条目 test-cases.md 的
- * code-ref-js 引用解析涉及文件（同文件去重、不用名称模式、Node 内置覆盖率机制整体运行），
- * 报告（Markdown：头部元信息 + 输出代码围栏）落条目目录 coverage-report.md 并经系统通道
- * 自动提交（仅报告文件 pathspec、不卷入范围外脏改动、消息带单号），页签按 Markdown 预览
- * 渲染报告；再次生成覆盖原文件并再次提交；测试用例页签工具栏不提供该按钮。
- * 单号 REQ-20261107-001。 */
-test('SC-CASES-TAB-06 覆盖率页签生成报告落盘留痕与重复生成覆盖', async function testCoverageReportGenerationAndCommit(t) {
-  // 输入：test-cases.md 引用同一测试文件的两个方法（去重为一次运行）；两次命令返回相同覆盖率表；首次经命令闸门观察生成中态，预置板外脏文件作对照
+/** 场景：基本信息「测试」按钮一键生成测试报告——服务端按条目 test-cases.md 的 code-ref-js
+ * 引用解析涉及文件（同文件去重、不用名称模式、Node 内置覆盖率机制整体运行），覆盖率报告
+ * 落条目目录 coverage-report.md 并经系统通道自动提交（仅该文件 pathspec、消息带单号），
+ * 开发代码变更报告同步落盘留痕；测试报告页签只读渲染，不再提供生成按钮（REQ-20261031-001：
+ * 生成统一由「测试」按钮触发）；重复生成内容无差异时跳过留痕。
+ * 单号 REQ-20261107-001、REQ-20261031-001。 */
+test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重复生成跳过', async function testCoverageReportGenerationAndCommit(t) {
+  // 输入：test-cases.md 引用同一测试文件的两个方法（去重为一次运行）；命令返回相同覆盖率表；预置板外脏文件作对照
   const covMd = [
     '# 测试用例',
     '',
@@ -395,39 +395,33 @@ test('SC-CASES-TAB-06 覆盖率页签生成报告落盘留痕与重复生成覆�
     '```',
     '',
   ].join('\n');
-  const a = t_item(1, { docs: { 'test-cases.md': covMd } });
+  const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': covMd } });
   const f = await f_openReqBoard(t, f_boardData({ items: [a], seed(fs) {
     f_seedFixture(fs);
     fs.writeFileSync(`${f_PROJECT_ROOT}/docs/notes.md`, '板外零散笔记\n');
   }, gitChanges: ['?? docs/notes.md'] }));
   const gate = f_executionGate(t, f.commandOutputs);
-  await t_openItem(f, a.id);
-  // 预期 1：测试用例页签工具栏不提供覆盖率按钮；「测试覆盖率」页签头部提供该按钮，未生成时
-  // 页签显示空态指引
-  await f.page.locator(t_drawerTab('cases')).click();
+  await i_lane(f, 'confirming');
+  await i_openItem(f, a.id);
+  // 预期 1：测试报告页签不再提供生成按钮（生成统一由基本信息「测试」触发），未生成时空态指引
+  await f.page.locator(i_drawerTab('coverage')).click();
   await f_awaitCasesRendered(f);
-  await expect(f.page.locator('#drawer .drawer-title-row .cr-toolbar .cr-coverage'), "测试用例页签工具栏不提供覆盖率按钮；「测试覆盖率」页签头部提供该按钮，未生成时：f.page.locator('#drawer .drawer-title-row .cr-toolbar .cr-coverage')").toHaveCount(0);
-  await f.page.locator(t_drawerTab('coverage')).click();
-  await f_awaitCasesRendered(f);
-  const toolbar = f.page.locator('#drawer .drawer-title-row .cr-toolbar');
-  const covBtn = toolbar.locator('.cr-coverage');
-  await expect(covBtn, "测试用例页签工具栏不提供覆盖率按钮；「测试覆盖率」页签头部提供该按钮，未生成时：covBtn").toHaveText('生成覆盖率报告');
-  await expect(toolbar.locator('.cr-coverage-status'), "测试用例页签工具栏不提供覆盖率按钮；「测试覆盖率」页签头部提供该按钮，未生成时：toolbar.locator('.cr-coverage-status')").toHaveCount(0); // 状态并入按钮文案，无侧边提示条
-  await expect(f.page.locator(`${t_SEL.docView} [data-coverage-empty]`), "测试用例页签工具栏不提供覆盖率按钮；「测试覆盖率」页签头部提供该按钮，未生成时：f.page.locator(`${t_SEL.docView} [data-coverage-empty]`)").toHaveText('尚未生成覆盖率报告');
+  await expect(f.page.locator('#drawer .drawer-title-row .cr-toolbar .cr-coverage'), "测试报告页签不再提供生成按钮：f.page.locator('#drawer .drawer-title-row .cr-toolbar .cr-coverage')").toHaveCount(0);
+  await expect(f.page.locator('#drawer [data-cr-toolbar]'), "头部不再挂覆盖率工具栏：f.page.locator('#drawer [data-cr-toolbar]')").toHaveCount(0);
+  await expect(f.page.locator(`${i_SEL.docView} [data-coverage-empty]`), "未生成时空态指引：f.page.locator(`${t_SEL.docView} [data-coverage-empty]`)").toHaveText('尚未生成覆盖率报告');
   // 范围锚定（未覆盖行只显示本单变更代码）：基线提交（主题不含单号）先纳入必然未覆盖的
-  // neverBase；条目提交（主题含单号）追加 scopeProbe——命令原始输出同时包含两函数的未覆盖行，报告未覆盖行
-  // 应含 scopeProbe（本单变更）、不含 neverBase（非本单变更）
+  // neverBase；条目提交（主题含单号）追加 scopeProbe——报告未覆盖行应含 scopeProbe、不含 neverBase
   const demoPath = path.join(f_PROJECT_ROOT, f_DEMO_TEST_FILE);
   const originalSource = f.environment.fs.readTextFile(demoPath);
   const withBase = `${originalSource.replace(/\n+$/, '\n')}export function neverBase(n) {\n  return n * 7;\n}\n`;
   f.environment.fs.writeTextFile(demoPath, withBase);
-  f.environment.git.t_run(['add', f_DEMO_TEST_FILE]);
-  const baseCommit = f.environment.git.t_run(['commit', '-m', 'chore: 覆盖率范围基线（不含单号）']);
+  f.environment.git.i_run(['add', f_DEMO_TEST_FILE]);
+  const baseCommit = f.environment.git.i_run(['commit', '-m', 'chore: 覆盖率范围基线（不含单号）']);
   assert.equal(baseCommit.status, 0, `基线提交应成功：${baseCommit.stderr}`);
   const withScope = `${withBase}export function scopeProbe(n) {\n  return n * 5;\n}\n`;
   f.environment.fs.writeTextFile(demoPath, withScope);
-  f.environment.git.t_run(['add', f_DEMO_TEST_FILE]);
-  const scopeCommit = f.environment.git.t_run(['commit', '-m', `feat: 覆盖率范围验证 ${a.id}`]);
+  f.environment.git.i_run(['add', f_DEMO_TEST_FILE]);
+  const scopeCommit = f.environment.git.i_run(['commit', '-m', `feat: 覆盖率范围验证 ${a.id}`]);
   assert.equal(scopeCommit.status, 0, `条目提交应成功：${scopeCommit.stderr}`);
   const baseLine = withBase.split('\n').findIndex(l => l.includes('return n * 7;')) + 1;
   const scopeLine = withScope.split('\n').findIndex(l => l.includes('return n * 5;')) + 1;
@@ -442,28 +436,25 @@ test('SC-CASES-TAB-06 覆盖率页签生成报告落盘留痕与重复生成覆�
     '# all files                | 80.00  | 75.00    | 50.00   |',
     '# end of coverage report', '',
   ].join('\n') };
-  const before = f.environment.git.t_log().length;
-  // 预期 2：点击后按钮禁用且文案切换为生成中；服务端按 test-cases.md 引用去重后以
-  // node --test --experimental-test-coverage 整体运行——无名称模式，同文件恰派发一次，
-  // 且带范围排除旗标（node_modules 依赖 + 测试门面 litenvi-node），不统计项目外代码
-  await covBtn.click();
+  const before = f.environment.git.i_log().length;
+  // 预期 2：基本信息「测试」按钮一键生成——覆盖率命令去重后整体运行（无名称模式，带范围排除旗标）
+  await f.page.locator(i_drawerTab('info')).click();
+  await f.page.locator('#drawer [data-report-gen]').click();
   await gate.ready;
-  await expect(covBtn, "点击后按钮禁用且文案切换为生成中；服务端按 test-cases.md 引用去重后以：covBtn").toBeDisabled();
-  await expect(covBtn, "点击后按钮禁用且文案切换为生成中；服务端按 test-cases.md 引用去重后以：covBtn").toHaveText('生成中…');
+  const genBtn = f.page.locator('#drawer [data-report-gen]');
+  await expect(genBtn, "检查中按钮禁用并显示检查中：genBtn").toBeDisabled();
+  await expect(genBtn, "评审中按钮禁用并显示评审中：genBtn").toHaveText('评审中…');
   gate.releaseGate();
   const covCalls = f_nodeCalls().filter((c) => c.includes('--experimental-test-coverage'));
   assert.equal(covCalls.length, 1, '同文件多卡应去重为一次覆盖率运行');
   assert.match(covCalls[0], /^--test --experimental-test-coverage --test-coverage-exclude=\*\*\/node_modules\/\*\* --test-coverage-exclude=\S*litenvi-node\//, '命令应先带依赖排除再带测试门面排除旗标');
   assert.match(covCalls[0], /\S*demo\.test\.mjs$/, '命令应以测试文件收尾');
   assert.ok(!covCalls[0].includes('--test-name-pattern'), '覆盖率运行不应带用例名模式');
-  // 预期 3：完成回执并入按钮文案（无空格紧贴短哈希）且按钮恢复可点击；页签按 Markdown 预览
-  // 渲染报告；报告文件（.md，无 h1 标题与覆盖机制行，运行输出仅保留末尾原生覆盖率表）落
-  // 条目目录，恰一次留痕提交且 pathspec 仅报告文件；板外脏文件不被卷入
-  await expect(covBtn, "完成回执并入按钮文案（无空格紧贴短哈希）且按钮恢复可点击；页签按 Markdown 预览：covBtn").toBeEnabled();
-  await expect(covBtn, "完成回执并入按钮文案（无空格紧贴短哈希）且按钮恢复可点击；页签按 Markdown 预览：covBtn").toContainText('已生成并提交');
-  const oldToolbar = await toolbar.elementHandle(); // 重建信号锚点（提交状态轮询将触发整抽屉重建）
-  const reportView = f.page.locator(`${t_SEL.docView} .coverage-report`);
-  await expect(reportView.locator('pre').first(), "完成回执并入按钮文案（无空格紧贴短哈希）且按钮恢复可点击；页签按 Markdown 预览：reportView.locator('pre').first()").toContainText('# start of coverage report');
+  // 预期 3：完成后自动切到测试报告页签；报告按 Markdown 预览渲染；两份报告各一次留痕提交
+  // 且 pathspec 各自仅报告文件；板外脏文件不被卷入
+  await expect(f.page.locator(i_drawerTab('coverage')), "完成后自动切到测试报告页签：f.page.locator(t_drawerTab('coverage'))").toHaveClass(/active/, { timeout: 30000 });
+  const reportView = f.page.locator(`${i_SEL.docView} [data-report-block="runs"] .coverage-report`);
+  await expect(reportView.locator('pre').first(), "报告按 Markdown 预览渲染：reportView.locator('pre').first()").toContainText('# start of coverage report');
   const reportPath = `${f_itemDirectory(a)}/coverage-report.md`;
   assert.ok(f.environment.fs.exists(reportPath), '覆盖率报告应落条目目录');
   const report1 = f.environment.fs.readTextFile(reportPath);
@@ -478,8 +469,7 @@ test('SC-CASES-TAB-06 覆盖率页签生成报告落盘留痕与重复生成覆�
   const table1 = report1.split('# start of coverage report')[1]?.split('# end of coverage report')[0] || '';
   assert.doesNotMatch(table1, /litenvi-node/, '覆盖率表不应统计测试门面（litenvi-node）模块');
   assert.doesNotMatch(table1, /\n# \.\.\n/, '覆盖率表不应出现项目外路径（.. 段）条目');
-  // 未覆盖行范围限定本单变更代码（人工反馈）：解析覆盖率树还原文件路径，与本单关联提交
-  // （主题含单号）的变更行求交——scopeProbe 行（本单提交新增、未执行）保留，neverBase 行
+  // 未覆盖行范围限定本单变更代码：scopeProbe 行（本单提交新增、未执行）保留，neverBase 行
   //（基线提交纳入、非本单变更）被过滤
   const demoRow = /demo\.test\.mjs[^\n]*/.exec(report1)?.[0] || '';
   const uncoveredCol = demoRow.split('|').pop() || '';
@@ -488,52 +478,52 @@ test('SC-CASES-TAB-06 覆盖率页签生成报告落盘留痕与重复生成覆�
   assert.doesNotMatch(uncoveredCol, new RegExp(`\\b${baseLine}\\b`), `未覆盖行不应含基线纳入的 neverBase 行（${baseLine}）——范围限定本单变更代码：${demoRow}`);
   assert.equal(liteFs.t_isPassthrough(reportPath), false, '报告路径必须属于内存域');
   assert.equal(liteFs.t_isPassthrough(path.join(f_PROJECT_ROOT, '.git')), false, 'Git 数据路径必须属于内存域');
-  const log1 = f.environment.git.t_log();
-  assert.equal(log1.length, before + 1, '生成应恰产生一次留痕提交');
+  const log1 = f.environment.git.i_log();
+  assert.equal(log1.length, before + 2, '一键生成应产生两次留痕提交（开发代码变更 + 覆盖率）');
   const covCommit = log1.at(-1);
-  assert.match(covCommit.subject, new RegExp(`^doc: 测试覆盖率报告 ${a.id}$`), `留痕提交主题应带单号：${covCommit.subject}`);
-  assert.deepEqual(covCommit.paths, [`agent-team-board/data/requirements/${a.id}/coverage-report.md`], '留痕提交 pathspec 应仅覆盖率报告文件');
-  assert.match(f.environment.git.t_run(['status', '--porcelain']).stdout, /docs\/notes\.md/, '板外脏文件不应被卷入提交');
-  // 回执文案并入按钮且无空格紧贴短哈希（人工反馈措辞）：「已生成并提交292a4c7」
-  await expect(covBtn, "完成回执并入按钮文案（无空格紧贴短哈希）且按钮恢复可点击；页签按 Markdown 预览：covBtn").toHaveText(`已生成并提交${covCommit.hash.slice(0, 7)}`);
-  // 预期 3.5：提交状态轮询发现新提交（提交索引实时扫 git log）触发整抽屉重建——旧工具栏
-  // 元素被替换是可观察的重建信号；覆盖率页签须自动重新装载：新工具栏从会话恢复回执文案、
-  // 报告预览不丢失（重建即空白即用户所见「生成后不显示」缺陷）；且重建不得把滚动位置拽回
-  // 顶部（人工反馈「点击后页面跳动」）：小视口使报告内容必然溢出，滚动到底部后重建，位置
-  // 应恢复
+  assert.match(covCommit.subject, new RegExp(`^doc: 测试覆盖率报告 ${a.id}$`), `覆盖率留痕提交主题应带单号：${covCommit.subject}`);
+  assert.deepEqual(covCommit.paths, [`agent-team-board/data/requirements/${a.id}/coverage-report.md`], '覆盖率留痕提交 pathspec 应仅覆盖率报告文件');
+  const changeCommit = log1.at(-2);
+  assert.match(changeCommit.subject, new RegExp(`^doc: 开发代码变更报告 ${a.id}$`), `开发代码变更留痕提交主题应带单号：${changeCommit.subject}`);
+  assert.deepEqual(changeCommit.paths, [`agent-team-board/data/requirements/${a.id}/dev-changes.md`], '开发代码变更留痕提交 pathspec 应仅变更报告文件');
+  assert.match(f.environment.git.i_run(['status', '--porcelain']).stdout, /docs\/notes\.md/, '板外脏文件不应被卷入提交');
+  // 预期 3.5：提交状态轮询发现新提交触发整抽屉重建——测试报告页签自动重新装载：报告预览
+  // 不丢失；重建不得把滚动位置拽回顶部（小视口使报告内容必然溢出，滚动到底部后重建，位置应恢复）
   await f.page.setViewportSize({ width: 900, height: 400 });
   const scrolled = await f.page.locator('#drawer .drawer-body').evaluate(el => {
     el.scrollTop = 99999;
     return el.scrollTop;
   });
   assert.ok(scrolled > 0, '小视口下报告内容应溢出可滚动');
-  await f.page.waitForFunction(h => !h.isConnected, oldToolbar, { timeout: 15000 });
-  await expect(covBtn, "预期 3.5：提交状态轮询发现新提交（提交索引实时扫 git log）触发整抽屉重建——旧工具栏：covBtn").toHaveText(`已生成并提交${covCommit.hash.slice(0, 7)}`);
-  await expect(reportView.locator('pre').first(), "预期 3.5：提交状态轮询发现新提交（提交索引实时扫 git log）触发整抽屉重建——旧工具栏：reportView.locator('pre').first()").toContainText('# start of coverage report');
+  const oldGenBtn = await genBtn.elementHandle();
+  await f.page.waitForFunction(h => !h.isConnected, oldGenBtn, { timeout: 30000 });
+  await expect(reportView.locator('pre').first(), "重建后报告预览不丢失：reportView.locator('pre').first()").toContainText('# start of coverage report');
   const restored = await f.page.locator('#drawer .drawer-body').evaluate(el => el.scrollTop);
   assert.equal(restored, scrolled, '抽屉重建后应恢复重建前的滚动位置（不页面跳动）');
-  // 预期 4：生成期间页签被重装载（切走再切回）——新工具栏从会话恢复「生成中」态并禁用防
-  // 重复触发；放行后再次生成：报告（仅两节，内容确定）与上轮完全相同——覆盖原文件后无差异，
-  // 按既有口径跳过留痕提交（不产生空提交），按钮显示无差异回执，页签预览保持最新报告
+  // 预期 4：再次一键生成——报告（仅两节，内容确定）与上轮完全相同，两份报告均无差异，
+  // 按既有口径跳过留痕提交（不产生空提交），页签预览保持最新报告
   const gate2 = f_executionGate(t, f.commandOutputs);
-  await covBtn.click();
+  await f.page.locator(i_drawerTab('info')).click();
+  await f.page.locator('#drawer [data-report-gen]').click();
   await gate2.ready;
-  await f.page.locator(t_drawerTab('info')).click();
-  await f.page.locator(t_drawerTab('coverage')).click();
-  await f_awaitCasesRendered(f);
-  await expect(covBtn, "生成期间页签被重装载（切走再切回）——新工具栏从会话恢复「生成中」态并禁用防：covBtn").toBeDisabled();
-  await expect(covBtn, "生成期间页签被重装载（切走再切回）——新工具栏从会话恢复「生成中」态并禁用防：covBtn").toHaveText('生成中…');
   gate2.releaseGate();
-  await expect(covBtn, "生成期间页签被重装载（切走再切回）——新工具栏从会话恢复「生成中」态并禁用防：covBtn").toContainText('已生成（内容无差异，未重复提交）');
+  await expect(f.page.locator(i_drawerTab('coverage')), "再次生成后页签回到测试报告：f.page.locator(t_drawerTab('coverage'))").toHaveClass(/active/, { timeout: 30000 });
   const report2 = f.environment.fs.readTextFile(reportPath);
   assert.equal(report2, report1, '再次生成覆盖原文件；内容确定（仅两节）时与上轮完全一致');
-  await expect(reportView.locator('pre').first(), "生成期间页签被重装载（切走再切回）——新工具栏从会话恢复「生成中」态并禁用防：reportView.locator('pre').first()").toContainText('# start of coverage report');
-  const log2 = f.environment.git.t_log();
-  assert.equal(log2.length, before + 1, '内容无差异的再次生成不产生空提交（跳过留痕）');
+  await expect(reportView.locator('pre').first(), "再次生成后页签预览保持最新报告：reportView.locator('pre').first()").toContainText('# start of coverage report');
+  const log2 = f.environment.git.i_log();
+  // 再次生成：覆盖率报告内容无差异跳过留痕；开发代码变更报告的「排除清单」新增两条
+  //（第一轮产生的两条 doc 报告提交进入排除集）——内容确有变化，应再留痕一次
+  assert.equal(log2.length, before + 3, `再次生成应仅开发代码变更报告再留痕一次：新增 ${log2.slice(before + 2).map(c => `${c.subject} [${(c.paths || []).join(',')}]`).join(' | ')}`);
+  const changeRecommit = log2.at(-1);
+  assert.match(changeRecommit.subject, new RegExp(`^doc: 开发代码变更报告 ${a.id}$`), `再留痕应为开发代码变更报告：${changeRecommit.subject}`);
+  assert.deepEqual(changeRecommit.paths, [`agent-team-board/data/requirements/${a.id}/dev-changes.md`], '再留痕 pathspec 应仅变更报告文件');
+  const devChangesNow = f.environment.fs.readTextFile(`${f_itemDirectory(a)}/dev-changes.md`);
+  assert.match(devChangesNow, /## 排除的分析\/文档轮提交[\s\S]*doc: 开发代码变更报告/, '更新后的排除清单应含首轮报告提交');
 });
 
-/** 场景：命令返回的覆盖率树包含规则模块路径与指标，ATB 保存并在页签展示这些内容。
- * 单号 REQ-20261107-001。 */
+/** 场景：命令返回的覆盖率树包含规则模块路径与指标，ATB 经「测试」按钮生成并保存，
+ * 页签展示这些内容。单号 REQ-20261107-001、REQ-20261031-001。 */
 test('SC-CASES-TAB-07 覆盖率报告保留命令输出中的规则模块路径', async function testCoverageReportPreservesRuleModulePaths(t) {
   // 输入：内存卷中的引用源码与命令返回的原始覆盖率树；不实际执行 Node 或 ESLint。
   const ruleFixture = 'scripts/tests/requirements/fixtures/coverage-rule.fixture.mjs';
@@ -545,14 +535,10 @@ test('SC-CASES-TAB-07 覆盖率报告保留命令输出中的规则模块路径'
     '```',
     '',
   ].join('\n');
-  const a = t_item(1, { docs: { 'test-cases.md': md } });
+  const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': md } });
   const f = await f_openReqBoard(t, f_boardData({ items: [a], seed: f_seedFixture }));
-  await t_openItem(f, a.id);
-  await f.page.locator(t_drawerTab('coverage')).click();
-  await f_awaitCasesRendered(f);
-  const toolbar = f.page.locator('#drawer .drawer-title-row .cr-toolbar');
-  const covBtn = toolbar.locator('.cr-coverage');
-  await expect(covBtn, "SC-CASES-TAB-07 覆盖率报告保留命令输出中的规则模块路径：covBtn").toHaveText('生成覆盖率报告');
+  await i_lane(f, 'confirming');
+  await i_openItem(f, a.id);
   f.commandOutputs.coverage = { status: 0, stderr: '', stdout: [
     'TAP version 13', 'ok 1 - 规则示例',
     '# start of coverage report',
@@ -563,20 +549,21 @@ test('SC-CASES-TAB-07 覆盖率报告保留命令输出中的规则模块路径'
     '# all files                          | 87.50  | 75.00    | 80.00   |',
     '# end of coverage report', '',
   ].join('\n') };
-  const before = f.environment.git.t_log().length;
-  // 预期 1：生成（命令钩子返回，无闸门）完成后提交回执并入按钮文案、报告落盘，恰一次留痕提交且仅报告文件
-  await covBtn.click();
-  await expect(covBtn, "生成（命令钩子返回，无闸门）完成后提交回执并入按钮文案、报告落盘，恰一次留痕提交且仅报告文件：covBtn").toContainText('已生成并提交');
+  const before = f.environment.git.i_log().length;
+  // 预期 1：基本信息「测试」按钮一键生成完成后报告落盘，两份报告各一次留痕提交且各自仅报告文件
+  await f.page.locator('#drawer [data-report-gen]').click();
+  await expect(f.page.locator(i_drawerTab('coverage')), "生成后切到测试报告页签：f.page.locator(t_drawerTab('coverage'))").toHaveClass(/active/, { timeout: 30000 });
   const report = f.environment.fs.readTextFile(`${f_itemDirectory(a)}/coverage-report.md`);
   assert.match(report, /# start of coverage report/, '报告应含原生运行器覆盖率表');
   assert.doesNotMatch(report, new RegExp(a.id), '报告不应含条目单号（条目归属由留痕提交主题承载）');
-  const log = f.environment.git.t_log();
-  assert.equal(log.length, before + 1, '生成应恰产生一次留痕提交');
-  assert.deepEqual(log.at(-1).paths, [`agent-team-board/data/requirements/${a.id}/coverage-report.md`], '留痕提交 pathspec 应仅覆盖率报告文件');
+  const log = f.environment.git.i_log();
+  assert.equal(log.length, before + 2, '一键生成应产生两次留痕提交（开发代码变更 + 覆盖率）');
+  assert.deepEqual(log.at(-1).paths, [`agent-team-board/data/requirements/${a.id}/coverage-report.md`], '覆盖率留痕提交 pathspec 应仅覆盖率报告文件');
+  assert.deepEqual(log.at(-2).paths, [`agent-team-board/data/requirements/${a.id}/dev-changes.md`], '开发代码变更留痕提交 pathspec 应仅变更报告文件');
   // 预期 2：原始命令输出中的规则模块路径与指标经报告保存和页面渲染后仍完整。
   assert.match(report, /# +atb-eslint-plugin +\|/, '覆盖率树应包含 atb-eslint-plugin 目录行');
   assert.match(report, /no-out-of-level-access.mjs\s*\|\s*[\d.]+/, '报告应保留规则模块路径和命令返回的行覆盖数据');
   assert.match(report, /no-out-of-level-access\.mjs\s*\|\s*87\.50\s*\|\s*75\.00\s*\|\s*80\.00/, '报告应保留命令提供的三项指标原值');
   assert.match(report, /line %.*branch %.*funcs %/, '覆盖率表应包含行、分支和函数指标');
-  await expect(f.page.locator(`${t_SEL.docView} .coverage-report pre`).first(), "原始命令输出中的规则模块路径与指标经报告保存和页面渲染后仍完整。：f.page.locator(`${t_SEL.docView} .coverage-report pre`).first()").toContainText('atb-eslint-plugin');
+  await expect(f.page.locator(`${i_SEL.docView} [data-report-block="runs"] .coverage-report pre`).first(), "页签渲染应保留规则模块路径：f.page.locator(`${t_SEL.docView} [data-report-block=\"runs\"] .coverage-report pre`).first()").toContainText('atb-eslint-plugin');
 });

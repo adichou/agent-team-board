@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { t_createMockAgent } from '../../lib/mock-agent.mjs';
-import { t_openRefine, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lib/batch-util.mjs';
-import { t_lane, t_row, t_openItem, t_drawerAct } from '../../lib/req-selectors.mjs';
+import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_openRefine, i_boardData, i_item, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/batch-util.mjs';
+import { i_lane, i_row, i_openItem, i_drawerAct } from '../../lib/req-selectors.mjs';
 
-const f_agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
+const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 const f_OWNER = 'refine-agent';
-const f_readme = id => `${t_BOARD_ROOT}/data/${id.startsWith('BUG-') ? 'bugs' : 'requirements'}/${id}/README.md`;
+const f_readme = id => `${i_BOARD_ROOT}/data/${id.startsWith('BUG-') ? 'bugs' : 'requirements'}/${id}/README.md`;
 
 async function f_start(t, items) {
-  const f = await t_openRefine(t, t_boardData({ items }));
+  const f = await i_openRefine(t, i_boardData({ items }));
   await expect(f.page.locator('#refineCreate'), "检查当前操作结果：f.page.locator('#refineCreate')").toBeEnabled();
   await f.page.locator('#refineCreate').click();
   await expect(f.page.locator('#refinePause'), "检查当前操作结果：f.page.locator('#refinePause')").toBeVisible();
@@ -26,7 +26,7 @@ async function f_start(t, items) {
  */
 test('领取后未修改拒绝完成，Agent 补全后收口', async t => {
   // 输入：【文件】已接受需求；【界面】启动完善；【Agent】领取、不修改直接回执、补全文档后回执。
-  const target = t_item(1, { status: 'accepted', description: '待补充' });
+  const target = i_item(1, { status: 'accepted', description: '待补充' });
   const f = await f_start(t, [target]);
   const run = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   assert.equal(run.itemId, target.id, '应领取目标需求');
@@ -54,8 +54,8 @@ test('领取后未修改拒绝完成，Agent 补全后收口', async t => {
  */
 test('页面暂停与恢复约束 Agent 领取和释放', async t => {
   // 输入：【文件】两个已接受需求；【界面】启动、暂停、恢复；【Agent】领取并释放，再次领取。
-  const first = t_item(2, { status: 'accepted', description: '待补充' });
-  const second = t_item(3, { status: 'accepted', description: '待补充' });
+  const first = i_item(2, { status: 'accepted', description: '待补充' });
+  const second = i_item(3, { status: 'accepted', description: '待补充' });
   const f = await f_start(t, [first, second]);
   const run = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   assert.equal(run.itemId, first.id, '应先领取首条');
@@ -87,14 +87,14 @@ test('页面暂停与恢复约束 Agent 领取和释放', async t => {
  */
 test('在途期间页面接受的新需求进入后续候选', async t => {
   // 输入：【文件】一个已接受需求和一个待接受需求；【界面】启动完善并接受新需求；【Agent】领取首条并上报失败。
-  const first = t_item(4, { status: 'accepted', description: '待补充' });
-  const second = t_item(5, { status: 'submitted', description: '待补充' });
+  const first = i_item(4, { status: 'accepted', description: '待补充' });
+  const second = i_item(5, { status: 'submitted', description: '待补充' });
   const f = await f_start(t, [first, second]);
   const run = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   assert.equal(run.itemId, first.id, '首轮应领取已接受条目');
   await f.page.locator('[data-view="status"]').first().click();
-  await t_lane(f, 'submitted');
-  await t_row(f, second.id).getByRole('button', { name: `接受 ${second.id}`, exact: true }).click();
+  await i_lane(f, 'submitted');
+  await i_row(f, second.id).getByRole('button', { name: `接受 ${second.id}`, exact: true }).click();
   await expect(f.page.locator('#toast'), "在途期间页面接受的新需求进入后续候选：f.page.locator('#toast')").toContainText('已接受');
   const failed = await f_agent.json(['refine', 'fail', run.runId, '--reason', '信息不足']);
   assert.equal(failed.result, 'failed', '首轮失败应真实记账');
@@ -112,7 +112,7 @@ test('在途期间页面接受的新需求进入后续候选', async t => {
  */
 test('界面缺陷必须补演示才可完成', async t => {
   // 输入：【文件】已接受的按钮缺陷；【界面】启动完善；【Agent】领取、补说明、交回执，再补演示和链接。
-  const bug = t_item(6, { id: 'BUG-20261001-006', type: 'bug', status: 'accepted', title: '按钮置灰态缺失', description: '待补充' });
+  const bug = i_item(6, { id: 'BUG-20261001-006', type: 'bug', status: 'accepted', title: '按钮置灰态缺失', description: '待补充' });
   const f = await f_start(t, [bug]);
   const next = await f_agent.call(['refine', 'next', '--by', f_OWNER]);
   assert.match(next, new RegExp(bug.id), '应领取界面缺陷');
@@ -130,7 +130,7 @@ test('界面缺陷必须补演示才可完成', async t => {
   const rejected = await f_agent.run(['refine', 'done', runId, '--summary', '补充说明']);
   assert.notEqual(rejected.code, 0, '缺少演示时不得完成');
   assert.match(rejected.err + rejected.out, /ui-demo\.html/, '应指出缺少演示文件');
-  liteFs.writeFileSync(`${t_BOARD_ROOT}/data/bugs/${bug.id}/ui-demo.html`, '<!doctype html><html><body><button>保存</button></body></html>\n');
+  liteFs.writeFileSync(`${i_BOARD_ROOT}/data/bugs/${bug.id}/ui-demo.html`, '<!doctype html><html><body><button>保存</button></body></html>\n');
   liteFs.writeFileSync(f_readme(bug.id), document + '\n- [交互演示](./ui-demo.html)\n');
   const done = await f_agent.json(['refine', 'done', runId, '--summary', '补充演示']);
   assert.equal(done.result, 'done', '补齐演示后应完成');
@@ -146,19 +146,19 @@ test('界面缺陷必须补演示才可完成', async t => {
  */
 test('页面驳回再接受后 Agent 重新领取并再次完善', async t => {
   // 输入：【文件】两个已接受需求；【界面】启动完善、驳回首条并重新接受；【Agent】完成首轮，处理另一条并续领首条。
-  const first = t_item(7, { status: 'accepted', description: '待补充' });
-  const second = t_item(8, { status: 'accepted', description: '待补充' });
+  const first = i_item(7, { status: 'accepted', description: '待补充' });
+  const second = i_item(8, { status: 'accepted', description: '待补充' });
   const f = await f_start(t, [first, second]);
   const initial = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   assert.equal(initial.itemId, first.id, '应先领取首条');
   liteFs.appendFileSync(f_readme(first.id), '\n首次完善需求内容\n');
   assert.equal((await f_agent.json(['refine', 'done', initial.runId, '--summary', '首次完善'])).result, 'done', '首轮应完成');
   await f.page.locator('[data-view="status"]').first().click();
-  await t_lane(f, 'accepted');
-  await t_openItem(f, first.id);
-  await f.page.locator(t_drawerAct('submitted')).click();
+  await i_lane(f, 'accepted');
+  await i_openItem(f, first.id);
+  await f.page.locator(i_drawerAct('submitted')).click();
   await expect(f.page.locator('#toast'), "页面驳回再接受后 Agent 重新领取并再次完善：f.page.locator('#toast')").toContainText('已驳回');
-  await f.page.locator(t_drawerAct('accepted')).click();
+  await f.page.locator(i_drawerAct('accepted')).click();
   await expect(f.page.locator('#toast'), "页面驳回再接受后 Agent 重新领取并再次完善：f.page.locator('#toast')").toContainText('已接受');
   const other = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   assert.equal(other.itemId, second.id, '其他候选应排在重新接受的条目前面');
@@ -180,8 +180,8 @@ test('页面驳回再接受后 Agent 重新领取并再次完善', async t => {
  */
 test('需求和 Bug 并行领取并分别完成和失败', async t => {
   // 输入：【文件】一个已接受需求和一个已接受 Bug；【界面】启动完善；【Agent】并行领取、补充需求、上报完成和失败。
-  const req = t_item(9, { status: 'accepted', description: '待补充' });
-  const bug = t_item(10, { id: 'BUG-20261001-010', type: 'bug', status: 'accepted', title: '导出异常', description: '待补充' });
+  const req = i_item(9, { status: 'accepted', description: '待补充' });
+  const bug = i_item(10, { id: 'BUG-20261001-010', type: 'bug', status: 'accepted', title: '导出异常', description: '待补充' });
   const f = await f_start(t, [req, bug]);
   await expect(f.page.locator('#refinePrompt'), "需求和 Bug 并行领取并分别完成和失败：f.page.locator('#refinePrompt')").toContainText('atb refine next');
   const duplicate = await f_agent.run(['refine', 'create']);
@@ -227,7 +227,7 @@ test('需求和 Bug 并行领取并分别完成和失败', async t => {
  */
 test('界面需求缺演示时拒绝完成，补齐后通过', async t => {
   // 输入：【文件】已接受需求；【界面】启动完善；【Agent】领取并补说明，先后提交缺演示和补齐演示的回执。
-  const req = t_item(11, { status: 'accepted', title: '筛选需求', description: '待补充' });
+  const req = i_item(11, { status: 'accepted', title: '筛选需求', description: '待补充' });
   const f = await f_start(t, [req]);
   const run = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   assert.equal(run.itemId, req.id, '应领取需求');
@@ -252,7 +252,7 @@ test('界面需求缺演示时拒绝完成，补齐后通过', async t => {
  */
 test('页面终止后 Agent 不能暂停或恢复完善任务', async t => {
   // 输入：【文件】已接受需求；【界面】启动并终止；【Agent】领取后查询摘要并尝试暂停、恢复。
-  const req = t_item(12, { status: 'accepted', description: '待补充' });
+  const req = i_item(12, { status: 'accepted', description: '待补充' });
   const f = await f_start(t, [req]);
   const run = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   const batchId = run.batchId;
@@ -278,14 +278,14 @@ test('页面终止后 Agent 不能暂停或恢复完善任务', async t => {
  */
 test('页面接受需求后才能启动分析并由 Agent 领取', async t => {
   // 输入：【文件】一个待接受需求；【界面】查看分析空态，接受条目并启动分析；【Agent】领取并查看文本指引。
-  const req = t_item(13, { status: 'submitted', description: '待补充' });
-  const f = await t_openRefine(t, t_boardData({ items: [req] }));
+  const req = i_item(13, { status: 'submitted', description: '待补充' });
+  const f = await i_openRefine(t, i_boardData({ items: [req] }));
   await expect(f.page.locator('#refineCreate'), "页面接受需求后才能启动分析并由 Agent 领取：f.page.locator('#refineCreate')").toHaveCount(0);
   await expect(f.page.locator('#batchDrawer'), "页面接受需求后才能启动分析并由 Agent 领取：f.page.locator('#batchDrawer')").toContainText('暂无可完善候选');
   assert.equal(f.requests('POST', '/api/refine/create').length, 0, '无候选时不得创建分析');
   await f.page.locator('[data-view="status"]').first().click();
-  await t_lane(f, 'submitted');
-  await t_row(f, req.id).getByRole('button', { name: `接受 ${req.id}`, exact: true }).click();
+  await i_lane(f, 'submitted');
+  await i_row(f, req.id).getByRole('button', { name: `接受 ${req.id}`, exact: true }).click();
   await expect(f.page.locator('#toast'), "页面接受需求后才能启动分析并由 Agent 领取：f.page.locator('#toast')").toContainText('已接受');
   await f.page.getByRole('button', { name: '任务', exact: true }).click();
   await f.page.locator('[data-bmode="refine"]').click();
@@ -307,9 +307,9 @@ test('页面接受需求后才能启动分析并由 Agent 领取', async t => {
  */
 test('指定候选目录损坏及状态变化后只领取有效需求', async t => {
   // 输入：【文件】三条已接受需求；【界面】启动并终止首轮、移入计划；【Agent】指定候选启动新轮并领取；【文件】注入缺失目录。
-  const damaged = t_item(17, { status: 'accepted', description: '待补充' });
-  const planned = t_item(18, { status: 'accepted', description: '待补充' });
-  const valid = t_item(19, { status: 'accepted', description: '待补充' });
+  const damaged = i_item(17, { status: 'accepted', description: '待补充' });
+  const planned = i_item(18, { status: 'accepted', description: '待补充' });
+  const valid = i_item(19, { status: 'accepted', description: '待补充' });
   const f = await f_start(t, [damaged, planned, valid]);
   await f.page.locator('#refineAbort').click();
   await f.page.locator('.confirm-box .modal-foot button', { hasText: '终止任务' }).click();
@@ -317,11 +317,11 @@ test('指定候选目录损坏及状态变化后只领取有效需求', async t 
   const created = await f_agent.json(['refine', 'create', '--ids', [damaged.id, planned.id, valid.id].join(',')]);
   assert.equal(created.created, true, '应实际创建指定候选的新轮');
   await f.page.locator('[data-view="status"]').first().click();
-  await t_lane(f, 'accepted');
-  await t_openItem(f, planned.id);
-  await f.page.locator(t_drawerAct('planned')).click();
+  await i_lane(f, 'accepted');
+  await i_openItem(f, planned.id);
+  await f.page.locator(i_drawerAct('planned')).click();
   await expect(f.page.locator('#toast'), "指定候选目录损坏及状态变化后只领取有效需求：f.page.locator('#toast')").toContainText('已移入计划');
-  liteFs.rmSync(`${t_BOARD_ROOT}/data/requirements/${damaged.id}`, { recursive: true, force: true });
+  liteFs.rmSync(`${i_BOARD_ROOT}/data/requirements/${damaged.id}`, { recursive: true, force: true });
   const run = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   assert.equal(run.itemId, valid.id, '只应领取剩余的有效需求');
   liteFs.appendFileSync(f_readme(valid.id), '\nAgent 补充业务说明与验收内容。\n');
@@ -355,8 +355,8 @@ test('指定候选目录损坏及状态变化后只领取有效需求', async t 
  */
 test('分析失败后继续领取其他候选并正常收尾', async t => {
   // 输入：【文件】两个已接受需求；【界面】启动分析；【Agent】领取首条并上报失败，再领取第二条。
-  const first = t_item(20, { status: 'accepted', description: '待补充' });
-  const second = t_item(21, { status: 'accepted', description: '待补充' });
+  const first = i_item(20, { status: 'accepted', description: '待补充' });
+  const second = i_item(21, { status: 'accepted', description: '待补充' });
   const f = await f_start(t, [first, second]);
   const one = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   assert.equal(one.itemId, first.id, '应先领取首条需求');
@@ -382,19 +382,19 @@ test('分析失败后继续领取其他候选并正常收尾', async t => {
  */
 test('页面移出计划后需求再次进入分析候选', async t => {
   // 输入：【文件】两个已接受需求；【界面】启动分析、将首项移入并移出计划；【Agent】先完成首项，再处理后续候选。
-  const first = t_item(22, { status: 'accepted', description: '待补充' });
-  const second = t_item(23, { status: 'accepted', description: '待补充' });
+  const first = i_item(22, { status: 'accepted', description: '待补充' });
+  const second = i_item(23, { status: 'accepted', description: '待补充' });
   const f = await f_start(t, [first, second]);
   const one = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   assert.equal(one.itemId, first.id, '应先领取首条需求');
   liteFs.appendFileSync(f_readme(first.id), '\n首次补充需求说明。\n');
   assert.equal((await f_agent.json(['refine', 'done', one.runId, '--summary', '首次完善'])).result, 'done', '首轮应完成');
   await f.page.locator('[data-view="status"]').first().click();
-  await t_lane(f, 'accepted');
-  await t_openItem(f, first.id);
-  await f.page.locator(t_drawerAct('planned')).click();
+  await i_lane(f, 'accepted');
+  await i_openItem(f, first.id);
+  await f.page.locator(i_drawerAct('planned')).click();
   await expect(f.page.locator('#toast'), "页面移出计划后需求再次进入分析候选：f.page.locator('#toast')").toContainText('已移入计划');
-  await f.page.locator(t_drawerAct('accepted')).click();
+  await f.page.locator(i_drawerAct('accepted')).click();
   await expect(f.page.locator('#toast'), "页面移出计划后需求再次进入分析候选：f.page.locator('#toast')").toContainText('已移出计划');
   const other = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   assert.equal(other.itemId, second.id, '原有候选应先处理');
@@ -414,8 +414,8 @@ test('页面移出计划后需求再次进入分析候选', async t => {
  */
 test('非界面缺陷及不涉及界面改动的声明不要求演示', async t => {
   // 输入：【文件】两条已接受 Bug；【界面】启动分析；【Agent】逐条领取并补全文档。
-  const plain = t_item(24, { id: 'BUG-20261001-024', type: 'bug', status: 'accepted', title: '导出内容为空', description: '待补充' });
-  const declared = t_item(25, { id: 'BUG-20261001-025', type: 'bug', status: 'accepted', title: '点击导出按钮导出为空', description: '待补充' });
+  const plain = i_item(24, { id: 'BUG-20261001-024', type: 'bug', status: 'accepted', title: '导出内容为空', description: '待补充' });
+  const declared = i_item(25, { id: 'BUG-20261001-025', type: 'bug', status: 'accepted', title: '点击导出按钮导出为空', description: '待补充' });
   const f = await f_start(t, [plain, declared]);
   for (const [bug, phenomenon, section] of [
     [plain, '导出的账本文件内容为空，日志无报错。', ''],
@@ -426,7 +426,7 @@ test('非界面缺陷及不涉及界面改动的声明不要求演示', async t 
     liteFs.writeFileSync(f_readme(bug.id), `# ${bug.title}\n\n## 现象\n${phenomenon}\n\n## 复现步骤\n1. 打开功能\n2. 执行操作\n\n## 期望行为\n表现与期望一致，可按步骤验证。\n\n## 验收说明\n- 修复后可按步骤验证。\n${section}`);
     const receipt = await f_agent.json(['refine', 'done', run.runId, '--summary', `完善 ${bug.id}`]);
     assert.equal(receipt.result, 'done', '不要求界面演示的缺陷应完成');
-    assert.equal(liteFs.existsSync(`${t_BOARD_ROOT}/data/bugs/${bug.id}/ui-demo.html`), false, '不应虚构演示文件');
+    assert.equal(liteFs.existsSync(`${i_BOARD_ROOT}/data/bugs/${bug.id}/ui-demo.html`), false, '不应虚构演示文件');
   }
   await f.page.reload();
   await expect(f.page.locator('#batchDrawer .task-stats'), "非界面缺陷及不涉及界面改动的声明不要求演示：f.page.locator('#batchDrawer .task-stats')").toContainText('已处理 2');
@@ -440,9 +440,9 @@ test('非界面缺陷及不涉及界面改动的声明不要求演示', async t 
  */
 test('缺陷标题和现象中的界面关键词触发展示要求', async t => {
   // 输入：【文件】标题含顶栏和现象含边框的两条已接受 Bug，以及仅标题含界面词的完整需求；【界面】启动分析；【Agent】逐条领取。
-  const title = t_item(26, { id: 'BUG-20261001-026', type: 'bug', status: 'accepted', title: '列表顶栏在窄屏下消失', description: '待补充' });
-  const border = t_item(27, { id: 'BUG-20261001-027', type: 'bug', status: 'accepted', title: '异常现象', description: '待测试列表出现异常紫蓝色边框，其余表现正常。' });
-  const req = t_item(28, { status: 'accepted', title: '界面文案优化', docs: { 'README.md': '# 需求\n\n## 描述\n调整账本冻结口径与出局落账顺序，全部改动位于数据层完成，说明长度超过三十个字符。\n\n## 验收标准\n\n- [x] 判定只看 README\n' } });
+  const title = i_item(26, { id: 'BUG-20261001-026', type: 'bug', status: 'accepted', title: '列表顶栏在窄屏下消失', description: '待补充' });
+  const border = i_item(27, { id: 'BUG-20261001-027', type: 'bug', status: 'accepted', title: '异常现象', description: '待测试列表出现异常紫蓝色边框，其余表现正常。' });
+  const req = i_item(28, { status: 'accepted', title: '界面文案优化', docs: { 'README.md': '# 需求\n\n## 描述\n调整账本冻结口径与出局落账顺序，全部改动位于数据层完成，说明长度超过三十个字符。\n\n## 验收标准\n\n- [x] 判定只看 README\n' } });
   await f_start(t, [req, title, border]);
   const requirement = await f_agent.json(['refine', 'next', '--by', f_OWNER]);
   assert.equal(requirement.itemId, req.id, '应先领取需求');
@@ -470,9 +470,9 @@ test('旧版分析提示词在页面展示时补齐 Bug 演示要求', async t =
   const constraint = '不要调用 claim/report、不要写 test-report.md、不要 git commit；只编辑条目目录下 markdown（涉及 UI 的需求可另建约定的 ui-demo.html）。';
   const prompt = `你是当前项目的 AI 分析调度员。\n   ${legacy}\n${constraint}`;
   const batchId = 'RFB-20261001-900';
-  const file = `${t_BOARD_ROOT}/runtime/refine/batches/${batchId}/batch.json`;
-  const original = JSON.stringify({ version: 1, batchId, kind: 'refine', mode: 'subagent', agent: 'subagent', projectRoot: t_PROJECT_ROOT, status: 'finished', currentRunId: null, activeRunIds: [], candidates: [], createdAt: '2026-10-01T08:00:00.000Z', lastActivityAt: '2026-10-01T08:00:00.000Z', prompt });
-  const f = await t_openRefine(t, t_boardData({ seed(fs) { fs.writeFileSync(file, original); } }));
+  const file = `${i_BOARD_ROOT}/runtime/refine/batches/${batchId}/batch.json`;
+  const original = JSON.stringify({ version: 1, batchId, kind: 'refine', mode: 'subagent', agent: 'subagent', projectRoot: i_PROJECT_ROOT, status: 'finished', currentRunId: null, activeRunIds: [], candidates: [], createdAt: '2026-10-01T08:00:00.000Z', lastActivityAt: '2026-10-01T08:00:00.000Z', prompt });
+  const f = await i_openRefine(t, i_boardData({ seed(fs) { fs.writeFileSync(file, original); } }));
   await f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]').click();
   const shown = f.page.locator('#refinePrompt');
   await expect(shown, "旧版分析提示词在页面展示时补齐 Bug 演示要求：shown").toContainText('涉及 UI 的 Bug');

@@ -5,12 +5,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_boardData, t_item, t_BOARD_ROOT } from '../../lib/lite-board.mjs';
+import { i_openBoard, i_boardData, i_item, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
 
 const f_NOW = '2026-11-03T00:00:00.000Z';
 
 async function f_openRefine(t, options = {}) {
-  const f = await t_openBoard(t, options);
+  const f = await i_openBoard(t, options);
   await f.page.getByRole('button', { name: '任务', exact: true }).click();
   await f.page.locator('[data-bmode="refine"]').click();
   await expect(f.page.locator('#batchDrawer'), "检查当前操作结果：f.page.locator('#batchDrawer')").toBeVisible();
@@ -22,19 +22,19 @@ async function f_openRefine(t, options = {}) {
  * 条目编号跳转详情抽屉。 单号 REQ-20260922-004（来源 req-20260922-004.test.mjs）。 */
 test('SC-TASK-REFINE-01 在途卡片与统计联动', async t => {
   // 输入：两个已接受条目，页面创建分析批次
-  const items = [t_item(1, { status: 'accepted' }), t_item(2, { status: 'accepted' })];
-  const f = await f_openRefine(t, t_boardData({ items }));
+  const items = [i_item(1, { status: 'accepted' }), i_item(2, { status: 'accepted' })];
+  const f = await f_openRefine(t, i_boardData({ items }));
   await expect(f.page.locator('#refineCreate'), "SC-TASK-REFINE-01 在途卡片与统计联动：f.page.locator('#refineCreate')").toBeEnabled();
   await f.page.locator('#refineCreate').click();
   await expect(f.page.locator('[data-task-pane="prompt"][data-task-scope="refine"]'), "SC-TASK-REFINE-01 在途卡片与统计联动：f.page.locator('[data-task-pane=\"prompt\"][data-task-scope=\"refine\"]')").toBeVisible();
   // 输入：读取批次账本，播种一条在途 run（对齐 refine-store 生产账本形态：相位 reserved 非终态）
-  const batches = f.environment.fs.listDir(`${t_BOARD_ROOT}/runtime/refine/batches`);
+  const batches = f.environment.fs.listDir(`${i_BOARD_ROOT}/runtime/refine/batches`);
   assert.equal(batches.length, 1, '页面创建应落一个批次账本');
   const batchId = batches[0];
-  const batchPath = `${t_BOARD_ROOT}/runtime/refine/batches/${batchId}/batch.json`;
+  const batchPath = `${i_BOARD_ROOT}/runtime/refine/batches/${batchId}/batch.json`;
   const batch = JSON.parse(f.environment.fs.readTextFile(batchPath));
   const runId = 'run-20261103-000000-0abc';
-  f.environment.fs.writeTextFile(`${t_BOARD_ROOT}/runtime/refine/runs/${runId}/run.json`, JSON.stringify({
+  f.environment.fs.writeTextFile(`${i_BOARD_ROOT}/runtime/refine/runs/${runId}/run.json`, JSON.stringify({
     version: 1, runId, batchId, itemId: items[0].id, itemTitle: items[0].title,
     owner: 'worker-1', mode: batch.agent || batch.mode, phase: 'reserved',
     createdAt: f_NOW, startedAt: f_NOW, finishedAt: null, threadId: null, reason: null, summary: null, attempts: [],

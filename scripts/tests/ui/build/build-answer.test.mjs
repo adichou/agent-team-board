@@ -5,15 +5,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBuild, t_selectVersion, t_VERSION, t_versionFile } from '../../lib/lite-build-util.mjs';
-import { t_clipboard } from '../../lib/lite-board.mjs';
+import { i_openBuild, i_selectVersion, i_VERSION, i_versionFile } from '../../lib/lite-build-util.mjs';
+import { i_clipboard } from '../../lib/lite-board.mjs';
 
 const f_ANSWER = '版本名称：v2.0 智能润色版\n版本描述：\n综合本轮条目，支持回填前人工微调。';
 
 async function f_openAnswer(t) {
-  const f = await t_openBuild(t);
-  await t_selectVersion(f);
-  await f.page.locator(`[data-ver-answer="${t_VERSION.id}"]`).click();
+  const f = await i_openBuild(t);
+  await i_selectVersion(f);
+  await f.page.locator(`[data-ver-answer="${i_VERSION.id}"]`).click();
   await expect(f.page.locator('#bldAnswerWrap'), "检查当前操作结果：f.page.locator('#bldAnswerWrap')").toBeVisible();
   return f;
 }
@@ -29,7 +29,7 @@ test('SC-BUILD-ANSWER-01 提示词复制与解析预览', async t => {
   // 输入：复制提示词
   await f.page.locator('#bldCopyPrompt').click();
   // 预期 2：剪贴板包含版本编号
-  await expect.poll(() => t_clipboard(f), { message: "剪贴板包含版本编号：() => t_clipboard(f)" }).toContain(t_VERSION.id);
+  await expect.poll(() => i_clipboard(f), { message: "剪贴板包含版本编号：() => t_clipboard(f)" }).toContain(i_VERSION.id);
   // 输入：粘贴规范回答并解析
   await f.page.locator('.bld-answer-input').fill(f_ANSWER);
   await f.page.locator('#bldParseBtn').click();
@@ -82,7 +82,7 @@ test('SC-BUILD-ANSWER-03 空名称禁止应用', async t => {
   await f.page.locator('.bld-name-edit').fill('恢复非空');
   // 预期 2：应用恢复可用，版本文件未被提前写入
   await expect(f.page.locator('#bldApplyBtn'), "应用恢复可用，版本文件未被提前写入：f.page.locator('#bldApplyBtn')").toBeEnabled();
-  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))), t_VERSION, '修改预览不能提前写入');
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))), i_VERSION, '修改预览不能提前写入');
 });
 
 /** 场景：应用经人工微调的 AI 回答——保存一次、弹层收起、版本文件含微调内容。单号 REQ-20261025-001（来源 build-edit-migration.mjs#answerAppliesEditedAndUneditedValues）。 单号 REQ-20260913-006（来源 build-answer-edit-20260913-006.test.mjs）。 */
@@ -96,7 +96,7 @@ test('SC-BUILD-ANSWER-04 应用人工微调后的回答', async t => {
   await f.page.locator('#bldApplyBtn').click();
   // 预期：弹层收起，真实版本文件包含人工微调值，恰一次保存
   await expect(f.page.locator('#bldAnswerWrap'), "弹层收起，真实版本文件包含人工微调值，恰一次保存：f.page.locator('#bldAnswerWrap')").toHaveCount(0);
-  const saved = JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id)));
+  const saved = JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id)));
   assert.equal(saved.name, 'v2.0 人工微调', '应用应保存人工修订名称');
   assert.equal(saved.description, '人工补充说明', '应用应保存人工修订描述');
   assert.equal(f.requests('POST', '/api/build/version/save').length, 1, '一次应用只保存一次');
@@ -120,7 +120,7 @@ test('SC-BUILD-ANSWER-05 直接应用未微调的解析值', async t => {
   const payload = JSON.parse(saves[0].body);
   assert.equal(payload.name, 'v2.0 智能润色版', '请求名称应来自解析结果');
   assert.equal(payload.description, '综合本轮条目，支持回填前人工微调。', '请求描述应来自解析结果');
-  const saved = JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id)));
+  const saved = JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id)));
   assert.equal(saved.name, payload.name, '落盘名称应与实际提交一致');
   assert.equal(saved.description, payload.description, '落盘描述应与实际提交一致');
 });
@@ -145,10 +145,10 @@ test('SC-BUILD-ANSWER-06 应用失败保留微调并重试', async t => {
   await expect(f.page.locator('.bld-name-edit'), "SC-BUILD-ANSWER-06 应用失败保留微调并重试：f.page.locator('.bld-name-edit')").toHaveValue('失败保留的名称');
   await expect(f.page.locator('.bld-desc-edit'), "SC-BUILD-ANSWER-06 应用失败保留微调并重试：f.page.locator('.bld-desc-edit')").toHaveValue('失败保留的描述');
   await expect(f.page.locator('#bldApplyBtn'), "SC-BUILD-ANSWER-06 应用失败保留微调并重试：f.page.locator('#bldApplyBtn')").toBeEnabled();
-  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))), t_VERSION, '失败不得改写版本文件');
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))), i_VERSION, '失败不得改写版本文件');
   await f.page.locator('#bldApplyBtn').click();
   await expect(f.page.locator('#bldAnswerWrap'), "SC-BUILD-ANSWER-06 应用失败保留微调并重试：f.page.locator('#bldAnswerWrap')").toHaveCount(0);
-  const saved = JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id)));
+  const saved = JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id)));
   assert.equal(saved.name, '失败保留的名称', '重试应保存保留的名称');
   assert.equal(saved.description, '失败保留的描述', '重试应保存保留的描述');
   assert.equal(f.requests('POST', '/api/build/version/save').length, 2, '失败和重试各发送一次保存');
@@ -195,7 +195,7 @@ test('SC-BUILD-ANSWER-08 弹层重渲染保留微调', async t => {
   await f.page.locator('.bld-name-edit').fill('重渲染前的名称');
   await f.page.locator('.bld-desc-edit').fill('重渲染前的描述');
   await f.page.locator('#bldCopyPrompt').click();
-  await expect.poll(() => t_clipboard(f), { message: "SC-BUILD-ANSWER-08 弹层重渲染保留微调：() => t_clipboard(f)" }).toContain(t_VERSION.id);
+  await expect.poll(() => i_clipboard(f), { message: "SC-BUILD-ANSWER-08 弹层重渲染保留微调：() => t_clipboard(f)" }).toContain(i_VERSION.id);
   await expect(f.page.locator('.bld-answer-input'), "SC-BUILD-ANSWER-08 弹层重渲染保留微调：f.page.locator('.bld-answer-input')").toHaveValue(f_ANSWER);
   await expect(f.page.locator('.bld-name-edit'), "SC-BUILD-ANSWER-08 弹层重渲染保留微调：f.page.locator('.bld-name-edit')").toHaveValue('重渲染前的名称');
   await expect(f.page.locator('.bld-desc-edit'), "SC-BUILD-ANSWER-08 弹层重渲染保留微调：f.page.locator('.bld-desc-edit')").toHaveValue('重渲染前的描述');
@@ -218,12 +218,12 @@ test('SC-BUILD-ANSWER-09 重渲染后应用微调', async t => {
   await f.page.locator('.bld-name-edit').fill('后台刷新仍保留');
   await f.page.locator('.bld-desc-edit').fill('刷新后的微调说明');
   await f.page.locator('#bldCopyPrompt').click();
-  await expect.poll(() => t_clipboard(f), { message: "SC-BUILD-ANSWER-09 重渲染后应用微调：() => t_clipboard(f)" }).toContain(t_VERSION.id);
+  await expect.poll(() => i_clipboard(f), { message: "SC-BUILD-ANSWER-09 重渲染后应用微调：() => t_clipboard(f)" }).toContain(i_VERSION.id);
   await expect(f.page.locator('.bld-answer-input'), "SC-BUILD-ANSWER-09 重渲染后应用微调：f.page.locator('.bld-answer-input')").toHaveValue(f_ANSWER);
   await expect(f.page.locator('.bld-name-edit'), "SC-BUILD-ANSWER-09 重渲染后应用微调：f.page.locator('.bld-name-edit')").toHaveValue('后台刷新仍保留');
   await f.page.locator('#bldApplyBtn').click();
   await expect(f.page.locator('#bldAnswerWrap'), "SC-BUILD-ANSWER-09 重渲染后应用微调：f.page.locator('#bldAnswerWrap')").toHaveCount(0);
-  const saved = JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id)));
+  const saved = JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id)));
   assert.equal(saved.name, '后台刷新仍保留', '重渲染后应保存当前微调名称');
   assert.equal(saved.description, '刷新后的微调说明', '重渲染后应保存当前微调说明');
   assert.equal(f.requests('POST', '/api/build/version/save').length, 1, '重渲染不能产生额外保存');
@@ -237,7 +237,7 @@ test('SC-BUILD-ANSWER-09 重渲染后应用微调', async t => {
  */
 test('SC-BUILD-ANSWER-10 会话复制先行与在途防重', async t => {
   // 输入：【文件】草稿版本及检测到的ChatGPT.app；【浏览器】剪贴板能力设释放闸门、CDP只读观察协议导航；【界面】连续点击新建Codex会话。
-  const f = await t_openBuild(t, { seed(fs) { fs.writeFileSync('/Applications/ChatGPT.app/board', '1'); } });
+  const f = await i_openBuild(t, { seed(fs) { fs.writeFileSync('/Applications/ChatGPT.app/board', '1'); } });
   await f.context.addInitScript(() => {
     if (!location.search.includes('clipboardGate=build')) return;
     const write = navigator.clipboard.writeText.bind(navigator.clipboard);
@@ -249,23 +249,23 @@ test('SC-BUILD-ANSWER-10 会话复制先行与在途防重', async t => {
   });
   const url = new URL(f.page.url()); url.searchParams.set('clipboardGate', 'build');
   await f.page.goto(url.href);
-  await t_selectVersion(f);
-  await f.page.locator(`[data-ver-answer="${t_VERSION.id}"]`).click();
+  await i_selectVersion(f);
+  await f.page.locator(`[data-ver-answer="${i_VERSION.id}"]`).click();
   await f.page.locator('.bld-answer-input').fill('会话打开时保留的原回答');
   const protocol = await f.context.newCDPSession(f.page), navigations = [];
   await protocol.send('Page.enable');
   protocol.on('Page.frameRequestedNavigation', event => { if (event.url.startsWith('codex:')) navigations.push(event.url); });
-  const before = f.environment.fs.readTextFile(t_versionFile(t_VERSION.id));
+  const before = f.environment.fs.readTextFile(i_versionFile(i_VERSION.id));
   try {
     await f.page.locator('[data-bld-new-session="codex"]').click();
     await f.page.locator('[data-bld-new-session="codex"]').click();
     assert.equal(await f.page.evaluate(() => window.clipboardBoundary.writes.length), 1, '复制在途只写一次剪贴板');
     assert.equal(navigations.length, 0, '复制完成前不能请求外部会话');
     await f.page.evaluate(async () => { for (const release of window.clipboardBoundary.pending.splice(0)) await release(); });
-    await expect.poll(() => t_clipboard(f), { message: "SC-BUILD-ANSWER-10 会话复制先行与在途防重：() => t_clipboard(f)" }).toContain(t_VERSION.id);
+    await expect.poll(() => i_clipboard(f), { message: "SC-BUILD-ANSWER-10 会话复制先行与在途防重：() => t_clipboard(f)" }).toContain(i_VERSION.id);
     await expect.poll(() => navigations.length, { message: "SC-BUILD-ANSWER-10 会话复制先行与在途防重：() => navigations.length" }).toBe(1);
     await expect(f.page.locator('.bld-answer-input'), "SC-BUILD-ANSWER-10 会话复制先行与在途防重：f.page.locator('.bld-answer-input')").toHaveValue('会话打开时保留的原回答');
-    assert.equal(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id)), before, '会话入口不能改写版本计划');
+    assert.equal(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id)), before, '会话入口不能改写版本计划');
     assert.equal(f.requests('POST', /./).length, 0, '会话入口不能保存或创建版本');
   } finally { await protocol.detach(); }
 });
@@ -277,16 +277,16 @@ test('SC-BUILD-ANSWER-10 会话复制先行与在途防重', async t => {
  * 单号 REQ-20260921-006（来源 req-20260921-006.test.mjs）。 */
 test('SC-BUILD-ANSWER-11 完善提示词静态前缀契约', async t => {
   const H = 'a'.repeat(40);
-  const va = { ...t_VERSION, id: 'BLD-20261008-001', name: 'v1.0 首版', description: '首个版本说明', items: [{ itemId: 'REQ-20261001-001', commit: H, title: '甲需求', commits: [H] }] };
-  const vb = { ...t_VERSION, id: 'BLD-20261008-002', name: '', description: '', items: [] };
-  const f = await t_openBuild(t, { versions: [va, vb] });
+  const va = { ...i_VERSION, id: 'BLD-20261008-001', name: 'v1.0 首版', description: '首个版本说明', items: [{ itemId: 'REQ-20261001-001', commit: H, title: '甲需求', commits: [H] }] };
+  const vb = { ...i_VERSION, id: 'BLD-20261008-002', name: '', description: '', items: [] };
+  const f = await i_openBuild(t, { versions: [va, vb] });
   const prefixOf = (text) => {
     const i = text.indexOf('运行参数（');
     assert.ok(i > 0, '提示词应含「运行参数（」运行参数区标记');
     return text.slice(0, i);
   };
   // 输入：打开版本 A 的 AI 完善弹层读取提示词
-  await t_selectVersion(f, va.id);
+  await i_selectVersion(f, va.id);
   await f.page.locator(`[data-ver-answer="${va.id}"]`).click();
   await expect(f.page.locator('#bldAnswerWrap'), "SC-BUILD-ANSWER-11 完善提示词静态前缀契约：f.page.locator('#bldAnswerWrap')").toBeVisible();
   const first = await f.page.locator('.bld-prompt-text').inputValue();
@@ -305,7 +305,7 @@ test('SC-BUILD-ANSWER-11 完善提示词静态前缀契约', async t => {
   // 输入：关闭后打开空版本 B 的完善弹层读取提示词
   await f.page.locator('#bldAnswerClose').click();
   await expect(f.page.locator('#bldAnswerWrap'), "回答格式约定位于静态前缀：f.page.locator('#bldAnswerWrap')").toHaveCount(0);
-  await t_selectVersion(f, vb.id);
+  await i_selectVersion(f, vb.id);
   await f.page.locator(`[data-ver-answer="${vb.id}"]`).click();
   await expect(f.page.locator('#bldAnswerWrap'), "回答格式约定位于静态前缀：f.page.locator('#bldAnswerWrap')").toBeVisible();
   const second = await f.page.locator('.bld-prompt-text').inputValue();

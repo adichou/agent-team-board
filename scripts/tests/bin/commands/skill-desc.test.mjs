@@ -4,15 +4,15 @@ import { test } from 'node:test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
-import { t_createMockAgent, t_resetHookWorld, t_MOCK_PROJECT_ROOT } from '../../lib/mock-agent.mjs';
+import { i_createMockAgent, i_resetHookWorld, i_MOCK_PROJECT_ROOT } from '../../lib/mock-agent.mjs';
 
 // 私有：真实 CLI 生成分发包，返回其中的技能和命令文本；断言留在各用例中。
 async function f_readPack(t) {
-  t_resetHookWorld();
-  liteProcess.t_mock({ cwd: t_MOCK_PROJECT_ROOT });
+  i_resetHookWorld();
+  liteProcess.t_mock({ cwd: i_MOCK_PROJECT_ROOT });
   t.after(() => { liteChildProcess.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock(); });
   const output = '/mock/skill-description-distribution';
-  const result = await t_createMockAgent({ projectRoot: t_MOCK_PROJECT_ROOT }).run(['pack', output]);
+  const result = await i_createMockAgent({ projectRoot: i_MOCK_PROJECT_ROOT }).run(['pack', output]);
   const skill = liteFs.readFileSync(`${output}/skills/agent-team-board/SKILL.md`, 'utf8');
   const dev = liteFs.readFileSync(`${output}/commands/dev.md`, 'utf8');
   const frontmatter = skill.match(/^---\n([\s\S]*?)\n---/);

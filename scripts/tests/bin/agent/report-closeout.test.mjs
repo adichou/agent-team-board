@@ -5,12 +5,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
-import { t_BOARD_ROOT, t_PROJECT_ROOT, t_openBoard } from '../../lib/lite-board.mjs';
-import { t_seedLedgerItem } from '../../lib/dispatch-world.mjs';
+import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
+import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
 
 const f_ATB_CLI = new URL('../../../atb.mjs', import.meta.url).pathname;
 const f_runAtb = async (args) => {
-  const child = liteChildProcess.spawn('node', [f_ATB_CLI, ...args], { cwd: t_PROJECT_ROOT });
+  const child = liteChildProcess.spawn('node', [f_ATB_CLI, ...args], { cwd: i_PROJECT_ROOT });
   let stdout = '', stderr = '';
   child.stdout.on('data', (c) => { stdout += c; });
   child.stderr.on('data', (c) => { stderr += c; });
@@ -18,8 +18,8 @@ const f_runAtb = async (args) => {
   return { status: closed.code, out: `${stdout}${stderr}` };
 };
 const f_ID = 'BUG-20260915-007';
-const f_itemDir = `${t_BOARD_ROOT}/data/bugs/${f_ID}`;
-const f_manualRun = (f) => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/dispatch/runs/manual-${f_ID}/run.json`));
+const f_itemDir = `${i_BOARD_ROOT}/data/bugs/${f_ID}`;
+const f_manualRun = (f) => JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/dispatch/runs/manual-${f_ID}/run.json`));
 
 /** 场景 A/B：claim→开发→report（无 run）→ 系统 3 组收口提交；重复 report 幂等只补交报告。
  * 输入：【文件】planned bug + 基线提交 + 认领前已脏的 other-task.txt；【命令】atb claim、
@@ -29,16 +29,16 @@ const f_manualRun = (f) => JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_R
  *       - 重复 report：报告补交新提交，实现/测试不重复提交。
  * 单号：BUG-20260915-007（来源 to-do/bug-report-closeout-20260915-007.test.mjs A/B）。 */
 test('SC-AGENT-05 手动收口：3 组归因提交与幂等补交', async t => {
-  const f = await t_openBoard(t, {
+  const f = await i_openBoard(t, {
     gitChanges: [' M other-task.txt'],
     seed(fs) {
-      t_seedLedgerItem('/mock/project', { id: f_ID, type: 'bug', title: '手动收口自动提交', status: 'planned' });
+      i_seedLedgerItem('/mock/project', { id: f_ID, type: 'bug', title: '手动收口自动提交', status: 'planned' });
       fs.writeFileSync('/mock/project/other-task.txt', '其他任务改动');
     },
   });
   const git = f.environment.git;
-  git.t_run(['add', 'other-task.txt']); // 认领前已脏：进基线，不得卷入本单提交
-  git.t_run(['commit', '-m', 'fixture 基线', '--', 'other-task.txt']);
+  git.i_run(['add', 'other-task.txt']); // 认领前已脏：进基线，不得卷入本单提交
+  git.i_run(['commit', '-m', 'fixture 基线', '--', 'other-task.txt']);
   f.environment.fs.writeTextFile('/mock/project/other-task.txt', '其他任务改动（认领后仍在工作区）');
 
   // 输入：claim → report（无 run 手动收口）
@@ -52,7 +52,7 @@ test('SC-AGENT-05 手动收口：3 组归因提交与幂等补交', async t => {
   assert.match(report.out, /系统收口提交 3 组/, '应说明系统收口提交分组');
 
   // 预期 1：doc/test/fix 三组提交主题带单号
-  const log = git.t_log();
+  const log = git.i_log();
   for (const kind of ['doc', 'test', 'fix']) {
     assert.ok(log.some((c) => c.subject === `${kind}: 手动收口自动提交 ${f_ID}`), `${kind} 组提交消息带单号：${JSON.stringify(log.map((c) => c.subject))}`);
   }
@@ -72,7 +72,7 @@ test('SC-AGENT-05 手动收口：3 组归因提交与幂等补交', async t => {
   const headsBefore = log.length;
   const again = await f_runAtb(['report', f_ID, '--framework', 'node:test', '--summary', '复验仍通过', '--by', 'w1']);
   assert.equal(again.status, 0, again.out, '手动收口：3 组归因提交与幂等补交');
-  const log2 = git.t_log();
+  const log2 = git.i_log();
   assert.ok(log2.length > headsBefore, '重复上报补交报告状态变动（test-report.md 随 doc 组）');
   const fixCommits = log2.filter((c) => c.paths.includes('src/fix.js'));
   assert.equal(fixCommits.length, 1, '实现不重复提交');

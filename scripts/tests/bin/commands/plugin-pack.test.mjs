@@ -6,12 +6,12 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import 'litenvi-node/lite-cmd-node.mjs';
-import { t_openBoard, t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
-import { t_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_openBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 const f_PLUGIN_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_OUTPUT = '/mock/plugin-distribution';
-const f_agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
+const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 
 function f_files(root, prefix = '') {
   return liteFs.readdirSync(path.join(root, prefix), { withFileTypes: true }).flatMap(entry => {
@@ -29,10 +29,10 @@ function f_files(root, prefix = '') {
 test('Agent 对内存插件树执行打包排除规则', async () => {
   // 输入：【文件】内存插件树含双宿主清单、技能文件、用户数据、依赖、桌面产物、Git 元数据、日志与覆盖率产物；【Agent】执行 pack。
   liteFs.t_mock({ exclude: ['/atb-test-system-exclusion'] });
-  liteProcess.t_mock({ cwd: t_PROJECT_ROOT });
+  liteProcess.t_mock({ cwd: i_PROJECT_ROOT });
   liteChildProcess.t_mock();
   try {
-    liteFs.mkdirSync(t_PROJECT_ROOT, { recursive: true });
+    liteFs.mkdirSync(i_PROJECT_ROOT, { recursive: true });
     const seeds = {
       'scripts/atb.mjs': '入口', 'skills/agent-team-board/SKILL.md': '技能', 'skills/agent-team-board/dev-closeout.md': '收口',
       'commands/board.md': '命令', 'hooks/hooks.json': '{}', '.zcode-plugin/plugin.json': '{}', '.codex-plugin/plugin.json': '{}',
@@ -67,7 +67,7 @@ test('Agent 对内存插件树执行打包排除规则', async () => {
  */
 test('Agent 打包插件并验证分发内容', async t => {
   // 输入：【文件】真实插件源码和隔离内存输出目录；【Agent】执行 pack。
-  await t_openBoard(t);
+  await i_openBoard(t);
   assert.equal(liteFs.existsSync(f_OUTPUT), false, '输出目录开始时应不存在');
   const result = await f_agent.run(['pack', f_OUTPUT]);
   assert.equal(result.code, 0, `打包应成功：${result.err || result.out}`);
@@ -106,7 +106,7 @@ test('Agent 打包插件并验证分发内容', async t => {
  */
 test('Agent 打包拒绝非空和插件根内的输出目录', async t => {
   // 输入：【文件】内存目录中的已有文件；【Agent】对两个非法目标执行 pack。
-  await t_openBoard(t, { seed(fs) { fs.mkdirSync(f_OUTPUT, { recursive: true }); fs.writeFileSync(`${f_OUTPUT}/existing.txt`, '原有内容'); } });
+  await i_openBoard(t, { seed(fs) { fs.mkdirSync(f_OUTPUT, { recursive: true }); fs.writeFileSync(`${f_OUTPUT}/existing.txt`, '原有内容'); } });
   const nonempty = await f_agent.run(['pack', f_OUTPUT]);
   assert.notEqual(nonempty.code, 0, '非空目录应拒绝打包');
   assert.match(nonempty.err + nonempty.out, /输出目录非空/, '应说明目录非空');

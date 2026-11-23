@@ -8,14 +8,14 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openCommands, t_pickCommand } from '../../lib/commands-util.mjs';
-import { t_openBoard, t_boardData, t_item, t_PROJECT_ROOT, t_clipboard, t_SCRATCH_ROOT, t_REGISTRY_FILE } from '../../lib/lite-board.mjs';
+import { i_openCommands, i_pickCommand } from '../../lib/commands-util.mjs';
+import { i_openBoard, i_boardData, i_item, i_PROJECT_ROOT, i_clipboard, i_SCRATCH_ROOT, i_REGISTRY_FILE } from '../../lib/lite-board.mjs';
 
 /** 场景：命令目录可搜索、空结果有清除入口，清除后恢复全量目录；AI Agent 工作流命令
  * （agentOnly）在看板目录与搜索结果中均不提供执行入口。单号 REQ-20261025-001（来源 commands-boundary-completion.mjs）。 单号 REQ-20260922-001（来源 req-20260922-001.test.mjs）。 */
 test('SC-CMD-01 命令目录搜索与清除', async t => {
   // 输入：空看板，进入命令模块「全部命令」页签
-  const f = await t_openCommands(t);
+  const f = await i_openCommands(t);
   // 预期 1：agentOnly 命令（claim/report/batch/run/hold declare/refine 等）不在看板目录
   for (const name of ['claim', 'report', 'batch create', 'batch next', 'run receipt', 'run release', 'hold declare', 'refine create', 'refine next']) {
     await expect(f.page.locator(`#commandsView [data-c="${name}"]`), "agentOnly 命令（claim/report/batch/run/hold declare/refine 等）不在看板目录：f.page.locator(`#commandsView [data-c=\"${name}\"]`)").toHaveCount(0, { message: `agentOnly 命令 ${name} 不应出现在看板目录` });
@@ -44,7 +44,7 @@ test('SC-CMD-01 命令目录搜索与清除', async t => {
     assert.ok(group.id && group.label && group.commands.length, '每个可见分组应包含标识、标签及命令');
     for (const command of group.commands) {
       assert.ok(command.name && command.desc, '每个命令应包含名称及说明');
-      await t_pickCommand(f, command.name);
+      await i_pickCommand(f, command.name);
       await expect(f.page.locator('.cmd-detail .cmd-desc').first(), "关键词清空、目录恢复全量：f.page.locator('.cmd-detail .cmd-desc').first()").toHaveText(command.desc);
     }
   }
@@ -56,8 +56,8 @@ test('SC-CMD-01 命令目录搜索与清除', async t => {
 /** 场景：必填参数未填时执行禁用，填齐后预览与实际下发严格同构且不自动执行。单号 REQ-20261025-001（来源 commands-migration.mjs#requiredArgumentsDoNotRunAndPreviewMatchesPayload）。 单号 REQ-20260920-004（来源 req-20260920-004.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#requiredArgumentsDoNotRunAndPreviewMatchesPayload）。 */
 test('SC-CMD-02 必填参数与预览一致', async t => {
   // 输入：需求 REQ-20261001-001，选择 show 命令
-  const a = t_item(1), f = await t_openCommands(t, t_boardData({ items: [a] }));
-  await t_pickCommand(f, 'show');
+  const a = i_item(1), f = await i_openCommands(t, i_boardData({ items: [a] }));
+  await i_pickCommand(f, 'show');
   // 预期 1：必填编号未填时执行禁用，预览含参数占位
   await expect(f.page.locator('#cmdRun'), "必填编号未填时执行禁用，预览含参数占位：f.page.locator('#cmdRun')").toBeDisabled();
   await expect(f.page.locator('#cmdPrev'), "必填编号未填时执行禁用，预览含参数占位：f.page.locator('#cmdPrev')").toContainText('<ID>');
@@ -66,15 +66,15 @@ test('SC-CMD-02 必填参数与预览一致', async t => {
   await f.page.locator('#cmdExtra').fill('--json');
   // 预期 2：执行恢复可用，预览 = 命令 + 参数 + 服务端强制的 --dir 当前项目
   await expect(f.page.locator('#cmdRun'), "执行恢复可用，预览 = 命令 + 参数 + 服务端强制的 --dir 当前项目：f.page.locator('#cmdRun')").toBeEnabled();
-  await expect(f.page.locator('#cmdPrev'), "执行恢复可用，预览 = 命令 + 参数 + 服务端强制的 --dir 当前项目：f.page.locator('#cmdPrev')").toHaveText(`$ atb show ${a.id} --json --dir ${t_PROJECT_ROOT}`);
+  await expect(f.page.locator('#cmdPrev'), "执行恢复可用，预览 = 命令 + 参数 + 服务端强制的 --dir 当前项目：f.page.locator('#cmdPrev')").toHaveText(`$ atb show ${a.id} --json --dir ${i_PROJECT_ROOT}`);
   // 预期 3：填写参数零执行请求
   assert.equal(f.requests('POST', '/api/cli/run').length, 0, '填写参数不能自动执行');
 });
 /** 场景：执行真实子进程命令，输出可复制；刷新后从最近记录恢复参数且不自动重发。单号 REQ-20261025-001（来源 commands-migration.mjs#reloadRestoresRecentAndItsArguments）。 单号 BUG-20260921-009（来源 bug-20260921-009.test.mjs）。 单号 BUG-20260921-010（来源 bug-20260921-010.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#reloadRestoresRecentAndItsArguments）。 */
 test('SC-CMD-03 执行输出与最近记录刷新恢复', async t => {
   // 输入：需求 REQ-20261001-001，show 编号 + --json 后执行
-  const a = t_item(1), f = await t_openCommands(t, t_boardData({ items: [a] }));
-  await t_pickCommand(f, 'show');
+  const a = i_item(1), f = await i_openCommands(t, i_boardData({ items: [a] }));
+  await i_pickCommand(f, 'show');
   await f.page.locator('.cmd-params input').first().fill(a.id);
   await f.page.locator('#cmdExtra').fill('--json');
   await f.page.locator('#cmdRun').click();
@@ -85,7 +85,7 @@ test('SC-CMD-03 执行输出与最近记录刷新恢复', async t => {
   // 输入：点击复制输出
   await f.page.locator('#cmdCopyOut').click();
   // 预期 2：剪贴板含命令输出（条目编号）
-  await expect.poll(() => t_clipboard(f), { message: "剪贴板含命令输出（条目编号）：() => t_clipboard(f)" }).toContain(a.id);
+  await expect.poll(() => i_clipboard(f), { message: "剪贴板含命令输出（条目编号）：() => t_clipboard(f)" }).toContain(a.id);
   // 输入：连续两次整页刷新，从最近执行列表选回 show
   for (let i = 0; i < 2; i++) {
     await f.page.reload();
@@ -101,7 +101,7 @@ test('SC-CMD-03 执行输出与最近记录刷新恢复', async t => {
 /** 场景：目录读取失败明确报错，重试从真实后端恢复目录且不执行命令。单号 REQ-20261025-001（来源 commands-boundary-completion.mjs）。 */
 test('SC-CMD-04 目录失败重试', async t => {
   // 输入：空看板；目录 GET 一次 503「目录暂不可读」
-  const f = await t_openCommands(t, { faults: [{ method: 'GET', path: '/api/cli/commands', status: 503, body: { error: '目录暂不可读' }, once: true }] });
+  const f = await i_openCommands(t, { faults: [{ method: 'GET', path: '/api/cli/commands', status: 503, body: { error: '目录暂不可读' }, once: true }] });
   // 预期 1：错误文案原样可见
   await expect(f.page.locator('#commandsView'), "错误文案原样可见：f.page.locator('#commandsView')").toContainText('目录暂不可读');
   // 输入：点击重试
@@ -114,8 +114,8 @@ test('SC-CMD-04 目录失败重试', async t => {
 /** 场景：执行记录丢失（服务端无 run 记录）显示「结果未知」而非成功，不进最近记录、可重试。单号 REQ-20261025-001（来源 commands-migration.mjs#lostExecutionRecordIsUnknownRatherThanSuccess）。 单号 REQ-20261031-004（来源 commands-migration.mjs#lostExecutionRecordIsUnknownRatherThanSuccess）。 */
 test('SC-CMD-05 执行记录丢失显示未知', async t => {
   // 输入：需求 REQ-20261001-001；run-status 查询一次 404「记录丢失」
-  const a = t_item(1), f = await t_openCommands(t, t_boardData({ items: [a] }));
-  await t_pickCommand(f, 'show');
+  const a = i_item(1), f = await i_openCommands(t, i_boardData({ items: [a] }));
+  await i_pickCommand(f, 'show');
   await f.page.locator('.cmd-params input').first().fill(a.id);
   await f.environment.http.injectFault({ method: 'GET', path: '/api/cli/run-status', status: 404, body: { error: '记录丢失' }, once: true });
   await f.page.locator('#cmdRun').click();
@@ -131,8 +131,8 @@ test('SC-CMD-05 执行记录丢失显示未知', async t => {
 /** 场景：危险命令（delete）必须显式确认——取消零执行且参数不丢，确认后恰好下发一次。单号 REQ-20261025-001（来源 commands-migration.mjs#dangerousCommandRequiresExplicitConfirmation）。 单号 REQ-20260920-004（来源 req-20260920-004.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#dangerousCommandRequiresExplicitConfirmation）。 */
 test('SC-CMD-06 危险命令取消与明确确认', async t => {
   // 输入：待接受需求 REQ-20261001-001，delete 填编号后执行
-  const a = t_item(1), f = await t_openCommands(t, t_boardData({ items: [a] }));
-  await t_pickCommand(f, 'delete');
+  const a = i_item(1), f = await i_openCommands(t, i_boardData({ items: [a] }));
+  await i_pickCommand(f, 'delete');
   await f.page.locator('.cmd-params input').first().fill(a.id);
   await f.page.locator('#cmdRun').click();
   // 预期 1：先弹确认框（含目标编号）且未执行
@@ -153,8 +153,8 @@ test('SC-CMD-06 危险命令取消与明确确认', async t => {
 /** 场景：同一命令重复成功在最近列表去重，失败命令不进最近记录。单号 REQ-20261025-001（来源 commands-migration.mjs#sameCommandDeduplicatesAndFailuresDoNotEnterRecent）。 单号 BUG-20260921-009（来源 bug-20260921-009.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#sameCommandDeduplicatesAndFailuresDoNotEnterRecent）。 */
 test('SC-CMD-07 最近去重与失败不入最近', async t => {
   // 输入：需求 REQ-20261001-001，show 同参数连续成功执行两次
-  const a = t_item(1), f = await t_openCommands(t, t_boardData({ items: [a] }));
-  await t_pickCommand(f, 'show');
+  const a = i_item(1), f = await i_openCommands(t, i_boardData({ items: [a] }));
+  await i_pickCommand(f, 'show');
   await f.page.locator('.cmd-params input').first().fill(a.id);
   for (let i = 0; i < 2; i++) {
     await f.page.locator('#cmdRun').click();
@@ -163,7 +163,7 @@ test('SC-CMD-07 最近去重与失败不入最近', async t => {
   }
   // 输入：run-status 查询注入一次 500 后执行 list
   await f.environment.http.injectFault({ method: 'GET', path: '/api/cli/run-status', status: 500, body: { error: '命令查询失败' }, once: true });
-  await t_pickCommand(f, 'list');
+  await i_pickCommand(f, 'list');
   await f.page.locator('#cmdRun').click();
   await expect(f.page.locator('.cmd-outwrap'), "SC-CMD-07 最近去重与失败不入最近：f.page.locator('.cmd-outwrap')").toContainText('失败');
   // 预期 1：最近列表只保留一条 show（重复成功去重），失败 list 不入列
@@ -176,10 +176,10 @@ test('SC-CMD-07 最近去重与失败不入最近', async t => {
 /** 场景：损坏或非法结构的最近记录不阻断命令页，回到空最近列表且不触发执行。单号 REQ-20261025-001（来源 commands-migration.mjs#corruptStorageIsIgnored）。 单号 BUG-20260921-010（来源 bug-20260921-010.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#corruptStorageIsIgnored）。 */
 test('SC-CMD-08 损坏最近记录容错', async t => {
   // 输入：空看板；依次写入损坏 JSON、非数组、非法 vals 结构的最近记录后刷新
-  const f = await t_openCommands(t);
+  const f = await i_openCommands(t);
   for (const value of ['{broken', '{"name":"show"}', '[{"name":"show","vals":[],"extra":"","at":"x"}]']) {
     // 共享浏览器上下文不挂 init 脚本（会跨用例泄漏）：页面装载后直写存储再刷新
-    await f.page.evaluate(([key, stored]) => localStorage.setItem(key, stored), [`atb.cmd.recents:${t_PROJECT_ROOT}`, value]);
+    await f.page.evaluate(([key, stored]) => localStorage.setItem(key, stored), [`atb.cmd.recents:${i_PROJECT_ROOT}`, value]);
     await f.page.reload();
     // 预期 1：坏记录被忽略，最近列表回空、目录仍可用
     await expect(f.page.locator('.cmd-recent-empty'), "坏记录被忽略，最近列表回空、目录仍可用：f.page.locator('.cmd-recent-empty')").toBeVisible();
@@ -192,12 +192,12 @@ test('SC-CMD-08 损坏最近记录容错', async t => {
 /** 场景：终端专用命令网页禁用并给终端指引，serve 只读展示执行影响说明。单号 REQ-20261025-001（来源 commands-boundary-completion.mjs#commandListAndEligibilityModel）。 单号 REQ-20260920-004（来源 req-20260920-004.test.mjs）。 */
 test('SC-CMD-09 终端命令禁用与serve影响提示', async t => {
   // 输入：空看板，依次选择 cli status 与 serve
-  const f = await t_openCommands(t);
-  await t_pickCommand(f, 'cli status');
+  const f = await i_openCommands(t);
+  await i_pickCommand(f, 'cli status');
   // 预期 1：cli status 给终端指引且执行禁用
   await expect(f.page.locator('.cmd-detail'), "cli status 给终端指引且执行禁用：f.page.locator('.cmd-detail')").toContainText('请在终端执行');
   await expect(f.page.locator('.cmd-detail').getByRole('button', { name: '执行', exact: true }), "cli status 给终端指引且执行禁用：f.page.locator('.cmd-detail').getByRole('button', { name: '执行', exact: true })").toBeDisabled();
-  await t_pickCommand(f, 'serve');
+  await i_pickCommand(f, 'serve');
   // 预期 2：serve 展示重启/复用影响说明
   await expect(f.page.locator('.cmd-detail'), "serve 展示重启/复用影响说明：f.page.locator('.cmd-detail')").toContainText('执行影响');
   await expect(f.page.locator('.cmd-detail'), "serve 展示重启/复用影响说明：f.page.locator('.cmd-detail')").toContainText('复用现有实例');
@@ -209,14 +209,14 @@ test('SC-CMD-09 终端命令禁用与serve影响提示', async t => {
 test('SC-CMD-10 最近记录项目隔离与切回', async t => {
   // 输入：主项目需求 REQ-20261001-001；第二项目为卷内 scratch 根独立播种（原 Git worktree
   // 承接口径随 lite 化退役），registry 同时注册两个项目
-  const a = t_item(1), second = path.join(t_SCRATCH_ROOT, 'second');
-  const f = await t_openCommands(t, t_boardData({ items: [a], seed(fs) {
+  const a = i_item(1), second = path.join(i_SCRATCH_ROOT, 'second');
+  const f = await i_openCommands(t, i_boardData({ items: [a], seed(fs) {
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks']) fs.mkdirSync(`${second}/agent-team-board/${dir}`, { recursive: true });
     fs.writeFileSync(`${second}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, date: '20261008', counters: { requirement: 0, bug: 0 } }));
-    fs.writeFileSync(t_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [t_PROJECT_ROOT, second] }));
+    fs.writeFileSync(i_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [i_PROJECT_ROOT, second] }));
   } }));
   // 输入：主项目执行 show 成功
-  await t_pickCommand(f, 'show');
+  await i_pickCommand(f, 'show');
   await f.page.locator('.cmd-params input').first().fill(a.id);
   await f.page.locator('#cmdRun').click();
   await expect(f.page.locator('.cmd-outwrap'), "SC-CMD-10 最近记录项目隔离与切回：f.page.locator('.cmd-outwrap')").toContainText('成功 · 退出码 0');
@@ -225,7 +225,7 @@ test('SC-CMD-10 最近记录项目隔离与切回', async t => {
   // 预期 1：第二项目无主项目最近记录
   await expect(f.page.locator('#commandsView [aria-label^="最近执行列表"] [data-c="show"]'), "第二项目无主项目最近记录：f.page.locator('#commandsView [aria-label^=\"最近执行列表\"] [data-c=\"show\"]')").toHaveCount(0);
   // 输入：切回主项目并点选最近记录
-  await f.page.locator('#projectSel').selectOption(t_PROJECT_ROOT);
+  await f.page.locator('#projectSel').selectOption(i_PROJECT_ROOT);
   // 预期 2：最近记录恢复，参数随记录回填
   await expect(f.page.locator('#commandsView [aria-label^="最近执行列表"] [data-c="show"]'), "最近记录恢复，参数随记录回填：f.page.locator('#commandsView [aria-label^=\"最近执行列表\"] [data-c=\"show\"]')").toHaveCount(1);
   await f.page.locator('#commandsView [aria-label^="最近执行列表"] [data-c="show"]').click();
@@ -243,7 +243,7 @@ test('SC-CMD-10 最近记录项目隔离与切回', async t => {
  * 单号 REQ-20261031-004（来源 commands-migration.mjs#unavailableStorageKeepsSessionButNotReload）。 单号 REQ-20261031-004（来源 commands-migration.mjs#recentStorageIsProjectScoped）。
  */
 test('SC-CMD-11 存储不可用会话可用刷新不恢复', async t => {
-  const a = t_item(1), f = await t_openCommands(t, t_boardData({ items: [a] }));
+  const a = i_item(1), f = await i_openCommands(t, i_boardData({ items: [a] }));
   // 输入：注入条件化 init 脚本并以存储不可用模式重开页面
   await f.context.addInitScript("if (location.search.includes('atb-nolstore')) Object.defineProperty(window, 'localStorage', { get() { throw new Error('Storage disabled'); } });");
   const url = new URL(f.page.url());
@@ -253,7 +253,7 @@ test('SC-CMD-11 存储不可用会话可用刷新不恢复', async t => {
   await expect(f.page.locator('#commandsView'), "SC-CMD-11 存储不可用会话可用刷新不恢复：f.page.locator('#commandsView')").toBeVisible();
   // 预期 1：存储不可用不阻断会话——目录可读、执行真实成功
   await f.page.locator('#commandsView [data-tab="all"]').click();
-  await t_pickCommand(f, 'show');
+  await i_pickCommand(f, 'show');
   await f.page.locator('.cmd-params input').first().fill(a.id);
   await f.page.locator('#cmdRun').click();
   await expect(f.page.locator('.cmd-outwrap'), "存储不可用不阻断会话——目录可读、执行真实成功：f.page.locator('.cmd-outwrap')").toContainText('成功 · 退出码 0');
@@ -280,7 +280,7 @@ test('SC-CMD-11 存储不可用会话可用刷新不恢复', async t => {
  */
 test('SC-CMD-12 默认空态参数归属与历史回看', async t => {
   // 输入：【文件】REQ-20261001-001；【界面】首次进入命令页，show填带空白编号和--json，再选show；执行后换list执行，回看show输出。
-  const a = t_item(1), f = await t_openBoard(t, t_boardData({ items: [a] }));
+  const a = i_item(1), f = await i_openBoard(t, i_boardData({ items: [a] }));
   await f.page.getByRole('button', { name: '命令', exact: true }).click();
   await expect(f.page.locator('.cmd-recent-empty'), "SC-CMD-12 默认空态参数归属与历史回看：f.page.locator('.cmd-recent-empty')").toBeVisible();
   await expect(f.page.locator('.cmd-hist-empty'), "SC-CMD-12 默认空态参数归属与历史回看：f.page.locator('.cmd-hist-empty')").toBeVisible();
@@ -288,20 +288,20 @@ test('SC-CMD-12 默认空态参数归属与历史回看', async t => {
   assert.equal(f.requests('POST', '/api/cli/run').length, 0, '进入命令页不能自动执行');
 
   await f.page.locator('#commandsView [data-tab="all"]').click();
-  await t_pickCommand(f, 'show');
+  await i_pickCommand(f, 'show');
   await expect(f.page.locator('.cmd-params input').first(), "SC-CMD-12 默认空态参数归属与历史回看：f.page.locator('.cmd-params input').first()").toHaveValue('');
   await expect(f.page.locator('#cmdExtra'), "SC-CMD-12 默认空态参数归属与历史回看：f.page.locator('#cmdExtra')").toHaveValue('');
   await f.page.locator('.cmd-params input').first().fill(`  ${a.id}  `);
   await expect(f.page.locator('.cmd-params input').first(), "SC-CMD-12 默认空态参数归属与历史回看：f.page.locator('.cmd-params input').first()").toHaveValue(`  ${a.id}  `);
   await f.page.locator('#cmdExtra').fill('  --json  ');
-  await t_pickCommand(f, 'show');
+  await i_pickCommand(f, 'show');
   await expect(f.page.locator('.cmd-params input').first(), "SC-CMD-12 默认空态参数归属与历史回看：f.page.locator('.cmd-params input').first()").toHaveValue(a.id);
   await expect(f.page.locator('#cmdExtra'), "SC-CMD-12 默认空态参数归属与历史回看：f.page.locator('#cmdExtra')").toHaveValue('--json');
   await f.page.locator('#cmdRun').click();
   await expect(f.page.locator('.cmd-outwrap'), "SC-CMD-12 默认空态参数归属与历史回看：f.page.locator('.cmd-outwrap')").toContainText('成功 · 退出码 0');
   const first = await f.page.locator('.cmd-outwrap').innerText();
 
-  await t_pickCommand(f, 'list');
+  await i_pickCommand(f, 'list');
   await expect(f.page.locator('#cmdExtra'), "SC-CMD-12 默认空态参数归属与历史回看：f.page.locator('#cmdExtra')").toHaveValue('');
   await f.page.locator('#cmdRun').click();
   await expect(f.page.locator('.cmd-hist-row'), "SC-CMD-12 默认空态参数归属与历史回看：f.page.locator('.cmd-hist-row')").toHaveCount(2);
@@ -320,18 +320,18 @@ test('SC-CMD-12 默认空态参数归属与历史回看', async t => {
  */
 test('SC-CMD-13 初始化必填与运行资格矩阵', async t => {
   // 输入：【文件】先为空项目，再为包含REQ-20261001-001的看板；【界面】搜索带空白的show，填写编号，挂起真实执行响应。
-  const empty = await t_openCommands(t, { uninitializedBoard: true });
-  await t_pickCommand(empty, 'show');
+  const empty = await i_openCommands(t, { uninitializedBoard: true });
+  await i_pickCommand(empty, 'show');
   await empty.page.locator('.cmd-params input').first().fill('REQ-20261001-001');
   await expect(empty.page.locator('.cmd-detail'), "SC-CMD-13 初始化必填与运行资格矩阵：empty.page.locator('.cmd-detail')").toContainText('当前项目尚未初始化看板');
   await expect(empty.page.locator('#cmdRun'), "SC-CMD-13 初始化必填与运行资格矩阵：empty.page.locator('#cmdRun')").toBeDisabled();
   assert.equal(empty.requests('POST', '/api/cli/run').length, 0, '未初始化项目不能执行看板命令');
 
-  const a = t_item(1), f = await t_openCommands(t, t_boardData({ items: [a] }));
+  const a = i_item(1), f = await i_openCommands(t, i_boardData({ items: [a] }));
   await f.page.locator('#cmdSearch').fill('  ShOw  ');
   await expect(f.page.locator('[aria-label="命令列表"] [data-c="show"]'), "SC-CMD-13 初始化必填与运行资格矩阵：f.page.locator('[aria-label=\"命令列表\"] [data-c=\"show\"]')").toBeVisible();
   await expect(f.page.locator('[aria-label="命令列表"] [data-c="list"]'), "SC-CMD-13 初始化必填与运行资格矩阵：f.page.locator('[aria-label=\"命令列表\"] [data-c=\"list\"]')").toHaveCount(0);
-  await t_pickCommand(f, 'show');
+  await i_pickCommand(f, 'show');
   await expect(f.page.locator('#cmdRun'), "SC-CMD-13 初始化必填与运行资格矩阵：f.page.locator('#cmdRun')").toBeDisabled();
   await f.page.locator('.cmd-params input').first().fill(a.id);
   await expect(f.page.locator('#cmdRun'), "SC-CMD-13 初始化必填与运行资格矩阵：f.page.locator('#cmdRun')").toBeEnabled();
@@ -350,7 +350,7 @@ test('SC-CMD-13 初始化必填与运行资格矩阵', async t => {
 /** 场景：英文界面命令注册表分组名为英文词条（EN_CLI 并入主词典后运行时 t() 可查），
  * 切回中文恢复中文分组名。 单号 BUG-20260925-003（来源 bug-20260925-003.test.mjs B2/B6 界面残留段）。 */
 test('SC-CMD-14 英文界面分组名词条', async t => {
-  const a = t_item(1), f = await t_openBoard(t, t_boardData({ items: [a] }));
+  const a = i_item(1), f = await i_openBoard(t, i_boardData({ items: [a] }));
   await f.page.getByRole('button', { name: '命令', exact: true }).click();
   // 输入：切英文界面
   await f.page.locator('#btnLang').click();

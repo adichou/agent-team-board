@@ -8,7 +8,7 @@ import path from 'node:path';
 import { test, after } from 'node:test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteOs from 'litenvi-node/lite-os.mjs';
-import { t_openBoard, t_BOARD_ROOT } from '../../lib/lite-board.mjs';
+import { i_openBoard, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
 
 const f_DEMO_BODY = '<!doctype html><html><body><h1>界面演示正文</h1></body></html>';
 const f_ITEM = 'REQ-20261107-003';
@@ -29,10 +29,10 @@ function f_clearRegistry() { delete process.env.ATB_REGISTRY; }
 
 // 条目夹具：条目目录 + 状态文件（对齐账本条目形态），可选演示文件
 function f_seedItem(seed, { id = f_ITEM, type = 'requirements', demo = true, content = f_DEMO_BODY } = {}) {
-  const dir = `${t_BOARD_ROOT}/data/${type}/${id}`;
+  const dir = `${i_BOARD_ROOT}/data/${type}/${id}`;
   seed.mkdirSync(dir);
   seed.writeFileSync(`${dir}/README.md`, `# ${id} 条目\n`);
-  seed.writeFileSync(`${t_BOARD_ROOT}/runtime/status/${id}.json`, JSON.stringify({
+  seed.writeFileSync(`${i_BOARD_ROOT}/runtime/status/${id}.json`, JSON.stringify({
     id, type: type === 'bugs' ? 'bug' : 'requirement', title: id, status: 'planned',
     parent: null, owner: null, createdAt: '2026-10-01T08:00:00.000Z', updatedAt: '2026-10-01T08:00:00.000Z',
     agentCompletedAt: null, lastReport: null, history: [], docs: {},
@@ -64,7 +64,7 @@ const f_assertInjectsInto = (body, original, message) => {
  * 单号：REQ-20261107-003。 */
 test('demo-embed 路由匹配与放行', async (t) => {
   // 输入：未匹配路径 / demo-embed 子目录形态 / demo-embed 路径上的 POST；对照为命中的 GET
-  const f = await t_openBoard(t, { seed: (seed) => f_seedItem(seed) });
+  const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed) });
   // 预期 1：未匹配路径放行既有 handleApi（未知接口 JSON 404），不回演示 HTML
   const miss = await f_get(f, `/api/item/${f_ITEM}/not-a-route/README.md`);
   assert.equal(miss.status, 404, '未匹配路径应放行既有接口契约');
@@ -88,7 +88,7 @@ test('demo-embed 路由匹配与放行', async (t) => {
  * 单号：REQ-20261107-003。 */
 test('demo-embed 项目解析守卫', async (t) => {
   // 输入：注册表与数据目录各形态（缺参 / 未注册 / 注册表不可读 / 缺 projects 数组 / 无看板数据）
-  const f = await t_openBoard(t, { seed: (seed) => f_seedItem(seed) });
+  const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed) });
   try {
     // 预期 1：缺 project 参数 400
     const missing = await f_get(f, f_URL, { project: undefined });
@@ -123,7 +123,7 @@ test('demo-embed 项目解析守卫', async (t) => {
  * 单号：REQ-20261107-003。 */
 test('demo-embed 默认注册表路径回退', async (t) => {
   // 输入：未设 ATB_REGISTRY，lite-os homedir 覆盖指向播种的内存主目录注册表
-  const f = await t_openBoard(t, { seed: (seed) => f_seedItem(seed) });
+  const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed) });
   const fakeHome = '/mock/home';
   liteFs.mkdirSync(path.join(fakeHome, '.agent-team-board'), { recursive: true });
   liteFs.writeFileSync(path.join(fakeHome, '.agent-team-board', 'projects.json'),
@@ -151,9 +151,9 @@ test('demo-embed 默认注册表路径回退', async (t) => {
  * 单号：REQ-20261107-003。 */
 test('demo-embed 演示文件守卫链（JSON 形态）', async (t) => {
   // 输入：条目目录内演示文件各形态（非法名 / 缺失 / 越界符号链接 / 自指链接 / 同名目录 / 超限）与 Bug 条目
-  const f = await t_openBoard(t, { seed: (seed) => f_seedItem(seed) });
+  const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed) });
   try {
-    const itemDir = `${t_BOARD_ROOT}/data/requirements/${f_ITEM}`;
+    const itemDir = `${i_BOARD_ROOT}/data/requirements/${f_ITEM}`;
     // 预期 1：条目不存在 404
     const gone = await f_get(f, '/api/item/REQ-20990101-999/demo-embed/ui-demo.html');
     assert.equal(gone.status, 404, '条目不存在应 404');
@@ -194,7 +194,7 @@ test('demo-embed 演示文件守卫链（JSON 形态）', async (t) => {
     assert.equal(big.status, 400, '超上限应 400');
     assert.match(big.json.error, /超过 2MB 上限/, '超限文案应对齐既有口径');
     // 预期 8：Bug 条目同规则（独立 Bug 目录）
-    const bugDir = `${t_BOARD_ROOT}/data/bugs/BUG-20261107-003`;
+    const bugDir = `${i_BOARD_ROOT}/data/bugs/BUG-20261107-003`;
     liteFs.mkdirSync(bugDir, { recursive: true });
     liteFs.writeFileSync(path.join(bugDir, 'ui-demo.html'), f_DEMO_BODY);
     const bug = await f_get(f, '/api/item/BUG-20261107-003/demo-embed/ui-demo.html');
@@ -209,7 +209,7 @@ test('demo-embed 演示文件守卫链（JSON 形态）', async (t) => {
  * 单号：REQ-20261107-003。 */
 test('demo-embed 成功响应与安全头', async (t) => {
   // 输入：演示文件存在的条目，分别以 fetch 预检与 iframe 导航两种 Accept 形态请求
-  const f = await t_openBoard(t, { seed: (seed) => f_seedItem(seed) });
+  const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed) });
   for (const accept of ['*/*', 'text/html,application/xhtml+xml']) {
     const r = await f_get(f, f_URL, { accept });
     // 预期 1：200 + 演示正文（含注入的主题样式，原文完整保留）
@@ -234,7 +234,7 @@ test('demo-embed 成功响应与安全头', async (t) => {
  * fetch 预检形态给 JSON {error}；两形态状态码一致；无 Accept 头按 JSON 形态。
  * 单号：REQ-20261107-003。 */
 test('demo-embed 错误响应双形态', async (t) => {
-  const f = await t_openBoard(t, { seed: (seed) => f_seedItem(seed) });
+  const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed) });
   try {
     // 输入：条目缺失 + 文件缺失两种错误，分别以两种 Accept 形态请求
     for (const pathname of ['/api/item/REQ-20990101-999/demo-embed/ui-demo.html', `/api/item/${f_ITEM}/demo-embed/gone.html`]) {
@@ -270,8 +270,8 @@ test('demo-embed 错误响应双形态', async (t) => {
  * 单号：REQ-20261107-003。 */
 test('demo-embed 回包注入滚动条主题样式', async (t) => {
   // 输入：条目目录内四种演示文档形态（显式 head / 隐式 head 直挂 html / 含 <header> 相似标签 / 无 html-head 片段）
-  const f = await t_openBoard(t, { seed: (seed) => f_seedItem(seed, { demo: false }) });
-  const itemDir = `${t_BOARD_ROOT}/data/requirements/${f_ITEM}`;
+  const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed, { demo: false }) });
+  const itemDir = `${i_BOARD_ROOT}/data/requirements/${f_ITEM}`;
   try {
     // 预期 1：显式 head 形态——注入紧随 `<head>` 开标签之后，演示页自身样式仍可覆盖注入默认值
     const explicit = '<!doctype html><html><head><meta charset="utf-8"><title>t</title><style>body{color:#333}</style></head><body><h1>演示</h1></body></html>';
@@ -331,9 +331,9 @@ test('demo-embed 回包注入滚动条主题样式', async (t) => {
  * 单号：REQ-20261107-003。 */
 test('ui-demo 判定的路由观测面', async (t) => {
   // 输入：条目目录多种形态（缺目录 / 有演示 / 同名目录 / 仅其他文档）
-  const f = await t_openBoard(t, { seed: (seed) => f_seedItem(seed) });
-  const itemDir = `${t_BOARD_ROOT}/data/requirements/${f_ITEM}`;
-  const otherDir = `${t_BOARD_ROOT}/data/requirements/REQ-20261107-004`;
+  const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed) });
+  const itemDir = `${i_BOARD_ROOT}/data/requirements/${f_ITEM}`;
+  const otherDir = `${i_BOARD_ROOT}/data/requirements/REQ-20261107-004`;
   try {
     // 预期 1：条目目录缺失 → 路由 404（判定 false 的观测面）
     const other = await f_get(f, `/api/item/REQ-20261107-004/demo-embed/ui-demo.html`);

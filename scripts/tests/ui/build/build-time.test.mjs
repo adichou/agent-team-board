@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_PROJECT_ROOT, t_BOARD_ROOT, t_boardData, t_item } from '../../lib/lite-board.mjs';
+import { i_openBoard, i_PROJECT_ROOT, i_BOARD_ROOT, i_boardData, i_item } from '../../lib/lite-board.mjs';
 
 /**
  * 场景：需求列表与发布版本时间在三个浏览器本地时区正确展示，跨年、显式偏移及空值可读。
@@ -18,17 +18,17 @@ test('SC-BUILD-TIME-01 三时区跨年偏移与空值页面矩阵', async t => {
     UTC: ['2026-09-28 09:56', '2026-12-31 23:30', '2026-01-01 00:30', '2026-09-28 09:56'],
   };
   const inputs = [...dates, null, undefined, '', 'invalid'];
-  const f = await t_openBoard(t, t_boardData({ items: dates.map((updatedAt, n) => t_item(n + 1, { updatedAt })), seed(fs) {
+  const f = await i_openBoard(t, i_boardData({ items: dates.map((updatedAt, n) => i_item(n + 1, { updatedAt })), seed(fs) {
     for (const [n, updatedAt] of inputs.entries()) {
       const id = `BLD-20261008-${101 + n}`;
-      fs.writeFileSync(`${t_BOARD_ROOT}/runtime/builds/versions/${id}/version.json`, JSON.stringify({ id, name: `时间${n}`, status: 'draft', items: [], updatedAt }));
+      fs.writeFileSync(`${i_BOARD_ROOT}/runtime/builds/versions/${id}/version.json`, JSON.stringify({ id, name: `时间${n}`, status: 'draft', items: [], updatedAt }));
     }
   } }));
   const protocol = await f.context.newCDPSession(f.page);
   try {
     for (const [timezoneId, expected] of Object.entries(times)) {
       await protocol.send('Emulation.setTimezoneOverride', { timezoneId });
-      await f.page.goto(`${new URL(f.page.url()).origin}/?project=${encodeURIComponent(t_PROJECT_ROOT)}`);
+      await f.page.goto(`${new URL(f.page.url()).origin}/?project=${encodeURIComponent(i_PROJECT_ROOT)}`);
       for (let n = 0; n < dates.length; n++) await expect(f.page.locator(`#reqList [data-id="REQ-20261001-${String(n + 1).padStart(3, '0')}"] .m-time`), "SC-BUILD-TIME-01 三时区跨年偏移与空值页面矩阵：f.page.locator(`#reqList [data-id=\"REQ-20261001-${String(n + 1).padStart(3, '0')}\"] .m-time`)").toHaveText(expected[n].slice(5));
       await f.page.getByRole('button', { name: '发布', exact: true }).click();
       for (let n = 0; n < inputs.length; n++) await expect(f.page.locator(`[data-ver-id="BLD-20261008-${101 + n}"]`), "SC-BUILD-TIME-01 三时区跨年偏移与空值页面矩阵：f.page.locator(`[data-ver-id=\"BLD-20261008-${101 + n}\"]`)").toContainText(`更新 ${expected[n] || '—'}`);

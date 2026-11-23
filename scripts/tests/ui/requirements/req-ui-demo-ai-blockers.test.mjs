@@ -11,8 +11,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_boardData, t_item } from '../../lib/lite-board.mjs';
-import { t_openItem, t_drawerTab, t_SEL } from '../../lib/req-selectors.mjs';
+import { i_openBoard, i_boardData, i_item } from '../../lib/lite-board.mjs';
+import { i_openItem, i_drawerTab, i_SEL } from '../../lib/req-selectors.mjs';
 
 const f_REPO_ROOT = path.resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
 const f_DEMO_FILE = path.join(f_REPO_ROOT, 'agent-team-board', 'data', 'requirements', 'REQ-20260916-001', 'ui-demo.html');
@@ -24,7 +24,7 @@ const f_blkBtn = (page, name) => page.locator(`#segBlocker [data-blk="${name}"]`
 const f_flowBtn = (page, name) => page.locator(`#segFlow [data-flow="${name}"]`);
 
 async function f_openDemo(t) {
-  const f = await t_openBoard(t);
+  const f = await i_openBoard(t);
   await f.page.goto(f_demoUrl());
   return f;
 }
@@ -330,11 +330,11 @@ test('SC-REQ-AIBLK-09 窄屏布局', async t => {
 test('SC-REQ-AIBLK-10 README 界面展示节抽屉承接', async t => {
   const readme = readFileSync(path.join(f_REPO_ROOT, 'agent-team-board', 'data', 'requirements', 'REQ-20260916-001', 'README.md'), 'utf8');
   // 输入：以真实 README 内容播种条目并打开看板详情
-  const it = t_item(1, { id: 'REQ-20260916-001', title: 'AI 开发任务概括展示阻塞并集成人工确认与文档自动提交', docs: { 'README.md': readme } });
-  const f = await t_openBoard(t, t_boardData({ items: [it] }));
-  await t_openItem(f, it.id);
-  await f.page.locator(t_drawerTab('README.md')).click();
-  const doc = f.page.locator(t_SEL.docView);
+  const it = i_item(1, { id: 'REQ-20260916-001', title: 'AI 开发任务概括展示阻塞并集成人工确认与文档自动提交', docs: { 'README.md': readme } });
+  const f = await i_openBoard(t, i_boardData({ items: [it] }));
+  await i_openItem(f, it.id);
+  await f.page.locator(i_drawerTab('README.md')).click();
+  const doc = f.page.locator(i_SEL.docView);
   // 预期 1：界面展示节渲染出 ui-demo.html 链接（相对链接可达演示工件）
   await expect(doc.locator('a[href*="ui-demo.html"]').first(), "界面展示节渲染出 ui-demo.html 链接（相对链接可达演示工件）：doc.locator('a[href*=\"ui-demo.html\"]').first()").toBeVisible();
   // 预期 2：三节文字说明与验收标准条目随正文渲染

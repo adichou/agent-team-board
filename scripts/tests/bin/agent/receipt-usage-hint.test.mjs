@@ -5,7 +5,7 @@ import path from 'node:path';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
-import { t_createMockAgent, t_resetHookWorld, t_MOCK_PROJECT_ROOT } from '../../lib/mock-agent.mjs';
+import { i_createMockAgent, i_resetHookWorld, i_MOCK_PROJECT_ROOT } from '../../lib/mock-agent.mjs';
 
 const f_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -17,10 +17,10 @@ const f_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
  */
 test('H4 Skill 回执速查与 CLI 帮助按结果说明必填参数', async () => {
   // 输入：从 CLI 获取真实帮助，核对技能给 Agent 的同一调用约定。
-  t_resetHookWorld();
-  liteProcess.t_mock({ cwd: t_MOCK_PROJECT_ROOT });
+  i_resetHookWorld();
+  liteProcess.t_mock({ cwd: i_MOCK_PROJECT_ROOT });
   try {
-    const result = await t_createMockAgent({ projectRoot: t_MOCK_PROJECT_ROOT }).run(['help']);
+    const result = await i_createMockAgent({ projectRoot: i_MOCK_PROJECT_ROOT }).run(['help']);
     assert.equal(result.code, 0, `CLI 帮助应正常返回：${result.err}`);
     assert.match(result.out, /run receipt <RUN-ID> --result reported --report-ref/, 'CLI 应要求成功回执提供报告引用');
     assert.match(result.out, /run receipt <RUN-ID> --result blocked\|failed --reason/, 'CLI 应要求失败或阻塞回执提供原因');

@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBuild } from '../../lib/lite-build-util.mjs';
+import { i_openBuild } from '../../lib/lite-build-util.mjs';
 
 const f_H1 = 'a'.repeat(40);
 const f_DRAFT = 'BLD-20260921-001';
@@ -48,7 +48,7 @@ async function f_selectVersion(f, id) {
  * 「版本计划 / 分支浏览」导航保留。 单号 REQ-20260921-013（来源 req-20260921-013.test.mjs）。 */
 test('SC-BUILD-VC-01 五步页签名称顺序与外层导航', async t => {
   // 输入：五状态版本进入发布页，选中一个版本后步骤条渲染
-  const f = await t_openBuild(t, { versions: f_VERSIONS });
+  const f = await i_openBuild(t, { versions: f_VERSIONS });
   await f_selectVersion(f, f_DRAFT);
   // 预期 1：五步页签按序渲染，名称为新五步定义
   const steps = await f.page.locator('#buildView .rel-tab[data-step]').evaluateAll(
@@ -68,7 +68,7 @@ test('SC-BUILD-VC-01 五步页签名称顺序与外层导航', async t => {
  * 单号 REQ-20260921-016（来源 req-20260921-016.test.mjs）。 */
 test('SC-BUILD-VC-02 卡片精简与删除键标题行', async t => {
   // 输入：五状态版本进入发布页
-  const f = await t_openBuild(t, { versions: f_VERSIONS });
+  const f = await i_openBuild(t, { versions: f_VERSIONS });
   await f_selectVersion(f, f_DRAFT);
   const list = f.page.locator('#buildView .rel-list');
   // 预期 1：卡片区无四类迁出入口（AI 完善 / 合并 / 创建并预检 / 查看发布记录）
@@ -100,7 +100,7 @@ test('SC-BUILD-VC-02 卡片精简与删除键标题行', async t => {
  * 单号 REQ-20260921-013（来源 req-20260921-013.test.mjs）。 单号 REQ-20260921-016（来源 req-20260921-016.test.mjs）。 */
 test('SC-BUILD-VC-03 概况操作行两键与切步隐藏', async t => {
   // 输入：选中 DRAFT 停在概况步
-  const f = await t_openBuild(t, { versions: f_VERSIONS });
+  const f = await i_openBuild(t, { versions: f_VERSIONS });
   await f_selectVersion(f, f_DRAFT);
   const detail = f.page.locator('#buildView .rel-detail');
   // 预期 1：操作行恰两键，顺序 AI 完善 → 编辑；按钮绑定当前版本
@@ -127,7 +127,7 @@ test('SC-BUILD-VC-03 概况操作行两键与切步隐藏', async t => {
  * 单号 REQ-20260921-013（来源 req-20260921-013.test.mjs）。 单号 REQ-20260921-016（来源 req-20260921-016.test.mjs）。 */
 test('SC-BUILD-VC-04 切换版本换绑与弹窗对单', async t => {
   // 输入：初始选中 DRAFT，切至 MERGED
-  const f = await t_openBuild(t, { versions: f_VERSIONS });
+  const f = await i_openBuild(t, { versions: f_VERSIONS });
   await f_selectVersion(f, f_DRAFT);
   await f_selectVersion(f, f_MERGED);
   const detail = f.page.locator('#buildView .rel-detail');
@@ -154,7 +154,7 @@ test('SC-BUILD-VC-04 切换版本换绑与弹窗对单', async t => {
  * 单号 REQ-20260921-013（来源 req-20260921-013.test.mjs）。 单号 REQ-20260921-016（来源 req-20260921-016.test.mjs）。 */
 test('SC-BUILD-VC-05 已发布锁定与可用态', async t => {
   // 输入：依次选中已正式发布 / 已合并未推送 / draft 版本
-  const f = await t_openBuild(t, { versions: f_VERSIONS });
+  const f = await i_openBuild(t, { versions: f_VERSIONS });
   const detail = f.page.locator('#buildView .rel-detail');
   // 预期 1：已正式发布——AI 完善与编辑双双只读禁用（现行发布锁定只读文案口径）
   await f_selectVersion(f, f_PUSHED);
@@ -177,7 +177,7 @@ test('SC-BUILD-VC-05 已发布锁定与可用态', async t => {
  * 单号 REQ-20260921-013（来源 req-20260921-013.test.mjs）。 单号 REQ-20260921-016（来源 req-20260921-016.test.mjs）。 */
 test('SC-BUILD-VC-06 编辑草稿与 AI 弹窗共存', async t => {
   // 输入：选中 DRAFT，打开就地编辑表单并输入未保存草稿
-  const f = await t_openBuild(t, { versions: f_VERSIONS });
+  const f = await i_openBuild(t, { versions: f_VERSIONS });
   await f_selectVersion(f, f_DRAFT);
   const detail = f.page.locator('#buildView .rel-detail');
   await detail.locator('#bldEditInfo').click();
@@ -209,7 +209,7 @@ test('SC-BUILD-VC-06 编辑草稿与 AI 弹窗共存', async t => {
  * 单号 REQ-20260921-013（来源 req-20260921-013.test.mjs）。 */
 test('SC-BUILD-VC-07 无版本空态引导', async t => {
   // 输入：零版本进入发布页
-  const f = await t_openBuild(t, { versions: [] });
+  const f = await i_openBuild(t, { versions: [] });
   // 预期 1：列表空态引导保留
   await expect(f.page.locator('#buildView'), "列表空态引导保留：f.page.locator('#buildView')").toContainText('暂无版本计划');
   // 预期 2：详情区显示选择引导
@@ -222,7 +222,7 @@ test('SC-BUILD-VC-07 无版本空态引导', async t => {
  * 创建版本表单提供版本号输入。 单号 REQ-20260922-006（来源 req-20260922-006.test.mjs）。 */
 test('SC-BUILD-VC-08 版本号与发布于显示', async t => {
   // 输入：带 version 字段与 releasedAt 的版本（MERGED 已发布时间）
-  const f = await t_openBuild(t, { versions: f_VERSIONS });
+  const f = await i_openBuild(t, { versions: f_VERSIONS });
   await f_selectVersion(f, f_MERGED);
   // 预期 1：MERGED 卡片显示版本号 0.5.1 与「发布于」时间
   const card = f.page.locator(`.rel-card[data-ver-id="${f_MERGED}"]`);

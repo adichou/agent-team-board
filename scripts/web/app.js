@@ -226,6 +226,10 @@ function f_toast(msg, isErr = false, action = null) {
 // 导致整页卡死、轮询停摆。uiConfirm 是异步页面内自绘对话框：返回 Promise<boolean>，
 // 不阻塞事件循环；样式复用 .modal-wrap / .modal / .modal-foot / .btn。
 let confirmActive = null; // 未决确认的收尾函数：同屏互斥，后来者自动取消旧框
+// 代码评审生成中条目（REQ-20261031-001）：忙态进模块级状态——生成期间主轮询会整体重建
+// 抽屉（留痕提交落库 → 提交状态签名变化），忙态只挂在按钮节点上会被重建冲掉，看起来像
+// 提前完成；按条目记录，重建后的按钮渲染据此恢复「评审中…」禁用态。
+const reportGenBusy = new Set();
 function f_uiConfirm({ title, message = '', confirmText = '确定', cancelText = '取消', danger = false } = {}) {
   return new Promise((resolve) => {
     if (confirmActive) confirmActive(false); // 同屏至多一个确认框
@@ -2111,6 +2115,9 @@ function f_renderDrawer() {
       <div class="drawer-actions">
         ${f_drawerNavBtn('prev', f_applicationActions().drawerNeighbors().prev)}
         <div class="drawer-actions-center">
+          ${im.developing && it.agentCompletedAt // REQ-20261031-001：测试报告按钮仅待测试条目（开发中且 Agent 已上报）出现
+            ? `<button type="button" class="btn accent" data-report-gen${reportGenBusy.has(it.id) ? ' disabled' : ''} title="代码评审（生成评审报告：用例统计 + 覆盖率 + 代码变更）">${reportGenBusy.has(it.id) ? '评审中…' : '代码评审'}</button>`
+            : ''}
           ${f_drawerActionsButtonHtml(it) || '<span class="muted" style="font-size:12px">—</span>'}
           <span class="drawer-nav-pos">${f_applicationActions().drawerNeighbors().idx + 1} / ${f_applicationActions().drawerNeighbors().total}</span>
         </div>
@@ -2169,13 +2176,37 @@ function f_renderDrawer() {
     b.addEventListener('click', () => f_applicationActions().app.gotoRuns('refine'));
   }
   f_bindBatchSettings(drawer, it);
+  // REQ-20261031-001：基本信息「测试」按钮——一键生成测试报告（开发代码变更 + 覆盖率），
+  // 完成后切到「代码评审」页签（仅当仍停留本条目详情——生成耗时长，中途可能已切换条目）。
+  // 忙态进 reportGenBusy 模块状态：生成期间主轮询（留痕提交 → 提交状态签名变化）会整体重建
+  // 抽屉，忙态只写在按钮节点上会被重建冲掉，用户误以为提前完成；重建后的按钮按 reportGenBusy
+  // 渲染恢复「评审中…」禁用态，收尾经实时查询更新活按钮（闭包内旧节点可能已脱离文档）。
+  drawer.querySelector('[data-report-gen]')?.addEventListener('click', async () => {
+    if (reportGenBusy.has(it.id)) return; // 生成中防重复点击（忙态随抽屉重建保留）
+    reportGenBusy.add(it.id);
+    const f_setBusy = (on) => {
+      const live = f_$('#drawer')?.querySelector('[data-report-gen]');
+      if (live && state.drawer.id === it.id) { live.disabled = on; live.textContent = on ? '评审中…' : '代码评审'; }
+    };
+    f_setBusy(true);
+    try {
+      const result = await window.ATBActions.items.generateItemReport({ state }, it.id);
+      if (result?.coverage?.status === 'failed') f_toast(`覆盖率生成失败：${result.coverage.error || '未知原因'}`, true);
+      if (state.drawer.id === it.id) f_activateDrawerTab('coverage');
+    } catch (e) {
+      f_toast(`生成失败：${e.message}`, true);
+    } finally {
+      reportGenBusy.delete(it.id);
+      f_setBusy(false);
+    }
+  });
   if (!HIDDEN_VIEWS.has('oncall')) f_bindReqDiscussions(it);
   if (!HIDDEN_VIEWS.has('oncall') && im.isRequirement) window.pkg_ATBReqDisc?.mount(it.id, state.project);
   f_syncAcceptance();
   // REQ-20261107-001：覆盖率页签随抽屉重建自装载——提交状态轮询（refreshCommitStatus）等
   // 路径会整体重建抽屉，报告页签不恢复即空白（生成完成 ≤2s 内恰有一次此类重建）；
   // 传入重建前滚动位置，报告为异步渲染，装载完成后恢复（此处先行恢复会被短占位截断）。
-  if (state.drawer.tab === 'coverage') f_renderCoveragePane(restoreScroll);
+  if (state.drawer.tab === 'coverage') f_renderCoveragePane(restoreScroll); // REQ-20261031-001：测试报告两块自装载
   const body = drawer.querySelector('.drawer-body');
   if (body && restoreScroll) body.scrollTop = restoreScroll; // 同步内容即时恢复（异步页签由装载函数补齐）
 }
@@ -4450,10 +4481,23 @@ function f_showUiDemoFrame(url) {
 //（复用文档页签渲染管线，含 md-rich 增强）或显示空态指引，头部「生成覆盖率报告」工具栏由
 // case-ref 增强层挂载；不走文档缓存，重新生成后重读重渲染。restoreScroll 为抽屉重建前
 // 滚动位置（renderDrawer 传入）：报告异步渲染，装载完成后恢复，重建不把视图拽回顶部。
+// REQ-20261031-001：页签升级为「评审报告」两块——第一块测试用例评审（先统计、后覆盖率
+// 情况，沿用覆盖率报告展示），第二块代码变更评审（dev-changes.md，基本信息「代码评审」
+// 按钮生成；按文档端点读取，未生成给空态指引）。两块均为可折叠 details（默认展开）。
 function f_renderCoveragePane(restoreScroll = 0) {
   const view = f_$('#docView');
   if (!view) return;
-  globalThis.ATBCaseRef?.enhanceCoverage(view, {
+  view.innerHTML = `
+    <details class="report-block" data-report-block="runs" open>
+      <summary>测试用例评审</summary>
+      <div class="block-body" data-report-runs-host></div>
+    </details>
+    <details class="report-block" data-report-block="changes" open>
+      <summary>代码变更评审</summary>
+      <div class="block-body" data-report-changes-host><p class="muted" data-dev-changes-loading="1">正在加载代码变更评审…</p></div>
+    </details>`;
+  const runsHost = view.querySelector('[data-report-runs-host]');
+  globalThis.ATBCaseRef?.enhanceCoverage(runsHost, {
     project: state.project,
     item: state.drawer.id,
     restoreScroll,
@@ -4462,6 +4506,228 @@ function f_renderCoveragePane(restoreScroll = 0) {
       globalThis.ATBMdRich?.enhance(target);
     },
   });
+  f_loadDevChangesPane(view.querySelector('[data-report-changes-host]'), restoreScroll);
+}
+
+// REQ-20261031-001：开发代码变更块装载——读 dev-changes.md，解析末尾 dev-changes-json 围栏，
+// 渲染聚合摘要行（分类 · 数量 + 「详情」弹提示框展示变更内容）；未生成给空态指引。
+// restoreScroll：两块异步渲染存在时序差，本块渲染落定后再做一次抽屉保位。
+async function f_loadDevChangesPane(host, restoreScroll = 0) {
+  if (!host) return;
+  const q = new URLSearchParams({ project: state.project || '' });
+  let content = null;
+  try {
+    const r = await fetch(`/api/item/${encodeURIComponent(state.drawer.id)}/doc/dev-changes.md?${q}`, { cache: 'no-store' });
+    if (r.ok) {
+      const body = await r.json().catch(() => ({}));
+      content = typeof body.content === 'string' ? body.content : null;
+    }
+  } catch (error) {
+    content = null; // 显式预期失败：读取异常按未生成处理，页面回退到空态指引
+  }
+  if (!host.isConnected) return;
+  const fence = content == null ? null : /```dev-changes-json[ \t]*\n([\s\S]*?)```/.exec(content);
+  let payload = null;
+  if (fence) { try { payload = JSON.parse(fence[1]); } catch (error) { payload = null; } }
+  if (!payload) {
+    host.innerHTML = '<p class="muted" data-dev-changes-empty="1">尚未生成开发代码变更，点击基本信息「测试」按钮生成。</p>';
+  } else {
+    const f_cat = (label, count, lines, groups = null, notice = '') => ({ label, count, lines: lines.filter(Boolean), groups, notice });
+    // 私有：测试用例变更左右两栏条目（同配置弹层）——左栏按文件净状态三组（A/M/D）列测试
+    // 文件（次文本为彩色用例计数 +N −M），右栏为选中文件的用例标题增删（绿增/红删）；修改
+    // 组无标题变化时给「（用例标题无变化）」注，新增/删除组给「（无用例标题变更）」注
+    //（删除多为工具文件或本单内先建后删，无标题对比意义）；旧围栏无 status 按修改归组。
+    const f_testsSplit = (list) => ({
+      titles: { A: '新增', M: '修改', D: '删除' },
+      items: list.map((t) => ({
+        label: t.path,
+        status: t.status || 'M',
+        subHtml: `（<span class="case-tips-cadd">+${t.added.length}</span> <span class="case-tips-cdel">−${t.removed.length}</span>）`,
+        rows: [
+          ...t.added.map((n) => ({ kind: 'add', text: n })),
+          ...t.removed.map((n) => ({ kind: 'del', text: n })),
+        ],
+        emptyNote: (t.status || 'M') === 'M' ? '（用例标题无变化）' : '（无用例标题变更）',
+        copyTitle: `【测试用例变更】${t.path} （+${t.added.length} −${t.removed.length}）`,
+        copyLines: [...t.added.map((n) => `+ ${n}`), ...t.removed.map((n) => `− ${n}`)],
+      })),
+    });
+    // 私有：公开接口按导出（函数/变量）粒度三组拆分——修改 = 同名导出声明片段前后不同。
+    // ⚠ 提示按动作 × 入口定义配置（external）判定：新增不在入口集合（external === false）
+    // → 非外部接口定义（新增对外面应入入口或加内部前缀）；修改/删除在入口集合 → 外部接口
+    // 变更（影响调用方）；入口内正常新增与入口外内部改动不提示，入口外删除不入删除组。
+    // 旧围栏无 external 字段视为在入口集合（新增不误报）。
+    const f_apiGroups = (list) => [
+      { title: '新增接口', lines: list.flatMap((x) => x.added.map((n) => `- ${n}（${x.path}）${x.external === false ? ' ⚠ 非外部接口定义' : ''}`)) },
+      { title: '修改接口', lines: list.flatMap((x) => (x.changed || []).map((n) => `- ${n}（${x.path}）${x.external !== false ? ' ⚠ 外部接口变更' : ''}`)) },
+      { title: '删除接口', lines: list.flatMap((x) => (x.external === false ? [] : x.removed).map((n) => `- ${n}（${x.path}） ⚠ 外部接口变更`)) },
+    ];
+    const f_apiCount = (list, key) => list.reduce((s, x) => s + (x[key] || []).length, 0);
+    const f_apiDelCount = (list) => list.reduce((s, x) => s + (x.external === false ? 0 : x.removed.length), 0);
+    // 汇总警示：入口外新增 + 入口内修改/删除两段分列，均非零才成句
+    const f_apiNotice = (list) => {
+      const addedOut = list.reduce((s, x) => s + (x.external === false ? x.added.length : 0), 0);
+      const touchedIn = list.reduce((s, x) => s + (x.external === false ? 0 : (x.changed || []).length + x.removed.length), 0);
+      const parts = [];
+      if (addedOut) parts.push(`${addedOut} 个新增接口不在外部接口定义中`);
+      if (touchedIn) parts.push(`${touchedIn} 处修改/删除为外部接口变更（影响调用方）`);
+      return parts.length ? `其中 ${parts.join('，')}，建议评审关注接口归属与调用方影响` : '';
+    };
+    // 私有：左右两栏弹层条目构造——配置变更（文件 × 行级增删；package.json 依赖明细并入为
+    // 特殊项，用户口径：依赖变更合并到配置变更）：split 结构 { titles（A/M/D 组名）, items
+    //（label 主文本 / subHtml 次文本 HTML / status / rows 右栏 dv 行 / emptyNote 空态注 /
+    // copyTitle + copyLines 单项复制纯文本） }。
+    const f_depsItem = (deps) => (deps.added.length || deps.changed.length || deps.removed.length ? {
+      label: 'package.json',
+      status: 'M',
+      subHtml: `（<span class="case-tips-cadd">新增 ${deps.added.length}</span> · <span class="case-tips-count mid">变更 ${deps.changed.length}</span> · <span class="case-tips-cdel">移除 ${deps.removed.length}</span>）`,
+      rows: [
+        ...deps.added.map((d) => ({ kind: 'add', text: `${d.name}@${d.version}（${d.section}）` })),
+        ...deps.changed.flatMap((d) => [
+          { kind: 'del', text: `${d.name}@${d.from}（${d.section}）` },
+          { kind: 'add', text: `${d.name}@${d.to}（${d.section}）` },
+        ]),
+        ...deps.removed.map((d) => ({ kind: 'del', text: `${d.name}@${d.version}（${d.section}）` })),
+      ],
+      emptyNote: '（无依赖增删）',
+      copyTitle: `【配置变更】package.json 依赖（新增 ${deps.added.length} · 变更 ${deps.changed.length} · 移除 ${deps.removed.length}）`,
+      copyLines: [
+        ...deps.added.map((d) => `+ ${d.name}@${d.version}（${d.section}）`),
+        ...deps.changed.flatMap((d) => [`− ${d.name}@${d.from}（${d.section}）`, `+ ${d.name}@${d.to}（${d.section}）`]),
+        ...deps.removed.map((d) => `− ${d.name}@${d.version}（${d.section}）`),
+      ],
+    } : null);
+    const f_configSplit = (list, deps) => ({
+      titles: { A: '新增', M: '修改', D: '删除' },
+      items: [
+        ...list.map((c) => {
+          const plus = c.added.length + c.addedOmitted, minus = c.removed.length + c.removedOmitted;
+          return {
+            label: c.path,
+            status: c.status || 'M',
+            subHtml: `（<span class="case-tips-cadd">+${plus}</span> <span class="case-tips-cdel">−${minus}</span>）`,
+            rows: [
+              ...c.added.map((l) => ({ kind: 'add', text: l })),
+              ...c.removed.map((l) => ({ kind: 'del', text: l })),
+              ...(c.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${c.addedOmitted} 行省略）` }] : []),
+              ...(c.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${c.removedOmitted} 行省略）` }] : []),
+            ],
+            copyTitle: `【配置变更】${c.path} （+${plus} −${minus}）`,
+            copyLines: [
+              ...c.added.map((l) => `+ ${l}`),
+              ...c.removed.map((l) => `− ${l}`),
+              ...(c.addedOmitted ? [`…（新增另有 ${c.addedOmitted} 行省略）`] : []),
+              ...(c.removedOmitted ? [`…（移除另有 ${c.removedOmitted} 行省略）`] : []),
+            ],
+          };
+        }),
+        f_depsItem(deps),
+      ].filter(Boolean),
+    });
+    const rows = [
+      { ...f_cat('配置变更', `${payload.config.length + (f_depsItem(payload.deps) ? 1 : 0)} 个文件`, []), split: f_configSplit(payload.config, payload.deps) },
+      { ...f_cat('测试用例变更', `${payload.tests.length} 个文件`, []), split: f_testsSplit(payload.tests) },
+      f_cat('公开接口变更', `新增 ${f_apiCount(payload.api, 'added')} · 修改 ${f_apiCount(payload.api, 'changed')} · 删除 ${f_apiDelCount(payload.api)}`, [], f_apiGroups(payload.api), f_apiNotice(payload.api)),
+      f_cat('其它代码变更', `${payload.other.length} 个文件`, payload.other.map((p) => `- ${p}`)),
+      f_cat('排除的分析/文档轮提交', `${payload.excludedCommits.length} 条`, payload.excludedCommits.map((s) => `- ${s}`)),
+    ];
+    host.innerHTML = `<div class="report-list">${rows.map((r, i) => `<div class="report-row"><span>${f_esc(r.label)} <span class="muted">· ${f_esc(r.count)}</span></span>${(r.lines.length || (r.groups && r.groups.some((g) => g.lines.length)) || (r.split && r.split.items.length)) ? `<button type="button" class="btn small" data-report-tips="${i}">详情</button>` : ''}</div>`).join('')}</div>`;
+    for (const [i, row] of rows.entries()) {
+      host.querySelector(`[data-report-tips="${i}"]`)?.addEventListener('click', () => f_openDevChangesTips(row));
+    }
+  }
+  const scroller = host.closest('.drawer-body');
+  if (scroller && restoreScroll) scroller.scrollTop = restoreScroll;
+}
+
+// REQ-20261031-001：开发代码变更「详情」弹提示框——复用 case-tips 弹窗样式，展示该分类的
+// 聚合变更内容。配置变更走左右两栏（左：按新增/修改/删除分组的文件统计清单，可点选；右：
+// 选中文件的行级增删详情，点左侧文件即刷新，默认选首文件，右栏头部带单文件「复制」）；
+// 其余分类：⚠ 标注以 warn 色徽标显著高亮（行文本转义后仅注入固定徽标标签），分组各带独立
+// 「复制」（复制该组全文），平铺分类保留单个「复制内容」；f_copyPlain 剪贴板优先 +
+// execCommand 降级，结果 toast 反馈；关闭按钮沿用 icon-btn ✕ 图标口径，遮罩点击均可关闭。
+function f_openDevChangesTips(row) {
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-wrap confirm-wrap case-tips-overlay';
+  const f_decorate = (escaped) => escaped.replace(/(⚠ (?:非外部接口定义|外部接口变更))/g, '<span class="case-tips-flag">$1</span>');
+  const noticeHtml = row.notice ? `<div class="case-tips-warn">⚠ ${f_esc(row.notice)}</div>` : '';
+  // git diff 配色（用户口径）：行级 +/− 用 --dv-add-*/--dv-del-* 既有 diff 色板；组计数与文件
+  // +N −M 计数按 新增绿(ok) / 修改橙(inprogress) / 删除红(warn) 标识（标题前缀定色）
+  const f_groupTone = (title) => (/^新增/.test(title) ? 'ok' : (/^(修改|变更)/.test(title) ? 'mid' : (/^(删除|移除)/.test(title) ? 'warn' : '')));
+  let bodyHtml;
+  // 私有：dv 行渲染（add 绿 / del 红 / note 灰注）——左右两栏右栏与单栏详情共用
+  const f_dvRows = (rows) => rows.map((r) => {
+    if (r.kind === 'add') return `<div class="dv-line add"><span class="dv-sign">+</span><span class="dv-text">${f_esc(r.text)}</span></div>`;
+    if (r.kind === 'del') return `<div class="dv-line del"><span class="dv-sign">−</span><span class="dv-text">${f_esc(r.text)}</span></div>`;
+    return `<div class="dv-line note">${f_esc(r.text)}</div>`;
+  }).join('');
+  if (row.split) {
+    // 左栏：按状态三组的统计清单（可点选按钮，默认首项选中；组名随分类：配置 新增/修改/删除、
+    // 依赖 新增/变更/移除），右栏：详情宿主
+    const { titles, items } = row.split;
+    const leftParts = [];
+    for (const key of ['A', 'M', 'D']) {
+      const title = titles[key];
+      const groupIdx = items.map((it, i) => [it, i]).filter(([it]) => (it.status || 'M') === key);
+      leftParts.push(`<div class="case-tips-sec">${title}<span class="case-tips-count ${f_groupTone(title)}">（${groupIdx.length}）</span></div>`);
+      leftParts.push(groupIdx.length
+        ? groupIdx.map(([it, i]) => `<button type="button" class="case-tips-file" data-split-file="${i}">${f_esc(it.label)}<span class="muted"> ${it.subHtml || ''}</span></button>`).join('')
+        : '<div class="muted case-tips-empty">（无）</div>');
+    }
+    bodyHtml = `${noticeHtml}<div class="case-tips-split"><div class="case-tips-split-left">${leftParts.join('')}</div><div class="case-tips-split-right" data-split-detail></div></div>`;
+  } else {
+    bodyHtml = `${noticeHtml}${row.groups
+      ? row.groups.map((g) => `<div class="case-tips-sec"><span>${f_esc(g.title)}<span class="case-tips-count ${f_groupTone(g.title)}">（${g.lines.length}）</span></span><button type="button" class="btn small" data-tips-copy="${f_esc(g.title)}">复制</button></div><pre class="case-tips-pre">${f_decorate(f_esc(g.lines.join('\n'))) || '（无）'}</pre>`).join('')
+      : `<pre class="case-tips-pre">${f_esc(row.lines.join('\n'))}</pre>`}`;
+  }
+  const headHtml = (row.groups || row.split)
+    ? `<span>${f_esc(row.label)} · 变更明细</span><button type="button" class="icon-btn close" title="关闭" aria-label="关闭">✕</button>`
+    : `<span>${f_esc(row.label)} · 变更明细</span><span class="case-tips-actions"><button type="button" class="btn small" data-tips-copy>复制内容</button><button type="button" class="icon-btn close" title="关闭" aria-label="关闭">✕</button></span>`;
+  overlay.innerHTML = `<div class="modal case-tips${row.split ? ' case-tips-wide' : ''}" role="dialog" aria-modal="true">
+    <div class="confirm-title case-tips-head">${headHtml}</div>
+    <div class="modal-body case-tips-body">${bodyHtml}</div>
+  </div>`;
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+  overlay.querySelector('.close').addEventListener('click', () => overlay.remove());
+  if (row.split) {
+    // 右栏详情渲染：选中项的 dv 行（add 绿 / del 红 / note 灰注，配置行级增删与依赖版本/区块
+    // 同构），头部带单项「复制」
+    const detailHost = overlay.querySelector('[data-split-detail]');
+    const f_renderDetail = (i) => {
+      const it = row.split.items[i];
+      if (!it) { detailHost.innerHTML = '<p class="muted">左侧暂无变更项</p>'; return; }
+      detailHost.innerHTML = `<div class="case-tips-sec"><span class="case-tips-file-title">${f_esc(it.label)}<span class="muted"> ${it.subHtml || ''}</span></span><button type="button" class="btn small" data-split-copy>复制</button></div><div class="case-tips-pre case-tips-dv">${f_dvRows(it.rows) || `<div class="dv-line note">${f_esc(it.emptyNote || '（无行级变更）')}</div>`}</div>`;
+      detailHost.querySelector('[data-split-copy]')?.addEventListener('click', async () => {
+        const ok = await f_copyPlain([it.copyTitle, ...it.copyLines].join('\n'));
+        f_toast(ok ? '已复制，可粘贴给 Agent 进一步处理' : '复制失败', !ok);
+      });
+    };
+    const files = [...overlay.querySelectorAll('[data-split-file]')];
+    // 默认选中 DOM 首个按钮（首个可见分组的首项），与初始右栏渲染一致
+    if (files.length) files[0].classList.add('active');
+    f_renderDetail(files.length ? Number(files[0].dataset.splitFile) : -1);
+    for (const b of files) {
+      b.addEventListener('click', () => {
+        files.forEach((x) => x.classList.toggle('active', x === b));
+        f_renderDetail(Number(b.dataset.splitFile));
+      });
+    }
+  }
+  overlay.querySelectorAll('[data-tips-copy]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const lines = [`【${row.label}】`];
+      if (row.groups) {
+        const g = row.groups.find((x) => x.title === btn.dataset.tipsCopy);
+        lines.push(`${g.title}（${g.lines.length}）`, ...(g.lines.length ? g.lines : ['（无）']));
+      } else {
+        if (row.notice) lines.push(`⚠ ${row.notice}`);
+        lines.push(...(row.lines.length ? row.lines : ['（无）']));
+      }
+      const ok = await f_copyPlain(lines.join('\n'));
+      f_toast(ok ? '已复制，可粘贴给 Agent 进一步处理' : '复制失败', !ok);
+    });
+  });
+  document.body.appendChild(overlay);
 }
 
 function f_showUiDemoFailed(message) {

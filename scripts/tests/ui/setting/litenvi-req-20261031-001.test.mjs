@@ -1,10 +1,10 @@
 // 项目清单推导 litenvi 引入状态（REQ-20261031-001 去配置化）：Agent 经真实 CLI 创建、领取分析和开发任务并读取提示词。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { t_openBoard, t_boardData, t_item, t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
-import { t_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_openBoard, i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
-const f_agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
+const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 
 // 私有：Node 清单形态——dependencies / devDependencies 是否声明 litenvi-node。
 const f_nodeManifest = (deps, devDeps) => JSON.stringify({
@@ -31,10 +31,10 @@ test('SC-LITENVI-01 清单依赖推导引入状态', async function testLitenviM
   ];
   for (const [label, manifest, expected] of cases) {
     // 输入：按声明形态装配清单后经真实 CLI 创建分析任务。
-    const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' })], seed(fs) {
-      fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, manifest);
+    const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' })], seed(fs) {
+      fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, manifest);
     } }));
-    const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
+    const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
     const analysis = await agent.json(['refine', 'create']);
     // 预期 1：声明即开启——策略注入且指明 Node 库；未声明即关闭——提示词不出现 litenvi。
     if (expected) {
@@ -55,8 +55,8 @@ test('SC-LITENVI-01 清单依赖推导引入状态', async function testLitenviM
 test('SC-LITENVI-02 Node 分析与开发提示词贯通', async function testNodeLitenviWorkflow(t) {
   // 输入：真实 CLI 驱动需求分析与独立 Bug 开发。
   const bugId = 'BUG-20261001-002';
-  const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' }), t_item(2, { id: bugId, type: 'bug', status: 'planned' })], seed(fs) {
-    fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, f_nodeManifest({ 'litenvi-node': '^1.0.0' }));
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' }), i_item(2, { id: bugId, type: 'bug', status: 'planned' })], seed(fs) {
+    fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, f_nodeManifest({ 'litenvi-node': '^1.0.0' }));
   } }));
   const analysis = await f_agent.json(['refine', 'create']);
   const analysisRun = await f_agent.json(['refine', 'next', '--by', 'litenvi-analysis']);
@@ -87,14 +87,14 @@ test('SC-LITENVI-02 Node 分析与开发提示词贯通', async function testNod
 test('SC-LITENVI-03 Swift 清单声明与无清单项目', async function testLitenviStackSelection(t) {
   // 输入：三个独立的内存项目世界。
   for (const marker of ['Package.swift', 'App.xcodeproj', null]) {
-    const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' })], seed(fs) {
-      if (marker === 'Package.swift') fs.writeFileSync(`${t_PROJECT_ROOT}/Package.swift`, f_swiftManifest);
+    const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' })], seed(fs) {
+      if (marker === 'Package.swift') fs.writeFileSync(`${i_PROJECT_ROOT}/Package.swift`, f_swiftManifest);
       if (marker === 'App.xcodeproj') {
-        fs.mkdirSync(`${t_PROJECT_ROOT}/App.xcodeproj`);
-        fs.writeFileSync(`${t_PROJECT_ROOT}/Package.swift`, f_swiftManifest);
+        fs.mkdirSync(`${i_PROJECT_ROOT}/App.xcodeproj`);
+        fs.writeFileSync(`${i_PROJECT_ROOT}/Package.swift`, f_swiftManifest);
       }
     } }));
-    const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
+    const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
     const analysis = await agent.json(['refine', 'create']);
     // 预期 1：Swift 清单声明决定实际依赖，不写死开发机路径。
     if (marker) {
@@ -117,10 +117,10 @@ test('SC-LITENVI-03 Swift 清单声明与无清单项目', async function testLi
 test('SC-LITENVI-04 未引入时保持原提示词并指向项目配置', async function testLitenviDisabledCompatibility(t) {
   // 输入：两种未引入形态——清单无 litenvi 依赖、无清单文件。
   for (const withManifest of [true, false]) {
-    const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' }), t_item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed(fs) {
-      if (withManifest) fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, f_nodeManifest({ express: '^4.0.0' }));
+    const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' }), i_item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed(fs) {
+      if (withManifest) fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, f_nodeManifest({ express: '^4.0.0' }));
     } }));
-    const agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
+    const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
     const analysis = await agent.json(['refine', 'create']);
     const development = await agent.json(['batch', 'create']);
     // 预期 1：未引入时不注入 litenvi 要求，保留原分析文档范围。
@@ -144,18 +144,18 @@ test('SC-LITENVI-04 未引入时保持原提示词并指向项目配置', async 
  */
 test('SC-LITENVI-05 任务策略快照不受后续清单变化影响', async function testLitenviTaskPolicySnapshot(t) {
   // 输入：任务创建后再从清单移除 litenvi 依赖。
-  const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' }), t_item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed(fs) {
-    fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, f_nodeManifest({ 'litenvi-node': '^1.0.0' }));
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' }), i_item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed(fs) {
+    fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, f_nodeManifest({ 'litenvi-node': '^1.0.0' }));
   } }));
   await f_agent.json(['refine', 'create']);
   await f_agent.json(['batch', 'create']);
-  f.environment.fs.writeTextFile(`${t_PROJECT_ROOT}/package.json`, f_nodeManifest({ express: '^4.0.0' }));
+  f.environment.fs.writeTextFile(`${i_PROJECT_ROOT}/package.json`, f_nodeManifest({ express: '^4.0.0' }));
   const analysis = await f_agent.json(['refine', 'next', '--by', 'snapshot-analysis']);
   const development = await f_agent.json(['batch', 'next', '--by', 'snapshot-development']);
   // 预期 1：任务冻结策略与创建时保持一致。
   assert.match(analysis.testingInstructions, /可执行.*Blackbox/, '已创建分析任务不能丢失 Blackbox 用例要求');
   assert.match(f.environment.fs.readTextFile(development.workerSpec), /lint 静态扫描.*本需求或 Bug/, '已创建开发任务应保持本单测试目标');
-  assert.doesNotMatch(f.environment.fs.readTextFile(`${t_PROJECT_ROOT}/package.json`), /litenvi/, '清单实际已移除依赖，任务仍沿用原快照');
+  assert.doesNotMatch(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/package.json`), /litenvi/, '清单实际已移除依赖，任务仍沿用原快照');
 });
 
 /**
@@ -166,9 +166,9 @@ test('SC-LITENVI-05 任务策略快照不受后续清单变化影响', async fun
  */
 test('SC-LITENVI-06 混合技术栈分别引入对应依赖', async function testLitenviMixedStacks(t) {
   // 输入：同时具有两个技术栈清单的项目。
-  const f = await t_openBoard(t, t_boardData({ items: [t_item(1, { status: 'accepted' })], seed(fs) {
-    fs.writeFileSync(`${t_PROJECT_ROOT}/package.json`, f_nodeManifest({ 'litenvi-node': '^1.0.0' }));
-    fs.writeFileSync(`${t_PROJECT_ROOT}/Package.swift`, f_swiftManifest);
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' })], seed(fs) {
+    fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, f_nodeManifest({ 'litenvi-node': '^1.0.0' }));
+    fs.writeFileSync(`${i_PROJECT_ROOT}/Package.swift`, f_swiftManifest);
   } }));
   const analysis = await f_agent.json(['refine', 'create']);
   // 预期 1：保留两个技术栈的依赖要求。

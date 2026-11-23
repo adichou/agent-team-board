@@ -15,6 +15,7 @@ import { i_dataDirFrom, i_resolveItemDir } from './core.mjs';
 import { i_resolveCaseRef } from './case-source.mjs';
 import { i_runCase } from './case-run.mjs';
 import { i_runCoverage } from './case-coverage.mjs';
+import { i_runDevChanges } from './case-dev-changes.mjs';
 
 const f_REGISTRY_PATH = () => process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
 
@@ -54,7 +55,7 @@ function f_resolveProject(u) {
 }
 
 export async function i_handleCaseApiRoutes(req, res, u, pathname) {
-  if (pathname !== '/api/testing/case-source' && pathname !== '/api/testing/case-run' && pathname !== '/api/testing/case-coverage') return false;
+  if (pathname !== '/api/testing/case-source' && pathname !== '/api/testing/case-run' && pathname !== '/api/testing/case-coverage' && pathname !== '/api/testing/case-report') return false;
   try {
     if (req.method === 'GET' && pathname === '/api/testing/case-source') {
       const root = f_resolveProject(u);
@@ -100,6 +101,28 @@ export async function i_handleCaseApiRoutes(req, res, u, pathname) {
       const { dir: itemDir } = i_resolveItemDir(dataDir, body.item); // 非法编号 / 不存在在此抛错（400）
       const result = await i_runCoverage({ root, itemDir, itemId: body.item });
       f_sendJson(res, 200, result);
+      return true;
+    }
+    // REQ-20261031-001 测试报告一键生成：先出开发代码变更（快，纯 git 分析），再跑覆盖率
+    //（慢，整体测试运行）；覆盖率失败不吞掉变更报告结果（两块独立返回）。
+    if (req.method === 'POST' && pathname === '/api/testing/case-report') {
+      const root = f_resolveProject(u);
+      const body = await f_readJsonBody(req);
+      if (!body || typeof body.item !== 'string' || !body.item) {
+        f_sendJson(res, 400, { error: '缺少 item 参数' });
+        return true;
+      }
+      const dataDir = i_dataDirFrom(root);
+      if (!dataDir) throw new Error('项目尚未初始化看板数据目录');
+      const { dir: itemDir } = i_resolveItemDir(dataDir, body.item);
+      const changes = await i_runDevChanges({ root, itemDir, itemId: body.item });
+      let coverage = null;
+      try {
+        coverage = await i_runCoverage({ root, itemDir, itemId: body.item });
+      } catch (e) {
+        coverage = { status: 'failed', error: f_errorText(e) };
+      }
+      f_sendJson(res, 200, { changes, coverage });
       return true;
     }
     return false;

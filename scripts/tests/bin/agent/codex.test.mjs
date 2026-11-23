@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import path from 'node:path';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
-import { t_hookPluginRoot, t_MOCK_PROJECT_ROOT, t_resetHookWorld, t_seedStatusFile } from '../../lib/mock-agent.mjs';
+import { i_hookPluginRoot, i_MOCK_PROJECT_ROOT, i_resetHookWorld, i_seedStatusFile } from '../../lib/mock-agent.mjs';
 
 /**
  * 场景：Codex 发布配置中的 Write hook 通过声明命令执行守卫，阻止状态直写。
@@ -19,14 +19,14 @@ test('Codex command hook 按配置执行守卫并拦截状态直写', async () =
   assert.equal(handler.type, 'command', 'Codex 应使用 command 型 hook');
   assert.match(handler.command, /^node "\$PLUGIN_ROOT\/scripts\/state-guard\.mjs" file$/, 'command 应声明插件根下的 Node 守卫与 file 模式');
   const parts = handler.command.match(/^node "([^"]+)" (file|bash)$/);
-  t_resetHookWorld();
+  i_resetHookWorld();
   const original = '{"status":"in-progress"}';
-  t_seedStatusFile('REQ-20261117-001.json', original);
-  const target = path.join(t_MOCK_PROJECT_ROOT, 'agent-team-board/runtime/status/REQ-20261117-001.json');
+  i_seedStatusFile('REQ-20261117-001.json', original);
+  const target = path.join(i_MOCK_PROJECT_ROOT, 'agent-team-board/runtime/status/REQ-20261117-001.json');
   try {
-    const child = liteChildProcess.spawn('node', [parts[1].replace('$PLUGIN_ROOT', t_hookPluginRoot()), parts[2]], {
-      cwd: t_MOCK_PROJECT_ROOT,
-      input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Write', cwd: t_MOCK_PROJECT_ROOT, tool_input: { file_path: target, content: '{"status":"done"}' } }),
+    const child = liteChildProcess.spawn('node', [parts[1].replace('$PLUGIN_ROOT', i_hookPluginRoot()), parts[2]], {
+      cwd: i_MOCK_PROJECT_ROOT,
+      input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Write', cwd: i_MOCK_PROJECT_ROOT, tool_input: { file_path: target, content: '{"status":"done"}' } }),
     });
     let stderr = '';
     child.stderr.on('data', chunk => { stderr += chunk; });

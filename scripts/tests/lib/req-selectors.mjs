@@ -2,7 +2,7 @@
 //（openReqBoard/itemDirectory/readState/readItems）留在 req-util.mjs。
 import { expect } from '@playwright/test';
 
-export const t_SEL = {
+export const i_SEL = {
   // 全局反馈
   toast: '#toast',
   toastAction: '#toast .toast-act',
@@ -141,45 +141,45 @@ export const t_SEL = {
 };
 
 /** 详情抽屉文档页签选择器。 */
-export const t_drawerTab = name => `#drawer [data-tab="${name}"]`;
+export const i_drawerTab = name => `#drawer [data-tab="${name}"]`;
 
 /** 详情抽屉跳转入口选择器（如下属 Bug、完善徽标）。 */
-export const t_drawerGoto = id => `#drawer [data-goto="${id}"]`;
+export const i_drawerGoto = id => `#drawer [data-goto="${id}"]`;
 
 /** 详情抽屉状态操作按钮选择器（如 accepted/planned/submitted/done/in-progress）。 */
-export const t_drawerAct = status => `#drawer [data-act="${status}"]`;
+export const i_drawerAct = status => `#drawer [data-act="${status}"]`;
 
 /** 依赖候选列表中指定条目的复选框选择器。 */
-export const t_depOption = id => `#depList input[value="${id}"]`;
+export const i_depOption = id => `#depList input[value="${id}"]`;
 
 /** 待决问题输入框选择器。 */
-export const t_holdQuestion = qid => `[data-hq="${qid}"]`;
+export const i_holdQuestion = qid => `[data-hq="${qid}"]`;
 
 /** 待决问题补充说明输入框选择器。 */
-export const t_holdQuestionNote = qid => `[data-hq-note="${qid}"]`;
+export const i_holdQuestionNote = qid => `[data-hq-note="${qid}"]`;
 
 /** 搜索反馈区的文档命中条目选择器（README.md 命中）。 */
-export const t_searchDocHit = id => `#searchFeedback [data-hit-id="${id}"][data-hit-doc="README.md"]`;
+export const i_searchDocHit = id => `#searchFeedback [data-hit-id="${id}"][data-hit-doc="README.md"]`;
 
 /** 列表行按单号定位（跨页面场景，row() 绑定 fixture.page 时使用）。 */
-export const t_rowOf = id => `#reqList [data-id="${id}"]`;
+export const i_rowOf = id => `#reqList [data-id="${id}"]`;
 
 /** 列表行「接受」按钮按单号定位。 */
-export const t_rowAcceptOf = id => `#reqList [data-accept-id="${id}"]`;
+export const i_rowAcceptOf = id => `#reqList [data-accept-id="${id}"]`;
 
-export async function t_lane(fixture, key) {
-  const button = fixture.page.locator(t_SEL.laneChipOf(key));
+export async function i_lane(fixture, key) {
+  const button = fixture.page.locator(i_SEL.laneChipOf(key));
   await button.click();
   await expect(button, "检查当前操作结果：button").toHaveClass(/active/);
 }
 
-export function t_row(fixture, id) {
+export function i_row(fixture, id) {
   return fixture.page.locator(`#reqList .req-row[data-id="${id}"]`);
 }
 
 
-export async function t_openItem(fixture, id) {
-  await t_row(fixture, id).click();
-  await expect(fixture.page.locator(t_SEL.drawerTitle), "检查当前操作结果：fixture.page.locator(t_SEL.drawerTitle)").toBeVisible();
-  await expect(fixture.page.locator(t_SEL.drawerItemId).first(), "检查当前操作结果：fixture.page.locator(t_SEL.drawerItemId).first()").toHaveText(id);
+export async function i_openItem(fixture, id) {
+  await i_row(fixture, id).click();
+  await expect(fixture.page.locator(i_SEL.drawerTitle), "检查当前操作结果：fixture.page.locator(t_SEL.drawerTitle)").toBeVisible();
+  await expect(fixture.page.locator(i_SEL.drawerItemId).first(), "检查当前操作结果：fixture.page.locator(t_SEL.drawerItemId).first()").toHaveText(id);
 }

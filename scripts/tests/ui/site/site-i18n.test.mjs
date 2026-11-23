@@ -6,15 +6,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_boardData, t_item } from '../../lib/lite-board.mjs';
-import { t_row, t_SEL } from '../../lib/req-selectors.mjs';
+import { i_openBoard, i_boardData, i_item } from '../../lib/lite-board.mjs';
+import { i_row, i_SEL } from '../../lib/req-selectors.mjs';
 
 /** 场景：顶栏语言切换往返——EN 态静态界面被译（页签「需求」→Requirements、「＋ 新建」→
  * + New、筛选档「待接受」→Pending），html lang 属性与按钮态同步；切回 zh 全部还原。
  * 单号 REQ-20260911-005（来源 i18n-runtime.test.mjs）。 单号 REQ-20260911-005（来源 i18n-wiring.test.mjs）。 */
 test('SC-SITE-I18N-01 顶栏切换往返', async t => {
   // 输入：一个待接受条目，初始中文打开
-  const f = await t_openBoard(t, t_boardData({ items: [t_item(1)] }));
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
   // 预期 1：初始中文——#btnLang 显示 EN、title 指向英文、html lang=zh-CN
   await expect(f.page.locator('#btnLang'), "初始中文——#btnLang 显示 EN、title 指向英文、html lang=zh-CN：f.page.locator('#btnLang')").toHaveText('EN');
   assert.equal(await f.page.locator('#btnLang').getAttribute('title'), 'Switch to English · 当前：中文',
@@ -25,7 +25,7 @@ test('SC-SITE-I18N-01 顶栏切换往返', async t => {
   await f.page.locator('#btnLang').click();
   // 预期 2：静态界面被译——页签、新建按钮、筛选档；html lang=en、按钮变「中」
   await expect(f.page.locator('.module-nav .view-tab').first(), "静态界面被译——页签、新建按钮、筛选档；html lang=en、按钮变「中」：f.page.locator('.module-nav .view-tab').first()").toHaveText('Requirements');
-  await expect(f.page.locator(t_SEL.newButton), "静态界面被译——页签、新建按钮、筛选档；html lang=en、按钮变「中」：f.page.locator(t_SEL.newButton)").toHaveText('+ New');
+  await expect(f.page.locator(i_SEL.newButton), "静态界面被译——页签、新建按钮、筛选档；html lang=en、按钮变「中」：f.page.locator(t_SEL.newButton)").toHaveText('+ New');
   await expect(f.page.locator('#filterBar .filter-chip').first(), "静态界面被译——页签、新建按钮、筛选档；html lang=en、按钮变「中」：f.page.locator('#filterBar .filter-chip').first()").toHaveText('Pending 1');
   assert.equal(await f.page.evaluate(() => document.documentElement.getAttribute('lang')), 'en',
     '英文态 html lang 应为 en');
@@ -36,7 +36,7 @@ test('SC-SITE-I18N-01 顶栏切换往返', async t => {
   await f.page.locator('#btnLang').click();
   // 预期 3：全部还原——页签、按钮、档位、lang 属性
   await expect(f.page.locator('.module-nav .view-tab').first(), "全部还原——页签、按钮、档位、lang 属性：f.page.locator('.module-nav .view-tab').first()").toHaveText('需求');
-  await expect(f.page.locator(t_SEL.newButton), "全部还原——页签、按钮、档位、lang 属性：f.page.locator(t_SEL.newButton)").toHaveText('＋ 新建');
+  await expect(f.page.locator(i_SEL.newButton), "全部还原——页签、按钮、档位、lang 属性：f.page.locator(t_SEL.newButton)").toHaveText('＋ 新建');
   await expect(f.page.locator('#filterBar .filter-chip').first(), "全部还原——页签、按钮、档位、lang 属性：f.page.locator('#filterBar .filter-chip').first()").toHaveText('待接受 1');
   assert.equal(await f.page.evaluate(() => document.documentElement.getAttribute('lang')), 'zh-CN',
     '切回应还原 zh-CN');
@@ -46,19 +46,19 @@ test('SC-SITE-I18N-01 顶栏切换往返', async t => {
  * 回填（已选 ◇ 项 → $1 selected）；用户自拟内容（条目标题）降级不译。 单号 REQ-20260911-005（来源 i18n-runtime.test.mjs）。 */
 test('SC-SITE-I18N-02 动态渲染跟译与插值回填', async t => {
   // 输入：两个待接受条目，切英文
-  const a = t_item(1), b = t_item(2);
-  const f = await t_openBoard(t, t_boardData({ items: [a, b] }));
+  const a = i_item(1), b = i_item(2);
+  const f = await i_openBoard(t, i_boardData({ items: [a, b] }));
   await f.page.locator('#btnLang').click();
   await expect(f.page.locator('.module-nav .view-tab').first(), "SC-SITE-I18N-02 动态渲染跟译与插值回填：f.page.locator('.module-nav .view-tab').first()").toHaveText('Requirements');
   // 输入：EN 态下勾选第一行（动态渲染批量工具条）
-  await t_row(f, a.id).getByRole('checkbox').check();
+  await i_row(f, a.id).getByRole('checkbox').check();
   // 预期 1：计数按动态词典插值回填为英文「1 selected」
-  await expect(f.page.locator(t_SEL.selectionCount), "计数按动态词典插值回填为英文「1 selected」：f.page.locator(t_SEL.selectionCount)").toHaveText('1 selected');
+  await expect(f.page.locator(i_SEL.selectionCount), "计数按动态词典插值回填为英文「1 selected」：f.page.locator(t_SEL.selectionCount)").toHaveText('1 selected');
   // 预期 2：用户内容（条目标题）不译，保持原文
-  await expect(t_row(f, a.id), "用户内容（条目标题）不译，保持原文：t_row(f, a.id)").toContainText(a.title);
+  await expect(i_row(f, a.id), "用户内容（条目标题）不译，保持原文：t_row(f, a.id)").toContainText(a.title);
   // 输入：全选再全不选（计数动态变化）
-  await f.page.locator(t_SEL.selectAllButton).click();
-  await expect(f.page.locator(t_SEL.selectionCount), "用户内容（条目标题）不译，保持原文：f.page.locator(t_SEL.selectionCount)").toHaveText('2 selected');
+  await f.page.locator(i_SEL.selectAllButton).click();
+  await expect(f.page.locator(i_SEL.selectionCount), "用户内容（条目标题）不译，保持原文：f.page.locator(t_SEL.selectionCount)").toHaveText('2 selected');
   // 预期 3：轮询重渲染后英文界面保持（观察者持续跟译，不回退中文）
   await expect.poll(async () => (await f.page.locator('.module-nav .view-tab').first().textContent()), { timeout: 8_000, message: '轮询重渲染后应保持英文' }).toBe('Requirements');
 });
@@ -67,10 +67,10 @@ test('SC-SITE-I18N-02 动态渲染跟译与插值回填', async t => {
  * 语言选择写入 localStorage，刷新后保持；切回中文刷新同样保持。 单号 REQ-20260911-005（来源 i18n-runtime.test.mjs）。 单号 REQ-20260911-005（来源 i18n-wiring.test.mjs）。 */
 test('SC-SITE-I18N-03 属性翻译与语言记忆', async t => {
   // 输入：空看板切英文
-  const f = await t_openBoard(t, t_boardData());
+  const f = await i_openBoard(t, i_boardData());
   await f.page.locator('#btnLang').click();
   // 预期 1：搜索框 placeholder 被译
-  await expect(f.page.locator(t_SEL.searchInput), "搜索框 placeholder 被译：f.page.locator(t_SEL.searchInput)").toHaveAttribute('placeholder', 'Search reqs / bugs / docs…');
+  await expect(f.page.locator(i_SEL.searchInput), "搜索框 placeholder 被译：f.page.locator(t_SEL.searchInput)").toHaveAttribute('placeholder', 'Search reqs / bugs / docs…');
   // 输入：刷新页面
   await f.page.reload();
   // 预期 2：语言记忆生效——刷新后仍英文（按钮「中」、页签 Requirements）

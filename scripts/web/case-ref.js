@@ -16,12 +16,10 @@
 //   集循环跳转（wrap-around）、scrollIntoView 滚动定位并短暂高亮（cr-flash）；失败集按
 //   data-runall-result 标记实时求值（单跑复跑后导航随之自愈），全部通过时导航隐藏。页签
 //   重渲染（容器摘除）即中止未完成的批量循环。
-// - 测试覆盖率页签（enhanceCoverage，独立于用例页签）：展示条目 coverage-report.md 全文
-//   （纯文本 pre）或空态指引；头部宿主挂「生成覆盖率报告」工具栏——POST /api/testing/
-//   case-coverage（运行范围由服务端按条目 test-cases.md 的 code-ref-js 引用解析，Node 内置
-//   --experimental-test-coverage 整体运行），报告（头部元信息 + 完整输出）写入条目目录并经
-//   系统内部通道自动提交（仅该文件、不 push）；多次生成覆盖原文件再次提交，内容无差异跳过；
-//   完成后重读最新报告重渲染。
+// - 测试报告页签第一块（enhanceCoverage，独立于用例页签）：展示条目 coverage-report.md 全文
+//   （纯文本 pre）或空态指引；生成统一由基本信息「测试」按钮触发（POST /api/testing/
+//   case-report，服务端运行用例引用的测试文件——Node 内置 --experimental-test-coverage
+//   整体运行——并把报告写入条目目录、经系统内部通道自动提交），本层只读渲染，不挂生成按钮。
 // - 提示文案插入时经 ATBI18N.t() 现算（同 md-rich 先例）；同时作为普通脚本 / Node ESM 导入
 //   （globalThis.ATBCaseRef 供测试直测纯函数）。
 
@@ -289,33 +287,7 @@ async function f_startRunAll(ctx, entries, opts) {
   }
 }
 
-// ---------- 测试覆盖率页签：报告展示与生成（工具栏挂头部宿主，同运行全部口径） ----------
-
-// 覆盖率会话（按条目单号，跨页签重装载共享）：生成耗时可达分钟级，期间页签可能被切换或随
-// 抽屉重建（提交状态轮询等）重新装载——完成后回写「当前」页签与工具栏（可能是重装载后的
-// 新实例）；重装载出的新工具栏从会话恢复「生成中」态并禁用，防重复触发同一生成。
-const coverageSessions = new Map(); // itemId → { inFlight, ui: {bar,btn,status}|null, pane, opts }
-
-function f_f_coverageSession(item) {
-  let s = coverageSessions.get(item);
-  if (!s) {
-    s = { inFlight: false, ui: null, pane: null, opts: null };
-    coverageSessions.set(item, s);
-  }
-  return s;
-}
-
-// 会话当前工具栏的生成中态切换（仅当前挂载的工具栏；页签不在覆盖率时不产生界面副作用）。
-// 生成状态切换（人工反馈：状态并入按钮文案，无侧边提示条）：生成中禁用并显示「生成中…」；
-// 结束恢复可点击并显示最近回执（会话持有——重建恢复同源），无回执回落「生成覆盖率报告」。
-function f_f_setCoverageRunning(session, on) {
-  const ui = session.ui;
-  if (!ui || !ui.bar.isConnected) return;
-  ui.btn.disabled = on;
-  ui.btn.textContent = on
-    ? f_t99('生成中…')
-    : (session.lastReceipt || f_t99('生成覆盖率报告'));
-}
+// ---------- 测试报告第一块：覆盖率报告只读展示（生成统一由基本信息「测试」按钮触发） ----------
 
 // 渲染覆盖率报告（Markdown 预览——opts.renderMarkdown 由 View 注入站点渲染管线；未注入时
 // 降级为纯文本 pre）或空态指引到容器。restoreScroll：抽屉重建前的滚动位置（数字时在内容
@@ -331,7 +303,7 @@ function f_renderCoverageReport(container, text, opts = {}, restoreScroll = null
     empty.textContent = f_t99('尚未生成覆盖率报告');
     container.appendChild(empty);
     const hint = f_el('p', 'muted');
-    hint.textContent = f_t99('点击右上「生成覆盖率报告」按钮，运行测试用例页签引用的测试文件并生成报告');
+    hint.textContent = f_t99('点击基本信息「测试」按钮生成：运行测试用例页签引用的测试文件并生成覆盖率报告');
     container.appendChild(hint);
   } else if (typeof opts.renderMarkdown === 'function') {
     const wrap = f_el('div', 'md coverage-report');
@@ -355,68 +327,14 @@ async function f_fetchCoverageReport(opts) {
   return typeof body.content === 'string' ? body.content : null;
 }
 
-// 发起生成并回写会话当前页签/工具栏：POST case-coverage（运行范围由服务端按条目
-// test-cases.md 引用解析）；完成后重读最新报告渲染到「当前」页签，完成回执并入按钮文案。
-async function f_f_runCoverage(session) {
-  if (session.inFlight || !session.opts) return;
-  const opts = session.opts;
-  session.inFlight = true;
-  f_f_setCoverageRunning(session, true);
-  let body = null;
-  let err = null;
-  try {
-    const q = new URLSearchParams({ project: opts.project || '' });
-    const r = await fetch(`/api/testing/case-coverage?${q}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ item: opts.item }),
-    });
-    body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(body.error || `${r.status}`);
-  } catch (e) {
-    err = e;
-  }
-  session.inFlight = false;
-  // 完成回执进会话并并入按钮文案：重建（enhanceCoverage 建工具栏前的取报告间隙）可能落在
-  // 完成窗口内——回执写当前在屏按钮，并持久到会话，任何后续重装载立即恢复，不因重建窗口丢失
-  let receipt;
-  if (err) receipt = f_t99(`生成失败：${err.message || String(err)}`);
-  else if (body.commit && body.commit.status === 'committed') receipt = f_t99(`已生成并提交${body.commit.shortHash}`);
-  else if (body.commit && body.commit.status === 'skipped') receipt = f_t99('已生成（内容无差异，未重复提交）');
-  else receipt = f_t99(`已生成；提交失败：${(body.commit && body.commit.reason) || '未知原因'}`);
-  session.lastReceipt = receipt;
-  f_f_setCoverageRunning(session, false);
-  if (session.pane && session.pane.isConnected) {
-    f_renderCoverageReport(session.pane, await f_fetchCoverageReport(session.opts), session.opts);
-  }
-}
-
-// 覆盖率页签装载：展示当前报告（或空态），并在头部宿主挂「生成覆盖率报告」工具栏；工具栏与
-// 页签登记进会话——重装载（页签切换往返 / 抽屉重建）后新实例接管会话，生成完成后回写当前实例。
+// 覆盖率报告块装载（REQ-20261031-001）：只读渲染当前报告或空态指引——生成统一由基本信息
+// 「测试」按钮触发（/api/testing/case-report），页签重装载（页签切换往返 / 抽屉重建）后
+// 重读最新报告。
 async function f_enhanceCoverage(container, opts = {}) {
   if (!container || typeof document === 'undefined' || !document.createElement || !opts.item) return;
-  const session = f_f_coverageSession(opts.item);
-  session.pane = container;
-  session.opts = opts;
-  // 重建保位：初始渲染恢复传入的重建前滚动位置（一次性——生成完成后的重渲染保持当前位置）
+  // 重建保位：初始渲染恢复传入的重建前滚动位置（一次性——内容渲染落定后恢复）
   const initialRestore = Number(opts.restoreScroll) || null;
   f_renderCoverageReport(container, await f_fetchCoverageReport(opts), opts, initialRestore);
-  const host = typeof container.closest === 'function'
-    ? container.closest('#drawer')?.querySelector('[data-cr-toolbar-host]')
-    : null;
-  if (!host) return;
-  const bar = f_el('div', 'cr-toolbar');
-  bar.setAttribute('data-cr-toolbar', '1');
-  const btn = f_el('button', 'btn accent cr-coverage');
-  btn.type = 'button';
-  btn.title = f_t99('运行涉及的测试文件并按 Node 内置覆盖率机制生成报告');
-  btn.textContent = f_t99('生成覆盖率报告');
-  bar.appendChild(btn);
-  host.replaceChildren(bar);
-  session.ui = { bar, btn };
-  if (session.inFlight) f_f_setCoverageRunning(session, true); // 生成中重装载：恢复禁用与生成中文案
-  else if (session.lastReceipt) btn.textContent = session.lastReceipt; // 完成回执跨重建保留
-  btn.addEventListener('click', () => { f_f_runCoverage(session); });
 }
 
 // 失败导航：按当前失败集（data-runall-result=failed，实时求值——单跑复跑后自愈）循环跳转，

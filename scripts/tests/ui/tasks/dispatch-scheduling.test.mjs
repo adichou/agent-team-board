@@ -6,14 +6,14 @@
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_REGISTRY_FILE, t_openBoard } from '../../lib/lite-board.mjs';
+import { i_REGISTRY_FILE, i_openBoard } from '../../lib/lite-board.mjs';
 import {
-  t_installDispatchHook, t_newDispatchRoot, t_dataDirOf, t_runsRootOf,
-  t_seedLedgerItem, t_seedDispatchSettings, t_seedPolicies, t_defineWorker, t_releaseHangs,
+  i_installDispatchHook, i_newDispatchRoot, i_dataDirOf, i_runsRootOf,
+  i_seedLedgerItem, i_seedDispatchSettings, i_seedPolicies, i_defineWorker, i_releaseHangs,
 } from '../../lib/dispatch-world.mjs';
-import { t_lane } from '../../lib/req-selectors.mjs';
+import { i_lane } from '../../lib/req-selectors.mjs';
 
-t_installDispatchHook();
+i_installDispatchHook();
 
 // 调度节奏加速：server.mjs 原生环境旋钮（schedulerFor 创建期读取）——真实时钟的 4s tick /
 // 1.5s settle 会把七例拖近 30s 单文件预算；300ms 档只压缩等待、行为语义不变
@@ -31,26 +31,26 @@ const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));
 //（executor manual，认领周期常驻 reserved，captureManualTreeSnapshot 写入）不是派发运行
 const f_runsOf = (f, root) => {
   try {
-    return f.environment.fs.listDir(t_runsRootOf(root))
+    return f.environment.fs.listDir(i_runsRootOf(root))
       .filter(id => id.startsWith('run-'))
-      .map(id => f_readJson(f, `${t_runsRootOf(root)}/${id}/run.json`))
+      .map(id => f_readJson(f, `${i_runsRootOf(root)}/${id}/run.json`))
       .sort((a, b) => a.seq - b.seq || a.runId.localeCompare(b.runId));
   } catch { return []; }
 };
 const f_statusApi = async (f, root) => (await f.environment.http.request('GET', `/api/dispatch/status?project=${encodeURIComponent(root)}`)).json;
-const f_itemStatus = (f, root, id) => JSON.parse(f.environment.fs.readTextFile(`${t_dataDirOf(root)}/runtime/status/${id}.json`));
+const f_itemStatus = (f, root, id) => JSON.parse(f.environment.fs.readTextFile(`${i_dataDirOf(root)}/runtime/status/${id}.json`));
 
 // 打开指定项目根的派发视图（runs/codex 抽屉）；worker 假 CLI 在 setup 期注册（须先于页面装载，
 // lite-fs mock 之后）；开关归零（跨用例进程内状态以 API 权威判定）
 async function f_openDispatch(t, { root, worker, seed, setup }) {
-  const f = await t_openBoard(t, {
+  const f = await i_openBoard(t, {
     seed(fs) {
       if (seed) seed(fs);
-      const reg = JSON.parse(fs.readTextFile(t_REGISTRY_FILE));
-      if (!reg.projects.includes(root)) { reg.projects.push(root); fs.writeFileSync(t_REGISTRY_FILE, JSON.stringify(reg)); }
+      const reg = JSON.parse(fs.readTextFile(i_REGISTRY_FILE));
+      if (!reg.projects.includes(root)) { reg.projects.push(root); fs.writeFileSync(i_REGISTRY_FILE, JSON.stringify(reg)); }
     },
     setup() {
-      if (worker) t_defineWorker(worker.name, root, worker.decide);
+      if (worker) i_defineWorker(worker.name, root, worker.decide);
       if (setup) setup();
     },
   });
@@ -98,16 +98,16 @@ const f_waitDone = (f, root, expect_ = {}) => expect.poll(() => {
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D1）；REQ-20260908-010。 */
 test('SC-DISPATCH-21 选单最旧优先与依赖排除', async t => {
   // 输入：【文件】独立根内最旧 Bug、需求、依赖未满足需求（policies 指向前置）、submitted 各一条；  【命令】worker 认领并上报；【界面】开启派发等两项跑完。
-  t_installDispatchHook();
-  const root = t_newDispatchRoot();
+  i_installDispatchHook();
+  const root = i_newDispatchRoot();
   const cli = `codex-w-${root.slice(-2)}`;
   const f = await f_openDispatch(t, { root, worker: { name: cli, decide: () => ({ report: true }) }, seed(fs) {
-    t_seedLedgerItem(root, { id: 'BUG-20260901-001', type: 'bug', title: '最旧 Bug', createdAt: '2026-09-01T00:00:00.000Z' });
-    t_seedLedgerItem(root, { id: 'REQ-20260902-002', title: '需求乙', createdAt: '2026-09-02T00:00:00.000Z' });
-    t_seedLedgerItem(root, { id: 'REQ-20260903-003', title: '依赖未满足', createdAt: '2026-09-03T00:00:00.000Z' });
-    t_seedLedgerItem(root, { id: 'REQ-20260904-004', title: '未接受', status: 'submitted', createdAt: '2026-09-04T00:00:00.000Z' });
-    t_seedDispatchSettings(root, cli);
-    t_seedPolicies(root, { 'REQ-20260903-003': { dependsOn: ['BUG-20260901-001'] } });
+    i_seedLedgerItem(root, { id: 'BUG-20260901-001', type: 'bug', title: '最旧 Bug', createdAt: '2026-09-01T00:00:00.000Z' });
+    i_seedLedgerItem(root, { id: 'REQ-20260902-002', title: '需求乙', createdAt: '2026-09-02T00:00:00.000Z' });
+    i_seedLedgerItem(root, { id: 'REQ-20260903-003', title: '依赖未满足', createdAt: '2026-09-03T00:00:00.000Z' });
+    i_seedLedgerItem(root, { id: 'REQ-20260904-004', title: '未接受', status: 'submitted', createdAt: '2026-09-04T00:00:00.000Z' });
+    i_seedDispatchSettings(root, cli);
+    i_seedPolicies(root, { 'REQ-20260903-003': { dependsOn: ['BUG-20260901-001'] } });
   } });
   try {
     await f_enable(f, root);
@@ -122,7 +122,7 @@ test('SC-DISPATCH-21 选单最旧优先与依赖排除', async t => {
     await expect.poll(() => f_statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 , message: "下一个调度周期内等待原因转为依赖阻塞：() => f_statusApi(f, root).then(s => s.waiting?.kind)"}).toBe('deps-blocked');
     assert.equal((await f_statusApi(f, root)).waiting.count, 1, '依赖阻塞计数应为 1');
   } finally {
-    t_releaseHangs();
+    i_releaseHangs();
     await f_disable(f, root);
   }
 });
@@ -132,22 +132,22 @@ test('SC-DISPATCH-21 选单最旧优先与依赖排除', async t => {
  * 切需求视图勾选条目移入计划。预期：空队列期间零运行记录；置计划后 run 创建并上报成功。
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D2）；REQ-20260908-010。 */
 test('SC-DISPATCH-22 空队列不调模型与后置计划实时领取', async t => {
-  t_installDispatchHook();
-  const root = t_newDispatchRoot();
+  i_installDispatchHook();
+  const root = i_newDispatchRoot();
   const cli = `codex-w-${root.slice(-2)}`;
   const f = await f_openDispatch(t, { root, worker: { name: cli, decide: () => ({ report: true }) }, seed(fs) {
-    t_seedLedgerItem(root, { id: 'REQ-20260901-001', title: '后置计划', status: 'accepted' });
-    t_seedDispatchSettings(root, cli);
+    i_seedLedgerItem(root, { id: 'REQ-20260901-001', title: '后置计划', status: 'accepted' });
+    i_seedDispatchSettings(root, cli);
   } });
   try {
     await f.page.locator('#cxToggle').check();
     await expect.poll(() => f_statusApi(f, root).then(s => s.enabled), { timeout: 10_000 , message: "SC-DISPATCH-22 空队列不调模型与后置计划实时领取：() => f_statusApi(f, root).then(s => s.enabled)"}).toBe(true);
     // 预期 1：调度器可观察地报告空队列等待后，仍零运行记录
     await expect.poll(() => f_statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 , message: "调度器可观察地报告空队列等待后，仍零运行记录：() => f_statusApi(f, root).then(s => s.waiting?.kind)"}).toBe('empty');
-    assert.equal(f.environment.fs.exists(t_runsRootOf(root)), false, '空队列不得生成运行记录');
+    assert.equal(f.environment.fs.exists(i_runsRootOf(root)), false, '空队列不得生成运行记录');
     // 输入：切需求视图，已接受档勾选条目移入计划
     await f.page.getByRole('button', { name: '需求', exact: true }).click();
-    await t_lane(f, 'accepted');
+    await i_lane(f, 'accepted');
     await f.page.locator('#reqList .req-row input[type="checkbox"]').first().check();
     await f.page.locator('#planAdd').click();
     // 预期 2：置计划后实时领取并上报成功
@@ -155,7 +155,7 @@ test('SC-DISPATCH-22 空队列不调模型与后置计划实时领取', async t 
     await expect.poll(() => f_runsOf(f, root)[0]?.phase, { timeout: 15_000 , message: "置计划后实时领取并上报成功：() => f_runsOf(f, root)[0]?.phase"}).toBe('reported');
     await expect.poll(() => f_statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 , message: "置计划后实时领取并上报成功：() => f_statusApi(f, root).then(s => s.waiting?.kind)"}).toBe('empty');
   } finally {
-    t_releaseHangs();
+    i_releaseHangs();
     await f_disable(f, root);
   }
 });
@@ -167,13 +167,13 @@ test('SC-DISPATCH-22 空队列不调模型与后置计划实时领取', async t 
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D3）。 */
 test('SC-DISPATCH-23 连续多项独立会话与上报释放锁', async t => {
   // 输入：【文件】两条已计划；【命令】worker 认领并上报；【界面】开启派发等两项完成。
-  t_installDispatchHook();
-  const root = t_newDispatchRoot();
+  i_installDispatchHook();
+  const root = i_newDispatchRoot();
   const cli = `codex-w-${root.slice(-2)}`;
   const f = await f_openDispatch(t, { root, worker: { name: cli, decide: () => ({ report: true }) }, seed(fs) {
-    t_seedLedgerItem(root, { id: 'REQ-20260901-001', title: '一项' });
-    t_seedLedgerItem(root, { id: 'REQ-20260901-002', title: '二项' });
-    t_seedDispatchSettings(root, cli);
+    i_seedLedgerItem(root, { id: 'REQ-20260901-001', title: '一项' });
+    i_seedLedgerItem(root, { id: 'REQ-20260901-002', title: '二项' });
+    i_seedDispatchSettings(root, cli);
   } });
   try {
     await f_enable(f, root);
@@ -190,7 +190,7 @@ test('SC-DISPATCH-23 连续多项独立会话与上报释放锁', async t => {
     }
     assert.equal(f.environment.fs.exists(`${root}/agent-team-board/runtime/dispatch/impl.lock`), false, '上报后项目锁应释放');
   } finally {
-    t_releaseHangs();
+    i_releaseHangs();
     await f_disable(f, root);
   }
 });
@@ -201,12 +201,12 @@ test('SC-DISPATCH-23 连续多项独立会话与上报释放锁', async t => {
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D4）。 */
 test('SC-DISPATCH-24 未上报续跑绑定原会话后上报', async t => {
   // 输入：【命令】worker 首轮不认领只退出，续跑轮认领上报。
-  t_installDispatchHook();
-  const root = t_newDispatchRoot();
+  i_installDispatchHook();
+  const root = i_newDispatchRoot();
   const cli = `codex-w-${root.slice(-2)}`;
   const f = await f_openDispatch(t, { root, worker: { name: cli, decide: (run, kind) => kind === 'new' ? {} : { report: true } }, seed(fs) {
-    t_seedLedgerItem(root, { id: 'REQ-20260901-001', title: '迟到上报' });
-    t_seedDispatchSettings(root, cli);
+    i_seedLedgerItem(root, { id: 'REQ-20260901-001', title: '迟到上报' });
+    i_seedDispatchSettings(root, cli);
   } });
   try {
     await f_enable(f, root);
@@ -217,7 +217,7 @@ test('SC-DISPATCH-24 未上报续跑绑定原会话后上报', async t => {
     assert.equal(run.attempts[1].resumeThreadId, run.threadId, '续跑必须绑定已记录会话 ID');
     assert.ok(f_itemStatus(f, root, 'REQ-20260901-001').agentCompletedAt, '续跑上报应有新标记');
   } finally {
-    t_releaseHangs();
+    i_releaseHangs();
     await f_disable(f, root);
   }
 });
@@ -228,12 +228,12 @@ test('SC-DISPATCH-24 未上报续跑绑定原会话后上报', async t => {
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D5）。 */
 test('SC-DISPATCH-25 续跑上限转 blocked', async t => {
   // 输入：【命令】worker 恒不认领只退出。
-  t_installDispatchHook();
-  const root = t_newDispatchRoot();
+  i_installDispatchHook();
+  const root = i_newDispatchRoot();
   const cli = `codex-w-${root.slice(-2)}`;
   const f = await f_openDispatch(t, { root, worker: { name: cli, decide: () => ({}) }, seed(fs) {
-    t_seedLedgerItem(root, { id: 'REQ-20260901-001', title: '卡住' });
-    t_seedDispatchSettings(root, cli);
+    i_seedLedgerItem(root, { id: 'REQ-20260901-001', title: '卡住' });
+    i_seedDispatchSettings(root, cli);
   } });
   try {
     await f_enable(f, root);
@@ -244,7 +244,7 @@ test('SC-DISPATCH-25 续跑上限转 blocked', async t => {
     await expect.poll(() => f_statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 , message: "SC-DISPATCH-25 续跑上限转 blocked：() => f_statusApi(f, root).then(s => s.waiting?.kind)"}).toBe('empty');
     assert.equal(f_runsOf(f, root).length, 1, '同条目不得重复派发新 run');
   } finally {
-    t_releaseHangs();
+    i_releaseHangs();
     await f_disable(f, root);
   }
 });
@@ -254,24 +254,24 @@ test('SC-DISPATCH-25 续跑上限转 blocked', async t => {
  * 开关再放行。预期：当前 run 上报收尾；第二条不得被领取（run 总数 1、第二条保持已计划）。
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D6）。 */
 test('SC-DISPATCH-26 关闭开关只停领取当前继续', async t => {
-  t_installDispatchHook();
-  const root = t_newDispatchRoot();
+  i_installDispatchHook();
+  const root = i_newDispatchRoot();
   const cli = `codex-w-${root.slice(-2)}`;
   const f = await f_openDispatch(t, { root, worker: { name: cli, decide: () => ({ report: true, hang: true }) }, seed(fs) {
-    t_seedLedgerItem(root, { id: 'REQ-20260901-001', title: '慢活' });
-    t_seedLedgerItem(root, { id: 'REQ-20260901-002', title: '下一项' });
-    t_seedDispatchSettings(root, cli);
+    i_seedLedgerItem(root, { id: 'REQ-20260901-001', title: '慢活' });
+    i_seedLedgerItem(root, { id: 'REQ-20260901-002', title: '下一项' });
+    i_seedDispatchSettings(root, cli);
   } });
   try {
     await f_enable(f, root);
     await f_disable(f, root);
-    t_releaseHangs(); // 输入：放行当前执行收尾
+    i_releaseHangs(); // 输入：放行当前执行收尾
     await expect.poll(() => f_runsOf(f, root)[0]?.phase, { timeout: 25_000 , message: "SC-DISPATCH-26 关闭开关只停领取当前继续：() => f_runsOf(f, root)[0]?.phase"}).toBe('reported');
     assert.equal((await f_statusApi(f, root)).enabled, false, '关闭后调度器应为停用态');
     assert.equal(f_runsOf(f, root).length, 1, '关闭后不得再领取新条目');
     assert.equal(f_itemStatus(f, root, 'REQ-20260901-002').status, 'planned', '第二条应保持已计划');
   } finally {
-    t_releaseHangs();
+    i_releaseHangs();
     await f_disable(f, root);
   }
 });
@@ -282,17 +282,17 @@ test('SC-DISPATCH-26 关闭开关只停领取当前继续', async t => {
  *       - attempt 记 pid 与 SIGINT；同条目不得复活新 run
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D7）。 */
 test('SC-DISPATCH-27 停止当前确认回收', async t => {
-  t_installDispatchHook();
-  const root = t_newDispatchRoot();
+  i_installDispatchHook();
+  const root = i_newDispatchRoot();
   const cli = `codex-w-${root.slice(-2)}`;
   const f = await f_openDispatch(t, { root, worker: { name: cli, decide: () => ({ hang: true }) }, seed(fs) {
-    t_seedLedgerItem(root, { id: 'REQ-20260901-001', title: '挂死活' });
-    t_seedDispatchSettings(root, cli);
+    i_seedLedgerItem(root, { id: 'REQ-20260901-001', title: '挂死活' });
+    i_seedDispatchSettings(root, cli);
   } });
   try {
     await f_enable(f, root);
     const runId = (await f_statusApi(f, root)).current.runId;
-    const runFile = `${t_runsRootOf(root)}/${runId}/run.json`;
+    const runFile = `${i_runsRootOf(root)}/${runId}/run.json`;
     // 输入：停止当前执行并确认
     await f.page.locator('#cxStopCurrent').click();
     await f.page.locator('.confirm-wrap').getByRole('button', { name: '停止', exact: true }).click();
@@ -309,7 +309,7 @@ test('SC-DISPATCH-27 停止当前确认回收', async t => {
     await expect.poll(() => f_statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 , message: "attempt 记录受管进程 pid 与 SIGINT 回收，同条目不复活：() => f_statusApi(f, root).then(s => s.waiting?.kind)"}).toBe('empty');
     assert.equal(f_runsOf(f, root).length, 1, '停止后不得复活同条目');
   } finally {
-    t_releaseHangs();
+    i_releaseHangs();
     await f_disable(f, root);
   }
 });

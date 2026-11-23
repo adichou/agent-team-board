@@ -635,7 +635,9 @@ export function i_commitItemCreation({ projectRoot, itemId, itemDir }) {
 //（仅该文件 pathspec、消息含单号、只 commit 不 push；多次生成覆盖原文件后再次提交，内容
 // 无差异则跳过、不产生空提交）。永不抛错：提交失败不回滚已生成的报告文件，reason 携带
 // 人工补提交指引。不写 commits 账本（同创建/删除留痕取舍——git 历史可检索）。
-export function i_commitCoverageReport({ projectRoot, itemId, itemDir, fileName }) {
+// desc（REQ-20261031-001）：提交描述文案，供同类条目证据文件（如开发代码变更报告）复用
+// 同一通道，缺省保持「测试覆盖率报告」。
+export function i_commitCoverageReport({ projectRoot, itemId, itemDir, fileName, desc = '测试覆盖率报告' }) {
   try {
     if (!f_isGitRepo(projectRoot)) {
       return { status: 'skipped', commit: null, reason: '非 git 仓库，无法同步提交' };
@@ -654,7 +656,7 @@ export function i_commitCoverageReport({ projectRoot, itemId, itemDir, fileName 
     if (!dirty.trim()) {
       return { status: 'skipped', commit: null, reason: '覆盖率报告内容无差异，跳过重复提交' };
     }
-    const subject = f_commitSubjectOf('doc', '测试覆盖率报告', itemId);
+    const subject = f_commitSubjectOf('doc', desc, itemId);
     const commit = f_commitPaths(projectRoot, [fileRel], subject);
     const err = i_validateCommitSubject(commit.subject, itemId);
     if (err) throw new i_AtbError(`覆盖率报告提交消息不合规：${err}`);

@@ -4,7 +4,7 @@ import liteHttp from 'litenvi-node/lite-http.mjs';
 const f_HOST = 'api.appstoreconnect.apple.com';
 
 // 模拟 ASC 的构建与本地化资源；所有状态只存在测试进程内。
-export async function t_createMockAppleConnectStore({ builds = [], buildResponses = [], localizations = [] } = {}) {
+export async function i_createMockAppleConnectStore({ builds = [], buildResponses = [], localizations = [] } = {}) {
   if (!liteServer.isMocked() || !liteHttp.isMocked()) throw new Error('模拟 ASC 需要先启用 lite-server 和 lite-http');
   const state = { builds: structuredClone(builds), buildResponses: structuredClone(buildResponses), localizations: structuredClone(localizations), calls: [] };
   const server = liteServer.createServer((req, res) => {

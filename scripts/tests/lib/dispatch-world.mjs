@@ -26,7 +26,7 @@ const f_timerPrepend = `import { liteProcess as process } from ${JSON.stringify(
 
 // 进程级装配（幂等）：重绑调度/适配模块的子进程与进程面，并注入 lite-timer 遮蔽绑定——
 // 用例不需要虚拟时钟时 lite-timer 处于透传态，行为与原生一致。
-export function t_installDispatchHook() {
+export function i_installDispatchHook() {
   if (f_hookInstalled) return;
   f_hookInstalled = true;
   register('data:text/javascript,' + encodeURIComponent(`
@@ -44,19 +44,19 @@ export async function load(url, context, next) {
 // ---------- 独立项目根世界 ----------
 
 let f_rootSeq = 0;
-export function t_newDispatchRoot() {
+export function i_newDispatchRoot() {
   f_rootSeq += 1;
   return `/mock/disp-${String(f_rootSeq).padStart(2, '0')}`;
 }
 
 // 板根（产品 dataDir 语义：含 data/ 与 runtime/ 的 agent-team-board 目录）
-export const t_dataDirOf = (root) => `${root}/agent-team-board`;
+export const i_dataDirOf = (root) => `${root}/agent-team-board`;
 const f_runtimeOf = (root) => `${root}/agent-team-board/runtime`;
-export const t_runsRootOf = (root) => `${f_runtimeOf(root)}/dispatch/runs`;
+export const i_runsRootOf = (root) => `${f_runtimeOf(root)}/dispatch/runs`;
 
 // 最小条目账本：listItems 只需 data/<类型>/<单号>/ 目录与 runtime/status/<单号>.json
-export function t_seedLedgerItem(root, { id, type = 'requirement', title = '派发条目', status = 'planned', owner = null, createdAt = null }) {
-  const dir = `${t_dataDirOf(root)}/data/${type === 'bug' ? 'bugs' : 'requirements'}/${id}`;
+export function i_seedLedgerItem(root, { id, type = 'requirement', title = '派发条目', status = 'planned', owner = null, createdAt = null }) {
+  const dir = `${i_dataDirOf(root)}/data/${type === 'bug' ? 'bugs' : 'requirements'}/${id}`;
   liteFs.mkdirSync(dir, { recursive: true });
   liteFs.writeFileSync(`${dir}/README.md`, `# ${id} ${title}\n`);
   liteFs.mkdirSync(`${f_runtimeOf(root)}/status`, { recursive: true });
@@ -67,7 +67,7 @@ export function t_seedLedgerItem(root, { id, type = 'requirement', title = '派�
   }));
 }
 
-export function t_seedDispatchSettings(root, cliName, extra = {}) {
+export function i_seedDispatchSettings(root, cliName, extra = {}) {
   liteFs.mkdirSync(`${f_runtimeOf(root)}/dispatch`, { recursive: true });
   liteFs.writeFileSync(`${f_runtimeOf(root)}/dispatch/settings.json`, JSON.stringify({
     version: 1,
@@ -75,7 +75,7 @@ export function t_seedDispatchSettings(root, cliName, extra = {}) {
   }));
 }
 
-export function t_seedPolicies(root, items) {
+export function i_seedPolicies(root, items) {
   liteFs.mkdirSync(`${f_runtimeOf(root)}/dispatch`, { recursive: true });
   liteFs.writeFileSync(`${f_runtimeOf(root)}/dispatch/policies.json`, JSON.stringify({ version: 1, items }));
 }
@@ -85,14 +85,14 @@ export function t_seedPolicies(root, items) {
 // ---------- worker 假 CLI ----------
 
 const f_fHung = [];
-export function t_releaseHangs() {
+export function i_releaseHangs() {
   for (const proc of f_fHung.splice(0)) { proc.emit('exit', 0, null); proc.emit('close', 0, null); }
 }
 
 const TERMINAL_PHASES = ['reported', 'blocked', 'interrupted', 'failed', 'cancelled'];
 function f_fStartingRun(root) {
   try {
-    const t_runsRoot = t_runsRootOf(root);
+    const t_runsRoot = i_runsRootOf(root);
     const hits = [];
     for (const name of liteFs.readdirSync(t_runsRoot)) {
       // 只认 codex 派发 run（run- 前缀）；manual-<单号> 手工归因记录恒为非终态（reserved），
@@ -109,7 +109,7 @@ function f_fStartingRun(root) {
 
 // 行为决策入参：attemptNo 为 1 起的真实尝试序（spawnAttempt 以 attempts.length + 1 计）。
 // act: { thread=true, report=false, code=0, stderr, hang=false }
-export function t_defineWorker(name, root, decide) {
+export function i_defineWorker(name, root, decide) {
   mgr.t_defineUserCommand(name, {
     i_runSync(argv) {
       if (argv.includes('models')) return { status: 0, stdout: JSON.stringify({ models: [{ slug: 'test-model', supported_reasoning_levels: ['high'] }] }), stderr: '' };
@@ -136,13 +136,13 @@ export function t_defineWorker(name, root, decide) {
           if (act.stderr) proc.stderr.write(String(act.stderr));
           if (!act.report || !run) { finish(); return; }
           // ATB_DIR 短路（dataDirFrom 首选）：嵌套 CLI 不依赖 runtime cwd 的传递形态
-          const childEnv = { ...(ctx?.env || {}), ATB_DIR: t_dataDirOf(root) };
+          const childEnv = { ...(ctx?.env || {}), ATB_DIR: i_dataDirOf(root) };
           const claim = liteChildProcess.spawn('node', [f_ATB_CLI, 'claim', run.itemId, '--by', run.itemId], { cwd: root, env: childEnv });
           claim.on('error', (e) => { console.error(`worker(${name}) claim 失败：`, e.message); finish(); });
           claim.on('close', () => {
             try {
               // 报告文件按条目类型落位（BUG 在 data/bugs/，verifyCompletion 按类型解析条目目录）
-              const itemDir = `${t_dataDirOf(root)}/data/${run.itemId.startsWith('BUG') ? 'bugs' : 'requirements'}/${run.itemId}`;
+              const itemDir = `${i_dataDirOf(root)}/data/${run.itemId.startsWith('BUG') ? 'bugs' : 'requirements'}/${run.itemId}`;
               liteFs.writeFileSync(`${itemDir}/test-report.md`, '报告正文\n');
               const report = liteChildProcess.spawn('node', [f_ATB_CLI, 'report', run.itemId, '--summary', '完成上报', '--by', run.itemId, '--run', run.runId], { cwd: root, env: childEnv });
               report.on('error', (e) => { console.error(`worker(${name}) report 失败：`, e.message); finish(); });

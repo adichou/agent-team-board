@@ -1,25 +1,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { t_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 
-import { t_openDevelop, t_openPane, t_seedBatch, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lib/batch-util.mjs';
-import { t_lane, t_openItem, t_drawerAct } from '../../lib/req-selectors.mjs';
+import { i_openDevelop, i_openPane, i_seedBatch, i_boardData, i_item, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/batch-util.mjs';
+import { i_lane, i_openItem, i_drawerAct } from '../../lib/req-selectors.mjs';
 
-const f_mockAgent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
+const f_mockAgent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 const f_ID = 'REQ-20261001-001';
 const f_OWNER = 'mock-agent';
 
 function f_git(args) {
-  const result = liteChildProcess.spawnSync('git', args, { cwd: t_PROJECT_ROOT, encoding: 'utf8' });
+  const result = liteChildProcess.spawnSync('git', args, { cwd: i_PROJECT_ROOT, encoding: 'utf8' });
   assert.equal(result.status, 0, `git ${args.join(' ')} 应成功：${result.stderr}`);
   return result.stdout;
 }
 
-async function f_start(t, { items = [t_item(1, { status: 'planned' })], seed = () => {}, setup = () => {}, git: f_git = true, timerMock = false } = {}) {
-  const f = await t_openDevelop(t, t_boardData({ items, seed, setup, git: f_git, timerMock }));
+async function f_start(t, { items = [i_item(1, { status: 'planned' })], seed = () => {}, setup = () => {}, git: f_git = true, timerMock = false } = {}) {
+  const f = await i_openDevelop(t, i_boardData({ items, seed, setup, git: f_git, timerMock }));
   await f.page.locator('#devStart').click();
   await expect(f.page.locator('#batchDrawer'), "检查当前操作结果：f.page.locator('#batchDrawer')").toContainText('待启动');
   return f;
@@ -33,7 +33,7 @@ async function f_start(t, { items = [t_item(1, { status: 'planned' })], seed = (
  */
 test('创建参数和重复启动从 Agent 与页面共同验证', async t => {
   // 输入：【文件】一条已计划需求；【Agent】使用已移除参数创建；【界面】启动任务；【Agent】再次创建。
-  const f = await t_openDevelop(t, t_boardData({ items: [t_item(4, { status: 'planned' })] }));
+  const f = await i_openDevelop(t, i_boardData({ items: [i_item(4, { status: 'planned' })] }));
   for (const [args, reason] of [
     [['batch', 'create', '--limit', '10'], /上限设置已移除/],
     [['batch', 'create', '--dev', '张三'], /开发人员设置已移除/],
@@ -59,7 +59,7 @@ test('创建参数和重复启动从 Agent 与页面共同验证', async t => {
  */
 test('页面终止后 Agent 不能恢复终态批次', async t => {
   // 输入：【文件】一条已计划需求；【界面】启动并终止；【Agent】查询摘要并尝试暂停和恢复。
-  const f = await f_start(t, { items: [t_item(10, { status: 'planned' })] });
+  const f = await f_start(t, { items: [i_item(10, { status: 'planned' })] });
   const summary = await f_mockAgent.json(['batch', 'summary']);
   const batchId = summary.batch.batchId;
   await f.page.locator('#batchAbort').click();
@@ -83,7 +83,7 @@ test('页面终止后 Agent 不能恢复终态批次', async t => {
  */
 test('Agent 删除待启动批次后页面可重新启动', async t => {
   // 输入：【文件】一条已计划需求；【界面】启动任务；【Agent】删除该待启动批次两次。
-  const f = await f_start(t, { items: [t_item(12, { status: 'planned' })] });
+  const f = await f_start(t, { items: [i_item(12, { status: 'planned' })] });
   const batchId = (await f_mockAgent.json(['batch', 'summary'])).batch.batchId;
   await f_mockAgent.call(['batch', 'delete', batchId]);
   const repeat = await f_mockAgent.run(['batch', 'delete', batchId]);
@@ -101,11 +101,11 @@ test('Agent 删除待启动批次后页面可重新启动', async t => {
  */
 test('任务启动后新计划的需求进入 Agent 候选', async t => {
   // 输入：【文件】一条已计划与一条已接受需求；【界面】启动任务后将后者移入计划；【Agent】完成首项并领取下一项。
-  const f = await f_start(t, { items: [t_item(13, { status: 'planned' }), t_item(14, { status: 'accepted' })] });
+  const f = await f_start(t, { items: [i_item(13, { status: 'planned' }), i_item(14, { status: 'accepted' })] });
   await f.page.locator('[data-view="status"]').first().click();
-  await t_lane(f, 'accepted');
-  await t_openItem(f, 'REQ-20261001-014');
-  await f.page.locator(t_drawerAct('planned')).click();
+  await i_lane(f, 'accepted');
+  await i_openItem(f, 'REQ-20261001-014');
+  await f.page.locator(i_drawerAct('planned')).click();
   await expect.poll(async () => (await f_mockAgent.json(['show', 'REQ-20261001-014'])).status, { message: "任务启动后新计划的需求进入 Agent 候选：async () => (await f_mockAgent.json(['show', 'REQ-20261001-014'])).status" }).toBe('planned');
   const first = await f_mockAgent.json(['batch', 'next', '--by', f_OWNER]);
   assert.equal(first.itemId, 'REQ-20261001-013', '原计划需求应先领取');
@@ -126,13 +126,13 @@ test('任务启动后新计划的需求进入 Agent 候选', async t => {
  */
 test('创建新批次时清理超出上限的历史批次', async t => {
   // 输入：【文件】100 条已结束的历史批次和一条已计划需求；【Agent】创建新批次；【界面】查看任务。
-  const base = `${t_BOARD_ROOT}/runtime/dispatch/batches`;
-  const f = await t_openDevelop(t, t_boardData({ items: [t_item(16, { status: 'planned' })], seed(fs) {
+  const base = `${i_BOARD_ROOT}/runtime/dispatch/batches`;
+  const f = await i_openDevelop(t, i_boardData({ items: [i_item(16, { status: 'planned' })], seed(fs) {
     for (let i = 0; i < 100; i++) {
       const id = `batch-history-${String(i).padStart(3, '0')}`;
       fs.mkdirSync(`${base}/${id}`, { recursive: true });
       fs.writeFileSync(`${base}/${id}/batch.json`, JSON.stringify({
-        batchId: id, mode: 'zcode', agent: 'subagent', projectRoot: t_PROJECT_ROOT,
+        batchId: id, mode: 'zcode', agent: 'subagent', projectRoot: i_PROJECT_ROOT,
         createdAt: '2025-01-01T00:00:00.000Z', lastActivityAt: '2025-01-01T00:00:00.000Z',
         candidates: [], prompt: '历史任务', status: 'finished', pauseRequested: false,
         abortRequested: false, currentRunId: null,
@@ -160,9 +160,9 @@ test('删除存量队首后 Agent 从后位批次领取', async t => {
   // 输入：【文件】两条先后创建的待启动批次和一条已计划需求；【Agent】删除队首并领取。
   const firstId = 'batch-20261001-000000-00b1';
   const secondId = 'batch-20261001-000000-00b2';
-  const f = await t_openDevelop(t, t_boardData({ items: [t_item(17, { status: 'planned' })], seed(fs) {
-    t_seedBatch(fs, { batchId: firstId, createdAt: '2026-10-01T00:00:00.000Z', status: 'prepared' });
-    t_seedBatch(fs, { batchId: secondId, createdAt: '2026-10-02T00:00:00.000Z', status: 'prepared' });
+  const f = await i_openDevelop(t, i_boardData({ items: [i_item(17, { status: 'planned' })], seed(fs) {
+    i_seedBatch(fs, { batchId: firstId, createdAt: '2026-10-01T00:00:00.000Z', status: 'prepared' });
+    i_seedBatch(fs, { batchId: secondId, createdAt: '2026-10-02T00:00:00.000Z', status: 'prepared' });
   } }));
   assert.equal((await f_mockAgent.json(['batch', 'summary'])).batch.batchId, firstId, '初始应由最早批次占据队首');
   await f_mockAgent.call(['batch', 'delete', firstId]);
@@ -181,7 +181,7 @@ test('删除存量队首后 Agent 从后位批次领取', async t => {
  */
 test('页面暂停与恢复约束 Agent 领取', async t => {
   // 输入：【文件】两条已计划需求；【界面】启动、暂停、恢复；【Agent】领取和尝试再次领取。
-  const f = await f_start(t, { items: [t_item(1, { status: 'planned' }), t_item(2, { status: 'planned' })] });
+  const f = await f_start(t, { items: [i_item(1, { status: 'planned' }), i_item(2, { status: 'planned' })] });
   await f.page.locator('#batchPause').click();
   await expect(f.page.locator('#batchPause'), "页面暂停与恢复约束 Agent 领取：f.page.locator('#batchPause')").toContainText('恢复后续领取');
   const paused = await f_mockAgent.run(['batch', 'next', '--by', f_OWNER, '--json']);
@@ -191,7 +191,7 @@ test('页面暂停与恢复约束 Agent 领取', async t => {
   await expect(f.page.locator('#batchPause'), "页面暂停与恢复约束 Agent 领取：f.page.locator('#batchPause')").toContainText('暂停后续领取');
   const first = await f_mockAgent.json(['batch', 'next', '--by', f_OWNER]);
   assert.equal(first.itemId, f_ID, 'Agent 应领取队首需求');
-  const runPath = `${t_BOARD_ROOT}/runtime/dispatch/runs/${first.runId}/run.json`;
+  const runPath = `${i_BOARD_ROOT}/runtime/dispatch/runs/${first.runId}/run.json`;
   const before = f.environment.fs.readTextFile(runPath);
   await f.page.locator('#batchPause').click();
   await expect(f.page.locator('#batchPause'), "页面暂停与恢复约束 Agent 领取：f.page.locator('#batchPause')").toContainText('恢复后续领取');
@@ -213,7 +213,7 @@ test('页面暂停与恢复约束 Agent 领取', async t => {
  */
 test('Agent 完成回执后页面展示记录并续派', async t => {
   // 输入：【文件】两条已计划需求；【界面】启动任务；【Agent】完整执行第一项并领取第二项。
-  const f = await f_start(t, { items: [t_item(1, { status: 'planned' }), t_item(2, { status: 'planned' })] });
+  const f = await f_start(t, { items: [i_item(1, { status: 'planned' }), i_item(2, { status: 'planned' })] });
   const first = await f_mockAgent.json(['batch', 'next', '--by', f_OWNER]);
   assert.equal(first.itemId, f_ID, '应优先领取最早需求');
   await f_mockAgent.call(['claim', first.itemId, '--by', f_OWNER]);
@@ -246,7 +246,7 @@ test('Agent 完成回执后页面展示记录并续派', async t => {
 test('Agent 释放预留后任务可再次领取', async t => {
   // 输入：【文件】一条已计划需求；【界面】启动任务；【Agent】领取、释放并再次领取。
   const id = 'REQ-20261001-005';
-  const f = await f_start(t, { items: [t_item(5, { status: 'planned' })] });
+  const f = await f_start(t, { items: [i_item(5, { status: 'planned' })] });
   const first = await f_mockAgent.json(['batch', 'next', '--by', f_OWNER]);
   assert.equal(first.itemId, id, '首次领取应对应已计划需求');
   await f_mockAgent.call(['run', 'release', first.runId, '--reason', '认领冲突']);
@@ -266,13 +266,13 @@ test('Agent 释放预留后任务可再次领取', async t => {
  */
 test('失败回执暂停批次，页面恢复后续派', async t => {
   // 输入：【文件】两条已计划需求；【界面】挂起周期定时、手动刷新并在异常后恢复；【Agent】领取并交不安全失败回执。
-  const f = await f_start(t, { timerMock: true, items: [t_item(6, { status: 'planned' }), t_item(7, { status: 'planned' })] });
+  const f = await f_start(t, { timerMock: true, items: [i_item(6, { status: 'planned' }), i_item(7, { status: 'planned' })] });
   const pollsBefore = f.requests('GET', '/api/board').length;
   const first = await f_mockAgent.json(['batch', 'next', '--by', f_OWNER]);
-  const lock = JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/.locks/impl.lock`));
+  const lock = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/.locks/impl.lock`));
   assert.equal(lock.batchId, first.batchId, '预留锁应记录所属批次');
   await f_mockAgent.call(['claim', first.itemId, '--by', f_OWNER]);
-  const claimedLock = JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/.locks/impl.lock`));
+  const claimedLock = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/.locks/impl.lock`));
   assert.equal(claimedLock.batchId, first.batchId, '认领后锁应保留所属批次');
   const failed = await f_mockAgent.json(['run', 'receipt', first.runId, '--result', 'failed', '--reason', '环境异常', '--no-safe-to-continue']);
   assert.equal(failed.result, 'failed', '失败回执应真实落账');
@@ -280,7 +280,7 @@ test('失败回执暂停批次，页面恢复后续派', async t => {
   assert.notEqual(next.code, 0, '待核对时不得派发');
   assert.equal((await f_mockAgent.json(['show', 'REQ-20261001-007'])).status, 'planned', '未领取的条目应保持已计划');
   assert.equal(f.requests('GET', '/api/board').length, pollsBefore, '未推进 gate 时不得自动轮询');
-  await f.environment.timers.t_tickIntervals();
+  await f.environment.timers.i_tickIntervals();
   assert.equal(f.requests('GET', '/api/board').length, pollsBefore + 1, '手动一步应执行一次实际主轮询');
   await expect(f.page.locator('#batchDrawer'), "失败回执暂停批次，页面恢复后续派：f.page.locator('#batchDrawer')").toContainText('待核对', { timeout: 15000 });
   await f.page.locator('#batchPause').click();
@@ -299,7 +299,7 @@ test('失败回执暂停批次，页面恢复后续派', async t => {
  */
 test('Agent 顺序执行后记录和分页可查询', async t => {
   // 输入：【文件】两条已计划需求；【界面】启动任务并手动推进轮询；【Agent】两次领取认领上报及回执，再查询记录。
-  const f = await f_start(t, { timerMock: true, items: [t_item(8, { status: 'planned' }), t_item(9, { status: 'planned' })] });
+  const f = await f_start(t, { timerMock: true, items: [i_item(8, { status: 'planned' }), i_item(9, { status: 'planned' })] });
   const pollsBefore = f.requests('GET', '/api/board').length;
   for (const [index, id] of ['REQ-20261001-008', 'REQ-20261001-009'].entries()) {
     const owner = `mock-agent-${index}`;
@@ -318,9 +318,9 @@ test('Agent 顺序执行后记录和分页可查询', async t => {
   const page = await f_mockAgent.json(['batch', 'records', '--offset', '1', '--limit', '1']);
   assert.equal(page.records.length, 1, '分页应返回一条记录');
   assert.equal(f.requests('GET', '/api/board').length, pollsBefore, 'Agent 执行期间不得自动推进页面主轮询');
-  await f.environment.timers.t_tickIntervals();
+  await f.environment.timers.i_tickIntervals();
   assert.equal(f.requests('GET', '/api/board').length, pollsBefore + 1, '记录刷新应由一次手动轮询驱动');
-  const recordsPane = await t_openPane(f, 'records');
+  const recordsPane = await i_openPane(f, 'records');
   await expect(recordsPane, "Agent 顺序执行后记录和分页可查询：recordsPane").toContainText('REQ-20261001-008');
 });
 
@@ -334,27 +334,27 @@ test('未触碰的预留前脏文件不进入自动提交', async t => {
   // 输入：【文件】跟踪文件领取前修改；【界面】启动任务；【Agent】认领后新增业务文件、测试文件和条目说明。
   const rel = 'src/preexisting.js';
   const f = await f_start(t, { git: false,
-    items: [t_item(3, { status: 'planned' })],
+    items: [i_item(3, { status: 'planned' })],
     seed(fs) {
-      fs.writeFileSync(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
-      fs.mkdirSync(`${t_PROJECT_ROOT}/src`, { recursive: true });
-      fs.writeFileSync(`${t_PROJECT_ROOT}/${rel}`, 'base\n');
+      fs.writeFileSync(`${i_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
+      fs.mkdirSync(`${i_PROJECT_ROOT}/src`, { recursive: true });
+      fs.writeFileSync(`${i_PROJECT_ROOT}/${rel}`, 'base\n');
     },
     setup() {
       f_git(['init', '-b', 'dev']);
       f_git(['add', '-A', '--', '.']);
       f_git(['commit', '-q', '-m', '初始化']);
-      liteFs.appendFileSync(`${t_PROJECT_ROOT}/${rel}`, '领取前修改\n');
-      liteFs.writeFileSync(`${t_PROJECT_ROOT}/scratch.txt`, '领取前未跟踪\n');
+      liteFs.appendFileSync(`${i_PROJECT_ROOT}/${rel}`, '领取前修改\n');
+      liteFs.writeFileSync(`${i_PROJECT_ROOT}/scratch.txt`, '领取前未跟踪\n');
     },
   });
   const first = await f_mockAgent.json(['batch', 'next', '--by', f_OWNER]);
   await f_mockAgent.call(['claim', first.itemId, '--by', f_OWNER]);
-  liteFs.appendFileSync(`${t_PROJECT_ROOT}/scratch.txt`, '本次补充\n');
-  liteFs.writeFileSync(`${t_PROJECT_ROOT}/src/new.js`, '本次业务\n');
-  liteFs.mkdirSync(`${t_PROJECT_ROOT}/scripts/tests`, { recursive: true });
-  liteFs.writeFileSync(`${t_PROJECT_ROOT}/scripts/tests/new.test.mjs`, '本次测试\n');
-  liteFs.appendFileSync(`${t_BOARD_ROOT}/data/requirements/${first.itemId}/README.md`, '\n本次文档\n');
+  liteFs.appendFileSync(`${i_PROJECT_ROOT}/scratch.txt`, '本次补充\n');
+  liteFs.writeFileSync(`${i_PROJECT_ROOT}/src/new.js`, '本次业务\n');
+  liteFs.mkdirSync(`${i_PROJECT_ROOT}/scripts/tests`, { recursive: true });
+  liteFs.writeFileSync(`${i_PROJECT_ROOT}/scripts/tests/new.test.mjs`, '本次测试\n');
+  liteFs.appendFileSync(`${i_BOARD_ROOT}/data/requirements/${first.itemId}/README.md`, '\n本次文档\n');
   await f_mockAgent.call(['report', first.itemId, '--summary', '实施完成', '--by', f_OWNER, '--run', first.runId]);
   const receipt = await f_mockAgent.json(['run', 'receipt', first.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
   assert.equal(receipt.autoCommit.status, 'committed', '本次改动应自动提交');
@@ -377,28 +377,28 @@ test('预留前脏文件再次修改后进入页面人工确认', async t => {
   const rel = 'src/pre-dirty.js';
   const f = await f_start(t, { git: false, timerMock: true,
     seed(fs) {
-      fs.writeFileSync(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
-      fs.mkdirSync(`${t_PROJECT_ROOT}/src`, { recursive: true });
-      fs.writeFileSync(`${t_PROJECT_ROOT}/${rel}`, 'base\n');
+      fs.writeFileSync(`${i_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
+      fs.mkdirSync(`${i_PROJECT_ROOT}/src`, { recursive: true });
+      fs.writeFileSync(`${i_PROJECT_ROOT}/${rel}`, 'base\n');
     },
     setup() {
       f_git(['init', '-b', 'dev']);
       f_git(['add', '-A', '--', '.']);
       f_git(['commit', '-q', '-m', '初始化']);
-      liteFs.appendFileSync(`${t_PROJECT_ROOT}/${rel}`, '领取前修改\n');
+      liteFs.appendFileSync(`${i_PROJECT_ROOT}/${rel}`, '领取前修改\n');
     },
   });
   const pollsBefore = f.requests('GET', '/api/board').length;
   const first = await f_mockAgent.json(['batch', 'next', '--by', f_OWNER]);
   await f_mockAgent.call(['claim', first.itemId, '--by', f_OWNER]);
-  liteFs.appendFileSync(`${t_PROJECT_ROOT}/${rel}`, '实施期间修改\n');
-  liteFs.appendFileSync(`${t_BOARD_ROOT}/data/requirements/${f_ID}/README.md`, '\n实施补充\n');
+  liteFs.appendFileSync(`${i_PROJECT_ROOT}/${rel}`, '实施期间修改\n');
+  liteFs.appendFileSync(`${i_BOARD_ROOT}/data/requirements/${f_ID}/README.md`, '\n实施补充\n');
   await f_mockAgent.call(['report', first.itemId, '--summary', '实施完成', '--by', f_OWNER, '--run', first.runId]);
   const receipt = await f_mockAgent.json(['run', 'receipt', first.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
   assert.ok(receipt.autoCommit.pendingManual?.includes(rel), '回执应指出领取前已脏且再次修改的路径');
   assert.match(f_git(['status', '--porcelain']), /src\/pre-dirty\.js/, '待人工路径应保留在工作区');
   assert.equal(f.requests('GET', '/api/board').length, pollsBefore, '收口期间页面主轮询应保持挂起');
-  await f.environment.timers.t_tickIntervals();
+  await f.environment.timers.i_tickIntervals();
   assert.equal(f.requests('GET', '/api/board').length, pollsBefore + 1, '人工确认卡应通过手动轮询实际加载');
   await expect(f.page.locator(`[data-confirm-card="${f_ID}"]`), "预留前脏文件再次修改后进入页面人工确认：f.page.locator(`[data-confirm-card=\"${f_ID}\"]`)").toBeVisible({ timeout: 15000 });
   const before = f_git(['rev-list', '--count', 'HEAD']);
@@ -422,8 +422,8 @@ test('长标题在 Agent 自动收口提交中完整保留', async t => {
   const title = '分支浏览页面中的 main 分支通过发布流程推送的文字删掉';
   const id = 'REQ-20261001-011';
   const f = await f_start(t, { git: false,
-    items: [t_item(11, { status: 'planned', title })],
-    seed(fs) { fs.writeFileSync(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); },
+    items: [i_item(11, { status: 'planned', title })],
+    seed(fs) { fs.writeFileSync(`${i_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); },
     setup() {
       f_git(['init', '-b', 'dev']);
       f_git(['add', '-A', '--', '.']);
@@ -433,7 +433,7 @@ test('长标题在 Agent 自动收口提交中完整保留', async t => {
   const run = await f_mockAgent.json(['batch', 'next', '--by', f_OWNER]);
   assert.equal(run.itemId, id, '应领取长标题需求');
   await f_mockAgent.call(['claim', id, '--by', f_OWNER]);
-  liteFs.appendFileSync(`${t_BOARD_ROOT}/data/requirements/${id}/README.md`, '\n实施文档\n');
+  liteFs.appendFileSync(`${i_BOARD_ROOT}/data/requirements/${id}/README.md`, '\n实施文档\n');
   await f_mockAgent.call(['report', id, '--summary', '实施完成', '--by', f_OWNER, '--run', run.runId]);
   const receipt = await f_mockAgent.json(['run', 'receipt', run.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
   assert.equal(receipt.autoCommit.status, 'committed', '条目文档应自动提交');
@@ -454,23 +454,23 @@ test('只有待人工文件时自动收口如实跳过', async t => {
   const id = 'REQ-20261001-015';
   const rel = 'src/only-pending.js';
   const f = await f_start(t, { git: false, timerMock: true,
-    items: [t_item(15, { status: 'planned' })],
+    items: [i_item(15, { status: 'planned' })],
     seed(fs) {
-      fs.writeFileSync(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
-      fs.mkdirSync(`${t_PROJECT_ROOT}/src`, { recursive: true });
-      fs.writeFileSync(`${t_PROJECT_ROOT}/${rel}`, 'base\n');
+      fs.writeFileSync(`${i_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
+      fs.mkdirSync(`${i_PROJECT_ROOT}/src`, { recursive: true });
+      fs.writeFileSync(`${i_PROJECT_ROOT}/${rel}`, 'base\n');
     },
     setup() {
       f_git(['init', '-b', 'dev']);
       f_git(['add', '-A', '--', '.']);
       f_git(['commit', '-q', '-m', '初始化']);
-      liteFs.appendFileSync(`${t_PROJECT_ROOT}/${rel}`, '领取前修改\n');
+      liteFs.appendFileSync(`${i_PROJECT_ROOT}/${rel}`, '领取前修改\n');
     },
   });
   const pollsBefore = f.requests('GET', '/api/board').length;
   const run = await f_mockAgent.json(['batch', 'next', '--by', f_OWNER]);
   await f_mockAgent.call(['claim', id, '--by', f_OWNER]);
-  liteFs.appendFileSync(`${t_PROJECT_ROOT}/${rel}`, '实施期间修改\n');
+  liteFs.appendFileSync(`${i_PROJECT_ROOT}/${rel}`, '实施期间修改\n');
   await f_mockAgent.call(['report', id, '--summary', '实施完成', '--by', f_OWNER, '--run', run.runId]);
   f_git(['add', '-A', '--', `agent-team-board/data/requirements/${id}`]);
   f_git(['commit', '-q', '-m', '预先提交文档']);
@@ -480,7 +480,7 @@ test('只有待人工文件时自动收口如实跳过', async t => {
   assert.ok(receipt.autoCommit.pendingManual?.includes(rel), '应列出待人工文件');
   assert.equal(f_git(['rev-list', '--count', 'HEAD']), before, '不得产生新的自动提交');
   assert.equal(f.requests('GET', '/api/board').length, pollsBefore, '待人工路径收口期间页面主轮询应保持挂起');
-  await f.environment.timers.t_tickIntervals();
+  await f.environment.timers.i_tickIntervals();
   assert.equal(f.requests('GET', '/api/board').length, pollsBefore + 1, '手动一步应实际刷新待人工确认卡');
   await expect(f.page.locator(`[data-confirm-card="${id}"]`), "只有待人工文件时自动收口如实跳过：f.page.locator(`[data-confirm-card=\"${id}\"]`)").toBeVisible({ timeout: 15000 });
 });

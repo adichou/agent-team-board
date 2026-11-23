@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
@@ -22,7 +21,7 @@ const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));
 
 async function f_freePort() {
-  const socket = net.createServer();
+  const socket = liteServer.createServer();
   await new Promise((resolve, reject) => { socket.once('error', reject); socket.listen(0, '127.0.0.1', resolve); });
   const port = socket.address().port;
   await new Promise(resolve => socket.close(resolve));
@@ -68,7 +67,7 @@ async function f_openService(t) {
 
 // 私有：尝试重新绑定原端口，成功后关闭探针并返回绑定到的端口。
 async function f_rebindPort(port) {
-  const probe = net.createServer();
+  const probe = liteServer.createServer();
   await new Promise((resolve, reject) => { probe.once('error', reject); probe.listen(port, '127.0.0.1', resolve); });
   const bound = probe.address().port;
   await new Promise(resolve => probe.close(resolve));

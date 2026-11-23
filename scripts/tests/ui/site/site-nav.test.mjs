@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard } from '../../lib/lite-board.mjs';
+import { i_openBoard } from '../../lib/lite-board.mjs';
 
 const f_REPO_ROOT = path.resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
 const f_read = (...rel) => readFileSync(path.join(f_REPO_ROOT, ...rel), 'utf8');
@@ -20,7 +20,7 @@ const f_read = (...rel) => readFileSync(path.join(f_REPO_ROOT, ...rel), 'utf8');
  * 单号 REQ-20260908-004（来源 revert-ci-board.test.mjs）。 */
 test('SC-SITE-11 模块导航结构与 CI 无残留', async t => {
   // 输入：空看板打开真实页面
-  const f = await t_openBoard(t);
+  const f = await i_openBoard(t);
   // 预期 1：模块页签按序恰为五项，且无 data-view="ci"
   const views = await f.page.locator('.module-nav [data-view]').evaluateAll(
     (els) => els.map((el) => el.getAttribute('data-view')));

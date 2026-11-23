@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 
-import { t_openDocuments } from '../../lib/lite-build-util.mjs';
-import { t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_openDocuments } from '../../lib/lite-build-util.mjs';
+import { i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 function f_git(args) {
-  const result = liteChildProcess.spawnSync('git', args, { cwd: t_PROJECT_ROOT, encoding: 'utf8' });
+  const result = liteChildProcess.spawnSync('git', args, { cwd: i_PROJECT_ROOT, encoding: 'utf8' });
   assert.equal(result.status, 0, `内存 Git ${args.join(' ')} 应成功：${result.stderr}`);
   return result.stdout.trim();
 }
@@ -20,17 +20,17 @@ function f_git(args) {
  */
 test('页面提交发布文档时只包含引用的本地图片', async t => {
   // 输入：【文件】Markdown 和 HTML 引用图片、缺失及忽略的图片、未引用图片和已暂存的无关文件；【Git】dev 分支；【界面】审核并提交。
-  const f = await t_openDocuments(t, { git: false, version: { langs: ['cn'], items: [{ itemId: 'REQ-20261001-001', commits: [] }] }, seed(fs) {
-    fs.writeFileSync(`${t_PROJECT_ROOT}/README.md`, '# README\n\n![图](image/a.png)\n<img src="image/b.png">\n![缺失](image/missing.png)\n![忽略](image/ignored.png)\n![远程](https://example.com/x.png)\n![绝对](/mock/out.png)\n![逃逸](../out.png)\n![源码](scripts/secret.png)\n');
-    fs.writeFileSync(`${t_PROJECT_ROOT}/image/a.png`, '图片甲');
-    fs.writeFileSync(`${t_PROJECT_ROOT}/image/b.png`, '图片乙');
-    fs.writeFileSync(`${t_PROJECT_ROOT}/image/unused.png`, '未引用');
-    fs.writeFileSync(`${t_PROJECT_ROOT}/image/ignored.png`, '被忽略');
-    fs.writeFileSync(`${t_PROJECT_ROOT}/scripts/secret.png`, '源码目录');
+  const f = await i_openDocuments(t, { git: false, version: { langs: ['cn'], items: [{ itemId: 'REQ-20261001-001', commits: [] }] }, seed(fs) {
+    fs.writeFileSync(`${i_PROJECT_ROOT}/README.md`, '# README\n\n![图](image/a.png)\n<img src="image/b.png">\n![缺失](image/missing.png)\n![忽略](image/ignored.png)\n![远程](https://example.com/x.png)\n![绝对](/mock/out.png)\n![逃逸](../out.png)\n![源码](scripts/secret.png)\n');
+    fs.writeFileSync(`${i_PROJECT_ROOT}/image/a.png`, '图片甲');
+    fs.writeFileSync(`${i_PROJECT_ROOT}/image/b.png`, '图片乙');
+    fs.writeFileSync(`${i_PROJECT_ROOT}/image/unused.png`, '未引用');
+    fs.writeFileSync(`${i_PROJECT_ROOT}/image/ignored.png`, '被忽略');
+    fs.writeFileSync(`${i_PROJECT_ROOT}/scripts/secret.png`, '源码目录');
     fs.writeFileSync('/mock/out.png', '项目外');
-    fs.writeFileSync(`${t_PROJECT_ROOT}/.gitignore`, 'image/ignored.png\n');
-    fs.writeFileSync(`${t_PROJECT_ROOT}/base.txt`, '基线');
-    fs.writeFileSync(`${t_PROJECT_ROOT}/unrelated.txt`, '无关改动');
+    fs.writeFileSync(`${i_PROJECT_ROOT}/.gitignore`, 'image/ignored.png\n');
+    fs.writeFileSync(`${i_PROJECT_ROOT}/base.txt`, '基线');
+    fs.writeFileSync(`${i_PROJECT_ROOT}/unrelated.txt`, '无关改动');
   }, setup() {
     f_git(['init', '-b', 'main']);
     f_git(['add', '--', 'base.txt', '.gitignore']);
@@ -64,9 +64,9 @@ test('页面提交发布文档时只包含引用的本地图片', async t => {
 test('页面提交区分仅图片变化与全部无变化', async t => {
   // 输入：【文件】已提交的发布文档及图片；【Git】dev 分支，图片分别未提交或已提交；【界面】审核并提交。
   for (const imageCommitted of [false, true]) {
-    const f = await t_openDocuments(t, { git: false, version: { langs: ['cn'], items: [{ itemId: 'REQ-20261001-001', commits: [] }] }, seed(fs) {
-      fs.writeFileSync(`${t_PROJECT_ROOT}/README.md`, '# README\n\n![图](image/a.png)\n');
-      fs.writeFileSync(`${t_PROJECT_ROOT}/image/a.png`, '图片');
+    const f = await i_openDocuments(t, { git: false, version: { langs: ['cn'], items: [{ itemId: 'REQ-20261001-001', commits: [] }] }, seed(fs) {
+      fs.writeFileSync(`${i_PROJECT_ROOT}/README.md`, '# README\n\n![图](image/a.png)\n');
+      fs.writeFileSync(`${i_PROJECT_ROOT}/image/a.png`, '图片');
     }, setup() {
       f_git(['init', '-b', 'main']);
       f_git(['add', '--', 'README.md', 'CHANGELOG.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE.md', ...(imageCommitted ? ['image/a.png'] : [])]);

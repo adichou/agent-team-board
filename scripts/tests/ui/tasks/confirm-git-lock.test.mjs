@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { t_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { t_openDevelop, t_boardData, t_item, t_PROJECT_ROOT,  } from '../../lib/batch-util.mjs';
+import { i_openDevelop, i_boardData, i_item, i_PROJECT_ROOT,  } from '../../lib/batch-util.mjs';
 
-const f_mockAgent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
+const f_mockAgent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 const f_ID = 'REQ-20261001-001';
 const f_OWNER = 'mock-agent';
 
 function f_git(args) {
-  return liteChildProcess.spawnSync('git', args, { cwd: t_PROJECT_ROOT, encoding: 'utf8' });
+  return liteChildProcess.spawnSync('git', args, { cwd: i_PROJECT_ROOT, encoding: 'utf8' });
 }
 
 /**
@@ -24,11 +24,11 @@ function f_git(args) {
  */
 test('页面扫描与 Agent 暂存重叠时不竞争索引锁', async t => {
   // 输入：【文件】已跟踪文件和新文件；【Git】收口时注入一次 add 失败；【界面】启动任务并打开待确认；  【Agent】领取、认领、修改、上报、交回执；在页面扫描检查点执行 git add。
-  const f = await t_openDevelop(t, t_boardData({ git: false, items: [t_item(1, { status: 'planned' })],
+  const f = await i_openDevelop(t, i_boardData({ git: false, items: [i_item(1, { status: 'planned' })],
     seed(fs) {
-      fs.writeFileSync(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
-      fs.mkdirSync(`${t_PROJECT_ROOT}/src`, { recursive: true });
-      fs.writeFileSync(`${t_PROJECT_ROOT}/src/tracked.js`, '初始\n');
+      fs.writeFileSync(`${i_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
+      fs.mkdirSync(`${i_PROJECT_ROOT}/src`, { recursive: true });
+      fs.writeFileSync(`${i_PROJECT_ROOT}/src/tracked.js`, '初始\n');
     },
     setup() {
       for (const args of [['init', '-b', 'dev'], ['add', '-A', '--', '.'], ['commit', '-q', '-m', '初始化']]) {
@@ -42,8 +42,8 @@ test('页面扫描与 Agent 暂存重叠时不竞争索引锁', async t => {
   const run = JSON.parse(await f_mockAgent.call(['batch', 'next', '--by', f_OWNER, '--json']));
   assert.equal(run.itemId, f_ID, '模拟 Agent 应领取页面启动的任务');
   await f_mockAgent.call(['claim', f_ID, '--by', f_OWNER]);
-  liteFs.appendFileSync(`${t_PROJECT_ROOT}/src/tracked.js`, '实施修改\n');
-  liteFs.writeFileSync(`${t_PROJECT_ROOT}/src/new.js`, '新增文件\n');
+  liteFs.appendFileSync(`${i_PROJECT_ROOT}/src/tracked.js`, '实施修改\n');
+  liteFs.writeFileSync(`${i_PROJECT_ROOT}/src/new.js`, '新增文件\n');
   await f_mockAgent.call(['report', f_ID, '--summary', '实施完成', '--by', f_OWNER, '--run', run.runId]);
   const fail = mgr.command('git').t_inject({ subcommand: 'add', exit: 128, stderr: 'fatal: index.lock: File exists\n' });
   let receipt;
@@ -66,7 +66,7 @@ test('页面扫描与 Agent 暂存重叠时不竞争索引锁', async t => {
     await expect(f.page.locator('#confirmForm'), "页面扫描与 Agent 暂存重叠时不竞争索引锁：f.page.locator('#confirmForm')").toBeVisible();
     await expect.poll(() => Boolean(overlap), { timeout: 15000 , message: "页面扫描与 Agent 暂存重叠时不竞争索引锁：() => Boolean(overlap)"}).toBe(true);
   } finally { removeScan(); }
-  assert.equal(overlap.event.root, t_PROJECT_ROOT, '扫描应属于当前项目');
+  assert.equal(overlap.event.root, i_PROJECT_ROOT, '扫描应属于当前项目');
   assert.equal(overlap.event.optionalLocks, false, '页面只读扫描应关闭可选锁');
   assert.equal(overlap.event.lockAcquired, false, '扫描期间不得持有索引锁');
   assert.equal(overlap.write.status, 0, `扫描期间暂存应成功：${overlap.write.stderr}`);
@@ -75,7 +75,7 @@ test('页面扫描与 Agent 暂存重叠时不竞争索引锁', async t => {
   await expect(f.page.locator('#confirmForm'), "页面扫描与 Agent 暂存重叠时不竞争索引锁：f.page.locator('#confirmForm')").toContainText('src/new.js');
   await expect(card.locator('.confirm-counts'), "页面扫描与 Agent 暂存重叠时不竞争索引锁：card.locator('.confirm-counts')").toHaveText(counts);
 
-  const lockPath = `${t_PROJECT_ROOT}/.git/index.lock`;
+  const lockPath = `${i_PROJECT_ROOT}/.git/index.lock`;
   const lock = liteFs.openSync(lockPath, 'wx');
   liteFs.writeFileSync(lock, '模拟并发写入持锁');
   let scanWhileLocked;

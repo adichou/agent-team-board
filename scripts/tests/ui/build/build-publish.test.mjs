@@ -9,36 +9,36 @@ import { expect } from '@playwright/test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 
-import { t_openBuild, t_VERSION, t_versionFile } from '../../lib/lite-build-util.mjs';
-import { t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lib/lite-board.mjs';
+import { i_openBuild, i_VERSION, i_versionFile } from '../../lib/lite-build-util.mjs';
+import { i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
 
 const f_names = ['README.md', 'CHANGELOG.md', 'FEATURES.md', 'AGENTS.md', 'README_en.md', 'CHANGELOG_en.md', 'FEATURES_en.md', 'AGENTS_en.md', 'LICENSE.md'];
 const f_files = Object.fromEntries(f_names.map(name => [name, createHash('sha256').update(`# ${name}\n`).digest('hex')]));
 const f_reviewed = Object.fromEntries(Object.entries(f_files).map(([name, hash]) => [name, { hash, at: '2026-10-08T04:00:00.000Z' }]));
-const f_version = { ...t_VERSION, version: '1.2.3', name: '发布版', status: 'merged', items: [{ itemId: 'REQ-20261008-001', commits: ['01'.repeat(20)] }], review: { files: f_reviewed }, docs: { commitHash: '01'.repeat(20), files: f_files, scopeFp: 'test-scope', scopeStale: false } };
+const f_version = { ...i_VERSION, version: '1.2.3', name: '发布版', status: 'merged', items: [{ itemId: 'REQ-20261008-001', commits: ['01'.repeat(20)] }], review: { files: f_reviewed }, docs: { commitHash: '01'.repeat(20), files: f_files, scopeFp: 'test-scope', scopeStale: false } };
 
 async function f_openPublish(t, options = {}) {
   // 输入：九份发布文档落盘 + 对应条目提交与 dev 分支（审查记录与文档哈希在版本对象内）
-  const f = await t_openBuild(t, { git: false, versions: [{ ...f_version, ...options.version }], faults: options.faults || [], seed(fs) {
-    for (const name of f_names) fs.writeFileSync(`${t_PROJECT_ROOT}/${name}`, `# ${name}\n`);
+  const f = await i_openBuild(t, { git: false, versions: [{ ...f_version, ...options.version }], faults: options.faults || [], seed(fs) {
+    for (const name of f_names) fs.writeFileSync(`${i_PROJECT_ROOT}/${name}`, `# ${name}\n`);
     if (options.version?.release) {
       const id = 'BPUB-00000000-0000-4000-8000-000000000001';
-      fs.mkdirSync(`${t_BOARD_ROOT}/runtime/builds/publish-runs/${id}`, { recursive: true });
-      fs.writeFileSync(`${t_BOARD_ROOT}/runtime/builds/publish-runs/${id}/run.json`, JSON.stringify({ id, bldId: t_VERSION.id, status: 'succeeded', version: '1.2.3' }));
+      fs.mkdirSync(`${i_BOARD_ROOT}/runtime/builds/publish-runs/${id}`, { recursive: true });
+      fs.writeFileSync(`${i_BOARD_ROOT}/runtime/builds/publish-runs/${id}/run.json`, JSON.stringify({ id, bldId: i_VERSION.id, status: 'succeeded', version: '1.2.3' }));
     }
   }, async setup(env) {
-    assert.equal(env.git.t_run(['init', '-b', 'main']).status, 0, '发布夹具应初始化实际 main 分支');
-    assert.equal(env.git.t_run(['add', '--', ...f_names]).status, 0, '发布文档应实际暂存');
-    assert.equal(env.git.t_run(['commit', '-m', 'feat: 发布条目 REQ-20261008-001']).status, 0, '发布文档应实际提交');
-    const hash = env.git.t_log()[0].hash;
-    assert.equal(env.git.t_run(['branch', 'dev', hash]).status, 0, 'dev 应指向实际发布提交');
-    assert.equal(env.git.t_run(['switch', 'dev']).status, 0, '发布夹具应在 dev 分支');
-    const record = JSON.parse(env.fs.readTextFile(t_versionFile(t_VERSION.id)));
+    assert.equal(env.git.i_run(['init', '-b', 'main']).status, 0, '发布夹具应初始化实际 main 分支');
+    assert.equal(env.git.i_run(['add', '--', ...f_names]).status, 0, '发布文档应实际暂存');
+    assert.equal(env.git.i_run(['commit', '-m', 'feat: 发布条目 REQ-20261008-001']).status, 0, '发布文档应实际提交');
+    const hash = env.git.i_log()[0].hash;
+    assert.equal(env.git.i_run(['branch', 'dev', hash]).status, 0, 'dev 应指向实际发布提交');
+    assert.equal(env.git.i_run(['switch', 'dev']).status, 0, '发布夹具应在 dev 分支');
+    const record = JSON.parse(env.fs.readTextFile(i_versionFile(i_VERSION.id)));
     for (const item of record.items) item.commits = item.commits.map(value => value === '01'.repeat(20) ? hash : value);
     if (record.docs.commitHash === '01'.repeat(20)) record.docs.commitHash = hash;
-    env.fs.writeTextFile(t_versionFile(t_VERSION.id), JSON.stringify(record));
+    env.fs.writeTextFile(i_versionFile(i_VERSION.id), JSON.stringify(record));
   } });
-  await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
+  await f.page.locator(`[data-ver-id="${i_VERSION.id}"]`).click();
   await f.page.locator('[data-step="release"]').click();
   await expect(f.page.locator('[data-rel-publish]'), "检查当前操作结果：f.page.locator('[data-rel-publish]')").toBeVisible();
   return f;
@@ -56,7 +56,7 @@ test('SC-BUILD-PUBLISH-01 检查与明确确认分离', async t => {
   await f.page.locator('[data-rel-publish]').click();
   await expect(f.page.locator('#bldRelGo'), "进入发布步骤不创建发布运行：f.page.locator('#bldRelGo')").toHaveText('确认发布');
   // 预期 2：检查绑定选中版本与发行号，计划 token 由真实检查返回
-  assert.deepEqual(JSON.parse(f.requests('POST', '/api/build-publish/from-build')[0].body), { bldId: t_VERSION.id, version: '1.2.3' }, '发布检查绑定选中版本与发行号');
+  assert.deepEqual(JSON.parse(f.requests('POST', '/api/build-publish/from-build')[0].body), { bldId: i_VERSION.id, version: '1.2.3' }, '发布检查绑定选中版本与发行号');
   const plan = f.environment.http.requests.find(r => /\/api\/build-publish\/run\/[^/]+\/plan$/.test(r.path));
   assert.ok(plan?.serverResponse.json.plan.token, '真实检查应返回计划token');
   // 预期 3：检查成功不等于授权发布（零 start）
@@ -66,12 +66,12 @@ test('SC-BUILD-PUBLISH-01 检查与明确确认分离', async t => {
   // 预期 4：确认提交当前计划 token，真实版本记录标记已发布
   await expect(f.page.locator('#bldPublishWrap'), "确认提交当前计划 token，真实版本记录标记已发布：f.page.locator('#bldPublishWrap')").toHaveCount(0);
   assert.deepEqual(JSON.parse(f.environment.http.requests.find(r => r.path.endsWith('/start')).body), { token: plan.serverResponse.json.plan.token }, '确认应提交当前计划token');
-  assert.ok(JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).release.confirmedAt, '确认后真实版本记录应标记已发布');
+  assert.ok(JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).release.confirmedAt, '确认后真实版本记录应标记已发布');
   // 预期 4b：发布时间取确认时点——releasedAt 与 release.confirmedAt 同刻落账
-  const published = JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id)));
+  const published = JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id)));
   assert.equal(published.releasedAt, published.release.confirmedAt, 'releasedAt 应与确认时点同刻');
   // 预期 5：发布成功后左侧版本卡片显示「已发布」标签（release 汇总联动刷新）
-  await expect(f.page.locator(`[data-ver-id="${t_VERSION.id}"]`), "发布成功后左侧版本卡片显示「已发布」标签（release 汇总联动刷新）：f.page.locator(`[data-ver-id=\"${t_VERSION.id}\"]`)").toContainText('已发布');
+  await expect(f.page.locator(`[data-ver-id="${i_VERSION.id}"]`), "发布成功后左侧版本卡片显示「已发布」标签（release 汇总联动刷新）：f.page.locator(`[data-ver-id=\"${t_VERSION.id}\"]`)").toContainText('已发布');
   await expect(f.page.locator('[data-rel-publish]'), "发布成功后左侧版本卡片显示「已发布」标签（release 汇总联动刷新）：f.page.locator('[data-rel-publish]')").toHaveText('已发布');
   // 预期 6：默认「不涉及」上架目标下为五步页签（无「内测」步；步骤键取服务端装配）；
   // 本世界无官网仓库配置，发布仍一键走通（官网物料不再参与预检口径）
@@ -150,7 +150,7 @@ test('SC-BUILD-PUBLISH-05 预检口径必选项缺口', async t => {
  * 变更调用，当前分支保持在 dev（不切 main）。 单号 BUG-20260928-014（来源 bug-20260928-014.test.mjs 发布不切 main 段）。 */
 test('SC-BUILD-PUBLISH-06 发布零 git 工作区操作', async t => {
   const f = await f_openPublish(t);
-  assert.equal(f.environment.git.t_run(['branch', '--show-current']).stdout.trim(), 'dev', '发布前应在 dev');
+  assert.equal(f.environment.git.i_run(['branch', '--show-current']).stdout.trim(), 'dev', '发布前应在 dev');
   const callsBefore = liteChildProcess.t_calls().length;
   // 输入：检查通过后人工确认发布
   await f.page.locator('[data-rel-publish]').click();
@@ -162,7 +162,7 @@ test('SC-BUILD-PUBLISH-06 发布零 git 工作区操作', async t => {
   const writes = gitArgs.filter(a => ['checkout', 'switch', 'push', 'pull', 'reset', 'revert', 'merge'].includes(a[0] === '--no-optional-locks' ? a[1] : a[0]));
   assert.equal(writes.length, 0, `发布全程不得切换/推送工作区（实际：${JSON.stringify(writes)}）`);
   // 预期 2：工作区当前分支仍为 dev
-  const cur = f.environment.git.t_run(['branch', '--show-current']).stdout.trim();
+  const cur = f.environment.git.i_run(['branch', '--show-current']).stdout.trim();
   assert.equal(cur, 'dev', `发布后工作区应仍在 dev（实际：${cur}）`);
 });
 
@@ -176,7 +176,7 @@ test('SC-BUILD-PUBLISH-07 冻结链主分支解析', async t => {
   await f.page.locator('#bldRelGo').click();
   await expect(f.page.locator('[data-rel-publish]'), "SC-BUILD-PUBLISH-07 冻结链主分支解析：f.page.locator('[data-rel-publish]')").toHaveText('已发布');
   // 预期：发布运行记录冻结 mainBranch=main（resolveMainBranch 读取账本分支集）
-  const runDir = `${t_BOARD_ROOT}/runtime/builds/publish-runs`;
+  const runDir = `${i_BOARD_ROOT}/runtime/builds/publish-runs`;
   const ids = f.environment.fs.listDir(runDir);
   assert.ok(ids.length >= 1, '发布确认应创建发布运行记录');
   const run = JSON.parse(f.environment.fs.readTextFile(`${runDir}/${ids[0]}/run.json`));
@@ -194,7 +194,7 @@ for (const branch of ['main', 'master']) {
 test(`${branch} 主干前进后仍可以从页面发布`, async t => {
 // 输入：以 main/master 主干各前进一次提交后从页面执行发布
   function git(args) {
-    const result = liteChildProcess.spawnSync('git', args, { cwd: t_PROJECT_ROOT, encoding: 'utf8' });
+    const result = liteChildProcess.spawnSync('git', args, { cwd: i_PROJECT_ROOT, encoding: 'utf8' });
     assert.equal(result.status, 0, `内存 Git ${args.join(' ')} 应成功：${result.stderr}`);
     return result.stdout.trim();
   }
@@ -202,30 +202,30 @@ test(`${branch} 主干前进后仍可以从页面发布`, async t => {
   let release;
   const gate = new Promise(resolve => { release = resolve; });
   t.after(() => release());
-  const f = await t_openBuild(t, { git: false, versions: [f_version], faults: [{ method: 'POST', path: '/api/build-publish/from-build', phase: 'response', wait: gate, once: true }], seed(fs) {
-    for (const name of f_names) fs.writeFileSync(`${t_PROJECT_ROOT}/${name}`, `# ${name}\n`);
+  const f = await i_openBuild(t, { git: false, versions: [f_version], faults: [{ method: 'POST', path: '/api/build-publish/from-build', phase: 'response', wait: gate, once: true }], seed(fs) {
+    for (const name of f_names) fs.writeFileSync(`${i_PROJECT_ROOT}/${name}`, `# ${name}\n`);
   }, setup() {
     git(['init', '-b', branch]);
     git(['add', '--', ...f_names]);
     git(['commit', '-m', '发布文档及条目']);
     masterHead = git(['rev-parse', 'HEAD']);
     git(['switch', '-c', 'dev']);
-    const saved = JSON.parse(liteFs.readFileSync(t_versionFile(t_VERSION.id), 'utf8'));
+    const saved = JSON.parse(liteFs.readFileSync(i_versionFile(i_VERSION.id), 'utf8'));
     saved.items[0].commits = [masterHead];
     saved.docs.commitHash = masterHead;
-    liteFs.writeFileSync(t_versionFile(t_VERSION.id), JSON.stringify(saved));
+    liteFs.writeFileSync(i_versionFile(i_VERSION.id), JSON.stringify(saved));
   } });
-  await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
+  await f.page.locator(`[data-ver-id="${i_VERSION.id}"]`).click();
   await f.page.locator('[data-step="release"]').click();
   await f.page.locator('[data-rel-publish]').click();
-  const runDir = `${t_BOARD_ROOT}/runtime/builds/publish-runs`;
+  const runDir = `${i_BOARD_ROOT}/runtime/builds/publish-runs`;
   await expect.poll(() => { try { return f.environment.fs.listDir(runDir).length; } catch { return 0; } }, { message: "检查当前操作结果：() => { try { return f.environment.fs.listDir(runDir).length; } catch { return 0; } }" }).toBe(1);
   const [id] = f.environment.fs.listDir(runDir);
   const run = JSON.parse(f.environment.fs.readTextFile(`${runDir}/${id}/run.json`));
   assert.equal(run.frozen.mainBranch, branch, '运行冻结基线应含主干分支名');
   assert.equal(run.frozen.mainSha, masterHead, '运行冻结基线应含主干提交');
   git(['switch', branch]);
-  liteFs.writeFileSync(`${t_PROJECT_ROOT}/advance.txt`, '主干前进\n');
+  liteFs.writeFileSync(`${i_PROJECT_ROOT}/advance.txt`, '主干前进\n');
   git(['add', '--', 'advance.txt']);
   git(['commit', '-m', '主干前进']);
   git(['switch', 'dev']);
@@ -247,17 +247,17 @@ test(`${branch} 主干前进后仍可以从页面发布`, async t => {
  */
 test('没有主干的项目在页面显示发布检查错误', async t => {
   // 输入：【文件】审核通过的发布文档；【Git】只有 dev 分支；【界面】点击发布。
-  const f = await t_openBuild(t, { git: false, versions: [f_version], seed(fs) {
-    for (const name of f_names) fs.writeFileSync(`${t_PROJECT_ROOT}/${name}`, `# ${name}\n`);
+  const f = await i_openBuild(t, { git: false, versions: [f_version], seed(fs) {
+    for (const name of f_names) fs.writeFileSync(`${i_PROJECT_ROOT}/${name}`, `# ${name}\n`);
   }, setup() {
     for (const args of [['init', '-b', 'dev'], ['add', '--', ...f_names], ['commit', '-m', '发布文档']]) {
-      const result = liteChildProcess.spawnSync('git', args, { cwd: t_PROJECT_ROOT, encoding: 'utf8' });
+      const result = liteChildProcess.spawnSync('git', args, { cwd: i_PROJECT_ROOT, encoding: 'utf8' });
       assert.equal(result.status, 0, `内存 Git ${args.join(' ')} 应成功：${result.stderr}`);
     }
   } });
-  await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
+  await f.page.locator(`[data-ver-id="${i_VERSION.id}"]`).click();
   await f.page.locator('[data-step="release"]').click();
   await f.page.locator('[data-rel-publish]').click();
   await expect(f.page.locator('#bldPublishWrap'), "没有主干的项目在页面显示发布检查错误：f.page.locator('#bldPublishWrap')").toContainText('refs/heads/main');
-  assert.equal(JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).release, undefined, '检查失败不能发布');
+  assert.equal(JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).release, undefined, '检查失败不能发布');
 });

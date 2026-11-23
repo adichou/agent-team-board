@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_boardData, t_item, t_openBoard, t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_boardData, i_item, i_openBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 // BUG-20261102-007 修复回归：旧测试页签快照恢复归一当前页签。
 // app.mjs normalizeDrawerTab 此前校验旧值有效却原样保留 test-cases.md，渲染层无任何页签匹配。
@@ -21,9 +21,9 @@ async function f_restoreDrawer(f, root, id, tab) {
  */
 test('SC-REQ-TAB-01 旧测试用例页签快照恢复', async t => {
   // 输入：【文件】一个真实需求；【浏览状态】当前项目的历史快照 drawer.tab 为 test-cases.md；【界面】刷新页面恢复详情。
-  const a = t_item(1);
-  const f = await t_openBoard(t, t_boardData({ items: [a] }));
-  await f_restoreDrawer(f, t_PROJECT_ROOT, a.id, 'test-cases.md');
+  const a = i_item(1);
+  const f = await i_openBoard(t, i_boardData({ items: [a] }));
+  await f_restoreDrawer(f, i_PROJECT_ROOT, a.id, 'test-cases.md');
   const cases = f.page.locator('#drawer [data-tab="cases"]');
   await expect(cases, "SC-REQ-TAB-01 旧测试用例页签快照恢复：cases").toHaveClass(/active/);
   await expect(cases, "SC-REQ-TAB-01 旧测试用例页签快照恢复：cases").toHaveAttribute('aria-selected', 'true');
@@ -39,9 +39,9 @@ test('SC-REQ-TAB-01 旧测试用例页签快照恢复', async t => {
  */
 test('SC-REQ-TAB-02 当前 cases 页签快照恢复', async t => {
   // 输入：【浏览状态】快照 drawer.tab 为 cases；【界面】刷新恢复详情。
-  const a = t_item(1);
-  const f = await t_openBoard(t, t_boardData({ items: [a] }));
-  await f_restoreDrawer(f, t_PROJECT_ROOT, a.id, 'cases');
+  const a = i_item(1);
+  const f = await i_openBoard(t, i_boardData({ items: [a] }));
+  await f_restoreDrawer(f, i_PROJECT_ROOT, a.id, 'cases');
   const cases = f.page.locator('#drawer [data-tab="cases"]');
   await expect(cases, "SC-REQ-TAB-02 当前 cases 页签快照恢复：cases").toHaveClass(/active/);
   await expect(cases, "SC-REQ-TAB-02 当前 cases 页签快照恢复：cases").toHaveAttribute('aria-selected', 'true');
@@ -56,9 +56,9 @@ test('SC-REQ-TAB-02 当前 cases 页签快照恢复', async t => {
  */
 test('SC-REQ-TAB-03 失效页签快照回落基本信息', async t => {
   // 输入：【浏览状态】快照 drawer.tab 为未知值 unknown.md；【界面】刷新恢复详情。
-  const a = t_item(1);
-  const f = await t_openBoard(t, t_boardData({ items: [a] }));
-  await f_restoreDrawer(f, t_PROJECT_ROOT, a.id, 'unknown.md');
+  const a = i_item(1);
+  const f = await i_openBoard(t, i_boardData({ items: [a] }));
+  await f_restoreDrawer(f, i_PROJECT_ROOT, a.id, 'unknown.md');
   const info = f.page.locator('#drawer [data-tab="info"]');
   await expect(info, "SC-REQ-TAB-03 失效页签快照回落基本信息：info").toHaveClass(/active/);
   await expect(info, "SC-REQ-TAB-03 失效页签快照回落基本信息：info").toHaveAttribute('aria-selected', 'true');
@@ -75,9 +75,9 @@ test('SC-REQ-TAB-03 失效页签快照回落基本信息', async t => {
  */
 test('SC-REQ-TAB-04 有效文档页签快照恢复', async t => {
   // 输入：【文件】条目含 design.md；【浏览状态】快照 drawer.tab 为 design.md；【界面】刷新恢复详情。
-  const a = t_item(1, { docs: { 'design.md': '# 设计\n\n设计说明内容。\n' } });
-  const f = await t_openBoard(t, t_boardData({ items: [a] }));
-  await f_restoreDrawer(f, t_PROJECT_ROOT, a.id, 'design.md');
+  const a = i_item(1, { docs: { 'design.md': '# 设计\n\n设计说明内容。\n' } });
+  const f = await i_openBoard(t, i_boardData({ items: [a] }));
+  await f_restoreDrawer(f, i_PROJECT_ROOT, a.id, 'design.md');
   const design = f.page.locator('#drawer [data-tab="design.md"]');
   await expect(design, "SC-REQ-TAB-04 有效文档页签快照恢复：design").toHaveClass(/active/);
   await expect(design, "SC-REQ-TAB-04 有效文档页签快照恢复：design").toHaveAttribute('aria-selected', 'true');
@@ -88,20 +88,20 @@ test('SC-REQ-TAB-04 有效文档页签快照恢复', async t => {
  * 场景：详情文档页签序列与文案规则（原 contract 单例 drawerTabRules 中无页面等价的排序/文案段）。
  * 输入：【文件】条目含 design.md/licenses.md/test-report.md 三文档（test-report.md 为收口报告，
  * 回归锚点：文档存在但不再设页签）；【界面】打开详情抽屉读取页签序列与文案。
- * 预期：序列为 info、说明、设计、开源许可（插设计之后）、测试用例、测试覆盖率（固定结构化）；
+ * 预期：序列为 info、说明、设计、开源许可（插设计之后）、测试用例、代码评审（固定结构化；REQ-20261031-001 起覆盖率页签更名为代码评审）；
  * 「测试报告」页签不渲染（test-report.md 文档存在也不出现，旧快照深链失效回落基本信息）；
  * 页签文案按 DOC_LABEL 中文名展示；disc 页签随讨论模块暂态隐藏不渲染（oncallVisible 恒 false，规则保留在 action 层）。
  * 单号：REQ-20261007-001、BUG-20261102-007；来源 testing-domain.mjs#drawerTabRules。
  */
 test('SC-REQ-TAB-05 页签序列与文案规则', async t => {
   // 输入：【文件】条目含 design.md/licenses.md/test-report.md 三文档；【界面】打开详情抽屉读取页签序列与文案。
-  const a = t_item(1, { docs: {
+  const a = i_item(1, { docs: {
     'design.md': '# 设计\n\n设计正文。\n',
     'licenses.md': '# 开源许可\n\nMIT 许可。\n',
     'test-report.md': '# 测试报告\n\n报告正文。\n',
   } });
-  const f = await t_openBoard(t, t_boardData({ items: [a] }));
-  await f_restoreDrawer(f, t_PROJECT_ROOT, a.id, 'design.md');
+  const f = await i_openBoard(t, i_boardData({ items: [a] }));
+  await f_restoreDrawer(f, i_PROJECT_ROOT, a.id, 'design.md');
   // 预期 1：页签序列——info 固定首位，README/design 固定，licenses 插设计之后，cases/coverage
   // 固定结构化页签（证据空态不隐藏）；「测试报告」页签已删除，test-report.md 文档存在也不出现；
   // disc 随讨论模块暂态隐藏不出现在序列中
@@ -117,7 +117,7 @@ test('SC-REQ-TAB-05 页签序列与文案规则', async t => {
   assert.equal(await labelOf('design.md'), '设计', '页签序列与文案规则');
   assert.equal(await labelOf('licenses.md'), '开源许可', '页签序列与文案规则');
   assert.equal(await labelOf('cases'), '测试用例', '页签序列与文案规则');
-  assert.equal(await labelOf('coverage'), '测试覆盖率', '页签序列与文案规则');
+  assert.equal(await labelOf('coverage'), '代码评审', '页签序列与文案规则（REQ-20261031-001：覆盖率页签升级为代码评审）');
   // 预期 3：disc 无页面承载点（讨论模块暂态隐藏；drawerTabValid 的 oncallVisible 分支保留在 action 层）
   assert.equal(await f.page.locator('#drawer [data-tab="disc"]').count(), 0, 'disc 页签随讨论模块暂态隐藏，不渲染');
 });

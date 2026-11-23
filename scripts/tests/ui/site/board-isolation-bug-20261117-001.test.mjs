@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_openBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 /**
  * 场景：旧文档离开时补写任务快照，下一次测试装配仍从干净的需求视图开始。
@@ -10,10 +10,10 @@ import { t_openBoard, t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
  * 单号：BUG-20261117-001。
  */
 test('SC-BOARD-ISOLATION-01 旧页面离开时补写的快照不污染下一次装配', async function testOldPageSnapshotDoesNotLeak(t) {
-  const first = await t_openBoard(t);
+  const first = await i_openBoard(t);
   await first.page.locator('[data-view="runs"]').first().click();
   await expect(first.page.locator('#batchDrawer'), '旧页面应已进入任务模块').toBeVisible();
-  const key = `atb.viewstate:${t_PROJECT_ROOT}`;
+  const key = `atb.viewstate:${i_PROJECT_ROOT}`;
   const initial = await first.page.evaluate(key => JSON.parse(sessionStorage.getItem(key)), key);
   assert.equal(initial.view, 'runs', '输入基线应为任务视图的浏览快照');
 
@@ -23,7 +23,7 @@ test('SC-BOARD-ISOLATION-01 旧页面离开时补写的快照不污染下一次�
       sessionStorage.setItem(key, JSON.stringify({ v: 1, view: 'runs', batchMode: 'develop' }));
     }, { once: true });
   }, key);
-  const second = await t_openBoard(t);
+  const second = await i_openBoard(t);
 
   // 预期：初始化的清理必须发生在旧文档最后一次写入之后。
   await expect(second.page.locator('#reqView'), '新页面必须从需求视图开始').toBeVisible();

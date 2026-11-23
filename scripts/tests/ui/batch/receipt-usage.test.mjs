@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_createMockAgent } from '../../lib/mock-agent.mjs';
-import { t_openDevelop, t_boardData, t_item, t_PROJECT_ROOT } from '../../lib/batch-util.mjs';
+import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_openDevelop, i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/batch-util.mjs';
 
-const f_agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
+const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 
 /**
  * 场景：用户从页面启动任务，Agent 查看回执用法并修正缺少参数的回执。
@@ -14,8 +14,8 @@ const f_agent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
  */
 test('页面启动后 Agent 可按回执提示修正缺失参数', async t => {
   // 输入：【文件】已计划需求；【界面】启动任务；【Agent】查询帮助、领取、尝试缺参数回执、完成上报并按提示重新提交。
-  const target = t_item(31, { status: 'planned', title: '回执提示回归' });
-  const f = await t_openDevelop(t, t_boardData({ items: [target] }));
+  const target = i_item(31, { status: 'planned', title: '回执提示回归' });
+  const f = await i_openDevelop(t, i_boardData({ items: [target] }));
   const help = await f_agent.call(['--help']);
   assert.doesNotMatch(help, /\[--report-ref/, '主帮助不能把报告引用写成可选参数');
   assert.match(help, /atb run receipt <RUN-ID> --result reported --report-ref/, '主帮助应列出 reported 必填参数');

@@ -10,7 +10,6 @@
 // 装配边界：与 Agent 用例同经 CLI 入口（atb.mjs）驱动业务——不进程内 import 生产入口，
 // serve 子命令探活后守护 spawn server.mjs（同为内存执行），健康检查通过即退出。
 import os from 'litenvi-node/lite-os.mjs';
-import net from 'node:net';
 import path from 'node:path';
 import { after } from 'node:test';
 import liteHttp from 'litenvi-node/lite-http.mjs';
@@ -24,22 +23,22 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { t_gitFace, t_seedGitRepository } from './atb-git-proxy.mjs';
+import { i_gitFace, i_seedGitRepository } from './atb-git-proxy.mjs';
 
 import browser from 'litenvi-node/lite-browser.mjs';
-import { t_fireSingalTimeout, t_setTimerMock, t_tickIntervals } from './browser-signals.mjs';
+import { i_fireSingalTimeout, i_setTimerMock, i_tickIntervals } from './browser-signals.mjs';
 import { fileURLToPath } from 'node:url';
 
 // 夹具保留原调用入口，信号控制改为显式导入页面门面；浏览器承载仍由 lite-browser 提供。
-const f_liteBrowser = { ...browser, t_setTimerMock, t_fireSingalTimeout, t_tickIntervals };
+const f_liteBrowser = { ...browser, i_setTimerMock, i_fireSingalTimeout, i_tickIntervals };
 
 // lite 口径项目根 = 虚拟假根（对齐旧链 VM 的 /mock/project）：整棵项目树落内存卷，根级发布
 // 文档/工作区文件与真实仓库天然隔离，杜绝越界写穿透真实磁盘。真实仓库根仅作黑名单排除——
 // 页面壳静态资源（scripts/web）与代码 mtime 探测走真实盘，其余全卷内。
 const f_REAL_ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url))); // scripts/tests/ → 真实仓库根
-const t_PROJECT_ROOT = '/mock/project';
-export { t_PROJECT_ROOT };
-export const t_BOARD_ROOT = path.join(t_PROJECT_ROOT, 'agent-team-board');
+const i_PROJECT_ROOT = '/mock/project';
+export { i_PROJECT_ROOT };
+export const i_BOARD_ROOT = path.join(i_PROJECT_ROOT, 'agent-team-board');
 // CLI 入口（真实仓库根，exclude 白名单内真实盘）：装配与 Agent 用例同一边界
 const f_ATB_CLI = path.join(f_REAL_ROOT, 'scripts', 'atb.mjs');
 // 动态端口：ensureServer 预检空闲口，spawn 装配时经 env 链传给 serve 与守护 server.mjs
@@ -48,8 +47,8 @@ const f_ATB_CLI = path.join(f_REAL_ROOT, 'scripts', 'atb.mjs');
 let f_PORT = 0;
 let f_ORIGIN = null;
 // 用例第二项目等数据的落点（卷内任意路径皆可）；注册表同口径导出
-export const t_SCRATCH_ROOT = path.join(os.tmpdir(), 'atb-lite-projects');
-export const t_REGISTRY_FILE = path.join(os.homedir(), '.agent-team-board', 'projects.json');
+export const i_SCRATCH_ROOT = path.join(os.tmpdir(), 'atb-lite-projects');
+export const i_REGISTRY_FILE = path.join(os.homedir(), '.agent-team-board', 'projects.json');
 
 let f_booted = false;
 const f_faultRemovers = []; // 已注入故障的移除函数——每用例开始统一清障（跨用例不泄漏）
@@ -64,7 +63,7 @@ const f_excludeRoots = () => [f_REAL_ROOT, path.dirname(fileURLToPath(import.met
 // 预检一个空闲端口（绑后即放）：动态端口世界，避免与开发态 8888 常驻服务撞口
 function f_reservePort() {
   return new Promise((resolve, reject) => {
-    const probe = net.createServer();
+    const probe = liteServer.createServer();
     probe.on('error', reject);
     probe.listen(0, '127.0.0.1', () => {
       const { port } = probe.address();
@@ -92,15 +91,15 @@ async function f_ensureServer() {
   liteFs.mkdirSync('/tmp', { recursive: true }); // 卷内预置：serve 守护日志 openSync('/tmp/...','a') 需父目录存在
   // 进程环境面假世界：虚拟 cwd=/mock/project（liteProcess 门面消费方——lib 代码进程内 import
   // 时读 cwd 的口径）；spawn 的子进程 cwd 由 spawn options 显式携带，不经此门面
-  liteProcess.t_mock({ cwd: t_PROJECT_ROOT });
+  liteProcess.t_mock({ cwd: i_PROJECT_ROOT });
   // 假根看板骨架：boot 期 dataDirFrom 向上查找 `<dir>/agent-team-board/data` 须命中——业务
   // 口径由世界装配层自建（通用 lite 层不掺业务路径），先于首个 resetVolume（卷复位会抹掉）
-  liteFs.mkdirSync(path.join(t_PROJECT_ROOT, 'agent-team-board', 'data'), { recursive: true });
+  liteFs.mkdirSync(path.join(i_PROJECT_ROOT, 'agent-team-board', 'data'), { recursive: true });
   // CLI 装配：spawn `node scripts/atb.mjs serve`（裸名 node 经 mgr 解析到虚拟 node 命令集，
   // 不依赖宿主 node 安装路径）；serve 探活后守护 spawn server.mjs（同为内存执行，端口经 env
   // 链传递），健康检查通过即退出——退出码非 0 即装配失败，携 stderr 定位
   const child = liteChildProcess.spawn('node', [f_ATB_CLI, 'serve'], {
-    cwd: t_PROJECT_ROOT,
+    cwd: i_PROJECT_ROOT,
     env: { ...process.env, ATB_PORT: String(port) },
   });
   let stderrText = '';
@@ -117,7 +116,7 @@ async function f_ensureServer() {
 
 // 卷复位：unmock 重建内存卷（数据面全新；/mock-cmd 命令系统卷是 lite-fs 持久根，跨复位存活
 // ——命令文件无须重装，spawn 派遣路径自动可用）；内存路由服务与 handler 不动——handler 逐请求读 fs 门面，自动切到新卷
-function f_resetVolume(uninitialized = false, projectRoot = t_PROJECT_ROOT, sourceDirectories = []) {
+function f_resetVolume(uninitialized = false, projectRoot = i_PROJECT_ROOT, sourceDirectories = []) {
   const boardRoot = path.join(projectRoot, 'agent-team-board');
   liteFs.t_unmock();
   liteFs.t_mock({ exclude: [...f_excludeRoots(), ...sourceDirectories] });
@@ -135,8 +134,8 @@ function f_resetVolume(uninitialized = false, projectRoot = t_PROJECT_ROOT, sour
   // 缺席则面板恒「加载中」）；removed 预标真实仓库根——服务端 defaultProjectRoot 空表回播
   // 用的是测试进程 cwd（真实根），旧链 cwd 即假根天然命中移出闸门，假根世界须显式预标才能
   // 让「移出唯一项目 → 无项目空态」口径成立；多项目用例在自己的 seed 里整表覆写
-  liteFs.mkdirSync(path.dirname(t_REGISTRY_FILE), { recursive: true });
-  liteFs.writeFileSync(t_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [projectRoot], removed: [f_REAL_ROOT] }));
+  liteFs.mkdirSync(path.dirname(i_REGISTRY_FILE), { recursive: true });
+  liteFs.writeFileSync(i_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [projectRoot], removed: [f_REAL_ROOT] }));
 }
 
 // 种子写入适配：node:fs 风格（baord-data.seedItems 的既有口径）；读接口供种子读改写既有账本
@@ -197,13 +196,13 @@ function f_envHttpFace() {
   };
 }
 
-function f_envGit(projectRoot = t_PROJECT_ROOT) {
-  return t_gitFace(projectRoot, f_gitBaseline);
+function f_envGit(projectRoot = i_PROJECT_ROOT) {
+  return i_gitFace(projectRoot, f_gitBaseline);
 }
 
-export async function t_openBoard(t, provided = {}) {
+export async function i_openBoard(t, provided = {}) {
   // backend/timeoutMs 为旧 utils 契约键：lite 口径恒为进程内后端与真实时钟，静默忽略
-  const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, gitChanges: [], timerMock: null, projectRoot: t_PROJECT_ROOT, sourceDirectories: [], ...provided };
+  const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, gitChanges: [], timerMock: null, projectRoot: i_PROJECT_ROOT, sourceDirectories: [], ...provided };
   await f_ensureServer();
   for (const rm of f_faultRemovers.splice(0)) rm(); // 上一用例注入的故障统一清除
   const page = f_liteBrowser.page();
@@ -215,7 +214,7 @@ export async function t_openBoard(t, provided = {}) {
   liteChildProcess.t_reset(); // 调用账本逐例清零（命令配置与回包脚本保留）：绝对计数断言不受前例污染
   f_resetVolume(options.uninitializedBoard, options.projectRoot, options.sourceDirectories);
   options.seed(f_seedApi());
-  f_gitBaseline = options.uninitializedBoard || options.git === false ? null : t_seedGitRepository(options.projectRoot, options.gitChanges);
+  f_gitBaseline = options.uninitializedBoard || options.git === false ? null : i_seedGitRepository(options.projectRoot, options.gitChanges);
   liteChildProcess.t_reset();
   if (options.setup) await options.setup({ fs: f_envFs(), http: { ...f_envHttpFace(), get requests() { return liteServer.t_requests(); } }, git: f_envGit(options.projectRoot) }); // 旧契约：setup 先于故障注入（快照 getter——每次访问重取，poll 轮询语义等价活账本）
   // 视口逐例复位再按需收窄：共享页的视口是跨用例残留态，不复位会毒化后续用例（窄屏布局改变点击目标）
@@ -233,7 +232,7 @@ export async function t_openBoard(t, provided = {}) {
   if (options.uninitializedBoard) {
     await page.locator('#initCard').waitFor({ timeout: 10_000 }); // 未初始化：等初始化卡（看板隐藏）
   }
-  if (options.timerMock) await f_liteBrowser.t_setTimerMock(options.timerMock);
+  if (options.timerMock) await f_liteBrowser.i_setTimerMock(options.timerMock);
   liteServer.t_resetRequests(); // 用例观测从页面就绪后起算
   const fixture = {
     page,
@@ -246,9 +245,9 @@ export async function t_openBoard(t, provided = {}) {
       },
       git: f_envGit(options.projectRoot),
       timers: {
-        t_setTimerMock: f_liteBrowser.t_setTimerMock,
-        t_fireSingalTimeout: f_liteBrowser.t_fireSingalTimeout,
-        t_tickIntervals: f_liteBrowser.t_tickIntervals,
+        i_setTimerMock: f_liteBrowser.i_setTimerMock,
+        i_fireSingalTimeout: f_liteBrowser.i_fireSingalTimeout,
+        i_tickIntervals: f_liteBrowser.i_tickIntervals,
       },
     },
     requests: (method, target) => liteServer.t_requests().filter((r) =>
@@ -260,35 +259,35 @@ export async function t_openBoard(t, provided = {}) {
 }
 
 // 条目目录（真实根口径——req-util 的 itemDirectory 绑定旧 VM 假根 /mock/project）
-export function t_itemDirectory(it, projectRoot = t_PROJECT_ROOT) {
+export function i_itemDirectory(it, projectRoot = i_PROJECT_ROOT) {
   const folder = it.type === 'bug' ? 'bugs' : 'requirements';
   return `${projectRoot}/agent-team-board/data/${folder}/${it.id}`;
 }
 
 // 剪贴板读取（原 utils.clipboard 契约）
-export const t_clipboard = (fixture) => fixture.page.evaluate('navigator.clipboard.readText()');
+export const i_clipboard = (fixture) => fixture.page.evaluate('navigator.clipboard.readText()');
 
 // 读全部条目状态（真实根口径，对齐 req-util.readItems 签名）
-export function t_readItems(fixture) {
-  return fixture.environment.fs.listDir(`${t_BOARD_ROOT}/runtime/status`)
-    .map((name) => JSON.parse(fixture.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/status/${name}`)));
+export function i_readItems(fixture) {
+  return fixture.environment.fs.listDir(`${i_BOARD_ROOT}/runtime/status`)
+    .map((name) => JSON.parse(fixture.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${name}`)));
 }
 
 // 读单条条目状态（真实根口径，对齐 req-util.readState 签名）
-export function t_readState(fixture, id) {
-  return JSON.parse(fixture.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/status/${id}.json`));
+export function i_readState(fixture, id) {
+  return JSON.parse(fixture.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${id}.json`));
 }
 
 // requirements 用例统一入口（对齐原 req-util.openReqBoard 签名）
-export async function t_openReqBoard(t, provided = {}) {
-  return t_openBoard(t, provided);
+export async function i_openReqBoard(t, provided = {}) {
+  return i_openBoard(t, provided);
 }
 
 // ---------- 播种助手（原 baord-data 同构，真实根口径——与旧链共享模块会互相污染根路径） ----------
 
 const f_NOW = '2026-10-01T08:00:00.000Z';
 
-export function t_item(number, overrides = {}) {
+export function i_item(number, overrides = {}) {
   return {
     id: `REQ-20261001-${String(number).padStart(3, '0')}`, type: 'requirement',
     title: `需求 ${number}`, status: 'submitted', description: `需求 ${number} 的原始描述。`,
@@ -297,9 +296,9 @@ export function t_item(number, overrides = {}) {
   };
 }
 
-function f_seedItems(filesystem, items, projectRoot = t_PROJECT_ROOT) {
+function f_seedItems(filesystem, items, projectRoot = i_PROJECT_ROOT) {
   for (const it of items) {
-    const directory = t_itemDirectory(it, projectRoot);
+    const directory = i_itemDirectory(it, projectRoot);
     filesystem.mkdirSync(directory, { recursive: true });
     const heading = it.type === 'bug' ? '现象' : '描述';
     const docs = {
@@ -312,8 +311,8 @@ function f_seedItems(filesystem, items, projectRoot = t_PROJECT_ROOT) {
 }
 
 // 先初始化公共条目，再执行用例自己的补充数据播种（原 baord-data.boardData 签名）
-export function t_boardData(provided = {}) {
-  const { items = [], seed = () => {}, projectRoot = t_PROJECT_ROOT, ...options } = provided;
+export function i_boardData(provided = {}) {
+  const { items = [], seed = () => {}, projectRoot = i_PROJECT_ROOT, ...options } = provided;
   return {
     ...options,
     projectRoot,
@@ -327,27 +326,27 @@ export function t_boardData(provided = {}) {
 // 官网发布配置三件套（原 baord-data 同构）：配置文件路径与生产解析同源——build-publish-store
 // 读 ATB_BUILD_PUBLISH_CONFIG || os.homedir()/.agent-team-board/build-publish.json，lite 卷内
 // 即真实主目录路径串（与 REGISTRY_FILE 同模式；旧链的 /mock/home 口径随 HOME 假世界退役）。
-export const t_CONFIG_FILE = path.join(os.homedir(), '.agent-team-board', 'build-publish.json');
-export const t_UPDATED_ROOT = '/mock/homepage-after';
-export const t_INITIAL_CONFIG = {
+export const i_CONFIG_FILE = path.join(os.homedir(), '.agent-team-board', 'build-publish.json');
+export const i_UPDATED_ROOT = '/mock/homepage-after';
+export const i_INITIAL_CONFIG = {
   homepageRepoRoot: '/mock/homepage-before', revision: 3,
   productIds: { project: 'before-product', other: 'other-product' },
   releaseTargets: { project: 'none', other: 'app-store' },
 };
 
 // 官网数据播种：全局配置文件 + 两个内存 Git 仓库引用（各一条 main 引用，validateRepo 校验用）
-export function t_seedHomepageData(filesystem) {
+export function i_seedHomepageData(filesystem) {
   filesystem.mkdirSync('/mock/home/.agent-team-board', { recursive: true });
-  filesystem.writeFileSync(t_CONFIG_FILE, JSON.stringify(t_INITIAL_CONFIG));
-  for (const root of [t_INITIAL_CONFIG.homepageRepoRoot, t_UPDATED_ROOT]) {
-    t_seedGitRepository(root);
+  filesystem.writeFileSync(i_CONFIG_FILE, JSON.stringify(i_INITIAL_CONFIG));
+  for (const root of [i_INITIAL_CONFIG.homepageRepoRoot, i_UPDATED_ROOT]) {
+    i_seedGitRepository(root);
   }
 }
 
 // 初始世界表示 Agent 已声明受阻；作答和复工仍必须由浏览器触发生产接口。
-export function t_seedHold(filesystem, id) {
-  filesystem.mkdirSync(`${t_BOARD_ROOT}/runtime/holds`, { recursive: true });
-  filesystem.writeFileSync(`${t_BOARD_ROOT}/runtime/holds/holds.json`, JSON.stringify({
+export function i_seedHold(filesystem, id) {
+  filesystem.mkdirSync(`${i_BOARD_ROOT}/runtime/holds`, { recursive: true });
+  filesystem.writeFileSync(`${i_BOARD_ROOT}/runtime/holds/holds.json`, JSON.stringify({
     version: 1, archived: {}, items: { [id]: {
       itemId: id, state: 'holding', round: 1, declaredAt: f_NOW, declaredBy: 'codex',
       runId: null, reason: '等待产品决策',

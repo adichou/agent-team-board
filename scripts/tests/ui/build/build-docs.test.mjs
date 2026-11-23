@@ -9,8 +9,8 @@ import nativeFs from 'litenvi-node/lite-fs.mjs';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openDocuments, t_VERSION, t_versionFile } from '../../lib/lite-build-util.mjs';
-import { t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_openDocuments, i_VERSION, i_versionFile } from '../../lib/lite-build-util.mjs';
+import { i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 // 与服务端 hashOf 同口径：审核记录 hash = sha256(文件全文)
 const f_sha256 = (text) => createHash('sha256').update(String(text)).digest('hex');
@@ -39,8 +39,8 @@ test('实际中英文发布文档在审查页展示正确图片和链接', async
     const imagePaths = [...new Set(Object.values(actual).flatMap(text => [...text.matchAll(/!\[[^\]]*\]\((image\/[^)]+)\)/g)].map(match => match[1])))];
     imageFiles = imagePaths.map(name => [name, nativeFs.readFileSync(new URL(`../../../../${name}`, import.meta.url))]);
   } finally { nativeFs.t_unmock(); }
-  const f = await t_openDocuments(t, { version: { langs: ['cn', 'en'], customDocs: ['DESIGN'] }, seed(fs) {
-    for (const [name, content] of [...Object.entries(actual), ...imageFiles]) fs.writeFileSync(`${t_PROJECT_ROOT}/${name}`, content);
+  const f = await i_openDocuments(t, { version: { langs: ['cn', 'en'], customDocs: ['DESIGN'] }, seed(fs) {
+    for (const [name, content] of [...Object.entries(actual), ...imageFiles]) fs.writeFileSync(`${i_PROJECT_ROOT}/${name}`, content);
   } });
   await f.page.locator('[data-pf-review]').click();
   for (const key of docs) {
@@ -67,7 +67,7 @@ test('实际中英文发布文档在审查页展示正确图片和链接', async
  * 单号 REQ-20261025-001（来源 build-boundary-completion.mjs#buildVersionAndReviewModels）。 单号 REQ-20260921-010（来源 req-20260921-010.test.mjs）。 单号 BUG-20260921-013（来源 bug-20260921-013.test.mjs）。 单号 BUG-20260925-006（来源 bug-20260925-006.test.mjs）。 */
 test('SC-BUILD-DOC-01 文档语言分组与只读审查', async t => {
   // 输入：进入文档与翻译，默认语言选中
-  const f = await t_openDocuments(t);
+  const f = await i_openDocuments(t);
   // 预期 1：语言页签为 tablist/tab 结构，默认语言页签标「（默认）」并恒为第一页签
   await expect(f.page.locator('.bld-docs-langs, #bldDocLangsRow, [role="tablist"]').first(), "语言页签为 tablist/tab 结构，默认语言页签标「（默认）」并恒为第一页签：f.page.locator('.bld-docs-langs, #bldDocLangsRow, [role=\"tablist\"]').first()").toBeVisible();
   const cnTab = f.page.locator('[data-doc-lang="cn"]');
@@ -94,7 +94,7 @@ test('SC-BUILD-DOC-01 文档语言分组与只读审查', async t => {
 /** 场景：自定义文档名非法矩阵逐项前端拒绝（空/过长/非法字符/保留名），零保存请求。单号 REQ-20261025-001（来源 build-doc-rules-migration.mjs#req-20260922-003 L4-4）。 单号 REQ-20260922-003（来源 req-20260922-003.test.mjs）。 */
 test('SC-BUILD-DOC-02 自定义文档名非法矩阵', async t => {
   // 输入：依次添加空名、41 字母、数字开头、路径、README、LICENSE、README_EN
-  const f = await t_openDocuments(t);
+  const f = await i_openDocuments(t);
   await f.page.locator('[data-doc-add-open]').click();
   for (const [input, error] of [['', /不能为空/], ['A'.repeat(41), /过长/], ['1ABC', /非法字符/], ['A/B.md', /非法字符/], ['README', /保留名/], ['LICENSE', /保留名/], ['README_EN', /保留名|语言集/]]) {
     await f.page.locator('#bldDocAdd').fill(input);
@@ -109,13 +109,13 @@ test('SC-BUILD-DOC-02 自定义文档名非法矩阵', async t => {
 /** 场景：自定义文档名归一为大写 KEY、随语言展开成两行；重复拒绝不追加写；移除任一语言份删除整份。单号 REQ-20261025-001（来源 build-doc-rules-migration.mjs#req-20260922-003 L4-4、bug-20260922-002 L4-1）。 单号 BUG-20260922-002（来源 bug-20260922-002.test.mjs）。 单号 REQ-20260922-003（来源 req-20260922-003.test.mjs）。 */
 test('SC-BUILD-DOC-03 自定义文档归一展开与移除', async t => {
   // 输入：添加 migration.md
-  const f = await t_openDocuments(t);
+  const f = await i_openDocuments(t);
   await f.page.locator('[data-doc-add-open]').click();
   await f.page.locator('#bldDocAdd').fill('migration.md');
   await f.page.locator('[data-doc-add-confirm]').click();
   // 预期 1：归一 KEY 落真实版本记录，两语言行齐全
   await expect(f.page.locator('[data-doc-rm="MIGRATION.md"]'), "归一 KEY 落真实版本记录，两语言行齐全：f.page.locator('[data-doc-rm=\"MIGRATION.md\"]')").toBeVisible();
-  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).customDocs, ['MIGRATION'], '真实版本记录应保存归一KEY');
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).customDocs, ['MIGRATION'], '真实版本记录应保存归一KEY');
   // 输入：再次添加 Migration（同 KEY 不同写法）
   await f.page.locator('[data-doc-add-open]').click();
   await f.page.locator('#bldDocAdd').fill('Migration');
@@ -129,7 +129,7 @@ test('SC-BUILD-DOC-03 自定义文档归一展开与移除', async t => {
   await f.page.locator('[data-doc-rm="MIGRATION_en.md"]').click();
   // 预期 3：整份 KEY 删除（两语言行均消失）
   await expect(f.page.locator('[data-doc-rm]'), "整份 KEY 删除（两语言行均消失）：f.page.locator('[data-doc-rm]')").toHaveCount(0);
-  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).customDocs, [], '移除任一语言份应删除整份KEY');
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).customDocs, [], '移除任一语言份应删除整份KEY');
 });
 
 /** 场景：默认语言二次编辑真实写文件，底部「关闭」按钮与头部关闭同样可关（单绑定修复），
@@ -137,7 +137,7 @@ test('SC-BUILD-DOC-03 自定义文档归一展开与移除', async t => {
  * 不重复保存；不提供英文编辑。单号 REQ-20261025-001（来源 build-boundary-completion.mjs#buildDialogOwnershipAndUnsavedGuard）。 单号 BUG-20260927-002（来源 bug-20260927-002.test.mjs）。 单号 BUG-20260925-004（来源 bug-20260925-004.test.mjs）。 */
 test('SC-BUILD-DOC-04 文档二次编辑保存持久化', async t => {
   // 输入：README 原始正文；打开二次编辑
-  const f = await t_openDocuments(t);
+  const f = await i_openDocuments(t);
   await f.page.locator('[data-pf-edit]').click();
   // 预期 1：编辑器回显原文，语言选择无英文份
   await expect(f.page.locator('.bld-edit-editor'), "编辑器回显原文，语言选择无英文份：f.page.locator('.bld-edit-editor')").toHaveValue('# README\n\n原始正文\n');
@@ -147,7 +147,7 @@ test('SC-BUILD-DOC-04 文档二次编辑保存持久化', async t => {
   await f.page.locator('[data-edit-save]').click();
   // 预期 2：保存提示且真实写盘
   await expect(f.page.locator('#bldEditWrap'), "保存提示且真实写盘：f.page.locator('#bldEditWrap')").toContainText('已保存');
-  assert.equal(f.environment.fs.readTextFile(`${t_PROJECT_ROOT}/README.md`), '# 更新后的发布文档\n\n修订正文\n', '真实服务器应写入文档');
+  assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/README.md`), '# 更新后的发布文档\n\n修订正文\n', '真实服务器应写入文档');
   // 输入：关闭重开两次
   for (let i = 0; i < 2; i++) {
     await f.page.locator('[data-edit-close]').first().click();
@@ -176,7 +176,7 @@ test('SC-BUILD-DOC-04 文档二次编辑保存持久化', async t => {
 /** 场景：未保存草稿关闭时可留在本文件或放弃——留下保留草稿，放弃后磁盘不变、重开回原文。单号 REQ-20261025-001（来源 build-boundary-completion.mjs#buildDialogOwnershipAndUnsavedGuard）。 */
 test('SC-BUILD-DOC-05 未保存关闭保护', async t => {
   // 输入：编辑器改成未保存草稿后点关闭
-  const f = await t_openDocuments(t);
+  const f = await i_openDocuments(t);
   await f.page.locator('[data-pf-edit]').click();
   await f.page.locator('.bld-edit-editor').fill('不保存草稿');
   await f.page.locator('[data-edit-close]').first().click();
@@ -197,7 +197,7 @@ test('SC-BUILD-DOC-05 未保存关闭保护', async t => {
 /** 场景：文档保存失败保留草稿与原文件，重试写入真实文件。单号 REQ-20261025-001（来源 build-boundary-completion.mjs#buildDialogOwnershipAndUnsavedGuard）。 */
 test('SC-BUILD-DOC-06 文档保存失败重试', async t => {
   // 输入：save 一次 503「文档写入失败」后编辑并保存
-  const f = await t_openDocuments(t);
+  const f = await i_openDocuments(t);
   await f.page.locator('[data-pf-edit]').click();
   await f.page.locator('.bld-edit-editor').fill('失败后保留');
   await f.environment.http.injectFault({ method: 'POST', path: '/api/build/docs/save', status: 503, body: { error: '文档写入失败' }, once: true });
@@ -205,19 +205,19 @@ test('SC-BUILD-DOC-06 文档保存失败重试', async t => {
   // 预期 1：失败文案可见、草稿保留、原文件不变
   await expect(f.page.locator('#toast'), "失败文案可见、草稿保留、原文件不变：f.page.locator('#toast')").toContainText('文档写入失败');
   await expect(f.page.locator('.bld-edit-editor'), "失败文案可见、草稿保留、原文件不变：f.page.locator('.bld-edit-editor')").toHaveValue('失败后保留');
-  assert.equal(f.environment.fs.readTextFile(`${t_PROJECT_ROOT}/README.md`), '# README\n\n原始正文\n', '保存失败不能改写文档');
+  assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/README.md`), '# README\n\n原始正文\n', '保存失败不能改写文档');
   // 输入：再次保存
   await f.page.locator('[data-edit-save]').click();
   // 预期 2：保存成功且真实写盘
   await expect(f.page.locator('#bldEditWrap'), "保存成功且真实写盘：f.page.locator('#bldEditWrap')").toContainText('已保存');
-  assert.equal(f.environment.fs.readTextFile(`${t_PROJECT_ROOT}/README.md`), '失败后保留', '重试应写入草稿');
+  assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/README.md`), '失败后保留', '重试应写入草稿');
 });
 
 /** 场景：编辑预览渲染真实 Markdown，PlantUML 围栏降级展示源码；预览零保存、切回编辑逐字还原。单号 REQ-20261025-001（来源 md-rich-rules.mjs#L3-5、L4-1）。 单号 REQ-20260921-011（来源 req-20260921-011.test.mjs）。 单号 BUG-20260925-005（来源 bug-20260925-005.test.mjs）。 */
 test('SC-BUILD-DOC-07 Markdown预览与PlantUML降级', async t => {
   // 输入：README 含 Markdown 标题、普通代码块与 PlantUML 围栏
   const source = '# 预览标题\n\n```js\nconst value = 1;\n```\n\n```plantuml\nAlice -> Bob: hello\n```\n';
-  const f = await t_openDocuments(t, { seed(fs) { fs.writeFileSync(`${t_PROJECT_ROOT}/README.md`, source); } });
+  const f = await i_openDocuments(t, { seed(fs) { fs.writeFileSync(`${i_PROJECT_ROOT}/README.md`, source); } });
   await f.page.locator('[data-pf-edit]').click();
   await expect(f.page.locator('.bld-edit-editor'), "SC-BUILD-DOC-07 Markdown预览与PlantUML降级：f.page.locator('.bld-edit-editor')").toHaveValue(source);
   // 输入：切预览再切回编辑
@@ -235,7 +235,7 @@ test('SC-BUILD-DOC-07 Markdown预览与PlantUML降级', async t => {
 /** 场景：重复语言集被拒绝不写入；合法语言集持久化并展开新语言文档，重读不重复保存。单号 REQ-20261025-001（来源 build-doc-rules-migration.mjs#bug-20260922-002 L4-1）。 单号 BUG-20260922-002（来源 bug-20260922-002.test.mjs）。 单号 REQ-20260921-010（来源 req-20260921-010.test.mjs）。 */
 test('SC-BUILD-DOC-08 语言集校验与持久化', async t => {
   // 输入：填重复语言 cn,cn 并回车
-  const f = await t_openDocuments(t);
+  const f = await i_openDocuments(t);
   await f.page.locator('#bldDocLangs').fill('cn,cn');
   await f.page.locator('#bldDocLangs').press('Enter');
   // 预期 1：重复错误可见，零写请求
@@ -246,11 +246,11 @@ test('SC-BUILD-DOC-08 语言集校验与持久化', async t => {
   await f.page.locator('#bldDocLangs').press('Enter');
   // 预期 2：新语言页签展开，语言集由服务端持久化
   await expect(f.page.locator('[data-doc-lang="ja"]'), "新语言页签展开，语言集由服务端持久化：f.page.locator('[data-doc-lang=\"ja\"]')").toBeVisible();
-  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).langs, ['cn', 'en', 'ja'], '语言集应由服务端持久化');
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).langs, ['cn', 'en', 'ja'], '语言集应由服务端持久化');
   // 输入：刷新两次重读
   for (let i = 0; i < 2; i++) {
     await f.page.reload();
-    await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).click();
+    await f.page.locator(`[data-ver-id="${i_VERSION.id}"]`).click();
     await f.page.locator('[data-step="docs"]').click();
     // 预期 3：回显持久化语言集
     await expect(f.page.locator('#bldDocLangs'), "回显持久化语言集：f.page.locator('#bldDocLangs')").toHaveValue('cn,en,ja');
@@ -266,7 +266,7 @@ test('SC-BUILD-DOC-09 校对建议接受拒绝与重读', async t => {
   // 长句建议（超出列表 460px 视高制造滚动），最后一条为第 3 行错别字建议（列表底部）
   const issues = Array.from({ length: 8 }, (_, n) => `第 3 行附近长句建议${n + 1}：拆分长句，行文更紧凑`)
     .concat(['第 3 行：错别字原文「坏境」→ 建议「环境」']).join('\n');
-  const f = await t_openDocuments(t, { seed(fs) { f_proofreadSeed(fs, '# README\n\n部署到生产坏境\n', issues); } });
+  const f = await i_openDocuments(t, { seed(fs) { f_proofreadSeed(fs, '# README\n\n部署到生产坏境\n', issues); } });
   // 预期 1：九条建议按分类展示（末条错别字类型标注、前八条行文规范）
   await expect(f.page.locator('.bld-chk-issue'), "九条建议按分类展示（末条错别字类型标注、前八条行文规范）：f.page.locator('.bld-chk-issue')").toHaveCount(9);
   await expect(f.page.locator('[data-chk-idx="8"] .bld-chk-type'), "九条建议按分类展示（末条错别字类型标注、前八条行文规范）：f.page.locator('[data-chk-idx=\"8\"] .bld-chk-type')").toHaveText('错别字');
@@ -282,7 +282,7 @@ test('SC-BUILD-DOC-09 校对建议接受拒绝与重读', async t => {
   const scrolledAfter = await f.page.locator('.bld-chk-list').evaluate(el => el.scrollTop);
   assert.ok(scrolledAfter > 0, `决断重渲染不应丢失滚动位置，实得 ${scrolledAfter}`);
   // 预期 2：只替换建议对应原文
-  assert.equal(f.environment.fs.readTextFile(`${t_PROJECT_ROOT}/README.md`), '# README\n\n部署到生产环境\n', '接受只替换建议对应原文');
+  assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/README.md`), '# README\n\n部署到生产环境\n', '接受只替换建议对应原文');
   // 输入：拒绝第一条行文规范建议
   await f.page.locator('[data-chk-reject="README.md|0"]').click();
   // 预期 3：决断保存在真实校对账本
@@ -292,7 +292,7 @@ test('SC-BUILD-DOC-09 校对建议接受拒绝与重读', async t => {
   await expect(f.page.locator('[data-chk-idx="0"] .bld-chk-type'), "决断保存在真实校对账本：f.page.locator('[data-chk-idx=\"0\"] .bld-chk-type')").toHaveText('Writing style');
   await expect(f.page.locator('[data-chk-idx="0"]'), "决断保存在真实校对账本：f.page.locator('[data-chk-idx=\"0\"]')").toContainText('Rejected');
   await f.page.locator('#btnLang').click();
-  const runFile = `${t_PROJECT_ROOT}/agent-team-board/runtime/docs-check/runs/chk-20261008-120000-00ab/run.json`;
+  const runFile = `${i_PROJECT_ROOT}/agent-team-board/runtime/docs-check/runs/chk-20261008-120000-00ab/run.json`;
   await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(runFile)).decisions, { message: '决断应保存在真实账本' }).toEqual({ 'README.md|8': 'accepted', 'README.md|0': 'rejected' });
   // 输入：刷新校对状态
   await f.page.locator('[data-pf-refresh]').click();
@@ -305,20 +305,20 @@ test('SC-BUILD-DOC-09 校对建议接受拒绝与重读', async t => {
 test('SC-BUILD-DOC-10 过期建议不覆盖人工修订', async t => {
   // 输入：README 当前第三行为「人工已修订」；回执仍建议把坏境改环境
   const source = '# README\n\n人工已修订\n';
-  const f = await t_openDocuments(t, { seed(fs) { f_proofreadSeed(fs, source, '第 3 行：原文「坏境」→ 建议「环境」'); } });
+  const f = await i_openDocuments(t, { seed(fs) { f_proofreadSeed(fs, source, '第 3 行：原文「坏境」→ 建议「环境」'); } });
   // 输入：接受过期建议
   await f.page.locator('[data-chk-accept="README.md|0"]').click();
   // 预期：建议标记过期，正文逐字不变
   await expect(f.page.locator('[data-chk-idx="0"]'), "建议标记过期，正文逐字不变：f.page.locator('[data-chk-idx=\"0\"]')").toContainText('过期');
-  assert.equal(f.environment.fs.readTextFile(`${t_PROJECT_ROOT}/README.md`), source, '过期建议不能覆盖当前文件');
+  assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/README.md`), source, '过期建议不能覆盖当前文件');
 });
 
 // 校对种子：README 种子正文 + 校对运行回执（files 结果表 + 指定文件的 issues 清单）
 function f_proofreadSeed(fs, source, issues) {
-  const runId = 'chk-20261008-120000-00ab', root = `${t_PROJECT_ROOT}/agent-team-board/runtime/docs-check/runs/${runId}`;
+  const runId = 'chk-20261008-120000-00ab', root = `${i_PROJECT_ROOT}/agent-team-board/runtime/docs-check/runs/${runId}`;
   fs.mkdirSync(root, { recursive: true });
-  fs.writeFileSync(`${t_PROJECT_ROOT}/README.md`, source);
-  fs.writeFileSync(`${root}/run.json`, JSON.stringify({ runId, verId: t_VERSION.id, phase: 'done', owner: '校对代理', createdAt: '2026-10-08T04:00:00Z', files: { 'README.md': 'fail', 'CHANGELOG.md': 'pass', 'FEATURES.md': 'pass', 'AGENTS.md': 'pass' }, issues: { 'README.md': issues }, decisions: {} }));
+  fs.writeFileSync(`${i_PROJECT_ROOT}/README.md`, source);
+  fs.writeFileSync(`${root}/run.json`, JSON.stringify({ runId, verId: i_VERSION.id, phase: 'done', owner: '校对代理', createdAt: '2026-10-08T04:00:00Z', files: { 'README.md': 'fail', 'CHANGELOG.md': 'pass', 'FEATURES.md': 'pass', 'AGENTS.md': 'pass' }, issues: { 'README.md': issues }, decisions: {} }));
 }
 
 /** 场景：文档编写五步操作条（① AI 总结 / ② 二次编辑 / ③ AI 校对 / ④ AI 翻译 / ⑤ 提交）
@@ -329,9 +329,9 @@ test('SC-BUILD-DOC-11 五步操作条与审核门禁', async t => {
   // 并预先通过审核（版本记录预置审核 hash——提交门禁「语言集内全部已审核」口径，
   // 默认语言审核动作单独驱动门禁解锁的页面等价铺设）
   const enBody = (name) => `# ${name}\n\nEnglish body\n`;
-  const f = await t_openDocuments(t, {
+  const f = await i_openDocuments(t, {
     seed(fs) {
-      for (const name of ['README', 'CHANGELOG', 'FEATURES', 'AGENTS']) fs.writeFileSync(`${t_PROJECT_ROOT}/${name}_en.md`, enBody(name));
+      for (const name of ['README', 'CHANGELOG', 'FEATURES', 'AGENTS']) fs.writeFileSync(`${i_PROJECT_ROOT}/${name}_en.md`, enBody(name));
     },
     version: { langs: ['cn', 'en'], review: { files: Object.fromEntries(['README', 'CHANGELOG', 'FEATURES', 'AGENTS'].map((name) => [`${name}_en.md`, { hash: f_sha256(enBody(name)), at: '2026-10-08T03:00:00.000Z' }])) } },
   });
@@ -385,7 +385,7 @@ test('SC-BUILD-DOC-11 五步操作条与审核门禁', async t => {
  */
 test('发布文档五步操作和编辑窗口中英文切换', async t => {
   // 输入：【文件】已合并版本和默认语言文档；【界面】中文切英文，再切回中文。
-  const f = await t_openDocuments(t);
+  const f = await i_openDocuments(t);
   await f.page.locator('#btnLang').click();
   const steps = f.page.locator('.bld-docs-steps');
   for (const text of ['① AI summary', '② Second edit', '③ AI proofread', '④ AI translation', '⑤ Commit']) {
@@ -407,14 +407,14 @@ test('发布文档五步操作和编辑窗口中英文切换', async t => {
  */
 test('SC-BUILD-DOC-12 自定义文档边界与展开冲突', async t => {
   // 输入：【文件】版本预置20个自定义KEY；【界面】新增X；重新进入普通版本新增My-Doc_2.md，再添加其英文展开名。
-  const full = await t_openDocuments(t, { version: { customDocs: Array.from({ length: 20 }, (_, n) => `D${n}`) } });
+  const full = await i_openDocuments(t, { version: { customDocs: Array.from({ length: 20 }, (_, n) => `D${n}`) } });
   await full.page.locator('[data-doc-add-open]').click();
   await full.page.locator('#bldDocAdd').fill('X');
   await full.page.locator('[data-doc-add-confirm]').click();
   await expect(full.page.locator('.bld-docs-addrow-err'), "SC-BUILD-DOC-12 自定义文档边界与展开冲突：full.page.locator('.bld-docs-addrow-err')").toContainText('上限');
   assert.equal(full.requests('POST', '/api/build/docs/custom').length, 0, '超限不能保存自定义文档');
 
-  const f = await t_openDocuments(t);
+  const f = await i_openDocuments(t);
   await f.page.locator('[data-doc-add-open]').click();
   await f.page.locator('#bldDocAdd').fill('My-Doc_2.md');
   await f.page.locator('[data-doc-add-confirm]').click();
@@ -423,7 +423,7 @@ test('SC-BUILD-DOC-12 自定义文档边界与展开冲突', async t => {
   await f.page.locator('#bldDocAdd').fill('MY-DOC_2_EN');
   await f.page.locator('[data-doc-add-confirm]').click();
   await expect(f.page.locator('.bld-docs-addrow-err'), "SC-BUILD-DOC-12 自定义文档边界与展开冲突：f.page.locator('.bld-docs-addrow-err')").toContainText('重复');
-  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).customDocs, ['MY-DOC_2'], '展开冲突不能污染KEY列表');
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).customDocs, ['MY-DOC_2'], '展开冲突不能污染KEY列表');
   assert.equal(f.requests('POST', '/api/build/docs/custom').length, 1, '合法添加只保存一次');
 });
 
@@ -447,7 +447,7 @@ test('SC-BUILD-DOC-13 校对文本解析行号分类矩阵', async t => {
     ['第 7 行：原文「相同」→ 建议「相同」', 7, '行文规范'],
   ];
   const issues = `\n ${rows.map(r => r[0]).join('\r\n\n  ')} \n`;
-  const f = await t_openDocuments(t, { seed(fs) { f_proofreadSeed(fs, '坏境\n的的生成\n相同\n', issues); } });
+  const f = await i_openDocuments(t, { seed(fs) { f_proofreadSeed(fs, '坏境\n的的生成\n相同\n', issues); } });
   for (let read = 0; read < 2; read++) {
     await expect(f.page.locator('.bld-chk-issue'), "SC-BUILD-DOC-13 校对文本解析行号分类矩阵：f.page.locator('.bld-chk-issue')").toHaveCount(rows.length);
     for (const [index, [text, line, type]] of rows.entries()) {
@@ -480,17 +480,17 @@ test('SC-BUILD-DOC-14 校对定位删除过期与已应用矩阵', async t => {
     ['首行\n环境\n尾行', '第 2 行：原文「坏境」→ 建议「环境」', '首行\n环境\n尾行', '已接受'],
   ];
   for (const [source, issue, result, label] of cases) {
-    const f = await t_openDocuments(t, { seed(fs) { f_proofreadSeed(fs, source, issue); } });
+    const f = await i_openDocuments(t, { seed(fs) { f_proofreadSeed(fs, source, issue); } });
     await expect(f.page.locator('.bld-docs-chk-count'), "SC-BUILD-DOC-14 校对定位删除过期与已应用矩阵：f.page.locator('.bld-docs-chk-count')").toHaveText('待处理 1 项');
     await f.page.locator('[data-chk-accept="README.md|0"]').click();
     await expect(f.page.locator('[data-chk-idx="0"]'), "SC-BUILD-DOC-14 校对定位删除过期与已应用矩阵：f.page.locator('[data-chk-idx=\"0\"]')").toContainText(label);
-    assert.equal(f.environment.fs.readTextFile(`${t_PROJECT_ROOT}/README.md`), result, '接受建议仅修改匹配的文本');
+    assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/README.md`), result, '接受建议仅修改匹配的文本');
     const writes = f.requests('POST', /./).length;
     for (let read = 0; read < 2; read++) {
       await f.page.locator('[data-pf-refresh]').click();
       await expect(f.page.locator('.bld-docs-chk-count'), "SC-BUILD-DOC-14 校对定位删除过期与已应用矩阵：f.page.locator('.bld-docs-chk-count')").toHaveText('待处理 0 项');
       await expect(f.page.locator('[data-chk-idx="0"]'), "SC-BUILD-DOC-14 校对定位删除过期与已应用矩阵：f.page.locator('[data-chk-idx=\"0\"]')").toContainText(label);
-      assert.equal(f.environment.fs.readTextFile(`${t_PROJECT_ROOT}/README.md`), result, '重读不重复替换正文');
+      assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/README.md`), result, '重读不重复替换正文');
     }
     assert.equal(f.requests('POST', /./).length, writes, '重读决断不能再次保存');
   }
@@ -504,17 +504,17 @@ test('SC-BUILD-DOC-14 校对定位删除过期与已应用矩阵', async t => {
  */
 test('SC-BUILD-DOC-15 缺失自定义文档与翻译进度', async t => {
   // 输入：【文件】cn/en语言、MIGRATION自定义文档未创建；另一世界含docs-translate运行账本（4份目标、1份完成）。【界面】查看两语言文档行和翻译按钮。
-  const f = await t_openDocuments(t, { version: { customDocs: ['MIGRATION'], langs: ['cn', 'en'] } });
-  const before = f.environment.fs.readTextFile(t_versionFile(t_VERSION.id));
+  const f = await i_openDocuments(t, { version: { customDocs: ['MIGRATION'], langs: ['cn', 'en'] } });
+  const before = f.environment.fs.readTextFile(i_versionFile(i_VERSION.id));
   await expect(f.page.locator('#bldDocPanel_cn'), "SC-BUILD-DOC-15 缺失自定义文档与翻译进度：f.page.locator('#bldDocPanel_cn')").toContainText('MIGRATION.md');
   await expect(f.page.locator('#bldDocPanel_cn .bld-doc-row').filter({ hasText: 'MIGRATION.md' }), "SC-BUILD-DOC-15 缺失自定义文档与翻译进度：f.page.locator('#bldDocPanel_cn .bld-doc-row').filter({ hasText: 'MIGRATION.md' })").toContainText('未总结');
   await f.page.locator('[data-doc-lang="en"]').click();
   await expect(f.page.locator('#bldDocPanel_en .bld-doc-row').filter({ hasText: 'MIGRATION_en.md' }), "SC-BUILD-DOC-15 缺失自定义文档与翻译进度：f.page.locator('#bldDocPanel_en .bld-doc-row').filter({ hasText: 'MIGRATION_en.md' })").toContainText('未翻译');
-  assert.equal(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id)), before, '缺失文档展示不能改写版本计划');
+  assert.equal(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id)), before, '缺失文档展示不能改写版本计划');
 
-  const active = await t_openDocuments(t, { seed(fs) {
+  const active = await i_openDocuments(t, { seed(fs) {
     const runId = 'tr-20261102-150000-00ab';
-    fs.writeFileSync(`${t_PROJECT_ROOT}/agent-team-board/runtime/docs-translate/runs/${runId}/run.json`, JSON.stringify({ runId, verId: t_VERSION.id, phase: 'running', owner: '翻译代理', createdAt: '2026-11-02T07:00:00Z', files: { 'README_en.md': 'translated', 'CHANGELOG_en.md': 'translating', 'FEATURES_en.md': 'pending', 'AGENTS_en.md': 'pending' } }));
+    fs.writeFileSync(`${i_PROJECT_ROOT}/agent-team-board/runtime/docs-translate/runs/${runId}/run.json`, JSON.stringify({ runId, verId: i_VERSION.id, phase: 'running', owner: '翻译代理', createdAt: '2026-11-02T07:00:00Z', files: { 'README_en.md': 'translated', 'CHANGELOG_en.md': 'translating', 'FEATURES_en.md': 'pending', 'AGENTS_en.md': 'pending' } }));
   } });
   await expect(active.page.locator('[data-pf-translate]'), "SC-BUILD-DOC-15 缺失自定义文档与翻译进度：active.page.locator('[data-pf-translate]')").toContainText('翻译中 1/4');
   await expect(active.page.locator('[data-pf-translate]'), "SC-BUILD-DOC-15 缺失自定义文档与翻译进度：active.page.locator('[data-pf-translate]')").toBeDisabled();
@@ -530,8 +530,8 @@ test('SC-BUILD-DOC-15 缺失自定义文档与翻译进度', async t => {
  */
 test('SC-BUILD-DOC-16 校对决断运行隔离与非终态', async t => {
   // 输入：【文件】旧done校对含已接受决断；【界面】进入后发布外部新轮done回执并刷新；另检查running/failed/无校对账本。
-  const runPath = `${t_PROJECT_ROOT}/agent-team-board/runtime/docs-check/runs/chk-20261008-120000-00ab/run.json`;
-  const f = await t_openDocuments(t, { seed(fs) {
+  const runPath = `${i_PROJECT_ROOT}/agent-team-board/runtime/docs-check/runs/chk-20261008-120000-00ab/run.json`;
+  const f = await i_openDocuments(t, { seed(fs) {
     f_proofreadSeed(fs, '坏境', '第 1 行：原文「坏境」→ 建议「环境」');
     const run = JSON.parse(fs.readTextFile(runPath));
     run.decisions = { 'README.md|0': 'accepted' };
@@ -541,13 +541,13 @@ test('SC-BUILD-DOC-16 校对决断运行隔离与非终态', async t => {
   await expect(f.page.locator('.bld-docs-chk-count'), "SC-BUILD-DOC-16 校对决断运行隔离与非终态：f.page.locator('.bld-docs-chk-count')").toHaveText('待处理 0 项');
   const next = JSON.parse(f.environment.fs.readTextFile(runPath));
   next.runId = 'chk-20261102-150000-00ab'; next.createdAt = '2026-11-02T07:00:00Z'; next.decisions = {};
-  f.environment.fs.writeTextFile(`${t_PROJECT_ROOT}/agent-team-board/runtime/docs-check/runs/${next.runId}/run.json`, JSON.stringify(next));
+  f.environment.fs.writeTextFile(`${i_PROJECT_ROOT}/agent-team-board/runtime/docs-check/runs/${next.runId}/run.json`, JSON.stringify(next));
   await f.page.locator('[data-pf-refresh]').click();
   await expect(f.page.locator('.bld-docs-chk-count'), "SC-BUILD-DOC-16 校对决断运行隔离与非终态：f.page.locator('.bld-docs-chk-count')").toHaveText('待处理 1 项');
   await expect(f.page.locator('[data-chk-accept="README.md|0"]'), "SC-BUILD-DOC-16 校对决断运行隔离与非终态：f.page.locator('[data-chk-accept=\"README.md|0\"]')").toBeEnabled();
   assert.equal(f.requests('POST', /./).length, 0, '外部新轮读取不能提交旧决断');
   for (const phase of ['running', 'failed', null]) {
-    const other = await t_openDocuments(t, { seed(fs) {
+    const other = await i_openDocuments(t, { seed(fs) {
       if (!phase) return;
       f_proofreadSeed(fs, '坏境', '第 1 行：原文「坏境」→ 建议「环境」');
       const run = JSON.parse(fs.readTextFile(runPath)); run.phase = phase;
@@ -566,7 +566,7 @@ test('SC-BUILD-DOC-16 校对决断运行隔离与非终态', async t => {
  */
 test('SC-BUILD-DOC-17 保存中关闭保护与轻量移除', async t => {
   // 输入：【文件】README原文；【界面】编辑后保存，挂起真实保存响应，真实点击关闭按钮中心，再释放并关闭。
-  const f = await t_openDocuments(t), gate = Promise.withResolvers();
+  const f = await i_openDocuments(t), gate = Promise.withResolvers();
   await f.page.locator('[data-pf-edit]').click();
   await f.page.locator('.bld-edit-editor').fill('保存中的正文');
   await f.environment.http.injectFault({ method: 'POST', path: '/api/build/docs/save', phase: 'response', wait: gate.promise, once: true });
@@ -583,7 +583,7 @@ test('SC-BUILD-DOC-17 保存中关闭保护与轻量移除', async t => {
   await f.page.locator('[data-edit-close]').first().click();
   await expect(f.page.locator('#bldEditWrap'), "SC-BUILD-DOC-17 保存中关闭保护与轻量移除：f.page.locator('#bldEditWrap')").toHaveCount(0);
   await expect(f.page.locator('#bldDocLangs'), "SC-BUILD-DOC-17 保存中关闭保护与轻量移除：f.page.locator('#bldDocLangs')").toBeVisible();
-  assert.equal(f.environment.fs.readTextFile(`${t_PROJECT_ROOT}/README.md`), '保存中的正文', '保存应写入真实文档');
+  assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/README.md`), '保存中的正文', '保存应写入真实文档');
   assert.equal(f.requests('POST', '/api/build/docs/save').length, 1, '关闭不能重复保存');
   await expect(f.page.locator('#buildView'), "SC-BUILD-DOC-17 保存中关闭保护与轻量移除：f.page.locator('#buildView')").not.toContainText('正在加载发布流程数据');
 });
@@ -592,7 +592,7 @@ test('SC-BUILD-DOC-17 保存中关闭保护与轻量移除', async t => {
  * 中英往返重翻后仍不变形（反向词典「README→说明」不得命中文件名标识）。 单号 BUG-20260921-004（来源 bug-20260921-004.test.mjs）。 */
 test('SC-BUILD-DOC-18 文件名标识不被误译', async t => {
   // 输入：中文界面进入文档与翻译（页面初始渲染即触发整页翻译管线）
-  const f = await t_openDocuments(t);
+  const f = await i_openDocuments(t);
   // 预期 1：默认语言页签文件列表行为字面文件名，无「说明」误译，无旧类型下拉
   const zhNames = await f.page.locator('.bld-doc-fname').allTextContents();
   for (const name of ['README.md', 'CHANGELOG.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE.md']) {
@@ -614,7 +614,7 @@ test('SC-BUILD-DOC-18 文件名标识不被误译', async t => {
  * 可见辅助说明收纳进输入框 title；应用挂起时输入禁用并显示「保存中…」。 单号 BUG-20260921-012（来源 bug-20260921-012.test.mjs）。 单号 BUG-20260921-017（来源 bug-20260921-017.test.mjs）。 */
 test('SC-BUILD-DOC-19 语言集单行操作条布局', async t => {
   // 输入：进入文档与翻译
-  const f = await t_openDocuments(t);
+  const f = await i_openDocuments(t);
   // 预期 1：语言集、辅助动作、五步条同属一行操作条容器（.bld-docs-sub 单容器收纳，
   // 窄幅 flex-wrap 允许换行）；语言集与辅助动作同排（boundingBox 同一水平行）
   const sub = f.page.locator('.bld-docs-sub');

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBuild, t_selectVersion, t_VERSION, t_versionFile } from '../../lib/lite-build-util.mjs';
+import { i_openBuild, i_selectVersion, i_VERSION, i_versionFile } from '../../lib/lite-build-util.mjs';
 
 /**
  * 场景：发布页选择第二版本并修改名称，连续刷新两次恢复选中版本和保存内容。
@@ -14,17 +14,17 @@ import { t_openBuild, t_selectVersion, t_VERSION, t_versionFile } from '../../li
  */
 test('构建状态事件保存选中版本，刷新两次恢复', { timeout: 60_000 }, async t => {
   // 输入：【文件】草稿版本 v1.0 与 BLD-20261008-002/v2.0。  【界面】选择第二版本，编辑名称为「快照恢复版本」，保存后刷新两次并打开编辑器。
-  const second = { ...t_VERSION, id: 'BLD-20261008-002', name: 'v2.0' };
-  const f = await t_openBuild(t, { versions: [t_VERSION, second] });
+  const second = { ...i_VERSION, id: 'BLD-20261008-002', name: 'v2.0' };
+  const f = await i_openBuild(t, { versions: [i_VERSION, second] });
   assert.equal(f.requests('POST', '/api/build/version/save').length, 0, '初始读取不得保存版本');
-  await t_selectVersion(f, second.id);
+  await i_selectVersion(f, second.id);
   await f.page.locator('#bldEditInfo').click();
   await f.page.locator('#bldPlanNameInput').fill('快照恢复版本');
   await f.page.locator('#bldPlanSave').click();
   await expect(f.page.locator('#bldPlanNameInput'), "构建状态事件保存选中版本，刷新两次恢复：f.page.locator('#bldPlanNameInput')").toHaveCount(0);
-  const stored = JSON.parse(f.environment.fs.readTextFile(t_versionFile(second.id)));
+  const stored = JSON.parse(f.environment.fs.readTextFile(i_versionFile(second.id)));
   assert.equal(stored.name, '快照恢复版本', '修改应真实落盘到第二版本');
-  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))), t_VERSION, '未选中版本不得被修改');
+  assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))), i_VERSION, '未选中版本不得被修改');
 
   for (let i = 0; i < 2; i++) {
     await f.page.reload();
@@ -32,7 +32,7 @@ test('构建状态事件保存选中版本，刷新两次恢复', { timeout: 60_
     await f.page.locator('#bldEditInfo').click();
     await expect(f.page.locator('#bldPlanNameInput'), "构建状态事件保存选中版本，刷新两次恢复：f.page.locator('#bldPlanNameInput')").toHaveValue(stored.name);
     await f.page.locator('#bldPlanCancel').click();
-    assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(t_versionFile(second.id))), stored, '刷新重读不得改写保存内容');
+    assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(i_versionFile(second.id))), stored, '刷新重读不得改写保存内容');
   }
   assert.equal(f.requests('POST', '/api/build/version/save').length, 1, '保存一次，刷新两次不能重复保存');
 });
@@ -41,7 +41,7 @@ test('构建状态事件保存选中版本，刷新两次恢复', { timeout: 60_
  * 子页签切换自身派发快照采集，不依赖其它动作顺带写）。 单号 BUG-20261102-002（来源 bug-20261102-002.test.mjs）。 */
 test('构建子页签切换写浏览快照，刷新保持', async t => {
   // 输入：草稿版本构建页，默认「版本计划」子页签
-  const f = await t_openBuild(t);
+  const f = await i_openBuild(t);
   await expect(f.page.locator('[data-bld-tab="versions"]'), "构建子页签切换写浏览快照，刷新保持：f.page.locator('[data-bld-tab=\"versions\"]')").toHaveClass(/active/);
   // 输入：点「分支浏览」子页签
   await f.page.locator('[data-bld-tab="branches"]').click();

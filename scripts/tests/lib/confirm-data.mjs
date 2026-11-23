@@ -1,17 +1,17 @@
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
-import { t_BOARD_ROOT, t_PROJECT_ROOT } from './lite-board.mjs';
+import { i_BOARD_ROOT, i_PROJECT_ROOT } from './lite-board.mjs';
 
-export const t_CONFIRM_ID = 'REQ-20261008-001';
-const f_ID = t_CONFIRM_ID, f_RUN_ID = 'run-mockconfirm1';
+export const i_CONFIRM_ID = 'REQ-20261008-001';
+const f_ID = i_CONFIRM_ID, f_RUN_ID = 'run-mockconfirm1';
 const f_NOW = '2026-10-08T04:00:00.000Z';
-const f_boardRootOf = () => t_BOARD_ROOT;
+const f_boardRootOf = () => i_BOARD_ROOT;
 const f_sha1 = content => createHash('sha1').update(content).digest('hex');
 const f_GITIGNORE = 'agent-team-board/runtime/\n';
 const f_PKG = JSON.stringify({ name: 'mock-project', version: '0.0.0', scripts: { test: 'node mock-test.js' } }, null, 2) + '\n';
 const f_FEATURE = 'feature code v1\n';
 
-export function t_seedDevelopConfirm(filesystem) {
+export function i_seedDevelopConfirm(filesystem) {
   const itemDir = `${f_boardRootOf()}/data/requirements/${f_ID}`;
   filesystem.mkdirSync(itemDir, { recursive: true });
   filesystem.writeFileSync(`${itemDir}/README.md`, `# ${f_ID} 待确认补交需求\n`);
@@ -28,9 +28,9 @@ export function t_seedDevelopConfirm(filesystem) {
       { at: f_NOW, from: 'planned', to: 'in-progress', by: 'codex', note: '认领（codex）' },
     ],
   }, null, 2));
-  filesystem.writeFileSync(`${t_PROJECT_ROOT}/package.json`, f_PKG);
-  filesystem.mkdirSync(`${t_PROJECT_ROOT}/src`, { recursive: true });
-  filesystem.writeFileSync(`${t_PROJECT_ROOT}/src/feature.js`, f_FEATURE);
+  filesystem.writeFileSync(`${i_PROJECT_ROOT}/package.json`, f_PKG);
+  filesystem.mkdirSync(`${i_PROJECT_ROOT}/src`, { recursive: true });
+  filesystem.writeFileSync(`${i_PROJECT_ROOT}/src/feature.js`, f_FEATURE);
   filesystem.mkdirSync(`${f_boardRootOf()}/runtime/dispatch/runs/${f_RUN_ID}`, { recursive: true });
   filesystem.writeFileSync(`${f_boardRootOf()}/runtime/dispatch/runs/${f_RUN_ID}/run.json`, JSON.stringify({
     runId: f_RUN_ID, itemId: f_ID, owner: 'codex', mode: 'zcode', status: 'reported',
@@ -50,7 +50,7 @@ export function t_seedDevelopConfirm(filesystem) {
         title: '待确认补交需求', runId: f_RUN_ID, batchId: null, owner: 'codex',
         declaredAt: f_NOW, declaredBy: 'auto-commit',
         reason: '自动提交不完整：存在归属不明或暂扣待人工路径', legacy: false,
-        projectRoot: t_PROJECT_ROOT,
+        projectRoot: i_PROJECT_ROOT,
         fingerprint: { version: 1, files: { 'src/feature.js': f_sha1(f_FEATURE) } },
         committedGroups: [], pendingManual: [], heldGroups: null,
         supplement: null, verify: null, keepNote: null, resolvedAt: null,
@@ -76,7 +76,7 @@ const f_analysisFiles = {
   "/mock/project/agent-team-board/runtime/status/REQ-20261008-001.json": "{\n  \"id\": \"REQ-20261008-001\",\n  \"type\": \"requirement\",\n  \"title\": \"分析等待确认\",\n  \"status\": \"accepted\",\n  \"parent\": null,\n  \"owner\": null,\n  \"createdAt\": \"2026-10-08T04:00:00.000Z\",\n  \"updatedAt\": \"2026-10-08T04:00:00.000Z\",\n  \"agentCompletedAt\": null,\n  \"lastReport\": null,\n  \"history\": [\n    {\n      \"at\": \"2026-10-08T04:00:00.000Z\",\n      \"from\": null,\n      \"to\": \"submitted\",\n      \"by\": \"atb-1008-0101\"\n    },\n    {\n      \"at\": \"2026-10-08T04:00:00.000Z\",\n      \"from\": \"submitted\",\n      \"to\": \"accepted\",\n      \"by\": \"atb-1008-0101\",\n      \"note\": \"创建并接受\"\n    }\n  ]\n}\n"
 };
 
-export function t_seedAnalysisConfirm(filesystem) {
+export function i_seedAnalysisConfirm(filesystem) {
   for (const [file, content] of Object.entries(f_analysisFiles)) {
     filesystem.mkdirSync(dirname(file), { recursive: true });
     filesystem.writeFileSync(file, content);

@@ -24,9 +24,9 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 - **架构规范按可验证性选择承载方式**：场景／输入／预期格式、单号、预期编号、断言诊断消息都属于测试架构规范，必须遵守；其内容是否准确、完整、可诊断主要由本 skill 指导大模型编写并通过评审核对，不以关键字或编号匹配代替语义验证。循环依赖、访问越界、未使用绑定、异步等待错误等可可靠静态识别的部分由 ESLint 自动检查。
 - **用例最低结构必须通过 ESLint 检查**：每个测试用例必须有紧邻且非空的方法级注释、显式且非空的用例名，每条 `assert`／`expect` 必须提供非空失败说明；缺失任一项均按 `error` 报错。文件头或其他用例的注释不能代替当前用例注释，测试框架自动生成的名称、断言库默认错误信息不能代替显式名称和失败说明。规则按真实测试与断言 API 绑定识别；注释和说明的内容是否准确、有意义，以及场景／输入／预期等详细格式仍由本 skill 和评审核对。
 - **测试可靠性必须通过 ESLint 强制检查**：固定睡眠、Playwright `force` 强制操作、`only`／`skip`／`todo` 测试标记均作为 ESLint 规则约束，违规按 `error` 阻断，不只依靠本 skill 或评审。检查覆盖测试用例及 helper 中相应 API 的调用、测试注册选项和 TestContext 操作，按真实来源识别，不能仅靠方法名禁词；假时钟步进不属于固定睡眠。当前由 `atb/no-bad-patterns-in-test` 承载，工厂默认以 error 启用，不设 scanPath、exceptionFiles 或断言 helper 名称白名单，后续重组配置时必须保留这些检查职责。
-- **测试只能访问公开与测试专用接口**：内部业务实现的字段和方法至少应标为 `i_` 包内级别，文件私有实现用 `f_` 等更严格级别；测试用例及其 helper 对被测模块的依赖只能使用公开接口和 `t_` 测试专用接口，禁止导入或访问 `i_`、`f_` 内部接口，即使测试文件与实现处于同一包内也不放行。该约束同时覆盖具名导入、默认导出对象的成员访问和返回句柄，不得通过改名、解构、再导出或 helper 中转绕过。
+- **测试访问业务接口与 helper 接口的边界**：内部业务实现的字段和方法至少应标为 `i_` 包内级别，文件私有实现用 `f_` 等更严格级别；测试用例及其 helper 对被测生产模块的依赖只能使用公开接口和 `t_` 对外测试接口，禁止访问生产侧 `i_` 和 `f_`。同一项目的测试文件与 helper 之间通过 `i_` 协作；生产代码不得访问测试侧 `i_`，跨包 `i_` 同样禁止。该约束同时覆盖具名导入、默认导出对象的成员访问和返回句柄，不得通过改名、解构、再导出或 helper 中转绕过。
 - **边界检查按访问级别与来源归因**：「页面测试经公共入口驱动，不直接访问内部业务实现」通过接口访问级别控制，由 ESLint 识别真实导入来源、变量绑定及受限成员；不另设针对 `action`、`exports`、`route` 等业务名称的禁词规则。页面黑盒、接口契约、环境装配与测试辅助模块可按职责限定依赖来源，但不因此放宽上述访问级别；来源例外应限定到具体能力，避免整文件豁免其他边界。
-- **访问级别首先由定义与导出范围约束**：受检实现中未导出的方法和对象绑定必须使用 `f_`，仅供定义文件内部使用；导出的方法和对象按允许的调用方声明级别：仅包内生产实现使用的接口为 `i_`，允许包外测试使用但禁止生产调用的接口为 `t_`，允许包外生产代码使用的接口为公开接口。测试及其 helper 仍只能访问公开和 `t_` 接口，不能因同包而使用 `i_`。允许范围由接口设计与显式声明确定，再由实际引用校验；不能仅因当前没有外部调用就自动认定为包内接口。
+- **访问级别首先由定义与导出范围约束**：受检实现中未导出的方法和对象绑定必须使用 `f_`，仅供定义文件内部使用；导出的方法和对象按允许的调用方声明级别：仅包内同侧代码使用的接口为 `i_`（生产侧与测试侧隔离），允许包外测试使用但禁止生产调用的接口为 `t_`，允许包外生产代码使用的接口为公开接口。测试之间可以访问测试侧 `i_`，对被测生产模块仍只能访问公开和 `t_`；同包不放宽生产/测试两侧隔离。允许范围由接口设计与显式声明确定，再由实际引用校验；不能仅因当前没有外部调用就自动认定为包内接口。
 - **导出与访问按真实可达关系检查**：导出判断须覆盖直接导出、先定义后导出、默认导出对象、对象成员及再导出，不能只看定义节点是否写在 `export` 语句内；对象经导出可达的接口成员按其声明级别检查，不能将其误判为未导出实现。`f_` 被直接或间接暴露、未导出实现未标为 `f_`、`i_` 被跨包或测试访问、`t_` 被生产代码访问等均须由 ESLint 按 `error` 报错，不得通过别名、解构、返回句柄或中转放宽边界。
 - **访问注释是级别一致性检查的一部分**：方法和对象定义处注明 `f_`「私有」、`i_`「内部」、`t_`「测试专用」、公开接口「外部」，调用处无需重复标注；检查必须覆盖声明、实际导出、调用方身份和注释是否一致，不能只验证注释是否含分类关键字。`method-access-comment` 与访问边界规则共同承担此职责，并须在实际受检文件范围启用；仅注册或只核验注释不算完成。
 - **清理未使用代码**：检查并删除未使用的导入绑定、变量、函数及无效表达式、不可达语句，不以改成下划线名称或虚假引用掩盖。删除前核对初始化和模块加载的副作用；函数返回值未使用不代表调用无用，必要的副作用调用与导入应保留。
@@ -86,7 +86,7 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 ## 测试骨架（litenvi-node lite 门面）
 
 - `litenvi-node`（独立仓库，npm `file:../litenvi-node` 引入）：跨项目通用假世界门面——lite-fs 内存卷、lite-http / lite-server 服务与故障观测面、lite-child_process 虚拟子进程分派、lite-process 虚拟 cwd、lite-cmd-* 命令集、lite-browser 共享真实浏览器。零业务语义，禁止往里加业务逻辑。
-- `scripts/tests/lib/lite-board.mjs`（页面用例骨架）：`t_openBoard(t, options)` 逐例装配——先退出旧应用页面，在同源且无应用脚本的页面清空 localStorage/sessionStorage，再复位数据卷 + 视口复位 + 种子（`options.seed`，node:fs 风格写入）+ git 沙盒（`options.gitChanges`）+ 故障注入（`options.faults`；`phase: 'response'` 走 lite-server，传输层走 lite-http）+ 共享页 goto，等 `#reqView` 与首轮轮询落定后返回 fixture（`page` / `context` / `environment.fs` / `environment.http.injectFault` / `environment.git` / `environment.timers` / `requests(method, target)` 请求账本）。`PROJECT_ROOT = /mock/project`，`BOARD_ROOT = /mock/project/agent-team-board`；真实仓库根是黑名单排除——页面壳静态资源（scripts/web）与代码 mtime 探测走真实盘，业务数据全落内存卷。派发等非默认视图：在 openBoard 基础上写 sessionStorage 浏览快照后带 view 参数重进（对齐 `tasks/dispatch.test.mjs` 的 `openDispatch`）。
+- `scripts/tests/lib/lite-board.mjs`（页面用例骨架）：`i_openBoard(t, options)` 逐例装配——先退出旧应用页面，在同源且无应用脚本的页面清空 localStorage/sessionStorage，再复位数据卷 + 视口复位 + 种子（`options.seed`，node:fs 风格写入）+ git 沙盒（`options.gitChanges`）+ 故障注入（`options.faults`；`phase: 'response'` 走 lite-server，传输层走 lite-http）+ 共享页 goto，等 `#reqView` 与首轮轮询落定后返回 fixture（`page` / `context` / `environment.fs` / `environment.http.injectFault` / `environment.git` / `environment.timers` / `requests(method, target)` 请求账本）。`PROJECT_ROOT = /mock/project`，`BOARD_ROOT = /mock/project/agent-team-board`；真实仓库根是黑名单排除——页面壳静态资源（scripts/web）与代码 mtime 探测走真实盘，业务数据全落内存卷。派发等非默认视图：在 openBoard 基础上写 sessionStorage 浏览快照后带 view 参数重进（对齐 `tasks/dispatch.test.mjs` 的 `openDispatch`）。
 - `scripts/tests/lib/mock-agent.mjs`（Agent 用例双边界）：① CLI 边界 `agent.json / agent.run / agent.call`——虚拟子进程完整执行 `scripts/atb.mjs`，模拟 Agent 终端调用（零真实 OS 进程，数据操作全在已装配的内存世界）；② 工具调用边界——Agent 发起 write/edit/bash 等工具调用，mock 宿主解析真实 `hooks/hooks.json` 按 matcher 调起 `state-guard.mjs`（真盘临时插件根），退出码 2 = 拦截、0 = 放行（验证源码保护锁）。
 - 收口：骨架在根级 `after` 里关共享浏览器与 lite-server socket（双常驻句柄不关，测试进程不退、被按预算强杀判失败）；`liteChildProcess.t_reset()` 逐例清零调用账本，绝对计数断言不受前例污染。用例间隔离 = 卷复位 + 存储清空 + 重新 goto，不得依赖上一例残留。
 
@@ -124,7 +124,7 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_BOARD_ROOT, t_readState } from '../../lib/lite-board.mjs';
+import { i_openBoard, i_BOARD_ROOT, i_readState } from '../../lib/lite-board.mjs';
 
 /**
  * 场景：页面接受需求，状态真实落账且不产生多余写请求。
@@ -134,8 +134,8 @@ import { t_openBoard, t_BOARD_ROOT, t_readState } from '../../lib/lite-board.mjs
  */
 test('SC-XXX-01 场景一句话', async t => {
   // 输入：种子一条 submitted 需求并打开看板
-  const f = await t_openBoard(t, { seed(fs) {
-    fs.writeFileSync(`${t_BOARD_ROOT}/runtime/status/REQ-20261008-001.json`,
+  const f = await i_openBoard(t, { seed(fs) {
+    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/status/REQ-20261008-001.json`,
       JSON.stringify({ id: 'REQ-20261008-001', status: 'submitted' }));
   } });
   const writes = f.requests('POST', '/api/status').length; // 初始基线
@@ -143,7 +143,7 @@ test('SC-XXX-01 场景一句话', async t => {
   await f.page.getByRole('button', { name: '接受 REQ-20261008-001', exact: true }).click();
   await expect(f.page.locator('#toast'), '接受需求后应显示已接受提示').toContainText('已接受');
   // 预期 2：状态真实落盘、写请求恰好一条
-  assert.equal(t_readState(f, 'REQ-20261008-001').status, 'accepted', '状态应真实落为 accepted');
+  assert.equal(i_readState(f, 'REQ-20261008-001').status, 'accepted', '状态应真实落为 accepted');
   assert.equal(f.requests('POST', '/api/status').length, writes + 1, '状态写请求恰好一条');
 });
 ```

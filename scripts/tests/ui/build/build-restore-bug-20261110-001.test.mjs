@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBuild, t_VERSION } from '../../lib/lite-build-util.mjs';
-import { t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_openBuild, i_VERSION } from '../../lib/lite-build-util.mjs';
+import { i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 /**
  * 场景：用户在分支浏览刷新，首次状态读取失败，重试成功后恢复原页签。
@@ -11,11 +11,11 @@ import { t_PROJECT_ROOT } from '../../lib/lite-board.mjs';
  * 单号：BUG-20261110-001。
  */
 test('SC-BUILD-RESTORE-01 首次读取失败后重试仍恢复分支页签', async function testRestoreAfterRetry(t) {
-  const f = await t_openBuild(t);
-  await f.page.locator(`[data-ver-id="${t_VERSION.id}"]`).waitFor({ state: 'visible' });
+  const f = await i_openBuild(t);
+  await f.page.locator(`[data-ver-id="${i_VERSION.id}"]`).waitFor({ state: 'visible' });
   await f.page.locator('[data-bld-tab="branches"]').click();
   await expect(f.page.locator('[data-bld-tab="branches"]'), '刷新前应选中分支浏览').toHaveClass(/active/);
-  const before = await f.page.evaluate(key => JSON.parse(sessionStorage.getItem(key)), `atb.viewstate:${t_PROJECT_ROOT}`);
+  const before = await f.page.evaluate(key => JSON.parse(sessionStorage.getItem(key)), `atb.viewstate:${i_PROJECT_ROOT}`);
   assert.equal(before.build.tab, 'branches', '真实页签切换应写入分支浏览快照');
   assert.equal(f.requests('POST', /\/api\/build\//).length, 0, '准备浏览快照不得产生构建写请求');
 

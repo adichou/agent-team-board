@@ -5,13 +5,13 @@
 
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBuild, t_selectVersion, t_VERSION } from '../../lib/lite-build-util.mjs';
-import { t_CONFIG_FILE } from '../../lib/lite-board.mjs';
+import { i_openBuild, i_selectVersion, i_VERSION } from '../../lib/lite-build-util.mjs';
+import { i_CONFIG_FILE } from '../../lib/lite-board.mjs';
 
 // 上架目标 App Store（releaseTargets.project）+ 两个版本：未推送（无 beta 记录）与内测中。
-const f_IDLE = { ...t_VERSION, id: 'BLD-20261008-001', name: '未推送版' };
+const f_IDLE = { ...i_VERSION, id: 'BLD-20261008-001', name: '未推送版' };
 const f_TESTING = {
-  ...t_VERSION, id: 'BLD-20261008-002', name: '内测版', version: '1.2.3',
+  ...i_VERSION, id: 'BLD-20261008-002', name: '内测版', version: '1.2.3',
   beta: {
     status: 'testing', build: '168', version: '1.2.3', uploadId: null, sku: null,
     startedAt: '2026-10-08T04:00:00.000Z', completedAt: null, whatsNew: null, simulated: false,
@@ -21,11 +21,11 @@ const f_TESTING = {
 };
 
 async function f_openBetaTab(t, version) {
-  const f = await t_openBuild(t, { versions: [f_IDLE, f_TESTING], seed(fs) {
-    fs.writeFileSync(t_CONFIG_FILE, JSON.stringify({ version: 1, revision: 1, productIds: { project: 'demo' }, releaseTargets: { project: 'app-store' } }));
+  const f = await i_openBuild(t, { versions: [f_IDLE, f_TESTING], seed(fs) {
+    fs.writeFileSync(i_CONFIG_FILE, JSON.stringify({ version: 1, revision: 1, productIds: { project: 'demo' }, releaseTargets: { project: 'app-store' } }));
   } });
   // 输入：选中目标版本；先进入发布步触发五步装配加载，App Store 目标装配返回后页签补齐「内测」步
-  await t_selectVersion(f, version.id);
+  await i_selectVersion(f, version.id);
   await f.page.locator('[data-step="release"]').click();
   await expect(f.page.locator('[data-step="beta"]'), "检查当前操作结果：f.page.locator('[data-step=\"beta\"]')").toBeVisible();
   await f.page.locator('[data-step="beta"]').click();

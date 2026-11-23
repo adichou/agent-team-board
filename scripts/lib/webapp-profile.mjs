@@ -5,7 +5,7 @@
 // 手填构建参数。部署为本机 127.0.0.1 静态服务（自动分配端口），不需要公网 URL。
 
 import fs from 'litenvi-node/lite-fs.mjs';
-import net from 'node:net';
+import server from 'litenvi-node/lite-server.mjs';
 import path from 'node:path';
 import http from 'litenvi-node/lite-http.mjs';
 
@@ -98,8 +98,7 @@ export function i_detectWebAppProfile(srcDir) {
 // 自动分配本机空闲端口（listen 0 取内核分配，关闭后立即供部署复用）。
 export function i_allocLocalPort() {
   return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.unref();
+    const srv = server.createServer();
     srv.on('error', reject);
     srv.listen(0, '127.0.0.1', () => {
       const { port } = srv.address();

@@ -6,8 +6,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_BOARD_ROOT, t_boardData } from '../../lib/lite-board.mjs';
-import { t_openDevelop, t_openRefine, t_seedBatch, t_seedRun } from '../../lib/batch-util.mjs';
+import { i_BOARD_ROOT, i_boardData } from '../../lib/lite-board.mjs';
+import { i_openDevelop, i_openRefine, i_seedBatch, i_seedRun } from '../../lib/batch-util.mjs';
 
 // 读按钮的用户可见禁用态：computed opacity / cursor / class 列表 / title
 const f_visualOf = (loc) => loc.evaluate((el) => {
@@ -24,7 +24,7 @@ const f_visualOf = (loc) => loc.evaluate((el) => {
  */
 test('SC-SITE-07 空开发面板启动按钮禁用态视觉', async t => {
   // 输入：空看板进入 AI 开发面板
-  const f = await t_openDevelop(t, t_boardData({ items: [] }));
+  const f = await i_openDevelop(t, i_boardData({ items: [] }));
   const btn = f.page.locator('#devStart');
   // 预期 1：按钮禁用且 title 原因保留
   await expect(btn, "按钮禁用且 title 原因保留：btn").toBeDisabled();
@@ -47,9 +47,9 @@ test('SC-SITE-07 空开发面板启动按钮禁用态视觉', async t => {
  */
 test('SC-SITE-08 终态启动新一轮按钮禁用态视觉', async t => {
   // 输入：开发——已结束批次 + 一条 reported 记录、无已计划条目
-  const dev = await t_openDevelop(t, t_boardData({ seed(fs) {
-    t_seedBatch(fs, { status: 'finished', currentRunId: null });
-    t_seedRun(fs, { phase: 'reported' });
+  const dev = await i_openDevelop(t, i_boardData({ seed(fs) {
+    i_seedBatch(fs, { status: 'finished', currentRunId: null });
+    i_seedRun(fs, { phase: 'reported' });
   } }));
   const next = dev.page.locator('#batchNext');
   await expect(next, "SC-SITE-08 终态启动新一轮按钮禁用态视觉：next").toBeDisabled();
@@ -60,10 +60,10 @@ test('SC-SITE-08 终态启动新一轮按钮禁用态视觉', async t => {
   assert.equal(dv.cursor, 'not-allowed', `开发轮禁用态应为 not-allowed（cursor=${dv.cursor}）`);
   assert.match(dv.classes, /\bbtn primary\b/, '开发轮 class 含 btn primary');
   // 输入：分析——已结束批次（空候选）
-  const refine = await t_openRefine(t, t_boardData({ seed(fs) {
-    fs.mkdirSync(`${t_BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900`, { recursive: true });
-    fs.writeFileSync(`${t_BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900/batch.json`, JSON.stringify({ version: 1, batchId: 'RFB-20261101-900', kind: 'refine', mode: 'subagent', agent: 'subagent', projectRoot: '/mock/project', status: 'finished', currentRunId: null, activeRunIds: [], candidates: [], createdAt: '2026-11-01T03:00:00.000Z', lastActivityAt: '2026-11-01T03:30:00.000Z', prompt: '提示词' }));
-    fs.writeFileSync(`${t_BOARD_ROOT}/runtime/refine/states.json`, JSON.stringify({ version: 1, items: {} }));
+  const refine = await i_openRefine(t, i_boardData({ seed(fs) {
+    fs.mkdirSync(`${i_BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900`, { recursive: true });
+    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/refine/batches/RFB-20261101-900/batch.json`, JSON.stringify({ version: 1, batchId: 'RFB-20261101-900', kind: 'refine', mode: 'subagent', agent: 'subagent', projectRoot: '/mock/project', status: 'finished', currentRunId: null, activeRunIds: [], candidates: [], createdAt: '2026-11-01T03:00:00.000Z', lastActivityAt: '2026-11-01T03:30:00.000Z', prompt: '提示词' }));
+    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/refine/states.json`, JSON.stringify({ version: 1, items: {} }));
   } }));
   const rfNext = refine.page.locator('#refineNext');
   // 预期 2：分析「启动新一轮」禁用 + title 原因保留 + 通用禁用态视觉

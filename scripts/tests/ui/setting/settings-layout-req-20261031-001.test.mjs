@@ -3,15 +3,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
-import { t_openSettings } from '../../lib/setting_util.mjs';
-import { t_BOARD_ROOT } from '../../lib/lite-board.mjs';
+import { i_openSettings } from '../../lib/setting_util.mjs';
+import { i_BOARD_ROOT } from '../../lib/lite-board.mjs';
 
 /** 场景：五个面板点按切换，跨面板切换保留未保存草稿且不保存。
  * 输入：【界面】编辑自动计划与官网草稿，在五个面板间往返定位。
  * 预期：五个分类均可切换且互不重叠；草稿保留；任务设置与官网配置保存接口均无请求。
  * 单号：REQ-20261031-001。 */
-test('SC-SETTINGS-LAYOUT-01 面板切换保留未保存输入', async t => {
-  const f = await t_openSettings(t);
+test('SC-SETTINGS-LAYOUT-01 面板切换保留未保存输入', async function testSettingsPanelSwitchKeepsDrafts(t) {
+  const f = await i_openSettings(t);
   const nav = f.page.getByRole('navigation', { name: '设置分区', exact: true });
   await expect(nav.getByRole('button'), '五个设置面板均有分类入口').toHaveCount(5);
   await f.page.locator('#tsAutoPlan').check();
@@ -35,12 +35,12 @@ test('SC-SETTINGS-LAYOUT-01 面板切换保留未保存输入', async t => {
  * 输入：【界面】任务流程面板勾选自动计划并保存；上架目标面板选择 App Store 并保存。
  * 预期：两个保存接口各收到一次请求，设置文件与配置真实变化，无整页跳转。
  * 单号：REQ-20261031-001。 */
-test('SC-SETTINGS-LAYOUT-02 面板内保存落盘且不离开面板', async t => {
-  const f = await t_openSettings(t);
+test('SC-SETTINGS-LAYOUT-02 面板内保存落盘且不离开面板', async function testPanelSavePersistsAndStays(t) {
+  const f = await i_openSettings(t);
   await f.page.locator('#tsAutoPlan').check();
   await f.page.locator('#tsSave').click();
   await f.page.locator('#tsStatus').filter({ hasText: '已保存' }).waitFor();
-  const saved = JSON.parse(f.environment.fs.readTextFile(`${t_BOARD_ROOT}/runtime/tasks/settings.json`));
+  const saved = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/tasks/settings.json`));
   assert.equal(saved.refine.autoPlanAfterDone, true, '自动计划应真实落盘');
   await expect(f.page.locator('#settings-flow .cx-config'), '保存后不离开当前面板').toBeVisible();
 
@@ -55,8 +55,8 @@ test('SC-SETTINGS-LAYOUT-02 面板内保存落盘且不离开面板', async t =>
  * 输入：【界面】390 与 768 宽度下逐面板切换并切英文核对。
  * 预期：分类入口在视口内、页面不横向溢出、英文文案可读。
  * 单号：REQ-20261031-001。 */
-test('SC-SETTINGS-LAYOUT-03 手机和平板布局可操作', async t => {
-  const f = await t_openSettings(t);
+test('SC-SETTINGS-LAYOUT-03 手机和平板布局可操作', async function testResponsivePanelsOperable(t) {
+  const f = await i_openSettings(t);
   for (const width of [390, 768]) {
     await f.page.setViewportSize({ width, height: 844 });
     const nav = f.page.getByRole('navigation', { name: '设置分区', exact: true });
@@ -80,8 +80,8 @@ test('SC-SETTINGS-LAYOUT-03 手机和平板布局可操作', async t => {
  * 输入：【网络】任务设置读取持续 503，重试前解除；【界面】重试后切换到数据布局面板。
  * 预期：任务流程面板显示局部错误，重试恢复表单；其余面板照常可切换，不产生保存请求。
  * 单号：REQ-20261031-001。 */
-test('SC-SETTINGS-LAYOUT-04 任务设置加载失败仍可重试与切换', async t => {
-  const f = await t_openSettings(t, { faults: [{ method: 'GET', path: '/api/tasks/settings', status: 503, body: { error: '设置暂不可读' } }] });
+test('SC-SETTINGS-LAYOUT-04 任务设置加载失败仍可重试与切换', async function testTaskSettingsFailureRetryAndSwitch(t) {
+  const f = await i_openSettings(t, { faults: [{ method: 'GET', path: '/api/tasks/settings', status: 503, body: { error: '设置暂不可读' } }] });
   await expect(f.page.locator('#settings-flow'), '错误显示在任务流程面板').toContainText('设置暂不可读');
   f.clearFaults();
   await f.page.locator('#tsRetry').click();

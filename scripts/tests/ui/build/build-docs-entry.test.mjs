@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openDocuments } from '../../lib/lite-build-util.mjs';
-import { t_clipboard } from '../../lib/lite-board.mjs';
+import { i_openDocuments } from '../../lib/lite-build-util.mjs';
+import { i_clipboard } from '../../lib/lite-board.mjs';
 
 const f_DEFAULT_DOCS = ['README.md', 'CHANGELOG.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE.md'];
 
@@ -26,7 +26,7 @@ async function f_approveDefaultDocs(f) {
  * 发布页无「AI 写作」旧文案。 单号 REQ-20260921-007（来源 req-20260921-007.test.mjs）。 */
 test('SC-BUILD-DE-01 提示词预览默认折叠无旧文案', async t => {
   // 输入：已合并版本进入文档与翻译步，点 ① AI 总结
-  const f = await t_openDocuments(t);
+  const f = await i_openDocuments(t);
   await f.page.locator('[data-pf-summary]').click();
   // 预期 1：提示词框已出现且默认折叠（details 无 open）
   const boxes = f.page.locator('details.bld-docs-prompt-box');
@@ -48,7 +48,7 @@ test('SC-BUILD-DE-01 提示词预览默认折叠无旧文案', async t => {
  * 单号 REQ-20260924-003（来源 req-20260924-003.test.mjs）。 */
 test('SC-BUILD-DE-02 完结对核对话框无残留', async t => {
   // 输入：进入文档与翻译步并触发一次 AI 总结（覆盖按钮区重渲染前后两个时点）
-  const f = await t_openDocuments(t);
+  const f = await i_openDocuments(t);
   await f.page.locator('[data-pf-summary]').click();
   await expect(f.page.locator('[data-pf-copy-prompt]').first(), "SC-BUILD-DE-02 完结对核对话框无残留：f.page.locator('[data-pf-copy-prompt]').first()").toBeAttached();
   // 预期：完结对核元素零残留
@@ -63,7 +63,7 @@ test('SC-BUILD-DE-02 完结对核对话框无残留', async t => {
  * 单号 REQ-20260924-003（来源 req-20260924-003.test.mjs）。 */
 test('SC-BUILD-DE-03 校对入口与建议栏保留', async t => {
   // 输入：进入文档与翻译步，审查对话框逐文件通过默认语言五份文档
-  const f = await t_openDocuments(t);
+  const f = await i_openDocuments(t);
   await expect(f.page.locator('.bld-docs-chk'), "SC-BUILD-DE-03 校对入口与建议栏保留：f.page.locator('.bld-docs-chk')").toBeVisible();
   await expect(f.page.locator('.bld-docs-chk'), "SC-BUILD-DE-03 校对入口与建议栏保留：f.page.locator('.bld-docs-chk')").toContainText('校对建议');
   await f_approveDefaultDocs(f);
@@ -72,5 +72,5 @@ test('SC-BUILD-DE-03 校对入口与建议栏保留', async t => {
   // 预期 1：成功回执出现（校对启动并复制）
   await expect(f.page.locator('#toast'), "成功回执出现（校对启动并复制）：f.page.locator('#toast')").toContainText('AI 校对提示词已复制');
   // 预期 2：校对提示词写入剪贴板
-  await expect.poll(() => t_clipboard(f), { timeout: 5000 , message: "校对提示词写入剪贴板：() => t_clipboard(f)"}).toContain('校对');
+  await expect.poll(() => i_clipboard(f), { timeout: 5000 , message: "校对提示词写入剪贴板：() => t_clipboard(f)"}).toContain('校对');
 });

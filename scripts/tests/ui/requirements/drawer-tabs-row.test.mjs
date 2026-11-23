@@ -6,8 +6,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_BOARD_ROOT, t_openReqBoard, t_boardData, t_item, t_itemDirectory } from '../../lib/lite-board.mjs';
-import { t_lane, t_openItem, t_SEL, t_drawerTab } from '../../lib/req-selectors.mjs';
+import { i_BOARD_ROOT, i_openReqBoard, i_boardData, i_item, i_itemDirectory } from '../../lib/lite-board.mjs';
+import { i_lane, i_openItem, i_SEL, i_drawerTab } from '../../lib/req-selectors.mjs';
 
 const f_NOW = '2026-10-01T08:00:00.000Z';
 
@@ -25,8 +25,8 @@ const f_FULL_DOCS = {
  * 单号 REQ-20261107-002。 */
 test('SC-REQ-TABSROW-01 页签行收进单号行', async t => {
   // 输入：一个条目（全文档齐备），打开详情
-  const a = t_item(1, { docs: f_FULL_DOCS }), f = await t_openReqBoard(t, t_boardData({ items: [a] }));
-  await t_openItem(f, a.id);
+  const a = i_item(1, { docs: f_FULL_DOCS }), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
+  await i_openItem(f, a.id);
   // 预期 1：页签 nav 在单号行 .card-top 内；#drawer 直接子级不再有独立页签行
   await expect(f.page.locator('#drawer .card-top .drawer-tabs'), "页签 nav 在单号行 .card-top 内；#drawer 直接子级不再有独立页签行：f.page.locator('#drawer .card-top .drawer-tabs')").toHaveCount(1);
   await expect(f.page.locator('#drawer > .drawer-tabs'), "页签 nav 在单号行 .card-top 内；#drawer 直接子级不再有独立页签行：f.page.locator('#drawer > .drawer-tabs')").toHaveCount(0);
@@ -36,7 +36,7 @@ test('SC-REQ-TABSROW-01 页签行收进单号行', async t => {
   const idBox = await f.page.locator('#drawer .cid').first().boundingBox();
   const firstTab = await f.page.locator('#drawer .card-top .drawer-tab').first().boundingBox();
   const lastTab = await f.page.locator('#drawer .card-top .drawer-tab').last().boundingBox();
-  const closeBox = await f.page.locator(t_SEL.drawerCloseButton).boundingBox();
+  const closeBox = await f.page.locator(i_SEL.drawerCloseButton).boundingBox();
   assert.ok(idBox.x < firstTab.x, `页签应紧随编号右方：id(${idBox.x}) 首 tab(${firstTab.x})`);
   assert.ok(lastTab.x + lastTab.width < closeBox.x, `关闭按钮应在页签右侧：末 tab(${lastTab.x + lastTab.width}) close(${closeBox.x})`);
   assert.ok(Math.abs(idBox.y - firstTab.y) < 8, `编号与页签应同排：id(${idBox.y}) tab(${firstTab.y})`);
@@ -44,7 +44,7 @@ test('SC-REQ-TABSROW-01 页签行收进单号行', async t => {
   assert.ok(cardTop.x + cardTop.width - (closeBox.x + closeBox.width) < 26,
     `关闭按钮应保持最右可达：行右缘 ${cardTop.x + cardTop.width} close 右缘 ${closeBox.x + closeBox.width}`);
   // 预期 4：标题仍在单号行之下（h2 顶部不低于单号行底部）
-  const h2Box = await f.page.locator(t_SEL.drawerHeadTitle).boundingBox();
+  const h2Box = await f.page.locator(i_SEL.drawerHeadTitle).boundingBox();
   assert.ok(h2Box.y >= cardTop.y + cardTop.height - 2, `标题应在单号行之下：行底 ${cardTop.y + cardTop.height} h2(${h2Box.y})`);
   // 预期 5：头部与内容区之间保留分隔线（.drawer-head 底边线仍在，内容区紧随头部）
   const headBorder = await f.page.locator('#drawer .drawer-head').evaluate(el => getComputedStyle(el).borderBottomWidth);
@@ -59,17 +59,17 @@ test('SC-REQ-TABSROW-01 页签行收进单号行', async t => {
  * 单号 REQ-20261107-002（移动位置不改变 drawerDocTabs 序列）。 */
 test('SC-REQ-TABSROW-02 页签集合顺序与条件显隐', async t => {
   // 输入：两个条目——全文档齐备（含 test-report.md）/ 仅 README
-  const full = t_item(1, { docs: f_FULL_DOCS }), bare = t_item(2), f = await t_openReqBoard(t, t_boardData({ items: [full, bare] }));
+  const full = i_item(1, { docs: f_FULL_DOCS }), bare = i_item(2), f = await i_openReqBoard(t, i_boardData({ items: [full, bare] }));
   // 输入：① 打开全文档条目
-  await t_openItem(f, full.id);
+  await i_openItem(f, full.id);
   // 预期 1：页签序列 info → README.md → design.md → licenses.md → cases → coverage；
   // test-report.md 文档存在也不出现「测试报告」页签
   const tabs = await f.page.locator('#drawer .drawer-tab').evaluateAll(els => els.map(el => el.dataset.tab));
   assert.deepEqual(tabs, ['info', 'README.md', 'design.md', 'licenses.md', 'cases', 'coverage'],
     `页签序列应保持现状（无测试报告页签）：${tabs.join(' → ')}`);
   // 输入：② 打开无文档条目
-  await f.page.locator(t_SEL.drawerCloseButton).click();
-  await t_openItem(f, bare.id);
+  await f.page.locator(i_SEL.drawerCloseButton).click();
+  await i_openItem(f, bare.id);
   // 预期 2：条件页签不出现，固定页签不减少
   const bareTabs = await f.page.locator('#drawer .drawer-tab').evaluateAll(els => els.map(el => el.dataset.tab));
   assert.deepEqual(bareTabs, ['info', 'README.md', 'design.md', 'cases', 'coverage'],
@@ -80,51 +80,51 @@ test('SC-REQ-TABSROW-02 页签集合顺序与条件显隐', async t => {
  * 单号 REQ-20261107-002。 */
 test('SC-REQ-TABSROW-03 页签切换交互不回归', async t => {
   // 输入：① 全文档条目，打开详情
-  const a = t_item(1, { docs: f_FULL_DOCS }), f = await t_openReqBoard(t, t_boardData({ items: [a] }));
-  await t_openItem(f, a.id);
+  const a = i_item(1, { docs: f_FULL_DOCS }), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
+  await i_openItem(f, a.id);
   // 点「设计」页签
-  await f.page.locator(t_drawerTab('design.md')).click();
+  await f.page.locator(i_drawerTab('design.md')).click();
   // 预期 1：选中态与正文同步（aria-selected true + 设计正文）
-  await expect(f.page.locator(t_drawerTab('design.md')), "选中态与正文同步（aria-selected true + 设计正文）：f.page.locator(t_drawerTab('design.md'))").toHaveAttribute('aria-selected', 'true');
-  await expect(f.page.locator(t_SEL.docView), "选中态与正文同步（aria-selected true + 设计正文）：f.page.locator(t_SEL.docView)").toContainText('设计正文独特词');
+  await expect(f.page.locator(i_drawerTab('design.md')), "选中态与正文同步（aria-selected true + 设计正文）：f.page.locator(t_drawerTab('design.md'))").toHaveAttribute('aria-selected', 'true');
+  await expect(f.page.locator(i_SEL.docView), "选中态与正文同步（aria-selected true + 设计正文）：f.page.locator(t_SEL.docView)").toContainText('设计正文独特词');
   // 输入：② 点「测试用例」页签
-  await f.page.locator(t_drawerTab('cases')).click();
+  await f.page.locator(i_drawerTab('cases')).click();
   // 预期 2：测试用例正文渲染（结构化页签读 test-cases.md）
-  await expect(f.page.locator(t_SEL.docView), "测试用例正文渲染（结构化页签读 test-cases.md）：f.page.locator(t_SEL.docView)").toContainText('用例正文独特词');
+  await expect(f.page.locator(i_SEL.docView), "测试用例正文渲染（结构化页签读 test-cases.md）：f.page.locator(t_SEL.docView)").toContainText('用例正文独特词');
   // 输入：③ 另开无 design.md 的条目并点「设计」
-  const bare = t_item(2), f2 = await t_openReqBoard(t, t_boardData({ items: [bare] }));
-  await t_openItem(f2, bare.id);
-  await f2.page.locator(t_drawerTab('design.md')).click();
+  const bare = i_item(2), f2 = await i_openReqBoard(t, i_boardData({ items: [bare] }));
+  await i_openItem(f2, bare.id);
+  await f2.page.locator(i_drawerTab('design.md')).click();
   // 预期 3：缺失空态文案不变
-  await expect(f2.page.locator(t_SEL.docView), "缺失空态文案不变：f2.page.locator(t_SEL.docView)").toContainText('尚未创建，开发阶段补充。');
+  await expect(f2.page.locator(i_SEL.docView), "缺失空态文案不变：f2.page.locator(t_SEL.docView)").toContainText('尚未创建，开发阶段补充。');
 });
 
 /** 场景：窄屏覆盖层页签过多在单号行内换行、无横向滚动、关闭按钮保持右上可达可点。
  * 单号 REQ-20261107-002。 */
 test('SC-REQ-TABSROW-04 窄屏页签换行与关闭可达', async t => {
   // 输入：一个全文档条目；视口 760×900（窄屏覆盖层）
-  const a = t_item(1, { docs: f_FULL_DOCS, title: '窄屏页签换行无横向滚动的条目标题示例' }),
-    f = await t_openReqBoard(t, t_boardData({ items: [a], viewport: { width: 760, height: 900 } }));
-  await t_openItem(f, a.id);
+  const a = i_item(1, { docs: f_FULL_DOCS, title: '窄屏页签换行无横向滚动的条目标题示例' }),
+    f = await i_openReqBoard(t, i_boardData({ items: [a], viewport: { width: 760, height: 900 } }));
+  await i_openItem(f, a.id);
   // 预期 1：页签行自身无横向溢出（scrollWidth 不超 clientWidth）——页签在行内换行
   const navMetrics = await f.page.locator('#drawer .card-top .drawer-tabs')
     .evaluate(el => ({ scrollW: el.scrollWidth, clientW: el.clientWidth }));
   assert.ok(navMetrics.scrollW <= navMetrics.clientW + 2,
     `页签行不得横向溢出：scroll ${navMetrics.scrollW} client ${navMetrics.clientW}`);
   // 预期 2：抽屉整体无横向滚动
-  const drawerMetrics = await f.page.locator(t_SEL.drawer)
+  const drawerMetrics = await f.page.locator(i_SEL.drawer)
     .evaluate(el => ({ scrollW: el.scrollWidth, clientW: el.clientWidth }));
   assert.ok(drawerMetrics.scrollW <= drawerMetrics.clientW + 2,
     `抽屉不得横向滚动：scroll ${drawerMetrics.scrollW} client ${drawerMetrics.clientW}`);
   // 预期 3：关闭按钮右上可达（完整落在抽屉可视区内）
-  const drawerBox = await f.page.locator(t_SEL.drawer).boundingBox();
-  const closeBox = await f.page.locator(t_SEL.drawerCloseButton).boundingBox();
+  const drawerBox = await f.page.locator(i_SEL.drawer).boundingBox();
+  const closeBox = await f.page.locator(i_SEL.drawerCloseButton).boundingBox();
   assert.ok(closeBox.x + closeBox.width <= drawerBox.x + drawerBox.width + 1 && closeBox.y >= drawerBox.y,
     `关闭按钮应保持在抽屉右上：close(${closeBox.x},${closeBox.y}) drawer 右缘 ${drawerBox.x + drawerBox.width}`);
   // 输入：点关闭按钮
-  await f.page.locator(t_SEL.drawerCloseButton).click();
+  await f.page.locator(i_SEL.drawerCloseButton).click();
   // 预期 4：关闭仍生效
-  await expect(f.page.locator(t_SEL.drawerTitle), "关闭仍生效：f.page.locator(t_SEL.drawerTitle)").toHaveCount(0);
+  await expect(f.page.locator(i_SEL.drawerTitle), "关闭仍生效：f.page.locator(t_SEL.drawerTitle)").toHaveCount(0);
 });
 
 /** 场景：头部通用样式作用域隔离——#drawer 内页签行按新样式渲染（padding 0、无自带底边线、
@@ -132,8 +132,8 @@ test('SC-REQ-TABSROW-04 窄屏页签换行与关闭可达', async t => {
  * 一级页签结构不变。单号 REQ-20261107-002。 */
 test('SC-REQ-TABSROW-05 通用头部样式作用域隔离', async t => {
   // 输入：一个条目（打开详情核对新样式）+ 任务模块（核对 .batch-drawer 头部）
-  const a = t_item(1), f = await t_openReqBoard(t, t_boardData({ items: [a] }));
-  await t_openItem(f, a.id);
+  const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
+  await i_openItem(f, a.id);
   // 预期 1：#drawer 单号行内页签行——padding 0、无自带底边线（新样式只作用于条目详情抽屉）
   const navStyle = await f.page.locator('#drawer .card-top .drawer-tabs')
     .evaluate(el => ({ pt: getComputedStyle(el).paddingTop, bb: getComputedStyle(el).borderBottomWidth, grow: getComputedStyle(el).flexGrow }));
@@ -141,7 +141,7 @@ test('SC-REQ-TABSROW-05 通用头部样式作用域隔离', async t => {
   assert.equal(navStyle.bb, '0px', `单号行内页签行不应自带底边线：${navStyle.bb}`);
   assert.equal(navStyle.grow, '1', '页签行应伸展填充编号右方空间');
   // 输入：切到任务模块并打开批量抽屉
-  await f.page.locator(t_SEL.drawerCloseButton).click();
+  await f.page.locator(i_SEL.drawerCloseButton).click();
   await f.page.locator('#navRuns, [data-view="runs"], [data-nav="runs"]').first().click();
   const batchHead = f.page.locator('#batchDrawer .drawer-head');
   await expect(batchHead, "#drawer 单号行内页签行——padding 0、无自带底边线（新样式只作用于条目详情抽屉）：batchHead").toBeVisible();
@@ -156,8 +156,8 @@ test('SC-REQ-TABSROW-05 通用头部样式作用域隔离', async t => {
  * 编号复制按钮 → 页签；focus-visible 焦点环样式保留。单号 REQ-20261107-002。 */
 test('SC-REQ-TABSROW-06 页签语义与焦点顺序', async t => {
   // 输入：一个条目，打开详情
-  const a = t_item(1), f = await t_openReqBoard(t, t_boardData({ items: [a] }));
-  await t_openItem(f, a.id);
+  const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
+  await i_openItem(f, a.id);
   // 预期 1：tablist / tab 语义保持
   await expect(f.page.locator('#drawer .card-top .drawer-tabs'), "tablist / tab 语义保持：f.page.locator('#drawer .card-top .drawer-tabs')").toHaveAttribute('role', 'tablist');
   await expect(f.page.locator('#drawer .card-top .drawer-tab').first(), "tablist / tab 语义保持：f.page.locator('#drawer .card-top .drawer-tab').first()").toHaveAttribute('role', 'tab');
@@ -177,62 +177,62 @@ test('SC-REQ-TABSROW-06 页签语义与焦点顺序', async t => {
  * 单号 REQ-20261107-002。 */
 test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_000 }, async t => {
   // 输入：覆盖 f_renderDrawer 全部分支的条目矩阵——各状态 / 归属 / 报告 / 完成态 / 下属 Bug / Bug 单
-  const aReq = t_item(1, { docs: f_FULL_DOCS }); // submitted：按钮行、无徽标、无报告、info 页签
-  const aReq2 = t_item(2); // submitted 第二条：详情「下一条」导航目标
-  const accReq = t_item(3, { status: 'accepted', parent: aReq.id, lastReport: { at: f_NOW, coverage: 85 } }); // accepted 徽标 + 归属 + 报告带覆盖率
-  const devReq = t_item(4, { status: 'in-progress', agentCompletedAt: f_NOW, lastReport: { at: f_NOW, coverage: null } }); // 开发中提交状态 + 待测试旗标 + 报告无覆盖率
-  const doneReq = t_item(5, { status: 'done', agentCompletedAt: f_NOW, lastReport: { at: f_NOW, coverage: 85 } }); // 已完成提交状态（上报通知不出现）
-  const devQuiet = t_item(6, { status: 'in-progress' }); // 开发中未上报：提交状态单元不出现（&& 右假）
-  const planReq = t_item(7, { status: 'planned' }); // 下属 Bug 列表（详情按 bugs/ 子目录真实派生）
-  const bugChild = t_item(8, { id: 'BUG-20261001-001', type: 'bug', parent: planReq.id, status: 'in-progress', agentCompletedAt: f_NOW, lastReport: { at: f_NOW, coverage: 85 } }); // Bug 单：非需求分支 + 提交状态 + 通知带覆盖率
-  const discReq = t_item(9, { sourceDiscussion: { id: 'DISC-20261001-001' }, docs: { 'design.md': '# 设计说明\n\n讨论条目设计正文。' } }); // 来源讨论（讨论模块可见时才渲染归属行）
-  const f = await t_openReqBoard(t, t_boardData({ items: [aReq, aReq2, accReq, devReq, doneReq, devQuiet, planReq, discReq], seed(fs) {
+  const aReq = i_item(1, { docs: f_FULL_DOCS }); // submitted：按钮行、无徽标、无报告、info 页签
+  const aReq2 = i_item(2); // submitted 第二条：详情「下一条」导航目标
+  const accReq = i_item(3, { status: 'accepted', parent: aReq.id, lastReport: { at: f_NOW, coverage: 85 } }); // accepted 徽标 + 归属 + 报告带覆盖率
+  const devReq = i_item(4, { status: 'in-progress', agentCompletedAt: f_NOW, lastReport: { at: f_NOW, coverage: null } }); // 开发中提交状态 + 待测试旗标 + 报告无覆盖率
+  const doneReq = i_item(5, { status: 'done', agentCompletedAt: f_NOW, lastReport: { at: f_NOW, coverage: 85 } }); // 已完成提交状态（上报通知不出现）
+  const devQuiet = i_item(6, { status: 'in-progress' }); // 开发中未上报：提交状态单元不出现（&& 右假）
+  const planReq = i_item(7, { status: 'planned' }); // 下属 Bug 列表（详情按 bugs/ 子目录真实派生）
+  const bugChild = i_item(8, { id: 'BUG-20261001-001', type: 'bug', parent: planReq.id, status: 'in-progress', agentCompletedAt: f_NOW, lastReport: { at: f_NOW, coverage: 85 } }); // Bug 单：非需求分支 + 提交状态 + 通知带覆盖率
+  const discReq = i_item(9, { sourceDiscussion: { id: 'DISC-20261001-001' }, docs: { 'design.md': '# 设计说明\n\n讨论条目设计正文。' } }); // 来源讨论（讨论模块可见时才渲染归属行）
+  const f = await i_openReqBoard(t, i_boardData({ items: [aReq, aReq2, accReq, devReq, doneReq, devQuiet, planReq, discReq], seed(fs) {
     // 存量下属 Bug：需求目录下 bugs/BUG-…/README.md + runtime/status 状态文件（对齐 SC-REQ-ASSOC-04 播种口径）
-    const directory = `${t_itemDirectory(planReq)}/bugs/${bugChild.id}`;
+    const directory = `${i_itemDirectory(planReq)}/bugs/${bugChild.id}`;
     fs.mkdirSync(directory, { recursive: true });
     fs.writeFileSync(`${directory}/README.md`, `# ${bugChild.id}\n\n## 现象\n\n下属缺陷正文`);
-    fs.writeFileSync(`${t_BOARD_ROOT}/runtime/status/${bugChild.id}.json`, JSON.stringify(bugChild));
+    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/status/${bugChild.id}.json`, JSON.stringify(bugChild));
   } }));
 
   // —— 自然路径渲染矩阵：切档逐条打开（f_renderDrawer 随真实数据渲染执行）——
-  await t_openItem(f, aReq.id); // submitted + info 页签 + 全文档
-  await f.page.locator(t_SEL.drawerCloseButton).click();
-  await t_openItem(f, discReq.id); // 来源讨论条目（讨论模块隐藏形态——归属行不渲染）
-  await f.page.locator(t_SEL.drawerCloseButton).click();
-  await t_lane(f, 'accepted');
-  await t_openItem(f, accReq.id); // accepted 徽标 + 归属 + 最近报告（覆盖率 85%）
-  await f.page.locator(t_SEL.drawerCloseButton).click();
-  await t_lane(f, 'planned');
-  await t_openItem(f, planReq.id); // 下属 Bug 列表
+  await i_openItem(f, aReq.id); // submitted + info 页签 + 全文档
+  await f.page.locator(i_SEL.drawerCloseButton).click();
+  await i_openItem(f, discReq.id); // 来源讨论条目（讨论模块隐藏形态——归属行不渲染）
+  await f.page.locator(i_SEL.drawerCloseButton).click();
+  await i_lane(f, 'accepted');
+  await i_openItem(f, accReq.id); // accepted 徽标 + 归属 + 最近报告（覆盖率 85%）
+  await f.page.locator(i_SEL.drawerCloseButton).click();
+  await i_lane(f, 'planned');
+  await i_openItem(f, planReq.id); // 下属 Bug 列表
   // 输入：点下属 Bug 链（data-goto 监听器执行 → Bug 单详情）
   await f.page.locator(`#drawer [data-goto="${bugChild.id}"]`).first().click();
-  await expect(f.page.locator(t_SEL.drawerTitle), "SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵：f.page.locator(t_SEL.drawerTitle)").toHaveText(bugChild.title);
+  await expect(f.page.locator(i_SEL.drawerTitle), "SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵：f.page.locator(t_SEL.drawerTitle)").toHaveText(bugChild.title);
   // 预期 1：Bug 单详情提交状态 + 上报通知（覆盖率 85%）
   await expect(f.page.locator('#drawer .commit-status-cell-wide'), "Bug 单详情提交状态 + 上报通知（覆盖率 85%）：f.page.locator('#drawer .commit-status-cell-wide')").toContainText('提交状态');
   await expect(f.page.locator('#drawer .notice.ok'), "Bug 单详情提交状态 + 上报通知（覆盖率 85%）：f.page.locator('#drawer .notice.ok')").toContainText('覆盖率 85%');
-  await f.page.locator(t_SEL.drawerCloseButton).click();
-  await t_lane(f, 'developing');
-  await t_openItem(f, devQuiet.id); // 开发中未上报（提交状态不出现）
-  await f.page.locator(t_SEL.drawerCloseButton).click();
-  await t_lane(f, 'confirming');
-  await t_openItem(f, devReq.id); // 开发中 + 待测试旗标 + 报告覆盖率 null + 提交状态
-  await f.page.locator(t_SEL.drawerCloseButton).click();
-  await t_openItem(f, bugChild.id); // Bug 单：非需求分支
-  await f.page.locator(t_SEL.drawerCloseButton).click();
-  await t_lane(f, 'done');
-  await t_openItem(f, doneReq.id); // 已完成 + 提交状态（上报通知不出现）
-  await f.page.locator(t_SEL.drawerCloseButton).click();
-  await t_lane(f, 'submitted');
-  await t_openItem(f, aReq.id); // 回到首条：prev 禁用 + next 可用
+  await f.page.locator(i_SEL.drawerCloseButton).click();
+  await i_lane(f, 'developing');
+  await i_openItem(f, devQuiet.id); // 开发中未上报（提交状态不出现）
+  await f.page.locator(i_SEL.drawerCloseButton).click();
+  await i_lane(f, 'confirming');
+  await i_openItem(f, devReq.id); // 开发中 + 待测试旗标 + 报告覆盖率 null + 提交状态
+  await f.page.locator(i_SEL.drawerCloseButton).click();
+  await i_openItem(f, bugChild.id); // Bug 单：非需求分支
+  await f.page.locator(i_SEL.drawerCloseButton).click();
+  await i_lane(f, 'done');
+  await i_openItem(f, doneReq.id); // 已完成 + 提交状态（上报通知不出现）
+  await f.page.locator(i_SEL.drawerCloseButton).click();
+  await i_lane(f, 'submitted');
+  await i_openItem(f, aReq.id); // 回到首条：prev 禁用 + next 可用
   // 输入：① 以编程点击触发禁用「上一条」监听器（aria-disabled 禁用态——监听器内分支假路径）
   await f.page.evaluate(() => document.querySelector('#drawer [data-nav="prev"]').click());
   // 输入：② 点「下一条」（分支真路径 → 打开第二条）
   await f.page.locator('#drawer [data-nav="next"]').click();
-  await expect(f.page.locator(t_SEL.drawerTitle), "Bug 单详情提交状态 + 上报通知（覆盖率 85%）：f.page.locator(t_SEL.drawerTitle)").toHaveText(aReq2.title);
-  await f.page.locator(t_SEL.drawerCloseButton).click();
+  await expect(f.page.locator(i_SEL.drawerTitle), "Bug 单详情提交状态 + 上报通知（覆盖率 85%）：f.page.locator(t_SEL.drawerTitle)").toHaveText(aReq2.title);
+  await f.page.locator(i_SEL.drawerCloseButton).click();
 
   // —— 渲染分支补齐（形态一）：文档页签激活态、占位操作按钮、空条目守卫、讨论模块可见但无来源讨论 ——
-  await t_openItem(f, aReq.id);
+  await i_openItem(f, aReq.id);
   const renderBranchesA = await f.page.evaluate(() => {
     const out = {};
     // 文档页签激活态：点 design.md 后直接重渲染（tab===d 真路径、info 假路径）
@@ -264,7 +264,7 @@ test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_00
   assert.equal(renderBranchesA.discTabShown, true, '讨论模块可见时讨论纪要页签出现');
   assert.equal(renderBranchesA.sourceDiscussionHiddenForBare, true, '讨论模块可见但无来源讨论时不渲染归属行');
   // —— 渲染分支补齐（形态二）：来源讨论归属行、讨论页签激活态、挂载点缺位短路 ——
-  await t_openItem(f, discReq.id);
+  await i_openItem(f, discReq.id);
   const renderBranchesB = await f.page.evaluate(() => {
     const out = {};
     f_renderDrawer();

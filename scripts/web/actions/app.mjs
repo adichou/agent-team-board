@@ -1330,11 +1330,10 @@ function f_createAppActions(components) {
     // REQ-20261107-001：测试覆盖率页签以 test-cases.md（生成范围来源）判存在，恒 loading——
     // 报告展示（coverage-report.md 或空态）与「生成覆盖率报告」工具栏由 View 侧 coverage
     // 装载函数自取自渲染，不走文档缓存（重新生成后重读最新报告）。
+    // REQ-20261031-001：页签升级为测试报告两块——开发代码变更不依赖 test-cases.md，
+    // 存在性门槛撤销（各块缺数据时由装载函数给空态指引）。
     if (tab === 'coverage') {
-      if (!(it?.docs || []).includes('test-cases.md')) {
-        drawer.doc = null;
-        return { phase: 'absent' };
-      }
+      drawer.doc = null;
       return { phase: 'loading' };
     }
     // REQ-20261107-001：结构化页签（cases）按 backing 文档存在性判定，且不走缓存——

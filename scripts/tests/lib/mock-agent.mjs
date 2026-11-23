@@ -8,6 +8,7 @@
 //    Agent），0 = 放行并施加工具效果。夹具懒装配：仅首次工具调用边界使用时才建临时插件根，
 //    纯 CLI 消费方零额外副作用。
 import assert from 'node:assert/strict';
+import { after } from 'node:test';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,11 +18,6 @@ import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.m
 // 虚拟 node 命令集（工具调用边界用）：显式安装——导入不登记，mgr 不自动加载命令集
 t_installNodeCommands();
 
-// 真盘操作面（hooks.json 读取 / 模块副本 / 临时根清理）不经卷路由：process.getBuiltinModule
-// 取真实 node:fs（Node 22.12 API），与 lite-fs 门面的世界操作并存——本文件是登记在案的
-// 真实 fs 孤岛（世界装配层的钩子夹具须落在真实盘，虚拟 node 经 exclude 白名单读取）。
-const f_realFs = process.getBuiltinModule('node:fs');
-
 const f_HERE = path.dirname(fileURLToPath(import.meta.url)); // scripts/tests/lib
 const f_REPO_ROOT = path.resolve(f_HERE, '..', '..', '..');
 const f_ATB = path.join(f_REPO_ROOT, 'scripts', 'atb.mjs');
@@ -30,16 +26,25 @@ const f_HOOKS_FILE = path.join(f_REPO_ROOT, 'hooks', 'hooks.json');
 const f_PLUGIN_ROOT_VAR = '${ZCODE_PLUGIN_ROOT}';
 
 // 工具调用边界的缺省项目根（虚拟假根，对齐 lite 世界惯例）；CLI 边界仍由消费方显式传入。
-export const t_MOCK_PROJECT_ROOT = '/mock/project';
+export const i_MOCK_PROJECT_ROOT = '/mock/project';
 
 // ---------- 钩子夹具（懒装配）：真盘临时插件根 + 守卫模块副本 + node_modules 符号链 ----------
 // 临时根刻意非 Git 工作区：源码保护判定不受真实仓库当前分支影响（分支豁免用例显式播种 .git）。
 let f_hookFixture = null;
 
+// 测试全部结束后再退出卷，真实临时源码通过同一文件门面清理。
+after(() => {
+  if (!f_hookFixture) return;
+  liteFs.t_unmock();
+  liteFs.rmSync(f_hookFixture.tmpRoot, { recursive: true, force: true });
+  f_hookFixture = null;
+});
+
 function f_ensureHookFixture() {
   if (f_hookFixture) return f_hookFixture;
+  if (liteFs.isMocked()) throw new Error('宿主钩子源码夹具须在文件卷 mock 前通过 i_hookPluginRoot 准备');
   liteChildProcess.t_mock(); // 工具调用边界的守卫经虚拟 node 子进程执行（零真实 OS 进程）
-  const tmpRoot = f_realFs.mkdtempSync(path.join(f_realFs.realpathSync(os.tmpdir()), 'atb-mock-agent-hooks-'));
+  const tmpRoot = liteFs.mkdtempSync(path.join(liteFs.realpathSync(os.tmpdir()), 'atb-mock-agent-hooks-'));
   const pluginRoot = path.join(tmpRoot, 'plugin');
   // 守卫 import 闭包：state-guard → lib/commit-store（lite 门面）+ lib/publish-flow（node:crypto），
   // 裸 specifier 经临时根挂仓库 node_modules 符号链解析。
@@ -50,29 +55,26 @@ function f_ensureHookFixture() {
   ];
   for (const rel of MODULE_COPIES) {
     const dest = path.join(pluginRoot, rel);
-    f_realFs.mkdirSync(path.dirname(dest), { recursive: true });
-    f_realFs.copyFileSync(path.join(f_REPO_ROOT, rel), dest);
+    liteFs.mkdirSync(path.dirname(dest), { recursive: true });
+    liteFs.copyFileSync(path.join(f_REPO_ROOT, rel), dest);
   }
   try {
-    f_realFs.symlinkSync(path.join(f_REPO_ROOT, 'node_modules'), path.join(tmpRoot, 'node_modules'), 'dir');
+    liteFs.symlinkSync(path.join(f_REPO_ROOT, 'node_modules'), path.join(tmpRoot, 'node_modules'), 'dir');
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
   }
-  process.on('exit', () => {
-    try { f_realFs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (error) { console.warn(`测试收尾清理临时目录失败：${error.message}`); }
-  });
   f_hookFixture = { tmpRoot, pluginRoot };
   return f_hookFixture;
 }
 
-// 临时插件根（测试侧拼守卫源码样本路径用；首次调用即装配夹具）。
-export function t_hookPluginRoot() {
+// 临时插件根：首次调用须先于文件卷 mock，后续复用真实源码夹具。
+export function i_hookPluginRoot() {
   return f_ensureHookFixture().pluginRoot;
 }
 
 // ---------- Mock 宿主：按 hooks.json 匹配 matcher 并调起守卫 ----------
 function f_hooksEntries() {
-  const config = JSON.parse(f_realFs.readFileSync(f_HOOKS_FILE, 'utf8'));
+  const config = JSON.parse(liteFs.readFileSync(f_HOOKS_FILE, 'utf8'));
   return config.hooks.PreToolUse;
 }
 
@@ -89,7 +91,7 @@ function f_matcherMatches(matcher, toolName) {
  * 3. 全部通过或无条目命中 → 放行。
  * 返回 { decision: 'allow'|'deny', reason?, matched }——matched 表示是否有钩子条目被调起。
  */
-async function f_dispatchPreToolUse(toolName, toolInput, { cwd = t_MOCK_PROJECT_ROOT } = {}) {
+async function f_dispatchPreToolUse(toolName, toolInput, { cwd = i_MOCK_PROJECT_ROOT } = {}) {
   const { pluginRoot } = f_ensureHookFixture();
   const matchedEntries = f_hooksEntries().filter((entry) => f_matcherMatches(entry.matcher, toolName));
   for (const entry of matchedEntries) {
@@ -114,21 +116,21 @@ async function f_dispatchPreToolUse(toolName, toolInput, { cwd = t_MOCK_PROJECT_
 
 // ---------- 钩子世界（lite 内存卷播种 / 逐例复位） ----------
 function f_seedWorldSkeleton(projectRoot) {
-  for (const base of [t_hookPluginRoot(), projectRoot]) {
+  for (const base of [i_hookPluginRoot(), projectRoot]) {
     for (const rel of ['agent-team-board/data/requirements', 'agent-team-board/data/bugs', 'agent-team-board/runtime/.locks', 'agent-team-board/runtime/status']) {
       liteFs.mkdirSync(path.join(base, rel), { recursive: true });
     }
   }
   // 受保护源码样本（插件 scripts 链的卷内落点）
-  liteFs.mkdirSync(path.join(t_hookPluginRoot(), 'scripts', 'web'), { recursive: true });
-  liteFs.writeFileSync(path.join(t_hookPluginRoot(), 'scripts', 'web', 'app.js'), '// plugin source sample\n');
+  liteFs.mkdirSync(path.join(i_hookPluginRoot(), 'scripts', 'web'), { recursive: true });
+  liteFs.writeFileSync(path.join(i_hookPluginRoot(), 'scripts', 'web', 'app.js'), '// plugin source sample\n');
 }
 
 // 工具调用边界逐例复位：卷重建 + 守卫调用账本清零（子进程 mock 保持在位）。
 // 排除清单含钩子夹具临时插件根：守卫走 lite-fs 门面后，其自身模块副本、PLUGIN_ROOT
 // realpath 与夹具卷外播种样本（scripts/web 样本、根发布文档、.git/HEAD）须经真实盘解析，
-// 与夹具同一落点（临时根 mkdtemp 私有，进程退出清理）。
-export function t_resetHookWorld(projectRoot = t_MOCK_PROJECT_ROOT) {
+// 与夹具同一落点（临时根 mkdtemp 私有，suite 结束清理）。
+export function i_resetHookWorld(projectRoot = i_MOCK_PROJECT_ROOT) {
   // 临时源码夹具可复用，但调用方上一例可能已 unmock；每次复位都重新确保进程门面可用。
   liteChildProcess.t_mock();
   liteFs.t_unmock();
@@ -138,24 +140,24 @@ export function t_resetHookWorld(projectRoot = t_MOCK_PROJECT_ROOT) {
 }
 
 // 播种助手（卷内；写入即新鲜 mtime，过期形态由用例自行 utimes 回写）
-export function t_seedLock(id, { projectRoot = t_MOCK_PROJECT_ROOT } = {}) {
+export function i_seedLock(id, { projectRoot = i_MOCK_PROJECT_ROOT } = {}) {
   liteFs.writeFileSync(path.join(projectRoot, 'agent-team-board', 'runtime', '.locks', `${id}.lock`), id);
 }
 
-export function t_seedGitBranch(branch) {
-  const dotGit = path.join(t_hookPluginRoot(), '.git');
+export function i_seedGitBranch(branch) {
+  const dotGit = path.join(i_hookPluginRoot(), '.git');
   liteFs.mkdirSync(dotGit, { recursive: true });
   liteFs.writeFileSync(path.join(dotGit, 'HEAD'), `ref: refs/heads/${branch}\n`);
 }
-export function t_seedRootDoc(name) {
-  liteFs.writeFileSync(path.join(t_hookPluginRoot(), name), '# 发布文档\n');
+export function i_seedRootDoc(name) {
+  liteFs.writeFileSync(path.join(i_hookPluginRoot(), name), '# 发布文档\n');
 }
-export function t_seedStatusFile(name, content, { projectRoot = t_MOCK_PROJECT_ROOT } = {}) {
+export function i_seedStatusFile(name, content, { projectRoot = i_MOCK_PROJECT_ROOT } = {}) {
   liteFs.writeFileSync(path.join(projectRoot, 'agent-team-board', 'runtime', 'status', name), content);
 }
 
 // ---------- Agent 工厂 ----------
-export function t_createMockAgent({ projectRoot }) {
+export function i_createMockAgent({ projectRoot }) {
   if (typeof projectRoot !== 'string' || !path.isAbsolute(projectRoot)) {
     throw new TypeError('模拟 Agent 的 projectRoot 必须是绝对路径');
   }

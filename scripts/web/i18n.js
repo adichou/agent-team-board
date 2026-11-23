@@ -9,6 +9,26 @@
 
 // ---------- 英文词典（静态精确：键 = 中文原文全文） ----------
 const EN = {
+  // REQ-20261031-001 测试报告（覆盖率页签升级）：两块结构 + 基本信息生成按钮
+  "代码评审": "Code review",
+  "评审中…": "Reviewing…",
+  "测试用例评审": "Test case review",
+  "代码变更评审": "Code change review",
+  "用例统计": "Case statistics",
+  "正在加载开发代码变更…": "Loading development code changes…",
+  "尚未生成开发代码变更，点击基本信息「测试」按钮生成。": "No development code changes yet — click Test in Basic info to generate.",
+  // 测试报告第二块：聚合摘要行 + 「详情」弹提示框
+  "配置变更": "Config changes",
+  "测试用例变更": "Test case changes",
+  "公开接口变更": "Public interface changes",
+  "其它代码变更": "Other code changes",
+  "排除的分析/文档轮提交": "Excluded analysis/doc commits",
+  "详情": "Details",
+  "变更明细": "Change details",
+  "个文件": " file(s)",
+  "新增": "added",
+  "移除": "removed",
+  "条": " item(s)",
   // REQ-20261031-001 设置页：左栏分类 + 单屏面板（代码规范去配置化，规则以项目 eslint.config.mjs 为准）
   "设置分区": "Settings sections",
   "任务流程": "Task workflow",
@@ -1768,13 +1788,11 @@ const EN_CLI = {
   '运行全部': 'Run all',
   '上一个失败用例': 'Previous failed case',
   '下一个失败用例': 'Next failed case',
-  // REQ-20261107-001 生成覆盖率报告（状态并入按钮文案 / 悬停提示 / 页签空态）
-  '生成覆盖率报告': 'Generate coverage report',
+  // REQ-20261107-001 页签空态；REQ-20261031-001 生成统一由基本信息「测试」按钮触发，
+  // 移除覆盖率页签生成按钮相关文案（回执/悬停提示），「生成中…」由测试按钮沿用
   '生成中…': 'Generating…',
-  '已生成（内容无差异，未重复提交）': 'Generated (unchanged, not re-committed)',
-  '运行涉及的测试文件并按 Node 内置覆盖率机制生成报告': 'Run the referenced test files and generate a report via Node built-in coverage',
   '尚未生成覆盖率报告': 'No coverage report yet',
-  '点击右上「生成覆盖率报告」按钮，运行测试用例页签引用的测试文件并生成报告': 'Click "Generate coverage report" at the top right to run the test files referenced by the test-cases tab and generate the report',
+  '点击基本信息「测试」按钮生成：运行测试用例页签引用的测试文件并生成覆盖率报告': 'Click Test in Basic info to run the test files referenced by the test-cases tab and generate the coverage report',
 };
 
 // BUG-20260925-003：EN_CLI 组装并入 EN——运行时 t() 与反向词典 ZH_EXACT 同用并入后的

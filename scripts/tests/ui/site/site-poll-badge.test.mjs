@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard, t_boardData } from '../../lib/lite-board.mjs';
+import { i_openBoard, i_boardData } from '../../lib/lite-board.mjs';
 
 const f_styleOf = (page, selector, properties) => page.locator(selector).first().evaluate(
   (el, props) => Object.fromEntries(props.map(p => [p, getComputedStyle(el)[p]])), properties);
@@ -15,7 +15,7 @@ const f_styleOf = (page, selector, properties) => page.locator(selector).first()
  * 右上角并带 halo 底色与 logo 渐变隔离。 单号 REQ-20260906-009（来源 logo-poll-badge.test.mjs）。 */
 test('SC-SITE-POLL-01 徽标结构与叠加定位', async t => {
   // 输入：空看板默认视口打开
-  const f = await t_openBoard(t, t_boardData());
+  const f = await i_openBoard(t, i_boardData());
   // 预期 1：#pollState 位于 .brand 内的 .logo-badge 容器且容器含 .logo；.top-actions 内无状态点
   const structure = await f.page.evaluate(() => {
     const poll = document.getElementById('pollState');
@@ -45,7 +45,7 @@ test('SC-SITE-POLL-01 徽标结构与叠加定位', async t => {
  * var(--done) 绿色。 单号 REQ-20260906-009（来源 logo-poll-badge.test.mjs）。 单号 REQ-20260903-002（来源 layout.test.mjs）。 */
 test('SC-SITE-POLL-02 在线配色与提示', async t => {
   // 输入：空看板打开，等服务连接
-  const f = await t_openBoard(t, t_boardData());
+  const f = await i_openBoard(t, i_boardData());
   // 预期 1：在线为实心圆点，仅保留图标（不带说明文字）
   await expect(f.page.locator('#pollState'), "在线为实心圆点，仅保留图标（不带说明文字）：f.page.locator('#pollState')").toHaveText('●');
   const cls = await f.page.locator('#pollState').getAttribute('class');
@@ -70,7 +70,7 @@ test('SC-SITE-POLL-02 在线配色与提示', async t => {
  * 单号 REQ-20260906-009（来源 logo-poll-badge.test.mjs）。 单号 REQ-20260903-002（来源 layout.test.mjs）。 */
 test('SC-SITE-POLL-03 离线降级与自动恢复', async t => {
   // 输入：空看板打开并确认在线，随后注入 /api/board 持续 503
-  const f = await t_openBoard(t, t_boardData());
+  const f = await i_openBoard(t, i_boardData());
   await expect(f.page.locator('#pollState'), "SC-SITE-POLL-03 离线降级与自动恢复：f.page.locator('#pollState')").toHaveText('●');
   const removeFault = f.environment.http.injectFault({ method: 'GET', path: '/api/board', status: 503 });
   try {

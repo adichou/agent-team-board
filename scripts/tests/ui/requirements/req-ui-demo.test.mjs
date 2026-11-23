@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBoard } from '../../lib/lite-board.mjs';
+import { i_openBoard } from '../../lib/lite-board.mjs';
 
 const f_REPO_ROOT = path.resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
 const f_DEMO_FILE = path.join(f_REPO_ROOT, 'agent-team-board', 'data', 'requirements', 'REQ-20260928-002', 'ui-demo.html');
@@ -32,7 +32,7 @@ async function f_drag(page, id, dx, dy) {
  * 单号 REQ-20260928-002（来源 req-20260928-002.test.mjs）。 */
 test('SC-REQ-DEMO-01 浏览只读与编辑拖拽', async t => {
   // 输入：打开演示页（真实浏览器）
-  const f = await t_openBoard(t);
+  const f = await i_openBoard(t);
   await f.page.goto(f_demoUrl());
   // 预期 1：默认浏览模式——徽标浏览态、无未保存标记、保存禁用
   await expect(f.page.locator('#modeBadge'), "默认浏览模式——徽标浏览态、无未保存标记、保存禁用：f.page.locator('#modeBadge')").toHaveText('浏览模式');
@@ -63,7 +63,7 @@ test('SC-REQ-DEMO-01 浏览只读与编辑拖拽', async t => {
  * 单号 REQ-20260928-002（来源 req-20260928-002.test.mjs）。 */
 test('SC-REQ-DEMO-02 钳制与保存刷新恢复', async t => {
   // 输入：打开演示页（大视口消除滚动条——钳制按拖拽时刻画布宽计算，滚动条出现会改变 clientWidth）、开编辑模式
-  const f = await t_openBoard(t);
+  const f = await i_openBoard(t);
   await f.page.setViewportSize({ width: 1280, height: 1400 });
   await f.page.goto(f_demoUrl());
   await f.page.locator('#editMode').check();
@@ -112,7 +112,7 @@ test('SC-REQ-DEMO-02 钳制与保存刷新恢复', async t => {
  * 可重试；取消模拟后重试保存成功。 单号 REQ-20260928-002（来源 req-20260928-002.test.mjs）。 */
 test('SC-REQ-DEMO-03 模拟保存失败不谎报', async t => {
   // 输入：打开演示页、开编辑、拖动 cardB、勾选模拟失败
-  const f = await t_openBoard(t);
+  const f = await i_openBoard(t);
   await f.page.goto(f_demoUrl());
   await f.page.locator('#editMode').check();
   await f_drag(f.page, 'cardB', 100, 40);
@@ -137,7 +137,7 @@ test('SC-REQ-DEMO-03 模拟保存失败不谎报', async t => {
  * 单号 REQ-20260928-002（来源 req-20260928-002.test.mjs）。 */
 test('SC-REQ-DEMO-04 场景切换与未保存保持', async t => {
   // 输入：打开演示页、开编辑模式
-  const f = await t_openBoard(t);
+  const f = await i_openBoard(t);
   await f.page.goto(f_demoUrl());
   await f.page.locator('#editMode').check();
   // 输入：切空态

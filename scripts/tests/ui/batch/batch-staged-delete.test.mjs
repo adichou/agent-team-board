@@ -1,28 +1,28 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { t_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
-import { t_openDevelop, t_boardData, t_item, t_PROJECT_ROOT, t_BOARD_ROOT } from '../../lib/batch-util.mjs';
+import { i_openDevelop, i_boardData, i_item, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/batch-util.mjs';
 
-const f_mockAgent = t_createMockAgent({ projectRoot: t_PROJECT_ROOT });
+const f_mockAgent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 const f_ID = 'REQ-20261001-001';
 const f_SHARED = 'agent-team-board/data/shared/board-shared.json';
 const f_OWNER = 'mock-agent';
 
 function f_git(args) {
-  const result = liteChildProcess.spawnSync('git', args, { cwd: t_PROJECT_ROOT, encoding: 'utf8' });
+  const result = liteChildProcess.spawnSync('git', args, { cwd: i_PROJECT_ROOT, encoding: 'utf8' });
   assert.equal(result.status, 0, `git ${args.join(' ')} 应成功：${result.stderr}`);
   return result.stdout;
 }
 
 async function f_startRun(t) {
-  const f = await t_openDevelop(t, t_boardData({ git: false, items: [t_item(1, { status: 'planned' })],
+  const f = await i_openDevelop(t, i_boardData({ git: false, items: [i_item(1, { status: 'planned' })],
     seed(fs) {
-      fs.writeFileSync(`${t_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
-      fs.writeFileSync(`${t_PROJECT_ROOT}/${f_SHARED}`, '{"v":1}\n');
+      fs.writeFileSync(`${i_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
+      fs.writeFileSync(`${i_PROJECT_ROOT}/${f_SHARED}`, '{"v":1}\n');
     },
     setup() {
       f_git(['init', '-b', 'dev']);
@@ -35,7 +35,7 @@ async function f_startRun(t) {
   const next = JSON.parse(await f_mockAgent.call(['batch', 'next', '--by', f_OWNER, '--json']));
   assert.equal(next.itemId, f_ID, '模拟 Agent 应领取页面启动的任务');
   await f_mockAgent.call(['claim', f_ID, '--by', f_OWNER]);
-  liteFs.appendFileSync(`${t_BOARD_ROOT}/data/requirements/${f_ID}/README.md`, '\n实施补充\n');
+  liteFs.appendFileSync(`${i_BOARD_ROOT}/data/requirements/${f_ID}/README.md`, '\n实施补充\n');
   f_git(['rm', '-q', '--', f_SHARED]);
   assert.match(f_git(['status', '--porcelain']), /D  agent-team-board\/data\/shared\/board-shared\.json/, '共享路径应已暂存删除');
   await f_mockAgent.call(['report', f_ID, '--summary', '实施完成', '--by', f_OWNER, '--run', next.runId]);

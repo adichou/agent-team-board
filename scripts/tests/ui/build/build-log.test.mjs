@@ -2,19 +2,19 @@
 // litenvi-node（lite 链）。覆盖面：真实 Git 提交历史分页与失败重试、搜索高亮/过滤/清除、
 // 分支切换的重置与保留口径。用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；
 // 断言按「预期 1/2/…」逐条注释。
-import { t_commitFixtureChange } from '../../lib/atb-git-proxy.mjs';
+import { i_commitFixtureChange } from '../../lib/atb-git-proxy.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { t_openBuild } from '../../lib/lite-build-util.mjs';
+import { i_openBuild } from '../../lib/lite-build-util.mjs';
 
 async function f_openLog(t) {
   // 输入：65 条 alice/bob 交错提交，登记 dev 分支并切换
-  const f = await t_openBuild(t, { git: false, versions: [], async setup(environment) {
-    assert.equal(environment.git.t_run(['init', '-b', 'main']).status, 0, '日志夹具应建立实际空仓库');
-    for (let n = 0; n < 65; n++) t_commitFixtureChange(environment, ['commit', '--only', '-m', n % 2 ? `feat: alice 提交 ${n}` : `chore: bob 提交 ${n}`, '--', '.gitignore']);
-    await environment.git.t_run(['branch', 'dev']);
-    await environment.git.t_run(['switch', 'dev']);
+  const f = await i_openBuild(t, { git: false, versions: [], async setup(environment) {
+    assert.equal(environment.git.i_run(['init', '-b', 'main']).status, 0, '日志夹具应建立实际空仓库');
+    for (let n = 0; n < 65; n++) i_commitFixtureChange(environment, ['commit', '--only', '-m', n % 2 ? `feat: alice 提交 ${n}` : `chore: bob 提交 ${n}`, '--', '.gitignore']);
+    await environment.git.i_run(['branch', 'dev']);
+    await environment.git.i_run(['switch', 'dev']);
   } });
   await f.page.locator('[data-bld-tab="branches"]').click();
   await f.page.locator('[data-branch="dev"]').first().click();
@@ -88,11 +88,11 @@ test('SC-BUILD-LOG-03 切分支重置关键词与分页', async t => {
  * 渲染不出现空白；单支口径由服务端 branchLog 数据承载（本页按所选分支读取）。单号 REQ-20260920-001（来源 req-20260920-001.test.mjs）。 单号 REQ-20260921-002（来源 req-20260921-002.test.mjs）。 单号 BUG-20260921-007（来源 bug-20260921-007.test.mjs）。 单号 BUG-20260920-002（来源 bug-20260920-002.test.mjs）。 单号 BUG-20260921-006（来源 bug-20260921-006.test.mjs）。 单号 BUG-20260921-008（来源 bug-20260921-008.test.mjs）。 单号 BUG-20260914-003（来源 bug-branch-main-missing-20260914-003.test.mjs）。 */
 test('SC-BUILD-LOG-04 提交树拓扑渲染与翻页', async t => {
   // 输入：65 条含需求单号的提交（分两页），登记并切到 dev
-  const f = await t_openBuild(t, { git: false, versions: [], async setup(environment) {
-    assert.equal(environment.git.t_run(['init', '-b', 'main']).status, 0, '日志夹具应建立实际空仓库');
-    for (let n = 0; n < 65; n++) t_commitFixtureChange(environment, ['commit', '--only', '-m', `feat: 步进提交 ${n} REQ-20261001-001`, '--', '.gitignore']);
-    await environment.git.t_run(['branch', 'dev']);
-    await environment.git.t_run(['switch', 'dev']);
+  const f = await i_openBuild(t, { git: false, versions: [], async setup(environment) {
+    assert.equal(environment.git.i_run(['init', '-b', 'main']).status, 0, '日志夹具应建立实际空仓库');
+    for (let n = 0; n < 65; n++) i_commitFixtureChange(environment, ['commit', '--only', '-m', `feat: 步进提交 ${n} REQ-20261001-001`, '--', '.gitignore']);
+    await environment.git.i_run(['branch', 'dev']);
+    await environment.git.i_run(['switch', 'dev']);
   } });
   await f.page.locator('[data-bld-tab="branches"]').click();
   await f.page.locator('[data-branch="dev"]').first().click();
@@ -116,12 +116,12 @@ test('SC-BUILD-LOG-04 提交树拓扑渲染与翻页', async t => {
  * 本地分组列出全部分支，远端空态有可读解释。单号 BUG-20260914-005（来源 bug-sync-btn-wording-20260914-005.test.mjs）。 单号 BUG-20260914-011（来源 bug-sync-fetch-push-20260914-011.test.mjs）。 单号 BUG-20260914-012（来源 bug-branch-main-no-push-20260914-012.test.mjs）。 单号 BUG-20260914-017（来源 bug-sync-main-release-note-20260914-017.test.mjs）。 单号 BUG-20260914-006（来源 bug-remote-empty-explain-20260914-006.test.mjs）。 */
 test('SC-BUILD-LOG-05 分支同步按钮与推送口径', async t => {
   // 输入：dev（当前）+ main + feature 三分支，打开分支浏览
-  const f = await t_openBuild(t, { git: false, versions: [], async setup(environment) {
-    assert.equal(environment.git.t_run(['init', '-b', 'main']).status, 0, '日志夹具应建立实际空仓库');
-    for (let n = 0; n < 3; n++) t_commitFixtureChange(environment, ['commit', '--only', '-m', `feat: 提交 ${n}`, '--', '.gitignore']);
-    await environment.git.t_run(['branch', 'dev']);
-    await environment.git.t_run(['branch', 'feature']);
-    await environment.git.t_run(['switch', 'dev']);
+  const f = await i_openBuild(t, { git: false, versions: [], async setup(environment) {
+    assert.equal(environment.git.i_run(['init', '-b', 'main']).status, 0, '日志夹具应建立实际空仓库');
+    for (let n = 0; n < 3; n++) i_commitFixtureChange(environment, ['commit', '--only', '-m', `feat: 提交 ${n}`, '--', '.gitignore']);
+    await environment.git.i_run(['branch', 'dev']);
+    await environment.git.i_run(['branch', 'feature']);
+    await environment.git.i_run(['switch', 'dev']);
   } });
   await f.page.locator('[data-bld-tab="branches"]').click();
   // 预期 1：同步按钮文案为「⟳ 和远端同步」
