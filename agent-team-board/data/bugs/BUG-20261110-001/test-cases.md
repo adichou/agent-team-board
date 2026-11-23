@@ -18,3 +18,13 @@
 ```code-ref-js
 {"path":"scripts/tests/ui/build/build-restore-bug-20261110-001.test.mjs","method":"testRestoreAfterRetry"}
 ```
+
+### 既有回归：正常刷新恢复
+
+#### SC-BUILD-FLOW-12 构建页签快照恢复
+
+保留的既有回归用例（原属 REQ-20261031-004 blackbox 套件）：版本列表就绪后真实点击分支浏览建立快照，带 view=build 刷新后落回分支页签、不断默认页签。本单把该用例从「等容器可见后直接注入快照」改为真实页签操作并等待数据就绪，消除初始加载与注入存储的输入竞态；恢复断言保留。补此引用卡便于在页签里直接运行核对结果。
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/build-workflows.test.mjs","method":"testBuildTabSnapshotRestore"}
+```
