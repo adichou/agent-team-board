@@ -1,13 +1,13 @@
 # 测试报告 — REQ-20261031-001 引入 ESLint 承载边界守卫：blackbox 页面黑盒禁令与 f_/pkg_ 方法隔离访问规则
 
-- 时间：2026-11-23T00:30:49.183Z
-- 执行者：sess_40dd9cab-1e8c-4794-8609-df45fe7ddbf1
-- 测试框架：未填写
+- 时间：2026-11-23T02:38:33.758Z
+- 执行者：codex-public-export-boundary
+- 测试框架：node:test + Playwright + ESLint
 - 覆盖率：未统计
 
 ## 总结
 
-设置页重构（代码规范去配置化）与代码评审报告：测试报告页签两块（用例评审+代码变更评审）、开发代码变更四类归档与 dev-changes 工件、详情弹层体系（左右两栏/git diff 配色/分组复制/依赖并入配置）、公开接口按动作×入口定义口径、生成忙态与自动切换修复；三仓全量测试通过（695/267/638）
+补齐 no-wrong-access-level 的 default、类、解构、再导出及 CommonJS 入口检查，保留根 ESLint 配置入口；消费侧 18 个 actions 聚合改为 i_ 具名导出并同步桥接，删除无引用 splitter.js。插件前轮全量 685/685；ATB 本轮 npm run lint 与 npm test 全量 695/695 通过，无失败、取消或跳过；未测量覆盖率。
 
 ## 明细
 

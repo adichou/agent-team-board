@@ -477,3 +477,25 @@ ATB 的 mock-agent 删除 getBuiltinModule 和原生 fs 引用，改由 lite-fs 
 eslint-plugin-package-json 由插件开发依赖移入运行时依赖，ATB 和 litenvi-node 删除重复导入、接线及直接依赖。三仓锁文件通过离线 package-lock-only 同步，沿用原版本和 License；本地 file 软链接布局仍需安装插件仓库自身依赖。
 
 默认配置由 17 块变为 18 块，保留原清单合法输入，新增三规则真实违规及旧参数拒绝验证。依赖分组测试使用仍属于 devDependencies 的 playwright 规则包作为开发受众样例，未放宽依赖约束。三仓 lint 与全量测试通过：ATB 695/695、litenvi-node 267/267、插件 638/638。未提交或推送混合工作区。
+
+## 2026-11-23：补齐公开导出入口检查
+
+用户确认在既有 no-wrong-access-level 内修复漏检，不新增规则。公开导出必须由所属包的 main/exports 入口提供，根 eslint.config.mjs 继续沿用内置宿主入口身份；bin 和普通内部文件不因此获得 JS 导出资格。i_ 包内协作和 f_ 导出交由原有权限规则处理，不扩大例外。
+
+检查范围补齐 ESM 默认导出（包括对象、函数、类、引用值及默认别名）、类声明、解构绑定和 export * / 命名空间再导出，以及 CommonJS 的 exports.x、module.exports.x 与 module.exports 赋值。CommonJS 对象逐个核对显式导出键；匿名整体出口和无法确定成员的展开按公开出口检查。局部遮蔽 module/exports 的普通对象不能误报。只做静态语法和稳定常量归因，不执行受检模块，也不宣称覆盖任意反射式运行时代码。
+
+测试侧延续既有 i_/t_ 级别要求，默认导出不再绕过测试导出级别检查。根 ESLint 配置的公开/default 出口仍应放行；同名嵌套普通配置不能继承外层包的身份。原有返回面相干、注释检查、命名约束和消费侧边界保持。
+
+本轮实施结果：规则仍使用 no-wrong-access-level，未新增规则或配置项，也未修改入口归因工具。47 个新增真实用例加原有 62 例定向通过（109/109），先红后绿；插件 npm test（含 lint）全量 685/685，litenvi-node 的 npm run lint 通过。未测量覆盖率。
+
+消费侧扫描：ATB 的 npm run lint 检出 19 项既有出口：18 个 actions 默认聚合导出，以及 scripts/web/splitter.js 的 module.exports。根 eslint.config.mjs 没有被误报。ATB 条目认领被现有 owner zcode-batch-133-1 拒绝，本轮不接管其源码迁移；上述消费侧违规保留为后续处理事项。插件修复和用例保留在插件工作区，未手工提交或推送；本记录不替代 ATB 系统 report，也不表示本单已重新完成看板收口。
+
+## 2026-11-23：修复消费侧 19 处未登记公开出口
+
+用户在确认引用排查结果后明确要求修复这 19 处。18 个 actions 模块的聚合对象仅供同包 bridge.mjs 使用，改为具名 i_<域名>Actions 导出；桥接层通过具名导入继续挂载相同的 window.ATBActions 域名，聚合对象成员、页面调用和业务逻辑保持原样。定义与桥接注释同步为包内协作口径。
+
+splitter.js 的 CommonJS 出口和浏览器全局都已无消费者：当前生产与测试没有导入，index.html 未加载该文件，ATBSplitter 仅在自身出现。删除整个遗留文件，不为它增加包入口或规则豁免。保留历史需求文档作为当时实施记录，不将旧文档描述当作当前调用证据。
+
+当前工作区在 subcutaneous-refact 特性分支，按仓库特性分支例外进行源码迁移，不覆盖现有条目的 owner。结构性红灯来自既有规则真实扫描的 19 项错误；本轮仅做模块出口迁移和无引用文件删除，不新增镜像实现或扫描固定源码形态的测试。通过 lint 转绿和既有真实页面、CLI 用例验证接线与行为。
+
+本轮消费侧迁移已完成：18 个聚合出口均改为 i_ 具名导出，bridge.mjs 同步接线，splitter.js 已删除。上述 19 项静态错误全部消除，npm run lint 退出码 0；npm test（包含 pretest lint）全量 695/695 通过，失败、取消、跳过均为 0，耗时约 172 秒。没有修改业务测试、规则或 lint 配置，没有新增包公开入口。规则插件在前轮全量 685/685 通过，本轮未修改插件；本轮未测量覆盖率。

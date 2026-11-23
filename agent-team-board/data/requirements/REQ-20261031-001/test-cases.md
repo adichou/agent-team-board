@@ -296,3 +296,34 @@ ATB 的 mock-agent 删除 getBuiltinModule，临时真实 ESM 源码通过 lite-
 用户要求删除 packageJson 入参，将既有 JSON parser 固定到公共配置工厂。默认启用未使用运行时依赖、错误入口和宽松版本标签三条清单规则，仅使用原第三方 parser，不继承其 recommended 规则。保留 packageJsonPath 定制目标，旧 packageJson 调用明确拒绝。
 
 更新默认配置分组及真实 JSON 解析用例，补测三条规则在无参数工厂下实际报告，以及旧参数拒绝；原清单有效输入与规则预期不放宽。eslint-plugin-package-json 从插件 devDependencies 移入 dependencies，消费方无其他用途时移除直接依赖及重复导入；锁文件同步，版本保持 0.91.2。依赖分组测试的根配置 devDependency 样例改用仍处于开发依赖的 eslint-plugin-playwright，保留原受众校验。
+
+### 2026-11-23：公开导出入口补漏的用例影响
+
+用户明确取消 default 无名字面豁免，要求在 no-wrong-access-level 修复。先修订本说明，再更新执行用例；原有返回面、注释及权限预期不放宽。
+
+| 受影响用例 | 修订依据与动作 | 执行范围 |
+| --- | --- | --- |
+| no-wrong-access-level.test.mjs 中 default 导出不参与入口面核验 | 改为已登记入口的 default 放行；未登记出口的拒绝由新增矩阵覆盖 | 插件 scripts/tests/export/no-wrong-access-level.test.mjs |
+| 同文件的测试默认函数与对象导出不参与两例 | 改为应报告 testExportLevel；测试内部协作继续使用 i_，不以 default 绕过 | 同上 |
+| 同文件的公开 default 工厂返回面正反两例 | 受检文件改为真实声明入口，保留原来的返回值断言，避免新增入口错误掩盖原检查 | 同上 |
+| 新增公开导出矩阵 | 真实 Linter 加载公开规则入口，内存清单控制 main/exports/条件/模式/嵌套包；覆盖默认、类、解构、再导出、CJS、内部 i_、局部遮蔽、常量键、未解析出口和根配置身份 | 插件 scripts/tests/export/no-wrong-access-level-public-exports.test.mjs |
+| 公共配置工厂的真实执行 | 验证新检查沿既有规则 ID 默认生效，不增加规则或配置豁免 | 同新增矩阵 |
+
+新增矩阵按「声明入口放行」「未声明出口拒绝」「内部协作与对象遮蔽」「配置宿主入口」分组，每例核对诊断编号、接口名和位置，全部调用真实 ESLint，不 Mock 规则结果。先运行修订和新增用例确认有效红灯，再交由实现转绿。实施后执行三仓 lint；消费仓如出现既有 default 出口违规，保留诊断并按新规格迁移，不修改规则或忽略范围来放行。
+
+本轮矩阵共 47 例：声明入口及内部协作合法场景 19 例，未声明出口拒绝场景 27 例，公共工厂真实接线 1 例。原规则套件仍为 62 例；修订的两项测试默认导出由合法改为拒绝，返回面两例只调整到已声明入口，原断言保留。定向运行 109/109、插件全量 685/685 通过，无占位或跳过。消费侧 ATB 的 19 项既有违规尚待迁移，不计为已通过。
+
+### 2026-11-23：消费侧 19 项迁移的验证范围
+
+用户明确要求修复全部 19 项。迁移前静态扫描检出 18 个 actions default 和 splitter 的 CJS 出口；它们使用同一条 no-wrong-access-level 诊断，作为结构性红灯。行为规格没有变化，既有测试的输入、断言和操作入口全部保留，不增加只检查导出写法的镜像测试。
+
+| 受影响规格 | 实际执行用例 | 本轮依据与动作 |
+| --- | --- | --- |
+| 真实页面启动和跨模块导航 | scripts/tests/ui/site/site-nav.test.mjs、site-layout.test.mjs | 18 域聚合仍经 bridge 挂载；原页面入口和断言不变 |
+| 需求创建、详情、评审报告 | scripts/tests/ui/requirements/requirements-create.test.mjs、requirements-detail.test.mjs、item-report.test.mjs | 确认 app/application/items/board/project 聚合迁移后真实交互正常 |
+| 设置、命令、任务、构建入口 | scripts/tests/ui/setting/settings.test.mjs、scripts/tests/ui/commands/commands.test.mjs、scripts/tests/ui/tasks/tasks.test.mjs、scripts/tests/ui/build/build-workflows.test.mjs | 桥接对象的成员与域名保持，执行原业务用例 |
+| 私有出口与无引用遗留文件 | npm run lint | 执行真实规则，不增加 main/exports 声明、不改变配置或忽略范围 |
+
+项目存在 litenvi-node 依赖；本轮先执行关联用例，并按需要运行 npm test 检查跨模块影响。不测量覆盖率，不报告覆盖率数值。
+
+消费侧迁移验证结果：npm run lint 通过；npm test 全量 695/695 通过（包含上表关联页面用例），失败/取消/跳过均为 0。19 项未登记公开出口已清除；没有修改既有测试输入或断言，也没有通过调整规则、入口清单、忽略范围放行。此前记录的「19 项尚待迁移」为发现时状态，本轮经用户确认后已经处理完成。
