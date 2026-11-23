@@ -12,7 +12,7 @@ import { i_seedAnalysisConfirm } from '../../lib/confirm-data.mjs';
  * 预期：项目 B 可独立获取和复制自己的提示词；释放项目 A 的旧响应后，剪贴板与项目 B 的提示词和按钮状态不变，两个读取分别绑定各自项目。
  * 单号：REQ-20261031-004、BUG-20261102-008；来源 confirms-completion.mjs#latePromptCannotCopyOrMutateNewProject。
  */
-test('SC-CONFIRM-31 切项目后旧续跑响应不覆盖新项目', async t => {
+test('SC-CONFIRM-31 切项目后旧续跑响应不覆盖新项目', async function test_SC_CONFIRM_31_切项目后旧续跑响应不覆盖新项目(t) {
   // 输入：【文件】两个项目均有同单号已确认分析项，各自批次提示词不同；【界面】项目 A 发起复制并挂起响应，切至项目 B 后打开同一确认项并复制。
   const second = path.join(i_SCRATCH_ROOT, 'confirm-second');
   const f = await i_openConfirmation(t, 'analyze', { seed(fs) {

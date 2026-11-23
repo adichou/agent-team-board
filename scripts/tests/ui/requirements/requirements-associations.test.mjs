@@ -12,7 +12,7 @@ import { i_row, i_lane, i_openItem, i_SEL, i_drawerTab, i_drawerGoto } from '../
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
 /** 场景：待测试条目列表与详情展示报告元信息（认领者、覆盖率），无关联提交时明确「未提交」。单号 REQ-20261021-001。 */
-test('SC-REQ-ASSOC-01 待测试报告元信息与无提交标记', async t => {
+test('SC-REQ-ASSOC-01 待测试报告元信息与无提交标记', async function test_SC_REQ_ASSOC_01_待测试报告元信息与无提交标记(t) {
   // 输入：条目 REQ-20261001-001 状态 in-progress（待测试档）、认领者 codex-worker、
   // agentCompletedAt 已设、lastReport 上报覆盖率 85%
   const a = i_item(1, { status: 'in-progress', owner: 'codex-worker', agentCompletedAt: '2026-10-07T10:00:00Z', lastReport: { at: '2026-10-07T10:00:00Z', coverage: 85 } });
@@ -31,7 +31,7 @@ test('SC-REQ-ASSOC-01 待测试报告元信息与无提交标记', async t => {
 });
 
 /** 场景：已完成条目列表行展示关联 Git 提交徽标（dev 到待测试自动提交与快照归因提交同链路呈现），双击徽标复制完整 hash 且不误开详情。单号 REQ-20261021-001。 单号 BUG-20260912-003（来源 bug-commit-hash-display-20260912-003.test.mjs）。 单号 BUG-20260910-014（来源 commit-ui-20260910-014.test.mjs）。 单号 REQ-20260911-009（来源 dev-flow-20260911-009.test.mjs）。 */
-test('SC-REQ-ASSOC-02 关联 Git 提交号展示及复制', async t => {
+test('SC-REQ-ASSOC-02 关联 Git 提交号展示及复制', async function test_SC_REQ_ASSOC_02_关联_Git_提交号展示及复制(t) {
   // 输入：条目 REQ-20261001-001 状态 done；内存仓库 init main 后提交一次（主题 feat: 需求提交
   // REQ-…，仅该条目 README）
   const a = i_item(1, { status: 'done' });
@@ -55,7 +55,7 @@ test('SC-REQ-ASSOC-02 关联 Git 提交号展示及复制', async t => {
 });
 
 /** 场景：提交状态查询失败就地显示重试徽标，重试后恢复真实「未提交」状态。单号 REQ-20261021-001。 单号 BUG-20260910-014（来源 commit-ui-20260910-014.test.mjs）。 */
-test('SC-REQ-ASSOC-03 提交查询失败可就地重试', async t => {
+test('SC-REQ-ASSOC-03 提交查询失败可就地重试', async function test_SC_REQ_ASSOC_03_提交查询失败可就地重试(t) {
   // 输入：条目 REQ-20261001-001 状态 done，无 Git 仓库（真实结果为无提交）；① 提交状态查询
   // 首次注入 503「提交查询故障」
   const a = i_item(1, { status: 'done' });
@@ -71,7 +71,7 @@ test('SC-REQ-ASSOC-03 提交查询失败可就地重试', async t => {
 });
 
 /** 场景：存量下属 Bug 计入需求列表行计数与详情子列表，点击 Bug 行可导航到该 Bug。单号 REQ-20261021-001。 */
-test('SC-REQ-ASSOC-04 存量下属 Bug 关联与导航', async t => {
+test('SC-REQ-ASSOC-04 存量下属 Bug 关联与导航', async function test_SC_REQ_ASSOC_04_存量下属_Bug_关联与导航(t) {
   // 输入：需求 REQ-20261001-001；历史嵌套 Bug BUG-20261001-002「历史下属缺陷」parent 指向该需求
   const a = i_item(1), b = i_item(2, { id: 'BUG-20261001-002', type: 'bug', parent: a.id, title: '历史下属缺陷' });
   // 输入：直接构造需求目录下 bugs/BUG-…/README.md 与 runtime/status 状态文件（模拟存量数据，不经创建流程）
@@ -95,7 +95,7 @@ test('SC-REQ-ASSOC-04 存量下属 Bug 关联与导航', async t => {
 });
 
 /** 场景：Markdown 文档渲染清理脚本与事件属性，安全正文正常展示。单号 REQ-20261021-001。 */
-test('SC-REQ-ASSOC-05 Markdown 文档移除脚本和事件属性', async t => {
+test('SC-REQ-ASSOC-05 Markdown 文档移除脚本和事件属性', async function test_SC_REQ_ASSOC_05_Markdown_文档移除脚本和事件属性(t) {
   // 输入：条目 REQ-20261001-001，其 README.md 含 <script> 标签与 <p onclick=…> 段落
   const a = i_item(1, { docs: { 'README.md': '# 安全文档\n\n<script>document.body.dataset.unsafe="1"</script>\n\n<p onclick="document.body.dataset.unsafe=1">安全正文</p>' } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -111,7 +111,7 @@ test('SC-REQ-ASSOC-05 Markdown 文档移除脚本和事件属性', async t => {
 });
 
 /** 场景：文档缺失截图显示「无法加载」占位，合法截图点击进入灯箱并可 Escape 关闭。单号 REQ-20261021-001。 单号 REQ-20260909-009（来源 item-shot-ui.test.mjs）。 */
-test('SC-REQ-ASSOC-06 文档截图灯箱与失效占位', async t => {
+test('SC-REQ-ASSOC-06 文档截图灯箱与失效占位', async function test_SC_REQ_ASSOC_06_文档截图灯箱与失效占位(t) {
   // 输入：条目 REQ-20261001-001，README.md 引用两张截图：attachments/good.svg 与
   // attachments/missing.svg（文件不存在）
   const a = i_item(1, { docs: { 'README.md': '# 截图\n\n![合法](attachments/good.svg)\n\n![缺失](attachments/missing.svg)' } });

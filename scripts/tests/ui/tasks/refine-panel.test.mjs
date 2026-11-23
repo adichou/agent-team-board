@@ -20,7 +20,7 @@ async function f_openRefine(t, options = {}) {
 /** 场景：在途子代理卡片与统计联动——批次创建后账本播种一条在途 run，面板显示「在途子代理
  * 1/3」、在途卡片带条目跳转（data-goto-item）与已用时，统计行「处理中 1」= 在途数；点击
  * 条目编号跳转详情抽屉。 单号 REQ-20260922-004（来源 req-20260922-004.test.mjs）。 */
-test('SC-TASK-REFINE-01 在途卡片与统计联动', async t => {
+test('SC-TASK-REFINE-01 在途卡片与统计联动', async function test_SC_TASK_REFINE_01_在途卡片与统计联动(t) {
   // 输入：两个已接受条目，页面创建分析批次
   const items = [i_item(1, { status: 'accepted' }), i_item(2, { status: 'accepted' })];
   const f = await f_openRefine(t, i_boardData({ items }));

@@ -10,7 +10,7 @@ import { i_openDevelop, i_openPane, i_seedBatch, i_seedRun, i_boardData, i_item 
  * 预期：概况计数行显示已处理 1、异常 1；记录表两行各含条目号，状态 chip 分别为已回执与失败。
  * 单号：REQ-20261031-004；来源batch-core.test.mjs 全批完成、REQ-20260908-001（CLI 孪生 SC-BATCH-22/32）。
  */
-test('SC-BATCH-08 进度计数与记录明细', async t => {
+test('SC-BATCH-08 进度计数与记录明细', async function test_SC_BATCH_08_进度计数与记录明细(t) {
   // 输入：装载已结束批次与两条运行种子
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1), i_item(2)], seed(fs) {
     i_seedBatch(fs, { status: 'finished', currentRunId: 'run-20261101-040000-00a1' });
@@ -35,7 +35,7 @@ test('SC-BATCH-08 进度计数与记录明细', async t => {
  * 预期：状态 chip 非已终止；暂停按钮显示「暂停后续领取」而非「恢复后续领取」。
  * 单号：REQ-20261031-004；来源batch-abort-view.test.mjs 存量缺字段面。
  */
-test('SC-BATCH-09 存量账本缺终止字段按未终止渲染', async t => {
+test('SC-BATCH-09 存量账本缺终止字段按未终止渲染', async function test_SC_BATCH_09_存量账本缺终止字段按未终止渲染(t) {
   // 输入：装载缺终止字段的存量账本
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     i_seedBatch(fs, { status: 'running', omitFields: ['abortRequested', 'pauseRequested'] });
@@ -52,7 +52,7 @@ test('SC-BATCH-09 存量账本缺终止字段按未终止渲染', async t => {
  * 预期：只渲染队首一轮的状态 chip；面板不含「排队」字样。
  * 单号：REQ-20261031-004；来源batch-queue.test.mjs#Q4/Q5（源码面剥离至 REQ-20261031-001 R6）。
  */
-test('SC-BATCH-10 后位账本不渲染且无排队文案', async t => {
+test('SC-BATCH-10 后位账本不渲染且无排队文案', async function test_SC_BATCH_10_后位账本不渲染且无排队文案(t) {
   // 输入：装载两轮未结束存量账本
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     i_seedBatch(fs, { status: 'running' });
@@ -71,7 +71,7 @@ test('SC-BATCH-10 后位账本不渲染且无排队文案', async t => {
  * 预期：面板内无 h2；#runsView/#batchDrawer 的 aria 语义标签保留；页签可来回切换。
  * 单号：REQ-20261031-004；来源batch-title-removed.test.mjs#T1/T2/T4 动态面（源码面剥离至 REQ-20261031-001 R6）。
  */
-test('SC-BATCH-11 无模块大标题且语义锚点保留', async t => {
+test('SC-BATCH-11 无模块大标题且语义锚点保留', async function test_SC_BATCH_11_无模块大标题且语义锚点保留(t) {
   // 输入：打开 AI 开发面板
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned', title: '批量条目一' })] }));
   // 预期 1：面板内无 h2 大标题
@@ -91,7 +91,7 @@ test('SC-BATCH-11 无模块大标题且语义锚点保留', async t => {
  * 预期：面板不出现遗留值与「开发人员」字样；启动区无开发人员预填。
  * 单号：REQ-20261031-004；来源batch-serve.test.mjs、batch-cli.test.mjs#REQ-20260910-027（CLI 孪生 SC-BATCH-35）。
  */
-test('SC-BATCH-12 开发人员字段零透出', async t => {
+test('SC-BATCH-12 开发人员字段零透出', async function test_SC_BATCH_12_开发人员字段零透出(t) {
   // 输入：装载含遗留 developer 字段的批次
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     i_seedBatch(fs, { developer: '张三' });

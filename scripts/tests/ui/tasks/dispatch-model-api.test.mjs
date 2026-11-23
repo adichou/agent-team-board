@@ -31,7 +31,7 @@ function f_ensureCodex() {
 
 /** 场景：T1-lite 设置非法选择矩阵——explicit 缺强度 400、敏感字段 400、合法保存保留共用计数器。
  * 单号：REQ-20260906-024（来源 codex-model-api.test.mjs T1 独有段）。 */
-test('T1-lite 设置非法选择矩阵与计数器保留', async t => {
+test('T1-lite 设置非法选择矩阵与计数器保留', async function test_T1_lite_设置非法选择矩阵与计数器保留(t) {
   // 输入：经设置接口提交非法选择矩阵后读取共用计数器
   const f = await i_openBoard(t, { setup: () => f_ensureCodex() });
   const post = (body) => f_http(f, 'POST', `/api/dispatch/settings?${f_P.slice(1)}`, { codex: body });
@@ -47,7 +47,7 @@ test('T1-lite 设置非法选择矩阵与计数器保留', async t => {
 
 /** 场景：T2-lite 条目策略 API——模型字段与依赖共存；只改模型不清依赖；清依赖保模型；回继承；非法 400。
  * 单号：REQ-20260906-024（来源 codex-model-api.test.mjs T2）。 */
-test('T2-lite 条目策略与依赖共存', async t => {
+test('T2-lite 条目策略与依赖共存', async function test_T2_lite_条目策略与依赖共存(t) {
 // 输入：播种两条条目后经条目策略 API 提交模型/依赖变更与非法形态
   const f = await i_openBoard(t, { seed(fs) { i_seedLedgerItem('/mock/project', { id: 'REQ-20260901-001', title: 'A' }); i_seedLedgerItem('/mock/project', { id: 'REQ-20260901-002', title: 'B' }); } });
   const policy = (id, body) => f_http(f, 'POST', `/api/item/${id}/policy?${f_P.slice(1)}`, body);

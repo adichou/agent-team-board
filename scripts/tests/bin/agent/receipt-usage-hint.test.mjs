@@ -15,7 +15,7 @@ const f_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
  * 预期：两处都说明 reported 必带报告引用、blocked/failed 必带原因，不混用可选参数样式。
  * 单号：BUG-20260907-012、REQ-20261031-004。
  */
-test('H4 Skill 回执速查与 CLI 帮助按结果说明必填参数', async () => {
+test('H4 Skill 回执速查与 CLI 帮助按结果说明必填参数', async function test_H4_Skill_回执速查与_CLI_帮助按结果说明必填参数() {
   // 输入：从 CLI 获取真实帮助，核对技能给 Agent 的同一调用约定。
   i_resetHookWorld();
   liteProcess.t_mock({ cwd: i_MOCK_PROJECT_ROOT });

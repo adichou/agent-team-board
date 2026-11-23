@@ -14,7 +14,7 @@ import { i_boardData, i_item, i_itemDirectory, i_seedHomepageData, i_CONFIG_FILE
 
 /** 场景：初始化后的需求列表空态，打开首页直接观察，不隐式生成条目或官网配置。
  * 单号 REQ-20261021-001。单号 REQ-20261021-003（来源 subcutaneous-data-req-20261021-003.test.mjs）。 */
-test('SC-REQ-LIST-01 已初始化的空列表', async t => {
+test('SC-REQ-LIST-01 已初始化的空列表', async function test_SC_REQ_LIST_01_已初始化的空列表(t) {
   // 输入：已初始化看板的空项目（标准铺设：registry/runtime config/目录骨架，无任何条目）
   const f = await i_openReqBoard(t, i_boardData());
   // 预期 1：六档 chips 齐全且计数全 0
@@ -43,7 +43,7 @@ test('SC-REQ-LIST-01 已初始化的空列表', async t => {
  * 单号 REQ-20261031-004。单号 REQ-20261021-003（来源 subcutaneous-data-req-20261021-003.test.mjs）。
  * 单号 REQ-20261021-007（来源 blackbox-rename-req-20261021-007.test.mjs）。
  */
-test('SC-REQ-LIST-09 基础种子与扩展播种顺序', async t => {
+test('SC-REQ-LIST-09 基础种子与扩展播种顺序', async function test_SC_REQ_LIST_09_基础种子与扩展播种顺序(t) {
   // 输入：【文件】需求含 design.md「扩展设计正文」，独立 Bug；扩展回调铺设官网配置及两个 Git 仓库。  【界面】打开需求设计页签，再打开 Bug 说明页签。
   const requirement = i_item(1, { docs: { 'design.md': '# 扩展设计正文' } });
   const bug = i_item(2, { id: 'BUG-20261001-002', type: 'bug' });
@@ -76,7 +76,7 @@ test('SC-REQ-LIST-09 基础种子与扩展播种顺序', async t => {
 });
 
 /** 场景：未初始化项目的引导与页面初始化。单号 REQ-20261021-001。 单号 BUG-20261014-002（来源 init-git-resilience-bug-20261014-002.test.mjs）。 */
-test('SC-REQ-LIST-02 未初始化项目可通过页面初始化', async t => {
+test('SC-REQ-LIST-02 未初始化项目可通过页面初始化', async function test_SC_REQ_LIST_02_未初始化项目可通过页面初始化(t) {
   // 输入：仅存在空项目目录（lite 真实项目根），无 agent-team-board 数据（uninitializedBoard 跳过标准铺设）
   const f = await i_openReqBoard(t, i_boardData({ uninitializedBoard: true }));
   // 预期 1：首页显示初始化卡，看板隐藏
@@ -90,7 +90,7 @@ test('SC-REQ-LIST-02 未初始化项目可通过页面初始化', async t => {
 });
 
 /** 场景：六档筛选与计数，Bug 与需求统一展示。单号 REQ-20261021-001。 单号 BUG-20260908-020（来源 accepted-batch-entry.test.mjs）。 单号 REQ-20260906-013（来源 confirm-lane.test.mjs）。 单号 BUG-20260907-016（来源 req-filter-removed.test.mjs）。 单号 REQ-20261031-004（来源 app-controls-completion.mjs#itemVisibilityRulesRetainStatusAndTypeMeaning）。 */
-test('SC-REQ-LIST-03 六档状态与 Bug 统一展示', async t => {
+test('SC-REQ-LIST-03 六档状态与 Bug 统一展示', async function test_SC_REQ_LIST_03_六档状态与_Bug_统一展示(t) {
   // 输入：七个条目覆盖全部档位——待接受（含一条 BUG-20261001-007）、已接受、已计划、开发中
   //（in-progress 未认领）、待测试（in-progress + agentCompletedAt，即「已上报」）、已完成各一条；
   // 待测试档由 in-progress 派生，不是独立持久状态
@@ -131,7 +131,7 @@ test('SC-REQ-LIST-03 六档状态与 Bug 统一展示', async t => {
 });
 
 /** 场景：服务端五种排序与刷新记忆。单号 REQ-20261021-001。 单号 REQ-20260908-002（来源 list-sort.test.mjs）。 单号 REQ-20260910-016（来源 sort-locate-group-20260910-016.test.mjs）。 */
-test('SC-REQ-LIST-04 排序与浏览器刷新记忆', async t => {
+test('SC-REQ-LIST-04 排序与浏览器刷新记忆', async function test_SC_REQ_LIST_04_排序与浏览器刷新记忆(t) {
   // 输入：三个待接受条目，创建/更新时间刻意交错（a 更新最晚但创建最早，c 创建最晚），保证五种排序的期望顺序互不相同
   const a = i_item(1, { createdAt: '2026-10-01T01:00:00Z', updatedAt: '2026-10-03T01:00:00Z' });
   const b = i_item(2, { createdAt: '2026-10-02T01:00:00Z', updatedAt: '2026-10-01T01:00:00Z' });
@@ -153,7 +153,7 @@ test('SC-REQ-LIST-04 排序与浏览器刷新记忆', async t => {
 });
 
 /** 场景：标题、单号搜索及清除，反馈条呈现关键词、范围与清除入口。单号 REQ-20261021-001。 单号 REQ-20260910-009（来源 search-module-20260910-009.test.mjs）。 单号 REQ-20261031-004（来源 application-composition.mjs#searchUsesRealDomainAndCurrentInput）。 */
-test('SC-REQ-LIST-05 搜索标题和编号并清除', async t => {
+test('SC-REQ-LIST-05 搜索标题和编号并清除', async function test_SC_REQ_LIST_05_搜索标题和编号并清除(t) {
   // 输入：两个待接受条目「支持星际检索」「本地文件管理」
   const a = i_item(1, { title: '支持星际检索' }), b = i_item(2, { title: '本地文件管理' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
@@ -189,7 +189,7 @@ test('SC-REQ-LIST-05 搜索标题和编号并清除', async t => {
 });
 
 /** 场景：文档正文搜索与点击命中。单号 REQ-20261021-001。 */
-test('SC-REQ-LIST-06 文档命中可打开对应说明', async t => {
+test('SC-REQ-LIST-06 文档命中可打开对应说明', async function test_SC_REQ_LIST_06_文档命中可打开对应说明(t) {
   // 输入：一个条目 REQ-20261001-001，标题不含关键词，描述正文含独特词「量子桥接」（描述会写入 README.md 正文）
   const a = i_item(1, { description: '说明包含量子桥接关键字。' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -206,7 +206,7 @@ test('SC-REQ-LIST-06 文档命中可打开对应说明', async t => {
 });
 
 /** 场景：无结果搜索与失败重试。单号 REQ-20261021-001。 */
-test('SC-REQ-LIST-07 搜索空态与失败重试', async t => {
+test('SC-REQ-LIST-07 搜索空态与失败重试', async function test_SC_REQ_LIST_07_搜索空态与失败重试(t) {
   // 输入：一个待接受条目 REQ-20261001-001，搜索不存在的独特关键词（空态）
   const f = await i_openReqBoard(t, i_boardData({ items: [i_item(1)] }));
   await f.page.locator(i_SEL.searchInput).fill('不存在的独特关键词');
@@ -227,7 +227,7 @@ test('SC-REQ-LIST-07 搜索空态与失败重试', async t => {
 });
 
 /** 场景：已完成列表默认上限与历史搜索。单号 REQ-20261021-001。 单号 REQ-20260908-002（来源 list-sort.test.mjs）。 */
-test('SC-REQ-LIST-08 已完成上限和历史定位', async t => {
+test('SC-REQ-LIST-08 已完成上限和历史定位', async function test_SC_REQ_LIST_08_已完成上限和历史定位(t) {
   // 输入：101 条已完成条目「归档需求001…101」，更新时间自 2026-10-01T00:00 起每分钟递增
   //（最早一条 = 归档需求001，必然被截断在 100 条之外）
   const items = Array.from({ length: 101 }, (_, n) => i_item(n + 1, { status: 'done', title: `归档需求${String(n + 1).padStart(3, '0')}`, updatedAt: new Date(Date.UTC(2026, 9, 1, 0, n)).toISOString() }));
@@ -245,7 +245,7 @@ test('SC-REQ-LIST-08 已完成上限和历史定位', async t => {
 });
 
 /** 场景：列表行不渲染与档位/单号重复的状态与类型徽章，操作按钮图标化并与单号同排。单号 BUG-20260907-010（来源 card-flag-dedup.test.mjs）。 单号 BUG-20260908-024（来源 planned-chip-dedup.test.mjs）。 单号 BUG-20260908-004（来源 type-chip-removed.test.mjs）。 单号 BUG-20260910-007（来源 bug-row-acts-icon-20260910-007.test.mjs）。 */
-test('SC-REQ-VISUAL-01 行徽章去重与图标操作', async t => {
+test('SC-REQ-VISUAL-01 行徽章去重与图标操作', async function test_SC_REQ_VISUAL_01_行徽章去重与图标操作(t) {
   // 输入：五档条目各一——待接受 / 已接受 / 已计划 / 待测试（in-progress + agentCompletedAt）/ 已完成
   const items = [i_item(1), i_item(2, { status: 'accepted' }), i_item(3, { status: 'planned' }),
     i_item(4, { status: 'in-progress', owner: 'codex', agentCompletedAt: '2026-10-07T10:00:00.000Z' }),
@@ -272,7 +272,7 @@ test('SC-REQ-VISUAL-01 行徽章去重与图标操作', async t => {
 });
 
 /** 场景：全选/全不选为内联 SVG 图标按钮，列表头工具栏单行排列、勾选零跳变。单号 REQ-20260910-026（来源 caption-toolbar-icons-20260910-026.test.mjs）。 单号 BUG-20260910-019（来源 bug-select-icon-svg-20260910-019.test.mjs）。 单号 REQ-20260910-008（来源 caption-toolbar-20260910-008.test.mjs）。 单号 BUG-20260909-009（来源 caption-two-row-20260909-009.test.mjs）。 */
-test('SC-REQ-VISUAL-02 全选图标与工具栏单行布局', async t => {
+test('SC-REQ-VISUAL-02 全选图标与工具栏单行布局', async function test_SC_REQ_VISUAL_02_全选图标与工具栏单行布局(t) {
   // 输入：三个待接受条目
   const items = [i_item(1), i_item(2), i_item(3)], f = await i_openReqBoard(t, i_boardData({ items }));
   const selectAll = f.page.locator(i_SEL.selectAllButton), selectNone = f.page.locator(i_SEL.selectNoneButton);
@@ -307,7 +307,7 @@ test('SC-REQ-VISUAL-02 全选图标与工具栏单行布局', async t => {
  * 漂移）；行内操作图标保持 13px 字形与 26px 盒宽（工具栏图标调整不外溢到卡片操作区）；
  * 工具栏布局口径（整组换行兜底 / 选择组不抢靠右）不回退。
  * 单号 REQ-20261031-004；单号 BUG-20260910-017（来源 bug-caption-select-icon-size-20260910-017.test.mjs#T1 盒口径段、T3）。 */
-test('SC-REQ-VISUAL-06 图标盒尺寸边界与布局口径', async t => {
+test('SC-REQ-VISUAL-06 图标盒尺寸边界与布局口径', async function test_SC_REQ_VISUAL_06_图标盒尺寸边界与布局口径(t) {
   // 输入：三个待接受条目（行内操作图标出现在待接受行）
   const items = [i_item(1), i_item(2), i_item(3)], f = await i_openReqBoard(t, i_boardData({ items }));
   const selectAll = f.page.locator(i_SEL.selectAllButton), selectNone = f.page.locator(i_SEL.selectNoneButton);
@@ -333,7 +333,7 @@ test('SC-REQ-VISUAL-06 图标盒尺寸边界与布局口径', async t => {
 });
 
 /** 场景：排序下拉与搜索框同排同高平齐，窄视口下组内仍不堆叠。单号 REQ-20260910-025（来源 sort-search-align-20260910-025.test.mjs）。 单号 BUG-20260910-018（来源 bug-sort-search-flat-20260910-018.test.mjs）。 单号 BUG-20260911-001（来源 bug-sort-search-flat-recurrence-20260911-001.test.mjs）。 */
-test('SC-REQ-VISUAL-03 排序搜索平齐不堆叠', async t => {
+test('SC-REQ-VISUAL-03 排序搜索平齐不堆叠', async function test_SC_REQ_VISUAL_03_排序搜索平齐不堆叠(t) {
   // 输入：已初始化空看板（排序选择器在需求模块初始化后可见）
   const f = await i_openReqBoard(t, i_boardData());
   const sort = f.page.locator(i_SEL.sortSelect), search = f.page.locator(i_SEL.searchInput);
@@ -354,7 +354,7 @@ test('SC-REQ-VISUAL-03 排序搜索平齐不堆叠', async t => {
  * 预期：防抖窗口内零搜索请求；到点恰一次；Enter 立即出结果且后续无重复请求。
  * 单号 REQ-20261031-004（来源 app-controls-completion.mjs#searchSchedulingUsesDelayAndEnterCancelsIt、app-residual-completion.mjs#searchDebounceDefaultIsOwnedByAction）。
  */
-test('SC-REQ-LIST-10 搜索防抖与Enter立即执行', async t => {
+test('SC-REQ-LIST-10 搜索防抖与Enter立即执行', async function test_SC_REQ_LIST_10_搜索防抖与Enter立即执行(t) {
   const a = i_item(1, { title: '防抖甲' }), b = i_item(2, { title: '防抖乙' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
   // install 后立即 pauseAt 冻结：假时钟默认随真实时间推进，fill 往返耗时会先消耗防抖窗，
@@ -387,7 +387,7 @@ test('SC-REQ-LIST-10 搜索防抖与Enter立即执行', async t => {
  * 预期：刷新后仍停在同一档位的选择器状态与行内容。
  * 单号 REQ-20261031-004（来源 app-residual-completion.mjs#filterChangeOwnsRenderAndSnapshot 档位段）。
  */
-test('SC-REQ-LIST-11 档位刷新恢复', async t => {
+test('SC-REQ-LIST-11 档位刷新恢复', async function test_SC_REQ_LIST_11_档位刷新恢复(t) {
   const a = i_item(1), b = i_item(2, { status: 'accepted' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
   await i_lane(f, 'accepted');
@@ -408,7 +408,7 @@ test('SC-REQ-LIST-11 档位刷新恢复', async t => {
  * 预期：同秒两条按单号升序稳定排列；创建时间排序改变行序，切回后恢复稳定次序。
  * 单号 REQ-20261031-004（来源 board-sort.mjs#sortKeysResolveOnServer 稳定段）。
  */
-test('SC-REQ-LIST-12 同秒排序稳定与切换恢复', async t => {
+test('SC-REQ-LIST-12 同秒排序稳定与切换恢复', async function test_SC_REQ_LIST_12_同秒排序稳定与切换恢复(t) {
   // 输入：【文件】两条同秒更新的条目（单号序与时间序交错）。【界面】切最新更新排序；  再切创建时间降序，最后切回更新时间降序。
   const a = i_item(1, { createdAt: '2026-10-01T01:00:00Z', updatedAt: '2026-10-02T00:00:00Z' });
   const b = i_item(2, { createdAt: '2026-10-02T01:00:00Z', updatedAt: '2026-10-02T00:00:00Z' });
@@ -428,7 +428,7 @@ test('SC-REQ-LIST-12 同秒排序稳定与切换恢复', async t => {
  * 预期：在途及失败均保留既有两条，显示明确错误，重试清错；全程无条目写入。
  * 单号：REQ-20261031-004；来源form-search-migration.mjs#searchLoadingErrorsAndRetryPreserveOldResults。
  */
-test('SC-REQ-LIST-13 搜索重查失败保留既有结果', async t => {
+test('SC-REQ-LIST-13 搜索重查失败保留既有结果', async function test_SC_REQ_LIST_13_搜索重查失败保留既有结果(t) {
   // 输入：【文件】两个标题含共享词的条目；【界面】先搜索成功，再挂起相同查询503响应、放行后点击重试。
   const f = await i_openReqBoard(t, i_boardData({ items: [i_item(1, { title: '共享搜索甲' }), i_item(2, { title: '共享搜索乙' })] }));
   await f.page.locator(i_SEL.searchInput).fill('共享搜索'); await f.page.locator(i_SEL.searchInput).press('Enter');

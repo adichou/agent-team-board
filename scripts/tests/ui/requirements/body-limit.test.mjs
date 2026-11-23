@@ -18,7 +18,7 @@ const f_svgFile = (name, size) => {
  * 预期：需求创建成功，截图按原字节归档并可在页面重读。
  * 单号：BUG-20260907-004；REQ-20261031-004。
  */
-test('页面可创建携带大截图的需求', { timeout: 120000 }, async t => {
+test('页面可创建携带大截图的需求', { timeout: 120000 }, async function test_页面可创建携带大截图的需求(t) {
   // 输入：【文件】空看板；【界面】上传 2 MiB SVG 截图并创建需求。
   const f = await i_openReqBoard(t, i_boardData());
   const image = f_svgFile('large.svg', 2 * f_MiB);
@@ -45,7 +45,7 @@ test('页面可创建携带大截图的需求', { timeout: 120000 }, async t => 
  * 预期：页面显示请求体过大并保留草稿，未创建条目；重试成功且只归档保留的截图。
  * 单号：BUG-20260907-004；REQ-20261031-004。
  */
-test('页面截图总量超限后可修改草稿重试', { timeout: 180000 }, async t => {
+test('页面截图总量超限后可修改草稿重试', { timeout: 180000 }, async function test_页面截图总量超限后可修改草稿重试(t) {
   // 输入：【文件】空看板；【界面】上传两张各 7 MiB SVG，提交失败后移除第二张并重试。
   const f = await i_openReqBoard(t, i_boardData());
   const first = f_svgFile('first.svg', 7 * f_MiB);
@@ -82,7 +82,7 @@ test('页面截图总量超限后可修改草稿重试', { timeout: 180000 }, as
  * 预期：页面显示请求体过大、保留草稿且无条目；重试成功并持久化短描述。
  * 单号：BUG-20260907-004；REQ-20261031-004。
  */
-test('页面描述超限后可修改草稿重试', { timeout: 180000 }, async t => {
+test('页面描述超限后可修改草稿重试', { timeout: 180000 }, async function test_页面描述超限后可修改草稿重试(t) {
   // 输入：【文件】空看板；【界面】输入 UTF-8 编码超过 12 MiB 的描述并提交，失败后改为短描述重试。
   const f = await i_openReqBoard(t, i_boardData());
   const count = 3 * f_MiB + 1;

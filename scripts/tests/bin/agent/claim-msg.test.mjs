@@ -24,7 +24,7 @@ const f_runClaim = async (f, id, by) => {
  * 预期：- 提示含「状态 in-progress」与「可直接实施」，无对齐措辞
  *       - 状态文件 in-progress + owner=会话名。
  * 单号：BUG-20260903-004（来源 to-do/claim-msg.test.mjs C1）。 */
-test('SC-AGENT-01 claim 成功提示与流转一致', async t => {
+test('SC-AGENT-01 claim 成功提示与流转一致', async function test_SC_AGENT_01_claim_成功提示与流转一致(t) {
   // 输入：播种 accepted 需求 REQ-20260903-001 后，进程内执行 atb claim --by test-session
   const f = await i_openBoard(t, { seed(fs) { i_seedLedgerItem('/mock/project', { id: 'REQ-20260903-001', title: '提示一致', status: 'accepted' }); } });
   const r = await f_runClaim(f, 'REQ-20260903-001', 'test-session');
@@ -41,7 +41,7 @@ test('SC-AGENT-01 claim 成功提示与流转一致', async t => {
  * 输入：【文件】直写 pending-alignment 状态 + legacy owner；【执行】同 owner 续认。
  * 预期：退出 0、提示含 pending-alignment、不含「可直接实施」与对齐措辞。
  * 单号：BUG-20260903-004（来源 to-do/claim-msg.test.mjs C2）。 */
-test('SC-AGENT-02 存量续认如实提示状态', async t => {
+test('SC-AGENT-02 存量续认如实提示状态', async function test_SC_AGENT_02_存量续认如实提示状态(t) {
   // 输入：直写 pending-alignment 状态与 legacy owner，同 owner 进程内续认 atb claim
   const f = await i_openBoard(t, { seed(fs) {
     i_seedLedgerItem('/mock/project', { id: 'REQ-20260903-002', title: '存量续认', status: 'pending-alignment', owner: 'legacy-session' });
@@ -57,7 +57,7 @@ test('SC-AGENT-02 存量续认如实提示状态', async t => {
  * 输入：【请求】直调 POST /api/item/<id>/status {to:'in-progress'}。
  * 预期：403 且错误信息含 atb claim 指引、不含对齐措辞。
  * 单号：BUG-20260903-004（来源 to-do/claim-msg.test.mjs C3）。 */
-test('SC-AGENT-03 server 403 指引 atb claim', async t => {
+test('SC-AGENT-03 server 403 指引 atb claim', async function test_SC_AGENT_03_server_403_指引_atb_claim(t) {
   // 输入：播种 accepted 需求后直调 POST /api/item/REQ-20260903-003/status 写 in-progress
   const f = await i_openBoard(t, { seed(fs) { i_seedLedgerItem('/mock/project', { id: 'REQ-20260903-003', title: '网页提示', status: 'accepted' }); } });
   const r = await f.environment.http.request('POST', `/api/item/REQ-20260903-003/status?project=${encodeURIComponent(i_PROJECT_ROOT)}`, { to: 'in-progress' });

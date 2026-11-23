@@ -21,7 +21,7 @@ const f_RIGHT = '/mock/diff-new';
  * 预期：行号及标记对应真实原文；长上下文折叠、短段不折叠；字符高亮仅变更字符，代码转义；展开及滚动跨视图保留、跨文件重置；单行hunk、新文件及空差异各自正确。
  * 单号：REQ-20261031-004；来源diff-view-rules.mjs#T1—T7c。
  */
-test('SC-CONFIRM-DIFF-01 Git差异完整页面矩阵', async t => {
+test('SC-CONFIRM-DIFF-01 Git差异完整页面矩阵', async function test_SC_CONFIRM_DIFF_01_Git差异完整页面矩阵(t) {
   // 输入：【文件】Git基线与工作区的两份长文件、单行无换行文件、新文件；【Git】内存Git维护基线和状态，diff格式由 lite-cmd-git --no-index 按两份内存文件计算；【界面】查看差异、展开、滚动、切视图和文件。
   const old = ['const a = 1;', 'const b = 2;', ...Array.from({ length: 20 }, (_, i) => `CTX${String(i + 1).padStart(2, '0')}`), 'old2', ...Array.from({ length: 6 }, (_, i) => `short${i + 1}`), 'tail'].join('\n');
   const fresh = old.replace('const b = 2;', 'const b = 3;\nconst c = 3;').replace('old2', 'new2').replace('tail', 'tail\n<b>bold</b>');

@@ -10,7 +10,7 @@ import { i_openConfirmation, i_confirmRecord, i_confirmTaskRecord, i_CONFIRM_ID 
 import { i_seedDevelopConfirm, i_seedAnalysisConfirm } from '../../lib/confirm-data.mjs';
 
 /** 场景：分析确认表单展示必答/选答与推荐项，关闭重开回显一致，纯读取零写请求。单号 REQ-20261025-001（来源 confirms-flow.mjs#detailAnswerKeep）。 单号 BUG-20260915-001（来源 bug-confirm-panel-open-20260915-001.test.mjs）。 */
-test('SC-CONFIRM-01 分析问题展示与重开', async t => {
+test('SC-CONFIRM-01 分析问题展示与重开', async function test_SC_CONFIRM_01_分析问题展示与重开(t) {
   // 输入：已接受需求、暂停的分析批次和两问题确认记录（Q1 必答含推荐方案A，Q2 选答）
   const f = await i_openConfirmation(t);
   // 预期 1：必答计数与选答题展示正确，推荐项带标记
@@ -28,7 +28,7 @@ test('SC-CONFIRM-01 分析问题展示与重开', async t => {
 });
 
 /** 场景：分析草稿按「方案（补充：…）」格式合并归一并持久化，保存后仍保持挂起、重读回显。单号 REQ-20261025-001（来源 input-rule-completion.mjs#analysisAnswerMergeAndEmptyFiltering、confirm-lifecycle-migration.mjs#oldDraftCompletionDoesNotReleaseNewPanelBusy）。 */
-test('SC-CONFIRM-02 分析草稿合并保存与重读', async t => {
+test('SC-CONFIRM-02 分析草稿合并保存与重读', async function test_SC_CONFIRM_02_分析草稿合并保存与重读(t) {
   // 输入：Q1 必答的分析确认记录，选方案A + Q1 补充 + Q2 自由填写后保存草稿
   const f = await i_openConfirmation(t);
   await f.page.locator('input[name="cq-Q1"][value="方案 A"]').check();
@@ -54,7 +54,7 @@ test('SC-CONFIRM-02 分析草稿合并保存与重读', async t => {
 });
 
 /** 场景：保持挂起只提交处理说明，未保存答案不落盘、队列保持 waiting。单号 REQ-20261025-001（来源 confirms-completion.mjs#keepRetainsQueueAndSendsOnlyNote）。 */
-test('SC-CONFIRM-03 保持挂起只提交说明', async t => {
+test('SC-CONFIRM-03 保持挂起只提交说明', async function test_SC_CONFIRM_03_保持挂起只提交说明(t) {
   // 输入：等待确认的分析项，问题框输入（不保存）+ 说明后点击保持挂起
   const f = await i_openConfirmation(t);
   await f.page.locator('[data-cq="Q1"]').fill('未保存答案');
@@ -72,7 +72,7 @@ test('SC-CONFIRM-03 保持挂起只提交说明', async t => {
 });
 
 /** 场景：必答未答时前端阻止确认继续——明确提示、记录 waiting、零 continue 请求（分析侧挂起声明后队列暂停、必答不自动视为已答）。单号 REQ-20261025-001（来源 confirm-lifecycle-migration.mjs#analysisSavesAnswersThenConfirmsAndCopiesResumeOnce）。 单号 REQ-20260914-001（来源 confirm-analyze-20260914-001.test.mjs）。 */
-test('SC-CONFIRM-04 未答必答不能继续', async t => {
+test('SC-CONFIRM-04 未答必答不能继续', async function test_SC_CONFIRM_04_未答必答不能继续(t) {
   // 输入：Q1 必答未答，直接点击确认并继续
   const f = await i_openConfirmation(t);
   await f.page.locator('#confirmContinueBtn').click();
@@ -83,7 +83,7 @@ test('SC-CONFIRM-04 未答必答不能继续', async t => {
 });
 
 /** 场景：分析确认先保存答案再继续，确认后复制续跑提示词；重新复制复用已读提示词且不再确认。单号 REQ-20261025-001（来源 confirm-lifecycle-migration.mjs#analysisSavesAnswersThenConfirmsAndCopiesResumeOnce、confirms-completion.mjs#resumePromptCopiesSameFetchedTextAndRecopyDoesNotRequest）。 单号 BUG-20260920-003（来源 bug-20260920-003.test.mjs）。 */
-test('SC-CONFIRM-05 分析确认与续跑提示词复用', async t => {
+test('SC-CONFIRM-05 分析确认与续跑提示词复用', async function test_SC_CONFIRM_05_分析确认与续跑提示词复用(t) {
   // 输入：分析批次暂停于 Q1，填答案后确认并继续
   const f = await i_openConfirmation(t);
   await f.page.locator('[data-cq="Q1"]').fill('采用方案A');
@@ -112,7 +112,7 @@ test('SC-CONFIRM-05 分析确认与续跑提示词复用', async t => {
 });
 
 /** 场景：作答保存失败保留表单输入并允许重试，第二次真实保存且不隐式继续。单号 REQ-20261025-001（来源 confirm-lifecycle-migration.mjs、confirms-completion.mjs）。 */
-test('SC-CONFIRM-06 作答失败保留草稿重试', async t => {
+test('SC-CONFIRM-06 作答失败保留草稿重试', async function test_SC_CONFIRM_06_作答失败保留草稿重试(t) {
   // 输入：分析确认项；answer 一次 503「作答保存失败」
   const f = await i_openConfirmation(t);
   await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${i_CONFIRM_ID}/answer`, status: 503, body: { error: '作答保存失败' }, once: true });
@@ -132,7 +132,7 @@ test('SC-CONFIRM-06 作答失败保留草稿重试', async t => {
 
 /** 场景：开发确认展示候选路径与归属分组（归属待确认组带批量计入/排除），三动作按钮带场景说明
  * 与可见指引行，保持挂起只写说明、不补交（Git 提交数不变）。单号 REQ-20261025-001（来源 confirms-flow.mjs#detailAnswerKeep、confirms-verify.mjs#verifyTaskRefreshesFingerprint）。 单号 REQ-20260914-001（来源 confirm-block-20260914-001.test.mjs）。 单号 BUG-20260915-005（来源 bug-confirm-btn-guide-20260915-005.test.mjs）。 单号 BUG-20260915-003（来源 bug-confirm-panel-scope-20260915-003.test.mjs）。 单号 BUG-20260917-003（来源 bug-20260917-003.test.mjs）。 */
-test('SC-CONFIRM-07 开发确认候选与保持挂起', async t => {
+test('SC-CONFIRM-07 开发确认候选与保持挂起', async function test_SC_CONFIRM_07_开发确认候选与保持挂起(t) {
   // 输入：开发确认记录（四个未入库候选路径）；通过真实文件变更建立工作区状态——候选扫描
   // （confirmScopeForRun）以 porcelain 与预留快照差集归因候选路径，src/feature.js 相对
   // run.json 快照（.gitignore/package.json）为新增
@@ -161,7 +161,7 @@ test('SC-CONFIRM-07 开发确认候选与保持挂起', async t => {
 });
 
 /** 场景：单文件差异读取失败不冒充无差异，重试展示真实新文件内容，视图切换不重读。单号 REQ-20261025-001（来源 diff-view-rules.mjs#T3、T7a、T7b）。 */
-test('SC-CONFIRM-08 差异失败重试与视图切换', async t => {
+test('SC-CONFIRM-08 差异失败重试与视图切换', async function test_SC_CONFIRM_08_差异失败重试与视图切换(t) {
   // 输入：开发确认含未跟踪 src/feature.js（初始文件变更同 SC-CONFIRM-07：候选文件表
   // 含该路径才有「查看差异」入口）；diff 一次 503「差异暂不可读」
   const f = await i_openConfirmation(t, 'develop', { gitChanges: ['?? .gitignore', '?? package.json', '?? src/feature.js'] });
@@ -183,7 +183,7 @@ test('SC-CONFIRM-08 差异失败重试与视图切换', async t => {
 });
 
 /** 场景：确认详情读取失败表单不伪造，重试真实回显问题且零写请求。单号 REQ-20261025-001（来源 confirms-flow.mjs#detailAnswerKeep）。 单号 BUG-20260915-001（来源 bug-confirm-panel-open-20260915-001.test.mjs）。 */
-test('SC-CONFIRM-09 详情读取失败重试', async t => {
+test('SC-CONFIRM-09 详情读取失败重试', async function test_SC_CONFIRM_09_详情读取失败重试(t) {
   // 输入：分析确认记录；关闭面板后详情 GET 一次 503「确认详情不可读」再重开
   const f = await i_openConfirmation(t);
   await f.page.locator('#confirmPanelCancel').click();
@@ -200,7 +200,7 @@ test('SC-CONFIRM-09 详情读取失败重试', async t => {
 });
 
 /** 场景：关闭重开后的新保存不被旧响应释放忙态——旧响应迟到只落旧值，新响应完成才恢复。单号 REQ-20261025-001（来源 confirm-lifecycle-migration.mjs#oldDraftCompletionDoesNotReleaseNewPanelBusy）。 单号 BUG-20260915-001（来源 bug-confirm-panel-open-20260915-001.test.mjs）。 */
-test('SC-CONFIRM-10 旧草稿响应不释放新面板忙态', async t => {
+test('SC-CONFIRM-10 旧草稿响应不释放新面板忙态', async function test_SC_CONFIRM_10_旧草稿响应不释放新面板忙态(t) {
   // 输入：分析确认记录；两次作答 POST 分别用独立响应闸门挂起
   const f = await i_openConfirmation(t), first = Promise.withResolvers(), second = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${i_CONFIRM_ID}/answer`, wait: first.promise, once: true });
@@ -236,7 +236,7 @@ test('SC-CONFIRM-10 旧草稿响应不释放新面板忙态', async t => {
  * 单号：REQ-20261025-001、REQ-20261031-006
  * 单号 REQ-20261031-004（来源 confirm-lifecycle-migration.mjs#actualSixtySecondTimeoutReleasesBusyAndMakesRetryPossible）。
  */
-test('SC-CONFIRM-11 六十秒超时释放忙态', async t => {
+test('SC-CONFIRM-11 六十秒超时释放忙态', async function test_SC_CONFIRM_11_六十秒超时释放忙态(t) {
   // 输入：【文件】waiting 分析确认；【界面】门面 gate 模式填写“等待超时的回答”，继续响应等待后手动触发超时，再放行迟到响应。
   const f = await i_openConfirmation(t, 'analyze', { timerMock: { mode: 'gate' } }), gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${i_CONFIRM_ID}/continue`, phase: 'response', wait: gate.promise, once: true });
@@ -257,7 +257,7 @@ test('SC-CONFIRM-11 六十秒超时释放忙态', async t => {
 
 /** 场景：busy 期间三个关闭入口（头部 ✕ / 底部「关闭」/ Esc）均可关闭面板（只动 UI 不触网）；
  * 挂起原因带 git 失败现场时按归类呈现「人话结论 + 折叠完整原始输出」。单号 BUG-20260923-001（来源 bug-confirm-panel-close-20260923-001.test.mjs）。 单号 BUG-20260915-004（来源 bug-confirm-reason-classify-20260915-004.test.mjs）。 */
-test('SC-CONFIRM-12 busy关闭入口与原因归类', async t => {
+test('SC-CONFIRM-12 busy关闭入口与原因归类', async function test_SC_CONFIRM_12_busy关闭入口与原因归类(t) {
   // 输入：开发确认记录追加 index.lock 失败现场（error.full 完整保留，不截断）
   const lockError = "error: could not lock config file .git/index.lock: File exists\n\nfatal: Unable to create '/mock/project/.git/index.lock': File exists.\n\nAnother git process seems to be running in this repository.".repeat(3);
   const f = await i_openConfirmation(t, 'develop', { gitChanges: ['?? .gitignore', '?? package.json', '?? src/feature.js'] });
@@ -321,7 +321,7 @@ test('SC-CONFIRM-12 busy关闭入口与原因归类', async t => {
  * 内容已变后继续按钮禁用并指向重新核验。
  * 单号 REQ-20261031-004（来源 confirm-lifecycle-migration.mjs#fileAttributionRequiresEveryUndeterminedPathAndSendsOnlyIncludedOnes）。
  */
-test('SC-CONFIRM-13 归属未选全拦截与 include 载荷', async t => {
+test('SC-CONFIRM-13 归属未选全拦截与 include 载荷', async function test_SC_CONFIRM_13_归属未选全拦截与_include_载荷(t) {
   // 输入：开发确认——两条看板共享路径（runtime/scratch.md、runtime/scratch2.md）为归属待确认；
   // 指纹声明 scratch.md 为 v1 内容、磁盘已改 v2（声明后内容变化 → 过期）
   const sha1 = (text) => createHash('sha1').update(text).digest('hex');
@@ -366,7 +366,7 @@ test('SC-CONFIRM-13 归属未选全拦截与 include 载荷', async t => {
  * 预期：记录真实 resolved；全程不出现「已确认恢复」toast（迟到成功不得发布到已关闭面板）。
  * 单号 REQ-20261031-004（来源 confirm-lifecycle-migration.mjs#closingDuringRealTaskReadDoesNotPublishLateSuccess）。
  */
-test('SC-CONFIRM-14 关闭后迟到成功不发布', async t => {
+test('SC-CONFIRM-14 关闭后迟到成功不发布', async function test_SC_CONFIRM_14_关闭后迟到成功不发布(t) {
   // 输入：开发确认（无归属待确认路径）；项目未配置测试脚本（服务端按声明文件范围核验）；
   // 补交提交后由 Git 读取实际工作区状态，复验据此观察到文件已入库
   let f;
@@ -408,7 +408,7 @@ test('SC-CONFIRM-14 关闭后迟到成功不发布', async t => {
  * 预期：进度行含阶段文案、已运行 5 秒、上限 3600 秒；终态后进度行消失。
  * 单号 REQ-20261031-004（来源 app-presentation-completion.mjs#confirmationProgressKeepsStageAndTimeoutRules）。
  */
-test('SC-CONFIRM-15 确认任务阶段进度与终态收敛', async t => {
+test('SC-CONFIRM-15 确认任务阶段进度与终态收敛', async function test_SC_CONFIRM_15_确认任务阶段进度与终态收敛(t) {
   // 输入：【文件】确认账本挂一条 running/continue/stage=test 的任务（开始时间固定），  时钟冻结在开始后 5 秒；随后任务转 finished。【界面】打开确认面板读进度行。
   const seedTask = (fs, task) => {
     i_seedDevelopConfirm(fs);
@@ -443,7 +443,7 @@ test('SC-CONFIRM-15 确认任务阶段进度与终态收敛', async t => {
  * 预期：开发确认面板无续跑卡；失败 toast 说明复制失败且提示词原文保留；恢复权限后重试复制成功。
  * 单号 REQ-20261031-004（来源 app-presentation-completion.mjs#resumeCardOnlyBelongsToOpenAnalysisItem）。
  */
-test('SC-CONFIRM-16 续跑卡归属与复制失败保留', async t => {
+test('SC-CONFIRM-16 续跑卡归属与复制失败保留', async function test_SC_CONFIRM_16_续跑卡归属与复制失败保留(t) {
   // 输入：开发确认面板（无分析确认）
   const dev = await i_openConfirmation(t, 'develop', { gitChanges: ['?? .gitignore', '?? package.json', '?? src/feature.js'] });
   await expect(dev.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ }), "SC-CONFIRM-16 续跑卡归属与复制失败保留：dev.page.locator('#confirmResumeCard').getByRole('button', { name: /重新复制/ })").toHaveCount(0, { message: '开发确认面板不得出现分析续跑卡' });
@@ -495,7 +495,7 @@ const f_npmCmd = (status, stdout = '', stderr = '') => ({
  * 预期：核验后记录带结论与时间戳、候选清零；记录仍挂起且不发送继续请求。
  * 单号 REQ-20261031-004（来源 confirms-verify.mjs#verifyTaskRefreshesFingerprint）。
  */
-test('SC-CONFIRM-18 重新核验刷新指纹且不隐式继续', async t => {
+test('SC-CONFIRM-18 重新核验刷新指纹且不隐式继续', async function test_SC_CONFIRM_18_重新核验刷新指纹且不隐式继续(t) {
   const f = await i_openConfirmation(t, 'develop', {
     gitChanges: [], // 核验即补交后工作区干净
     seed(fs) { i_seedDevelopConfirm(fs); },
@@ -522,7 +522,7 @@ test('SC-CONFIRM-18 重新核验刷新指纹且不隐式继续', async t => {
  * 预期：失败段记录仍 waiting、核验结论含失败；成功段 resolved 且 Git 账本产生补交提交。
  * 单号 REQ-20261031-004（来源 confirms-verify.mjs#continueCommitsAndResolves、continueFailsWhenNpmTestFails）。
  */
-test('SC-CONFIRM-19 测试失败时继续被拒绝', async t => {
+test('SC-CONFIRM-19 测试失败时继续被拒绝', async function test_SC_CONFIRM_19_测试失败时继续被拒绝(t) {
   let f;
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
   f = await i_openConfirmation(t, 'develop', {
@@ -549,7 +549,7 @@ test('SC-CONFIRM-19 测试失败时继续被拒绝', async t => {
  * 预期：空白不发送，其余分别为方案A、方案A、方案A（补充：补充）、独立答复；Q2空值不携带，零隐式继续。
  * 单号：REQ-20261031-004；来源input-rule-completion.mjs#analysisAnswerMergeAndEmptyFiltering。
  */
-test('SC-CONFIRM-20 分析答复归一完整矩阵', async t => {
+test('SC-CONFIRM-20 分析答复归一完整矩阵', async function test_SC_CONFIRM_20_分析答复归一完整矩阵(t) {
   // 输入：【文件】Q1有方案A选项、Q2可空；【界面】逐世界填写并保存草稿。
   for (const [picked, text, expected] of [[false, ' ', null], [true, '', '方案 A'], [true, ' 方案 A ', '方案 A'], [true, ' 补充 ', '方案 A（补充：补充）'], [false, ' 独立答复 ', '独立答复']]) {
     const f = await i_openConfirmation(t);
@@ -574,7 +574,7 @@ test('SC-CONFIRM-20 分析答复归一完整矩阵', async t => {
  * 预期：关闭分支仅观察一次，后续无空转和迟到成功提示；默认观察器读取done且显示真实核验结果。
  * 单号：REQ-20261031-004；来源confirm-lifecycle-migration.mjs#W1、W2。
  */
-test('SC-CONFIRM-21 关闭停止观察与默认终态返回', async t => {
+test('SC-CONFIRM-21 关闭停止观察与默认终态返回', async function test_SC_CONFIRM_21_关闭停止观察与默认终态返回(t) {
   // 输入：【文件】开发确认、真实项目测试脚本；【命令】npm测试进程通过闸门停在运行态；【界面】确认后首次任务读取在途时Esc关闭，再放行；另一轮点重新核验并等待成功。
   for (const close of [true, false]) {
     const run = Promise.withResolvers(), read = Promise.withResolvers();
@@ -631,7 +631,7 @@ test('SC-CONFIRM-21 关闭停止观察与默认终态返回', async t => {
  * 预期：在途无第二次获取，空提示词明确反馈且剪贴板基线不变；重新获取恢复可用，零确认或创建请求。
  * 单号：REQ-20261031-004；来源confirms-completion.mjs#resumeFetchSingleFlightAndEmptyPromptNeverCopies。
  */
-test('SC-CONFIRM-22 空续跑提示词与读取单飞', async t => {
+test('SC-CONFIRM-22 空续跑提示词与读取单飞', async function test_SC_CONFIRM_22_空续跑提示词与读取单飞(t) {
   // 输入：【文件】已确认分析记录及空白批次prompt；【网络】显式复制后的真实current响应闸门；【界面】点击复制并在原坐标再点一次，放行后重新获取。
   const f = await i_openConfirmation(t, 'analyze', { seed(fs) {
     i_seedAnalysisConfirm(fs);
@@ -665,7 +665,7 @@ test('SC-CONFIRM-22 空续跑提示词与读取单飞', async t => {
  * 预期：已入库项无归属控件；计入仅external使补交2个路径，排除后1个；浏览和归属编辑不发确认、不写文件。
  * 单号：REQ-20261031-004；来源app-rules-completion.mjs#attributionExcludesCommittedPaths。
  */
-test('SC-CONFIRM-23 批量归属排除已入库路径与摘要', async t => {
+test('SC-CONFIRM-23 批量归属排除已入库路径与摘要', async function test_SC_CONFIRM_23_批量归属排除已入库路径与摘要(t) {
   // 输入：【文件】本单feature、待定共享external.md和已提交共享committed.md；【Git】已提交路径不在工作树差异；【界面】全部计入，再逐项排除external。
   const external = 'agent-team-board/data/shared/external.md', committed = 'agent-team-board/data/shared/committed.md';
   const f = await i_openConfirmation(t, 'develop', {
@@ -695,7 +695,7 @@ test('SC-CONFIRM-23 批量归属排除已入库路径与摘要', async t => {
 /** 场景：草稿 / 保持挂起成功提示在详情回读后驻留——反馈区在面板静态壳（#confirmForm 与
  * 尾区之间、处理说明下方按钮区上方），重读重建表单不丢提示；节点身份稳定唯一且
  * role/aria-live 保持。 单号 BUG-20261031-002（来源 bug-20261031-002.test.mjs B1/B2）。 */
-test('SC-CONFIRM-24 成功提示详情回读后驻留', async t => {
+test('SC-CONFIRM-24 成功提示详情回读后驻留', async function test_SC_CONFIRM_24_成功提示详情回读后驻留(t) {
   // 输入：分析确认记录，Q1 作答后保存草稿；动作前记下反馈节点引用
   const f = await i_openConfirmation(t);
   await f.page.locator('[data-cq="Q1"]').fill('驻留验证');
@@ -740,7 +740,7 @@ test('SC-CONFIRM-24 成功提示详情回读后驻留', async t => {
 
 /** 场景：旧反馈即时让位——面板内开始输入即清空上一次动作反馈；新动作开始（响应闸门确定性）
  * 即清空旧反馈，完成后显示本次结果并驻留。 单号 BUG-20261031-002（来源 bug-20261031-002.test.mjs B3/B4）。 */
-test('SC-CONFIRM-25 输入与新动作开始即清空旧反馈', async t => {
+test('SC-CONFIRM-25 输入与新动作开始即清空旧反馈', async function test_SC_CONFIRM_25_输入与新动作开始即清空旧反馈(t) {
   // 输入：草稿成功提示显示后，在处理说明中开始输入
   const f = await i_openConfirmation(t);
   await f.page.locator('[data-cq="Q1"]').fill('先答一次');
@@ -767,7 +767,7 @@ test('SC-CONFIRM-25 输入与新动作开始即清空旧反馈', async t => {
 
 /** 场景：面板关闭重开清空反馈且答案回显不回归；详情读取失败与重试不显示此前的成功反馈。
  * 单号 BUG-20261031-002（来源 bug-20261031-002.test.mjs B5/B6）。 */
-test('SC-CONFIRM-26 重开与失败重试不回旧成功信息', async t => {
+test('SC-CONFIRM-26 重开与失败重试不回旧成功信息', async function test_SC_CONFIRM_26_重开与失败重试不回旧成功信息(t) {
   // 输入：草稿成功后关闭面板再重开
   const f = await i_openConfirmation(t);
   await f.page.locator('[data-cq="Q1"]').fill('重开验证');
@@ -802,7 +802,7 @@ test('SC-CONFIRM-26 重开与失败重试不回旧成功信息', async t => {
 /** 场景：确认留痕落 runtime 应用数据区不进 git——留痕文件在 runtime/confirms/confirmations/
  * 且不在条目目录（详情文档页签天然不列），确认全程零 Git 提交与留痕 pathspec。
  * 单号 BUG-20260918-003（来源 bug-20260918-003.test.mjs 留痕落点与零入库段）。 */
-test('SC-CONFIRM-27 确认留痕落 runtime 不进 git', async t => {
+test('SC-CONFIRM-27 确认留痕落 runtime 不进 git', async function test_SC_CONFIRM_27_确认留痕落_runtime_不进_git(t) {
   const f = await i_openConfirmation(t, 'develop', { gitChanges: ['?? .gitignore', '?? package.json', '?? src/feature.js'] });
   // 输入：填写说明后保持挂起（产生确认留痕）
   await f.page.locator('#confirmNote').fill('留痕落点核对');
@@ -821,7 +821,7 @@ test('SC-CONFIRM-27 确认留痕落 runtime 不进 git', async t => {
 
 /** 场景：核验任务超时口径随设置生效——settings.timeoutMin 种子后重新核验创建的任务
  * timeoutMs 按口径取值（不再硬编码 600 秒）。 单号 BUG-20260918-004（来源 bug-20260918-004.test.mjs S1 设置口径段）。 */
-test('SC-CONFIRM-28 核验超时口径随设置生效', async t => {
+test('SC-CONFIRM-28 核验超时口径随设置生效', async function test_SC_CONFIRM_28_核验超时口径随设置生效(t) {
   const f = await i_openConfirmation(t, 'develop', {
     gitChanges: [],
     seed(fs) {
@@ -848,7 +848,7 @@ test('SC-CONFIRM-28 核验超时口径随设置生效', async t => {
  * 预期：tasks.json 的 timeoutMs 依次 3_600_000 / 900_000 / 300_000，任何形态不出现硬编码 600 秒。
  * 单号：BUG-20260918-004（来源 to-do/bug-20260918-004.test.mjs U1a/U1c/U1d run 缺失段）。
  */
-test('SC-CONFIRM-32 核验超时口径矩阵：默认/run 优先/账本缺失回退', async t => {
+test('SC-CONFIRM-32 核验超时口径矩阵：默认/run 优先/账本缺失回退', async function test_SC_CONFIRM_32_核验超时口径矩阵_默认_run_优先_账本缺失回退(t) {
   const RUN_ID = 'run-mockconfirm1';
   const timeoutMsOf = (f) => i_confirmTaskRecord(f)?.timeoutMs;
   const variants = [
@@ -891,7 +891,7 @@ test('SC-CONFIRM-32 核验超时口径矩阵：默认/run 优先/账本缺失回
  * 单号：BUG-20260918-004（来源 to-do/bug-20260918-004.test.mjs S3b 段；S3a 短套件通过形态
  * 由 SC-CONFIRM-18/28 的核验通过流行为等价覆盖）。
  */
-test('SC-CONFIRM-33 核验无测试脚本项目按 skipped 跳过', async t => {
+test('SC-CONFIRM-33 核验无测试脚本项目按 skipped 跳过', async function test_SC_CONFIRM_33_核验无测试脚本项目按_skipped_跳过(t) {
   const f = await i_openConfirmation(t, 'develop', {
     gitChanges: [],
     seed(fs) {
@@ -913,7 +913,7 @@ test('SC-CONFIRM-33 核验无测试脚本项目按 skipped 跳过', async t => {
 /** 场景：确认流只读 git 扫描带可选锁豁免前缀——核验触发的 status / diff 调用首参均为
  * --no-optional-locks（扫描窗口不持 index.lock 与终端写操作互斥）。
  * 单号 BUG-20260918-001（来源 bug-20260918-001.test.mjs W2 前缀段）。 */
-test('SC-CONFIRM-30 只读扫描带可选锁豁免前缀', async t => {
+test('SC-CONFIRM-30 只读扫描带可选锁豁免前缀', async function test_SC_CONFIRM_30_只读扫描带可选锁豁免前缀(t) {
   const f = await i_openConfirmation(t, 'develop', {
     gitChanges: [],
     seed(fs) { i_seedDevelopConfirm(fs); },

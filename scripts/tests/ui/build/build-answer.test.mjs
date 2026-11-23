@@ -20,7 +20,7 @@ async function f_openAnswer(t) {
 
 /** 场景：AI 完善提示词复制含版本编号，规范回答解析为可编辑草稿；预览与关闭零保存；弹窗上段
  * 提供「去新建会话」入口（复制提示词后跳深链，未选项目/未检测到时禁用带说明）。单号 REQ-20261025-001（来源 build-edit-migration.mjs#answerParsingProducesEditableDraft）。 单号 REQ-20260913-006（来源 build-answer-edit-20260913-006.test.mjs）。 单号 BUG-20260913-005（来源 bug-build-session-entry-20260913-005.test.mjs）。 */
-test('SC-BUILD-ANSWER-01 提示词复制与解析预览', async t => {
+test('SC-BUILD-ANSWER-01 提示词复制与解析预览', async function test_SC_BUILD_ANSWER_01_提示词复制与解析预览(t) {
   // 输入：草稿版本 v1.0，打开 AI 完善
   const f = await f_openAnswer(t);
   // 预期 1：弹窗上段提供「去新建 Zcode / Codex 会话」入口（lite 世界未检测到会话，禁用态带说明）
@@ -45,7 +45,7 @@ test('SC-BUILD-ANSWER-01 提示词复制与解析预览', async t => {
 });
 
 /** 场景：重新解析覆盖手工预览；非法回答提示原因并保留原文、零保存。单号 REQ-20261025-001（来源 build-edit-migration.mjs#reparseOverwritesDraftAndFailurePreservesRawAnswer）。 单号 REQ-20260913-006（来源 build-answer-edit-20260913-006.test.mjs）。 */
-test('SC-BUILD-ANSWER-02 重新解析与非法回答保留', async t => {
+test('SC-BUILD-ANSWER-02 重新解析与非法回答保留', async function test_SC_BUILD_ANSWER_02_重新解析与非法回答保留(t) {
   // 输入：草稿版本；解析规范回答后手工改名称
   const f = await f_openAnswer(t);
   await f.page.locator('.bld-answer-input').fill(f_ANSWER);
@@ -69,7 +69,7 @@ test('SC-BUILD-ANSWER-02 重新解析与非法回答保留', async t => {
 });
 
 /** 场景：解析预览名称清空禁止应用，重新填写恢复；编辑不提前落盘。单号 REQ-20261025-001（来源 build-edit-migration.mjs#emptyAnswerNameDoesNotSave）。 单号 REQ-20260913-006（来源 build-answer-edit-20260913-006.test.mjs）。 */
-test('SC-BUILD-ANSWER-03 空名称禁止应用', async t => {
+test('SC-BUILD-ANSWER-03 空名称禁止应用', async function test_SC_BUILD_ANSWER_03_空名称禁止应用(t) {
   // 输入：草稿版本；解析规范回答后清空预览名称
   const f = await f_openAnswer(t);
   await f.page.locator('.bld-answer-input').fill(f_ANSWER);
@@ -86,7 +86,7 @@ test('SC-BUILD-ANSWER-03 空名称禁止应用', async t => {
 });
 
 /** 场景：应用经人工微调的 AI 回答——保存一次、弹层收起、版本文件含微调内容。单号 REQ-20261025-001（来源 build-edit-migration.mjs#answerAppliesEditedAndUneditedValues）。 单号 REQ-20260913-006（来源 build-answer-edit-20260913-006.test.mjs）。 */
-test('SC-BUILD-ANSWER-04 应用人工微调后的回答', async t => {
+test('SC-BUILD-ANSWER-04 应用人工微调后的回答', async function test_SC_BUILD_ANSWER_04_应用人工微调后的回答(t) {
   // 输入：草稿版本；解析规范回答后人工修改名称与描述，点击应用
   const f = await f_openAnswer(t);
   await f.page.locator('.bld-answer-input').fill(f_ANSWER);
@@ -108,7 +108,7 @@ test('SC-BUILD-ANSWER-04 应用人工微调后的回答', async t => {
  * 预期：真实请求与文件均为解析结果，弹层关闭，恰好保存一次。
  * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#answerAppliesEditedAndUneditedValues）。
  */
-test('SC-BUILD-ANSWER-05 直接应用未微调的解析值', async t => {
+test('SC-BUILD-ANSWER-05 直接应用未微调的解析值', async function test_SC_BUILD_ANSWER_05_直接应用未微调的解析值(t) {
   // 输入：【文件】草稿 v1.0。【界面】粘贴规范回答、解析后直接应用。
   const f = await f_openAnswer(t);
   await f.page.locator('.bld-answer-input').fill(f_ANSWER);
@@ -131,7 +131,7 @@ test('SC-BUILD-ANSWER-05 直接应用未微调的解析值', async t => {
  * 预期：失败不改版本文件，弹层和全部输入保留；重试真实保存，失败与成功各一次请求。
  * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#answerFailurePreservesEditsAndRetries）。
  */
-test('SC-BUILD-ANSWER-06 应用失败保留微调并重试', async t => {
+test('SC-BUILD-ANSWER-06 应用失败保留微调并重试', async function test_SC_BUILD_ANSWER_06_应用失败保留微调并重试(t) {
   // 输入：【文件】草稿 v1.0；保存端点一次 503。【界面】解析回答、微调两字段、应用失败后重试。
   const f = await f_openAnswer(t);
   await f.page.locator('.bld-answer-input').fill(f_ANSWER);
@@ -160,7 +160,7 @@ test('SC-BUILD-ANSWER-06 应用失败保留微调并重试', async t => {
  * 预期：弹层保留在途输入、全程一次保存；释放后真实完成且弹层关闭。
  * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#answerApplyAndParseAreSingleFlight）。
  */
-test('SC-BUILD-ANSWER-07 应用等待响应期间防重复', async t => {
+test('SC-BUILD-ANSWER-07 应用等待响应期间防重复', async function test_SC_BUILD_ANSWER_07_应用等待响应期间防重复(t) {
   // 输入：【文件】草稿 v1.0；保存响应闸门挂起。【界面】解析回答、应用后点击禁用按钮。
   const f = await f_openAnswer(t);
   await f.page.locator('.bld-answer-input').fill(f_ANSWER);
@@ -187,7 +187,7 @@ test('SC-BUILD-ANSWER-07 应用等待响应期间防重复', async t => {
  * 预期：复制后保留微调；显式重新解析才恢复原解析值，全程零保存请求。
  * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#refreshDoesNotLoseEditedAnswer）。
  */
-test('SC-BUILD-ANSWER-08 弹层重渲染保留微调', async t => {
+test('SC-BUILD-ANSWER-08 弹层重渲染保留微调', async function test_SC_BUILD_ANSWER_08_弹层重渲染保留微调(t) {
   // 输入：【文件】草稿 v1.0。【界面】解析回答并微调，点击复制提示词后重新解析。
   const f = await f_openAnswer(t);
   await f.page.locator('.bld-answer-input').fill(f_ANSWER);
@@ -210,7 +210,7 @@ test('SC-BUILD-ANSWER-08 弹层重渲染保留微调', async t => {
  * 预期：原回答和微调不丢，恰一次真实保存；版本文件包含微调而不是旧解析值。
  * 单号：REQ-20261031-004；来源build-edit-migration.mjs#refreshDoesNotLoseEditedAnswer。
  */
-test('SC-BUILD-ANSWER-09 重渲染后应用微调', async t => {
+test('SC-BUILD-ANSWER-09 重渲染后应用微调', async function test_SC_BUILD_ANSWER_09_重渲染后应用微调(t) {
   // 输入：【文件】草稿版本v1.0；【界面】解析回答，改名称/描述，复制提示词触发重渲染，再应用。
   const f = await f_openAnswer(t);
   await f.page.locator('.bld-answer-input').fill(f_ANSWER);
@@ -235,7 +235,7 @@ test('SC-BUILD-ANSWER-09 重渲染后应用微调', async t => {
  * 预期：闸门前只复制一次且无导航；放行后剪贴板含版本号、恰一次外部导航，页面草稿与版本文件不被改写。
  * 单号：REQ-20261031-004；来源build-boundary-completion.mjs#buildSessionCopySingleFlight。
  */
-test('SC-BUILD-ANSWER-10 会话复制先行与在途防重', async t => {
+test('SC-BUILD-ANSWER-10 会话复制先行与在途防重', async function test_SC_BUILD_ANSWER_10_会话复制先行与在途防重(t) {
   // 输入：【文件】草稿版本及检测到的ChatGPT.app；【浏览器】剪贴板能力设释放闸门、CDP只读观察协议导航；【界面】连续点击新建Codex会话。
   const f = await i_openBuild(t, { seed(fs) { fs.writeFileSync('/Applications/ChatGPT.app/board', '1'); } });
   await f.context.addInitScript(() => {
@@ -275,7 +275,7 @@ test('SC-BUILD-ANSWER-10 会话复制先行与在途防重', async t => {
  * 回答格式约定（版本名称：<一行> / 版本描述：<可多行>）位于静态前缀。（req-20260921-006 T6：
  * parseAnswer 解析行为已由 SC-BUILD-ANSWER-01/02 承接）
  * 单号 REQ-20260921-006（来源 req-20260921-006.test.mjs）。 */
-test('SC-BUILD-ANSWER-11 完善提示词静态前缀契约', async t => {
+test('SC-BUILD-ANSWER-11 完善提示词静态前缀契约', async function test_SC_BUILD_ANSWER_11_完善提示词静态前缀契约(t) {
   const H = 'a'.repeat(40);
   const va = { ...i_VERSION, id: 'BLD-20261008-001', name: 'v1.0 首版', description: '首个版本说明', items: [{ itemId: 'REQ-20261001-001', commit: H, title: '甲需求', commits: [H] }] };
   const vb = { ...i_VERSION, id: 'BLD-20261008-002', name: '', description: '', items: [] };

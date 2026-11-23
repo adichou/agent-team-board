@@ -38,7 +38,7 @@ async function f_openDispatch(t, options = {}) {
 }
 
 /** 场景：schema v1 存量快照恢复派发页——配置默认值加载，不自动保存或消耗模型验证。单号 REQ-20261025-001（来源 dispatch-flow.mjs#dispatchDataConvergence、app-boundary-completion.mjs#retryEligibilityAndConfigDefaults）。 */
-test('SC-DISPATCH-01 存量快照恢复与配置默认值', async t => {
+test('SC-DISPATCH-01 存量快照恢复与配置默认值', async function test_SC_DISPATCH_01_存量快照恢复与配置默认值(t) {
   // 输入：空看板；经浏览快照（sessionStorage viewstate）恢复 runs/codex 视图
   const f = await f_openDispatch(t);
   // 预期 1：兼容入口显示默认 60 分钟 / 重试 2 次 / 继承模式 / 派发关闭
@@ -52,7 +52,7 @@ test('SC-DISPATCH-01 存量快照恢复与配置默认值', async t => {
 });
 
 /** 场景：派发配置真实持久化（零次重试不被默认覆盖），刷新恢复且不重复保存。单号 REQ-20261025-001（来源 settings-api.mjs#dispatchSettingsRoundtrip、app-boundary-completion.mjs#retryEligibilityAndConfigDefaults）。 单号 REQ-20260906-003（来源 codex-ui.test.mjs）。 */
-test('SC-DISPATCH-02 配置保存与零次重试持久化', async t => {
+test('SC-DISPATCH-02 配置保存与零次重试持久化', async function test_SC_DISPATCH_02_配置保存与零次重试持久化(t) {
   // 输入：默认配置；改 30 分钟 / 重试 0 / 开启重启恢复与非 Git 许可后保存
   const f = await f_openDispatch(t);
   await f.page.locator('#cxTimeout').fill('30');
@@ -79,7 +79,7 @@ test('SC-DISPATCH-02 配置保存与零次重试持久化', async t => {
 });
 
 /** 场景：派发设置保存失败保留输入，重试保存成功并持久化。单号 REQ-20261025-001（来源 app-controls-completion.mjs#settingsFailureRetainsDraftAndRestoresBusy）。 */
-test('SC-DISPATCH-03 保存失败保留输入与重试', async t => {
+test('SC-DISPATCH-03 保存失败保留输入与重试', async function test_SC_DISPATCH_03_保存失败保留输入与重试(t) {
   // 输入：settings 一次 503「派发保存失败」后填 45 分钟保存
   const f = await f_openDispatch(t);
   await f.environment.http.injectFault({ method: 'POST', path: '/api/dispatch/settings', status: 503, body: { error: '派发保存失败' }, once: true });
@@ -96,7 +96,7 @@ test('SC-DISPATCH-03 保存失败保留输入与重试', async t => {
 });
 
 /** 场景：显式模型逐字段持久化，切回继承再保存生效；保存配置不隐式验证模型。单号 REQ-20261025-001（来源 app-boundary-completion.mjs#verificationAndDraftBinding、settings-api.mjs#dispatchSettingsRoundtrip）。 */
-test('SC-DISPATCH-04 显式模型与恢复继承', async t => {
+test('SC-DISPATCH-04 显式模型与恢复继承', async function test_SC_DISPATCH_04_显式模型与恢复继承(t) {
   // 输入：默认继承配置；切显式并填 test-model/high 保存
   const f = await f_openDispatch(t);
   await f.page.locator('#cxModelMode').selectOption('explicit');
@@ -116,7 +116,7 @@ test('SC-DISPATCH-04 显式模型与恢复继承', async t => {
 });
 
 /** 场景：待处理徽标计数与原因真实展示，点击导航到设置页且不自动派发/重试。单号 REQ-20261025-001（来源 dispatch-flow.mjs#dispatchPendingConvergence）。 */
-test('SC-DISPATCH-05 待处理徽标与原因导航', async t => {
+test('SC-DISPATCH-05 待处理徽标与原因导航', async function test_SC_DISPATCH_05_待处理徽标与原因导航(t) {
   // 输入：一条 open 的 model-missing 待处理记录
   const f = await f_openDispatch(t, { seed(fs) {
     fs.mkdirSync(`${i_BOARD_ROOT}/runtime/dispatch`, { recursive: true });
@@ -134,7 +134,7 @@ test('SC-DISPATCH-05 待处理徽标与原因导航', async t => {
 });
 
 /** 场景：执行详情增量加载真实日志/错误/最终回复，缺报告明确空态，关闭不改记录。单号 REQ-20261025-001（来源 dispatch-flow.mjs#appendRunLogConvergence）。 单号 REQ-20260906-003（来源 codex-ui.test.mjs）。 */
-test('SC-DISPATCH-06 执行日志与最终回复页签', async t => {
+test('SC-DISPATCH-06 执行日志与最终回复页签', async function test_SC_DISPATCH_06_执行日志与最终回复页签(t) {
   // 输入：blocked 运行（events 两行、stderr 与 final 各含独特正文），打开执行详情
   const f = await f_openDispatch(t, i_boardData({ items: [i_item(1)], seed: f_seedRun }));
   await f.page.locator(`[data-cxrun="${f_RUN_ID}"]`).first().click();
@@ -153,7 +153,7 @@ test('SC-DISPATCH-06 执行日志与最终回复页签', async t => {
 });
 
 /** 场景：按原配置恢复绑定确切 runId，失败明确且详情保留。单号 REQ-20261025-001（来源 app-controls-completion.mjs#currentRunIsRequiredAndBoundToResume）。 单号 REQ-20260906-003（来源 codex-ui.test.mjs）。 单号 BUG-20260916-002（来源 retry-blocked-continue-20260916-002.test.mjs）。 */
-test('SC-DISPATCH-07 恢复绑定原运行与失败反馈', async t => {
+test('SC-DISPATCH-07 恢复绑定原运行与失败反馈', async function test_SC_DISPATCH_07_恢复绑定原运行与失败反馈(t) {
   // 输入：blocked 且带原线程的运行；resume 一次 503「恢复失败」
   const f = await f_openDispatch(t, i_boardData({ items: [i_item(1)], seed: f_seedRun }));
   await f.page.locator(`[data-cxrun="${f_RUN_ID}"]`).first().click();
@@ -170,7 +170,7 @@ test('SC-DISPATCH-07 恢复绑定原运行与失败反馈', async t => {
 });
 
 /** 场景：模型验证失败保留输入（载荷去空白）、按钮恢复、不隐式保存配置。单号 REQ-20261025-001（来源 app-controls-completion.mjs#probeSingleFlightAndProjectIsolation）。 单号 BUG-20261102-003（来源 场景③回包闸门显式在途校验——区分闸门提前结算与页面真实重复请求）。 */
-test('SC-DISPATCH-08 模型验证失败保留输入与重试', async t => {
+test('SC-DISPATCH-08 模型验证失败保留输入与重试', async function test_SC_DISPATCH_08_模型验证失败保留输入与重试(t) {
   // 输入：带空白模型与强度；模型验证注入 503
   const f = await f_openDispatch(t);
   await f.page.locator('#cxModelMode').selectOption('explicit');
@@ -221,7 +221,7 @@ test('SC-DISPATCH-08 模型验证失败保留输入与重试', async t => {
 });
 
 /** 场景：以新模型重试只绑定选中运行，失败保留目标与历史模型快照（在途重复触发由 action 层状态守卫拦截）。单号 REQ-20261025-001（来源 app-residual-completion.mjs#runPaginationAndRetryTargetRules、app-boundary-completion.mjs#retryEligibilityAndConfigDefaults）。 单号 REQ-20260906-003（来源 codex-ui.test.mjs）。 单号 REQ-20260906-024（来源 codex-model-dispatch.test.mjs）。 单号 REQ-20260908-026（来源 tasks-retry.test.mjs）。 单号 BUG-20261101-001（来源 bug-20261101-001.test.mjs，预期 4 状态守卫复现）。 */
-test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async t => {
+test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async function test_SC_DISPATCH_10_新模型重试绑定运行且失败保留(t) {
   // 输入：blocked 且带原模型的运行；展开重试表单填 test-model/high，retry-item 一次 503
   const f = await f_openDispatch(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed: f_seedRun }));
   await f.page.locator(`[data-cxrun="${f_RUN_ID}"]`).click();
@@ -268,7 +268,7 @@ test('SC-DISPATCH-10 新模型重试绑定运行且失败保留', async t => {
  */
 for (const fail of [true, false]) {
   // 场景：用户重试运行期间切换项目，旧项目的成功或失败响应迟到（循环矩阵逐项）。单号：BUG-20261101-001、REQ-20261031-004。
-  test(`运行重试的迟到${fail ? '错误' : '成功'}不影响新项目`, async t => {
+  test(`运行重试的迟到${fail ? '错误' : '成功'}不影响新项目`, async function test_dispatch__运行重试的迟到$_fail_错误_成功_不影响新项目(t) {
   // 输入：原项目阻断运行与第二空项目；注入挂起闸门的迟到响应（错误/成功矩阵），重试期间切换项目后释放
   const other = '/mock/dispatch-other';
   const gate = Promise.withResolvers();
@@ -306,7 +306,7 @@ for (const fail of [true, false]) {
  */
 for (const switchProject of [false, true]) {
   // 场景：运行重试连接异常后留在当前项目或切换项目（循环矩阵逐项）。单号：BUG-20261101-001、REQ-20261031-004。
-  test(`运行重试连接异常${switchProject ? '迟到后不影响新项目' : '后恢复按钮'}`, async t => {
+  test(`运行重试连接异常${switchProject ? '迟到后不影响新项目' : '后恢复按钮'}`, async function test_dispatch__运行重试连接异常$_switchProject_迟到后不影响新项目_后恢复按钮(t) {
   // 输入：阻断运行与第二空项目；重试请求闸门挂起后主动拒绝模拟网络中断（留在原项目/切项目矩阵）
   const other = '/mock/dispatch-network-other';
   const gate = Promise.withResolvers();
@@ -350,7 +350,7 @@ for (const switchProject of [false, true]) {
  * 预期：页面显示服务端拒绝原因，详情与重试按钮保留，历史运行不变。
  * 单号：BUG-20261101-001、REQ-20261031-004。
  */
-test('历史执行对应条目不存在时重试显示拒绝原因', async t => {
+test('历史执行对应条目不存在时重试显示拒绝原因', async function test_历史执行对应条目不存在时重试显示拒绝原因(t) {
   // 输入：仅播种历史执行（无条目）；打开详情点击重试按钮
   const f = await f_openDispatch(t, { seed: f_seedRun });
   const file = `${i_BOARD_ROOT}/runtime/dispatch/runs/${f_RUN_ID}/run.json`;
@@ -372,7 +372,7 @@ test('历史执行对应条目不存在时重试显示拒绝原因', async t => 
  * failed/blocked/interrupted/reported 出现、对 running 不出现。
  * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#recoveryEligibilityRequiresFinishedPhaseAndThread、retryEligibilityAndConfigDefaults 矩阵段、timelineAndAttemptRulesPreserveInputs 取消/重试段）。
  */
-test('SC-DISPATCH-11 恢复与重试资格矩阵', async t => {
+test('SC-DISPATCH-11 恢复与重试资格矩阵', async function test_SC_DISPATCH_11_恢复与重试资格矩阵(t) {
   // 输入：八条运行记录按阶段×线程矩阵播种（见下表），逐条打开执行详情核验按钮资格
   const matrix = [
     ['run-20261101-040000-0a01', 'blocked', 'th1', true, true],
@@ -418,7 +418,7 @@ test('SC-DISPATCH-11 恢复与重试资格矩阵', async t => {
  * 显示「模型目录加载失败」并可手动输入。
  * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#inheritResolutionAndCatalogRules、verificationAndDraftBinding 目录段）。
  */
-test('SC-DISPATCH-12 继承解析与模型目录', async t => {
+test('SC-DISPATCH-12 继承解析与模型目录', async function test_SC_DISPATCH_12_继承解析与模型目录(t) {
   // 输入：用户 config.toml 写 model+effort；派发设置显式登记 codex CLI 路径；
   // 用户级 codex 命令返回 debug models 目录（setup 期注册——先于页面装载生效）
   const MODELS = JSON.stringify({ models: [{ slug: 'gpt-x', supported_reasoning_levels: ['high'] }, { slug: 'gpt-y', supported_reasoning_levels: ['high', 'low'] }] });
@@ -464,7 +464,7 @@ test('SC-DISPATCH-12 继承解析与模型目录', async t => {
  * 预期：缺失警告列出 model、reasoning-effort；显示「模型目录加载失败」；显式手输不受阻。
  * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#inheritResolutionAndCatalogRules 缺失/失败段）。
  */
-test('SC-DISPATCH-13 继承缺失与目录失败', async t => {
+test('SC-DISPATCH-13 继承缺失与目录失败', async function test_SC_DISPATCH_13_继承缺失与目录失败(t) {
   // 输入：空继承配置（config.toml 为空）＋显式 CLI 模拟目录命令失败（exit 1）
   const f = await f_openDispatch(t, { seed(fs) {
       fs.writeFileSync(`${os.homedir()}/.codex/config.toml`, '');
@@ -491,7 +491,7 @@ test('SC-DISPATCH-13 继承缺失与目录失败', async t => {
  * 预期：首屏 10 条且更多可见；翻页后 12 条全量、更多消失（总数已加载完）。
  * 单号 REQ-20261031-004（来源 app-residual-completion.mjs#runPaginationAndRetryTargetRules 分页段）。
  */
-test('SC-DISPATCH-14 运行分页与搜索不缩分页资格', async t => {
+test('SC-DISPATCH-14 运行分页与搜索不缩分页资格', async function test_SC_DISPATCH_14_运行分页与搜索不缩分页资格(t) {
   const f = await f_openDispatch(t, i_boardData({ items: [i_item(1)], seed(fs) {
     for (let i = 0; i < 12; i++) {
       const runId = `run-20261101-050000-p${String(i).padStart(2, '0')}`;
@@ -517,7 +517,7 @@ test('SC-DISPATCH-14 运行分页与搜索不缩分页资格', async t => {
  * 预期：默认60/2、无CLI、计数器齐全；保存后30/2；越界真实400且原文件不变；表单无密钥输入，载荷和文件不含密钥，读写无Git提交。
  * 单号：REQ-20261031-004；来源settings-api.mjs#dispatchSettingsRoundtrip。
  */
-test('SC-DISPATCH-15 派发设置完整默认与拒绝矩阵', async t => {
+test('SC-DISPATCH-15 派发设置完整默认与拒绝矩阵', async function test_SC_DISPATCH_15_派发设置完整默认与拒绝矩阵(t) {
   // 输入：空看板（无 Codex CLI）读默认设置；保存 30 分钟；提交 -1 越界值；尝试开启派发
   const f = await f_openDispatch(t);
   const before = f.requests('GET', '/api/dispatch/settings').at(-1).serverResponse.json;
@@ -548,7 +548,7 @@ test('SC-DISPATCH-15 派发设置完整默认与拒绝矩阵', async t => {
  * 预期：状态/运行/待处理均重查，草稿和焦点保留，设置和宿主目录仅惰性读取一次，无业务写入。
  * 单号：REQ-20261031-004；来源dispatch-flow.mjs#dispatchDataConvergence、dispatchPendingConvergence。
  */
-test('SC-DISPATCH-17 轮询签名保留草稿与惰性加载', async t => {
+test('SC-DISPATCH-17 轮询签名保留草稿与惰性加载', async function test_SC_DISPATCH_17_轮询签名保留草稿与惰性加载(t) {
   // 输入：播种历史执行与一条待处理记录；修改时限输入框为 33 后快进两轮轮询
   const f = await f_openDispatch(t, { seed(fs) {
     f_seedRun(fs);
@@ -574,7 +574,7 @@ test('SC-DISPATCH-17 轮询签名保留草稿与惰性加载', async t => {
  * 预期：首段非eof，第二段offset按UTF8字节推进，原文不重不漏；eof及关闭后不再自动读取该日志；各通道正文隔离。
  * 单号：REQ-20261031-004；来源dispatch-flow.mjs#appendRunLogConvergence。
  */
-test('SC-DISPATCH-18 日志字节增量与读取守卫', async t => {
+test('SC-DISPATCH-18 日志字节增量与读取守卫', async function test_SC_DISPATCH_18_日志字节增量与读取守卫(t) {
   // 输入：构造超过 64KiB 且含中文尾段的 events 日志；详情内选 events 通道、加载更多、切 stderr、关闭详情
   const head = '中文日志\n'.repeat(4000);
   const content = head + 'x'.repeat(65536 - Buffer.byteLength(head)) + '唯一结尾\n';

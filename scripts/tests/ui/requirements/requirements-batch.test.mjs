@@ -13,7 +13,7 @@ import { i_row, i_lane, i_SEL } from '../../lib/req-selectors.mjs';
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
 /** 场景：批量选择全选/全不选与计数联动，选择不打开详情抽屉且不改条目状态。单号 REQ-20261021-001。 单号 REQ-20260909-002（来源 selection-bar-merge.test.mjs）。 */
-test('SC-REQ-BATCH-01 全选全不选和选择不打开详情', async t => {
+test('SC-REQ-BATCH-01 全选全不选和选择不打开详情', async function test_SC_REQ_BATCH_01_全选全不选和选择不打开详情(t) {
   // 输入：三个待接受条目 REQ-20261001-001/002/003
   const items = [i_item(1), i_item(2), i_item(3)], f = await i_openReqBoard(t, i_boardData({ items }));
   // 输入：① 初始观察「全不选」禁用
@@ -37,7 +37,7 @@ test('SC-REQ-BATCH-01 全选全不选和选择不打开详情', async t => {
 });
 
 /** 场景：全选只作用于搜索匹配的可见行，批量接受仅命中搜索范围内的条目。单号 REQ-20261021-001。 单号 REQ-20260906-017（来源 accept-ui.test.mjs）。 单号 REQ-20260908-027（来源 selection-lane-scope.test.mjs）。 单号 REQ-20261031-004（来源 app-controls-completion.mjs#selectedVisibleItemsRespectBothSearchAndLane）。 */
-test('SC-REQ-BATCH-02 搜索范围内批量接受', async t => {
+test('SC-REQ-BATCH-02 搜索范围内批量接受', async function test_SC_REQ_BATCH_02_搜索范围内批量接受(t) {
   // 输入：三个待接受条目「待处理甲」「待处理乙」「其他丙」，另有已计划条目「待处理丁」——
   // 搜索词同样命中丁，但丁不在当前档（可见列表取搜索命中与当前档的交集）
   const items = [i_item(1, { title: '待处理甲' }), i_item(2, { title: '待处理乙' }), i_item(3, { title: '其他丙' })];
@@ -65,7 +65,7 @@ test('SC-REQ-BATCH-02 搜索范围内批量接受', async t => {
 });
 
 /** 场景：已接受条目批量移入计划，结果提示成功数、状态转 planned 且勾选清除。单号 REQ-20261021-001。 单号 REQ-20260908-018（来源 plan-batch-move.test.mjs）。 单号 REQ-20260909-002（来源 selection-bar-merge.test.mjs）。 */
-test('SC-REQ-BATCH-03 批量移入计划', async t => {
+test('SC-REQ-BATCH-03 批量移入计划', async function test_SC_REQ_BATCH_03_批量移入计划(t) {
   // 输入：两个已接受条目 REQ-20261001-001/002
   const items = [i_item(1, { status: 'accepted' }), i_item(2, { status: 'accepted' })], f = await i_openReqBoard(t, i_boardData({ items }));
   // 输入：① 切「已接受」档；② 点「全选」；③ 点「批量移入计划」
@@ -80,7 +80,7 @@ test('SC-REQ-BATCH-03 批量移入计划', async t => {
 });
 
 /** 场景：已接受条目批量驳回回待接受，结果提示成功数、状态回 submitted 且勾选清除。单号 REQ-20261021-001。 */
-test('SC-REQ-BATCH-04 批量驳回待接受', async t => {
+test('SC-REQ-BATCH-04 批量驳回待接受', async function test_SC_REQ_BATCH_04_批量驳回待接受(t) {
   // 输入：两个已接受条目 REQ-20261001-001/002
   const items = [i_item(1, { status: 'accepted' }), i_item(2, { status: 'accepted' })], f = await i_openReqBoard(t, i_boardData({ items }));
   // 输入：① 切「已接受」档；② 点「全选」；③ 点「驳回待接受」
@@ -95,7 +95,7 @@ test('SC-REQ-BATCH-04 批量驳回待接受', async t => {
 });
 
 /** 场景：已计划条目批量移出计划回已接受，结果提示成功数且勾选清除。单号 REQ-20261021-001。 单号 REQ-20260908-010（来源 planned-state.test.mjs）。 */
-test('SC-REQ-BATCH-05 批量移出计划', async t => {
+test('SC-REQ-BATCH-05 批量移出计划', async function test_SC_REQ_BATCH_05_批量移出计划(t) {
   // 输入：两个已计划条目 REQ-20261001-001/002
   const items = [i_item(1, { status: 'planned' }), i_item(2, { status: 'planned' })], f = await i_openReqBoard(t, i_boardData({ items }));
   // 输入：① 切「已计划」档；② 点「全选」；③ 点「移出计划」
@@ -110,7 +110,7 @@ test('SC-REQ-BATCH-05 批量移出计划', async t => {
 });
 
 /** 场景：批量接受部分失败保留失败项勾选，重试只补做失败条目且成功项不重复写。单号 REQ-20261021-001。 单号 REQ-20260906-017（来源 accept-ui.test.mjs）。 */
-test('SC-REQ-BATCH-06 批量部分失败并只重试失败项', async t => {
+test('SC-REQ-BATCH-06 批量部分失败并只重试失败项', async function test_SC_REQ_BATCH_06_批量部分失败并只重试失败项(t) {
   // 输入：两个待接受条目 REQ-20261001-001/002；注入一次性故障——002 的状态 POST 返回
   // 503「第二项暂不可用」
   const a = i_item(1), b = i_item(2), f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
@@ -134,7 +134,7 @@ test('SC-REQ-BATCH-06 批量部分失败并只重试失败项', async t => {
 });
 
 /** 场景：选择桶按档位隔离互不覆盖，已接受档动作组随选择显隐，开发中档整体隐藏批量控件。单号 REQ-20261021-001。 单号 REQ-20260909-002（来源 selection-bar-merge.test.mjs）。 单号 REQ-20260908-027（来源 selection-lane-scope.test.mjs）。 单号 REQ-20261031-004（来源 app-orchestration-completion.mjs#selectionRules）。 */
-test('SC-REQ-BATCH-07 档位选择隔离和非选择档隐藏控件', async t => {
+test('SC-REQ-BATCH-07 档位选择隔离和非选择档隐藏控件', async function test_SC_REQ_BATCH_07_档位选择隔离和非选择档隐藏控件(t) {
   // 输入：三个条目分属三档：001 待接受、002 已接受、003 开发中
   const a = i_item(1), b = i_item(2, { status: 'accepted' }), c = i_item(3, { status: 'in-progress' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a, b, c] }));
@@ -170,7 +170,7 @@ test('SC-REQ-BATCH-07 档位选择隔离和非选择档隐藏控件', async t =>
 });
 
 /** 场景：批量接受在途时接受按钮与勾选框禁用，强制触发不产生第二个请求，放行后最终 accepted。单号 REQ-20261021-001。 单号 REQ-20260908-027（来源 selection-lane-scope.test.mjs）。 */
-test('SC-REQ-BATCH-08 批量接受在途禁止重复操作', async t => {
+test('SC-REQ-BATCH-08 批量接受在途禁止重复操作', async function test_SC_REQ_BATCH_08_批量接受在途禁止重复操作(t) {
   // 输入：一个待接受条目 REQ-20261001-001；注入挂起故障——001 的状态 POST 被人工闸门挂起
   //（wait promise），请求在途不返回
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -199,7 +199,7 @@ test('SC-REQ-BATCH-08 批量接受在途禁止重复操作', async t => {
  * 预期：首次成功1失败1，B文件不变；第二次B成功，A/B各只有一条接受历史，Git零提交。
  * 单号：REQ-20261031-004；来源plan-failure.mjs#partialFailureMixedResults。
  */
-test('SC-REQ-BATCH-09 文件写入部分失败与精确重试', async t => {
+test('SC-REQ-BATCH-09 文件写入部分失败与精确重试', async function test_SC_REQ_BATCH_09_文件写入部分失败与精确重试(t) {
   // 输入：【文件】待接受A/B；【故障】B的runtime/status写入EIO；【界面】全选接受，解除故障再接受保留勾选项。
   const a = i_item(1), b = i_item(2), f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
   const file = `${i_BOARD_ROOT}/runtime/status/${b.id}.json`, before = f.environment.fs.readTextFile(file);
@@ -228,7 +228,7 @@ test('SC-REQ-BATCH-09 文件写入部分失败与精确重试', async t => {
  * 预期：仅首条在发起项目accepted，其余仍submitted；新项目无旧勾选、旧反馈和隐式写入。
  * 单号：REQ-20261031-004；来源items-business.mjs#batchTransitions 项目身份守卫。
  */
-test('SC-REQ-BATCH-10 切项目停止剩余批量请求', async t => {
+test('SC-REQ-BATCH-10 切项目停止剩余批量请求', async function test_SC_REQ_BATCH_10_切项目停止剩余批量请求(t) {
   // 输入：【文件】主项目三条待接受、第二项目空看板；【网络】首条状态响应闸门；【界面】全选接受后切第二项目并放行。
   const items = [i_item(1), i_item(2), i_item(3)], other = '/mock/batch-second';
   const f = await i_openReqBoard(t, i_boardData({ items, seed(fs) {

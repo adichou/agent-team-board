@@ -10,19 +10,17 @@
 // ---------- 英文词典（静态精确：键 = 中文原文全文） ----------
 const EN = {
   // REQ-20261031-001 测试报告（覆盖率页签升级）：两块结构 + 基本信息生成按钮
-  "代码评审": "Code review",
-  "评审中…": "Reviewing…",
-  "测试用例评审": "Test case review",
-  "代码变更评审": "Code change review",
-  "用例统计": "Case statistics",
+  "代码检视": "Code review",
+  "检视中…": "Reviewing…",
+  "测试用例覆盖率": "Test case coverage",
+  "复制全部未覆盖文件及行号": "Copy all uncovered files and line numbers",
+  "关键代码变更": "Key code changes",
   "正在加载开发代码变更…": "Loading development code changes…",
-  "尚未生成开发代码变更，点击基本信息「测试」按钮生成。": "No development code changes yet — click Test in Basic info to generate.",
+  "尚未生成开发代码变更，点击基本信息「代码检视」按钮生成。": "No development code changes yet — click Code review in Basic info to generate.",
   // 测试报告第二块：聚合摘要行 + 「详情」弹提示框
   "配置变更": "Config changes",
   "测试用例变更": "Test case changes",
   "公开接口变更": "Public interface changes",
-  "其它代码变更": "Other code changes",
-  "排除的分析/文档轮提交": "Excluded analysis/doc commits",
   "详情": "Details",
   "变更明细": "Change details",
   "个文件": " file(s)",
@@ -1788,11 +1786,11 @@ const EN_CLI = {
   '运行全部': 'Run all',
   '上一个失败用例': 'Previous failed case',
   '下一个失败用例': 'Next failed case',
-  // REQ-20261107-001 页签空态；REQ-20261031-001 生成统一由基本信息「测试」按钮触发，
+  // REQ-20261107-001 页签空态；REQ-20261031-001 生成统一由基本信息「代码检视」按钮触发，
   // 移除覆盖率页签生成按钮相关文案（回执/悬停提示），「生成中…」由测试按钮沿用
   '生成中…': 'Generating…',
   '尚未生成覆盖率报告': 'No coverage report yet',
-  '点击基本信息「测试」按钮生成：运行测试用例页签引用的测试文件并生成覆盖率报告': 'Click Test in Basic info to run the test files referenced by the test-cases tab and generate the coverage report',
+  '点击基本信息「代码检视」按钮生成：运行测试用例页签引用的测试文件并生成覆盖率报告': 'Click Code review in Basic info to run the test files referenced by the test-cases tab and generate the coverage report',
 };
 
 // BUG-20260925-003：EN_CLI 组装并入 EN——运行时 t() 与反向词典 ZH_EXACT 同用并入后的
@@ -1808,6 +1806,8 @@ const EN_DYNAMIC = {
   '超时被强制结束（◇ms）。': 'Forcibly terminated after timeout ($1).',
   '命令启动失败：◇': 'Command failed to start: $1',
   '退出码 ◇': 'Exit code $1',
+  // REQ-20261031-001 代码检视页签：顶部检视报告生成时间（本地时间插值）
+  '检视报告生成时间：◇': 'Review report generated at: $1',
   // REQ-20261107-001 运行全部：批量进度 / 失败导航计数 / 全部通过汇总（动态拼接）
   '运行全部进行中：◇/◇': 'Running all: $1/$2',
   '失败 ◇': 'Failed $1',

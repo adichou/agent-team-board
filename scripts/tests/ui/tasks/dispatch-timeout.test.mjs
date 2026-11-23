@@ -44,7 +44,7 @@ const f_readJson = (f, path) => JSON.parse(f.environment.fs.readTextFile(path));
  * 单号：REQ-20260906-003（来源 scheduler-unclaimed.test.mjs timeout-sleep 段；BUG-20260906-006 /
  * BUG-20260910-012）。
  */
-test('SC-DISPATCH-20 超时强杀：SIGINT 回收、failed(timeout) 落账、不重派不阻塞', async t => {
+test('SC-DISPATCH-20 超时强杀：SIGINT 回收、failed(timeout) 落账、不重派不阻塞', async function test_SC_DISPATCH_20_超时强杀_SIGINT_回收_failed_timeout_落账_不重派不阻塞(t) {
   const gate = Promise.withResolvers();
   // 时钟先于世界进入虚拟：页面首查 dispatch/status 即经 schedulerFor 建调度器并 start()，
   // loop 链的 tick 定时器必须落在冻结世界（后 mock 会把首链留在原生真实时钟上）

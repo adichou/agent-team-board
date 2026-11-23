@@ -12,7 +12,7 @@ import { i_openItem, i_SEL, i_depOption } from '../../lib/req-selectors.mjs';
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
 /** 场景：依赖选择搜索保存与重读。单号 REQ-20261021-001。 */
-test('SC-REQ-POLICY-01 依赖选择搜索保存与重读', async t => {
+test('SC-REQ-POLICY-01 依赖选择搜索保存与重读', async function test_SC_REQ_POLICY_01_依赖选择搜索保存与重读(t) {
   // 输入：两个条目 REQ-20261001-001（待接受）与 REQ-20261001-002「数据库前置需求」；依赖策略
   // 持久化文件 runtime/dispatch/policies.json 初始不存在（保存时创建）
   const a = i_item(1), b = i_item(2, { title: '数据库前置需求' }), f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
@@ -43,7 +43,7 @@ test('SC-REQ-POLICY-01 依赖选择搜索保存与重读', async t => {
 });
 
 /** 场景：依赖保存失败保留选择并重试成功。单号 REQ-20261021-001。 */
-test('SC-REQ-POLICY-02 依赖保存失败保留选择', async t => {
+test('SC-REQ-POLICY-02 依赖保存失败保留选择', async function test_SC_REQ_POLICY_02_依赖保存失败保留选择(t) {
   // 输入：两个条目 REQ-20261001-001/002，policies.json 初始不存在；打开 001 详情展开依赖设置
   const a = i_item(1), b = i_item(2), f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
   await i_openItem(f, a.id);
@@ -64,7 +64,7 @@ test('SC-REQ-POLICY-02 依赖保存失败保留选择', async t => {
 });
 
 /** 场景：循环依赖被服务端拒绝。单号 REQ-20261021-001。 */
-test('SC-REQ-POLICY-03 循环依赖被服务端拒绝', async t => {
+test('SC-REQ-POLICY-03 循环依赖被服务端拒绝', async function test_SC_REQ_POLICY_03_循环依赖被服务端拒绝(t) {
   // 输入：两个条目 REQ-20261001-001/002；种子预先写 policies.json：002 的 dependsOn=[001]
   //（已存在 B→A 依赖）
   const a = i_item(1), b = i_item(2);
@@ -85,7 +85,7 @@ test('SC-REQ-POLICY-03 循环依赖被服务端拒绝', async t => {
 });
 
 /** 场景：条目显式模型与恢复继承。单号 REQ-20261021-001。 */
-test('SC-REQ-POLICY-04 条目显式模型与恢复继承', async t => {
+test('SC-REQ-POLICY-04 条目显式模型与恢复继承', async function test_SC_REQ_POLICY_04_条目显式模型与恢复继承(t) {
   // 输入：一个条目 REQ-20261001-001，policies.json 初始不存在；打开 001 详情，展开依赖设置与「条目模型」
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await i_openItem(f, a.id);
@@ -112,7 +112,7 @@ test('SC-REQ-POLICY-04 条目显式模型与恢复继承', async t => {
 });
 
 /** 场景：模型校验失败与策略读取失败提示。单号 REQ-20261021-001。 */
-test('SC-REQ-POLICY-05 模型校验失败与读取失败提示', async t => {
+test('SC-REQ-POLICY-05 模型校验失败与读取失败提示', async function test_SC_REQ_POLICY_05_模型校验失败与读取失败提示(t) {
   // 输入：一个条目 REQ-20261001-001，policies.json 初始不存在；打开 001 详情
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await i_openItem(f, a.id);
@@ -136,7 +136,7 @@ test('SC-REQ-POLICY-05 模型校验失败与读取失败提示', async t => {
 });
 
 /** 场景：A 条目依赖策略读取迟到不回填 B 抽屉——旧响应绑定发起时的抽屉，不污染后打开的条目。单号 REQ-20261031-004（来源 app-orchestration-completion.mjs#latePolicyDoesNotReplaceDrawer）。 */
-test('SC-REQ-POLICY-06 旧策略迟到不回填新抽屉', async t => {
+test('SC-REQ-POLICY-06 旧策略迟到不回填新抽屉', async function test_SC_REQ_POLICY_06_旧策略迟到不回填新抽屉(t) {
   // 输入：需求 REQ-20261001-001/002；policies.json 预写 001 依赖 [002]（迟到响应将携带该
   // 真实策略）；001 的策略 GET 响应被闸门挂起
   const a = i_item(1), b = i_item(2);

@@ -11,7 +11,7 @@ import { i_SEL, i_row } from '../../lib/req-selectors.mjs';
 /** 场景：页面创建需求 / Bug 的留痕提交范围——范围外预置脏改动（他条目文档改动 + 板外文件）
  * 不入创建提交且原样留在工作区；创建提交 subject 带条目编号、pathspec 仅新条目目录，列表行
  * 出现提交徽标。 单号 REQ-20260927-001（来源 req-20260927-001.test.mjs）。 */
-test('SC-REQ-TRACE-01 创建留痕提交范围与徽标', async t => {
+test('SC-REQ-TRACE-01 创建留痕提交范围与徽标', async function test_SC_REQ_TRACE_01_创建留痕提交范围与徽标(t) {
   // 输入：一个既有条目（其文档将被改脏）+ 板外脏文件预置；通过初始文件变更列出全部预置脏文件
   const existing = i_item(1);
   const f = await i_openBoard(t, i_boardData({ items: [existing], seed(fs) {

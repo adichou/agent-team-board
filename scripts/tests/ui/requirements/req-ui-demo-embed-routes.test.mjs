@@ -62,7 +62,7 @@ const f_assertInjectsInto = (body, original, message) => {
 /** 场景：路由匹配与放行——未匹配路径与非 GET 放行既有 handleApi（未知接口 JSON 404 契约），
  * demo-embed 命中则回 HTML 演示（对照）。
  * 单号：REQ-20261107-003。 */
-test('demo-embed 路由匹配与放行', async (t) => {
+test('demo-embed 路由匹配与放行', async function test_demo_embed_路由匹配与放行(t) {
   // 输入：未匹配路径 / demo-embed 子目录形态 / demo-embed 路径上的 POST；对照为命中的 GET
   const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed) });
   // 预期 1：未匹配路径放行既有 handleApi（未知接口 JSON 404），不回演示 HTML
@@ -86,7 +86,7 @@ test('demo-embed 路由匹配与放行', async (t) => {
 /** 场景：项目解析守卫——缺 project / 未注册项目 / 注册表不可读 / 注册表缺 projects 数组 /
  * 项目无看板数据，全部 JSON 400。
  * 单号：REQ-20261107-003。 */
-test('demo-embed 项目解析守卫', async (t) => {
+test('demo-embed 项目解析守卫', async function test_demo_embed_项目解析守卫(t) {
   // 输入：注册表与数据目录各形态（缺参 / 未注册 / 注册表不可读 / 缺 projects 数组 / 无看板数据）
   const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed) });
   try {
@@ -121,7 +121,7 @@ test('demo-embed 项目解析守卫', async (t) => {
 
 /** 场景：未设 ATB_REGISTRY 时按 HOME 下默认注册表路径解析（REGISTRY_PATH 回退分支）。
  * 单号：REQ-20261107-003。 */
-test('demo-embed 默认注册表路径回退', async (t) => {
+test('demo-embed 默认注册表路径回退', async function test_demo_embed_默认注册表路径回退(t) {
   // 输入：未设 ATB_REGISTRY，lite-os homedir 覆盖指向播种的内存主目录注册表
   const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed) });
   const fakeHome = '/mock/home';
@@ -149,7 +149,7 @@ test('demo-embed 默认注册表路径回退', async (t) => {
  * 自身的符号链接 / 同名目录 / 超上限，fetch 预检形态全部 JSON 错误；错误码与文案对齐既有
  * /demo/ 端点口径；Bug 条目同规则。
  * 单号：REQ-20261107-003。 */
-test('demo-embed 演示文件守卫链（JSON 形态）', async (t) => {
+test('demo-embed 演示文件守卫链（JSON 形态）', async function test_demo_embed_演示文件守卫链_JSON_形态(t) {
   // 输入：条目目录内演示文件各形态（非法名 / 缺失 / 越界符号链接 / 自指链接 / 同名目录 / 超限）与 Bug 条目
   const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed) });
   try {
@@ -207,7 +207,7 @@ test('demo-embed 演示文件守卫链（JSON 形态）', async (t) => {
 /** 场景：成功响应与安全头——200、CSP 沙箱（frame-ancestors 放行同源）、nosniff、no-store、
  * Content-Length 与正文一致；iframe 导航形态（Accept 含 text/html）成功同响应。
  * 单号：REQ-20261107-003。 */
-test('demo-embed 成功响应与安全头', async (t) => {
+test('demo-embed 成功响应与安全头', async function test_demo_embed_成功响应与安全头(t) {
   // 输入：演示文件存在的条目，分别以 fetch 预检与 iframe 导航两种 Accept 形态请求
   const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed) });
   for (const accept of ['*/*', 'text/html,application/xhtml+xml']) {
@@ -233,7 +233,7 @@ test('demo-embed 成功响应与安全头', async (t) => {
 /** 场景：错误响应双形态——iframe 直接导航（Accept 含 text/html）给人读 HTML 错误页，
  * fetch 预检形态给 JSON {error}；两形态状态码一致；无 Accept 头按 JSON 形态。
  * 单号：REQ-20261107-003。 */
-test('demo-embed 错误响应双形态', async (t) => {
+test('demo-embed 错误响应双形态', async function test_demo_embed_错误响应双形态(t) {
   const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed) });
   try {
     // 输入：条目缺失 + 文件缺失两种错误，分别以两种 Accept 形态请求
@@ -268,7 +268,7 @@ test('demo-embed 错误响应双形态', async (t) => {
  * （无 head 标签）注入 `<html>` 开标签后；`<header>` 等相似标签不误配；无 html/head 结构
  * 的片段不注入原样回包；注入后 Content-Length 与实际正文一致；注入块纯 ASCII。
  * 单号：REQ-20261107-003。 */
-test('demo-embed 回包注入滚动条主题样式', async (t) => {
+test('demo-embed 回包注入滚动条主题样式', async function test_demo_embed_回包注入滚动条主题样式(t) {
   // 输入：条目目录内四种演示文档形态（显式 head / 隐式 head 直挂 html / 含 <header> 相似标签 / 无 html-head 片段）
   const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed, { demo: false }) });
   const itemDir = `${i_BOARD_ROOT}/data/requirements/${f_ITEM}`;
@@ -329,7 +329,7 @@ test('demo-embed 回包注入滚动条主题样式', async (t) => {
 /** 场景：ui-demo.html 存在性判定经路由观测——演示文件存在 200；条目目录缺失 404；
  * 同名目录 400；仅其他 .md 文档（无演示文件）404 演示文件不存在。
  * 单号：REQ-20261107-003。 */
-test('ui-demo 判定的路由观测面', async (t) => {
+test('ui-demo 判定的路由观测面', async function test_ui_demo_判定的路由观测面(t) {
   // 输入：条目目录多种形态（缺目录 / 有演示 / 同名目录 / 仅其他文档）
   const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed) });
   const itemDir = `${i_BOARD_ROOT}/data/requirements/${f_ITEM}`;

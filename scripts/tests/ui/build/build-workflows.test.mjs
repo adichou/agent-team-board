@@ -13,7 +13,7 @@ import { i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 /** 场景：创建面板只列未占用已完成条目，支持全选全不选；勾选不创建版本；候选行原生 tips
  * 只显示标题；无候选空态口径只出现一次；「＋ 新建版本」在页签工具行可用。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#candidateEligibilityAndAllSelection）。 单号 BUG-20260914-004（来源 bug-build-candidate-occupied-20260914-004.test.mjs）。 单号 BUG-20260913-001（来源 bug-build-candidates-done-only-20260913-001.test.mjs）。 单号 BUG-20260914-002（来源 bug-build-pick-all-render-20260914-002.test.mjs）。 单号 REQ-20260913-001（来源 build-ui.test.mjs）。 单号 BUG-20260913-002（来源 bug-build-candidate-tips-title-20260913-002.test.mjs）。 单号 BUG-20260914-008（来源 bug-build-scope-dup-empty-20260914-008.test.mjs）。 单号 REQ-20260915-003（来源 build-release-card-items-search-20260915-003.test.mjs）。 */
-test('SC-BUILD-FLOW-01 候选资格与全选全不选', async t => {
+test('SC-BUILD-FLOW-01 候选资格与全选全不选', async function test_SC_BUILD_FLOW_01_候选资格与全选全不选(t) {
   // 输入：四条需求——001 已被版本占用、002/003 已完成、004 开发中；打开新建版本面板
   const items = [1, 2, 3, 4].map(n => i_item(n, { status: n === 4 ? 'in-progress' : 'done' }));
   const f = await i_openBuild(t, { ...i_boardData({ items }), versions: [{ ...i_VERSION, items: [{ itemId: items[0].id, commits: [] }] }] });
@@ -40,7 +40,7 @@ test('SC-BUILD-FLOW-01 候选资格与全选全不选', async t => {
 });
 
 /** 场景：没有勾选条目时创建被拦截——明确提示、零创建请求。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#emptySelectionDoesNotCreate）。 */
-test('SC-BUILD-FLOW-02 空选择不创建版本', async t => {
+test('SC-BUILD-FLOW-02 空选择不创建版本', async function test_SC_BUILD_FLOW_02_空选择不创建版本(t) {
   // 输入：一个未占用的已完成需求；新建面板不勾选，填版本名称后创建
   const f = await i_openBuild(t, { ...i_boardData({ items: [i_item(1, { status: 'done' })] }), versions: [] });
   await f.page.locator('#bldNewBtn').click();
@@ -53,7 +53,7 @@ test('SC-BUILD-FLOW-02 空选择不创建版本', async t => {
 });
 
 /** 场景：无关联提交的已完成需求仍可整组纳入新版本；服务端落盘、刷新不重复创建。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#creationAssociatesWholeCommitGroup）。 */
-test('SC-BUILD-FLOW-03 创建版本与刷新', async t => {
+test('SC-BUILD-FLOW-03 创建版本与刷新', async function test_SC_BUILD_FLOW_03_创建版本与刷新(t) {
   // 输入：一个已完成需求（无版本）；新建面板填名称/版本号并勾选需求后创建
   const a = i_item(1, { status: 'done' });
   const f = await i_openBuild(t, { ...i_boardData({ items: [a] }), versions: [] });
@@ -85,7 +85,7 @@ test('SC-BUILD-FLOW-03 创建版本与刷新', async t => {
 
 /** 场景：删除版本必须明确确认——取消零写入，确认删一次且文件消失、列表回空态；删除入口在
  * 版本卡片标题行，AI 完善入口在右侧详情概况描述头。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#deleteVersionRefreshesSelectionAndEmptyState）。 单号 REQ-20260913-001（来源 build-ui.test.mjs）。 单号 BUG-20260913-004（来源 bug-build-ver-card-acts-20260913-004.test.mjs）。 */
-test('SC-BUILD-FLOW-04 删除取消与确认', async t => {
+test('SC-BUILD-FLOW-04 删除取消与确认', async function test_SC_BUILD_FLOW_04_删除取消与确认(t) {
   // 输入：一个草稿版本；选中版本确认 AI 完善入口在详情概况头
   const f = await i_openBuild(t);
   await f.page.locator(`[data-ver-id="${i_VERSION.id}"]`).click();
@@ -107,7 +107,7 @@ test('SC-BUILD-FLOW-04 删除取消与确认', async t => {
 });
 
 /** 场景：版本删除失败保留版本文件并允许重试。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#failedDeletionKeepsVersionAndAllowsRetry）。 */
-test('SC-BUILD-FLOW-05 删除失败保留并重试', async t => {
+test('SC-BUILD-FLOW-05 删除失败保留并重试', async function test_SC_BUILD_FLOW_05_删除失败保留并重试(t) {
   // 输入：一个版本；delete 一次 409「版本合并中」
   const f = await i_openBuild(t);
   await expect(f.page.locator(`[data-ver-delete="${i_VERSION.id}"]`), "SC-BUILD-FLOW-05 删除失败保留并重试：f.page.locator(`[data-ver-delete=\"${t_VERSION.id}\"]`)").toBeVisible();
@@ -127,7 +127,7 @@ test('SC-BUILD-FLOW-05 删除失败保留并重试', async t => {
 });
 
 /** 场景：版本模块初次读取失败明确报错，重试展示真实版本且零写请求。单号 REQ-20261025-001（来源 build-boundary-completion.mjs#releaseEntryWaitsForActualRead）。 */
-test('SC-BUILD-FLOW-06 版本读取失败重试', async t => {
+test('SC-BUILD-FLOW-06 版本读取失败重试', async function test_SC_BUILD_FLOW_06_版本读取失败重试(t) {
   // 输入：state 一次 503「发布数据不可读」
   const f = await i_openBuild(t, { faults: [{ method: 'GET', path: '/api/build/state', status: 503, body: { error: '发布数据不可读' }, once: true }] });
   // 预期 1：错误原因可见
@@ -140,7 +140,7 @@ test('SC-BUILD-FLOW-06 版本读取失败重试', async t => {
 });
 
 /** 场景：新版本自动纳入所选条目的全部提交（整组关联，无需手选）。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#creationAssociatesWholeCommitGroup）。 单号 BUG-20260921-015（来源 bug-20260921-015.test.mjs）。 单号 REQ-20260927-002（来源 req-20260927-002.test.mjs）。 */
-test('SC-BUILD-FLOW-07 整组自动关联全部提交', async t => {
+test('SC-BUILD-FLOW-07 整组自动关联全部提交', async function test_SC_BUILD_FLOW_07_整组自动关联全部提交(t) {
   // 输入：一个已完成需求；两条主题均含该需求编号的提交，登记 dev 分支
   const a = i_item(1, { status: 'done' });
   const f = await i_openBuild(t, { ...i_boardData({ items: [a] }), versions: [], async setup(environment) {
@@ -168,7 +168,7 @@ test('SC-BUILD-FLOW-07 整组自动关联全部提交', async t => {
 
 /** 场景：添加条目排除所有版本的占用（含其他版本），当前版本真实追加且不影响他人；添加的
  * 条目由服务端整组自动关联其全部提交。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#addCandidatesExcludeEveryVersionOccupancy）。 单号 BUG-20260921-015（来源 bug-20260921-015.test.mjs）。 单号 BUG-20260914-004（来源 bug-build-candidate-occupied-20260914-004.test.mjs）。 单号 REQ-20260927-002（来源 req-20260927-002.test.mjs）。 */
-test('SC-BUILD-FLOW-08 添加条目排除跨版本占用', async t => {
+test('SC-BUILD-FLOW-08 添加条目排除跨版本占用', async function test_SC_BUILD_FLOW_08_添加条目排除跨版本占用(t) {
   // 输入：001 在当前版本、002 在另一版本、003 已完成未占用（dev 上有其提交）、004 开发中；
   // 当前版本点添加条目
   const items = [1, 2, 3, 4].map(n => i_item(n, { status: n === 4 ? 'in-progress' : 'done' }));
@@ -197,7 +197,7 @@ test('SC-BUILD-FLOW-08 添加条目排除跨版本占用', async t => {
 });
 
 /** 场景：创建在途禁用提交、只发一次请求；放行后生成一个版本并保留首次名称。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#creationIsSingleFlight）。 */
-test('SC-BUILD-FLOW-09 创建在途禁止重复提交', async t => {
+test('SC-BUILD-FLOW-09 创建在途禁止重复提交', async function test_SC_BUILD_FLOW_09_创建在途禁止重复提交(t) {
   // 输入：一条已完成需求；创建响应被闸门挂起
   let release;
   const gate = new Promise(resolve => { release = resolve; });
@@ -221,7 +221,7 @@ test('SC-BUILD-FLOW-09 创建在途禁止重复提交', async t => {
 });
 
 /** 场景：合并确认取消零请求，失败恢复控件且版本保留，重试成功显示已合并。单号 REQ-20261025-001（来源 build-workflows-migration.mjs#mergeFeedbackAndDuplicateGuard）。 单号 REQ-20260926-002（来源 req-20260926-002.test.mjs）。 单号 BUG-20260928-001（来源 bug-20260928-001.test.mjs）。 */
-test('SC-BUILD-FLOW-10 合并确认与失败后重试', async t => {
+test('SC-BUILD-FLOW-10 合并确认与失败后重试', async function test_SC_BUILD_FLOW_10_合并确认与失败后重试(t) {
   // 输入：待合并版本（条目已在 dev 上提交）；main 初始提交与 dev 分支 + dev 上的条目提交
   const f = await i_openBuild(t, { ...i_boardData({ items: [i_item(1, { status: 'done' })] }), versions: [{ ...i_VERSION, merge: {}, items: [{ itemId: 'REQ-20261001-001', commits: ['02'.repeat(20)] }] }], async setup(env) {
     i_commitFixtureChange(env, ['commit', '--only', '-m', 'feat: 待合并条目 REQ-20261001-001', '--', '.gitignore']);
@@ -254,7 +254,7 @@ test('SC-BUILD-FLOW-10 合并确认与失败后重试', async t => {
 
 /** 场景：合并页签呈现隔离分析一行汇总与折叠明细，不再渲染与详情重复的「发布范围」区块；
  * 可合并版本的主按钮无禁用归因。单号 REQ-20260921-015（来源 req-20260921-015.test.mjs）。 单号 REQ-20260927-004（来源 req-20260927-004.test.mjs）。 单号 BUG-20260921-014（来源 bug-build-merge-scope-removal-20260921-014.test.mjs）。 单号 BUG-20260920-006（来源 bug-build-merge-click-feedback-20260920-006.test.mjs）。 单号 BUG-20260926-003（来源 bug-20260926-003.test.mjs）。 */
-test('SC-BUILD-FLOW-11 合并页隔离分析呈现', async t => {
+test('SC-BUILD-FLOW-11 合并页隔离分析呈现', async function test_SC_BUILD_FLOW_11_合并页隔离分析呈现(t) {
   // 输入：待合并版本（条目已在 dev 上提交），打开合并页签
   const f = await i_openBuild(t, { ...i_boardData({ items: [i_item(1, { status: 'done' })] }), versions: [{ ...i_VERSION, merge: {}, items: [{ itemId: 'REQ-20261001-001', commits: ['02'.repeat(20)] }] }], async setup(env) {
     i_commitFixtureChange(env, ['commit', '--only', '-m', 'feat: 待合并条目 REQ-20261001-001', '--', '.gitignore']);
@@ -281,7 +281,7 @@ test('SC-BUILD-FLOW-11 合并页隔离分析呈现', async t => {
  * 预期：构建页可见且快照页签 active（分支浏览），不回落默认页签。
  * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#moduleDispatchPreservesRestoreAndReleaseOrder 页签恢复段）。
  */
-test('SC-BUILD-FLOW-12 构建页签快照恢复', async t => {
+test('SC-BUILD-FLOW-12 构建页签快照恢复', async function testBuildTabSnapshotRestore(t) {
   // 输入：等待真实版本列表就绪，通过页面操作建立快照，避免初始加载覆盖直接注入的存储。
   const f = await i_openBuild(t);
   await f.page.locator(`[data-ver-id="${i_VERSION.id}"]`).waitFor({ state: 'visible' });
@@ -301,7 +301,7 @@ test('SC-BUILD-FLOW-12 构建页签快照恢复', async t => {
  * 预期：停留期间读取按轮询节奏有限增长（无叠加爆发）；离开后读取计数不再增加。
  * 单号 REQ-20261031-004（来源 build-lifecycle-completion.mjs#repeatedLifecycleReconcileDoesNotDuplicateReadOrPoll 可观察段）。
  */
-test('SC-BUILD-FLOW-13 轮询随进出收敛', async t => {
+test('SC-BUILD-FLOW-13 轮询随进出收敛', async function test_SC_BUILD_FLOW_13_轮询随进出收敛(t) {
   const f = await i_openBuild(t);
   const reads = () => f.requests('GET', '/api/build/state').length;
   // 输入：整页刷新重进一次（重复进入）
@@ -334,7 +334,7 @@ test('SC-BUILD-FLOW-13 轮询随进出收敛', async t => {
  * 预期：锁定版本按钮禁用且零删除；失效选择不显示旧详情，旧link回落计划而不读取旧版发布流程，浏览零写。
  * 单号：REQ-20261031-004；来源build-boundary-completion.mjs#buildVersionAndReviewModels、build-lifecycle-completion.mjs#restoredLegacyStepAndMissingVersionConverge。
  */
-test('SC-BUILD-FLOW-14 删除资格与失效旧快照', async t => {
+test('SC-BUILD-FLOW-14 删除资格与失效旧快照', async function test_SC_BUILD_FLOW_14_删除资格与失效旧快照(t) {
   // 输入：【文件】published/merging版本及空版本列表；【界面】查看删除按钮，写入历史浏览快照（deleted/link）后重进发布页。
   for (const version of [{ ...i_VERSION, release: { confirmedAt: '2026-11-02T07:00:00Z', confirmedRunId: 'BPUB-00000000-0000-4000-8000-000000000001' } }, { ...i_VERSION, status: 'merging' }]) {
     const f = await i_openBuild(t, { versions: [version] });
@@ -359,7 +359,7 @@ test('SC-BUILD-FLOW-14 删除资格与失效旧快照', async t => {
  * 预期：每个在途接口只读一次；放行前加载、后控件就绪；文档按15秒只同步一次，离开后不再同步；全程零POST。
  * 单号：REQ-20261031-004；来源build-lifecycle-completion.mjs#repeatedLifecycleReconcileDoesNotDuplicateReadOrPoll、build-boundary-completion.mjs#releaseEntryWaitsForActualRead。
  */
-test('SC-BUILD-FLOW-15 步骤在途单读与离开停止同步', async t => {
+test('SC-BUILD-FLOW-15 步骤在途单读与离开停止同步', async function test_SC_BUILD_FLOW_15_步骤在途单读与离开停止同步(t) {
   // 输入：【文件】已合并版本；【界面】冻结浏览器时钟，挂起真实publish-plan与发布state响应，重复进入相同步骤并放行。
   const f = await i_openBuild(t, { versions: [{ ...i_VERSION, status: 'merged' }] });
   const plan = Promise.withResolvers(), release = Promise.withResolvers();
@@ -401,7 +401,7 @@ test('SC-BUILD-FLOW-15 步骤在途单读与离开停止同步', async t => {
  * 预期：源码祖先1个、影响2项、文档祖先1个；两个祖先只各展示一次，重读不改计划、不执行合并。
  * 单号：REQ-20261031-004；来源build-boundary-completion.mjs#mergeScopeKeepsClassificationAndDeduplication。
  */
-test('SC-BUILD-FLOW-16 共享祖先分类去重与读取不变', async t => {
+test('SC-BUILD-FLOW-16 共享祖先分类去重与读取不变', async function test_SC_BUILD_FLOW_16_共享祖先分类去重与读取不变(t) {
   // 输入：【Git】完整内存Git：main基线，dev共享源码祖先、README文档祖先、A/B各一提交；版本引用A/B。【界面】进入合并步骤并展开明细。
   const a = i_item(1, { status: 'done' }), b = i_item(2, { status: 'done' });
   const f = await i_openBuild(t, { git: false, ...i_boardData({ items: [a, b] }), async setup(env) {
@@ -439,7 +439,7 @@ test('SC-BUILD-FLOW-16 共享祖先分类去重与读取不变', async t => {
 /** 场景：创建面板版本名称 / 版本号输入框位于面板顶部——候选加载态之前、候选清单与全选栏
  * 之前，各只渲染一次；候选请求挂起（正在读取条目）时两框仍可填写，放行后候选行出现在两框
  * 之下。 单号 BUG-20260922-006（来源 bug-20260922-006.test.mjs）。 */
-test('SC-BUILD-FLOW-17 创建面板输入框位于候选之前', async t => {
+test('SC-BUILD-FLOW-17 创建面板输入框位于候选之前', async function test_SC_BUILD_FLOW_17_创建面板输入框位于候选之前(t) {
   // 输入：一条已完成需求；候选请求闸门挂起后打开创建面板
   const gate = Promise.withResolvers();
   const f = await i_openBuild(t, { ...i_boardData({ items: [i_item(1, { status: 'done' })] }), versions: [], faults: [{ method: 'GET', path: '/api/build/candidates', phase: 'response', wait: gate.promise, once: true }] });
@@ -469,7 +469,7 @@ test('SC-BUILD-FLOW-17 创建面板输入框位于候选之前', async t => {
 
 /** 场景：共享提交（同一提交关联多个条目）在合并页以单行说明呈现——非告警形态、title 列出
  * 全部关联条目、中英往返文案一致。 单号 BUG-20260921-018（来源 bug-20260921-018.test.mjs）。 */
-test('SC-BUILD-FLOW-18 共享提交单行说明呈现', async t => {
+test('SC-BUILD-FLOW-18 共享提交单行说明呈现', async function test_SC_BUILD_FLOW_18_共享提交单行说明呈现(t) {
   // 输入：两个已完成条目关联同一提交（多对多），版本待合并
   const hash = '02'.repeat(20);
   const f = await i_openBuild(t, { ...i_boardData({ items: [i_item(1, { status: 'done' }), i_item(2, { status: 'done' })] }), versions: [{ ...i_VERSION, merge: {}, items: [{ itemId: 'REQ-20261001-001', commits: [hash] }, { itemId: 'REQ-20261001-002', commits: [hash] }] }], async setup(env) {
@@ -493,7 +493,7 @@ test('SC-BUILD-FLOW-18 共享提交单行说明呈现', async t => {
  * 落盘 items[0].commits 为空数组且不出现旧别名 commit 键（服务端归一口径的页面落盘观测）。
  * 非法提交形态拒绝矩阵无页面入口，由 blackbox/build/build-service-contract SC-BUILD-STORE-07 承接。
  * 单号 REQ-20260929-001（来源 req-20260929-001.test.mjs）。 */
-test('SC-BUILD-FLOW-19 无提交条目纳入版本落盘形态', async t => {
+test('SC-BUILD-FLOW-19 无提交条目纳入版本落盘形态', async function test_SC_BUILD_FLOW_19_无提交条目纳入版本落盘形态(t) {
   // 输入：一个已完成需求（无任何 Git 提交）；新建面板勾选后创建
   const a = i_item(1, { status: 'done' });
   const f = await i_openBuild(t, { ...i_boardData({ items: [a] }), versions: [] });
@@ -517,7 +517,7 @@ test('SC-BUILD-FLOW-19 无提交条目纳入版本落盘形态', async t => {
 
 /** 场景：仅含无提交条目的版本走合并确认——版本真实置 merged、零 cherry-pick/提交动作、
  * 主分支引用不变（无提交版本不改变主分支）。单号 REQ-20260929-001（来源 req-20260929-001.test.mjs）。 */
-test('SC-BUILD-FLOW-20 空提交版本合并零重放', async t => {
+test('SC-BUILD-FLOW-20 空提交版本合并零重放', async function test_SC_BUILD_FLOW_20_空提交版本合并零重放(t) {
   // 输入：待合并版本只关联一个无提交已完成条目；Git 初始提交与 dev 分支
   const f = await i_openBuild(t, { ...i_boardData({ items: [i_item(1, { status: 'done' })] }), versions: [{ ...i_VERSION, merge: {}, items: [{ itemId: 'REQ-20261001-001', commits: [] }] }], async setup(env) {
     i_commitFixtureChange(env, ['commit', '--only', '-m', 'chore: 初始提交', '--', '.gitignore']);
@@ -540,7 +540,7 @@ test('SC-BUILD-FLOW-20 空提交版本合并零重放', async t => {
 /** 场景：存量旧别名 version.json（items[].commit 单值、无 commits 数组）读路径兼容——版本
  * 详情条目关联提交按归一后的 commits 展示短 hash，不显示「暂无关联提交」。
  * 单号 REQ-20260929-001（来源 req-20260929-001.test.mjs）。 */
-test('SC-BUILD-FLOW-21 旧别名提交读路径兼容', async t => {
+test('SC-BUILD-FLOW-21 旧别名提交读路径兼容', async function test_SC_BUILD_FLOW_21_旧别名提交读路径兼容(t) {
   // 输入：播种旧别名形态版本（commit 单值，无 commits 数组）
   const hash = 'ab'.repeat(20);
   const f = await i_openBuild(t, { ...i_boardData({ items: [i_item(1, { status: 'done' })] }), versions: [{ ...i_VERSION, items: [{ itemId: 'REQ-20261001-001', commit: hash }] }] });

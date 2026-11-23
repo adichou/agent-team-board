@@ -38,7 +38,7 @@ function f_assertNoTrackedTraces(id) {
  * 预期：声明及人工操作的留痕写入 runtime，条目目录和 Git 均不出现留痕文件。
  * 单号：BUG-20260918-003；REQ-20261031-004。
  */
-test('开发待确认完整流程的留痕保存在 runtime', async t => {
+test('开发待确认完整流程的留痕保存在 runtime', async function test_开发待确认完整流程的留痕保存在_runtime(t) {
   // 输入：【文件】已计划需求与 Git 基线；【界面】启动任务、核验和确认；【Agent】领取、实施并上报，收口 add 注入失败。
   const id = 'REQ-20261001-021';
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(21, { status: 'planned' })],
@@ -81,7 +81,7 @@ test('开发待确认完整流程的留痕保存在 runtime', async t => {
  * 预期：runtime 留痕包含问题、答复和关闭事件，条目目录与 Git 不产生确认留痕。
  * 单号：BUG-20260918-003；REQ-20261031-004。
  */
-test('分析挂起到续跑完成的留痕保存在 runtime', async t => {
+test('分析挂起到续跑完成的留痕保存在 runtime', async function test_分析挂起到续跑完成的留痕保存在_runtime(t) {
   // 输入：【文件】待完善的已接受需求；【界面】启动、回答问题并确认；【Agent】领取、挂起、续领和完成。
   const id = 'REQ-20261001-026';
   const f = await i_openRefine(t, i_boardData({ items: [i_item(26, { status: 'accepted', description: '待补充' })],
@@ -119,7 +119,7 @@ test('分析挂起到续跑完成的留痕保存在 runtime', async t => {
  * 预期：两轮问题、答复和复工事件写入 runtime；条目目录及 Git 不产生决策留痕。
  * 单号：BUG-20260918-003；REQ-20261031-004。
  */
-test('Agent 声明决策与页面复工生成多轮 runtime 留痕', async t => {
+test('Agent 声明决策与页面复工生成多轮 runtime 留痕', async function test_Agent_声明决策与页面复工生成多轮_runtime_留痕(t) {
   // 输入：【文件】已计划需求与 Git 基线；【Agent】领取认领、声明两问并交 blocked 回执；【界面】作答复工。
   const id = 'REQ-20261001-022';
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(22, { status: 'planned' })],
@@ -163,7 +163,7 @@ test('Agent 声明决策与页面复工生成多轮 runtime 留痕', async t => 
  * 预期：普通文档页签和搜索可用，旧留痕页签和搜索结果均不出现。
  * 单号：BUG-20260918-003；REQ-20261031-004。
  */
-test('历史留痕不进入页面文档页签和搜索', async t => {
+test('历史留痕不进入页面文档页签和搜索', async function test_历史留痕不进入页面文档页签和搜索(t) {
   // 输入：【文件】一个需求含普通文档和两个带独特词的旧留痕文件；【界面】打开详情并搜索各词。
   const id = 'REQ-20261001-023';
   const f = await i_openReqBoard(t, i_boardData({ items: [i_item(23, { docs: {
@@ -193,7 +193,7 @@ test('历史留痕不进入页面文档页签和搜索', async t => {
  * 预期：自动提交包含旧文件删除，Git 不再跟踪旧路径，runtime 保留内容。
  * 单号：BUG-20260918-003；REQ-20261031-004。
  */
-test('其他条目历史留痕出库随 Agent 自动收口提交', async t => {
+test('其他条目历史留痕出库随 Agent 自动收口提交', async function test_其他条目历史留痕出库随_Agent_自动收口提交(t) {
   // 输入：【文件】其他条目的历史确认文件已入库；【界面】启动任务；【Agent】删除旧文件、迁入 runtime 并上报。
   const id = 'REQ-20261001-024', other = 'REQ-20261001-025';
   const old = `agent-team-board/data/requirements/${other}/confirmations.md`;

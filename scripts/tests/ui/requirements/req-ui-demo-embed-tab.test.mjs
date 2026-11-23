@@ -56,7 +56,7 @@ const f_demoFrame = (f) => f.page.frameLocator('#docView iframe.ui-demo-frame');
 /** 场景：页签按条目目录演示文件显隐——有 ui-demo.html 的需求 / 独立 Bug / 存量归属 Bug 均显示
  * 且紧邻「说明」之后；无文件的条目不显示也不留占位；说明中无演示链接仍按文件判定显示。
  * 单号 REQ-20261107-003。 */
-test('SC-DEMO-TAB-01/02 页签按演示文件显隐且紧邻说明', async t => {
+test('SC-DEMO-TAB-01/02 页签按演示文件显隐且紧邻说明', async function test_SC_DEMO_TAB_01_02_页签按演示文件显隐且紧邻说明(t) {
   // 输入：带演示的需求 + 无演示的需求 + 带演示的独立 Bug + 带演示的存量归属 Bug（说明均无演示链接）
   const demo = i_item(1), bare = i_item(2);
   const bug = i_item(3, { id: 'BUG-20261001-010', type: 'bug' });
@@ -101,7 +101,7 @@ test('SC-DEMO-TAB-01/02 页签按演示文件显隐且紧邻说明', async t => 
 
 /** 场景：点击「界面演示」后加载中提示可见，随后演示在详情内容区以内嵌 iframe 展示，
  * 演示内按钮 / 输入交互可用。单号 REQ-20261107-003。 */
-test('SC-DEMO-TAB-03 加载态与内嵌交互', async t => {
+test('SC-DEMO-TAB-03 加载态与内嵌交互', async function test_SC_DEMO_TAB_03_加载态与内嵌交互(t) {
   // 输入：带演示条目，demo-embed 预检响应挂起闸门
   const demo = i_item(1);
   let release;
@@ -129,7 +129,7 @@ test('SC-DEMO-TAB-03 加载态与内嵌交互', async t => {
 
 /** 场景：内嵌演示与看板隔离——iframe sandbox 无 allow-same-origin / allow-top-navigation；
  * 服务端响应 CSP frame-ancestors 'self' 且 nosniff / no-store。单号 REQ-20261107-003。 */
-test('SC-DEMO-TAB-04 沙箱隔离与服务端安全头', async t => {
+test('SC-DEMO-TAB-04 沙箱隔离与服务端安全头', async function test_SC_DEMO_TAB_04_沙箱隔离与服务端安全头(t) {
   // 输入：带演示条目，点击页签装载内嵌
   const demo = i_item(1);
   const f = await i_openReqBoard(t, f_seedDemo(demo));
@@ -153,7 +153,7 @@ test('SC-DEMO-TAB-04 沙箱隔离与服务端安全头', async t => {
 
 /** 场景：加载失败保留页签并显示「界面演示加载失败」与原因，提供「重试」；重试成功恢复演示
  * 内容；失败不残留空白或旧演示画面。单号 REQ-20261107-003。 */
-test('SC-DEMO-TAB-05 失败态与重试', async t => {
+test('SC-DEMO-TAB-05 失败态与重试', async function test_SC_DEMO_TAB_05_失败态与重试(t) {
   // 输入：带演示条目；预检回包阶段故障注入 500 JSON 错误
   const demo = i_item(1);
   const f = await i_openReqBoard(t, f_seedDemo(demo));
@@ -179,7 +179,7 @@ test('SC-DEMO-TAB-05 失败态与重试', async t => {
 
 /** 场景：停留在「界面演示」页签时演示文件被删除：刷新详情后页签移除并回到「说明」页签
  * （说明内容展示），不残留旧演示画面。单号 REQ-20261107-003。 */
-test('SC-DEMO-TAB-06 演示文件删除后刷新回落说明', async t => {
+test('SC-DEMO-TAB-06 演示文件删除后刷新回落说明', async function test_SC_DEMO_TAB_06_演示文件删除后刷新回落说明(t) {
   // 输入：带演示条目，进入演示页签等 iframe 出现，随后删除演示文件
   const demo = i_item(1);
   const f = await i_openReqBoard(t, f_seedDemo(demo));
@@ -199,7 +199,7 @@ test('SC-DEMO-TAB-06 演示文件删除后刷新回落说明', async t => {
 
 /** 场景：条目间切换页签显隐与演示内容各自正确，不出现上一条目的画面；说明页签往返切换正常。
  * 单号 REQ-20261107-003。 */
-test('SC-DEMO-TAB-07 条目切换内容隔离与往返', async t => {
+test('SC-DEMO-TAB-07 条目切换内容隔离与往返', async function test_SC_DEMO_TAB_07_条目切换内容隔离与往返(t) {
   // 输入：演示需求（标题 A）+ 无演示需求 + 演示独立 Bug（标题 B）
   const demo = i_item(1), bare = i_item(2);
   const bug = i_item(3, { id: 'BUG-20261001-010', type: 'bug' });
@@ -233,7 +233,7 @@ test('SC-DEMO-TAB-07 条目切换内容隔离与往返', async t => {
 });
 
 /** 场景：新增文案（页签 / 加载中 / 失败 / 重试）中英文随语言切换正确。单号 REQ-20261107-003。 */
-test('SC-DEMO-TAB-08 中英文文案随语言切换', async t => {
+test('SC-DEMO-TAB-08 中英文文案随语言切换', async function test_SC_DEMO_TAB_08_中英文文案随语言切换(t) {
   // 输入：带演示条目，切英文
   const demo = i_item(1);
   const f = await i_openReqBoard(t, f_seedDemo(demo));
@@ -280,7 +280,7 @@ test('SC-DEMO-TAB-08 中英文文案随语言切换', async t => {
  * 形态矩阵于真实页面执行；f_activateDrawerTab 自然路径矩阵（演示 / 文档 loading / unchanged /
  * cached / 结构化 loading / 缺席空态）；loadUiDemoFrame / refreshDrawer 的迟到回调隔离、守卫
  * 早退与失败双形态。单号 REQ-20261107-003。 */
-test('COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态', { timeout: 240_000 }, async t => {
+test('COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态', { timeout: 240_000 }, async function test_COV_DEMO_TAB_01_页签函数矩阵_迟到回调隔离与失败形态(t) {
   // 输入：覆盖 drawerDocTabs 全部分支的条目矩阵（licenses / uiDemo 各 T、F 与 docs 缺省右路；
   // docs 含 test-report.md 但不再产出页签）+ 演示条目
   const demo = i_item(1, { docs: f_FULL_DOCS }); // 全文档 + 演示（三条件全真）

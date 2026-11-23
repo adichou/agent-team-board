@@ -19,7 +19,7 @@ function f_git(args) {
  * 预期：版本进入已合并，快照记录合并后的主分支提交号。
  * 单号：REQ-20260915-002、REQ-20260929-001、REQ-20261031-004。
  */
-test('页面合并版本后保存主分支提交快照', async t => {
+test('页面合并版本后保存主分支提交快照', async function test_页面合并版本后保存主分支提交快照(t) {
   // 输入：【文件】一个已完成需求、待合并版本和基线文件；【Git】内存 main 与 dev 含待合并提交；【界面】确认合并。
   const target = i_item(1, { status: 'done' });
   const f = await i_openBuild(t, { git: false, ...i_boardData({ items: [target], seed(fs) { fs.writeFileSync(`${i_PROJECT_ROOT}/baseline.txt`, '基线\n'); } }),
@@ -60,7 +60,7 @@ test('页面合并版本后保存主分支提交快照', async t => {
  */
 for (const inMain of [true, false]) {
   // 场景：页面合并已在主分支/尚未合入的共享提交（循环矩阵逐项）。单号：BUG-20260921-018、REQ-20261031-004。
-  test(`页面合并${inMain ? '已在主分支' : '尚未合入'}的共享提交`, async t => {
+  test(`页面合并${inMain ? '已在主分支' : '尚未合入'}的共享提交`, async function test_build_merge_snapshot__页面合并$_inMain_已在主分支_尚未合入_的共享提交(t) {
   // 输入：播种共享提交与各条目 dev 提交，按是否已合入主分支矩阵打开合并面板
     const a = i_item(11, { status: 'done' });
     const b = i_item(12, { status: 'done' });
@@ -110,7 +110,7 @@ for (const inMain of [true, false]) {
  * 预期：页面展示全部祖先，读取时的 Git 调用数不随祖先数量增加。
  * 单号：BUG-20260930-006、REQ-20261031-004。
  */
-test('合并页分析 Git 调用数不随未选祖先数量增加', async t => {
+test('合并页分析 Git 调用数不随未选祖先数量增加', async function test_合并页分析_Git_调用数不随未选祖先数量增加(t) {
   // 输入：【Git】相同数量的所选提交，分别有 3 个和 10 个未选祖先；【界面】查看合并分析。
   const totals = [];
   for (const size of [3, 10]) {
@@ -152,7 +152,7 @@ test('合并页分析 Git 调用数不随未选祖先数量增加', async t => {
  * 预期：只有纯发布文档提交归为文档，混合、重命名和合并提交归为普通祖先，提交主题保留。
  * 单号：BUG-20260930-006、REQ-20261031-004。
  */
-test('合并页分类文档、重命名和合并提交', async t => {
+test('合并页分类文档、重命名和合并提交', async function test_合并页分类文档_重命名和合并提交(t) {
   // 输入：【Git】模拟 Git 中真实创建文档、源码、重命名和双父合并历史；【界面】展开未选祖先与发布文档明细。
   const target = i_item(31, { status: 'done' });
   const f = await i_openBuild(t, { git: false, ...i_boardData({ items: [target], seed(fs) { fs.writeFileSync(`${i_PROJECT_ROOT}/base.txt`, '基线\n'); } }),
@@ -203,7 +203,7 @@ test('合并页分类文档、重命名和合并提交', async t => {
  * 预期：共享提交说明列出两个条目，文档祖先只显示一次。
  * 单号：BUG-20260930-006、REQ-20261031-004。
  */
-test('合并页对多条目共享文档祖先去重', async t => {
+test('合并页对多条目共享文档祖先去重', async function test_合并页对多条目共享文档祖先去重(t) {
   // 输入：【Git】共享文档祖先及三个业务提交；【文件】两个已完成条目分别关联业务提交，其中一个提交共享；【界面】展开文档祖先。
   const a = i_item(32, { status: 'done' }), b = i_item(33, { status: 'done' });
   const f = await i_openBuild(t, { git: false, ...i_boardData({ items: [a, b], seed(fs) { fs.writeFileSync(`${i_PROJECT_ROOT}/base.txt`, '基线'); } }), versions: [{ ...i_VERSION, merge: {}, items: [] }], setup() {

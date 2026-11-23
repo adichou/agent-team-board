@@ -262,7 +262,7 @@ function f_loadItemDoc(components, id, name, project) {
   return i_fetchApi(`/api/item/${encodeURIComponent(id)}/doc/${encodeURIComponent(name)}`, {}, project ?? components.state.project);
 }
 
-// REQ-20261031-001：测试报告一键生成（基本信息「测试」按钮）——服务端先出开发代码变更
+// REQ-20261031-001：测试报告一键生成（基本信息「代码检视」按钮）——服务端先出开发代码变更
 //（纯 git 分析）再跑覆盖率（整体测试运行），两块独立返回；覆盖率失败不吞掉变更报告。
 function f_generateItemReport(components, id) {
   return i_fetchApi('/api/testing/case-report', { method: 'POST', body: { item: id } }, components.state.project);
@@ -731,7 +731,7 @@ const f_DOC_LABEL = {
   'design.md': '设计',
   'licenses.md': '开源许可', // REQ-20260909-015：条目引用开源库时维护 licenses.md，页签插在「设计」之后
   cases: '测试用例', // REQ-20261007-001：结构化测试用例页签（原 test-cases.md 文档页签升级）
-  coverage: '代码评审', // REQ-20261031-001：覆盖率页签升级为代码评审（用例评审 + 代码变更评审两块；与基本信息「代码评审」按钮同名）
+  coverage: '代码检视', // REQ-20261031-001：覆盖率页签升级为代码检视（用例覆盖率 + 关键代码变更两块；与基本信息「代码检视」按钮同名）
 };
 // 固定文档/结构化页签（必显；证据缺失时渲染层给空态提示，不隐藏——TAB-02）。
 const f_DRAWER_FIXED_DOC_TABS = ['README.md', 'design.md', 'cases', 'coverage'];

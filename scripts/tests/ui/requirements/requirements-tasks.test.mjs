@@ -13,7 +13,7 @@ import { i_row, i_lane, i_SEL } from '../../lib/req-selectors.mjs';
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
 /** 场景：AI 快捷入口资格和完善徽标跳转，已完成档无 Commit 快捷入口（批量提交流程已回退）。单号 REQ-20261021-001。 单号 REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）。 单号 REQ-20260914-005（来源 quick-entry-revert-20260914-005.test.mjs）。 单号 BUG-20260911-005（来源 lane-quick-entry-commit-20260911-005.test.mjs）。 */
-test('SC-REQ-TASK-01 AI 快捷入口资格和完善徽标跳转', async t => {
+test('SC-REQ-TASK-01 AI 快捷入口资格和完善徽标跳转', async function test_SC_REQ_TASK_01_AI_快捷入口资格和完善徽标跳转(t) {
   // 输入：一个条目 REQ-20261001-001，已接受、未完善（种子写入 runtime/status 状态文件与
   // README.md 文档，下同，不再逐例重复）
   const a = i_item(1, { status: 'accepted' }), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -43,7 +43,7 @@ test('SC-REQ-TASK-01 AI 快捷入口资格和完善徽标跳转', async t => {
 });
 
 /** 场景：AI 分析创建与提示词复制不受搜索勾选收窄——快捷入口就地创建任务并复制提示词（不走 gotoRuns 导航链路）。单号 REQ-20261021-001。 单号 REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）。 单号 REQ-20260917-001（来源 req-20260917-001.test.mjs）。 单号 BUG-20260915-009（来源 lane-quick-entry-precise-20260915-009.test.mjs）。 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#refineStartUsesAllCandidatesDespiteSearch）。 */
-test('SC-REQ-TASK-02 AI 分析创建与提示词复制不受搜索勾选收窄', async t => {
+test('SC-REQ-TASK-02 AI 分析创建与提示词复制不受搜索勾选收窄', async function test_SC_REQ_TASK_02_AI_分析创建与提示词复制不受搜索勾选收窄(t) {
   // 输入：两个已接受条目 REQ-20261001-001「分析候选甲」、REQ-20261001-002「其他候选乙」，切「已接受」档
   const a = i_item(1, { status: 'accepted', title: '分析候选甲' }), b = i_item(2, { status: 'accepted', title: '其他候选乙' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
@@ -72,7 +72,7 @@ test('SC-REQ-TASK-02 AI 分析创建与提示词复制不受搜索勾选收窄',
 });
 
 /** 场景：AI 开发创建与提示词复制。单号 REQ-20261021-001。 单号 REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）。 单号 REQ-20260917-001（来源 req-20260917-001.test.mjs）。 */
-test('SC-REQ-TASK-03 AI 开发创建与提示词复制', async t => {
+test('SC-REQ-TASK-03 AI 开发创建与提示词复制', async function test_SC_REQ_TASK_03_AI_开发创建与提示词复制(t) {
   // 输入：一个条目 REQ-20261001-001，已计划、未认领；内存仓库初始化 main 分支并做一次初始提交，
   // 再从 main 建 dev 分支（开发任务的目标分支）
   const a = i_item(1, { status: 'planned' });
@@ -94,7 +94,7 @@ test('SC-REQ-TASK-03 AI 开发创建与提示词复制', async t => {
 });
 
 /** 场景：AI 分析启动失败可恢复。单号 REQ-20261021-001。 */
-test('SC-REQ-TASK-04 AI 分析启动失败可恢复', async t => {
+test('SC-REQ-TASK-04 AI 分析启动失败可恢复', async function test_SC_REQ_TASK_04_AI_分析启动失败可恢复(t) {
   // 输入：一个条目 REQ-20261001-001（已接受），切「已接受」档；首次点击前注入一次性故障
   //（POST /api/refine/create 返回 503「分析任务暂不可创建」）
   const a = i_item(1, { status: 'accepted' }), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -112,7 +112,7 @@ test('SC-REQ-TASK-04 AI 分析启动失败可恢复', async t => {
 });
 
 /** 场景：全部已完善时分析禁用。单号 REQ-20261021-001。 */
-test('SC-REQ-TASK-05 全部已完善时分析禁用', async t => {
+test('SC-REQ-TASK-05 全部已完善时分析禁用', async function test_SC_REQ_TASK_05_全部已完善时分析禁用(t) {
   // 输入：一个条目 REQ-20261001-001（已接受），另种 runtime/refine/states.json 标记其完善状态为
   // refined；切「已接受」档
   const a = i_item(1, { status: 'accepted' });
@@ -133,7 +133,7 @@ test('SC-REQ-TASK-05 全部已完善时分析禁用', async t => {
  * 预期：依次显示未完善/完善中/已完善/未完善/未完善，计划条目无完善徽标；浏览零写。
  * 单号：REQ-20261031-004；来源input-rule-completion.mjs#refinementBadgeStatesAndLegacyFallback。
  */
-test('SC-REQ-TASK-06 完善徽标三态与存量回退', async t => {
+test('SC-REQ-TASK-06 完善徽标三态与存量回退', async function test_SC_REQ_TASK_06_完善徽标三态与存量回退(t) {
   // 输入：【文件】五条accepted分别unrefined/refining/refined/缺失/unknown，另有planned且refining；【界面】查看已接受和已计划列表。
   const items = Array.from({ length: 6 }, (_, n) => i_item(n + 1, { status: n === 5 ? 'planned' : 'accepted' }));
   const f = await i_openReqBoard(t, i_boardData({ items, seed(fs) {
@@ -156,7 +156,7 @@ test('SC-REQ-TASK-06 完善徽标三态与存量回退', async t => {
  * 预期：仅创建一次真实任务，失败反馈明确、入口恢复可用，需求页不跳走；任务页原提示词可见。
  * 单号：REQ-20261031-004；来源task-entry-completion.mjs#laneQuickEntryDispatchesByLaneAndReleasesBusy。
  */
-test('SC-REQ-TASK-07 快捷创建复制失败仍保留任务', async t => {
+test('SC-REQ-TASK-07 快捷创建复制失败仍保留任务', async function test_SC_REQ_TASK_07_快捷创建复制失败仍保留任务(t) {
   // 输入：【文件】已接受条目；【浏览器】剪贴板写入拒绝；【界面】点击分析快捷入口后去任务页查看提示词。
   const f = await i_openReqBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' })] }));
   await i_lane(f, 'accepted');

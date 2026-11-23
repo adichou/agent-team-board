@@ -456,14 +456,14 @@ export async function i_runBetaPush({
         patch((b) => { b.status = 'testing'; b.stage = null; });
         // REQ-20260930-003：处理完成后自动从 CHANGELOG 同步 What's New——fire-and-forget
         //（不阻塞推送返回；结果落 v.beta.infoSync 经 publish-plan 轮询透出，失败不影响已推送
-        // 构建；函数自身不抛错，此处 catch 仅兜底防未处理拒绝）。
+        // 构建；函数自身处理业务错误，此处 catch 记录未预期异常，避免静默丢弃）。
         // BUG-20260930-009：一次性同步升级为带延迟重试（autoSyncWhatsNew）——构建刚转 VALID
         // 时 ASC 侧构建记录可能暂不可查（索引延迟，瞬时失败），自动按间隔补写，等待与结果均
         // 落 infoSync 透出。
         void f_autoSyncWhatsNew({
           dataDir, verId, projectRoot, version: ver, adapter,
           ...(syncRetry || {}),
-        }).catch(() => {});
+        }).catch(error => { console.warn(`内测更新说明自动同步异常（${verId}）：`, error); });
         return { ok: true, beta: readBeta() };
       }
       if (q.state === 'INVALID') {

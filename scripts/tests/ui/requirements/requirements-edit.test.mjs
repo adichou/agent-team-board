@@ -11,7 +11,7 @@ import { i_openReqBoard, i_readState, i_readItems, i_itemDirectory } from '../..
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
 /** 场景：编辑入口回填种子标题描述且不误开详情，编辑面板为右侧侧拉面板（与「＋ 新建」同形态），取消后面板关闭且零写入。单号 REQ-20261021-001。 单号 REQ-20260908-011（来源 edit-content.test.mjs）。 单号 REQ-20260911-001（来源 edit-side-panel-20260911-001.test.mjs）。 */
-test('SC-REQ-EDIT-01 编辑初始值与取消', async t => {
+test('SC-REQ-EDIT-01 编辑初始值与取消', async function test_SC_REQ_EDIT_01_编辑初始值与取消(t) {
   // 输入：一个待接受条目 REQ-20261001-001（默认标题与描述）
   const a = i_item(1);
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -42,7 +42,7 @@ test('SC-REQ-EDIT-01 编辑初始值与取消', async t => {
 });
 
 /** 场景：无变化与空白标题两种提交均被前端拦截提示，不发出 content 请求。单号 REQ-20261021-001。 */
-test('SC-REQ-EDIT-02 编辑无变化与空标题校验', async t => {
+test('SC-REQ-EDIT-02 编辑无变化与空标题校验', async function test_SC_REQ_EDIT_02_编辑无变化与空标题校验(t) {
   // 输入：一个待接受条目 REQ-20261001-001
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   // 输入：① 打开编辑表单（值未动）直接保存
@@ -61,7 +61,7 @@ test('SC-REQ-EDIT-02 编辑无变化与空标题校验', async t => {
 });
 
 /** 场景：详情内编辑保存后标题去空格落盘，README 描述节整体替换且验收标准节保留，抽屉刷新。单号 REQ-20261021-001。 单号 REQ-20260908-011（来源 edit-content.test.mjs）。 单号 REQ-20260907-011（来源 rename-reject.test.mjs）。 */
-test('SC-REQ-EDIT-03 编辑标题描述并刷新详情', async t => {
+test('SC-REQ-EDIT-03 编辑标题描述并刷新详情', async function test_SC_REQ_EDIT_03_编辑标题描述并刷新详情(t) {
   // 输入：一个待接受条目 REQ-20261001-001，详情抽屉已打开；① 从详情打开编辑
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await i_openItem(f, a.id);
@@ -84,7 +84,7 @@ test('SC-REQ-EDIT-03 编辑标题描述并刷新详情', async t => {
 });
 
 /** 场景：编辑表单读取失败显示错误并隐藏表单，重试后正确回填种子值。单号 REQ-20261021-001。 */
-test('SC-REQ-EDIT-04 编辑读取失败重试', async t => {
+test('SC-REQ-EDIT-04 编辑读取失败重试', async function test_SC_REQ_EDIT_04_编辑读取失败重试(t) {
   // 输入：一个待接受条目 REQ-20261001-001；① 注入一次性故障（README GET 返回 503「说明暂不可读」）
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await f.environment.http.injectFault({ method: 'GET', path: `/api/item/${a.id}/doc/README.md`, status: 503, body: { error: '说明暂不可读' }, once: true });
@@ -101,7 +101,7 @@ test('SC-REQ-EDIT-04 编辑读取失败重试', async t => {
 });
 
 /** 场景：README 缺描述节时拒绝打开伪空编辑表单，原始文档逐字保留。单号 REQ-20261021-001。 */
-test('SC-REQ-EDIT-05 README 缺描述节拒绝伪空表单', async t => {
+test('SC-REQ-EDIT-05 README 缺描述节拒绝伪空表单', async function test_SC_REQ_EDIT_05_README_缺描述节拒绝伪空表单(t) {
   // 输入：一个待接受条目 REQ-20261001-001，其 README 被手工替换为只有一行标题「# 缺少描述节」
   //（无描述节，防伪空表单场景）
   const a = i_item(1, { docs: { 'README.md': '# 缺少描述节\n' } });
@@ -116,7 +116,7 @@ test('SC-REQ-EDIT-05 README 缺描述节拒绝伪空表单', async t => {
 });
 
 /** 场景：content 保存失败保留编辑草稿且状态文件不变，重试后标题落盘。单号 REQ-20261021-001。 */
-test('SC-REQ-EDIT-06 保存失败保留编辑草稿', async t => {
+test('SC-REQ-EDIT-06 保存失败保留编辑草稿', async function test_SC_REQ_EDIT_06_保存失败保留编辑草稿(t) {
   // 输入：一个待接受条目 REQ-20261001-001；① 注入一次性故障（content POST 返回 503「编辑暂不可保存」）
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await f.environment.http.injectFault({ method: 'POST', path: `/api/item/${a.id}/content`, status: 503, body: { error: '编辑暂不可保存' }, once: true });
@@ -137,7 +137,7 @@ test('SC-REQ-EDIT-06 保存失败保留编辑草稿', async t => {
 });
 
 /** 场景：保存中面板不可用 Escape 关闭、重复提交不产生第二个请求，放行后保存落盘。单号 REQ-20261021-001。 */
-test('SC-REQ-EDIT-07 编辑保存中禁止关闭与重复写入', async t => {
+test('SC-REQ-EDIT-07 编辑保存中禁止关闭与重复写入', async function test_SC_REQ_EDIT_07_编辑保存中禁止关闭与重复写入(t) {
   // 输入：一个待接受条目 REQ-20261001-001；标题改「保存中的标题」后，content POST 被闸门挂起
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await i_row(f, a.id).locator(i_SEL.renameButton).click();
@@ -166,7 +166,7 @@ test('SC-REQ-EDIT-07 编辑保存中禁止关闭与重复写入', async t => {
 });
 
 /** 场景：删除确认框取消零请求保留条目，确认后目录与状态移除并生成含单号的删除留痕。单号 REQ-20261021-001。 单号 REQ-20260908-003（来源 item-delete.test.mjs）。 单号 REQ-20260923-004（来源 req-20260923-004.test.mjs）。 */
-test('SC-REQ-EDIT-08 删除取消与确认删除', async t => {
+test('SC-REQ-EDIT-08 删除取消与确认删除', async function test_SC_REQ_EDIT_08_删除取消与确认删除(t) {
   // 输入：一个待接受条目 REQ-20261001-001，详情抽屉已打开
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await i_openItem(f, a.id);
@@ -189,7 +189,7 @@ test('SC-REQ-EDIT-08 删除取消与确认删除', async t => {
 });
 
 /** 场景：DELETE 失败 toast 明确且条目目录保留，重试删除成功。单号 REQ-20261021-001。 单号 REQ-20260908-003（来源 item-delete.test.mjs）。 */
-test('SC-REQ-EDIT-09 删除失败保留原条目', async t => {
+test('SC-REQ-EDIT-09 删除失败保留原条目', async function test_SC_REQ_EDIT_09_删除失败保留原条目(t) {
   // 输入：一个待接受条目 REQ-20261001-001；① 注入一次性故障（DELETE 返回 503「删除暂不可用」）
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await f.environment.http.injectFault({ method: 'DELETE', path: `/api/item/${a.id}`, status: 503, body: { error: '删除暂不可用' }, once: true });
@@ -207,7 +207,7 @@ test('SC-REQ-EDIT-09 删除失败保留原条目', async t => {
 });
 
 /** 场景：已接受/已计划/开发中/已完成各档的列表行与详情抽屉均无编辑删除入口。单号 REQ-20261021-001。 单号 REQ-20260908-011（来源 edit-content.test.mjs）。 */
-test('SC-REQ-EDIT-10 非待接受条目没有编辑删除入口', async t => {
+test('SC-REQ-EDIT-10 非待接受条目没有编辑删除入口', async function test_SC_REQ_EDIT_10_非待接受条目没有编辑删除入口(t) {
   // 输入：四个条目分属四档：已接受、已计划、开发中、已完成（编辑/删除仅限待接受）
   const items = [i_item(1, { status: 'accepted' }), i_item(2, { status: 'planned' }), i_item(3, { status: 'in-progress' }), i_item(4, { status: 'done' })];
   const f = await i_openReqBoard(t, i_boardData({ items }));

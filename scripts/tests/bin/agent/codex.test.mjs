@@ -12,7 +12,7 @@ import { i_hookPluginRoot, i_MOCK_PROJECT_ROOT, i_resetHookWorld, i_seedStatusFi
  * 预期：配置含 command 型 Node 守卫；退出码为 2 且说明拦截原因；状态内容保持不变。
  * 单号：BUG-20261117-001
  */
-test('Codex command hook 按配置执行守卫并拦截状态直写', async () => {
+test('Codex command hook 按配置执行守卫并拦截状态直写', async function test_Codex_command_hook_按配置执行守卫并拦截状态直写() {
   const config = JSON.parse(liteFs.readFileSync(new URL('../../../../hooks/codex.json', import.meta.url), 'utf8'));
   assert.ok(Array.isArray(config.hooks.PreToolUse), 'hooks.PreToolUse 应声明 Codex 工具调用前的钩子列表');
   const handler = config.hooks.PreToolUse[0].hooks[0];

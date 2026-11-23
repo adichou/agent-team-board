@@ -18,7 +18,7 @@ function f_git(args) {
  * 预期：已引用且存在的图片随文档提交；缺失或忽略图片不阻断，未引用文件和预先暂存的无关文件不进入提交。
  * 单号：BUG-20260928-003、REQ-20261031-004。
  */
-test('页面提交发布文档时只包含引用的本地图片', async t => {
+test('页面提交发布文档时只包含引用的本地图片', async function test_页面提交发布文档时只包含引用的本地图片(t) {
   // 输入：【文件】Markdown 和 HTML 引用图片、缺失及忽略的图片、未引用图片和已暂存的无关文件；【Git】dev 分支；【界面】审核并提交。
   const f = await i_openDocuments(t, { git: false, version: { langs: ['cn'], items: [{ itemId: 'REQ-20261001-001', commits: [] }] }, seed(fs) {
     fs.writeFileSync(`${i_PROJECT_ROOT}/README.md`, '# README\n\n![图](image/a.png)\n<img src="image/b.png">\n![缺失](image/missing.png)\n![忽略](image/ignored.png)\n![远程](https://example.com/x.png)\n![绝对](/mock/out.png)\n![逃逸](../out.png)\n![源码](scripts/secret.png)\n');
@@ -61,7 +61,7 @@ test('页面提交发布文档时只包含引用的本地图片', async t => {
  * 预期：图片新增时产生提交；全部无变化时提示未制造空提交。
  * 单号：BUG-20260928-003、REQ-20261031-004。
  */
-test('页面提交区分仅图片变化与全部无变化', async t => {
+test('页面提交区分仅图片变化与全部无变化', async function test_页面提交区分仅图片变化与全部无变化(t) {
   // 输入：【文件】已提交的发布文档及图片；【Git】dev 分支，图片分别未提交或已提交；【界面】审核并提交。
   for (const imageCommitted of [false, true]) {
     const f = await i_openDocuments(t, { git: false, version: { langs: ['cn'], items: [{ itemId: 'REQ-20261001-001', commits: [] }] }, seed(fs) {

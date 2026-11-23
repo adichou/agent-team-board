@@ -19,7 +19,7 @@ const f_mockAgent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
  * 预期：确认前核对说明待人工确认且领取受阻，确认后放行后续条目。
  * 单号：BUG-20261025-001。
  */
-test('待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续派发', async t => {
+test('待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续派发', async function test_待确认提交在暂停恢复后仍阻塞_Agent_确认完成后继续派发(t) {
   // 输入：【文件】待确认提交、运行中批次及另一条已计划需求；【界面】暂停、恢复并确认补交；【Agent】核对和领取。
   let f;
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
@@ -54,7 +54,7 @@ test('待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续�
  * 预期：页面同时展示确认与执行，核对优先提示在途运行而非继续派发。
  * 单号：BUG-20261025-001。
  */
-test('待确认提交与在途执行并存时优先提示核对在途', async t => {
+test('待确认提交与在途执行并存时优先提示核对在途', async function test_待确认提交与在途执行并存时优先提示核对在途(t) {
   // 输入：【文件】一个待确认提交和一个正在执行的运行；【界面】查看任务面板；【Agent】核对批次。
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'in-progress', owner: 'seed-owner' })], seed(fs) {
     i_seedDevelopConfirm(fs);
@@ -74,7 +74,7 @@ test('待确认提交与在途执行并存时优先提示核对在途', async t 
  * 预期：页面展示终止，核对停止派发并说明人工终止。
  * 单号：BUG-20261025-001。
  */
-test('待确认提交存在时人工终止优先于挂起', async t => {
+test('待确认提交存在时人工终止优先于挂起', async function test_待确认提交存在时人工终止优先于挂起(t) {
   // 输入：【文件】待确认提交和运行中批次；【界面】确认终止；【Agent】核对批次。
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     i_seedDevelopConfirm(fs);
@@ -95,7 +95,7 @@ test('待确认提交存在时人工终止优先于挂起', async t => {
  * 预期：核对保留挂起原因，不提示可启动新一轮；领取受阻，历史批次仍为结束状态。
  * 单号：BUG-20261025-001。
  */
-test('队列已结束但确认未闭环时不提示可启动新一轮', async t => {
+test('队列已结束但确认未闭环时不提示可启动新一轮', async function test_队列已结束但确认未闭环时不提示可启动新一轮(t) {
   // 输入：【文件】结束批次及未闭环的待确认提交；【界面】查看待确认卡；【Agent】按批次号核对和领取。
   const f = await i_openDevelop(t, i_boardData({ seed(fs) {
     i_seedDevelopConfirm(fs);
@@ -118,7 +118,7 @@ test('队列已结束但确认未闭环时不提示可启动新一轮', async t 
  * 预期：核对优先提示处理失败记录，不继续派发。
  * 单号：BUG-20261025-001。
  */
-test('待确认提交与失败记录并存时优先提示人工核对', async t => {
+test('待确认提交与失败记录并存时优先提示人工核对', async function test_待确认提交与失败记录并存时优先提示人工核对(t) {
   // 输入：【文件】待确认提交、待核对批次及失败记录；【界面】查看任务；【Agent】核对批次。
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     i_seedDevelopConfirm(fs);
@@ -137,7 +137,7 @@ test('待确认提交与失败记录并存时优先提示人工核对', async t 
  * 预期：挂起卡片带「查看并确认」与「重新核验」；概况显示队列已暂停并指名待人工确认提交。
  * 单号：REQ-20261031-004；来源 auto-commit-pre-dirty-20260913-006.test.mjs#P3（实际收口流程见 batch-agent.test.mjs）。
  */
-test('SC-BATCH-36 收尾挂起卡片与队列暂停通知', async t => {
+test('SC-BATCH-36 收尾挂起卡片与队列暂停通知', async function test_SC_BATCH_36_收尾挂起卡片与队列暂停通知(t) {
   // 输入：装载收尾挂起世界并打开任务面板
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     i_seedDevelopConfirm(fs);
@@ -161,7 +161,7 @@ test('SC-BATCH-36 收尾挂起卡片与队列暂停通知', async t => {
  * 预期：确认记录 resolved；git 账本产生补交提交；挂起卡片退场。
  * 单号：REQ-20261031-004；来源 auto-commit-pre-dirty-20260913-006.test.mjs#P6（回执重试见 batch-agent.test.mjs）。
  */
-test('SC-BATCH-37 确认并继续后挂起退场', async t => {
+test('SC-BATCH-37 确认并继续后挂起退场', async function test_SC_BATCH_37_确认并继续后挂起退场(t) {
   let f;
   // 输入：装载收尾挂起世界（porcelain 随补交提交动态收敛；项目无测试脚本——服务端按声明文件范围核验）
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
@@ -188,7 +188,7 @@ test('SC-BATCH-37 确认并继续后挂起退场', async t => {
  * 预期：面板消息已保持挂起；记录仍 waiting；挂起卡片与队列暂停通知保持。
  * 单号：REQ-20261031-004；来源auto-commit-pre-dirty-20260913-006.test.mjs#P6（面板语义详见 SC-CONFIRM-07）。
  */
-test('SC-BATCH-38 保持挂起队列不恢复', async t => {
+test('SC-BATCH-38 保持挂起队列不恢复', async function test_SC_BATCH_38_保持挂起队列不恢复(t) {
   // 输入：装载收尾挂起世界，面板内保持挂起
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     i_seedDevelopConfirm(fs);
@@ -212,7 +212,7 @@ test('SC-BATCH-38 保持挂起队列不恢复', async t => {
  * 预期：无挂起卡片；概况无「队列已暂停」通知。
  * 单号：REQ-20261031-004；来源 auto-commit-pre-dirty-20260913-006.test.mjs#P4（实际收口流程见 batch-agent.test.mjs）。
  */
-test('SC-BATCH-39 正常收尾无挂起面', async t => {
+test('SC-BATCH-39 正常收尾无挂起面', async function test_SC_BATCH_39_正常收尾无挂起面(t) {
   // 输入：装载无确认记录的运行中批次
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) { i_seedBatch(fs); } }));
   // 预期 1：无挂起卡片

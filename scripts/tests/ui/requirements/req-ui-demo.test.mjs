@@ -30,7 +30,7 @@ async function f_drag(page, id, dx, dy) {
 /** 场景：浏览模式只读与编辑模式拖拽——默认浏览徽标、元素不响应拖拽、保存禁用；开编辑后
  * 徽标与画布进入 editing 态、拖拽生效并记「有未保存调整」。真实浏览器真实指针事件。
  * 单号 REQ-20260928-002（来源 req-20260928-002.test.mjs）。 */
-test('SC-REQ-DEMO-01 浏览只读与编辑拖拽', async t => {
+test('SC-REQ-DEMO-01 浏览只读与编辑拖拽', async function test_SC_REQ_DEMO_01_浏览只读与编辑拖拽(t) {
   // 输入：打开演示页（真实浏览器）
   const f = await i_openBoard(t);
   await f.page.goto(f_demoUrl());
@@ -61,7 +61,7 @@ test('SC-REQ-DEMO-01 浏览只读与编辑拖拽', async t => {
 /** 场景：越界钳制与保存/刷新恢复/还原初始——拖出边界被钳制在画布内；保存写入 localStorage
  * 并清未保存标记；刷新后恢复已存位置并提示来源；恢复初始布局清存储还原位置。
  * 单号 REQ-20260928-002（来源 req-20260928-002.test.mjs）。 */
-test('SC-REQ-DEMO-02 钳制与保存刷新恢复', async t => {
+test('SC-REQ-DEMO-02 钳制与保存刷新恢复', async function test_SC_REQ_DEMO_02_钳制与保存刷新恢复(t) {
   // 输入：打开演示页（大视口消除滚动条——钳制按拖拽时刻画布宽计算，滚动条出现会改变 clientWidth）、开编辑模式
   const f = await i_openBoard(t);
   await f.page.setViewportSize({ width: 1280, height: 1400 });
@@ -110,7 +110,7 @@ test('SC-REQ-DEMO-02 钳制与保存刷新恢复', async t => {
 
 /** 场景：模拟保存失败不谎报——勾选「模拟保存失败」后保存报错（error 样式）、不写存储、
  * 可重试；取消模拟后重试保存成功。 单号 REQ-20260928-002（来源 req-20260928-002.test.mjs）。 */
-test('SC-REQ-DEMO-03 模拟保存失败不谎报', async t => {
+test('SC-REQ-DEMO-03 模拟保存失败不谎报', async function test_SC_REQ_DEMO_03_模拟保存失败不谎报(t) {
   // 输入：打开演示页、开编辑、拖动 cardB、勾选模拟失败
   const f = await i_openBoard(t);
   await f.page.goto(f_demoUrl());
@@ -135,7 +135,7 @@ test('SC-REQ-DEMO-03 模拟保存失败不谎报', async t => {
 /** 场景：四场景状态切换——空态无元素且保存禁用；加载态可模拟完成回正常；失败态可重试；
  * 拖出未保存调整后场景往返标记不丢失、仍可保存。
  * 单号 REQ-20260928-002（来源 req-20260928-002.test.mjs）。 */
-test('SC-REQ-DEMO-04 场景切换与未保存保持', async t => {
+test('SC-REQ-DEMO-04 场景切换与未保存保持', async function test_SC_REQ_DEMO_04_场景切换与未保存保持(t) {
   // 输入：打开演示页、开编辑模式
   const f = await i_openBoard(t);
   await f.page.goto(f_demoUrl());
@@ -174,7 +174,7 @@ test('SC-REQ-DEMO-04 场景切换与未保存保持', async t => {
 /** 场景：演示工件单文件契约（S1/S3 静态面，浏览器不可见部分）——无外链资源与模块依赖、
  * 含条目编号锚点、README 相对链接演示文件且大小合理。真实页面零 http(s) 外链请求由
  * SC-REQ-DEMO-01 的资源账本另证。 单号 REQ-20260928-002（来源 req-20260928-002.test.mjs）。 */
-test('SC-REQ-DEMO-05 演示工件单文件契约', async t => {
+test('SC-REQ-DEMO-05 演示工件单文件契约', async function test_SC_REQ_DEMO_05_演示工件单文件契约(t) {
   // 输入：读入真实演示页源码与条目 README
   const demo = readFileSync(f_DEMO_FILE, 'utf8');
   // 预期 1：单文件——内联 style/script、无外链与模块依赖

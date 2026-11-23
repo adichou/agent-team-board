@@ -11,7 +11,7 @@ import { i_openSettings } from '../../lib/setting_util.mjs';
  * 预期：B 的目标控件与保存按钮可用，保存只绑定 B；A 的迟到响应不覆盖 B 的目标或解除 B 的忙态。
  * 单号：REQ-20261031-004、BUG-20261102-006；来源 settings-factory-completion.mjs。
  */
-test('SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑', async t => {
+test('SC-SETTING-TARGET-01 保存中切项目后目标可独立编辑', async function test_SC_SETTING_TARGET_01_保存中切项目后目标可独立编辑(t) {
   // 输入：【文件】两个已注册的项目；【网络】挂起 A 的目标保存响应；【界面】在 A 选择 App Store 并保存，切换 B 选择并保存目标，再释放 A。
   const second = path.join(i_SCRATCH_ROOT, 'target-second');
   const f = await i_openSettings(t, { seed(fs) {

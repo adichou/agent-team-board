@@ -40,7 +40,7 @@ async function f_approveDefaultDocs(f, extra = []) {
  * 单号 BUG-20260921-005（来源 bug-20260921-005.test.mjs L1-1 页面链路段）。
  * 单号 REQ-20260929-001（来源 req-20260929-001.test.mjs）：无提交条目保留在发布文档关联范围
  *（items 读取时归一为空提交，REQ 编号行与缺陷汇总照常呈现）。 */
-test('SC-BUILD-DOC-PROMPT-01 总结提示词关联范围精简', async t => {
+test('SC-BUILD-DOC-PROMPT-01 总结提示词关联范围精简', async function test_SC_BUILD_DOC_PROMPT_01_总结提示词关联范围精简(t) {
   // 输入：已合并版本关联两 REQ 一 BUG，进入文档与翻译后点 ① AI 总结
   const f = await i_openDocuments(t, { version: { items: [{ itemId: 'REQ-20261001-001' }, { itemId: 'REQ-20261001-002' }, { itemId: 'BUG-20261001-001' }] } });
   await f.page.locator('[data-pf-summary]').click();
@@ -64,7 +64,7 @@ test('SC-BUILD-DOC-PROMPT-01 总结提示词关联范围精简', async t => {
  * 预期：大型计划不逐条携带长标题；空计划不出现需求路径规则或缺陷汇总。
  * 单号：BUG-20260921-005、REQ-20261031-004。
  */
-test('总结提示词在大型计划下保持精简且空范围不编造条目', async t => {
+test('总结提示词在大型计划下保持精简且空范围不编造条目', async function test_总结提示词在大型计划下保持精简且空范围不编造条目(t) {
   // 输入：【文件】341 个长标题条目或空条目计划；【界面】打开 AI 总结提示词。
   const title = '长标题'.repeat(70);
   const items = Array.from({ length: 341 }, (_, i) => ({ itemId: `REQ-20261001-${String(i + 1).padStart(3, '0')}`, title }));
@@ -92,7 +92,7 @@ test('总结提示词在大型计划下保持精简且空范围不编造条目',
  * 预期：总结仅列需求编号并汇总缺陷；翻译不携带条目编号或关联范围。
  * 单号：BUG-20260921-005、BUG-20260923-003、REQ-20261031-004。
  */
-test('Agent 文档任务按任务类型携带关联范围', async t => {
+test('Agent 文档任务按任务类型携带关联范围', async function test_Agent_文档任务按任务类型携带关联范围(t) {
   // 输入：【文件】同时关联需求与缺陷的计划；【界面】审核默认语言文档；【Agent】启动总结和翻译。
   const f = await i_openDocuments(t, { version: { items: [{ itemId: 'REQ-20261001-001' }, { itemId: 'BUG-20261001-002' }] } });
   await f_approveDefaultDocs(f);
@@ -111,7 +111,7 @@ test('Agent 文档任务按任务类型携带关联范围', async t => {
 
 /** 场景：提示词版本号同源——VERSION 带 x.y.z version 字段时总结 / 翻译 / 校对三提示词均取
  * x.y.z，不出现计划编号派生号；无 version 字段的存量计划回退派生号。 单号 BUG-20260928-007（来源 bug-20260928-007.test.mjs）。 */
-test('SC-BUILD-DOC-PROMPT-02 三提示词版本号同源与回退', async t => {
+test('SC-BUILD-DOC-PROMPT-02 三提示词版本号同源与回退', async function test_SC_BUILD_DOC_PROMPT_02_三提示词版本号同源与回退(t) {
   // 输入：VERSION 带 version 1.0.0；点 ① 总结
   const f = await i_openDocuments(t, { version: { version: '1.0.0' } });
   await f.page.locator('[data-pf-summary]').click();
@@ -150,7 +150,7 @@ test('SC-BUILD-DOC-PROMPT-02 三提示词版本号同源与回退', async t => {
  * 预期：带发行号的计划使用发行版本号，存量计划回退计划编号派生号。
  * 单号：BUG-20260928-007、REQ-20261031-004。
  */
-test('Agent 领取三类文档任务时提示词使用发行版本号', async t => {
+test('Agent 领取三类文档任务时提示词使用发行版本号', async function test_Agent_领取三类文档任务时提示词使用发行版本号(t) {
   // 输入：【文件】带发行版本号和不带版本号的已合并计划；【界面】审核默认语言文档；【Agent】启动文档任务。
   const f = await i_openDocuments(t, { version: { version: '1.2.3' } });
   await f_approveDefaultDocs(f);
@@ -168,7 +168,7 @@ test('Agent 领取三类文档任务时提示词使用发行版本号', async t 
 /** 场景：AI 翻译提示词不携带条目单号——无 REQ-/BUG- 编号、无「修复了」汇总、无关联范围节、
  * 无条目说明路径规则；基准全文不内嵌，只给基准 → 目标对应清单并引导自行读盘。
  * 单号 BUG-20260923-003（来源 bug-20260923-003.test.mjs 页面链路段）。 */
-test('SC-BUILD-DOC-PROMPT-03 翻译提示词不带单号', async t => {
+test('SC-BUILD-DOC-PROMPT-03 翻译提示词不带单号', async function test_SC_BUILD_DOC_PROMPT_03_翻译提示词不带单号(t) {
   // 输入：版本关联 REQ/BUG 条目，默认语言过审后点 ④ AI 翻译
   const f = await i_openDocuments(t, { version: { items: [{ itemId: 'REQ-20261001-001' }, { itemId: 'BUG-20261001-002' }] } });
   await f_approveDefaultDocs(f);
@@ -190,7 +190,7 @@ test('SC-BUILD-DOC-PROMPT-03 翻译提示词不带单号', async t => {
 
 /** 场景：AI 翻译文内链接只改目标不改文本——可见链接文本保持基准原文，不把带语言后缀的
  * 文件名写进链接文本（示例随首个剩余语言）。 单号 BUG-20260923-004（来源 bug-20260923-004.test.mjs）。 */
-test('SC-BUILD-DOC-PROMPT-04 翻译链接文本保持基准', async t => {
+test('SC-BUILD-DOC-PROMPT-04 翻译链接文本保持基准', async function test_SC_BUILD_DOC_PROMPT_04_翻译链接文本保持基准(t) {
   // 输入：默认语言过审后点 ④ AI 翻译（语言集 cn,en，示例语言 en）
   const f = await i_openDocuments(t);
   await f_approveDefaultDocs(f);
@@ -211,7 +211,7 @@ test('SC-BUILD-DOC-PROMPT-04 翻译链接文本保持基准', async t => {
  * 预期：两个入口均包含自定义目标文件，按文件并行派发，链接文本规则使用首个目标语言。
  * 单号：BUG-20260923-003、BUG-20260923-004、REQ-20261031-004。
  */
-test('多语言自定义文档翻译提示词按文件派发', async t => {
+test('多语言自定义文档翻译提示词按文件派发', async function test_多语言自定义文档翻译提示词按文件派发(t) {
   // 输入：【文件】中文基准、自定义文档，目标语言为法语和英语；【界面】审核并生成提示词；【Agent】领取翻译任务。
   const f = await i_openDocuments(t, { version: { customDocs: ['MIGRATION'], langs: ['cn', 'fr', 'en'] }, seed(fs) {
     fs.writeFileSync(`${i_PROJECT_ROOT}/MIGRATION.md`, '# MIGRATION\n');
@@ -238,7 +238,7 @@ test('多语言自定义文档翻译提示词按文件派发', async t => {
 
 /** 场景：图片引用语种对齐进翻译与校对提示词——目标一律改写为 <name>_<目标语言>.png 语种
  * 变体；校对核查默认语言图片语种一致性并显式提示交用户确认。 单号 BUG-20260928-003（来源 bug-20260928-003.test.mjs L1 段）。 */
-test('SC-BUILD-DOC-PROMPT-05 图片语种进翻译与校对', async t => {
+test('SC-BUILD-DOC-PROMPT-05 图片语种进翻译与校对', async function test_SC_BUILD_DOC_PROMPT_05_图片语种进翻译与校对(t) {
   // 输入：默认语言过审后点 ④ 翻译与 ③ 校对
   const f = await i_openDocuments(t);
   await f_approveDefaultDocs(f);
@@ -261,7 +261,7 @@ test('SC-BUILD-DOC-PROMPT-05 图片语种进翻译与校对', async t => {
 
 /** 场景：图片改写措辞消歧——「一律改写」明确口径（仅文件名加语种后缀、不改扩展名、不换基名，
  * 存在与否不影响引用改写），旧措辞「不存在则保持基准原引用」不再出现。 单号 BUG-20260928-008（来源 bug-20260928-008.test.mjs）。 */
-test('SC-BUILD-DOC-PROMPT-06 图片改写措辞消歧', async t => {
+test('SC-BUILD-DOC-PROMPT-06 图片改写措辞消歧', async function test_SC_BUILD_DOC_PROMPT_06_图片改写措辞消歧(t) {
   // 输入：默认语言过审后点 ④ 翻译
   const f = await i_openDocuments(t);
   await f_approveDefaultDocs(f);
@@ -278,7 +278,7 @@ test('SC-BUILD-DOC-PROMPT-06 图片改写措辞消歧', async t => {
 
 /** 场景：多语言（cn,en,ja）语言切换行进三提示词——总结约束生成 / 保留、翻译镜像不改写、
  * 校对核查缺失必报，切换行示例随语言集完整互链。 单号 BUG-20260928-009（来源 bug-20260928-009.test.mjs 三提示词段）。 */
-test('SC-BUILD-DOC-PROMPT-07 多语言切换行进三提示词', async t => {
+test('SC-BUILD-DOC-PROMPT-07 多语言切换行进三提示词', async function test_SC_BUILD_DOC_PROMPT_07_多语言切换行进三提示词(t) {
   const switchLine = '[中文](./README.md) | [English](./README_en.md) | [日本語](./README_ja.md)';
   // 输入：语言集 cn,en,ja；点 ① 总结
   const f = await i_openDocuments(t, { version: { langs: ['cn', 'en', 'ja'] } });
@@ -310,7 +310,7 @@ test('SC-BUILD-DOC-PROMPT-07 多语言切换行进三提示词', async t => {
 
 /** 场景：单语言（cn）发布不生成语言切换行——总结不添加并移除旧行、校对免除存在性要求只提示
  * 人工确认移除，旧切换行示例不再出现。 单号 BUG-20260929-002（来源 bug-20260929-002.test.mjs 单语言段）。 */
-test('SC-BUILD-DOC-PROMPT-08 单语言免切换行', async t => {
+test('SC-BUILD-DOC-PROMPT-08 单语言免切换行', async function test_SC_BUILD_DOC_PROMPT_08_单语言免切换行(t) {
   // 输入：语言集仅 cn；点 ① 总结
   const f = await i_openDocuments(t, { version: { langs: ['cn'] } });
   await f.page.locator('[data-pf-summary]').click();
@@ -339,7 +339,7 @@ test('SC-BUILD-DOC-PROMPT-08 单语言免切换行', async t => {
  * 预期：单语言提示移除旧切换行，多语言提示包含按语言顺序指向实际文件名的切换行。
  * 单号：BUG-20260929-002、REQ-20261031-004。
  */
-test('不同语言顺序的总结和校对提示覆盖页面与 Agent', async t => {
+test('不同语言顺序的总结和校对提示覆盖页面与 Agent', async function test_不同语言顺序的总结和校对提示覆盖页面与_Agent(t) {
   // 输入：【文件】不同语言顺序的版本和自定义文档；【界面】启动总结、审核、校对；【Agent】在独立世界启动总结与校对。
   const cases = [
     { langs: ['cn'] }, { langs: ['en'] }, { langs: ['ja'] },
@@ -382,7 +382,7 @@ test('不同语言顺序的总结和校对提示覆盖页面与 Agent', async t 
  * 动作区），经真实页面装载文档步骤自然发起的 publish-plan 请求观测账本断言装配产物
  *（黑盒护栏口径：不直接调用业务 API，读的是页面请求的观测回包）。
  * 单号 BUG-20260928-006（来源 bug-20260928-006.test.mjs L1 段）。 */
-test('SC-BUILD-DOC-PROMPT-09 官网提示词版本号同源', async t => {
+test('SC-BUILD-DOC-PROMPT-09 官网提示词版本号同源', async function test_SC_BUILD_DOC_PROMPT_09_官网提示词版本号同源(t) {
   // 输入：官网配置就绪（homepageRepoRoot），版本带 x.y.z；进入文档步骤触发页面自然装载
   const f = await i_openDocuments(t, { seed: i_seedHomepageData, version: { version: '1.2.3' } });
   // 预期 1：页面自身发起的 publish-plan 装配返回 sitePrompt（配置就绪口径）
@@ -402,7 +402,7 @@ test('SC-BUILD-DOC-PROMPT-09 官网提示词版本号同源', async t => {
  * 版本号与关联范围两次启动前缀逐字一致；计划号/版本号/执行编号/项目路径/条目编号只出现在
  * 运行参数区；回执命令段（占位符形态）与核心写作约束位于静态前缀。（req-20260921-006 T5/T8）
  * 单号 REQ-20260921-006（来源 req-20260921-006.test.mjs）。 */
-test('SC-BUILD-DOC-PROMPT-10 总结提示词静态前缀契约', async t => {
+test('SC-BUILD-DOC-PROMPT-10 总结提示词静态前缀契约', async function test_SC_BUILD_DOC_PROMPT_10_总结提示词静态前缀契约(t) {
   const prefixOf = (text) => {
     const i = text.indexOf('运行参数（');
     assert.ok(i > 0, '提示词应含「运行参数（」运行参数区标记');

@@ -13,7 +13,7 @@ import { i_lane, i_row } from '../../lib/req-selectors.mjs';
 
 /** 场景：任务模块无批量 Commit 面板与入口——模式页签不含 commit 模式，页面无「开始
  * Commit / 批量 Commit」残留文案，无 commit 批次数据请求。 单号 REQ-20260911-010（来源 commit-rollback-20260911-010.test.mjs#R7、R8）。 */
-test('SC-BATCH-COMMIT-01 任务模块无批量Commit面板与入口', async t => {
+test('SC-BATCH-COMMIT-01 任务模块无批量Commit面板与入口', async function test_SC_BATCH_COMMIT_01_任务模块无批量Commit面板与入口(t) {
   // 输入：一个已完成条目（旧「已完成档快捷入口」场景）打开任务模块
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'done' })] }));
   // 预期 1：模式页签恰为 AI 分析 / AI 开发 / AI 总结 / AI 翻译四枚，无 commit 页签
@@ -29,7 +29,7 @@ test('SC-BATCH-COMMIT-01 任务模块无批量Commit面板与入口', async t =>
 
 /** 场景：全局面板不纳入批量 Commit——存量 CMT 账本（未结束 + 损坏 JSON）不产生任务行、不降级
  * 面板，AI 开发批次照常聚合；聚合只读，存量账本逐字节保留。 单号 BUG-20260911-006（来源 global-commit-20260911-006.test.mjs#C1、C2、C3）。 */
-test('SC-BATCH-COMMIT-02 全局面板无commit行且账本只读', async t => {
+test('SC-BATCH-COMMIT-02 全局面板无commit行且账本只读', async function test_SC_BATCH_COMMIT_02_全局面板无commit行且账本只读(t) {
   // 输入：仅存量 CMT 账本（一个 running + 一个损坏 JSON），打开全局面板
   const f = await i_openDevelop(t, i_boardData({ seed(fs) {
     fs.mkdirSync(`${i_BOARD_ROOT}/commits/batches/CMT-20990909-001`, { recursive: true });
@@ -56,7 +56,7 @@ test('SC-BATCH-COMMIT-02 全局面板无commit行且账本只读', async t => {
 
 /** 场景：已完成条目「未提交」徽标——提交状态取数走换源后的 /api/commit/item-status（空索引
  * 口径），行内直显「未提交」，不再请求已回退的批量 Commit 端点。 单号 REQ-20260911-009（来源 commit-rollback-20260911-010.test.mjs#R5、R10）。 单号 BUG-20260910-014（来源 commit-serve-20260910-014.test.mjs#S2）。 */
-test('SC-BATCH-COMMIT-03 已完成条目未提交徽标', async t => {
+test('SC-BATCH-COMMIT-03 已完成条目未提交徽标', async function test_SC_BATCH_COMMIT_03_已完成条目未提交徽标(t) {
   // 输入：一个已完成条目（无账本、无关联提交），打开需求页并切已完成档
   const a = i_item(1, { status: 'done' });
   const f = await i_openBoard(t, i_boardData({ items: [a] }));
@@ -72,7 +72,7 @@ test('SC-BATCH-COMMIT-03 已完成条目未提交徽标', async t => {
 
 /** 场景：已完成条目关联提交短号直显——git 历史中携带条目单号的提交经换源合并后在行内直显
  * 短号（无「已提交」徽标与折叠层）。 单号 REQ-20260911-009（来源 commit-rollback-20260911-010.test.mjs#R5、R10）。 单号 BUG-20260912-003（来源 commit-rollback-20260911-010.test.mjs#R10）。 */
-test('SC-BATCH-COMMIT-04 关联提交短号直显', async t => {
+test('SC-BATCH-COMMIT-04 关联提交短号直显', async function test_SC_BATCH_COMMIT_04_关联提交短号直显(t) {
   // 输入：一个已完成条目 + 工作区文件；制造一条携带单号的关联提交后重载页面取数
   const a = i_item(1, { status: 'done' });
   const f = await i_openBoard(t, i_boardData({ items: [a], seed(fs) {

@@ -7,7 +7,7 @@ import config from '../../../eslint.config.mjs';
  * 输入：【文件】仓库 eslint.config.mjs。
  * 预期：插件存在，hooksDir 接线、UI 启动命令及配置守护均生效。
  * 单号：BUG-20261117-001 */
-test('根配置同时守护命令、页面和 hook 配置', () => {
+test('根配置同时守护命令、页面和 hook 配置', function test_根配置同时守护命令_页面和_hook_配置() {
   assert.ok(config.some(block => block.plugins?.atb), 'plugins.atb 应真实注册');
   const entry = config.find(block => block.rules?.['atb/no-undeclared-entry-in-test']);
   const guard = config.find(block => block.rules?.['atb/no-missing-config-tests']);

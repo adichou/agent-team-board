@@ -308,14 +308,30 @@ export async function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
       continue;
     }
     if (p.startsWith('scripts/tests/') || (itemRel && p.startsWith(`${itemRel}/`) && /\/(test-cases|testcase)\.md$/.test(p))) {
-      groups.tests.push(rec);
-      // 用例级内容：JS 测试文件对比前后用例标题（test()/it() 首参），报告净新增/移除的用例
+      // 用户口径：代码有变更的测试文件一律入统计（用例 +0 −0 = 标题无增减但实现有变更，
+      // 如测试基建调整）；**净变化为零的文件不入统计**——本单内先建后删 / 改后改回的文件
+      // 基线与末态一致，无净可报（关联提交触达 alone 不足入列）；用例级内容为 JS 测试文件的
+      // 前后用例标题（test()/it() 首参）净增减；行级变更（lines，同配置口径含截断）供弹层
+      // 右栏展示全量代码变更点。
+      const lines = f_configLineChanges(
+        existedBefore ? f_fileAt(root, baselineParent, p) : null,
+        existsAfter ? f_fileAt(root, newest, p) : null,
+      );
+      const hasLines = lines.added.length || lines.removed.length || lines.addedOmitted || lines.removedOmitted;
       if (/\.(mjs|cjs|js)$/.test(p)) {
         const beforeTitles = f_testCaseTitles(existedBefore ? f_fileAt(root, baselineParent, p) : null);
         const afterTitles = f_testCaseTitles(existsAfter ? f_fileAt(root, newest, p) : null);
         const added = [...afterTitles].filter((t) => !beforeTitles.has(t));
         const removed = [...beforeTitles].filter((t) => !afterTitles.has(t));
-        if (added.length || removed.length) testsList.push({ path: p, status: rec.status, added, removed });
+        if (added.length || removed.length || hasLines) {
+          groups.tests.push(rec);
+          testsList.push({ path: p, status: rec.status, added, removed, lines });
+        }
+        continue;
+      }
+      if (hasLines) {
+        groups.tests.push(rec);
+        testsList.push({ path: p, status: rec.status, added: [], removed: [], lines });
       }
       continue;
     }
@@ -341,10 +357,19 @@ export async function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
         continue;
       }
     }
-    groups.other.push(rec);
+    // 其它代码变更：行级 diff（弹层右栏展示具体变更内容，用户口径）；净变化为零的文件不入
+    //（同测试分类净口径：本单内先建后删 / 改回无净可报）
+    const otherLines = f_configLineChanges(
+      existedBefore ? f_fileAt(root, baselineParent, p) : null,
+      existsAfter ? f_fileAt(root, newest, p) : null,
+    );
+    if (otherLines.added.length || otherLines.removed.length || otherLines.addedOmitted || otherLines.removedOmitted) {
+      rec.lines = otherLines;
+      groups.other.push(rec);
+    }
   }
 
-  const payload = f_payloadOf({ itemId, commits: commits.length, excluded, groups, apiList, depDetails, entryFields, testsList, configDetails });
+  const payload = f_payloadOf({ root, itemId, commits: commits.length, excluded, groups, apiList, depDetails, entryFields, testsList, configDetails });
   const text = f_reportText({ itemId, commits: commits.length, excluded, groups, apiList, depDetails, entryFields, testsList, payload });
   const reportPath = path.join(itemDir, f_REPORT_NAME);
   if (itemDir) fs.writeFileSync(reportPath, text, 'utf8');
@@ -380,9 +405,11 @@ function f_testCaseTitles(source) {
   return titles;
 }
 
-// 私有：配置文件行级变更（多重集对比）——added/removed 为变化行（与另一版本对账后剩余），
-// 单侧超 f_CONFIG_LINE_CAP 行截断并计入 omitted；解析失败按空集（显式预期失败）。
-const f_CONFIG_LINE_CAP = 40;
+// 私有：文件行级变更（多重集对比，配置与测试文件共用）——added/removed 为变化行（与另一
+// 版本对账后剩余）。截断护栏 f_CONFIG_LINE_CAP 仅防病态体量（整文件重写级大 diff 撑爆
+// payload），常规场景不省略（用户口径：右栏展示全量代码变更点）；解析失败按空集（显式
+// 预期失败）。
+const f_CONFIG_LINE_CAP = 2000;
 function f_configLineChanges(oldText, newText) {
   const oldLines = oldText == null ? [] : String(oldText).split('\n');
   const newLines = newText == null ? [] : String(newText).split('\n');
@@ -414,12 +441,13 @@ function f_configLineChanges(oldText, newText) {
 // 私有：界面弹层数据（dev-changes-json 围栏，随 md 落盘）——前端测试报告第二块据此渲染
 // 聚合摘要行与「详情」弹提示框；结构与 md 各节一一对应。
 // configDetails：配置文件的行级变更（路径 → { added, removed, omitted }），供弹层显示变更内容。
+// 用户口径：其它代码变更与排除的分析/文档轮提交不出现在检视报告（摘要行、md 小节、payload
+// 均不产出；概览的「分析/文档轮 N 条不计入」与开发变更文件计数仍如实呈现）。
 function f_payloadOf({ itemId, commits, excluded, groups, apiList, depDetails, entryFields, testsList = [], configDetails = new Map() }) {
   return {
     itemId,
     commits,
     excluded: excluded.length,
-    excludedCommits: excluded.map((c) => `${c.short} ${c.subject}`),
     config: groups.config.map((r) => ({ path: r.path, status: r.status, ...(configDetails.get(r.path) || { added: [], removed: [], addedOmitted: 0, removedOmitted: 0 }) })),
     deps: {
       files: groups.deps.map((r) => r.path),
@@ -428,11 +456,10 @@ function f_payloadOf({ itemId, commits, excluded, groups, apiList, depDetails, e
       removed: depDetails.filter((d) => d.action === '移除').map((d) => ({ name: d.name, version: d.version, section: d.section })),
     },
     tests: groups.tests.map((r) => {
-      const t = testsList.find((x) => x.path === r.path) || { added: [], removed: [] };
-      return { path: r.path, status: r.status, added: t.added, removed: t.removed };
+      const t = testsList.find((x) => x.path === r.path) || { added: [], removed: [], lines: null };
+      return { path: r.path, status: r.status, added: t.added, removed: t.removed, lines: t.lines };
     }),
     api: apiList.map((x) => ({ path: x.path, status: x.status, external: x.external === true, added: x.added, changed: x.changed, removed: x.removed, removedFile: x.removedFile === true })),
-    other: groups.other.map((r) => r.path),
     entryFields,
   };
 }
@@ -443,9 +470,6 @@ function f_payloadOf({ itemId, commits, excluded, groups, apiList, depDetails, e
 //（界面弹层数据源，前端解析渲染，人类读者可忽略）。
 function f_reportText({ commits, excluded, groups, apiList, depDetails, entryFields, testsList = [], payload }) {
   const lines = [];
-  const f_files = (list) => list.length
-    ? list.map((r) => `- \`${r.path}\``).join('\n')
-    : '- 本轮无';
   lines.push('## 概览');
   lines.push('');
   lines.push(`- 关联提交：${commits + excluded.length} 条（其中分析/文档轮 ${excluded.length} 条不计入本报告）`);
@@ -492,21 +516,14 @@ function f_reportText({ commits, excluded, groups, apiList, depDetails, entryFie
     if (detail.removed.length) parts.push(`删除接口 ${detail.removed.join('、')}`);
     lines.push(`- \`${detail.path}\`：${parts.join('；')} · ${detail.commits.join('、')}${f_apiWarnSuffix(detail)}`);
   }
-  lines.push('');
-  lines.push('## 其它代码变更');
-  lines.push('');
-  lines.push(f_files(groups.other));
-  if (excluded.length) {
-    lines.push('');
-    lines.push('## 排除的分析/文档轮提交');
-    lines.push('');
-    for (const c of excluded) lines.push(`- ${c.short} ${c.subject}`);
-  }
+  // 用户口径：其它代码变更与排除的分析/文档轮提交不出现在检视报告——不设小节
   lines.push('');
   lines.push('## 界面数据');
   lines.push('');
   lines.push('```dev-changes-json');
-  lines.push(JSON.stringify(payload));
+  // 反引号转 \u0060 转义（JSON 合法、解析后原样还原）：payload 内嵌原始代码行（测试夹具含
+  // ``` 围栏）不得截断前端围栏正则——此前未转义导致弹层解析失败回落空态
+  lines.push(JSON.stringify(payload).replace(/`/g, '\\u0060'));
   lines.push('```');
   return `${lines.join('\n')}\n`;
 }

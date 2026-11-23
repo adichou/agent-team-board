@@ -11,7 +11,7 @@ import { i_openDevelop, i_openPane, i_seedBatch, i_readBatchLedger, i_boardData,
 
 /** 场景：任务面板新文案与旧词零出现——AI 开发 / AI 分析两面板说明均为新词口径，页面不出现
  * 「批量开发 / 批量完善」旧词。 单号 REQ-20260913-005（来源 copy-rename-20260913-005.test.mjs#W1a、W1b）。 */
-test('SC-BATCH-WORD-01 面板新文案与旧词零出现', async t => {
+test('SC-BATCH-WORD-01 面板新文案与旧词零出现', async function test_SC_BATCH_WORD_01_面板新文案与旧词零出现(t) {
   // 输入：一个已计划条目，打开 AI 开发面板
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })] }));
   // 预期 1：AI 开发面板可见新词说明
@@ -26,7 +26,7 @@ test('SC-BATCH-WORD-01 面板新文案与旧词零出现', async t => {
 
 /** 场景：存量冻结提示词读取侧归一且账本不回写——旧口径批次的提示词页签按新词展示，账本文件
  * 逐字节保留。 单号 REQ-20260913-005（来源 copy-rename-20260913-005.test.mjs#C2b）。 单号 REQ-20260910-001（来源 prompt-legacy-words-20260910-001.test.mjs#C2）。 */
-test('SC-BATCH-WORD-02 存量提示词归一与账本不回写', async t => {
+test('SC-BATCH-WORD-02 存量提示词归一与账本不回写', async function test_SC_BATCH_WORD_02_存量提示词归一与账本不回写(t) {
   // 输入：种子旧口径提示词的待启动批次，打开 AI 开发面板
   const legacyPrompt = '你是批次调度员，负责批量开发任务；按批冻结的存量提示词正文示例。';
   const f = await i_openDevelop(t, { seed(fs) { i_seedBatch(fs, { status: 'prepared', prompt: legacyPrompt }); } });
@@ -43,7 +43,7 @@ test('SC-BATCH-WORD-02 存量提示词归一与账本不回写', async t => {
 
 /** 场景：开发人员输入移除且启动区保留——AI 开发 / AI 分析启动区均无开发人员输入框与字片段，
  * 启动按钮保留。 单号 REQ-20260910-027（来源 dev-setting-removed-20260910-027.test.mjs#D4、D5、D8）。 */
-test('SC-BATCH-WORD-03 开发人员输入移除且启动区保留', async t => {
+test('SC-BATCH-WORD-03 开发人员输入移除且启动区保留', async function test_SC_BATCH_WORD_03_开发人员输入移除且启动区保留(t) {
   // 输入：一个已计划条目，打开 AI 开发启动区
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })] }));
   // 预期 1：启动区无开发人员输入框，启动按钮保留
@@ -64,7 +64,7 @@ test('SC-BATCH-WORD-03 开发人员输入移除且启动区保留', async t => {
 
 /** 场景：EN 界面词条同步——语言切英文后模式页签为英文新词（AI analysis / AI development）。
  * 单号 REQ-20260913-005（来源 copy-rename-20260913-005.test.mjs#W3）。 单号 REQ-20260911-005（来源 i18n 词典口径）。 */
-test('SC-BATCH-WORD-04 EN界面词条同步', async t => {
+test('SC-BATCH-WORD-04 EN界面词条同步', async function test_SC_BATCH_WORD_04_EN界面词条同步(t) {
   // 输入：打开任务面板后切换英文
   const f = await i_openDevelop(t);
   await f.page.locator('#btnLang').click();

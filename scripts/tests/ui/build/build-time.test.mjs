@@ -9,7 +9,7 @@ import { i_openBoard, i_PROJECT_ROOT, i_BOARD_ROOT, i_boardData, i_item } from '
  * 预期：需求显示月日时分，发布保留年；跨年及显式偏移按本地时间；版本空值/非法显示—；无业务写入。
  * 单号：REQ-20261031-004；来源time-local-fmt.mjs 可见app/build两模块。
  */
-test('SC-BUILD-TIME-01 三时区跨年偏移与空值页面矩阵', async t => {
+test('SC-BUILD-TIME-01 三时区跨年偏移与空值页面矩阵', async function test_SC_BUILD_TIME_01_三时区跨年偏移与空值页面矩阵(t) {
   // 输入：【文件】四种有效时间的需求和版本，版本另有null/缺失/空串/invalid；【浏览器】依次设置上海、洛杉矶和UTC；【界面】重载需求后查看发布列表。
   const dates = ['2026-09-28T09:56:07.000Z', '2026-12-31T23:30:09Z', '2026-01-01T00:30:11Z', '2026-09-28T17:56:07+08:00'];
   const times = {

@@ -26,7 +26,7 @@ function f_files(root, prefix = '') {
  * 预期：允许的文件内容完整保留，所有排除项和符号链接不进入产物。
  * 单号 REQ-20260916-007、REQ-20261031-004。
  */
-test('Agent 对内存插件树执行打包排除规则', async () => {
+test('Agent 对内存插件树执行打包排除规则', async function test_Agent_对内存插件树执行打包排除规则() {
   // 输入：【文件】内存插件树含双宿主清单、技能文件、用户数据、依赖、桌面产物、Git 元数据、日志与覆盖率产物；【Agent】执行 pack。
   liteFs.t_mock({ exclude: ['/atb-test-system-exclusion'] });
   liteProcess.t_mock({ cwd: i_PROJECT_ROOT });
@@ -65,7 +65,7 @@ test('Agent 对内存插件树执行打包排除规则', async () => {
  * 预期：输出包含双宿主清单及完整技能文件，英文说明引用英文图片；排除用户数据、依赖、桌面产物、Git 元数据、日志与覆盖率产物。
  * 单号：REQ-20260916-007、BUG-20260928-008、BUG-20260928-009、REQ-20261031-004。
  */
-test('Agent 打包插件并验证分发内容', async t => {
+test('Agent 打包插件并验证分发内容', async function test_Agent_打包插件并验证分发内容(t) {
   // 输入：【文件】真实插件源码和隔离内存输出目录；【Agent】执行 pack。
   await i_openBoard(t);
   assert.equal(liteFs.existsSync(f_OUTPUT), false, '输出目录开始时应不存在');
@@ -104,7 +104,7 @@ test('Agent 打包插件并验证分发内容', async t => {
  * 预期：命令分别说明非空和插件根内部不可用，原有文件保持不变。
  * 单号：REQ-20260916-007、REQ-20261031-004。
  */
-test('Agent 打包拒绝非空和插件根内的输出目录', async t => {
+test('Agent 打包拒绝非空和插件根内的输出目录', async function test_Agent_打包拒绝非空和插件根内的输出目录(t) {
   // 输入：【文件】内存目录中的已有文件；【Agent】对两个非法目标执行 pack。
   await i_openBoard(t, { seed(fs) { fs.mkdirSync(f_OUTPUT, { recursive: true }); fs.writeFileSync(`${f_OUTPUT}/existing.txt`, '原有内容'); } });
   const nonempty = await f_agent.run(['pack', f_OUTPUT]);

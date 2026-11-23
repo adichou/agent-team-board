@@ -18,7 +18,7 @@ const f_read = (...rel) => readFileSync(path.join(f_REPO_ROOT, ...rel), 'utf8');
 /** 场景：真实页面模块导航结构——顶栏模块页签恰为 需求(status)/发布(build)/任务(runs)/命令(commands)
  * + 末位设置(settings)，无 CI 页签，逐页签切换均无 ci 视图容器。
  * 单号 REQ-20260908-004（来源 revert-ci-board.test.mjs）。 */
-test('SC-SITE-11 模块导航结构与 CI 无残留', async t => {
+test('SC-SITE-11 模块导航结构与 CI 无残留', async function test_SC_SITE_11_模块导航结构与_CI_无残留(t) {
   // 输入：空看板打开真实页面
   const f = await i_openBoard(t);
   // 预期 1：模块页签按序恰为五项，且无 data-view="ci"
@@ -38,7 +38,7 @@ test('SC-SITE-11 模块导航结构与 CI 无残留', async t => {
  * 不存在；app.js 无 ATBCi/ciView/ci 注册；server.mjs 无 CI 路由/自重启/端口持久化/绑定重试
  * 且端口解析保持 ATB_PORT || 8888；style.css 无 .ci- 残留。
  * 单号 REQ-20260908-004（来源 revert-ci-board.test.mjs）。 */
-test('SC-SITE-12 CI 回退资产 absence 契约', async t => {
+test('SC-SITE-12 CI 回退资产 absence 契约', async function test_SC_SITE_12_CI_回退资产_absence_契约(t) {
   // 输入：静态读取 server.mjs / app.js / style.css 与 CI 专属文件路径清单（无页面交互）
   // 预期 1：CI 专属文件已删除
   for (const rel of ['scripts/lib/ci-store.mjs', 'scripts/web/ci.js', 'scripts/tests/ci-board.test.mjs'])

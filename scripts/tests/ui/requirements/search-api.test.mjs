@@ -30,7 +30,7 @@ const f_searchReq = (f, q, proj = i_PROJECT_ROOT) =>
  * 【界面】分别以 req- / REQ- / bug- 回车搜索。预期：条目桶命中集合逐一对应，Bug 单号不混入
  * REQ 片段结果；每行含 type/title/status。
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S2）。 */
-test('SC-SEARCH-01 单号片段跨类型命中大小写不敏感', async t => {
+test('SC-SEARCH-01 单号片段跨类型命中大小写不敏感', async function test_SC_SEARCH_01_单号片段跨类型命中大小写不敏感(t) {
   const f = await i_openReqBoard(t, f_searchSeed([
     i_item(1, { title: '登录页面支持验证码' }),
     i_item(2, { id: 'BUG-20261001-002', type: 'bug', parent: 'REQ-20261001-001', title: '验证码输入框闪烁' }),
@@ -55,7 +55,7 @@ test('SC-SEARCH-01 单号片段跨类型命中大小写不敏感', async t => {
 /** 场景：标题关键词精确命中需求与归属 Bug，无关条目不出现。
  * 输入：【文件】同上种子；【界面】以「验证码」回车搜索。预期：条目桶恰含需求与归属 Bug。
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S3）。 */
-test('SC-SEARCH-02 标题关键词跨类型精确命中', async t => {
+test('SC-SEARCH-02 标题关键词跨类型精确命中', async function test_SC_SEARCH_02_标题关键词跨类型精确命中(t) {
   // 输入：【文件】同上种子；【界面】以「验证码」回车搜索。
   const f = await i_openReqBoard(t, f_searchSeed([
     i_item(1, { title: '登录页面支持验证码' }),
@@ -71,7 +71,7 @@ test('SC-SEARCH-02 标题关键词跨类型精确命中', async t => {
  * 输入：【文件】需求正文与 design.md 各含 ZEBRA-CROSSING；【界面】以关键词回车搜索。
  * 预期：该条目两条文档命中，文档名恰为 README.md 与 design.md，行号为整数、正文含关键词。
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S4）。 */
-test('SC-SEARCH-03 文档双命中结构与行号正文', async t => {
+test('SC-SEARCH-03 文档双命中结构与行号正文', async function test_SC_SEARCH_03_文档双命中结构与行号正文(t) {
   // 输入：【文件】需求正文与 design.md 各含 ZEBRA-CROSSING；【界面】以关键词回车搜索。
   const f = await i_openReqBoard(t, f_searchSeed([
     i_item(1, {
@@ -107,7 +107,7 @@ test('SC-SEARCH-03 文档双命中结构与行号正文', async t => {
  * 输入：【文件】独立 Bug（README 首行 H1 含其单号，正文不含）；【界面】以完整单号回车搜索。
  * 预期：条目桶命中该 Bug，文档桶零命中。
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S5）。 */
-test('SC-SEARCH-04 H1 不算内容命中', async t => {
+test('SC-SEARCH-04 H1 不算内容命中', async function test_SC_SEARCH_04_H1_不算内容命中(t) {
   // 输入：【文件】独立 Bug（README 首行 H1 含其单号，正文不含）；【界面】以完整单号回车搜索。
   const f = await i_openReqBoard(t, f_searchSeed([
     i_item(1, { id: 'BUG-20261001-001', type: 'bug', title: '无关的标题完全不同' }),
@@ -124,7 +124,7 @@ test('SC-SEARCH-04 H1 不算内容命中', async t => {
  * 输入：【文件】空看板；【请求】直调缺失 q、空 q、纯空白 q 三形态。
  * 预期：三个响应均 200 且 items/docs/files 全空。
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S1）。 */
-test('SC-SEARCH-05 缺失与空白 q 三桶为空', async t => {
+test('SC-SEARCH-05 缺失与空白 q 三桶为空', async function test_SC_SEARCH_05_缺失与空白_q_三桶为空(t) {
   // 输入：【文件】空看板；【请求】直调缺失 q、空 q、纯空白 q 三形态。
   const f = await i_openReqBoard(t, i_boardData({ items: [] }));
   const base = `/api/search?project=${encodeURIComponent(i_PROJECT_ROOT)}`;
@@ -140,7 +140,7 @@ test('SC-SEARCH-05 缺失与空白 q 三桶为空', async t => {
  * 【请求】直调 q=logger。预期：命中大写 MJS 与根下 txt（相对路径、size/mtime 字段齐全），
  * 忽略目录零命中。文件桶页面展示未接线（files 视图隐藏），本例为直调后端行为核验。
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S6/S7）。 */
-test('SC-SEARCH-06 文件名大小写命中与忽略目录', async t => {
+test('SC-SEARCH-06 文件名大小写命中与忽略目录', async function test_SC_SEARCH_06_文件名大小写命中与忽略目录(t) {
   // 输入：【文件】src/deep/Logger.MJS、logger-notes.txt 与 node_modules/.git/.hidden 同名文件；  【请求】直调 q=logger。
   const f = await i_openReqBoard(t, i_boardData({ items: [], seed(fs) {
     fs.writeFileSync(`${i_PROJECT_ROOT}/src/app.js`, 'console.log(1)\n');
@@ -172,7 +172,7 @@ test('SC-SEARCH-06 文件名大小写命中与忽略目录', async t => {
  * 输入：【文件】61 个 zzmatch 匹配文件；【请求】直调 q=zzmatch；【界面】同词回车搜索。
  * 预期：直调 files 恰 50 条且 truncated 含 files；页面反馈条出现「仅显示部分结果」提示。
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S8）。 */
-test('SC-SEARCH-07 每类五十条截断与页面提示', async t => {
+test('SC-SEARCH-07 每类五十条截断与页面提示', async function test_SC_SEARCH_07_每类五十条截断与页面提示(t) {
   const f = await i_openReqBoard(t, i_boardData({ items: [], seed(fs) {
     for (let i = 0; i < 61; i++) fs.writeFileSync(`${i_PROJECT_ROOT}/many/zzmatch-${String(i).padStart(2, '0')}.txt`, 'x');
   } }));
@@ -191,7 +191,7 @@ test('SC-SEARCH-07 每类五十条截断与页面提示', async t => {
  * 输入：【文件】/mock/search-raw 下 solo-file.md（无看板骨架）；【请求】直调带该 project。
  * 预期：200 且 items/docs 空、files 命中 solo-file.md。
  * 单号：REQ-20260906-015（来源 search-api.test.mjs S9）。 */
-test('SC-SEARCH-08 未初始化项目仅文件桶可搜', async t => {
+test('SC-SEARCH-08 未初始化项目仅文件桶可搜', async function test_SC_SEARCH_08_未初始化项目仅文件桶可搜(t) {
   // 输入：【文件】/mock/search-raw 下 solo-file.md（无看板骨架）；【请求】直调带该 project。
   const f = await i_openReqBoard(t, i_boardData({ items: [], seed(fs) {
     fs.writeFileSync(`${f_RAW_PROJECT}/sub/keep.txt`, 'x');

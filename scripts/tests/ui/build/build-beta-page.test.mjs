@@ -47,7 +47,7 @@ async function f_openBetaTab(t, version) {
 /** 场景：能力预检失败指引首屏——缺失能力逐项标注「可经 ASC API 自动启用 / 需人工处理」，
  * 一键修复入口可见，人工路径说明与「查看原始错误详情」折叠区在位（展开见原始错误）。
  * 单号 REQ-20260930-002（来源 req-20260930-002.test.mjs）。 */
-test('SC-BUILD-BP-01 能力预检失败指引首屏', async t => {
+test('SC-BUILD-BP-01 能力预检失败指引首屏', async function test_SC_BUILD_BP_01_能力预检失败指引首屏(t) {
   // 输入：内测失败（能力预检 failed）版本进入内测页签
   const { f, pane } = await f_openBetaTab(t, f_CAP_FAILED);
   // 预期 1：指引首屏标题与两项能力分组标注
@@ -71,7 +71,7 @@ test('SC-BUILD-BP-01 能力预检失败指引首屏', async t => {
 /** 场景：一键修复二次确认门槛（页画面）——点击修复先出确认弹窗（警示文案 + 仅白名单内
  * 可修复能力清单），取消关闭且零修复请求（无确认不发生账号变更）。
  * 单号 REQ-20260930-002（来源 req-20260930-002.test.mjs）。 */
-test('SC-BUILD-BP-02 一键修复确认门槛取消零执行', async t => {
+test('SC-BUILD-BP-02 一键修复确认门槛取消零执行', async function test_SC_BUILD_BP_02_一键修复确认门槛取消零执行(t) {
   // 输入：进入内测页签，点击一键修复
   const { f, pane } = await f_openBetaTab(t, f_CAP_FAILED);
   await pane.locator('[data-beta-fixcap]').click();

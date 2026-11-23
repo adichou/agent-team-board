@@ -96,7 +96,7 @@ const f_waitDone = (f, root, expect_ = {}) => expect.poll(() => {
  * 预期：- 首个 run 为最旧 Bug，两条 planned 按最旧序各得一 run
  *       - 依赖项与 submitted 零 run；waiting=deps-blocked 且 count=1
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D1）；REQ-20260908-010。 */
-test('SC-DISPATCH-21 选单最旧优先与依赖排除', async t => {
+test('SC-DISPATCH-21 选单最旧优先与依赖排除', async function test_SC_DISPATCH_21_选单最旧优先与依赖排除(t) {
   // 输入：【文件】独立根内最旧 Bug、需求、依赖未满足需求（policies 指向前置）、submitted 各一条；  【命令】worker 认领并上报；【界面】开启派发等两项跑完。
   i_installDispatchHook();
   const root = i_newDispatchRoot();
@@ -131,7 +131,7 @@ test('SC-DISPATCH-21 选单最旧优先与依赖排除', async t => {
  * 输入：【文件】accepted 条目（未计划）；【命令】worker 认领并上报；【界面】开启派发观察等待，
  * 切需求视图勾选条目移入计划。预期：空队列期间零运行记录；置计划后 run 创建并上报成功。
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D2）；REQ-20260908-010。 */
-test('SC-DISPATCH-22 空队列不调模型与后置计划实时领取', async t => {
+test('SC-DISPATCH-22 空队列不调模型与后置计划实时领取', async function test_SC_DISPATCH_22_空队列不调模型与后置计划实时领取(t) {
   i_installDispatchHook();
   const root = i_newDispatchRoot();
   const cli = `codex-w-${root.slice(-2)}`;
@@ -165,7 +165,7 @@ test('SC-DISPATCH-22 空队列不调模型与后置计划实时领取', async t 
  * 预期：两 run reported 且 threadId 互异；条目 in-progress + owner=单号 + agentCompletedAt；
  * 项目锁不留存。
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D3）。 */
-test('SC-DISPATCH-23 连续多项独立会话与上报释放锁', async t => {
+test('SC-DISPATCH-23 连续多项独立会话与上报释放锁', async function test_SC_DISPATCH_23_连续多项独立会话与上报释放锁(t) {
   // 输入：【文件】两条已计划；【命令】worker 认领并上报；【界面】开启派发等两项完成。
   i_installDispatchHook();
   const root = i_newDispatchRoot();
@@ -199,7 +199,7 @@ test('SC-DISPATCH-23 连续多项独立会话与上报释放锁', async t => {
  * resumeThreadId 等于已记录会话 ID。输入：【命令】worker 首轮不认领只退出，续跑轮认领上报。
  * 预期：run=reported、attempts 两轮、第二轮 kind=resume 且绑定原会话、条目有上报标记。
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D4）。 */
-test('SC-DISPATCH-24 未上报续跑绑定原会话后上报', async t => {
+test('SC-DISPATCH-24 未上报续跑绑定原会话后上报', async function test_SC_DISPATCH_24_未上报续跑绑定原会话后上报(t) {
   // 输入：【命令】worker 首轮不认领只退出，续跑轮认领上报。
   i_installDispatchHook();
   const root = i_newDispatchRoot();
@@ -226,7 +226,7 @@ test('SC-DISPATCH-24 未上报续跑绑定原会话后上报', async t => {
  * 同条目不得重复派发新 run。输入：【命令】worker 恒不认领只退出。
  * 预期：attempts=3、blocked、原因口径、等待后 run 总数仍 1。
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D5）。 */
-test('SC-DISPATCH-25 续跑上限转 blocked', async t => {
+test('SC-DISPATCH-25 续跑上限转 blocked', async function test_SC_DISPATCH_25_续跑上限转_blocked(t) {
   // 输入：【命令】worker 恒不认领只退出。
   i_installDispatchHook();
   const root = i_newDispatchRoot();
@@ -253,7 +253,7 @@ test('SC-DISPATCH-25 续跑上限转 blocked', async t => {
  * 输入：【文件】两条已计划；【命令】worker 挂起至放行后认领上报；【界面】当前执行在途时关闭
  * 开关再放行。预期：当前 run 上报收尾；第二条不得被领取（run 总数 1、第二条保持已计划）。
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D6）。 */
-test('SC-DISPATCH-26 关闭开关只停领取当前继续', async t => {
+test('SC-DISPATCH-26 关闭开关只停领取当前继续', async function test_SC_DISPATCH_26_关闭开关只停领取当前继续(t) {
   i_installDispatchHook();
   const root = i_newDispatchRoot();
   const cli = `codex-w-${root.slice(-2)}`;
@@ -281,7 +281,7 @@ test('SC-DISPATCH-26 关闭开关只停领取当前继续', async t => {
  * 预期：- cancelRequested 落账 → interrupted/user-stop → 锁释放
  *       - attempt 记 pid 与 SIGINT；同条目不得复活新 run
  * 单号：REQ-20260906-003（来源 scheduler.test.mjs D7）。 */
-test('SC-DISPATCH-27 停止当前确认回收', async t => {
+test('SC-DISPATCH-27 停止当前确认回收', async function test_SC_DISPATCH_27_停止当前确认回收(t) {
   i_installDispatchHook();
   const root = i_newDispatchRoot();
   const cli = `codex-w-${root.slice(-2)}`;

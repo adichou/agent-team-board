@@ -36,7 +36,7 @@ async function f_openBetaTab(t, version) {
 
 /** 场景：内测页签不渲染 What's New 区域与手动同步入口（BUG-20260930-008 删除口径），版本号/
  * 构建号只读事实行与「推送到 TestFlight」主入口保留（未推送态）。 单号 BUG-20260930-008（来源 bug-20260930-008.test.mjs）。 */
-test('SC-BUILD-BETA-01 内测页签布局与 What 移除', async t => {
+test('SC-BUILD-BETA-01 内测页签布局与 What 移除', async function test_SC_BUILD_BETA_01_内测页签布局与_What_移除(t) {
   // 输入：未推送版本进入内测页签
   const { f, pane } = await f_openBetaTab(t, f_IDLE);
   // 预期 1：What's New 展示区整体不存在——容器、标题行、同步状态与摘要引用均不渲染
@@ -58,7 +58,7 @@ test('SC-BUILD-BETA-01 内测页签布局与 What 移除', async t => {
 /** 场景：内测中版本的内测页签——任务卡徽标与主按钮（内测完成/重新上传新构建）保留，下一步
  * 指引（到 TestFlight 把构建加入测试组）与版本号/构建号只读事实行照常渲染，What's New 区仍不
  * 渲染（服务端自动同步静默进行）。 单号 BUG-20260930-008（来源 bug-20260930-008.test.mjs）。 */
-test('SC-BUILD-BETA-02 内测中版本指引与事实行', async t => {
+test('SC-BUILD-BETA-02 内测中版本指引与事实行', async function test_SC_BUILD_BETA_02_内测中版本指引与事实行(t) {
   // 输入：内测中版本（status=testing、构建号 168）进入内测页签
   const { f, pane } = await f_openBetaTab(t, f_TESTING);
   // 预期 1：What's New 区与手动同步入口在运行态同样不渲染

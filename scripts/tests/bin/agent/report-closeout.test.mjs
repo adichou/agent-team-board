@@ -28,7 +28,7 @@ const f_manualRun = (f) => JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_R
  *       - 本单代码/测试/条目文档入库，认领前脏文件不卷入；manual-<ID> run reported + autoCommit committed
  *       - 重复 report：报告补交新提交，实现/测试不重复提交。
  * 单号：BUG-20260915-007（来源 to-do/bug-report-closeout-20260915-007.test.mjs A/B）。 */
-test('SC-AGENT-05 手动收口：3 组归因提交与幂等补交', async t => {
+test('SC-AGENT-05 手动收口：3 组归因提交与幂等补交', async function test_SC_AGENT_05_手动收口_3_组归因提交与幂等补交(t) {
   const f = await i_openBoard(t, {
     gitChanges: [' M other-task.txt'],
     seed(fs) {

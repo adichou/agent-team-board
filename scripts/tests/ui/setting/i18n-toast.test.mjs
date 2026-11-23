@@ -16,7 +16,7 @@ import { i_SEL } from '../../lib/req-selectors.mjs';
  * 预期：toast 消息跨约两个轮询周期逐字不变；「撤销」按钮仍在。
  * 单号 REQ-20261031-004；单号 BUG-20260912-004（来源 bug-toast-i18n-selfmatch-20260912-004.test.mjs#B2、B3、B5）。
  */
-test('SC-SETTING-19 操作 toast 轮询重翻幂等不叠字', async t => {
+test('SC-SETTING-19 操作 toast 轮询重翻幂等不叠字', async function test_SC_SETTING_19_操作_toast_轮询重翻幂等不叠字(t) {
   // 输入：一个待接受条目 REQ-20261001-001，点卡片「接受」
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await f.page.locator('#reqList').getByRole('button', { name: `接受 ${a.id}`, exact: true }).click();
@@ -44,7 +44,7 @@ test('SC-SETTING-19 操作 toast 轮询重翻幂等不叠字', async t => {
  * 预期：en 文案「✓ <单号> accepted」稳定不变形；切回中文还原「✓ <单号> 已接受」。
  * 单号 REQ-20261031-004；单号 BUG-20260912-004（来源 bug-toast-i18n-selfmatch-20260912-004.test.mjs#B4、B6）。
  */
-test('SC-SETTING-20 toast 中英往返与 en 重翻幂等', async t => {
+test('SC-SETTING-20 toast 中英往返与 en 重翻幂等', async function test_SC_SETTING_20_toast_中英往返与_en_重翻幂等(t) {
   // 输入：接受产生 toast 后切换顶栏语言按钮
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await f.page.locator('#reqList').getByRole('button', { name: `接受 ${a.id}`, exact: true }).click();

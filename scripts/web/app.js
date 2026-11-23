@@ -226,9 +226,9 @@ function f_toast(msg, isErr = false, action = null) {
 // 导致整页卡死、轮询停摆。uiConfirm 是异步页面内自绘对话框：返回 Promise<boolean>，
 // 不阻塞事件循环；样式复用 .modal-wrap / .modal / .modal-foot / .btn。
 let confirmActive = null; // 未决确认的收尾函数：同屏互斥，后来者自动取消旧框
-// 代码评审生成中条目（REQ-20261031-001）：忙态进模块级状态——生成期间主轮询会整体重建
+// 代码检视生成中条目（REQ-20261031-001）：忙态进模块级状态——生成期间主轮询会整体重建
 // 抽屉（留痕提交落库 → 提交状态签名变化），忙态只挂在按钮节点上会被重建冲掉，看起来像
-// 提前完成；按条目记录，重建后的按钮渲染据此恢复「评审中…」禁用态。
+// 提前完成；按条目记录，重建后的按钮渲染据此恢复「检视中…」禁用态。
 const reportGenBusy = new Set();
 function f_uiConfirm({ title, message = '', confirmText = '确定', cancelText = '取消', danger = false } = {}) {
   return new Promise((resolve) => {
@@ -2116,7 +2116,7 @@ function f_renderDrawer() {
         ${f_drawerNavBtn('prev', f_applicationActions().drawerNeighbors().prev)}
         <div class="drawer-actions-center">
           ${im.developing && it.agentCompletedAt // REQ-20261031-001：测试报告按钮仅待测试条目（开发中且 Agent 已上报）出现
-            ? `<button type="button" class="btn accent" data-report-gen${reportGenBusy.has(it.id) ? ' disabled' : ''} title="代码评审（生成评审报告：用例统计 + 覆盖率 + 代码变更）">${reportGenBusy.has(it.id) ? '评审中…' : '代码评审'}</button>`
+            ? `<button type="button" class="btn accent" data-report-gen${reportGenBusy.has(it.id) ? ' disabled' : ''} title="代码检视（生成评审报告：用例统计 + 覆盖率 + 代码变更）">${reportGenBusy.has(it.id) ? '检视中…' : '代码检视'}</button>`
             : ''}
           ${f_drawerActionsButtonHtml(it) || '<span class="muted" style="font-size:12px">—</span>'}
           <span class="drawer-nav-pos">${f_applicationActions().drawerNeighbors().idx + 1} / ${f_applicationActions().drawerNeighbors().total}</span>
@@ -2176,17 +2176,17 @@ function f_renderDrawer() {
     b.addEventListener('click', () => f_applicationActions().app.gotoRuns('refine'));
   }
   f_bindBatchSettings(drawer, it);
-  // REQ-20261031-001：基本信息「测试」按钮——一键生成测试报告（开发代码变更 + 覆盖率），
-  // 完成后切到「代码评审」页签（仅当仍停留本条目详情——生成耗时长，中途可能已切换条目）。
+  // REQ-20261031-001：基本信息「代码检视」按钮——一键生成测试报告（开发代码变更 + 覆盖率），
+  // 完成后切到「代码检视」页签（仅当仍停留本条目详情——生成耗时长，中途可能已切换条目）。
   // 忙态进 reportGenBusy 模块状态：生成期间主轮询（留痕提交 → 提交状态签名变化）会整体重建
   // 抽屉，忙态只写在按钮节点上会被重建冲掉，用户误以为提前完成；重建后的按钮按 reportGenBusy
-  // 渲染恢复「评审中…」禁用态，收尾经实时查询更新活按钮（闭包内旧节点可能已脱离文档）。
+  // 渲染恢复「检视中…」禁用态，收尾经实时查询更新活按钮（闭包内旧节点可能已脱离文档）。
   drawer.querySelector('[data-report-gen]')?.addEventListener('click', async () => {
     if (reportGenBusy.has(it.id)) return; // 生成中防重复点击（忙态随抽屉重建保留）
     reportGenBusy.add(it.id);
     const f_setBusy = (on) => {
       const live = f_$('#drawer')?.querySelector('[data-report-gen]');
-      if (live && state.drawer.id === it.id) { live.disabled = on; live.textContent = on ? '评审中…' : '代码评审'; }
+      if (live && state.drawer.id === it.id) { live.disabled = on; live.textContent = on ? '检视中…' : '代码检视'; }
     };
     f_setBusy(true);
     try {
@@ -4481,21 +4481,24 @@ function f_showUiDemoFrame(url) {
 //（复用文档页签渲染管线，含 md-rich 增强）或显示空态指引，头部「生成覆盖率报告」工具栏由
 // case-ref 增强层挂载；不走文档缓存，重新生成后重读重渲染。restoreScroll 为抽屉重建前
 // 滚动位置（renderDrawer 传入）：报告异步渲染，装载完成后恢复，重建不把视图拽回顶部。
-// REQ-20261031-001：页签升级为「评审报告」两块——第一块测试用例评审（先统计、后覆盖率
-// 情况，沿用覆盖率报告展示），第二块代码变更评审（dev-changes.md，基本信息「代码评审」
-// 按钮生成；按文档端点读取，未生成给空态指引）。两块均为可折叠 details（默认展开）。
+// REQ-20261031-001：页签升级为「检视报告」两块——顶部为报告生成时间（dev-changes.md 的
+// mtime，随关键代码变更块装载回填；未生成不显示），第一块关键代码变更（dev-changes.md，
+// 基本信息「代码检视」按钮生成；按文档端点读取，未生成给空态指引），第二块测试用例覆盖率
+//（先统计、后未覆盖行清单，沿用覆盖率报告展示；用户口径：两块换位，关键代码变更在上）。
+// 两块平铺不折叠（用户口径去掉折叠显示），块头为一级标题行（h1 + 行内操作按钮）。
 function f_renderCoveragePane(restoreScroll = 0) {
   const view = f_$('#docView');
   if (!view) return;
   view.innerHTML = `
-    <details class="report-block" data-report-block="runs" open>
-      <summary>测试用例评审</summary>
+    <p class="report-meta muted" data-report-meta></p>
+    <section class="report-block" data-report-block="changes">
+      <div class="block-head"><h1>关键代码变更</h1></div>
+      <div class="block-body" data-report-changes-host><p class="muted" data-dev-changes-loading="1">正在加载关键代码变更…</p></div>
+    </section>
+    <section class="report-block" data-report-block="runs">
+      <div class="block-head"><h1>测试用例覆盖率</h1><button type="button" class="btn small" data-copy-uncovered title="复制全部未覆盖文件及行号">复制</button></div>
       <div class="block-body" data-report-runs-host></div>
-    </details>
-    <details class="report-block" data-report-block="changes" open>
-      <summary>代码变更评审</summary>
-      <div class="block-body" data-report-changes-host><p class="muted" data-dev-changes-loading="1">正在加载代码变更评审…</p></div>
-    </details>`;
+    </section>`;
   const runsHost = view.querySelector('[data-report-runs-host]');
   globalThis.ATBCaseRef?.enhanceCoverage(runsHost, {
     project: state.project,
@@ -4503,65 +4506,133 @@ function f_renderCoveragePane(restoreScroll = 0) {
     restoreScroll,
     renderMarkdown(target, text) {
       target.innerHTML = f_renderMd(text);
+      // 二级标题「用例统计」「覆盖率」不在页签展示（用户口径）：块标题已表意、统计项自带
+      // 标签。仅展示层去掉——md 工件保留这两个标题以自成文档（文字与 case-coverage.mjs 的
+      // f_reportText 小节名一致）；「标准错误输出」标题保留。
+      for (const h of target.querySelectorAll('h2')) {
+        if (/^(用例统计|覆盖率)$/.test(h.textContent.trim())) h.remove();
+      }
+      // 列表改为普通行（用户口径）：报告里的无序列表不按列表渲染——各项去掉「：」后以「 · 」
+      // 连成一行（用例统计一行、本单新增行覆盖一行）。仅展示层转换，md 工件保留列表。
+      for (const ul of target.querySelectorAll('ul')) {
+        const line = document.createElement('p');
+        line.className = 'report-line';
+        line.textContent = [...ul.querySelectorAll(':scope > li')]
+          .map((li) => li.textContent.trim().replace(/：\s*/, ' '))
+          .join(' · ');
+        ul.replaceWith(line);
+      }
       globalThis.ATBMdRich?.enhance(target);
     },
+  });
+  // 「复制」按钮（用户口径）：解析覆盖率表的「文件 | 未覆盖行」两列行，拼「路径: 行号」清单
+  view.querySelector('[data-copy-uncovered]')?.addEventListener('click', async () => {
+    const rows = [...view.querySelectorAll('[data-report-block="runs"] pre')]
+      .flatMap((pre) => pre.textContent.split('\n'))
+      .filter((l) => l.includes('|'))
+      .map((l) => l.split('|').map((c) => c.trim()))
+      .filter((cells) => cells.length >= 2 && /^#\s+\S/.test(cells[0]) && cells[0] !== '# file' && /\d/.test(cells[cells.length - 1]) && !/^-+$/.test(cells[cells.length - 1]));
+    if (!rows.length) {
+      f_toast('无未覆盖行可复制', true);
+      return;
+    }
+    const ok = await f_copyPlain(rows.map((cells) => `${cells[0].replace(/^#\s+/, '')}: ${cells[cells.length - 1]}`).join('\n'));
+    f_toast(ok ? `已复制 ${rows.length} 个文件的未覆盖行，可粘贴给 Agent 进一步处理` : '复制失败', !ok);
   });
   f_loadDevChangesPane(view.querySelector('[data-report-changes-host]'), restoreScroll);
 }
 
 // REQ-20261031-001：开发代码变更块装载——读 dev-changes.md，解析末尾 dev-changes-json 围栏，
 // 渲染聚合摘要行（分类 · 数量 + 「详情」弹提示框展示变更内容）；未生成给空态指引。
-// restoreScroll：两块异步渲染存在时序差，本块渲染落定后再做一次抽屉保位。
+// restoreScroll：两块异步渲染存在时序差；本块位于上方，其高度会影响下方覆盖率块的滚动
+// 位置，故本块渲染落定后再做一次抽屉保位。
 async function f_loadDevChangesPane(host, restoreScroll = 0) {
   if (!host) return;
   const q = new URLSearchParams({ project: state.project || '' });
   let content = null;
+  let mtime = null;
   try {
     const r = await fetch(`/api/item/${encodeURIComponent(state.drawer.id)}/doc/dev-changes.md?${q}`, { cache: 'no-store' });
     if (r.ok) {
       const body = await r.json().catch(() => ({}));
       content = typeof body.content === 'string' ? body.content : null;
+      mtime = typeof body.mtime === 'string' ? body.mtime : null;
     }
   } catch (error) {
     content = null; // 显式预期失败：读取异常按未生成处理，页面回退到空态指引
   }
   if (!host.isConnected) return;
+  // 顶部生成时间行（用户口径）：报告工件每次生成重写，mtime 即最近一次检视生成时刻
+  const metaHost = host.closest('#docView')?.querySelector('[data-report-meta]');
+  if (metaHost) metaHost.textContent = mtime ? `检视报告生成时间：${f_fmtTime(mtime)}` : '';
   const fence = content == null ? null : /```dev-changes-json[ \t]*\n([\s\S]*?)```/.exec(content);
   let payload = null;
   if (fence) { try { payload = JSON.parse(fence[1]); } catch (error) { payload = null; } }
   if (!payload) {
-    host.innerHTML = '<p class="muted" data-dev-changes-empty="1">尚未生成开发代码变更，点击基本信息「测试」按钮生成。</p>';
+    host.innerHTML = '<p class="muted" data-dev-changes-empty="1">尚未生成开发代码变更，点击基本信息「代码检视」按钮生成。</p>';
   } else {
     const f_cat = (label, count, lines, groups = null, notice = '') => ({ label, count, lines: lines.filter(Boolean), groups, notice });
     // 私有：测试用例变更左右两栏条目（同配置弹层）——左栏按文件净状态三组（A/M/D）列测试
-    // 文件（次文本为彩色用例计数 +N −M），右栏为选中文件的用例标题增删（绿增/红删）；修改
-    // 组无标题变化时给「（用例标题无变化）」注，新增/删除组给「（无用例标题变更）」注
-    //（删除多为工具文件或本单内先建后删，无标题对比意义）；旧围栏无 status 按修改归组。
+    // 文件（次文本为彩色用例计数 +N −M，零计数行标注「标题无变化·实现有变更」——代码有变更
+    // 的测试文件一律入统计，用户口径），右栏为选中文件的全量代码变更点（行级 diff：+ 绿 /
+    // − 红 / 截断省略，用户口径），旧围栏无 lines 字段回退用例标题行；无行变更时给
+    // 「实现有变更」空态注；旧围栏无 status 按修改归组。
     const f_testsSplit = (list) => ({
       titles: { A: '新增', M: '修改', D: '删除' },
-      items: list.map((t) => ({
-        label: t.path,
-        status: t.status || 'M',
-        subHtml: `（<span class="case-tips-cadd">+${t.added.length}</span> <span class="case-tips-cdel">−${t.removed.length}</span>）`,
-        rows: [
+      collapsed: ['A'], // 新增用例无需特意检视，默认折叠；修改/删除（可能放宽断言/删用例）保持展开
+      items: list.map((t) => {
+        const hasDiff = t.added.length || t.removed.length;
+        // 双计数（用户口径）：用例条数（橙，本分类语义）+ 代码行数（绿/红，与右栏 diff 对齐）；
+        // 旧围栏无 lines 字段时仅用例计数
+        const lineCounts = t.lines
+          ? ` · 行 <span class="case-tips-cadd">+${t.lines.added.length + t.lines.addedOmitted}</span> <span class="case-tips-cdel">−${t.lines.removed.length + t.lines.removedOmitted}</span>`
+          : '';
+        const counts = `（<span class="case-tips-count mid">用例 +${t.added.length} −${t.removed.length}</span>${lineCounts}）`;
+        const rows = t.lines ? [
+          ...t.lines.added.map((l) => ({ kind: 'add', text: l })),
+          ...t.lines.removed.map((l) => ({ kind: 'del', text: l })),
+          ...(t.lines.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${t.lines.addedOmitted} 行省略）` }] : []),
+          ...(t.lines.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${t.lines.removedOmitted} 行省略）` }] : []),
+        ] : [
           ...t.added.map((n) => ({ kind: 'add', text: n })),
           ...t.removed.map((n) => ({ kind: 'del', text: n })),
-        ],
-        emptyNote: (t.status || 'M') === 'M' ? '（用例标题无变化）' : '（无用例标题变更）',
-        copyTitle: `【测试用例变更】${t.path} （+${t.added.length} −${t.removed.length}）`,
-        copyLines: [...t.added.map((n) => `+ ${n}`), ...t.removed.map((n) => `− ${n}`)],
-      })),
+        ];
+        return {
+          label: t.path,
+          status: t.status || 'M',
+          subHtml: hasDiff ? counts : `${counts}<span class="muted"> 标题无变化·实现有变更</span>`,
+          rows,
+          emptyNote: (t.status || 'M') === 'M' ? '（用例标题无变化，实现有变更）' : '（无用例标题变更，实现有变更）',
+          copyTitle: `【测试用例变更】${t.path}（用例 +${t.added.length} −${t.removed.length}${t.lines ? ` · 行 +${t.lines.added.length + t.lines.addedOmitted} −${t.lines.removed.length + t.lines.removedOmitted}` : ''}）`,
+          copyLines: rows.map((r) => (r.kind === 'add' ? `+ ${r.text}` : r.kind === 'del' ? `− ${r.text}` : r.text)),
+        };
+      }),
     });
-    // 私有：公开接口按导出（函数/变量）粒度三组拆分——修改 = 同名导出声明片段前后不同。
-    // ⚠ 提示按动作 × 入口定义配置（external）判定：新增不在入口集合（external === false）
-    // → 非外部接口定义（新增对外面应入入口或加内部前缀）；修改/删除在入口集合 → 外部接口
-    // 变更（影响调用方）；入口内正常新增与入口外内部改动不提示，入口外删除不入删除组。
-    // 旧围栏无 external 字段视为在入口集合（新增不误报）。
-    const f_apiGroups = (list) => [
-      { title: '新增接口', lines: list.flatMap((x) => x.added.map((n) => `- ${n}（${x.path}）${x.external === false ? ' ⚠ 非外部接口定义' : ''}`)) },
-      { title: '修改接口', lines: list.flatMap((x) => (x.changed || []).map((n) => `- ${n}（${x.path}）${x.external !== false ? ' ⚠ 外部接口变更' : ''}`)) },
-      { title: '删除接口', lines: list.flatMap((x) => (x.external === false ? [] : x.removed).map((n) => `- ${n}（${x.path}） ⚠ 外部接口变更`)) },
-    ];
+    // 私有：公开接口变更左右两栏（同配置弹层，用户口径）——左栏按文件净状态三组列文件
+    //（次文本为彩色接口计数 新增 N 绿 · 修改 M 橙 · 删除 K 红），右栏为选中文件的接口明细
+    // dv 行：新增 + 绿 / 删除 − 红 / 修改 ± 灰注；⚠ 徽标按动作 × 入口定义（external）判定——
+    // 新增不在入口集合 → 非外部接口定义；修改/删除在入口集合 → 外部接口变更（影响调用方）；
+    // 入口外删除不入右栏。旧围栏无 external 字段视为在入口集合（新增不误报）。
+    const f_apiSplit = (list) => ({
+      titles: { A: '新增', M: '修改', D: '删除' },
+      items: list.map((x) => {
+        const added = x.added || [], changed = x.changed || [], removed = x.external === false ? [] : x.removed;
+        const rows = [
+          ...added.map((n) => ({ kind: 'add', text: n, flag: x.external === false ? '非外部接口定义' : '' })),
+          ...changed.map((n) => ({ kind: 'note', text: n, flag: x.external !== false ? '外部接口变更' : '' })),
+          ...removed.map((n) => ({ kind: 'del', text: n, flag: '外部接口变更' })),
+        ];
+        return {
+          label: x.path,
+          status: x.status || 'M',
+          subHtml: `（<span class="case-tips-cadd">新增 ${added.length}</span> · <span class="case-tips-count mid">修改 ${changed.length}</span> · <span class="case-tips-cdel">删除 ${removed.length}</span>）`,
+          rows,
+          emptyNote: '（无接口变更明细）',
+          copyTitle: `【公开接口变更】${x.path}（新增 ${added.length} · 修改 ${changed.length} · 删除 ${removed.length}）`,
+          copyLines: rows.map((r) => `${r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : '±'} ${r.text}${r.flag ? ` ⚠ ${r.flag}` : ''}`),
+        };
+      }),
+    });
     const f_apiCount = (list, key) => list.reduce((s, x) => s + (x[key] || []).length, 0);
     const f_apiDelCount = (list) => list.reduce((s, x) => s + (x.external === false ? 0 : x.removed.length), 0);
     // 汇总警示：入口外新增 + 入口内修改/删除两段分列，均非零才成句
@@ -4624,12 +4695,15 @@ async function f_loadDevChangesPane(host, restoreScroll = 0) {
         f_depsItem(deps),
       ].filter(Boolean),
     });
+    // 摘要行统计口径统一（用户口径）：按文件净状态 新增/修改/删除 计数（与左栏分组、公开
+    // 接口行的格式一致）——配置含 package.json 依赖项（恒为修改）
+    const f_statusCount = (list, key) => (list || []).filter((x) => (x.status || 'M') === key).length;
+    const f_statusSummary = (list) => `新增 ${f_statusCount(list, 'A')} · 修改 ${f_statusCount(list, 'M')} · 删除 ${f_statusCount(list, 'D')}`;
+    const configItems = [...payload.config, ...(f_depsItem(payload.deps) ? [{ status: 'M' }] : [])];
     const rows = [
-      { ...f_cat('配置变更', `${payload.config.length + (f_depsItem(payload.deps) ? 1 : 0)} 个文件`, []), split: f_configSplit(payload.config, payload.deps) },
-      { ...f_cat('测试用例变更', `${payload.tests.length} 个文件`, []), split: f_testsSplit(payload.tests) },
-      f_cat('公开接口变更', `新增 ${f_apiCount(payload.api, 'added')} · 修改 ${f_apiCount(payload.api, 'changed')} · 删除 ${f_apiDelCount(payload.api)}`, [], f_apiGroups(payload.api), f_apiNotice(payload.api)),
-      f_cat('其它代码变更', `${payload.other.length} 个文件`, payload.other.map((p) => `- ${p}`)),
-      f_cat('排除的分析/文档轮提交', `${payload.excludedCommits.length} 条`, payload.excludedCommits.map((s) => `- ${s}`)),
+      { ...f_cat('配置变更', f_statusSummary(configItems), []), split: f_configSplit(payload.config, payload.deps) },
+      { ...f_cat('测试用例变更', f_statusSummary(payload.tests), []), split: f_testsSplit(payload.tests) },
+      { ...f_cat('公开接口变更', `新增 ${f_apiCount(payload.api, 'added')} · 修改 ${f_apiCount(payload.api, 'changed')} · 删除 ${f_apiDelCount(payload.api)}`, [], null, f_apiNotice(payload.api)), split: f_apiSplit(payload.api) },
     ];
     host.innerHTML = `<div class="report-list">${rows.map((r, i) => `<div class="report-row"><span>${f_esc(r.label)} <span class="muted">· ${f_esc(r.count)}</span></span>${(r.lines.length || (r.groups && r.groups.some((g) => g.lines.length)) || (r.split && r.split.items.length)) ? `<button type="button" class="btn small" data-report-tips="${i}">详情</button>` : ''}</div>`).join('')}</div>`;
     for (const [i, row] of rows.entries()) {
@@ -4655,24 +4729,32 @@ function f_openDevChangesTips(row) {
   // +N −M 计数按 新增绿(ok) / 修改橙(inprogress) / 删除红(warn) 标识（标题前缀定色）
   const f_groupTone = (title) => (/^新增/.test(title) ? 'ok' : (/^(修改|变更)/.test(title) ? 'mid' : (/^(删除|移除)/.test(title) ? 'warn' : '')));
   let bodyHtml;
-  // 私有：dv 行渲染（add 绿 / del 红 / note 灰注）——左右两栏右栏与单栏详情共用
+  // 私有：dv 行渲染（add 绿 / del 红 / note 灰注；flag 附 ⚠ 徽标）——左右两栏右栏共用
   const f_dvRows = (rows) => rows.map((r) => {
-    if (r.kind === 'add') return `<div class="dv-line add"><span class="dv-sign">+</span><span class="dv-text">${f_esc(r.text)}</span></div>`;
-    if (r.kind === 'del') return `<div class="dv-line del"><span class="dv-sign">−</span><span class="dv-text">${f_esc(r.text)}</span></div>`;
-    return `<div class="dv-line note">${f_esc(r.text)}</div>`;
+    const flag = r.flag ? ` <span class="case-tips-flag">⚠ ${f_esc(r.flag)}</span>` : '';
+    if (r.kind === 'add') return `<div class="dv-line add"><span class="dv-sign">+</span><span class="dv-text">${f_esc(r.text)}</span></div>${flag}`;
+    if (r.kind === 'del') return `<div class="dv-line del"><span class="dv-sign">−</span><span class="dv-text">${f_esc(r.text)}</span></div>${flag}`;
+    return `<div class="dv-line note">${f_esc(r.text)}${flag}</div>`;
   }).join('');
   if (row.split) {
-    // 左栏：按状态三组的统计清单（可点选按钮，默认首项选中；组名随分类：配置 新增/修改/删除、
-    // 依赖 新增/变更/移除），右栏：详情宿主
-    const { titles, items } = row.split;
+    // 左栏：按状态三组的统计清单（可点选按钮；组名随分类：配置 新增/修改/删除、依赖 新增/变更/
+    // 移除）；collapsed 声明的组渲染为默认折叠的 details（用户口径：新增用例无需特意检视，
+    // 修改/删除保持展开），右栏：详情宿主
+    const { titles, items, collapsed = [] } = row.split;
     const leftParts = [];
     for (const key of ['A', 'M', 'D']) {
       const title = titles[key];
       const groupIdx = items.map((it, i) => [it, i]).filter(([it]) => (it.status || 'M') === key);
-      leftParts.push(`<div class="case-tips-sec">${title}<span class="case-tips-count ${f_groupTone(title)}">（${groupIdx.length}）</span></div>`);
-      leftParts.push(groupIdx.length
+      const header = `${title}<span class="case-tips-count ${f_groupTone(title)}">（${groupIdx.length}）</span>`;
+      const buttons = groupIdx.length
         ? groupIdx.map(([it, i]) => `<button type="button" class="case-tips-file" data-split-file="${i}">${f_esc(it.label)}<span class="muted"> ${it.subHtml || ''}</span></button>`).join('')
-        : '<div class="muted case-tips-empty">（无）</div>');
+        : '<div class="muted case-tips-empty">（无）</div>';
+      if (groupIdx.length && collapsed.includes(key)) {
+        leftParts.push(`<details class="case-tips-group"><summary class="case-tips-sec">${header}</summary><div class="case-tips-group-body">${buttons}</div></details>`);
+      } else {
+        leftParts.push(`<div class="case-tips-sec">${header}</div>`);
+        leftParts.push(buttons);
+      }
     }
     bodyHtml = `${noticeHtml}<div class="case-tips-split"><div class="case-tips-split-left">${leftParts.join('')}</div><div class="case-tips-split-right" data-split-detail></div></div>`;
   } else {
@@ -4703,9 +4785,15 @@ function f_openDevChangesTips(row) {
       });
     };
     const files = [...overlay.querySelectorAll('[data-split-file]')];
-    // 默认选中 DOM 首个按钮（首个可见分组的首项），与初始右栏渲染一致
-    if (files.length) files[0].classList.add('active');
-    f_renderDetail(files.length ? Number(files[0].dataset.splitFile) : -1);
+    // 默认选中首个展开可见的按钮（折叠组如新增不作为默认检视项）；全部处于折叠组时自动展开
+    let candidates = files.filter((b) => !b.closest('details:not([open])'));
+    if (files.length && !candidates.length) {
+      overlay.querySelectorAll('details.case-tips-group').forEach((d) => d.setAttribute('open', ''));
+      candidates = files;
+    }
+    const first = candidates[0] || files[0];
+    if (first) first.classList.add('active');
+    f_renderDetail(first ? Number(first.dataset.splitFile) : -1);
     for (const b of files) {
       b.addEventListener('click', () => {
         files.forEach((x) => x.classList.toggle('active', x === b));

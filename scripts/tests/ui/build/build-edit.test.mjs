@@ -9,7 +9,7 @@ import { i_openBuild, i_selectVersion, i_VERSION, i_versionFile } from '../../li
 import { i_BOARD_ROOT } from '../../lib/lite-board.mjs';
 
 /** 场景：编辑表单回显版本信息，取消不写入（零保存请求、文件原样）。单号 REQ-20261025-001（来源 build-edit-migration.mjs#editorOpeningAndValidation、cancelAndSelectionDiscardEditorWithoutSave）。 单号 REQ-20260921-014（来源 build-plan-edit-req-20260921-014.test.mjs）。 */
-test('SC-BUILD-EDIT-01 版本编辑回显与取消', async t => {
+test('SC-BUILD-EDIT-01 版本编辑回显与取消', async function test_SC_BUILD_EDIT_01_版本编辑回显与取消(t) {
   // 输入：草稿版本 v1.0，选择版本后打开编辑表单
   const f = await i_openBuild(t);
   await i_selectVersion(f);
@@ -27,7 +27,7 @@ test('SC-BUILD-EDIT-01 版本编辑回显与取消', async t => {
 });
 
 /** 场景：空名称与长度边界逐项校验——显示对应错误、保留输入、不发保存请求。单号 REQ-20261025-001（来源 build-edit-migration.mjs#invalidEditorInputDoesNotSave）。 单号 REQ-20260921-014（来源 build-plan-edit-req-20260921-014.test.mjs）。 */
-test('SC-BUILD-EDIT-02 非法版本信息保留输入且不保存', async t => {
+test('SC-BUILD-EDIT-02 非法版本信息保留输入且不保存', async function test_SC_BUILD_EDIT_02_非法版本信息保留输入且不保存(t) {
   // 输入：草稿 v1.0；依次输入空名称、81 字名称、4001 字描述并尝试保存
   const f = await i_openBuild(t);
   await i_selectVersion(f);
@@ -46,7 +46,7 @@ test('SC-BUILD-EDIT-02 非法版本信息保留输入且不保存', async t => {
 });
 
 /** 场景：版本名称与描述保存落盘，刷新两次回显一致且不重复保存。单号 REQ-20261025-001（来源 build-edit-migration.mjs#editorSavesBothFieldsAndRefreshes）。 单号 REQ-20260921-014（来源 build-plan-edit-req-20260921-014.test.mjs）。 */
-test('SC-BUILD-EDIT-03 版本信息保存与刷新持久化', async t => {
+test('SC-BUILD-EDIT-03 版本信息保存与刷新持久化', async function test_SC_BUILD_EDIT_03_版本信息保存与刷新持久化(t) {
   // 输入：草稿 v1.0；改名为 v2.0 手动修订版、描述「页面保存说明」后保存
   const f = await i_openBuild(t);
   await i_selectVersion(f);
@@ -75,7 +75,7 @@ test('SC-BUILD-EDIT-03 版本信息保存与刷新持久化', async t => {
 });
 
 /** 场景：保存冲突保留草稿原文件，重试真实保存（失败与重试各一次请求）。单号 REQ-20261025-001（来源 build-edit-migration.mjs#editorConflictPreservesDraftAndRetry）。 单号 REQ-20260921-014（来源 build-plan-edit-req-20260921-014.test.mjs）。 */
-test('SC-BUILD-EDIT-04 保存冲突保留草稿并重试', async t => {
+test('SC-BUILD-EDIT-04 保存冲突保留草稿并重试', async function test_SC_BUILD_EDIT_04_保存冲突保留草稿并重试(t) {
   // 输入：草稿 v1.0；保存端点注入一次 409「版本合并中，暂不可修改」
   const f = await i_openBuild(t);
   await i_selectVersion(f);
@@ -99,7 +99,7 @@ test('SC-BUILD-EDIT-04 保存冲突保留草稿并重试', async t => {
 });
 
 /** 场景：切换版本丢弃旧版本的未保存编辑，两个版本均零写入。单号 REQ-20261025-001（来源 build-edit-migration.mjs#cancelAndSelectionDiscardEditorWithoutSave）。 */
-test('SC-BUILD-EDIT-05 切换版本丢弃未保存草稿', async t => {
+test('SC-BUILD-EDIT-05 切换版本丢弃未保存草稿', async function test_SC_BUILD_EDIT_05_切换版本丢弃未保存草稿(t) {
   // 输入：v1.0 与第二版本 v2.0；编辑首版改名后切到第二版再切回
   const second = { ...i_VERSION, id: 'BLD-20261008-002', name: 'v2.0' };
   const f = await i_openBuild(t, { versions: [i_VERSION, second] });
@@ -117,7 +117,7 @@ test('SC-BUILD-EDIT-05 切换版本丢弃未保存草稿', async t => {
 });
 
 /** 场景：合并中版本编辑与 AI 完善入口均锁定，不出现表单、零保存请求。单号 REQ-20261025-001（来源 build-edit-migration.mjs#mergingVersionCannotOpenEditor）。 单号 REQ-20260921-014（来源 build-plan-edit-req-20260921-014.test.mjs）。 */
-test('SC-BUILD-EDIT-06 合并中版本禁止编辑', async t => {
+test('SC-BUILD-EDIT-06 合并中版本禁止编辑', async function test_SC_BUILD_EDIT_06_合并中版本禁止编辑(t) {
   // 输入：merging 状态版本，选择版本
   const f = await i_openBuild(t, { versions: [{ ...i_VERSION, status: 'merging' }] });
   await i_selectVersion(f);
@@ -134,7 +134,7 @@ test('SC-BUILD-EDIT-06 合并中版本禁止编辑', async t => {
  * 预期：边界值不被误拒绝，真实请求与版本文件保留完整内容，保存恰一次。
  * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#editorOpeningAndValidation）。
  */
-test('SC-BUILD-EDIT-07 合法长度上限完整保存', async t => {
+test('SC-BUILD-EDIT-07 合法长度上限完整保存', async function test_SC_BUILD_EDIT_07_合法长度上限完整保存(t) {
   // 输入：【文件】草稿版本 v1.0。【界面】输入 80 字名称和 4000 字描述后点击保存。
   const f = await i_openBuild(t);
   await i_selectVersion(f);
@@ -158,7 +158,7 @@ test('SC-BUILD-EDIT-07 合法长度上限完整保存', async t => {
  * 预期：在途按钮与输入禁用，页面保留提交内容；释放闸门后退出编辑，真实落盘且全程一次请求。
  * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#editorInFlightBlocksSecondSave）。
  */
-test('SC-BUILD-EDIT-08 保存等待响应期间防重复', async t => {
+test('SC-BUILD-EDIT-08 保存等待响应期间防重复', async function test_SC_BUILD_EDIT_08_保存等待响应期间防重复(t) {
   // 输入：【文件】草稿版本 v1.0；保存响应闸门挂起。【界面】编辑两字段、保存后再次点击保存按钮。
   const f = await i_openBuild(t);
   await i_selectVersion(f);
@@ -192,7 +192,7 @@ test('SC-BUILD-EDIT-08 保存等待响应期间防重复', async t => {
  * 预期：重渲染后表单仍在且草稿逐字保留；保存提交保留的草稿，移出与保存各落盘一次。
  * 单号 REQ-20261031-004（来源 build-edit-migration.mjs#backgroundRefreshKeepsUnsavedEditor）。
  */
-test('SC-BUILD-EDIT-09 后台刷新保留未保存编辑', async t => {
+test('SC-BUILD-EDIT-09 后台刷新保留未保存编辑', async function test_SC_BUILD_EDIT_09_后台刷新保留未保存编辑(t) {
   const itemId = 'REQ-20261001-001';
   const f = await i_openBuild(t, { versions: [{ ...i_VERSION, items: [{ itemId }] }], seed(fs) {
     const dir = `${i_BOARD_ROOT}/data/requirements/${itemId}`;
@@ -227,7 +227,7 @@ test('SC-BUILD-EDIT-09 后台刷新保留未保存编辑', async t => {
 /** 场景：概况内容区仅顶部一行右对齐操作行（AI 完善 → 编辑）+ 描述正文——元信息行（目标 /
  * 来源分支）与「描述」标签行删除；编辑态「编辑」键让位（表单自带保存 / 取消）、「AI 完善」
  * 保留原位；取消后两键恢复。 单号 BUG-20260921-016（来源 bug-20260921-016.test.mjs）。 */
-test('SC-BUILD-EDIT-10 概况布局精简与编辑让位', async t => {
+test('SC-BUILD-EDIT-10 概况布局精简与编辑让位', async function test_SC_BUILD_EDIT_10_概况布局精简与编辑让位(t) {
   // 输入：草稿版本，选择版本进概况
   const f = await i_openBuild(t);
   await i_selectVersion(f);
@@ -262,7 +262,7 @@ test('SC-BUILD-EDIT-10 概况布局精简与编辑让位', async t => {
 });
 
 /** 场景：操作行锁定口径——合并中两键禁用且 title 分别说明；已正式发布 AI 完善禁用、编辑仍可用。 单号 BUG-20260921-016（来源 bug-20260921-016.test.mjs）。 */
-test('SC-BUILD-EDIT-11 操作行锁定口径矩阵', async t => {
+test('SC-BUILD-EDIT-11 操作行锁定口径矩阵', async function test_SC_BUILD_EDIT_11_操作行锁定口径矩阵(t) {
   // 输入：merging 与已正式发布（release.confirmedAt 落盘口径）两个版本
   const merging = { ...i_VERSION, id: 'BLD-20261008-002', name: 'm1', status: 'merging' };
   const released = { ...i_VERSION, id: 'BLD-20261008-003', name: 'p1', status: 'merged', release: { confirmedAt: '2026-10-08T04:00:00.000Z' } };
@@ -290,7 +290,7 @@ test('SC-BUILD-EDIT-11 操作行锁定口径矩阵', async t => {
  * 预期：状态和失败原因在概况中可见，失败提示说明可以重试。
  * 单号：BUG-20260921-016、REQ-20261031-004。
  */
-test('版本概况显示合并中和合并失败信息', async t => {
+test('版本概况显示合并中和合并失败信息', async function test_版本概况显示合并中和合并失败信息(t) {
   // 输入：【文件】合并中版本和带失败原因的版本；【界面】依次选择版本。
   const merging = { ...i_VERSION, id: 'BLD-20261008-012', name: '合并中', status: 'merging' };
   const failed = { ...i_VERSION, id: 'BLD-20261008-013', name: '合并失败', status: 'failed', merge: { error: '模拟合并失败' } };

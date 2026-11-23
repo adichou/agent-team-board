@@ -12,7 +12,7 @@ import { i_row, i_SEL } from '../../lib/req-selectors.mjs';
 /** 场景：顶栏语言切换往返——EN 态静态界面被译（页签「需求」→Requirements、「＋ 新建」→
  * + New、筛选档「待接受」→Pending），html lang 属性与按钮态同步；切回 zh 全部还原。
  * 单号 REQ-20260911-005（来源 i18n-runtime.test.mjs）。 单号 REQ-20260911-005（来源 i18n-wiring.test.mjs）。 */
-test('SC-SITE-I18N-01 顶栏切换往返', async t => {
+test('SC-SITE-I18N-01 顶栏切换往返', async function test_SC_SITE_I18N_01_顶栏切换往返(t) {
   // 输入：一个待接受条目，初始中文打开
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
   // 预期 1：初始中文——#btnLang 显示 EN、title 指向英文、html lang=zh-CN
@@ -44,7 +44,7 @@ test('SC-SITE-I18N-01 顶栏切换往返', async t => {
 
 /** 场景：EN 态动态渲染被 MutationObserver 跟译——切换后勾选行触发的批量计数按动态词典插值
  * 回填（已选 ◇ 项 → $1 selected）；用户自拟内容（条目标题）降级不译。 单号 REQ-20260911-005（来源 i18n-runtime.test.mjs）。 */
-test('SC-SITE-I18N-02 动态渲染跟译与插值回填', async t => {
+test('SC-SITE-I18N-02 动态渲染跟译与插值回填', async function test_SC_SITE_I18N_02_动态渲染跟译与插值回填(t) {
   // 输入：两个待接受条目，切英文
   const a = i_item(1), b = i_item(2);
   const f = await i_openBoard(t, i_boardData({ items: [a, b] }));
@@ -65,7 +65,7 @@ test('SC-SITE-I18N-02 动态渲染跟译与插值回填', async t => {
 
 /** 场景：EN 态属性翻译——搜索框 placeholder 译为英文、路径行省略提示等属性同口径；
  * 语言选择写入 localStorage，刷新后保持；切回中文刷新同样保持。 单号 REQ-20260911-005（来源 i18n-runtime.test.mjs）。 单号 REQ-20260911-005（来源 i18n-wiring.test.mjs）。 */
-test('SC-SITE-I18N-03 属性翻译与语言记忆', async t => {
+test('SC-SITE-I18N-03 属性翻译与语言记忆', async function test_SC_SITE_I18N_03_属性翻译与语言记忆(t) {
   // 输入：空看板切英文
   const f = await i_openBoard(t, i_boardData());
   await f.page.locator('#btnLang').click();

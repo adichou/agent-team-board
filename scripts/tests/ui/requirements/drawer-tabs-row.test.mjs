@@ -23,7 +23,7 @@ const f_FULL_DOCS = {
 /** 场景：页签行收进单号行——nav 位于 .card-top 内紧随条目编号右方，编号→页签→关闭按钮同排，
  * 标题仍在单号行之下，头部与内容区分隔线保留，#drawer 下不再有独立页签行。
  * 单号 REQ-20261107-002。 */
-test('SC-REQ-TABSROW-01 页签行收进单号行', async t => {
+test('SC-REQ-TABSROW-01 页签行收进单号行', async function test_SC_REQ_TABSROW_01_页签行收进单号行(t) {
   // 输入：一个条目（全文档齐备），打开详情
   const a = i_item(1, { docs: f_FULL_DOCS }), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await i_openItem(f, a.id);
@@ -57,7 +57,7 @@ test('SC-REQ-TABSROW-01 页签行收进单号行', async t => {
 /** 场景：页签集合与顺序不变——licenses.md 存在时按固定序列插入，缺失时不出现；
  * test-report.md 文档虽存在（收口报告）但不再渲染「测试报告」页签。
  * 单号 REQ-20261107-002（移动位置不改变 drawerDocTabs 序列）。 */
-test('SC-REQ-TABSROW-02 页签集合顺序与条件显隐', async t => {
+test('SC-REQ-TABSROW-02 页签集合顺序与条件显隐', async function test_SC_REQ_TABSROW_02_页签集合顺序与条件显隐(t) {
   // 输入：两个条目——全文档齐备（含 test-report.md）/ 仅 README
   const full = i_item(1, { docs: f_FULL_DOCS }), bare = i_item(2), f = await i_openReqBoard(t, i_boardData({ items: [full, bare] }));
   // 输入：① 打开全文档条目
@@ -78,7 +78,7 @@ test('SC-REQ-TABSROW-02 页签集合顺序与条件显隐', async t => {
 
 /** 场景：页签交互不回归——新位置点击切换面板、aria-selected 同步、正文与缺失空态保持。
  * 单号 REQ-20261107-002。 */
-test('SC-REQ-TABSROW-03 页签切换交互不回归', async t => {
+test('SC-REQ-TABSROW-03 页签切换交互不回归', async function test_SC_REQ_TABSROW_03_页签切换交互不回归(t) {
   // 输入：① 全文档条目，打开详情
   const a = i_item(1, { docs: f_FULL_DOCS }), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await i_openItem(f, a.id);
@@ -101,7 +101,7 @@ test('SC-REQ-TABSROW-03 页签切换交互不回归', async t => {
 
 /** 场景：窄屏覆盖层页签过多在单号行内换行、无横向滚动、关闭按钮保持右上可达可点。
  * 单号 REQ-20261107-002。 */
-test('SC-REQ-TABSROW-04 窄屏页签换行与关闭可达', async t => {
+test('SC-REQ-TABSROW-04 窄屏页签换行与关闭可达', async function test_SC_REQ_TABSROW_04_窄屏页签换行与关闭可达(t) {
   // 输入：一个全文档条目；视口 760×900（窄屏覆盖层）
   const a = i_item(1, { docs: f_FULL_DOCS, title: '窄屏页签换行无横向滚动的条目标题示例' }),
     f = await i_openReqBoard(t, i_boardData({ items: [a], viewport: { width: 760, height: 900 } }));
@@ -130,7 +130,7 @@ test('SC-REQ-TABSROW-04 窄屏页签换行与关闭可达', async t => {
 /** 场景：头部通用样式作用域隔离——#drawer 内页签行按新样式渲染（padding 0、无自带底边线、
  * 可伸展），任务面板头部（.batch-drawer .drawer-head，共用 .drawer-head 通用样式）内边距与
  * 一级页签结构不变。单号 REQ-20261107-002。 */
-test('SC-REQ-TABSROW-05 通用头部样式作用域隔离', async t => {
+test('SC-REQ-TABSROW-05 通用头部样式作用域隔离', async function test_SC_REQ_TABSROW_05_通用头部样式作用域隔离(t) {
   // 输入：一个条目（打开详情核对新样式）+ 任务模块（核对 .batch-drawer 头部）
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await i_openItem(f, a.id);
@@ -154,7 +154,7 @@ test('SC-REQ-TABSROW-05 通用头部样式作用域隔离', async t => {
 
 /** 场景：可达性不回归——nav 仍为 role=tablist、页签 role=tab + aria-selected；焦点顺序单号行内
  * 编号复制按钮 → 页签；focus-visible 焦点环样式保留。单号 REQ-20261107-002。 */
-test('SC-REQ-TABSROW-06 页签语义与焦点顺序', async t => {
+test('SC-REQ-TABSROW-06 页签语义与焦点顺序', async function test_SC_REQ_TABSROW_06_页签语义与焦点顺序(t) {
   // 输入：一个条目，打开详情
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await i_openItem(f, a.id);
@@ -175,7 +175,7 @@ test('SC-REQ-TABSROW-06 页签语义与焦点顺序', async t => {
 /** 场景：f_renderDrawer 全形态渲染矩阵——各状态 / 归属 / 报告 / 完成态 / 下属 Bug / Bug 单自然路径
  * 逐条渲染，文档页签激活态、占位、空守卫、讨论模块形态与词典缺键容错在真实页面执行。
  * 单号 REQ-20261107-002。 */
-test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_000 }, async t => {
+test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_000 }, async function test_SC_REQ_TABSROW_07_f_renderDrawer_全形态渲染矩阵(t) {
   // 输入：覆盖 f_renderDrawer 全部分支的条目矩阵——各状态 / 归属 / 报告 / 完成态 / 下属 Bug / Bug 单
   const aReq = i_item(1, { docs: f_FULL_DOCS }); // submitted：按钮行、无徽标、无报告、info 页签
   const aReq2 = i_item(2); // submitted 第二条：详情「下一条」导航目标

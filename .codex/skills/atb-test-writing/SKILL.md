@@ -23,7 +23,7 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 - **不把需求变更固化为源码禁令**：功能迁移、下线或界面调整，不构成永久禁止某些函数名、旧文案、接口路径、HTML 片段或变量声明形式的理由。不得因此新增 ESLint 禁词规则，也不得将同类源码检查搬回业务测试；按变更后的规格调整行为用例。
 - **架构规范按可验证性选择承载方式**：场景／输入／预期格式、单号、预期编号、断言诊断消息都属于测试架构规范，必须遵守；其内容是否准确、完整、可诊断主要由本 skill 指导大模型编写并通过评审核对，不以关键字或编号匹配代替语义验证。循环依赖、访问越界、未使用绑定、异步等待错误等可可靠静态识别的部分由 ESLint 自动检查。
 - **用例最低结构必须通过 ESLint 检查**：每个测试用例必须有紧邻且非空的方法级注释、显式且非空的用例名，每条 `assert`／`expect` 必须提供非空失败说明；缺失任一项均按 `error` 报错。文件头或其他用例的注释不能代替当前用例注释，测试框架自动生成的名称、断言库默认错误信息不能代替显式名称和失败说明。规则按真实测试与断言 API 绑定识别；注释和说明的内容是否准确、有意义，以及场景／输入／预期等详细格式仍由本 skill 和评审核对。
-- **测试可靠性必须通过 ESLint 强制检查**：固定睡眠、Playwright `force` 强制操作、`only`／`skip`／`todo` 测试标记均作为 ESLint 规则约束，违规按 `error` 阻断，不只依靠本 skill 或评审。检查覆盖测试用例及 helper 中相应 API 的调用、测试注册选项和 TestContext 操作，按真实来源识别，不能仅靠方法名禁词；假时钟步进不属于固定睡眠。当前由 `atb/no-bad-patterns-in-test` 承载，工厂默认以 error 启用，不设 scanPath、exceptionFiles 或断言 helper 名称白名单，后续重组配置时必须保留这些检查职责。
+- **测试可靠性必须通过 ESLint 强制检查**：固定睡眠、Playwright `force` 强制操作、`only`／`skip`／`todo` 测试标记均作为 ESLint 规则约束，违规按 `error` 阻断，不只依靠本 skill 或评审。检查覆盖测试用例及 helper 中相应 API 的调用、测试注册选项和 TestContext 操作，按真实来源识别，不能仅靠方法名禁词；假时钟步进不属于固定睡眠。当前分别由 `atb/no-fixed-sleep-in-test`、`atb/no-fake-page-interactions-in-test`、`atb/no-skip-test-exectution` 承载，工厂默认以 error 启用，不设 scanPath、exceptionFiles 或断言 helper 名称白名单，后续重组配置时必须保留这些检查职责。
 - **测试访问业务接口与 helper 接口的边界**：内部业务实现的字段和方法至少应标为 `i_` 包内级别，文件私有实现用 `f_` 等更严格级别；测试用例及其 helper 对被测生产模块的依赖只能使用公开接口和 `t_` 对外测试接口，禁止访问生产侧 `i_` 和 `f_`。同一项目的测试文件与 helper 之间通过 `i_` 协作；生产代码不得访问测试侧 `i_`，跨包 `i_` 同样禁止。该约束同时覆盖具名导入、默认导出对象的成员访问和返回句柄，不得通过改名、解构、再导出或 helper 中转绕过。
 - **边界检查按访问级别与来源归因**：「页面测试经公共入口驱动，不直接访问内部业务实现」通过接口访问级别控制，由 ESLint 识别真实导入来源、变量绑定及受限成员；不另设针对 `action`、`exports`、`route` 等业务名称的禁词规则。页面黑盒、接口契约、环境装配与测试辅助模块可按职责限定依赖来源，但不因此放宽上述访问级别；来源例外应限定到具体能力，避免整文件豁免其他边界。
 - **访问级别首先由定义与导出范围约束**：受检实现中未导出的方法和对象绑定必须使用 `f_`，仅供定义文件内部使用；导出的方法和对象按允许的调用方声明级别：仅包内同侧代码使用的接口为 `i_`（生产侧与测试侧隔离），允许包外测试使用但禁止生产调用的接口为 `t_`，允许包外生产代码使用的接口为公开接口。测试之间可以访问测试侧 `i_`，对被测生产模块仍只能访问公开和 `t_`；同包不放宽生产/测试两侧隔离。允许范围由接口设计与显式声明确定，再由实际引用校验；不能仅因当前没有外部调用就自动认定为包内接口。
@@ -95,7 +95,7 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 - **入口覆盖**：交互入口分浏览器页面、Agent 调用、终端命令三类。页面与 Agent 两类优先覆盖：通过页面操作验证用户行为；通过 mock-agent 完整执行 `atb.mjs` 模拟 Agent 调用，不启动真实 CLI 进程。终端的 `bin/atb` 包装器及 shell、符号链接启动行为不在范围内，不得声称已覆盖。存在页面入口时，不能仅覆盖 Agent 调用，HTTP 调用也不能代替页面操作；跨入口流程按实际参与者驱动，例如用户在页面启动任务，模拟 Agent 领取并交回执，再回到页面核验结果。不得以预置最终结果代替关键业务流程的实际执行；因入口或隔离环境缺口无法覆盖时，明确记录未覆盖范围，不得宣称完整覆盖。
 - **确定性**：假根看板计数器日期固定 20261008——单号可硬断言；页面时钟用 Playwright `page.clock` 冻结/步进（对齐 `tasks/dispatch.test.mjs`）；随机与时序经门面可控。
 - **写通道仅两个**：装配期 `options.seed` 回调、被测业务自身。观测面（`fixture.requests` / `environment.fs` / `environment.git`）只读。
-- **架构边界预检**：`atb/no-boundary-violations-in-test` 默认检查业务函数替换、测试文件依赖、公共活账本写入、命令钩子复位和进程状态恢复；合法的环境数据写入与独立快照修改不等于业务替换。跨模块动态调用和未声明的分层无法完整证明，仍须按设计评审，不以 lint 通过代替行为证据。
+- **架构边界预检**：`atb/no-business-replacement-in-test`、`atb/no-test-case-imports-in-test`、`atb/no-observation-data-write-in-test`、`atb/no-unreset-onRun-hooks-in-test`、`atb/no-unrestored-process-state-in-test` 分别检查业务函数替换、测试文件依赖、观察数据修改、命令钩子复位和进程状态恢复；环境装配数据可写，登记观察接口返回的副本也只读。跨模块动态调用和未声明的分层无法完整证明，仍须按设计评审，不以 lint 通过代替行为证据。
 - **独立事实源**：不只信 HTTP 响应与页面回显；用 `environment.fs` 落盘、`environment.git` 与 `fixture.requests` 互相印证。
 - **等待可观察条件**：不使用固定时长睡眠猜测异步完成；等待页面状态、请求、落账等真实完成信号。测试时间本身的行为时，通过假时钟冻结或步进到目标时刻，不以真实睡眠替代。
 - **渲染落定后再断言（否定断言防假通过）**：页面异步加载有占位态（如「加载中…」）时，否定断言（`toHaveCount(0)` 等「元素不存在」类）在占位空 DOM 阶段即满足而**假通过**，断言结果随之依赖断言顺序——不允许靠调整断言先后来规避。正确做法：触发加载后先等占位从 DOM 消失（Playwright `locator.waitFor({ state: 'detached' })`）再断言内容；等待只用纯等待原语，不得把自动重试的 `expect` 当等待用（占位消失是可观察条件而非被测规格，等待不冒充断言，断言全部留在用例体内，见「断言规范」节）。
@@ -104,7 +104,7 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 
 ## 断言规范
 
-- 用例是 node:test 的 `test()`，必须显式提供非空用例名；用例上方紧邻的**方法级多行注释**标注四要素——`场景：`（做什么、从哪个入口）、`输入：`、`预期：`、`单号：`（归属条目编号）；用例体内以 `// 输入：` 标记输入、断言前 `// 预期 N：` 逐条注释（对齐 `tasks/dispatch.test.mjs`、`tasks/refine-agent.test.mjs` 现有口径）。
+- 用例是 node:test 的 `test()`，必须显式提供非空用例名，并使用文件内可唯一定位的内联具名函数回调（如 `async function testAcceptRequirement(t)`），供 code-ref 展示与运行；不得使用匿名箭头、匿名 function 或传入函数引用代替。此要求由 `no-invalid-test-definition` 强制，套件和清理 hook 不受回调命名限制。用例上方紧邻的**方法级多行注释**标注四要素——`场景：`（做什么、从哪个入口）、`输入：`、`预期：`、`单号：`（归属条目编号）；用例体内以 `// 输入：` 标记输入、断言前 `// 预期 N：` 逐条注释（对齐 `tasks/dispatch.test.mjs`、`tasks/refine-agent.test.mjs` 现有口径）。
 - `输入：`按**【文件】【Git】【界面】写实值**——种子文件路径与内容、Git 仓库及状态、界面操作序列（含具体输入值与故障注入时机）；无 Git 输入则省略该段。**禁写「方法：」调用链**：实现改名即失同步。
 - 每条 `assert`／`expect` 都必须带中文诊断消息，说明所验证的对象与预期，不能只写「应成功」等泛化描述；断言按关注点用空行分组（如「保存反馈 / 请求观测 / 落盘持久化 / 刷新一致性」），失败时按组定位。
 - **断言直接写在用例中**：`assert`／`expect` 及其实际值、预期值、比较方式和中文诊断消息放在当前用例对应的预期分组内；不得提取到同文件局部 helper、跨文件共享 helper 或通用断言包装器中统一处理。
@@ -132,7 +132,7 @@ import { i_openBoard, i_BOARD_ROOT, i_readState } from '../../lib/lite-board.mjs
  * 预期：toast 提示已接受；状态文件落 accepted；状态写请求恰好一条。
  * 单号：REQ-YYYYMMDD-NNN
  */
-test('SC-XXX-01 场景一句话', async t => {
+test('SC-XXX-01 场景一句话', async function testAcceptRequirement(t) {
   // 输入：种子一条 submitted 需求并打开看板
   const f = await i_openBoard(t, { seed(fs) {
     fs.writeFileSync(`${i_BOARD_ROOT}/runtime/status/REQ-20261008-001.json`,

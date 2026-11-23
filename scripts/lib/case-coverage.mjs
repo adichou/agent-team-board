@@ -5,9 +5,9 @@
 // 测试门面 litenvi-node 自身（报告不统计其他项目／门面代码），项目以真实路径显式引用
 // 执行的源码按真实路径归属计入。报告为 Markdown，仅「运行输出」（末尾原生覆盖率表）与
 // 「标准错误输出」两节——无标题与元信息列表（条目归属由留痕提交主题承载，运行结果由输出
-// 本身呈现）；未覆盖行范围限定**本单变更代码**：按提交主题含条目单号的关联提交（diff-tree
-// 取变更文件 + 父子 blob 行级 LCS 求新增行）过滤未覆盖行，范围外未覆盖行不显示，百分比
-// 保持整文件口径。写入条目目录 coverage-report.md（页签按 Markdown 预览渲染），并经系统
+// 本身呈现）；报告只呈现**本单新增代码行**的覆盖情况（未覆盖行清单 + 汇总行）：本单范围 =
+// 每个文件「本单最早触达提交的父提交」到「工作区当前内容」的净新增代码行（见
+// f_itemFirstTouch / f_netAddedCodeLines），范围外未覆盖行不显示。写入条目目录 coverage-report.md（页签按 Markdown 预览渲染），并经系统
 // 内部 git 通道留痕提交（仅该文件 pathspec、只 commit 不 push；多次生成覆盖原文件后再次
 // 提交，内容无差异跳过——两节内容确定，重复生成通常走跳过路径）。命令退出码非 0 仍生成
 // 报告——覆盖率表在输出中；结果不改变条目状态，不替代全量测试与整体验收。
@@ -157,41 +157,22 @@ function f_coverageTableOf(stdout) {
 }
 
 // 行级新增行计算（父版本 → 本版本）：公共前后缀裁剪后，中段做行级 LCS（规模上限内精确，
-// 超限保守取整个中段——大文件罕见，宁可多报不漏报）；返回 1 起始的闭区间列表（新文件行号）。
-// oldText 为 null 表示父提交无此文件（整文件新增）。
+// 行级新增行计算（基线版本 → 最终版本），返回 1 起始的闭区间列表（最终文件行号）。
+// oldText 为 null 表示基线无此文件（整文件新增）。
+// 算法：区段先裁掉公共前后缀，中段做行级 LCS（最长公共子序列）求新增行——规模在
+// f_LCS_CELL_LIMIT 内精确求解；超限的大区段用「两侧都只出现一次的相同行」作锚点切成小段后
+// 逐段求 LCS（锚点须两侧同序，取最长同序锚点序列），无锚点可分的区段才保守整段计入（宁可
+// 多报不漏报）。
+// 修正记录：此前超限即整段计入——改为「基线 vs 最终版」比对后，改动分散在整文件的大文件
+//（如数千行的服务入口）会被整文件当成新增行，分母与未覆盖清单严重虚高。
+const f_LCS_CELL_LIMIT = 4_000_000;
+
 function f_addedLineRanges(oldText, newText) {
   const newLines = String(newText ?? '').replace(/\n$/, '').split('\n');
   if (!newLines.length || (newLines.length === 1 && newLines[0] === '')) return [];
-  if (oldText === null) return [[1, newLines.length]];
-  const oldLines = String(oldText).replace(/\n$/, '').split('\n');
-  let prefix = 0;
-  while (prefix < oldLines.length && prefix < newLines.length && oldLines[prefix] === newLines[prefix]) prefix++;
-  let sOld = oldLines.length;
-  let sNew = newLines.length;
-  while (sOld > prefix && sNew > prefix && oldLines[sOld - 1] === newLines[sNew - 1]) { sOld--; sNew--; }
-  const oldMid = sOld - prefix;
-  const newMid = sNew - prefix;
-  if (!newMid) return [];
-  if (!oldMid) return [[prefix + 1, sNew]];
-  if (oldMid * newMid > 4_000_000) return [[prefix + 1, sNew]];
-  const width = newMid + 1;
-  const dp = new Int32Array((oldMid + 1) * width);
-  for (let i = 1; i <= oldMid; i++) {
-    for (let j = 1; j <= newMid; j++) {
-      dp[i * width + j] = oldLines[prefix + i - 1] === newLines[prefix + j - 1]
-        ? dp[(i - 1) * width + j - 1] + 1
-        : Math.max(dp[(i - 1) * width + j], dp[i * width + j - 1]);
-    }
-  }
+  const oldLines = oldText === null ? [] : String(oldText).replace(/\n$/, '').split('\n');
   const added = [];
-  let i = oldMid;
-  let j = newMid;
-  while (i > 0 && j > 0) {
-    if (oldLines[prefix + i - 1] === newLines[prefix + j - 1]) { i--; j--; continue; }
-    if (dp[(i - 1) * width + j] >= dp[i * width + j - 1]) i--;
-    else { added.push(prefix + j); j--; }
-  }
-  while (j > 0) { added.push(prefix + j); j--; }
+  f_diffRegion(oldLines, 0, oldLines.length, newLines, 0, newLines.length, added);
   added.sort((a, b) => a - b);
   const ranges = [];
   for (const n of added) {
@@ -202,91 +183,216 @@ function f_addedLineRanges(oldText, newText) {
   return ranges;
 }
 
-// 条目关联提交的变更行（人工反馈：未覆盖行范围限定本单变更代码）：git log 按提交主题含
-// 条目单号取关联提交（≤50 个；merge 无路径输出自然跳过），逐提交 diff-tree --root 取变更
-// 文件、show <rev>:<path> 读父子 blob，行级 LCS 求新增行并按文件聚合（绝对路径键）。
-// 非 git 仓库 / 无关联提交返回空表（未覆盖行整体清空——无本单变更即无可展示范围）。
-function f_commitScope(root, itemId, limit = 50) {
-  const changed = new Map();
-  const log = liteChildProcess.spawnSync('git', ['log', '--format=%H%x00%s'], { cwd: root, encoding: 'utf8' });
-  if (log.status !== 0) return changed;
-  const hashes = String(log.stdout || '').split('\n').filter(Boolean)
-    .map((line) => { const [hash, subject] = line.split('\0'); return { hash, subject }; })
-    .filter((c) => c.subject.includes(itemId))
-    .slice(0, limit)
-    .map((c) => c.hash);
-  for (const hash of hashes) {
-    const tree = liteChildProcess.spawnSync('git', ['diff-tree', '--root', '--no-commit-id', '--name-only', '-r', hash], { cwd: root, encoding: 'utf8' });
-    if (tree.status !== 0) continue;
-    const parents = liteChildProcess.spawnSync('git', ['show', hash, '--format=%P', '-s'], { cwd: root, encoding: 'utf8' });
-    const parent = String(parents.stdout || '').trim().split(' ').filter(Boolean)[0] || null;
-    for (const rel of String(tree.stdout || '').split('\n').filter(Boolean)) {
-      const cur = liteChildProcess.spawnSync('git', ['show', `${hash}:${rel}`], { cwd: root, encoding: 'utf8' });
-      if (cur.status !== 0) continue; // 本提交删除的文件：无新增行
-      let oldText = null; // null = 父提交无此文件（新增），整文件计入
-      if (parent) {
-        const old = liteChildProcess.spawnSync('git', ['show', `${parent}:${rel}`], { cwd: root, encoding: 'utf8' });
-        oldText = old.status === 0 ? String(old.stdout) : null;
-      }
-      const ranges = f_addedLineRanges(oldText, String(cur.stdout));
-      if (!ranges.length) continue;
-      const abs = path.resolve(root, rel);
-      changed.set(abs, [...changed.get(abs) || [], ...ranges]);
+// 私有：区段比对（半开区间 [o0, o1) / [n0, n1)），把最终版本一侧的新增行号（1 起始）推入 added。
+function f_diffRegion(oldLines, o0, o1, newLines, n0, n1, added) {
+  while (o0 < o1 && n0 < n1 && oldLines[o0] === newLines[n0]) { o0++; n0++; }
+  while (o1 > o0 && n1 > n0 && oldLines[o1 - 1] === newLines[n1 - 1]) { o1--; n1--; }
+  const oldLen = o1 - o0;
+  const newLen = n1 - n0;
+  if (!newLen) return;
+  if (!oldLen) {
+    for (let j = n0; j < n1; j++) added.push(j + 1);
+    return;
+  }
+  if (oldLen * newLen > f_LCS_CELL_LIMIT) {
+    const anchors = f_regionAnchors(oldLines, o0, o1, newLines, n0, n1);
+    if (!anchors.length) {
+      for (let j = n0; j < n1; j++) added.push(j + 1); // 无锚点可分：保守整段计入
+      return;
+    }
+    let po = o0;
+    let pn = n0;
+    for (const [oi, nj] of anchors) {
+      f_diffRegion(oldLines, po, oi, newLines, pn, nj, added);
+      po = oi + 1;
+      pn = nj + 1;
+    }
+    f_diffRegion(oldLines, po, o1, newLines, pn, n1, added);
+    return;
+  }
+  const width = newLen + 1;
+  const dp = new Int32Array((oldLen + 1) * width);
+  for (let i = 1; i <= oldLen; i++) {
+    const o = oldLines[o0 + i - 1];
+    for (let j = 1; j <= newLen; j++) {
+      dp[i * width + j] = o === newLines[n0 + j - 1]
+        ? dp[(i - 1) * width + j - 1] + 1
+        : Math.max(dp[(i - 1) * width + j], dp[i * width + j - 1]);
     }
   }
-  return changed;
+  let i = oldLen;
+  let j = newLen;
+  while (i > 0 && j > 0) {
+    if (oldLines[o0 + i - 1] === newLines[n0 + j - 1]) { i--; j--; continue; }
+    if (dp[(i - 1) * width + j] >= dp[i * width + j - 1]) i--;
+    else { added.push(n0 + j); j--; }
+  }
+  while (j > 0) { added.push(n0 + j); j--; }
 }
 
-// 覆盖率表未覆盖行按本单变更行过滤：覆盖率表为缩进树（目录行无百分比、文件行有 line%），
-// 还原每行文件路径（'..' 段照常爬升后 resolve 出绝对路径，与变更表绝对路径键匹配），把
-// 文件行「未覆盖行」列与本单变更行求交——范围外未覆盖行不显示。表头 / 分隔线 / all files
-// 汇总行不动；百分比列保持整文件口径（本功能只收敛未覆盖行范围）。
-function f_scopeUncovered(table, root, changed) {
+// 私有：区段锚点——两侧都只出现一次的相同行；取两侧同序的最长锚点序列（按旧下标排序后对
+// 新下标求最长严格递增子序列），返回 [旧下标, 新下标] 升序列表。空行、括号等重复行不作锚点。
+function f_regionAnchors(oldLines, o0, o1, newLines, n0, n1) {
+  const oldCount = new Map();
+  const oldIndex = new Map();
+  for (let i = o0; i < o1; i++) {
+    const l = oldLines[i];
+    oldCount.set(l, (oldCount.get(l) || 0) + 1);
+    oldIndex.set(l, i);
+  }
+  const newCount = new Map();
+  const newIndex = new Map();
+  for (let j = n0; j < n1; j++) {
+    const l = newLines[j];
+    newCount.set(l, (newCount.get(l) || 0) + 1);
+    newIndex.set(l, j);
+  }
+  const pairs = [];
+  for (const [l, i] of oldIndex) {
+    if (oldCount.get(l) === 1 && newCount.get(l) === 1) pairs.push([i, newIndex.get(l)]);
+  }
+  pairs.sort((a, b) => a[0] - b[0]);
+  const tails = []; // tails[k]：长度 k+1 的候选序列末元素在 pairs 中的下标
+  const prev = new Int32Array(pairs.length).fill(-1);
+  for (let k = 0; k < pairs.length; k++) {
+    const j = pairs[k][1];
+    let lo = 0;
+    let hi = tails.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (pairs[tails[mid]][1] < j) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo > 0) prev[k] = tails[lo - 1];
+    tails[lo] = k;
+  }
+  const out = [];
+  for (let k = tails[tails.length - 1]; k !== undefined && k >= 0; k = prev[k]) out.push(pairs[k]);
+  return out.reverse();
+}
+
+// 本单关联提交索引（未覆盖行范围限定本单变更代码）：一次 git log 按提交主题含条目单号过滤
+//（--grep 在不支持的实现上被忽略，仍以主题包含单号判定；**不限提交条数**），解析每个文件被
+// 本单**最早触达**的提交，返回 Map<相对路径, 提交哈希>。log 为新→旧，同一路径最后一次出现
+// 即最早触达。非 git 仓库 / 无关联提交返回空表。
+// 口径修正（人工反馈「汇总数不对」）：此前取「最近 50 条关联提交」逐提交累加新增行——本单
+// 提交一多，早期改动整体漏算，且各提交的行号坐标系不一致，分母严重偏小。
+function f_itemFirstTouch(root, itemId) {
+  const first = new Map();
+  const log = liteChildProcess.spawnSync('git', ['log', `--grep=${itemId}`, '--format=%H%x00%s', '--name-only'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (log.status !== 0) return first;
+  let current = null;
+  for (const line of String(log.stdout || '').split('\n')) {
+    const sep = line.indexOf('\0');
+    if (sep !== -1) { // 提交头：<哈希>\0<主题>
+      current = line.slice(sep + 1).includes(itemId) ? line.slice(0, sep) : null;
+      continue;
+    }
+    const rel = line.trim(); // 真实 git 的 name-only 行带制表符前缀
+    // log 为新→旧：同一路径最后一次出现才是最早触达（逐次覆盖，循环结束即得）
+    if (current && rel) first.set(rel, current);
+  }
+  return first;
+}
+
+// 行性质分类（按行启发式）：空行与纯注释行不是可执行代码，Node 的行覆盖从不统计它们——计入
+// 分母会被当成「已覆盖」，出现在未覆盖清单里则是噪音。块注释按行状态跟踪；行内尾随注释不
+// 影响判定。返回与文本行一一对应的布尔数组（true = 代码行）。
+function f_codeLineMask(text) {
+  const mask = [];
+  let inBlock = false;
+  for (const raw of String(text ?? '').replace(/\n$/, '').split('\n')) {
+    const t = raw.trim();
+    if (inBlock) {
+      mask.push(false);
+      if (t.includes('*/')) inBlock = false;
+    } else if (t === '' || t.startsWith('//')) {
+      mask.push(false);
+    } else if (t.startsWith('/*')) {
+      mask.push(false);
+      if (!t.includes('*/')) inBlock = true;
+    } else {
+      mask.push(true);
+    }
+  }
+  return mask;
+}
+
+// 单文件本单净新增**代码行**（工作区行号集合）：基线 = 本单最早触达提交的父提交版本（父提交
+// 无此文件按整文件新增），终态 = 工作区当前内容（覆盖率测的就是工作区，未提交改动也在内）；
+// 行级 LCS 求新增行后只保留代码行。条目内中间演化（先加后改、先建后删）相互抵消，只算最终
+// 留下来的新增代码，行号全部是工作区坐标（与覆盖率表一致）。工作区已无此文件返回空集。
+function f_netAddedCodeLines(root, rel, oldestHash) {
+  let finalText;
+  try { finalText = fs.readFileSync(path.join(root, rel), 'utf8'); } catch (error) { return new Set(); }
+  const parents = liteChildProcess.spawnSync('git', ['show', oldestHash, '--format=%P', '-s'], { cwd: root, encoding: 'utf8' });
+  const parent = String(parents.stdout || '').trim().split(' ').filter(Boolean)[0] || null;
+  let baseText = null; // null = 基线无此文件（新增），整文件计入
+  if (parent) {
+    const base = liteChildProcess.spawnSync('git', ['show', `${parent}:${rel}`], { cwd: root, encoding: 'utf8' });
+    baseText = base.status === 0 ? String(base.stdout) : null;
+  }
+  const mask = f_codeLineMask(finalText);
+  const added = new Set();
+  for (const [start, end] of f_addedLineRanges(baseText, finalText)) {
+    for (let n = start; n <= end; n++) if (mask[n - 1]) added.add(n);
+  }
+  return added;
+}
+
+// 覆盖率表收敛为「未覆盖行清单」（用户口径）：只列存在未覆盖行的文件，两列——完整相对
+// 路径 | 本单新增代码行中的未覆盖行号（与 f_netAddedCodeLines 的净新增代码行求交，范围外
+// 不列）；无未覆盖行的文件、纯目录行、all files 汇总行均不渲染。同时累计本单新增代码行总数
+// 与其中未覆盖行数供顶部汇总行（diff coverage：本单新增行覆盖 X/Y（Z%））。返回
+// { table, added, uncovered }。未被本单触达的文件既不入清单也不入分母；无关联提交时 added=0。
+// 范围边界（如实声明）：只统计覆盖率表里出现的文件——本单改了但测试运行中从未加载的文件
+//（含前端代码）不在表内，不计入。
+function f_scopeUncovered(table, root, firstTouch) {
   const stack = [];
-  return String(table ?? '').split('\n').map((line) => {
-    if (!line.startsWith('# ') || !line.includes('|')) return line;
-    const parts = line.split('|');
-    const rawName = parts[0].slice(2);
+  let totAdded = 0;
+  let totUncovered = 0;
+  const outRows = [['# file', 'uncovered lines']];
+  for (const line of String(table ?? '').split('\n')) {
+    if (!line.startsWith('# ') || !line.includes('|')) continue;
+    const parts = line.split('|').map((c) => c.trim());
+    const rawName = line.split('|')[0].slice(2);
     const name = rawName.trim();
-    if (name === 'file' || name === 'all files' || /^[ -]+$/.test(name)) return line;
+    if (name === 'file' || /^[ -]+$/.test(name) || name === 'all files') continue;
     const depth = rawName.length - rawName.trimStart().length;
     while (stack.length && stack[stack.length - 1].depth >= depth) stack.pop();
-    if (parts[1] === undefined || parts[1].trim() === '') {
+    if (parts[1] === undefined || parts[1] === '') {
       stack.push({ depth, name });
-      return line;
+      continue; // 纯目录行不渲染（路径并入文件行）
     }
-    const uncovered = (parts[4] ?? '').trim();
-    if (!uncovered) return line;
-    if (!changed.size) return f_renderUncoveredRow(parts, '');
     const rel = [...stack.map((d) => d.name), name].join('/');
-    const ranges = changed.get(path.resolve(root, rel));
-    if (!ranges) return f_renderUncoveredRow(parts, '');
-    const kept = [];
-    for (const m of uncovered.matchAll(/(\d+)(?:-(\d+))?/g)) {
+    const oldest = firstTouch.get(rel);
+    if (!oldest) continue; // 未被本单触达：不属本单新增行
+    const added = f_netAddedCodeLines(root, rel, oldest);
+    if (!added.size) continue;
+    totAdded += added.size;
+    const uncovered = new Set();
+    for (const m of (parts[4] ?? '').matchAll(/(\d+)(?:-(\d+))?/g)) {
       const s = Number(m[1]);
       const e = Number(m[2] ?? m[1]);
-      for (const [cs, ce] of ranges) {
-        const lo = Math.max(s, cs);
-        const hi = Math.min(e, ce);
-        if (lo <= hi) kept.push([lo, hi]);
-      }
+      for (let n = s; n <= e; n++) if (added.has(n)) uncovered.add(n);
     }
-    kept.sort((a, b) => a[0] - b[0]);
-    const merged = [];
-    for (const [s, e] of kept) {
-      const last = merged[merged.length - 1];
-      if (last && s <= last[1] + 1) last[1] = Math.max(last[1], e);
-      else merged.push([s, e]);
+    if (!uncovered.size) continue;
+    totUncovered += uncovered.size;
+    // 行号压区间：连续行合并为 a-b
+    const ranges = [];
+    for (const n of [...uncovered].sort((a, b) => a - b)) {
+      const last = ranges[ranges.length - 1];
+      if (last && n === last[1] + 1) last[1] = n;
+      else ranges.push([n, n]);
     }
-    return f_renderUncoveredRow(parts, merged.map(([s, e]) => (s === e ? String(s) : `${s}-${e}`)).join(' '));
-  }).join('\n');
-}
-
-// 未覆盖行列重渲染：保留原列宽（按原文本宽度右补齐），表格对齐不因过滤错乱。
-function f_renderUncoveredRow(parts, text) {
-  const width = Math.max(parts[4]?.length ?? 1, text.length + 1);
-  parts[4] = ` ${text}`.padEnd(width);
-  return parts.join('|');
+    outRows.push([`# ${rel}`, ranges.map(([s, e]) => (s === e ? String(s) : `${s}-${e}`)).join(' ')]);
+  }
+  const cells = outRows;
+  const widths = [Math.max(...cells.map((r) => r[0].length)), Math.max(...cells.map((r) => r[1].length))];
+  const rendered = cells.map((r) => `${r[0]} `.padEnd(widths[0] + 1) + `| ${r[1]}`);
+  if (cells.length > 1) rendered.splice(1, 0, `${'# '.padEnd(widths[0] + 1)}| ${'-'.repeat(widths[1])}`);
+  // 无数据行时不输出表头（由调用方给空态文案），避免只剩一行表头
+  return { table: cells.length > 1 ? rendered.join('\n') : '', added: totAdded, uncovered: totUncovered };
 }
 
 // 报告正文（Markdown，REQ-20261031-001 起节序为「用例统计 → 覆盖率 → 标准错误输出」）：
@@ -314,7 +420,7 @@ function f_tapStatsOf(stdout) {
 // 最后「标准错误输出」；三节内容确定（不含时间等变量），重复生成内容相同时由留痕通道按
 // 无差异跳过提交。
 function f_reportText({ run, root, itemId }) {
-  const table = f_scopeUncovered(f_coverageTableOf(run.stdout), root, f_commitScope(root, itemId));
+  const scope = f_scopeUncovered(f_coverageTableOf(run.stdout), root, f_itemFirstTouch(root, itemId));
   const stats = f_tapStatsOf(run.stdout);
   const statLines = [
     ['用例总数', stats.total],
@@ -330,8 +436,12 @@ function f_reportText({ run, root, itemId }) {
     '',
     '## 覆盖率',
     '',
+    // diff coverage 汇总（用户口径）：本单新增行中被覆盖的比例；表为未覆盖行清单（只列
+    // 存在未覆盖行的文件，两列：完整相对路径 | 本单新增行中的未覆盖行号）
+    ...(scope.added ? [`- 本单新增行覆盖：${scope.added - scope.uncovered}/${scope.added}（${(((scope.added - scope.uncovered) / scope.added) * 100).toFixed(2)}%）`] : []),
+    '',
     '````text',
-    table || '（无）',
+    scope.table || '（无未覆盖行——本单新增行均已覆盖或无本单新增行）',
     '````',
     '',
     '## 标准错误输出',

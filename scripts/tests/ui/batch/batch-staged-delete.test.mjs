@@ -48,7 +48,7 @@ async function f_startRun(t) {
  * 预期：自动提交成功，提交快照包含删除，页面无待人工确认。
  * 单号：BUG-20260917-002；REQ-20261031-004。
  */
-test('B1 已暂存删除的共享文件随自动收口提交', async t => {
+test('B1 已暂存删除的共享文件随自动收口提交', async function test_B1_已暂存删除的共享文件随自动收口提交(t) {
   // 输入：【文件】共享文件已跟踪；【Git】模拟 Agent 暂存删除；【界面】启动 AI 开发。
   const { f, runId } = await f_startRun(t);
   const receipt = JSON.parse(await f_mockAgent.call(['run', 'receipt', runId, '--result', 'reported', '--report-ref', 'test-report.md', '--json']));
@@ -68,7 +68,7 @@ test('B1 已暂存删除的共享文件随自动收口提交', async t => {
  * 预期：失败如实挂起且无新增提交；解除故障后补交一次，排除的删除仍保留。
  * 单号：BUG-20260917-002；REQ-20261031-004。
  */
-test('B2 索引锁失败后排除共享路径并补交', async t => {
+test('B2 索引锁失败后排除共享路径并补交', async function test_B2_索引锁失败后排除共享路径并补交(t) {
   // 输入：【Git】共享路径已暂存删除，收口 add 持续返回 index.lock；【界面】查看错误并选择排除。
   const { f, runId } = await f_startRun(t);
   const before = f_git(['rev-list', '--count', 'HEAD']).trim();
@@ -104,7 +104,7 @@ test('B2 索引锁失败后排除共享路径并补交', async t => {
  * 预期：故障解除后补交一次，提交快照收录删除，挂起消失。
  * 单号：BUG-20260917-002；REQ-20261031-004。
  */
-test('B3 提交失败后计入共享删除并补交', async t => {
+test('B3 提交失败后计入共享删除并补交', async function test_B3_提交失败后计入共享删除并补交(t) {
   // 输入：【Git】共享路径已暂存删除，收口 commit 注入失败；【界面】选择计入并确认继续。
   const { f, runId } = await f_startRun(t);
   const before = f_git(['rev-list', '--count', 'HEAD']).trim();

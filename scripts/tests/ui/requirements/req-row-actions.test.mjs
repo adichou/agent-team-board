@@ -11,7 +11,7 @@ import { i_row, i_lane, i_openItem, i_SEL } from '../../lib/req-selectors.mjs';
 /** 场景：submitted 行操作区按钮固定顺序与信息区无复制——复制(图标) → 接受 → 修改 → 删除
  * 依次渲染于同一 .row-acts，单号信息区不再内嵌复制按钮。
  * 单号 REQ-20260910-006（来源 req-row-actions-inline.test.mjs）。 */
-test('SC-REQ-ROW-01 行内按钮顺序与信息区无复制', async t => {
+test('SC-REQ-ROW-01 行内按钮顺序与信息区无复制', async function test_SC_REQ_ROW_01_行内按钮顺序与信息区无复制(t) {
   // 输入：一个 submitted 条目
   const items = [i_item(1)];
   const f = await i_openBoard(t, i_boardData({ items }));
@@ -29,7 +29,7 @@ test('SC-REQ-ROW-01 行内按钮顺序与信息区无复制', async t => {
 
 /** 场景：接受/修改/删除仅 submitted 档渲染——非 submitted 行操作区只剩复制按钮。
  * 单号 REQ-20260910-006（来源 req-row-actions-inline.test.mjs）。 */
-test('SC-REQ-ROW-02 动作按钮仅 submitted 渲染', async t => {
+test('SC-REQ-ROW-02 动作按钮仅 submitted 渲染', async function test_SC_REQ_ROW_02_动作按钮仅_submitted_渲染(t) {
   // 输入：submitted 与 accepted 条目各一
   const items = [i_item(1), i_item(2, { status: 'accepted' })];
   const f = await i_openBoard(t, i_boardData({ items }));
@@ -47,7 +47,7 @@ test('SC-REQ-ROW-02 动作按钮仅 submitted 渲染', async t => {
 /** 场景：极窄容器操作区为不可拆分单行——nowrap 不内换行、max-width 100% 不撑破卡片、
  * 溢出由局部横向滚动承接（scrollWidth > clientWidth），四按钮保持同一行。
  * 单号 REQ-20260910-006（来源 req-row-actions-inline.test.mjs）。 */
-test('SC-REQ-ROW-03 极窄容器操作区单行局部滚动', async t => {
+test('SC-REQ-ROW-03 极窄容器操作区单行局部滚动', async function test_SC_REQ_ROW_03_极窄容器操作区单行局部滚动(t) {
   // 输入：submitted 条目 + 窄视口（320px 手机宽度）
   const items = [i_item(1)];
   const f = await i_openBoard(t, i_boardData({ items }), { viewport: { width: 320, height: 600 } });
@@ -71,7 +71,7 @@ test('SC-REQ-ROW-03 极窄容器操作区单行局部滚动', async t => {
 
 /** 场景：详情抽屉头部与 Bug 子项保留默认内嵌复制按钮，点击真实写入剪贴板。
  * 单号 REQ-20260910-006（来源 req-row-actions-inline.test.mjs）。 */
-test('SC-REQ-ROW-04 抽屉与 Bug 子项内嵌复制', async t => {
+test('SC-REQ-ROW-04 抽屉与 Bug 子项内嵌复制', async function test_SC_REQ_ROW_04_抽屉与_Bug_子项内嵌复制(t) {
   // 输入：一个需求 + 其目录下嵌套的存量下属 Bug（不经创建流程，对齐存量数据口径）
   const req = i_item(1);
   const bug = i_item(2, { id: 'BUG-20261001-002', type: 'bug', parent: req.id, title: '下属缺陷' });

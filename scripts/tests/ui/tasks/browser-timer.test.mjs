@@ -15,7 +15,7 @@ const f_dependency = fileURLToPath(import.meta.resolve('litenvi-node/lite-browse
 const f_source = readFileSync(f_dependency, 'utf8');
 
 /** 场景：完整确认页从固定同源资源加载依赖，不暴露其他依赖文件。单号 REQ-20261031-006。 */
-test('同源模块：完整页面启动与资源白名单', async t => {
+test('同源模块：完整页面启动与资源白名单', async function test_同源模块_完整页面启动与资源白名单(t) {
   // 输入：打开分析确认，读取模块与未知资源并尝试 POST
   const f = await i_openConfirmation(t);
   await expect(f.page.locator('#confirmForm'), "同源模块：完整页面启动与资源白名单：f.page.locator('#confirmForm')").toContainText('必答未答 1');
@@ -36,7 +36,7 @@ test('同源模块：完整页面启动与资源白名单', async t => {
 });
 
 /** 场景：保持挂起真实请求超时后释放按钮，撤销门面 mock 可重试，导航恢复原生计时。单号 REQ-20261031-006。 */
-test('确认超时：门面取消、释放忙态、撤销重试与导航隔离', async t => {
+test('确认超时：门面取消、释放忙态、撤销重试与导航隔离', async function test_确认超时_门面取消_释放忙态_撤销重试与导航隔离(t) {
   // 输入：gate 模式提交说明"稍后继续"，响应等待，手动超时后撤销并重试
   const f = await i_openConfirmation(t, 'analyze', { timerMock: { mode: 'gate' } });
   assert.equal(i_confirmRecord(f).state, 'waiting', '初始记录应等待确认');
@@ -83,7 +83,7 @@ test('确认超时：门面取消、释放忙态、撤销重试与导航隔离',
 });
 
 /** 场景：依赖模块缺失或读取失败时返回可诊断的服务错误，边界恢复后可重新读取。单号 REQ-20261031-006。 */
-test('模块故障：缺失、读取错误与恢复', async t => {
+test('模块故障：缺失、读取错误与恢复', async function test_模块故障_缺失_读取错误与恢复(t) {
   // 输入：内存依赖路径先缺失，再注入 readFileSync/EIO，最后恢复完整源码；经同源 HTTP 读取模块
   const f = await i_openConfirmation(t);
   const origin = new URL(f.page.url()).origin;

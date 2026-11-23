@@ -21,7 +21,7 @@ const { spawn, spawnSync } = liteChildProcess;
 // 返回虚拟根——本服务经 lite-cmd-node 进程内执行时，默认项目的启动目录播种落在假根世界。
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
-import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_readDoc, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
+import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
 import { i_abortBatch, i_batchBrief, i_batchSummary, i_batchTerminalReason, i_blockedCountAtCreate, i_candidateItems, i_continueRun, i_createBatch, i_deleteBatch, i_depBlocked, i_dependenciesOf, i_effectiveCandidates, i_getBatch, i_latestBatch, i_listRuns, i_pauseBatch, i_queueHeadBatch, i_readPolicies, i_resumeAfterConfirm, i_retryRun, i_setDependencies, i_unfinishedBatches } from './lib/batch.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadItemModelSelection, i_loadSettings, i_readLog, i_runDir, i_saveItemModelSelection, i_saveSettings } from './lib/dispatch-store.mjs';
@@ -3694,10 +3694,11 @@ async function f_handleApi(req, res, u, pathname) {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await f_readBody(req)) || '{}');
     // REQ-20260909-011：agents / models 键保留但忽略（兼容旧客户端不报错，不落盘——按 Agent 的
-    // 配置已随设置精简移除）；保存完善流转与 litenvi 开关，省略的分区保留既有值。
+    // 配置已随设置精简移除）；保存完善流转开关，省略的分区保留既有值。litenvi 开关已随
+    // REQ-20261031-001 去配置化下线（改按项目清单 package.json / Package.swift 推导），
+    // 旧客户端传入的 litenvi 键由保存层忽略，不再落盘。
     const settings = i_saveTaskSettings(dataDir, {
       refine: body.refine ?? undefined,
-      litenvi: body.litenvi,
     });
     return f_sendJson(res, 200, { ok: true, settings });
   }
@@ -4401,7 +4402,7 @@ async function f_handleApi(req, res, u, pathname) {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(docMatch[1]);
     const name = decodeURIComponent(docMatch[2]);
-    return f_sendJson(res, 200, { id, name, content: i_readDoc(dataDir, id, name) });
+    return f_sendJson(res, 200, { id, name, content: i_readDoc(dataDir, id, name), mtime: i_readDocMtime(dataDir, id, name) });
   }
 
   // BUG-20260908-021：条目演示 HTML（只读 GET，?project= 绑定多项目）。路径形态

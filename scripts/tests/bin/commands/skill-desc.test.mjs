@@ -22,7 +22,7 @@ async function f_readPack(t) {
 
 /** 场景：frontmatter 描述保留全部强触发信号。输入：真实 SKILL.md description。
  * 预期：命令名、atb、agent-team-board、Status Board、REQ-/BUG- 编号九个强信号全部包含。单号 REQ-20260902-001。 */
-test('S1 强信号完整保留', async t => {
+test('S1 强信号完整保留', async function test_S1_强信号完整保留(t) {
   const { result, frontmatter: f_m, description: f_dm, desc: f_desc } = await f_readPack(t);
   assert.equal(result.code, 0, `发布包应成功生成：${result.err}`);
   assert.ok(f_m, 'SKILL.md 应有 frontmatter');
@@ -35,7 +35,7 @@ test('S1 强信号完整保留', async t => {
 
 /** 场景：泛化触发词不回流。输入：真实 SKILL.md description。
  * 预期：泛化词（含「需求」单独出现）全部不存在，编号格式中的 BUG- 不算泛化词。单号 REQ-20260902-001。 */
-test('S2 泛化触发词已移除', async t => {
+test('S2 泛化触发词已移除', async function test_S2_泛化触发词已移除(t) {
   const { result, desc: f_desc } = await f_readPack(t);
   assert.equal(result.code, 0, `发布包应成功生成：${result.err}`);
   // 输入：真实 SKILL.md description。
@@ -50,7 +50,7 @@ test('S2 泛化触发词已移除', async t => {
 
 /** 场景：描述仍说明用途且长度受控。输入：真实 SKILL.md description。
  * 预期：长度在 30–300 字符之间。单号 REQ-20260902-001。 */
-test('S3 仍说明用途（一句话定位 + 长度合理）', async t => {
+test('S3 仍说明用途（一句话定位 + 长度合理）', async function test_S3_仍说明用途_一句话定位_长度合理(t) {
   const { result, desc: f_desc } = await f_readPack(t);
   assert.equal(result.code, 0, `发布包应成功生成：${result.err}`);
   // 输入：真实 SKILL.md description。
@@ -60,7 +60,7 @@ test('S3 仍说明用途（一句话定位 + 长度合理）', async t => {
 
 /** 场景：SKILL 正文结构与命令入口未受描述收窄影响。输入：真实 SKILL.md 正文与 commands/dev.md。
  * 预期：三个章节保留，dev.md 仍引用 skills: agent-team-board。单号 REQ-20260902-001。 */
-test('S4 正文与命令入口未受影响', async t => {
+test('S4 正文与命令入口未受影响', async function test_S4_正文与命令入口未受影响(t) {
   const { result, skill: f_skill, dev: devCmd } = await f_readPack(t);
   assert.equal(result.code, 0, `发布包应成功生成：${result.err}`);
   // 输入：真实 SKILL.md 正文与 commands/dev.md。

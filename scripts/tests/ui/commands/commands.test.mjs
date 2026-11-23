@@ -13,7 +13,7 @@ import { i_openBoard, i_boardData, i_item, i_PROJECT_ROOT, i_clipboard, i_SCRATC
 
 /** 场景：命令目录可搜索、空结果有清除入口，清除后恢复全量目录；AI Agent 工作流命令
  * （agentOnly）在看板目录与搜索结果中均不提供执行入口。单号 REQ-20261025-001（来源 commands-boundary-completion.mjs）。 单号 REQ-20260922-001（来源 req-20260922-001.test.mjs）。 */
-test('SC-CMD-01 命令目录搜索与清除', async t => {
+test('SC-CMD-01 命令目录搜索与清除', async function test_SC_CMD_01_命令目录搜索与清除(t) {
   // 输入：空看板，进入命令模块「全部命令」页签
   const f = await i_openCommands(t);
   // 预期 1：agentOnly 命令（claim/report/batch/run/hold declare/refine 等）不在看板目录
@@ -54,7 +54,7 @@ test('SC-CMD-01 命令目录搜索与清除', async t => {
 });
 
 /** 场景：必填参数未填时执行禁用，填齐后预览与实际下发严格同构且不自动执行。单号 REQ-20261025-001（来源 commands-migration.mjs#requiredArgumentsDoNotRunAndPreviewMatchesPayload）。 单号 REQ-20260920-004（来源 req-20260920-004.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#requiredArgumentsDoNotRunAndPreviewMatchesPayload）。 */
-test('SC-CMD-02 必填参数与预览一致', async t => {
+test('SC-CMD-02 必填参数与预览一致', async function test_SC_CMD_02_必填参数与预览一致(t) {
   // 输入：需求 REQ-20261001-001，选择 show 命令
   const a = i_item(1), f = await i_openCommands(t, i_boardData({ items: [a] }));
   await i_pickCommand(f, 'show');
@@ -71,7 +71,7 @@ test('SC-CMD-02 必填参数与预览一致', async t => {
   assert.equal(f.requests('POST', '/api/cli/run').length, 0, '填写参数不能自动执行');
 });
 /** 场景：执行真实子进程命令，输出可复制；刷新后从最近记录恢复参数且不自动重发。单号 REQ-20261025-001（来源 commands-migration.mjs#reloadRestoresRecentAndItsArguments）。 单号 BUG-20260921-009（来源 bug-20260921-009.test.mjs）。 单号 BUG-20260921-010（来源 bug-20260921-010.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#reloadRestoresRecentAndItsArguments）。 */
-test('SC-CMD-03 执行输出与最近记录刷新恢复', async t => {
+test('SC-CMD-03 执行输出与最近记录刷新恢复', async function test_SC_CMD_03_执行输出与最近记录刷新恢复(t) {
   // 输入：需求 REQ-20261001-001，show 编号 + --json 后执行
   const a = i_item(1), f = await i_openCommands(t, i_boardData({ items: [a] }));
   await i_pickCommand(f, 'show');
@@ -99,7 +99,7 @@ test('SC-CMD-03 执行输出与最近记录刷新恢复', async t => {
   assert.equal(f.requests('POST', '/api/cli/run').length, 1, '恢复记录不能再次执行');
 });
 /** 场景：目录读取失败明确报错，重试从真实后端恢复目录且不执行命令。单号 REQ-20261025-001（来源 commands-boundary-completion.mjs）。 */
-test('SC-CMD-04 目录失败重试', async t => {
+test('SC-CMD-04 目录失败重试', async function test_SC_CMD_04_目录失败重试(t) {
   // 输入：空看板；目录 GET 一次 503「目录暂不可读」
   const f = await i_openCommands(t, { faults: [{ method: 'GET', path: '/api/cli/commands', status: 503, body: { error: '目录暂不可读' }, once: true }] });
   // 预期 1：错误文案原样可见
@@ -112,7 +112,7 @@ test('SC-CMD-04 目录失败重试', async t => {
 });
 
 /** 场景：执行记录丢失（服务端无 run 记录）显示「结果未知」而非成功，不进最近记录、可重试。单号 REQ-20261025-001（来源 commands-migration.mjs#lostExecutionRecordIsUnknownRatherThanSuccess）。 单号 REQ-20261031-004（来源 commands-migration.mjs#lostExecutionRecordIsUnknownRatherThanSuccess）。 */
-test('SC-CMD-05 执行记录丢失显示未知', async t => {
+test('SC-CMD-05 执行记录丢失显示未知', async function test_SC_CMD_05_执行记录丢失显示未知(t) {
   // 输入：需求 REQ-20261001-001；run-status 查询一次 404「记录丢失」
   const a = i_item(1), f = await i_openCommands(t, i_boardData({ items: [a] }));
   await i_pickCommand(f, 'show');
@@ -129,7 +129,7 @@ test('SC-CMD-05 执行记录丢失显示未知', async t => {
   assert.equal(f.requests('POST', '/api/cli/run').length, 1, '记录丢失不能自动重发命令');
 });
 /** 场景：危险命令（delete）必须显式确认——取消零执行且参数不丢，确认后恰好下发一次。单号 REQ-20261025-001（来源 commands-migration.mjs#dangerousCommandRequiresExplicitConfirmation）。 单号 REQ-20260920-004（来源 req-20260920-004.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#dangerousCommandRequiresExplicitConfirmation）。 */
-test('SC-CMD-06 危险命令取消与明确确认', async t => {
+test('SC-CMD-06 危险命令取消与明确确认', async function test_SC_CMD_06_危险命令取消与明确确认(t) {
   // 输入：待接受需求 REQ-20261001-001，delete 填编号后执行
   const a = i_item(1), f = await i_openCommands(t, i_boardData({ items: [a] }));
   await i_pickCommand(f, 'delete');
@@ -151,7 +151,7 @@ test('SC-CMD-06 危险命令取消与明确确认', async t => {
   assert.equal(f.requests('POST', '/api/cli/run').length, 1, '明确确认只能下发一次');
 });
 /** 场景：同一命令重复成功在最近列表去重，失败命令不进最近记录。单号 REQ-20261025-001（来源 commands-migration.mjs#sameCommandDeduplicatesAndFailuresDoNotEnterRecent）。 单号 BUG-20260921-009（来源 bug-20260921-009.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#sameCommandDeduplicatesAndFailuresDoNotEnterRecent）。 */
-test('SC-CMD-07 最近去重与失败不入最近', async t => {
+test('SC-CMD-07 最近去重与失败不入最近', async function test_SC_CMD_07_最近去重与失败不入最近(t) {
   // 输入：需求 REQ-20261001-001，show 同参数连续成功执行两次
   const a = i_item(1), f = await i_openCommands(t, i_boardData({ items: [a] }));
   await i_pickCommand(f, 'show');
@@ -174,7 +174,7 @@ test('SC-CMD-07 最近去重与失败不入最近', async t => {
   assert.equal(f.requests('POST', '/api/cli/run').length, 3, '两次成功和一次失败各执行一次');
 });
 /** 场景：损坏或非法结构的最近记录不阻断命令页，回到空最近列表且不触发执行。单号 REQ-20261025-001（来源 commands-migration.mjs#corruptStorageIsIgnored）。 单号 BUG-20260921-010（来源 bug-20260921-010.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#corruptStorageIsIgnored）。 */
-test('SC-CMD-08 损坏最近记录容错', async t => {
+test('SC-CMD-08 损坏最近记录容错', async function test_SC_CMD_08_损坏最近记录容错(t) {
   // 输入：空看板；依次写入损坏 JSON、非数组、非法 vals 结构的最近记录后刷新
   const f = await i_openCommands(t);
   for (const value of ['{broken', '{"name":"show"}', '[{"name":"show","vals":[],"extra":"","at":"x"}]']) {
@@ -190,7 +190,7 @@ test('SC-CMD-08 损坏最近记录容错', async t => {
   assert.equal(f.requests('POST', '/api/cli/run').length, 0, '坏记录不能触发命令执行');
 });
 /** 场景：终端专用命令网页禁用并给终端指引，serve 只读展示执行影响说明。单号 REQ-20261025-001（来源 commands-boundary-completion.mjs#commandListAndEligibilityModel）。 单号 REQ-20260920-004（来源 req-20260920-004.test.mjs）。 */
-test('SC-CMD-09 终端命令禁用与serve影响提示', async t => {
+test('SC-CMD-09 终端命令禁用与serve影响提示', async function test_SC_CMD_09_终端命令禁用与serve影响提示(t) {
   // 输入：空看板，依次选择 cli status 与 serve
   const f = await i_openCommands(t);
   await i_pickCommand(f, 'cli status');
@@ -206,7 +206,7 @@ test('SC-CMD-09 终端命令禁用与serve影响提示', async t => {
 });
 
 /** 场景：最近记录按当前项目隔离，切回原项目恢复参数，全程不自动执行。单号 REQ-20261025-001（来源 commands-migration.mjs#recentStorageIsProjectScoped）。 单号 BUG-20260921-010（来源 bug-20260921-010.test.mjs）。 单号 REQ-20261031-004（来源 commands-migration.mjs#recentStorageIsProjectScoped）。 */
-test('SC-CMD-10 最近记录项目隔离与切回', async t => {
+test('SC-CMD-10 最近记录项目隔离与切回', async function test_SC_CMD_10_最近记录项目隔离与切回(t) {
   // 输入：主项目需求 REQ-20261001-001；第二项目为卷内 scratch 根独立播种（原 Git worktree
   // 承接口径随 lite 化退役），registry 同时注册两个项目
   const a = i_item(1), second = path.join(i_SCRATCH_ROOT, 'second');
@@ -242,7 +242,7 @@ test('SC-CMD-10 最近记录项目隔离与切回', async t => {
  * 预期：会话内执行成功且最近列表可见该记录；刷新后最近列表回空、目录可用、零异常执行。
  * 单号 REQ-20261031-004（来源 commands-migration.mjs#unavailableStorageKeepsSessionButNotReload）。 单号 REQ-20261031-004（来源 commands-migration.mjs#recentStorageIsProjectScoped）。
  */
-test('SC-CMD-11 存储不可用会话可用刷新不恢复', async t => {
+test('SC-CMD-11 存储不可用会话可用刷新不恢复', async function test_SC_CMD_11_存储不可用会话可用刷新不恢复(t) {
   const a = i_item(1), f = await i_openCommands(t, i_boardData({ items: [a] }));
   // 输入：注入条件化 init 脚本并以存储不可用模式重开页面
   await f.context.addInitScript("if (location.search.includes('atb-nolstore')) Object.defineProperty(window, 'localStorage', { get() { throw new Error('Storage disabled'); } });");
@@ -278,7 +278,7 @@ test('SC-CMD-11 存储不可用会话可用刷新不恢复', async t => {
  * 预期：默认最近执行且无历史/自动执行；同命令保留有效输入、附加参数归一，换命令清空；历史回看恢复原输出且不再执行。
  * 单号：REQ-20261031-004；来源commands-boundary-completion.mjs#commandSelectionAndInputOwnership、initialStateDefaultsBelongToAction。
  */
-test('SC-CMD-12 默认空态参数归属与历史回看', async t => {
+test('SC-CMD-12 默认空态参数归属与历史回看', async function test_SC_CMD_12_默认空态参数归属与历史回看(t) {
   // 输入：【文件】REQ-20261001-001；【界面】首次进入命令页，show填带空白编号和--json，再选show；执行后换list执行，回看show输出。
   const a = i_item(1), f = await i_openBoard(t, i_boardData({ items: [a] }));
   await f.page.getByRole('button', { name: '命令', exact: true }).click();
@@ -318,7 +318,7 @@ test('SC-CMD-12 默认空态参数归属与历史回看', async t => {
  * 预期：未初始化和缺必填禁用；填齐启用；在途禁用，响应释放后恢复，始终只下发一次。
  * 单号：REQ-20261031-004；来源commands-boundary-completion.mjs#commandListAndEligibilityModel。
  */
-test('SC-CMD-13 初始化必填与运行资格矩阵', async t => {
+test('SC-CMD-13 初始化必填与运行资格矩阵', async function test_SC_CMD_13_初始化必填与运行资格矩阵(t) {
   // 输入：【文件】先为空项目，再为包含REQ-20261001-001的看板；【界面】搜索带空白的show，填写编号，挂起真实执行响应。
   const empty = await i_openCommands(t, { uninitializedBoard: true });
   await i_pickCommand(empty, 'show');
@@ -349,7 +349,7 @@ test('SC-CMD-13 初始化必填与运行资格矩阵', async t => {
 
 /** 场景：英文界面命令注册表分组名为英文词条（EN_CLI 并入主词典后运行时 t() 可查），
  * 切回中文恢复中文分组名。 单号 BUG-20260925-003（来源 bug-20260925-003.test.mjs B2/B6 界面残留段）。 */
-test('SC-CMD-14 英文界面分组名词条', async t => {
+test('SC-CMD-14 英文界面分组名词条', async function test_SC_CMD_14_英文界面分组名词条(t) {
   const a = i_item(1), f = await i_openBoard(t, i_boardData({ items: [a] }));
   await f.page.getByRole('button', { name: '命令', exact: true }).click();
   // 输入：切英文界面

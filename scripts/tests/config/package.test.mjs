@@ -13,7 +13,7 @@ const REAL_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
  * 输入：【文件】仓库 package.json。
  * 预期：包名正确，atb 入口存在，npm test 前执行 lint。
  * 单号：BUG-20261117-001 */
-test('发布清单保留 ATB 命令入口与测试前置检查', () => {
+test('发布清单保留 ATB 命令入口与测试前置检查', function test_发布清单保留_ATB_命令入口与测试前置检查() {
   fs.t_mock({ exclude: [REAL_ROOT] });
   try {
     const manifest = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));

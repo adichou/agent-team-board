@@ -47,7 +47,7 @@ async function f_openPublish(t, options = {}) {
 /** 场景：已合并版本先真实检查，等待人工确认后才发布——确认携带计划 token、版本落盘 published；
  * 发布成功后左侧卡片显示「已发布」标签且发布锁定关联调整；默认「不涉及」上架目标为五步页签
  * （无内测步），无官网配置形态不影响发布（无官网预检项）。单号 REQ-20261025-001（来源 build-publish-migration.mjs#mergedVersionChecksThenWaitsForExplicitConfirmation）。 单号 BUG-20260928-002（来源 bug-20260928-002.test.mjs）。 单号 BUG-20260928-004（来源 bug-20260928-004.test.mjs）。 单号 BUG-20260928-012（来源 bug-20260928-012.test.mjs）。 单号 REQ-20260929-002（来源 build-publish-20260929-002.test.mjs）。 单号 REQ-20260926-002（来源 req-20260926-002.test.mjs）。 单号 BUG-20260917-001（来源 bug-build-ver-published-chip-20260917-001.test.mjs）。 单号 BUG-20260920-005（来源 bug-20260920-005.test.mjs）。 单号 BUG-20260915-014（来源 bug-release-tab-inplace-20260915-014.test.mjs）。 单号 REQ-20260916-004（来源 build-publish-site-vite-20260916-004.test.mjs）。 单号 BUG-20260921-003（来源 bug-step-navigation-bug-20260921-003.test.mjs）。 单号 REQ-20260929-004（来源 req-20260929-004.test.mjs）。 单号 REQ-20260920-003（来源 req-20260920-003.test.mjs）。 */
-test('SC-BUILD-PUBLISH-01 检查与明确确认分离', async t => {
+test('SC-BUILD-PUBLISH-01 检查与明确确认分离', async function test_SC_BUILD_PUBLISH_01_检查与明确确认分离(t) {
   // 输入：已合并发布版，打开发布步骤
   const f = await f_openPublish(t);
   // 预期 1：进入发布步骤不创建发布运行
@@ -80,7 +80,7 @@ test('SC-BUILD-PUBLISH-01 检查与明确确认分离', async t => {
 });
 
 /** 场景：发布检查失败不读取计划、不发布，重试重新检查后仍等待人工确认。单号 REQ-20261025-001（来源 build-publish-migration.mjs#checkFailureNeverReadsPlanOrStartsAndRetryChecksAgain）。 单号 BUG-20260928-012（来源 bug-20260928-012.test.mjs）。 */
-test('SC-BUILD-PUBLISH-02 检查失败重试不提前发布', async t => {
+test('SC-BUILD-PUBLISH-02 检查失败重试不提前发布', async function test_SC_BUILD_PUBLISH_02_检查失败重试不提前发布(t) {
   // 输入：precheck 一次 503「检查通道暂不可用」
   const f = await f_openPublish(t, { faults: [{ method: 'POST', path: /\/api\/build-publish\/run\/[^/]+\/precheck$/, status: 503, body: { error: '检查通道暂不可用' }, once: true }] });
   // 输入：点击发布
@@ -98,7 +98,7 @@ test('SC-BUILD-PUBLISH-02 检查失败重试不提前发布', async t => {
 });
 
 /** 场景：检查在途禁用关闭与确认按钮、防重复创建，放行后进入待确认。单号 REQ-20261025-001（来源 build-publish-migration.mjs#busyCheckCannotCloseOrCreateDuplicateFlow）。 单号 BUG-20260928-002（来源 bug-20260928-002.test.mjs）。 */
-test('SC-BUILD-PUBLISH-03 检查在途防重与关闭保护', async t => {
+test('SC-BUILD-PUBLISH-03 检查在途防重与关闭保护', async function test_SC_BUILD_PUBLISH_03_检查在途防重与关闭保护(t) {
   // 输入：from-build 的响应被闸门挂起
   let release;
   const gate = new Promise(resolve => { release = resolve; });
@@ -119,7 +119,7 @@ test('SC-BUILD-PUBLISH-03 检查在途防重与关闭保护', async t => {
 });
 
 /** 场景：草稿与已发布版本的发布入口只读，不创建发布运行。单号 REQ-20261025-001（来源 build-publish-migration.mjs#unmergedAndPublishedVersionsNeverCreatePublishRun）。 单号 BUG-20260928-005（来源 bug-20260928-005.test.mjs）。 单号 REQ-20260929-002（来源 build-publish-20260929-002.test.mjs）。 单号 BUG-20260929-001（来源 bug-20260929-001.test.mjs）。 单号 BUG-20260928-015（来源 bug-20260928-015.test.mjs）。 */
-test('SC-BUILD-PUBLISH-04 草稿和已发布版本禁止重复发布', async t => {
+test('SC-BUILD-PUBLISH-04 草稿和已发布版本禁止重复发布', async function test_SC_BUILD_PUBLISH_04_草稿和已发布版本禁止重复发布(t) {
   // 输入：先草稿版本，再已发布版本，分别进入各自发布步骤
   for (const input of [{ status: 'draft', items: [{ itemId: 'REQ-20261008-001', commits: ['02'.repeat(20)] }] }, { release: { confirmedAt: '2026-10-08T04:00:00.000Z', confirmedRunId: 'BPUB-00000000-0000-4000-8000-000000000001' } }]) {
     const f = await f_openPublish(t, { version: input });
@@ -131,7 +131,7 @@ test('SC-BUILD-PUBLISH-04 草稿和已发布版本禁止重复发布', async t =
 
 /** 场景：发布预检口径——必选项（发布文档审核）未达成时检查失败逐项列出缺口且不进入发布；
  * 重试检查仍等待人工确认。单号 BUG-20260928-011（来源 bug-20260928-011.test.mjs）。 */
-test('SC-BUILD-PUBLISH-05 预检口径必选项缺口', async t => {
+test('SC-BUILD-PUBLISH-05 预检口径必选项缺口', async function test_SC_BUILD_PUBLISH_05_预检口径必选项缺口(t) {
   // 输入：已合并版本但无任何审核记录（九份文档均未通过审核）
   const f = await f_openPublish(t, { version: { review: undefined } });
   // 输入：点击发布（检查执行）
@@ -148,7 +148,7 @@ test('SC-BUILD-PUBLISH-05 预检口径必选项缺口', async t => {
 
 /** 场景：发布全程零 git 工作区操作——确认发布后账本无 checkout / switch / push 等工作区
  * 变更调用，当前分支保持在 dev（不切 main）。 单号 BUG-20260928-014（来源 bug-20260928-014.test.mjs 发布不切 main 段）。 */
-test('SC-BUILD-PUBLISH-06 发布零 git 工作区操作', async t => {
+test('SC-BUILD-PUBLISH-06 发布零 git 工作区操作', async function test_SC_BUILD_PUBLISH_06_发布零_git_工作区操作(t) {
   const f = await f_openPublish(t);
   assert.equal(f.environment.git.i_run(['branch', '--show-current']).stdout.trim(), 'dev', '发布前应在 dev');
   const callsBefore = liteChildProcess.t_calls().length;
@@ -168,7 +168,7 @@ test('SC-BUILD-PUBLISH-06 发布零 git 工作区操作', async t => {
 
 /** 场景：发布冻结链主分支按 resolveMainBranch 解析——main 主干项目冻结 mainBranch=main。
  * 单号 BUG-20260929-003（来源 bug-20260929-003.test.mjs P1/P2 主干解析段）。 */
-test('SC-BUILD-PUBLISH-07 冻结链主分支解析', async t => {
+test('SC-BUILD-PUBLISH-07 冻结链主分支解析', async function test_SC_BUILD_PUBLISH_07_冻结链主分支解析(t) {
   const f = await f_openPublish(t);
   // 输入：检查并确认发布（冻结链创建发布运行）
   await f.page.locator('[data-rel-publish]').click();
@@ -191,7 +191,7 @@ test('SC-BUILD-PUBLISH-07 冻结链主分支解析', async t => {
  */
 for (const branch of ['main', 'master']) {
   // 场景：项目使用 main 或 master 作为唯一主干，用户从页面发布已合并版本（循环矩阵逐项）。单号：BUG-20260928-014、BUG-20260929-003、REQ-20261031-004。
-test(`${branch} 主干前进后仍可以从页面发布`, async t => {
+test(`${branch} 主干前进后仍可以从页面发布`, async function test_build_publish__$_branch_主干前进后仍可以从页面发布(t) {
 // 输入：以 main/master 主干各前进一次提交后从页面执行发布
   function git(args) {
     const result = liteChildProcess.spawnSync('git', args, { cwd: i_PROJECT_ROOT, encoding: 'utf8' });
@@ -245,7 +245,7 @@ test(`${branch} 主干前进后仍可以从页面发布`, async t => {
  * 预期：页面显示主干不可解析的错误，版本保持未发布。
  * 单号：BUG-20260929-003、REQ-20261031-004。
  */
-test('没有主干的项目在页面显示发布检查错误', async t => {
+test('没有主干的项目在页面显示发布检查错误', async function test_没有主干的项目在页面显示发布检查错误(t) {
   // 输入：【文件】审核通过的发布文档；【Git】只有 dev 分支；【界面】点击发布。
   const f = await i_openBuild(t, { git: false, versions: [f_version], seed(fs) {
     for (const name of f_names) fs.writeFileSync(`${i_PROJECT_ROOT}/${name}`, `# ${name}\n`);

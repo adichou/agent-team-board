@@ -12,7 +12,7 @@ const f_markdown = ['# 标题', '', '第一段第一行', '第一段第二行', 
  * 预期：每块行范围与原文对应，引用带真实条目路径和讨论要求，恰一个尾换行；复制不改文档或发送写请求。
  * 单号：REQ-20261031-004；来源items-doc-rules.mjs#parseAndMatch、docRefBuilding。
  */
-test('SC-REQ-DOC-01 完整块形态的正式引用行号', async t => {
+test('SC-REQ-DOC-01 完整块形态的正式引用行号', async function test_SC_REQ_DOC_01_完整块形态的正式引用行号(t) {
   // 输入：【文件】40行README覆盖标题、跨行段落、缩进围栏/松散列表、表格、跨空行引用、变长围栏、异族列表、分隔线和懒续行；【界面】逐块右键讨论。
   const a = i_item(1, { docs: { 'README.md': f_markdown } }), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await i_openItem(f, a.id); await f.page.locator(i_drawerTab('README.md')).click();
@@ -42,7 +42,7 @@ test('SC-REQ-DOC-01 完整块形态的正式引用行号', async t => {
  * 预期：依次复制第4行、第25行、6–14行及所选原文，不以生产私有方法计算期望。
  * 单号：REQ-20261031-004；来源items-doc-rules.mjs#selectionLines。
  */
-test('SC-REQ-DOC-02 选区精确行与整块回退', async t => {
+test('SC-REQ-DOC-02 选区精确行与整块回退', async function test_SC_REQ_DOC_02_选区精确行与整块回退(t) {
   // 输入：【文件】同40行README；【界面】在已渲染文本建立浏览器原生选区（段落第二行、围栏代码、列表文本），右键讨论。
   const a = i_item(1, { docs: { 'README.md': f_markdown } }), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await i_openItem(f, a.id); await f.page.locator(i_drawerTab('README.md')).click();
@@ -77,7 +77,7 @@ test('SC-REQ-DOC-02 选区精确行与整块回退', async t => {
  * 预期：三种目录路径准确，单行无区间符、无所选原文段，Bug单同样附带讨论约定。
  * 单号：REQ-20261031-004；来源items-doc-rules.mjs#docRefBuilding。
  */
-test('SC-REQ-DOC-03 引用路径的需求与两类Bug矩阵', async t => {
+test('SC-REQ-DOC-03 引用路径的需求与两类Bug矩阵', async function test_SC_REQ_DOC_03_引用路径的需求与两类Bug矩阵(t) {
   // 输入：【文件】三种目录的README；【界面】逐项打开文档，无选区右键第一行复制讨论引用。
   const req = i_item(1), standalone = i_item(2, { id: 'BUG-20261001-002', type: 'bug' }), nested = i_item(3, { id: 'BUG-20261001-003', type: 'bug', parent: req.id });
   const f = await i_openReqBoard(t, i_boardData({ items: [req, standalone], seed(fs) {
@@ -103,7 +103,7 @@ test('SC-REQ-DOC-03 引用路径的需求与两类Bug矩阵', async t => {
  * 预期：./、裸文件和htm均绑定本条目/项目、新标签和noopener；其余不改写；实际演示可读且opener为空，浏览零写。
  * 单号：REQ-20261031-004；来源items-doc-link.mjs#demoLinkForms。
  */
-test('SC-REQ-DOC-04 演示链接完整形态矩阵', async t => {
+test('SC-REQ-DOC-04 演示链接完整形态矩阵', async function test_SC_REQ_DOC_04_演示链接完整形态矩阵(t) {
   // 输入：【文件】README含11种链接形态及两个演示文件；【界面】查看所有链接并实际打开三种受支持写法。
   const forms = [['dot', './ui-demo.html'], ['bare', 'ui-demo.html'], ['htm', 'layout-demo.htm'], ['http', 'https://example.com/page.html'], ['anchor', '#section'], ['subdir', 'sub/page.html'], ['parent', '../../other.html'], ['root', '/abs.html'], ['empty', ''], ['markdown', './notes.md'], ['query', 'ui-demo.html?x=1']];
   const a = i_item(1, { docs: { 'README.md': '# 链接矩阵\n\n' + forms.map(([label, href]) => `[${label}](${href})`).join('\n\n'), 'ui-demo.html': '<h1>真实演示内容</h1>', 'layout-demo.htm': '<h1>真实演示内容</h1>' } });
@@ -137,7 +137,7 @@ test('SC-REQ-DOC-04 演示链接完整形态矩阵', async t => {
  * 预期：前两种正确改写并lazy，灯箱复用同URL；其他形态不改为条目附件，外链失败展示原地址；缺失图明确无法加载。
  * 单号：REQ-20261031-004；来源items-doc-link.mjs#docImageForms。
  */
-test('SC-REQ-DOC-05 截图形态灯箱与失败占位', async t => {
+test('SC-REQ-DOC-05 截图形态灯箱与失败占位', async function test_SC_REQ_DOC_05_截图形态灯箱与失败占位(t) {
   // 输入：【文件】a b.png有效PNG，c.png缺失；README另有子目录、HTTPS回环、data和根相对图片；【界面】查看两种接管URL、点击放大，再释放缺失图片响应。
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jGd0AAAAASUVORK5CYII=', 'base64');
   const untouched = ['attachments/sub/d.png', 'https://127.0.0.1:1/a.png', `data:image/png;base64,${png.toString('base64')}`, '/static/a.png', '#anchor'];

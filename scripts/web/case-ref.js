@@ -17,7 +17,7 @@
 //   data-runall-result 标记实时求值（单跑复跑后导航随之自愈），全部通过时导航隐藏。页签
 //   重渲染（容器摘除）即中止未完成的批量循环。
 // - 测试报告页签第一块（enhanceCoverage，独立于用例页签）：展示条目 coverage-report.md 全文
-//   （纯文本 pre）或空态指引；生成统一由基本信息「测试」按钮触发（POST /api/testing/
+//   （纯文本 pre）或空态指引；生成统一由基本信息「代码检视」按钮触发（POST /api/testing/
 //   case-report，服务端运行用例引用的测试文件——Node 内置 --experimental-test-coverage
 //   整体运行——并把报告写入条目目录、经系统内部通道自动提交），本层只读渲染，不挂生成按钮。
 // - 提示文案插入时经 ATBI18N.t() 现算（同 md-rich 先例）；同时作为普通脚本 / Node ESM 导入
@@ -287,7 +287,7 @@ async function f_startRunAll(ctx, entries, opts) {
   }
 }
 
-// ---------- 测试报告第一块：覆盖率报告只读展示（生成统一由基本信息「测试」按钮触发） ----------
+// ---------- 测试报告第一块：覆盖率报告只读展示（生成统一由基本信息「代码检视」按钮触发） ----------
 
 // 渲染覆盖率报告（Markdown 预览——opts.renderMarkdown 由 View 注入站点渲染管线；未注入时
 // 降级为纯文本 pre）或空态指引到容器。restoreScroll：抽屉重建前的滚动位置（数字时在内容
@@ -303,7 +303,7 @@ function f_renderCoverageReport(container, text, opts = {}, restoreScroll = null
     empty.textContent = f_t99('尚未生成覆盖率报告');
     container.appendChild(empty);
     const hint = f_el('p', 'muted');
-    hint.textContent = f_t99('点击基本信息「测试」按钮生成：运行测试用例页签引用的测试文件并生成覆盖率报告');
+    hint.textContent = f_t99('点击基本信息「代码检视」按钮生成：运行测试用例页签引用的测试文件并生成覆盖率报告');
     container.appendChild(hint);
   } else if (typeof opts.renderMarkdown === 'function') {
     const wrap = f_el('div', 'md coverage-report');
@@ -328,7 +328,7 @@ async function f_fetchCoverageReport(opts) {
 }
 
 // 覆盖率报告块装载（REQ-20261031-001）：只读渲染当前报告或空态指引——生成统一由基本信息
-// 「测试」按钮触发（/api/testing/case-report），页签重装载（页签切换往返 / 抽屉重建）后
+// 「代码检视」按钮触发（/api/testing/case-report），页签重装载（页签切换往返 / 抽屉重建）后
 // 重读最新报告。
 async function f_enhanceCoverage(container, opts = {}) {
   if (!container || typeof document === 'undefined' || !document.createElement || !opts.item) return;

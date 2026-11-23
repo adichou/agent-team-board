@@ -10,7 +10,7 @@ import { i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
 /** 场景：旧搜索迟到不覆盖新搜索。单号 REQ-20261025-001（来源 form-search-migration.mjs#newerSearchWinsAgainstLateResponse）。 */
-test('SC-REQ-SEARCH-01 新搜索胜过迟到旧响应', async t => {
+test('SC-REQ-SEARCH-01 新搜索胜过迟到旧响应', async function test_SC_REQ_SEARCH_01_新搜索胜过迟到旧响应(t) {
   // 输入：旧词甲与新词乙两条需求；旧词搜索的响应被闸门延迟
   const a = i_item(1, { title: '旧词甲' }), b = i_item(2, { title: '新词乙' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a, b] })), gate = Promise.withResolvers();
@@ -38,7 +38,7 @@ test('SC-REQ-SEARCH-01 新搜索胜过迟到旧响应', async t => {
 });
 
 /** 场景：清空搜索使在途响应失效。单号 REQ-20261025-001（来源 form-search-migration.mjs#clearSearchInvalidatesPendingResult）。 */
-test('SC-REQ-SEARCH-02 清空搜索使在途响应失效', async t => {
+test('SC-REQ-SEARCH-02 清空搜索使在途响应失效', async function test_SC_REQ_SEARCH_02_清空搜索使在途响应失效(t) {
   // 输入：两条需求；搜索「需求 1」的响应被闸门延迟
   const f = await i_openReqBoard(t, i_boardData({ items: [i_item(1), i_item(2)] })), gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'GET', path: '/api/search', phase: 'response', wait: gate.promise, once: true });
@@ -60,7 +60,7 @@ test('SC-REQ-SEARCH-02 清空搜索使在途响应失效', async t => {
 });
 
 /** 场景：编辑读取迟到不能覆盖重开后的新草稿。单号 REQ-20261025-001（来源 items-read-completion.mjs#lateEditReadCannotFillReopenedPanel）。 */
-test('SC-REQ-SEARCH-03 旧编辑读取不回填新草稿', async t => {
+test('SC-REQ-SEARCH-03 旧编辑读取不回填新草稿', async function test_SC_REQ_SEARCH_03_旧编辑读取不回填新草稿(t) {
   // 输入：一条待接受需求；首次编辑 README.md 读取的响应被闸门延迟
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] })), gate = Promise.withResolvers();
   const path = `/api/item/${a.id}/doc/README.md`;
@@ -84,7 +84,7 @@ test('SC-REQ-SEARCH-03 旧编辑读取不回填新草稿', async t => {
 });
 
 /** 场景：旧详情迟到不能替换后打开的条目。单号 REQ-20261025-001（来源 items-read-completion.mjs#staleDrawerCannotReplaceAnotherItem）。 */
-test('SC-REQ-SEARCH-04 旧详情不替换新条目', async t => {
+test('SC-REQ-SEARCH-04 旧详情不替换新条目', async function test_SC_REQ_SEARCH_04_旧详情不替换新条目(t) {
   // 输入：两条需求；需求 1 详情响应被闸门延迟
   const a = i_item(1), b = i_item(2), f = await i_openReqBoard(t, i_boardData({ items: [a, b] })), gate = Promise.withResolvers();
   const path = `/api/item/${a.id}`;

@@ -9,7 +9,7 @@ import { i_openBuild, i_selectVersion, i_VERSION } from '../../lib/lite-build-ut
 import { i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 /** 场景：发布文档相对图片走真实 raw 端点加载，失效图片显示原路径占位而非裸裂图。单号 REQ-20261025-001（来源 md-rich-rules.mjs#L3-1、L3-2、L4-1）。 单号 REQ-20260921-011（来源 req-20260921-011.test.mjs）。 */
-test('SC-BUILD-RICH-01 相对图片与失败占位', async t => {
+test('SC-BUILD-RICH-01 相对图片与失败占位', async function test_SC_BUILD_RICH_01_相对图片与失败占位(t) {
   // 输入：合并版本；根 README 含有效图 good.svg 与缺失图 missing.png 的相对引用
   const f = await i_openBuild(t, { versions: [{ ...i_VERSION, status: 'merged' }], seed(fs) {
     fs.writeFileSync(`${i_PROJECT_ROOT}/README.md`, '# 图片\n\n![有效图](./good.svg)\n\n![失效图](./missing.png)\n');
@@ -38,7 +38,7 @@ test('SC-BUILD-RICH-01 相对图片与失败占位', async t => {
  * 预期：相对URL按路径轻归一并绑定项目，懒加载且标记；三种合法写法真实加载，越界明确占位并保留路径；切换语言后重新打开的占位采用当前语言，不改文档。
  * 单号：REQ-20261031-004；来源md-rich-rules.mjs#L2-1、L3-1、L3-2。
  */
-test('SC-BUILD-RICH-02 相对路径矩阵与占位双语', async t => {
+test('SC-BUILD-RICH-02 相对路径矩阵与占位双语', async function test_SC_BUILD_RICH_02_相对路径矩阵与占位双语(t) {
   // 输入：【文件】README含./、裸文件、子目录../及../../图片；根目录good.svg；【网络】挂起真实raw响应；【界面】审查文档，放行后切语言往返。
   const gate = Promise.withResolvers();
   const forms = [['dot', './good.svg', 'good.svg'], ['bare', 'good.svg', 'good.svg'], ['parent', 'assets/../good.svg', 'good.svg'], ['escape', '../../../outside.svg', '../../../outside.svg']];

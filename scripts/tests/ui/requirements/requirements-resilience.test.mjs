@@ -14,7 +14,7 @@ import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
 /** 场景：首次看板读取失败与重载恢复。单号 REQ-20261021-001。
  * 单号 REQ-20261022-001（来源 native-process-scenarios.mjs）。 */
-test('SC-REQ-ROBUST-01 首次看板读取失败与重载恢复', async t => {
+test('SC-REQ-ROBUST-01 首次看板读取失败与重载恢复', async function test_SC_REQ_ROBUST_01_首次看板读取失败与重载恢复(t) {
   // 输入：一个待接受条目 REQ-20261001-001；页面首次 GET /api/board 注入一次性 503（看板暂不可读）
   const a = i_item(1);
   const f = await i_openReqBoard(t, i_boardData({ items: [a], faults: [{ method: 'GET', path: '/api/board', status: 503, body: { error: '看板暂不可读' }, once: true }] }));
@@ -30,7 +30,7 @@ test('SC-REQ-ROBUST-01 首次看板读取失败与重载恢复', async t => {
 });
 
 /** 场景：关闭编辑面板后迟到读取不回填。单号 REQ-20261021-001。 */
-test('SC-REQ-ROBUST-02 关闭编辑面板后迟到读取不回填', async t => {
+test('SC-REQ-ROBUST-02 关闭编辑面板后迟到读取不回填', async function test_SC_REQ_ROBUST_02_关闭编辑面板后迟到读取不回填(t) {
   // 输入：一个待接受条目 REQ-20261001-001；注入挂起故障——README 文档 GET 被闸门挂起
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   const gate = Promise.withResolvers();
@@ -49,7 +49,7 @@ test('SC-REQ-ROBUST-02 关闭编辑面板后迟到读取不回填', async t => {
 });
 
 /** 场景：文档迟到响应不覆盖新页签。单号 REQ-20261021-001。 */
-test('SC-REQ-ROBUST-03 文档迟到响应不覆盖新页签', async t => {
+test('SC-REQ-ROBUST-03 文档迟到响应不覆盖新页签', async function test_SC_REQ_ROBUST_03_文档迟到响应不覆盖新页签(t) {
   // 输入：一个条目 REQ-20261001-001，除 README 外另有 design.md（正文「当前设计正文」）；
   // README 的 GET 被闸门挂起
   const a = i_item(1, { docs: { 'design.md': '# 当前设计正文' } }), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -73,7 +73,7 @@ test('SC-REQ-ROBUST-03 文档迟到响应不覆盖新页签', async t => {
 });
 
 /** 场景：搜索旧响应不覆盖新关键词。单号 REQ-20261021-001。 */
-test('SC-REQ-ROBUST-04 搜索旧响应不覆盖新关键词', async t => {
+test('SC-REQ-ROBUST-04 搜索旧响应不覆盖新关键词', async function test_SC_REQ_ROBUST_04_搜索旧响应不覆盖新关键词(t) {
   // 输入：两个待接受条目「旧词需求」「新词需求」；「旧词」的搜索 GET 被闸门挂起
   const a = i_item(1, { title: '旧词需求' }), b = i_item(2, { title: '新词需求' }), f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
   const gate = Promise.withResolvers();
@@ -98,7 +98,7 @@ test('SC-REQ-ROBUST-04 搜索旧响应不覆盖新关键词', async t => {
 });
 
 /** 场景：新建条目不抢占当前详情。单号 REQ-20261021-001。 单号 REQ-20260908-017（来源 new-item-nav.test.mjs）。 */
-test('SC-REQ-ROBUST-05 新建条目不抢占当前详情', async t => {
+test('SC-REQ-ROBUST-05 新建条目不抢占当前详情', async function test_SC_REQ_ROBUST_05_新建条目不抢占当前详情(t) {
   // 输入：一个待接受条目 REQ-20261001-001，详情抽屉已打开；点「新建」填标题「新条目不抢详情」并提交
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await i_openItem(f, a.id);
@@ -115,7 +115,7 @@ test('SC-REQ-ROBUST-05 新建条目不抢占当前详情', async t => {
 });
 
 /** 场景：轮询吸收另一个浏览器页面的变更。单号 REQ-20261021-001。 */
-test('SC-REQ-ROBUST-06 轮询吸收另一个浏览器页面的变更', async t => {
+test('SC-REQ-ROBUST-06 轮询吸收另一个浏览器页面的变更', async function test_SC_REQ_ROBUST_06_轮询吸收另一个浏览器页面的变更(t) {
   // 输入：一个待接受条目 REQ-20261001-001，页面 A 已打开其详情抽屉；新开页面 B（同一会话）
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   await i_openItem(f, a.id);
@@ -132,7 +132,7 @@ test('SC-REQ-ROBUST-06 轮询吸收另一个浏览器页面的变更', async t =
 });
 
 /** 场景：无项目空态与管理入口。单号 REQ-20261021-001。 */
-test('SC-REQ-ROBUST-07 无项目空态与管理入口', async t => {
+test('SC-REQ-ROBUST-07 无项目空态与管理入口', async function test_SC_REQ_ROBUST_07_无项目空态与管理入口(t) {
   // 输入：已初始化的看板项目（标准铺设），打开项目管理面板
   const f = await i_openReqBoard(t, i_boardData());
   await f.page.locator(i_SEL.projectManageButton).click();
@@ -152,7 +152,7 @@ test('SC-REQ-ROBUST-07 无项目空态与管理入口', async t => {
 });
 
 /** 场景：切换项目隔离列表与新建目标。单号 REQ-20261021-001。 */
-test('SC-REQ-ROBUST-08 切换项目隔离列表与新建目标', async t => {
+test('SC-REQ-ROBUST-08 切换项目隔离列表与新建目标', async function test_SC_REQ_ROBUST_08_切换项目隔离列表与新建目标(t) {
   // 输入：两个独立内存项目——主项目（条目 001）与第二项目（卷内 scratch 根承接，含自有条目
   //「另一个项目需求」与标准目录骨架），registry 同时注册两个项目；原 Git worktree 承接口径
   // 随 lite 化退役：内存 Git 无工作树语义，第二项目改为独立播种
@@ -191,7 +191,7 @@ test('SC-REQ-ROBUST-08 切换项目隔离列表与新建目标', async t => {
  * 标题提交。预期：- toast 含原始错误与「看板服务版本过旧…atb serve…刷新」完整指引
  * - 磁盘零写入（404 不创建条目）。
  * 单号：BUG-20260907-017（来源 serve-stale.test.mjs T4 静态护栏段的行为化迁移）。 */
-test('SC-REQ-ROBUST-09 未知接口错误附加重启指引', async t => {
+test('SC-REQ-ROBUST-09 未知接口错误附加重启指引', async function test_SC_REQ_ROBUST_09_未知接口错误附加重启指引(t) {
   const a = i_item(1);
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   // 输入：注入旧服务形态——POST /api/new 回 404「未知接口」

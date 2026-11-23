@@ -10,7 +10,7 @@ import { i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
 /** 场景：官方本地 Mermaid 库渲染图表并从文档缓存重开，图表配色随看板深浅色外观自适应（每次渲染现读外观）。单号 REQ-20261025-001（来源 md-rich-rules.mjs#L3-3、L3-6）。 单号 REQ-20260923-003（来源 req-20260923-003.test.mjs）。 */
-test('SC-REQ-RICH-02 Mermaid真实渲染与缓存重开', async t => {
+test('SC-REQ-RICH-02 Mermaid真实渲染与缓存重开', async function test_SC_REQ_RICH_02_Mermaid真实渲染与缓存重开(t) {
   // 输入：条目 design.md 含 flowchart TD 的 A 到 B 图；打开设计页签
   const a = i_item(1, { docs: { 'design.md': '# 图表\n\n```mermaid\nflowchart TD\n  A[开始] --> B[结束]\n```\n' } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -37,7 +37,7 @@ test('SC-REQ-RICH-02 Mermaid真实渲染与缓存重开', async t => {
 });
 
 /** 场景：非法 Mermaid 输入降级为源码与错误提示。单号 REQ-20261025-001（来源 md-rich-rules.mjs#L3-4）。 */
-test('SC-REQ-RICH-03 Mermaid解析失败源码回退', async t => {
+test('SC-REQ-RICH-03 Mermaid解析失败源码回退', async function test_SC_REQ_RICH_03_Mermaid解析失败源码回退(t) {
   // 输入：条目 design.md 含无法解析的 mermaid 文本；打开设计文档
   const a = i_item(1, { docs: { 'design.md': '# 非法图\n\n```mermaid\nthis is not a valid diagram\n```\n' } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -57,7 +57,7 @@ test('SC-REQ-RICH-03 Mermaid解析失败源码回退', async t => {
  * 预期：真实Mermaid生成一张SVG，PlantUML有提示及原源码，普通代码原样；重开各容器数量不增、不重复读文档、零业务写。
  * 单号：REQ-20261031-004；来源md-rich-rules.mjs#L3-3、L3-5、L3-6、L3-7。
  */
-test('SC-REQ-RICH-04 大写图表降级与普通代码共存', async t => {
+test('SC-REQ-RICH-04 大写图表降级与普通代码共存', async function test_SC_REQ_RICH_04_大写图表降级与普通代码共存(t) {
   // 输入：【文件】设计文档含MERMAID图、plantuml源码及普通JavaScript；【界面】开设计、切信息再返回、切语言往返。
   const a = i_item(1, { docs: { 'design.md': '# 图表矩阵\n\n```MERMAID\nflowchart TD\n  A[开始] --> B[结束]\n```\n\n```plantuml\n@startuml\nAlice -> Bob: hello\n@enduml\n```\n\n```javascript\nconst x = "<b>用户代码</b>";\n```\n' } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -85,7 +85,7 @@ test('SC-REQ-RICH-04 大写图表降级与普通代码共存', async t => {
  * 预期：可读库加载失败提示、源码只保留一份，文档可切换、关闭可用，不发业务写请求。
  * 单号：REQ-20261031-004；来源md-rich-rules.mjs#L3-4、L3-6。
  */
-test('SC-REQ-RICH-05 图表资源失败回退与重开', async t => {
+test('SC-REQ-RICH-05 图表资源失败回退与重开', async function test_SC_REQ_RICH_05_图表资源失败回退与重开(t) {
   // 输入：【文件】合法Mermaid设计图及普通说明；【网络】浏览器脚本资源真实请求中断；【界面】打开图表后切说明再返回。
   const a = i_item(1, { docs: { 'design.md': '# 图\n\n```mermaid\nflowchart TD\n A --> B\n```\n' } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -109,7 +109,7 @@ test('SC-REQ-RICH-05 图表资源失败回退与重开', async t => {
  * 预期：缓存待渲染容器可恢复且最终仅一张SVG，库与文档只请求一次，不叠加占位或改写文档。
  * 单号：REQ-20261031-004；来源md-rich-rules.mjs#L3-6。
  */
-test('SC-REQ-RICH-06 加载中图表缓存回填', async t => {
+test('SC-REQ-RICH-06 加载中图表缓存回填', async function test_SC_REQ_RICH_06_加载中图表缓存回填(t) {
   // 输入：【文件】合法Mermaid设计图；【网络】本地库真实响应闸门；【界面】待渲染时切信息再回设计，放行后再次重开。
   const a = i_item(1, { docs: { 'design.md': '# 图\n\n```mermaid\nflowchart TD\n A --> B\n```\n' } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] })), gate = Promise.withResolvers();

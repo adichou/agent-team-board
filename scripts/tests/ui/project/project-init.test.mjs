@@ -12,7 +12,7 @@ import { i_switchSettingsPanel } from '../../lib/setting_util.mjs';
  * 预期：目录/运行说明/计数器/忽略规则齐全，分支dev；首单尾号001且只有一条创建提交；读取不重复初始化/创建。
  * 单号：REQ-20261031-004；来源init-project.mjs#initUninitializedProject、project-manage.mjs#previewAndInitProjectFlow、git-workflow.mjs#initDevWorkflowLifecycle。
  */
-test('SC-PROJECT-15 初始化落盘分支与首单', async t => {
+test('SC-PROJECT-15 初始化落盘分支与首单', async function test_SC_PROJECT_15_初始化落盘分支与首单(t) {
   // 输入：【Git】空main仓库，使用完整内存Git命令模型；【界面】点初始化，创建“初始化后的首单”，两次刷新。
   const f = await i_openBoard(t, { git: false, uninitializedBoard: true, async setup(env) {
     assert.equal((await env.git.i_run(['init', '-b', 'main'])).status, 0, '准备空main仓库');
@@ -52,7 +52,7 @@ test('SC-PROJECT-15 初始化落盘分支与首单', async t => {
  * 预期：dev/main引用保留同一提交；只切一次；单号1显示真实提交短号、单号2无关联号；重读不追加Git提交。
  * 单号：REQ-20261031-004；来源git-workflow.mjs#initDevWorkflowLifecycle、itemStatusFromGitLog。
  */
-test('SC-PROJECT-16 Git工作流幂等与真实提交索引', async t => {
+test('SC-PROJECT-16 Git工作流幂等与真实提交索引', async function test_SC_PROJECT_16_Git工作流幂等与真实提交索引(t) {
   // 输入：【Git】完整内存main仓库，一条主题含REQ-20261001-001的提交；【文件】两个已完成条目；【界面】设置切dev，再打开条目提交信息并重读。
   const a = i_item(1, { status: 'done' }), b = i_item(2, { status: 'done' });
   let hash;
@@ -99,7 +99,7 @@ test('SC-PROJECT-16 Git工作流幂等与真实提交索引', async t => {
  * 预期：列表和详情均显示真实新hash；重复轮询保留同一详情标题节点；无条目POST且读不追加Git提交。
  * 单号：REQ-20261031-004；来源dispatch-flow.mjs#commitStatusConvergence。
  */
-test('SC-PROJECT-24 提交索引轮询联动与签名剪枝', async t => {
+test('SC-PROJECT-24 提交索引轮询联动与签名剪枝', async function test_SC_PROJECT_24_提交索引轮询联动与签名剪枝(t) {
   // 输入：【文件/Git】done条目，main基线无关联单号；【界面】打开详情后外部提交主题带单号，再推进三个轮询周期。
   const a = i_item(1, { status: 'done' });
   const f = await i_openBoard(t, i_boardData({ git: false, items: [a], async setup(env) { await env.git.i_run(['init', '-b', 'main']);

@@ -10,7 +10,7 @@ import { i_openHomepageSettings } from '../../lib/setting_util.mjs';
 import { i_CONFIG_FILE, i_INITIAL_CONFIG, i_UPDATED_ROOT, i_seedHomepageData } from '../../lib/lite-board.mjs';
 
 /** 场景：初始化查看官网仓库设置——只读展示种子字段、请求绑定当前项目、零写入。单号 REQ-20261020-001。 单号 REQ-20261016-001（来源 homepage-controller-req-20261016-001.test.mjs）。 */
-test('SC-HOMEPAGE-01 初始化查看官网仓库设置', async t => {
+test('SC-HOMEPAGE-01 初始化查看官网仓库设置', async function test_SC_HOMEPAGE_01_初始化查看官网仓库设置(t) {
   // 输入：种子写入内存配置文件与两个内存 Git 仓库引用，从真实页面进入设置
   const { page, environment, homepageRequests } = await i_openHomepageSettings(t, { seed: i_seedHomepageData });
   const section = page.locator('#settingsView .homepage');
@@ -50,7 +50,7 @@ test('SC-HOMEPAGE-01 初始化查看官网仓库设置', async t => {
  * 单号 REQ-20261016-001（来源 homepage-controller-req-20261016-001.test.mjs）。
  * 单号 REQ-20261022-001（来源 native-process-req-20261022-001.test.mjs）。
  */
-test('SC-HOMEPAGE-02 修改保存官网仓库设置', async t => {
+test('SC-HOMEPAGE-02 修改保存官网仓库设置', async function test_SC_HOMEPAGE_02_修改保存官网仓库设置(t) {
   const hostDate = Date, hostTimeout = setTimeout;
   // 输入：种子就位断言（配置文件 + 两个仓库引用）
   const { page, environment, homepageRequests } = await i_openHomepageSettings(t, { seed: i_seedHomepageData });

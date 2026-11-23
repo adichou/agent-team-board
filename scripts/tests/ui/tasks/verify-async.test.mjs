@@ -37,7 +37,7 @@ const f_lastTask = (f) => {
  * 预期：accepted 句柄 + 运行态任务；运行中 /api/board 200；阶段到 test；放行后 done 且
  * 记录 verify.ok=true、状态保持挂起。
  * 单号 REQ-20261031-004；单号 BUG-20260915-008（来源 bug-async-verify-20260915-008.test.mjs#S1、A1 异步面）。 */
-test('SC-TASK-VERIFY-01 核验异步任务闭环', async t => {
+test('SC-TASK-VERIFY-01 核验异步任务闭环', async function test_SC_TASK_VERIFY_01_核验异步任务闭环(t) {
   const gate = Promise.withResolvers();
   const f = await i_openConfirmation(t, 'develop', {
     gitChanges: [],
@@ -86,7 +86,7 @@ test('SC-TASK-VERIFY-01 核验异步任务闭环', async t => {
  * 输入：【命令】npm 两段闸门；【界面】点「重新核验」→ 运行态观察 → 放行 → 再点。
  * 预期：运行中按钮禁用且任务句柄单一；完成后按钮恢复；再次核验返回新句柄并完成。
  * 单号 REQ-20261031-004；单号 BUG-20260915-008（来源 bug-async-verify-20260915-008.test.mjs#S2 页面互斥面）。 */
-test('SC-TASK-VERIFY-02 运行中互斥与完成解除', async t => {
+test('SC-TASK-VERIFY-02 运行中互斥与完成解除', async function test_SC_TASK_VERIFY_02_运行中互斥与完成解除(t) {
   const gate1 = Promise.withResolvers(), gate2 = Promise.withResolvers();
   const queue = [gate1.promise, gate2.promise]; // npm 每次运行取队首闸门（两段核验各一段）
   const f = await i_openConfirmation(t, 'develop', {

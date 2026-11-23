@@ -72,7 +72,7 @@ const f_version = { ...i_VERSION, status: 'merged', version: '1.2.3', items: [{ 
  * 预期：真实后端进入processing，显示等待ASC处理，能力缺口可见但修复不可点击；只有一次重试、零能力修复。
  * 单号：REQ-20261031-004；来源build-boundary-completion.mjs#publishAndBetaRulesUseDomainModels。
  */
-test('SC-BUILD-BETA-03 内测处理中禁止修复能力', async t => {
+test('SC-BUILD-BETA-03 内测处理中禁止修复能力', async function test_SC_BUILD_BETA_03_内测处理中禁止修复能力(t) {
   // 输入：【文件】上架目标app-store，失败记录保留uploadId及能力缺口；隔离卷生成测试EC凭据。【界面】正式内测页重试查询旧上传，ASC查询在边界挂起。
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const f = await i_openBuild(t, { versions: [{ ...f_version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1', capabilityCheck: { state: 'failed', missing: [{ capability: 'PUSH_NOTIFICATIONS', label: '推送通知', fixable: true }] } } }], seed(fs) {
@@ -104,7 +104,7 @@ test('SC-BUILD-BETA-03 内测处理中禁止修复能力', async t => {
  */
 for (const status of ['VALID', 'INVALID', 'INVALID 默认原因']) {
   // 场景：用户从内测页面重新查询 ASC 的已有构建（循环矩阵逐项）。单号：BUG-20260930-007、REQ-20261031-004。
-test(`模拟 ASC 返回 ${status} 后页面展示处理结果`, async t => {
+test(`模拟 ASC 返回 ${status} 后页面展示处理结果`, async function test_build_beta_boundary__模拟_ASC_返回_$_status_后页面展示处理结果(t) {
 // 输入：播种既有失败上传与 ASC 配置，按状态矩阵模拟 ASC 返回后查看页面处理结果
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const f = await i_openBuild(t, { versions: [{ ...f_version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1' } }], seed(fs) {
@@ -139,7 +139,7 @@ test(`模拟 ASC 返回 ${status} 后页面展示处理结果`, async t => {
  */
 for (const scenario of ['处理中', '未知状态', '缺失状态', '空列表', '401']) {
   // 场景：ASC 尚未提供可用的构建处理结果，随后处理完成（循环矩阵逐项）。单号：BUG-20260930-007、REQ-20261031-004。
-test(`ASC ${scenario}后继续轮询并进入内测`, async t => {
+test(`ASC ${scenario}后继续轮询并进入内测`, async function test_build_beta_boundary__ASC_$_scenario_后继续轮询并进入内测(t) {
 // 输入：liteTimer 定格时钟，播种失败上传与 ASC 配置，按场景矩阵模拟 ASC 返回并推进轮询
   liteTimer.t_mock({ now: '2026-10-08T04:00:00Z' });
   t.after(() => liteTimer.t_unmock());
@@ -178,7 +178,7 @@ test(`ASC ${scenario}后继续轮询并进入内测`, async t => {
  */
 for (const existing of [false, true]) {
   // 场景：内测构建处理完成后自动同步当前版本的测试说明（循环矩阵逐项）。单号：BUG-20260930-009、REQ-20261031-004。
-test(`内测完成后${existing ? '更新' : '创建'} ASC 测试说明`, async t => {
+test(`内测完成后${existing ? '更新' : '创建'} ASC 测试说明`, async function test_build_beta_boundary__内测完成后$_existing_更新_创建_ASC_测试说明(t) {
 // 输入：播种失败上传、ASC 配置与 CHANGELOG，按既有/新建矩阵推送内测完成
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const f = await i_openBuild(t, { versions: [{ ...f_version, beta: { status: 'failed', uploadId: 'upload-old', sku: 'example.test', version: '1.2.3', build: '1' } }], seed(fs) {
@@ -214,7 +214,7 @@ test(`内测完成后${existing ? '更新' : '创建'} ASC 测试说明`, async 
  */
 for (const mode of ['恢复', '耗尽', '拒绝']) {
   // 场景：ASC 写入测试说明遇到暂时故障或鉴权拒绝（循环矩阵逐项）。单号：BUG-20260930-009、REQ-20261031-004。
-test(`ASC 测试说明写入${mode}时的自动重试`, async t => {
+test(`ASC 测试说明写入${mode}时的自动重试`, async function test_build_beta_boundary__ASC_测试说明写入$_mode_时的自动重试(t) {
 // 输入：liteTimer 定格时钟，播种 ASC 配置，按写入模式矩阵模拟说明写入失败重试
   liteTimer.t_mock({ now: '2026-10-08T04:00:00Z' });
   t.after(() => liteTimer.t_unmock());
@@ -280,7 +280,7 @@ test(`ASC 测试说明写入${mode}时的自动重试`, async t => {
  * 预期：短暂不可见期间保持重试状态，重新可见后自动创建说明。
  * 单号：BUG-20260930-009、REQ-20261031-004。
  */
-test('ASC 构建暂不可见后自动补写测试说明', async t => {
+test('ASC 构建暂不可见后自动补写测试说明', async function test_ASC_构建暂不可见后自动补写测试说明(t) {
   // 输入：【文件】版本更新日志；【服务】构建查询先有效、同步时不可见、下一次可见；【界面】查询已有构建；【时钟】推进重试间隔。
   liteTimer.t_mock({ now: '2026-10-08T04:00:00Z' });
   t.after(() => liteTimer.t_unmock());
@@ -437,7 +437,7 @@ const f_PBXPROJ_DEBUG_TEAM = f_pbxprojText({ debugTeam: 'DEBUGTEAM01', debugStyl
  * 无 AuthKey/.p8 路径）；版本进入 processing 且 uploadId 为 ipa: 标识。
  * 单号 REQ-20261031-004；BUG-20260930-002、BUG-20260930-003、BUG-20260930-004、BUG-20260930-005。
  */
-test('SC-BUILD-BETA-04 上传命令显式携带 ASC 认证参数', async t => {
+test('SC-BUILD-BETA-04 上传命令显式携带 ASC 认证参数', async function test_SC_BUILD_BETA_04_上传命令显式携带_ASC_认证参数(t) {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   globalThis.__atbAscRequests = [];
   t.after(() => { delete globalThis.__atbAscRequests; });
@@ -488,7 +488,7 @@ test('SC-BUILD-BETA-04 上传命令显式携带 ASC 认证参数', async t => {
  * 预期：每种凭据均生成可验证的 ASC JWT，并在内存网络边界发出查询。
  * 单号：BUG-20260930-005、REQ-20261031-004。
  */
-test('内测查询兼容不同 ASC 凭据格式', async t => {
+test('内测查询兼容不同 ASC 凭据格式', async function test_内测查询兼容不同_ASC_凭据格式(t) {
   // 输入：【文件】内联私钥、绝对路径私钥或下划线字段加相对路径；【界面】重新推送查询。
   t.after(() => { delete globalThis.__atbAscRequests; });
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -532,7 +532,7 @@ test('内测查询兼容不同 ASC 凭据格式', async t => {
  * 预期：内测面板显示「ASC 凭据未配置」报错；工具链零调用。
  * 单号 REQ-20261031-004；单号 BUG-20260930-004（来源 bug-altool-auth-20260930-004.test.mjs#B3）。
  */
-test('SC-BUILD-BETA-05 凭据缺失前置报错且不裸调 altool', async t => {
+test('SC-BUILD-BETA-05 凭据缺失前置报错且不裸调 altool', async function test_SC_BUILD_BETA_05_凭据缺失前置报错且不裸调_altool(t) {
   const configs = [
     ['config.json 不存在', null],
     ['字段不全（有 keyId 无 issuer/私钥）', JSON.stringify({ keyId: 'KID-ONLY' })],
@@ -599,7 +599,7 @@ const f_plistPathOf = (call) => call.args[call.args.indexOf('-exportOptionsPlist
  * destination=export）；上传成功后本次构建临时目录清理，项目根零新增。生成内容经假工具链
  * 捕获（成功即清理，事后无从读盘）。
  * 单号 REQ-20260930-001（来源 req-20260930-001.test.mjs）。场景映射 C2/C4/C6。 */
-test('SC-BUILD-BETA-06 缺省 ExportOptions 生成与成功清理', async t => {
+test('SC-BUILD-BETA-06 缺省 ExportOptions 生成与成功清理', async function test_SC_BUILD_BETA_06_缺省_ExportOptions_生成与成功清理(t) {
   // 输入：打开发布页后经推送闸门触发缺省 ExportOptions 构建（成功路径）
   const f = await f_openBetaPage(t);
   const gate = await f_pushWithGate(f);
@@ -629,7 +629,7 @@ test('SC-BUILD-BETA-06 缺省 ExportOptions 生成与成功清理', async t => {
 /** 场景：缺省 method 按 xcodebuild 版本取值——15.2 回退 app-store、15.3 起用 app-store-connect、
  * 版本探测失败回退现代缺省 app-store-connect；CODE_SIGN_STYLE 缺失回退 automatic 而 teamID
  * 照常取 Release 配置（生成内容经假工具链捕获）。单号 REQ-20260930-001（来源 req-20260930-001.test.mjs）。场景映射 C2。 */
-test('SC-BUILD-BETA-07 缺省 method 版本矩阵与签名风格回退', async t => {
+test('SC-BUILD-BETA-07 缺省 method 版本矩阵与签名风格回退', async function test_SC_BUILD_BETA_07_缺省_method_版本矩阵与签名风格回退(t) {
   // 输入：按版本探测矩阵（15.2 / 15.3 起 / 探测失败）逐一推送构建
   const variants = [
     ['Xcode 15.2 回退旧值', { versionText: 'Xcode 15.2\nBuild version 15C5000\n' }, f_PBXPROJ, 'app-store', false],
@@ -656,7 +656,7 @@ test('SC-BUILD-BETA-07 缺省 method 版本矩阵与签名风格回退', async t
 
 /** 场景：项目根显式 ExportOptions.plist 优先——export 命令引用显式路径（路径透传）、内容
  * 原样不改写、不触发生成。单号 REQ-20260930-001（来源 req-20260930-001.test.mjs）。场景映射 C5。 */
-test('SC-BUILD-BETA-08 显式 ExportOptions 优先', async t => {
+test('SC-BUILD-BETA-08 显式 ExportOptions 优先', async function test_SC_BUILD_BETA_08_显式_ExportOptions_优先(t) {
   // 输入：项目根播种显式 ExportOptions.plist 后推送构建
   const EXPLICIT = '<?xml version="1.0"?><plist version="1.0"><dict><key>method</key><string>enterprise</string></dict></plist>\n';
   const f = await f_openBetaPage(t, { explicitPlist: EXPLICIT });
@@ -677,7 +677,7 @@ test('SC-BUILD-BETA-08 显式 ExportOptions 优先', async t => {
  *（pbxproj 不可解析）报错定位不到 target；两者均零工具链调用、不静默生成错误配置。
  * 单号 REQ-20260930-001（来源 req-20260930-001.test.mjs）。场景映射 C3；无工程形态经页面报 target 定位
  * 失败——locate 前置门禁，derive 的「未定位到工程」分支由同口径承接）。 */
-test('SC-BUILD-BETA-09 缺团队与无工程前置报错不静默生成', async t => {
+test('SC-BUILD-BETA-09 缺团队与无工程前置报错不静默生成', async function test_SC_BUILD_BETA_09_缺团队与无工程前置报错不静默生成(t) {
   for (const [label, pbx, fragment] of [
     ['DEVELOPMENT_TEAM 缺失', f_PBXPROJ_NO_TEAM, 'DEVELOPMENT_TEAM'],
     ['工程不可解析（无 pbxproj）', null, 'target'],
@@ -697,7 +697,7 @@ test('SC-BUILD-BETA-09 缺团队与无工程前置报错不静默生成', async 
 /** 场景：上传失败时本次构建临时目录保留供排查，错误如实落账（成功才清理——成功侧见
  * SC-BUILD-BETA-06）。上传失败发生在 ASC 查询之前，无须挂闸。
  * 单号 REQ-20260930-001（来源 req-20260930-001.test.mjs）。场景映射 C6b。 */
-test('SC-BUILD-BETA-10 上传失败保留构建临时目录', async t => {
+test('SC-BUILD-BETA-10 上传失败保留构建临时目录', async function test_SC_BUILD_BETA_10_上传失败保留构建临时目录(t) {
   const f = await f_openBetaPage(t, { toolchain: { uploadFails: true } });
   // 输入：点击推送（假 altool 上传失败）
   await f.page.locator('[data-beta-push]').click();
@@ -715,7 +715,7 @@ test('SC-BUILD-BETA-10 上传失败保留构建临时目录', async t => {
  * 目录 mtime 恒 0，「最近一次」退化为保留 readdir 序首位；此处断言播种 3 个失败目录后残留
  * 恰 1 个（清理发生且只作用于 beta 目录），本次构建目录随上传成功清理（成功路径见 06）。
  * 单号 REQ-20260930-001（来源 req-20260930-001.test.mjs）。场景映射 C7。 */
-test('SC-BUILD-BETA-11 构建临时目录卫生', async t => {
+test('SC-BUILD-BETA-11 构建临时目录卫生', async function test_SC_BUILD_BETA_11_构建临时目录卫生(t) {
   // 输入：临时目录播种 3 个历史失败 beta 目录后推送构建
   const base = os.tmpdir();
   const f = await f_openBetaPage(t, { seedExtra(fs) {
@@ -742,7 +742,7 @@ test('SC-BUILD-BETA-11 构建临时目录卫生', async t => {
 /** 场景：签名信息取所选 target 的 Release 配置——Debug 带不同团队 / Manual 签名风格时，
  * 生成 ExportOptions 的 teamID/signingStyle 取 Release 值（内容经假工具链捕获）。
  * 单号 REQ-20260930-001（来源 req-20260930-001.test.mjs）。场景映射 C1。 */
-test('SC-BUILD-BETA-12 Release 配置优先于 Debug', async t => {
+test('SC-BUILD-BETA-12 Release 配置优先于 Debug', async function test_SC_BUILD_BETA_12_Release_配置优先于_Debug(t) {
   // 输入：以 Debug 带不同团队与 Manual 签名风格的工程推送构建（假工具链捕获生成内容）
   const f = await f_openBetaPage(t, { pbxproj: f_PBXPROJ_DEBUG_TEAM });
   const gate = await f_pushWithGate(f);

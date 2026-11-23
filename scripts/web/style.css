@@ -4327,21 +4327,17 @@ dl.bld-beta-facts dd { margin: 0; }
    运行输出代码围栏等宽展示；未注入渲染管线时降级纯文本 pre 同容器类 */
 .coverage-report pre { margin: .7em 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.6; overflow: auto; white-space: pre; }
 .coverage-report > pre { margin: 0; }
-/* REQ-20261031-001 测试报告两块：第一块用例运行情况、第二块 AI 开发代码变更，纵向分节；
-   两块均可折叠（details/summary，默认展开，箭头指示开合）。
-   布局优化：summary 为块级标题（悬停有底），内容缩进 + 左边线建立折叠层级；块内 markdown
-   小节标题（h2）降为紧凑小节标签，消除「块标题 / 小节标题」双层大字噪音。 */
+/* REQ-20261031-001 代码检视页签两块：第一块测试用例覆盖率、第二块关键代码变更，纵向分节；
+   两块平铺不折叠（用户口径）。块头为一级标题行（h1 + 行内操作按钮）；折叠取消后内容不再
+   缩进、不画左边线；块内 markdown 小节标题（h2）降为紧凑小节标签，消除「块标题 / 小节
+   标题」双层大字噪音。 */
 .report-block { min-width: 0; }
-.report-block + .report-block { margin-top: 12px; }
-.report-block > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text);
-  padding: 6px 10px; border-radius: 8px; list-style: none; }
-.report-block > summary::-webkit-details-marker { display: none; }
-.report-block > summary::before { content: "▾ "; color: var(--muted); }
-.report-block:not([open]) > summary::before { content: "▸ "; }
-.report-block > summary:hover { background: var(--bg); }
-.report-block > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.report-block[open] > summary { margin-bottom: 10px; }
-.report-block > .block-body { margin-left: 15px; padding-left: 14px; border-left: 2px solid var(--border); }
+.report-block + .report-block { margin-top: 18px; }
+/* 检视报告：顶部生成时间行 + 块头一级标题（用户口径）——h1 承标题语义，尺寸收敛不撑版 */
+.report-meta { margin: 0 0 10px; font-size: 12.5px; }
+.report-block > .block-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.report-block > .block-head h1 { margin: 0; font-size: 17px; font-weight: 700; line-height: inherit; }
+.report-block > .block-body { min-width: 0; }
 .report-list { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
 .report-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--border); }
 .report-row:last-child { border-bottom: 0; }
@@ -4386,6 +4382,12 @@ dl.bld-beta-facts dd { margin: 0; }
 .case-tips .case-tips-file.active { background: rgba(127, 140, 170, 0.22); font-weight: 600; }
 .case-tips .case-tips-file-title { word-break: break-all; }
 .case-tips .case-tips-empty { padding: 2px 6px; font-size: 12px; }
+/* 左栏折叠组（如测试用例新增组，无需特意检视）：summary 承组头样式，▸/▾ 指示可展开 */
+.case-tips .case-tips-split-left details.case-tips-group > summary { list-style: none; cursor: pointer; }
+.case-tips .case-tips-split-left details.case-tips-group > summary::-webkit-details-marker { display: none; }
+.case-tips .case-tips-split-left details.case-tips-group > summary::after { content: '▸'; margin-left: 4px; color: var(--muted); }
+.case-tips .case-tips-split-left details.case-tips-group[open] > summary::after { content: '▾'; }
+.case-tips .case-tips-split-left details.case-tips-group .case-tips-group-body { padding-left: 4px; }
 /* 变更详情 git diff 配色：行级新增/删除复用 --dv-add-*/--dv-del-* 既有 diff 色板（深浅色随
    系统）；组计数与文件 +N −M 计数按 新增绿(ok-text) / 修改橙(inprogress) / 删除红(warn) 标识 */
 .case-tips .case-tips-dv { padding: 4px 0; }

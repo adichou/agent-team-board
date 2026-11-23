@@ -12,7 +12,7 @@ import { i_openDevelop, i_openPane, i_seedBatch, i_readBatchLedger, i_BOARD_ROOT
  * 预期：启动按钮不存在；状态 chip 显示待启动。
  * 单号：REQ-20261031-004；来源batch-cli.test.mjs#Z06、batch-serve.test.mjs 创建幂等（CLI 孪生 SC-BATCH-14/16）。
  */
-test('SC-BATCH-01 有待启动任务时不渲染启动区', async t => {
+test('SC-BATCH-01 有待启动任务时不渲染启动区', async function test_SC_BATCH_01_有待启动任务时不渲染启动区(t) {
   // 输入：装载 prepared 批次账本并打开任务面板
   const f = await i_openDevelop(t, { seed(fs) { i_seedBatch(fs, { status: 'prepared' }); } });
   // 预期 1：有批次时不渲染启动区
@@ -27,7 +27,7 @@ test('SC-BATCH-01 有待启动任务时不渲染启动区', async t => {
  * 预期：启动按钮禁用；悬浮文案指向先接受条目并移入计划。
  * 单号：REQ-20261031-004；来源batch-core.test.mjs#Z02b、batch-serve.test.mjs 参数校验（CLI 孪生 SC-BATCH-15）。
  */
-test('SC-BATCH-02 无候选时启动禁用并指引', async t => {
+test('SC-BATCH-02 无候选时启动禁用并指引', async function test_SC_BATCH_02_无候选时启动禁用并指引(t) {
   // 输入：空看板打开任务面板
   const f = await i_openDevelop(t);
   const start = f.page.locator('#devStart');
@@ -43,7 +43,7 @@ test('SC-BATCH-02 无候选时启动禁用并指引', async t => {
  * 预期：恰建一轮；批次收尾显示已结束；无任何运行记录。
  * 单号：REQ-20261031-004；来源batch-core.test.mjs#Z02c、BUG-20260906-001（CLI 孪生 SC-BATCH-25）。
  */
-test('SC-BATCH-03 全受阻建轮就地收尾', async t => {
+test('SC-BATCH-03 全受阻建轮就地收尾', async function test_SC_BATCH_03_全受阻建轮就地收尾(t) {
   // 输入：planned 条目 + 缺失依赖策略种子，点击启动
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     fs.mkdirSync(`${i_BOARD_ROOT}/runtime/dispatch`, { recursive: true });
@@ -65,7 +65,7 @@ test('SC-BATCH-03 全受阻建轮就地收尾', async t => {
  * 预期：无启动按钮；状态 chip 显示执行中；面板不出现「排队」字样。
  * 单号：REQ-20261031-004；来源batch-queue.test.mjs#Q1/Q5、batch-delete.test.mjs#C1（CLI 孪生 SC-BATCH-14）。
  */
-test('SC-BATCH-04 执行中不排队且无排队文案', async t => {
+test('SC-BATCH-04 执行中不排队且无排队文案', async function test_SC_BATCH_04_执行中不排队且无排队文案(t) {
   // 输入：装载 running 批次与 planned 条目
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) { i_seedBatch(fs, { status: 'running' }); } }));
   // 预期 1：执行中不渲染启动区
@@ -82,7 +82,7 @@ test('SC-BATCH-04 执行中不排队且无排队文案', async t => {
  * 预期：暂停后显示通知、按钮变恢复、账本 pauseRequested=true 且仅一次暂停请求；恢复后全部复位。
  * 单号：REQ-20261031-004；来源batch-serve.test.mjs 暂停、batch-core.test.mjs#Z14（CLI 孪生 SC-BATCH-17）。
  */
-test('SC-BATCH-05 暂停后续领取与恢复', async t => {
+test('SC-BATCH-05 暂停后续领取与恢复', async function test_SC_BATCH_05_暂停后续领取与恢复(t) {
   // 输入：running 批次面板，点击暂停
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) { i_seedBatch(fs); } }));
   await f.page.locator('#batchPause').click();
@@ -105,7 +105,7 @@ test('SC-BATCH-05 暂停后续领取与恢复', async t => {
  * 预期：终止后显示人工终止通知、状态 chip 已终止、账本 abortRequested=true；自然结束批次非已终止。
  * 单号：REQ-20261031-004；来源batch-abort-view.test.mjs 双用例（CLI 孪生 SC-BATCH-19）。
  */
-test('SC-BATCH-06 终止任务与自然结束对照', async t => {
+test('SC-BATCH-06 终止任务与自然结束对照', async function test_SC_BATCH_06_终止任务与自然结束对照(t) {
   // 输入：running 批次面板，点击终止并确认弹层
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) { i_seedBatch(fs); } }));
   await f.page.locator('#batchAbort').click();
@@ -127,7 +127,7 @@ test('SC-BATCH-06 终止任务与自然结束对照', async t => {
  * 预期：暂停与终止按钮退场；「启动新一轮」按钮可见。
  * 单号：REQ-20261031-004；来源batch-serve.test.mjs#BUG-20260908-023（CLI 孪生 SC-BATCH-18）。
  */
-test('SC-BATCH-07 已终止批次控制退场', async t => {
+test('SC-BATCH-07 已终止批次控制退场', async function test_SC_BATCH_07_已终止批次控制退场(t) {
   // 输入：装载已终止批次
   const f = await i_openDevelop(t, { seed(fs) { i_seedBatch(fs, { status: 'finished', abortRequested: true }); } });
   // 预期 1：暂停与终止控件退场

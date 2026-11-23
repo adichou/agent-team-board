@@ -21,7 +21,7 @@ const f_holdRecord = f => JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_RO
 
 /** 场景：受阻条目聚合卡显示未答数并禁用复工，时间线可展开查看受阻原因再收起。单号 REQ-20261021-001。
  * 单号 REQ-20260911-007（来源 hold-20260911-007.test.mjs）。单号 REQ-20261021-003（来源 subcutaneous-data-req-20261021-003.test.mjs）。 */
-test('SC-REQ-HOLD-01 人工决策聚合卡与时间线', async t => {
+test('SC-REQ-HOLD-01 人工决策聚合卡与时间线', async function test_SC_REQ_HOLD_01_人工决策聚合卡与时间线(t) {
   // 输入：条目 REQ-20261001-001 开发中、认领者 codex；种子 holds.json 记录其受阻——
   // 两个未答问题（q1 鉴权方式、q2 兼容性），declare 事件留痕「等待产品决策」
   const f = await f_openHeldBoard(t);
@@ -44,7 +44,7 @@ test('SC-REQ-HOLD-01 人工决策聚合卡与时间线', async t => {
 });
 
 /** 场景：部分答复存为草稿（答复与说明去空格落盘、复工仍禁用），重开面板回显已存草稿并直达首个未答、进度常驻。单号 REQ-20261021-001。 单号 REQ-20260919-002（来源 req-20260919-002.test.mjs）。 */
-test('SC-REQ-HOLD-02 部分答复保存草稿与重开', async t => {
+test('SC-REQ-HOLD-02 部分答复保存草稿与重开', async function test_SC_REQ_HOLD_02_部分答复保存草稿与重开(t) {
   // 输入：同 SC-REQ-HOLD-01 的受阻条目与两问种子
   const f = await f_openHeldBoard(t);
   // 输入：① 点聚合卡「作答」
@@ -82,7 +82,7 @@ test('SC-REQ-HOLD-02 部分答复保存草稿与重开', async t => {
 });
 
 /** 场景：答齐两问后复工回 planned、认领清空，holds.json 转 resumed 并生成决策留痕。单号 REQ-20261021-001。 单号 REQ-20260911-007（来源 hold-20260911-007.test.mjs）。 单号 BUG-20260918-003（来源 bug-20260918-003.test.mjs R6 决策留痕落 runtime 不进 git 段）。 */
-test('SC-REQ-HOLD-03 答齐决策复工回计划', async t => {
+test('SC-REQ-HOLD-03 答齐决策复工回计划', async function test_SC_REQ_HOLD_03_答齐决策复工回计划(t) {
   // 输入：同 SC-REQ-HOLD-01 的受阻条目与两问种子
   const f = await f_openHeldBoard(t);
   // 输入：① 点「作答」，q1 答 Bearer、q2 答兼容 v2，保存
@@ -111,7 +111,7 @@ test('SC-REQ-HOLD-03 答齐决策复工回计划', async t => {
 });
 
 /** 场景：仅空白的答复拒绝保存，不发出请求且决策记录保持未答。单号 REQ-20261021-001。 */
-test('SC-REQ-HOLD-04 空答复拒绝保存', async t => {
+test('SC-REQ-HOLD-04 空答复拒绝保存', async function test_SC_REQ_HOLD_04_空答复拒绝保存(t) {
   // 输入：同 SC-REQ-HOLD-01 的受阻条目与两问种子
   const f = await f_openHeldBoard(t);
   // 输入：① 点「作答」；② q1 只填空白字符；③ 点保存
@@ -126,7 +126,7 @@ test('SC-REQ-HOLD-04 空答复拒绝保存', async t => {
 });
 
 /** 场景：决策详情读取失败显示错误并隐藏表单，重试恢复问题列表。单号 REQ-20261021-001。 */
-test('SC-REQ-HOLD-05 决策读取失败重试', async t => {
+test('SC-REQ-HOLD-05 决策读取失败重试', async function test_SC_REQ_HOLD_05_决策读取失败重试(t) {
   // 输入：同 SC-REQ-HOLD-01 的受阻条目与两问种子；① 注入一次性故障（决策详情 GET 返回
   // 503「决策读取故障」）
   const f = await f_openHeldBoard(t);
@@ -143,7 +143,7 @@ test('SC-REQ-HOLD-05 决策读取失败重试', async t => {
 });
 
 /** 场景：答复保存失败保留输入草稿且 holds.json 不变，重试后答复落盘。单号 REQ-20261021-001。 */
-test('SC-REQ-HOLD-06 决策保存失败保留输入', async t => {
+test('SC-REQ-HOLD-06 决策保存失败保留输入', async function test_SC_REQ_HOLD_06_决策保存失败保留输入(t) {
   // 输入：同 SC-REQ-HOLD-01 的受阻条目与两问种子；① 注入一次性故障（答复 POST 返回
   // 503「决策保存故障」）
   const f = await f_openHeldBoard(t);
@@ -164,7 +164,7 @@ test('SC-REQ-HOLD-06 决策保存失败保留输入', async t => {
 });
 
 /** 场景：未答决策时确认完成先被确认框拦截（取消零请求），显式强制携带 force 并闭环决策记录。单号 REQ-20261021-001。 单号 REQ-20260911-007（来源 hold-20260911-007.test.mjs）。 */
-test('SC-REQ-HOLD-07 未答决策确认完成的取消与强制留痕', async t => {
+test('SC-REQ-HOLD-07 未答决策确认完成的取消与强制留痕', async function test_SC_REQ_HOLD_07_未答决策确认完成的取消与强制留痕(t) {
   // 输入：同 SC-REQ-HOLD-01 的受阻条目（开发中、两问未答）
   const f = await f_openHeldBoard(t);
   // 输入：① 切「开发中」档打开条目详情
@@ -189,7 +189,7 @@ test('SC-REQ-HOLD-07 未答决策确认完成的取消与强制留痕', async t 
 });
 
 /** 场景：聚合读取失败只报在聚合区（需求列表仍可用），重试后聚合卡恢复显示。单号 REQ-20261021-001。 单号 REQ-20260921-001（来源 render-req-20260921-001.test.mjs）。 */
-test('SC-REQ-HOLD-08 决策聚合读取失败及重试', async t => {
+test('SC-REQ-HOLD-08 决策聚合读取失败及重试', async function test_SC_REQ_HOLD_08_决策聚合读取失败及重试(t) {
   // 输入：同 SC-REQ-HOLD-01 的受阻条目与两问种子；① 打开页面时聚合 GET /api/holds 注入
   // 一次性 503「聚合读取故障」
   const f = await f_openHeldBoard(t, { faults: [{ method: 'GET', path: '/api/holds', status: 503, body: { error: '聚合读取故障' }, once: true }] });
@@ -209,7 +209,7 @@ test('SC-REQ-HOLD-08 决策聚合读取失败及重试', async t => {
  * 预期：最新事件在最上（答复→自定义→声明）；两轮展开顺序一致，原事件账本不变且零写请求。
  * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#timelineAndAttemptRulesPreserveInputs 时间线段）。
  */
-test('SC-REQ-HOLD-09 时间线倒序与重开稳定', async t => {
+test('SC-REQ-HOLD-09 时间线倒序与重开稳定', async function test_SC_REQ_HOLD_09_时间线倒序与重开稳定(t) {
   // 输入：【文件】在受阻种子事件（声明「等待产品决策」）后追加自定义事件与答复事件。  【界面】展开「查看进展记录」读顺序，收起再重开复读。
   const f = await f_openHeldBoard(t, { seed(fs) {
     i_seedHold(fs, f_HELD.id);
@@ -247,7 +247,7 @@ test('SC-REQ-HOLD-09 时间线倒序与重开稳定', async t => {
  * 预期：第二项目问题保持，查询绑定各自项目；无自动作答、复工或状态写入。
  * 单号：REQ-20261031-004；来源holds-flow.mjs#refreshHoldListConvergence。
  */
-test('SC-REQ-HOLD-11 旧项目清单迟到隔离', async t => {
+test('SC-REQ-HOLD-11 旧项目清单迟到隔离', async function test_SC_REQ_HOLD_11_旧项目清单迟到隔离(t) {
   // 输入：【文件】两个项目同号受阻条目，第二项目的问题标记“第二项目决策”；【界面】旧项目清单挂起时切项目，再放行旧响应。
   const other = '/mock/hold-second';
   const f = await f_openHeldBoard(t, { seed(fs) {
@@ -285,7 +285,7 @@ test('SC-REQ-HOLD-11 旧项目清单迟到隔离', async t => {
  * 预期：第一次成功并落cancelled，条目状态/认领/历史原样；第二次失败，聚合卡消失，读取不追加提交。
  * 单号：REQ-20261031-004；来源holds-confirms.mjs#holdCancelKeepsItemStatus。
  */
-test('SC-REQ-HOLD-12 正式命令页作废声明', async t => {
+test('SC-REQ-HOLD-12 正式命令页作废声明', async function test_SC_REQ_HOLD_12_正式命令页作废声明(t) {
   // 输入：【文件】开发中受阻条目；【界面】命令页hold cancel填单号并执行，再执行一次；回需求页复读。
   const f = await f_openHeldBoard(t), before = i_readState(f, f_HELD.id), commits = f.environment.git.i_log();
   await f.page.getByRole('button', { name: '命令', exact: true }).click();
@@ -314,7 +314,7 @@ test('SC-REQ-HOLD-12 正式命令页作废声明', async t => {
  * 预期：没有伪造记录和可编辑表单，缺失查询明确报错；无决策/确认写请求、Git零提交。
  * 单号：REQ-20261031-004；来源holds-confirms.mjs#confirmsEmptyGuards；非法内部请求改写为页面可达资格和缺失查询。
  */
-test('SC-REQ-HOLD-13 空记录资格与缺失确认查询', async t => {
+test('SC-REQ-HOLD-13 空记录资格与缺失确认查询', async function test_SC_REQ_HOLD_13_空记录资格与缺失确认查询(t) {
   // 输入：【文件】空看板；【界面】查看需求及任务页，再用confirm show查询REQ-20990101-999。
   const f = await i_openReqBoard(t);
   await expect(f.page.locator('[data-hold-id]'), "SC-REQ-HOLD-13 空记录资格与缺失确认查询：f.page.locator('[data-hold-id]')").toHaveCount(0);
@@ -336,7 +336,7 @@ test('SC-REQ-HOLD-13 空记录资格与缺失确认查询', async t => {
 /** 场景：/api/holds 聚合响应契约保持原口径——仅 items 清单等原字段，不携带已回退的暂扣
  * 汇总字段（BUG-20260914-010 实现随回退移除），聚合区照常渲染受阻卡。
  * 单号 REQ-20261031-004；单号 BUG-20260914-014（来源 bug-revert-held-notice-20260914-014.test.mjs#D1）。 */
-test('SC-REQ-HOLD-14 holds 聚合响应无暂扣汇总字段', async t => {
+test('SC-REQ-HOLD-14 holds 聚合响应无暂扣汇总字段', async function test_SC_REQ_HOLD_14_holds_聚合响应无暂扣汇总字段(t) {
   // 输入：种子受阻条目（holds.json 一条 holding 记录）
   const f = await f_openHeldBoard(t);
   // 预期 1：聚合区渲染受阻卡（原口径功能面正常）

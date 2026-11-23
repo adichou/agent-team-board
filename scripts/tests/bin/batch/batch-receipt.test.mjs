@@ -100,7 +100,7 @@ function f_forceResurrect(p, batchId, runId) {
  * 输入：三候选批次终止（转 finished+aborted 终态），终止后新增账面外候选使实时盘点 remaining>0，队首项补交 reported。
  * 预期：回执照常落账（run 收尾 reported、reportRef 落账），批次保持 finished 终态不复活，abortRequested/aborted 不被改写、currentRunId 保持清空、不重回未结束队列、不重新占用实施锁。
  * 单号：BUG-20260919-001（来源 to-do/bug-20260919-001.test.mjs B1）。 */
-test('SC-BATCH-47 终止后补交 reported 回执：回执照常落账，批次保持 finished 终态不复活', async () => {
+test('SC-BATCH-47 终止后补交 reported 回执：回执照常落账，批次保持 finished 终态不复活', async function test_SC_BATCH_47_终止后补交_reported_回执_回执照常落账_批次保持_finished_终态不复活() {
   // 输入：三候选批次终止（转 finished+aborted 终态），终止后新增账面外候选使实时盘点 remaining>0，队首项补交 reported。
   const p = f_mkProject();
   try {
@@ -146,7 +146,7 @@ test('SC-BATCH-47 终止后补交 reported 回执：回执照常落账，批次�
  * 输入：两个独立项目各一条终止批次的在途项，分别补交 blocked 与 failed 回执（failed 前新增候选制造复活判定口径）。
  * 预期：两种回执都照常落账且批次保持 finished，不按 remaining 置 running、不置 needs_attention、不为已终止批次挂 attention 占用。
  * 单号：BUG-20260919-001（来源 to-do/bug-20260919-001.test.mjs B1b）。 */
-test('SC-BATCH-48 终止后补交 blocked（safe）/failed（unsafe）回执：同样保持 finished，不挂起不待核对不占锁', async () => {
+test('SC-BATCH-48 终止后补交 blocked（safe）/failed（unsafe）回执：同样保持 finished，不挂起不待核对不占锁', async function test_SC_BATCH_48_终止后补交_blocked_safe_failed_unsafe_回执_同样保持_finished_不挂起不待核对不占锁() {
   // 输入：两个独立项目各一条终止批次的在途项，分别补交 blocked 与 failed 回执（failed 前新增候选制造复活判定口径）。
   const p1 = f_mkProject();
   const p2 = f_mkProject();
@@ -188,7 +188,7 @@ test('SC-BATCH-48 终止后补交 blocked（safe）/failed（unsafe）回执：�
  * 输入：终止批次 A 并让在途回执复活账本（直改 batch.json 注入），后续批次 B 持有项目实施锁；再次 abortBatch A。
  * 预期：重复终止成功且把账本修复回 finished 终态（清 currentRunId），复活后新增候选补 skipped 出局账，不误释放 B 已持有的实施锁，队首让位给 B。
  * 单号：BUG-20260919-001（来源 to-do/bug-20260919-001.test.mjs B2）。 */
-test('SC-BATCH-49 终止幂等自愈：复活账本重复 abort 修复为 finished、剩余候选补 skipped、清 currentRunId、不误放后续锁', async () => {
+test('SC-BATCH-49 终止幂等自愈：复活账本重复 abort 修复为 finished、剩余候选补 skipped、清 currentRunId、不误放后续锁', async function test_SC_BATCH_49_终止幂等自愈_复活账本重复_abort_修复为_finished_剩余候选补_skipped_清_currentRunId_不误放后续锁() {
   // 输入：终止批次 A 并让在途回执复活账本（直改 batch.json 注入），后续批次 B 持有项目实施锁；再次 abortBatch A。
   const p = f_mkProject();
   // 用例体直写锁文件经门面完成 mock 装配——排除系统临时目录（本项目所在），文件头声明的
@@ -258,7 +258,7 @@ test('SC-BATCH-49 终止幂等自愈：复活账本重复 abort 修复为 finish
  * 输入：批次 A 终止后其队首项补交 reported 回执（无注入时不再复活），随后创建批次 B 并新增候选。
  * 预期：队首缺省解析落到批次 B；B 可正常领取下一可实施项；B 有在途执行时 check 提示 needs_attention；B 回执后按 remaining 保持 running。
  * 单号：BUG-20260919-001（来源 to-do/bug-20260919-001.test.mjs B3）。 */
-test('SC-BATCH-50 队列接续：修复后新建批次可被 next 正常派发，缺省解析落到后续批次（不再卡死 stop=aborted）', async () => {
+test('SC-BATCH-50 队列接续：修复后新建批次可被 next 正常派发，缺省解析落到后续批次（不再卡死 stop=aborted）', async function test_SC_BATCH_50_队列接续_修复后新建批次可被_next_正常派发_缺省解析落到后续批次_不再卡死_stop_aborted() {
   // 输入：批次 A 终止后其队首项补交 reported 回执（无注入时不再复活），随后创建批次 B 并新增候选。
   const p = f_mkProject();
   try {
@@ -293,7 +293,7 @@ test('SC-BATCH-50 队列接续：修复后新建批次可被 next 正常派发�
  * 输入：项目一两候选逐项 reported；项目二 blocked（safe）回执后继续、再 failed（safeToContinue=false）。
  * 预期：reported 有剩余→running、无剩余→finished；blocked（safe）→running 续派；failed（unsafe）→needs_attention 且保留 attention 占用，人工 pause/resume 一轮后解除。
  * 单号：BUG-20260919-001（来源 to-do/bug-20260919-001.test.mjs B4）。 */
-test('SC-BATCH-51 正常路径回归：未终止批次 reported/safe 回执按 remaining 置 running/finished，failed 仍待核对', async () => {
+test('SC-BATCH-51 正常路径回归：未终止批次 reported/safe 回执按 remaining 置 running/finished，failed 仍待核对', async function test_SC_BATCH_51_正常路径回归_未终止批次_reported_safe_回执按_remaining_置_running_finished_failed_仍待核对() {
   // 输入：项目一两候选逐项 reported；项目二 blocked（safe）回执后继续、再 failed（safeToContinue=false）。
   const p = f_mkProject();
   try {

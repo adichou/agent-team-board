@@ -51,7 +51,7 @@ const f_seedRunningTask = (fs, owner) => {
  * ps 探测入观测账本且参数为 ['-p', pid, '-o', 'lstart=']（时间匹配分支在声明世界执行）。
  * 单号：BUG-20261027-002（来源 confirms-verify.mjs#continueCommitsAndResolves 409 互斥段）。
  */
-test('归属实例存活且时间匹配时确认并继续被互斥拒绝', async t => {
+test('归属实例存活且时间匹配时确认并继续被互斥拒绝', async function test_归属实例存活且时间匹配时确认并继续被互斥拒绝(t) {
   let f;
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
   f = await i_openConfirmation(t, 'develop', {
@@ -91,7 +91,7 @@ test('归属实例存活且时间匹配时确认并继续被互斥拒绝', async
  * 预期：409 拒绝、任务原样、无中断事件；未声明的 ps 调用仍入观测账本（未声明调用可被发现）。
  * 单号：BUG-20261027-002。
  */
-test('归属实例存活但探测不可用时退化为存在性判定保持互斥', async t => {
+test('归属实例存活但探测不可用时退化为存在性判定保持互斥', async function test_归属实例存活但探测不可用时退化为存在性判定保持互斥(t) {
   // 输入：【文件】running 任务归属 = 页面链路服务实例自身 pid；【命令】不声明 ps（派发按  ENOENT 失败）；【界面】点「确认并继续」。
   let f;
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
@@ -125,7 +125,7 @@ test('归属实例存活但探测不可用时退化为存在性判定保持互�
  * ps 零调用（存在性已判死，不再探测启动时间）。
  * 单号：BUG-20261027-002（来源 confirms-verify.mjs#continueCommitsAndResolves 闭环段）。
  */
-test('归属实例已退出时确认并继续先恢复再接受并完成闭环', async t => {
+test('归属实例已退出时确认并继续先恢复再接受并完成闭环', async function test_归属实例已退出时确认并继续先恢复再接受并完成闭环(t) {
   let f;
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
   let exited;
@@ -172,7 +172,7 @@ test('归属实例已退出时确认并继续先恢复再接受并完成闭环',
  * 预期：恢复中断事件落记录，新任务接受并完成 resolved；ps 探测入账且时间不匹配分支生效。
  * 单号：BUG-20261027-002。
  */
-test('归属 pid 被复用时间不匹配时确认并继续先恢复再接受', async t => {
+test('归属 pid 被复用时间不匹配时确认并继续先恢复再接受', async function test_归属_pid_被复用时间不匹配时确认并继续先恢复再接受(t) {
   // 输入：【文件】running 任务归属 = 存活虚拟子进程 pid + 2020 哨兵启动时间；【命令】ps 声明  返回 2026 时间（不匹配，> 5s 容差）+ npm 即过；【界面】点「确认并继续」。
   let f;
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
@@ -210,7 +210,7 @@ test('归属 pid 被复用时间不匹配时确认并继续先恢复再接受', 
  * 预期：409 拒绝、任务原样、无中断事件；观测账本零 ps 探测（legacy 短路，不探测）。
  * 单号：BUG-20261027-002（来源 continueCommitsAndResolves 409 互斥段的历史形态）。
  */
-test('历史无归属任务保持互斥且零探测', async t => {
+test('历史无归属任务保持互斥且零探测', async function test_历史无归属任务保持互斥且零探测(t) {
   // 输入：【文件】running 任务无 ownerPid/ownerStartedAt；【界面】点「确认并继续」。
   let f;
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
@@ -238,7 +238,7 @@ test('历史无归属任务保持互斥且零探测', async t => {
  * 预期：历史任务中断，存活任务保持运行且不能重复确认，放行后确认成功。
  * 单号：BUG-20260922-004、BUG-20261023-001、BUG-20261027-001。
  */
-test('第二实例启动不会中断第一实例正在确认的任务', async t => {
+test('第二实例启动不会中断第一实例正在确认的任务', async function test_第二实例启动不会中断第一实例正在确认的任务(t) {
   // 输入：【文件】历史无归属任务；【界面】启动确认，再通过第二实例打开确认面板；【命令】挂起测试命令。
   const gate = Promise.withResolvers();
   t.after(() => gate.resolve());
@@ -298,7 +298,7 @@ test('第二实例启动不会中断第一实例正在确认的任务', async t 
  * 预期：新确认成功后，旧失败不得回退确认记录或覆盖新任务。
  * 单号：BUG-20260922-004。
  */
-test('新实例完成确认后旧测试失败不能回退结果', async t => {
+test('新实例完成确认后旧测试失败不能回退结果', async function test_新实例完成确认后旧测试失败不能回退结果(t) {
   // 输入：【命令】第一轮测试挂起并返回失败、第二轮测试成功，进程启动时间探测返回不一致；【界面】分别在两个实例确认。
   const gate = Promise.withResolvers();
   const oldExited = Promise.withResolvers();
@@ -363,7 +363,7 @@ test('新实例完成确认后旧测试失败不能回退结果', async t => {
  * 预期：中断事件和迟到的核验事件都保留，确认记录仍等待人工处理。
  * 单号：BUG-20260922-004。
  */
-test('新实例恢复时保留中断留痕和旧核验结论', async t => {
+test('新实例恢复时保留中断留痕和旧核验结论', async function test_新实例恢复时保留中断留痕和旧核验结论(t) {
   // 输入：【命令】挂起测试并让进程启动时间探测返回不一致；【界面】启动核验并打开新实例。
   const gate = Promise.withResolvers();
   t.after(() => gate.resolve());
@@ -416,7 +416,7 @@ test('新实例恢复时保留中断留痕和旧核验结论', async t => {
  * 预期：启动时间不一致的任务被标记中断。
  * 单号：BUG-20261023-001。
  */
-test('属主 PID 已被复用时新实例恢复历史确认任务', async t => {
+test('属主 PID 已被复用时新实例恢复历史确认任务', async function test_属主_PID_已被复用时新实例恢复历史确认任务(t) {
   // 输入：【文件】记录旧启动时间与当前存活 PID 的确认任务；【命令】模拟 ps 返回新的启动时间；【界面】打开新实例。
   let owner;
   const f = await i_openConfirmation(t, 'develop', {
@@ -457,7 +457,7 @@ test('属主 PID 已被复用时新实例恢复历史确认任务', async t => {
  * 预期：服务端幂等返回（任务 result.idempotent=true），记录保持 resolved、confirmed 事件不重复。
  * 单号：BUG-20260922-004（来源 to-do/bug-20260922-004.test.mjs C1 幂等子段；该文件随迁移退役）。
  */
-test('resolved 后重复确认幂等拒绝不复活等待', async t => {
+test('resolved 后重复确认幂等拒绝不复活等待', async function test_resolved_后重复确认幂等拒绝不复活等待(t) {
   let f;
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
   f = await i_openConfirmation(t, 'develop', {
@@ -497,7 +497,7 @@ test('resolved 后重复确认幂等拒绝不复活等待', async t => {
  * 预期：服务端幂等跳过——不写 verified 事件、不改 resolved 终态、任务账本原样。
  * 单号：BUG-20260922-004（来源 to-do/bug-20260922-004.test.mjs C4；该文件随迁移退役）。
  */
-test('resolved 后重复核验幂等跳过不覆写闭环记录', async t => {
+test('resolved 后重复核验幂等跳过不覆写闭环记录', async function test_resolved_后重复核验幂等跳过不覆写闭环记录(t) {
   // 输入：【命令】npm 即过完成确认闭环；【界面】resolved 后经 dispatchEvent 程序化触发「重新核验」。
   let f;
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
@@ -538,7 +538,7 @@ test('resolved 后重复核验幂等跳过不覆写闭环记录', async t => {
  * （BUG-20261027-002 系列修复）已无公共流程承载点，随原文件退役不承接。
  * 单号：BUG-20260922-004（来源 to-do/bug-20260922-004.test.mjs C3 的页面可承载段；该文件随迁移退役）。
  */
-test('换轮归档隔离：新一轮记录承接核验写、旧轮归档冻结', async t => {
+test('换轮归档隔离：新一轮记录承接核验写、旧轮归档冻结', async function test_换轮归档隔离_新一轮记录承接核验写_旧轮归档冻结(t) {
   let f;
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
   f = await i_openConfirmation(t, 'develop', {
@@ -581,7 +581,7 @@ test('换轮归档隔离：新一轮记录承接核验写、旧轮归档冻结',
  * 预期：独立注册表不触碰任务，共享注册表标记中断，页面可重新核验。
  * 单号：BUG-20261023-001。
  */
-test('原实例退出后第二实例提示确认任务已中断', async t => {
+test('原实例退出后第二实例提示确认任务已中断', async function test_原实例退出后第二实例提示确认任务已中断(t) {
   // 输入：【文件】隔离项目注册表；【界面】确认任务运行中终止其服务，在新实例重新核验；【命令】挂起测试命令。
   const gate = Promise.withResolvers();
   t.after(() => gate.resolve());

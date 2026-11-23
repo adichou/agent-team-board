@@ -15,7 +15,7 @@ const f_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><r
 const f_image = { name: 'example.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(f_SVG) };
 
 /** 场景：新建面板打开聚焦，目标项目横幅全程常驻（短名 + 完整路径 + 「将创建到项目」），取消零写入、重开清空表单、Esc 可关闭。单号 REQ-20261021-001。 单号 REQ-20260930-006（来源 req-20260930-006.test.mjs）。 */
-test('SC-REQ-CREATE-01 新建面板打开取消与重开', async t => {
+test('SC-REQ-CREATE-01 新建面板打开取消与重开', async function test_SC_REQ_CREATE_01_新建面板打开取消与重开(t) {
   // 输入：已初始化看板（无条目）
   const f = await i_openReqBoard(t, i_boardData());
   // 输入：① 点「新建」
@@ -46,7 +46,7 @@ test('SC-REQ-CREATE-01 新建面板打开取消与重开', async t => {
 });
 
 /** 场景：空白标题由前端拦截提示，不发出新建请求也不落盘。单号 REQ-20261021-001。 */
-test('SC-REQ-CREATE-02 空白标题在前端拒绝', async t => {
+test('SC-REQ-CREATE-02 空白标题在前端拒绝', async function test_SC_REQ_CREATE_02_空白标题在前端拒绝(t) {
   // 输入：已初始化看板（无条目）；① 打开新建；② 标题只填空白字符；③ 点「创建并接受」
   const f = await i_openReqBoard(t, i_boardData());
   await f.page.locator(i_SEL.newButton).click();
@@ -60,7 +60,7 @@ test('SC-REQ-CREATE-02 空白标题在前端拒绝', async t => {
 });
 
 /** 场景：创建需求时标题与描述归一持久化，恰一次 POST 并生成含单号的创建留痕提交。单号 REQ-20261021-001。 单号 REQ-20260908-017（来源 new-item-nav.test.mjs）。 */
-test('SC-REQ-CREATE-03 创建需求并持久化说明', async t => {
+test('SC-REQ-CREATE-03 创建需求并持久化说明', async function test_SC_REQ_CREATE_03_创建需求并持久化说明(t) {
   // 输入：已初始化看板（无条目）；① 打开新建；② 标题填「  新增需求  」、描述填「  第一行\n第二行  」
   //（均带空格与换行）；③ 点「创建」
   const f = await i_openReqBoard(t, i_boardData());
@@ -83,7 +83,7 @@ test('SC-REQ-CREATE-03 创建需求并持久化说明', async t => {
 });
 
 /** 场景：「创建并接受」单次请求直接落盘 accepted，无需额外状态 POST。单号 REQ-20261021-001。 单号 REQ-20260910-015（来源 create-accept-ui-20260910-015.test.mjs）。 */
-test('SC-REQ-CREATE-04 创建需求并接受', async t => {
+test('SC-REQ-CREATE-04 创建需求并接受', async function test_SC_REQ_CREATE_04_创建需求并接受(t) {
   // 输入：已初始化看板（无条目）；① 打开新建；② 填标题「一步接受需求」；③ 点「创建并接受」
   const f = await i_openReqBoard(t, i_boardData());
   await f.page.locator(i_SEL.newButton).click();
@@ -101,7 +101,7 @@ test('SC-REQ-CREATE-04 创建需求并接受', async t => {
 });
 
 /** 场景：切类型创建独立 Bug——BUG- 编号、parent 为空、目录在 bugs/、README 用「## 现象」。单号 REQ-20261021-001。 单号 REQ-20260908-009（来源 bug-standalone-origin.test.mjs）。 */
-test('SC-REQ-CREATE-05 切换类型创建独立 Bug', async t => {
+test('SC-REQ-CREATE-05 切换类型创建独立 Bug', async function test_SC_REQ_CREATE_05_切换类型创建独立_Bug(t) {
   // 输入：已初始化看板（无条目）；① 打开新建；② 类型切「Bug」；③ 填标题与现象描述，点「创建」
   const f = await i_openReqBoard(t, i_boardData());
   await f.page.locator(i_SEL.newButton).click();
@@ -133,7 +133,7 @@ test('SC-REQ-CREATE-05 切换类型创建独立 Bug', async t => {
 });
 
 /** 场景：创建失败 toast 报错并保留标题描述草稿，重试成功恰一条落盘。单号 REQ-20261021-001。 */
-test('SC-REQ-CREATE-06 创建失败保留草稿并可重试', async t => {
+test('SC-REQ-CREATE-06 创建失败保留草稿并可重试', async function test_SC_REQ_CREATE_06_创建失败保留草稿并可重试(t) {
   // 输入：已初始化看板（无条目）；① 注入一次性故障（POST /api/new 返回 503「创建服务暂不可用」）
   const f = await i_openReqBoard(t, i_boardData());
   await f.environment.http.injectFault({ method: 'POST', path: '/api/new', status: 503, body: { error: '创建服务暂不可用' }, once: true });
@@ -156,7 +156,7 @@ test('SC-REQ-CREATE-06 创建失败保留草稿并可重试', async t => {
 });
 
 /** 场景：创建在途时两个提交按钮均禁用，强制提交不产生第二个请求，放行后正常创建。单号 REQ-20261021-001。 单号 REQ-20260910-015（来源 create-accept-ui-20260910-015.test.mjs）。 单号 REQ-20261031-004（来源 application-composition.mjs#creationUsesOneFactoryAndFreezesRequestProject）。 */
-test('SC-REQ-CREATE-07 创建在途禁用重复提交', async t => {
+test('SC-REQ-CREATE-07 创建在途禁用重复提交', async function test_SC_REQ_CREATE_07_创建在途禁用重复提交(t) {
   // 输入：已初始化看板（无条目）；POST /api/new 被闸门挂起（在途不返回）
   const f = await i_openReqBoard(t, i_boardData());
   const gate = Promise.withResolvers();
@@ -186,7 +186,7 @@ test('SC-REQ-CREATE-07 创建在途禁用重复提交', async t => {
 });
 
 /** 场景：截图上传计数、缩略图大图预览开关（单击与双击两路）与移除，全程不发出创建请求。单号 REQ-20261021-001。 单号 REQ-20260909-009（来源 item-shot-ui.test.mjs）。 单号 REQ-20260910-017（来源 new-shot-preview-20260910-017.test.mjs）。 */
-test('SC-REQ-CREATE-08 上传截图移除与预览', async t => {
+test('SC-REQ-CREATE-08 上传截图移除与预览', async function test_SC_REQ_CREATE_08_上传截图移除与预览(t) {
   // 输入：已初始化看板（无条目）；用例内构造 40×40 红色 SVG 图片一张
   const f = await i_openReqBoard(t, i_boardData());
   // 输入：① 打开新建上传该 SVG
@@ -218,7 +218,7 @@ test('SC-REQ-CREATE-08 上传截图移除与预览', async t => {
 });
 
 /** 场景：截图类型、大小与数量校验——PDF、超 8MB、第 10 张均被拒且不加入。单号 REQ-20261021-001。 单号 REQ-20260909-009（来源 item-attachment-serve.test.mjs）。 */
-test('SC-REQ-CREATE-09 截图数量与类型大小校验', async t => {
+test('SC-REQ-CREATE-09 截图数量与类型大小校验', async function test_SC_REQ_CREATE_09_截图数量与类型大小校验(t) {
   // 输入：已初始化看板（无条目）；用例内构造三种输入：PDF 文件、超 8MB 的 PNG、10 张合法 SVG
   const f = await i_openReqBoard(t, i_boardData());
   // 输入：打开新建后依次选择三组文件观察错误与计数——第一组 PDF 文件
@@ -239,7 +239,7 @@ test('SC-REQ-CREATE-09 截图数量与类型大小校验', async t => {
 });
 
 /** 场景：带截图创建后附件按字节归档到 attachments/，README 引用并在文档页真实渲染。单号 REQ-20261021-001。 单号 REQ-20260909-009（来源 item-attachment-serve.test.mjs）。 单号 REQ-20260909-009（来源 item-attachment-store.test.mjs）。 */
-test('SC-REQ-CREATE-10 带截图创建并归档附件', async t => {
+test('SC-REQ-CREATE-10 带截图创建并归档附件', async function test_SC_REQ_CREATE_10_带截图创建并归档附件(t) {
   // 输入：已初始化看板（无条目）；用例内构造 40×40 红色 SVG 一张
   const f = await i_openReqBoard(t, i_boardData());
   // 输入：① 打开新建填标题「带截图需求」；② 上传 SVG（1/9）；③ 点创建
@@ -264,7 +264,7 @@ test('SC-REQ-CREATE-10 带截图创建并归档附件', async t => {
 });
 
 /** 场景：截图能力预检失败提示服务版本过旧并保留草稿截图，故障消失后重试创建成功。单号 REQ-20261021-001。 单号 REQ-20260909-009（来源 item-shot-ui.test.mjs）。 */
-test('SC-REQ-CREATE-11 截图能力预检失败保留草稿', async t => {
+test('SC-REQ-CREATE-11 截图能力预检失败保留草稿', async function test_SC_REQ_CREATE_11_截图能力预检失败保留草稿(t) {
   // 输入：已初始化看板（无条目）；① 注入一次性故障——附件能力探针 GET 返回 404「未知接口」
   //（模拟旧版服务无截图能力）
   const f = await i_openReqBoard(t, i_boardData());
@@ -288,7 +288,7 @@ test('SC-REQ-CREATE-11 截图能力预检失败保留草稿', async t => {
 });
 
 /** 场景：标题中的 HTML 按纯文字原样展示，不渲染元素也不发出标签内资源请求。单号 REQ-20261021-001。 */
-test('SC-REQ-CREATE-12 标题中的 HTML 按文字展示', async t => {
+test('SC-REQ-CREATE-12 标题中的 HTML 按文字展示', async function test_SC_REQ_CREATE_12_标题中的_HTML_按文字展示(t) {
   // 输入：已初始化看板（无条目）；标题取 HTML 字面量（img 标签指向不可达外域资源）
   const title = '<img src="https://unexpected.invalid/x">';
   const f = await i_openReqBoard(t, i_boardData());
@@ -313,7 +313,7 @@ test('SC-REQ-CREATE-12 标题中的 HTML 按文字展示', async t => {
  * 预期：截图计数只加 PNG（1/9）、PDF 不加入；描述文本正常保留。
  * 单号 REQ-20261031-004（来源 app-presentation-completion.mjs#imageClipboardFilteringRetainsTextPaste）。
  */
-test('SC-REQ-CREATE-13 粘贴分流图片入截图', async t => {
+test('SC-REQ-CREATE-13 粘贴分流图片入截图', async function test_SC_REQ_CREATE_13_粘贴分流图片入截图(t) {
   const f = await i_openReqBoard(t, i_boardData());
   await f.page.locator(i_SEL.newButton).click();
   await f.page.locator(i_SEL.newDescInput).click();
@@ -341,7 +341,7 @@ test('SC-REQ-CREATE-13 粘贴分流图片入截图', async t => {
  * 预期：探针确实在浏览器失败，仍仅一次创建；载荷映射dataBase64、accept=true、绑定项目；两个附件按字节落盘，Bug为accepted。
  * 单号：REQ-20261031-004；来源form-search-migration.mjs#attachmentProbeNetworkFailureDoesNotDiscardInput、newItemPayloadAndAcceptedMarker。
  */
-test('SC-REQ-CREATE-14 探针网络失败仍创建接受并保留附件', async t => {
+test('SC-REQ-CREATE-14 探针网络失败仍创建接受并保留附件', async function test_SC_REQ_CREATE_14_探针网络失败仍创建接受并保留附件(t) {
   // 输入：【文件】空看板；【浏览器网络】仅屏蔽附件探针URL；【界面】选Bug、填标题描述、上传PNG/JPG并创建且接受。
   const f = await i_openReqBoard(t, i_boardData());
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jGd0AAAAASUVORK5CYII=', 'base64');
@@ -371,7 +371,7 @@ test('SC-REQ-CREATE-14 探针网络失败仍创建接受并保留附件', async 
  * 预期：旧条目只在主项目落盘，迟到不关闭新表单；新草稿可提交且只落第二项目，两次创建各绑定自己的项目。
  * 单号：REQ-20261031-004；来源form-search-migration.mjs#newFormIsSingleFlightAndProjectBound、view-boundary-migration.mjs#newFormProjectIsolation。
  */
-test('SC-REQ-CREATE-15 创建迟到隔离新项目草稿', async t => {
+test('SC-REQ-CREATE-15 创建迟到隔离新项目草稿', async function test_SC_REQ_CREATE_15_创建迟到隔离新项目草稿(t) {
   // 输入：【文件】两个注册项目；【界面】主项目创建响应在途时切到第二项目并填写新草稿，放行后再次创建。
   const other = '/mock/create-second';
   const f = await i_openReqBoard(t, i_boardData({ seed(fs) {
@@ -403,7 +403,7 @@ test('SC-REQ-CREATE-15 创建迟到隔离新项目草稿', async t => {
 /** 场景：创建编号携带登记当日本地日期（本地时区戳，非固定日期），且捕获的真实编号可继续
  * 后续状态操作——夹具/调用方只能消费创建返回的真实编号，不能假设编号落在某个固定日期。
  * 单号 BUG-20260921-001（来源 bug-20260921-001.test.mjs R1 浏览器等价段）。 */
-test('SC-REQ-CREATE-16 编号携带当日日期且可继续操作', async t => {
+test('SC-REQ-CREATE-16 编号携带当日日期且可继续操作', async function test_SC_REQ_CREATE_16_编号携带当日日期且可继续操作(t) {
   // 输入：已初始化看板（无条目）；本地日期戳与被测服务同进程同时区
   const f = await i_openReqBoard(t, i_boardData());
   const now = new Date();

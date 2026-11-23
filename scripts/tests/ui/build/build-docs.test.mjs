@@ -22,7 +22,7 @@ const REAL_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
  * 预期：英文 README 展示英文截图，各份文档的链接不指向已废弃的 README 命名。
  * 单号：BUG-20260928-008、BUG-20260928-009、REQ-20261031-004。
  */
-test('实际中英文发布文档在审查页展示正确图片和链接', async t => {
+test('实际中英文发布文档在审查页展示正确图片和链接', async function test_实际中英文发布文档在审查页展示正确图片和链接(t) {
   // 输入：【文件】仓库现有的默认及英文发布文档和引用的本地图片；【界面】逐份查看 README、变更、特性、协作规则和设计文档。
   const docs = ['README', 'CHANGELOG', 'FEATURES', 'AGENTS', 'DESIGN'];
   // 真实仓库文档读取经门面完成 mock 装配（排除仓库根透传真实磁盘），读取后复位，
@@ -65,7 +65,7 @@ test('实际中英文发布文档在审查页展示正确图片和链接', async
 /** 场景：文档清单按默认/翻译语言分组（默认语言页签恒第一并标「（默认）」，语言页签为 tablist
  * 结构），缺失文档空态；审查对话框只读核对 + 逐文件通过审核（无编辑/预览切换、无保存）。
  * 单号 REQ-20261025-001（来源 build-boundary-completion.mjs#buildVersionAndReviewModels）。 单号 REQ-20260921-010（来源 req-20260921-010.test.mjs）。 单号 BUG-20260921-013（来源 bug-20260921-013.test.mjs）。 单号 BUG-20260925-006（来源 bug-20260925-006.test.mjs）。 */
-test('SC-BUILD-DOC-01 文档语言分组与只读审查', async t => {
+test('SC-BUILD-DOC-01 文档语言分组与只读审查', async function test_SC_BUILD_DOC_01_文档语言分组与只读审查(t) {
   // 输入：进入文档与翻译，默认语言选中
   const f = await i_openDocuments(t);
   // 预期 1：语言页签为 tablist/tab 结构，默认语言页签标「（默认）」并恒为第一页签
@@ -92,7 +92,7 @@ test('SC-BUILD-DOC-01 文档语言分组与只读审查', async t => {
 });
 
 /** 场景：自定义文档名非法矩阵逐项前端拒绝（空/过长/非法字符/保留名），零保存请求。单号 REQ-20261025-001（来源 build-doc-rules-migration.mjs#req-20260922-003 L4-4）。 单号 REQ-20260922-003（来源 req-20260922-003.test.mjs）。 */
-test('SC-BUILD-DOC-02 自定义文档名非法矩阵', async t => {
+test('SC-BUILD-DOC-02 自定义文档名非法矩阵', async function test_SC_BUILD_DOC_02_自定义文档名非法矩阵(t) {
   // 输入：依次添加空名、41 字母、数字开头、路径、README、LICENSE、README_EN
   const f = await i_openDocuments(t);
   await f.page.locator('[data-doc-add-open]').click();
@@ -107,7 +107,7 @@ test('SC-BUILD-DOC-02 自定义文档名非法矩阵', async t => {
 });
 
 /** 场景：自定义文档名归一为大写 KEY、随语言展开成两行；重复拒绝不追加写；移除任一语言份删除整份。单号 REQ-20261025-001（来源 build-doc-rules-migration.mjs#req-20260922-003 L4-4、bug-20260922-002 L4-1）。 单号 BUG-20260922-002（来源 bug-20260922-002.test.mjs）。 单号 REQ-20260922-003（来源 req-20260922-003.test.mjs）。 */
-test('SC-BUILD-DOC-03 自定义文档归一展开与移除', async t => {
+test('SC-BUILD-DOC-03 自定义文档归一展开与移除', async function test_SC_BUILD_DOC_03_自定义文档归一展开与移除(t) {
   // 输入：添加 migration.md
   const f = await i_openDocuments(t);
   await f.page.locator('[data-doc-add-open]').click();
@@ -135,7 +135,7 @@ test('SC-BUILD-DOC-03 自定义文档归一展开与移除', async t => {
 /** 场景：默认语言二次编辑真实写文件，底部「关闭」按钮与头部关闭同样可关（单绑定修复），
  * 关闭只摘弹窗不整块刷新窗格（无「正在加载发布流程数据…」占位、语言集行保持）；重读回显且
  * 不重复保存；不提供英文编辑。单号 REQ-20261025-001（来源 build-boundary-completion.mjs#buildDialogOwnershipAndUnsavedGuard）。 单号 BUG-20260927-002（来源 bug-20260927-002.test.mjs）。 单号 BUG-20260925-004（来源 bug-20260925-004.test.mjs）。 */
-test('SC-BUILD-DOC-04 文档二次编辑保存持久化', async t => {
+test('SC-BUILD-DOC-04 文档二次编辑保存持久化', async function test_SC_BUILD_DOC_04_文档二次编辑保存持久化(t) {
   // 输入：README 原始正文；打开二次编辑
   const f = await i_openDocuments(t);
   await f.page.locator('[data-pf-edit]').click();
@@ -174,7 +174,7 @@ test('SC-BUILD-DOC-04 文档二次编辑保存持久化', async t => {
 });
 
 /** 场景：未保存草稿关闭时可留在本文件或放弃——留下保留草稿，放弃后磁盘不变、重开回原文。单号 REQ-20261025-001（来源 build-boundary-completion.mjs#buildDialogOwnershipAndUnsavedGuard）。 */
-test('SC-BUILD-DOC-05 未保存关闭保护', async t => {
+test('SC-BUILD-DOC-05 未保存关闭保护', async function test_SC_BUILD_DOC_05_未保存关闭保护(t) {
   // 输入：编辑器改成未保存草稿后点关闭
   const f = await i_openDocuments(t);
   await f.page.locator('[data-pf-edit]').click();
@@ -195,7 +195,7 @@ test('SC-BUILD-DOC-05 未保存关闭保护', async t => {
 });
 
 /** 场景：文档保存失败保留草稿与原文件，重试写入真实文件。单号 REQ-20261025-001（来源 build-boundary-completion.mjs#buildDialogOwnershipAndUnsavedGuard）。 */
-test('SC-BUILD-DOC-06 文档保存失败重试', async t => {
+test('SC-BUILD-DOC-06 文档保存失败重试', async function test_SC_BUILD_DOC_06_文档保存失败重试(t) {
   // 输入：save 一次 503「文档写入失败」后编辑并保存
   const f = await i_openDocuments(t);
   await f.page.locator('[data-pf-edit]').click();
@@ -214,7 +214,7 @@ test('SC-BUILD-DOC-06 文档保存失败重试', async t => {
 });
 
 /** 场景：编辑预览渲染真实 Markdown，PlantUML 围栏降级展示源码；预览零保存、切回编辑逐字还原。单号 REQ-20261025-001（来源 md-rich-rules.mjs#L3-5、L4-1）。 单号 REQ-20260921-011（来源 req-20260921-011.test.mjs）。 单号 BUG-20260925-005（来源 bug-20260925-005.test.mjs）。 */
-test('SC-BUILD-DOC-07 Markdown预览与PlantUML降级', async t => {
+test('SC-BUILD-DOC-07 Markdown预览与PlantUML降级', async function test_SC_BUILD_DOC_07_Markdown预览与PlantUML降级(t) {
   // 输入：README 含 Markdown 标题、普通代码块与 PlantUML 围栏
   const source = '# 预览标题\n\n```js\nconst value = 1;\n```\n\n```plantuml\nAlice -> Bob: hello\n```\n';
   const f = await i_openDocuments(t, { seed(fs) { fs.writeFileSync(`${i_PROJECT_ROOT}/README.md`, source); } });
@@ -233,7 +233,7 @@ test('SC-BUILD-DOC-07 Markdown预览与PlantUML降级', async t => {
 });
 
 /** 场景：重复语言集被拒绝不写入；合法语言集持久化并展开新语言文档，重读不重复保存。单号 REQ-20261025-001（来源 build-doc-rules-migration.mjs#bug-20260922-002 L4-1）。 单号 BUG-20260922-002（来源 bug-20260922-002.test.mjs）。 单号 REQ-20260921-010（来源 req-20260921-010.test.mjs）。 */
-test('SC-BUILD-DOC-08 语言集校验与持久化', async t => {
+test('SC-BUILD-DOC-08 语言集校验与持久化', async function test_SC_BUILD_DOC_08_语言集校验与持久化(t) {
   // 输入：填重复语言 cn,cn 并回车
   const f = await i_openDocuments(t);
   await f.page.locator('#bldDocLangs').fill('cn,cn');
@@ -261,7 +261,7 @@ test('SC-BUILD-DOC-08 语言集校验与持久化', async t => {
 
 /** 场景：校对建议按回执展示分类，接受只替换对应原文、拒绝留档，决断落库持久化且重读不复活；
  * 列表重渲染保持滚动位置（不跳回第一条）。单号 REQ-20261025-001（来源 build-doc-rules-migration.mjs#req-20260924-004 L4-1、req-20260924-006 L4-1/L4-2/L4-3/L4-4）。 单号 REQ-20260924-001（来源 req-20260924-001.test.mjs）。 单号 BUG-20260925-001（来源 bug-20260925-001.test.mjs）。 单号 BUG-20260925-002（来源 bug-20260925-002.test.mjs）。 单号 REQ-20260924-004（来源 req-20260924-004.test.mjs）。 */
-test('SC-BUILD-DOC-09 校对建议接受拒绝与重读', async t => {
+test('SC-BUILD-DOC-09 校对建议接受拒绝与重读', async function test_SC_BUILD_DOC_09_校对建议接受拒绝与重读(t) {
   // 输入：README 第三行为「部署到生产坏境」；校对完成回执含 9 条建议——前 8 条为行文规范
   // 长句建议（超出列表 460px 视高制造滚动），最后一条为第 3 行错别字建议（列表底部）
   const issues = Array.from({ length: 8 }, (_, n) => `第 3 行附近长句建议${n + 1}：拆分长句，行文更紧凑`)
@@ -302,7 +302,7 @@ test('SC-BUILD-DOC-09 校对建议接受拒绝与重读', async t => {
 });
 
 /** 场景：校对原文已被人工修订时建议标记过期——正文逐字不变、决断持久化。单号 REQ-20261025-001（来源 build-doc-rules-migration.mjs#req-20260924-006 L4-3、bug-20260925-002 L4-2）。 单号 REQ-20260924-001（来源 req-20260924-001.test.mjs）。 */
-test('SC-BUILD-DOC-10 过期建议不覆盖人工修订', async t => {
+test('SC-BUILD-DOC-10 过期建议不覆盖人工修订', async function test_SC_BUILD_DOC_10_过期建议不覆盖人工修订(t) {
   // 输入：README 当前第三行为「人工已修订」；回执仍建议把坏境改环境
   const source = '# README\n\n人工已修订\n';
   const f = await i_openDocuments(t, { seed(fs) { f_proofreadSeed(fs, source, '第 3 行：原文「坏境」→ 建议「环境」'); } });
@@ -324,7 +324,7 @@ function f_proofreadSeed(fs, source, issues) {
 /** 场景：文档编写五步操作条（① AI 总结 / ② 二次编辑 / ③ AI 校对 / ④ AI 翻译 / ⑤ 提交）
  * 单行呈现且无「整体审查」入口；翻译与提交在默认语言未全部审核前禁用（aria-disabled + title
  * 列缺口）；逐文件通过审核落库生效，内容再变化回退待审核后重新通过审核同样生效。单号 BUG-20260926-001（来源 bug-20260926-001.test.mjs）。 单号 BUG-20260926-002（来源 bug-20260926-002.test.mjs）。 单号 REQ-20260924-006（来源 req-20260924-006.test.mjs）。 单号 REQ-20260921-012（来源 req-20260921-012.test.mjs）。 单号 REQ-20260921-008（来源 req-20260921-008.test.mjs）。 单号 BUG-20260926-004（来源 bug-20260926-004.test.mjs）。 */
-test('SC-BUILD-DOC-11 五步操作条与审核门禁', async t => {
+test('SC-BUILD-DOC-11 五步操作条与审核门禁', async function test_SC_BUILD_DOC_11_五步操作条与审核门禁(t) {
   // 输入：已合并版本 + 五份默认语言文档，进入文档与翻译；语言集 cn,en 且英文份已翻译
   // 并预先通过审核（版本记录预置审核 hash——提交门禁「语言集内全部已审核」口径，
   // 默认语言审核动作单独驱动门禁解锁的页面等价铺设）
@@ -383,7 +383,7 @@ test('SC-BUILD-DOC-11 五步操作条与审核门禁', async t => {
  * 预期：五步操作及二次编辑文案正确翻译，切回后恢复中文。
  * 单号：BUG-20260925-003、REQ-20261031-004。
  */
-test('发布文档五步操作和编辑窗口中英文切换', async t => {
+test('发布文档五步操作和编辑窗口中英文切换', async function test_发布文档五步操作和编辑窗口中英文切换(t) {
   // 输入：【文件】已合并版本和默认语言文档；【界面】中文切英文，再切回中文。
   const f = await i_openDocuments(t);
   await f.page.locator('#btnLang').click();
@@ -405,7 +405,7 @@ test('发布文档五步操作和编辑窗口中英文切换', async t => {
  * 预期：超限零写；合法名归一为MY-DOC_2并持久化，展开冲突拒绝；刷新后默认/英文文件一致。
  * 单号：REQ-20261031-004；来源build-doc-rules-migration.mjs#req-20260922-003 L4-4、bug-20260922-002 L4-1。
  */
-test('SC-BUILD-DOC-12 自定义文档边界与展开冲突', async t => {
+test('SC-BUILD-DOC-12 自定义文档边界与展开冲突', async function test_SC_BUILD_DOC_12_自定义文档边界与展开冲突(t) {
   // 输入：【文件】版本预置20个自定义KEY；【界面】新增X；重新进入普通版本新增My-Doc_2.md，再添加其英文展开名。
   const full = await i_openDocuments(t, { version: { customDocs: Array.from({ length: 20 }, (_, n) => `D${n}`) } });
   await full.page.locator('[data-doc-add-open]').click();
@@ -433,7 +433,7 @@ test('SC-BUILD-DOC-12 自定义文档边界与展开冲突', async t => {
  * 预期：去空行保序且内容不丢，行号落到修改入口，分类准确；无替换和同文替换没有接受按钮；浏览与刷新零写。
  * 单号：REQ-20261031-004；来源build-doc-rules-migration.mjs#req-20260924-004 L4-1/L4-2、req-20260924-006 L4-1/L4-2。
  */
-test('SC-BUILD-DOC-13 校对文本解析行号分类矩阵', async t => {
+test('SC-BUILD-DOC-13 校对文本解析行号分类矩阵', async function test_SC_BUILD_DOC_13_校对文本解析行号分类矩阵(t) {
   // 输入：【文件】docs-check运行账本含空行、CRLF、中文/序号/L行号及链接、待确认、错字、语法、规范建议；【界面】打开文档步骤并刷新。
   const rows = [
     ['第 12 行：原文「坏境」→ 建议「环境」（错别字）', 12, '错别字'],
@@ -469,7 +469,7 @@ test('SC-BUILD-DOC-13 校对文本解析行号分类矩阵', async t => {
  * 预期：只改命中位置，删除允许空目标；未命中过期不覆盖，已经应用不重复改；决断持久化且刷新零重复写。
  * 单号：REQ-20261031-004；来源build-doc-rules-migration.mjs#req-20260924-006 L4-3/L4-4、bug-20260925-002 L4-1/L4-2。
  */
-test('SC-BUILD-DOC-14 校对定位删除过期与已应用矩阵', async t => {
+test('SC-BUILD-DOC-14 校对定位删除过期与已应用矩阵', async function test_SC_BUILD_DOC_14_校对定位删除过期与已应用矩阵(t) {
   // 输入：【文件】逐项播种校对回执和README当前正文；【界面】接受建议，刷新两次。
   const cases = [
     ['首行\n坏境坏境\n尾行坏境', '第 2 行：原文「坏境」→ 建议「环境」', '首行\n环境坏境\n尾行坏境', '已接受'],
@@ -502,7 +502,7 @@ test('SC-BUILD-DOC-14 校对定位删除过期与已应用矩阵', async t => {
  * 预期：默认语言待总结、英文待翻译，读取不改版本；翻译中1/4且不可再启动，提交仍受审核资格约束。
  * 单号：REQ-20261031-004；来源build-boundary-completion.mjs#buildVersionAndReviewModels、documentButtonsUseActionRules。
  */
-test('SC-BUILD-DOC-15 缺失自定义文档与翻译进度', async t => {
+test('SC-BUILD-DOC-15 缺失自定义文档与翻译进度', async function test_SC_BUILD_DOC_15_缺失自定义文档与翻译进度(t) {
   // 输入：【文件】cn/en语言、MIGRATION自定义文档未创建；另一世界含docs-translate运行账本（4份目标、1份完成）。【界面】查看两语言文档行和翻译按钮。
   const f = await i_openDocuments(t, { version: { customDocs: ['MIGRATION'], langs: ['cn', 'en'] } });
   const before = f.environment.fs.readTextFile(i_versionFile(i_VERSION.id));
@@ -528,7 +528,7 @@ test('SC-BUILD-DOC-15 缺失自定义文档与翻译进度', async t => {
  * 预期：旧轮待处理0且已接受；新轮同索引恢复待处理1；非done轮不显示待处理门禁，浏览零写。
  * 单号：REQ-20261031-004；来源build-doc-rules-migration.mjs#req-20260924-006 L4-4、bug-20260925-002 L4-1。
  */
-test('SC-BUILD-DOC-16 校对决断运行隔离与非终态', async t => {
+test('SC-BUILD-DOC-16 校对决断运行隔离与非终态', async function test_SC_BUILD_DOC_16_校对决断运行隔离与非终态(t) {
   // 输入：【文件】旧done校对含已接受决断；【界面】进入后发布外部新轮done回执并刷新；另检查running/failed/无校对账本。
   const runPath = `${i_PROJECT_ROOT}/agent-team-board/runtime/docs-check/runs/chk-20261008-120000-00ab/run.json`;
   const f = await i_openDocuments(t, { seed(fs) {
@@ -564,7 +564,7 @@ test('SC-BUILD-DOC-16 校对决断运行隔离与非终态', async t => {
  * 预期：保存中弹窗和草稿保留；完成后关闭只移除弹窗，文件内容正确，恰一次保存且无整块加载占位。
  * 单号：REQ-20261031-004；来源build-boundary-completion.mjs#buildDialogOwnershipAndUnsavedGuard。
  */
-test('SC-BUILD-DOC-17 保存中关闭保护与轻量移除', async t => {
+test('SC-BUILD-DOC-17 保存中关闭保护与轻量移除', async function test_SC_BUILD_DOC_17_保存中关闭保护与轻量移除(t) {
   // 输入：【文件】README原文；【界面】编辑后保存，挂起真实保存响应，真实点击关闭按钮中心，再释放并关闭。
   const f = await i_openDocuments(t), gate = Promise.withResolvers();
   await f.page.locator('[data-pf-edit]').click();
@@ -590,7 +590,7 @@ test('SC-BUILD-DOC-17 保存中关闭保护与轻量移除', async t => {
 
 /** 场景：中文界面文件名标识不被误译——文档列表行与审查对话框文件名均为字面 .md 名，
  * 中英往返重翻后仍不变形（反向词典「README→说明」不得命中文件名标识）。 单号 BUG-20260921-004（来源 bug-20260921-004.test.mjs）。 */
-test('SC-BUILD-DOC-18 文件名标识不被误译', async t => {
+test('SC-BUILD-DOC-18 文件名标识不被误译', async function test_SC_BUILD_DOC_18_文件名标识不被误译(t) {
   // 输入：中文界面进入文档与翻译（页面初始渲染即触发整页翻译管线）
   const f = await i_openDocuments(t);
   // 预期 1：默认语言页签文件列表行为字面文件名，无「说明」误译，无旧类型下拉
@@ -612,7 +612,7 @@ test('SC-BUILD-DOC-18 文件名标识不被误译', async t => {
 
 /** 场景：语言集输入与刷新/审查/五步按钮同一条水平行（一行操作条），无旧标题与教学式文案，
  * 可见辅助说明收纳进输入框 title；应用挂起时输入禁用并显示「保存中…」。 单号 BUG-20260921-012（来源 bug-20260921-012.test.mjs）。 单号 BUG-20260921-017（来源 bug-20260921-017.test.mjs）。 */
-test('SC-BUILD-DOC-19 语言集单行操作条布局', async t => {
+test('SC-BUILD-DOC-19 语言集单行操作条布局', async function test_SC_BUILD_DOC_19_语言集单行操作条布局(t) {
   // 输入：进入文档与翻译
   const f = await i_openDocuments(t);
   // 预期 1：语言集、辅助动作、五步条同属一行操作条容器（.bld-docs-sub 单容器收纳，

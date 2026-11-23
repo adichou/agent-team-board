@@ -621,7 +621,7 @@ export function i_createScheduler({
 
   function loop() {
     if (S.stopping) return;
-    tick().catch(() => {});
+    tick().catch(error => { console.warn(`执行器周期调度失败（${projectRoot}）：`, error); });
     S.timer = setTimeout(loop, tickMs);
     if (S.timer.unref) S.timer.unref();
   }
@@ -643,7 +643,7 @@ export function i_createScheduler({
       S.paused = false; // 重新开启 = 人工确认环境已处理
       S.pauseReason = null;
       saveCodexSettings({ enabled: true });
-      tick().catch(() => {});
+      tick().catch(error => { console.warn(`执行器启用后调度失败（${projectRoot}）：`, error); });
       api.start();
     },
     disable() {
@@ -856,7 +856,7 @@ export function i_createScheduler({
       }
       S.recoveryNote = notes.join('；') || '已恢复记录，等待继续';
       if (S.enabled) {
-        tick().catch(() => {});
+        tick().catch(error => { console.warn(`执行器恢复后调度失败（${projectRoot}）：`, error); });
         api.start();
       }
       return { notes };

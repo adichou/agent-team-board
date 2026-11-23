@@ -27,7 +27,7 @@ export async function load(url, context, next) {
  * 预期：真实后端enabled持久化，当前运行由真实调度创建；取消后仍running、零stop POST；关闭后enabled=false，执行收尾释放且无新派发。
  * 单号：REQ-20261031-004；来源app-controls-completion.mjs#stopCancellationMakesNoRequest、settings-api.mjs#dispatchSettingsRoundtrip 开关段。
  */
-test('SC-DISPATCH-16 当前执行停止取消与开关持久化', async t => {
+test('SC-DISPATCH-16 当前执行停止取消与开关持久化', async function test_SC_DISPATCH_16_当前执行停止取消与开关持久化(t) {
   // 输入：【文件】已计划条目、明确CLI及模型；【命令】Codex版本/帮助/目录和执行流在环境边界提供，执行退出闸门挂起；【界面】开自动派发，点停止并取消，最后关闭派发并结束外部进程。
   const gate = Promise.withResolvers();
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
@@ -76,7 +76,7 @@ test('SC-DISPATCH-16 当前执行停止取消与开关持久化', async t => {
  * 预期：空队列说明等待已计划项；依赖场景准确两项及前置单号，标题转义；两种场景均不产生执行记录。
  * 单号：REQ-20261031-004；来源dispatch-flow.mjs#domainVocabsAndRules。
  */
-test('SC-DISPATCH-19 空队列与依赖等待真实文案', async t => {
+test('SC-DISPATCH-19 空队列与依赖等待真实文案', async function test_SC_DISPATCH_19_空队列与依赖等待真实文案(t) {
   // 输入：【文件】空项目或两条已计划依赖未满足的需求，标题含HTML；【命令】只读CLI预检通过、执行命令不得启动；【界面】开启派发读等待说明再关闭。
   for (const blocked of [false, true]) {
     const a = i_item(1, { status: 'planned', title: '<b>标题</b>' }), b = i_item(2, { status: 'planned' }), prerequisite = i_item(3);

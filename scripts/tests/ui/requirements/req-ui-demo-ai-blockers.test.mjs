@@ -38,7 +38,7 @@ async function f_expandList(page) {
 /** 场景：概况五态独立反馈——运行中有阻塞、已结束仍有阻塞、无阻塞 0 项、加载中骨架、读取失败
  * 可重试；读取失败不当作「阻塞 0 项」，重试后恢复运行态。真实点击演示控制台切换场景。
  * 单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
-test('SC-REQ-AIBLK-01 概况五态独立反馈', async t => {
+test('SC-REQ-AIBLK-01 概况五态独立反馈', async function test_SC_REQ_AIBLK_01_概况五态独立反馈(t) {
   const { page } = await f_openDemo(t);
   // 预期 1：默认运行中——运行 chip、阻塞计数与待确认计数同排
   await expect(page.locator('.chip.run'), "默认运行中——运行 chip、阻塞计数与待确认计数同排：page.locator('.chip.run')").toHaveText('运行中');
@@ -75,7 +75,7 @@ test('SC-REQ-AIBLK-01 概况五态独立反馈', async t => {
 
 /** 场景：阻塞计数按条目去重计 1，展开列表逐轮展示历史轮次；决策类与依赖类状态标签分明，
  * 依赖类无人工确认入口。单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
-test('SC-REQ-AIBLK-02 去重计数与逐轮列表', async t => {
+test('SC-REQ-AIBLK-02 去重计数与逐轮列表', async function test_SC_REQ_AIBLK_02_去重计数与逐轮列表(t) {
   const { page } = await f_openDemo(t);
   // 输入：点击「⛔ 阻塞 2 项」展开
   await f_expandList(page);
@@ -101,7 +101,7 @@ test('SC-REQ-AIBLK-02 去重计数与逐轮列表', async t => {
 /** 场景：blocker 只读侧栏五种读取结果——正常回执、文件缺失、读取失败、无权访问、路径越界拒绝；
  * 失败态均有原因与重试，不把失败当作无阻塞，重试成功后恢复正文。侧栏打开时控制台被遮罩
  * 覆盖，切态须先关闭侧栏。单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
-test('SC-REQ-AIBLK-03 blocker 侧栏五态与重试', async t => {
+test('SC-REQ-AIBLK-03 blocker 侧栏五态与重试', async function test_SC_REQ_AIBLK_03_blocker_侧栏五态与重试(t) {
   const { page } = await f_openDemo(t);
   await f_expandList(page);
   const side = page.locator('#blockerSide');
@@ -139,7 +139,7 @@ test('SC-REQ-AIBLK-03 blocker 侧栏五态与重试', async t => {
 
 /** 场景：人工确认逐项作答——缺答案不能提交（按钮禁用 + 缺项指明）、保存草稿有反馈且阶段
  * 变为草稿、取消保留答案与草稿、重开侧栏恢复。单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
-test('SC-REQ-AIBLK-04 逐项作答、草稿与取消保留', async t => {
+test('SC-REQ-AIBLK-04 逐项作答、草稿与取消保留', async function test_SC_REQ_AIBLK_04_逐项作答_草稿与取消保留(t) {
   const { page } = await f_openDemo(t);
   await f_expandList(page);
   // 输入：打开人工确认侧栏
@@ -180,7 +180,7 @@ test('SC-REQ-AIBLK-04 逐项作答、草稿与取消保留', async t => {
 
 /** 场景：差异预览按草稿实时生成——只刷新预览不重渲输入（保持焦点）、含待写文档三件的
  * 新增/删除行与白名单说明。单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
-test('SC-REQ-AIBLK-05 差异预览实时生成', async t => {
+test('SC-REQ-AIBLK-05 差异预览实时生成', async function test_SC_REQ_AIBLK_05_差异预览实时生成(t) {
   const { page } = await f_openDemo(t);
   await f_expandList(page);
   await page.locator('[data-open-confirm="0"]').click();
@@ -208,7 +208,7 @@ test('SC-REQ-AIBLK-05 差异预览实时生成', async t => {
  * 提交失败明确文档已落盘（按钮变「重试提交（文档已落盘）」，只重试提交不重复写决策），
  * 忙态期间输入与操作全部禁用防重复。切链路须先关侧栏（遮罩覆盖控制台）。
  * 单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
-test('SC-REQ-AIBLK-06 分阶段失败重试与忙态防重复', async t => {
+test('SC-REQ-AIBLK-06 分阶段失败重试与忙态防重复', async function test_SC_REQ_AIBLK_06_分阶段失败重试与忙态防重复(t) {
   const { page } = await f_openDemo(t);
   await f_expandList(page);
   // 输入：先切「保存失败」链路再打开人工确认侧栏并作答提交
@@ -243,7 +243,7 @@ test('SC-REQ-AIBLK-06 分阶段失败重试与忙态防重复', async t => {
 /** 场景：确认成功后——阶段「已提交（短提交号）」、提交文件清单白名单、不自动 push、
  * 阻塞计数保持（含待复工 1）、待确认清零、确认动作不自动重启实施、依赖类仍无确认入口。
  * 单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
-test('SC-REQ-AIBLK-07 确认成功态与计数口径', async t => {
+test('SC-REQ-AIBLK-07 确认成功态与计数口径', async function test_SC_REQ_AIBLK_07_确认成功态与计数口径(t) {
   const { page } = await f_openDemo(t);
   await f_expandList(page);
   await page.locator('[data-open-confirm="0"]').click();
@@ -275,7 +275,7 @@ test('SC-REQ-AIBLK-07 确认成功态与计数口径', async t => {
 
 /** 场景：键盘与语义——Esc 关闭侧栏、遮罩点击关闭、按钮键盘焦点可见（:focus-visible）。
  * 单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
-test('SC-REQ-AIBLK-08 Esc 关闭与键盘焦点', async t => {
+test('SC-REQ-AIBLK-08 Esc 关闭与键盘焦点', async function test_SC_REQ_AIBLK_08_Esc_关闭与键盘焦点(t) {
   const { page } = await f_openDemo(t);
   await f_expandList(page);
   // 输入：打开人工确认侧栏后按 Esc
@@ -307,7 +307,7 @@ test('SC-REQ-AIBLK-08 Esc 关闭与键盘焦点', async t => {
 });
 
 /** 场景：窄屏（≤720px）侧栏全宽、阻塞列表纵向单列布局。单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
-test('SC-REQ-AIBLK-09 窄屏布局', async t => {
+test('SC-REQ-AIBLK-09 窄屏布局', async function test_SC_REQ_AIBLK_09_窄屏布局(t) {
   const { page } = await f_openDemo(t);
   // 输入：视口收窄到 640px，展开列表并打开 blocker 侧栏
   await page.setViewportSize({ width: 640, height: 900 });
@@ -327,7 +327,7 @@ test('SC-REQ-AIBLK-09 窄屏布局', async t => {
 /** 场景：条目 README 界面展示节在需求抽屉的页面承接——说明页签渲染出 ./ui-demo.html 链接、
  * 布局/交互/状态反馈三节说明与验收标准条目。README 内容运行时读真实条目文件。
  * 单号 REQ-20260916-001（来源 req-20260916-001.test.mjs）。 */
-test('SC-REQ-AIBLK-10 README 界面展示节抽屉承接', async t => {
+test('SC-REQ-AIBLK-10 README 界面展示节抽屉承接', async function test_SC_REQ_AIBLK_10_README_界面展示节抽屉承接(t) {
   const readme = readFileSync(path.join(f_REPO_ROOT, 'agent-team-board', 'data', 'requirements', 'REQ-20260916-001', 'README.md'), 'utf8');
   // 输入：以真实 README 内容播种条目并打开看板详情
   const it = i_item(1, { id: 'REQ-20260916-001', title: 'AI 开发任务概括展示阻塞并集成人工确认与文档自动提交', docs: { 'README.md': readme } });

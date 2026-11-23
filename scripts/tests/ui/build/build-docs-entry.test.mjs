@@ -24,7 +24,7 @@ async function f_approveDefaultDocs(f) {
 /** 场景：提示词预览默认折叠且复制可达——① AI 总结触发的提示词框（details.bld-docs-prompt-box）
  * 默认不带 open（复制按钮随宿主折叠，展开即可达），展开后提示词全文 textarea 与复制按钮可见；
  * 发布页无「AI 写作」旧文案。 单号 REQ-20260921-007（来源 req-20260921-007.test.mjs）。 */
-test('SC-BUILD-DE-01 提示词预览默认折叠无旧文案', async t => {
+test('SC-BUILD-DE-01 提示词预览默认折叠无旧文案', async function test_SC_BUILD_DE_01_提示词预览默认折叠无旧文案(t) {
   // 输入：已合并版本进入文档与翻译步，点 ① AI 总结
   const f = await i_openDocuments(t);
   await f.page.locator('[data-pf-summary]').click();
@@ -46,7 +46,7 @@ test('SC-BUILD-DE-01 提示词预览默认折叠无旧文案', async t => {
 /** 场景：完结对核对话框整体移除无残留——文档与翻译步（含 AI 总结运行前后）不渲染
  * data-pf-finalize / data-pf-checks 与「确认完结」等完结对核元素。
  * 单号 REQ-20260924-003（来源 req-20260924-003.test.mjs）。 */
-test('SC-BUILD-DE-02 完结对核对话框无残留', async t => {
+test('SC-BUILD-DE-02 完结对核对话框无残留', async function test_SC_BUILD_DE_02_完结对核对话框无残留(t) {
   // 输入：进入文档与翻译步并触发一次 AI 总结（覆盖按钮区重渲染前后两个时点）
   const f = await i_openDocuments(t);
   await f.page.locator('[data-pf-summary]').click();
@@ -61,7 +61,7 @@ test('SC-BUILD-DE-02 完结对核对话框无残留', async t => {
 /** 场景：校对能力不随对话框移除——默认语言过审后 ③ AI 校对入口真实可用（提示词复制进
  * 剪贴板并出成功回执），右侧校对建议栏（docscheck 结果唯一呈现位）常驻渲染。
  * 单号 REQ-20260924-003（来源 req-20260924-003.test.mjs）。 */
-test('SC-BUILD-DE-03 校对入口与建议栏保留', async t => {
+test('SC-BUILD-DE-03 校对入口与建议栏保留', async function test_SC_BUILD_DE_03_校对入口与建议栏保留(t) {
   // 输入：进入文档与翻译步，审查对话框逐文件通过默认语言五份文档
   const f = await i_openDocuments(t);
   await expect(f.page.locator('.bld-docs-chk'), "SC-BUILD-DE-03 校对入口与建议栏保留：f.page.locator('.bld-docs-chk')").toBeVisible();

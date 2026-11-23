@@ -12,7 +12,7 @@ const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
  * 预期：帮助按结果区分必填参数；错误回执说明修正方式且不结束运行；正确回执成功，页面展示处理结果。
  * 单号：BUG-20260907-012、REQ-20261031-004。
  */
-test('页面启动后 Agent 可按回执提示修正缺失参数', async t => {
+test('页面启动后 Agent 可按回执提示修正缺失参数', async function test_页面启动后_Agent_可按回执提示修正缺失参数(t) {
   // 输入：【文件】已计划需求；【界面】启动任务；【Agent】查询帮助、领取、尝试缺参数回执、完成上报并按提示重新提交。
   const target = i_item(31, { status: 'planned', title: '回执提示回归' });
   const f = await i_openDevelop(t, i_boardData({ items: [target] }));

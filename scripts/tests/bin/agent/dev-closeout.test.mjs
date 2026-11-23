@@ -23,7 +23,7 @@ const f_runAtb = async (args) => {
  *       - 提交只含 fix.txt 与条目目录（runtime 状态不入库）；他人修改原文保留在 HEAD
  *       - runtime 状态文件不 tracked 且本地保留上报时间；报告随提交入库。
  * 单号：BUG-20260915-002（来源 to-do/dev-closeout-20260915-002.test.mjs）。 */
-test('SC-AGENT-04 例外收尾：report 落账、本单提交、他人修改隔离', async t => {
+test('SC-AGENT-04 例外收尾：report 落账、本单提交、他人修改隔离', async function test_SC_AGENT_04_例外收尾_report_落账_本单提交_他人修改隔离(t) {
   const f = await i_openBoard(t, {
     gitChanges: ['?? fix.txt', ' M other.txt'],
     seed(fs) {

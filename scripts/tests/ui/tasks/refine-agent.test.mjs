@@ -24,7 +24,7 @@ async function f_start(t, items) {
  * 预期：未改文档的回执被拒，实际补全后完成并可查询。
  * 单号：BUG-20260908-011、REQ-20260907-003、REQ-20261031-004。
  */
-test('领取后未修改拒绝完成，Agent 补全后收口', async t => {
+test('领取后未修改拒绝完成，Agent 补全后收口', async function test_领取后未修改拒绝完成_Agent_补全后收口(t) {
   // 输入：【文件】已接受需求；【界面】启动完善；【Agent】领取、不修改直接回执、补全文档后回执。
   const target = i_item(1, { status: 'accepted', description: '待补充' });
   const f = await f_start(t, [target]);
@@ -52,7 +52,7 @@ test('领取后未修改拒绝完成，Agent 补全后收口', async t => {
  * 预期：暂停期间领取被拒；恢复后可领取另一条候选。
  * 单号：REQ-20260907-003、REQ-20261031-004。
  */
-test('页面暂停与恢复约束 Agent 领取和释放', async t => {
+test('页面暂停与恢复约束 Agent 领取和释放', async function test_页面暂停与恢复约束_Agent_领取和释放(t) {
   // 输入：【文件】两个已接受需求；【界面】启动、暂停、恢复；【Agent】领取并释放，再次领取。
   const first = i_item(2, { status: 'accepted', description: '待补充' });
   const second = i_item(3, { status: 'accepted', description: '待补充' });
@@ -85,7 +85,7 @@ test('页面暂停与恢复约束 Agent 领取和释放', async t => {
  * 预期：批次继续运行并吸收新需求，下一次领取返回新需求。
  * 单号：REQ-20260907-003、REQ-20261031-004。
  */
-test('在途期间页面接受的新需求进入后续候选', async t => {
+test('在途期间页面接受的新需求进入后续候选', async function test_在途期间页面接受的新需求进入后续候选(t) {
   // 输入：【文件】一个已接受需求和一个待接受需求；【界面】启动完善并接受新需求；【Agent】领取首条并上报失败。
   const first = i_item(4, { status: 'accepted', description: '待补充' });
   const second = i_item(5, { status: 'submitted', description: '待补充' });
@@ -110,7 +110,7 @@ test('在途期间页面接受的新需求进入后续候选', async t => {
  * 预期：缺演示时拒绝完成，补齐后完成，页面可看到回执。
  * 单号：BUG-20260910-011、REQ-20261031-004。
  */
-test('界面缺陷必须补演示才可完成', async t => {
+test('界面缺陷必须补演示才可完成', async function test_界面缺陷必须补演示才可完成(t) {
   // 输入：【文件】已接受的按钮缺陷；【界面】启动完善；【Agent】领取、补说明、交回执，再补演示和链接。
   const bug = i_item(6, { id: 'BUG-20261001-006', type: 'bug', status: 'accepted', title: '按钮置灰态缺失', description: '待补充' });
   const f = await f_start(t, [bug]);
@@ -144,7 +144,7 @@ test('界面缺陷必须补演示才可完成', async t => {
  * 预期：重新接受的需求排在其他候选之后，重新领取并留有两条独立运行。
  * 单号：REQ-20260907-003、REQ-20261031-004。
  */
-test('页面驳回再接受后 Agent 重新领取并再次完善', async t => {
+test('页面驳回再接受后 Agent 重新领取并再次完善', async function test_页面驳回再接受后_Agent_重新领取并再次完善(t) {
   // 输入：【文件】两个已接受需求；【界面】启动完善、驳回首条并重新接受；【Agent】完成首轮，处理另一条并续领首条。
   const first = i_item(7, { status: 'accepted', description: '待补充' });
   const second = i_item(8, { status: 'accepted', description: '待补充' });
@@ -178,7 +178,7 @@ test('页面驳回再接受后 Agent 重新领取并再次完善', async t => {
  * 预期：两路领取不同条目；回执与统计分别记录完成和失败，页面展示两项结果。
  * 单号：REQ-20260907-003、REQ-20260922-004、REQ-20261031-004。
  */
-test('需求和 Bug 并行领取并分别完成和失败', async t => {
+test('需求和 Bug 并行领取并分别完成和失败', async function test_需求和_Bug_并行领取并分别完成和失败(t) {
   // 输入：【文件】一个已接受需求和一个已接受 Bug；【界面】启动完善；【Agent】并行领取、补充需求、上报完成和失败。
   const req = i_item(9, { status: 'accepted', description: '待补充' });
   const bug = i_item(10, { id: 'BUG-20261001-010', type: 'bug', status: 'accepted', title: '导出异常', description: '待补充' });
@@ -225,7 +225,7 @@ test('需求和 Bug 并行领取并分别完成和失败', async t => {
  * 预期：缺演示被拒，补齐文件与链接后完成，页面显示完成回执。
  * 单号：BUG-20260910-011、REQ-20261031-004。
  */
-test('界面需求缺演示时拒绝完成，补齐后通过', async t => {
+test('界面需求缺演示时拒绝完成，补齐后通过', async function test_界面需求缺演示时拒绝完成_补齐后通过(t) {
   // 输入：【文件】已接受需求；【界面】启动完善；【Agent】领取并补说明，先后提交缺演示和补齐演示的回执。
   const req = i_item(11, { status: 'accepted', title: '筛选需求', description: '待补充' });
   const f = await f_start(t, [req]);
@@ -250,7 +250,7 @@ test('界面需求缺演示时拒绝完成，补齐后通过', async t => {
  * 预期：两种操作均被拒绝，批次保持已结束且终止标记不变。
  * 单号：BUG-20260908-015、REQ-20261031-004。
  */
-test('页面终止后 Agent 不能暂停或恢复完善任务', async t => {
+test('页面终止后 Agent 不能暂停或恢复完善任务', async function test_页面终止后_Agent_不能暂停或恢复完善任务(t) {
   // 输入：【文件】已接受需求；【界面】启动并终止；【Agent】领取后查询摘要并尝试暂停、恢复。
   const req = i_item(12, { status: 'accepted', description: '待补充' });
   const f = await f_start(t, [req]);
@@ -276,7 +276,7 @@ test('页面终止后 Agent 不能暂停或恢复完善任务', async t => {
  * 预期：接受前不能启动，接受后可启动和领取，指引要求补 README 并说明界面展示。
  * 单号：REQ-20260908-020、REQ-20261031-004。
  */
-test('页面接受需求后才能启动分析并由 Agent 领取', async t => {
+test('页面接受需求后才能启动分析并由 Agent 领取', async function test_页面接受需求后才能启动分析并由_Agent_领取(t) {
   // 输入：【文件】一个待接受需求；【界面】查看分析空态，接受条目并启动分析；【Agent】领取并查看文本指引。
   const req = i_item(13, { status: 'submitted', description: '待补充' });
   const f = await i_openRefine(t, i_boardData({ items: [req] }));
@@ -305,7 +305,7 @@ test('页面接受需求后才能启动分析并由 Agent 领取', async t => {
  * 预期：两个失效候选分别记为出局，Agent 领取并完善剩余需求，页面显示统计和出局原因。
  * 单号：BUG-20260908-011、REQ-20261031-004。
  */
-test('指定候选目录损坏及状态变化后只领取有效需求', async t => {
+test('指定候选目录损坏及状态变化后只领取有效需求', async function test_指定候选目录损坏及状态变化后只领取有效需求(t) {
   // 输入：【文件】三条已接受需求；【界面】启动并终止首轮、移入计划；【Agent】指定候选启动新轮并领取；【文件】注入缺失目录。
   const damaged = i_item(17, { status: 'accepted', description: '待补充' });
   const planned = i_item(18, { status: 'accepted', description: '待补充' });
@@ -353,7 +353,7 @@ test('指定候选目录损坏及状态变化后只领取有效需求', async t 
  * 预期：失败记录保留且首条不被重领；全部处理后停止。
  * 单号：BUG-20260908-010、REQ-20261031-004。
  */
-test('分析失败后继续领取其他候选并正常收尾', async t => {
+test('分析失败后继续领取其他候选并正常收尾', async function test_分析失败后继续领取其他候选并正常收尾(t) {
   // 输入：【文件】两个已接受需求；【界面】启动分析；【Agent】领取首条并上报失败，再领取第二条。
   const first = i_item(20, { status: 'accepted', description: '待补充' });
   const second = i_item(21, { status: 'accepted', description: '待补充' });
@@ -380,7 +380,7 @@ test('分析失败后继续领取其他候选并正常收尾', async t => {
  * 预期：重新回到已接受的首项再次进入候选，可重新领取并完成。
  * 单号：BUG-20260908-010、REQ-20261031-004。
  */
-test('页面移出计划后需求再次进入分析候选', async t => {
+test('页面移出计划后需求再次进入分析候选', async function test_页面移出计划后需求再次进入分析候选(t) {
   // 输入：【文件】两个已接受需求；【界面】启动分析、将首项移入并移出计划；【Agent】先完成首项，再处理后续候选。
   const first = i_item(22, { status: 'accepted', description: '待补充' });
   const second = i_item(23, { status: 'accepted', description: '待补充' });
@@ -412,7 +412,7 @@ test('页面移出计划后需求再次进入分析候选', async t => {
  * 预期：两条均不创建演示文件即可完成，页面展示处理数量。
  * 单号：BUG-20260910-011、REQ-20261031-004。
  */
-test('非界面缺陷及不涉及界面改动的声明不要求演示', async t => {
+test('非界面缺陷及不涉及界面改动的声明不要求演示', async function test_非界面缺陷及不涉及界面改动的声明不要求演示(t) {
   // 输入：【文件】两条已接受 Bug；【界面】启动分析；【Agent】逐条领取并补全文档。
   const plain = i_item(24, { id: 'BUG-20261001-024', type: 'bug', status: 'accepted', title: '导出内容为空', description: '待补充' });
   const declared = i_item(25, { id: 'BUG-20261001-025', type: 'bug', status: 'accepted', title: '点击导出按钮导出为空', description: '待补充' });
@@ -438,7 +438,7 @@ test('非界面缺陷及不涉及界面改动的声明不要求演示', async t 
  * 预期：两条 Bug 领取原因均提示界面展示，需求不因标题被要求界面展示。
  * 单号：BUG-20260910-011、REQ-20261031-004。
  */
-test('缺陷标题和现象中的界面关键词触发展示要求', async t => {
+test('缺陷标题和现象中的界面关键词触发展示要求', async function test_缺陷标题和现象中的界面关键词触发展示要求(t) {
   // 输入：【文件】标题含顶栏和现象含边框的两条已接受 Bug，以及仅标题含界面词的完整需求；【界面】启动分析；【Agent】逐条领取。
   const title = i_item(26, { id: 'BUG-20261001-026', type: 'bug', status: 'accepted', title: '列表顶栏在窄屏下消失', description: '待补充' });
   const border = i_item(27, { id: 'BUG-20261001-027', type: 'bug', status: 'accepted', title: '异常现象', description: '待测试列表出现异常紫蓝色边框，其余表现正常。' });
@@ -464,7 +464,7 @@ test('缺陷标题和现象中的界面关键词触发展示要求', async t => 
  * 预期：页面展示现行 Bug 演示口径，重复读取一致，账本原文不被改写。
  * 单号：BUG-20260910-011、REQ-20261031-004。
  */
-test('旧版分析提示词在页面展示时补齐 Bug 演示要求', async t => {
+test('旧版分析提示词在页面展示时补齐 Bug 演示要求', async function test_旧版分析提示词在页面展示时补齐_Bug_演示要求(t) {
   // 输入：【文件】已结束的旧版分析账本；【界面】打开分析任务提示词并刷新。
   const legacy = 'design/test-cases 留待开发阶段；Bug 补现象/复现步骤/期望行为/验收说明。';
   const constraint = '不要调用 claim/report、不要写 test-report.md、不要 git commit；只编辑条目目录下 markdown（涉及 UI 的需求可另建约定的 ui-demo.html）。';

@@ -1098,6 +1098,20 @@ export function i_readDoc(dataDir, id, name) {
   return fs.readFileSync(file, 'utf8');
 }
 
+// 文档修改时间（ISO 串；REQ-20261031-001 检视报告生成时间展示——报告工件每次生成重写，
+// mtime 即最近一次生成时刻；与 i_readDoc 同一白名单与路径守卫，缺失按 null）。
+export function i_readDocMtime(dataDir, id, name) {
+  try {
+    if (!/^[\w.-]+\.md$/.test(name)) return null;
+    const { dir } = i_resolveItemDir(dataDir, id);
+    const file = path.resolve(dir, name);
+    if (!(file + path.sep).startsWith(dir + path.sep) || !fs.existsSync(file)) return null;
+    return fs.statSync(file).mtime.toISOString();
+  } catch (error) {
+    return null; // 显式预期失败：元数据缺失不阻塞文档读取
+  }
+}
+
 // ---------- 移动 Bug ----------
 
 export function i_moveBug(dataDir, id, parent) {

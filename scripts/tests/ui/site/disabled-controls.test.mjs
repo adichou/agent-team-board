@@ -22,7 +22,7 @@ const f_visualOf = (loc) => loc.evaluate((el) => {
  * class 恒含通用 btn 与 primary 变体。
  * 单号 REQ-20261031-004；单号 BUG-20260911-009（来源 bug-btn-disabled-visual-20260911-009.test.mjs#C1、V1 devStart 段）。
  */
-test('SC-SITE-07 空开发面板启动按钮禁用态视觉', async t => {
+test('SC-SITE-07 空开发面板启动按钮禁用态视觉', async function test_SC_SITE_07_空开发面板启动按钮禁用态视觉(t) {
   // 输入：空看板进入 AI 开发面板
   const f = await i_openDevelop(t, i_boardData({ items: [] }));
   const btn = f.page.locator('#devStart');
@@ -45,7 +45,7 @@ test('SC-SITE-07 空开发面板启动按钮禁用态视觉', async t => {
  * 预期：两按钮禁用、title 保留、半透明 + not-allowed、class 含 btn primary。
  * 单号 REQ-20261031-004；单号 BUG-20260911-009（来源 bug-btn-disabled-visual-20260911-009.test.mjs#V1 batchNext 段、V2）。
  */
-test('SC-SITE-08 终态启动新一轮按钮禁用态视觉', async t => {
+test('SC-SITE-08 终态启动新一轮按钮禁用态视觉', async function test_SC_SITE_08_终态启动新一轮按钮禁用态视觉(t) {
   // 输入：开发——已结束批次 + 一条 reported 记录、无已计划条目
   const dev = await i_openDevelop(t, i_boardData({ seed(fs) {
     i_seedBatch(fs, { status: 'finished', currentRunId: null });
