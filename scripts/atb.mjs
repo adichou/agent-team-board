@@ -151,7 +151,7 @@ Oncall 咨询看板（REQ-20260907-001；咨询单独立 ASK 序列，不进 REQ
   atb refine create [--ids ID1,ID2]
                                               创建完善任务（候选=已接受未完善；冻结候选+缺失原因+文档基线）
   atb refine next [--batch ID] [--by 会话]   子 Agent 领取一项（并行 ≤3：不同子代理同时领取不同条目；在途满 3 提示等待回执）
-  atb refine done <RUN-ID> --summary <要点>  完成回执（须真实改过条目文档）
+  atb refine done <RUN-ID> --summary <要点>  完成回执（须真实改过条目文档；无红灯用例须 --no-red-tests --reason 具体原因）
   atb refine fail <RUN-ID> --reason <短句>   失败回执
   atb refine release <RUN-ID> [--reason 短句] 释放未回执的预留
   atb refine check [--batch ID]              主调度最小核对（≤2KiB；在途列表 + nextAction=continue 即补派）
@@ -1008,7 +1008,7 @@ const REFINE_USAGE = `用法：
   atb refine create [--ids ID1,ID2]          创建完善任务并冻结候选（候选=已接受未完善；提示词通用，--mode 已忽略）
   atb refine next [--batch ID] [--by 会话]      子 Agent 领取一项（并行 ≤3：不同子代理可同时领取不同条目；
                                                在途已达 3 时返回「等待回执」提示，退出码 0）
-  atb refine done <RUN-ID> --summary <要点>     完成回执（须真实改过条目文档）
+  atb refine done <RUN-ID> --summary <要点>     完成回执（须真实改过条目文档；无红灯用例须 --no-red-tests --reason 具体原因）
   atb refine fail <RUN-ID> --reason <短句>      失败回执
   atb refine hold <RUN-ID> --reason <短句> (--question <问题>)... [--background <背景>]
                                                声明分析挂起（REQ-20260914-001：待人工确认分析，队列暂停）
@@ -1031,7 +1031,7 @@ REQ-20260909-011：仅子代理模式（提示词单一通用版，任意 Agent 
 
 async function f_refineCmd(rest) {
   const [sub, ...subRest] = rest;
-  if (!sub) f_die(REFINE_USAGE);
+  if (!sub || sub === '--help' || sub === 'help') { console.log(REFINE_USAGE); return; }
   const dataDir = i_requireDataDir(cwd);
   const projectRoot = i_projectRootOfBoard(dataDir);
 
@@ -1122,7 +1122,8 @@ async function f_refineCmd(rest) {
   if (sub === 'done' || sub === 'fail') {
     const { pos, opts } = f_parseOpts(subRest, new Set(['summary', 'reason', 'by']));
     if (!pos[0]) f_die(`用法：atb refine ${sub} <RUN-ID> --${sub === 'done' ? 'summary 要点' : 'reason 短句'}`);
-    const { receipt } = i_finishRefineRun(dataDir, pos[0], {
+    const { receipt } = await i_finishRefineRun(dataDir, pos[0], {
+      noRedTests: opts['no-red-tests'] === true,
       result: sub === 'done' ? 'done' : 'failed',
       summary: opts.summary || '',
       reason: opts.reason || '',
@@ -1194,6 +1195,7 @@ async function f_refineCmd(rest) {
       console.log(`  - ${a.itemId}（${a.runId}，owner ${a.owner}，${a.phase}）`);
     }
     console.log(`  计数：总计 ${r.counts.total} · 完成 ${r.counts.done} · 失败 ${r.counts.failed} · 出局 ${r.counts.skipped} · 已释放 ${r.counts.interrupted} · 待处理 ${r.counts.remaining}`);
+    for (const declaration of r.declarations || []) console.log(`  ${declaration.itemId} 无红灯声明：${declaration.reason}（待人工核对）`);
     if (r.notice) console.log(`  ${r.notice}`);
     return;
   }

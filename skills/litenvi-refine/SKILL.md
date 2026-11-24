@@ -151,6 +151,12 @@ Bug 的用例文档结构示例：
 
 项目启用 `atb/no-undeclared-entry-in-test` 时，生成或迁移用例前先读 [Node 测试入口与分区](references/test-entry.md)：根据 package.json 与最终生效配置确定入口，按每个测试文件选择 bin/export/ui，并在用例影响中记录已调用的 helper 链和 UI 首跳页面。此要求属于通用 Node 测试分析，不以是否开启 litenvi 为前提；没有配置该规则时沿项目原有约定。
 
+### 完善回执的测试登记门槛
+
+分析阶段只登记本单新行为的红灯用例，每例用 code-ref-js 引用块登记 path、method，测试回调必须具名。护栏用例不登记、不写进条目用例。refine done 在记完成前核验引用、真实 ESLint（0 错误 0 警告）和每个登记用例的真实断言红灯；绿灯、跳过、待办、加载错误、取消或超时都不通过。核验失败后修正并用原 RUN-ID 重试。
+
+确实没有红灯用例时，执行 `refine done <RUN-ID> --summary "补全要点" --no-red-tests --reason "具体原因"`；此时不得保留 code-ref-js 引用。声明随回执和记录保存，条目不自动转入计划，待人工核对。skills、commands、hooks 属于可测行为，纯文档不能作为免测理由，应通过真实命令或打包产物验证。
+
 ### 编写并运行 Blackbox 用例
 
 #### 先定义可观察的断言链

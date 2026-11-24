@@ -71,7 +71,8 @@ function f_resolveJs(source, method) {
       found.push({ node, kind: 'var' });
       return;
     }
-    if (node.type === 'CallExpression' && node.callee.type === 'Identifier' && (node.callee.name === 'test' || node.callee.name === 'it')) {
+    if (node.type === 'CallExpression' && ((node.callee.type === 'Identifier' && ['test', 'it'].includes(node.callee.name))
+      || (node.callee.type === 'MemberExpression' && ['test', 'it'].includes(node.callee.object.name) && ['skip', 'todo'].includes(node.callee.property.name)))) {
       const fn = node.arguments.find((a) => f_isFunction(a) && a.id && a.id.name === method);
       if (fn) found.push({ node, kind: 'test' });
     }

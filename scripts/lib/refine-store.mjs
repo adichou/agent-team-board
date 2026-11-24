@@ -10,12 +10,14 @@
 // 文档基线在领取时点重冻结（BUG-20260908-011），仅用于 done 回执「文档确有变更」核验。
 
 import fs from 'litenvi-node/lite-fs.mjs';
+import { i_verifyRefineTests } from './refine-verification.mjs';
 import { i_applyLitenviPrompt, i_litenviInstructions } from './litenvi-policy.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
   i_AtbError,
+  i_projectRootOfBoard,
   i_acquireLock,
   i_releaseLock,
   i_resolveItemDir,
@@ -1120,6 +1122,7 @@ function f_titleOfRun(dataDir, run) {
 // 流转结果的可读文案（CLI 输出行 / 面板记录标注共用口径；浏览器端 app.js 另持等价映射）
 export function i_autoPlanResultText(i_plan) {
   if (!i_plan) return '';
+  if (i_plan.reason === 'no-red-tests') return '未自动转入计划，待人工核对（本单声明没有红灯用例）';
   if (i_plan.transitioned) return '已自动转入计划（planned）';
   const reason = String(i_plan.reason || '');
   if (reason.startsWith('not-accepted:')) {
@@ -1137,7 +1140,7 @@ export function i_autoPlanResultText(i_plan) {
   return `自动转入计划失败（${label}${i_plan.error ? `：${i_plan.error}` : ''}）：请人工移入计划`;
 }
 
-export function i_finishRefineRun(dataDir, runId, { result, summary = '', reason = '' } = {}) {
+export async function i_finishRefineRun(dataDir, runId, { result, summary = '', reason = '', noRedTests = false } = {}) {
   const run = f_getRefineRun(dataDir, runId);
   if (f_FINAL_REFINE_PHASES.has(run.phase)) {
     throw new i_AtbError(`运行 ${runId} 已收尾（${run.phase}），同一运行不得重复回执`);
@@ -1186,9 +1189,15 @@ export function i_finishRefineRun(dataDir, runId, { result, summary = '', reason
         '或改用 refine fail 登记原因',
       );
     }
+    const declaration = await i_verifyRefineTests({ root: i_projectRootOfBoard(dataDir), itemDir: dir, noRedTests, reason });
+    // 私有流程：异步核验期间若运行已结束或条目被人工移走，不得用旧快照覆盖新状态。
+    if (f_FINAL_REFINE_PHASES.has(f_getRefineRun(dataDir, runId).phase)) throw new i_AtbError(`运行 ${runId} 已收尾，不得重复回执`);
+    const currentStatus = i_readStatus(dir).status;
+    if (!['accepted', 'planned'].includes(currentStatus)) throw new i_AtbError(`条目状态已变为 ${currentStatus}，不能完成完善`);
+    Object.assign(run, declaration);
     run.phase = 'done';
     run.summary = summary;
-    receipt = { version: 1, batchId: run.batchId, runId, itemId: run.itemId, title: f_titleOfRun(dataDir, run), result: 'done', summary };
+    receipt = { version: 1, batchId: run.batchId, runId, itemId: run.itemId, title: f_titleOfRun(dataDir, run), result: 'done', summary, ...(run.noRedTests ? { noRedTests: true, reason: run.reason } : {}) };
   } else if (result === 'failed') {
     reason = String(reason || '').trim();
     if (!reason) throw new i_AtbError('failed 回执必须携带简短 reason（≤200 字）');
@@ -1217,7 +1226,7 @@ export function i_finishRefineRun(dataDir, runId, { result, summary = '', reason
   // 流转由回执处理内部系统执行（非 Agent 命令，Agent 纪律与 state-guard 拦截不变）；任何异常都不
   // 阻断回执——结果随运行账本落盘（面板记录标注数据源）并并入回执 JSON。
   if (result === 'done') {
-    const i_plan = f_autoPlanRefinedItem(dataDir, run.itemId, runId);
+    const i_plan = run.noRedTests ? { transitioned: false, reason: 'no-red-tests' } : f_autoPlanRefinedItem(dataDir, run.itemId, runId);
     run.autoPlan = i_plan;
     f_saveRefineRun(dataDir, run);
     receipt.autoPlan = i_plan;
@@ -1383,9 +1392,11 @@ export function i_checkRefineBatch(dataDir, batchId) {
     currents: activeRuns.slice(-i_REFINE_PARALLEL_LIMIT).map((r) =>
       ({ runId: r.runId, itemId: r.itemId, owner: r.owner, phase: r.phase, at: r.createdAt })),
     counts: state.counts,
+    declarations: state.runs.filter(r => r.noRedTests).slice(-3).map(r => ({ itemId: r.itemId, noRedTests: true, reason: r.reason })),
     nextAction,
     ...(notice ? { notice } : {}),
   };
+  while (payload.declarations.length > 1 && Buffer.byteLength(JSON.stringify(payload), 'utf8') > f_RECEIPT_MAX_BYTES) payload.declarations.shift();
   const bytes = Buffer.byteLength(JSON.stringify(payload), 'utf8');
   if (bytes > f_RECEIPT_MAX_BYTES) {
     throw new i_AtbError(`核对响应超过 ${f_RECEIPT_MAX_BYTES} 字节（${bytes}）`);
@@ -1409,6 +1420,7 @@ export function i_listRefineRuns(dataDir, batchId, { offset = 0, limit = 20 } = 
     owner: r.owner,
     mode: r.mode,
     result: f_FINAL_REFINE_PHASES.has(r.phase) ? r.phase : 'in-flight',
+    ...(r.noRedTests ? { noRedTests: true } : {}),
     summary: r.summary || null,
     reason: r.reason || null,
     at: r.finishedAt || r.createdAt,
