@@ -36,6 +36,7 @@ import {
   i_itemCommittedInGit,
   i_committedItemIndex,
 } from './commit-store.mjs';
+import { i_captureTestBaseline } from './test-baseline.mjs';
 
 // 复导出：发布隔离一键加入（BUG-20260926-003 归因证据 a）经 gitFlow 命名空间取提交账本索引
 //（commit-store 不被服务端直接引用，REQ-20260911-010 分层口径不变）。
@@ -401,9 +402,16 @@ function f_archiveManualCycleSnapshot(dataDir, itemId, cur) {
 //   同一认领周期（phase='reserved'）重复调用保留最早快照——认领锁过期重认等场景不丢
 //   前段改动的归因连续性；上一周期已收口（phase='reported'）则刷新快照开启新周期。
 // 非 git 项目 treeSnapshot=null（report 收口按「非 git」既有跳过口径处理）。
-export function i_captureManualTreeSnapshot({ dataDir, projectRoot, itemId, owner = null, note = null }) {
+// cycleStart（BUG-20261124-001）：调用点是否为开发周期起点（认领 / 例外进入开发 / 驳回重开
+// ——状态刚流转为 in-progress）。为真时在同一时刻留存测试基线（测试目录现存文件的工作区
+// 内容，供代码检视区分分析阶段已有用例与开发后净变化；同周期幂等保留最早一份）；同状态
+// 续认不带此标记，不在开发中途补拍基线。基线留存失败不影响本函数的快照与记录行为。
+export function i_captureManualTreeSnapshot({ dataDir, projectRoot, itemId, owner = null, note = null, cycleStart = false }) {
   const cur = i_readManualRun(dataDir, itemId);
-  if (cur && cur.phase === 'reserved') return cur;
+  if (cur && cur.phase === 'reserved') {
+    if (cycleStart) i_captureTestBaseline({ dataDir, projectRoot, itemId, owner, snapshot: i_workingTreeSnapshot(projectRoot) });
+    return cur;
+  }
   f_ensureLedgerIgnore(dataDir);
   // BUG-20261101-002：覆写上一周期记录前归档未收口周期快照（撤单重排遗留基线）；
   // reserved 同周期幂等保留最早快照（BUG-20260915-007）不回退。
@@ -429,6 +437,7 @@ export function i_captureManualTreeSnapshot({ dataDir, projectRoot, itemId, owne
   };
   fs.mkdirSync(path.dirname(f_manualRunPath(dataDir, itemId)), { recursive: true });
   i_writeJsonAtomic(f_manualRunPath(dataDir, itemId), rec);
+  if (cycleStart) i_captureTestBaseline({ dataDir, projectRoot, itemId, owner, snapshot: rec.treeSnapshot });
   return rec;
 }
 

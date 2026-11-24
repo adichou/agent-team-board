@@ -1,0 +1,112 @@
+// 真实代码检视页面回归：环境边界使用既有 litenvi 卷、Git 与命令门面。
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import fs from 'litenvi-node/lite-fs.mjs';
+import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+import { i_openReqBoard, i_boardData, i_item, i_itemDirectory, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_openItem, i_lane, i_drawerTab } from '../../lib/req-selectors.mjs';
+
+const f_TEST = 'scripts/tests/analysis.test.mjs';
+const f_SOURCE = 'import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("分析用例甲", function caseAlpha() { assert.equal(1, 1); });\ntest("分析用例乙", function caseBeta() { assert.equal(2, 2); });\n';
+
+// 私有：播种开发前条件，认领与收口均执行真实 CLI；历史场景刻意缺少快照。
+async function f_prepare(t, { changed = true, historical = false, finalSource = null, restored = false } = {}) {
+  const refs = ['caseAlpha', 'caseBeta'].map(method => `\`\`\`code-ref-js\n${JSON.stringify({ path: f_TEST, method })}\n\`\`\``).join('\n');
+  const a = i_item(1, { status: historical ? 'in-progress' : 'planned', agentCompletedAt: historical ? '2026-11-24T01:00:00Z' : null, docs: { 'test-cases.md': refs } });
+  const f = await i_openReqBoard(t, i_boardData({ items: [a], seed(volume) {
+    volume.mkdirSync(`${i_PROJECT_ROOT}/scripts/tests`, { recursive: true });
+    volume.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'fixture', type: 'module' }));
+    volume.writeFileSync(`${i_PROJECT_ROOT}/production.mjs`, 'export const value = 1;\n');
+  } }));
+  const node = mgr.command('node');
+  node.t_onRun(call => {
+    if (call.argv[0] !== '--test' || call.options.cwd !== i_PROJECT_ROOT) return undefined;
+    return { status: 0, stdout: 'TAP version 13\nok 1 - 分析用例甲\nok 2 - 分析用例乙\n# tests 2\n# pass 2\n# fail 0\n', stderr: '' };
+  });
+  t.after(() => node.t_onRun(null));
+  fs.writeFileSync(`${i_PROJECT_ROOT}/${f_TEST}`, f_SOURCE);
+  const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
+  if (!historical) await agent.call(['claim', a.id, '--by', 'test-baseline']);
+  if (changed) fs.writeFileSync(`${i_PROJECT_ROOT}/${f_TEST}`, finalSource ?? f_SOURCE.replace('assert.equal(1, 1)', 'assert.equal(3, 3)'));
+  if (restored) fs.writeFileSync(`${i_PROJECT_ROOT}/${f_TEST}`, f_SOURCE);
+  fs.writeFileSync(`${i_PROJECT_ROOT}/production.mjs`, 'export const value = 2;\n');
+  // Git 命令为开发阶段外部环境输入；报告归类业务始终真实执行。
+  f.environment.git.i_run(['add', f_TEST, 'production.mjs']);
+  f.environment.git.i_run(['commit', '-m', `test: 开发测试装配 ${a.id}`]);
+  if (!historical) await agent.call(['report', a.id, '--summary', '测试内开发完成']);
+  await i_lane(f, 'confirming');
+  await i_openItem(f, a.id);
+  await f.page.locator('#drawer [data-report-gen]').click();
+  await f.page.locator(`${i_drawerTab('coverage')}.active`).waitFor();
+  await f.page.locator('#docView [data-report-changes-host] .report-list').waitFor();
+  return { ...f, a, reportPath: `${i_itemDirectory(a)}/dev-changes.md` };
+}
+
+// 私有：读取真实落盘检视结果，不预置报告。
+function f_payload(f) {
+  const content = f.environment.fs.readTextFile(f.reportPath);
+  return JSON.parse(/```dev-changes-json\s*\n([\s\S]*?)```/.exec(content)[1]);
+}
+
+/** 场景：页面检视分析阶段未跟踪、开发修改的文件。输入：【文件】2 个分析用例；【Git】认领后首次入库。预期：修改而非新增。单号：BUG-20261124-001。 */
+test('SC-01 分析阶段未跟踪测试文件开发后修改归修改', async function testAnalysisFileModified(t) {
+  // 输入：已有分析文件只修改一个断言。
+  const f = await f_prepare(t);
+  const entry = f_payload(f).tests.find(row => row.path === f_TEST);
+  // 预期 1：落盘报告按开发开始工作区归修改，不再新增全部分析用例。
+  assert.equal(entry?.status, 'M', '分析已有且开发修改的测试文件应归修改');
+  assert.deepEqual(entry.added, [], '原有分析用例不能再算开发新增');
+  assert.match(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_TEST}`), /assert.equal\(2, 2\)/, '未改的分析用例乙应保留');
+});
+
+/** 场景：页面检视分析阶段已有但开发未改的测试。输入：【文件】2 个分析用例；【Git】只改生产代码、测试首次随收口入库。预期：没有测试净变化。单号：BUG-20261124-001。 */
+test('SC-02 分析阶段文件开发未改不计开发净变化', async function testAnalysisFileUnchanged(t) {
+  // 输入：开发不修改分析测试文件。
+  const f = await f_prepare(t, { changed: false });
+  // 预期 1：首次入库不等于开发新建，报告重复读取内容稳定。
+  assert.deepEqual(f_payload(f).tests, [], '开发未改的分析测试文件不得进入变更列表');
+  const before = f.environment.fs.readTextFile(f.reportPath);
+  assert.equal(f.environment.fs.readTextFile(f.reportPath), before, '重复读报告不得改变内容');
+  assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_TEST}`), f_SOURCE, '检视不得修改测试文件');
+});
+
+/** 场景：页面同时展示总数和开发变更。输入：【文件】单文件2个用例、仅1个修改；【界面】代码检视。预期：总数2并明确开发变更。单号：BUG-20261124-001。 */
+test('SC-03 关联范围总用例包含开发未改用例', async function testTotalCasesShown(t) {
+  // 输入：1 个文件包含 2 个关联用例。
+  const f = await f_prepare(t);
+  const row = f.page.locator('#docView .report-row').filter({ hasText: '测试用例变更' });
+  // 预期 1：总数是用例数量，未改的用例也计算。
+  assert.match(await row.innerText(), /用例总数 2/, '测试用例区域应显示开发后全部关联用例数2');
+  assert.match(await row.innerText(), /AI 开发后变更/, '测试用例区域应明确展示AI开发后变更口径');
+  assert.match(await row.innerText(), /AI 开发后变更[\s\S]*修改 1/, '单文件内仅甲发生修改，应只计1个修改用例');
+  assert.match(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_TEST}`), /分析用例乙/, '未修改的用例乙仍应存在');
+});
+
+/** 场景：历史条目无开发快照时检视。输入：【Git】首次测试提交；【文件】无开发快照；【界面】代码检视。预期：提示无法准确区分。单号：BUG-20261124-001。 */
+test('SC-04 历史条目缺失开发基线不得默认开发新增', async function testMissingBaselineNotice(t) {
+  // 输入：历史条目无快照。
+  const f = await f_prepare(t, { historical: true });
+  // 预期 1：缺少开发基线应给可信度提示，而不是猜成新增。
+  assert.match(await f.page.locator('#docView [data-report-block="changes"]').innerText(), /无法准确区分/, '无基线时应明确说明不能准确区分开发变化');
+});
+
+/** 场景：开发修改同文件用例并增删各1例。输入：【文件】分析2例；开发删除乙新增丙。预期：用例标题净增删准确且总数2。单号：BUG-20261124-001。 */
+test('SC-05 开发增删用例计入净变化且删除不计总数', async function testAddedRemovedCases(t) {
+  // 输入：删除分析用例乙，新增开发用例丙，甲保持。
+  const f = await f_prepare(t, { finalSource: f_SOURCE.replace('分析用例乙', '开发用例丙').replace('caseBeta', 'caseGamma') });
+  const entry = f_payload(f).tests.find(row => row.path === f_TEST);
+  // 预期 1：同文件净增删须相对开发开始内容，而非空文件。
+  assert.deepEqual(entry.added, ['开发用例丙'], '仅开发新建用例丙应计新增，甲不能重复新增');
+  assert.deepEqual(entry.removed, ['分析用例乙'], '分析用例乙在开发删除后应列删除明细');
+  assert.match(await f.page.locator('#docView .report-row').filter({ hasText: '测试用例变更' }).innerText(), /用例总数 2/, '2减1加1后总数应为2，删除用例不再计总数');
+});
+
+/** 场景：开发先改后还原分析文件。输入：【文件】2个分析用例，开发临时改断言后恢复原文。预期：无开发净变更。单号：BUG-20261124-001。 */
+test('SC-06 开发改后还原不计净变化', async function testRestoredCases(t) {
+  // 输入：已执行修改并还原。
+  const f = await f_prepare(t, { restored: true });
+  // 预期 1：还原后的报告没有测试变化，原文完整保留。
+  assert.deepEqual(f_payload(f).tests, [], '开发改后还原的分析测试文件不得计净变化');
+  assert.equal(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_TEST}`), f_SOURCE, '还原后的文件应与分析原文一致');
+});

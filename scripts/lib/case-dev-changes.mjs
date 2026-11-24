@@ -9,14 +9,24 @@
 // package.json 依赖区块的前后净变化，lockfile 只计入文件行。
 // 文件行（REQ-20261031-001 用户口径）：只聚合显示变更文件路径与变更内容（依赖名 / 导出名），
 // 不显示 A/M/D 状态与提交短号——提交溯源由排除清单与 git 历史承担。
+// 测试用例变更的基线（BUG-20261124-001）：条目有开发开始基线（认领时留存的测试文件内容，见
+// test-baseline.mjs）时，测试文件的状态、用例增删改与代码差异一律相对「本轮 AI 开发开始时的
+// 工作区 → 当前工作区」求净变化，并给出关联范围内的用例总数——分析阶段已有、开发阶段才首次
+// 入库的测试文件不再被算成开发新增。没有可用基线（历史条目 / 开发中途退回重排 / 基线损坏）
+// 时沿用关联提交口径，并在报告中明确说明无法准确区分，不把未知统计冒充准确值。
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { parse as f_espreeParse } from 'espree';
 import { i_commitCoverageReport } from './git-flow.mjs';
+import { i_dataDirFrom } from './core-base.mjs';
+import { i_isTestFilePath, i_loadTestBaseline } from './test-baseline.mjs';
 
 const f_REPORT_NAME = 'dev-changes.md';
 const f_COMMIT_LIMIT = 200;
+const f_JS_RE = /\.(mjs|cjs|js)$/; // 测试脚本扩展名（用例级统计只对脚本文件）
+// test()/it() 的修饰形式（test.skip / test.todo 等）同样是已登记的用例
+const f_CASE_MODIFIERS = new Set(['skip', 'todo', 'only', 'concurrent']);
 
 function f_git(root, args) {
   return liteChildProcess.spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -229,7 +239,7 @@ function f_manifestDepsOf(text) {
 
 // 私有：生产代码判定——scripts/ 与 hooks/ 与 bin/ 与根级 .mjs/.cjs，排除测试与看板数据目录。
 function f_isProduction(p) {
-  if (p.startsWith('scripts/tests/') || p.startsWith('agent-team-board/')) return false;
+  if (i_isTestFilePath(p) || p.startsWith('agent-team-board/')) return false;
   if (p.startsWith('scripts/') || p.startsWith('hooks/') || p.startsWith('bin/')) return /\.(mjs|cjs|js)$/.test(p);
   return /^[^/]+\.mjs$/.test(p);
 }
@@ -260,6 +270,31 @@ export async function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
     }
   }
 
+  // BUG-20261124-001：测试文件的开发开始基线（认领时留存的工作区内容，见 test-baseline.mjs）。
+  // 评估范围 = 关联提交触达的测试脚本 ∪ 条目关联范围内（test-cases.md 引用或按单号命名）、
+  // 开发开始时已存在但未被任何关联提交触达的测试脚本——后者如分析阶段生成、开发阶段被删除
+  // 或改动后尚未入库的文件，不进任何提交，只能相对基线发现。所需基线原文先读齐：任何一份
+  // 不可读即整体按「基线缺失」处理并回落关联提交口径，不让缺失内容混成「开发前不存在」。
+  // 基线读取只读不写，不改条目状态与测试源文件。
+  const committedTestPaths = [...byPath.keys()].filter((p) => i_isTestFilePath(p) && f_JS_RE.test(p));
+  let baseline = i_loadTestBaseline({ dataDir: i_dataDirFrom(root), itemId });
+  const associated = f_associatedTestPaths(root, itemDir, itemId, baseline.state === 'ok' ? baseline.paths() : []);
+  const pendingPaths = []; // 关联范围内、未进关联提交但有净变化的测试脚本
+  if (baseline.state === 'ok') {
+    for (const p of [...committedTestPaths, ...associated]) baseline.contentOf(p);
+    if (baseline.problem) {
+      baseline = baseline.missingNow();
+    } else {
+      for (const p of associated) {
+        if (committedTestPaths.includes(p)) continue; // 已进关联提交：主循环按基线评估
+        if (baseline.contentOf(p) === f_worktreeText(root, p)) continue; // 无净变化
+        pendingPaths.push(p);
+      }
+    }
+  }
+  const testPaths = [...new Set([...committedTestPaths, ...pendingPaths])];
+  const f_isTestPath = (p) => i_isTestFilePath(p) || Boolean(itemRel && p.startsWith(`${itemRel}/`) && /\/(test-cases|testcase)\.md$/.test(p));
+
   // 外部接口定义：入口集合文件本身（用户口径：入口即接口面，不做 import 传递链分析）——
   // 公开接口弹层对入口之外模块的导出与 t_ 测试专用导出显著提示；无关联提交时不判定（不提示）。
   const snapshot = commits[0]?.hash ?? null;
@@ -271,6 +306,17 @@ export async function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
   // package.json 入口字段（bin/exports/main）单独登记。
   const groups = { config: [], deps: [], tests: [], api: [], other: [] };
   const apiList = [], depDetails = [], entryFields = [], testsList = [], configDetails = new Map();
+  // 私有：基线口径下登记一个测试脚本的净变化（开发开始工作区 → 当前工作区）；无净变化不入统计
+  const f_pushBaselineTest = (rec) => {
+    const before = baseline.contentOf(rec.path);
+    const after = f_worktreeText(root, rec.path);
+    if (before === after) return;
+    const lines = f_configLineChanges(before, after);
+    rec.status = after == null ? 'D' : (before == null ? 'A' : 'M');
+    const change = f_JS_RE.test(rec.path) ? f_caseChanges(before, after) : f_noCaseChange(false);
+    groups.tests.push(rec);
+    testsList.push({ path: rec.path, status: rec.status, added: change.added, removed: change.removed, modified: change.modified, unchanged: change.unchanged, harness: change.harness, unknown: change.unknown, lines });
+  };
   for (const rec of byPath.values()) {
     const p = rec.path;
     const oldest = rec.hashes.at(-1); // commits 按新→旧迭代，hashes 随之：首触（最旧）与末触（最新）
@@ -307,7 +353,14 @@ export async function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
       ));
       continue;
     }
-    if (p.startsWith('scripts/tests/') || (itemRel && p.startsWith(`${itemRel}/`) && /\/(test-cases|testcase)\.md$/.test(p))) {
+    if (f_isTestPath(p)) {
+      if (i_isTestFilePath(p) && baseline.state === 'ok') {
+        // BUG-20261124-001：有开发开始基线——文件状态、用例增删改与代码差异统一相对「本轮 AI
+        // 开发开始时的工作区 → 当前工作区」求净变化：开发前已存在且内容未改（含改后还原）的
+        // 文件无净变化、不入统计；修改已有文件归修改；首次入库不再等于开发新增。
+        f_pushBaselineTest(rec);
+        continue;
+      }
       // 用户口径：代码有变更的测试文件一律入统计（用例 +0 −0 = 标题无增减但实现有变更，
       // 如测试基建调整）；**净变化为零的文件不入统计**——本单内先建后删 / 改后改回的文件
       // 基线与末态一致，无净可报（关联提交触达 alone 不足入列）；用例级内容为 JS 测试文件的
@@ -369,7 +422,13 @@ export async function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
     }
   }
 
-  const payload = f_payloadOf({ root, itemId, commits: commits.length, excluded, groups, apiList, depDetails, entryFields, testsList, configDetails });
+  // BUG-20261124-001：关联范围内未进关联提交、但相对开发开始有净变化的测试脚本（如被删除的
+  // 分析阶段测试文件、尚未入库的改动）不进任何提交，只能相对基线发现——补入测试用例变更
+  for (const p of pendingPaths) f_pushBaselineTest({ path: p, commits: [], hashes: [] });
+
+  // BUG-20261124-001：关联范围内的用例总数与 AI 开发后变更的用例计数（文件计数与用例计数分列）
+  const testCases = f_testCaseSummary({ root, associated, testPaths, baseline, testsList });
+  const payload = f_payloadOf({ itemId, commits: commits.length, excluded, groups, apiList, depDetails, entryFields, testsList, configDetails, baseline, testCases });
   const text = f_reportText({ itemId, commits: commits.length, excluded, groups, apiList, depDetails, entryFields, testsList, payload });
   const reportPath = path.join(itemDir, f_REPORT_NAME);
   if (itemDir) fs.writeFileSync(reportPath, text, 'utf8');
@@ -377,32 +436,199 @@ export async function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
   return { status: 'generated', reportFile: f_REPORT_NAME, commit: commitResult, commits: commits.length, excluded: excluded.length };
 }
 
-// 私有：测试文件用例标题集合——test()/it() 首参字符串字面量（遍历全 AST 节点，含嵌套）；
-// 解析失败按空集（显式预期失败，不阻塞报告生成）。
+// 私有：测试文件用例标题集合（关联提交口径的弹层计数用）——见 f_testCases。
 function f_testCaseTitles(source) {
-  const titles = new Set();
-  if (source == null) return titles;
+  return new Set(f_testCases(source).cases.map((c) => c.title));
+}
+
+// 私有：用例调用的标题——test()/it() 或其修饰形式（对象为 test / it 的成员调用）且首参为
+// 字符串字面量；不是用例调用返回 null。
+function f_caseTitleOf(node) {
+  if (node.type !== 'CallExpression') return null;
+  const callee = node.callee;
+  let name = null;
+  if (callee?.type === 'Identifier') name = callee.name;
+  else if (callee?.type === 'MemberExpression' && !callee.computed && callee.object?.type === 'Identifier' && f_CASE_MODIFIERS.has(callee.property?.name)) name = callee.object.name;
+  if (name !== 'test' && name !== 'it') return null;
+  const first = node.arguments?.[0];
+  return first?.type === 'Literal' && typeof first.value === 'string' ? first.value : null;
+}
+
+// 私有：按指定语法解析并收集用例（标题 + 调用源码片段 + 位置）；解析失败返回 null。
+function f_parseCases(source, sourceType) {
   try {
-    const ast = f_espreeParse(source, { ecmaVersion: 'latest', sourceType: 'module' });
+    const ast = f_espreeParse(source, { ecmaVersion: 'latest', sourceType });
+    const cases = [];
     const f_visit = (node) => {
       if (!node || typeof node !== 'object') return;
-      if (node.type === 'CallExpression' && node.callee?.type === 'Identifier'
-        && (node.callee.name === 'test' || node.callee.name === 'it')
-        && node.arguments?.[0]?.type === 'Literal' && typeof node.arguments[0].value === 'string') {
-        titles.add(node.arguments[0].value);
-      }
+      const title = f_caseTitleOf(node);
+      if (title != null) cases.push({ title, text: source.slice(node.start, node.end), start: node.start, end: node.end });
       for (const key of Object.keys(node)) {
         if (key === 'parent' || key === 'loc' || key === 'range') continue;
         const child = node[key];
-        if (Array.isArray(child)) for (const c of child) f_visit(c);
-        else if (child && typeof child === 'object') f_visit(child);
+        if (Array.isArray(child)) {
+          for (const c of child) f_visit(c);
+        } else if (child && typeof child === 'object') f_visit(child);
       }
     };
     f_visit(ast);
+    return { ok: true, cases };
   } catch (error) {
-    titles.clear(); // 显式预期失败：解析失败按无用例集处理，不阻塞报告生成
+    return null;
   }
-  return titles;
+}
+
+// 私有：测试脚本的用例清单——先按模块语法解析，失败再按脚本语法（CommonJS 测试文件）；
+// 都失败 ok=false，调用方按「无法按用例区分」处理，不阻塞报告生成。
+function f_testCases(source) {
+  return f_parseCases(source, 'module') || f_parseCases(source, 'script') || { ok: false, cases: [] };
+}
+
+// 私有：工作区文件原文；文件不存在或不可读返回 null（按开发完成后已不存在处理）。
+function f_worktreeText(root, rel) {
+  try {
+    return fs.readFileSync(path.join(root, rel), 'utf8');
+  } catch (error) {
+    return null;
+  }
+}
+
+// 私有：条目 test-cases.md（存量项目名 testcase.md）里 code-ref-js 围栏引用的测试文件路径
+//（取 JSON path 字段，保序去重，与覆盖率报告同一解析口径）；缺文档或无有效引用返回空表。
+function f_caseRefPaths(itemDir) {
+  if (!itemDir) return [];
+  let text = '';
+  for (const name of ['test-cases.md', 'testcase.md']) {
+    try {
+      text = fs.readFileSync(path.join(itemDir, name), 'utf8');
+      break;
+    } catch (error) {
+      text = ''; // 无此文档：尝试存量文件名
+    }
+  }
+  const paths = [];
+  for (const m of text.matchAll(/```code-ref-js[ \t]*\n([\s\S]*?)```/g)) {
+    let ref = null;
+    try {
+      ref = JSON.parse(m[1]);
+    } catch (error) {
+      ref = null;
+    }
+    if (!ref || typeof ref !== 'object' || Array.isArray(ref) || typeof ref.path !== 'string' || !ref.path.trim()) continue;
+    if (!paths.includes(ref.path)) paths.push(ref.path);
+  }
+  return paths;
+}
+
+// 私有：条目的关联测试脚本（BUG-20261124-001 口径）——test-cases.md 引用的测试脚本，加上
+// 按单号命名（<前缀>-<单号小写>.test.mjs，AGENTS.md 约定）且开发开始时已存在的测试脚本。
+// 只收项目内 scripts/tests/ 下的脚本文件（引用来自条目文档：越界路径不读），保序去重。
+function f_associatedTestPaths(root, itemDir, itemId, baselinePaths) {
+  const rootAbs = path.resolve(root);
+  const paths = [];
+  const f_add = (p) => {
+    if (typeof p !== 'string' || !p || !i_isTestFilePath(p) || !f_JS_RE.test(p) || paths.includes(p)) return;
+    const abs = path.resolve(rootAbs, p);
+    if (abs === rootAbs || !abs.startsWith(rootAbs + path.sep)) return;
+    paths.push(p);
+  };
+  for (const p of f_caseRefPaths(itemDir)) f_add(p);
+  const marker = `-${String(itemId || '').toLowerCase()}.`;
+  for (const p of baselinePaths || []) {
+    if (marker.length > 2 && p.toLowerCase().includes(marker)) f_add(p);
+  }
+  return paths;
+}
+
+// 私有：用例总数——关联范围内开发完成后（当前工作区）仍存在的用例数：含分析已有且开发未改
+// 的用例，不含已删除文件或用例；不是全项目用例数，也不是文件数。范围内任一脚本无法解析时
+// 总数不可知（返回 null，不报部分和）；范围无法确定（无引用、无单号命名文件且无关联提交
+// 触达的测试脚本）同为 null。
+function f_testScope(root, associated, testPaths) {
+  const scope = [...new Set([...associated, ...testPaths])];
+  if (!scope.length) return { total: null };
+  let total = 0;
+  for (const p of scope) {
+    const text = f_worktreeText(root, p);
+    if (text == null) continue; // 开发完成后已不存在：其中的用例不计入总数
+    const parsed = f_testCases(text);
+    if (!parsed.ok) return { total: null };
+    total += parsed.cases.length;
+  }
+  return { total };
+}
+
+// 私有：无脚本用例明细时的空结果；unknown=true 表示文件有变化但无法按用例区分（解析失败）。
+function f_noCaseChange(unknown) {
+  return { added: [], removed: [], modified: [], unchanged: [], harness: false, unknown };
+}
+
+// 私有：按标题分组用例源码片段。
+function f_groupCases(cases) {
+  const grouped = new Map();
+  for (const c of cases) grouped.set(c.title, [...(grouped.get(c.title) || []), c.text]);
+  return grouped;
+}
+
+// 私有：去掉用例调用后的其余代码（导入 / 辅助函数 / 装配），用于判断用例外代码是否有变化。
+function f_outsideCases(source, cases) {
+  let out = '';
+  let cursor = 0;
+  for (const c of [...cases].sort((a, b) => a.start - b.start)) {
+    out += source.slice(cursor, c.start);
+    cursor = c.end;
+  }
+  return out + source.slice(cursor);
+}
+
+// 私有：用例级净变化——按标题配对开发前后的用例：源码片段一致记未改；标题相同但片段不同
+// 记修改（标题未变、实现有改）；两侧数量之差按标题记新增 / 删除（同名重复用例逐个配对）。
+// 同一文件只改 1 个用例时只算 1 个修改，不把整文件用例算成修改。harness = 用例调用之外的
+// 代码有变化。任一侧无法解析时 unknown=true 且不给用例明细（不猜测，不计入用例计数）。
+function f_caseChanges(oldText, newText) {
+  const before = oldText == null ? { ok: true, cases: [] } : f_testCases(oldText);
+  const after = newText == null ? { ok: true, cases: [] } : f_testCases(newText);
+  if (!before.ok || !after.ok) return f_noCaseChange(true);
+  const beforeBy = f_groupCases(before.cases);
+  const afterBy = f_groupCases(after.cases);
+  const added = [], removed = [], modified = [], unchanged = [];
+  for (const [title, afterTexts] of afterBy) {
+    const olds = [...(beforeBy.get(title) || [])];
+    const fresh = [];
+    for (const text of afterTexts) {
+      const at = olds.indexOf(text);
+      if (at >= 0) olds.splice(at, 1); // 片段与开发前一致：配对抵消
+      else fresh.push(text);
+    }
+    for (let k = 0; k < afterTexts.length - fresh.length; k++) unchanged.push(title);
+    const pairs = Math.min(olds.length, fresh.length);
+    for (let k = 0; k < pairs; k++) modified.push(title);
+    for (let k = pairs; k < fresh.length; k++) added.push(title);
+    for (let k = pairs; k < olds.length; k++) removed.push(title);
+  }
+  for (const [title, beforeTexts] of beforeBy) {
+    if (!afterBy.has(title)) for (let k = 0; k < beforeTexts.length; k++) removed.push(title);
+  }
+  // 用例外代码只比空白与分号之外的字符：用例增删会连带改变用例之间的换行分隔与语句分号，
+  // 不应算作用例外代码变化
+  const f_harnessCode = (text, cases) => f_outsideCases(text, cases).replace(/[\s;]/g, '');
+  const harness = oldText != null && newText != null && f_harnessCode(oldText, before.cases) !== f_harnessCode(newText, after.cases);
+  return { added, removed, modified, unchanged, harness, unknown: false };
+}
+
+// 私有：报告的用例口径数据——用例总数（关联范围内现存用例）与 AI 开发后变更的用例计数。
+// 基线缺失时变更计数为 null（未知不报成 0），总数仍如实给出。
+function f_testCaseSummary({ root, associated, testPaths, baseline, testsList }) {
+  const total = f_testScope(root, associated, testPaths).total;
+  if (baseline.state !== 'ok') return { total, added: null, modified: null, removed: null, unknownFiles: 0 };
+  const count = (key) => testsList.reduce((n, t) => n + t[key].length, 0);
+  return {
+    total,
+    added: count('added'),
+    modified: count('modified'),
+    removed: count('removed'),
+    unknownFiles: testsList.filter((t) => t.unknown).length,
+  };
 }
 
 // 私有：文件行级变更（多重集对比，配置与测试文件共用）——added/removed 为变化行（与另一
@@ -443,7 +669,10 @@ function f_configLineChanges(oldText, newText) {
 // configDetails：配置文件的行级变更（路径 → { added, removed, omitted }），供弹层显示变更内容。
 // 用户口径：其它代码变更与排除的分析/文档轮提交不出现在检视报告（摘要行、md 小节、payload
 // 均不产出；概览的「分析/文档轮 N 条不计入」与开发变更文件计数仍如实呈现）。
-function f_payloadOf({ itemId, commits, excluded, groups, apiList, depDetails, entryFields, testsList = [], configDetails = new Map() }) {
+// baseline / testCases（BUG-20261124-001）：测试用例变更的开发开始基线状态与用例口径数据
+//（基线缺失时附短因与详述）；基线可用时测试文件行附带按用例配对的 modified / unchanged 与
+// 用例外代码、可区分性标记。
+function f_payloadOf({ itemId, commits, excluded, groups, apiList, depDetails, entryFields, testsList = [], configDetails = new Map(), baseline = null, testCases = null }) {
   return {
     itemId,
     commits,
@@ -457,11 +686,32 @@ function f_payloadOf({ itemId, commits, excluded, groups, apiList, depDetails, e
     },
     tests: groups.tests.map((r) => {
       const t = testsList.find((x) => x.path === r.path) || { added: [], removed: [], lines: null };
-      return { path: r.path, status: r.status, added: t.added, removed: t.removed, lines: t.lines };
+      return {
+        path: r.path, status: r.status, added: t.added, removed: t.removed, lines: t.lines,
+        ...(baseline && baseline.state === 'ok'
+          ? { modified: t.modified, unchanged: t.unchanged, harness: t.harness === true, unknown: t.unknown === true }
+          : {}),
+      };
     }),
     api: apiList.map((x) => ({ path: x.path, status: x.status, external: x.external === true, added: x.added, changed: x.changed, removed: x.removed, removedFile: x.removedFile === true })),
     entryFields,
+    ...(baseline ? { testBaseline: baseline.state === 'ok' ? { state: 'ok' } : { state: 'missing', reason: baseline.reason, detail: baseline.detail }, testCases } : {}),
   };
+}
+
+// 私有：基线口径下单个测试文件的报告行——用例增删改明细、未改数、用例外代码提示与行数。
+function f_caseChangeText(detail) {
+  const parts = [];
+  if (detail.unknown) parts.push('无法按用例区分（文件解析失败，未计入用例计数）');
+  else {
+    if (detail.added.length) parts.push(`新增用例「${detail.added.join('」「')}」`);
+    if (detail.modified.length) parts.push(`修改用例「${detail.modified.join('」「')}」`);
+    if (detail.removed.length) parts.push(`移除用例「${detail.removed.join('」「')}」`);
+    if (detail.unchanged.length) parts.push(`未改 ${detail.unchanged.length} 个`);
+    if (detail.harness) parts.push(detail.added.length || detail.modified.length || detail.removed.length ? '用例外代码有变更' : '用例正文未变，用例外代码有变更');
+  }
+  if (detail.lines) parts.push(`行 +${detail.lines.added.length + detail.lines.addedOmitted} −${detail.lines.removed.length + detail.lines.removedOmitted}`);
+  return parts.join('；');
 }
 
 // 私有：报告 Markdown（确定性输出，无时间戳——重复生成内容一致走提交跳过路径）。
@@ -491,8 +741,26 @@ function f_reportText({ commits, excluded, groups, apiList, depDetails, entryFie
   lines.push('');
   lines.push('## 测试用例变更');
   lines.push('');
+  // BUG-20261124-001：先交代统计口径（基线可用 / 无法准确区分），再给用例总数与 AI 开发后变更的
+  // 用例计数（文件计数与用例计数分列）；旧口径（无基线数据）的报告不出这两行。
+  const base = payload.testBaseline;
+  if (base) {
+    lines.push(base.state === 'ok'
+      ? '- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更'
+      : `- 统计口径：无法准确区分 AI 开发后变更——${base.reason}。${base.detail}下列文件数与用例标题按 Git 提交统计，不等于开发新增`);
+  }
+  const cases = payload.testCases;
+  if (cases && cases.total != null) {
+    lines.push(base.state === 'ok'
+      ? `- 用例总数：${cases.total}（本条目关联测试内现存用例，含开发未改）· AI 开发后变更：新增 ${cases.added} · 修改 ${cases.modified} · 删除 ${cases.removed}${cases.unknownFiles ? ` · 另有 ${cases.unknownFiles} 个文件无法按用例区分，未计入` : ''}`
+      : `- 用例总数：${cases.total}（本条目关联测试内现存用例；下列文件数为 Git 提交口径，不等于开发新增）`);
+  }
   for (const t of groups.tests) {
     const detail = testsList.find((x) => x.path === t.path);
+    if (base && base.state === 'ok') {
+      lines.push(`- \`${t.path}\`（${{ A: '新增文件', M: '修改文件', D: '删除文件' }[t.status] || '变更文件'}）：${f_caseChangeText(detail)}`);
+      continue;
+    }
     if (detail && (detail.added.length || detail.removed.length)) {
       const parts = [];
       if (detail.added.length) parts.push(`新增用例「${detail.added.join('」「')}」`);

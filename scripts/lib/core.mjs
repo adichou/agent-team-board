@@ -824,7 +824,8 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
   // 捕获工作区快照，作为 report 无 run 收口提交的归因基线兜底（已 claim 的同周期保留最早快照）。
   if (to === 'in-progress') {
     try {
-      i_captureManualTreeSnapshot({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, owner: by || i_actor(), note: 'status → in-progress（例外授权/驳回重开）' });
+      // cycleStart：状态刚流转为 in-progress，属开发周期起点——同刻留存测试基线（BUG-20261124-001）
+      i_captureManualTreeSnapshot({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, owner: by || i_actor(), note: 'status → in-progress（例外授权/驳回重开）', cycleStart: true });
     } catch (error) {
       console.warn('工作区快照失败（不阻断状态流转）', error); // report 收口按缺失快照口径处理
     }
@@ -907,7 +908,7 @@ export function i_claim(dataDir, id, owner) {
     // BUG-20260915-007：认领即拍工作区快照（与批量预留 nextItem 同构）——report 无 run
     // 收口提交以此为归因基线。快照失败不阻断认领（收口按缺失快照口径处理）。
     try {
-      i_captureManualTreeSnapshot({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, owner });
+      i_captureManualTreeSnapshot({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, owner, cycleStart: true });
     } catch (error) {
       console.warn('工作区快照失败（不阻断认领）', error); // report 收口按缺失快照口径处理
     }
