@@ -1,26 +1,25 @@
 ## 用例统计
 
-- 用例总数：29
-- 通过：29
+- 用例总数：31
+- 通过：31
 - 失败：0
 - 取消：0
 - 跳过：0
 
 ## 覆盖率
 
-- 本单新增行覆盖：544/546（99.63%）
+- 本单新增行覆盖：583/584（99.83%）
 
 ````text
-# file                         | uncovered lines
-#                              | ---------------
-# scripts/atb.mjs              | 1198
-# scripts/lib/refine-store.mjs | 1125
+# file            | uncovered lines
+#                 | ---------------
+# scripts/atb.mjs | 1198
 ````
 
 ## 标准错误输出
 
 ````text
-(node:69167) ExperimentalWarning: glob is an experimental feature and might change at any time
+(node:72848) ExperimentalWarning: glob is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
 
 ````
