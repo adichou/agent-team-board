@@ -160,6 +160,9 @@ export function i_archiveConfirmRecord(dataDir, itemId) {
 // 停摆（面板冻结数分钟）。改异步后任务运行态落此账本：前端 2 秒轮询读进度（阶段/开始
 // 时间/超时上限）；同条目互斥以本账本 running 状态为准；服务重启时遗留 running 任务由
 // 恢复逻辑标记 interrupted——不出现「测试跑完但确认没落账」的中间态（挂起保持 waiting）。
+// REQ-20261101-001：任务记录可带可选字段 testProgress = { seq, pass, fail, recent: [{ name, ok }] }
+//（测试执行器识别到的 TAP 用例进度：seq = 已见用例数，recent 为最近 8 条；首条立即落账、其后
+// 节流写入，任务终态时并入同一次写入）。只做展示，不参与互斥、恢复与过期写回守卫的判定。
 function f_confirmTasksFile(dataDir) {
   return path.join(dataDir, 'runtime', 'confirms', 'tasks.json');
 }

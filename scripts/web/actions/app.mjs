@@ -1932,13 +1932,35 @@ function f_createAppActions(components) {
       return '—';
     return String(Math.max(0, Math.floor((Date.now() - startedMs) / 1000)));
   }
+  // REQ-20261101-001：测试用例进度模型（任务卡片 / 侧拉面板的「测试用例进度」块）。数据来自
+  // 任务账本 testProgress（测试执行器识别到的 TAP 用例行，最近几条由服务端截好）；没有可识别
+  // 用例——尚无输出、非 TAP 输出、无测试脚本、旧任务——或数据不合形时返回 null：调用方不渲染
+  // 进度块，不显示虚构的 0。
+  function confirmTestProgressModel(progress) {
+    const rows = (Array.isArray(progress && progress.recent) ? progress.recent : [])
+      .filter((c) => c && typeof c.name === 'string')
+      .map((c) => ({ name: c.name, ok: c.ok === true }));
+    if (!rows.length)
+      return null;
+    return {
+      pass: Number.isFinite(progress.pass) ? progress.pass : rows.filter((r) => r.ok).length,
+      fail: Number.isFinite(progress.fail) ? progress.fail : rows.filter((r) => !r.ok).length,
+      rows,
+    };
+  }
+  // REQ-20261101-001：进度内容的渲染签名——有用例到达 / 计数变化时卡片必须重绘（秒数同一秒
+  // 内不变化也不能压掉进度更新）；无进度返回 null，与现状签名一致。
+  function confirmTestProgressSignature(task) {
+    const p = task && task.testProgress;
+    return p ? [p.seq ?? null, p.pass ?? null, p.fail ?? null, (Array.isArray(p.recent) ? p.recent : []).length] : null;
+  }
   function confirmTaskModel(task) {
     if (!task || task.status !== 'running')
       return null;
     const defs = CONFIRM_TASK_STAGES[task.action] || CONFIRM_TASK_STAGES.verify;
     const idx = defs.findIndex(([k]) => k === task.stage);
     const stages = defs.map(([k, label], i) => ({ label, mark: i < idx ? '✓' : (i === idx ? '●' : '○'), cls: i === idx ? 'cur' : (i < idx ? 'done' : 'todo') }));
-    return { stages, stageText: CONFIRM_TASK_STAGE_TEXT[task.stage] || '处理中', elapsed: confirmTaskElapsedText(task), limitSec: String(Math.round((task.timeoutMs || 60 * 60000) / 1000)) };
+    return { stages, stageText: CONFIRM_TASK_STAGE_TEXT[task.stage] || '处理中', elapsed: confirmTaskElapsedText(task), limitSec: String(Math.round((task.timeoutMs || 60 * 60000) / 1000)), testProgress: confirmTestProgressModel(task.testProgress) };
   }
   function confirmReasonModel(c) {
     const src = String((c.error && (c.error.full || c.error.summary)) || c.reason || '');
@@ -2006,7 +2028,7 @@ function f_createAppActions(components) {
     return doneCapped ? `${items.length} / ${laneTotal} 项，仅列最新 ${limit}，更早请搜索` : '';
   }
   function confirmationRenderSignature(items) {
-    return JSON.stringify([items.map((c) => [c.itemId, c.state, c.reason, c.verify?.lastCheckAt || '', c.keepNote || '', c.committedCount ?? c.answered ?? 0, c.pendingCount ?? (Array.isArray(c.unansweredRequired) ? c.unansweredRequired.length : 0), c.attributedCount ?? null, c.uncertainCount ?? null, c.scopeUnknown ?? null, c.task && c.task.status === 'running' ? [c.task.status, c.task.action, c.task.stage, confirmTaskElapsedText(c.task)] : null]), state.confirms.busyId]);
+    return JSON.stringify([items.map((c) => [c.itemId, c.state, c.reason, c.verify?.lastCheckAt || '', c.keepNote || '', c.committedCount ?? c.answered ?? 0, c.pendingCount ?? (Array.isArray(c.unansweredRequired) ? c.unansweredRequired.length : 0), c.attributedCount ?? null, c.uncertainCount ?? null, c.scopeUnknown ?? null, c.task && c.task.status === 'running' ? [c.task.status, c.task.action, c.task.stage, confirmTaskElapsedText(c.task), confirmTestProgressSignature(c.task)] : null]), state.confirms.busyId]);
   }
   function holdProgressModel(unanswered, total) {
     return { done: unanswered <= 0, unanswered, total, hint: unanswered > 0 ? `待答 ${unanswered} 项，填写后保存草稿` : '决策已齐备，可复工' };

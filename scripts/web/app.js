@@ -1555,14 +1555,55 @@ function f_confirmReasonLayeredHtml(c) {
   </div>`;
 }
 
+// REQ-20261101-001 测试用例行（✓ 通过 / ✗ 失败）：用例名来自测试输出（用户数据），转义后放进
+// <code>（与模型 ID / 会话 ID 等标识同口径）——翻译层对 code 元素按约定不处理，用例名不会被误翻译。
+function f_confirmTestCaseRowsHtml(rows) {
+  return rows.map((row) => `<div class="tp-row ${row.ok ? 'pass' : 'fail'}"><span class="tp-mark" aria-hidden="true">${row.ok ? '✓' : '✗'}</span><code class="tp-name">${f_esc(row.name)}</code></div>`).join('');
+}
+
+// REQ-20261101-001 测试用例计数行（运行中进度块与完成后的用例汇总共用）：
+// 「标签（共 N 个 ·）通过 X · 失败 Y」。每段各自是独立文本节点——界面词典按整句替换，
+// 段间空格与分隔点不参与翻译；total 为 null 时不显示总数段。
+function f_confirmTestCountHtml(label, total, pass, fail) {
+  const totalHtml = total == null ? '' : `<span class="tc-total">共 ${total} 个</span><span class="tc-sep" aria-hidden="true"> · </span>`;
+  return `<span class="tc-label">${f_esc(label)}</span>${totalHtml}<span class="tc-pass">通过 ${pass}</span><span class="tc-sep" aria-hidden="true"> · </span><span class="tc-fail">失败 ${fail}</span>`;
+}
+
+// REQ-20261101-001 运行中的测试用例进度块：计数行 + 最近用例行（数据见 confirmTaskModel 的
+// testProgress）。没有可识别用例时返回空串——卡片与现状零差异，不显示虚构的 0。
+function f_confirmTestProgressHtml(progress) {
+  if (!progress) return '';
+  return `<div class="test-progress">
+    <div class="tp-count">${f_confirmTestCountHtml('测试用例：', null, progress.pass, progress.fail)}</div>
+    <div class="tp-list">${f_confirmTestCaseRowsHtml(progress.rows)}</div>
+  </div>`;
+}
+
+// REQ-20261101-001 完成后的用例汇总：计数行 + 失败用例清单（卡片「最近核验」行下方、侧拉面板
+// 「测试输出」折叠区上方）。数据是核验结论里的 verify.test.cases；缺失或没有可识别用例（无测试
+// 脚本 / 非 TAP 输出 / 旧记录）时不渲染。失败用例名超过保留上限时如实注明未列出条数。
+function f_confirmTestSummaryHtml(cases) {
+  const total = cases && Number.isFinite(cases.total) ? cases.total : 0;
+  if (total <= 0) return '';
+  const failures = (Array.isArray(cases.failures) ? cases.failures : []).map(String);
+  const fail = Number.isFinite(cases.fail) ? cases.fail : failures.length;
+  const unlisted = Math.max(0, fail - failures.length);
+  return `<div class="test-summary">
+    <div class="ts-count">${f_confirmTestCountHtml('用例汇总：', total, Number.isFinite(cases.pass) ? cases.pass : 0, fail)}</div>
+    ${failures.length ? `<div class="tp-list">${f_confirmTestCaseRowsHtml(failures.map((name) => ({ name, ok: false })))}</div>` : ''}
+    ${unlisted > 0 ? `<p class="ts-more">另有 ${unlisted} 个失败用例未列出</p>` : ''}
+  </div>`;
+}
+
 function f_confirmTaskHtml(task) {
   const model = f_applicationActions().app.confirmTaskModel(task);
   if (!model) return '';
-  const { stages: steps, stageText, elapsed, limitSec } = model;
+  const { stages: steps, stageText, elapsed, limitSec, testProgress } = model;
   const stages = steps.map(({ label, mark, cls }) => `<span class="task-stage ${cls}">${label}${mark}</span>`).join('');
   return `<div class="confirm-task" role="status">
     <span class="task-stages">${stages}</span>
     <span class="task-elapsed">⟳ ${stageText} · 已运行 ${elapsed} 秒 / 超时上限 ${limitSec} 秒</span>
+    ${f_confirmTestProgressHtml(testProgress)}
   </div>`;
 }
 
@@ -1584,6 +1625,8 @@ function f_confirmCardHtml(c) {
   const verifyLine = isDev && c.verify && c.verify.lastCheckAt
     ? `<p class="confirm-verify ${c.verify.ok ? 'ok' : 'bad'}">最近核验（${f_fmtTime(c.verify.lastCheckAt)}）：${c.verify.ok ? '通过' : `未通过——${(c.verify.reasons || [])[0] || '见面板明细'}`}</p>`
     : '';
+  // REQ-20261101-001：最近一次核验的用例汇总（结论行文案不变；有可识别用例才多出这一块）
+  const testSummary = isDev ? f_confirmTestSummaryHtml(c.verify && c.verify.test && c.verify.test.cases) : '';
   // BUG-20260915-004：git 失败现场（error 存在）改分层呈现——归类结论条 + 折叠完整原始输出，
   // 不再裸透传（历史上被拦腰截断的）机器报错；其余挂起原因已是人话，维持原段落。
   const reasonHtml = isDev && c.error
@@ -1603,6 +1646,7 @@ function f_confirmCardHtml(c) {
     ${reasonHtml}
     <p class="confirm-counts">${f_esc(bodyLine)}</p>
     ${verifyLine}
+    ${testSummary}
     ${f_confirmTaskHtml(c.task)}
     ${c.keepNote ? `<p class="confirm-keep-note muted small">保持挂起说明：${f_esc(c.keepNote)}</p>` : ''}
     <div class="confirm-acts">
@@ -1758,6 +1802,7 @@ function f_renderConfirmForm(d) {
     const verifyRows = d.verify && d.verify.lastCheckAt
       ? `<p class="confirm-verify ${d.verify.ok ? 'ok' : 'bad'}">最近核验（${f_fmtTime(d.verify.lastCheckAt)}）：${d.verify.ok ? '通过' : '未通过'}</p>
         ${(d.verify.reasons || []).map((r) => `<p class="confirm-verify-reason">· ${f_esc(r)}</p>`).join('')}
+        ${f_confirmTestSummaryHtml(d.verify.test && d.verify.test.cases)}
         ${d.verify.test && d.verify.test.tail ? `<details class="confirm-test-tail"><summary>测试输出（${f_esc(d.verify.test.cmd || 'npm test')} 退出码 ${d.verify.test.exitCode ?? '—'}）</summary><pre>${f_esc(d.verify.test.tail)}</pre></details>` : ''}`
       : '<p class="muted small">尚未核验：确认时将自动重新核验并运行测试</p>';
     // BUG-20261031-002：表单拆两段渲染——内容区（至处理说明）入 #confirmForm，尾部（范围摘要 /
@@ -4577,37 +4622,92 @@ async function f_loadDevChangesPane(host, restoreScroll = 0) {
     // 的测试文件一律入统计，用户口径），右栏为选中文件的全量代码变更点（行级 diff：+ 绿 /
     // − 红 / 截断省略，用户口径），旧围栏无 lines 字段回退用例标题行；无行变更时给
     // 「实现有变更」空态注；旧围栏无 status 按修改归组。
-    const f_testsSplit = (list) => ({
+    // byBaseline（BUG-20261124-001）：报告带可用开发开始基线时，用例计数换成「新增 / 修改 /
+    // 删除 / 未改」四项，右栏先列用例级明细（修改 = 标题未变而实现有改；未改用例只计入
+    // 总数），再列相对 AI 开发开始的代码变更；无法按用例区分的文件（解析失败）如实标注。
+    const f_testsSplit = (list, byBaseline) => ({
       titles: { A: '新增', M: '修改', D: '删除' },
       collapsed: ['A'], // 新增用例无需特意检视，默认折叠；修改/删除（可能放宽断言/删用例）保持展开
       items: list.map((t) => {
-        const hasDiff = t.added.length || t.removed.length;
         // 双计数（用户口径）：用例条数（橙，本分类语义）+ 代码行数（绿/红，与右栏 diff 对齐）；
         // 旧围栏无 lines 字段时仅用例计数
         const lineCounts = t.lines
           ? ` · 行 <span class="case-tips-cadd">+${t.lines.added.length + t.lines.addedOmitted}</span> <span class="case-tips-cdel">−${t.lines.removed.length + t.lines.removedOmitted}</span>`
           : '';
-        const counts = `（<span class="case-tips-count mid">用例 +${t.added.length} −${t.removed.length}</span>${lineCounts}）`;
-        const rows = t.lines ? [
+        const modified = byBaseline ? (t.modified || []) : [];
+        const unchanged = byBaseline ? (t.unchanged || []) : [];
+        const caseChanged = t.added.length || t.removed.length || modified.length;
+        const caseCounts = byBaseline
+          ? `用例 新增 ${t.added.length} · 修改 ${modified.length} · 删除 ${t.removed.length} · 未改 ${unchanged.length}`
+          : `用例 +${t.added.length} −${t.removed.length}`;
+        const counts = `（<span class="case-tips-count mid">${caseCounts}</span>${lineCounts}）`;
+        const diffRows = t.lines ? [
           ...t.lines.added.map((l) => ({ kind: 'add', text: l })),
           ...t.lines.removed.map((l) => ({ kind: 'del', text: l })),
           ...(t.lines.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${t.lines.addedOmitted} 行省略）` }] : []),
           ...(t.lines.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${t.lines.removedOmitted} 行省略）` }] : []),
-        ] : [
-          ...t.added.map((n) => ({ kind: 'add', text: n })),
-          ...t.removed.map((n) => ({ kind: 'del', text: n })),
-        ];
+        ] : [];
+        const rows = !byBaseline
+          ? (t.lines ? diffRows : [
+            ...t.added.map((n) => ({ kind: 'add', text: n })),
+            ...t.removed.map((n) => ({ kind: 'del', text: n })),
+          ])
+          : [
+            ...(t.unknown
+              ? [{ kind: 'note', text: '无法按用例区分：文件解析失败，未计入用例计数' }]
+              : [
+                ...modified.map((n) => ({ kind: 'note', text: `修改：${n}（标题未变）` })),
+                ...t.added.map((n) => ({ kind: 'add', text: n })),
+                ...t.removed.map((n) => ({ kind: 'del', text: n })),
+                ...(unchanged.length ? [{ kind: 'note', text: `未修改，只计入总数：${unchanged.join('、')}` }] : []),
+                ...(t.harness && !caseChanged ? [{ kind: 'note', text: '用例正文未变，用例外代码（导入 / 辅助函数 / 装配）有变更' }] : []),
+              ]),
+            ...(diffRows.length ? [{ kind: 'note', text: '代码变更（相对 AI 开发开始）' }, ...diffRows] : []),
+          ];
+        const note = !byBaseline
+          ? (t.added.length || t.removed.length ? '' : ' 标题无变化·实现有变更')
+          : (t.unknown ? ' 无法按用例区分' : (caseChanged ? '' : ' 用例正文未变，用例外代码有变更'));
         return {
           label: t.path,
           status: t.status || 'M',
-          subHtml: hasDiff ? counts : `${counts}<span class="muted"> 标题无变化·实现有变更</span>`,
+          subHtml: `${counts}${note ? `<span class="muted">${note}</span>` : ''}`,
           rows,
-          emptyNote: (t.status || 'M') === 'M' ? '（用例标题无变化，实现有变更）' : '（无用例标题变更，实现有变更）',
-          copyTitle: `【测试用例变更】${t.path}（用例 +${t.added.length} −${t.removed.length}${t.lines ? ` · 行 +${t.lines.added.length + t.lines.addedOmitted} −${t.lines.removed.length + t.lines.removedOmitted}` : ''}）`,
+          emptyNote: byBaseline ? '（无用例增删改）' : ((t.status || 'M') === 'M' ? '（用例标题无变化，实现有变更）' : '（无用例标题变更，实现有变更）'),
+          copyTitle: `【测试用例变更】${t.path}（${caseCounts}${t.lines ? ` · 行 +${t.lines.added.length + t.lines.addedOmitted} −${t.lines.removed.length + t.lines.removedOmitted}` : ''}）`,
           copyLines: rows.map((r) => (r.kind === 'add' ? `+ ${r.text}` : r.kind === 'del' ? `− ${r.text}` : r.text)),
         };
       }),
     });
+    // 私有：测试用例变更行的口径补充（BUG-20261124-001）——「用例总数」（本条目关联测试内现存
+    // 用例，含 AI 开发未改的）与「AI 开发后变更」的用例计数（开发开始基线可用时）；基线缺失
+    // 时给「无法准确区分」说明，不把 Git 提交口径的文件数冒充开发新增。旧报告无基线数据不追加。
+    const f_testsScopeHtml = (payload) => {
+      const base = payload.testBaseline;
+      if (!base) return '';
+      const cases = payload.testCases;
+      const total = cases && cases.total != null
+        ? `<span class="muted" title="${f_esc('用例总数：本条目关联测试内现存的全部用例（含 AI 开发未改的用例）；不是全项目用例数，也不是文件数')}"> · ${f_esc(`用例总数 ${cases.total}`)}</span>`
+        : '';
+      if (base.state !== 'ok') {
+        return `${total}<span class="report-unknown" title="${f_esc('文件数为 Git 提交口径：分析阶段已有、开发阶段才首次入库的文件会显示为新增，不等于 AI 开发新增')}"> · ${f_esc(`无法准确区分 AI 开发后变更：${base.reason}`)}</span>`;
+      }
+      const unknown = cases && cases.unknownFiles
+        ? `<span class="report-unknown"> · ${f_esc(`另有 ${cases.unknownFiles} 个文件无法按用例区分`)}</span>`
+        : '';
+      return `${total}<span title="${f_esc('相对 AI 开发开始时的新增 / 修改 / 删除用例；修改 = 标题未变而实现有改')}"> · ${f_esc(`AI 开发后变更：新增 ${cases.added} · 修改 ${cases.modified} · 删除 ${cases.removed}`)}</span>${unknown}`;
+    };
+    // 私有：测试用例变更详情弹层顶部说明（BUG-20261124-001）——基线缺失时解释无法准确区分的
+    // 原因与下列数据的口径；基线可用但有文件无法按用例区分时提示未计数。每段独立成节点。
+    const f_testsNotices = (payload) => {
+      const base = payload.testBaseline;
+      if (!base) return [];
+      if (base.state === 'ok') {
+        return payload.testCases && payload.testCases.unknownFiles
+          ? [`另有 ${payload.testCases.unknownFiles} 个文件无法按用例区分（文件解析失败），未计入用例计数`]
+          : [];
+      }
+      return ['无法准确区分 AI 开发后变更', `—— ${base.reason}：`, base.detail, '下列文件数与用例标题按 Git 提交统计，不等于 AI 开发新增。'];
+    };
     // 私有：公开接口变更左右两栏（同配置弹层，用户口径）——左栏按文件净状态三组列文件
     //（次文本为彩色接口计数 新增 N 绿 · 修改 M 橙 · 删除 K 红），右栏为选中文件的接口明细
     // dv 行：新增 + 绿 / 删除 − 红 / 修改 ± 灰注；⚠ 徽标按动作 × 入口定义（external）判定——
@@ -4700,12 +4800,15 @@ async function f_loadDevChangesPane(host, restoreScroll = 0) {
     const f_statusCount = (list, key) => (list || []).filter((x) => (x.status || 'M') === key).length;
     const f_statusSummary = (list) => `新增 ${f_statusCount(list, 'A')} · 修改 ${f_statusCount(list, 'M')} · 删除 ${f_statusCount(list, 'D')}`;
     const configItems = [...payload.config, ...(f_depsItem(payload.deps) ? [{ status: 'M' }] : [])];
+    // 测试用例行的文件计数注明按文件计（BUG-20261124-001：文件数与用例数是两个口径）；
+    // extraHtml 追加用例总数与 AI 开发后变更（或无法准确区分的说明），notices 供详情弹层顶部说明
+    const testsByBaseline = payload.testBaseline?.state === 'ok';
     const rows = [
       { ...f_cat('配置变更', f_statusSummary(configItems), []), split: f_configSplit(payload.config, payload.deps) },
-      { ...f_cat('测试用例变更', f_statusSummary(payload.tests), []), split: f_testsSplit(payload.tests) },
+      { ...f_cat('测试用例变更', `${f_statusSummary(payload.tests)}（按文件）`, []), split: f_testsSplit(payload.tests, testsByBaseline), extraHtml: f_testsScopeHtml(payload), notices: f_testsNotices(payload) },
       { ...f_cat('公开接口变更', `新增 ${f_apiCount(payload.api, 'added')} · 修改 ${f_apiCount(payload.api, 'changed')} · 删除 ${f_apiDelCount(payload.api)}`, [], null, f_apiNotice(payload.api)), split: f_apiSplit(payload.api) },
     ];
-    host.innerHTML = `<div class="report-list">${rows.map((r, i) => `<div class="report-row"><span>${f_esc(r.label)} <span class="muted">· ${f_esc(r.count)}</span></span>${(r.lines.length || (r.groups && r.groups.some((g) => g.lines.length)) || (r.split && r.split.items.length)) ? `<button type="button" class="btn small" data-report-tips="${i}">详情</button>` : ''}</div>`).join('')}</div>`;
+    host.innerHTML = `<div class="report-list">${rows.map((r, i) => `<div class="report-row"><span>${f_esc(r.label)} <span class="muted">· ${f_esc(r.count)}</span>${r.extraHtml || ''}</span>${(r.lines.length || (r.groups && r.groups.some((g) => g.lines.length)) || (r.split && r.split.items.length)) ? `<button type="button" class="btn small" data-report-tips="${i}">详情</button>` : ''}</div>`).join('')}</div>`;
     for (const [i, row] of rows.entries()) {
       host.querySelector(`[data-report-tips="${i}"]`)?.addEventListener('click', () => f_openDevChangesTips(row));
     }
@@ -4724,7 +4827,11 @@ function f_openDevChangesTips(row) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-wrap confirm-wrap case-tips-overlay';
   const f_decorate = (escaped) => escaped.replace(/(⚠ (?:非外部接口定义|外部接口变更))/g, '<span class="case-tips-flag">$1</span>');
-  const noticeHtml = row.notice ? `<div class="case-tips-warn">⚠ ${f_esc(row.notice)}</div>` : '';
+  // 顶部说明（BUG-20261124-001）：notices 为分段说明时每段独立成节点（便于逐段翻译），
+  // 否则沿用单句 notice
+  const noticeHtml = row.notices?.length
+    ? `<div class="case-tips-warn">⚠ ${row.notices.map((s) => `<span>${f_esc(s)}</span>`).join(' ')}</div>`
+    : (row.notice ? `<div class="case-tips-warn">⚠ ${f_esc(row.notice)}</div>` : '');
   // git diff 配色（用户口径）：行级 +/− 用 --dv-add-*/--dv-del-* 既有 diff 色板；组计数与文件
   // +N −M 计数按 新增绿(ok) / 修改橙(inprogress) / 删除红(warn) 标识（标题前缀定色）
   const f_groupTone = (title) => (/^新增/.test(title) ? 'ok' : (/^(修改|变更)/.test(title) ? 'mid' : (/^(删除|移除)/.test(title) ? 'warn' : '')));

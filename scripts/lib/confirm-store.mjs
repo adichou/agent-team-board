@@ -15,6 +15,7 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { StringDecoder } from 'node:string_decoder';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { spawn, spawnSync } = liteChildProcess;
 import {
@@ -161,13 +162,110 @@ export function i_declareCommitConfirm(dataDir, { run, batch, autoCommit, projec
 // 同步版：CLI / 直连调用方语义（服务端 HTTP 路径已改用异步版，见 runProjectTestsAsync）。
 // BUG-20260918-004：默认超时统一为 60 分钟口径（原 600 秒，长套件被确定性 SIGKILL）。
 
+// ---------- REQ-20261101-001 测试用例进度：用例行识别与累计（执行器的只读旁路） ----------
+// 测试输出里的用例行识别（TAP 13：`ok N - 名称` / `not ok N - 名称`，含缩进的
+// 嵌套子测试行）。只读旁路：不命中的行（TAP 版本 / 计划 / 汇总 / 日志 / lint 文本等）一律忽略，
+// 不产生任何用例；spec 等非 TAP 报告器的输出自然落空（页面不显示假用例）。
+const TEST_POINT_RE = /^\s*(not )?ok (\d+) - (.*)$/;
+// 失败用例诊断块（YAML）的起止标记行：块内是错误详情与堆栈，文本形似用例行也不是用例
+const TAP_BLOCK_RE = /^(\s*)(---|\.\.\.)\s*$/;
+// node 测试运行器会把用例名里的 # 转义成 \#；显示时还原成测试本来的名称
+const TAP_ESCAPED_HASH_RE = /\\#/g;
+// 终端颜色转义（个别报告器在管道下仍可能输出）：识别前剥掉，避免污染用例名
+const ANSI_COLOR_RE = /\x1b\[[0-9;]*m/g;
+// 进度数据上限（防整包失败时核验账本与轮询响应膨胀）：保留的失败用例名条数、单条用例名长度
+const TEST_CASE_FAILURES_MAX = 100;
+const TEST_CASE_NAME_MAX_CHARS = 300;
+
+// REQ-20261101-001 用例进度累计器（测试执行器内部）：stdout / stderr 各自缓冲半行（跨 chunk
+// 的半行、被截断的多字节字符由 StringDecoder 拼回），逐行识别用例并累计通过 / 失败 / 失败
+// 用例名；每识别一条经 onTestCase({ name, ok, seq }) 回调一次（seq = 第几条用例）。
+// 计数口径与输出流的用例行一致：`ok` 行（含 # SKIP / # TODO 指令，指令原文留在名称里）计入
+// 通过，`not ok` 行计入失败——分组（suite）自身的结论行也照输出原样计数。进度只做展示：
+// 解析异常或回调抛错即放弃进度，绝不影响测试子进程执行与退出码判定。
+function f_createTestCaseTracker(onTestCase) {
+  const counts = { pass: 0, fail: 0, failures: [] };
+  const streams = new Map(); // 流标识 → { decoder, pending, blockIndent, afterFail }
+  let reporting = true;
+  let broken = false;
+  const f_report = (ok, name) => {
+    if (ok) counts.pass += 1;
+    else {
+      counts.fail += 1;
+      if (counts.failures.length < TEST_CASE_FAILURES_MAX) counts.failures.push(name);
+    }
+    if (!reporting || typeof onTestCase !== 'function') return;
+    try {
+      onTestCase({ name, ok, seq: counts.pass + counts.fail });
+    } catch (error) {
+      reporting = false; // 回调失败只停止上报；计数与返回值照常
+      console.warn('用例进度回调执行失败（不影响测试执行与退出码判定），已停止进度上报', error);
+    }
+  };
+  const f_line = (stream, line) => {
+    const text = line.replace(ANSI_COLOR_RE, '');
+    const block = TAP_BLOCK_RE.exec(text);
+    if (block) {
+      // 失败用例行之后紧跟的 `---` 打开诊断块（记下缩进），同缩进的 `...` 关闭；块内更深的
+      // 标记与文本属于错误详情本身。只在失败行之后认开块：测试自己打印的 `---` 不会误开
+      if (block[2] === '---' && stream.blockIndent == null && stream.afterFail) stream.blockIndent = block[1].length;
+      else if (block[2] === '...' && stream.blockIndent === block[1].length) stream.blockIndent = null;
+      return;
+    }
+    if (stream.blockIndent != null) return;
+    stream.afterFail = false;
+    const m = TEST_POINT_RE.exec(text);
+    if (!m) return;
+    stream.afterFail = Boolean(m[1]);
+    const name = m[3].trim().replace(TAP_ESCAPED_HASH_RE, '#');
+    f_report(!m[1], name ? [...name].slice(0, TEST_CASE_NAME_MAX_CHARS).join('') : `#${m[2]}`);
+  };
+  const f_giveUp = (error) => {
+    broken = true;
+    console.warn('测试用例进度解析失败（不影响测试执行与退出码判定），已放弃进度', error);
+  };
+  return {
+    // 喂一块输出：按换行切出完整行逐行识别，半行留到下一块
+    feed(key, chunk) {
+      if (broken) return;
+      try {
+        let stream = streams.get(key);
+        if (!stream) {
+          stream = { decoder: new StringDecoder('utf8'), pending: '', blockIndent: null, afterFail: false };
+          streams.set(key, stream);
+        }
+        const lines = `${stream.pending}${stream.decoder.write(chunk)}`.split('\n');
+        stream.pending = lines.pop();
+        for (const line of lines) f_line(stream, line.replace(/\r$/, ''));
+      } catch (error) { f_giveUp(error); }
+    },
+    // 进程结束时各流可能还留着没有换行结尾的最后一行：一并识别
+    flush() {
+      if (broken) return;
+      try {
+        for (const stream of streams.values()) {
+          const rest = `${stream.pending}${stream.decoder.end()}`.replace(/\r$/, '');
+          stream.pending = '';
+          if (rest.trim()) f_line(stream, rest);
+        }
+      } catch (error) { f_giveUp(error); }
+    },
+    // 用例汇总（随核验结论落账）；解析中途失败时不给半截数据
+    summary() {
+      if (broken) return undefined;
+      return { total: counts.pass + counts.fail, pass: counts.pass, fail: counts.fail, failures: [...counts.failures] };
+    },
+  };
+}
 
 // BUG-20260915-008 异步版：spawn 不阻塞事件循环（同步版会把整个服务冻结到测试结束，
 // 本项目全量约 4 分钟，面板轮询/操作全部停摆）。结果口径与同步版完全一致；
 // onSpawn(child) 供调用方持有子进程（优雅关停时终止，防孤儿测试进程）。
 // BUG-20260918-004：默认超时统一为 60 分钟口径（原 600 秒；服务端总是注入 testRunner，
 // 本默认值保护未注入的调用方——CLI / 直连 / 未来新增）。
-export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, onSpawn } = {}) {
+// REQ-20261101-001：新增可选 onTestCase({ name, ok, seq })——每识别一条 TAP 用例行回调一次
+// （只读旁路，不传则不回调）；测试实际跑过时结果带 cases（用例汇总），未运行 / 解析失败时缺省。
+export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, onSpawn, onTestCase } = {}) {
   let pkg = null;
   try {
     pkg = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
@@ -205,6 +303,9 @@ export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, o
     let timedOut = false;
     let timer = null;
     const tail = () => `${out}\n${errOut}`.trim().split('\n').slice(-15).join('\n').slice(0, 2000);
+    // REQ-20261101-001：用例进度只读旁路——输出照旧全量攒内存（tail 证据链不变），顺带识别
+    // TAP 用例行：运行中经 onTestCase 逐条上报，结束时以 cases 汇总随结果返回。
+    const cases = f_createTestCaseTracker(onTestCase);
     if (Number(timeoutMs) > 0) {
       timer = setTimeout(() => {
         timedOut = true;
@@ -212,8 +313,8 @@ export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, o
       }, timeoutMs);
       if (typeof timer.unref === 'function') timer.unref();
     }
-    child.stdout.on('data', (c) => { out += c; });
-    child.stderr.on('data', (c) => { errOut += c; });
+    child.stdout.on('data', (c) => { out += c; cases.feed('stdout', c); });
+    child.stderr.on('data', (c) => { errOut += c; cases.feed('stderr', c); });
     child.on('error', (e) => {
       if (timer) clearTimeout(timer);
       resolve({ cmd: 'npm test', exitCode: null, ok: false, error: String(e.message || e), tail: tail() || null });
@@ -221,12 +322,14 @@ export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, o
     // exit（非 close）：进程退出即结算，不被孤儿孙进程持有的 stdio 管道拖住
     child.on('exit', (code) => {
       if (timer) clearTimeout(timer);
+      cases.flush();
       resolve({
         cmd: 'npm test',
         exitCode: code,
         ok: code === 0 && !timedOut,
         timedOut: timedOut ? true : undefined,
         tail: tail() || null,
+        cases: cases.summary(),
       });
     });
   });

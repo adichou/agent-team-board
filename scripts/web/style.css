@@ -3700,6 +3700,28 @@ dl.bld-beta-facts dd { margin: 0; }
 .confirm-task .task-stage.cur { color: var(--primary); font-weight: 600; }
 .confirm-task .task-stage.todo { color: var(--muted); opacity: 0.7; }
 .confirm-task .task-elapsed { color: var(--primary); white-space: nowrap; }
+/* REQ-20261101-001 测试用例进度（运行中卡片 / 侧拉面板任务区）与完成后的用例汇总（卡片「最近
+   核验」行下方 / 面板「测试输出」折叠区上方）：计数行 + 用例行（✓ 通过 / ✗ 失败，失败行警示色）。
+   颜色全部走主题变量，深浅色随 prefers-color-scheme 自动适配；用例行超过 8 条时列表内部滚动 */
+.test-progress {
+  flex-basis: 100%; min-width: 0; overflow: hidden;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--panel);
+}
+.tp-count, .ts-count { margin: 0; font-size: 12px; color: var(--text); }
+.tp-count { padding: 4px 8px; background: var(--bg-inset, rgba(127, 127, 127, 0.12)); }
+.tc-label { margin-right: 4px; }
+.tc-pass { color: var(--ok-text); font-weight: 600; }
+.tc-fail { color: var(--warn); font-weight: 600; }
+.tp-list {
+  max-height: 188px; overflow-y: auto; padding: 2px 0;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px;
+}
+.tp-row { display: flex; align-items: baseline; gap: 6px; padding: 2px 8px; }
+.tp-row .tp-mark { flex: none; width: 1em; color: var(--ok-text); }
+.tp-row .tp-name { min-width: 0; word-break: break-all; background: none; padding: 0; border-radius: 0; font: inherit; }
+.tp-row.fail .tp-mark, .tp-row.fail .tp-name { color: var(--warn); font-weight: 600; }
+.test-summary { display: grid; gap: 2px; margin: 0; }
+.test-summary .ts-more { margin: 0; padding-left: 22px; font-size: 12px; color: var(--muted); }
 .confirm-acts { display: flex; gap: 6px; flex-wrap: wrap; }
 /* BUG-20260920-003 分析确认续跑提示词卡（确认成功后常驻：排队结果 + 复制结果 + 粘贴发送引导 +
    完整提示词文本与重试入口；失败态换警示色，不遮挡上方作答区） */
@@ -4342,6 +4364,9 @@ dl.bld-beta-facts dd { margin: 0; }
 .report-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--border); }
 .report-row:last-child { border-bottom: 0; }
 .report-row .muted { font-weight: 400; }
+/* BUG-20261124-001 测试用例变更行：「无法准确区分 AI 开发后变更」等可信度说明用 warn 文字色
+  （同 .notice.warn），与次级灰的文件计数 / 用例总数、主文本色的开发变更计数区分 */
+.report-row .report-unknown { color: var(--warn); }
 .report-block > .block-body .md h2 { font-size: 12.5px; font-weight: 600; margin: 14px 0 6px;
   color: var(--muted); letter-spacing: .02em; }
 .report-block > .block-body .md h2:first-child { margin-top: 0; }

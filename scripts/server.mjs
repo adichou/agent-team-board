@@ -3207,10 +3207,65 @@ function f_confirmTaskView(task) {
     error: task.error || null,
     reason: task.reason || null,
     elapsedMs: Number.isFinite(startedMs) ? Math.max(0, Date.now() - startedMs) : null,
+    // REQ-20261101-001：测试用例进度（{ seq, pass, fail, recent }）；没识别到用例 / 旧任务为 null
+    testProgress: task.testProgress || null,
   };
 }
 
 const CONFIRM_TASK_ACTION_LABEL = { verify: '重新核验', continue: '确认并继续' };
+
+// REQ-20261101-001 测试用例进度落任务账本的节流间隔
+const CONFIRM_TEST_PROGRESS_FLUSH_MS = 500;
+// REQ-20261101-001 进度里保留的最近用例行数（页面「最近用例」列表的数据源）
+const CONFIRM_TEST_PROGRESS_RECENT_MAX = 8;
+
+// REQ-20261101-001 测试用例进度（只读旁路）：测试执行器每识别一条 TAP 用例行回调一次
+// onTestCase，这里累计「通过 / 失败计数 + 最近几条用例」并经 touch 落任务账本，供既有任务
+// 轮询透到卡片与侧拉面板。tasks.json 是整文件原子写、node --test 全量上千行，因此节流：
+// 首条用例立即落账（页面尽早看到进度开始），其后每 ≥500ms 落一次；任务终态由 finalize 并入
+// 同一次 touch 写入终值。写盘失败只放弃进度（不影响测试执行与任务终态）；过期写回守卫沿用
+// touch 自身口径——任务已不是本任务或已离开 running 时只更新内存，进度不会复活任务。
+function f_confirmTestProgress(touch) {
+  const progress = { seq: 0, pass: 0, fail: 0, recent: [] };
+  let pending = false; // 有尚未落账的增量
+  let timer = null;
+  let closed = false; // 任务已终态或进度已放弃：之后的回调一律忽略
+  let failed = false; // 进度写盘失败过：终态写入不再夹带进度，落账语义回到没有进度时的样子
+  const f_snapshot = () => ({ seq: progress.seq, pass: progress.pass, fail: progress.fail, recent: progress.recent.map((c) => ({ name: c.name, ok: c.ok })) });
+  const f_flush = () => {
+    timer = null;
+    if (!pending) return;
+    pending = false;
+    try {
+      touch({ testProgress: f_snapshot() });
+    } catch (error) {
+      closed = true;
+      failed = true;
+      console.warn('测试用例进度落账失败（不影响测试执行与任务终态），已放弃进度', error);
+    }
+  };
+  return {
+    onTestCase({ name, ok }) {
+      if (closed) return;
+      progress.seq += 1;
+      if (ok) progress.pass += 1;
+      else progress.fail += 1;
+      progress.recent.push({ name, ok });
+      if (progress.recent.length > CONFIRM_TEST_PROGRESS_RECENT_MAX) progress.recent.shift();
+      pending = true;
+      if (timer != null) return;
+      if (progress.seq === 1) { f_flush(); return; }
+      timer = setTimeout(f_flush, CONFIRM_TEST_PROGRESS_FLUSH_MS);
+      if (typeof timer.unref === 'function') timer.unref();
+    },
+    // 终态补丁：清掉未触发的节流定时器，把已见进度随终态一次写入（没有进度或已放弃则为空）
+    finalize() {
+      closed = true;
+      if (timer != null) { clearTimeout(timer); timer = null; }
+      return progress.seq && !failed ? { testProgress: f_snapshot() } : {};
+    },
+  };
+}
 
 // 启动核验/确认任务：互斥冲突返回 { conflict, task }；成功落账本并立即返回（不等待完成）
 function f_startConfirmTask({ dataDir, root, itemId, action, params }) {
@@ -3252,6 +3307,7 @@ function f_startConfirmTask({ dataDir, root, itemId, action, params }) {
     i_saveConfirmTask(dataDir, task);
   };
   // 异步执行（不 await）：结果 / 异常 / 阶段推进全部落任务账本，前端轮询回填
+  const testProgress = f_confirmTestProgress(touch);
   void (async () => {
     try {
       const testRunner = (projectRoot) => i_runProjectTestsAsync(projectRoot, {
@@ -3260,6 +3316,8 @@ function f_startConfirmTask({ dataDir, root, itemId, action, params }) {
           confirmTaskChildren.add(child);
           child.on('exit', () => confirmTaskChildren.delete(child));
         },
+        // REQ-20261101-001：测试用例逐条上报（节流落任务账本 testProgress）
+        onTestCase: testProgress.onTestCase,
       });
       const onStage = (stage) => touch({ stage });
       let r;
@@ -3283,9 +3341,9 @@ function f_startConfirmTask({ dataDir, root, itemId, action, params }) {
           } catch (error) { console.warn(`确认后队列恢复跳过（批次已删除/终止，占用已在终止时释放，不阻断）：${error && error.message ? error.message : error}`); }
         }
       }
-      touch({ status: 'done', stage: 'done', finishedAt: new Date().toISOString(), result: r });
+      touch({ status: 'done', stage: 'done', finishedAt: new Date().toISOString(), result: r, ...testProgress.finalize() });
     } catch (e) {
-      touch({ status: 'failed', stage: null, finishedAt: new Date().toISOString(), error: String(e.message || e).slice(0, 400) });
+      touch({ status: 'failed', stage: null, finishedAt: new Date().toISOString(), error: String(e.message || e).slice(0, 400), ...testProgress.finalize() });
     }
   })();
   return { conflict: false, task };
