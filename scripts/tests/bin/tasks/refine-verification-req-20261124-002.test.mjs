@@ -438,6 +438,69 @@ test('SC-16 无红灯声明保留人工计划决策', async function testNoRedDe
   assert.match(check.out, /仅修测试装配，没有生产行为变化/, 'check 应显示声明原因');
   assert.match(records.out, /仅修测试装配，没有生产行为变化/, 'records 应显示声明原因');
 });
+
+/**
+ * 场景：SC-30 无红灯文本回执提示待人工核对，经真实 CLI 提交且不带 --json。
+ * 输入：【文件】零引用、accepted 条目、开启自动计划；【命令】无红灯声明及具体原因。
+ * 预期：终端明确提示未自动计划与待人工核对，回执和运行留存声明，条目仍为 accepted。
+ * 单号：REQ-20261124-002。
+ */
+test('SC-30 无红灯文本回执提示待人工核对', async function testNoRedTextReceipt(t) {
+  // 输入：无引用的在途运行，经文本模式提交声明。
+  const { agent, run } = await f_setup(t, { refs: '' });
+  const reason = '仅修测试装配，没有生产行为变化';
+  assert.equal(f_state().status, 'accepted', '回执前条目应为 accepted');
+  assert.notEqual(f_ledger(run.runId).phase, 'done', '提交前运行尚未完成');
+  const result = await agent.run(['refine', 'done', run.runId, '--summary', '文本模式无红灯声明', '--no-red-tests', '--reason', reason]);
+
+  // 预期 1：终端文字明确说明人工核对要求，最后一行仍是可追溯回执。
+  assert.equal(result.code, 0, `文本模式无红灯回执应成功：${result.err}`);
+  assert.match(result.out, /^\s*未自动转入计划，待人工核对（本单声明没有红灯用例）$/m, '终端应完整显示无红灯声明的未计划与待人工核对提示');
+  const receipt = JSON.parse(result.out.trim().split('\n').at(-1));
+  assert.equal(receipt.itemId, f_ID, '文本回执末行应保留本条目编号');
+  assert.equal(receipt.noRedTests, true, '文本回执末行应保留无红灯声明');
+  assert.equal(receipt.reason, reason, '文本回执末行应保留原始原因');
+
+  // 预期 2：独立落盘事实与文本一致，声明不能触发自动计划。
+  const persisted = f_ledger(run.runId);
+  assert.equal(persisted.phase, 'done', '文本回执通过后运行应记为 done');
+  assert.equal(persisted.noRedTests, true, '运行账本应保存无红灯声明');
+  assert.equal(persisted.reason, reason, '运行账本应保存具体声明原因');
+  assert.equal(persisted.autoPlan.transitioned, false, '无红灯声明不得自动流转到计划');
+  assert.equal(f_state().status, 'accepted', '文本回执后条目仍应为 accepted');
+});
+
+/**
+ * 场景：SC-31 无红灯文本核对显示原因且只读，经真实 CLI 核对且不带 --json。
+ * 输入：【文件】已有真实无红灯回执的运行；【命令】连续两次 refine check。
+ * 预期：终端显示条目、声明原因及待人工核对提示；重复核对不修改运行与条目状态。
+ * 单号：REQ-20261124-002。
+ */
+test('SC-31 无红灯文本核对显示原因且只读', async function testNoRedTextCheck(t) {
+  // 输入：先经真实回执建立声明，保存独立状态基线。
+  const { agent, run } = await f_setup(t, { refs: '' });
+  const reason = '仅修测试装配，没有生产行为变化';
+  assert.equal(f_state().status, 'accepted', '声明回执前条目应为 accepted');
+  const completed = await agent.run(['refine', 'done', run.runId, '--summary', '准备文本核对', '--no-red-tests', '--reason', reason]);
+  assert.equal(completed.code, 0, `准备无红灯回执应成功：${completed.err}`);
+  const beforeRun = f_ledger(run.runId);
+  const beforeState = f_state();
+  assert.equal(beforeRun.phase, 'done', '文本核对基线必须是真实完成的运行');
+  assert.equal(beforeState.status, 'accepted', '文本核对前条目应停留在 accepted');
+
+  const first = await agent.run(['refine', 'check']);
+  const second = await agent.run(['refine', 'check']);
+
+  // 预期 1：文本核对包含本条目的声明原因和人工核对要求，两次结果一致。
+  assert.equal(first.code, 0, `第一次文本核对应成功：${first.err}`);
+  assert.equal(second.code, 0, `第二次文本核对应成功：${second.err}`);
+  assert.ok(first.out.split('\n').some(line => line.trim() === `${f_ID} 无红灯声明：${reason}（待人工核对）`), '文本核对应在同一行显示条目编号、完整原因和待人工核对提示');
+  assert.equal(second.out, first.out, '重复文本核对的输出应一致');
+
+  // 预期 2：查询没有修改运行账本、条目状态或触发自动计划。
+  assert.deepEqual(f_ledger(run.runId), beforeRun, '两次文本核对不得改写运行账本');
+  assert.deepEqual(f_state(), beforeState, '两次文本核对不得改写条目状态文件');
+});
 /**
  * 场景：SC-17 新批次真实提示词告诉执行者只登记红灯。
  * 输入：【文件】有 litenvi 的 accepted 条目；【命令】refine create。
