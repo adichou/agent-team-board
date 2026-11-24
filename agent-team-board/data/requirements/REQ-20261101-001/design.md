@@ -130,6 +130,8 @@
 
 本单开始前，`scripts/web/app.js`、`scripts/web/i18n.js`、`scripts/web/style.css` 已经有 BUG-20261124-001（run-20261124-498 中断后留在工作区）未提交的改动；本单也必须改这三个文件。按系统规则，这种「开始前已改、本单又动过」的文件不会被自动提交，而是列为「待人工核对」，本单另外 4 个源码文件（`confirm-store.mjs`、`server.mjs`、`confirm-states.mjs`、`actions/app.mjs`）也会一起暂扣，只有条目文档会自动提交。需要人工在「待人工确认」里核对后处理。
 
+回执后的实际情况（2026-11-24 19:03）与上面一致：文档已提交（`3e713d82`），源码未提交。另外有一点系统规则覆盖不到、需要人工留意：**被暂扣的路径里有 3 个测试文件不是本单的**——`skill-eslint-wording-req-20261116-002.test.mjs`、`coverage-report-date-req-20261110-001.test.mjs`、`confirm-scoped-tests-req-20261110-002.test.mjs`。它们是本单运行期间其他会话新建或改写的，本单没有碰过；系统按「预留时快照 → 现在」的差异归因，分不出是谁改的，就一起暂扣了（只是暂扣，没有提交）。处理「待人工确认」时请不要把它们算作本单的测试，详见 [test-report.md](./test-report.md) 的「回执后的实际结果」。
+
 本单在这三个文件里的改动位置如下，其余改动不是本单的：
 
 - `app.js`：新增的 `f_confirmTestCaseRowsHtml`、`f_confirmTestCountHtml`、`f_confirmTestProgressHtml`、`f_confirmTestSummaryHtml` 四个函数，以及 `f_confirmTaskHtml`、`f_confirmCardHtml`、`f_renderConfirmForm` 里各一两行调用。

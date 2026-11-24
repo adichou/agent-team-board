@@ -88,3 +88,17 @@
 ### 收口时请留意
 
 `scripts/web/app.js`、`scripts/web/i18n.js`、`scripts/web/style.css` 在本单开始前已经有 BUG-20261124-001 的未提交改动，本单也改了这三个文件。系统会把它们列为「待人工核对」而不自动提交，本单另外 4 个源码文件（`confirm-store.mjs`、`server.mjs`、`confirm-states.mjs`、`actions/app.mjs`）也会一起暂扣，只有条目文档会自动提交。需要人工在「待人工确认」里核对后处理。本单在这三个文件里具体改了哪里，见 [design.md](./design.md) 的「实施记录」。
+
+### 回执后的实际结果（2026-11-24 19:03 补记）
+
+系统已自动提交 1 组文档：`3e713d82`（`doc: 测试运行中需要显示出具体的测试用例 REQ-20261101-001`）。源码一组都没有提交：三个混合文件被列为「待人工核对」，另有 7 个路径被暂扣，条目因此挂在「待人工确认」。
+
+**暂扣的 7 个路径里有 3 个不是本单的，请不要随本单补交：**
+
+- `scripts/tests/bin/commands/skill-eslint-wording-req-20261116-002.test.mjs`
+- `scripts/tests/ui/requirements/coverage-report-date-req-20261110-001.test.mjs`
+- `scripts/tests/ui/tasks/confirm-scoped-tests-req-20261110-002.test.mjs`
+
+这三个是本单运行期间其他会话（对应条目的分析阶段）新建或改写的红灯用例，本单没有碰过它们。系统的归因办法是比对「预留时的工作区快照」和现在的差异，分不出是谁改的，所以把它们算进了本单的 test 组。它们只是被暂扣，没有被提交。建议先按各自的条目处理这三个文件，再来处理本单的「待人工确认」。
+
+本单真正需要补交的源码是 4 个文件：`scripts/lib/confirm-store.mjs`、`scripts/server.mjs`、`scripts/lib/confirm-states.mjs`、`scripts/web/actions/app.mjs`，再加上前面三个混合文件里属于本单的那部分改动。
