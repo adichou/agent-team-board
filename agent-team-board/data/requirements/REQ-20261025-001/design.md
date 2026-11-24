@@ -45,3 +45,63 @@
   1. action-network-req-20261007-001.test.mjs：合同断言仍钉 action.test.mjs 旧内联 `'--require', networkGuard`，而装配已迁至 lib/test-case-spawn.mjs（BUG-20261024-001 提交 eefab17 重构）——已登记 BUG-20261027-003。
   2. bug-20260922-004.test.mjs S1：双服务夹具期望新进程启动即把遗留 running 任务标 interrupted，与 BUG-20261023-001 修复（1be307f）引入的属主存活核对语义冲突——归 BUG-20261027-001（确认任务重启标记）域对齐。
 - **收口口径待人工决策**：本单验收第 7 条要求「黑盒及全量测试通过」；黑盒已全绿，全量红灯均在本单范围外。是否按「黑盒全绿 + 全量 450/452（2 红他单域既有）」report 收口，或待 BUG-20261027-003 / BUG-20261027-001 域修复后全量真绿再收口，已 `hold declare` 待人工裁定（REQ-20261011-007 流程）。report 未执行，覆盖率未声明。
+
+
+## 2026-11-24 本轮分析交接
+
+原方案中的 process 后端、blackbox 目录与迁移账本是历史实施记录。当前以现役 `scripts/tests/ui/`、`scripts/tests/lib/lite-board.mjs` 和现有 litenvi-node 装配为准，不恢复退役模块。本轮没有新增的用户行为规格，因而不生成伪红灯、不改已有用例或生产实现。复核重点是 25 个映射文件当前规模、真实页面测试结果以及历史和当前范围的区别。
+
+依赖复用项目既有 `litenvi-node: file:../litenvi-node` 和 Playwright，没有新增库，也不需要新增许可证记录。初始 `npm run lint` 退出 0。关联范围为 test-cases.md 当前清单的 25 个文件，实际命令为 `node --test` 后顺序传入清单内所有路径；完整本地原始日志在 `/tmp/req-20261025-001-refine-tests.log`。本轮结果附在本节末尾，不写 test-report.md、不覆盖历史报告，也不把本轮抽验与历史全量结论混同。
+
+
+### 本轮真实验证结果
+
+25 个映射文件的执行退出码为 1：实际展开 342 例，338 通过、4 失败，无取消/跳过/待办。静态 test() 注册表达式有 339 个，参数化注册展开后的执行数与表达式数不同；总数以实际运行结果 342 为准。没有测量覆盖率，也没有运行全项目测试。
+
+| 失败用例与实际方法 | 文件 | 本轮观察 | 处理边界 |
+| --- | --- | --- | --- |
+| SC-CMD-09 / test_SC_CMD_09_终端命令禁用与serve影响提示 | scripts/tests/ui/commands/commands.test.mjs | 预期无 cli install，页面实际有 1 项 | 后续终端命令规格域冲突待归属核实，不改断言掩盖 |
+| SC-CONFIRM-11 / test_SC_CONFIRM_11_六十秒超时释放忙态 | scripts/tests/ui/tasks/confirms.test.mjs | 快进后预期超时提示，实际为空 | 调度已确认由 REQ-20261102-001 执行者修订/承接，不并行写共享文件 |
+| SC-CONFIRM-19 / test_SC_CONFIRM_19_测试失败时继续被拒绝 | scripts/tests/ui/tasks/confirms.test.mjs | 预期 waiting，实际 resolved | 核验涉及用例范围已变化，需由相应规格条目核对，本单不修改 |
+| SC-CONFIRM-33 / test_SC_CONFIRM_33_核验无涉及用例按_skipped_跳过 | scripts/tests/ui/tasks/confirms.test.mjs | 预期无涉及用例原因，实际为无 package.json | 记录输入与原因差异，归属待确认，不改断言 |
+
+这些是现役历史承接集合的真实失败，不是本单新增迁移行为的红灯。没有新增产品功能、没有新待实现行为，不把上述红灯挪作本单新增验收用例；按 skill 的 --no-red-tests 途径声明，由人工核对，不声称开发可直接收口。测试文件未修改，输入和断言保持本轮领取时版本。复核期间其他子代理可能修订各自条目所属测试，以上结果仅代表本轮测试启动时的快照。
+
+执行命令的完整路径参数来自 test-cases.md 的25文件清单，具体为 `node --test scripts/tests/ui/build/{build-answer,build-docs,build-edit,build-log,build-publish,build-rich,build-workflows}.test.mjs scripts/tests/ui/commands/commands.test.mjs scripts/tests/ui/project/project.test.mjs scripts/tests/ui/requirements/{requirements-batch,requirements-create,requirements-detail,requirements-edit,requirements-holds,requirements-lifecycle,requirements-list,requirements-policy,requirements-races,requirements-rich,requirements-tasks,requirements-transitions}.test.mjs scripts/tests/ui/setting/settings.test.mjs scripts/tests/ui/tasks/{confirms,dispatch,tasks}.test.mjs`（花括号由 Bash 展开）。
+
+## 2026-11-24 开发轮验证记录（未 report）
+
+本节记录 2026-11-24 开发轮（owner zcode-web-actions-migration，23:07 认领）的验证结果和没有执行 report 的原因。本轮没有新增或修改任何用例，也没有改生产实现，只做验证。
+
+### 验证结果
+
+- **lint**：`npm run lint`（全仓 `eslint . --max-warnings 0`）退出码 0。
+- **本单关联用例**：`node --test` 传入上面 25 文件清单，退出码 1。实际展开 342 例，340 通过、2 失败，无取消、跳过、待办。原始日志在本地 `/tmp/req-20261025-001-scope-run.log`。
+- 完善轮记录的 4 条失败里，SC-CONFIRM-19、SC-CONFIRM-33 在工作区已转绿；剩下 2 条见下表。两条都在被其他条目改过但尚未提交的文件里，用例本身位于他单在途改动的代码块内。
+
+| 用例 | 文件 | 直接原因 | 归属 |
+| --- | --- | --- | --- |
+| SC-CMD-09 终端命令禁用与serve影响提示 | `scripts/tests/ui/commands/commands.test.mjs` | 用例已改成断言 `cli install` 等命令从目录退场，页面上该命令仍在 | REQ-20261116-001 的未提交用例改动。该单当前是已接受，产品侧改动不在工作区 |
+| SC-CONFIRM-11 六十秒超时释放忙态 | `scripts/tests/ui/tasks/confirms.test.mjs` | 用例已改成用 page.clock 假时钟快进 60 秒触发超时，快进后提示文案为空 | REQ-20261102-001 的未提交改动（用例，以及同单号的 `lite-board.mjs`、`browser-signals.mjs`）。单独跑该文件、只跑该用例两次，共 3 次都失败，是确定性失败 |
+
+- **对照验证**：在只含已提交代码的临时检出（HEAD 4a125d15）里运行这两个文件的已提交版本，44 例中 42 通过、2 失败（SC-CONFIRM-19、SC-CONFIRM-33）；SC-CMD-09 和 SC-CONFIRM-11 的已提交版本是通过的。HEAD 上这两条红来自 REQ-20261110-002：它的产品代码已提交，配套的 `confirms.test.mjs` 改动还在工作区没提交。
+
+### 没有执行 report 的原因
+
+系统的收口提交按「认领时的工作区快照」判断哪些文件属于本单。本单的手动认领记录 `agent-team-board/runtime/dispatch/runs/manual-REQ-20261025-001/run.json` 仍是 2026-10-26 那一轮的，本轮认领没有刷新快照。
+
+按 `scripts/lib/git-flow.mjs` 的归因规则做了只读预演（只计算、不提交），两种情形都会把别的条目的在途改动错误地算到本单：
+
+- 按现状 report：系统提交本单 4 个文档，同时把其他条目的 19 个未提交测试文件放进本单的 test 组提交。
+- 把快照当作刚刷新：test 组为 0，但这 19 个文件被判为本单的「撤单重排遗留」而暂扣，收口挂起为「待人工确认提交」，并暂停整个项目的开发认领。
+
+所以没有执行 report，并在看板声明了待人工决策。要走 report 收口，需要工作区里不再有其他条目未提交的测试文件，或先修复收口归因的缺陷（已登记 BUG-20261124-004）。
+
+### 人工决策与收口方式
+
+2026-11-24 23:31 人工在看板答复了第 2 轮的两个问题并复工，条目随后重新认领，回到开发中：
+
+- 测试结论：同意按上面的结果如实记录，即本单范围 342 例 340 通过，2 条失败归属其他条目的在途改动。
+- 收口方式：选择不走 report，由人工在看板直接确认完成；条目文档经文档提交通道另行提交。
+
+因此本单没有系统收口提交，test-report.md 没有更新，仍是此前已提交的版本，内容是 2026-10-27 的结论；本轮的验证结果以本节为准。
