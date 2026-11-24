@@ -6,11 +6,14 @@
 // 开发侧确认成功 = 绑定指纹核验 + 授权补交（git-flow.supplementCommitForRun）+ 完整性与测试复验全过
 // → 记录 resolved，调用方（server/CLI）再解除队列暂停（batch.pauseBatch false）恢复派发；
 // 人工确认只解除提交阻塞，不代替需求验收（条目保持 in-progress，done 仍走既有「确认完成」）。
+// REQ-20261110-002：测试复验（重新核验 / 确认并继续）不再跑项目全量 npm test，只运行本单涉及的
+// 测试用例——直连 `node --test <涉及用例文件…>`；没有涉及用例时按 skipped 跳过（见下方
+// f_involvedTestFiles / i_runProjectTestsAsync）。
 // 分析侧确认成功 = 必答齐备 + 版本/文档指纹未过期 → 记录 confirmed，调用方经 refine-store
 // 把答案回传当前条目续跑（重排队首 + retryItems），收尾 done 时随闭环 closed-done。
 // 事实源：<dataDir>/confirms/confirms.json（confirm-states）+ runtime/confirms/confirmations/<ID>.md
 // （人读留痕，BUG-20260918-003 起属应用数据不进 git）。
-// 本模块可 import core / git-flow / confirm-states；不得被 core 反向引用（core 只用 confirm-states）。
+// 本模块可 import core / git-flow / commit-store / confirm-states；不得被 core 反向引用（core 只用 confirm-states）。
 
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
@@ -21,7 +24,8 @@ const { spawn, spawnSync } = liteChildProcess;
 import {
   i_AtbError, i_resolveItemDir, i_readStatus, i_actor,
 } from './core-base.mjs';
-import { i_confirmScopeForRun, i_pathStates, i_supplementCommitForRun } from './git-flow.mjs';
+import { i_confirmScopeForRun, i_itemTouchedPaths, i_pathStates, i_supplementCommitForRun } from './git-flow.mjs';
+import { i_TEST_PATH_PREFIX } from './commit-store.mjs';
 import { i_legacyPaths, i_legacyRecoveryStatus } from './legacy-recovery.mjs';
 import {
   i_readConfirms, i_confirmOf, i_activeConfirmOf, i_saveConfirmRecord, i_archiveConfirmRecord,
@@ -157,11 +161,6 @@ export function i_declareCommitConfirm(dataDir, { run, batch, autoCommit, projec
 
 // ---------- 开发侧：核验 / 保持挂起 / 确认并继续 ----------
 
-// 项目测试运行（补交后验证「测试验证的是提交后的完整内容」）：package.json 有 scripts.test
-// 才运行；无测试脚本按纯文档/无测试口径跳过（不凭空要求）。
-// 同步版：CLI / 直连调用方语义（服务端 HTTP 路径已改用异步版，见 runProjectTestsAsync）。
-// BUG-20260918-004：默认超时统一为 60 分钟口径（原 600 秒，长套件被确定性 SIGKILL）。
-
 // ---------- REQ-20261101-001 测试用例进度：用例行识别与累计（执行器的只读旁路） ----------
 // 测试输出里的用例行识别（TAP 13：`ok N - 名称` / `not ok N - 名称`，含缩进的
 // 嵌套子测试行）。只读旁路：不命中的行（TAP 版本 / 计划 / 汇总 / 日志 / lint 文本等）一律忽略，
@@ -265,21 +264,22 @@ function f_createTestCaseTracker(onTestCase) {
 // 本默认值保护未注入的调用方——CLI / 直连 / 未来新增）。
 // REQ-20261101-001：新增可选 onTestCase({ name, ok, seq })——每识别一条 TAP 用例行回调一次
 // （只读旁路，不传则不回调）；测试实际跑过时结果带 cases（用例汇总），未运行 / 解析失败时缺省。
-export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, onSpawn, onTestCase } = {}) {
-  let pkg = null;
-  try {
-    pkg = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
-  } catch {
-    return Promise.resolve({ skipped: true, reason: '项目无 package.json，无测试脚本可运行' });
-  }
-  const cmd = pkg && pkg.scripts && pkg.scripts.test;
-  if (!cmd) return Promise.resolve({ skipped: true, reason: '项目未配置测试脚本（npm test），按声明的文件范围核验' });
+// REQ-20261110-002：新增 testFiles——调用方算出的本单涉及用例文件（仓库根相对路径）。只运行这些
+// 文件：直连 `node --test <文件…>`，不再执行项目清单里的全量测试脚本（npm test 及其 pretest
+// 附带的全仓 lint 均不参与——lint 属开发阶段门禁）。没有涉及用例（纯文档单、本单未改动任何
+// 测试文件）按 skipped 如实跳过，不凭空要求，也不再看 package.json 有没有测试脚本。
+// 结果口径不变：cmd 记录实际执行的命令，exitCode / ok / tail / skipped 同前。
+export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, onSpawn, onTestCase, testFiles } = {}) {
+  const files = [...new Set((Array.isArray(testFiles) ? testFiles : []).filter((file) => typeof file === 'string' && file))];
+  if (!files.length) return Promise.resolve({ skipped: true, reason: '本单无涉及测试用例，按声明的文件范围核验' });
+  const argv = ['--test', ...files];
+  const cmd = ['node', ...argv].join(' '); // 落账（verify.test.cmd）与失败文案使用的实际命令
   return new Promise((resolve) => {
-    // detached + 进程组：npm 会再派生测试执行器（孙进程），超时须整组终止——只杀 npm
-    // 会留下孤儿测试进程占着 stdio 管道，close 事件等到测试自身结束才触发（假超时）。
-    const child = spawn('npm', ['test', '--silent'], {
+    // detached + 进程组：node --test 会为每个测试文件再派生执行子进程（孙进程），超时须整组
+    // 终止——只杀测试运行器会留下孤儿测试进程占着 stdio 管道，close 事件等到测试自身结束才
+    // 触发（假超时）。
+    const child = spawn('node', argv, {
       cwd: projectRoot,
-      env: { ...process.env, npm_config_progress: 'false', npm_config_loglevel: 'silent' },
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: process.platform !== 'win32',
     });
@@ -317,14 +317,14 @@ export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, o
     child.stderr.on('data', (c) => { errOut += c; cases.feed('stderr', c); });
     child.on('error', (e) => {
       if (timer) clearTimeout(timer);
-      resolve({ cmd: 'npm test', exitCode: null, ok: false, error: String(e.message || e), tail: tail() || null });
+      resolve({ cmd, exitCode: null, ok: false, error: String(e.message || e), tail: tail() || null });
     });
     // exit（非 close）：进程退出即结算，不被孤儿孙进程持有的 stdio 管道拖住
     child.on('exit', (code) => {
       if (timer) clearTimeout(timer);
       cases.flush();
       resolve({
-        cmd: 'npm test',
+        cmd,
         exitCode: code,
         ok: code === 0 && !timedOut,
         timedOut: timedOut ? true : undefined,
@@ -390,6 +390,28 @@ function f_scopeReasons(scope) {
   return reasons;
 }
 
+// REQ-20261110-002 本单涉及测试用例（人工确认测试复验的运行范围，只读）：两路取并集、去重、排序。
+//   1) git 历史路：提交消息含本单编号的提交所触及的文件——自动收口提交、终端人工补交、
+//      确认闭环授权补交的提交消息都含单号，天然命中；
+//   2) 工作区路：仍留在工作区的本单候选路径（候选范围里的本单可归属 + 人工计入的归属待确认
+//      路径；included 为 null 表示未经人工筛选、全部计入）与挂起记录账面（pendingManual、
+//      heldGroups.test）。
+// 只保留测试文件：仓库根相对路径以 i_TEST_PATH_PREFIX 开头（与产品收口分组同口径），且文件当前
+// 仍在工作区——本单后来改名或删除的测试文件已无法运行（node --test 找不到文件会以退出码 1
+// 结束，照带会让确认永远无法通过）。只做查询，不产生任何写入。
+function f_involvedTestFiles(root, rec, scope, included) {
+  const workspace = scope ? [...scope.attributed, ...scope.uncertain] : [];
+  const candidates = new Set([
+    ...i_itemTouchedPaths(root, rec.itemId),
+    ...workspace.filter((x) => !included || included.has(x.path)).map((x) => x.path),
+    ...(rec.pendingManual || []),
+    ...((rec.heldGroups && rec.heldGroups.test) || []),
+  ]);
+  return [...candidates]
+    .filter((p) => typeof p === 'string' && p.startsWith(i_TEST_PATH_PREFIX) && fs.existsSync(path.join(root, p)))
+    .sort();
+}
+
 // 重新核验（人工入口，幂等可重试）：重算候选范围 + 可选跑测试；结果落账本与卡片。
 // 「人工已在终端补交」在此被识别：剩余路径为空且 git 历史含本单号提交即核验通过方向。
 // BUG-20260915-003：重新核验 = 人工重新核对——指纹基线刷新为当前候选内容，其后的确认
@@ -397,6 +419,8 @@ function f_scopeReasons(scope) {
 // BUG-20260915-008：改为 async（测试复验用异步执行器，服务进程事件循环保持响应）；
 // onStage 回调上报阶段（'verify' → 'test'），testRunner 可注入替身（测试/直连调用），
 // 缺省用 runProjectTestsAsync；结果与账本口径与同步版完全一致。
+// REQ-20261110-002：测试复验只跑本单涉及用例（f_involvedTestFiles 现算；候选已清零，所以这里
+// 实际贡献的是 git 历史 + 挂起账面两处），testRunner 签名 (projectRoot, testFiles)。
 export async function i_verifyCommitConfirm(dataDir, itemId, { projectRoot, runTests = false, by = 'human', onStage = null, testRunner = null } = {}) {
   const emit = (stage) => { if (typeof onStage === 'function') { try { onStage(stage); } catch (error) { console.warn(`进度回调 ${stage} 执行失败（不影响核验）`, error); } } };
   emit('verify');
@@ -414,7 +438,8 @@ export async function i_verifyCommitConfirm(dataDir, itemId, { projectRoot, runT
   let test = null;
   if (scope && !paths.length && runTests) {
     emit('test');
-    test = await (testRunner ? testRunner(root) : i_runProjectTestsAsync(root));
+    const testFiles = f_involvedTestFiles(root, rec, scope, null);
+    test = await (testRunner ? testRunner(root, testFiles) : i_runProjectTestsAsync(root, { testFiles }));
     if (!test.skipped && !test.ok) {
       reasons.push(`测试未通过（${test.cmd} 退出码 ${test.exitCode}）：提交后内容验证失败`);
     }
@@ -470,7 +495,8 @@ export function i_keepConfirm(dataDir, itemId, { note = '', by = 'human' } = {})
 //    未携带（CLI / 旧入口）默认只计入已声明 pendingManual/暂扣路径——全局文件不静默并入；
 //    声明/上次核对后新增的归属待确认路径未经核对 → 拦截要求先重新核验（不遗漏文件）；
 // 3) 授权补交：本单可归属 + 已计入的归属待确认路径整文件提交（幂等，不重复提交）；
-// 4) 完整性 + 测试复验：确认范围内路径清零且（有测试脚本时）npm test 通过才放行；
+// 4) 完整性 + 测试复验：确认范围内路径清零且（有涉及用例时）涉及用例运行通过才放行
+//    （REQ-20261110-002：只跑本单涉及用例，不再全量 npm test；无涉及用例按 skipped 跳过）；
 // 5) 全过 → 记录 resolved（补交 hash 落账），返回 batchId 供调用方恢复队列。
 // 任一失败：保持挂起并逐项说明原因（可重新核验 / 修正后重试）。幂等：已 resolved 直接成功返回。
 // BUG-20260922-004 过期写回守卫：await 测试复验期间记录被并发更新（人工经其他入口确认 /
@@ -479,6 +505,8 @@ export function i_keepConfirm(dataDir, itemId, { note = '', by = 'human' } = {})
 // BUG-20260915-008：改为 async（测试复验用异步执行器）+ onStage 阶段回调
 // （'verify' → 'supplement' → 'test' → 'restore'，未走到的阶段不上报）；
 // testRunner 可注入替身，缺省用 runProjectTestsAsync；结果与账本口径与同步版完全一致。
+// REQ-20261110-002：testRunner 签名 (projectRoot, testFiles)，testFiles 为授权补交之后现算的
+// 本单涉及用例文件。
 export async function i_confirmCommitContinue(dataDir, itemId, { projectRoot = null, fingerprint: i_fingerprint = null, note = '', by = 'human', runTests = true, include = null, onStage = null, testRunner = null } = {}) {
   const emit = (stage) => { if (typeof onStage === 'function') { try { onStage(stage); } catch (error) { console.warn(`进度回调 ${stage} 执行失败（不影响确认）`, error); } } };
   const rec = f_requireDevelopWaiting(dataDir, itemId);
@@ -553,7 +581,9 @@ export async function i_confirmCommitContinue(dataDir, itemId, { projectRoot = n
       reasons.push(`仍有 ${left.length} 个确认范围内路径未入库：${shown}${left.length > 5 ? ` 等 ${left.length} 个` : ''}`);
     } else if (runTests) {
       emit('test');
-      test = await (testRunner ? testRunner(root) : i_runProjectTestsAsync(root));
+      // REQ-20261110-002：授权补交之后才算涉及用例——补交提交的消息含单号，其测试文件经 git 历史路并入
+      const testFiles = f_involvedTestFiles(root, rec, after, includeSet);
+      test = await (testRunner ? testRunner(root, testFiles) : i_runProjectTestsAsync(root, { testFiles }));
       if (!test.skipped && !test.ok) {
         reasons.push(`测试未通过（${test.cmd} 退出码 ${test.exitCode}）：提交后内容验证失败`);
       }

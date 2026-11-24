@@ -3310,7 +3310,7 @@ function f_startConfirmTask({ dataDir, root, itemId, action, params }) {
   const testProgress = f_confirmTestProgress(touch);
   void (async () => {
     try {
-      const testRunner = (projectRoot) => i_runProjectTestsAsync(projectRoot, {
+      const testRunner = (projectRoot, testFiles) => i_runProjectTestsAsync(projectRoot, {
         timeoutMs: task.timeoutMs,
         onSpawn: (child) => {
           confirmTaskChildren.add(child);
@@ -3318,6 +3318,9 @@ function f_startConfirmTask({ dataDir, root, itemId, action, params }) {
         },
         // REQ-20261101-001：测试用例逐条上报（节流落任务账本 testProgress）
         onTestCase: testProgress.onTestCase,
+        // REQ-20261110-002：只跑本单涉及用例——确认闭环现算的测试文件列表经 testFiles 透传
+        // （直连 node --test <文件…>，不再执行 npm test 全量；无涉及用例时执行器自行 skipped）
+        testFiles,
       });
       const onStage = (stage) => touch({ stage });
       let r;

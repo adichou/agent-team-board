@@ -1181,6 +1181,29 @@ export function i_itemCommitLog(dataDir, projectRoot, itemId) {
   return [...byHash.values()];
 }
 
+// REQ-20261110-002 条目提交触及的文件（只读）：提交消息（主题或正文）含单号的每个提交，经
+// diff-tree 列出变更文件（仓库根相对路径），去重后排序返回。人工确认提交时的测试复验据此找出
+// 「本单涉及用例」。单号在本地按消息全文比对（不用 log --grep：口径与「git 历史已含该单号」的
+// 幂等判定同源）；只读查询统一带 --no-optional-locks 前缀（f_gitRaw）。非 git / git 命令失败
+// 一律返回空集合，不抛错（调用方最多退化为「无涉及用例、跳过测试」，不阻断确认）。
+// 合并提交 diff-tree 缺省无路径输出（组合差异为空）→ 不贡献文件。
+export function i_itemTouchedPaths(projectRoot, itemId) {
+  const id = String(itemId || '');
+  if (!id || !f_isGitRepo(projectRoot)) return [];
+  // 记录分隔：\x01 打头一条提交（哈希 \0 消息全文）——两个分隔符都不会出现在哈希与消息里
+  const log = f_gitRaw(projectRoot, ['log', '--format=%x01%H%x00%B']);
+  if (log.status !== 0) return [];
+  const paths = new Set();
+  for (const record of String(log.stdout || '').split('\x01').slice(1)) {
+    const at = record.indexOf('\0');
+    if (at <= 0 || !record.slice(at + 1).includes(id)) continue;
+    const tree = f_gitRaw(projectRoot, ['diff-tree', '--no-commit-id', '--name-only', '-r', record.slice(0, at)]);
+    if (tree.status !== 0) continue;
+    for (const p of String(tree.stdout || '').split('\n')) if (p) paths.add(p);
+  }
+  return [...paths].sort();
+}
+
 // 反向：commit（hash 或消息文本）→ 条目。提取消息中的 REQ-/BUG- 单号并核验条目存在。
 export function i_itemOfCommit(dataDir, projectRoot, hashOrText) {
   let text = String(hashOrText || '').trim();
