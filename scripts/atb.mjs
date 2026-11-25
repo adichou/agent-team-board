@@ -72,7 +72,7 @@ const USAGE = `atb —— 智能体团队看板 CLI
   atb migrate                                  旧布局（docs/agent-team-board/）一键迁移到新布局（幂等）
   atb rebuild                                  从 git 历史重建条目状态（clone 后恢复看板；仅 runtime 条目
                                                状态为空时允许；对 git 只读，不产生提交）
-  atb pack <输出目录>                          打包插件分发产物（排除看板数据/AGENTS.md/依赖/桌面链；skills 随包）
+  atb pack <输出目录>                          打包插件分发产物（排除看板数据/AGENTS.md/依赖/桌面链/开发测试 scripts/tests；skills 随包）
   atb new req  <标题> [--desc <描述>] [--accept]  创建需求（缺省状态 submitted；--accept 一步创建并接受）
   atb new bug  <标题> [--desc <描述>] [--accept]  创建 Bug（缺省状态 submitted；--accept 一步创建并接受；
                                                一律独立 Bug，引入来源写 design.md）
@@ -275,10 +275,11 @@ async function f_main() {
 
   // REQ-20260916-007 插件打包：整仓拷贝 + 分发排除（agent-team-board/、AGENTS.md、
   // node_modules/、electron/、output/ 等），skills 完整随包，产物自校验。
+  // REQ-20261104-001：另按插件根相对路径精确排除开发测试目录 scripts/tests/。
   if (cmd === 'pack') {
     const { pos, opts } = f_parseOpts(rest, new Set(['out']));
     if (opts.help || opts.h || !pos[0]) {
-      console.log('用法：atb pack <输出目录>\n整仓拷贝打包插件（排除项目看板数据 agent-team-board/、根 AGENTS.md、node_modules/、electron/、output/、.git、dist、日志；skills 完整随包；产物自校验）。输出目录须为空。');
+      console.log('用法：atb pack <输出目录>\n整仓拷贝打包插件（排除项目看板数据 agent-team-board/、根 AGENTS.md、node_modules/、electron/、output/、.git、dist、日志、开发测试目录 scripts/tests/；skills 完整随包；产物自校验）。输出目录须为空。');
       return;
     }
     const pluginRootHere = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
