@@ -62,8 +62,8 @@ test('Agent 对内存插件树执行打包排除规则', async function test_Age
 /**
  * 场景：Agent 打包当前插件，检查分发内容与技能文件。
  * 输入：【文件】真实插件源码和隔离内存输出目录；【Agent】执行 pack。
- * 预期：输出包含双宿主清单及完整技能文件，英文说明引用英文图片；排除用户数据、依赖、桌面产物、Git 元数据、日志与覆盖率产物。
- * 单号：REQ-20260916-007、BUG-20260928-008、BUG-20260928-009、REQ-20261031-004。
+ * 预期：输出包含双宿主清单及完整技能文件，英文说明引用英文图片；排除用户数据、依赖、桌面产物、Git 元数据、日志、覆盖率产物与开发测试目录 scripts/tests。
+ * 单号：REQ-20260916-007、BUG-20260928-008、BUG-20260928-009、REQ-20261031-004、REQ-20261104-001。
  */
 test('Agent 打包插件并验证分发内容', async function test_Agent_打包插件并验证分发内容(t) {
   // 输入：【文件】真实插件源码和隔离内存输出目录；【Agent】执行 pack。
@@ -72,10 +72,10 @@ test('Agent 打包插件并验证分发内容', async function test_Agent_打包
   const result = await f_agent.run(['pack', f_OUTPUT]);
   assert.equal(result.code, 0, `打包应成功：${result.err || result.out}`);
   assert.match(result.out, /已打包/, '应显示打包成功');
-  for (const name of ['.zcode-plugin/plugin.json', '.codex-plugin/plugin.json', 'scripts/atb.mjs', 'package.json']) {
+  for (const name of ['.zcode-plugin/plugin.json', '.codex-plugin/plugin.json', 'scripts/atb.mjs', 'scripts/lib', 'scripts/web', 'package.json']) {
     assert.equal(liteFs.existsSync(path.join(f_OUTPUT, name)), true, `分发包应包含 ${name}`);
   }
-  for (const name of ['agent-team-board', 'AGENTS.md', 'node_modules', 'electron', 'output', 'dist', 'coverage', '.git']) {
+  for (const name of ['agent-team-board', 'AGENTS.md', 'node_modules', 'electron', 'output', 'dist', 'coverage', '.git', 'scripts/tests']) {
     assert.equal(liteFs.existsSync(path.join(f_OUTPUT, name)), false, `分发包不能包含 ${name}`);
   }
   const sourceSkills = f_files(path.join(f_PLUGIN_ROOT, 'skills')).filter(name => !name.split(path.sep).includes('.git') && !name.endsWith('.log'));
