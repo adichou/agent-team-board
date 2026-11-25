@@ -1,0 +1,304 @@
+// BUG-20261013-001 挂起原因归类与授权补交按 index.lock 失败形态区分：浏览器黑盒用例
+// （lite 链，真实页面 + 生产前后端，环境边界经 litenvi-node：内存 Git 独占索引锁真实复现
+// 残留锁冲突、ps 用户命令替身供服务端持锁进程探测、git 故障注入模拟权限形态报错）。
+// 覆盖面：权限形态归类与如实失败（EXPECT-01）；残留锁归类且归类只读（EXPECT-02）；确认并
+// 继续自动清理残留锁后补交成功并留痕（EXPECT-03）；活动 git 进程持锁不清理不误删（EXPECT-04
+// + EXPECT-05 瞬时回归护栏）；进程探测不可用保守按瞬时且不清理（EXPECT-02 异常 / EXPECT-04）。
+// 锁文件已消失的瞬时口径回归由 confirms.test.mjs SC-CONFIRM-12 承载，本文件不重复。
+// 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { expect } from '@playwright/test';
+import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+import { i_CONFIRM_ID, i_confirmRecord, i_openConfirmation } from '../../lib/confirms-util.mjs';
+import { i_seedDevelopConfirm } from '../../lib/confirm-data.mjs';
+import { i_BOARD_ROOT, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+
+const f_TASK = `/api/confirms/${i_CONFIRM_ID}/task`;
+const f_LEDGER_FILE = `${i_BOARD_ROOT}/runtime/confirms/confirms.json`;
+const f_CONFIRM_DOC = `${i_BOARD_ROOT}/runtime/confirms/confirmations/${i_CONFIRM_ID}.md`;
+const f_LOCK_FILE = `${i_PROJECT_ROOT}/.git/index.lock`;
+const f_LOCK_CONTENT = '模拟 git 进程被杀遗留的残留锁';
+const f_DIRTY = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
+// 现场同款权限形态报错（BUG-20261013-001 Windows 现场，含 index.lock 字样但根因是权限）
+const f_PERMISSION_FULL = "fatal: Unable to create 'C:/Users/Administrator/Documents/Codex/2026-08-04/https-winsmarthome-com/.git/index.lock': Permission denied";
+// 残留锁 / 真并发共用形态报错（git 原文：File exists + 关键段完整保留）
+const f_FILE_EXISTS_FULL = "error: could not lock config file .git/index.lock: File exists\n\nfatal: Unable to create '/mock/project/.git/index.lock': File exists.\n\nAnother git process seems to be running in this repository.";
+
+// 任务端点最近一次响应的 task 视图（页面轮询自动读取，expect.poll 轮询语义）
+const f_lastTask = (f) => {
+  const rs = f.requests('GET', f_TASK);
+  const last = rs.at(-1);
+  return last?.serverResponse?.json?.task || null;
+};
+
+// 播种 git 失败现场：向确认账本写入完整原始报错（归类输入优先 error.full，口径同生产）
+function f_seedConfirmError(env, full) {
+  const ledger = JSON.parse(env.fs.readTextFile(f_LEDGER_FILE));
+  ledger.items[i_CONFIRM_ID].error = { summary: '自动提交失败', full };
+  env.fs.writeTextFile(f_LEDGER_FILE, JSON.stringify(ledger, null, 2));
+}
+
+// 进程列表替身：服务端持锁进程探测经 lite 子进程门面 spawn ps，stdout 即探测输入。
+// gitLines 为空 = 无活动 git 进程；非空 = 每行一条活动 git 进程命令行。
+function f_stubPs(gitLines = []) {
+  const stdout = [...gitLines, '  999 node /mock/project/scripts/atb.mjs serve'].join('\n') + '\n';
+  mgr.t_defineUserCommand('ps', {
+    i_runSync: () => ({ status: 0, stdout, stderr: '' }),
+    i_run(argv, ctx, child) {
+      child.stdout.write(stdout);
+      child.emit('exit', 0, null);
+      child.emit('close', 0, null);
+    },
+  });
+}
+
+// 开发确认世界：候选脏路径 + 无测试脚本的 package.json（确认补交的测试复验按声明范围跳过）
+function f_seedDevelopWorld(fs) {
+  i_seedDevelopConfirm(fs);
+  fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }, null, 2) + '\n');
+}
+
+/**
+ * 场景：权限形态（Permission denied 撞 index.lock）归类为权限/身份类且指引不承诺重试；
+ * 人工确认后补交如实失败、保持挂起、无提交（重试无效形态不得谎称可重试）。
+ * 输入：【文件】开发确认种子 + error.full 现场同款 Permission denied 报错 + 候选脏路径；
+ * 【Git】确认并继续时注入 add 的 Permission denied 故障；【界面】打开面板读取归类条后确认。
+ * 预期：归类条结论「权限/身份类，重试无效」、指引含「有权限身份」与「ACL」、无「可重试」承诺；
+ * 继续后任务失败，面板提示确认未通过（补交失败），记录保持 waiting，无新提交。
+ * 单号：BUG-20261013-001（EXPECT-01 正常 + 异常流程）。
+ */
+test('SC-LK-01 权限形态归类与如实失败', async function test_SC_LK_01_权限形态归类与如实失败(t) {
+  // 输入：开发确认 + 权限形态完整报错（含 index.lock 字样，检验归类不得只看 index.lock）
+  const f = await i_openConfirmation(t, 'develop', {
+    gitChanges: f_DIRTY,
+    seed(fs) { f_seedDevelopWorld(fs); },
+    setup(env) { f_seedConfirmError(env, f_PERMISSION_FULL); },
+  });
+  // 预期 1：归类条归权限/身份类——结论与指引为 EXPECT-01 文案，整条不出现「可重试」承诺
+  const bar = f.page.locator('.confirm-classify').first();
+  await bar.waitFor({ state: 'visible' });
+  assert.ok((await bar.innerText()).includes('git 身份无写入权限（权限/身份类，重试无效）'), `SC-LK-01 归类条应显示git 身份无写入权限（权限/身份类，重试无效），实际：${await bar.innerText()}`);
+  await expect(bar, "SC-LK-01 权限形态归类与如实失败：bar").toContainText('有权限身份');
+  await expect(bar, "SC-LK-01 权限形态归类与如实失败：bar").toContainText('ACL');
+  await expect(bar, "SC-LK-01 权限形态归类与如实失败：bar").not.toContainText('可重试');
+  // 基线：触发前无本单提交
+  assert.equal(f.environment.git.i_log().length, 0, '触发前不应有本单提交');
+  // 输入：注入 add 权限故障后点「确认并继续」（授权重试同样撞权限）
+  const rmFault = mgr.command('git').t_inject({ subcommand: 'add', exit: 128, stderr: `${f_PERMISSION_FULL}\n` });
+  try {
+    await f.page.locator('#confirmContinueBtn').click();
+    await expect.poll(() => f_lastTask(f)?.status, { timeout: 20_000, message: "SC-LK-01 权限形态归类与如实失败：() => f_lastTask(f)?.status" }).toBe('done');
+  } finally { rmFault(); }
+  // 预期 2：补交如实失败——任务结论不通过，面板保持挂起并给出补交失败原因
+  const task = f_lastTask(f);
+  assert.equal(task?.result?.ok, false, `权限形态授权重试应如实失败：${JSON.stringify(task?.result).slice(0, 300)}`);
+  await expect(f.page.locator('#confirmPanelMsg'), "SC-LK-01 权限形态归类与如实失败：f.page.locator('#confirmPanelMsg')").toContainText('确认未通过，保持挂起');
+  await expect(f.page.locator('#confirmPanelMsg'), "SC-LK-01 权限形态归类与如实失败：f.page.locator('#confirmPanelMsg')").toContainText('补交失败');
+  // 预期 3：记录保持 waiting、无新提交（独立持久化事实，非仅界面回显）
+  await expect.poll(() => i_confirmRecord(f).state, { timeout: 10_000, message: "SC-LK-01 权限形态归类与如实失败：() => i_confirmRecord(f).state" }).toBe('waiting');
+  assert.equal(f.environment.git.i_log().length, 0, '权限形态重试不得产生提交');
+});
+
+/**
+ * 场景：残留锁形态（File exists + 锁文件仍在 + 无活动 git 进程）归类为残留锁并给出处置指引；
+ * 归类与探测只读，查看过程不删除锁文件（处置只发生在授权补交内）。
+ * 输入：【文件】开发确认种子 + File exists 完整报错 + 仓库内残留锁文件；【命令】ps 替身
+ * 返回无 git 进程的进程列表；【界面】打开任务页与确认面板读取归类条。
+ * 预期：结论为「git 残留锁（上次 git 进程异常退出遗留，重试无效）」，指引含「自动清理」与
+ * 「处置留痕」；整条不出现「可重试」；锁文件原样保留。
+ * 单号：BUG-20261013-001（EXPECT-02 正常流程）。
+ */
+test('SC-LK-02 残留锁归类且归类只读', async function test_SC_LK_02_残留锁归类且归类只读(t) {
+  // 输入：File exists 报错 + 残留锁文件 + 无活动 git 进程的进程列表
+  const f = await i_openConfirmation(t, 'develop', {
+    gitChanges: f_DIRTY,
+    seed(fs) { f_seedDevelopWorld(fs); },
+    setup(env) {
+      f_seedConfirmError(env, f_FILE_EXISTS_FULL);
+      env.fs.writeTextFile(f_LOCK_FILE, f_LOCK_CONTENT);
+      f_stubPs([]);
+    },
+  });
+  // 预期 1：归类条归残留锁——结论与处置指引为 EXPECT-02 文案，整条不出现「可重试」承诺
+  const bar = f.page.locator('.confirm-classify').first();
+  await bar.waitFor({ state: 'visible' });
+  assert.ok((await bar.innerText()).includes('git 残留锁（上次 git 进程异常退出遗留，重试无效）'), `SC-LK-02 归类条应显示git 残留锁（上次 git 进程异常退出遗留，重试无效），实际：${await bar.innerText()}`);
+  await expect(bar, "SC-LK-02 残留锁归类且归类只读：bar").toContainText('自动清理');
+  await expect(bar, "SC-LK-02 残留锁归类且归类只读：bar").toContainText('处置留痕');
+  await expect(bar, "SC-LK-02 残留锁归类且归类只读：bar").not.toContainText('可重试');
+  // 预期 2：归类读取不得清理残留锁（锁内容原样，处置仅发生在授权补交内）
+  assert.equal(f.environment.fs.exists(f_LOCK_FILE), true, '归类读取不得删除残留锁文件');
+  assert.equal(f.environment.fs.readTextFile(f_LOCK_FILE), f_LOCK_CONTENT, '归类读取不得改写残留锁内容');
+});
+
+/**
+ * 场景：人工「确认并继续」授权补交撞残留锁时，自动清理残留锁后重试补交成功并留痕，
+ * 无需人工手动 rm；候选脏路径真实入库。
+ * 输入：【文件】开发确认种子 + File exists 报错 + 残留锁文件 + 候选脏路径（package.json 无
+ * 测试脚本）；【命令】ps 替身返回无 git 进程；【界面】读取归类条后点「确认并继续」。
+ * 预期：任务 done 且结果 ok；记录 resolved；残留锁被清理；产生主题含「人工确认补交」与单号的
+ * 真实提交、候选脏路径全部入库；确认账本 events 新增 stale-lock-cleared 留痕事件（note 含
+ * index.lock）；人读留痕文档含「残留锁」；面板回填「已确认恢复」。
+ * 单号：BUG-20261013-001（EXPECT-03 正常流程）。
+ */
+test('SC-LK-03 确认并继续自动清理残留锁后补交成功', async function test_SC_LK_03_确认并继续自动清理残留锁后补交成功(t) {
+  // 输入：残留锁现场（报错 + 锁文件 + 无活动 git 进程）
+  const f = await i_openConfirmation(t, 'develop', {
+    gitChanges: f_DIRTY,
+    seed(fs) { f_seedDevelopWorld(fs); },
+    setup(env) {
+      f_seedConfirmError(env, f_FILE_EXISTS_FULL);
+      env.fs.writeTextFile(f_LOCK_FILE, f_LOCK_CONTENT);
+      f_stubPs([]);
+    },
+  });
+  // 基线：待确认挂起、锁在、无本单提交、候选路径为未跟踪脏路径
+  assert.equal(i_confirmRecord(f).state, 'waiting', '基线应为待确认挂起');
+  assert.equal(f.environment.fs.exists(f_LOCK_FILE), true, '基线残留锁应存在');
+  assert.equal(f.environment.git.i_log().length, 0, '基线应无本单提交');
+  assert.match(f.environment.git.i_run(['status', '--porcelain']).stdout, /\?\? (?:\.gitignore|package\.json)/, '基线候选路径应为未跟踪脏路径');
+  // 输入：人工授权——点「确认并继续」
+  await f.page.locator('#confirmContinueBtn').click();
+  await expect.poll(() => f_lastTask(f)?.status, { timeout: 30_000, message: "SC-LK-03 确认并继续自动清理残留锁后补交成功：() => f_lastTask(f)?.status" }).toBe('done');
+  // 预期 2：清理后重试补交成功——任务结论 ok、记录 resolved
+  const task = f_lastTask(f);
+  assert.equal(task?.result?.ok, true, `清理残留锁后补交应成功：${JSON.stringify(task?.result).slice(0, 300)}`);
+  await expect.poll(() => i_confirmRecord(f).state, { timeout: 10_000, message: "SC-LK-03 确认并继续自动清理残留锁后补交成功：() => i_confirmRecord(f).state" }).toBe('resolved');
+  // 预期 3：残留锁被清理（处置只针对 .git/index.lock 单一路径）
+  assert.equal(f.environment.fs.exists(f_LOCK_FILE), false, '补交成功后残留锁应被清理');
+  // 预期 4：真实补交落库——主题含「人工确认补交」与单号，候选脏路径全部入库
+  const commits = f.environment.git.i_log();
+  assert.ok(commits.length >= 1, `应产生本单补交提交（实际 ${commits.length}）`);
+  assert.ok(commits.some((c) => c.subject.includes('人工确认补交') && c.subject.includes(i_CONFIRM_ID)), `补交主题应含人工确认补交与单号：${JSON.stringify(commits.map((c) => c.subject))}`);
+  assert.doesNotMatch(f.environment.git.i_run(['status', '--porcelain']).stdout, /\?\? (?:\.gitignore|package\.json|src\/feature\.js)/, '候选脏路径应全部入库');
+  // 预期 5：处置留痕——确认账本 events 恰一条清理事件且注明锁对象；人读留痕文档含「残留锁」
+  const cleared = (i_confirmRecord(f).events || []).filter((e) => e.kind === 'stale-lock-cleared');
+  assert.equal(cleared.length, 1, `应恰一条残留锁清理留痕事件（实际 ${cleared.length}）`);
+  assert.match(String(cleared[0]?.note || ''), /index\.lock/, '清理事件应注明锁对象 index.lock');
+  await expect.poll(() => f.environment.fs.exists(f_CONFIRM_DOC), { timeout: 10_000, message: "SC-LK-03 确认并继续自动清理残留锁后补交成功：() => f.environment.fs.exists(f_CONFIRM_DOC)" }).toBe(true);
+  assert.match(f.environment.fs.readTextFile(f_CONFIRM_DOC), /残留锁/, '人读留痕文档应记录残留锁处置');
+  // 预期 1：归类条归残留锁（处置后仍保留形态说明，口径同 EXPECT-02）
+  const bar = f.page.locator('.confirm-classify').first();
+  await expect(bar, "SC-LK-03 确认并继续自动清理残留锁后补交成功：bar").toContainText('git 残留锁（上次 git 进程异常退出遗留，重试无效）', { timeout: 10_000 });
+  // 预期 6：面板回填恢复结论（补交 N 组提交）
+  await expect(f.page.locator('#confirmPanelMsg'), "SC-LK-03 确认并继续自动清理残留锁后补交成功：f.page.locator('#confirmPanelMsg')").toContainText('已确认恢复');
+});
+
+/**
+ * 场景：进程列表显示有活动 git 进程持锁（真并发形态）时，归类维持现行瞬时口径，
+ * 授权补交不清理、不误删活动锁，如实失败保持挂起——修复前后均应成立的回归护栏。
+ * 输入：【文件】开发确认种子 + File exists 报错 + 锁文件；【命令】ps 替身返回一条活动
+ * git add 进程；【界面】读取归类条后点「确认并继续」。
+ * 预期：归类条为「git 索引被并发进程占用（瞬时冲突，可重试）」且不出现「残留锁」；补交如实
+ * 失败（File exists）；记录保持 waiting；锁文件原样保留；无新提交。
+ * 单号：BUG-20261013-001（EXPECT-04 第一条 + EXPECT-05 瞬时回归）。
+ */
+test('SC-LK-04 活动git进程持锁时不清理不误删', async function test_SC_LK_04_活动git进程持锁时不清理不误删(t) {
+  // 输入：锁文件存在但进程列表显示 git add 进程仍在运行（真并发窗口）
+  const f = await i_openConfirmation(t, 'develop', {
+    gitChanges: f_DIRTY,
+    seed(fs) { f_seedDevelopWorld(fs); },
+    setup(env) {
+      f_seedConfirmError(env, f_FILE_EXISTS_FULL);
+      env.fs.writeTextFile(f_LOCK_FILE, f_LOCK_CONTENT);
+      f_stubPs(['  512 ttys000 git add -A -- src/feature.js']);
+    },
+  });
+  // 预期 1：归类维持现行瞬时口径——不因锁文件存在而宣称残留锁
+  const bar = f.page.locator('.confirm-classify').first();
+  await expect(bar, "SC-LK-04 活动git进程持锁时不清理不误删：bar").toContainText('git 索引被并发进程占用（瞬时冲突，可重试）', { timeout: 10_000 });
+  await expect(bar, "SC-LK-04 活动git进程持锁时不清理不误删：bar").not.toContainText('残留锁');
+  // 基线：无本单提交
+  assert.equal(f.environment.git.i_log().length, 0, '触发前不应有本单提交');
+  // 输入：点「确认并继续」（授权重试在活动持锁窗口内）
+  await f.page.locator('#confirmContinueBtn').click();
+  await expect.poll(() => f_lastTask(f)?.status, { timeout: 20_000, message: "SC-LK-04 活动git进程持锁时不清理不误删：() => f_lastTask(f)?.status" }).toBe('done');
+  // 预期 2：补交如实失败、保持挂起
+  const task = f_lastTask(f);
+  assert.equal(task?.result?.ok, false, `活动持锁时补交应如实失败：${JSON.stringify(task?.result).slice(0, 300)}`);
+  await expect.poll(() => i_confirmRecord(f).state, { timeout: 10_000, message: "SC-LK-04 活动git进程持锁时不清理不误删：() => i_confirmRecord(f).state" }).toBe('waiting');
+  // 预期 3：锁原样保留（绝不误删活动持锁）、无新提交
+  assert.equal(f.environment.fs.exists(f_LOCK_FILE), true, '活动持锁窗口内不得清理锁文件');
+  assert.equal(f.environment.fs.readTextFile(f_LOCK_FILE), f_LOCK_CONTENT, '锁内容不得被改写');
+  assert.equal(f.environment.git.i_log().length, 0, '活动持锁时不得产生提交');
+});
+
+/**
+ * 场景：进程探测不可用（无 ps 命令，探测失败）时保守按瞬时口径呈现，授权补交不清理锁
+ * ——探测不明绝不宣称残留锁、绝不触发清理的安全护栏，修复前后均应成立。
+ * 输入：【文件】开发确认种子 + File exists 报错 + 残留锁文件；【命令】不定义 ps（内存世界
+ * spawn 即失败）；【界面】读取归类条后点「确认并继续」。
+ * 预期：归类条为瞬时口径且不出现「残留锁」；补交如实失败保持挂起；锁文件原样保留；无新提交。
+ * 单号：BUG-20261013-001（EXPECT-02 异常流程 + EXPECT-04 第二条）。
+ */
+test('SC-LK-05 进程探测不可用时保守按瞬时且不清理', async function test_SC_LK_05_进程探测不可用时保守按瞬时且不清理(t) {
+  // 输入：锁文件存在且无 ps 命令（探测不可判定）
+  const f = await i_openConfirmation(t, 'develop', {
+    gitChanges: f_DIRTY,
+    seed(fs) { f_seedDevelopWorld(fs); },
+    setup(env) {
+      f_seedConfirmError(env, f_FILE_EXISTS_FULL);
+      env.fs.writeTextFile(f_LOCK_FILE, f_LOCK_CONTENT);
+    },
+  });
+  // 预期 1：探测不可用时保守按瞬时口径——不宣称残留锁
+  const bar = f.page.locator('.confirm-classify').first();
+  await expect(bar, "SC-LK-05 进程探测不可用时保守按瞬时且不清理：bar").toContainText('git 索引被并发进程占用（瞬时冲突，可重试）', { timeout: 10_000 });
+  await expect(bar, "SC-LK-05 进程探测不可用时保守按瞬时且不清理：bar").not.toContainText('残留锁');
+  // 输入：点「确认并继续」
+  await f.page.locator('#confirmContinueBtn').click();
+  await expect.poll(() => f_lastTask(f)?.status, { timeout: 20_000, message: "SC-LK-05 进程探测不可用时保守按瞬时且不清理：() => f_lastTask(f)?.status" }).toBe('done');
+  // 预期 2：补交如实失败、保持挂起
+  const task = f_lastTask(f);
+  assert.equal(task?.result?.ok, false, `探测不可用时补交应如实失败：${JSON.stringify(task?.result).slice(0, 300)}`);
+  await expect.poll(() => i_confirmRecord(f).state, { timeout: 10_000, message: "SC-LK-05 进程探测不可用时保守按瞬时且不清理：() => i_confirmRecord(f).state" }).toBe('waiting');
+  // 预期 3：探测不明绝不清理——锁原样保留、无新提交
+  assert.equal(f.environment.fs.exists(f_LOCK_FILE), true, '探测不可判定时不得清理锁文件');
+  assert.equal(f.environment.git.i_log().length, 0, '探测不可判定时不得产生提交');
+});
+
+/**
+ * 场景：残留锁清理成功后，重试补交又遇权限失败，清理事件仍须保存，确认保持挂起。
+ * 输入：【文件】waiting 开发确认、残留锁和候选变更；【命令】ps 无 git 进程；
+ * Git 有锁时执行内置命令，清理后写命令返回 Permission denied；【界面】点击确认并继续。
+ * 预期：任务失败、锁已移除、无新提交、确认仍 waiting，账本及人读文档均保留清理记录。
+ * 单号：BUG-20261013-001（EXPECT-03 异常流程）。
+ */
+test('SC-LK-06 清理后重试权限失败仍留痕', async function test_SC_LK_06_清理后重试权限失败仍留痕(t) {
+  // 输入：真实残留锁阻断首次补交，进程列表显示无活动 git。
+  const f = await i_openConfirmation(t, 'develop', {
+    gitChanges: f_DIRTY,
+    seed(fs) { f_seedDevelopWorld(fs); },
+    setup(env) {
+      f_seedConfirmError(env, f_FILE_EXISTS_FULL);
+      env.fs.writeTextFile(f_LOCK_FILE, f_LOCK_CONTENT);
+      f_stubPs([]);
+    },
+  });
+  assert.equal(i_confirmRecord(f).state, 'waiting', '操作前确认应待处理');
+  assert.equal(f.environment.fs.readTextFile(f_LOCK_FILE), f_LOCK_CONTENT, '操作前锁内容应完整');
+  assert.equal(f.environment.git.i_log().length, 0, '操作前不得有补交提交');
+  const git = mgr.command('git');
+  // 输入：只改变外部 Git 写命令的错误；锁未被业务清理时仍运行内置 Git，不替代补交流程。
+  git.t_onRun((call, runBuiltin) => {
+    if (call.argv.includes('add') && !f.environment.fs.exists(f_LOCK_FILE))
+      return { status: 128, stdout: '', stderr: f_PERMISSION_FULL + '\n' };
+    return runBuiltin();
+  });
+  try {
+    await f.page.locator('#confirmContinueBtn').click();
+    await expect.poll(() => f_lastTask(f)?.status, { timeout: 20_000, message: '清理后重试失败任务应结束' }).toBe('done');
+  } finally { git.t_onRun(null); }
+  // 预期 1：补交不能伪装成功，且清理确实发生。
+  assert.equal(f_lastTask(f)?.result?.ok, false, '重试权限失败应保持失败结果');
+  assert.equal(f.environment.fs.exists(f_LOCK_FILE), false, '应先清理残留锁，再遇到权限失败');
+  assert.equal(i_confirmRecord(f).state, 'waiting', '权限未修复时确认仍应挂起');
+  assert.equal(f.environment.git.i_log().length, 0, '权限失败不得生成提交');
+  // 预期 2：失败不能丢掉已经发生的清理事件。
+  const cleared = (i_confirmRecord(f).events || []).filter(event => event.kind === 'stale-lock-cleared');
+  assert.equal(cleared.length, 1, '清理后失败仍应保存恰一条清理事件');
+  assert.match(String(cleared[0]?.note || ''), /index\.lock/, '清理事件须标明锁对象');
+  assert.match(f.environment.fs.readTextFile(f_CONFIRM_DOC), /残留锁/, '人读留痕应保留清理事实');
+  await expect(f.page.locator('#confirmPanelMsg'), '补交失败信息应保留权限原因').toContainText('Permission denied');
+});
