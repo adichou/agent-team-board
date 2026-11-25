@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261030-001 界面演示 — 定时任务：定时运行自动化测试并全局展示结果</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --ink: #1f2329; --muted: #6b7280;
+    --line: #e5e7eb; --accent: #2563eb; --ok: #16a34a; --bad: #dc2626;
+    --warn: #d97706; --chip: #eef2ff; --code-bg: #f8fafc; --gray: #64748b; --note-ink: #5d6573;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111418; --card: #1a1f26; --ink: #e6e8eb; --muted: #9aa3af;
+      --line: #2b323b; --accent: #60a5fa; --ok: #4ade80; --bad: #f87171;
+      --warn: #fbbf24; --chip: #1e293b; --code-bg: #0f141a; --gray: #94a3b8; --note-ink: #9aa3af;
+    }
+  }
+  * { box-sizing: border-box; }
+  /* 样式里设了 display 的元素（如 .running、.cron-notice）不会被 hidden 属性隐藏，这里统一兜住 */
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.65 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; padding: 24px; }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  h2.zone { font-size: 15px; margin: 26px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
+  .seg button { border: 0; background: var(--card); color: var(--ink); padding: 7px 12px; cursor: pointer; font-size: 13px; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .note { background: var(--chip); border-radius: 8px; padding: 10px 12px; margin: 0 0 14px; font-size: 13px; color: var(--note-ink); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .card h3 { font-size: 14px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .proj { color: var(--muted); font-size: 12.5px; margin-bottom: 10px; }
+  .list-proj { margin: 0 0 10px; } /* 任务列表上方标明所属项目（定时任务按项目保存） */
+  /* 任务列表 */
+  .task-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .task-row:first-of-type { border-top: 0; }
+  .task-name { font-weight: 600; }
+  .cron { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px;
+    background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px; color: var(--accent); }
+  .badge { font-size: 12px; font-weight: 600; padding: 1px 9px; border-radius: 999px; white-space: nowrap; }
+  .badge.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+  .badge.bad { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+  .badge.gray { background: color-mix(in srgb, var(--gray) 18%, transparent); color: var(--gray); }
+  .badge.off { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
+  .running { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-size: 12.5px; font-weight: 600; }
+  .running .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1s infinite alternate; }
+  @keyframes pulse { from { opacity: .3; } to { opacity: 1; } }
+  /* 开关 */
+  .switch { position: relative; width: 34px; height: 20px; border-radius: 999px; background: var(--line);
+    border: 0; cursor: pointer; padding: 0; transition: background .15s; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+    border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  .switch[aria-checked="true"] { background: var(--ok); }
+  .switch[aria-checked="true"]::after { left: 16px; }
+  /* 表单 */
+  .form { border: 1px dashed var(--line); border-radius: 10px; padding: 12px; margin-top: 10px; }
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 13px; margin-bottom: 4px; }
+  .field input { width: 100%; max-width: 360px; padding: 7px 10px; border: 1px solid var(--line);
+    border-radius: 8px; background: var(--card); color: var(--ink); font-size: 13px; }
+  .field input[type="text"].mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .field .err { color: var(--bad); font-size: 12.5px; margin-top: 3px; display: none; }
+  .field.invalid input { border-color: var(--bad); }
+  .field.invalid .err { display: block; }
+  .btn { border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    border-radius: 8px; padding: 7px 14px; font-size: 13px; cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.warn { background: var(--card); border-color: var(--bad); color: var(--bad); }
+  .btn.small { padding: 4px 10px; font-size: 12.5px; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .type-fixed { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+  .type-fixed p { margin: 0; }
+  .type-fixed ul { margin: 4px 0 0; padding-left: 18px; }
+  /* 遮罩 + 确认弹层 */
+  .mask { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: none; align-items: center; justify-content: center; z-index: 30; }
+  .mask.open { display: flex; }
+  .dialog { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; max-width: 380px; width: 90%; }
+  .dialog p { margin: 0 0 14px; }
+  /* 结果区 */
+  .summary { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 13.5px; }
+  .summary .kv { color: var(--muted); }
+  .summary .kv b { color: var(--ink); font-weight: 600; }
+  .excluded-note { margin: 8px 0 0; font-size: 13px; color: var(--warn); }
+  .notrun-note { margin: 8px 0 0; font-size: 13px; color: var(--bad); font-weight: 600; }
+  details { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 10px 0 0; background: var(--code-bg); }
+  summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+  pre { margin: 8px 0 0; white-space: pre-wrap; word-break: break-all; font-size: 12.5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .hist { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+  .hist th, .hist td { text-align: left; padding: 6px 8px; border-top: 1px solid var(--line); }
+  .hist th { color: var(--muted); font-weight: 500; font-size: 12.5px; border-top: 0; }
+  /* 复制结果与输出：标题栏按钮、历史行按钮组与展开的输出、手动复制框 */
+  .copy-latest { margin-left: auto; }
+  .row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .row-actions .btn { white-space: nowrap; } /* 按钮文字不竖排；放不下时交给下面的横向滚动 */
+  .hist-wrap { overflow-x: auto; } /* 极窄屏时表格在卡片内横向滚动，不挤出卡片 */
+  .hist tr.out-row td { padding: 0 10px 10px; }
+  .hist tr.out-row pre { margin: 0; }
+  @media (max-width: 499px) { .row-actions { flex-direction: column; align-items: flex-start; } } /* 窄屏：两枚按钮上下排，不挤压前面的列 */
+  .dialog.wide { max-width: 640px; }
+  .dialog .copy-hint { color: var(--muted); font-size: 13px; }
+  .dialog textarea { display: block; width: 100%; min-height: 220px; margin: 0 0 10px; resize: vertical; color: var(--ink);
+    background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12.5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .empty-box { border: 1px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; color: var(--muted); font-size: 13px; }
+  .legend { margin-top: 20px; font-size: 12.5px; color: var(--muted); }
+  .legend b { color: var(--ink); }
+  /* 到点被延后（在途任务挡住）与「定时测试运行中」提示 */
+  .badge.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+  .defer-note { flex-basis: 100%; color: var(--warn); font-size: 12.5px; }
+  .defer-note button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
+  .deferred-note { margin: 0 0 10px; font-size: 13px; color: var(--warn); }
+  .cron-notice { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin: 0 0 10px;
+    padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); font-size: 13px; }
+  .cron-notice .btn { color: var(--bad); }
+  .panel { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
+  .panel:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+  .panel-head { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; margin-bottom: 8px; }
+  .panel-name { font-weight: 600; font-size: 14px; }
+  .panel-state { color: var(--accent); font-size: 12.5px; font-weight: 600; }
+  .panel-body { color: var(--muted); font-size: 12.5px; }
+  .panel-body p { margin: 6px 0 0; }
+  .toast-line { color: var(--ink); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>定时任务：定时运行自动化测试并全局展示结果 — 界面演示</h1>
+  <p class="sub">REQ-20261030-001。演示三处界面：① 任务模块新增的「定时任务」页签（列表 / 新建表单 / 校验 / 启停 / 运行中指示与人工终止 / 到点被延后）；② 全局页面新增的「定时测试结果」区（最近一次摘要卡 + 历史列表 + 查看输出 / 失败过滤排除计数 / 「测试未运行」/ 到点被延后 / 空态 / 复制结果与输出）；③ 定时测试运行期间 AI 分析与 AI 开发面板的提示。用切换按钮对照各状态；深浅色随系统自适应。</p>
+
+  <!-- ================= 区域一：任务模块「定时任务」页签 ================= -->
+  <h2 class="zone">① 任务模块「定时任务」页签</h2>
+  <div class="toolbar" role="group" aria-label="页签状态切换">
+    <div class="seg" id="tabSeg">
+      <button type="button" data-tab="list" aria-pressed="true">空闲（列表）</button>
+      <button type="button" data-tab="running" aria-pressed="false">运行中</button>
+      <button type="button" data-tab="deferred" aria-pressed="false">已延后</button>
+    </div>
+    <button class="btn" id="toggleNewForm" type="button">新建定时任务</button>
+  </div>
+  <p class="note" id="tabHint">页签与「AI 分析 / AI 开发 / AI 总结 / AI 翻译」并列；下方为任务列表，每行含名称、cron 表达式、启停开关、最近结果徽标。</p>
+
+  <section class="card" aria-label="定时任务页签演示">
+    <p class="proj list-proj">项目 /mock/project（演示路径）</p>
+    <div id="taskList">
+      <div class="task-row" data-id="ct-001">
+        <span class="task-name">夜间全量测试</span>
+        <span class="cron">30 2 * * *</span>
+        <button class="switch" role="switch" aria-checked="true" aria-label="启停：夜间全量测试" title="启停开关：切换即时生效并留痕"></button>
+        <span class="badge ok" data-role="result">通过</span>
+        <span class="running" data-role="runningIndicator" hidden><span class="dot"></span>运行中</span>
+        <button class="btn small warn" data-role="abortBtn" hidden type="button">终止</button>
+        <button class="btn small" type="button" title="编辑任务">编辑</button>
+        <button class="btn small" type="button" title="删除任务（二次确认）">删除</button>
+        <span class="defer-note" data-role="deferNote" hidden></span>
+      </div>
+      <div class="task-row" data-id="ct-002">
+        <span class="task-name">午间回归</span>
+        <span class="cron">0 12 * * 1-5</span>
+        <button class="switch" role="switch" aria-checked="false" aria-label="启停：午间回归" title="启停开关：切换即时生效并留痕"></button>
+        <span class="badge off" data-role="result">已停用</span>
+        <span class="running" data-role="runningIndicator" hidden><span class="dot"></span>运行中</span>
+        <button class="btn small warn" data-role="abortBtn" hidden type="button">终止</button>
+        <button class="btn small" type="button" title="编辑任务">编辑</button>
+        <button class="btn small" type="button" title="删除任务（二次确认）">删除</button>
+      </div>
+    </div>
+
+    <div class="form" id="newForm" hidden>
+      <div class="field" id="fieldName">
+        <label for="inpName">任务名称</label>
+        <input id="inpName" type="text" placeholder="例如：夜间全量测试" autocomplete="off">
+        <div class="err">任务名称不能为空。</div>
+      </div>
+      <div class="field" id="fieldCron">
+        <label for="inpCron">cron 表达式</label>
+        <input id="inpCron" type="text" class="mono" placeholder="例如：30 2 * * *（每天 02:30）" autocomplete="off">
+        <div class="err" id="cronErr">cron 表达式无效：请输入「分 时 日 月 周」五段式表达式，如 30 2 * * *。</div>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="saveTask" type="button">保存</button>
+        <button class="btn" id="cancelTask" type="button">取消</button>
+      </div>
+      <div class="type-fixed">
+        <p>任务类型（固定）：跑自动化测试（npm test 全量：先 lint，再全部测试文件）——第一版不接受自定义命令。</p>
+        <ul>
+          <li>有失败用例时会自动重跑这些用例，最多两次，重跑后通过的算通过；lint 失败时不重跑。</li>
+          <li>尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属于预期红灯，自动从失败结果里排除：不展示、不计入失败数、不提 Bug。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 区域二：全局页面「定时测试结果」区 ================= -->
+  <h2 class="zone">② 全局页面「定时测试结果」区</h2>
+  <div class="toolbar" role="group" aria-label="运行结果状态切换">
+    <div class="seg" id="runSeg">
+      <button type="button" data-run="ok" aria-pressed="false">最近一次：通过</button>
+      <button type="button" data-run="failed" aria-pressed="true">最近一次：失败（含排除计数）</button>
+      <button type="button" data-run="lint" aria-pressed="false">最近一次：lint 失败（测试未运行）</button>
+      <button type="button" data-run="aborted" aria-pressed="false">最近一次：已人工终止</button>
+      <button type="button" data-run="deferred" aria-pressed="false">最近一次到点：已延后</button>
+      <button type="button" data-run="loading" aria-pressed="false">加载中</button>
+      <button type="button" data-run="unreachable" aria-pressed="false">服务连接失败</button>
+      <button type="button" data-run="empty" aria-pressed="false">空态</button>
+    </div>
+  </div>
+  <p class="note" id="runHint">全局面板按项目分组，只列出配置了定时任务的项目；摘要卡显示最近一次运行，历史列表按时间倒序，「查看输出」可展开。</p>
+
+  <section class="card" id="runSection" aria-label="定时测试结果演示">
+    <h3>定时测试结果 <span class="proj">项目 /mock/project（演示路径）</span>
+      <button class="btn small copy-latest" id="copyLatest" type="button" hidden
+        title="把最近一次运行的结果与输出复制成纯文本，可直接贴给 Agent 分析">复制结果与输出</button></h3>
+    <div id="runBody"><!-- 状态渲染容器 --></div>
+  </section>
+
+  <!-- ================= 区域三：定时测试运行期间的 AI 分析 / AI 开发面板 ================= -->
+  <h2 class="zone">③ 定时测试运行期间的 AI 分析 / AI 开发面板</h2>
+  <div class="toolbar" role="group" aria-label="定时测试是否在运行">
+    <div class="seg" id="cronSeg">
+      <button type="button" data-cron="idle" aria-pressed="true">定时测试未运行</button>
+      <button type="button" data-cron="busy" aria-pressed="false">定时测试运行中</button>
+    </div>
+  </div>
+  <p class="note" id="cronHint">定时测试没在运行时，这两个面板和平时一样。</p>
+
+  <section class="card" id="cronSection" aria-label="AI 分析与 AI 开发面板演示">
+    <div class="panel">
+      <div class="cron-notice" data-role="cronNotice" hidden>
+        <span>定时测试运行中：夜间全量测试（今天 02:30 开始）——领取暂缓，跑完后自动继续。</span>
+        <button class="btn small" type="button" data-role="cronStop">终止测试</button>
+      </div>
+      <div class="panel-head"><span class="panel-name">AI 分析</span><span class="panel-state" data-role="state">等待领取下一项</span></div>
+      <div class="panel-body">
+        <button class="btn primary" type="button" data-role="start">启动</button>
+        <p>启动 = 创建任务并复制主调度提示词（复制成功 ≠ 执行中，登记运行后才算执行中）。</p>
+        <p class="toast-line" data-role="toast" hidden></p>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="cron-notice" data-role="cronNotice" hidden>
+        <span>定时测试运行中：夜间全量测试（今天 02:30 开始）——领取暂缓，跑完后自动继续。</span>
+        <button class="btn small" type="button" data-role="cronStop">终止测试</button>
+      </div>
+      <div class="panel-head"><span class="panel-name">AI 开发</span><span class="panel-state" data-role="state">等待领取下一项</span></div>
+      <div class="panel-body">
+        <button class="btn primary" type="button" data-role="start">复制调度提示词</button>
+        <p>已计划队列（最旧优先）：REQ-20261102-003、REQ-20261102-004。启动 = 创建任务并复制调度提示词。</p>
+        <p class="toast-line" data-role="toast" hidden></p>
+      </div>
+    </div>
+  </section>
+
+  <p class="legend">
+    <b>状态说明</b>：①「运行中」演示页签里任务的执行态——出现转动指示与「终止」按钮，终止需二次确认，确认后本次运行记为「已人工终止」而非通过；
+    ②新建表单在名称为空或 cron 非法时即时提示且不保存；启停开关切换即时生效。
+    ③结果区四种运行形态对应账本里的 <code>status: ok / failed / aborted</code> 与 lint 失败：失败时显示保留的失败用例与「已排除 N 条未开发条目的预期红灯」汇总；lint 失败显著标注「测试未运行」；空态不显示空白或报错。
+    ④标题栏「复制结果与输出」与历史行的「复制」把该次运行的结果与输出整理成纯文本写入剪贴板（按钮短暂显示「已复制」），可直接贴给 Agent 分析；浏览器不允许自动复制时改为弹出手动复制框。
+    ⑤「已延后」演示到点时被在途任务挡住的形态：任务行徽标变成「已延后」，写明原因和下次尝试时间；到下次尝试时间仍被阻塞，时间和原因都会更新；关掉启停开关会取消这次待重试的触发。最近一次到点被延后时，结果区也会多一行延后说明。
+    ⑥定时测试运行期间，AI 分析 / AI 开发面板顶部各出一条提示，状态行变成「等待定时测试结束」；测试跑完或被终止后自动恢复，不需要人工干预。
+    交互均为演示模拟，生产实现按 README 规格由看板服务驱动。
+  </p>
+</div>
+
+<div class="mask" id="abortMask" role="dialog" aria-modal="true" aria-labelledby="abortText">
+  <div class="dialog">
+    <p id="abortText">确认终止本次定时测试？终止后本次运行记为「已人工终止」，不会记为通过。</p>
+    <div class="actions">
+      <button class="btn warn" id="abortConfirm" type="button">终止</button>
+      <button class="btn" id="abortCancel" type="button">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- 浏览器不允许自动复制时的手动复制框 -->
+<div class="mask" id="copyMask" role="dialog" aria-modal="true" aria-labelledby="copyTitle">
+  <div class="dialog wide">
+    <p id="copyTitle"><b>浏览器未允许自动复制</b>，请在下面的文本框里手动复制。</p>
+    <textarea id="copyArea" readonly rows="12" aria-label="待复制的测试结果与输出"></textarea>
+    <p class="copy-hint">文本已全选，按 ⌘C（Windows / Linux 为 Ctrl+C）即可复制，然后贴给 Agent 分析。</p>
+    <div class="actions">
+      <button class="btn primary" id="copyClose" type="button">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------- 区域一：页签状态 / 表单校验 / 启停 / 终止 ---------- */
+  var hintOf = {
+    list: '页签与「AI 分析 / AI 开发 / AI 总结 / AI 翻译」并列；下方为任务列表，每行含名称、cron 表达式、启停开关、最近结果徽标。',
+    running: '「运行中」形态：夜间全量测试行出现转动指示与「终止」按钮；其他任务照常可启停、可编辑。',
+    deferred: '「已延后」形态：到点时发现有在途的 AI 分析、AI 开发或等待人工处理的条目，这次不启动，一小时后再试；行内写明原因和下次尝试时间。点带下划线的「下次尝试 03:30」可模拟到点仍被阻塞；这时关掉启停开关会取消这次待重试的触发。'
+  };
+  var tabSeg = $('tabSeg');
+  function f_row() { return document.querySelector('.task-row[data-id="ct-001"]'); }
+  // 夜间全量测试的延后演示数据：每模拟一次「到点仍被阻塞」就换下一条，原因和下次尝试时间随之更新
+  var f_defers = [
+    { upto: '今天 02:30 到点未启动', reason: 'REQ-20261001-001 等待人工决策', next: '03:30' },
+    { upto: '今天 02:30、03:30 两次到点都未启动，已延后 2 次', reason: 'AI 开发进行中：REQ-20261102-003', next: '04:30' }
+  ];
+  var f_deferIdx = 0;
+  var f_deferSaved = null; // 进入「已延后」前这行的徽标，离开时还原
+  function f_renderDeferNote() {
+    var d = f_defers[f_deferIdx];
+    var more = f_deferIdx < f_defers.length - 1;
+    f_row().querySelector('[data-role="deferNote"]').innerHTML = d.upto + ' · 在途：' + d.reason + ' · ' +
+      (more ? '<button type="button" data-role="deferNext" title="演示用：模拟到了下次尝试时间，仍被阻塞">下次尝试 ' + d.next + '</button>'
+            : '下次尝试 ' + d.next);
+  }
+  function f_setTab(key) {
+    Array.prototype.forEach.call(tabSeg.querySelectorAll('button'), function (x) {
+      x.setAttribute('aria-pressed', String(x.dataset.tab === key));
+    });
+    $('tabHint').textContent = hintOf[key];
+    var row = f_row();
+    var running = key === 'running';
+    var badge = row.querySelector('[data-role="result"]');
+    var note = row.querySelector('[data-role="deferNote"]');
+    row.querySelector('[data-role="runningIndicator"]').hidden = !running;
+    row.querySelector('[data-role="abortBtn"]').hidden = !running;
+    if (key === 'deferred') {
+      row.querySelector('.switch').setAttribute('aria-checked', 'true'); // 停用的任务不会被延后
+      f_deferIdx = 0;
+      f_renderDeferNote();
+      f_deferSaved = { cls: badge.className, text: badge.textContent };
+      badge.hidden = false;
+      badge.className = 'badge warn';
+      badge.textContent = '已延后';
+      note.hidden = false;
+    } else {
+      // 徽标还是「已延后」说明期间没动过开关，还原成进入前的样子；动过就保留开关的结果
+      if (f_deferSaved && badge.textContent === '已延后') {
+        badge.className = f_deferSaved.cls;
+        badge.textContent = f_deferSaved.text;
+      }
+      f_deferSaved = null;
+      note.hidden = true;
+      badge.hidden = running;
+    }
+  }
+  Array.prototype.forEach.call(tabSeg.querySelectorAll('button'), function (b) {
+    b.addEventListener('click', function () { f_setTab(b.dataset.tab); });
+  });
+  $('taskList').addEventListener('click', function (e) { // 「下次尝试 03:30」：模拟到点仍被阻塞
+    if (!e.target.closest('[data-role="deferNext"]')) return;
+    f_deferIdx += 1;
+    f_renderDeferNote();
+  });
+
+  // 新建表单：打开/关闭；名称与 cron 即时校验（保存被拒时不关表单、不清空已填内容）
+  var f_cronRe = /^\s*(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*$/;
+  $('toggleNewForm').addEventListener('click', function () {
+    var form = $('newForm');
+    form.hidden = !form.hidden;
+    if (!form.hidden) $('inpName').focus();
+  });
+  $('cancelTask').addEventListener('click', function () { $('newForm').hidden = true; });
+  $('saveTask').addEventListener('click', function () {
+    var name = $('inpName').value.trim();
+    var cron = $('inpCron').value;
+    var nameBad = !name;
+    var cronBad = !f_cronRe.test(cron);
+    $('fieldName').className = 'field' + (nameBad ? ' invalid' : '');
+    $('fieldCron').className = 'field' + (cronBad ? ' invalid' : '');
+    if (nameBad || cronBad) return; // 校验失败：不创建、不落盘
+    var list = $('taskList');
+    var row = document.createElement('div');
+    row.className = 'task-row';
+    row.innerHTML =
+      '<span class="task-name"></span><span class="cron"></span>' +
+      '<button class="switch" role="switch" aria-checked="true" title="启停开关：切换即时生效并留痕"></button>' +
+      '<span class="badge off">已启用 · 暂无运行</span>' +
+      '<button class="btn small" type="button">编辑</button>' +
+      '<button class="btn small" type="button">删除</button>';
+    row.querySelector('.task-name').textContent = name;
+    row.querySelector('.cron').textContent = cron;
+    row.querySelector('.switch').setAttribute('aria-label', '启停：' + name);
+    f_bindSwitch(row.querySelector('.switch'), row.querySelector('.badge'));
+    list.appendChild(row);
+    $('newForm').hidden = true;
+    $('inpName').value = ''; $('inpCron').value = '';
+    $('fieldName').className = 'field'; $('fieldCron').className = 'field';
+  });
+
+  // 启停开关：切换即时生效，徽标随状态变化
+  function f_bindSwitch(sw, badge, note) {
+    sw.addEventListener('click', function () {
+      var on = sw.getAttribute('aria-checked') !== 'true';
+      sw.setAttribute('aria-checked', String(on));
+      if (!badge || badge.hidden) return;
+      badge.className = 'badge off';
+      badge.textContent = on ? '已启用 · 暂无运行' : '已停用';
+      if (note) note.hidden = true; // 延后期间动开关：待重试的那次触发取消，不再延后
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.task-row'), function (row) {
+    f_bindSwitch(row.querySelector('.switch'), row.querySelector('[data-role="result"]'), row.querySelector('[data-role="deferNote"]'));
+  });
+
+  // 人工终止：二次确认（区域一的「终止」与区域三的「终止测试」共用这个确认框）
+  var f_abortRow = null;
+  var f_abortFromCron = false;
+  function f_closeAbort() { $('abortMask').classList.remove('open'); f_abortFromCron = false; }
+  $('abortMask').addEventListener('click', function (e) { if (e.target === this) f_closeAbort(); });
+  document.querySelector('[data-role="abortBtn"]').addEventListener('click', function () {
+    f_abortRow = this.closest('.task-row');
+    $('abortMask').classList.add('open');
+  });
+  $('abortCancel').addEventListener('click', f_closeAbort);
+  $('abortConfirm').addEventListener('click', function () {
+    $('abortMask').classList.remove('open');
+    if (f_abortFromCron) { f_abortFromCron = false; f_setCron('idle', true); return; }
+    if (!f_abortRow) return;
+    var badge = f_abortRow.querySelector('[data-role="result"]');
+    badge.hidden = false; badge.className = 'badge gray'; badge.textContent = '已人工终止';
+    f_abortRow.querySelector('[data-role="runningIndicator"]').hidden = true;
+    f_abortRow.querySelector('[data-role="abortBtn"]').hidden = true;
+    f_setTab('list');
+  });
+
+  /* ---------- 区域二：结果区四种形态 + 空态 ---------- */
+  var f_tapOk = 'TAP version 13\n# tests 312\n# pass 312\n# fail 0';
+  // 账本里的历史运行，最近在前。摘要卡描述最近一次跑完的运行，历史列表只列它之前的运行
+  var f_hist = [
+    { at: '11-24 02:30', status: 'ok', ms: '12 分 08 秒', out: f_tapOk },
+    { at: '11-23 02:30', status: 'ok', ms: '11 分 51 秒', out: f_tapOk },
+    { at: '11-22 02:30', status: 'aborted', ms: '——', out: '运行至 3 分 12 秒时被人工终止，未产出用例结果。' },
+    { at: '11-21 02:30', status: 'ok', ms: '11 分 47 秒', out: f_tapOk }
+  ];
+  // 最近一次运行的说明与输出：页面展示与复制文本共用同一份，改一处即可
+  var f_excludedNote = '已排除 2 条未开发条目的预期红灯（待接受 / 已接受 / 已计划条目，不计入失败、未提 Bug）。';
+  var f_notRunNote = '测试未运行：lint 静态扫描未通过（npm test 的 pretest 阶段失败）。';
+  var f_deferredNote = '今天 02:30 到点时被在途任务挡住，这次没有启动：REQ-20261001-001 等待人工决策；下次尝试 03:30。';
+  var f_failedOut =
+    '失败用例（保留，已自动提 Bug）\n' +
+    '  ✕ SC-XX-01 搜索结果排序错误 — scripts/tests/ui/search.test.mjs\n    AssertionError: 期望按更新时间倒序，实际为创建顺序\n' +
+    '排除用例（预期红灯，不展示不计失败）\n' +
+    '  ● SC-RED-01 待开发条目用例 — scripts/tests/req-20261101-003.test.mjs\n    归属 REQ-20261101-003（已计划）→ 预期红灯，已排除\n' +
+    '  ● SC-RED-02 分析阶段用例 — scripts/tests/bug-20261020-002.test.mjs\n    归属 BUG-20261020-002（待接受）→ 预期红灯，已排除';
+  var f_lintOut =
+    'scripts/web/app.js\n  128:7  error  \'unusedVar\' is assigned a value but never used  no-unused-vars\n' +
+    '✖ 1 problem (1 error, 0 warnings)\n（测试阶段未执行）';
+
+  // 复制用：把一次运行整理成自包含的纯文本（结果摘要在前、输出明细在后），可直接贴给 Agent 分析
+  function f_statusLabel(status) {
+    return status === 'ok' ? '通过' : status === 'aborted' ? '已人工终止' : '失败';
+  }
+  function f_report(r) {
+    var lines = ['定时测试结果', '项目：/mock/project（演示路径）'];
+    if (r.defer) lines.push(r.defer); // 到点被延后时，先说清最近一次到点没有跑
+    lines.push('任务：夜间全量测试', '触发时间：' + r.at, '结果：' + r.result, '耗时：' + r.ms);
+    if (r.cases) lines.push('用例：' + r.cases);
+    if (r.bugs != null) lines.push('关联 Bug：' + r.bugs);
+    if (r.note) lines.push(r.note);
+    if (r.out) lines.push('', '【输出｜' + r.outTitle + '】', r.out);
+    return lines.join('\n');
+  }
+  var f_state = {
+    loading: { hint: "正在读取结果，保留页面区域并说明进度。", html: '<p role="status">正在加载定时测试结果…</p>' },
+    unreachable: { hint: "服务连接失败时说明原因并提供恢复入口。", html: '<p role="alert">无法连接看板服务，请检查服务后重试。</p><button type="button" class="btn" onclick="document.querySelector(\'[data-run=ok]\').click()">重试连接</button>' },
+    ok: {
+      hint: '通过形态：摘要卡显示结果、用例计数、耗时与触发时间；无失败、无排除。',
+      html:
+        '<div class="summary"><span class="badge ok">通过</span><span class="kv">任务 <b>夜间全量测试</b></span>' +
+        '<span class="kv">触发 <b>11-25 02:30</b></span><span class="kv">耗时 <b>12 分 03 秒</b></span>' +
+        '<span class="kv">用例 <b>312 通过 / 0 失败</b></span></div>' + f_histHtml(),
+      copy: f_report({ at: '11-25 02:30', result: '通过', ms: '12 分 03 秒', cases: '312 通过 / 0 失败',
+        outTitle: '输出摘要', out: f_tapOk })
+    },
+    failed: {
+      hint: '失败形态：保留的失败用例列出；被排除的预期红灯只给数量汇总「已排除 2 条」，明细在「查看输出」里可查（含排除原因）。',
+      html:
+        '<div class="summary"><span class="badge bad">失败</span><span class="kv">任务 <b>夜间全量测试</b></span>' +
+        '<span class="kv">触发 <b>11-25 02:30</b></span><span class="kv">耗时 <b>12 分 41 秒</b></span>' +
+        '<span class="kv">用例 <b>310 通过 / 1 失败</b></span><span class="kv">关联 Bug <b>1</b></span></div>' +
+        '<p class="excluded-note">' + f_excludedNote + '</p>' +
+        '<details><summary>查看输出（失败明细 + 排除原因）</summary><pre>' + f_failedOut + '</pre></details>' + f_histHtml(),
+      copy: f_report({ at: '11-25 02:30', result: '失败', ms: '12 分 41 秒', cases: '310 通过 / 1 失败', bugs: 1,
+        note: f_excludedNote, outTitle: '失败明细 + 排除原因', out: f_failedOut })
+    },
+    lint: {
+      hint: 'lint 失败形态：lint 报错同样算运行失败并自动提 Bug；测试根本不会运行，结果显著标注「测试未运行」，绝不显示成全部通过。',
+      html:
+        '<div class="summary"><span class="badge bad">失败（lint）</span><span class="kv">任务 <b>夜间全量测试</b></span>' +
+        '<span class="kv">触发 <b>11-25 02:30</b></span><span class="kv">耗时 <b>18 秒</b></span>' +
+        '<span class="kv">关联 Bug <b>1</b></span></div>' +
+        '<p class="notrun-note">' + f_notRunNote + '</p>' +
+        '<details><summary>查看输出（lint 错误原因）</summary><pre>' + f_lintOut + '</pre></details>' + f_histHtml(),
+      copy: f_report({ at: '11-25 02:30', result: '失败（lint）', ms: '18 秒', bugs: 1,
+        note: f_notRunNote, outTitle: 'lint 错误原因', out: f_lintOut })
+    },
+    aborted: {
+      hint: '人工终止形态：终止前二次确认；账本记「已人工终止」，不记为通过。',
+      html:
+        '<div class="summary"><span class="badge gray">已人工终止</span><span class="kv">任务 <b>夜间全量测试</b></span>' +
+        '<span class="kv">触发 <b>11-25 02:30</b></span><span class="kv">耗时 <b>3 分 12 秒（终止时）</b></span></div>' + f_histHtml(),
+      copy: f_report({ at: '11-25 02:30', result: '已人工终止', ms: '3 分 12 秒（终止时）' })
+    },
+    deferred: {
+      hint: '到点已延后形态：到点时发现有在途任务，这次没有启动。摘要卡仍是最近一次跑完的那次运行，上方加一行延后说明（哪次到点、原因、下次尝试时间）；「复制结果与输出」会把这行说明一起复制。',
+      html:
+        '<p class="deferred-note">' + f_deferredNote + '</p>' +
+        '<div class="summary"><span class="badge ok">通过</span><span class="kv">任务 <b>夜间全量测试</b></span>' +
+        '<span class="kv">触发 <b>11-24 02:30</b></span><span class="kv">耗时 <b>12 分 08 秒</b></span>' +
+        '<span class="kv">用例 <b>312 通过 / 0 失败</b></span></div>' + f_histHtml(1),
+      copy: f_report({ at: '11-24 02:30', result: '通过', ms: '12 分 08 秒', cases: '312 通过 / 0 失败',
+        defer: '到点延后：' + f_deferredNote, outTitle: '输出摘要', out: f_tapOk })
+    },
+    empty: {
+      hint: '空态：配置了定时任务但还没有运行记录时显示说明文案，不显示空白或报错。',
+      html: '<div class="empty-box">暂无运行记录：定时任务到达触发时间并实际执行后，最近一次结果与历史会显示在这里。</div>'
+    }
+  };
+  // from：从账本第几条开始列（摘要卡描述的那次运行不列进历史）
+  function f_histHtml(from) {
+    from = from || 0;
+    var rows = f_hist.slice(from, from + 3).map(function (h, i) {
+      var badge = h.status === 'ok' ? '<span class="badge ok">通过</span>'
+        : h.status === 'aborted' ? '<span class="badge gray">已人工终止</span>'
+        : '<span class="badge bad">失败</span>';
+      return '<tr><td>' + h.at + '</td><td>' + badge + '</td><td>' + h.ms + '</td><td><div class="row-actions">' +
+        '<button class="btn small" type="button" data-role="viewOut" data-run="' + (from + i) + '" aria-expanded="false">查看输出</button>' +
+        '<button class="btn small" type="button" data-role="copyRun" data-run="' + (from + i) +
+        '" aria-label="复制 ' + h.at + ' 这次运行的结果与输出">复制</button></div></td></tr>';
+    }).join('');
+    return '<div class="hist-wrap"><table class="hist"><thead><tr><th>触发时间</th><th>结果</th><th>耗时</th><th>输出</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+  var runSeg = $('runSeg');
+  var f_runKey = 'failed';
+  function f_setRun(key) {
+    f_runKey = key;
+    $('runHint').textContent = f_state[key].hint;
+    $('runBody').innerHTML = f_state[key].html;
+    $('copyLatest').hidden = !f_state[key].copy; // 空态没有可复制的内容
+  }
+  Array.prototype.forEach.call(runSeg.querySelectorAll('button'), function (b) {
+    b.addEventListener('click', function () {
+      Array.prototype.forEach.call(runSeg.querySelectorAll('button'), function (x) {
+        x.setAttribute('aria-pressed', String(x === b));
+      });
+      f_setRun(b.dataset.run);
+    });
+  });
+
+  /* ---------- 复制结果与输出：写入剪贴板；浏览器不允许时退到旧式复制，再不行弹手动复制框 ---------- */
+  var f_copyTrigger = null; // 打开手动复制框的按钮，关闭后把焦点还给它
+  function f_writeClipboard(text) {
+    return new Promise(function (resolve) {
+      function legacy() { // 旧式复制：临时文本框 + execCommand('copy')
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.setAttribute('data-copy-tmp', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        document.body.removeChild(ta);
+        resolve(ok);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { resolve(true); }, legacy);
+      } else {
+        legacy();
+      }
+    });
+  }
+  function f_copyRun(btn, report) {
+    if (btn.textContent === '已复制') return; // 反馈显示期间的重复点击不重复处理
+    f_writeClipboard(report).then(function (ok) {
+      if (!ok) { // 自动复制不可用：改为弹出手动复制框，不静默失败
+        f_copyTrigger = btn;
+        $('copyArea').value = report;
+        $('copyMask').classList.add('open');
+        $('copyArea').focus();
+        $('copyArea').select();
+        return;
+      }
+      var label = btn.textContent;
+      btn.textContent = '已复制';
+      setTimeout(function () { btn.textContent = label; }, 1600);
+    });
+  }
+  $('copyLatest').addEventListener('click', function () {
+    if (f_state[f_runKey].copy) f_copyRun(this, f_state[f_runKey].copy);
+  });
+  // 历史行的「查看输出」展开 / 收起该次运行的输出，「复制」复制该次运行的结果与输出
+  $('runBody').addEventListener('click', function (e) {
+    var btn = e.target.closest('button');
+    if (!btn) return;
+    var run = f_hist[Number(btn.dataset.run)];
+    if (btn.dataset.role === 'copyRun') {
+      f_copyRun(btn, f_report({ at: run.at, result: f_statusLabel(run.status), ms: run.ms, outTitle: '输出摘要', out: run.out }));
+    } else if (btn.dataset.role === 'viewOut') {
+      var row = btn.closest('tr');
+      var outRow = row.nextElementSibling;
+      var open = !!outRow && outRow.classList.contains('out-row');
+      if (open) outRow.remove();
+      else {
+        outRow = document.createElement('tr');
+        outRow.className = 'out-row';
+        outRow.innerHTML = '<td colspan="4"><pre></pre></td>';
+        outRow.querySelector('pre').textContent = run.out;
+        row.parentNode.insertBefore(outRow, row.nextSibling);
+      }
+      btn.setAttribute('aria-expanded', String(!open));
+    }
+  });
+  $('copyClose').addEventListener('click', function () {
+    $('copyMask').classList.remove('open');
+    if (f_copyTrigger) f_copyTrigger.focus();
+  });
+  $('copyMask').addEventListener('click', function (e) { if (e.target === this) this.classList.remove('open'); });
+
+  /* ---------- 区域三：定时测试运行期间的 AI 分析 / AI 开发面板 ---------- */
+  var f_cronHint = {
+    idle: '定时测试没在运行时，这两个面板和平时一样。',
+    busy: '定时测试运行期间：两个面板顶部各出一条提示，状态行从「等待领取下一项」变成「等待定时测试结束」。这时点「启动」或「复制调度提示词」，提示词照常复制，但会说明 Agent 的领取要等到测试结束；点「终止测试」可提前结束（需二次确认）。'
+  };
+  var f_cronBusy = false;
+  // stopped 为 true 表示是从「终止测试」的确认框过来的：顺带说明领取已恢复
+  function f_setCron(key, stopped) {
+    f_cronBusy = key === 'busy';
+    Array.prototype.forEach.call($('cronSeg').querySelectorAll('button'), function (x) {
+      x.setAttribute('aria-pressed', String(x.dataset.cron === key));
+    });
+    $('cronHint').textContent = f_cronHint[key];
+    Array.prototype.forEach.call($('cronSection').querySelectorAll('.panel'), function (p) {
+      p.querySelector('[data-role="cronNotice"]').hidden = !f_cronBusy;
+      p.querySelector('[data-role="state"]').textContent = f_cronBusy ? '等待定时测试结束（跑完后自动继续领取）' : '等待领取下一项';
+      var toast = p.querySelector('[data-role="toast"]');
+      toast.hidden = true;
+      if (stopped) { toast.textContent = '本次定时测试已终止，领取已恢复。'; toast.hidden = false; }
+    });
+  }
+  Array.prototype.forEach.call($('cronSeg').querySelectorAll('button'), function (b) {
+    b.addEventListener('click', function () { f_setCron(b.dataset.cron); });
+  });
+  $('cronSection').addEventListener('click', function (e) {
+    var btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.dataset.role === 'cronStop') { // 与区域一的「终止」共用二次确认框
+      f_abortFromCron = true;
+      $('abortMask').classList.add('open');
+    } else if (btn.dataset.role === 'start') {
+      var toast = btn.closest('.panel').querySelector('[data-role="toast"]');
+      toast.textContent = f_cronBusy
+        ? '已复制提示词；当前定时测试运行中，Agent 的领取会等到测试结束后进行。'
+        : '已复制提示词；请在当前项目的 Agent 会话粘贴发送。';
+      toast.hidden = false;
+    }
+  });
+  f_setCron('idle');
+  f_setRun('failed');
+})();
+</script>
+</body>
+</html>
