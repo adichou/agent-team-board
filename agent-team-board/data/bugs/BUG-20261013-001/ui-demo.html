@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261013-001 界面演示 — index.lock 失败形态归类对照</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c; --border: #e2e7ef;
+    --inprogress: #d97706; --warn: #dc2626; --ok-bg: #ecfdf5; --ok-text: #047857;
+    --bg-inset: rgba(127, 127, 127, 0.12);
+  }
+  [data-theme="dark"] {
+    --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad; --border: #263041;
+    --inprogress: #fbbf24; --warn: #f87171; --ok-bg: #052e1c; --ok-text: #6ee7b7;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 12.5px; margin: 0 0 14px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; }
+  .toolbar label { font-size: 12.5px; color: var(--muted); }
+  .toolbar .grp { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .toolbar input[type="radio"], .toolbar input[type="checkbox"] { accent-color: var(--inprogress); }
+  button { font: inherit; font-size: 12.5px; padding: 5px 12px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+  button.primary { border-color: var(--inprogress); color: var(--inprogress); font-weight: 600; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .env { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .env .chip { font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; color: var(--muted); background: var(--panel); }
+  .env .chip.on { color: var(--warn); border-color: var(--warn); }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+  .col { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+  .col > h2 { font-size: 13.5px; margin: 0 0 2px; }
+  .col .tag { font-size: 11px; border-radius: 999px; padding: 1px 8px; vertical-align: 1px; margin-left: 6px; }
+  .col.defect h2 .tag { color: var(--warn); border: 1px solid var(--warn); }
+  .col.fixed h2 .tag { color: var(--ok-text); border: 1px solid var(--ok-text); }
+  .col .desc { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
+  .card { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .card .head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
+  .card .head .chip { font-size: 11.5px; border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; color: var(--muted); }
+  .card .head .id { font-size: 12px; color: var(--muted); }
+  .card .head .title { font-weight: 600; font-size: 13px; }
+  .confirm-reason-layered { display: grid; gap: 4px; margin: 0; }
+  .confirm-classify { margin: 0; padding: 6px 10px; border: 1px solid var(--inprogress); border-radius: 8px;
+    background: color-mix(in srgb, var(--inprogress) 10%, var(--panel)); display: flex; flex-wrap: wrap;
+    gap: 2px 8px; align-items: baseline; font-size: 12.5px; }
+  .confirm-classify .cls-mark { color: var(--inprogress); font-weight: 700; }
+  .confirm-classify .cls-cause { color: var(--inprogress); font-weight: 600; }
+  .confirm-classify .cls-hint { flex-basis: 100%; color: var(--text); }
+  .confirm-classify.k-unknown, .confirm-classify.k-stale-lock, .confirm-classify.k-permission {
+    border-color: var(--warn); background: color-mix(in srgb, var(--warn) 7%, var(--panel)); }
+  .confirm-classify.k-unknown .cls-mark, .confirm-classify.k-stale-lock .cls-mark, .confirm-classify.k-permission .cls-mark,
+  .confirm-classify.k-unknown .cls-cause, .confirm-classify.k-stale-lock .cls-cause, .confirm-classify.k-permission .cls-cause { color: var(--warn); }
+  .confirm-reason-full { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-inset); }
+  .confirm-reason-full summary { padding: 4px 8px; cursor: pointer; font-size: 12px; color: var(--muted); user-select: none; }
+  .confirm-reason-full pre { margin: 0; max-height: 160px; overflow: auto; border-top: 1px solid var(--border);
+    border-radius: 0 0 8px 8px; padding: 8px; font-size: 11px; white-space: pre-wrap; word-break: break-all; }
+  .probe { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 6px 2px; }
+  .probe .spin { width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--inprogress);
+    border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .msg { margin: 10px 0 0; font-size: 12.5px; border-radius: 8px; padding: 7px 10px; white-space: pre-wrap; display: none; }
+  .msg.err { display: block; border: 1px solid var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 6%, var(--panel)); }
+  .msg.ok { display: block; border: 1px solid var(--ok-text); color: var(--ok-text); background: var(--ok-bg); }
+  .ledger { margin: 10px 0 0; font-size: 11.5px; color: var(--muted); }
+  .ledger ol { margin: 4px 0 0; padding-left: 18px; }
+  .ledger li { margin: 2px 0; }
+  .ledger .ev-clean { color: var(--ok-text); }
+  .empty-hint { font-size: 12px; color: var(--muted); padding: 6px 2px; }
+</style>
+</head>
+<body>
+<h1>BUG-20261013-001 界面演示：index.lock 失败形态归类对照</h1>
+<p class="sub">复现「待人工确认」卡片上的挂起原因归类条：切换失败形态与仓库环境（锁文件 / 活动 git 进程），
+左右对照当前实现（缺陷：一律归「瞬时冲突，可重试」）与修复后期望（按权限 / 残留锁 / 瞬时形态区分，
+授权补交自动处置残留锁并留痕）。演示仅模拟界面与反馈节奏，不连接真实仓库。</p>
+
+<div class="toolbar">
+  <div class="grp" id="formGroup">
+    <label>失败形态：</label>
+    <label><input type="radio" name="form" value="permission" checked> 权限（Permission denied）</label>
+    <label><input type="radio" name="form" value="stale"> 残留锁（File exists + 无活动 git）</label>
+    <label><input type="radio" name="form" value="transient"> 真并发（File exists + 活动 git）</label>
+    <label><input type="radio" name="form" value="none"> 无报错（空态）</label>
+  </div>
+  <div class="grp">
+    <label>仓库环境：</label>
+    <label><input type="checkbox" id="lockExists"> .git/index.lock 存在</label>
+    <label><input type="checkbox" id="gitAlive"> 活动 git 进程</label>
+  </div>
+  <div class="grp">
+    <button id="themeBtn">切换深浅色</button>
+  </div>
+</div>
+
+<div class="env">
+  <span class="chip" id="envLock">锁文件：—</span>
+  <span class="chip" id="envProc">进程探测：—</span>
+  <span class="chip" id="envCommit">本单提交：0 组</span>
+</div>
+
+<div class="cols">
+  <section class="col defect" id="colCur">
+    <h2>当前实现<span class="tag">缺陷现象</span></h2>
+    <p class="desc">归类只匹配 index.lock 字样：权限形态与残留锁形态都被指引「可重试」，
+      重试永远无效，只能人工排查或撤回改动。</p>
+    <div class="card">
+      <div class="head"><span class="chip">开发</span><span class="title">待确认补交需求</span><span class="id">REQ-20261008-001</span></div>
+      <div id="curLayered"></div>
+      <div class="btns">
+        <button>重新核验</button>
+        <button class="primary" id="curContinue">确认并继续</button>
+        <button>保持挂起</button>
+      </div>
+      <p class="msg" id="curMsg"></p>
+      <div class="ledger">事件留痕：<ol id="curLedger"></ol></div>
+    </div>
+  </section>
+
+  <section class="col fixed" id="colFix">
+    <h2>修复后<span class="tag">期望状态</span></h2>
+    <p class="desc">按形态区分：权限类指引换执行身份 / 修 ACL；残留锁给出处置指引，
+      「确认并继续」核实无活动 git 进程后自动清理残留锁并重试补交（处置留痕）。</p>
+    <div class="card">
+      <div class="head"><span class="chip">开发</span><span class="title">待确认补交需求</span><span class="id">REQ-20261008-001</span></div>
+      <div id="fixLayered"></div>
+      <div class="btns">
+        <button>重新核验</button>
+        <button class="primary" id="fixContinue">确认并继续</button>
+        <button>保持挂起</button>
+      </div>
+      <p class="msg" id="fixMsg"></p>
+      <div class="ledger">事件留痕：<ol id="fixLedger"></ol></div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var ERR = {
+    permission: "fatal: Unable to create 'C:/Users/Administrator/Documents/Codex/2026-08-04/https-winsmarthome-com/.git/index.lock': Permission denied",
+    stale: "error: could not lock config file .git/index.lock: File exists\n\nfatal: Unable to create '/mock/project/.git/index.lock': File exists.\n\nAnother git process seems to be running in this repository.",
+    transient: "fatal: Unable to create '/mock/project/.git/index.lock': File exists.\n\nAnother git process seems to be running in this repository."
+  };
+  var state = { form: 'permission', lock: false, gitAlive: false, commits: 0, probing: false };
+  var probeTimer = null;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function classifyCurrent() {
+    var text = ERR[state.form] || '';
+    if (/index\.lock/i.test(text)) return { kind: 'index-lock',
+      cause: 'git 索引被并发进程占用（瞬时冲突，可重试）',
+      hint: '「重新核验」或「确认并继续」即可重试补交' };
+    return { kind: 'unknown', cause: '原因未知（未匹配已知失败归类）',
+      hint: '展开完整原始输出结合现场判断，再选择重新核验 / 确认并继续 / 保持挂起' };
+  }
+  function classifyFixed() {
+    var text = ERR[state.form] || '';
+    if (/permission denied/i.test(text)) return { kind: 'permission',
+      cause: 'git 身份无写入权限（权限/身份类，重试无效）',
+      hint: '换有权限身份执行：人工在终端补交本单文件后回看板「重新核验」识别人工补交闭环，或修正 .git 权限（ACL）后再操作，不要反复重试' };
+    if (/index\.lock/i.test(text) && /file exists/i.test(text)) {
+      if (!state.lock) return { kind: 'index-lock',
+        cause: 'git 索引被并发进程占用（瞬时冲突，可重试）',
+        hint: '「重新核验」或「确认并继续」即可重试补交' };
+      if (state.gitAlive) return { kind: 'index-lock',
+        cause: 'git 索引被并发进程占用（瞬时冲突，可重试）',
+        hint: '「重新核验」或「确认并继续」即可重试补交' };
+      return { kind: 'stale-lock',
+        cause: 'git 残留锁（上次 git 进程异常退出遗留，重试无效）',
+        hint: '「确认并继续」会在核实无活动 git 进程后自动清理残留锁并重试补交（处置留痕），也可人工删除 .git/index.lock 后再确认' };
+    }
+    return { kind: 'unknown', cause: '原因未知（未匹配已知失败归类）',
+      hint: '展开完整原始输出结合现场判断，再选择重新核验 / 确认并继续 / 保持挂起' };
+  }
+  function barHtml(cls) {
+    if (!cls) return '';
+    return '<p class="confirm-classify k-' + cls.kind + '"><span class="cls-mark">⚠ </span><span class="cls-cause">'
+      + cls.cause + '</span><span class="cls-hint">' + cls.hint + '</span></p>';
+  }
+  function layeredHtml(cls, text) {
+    if (!cls) return '<p class="empty-hint">无 git 失败报错——不渲染归类条（空态）。</p>';
+    var n = [...text].length;
+    return '<div class="confirm-reason-layered">' + barHtml(cls)
+      + '<details class="confirm-reason-full"><summary>完整原始输出（' + n + ' 字符，不截断）</summary><pre>'
+      + text.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre></details></div>';
+  }
+  function probeHtml() {
+    return '<div class="probe"><span class="spin"></span>正在探测锁状态与持锁进程…（加载态）</div>';
+  }
+  function envChips() {
+    $('envLock').textContent = '锁文件：' + (state.lock ? '存在' : '不存在');
+    $('envLock').className = 'chip' + (state.lock ? ' on' : '');
+    $('envProc').textContent = '进程探测：' + (state.gitAlive ? '有活动 git 进程' : '无活动 git 进程');
+    $('envProc').className = 'chip' + (state.gitAlive ? ' on' : '');
+    $('envCommit').textContent = '本单提交：' + state.commits + ' 组';
+  }
+  function syncEnvInputs() {
+    $('lockExists').checked = state.lock;
+    $('gitAlive').checked = state.gitAlive;
+  }
+  function msg(el, text, ok) {
+    el.className = 'msg ' + (ok ? 'ok' : 'err');
+    el.textContent = text;
+  }
+  function addLedger(el, text, clean) {
+    var li = document.createElement('li');
+    li.textContent = text;
+    if (clean) li.className = 'ev-clean';
+    el.appendChild(li);
+  }
+  function render() {
+    envChips();
+    syncEnvInputs();
+    $('curLayered').innerHTML = state.form === 'none'
+      ? layeredHtml(null, '') : layeredHtml(classifyCurrent(), ERR[state.form]);
+    if (state.probing) {
+      $('fixLayered').innerHTML = probeHtml();
+    } else if (state.form === 'none') {
+      $('fixLayered').innerHTML = layeredHtml(null, '');
+    } else if (state.form !== 'permission' && state.lock) {
+      // File exists 形态：先探测后出结论（探测期间呈现加载态；切换输入会取消上一次探测）
+      $('fixLayered').innerHTML = probeHtml();
+      state.probing = true;
+      if (probeTimer) clearTimeout(probeTimer);
+      probeTimer = setTimeout(function () {
+        state.probing = false;
+        probeTimer = null;
+        $('fixLayered').innerHTML = layeredHtml(classifyFixed(), ERR[state.form]);
+      }, 600);
+    } else {
+      $('fixLayered').innerHTML = layeredHtml(classifyFixed(), ERR[state.form]);
+    }
+  }
+  // 形态切换：联动仓库环境预设（权限形态现场无锁无进程；残留锁有锁无进程；真并发有锁有进程）
+  document.querySelectorAll('input[name="form"]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      state.form = r.value;
+      if (r.value === 'permission') { state.lock = false; state.gitAlive = false; }
+      if (r.value === 'stale') { state.lock = true; state.gitAlive = false; }
+      if (r.value === 'transient') { state.lock = true; state.gitAlive = true; }
+      if (r.value === 'none') { state.lock = false; state.gitAlive = false; }
+      render();
+    });
+  });
+  $('lockExists').addEventListener('change', function () { state.lock = this.checked; render(); });
+  $('gitAlive').addEventListener('change', function () { state.gitAlive = this.checked; render(); });
+  $('themeBtn').addEventListener('click', function () {
+    var root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === 'dark' ? '' : 'dark';
+  });
+  // 当前实现的「确认并继续」：原样重跑 git——权限 / 残留锁形态永远失败（缺陷现象）
+  $('curContinue').addEventListener('click', function () {
+    if (state.form === 'none') { msg($('curMsg'), '无挂起报错（空态不可确认）', false); return; }
+    if (state.form === 'transient' && !state.lock) {
+      state.commits += 1;
+      msg($('curMsg'), '已确认恢复：补交 1 组提交，核验通过，队列已恢复（真并发结束后重试成功——唯一能重试成功的形态）', true);
+      render();
+      return;
+    }
+    msg($('curMsg'), '确认未通过，保持挂起：\n· 补交失败：git add 失败：' + ERR[state.form].split('\n')[0] + '\n（按「可重试」指引反复重试同样失败——权限与残留锁形态重试无效）', false);
+  });
+  // 修复后的「确认并继续」：残留锁自动清理后重试成功并留痕；权限形态如实失败；真并发语义不变
+  $('fixContinue').addEventListener('click', function () {
+    if (state.form === 'none') { msg($('fixMsg'), '无挂起报错（空态不可确认）', false); return; }
+    if (state.form === 'permission') {
+      msg($('fixMsg'), '确认未通过，保持挂起：\n· 补交失败：git add 失败：' + ERR.permission + '\n（权限形态如实失败、不承诺重试；指引换有权限身份或修 ACL）', false);
+      return;
+    }
+    if (state.lock && state.gitAlive) {
+      msg($('fixMsg'), '确认未通过，保持挂起：\n· 补交失败：git add 失败：' + ERR.transient.split('\n')[0] + '\n（活动 git 进程持锁：不清理、不误删，保持瞬时口径可重试）', false);
+      return;
+    }
+    if (state.lock && !state.gitAlive) {
+      var form = state.form;
+      state.probing = true; render();
+      setTimeout(function () {
+        if (state.form !== form) return; // 探测期间切换了形态：本轮作废
+        state.probing = false;
+        state.lock = false; // 自动清理残留锁（仅 .git/index.lock 单一路径）
+        state.commits += 1;
+        addLedger($('fixLedger'), 'stale-lock-cleared：清理残留锁 /mock/project/.git/index.lock（核实无活动 git 进程持锁）后重试补交', true);
+        msg($('fixMsg'), '已确认恢复：补交 1 组提交，核验通过，队列已恢复（自动清理残留锁后重试成功，无需人工手动删除）', true);
+        render();
+      }, 600);
+      return;
+    }
+    state.commits += 1;
+    msg($('fixMsg'), '已确认恢复：补交 1 组提交，核验通过，队列已恢复', true);
+    render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>
