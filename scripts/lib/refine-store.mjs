@@ -1414,18 +1414,24 @@ export function i_checkRefineBatch(dataDir, batchId) {
   const latest = activeRuns[activeRuns.length - 1] || null;
   const nextable = Math.max(0, state.counts.remaining - active);
 
+  // BUG-20261104-001：与 nextRefineItem 的挂起守卫同源同序（判定顺序：终止 → 挂起 → 暂停 →
+  // 满槽 → 取空）——「待人工确认分析」以确认账本 waiting 记录为唯一事实源，先于 pauseRequested
+  // 标志、先于「队列取空」与满槽判定：标志可被人工「暂停→恢复」单独清掉，账本记录未闭环时
+  // check 必须与 next 同报挂起 stop，不得误报 continue / 处理完毕 / 等待回执补派，也不得就地
+  // 置 finished。只看 waiting（confirmed 已回传续跑，不阻塞）。
+  const waitingAnalyze = i_waitingAnalyzeConfirm(dataDir);
   let nextAction = 'continue';
   let notice = '';
   if (batch.abortRequested) {
     nextAction = 'stop';
     notice = '任务已人工终止：不再派发后续项；在途子代理请在对应子代理会话人工停止';
+  } else if (waitingAnalyze) {
+    // REQ-20260914-001：挂起待人工确认分析时给出阻塞条目与入口（文案与 next 挂起分支逐字一致）
+    nextAction = 'stop';
+    notice = `分析队列挂起：${waitingAnalyze.itemId} 待人工确认分析（${waitingAnalyze.reason || '存在必答问题'}）；请到 Status Board 任务页「待人工确认」作答并确认后继续`;
   } else if (batch.pauseRequested) {
     nextAction = 'stop';
-    // REQ-20260914-001：挂起待人工确认分析时给出阻塞条目与入口
-    const waitingAnalyze = i_waitingAnalyzeConfirm(dataDir);
-    notice = waitingAnalyze
-      ? `分析队列已暂停：${waitingAnalyze.itemId} 待人工确认分析（${waitingAnalyze.reason || '存在必答问题'}）；请到 Status Board 任务页「待人工确认」作答并确认后继续`
-      : '已暂停后续领取（在途执行不受影响）';
+    notice = '已暂停后续领取（在途执行不受影响）';
   } else if (state.counts.remaining === 0) {
     nextAction = 'stop';
     notice = '本轮完善队列已处理完毕（条目均保持已接受，后续流转由人工判断）';
