@@ -189,14 +189,19 @@ test('SC-CMD-08 损坏最近记录容错', async function test_SC_CMD_08_损坏�
   // 预期 2：坏记录不能触发命令执行
   assert.equal(f.requests('POST', '/api/cli/run').length, 0, '坏记录不能触发命令执行');
 });
-/** 场景：终端专用命令网页禁用并给终端指引，serve 只读展示执行影响说明。单号 REQ-20261025-001（来源 commands-boundary-completion.mjs#commandListAndEligibilityModel）。 单号 REQ-20260920-004（来源 req-20260920-004.test.mjs）。 */
+/** 场景：自研终端安装命令从看板目录退场（终端命令改经 package.json bin 声明 + npm link 安装），serve 只读展示执行影响说明。单号 REQ-20261025-001（来源 commands-boundary-completion.mjs#commandListAndEligibilityModel）。 单号 REQ-20260920-004（来源 req-20260920-004.test.mjs）。 单号 REQ-20261116-001（cli 组退场修订：目录不再出现 cli 三条，原「禁用+终端指引」断言随唯一标本命令移除而退役）。 */
 test('SC-CMD-09 终端命令禁用与serve影响提示', async function test_SC_CMD_09_终端命令禁用与serve影响提示(t) {
-  // 输入：空看板，依次选择 cli status 与 serve
+  // 输入：空看板，进入命令页全部命令页签，目录载入后选择 serve
   const f = await i_openCommands(t);
-  await i_pickCommand(f, 'cli status');
-  // 预期 1：cli status 给终端指引且执行禁用
-  await expect(f.page.locator('.cmd-detail'), "cli status 给终端指引且执行禁用：f.page.locator('.cmd-detail')").toContainText('请在终端执行');
-  await expect(f.page.locator('.cmd-detail').getByRole('button', { name: '执行', exact: true }), "cli status 给终端指引且执行禁用：f.page.locator('.cmd-detail').getByRole('button', { name: '执行', exact: true })").toBeDisabled();
+  // 预期 1：自研终端安装命令已退役，不出现在看板命令目录（先等目录真实载入再做否定断言；
+  // 否定断言用 DOM 计数观察 + node:assert 等价表达——预期值与观测点不变，失败形态为标准断言错误）
+  await expect(f.page.locator('#commandsView [data-c="show"]'), "自研终端安装命令已退役，不出现在看板命令目录（先等目录真实载入再做否定断言）：f.page.locator('#commandsView [data-c=\"show\"]')").toBeVisible();
+  for (const name of ['cli install', 'cli uninstall', 'cli status']) {
+    const rendered = await f.page.locator(`#commandsView [data-c="${name}"]`).count();
+    assert.equal(rendered, 0, `自研终端安装命令已退役，不应出现在看板命令目录：${name}（实际 ${rendered} 个）`);
+  }
+  const catalog = f.requests('GET', '/api/cli/commands').at(-1).serverResponse.json;
+  assert.equal(catalog.groups.some((group) => group.id === 'cli'), false, '命令目录 API 不应再返回终端命令组');
   await i_pickCommand(f, 'serve');
   // 预期 2：serve 展示重启/复用影响说明
   await expect(f.page.locator('.cmd-detail'), "serve 展示重启/复用影响说明：f.page.locator('.cmd-detail')").toContainText('执行影响');
