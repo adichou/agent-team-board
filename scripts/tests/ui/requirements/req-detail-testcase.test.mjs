@@ -1,8 +1,11 @@
 // REQ-20261107-001 测试用例页签：真实页面与生产前后端，覆盖源码卡片、运行状态和报告留痕。
 // 外部 Node 命令通过 t_onRun 提供原始 TAP、标准错误和退出码；ATB 真实解析并展示结果。
 // 引用源码与全部项目数据位于内存卷，运行中状态由显式闸门控制，不启动测试 Worker。
+// 例外（REQ-20261116-002）：SC-CASES-TAB-07 的覆盖率命令不经 t_onRun 回放——经 lite-cmd-node
+// 真实执行临时项目内的官方 Linter 夹具，验证真实规则源码归属；该用例的项目源码留真实磁盘。
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, after } from 'node:test';
+import os from 'litenvi-node/lite-os.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import path from 'node:path';
@@ -117,6 +120,33 @@ function f_seedFixture(filesystem) {
   filesystem.writeFileSync(`${f_PROJECT_ROOT}/src/ExampleTest.java`, f_JAVA_SOURCE);
   filesystem.writeFileSync(`${f_PROJECT_ROOT}/Tests/ExampleTests.swift`, f_SWIFT_SOURCE);
 }
+
+// REQ-20261116-002 SC-CASES-TAB-07 真实归属装配：真实临时项目承载可被原生加载器执行的
+// 夹具（受检项目数据仍在夹具内的内存卷）；node_modules 逐包软链镜像真实仓库（按 realpath，
+// 各包自身依赖回到真实仓库解析），覆盖率命令经 lite-cmd-node 真实执行；真实仓库根经
+// BroadcastChannel 输入通道提供给夹具（临时项目无根文档，按位置推不出）。磁盘操作经
+// lite-fs 门面（模块加载时尚未 mock，原生透传）。
+const f_ATTR_ROOT = liteFs.realpathSync(liteFs.mkdirSync(path.join(os.tmpdir(), `atb-coverage-attr-${crypto.randomUUID()}`), { recursive: true }));
+const f_ATTR_SOURCE_DIRECTORY = path.join(f_ATTR_ROOT, 'scripts/tests');
+liteFs.mkdirSync(path.join(f_ATTR_SOURCE_DIRECTORY, 'requirements/fixtures'), { recursive: true });
+liteFs.copyFileSync(fileURLToPath(new URL('../../lib/fixtures/coverage-rule-attribution.fixture.mjs', import.meta.url)), path.join(f_ATTR_ROOT, f_RULE_FIXTURE_FILE));
+const f_REPOSITORY_ROOT = liteFs.realpathSync(fileURLToPath(new URL('../../../../', import.meta.url)));
+liteFs.mkdirSync(path.join(f_ATTR_ROOT, 'node_modules'), { recursive: true });
+for (const pkg of liteFs.readdirSync(path.join(f_REPOSITORY_ROOT, 'node_modules'), { withFileTypes: true })) {
+  if (pkg.name === '.bin') continue;
+  liteFs.symlinkSync(liteFs.realpathSync(path.join(f_REPOSITORY_ROOT, 'node_modules', pkg.name)),
+    path.join(f_ATTR_ROOT, 'node_modules', pkg.name));
+}
+const f_attrInputs = new BroadcastChannel(`atb-case-inputs:${f_ATTR_ROOT}`);
+f_attrInputs.onmessage = event => {
+  if (event.data.type !== 'inputs') return;
+  f_attrInputs.postMessage({ id: event.data.id, repositoryRoot: f_REPOSITORY_ROOT });
+};
+after(() => {
+  f_attrInputs.close();
+  liteFs.t_unmock(); // 清理真实临时目录须回到原生透传（宿主用例可能残留 mock 状态）
+  liteFs.rmSync(f_ATTR_ROOT, { recursive: true, force: true });
+});
 
 // 私有：命令钩子到达后保持运行，页面完成中间态断言后由用例显式放行。
 function f_executionGate(t, outputs) {
@@ -379,8 +409,9 @@ test('SC-CASES-TAB-05 失败用例上下导航与全部通过态', async functio
  * 引用解析涉及文件（同文件去重、不用名称模式、Node 内置覆盖率机制整体运行），覆盖率报告
  * 落条目目录 coverage-report.md 并经系统通道自动提交（仅该文件 pathspec、消息带单号），
  * 开发代码变更报告同步落盘留痕；测试报告页签只读渲染，不再提供生成按钮（REQ-20261031-001：
- * 生成统一由「代码检视」按钮触发）；重复生成内容无差异时跳过留痕。
- * 单号 REQ-20261107-001、REQ-20261031-001。 */
+ * 生成统一由「代码检视」按钮触发）；重复生成内容无差异时跳过留痕（REQ-20261110-001 起
+ * 报告含执行日期行——同一本地日期内内容确定，日期行为唯一允许的元信息）。
+ * 单号 REQ-20261107-001、REQ-20261031-001、REQ-20261110-001（日期行口径）。 */
 test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重复生成跳过', async function testCoverageReportGenerationAndCommit(t) {
   // 输入：test-cases.md 引用同一测试文件的两个方法（去重为一次运行）；命令返回相同覆盖率表；预置板外脏文件作对照
   const covMd = [
@@ -460,7 +491,7 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
   const report1 = f.environment.fs.readTextFile(reportPath);
   assert.match(report1, /````text\n/, '运行输出应以代码围栏包裹（Markdown 预览）');
   assert.doesNotMatch(report1, /# 测试覆盖率报告/, '报告不应含 h1 标题（与页签上下文重复）');
-  assert.doesNotMatch(report1, /生成时间|测试文件（|命令：|退出结果：|覆盖机制/, '报告仅含运行输出与标准错误输出两节（元信息列表整体去掉）');
+  assert.doesNotMatch(report1, /生成时间|测试文件（|命令：|退出结果：|覆盖机制/, '除执行日期行（REQ-20261110-001）外，报告不回流其他元信息列表');
   assert.doesNotMatch(report1, /TAP version 13/, '运行输出应仅保留覆盖率表（TAP 过程输出不进报告）');
   assert.match(report1, /## 标准错误输出\n[\s\S]*覆盖率命令的标准错误/, '报告应保存命令返回的标准错误');
   assert.match(report1, /# file\s*\|\s*uncovered lines/, '覆盖率表为未覆盖行清单（两列：文件 | 未覆盖行）');
@@ -506,8 +537,9 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
   await expect(reportView.locator('pre').first(), "重建后报告预览不丢失：reportView.locator('pre').first()").toContainText('uncovered lines');
   const restored = await f.page.locator('#drawer .drawer-body').evaluate(el => el.scrollTop);
   assert.equal(restored, scrolled, '抽屉重建后应恢复重建前的滚动位置（不页面跳动）');
-  // 预期 4：再次一键生成——报告（仅两节，内容确定）与上轮完全相同，两份报告均无差异，
-  // 按既有口径跳过留痕提交（不产生空提交），页签预览保持最新报告
+  // 预期 4：再次一键生成——报告内容（含执行日期行；同一本地日期内确定，REQ-20261110-001）
+  // 与上轮完全相同，两份报告均无差异，按既有口径跳过留痕提交（不产生空提交），页签预览
+  // 保持最新报告
   const gate2 = f_executionGate(t, f.commandOutputs);
   await f.page.locator(i_drawerTab('info')).click();
   await f.page.locator('#drawer [data-report-gen]').click();
@@ -515,7 +547,7 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
   gate2.releaseGate();
   await expect(f.page.locator(i_drawerTab('coverage')), "再次生成后页签回到测试报告：f.page.locator(t_drawerTab('coverage'))").toHaveClass(/active/, { timeout: 30000 });
   const report2 = f.environment.fs.readTextFile(reportPath);
-  assert.equal(report2, report1, '再次生成覆盖原文件；内容确定（仅两节）时与上轮完全一致');
+  assert.equal(report2, report1, '再次生成覆盖原文件；同一本地日期内内容（含执行日期）与上轮完全一致');
   await expect(reportView.locator('pre').first(), "再次生成后页签预览保持最新报告：reportView.locator('pre').first()").toContainText('uncovered lines');
   const log2 = f.environment.git.i_log();
   // 再次生成：覆盖率报告内容无差异跳过留痕；开发代码变更报告的概览排除计数 +2（第一轮产生
@@ -530,65 +562,62 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
   assert.doesNotMatch(devChangesNow, /## 排除的分析|## 其它代码变更/, '排除与其它小节不出现在检视报告（用户口径）');
 });
 
-/** 场景：命令返回的覆盖率树包含规则模块路径与指标，ATB 经「测试」按钮生成并保存，
- * 页签展示这些内容。单号 REQ-20261107-001、REQ-20261031-001。 */
-test('SC-CASES-TAB-07 覆盖率报告保留命令输出中的规则模块路径', async function testCoverageReportPreservesRuleModulePaths(t) {
-  // 输入：内存卷中的引用源码与命令返回的原始覆盖率树；不实际执行 Node 或 ESLint。
+/** 场景：覆盖率页签经真实页面一键生成——覆盖率命令经 lite-cmd-node 真实执行官方 Linter
+ * 夹具（真实配置 + 真实规则，REQ-20261116-002 迁移口径，不经内存 ESLint 命令），V8 按真实
+ * 源码路径归集规则模块归属；报告生成、Git 留痕与页签展示口径保持。
+ * 单号 REQ-20261107-001、REQ-20261031-001、REQ-20261116-002。 */
+test('SC-CASES-TAB-07 覆盖率报告按源码文件归属真实规则模块', async function testCoverageReportAttributesRealRuleModules(t) {
+  // 输入：真实临时项目内夹具（官方 Linter + 真实配置执行真实规则）经 code-ref 引用；条目
+  // 开发提交（feat，主题含单号）向夹具追加一行探针——本单新增行范围与未覆盖行号据此生效。
   const ruleFixture = 'scripts/tests/requirements/fixtures/coverage-rule.fixture.mjs';
   const md = [
     '# 测试用例',
     '',
     '```code-ref-js',
-    JSON.stringify({ path: ruleFixture, method: 'testCoverageRuleExample' }, null, 2),
+    JSON.stringify({ path: ruleFixture, method: 'testCoverageRuleFixtureRunsRealConfig' }, null, 2),
     '```',
     '',
   ].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': md } });
-  const f = await f_openReqBoard(t, f_boardData({ items: [a], seed: f_seedFixture }));
+  const f = await f_openReqBoard(t, baseBoardData({ items: [a], projectRoot: f_ATTR_ROOT, sourceDirectories: [f_ATTR_SOURCE_DIRECTORY] }));
   await i_lane(f, 'confirming');
   await i_openItem(f, a.id);
-  // 条目开发提交（feat，主题含单号）：向规则夹具追加一行——覆盖率范围（本单最早触达提交的
-  // 父提交 → 工作区的净新增代码行）据此
-  // 生效，未覆盖行号落在新增行区间内才入清单
-  const ruleOld = f.environment.fs.readTextFile(`${f_PROJECT_ROOT}/${ruleFixture}`);
-  const ruleNext = `${ruleOld}\nexport const ruleAddedProbe = 1;\n`;
-  f.environment.fs.writeTextFile(`${f_PROJECT_ROOT}/${ruleFixture}`, ruleNext);
+  const ruleAbs = path.join(f_ATTR_ROOT, ruleFixture);
+  const ruleOld = f.environment.fs.readTextFile(ruleAbs);
+  // 探针为未被调用的多行具名函数：模块求值只覆盖签名行，函数体两行在真实运行中保持未覆盖
+  const ruleNext = `${ruleOld}export function ruleAddedProbe() {\n  return 2;\n}\n`;
+  f.environment.fs.writeTextFile(ruleAbs, ruleNext);
   f.environment.git.i_run(['add', ruleFixture]);
   assert.equal(f.environment.git.i_run(['commit', '-m', `feat: 规则夹具补充探针 ${a.id}`]).status, 0, '条目开发提交应成功');
-  const addedLine = ruleNext.split('\n').findIndex(l => l.includes('ruleAddedProbe')) + 1;
-  f.commandOutputs.coverage = { status: 0, stderr: '', stdout: [
-    'TAP version 13', 'ok 1 - 规则示例',
-    '# start of coverage report',
-    '# file                               | line % | branch % | funcs % | uncovered lines',
-    '# -----------------------------------|--------|----------|---------|----------------',
-    '# scripts                            |        |          |         |',
-    '#   tests                            |        |          |         |',
-    '#     requirements                   |        |          |         |',
-    '#       fixtures                     |        |          |         |',
-    `#         coverage-rule.fixture.mjs  | 87.50  | 75.00    | 80.00   | ${addedLine}`,
-    '# all files                          | 87.50  | 75.00    | 80.00   |',
-    '# end of coverage report', '',
-  ].join('\n') };
+  const addedLine = ruleNext.split('\n').findIndex(l => l.includes('return 2;')) + 1;
   const before = f.environment.git.i_log().length;
-  // 预期 1：基本信息「测试」按钮一键生成完成后报告落盘，两份报告各一次留痕提交且各自仅报告文件
+  // 预期 1：一键生成真实执行——路由响应含原生覆盖率表，真实插件规则模块按真实源码路径归属
+  const reportDone = f.page.waitForResponse(r => r.url().includes('/api/testing/case-report'), { timeout: 120000 });
   await f.page.locator('#drawer [data-report-gen]').click();
+  const payload = await (await reportDone).json();
+  const stdout = String(payload?.coverage?.stdout ?? '');
+  assert.match(stdout, /# tests 1/, '夹具用例应真实执行（TAP 汇总 1 例）');
+  assert.match(stdout, /# pass 1/, '夹具用例应全部通过');
+  assert.match(stdout, /# start of coverage report/, '真实运行应产生原生覆盖率表');
+  assert.match(stdout, /# +atb-eslint-plugin +\|/, '覆盖率树应包含真实插件目录行');
+  assert.match(stdout, /no-silent-catch\.mjs\s*\|\s*[\d.]+/, '真实规则模块应按源码路径进入覆盖率表并含行覆盖数据');
+  assert.doesNotMatch(stdout, /litenvi-node/, '测试门面按命令排除项整包排除，不进覆盖率表');
   await expect(f.page.locator(i_drawerTab('coverage')), "生成后切到测试报告页签：f.page.locator(t_drawerTab('coverage'))").toHaveClass(/active/, { timeout: 30000 });
-  const report = f.environment.fs.readTextFile(`${f_itemDirectory(a)}/coverage-report.md`);
-  assert.match(report, /# file\s*\|\s*uncovered lines/, '报告为未覆盖行清单（用户口径：只列未覆盖文件）');
+  // 预期 2：报告落盘留痕（两份报告各一次提交、pathspec 仅报告文件）；用例统计与未覆盖行清单口径
+  const report = f.environment.fs.readTextFile(`${baseItemDirectory(a, f_ATTR_ROOT)}/coverage-report.md`);
+  assert.match(report, /- 用例总数：1/, '用例统计来自真实 TAP 汇总（总数 1）');
+  assert.match(report, /- 通过：1/, '用例统计来自真实 TAP 汇总（通过 1）');
+  // 汇总口径：临时项目基线不含夹具（lite 卷内 walk 看不到真实盘脚本目录），条目首触提交
+  // 即夹具首次入库——整文件计入本单新增（43 行原有代码 + 3 行探针 = 46），其中函数体 2 行
+  // 未覆盖 → 44/46（95.65%）；未覆盖行清单只列真实未覆盖的探针函数体两行。
+  assert.match(report, /本单新增行覆盖：44\/46（95\.65%）/, '顶部汇总：整文件 46 行新增代码、2 行未覆盖 → 44/46');
+  assert.match(report, new RegExp(`# ${ruleFixture.replaceAll('.', '\\.')}\\s*\\|\\s*${addedLine}-${addedLine + 1}`), '扁平布局：目录并入文件行显示完整相对路径与未覆盖行号');
   assert.doesNotMatch(report, new RegExp(a.id), '报告不应含条目单号（条目归属由留痕提交主题承载）');
   const log = f.environment.git.i_log();
   assert.equal(log.length, before + 2, '一键生成应产生两次留痕提交（开发代码变更 + 覆盖率）');
   assert.deepEqual(log.at(-1).paths, [`agent-team-board/data/requirements/${a.id}/coverage-report.md`], '覆盖率留痕提交 pathspec 应仅覆盖率报告文件');
   assert.deepEqual(log.at(-2).paths, [`agent-team-board/data/requirements/${a.id}/dev-changes.md`], '开发代码变更留痕提交 pathspec 应仅变更报告文件');
-  // 预期 2：未覆盖行清单（用户口径）——规则夹具新增行未覆盖 → 完整相对路径 + 行号入清单；
-  // 无未覆盖行的文件、纯目录行、all files 汇总行与百分比列均不渲染（布局简化）；顶部汇总
-  // 行呈现本单新增行覆盖（新增 1 行、未覆盖 1 行 → 0/1（0.00%））。
-  assert.match(report, new RegExp(`# scripts/tests/requirements/fixtures/coverage-rule\\.fixture\\.mjs\\s*\\|\\s*${addedLine}`), '扁平布局：目录并入文件行显示完整相对路径与未覆盖行号');
-  assert.doesNotMatch(report, /# +scripts +\|\s*$/, '纯目录行不再渲染（减少缩进，用户口径）');
-  assert.doesNotMatch(report, /all files|line %/, 'all files 汇总行与百分比列不渲染（未覆盖清单口径）');
-  // 汇总口径：追加的是一个空行 + 一行探针代码——空行不是可执行代码不计入分母，故本单新增
-  // 代码行 = 1、未覆盖 1 → 0/1（0.00%）
-  assert.match(report, /本单新增行覆盖：0\/1（0\.00%）/, '顶部应呈现本单新增行覆盖汇总（新增 1 行代码未覆盖，空行不计入 → 0/1）');
+  // 预期 3：页签按 Markdown 预览最新报告，夹具路径行可见
   await expect(f.page.locator(`${i_SEL.docView} [data-report-block="runs"] .coverage-report pre`).first(), "页签渲染应保留规则模块路径：f.page.locator(`${t_SEL.docView} [data-report-block=\"runs\"] .coverage-report pre`).first()").toContainText('coverage-rule.fixture.mjs');
 });
 
