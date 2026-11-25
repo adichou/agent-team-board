@@ -378,15 +378,6 @@ const f_CLI_GROUPS = [
       },
     ],
   },
-  {
-    id: 'cli',
-    label: '终端命令',
-    commands: [
-      { name: 'cli install', desc: '安装终端命令（在目标目录创建指向 bin/atb 的符号链接）', options: '--to 目录', disabled: true, needsBoard: false },
-      { name: 'cli uninstall', desc: '卸载终端命令（仅删除指向本插件 bin/atb 的链接）', options: '--to 目录', disabled: true, needsBoard: false },
-      { name: 'cli status', desc: '查看安装状态（包装器位置、候选目录、PATH 提示）', disabled: true, needsBoard: false },
-    ],
-  },
 ];
 
 // 扁平命令清单（生成 / 测试 / 白名单查找共用）。
@@ -415,7 +406,8 @@ function i_visibleGroups() {
 // - 命令必须精确命中注册表（未注册一律拒绝——本模块不得成为任意命令执行通道）；
 // - agentOnly 命令（REQ-20260922-001）白名单内也拒绝网页下发：RUN-ID / 批次 ID / 会话标识
 //   等上下文只存在于 Agent 会话，网页（人工入口）执行无意义，防绕过界面直接调接口；
-// - disabled 命令（cli 组等）白名单内也拒绝执行；
+// - disabled 命令白名单内也拒绝执行（自研终端安装器退役后现清单无 disabled 命令，
+//   该防线保留给后续确需「仅限终端」的命令——REQ-20261116-001）；
 // - args 必须是字符串数组（逐个传递给子进程，不经 shell 拼接）；
 // - args 携带 --dir 拒绝：项目根由服务端统一注入，不允许篡改下发目标。
 function i_validateRunRequest(body) {

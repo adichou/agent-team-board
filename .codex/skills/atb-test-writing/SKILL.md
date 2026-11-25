@@ -92,7 +92,7 @@ description: Write agent-team-board tests in scripts/tests using the litenvi-nod
 
 ## 设计铁律
 
-- **入口覆盖**：交互入口分浏览器页面、Agent 调用、终端命令三类。页面与 Agent 两类优先覆盖：通过页面操作验证用户行为；通过 mock-agent 完整执行 `atb.mjs` 模拟 Agent 调用，不启动真实 CLI 进程。终端的 `bin/atb` 包装器及 shell、符号链接启动行为不在范围内，不得声称已覆盖。存在页面入口时，不能仅覆盖 Agent 调用，HTTP 调用也不能代替页面操作；跨入口流程按实际参与者驱动，例如用户在页面启动任务，模拟 Agent 领取并交回执，再回到页面核验结果。不得以预置最终结果代替关键业务流程的实际执行；因入口或隔离环境缺口无法覆盖时，明确记录未覆盖范围，不得宣称完整覆盖。
+- **入口覆盖**：交互入口分浏览器页面、Agent 调用、终端命令三类。页面与 Agent 两类优先覆盖：通过页面操作验证用户行为；通过 mock-agent 完整执行 `atb.mjs` 模拟 Agent 调用，不启动真实 CLI 进程。终端命令（REQ-20261116-001 起经 package.json bin 声明 + npm 目录安装）的真实 shell、符号链接启动行为不在常规入口覆盖范围内，不得声称已覆盖（该单的安装行为用例经模拟 npm 公共命令面驱动）。存在页面入口时，不能仅覆盖 Agent 调用，HTTP 调用也不能代替页面操作；跨入口流程按实际参与者驱动，例如用户在页面启动任务，模拟 Agent 领取并交回执，再回到页面核验结果。不得以预置最终结果代替关键业务流程的实际执行；因入口或隔离环境缺口无法覆盖时，明确记录未覆盖范围，不得宣称完整覆盖。
 - **确定性**：假根看板计数器日期固定 20261008——单号可硬断言；页面时钟用 Playwright `page.clock` 冻结/步进（对齐 `tasks/dispatch.test.mjs`）；随机与时序经门面可控。
 - **写通道仅两个**：装配期 `options.seed` 回调、被测业务自身。观测面（`fixture.requests` / `environment.fs` / `environment.git`）只读。
 - **架构边界预检**：`atb/no-business-replacement-in-test`、`atb/no-test-case-imports-in-test`、`atb/no-observation-data-write-in-test`、`atb/no-unreset-onRun-hooks-in-test`、`atb/no-unrestored-process-state-in-test` 分别检查业务函数替换、测试文件依赖、观察数据修改、命令钩子复位和进程状态恢复；环境装配数据可写，登记观察接口返回的副本也只读。跨模块动态调用和未声明的分层无法完整证明，仍须按设计评审，不以 lint 通过代替行为证据。

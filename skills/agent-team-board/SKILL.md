@@ -112,10 +112,9 @@ $ATB hold declare <ID> (--question "决策问题")… [--reason "…"] [--run RU
 $ATB hold list [--all] | show <ID>               # 待人工确认持久清单 / 单条详情（等待时长、未答计数、留痕）
 $ATB hold answer <ID> --q q1 --text "答复" [--note "…"] [--by 人工]   # 人工补决策（仅人工，Agent 被拦；支持草稿）
 $ATB hold resume <ID> | cancel <ID> [--note "…"] # 人工复工（决策齐备 → 回已计划重新取单）/ 作废（仅人工）
-$ATB cli install [--to <目录>]                   # 安装终端 atb 命令（符号链接到 bin/atb；缺省自动选
-                                                 # PATH 中可写的 /usr/local/bin → ~/.local/bin → ~/bin；
-                                                 # 装好后终端直接敲 atb …，无需 node 全路径）
-$ATB cli uninstall [--to <目录>] | cli status     # 卸载（仅删指向本插件的链接）/ 查看安装状态
+# 终端 atb 命令（REQ-20261116-001）：在本插件源码目录装好依赖后执行
+# npm install -g <本地源码目录>，经 package.json bin 声明获得 atb 命令
+# （装好后终端直接敲 atb …，无需 node 全路径；卸载用 npm uninstall -g agent-team-board）
 ```
 
 ## 批量任务（REQ-20260908-020：任务模块「批量完善 / 批量开发」，仅子代理模式）
@@ -200,4 +199,4 @@ $ATB cli uninstall [--to <目录>] | cli status     # 卸载（仅删指向本�
 | `非法流转：…` | 状态机单向；检查当前状态（`$ATB show <ID>`） |
 | 钩子拦截提示 | 你触碰了铁律 1/2，改用 `$ATB` 子命令或请用户人工操作 |
 | `流程外 git commit 已拦截` | 看板项目内 Agent 提交仅放行条目目录用户数据（`agent-team-board/data/{requirements,bugs}/<条目ID>/` 内）：命令带 pathspec + 提交主题含条目编号；无 pathspec、含源码/runtime 路径或主题无单号会被拦（REQ-20260917-002）。开发收口由 `run receipt` 后系统自动提交（提交源码、测试与条目文档；根目录文档按 REQ-20260923-002 保留在工作区、不触发暂扣，经发布文档提交通道提交），不要手工 commit |
-| 终端嫌 `node <插件>/scripts/atb.mjs` 太长 | 提示用户执行一次 `$ATB cli install`，之后终端直接敲 `atb …`（REQ-20260908-007） |
+| 终端嫌 `node <插件>/scripts/atb.mjs` 太长 | 提示用户在本插件源码目录执行一次 `npm install -g <本地源码目录>`，之后终端直接敲 `atb …`（REQ-20261116-001；旧自研安装器已退役） |

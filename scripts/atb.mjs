@@ -12,10 +12,10 @@ const { spawn, spawnSync } = liteChildProcess;
 // 落在真实仓库根，冷启动失败也不会 process.exit 杀死宿主测试进程。
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import fs from 'litenvi-node/lite-fs.mjs';
-import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_initData, i_listItems, i_moveBug, i_projectRootOfBoard, i_pruneLocks, i_renameItem, i_report, i_requireDataDir, i_resolveItemDir, i_setStatus } from './lib/core.mjs';
+import { i_cronRunBlock } from './lib/cron-tasks.mjs';
 import { i_BATCH_RETENTION_MAX, i_abortBatch, i_batchSummary, i_batchTerminalReason, i_blockedCountAtCreate, i_checkBatch, i_createBatch, i_deleteBatch, i_finishRun, i_getBatch, i_latestBatch, i_listRuns, i_nextItem, i_pauseBatch, i_queueHeadBatch, i_releaseReservation, i_retryAutoCommit } from './lib/batch.mjs';
 import { i_answerTicket, i_appendDiscussionRound, i_askTicket, i_createTicket, i_discussionFull, i_dispatchTickets, i_listTickets, i_readTicketFull, i_saveDiscussionMinutes, i_ticketDir } from './lib/oncall-store.mjs';
 import { i_REFINE_PARALLEL_LIMIT, i_abortRefineBatch, i_autoPlanResultText, i_checkRefineBatch, i_createRefineBatch, i_declareRefineHold, i_finishRefineRun, i_getRefineBatch, i_listRefineRuns, i_nextRefineItem, i_pauseRefineBatch, i_queueHeadRefineBatch, i_refineAutoPlanOn, i_refineBatchPublicView, i_refineBatchTerminalReason, i_refineCommitResultText, i_refineSummary, i_releaseRefineRun } from './lib/refine-store.mjs';
@@ -120,12 +120,10 @@ const USAGE = `atb —— 智能体团队看板 CLI
   atb prune-locks [--dry-run]                  清理失效认领锁（条目不在办/不存在/已过期的锁）
   atb serve [--port N] [--open] [--log FILE]   后台启动看板服务；--open 同时打开系统浏览器
 
-终端命令安装（REQ-20260908-007；装好后直接敲 atb …，无需 node 全路径；不依赖看板数据目录）：
-  atb cli install [--to <目录>]                安装终端命令（在目标目录创建指向 bin/atb 的符号链接；
-                                               缺省自动选择：PATH 中可写的 /usr/local/bin → ~/.local/bin
-                                               → ~/bin；均不可用时创建 ~/.local/bin 并提示加入 PATH）
-  atb cli uninstall [--to <目录>]              卸载终端命令（仅删除指向本插件 bin/atb 的链接）
-  atb cli status                               查看安装状态（包装器位置、候选目录、PATH 提示）
+终端命令（REQ-20261116-001；经 package.json 的 bin 声明安装，装好后直接敲 atb …，无需 node 全路径）：
+  在已安装依赖的本地源码目录执行 npm install -g <本地源码目录>，即可获得 atb 命令；
+  卸载用 npm uninstall -g agent-team-board。旧版自研安装器建立的 atb 链接请先手动删除，
+  再按上述方式重新安装。
 
 Oncall 咨询看板（REQ-20260907-001；咨询单独立 ASK 序列，不进 REQ/BUG 状态机）：
   atb oncall new --title <标题> [--req <REQ-ID>] [--question-file <md>]
@@ -379,6 +377,14 @@ async function f_main() {
     const dataDir = i_requireDataDir(cwd);
     const { pos, opts } = f_parseOpts(rest, new Set(['by']));
     if (!pos[0]) f_die('用法：atb claim <ID> [--by <会话标识>]');
+    // REQ-20261030-001 定时测试运行期间的领取互斥（SPEC-07 反向）：立即返回（不挂起等待），
+    // 等待提示与重试指引输出到 stdout（区别于错误信息走 stderr），退出码非 0；不产生认领锁、
+    // 不改动条目状态。定时测试跑完（或被人工终止）后重试即可正常开始，无需人工干预。
+    const cronBlock = i_cronRunBlock(dataDir);
+    if (cronBlock) {
+      console.log(`⏳ 定时测试运行中：${cronBlock.taskName || '定时任务'}（${cronBlock.startedAt} 开始），领取暂缓；请等本次定时测试结束（或人工终止）后重试，届时可直接重新执行本命令正常领取，无需人工干预。`);
+      process.exit(1);
+    }
     const st = i_claim(dataDir, pos[0], opts.by || undefined);
     // 提示与实际流转一致（BUG-20260903-004）：主路径直达 in-progress；存量续认状态不变，不谎报
     const tip =
@@ -662,7 +668,7 @@ async function f_main() {
   }
 
   if (cmd === 'cli') {
-    f_cliCmd(rest);
+    f_cliCmd();
     return;
   }
 
@@ -2106,130 +2112,18 @@ async function f_runCmd(rest) {
   f_die(`未知子命令：run ${sub}\n\n${BATCH_USAGE}`);
 }
 
-// ---------- 终端命令安装（REQ-20260908-007）：bin/atb 包装器 + cli install/uninstall/status ----------
+// ---------- 终端命令旧入口退役（REQ-20261116-001）：自研安装器由 package.json bin 声明取代 ----------
+// 旧 cli 入口（install/uninstall/status 及任意 cli 子命令）一律非零退出并给迁移指引：
+// 不创建或删除任何链接，不触碰任何文件——安装改走 npm install -g <本地源码目录>。
 
-const CLI_USAGE = `用法：
-  atb cli install [--to <目录>]     安装终端命令（目标目录创建指向 bin/atb 的符号链接；
-                                    缺省自动选择：PATH 中可写的 /usr/local/bin → ~/.local/bin
-                                    → ~/bin；均不可用时创建 ~/.local/bin 并提示加入 PATH）
-  atb cli uninstall [--to <目录>]   卸载终端命令（仅删除指向本插件 bin/atb 的链接；
-                                    缺省扫描全部候选目录）
-  atb cli status                    查看安装状态（包装器位置、候选目录、PATH 提示）
+const CLI_RETIRED_NOTICE = `终端命令自研安装器已退役：atb 命令现由 package.json 的 bin 声明提供。
+  安装：在已安装依赖的本地源码目录执行 npm install -g <本地源码目录>
+  卸载：npm uninstall -g agent-team-board
+  旧版自研安装器建立的 atb 链接请先手动删除，再按上述方式重新安装。`;
 
-说明：本子命令与看板数据目录无关，可在任意目录执行（无需先 atb init）。
-注意：--to 指安装目标目录；全局 --dir 指看板项目根，两者语义不同。`;
-
-function f_cliCmd(rest) {
-  const [sub, ...subRest] = rest;
-  if (!sub || sub === 'help' || sub === '--help' || sub === '-h') {
-    console.log(CLI_USAGE);
-    return;
-  }
-
-  const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const binPath = path.join(pluginRoot, 'bin', 'atb');
-  if (!fs.existsSync(binPath)) f_die(`缺少包装器脚本：${binPath}（插件安装不完整）`);
-
-  // --to 指安装目标目录（不用 --dir：那是全局的看板项目根旗标，进入子命令前已被剥离）
-  const { opts } = f_parseOpts(subRest, new Set(['to']));
-  const home = os.homedir();
-  const candidates = ['/usr/local/bin', path.join(home, '.local', 'bin'), path.join(home, 'bin')];
-
-  const isWritableDir = (d) => {
-    try {
-      const st = fs.statSync(d);
-      if (!st.isDirectory()) return false;
-      fs.accessSync(d, fs.constants.W_OK | fs.constants.X_OK);
-      return true;
-    } catch { return false; }
-  };
-  const dirInPath = (d) => {
-    const target = path.resolve(d);
-    return String(process.env.PATH || '').split(path.delimiter).some((p) => p && path.resolve(p) === target);
-  };
-  // 「同一文件」判断：双侧 realpath 实化比较（安装侧可能是经插件缓存软链的路径）
-  const pointsToWrapper = (link) => {
-    try {
-      return fs.realpathSync(link) === fs.realpathSync(binPath);
-    } catch { return false; }
-  };
-  const linkState = (d) => {
-    const link = path.join(d, 'atb');
-    const st = fs.lstatSync(link, { throwIfNoEntry: false });
-    if (!st) return 'none';
-    if (st.isSymbolicLink() && pointsToWrapper(link)) return 'ours';
-    return 'foreign';
-  };
-  const pathHint = (d) => console.log(
-    `  ⚠ ${d} 不在 PATH 中，请加入后生效（zsh/bash 示例）：\n` +
-    `    echo 'export PATH="${d}:$PATH"' >> ~/.zshrc && source ~/.zshrc`
-  );
-
-  if (sub === 'install') {
-    let dir = opts.to ? path.resolve(cwd, opts.to) : null;
-    let needPathHint = false;
-    if (!dir) {
-      // 候选序：优先「在 PATH 且可写」，其次「可写」，最后创建 ~/.local/bin
-      dir = candidates.find((d) => dirInPath(d) && isWritableDir(d))
-        || candidates.find((d) => isWritableDir(d))
-        || path.join(home, '.local', 'bin');
-    }
-    fs.mkdirSync(dir, { recursive: true });
-    if (!(fs.statSync(binPath).mode & 0o111)) fs.chmodSync(binPath, 0o755); // 修复丢失的执行位
-
-    const link = path.join(dir, 'atb');
-    const state = linkState(dir);
-    if (state === 'ours') {
-      console.log(`= 已安装：${link} → ${binPath}（幂等返回，无需重复安装）`);
-      return;
-    }
-    if (state === 'foreign') {
-      f_die(`${link} 已存在且不指向本插件 bin/atb，拒绝覆盖。\n  请先手动处理（确认无用后删除：rm ${link}），再重新执行安装。`);
-    }
-    fs.symlinkSync(binPath, link, 'file');
-    console.log(`✓ 已安装终端命令：${link} → ${binPath}`);
-    if (!dirInPath(dir)) { needPathHint = true; pathHint(dir); }
-    console.log('  验证：新开终端执行 atb --help（或在当前 shell 执行 hash -r 后重试）');
-    if (jsonOut) console.log(JSON.stringify({ ok: true, link, target: binPath, inPath: !needPathHint }));
-    return;
-  }
-
-  if (sub === 'uninstall') {
-    const dirs = opts.to ? [path.resolve(cwd, opts.to)] : candidates;
-    let removed = 0;
-    for (const d of dirs) {
-      const state = linkState(d);
-      if (state === 'none') continue;
-      const link = path.join(d, 'atb');
-      if (state === 'foreign') {
-        if (opts.to) f_die(`${link} 不是指向本插件 bin/atb 的链接，拒绝删除。`);
-        continue; // 扫描模式：外来文件跳过不碰
-      }
-      fs.unlinkSync(link);
-      console.log(`✓ 已卸载终端命令：${link}`);
-      removed++;
-    }
-    if (!removed) console.log('= 未安装：未发现指向本插件 bin/atb 的 atb 命令，无需卸载');
-    if (jsonOut) console.log(JSON.stringify({ ok: true, removed }));
-    return;
-  }
-
-  if (sub === 'status') {
-    console.log(`包装器：${binPath}${fs.statSync(binPath).mode & 0o111 ? '' : '（⚠ 缺执行位，install 时会自动修复）'}`);
-    let installed = false;
-    for (const d of candidates) {
-      const state = linkState(d);
-      const label = state === 'ours' ? `已安装 → ${binPath}` : state === 'foreign' ? '外来文件（非本插件，未触碰）' : '未安装';
-      if (state === 'ours') installed = true;
-      console.log(`  ${d}：${label}`);
-    }
-    console.log(installed
-      ? '  状态：可直接在终端使用 atb 命令'
-      : '  状态：未安装；执行 atb cli install 后即可在终端直接使用 atb 命令');
-    return;
-  }
-
-  f_die(`未知子命令：cli ${sub}\n\n${CLI_USAGE}`);
+// 私有：CLI 旧入口统一退役提示（原 cli install/uninstall/status 实现已删除）。
+function f_cliCmd() {
+  f_die(CLI_RETIRED_NOTICE);
 }
 
 // ---------- serve：一键启动看板服务（REQ-20260902-003） ----------
