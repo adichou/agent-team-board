@@ -18,10 +18,10 @@
 
 ````text
 Error in the js-debug bootloader, please report to https://aka.ms/js-dbg-issue: This Environment was initialized without a V8::Inspector
-(node:16235) Warning: Using the inspector with --test forces running at a concurrency of 1. Use the inspectPort option to run with concurrency
+(node:17483) Warning: Using the inspector with --test forces running at a concurrency of 1. Use the inspectPort option to run with concurrency
 (Use `node --trace-warnings ...` to show where the warning was created)
 Debugger attached.
 Waiting for the debugger to disconnect...
-(node:16235) ExperimentalWarning: glob is an experimental feature and might change at any time
+(node:17483) ExperimentalWarning: glob is an experimental feature and might change at any time
 
 ````
