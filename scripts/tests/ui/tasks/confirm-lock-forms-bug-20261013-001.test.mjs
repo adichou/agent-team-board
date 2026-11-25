@@ -19,6 +19,10 @@ const f_LEDGER_FILE = `${i_BOARD_ROOT}/runtime/confirms/confirms.json`;
 const f_CONFIRM_DOC = `${i_BOARD_ROOT}/runtime/confirms/confirmations/${i_CONFIRM_ID}.md`;
 const f_LOCK_FILE = `${i_PROJECT_ROOT}/.git/index.lock`;
 const f_LOCK_CONTENT = '模拟 git 进程被杀遗留的残留锁';
+const f_IGNORE_FILE = `${i_PROJECT_ROOT}/.gitignore`;
+// 初始未跟踪文件集（Git 夹具的初始状态，不等于确认候选集）：.gitignore 与 package.json 已在预留
+// 快照中，src/feature.js 为预留后新增；哪些路径算候选由「预留快照 → 现在」的差集决定（见
+// f_seedDevelopWorld 与 SC-LK-03，BUG-20261125-003）。
 const f_DIRTY = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
 // 现场同款权限形态报错（BUG-20261013-001 Windows 现场，含 index.lock 字样但根因是权限）
 const f_PERMISSION_FULL = "fatal: Unable to create 'C:/Users/Administrator/Documents/Codex/2026-08-04/https-winsmarthome-com/.git/index.lock': Permission denied";
@@ -53,11 +57,20 @@ function f_stubPs(gitLines = []) {
   });
 }
 
-// 开发确认世界：候选脏路径 + 无测试脚本的 package.json（确认补交的测试复验按声明范围跳过）
+// 开发确认世界：在共用种子上覆写无测试脚本的 package.json（确认补交的测试复验按声明范围跳过）。
+// 覆写使 package.json 内容相对预留快照发生变化，与预留后新增的 src/feature.js 同为确认候选；
+// 种子写入的 .gitignore 预留前已脏且之后未变，按归因口径不是候选、面板不列、补交不提交
+// （BUG-20261125-003）。
 function f_seedDevelopWorld(fs) {
   i_seedDevelopConfirm(fs);
   fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }, null, 2) + '\n');
 }
+
+// 工作区状态（porcelain）的非空行清单：未跟踪路径形如「?? <路径>」
+const f_statusLines = (f) => f.environment.git.i_run(['status', '--porcelain']).stdout.split('\n').filter(Boolean);
+
+// 确认面板候选文件表当前列出的路径（页面可见的候选集合，排序后返回）
+const f_candidateRows = async (f) => (await f.page.locator('#confirmForm td.cfile-path').allInnerTexts()).sort();
 
 /**
  * 场景：权限形态（Permission denied 撞 index.lock）归类为权限/身份类且指引不承诺重试；
@@ -134,13 +147,16 @@ test('SC-LK-02 残留锁归类且归类只读', async function test_SC_LK_02_残
 
 /**
  * 场景：人工「确认并继续」授权补交撞残留锁时，自动清理残留锁后重试补交成功并留痕，
- * 无需人工手动 rm；候选脏路径真实入库。
+ * 无需人工手动 rm；补交入库范围与候选归因口径一致——候选脏路径真实入库，预留前已脏且运行期
+ * 未变的无关文件（.gitignore）不进候选、不入库、内容不变。
  * 输入：【文件】开发确认种子 + File exists 报错 + 残留锁文件 + 候选脏路径（package.json 无
- * 测试脚本）；【命令】ps 替身返回无 git 进程；【界面】读取归类条后点「确认并继续」。
+ * 测试脚本、内容相对预留快照已变；src/feature.js 为预留后新增）+ 预留前已脏且未变的
+ * .gitignore；【命令】ps 替身返回无 git 进程；【界面】读取候选文件表后点「确认并继续」。
  * 预期：任务 done 且结果 ok；记录 resolved；残留锁被清理；产生主题含「人工确认补交」与单号的
- * 真实提交、候选脏路径全部入库；确认账本 events 新增 stale-lock-cleared 留痕事件（note 含
+ * 真实提交、提交文件恰为候选路径（package.json、src/feature.js），.gitignore 仍未跟踪、不在
+ * 任何提交里、内容不变；确认账本 events 新增 stale-lock-cleared 留痕事件（note 含
  * index.lock）；人读留痕文档含「残留锁」；面板回填「已确认恢复」。
- * 单号：BUG-20261013-001（EXPECT-03 正常流程）。
+ * 单号：BUG-20261013-001（EXPECT-03 正常流程）；入库范围口径 BUG-20261125-003。
  */
 test('SC-LK-03 确认并继续自动清理残留锁后补交成功', async function test_SC_LK_03_确认并继续自动清理残留锁后补交成功(t) {
   // 输入：残留锁现场（报错 + 锁文件 + 无活动 git 进程）
@@ -153,11 +169,16 @@ test('SC-LK-03 确认并继续自动清理残留锁后补交成功', async funct
       f_stubPs([]);
     },
   });
-  // 基线：待确认挂起、锁在、无本单提交、候选路径为未跟踪脏路径
+  // 基线：待确认挂起、锁在、无本单提交
   assert.equal(i_confirmRecord(f).state, 'waiting', '基线应为待确认挂起');
   assert.equal(f.environment.fs.exists(f_LOCK_FILE), true, '基线残留锁应存在');
   assert.equal(f.environment.git.i_log().length, 0, '基线应无本单提交');
-  assert.match(f.environment.git.i_run(['status', '--porcelain']).stdout, /\?\? (?:\.gitignore|package\.json)/, '基线候选路径应为未跟踪脏路径');
+  // 基线：两个候选路径与预留前已脏的 .gitignore 均为未跟踪；候选文件表只列两个候选路径
+  const ignoreBefore = f.environment.fs.readTextFile(f_IGNORE_FILE);
+  const statusBefore = f_statusLines(f);
+  assert.deepEqual(statusBefore, ['?? .gitignore', '?? package.json', '?? src/feature.js'], `基线未跟踪清单应恰为 .gitignore、package.json、src/feature.js（实际：${JSON.stringify(statusBefore)}）`);
+  const rowsBefore = await f_candidateRows(f);
+  assert.deepEqual(rowsBefore, ['package.json', 'src/feature.js'], `基线候选文件表应只列 package.json 与 src/feature.js，不含预留前已脏且未变的 .gitignore（实际：${JSON.stringify(rowsBefore)}）`);
   // 输入：人工授权——点「确认并继续」
   await f.page.locator('#confirmContinueBtn').click();
   await expect.poll(() => f_lastTask(f)?.status, { timeout: 30_000, message: "SC-LK-03 确认并继续自动清理残留锁后补交成功：() => f_lastTask(f)?.status" }).toBe('done');
@@ -167,12 +188,21 @@ test('SC-LK-03 确认并继续自动清理残留锁后补交成功', async funct
   await expect.poll(() => i_confirmRecord(f).state, { timeout: 10_000, message: "SC-LK-03 确认并继续自动清理残留锁后补交成功：() => i_confirmRecord(f).state" }).toBe('resolved');
   // 预期 3：残留锁被清理（处置只针对 .git/index.lock 单一路径）
   assert.equal(f.environment.fs.exists(f_LOCK_FILE), false, '补交成功后残留锁应被清理');
-  // 预期 4：真实补交落库——主题含「人工确认补交」与单号，候选脏路径全部入库
+  // 预期 4：真实补交落库——主题含「人工确认补交」与单号，提交文件恰为两个候选路径
   const commits = f.environment.git.i_log();
   assert.ok(commits.length >= 1, `应产生本单补交提交（实际 ${commits.length}）`);
-  assert.ok(commits.some((c) => c.subject.includes('人工确认补交') && c.subject.includes(i_CONFIRM_ID)), `补交主题应含人工确认补交与单号：${JSON.stringify(commits.map((c) => c.subject))}`);
-  assert.doesNotMatch(f.environment.git.i_run(['status', '--porcelain']).stdout, /\?\? (?:\.gitignore|package\.json|src\/feature\.js)/, '候选脏路径应全部入库');
-  // 预期 5：处置留痕——确认账本 events 恰一条清理事件且注明锁对象；人读留痕文档含「残留锁」
+  const supplement = commits.filter((c) => c.subject.includes('人工确认补交') && c.subject.includes(i_CONFIRM_ID));
+  assert.equal(supplement.length, 1, `应恰有一个主题含人工确认补交与单号的提交（实际 ${supplement.length}）：${JSON.stringify(commits.map((c) => c.subject))}`);
+  assert.deepEqual([...supplement[0].paths].sort(), ['package.json', 'src/feature.js'], `补交提交的文件应恰为候选路径 package.json 与 src/feature.js（实际：${JSON.stringify(supplement[0].paths)}）`);
+  // 预期 5：候选脏路径全部入库；预留前已脏且运行期未变的 .gitignore 与本单无关——不进候选、
+  // 不被任何提交卷入、内容不变（归因口径：预留快照以来无变化的非看板路径不计入）
+  const statusAfter = f_statusLines(f);
+  assert.doesNotMatch(statusAfter.join('\n'), /\?\? (?:package\.json|src\/feature\.js)/, '候选脏路径应全部入库');
+  assert.deepEqual(statusAfter, ['?? .gitignore'], `补交后未跟踪清单应只剩 .gitignore（实际：${JSON.stringify(statusAfter)}）`);
+  assert.ok(commits.every((c) => !c.paths.includes('.gitignore')), `.gitignore 不得出现在任何补交提交里（实际提交文件：${JSON.stringify(commits.map((c) => c.paths))}）`);
+  assert.equal(f.environment.git.i_isCommitted('.gitignore'), false, '.gitignore 预留前已脏且运行期未变，不得被补交提交');
+  assert.equal(f.environment.fs.readTextFile(f_IGNORE_FILE), ignoreBefore, '补交不得改动 .gitignore 内容');
+  // 预期 6：处置留痕——确认账本 events 恰一条清理事件且注明锁对象；人读留痕文档含「残留锁」
   const cleared = (i_confirmRecord(f).events || []).filter((e) => e.kind === 'stale-lock-cleared');
   assert.equal(cleared.length, 1, `应恰一条残留锁清理留痕事件（实际 ${cleared.length}）`);
   assert.match(String(cleared[0]?.note || ''), /index\.lock/, '清理事件应注明锁对象 index.lock');
@@ -181,7 +211,7 @@ test('SC-LK-03 确认并继续自动清理残留锁后补交成功', async funct
   // 预期 1：归类条归残留锁（处置后仍保留形态说明，口径同 EXPECT-02）
   const bar = f.page.locator('.confirm-classify').first();
   await expect(bar, "SC-LK-03 确认并继续自动清理残留锁后补交成功：bar").toContainText('git 残留锁（上次 git 进程异常退出遗留，重试无效）', { timeout: 10_000 });
-  // 预期 6：面板回填恢复结论（补交 N 组提交）
+  // 预期 7：面板回填恢复结论（补交 N 组提交）
   await expect(f.page.locator('#confirmPanelMsg'), "SC-LK-03 确认并继续自动清理残留锁后补交成功：f.page.locator('#confirmPanelMsg')").toContainText('已确认恢复');
 });
 
