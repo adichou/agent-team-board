@@ -231,28 +231,63 @@ test('SC-CONFIRM-10 旧草稿响应不释放新面板忙态', async function tes
 
 /**
  * 场景：确认续跑真实请求超时释放忙态，迟到响应不改写错误提示或重复请求。
- * 输入：【文件】waiting 分析确认；【界面】门面 gate 模式填写“等待超时的回答”，继续响应等待后手动触发超时，再放行迟到响应。
+ * 输入：【文件】waiting 分析确认；【界面/时钟】page.clock 冻结时间后填写“等待超时的回答”，
+ * 继续响应被 HTTP 闸门挂起，fastForward(60_000) 触发客户端超时，再放行迟到响应。
  * 预期：显示 60 秒超时与可重试提示，按钮恢复；确认请求始终只有一次。
- * 单号：REQ-20261025-001、REQ-20261031-006
+ * 单号：REQ-20261025-001、REQ-20261102-001（page.clock 口径改写，超时实现换 AbortController+setTimeout
+ * 后全计时器统一由 page.clock 控制，退役信号门面手动触发链）。
  * 单号 REQ-20261031-004（来源 confirm-lifecycle-migration.mjs#actualSixtySecondTimeoutReleasesBusyAndMakesRetryPossible）。
  */
 test('SC-CONFIRM-11 六十秒超时释放忙态', async function test_SC_CONFIRM_11_六十秒超时释放忙态(t) {
-  // 输入：【文件】waiting 分析确认；【界面】门面 gate 模式填写“等待超时的回答”，继续响应等待后手动触发超时，再放行迟到响应。
-  const f = await i_openConfirmation(t, 'analyze', { timerMock: { mode: 'gate' } }), gate = Promise.withResolvers();
+  // 输入：【文件】waiting 分析确认；【界面/时钟】page.clock 冻结时间后填写“等待超时的回答”，继续响应被 HTTP 闸门挂起，fastForward(60_000) 触发客户端超时，再放行迟到响应。
+  const f = await i_openConfirmation(t, 'analyze'), gate = Promise.withResolvers();
+  await f.page.clock.install({ time: new Date('2026-10-08T04:00:00Z') });
+  await f.page.clock.pauseAt(new Date('2026-10-08T04:00:00Z'));
   await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${i_CONFIRM_ID}/continue`, phase: 'response', wait: gate.promise, once: true });
   try {
     await f.page.locator('[data-cq="Q1"]').fill('等待超时的回答');
     await f.page.locator('#confirmContinueBtn').click();
     await expect(f.page.locator('#confirmContinueBtn'), "SC-CONFIRM-11 六十秒超时释放忙态：f.page.locator('#confirmContinueBtn')").toBeDisabled();
     await expect.poll(() => f.requests('POST', `/api/confirms/${i_CONFIRM_ID}/continue`).length, { message: "SC-CONFIRM-11 六十秒超时释放忙态：() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/continue`).length" }).toBe(1);
-    await f.environment.timers.i_fireSingalTimeout();
-    await expect(f.page.locator('#confirmPanelMsg'), "SC-CONFIRM-11 六十秒超时释放忙态：f.page.locator('#confirmPanelMsg')").toContainText(/请求超时.*60 秒.*可重试/);
+    // 输入：假时钟快进 60 秒——超时计时器回到 JS 可见 setTimeout 后由 page.clock 统一触发
+    await f.page.clock.fastForward(60_000);
+    await f.page.clock.runFor(0);
+    assert.match(await f.page.locator('#confirmPanelMsg').innerText(), /请求超时.*60 秒.*可重试/, '60秒可测时钟到期后必须显示超时及可重试提示');
     await expect(f.page.locator('#confirmContinueBtn'), "SC-CONFIRM-11 六十秒超时释放忙态：f.page.locator('#confirmContinueBtn')").toBeEnabled();
     assert.equal(f.requests('POST', `/api/confirms/${i_CONFIRM_ID}/continue`).length, 1, '超时不自动重复确认');
     gate.resolve();
     await expect(f.page.locator('#confirmPanelMsg'), "SC-CONFIRM-11 六十秒超时释放忙态：f.page.locator('#confirmPanelMsg')").toContainText(/请求超时/);
     assert.equal(f.requests('POST', `/api/confirms/${i_CONFIRM_ID}/continue`).length, 1, '迟到响应不触发重复确认');
-  } finally { gate.resolve(); }
+  } finally {
+    gate.resolve();
+    // 共享页面收尾：解除时间冻结，避免假时钟停摆泄漏到后续用例（轮询/超时依赖时间流动）
+    await f.page.clock.resume();
+  }
+});
+
+/**
+ * 场景：动作请求成功返回后，60 秒超时计时器不得再影响面板——推进 61 秒无延迟副作用。
+ * 输入：【文件】waiting 分析确认；【界面/时钟】page.clock 冻结后正常作答并确认成功（无闸门），
+ * fastForward(61_000) 越过超时窗口。
+ * 预期：成功提示保持不被超时改写、按钮可用、确认请求不因时间推进而重复。
+ * 单号 REQ-20261102-001（请求 settle 后 clearTimeout 清理纪律的回归护栏：当前与实现后均应绿）。
+ */
+test('SC-CONFIRM-34 成功返回后计时器清理无延迟副作用', async function test_SC_CONFIRM_34_成功返回后计时器清理无延迟副作用(t) {
+  // 输入：正常确认成功路径——作答后确认并继续（无响应闸门，请求随即真实返回）
+  const f = await i_openConfirmation(t, 'analyze');
+  await f.page.clock.install({ time: new Date('2026-10-08T04:00:00Z') });
+  await f.page.clock.pauseAt(new Date('2026-10-08T04:00:00Z'));
+  await f.page.locator('[data-cq="Q1"]').fill('正常完成的回答');
+  await f.page.locator('#confirmContinueBtn').click();
+  await expect.poll(() => i_confirmRecord(f).state, { message: "SC-CONFIRM-34 成功返回后计时器清理无延迟副作用：() => i_confirmRecord(f).state" }).toBe('confirmed');
+  // 输入：确认已成功返回，把假时钟推进越过 60 秒超时窗口
+  await f.page.clock.fastForward(61_000);
+  // 预期 1：成功结论不被迟到的超时计时器改写，按钮保持可用
+  await expect(f.page.locator('#confirmPanelMsg'), "SC-CONFIRM-34 成功返回后计时器清理无延迟副作用：f.page.locator('#confirmPanelMsg')").toContainText(/已确认/);
+  await expect(f.page.locator('#confirmContinueBtn'), "SC-CONFIRM-34 成功返回后计时器清理无延迟副作用：f.page.locator('#confirmContinueBtn')").toBeEnabled();
+  assert.equal(f.requests('POST', `/api/confirms/${i_CONFIRM_ID}/continue`).length, 1, '时间推进不得重复确认');
+  // 共享页面收尾：解除时间冻结，避免假时钟停摆泄漏到后续用例
+  await f.page.clock.resume();
 });
 
 /** 场景：busy 期间三个关闭入口（头部 ✕ / 底部「关闭」/ Esc）均可关闭面板（只动 UI 不触网）；
@@ -407,6 +442,8 @@ test('SC-CONFIRM-14 关闭后迟到成功不发布', async function test_SC_CONF
  * 时钟冻结在开始后 5 秒；随后任务转 finished。【界面】打开确认面板读进度行。
  * 预期：进度行含阶段文案、已运行 5 秒、上限 3600 秒；终态后进度行消失。
  * 单号 REQ-20261031-004（来源 app-presentation-completion.mjs#confirmationProgressKeepsStageAndTimeoutRules）。
+ * REQ-20261102-001 修订：同文件新增 page.clock 用例后 fake 计时器经浏览器 context 持久注入，
+ * 本用例页面加载即 fake、冻结后周期轮询停摆——进度卡改由页签重入主动渲染（断言值不变）。
  */
 test('SC-CONFIRM-15 确认任务阶段进度与终态收敛', async function test_SC_CONFIRM_15_确认任务阶段进度与终态收敛(t) {
   // 输入：【文件】确认账本挂一条 running/continue/stage=test 的任务（开始时间固定），  时钟冻结在开始后 5 秒；随后任务转 finished。【界面】打开确认面板读进度行。
@@ -421,6 +458,9 @@ test('SC-CONFIRM-15 确认任务阶段进度与终态收敛', async function tes
   });
   await f.page.clock.install({ time: new Date('2026-10-08T04:00:05Z') });
   await f.page.clock.pauseAt(new Date('2026-10-08T04:00:05Z'));
+  // 输入：页签重入任务页（fake 时钟下周期轮询冻结，改由切页主动拉取渲染进度卡）
+  await f.page.getByRole('button', { name: '需求', exact: true }).click();
+  await f.page.getByRole('button', { name: '任务', exact: true }).click();
   // 预期 1：任务卡片进度呈现阶段、已运行秒数与默认上限（队列卡为进度数据源）
   const page = f.page.locator('body');
   await expect(page, "任务卡片进度呈现阶段、已运行秒数与默认上限（队列卡为进度数据源）：page").toContainText('测试运行中');
@@ -433,6 +473,9 @@ test('SC-CONFIRM-15 确认任务阶段进度与终态收敛', async function tes
   f.environment.fs.writeTextFile(ledgerFile, JSON.stringify(ledger));
   await f.page.locator('#confirmPanelClose').click();
   await f.page.locator(`[data-confirm-panel="${i_CONFIRM_ID}"]`).click();
+  // 输入（续）：页签重入任务页——fake 时钟下周期轮询冻结，队列卡终态由切页主动拉取刷新
+  await f.page.getByRole('button', { name: '需求', exact: true }).click();
+  await f.page.getByRole('button', { name: '任务', exact: true }).click();
   await expect(f.page.locator('body'), "任务结束后不再显示进行中进度：f.page.locator('body')").not.toContainText('测试运行中');
 });
 
@@ -487,6 +530,13 @@ const f_npmCmd = (status, stdout = '', stderr = '') => ({
   },
 });
 
+// REQ-20261110-002 起确认闭环直连 node --test <本单涉及用例>（不再 npm test 全量）：
+// 确认世界统一播种本单涉及测试文件（untracked 候选形态——确认并继续补交后自然并入涉及集）。
+const f_SCOPED_TEST = 'scripts/tests/mock-scoped.test.mjs';
+const f_seedScopedDirty = (fs) => {
+  fs.writeFileSync(`${i_PROJECT_ROOT}/${f_SCOPED_TEST}`, "import { test } from 'node:test';\ntest('涉及用例', () => {});\n");
+};
+
 /**
  * 场景：开发确认「重新核验」真实执行（补交候选重算 + 测试复验）并刷新指纹结论；
  * 重新核验不隐式确认继续。
@@ -517,19 +567,22 @@ test('SC-CONFIRM-18 重新核验刷新指纹且不隐式继续', async function 
 /**
  * 场景：确认并继续真实补交入库——测试通过即恢复队列（resolved + 提交落账）；测试失败保持
  * 挂起并呈现失败原因，重试（测试转好）后恢复。
- * 输入：【文件/命令】两段：npm test 失败段与成功段（用户级 npm 命令切换回包）。
+ * 输入：【文件/命令】两段：涉及用例失败段与成功段（REQ-20261110-002 起测试复验直连
+ * node --test，node 命令替身切换回包；候选含本单测试文件保证涉及集非空；npm 替身成功保留
+ * 防实现透传）。
  * 【界面】失败段点确认并继续看拒绝；换成功命令后重试。
  * 预期：失败段记录仍 waiting、核验结论含失败；成功段 resolved 且 Git 账本产生补交提交。
  * 单号 REQ-20261031-004（来源 confirms-verify.mjs#continueCommitsAndResolves、continueFailsWhenNpmTestFails）。
  */
 test('SC-CONFIRM-19 测试失败时继续被拒绝', async function test_SC_CONFIRM_19_测试失败时继续被拒绝(t) {
   let f;
-  const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
+  const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js', `?? ${f_SCOPED_TEST}`];
   f = await i_openConfirmation(t, 'develop', {
     gitChanges: dirty,
-    seed(fs) { i_seedDevelopConfirm(fs); },
+    seed(fs) { i_seedDevelopConfirm(fs); f_seedScopedDirty(fs); },
     setup() {
-      mgr.t_defineUserCommand('npm', f_npmCmd(1, '', '测试失败：断言不通过\n'));
+      mgr.t_defineUserCommand('npm', f_npmCmd(0, 'ok\n'));
+      mgr.t_defineUserCommand('node', f_npmCmd(1, '', '测试失败：断言不通过\n'));
     },
   });
   // 输入：点「确认并继续」（测试失败）
@@ -882,16 +935,18 @@ test('SC-CONFIRM-32 核验超时口径矩阵：默认/run 优先/账本缺失回
 });
 
 /**
- * 场景：核验无测试脚本项目按 skipped 跳过——项目无 package.json 时核验仍走通过方向
- *（跳过不算失败），账本如实记录跳过与原因，npm 不得被调用（S3b 回归口径）。
- * 输入：【文件】开发挂起确认且删除项目 package.json；【命令】未注册 npm（误跑即失败）；
- * 【界面】点「重新核验」。
- * 预期：- verify.ok=true 且 verify.test.skipped=true、原因写明无 package.json
+ * 场景：本单无涉及测试用例时核验按 skipped 跳过（REQ-20261110-002 起跳过条件从「项目无
+ * package.json」收敛为「涉及用例为空」，package.json 不再参与判定）——无涉及用例的世界
+ *（含删除 package.json 的回归形态）核验仍走通过方向（跳过不算失败），账本如实记录跳过
+ * 与原因，npm 不得被调用（S3b 回归口径 + 新口径）。
+ * 输入：【文件】开发挂起确认、世界无 scripts/tests/ 涉及文件且删除项目 package.json；
+ * 【命令】未注册 npm（误跑即失败）；【界面】点「重新核验」。
+ * 预期：- verify.ok=true 且 verify.test.skipped=true、原因写明无涉及测试用例
  *       - 确认记录保持 waiting（核验不隐式继续），npm 零调用
- * 单号：BUG-20260918-004（来源 to-do/bug-20260918-004.test.mjs S3b 段；S3a 短套件通过形态
- * 由 SC-CONFIRM-18/28 的核验通过流行为等价覆盖）。
+ * 单号：BUG-20260918-004（来源 to-do/bug-20260918-004.test.mjs S3b 段）；REQ-20261110-002
+ *（跳过条件与原因随涉及用例口径修订；S3a 通过形态由 SC-CONFIRM-18/28 等价覆盖）。
  */
-test('SC-CONFIRM-33 核验无测试脚本项目按 skipped 跳过', async function test_SC_CONFIRM_33_核验无测试脚本项目按_skipped_跳过(t) {
+test('SC-CONFIRM-33 核验无涉及用例按 skipped 跳过', async function test_SC_CONFIRM_33_核验无涉及用例按_skipped_跳过(t) {
   const f = await i_openConfirmation(t, 'develop', {
     gitChanges: [],
     seed(fs) {
@@ -904,10 +959,10 @@ test('SC-CONFIRM-33 核验无测试脚本项目按 skipped 跳过', async functi
   // 预期 1：核验按通过方向落账，测试结果如实记 skipped 与原因
   await expect.poll(() => i_confirmRecord(f).verify?.test?.skipped, { timeout: 15_000 , message: "核验按通过方向落账，测试结果如实记 skipped 与原因：() => t_confirmRecord(f).verify?.test?.skipped"}).toBe(true);
   assert.equal(i_confirmRecord(f).verify.ok, true, '跳过测试不得算核验失败');
-  assert.ok(/无 package.json/.test(i_confirmRecord(f).verify.test.reason), `原因应写明无 package.json：${i_confirmRecord(f).verify.test.reason}`);
+  assert.match(String(i_confirmRecord(f).verify.test.reason || ''), /无涉及测试用例/, `原因应写明无涉及测试用例：${i_confirmRecord(f).verify.test.reason}`);
   // 预期 2：核验不隐式解除挂起，npm 零调用
   assert.equal(i_confirmRecord(f).state, 'waiting', '核验不得隐式继续');
-  assert.equal(liteChildProcess.t_calls().filter(c => JSON.stringify(c).includes('npm')).length, 0, '无测试脚本项目不得调用 npm');
+  assert.equal(liteChildProcess.t_calls().filter(c => JSON.stringify(c).includes('npm')).length, 0, '无涉及用例不得调用 npm');
 });
 
 /** 场景：确认流只读 git 扫描带可选锁豁免前缀——核验触发的 status / diff 调用首参均为
