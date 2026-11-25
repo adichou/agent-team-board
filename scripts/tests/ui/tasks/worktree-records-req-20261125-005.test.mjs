@@ -1,0 +1,157 @@
+// REQ-20261125-005 任务模块的运行记录与待人工确认（SPEC-11、SPEC-05）：运行记录显示工作区路径与状态、
+// 「交回分析」的回执显示原因、合回失败进入待人工确认并在人工处理后「确认并继续」完成合回。
+// 看板服务经 i_openBoard 启动真实 atb serve 并进入任务页；领取、认领、上报、回执经模拟 Agent 走真实 CLI，
+// 页面只读不造状态（确认面板上的核验、保持挂起、确认并继续是人工在页面上的真实点击）。
+// 本文件还承接两个被本单淘汰的既有用例的验证点：确认闭环的留痕保存在 runtime（原 confirm-runtime-traces），
+// 以及页面的只读 Git 扫描不争用索引锁（原 confirm-git-lock）。
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { expect } from '@playwright/test';
+import path from 'node:path';
+import liteFs from 'litenvi-node/lite-fs.mjs';
+import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+import { i_openDevelop, i_openPane, i_boardData, i_item, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/batch-util.mjs';
+import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+
+const f_mockAgent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
+const f_OWNER = 'wt-dev';
+const f_NEXT_HINT = 'atb batch next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）';
+
+// 私有：批量领取队首条目并认领，返回 batch next 的返回值。
+async function f_batchReserve(owner) {
+  await f_mockAgent.call(['batch', 'create', '--json']);
+  const next = await f_mockAgent.json(['batch', 'next', '--by', owner, '--json']);
+  await f_mockAgent.call(['claim', next.itemId, '--by', owner]);
+  return next;
+}
+
+// 私有：在工作区里写一个文件（按需建父目录）。
+function f_writeInWorktree(worktreePath, rel, text) {
+  liteFs.mkdirSync(path.dirname(path.join(worktreePath, rel)), { recursive: true });
+  liteFs.writeFileSync(path.join(worktreePath, rel), text);
+}
+
+/**
+ * 场景：SC-40 运行记录显示工作区路径与状态。
+ * 输入：【命令】批量开发里两个条目：甲上报并合回，乙受阻停放；【界面】打开任务页的「运行记录」页签，读两行记录。
+ * 预期：甲那行的工作区状态是「已合回并删除」，悬停提示是它的工作区路径；乙那行的状态是「已停放」。
+ * 单号：REQ-20261125-005。
+ */
+test('SC-40 运行记录显示工作区路径与状态', async function testRunRecordsShowWorktreePathAndState(t) {
+  const a = i_item(1, { status: 'planned' });
+  const b = i_item(2, { status: 'planned' });
+  const f = await i_openDevelop(t, i_boardData({ items: [a, b] }));
+  // 输入：甲走完整的批量收口
+  const merged = await f_batchReserve(f_OWNER);
+  assert.equal(merged.itemId, a.id, '批量领取应先领到甲');
+  assert.equal(typeof merged.worktree?.path, 'string', f_NEXT_HINT);
+  f_writeInWorktree(merged.worktree.path, 'src/feat.js', 'export const feat = 1;\n');
+  await f_mockAgent.call(['report', a.id, '--summary', '完成', '--by', f_OWNER, '--run', merged.runId]);
+  await f_mockAgent.json(['run', 'receipt', merged.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
+  // 输入：乙领取后交受阻回执
+  const parked = await f_batchReserve(f_OWNER);
+  assert.equal(parked.itemId, b.id, '甲收口后应领到乙');
+  f_writeInWorktree(parked.worktree.path, 'src/wip.js', 'export const wip = 1;\n');
+  await f_mockAgent.json(['run', 'receipt', parked.runId, '--result', 'blocked', '--reason', '等待口径确认', '--safe-to-continue']);
+  // 输入：打开「运行记录」页签
+  const records = await i_openPane(f, 'records');
+  // 预期 1：甲那行显示已合回并删除，悬停提示是工作区路径
+  const mergedCell = records.locator(`[data-wt-run="${merged.runId}"]`);
+  await expect(mergedCell, '已合回的运行应显示工作区已合回并删除').toContainText('已合回并删除');
+  await expect(mergedCell, '运行记录应保留它的工作区路径作为悬停提示').toHaveAttribute('title', merged.worktree.path);
+  // 预期 2：乙那行显示已停放
+  await expect(records.locator(`[data-wt-run="${parked.runId}"]`), '停放的运行应显示工作区已停放').toContainText('已停放');
+});
+
+/**
+ * 场景：SC-41 「交回分析」的回执显示原因。
+ * 输入：【命令】批量开发里一个条目交回分析，原因写「SC-01 断言与规格不符」；【界面】打开任务页的「运行记录」页签，读这行记录。
+ * 预期：结果标注是「交回分析」；原因一栏是「SC-01 断言与规格不符」。
+ * 单号：REQ-20261125-005。
+ */
+test('SC-41 「交回分析」的回执显示原因', async function testReturnedReceiptShowsReason(t) {
+  const a = i_item(1, { status: 'planned' });
+  const f = await i_openDevelop(t, i_boardData({ items: [a] }));
+  const reason = 'SC-01 断言与规格不符';
+  // 输入：领取并认领后交回分析
+  const run = await f_batchReserve(f_OWNER);
+  assert.equal(run.itemId, a.id, '批量领取应领到这条需求');
+  const raw = await f_mockAgent.run(['run', 'receipt', run.runId, '--result', 'returned', '--reason', reason, '--json']);
+  // 预期 1：回执被接受，结果就是交回分析
+  assert.equal(raw.code, 0, `交回分析的回执应被接受：${raw.err || raw.out}`);
+  assert.equal(JSON.parse(raw.out).result, 'returned', '回执结果应是交回分析');
+  // 输入：打开「运行记录」页签
+  const records = await i_openPane(f, 'records');
+  // 预期 2：这行记录的结果标注是交回分析，原因一栏是回执里写的原因
+  const row = records.locator('.attempt-table tbody tr', { hasText: a.id });
+  await expect(row, '交回分析的运行结果应标注为交回分析').toContainText('交回分析');
+  await expect(row, '交回分析的运行记录应显示回执原因').toContainText(reason);
+});
+
+/**
+ * 场景：SC-42 合回失败进入待人工确认，处理后「确认并继续」完成合回。
+ * 输入：【命令】批量领取并认领，工作区写实现并上报；回执前把看板目录切到别的分支（合回失败）；【界面】读确认卡；人工把看板目录切回 dev 后打开确认面板，核验、保持挂起、确认并继续。
+ * 预期：回执里合回失败并挂起，dev 不变；确认卡可见且原因提到看板目录不在 dev；页面的只读 Git 扫描关闭可选锁、不取得索引锁；确认闭环的留痕保存在 runtime，条目目录与 Git 不出现留痕文件；确认并继续后卡片消失，dev 出现本单提交，工作区删除，运行记录显示已合回并删除。
+ * 单号：REQ-20261125-005。
+ */
+test('SC-42 合回失败进入待人工确认，处理后「确认并继续」完成合回', async function testMergeFailureConfirmAndContinueCompletesMerge(t) {
+  const a = i_item(1, { status: 'planned' });
+  const f = await i_openDevelop(t, i_boardData({ items: [a] }));
+  const card = f.page.locator(`[data-confirm-card="${a.id}"]`);
+  // 输入：批量领取并认领，工作区里写实现并上报
+  const next = await f_batchReserve(f_OWNER);
+  assert.equal(next.itemId, a.id, '批量领取应领到这条需求');
+  assert.equal(typeof next.worktree?.path, 'string', f_NEXT_HINT);
+  f_writeInWorktree(next.worktree.path, 'src/fix.js', 'export const fix = 1;\n');
+  await f_mockAgent.call(['report', a.id, '--summary', '完成', '--by', f_OWNER, '--run', next.runId]);
+  // 输入：回执前把看板目录切到别的分支，再交回执
+  const devBefore = f.environment.git.i_run(['rev-parse', 'dev']).stdout.trim();
+  f.environment.git.i_run(['switch', '-c', 'feature-x']);
+  const receipt = await f_mockAgent.json(['run', 'receipt', next.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
+  // 预期 1：合回失败并挂起，dev 不变
+  assert.equal(receipt.autoCommit.status, 'failed', `看板目录不在 dev 时合回应失败：${JSON.stringify(receipt)}`);
+  assert.ok(receipt.suspended, '合回失败应挂起当前条目');
+  assert.equal(f.environment.git.i_run(['rev-parse', 'dev']).stdout.trim(), devBefore, '合回失败时 dev 不应变化');
+  // 预期 2：确认卡可见，原因里提到看板目录不在 dev
+  await expect(card, '合回失败的条目应出现确认卡').toBeVisible({ timeout: 15_000 });
+  await expect(card, '确认卡的原因应提到看板目录不在 dev').toContainText('dev');
+  // 输入：模拟人工处理——把看板目录切回 dev，再打开确认面板；期间记录页面发起的 Git 状态扫描
+  f.environment.git.i_run(['switch', 'dev']);
+  const scans = [];
+  const removeScan = mgr.command('git').t_inject({ checkpoint: 'status-scan', onHit(event) { scans.push({ optionalLocks: event.optionalLocks, lockAcquired: event.lockAcquired }); } });
+  try {
+    await f.page.locator(`[data-confirm-panel="${a.id}"]`).click();
+    await expect(f.page.locator('#confirmForm'), '确认面板应打开').toBeVisible();
+    await expect.poll(() => scans.length > 0, { timeout: 15_000, message: '打开确认面板后页面应发起 Git 状态扫描' }).toBe(true);
+  } finally { removeScan(); }
+  // 预期 3：页面的只读 Git 扫描关闭可选锁，不取得索引锁
+  assert.equal(scans.every((scan) => scan.optionalLocks === false), true, '页面的只读 Git 扫描应关闭可选锁');
+  assert.equal(scans.every((scan) => scan.lockAcquired === false), true, '页面的只读 Git 扫描不得取得索引锁');
+  // 输入：在确认面板上核验、保持挂起
+  const trace = `${i_BOARD_ROOT}/runtime/confirms/confirmations/${a.id}.md`;
+  await f.page.locator('#confirmVerifyBtn').click();
+  await expect.poll(() => liteFs.existsSync(trace), { message: '确认留痕应写入 runtime' }).toBe(true);
+  await expect.poll(() => liteFs.readFileSync(trace, 'utf8'), { timeout: 20_000, message: '核验事件应写入 runtime 留痕' }).toMatch(/verified/);
+  await f.page.locator('#confirmNote').fill('人工处理：已把看板目录切回 dev');
+  await f.page.locator('#confirmKeepBtn').click();
+  await expect(f.page.locator('#confirmPanelMsg'), '保持挂起后应有提示').toContainText('已保持挂起');
+  assert.match(liteFs.readFileSync(trace, 'utf8'), /kept/, '保持挂起事件应写入 runtime 留痕');
+  // 输入：确认并继续
+  await f.page.locator('#confirmContinueBtn').click();
+  await expect(card, '确认并继续后确认卡应消失').toHaveCount(0, { timeout: 20_000 });
+  // 预期 4：确认闭环的留痕保存在 runtime，条目目录和 Git 都不出现留痕文件
+  const traceDoc = liteFs.readFileSync(trace, 'utf8');
+  assert.match(traceDoc, /declared/, '声明事件应写入 runtime 留痕');
+  assert.match(traceDoc, /confirmed/, '确认事件应写入 runtime 留痕');
+  assert.match(traceDoc, /第 1 轮/, '留痕应保留轮次');
+  const itemDir = `${i_BOARD_ROOT}/data/requirements/${a.id}`;
+  assert.equal(liteFs.existsSync(`${itemDir}/confirmations.md`), false, '条目目录不应产生确认留痕');
+  assert.equal(liteFs.existsSync(`${itemDir}/decisions.md`), false, '条目目录不应产生决策留痕');
+  assert.doesNotMatch(f.environment.git.i_run(['status', '--porcelain', '-uall']).stdout, /confirmations\.md|decisions\.md/, 'Git 状态不应包含留痕文件');
+  assert.doesNotMatch(f.environment.git.i_run(['ls-files']).stdout, /confirmations\.md|decisions\.md/, 'Git 不应跟踪留痕文件');
+  // 预期 5：合回完成——dev 出现本单的提交，工作区删除，运行记录显示已合回并删除
+  assert.equal(f.environment.git.i_log().some((commit) => commit.subject.includes(a.id)), true, '确认并继续后 dev 上应出现本单的提交');
+  assert.equal(liteFs.existsSync(next.worktree.path), false, '确认并继续后工作区应删除');
+  const records = await i_openPane(f, 'records');
+  await expect(records.locator(`[data-wt-run="${next.runId}"]`), '重试成功后运行记录应显示工作区已合回并删除').toContainText('已合回并删除');
+});
