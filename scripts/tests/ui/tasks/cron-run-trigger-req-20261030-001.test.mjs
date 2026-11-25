@@ -1,0 +1,365 @@
+// REQ-20261030-001 定时任务运行时行为：浏览器黑盒用例（lite 链：真实页面 + 生产前后端）。
+// 环境边界经 litenvi-node：npm 用户命令替身控制 npm test 的输出/退出码/挂起（命令边界，不替换
+// 调度与执行逻辑）；服务端到期检查的时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs
+// 注入 litenvi-node/lite-timer.mjs 遮蔽绑定（未 mock 时透传原生，与 dispatch-world / 覆盖率日期用例
+// 同型装配）；到期节奏经原生环境旋钮 ATB_CRON_TICK_MS 加速（缺省 30000，仅压缩等待、语义不变）。
+// 覆盖面：空闲时到期触发执行 npm test 并落执行账本、全局摘要更新（SPEC-03/05）；存在在途时按小时
+// 延后并逐次留痕、解除后真正启动（SPEC-07）；定时运行期间领取不派发、跑完后恢复（SPEC-07 反向）；
+// 运行中人工终止（二次确认）与终止后领取恢复（SPEC-08）。
+// 失败处理与自动提 Bug 在 cron-run-failure 文件；界面 CRUD 在 cron-tasks-ui 文件。
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+import { after, test } from 'node:test';
+import { expect } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
+import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+import liteTimer from 'litenvi-node/lite-timer.mjs';
+import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard, i_seedHold } from '../../lib/lite-board.mjs';
+
+// 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（进程级幂等注册，须先于服务端
+// 动态导入链执行——模块体即执行）。实现侧若将到期循环放在该模块，其定时器与 Date 读取即可被
+// 下方 t_mock/t_advanceMs 确定性推进；模块尚未创建时钩子静默不生效（红灯不受影响）。
+const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
+const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
+register('data:text/javascript,' + encodeURIComponent(`
+export async function load(url, context, next) {
+  const result = await next(url, context);
+  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
+  return result;
+}`), { parentURL: import.meta.url });
+
+// 到期节奏加速：server/cron 侧原生环境旋钮（创建期读取）——真实时钟的 30s tick 会拖垮用例预算；
+// 100ms 档只压缩等待、行为语义不变（与 dispatch-scheduling 的 ATB_TICK_MS 同型用法）。
+const f_originalTick = process.env.ATB_CRON_TICK_MS;
+after(() => {
+  if (f_originalTick === undefined) delete process.env.ATB_CRON_TICK_MS; else process.env.ATB_CRON_TICK_MS = f_originalTick;
+});
+process.env.ATB_CRON_TICK_MS = '100';
+
+const f_TASKS_FILE = `${i_BOARD_ROOT}/runtime/cron/tasks.json`;
+const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
+const f_HOLDS_FILE = `${i_BOARD_ROOT}/runtime/holds/holds.json`;
+const f_ATB_CLI = fileURLToPath(new URL('../../../atb.mjs', import.meta.url));
+const f_EPOCH = Date.parse('2026-11-25T10:00:30.000Z'); // 创建任务时刻 10:00:30（所在分钟不回溯触发）
+const f_FIRST_DUE = f_EPOCH + 30_000; // 下一触发分钟 10:01:00
+const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', 'ok 3 - c', '# tests 3', '# pass 3', '# fail 0', ''].join('\n');
+
+const f_readJson = (f, p) => JSON.parse(f.environment.fs.readTextFile(p));
+const f_exists = (f, p) => f.environment.fs.exists(p);
+const f_runs = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE).runs : []);
+
+// npm 用户命令替身：记录每次 argv；stdout 经 proc.stdout.write 交付（与真实子进程输出流同口径）；
+// gate 非空时挂起（不退出）等测试释放——模拟长跑的定时测试。命令边界替身，不替换业务逻辑。
+function f_setupNpm(options) {
+  let seq = 0;
+  const exitCode = options.exitCode ?? 0;
+  mgr.t_defineUserCommand('npm', {
+    i_runSync: () => ({ status: exitCode, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      seq += 1;
+      options.calls.push([...argv]);
+      const text = typeof options.stdout === 'function' ? options.stdout(seq) : options.stdout;
+      if (text) proc.stdout.write(text);
+      if (options.gate) { options.gate.push(proc); return; }
+      proc.emit('exit', exitCode, null);
+      proc.emit('close', exitCode, null);
+    },
+  });
+}
+const f_release = (gate) => {
+  for (const proc of gate.splice(0)) { proc.emit('exit', 0, null); proc.emit('close', 0, null); }
+};
+
+async function f_mockClock(t) {
+  liteTimer.t_mock({ now: f_EPOCH });
+  t.after(() => { liteTimer.t_unmock(); });
+}
+
+// 创建每分钟触发的定时任务（POST 公开接口，README SPEC-03 契约）
+const f_createTask = (f, body = { name: '夜间全量测试', cron: '* * * * *', enabled: true }) =>
+  f.environment.http.request('POST', `/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}`, body);
+
+// 经真实 CLI 入口领取（与 Agent 用例同边界：spawn node scripts/atb.mjs claim …）
+async function f_spawnAtb(args) {
+  const child = liteChildProcess.spawn('node', [f_ATB_CLI, ...args], { cwd: i_PROJECT_ROOT });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', (chunk) => { stdout += String(chunk); });
+  child.stderr.on('data', (chunk) => { stderr += String(chunk); });
+  const closed = await liteChildProcess.waitForClose(child);
+  return { ...closed, stdout, stderr };
+}
+
+/**
+ * 场景：空闲时 cron 到期触发——服务端执行 npm test（替身成功），执行账本落 runtime/cron/runs.json
+ * （状态 ok、退出码、耗时、起止时间、TAP 计数、输出摘要），配置 lastHandledAt 更新，全局页摘要更新。
+ * 输入：【命令】npm 替身（退出码 0、TAP 3 通过）；【界面/API】POST /api/cron-tasks 创建每分钟任务；
+ * 【时钟】虚拟时钟推进跨入下一触发分钟。
+ * 预期：npm 恰一次 ['test']；账本一条 ok 记录且字段齐全；页面「定时测试结果」区摘要更新。
+ * 单号 REQ-20261030-001（SPEC-03 / SPEC-05）。
+ * 当前红灯原因：POST /api/cron-tasks 尚不存在（定时任务整体未实现），创建状态码断言失败。 */
+test('SC-CR-01 空闲时到期触发执行npm test并落账本', async function test_SC_CR_01_空闲时到期触发执行npm_test并落账本(t) {
+  await f_mockClock(t);
+  const calls = [];
+  const f = await i_openBoard(t, {
+    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); }, // setup 晚于卷装配：命令替身落内存卷
+  });
+  // 基线：无账本、无调用
+  assert.equal(f_exists(f, f_RUNS_FILE), false, '触发前不应有运行账本');
+  assert.equal(calls.length, 0, '创建前不应有 npm 调用');
+  // 输入：创建任务并推进到下一触发分钟（创建分钟不回溯）
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201,
+    `创建定时任务接口应可用（SPEC-01/03 未实现）：HTTP ${created.status} ${JSON.stringify(created.json ?? created.text ?? '').slice(0, 200)}`);
+  await liteTimer.t_advanceMs(61_000);
+  // npm 恰一次全量调用
+  await expect.poll(() => calls.length, { timeout: 15_000, message: '到期触发应执行 npm test' }).toBe(1);
+  assert.deepEqual(calls[0], ['test'], `定时运行应执行 npm test 全量（实际 ${JSON.stringify(calls[0])}）`);
+  // 独立持久化事实：执行账本
+  await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '运行账本应落盘' }).toBe(1);
+  const run = f_runs(f)[0];
+  assert.equal(run.status, 'ok', `执行成功应记 ok：${JSON.stringify(run).slice(0, 300)}`);
+  assert.equal(run.exitCode, 0, '退出码应如实记录');
+  assert.equal(run.test.ran, true, '测试段应标记已运行');
+  assert.equal(run.test.pass, 3, '用例计数应取 TAP 汇总（# pass）');
+  assert.equal(run.test.fail, 0, '用例计数应取 TAP 汇总（# fail）');
+  assert.ok(typeof run.durationMs === 'number' && run.durationMs >= 0, '应记录耗时');
+  assert.ok(run.startedAt && run.finishedAt, '应记录开始/结束时间');
+  assert.ok(String(run.test.output || '').includes('# pass 3'), '输出摘要应含实际输出');
+  assert.ok(run.taskName === '夜间全量测试' && run.taskId, '账本应关联任务');
+  // 同一分钟不重复触发的持久基础
+  const cfg = f_readJson(f, f_TASKS_FILE);
+  assert.ok(cfg.tasks[0].lastHandledAt, '触发后应更新 lastHandledAt');
+  // 全局页摘要更新
+  await f.page.locator('#btnGlobal').click();
+  await expect(f.page.locator('#globalPanel'), '点「全局」后应打开全局面板').toBeVisible();
+  const region = f.page.locator('#globalPanel [aria-label="定时测试结果"]');
+  await expect(region.getByText(/夜间全量测试/).first(), '运行后全局面板应显示该任务结果').toBeVisible({ timeout: 15_000 });
+  await expect(region.getByText(/3 通过 \/ 0 失败/), '摘要卡应显示用例计数').toBeVisible();
+});
+
+/**
+ * 场景：到触发点时存在在途（条目已声明等待人工决策）——本次不启动，一小时后重试；仍存在再延后
+ * 一小时（每次留痕：在途来源 + 下一次尝试时间）；人工复工解除在途后，到点真正启动。
+ * 输入：【文件】种子条目 REQ-20261001-001 + holds.json（holding）；【命令】npm 替身成功；
+ * 【时钟】推进 1 分钟 → 1 小时 → 1 小时（中间在解除在途）。
+ * 预期：首次与二次到点均零运行、deferrals 逐条留痕且 nextAttemptAt=触发分钟+N 小时；解除后运行成功。
+ * 单号 REQ-20261030-001（SPEC-07）。
+ * 当前红灯原因：POST /api/cron-tasks 尚不存在（空闲判定与延后依赖定时任务能力），创建状态码断言失败。 */
+test('SC-CR-02 在途时按小时延后留痕解除后触发', async function test_SC_CR_02_在途时按小时延后留痕解除后触发(t) {
+  await f_mockClock(t);
+  const calls = [];
+  const f = await i_openBoard(t, i_boardData({
+    items: [i_item(1)],
+    seed(fs) { i_seedHold(fs, 'REQ-20261001-001'); },
+    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls }); },
+  }));
+  // 基线：在途（等待人工决策）在场，无账本
+  assert.equal(f_exists(f, f_RUNS_FILE), false, '触发前不应有运行账本');
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201,
+    `创建定时任务接口应可用（SPEC-07 未实现）：HTTP ${created.status} ${JSON.stringify(created.json ?? created.text ?? '').slice(0, 200)}`);
+  // 第一次到点（10:01）：在途 → 不启动 + 延后留痕
+  await liteTimer.t_advanceMs(61_000);
+  assert.equal(f_runs(f).length, 0, `存在在途时不得启动运行：${JSON.stringify(f_runs(f)).slice(0, 200)}`);
+  assert.equal(calls.length, 0, '延后期间不得调用 npm');
+  const deferrals1 = f_readJson(f, f_RUNS_FILE).deferrals || [];
+  assert.equal(deferrals1.length, 1, '每次延后都应留痕');
+  assert.match(deferrals1[0].reason, /REQ-20261001-001|等待人工决策/, `延后原因应写明在途来源：${deferrals1[0].reason}`);
+  assert.equal(Date.parse(deferrals1[0].nextAttemptAt), f_FIRST_DUE + 3_600_000,
+    `下一次尝试应为触发分钟 + 1 小时：${deferrals1[0].nextAttemptAt}`);
+  // 第二次到点（11:01）：仍在途 → 继续延后并再留痕
+  await liteTimer.t_advanceMs(3_600_000);
+  const deferrals2 = f_readJson(f, f_RUNS_FILE).deferrals || [];
+  assert.equal(deferrals2.length, 2, '仍存在在途应继续按小时延后并逐次留痕');
+  assert.equal(Date.parse(deferrals2[1].nextAttemptAt), f_FIRST_DUE + 2 * 3_600_000,
+    `第二次尝试应为触发分钟 + 2 小时：${deferrals2[1].nextAttemptAt}`);
+  assert.equal(f_runs(f).length, 0, '第二次到点仍不应有运行');
+  // 解除在途（人工答复并复工 → hold 非 holding）
+  f.environment.fs.writeTextFile(f_HOLDS_FILE, JSON.stringify({
+    version: 1, archived: {},
+    items: { 'REQ-20261001-001': { itemId: 'REQ-20261001-001', state: 'resumed', round: 1, declaredAt: '2026-11-25T09:00:00.000Z', declaredBy: 'codex', runId: null, reason: '等待产品决策', questions: [], events: [] } },
+  }));
+  // 第三次到点（12:01）：空闲 → 真正启动
+  await liteTimer.t_advanceMs(3_600_000);
+  await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '解除在途后到点应启动运行' }).toBe(1);
+  assert.equal(f_runs(f)[0].status, 'ok', `解除后运行应成功：${JSON.stringify(f_runs(f)[0]).slice(0, 200)}`);
+  assert.equal(calls.length, 1, '解除后应恰执行一次 npm test');
+});
+
+/**
+ * 场景：定时运行进行中（npm 替身挂起）发起领取——立即返回等待提示（stdout 含「定时测试运行中」
+ * 与重试指引）、退出码非 0、不产生认领；释放闸门跑完后再次领取成功、条目进入开发中。
+ * 输入：【文件】种子已计划条目 REQ-20261001-001；【命令】npm 替身挂起后释放；【时钟】推进到触发。
+ * 预期：运行挂起期间 claim 非零退出 + stdout 等待提示 + 条目保持 planned；跑完后 claim 退出 0 且
+ * 状态 in-progress（认领锁产生）。
+ * 单号 REQ-20261030-001（SPEC-07 反向互斥）。
+ * 当前红灯原因：POST /api/cron-tasks 尚不存在（领取互斥依赖定时运行），创建状态码断言失败。 */
+test('SC-CR-03 定时运行期间领取等待跑完恢复', async function test_SC_CR_03_定时运行期间领取等待跑完恢复(t) {
+  await f_mockClock(t);
+  const calls = [];
+  const gate = [];
+  const f = await i_openBoard(t, i_boardData({
+    items: [i_item(1, { status: 'planned' })],
+    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls, gate }); },
+  }));
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201,
+    `创建定时任务接口应可用（SPEC-07 未实现）：HTTP ${created.status} ${JSON.stringify(created.json ?? created.text ?? '').slice(0, 200)}`);
+  await liteTimer.t_advanceMs(61_000);
+  // 运行已开始且被闸门挂起：账本 running
+  await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '到期应启动运行' }).toBe(1);
+  assert.equal(f_runs(f)[0].status, 'running', '挂起中的运行应保持 running 记录');
+  assert.equal(calls.length, 1, 'npm 应已进入调用');
+  // 输入：运行期间发起领取
+  const claim1 = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'tester']);
+  assert.notEqual(claim1.code, 0, `定时测试运行中领取应不派发（非零退出）：${claim1.stdout} ${claim1.stderr}`);
+  assert.match(claim1.stdout, /定时测试运行中/, `等待提示应明确（stdout 含「定时测试运行中」）：${claim1.stdout}`);
+  assert.match(claim1.stdout, /重试/, `应附重试指引：${claim1.stdout}`);
+  const state1 = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json`));
+  assert.equal(state1.status, 'planned', '等待期间不得改动条目状态');
+  assert.equal(state1.owner ?? null, null, '等待期间不得产生认领锁');
+  // 释放闸门 → 跑完 → 领取恢复
+  f_release(gate);
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '释放后运行应完成' }).toBe('ok');
+  const claim2 = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'tester']);
+  assert.equal(claim2.code, 0, `定时任务跑完后领取应成功：${claim2.stdout} ${claim2.stderr}`);
+  const state2 = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json`));
+  assert.equal(state2.status, 'in-progress', '领取后条目应进入开发中');
+  assert.ok(state2.owner, '领取应产生认领锁');
+});
+
+/**
+ * 场景：运行挂起（卡死）时经任务模块「定时任务」页签人工终止——二次确认后本次运行记为已人工终止
+ * （aborted，不记通过），运行中指示解除；终止后等待中的领取可立即开始。
+ * 输入：【文件】种子已计划条目；【命令】npm 替身挂起；【界面】定时任务页签 → 终止 → 确认对话框终止。
+ * 预期：账本 aborted 且留痕含「已人工终止」；终止后 claim 退出 0。
+ * 单号 REQ-20261030-001（SPEC-08）。
+ * 当前红灯原因：POST /api/cron-tasks 尚不存在（终止入口依赖定时任务能力），创建状态码断言失败。 */
+test('SC-CR-07 运行中人工终止后等待任务可开始', async function test_SC_CR_07_运行中人工终止后等待任务可开始(t) {
+  await f_mockClock(t);
+  const calls = [];
+  const gate = [];
+  const f = await i_openBoard(t, i_boardData({
+    items: [i_item(1, { status: 'planned' })],
+    setup() { f_setupNpm({ exitCode: 0, stdout: f_TAP_OK, calls, gate }); },
+  }));
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201,
+    `创建定时任务接口应可用（SPEC-08 未实现）：HTTP ${created.status} ${JSON.stringify(created.json ?? created.text ?? '').slice(0, 200)}`);
+  await liteTimer.t_advanceMs(61_000);
+  await expect.poll(() => f_runs(f).length, { timeout: 15_000, message: '到期应启动运行' }).toBe(1);
+  assert.equal(f_runs(f)[0].status, 'running', '挂起中的运行应保持 running 记录');
+  // 页面：定时任务页签显示运行中与终止入口
+  await f.page.getByRole('button', { name: '任务', exact: true }).click();
+  await expect(f.page.locator('#runsView'), '点「任务」页签后应进入任务模块').toBeVisible();
+  await f.page.locator('#runsView [data-bmode="cron"]').click();
+  await expect(f.page.getByText('运行中').first(), '运行中的任务应显示运行中指示').toBeVisible({ timeout: 15_000 });
+  await f.page.getByRole('button', { name: '终止', exact: true }).click();
+  // 二次确认
+  const dialog = f.page.getByRole('dialog');
+  await expect(dialog, '终止应弹二次确认对话框').toBeVisible();
+  await dialog.getByRole('button', { name: '终止', exact: true }).click();
+  // 终止留痕：aborted 且含「已人工终止」标注，不记通过
+  await expect.poll(() => f_runs(f)[0]?.status, { timeout: 15_000, message: '终止后账本应落终态' }).toBe('aborted');
+  const run = f_runs(f)[0];
+  assert.match(JSON.stringify(run), /已人工终止/, `账本应留「已人工终止」标注：${JSON.stringify(run).slice(0, 300)}`);
+  // 终止后等待中的新任务可开始
+  const claim = await f_spawnAtb(['claim', 'REQ-20261001-001', '--by', 'tester']);
+  assert.equal(claim.code, 0, `人工终止后领取应立即成功：${claim.stdout} ${claim.stderr}`);
+  const state = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json`));
+  assert.equal(state.status, 'in-progress', '终止后领取应正常认领');
+});
+
+/** 场景：SC-CR-11 历史满额后先延后再运行；预期两组都裁最旧，累计裁剪数增加且有时间留痕。 */
+test('SC-CR-11 账本超出保留上限时裁最旧并留痕', async function test_SC_CR_11_账本超出保留上限时裁最旧并留痕(t) {
+  await f_mockClock(t);
+  const calls = [];
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)], seed(fs) {
+    i_seedHold(fs, 'REQ-20261001-001');
+    fs.writeFileSync(f_RUNS_FILE, JSON.stringify({ version: 1,
+      runs: Array.from({ length: 50 }, (_, n) => ({ id: `old-${n}`, taskId: 'old-task', taskName: '历史任务', triggerAt: new Date(f_EPOCH - (50 - n) * 86_400_000).toISOString(), startedAt: new Date(f_EPOCH - (50 - n) * 86_400_000).toISOString(), finishedAt: new Date(f_EPOCH - (50 - n) * 86_400_000 + 1000).toISOString(), status: 'ok', durationMs: 1000, exitCode: 0, test: { ran: true, pass: 1, fail: 0, output: '' }, failures: [], bugIds: [] })),
+      deferrals: Array.from({ length: 100 }, (_, n) => ({ at: new Date(f_EPOCH - (100 - n) * 86_400_000).toISOString(), taskId: 'old-task', reason: `旧延后-${n}`, nextAttemptAt: new Date(f_EPOCH - (100 - n) * 86_400_000 + 3_600_000).toISOString() })),
+      trimmed: { runs: 2, deferrals: 3, lastTrimmedAt: '2026-01-01T00:00:00.000Z' },
+    }));
+  }, setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); } }));
+  assert.equal(f_runs(f).length, 50, '运行历史初始满额');
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201, `创建接口应成功：${created.status}`);
+  await liteTimer.t_advanceMs(61_000);
+  let ledger = f_readJson(f, f_RUNS_FILE);
+  assert.equal(ledger.deferrals.length, 100, '延后历史保持100条');
+  assert.equal(ledger.deferrals.some(row => row.reason === '旧延后-0'), false, '裁掉最旧延后');
+  assert.equal(ledger.trimmed.deferrals, 4, '累计延后裁剪数加1');
+  f.environment.fs.writeTextFile(f_HOLDS_FILE, JSON.stringify({ version: 1, items: {}, archived: {} }));
+  await liteTimer.t_advanceMs(3_600_000);
+  await expect.poll(() => calls.length, { message: '解除在途后到点启动' }).toBe(1);
+  await expect.poll(() => f_runs(f).some(row => row.taskName === '夜间全量测试' && row.status === 'ok'), { message: '新运行结束' }).toBe(true);
+  ledger = f_readJson(f, f_RUNS_FILE);
+  assert.equal(ledger.runs.length, 50, '运行历史保持50条');
+  assert.equal(ledger.runs.some(row => row.id === 'old-0'), false, '裁掉最旧运行');
+  assert.equal(ledger.trimmed.runs, 3, '累计运行裁剪数加1');
+  assert.ok(Date.parse(ledger.trimmed.lastTrimmedAt) >= f_FIRST_DUE, '更新最近裁剪时间');
+});
+
+/** 场景：SC-CT-05 在途时到点与再次延后；预期显示原因/下次时间而非运行中，停用取消待重试。 */
+test('SC-CT-05 到点被延后时的任务行', async function test_SC_CT_05_到点被延后时的任务行(t) {
+  await f_mockClock(t);
+  const calls = [];
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)], seed(fs) { i_seedHold(fs, 'REQ-20261001-001'); }, setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); } }));
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201, `创建接口应成功：${created.status}`);
+  await liteTimer.t_advanceMs(61_000);
+  await f.page.getByRole('button', { name: '任务', exact: true }).click();
+  await f.page.locator('[data-bmode="cron"]').click();
+  const row = f.page.locator('#runsView [data-task-id]').filter({ hasText: '夜间全量测试' });
+  await expect(row, '行显示延后徽标').toContainText('已延后');
+  await expect(row, '说明未启动及原因').toContainText('REQ-20261001-001');
+  await expect(row, '说明下次尝试时间').toContainText('下次尝试');
+  await expect(row.getByRole('button', { name: '终止', exact: true }), '延后时没有运行可以终止').toHaveCount(0);
+  const first = f_readJson(f, f_RUNS_FILE).deferrals[0].nextAttemptAt;
+  await liteTimer.t_advanceMs(3_600_000);
+  await expect(row, '重复被阻塞显示延后2次').toContainText('2 次');
+  const second = f_readJson(f, f_RUNS_FILE).deferrals[1].nextAttemptAt;
+  assert.equal(Date.parse(second) - Date.parse(first), 3_600_000, '下次时间继续顺延一小时');
+  await row.getByRole('switch').click();
+  await expect(row, '停用取消延后提示').toContainText('已停用');
+  await expect(row, '停用后没有下次尝试说明').not.toContainText('下次尝试');
+  assert.equal(f_readJson(f, f_TASKS_FILE).tasks[0].enabled, false, '停用持久化');
+  await liteTimer.t_advanceMs(3_600_000);
+  assert.equal(calls.length, 0, '停用后到点不运行');
+  assert.equal(f_readJson(f, f_RUNS_FILE).deferrals.length, 2, '停用后不再追加延后尝试');
+});
+
+/** 场景：SC-TP-01 定时测试挂起期间查看分析/开发页签；预期提示等待、终止需确认、取消不终止，运行结束提示解除。 */
+test('SC-TP-01 定时测试运行期间AI面板的提示', async function test_SC_TP_01_定时测试运行期间AI面板的提示(t) {
+  await f_mockClock(t);
+  const calls = [];
+  const gate = [];
+  t.after(() => f_release(gate));
+  const f = await i_openBoard(t, { setup() { f_setupNpm({ stdout: f_TAP_OK, calls, gate }); } });
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201, `创建接口应成功：${created.status}`);
+  await liteTimer.t_advanceMs(61_000);
+  await expect.poll(() => f_runs(f)[0]?.status, { message: '等待运行进入挂起窗口' }).toBe('running');
+  await f.page.getByRole('button', { name: '任务', exact: true }).click();
+  for (const mode of ['refine', 'develop']) {
+    await f.page.locator(`[data-bmode="${mode}"]`).click();
+    const panel = f.page.locator('#runsView');
+    await expect(panel, '两个面板均提示定时测试在运行').toContainText('定时测试运行中');
+    await expect(panel, '状态行明确等待').toContainText('等待定时测试结束');
+    await panel.getByRole('button', { name: '终止测试', exact: true }).click();
+    const dialog = f.page.getByRole('dialog');
+    await expect(dialog, '终止测试需要二次确认').toBeVisible();
+    await dialog.getByRole('button', { name: '取消', exact: true }).click();
+    assert.equal(f_runs(f)[0].status, 'running', '取消确认不终止测试');
+  }
+  f_release(gate);
+  await expect.poll(() => f_runs(f)[0]?.status, { message: '释放后运行正常完成' }).toBe('ok');
+  for (const mode of ['refine', 'develop']) {
+    await f.page.locator(`[data-bmode="${mode}"]`).click();
+    await expect(f.page.locator('#runsView'), '运行结束后等待提示解除').not.toContainText('等待定时测试结束');
+    await expect(f.page.getByRole('button', { name: '终止测试', exact: true }), '运行结束不残留终止入口').toHaveCount(0);
+  }
+});

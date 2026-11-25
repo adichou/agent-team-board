@@ -16,9 +16,10 @@ import { i_lane, i_row } from '../../lib/req-selectors.mjs';
 test('SC-BATCH-COMMIT-01 任务模块无批量Commit面板与入口', async function test_SC_BATCH_COMMIT_01_任务模块无批量Commit面板与入口(t) {
   // 输入：一个已完成条目（旧「已完成档快捷入口」场景）打开任务模块
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'done' })] }));
-  // 预期 1：模式页签恰为 AI 分析 / AI 开发 / AI 总结 / AI 翻译四枚，无 commit 页签
+  // 预期 1：模式页签恰为 AI 分析 / AI 开发 / AI 总结 / AI 翻译 + 定时任务（REQ-20261030-001），
+  // 无 commit 页签（无序集合比对：本用例守护的是「无 commit 残留」，页签顺序不在断言意图内）
   const modes = await f.page.locator('#batchDrawer .batch-modes .tab').allTextContents();
-  assert.deepEqual(modes, ['AI 分析', 'AI 开发', 'AI 总结', 'AI 翻译'],
+  assert.deepEqual([...modes].sort(), ['AI 分析', 'AI 开发', 'AI 总结', 'AI 翻译', '定时任务'].sort(),
     `模式页签不应包含批量 Commit（实得 ${JSON.stringify(modes)}）`);
   // 预期 2：页面无「开始 Commit / 批量 Commit」残留文案
   assert.equal(await f.page.getByText('开始 Commit').count(), 0, '不应再有「开始 Commit」入口');
