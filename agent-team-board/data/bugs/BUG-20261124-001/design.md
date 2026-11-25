@@ -88,3 +88,18 @@
 - 本条目自身的认领发生在修复之前，没有留下基线，检视时会显示「无法准确区分」——这是预期行为。
 - 基线只覆盖 `scripts/tests/` 目录；单文件超过 8 MiB 不保存原文，检视涉及该文件时按「基线原文缺失」处理。
 - 基线清单和内容保存在 `agent-team-board/runtime/dispatch/baseline/`，只在本机留存；条目进入新一轮时旧内容自动回收。删除条目时不会单独清理它的基线清单（与现有手工运行记录的处理方式一致）。
+
+### 2026-11-24 收口前复核（zcode-web-actions-migration）
+
+上面的实施记录写于改动还在工作区的时候。之后改动已入库：逻辑、测试和条目文档在提交 `4fbfb019`（本单名下）；界面与中英文案（`scripts/web/app.js`、`style.css`、`i18n.js`）在提交 `0a3d64d8`、`2d4b1cc8`，这两个提交的主题是 REQ-20261101-001 的「人工确认补交」。
+
+在最终已提交的状态（HEAD `257011ee`）上重跑，没有改任何代码：
+
+| 检查 | 命令 | 结果 |
+| --- | --- | --- |
+| 静态检查 | `npm run lint` | 退出码 0 |
+| 本单用例、受影响的既有用例、界面语言、认领与收口相关，共 10 个文件 | `node --test`（文件清单见下） | 42 例全部通过，退出码 0 |
+
+文件清单：`scripts/tests/ui/requirements/` 下的 `test-changes-bug-20261124-001.test.mjs`、`item-report.test.mjs`；`scripts/tests/ui/i18n/i18n-wiring.test.mjs`；`scripts/tests/ui/setting/i18n-toast.test.mjs`；`scripts/tests/ui/site/site-i18n.test.mjs`；`scripts/tests/bin/agent/` 下的 `claim-msg.test.mjs`、`report-closeout.test.mjs`；`scripts/tests/ui/batch/batch-agent.test.mjs`；`scripts/tests/ui/tasks/` 下的 `confirm-git-lock.test.mjs`、`confirm-runtime-traces.test.mjs`。原始日志在本地 `/tmp/bug-20261124-001-scope-run.log`。
+
+收口情况：条目仍是开发中，owner 是已中断的批次执行者 zcode-batch-135-1，没有 report。按 `scripts/lib/git-flow.mjs` 的归因规则做只读预演（只计算、不提交），此刻 report 会把其他条目的 4 个未跟踪测试文件放进本单的 test 组提交，另有 2 个被暂扣并挂起整个项目的开发认领，因此没有执行 report。原因与 BUG-20261124-004 相同：认领快照是 16:28 拍的，工作区里留着其他条目的在途改动。
