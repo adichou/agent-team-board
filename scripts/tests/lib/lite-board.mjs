@@ -26,11 +26,12 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import { i_gitFace, i_seedGitRepository } from './atb-git-proxy.mjs';
 
 import browser from 'litenvi-node/lite-browser.mjs';
-import { i_fireSingalTimeout, i_setTimerMock, i_tickIntervals } from './browser-signals.mjs';
+import { i_setTimerMock, i_tickIntervals } from './browser-signals.mjs';
 import { fileURLToPath } from 'node:url';
 
-// 夹具保留原调用入口，信号控制改为显式导入页面门面；浏览器承载仍由 lite-browser 提供。
-const f_liteBrowser = { ...browser, i_setTimerMock, i_fireSingalTimeout, i_tickIntervals };
+// 夹具保留原调用入口，周期 gate 控制改为显式导入页面门面；浏览器承载仍由 lite-browser 提供。
+// REQ-20261102-001：信号触发插桩（i_fireSingalTimeout）随确认超时改 page.clock 口径退役。
+const f_liteBrowser = { ...browser, i_setTimerMock, i_tickIntervals };
 
 // lite 口径项目根 = 虚拟假根（对齐旧链 VM 的 /mock/project）：整棵项目树落内存卷，根级发布
 // 文档/工作区文件与真实仓库天然隔离，杜绝越界写穿透真实磁盘。真实仓库根仅作黑名单排除——
@@ -246,7 +247,6 @@ export async function i_openBoard(t, provided = {}) {
       git: f_envGit(options.projectRoot),
       timers: {
         i_setTimerMock: f_liteBrowser.i_setTimerMock,
-        i_fireSingalTimeout: f_liteBrowser.i_fireSingalTimeout,
         i_tickIntervals: f_liteBrowser.i_tickIntervals,
       },
     },

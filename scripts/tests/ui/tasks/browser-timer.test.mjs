@@ -1,7 +1,10 @@
-// 浏览器定时器（lite-browser-timer）黑盒：同源依赖资源服务与白名单、确认页门面
-// 取消/超时释放/撤销重试/导航隔离、依赖故障可诊断恢复。
+// 浏览器定时器（lite-browser-timer）黑盒：同源依赖资源服务与白名单、确认页超时释放
+// 与重试落盘、依赖故障可诊断恢复。
 // 由顶层 browser-timer-req-20261031-006.test.mjs 按 blackbox 边界重写；原插桩自证与
 // View 沙箱兼容段依赖顶层夹具，随重写退役，三个页面场景一一对应保留。
+// REQ-20261102-001：确认超时场景改写为 page.clock 口径（产品超时换 AbortController+
+// setTimeout，信号门面手动触发退役）；资源路由保留——board.mjs 的周期垫片仍经同源
+// 模块加载，白名单与故障用例继续守护该依赖通道。
 import assert from 'node:assert/strict';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 const { readFileSync } = liteFs;
@@ -35,19 +38,22 @@ test('同源模块：完整页面启动与资源白名单', async function test_
   assert.equal(f.requests('POST', `/api/confirms/${i_CONFIRM_ID}/keep`).length, 0, '加载资源不能发起确认写操作');
 });
 
-/** 场景：保持挂起真实请求超时后释放按钮，撤销门面 mock 可重试，导航恢复原生计时。单号 REQ-20261031-006。 */
-test('确认超时：门面取消、释放忙态、撤销重试与导航隔离', async function test_确认超时_门面取消_释放忙态_撤销重试与导航隔离(t) {
-  // 输入：gate 模式提交说明"稍后继续"，响应等待，手动超时后撤销并重试
-  const f = await i_openConfirmation(t, 'analyze', { timerMock: { mode: 'gate' } });
+/**
+ * 场景：保持挂起真实请求超时后释放按钮，可直接重试且说明落盘。
+ * 输入：【文件】waiting 分析确认；【界面/时钟】page.clock 冻结时间后提交说明“稍后继续”，
+ * keep 响应被 HTTP 闸门挂起，fastForward(60_000) 触发客户端超时；放行迟到响应后人工重试。
+ * 预期：出现 60 秒超时提示且无自动重发；重试说明落盘、记录保持 waiting、重读一致。
+ * 单号 REQ-20261031-006（原门面触发口径）；REQ-20261102-001 改写为 page.clock 口径——
+ * 超时实现换 AbortController+setTimeout 后退役信号门面手动触发；原「门面不改写全局原生
+ * 信号」「导航后新模块实例默认透传」等纯库行为验证随信号链退役删除（上游库已验收）。
+ */
+test('确认超时：page.clock 触发、释放忙态与重试落盘', async function test_确认超时_page_clock_触发_释放忙态与重试落盘(t) {
+  // 输入：page.clock 冻结时间后提交说明“稍后继续”，keep 响应被闸门挂起，快进 60 秒触发超时，放行迟到响应后重试
+  const f = await i_openConfirmation(t, 'analyze');
   assert.equal(i_confirmRecord(f).state, 'waiting', '初始记录应等待确认');
   assert.equal(f.requests('POST', `/api/confirms/${i_CONFIRM_ID}/keep`).length, 0, '初始写请求账本应为空');
-  await f.environment.timers.i_setTimerMock({ mode: 'gate' });
-  await assert.rejects(f.environment.timers.i_setTimerMock({ mode: 'scale' }), /gate/, '已移除的 scale 模式必须明确拒绝');
-  const native = await f.page.evaluate(`new Promise(resolve => {
-    const signal = AbortSignal.timeout(5);
-    signal.addEventListener('abort', () => resolve(signal.reason.name), {once: true});
-  })`);
-  assert.equal(native, 'TimeoutError', '门面 mock 不得修改浏览器全局原生计时');
+  await f.page.clock.install({ time: new Date('2026-10-08T04:00:00Z') });
+  await f.page.clock.pauseAt(new Date('2026-10-08T04:00:00Z'));
   const gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'POST', path: `/api/confirms/${i_CONFIRM_ID}/keep`, phase: 'response', wait: gate.promise, once: true });
   try {
@@ -56,30 +62,26 @@ test('确认超时：门面取消、释放忙态、撤销重试与导航隔离',
     await f.page.locator('#confirmKeepBtn').click();
     await expect(f.page.locator('#confirmKeepBtn'), "出现 60 秒超时提示且无自动重发：f.page.locator('#confirmKeepBtn')").toBeDisabled();
     await expect.poll(() => f.requests('POST', `/api/confirms/${i_CONFIRM_ID}/keep`).length, { message: "出现 60 秒超时提示且无自动重发：() => f.requests('POST', `/api/confirms/${t_CONFIRM_ID}/keep`).length" }).toBe(1);
-    await f.environment.timers.i_fireSingalTimeout();
-    await expect(f.page.locator('#confirmPanelMsg'), "出现 60 秒超时提示且无自动重发：f.page.locator('#confirmPanelMsg')").toContainText(/请求超时.*60 秒/);
+    // 输入：假时钟快进 60 秒——超时计时器回到 JS 可见 setTimeout 后由 page.clock 统一触发
+    await f.page.clock.fastForward(60_000);
+    await f.page.clock.runFor(0);
+    assert.match(await f.page.locator('#confirmPanelMsg').innerText(), /请求超时.*60 秒/, '60秒可测时钟到期后保持挂起应显示超时提示');
     await expect(f.page.locator('#confirmKeepBtn'), "出现 60 秒超时提示且无自动重发：f.page.locator('#confirmKeepBtn')").toBeEnabled();
     assert.equal(f.requests('POST', `/api/confirms/${i_CONFIRM_ID}/keep`).length, 1, '超时不得自动重发');
-    // 预期 2：撤销门面 mock 后可重试，重试说明落盘、重读一致
+    // 预期 2：放行迟到响应后可直接重试，重试说明落盘、重读一致
     gate.resolve();
-    await f.environment.timers.i_setTimerMock(null);
     await f.page.locator('#confirmKeepBtn').click();
-    await expect(f.page.locator('#confirmPanelMsg'), "撤销门面 mock 后可重试，重试说明落盘、重读一致：f.page.locator('#confirmPanelMsg')").toContainText('已保持挂起');
+    await expect(f.page.locator('#confirmPanelMsg'), "放行迟到响应后可直接重试，重试说明落盘、重读一致：f.page.locator('#confirmPanelMsg')").toContainText('已保持挂起');
     const saved = i_confirmRecord(f);
     assert.equal(saved.keepNote, '稍后继续', '重试说明应落盘');
     assert.equal(saved.state, 'waiting', '保持挂起不能变更为已确认');
     assert.deepEqual(i_confirmRecord(f), saved, '重复读取不能修改记录');
     assert.equal(f.requests('POST', `/api/confirms/${i_CONFIRM_ID}/keep`).length, 2, '超时与人工重试各请求一次');
-    // 预期 3：导航后的新模块实例默认透传原生超时，全局原生信号保持可用
-    await f.environment.timers.i_setTimerMock({ mode: 'gate' });
-    await f.page.reload();
-    await expect(f.page.locator('#pollState'), "导航后的新模块实例默认透传原生超时，全局原生信号保持可用：f.page.locator('#pollState')").toBeVisible();
-    const afterNavigation = await f.page.evaluate(`import('litenvi-node/lite-browser-timer.mjs').then(({AbortSignal}) => new Promise(resolve => {
-      const signal = AbortSignal.timeout(5);
-      signal.addEventListener('abort', () => resolve(signal.reason.name), {once: true});
-    }))`);
-    assert.equal(afterNavigation, 'TimeoutError', '导航后的新模块实例必须默认透传原生超时');
-  } finally { gate.resolve(); }
+  } finally {
+    gate.resolve();
+    // 共享页面收尾：解除时间冻结，避免假时钟停摆泄漏到后续用例
+    await f.page.clock.resume();
+  }
 });
 
 /** 场景：依赖模块缺失或读取失败时返回可诊断的服务错误，边界恢复后可重新读取。单号 REQ-20261031-006。 */
