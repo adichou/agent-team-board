@@ -5,11 +5,14 @@
 // 再次核验。
 // 挂起说明（BUG-20261027-002 更正）：本文件头注曾把「运行中重复触发的 409 API 面」挂起，
 // 称 lite 拓扑下归属 pid「结构性判已退出、409 不可复现」——经核实与当前拓扑不符：页面链路
-// （浏览器管线 → 虚拟 node 运行时）中服务实例身份为 lite 登记的存活虚拟 pid，归属存活核对
+//（浏览器管线 → 虚拟 node 运行时）中服务实例身份为 lite 登记的存活虚拟 pid，归属存活核对
 // 的三类判定（存活互斥 409 / 已退出恢复 / PID 复用启动时间不匹配恢复）均可由页面确定性驱动，
 // 已在 confirm-multi-instance.test.mjs 补齐页面驱动用例（BUG-20261027-002）；服务重启恢复
-// （遗留 running 标记 interrupted）亦由该文件第二实例用例覆盖。本文件保留页面互斥面
-// （运行中按钮禁用防重复）与异步任务句柄/阶段/结论闭环。
+//（遗留 running 标记 interrupted）亦由该文件第二实例用例覆盖。本文件保留页面互斥面
+//（运行中按钮禁用防重复）与异步任务句柄/阶段/结论闭环。
+// REQ-20261110-002 起确认闭环直连 node --test <本单涉及用例>（不再 npm test 全量）：替身与
+// 播种按新口径修订——npm / node 双命令替身共用同一闸门（两阶段实现下运行中窗口都成立），
+// 用例世界播种本单涉及测试文件（setup 经 git 以含单号消息提交入库），保证测试复验可运行。
 // 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -20,6 +23,28 @@ import { i_seedDevelopConfirm } from '../../lib/confirm-data.mjs';
 
 const f_VERIFY = `/api/confirms/${i_CONFIRM_ID}/verify`;
 const f_TASK = `/api/confirms/${i_CONFIRM_ID}/task`;
+const f_SCOPED_TEST = 'scripts/tests/mock-scoped.test.mjs';
+
+// 播种本单涉及测试用例：先写文件内容再经 git 以含单号消息提交入库（seed 写入的文件已被
+// 测试仓库基线提交收纳，须先改写产生真实变更——模拟本单收口 test 组提交）。
+function f_seedScopedTest(env) {
+  env.fs.writeTextFile(`/mock/project/${f_SCOPED_TEST}`, "import { test } from 'node:test';\ntest('涉及用例（收口提交版）', () => {});\n");
+  const added = env.git.i_run(['add', '--', f_SCOPED_TEST]);
+  assert.equal(added.status, 0, `播种涉及用例提交失败（add）：${added.stderr || added.stdout}`);
+  const committed = env.git.i_run(['commit', '-m', `test: 涉及用例 ${i_CONFIRM_ID}`]);
+  assert.equal(committed.status, 0, `播种涉及用例提交失败（commit）：${committed.stderr || committed.stdout}`);
+}
+
+// npm / node 双命令替身共用同一闸门：测试运行中窗口在两阶段实现下都成立（node 承载
+// REQ-20261110-002 后的直连命令；npm 保留防实现透传真实 npm）。
+function f_setupGatedCommands(gate) {
+  const impl = {
+    i_runSync: () => ({ status: 0, stdout: 'ok\n', stderr: '' }),
+    i_run(argv, ctx, proc) { gate.promise.then(() => { proc.emit('exit', 0, null); proc.emit('close', 0, null); }); },
+  };
+  mgr.t_defineUserCommand('npm', impl);
+  mgr.t_defineUserCommand('node', impl);
+}
 
 // 任务端点最近一次响应的 task 视图（页面轮询自动读取，expect.poll 轮询语义）
 const f_lastTask = (f) => {
@@ -42,12 +67,10 @@ test('SC-TASK-VERIFY-01 核验异步任务闭环', async function test_SC_TASK_V
   const f = await i_openConfirmation(t, 'develop', {
     gitChanges: [],
     seed(fs) { i_seedDevelopConfirm(fs); fs.writeFileSync('/mock/project/mock-test.js', 'process.exit(0)\n'); },
-    setup() {
+    setup(env) {
+      f_seedScopedTest(env);
       // 异步面挂闸（runProjectTestsAsync 经 spawn 派发）；同步面即时成功（其他调用方）
-      mgr.t_defineUserCommand('npm', {
-        i_runSync: () => ({ status: 0, stdout: 'ok\n', stderr: '' }),
-        i_run(argv, ctx, proc) { gate.promise.then(() => { proc.emit('exit', 0, null); proc.emit('close', 0, null); }); },
-      });
+      f_setupGatedCommands(gate);
     },
   });
   // 输入：点「重新核验」
@@ -92,14 +115,17 @@ test('SC-TASK-VERIFY-02 运行中互斥与完成解除', async function test_SC_
   const f = await i_openConfirmation(t, 'develop', {
     gitChanges: [],
     seed(fs) { i_seedDevelopConfirm(fs); fs.writeFileSync('/mock/project/mock-test.js', 'process.exit(0)\n'); },
-    setup() {
-      mgr.t_defineUserCommand('npm', {
+    setup(env) {
+      f_seedScopedTest(env);
+      const impl = {
         i_runSync: () => ({ status: 0, stdout: 'ok\n', stderr: '' }),
         i_run(argv, ctx, proc) {
           const g = queue.length ? queue.shift() : Promise.resolve();
           g.then(() => { proc.emit('exit', 0, null); proc.emit('close', 0, null); });
         },
-      });
+      };
+      mgr.t_defineUserCommand('npm', impl);
+      mgr.t_defineUserCommand('node', impl);
     },
   });
   // 输入：点「重新核验」进入运行态

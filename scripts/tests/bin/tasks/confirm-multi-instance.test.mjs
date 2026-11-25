@@ -20,13 +20,41 @@ async function f_freePort() {
 // ---------- BUG-20261027-002 冲突路径归属探测（确认并继续触发的同条目互斥，页面链路） ----------
 // 历史现场：confirms-verify.mjs#continueCommitsAndResolves（已退役）在旧 VM 环境因
 // process.kill / spawnSync ps 未声明被环境收口判失败；lite 链页面链路已把两类探测安全承接
-// （进程替身信号 0 仅查内存登记表、ps 经 mgr 命令系统可声明可观测）。以下用例补齐冲突路径
+//（进程替身信号 0 仅查内存登记表、ps 经 mgr 命令系统可声明可观测）。以下用例补齐冲突路径
 // 的三种归属判定（存活互斥 / 退出恢复 / 复用恢复）与 legacy 零探测形态，全部页面驱动，
 // 不向真实进程发信号、不启动真实服务进程。
+// REQ-20261110-002 起确认闭环直连 node --test <本单涉及用例>（不再 npm test 全量）：依赖
+//「测试运行中」窗口的用例改为 npm / node 双命令替身共用同一闸门或计数，并播种本单涉及
+// 测试文件（候选 untracked 或 git 含单号提交），保证两阶段实现下窗口都成立。
 const f_npmOk = {
   i_runSync: () => ({ status: 0, stdout: 'ok\n', stderr: '' }),
   i_run(_argv, _ctx, child) { child.emit('exit', 0, null); child.emit('close', 0, null); },
 };
+// REQ-20261110-002 起确认闭环直连 node --test <本单涉及用例>（不再 npm test 全量）：确认路径
+// 用例的候选加入本单测试文件（untracked，补交后自然并入涉及集）；核验路径用例（候选须清零）
+// 在 setup 经 git 以含单号消息提交涉及文件入库。npm 侧沿用用户命令替身（挂闸门/计数）；node
+// 侧用命令行为钩子（t_onRun）只拦截 --test 调用且挂/摘写在测试函数体内——不能用
+// t_defineUserCommand 整名遮蔽 node：本文件用例要 spawn node 起第二服务实例（serve），整名
+// 遮蔽会拦死实例启动；而钩子的回落路径会聚合输出（serve 的流式 stdout 提示等不到），故第二
+// 实例 spawn 前须先摘钩子（t_onRun(null)），其后如需下一轮测试拦截再挂回。两阶段实现下
+//「测试运行中」窗口都成立。
+const f_SCOPED_TEST = 'scripts/tests/mock-scoped.test.mjs';
+const f_seedScopedDirty = (fs) => {
+  fs.writeFileSync(`${i_PROJECT_ROOT}/${f_SCOPED_TEST}`, "import { test } from 'node:test';\ntest('涉及用例', () => {});\n");
+};
+// node --test 拦截钩子的统一 handler 形态：非 --test 的 node 调用返回 undefined 落回内置虚拟
+// node；--test 调用交调用方 handler（返回结果对象或经 Promise 的闸门回包）。
+const f_nodeTestHook = (handler) => (call) => {
+  if (!call.argv.includes('--test')) return undefined;
+  return Promise.resolve().then(() => handler(call));
+};
+function f_commitScopedTest(env) {
+  env.fs.writeTextFile(`${i_PROJECT_ROOT}/${f_SCOPED_TEST}`, "import { test } from 'node:test';\ntest('涉及用例（收口提交版）', () => {});\n");
+  const added = env.git.i_run(['add', '--', f_SCOPED_TEST]);
+  assert.equal(added.status, 0, `播种涉及用例提交失败（add）：${added.stderr || added.stdout}`);
+  const committed = env.git.i_run(['commit', '-m', `test: 涉及用例 ${i_CONFIRM_ID}`]);
+  assert.equal(committed.status, 0, `播种涉及用例提交失败（commit）：${committed.stderr || committed.stdout}`);
+}
 // 与 probeProcessStartTime 的本地时区解析配对：播种 ownerStartedAt = 本地 2020-01-01 午夜的
 // UTC ISO，ps 哨兵回包 = 同一时刻的 lstart 字面量——同机同语境内两值恒等（|diff|=0 ≤ 5s 容差），
 // 不依赖具体时区；换成其他哨兵即判定不匹配。
@@ -241,11 +269,11 @@ test('历史无归属任务保持互斥且零探测', async function test_历史
 test('第二实例启动不会中断第一实例正在确认的任务', async function test_第二实例启动不会中断第一实例正在确认的任务(t) {
   // 输入：【文件】历史无归属任务；【界面】启动确认，再通过第二实例打开确认面板；【命令】挂起测试命令。
   const gate = Promise.withResolvers();
-  t.after(() => gate.resolve());
   let f;
-  const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
+  const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js', `?? ${f_SCOPED_TEST}`];
   f = await i_openConfirmation(t, 'develop', {
     gitChanges: dirty,
+    seed(fs) { i_seedDevelopConfirm(fs); f_seedScopedDirty(fs); },
     setup({ fs }) {
       fs.writeTextFile(`${i_BOARD_ROOT}/runtime/confirms/tasks.json`, JSON.stringify({ version: 1, tasks: {
         'REQ-20261008-099': { itemId: 'REQ-20261008-099', taskId: 'legacy-task', status: 'running' },
@@ -256,10 +284,15 @@ test('第二实例启动不会中断第一实例正在确认的任务', async fu
       });
     },
   });
+  // node --test 拦截钩子（实现后承载确认测试运行中窗口）；清理与挂载同测试体登记
+  t.after(() => { gate.resolve(); mgr.command('node').t_onRun(null); });
+  mgr.command('node').t_onRun(f_nodeTestHook(() => gate.promise.then(() => ({ status: 0, stdout: '', stderr: '' }))));
   const task = () => JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[i_CONFIRM_ID];
   await f.page.locator('#confirmContinueBtn').click();
   await expect.poll(() => task()?.status, { timeout: 15_000 , message: "第二实例启动不会中断第一实例正在确认的任务：() => task()?.status"}).toBe('running');
   const initial = task();
+  // 第二实例 spawn 前摘 node 钩子：serve 需内置虚拟 node 且依赖流式 stdout（钩子回落会聚合输出）
+  mgr.command('node').t_onRun(null);
   const port = await f_freePort();
   const server = liteChildProcess.spawn('node', [fileURLToPath(new URL('../../../atb.mjs', import.meta.url)), 'serve'], {
     cwd: i_PROJECT_ROOT, env: { ...process.env, ATB_PORT: String(port) },
@@ -302,30 +335,36 @@ test('新实例完成确认后旧测试失败不能回退结果', async function
   // 输入：【命令】第一轮测试挂起并返回失败、第二轮测试成功，进程启动时间探测返回不一致；【界面】分别在两个实例确认。
   const gate = Promise.withResolvers();
   const oldExited = Promise.withResolvers();
-  t.after(() => gate.resolve());
   let f, count = 0;
-  const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
+  const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js', `?? ${f_SCOPED_TEST}`];
+  // 测试命令计数回包（npm 用户命令替身 + node --test 行为钩子共用同一 count）：
+  // 第一轮挂起并返回失败（退出码 3）、第二轮立即成功——两阶段实现下同一窗口语义。
+  const f_testRunResult = () => {
+    count += 1;
+    return count === 1
+      ? gate.promise.then(() => { oldExited.resolve(); return { status: 3, stdout: '', stderr: '' }; })
+      : Promise.resolve({ status: 0, stdout: '', stderr: '' });
+  };
   f = await i_openConfirmation(t, 'develop', {
     gitChanges: dirty,
+    seed(fs) { i_seedDevelopConfirm(fs); f_seedScopedDirty(fs); },
     setup() {
       mgr.t_defineUserCommand('ps', { i_runSync: () => ({ status: 0, stdout: 'Wed Jan  1 00:00:00 2020\n', stderr: '' }) });
       mgr.t_defineUserCommand('npm', {
         i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
-        i_run(_argv, _ctx, child) {
-          count += 1;
-          const result = count === 1 ? gate.promise.then(() => 3) : Promise.resolve(0);
-          result.then(code => {
-            child.emit('exit', code, null); child.emit('close', code, null);
-            if (code === 3) oldExited.resolve();
-          });
-        },
+        i_run(_argv, _ctx, child) { f_testRunResult().then(r => { child.emit('exit', r.status, null); child.emit('close', r.status, null); }); },
       });
     },
   });
+  // node --test 拦截钩子（清理与挂载同测试体登记）
+  t.after(() => { gate.resolve(); mgr.command('node').t_onRun(null); });
+  mgr.command('node').t_onRun(f_nodeTestHook(() => f_testRunResult()));
   const task = () => JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[i_CONFIRM_ID];
   await f.page.locator('#confirmContinueBtn').click();
   await expect.poll(() => count, { timeout: 15_000 , message: "新实例完成确认后旧测试失败不能回退结果：() => count"}).toBe(1);
   const staleTaskId = task().taskId;
+  // 第二实例 spawn 前摘 node 钩子（serve 需内置虚拟 node 与流式 stdout），就绪后重挂（第二轮确认的测试拦截）
+  mgr.command('node').t_onRun(null);
   const port = await f_freePort();
   const server = liteChildProcess.spawn('node', [fileURLToPath(new URL('../../../atb.mjs', import.meta.url)), 'serve'], {
     cwd: i_PROJECT_ROOT, env: { ...process.env, ATB_PORT: String(port) },
@@ -342,6 +381,8 @@ test('新实例完成确认后旧测试失败不能回退结果', async function
   await page.getByRole('button', { name: '任务', exact: true }).click();
   await page.locator(`[data-confirm-panel="${i_CONFIRM_ID}"]`).click();
   await expect.poll(() => task()?.status, { message: "新实例完成确认后旧测试失败不能回退结果：() => task()?.status" }).toBe('interrupted');
+  // 第二轮确认的测试拦截：重挂 node --test 钩子（第二实例已启动完毕，不再 spawn node）
+  mgr.command('node').t_onRun(f_nodeTestHook(() => f_testRunResult()));
   await page.locator('#confirmContinueBtn').click();
   await expect.poll(() => task()?.taskId, { message: "新实例完成确认后旧测试失败不能回退结果：() => task()?.taskId" }).not.toBe(staleTaskId);
   await expect.poll(() => task()?.status, { timeout: 15_000 , message: "新实例完成确认后旧测试失败不能回退结果：() => task()?.status"}).toBe('done');
@@ -366,12 +407,12 @@ test('新实例完成确认后旧测试失败不能回退结果', async function
 test('新实例恢复时保留中断留痕和旧核验结论', async function test_新实例恢复时保留中断留痕和旧核验结论(t) {
   // 输入：【命令】挂起测试并让进程启动时间探测返回不一致；【界面】启动核验并打开新实例。
   const gate = Promise.withResolvers();
-  t.after(() => gate.resolve());
   let started = false;
   const f = await i_openConfirmation(t, 'develop', {
     gitChanges: [],
-    setup() {
+    setup(env) {
       mgr.t_defineUserCommand('ps', { i_runSync: () => ({ status: 0, stdout: 'Wed Jan  1 00:00:00 2020\n', stderr: '' }) });
+      f_commitScopedTest(env); // 核验路径候选须清零：涉及用例经 git 历史（含单号提交）提供
       mgr.t_defineUserCommand('npm', {
         i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
         i_run(_argv, _ctx, child) {
@@ -381,9 +422,14 @@ test('新实例恢复时保留中断留痕和旧核验结论', async function te
       });
     },
   });
+  // node --test 拦截钩子（实现后承载核验测试运行中窗口）；清理与挂载同测试体登记
+  t.after(() => { gate.resolve(); mgr.command('node').t_onRun(null); });
+  mgr.command('node').t_onRun(f_nodeTestHook(() => { started = true; return gate.promise.then(() => ({ status: 0, stdout: '', stderr: '' })); }));
   const task = () => JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[i_CONFIRM_ID];
   await f.page.locator('#confirmVerifyBtn').click();
   await expect.poll(() => started, { timeout: 15_000 , message: "新实例恢复时保留中断留痕和旧核验结论：() => started"}).toBe(true);
+  // 第二实例 spawn 前摘 node 钩子（serve 需内置虚拟 node 与流式 stdout）
+  mgr.command('node').t_onRun(null);
   const port = await f_freePort();
   const server = liteChildProcess.spawn('node', [fileURLToPath(new URL('../../../atb.mjs', import.meta.url)), 'serve'], {
     cwd: i_PROJECT_ROOT, env: { ...process.env, ATB_PORT: String(port) },
@@ -584,11 +630,11 @@ test('换轮归档隔离：新一轮记录承接核验写、旧轮归档冻结',
 test('原实例退出后第二实例提示确认任务已中断', async function test_原实例退出后第二实例提示确认任务已中断(t) {
   // 输入：【文件】隔离项目注册表；【界面】确认任务运行中终止其服务，在新实例重新核验；【命令】挂起测试命令。
   const gate = Promise.withResolvers();
-  t.after(() => gate.resolve());
   let f;
-  const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
+  const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js', `?? ${f_SCOPED_TEST}`];
   f = await i_openConfirmation(t, 'develop', {
     gitChanges: dirty,
+    seed(fs) { i_seedDevelopConfirm(fs); f_seedScopedDirty(fs); },
     setup({ fs }) {
       fs.writeTextFile('/mock/isolated-project/agent-team-board/data/.keep', '');
       fs.writeTextFile('/mock/isolated-registry.json', JSON.stringify({ version: 1, projects: ['/mock/isolated-project'] }));
@@ -598,11 +644,16 @@ test('原实例退出后第二实例提示确认任务已中断', async function
       });
     },
   });
+  // node --test 拦截钩子（实现后承载确认测试运行中窗口）；清理与挂载同测试体登记
+  t.after(() => { gate.resolve(); mgr.command('node').t_onRun(null); });
+  mgr.command('node').t_onRun(f_nodeTestHook(() => gate.promise.then(() => ({ status: 0, stdout: '', stderr: '' }))));
   const task = () => JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[i_CONFIRM_ID];
   await f.page.locator('#confirmContinueBtn').click();
   await expect.poll(() => task()?.status, { timeout: 15_000 , message: "原实例退出后第二实例提示确认任务已中断：() => task()?.status"}).toBe('running');
   const ownerPid = task().ownerPid;
   liteProcess.kill(ownerPid, 'SIGKILL');
+  // 第二实例 spawn 前摘 node 钩子（serve 需内置虚拟 node 与流式 stdout），共享实例就绪后重挂（重新核验的测试拦截）
+  mgr.command('node').t_onRun(null);
   const isolatedPort = await f_freePort();
   const isolated = liteChildProcess.spawn('node', [fileURLToPath(new URL('../../../atb.mjs', import.meta.url)), 'serve'], {
     cwd: '/mock/isolated-project', env: { ...process.env, ATB_PORT: String(isolatedPort), ATB_REGISTRY: '/mock/isolated-registry.json' },
@@ -634,6 +685,8 @@ test('原实例退出后第二实例提示确认任务已中断', async function
   assert.ok(i_confirmRecord(f).events.some(event => event.kind === 'task-interrupted'), '确认记录应留下中断事件');
   const interruptedTaskId = task().taskId;
   await page.locator(`[data-confirm-panel="${i_CONFIRM_ID}"]`).click();
+  // 重新核验的测试拦截：重挂 node --test 钩子（第二实例已启动完毕，不再 spawn node）
+  mgr.command('node').t_onRun(f_nodeTestHook(() => gate.promise.then(() => ({ status: 0, stdout: '', stderr: '' }))));
   await page.locator('#confirmVerifyBtn').click();
   await expect.poll(() => task()?.taskId, { message: "原实例退出后第二实例提示确认任务已中断：() => task()?.taskId" }).not.toBe(interruptedTaskId);
   gate.resolve();
