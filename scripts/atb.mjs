@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_initData, i_listItems, i_moveBug, i_projectRootOfBoard, i_pruneLocks, i_renameItem, i_report, i_requireDataDir, i_resolveItemDir, i_setStatus } from './lib/core.mjs';
 import { i_BATCH_RETENTION_MAX, i_abortBatch, i_batchSummary, i_batchTerminalReason, i_blockedCountAtCreate, i_checkBatch, i_createBatch, i_deleteBatch, i_finishRun, i_getBatch, i_latestBatch, i_listRuns, i_nextItem, i_pauseBatch, i_queueHeadBatch, i_releaseReservation, i_retryAutoCommit } from './lib/batch.mjs';
 import { i_answerTicket, i_appendDiscussionRound, i_askTicket, i_createTicket, i_discussionFull, i_dispatchTickets, i_listTickets, i_readTicketFull, i_saveDiscussionMinutes, i_ticketDir } from './lib/oncall-store.mjs';
-import { i_REFINE_PARALLEL_LIMIT, i_abortRefineBatch, i_autoPlanResultText, i_checkRefineBatch, i_createRefineBatch, i_declareRefineHold, i_finishRefineRun, i_getRefineBatch, i_listRefineRuns, i_nextRefineItem, i_pauseRefineBatch, i_queueHeadRefineBatch, i_refineAutoPlanOn, i_refineBatchPublicView, i_refineBatchTerminalReason, i_refineSummary, i_releaseRefineRun } from './lib/refine-store.mjs';
+import { i_REFINE_PARALLEL_LIMIT, i_abortRefineBatch, i_autoPlanResultText, i_checkRefineBatch, i_createRefineBatch, i_declareRefineHold, i_finishRefineRun, i_getRefineBatch, i_listRefineRuns, i_nextRefineItem, i_pauseRefineBatch, i_queueHeadRefineBatch, i_refineAutoPlanOn, i_refineBatchPublicView, i_refineBatchTerminalReason, i_refineCommitResultText, i_refineSummary, i_releaseRefineRun } from './lib/refine-store.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
 import { i_normalizePromptForDisplay } from './lib/task-settings.mjs';
@@ -151,7 +151,8 @@ Oncall 咨询看板（REQ-20260907-001；咨询单独立 ASK 序列，不进 REQ
   atb refine create [--ids ID1,ID2]
                                               创建完善任务（候选=已接受未完善；冻结候选+缺失原因+文档基线）
   atb refine next [--batch ID] [--by 会话]   子 Agent 领取一项（并行 ≤3：不同子代理同时领取不同条目；在途满 3 提示等待回执）
-  atb refine done <RUN-ID> --summary <要点>  完成回执（须真实改过条目文档；无红灯用例须 --no-red-tests --reason 具体原因）
+  atb refine done <RUN-ID> --summary <要点>  完成回执（须真实改过条目文档；无红灯用例须 --no-red-tests --reason 具体原因；
+                                               核验通过后系统提交本单文档与登记用例，提交完成才记完善成功）
   atb refine fail <RUN-ID> --reason <短句>   失败回执
   atb refine release <RUN-ID> [--reason 短句] 释放未回执的预留
   atb refine check [--batch ID]              主调度最小核对（≤2KiB；在途列表 + nextAction=continue 即补派）
@@ -1008,7 +1009,8 @@ const REFINE_USAGE = `用法：
   atb refine create [--ids ID1,ID2]          创建完善任务并冻结候选（候选=已接受未完善；提示词通用，--mode 已忽略）
   atb refine next [--batch ID] [--by 会话]      子 Agent 领取一项（并行 ≤3：不同子代理可同时领取不同条目；
                                                在途已达 3 时返回「等待回执」提示，退出码 0）
-  atb refine done <RUN-ID> --summary <要点>     完成回执（须真实改过条目文档；无红灯用例须 --no-red-tests --reason 具体原因）
+  atb refine done <RUN-ID> --summary <要点>     完成回执（须真实改过条目文档；无红灯用例须 --no-red-tests --reason 具体原因；
+                                               核验通过后系统提交本单文档与登记用例，提交完成才记完善成功）
   atb refine fail <RUN-ID> --reason <短句>      失败回执
   atb refine hold <RUN-ID> --reason <短句> (--question <问题>)... [--background <背景>]
                                                声明分析挂起（REQ-20260914-001：待人工确认分析，队列暂停）
@@ -1130,6 +1132,16 @@ async function f_refineCmd(rest) {
     });
     if (jsonOut) { console.log(JSON.stringify(receipt)); return; }
     console.log(`✓ 已收尾完善运行 ${pos[0]}（${receipt.result}），回执如下（原样返回主会话）：`);
+    // BUG-20261125-001：done 回执回显分析产出的系统提交结果（doc / test 组短 hash；未自动提交时说明原因）
+    const landed = receipt.commit;
+    if (receipt.result === 'done' && landed) {
+      if (landed.status === 'committed') {
+        const parts = ['doc', 'test'].filter((group) => landed[group]).map((group) => `${group} ${landed[group]}`);
+        console.log(`  分析产出已由系统提交（只 commit 不 push）：${parts.join(' · ')}${landed.leftOver ? `；另有 ${landed.leftOver} 个领取后新增但无归属依据的文件保留在工作区` : ''}`);
+      } else {
+        console.log(`  ${i_refineCommitResultText(landed)}`);
+      }
+    }
     // REQ-20260909-010：done 回执在 JSON 前输出流转结果行（成功 / 未转及原因 / 警示），回执本身不因流转失败而失败
     if (receipt.result === 'done' && receipt.autoPlan) {
       if (receipt.autoPlan.transitioned) {

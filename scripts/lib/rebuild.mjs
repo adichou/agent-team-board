@@ -7,7 +7,9 @@
 //     留痕提交（git-flow.isItemTraceCommitSubject：doc: 创建条目|删除待接受条目 <单号>）→ done；
 //     留痕提交只证明条目创建/删除发生过，不得单独构成 done 依据——否则「仅创建过」的
 //     条目会被创建留痕提交误判 done（REQ-20260927-001 创建即留痕引入的交互冲突）；
-//   · 无提交痕迹（或仅有留痕提交）→ submitted；
+//     BUG-20261125-001：AI 分析阶段的系统提交（doc: AI 分析文档 | test: AI 分析用例 <单号>）
+//     由同一判定函数识别并同样排除——只做过分析的条目不得被判 done；
+//   · 无提交痕迹（或仅有留痕 / AI 分析提交）→ submitted；
 //   · 不区分「已上报」与「已人工确认完成」，不为此新增进 git 的终态标记文件。
 // 安全边界与幂等：
 //   · 仅允许在 runtime 条目状态为空时重建（防误覆盖既有看板）：status/ 下已存在任何
@@ -185,7 +187,7 @@ export function i_rebuildBoardStatus(dataDir) {
     const onlyTrace = !basis && records.some((c) => c.text.includes(item.id));
     const basisText = basis
       ? `依据提交 ${basis.hash.slice(0, 10)} ${basis.subject}`
-      : (onlyTrace ? '仅有创建/删除留痕提交，按未开发处理' : '无提交痕迹');
+      : (onlyTrace ? '仅有创建/删除留痕或 AI 分析提交，按未开发处理' : '无提交痕迹');
 
     let status;
     if (keptIds.has(item.id)) {

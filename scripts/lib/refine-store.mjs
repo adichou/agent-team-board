@@ -45,6 +45,8 @@ import {
 import { i_readRefineStates, i_setRefineItemState } from './refine-states.mjs';
 import { i_closeAnalysisConfirm, i_declareAnalysisConfirm } from './confirm-store.mjs';
 import { i_waitingAnalyzeConfirm, i_confirmOf as confirmRecordOf } from './confirm-states.mjs';
+// BUG-20261125-001：领取时冻结工作区基线、done 核验通过后系统收纳分析产出（git-flow 不反向依赖本模块）
+import { i_commitRefineOutputs, i_workingTreeSnapshot } from './git-flow.mjs';
 
 const f_REASON_MAX_CHARS = 200;   // fail reason / done summary 上限（与批次回执口径一致）
 const f_RECEIPT_MAX_BYTES = 2048; // 回执/check 协议载荷上限
@@ -644,7 +646,7 @@ function f_saveRefineRun(dataDir, run) {
   i_writeJsonAtomic(path.join(f_refineRunDir(dataDir, run.runId), 'run.json'), run);
 }
 
-function f_newRefineRun(dataDir, { batchId, item, owner, mode = 'zcode', phase = 'reserved', prompt = null, executor = null }) {
+function f_newRefineRun(dataDir, { batchId, item, owner, mode = 'zcode', phase = 'reserved', prompt = null, executor = null, snapshot = null }) {
   f_ensureRefine(dataDir);
   const runId = f_newRunId(dataDir);
   const run = {
@@ -665,6 +667,9 @@ function f_newRefineRun(dataDir, { batchId, item, owner, mode = 'zcode', phase =
   };
   // REQ-20260908-014：领取时快照条目标题，供回执/记录在主调度会话直接显示单号+标题
   if (item.title != null) run.itemTitle = item.title;
+  // BUG-20261125-001：领取时的工作区基线（非 git 项目为 null）——done 回执据此区分本单分析产出
+  // （领取时干净、领取后新增）与领取前已有的其他改动
+  if (snapshot) run.treeSnapshot = snapshot;
   if (prompt) run.prompt = prompt;
   if (executor) run.executor = executor;
   fs.mkdirSync(f_refineRunDir(dataDir, runId), { recursive: true });
@@ -930,12 +935,17 @@ export function i_nextRefineItem(dataDir, batchId, { owner = null } = {}) {
       cand.baseline = f_docsFingerprint(dir);
       // BUG-20260908-013：领取落账继承批次执行 Agent（batch.agent 缺省回退 batch.mode，兼容旧批次），
       // 与 skipRun()/newCodexRefineRun() 口径一致，codex 批次不得误标 zcode
+      // BUG-20261125-001：同时冻结领取时的工作区基线（与开发认领快照同构）——done 回执的系统收纳
+      // 据此判断哪些测试与装配是本轮分析产出；读取失败不阻断领取（done 时如实回报未自动提交）。
+      let reserveSnapshot = null;
+      try { reserveSnapshot = i_workingTreeSnapshot(i_projectRootOfBoard(dataDir)); } catch { reserveSnapshot = null; }
       const run = f_newRefineRun(dataDir, {
         batchId: batch.batchId,
         item: { id: cand.id, title: st.title },
         owner,
         mode: batch.agent || batch.mode,
         phase: 'reserved',
+        snapshot: reserveSnapshot,
       });
       // REQ-20260922-004：多在途账本——activeRunIds 追加（存量字段缺失回退 currentRunId 单值），
       // currentRunId 指向最新领取（兼容字段：check.current / 全局简报单条展示）
@@ -1140,6 +1150,16 @@ export function i_autoPlanResultText(i_plan) {
   return `自动转入计划失败（${label}${i_plan.error ? `：${i_plan.error}` : ''}）：请人工移入计划`;
 }
 
+// BUG-20261125-001：done 回执里分析产出「未自动提交」的可读文案。回执只带短原因代码
+// （i_commitRefineOutputs 的 reason，控回执体积），CLI 输出按代码展开成完整说明。
+export function i_refineCommitResultText(commit) {
+  const text = {
+    'no-baseline': '缺少领取时的工作区基线（非 git 项目，或领取发生在本功能上线前），分析产出未自动提交',
+    'nothing-to-commit': '本单分析产出无待提交差异',
+  }[(commit && commit.reason) || ''] || (commit && commit.reason) || '未知原因';
+  return `分析产出未自动提交：${text}`;
+}
+
 export async function i_finishRefineRun(dataDir, runId, { result, summary = '', reason = '', noRedTests = false } = {}) {
   const run = f_getRefineRun(dataDir, runId);
   if (f_FINAL_REFINE_PHASES.has(run.phase)) {
@@ -1190,14 +1210,52 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
       );
     }
     const declaration = await i_verifyRefineTests({ root: i_projectRootOfBoard(dataDir), itemDir: dir, noRedTests, reason });
-    // 私有流程：异步核验期间若运行已结束或条目被人工移走，不得用旧快照覆盖新状态。
-    if (f_FINAL_REFINE_PHASES.has(f_getRefineRun(dataDir, runId).phase)) throw new i_AtbError(`运行 ${runId} 已收尾，不得重复回执`);
-    const currentStatus = i_readStatus(dir).status;
-    if (!['accepted', 'planned'].includes(currentStatus)) throw new i_AtbError(`条目状态已变为 ${currentStatus}，不能完成完善`);
+    // 私有流程：异步核验 / 系统提交期间若运行已结束或条目被人工移走，不得用旧快照覆盖新状态——
+    // 核验后与系统提交的每个等待点之后都要复核（BUG-20261125-001：提交在途时被释放的运行，
+    // 迟到结果不得复活为完成）。
+    const stillOpen = () => {
+      if (f_FINAL_REFINE_PHASES.has(f_getRefineRun(dataDir, runId).phase)) throw new i_AtbError(`运行 ${runId} 已收尾，不得重复回执`);
+      const latest = i_readStatus(dir).status;
+      if (!['accepted', 'planned'].includes(latest)) throw new i_AtbError(`条目状态已变为 ${latest}，不能完成完善`);
+    };
+    stillOpen();
+    // BUG-20261125-001：核验通过后先由系统收纳本单分析产出（条目文档 doc 组、登记引用的测试及
+    // 可达装配 test 组），提交完成才记完善成功与自动计划。归属冲突 / Git 失败在此抛错——运行保持
+    // 未收尾、条目保持原状；人工处理后用原 RUN-ID 重试，已入库的组不重复提交。
+    const commit = await i_commitRefineOutputs({
+      dataDir,
+      projectRoot: i_projectRootOfBoard(dataDir),
+      itemId: run.itemId,
+      itemDir: dir,
+      snapshot: run.treeSnapshot,
+      guard: stillOpen,
+    });
     Object.assign(run, declaration);
     run.phase = 'done';
     run.summary = summary;
-    receipt = { version: 1, batchId: run.batchId, runId, itemId: run.itemId, title: f_titleOfRun(dataDir, run), result: 'done', summary, ...(run.noRedTests ? { noRedTests: true, reason: run.reason } : {}) };
+    run.analysisCommit = {
+      status: commit.status,
+      commits: commit.commits,
+      leftOver: commit.leftOver,
+      ...(commit.reason ? { reason: commit.reasonText } : {}),
+    };
+    receipt = {
+      version: 1,
+      batchId: run.batchId,
+      runId,
+      itemId: run.itemId,
+      title: f_titleOfRun(dataDir, run),
+      result: 'done',
+      summary,
+      ...(run.noRedTests ? { noRedTests: true, reason: run.reason } : {}),
+      // 提交结果只带短 hash 与原因代码：回执有 2KiB 上限，完整清单在运行账本 analysisCommit
+      commit: {
+        status: commit.status,
+        ...Object.fromEntries(Object.entries(commit.commits).map(([group, landed]) => [group, String(landed.hash).slice(0, 7)])),
+        ...(commit.leftOver.length ? { leftOver: commit.leftOver.length } : {}),
+        ...(commit.reason ? { reason: commit.reason } : {}),
+      },
+    };
   } else if (result === 'failed') {
     reason = String(reason || '').trim();
     if (!reason) throw new i_AtbError('failed 回执必须携带简短 reason（≤200 字）');
