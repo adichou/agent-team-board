@@ -24,3 +24,17 @@ test('发布清单保留 ATB 命令入口与测试前置检查', function test_�
     assert.match(manifest.scripts.test, /node --test ["']scripts\/tests\/\*\*\/\*\.test\.mjs["']/, '递归模式必须带引号交给 Node，不能被 shell 提前展开为少量浅层文件');
   } finally { fs.t_unmock(); }
 });
+
+/** 场景：bin 声明的命令入口满足 npm 可执行契约（npm link 生成的命令可直接执行）。
+ * 输入：【文件】仓库 package.json 及 bin.atb 指向的入口文件首行。
+ * 预期：bin.atb 指向 scripts/atb.mjs；入口首行为 node shebang。
+ * 单号：REQ-20261116-001 */
+test('bin 命令入口具备 node shebang', function test_bin命令入口具备node_shebang() {
+  fs.t_mock({ exclude: [REAL_ROOT] });
+  try {
+    const manifest = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
+    assert.equal(manifest.bin.atb, 'scripts/atb.mjs', '终端命令应继续经 bin 声明指向 CLI 入口');
+    const entry = fs.readFileSync(new URL(`../../../${manifest.bin.atb}`, import.meta.url), 'utf8');
+    assert.ok(entry.startsWith('#!/usr/bin/env node'), 'bin 入口首行必须是 node shebang，否则 npm link 生成的命令一执行即报错');
+  } finally { fs.t_unmock(); }
+});
