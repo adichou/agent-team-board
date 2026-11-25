@@ -193,7 +193,8 @@ test(`内测完成后${existing ? '更新' : '创建'} ASC 测试说明`, async 
   await f.page.locator('[data-step="beta"]').click();
   await f.page.locator('[data-beta-push]').click();
   await expect.poll(() => JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id))).beta.infoSync?.state, { message: "检查当前操作结果：() => JSON.parse(f.environment.fs.readTextFile(t_versionFile(t_VERSION.id))).beta.infoSync?.state" }).toBe('synced');
-  assert.equal(asc.localizations()[0].attributes.whatsNew, '- 新增内测功能', 'ASC 测试说明应来自更新日志');
+  // REQ-20261001-002：更新说明发送 ASC 前转换为纯文本——列表标记去除后写入（原断言为 '- 新增内测功能'）。
+  assert.equal(asc.localizations()[0].attributes.whatsNew, '新增内测功能', 'ASC 测试说明应为转换后纯文本（来自更新日志）');
   const writes = asc.calls().filter(call => call.method === 'POST' || call.method === 'PATCH');
   assert.equal(writes.length, 1, '应只写入一次本地化资源');
   assert.equal(writes[0].method, existing ? 'PATCH' : 'POST', '应按资源是否存在选择更新或创建');
@@ -249,7 +250,8 @@ test(`ASC 测试说明写入${mode}时的自动重试`, async function test_buil
     removeFault();
     await f.page.locator('[data-beta-wn-retry]').click();
     await expect.poll(() => read().infoSync?.state, { message: "检查当前操作结果：() => read().infoSync?.state" }).toBe('synced');
-    assert.equal(asc.localizations()[0].attributes.whatsNew, '- 测试说明', '人工重试应写入测试说明');
+    // REQ-20261001-002：更新说明发送 ASC 前转换为纯文本（原断言为 '- 测试说明'）。
+    assert.equal(asc.localizations()[0].attributes.whatsNew, '测试说明', '人工重试应写入转换后测试说明');
   } else {
     for (let attempt = 2; attempt <= (mode === '恢复' ? 2 : 6); attempt++) {
       await expect.poll(() => read().infoSync?.retry?.attempt, { message: "检查当前操作结果：() => read().infoSync?.retry?.attempt" }).toBe(attempt);
@@ -267,7 +269,8 @@ test(`ASC 测试说明写入${mode}时的自动重试`, async function test_buil
       await liteTimer.t_advanceMs(30_000);
     }
     await expect.poll(() => read().infoSync?.state, { message: "检查当前操作结果：() => read().infoSync?.state" }).toBe(mode === '恢复' ? 'synced' : 'failed');
-    if (mode === '恢复') assert.equal(asc.localizations()[0].attributes.whatsNew, '- 测试说明', '故障恢复后应实际写入');
+    // REQ-20261001-002：更新说明发送 ASC 前转换为纯文本（原断言为 '- 测试说明'）。
+    if (mode === '恢复') assert.equal(asc.localizations()[0].attributes.whatsNew, '测试说明', '故障恢复后应实际写入转换后说明');
     else assert.match(read().infoSync.error, /503/, '重试耗尽应保留最后错误');
   }
   if (mode === '耗尽') assert.equal(asc.localizations().length, 0, '持续失败不应产生测试说明');
@@ -302,7 +305,8 @@ test('ASC 构建暂不可见后自动补写测试说明', async function test_AS
   assert.match(read().infoSync.retry.lastError, /未在 ASC 查到构建/, '等待时应保留不可见原因');
   await liteTimer.t_advanceMs(30_000);
   await expect.poll(() => read().infoSync?.state, { message: "ASC 构建暂不可见后自动补写测试说明：() => read().infoSync?.state" }).toBe('synced');
-  assert.equal(asc.localizations()[0].attributes.whatsNew, '- 等待索引', '索引恢复后应写入真实说明');
+  // REQ-20261001-002：更新说明发送 ASC 前转换为纯文本（原断言为 '- 等待索引'）。
+  assert.equal(asc.localizations()[0].attributes.whatsNew, '等待索引', '索引恢复后应写入转换后真实说明');
   assert.equal(asc.calls().filter(call => call.path === '/v1/builds').length, 3, '应经历初次确认、不可见和重试');
 });
 
