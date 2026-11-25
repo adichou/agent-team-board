@@ -92,7 +92,7 @@
   <button type="button" data-state="loading">加载中 · 尚无用例输出</button>
   <button type="button" data-state="pass">完成 · 测试通过</button>
   <button type="button" data-state="fail">完成 · 测试失败</button>
-  <button type="button" data-state="skipped">无测试脚本</button>
+  <button type="button" data-state="skipped">无涉及用例（跳过）</button>
   <button type="button" data-state="opaque">非用例输出（降级）</button>
 </div>
 
@@ -118,7 +118,8 @@
 
 <script>
 'use strict';
-// ---------- 模拟数据：TAP 用例行（与 npm test --silent 管道输出同构） ----------
+// ---------- 模拟数据：TAP 用例行（与 node --test 管道输出同构；执行口径见 REQ-20261110-002） ----------
+const RUN_CMD = 'node --test scripts/tests/mock-progress-involved.test.mjs';
 const CASES = [
   { name: '保存后重新打开仍为新值', ok: true },
   { name: '写入失败保留原数据和草稿', ok: true },
@@ -172,12 +173,13 @@ function cardShell(inner) {
 function renderBefore(state) {
   let inner = '';
   if (state === 'skipped') {
-    inner = `<p class="verify-line bad">最近核验：未通过——项目未配置测试脚本（npm test），按声明的文件范围核验</p>`;
+    inner = `<p class="verify-line ok">最近核验：通过</p>
+      <p class="reason">本单无涉及测试用例，测试复验按 skipped 跳过（REQ-20261110-002）</p>`;
   } else if (state === 'pass') {
     inner = `<p class="verify-line ok">最近核验：通过</p>`;
   } else if (state === 'fail') {
-    inner = `<p class="verify-line bad">最近核验：未通过——测试未通过（npm test 退出码 1）：提交后内容验证失败</p>
-      <details class="test-tail"><summary>测试输出（npm test 退出码 1）</summary><pre>${esc(TAIL_FAIL)}</pre></details>`;
+    inner = `<p class="verify-line bad">最近核验：未通过——测试未通过（${RUN_CMD} 退出码 1）：提交后内容验证失败</p>
+      <details class="test-tail"><summary>测试输出（${RUN_CMD} 退出码 1）</summary><pre>${esc(TAIL_FAIL)}</pre></details>`;
   } else {
     inner = `<div class="confirm-task"><span class="task-stages">${stagesHtml(false)}</span>${elapsedHtml(37)}</div>`;
   }
@@ -198,10 +200,10 @@ function progressBlock(seen) {
 
 function summaryBlock(seen) {
   const pass = seen.filter((c) => c.ok).length, fails = seen.filter((c) => !c.ok);
-  const failLines = fails.map((c) => `<div class="ts-line">失败用例：<span class="ts-fail-name">${esc(c.name)}</span></div>`).join('');
+  const failRows = fails.map((c) => `<div class="tp-row fail"><span class="mark">✗</span><span class="name">${esc(c.name)}</span></div>`).join('');
   return `<div class="test-summary">
     <div class="ts-line">用例汇总：共 ${seen.length} 个 · 通过 ${pass} · 失败 ${fails.length}</div>
-    ${failLines}
+    ${failRows}
   </div>`;
 }
 
@@ -209,17 +211,18 @@ function renderAfter(state, seen, sec) {
   seen = seen || [];
   let inner = '';
   if (state === 'skipped') {
-    inner = `<p class="verify-line bad">最近核验：未通过——项目未配置测试脚本（npm test），按声明的文件范围核验</p>`;
+    inner = `<p class="verify-line ok">最近核验：通过</p>
+      <p class="reason">本单无涉及测试用例，测试复验按 skipped 跳过（REQ-20261110-002）——不渲染用例进度块，不显示假数据</p>`;
   } else if (state === 'pass') {
     inner = `<p class="verify-line ok">最近核验：通过</p>${summaryBlock(CASES.map((item) => ({ ...item, ok: true })))}
-      <details class="test-tail"><summary>测试输出（npm test 退出码 0）</summary><pre>ok 1 - 保存后重新打开仍为新值\nok 2 - 写入失败保留原数据和草稿\n# pass 8</pre></details>`;
+      <details class="test-tail"><summary>测试输出（${RUN_CMD} 退出码 0）</summary><pre>ok 1 - 保存后重新打开仍为新值\nok 2 - 写入失败保留原数据和草稿\n# pass 8</pre></details>`;
   } else if (state === 'fail') {
-    inner = `<p class="verify-line bad">最近核验：未通过——测试未通过（npm test 退出码 1）：提交后内容验证失败</p>${summaryBlock(CASES)}
-      <details class="test-tail"><summary>测试输出（npm test 退出码 1）</summary><pre>${esc(TAIL_FAIL)}</pre></details>`;
+    inner = `<p class="verify-line bad">最近核验：未通过——测试未通过（${RUN_CMD} 退出码 1）：提交后内容验证失败</p>${summaryBlock(CASES)}
+      <details class="test-tail"><summary>测试输出（${RUN_CMD} 退出码 1）</summary><pre>${esc(TAIL_FAIL)}</pre></details>`;
   } else if (state === 'opaque') {
     inner = `<div class="confirm-task"><span class="task-stages">${stagesHtml(false)}</span>${elapsedHtml(12)}</div>
-      <p class="verify-line bad" style="margin-top:8px">最近核验：未通过——测试未通过（npm test 退出码 1）：提交后内容验证失败</p>
-      <details class="test-tail"><summary>测试输出（npm test 退出码 1）</summary><pre>${esc(OPAQUE_LINES.join('\n'))}</pre></details>`;
+      <p class="verify-line bad" style="margin-top:8px">最近核验：未通过——测试未通过（${RUN_CMD} 退出码 1）：提交后内容验证失败</p>
+      <details class="test-tail"><summary>测试输出（${RUN_CMD} 退出码 1）</summary><pre>${esc(OPAQUE_LINES.join('\n'))}</pre></details>`;
   } else {
     inner = `<div class="confirm-task"><span class="task-stages">${stagesHtml(false)}</span>${elapsedHtml(sec == null ? 0 : sec)}
       ${progressBlock(seen)}</div>`;
