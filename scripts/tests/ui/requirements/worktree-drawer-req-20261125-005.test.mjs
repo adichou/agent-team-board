@@ -195,12 +195,27 @@ test('SC-38 基本信息显示工作区路径，可以复制', async function te
   assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);
   await f_reloadAtLane(f, 'developing');
   await i_openItem(f, a.id);
+  // 预期：顶部已有完整路径，基本信息不重复显示（BUG-20261126-004）。
+  const top = f_notice(f, 'active');
+  await expect(top, '顶部提示应显示有效工作区的完整路径').toContainText(worktree.path);
+  assert.equal(await f.page.locator('#drawer [data-wt-path], #drawer [data-copy-wt]').count(), 0, '顶部已展示路径时基本信息不应重复显示路径或复制入口');
+  const topCopy = top.locator('[data-copy-wt-notice]');
+  await expect(topCopy, '顶部复制图标应提供可访问名称').toHaveAccessibleName('复制完整路径');
+  await expect(topCopy, '顶部复制图标不应显示文字标签').toHaveText('');
+
+  // 输入：切回看板目录，查看基本信息内的唯一入口。
+  await f_switchButton(f).click();
   const shown = f.page.locator('#drawer [data-wt-path]');
   await expect(shown, '在途条目的基本信息应显示工作区路径').toBeVisible();
   // 预期 1：路径文字就是条目的工作区路径
   assert.equal((await shown.innerText()).trim(), worktree.path, '基本信息应显示条目的工作区路径');
-  // 输入：点「复制」
-  await f.page.locator('#drawer [data-copy-wt]').click();
+  // 预期：基本信息的复制按钮使用纯图标，同时保留可访问名称。
+  const copy = f.page.locator('#drawer [data-copy-wt]');
+  await expect(copy, '路径复制按钮应提供可访问名称').toHaveAccessibleName('复制完整路径');
+  await expect(copy, '紧凑复制按钮不应显示文字标签').toHaveText('');
+  // 输入：按键盘激活复制图标
+  await copy.press('Enter');
+  await expect(f.page.locator('#toast'), '键盘复制后应显示成功反馈').toContainText('已复制');
   // 预期 2：剪贴板里是完整路径
   await expect.poll(() => i_clipboard(f), { message: '点复制后剪贴板应是完整的工作区路径' }).toBe(worktree.path);
   // 预期 3：卡片标注「独立工作区」
@@ -266,6 +281,11 @@ test('SC-33 查看期间工作区被合回删除，自动切回并提示', async
   await expect(f.page.getByRole('button', { name: '重试清理' }), '已合回的条目应提供单独重试入口').toBeVisible();
   await expect(f_switchButton(f), '工作区被合回删除后切换按钮应消失').toHaveCount(0);
   await expect(f_docView(f), '工作区被合回删除后说明应显示看板目录的内容').toContainText(worktreeText);
+  // 预期：磁盘目录已删除时，基本信息隐藏路径和复制入口（BUG-20261126-004）。
+  assert.equal(liteFs.existsSync(worktree.path), false, '合回后磁盘目录应已删除');
+  await f.page.locator(i_drawerTab('info')).click();
+  await expect(f.page.locator('#drawer [data-pane="info"]'), '基本信息应已打开').toBeVisible();
+  assert.equal(await f.page.locator('#drawer [data-wt-path], #drawer [data-copy-wt]').count(), 0, '待清理分支不应让基本信息显示已删除目录的路径或复制入口');
   // 内存 Git 不支持安全删除引用。模拟外部已清理遗留分支，再走真实页面重试。
   liteFs.unlinkSync(path.join(i_PROJECT_ROOT, '.git', 'refs', 'heads', worktree.branch));
   await f.page.getByRole('button', { name: '重试清理' }).click();
@@ -320,6 +340,9 @@ test('SC-35 工作区目录无效时提示并显示路径，仍可切回', async
   liteFs.writeFileSync(path.join(worktree.path, 'leftover.txt'), '残留文件\n');
   // 输入：打开条目，看「说明」页签，点切换按钮
   await f_openDeveloping(f, a.id);
+  // 预期：目录仍在但已失效时，基本信息隐藏路径和复制入口（BUG-20261126-004）。
+  await expect(f.page.locator('#drawer [data-pane="info"]'), '基本信息应已打开').toBeVisible();
+  assert.equal(await f.page.locator('#drawer [data-wt-path], #drawer [data-copy-wt]').count(), 0, '失效目录不应提供基本信息路径或复制入口');
   await f.page.locator(i_drawerTab('README.md')).click();
   await expect(f_docView(f), '切换前说明应显示看板目录的内容').toContainText('需求 1 的原始描述。');
   await f_switchButton(f).click();
