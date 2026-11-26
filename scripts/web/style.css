@@ -17,6 +17,7 @@
   --viewrail-accent: #4f46e5; /* 视图切换栏专属强调色（REQ-20260906-001，与分类栏 --primary 区分） */
   --viewrail-accent-soft: rgba(79, 70, 229, 0.1);
   --warn: #dc2626;
+  --pending-bg: #fff4df; /* REQ-20261124-005 文档「待确认」高亮琥珀淡底（浅色，色条沿用 --inprogress） */
   --ok-bg: #ecfdf5;
   --ok-text: #047857;
   --info-bg: #eff6ff;
@@ -57,6 +58,7 @@
     --viewrail-accent: #818cf8;
     --viewrail-accent-soft: rgba(129, 140, 248, 0.16);
     --warn: #f87171;
+    --pending-bg: #352d21; /* REQ-20261124-005 文档「待确认」高亮琥珀淡底（深色） */
     --ok-bg: #052e1c;
     --ok-text: #6ee7b7;
     --info-bg: #0b1d3a;
@@ -789,6 +791,15 @@ span.state { color: var(--sc); font-weight: 650; }
   padding: 2px 12px;
   border-left: 3px solid var(--border);
   color: var(--muted);
+}
+/* REQ-20261124-005 需求说明 / 设计文档「待确认」高亮：待确认小节（标题+所属正文）与显式
+   「待确认：」前缀的段落 / 列表项在原位置挂琥珀淡底 + 左侧色条（色沿用 --inprogress 待确认黄，
+   先例同 .lic-flag.lic-unknown），链接、列表编号与加粗等原格式保留，代码与普通提及不受影响 */
+.md .doc-pending {
+  border-inline-start: 3px solid var(--inprogress);
+  background: var(--pending-bg);
+  border-radius: 4px;
+  padding: 4px 12px;
 }
 /* BUG-20260923-002 Markdown 富媒体：图片宽度约束（.file-md img 先例口径——超宽图不撑破
    栏布局、不拉横向滚动，覆盖 .md 各宿主、req-disc 阅读器 rd-rich 与审查对话框预览容器） */

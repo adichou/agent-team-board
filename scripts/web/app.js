@@ -2539,6 +2539,76 @@ function f_annotateDocLines(view, md) {
   }
 }
 
+// REQ-20261124-005：需求说明 / 设计文档「待确认」高亮的源解析计划——返回整块待确认的块下标
+// 集合（full）与列表项级待确认映射（items：块下标 → 顶层 li 序号集合）。三类来源：
+// 1) 标题恰为「待确认」/「待确认事项」：标题及其所属正文高亮，遇同级或更高层级标题结束；
+// 2) 「待确认：」标签独占一段：标签必高亮，下一块是列表时一并高亮；
+// 3) 段落 / 列表条目以「待确认：」或「待确认:」开头（容忍既有加粗前缀写法）：仅该项高亮。
+// 围栏代码块与不以标记开头的普通提及（含解释文字）不命中，保持既有样式。
+function f_docPendingPlan(blocks) {
+  const full = new Set();
+  const items = new Map();
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (b.kind === 'heading') {
+      const h = /^(#{1,6})\s+(.+?)\s*$/.exec(b.text);
+      const title = h ? h[2].replace(/\s+#+\s*$/, '') : '';
+      if (title === '待确认' || title === '待确认事项') {
+        const level = h[1].length;
+        full.add(i);
+        for (let j = i + 1; j < blocks.length; j++) {
+          const nh = blocks[j].kind === 'heading' ? /^(#{1,6})\s/.exec(blocks[j].text) : null;
+          if (nh && nh[1].length <= level) break; // 同级或更高层级标题：小节高亮到此为止
+          full.add(j);
+        }
+        continue;
+      }
+    }
+    if (b.kind === 'para') {
+      const t = b.text.trim();
+      const bare = /^\*\*.*\*\*$/.test(t) ? t.slice(2, -2).trim() : t;
+      if (/^待确认[：:]$/.test(bare)) {
+        full.add(i); // SPEC-01：独占一段的标签本身高亮
+        if (blocks[i + 1]?.kind === 'list') full.add(i + 1); // 下一块是列表：标签与紧邻列表一并
+        continue;
+      }
+      if (/^\s*(?:\*\*)?\s*待确认[：:]/.test(b.text)) full.add(i); // SPEC-02：显式前缀开头的段落
+      continue;
+    }
+    if (b.kind === 'list' && !full.has(i)) {
+      const marks = new Set();
+      let idx = -1;
+      for (const line of b.text.split('\n')) {
+        const m = /^(?:[-*+]|\d+[.)])\s+(.*)$/.exec(line);
+        if (!m) continue; // 续行 / 嵌套行归当前项，不新开序号
+        idx++;
+        if (/^\s*(?:\*\*)?\s*待确认[：:]/.test(m[1])) marks.add(idx);
+      }
+      if (marks.size) items.set(i, marks);
+    }
+  }
+  return { full, items };
+}
+
+// REQ-20261124-005：把待确认计划落到已渲染文档——按 data-doc-start（f_annotateDocLines 的 1:1
+// 配对结果）定位块元素：整块待确认在原块挂 doc-pending，仅部分条目待确认的列表逐 li 挂。
+// 不改 DOM 结构（列表保持一个元素、链接与加粗等格式原样保留）；未配对区域不标注（宁缺勿错）。
+function f_decorateDocPending(view, md) {
+  if (!view) return;
+  const blocks = window.ATBActions.items.parseDocBlocks(md);
+  const plan = f_docPendingPlan(blocks);
+  if (!plan.full.size && !plan.items.size) return; // 无标记：整篇保持普通正文
+  const indexOfStart = new Map(blocks.map((b, i) => [b.start, i]));
+  for (const el of view.children) {
+    const bi = indexOfStart.get(Number(el.dataset.docStart));
+    if (bi == null) continue;
+    if (plan.full.has(bi)) { el.classList.add('doc-pending'); continue; }
+    const marks = plan.items.get(bi);
+    if (!marks) continue;
+    [...el.children].forEach((li, idx) => { if (marks.has(idx)) li.classList.add('doc-pending'); });
+  }
+}
+
 // 选文节点 → 所在已标注块元素（选区端点常是文本节点，需上溯其元素）
 function f_docBlockElFromNode(node, view) {
   const i_el = node && node.nodeType === 3 ? node.parentElement : node;
@@ -5109,6 +5179,9 @@ function f_renderItemDoc(content, name) {
     if (view) {
       if (name === 'licenses.md') f_decorateLicensesDoc(view); // REQ-20260909-015：开源许可警示在写缓存前处理，缓存回填自带标识
       f_annotateDocLines(view, content);
+      // REQ-20261124-005：需求说明 / 设计文档的「待确认」高亮同样在写缓存前处理——缓存回填与
+      // 页签复用直接携带高亮，读取失败 / 迟到响应不渲染过期内容（装载竞争由 docSeq 既有口径兜住）
+      if (name === 'README.md' || name === 'design.md') f_decorateDocPending(view, content);
       html = view.innerHTML;
     }
     if (name === 'cases') {
