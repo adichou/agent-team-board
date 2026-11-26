@@ -23,7 +23,7 @@ async function f_packSkills(t) {
 /**
  * 场景：Agent 从真实 pack 分发产物读取分析技能的 ESLint 环境指引。
  * 输入：【文件】当前插件技能与空内存输出目录；【命令】atb pack /mock/eslint-skill-distribution。
- * 预期：产物说明官方 RuleTester、Linter.verify 入口，不再要求 ESLint 异步命令。
+ * 预期：产物说明官方 RuleTester、Linter.verify 和项目配置工厂，保留真实 lint 结果要求，移除异步命令要求。
  * 单号：REQ-20261116-002
  */
 test('SC-SKILL-04-01 分析技能的边界表不再指导用异步命令执行 ESLint', async function testRefineSkillUsesOfficialEslintApi(t) {
@@ -39,12 +39,14 @@ test('SC-SKILL-04-01 分析技能的边界表不再指导用异步命令执行 E
   assert.doesNotMatch(text, /ESLint 用异步命令入口执行真实引擎/, '分析技能分发产物应移除退役的 ESLint 异步命令指引');
   assert.match(text, /RuleTester/, '分析技能应说明规则测试使用官方 RuleTester');
   assert.match(text, /Linter\.verify/, '分析技能应说明配置与源码检查使用官方 Linter.verify');
+  assert.match(text, /配置工厂|createConfig/, '分析技能应说明检查使用项目配置工厂产出的配置');
+  assert.match(text, /不能伪造 lint 成功/, '分析技能应保留 lint 结果必须来自真实检查的要求');
 });
 
 /**
  * 场景：Agent 从真实 pack 分发产物读取开发技能的 ESLint 执行指引。
  * 输入：【文件】当前插件技能与空内存输出目录；【命令】atb pack /mock/eslint-skill-distribution。
- * 预期：开发指引采用官方 API，撤去异步命令要求，并保留不得伪造结果的约束。
+ * 预期：开发指引采用官方 API 和项目配置工厂，撤去异步命令要求，并保留不得伪造结果的约束。
  * 单号：REQ-20261116-002
  */
 test('SC-SKILL-04-02 开发技能的 Node 节不再要求 ESLint 使用异步命令', async function testDevSkillUsesOfficialEslintApi(t) {
@@ -60,5 +62,6 @@ test('SC-SKILL-04-02 开发技能的 Node 节不再要求 ESLint 使用异步命
   assert.doesNotMatch(text, /ESLint[^\n]*要求异步加载时使用异步命令/, '开发技能分发产物应撤去 ESLint 异步命令要求');
   assert.match(text, /RuleTester/, '开发技能应采用官方 RuleTester 规则测试入口');
   assert.match(text, /Linter\.verify/, '开发技能应采用官方 Linter.verify 检查入口');
+  assert.match(text, /配置工厂|createConfig/, '开发技能应说明检查使用项目配置工厂产出的配置');
   assert.match(text, /不能伪造结果或退出码/, '开发技能应保留不能伪造结果或退出码的约束');
 });
