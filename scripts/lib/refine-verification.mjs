@@ -122,10 +122,14 @@ export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, r
   if (!blocks.length) throw new Error(`test-cases.md 缺少 code-ref-js 引用块，请逐例登记，例如：\n${f_REF_EXAMPLE}`);
   const files = f_references(root, blocks);
   await f_lint(root, files);
+  let total = 0;
   for (const [file, names] of files) {
     const pattern = `^(?:${[...names].map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`;
     const result = await f_execute(root, ['--test', '--test-name-pattern', pattern, file], file);
     f_checkRed(result, file, names);
+    total += names.size;
   }
-  return {};
+  // REQ-20261124-007：把本轮实际执行的用例数与预期红灯数随核验结论返回，由调用方随运行账本
+  // 落盘（基本信息「AI 开发前的用例执行情况」的数据源）；门槛语义不变——登记的用例必须全部红灯。
+  return { analysisTests: { executed: total, expectedRed: total } };
 }

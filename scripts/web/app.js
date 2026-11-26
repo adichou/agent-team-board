@@ -953,6 +953,17 @@ function f_refineBadgeHtml(it, { clickable = true } = {}) {
   return `<button type="button" class="refine-badge ${m.cls}" ${clickable ? 'data-goto-refine' : 'disabled'} title="${f_esc(m.hint)}">${m.label}</button>`;
 }
 
+// 私有：基本信息「AI 开发前的用例执行情况」取值文案（REQ-20261124-007）。只读展示最近一次
+// 成功分析上报的核验结果：执行计数带完成时间；声明无红灯带原始声明原因；无记录显示灰字空态。
+// 查看本身不触发测试，也不改写上报账本。
+function f_analysisTestResultHtml(result) {
+  if (!result) return '暂无分析用例执行记录';
+  if (result.kind === 'declared') {
+    return `未执行 · 已声明无红灯用例${result.reason ? `<div class="analysis-test-extra">${f_esc(result.reason)}</div>` : ''}`;
+  }
+  return `已执行 ${result.executed} 条 · 预期红灯 ${result.expectedRed} 条${result.at ? `<time class="analysis-test-extra">${f_esc(f_fmtTime(result.at))}</time>` : ''}`;
+}
+
 // REQ-20261125-005 卡片工作区标注（SPEC-10）：在途「独立工作区」（信息蓝）、停放「已停放」+ 原因
 //（开发中橙）、合回失败「合回失败」+ 原因（警示红）。原因过长截断，悬停 title 带完整原因与
 // 工作区路径；点击打开详情并直接切到工作区视图（SC-37）。没有工作区的条目不渲染（无占位）。
@@ -2300,6 +2311,8 @@ function f_renderDrawer() {
         ${it.lastReport ? `<div><label>最近报告</label><span>${f_fmtTime(it.lastReport.at)}${it.lastReport.coverage != null ? ` · ${it.lastReport.coverage}%` : ''}</span></div>` : ''}
         ${im.done || (im.developing && it.agentCompletedAt) // REQ-20260911-009：待测试条目同样展示提交状态
           ? `<div class="commit-status-cell-wide"><label>提交状态</label><span class="commit-status-cell">${f_commitBadgeHtml(it)}${f_commitStatusDetailHtml(it)}</span></div>` : ''}
+        ${(im.isRequirement || it.analysisTestResult) // REQ-20261124-007：网格底部只读整行——需求恒显（无记录为空态），Bug 仅在有记录时显示
+          ? `<div class="analysis-test-row"><label>AI 开发前的用例执行情况</label><span class="analysis-test-value${it.analysisTestResult ? '' : ' muted'}">${f_analysisTestResultHtml(it.analysisTestResult)}</span></div>` : ''}
       </section>
       ${it.agentCompletedAt && !im.done // REQ-20260907-005：已完成界面去掉上报待确认提示
         ? `<div class="notice ok">⚑ Agent 已上报完成${it.lastReport && it.lastReport.coverage != null ? `（覆盖率 ${it.lastReport.coverage}%）` : ''}，请人工测试。</div>`

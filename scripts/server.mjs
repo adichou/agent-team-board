@@ -44,7 +44,7 @@ import { i_runApplePipeline, i_createRealAdapter as createRealAppleAdapter } fro
 import { i_adoptAgentRunCandidate, i_collectGrowthInputs, i_createAgentRun, i_editAgentRunCandidate, i_keepAgentRunCandidate, i_readAgentRun, i_readGrowth } from './lib/growth-store.mjs';
 import { i_layoutState, i_migrateLayout as migrateLayout__migrateLayout } from './lib/migrate-layout.mjs';
 import { i_applyDraft, i_archiveRound, i_continueDiscussion, i_createDiscussion as reqdisc__createDiscussion, i_discussionFull as reqdisc__discussionFull, i_getDiscussion, i_requestFinish as reqdisc__requestFinish, i_saveQuote } from './lib/req-disc-store.mjs';
-import { i_abortRefineBatch, i_createRefineBatch, i_effectiveRefineCandidates, i_getRefineBatch, i_listRefineRuns, i_pauseRefineBatch, i_queueHeadRefineBatch, i_refineAutoPlanOn, i_refineBatchBrief, i_refineBatchPublicView, i_refineBatchTerminalReason, i_refineCandidates, i_refineSummary, i_resumeAfterAnalysisConfirm, i_retryRefineRun, i_unfinishedRefineBatches } from './lib/refine-store.mjs';
+import { i_abortRefineBatch, i_createRefineBatch, i_effectiveRefineCandidates, i_getRefineBatch, i_latestAnalysisTestResult, i_listRefineRuns, i_pauseRefineBatch, i_queueHeadRefineBatch, i_refineAutoPlanOn, i_refineBatchBrief, i_refineBatchPublicView, i_refineBatchTerminalReason, i_refineCandidates, i_refineSummary, i_resumeAfterAnalysisConfirm, i_retryRefineRun, i_unfinishedRefineBatches } from './lib/refine-store.mjs';
 import { i_createSummaryRun, i_finishSummaryRun, i_getSummaryRun, i_latestSummaryRun, i_summaryBrief, i_summaryMarksForVer, i_summaryRunView, i_unfinishedSummaryRuns } from './lib/docs-summary-store.mjs';
 // REQ-20260921-012：发布文档 AI 翻译执行账本（独立锁 translate.lock，与总结/分析/开发互斥隔离）。
 import { i_createTranslateRun, i_finishTranslateRun, i_getTranslateRun, i_latestTranslateRun, i_translateBrief, i_translateMarksForVer, i_translateRunView, i_unfinishedTranslateRuns } from './lib/docs-translate-store.mjs';
@@ -4508,6 +4508,10 @@ async function f_handleApi(req, res, u, pathname) {
       const rs = i_refineStateOf(dataDir, id);
       detail.refineState = rs || 'unrefined';
     }
+    // REQ-20261124-007：基本信息「AI 开发前的用例执行情况」——最近一次成功分析上报的用例核验
+    // 结果（只读运行账本；查看不重跑测试、不改写账本；失败 / 取消轮次保持上一次成功记录，
+    // 无证据返回 null 由前端按空态显示）
+    detail.analysisTestResult = i_latestAnalysisTestResult(dataDir, id);
     // REQ-20260911-007：条目详情附加待人工决策概要（抽屉「待人工决策」区块与确认完成防呆提示共用）
     {
       const holdRec = i_activeHoldOf(dataDir, id);

@@ -1552,6 +1552,35 @@ export function i_checkRefineBatch(dataDir, batchId) {
   return payload;
 }
 
+// 内部：包内协作——server 详情路由读取「AI 开发前的用例执行情况」（REQ-20261124-007）。
+// 只读扫描运行账本：取该条目最近一次成功上报（phase done）的运行，不按当前文档或条目状态
+// 反推历史。有红灯核验证据（analysisTests）返回执行计数与完成时间；声明无红灯（noRedTests）
+// 返回声明标记与原始原因；都没有（历史上报未留存可核实结果）返回 null。失败 / 取消 / 在途
+// 轮次不参与选择——核验未通过保持最近一次成功上报记录，读取本身不运行测试、不改写账本。
+export function i_latestAnalysisTestResult(dataDir, itemId) {
+  const dir = f_refineRunsDir(dataDir);
+  if (!fs.existsSync(dir)) return null;
+  const runs = fs.readdirSync(dir)
+    .map((n) => f_readJson(path.join(dir, n, 'run.json')))
+    .filter((r) => r && r.itemId === itemId && r.phase === 'done')
+    .sort((a, b) =>
+      String(b.finishedAt || b.createdAt || '').localeCompare(String(a.finishedAt || a.createdAt || '')) ||
+      String(b.runId).localeCompare(String(a.runId)));
+  const latest = runs[0];
+  if (!latest) return null;
+  if (latest.noRedTests) return { kind: 'declared', reason: String(latest.reason || ''), at: latest.finishedAt || null };
+  const evidence = latest.analysisTests;
+  if (evidence && Number.isInteger(evidence.executed) && evidence.executed > 0) {
+    return {
+      kind: 'executed',
+      executed: evidence.executed,
+      expectedRed: Number.isInteger(evidence.expectedRed) ? evidence.expectedRed : evidence.executed,
+      at: latest.finishedAt || null,
+    };
+  }
+  return null;
+}
+
 export function i_listRefineRuns(dataDir, batchId, { offset = 0, limit = 20 } = {}) {
   const runs = f_refineRunsOfBatch(dataDir, batchId);
   // REQ-20260908-026：attempt = 本任务内该条目的第几次执行（记录「第 N 次」展示）

@@ -82,6 +82,11 @@ const EN = {
   '—— 开发中途退回已计划后重新认领：': '— sent back to planned and re-claimed mid-development: ',
   '—— 基线记录损坏或原文缺失：': '— baseline record damaged or source content missing: ',
   '该条目本轮 AI 开发开始时没有留存测试文件内容（历史条目，或认领时留存失败）。': 'No test file content was retained when AI development of this item started (a historical item, or retention failed at claim time).',
+  // REQ-20261124-007 基本信息「AI 开发前的用例执行情况」：标签 / 声明无红灯结论 / 空态
+  //（执行计数的拼接句见 EN_DYNAMIC；完成时间与声明原因为数据不翻译）
+  "AI 开发前的用例执行情况": "Test case results before AI development",
+  "未执行 · 已声明无红灯用例": "Not executed · no-red-tests declared",
+  "暂无分析用例执行记录": "No analysis test execution records yet",
   '撤单重排或待人工决策复工后，被退回轮次的改动已混入工作区，无法再区分它们与开发前已有内容。': 'After a send-back-and-requeue or a pending-decision resume, changes from the interrupted round are already mixed into the working tree and can no longer be told apart from content that existed before development.',
   '基线清单内容无法读取。': 'The baseline manifest content cannot be read.',
   '基线清单记录的状态无法识别。': 'The state recorded in the baseline manifest is not recognized.',
@@ -2562,6 +2567,8 @@ const EN_DYNAMIC = {
   '失败用例：': 'Failed cases:',
   '输出：': 'Output:',
   '（无输出摘要）': '(no output summary)',
+  // REQ-20261124-007 基本信息「AI 开发前的用例执行情况」：执行计数拼接句（◇ = 用例数，数字插值）
+  '已执行 ◇ 条 · 预期红灯 ◇ 条': '$1 executed · $2 expected red',
 };
 
 // ---------- 豁免清单（不翻译的源码中文片段：键 = 片段，值 = 豁免原因） ----------
