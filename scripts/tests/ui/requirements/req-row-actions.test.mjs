@@ -1,6 +1,6 @@
 // 需求列表行内操作真实页面用例：行操作四按钮（复制图标 → 接受 → 修改 → 删除）平铺单行、
 // 仅 submitted 档渲染动作按钮、极窄容器操作区局部横向滚动不折行、详情抽屉头部与 Bug 子项
-// 保留内嵌复制按钮且点击真实写入剪贴板（REQ-20260910-006）。用例注释格式：用例上方一行
+// 分别使用图标和文字复制按钮，操作真实写入剪贴板。用例注释格式：用例上方一行
 // 「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -69,9 +69,13 @@ test('SC-REQ-ROW-03 极窄容器操作区单行局部滚动', async function tes
   assert.ok(pageOverflow <= 0, `极窄视口下页面不得整体横向溢出：超出 ${pageOverflow}px`);
 });
 
-/** 场景：详情抽屉头部与 Bug 子项保留默认内嵌复制按钮，点击真实写入剪贴板。
- * 单号 REQ-20260910-006（来源 req-row-actions-inline.test.mjs）。 */
-test('SC-REQ-ROW-04 抽屉与 Bug 子项内嵌复制', async function test_SC_REQ_ROW_04_抽屉与_Bug_子项内嵌复制(t) {
+/**
+ * 场景：从需求列表打开需求及下属 Bug 的详情，使用详情头部复制图标。
+ * 输入：【文件】需求 REQ-20261001-001、下属 BUG-20261001-002。【界面】点击需求头部的复制按钮，再打开 Bug 详情并用键盘复制。
+ * 预期：两份详情显示列表同款图标和当前编号提示，复制对应完整编号，成功反馈显示勾号，下属 Bug 行内按钮仍显示文字。
+ * 单号：REQ-20261124-003，承接 REQ-20260910-006。
+ */
+test('SC-REQ-ROW-04 在需求和 Bug 详情顶部使用列表同款图标', async function test_SC_REQ_ROW_04_抽屉与_Bug_子项内嵌复制(t) {
   // 输入：一个需求 + 其目录下嵌套的存量下属 Bug（不经创建流程，对齐存量数据口径）
   const req = i_item(1);
   const bug = i_item(2, { id: 'BUG-20261001-002', type: 'bug', parent: req.id, title: '下属缺陷' });
@@ -81,18 +85,48 @@ test('SC-REQ-ROW-04 抽屉与 Bug 子项内嵌复制', async function test_SC_RE
     fs.writeFileSync(`${directory}/README.md`, `# ${bug.id}\n\n## 现象\n\n历史缺陷正文`);
     fs.writeFileSync(`${i_BOARD_ROOT}/runtime/status/${bug.id}.json`, JSON.stringify(bug));
   } }));
+  const reqCopyName = `复制单号 ${req.id}`;
+  const bugCopyName = `复制单号 ${bug.id}`;
+  const listIcon = await i_row(f, req.id).getByRole('button', { name: reqCopyName, exact: true }).innerText();
+  await f.page.evaluate(async () => { await navigator.clipboard.writeText('复制前的内容'); });
+  // 预期 1：观测列表图标和剪贴板初始内容。
+  assert.equal(listIcon, '⧉', '需求列表应提供重叠方框复制图标作为样式参照');
+  assert.equal(await i_clipboard(f), '复制前的内容', '打开详情前剪贴板应有与需求单号不同的初始值');
   await i_openItem(f, req.id);
   const drawer = f.page.locator(i_SEL.drawer);
-  // 预期 1：抽屉头部单号内嵌复制按钮（默认非图标模式，文案「复制」）
-  const headCopy = drawer.locator('.drawer-head [data-copy-id]');
-  await expect(headCopy, "抽屉头部单号内嵌复制按钮（默认非图标模式，文案「复制」）：headCopy").toHaveCount(1);
-  await expect(headCopy, "抽屉头部单号内嵌复制按钮（默认非图标模式，文案「复制」）：headCopy").toHaveText('复制');
-  // 输入：点击头部复制按钮
-  await headCopy.click();
-  // 预期 2：剪贴板写入需求单号（绑定与冒泡阻断行为保持）
-  assert.equal(await i_clipboard(f), req.id, '抽屉头部复制应写入需求单号');
-  // 预期 3：Bug 子项单号同样内嵌复制按钮
-  const bugCopy = drawer.locator('.bug-list [data-copy-id]');
-  await expect(bugCopy, "Bug 子项单号同样内嵌复制按钮：bugCopy").toHaveCount(1);
-  await expect(bugCopy, "Bug 子项单号同样内嵌复制按钮：bugCopy").toHaveAttribute('aria-label', `复制单号 ${bug.id}`);
+  const head = drawer.locator('.drawer-head');
+  const reqCopy = head.locator('.item-id').getByRole('button', { name: reqCopyName, exact: true });
+  await expect(reqCopy, '需求详情编号旁只应有一个可访问的复制按钮').toHaveCount(1);
+  const reqIcon = await reqCopy.innerText();
+  const reqTooltip = await reqCopy.getAttribute('title');
+
+  // 输入：点击需求详情头部复制按钮。
+  await reqCopy.click();
+  // 预期 2：剪贴板写入需求单号，留在原页签，按钮完成反馈后恢复。
+  await expect.poll(() => i_clipboard(f), { message: '需求详情复制应写入需求完整单号' }).toBe(req.id);
+  await expect(head.locator('.cid'), '复制后应继续显示当前需求编号').toHaveText(req.id);
+  await expect(head.getByRole('tab', { name: '基本信息', exact: true }), '复制后基本信息仍是选中页签').toHaveAttribute('aria-selected', 'true');
+  const reqSuccess = await reqCopy.innerText();
+  await expect(reqCopy, '复制反馈结束后应重新启用按钮').toBeEnabled();
+  const restoredIcon = await reqCopy.innerText();
+
+  // 预期 3：下属 Bug 的行内按钮仍使用文字。
+  const children = drawer.locator('.bug-list');
+  const bugCopy = children.getByRole('button', { name: bugCopyName, exact: true });
+  await expect(bugCopy, '下属 Bug 行内复制继续使用「复制」文字').toHaveText('复制');
+
+  // 输入：点击下属 Bug 标题打开其详情，聚焦顶部按钮并按 Enter。
+  await children.getByText(bug.title, { exact: true }).click();
+  const bugDetailCopy = head.locator('.item-id').getByRole('button', { name: bugCopyName, exact: true });
+  const detailBugIcon = await bugDetailCopy.innerText();
+  const bugTooltip = await bugDetailCopy.getAttribute('title');
+  await bugDetailCopy.focus();
+  await f.page.keyboard.press('Enter');
+  // 预期 4：通过键盘复制 Bug 完整单号，两种详情的图标和辅助提示符合规格。
+  await expect.poll(() => i_clipboard(f), { message: 'Bug 详情键盘复制应写入 Bug 的完整单号' }).toBe(bug.id);
+  assert.deepEqual(
+    [reqIcon, detailBugIcon, restoredIcon, reqSuccess, reqTooltip, bugTooltip],
+    [listIcon, listIcon, listIcon, '✓', reqCopyName, bugCopyName],
+    '需求与 Bug 顶部复制应使用列表图标，复制成功显示勾号并恢复，工具提示含各自的完整单号',
+  );
 });
