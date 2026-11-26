@@ -1,6 +1,6 @@
 ## 概览
 
-- 关联提交：5 条（其中分析/文档轮 3 条不计入本报告）
+- 关联提交：7 条（其中分析/文档轮 5 条不计入本报告）
 - 开发变更文件：1 个
 
 ## 配置变更
@@ -20,5 +20,5 @@
 ## 界面数据
 
 ```dev-changes-json
-{"itemId":"BUG-20261104-001","commits":2,"excluded":3,"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":7,"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+{"itemId":"BUG-20261104-001","commits":2,"excluded":5,"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":7,"added":0,"modified":0,"removed":0,"unknownFiles":0}}
 ```
