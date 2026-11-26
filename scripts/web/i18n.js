@@ -42,6 +42,13 @@ const EN = {
   "检视中…": "Reviewing…",
   "测试用例覆盖率": "Test case coverage",
   "复制全部未覆盖文件及行号": "Copy all uncovered files and line numbers",
+  // REQ-20261124-006 检视报告未覆盖源码查看：入口按钮 / 弹层标题与来源标注 / 加载反馈
+  //（重试与关闭沿用既有词条；带数字 / 服务端消息的拼接句见 EN_DYNAMIC）
+  "查看代码": "View code",
+  "查看未覆盖行的当前工作区源码": "View the current-workspace source of the uncovered lines",
+  "查看未覆盖源码": "View uncovered source",
+  "当前工作区源码，可能与报告生成时不同": "Source from the current workspace; may differ from when the report was generated",
+  "读取中…": "Reading…",
   "关键代码变更": "Key code changes",
   "正在加载开发代码变更…": "Loading development code changes…",
   "尚未生成开发代码变更，点击基本信息「代码检视」按钮生成。": "No development code changes yet — click Code review in Basic info to generate.",
@@ -1901,6 +1908,11 @@ const EN_DYNAMIC = {
   '退出码 ◇': 'Exit code $1',
   // REQ-20261031-001 代码检视页签：顶部检视报告生成时间（本地时间插值）
   '检视报告生成时间：◇': 'Review report generated at: $1',
+  // REQ-20261124-006 未覆盖源码查看弹层：报告执行日期 / 读取失败前缀 / 行号越界说明
+  //（日期与行号为数字插值；服务端错误文案随「无法读取源码：◇」前缀透传展示）
+  '报告执行日期：◇': 'Report execution date: $1',
+  '无法读取源码：◇': 'Unable to read source: $1',
+  '行号 ◇ 超出当前文件范围（共 ◇ 行），无法定位': 'Line $1 is beyond the current file ($2 lines); cannot locate it',
   // BUG-20261124-001 代码检视：测试用例变更行的文件数（注明按文件）、用例总数、AI 开发后变更
   // 计数，详情弹层的用例四项计数、修改 / 未改用例明细与分段说明（数字 / 路径 / 标题为插值）
   '· 新增 ◇ · 修改 ◇ · 删除 ◇（按文件）': '· $1 added · $2 modified · $3 deleted (files)',

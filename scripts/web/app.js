@@ -5278,6 +5278,7 @@ function f_renderCoveragePane(restoreScroll = 0) {
         ul.replaceWith(line);
       }
       globalThis.ATBMdRich?.enhance(target);
+      f_mountUncoveredViewer(view, text);
     },
   });
   // 「复制」按钮（用户口径）：解析覆盖率表的「文件 | 未覆盖行」两列行，拼「路径: 行号」清单
@@ -5295,6 +5296,211 @@ function f_renderCoveragePane(restoreScroll = 0) {
     f_toast(ok ? `已复制 ${rows.length} 个文件的未覆盖行，可粘贴给 Agent 进一步处理` : '复制失败', !ok);
   });
   f_loadDevChangesPane(view.querySelector('[data-report-changes-host]'), restoreScroll);
+}
+
+// ---------- REQ-20261124-006 未覆盖源码查看 ----------
+// 检视报告「测试用例覆盖率」块新增「查看代码」入口：点开后在只读弹层里左列报告列出的
+// 未覆盖文件与行号区间，右列展示当前工作区源码（真实行号、未覆盖行高亮、前后上下文）。
+// 源码经既有只读接口 /api/fs/file 读取——服务端 f_resolveSafeFsPath 已做相对路径校验与
+// realpath 符号链接防穿越，本侧不重复实现读取逻辑；查看为纯只读，不改报告、源码与条目
+// 状态。当前工作区源码可能与报告生成时不同，弹层标注来源语义并保留报告执行日期。
+
+// 私有：解析覆盖率报告「# 文件 | 未覆盖行」清单行——过滤口径与「复制」按钮一致
+//（表头 # file 行、# + 纯占位分隔行、无数字或纯横线的行号列不计）；行号区间按真实报告
+// 生成格式（空格连接）与测试/手写格式（逗号连接）都能解析。
+function f_parseUncoveredRows(reportText) {
+  const rows = [];
+  for (const line of String(reportText || '').split('\n')) {
+    if (!line.includes('|')) continue;
+    const cells = line.split('|').map((c) => c.trim());
+    if (cells.length < 2 || !/^#\s+\S/.test(cells[0]) || cells[0] === '# file') continue;
+    const ranges = cells[cells.length - 1];
+    if (!/\d/.test(ranges) || /^-+$/.test(ranges)) continue;
+    rows.push({ file: cells[0].replace(/^#\s+/, ''), ranges });
+  }
+  return rows;
+}
+
+// 私有：行号清单解析——「2, 4-5」「2 4-5」→ [{start,end}]；无法解析的片段跳过，
+// 倒写区间（5-4）归一为升序。
+function f_parseUncoveredRanges(rangesText) {
+  const out = [];
+  for (const part of String(rangesText || '').split(/[\s,，]+/)) {
+    const m = /^(\d+)(?:-(\d+))?$/.exec(part);
+    if (!m) continue;
+    const start = Number(m[1]);
+    const end = m[2] != null ? Number(m[2]) : start;
+    out.push({ start: Math.min(start, end), end: Math.max(start, end) });
+  }
+  return out;
+}
+
+// 私有：在覆盖率块头部挂「查看代码」入口——报告解析出未覆盖行才挂（无未覆盖行沿用
+// 现有空态，不提供无效入口）；重复装载同一头部时跳过。
+function f_mountUncoveredViewer(view, reportText) {
+  const rows = f_parseUncoveredRows(reportText);
+  const hasEntries = rows.some((row) => f_parseUncoveredRanges(row.ranges).length);
+  if (!hasEntries) return;
+  const head = view.querySelector('[data-report-block="runs"] .block-head');
+  if (!head || head.querySelector('[data-view-uncovered]')) return;
+  const date = /执行日期[：:]\s*(\S+)/.exec(String(reportText || ''))?.[1] || '';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn small';
+  btn.setAttribute('data-view-uncovered', '1');
+  btn.title = '查看未覆盖行的当前工作区源码';
+  btn.textContent = '查看代码';
+  btn.addEventListener('click', () => f_openUncoveredSourceDialog(rows, date));
+  head.appendChild(btn);
+}
+
+// 私有：未覆盖源码只读弹层——左列文件与区间按钮（文件按钮选首个区间），右列源码视图。
+// 竞态口径：每次选择取递增序号，迟到响应（选择已切换）与关闭后的响应一律丢弃，不回填
+// 弹层。上下文固定取目标前后各 5 行（短文件显示到边界），只有报告列出的未覆盖行带
+// data-uncovered-line 标记与高亮，上下文行不标。源码以纯文本节点渲染，不做 HTML 注入。
+function f_openUncoveredSourceDialog(rows, reportDate) {
+  const entries = [];
+  const groups = rows.map((row, gi) => {
+    const ranges = f_parseUncoveredRanges(row.ranges);
+    const first = entries.length;
+    for (const r of ranges) entries.push({ file: row.file, start: r.start, end: r.end, row: gi });
+    return { file: row.file, ranges, first };
+  });
+  if (!entries.length) return;
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-wrap uncovered-src-wrap';
+  overlay.innerHTML = '<div class="modal uncovered-src" role="dialog" aria-modal="true" aria-label="查看未覆盖源码">'
+    + '<div class="uncovered-src-head"><span class="uncovered-src-title">查看未覆盖源码</span>'
+    + '<button type="button" class="icon-btn close" title="关闭" aria-label="关闭">✕</button></div>'
+    + '<div class="uncovered-src-meta"><span>当前工作区源码，可能与报告生成时不同</span>'
+    + (reportDate ? `<span data-us-date>报告执行日期：${f_esc(reportDate)}</span>` : '')
+    + '</div>'
+    + '<div class="uncovered-src-split"><div class="uncovered-src-list" data-us-list></div>'
+    + '<div class="uncovered-src-code" data-us-code></div></div></div>';
+  let closed = false;
+  let seq = 0;
+  const codeHost = overlay.querySelector('[data-us-code]');
+  const listHost = overlay.querySelector('[data-us-list]');
+  const fileButtons = [];
+  const rangeButtons = [];
+  for (let gi = 0; gi < groups.length; gi += 1) {
+    const group = groups[gi];
+    const fileBtn = document.createElement('button');
+    fileBtn.type = 'button';
+    fileBtn.className = 'uncovered-src-file';
+    fileBtn.textContent = group.file;
+    fileBtn.addEventListener('click', () => f_select(group.first));
+    listHost.appendChild(fileBtn);
+    fileButtons.push(fileBtn);
+    const rangeWrap = document.createElement('div');
+    rangeWrap.className = 'uncovered-src-ranges';
+    group.ranges.forEach((r, ri) => {
+      const idx = group.first + ri;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'uncovered-src-range';
+      b.textContent = r.start === r.end ? String(r.start) : `${r.start}-${r.end}`;
+      b.addEventListener('click', () => f_select(idx));
+      rangeWrap.appendChild(b);
+      rangeButtons[idx] = b;
+    });
+    listHost.appendChild(rangeWrap);
+  }
+  const f_markActive = (idx) => {
+    const row = entries[idx]?.row;
+    fileButtons.forEach((b, gi) => b.classList.toggle('active', gi === row));
+    rangeButtons.forEach((b, i) => b.classList.toggle('active', i === idx));
+  };
+  const f_closeDialog = () => { closed = true; overlay.remove(); };
+  overlay.querySelector('.close').addEventListener('click', f_closeDialog);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) f_closeDialog(); });
+  // 私有：展示读取中反馈（关闭 / 切换后本元素随整体替换，不需要单独取消请求）。
+  const f_loading = () => {
+    const p = document.createElement('p');
+    p.className = 'muted uncovered-src-loading';
+    p.textContent = '读取中…';
+    return p;
+  };
+  // 私有：读取失败反馈——说明原因并提供重试（重试同位置重新读取，服务端仍走真实读取）。
+  const f_error = (message, idx) => {
+    const box = document.createElement('div');
+    box.className = 'uncovered-src-state';
+    const msg = document.createElement('p');
+    msg.className = 'uncovered-src-error';
+    msg.textContent = `无法读取源码：${message}`;
+    box.appendChild(msg);
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn small';
+    retry.textContent = '重试';
+    retry.addEventListener('click', () => f_select(idx));
+    box.appendChild(retry);
+    codeHost.replaceChildren(box);
+  };
+  // 私有：源码视图——行号越界（报告生成后文件变短）说明无法定位，不拿现有行冒充；
+  // 正常时渲染 from..to 行，未覆盖行带 data-uncovered-line 标记。
+  const f_code = (content, entry) => {
+    const lines = content.split('\n');
+    if (lines.length > 1 && lines.at(-1) === '') lines.pop(); // 末尾换行不计一行
+    const box = document.createElement('div');
+    box.className = 'uncovered-src-state';
+    if (entry.start > lines.length || entry.end > lines.length) {
+      const shown = entry.start === entry.end ? String(entry.start) : `${entry.start}-${entry.end}`;
+      const msg = document.createElement('p');
+      msg.className = 'uncovered-src-error';
+      msg.textContent = `行号 ${shown} 超出当前文件范围（共 ${lines.length} 行），无法定位`;
+      box.appendChild(msg);
+      codeHost.replaceChildren(box);
+      return;
+    }
+    const code = document.createElement('pre');
+    code.className = 'uncovered-src-code-view'; // pre 子树是源码内容本体：翻译层按既有跳过口径整块豁免，源码也不作 HTML 渲染
+    const from = Math.max(1, entry.start - 5);
+    const to = Math.min(lines.length, entry.end + 5);
+    for (let n = from; n <= to; n += 1) {
+      const hit = n >= entry.start && n <= entry.end;
+      const line = document.createElement('span');
+      line.className = hit ? 'uncovered-src-line is-hit' : 'uncovered-src-line';
+      if (hit) line.setAttribute('data-uncovered-line', String(n));
+      const ln = document.createElement('span');
+      ln.className = 'uncovered-src-ln';
+      ln.textContent = String(n);
+      const tx = document.createElement('span');
+      tx.className = 'uncovered-src-text';
+      tx.textContent = lines[n - 1];
+      line.append(ln, tx);
+      code.appendChild(line);
+    }
+    codeHost.replaceChildren(code);
+  };
+  // 私有：选择一处未覆盖位置——序号失效或弹层已关闭的响应不回填（迟到响应丢弃）。
+  async function f_select(idx) {
+    if (closed) return;
+    const mine = seq + 1;
+    seq = mine;
+    const entry = entries[idx];
+    if (!entry) return;
+    f_markActive(idx);
+    codeHost.replaceChildren(f_loading());
+    let r = null;
+    let body = {};
+    try {
+      const q = new URLSearchParams({ path: entry.file, project: state.project || '' });
+      r = await fetch(`/api/fs/file?${q}`, { cache: 'no-store' });
+      try { body = await r.json(); } catch { body = {}; } // 显式预期失败：响应非 JSON 时保持空对象走状态码分支
+    } catch (e) {
+      if (!closed && mine === seq) f_error(e?.message ? String(e.message) : String(e), idx);
+      return;
+    }
+    if (closed || mine !== seq) return;
+    if (!r.ok) {
+      f_error(body?.error ? String(body.error) : `${r.status} ${r.statusText}`, idx);
+      return;
+    }
+    f_code(typeof body?.content === 'string' ? body.content : '', entry);
+  }
+  document.body.appendChild(overlay);
+  f_select(0);
 }
 
 // REQ-20261031-001：开发代码变更块装载——读 dev-changes.md，解析末尾 dev-changes-json 围栏，
