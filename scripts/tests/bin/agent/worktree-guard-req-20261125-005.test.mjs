@@ -35,26 +35,26 @@ const f_locksDir = path.join(f_PROJECT, 'agent-team-board', 'runtime', '.locks')
 const f_lockFile = (id) => path.join(f_locksDir, `${id}.lock`);
 
 // 私有：把守卫的某个脚本副本所相对导入的仓库文件也复制进世界（逐层跟进，实现给守卫新增依赖时用例不用改）。
-function f_copyRelativeImports(rel) {
+function f_copyRelativeImports(rel, pluginRoot = f_PROJECT) {
   const source = path.join(f_REPOSITORY, rel);
   for (const match of fs.readFileSync(source, 'utf8').matchAll(/(?:\bfrom|\bimport)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) {
     const target = path.relative(f_REPOSITORY, path.resolve(path.dirname(source), match[1]));
-    const destination = path.join(f_PROJECT, target);
+    const destination = path.join(pluginRoot, target);
     if (!fs.existsSync(destination)) {
       fs.mkdirSync(path.dirname(destination), { recursive: true });
       fs.copyFileSync(path.join(f_REPOSITORY, target), destination);
-      f_copyRelativeImports(target);
+      f_copyRelativeImports(target, pluginRoot);
     }
   }
 }
 
 // 私有：模拟宿主按 hooks.json 的声明调起世界里的守卫副本——按工具名匹配 matcher，取其 process 型 handler
 // 的模式参数，stdin 喂宿主协议输入。返回 { blocked, code, reason }。
-async function f_guard(toolName, toolInput, cwd) {
+async function f_guard(toolName, toolInput, cwd, pluginRoot = f_PROJECT) {
   const hooks = JSON.parse(fs.readFileSync(new URL('../../../../hooks/hooks.json', import.meta.url), 'utf8')).hooks.PreToolUse;
   const entry = hooks.find((candidate) => new RegExp(`^(?:${candidate.matcher})$`).test(toolName));
   const mode = entry.hooks[0].args[1];
-  const guardProcess = child.spawn('node', [path.join(f_PROJECT, 'scripts/state-guard.mjs'), mode], {
+  const guardProcess = child.spawn('node', [path.join(pluginRoot, 'scripts/state-guard.mjs'), mode], {
     cwd,
     input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: toolName, cwd, tool_input: toolInput }),
   });
@@ -238,4 +238,34 @@ test('SC-29 用 Bash 改写工作区里的源码，同样拦截', async function
   assert.equal(bash.blocked, true, `用 Bash 重定向改写工作区里的源码应被拦截：${bash.reason}`);
   assert.equal(apply.blocked, true, `用 apply_patch 改写工作区里的源码应被拦截：${apply.reason}`);
   assert.equal(fs.readFileSync(path.join(worktree.path, f_SOURCE), 'utf8'), f_ORIGINAL, '被拦截的改写不得改动文件');
+});
+
+/**
+ * 场景：SC-50 从安装目录运行守卫，按目标 worktree 所属仓库查认领锁。
+ * 输入：【宿主】从项目外的插件副本执行补丁和 Shell 写入，分别有锁和无锁。
+ * 预期：有本条目锁时放行，无锁时两种入口均拦截。
+ * 单号：REQ-20261125-005。
+ */
+test('SC-50 安装版守卫保护源码仓库的条目工作区', async function testInstalledGuardFindsWorktreeLock(t) {
+  const { agent } = f_world(t);
+  const installed = path.join(f_WORLD, 'installed');
+  fs.mkdirSync(path.join(installed, 'scripts'), { recursive: true });
+  fs.copyFileSync(path.join(f_REPOSITORY, 'scripts/state-guard.mjs'), path.join(installed, 'scripts/state-guard.mjs'));
+  f_copyRelativeImports('scripts/state-guard.mjs', installed);
+  fs.writeFileSync(path.join(f_PROJECT, 'package.json'), JSON.stringify({ name: 'agent-team-board' }));
+  await agent.call(['claim', f_ID, '--by', 'w1']);
+  const worktree = (await agent.json(['show', f_ID])).worktree;
+  assert.ok(worktree?.path, f_WORKTREE_HINT);
+  const patch = '*** Begin Patch\n*** Add File: scripts/probe.mjs\n+// 探针\n*** End Patch';
+  const command = 'echo x > scripts/probe.mjs';
+  for (const [tool, input] of [['apply_patch', { patch }], ['Bash', { command }]]) {
+    const allowed = await f_guard(tool, input, worktree.path, installed);
+    assert.equal(allowed.code, 0, `持有本条目锁时应放行 ${tool}：${allowed.reason}`);
+  }
+  f_clearLocks();
+  for (const [tool, input] of [['apply_patch', { patch }], ['Bash', { command }]]) {
+    const blocked = await f_guard(tool, input, worktree.path, installed);
+    assert.equal(blocked.code, 2, `安装版守卫应拦截无锁 ${tool}：${blocked.reason}`);
+    assert.ok(blocked.reason.includes(f_lockFile(f_ID)), '应检查源码仓库的条目锁路径');
+  }
 });

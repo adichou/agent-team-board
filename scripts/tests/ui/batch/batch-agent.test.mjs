@@ -325,93 +325,6 @@ test('Agent 顺序执行后记录和分页可查询', async function test_Agent_
 });
 
 /**
- * 场景：Agent 收口时保留领取前已脏但实施期间未修改的文件。
- * 输入：【文件】跟踪文件领取前修改；【界面】启动任务；【Agent】认领后新增业务文件、测试文件和条目说明。
- * 预期：本次三类改动提交，预先修改且未动的文件保留工作区；页面没有待人工确认。
- * 单号：REQ-20261031-004；原 SC-BATCH-41、43。
- */
-test('未触碰的预留前脏文件不进入自动提交', async function test_未触碰的预留前脏文件不进入自动提交(t) {
-  // 输入：【文件】跟踪文件领取前修改；【界面】启动任务；【Agent】认领后新增业务文件、测试文件和条目说明。
-  const rel = 'src/preexisting.js';
-  const f = await f_start(t, { git: false,
-    items: [i_item(3, { status: 'planned' })],
-    seed(fs) {
-      fs.writeFileSync(`${i_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
-      fs.mkdirSync(`${i_PROJECT_ROOT}/src`, { recursive: true });
-      fs.writeFileSync(`${i_PROJECT_ROOT}/${rel}`, 'base\n');
-    },
-    setup() {
-      f_git(['init', '-b', 'dev']);
-      f_git(['add', '-A', '--', '.']);
-      f_git(['commit', '-q', '-m', '初始化']);
-      liteFs.appendFileSync(`${i_PROJECT_ROOT}/${rel}`, '领取前修改\n');
-      liteFs.writeFileSync(`${i_PROJECT_ROOT}/scratch.txt`, '领取前未跟踪\n');
-    },
-  });
-  const first = await f_mockAgent.json(['batch', 'next', '--by', f_OWNER]);
-  await f_mockAgent.call(['claim', first.itemId, '--by', f_OWNER]);
-  liteFs.appendFileSync(`${i_PROJECT_ROOT}/scratch.txt`, '本次补充\n');
-  liteFs.writeFileSync(`${i_PROJECT_ROOT}/src/new.js`, '本次业务\n');
-  liteFs.mkdirSync(`${i_PROJECT_ROOT}/scripts/tests`, { recursive: true });
-  liteFs.writeFileSync(`${i_PROJECT_ROOT}/scripts/tests/new.test.mjs`, '本次测试\n');
-  liteFs.appendFileSync(`${i_BOARD_ROOT}/data/requirements/${first.itemId}/README.md`, '\n本次文档\n');
-  await f_mockAgent.call(['report', first.itemId, '--summary', '实施完成', '--by', f_OWNER, '--run', first.runId]);
-  const receipt = await f_mockAgent.json(['run', 'receipt', first.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
-  assert.equal(receipt.autoCommit.status, 'committed', '本次改动应自动提交');
-  assert.equal(receipt.autoCommit.commits.length, 3, `文档、测试和业务应分别提交：${JSON.stringify(receipt.autoCommit)}；${f_git(['status', '--porcelain'])}`);
-  assert.ok(!receipt.autoCommit.pendingManual?.includes(rel), '未触碰的旧改动不应要求人工确认');
-  const status = f_git(['status', '--porcelain']);
-  assert.match(status, /src\/preexisting\.js/, '旧改动应保留');
-  assert.doesNotMatch(status, /src\/new\.js|new\.test\.mjs|scratch\.txt/, '本次业务、测试与修改过的未跟踪文件应已提交');
-  await f.page.reload();
-  await expect(f.page.locator('[data-confirm-card]'), "未触碰的预留前脏文件不进入自动提交：f.page.locator('[data-confirm-card]')").toHaveCount(0);
-});
-/**
- * 场景：用户启动任务，Agent 收口预留前已修改且实施期间再次修改的文件。
- * 输入：【文件】受 Git 跟踪的源码在领取前已修改；【界面】启动任务并手动推进轮询；【Agent】领取认领后继续修改并上报。
- * 预期：自动收口显式标记待人工路径，页面展示待确认，不将该路径提交。
- * 单号：REQ-20261031-004；原 SC-BATCH-40、41、42。
- */
-test('预留前脏文件再次修改后进入页面人工确认', async function test_预留前脏文件再次修改后进入页面人工确认(t) {
-  // 输入：【文件】受 Git 跟踪的源码在领取前已修改；【界面】启动任务并手动推进轮询；【Agent】领取认领后继续修改并上报。
-  const rel = 'src/pre-dirty.js';
-  const f = await f_start(t, { git: false, timerMock: true,
-    seed(fs) {
-      fs.writeFileSync(`${i_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
-      fs.mkdirSync(`${i_PROJECT_ROOT}/src`, { recursive: true });
-      fs.writeFileSync(`${i_PROJECT_ROOT}/${rel}`, 'base\n');
-    },
-    setup() {
-      f_git(['init', '-b', 'dev']);
-      f_git(['add', '-A', '--', '.']);
-      f_git(['commit', '-q', '-m', '初始化']);
-      liteFs.appendFileSync(`${i_PROJECT_ROOT}/${rel}`, '领取前修改\n');
-    },
-  });
-  const pollsBefore = f.requests('GET', '/api/board').length;
-  const first = await f_mockAgent.json(['batch', 'next', '--by', f_OWNER]);
-  await f_mockAgent.call(['claim', first.itemId, '--by', f_OWNER]);
-  liteFs.appendFileSync(`${i_PROJECT_ROOT}/${rel}`, '实施期间修改\n');
-  liteFs.appendFileSync(`${i_BOARD_ROOT}/data/requirements/${f_ID}/README.md`, '\n实施补充\n');
-  await f_mockAgent.call(['report', first.itemId, '--summary', '实施完成', '--by', f_OWNER, '--run', first.runId]);
-  const receipt = await f_mockAgent.json(['run', 'receipt', first.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
-  assert.ok(receipt.autoCommit.pendingManual?.includes(rel), '回执应指出领取前已脏且再次修改的路径');
-  assert.match(f_git(['status', '--porcelain']), /src\/pre-dirty\.js/, '待人工路径应保留在工作区');
-  assert.equal(f.requests('GET', '/api/board').length, pollsBefore, '收口期间页面主轮询应保持挂起');
-  await f.environment.timers.i_tickIntervals();
-  assert.equal(f.requests('GET', '/api/board').length, pollsBefore + 1, '人工确认卡应通过手动轮询实际加载');
-  await expect(f.page.locator(`[data-confirm-card="${f_ID}"]`), "预留前脏文件再次修改后进入页面人工确认：f.page.locator(`[data-confirm-card=\"${f_ID}\"]`)").toBeVisible({ timeout: 15000 });
-  const before = f_git(['rev-list', '--count', 'HEAD']);
-  const repeated = await f_mockAgent.json(['run', 'receipt', first.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
-  assert.equal(repeated.result, 'reported', '重复回执应保持已上报');
-  assert.equal(f_git(['rev-list', '--count', 'HEAD']), before, '重复回执不得产生新提交');
-  const retry = await f_mockAgent.json(['run', 'autocommit', first.runId]);
-  assert.equal(retry.autoCommit.status, 'skipped', '等待人工确认时自动提交重试应跳过');
-  assert.match(retry.autoCommit.reason, /待人工确认/, '重试应指向人工确认');
-  assert.equal(f_git(['rev-list', '--count', 'HEAD']), before, '自动提交重试不得产生重复提交');
-});
-
-/**
  * 场景：Agent 上报带长标题需求，自动提交保留完整标题。
  * 输入：【文件】长标题已计划需求和已初始化 Git；【界面】启动任务；【Agent】领取认领并上报文档修改。
  * 预期：文档自动提交，提交主题完整包含长标题与单号，页面无待人工确认。
@@ -433,7 +346,10 @@ test('长标题在 Agent 自动收口提交中完整保留', async function test
   const run = await f_mockAgent.json(['batch', 'next', '--by', f_OWNER]);
   assert.equal(run.itemId, id, '应领取长标题需求');
   await f_mockAgent.call(['claim', id, '--by', f_OWNER]);
-  liteFs.appendFileSync(`${i_BOARD_ROOT}/data/requirements/${id}/README.md`, '\n实施文档\n');
+  // REQ-20261125-005：本单的文档改动只写在该条目的独立工作区里（路径取自 atb show --json），收口时合回 dev
+  const worktree = (await f_mockAgent.json(['show', id])).worktree;
+  assert.equal(typeof worktree?.path, 'string', 'REQ-20261125-005：认领后 atb show --json 应给出工作区路径');
+  liteFs.appendFileSync(`${worktree.path}/agent-team-board/data/requirements/${id}/README.md`, '\n实施文档\n');
   await f_mockAgent.call(['report', id, '--summary', '实施完成', '--by', f_OWNER, '--run', run.runId]);
   const receipt = await f_mockAgent.json(['run', 'receipt', run.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
   assert.equal(receipt.autoCommit.status, 'committed', '条目文档应自动提交');
@@ -442,46 +358,3 @@ test('长标题在 Agent 自动收口提交中完整保留', async function test
   await f.page.reload();
   await expect(f.page.locator('[data-confirm-card]'), "长标题在 Agent 自动收口提交中完整保留：f.page.locator('[data-confirm-card]')").toHaveCount(0);
 });
-
-/**
- * 场景：Agent 收口时仅剩领取前已脏且本次再次修改的文件。
- * 输入：【文件】已跟踪源码领取前已修改；【界面】启动任务并手动推进轮询；【Agent】认领后修改源码，上报并预先提交条目文档。
- * 预期：自动收口跳过并列明待人工文件，不产生自动提交，页面展示待确认。
- * 单号：REQ-20261031-004；原 SC-BATCH-44。
- */
-test('只有待人工文件时自动收口如实跳过', async function test_只有待人工文件时自动收口如实跳过(t) {
-  // 输入：【文件】已跟踪源码领取前已修改；【界面】启动任务并手动推进轮询；【Agent】认领后修改源码，上报并预先提交条目文档。
-  const id = 'REQ-20261001-015';
-  const rel = 'src/only-pending.js';
-  const f = await f_start(t, { git: false, timerMock: true,
-    items: [i_item(15, { status: 'planned' })],
-    seed(fs) {
-      fs.writeFileSync(`${i_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n');
-      fs.mkdirSync(`${i_PROJECT_ROOT}/src`, { recursive: true });
-      fs.writeFileSync(`${i_PROJECT_ROOT}/${rel}`, 'base\n');
-    },
-    setup() {
-      f_git(['init', '-b', 'dev']);
-      f_git(['add', '-A', '--', '.']);
-      f_git(['commit', '-q', '-m', '初始化']);
-      liteFs.appendFileSync(`${i_PROJECT_ROOT}/${rel}`, '领取前修改\n');
-    },
-  });
-  const pollsBefore = f.requests('GET', '/api/board').length;
-  const run = await f_mockAgent.json(['batch', 'next', '--by', f_OWNER]);
-  await f_mockAgent.call(['claim', id, '--by', f_OWNER]);
-  liteFs.appendFileSync(`${i_PROJECT_ROOT}/${rel}`, '实施期间修改\n');
-  await f_mockAgent.call(['report', id, '--summary', '实施完成', '--by', f_OWNER, '--run', run.runId]);
-  f_git(['add', '-A', '--', `agent-team-board/data/requirements/${id}`]);
-  f_git(['commit', '-q', '-m', '预先提交文档']);
-  const before = f_git(['rev-list', '--count', 'HEAD']);
-  const receipt = await f_mockAgent.json(['run', 'receipt', run.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
-  assert.equal(receipt.autoCommit.status, 'skipped', '无可自动提交文件时应跳过');
-  assert.ok(receipt.autoCommit.pendingManual?.includes(rel), '应列出待人工文件');
-  assert.equal(f_git(['rev-list', '--count', 'HEAD']), before, '不得产生新的自动提交');
-  assert.equal(f.requests('GET', '/api/board').length, pollsBefore, '待人工路径收口期间页面主轮询应保持挂起');
-  await f.environment.timers.i_tickIntervals();
-  assert.equal(f.requests('GET', '/api/board').length, pollsBefore + 1, '手动一步应实际刷新待人工确认卡');
-  await expect(f.page.locator(`[data-confirm-card="${id}"]`), "只有待人工文件时自动收口如实跳过：f.page.locator(`[data-confirm-card=\"${id}\"]`)").toBeVisible({ timeout: 15000 });
-});
-

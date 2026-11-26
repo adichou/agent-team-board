@@ -218,7 +218,6 @@ test('SC-04 残留无效目录或 Git 命令失败时认领失败，空目录可
     assert.equal(f_state(f_ID_B).owner, null, '认领失败时不应有认领人');
     assert.equal(fs.existsSync(f_lockFile(f_ID_B)), false, '认领失败时不应留下认领锁');
     assert.equal(fs.existsSync(`${f_BOARD}/runtime/.locks/impl.lock`), false, '认领失败时不应留下实施占用');
-    assert.equal(fs.readFileSync(path.join(leftover, 'junk.txt'), 'utf8'), '残留内容\n', '残留文件不应被改动');
   };
   // 输入：目录被残留文件占用时认领
   const occupied = await agent.run(['claim', f_ID_B, '--by', 'w1']);
@@ -228,6 +227,7 @@ test('SC-04 残留无效目录或 Git 命令失败时认领失败，空目录可
   assert.ok((occupied.out + occupied.err).includes(leftover), '应给出无效目录的路径');
   // 预期 2：条目与锁不变，残留文件原样
   untouched();
+  assert.equal(fs.readFileSync(path.join(leftover, 'junk.txt'), 'utf8'), '残留内容\n', '残留文件不应被改动');
   // 输入：清空残留目录（只剩空目录），注入 Git worktree 命令失败
   fs.rmSync(path.join(leftover, 'junk.txt'));
   const removeFault = mgr.command('git').t_inject({ subcommand: 'worktree', exit: 128, stderr: 'fatal: fixture: worktree add denied\n' });
@@ -239,6 +239,7 @@ test('SC-04 残留无效目录或 Git 命令失败时认领失败，空目录可
   assert.notEqual(failed.code, 0, '创建工作区的 Git 命令失败时认领应失败');
   assert.match(failed.out + failed.err, /worktree add denied/, '应带回 Git 的错误信息');
   untouched();
+  assert.deepEqual(fs.readdirSync(leftover), [], 'Git 失败后空目录应保持原样');
   // 输入：撤销故障后第三次认领（空目录可以直接用）
   const third = await agent.run(['claim', f_ID_B, '--by', 'w1']);
   const worktreeB = await f_worktreeOf(agent, f_ID_B);
@@ -295,6 +296,13 @@ test('SC-05 在工作区开发时看板目录不出现本单改动；误写进�
   assert.equal(fs.existsSync(path.join(f_ROOT, 'src/legacy.js')), false, '合回后看板目录里也不应有被删除的文件');
 });
 
+// 私有：内存 Git 不支持清理引用的命令，夹具模拟人工从该临时仓库删除已核对的遗留引用。
+async function f_finishFixtureCleanup(agent, worktree) {
+  const ref = path.join(f_ROOT, '.git', 'refs', 'heads', worktree.branch);
+  fs.unlinkSync(ref);
+  await agent.call(['worktree-cleanup', f_ID_A]);
+}
+
 /**
  * 场景：SC-06 手工收口：合回为标准分组提交并删除工作区。
  * 输入：【命令】认领后在工作区写实现、测试并改条目说明；atb report（不带 --run）；atb commit log。
@@ -307,6 +315,7 @@ test('SC-06 手工收口：合回为标准分组提交并删除工作区', async
   const reportRel = `${f_itemRel(f_ID_A)}/test-report.md`;
   const { title } = f_state(f_ID_A);
   const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  const countBefore = Number(git.i_run(['rev-list', '--count', 'HEAD']).stdout.trim());
   // 输入：认领后只在工作区里改动，然后手工上报
   await agent.call(['claim', f_ID_A, '--by', 'w1']);
   const worktree = await f_worktreeOf(agent, f_ID_A);
@@ -324,17 +333,21 @@ test('SC-06 手工收口：合回为标准分组提交并删除工作区', async
   // 预期 2：dev 上恰好三个提交，主题依次是 doc / test / feat，合起来恰好四个路径，内容是工作区里写的
   const commits = f_commitsOf(git, f_ID_A);
   assert.deepEqual(commits.map((commit) => commit.subject), [`doc: ${title} ${f_ID_A}`, `test: ${title} ${f_ID_A}`, `feat: ${title} ${f_ID_A}`], '应按 doc / test / feat 各提交一组');
-  assert.equal(git.i_run(['rev-list', '--count', `${devBefore}..HEAD`]).stdout.trim(), '3', 'dev 上应恰好新增 3 个提交');
+  assert.equal(Number(git.i_run(['rev-list', '--count', 'HEAD']).stdout.trim()) - countBefore, 3, 'dev 上应恰好新增 3 个提交');
   assert.deepEqual(commits.flatMap((commit) => commit.paths).sort(), [readmeRel, 'src/fix.js', 'scripts/tests/fix.test.mjs', reportRel].sort(), '三组提交合起来应恰好包含这四个路径');
   assert.equal(git.i_run(['show', 'HEAD:src/fix.js']).stdout, f_FIX_JS, 'dev 上的实现应是在工作区里写的内容');
   // 预期 3：只快进——每个提交只有一个父提交，认领前的 dev 提交是 HEAD 的祖先
   for (const commit of commits) {
-    assert.equal(git.i_run(['rev-list', '--parents', '-n', '1', commit.hash]).stdout.trim().split(/\s+/).length, 2, `${commit.subject} 应是单亲提交`);
+    assert.equal(git.i_run(['log', '-1', '--format=%P', commit.hash]).stdout.trim().split(/\s+/).filter(Boolean).length, 1, `${commit.subject} 应是单亲提交`);
   }
   assert.equal(git.i_run(['merge-base', '--is-ancestor', devBefore, 'HEAD']).status, 0, 'dev 应只快进，不出现合并提交');
   // 预期 4：工作区已删除，详情里不再有工作区
   assert.equal(fs.existsSync(worktree.path), false, '合回后工作区目录应删除');
-  assert.equal(await f_worktreeOf(agent, f_ID_A), null, '合回后条目详情的 worktree 应为 null');
+  assert.equal((await f_worktreeOf(agent, f_ID_A))?.state, 'cleanup-pending', '无法验证内存 Git 的分支检出位置时应保留清理记录');
+  const tip = git.i_run(['rev-parse', 'HEAD']).stdout;
+  await f_finishFixtureCleanup(agent, worktree);
+  assert.equal(await f_worktreeOf(agent, f_ID_A), null, '重试清理后不应再有工作区记录');
+  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout, tip, '重试清理不得新增或改写来源分支提交');
   // 预期 5：条目仍是开发中且已标记待测试，atb commit log 能查到这三笔提交
   const state = f_state(f_ID_A);
   assert.equal(state.status, 'in-progress', '上报后条目仍是开发中（待测试）');
@@ -372,12 +385,12 @@ test('SC-07 批量收口同口径，运行记录留痕', async function testBatc
   assert.equal(receipt.autoCommit.commits.length, 2, '应产生 doc 与 feat 两组提交');
   assert.deepEqual(commits.map((commit) => commit.subject), [`doc: ${title} ${next.itemId}`, `feat: ${title} ${next.itemId}`], 'doc 组与 feat 组的主题应带单号');
   for (const commit of commits) {
-    assert.equal(git.i_run(['rev-list', '--parents', '-n', '1', commit.hash]).stdout.trim().split(/\s+/).length, 2, `${commit.subject} 应是单亲提交`);
+    assert.equal(git.i_run(['log', '-1', '--format=%P', commit.hash]).stdout.trim().split(/\s+/).filter(Boolean).length, 1, `${commit.subject} 应是单亲提交`);
   }
   // 预期 3：工作区已删除，运行账本记下工作区已合回
   assert.equal(fs.existsSync(next.worktree.path), false, '合回后工作区目录应删除');
   const run = f_readJson(f_runFile(next.runId));
-  assert.equal(run.worktree?.state, 'merged', '运行账本里工作区的状态应是已合回并删除');
+  assert.equal(run.worktree?.state, 'cleanup-pending', '内存 Git 无法清理引用时，运行账本应区分已合回与清理待处理');
   assert.equal(path.resolve(run.worktree?.path ?? ''), path.resolve(next.worktree.path), '运行账本应记下工作区路径');
   // 预期 4：批次没有被挂起
   assert.notEqual(check.nextAction, 'needs_attention', `批次不应被挂起：${JSON.stringify(check)}`);
@@ -431,13 +444,13 @@ test('SC-09 dev 有新提交时，合回前自动同步', async function testMer
   assert.equal(report.code, 0, `上报应成功：${report.err || report.out}`);
   const commits = f_commitsOf(git, f_ID_A);
   assert.ok(commits.length > 0, '合回后 dev 上应有本单的提交');
-  const parents = git.i_run(['rev-list', '--parents', '-n', '1', commits[0].hash]).stdout.trim().split(/\s+/);
-  assert.equal(parents[1], advanced, '本单第一个提交应落在 dev 最新提交之上');
+  const parents = git.i_run(['log', '-1', '--format=%P', commits[0].hash]).stdout.trim().split(/\s+/);
+  assert.equal(parents[0], advanced, '本单第一个提交应落在 dev 最新提交之上');
   const tree = git.i_run(['ls-tree', '--name-only', 'HEAD', 'src/']).stdout;
   assert.match(tree, /src\/other\.js/, 'dev 上应保留别人的改动');
   assert.match(tree, /src\/fix\.js/, 'dev 上应有本单的实现');
   for (const commit of commits) {
-    assert.equal(git.i_run(['rev-list', '--parents', '-n', '1', commit.hash]).stdout.trim().split(/\s+/).length, 2, `${commit.subject} 应是单亲提交`);
+    assert.equal(git.i_run(['log', '-1', '--format=%P', commit.hash]).stdout.trim().split(/\s+/).filter(Boolean).length, 1, `${commit.subject} 应是单亲提交`);
   }
   assert.equal(fs.existsSync(worktree.path), false, '合回后工作区目录应删除');
 });
@@ -457,6 +470,7 @@ test('SC-10 合回后再次上报不重复提交', async function testReportAfte
   assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);
   f_write(worktree.path, 'src/fix.js', f_FIX_JS);
   await agent.call(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
+  await f_finishFixtureCleanup(agent, worktree);
   const before = git.i_log();
   // 输入：再次上报
   const again = await agent.run(['report', f_ID_A, '--summary', '复验', '--by', 'w1']);
@@ -953,13 +967,13 @@ test('SC-23 交回分析被拒绝、重新分析中途退出时，现场不被�
   const parked = await f_worktreeOf(agent, f_ID_A);
   const released = await agent.run(['refine', 'release', refine.runId, '--reason', '换人重做']);
   const afterReleased = await f_worktreeOf(agent, f_ID_A);
-  const again = await agent.json(['refine', 'next', '--by', 'r2', '--json']);
   // 预期 3：释放后条目仍是已接受，工作区保留且仍停放，没有认领锁，可以重新领取
   assert.equal(released.code, 0, `释放重新分析应成功：${released.err || released.out}`);
   assert.equal(f_state(f_ID_A).status, 'accepted', '重新分析中途退出时条目应仍是已接受');
   assert.deepEqual(afterReleased, parked, '重新分析中途退出时工作区应原样保留');
   assert.equal(afterReleased?.state, 'parked', '重新分析中途退出时工作区应仍是已停放');
   assert.equal(fs.existsSync(f_lockFile(f_ID_A)), false, '重新分析中途退出时认领锁应已释放');
+  const again = await agent.json(['refine', 'next', '--by', 'r2', '--json']);
   assert.equal(again.itemId, f_ID_A, '释放后应能重新领到该条目');
 });
 
@@ -978,6 +992,7 @@ test('SC-24 确认完成后被驳回，从 dev 最新提交重新创建工作区
   f_write(worktree.path, 'src/fix.js', f_FIX_JS);
   await agent.call(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
   assert.equal(fs.existsSync(worktree.path), false, '前置：首次收口后工作区应已删除');
+  await f_finishFixtureCleanup(agent, worktree);
   // 输入：人工确认完成、dev 前进一笔、人工驳回完成
   await agent.call(['status', f_ID_A, 'done']);
   f_write(f_ROOT, 'src/other.js', 'export const other = 1;\n');
@@ -996,4 +1011,117 @@ test('SC-24 确认完成后被驳回，从 dev 最新提交重新创建工作区
   assert.equal(fs.existsSync(path.join(rebuilt.path, 'src/other.js')), true, '工作区里应有 dev 上别人的改动');
   assert.equal(f_state(f_ID_A).status, 'in-progress', '再次认领后条目应回到开发中');
   assert.equal(f_state(f_ID_A).owner, 'w2', '条目应由新会话认领');
+});
+
+/**
+ * 场景：SC-45 从特性分支认领，合回该分支。
+ * 输入：【Git】在 feature-x 提交独有文件。【命令】认领、在工作区写入实现并上报。
+ * 预期：工作区从 feature-x 起点创建，收口只更新 feature-x，dev 原样。
+ * 单号：REQ-20261125-005。
+ */
+test('SC-45 从当前分支创建并合回该分支', async function testMergeBackToClaimBranch(t) {
+  const { agent, git } = f_world(t);
+  const devBefore = git.i_run(['rev-parse', 'dev']).stdout.trim();
+  git.i_run(['switch', '-c', 'feature-x']);
+  f_write(f_ROOT, 'src/feature.js', '// 特性分支独有文件\n');
+  git.i_run(['add', '--', 'src/feature.js']);
+  git.i_run(['commit', '-m', 'chore: 特性分支起点']);
+  const start = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  const worktree = await f_worktreeOf(agent, f_ID_A);
+  assert.equal(worktree?.targetBranch, 'feature-x', '条目应记住认领时的分支');
+  assert.equal(worktree?.baseCommit, start, '条目应记住认领时的提交');
+  assert.equal(fs.existsSync(path.join(worktree.path, 'src/feature.js')), true, '工作区应包含特性分支独有文件');
+  f_write(worktree.path, 'src/fix.js', f_FIX_JS);
+  const report = await agent.run(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
+  assert.equal(report.code, 0, '应成功上报到目标分支');
+  assert.equal(git.i_run(['show', 'feature-x:src/fix.js']).stdout, f_FIX_JS, '实现应合回 feature-x');
+  assert.equal(git.i_run(['rev-parse', 'dev']).stdout.trim(), devBefore, 'dev 应保持不变');
+  assert.equal(fs.existsSync(worktree.path), false, '合回后应清理独立工作区');
+});
+
+/**
+ * 场景：SC-46 交回分析后工作区失效，回执不得回退到看板目录。
+ * 输入：【命令】认领、交回分析、领取分析。【文件】移除工作区的 Git 指针，改写看板文档，再交回执。
+ * 预期：回执拒绝并提示恢复工作区，条目保持已接受。
+ * 单号：REQ-20261125-005。
+ */
+test('SC-46 交回分析不能用看板目录代替失效工作区', async function testReanalysisRejectsInvalidWorkspace(t) {
+  const { agent } = f_world(t, { autoPlan: true });
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  await agent.call(['return-analysis', f_ID_A, '--reason', '断言需要检查', '--by', 'w1']);
+  await agent.call(['refine', 'create', '--json']);
+  const refine = await agent.json(['refine', 'next', '--by', 'r1', '--json']);
+  assert.ok(refine.worktree?.path, '重新分析应领取原工作区');
+  fs.rmSync(path.join(refine.worktree.path, '.git'), { recursive: true, force: true });
+  fs.appendFileSync(path.join(f_ROOT, f_itemRel(f_ID_A), 'README.md'), '\n看板目录的无关改动。\n');
+  const result = await agent.run(['refine', 'done', refine.runId, '--summary', '完成核验']);
+  assert.notEqual(result.code, 0, '原工作区失效时不应接受回执');
+  assert.match(result.out + result.err, /恢复.*工作区/, '应明确提示恢复原工作区');
+  assert.equal(f_state(f_ID_A).status, 'accepted', '条目应保持已接受');
+});
+
+/**
+ * 场景：SC-47 首次 AI 分析在独立工作区写用例，开发认领继续使用同一份代码。
+ * 输入：【命令】启用 litenvi 的 Git 项目首次领取已接受条目，写入测试和文档，交分析回执，再认领开发。
+ * 预期：看板目录没有分析产物，分析和开发拿到同一路径，测试文件随工作区保留。
+ * 单号：REQ-20261125-005。
+ */
+test('SC-47 首次测试分析与后续开发共用条目工作区', async function testFirstTestAnalysisCreatesWorkspace(t) {
+  const { agent, git } = f_world(t, {
+    items: [f_item(f_ID_A, 'accepted')],
+    files: { 'package.json': JSON.stringify({ name: 'fixture', devDependencies: { 'litenvi-node': '0.1.0' } }) },
+  });
+  const start = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  await agent.call(['refine', 'create', '--json']);
+  const refine = await agent.json(['refine', 'next', '--by', 'r1', '--json']);
+  assert.ok(refine.worktree?.path, '首次分析应该已有独立工作区');
+  assert.ok(refine.itemDir.startsWith(refine.worktree.path + path.sep), '分析文档目录应在条目工作区');
+  assert.equal(fs.existsSync(f_lockFile(f_ID_A)), true, '分析写测试前应取得本条目写入锁');
+  const rel = 'scripts/tests/analysis.fixture.mjs';
+  f_write(refine.worktree.path, rel, '// 本单的分析用例。\n');
+  fs.appendFileSync(path.join(refine.itemDir, 'README.md'), '\n分析补充了验证口径。\n');
+  await agent.call(['refine', 'done', refine.runId, '--summary', '完善验证口径', '--no-red-tests', '--reason', '该夹具仅验证文件交接']);
+  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), start, '分析不应在来源分支提交');
+  assert.equal(fs.existsSync(path.join(f_ROOT, rel)), false, '看板目录不应出现测试文件');
+  assert.equal(fs.existsSync(f_lockFile(f_ID_A)), false, '分析回执后应释放本条目写入锁');
+  await agent.call(['status', f_ID_A, 'planned']);
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  const worktree = await f_worktreeOf(agent, f_ID_A);
+  assert.equal(worktree?.path, refine.worktree.path, '开发应复用首次分析创建的工作区');
+  assert.equal(fs.readFileSync(path.join(worktree.path, rel), 'utf8'), '// 本单的分析用例。\n', '开发应读到分析写入的测试文件');
+});
+
+/**
+ * 场景：SC-49 合回挂起后来源分支前进，重试保留双方改动。
+ * 输入：【命令】从特性分支批量认领并上报；首次合回失败后，在该分支提交另一项改动，再重试。
+ * 预期：重试合回特性分支，保留其新增提交和本单改动，dev 保持原样。
+ * 单号：REQ-20261125-005。
+ */
+test('SC-49 重试合回会同步已前进的来源分支', async function testRetrySyncsAdvancedSourceBranch(t) {
+  const { agent, git } = f_world(t);
+  const devTip = git.i_run(['rev-parse', 'dev']).stdout.trim();
+  git.i_run(['switch', '-c', 'feature-retry']);
+  await agent.call(['batch', 'create']);
+  const run = await agent.json(['batch', 'next', '--by', 'b1', '--json']);
+  await agent.call(['claim', run.itemId, '--by', 'b1']);
+  f_write(run.worktree.path, 'src/fix.js', f_FIX_JS);
+  await agent.call(['report', run.itemId, '--summary', '完成', '--by', 'b1', '--run', run.runId]);
+  const undo = mgr.command('git').t_inject({ subcommand: 'merge', exit: 128, stderr: 'fixture: merge denied' });
+  try {
+    const receipt = await agent.json(['run', 'receipt', run.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
+    assert.equal(receipt.autoCommit.status, 'failed', '首次失败应保留现场以便重试');
+  } finally { undo(); }
+
+  const parallel = '// 来源分支上的并行改动\n';
+  f_write(f_ROOT, 'src/parallel.js', parallel);
+  git.i_run(['add', '--', 'src/parallel.js']);
+  git.i_run(['commit', '-m', 'chore: 来源分支前进']);
+  const advanced = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  const retried = await agent.json(['run', 'autocommit', run.runId]);
+  assert.equal(retried.autoCommit.status, 'committed', '重试应安全合回来源分支');
+  assert.equal(git.i_run(['merge-base', '--is-ancestor', advanced, 'feature-retry']).status, 0, '新提交应保留在来源分支历史中');
+  assert.equal(git.i_run(['show', 'feature-retry:src/parallel.js']).stdout, parallel, '不得撤销并行改动');
+  assert.equal(git.i_run(['show', 'feature-retry:src/fix.js']).stdout, f_FIX_JS, '应包含本单改动');
+  assert.equal(git.i_run(['rev-parse', 'dev']).stdout.trim(), devTip, '不得更新无关的 dev 分支');
 });

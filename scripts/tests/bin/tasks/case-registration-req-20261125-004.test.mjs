@@ -92,7 +92,14 @@ function f_boundaryCommand(call) {
 }
 
 const f_ref = (method, file = f_FILE) => '```code-ref-js\n' + JSON.stringify({ path: file, method }) + '\n```';
-const f_appendCase = (file, spec) => fs.appendFileSync(`${f_ROOT}/${file}`, f_sampleCase(spec));
+// REQ-20261125-005：认领后本单的改动只写在该条目的独立工作区里，收口时合回 dev；工作区路径取自 atb show --json。
+const f_appendCase = (root, file, spec) => fs.appendFileSync(`${root}/${file}`, f_sampleCase(spec));
+// 私有：读条目详情里的工作区信息（atb show --json 的 worktree 字段）。
+async function f_worktreeOf(agent) {
+  return (await agent.json(['show', f_ID])).worktree;
+}
+// 私有：工作区里该条目的条目目录——开发期间的登记与文档改动写在这里。
+const f_worktreeDoc = (worktreePath) => path.join(worktreePath, 'agent-team-board', 'data', 'requirements', f_ID);
 
 // 私有：装配独立项目并返回 Agent 与 Git 观测句柄。lint 配置原样取自仓库；litenvi 为 false 时清单不声明 litenvi-node；
 // tests 为进入基线提交的样本测试文件（路径 → 用例清单）；refs 为条目用例文档里已有的登记。
@@ -141,7 +148,9 @@ test('SC-01 开发新增用例未登记时上报被拦下，补登记后重新�
   const claimed = await agent.run(['claim', f_ID, '--by', 'dev-test']);
   assert.equal(claimed.code, 0, `认领应成功：${claimed.err}`);
   assert.equal(fs.existsSync(f_BASELINE), true, '前置：认领时应留存开发开始基线');
-  f_appendCase(f_FILE, f_DEV_CASE);
+  const worktree = await f_worktreeOf(agent);
+  assert.equal(typeof worktree?.path, 'string', 'REQ-20261125-005：认领后 atb show --json 应给出工作区路径');
+  f_appendCase(worktree.path, f_FILE, f_DEV_CASE);
   const statusBefore = f_statusText();
   const commitsBefore = git.i_log().length;
   assert.equal(fs.existsSync(`${f_DOC}/test-report.md`), false, '基线：上报前条目没有测试报告');
@@ -164,7 +173,7 @@ test('SC-01 开发新增用例未登记时上报被拦下，补登记后重新�
   assert.equal(git.i_log().length, commitsBefore, '被拦下时不得产生提交');
 
   // 输入：在用例文档里补登记后，同一认领重新上报。
-  fs.appendFileSync(`${f_DOC}/test-cases.md`, `\n#### SC 开发补充\n\n开发新增用例的说明。\n\n${f_ref(f_DEV_CASE.name)}\n`);
+  fs.appendFileSync(`${f_worktreeDoc(worktree.path)}/test-cases.md`, `\n#### SC 开发补充\n\n开发新增用例的说明。\n\n${f_ref(f_DEV_CASE.name)}\n`);
   const reported = await agent.run(['report', f_ID, '--summary', '开发完成']);
 
   // 预期 3：补登记后上报成功，说明检查结果，报告与提交照常产生。
@@ -187,9 +196,11 @@ test('SC-02 只登记一部分时仍被拦下且只列出未登记的用例', as
   const { agent } = f_world(t);
   const claimed = await agent.run(['claim', f_ID, '--by', 'dev-test']);
   assert.equal(claimed.code, 0, `认领应成功：${claimed.err}`);
-  f_appendCase(f_FILE, f_DEV_CASE_FIRST);
-  f_appendCase(f_FILE, f_DEV_CASE_SECOND);
-  fs.appendFileSync(`${f_DOC}/test-cases.md`, `\n${f_ref(f_DEV_CASE_FIRST.name)}\n`);
+  const worktree = await f_worktreeOf(agent);
+  assert.equal(typeof worktree?.path, 'string', 'REQ-20261125-005：认领后 atb show --json 应给出工作区路径');
+  f_appendCase(worktree.path, f_FILE, f_DEV_CASE_FIRST);
+  f_appendCase(worktree.path, f_FILE, f_DEV_CASE_SECOND);
+  fs.appendFileSync(`${f_worktreeDoc(worktree.path)}/test-cases.md`, `\n${f_ref(f_DEV_CASE_FIRST.name)}\n`);
   const blocked = await agent.run(['report', f_ID, '--summary', '开发完成']);
 
   // 预期 1：还有未登记用例时照常拦下，清单只含未登记的那一个。
@@ -210,7 +221,9 @@ test('SC-03 开发期间新建的测试文件里有未登记用例也被拦下',
   const { agent } = f_world(t);
   const claimed = await agent.run(['claim', f_ID, '--by', 'dev-test']);
   assert.equal(claimed.code, 0, `认领应成功：${claimed.err}`);
-  fs.writeFileSync(`${f_ROOT}/${f_EXTRA_FILE}`, f_SAMPLE_HEAD + f_sampleCase(f_NEW_FILE_CASE));
+  const worktree = await f_worktreeOf(agent);
+  assert.equal(typeof worktree?.path, 'string', 'REQ-20261125-005：认领后 atb show --json 应给出工作区路径');
+  fs.writeFileSync(`${worktree.path}/${f_EXTRA_FILE}`, f_SAMPLE_HEAD + f_sampleCase(f_NEW_FILE_CASE));
   const blocked = await agent.run(['report', f_ID, '--summary', '开发完成']);
 
   // 预期 1：新建文件里的用例同样要登记，否则拦下并指明文件与用例。
@@ -233,8 +246,10 @@ test('SC-04 没有新增用例时上报照常成功并说明登记检查通过',
   const { agent } = f_world(t);
   const claimed = await agent.run(['claim', f_ID, '--by', 'dev-test']);
   assert.equal(claimed.code, 0, `认领应成功：${claimed.err}`);
-  fs.mkdirSync(`${f_ROOT}/src`, { recursive: true });
-  fs.writeFileSync(`${f_ROOT}/src/feature.mjs`, 'export const value = 1;\n');
+  const worktree = await f_worktreeOf(agent);
+  assert.equal(typeof worktree?.path, 'string', 'REQ-20261125-005：认领后 atb show --json 应给出工作区路径');
+  fs.mkdirSync(`${worktree.path}/src`, { recursive: true });
+  fs.writeFileSync(`${worktree.path}/src/feature.mjs`, 'export const value = 1;\n');
   const reported = await agent.run(['report', f_ID, '--summary', '只改实现']);
 
   // 预期：没有开发新增用例时不上报受阻，并说明检查已做且通过。
@@ -282,7 +297,9 @@ test('SC-06 批量开发的上报与回执都检查用例登记', async function
   const claimed = await agent.run(['claim', f_ID, '--by', 'dev-batch']);
   assert.equal(claimed.code, 0, `认领应成功：${claimed.err}`);
   assert.equal(fs.existsSync(f_BASELINE), true, '前置：批量认领同样应留存开发开始基线');
-  f_appendCase(f_FILE, f_DEV_CASE);
+  const worktree = await f_worktreeOf(agent);
+  assert.equal(typeof worktree?.path, 'string', 'REQ-20261125-005：认领后 atb show --json 应给出工作区路径');
+  f_appendCase(worktree.path, f_FILE, f_DEV_CASE);
   const blockedReport = await agent.run(['report', f_ID, '--summary', '批量开发完成', '--run', run.runId]);
 
   // 预期 1：批量开发的上报同样被拦下，不写报告。
@@ -291,10 +308,10 @@ test('SC-06 批量开发的上报与回执都检查用例登记', async function
   assert.equal(fs.existsSync(`${f_DOC}/test-report.md`), false, '批量上报被拦下时不得写入测试报告');
 
   // 输入：补登记后重新上报；随后在上报与回执之间又新增一个未登记用例。
-  fs.appendFileSync(`${f_DOC}/test-cases.md`, `\n${f_ref(f_DEV_CASE.name)}\n`);
+  fs.appendFileSync(`${f_worktreeDoc(worktree.path)}/test-cases.md`, `\n${f_ref(f_DEV_CASE.name)}\n`);
   const reported = await agent.run(['report', f_ID, '--summary', '批量开发完成', '--run', run.runId]);
   assert.equal(reported.code, 0, `补登记后批量上报应成功：${reported.err}`);
-  f_appendCase(f_FILE, f_DEV_CASE_SECOND);
+  f_appendCase(worktree.path, f_FILE, f_DEV_CASE_SECOND);
   const runFile = `${f_BOARD}/runtime/dispatch/runs/${run.runId}/run.json`;
   const blockedReceipt = await agent.run(['run', 'receipt', run.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
 
@@ -304,7 +321,7 @@ test('SC-06 批量开发的上报与回执都检查用例登记', async function
   assert.equal(JSON.parse(fs.readFileSync(runFile, 'utf8')).autoCommit, undefined, '被拒绝的回执不得自动提交');
 
   // 输入：补登记后用同一运行重新交回执。
-  fs.appendFileSync(`${f_DOC}/test-cases.md`, `\n${f_ref(f_DEV_CASE_SECOND.name)}\n`);
+  fs.appendFileSync(`${f_worktreeDoc(worktree.path)}/test-cases.md`, `\n${f_ref(f_DEV_CASE_SECOND.name)}\n`);
   const received = await agent.run(['run', 'receipt', run.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
 
   // 预期 3：补登记后回执成功，运行记为 reported。
@@ -326,7 +343,7 @@ test('SC-07 再次分析时领取前已登记的用例不再要求红灯', async
   const next = await agent.run(['refine', 'next', '--by', 'refine-test', '--json']);
   assert.equal(next.code, 0, `领取完善任务应成功：${next.err}`);
   const run = JSON.parse(next.out);
-  f_appendCase(f_FILE, f_REREFINE_CASE);
+  f_appendCase(f_ROOT, f_FILE, f_REREFINE_CASE);
   fs.appendFileSync(`${f_DOC}/test-cases.md`, `\n#### SC 再次分析补充\n\n再次分析新增用例的说明。\n\n${f_ref(f_REREFINE_CASE.name)}\n`);
   const done = await agent.run(['refine', 'done', run.runId, '--summary', '再次分析补充新行为', '--json']);
 
@@ -452,7 +469,9 @@ test('SC-12 试运行列出未登记用例且不产生上报副作用', async fu
   const { agent, git } = f_world(t);
   const claimed = await agent.run(['claim', f_ID, '--by', 'dev-test']);
   assert.equal(claimed.code, 0, `认领应成功：${claimed.err}`);
-  f_appendCase(f_FILE, f_DEV_CASE);
+  const worktree = await f_worktreeOf(agent);
+  assert.equal(typeof worktree?.path, 'string', 'REQ-20261125-005：认领后 atb show --json 应给出工作区路径');
+  f_appendCase(worktree.path, f_FILE, f_DEV_CASE);
   const statusBefore = f_statusText();
   const commitsBefore = git.i_log().length;
   const dry = await agent.run(['report', f_ID, '--dry-run']);
@@ -506,8 +525,10 @@ test('SC-14 全部已登记时试运行通过且不上报', async function testD
   const { agent } = f_world(t);
   const claimed = await agent.run(['claim', f_ID, '--by', 'dev-test']);
   assert.equal(claimed.code, 0, `认领应成功：${claimed.err}`);
-  f_appendCase(f_FILE, f_DEV_CASE);
-  fs.appendFileSync(`${f_DOC}/test-cases.md`, `\n${f_ref(f_DEV_CASE.name)}\n`);
+  const worktree = await f_worktreeOf(agent);
+  assert.equal(typeof worktree?.path, 'string', 'REQ-20261125-005：认领后 atb show --json 应给出工作区路径');
+  f_appendCase(worktree.path, f_FILE, f_DEV_CASE);
+  fs.appendFileSync(`${f_worktreeDoc(worktree.path)}/test-cases.md`, `\n${f_ref(f_DEV_CASE.name)}\n`);
   const statusBefore = f_statusText();
   const dry = await agent.run(['report', f_ID, '--dry-run']);
 
@@ -531,7 +552,9 @@ test('SC-15 未引入 litenvi-node 的项目试运行提示不检查', async fun
   const { agent } = f_world(t, { litenvi: false });
   const claimed = await agent.run(['claim', f_ID, '--by', 'dev-test']);
   assert.equal(claimed.code, 0, `认领应成功：${claimed.err}`);
-  f_appendCase(f_FILE, f_DEV_CASE);
+  const worktree = await f_worktreeOf(agent);
+  assert.equal(typeof worktree?.path, 'string', 'REQ-20261125-005：认领后 atb show --json 应给出工作区路径');
+  f_appendCase(worktree.path, f_FILE, f_DEV_CASE);
   const statusBefore = f_statusText();
   const dry = await agent.run(['report', f_ID, '--dry-run']);
 

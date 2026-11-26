@@ -186,18 +186,18 @@ test('SC-LITENVI-SCOPE-06 三段式正文与界面演示检查兼容', async fun
 
   // 输入：分析工具实际修改文档，再提交缺演示的完成回执。
   const uiRun = observations.get(ids[3]);
-  const write = await agent.write(`${i_BOARD_ROOT}/data/requirements/${ids[3]}/README.md`, uiText + '\n补充设计：失败后恢复保存入口，并保留当前草稿。\n');
+  const write = await agent.write(`${uiRun.itemDir}/README.md`, uiText + '\n补充设计：失败后恢复保存入口，并保留当前草稿。\n');
   assert.equal(write.blocked, false, '分析工具应能写入条目设计文档');
   const rejected = await agent.run(['refine', 'done', uiRun.runId, '--summary', '三段式界面设计']);
   // 预期 2：不能因采用新结构而绕过原有界面演示门槛。
   assert.notEqual(rejected.code, 0, '三段式界面需求缺演示时也不得完成');
   assert.match(rejected.out + rejected.err, /ui-demo\.html/, '拒绝原因应指明缺少演示文件');
   assert.notEqual(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/refine/runs/${uiRun.runId}/run.json`)).phase, 'done', '缺少演示时分析运行不能被提前记为完成');
-  const demoWrite = await agent.write(`${i_BOARD_ROOT}/data/requirements/${ids[3]}/ui-demo.html`, '<!doctype html><button onclick="this.disabled=true">保存</button>');
+  const demoWrite = await agent.write(`${uiRun.itemDir}/ui-demo.html`, '<!doctype html><button onclick="this.disabled=true">保存</button>');
   assert.equal(demoWrite.blocked, false, '分析工具应能补齐条目内的可交互演示');
-  const done = await agent.json(['refine', 'done', uiRun.runId, '--summary', '补齐三段式设计与演示']);
+  const done = await agent.json(['refine', 'done', uiRun.runId, '--summary', '补齐三段式设计与演示', '--no-red-tests', '--reason', '只验证分析文档和界面演示约束']);
   assert.equal(done.result, 'done', '补齐实际演示后应正常完成分析');
-  assert.ok(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/data/requirements/${ids[3]}/ui-demo.html`).includes('<button'), '完成应有实际演示产物，不能只依赖成功回执');
+  assert.ok(f.environment.fs.readTextFile(`${uiRun.itemDir}/ui-demo.html`).includes('<button'), '完成应有实际演示产物，不能只依赖成功回执');
   assert.equal(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/refine/runs/${uiRun.runId}/run.json`)).phase, 'done', '补齐演示后完成结果应真实落入运行账本');
   assert.equal(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${ids[3]}.json`)).status, 'accepted', '分析完成不能代替人工变更条目状态');
 });

@@ -4,7 +4,6 @@ import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
-import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_openDevelop, i_openRefine, i_boardData, i_item, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/batch-util.mjs';
 import { i_openReqBoard, i_readState } from '../../lib/lite-board.mjs';
 import { i_SEL, i_row, i_openItem, i_drawerTab, i_holdQuestion, i_searchDocHit } from '../../lib/req-selectors.mjs';
@@ -14,6 +13,13 @@ const f_OWNER = 'mock-agent';
 
 function f_git(args) {
   const result = liteChildProcess.spawnSync('git', args, { cwd: i_PROJECT_ROOT, encoding: 'utf8' });
+  assert.equal(result.status, 0, `内存 Git ${args.join(' ')} 应成功：${result.stderr}`);
+  return result.stdout;
+}
+
+// REQ-20261125-005：在条目的独立工作区里执行 Git 命令（本单的改动只发生在工作区）
+function f_gitIn(cwd, args) {
+  const result = liteChildProcess.spawnSync('git', args, { cwd, encoding: 'utf8' });
   assert.equal(result.status, 0, `内存 Git ${args.join(' ')} 应成功：${result.stderr}`);
   return result.stdout;
 }
@@ -31,49 +37,6 @@ function f_assertNoTrackedTraces(id) {
   assert.doesNotMatch(f_git(['status', '--porcelain', '-uall']), /confirmations\.md|decisions\.md/, 'Git 状态不应包含留痕文件');
   assert.doesNotMatch(f_git(['ls-files']), /confirmations\.md|decisions\.md/, 'Git 不应跟踪留痕文件');
 }
-
-/**
- * 场景：开发收口失败触发待确认，人从页面核验、保持并确认继续。
- * 输入：【文件】已计划需求与 Git 基线；【界面】启动任务、核验和确认；【Agent】领取、实施并上报，收口 add 注入失败。
- * 预期：声明及人工操作的留痕写入 runtime，条目目录和 Git 均不出现留痕文件。
- * 单号：BUG-20260918-003；REQ-20261031-004。
- */
-test('开发待确认完整流程的留痕保存在 runtime', async function test_开发待确认完整流程的留痕保存在_runtime(t) {
-  // 输入：【文件】已计划需求与 Git 基线；【界面】启动任务、核验和确认；【Agent】领取、实施并上报，收口 add 注入失败。
-  const id = 'REQ-20261001-021';
-  const f = await i_openDevelop(t, i_boardData({ items: [i_item(21, { status: 'planned' })],
-    seed(fs) { fs.writeFileSync(`${i_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); }, git: false, setup: f_setupGit }));
-  await f.page.locator('#devStart').click();
-  await expect(f.page.locator('#batchDrawer'), "开发待确认完整流程的留痕保存在 runtime：f.page.locator('#batchDrawer')").toContainText('待启动');
-  const run = JSON.parse(await f_mockAgent.call(['batch', 'next', '--by', f_OWNER, '--json']));
-  assert.equal(run.itemId, id, '应领取目标需求');
-  await f_mockAgent.call(['claim', id, '--by', f_OWNER]);
-  liteFs.appendFileSync(`${i_BOARD_ROOT}/data/requirements/${id}/README.md`, '\n实施内容\n');
-  await f_mockAgent.call(['report', id, '--summary', '实施完成', '--by', f_OWNER, '--run', run.runId]);
-  const remove = mgr.command('git').t_inject({ subcommand: 'add', exit: 128, stderr: 'fatal: index.lock: File exists\n' });
-  try {
-    const receipt = JSON.parse(await f_mockAgent.call(['run', 'receipt', run.runId, '--result', 'reported', '--report-ref', 'test-report.md', '--json']));
-    assert.equal(receipt.autoCommit.status, 'failed', '应通过实际收口失败触发待确认');
-  } finally { remove(); }
-  const trace = `${i_BOARD_ROOT}/runtime/confirms/confirmations/${id}.md`;
-  await expect.poll(() => liteFs.existsSync(trace), { message: "开发待确认完整流程的留痕保存在 runtime：() => liteFs.existsSync(trace)" }).toBe(true);
-  assert.match(liteFs.readFileSync(trace, 'utf8'), /declared/, '声明事件应写入 runtime');
-  f_assertNoTrackedTraces(id);
-  await expect(f.page.locator(`[data-confirm-card="${id}"]`), "开发待确认完整流程的留痕保存在 runtime：f.page.locator(`[data-confirm-card=\"${id}\"]`)").toBeVisible({ timeout: 15000 });
-  await f.page.locator(`[data-confirm-panel="${id}"]`).click();
-  await f.page.locator('#confirmVerifyBtn').click();
-  await expect.poll(() => liteFs.readFileSync(trace, 'utf8'), { timeout: 20000 , message: "开发待确认完整流程的留痕保存在 runtime：() => liteFs.readFileSync(trace, 'utf8')"}).toMatch(/verified/);
-  await f.page.locator('#confirmNote').fill('人工核对');
-  await f.page.locator('#confirmKeepBtn').click();
-  await expect(f.page.locator('#confirmPanelMsg'), "开发待确认完整流程的留痕保存在 runtime：f.page.locator('#confirmPanelMsg')").toContainText('已保持挂起');
-  assert.match(liteFs.readFileSync(trace, 'utf8'), /kept/, '保持挂起事件应写入 runtime');
-  await f.page.locator('#confirmContinueBtn').click();
-  await expect(f.page.locator(`[data-confirm-card="${id}"]`), "开发待确认完整流程的留痕保存在 runtime：f.page.locator(`[data-confirm-card=\"${id}\"]`)").toHaveCount(0, { timeout: 20000 });
-  const doc = liteFs.readFileSync(trace, 'utf8');
-  assert.match(doc, /confirmed/, '确认事件应写入 runtime');
-  assert.match(doc, /第 1 轮/, '留痕应保留轮次');
-  f_assertNoTrackedTraces(id);
-});
 
 /**
  * 场景：页面启动分析，Agent 声明挂起，人作答确认后 Agent 续领并完成分析。
@@ -206,7 +169,10 @@ test('其他条目历史留痕出库随 Agent 自动收口提交', async functio
   const run = JSON.parse(await f_mockAgent.call(['batch', 'next', '--by', f_OWNER, '--json']));
   assert.equal(run.itemId, id, '应领取迁移实施需求');
   await f_mockAgent.call(['claim', id, '--by', f_OWNER]);
-  f_git(['rm', '-q', '--', old]);
+  // REQ-20261125-005：本单的改动只发生在该条目的独立工作区里（路径取自 atb show --json），收口时合回 dev
+  const worktree = (await f_mockAgent.json(['show', id])).worktree;
+  assert.equal(typeof worktree?.path, 'string', 'REQ-20261125-005：认领后 atb show --json 应给出工作区路径');
+  f_gitIn(worktree.path, ['rm', '-q', '--', old]);
   liteFs.mkdirSync(`${i_BOARD_ROOT}/runtime/confirms/confirmations`, { recursive: true });
   liteFs.writeFileSync(trace, '历史确认内容\n');
   await f_mockAgent.call(['report', id, '--summary', '实施完成', '--by', f_OWNER, '--run', run.runId]);

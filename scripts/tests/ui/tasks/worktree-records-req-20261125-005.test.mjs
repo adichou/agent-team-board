@@ -18,8 +18,8 @@ const f_OWNER = 'wt-dev';
 const f_NEXT_HINT = 'atb batch next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）';
 
 // 私有：批量领取队首条目并认领，返回 batch next 的返回值。
-async function f_batchReserve(owner) {
-  await f_mockAgent.call(['batch', 'create', '--json']);
+async function f_batchReserve(owner, create = true) {
+  if (create) await f_mockAgent.call(['batch', 'create', '--json']);
   const next = await f_mockAgent.json(['batch', 'next', '--by', owner, '--json']);
   await f_mockAgent.call(['claim', next.itemId, '--by', owner]);
   return next;
@@ -49,7 +49,7 @@ test('SC-40 运行记录显示工作区路径与状态', async function testRunR
   await f_mockAgent.call(['report', a.id, '--summary', '完成', '--by', f_OWNER, '--run', merged.runId]);
   await f_mockAgent.json(['run', 'receipt', merged.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
   // 输入：乙领取后交受阻回执
-  const parked = await f_batchReserve(f_OWNER);
+  const parked = await f_batchReserve(f_OWNER, false);
   assert.equal(parked.itemId, b.id, '甲收口后应领到乙');
   f_writeInWorktree(parked.worktree.path, 'src/wip.js', 'export const wip = 1;\n');
   await f_mockAgent.json(['run', 'receipt', parked.runId, '--result', 'blocked', '--reason', '等待口径确认', '--safe-to-continue']);
@@ -57,7 +57,7 @@ test('SC-40 运行记录显示工作区路径与状态', async function testRunR
   const records = await i_openPane(f, 'records');
   // 预期 1：甲那行显示已合回并删除，悬停提示是工作区路径
   const mergedCell = records.locator(`[data-wt-run="${merged.runId}"]`);
-  await expect(mergedCell, '已合回的运行应显示工作区已合回并删除').toContainText('已合回并删除');
+  await expect(mergedCell, '内存 Git 无法验证分支时应显示已合回、清理待处理').toContainText('已合回，清理待处理');
   await expect(mergedCell, '运行记录应保留它的工作区路径作为悬停提示').toHaveAttribute('title', merged.worktree.path);
   // 预期 2：乙那行显示已停放
   await expect(records.locator(`[data-wt-run="${parked.runId}"]`), '停放的运行应显示工作区已停放').toContainText('已停放');
@@ -153,5 +153,5 @@ test('SC-42 合回失败进入待人工确认，处理后「确认并继续」�
   assert.equal(f.environment.git.i_log().some((commit) => commit.subject.includes(a.id)), true, '确认并继续后 dev 上应出现本单的提交');
   assert.equal(liteFs.existsSync(next.worktree.path), false, '确认并继续后工作区应删除');
   const records = await i_openPane(f, 'records');
-  await expect(records.locator(`[data-wt-run="${next.runId}"]`), '重试成功后运行记录应显示工作区已合回并删除').toContainText('已合回并删除');
+  await expect(records.locator(`[data-wt-run="${next.runId}"]`), '合回重试成功后应显示已合回、清理待处理').toContainText('已合回，清理待处理');
 });

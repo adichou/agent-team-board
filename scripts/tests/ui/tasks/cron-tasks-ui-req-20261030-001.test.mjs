@@ -72,8 +72,7 @@ test('SC-CT-01 定时任务页签创建任务并持久化重启恢复', async fu
   assert.ok(saved.id, '任务应有 id');
   // 页面重新加载（服务重启恢复口径的页面观察面）：任务与启停状态从配置恢复
   await f.page.goto(f.page.url());
-  await f.page.locator('#reqView').waitFor({ timeout: 10_000 });
-  await f_openTasks(f);
+  await expect(f.page.locator('#runsView'), '重新加载后应恢复到原来的任务模块').toBeVisible();
   await f.page.locator('#runsView [data-bmode="cron"]').click();
   await expect(f.page.locator('#runsView').getByText('夜间全量测试'), '重新加载后任务应从配置恢复显示').toBeVisible();
   const sw = f.page.getByRole('switch', { name: '启停：夜间全量测试' });

@@ -4,6 +4,7 @@ import { test, after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import fs from 'litenvi-node/lite-fs.mjs';
 import child from 'litenvi-node/lite-child_process.mjs';
+import liteTimer from 'litenvi-node/lite-timer.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
@@ -57,15 +58,31 @@ function f_lintCommand(call) {
 }
 const f_ref = (method = 'testNewBehavior', path = f_FILE) => '```code-ref-js\n' + JSON.stringify({ path, method }) + '\n```';
 
-// 私有：装配一次完善运行；timers 用于注入受控的子进程超时钟（仅提交超时场景需要）。
-async function f_setup(t, { existing = false, dirty = false, timers = null } = {}) {
+// 私有：模拟启用测试工作区前已经领取的分析。回执仍使用完整配置核验用例。
+async function f_reserveLegacyRefine(agent, owner) {
+  const file = `${f_ROOT}/package.json`;
+  const original = fs.readFileSync(file, 'utf8');
+  const manifest = JSON.parse(original);
+  if (manifest.dependencies) delete manifest.dependencies['litenvi-node'];
+  if (manifest.devDependencies) delete manifest.devDependencies['litenvi-node'];
+  fs.writeFileSync(file, JSON.stringify(manifest));
+  try {
+    return await agent.run(['refine', 'next', '--by', owner, '--json']);
+  } finally {
+    fs.writeFileSync(file, original);
+  }
+}
+
+// 私有：装配一次完善运行；提交超时场景使用 lite-timer 推进虚拟时间。
+async function f_setup(t, { existing = false, dirty = false, virtualTimeout = false } = {}) {
   const refs = f_ref();
   fs.t_mock({ exclude: [fileURLToPath(new URL('../../../../', import.meta.url)), fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
-  child.t_mock(timers ? { timers } : undefined);
+  if (virtualTimeout) liteTimer.t_mock({ now: 0 });
+  child.t_mock(virtualTimeout ? { timers: liteTimer } : undefined);
   t_installOs();
   t_installGit();
   liteProcess.t_mock({ cwd: f_ROOT });
-  t.after(() => { mgr.command('git').t_onRun(null); mgr.command('node').t_onRun(null); child.t_unmock(); liteProcess.t_unmock(); fs.t_unmock(); });
+  t.after(() => { mgr.command('git').t_onRun(null); mgr.command('node').t_onRun(null); child.t_unmock(); if (virtualTimeout) liteTimer.t_unmock(); liteProcess.t_unmock(); fs.t_unmock(); });
   mgr.command('node').t_onRun(f_lintCommand);
   for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks', 'runtime/tasks']) fs.mkdirSync(`${f_BOARD}/${dir}`, { recursive: true });
   fs.mkdirSync(f_DOC, { recursive: true });
@@ -91,7 +108,7 @@ async function f_setup(t, { existing = false, dirty = false, timers = null } = {
   const agent = i_createMockAgent({ projectRoot: f_ROOT });
   const create = await agent.run(['refine', 'create', '--json']);
   const batch = JSON.parse(create.out);
-  const next = await agent.run(['refine', 'next', '--by', 'refine-test', '--json']);
+  const next = await f_reserveLegacyRefine(agent, 'refine-test');
   const run = JSON.parse(next.out);
   if (existing) fs.appendFileSync(`${f_ROOT}/${f_FILE}`, '// 本轮分析补充\n');
   else fs.writeFileSync(`${f_ROOT}/${f_FILE}`, f_SOURCE + '// 本轮分析补充\n');
@@ -297,7 +314,7 @@ test('SC-09 并行完善回执各自入库且互不混入', async function testP
   fs.mkdirSync(docSecond, { recursive: true });
   fs.writeFileSync(`${f_BOARD}/runtime/status/${idSecond}.json`, JSON.stringify({ id: idSecond, status: 'accepted', title: '并行回执核验', createdAt: '2026-10-08T00:00:00Z', history: [] }));
   fs.writeFileSync(`${docSecond}/README.md`, '# 并行回执核验\n\n待补充\n');
-  const nextSecond = await agent.run(['refine', 'next', '--by', 'refine-second', '--json']);
+  const nextSecond = await f_reserveLegacyRefine(agent, 'refine-second');
   assert.equal(nextSecond.code, 0, `第二条目应可并行领取：${nextSecond.err}`);
   const runSecond = JSON.parse(nextSecond.out);
   assert.notEqual(runSecond.runId, runFirst.runId, '两条目应各有自己的运行');
@@ -343,30 +360,29 @@ test('SC-09 并行完善回执各自入库且互不混入', async function testP
 
 /**
  * 场景：SC-10 系统提交一直不返回。
- * 输入：【命令】Git commit 永不返回；【时钟】git 子进程的超时回调由用例触发。
+ * 输入：【命令】Git commit 永不返回；【时钟】lite-timer 推进至 60 秒超时边界。
  * 预期：超时终止提交并返回失败，条目 accepted、运行不记 done。
  * 单号：BUG-20261125-001。
  */
-test('SC-10 系统提交超时不得记完成', async function testAnalysisCommitTimeout(t) {
-  // 私有：受控的子进程超时钟——登记的回调由用例显式触发，不依赖真实等待。
-  const timeouts = [];
-  const timers = { setTimeout: callback => { timeouts.push(callback); return timeouts.length; }, clearTimeout: () => {} };
-  const { agent, run } = await f_setup(t, { timers });
+test('SC-10 系统提交超时不得记完成', { timeout: 5000 }, async function testAnalysisCommitTimeout(t) {
+  const { agent, run } = await f_setup(t, { virtualTimeout: true });
   t.after(() => mgr.command('git').t_onRun(null));
   let started;
   const entered = new Promise(resolve => { started = resolve; });
-  let commitTimer = null;
   mgr.command('git').t_onRun(call => {
     if (!call.argv.includes('commit')) return undefined;
     started(true);
-    commitTimer = timeouts.at(-1); // 提交子进程先登记超时、再派发命令：最后一个即它的超时回调
     return new Promise(() => {}); // 提交一直不返回，只能靠超时终止
   });
-  const pending = agent.run(['refine', 'done', run.runId, '--summary', '等待提交']);
+  let settled = false;
+  const pending = agent.run(['refine', 'done', run.runId, '--summary', '等待提交']).finally(() => { settled = true; });
   const didStart = await Promise.race([entered, pending.then(() => false)]);
   assert.equal(didStart, true, '完善必须在记完成前实际进入系统提交');
-  assert.equal(typeof commitTimer, 'function', '系统提交的 git 子进程应登记超时保护');
-  commitTimer();
+  await liteTimer.t_advanceMs(59_999);
+  assert.equal(settled, false, '未到 60 秒时提交回执应继续等待');
+  assert.notEqual(f_ledger(run.runId).phase, 'done', '超时前等待提交期间不得提前记完成');
+  assert.equal(f_state().status, 'accepted', '超时前等待提交期间不得自动计划');
+  await liteTimer.t_advanceMs(1);
   const result = await pending;
   assert.notEqual(result.code, 0, '提交超时必须返回失败');
   assert.match(result.err + result.out, /信号|终止/, '失败回执应说明提交被终止');

@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import path from 'node:path';
 import liteFs from 'litenvi-node/lite-fs.mjs';
+import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_clipboard, i_openReqBoard, i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_SEL, i_lane, i_openItem, i_drawerTab } from '../../lib/req-selectors.mjs';
@@ -66,7 +67,7 @@ async function f_runtimeView(f) {
 /**
  * 场景：SC-30 有工作区时才出现切换按钮，可以切换并切回。
  * 输入：【界面】认领前打开详情；【命令】认领后在工作区的条目目录里换一份说明；【界面】重新打开详情，点「说明」页签，点切换按钮，再点一次。
- * 预期：认领前没有切换按钮；认领后按钮出现，「说明」先是看板目录的内容；点击后出现常驻提示与工作区路径，「说明」变成工作区里的内容；再点一次提示消失、内容恢复。
+ * 预期：认领前没有切换按钮；认领后默认显示工作区，常驻提示显示路径；点击切回后提示消失，显示原看板内容。
  * 单号：REQ-20261125-005。
  */
 test('SC-30 有工作区时才出现切换按钮，可以切换并切回', async function testSwitchToWorktreeAndBack(t) {
@@ -88,12 +89,7 @@ test('SC-30 有工作区时才出现切换按钮，可以切换并切回', async
   await f_reloadAtLane(f, 'developing');
   await i_openItem(f, a.id);
   await f.page.locator(i_drawerTab('README.md')).click();
-  // 预期 2：按钮出现，此时「说明」显示的还是看板目录的内容
-  await expect(f_docView(f), '认领后详情的说明应先显示看板目录的内容').toContainText(boardText);
-  await expect(button, '有工作区的条目应显示切换按钮').toHaveText('切换到工作区');
-  // 输入：点切换按钮
-  await button.click();
-  // 预期 3：常驻提示出现并显示工作区路径，「说明」变成工作区里的内容
+  // 预期 2：有有效工作区时自动显示工作区，仍可手动切回。
   await expect(f_notice(f, 'active'), '切到工作区后应出现常驻提示').toBeVisible();
   await expect(f_notice(f, 'active'), '常驻提示应说明当前显示的是工作区里的在途内容').toContainText('当前显示工作区里的在途内容，尚未合回 dev');
   await expect(f_notice(f, 'active'), '常驻提示应显示工作区路径').toContainText(worktree.path);
@@ -129,9 +125,9 @@ test('SC-31 运行数据和操作按钮不随切换变化', async function testR
   assert.equal(before.owner, f_OWNER, '基线：认领者应是本次认领的会话');
   assert.deepEqual(before.actions, ['done', 'planned'], '基线：开发中的条目应有「确认完成」「退回已计划」两个操作');
   assert.equal(before.cards, 1, '基线：开发中档位只有这一张卡片');
-  // 输入：切到工作区
+  // 输入：从默认的工作区切回看板目录。
   await f_switchButton(f).click();
-  await expect(f_notice(f, 'active'), '切到工作区后应出现常驻提示').toBeVisible();
+  await expect(f_switchButton(f), '切回后应提供重新切换的入口').toHaveText('切换到工作区');
   const after = await f_runtimeView(f);
   // 预期 2：状态文字、认领者、操作按钮清单、卡片数都不变
   assert.equal(after.state, before.state, '切换数据源不得改变状态文字');
@@ -141,9 +137,9 @@ test('SC-31 运行数据和操作按钮不随切换变化', async function testR
 });
 
 /**
- * 场景：SC-32 自动刷新保持所选数据源，换条目后默认显示看板目录。
+ * 场景：SC-32 自动刷新保留手动选择，换条目后重新按工作区可用性选择。
  * 输入：【界面】挂起页面周期定时；甲在途（工作区里的说明与看板目录不同）、乙没有工作区；打开甲并切到工作区；手动触发一次自动刷新；打开乙；再回到甲。
- * 预期：自动刷新后甲仍显示工作区的内容、提示条还在；乙显示看板目录的内容，没有提示条也没有切换按钮；回到甲时默认显示看板目录的内容，没有提示条。
+ * 预期：自动刷新后甲仍显示工作区的内容、提示条还在；乙显示看板目录的内容，没有提示条也没有切换按钮；回到甲时重新默认显示工作区。
  * 单号：REQ-20261125-005。
  */
 test('SC-32 自动刷新保持所选数据源，换条目后默认显示看板目录', async function testAutoRefreshKeepsSourceNewItemDefaultsBoard(t) {
@@ -158,13 +154,15 @@ test('SC-32 自动刷新保持所选数据源，换条目后默认显示看板�
   // 输入：打开甲，切到工作区
   await f_openDeveloping(f, a.id);
   await f.page.locator(i_drawerTab('README.md')).click();
-  await f_switchButton(f).click();
   await expect(f_notice(f, 'active'), '切到工作区后应出现常驻提示').toBeVisible();
   // 输入：触发一次自动刷新
   await f.environment.timers.i_tickIntervals();
   // 预期 1：自动刷新后甲仍显示工作区的内容，提示条还在
   await expect(f_docView(f), '自动刷新后仍应显示工作区里的说明').toContainText(worktreeText);
   await expect(f_notice(f, 'active'), '自动刷新后常驻提示应还在').toBeVisible();
+  await f_switchButton(f).click();
+  await f.environment.timers.i_tickIntervals();
+  await expect(f_docView(f), '手动切回看板后，刷新应保留手动选择').toContainText('需求 1 的原始描述。');
   // 输入：打开没有工作区的乙
   await f.page.locator(i_SEL.drawerCloseButton).click();
   await i_lane(f, 'planned');
@@ -176,11 +174,11 @@ test('SC-32 自动刷新保持所选数据源，换条目后默认显示看板�
   await expect(f_switchButton(f), '没有工作区的条目不应有切换按钮').toHaveCount(0);
   // 输入：回到甲
   await f.page.locator(i_SEL.drawerCloseButton).click();
-  await i_openDeveloping(f, a.id);
+  await f_openDeveloping(f, a.id);
   await f.page.locator(i_drawerTab('README.md')).click();
-  // 预期 3：回到甲时默认显示看板目录的内容，没有提示条
-  await expect(f_docView(f), '换条目后再回来应默认显示看板目录的说明').toContainText('需求 1 的原始描述。');
-  await expect(f.page.locator('#drawer [data-wt-notice]'), '换条目后再回来不应保留提示条').toHaveCount(0);
+  // 预期 3：回到甲时重新默认显示工作区
+  await expect(f_docView(f), '回到有工作区的条目时，应默认显示工作区的说明').toContainText(worktreeText);
+  await expect(f_notice(f, 'active'), '回到有工作区的条目时，应显示工作区提示').toBeVisible();
 });
 
 /**
@@ -230,9 +228,7 @@ test('SC-39 英文界面显示对应的英文文案', async function testEnglish
   const flag = f.page.locator(`[data-wt-flag="${a.id}"]`);
   // 预期 1：英文下标注与按钮是英文
   await expect(flag, '英文下卡片标注应是 Separate workspace').toHaveText('Separate workspace');
-  await expect(button, '英文下按钮应是 Switch to workspace').toHaveText('Switch to workspace');
-  // 输入：切到工作区
-  await button.click();
+  await expect(button, '英文界面默认工作区时应提供切回按钮').toHaveText('Back to board folder');
   // 预期 2：英文下提示条与切回按钮是英文
   await expect(f_notice(f, 'active'), '英文下提示条应说明当前显示的是工作区里的在途内容').toContainText('Showing in-progress content from the workspace; not merged into dev yet');
   await expect(button, '英文下切回按钮应是 Back to board folder').toHaveText('Back to board folder');
@@ -261,16 +257,20 @@ test('SC-33 查看期间工作区被合回删除，自动切回并提示', async
   // 输入：打开甲并切到工作区
   await f_openDeveloping(f, a.id);
   await f.page.locator(i_drawerTab('README.md')).click();
-  await f_switchButton(f).click();
   await expect(f_docView(f), '切到工作区后说明应显示工作区里的内容').toContainText(worktreeText);
-  // 输入：模拟另一个会话收口（工作区里没有需要合回的改动，合回后工作区被删除），再触发一次自动刷新
+  // 输入：模拟另一个会话收口（修改后的说明合回看板目录，工作区被删除），再触发一次自动刷新
   await f_mockAgent.call(['report', a.id, '--summary', '完成', '--by', f_OWNER]);
   await f.environment.timers.i_tickIntervals();
   // 预期：自动切回看板目录的数据并提示，按钮消失
-  await expect(f_notice(f, 'merged-removed'), '工作区被合回删除后应给出提示').toBeVisible();
-  await expect(f_notice(f, 'merged-removed'), '提示应说明工作区已合回并删除、已切回看板目录').toHaveText('工作区已合回并删除，已切回看板目录');
+  await expect(f.page.getByText('已合回，清理待处理', { exact: true }).last(), '目录已删除但内存 Git 无法清理分支时须明确提示').toBeVisible();
+  await expect(f.page.getByRole('button', { name: '重试清理' }), '已合回的条目应提供单独重试入口').toBeVisible();
   await expect(f_switchButton(f), '工作区被合回删除后切换按钮应消失').toHaveCount(0);
-  await expect(f_docView(f), '工作区被合回删除后说明应显示看板目录的内容').toContainText('需求 1 的原始描述。');
+  await expect(f_docView(f), '工作区被合回删除后说明应显示看板目录的内容').toContainText(worktreeText);
+  // 内存 Git 不支持安全删除引用。模拟外部已清理遗留分支，再走真实页面重试。
+  liteFs.unlinkSync(path.join(i_PROJECT_ROOT, '.git', 'refs', 'heads', worktree.branch));
+  await f.page.getByRole('button', { name: '重试清理' }).click();
+  await expect(f.page.getByRole('button', { name: '重试清理' }), '遗留分支已移除后，重试入口应消失').toHaveCount(0);
+
 });
 
 /**
@@ -288,7 +288,6 @@ test('SC-34 工作区里缺少文档时如实提示，重试后恢复', async fu
   liteFs.rmSync(f_itemDoc(worktree.path, a.id, 'design.md'));
   // 输入：打开条目，切到工作区，点「设计」页签
   await f_openDeveloping(f, a.id);
-  await f_switchButton(f).click();
   await expect(f_notice(f, 'active'), '切到工作区后应出现常驻提示').toBeVisible();
   await f.page.locator(i_drawerTab('design.md')).click();
   // 预期 1：如实提示工作区里没有这份文档，并提供重试；不拿看板目录的内容顶替
@@ -354,7 +353,6 @@ test('SC-36 工作区文档读取失败时提示，重试后恢复', async funct
   liteFs.writeFileSync(f_itemDoc(worktree.path, a.id, 'design.md'), `# 设计\n\n${worktreeDesign}\n`);
   // 输入：打开条目并切到工作区
   await f_openDeveloping(f, a.id);
-  await f_switchButton(f).click();
   await expect(f_notice(f, 'active'), '切到工作区后应出现常驻提示').toBeVisible();
   // 输入：注入故障——读取 design.md 的请求在响应阶段被替换成 500
   const removeFault = f.environment.http.injectFault({ method: 'GET', path: new RegExp(`^/api/item/${a.id}/doc/design\\.md$`), status: 500, body: { error: 'fixture: 工作区文档读取失败' }, phase: 'response' });
@@ -425,4 +423,103 @@ test('SC-37 卡片按工作区状态标注「已停放」「合回失败」，�
   // 预期 4：打开乙的详情，并直接显示工作区的内容
   await expect(f.page.locator(i_SEL.drawerItemId).first(), '点标注应打开该条目的详情').toHaveText(b.id);
   await expect(f_notice(f, 'active'), '点标注打开详情后应直接显示工作区的内容').toBeVisible();
+});
+
+
+/**
+ * 场景：SC-43 测试用例的源码预览、单跑和全部运行随抽屉数据源切换。
+ * 输入：【命令】认领后写入同路径同名用例，使看板版本失败、工作区版本通过。【界面】分别运行。
+ * 预期：工作区显示其源码并通过；切回看板目录，显示看板源码并报告失败。
+ * 单号：REQ-20261125-005。
+ */
+test('SC-43 工作区视图的测试运行使用所选目录', async function testCaseRunsFollowWorktreeSource(t) {
+  const rel = 'scripts/tests/workspace-source.test.mjs';
+  const doc = ['# 测试用例', '', '```code-ref-js', JSON.stringify({ path: rel, method: 'testSource' }), '```', ''].join('\n');
+  const a = i_item(1, { status: 'planned', docs: { 'test-cases.md': doc } });
+  const f = await i_openReqBoard(t, i_boardData({ items: [a], timerMock: true }));
+  const worktree = await f_claimWorktree(a.id);
+  assert.ok(worktree?.path, f_WORKTREE_HINT);
+  const boardFile = path.join(i_PROJECT_ROOT, rel);
+  const worktreeFile = path.join(worktree.path, rel);
+  for (const [file, value] of [[boardFile, false], [worktreeFile, true]]) {
+    liteFs.mkdirSync(path.dirname(file), { recursive: true });
+    liteFs.writeFileSync(file, "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\ntest('检查来源', function testSource() { assert.ok(" + value + "); });\n");
+  }
+  mgr.command('node').t_onRun(call => {
+    if (!call.argv.includes('--test') || ![boardFile, worktreeFile].includes(call.argv.at(-1))) return undefined;
+    const passed = call.argv.at(-1) === worktreeFile;
+    return { status: passed ? 0 : 1, stdout: (passed ? 'ok' : 'not ok') + ' 1 - 检查来源\n' };
+  });
+  t.after(() => mgr.command('node').t_onRun(null));
+  await f_openDeveloping(f, a.id);
+  await f.page.locator(i_drawerTab('cases')).click();
+  const card = f_docView(f).locator('.coderef');
+  const runAll = f.page.locator('#drawer .cr-runall');
+  await expect(card, '工作区视图应读取工作区里的测试源码').toContainText('assert.ok(true)');
+  await card.locator('.cr-run').click();
+  await expect(card.locator('.badge-ok'), '单例运行应通过工作区版本').toBeVisible();
+  await runAll.click();
+  await expect(card.locator('.badge-ok'), '运行全部应通过工作区版本').toBeVisible();
+  await expect(card.locator('.badge-ok'), '通过结果应显示实际执行的工作区目录').toHaveAttribute('title', '当前用例已实际执行且通过\n' + worktree.path);
+  await f_switchButton(f).click();
+  await expect(card, '切回后应读取看板目录的测试源码').toContainText('assert.ok(false)');
+  await runAll.click();
+  await expect(f.page.locator('#drawer .cr-nav-status'), '看板目录版本应报告一个失败').toHaveText('失败 1');
+});
+
+/**
+ * 场景：SC-44 同步 dev 遇到内容冲突后，可复制现场给 Agent。
+ * 输入：【命令】认领条目，模拟 Git 报告内容冲突，上报。【界面】打开详情，点击复制给 Agent。
+ * 预期：正常时没有此按钮；冲突时剪贴板包含条目、工作区、分支、文件、Git 输出和处理指引。
+ * 单号：REQ-20261125-005。
+ */
+test('SC-44 同步 dev 内容冲突可复制给 Agent', async function testCopyWorktreeMergeConflict(t) {
+  const a = i_item(1, { status: 'planned' });
+  const f = await i_openReqBoard(t, i_boardData({ items: [a], timerMock: true }));
+  const worktree = await f_claimWorktree(a.id);
+  assert.ok(worktree?.path, f_WORKTREE_HINT);
+  await f_openDeveloping(f, a.id);
+  const copy = f.page.getByRole('button', { name: '复制给 Agent', exact: true });
+  await expect(copy, '没有内容冲突时不应显示复制入口').toHaveCount(0);
+
+  const gitOutput = 'CONFLICT (content): Merge conflict in src/shared.js\nAutomatic merge failed; fix conflicts and then commit the result.\n';
+  const undo = mgr.command('git').t_inject({ subcommand: 'merge', exit: 1, stderr: gitOutput });
+  try {
+    const result = await f_mockAgent.run(['report', a.id, '--summary', '完成', '--by', f_OWNER]);
+    assert.notEqual(result.code, 0, '内容冲突应中止本轮上报');
+  } finally { undo(); }
+  await f.environment.timers.i_tickIntervals();
+  await expect(copy, '冲突后应显示复制入口').toBeVisible();
+  await copy.click();
+  await expect.poll(async () => {
+    const clipboard = await i_clipboard(f);
+    return [a.id, worktree.path, worktree.branch, 'dev', gitOutput.trim(), 'git status', '重新上报']
+      .every(part => clipboard.includes(part));
+  }, { message: '剪贴板应包含完整的冲突处理上下文' }).toBe(true);
+});
+
+
+/**
+ * 场景：SC-48 从工作区的用例文档复制讨论提示词。
+ * 输入：【命令】认领并在工作区创建看板目录没有的用例文档。【界面】打开测试用例，右键讨论。
+ * 预期：直接读到工作区文档，剪贴板指明工作区与实际 Markdown 文件。
+ * 单号：REQ-20261125-005。
+ */
+test('SC-48 讨论提示词包含工作区和用例文档路径', async function testDiscussionPromptPointsToWorktree(t) {
+  const a = i_item(1, { status: 'planned' });
+  const f = await i_openReqBoard(t, i_boardData({ items: [a], timerMock: true }));
+  const worktree = await f_claimWorktree(a.id);
+  assert.ok(worktree?.path, f_WORKTREE_HINT);
+  const file = f_itemDoc(worktree.path, a.id, 'test-cases.md');
+  liteFs.writeFileSync(file, '# 测试用例\n\n只在工作区里的讨论正文。\n');
+  await f_openDeveloping(f, a.id);
+  await f.page.locator(i_drawerTab('cases')).click();
+  const paragraph = f_docView(f).locator('p').filter({ hasText: '只在工作区里的讨论正文。' });
+  await expect(paragraph, '新建工作区文档应直接可见').toBeVisible();
+  await paragraph.click({ button: 'right' });
+  await f.page.getByRole('menuitem', { name: '💬 讨论', exact: true }).click();
+  await expect.poll(() => i_clipboard(f), { message: '提示词应带真实用例文档路径' }).toContain(file);
+  const prompt = await i_clipboard(f);
+  assert.ok(prompt.includes(`工作区：${worktree.path}`), '提示词应明确指定 Agent 的工作区');
+  assert.match(prompt, /写回该工作区/, '提示词应指明讨论结论的写入目标');
 });
