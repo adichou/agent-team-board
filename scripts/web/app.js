@@ -164,7 +164,7 @@ const FILE_VIEWER_FALLBACK_HINT = '<p class="muted">刷新前查看的文件已�
 const state = window.ATBActions?.app?.createState() || {};
 
 // REQ-20261125-005：详情抽屉头部下方的常驻提示条（SPEC-09 界面 A）。
-//   active         —— 显示工作区在途内容：说明 + 工作区路径（等宽可选中）+「复制」
+//   active         —— 显示工作区在途内容：说明 + 工作区路径（等宽可选中）+ 纯图标「复制完整路径」（BUG-20261126-004）
 //   merged-removed —— 查看期间工作区被合回删除：固定文案，切换按钮同时消失
 //   invalid        —— 目录存在但不再是有效工作区：提示 + 路径，仍可切回
 function f_wtNoticeHtml(it) {
@@ -182,7 +182,23 @@ function f_wtNoticeHtml(it) {
   }
   if (!w) return '';
   // 「ⓘ」独立成元素：外置翻译层按文本节点全文匹配，图标与文案粘连会导致整句不译
-  return `<div class="notice info wt-notice" data-wt-notice="active"><span aria-hidden="true">ⓘ</span> <span class="wt-notice-text">当前显示工作区里的在途内容，尚未合回 ${f_esc(w.targetBranch || 'dev')}</span><div class="wt-path mono small">${f_esc(String(w.path || ''))}</div><button type="button" class="btn small" data-copy-wt-notice title="复制完整路径">复制</button></div>`;
+  // BUG-20261126-004：路径与复制图标同排（.wt-path-row），图标紧贴路径，不再独占一行
+  return `<div class="notice info wt-notice" data-wt-notice="active"><span aria-hidden="true">ⓘ</span> <span class="wt-notice-text">当前显示工作区里的在途内容，尚未合回 ${f_esc(w.targetBranch || 'dev')}</span><div class="wt-path-row"><div class="wt-path mono small">${f_esc(String(w.path || ''))}</div>${f_wtCopyButtonHtml('notice')}</div></div>`;
+}
+
+// 私有：详情里可以展示路径的工作区（BUG-20261126-004）——目录有效且不在清理中才返回路径；
+// 已合回删除、目录失效、等待清理时返回 null，界面据此不显示路径和复制入口。
+function f_wtUsablePath(it) {
+  const w = it.worktree;
+  return w?.valid && w.state !== 'cleanup-pending' ? String(w.path || '') : null;
+}
+
+// 私有：工作区路径旁的复制入口（BUG-20261126-004）——紧凑纯图标，沿用 icon-btn 的外观与键盘
+// 焦点样式；可访问名称与悬停提示由 aria-label / title 承载（两个属性都会被外置翻译层译成英文）。
+// where：'notice' 为顶部提示条里的入口（data-copy-wt-notice），其余为基本信息里的入口（data-copy-wt）。
+function f_wtCopyButtonHtml(where) {
+  const marker = where === 'notice' ? 'data-copy-wt-notice' : 'data-copy-wt';
+  return `<button type="button" class="icon-btn wt-copy" ${marker} aria-label="复制完整路径" title="复制完整路径"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M2 11V2h9"/></svg></button>`;
 }
 
 // 切换 / 复制 / 重试的事件绑定（renderDrawer 装配后调用）。
@@ -2243,6 +2259,10 @@ function f_renderDrawer() {
     f_wtDrawerState.notice = available ? 'active' : null;
   }
   const wtViewing = f_wtDrawerState.source === 'worktree';
+  // BUG-20261126-004：有效工作区的完整路径只展示一处——顶部提示条（active）已显示路径时
+  // 基本信息不再重复；目录已删除、失效或等待清理时不占「工作区」字段，也不提供复制入口。
+  const wtInfoPath = f_wtUsablePath(it);
+  const wtPathAtTop = f_wtDrawerState.id === it.id && f_wtDrawerState.notice === 'active';
   f_applicationActions().app.normalizeDrawerTab(state.drawer.tab);
   const tab = state.drawer.tab;
   drawer.innerHTML = `
@@ -2273,7 +2293,7 @@ function f_renderDrawer() {
         ${it.parent ? `<div><label>归属</label><span class="link" data-goto="${f_esc(it.parent)}">${f_esc(it.parent)}</span></div>` : ''}
         ${!HIDDEN_VIEWS.has('oncall') && it.sourceDiscussion ? `<div><label>来源讨论</label><span class="link" data-goto-disc="${f_esc(it.sourceDiscussion.id)}" title="跳转到来源讨论详情">${f_esc(it.sourceDiscussion.id)}</span></div>` : ''}
         <div><label>认领者</label><span>${f_esc(it.owner || '—')}</span></div>
-        ${it.worktree ? `<div><label>工作区</label><span class="wt-path mono" data-wt-path title="${f_esc(String(it.worktree.path || ''))}">${f_esc(String(it.worktree.path || ''))}</span> <button type="button" class="icon-btn" data-copy-wt title="复制完整路径">复制</button></div>` : ''}
+        ${wtInfoPath && !wtPathAtTop ? `<div><label>工作区</label><div class="wt-path-row"><span class="wt-path mono" data-wt-path title="${f_esc(wtInfoPath)}">${f_esc(wtInfoPath)}</span>${f_wtCopyButtonHtml('info')}</div></div>` : ''}
         <div><label>创建</label><span>${f_fmtTime(it.createdAt)}</span></div>
         <div><label>更新</label><span>${f_fmtTime(it.updatedAt)}</span></div>
         ${it.lastReport ? `<div><label>最近报告</label><span>${f_fmtTime(it.lastReport.at)}${it.lastReport.coverage != null ? ` · ${it.lastReport.coverage}%` : ''}</span></div>` : ''}

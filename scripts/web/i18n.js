@@ -31,6 +31,8 @@ const EN = {
   "交回分析": "Return to analysis",
   "复制": "Copy",
   "已复制": "Copied",
+  // BUG-20261126-004：复制入口改纯图标后，写入失败的反馈「复制失败」补英文（同文案的其它复制场景一并生效）
+  "复制失败": "Copy failed",
   "重试": "Retry",
   "查看该条目独立工作区里的在途内容，尚未合回 dev": "View the in-progress content of this item's separate workspace; not merged into dev yet",
   "复制完整路径": "Copy the full path",

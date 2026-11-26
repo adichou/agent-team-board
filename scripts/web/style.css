@@ -4506,3 +4506,8 @@ dl.bld-beta-facts dd { margin: 0; }
 .wt-path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; user-select: text; }
 .doc-state { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; color: var(--muted, #6b7280); }
 .wt-retry::before { content: "⟳"; font-size: 14px; line-height: 1; }
+/* BUG-20261126-004 工作区路径旁的复制入口：紧凑纯图标，外观 / 悬停 / 键盘焦点沿用 .icon-btn；
+   .wt-path-row 让路径与图标同排（图标紧贴路径，长路径在路径块内换行，图标不另起一行） */
+.wt-path-row { display: flex; align-items: center; gap: 2px 4px; min-width: 0; }
+.wt-path-row .wt-path { min-width: 0; }
+.wt-copy { flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 4px; }
