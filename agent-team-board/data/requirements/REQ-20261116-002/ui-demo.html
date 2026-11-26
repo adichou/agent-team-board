@@ -24,6 +24,7 @@
     }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0; padding: 24px; background: var(--bg); color: var(--text);
     font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
@@ -35,10 +36,10 @@
   @media (max-width: 800px) { .cols { grid-template-columns: 1fr; } }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
   .card h2 { font-size: 15px; margin: 0 0 12px; }
-  /* 模拟条目抽屉：页签行 +「测试覆盖率」页签头部（生成按钮）+ 报告预览区 */
+  /* 从基本信息发起代码检视，报告在独立页签预览。 */
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
-  .tab { padding: 6px 12px; border-radius: 6px 6px 0 0; color: var(--muted); cursor: default; }
-  .tab.active { color: var(--text); font-weight: 600; border-bottom: 2px solid var(--accent); }
+  .tabs .tab { padding: 6px 12px; border-radius: 6px 6px 0 0; color: var(--muted); background: transparent; border: 1px solid transparent; }
+  .tabs .tab[aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom: 2px solid var(--accent); }
   .report-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
   .report-head .status { color: var(--muted); font-size: 13px; }
   button {
@@ -82,20 +83,28 @@
 <body>
 <header>
   <h1>REQ-20261116-002 界面演示 — 覆盖率页签状态机与真实规则源码归属</h1>
-  <p>页面布局与交互不变；变化只在报告数据的真实性来源。右侧对照「mock 输出回显」与「真实执行归属」。</p>
+  <p>用示例数据演示测试覆盖率页签。右侧可切换预置命令输出与真实规则归属的报告示例。</p>
 </header>
 <div class="cols">
   <main class="card">
-    <h2>条目抽屉 · 测试覆盖率页签（模拟）</h2>
-    <div class="tabs" role="tablist">
-      <span class="tab">基本信息</span><span class="tab">测试用例</span><span class="tab active">测试覆盖率</span><span class="tab">文档</span>
+    <h2>移除 lite-cmd-eslint 并迁移覆盖率归属夹具</h2>
+    <div class="tabs" role="tablist" aria-label="条目详情">
+      <button class="tab" id="infoTab" role="tab" aria-controls="infoPane" aria-selected="true">基本信息</button>
+      <button class="tab" id="reviewTab" role="tab" aria-controls="reviewPane" aria-selected="false">代码检视</button>
     </div>
-    <div class="report-head">
-      <button id="genBtn">生成覆盖率报告</button>
-      <span class="status" id="genStatus">尚未生成</span>
-      <span class="badge info" id="commitBadge" hidden>已生成并提交（留痕：coverage-report.md）</span>
-    </div>
-    <div id="reportArea"><div class="empty">尚未生成覆盖率报告</div></div>
+    <section id="infoPane" role="tabpanel" aria-labelledby="infoTab">
+      <p class="hint">状态　待测试</p>
+      <div class="report-head">
+        <button id="genBtn">代码检视</button>
+        <span class="status" id="genStatus" aria-live="polite">尚未生成</span>
+      </div>
+    </section>
+    <section id="reviewPane" role="tabpanel" aria-labelledby="reviewTab" hidden>
+      <h2>关键代码变更</h2>
+      <p class="hint" id="changes">尚未生成开发代码变更。</p>
+      <h2>测试用例覆盖率</h2>
+      <div id="reportArea" aria-busy="false"><div class="empty">尚未生成覆盖率报告</div><p class="hint">点击基本信息「代码检视」按钮运行引用的测试并生成报告。</p></div>
+    </section>
   </main>
   <aside class="card">
     <h2>对照与故障注入</h2>
@@ -119,13 +128,18 @@ const fixtureRel = 'scripts/tests/requirements/fixtures/coverage-rule.fixture.mj
 const reportArea = document.getElementById('reportArea');
 const genBtn = document.getElementById('genBtn');
 const genStatus = document.getElementById('genStatus');
-const commitBadge = document.getElementById('commitBadge');
+const infoTab = document.getElementById('infoTab');
+const reviewTab = document.getElementById('reviewTab');
+const infoPane = document.getElementById('infoPane');
+const reviewPane = document.getElementById('reviewPane');
+const changes = document.getElementById('changes');
 const rawOut = document.getElementById('rawOut');
 const attrNote = document.getElementById('attrNote');
 const failNext = document.getElementById('failNext');
+const srcMock = document.getElementById('srcMock');
+const srcReal = document.getElementById('srcReal');
 let source = 'real';
-let generated = false;
-let timer = null;
+let reportStatus = 'empty';
 
 const realRaw = [
   'TAP version 13', 'ok 1 - 覆盖率归属夹具真实配置加载执行', '# tests 1', '# pass 1',
@@ -152,13 +166,16 @@ const mockRaw = [
   '（mock：表里只有测试预置的字符串——没有任何真实规则模块行）',
 ].join('\n');
 
-function renderEmpty() {
-  reportArea.innerHTML = '<div class="empty">尚未生成覆盖率报告</div>';
-}
 function renderRunning() {
   reportArea.innerHTML = '<div class="empty"><span class="spinner"></span>生成中…（'
     + (source === 'real' ? '真实执行：官方 Linter + 看板真实配置 + atb-eslint-plugin 真实规则' : 'mock：回放预置的命令输出')
     + '）</div>';
+}
+function showReview(isReview) {
+  infoTab.setAttribute('aria-selected', String(!isReview));
+  reviewTab.setAttribute('aria-selected', String(isReview));
+  infoPane.hidden = isReview;
+  reviewPane.hidden = !isReview;
 }
 function renderReport(failed) {
   if (failed) {
@@ -181,7 +198,6 @@ function renderReport(failed) {
     + '<h3>标准错误输出</h3><pre>（无）</pre></div>';
 }
 function renderRaw(failed) {
-  if (!generated) { rawOut.textContent = '（尚未生成）'; attrNote.hidden = true; return; }
   if (failed) { rawOut.textContent = '（命令失败，无覆盖率表——诊断见报告「标准错误输出」）'; attrNote.hidden = true; return; }
   rawOut.textContent = source === 'real' ? realRaw : mockRaw;
   attrNote.hidden = false;
@@ -191,34 +207,46 @@ function renderRaw(failed) {
 }
 function setSource(next) {
   source = next;
-  document.getElementById('srcMock').setAttribute('aria-pressed', String(next === 'mock'));
-  document.getElementById('srcReal').setAttribute('aria-pressed', String(next === 'real'));
+  srcMock.setAttribute('aria-pressed', String(next === 'mock'));
+  srcReal.setAttribute('aria-pressed', String(next === 'real'));
   document.getElementById('srcHint').textContent = next === 'real'
     ? '真实执行：覆盖率命令经 lite-cmd-node 真实运行官方 Linter 夹具（真实配置 + 真实规则），V8 按真实源码路径归集规则模块。'
     : 'mock：测试钩子回放预置的命令输出——本单验收不认可该形态作为 TAB-07 的归属验证。';
-  if (generated) { renderReport(false); renderRaw(false); }
+  if (reportStatus === 'success') { renderReport(false); renderRaw(false); }
 }
-document.getElementById('srcMock').addEventListener('click', () => setSource('mock'));
-document.getElementById('srcReal').addEventListener('click', () => setSource('real'));
+srcMock.addEventListener('click', () => setSource('mock'));
+srcReal.addEventListener('click', () => setSource('real'));
+infoTab.addEventListener('click', () => showReview(false));
+reviewTab.addEventListener('click', () => showReview(true));
 genBtn.addEventListener('click', () => {
   if (genBtn.disabled) return;
   const willFail = failNext.checked;
   failNext.checked = false;
   genBtn.disabled = true;
-  genBtn.textContent = '生成中…';
-  genStatus.textContent = '生成中';
-  commitBadge.hidden = true;
+  failNext.disabled = true;
+  srcMock.disabled = true;
+  srcReal.disabled = true;
+  reportStatus = 'running';
+  reportArea.setAttribute('aria-busy', 'true');
+  genBtn.textContent = '检视中…';
+  genStatus.textContent = '正在运行引用的测试';
+  changes.textContent = '正在生成关键代码变更…';
+  rawOut.textContent = '（等待本次命令生成输出）';
+  attrNote.hidden = true;
   renderRunning();
-  clearTimeout(timer);
-  timer = setTimeout(() => {
-    generated = true;
+  setTimeout(() => {
+    reportStatus = willFail ? 'failure' : 'success';
     genBtn.disabled = false;
-    genBtn.textContent = '重新生成';
+    failNext.disabled = false;
+    srcMock.disabled = false;
+    srcReal.disabled = false;
+    reportArea.setAttribute('aria-busy', 'false');
+    genBtn.textContent = '代码检视';
     genStatus.textContent = willFail ? '生成完成（命令失败，诊断已保留）' : '已生成';
-    commitBadge.hidden = willFail;
-    commitBadge.textContent = willFail ? '失败结果已留痕（coverage-report.md）' : '已生成并提交（留痕：coverage-report.md）';
+    changes.textContent = '夹具新增未执行的探针，用于核对报告能否列出对应行号。';
     renderReport(willFail);
     renderRaw(willFail);
+    showReview(true);
   }, 1200);
 });
 </script>
