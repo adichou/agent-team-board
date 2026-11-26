@@ -11,7 +11,7 @@
 
 import fs from 'litenvi-node/lite-fs.mjs';
 import { i_verifyRefineTests } from './refine-verification.mjs';
-import { i_applyLitenviPrompt, i_litenviInstructions } from './litenvi-policy.mjs';
+import { i_applyLitenviPrompt, i_litenviEnabledFromManifest, i_litenviInstructions } from './litenvi-policy.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -47,12 +47,17 @@ import { i_closeAnalysisConfirm, i_declareAnalysisConfirm } from './confirm-stor
 import { i_waitingAnalyzeConfirm, i_confirmOf as confirmRecordOf } from './confirm-states.mjs';
 // BUG-20261125-001：领取时冻结工作区基线、done 核验通过后系统收纳分析产出（git-flow 不反向依赖本模块）
 import { i_commitRefineOutputs, i_workingTreeSnapshot } from './git-flow.mjs';
+// REQ-20261125-005 独立工作区：带工作区的条目在停放的工作区里重新分析——分析目录指向
+// 工作区、领取时由系统发放该条目的认领锁（回执释放）、done 核验按工作区口径且不向 dev 提交。
+import { i_ensureWorktreeForClaim, i_parkWorktree, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
 
 const f_REASON_MAX_CHARS = 200;   // fail reason / done summary 上限（与批次回执口径一致）
 const f_RECEIPT_MAX_BYTES = 2048; // 回执/check 协议载荷上限
 // REQ-20260922-004：AI 分析并行子代理上限（同时在途运行数）。固定值口径（README「待确认」默认）：
 // 不在设置「批量任务」分区提供配置项，人工确认后再议；codex 后台执行器不并行化（维持并发 1）。
 export const i_REFINE_PARALLEL_LIMIT = 3;
+// REQ-20261125-005：重新分析期间为条目发放的认领锁过期时间（与开发认领锁同口径 24h）。
+const f_REFINE_ITEM_LOCK_STALE_MS = 24 * 60 * 60 * 1000;
 // REQ-20260909-011：通用子代理模式标识 subagent（新建任务缺省）；zcode / codex 为存量值，
 // 直连显式传入仍合法（存量语义兼容）。提示词已通用化，不再按 Agent 差异化。
 const f_REFINE_MODES = ['zcode', 'codex', 'subagent'];
@@ -445,7 +450,7 @@ function f_buildRefinePrompt({ projectRoot, batchId = null, developer = null, ag
     'CLI 约定：atb 指 node 运行参数「CLI 入口」给出的命令（下同）。',
     '',
     '子代理流程（每项一个）：',
-    '1. 领取：atb refine next --by refine-<序号> --dir <项目根>',
+    '1. 领取：atb refine next --by refine-<序号> --dir <项目根>。若返回 worktree.path，在该目录读取代码、分析、修改用例和验证；条目文档用 itemDir，工作区失效时先恢复。',
     '   （返回条目、目录、缺失原因；返回 busy（在途已达 3，等待回执）或 stop 时按提示结束本轮，把提示返回主会话）',
     '   领取/回执命令在子代理会话内执行（工作目录用 --dir 指定）。',
     '2. 阅读条目现有说明与项目代码/文档，直接编辑条目目录下的 markdown 补全：',
@@ -928,17 +933,43 @@ export function i_nextRefineItem(dataDir, batchId, { owner = null } = {}) {
         f_skipRun(dataDir, batch, cand, `状态已变化（当前 ${st.status}），不再需要本批完善`);
         continue;
       }
+      // 可写测试代码的分析在领取时就取得条目工作区，开发复用同一现场。
+      const projectRoot = i_projectRootOfBoard(dataDir);
+      let wtRecord = i_readWorktree(dataDir, cand.id);
+      let worktreeDir = null;
+      if (wtRecord && !i_worktreeView(dataDir, cand.id)?.valid) {
+        f_skipRun(dataDir, batch, cand, '请先恢复原条目工作区，再重新领取分析');
+        continue;
+      }
+      if (wtRecord || i_litenviEnabledFromManifest(projectRoot)) {
+        const lockFile = path.join(dataDir, 'runtime', '.locks', `${cand.id}.lock`);
+        try {
+          i_acquireLock(lockFile, f_REFINE_ITEM_LOCK_STALE_MS, { owner: `refine:${owner}`, at: f_nowIso() });
+        } catch {
+          f_skipRun(dataDir, batch, cand, '该条目的认领锁被其他会话持有，暂不能分析');
+          continue;
+        }
+        try {
+          wtRecord ||= i_ensureWorktreeForClaim({ dataDir, projectRoot, itemId: cand.id });
+          if (wtRecord) worktreeDir = i_worktreeItemDirOf(projectRoot, wtRecord.path, dir);
+          else i_releaseLock(lockFile); // 非 Git 项目沿用原分析流程。
+        } catch (e) {
+          i_releaseLock(lockFile);
+          f_skipRun(dataDir, batch, cand, `创建分析工作区失败：${e.message}`);
+          continue;
+        }
+      }
       // BUG-20260908-011：文档指纹基线改在领取时冻结（派发该项、写运行前）——创建/吸收到领取
       // 之间的人工编辑（补充背景）不再作为出局门槛；done 回执「文档确有变更」核验沿用
       // cand.baseline，即以领取时点为准：领取后无论子代理还是人工再编辑都算「领取后变更」，
       // 领取后未做任何修改仍拒绝记完成（「基线一致不能记完成」语义不变）。
-      cand.baseline = f_docsFingerprint(dir);
+      cand.baseline = f_docsFingerprint(worktreeDir || dir);
       // BUG-20260908-013：领取落账继承批次执行 Agent（batch.agent 缺省回退 batch.mode，兼容旧批次），
       // 与 skipRun()/newCodexRefineRun() 口径一致，codex 批次不得误标 zcode
       // BUG-20261125-001：同时冻结领取时的工作区基线（与开发认领快照同构）——done 回执的系统收纳
       // 据此判断哪些测试与装配是本轮分析产出；读取失败不阻断领取（done 时如实回报未自动提交）。
       let reserveSnapshot = null;
-      try { reserveSnapshot = i_workingTreeSnapshot(i_projectRootOfBoard(dataDir)); } catch { reserveSnapshot = null; }
+      try { reserveSnapshot = i_workingTreeSnapshot(wtRecord?.path || i_projectRootOfBoard(dataDir)); } catch { reserveSnapshot = null; }
       const run = f_newRefineRun(dataDir, {
         batchId: batch.batchId,
         item: { id: cand.id, title: st.title },
@@ -947,6 +978,10 @@ export function i_nextRefineItem(dataDir, batchId, { owner = null } = {}) {
         phase: 'reserved',
         snapshot: reserveSnapshot,
       });
+      if (worktreeDir) {
+        run.worktree = { path: wtRecord.path, state: wtRecord.state || 'parked' };
+        f_saveRefineRun(dataDir, run);
+      }
       // REQ-20260922-004：多在途账本——activeRunIds 追加（存量字段缺失回退 currentRunId 单值），
       // currentRunId 指向最新领取（兼容字段：check.current / 全局简报单条展示）
       batch.activeRunIds = [...f_activeIdsOfBatch(batch), run.runId];
@@ -980,8 +1015,9 @@ export function i_nextRefineItem(dataDir, batchId, { owner = null } = {}) {
         type: cand.type,
         title: st.title,
         reasons: cand.reasons,
-        itemDir: dir,
-        docs: i_orderedDocs(dir),
+        itemDir: worktreeDir || dir,
+        docs: i_orderedDocs(worktreeDir || dir),
+        ...(worktreeDir ? { worktree: { path: wtRecord.path, state: wtRecord.state || 'parked' } } : {}),
         owner,
         ...(testingInstructions ? { testingInstructions } : {}),
         ...(continuation ? { continuation } : {}),
@@ -1174,8 +1210,17 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
     if ([...summary].length > f_REASON_MAX_CHARS) {
       throw new i_AtbError(`summary 超过 ${f_REASON_MAX_CHARS} 字，请精简（完整内容写进条目文档）`);
     }
-    const { dir, type: itemType } = i_resolveItemDir(dataDir, run.itemId);
-    const st = i_readStatus(dir);
+    let { dir, type: itemType } = i_resolveItemDir(dataDir, run.itemId);
+    // REQ-20261125-005：带工作区的条目，done 的全部核验（基线比对、UI 三查、lint 与红灯）
+    // 都按工作区里的条目目录口径（分析产出写在工作区，看板目录保持原样）。
+    if (run.worktree) {
+      const workspace = i_worktreeView(dataDir, run.itemId);
+      if (!workspace?.valid || workspace.path !== run.worktree.path) {
+        throw new i_AtbError('请恢复原条目工作区，再重试分析回执');
+      }
+      dir = i_worktreeItemDirOf(i_projectRootOfBoard(dataDir), run.worktree.path, dir);
+    }
+    const st = i_readStatus(i_resolveItemDir(dataDir, run.itemId).dir);
     // REQ-20260914-001 C15：有待人工确认的分析问题时不得记完成——文档已生成/部分分析
     // 完成不构成完成依据，必须先由人工作答确认（confirmed）后方可 done。
     const waitingConfirm = confirmRecordOf(dataDir, run.itemId);
@@ -1209,27 +1254,34 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
         '或改用 refine fail 登记原因',
       );
     }
-    const declaration = await i_verifyRefineTests({ root: i_projectRootOfBoard(dataDir), itemDir: dir, noRedTests, reason });
+    // REQ-20261125-005：带工作区的条目，核验（引用解析、lint、红灯）都在工作区里进行；
+    // 工作区的 node_modules 链接到看板目录那份，模块解析与 ESLint 可用。
+    const wtRun = run.worktree || null;
+    const verifyRoot = wtRun ? wtRun.path : i_projectRootOfBoard(dataDir);
+    const declaration = await i_verifyRefineTests({ root: verifyRoot, itemDir: dir, noRedTests, reason });
     // 私有流程：异步核验 / 系统提交期间若运行已结束或条目被人工移走，不得用旧快照覆盖新状态——
     // 核验后与系统提交的每个等待点之后都要复核（BUG-20261125-001：提交在途时被释放的运行，
     // 迟到结果不得复活为完成）。
     const stillOpen = () => {
       if (f_FINAL_REFINE_PHASES.has(f_getRefineRun(dataDir, runId).phase)) throw new i_AtbError(`运行 ${runId} 已收尾，不得重复回执`);
-      const latest = i_readStatus(dir).status;
+      // 状态永远读看板目录的 status（工作区里没有 runtime）——dir 可能已覆写为工作区条目目录
+      const latest = i_readStatus(i_resolveItemDir(dataDir, run.itemId).dir).status;
       if (!['accepted', 'planned'].includes(latest)) throw new i_AtbError(`条目状态已变为 ${latest}，不能完成完善`);
     };
     stillOpen();
     // BUG-20261125-001：核验通过后先由系统收纳本单分析产出（条目文档 doc 组、登记引用的测试及
     // 可达装配 test 组），提交完成才记完善成功与自动计划。归属冲突 / Git 失败在此抛错——运行保持
     // 未收尾、条目保持原状；人工处理后用原 RUN-ID 重试，已入库的组不重复提交。
-    const commit = await i_commitRefineOutputs({
-      dataDir,
-      projectRoot: i_projectRootOfBoard(dataDir),
-      itemId: run.itemId,
-      itemDir: dir,
-      snapshot: run.treeSnapshot,
-      guard: stillOpen,
-    });
+    const commit = wtRun
+      ? { status: 'skipped', commits: {}, leftOver: [], reason: 'worktree-deferred', reasonText: '带工作区的条目：分析产出留在工作区，待开发收口合回来源分支时一并提交（不向看板目录提交）' }
+      : await i_commitRefineOutputs({
+        dataDir,
+        projectRoot: i_projectRootOfBoard(dataDir),
+        itemId: run.itemId,
+        itemDir: dir,
+        snapshot: run.treeSnapshot,
+        guard: stillOpen,
+      });
     Object.assign(run, declaration);
     run.phase = 'done';
     run.summary = summary;
@@ -1271,8 +1323,14 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
   run.finishedAt = f_nowIso();
   f_saveRefineRun(dataDir, run);
 
-  // REQ-20260908-020：done 核验通过置「已完善」；fail 回置「未完善」（可被下一轮重新领取）
-  i_setRefineItemState(dataDir, run.itemId, result === 'done' ? 'refined' : 'unrefined', { runId });
+  // REQ-20260908-020：done 核验通过置「已完善」；fail 回置「未完善」（可被下一轮重新领取）。
+  // REQ-20261125-005：交回分析的工作区条目 fail 时按「可重新领取」标记（不带 runId，
+  // reacceptedForRerun 识别）——人工或下一轮 refine next 可立即重新分析。
+  if (result !== 'done' && run.worktree && run.worktree.path) {
+    i_setRefineItemState(dataDir, run.itemId, 'unrefined', { reaccepted: true });
+  } else {
+    i_setRefineItemState(dataDir, run.itemId, result === 'done' ? 'refined' : 'unrefined', { runId });
+  }
 
   // REQ-20260914-001：分析确认续跑后完成收尾——confirmed 记录随完成闭环（closed-done），
   // 队列此后才继续下一条（收尾本身不解除其他挂起）。
@@ -1290,6 +1348,8 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
     receipt.autoPlan = i_plan;
   }
 
+  // REQ-20261125-005：重新分析领取时系统发放的认领锁随回执释放（done / fail 同口径）
+  f_closeRefineWorkspace(dataDir, run, result === 'done' ? '分析完成，等待开发复用' : '分析未完成，保留现场');
   f_removeActiveRunId(batch, runId); // REQ-20260922-004：仅结算自身（currentRunId 等值时重指向剩余最新在途，其余在途不受影响）
   f_absorbNewRefineCandidates(dataDir, batch); // BUG-20260908-010：收尾判定前实时吸收，运行中新接受的单不得漏
   const state = f_refineBatchState(dataDir, batch);
@@ -1304,6 +1364,21 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
   return { ok: true, receipt };
 }
 
+// 私有：首次分析创建的工作区停放后供开发或分析续用，释放该轮写入锁。
+function f_closeRefineWorkspace(dataDir, run, reason) {
+  if (!run.worktree?.path) return;
+  try {
+    if (run.worktree.state === 'active') {
+      const parked = i_parkWorktree({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: run.itemId, reason });
+      if (!parked.ok) console.warn(`分析工作区未能停放，现场仍保留：${parked.error}`);
+    }
+  } catch (e) {
+    console.warn(`记录分析工作区停放失败：${e.message}`);
+  } finally {
+    i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${run.itemId}.lock`));
+  }
+}
+
 // 释放未回执的预留（认领冲突换单等）：interrupted 终态 + 释放互斥
 export function i_releaseRefineRun(dataDir, runId, { reason = '' } = {}) {
   const run = f_getRefineRun(dataDir, runId);
@@ -1314,7 +1389,15 @@ export function i_releaseRefineRun(dataDir, runId, { reason = '' } = {}) {
   run.reason = String(reason || '预留释放').slice(0, f_REASON_MAX_CHARS);
   run.finishedAt = f_nowIso();
   f_saveRefineRun(dataDir, run);
-  i_setRefineItemState(dataDir, run.itemId, 'unrefined', { runId }); // REQ-20260908-020：释放回置未完善
+  // REQ-20261125-005：释放重新分析时同步释放系统发放的认领锁；工作区保持停放（SPEC-06 异常）。
+  // 交回分析的条目按「可重新领取」标记（不带 runId），下一次 refine next 能立即重新领到。
+  const wtReleased = run.worktree && run.worktree.path;
+  if (wtReleased) {
+    f_closeRefineWorkspace(dataDir, run, '分析运行已释放，保留现场');
+    i_setRefineItemState(dataDir, run.itemId, 'unrefined', { reaccepted: true });
+  } else {
+    i_setRefineItemState(dataDir, run.itemId, 'unrefined', { runId }); // REQ-20260908-020：释放回置未完善
+  }
   const batch = i_getRefineBatch(dataDir, run.batchId);
   f_removeActiveRunId(batch, runId); // REQ-20260922-004：仅释放自身，其余在途不受影响
   f_absorbNewRefineCandidates(dataDir, batch); // BUG-20260908-010：收尾判定前实时吸收
@@ -1344,7 +1427,8 @@ export function i_abortRefineBatch(dataDir, batchId) {
     r.reason = '人工终止任务';
     r.finishedAt = f_nowIso();
     f_saveRefineRun(dataDir, r);
-    i_setRefineItemState(dataDir, r.itemId, 'unrefined', { runId: r.runId });
+    f_closeRefineWorkspace(dataDir, r, '分析任务已终止，保留现场');
+    i_setRefineItemState(dataDir, r.itemId, 'unrefined', r.worktree?.path ? { reaccepted: true } : { runId: r.runId });
   }
   const handled = new Set([...state.finalByItem.keys(), ...state.activeByItem.keys()]);
   // REQ-20260913-003：剩余项按实时口径出局（建轮不冻结——账本 candidates 可能为空，

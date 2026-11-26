@@ -3855,6 +3855,14 @@ dl.bld-beta-facts dd { margin: 0; }
 .confirm-classify.k-unknown { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 7%, var(--panel)); }
 .confirm-classify.k-unknown .cls-mark,
 .confirm-classify.k-unknown .cls-cause { color: var(--warn); }
+/* BUG-20261013-001 权限/身份类与残留锁（重试无效、需处置）：与原因未知同一红色警示配色，
+   和瞬时可重试的琥珀条在颜色上区分 */
+.confirm-classify.k-permission,
+.confirm-classify.k-stale-lock { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 7%, var(--panel)); }
+.confirm-classify.k-permission .cls-mark,
+.confirm-classify.k-permission .cls-cause,
+.confirm-classify.k-stale-lock .cls-mark,
+.confirm-classify.k-stale-lock .cls-cause { color: var(--warn); }
 .confirm-reason-full {
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -4429,3 +4437,72 @@ dl.bld-beta-facts dd { margin: 0; }
 .case-tips .case-tips-count.ok { color: var(--ok-text); font-weight: 600; }
 .case-tips .case-tips-count.mid { color: var(--inprogress); font-weight: 600; }
 .case-tips .case-tips-count.warn { color: var(--warn); font-weight: 600; }
+
+/* ---------- REQ-20261030-001 定时任务（任务模块页签 + 全局「定时测试结果」区） ---------- */
+/* 沿用既有深浅色主题变量与卡片/徽标风格：徽标对齐 .chip.batch-st 胶囊口径，警示色走 --warn，
+   通过/信息走 --ok / --info，辅注走 --muted；控件复用 .btn / .notice / .field-inline 既有样式。 */
+
+.cron-panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cron-toolbar { align-items: center; justify-content: space-between; gap: 10px; }
+.cron-project-line { margin: 0; font-size: 13px; }
+.cron-form { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.cron-form-fields { display: flex; flex-wrap: wrap; gap: 10px; }
+.cron-form-fields .field-inline { min-width: 220px; flex: 1 1 240px; }
+.cron-form-error { color: var(--warn); font-size: 12px; }
+.cron-task-list { display: flex; flex-direction: column; gap: 8px; }
+.cron-task { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.cron-task-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.cron-task-name { font-weight: 600; overflow-wrap: anywhere; }
+.cron-task-cron { font-size: 12px; color: var(--muted); }
+.cron-task-actions { gap: 8px; flex-wrap: wrap; }
+.cron-switch { width: 34px; height: 20px; border-radius: 999px; border: 1px solid var(--border); background: var(--border); position: relative; cursor: pointer; padding: 0; }
+.cron-switch::after { content: ''; position: absolute; top: 1px; left: 1px; width: 16px; height: 16px; border-radius: 50%; background: var(--panel); transition: left 0.15s ease; }
+.cron-switch[aria-checked="true"] { background: var(--ok-text); border-color: var(--ok-text); }
+.cron-switch[aria-checked="true"]::after { left: 15px; }
+.cron-defer-note { color: var(--warn); }
+.cron-badge { border-radius: 999px; padding: 2px 10px; font-size: 12px; background: var(--info-bg); color: var(--info-text); white-space: nowrap; }
+.cron-badge.ok { background: var(--ok-bg); color: var(--ok-text); }
+.cron-badge.fail { background: rgba(220, 38, 38, 0.12); color: var(--warn); }
+.cron-badge.aborted { background: var(--border); color: var(--muted); }
+.cron-badge.running { background: rgba(217, 119, 6, 0.14); color: var(--inprogress); }
+.cron-badge.defer { background: rgba(220, 38, 38, 0.12); color: var(--warn); }
+.cron-badge.muted { background: var(--border); color: var(--muted); }
+.cron-running-note { color: var(--inprogress); }
+.cron-run-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cron-results-region { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.cron-project { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); min-width: 0; }
+.cron-project-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cron-proj-name { font-weight: 600; overflow-wrap: anywhere; }
+.cron-defer-line { margin: 0; }
+.cron-summary-card { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
+.cron-summary-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.cron-counts { font-size: 13px; }
+.cron-history { display: flex; flex-direction: column; gap: 6px; }
+.cron-run-row { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cron-run-row-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.cron-run-row-actions { margin-left: auto; gap: 6px; }
+.cron-run-detail { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cron-run-output { margin: 0; padding: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; }
+/* 窄屏：历史行操作按钮不挤压前面的列（README 界面设计口径） */
+@media (max-width: 640px) {
+  .cron-run-row-main { flex-direction: column; align-items: flex-start; }
+  .cron-run-row-actions { margin-left: 0; }
+}
+
+/* 全局面板内的定时测试结果区（REQ-20261030-001）：与批量任务总览上下分栏，各自滚动 */
+#cronResultsRegion {
+  flex: 0 1 46%;
+  min-height: 120px;
+  overflow-y: auto;
+  margin: 0 16px 16px;
+  padding-top: 12px;
+}
+
+/* REQ-20261125-005 独立工作区：卡片标注、提示条、工作区路径与文档错误态（沿用既有 flag / notice 变量） */
+.wt-flag { cursor: pointer; }
+.flag.info-flag { background: var(--info-bg, rgba(59, 130, 246, 0.14)); color: var(--info-fg, #1d4ed8); border: 1px solid var(--info-border, rgba(59, 130, 246, 0.35)); }
+.wt-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 12px 0; }
+.wt-notice .wt-path { user-select: text; }
+.wt-path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; user-select: text; }
+.doc-state { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; color: var(--muted, #6b7280); }
+.wt-retry::before { content: "⟳"; font-size: 14px; line-height: 1; }

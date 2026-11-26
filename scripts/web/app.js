@@ -21,6 +21,7 @@ function f_applicationActions() {
     toast: (...args) => f_toast(...args),
     renderHolds: (...args) => f_renderHolds(...args),
     renderBatchDrawer: (...args) => f_renderBatchDrawer(...args),
+    refreshCronTasks: (...args) => f_refreshCronTasks(...args),
     renderProjScanBar: (...args) => f_renderProjScanBar(...args),
     renderProjPanelList: (...args) => f_renderProjPanelList(...args),
     projNotice: (...args) => f_projNotice(...args),
@@ -94,6 +95,7 @@ function f_applicationActions() {
     renderDrawer: (...args) => f_renderDrawer(...args),
     activateDrawerTab: (...args) => f_activateDrawerTab(...args),
     showDocPlaceholder: (...args) => f_showDocPlaceholder(...args),
+    showDocState: (...args) => f_showDocState(...args), // REQ-20261125-005：工作区文档错误态
     renderItemDoc: (...args) => f_renderItemDoc(...args),
     showUiDemoLoading: (...args) => f_showUiDemoLoading(...args), // REQ-20261107-003：演示内嵌三态视图
     showUiDemoFrame: (...args) => f_showUiDemoFrame(...args),
@@ -160,6 +162,88 @@ function f_testFlagHtml(it) {
 const FILE_VIEWER_FALLBACK_HINT = '<p class="muted">刷新前查看的文件已不存在；请从上方横幅选择其他文件。</p>';
 
 const state = window.ATBActions?.app?.createState() || {};
+
+// REQ-20261125-005：详情抽屉头部下方的常驻提示条（SPEC-09 界面 A）。
+//   active         —— 显示工作区在途内容：说明 + 工作区路径（等宽可选中）+「复制」
+//   merged-removed —— 查看期间工作区被合回删除：固定文案，切换按钮同时消失
+//   invalid        —— 目录存在但不再是有效工作区：提示 + 路径，仍可切回
+function f_wtNoticeHtml(it) {
+  if (it.worktree?.state === 'cleanup-pending') {
+    return `<div class="notice warn wt-notice"><span>已合回，清理待处理</span> <button type="button" class="btn small" data-wt-cleanup>重试清理</button><div>${f_esc(it.worktree.reason || '')}</div></div>`;
+  }
+  const notice = f_wtDrawerState.notice;
+  if (!notice || f_wtDrawerState.id !== it.id) return '';
+  const w = it.worktree;
+  if (notice === 'merged-removed') {
+    return `<div class="notice wt-notice" data-wt-notice="merged-removed">工作区已合回并删除，已切回看板目录</div>`;
+  }
+  if (notice === 'invalid') {
+    return `<div class="notice warn wt-notice" data-wt-notice="invalid">⚠ 工作区目录无效${w ? `<div class="wt-path mono small">${f_esc(String(w.path || ''))}</div>` : ''}</div>`;
+  }
+  if (!w) return '';
+  // 「ⓘ」独立成元素：外置翻译层按文本节点全文匹配，图标与文案粘连会导致整句不译
+  return `<div class="notice info wt-notice" data-wt-notice="active"><span aria-hidden="true">ⓘ</span> <span class="wt-notice-text">当前显示工作区里的在途内容，尚未合回 ${f_esc(w.targetBranch || 'dev')}</span><div class="wt-path mono small">${f_esc(String(w.path || ''))}</div><button type="button" class="btn small" data-copy-wt-notice title="复制完整路径">复制</button></div>`;
+}
+
+// 切换 / 复制 / 重试的事件绑定（renderDrawer 装配后调用）。
+function f_bindWorktreeWidgets(drawer, it) {
+  drawer.querySelector('[data-wt-cleanup]')?.addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try { await f_applicationActions().items.retryWorkspaceCleanup(it.id); }
+    finally { button.disabled = false; }
+  });
+  drawer.querySelector('[data-wt-switch]')?.addEventListener('click', () => {
+    const toWorktree = f_wtDrawerState.source !== 'worktree';
+    f_wtDrawerState.source = toWorktree ? 'worktree' : 'board';
+    f_wtDrawerState.notice = toWorktree ? (it.worktree?.valid ? 'active' : 'invalid') : null;
+    state.drawer.doc = null;
+    state.drawer.docCache = {};
+    f_renderDrawer();
+    f_activateDrawerTab(state.drawer.tab);
+  });
+  drawer.querySelector('[data-copy-wt-conflict]')?.addEventListener('click', async () => {
+    const { path, syncConflict: conflict } = it.worktree;
+    const prompt = [
+      `请处理 ${it.id} 的 Git 合并冲突。`,
+      `工作区：${path}`,
+      `合并方向：${conflict.source} → ${conflict.target}`,
+      `冲突文件：${conflict.files.join('、') || '请以 git status 为准'}`,
+      '',
+      'Git 输出：',
+      conflict.output,
+      '',
+      '请在该工作区运行 git status 核对现场，解决冲突并保留双方有效改动。重跑 lint 与关联用例，通过后重新上报。若业务取舍不明确，请列出分歧交人工决定。',
+    ].join('\n');
+    const ok = await f_copyPlain(prompt);
+    f_toast(ok ? '已复制' : '复制失败', !ok);
+  });
+  const copyPath = String(it.worktree?.path || '');
+  for (const btn of drawer.querySelectorAll('[data-copy-wt],[data-copy-wt-notice]')) {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const ok = await f_copyPlain(copyPath);
+      f_toast(ok ? '已复制' : '复制失败', !ok);
+    });
+  }
+}
+
+// 详情重载后的工作区联动（SPEC-09 异常）：查看期间工作区被合回删除 → 自动切回看板目录并提示；
+// 记录仍存在但目录已失效（valid=false）且正在查看时按目录无效提示。返回是否发生了切换（需重渲染）。
+function f_syncWorktreeOnDetail(it) {
+  if (f_wtDrawerState.id !== it.id) return false;
+  if (f_wtDrawerState.source === 'worktree' && (!it.worktree || (it.worktree.state === 'cleanup-pending' && !it.worktree.valid))) {
+    f_wtDrawerState.source = 'board';
+    f_wtDrawerState.notice = 'merged-removed';
+    return true;
+  }
+  return false;
+}
+
+// REQ-20261125-005 详情抽屉的工作区视图状态（SPEC-09）：id = 当前条目（换条目复位），
+// source = 数据源（board / worktree），notice = 提示条形态（active / merged-removed / invalid / null）。
+// 跨自动刷新保持（同一 id 重渲染不复位）；合回删除后在下次刷新时自动切回并提示。
+const f_wtDrawerState = { id: null, source: 'board', notice: null };
 
 function f_esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -853,6 +937,28 @@ function f_refineBadgeHtml(it, { clickable = true } = {}) {
   return `<button type="button" class="refine-badge ${m.cls}" ${clickable ? 'data-goto-refine' : 'disabled'} title="${f_esc(m.hint)}">${m.label}</button>`;
 }
 
+// REQ-20261125-005 卡片工作区标注（SPEC-10）：在途「独立工作区」（信息蓝）、停放「已停放」+ 原因
+//（开发中橙）、合回失败「合回失败」+ 原因（警示红）。原因过长截断，悬停 title 带完整原因与
+// 工作区路径；点击打开详情并直接切到工作区视图（SC-37）。没有工作区的条目不渲染（无占位）。
+function f_wtFlagHtml(it) {
+  const w = it.worktree;
+  if (!w) return '';
+  const idAttr = f_esc(it.id);
+  const hoverPath = `工作区路径：${String(w.path || '')}`;
+  if (w.state === 'parked') {
+    const reason = String(w.reason || '');
+    return `<span class="flag hold-flag wt-flag" data-wt-flag="${idAttr}" title="${f_esc(`已停放：${reason || '（无原因）'}；${hoverPath}`)}" data-wt-open="${idAttr}">已停放${reason ? ` · ${f_esc(f_shortOwner(reason))}` : ''}</span>`;
+  }
+  if (w.state === 'cleanup-pending') {
+    return `<span class="flag confirm-flag wt-flag" data-wt-flag="${idAttr}" title="${f_esc(w.reason || '')}">已合回，清理待处理</span>`;
+  }
+  if (w.state === 'merge-failed') {
+    const reason = String(w.reason || '');
+    return `<span class="flag confirm-flag wt-flag" data-wt-flag="${idAttr}" title="${f_esc(`合回失败：${reason || '（无原因）'}；${hoverPath}`)}" data-wt-open="${idAttr}">合回失败${reason ? ` · ${f_esc(f_shortOwner(reason))}` : ''}</span>`;
+  }
+  return `<span class="flag info-flag wt-flag" data-wt-flag="${idAttr}" title="${f_esc(`独立工作区；${hoverPath}`)}" data-wt-open="${idAttr}">独立工作区</span>`;
+}
+
 function f_reqRowEl(it) {
   const im = f_applicationActions().app.itemPresentation(it);
   const i_el = document.createElement('article');
@@ -871,6 +977,7 @@ function f_reqRowEl(it) {
       ${f_refineBadgeHtml(it)}
       ${f_commitBadgeHtml(it, { inline: true })} <!-- BUG-20260912-003：完成条目提交状态原位直显短提交号（无「已提交」徽标与折叠层） -->
       ${it.hold ? `<span class="flag hold-flag" title="待人工决策：${it.hold.unanswered} 项未答；到列表下方「待人工确认」区补决策并复工">⚠ 等人工决策</span>` : ''}
+      ${f_wtFlagHtml(it)} <!-- REQ-20261125-005：工作区状态标注（独立工作区 / 已停放 / 合回失败） -->
       ${im.confirmWaiting ? `<span class="flag confirm-flag" title="${im.confirmDevelop ? '自动提交不完整，队列已挂起' : '分析问题待人工确认，队列已挂起'}：${it.confirm.reason || ''}；到任务页「待人工确认」完成确认">⚠ ${im.confirmDevelop ? '待确认提交' : '待确认分析'}</span>` : ''}
       ${state.codexPending.byItem.has(it.id) ? '<span class="flag warn" title="模型配置待处理：点击行查看，或到设置模块的「模型与推理强度」处理">模型配置待处理</span>' : ''}
       <!-- BUG-20260910-007：四操作仅图标（⧉/✓/✎/🗑），动作与单号由 aria-label/title 提示，顺序与显隐规则不变 -->
@@ -936,6 +1043,14 @@ function f_reqRowEl(it) {
   f_bindCopyIdButtons(i_el);
   f_bindCommitWidgets(i_el); // BUG-20260910-014：提交号复制 / 徽标重试不冒泡打开详情
   i_el.addEventListener('click', () => f_applicationActions().app.openDrawer(it.id));
+  // REQ-20261125-005：点击工作区标注打开详情并直接切到工作区视图（SC-37）；不冒泡触发卡片默认打开
+  i_el.querySelector('[data-wt-open]')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    f_wtDrawerState.id = it.id;
+    f_wtDrawerState.source = 'worktree';
+    f_wtDrawerState.notice = 'active';
+    f_applicationActions().app.openDrawer(it.id);
+  });
   return i_el;
 }
 
@@ -1794,7 +1909,7 @@ function f_renderConfirmForm(d) {
         ${d.error.full ? `
           <details class="confirm-err-full"><summary>完整错误（点击展开 · 原始输出保留用于诊断）</summary><pre>${f_esc(d.error.full)}</pre></details>
           <div class="confirm-err-actions"><button type="button" class="btn small" id="confirmCopyErrBtn">复制完整错误</button><span class="muted small">摘要可折叠，全文可展开 / 复制</span></div>`
-  : '<p class="muted small">该错误在登记前已被截断且无原始日志可回溯：信息不足，不据此推断具体原因（不编造原因）。</p>'}
+  : '<p class="muted small">此记录只有上面的摘要，没有附加 Git 输出。</p>'}
       </div>` : '';
     const countsLine = `已提交：${d.committedCount} 组（补交 ${cm.supplementCount} 组）· ${window.ATBActions.confirms.confirmScopeText(d)}`
       + (cm.scopeUnknown ? '' : ' <span class="muted small">｜口径：与文件表 / 最近核验同源</span>');
@@ -2113,8 +2228,6 @@ function f_renderDrawer() {
   if (!it) return;
   const im = f_applicationActions().app.itemPresentation(it);
   f_closeDocCtxMenu(); // REQ-20260909-014：抽屉重渲染即收起右键菜单（菜单引用的 DOM 已重建）
-  f_applicationActions().app.normalizeDrawerTab(state.drawer.tab);
-  const tab = state.drawer.tab;
   const drawer = f_$('#drawer');
   // REQ-20261107-001 重建保位：提交状态轮询等会整抽屉重建——同条目重建时记录用户当前
   // 滚动位置并在重建后恢复，不把视图拽回顶部（页面跳动）；按条目判定（页签切换不经
@@ -2122,22 +2235,35 @@ function f_renderDrawer() {
   const prevBody = drawer.querySelector('.drawer-body');
   const restoreScroll = prevBody && f_renderDrawer.prevItemId === state.drawer.id ? prevBody.scrollTop : 0;
   f_renderDrawer.prevItemId = state.drawer.id;
+  // 新打开条目时优先看可用工作区；自动重绘保留用户选择。
+  if (f_wtDrawerState.id !== state.drawer.id) {
+    const available = it.worktree?.valid && it.worktree.state !== 'cleanup-pending';
+    f_wtDrawerState.id = state.drawer.id;
+    f_wtDrawerState.source = available ? 'worktree' : 'board';
+    f_wtDrawerState.notice = available ? 'active' : null;
+  }
+  const wtViewing = f_wtDrawerState.source === 'worktree';
+  f_applicationActions().app.normalizeDrawerTab(state.drawer.tab);
+  const tab = state.drawer.tab;
   drawer.innerHTML = `
     <header class="drawer-head">
       <div class="card-top">
         ${f_itemIdHtml(it.id)}
         <nav class="tabs drawer-tabs" role="tablist" aria-label="详情分页">
           <button type="button" class="tab drawer-tab${tab === 'info' ? ' active' : ''}" role="tab" aria-selected="${tab === 'info' ? 'true' : 'false'}" data-tab="info">${f_esc(window.ATBActions.items.DOC_LABEL.info)}</button>
-          ${window.ATBActions.items.drawerDocTabs(it).map((d) => `<button type="button" class="tab drawer-tab${tab === d ? ' active' : ''}" role="tab" aria-selected="${tab === d ? 'true' : 'false'}" data-tab="${f_esc(d)}">${f_esc(window.ATBActions.items.DOC_LABEL[d] || d)}</button>`).join('')}
+          ${window.ATBActions.items.drawerDocTabs(it, { worktree: wtViewing }).map((d) => `<button type="button" class="tab drawer-tab${tab === d ? ' active' : ''}" role="tab" aria-selected="${tab === d ? 'true' : 'false'}" data-tab="${f_esc(d)}">${f_esc(window.ATBActions.items.DOC_LABEL[d] || d)}</button>`).join('')}
           ${HIDDEN_VIEWS.has('oncall') ? '' : `<button type="button" class="tab drawer-tab${tab === 'disc' ? ' active' : ''}" role="tab" aria-selected="${tab === 'disc' ? 'true' : 'false'}" data-tab="disc">${f_esc(window.ATBActions.items.DOC_LABEL.disc)}</button>`}
         </nav>
         ${f_testFlagHtml(it)}
+        ${it.worktree && it.worktree.state !== 'cleanup-pending' ? `<button type="button" class="btn small" data-wt-switch title="查看该条目独立工作区里的在途内容，尚未合回 ${f_esc(it.worktree.targetBranch || 'dev')}">${wtViewing ? '切回看板目录' : '切换到工作区'}</button>` : ''}
         <button class="icon-btn" id="drawerClose" title="关闭" aria-label="关闭">✕</button>
       </div>
       <div class="drawer-title-row">
         <h2>${f_esc(it.title)}</h2>
         <div class="cr-toolbar-host" data-cr-toolbar-host="1"></div>
       </div>
+      ${f_wtNoticeHtml(it)}
+      ${it.worktree?.valid && it.worktree.syncConflict ? '<div class="notice warn wt-notice"><span>同步目标分支时遇到 Git 内容冲突</span> <button type="button" class="btn small" data-copy-wt-conflict>复制给 Agent</button></div>' : ''}
     </header>
     <div class="drawer-body">
       <section class="drawer-pane${tab === 'info' ? '' : ' hidden'}" data-pane="info" role="tabpanel" aria-label="基本信息">
@@ -2147,6 +2273,7 @@ function f_renderDrawer() {
         ${it.parent ? `<div><label>归属</label><span class="link" data-goto="${f_esc(it.parent)}">${f_esc(it.parent)}</span></div>` : ''}
         ${!HIDDEN_VIEWS.has('oncall') && it.sourceDiscussion ? `<div><label>来源讨论</label><span class="link" data-goto-disc="${f_esc(it.sourceDiscussion.id)}" title="跳转到来源讨论详情">${f_esc(it.sourceDiscussion.id)}</span></div>` : ''}
         <div><label>认领者</label><span>${f_esc(it.owner || '—')}</span></div>
+        ${it.worktree ? `<div><label>工作区</label><span class="wt-path mono" data-wt-path title="${f_esc(String(it.worktree.path || ''))}">${f_esc(String(it.worktree.path || ''))}</span> <button type="button" class="icon-btn" data-copy-wt title="复制完整路径">复制</button></div>` : ''}
         <div><label>创建</label><span>${f_fmtTime(it.createdAt)}</span></div>
         <div><label>更新</label><span>${f_fmtTime(it.updatedAt)}</span></div>
         ${it.lastReport ? `<div><label>最近报告</label><span>${f_fmtTime(it.lastReport.at)}${it.lastReport.coverage != null ? ` · ${it.lastReport.coverage}%` : ''}</span></div>` : ''}
@@ -2221,6 +2348,7 @@ function f_renderDrawer() {
     b.addEventListener('click', () => f_applicationActions().app.gotoRuns('refine'));
   }
   f_bindBatchSettings(drawer, it);
+  f_bindWorktreeWidgets(drawer, it); // REQ-20261125-005：切换 / 复制 / 重试
   // REQ-20261031-001：基本信息「代码检视」按钮——一键生成测试报告（开发代码变更 + 覆盖率），
   // 完成后切到「代码检视」页签（仅当仍停留本条目详情——生成耗时长，中途可能已切换条目）。
   // 忙态进 reportGenBusy 模块状态：生成期间主轮询（留痕提交 → 提交状态签名变化）会整体重建
@@ -2483,17 +2611,24 @@ function f_onDocCtxMenu(e) {
   if (selInfo) ref = selInfo; // 有选中：所选文字 + 对应源行（范围）
   else if (pointEl) ref = { start: Number(pointEl.dataset.docStart), end: Number(pointEl.dataset.docEnd), text: null }; // 无选中：落点块行范围
   if (!ref) return; // 落点未标注（占位/配对失准区）：放行原生
-  const path = window.ATBActions.items.docRefPath(state.project, state.drawer.id, name, state.drawer.item?.parent || null);
+  const item = state.drawer.item;
+  const items = window.ATBActions.items;
+  const filename = items.backingDocOf(name);
+  const worktree = item.worktree?.valid && item.worktree.state !== 'cleanup-pending' ? item.worktree.path : null;
+  const workspace = worktree ? { root: worktree, document: items.docRefPath(worktree, item.id, filename, item.parent) } : null;
+  const fromWorktree = f_wtDrawerState.source === 'worktree';
+  const path = fromWorktree && workspace ? workspace.document : items.docRefPath(state.project, item.id, filename, item.parent);
+
   e.preventDefault();
   f_openDocCtxMenu(e.clientX, e.clientY, {
     name,
     rangeLabel: ref.start === ref.end ? `第 ${ref.start} 行` : `第 ${ref.start}–${ref.end} 行`,
-    text: f_applicationActions().buildDocRef({ id: state.drawer.id, name, path, start: ref.start, end: ref.end, text: ref.text }),
+    text: f_applicationActions().buildDocRef({ id: item.id, name: filename, path, start: ref.start, end: ref.end, text: ref.text, workspace }),
   });
 }
 
 // 页内自绘手动复制引导（自绘原因同 uiConfirm：IAB 内同步 window.prompt 会冻结页面）
-function f_uiCopyBox(title, text) {
+function f_uiCopyBox(title, text, ariaLabel) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-wrap confirm-wrap';
   const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
@@ -2513,6 +2648,7 @@ function f_uiCopyBox(title, text) {
   area.rows = 8;
   area.readOnly = true;
   area.value = text;
+  if (ariaLabel) area.setAttribute('aria-label', ariaLabel); // 读屏与自动化定位（如定时结果手动复制框）
   area.style.cssText = 'width:100%;box-sizing:border-box;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical'; // 等宽便于核对行号
   box.appendChild(area);
   const foot = document.createElement('div');
@@ -2805,6 +2941,15 @@ function f_pendingQueueHtml(pending, { action = '待处理', q = '' } = {}) {
     </section>`;
 }
 
+// REQ-20261125-005 运行记录的「工作区」一格（SPEC-11）：状态标注（在途 / 已停放 / 合回失败 /
+// 已合回并删除）+ 悬停提示给完整路径；没有工作区信息的运行显示「—」。
+function f_wtRunCellHtml(r) {
+  const w = r.worktree;
+  if (!w || !w.path) return '<span class="muted small">—</span>';
+  const label = window.ATBActions.tasks.WORKTREE_STATE_LABEL[w.state] || (w.state || '—');
+  return `<span data-wt-run="${f_esc(r.runId)}" title="${f_esc(String(w.path || ''))}"><span class="chip rs-${f_esc(w.state || '')}">${f_esc(label)}</span></span>`;
+}
+
 function f_runAttemptsHtml(records, total, kind, q = '') {
   const { ql, all, shown, hidden, n, recent } = f_applicationActions().app.runAttemptsModel(records, total, q);
   const retryable = (r) => f_applicationActions().app.attemptPresentation(r).retryable;
@@ -2816,6 +2961,7 @@ function f_runAttemptsHtml(records, total, kind, q = '') {
         <span class="cid link" data-goto-item="${f_esc(r.itemId)}" role="button" title="查看条目">${f_esc(r.itemId)}</span>
         <span class="small rec-title" title="${f_esc(r.title || '')}">${f_esc(f_shortOwner(r.title || ''))}</span>
       </td>
+      <td>${f_wtRunCellHtml(r)}</td>
       <td>
         <span class="chip rs-${f_esc(r.result)}">${f_esc(window.ATBActions.tasks.ATTEMPT_RESULT_LABEL[r.result] || r.result)}</span>
         ${cancelledNote(r) ? `<div class="muted small" title="${f_esc(cancelledNote(r))}">${f_esc(cancelledNote(r))}</div>` : ''}
@@ -2835,8 +2981,8 @@ function f_runAttemptsHtml(records, total, kind, q = '') {
         <span class="muted small">最近 ${recent.length} 条 / 共 ${n} 条</span>
       </div>
       <div class="attempt-table-wrap"><table class="attempt-table">
-        <thead><tr><th>需求 / Bug</th><th>执行状态</th><th>次数</th><th>操作</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="4" class="muted small">${ql && all.length ? '没有匹配的处理记录，清空搜索恢复。' : '暂无执行记录'}</td></tr>`}</tbody>
+        <thead><tr><th>需求 / Bug</th><th>工作区</th><th>执行状态</th><th>次数</th><th>操作</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="5" class="muted small">${ql && all.length ? '没有匹配的处理记录，清空搜索恢复。' : '暂无执行记录'}</td></tr>`}</tbody>
       </table></div>
     </section>`;
 }
@@ -2988,6 +3134,7 @@ function f_renderGlobalView() {
       <p class="muted small global-note">数据随看板轮询自动刷新（2 秒）；「暂停 / 终止 / 删除」等操作请点击任务进入对应项目的任务模块执行。</p>
     </div>`;
   f_bindGlobalView(view);
+  f_renderCronRegion(); // 结果区容器在面板上常驻（index.html），此处用已缓存的聚合数据立即填充
 }
 
 function f_bindGlobalView(view) {
@@ -3069,17 +3216,20 @@ function f_renderBatchDrawer() {
         <button class="tab ${mode === 'develop' ? 'active' : ''}" data-bmode="develop">AI 开发</button>
         <button class="tab ${mode === 'summary' ? 'active' : ''}" data-bmode="summary">AI 总结</button>
         <button class="tab ${mode === 'translate' ? 'active' : ''}" data-bmode="translate">AI 翻译</button>
+        <button class="tab ${mode === 'cron' ? 'active' : ''}" data-bmode="cron">定时任务</button>
       </nav>
       <div class="ws-entry">${f_newSessionLinksHtml()}</div>
     </header>
       <div class="drawer-body">
         <div id="confirmArea" class="confirm-area hidden" role="region" aria-label="待人工确认" aria-live="polite"></div>
-        ${mode === 'refine' ? f_renderRefinePanel() : mode === 'summary' ? f_renderSummaryPanel() : mode === 'translate' ? f_renderTranslatePanel() : `${!state.batchData?.batch ? f_renderDevStartBar() : ''}${mode === 'codex' ? f_renderCodexPanel(q) : f_renderZcodeBatchPanel()}`}
+        ${f_cronRunBannerHtml()}
+        ${mode === 'cron' ? f_renderCronPanel() : mode === 'refine' ? f_renderRefinePanel() : mode === 'summary' ? f_renderSummaryPanel() : mode === 'translate' ? f_renderTranslatePanel() : `${!state.batchData?.batch ? f_renderDevStartBar() : ''}${mode === 'codex' ? f_renderCodexPanel(q) : f_renderZcodeBatchPanel()}`}
       </div>`;
   f_renderConfirmArea(); // REQ-20260914-001：任务页置顶「待人工确认」挂起卡片
   f_bindBatchDrawer();
   f_bindDevStart(drawer); // REQ-20260908-010：统一开发启动入口（执行 Agent zcode / codex，仅子代理模式）
   if (mode === 'codex') f_bindCodexPanel(drawer);
+  if (mode === 'cron') f_bindCronPanel(drawer); // REQ-20261030-001：定时任务面板交互绑定
 }
 
 /* ---------- REQ-20260906-024 模型与推理强度 ---------- */
@@ -3729,6 +3879,442 @@ function f_renderTranslatePanel() {
       </section>`;
 }
 
+/* ---------- REQ-20261030-001 定时任务（任务模块「定时任务」页签 + 全局「定时测试结果」区） ---------- */
+// 数据源：/api/cron-tasks（当前项目任务 + 运行中指示）与 /api/cron/global（跨项目结果聚合），
+// 经主轮询 f_refreshCronTasks 刷新（签名剪枝，无变化不重绘）；服务端受控执行，页面只做展示与操作。
+
+let cronTasksSig = '';       // 任务列表载荷签名（无变化不重绘面板）
+let cronGlobalSig = '';      // 全局聚合载荷签名（无变化不重绘结果区）
+let cronFormOpen = false;    // 新建 / 编辑表单显示态（保存成功或取消后关闭）
+let cronFormEditId = null;   // 编辑中的任务 id（null = 新建）
+let cronFormError = '';      // 表单校验错误（服务端 400 可读原因，即时显示、不清空已填内容）
+const cronExpanded = new Set(); // 已展开「查看输出」的历史运行 id
+
+// 界面显示口径「MM-DD HH:mm」（本地时区，README SPEC-03 时间字段口径）
+function f_cronPad(n) { return String(n).padStart(2, '0'); }
+function f_cronTime(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '—';
+  return `${f_cronPad(d.getMonth() + 1)}-${f_cronPad(d.getDate())} ${f_cronPad(d.getHours())}:${f_cronPad(d.getMinutes())}`;
+}
+// 账本时间为 ISO UTC；延后说明与复制文本同时给出 UTC 时刻，便于与账本 / 日志对读
+function f_cronUtcHm(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  return `${f_cronPad(d.getUTCHours())}:${f_cronPad(d.getUTCMinutes())}`;
+}
+function f_cronDuration(ms) {
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n < 0) return '—';
+  if (n < 1000) return `${n}ms`;
+  const s = Math.round(n / 1000);
+  if (s < 60) return `${s}s`;
+  return `${Math.floor(s / 60)}m${s % 60}s`;
+}
+function f_cronResultLabel(run) {
+  const map = { ok: '通过', failed: '失败', aborted: '已人工终止', running: '运行中' };
+  return map[run?.status] || run?.status || '—';
+}
+function f_cronBadge(run) {
+  const cls = { ok: 'ok', failed: 'fail', aborted: 'aborted', running: 'running' }[run?.status] || 'muted';
+  return `<span class="cron-badge ${cls}">${f_esc(f_cronResultLabel(run))}</span>`;
+}
+
+// AI 分析 / AI 开发面板顶部的「定时测试运行中」提示（SPEC-07 界面提示；仅这两个页签显示）
+function f_cronRunBannerHtml() {
+  const running = state.cronTasks && state.cronTasks.running;
+  const mode = state.batch.mode;
+  if (!running || (mode !== 'refine' && mode !== 'develop')) return '';
+  return `
+    <div class="notice warn cron-run-banner" role="status">
+      <span>定时测试运行中：${f_esc(running.taskName || '定时任务')}（${f_esc(f_cronTime(running.startedAt))} 开始）——领取暂缓，跑完后自动继续。状态：等待定时测试结束（跑完后自动继续领取）。</span>
+      <button type="button" class="btn danger" id="cronAbortTest">终止测试</button>
+    </div>`;
+}
+
+// 定时任务页签面板：项目行 + 新建入口 + 表单 + 任务列表（每行：名称 / cron / 启停 / 徽标 / 操作）
+function f_renderCronPanel() {
+  const data = state.cronTasks;
+  const head = `
+    <div class="dep-toolbar cron-toolbar">
+      <p class="cron-project-line muted small">项目 ${f_esc(state.project || '')}</p>
+      <button type="button" class="btn primary" id="cronCreate">新建定时任务</button>
+    </div>`;
+  const form = cronFormOpen ? f_cronFormHtml() : '';
+  if (!data) {
+    return `<section class="cron-panel">${head}${form}<p class="muted small">定时任务加载中…</p></section>`;
+  }
+  const tasks = data.tasks || [];
+  if (data.error) {
+    return `<section class="cron-panel">${head}${form}<div class="notice warn">定时任务读取失败：${f_esc(data.error)}（随轮询自动重试）</div></section>`;
+  }
+  const rows = tasks.map((t) => f_cronTaskRowHtml(t)).join('');
+  const list = tasks.length
+    ? `<div class="cron-task-list">${rows}</div>`
+    : '<div class="empty"><div class="empty-card"><h3>还没有定时任务</h3><p>定时任务按 cron 表达式（分 时 日 月 周）到点自动在服务端跑一遍 <code>npm test</code>（先 lint 再全部测试文件），结果在顶栏「全局」面板的「定时测试结果」区查看。点「新建定时任务」创建第一条。</p></div></div>';
+  const runningNote = data.running
+    ? `<p class="muted small cron-running-note">运行中：${f_esc(data.running.taskName || '定时任务')}（${f_esc(f_cronTime(data.running.startedAt))} 开始）。</p>`
+    : '';
+  return `<section class="cron-panel">
+    ${head}
+    ${form}
+    ${runningNote}
+    ${list}
+    <p class="muted small">任务类型固定为「跑自动化测试（npm test）」：先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，自动从失败结果里排除；第一版不接受自定义命令。</p>
+  </section>`;
+}
+
+// 新建 / 编辑表单（label 关联控件；校验失败在字段下方即时显示原因，不清空已填内容）
+function f_cronFormHtml() {
+  const editing = cronFormEditId ? (state.cronTasks?.tasks || []).find((t) => t.id === cronFormEditId) : null;
+  return `
+    <form class="cron-form" data-cron-form onsubmit="return false">
+      <div class="cron-form-fields">
+        <label class="field-inline">任务名称
+          <input id="cronFormName" type="text" autocomplete="off" value="${editing ? f_esc(editing.name || '') : ''}">
+        </label>
+        <label class="field-inline">cron 表达式
+          <input id="cronFormCron" type="text" autocomplete="off" placeholder="如 30 2 * * *（分 时 日 月 周）" value="${editing ? f_esc(editing.cron || '') : ''}">
+        </label>
+      </div>
+      <div class="cron-form-error" role="alert" ${cronFormError ? '' : 'hidden'}>${f_esc(cronFormError)}</div>
+      <div class="dep-toolbar">
+        <button type="button" class="btn primary" id="cronFormSave">保存</button>
+        <button type="button" class="btn" id="cronFormCancel">取消</button>
+      </div>
+      <p class="muted small">cron 表达式为五段式「分 时 日 月 周」，按看板服务所在机器的本地时区解释；如 <code>30 2 * * *</code> 表示每天 02:30。</p>
+    </form>`;
+}
+
+// 延后中的任务行说明（哪次到点未启动、在途来源、下次尝试与累计次数；已停用时整行不渲染）
+function f_cronDeferRowText(pr) {
+  const count = Number(pr?.count) || 1;
+  const times = count > 1 ? `，已延后 ${count} 次` : '';
+  return `到点未启动${times} · 在途：${pr?.reason || '存在在途任务'} · 下次尝试 ${f_cronTime(pr?.nextAttemptAt)}（UTC ${f_cronUtcHm(pr?.nextAttemptAt)}）`;
+}
+// 全局结果区的延后说明（README 界面设计口径：哪次到点、原因、下次尝试）
+function f_cronDeferLineText(d) {
+  return `${f_cronTime(d?.at)} 到点时被在途任务挡住，这次没有启动：${d?.reason || '存在在途任务'}；下次尝试 ${f_cronTime(d?.nextAttemptAt)}（UTC ${f_cronUtcHm(d?.nextAttemptAt)}）`;
+}
+
+function f_cronLastRunText(run) {
+  const parts = [`最近一次 ${f_cronTime(run?.triggerAt)}：${f_cronResultLabel(run)}`];
+  if (run?.testRan) parts.push(`${run.displayPass} 通过 / ${run.displayFail} 失败`);
+  if (run?.excludedCount) parts.push(`已排除 ${run.excludedCount} 条`);
+  parts.push(`耗时 ${f_cronDuration(run?.durationMs)}`);
+  return parts.join(' · ');
+}
+
+function f_cronTaskRowHtml(t) {
+  const running = !!(state.cronTasks?.running && state.cronTasks.running.taskId === t.id);
+  const badge = running
+    ? '<span class="cron-badge running">运行中</span>'
+    : t.pendingRetry
+      ? '<span class="cron-badge defer">已延后</span>'
+      : t.enabled === false
+        ? '<span class="cron-badge muted">已停用</span>'
+        : f_cronBadge(t.lastRun);
+  const deferNote = !running && t.pendingRetry ? `<div class="cron-defer-note muted small">${f_esc(f_cronDeferRowText(t.pendingRetry))}</div>` : '';
+  const lastRunNote = !running && !t.pendingRetry && t.lastRun
+    ? `<div class="cron-lastrun muted small">${f_esc(f_cronLastRunText(t.lastRun))}</div>`
+    : '';
+  return `
+    <div class="cron-task" data-task-id="${f_esc(t.id)}">
+      <div class="cron-task-main">
+        <span class="cron-task-name">${f_esc(t.name)}</span>
+        <code class="cron-task-cron">${f_esc(t.cron)}</code>
+        ${badge}
+      </div>
+      ${deferNote}
+      ${lastRunNote}
+      <div class="cron-task-actions dep-toolbar">
+        <button type="button" class="cron-switch" role="switch" aria-checked="${t.enabled !== false ? 'true' : 'false'}" aria-label="启停：${f_esc(t.name)}" data-cron-toggle="${f_esc(t.id)}"></button>
+        ${running ? `<button type="button" class="btn danger" data-cron-abort="${f_esc(t.id)}">终止</button>` : ''}
+        <button type="button" class="btn" data-cron-edit="${f_esc(t.id)}">编辑</button>
+        <button type="button" class="btn" data-cron-del="${f_esc(t.id)}">删除</button>
+      </div>
+    </div>`;
+}
+
+// 纯文本整理：结果摘要在前（项目 / 任务 / 触发时间 / 结果 / 耗时 / 计数 / 关联 Bug / 排除），
+// 输出明细在后（失败用例 / lint 错误 / 输出摘要）；延后说明随最近一次一起复制（README SPEC-05）
+function f_cronCopyRunText(root, run, deferLineText) {
+  const lines = [];
+  lines.push(`项目：${root}`);
+  lines.push(`任务：${run.taskName || ''}`);
+  lines.push(`触发时间：${f_cronTime(run.triggerAt)}`);
+  lines.push(`结果：${f_cronResultLabel(run)}`);
+  lines.push(`耗时：${f_cronDuration(run.durationMs)}`);
+  if (run.testRan) lines.push(`用例计数：${run.displayPass} 通过 / ${run.displayFail} 失败`);
+  if (run.excludedCount) lines.push(`已排除 ${run.excludedCount} 条未开发条目的预期红灯`);
+  if (run.bugIds && run.bugIds.length) lines.push(`关联 Bug：${run.bugIds.join('、')}`);
+  if (!run.lintOk) lines.push(`lint 失败：${run.lintError || ''}`);
+  if (!run.testRan && run.status !== 'aborted') lines.push('测试未运行');
+  if (run.rerunRounds) lines.push(`重跑：${run.rerunRounds} 轮`);
+  if (deferLineText) lines.push(`延后说明：${deferLineText}`);
+  lines.push('');
+  const kept = run.keptFailures || [];
+  if (kept.length) {
+    lines.push('失败用例：');
+    for (const n of kept) lines.push(`- ${n}`);
+    lines.push('');
+  }
+  lines.push('输出：');
+  lines.push(run.output || '（无输出摘要）');
+  return lines.join('\n');
+}
+
+// 复制结果与输出：剪贴板成功后按钮短暂显示「已复制」；浏览器拒绝时弹手动复制框（文本全选）
+async function f_cronCopyAction(text, btn) {
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    ok = true;
+  } catch { ok = false; }
+  if (ok) {
+    if (btn) {
+      const original = btn.textContent;
+      btn.textContent = '已复制';
+      setTimeout(() => { btn.textContent = original; }, 1200);
+    }
+  } else {
+    f_uiCopyBox('复制失败，请手动复制（已全选）', text, '待复制的测试结果与输出');
+  }
+}
+
+// 全局面板「定时测试结果」区：按项目分组（最近一次摘要卡 + 更早历史倒序 + 延后说明 + 复制）
+function f_renderCronRegion() {
+  const host = document.querySelector('#cronResultsRegion');
+  if (!host) return;
+  const data = state.cronGlobal;
+  if (!data) {
+    host.innerHTML = '<p class="muted small cron-region-loading">定时测试结果加载中…</p>';
+    return;
+  }
+  const projects = data.projects || [];
+  if (!projects.length) {
+    host.innerHTML = '<p class="muted small cron-region-empty">没有项目配置定时任务（到各项目任务模块「定时任务」页签创建）。</p>';
+    return;
+  }
+  host.innerHTML = projects.map((p) => f_cronProjectHtml(p)).join('');
+  f_bindCronRegion(host);
+}
+
+function f_cronProjectHtml(p) {
+  if (p.error) {
+    return `
+      <section class="cron-project" data-cron-project="${f_esc(p.root)}">
+        <header class="cron-project-head"><span class="cron-proj-name" title="${f_esc(p.root)}">${f_esc(p.name || '')}</span></header>
+        <div class="notice warn">读取失败：${f_esc(p.error || '未知原因')}（随轮询自动重试）</div>
+      </section>`;
+  }
+  const r = p.latest;
+  // 空态没有可复制的内容：不显示「复制结果与输出」按钮（README SPEC-05）
+  const copyBtn = r ? '<button type="button" class="btn" data-cron-copy-latest>复制结果与输出</button>' : '';
+  const deferLine = p.defer ? `<div class="notice warn cron-defer-line">${f_esc(f_cronDeferLineText(p.defer))}</div>` : '';
+  const card = r ? `
+    <div class="cron-summary-card" data-cron-latest="${f_esc(r.id)}">
+      <div class="cron-summary-head">
+        ${f_cronBadge(r)}
+        <span class="cron-task-name">${f_esc(r.taskName || '')}</span>
+        <span class="muted small">触发 ${f_esc(f_cronTime(r.triggerAt))} · 耗时 ${f_esc(f_cronDuration(r.durationMs))}</span>
+      </div>
+      ${r.testRan ? `<div class="cron-counts">${r.displayPass} 通过 / ${r.displayFail} 失败</div>` : ''}
+      ${r.excludedCount ? `<div class="muted small cron-excluded-note">已排除 ${r.excludedCount} 条未开发条目的预期红灯</div>` : ''}
+      ${r.bugIds && r.bugIds.length ? `<div class="muted small cron-bug-note">关联 Bug ${r.bugIds.length} 条：${f_esc(r.bugIds.join('、'))}</div>` : ''}
+      ${!r.lintOk ? `<div class="notice warn cron-lint-note">lint 失败：${f_esc(r.lintError || '')}，测试未运行</div>` : ''}
+      ${(r.keptFailures || []).length ? `<div class="muted small cron-kept-failures">保留失败：${r.keptFailures.map((n) => `<span class="cron-kept-failure">${f_esc(n)}</span>`).join('、')}</div>` : ''}
+      ${r.summary ? `<div class="muted small cron-run-summary-text">${f_esc(r.summary)}</div>` : ''}
+    </div>`
+    : '<div class="cron-empty-run"><p class="muted small">暂无运行记录</p></div>';
+  const history = (p.history || []).length
+    ? `<div class="cron-history">${p.history.map((run) => f_cronHistoryRowHtml(run)).join('')}</div>`
+    : (r ? '<p class="muted small cron-history-empty">没有更早的运行记录</p>' : '');
+  return `
+    <section class="cron-project" data-cron-project="${f_esc(p.root)}">
+      <header class="cron-project-head">
+        <span class="cron-proj-name" title="${f_esc(p.root)}">${f_esc(p.name || '')}</span>
+        ${copyBtn}
+      </header>
+      ${deferLine}
+      ${card}
+      ${history}
+    </section>`;
+}
+
+function f_cronHistoryRowHtml(run) {
+  const open = cronExpanded.has(run.id);
+  return `
+    <div class="cron-run-row" data-run-id="${f_esc(run.id)}">
+      <div class="cron-run-row-main">
+        <span class="cron-run-time">${f_esc(f_cronTime(run.triggerAt))}</span>
+        ${f_cronBadge(run)}
+        <span class="muted small">耗时 ${f_esc(f_cronDuration(run.durationMs))}</span>
+        <span class="cron-run-row-actions dep-toolbar">
+          <button type="button" class="btn" data-cron-expand="${f_esc(run.id)}">查看输出</button>
+          <button type="button" class="btn" data-cron-copy-run="${f_esc(run.id)}" aria-label="复制 ${f_esc(f_cronTime(run.triggerAt))} 这次运行的结果与输出">复制</button>
+        </span>
+      </div>
+      ${open ? `<div class="cron-run-detail">
+        ${run.summary ? `<div class="muted small">${f_esc(run.summary)}</div>` : ''}
+        ${(run.keptFailures || []).length ? `<div class="muted small cron-kept-failures">保留失败：${run.keptFailures.map((n) => f_esc(n)).join('、')}</div>` : ''}
+        ${run.excludedCount ? `<div class="muted small">已排除 ${run.excludedCount} 条未开发条目的预期红灯</div>` : ''}
+        <pre class="cron-run-output">${f_esc(run.output || '')}</pre>
+      </div>` : ''}
+    </div>`;
+}
+
+// 主轮询刷新口（board.mjs poll → application.mjs → 本函数）：任务页 / 全局面板在途时拉取；
+// 数据签名变化才重绘对应视图。定时测试由运行转结束（或反向）时重绘 AI 面板提示。
+async function f_refreshCronTasks() {
+  const wantTasks = state.view === 'runs';
+  const wantGlobal = !!state.global.open;
+  if (!wantTasks && !wantGlobal) return;
+  const acts = window.ATBActions.tasks;
+  const jobs = [];
+  if (wantTasks) jobs.push(acts.fetchCronTasks({ state }).then((d) => ({ kind: 'tasks', d })).catch((e) => ({ kind: 'tasks', error: e })));
+  if (wantGlobal) jobs.push(acts.fetchCronGlobal({ state }).then((d) => ({ kind: 'global', d })).catch((e) => ({ kind: 'global', error: e })));
+  const results = await Promise.all(jobs);
+  let tasksChanged = false;
+  for (const res of results) {
+    if (res.kind === 'tasks') {
+      const d = res.error ? { error: res.error.message } : res.d;
+      const sig = JSON.stringify(d);
+      if (sig !== cronTasksSig) {
+        cronTasksSig = sig;
+        state.cronTasks = d;
+        tasksChanged = true;
+      }
+    } else {
+      const d = res.error ? { error: res.error.message } : res.d;
+      const sig = JSON.stringify(d);
+      if (sig !== cronGlobalSig) {
+        cronGlobalSig = sig;
+        state.cronGlobal = d;
+        if (state.global.open) f_renderCronRegion();
+      }
+    }
+  }
+  if (tasksChanged && state.view === 'runs') f_renderBatchDrawer(); // 面板（含 AI 页签运行提示）随数据变化重绘
+}
+
+function f_bindCronPanel(drawer) {
+  const create = drawer.querySelector('#cronCreate');
+  if (create) create.addEventListener('click', () => { cronFormOpen = true; cronFormEditId = null; cronFormError = ''; f_renderBatchDrawer(); });
+  const cancel = drawer.querySelector('#cronFormCancel');
+  if (cancel) cancel.addEventListener('click', () => { cronFormOpen = false; cronFormEditId = null; cronFormError = ''; f_renderBatchDrawer(); });
+  const save = drawer.querySelector('#cronFormSave');
+  if (save) save.addEventListener('click', () => f_cronFormSave());
+  for (const i_el of drawer.querySelectorAll('[data-cron-toggle]')) {
+    i_el.addEventListener('click', async () => {
+      const t = (state.cronTasks?.tasks || []).find((x) => x.id === i_el.dataset.cronToggle);
+      if (!t) return;
+      try {
+        await window.ATBActions.tasks.updateCronTask({ state }, t.id, { enabled: t.enabled === false });
+        await f_refreshCronTasks({ force: true });
+      } catch (e) { f_toast(e.message, true); }
+    });
+  }
+  for (const i_el of drawer.querySelectorAll('[data-cron-edit]')) {
+    i_el.addEventListener('click', () => {
+      cronFormOpen = true;
+      cronFormEditId = i_el.dataset.cronEdit;
+      cronFormError = '';
+      f_renderBatchDrawer();
+    });
+  }
+  for (const i_el of drawer.querySelectorAll('[data-cron-del]')) {
+    i_el.addEventListener('click', async () => {
+      const t = (state.cronTasks?.tasks || []).find((x) => x.id === i_el.dataset.cronDel);
+      if (!t) return;
+      const ok = await f_uiConfirm({
+        title: `确认删除定时任务「${t.name}」？`,
+        message: '删除后不再触发；已产生的运行记录保留在账本里。',
+        confirmText: '删除',
+        cancelText: '取消',
+        danger: true,
+      });
+      if (!ok) return;
+      try {
+        await window.ATBActions.tasks.deleteCronTask({ state }, t.id);
+        await f_refreshCronTasks({ force: true });
+      } catch (e) { f_toast(e.message, true); }
+    });
+  }
+  for (const i_el of drawer.querySelectorAll('[data-cron-abort]')) {
+    i_el.addEventListener('click', () => f_cronAbortConfirm());
+  }
+}
+
+// 保存（新建 / 编辑）：失败在表单即时显示服务端可读原因，不关闭表单、不清空已填内容
+async function f_cronFormSave() {
+  const nameInput = document.querySelector('#cronFormName');
+  const cronInput = document.querySelector('#cronFormCron');
+  const name = nameInput ? nameInput.value.trim() : '';
+  const cron = cronInput ? cronInput.value.trim() : '';
+  try {
+    if (cronFormEditId) await window.ATBActions.tasks.updateCronTask({ state }, cronFormEditId, { name, cron });
+    else await window.ATBActions.tasks.createCronTask({ state }, { name, cron, enabled: true });
+    cronFormOpen = false;
+    cronFormEditId = null;
+    cronFormError = '';
+    await f_refreshCronTasks({ force: true });
+  } catch (e) {
+    cronFormError = e.message;
+    const errEl = document.querySelector('#runsView .cron-form-error');
+    if (errEl) { errEl.textContent = e.message; errEl.hidden = false; }
+    else f_renderBatchDrawer();
+  }
+}
+
+// 人工终止（SPEC-08）：终止前二次确认；确认后账本记「已人工终止」，等待中的任务即可开始
+async function f_cronAbortConfirm() {
+  const running = state.cronTasks?.running;
+  const ok = await f_uiConfirm({
+    title: '确认终止本次定时测试？',
+    message: `终止后本次运行记为「已人工终止」（${running ? running.taskName || '定时任务' : '定时任务'}），等待中的新任务即可开始。`,
+    confirmText: '终止',
+    cancelText: '取消',
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    if (running) await window.ATBActions.tasks.abortCronRun({ state }, running.taskId || running.runId);
+    await f_refreshCronTasks({ force: true });
+  } catch (e) { f_toast(e.message, true); }
+}
+
+function f_bindCronRegion(host) {
+  const project = (section) => section?.dataset.cronProject || '';
+  const latest = host.querySelector('[data-cron-copy-latest]');
+  if (latest) {
+    latest.addEventListener('click', () => {
+      const section = latest.closest('.cron-project');
+      const p = (state.cronGlobal?.projects || []).find((x) => x.root === project(section));
+      if (!p || !p.latest) return;
+      return f_cronCopyAction(f_cronCopyRunText(p.root, p.latest, p.defer ? f_cronDeferLineText(p.defer) : ''), latest);
+    });
+  }
+  for (const i_el of host.querySelectorAll('[data-cron-copy-run]')) {
+    i_el.addEventListener('click', () => {
+      const row = i_el.closest('[data-run-id]');
+      const section = i_el.closest('.cron-project');
+      const p = (state.cronGlobal?.projects || []).find((x) => x.root === project(section));
+      const run = (p?.history || []).find((x) => x.id === row?.dataset.runId);
+      if (!run) return;
+      return f_cronCopyAction(f_cronCopyRunText(p.root, run, ''), i_el);
+    });
+  }
+  for (const i_el of host.querySelectorAll('[data-cron-expand]')) {
+    i_el.addEventListener('click', () => {
+      const id = i_el.dataset.cronExpand;
+      if (cronExpanded.has(id)) cronExpanded.delete(id);
+      else cronExpanded.add(id);
+      f_renderCronRegion();
+    });
+  }
+}
+
 async function f_laneQuickCreate() {
   const quick = f_$('#laneQuickEntry');
   if (!quick) return;
@@ -3893,6 +4479,9 @@ function f_bindBatchDrawer() {
     return f_applicationActions().app.recopyRefinePrompt();
   });
   f_bindCommitWidgets(drawer);
+  // REQ-20261030-001：AI 分析 / AI 开发面板顶部的「终止测试」按钮（cron 运行提示横幅；两模式共用）
+  const cronAbortTest = drawer.querySelector('#cronAbortTest');
+  if (cronAbortTest) cronAbortTest.addEventListener('click', () => f_cronAbortConfirm());
   for (const i_el of drawer.querySelectorAll('[data-goto-item]')) {
     i_el.addEventListener('click', () => f_applicationActions().app.openDrawer(i_el.dataset.gotoItem));
   }
@@ -4404,6 +4993,14 @@ window.addEventListener('atb:goto-view', (e) => f_applicationActions().app.navig
 if (window.ATBActions) f_boot();
 else window.addEventListener('atb:actions-ready', f_boot, { once: true });
 
+// REQ-20261125-005：工作区视图助手暴露给 action 层（items.mjs 的 loadDoc 按数据源取文档、
+// refreshDrawer 检测合回删除自动切回）。atb:actions-ready 之后 window.ATBActions.app 可挂。
+window.addEventListener('atb:actions-ready', () => {
+  if (!window.ATBActions?.app) return;
+  window.ATBActions.app.wtDrawerSourceOf = (itemId) => (f_wtDrawerState.id === itemId && f_wtDrawerState.source === 'worktree' ? 'worktree' : null);
+  window.ATBActions.app.syncWorktreeOnDetail = (it) => f_syncWorktreeOnDetail(it);
+}, { once: true });
+
 
 function f_renderHoldQuestions(d) {
     const rows = d.questions.map((q) => `
@@ -4496,7 +5093,10 @@ function f_renderItemDoc(content, name) {
     if (name === 'cases') {
       // REQ-20261107-001：测试用例页签渲染后增强 code-ref 引用块（服务端按当前项目根解析方法源码；
       // 不写文档缓存——每次激活重新渲染重新读取，代码移位后仍定位当前方法）
-      globalThis.ATBCaseRef?.enhance(view, { project: state.project });
+      globalThis.ATBCaseRef?.enhance(view, {
+        project: state.project, itemId: state.drawer.id,
+        source: window.ATBActions.app.wtDrawerSourceOf?.(state.drawer.id),
+      });
       return;
     }
     f_applicationActions().app.cacheDrawerDocument(name, html); // REQ-20260909-006：缓存渲染结果，页签再次激活不重复请求
@@ -4506,6 +5106,22 @@ function f_prepareEditRead() { f_$('#editSave').disabled = true; }
 function f_fillEditForm(title, desc) { f_$('#eTitle').value = title; f_$('#eDesc').value = desc; f_$('#editSave').disabled = false; }
 function f_editReadError(message) { f_$('#editErrorText').textContent = `读取描述失败：${message}`; f_$('#editRetry').focus(); }
 function f_showDocPlaceholder() { f_$('#docView').innerHTML = '<p class="muted">选择上方文档查看</p>'; }
+
+// REQ-20261125-005：工作区文档读取的两种错误态（SPEC-09 异常）——missing（工作区中未找到）
+// 与 failed（读取失败），都带「重试」按钮；不拿看板目录的内容顶替。
+function f_showDocState(kind, detail = '') {
+  const view = f_$('#docView');
+  if (!view) return;
+  const text = kind === 'missing' ? '工作区中未找到' : '读取失败';
+  // 重试按钮不带文字（aria-label 提供可访问名）：状态元素的文本内容须与提示文案精确一致
+  // 重试按钮不含任何文本（图标走 CSS ::before，aria-label 提供可访问名）：状态元素的文本
+  // 内容须与提示文案精确一致（界面测试按全文断言）
+  view.innerHTML = `<div class="doc-state" data-doc-state="${kind}"><span>${text}</span>${detail ? `<span class="muted small">${f_esc(detail)}</span>` : ''}<button type="button" class="icon-btn wt-retry" data-retry aria-label="重试" title="重新读取工作区里的这份文档"></button></div>`;
+  // 错误态元素由本函数动态创建（装配期绑定落空），重试在创建时自绑
+  view.querySelector('[data-retry]')?.addEventListener('click', () => {
+    window.ATBActions.items.reloadDrawerDoc?.();
+  });
+}
 
 // REQ-20261107-003：界面演示内嵌三态视图（装载编排归 action，View 只渲染）。
 // iframe 沙箱无 allow-same-origin / allow-top-navigation——演示脚本运行在不透明源，拿不到
@@ -4944,7 +5560,7 @@ function f_focusProjPath() { f_$('#projPath').focus(); }
 function f_showConfirmReadError(text) { f_$('#confirmPanelErrorText').textContent = text; }
 
 function f_showDrawerLoading() { const drawer = f_$('#drawer'); drawer.classList.add('has-item'); drawer.classList.remove('hidden'); drawer.innerHTML = '<div class="drawer-empty muted">加载中…</div>'; f_$('#mask').classList.toggle('hidden', !f_drawerOverlayMode()); }
-function f_hideDrawer() { const drawer = f_$('#drawer'); if (!drawer) return; drawer.classList.remove('has-item'); f_renderDrawerEmpty(); f_$('#mask')?.classList.add('hidden'); }
+function f_hideDrawer() { f_wtDrawerState.id = null; const drawer = f_$('#drawer'); if (!drawer) return; drawer.classList.remove('has-item'); f_renderDrawerEmpty(); f_$('#mask')?.classList.add('hidden'); }
 function f_showEditPanel() { f_$('#editItemTitle').textContent = `编辑 ${editSide.id}`; f_$('#editScope').textContent = `仅待接受条目可改；保存后标题与条目文档首行同步，描述整体替换 README「${editSide.heading}」节。`; f_editMsg(''); f_setEditBusy(false); f_$('#editModalWrap').classList.remove('hidden'); }
 function f_hideEditPanel() { f_$('#editModalWrap').classList.add('hidden'); }
 function f_showHoldPanel() { f_$('#holdPanelTitle').textContent = `人工决策 · ${holdSide.id}`; f_holdPanelMsg(''); f_setHoldSaveBusy(false); f_$('#holdPanel').classList.remove('hidden'); }
@@ -5001,7 +5617,7 @@ function f_showModelError(text) { const i_el = f_$('#cxItemModelError'); if (i_e
 function f_paintRunLog(d) { const pre = document.querySelector('#cxLogPre'); if (!pre) return; pre.textContent = d.logData || ''; pre.scrollTop = pre.scrollHeight; const more = pre.parentElement.querySelector('.dep-foot')?.querySelector('#cxMoreLog'); if (more) more.style.display = d.logEof ? 'none' : ''; }
 function f_paintProbeBusy(busy) { const probe = f_$('#cxModelProbe'); if (probe) { probe.disabled = busy; probe.textContent = busy ? '验证中…（真实最小执行）' : '验证模型可达'; } }
 
-function f_showGlobalPanel() { f_$('#globalPanel').classList.remove('hidden'); f_$('#btnGlobal')?.setAttribute('aria-expanded', 'true'); f_$('#globalPanelClose')?.focus(); }
+function f_showGlobalPanel() { f_$('#globalPanel').classList.remove('hidden'); f_$('#btnGlobal')?.setAttribute('aria-expanded', 'true'); f_$('#globalPanelClose')?.focus(); f_refreshCronTasks(); } // REQ-20261030-001：面板打开即拉取定时测试结果（结果区随打开立即可见）
 function f_hideGlobalPanel(focus) { f_$('#globalPanel').classList.add('hidden'); f_$('#btnGlobal')?.setAttribute('aria-expanded', 'false'); if (focus) f_$('#btnGlobal')?.focus(); }
 
 function f_showDispatchBadge(r) { const badge = f_$('#cxPendingBadge'); if (badge) { badge.classList.toggle('hidden', !r.count); badge.textContent = `待处理 ${r.count}`; } }

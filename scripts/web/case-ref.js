@@ -80,9 +80,21 @@ function f_codeBlock(source, lang) {
 
 // ---------- 引用卡片 ----------
 
+// 私有：预览和执行使用同一份来源，切换数据源后由文档区重新装配。
+function f_caseQuery(opts) {
+  const q = new URLSearchParams({ project: opts.project || '' });
+  if (opts.source === 'worktree') {
+    q.set('source', 'worktree');
+    q.set('item', opts.itemId);
+  }
+  return q;
+}
+
 function f_buildCard(pre, lang, ref, opts, entries, onSettle) {
-  const project = opts.project || '';
-  const q = new URLSearchParams({ project, path: ref.path, method: ref.method, lang });
+  const q = f_caseQuery(opts);
+  q.set('path', ref.path);
+  q.set('method', ref.method);
+  q.set('lang', lang);
   const card = f_el('div', 'coderef');
   card.setAttribute('data-path', ref.path);
   card.setAttribute('data-method', ref.method);
@@ -133,7 +145,7 @@ function f_errorCardInner(message) {
 
 // 单用例运行请求：返回解析后的运行结果体；非 2xx 或网络异常按错误抛出。
 async function f_requestRun(ref, opts) {
-  const q = new URLSearchParams({ project: opts.project || '' });
+  const q = f_caseQuery(opts);
   const r = await fetch(`/api/testing/case-run?${q}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -166,7 +178,7 @@ function f_applyResult(entry, body, err) {
     card.removeAttribute('data-last-run');
     card.setAttribute('data-runall-result', 'passed');
     const ok = f_el('span', 'badge-ok', '✓');
-    ok.title = f_t99('当前用例已实际执行且通过');
+    ok.title = [f_t99('当前用例已实际执行且通过'), body.executionDir].filter(Boolean).join('\n');
     state.appendChild(ok);
     return;
   } else {
@@ -396,6 +408,7 @@ function f_openTips(card) {
   bodyEl.appendChild(f_kvRow(f_t99('文件路径'), card.getAttribute('data-path') || '', true));
   bodyEl.appendChild(f_kvRow(f_t99('方法'), card.getAttribute('data-method') || '', true));
   bodyEl.appendChild(f_kvRow(f_t99('实际用例名'), run.caseName || f_t99('（未知用例）'), false));
+  if (run.executionDir) bodyEl.appendChild(f_kvRow(f_t99('执行目录'), run.executionDir, true));
   bodyEl.appendChild(f_kvRow(f_t99('运行命令'), run.command || '—', true));
   const exitText = run.timedOut
     ? f_t99(`超时被强制结束（${run.durationMs || 0}ms）。`)

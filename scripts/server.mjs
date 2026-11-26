@@ -21,7 +21,8 @@ const { spawn, spawnSync } = liteChildProcess;
 // 返回虚拟根——本服务经 lite-cmd-node 进程内执行时，默认项目的启动目录播种落在假根世界。
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
-import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
+import { i_retryWorktreeCleanup, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
+import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
 import { i_abortBatch, i_batchBrief, i_batchSummary, i_batchTerminalReason, i_blockedCountAtCreate, i_candidateItems, i_continueRun, i_createBatch, i_deleteBatch, i_depBlocked, i_dependenciesOf, i_effectiveCandidates, i_getBatch, i_latestBatch, i_listRuns, i_pauseBatch, i_queueHeadBatch, i_readPolicies, i_resumeAfterConfirm, i_retryRun, i_setDependencies, i_unfinishedBatches } from './lib/batch.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadItemModelSelection, i_loadSettings, i_readLog, i_runDir, i_saveItemModelSelection, i_saveSettings } from './lib/dispatch-store.mjs';
@@ -69,6 +70,8 @@ import { i_handleCaseApiRoutes } from './lib/case-routes.mjs';
 import { i_handleDemoEmbedApiRoutes } from './lib/demo-embed-routes.mjs';
 import { i_detectWorkspaceApps } from './lib/dispatch.mjs';
 import { i_createScheduler, i_createHub, i_detectCli, i_probeCliVersion,  } from './lib/scheduler.mjs';
+// REQ-20261030-001 定时任务能力：任务 CRUD / 到期触发 / 执行账本 / 延后与终止（服务端受控执行）
+import { i_abortCronRun, i_createCronTask, i_cronGlobalView, i_cronTasksView, i_deleteCronTask, i_ensureCronLoop, i_readTaskConfig, i_updateCronTask } from './lib/cron-tasks.mjs';
 import { i_startCodexExec, i_classifyFailure } from './lib/codex-adapter.mjs';
 import { i_checkCodexEnvironment } from './lib/codex-preflight.mjs';
 import {
@@ -3356,6 +3359,42 @@ function f_startConfirmTask({ dataDir, root, itemId, action, params }) {
 // interrupted 并在确认记录留痕；归属实例仍存活的任务不得误伤（BUG-20261023-001，含历史
 // 无归属记录的兼容口径）。恢复原语与冲突路径共用：lib/confirm-recovery.mjs。
 
+// ---------- REQ-20261030-001 定时任务 API（任务 CRUD / 列表视图 / 人工终止） ----------
+// 校验失败返回 4xx 并带可读原因（AtbError → 400）；GET 只读不启动到期循环（避免只读浏览
+// 即拉起后台执行）；创建/编辑等变更入口 ensure 循环——任务经 API 落地后到期检查即在跑。
+async function f_handleCronApi(req, res, u, pathname, root, dataDir) {
+  if (req.method === 'GET' && pathname === '/api/cron-tasks') {
+    return f_sendJson(res, 200, { ...i_cronTasksView(dataDir), project: root });
+  }
+  if (req.method === 'POST' && pathname === '/api/cron-tasks') {
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    const task = i_createCronTask(dataDir, { name: body.name, cron: body.cron, enabled: body.enabled });
+    return f_sendJson(res, 201, { ok: true, task });
+  }
+  const cronTaskMatch = pathname.match(/^\/api\/cron-tasks\/([^/]+)(\/abort)?$/);
+  if (cronTaskMatch) {
+    const id = decodeURIComponent(cronTaskMatch[1]);
+    if (req.method === 'PUT') {
+      const body = JSON.parse((await f_readBody(req)) || '{}');
+      const patch = {};
+      if (body.name !== undefined) patch.name = body.name;
+      if (body.cron !== undefined) patch.cron = body.cron;
+      if (body.enabled !== undefined) patch.enabled = body.enabled === true;
+      const task = i_updateCronTask(dataDir, id, patch);
+      return f_sendJson(res, 200, { ok: true, task });
+    }
+    if (req.method === 'DELETE') {
+      i_deleteCronTask(dataDir, id);
+      return f_sendJson(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && cronTaskMatch[2] === '/abort') {
+      const r = i_abortCronRun(dataDir);
+      return f_sendJson(res, r.ok ? 200 : 409, r);
+    }
+  }
+  return f_sendJson(res, 404, { error: `未知接口：${req.method} ${pathname}` });
+}
+
 async function f_handleApi(req, res, u, pathname) {
   // ---- 与项目无关 ----
   if (req.method === 'GET' && pathname === '/api/health') {
@@ -3423,6 +3462,18 @@ async function f_handleApi(req, res, u, pathname) {
   //（aborted）——已结束/已终止不出现，收尾后下一轮轮询自然移出；单项目读盘失败只影响该项目行。
   if (req.method === 'GET' && pathname === '/api/batch/global') {
     return f_sendJson(res, 200, { ok: true, projects: f_aggregateGlobalTasks() });
+  }
+
+  // ---------- REQ-20261030-001 定时测试结果全局聚合（跨项目只读，与 ?project= 无关）：
+  // 只列出配置了定时任务的项目；每项目给最近一次运行展示面、更早历史（倒序）与最近一次
+  // 到点被延后的说明输入。单项目读盘失败只影响该项目行（error 字段），不拖垮整体。
+  if (req.method === 'GET' && pathname === '/api/cron/global') {
+    const projects = f_loadRegistry().projects.map((p) => {
+      const dir = i_dataDirFrom(p);
+      if (!dir) return { root: p, name: f_shortProjectDirName(p), taskCount: 0 };
+      return { ...i_cronGlobalView([{ root: p, dataDir: dir, name: f_shortProjectDirName(p) }])[0] };
+    }).filter((x) => x && (x.taskCount > 0 || x.error));
+    return f_sendJson(res, 200, { ok: true, projects });
   }
 
   // ---------- REQ-20260910-005 项目管理（初始化 / 导入 / 移出） ----------
@@ -4290,6 +4341,15 @@ async function f_handleApi(req, res, u, pathname) {
     return f_sendJson(res, 404, { error: `未知接口：${req.method} ${pathname}` });
   }
 
+  // ---------- REQ-20261030-001 定时任务：任务 CRUD / 运行视图 / 人工终止 ----------
+  // 变更入口（POST/PUT/DELETE/abort）ensure 到期循环：任务落地后触发检查即在服务端运行；
+  // GET 只读不 ensure（打开页面浏览不拉起后台执行）。
+  if (pathname === '/api/cron-tasks' || pathname.startsWith('/api/cron-tasks/')) {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    if (req.method !== 'GET') i_ensureCronLoop({ projectRoot: root, dataDir });
+    return f_handleCronApi(req, res, u, pathname, root, dataDir);
+  }
+
   if (req.method === 'POST' && pathname === '/api/new') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const body = JSON.parse((await f_readBody(req)) || '{}');
@@ -4397,6 +4457,14 @@ async function f_handleApi(req, res, u, pathname) {
       return f_sendJson(res, 200, st);
     }
 
+  const cleanupMatch = pathname.match(/^\/api\/item\/([^/]+)\/worktree-cleanup$/);
+  if (cleanupMatch && req.method === 'POST') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const id = decodeURIComponent(cleanupMatch[1]);
+    i_resolveItemDir(dataDir, id);
+    return f_sendJson(res, 200, i_retryWorktreeCleanup({ dataDir, projectRoot: root, itemId: id }));
+  }
+
   const itemMatch = pathname.match(/^\/api\/item\/([^/]+)$/);
   // REQ-20260908-003：删除待接受条目（仅 submitted；目录整体移除。跨站防护已在 /api/* 入口统一生效）
   // REQ-20260923-004：删除即留痕——CLI 与网页端同口径同步提交被删目录的删除差异
@@ -4463,6 +4531,27 @@ async function f_handleApi(req, res, u, pathname) {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(docMatch[1]);
     const name = decodeURIComponent(docMatch[2]);
+    // REQ-20261125-005：?source=worktree 读工作区里的条目文档（详情抽屉「切换到工作区」）。
+    // 只读工作区里该条目目录下的白名单 .md；工作区不存在 / 失效 / 文档缺失分别报错，
+    // 前端据此显示「工作区中未找到」或「读取失败」，不拿看板目录的内容顶替（SPEC-09）。
+    const source = u.searchParams.get('source');
+    if (source === 'worktree') {
+      const wt = i_worktreeView(dataDir, id);
+      if (!wt || !wt.valid) {
+        f_sendJson(res, 409, { error: `工作区目录无效：${wt ? wt.path : '无工作区记录'}` });
+        return;
+      }
+      if (!/^\w[\w.-]*\.md$/.test(name)) throw new i_AtbError('只能读取条目目录下的 .md 文档');
+      const { dir } = i_resolveItemDir(dataDir, id);
+      const wtItemDir = i_worktreeItemDirOf(i_projectRootOfBoard(dataDir), wt.path, dir);
+      const file = path.join(wtItemDir, name);
+      if (!(file + path.sep).startsWith(wtItemDir + path.sep) || !fs.existsSync(file)) {
+        f_sendJson(res, 404, { error: `工作区中未找到：${name}` });
+        return;
+      }
+      f_sendJson(res, 200, { id, name, content: fs.readFileSync(file, 'utf8'), mtime: i_readDocMtime(dataDir, id, name), source: 'worktree' });
+      return;
+    }
     return f_sendJson(res, 200, { id, name, content: i_readDoc(dataDir, id, name), mtime: i_readDocMtime(dataDir, id, name) });
   }
 
@@ -4565,6 +4654,14 @@ function f_onListening() {
   // 服务重启恢复：对注册表各项目核对 Codex 自动派发账本/锁/进程/上报（不自动重派，默认等待人工）
   for (const p of f_loadRegistry().projects) {
     try { f_schedulerFor(p); } catch (e) { console.error(`  派发恢复核对失败（${p}）：${e.message}`); }
+    // REQ-20261030-001 定时任务恢复：已有定时任务的项目重启后即恢复到期检查（错过触发点按
+    // 账本留痕跳过不补跑，语义在 cron-tasks 模块内）；未配置任务或未初始化的项目静默跳过
+    try {
+      const dd = i_dataDirFrom(p);
+      if (dd && i_readTaskConfig(dd).tasks.some((t) => t && t.enabled !== false)) {
+        i_ensureCronLoop({ projectRoot: p, dataDir: dd });
+      }
+    } catch (e) { console.error(`  定时任务恢复失败（${p}）：${e.message}`); }
     // BUG-20260915-008：核验/确认异步任务的恢复核对——遗留 running 标记 interrupted 并留痕；
     // BUG-20261023-001：恢复前核对任务归属实例是否仍存活（pid + 启动时间），共享注册表的
     // 其他实例（含测试服务）启动时不得把存活实例的任务误判为「服务重启中断」。

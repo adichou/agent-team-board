@@ -7,8 +7,10 @@
 // 与 blocked/failed 回执正交：worker 声明后仍按既有协议交 blocked 回执，历史语义零改动。
 
 import {
-  i_AtbError, i_resolveItemDir, i_readStatus, i_actor, i_resumeItemToPlanned,
+  i_AtbError, i_resolveItemDir, i_readStatus, i_actor, i_resumeItemToPlanned, i_projectRootOfBoard,
 } from './core.mjs';
+// REQ-20261125-005：声明待人工决策停放工作区（worktree 只依赖 core-base，无循环）
+import { i_parkWorktree } from './worktree.mjs';
 import {
   i_readHolds, i_holdOf, i_activeHoldOf, i_unansweredCount, i_unansweredIds,
   i_saveHoldRecord, i_archiveHoldRecord, i_renderDecisionsDoc,
@@ -70,6 +72,15 @@ export function i_declareHold(dataDir, itemId, { questions = [], reason = '', ru
   };
   i_saveHoldRecord(dataDir, itemId, rec);
   i_renderDecisionsDoc(dataDir, itemId, st.title);
+  // REQ-20261125-005：声明待人工决策即停放工作区（SPEC-04 手工流程的停放）——改动提交到
+  // 书签分支、工作区目录保留，等决策复工后继续。停放失败不阻断声明（现场仍在磁盘上），
+  // 原因记入工作区记录，由 CLI / 详情如实呈现。
+  try {
+    i_parkWorktree({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId, reason: reason || '待人工决策' });
+  } catch (e) {
+    // park 内部永不抛错；此处兜底防意外形态阻断声明——记录不吞
+    console.warn(`待人工决策停放工作区失败（不阻断声明）：${e.message}`);
+  }
   return i_saveHoldRecord(dataDir, itemId, rec);
 }
 

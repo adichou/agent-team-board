@@ -22,6 +22,10 @@
    - 成功：`$ATB report <itemId> --coverage <N> --framework <框架> --summary "<要点>" --by <同上> --run <runId>`，
      然后 `$ATB run receipt <runId> --result reported --report-ref test-report.md`。
    - 阻塞（依赖/信息缺失，可继续其他项）：`$ATB run receipt <runId> --result blocked --reason "<短句>"`。
+   - 交回分析（REQ-20261125-005，怀疑已确认的用例本身写错）：`$ATB run receipt <runId> --result returned --reason "<怀疑哪个用例、为什么，≤200 字>"`。
+     条目会退回「已接受」重新走 AI 分析，工作区停放保留现场。重新分析按 refine next 返回的 worktree.path 阅读代码、修订用例和验证，文档使用 itemDir。工作区失效时先恢复；不要改用 blocked/failed 代替。
+   - git 项目认领后，本单改动只写在认领输出给出的「工作区：<路径>」目录里（`atb show <ID> --json` 的 `worktree.path`）；
+     看板目录保持干净。收口（reported 回执）由系统把工作区改动合回该条目认领时的来源分支；受阻/失败/交回分析时系统自动停放工作区。
    - **需人工决策的阻塞**（REQ-20260911-007，范围/口径确认、方案取舍、账号或真机操作、排除项批准等）：
      先 `$ATB hold declare <itemId> (--question "决策问题")… [--reason "短句"] [--run <runId>] --by <同上>`
      声明并附问题清单，再交 blocked 回执（`--reason "待人工决策（已声明）"`）。人工在 Status Board

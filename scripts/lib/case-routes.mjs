@@ -16,6 +16,7 @@ import { i_resolveCaseRef } from './case-source.mjs';
 import { i_runCase } from './case-run.mjs';
 import { i_runCoverage } from './case-coverage.mjs';
 import { i_runDevChanges } from './case-dev-changes.mjs';
+import { i_worktreeView } from './worktree.mjs';
 
 const f_REGISTRY_PATH = () => process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
 
@@ -54,11 +55,24 @@ function f_resolveProject(u) {
   return fs.realpathSync(raw);
 }
 
+// 私有：用例预览与执行共用数据源。工作区只按已注册项目和条目记录解析。
+function f_resolveCaseRoot(u) {
+  const root = f_resolveProject(u);
+  if (u.searchParams.get('source') !== 'worktree') return root;
+  const dataDir = i_dataDirFrom(root);
+  if (!dataDir) throw new Error('项目尚未初始化看板数据目录');
+  const itemId = u.searchParams.get('item');
+  i_resolveItemDir(dataDir, itemId);
+  const worktree = i_worktreeView(dataDir, itemId);
+  if (!worktree?.valid) throw new Error('工作区目录无效');
+  return fs.realpathSync(worktree.path);
+}
+
 export async function i_handleCaseApiRoutes(req, res, u, pathname) {
   if (pathname !== '/api/testing/case-source' && pathname !== '/api/testing/case-run' && pathname !== '/api/testing/case-coverage' && pathname !== '/api/testing/case-report') return false;
   try {
     if (req.method === 'GET' && pathname === '/api/testing/case-source') {
-      const root = f_resolveProject(u);
+      const root = f_resolveCaseRoot(u);
       const rel = u.searchParams.get('path');
       const method = u.searchParams.get('method');
       const lang = u.searchParams.get('lang');
@@ -75,7 +89,7 @@ export async function i_handleCaseApiRoutes(req, res, u, pathname) {
       return true;
     }
     if (req.method === 'POST' && pathname === '/api/testing/case-run') {
-      const root = f_resolveProject(u);
+      const root = f_resolveCaseRoot(u);
       const body = await f_readJsonBody(req);
       if (!body || typeof body.path !== 'string' || !body.path || typeof body.method !== 'string' || !body.method) {
         f_sendJson(res, 400, { error: '缺少 path/method 参数' });
@@ -86,7 +100,7 @@ export async function i_handleCaseApiRoutes(req, res, u, pathname) {
         f_sendJson(res, 400, { error: result.error, phase: result.phase });
         return true;
       }
-      f_sendJson(res, 200, result);
+      f_sendJson(res, 200, { ...result, executionDir: root });
       return true;
     }
     if (req.method === 'POST' && pathname === '/api/testing/case-coverage') {

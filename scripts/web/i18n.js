@@ -9,6 +9,32 @@
 
 // ---------- 英文词典（静态精确：键 = 中文原文全文） ----------
 const EN = {
+  // REQ-20261125-005 独立工作区：切换按钮 / 提示条 / 卡片标注 / 基本信息格 / 运行记录一格
+  "复制给 Agent": "Copy for Agent",
+  "同步目标分支时遇到 Git 内容冲突": "Git reported a content conflict while merging the target branch",
+  "切换到工作区": "Switch to workspace",
+  "切回看板目录": "Back to board folder",
+  "当前显示工作区里的在途内容，尚未合回 dev": "Showing in-progress content from the workspace; not merged into dev yet",
+  "工作区已合回并删除，已切回看板目录": "Workspace merged and removed; switched back to the board folder",
+  "工作区中未找到": "Not found in workspace",
+  "读取失败": "Failed to load",
+  "工作区目录无效": "Invalid workspace folder",
+  "独立工作区": "Separate workspace",
+  "已停放": "Parked",
+  "已合回，清理待处理": "Merged; cleanup pending",
+  "重试清理": "Retry cleanup",
+  "工作区和临时分支已清理": "Workspace and temporary branches removed",
+  "合回失败": "Merge failed",
+  "工作区": "Workspace",
+  "在途": "In progress",
+  "已合回并删除": "Merged and removed",
+  "交回分析": "Return to analysis",
+  "复制": "Copy",
+  "已复制": "Copied",
+  "重试": "Retry",
+  "查看该条目独立工作区里的在途内容，尚未合回 dev": "View the in-progress content of this item's separate workspace; not merged into dev yet",
+  "复制完整路径": "Copy the full path",
+  "重新读取工作区里的这份文档": "Re-read this document from the workspace",
   // REQ-20261031-001 测试报告（覆盖率页签升级）：两块结构 + 基本信息生成按钮
   "代码检视": "Code review",
   "检视中…": "Reviewing…",
@@ -759,7 +785,8 @@ const EN = {
   '完整错误（点击展开 · 原始输出保留用于诊断）': 'Full error (click to expand · raw output kept for diagnosis)',
   '已复制完整 Git 错误（原始输出保留用于诊断）': 'Full Git error copied (raw output kept for diagnosis)',
   '复制失败：浏览器未授予剪贴板权限（可手动选中展开区复制）': 'Copy failed: no clipboard permission (select the expanded text and copy manually)',
-  '该错误在登记前已被截断且无原始日志可回溯：信息不足，不据此推断具体原因（不编造原因）。': 'The error was truncated before registration and no raw log survives: information is insufficient — no cause is inferred (none is fabricated).',
+  '此记录只有上面的摘要，没有附加 Git 输出。': 'This record contains the summary above and no additional Git output.',
+  '执行目录': 'Execution directory',
   '（无摘要）': '(no summary)',
   '无待提交文件：全部路径已入库。核验口径与计数一致。': 'No files to commit: all paths are in the repository. Verification and counts share the same basis.',
   '待提交：待核对（无法扫描工作区，不显示误导性 0）': 'To commit: to be determined (worktree not scannable; no misleading 0 shown)',
@@ -1863,6 +1890,8 @@ Object.assign(EN, EN_CLI);
 
 // ---------- 英文词典（动态：键中 ◇ = 插值占位，编译为 ^…(.+?)…$ 锚定正则） ----------
 const EN_DYNAMIC = {
+  '当前显示工作区里的在途内容，尚未合回 ◇': 'Showing in-progress content from the workspace; not merged into $1 yet',
+  '查看该条目独立工作区里的在途内容，尚未合回 ◇': "View the in-progress content of this item's separate workspace; not merged into $1 yet",
   // REQ-20261107-001 测试用例引用块：服务端错误插值 / 运行退出结果插值
   '引用错误：无法解析方法源码（◇）。': 'Code-ref error: cannot resolve method source ($1).',
   '超时被强制结束（◇ms）。': 'Forcibly terminated after timeout ($1).',

@@ -4,7 +4,7 @@ function f_createApplicationActions(ports) {
     state, projPanel, editSide, holdSide, confirmSide,
     homepageSettings, releaseTargetSettings, VIEWS, HIDDEN_VIEWS, HIDDEN_VIEW_LABEL,
     TASK_PANES, syncAcceptance, syncPlan, syncImpl, toast,
-    renderHolds, renderBatchDrawer, renderProjScanBar, renderProjPanelList, projNotice,
+    renderHolds, renderBatchDrawer, refreshCronTasks, renderProjScanBar, renderProjPanelList, projNotice,
     shortProject, renderProjectSel, updateSearchPlaceholder, syncProjectUrl, initFileBoard,
     renderSettingsView, renderBoard, closeDocCtxMenu, renderDrawerEmpty, setEditBusy,
     restoreEditFocus, renderConfirmForm, setConfirmPanelView, showProjTarget, focusProjPath,
@@ -20,6 +20,7 @@ function f_createApplicationActions(ports) {
     setQuickEntryBusy, closeModal, setNewFormBusy, prepareEditRead, setEditView,
     fillEditForm, editReadError, renderDrawer, activateDrawerTab, showDocPlaceholder,
     renderItemDoc, showUiDemoLoading, showUiDemoFrame, showUiDemoFailed, focusEditTitle, editMsg, openEditPanel, readEditInput,
+    showDocState, // REQ-20261125-005：工作区文档错误态（缺文档 / 读取失败）
     beginConfirmContinue, collectAnalysisAnswers, confirmPanelMsg, endConfirmContinue, renderConfirmResumeCard,
     readConfirmNote, setConfirmButtonsDisabled, restoreSearchInput, restoreGlobalSearchInput, clearSearchInput,
     markConnection, readSearchQuery, refreshReqDiscussions, renderSearchHits, setSearchLoading,
@@ -116,6 +117,7 @@ function f_createApplicationActions(ports) {
       uiCopyBox,
       showProjPanel,
       rememberNavigation,
+      retryWorkspaceCleanup: (...args) => itemInteractionActions().retryWorkspaceCleanup(...args),
       loadDoc: (...args) => itemInteractionActions().loadDoc(...args),
       loadHomepageSettings: (...args) => settingsInteractionActions().loadHomepageSettings(...args),
       loadReleaseTargetSettings: (...args) => settingsInteractionActions().loadReleaseTargetSettings(...args),
@@ -203,6 +205,7 @@ function f_createApplicationActions(ports) {
       activateDrawerTab,
       showDocPlaceholder,
       renderItemDoc,
+      showDocState,
       showUiDemoLoading,
       showUiDemoFrame,
       showUiDemoFailed,
@@ -268,6 +271,7 @@ function f_createApplicationActions(ports) {
       refreshCodexPending: (...args) => appActions().refreshCodexPending(...args),
       refreshCommitStatus: (...args) => refreshCommitStatus(...args),
       refreshGlobal: (...args) => taskInteractionActions().refreshGlobal(...args),
+      refreshCronTasks: (...args) => refreshCronTasks(...args),
       refreshHolds: (...args) => refreshHolds(...args),
       refreshReqDiscussions,
       refreshSummary: (...args) => appActions().refreshSummary(...args),
@@ -315,7 +319,12 @@ function f_createApplicationActions(ports) {
     return { state, renderHolds };
   }
   function commitComponents() {
-    return { state, renderBoard, renderDrawer };
+    return { state, renderBoard, renderDrawer: () => {
+      renderDrawer();
+      // 提交状态刷新会重建抽屉，需要重新加载当前文档。
+      const { doc, tab } = state.drawer;
+      if (doc && doc === tab) return itemInteractionActions().loadDoc(doc, false);
+    } };
   }
   function batchComponents() {
     return {
@@ -396,8 +405,8 @@ function f_createApplicationActions(ports) {
     // 批量委托 action：资格过滤（完善中单被服务端拦截计失败）/ 失败保留勾选全在 action
     return window.ATBActions.items.rejectToSubmittedItems(batchComponents(), ids);
   }
-  function i_buildDocRef({ id, name, path, start, end, text }) {
-    return window.ATBActions.items.buildDocRef({ id, name, path, start, end, text });
+  function i_buildDocRef({ id, name, path, start, end, text, workspace }) {
+    return window.ATBActions.items.buildDocRef({ id, name, path, start, end, text, workspace });
   }
   function i_shotValidate(name, size) {
     return window.ATBActions.items.shotValidate(name, size, appActions().shotDraft().shots.length);

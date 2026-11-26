@@ -258,8 +258,10 @@ function f_editItemContent(components, id, payload, project) {
 
 // 文档读取：仅条目目录白名单文档（服务端守卫）；返回文档载荷。
 // project 可选：同上（编辑侧栏预读他项目条目 README）。
-function f_loadItemDoc(components, id, name, project) {
-  return i_fetchApi(`/api/item/${encodeURIComponent(id)}/doc/${encodeURIComponent(name)}`, {}, project ?? components.state.project);
+function f_loadItemDoc(components, id, name, project, source = null) {
+  // REQ-20261125-005：source=worktree 读工作区里的条目文档（详情抽屉「切换到工作区」）
+  const suffix = source ? `?source=${encodeURIComponent(source)}` : '';
+  return i_fetchApi(`/api/item/${encodeURIComponent(id)}/doc/${encodeURIComponent(name)}${suffix}`, {}, project ?? components.state.project);
 }
 
 // REQ-20261031-001：测试报告一键生成（基本信息「代码检视」按钮）——服务端先出开发代码变更
@@ -506,13 +508,18 @@ function f_docRefPath(projectRoot, itemId, name, parent = null) {
 // REQ-20260914-004 追加「讨论要求」：改文件同轮同步 commit、message 含单号+问题摘要+回答摘要、
 // 回显本轮 commit log 与 commit 号（约定层面，看板不校验执行结果）；
 // BUG-20260914-019 末尾恰追加一个换行：用户粘贴后光标已在新行，随后输入的问题与提示词明确分行
-function f_buildDocRef({ id, name, path, start, end, text }) {
+function f_buildDocRef({ id, name, path, start, end, text, workspace }) {
   const lines = [
     '【文档讨论引用】',
     `${id} / ${name} ${start === end ? `第 ${start} 行` : `第 ${start}–${end} 行`}`,
     `文档：${path}`,
   ];
+  if (workspace) lines.push(`工作区：${workspace.root}`, `工作区文档：${workspace.document}`);
   if (text != null && text !== '') lines.push('原文：', text);
+  if (workspace) {
+    lines.push('', '【讨论要求】以该工作区里的代码和文档为准。若上方引用来自看板目录，先在工作区文档核对对应段落；确认后的修改写回该工作区，由条目流程统一停放或收口。');
+    return lines.join('\n') + '\n';
+  }
   lines.push(
     '',
     '【讨论要求】请在本轮及后续讨论中遵守：',
@@ -751,9 +758,10 @@ function f_backingDocOf(tab) {
 //「说明」之后；licenses.md 插「设计」之后。cases/coverage 为固定结构化页签（REQ-20261007-001）。
 // test-report.md（收口生成的测试报告文档）不设页签：条目详情不再展示，旧快照深链经
 // drawerTabValid 失效回落「基本信息」。
-function f_drawerDocTabs(it) {
+function f_drawerDocTabs(it, { worktree = false } = {}) {
+  const docs = worktree ? it.worktree?.docs : it.docs;
   const tabs = [...f_DRAWER_FIXED_DOC_TABS];
-  if ((it.docs || []).includes('licenses.md')) {
+  if ((docs || []).includes('licenses.md')) {
     tabs.splice(tabs.indexOf('design.md') + 1, 0, 'licenses.md');
   }
   if (it.uiDemo) tabs.splice(tabs.indexOf('README.md') + 1, 0, 'ui-demo');
@@ -763,10 +771,10 @@ function f_drawerDocTabs(it) {
 // 页签激活态有效性：info 恒有效；disc（讨论纪要）由 View 传入模块可见性（oncallVisible，
 // REQ-20260909-013 随讨论模块暂态隐藏）；文档/结构化页签以当前序列为准，旧页签名先归一
 //（REQ-20261007-001：test-cases.md 深链回落 cases），失效由 View 回落「基本信息」。
-function f_drawerTabValid(tab, it, { oncallVisible = false } = {}) {
+function f_drawerTabValid(tab, it, { oncallVisible = false, worktree = false } = {}) {
   if (tab === 'info') return true;
   if (tab === 'disc') return oncallVisible;
-  return f_drawerDocTabs(it).includes(f_normalizeDrawerTab(tab));
+  return f_drawerDocTabs(it, { worktree }).includes(f_normalizeDrawerTab(tab));
 }
 
 // 全局搜索：条目 / 文档 / 文件三路命中；返回搜索载荷。
@@ -778,7 +786,7 @@ function f_searchItems(components, q) {
 function f_createItemInteractionActions(components) {
   const {
     prepareEditRead, setEditView, fillEditForm, editReadError,
-    renderDrawer, activateDrawerTab, showDocPlaceholder, renderItemDoc,
+    renderDrawer, activateDrawerTab, showDocPlaceholder, renderItemDoc, showDocState,
     showUiDemoLoading, showUiDemoFrame, showUiDemoFailed, // REQ-20261107-003：演示内嵌三态视图
     focusEditTitle,
     acceptItems: f_acceptItems,
@@ -959,6 +967,14 @@ function f_createItemInteractionActions(components) {
       editSide.origDesc = desc; fillEditForm(editSide.origTitle, desc); setEditView('form'); focusEditTitle();
     } catch (e) { if (editSide.open && token === editSide.seq) { editReadError(e.message); setEditView('error'); } }
   }
+  // 私有：清理只操作已合回的条目，并刷新当前详情。
+  async function retryWorkspaceCleanup(id) {
+    try {
+      const result = await i_fetchApi(`/api/item/${encodeURIComponent(id)}/worktree-cleanup`, { method: 'POST' }, state.project);
+      toast(result.reason || '工作区和临时分支已清理', Boolean(result.reason));
+      if (state.drawer.id === id) await refreshDrawer();
+    } catch (e) { toast(e.message, true); }
+  }
   async function refreshDrawer() {
     const drawer = state.drawer, project = state.project;
     if (!drawer.id) return;
@@ -968,12 +984,15 @@ function f_createItemInteractionActions(components) {
       const item = await f_loadItemDetail({ state: { project } }, drawer.id);
       if (!mine()) return;
       drawer.item = item;
+      // REQ-20261125-005：查看期间工作区被合回删除 → 自动切回看板目录并提示（SPEC-09 异常）。
+      // 工作区字段消失必然改变详情载荷，重渲染后下方既有的 doc 重载按新数据源取看板目录内容。
+      if (window.ATBActions.app.syncWorktreeOnDetail) window.ATBActions.app.syncWorktreeOnDetail(item);
       const j = JSON.stringify(item);
       if (j === drawer.itemJson) return;
       drawer.itemJson = j; renderDrawer();
       if (drawer.doc) {
         const cur = drawer.doc;
-        if (item.docs.includes(f_backingDocOf(cur))) await loadDoc(cur, false);
+        if (window.ATBActions.app.wtDrawerSourceOf?.(drawer.id) === 'worktree' || item.docs.includes(f_backingDocOf(cur))) await loadDoc(cur, false);
         else { drawer.doc = null; if (drawer.tab === cur) activateDrawerTab('info'); else showDocPlaceholder(); }
       }
       // REQ-20261107-003：演示页签刷新重建——详情重渲染后仍在演示页签则重新预检装载内嵌框架；
@@ -987,15 +1006,37 @@ function f_createItemInteractionActions(components) {
     if (!drawer.id) return;
     const seq = drawer.docSeq = (drawer.docSeq || 0) + 1;
     const mine = () => state.drawer === drawer && state.project === project && drawer.docSeq === seq;
+    // REQ-20261125-005：工作区数据源（切换后或重试时）——文档缺失/读取失败在文档区如实提示
+    const source = window.ATBActions.app.wtDrawerSourceOf?.(drawer.id) || null;
     try {
       // REQ-20261107-001：结构化页签按 backing 文档名读取（cases → test-cases.md），页签态仍按页签名键控
-      const res = await f_loadItemDoc({ state }, drawer.id, f_backingDocOf(name), project);
+      const res = await f_loadItemDoc({ state }, drawer.id, f_backingDocOf(name), project, source);
       if (!mine()) return;
       drawer.doc = name; drawer.docContents ||= {}; drawer.docContents[name] = res.content;
       renderItemDoc(res.content, name);
       if (setActive) activateDrawerTab(name);
-    } catch (e) { if (mine()) toast(e.message, true); }
+    } catch (e) {
+      if (!mine()) return;
+      if (source === 'worktree' && showDocState) {
+        // 工作区读取失败：目录无效（409）/ 文档缺失（404）/ 其他失败都在文档区如实提示。
+        // drawer.doc 记为该文档：当前页签展示的就是它的错误态，「重试」按它重读。
+        const message = String(e.message || e);
+        drawer.doc = name;
+        showDocState(message.includes('工作区中未找到') ? 'missing' : (message.includes('工作区目录无效') ? 'missing-invalid' : 'failed'), message.includes('工作区目录无效') ? message : '');
+        return;
+      }
+      toast(e.message, true);
+    }
   }
+
+  // REQ-20261125-005：切换数据源 / 点「重试」后重读当前页签文档（保持停留页签不变）。
+  // 经模块级引用暴露给 View 层（导出对象在模块顶层静态装配，闭包函数运行期挂接）。
+  function reloadDrawerDoc() {
+    const drawer = state.drawer;
+    if (!drawer.id || !drawer.doc) return;
+    return loadDoc(drawer.doc, false);
+  }
+  f_reloadDrawerDocRef = reloadDrawerDoc;
 
   // REQ-20261107-003：界面演示内嵌装载——预检 demo-embed 端点（原始响应），成功装载 iframe，
   // 失败保留页签给失败态与重试。seq + 页签复核隔离迟到回调（切页签 / 切条目后旧预检不落画面）。
@@ -1022,7 +1063,7 @@ function f_createItemInteractionActions(components) {
     showUiDemoFailed(res.body && typeof res.body.error === 'string' ? res.body.error : `${res.status} ${res.statusText}`);
   }
 
-  return { loadEditContent, refreshDrawer, loadDoc, loadUiDemoFrame, submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction };
+  return { loadEditContent, refreshDrawer, retryWorkspaceCleanup, loadDoc, loadUiDemoFrame, submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction };
 }
 
 // 完善徽标的三态与存量缺字段回退口径。
@@ -1048,4 +1089,7 @@ async function f_demoNavigation(href) {
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_itemsActions = { submitNewItem: f_submitNewItem, ACTION_UNDO: f_ACTION_UNDO, undoTargetFor: f_undoTargetFor, STATE_LABEL: f_STATE_LABEL, ACTION_LABEL: f_ACTION_LABEL, postTransition: f_postTransition, acceptItems: f_acceptItems, moveToPlanItems: f_moveToPlanItems, removeFromPlanItems: f_removeFromPlanItems, rejectToSubmittedItems: f_rejectToSubmittedItems, loadItemDetail: f_loadItemDetail, loadDrawerItem: f_loadDrawerItem, deleteItemFlow: f_deleteItemFlow, renameItemTitle: f_renameItemTitle, editItemContent: f_editItemContent, loadItemDoc: f_loadItemDoc, generateItemReport: f_generateItemReport, fetchItemPolicy: f_fetchItemPolicy, saveItemPolicy: f_saveItemPolicy, fetchItemTickets: f_fetchItemTickets, probeItemAttachmentRoute: f_probeItemAttachmentRoute, probeDiscussionAttachmentRoute: f_probeDiscussionAttachmentRoute, loadItemAttachment: f_loadItemAttachment, docDemoUrl: f_docDemoUrl, docAttachmentUrl: f_docAttachmentUrl, uiDemoEmbedUrl: f_uiDemoEmbedUrl, probeUiDemoEmbed: f_probeUiDemoEmbed, probeDemoLink: f_probeDemoLink, createNewFormActions: f_createNewFormActions, descHeadingOf: f_descHeadingOf, extractDocSection: f_extractDocSection, discStatusLabel: f_discStatusLabel, docKindOfLine: f_docKindOfLine, parseDocBlocks: f_parseDocBlocks, docBlockMatches: f_docBlockMatches, docSelLines: f_docSelLines, docRefPath: f_docRefPath, buildDocRef: f_buildDocRef, SHOT_MAX_COUNT: f_SHOT_MAX_COUNT, SHOT_MAX_BYTES: f_SHOT_MAX_BYTES, SHOT_IMAGE_EXT: f_SHOT_IMAGE_EXT, SHOT_MIME_EXT: f_SHOT_MIME_EXT, shotExtOf: f_shotExtOf, shotPasteName: f_shotPasteName, shotSizeText: f_shotSizeText, shotValidate: f_shotValidate, itemAttachmentSupport: f_itemAttachmentSupport, discussionAttachmentSupport: f_discussionAttachmentSupport, reqDiscPhase: f_reqDiscPhase, reqDiscLatestRound: f_reqDiscLatestRound, reqDiscKindOfLine: f_reqDiscKindOfLine, reqDiscParseBlocks: f_reqDiscParseBlocks, searchVisibleItems: f_searchVisibleItems, submittedItems: f_submittedItems, planCandidates: f_planCandidates, implCandidates: f_implCandidates, plannedQueue: f_plannedQueue, LANE_SELECTION: f_LANE_SELECTION, currentLaneSelection: f_currentLaneSelection, scopeIdsFor: f_scopeIdsFor, drawerNeighbors: f_drawerNeighbors, DOC_LABEL: f_DOC_LABEL, DRAWER_FIXED_DOC_TABS: f_DRAWER_FIXED_DOC_TABS, DRAWER_STRUCTURED_TABS: f_DRAWER_STRUCTURED_TABS, STRUCTURED_BACKING_DOC: f_STRUCTURED_BACKING_DOC, LEGACY_TAB_ALIASES: f_LEGACY_TAB_ALIASES, normalizeDrawerTab: f_normalizeDrawerTab, backingDocOf: f_backingDocOf, drawerDocTabs: f_drawerDocTabs, drawerTabValid: f_drawerTabValid, searchItems: f_searchItems, createItemInteractionActions: f_createItemInteractionActions, refineBadgeInfo: f_refineBadgeInfo, docDemoName: f_docDemoName, docImageName: f_docImageName, demoNavigation: f_demoNavigation };
+// REQ-20261125-005：抽屉文档重读的运行期引用（由 createItemInteractionActions 闭包挂接）
+let f_reloadDrawerDocRef = null;
+
+export const i_itemsActions = { submitNewItem: f_submitNewItem, ACTION_UNDO: f_ACTION_UNDO, undoTargetFor: f_undoTargetFor, STATE_LABEL: f_STATE_LABEL, ACTION_LABEL: f_ACTION_LABEL, postTransition: f_postTransition, acceptItems: f_acceptItems, moveToPlanItems: f_moveToPlanItems, removeFromPlanItems: f_removeFromPlanItems, rejectToSubmittedItems: f_rejectToSubmittedItems, loadItemDetail: f_loadItemDetail, loadDrawerItem: f_loadDrawerItem, deleteItemFlow: f_deleteItemFlow, renameItemTitle: f_renameItemTitle, editItemContent: f_editItemContent, loadItemDoc: f_loadItemDoc, reloadDrawerDoc: (...args) => f_reloadDrawerDocRef?.(...args), generateItemReport: f_generateItemReport, fetchItemPolicy: f_fetchItemPolicy, saveItemPolicy: f_saveItemPolicy, fetchItemTickets: f_fetchItemTickets, probeItemAttachmentRoute: f_probeItemAttachmentRoute, probeDiscussionAttachmentRoute: f_probeDiscussionAttachmentRoute, loadItemAttachment: f_loadItemAttachment, docDemoUrl: f_docDemoUrl, docAttachmentUrl: f_docAttachmentUrl, uiDemoEmbedUrl: f_uiDemoEmbedUrl, probeUiDemoEmbed: f_probeUiDemoEmbed, probeDemoLink: f_probeDemoLink, createNewFormActions: f_createNewFormActions, descHeadingOf: f_descHeadingOf, extractDocSection: f_extractDocSection, discStatusLabel: f_discStatusLabel, docKindOfLine: f_docKindOfLine, parseDocBlocks: f_parseDocBlocks, docBlockMatches: f_docBlockMatches, docSelLines: f_docSelLines, docRefPath: f_docRefPath, buildDocRef: f_buildDocRef, SHOT_MAX_COUNT: f_SHOT_MAX_COUNT, SHOT_MAX_BYTES: f_SHOT_MAX_BYTES, SHOT_IMAGE_EXT: f_SHOT_IMAGE_EXT, SHOT_MIME_EXT: f_SHOT_MIME_EXT, shotExtOf: f_shotExtOf, shotPasteName: f_shotPasteName, shotSizeText: f_shotSizeText, shotValidate: f_shotValidate, itemAttachmentSupport: f_itemAttachmentSupport, discussionAttachmentSupport: f_discussionAttachmentSupport, reqDiscPhase: f_reqDiscPhase, reqDiscLatestRound: f_reqDiscLatestRound, reqDiscKindOfLine: f_reqDiscKindOfLine, reqDiscParseBlocks: f_reqDiscParseBlocks, searchVisibleItems: f_searchVisibleItems, submittedItems: f_submittedItems, planCandidates: f_planCandidates, implCandidates: f_implCandidates, plannedQueue: f_plannedQueue, LANE_SELECTION: f_LANE_SELECTION, currentLaneSelection: f_currentLaneSelection, scopeIdsFor: f_scopeIdsFor, drawerNeighbors: f_drawerNeighbors, DOC_LABEL: f_DOC_LABEL, DRAWER_FIXED_DOC_TABS: f_DRAWER_FIXED_DOC_TABS, DRAWER_STRUCTURED_TABS: f_DRAWER_STRUCTURED_TABS, STRUCTURED_BACKING_DOC: f_STRUCTURED_BACKING_DOC, LEGACY_TAB_ALIASES: f_LEGACY_TAB_ALIASES, normalizeDrawerTab: f_normalizeDrawerTab, backingDocOf: f_backingDocOf, drawerDocTabs: f_drawerDocTabs, drawerTabValid: f_drawerTabValid, searchItems: f_searchItems, createItemInteractionActions: f_createItemInteractionActions, refineBadgeInfo: f_refineBadgeInfo, docDemoName: f_docDemoName, docImageName: f_docImageName, demoNavigation: f_demoNavigation };

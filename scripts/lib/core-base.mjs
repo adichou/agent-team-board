@@ -13,33 +13,22 @@ export const i_BOARD_REL_DIR = 'agent-team-board';
 export const i_DATA_REL_DIR = i_BOARD_REL_DIR;
 export const i_LEGACY_DATA_REL_DIR = path.join('docs', 'agent-team-board'); // 仅供迁移入口识别，运行期不再使用
 // 根 .gitignore 的唯一忽略规则（REQ-20260916-007 忽略规则极简化）
-export const i_RUNTIME_IGNORE_LINE = `${i_BOARD_REL_DIR}/runtime/`;
-// 板根 → 用户数据根（条目文档）
-export function i_itemsRoot(boardRoot) {
-  return path.join(boardRoot, 'data');
-}
-// 板根 → 应用数据根（运行账本与状态）
-export function i_runtimeRoot(boardRoot) {
-  return path.join(boardRoot, 'runtime');
-}
-export function i_runtimePath(boardRoot, ...segs) {
-  return path.join(i_runtimeRoot(boardRoot), ...segs);
-}
+const f_RUNTIME_IGNORE_LINE = `${i_BOARD_REL_DIR}/runtime/`;
 // 板根 → 项目根（旧布局 dataDir 位于 root/docs/agent-team-board 需上跳两级；
 // 新布局板根为 root/agent-team-board，仅上跳一级）
 export function i_projectRootOfBoard(boardRoot) {
   return path.resolve(boardRoot, '..');
 }
-export const i_DOC_ORDER = ['README.md', 'design.md', 'test-cases.md', 'test-report.md'];
+const f_DOC_ORDER = ['README.md', 'design.md', 'test-cases.md', 'test-report.md'];
 // BUG-20260918-003 留痕文档（confirmations.md / decisions.md）属应用数据：已迁 runtime/ 域，
 // 不再是条目文档——目录内如遇存量遗留也不得进详情页签与全局搜索（orderedDocs 是唯一口径源）。
-export const i_TRACE_DOC_NAMES = new Set(['confirmations.md', 'decisions.md']);
+const f_TRACE_DOC_NAMES = new Set(['confirmations.md', 'decisions.md']);
 export class i_AtbError extends Error {}
 
 let __actorNameCache = null;
 // 会话名解析（REQ-20260901-005）：显式传入优先 → 环境会话 ID → 可读缺省名（前缀-MMDD-4位随机，进程内缓存）
 // 缺省名不再产生裸 terminal；前缀取 ATB_AGENT_NAME（如 zcode / codex），缺省 atb。
-export function i_resolveActorName(explicit) {
+function f_resolveActorName(explicit) {
   if (explicit) return explicit;
   const envSession = process.env.ZCODE_SESSION_ID || process.env.CLAUDE_SESSION_ID;
   if (envSession) return envSession;
@@ -53,7 +42,7 @@ export function i_resolveActorName(explicit) {
   return __actorNameCache;
 }
 export function i_actor() {
-  return i_resolveActorName(null);
+  return f_resolveActorName(null);
 }
 export function i_localDateStamp(d = new Date()) {
   const p = (n) => String(n).padStart(2, '0');
@@ -118,8 +107,8 @@ export function i_ensureRuntimeIgnore(projectRoot) {
   const gi = path.join(projectRoot, '.gitignore');
   let cur = '';
   try { cur = fs.readFileSync(gi, 'utf8'); } catch { cur = ''; } // .gitignore 不存在：按空文件处理（首次初始化自愈）
-  if (cur.split('\n').includes(i_RUNTIME_IGNORE_LINE)) return false;
-  fs.writeFileSync(gi, cur.replace(/\n*$/, cur ? '\n' : '') + i_RUNTIME_IGNORE_LINE + '\n');
+  if (cur.split('\n').includes(f_RUNTIME_IGNORE_LINE)) return false;
+  fs.writeFileSync(gi, cur.replace(/\n*$/, cur ? '\n' : '') + f_RUNTIME_IGNORE_LINE + '\n');
   return true;
 }
 export function i_acquireLock(lockPath, staleMs, payload) {
@@ -260,7 +249,7 @@ export function i_orderedDocs(dir) {
   const present = new Set(
     fs
       .readdirSync(dir)
-      .filter((f) => f.endsWith('.md') && !i_TRACE_DOC_NAMES.has(f) && fs.statSync(path.join(dir, f)).isFile())
+      .filter((f) => f.endsWith('.md') && !f_TRACE_DOC_NAMES.has(f) && fs.statSync(path.join(dir, f)).isFile())
   );
-  return [...i_DOC_ORDER.filter((n) => present.has(n)), ...[...present].filter((n) => !i_DOC_ORDER.includes(n)).sort()];
+  return [...f_DOC_ORDER.filter((n) => present.has(n)), ...[...present].filter((n) => !f_DOC_ORDER.includes(n)).sort()];
 }

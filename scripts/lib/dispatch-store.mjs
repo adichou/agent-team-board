@@ -15,25 +15,25 @@ import {
   i_AtbError, i_writeJsonAtomic, i_resolveItemDir,
   i_acquireLock, i_releaseLock, i_readImplLockIfExists,
 } from './core.mjs';
-import { i_dependenciesOf, i_readPolicies, i_saveItemPolicyFields, i_setDependencies } from './batch.mjs';
+import { i_dependenciesOf, i_readPolicies, i_saveItemPolicyFields } from './batch.mjs';
 import { i_normalizeModelSelection } from './codex-model-config.mjs';
 
 // 账本运行阶段（batch-execution.md §5 状态与回执）
-export const i_RUN_PHASES = [
+const f_RUN_PHASES = [
   'reserved', 'starting', 'running',
   'reported', 'blocked', 'failed', 'interrupted', 'cleanup_pending', 'needs_attention',
 ];
 // 终态：不会再回到 running；cleanup_pending/needs_attention 仍占用项目（收尾待核对）
-export const i_TERMINAL_PHASES = ['reported', 'blocked', 'failed', 'interrupted'];
-export const i_isTerminalPhase = (p) => i_TERMINAL_PHASES.includes(p);
+const f_TERMINAL_PHASES = ['reported', 'blocked', 'failed', 'interrupted'];
+export const i_isTerminalPhase = (p) => f_TERMINAL_PHASES.includes(p);
 const MY_EXECUTOR = 'codex-exec';
 
-export function i_dispatchRoot(dataDir) {
+function f_dispatchRoot(dataDir) {
   return path.join(dataDir, 'runtime', 'dispatch');
 }
 export function i_runDir(dataDir, runId) {
   if (!/^run-\d{8}-\d{6}-[0-9a-f]{4}$/.test(String(runId))) throw new i_AtbError(`非法 runId：${runId}`);
-  return path.join(i_dispatchRoot(dataDir), 'runs', runId);
+  return path.join(f_dispatchRoot(dataDir), 'runs', runId);
 }
 
 function f_ensureDir(dir) {
@@ -53,7 +53,7 @@ function f_readJson(file) {
 const SECRET_KEY_RE = /(api[-_]?(key|token)|secret|password|credential|bearer)/i;
 const SETTING_RANGE = { timeoutMin: [5, 240], retries: [0, 3] };
 
-export function i_defaultSettings() {
+function f_defaultSettings() {
   return {
     version: 1,
     codex: {
@@ -73,8 +73,8 @@ export function i_defaultSettings() {
 }
 
 export function i_loadSettings(dataDir) {
-  const saved = f_readJson(path.join(i_dispatchRoot(dataDir), 'settings.json'));
-  const def = i_defaultSettings();
+  const saved = f_readJson(path.join(f_dispatchRoot(dataDir), 'settings.json'));
+  const def = f_defaultSettings();
   if (!saved || typeof saved !== 'object') return def;
   return { ...def, ...saved, codex: { ...def.codex, ...(saved.codex || {}) } };
 }
@@ -123,41 +123,20 @@ export function i_saveSettings(dataDir, patch) {
     next.codex.lastVerification = picked;
   }
   next.version = 1;
-  f_ensureDir(i_dispatchRoot(dataDir));
-  i_writeJsonAtomic(path.join(i_dispatchRoot(dataDir), 'settings.json'), next);
+  f_ensureDir(f_dispatchRoot(dataDir));
+  i_writeJsonAtomic(path.join(f_dispatchRoot(dataDir), 'settings.json'), next);
   return next;
 }
 
 // ---------- 依赖策略（共用 policies.json：deps schema，委托 batch.mjs 单一事实源） ----------
 
-export function i_loadPolicies(dataDir) {
-  return i_readPolicies(dataDir);
-}
-
-export function i_loadItemPolicy(dataDir, itemId) {
+function f_loadItemPolicy(dataDir, itemId) {
   return { dependsOn: i_dependenciesOf(dataDir, itemId) };
-}
-
-// 保存条目依赖：先做本层语义校验（existsIds/自依赖），再走 batch.setDependencies 统一写盘（含环检测）
-export function i_saveItemPolicy(dataDir, itemId, dependsOn, { existsIds } = {}) {
-  i_resolveItemDir(dataDir, itemId); // 校验条目存在
-  if (!Array.isArray(dependsOn) || dependsOn.some((x) => typeof x !== 'string')) {
-    throw new i_AtbError('dependsOn 必须是条目编号数组');
-  }
-  const uniq = [...new Set(dependsOn)];
-  if (uniq.includes(itemId)) throw new i_AtbError(`条目不能自依赖：${itemId}`);
-  const known = existsIds || new Set(Object.keys(i_readPolicies(dataDir).deps));
-  for (const id of uniq) {
-    if (!known.has(id)) throw new i_AtbError(`依赖编号不存在：${id}`);
-  }
-  const r = i_setDependencies(dataDir, itemId, uniq);
-  if (!r.ok) throw new i_AtbError(r.errors.join('；'));
-  return { dependsOn: r.dependsOn };
 }
 
 // 依赖是否满足：statusOf(id) 回调返回条目状态；默认要求 done（人工验收完成）
 export function i_depsSatisfied(dataDir, itemId, statusOf) {
-  const { dependsOn } = i_loadItemPolicy(dataDir, itemId);
+  const { dependsOn } = f_loadItemPolicy(dataDir, itemId);
   if (!dependsOn.length) return { ok: true, unsatisfied: [] };
   const unsatisfied = dependsOn.filter((id) => statusOf(id) !== 'done');
   return { ok: unsatisfied.length === 0, unsatisfied };
@@ -192,7 +171,7 @@ function f_newRunId() {
 // 创建顺序号：扫描现有 runs 取最大 seq + 1，listRuns 按 seq 排序，
 // 避免同秒创建的多条记录因 runId 随机后缀导致顺序漂移
 function f_nextSeq(dataDir) {
-  const root = path.join(i_dispatchRoot(dataDir), 'runs');
+  const root = path.join(f_dispatchRoot(dataDir), 'runs');
   let max = 0;
   if (fs.existsSync(root)) {
     for (const name of fs.readdirSync(root)) {
@@ -253,8 +232,8 @@ export function i_getRun(dataDir, runId) {
 export function i_updateRun(dataDir, runId, patch) {
   const cur = i_getRun(dataDir, runId);
   const next = { ...cur, ...patch, runId, updatedAt: new Date().toISOString() };
-  if (patch.phase && !i_RUN_PHASES.includes(patch.phase)) {
-    throw new i_AtbError(`非法运行阶段：${patch.phase}（合法值：${i_RUN_PHASES.join(' | ')}）`);
+  if (patch.phase && !f_RUN_PHASES.includes(patch.phase)) {
+    throw new i_AtbError(`非法运行阶段：${patch.phase}（合法值：${f_RUN_PHASES.join(' | ')}）`);
   }
   i_writeJsonAtomic(path.join(i_runDir(dataDir, runId), 'run.json'), next);
   return next;
@@ -262,7 +241,7 @@ export function i_updateRun(dataDir, runId, patch) {
 
 // 本执行器的运行记录集合（同目录下还可能有 Zcode 批次的运行，按 executor 区分互不误读）
 function f_myRuns(dataDir) {
-  const root = path.join(i_dispatchRoot(dataDir), 'runs');
+  const root = path.join(f_dispatchRoot(dataDir), 'runs');
   if (!fs.existsSync(root)) return [];
   const out = [];
   for (const id of fs.readdirSync(root)) {
@@ -295,7 +274,7 @@ export function i_listOpenRuns(dataDir) {
 const PENDING_KINDS = ['config-unresolved', 'model-missing', 'model-denied', 'effort-unsupported', 'model-mismatch', 'provider-changed'];
 
 function f_pendingPath(dataDir) {
-  return path.join(i_dispatchRoot(dataDir), 'pending.json');
+  return path.join(f_dispatchRoot(dataDir), 'pending.json');
 }
 
 function f_readPendingFile(dataDir) {
@@ -304,7 +283,7 @@ function f_readPendingFile(dataDir) {
 }
 
 function f_writePendingFile(dataDir, pending) {
-  f_ensureDir(i_dispatchRoot(dataDir));
+  f_ensureDir(f_dispatchRoot(dataDir));
   i_writeJsonAtomic(f_pendingPath(dataDir), pending);
 }
 
@@ -372,10 +351,6 @@ export function i_appendStderr(dataDir, runId, chunk) {
   fs.appendFileSync(path.join(i_runDir(dataDir, runId), 'stderr.log'), chunk);
 }
 
-export function i_writeFinalMessage(dataDir, runId, text) {
-  fs.writeFileSync(path.join(i_runDir(dataDir, runId), 'final-message.md'), String(text || ''));
-}
-
 const LOG_FILES = { events: 'events.jsonl', stderr: 'stderr.log', final: 'final-message.md', prompt: 'prompt.md' };
 
 export function i_readLog(dataDir, runId, name, { offset = 0, limit = 256 * 1024 } = {}) {
@@ -429,13 +404,6 @@ export function i_stampProjectLock(dataDir, extra) {
   } catch {
     return false;
   }
-}
-
-// 触碰锁新鲜度（at 时间戳），证明持有者仍活着
-export function i_touchProjectLock(dataDir, owner) {
-  const holder = i_readImplLockIfExists(dataDir);
-  if (!holder || holder.owner !== owner) return false;
-  return i_stampProjectLock(dataDir, {});
 }
 
 // 仅当锁仍归属本次（owner 或 runId 匹配）才释放

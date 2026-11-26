@@ -367,6 +367,11 @@ function f_createAppActions(components) {
         await refreshRefine();
         return;
       }
+      // REQ-20261030-001 定时任务面板：数据由轮询的 refreshCronTasks 刷新（board.mjs），
+      // 不走批量数据链——不可像旧入口归一那样把模式强写回 develop（会顶掉 cron 页签）
+      if (state.batch.mode === 'cron') {
+        return;
+      }
       // 批量开发（develop；旧 'zcode' 入口已归一；REQ-20260911-010：'commit' 面板已回退）
       state.batch.mode = 'develop';
       // 委托 action：当前轮收敛（签名变化才重绘）；确认区随轮询刷新（独立于批次签名）
@@ -753,8 +758,12 @@ function f_createAppActions(components) {
       window.pkg_ATBOncall?.setQuery(state.search.q);
       window.pkg_ATBOncall?.poll(state.project, true);
     }
-    if (v === 'runs')
+    if (v === 'runs') {
+      // REQ-20261030-001：进入任务模块先同步渲染面板骨架（模式页签即时可见），数据随后由
+      // refreshBatch / refreshCronTasks 异步刷新——只靠 fetch 后重绘会让页签在首帧缺席
+      renderBatchDrawer();
       refreshBatch();
+    }
     if (v === 'settings')
       renderSettingsView();
     window.ATBActions.board.saveViewSnapshot({ state });
@@ -1316,7 +1325,7 @@ function f_createAppActions(components) {
     const canonical = window.ATBActions.items.normalizeDrawerTab(tab);
     // REQ-20261107-003：界面演示页签失效（演示文件被删除后刷新详情）回落「说明」；
     // 其余失效页签维持「基本信息」回落。
-    const value = it && window.ATBActions.items.drawerTabValid(tab, it, { oncallVisible: !HIDDEN_VIEWS.has('oncall') })
+    const value = it && window.ATBActions.items.drawerTabValid(tab, it, { oncallVisible: !HIDDEN_VIEWS.has('oncall'), worktree: window.ATBActions.app.wtDrawerSourceOf?.(it.id) === 'worktree' })
       ? canonical
       : (canonical === 'ui-demo' ? 'README.md' : 'info');
     state.drawer.tab = value;
@@ -1336,6 +1345,7 @@ function f_createAppActions(components) {
       drawer.doc = null;
       return { phase: 'loading' };
     }
+    if (window.ATBActions.app.wtDrawerSourceOf?.(drawer.id) === 'worktree') return { phase: 'loading' };
     // REQ-20261107-001：结构化页签（cases）按 backing 文档存在性判定，且不走缓存——
     // 每次激活重新读取渲染，引用块展示当前源码（方法位移后仍定位同一方法）。
     if (window.ATBActions.items.DRAWER_STRUCTURED_TABS.includes(tab)) {

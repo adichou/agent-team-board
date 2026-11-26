@@ -24,6 +24,8 @@ import { i_waitingDevelopConfirm } from './confirm-states.mjs';
 import { i_cancelBlockedRunsWithItemDone } from './batch.mjs';
 // REQ-20261107-003：条目界面演示文件判定（getItemDetail 载荷 uiDemo 标记的单一真源）
 import { i_hasItemUiDemo } from './item-ui-demo.mjs';
+// REQ-20261125-005 独立工作区（git worktree）：认领创建/复用、上报同步 dev、详情视图
+import { i_ensureWorktreeForClaim, i_readWorktree, i_syncWorktreeToDev, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
 import {
   i_AtbError,
   i_BOARD_REL_DIR,
@@ -53,16 +55,11 @@ export {
   i_AtbError,
   i_BOARD_REL_DIR,
   i_DATA_REL_DIR,
-  i_DOC_ORDER,
   i_LEGACY_DATA_REL_DIR,
-  i_RUNTIME_IGNORE_LINE,
-  i_TRACE_DOC_NAMES,
   i_acquireLock,
   i_actor,
-  i_assertNoImplAttention,
   i_dataDirFrom,
   i_ensureRuntimeIgnore,
-  i_itemsRoot,
   i_listItems,
   i_localDateStamp,
   i_orderedDocs,
@@ -70,17 +67,9 @@ export {
   i_readImplLockIfExists,
   i_readStatus,
   i_releaseLock,
-  i_resolveActorName,
   i_resolveItemDir,
-  i_runtimePath,
-  i_runtimeRoot,
-  i_statusFileOfItemDir,
   i_writeJsonAtomic,
 } from './core-base.mjs';
-
-
-
-
 
 // pending-alignment 仅为存量兼容保留（历史条目仍可人工放行）；主流程不再进入。
 // planned（已计划，REQ-20260908-010）：accepted 与 in-progress 之间的人工排期档。
@@ -89,7 +78,7 @@ export const i_STATES = ['submitted', 'accepted', 'planned', 'pending-alignment'
 // done → in-progress（驳回完成）、accepted → submitted（驳回接受，REQ-20260907-011）、
 // planned → accepted（移出计划，REQ-20260908-010）、
 // in-progress → planned（退回已计划/撤单重排，REQ-20260927-003）。
-export const i_TRANSITIONS = {
+const f_TRANSITIONS = {
   submitted: ['accepted'],
   accepted: ['planned', 'in-progress', 'submitted'], // planned = 人工置计划（REQ-20260908-010）；submitted = 人工驳回接受
   planned: ['in-progress', 'accepted'], // in-progress = claim 认领即实施；accepted = 人工移出计划
@@ -103,17 +92,9 @@ export const i_HUMAN_ONLY_TO = new Set(['accepted', 'planned', 'done']);
 const CONFIG_LOCK_STALE_MS = 30_000;
 const CLAIM_LOCK_STALE_MS = 24 * 60 * 60 * 1000;
 
-
-
-
 function f_padNum(n, len) {
   return String(n).padStart(len, '0');
 }
-
-
-
-
-
 
 export function i_writeStatus(dir, st) {
   const file = i_statusFileOfItemDir(dir);
@@ -197,13 +178,8 @@ export function i_initData(cwd, { onGitWorkflowError = null } = {}) {
 // ---------- 原子锁（O_EXCL，过期自动接管） ----------
 // acquireLock/releaseLock 供 lib/batch.mjs 复用（批次计数器、实施互斥锁）
 
-
-
 // ---------- 项目实施互斥（REQ-20260906-002，Zcode 批次 / Codex 派发 / 手工 claim 共用） ----------
 // .locks/impl.lock 在「预留 → 认领 → 实施 → 收尾核对」期间持有；无超时自动接管，异常走人工核对。
-
-
-
 
 // 手工/普通认领前检查：批次/Codex/他人手工正在实施时不允许再认领本项目条目（锁属主本人放行）
 function f_assertNoImplConflict(dataDir, owner) {
@@ -256,7 +232,7 @@ function f_releaseImplLockForManual(dataDir, id) {
 
 // ---------- 编号生成（按日重置的全局计数器） ----------
 
-export function i_nextId(dataDir, type) {
+function f_nextId(dataDir, type) {
   if (type !== 'requirement' && type !== 'bug') throw new i_AtbError(`非法类型：${type}`);
   const lockPath = path.join(dataDir, 'runtime', '.locks', 'config.lock');
   i_acquireLock(lockPath, CONFIG_LOCK_STALE_MS, { pid: process.pid, at: new Date().toISOString() });
@@ -279,25 +255,23 @@ export function i_nextId(dataDir, type) {
 
 // ---------- 条目定位 ----------
 
-
-
 // ---------- 条目截图附件（REQ-20260909-009：新建需求 / Bug 描述支持截图） ----------
 // 校验与落盘口径全面对齐讨论单附件（REQ-20260907-001，oncall-store）：图片后缀白名单、
 // 单文件 8MB 上限（与 /api/fs/raw 一致）、防穿越文件名、同名自动加序号不覆盖。
 // 截图随条目目录进 git（attachments/ 子目录），README 描述节以相对引用追加，人与 Agent
 // 直接读 markdown 也能看到引用关系。常量与工具集中在本模块，oncall-store 复用（单一真源）。
 
-export const i_ATTACHMENT_MAX_BYTES = 8 * 1024 * 1024; // 附件（截图）单文件上限，与 /api/fs/raw 一致
-export const i_ATTACHMENT_IMAGE_MIME = {
+const f_ATTACHMENT_MAX_BYTES = 8 * 1024 * 1024; // 附件（截图）单文件上限，与 /api/fs/raw 一致
+const f_ATTACHMENT_IMAGE_MIME = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
   '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
   '.bmp': 'image/bmp', '.avif': 'image/avif',
 };
-export const i_ITEM_ATTACHMENTS_MAX = 9; // 新建表单截图张数上限（design.md 定稿：README 建议 ≤9）
+const f_ITEM_ATTACHMENTS_MAX = 9; // 新建表单截图张数上限（design.md 定稿：README 建议 ≤9）
 
 export function i_attachmentMime(name) {
   const ext = path.extname(String(name || '')).toLowerCase();
-  return i_ATTACHMENT_IMAGE_MIME[ext] || null;
+  return f_ATTACHMENT_IMAGE_MIME[ext] || null;
 }
 
 // 附件文件名校验：不含路径分隔符/控制字符（含穿越形态直接拒绝，不静默改名），仅白名单图片后缀
@@ -308,8 +282,8 @@ function f_safeAttachmentName(name) {
   }
   if (/[\\/:*?"<>|\u0000-\u001f]/.test(base)) throw new i_AtbError(`非法附件文件名：${name}`);
   const ext = path.extname(base).toLowerCase();
-  if (!i_ATTACHMENT_IMAGE_MIME[ext]) {
-    throw new i_AtbError(`附件仅支持图片（${Object.keys(i_ATTACHMENT_IMAGE_MIME).join(' ')}）：${name}`);
+  if (!f_ATTACHMENT_IMAGE_MIME[ext]) {
+    throw new i_AtbError(`附件仅支持图片（${Object.keys(f_ATTACHMENT_IMAGE_MIME).join(' ')}）：${name}`);
   }
   return base;
 }
@@ -318,7 +292,7 @@ function f_safeAttachmentName(name) {
 export function i_saveItemAttachment(dir, name, buf) {
   const base = f_safeAttachmentName(name);
   if (!Buffer.isBuffer(buf)) buf = Buffer.from(buf);
-  if (buf.length > i_ATTACHMENT_MAX_BYTES) {
+  if (buf.length > f_ATTACHMENT_MAX_BYTES) {
     throw new i_AtbError(`附件 ${(buf.length / 1024 / 1024).toFixed(1)}MB 超过 8MB 上限`);
   }
   const attDir = path.join(dir, 'attachments');
@@ -343,7 +317,7 @@ export function i_readItemAttachment(dir, name) {
   if (!(file + path.sep).startsWith(attDir + path.sep) || !fs.existsSync(file)) {
     throw new i_AtbError(`附件不存在：${name}`);
   }
-  if (fs.statSync(file).size > i_ATTACHMENT_MAX_BYTES) {
+  if (fs.statSync(file).size > f_ATTACHMENT_MAX_BYTES) {
     throw new i_AtbError(`图片超过 8MB 上限，不在线展示`);
   }
   return fs.readFileSync(file);
@@ -355,8 +329,8 @@ export function i_readItemAttachment(dir, name) {
 export function i_parseItemAttachments(list) {
   if (list == null) return [];
   if (!Array.isArray(list)) throw new i_AtbError('attachments 必须是数组');
-  if (list.length > i_ITEM_ATTACHMENTS_MAX) {
-    throw new i_AtbError(`截图最多 ${i_ITEM_ATTACHMENTS_MAX} 张（收到 ${list.length} 张）`);
+  if (list.length > f_ITEM_ATTACHMENTS_MAX) {
+    throw new i_AtbError(`截图最多 ${f_ITEM_ATTACHMENTS_MAX} 张（收到 ${list.length} 张）`);
   }
   return list.map((att) => {
     if (!att || typeof att !== 'object') throw new i_AtbError('附件格式非法（需要 { name, dataBase64 }）');
@@ -365,7 +339,7 @@ export function i_parseItemAttachments(list) {
     if (typeof att.dataBase64 === 'string') buf = Buffer.from(att.dataBase64, 'base64');
     else if (Buffer.isBuffer(att.data)) buf = att.data;
     else throw new i_AtbError(`附件 ${att.name} 缺少数据（dataBase64）`);
-    if (buf.length > i_ATTACHMENT_MAX_BYTES) {
+    if (buf.length > f_ATTACHMENT_MAX_BYTES) {
       throw new i_AtbError(`附件 ${(buf.length / 1024 / 1024).toFixed(1)}MB 超过 8MB 上限`);
     }
     return { name, buf };
@@ -498,7 +472,7 @@ export function i_createItem(dataDir, { type, title, description = '', parent = 
 
   const atts = i_parseItemAttachments(attachments); // 先全量校验再占号（不合规不消耗单号）
 
-  const id = i_nextId(dataDir, type);
+  const id = f_nextId(dataDir, type);
   const dir = path.join(dataDir, 'data', type === 'requirement' ? 'requirements' : 'bugs', id);
   fs.mkdirSync(dir, { recursive: true });
   const now = new Date().toISOString();
@@ -599,7 +573,7 @@ export function i_renameItem(dataDir, id, { title, by } = {}) {
 const DESC_HEADING = { requirement: '## 描述', bug: '## 现象' };
 
 // 读取 README 描述节当前原文（去首尾空行）；缺节 / 缺 README 返回 null，由调用方决定预填或报错。
-export function i_readDescriptionSection(dir, type) {
+function f_readDescriptionSection(dir, type) {
   const heading = DESC_HEADING[type];
   if (!heading) throw new i_AtbError(`类型 ${type} 没有描述节口径`);
   let text;
@@ -655,7 +629,7 @@ export function i_editItem(dataDir, id, { title, description, by } = {}) {
   }
   let descChanged = false;
   if (hasDesc) {
-    const current = i_readDescriptionSection(dir, type);
+    const current = f_readDescriptionSection(dir, type);
     if (current == null) {
       throw new i_AtbError(`README.md 缺少「${DESC_HEADING[type]}」节，无法写回描述（不做模糊写入）`);
     }
@@ -714,7 +688,7 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
   const { dir } = i_resolveItemDir(dataDir, id);
   const st = i_readStatus(dir);
   if (st.status === to) return { changed: false, status: st };
-  const allowed = i_TRANSITIONS[st.status] || [];
+  const allowed = f_TRANSITIONS[st.status] || [];
   if (!allowed.includes(to)) {
     throw new i_AtbError(
       `非法流转：${st.status} → ${to}。` +
@@ -893,10 +867,16 @@ export function i_claim(dataDir, id, owner) {
     // （REQ-20260908-010：调度器从已计划队列取单，认领即进入开发中）；
     // 手工/普通认领同样占用项目实施互斥（BUG-20260906-002），其余实施入口一律阻塞
     f_acquireImplLockForClaim(dataDir, id, owner, now);
+    let worktree = null;
     try {
       i_acquireLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`), CLAIM_LOCK_STALE_MS, { owner, at: now });
+      // REQ-20261125-005：认领即确保独立工作区（git 项目创建/复用并同步 dev）。创建失败
+      // 整个认领失败并回滚刚拿到的锁——认领成功而工作区没建成，会让改动又落回看板目录。
+      // 非 git 项目返回 null，沿用现状。
+      worktree = i_ensureWorktreeForClaim({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id });
     } catch (e) {
-      f_releaseImplLockForManual(dataDir, id); // 条目锁获取失败：回滚刚占用的实施互斥
+      f_releaseImplLockForManual(dataDir, id); // 工作区失败：回滚实施互斥与认领锁，不留半套占用
+      i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
       throw e;
     }
     const from = st.status;
@@ -912,12 +892,21 @@ export function i_claim(dataDir, id, owner) {
     } catch (error) {
       console.warn('工作区快照失败（不阻断认领）', error); // report 收口按缺失快照口径处理
     }
+    st.worktree = worktree ? { path: worktree.path, state: worktree.state } : null;
     return st;
   }
   if (st.status === 'pending-alignment' || st.status === 'in-progress') {
     // 存量待对齐/in-progress 续认：同 owner 放行（补锁），异 owner 已被上方条目级检查拒绝
     f_acquireImplLockForClaim(dataDir, id, owner, now);
     f_acquireLockOrOwned(path.join(dataDir, 'runtime', '.locks', `${id}.lock`), CLAIM_LOCK_STALE_MS, owner);
+    // REQ-20261125-005：续接同样复用（或补建）工作区；失败回滚本次占用并让认领失败
+    try {
+      i_ensureWorktreeForClaim({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id });
+    } catch (e) {
+      f_releaseImplLockForManual(dataDir, id);
+      i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
+      throw e;
+    }
     if (!st.owner) st.owner = owner;
     i_writeStatus(dir, st);
     // 续认同属同一认领周期：captureManualTreeSnapshot 幂等保留最早快照（上一周期已收口则刷新）
@@ -926,6 +915,7 @@ export function i_claim(dataDir, id, owner) {
     } catch (error) {
       console.warn('工作区快照失败（不阻断续认）', error); // 收口按缺失快照口径处理
     }
+    st.worktree = null; // 续认的工作区信息以 atb show 的 worktree 字段为准
     return st;
   }
   throw new i_AtbError(`${id} 当前状态 ${st.status} 不能认领`);
@@ -953,6 +943,36 @@ export function i_resumeItemToPlanned(dataDir, id, { by, note = '' } = {}) {
   i_writeStatus(dir, st);
   i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
   f_releaseImplLockForManual(dataDir, id);
+  return st;
+}
+
+// REQ-20261125-005 交回分析专用通路：开发中 → 已接受。开发子代理怀疑已确认的用例本身
+// 写错时退回本单重新分析——系统自动：停放工作区（调用方在 worktree 层完成）、释放认领锁
+// 与实施占用、条目退回「已接受」、完善状态置「未完善」重新排进分析队列。与
+// i_resumeItemToPlanned 同一种做法：不经通用 setStatus 流转表，Agent 仍不能把条目置为
+// 已接受（atb status <ID> accepted 的守卫拦截不变）。
+export function i_returnItemToAnalysis(dataDir, id, { by = null, reason = '' } = {}) {
+  const { dir } = i_resolveItemDir(dataDir, id);
+  const st = i_readStatus(dir);
+  if (st.status !== 'in-progress') {
+    throw new i_AtbError(`${id} 不是开发中的条目（当前 ${st.status || '未知'}），不能交回分析`);
+  }
+  const clean = String(reason || '').trim();
+  if (!clean) throw new i_AtbError('交回分析必须说明原因：怀疑哪个用例、为什么（--reason 必填，≤200 字）');
+  if ([...clean].length > 200) throw new i_AtbError('交回分析的原因超过 200 字，请精简为短摘要');
+  const from = st.status;
+  const now = new Date().toISOString();
+  st.status = 'accepted';
+  st.owner = null;
+  st.agentCompletedAt = null;
+  st.updatedAt = now;
+  f_pushHistory(st, from, 'accepted', by || i_actor(), `交回分析：${clean}`);
+  i_writeStatus(dir, st);
+  i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
+  f_releaseImplLockForManual(dataDir, id);
+  // 与其他「进入已接受」流转同口径：完善状态置未完善并重新排进分析队列（不写 status.json）
+  const hadRecord = i_refineStateOf(dataDir, id) != null;
+  try { i_setRefineItemState(dataDir, id, 'unrefined', hadRecord ? { reaccepted: true } : {}); } catch (error) { console.error(`refine 索引写失败（不阻断交回分析）：${error.message}`); }
   return st;
 }
 
@@ -988,7 +1008,20 @@ ${summary || '（未填写）'}
 （node --test --experimental-test-coverage）内置报告为准，仅作报告不设套件内自证门槛；
 过程输出仅留存本地临时目录调试）
 `;
-  fs.writeFileSync(path.join(dir, 'test-report.md'), md);
+  // REQ-20261125-005：工作区条目的上报先同步目标分支（SPEC-07）——同步冲突在此抛出，上报
+  // 整体不生效（不写报告、不改状态、认领锁原样保留）；报告写进工作区里的条目目录，
+  // 合回时随 doc 组入库。没有工作区（非 git / 旧认领 / 已合回）保持看板目录落点。
+  const projectRoot = i_projectRootOfBoard(dataDir);
+  const worktree = i_readWorktree(dataDir, id);
+  if (worktree?.cleanup) throw new i_AtbError('条目已合回，请使用重试清理入口');
+  if (worktree) {
+    i_syncWorktreeToDev(projectRoot, worktree);
+    const wtItemDir = i_worktreeItemDirOf(projectRoot, worktree.path, dir);
+    fs.mkdirSync(wtItemDir, { recursive: true });
+    fs.writeFileSync(path.join(wtItemDir, 'test-report.md'), md);
+  } else {
+    fs.writeFileSync(path.join(dir, 'test-report.md'), md);
+  }
   st.lastReport = { at: now, coverage: cov, framework: framework || '', summary: summary || '', runId };
   st.agentCompletedAt = now;
   st.updatedAt = now;
@@ -1066,14 +1099,16 @@ export function i_pruneLocks(dataDir, { apply = true } = {}) {
 
 // ---------- 查询 ----------
 
-
-
-
-
 export function i_getItemDetail(dataDir, id) {
   const { dir } = i_resolveItemDir(dataDir, id);
   const st = i_readStatus(dir);
   const detail = { ...st, docs: i_orderedDocs(dir) };
+  // REQ-20261125-005：详情带工作区视图（路径/分支/状态/原因/书签/有效性）；没有记录为 null
+  detail.worktree = i_worktreeView(dataDir, id);
+  if (detail.worktree?.valid) {
+    const worktreeDir = i_worktreeItemDirOf(i_projectRootOfBoard(dataDir), detail.worktree.path, dir);
+    detail.worktree.docs = fs.existsSync(worktreeDir) ? i_orderedDocs(worktreeDir) : [];
+  }
   // REQ-20261107-003：界面演示页签显隐数据源——详情每次打开 / 刷新都重取载荷，天然满足
   // 「重新判断文件存在性」（演示文件增删后刷新即生效）。不动 orderedDocs（ui-demo.html
   // 不是 .md 文档，不入 docs / 全局搜索）。
@@ -1150,8 +1185,36 @@ export function i_boardData(cwd) {
     dataDir,
     projectRoot: i_projectRootOfBoard(dataDir),
     generatedAt: new Date().toISOString(),
-    items: i_listItems(dataDir),
+    items: f_attachWorktreeSummaries(dataDir, i_listItems(dataDir)),
   };
+}
+
+// REQ-20261125-005：看板列表附工作区摘要（卡片标注与详情切换的数据源）。没有记录的条目
+// worktree 为 null；目录已失效（合回删除 / 残留）同样如实给出 valid=false。
+function f_attachWorktreeSummaries(dataDir, items) {
+  const dir = path.join(dataDir, 'runtime', 'workspaces');
+  let names = [];
+  try {
+    names = fs.readdirSync(dir).filter((n) => n.endsWith('.json'));
+  } catch {
+    names = [];
+  }
+  if (!names.length) {
+    for (const it of items) it.worktree = null;
+    return items;
+  }
+  const byId = new Map();
+  for (const name of names) {
+    const rec = i_readWorktree(dataDir, name.replace(/\.json$/, ''));
+    if (rec) byId.set(rec.itemId, rec);
+  }
+  for (const it of items) {
+    const rec = byId.get(it.id);
+    it.worktree = rec
+      ? { path: rec.path, state: rec.state || 'active', reason: rec.reason || null, bookmark: rec.bookmark || null, syncConflictAt: rec.syncConflict?.at || null, valid: i_worktreeView(dataDir, it.id).valid }
+      : null;
+  }
+  return items;
 }
 
 // ---------- 看板列表排序（下沉服务端：View 只传排序键，组装与排序都在 API 层完成） ----------
@@ -1169,3 +1232,8 @@ export function i_sortBoardItems(items, sortKey) {
     return d !== 0 ? d : String(a.id || '').localeCompare(String(b.id || ''));
   });
 }
+
+// REQ-20261125-005：向 batch 注册交回分析的状态流转（returned 回执在 finishRun 内调用）。
+// batch 不能静态反向导入 core（会构成依赖循环），经此注册注入；core 被全部入口装载，恒生效。
+import { i_registerReturnedItemTransition } from './batch.mjs';
+i_registerReturnedItemTransition(i_returnItemToAnalysis);

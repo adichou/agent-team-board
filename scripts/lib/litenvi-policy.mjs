@@ -15,10 +15,10 @@ function f_detectStacks(projectRoot) {
   return stacks;
 }
 
-// 私有：项目是否已引入 litenvi 依赖——Node 以 package.json 的 dependencies/devDependencies
+// 内部：项目是否已引入 litenvi 依赖——Node 以 package.json 的 dependencies/devDependencies
 // 声明 litenvi-node / litenvi-swift 为准；Swift 以 Package.swift 声明 litenvi-swift 为准。
 // 清单缺失或损坏一律视为未引入（不抛错，沿策略层的宽松读口径）。
-function f_litenviEnabledFromManifest(projectRoot) {
+export function i_litenviEnabledFromManifest(projectRoot) {
   try {
     const packageFile = path.join(projectRoot, 'package.json');
     if (fs.existsSync(packageFile)) {
@@ -36,7 +36,7 @@ function f_litenviEnabledFromManifest(projectRoot) {
 
 // 内部：主调度、领取结果与单项执行者共用的阶段要求；JS 规则指引独立于 litenvi 引入状态。
 export function i_litenviInstructions(projectRoot, phase) {
-  if (!projectRoot || !f_litenviEnabledFromManifest(projectRoot)) return i_jsRuleInstructions(projectRoot);
+  if (!projectRoot || !i_litenviEnabledFromManifest(projectRoot)) return i_jsRuleInstructions(projectRoot);
   const stacks = f_detectStacks(projectRoot);
   const skill = phase === 'refine' ? 'litenvi-refine' : 'litenvi-dev';
   const skillPath = fileURLToPath(new URL(`../../skills/${skill}/SKILL.md`, import.meta.url));
@@ -86,7 +86,7 @@ export function i_applyLitenviPrompt(prompt, projectRoot, phase, instructions = 
   const lines = instructions ?? i_litenviInstructions(projectRoot, phase);
   if (!lines.length) return prompt;
   if (prompt.includes('JS 项目规范（任务创建时快照）：')) return prompt;
-  if (!f_litenviEnabledFromManifest(projectRoot)) return `${prompt}\n\n${lines.join('\n')}`;
+  if (!i_litenviEnabledFromManifest(projectRoot)) return `${prompt}\n\n${lines.join('\n')}`;
   let next = prompt;
   if (phase === 'refine') {
     next = next.replaceAll('需求只补 README：', '需求补 README 与测试用例：')

@@ -251,6 +251,7 @@ function f_createBoardInteractionActions(components) {
     refreshCodexPending,
     refreshCommitStatus,
     refreshGlobal,
+    refreshCronTasks,
     refreshHolds,
     refreshReqDiscussions,
     refreshSummary,
@@ -387,6 +388,9 @@ function f_createBoardInteractionActions(components) {
       if (b?.initialized) await refreshCommitStatus();
       // BUG-20260910-004：全局任务面板随主轮询刷新（面板打开才拉取；内部签名剪枝；新任务出现 / 收尾移出自动反映）
       if (state.global.open) await refreshGlobal();
+      // REQ-20261030-001：定时任务随主轮询刷新（任务模块页 / 全局面板在途时拉取；签名剪枝；
+      // 运行中提示、结果区、任务行徽标随数据变化重绘）
+      if (b?.initialized && (state.view === 'runs' || state.global.open)) await refreshCronTasks?.();
       // REQ-20260907-001：Oncall 咨询视图随主轮询刷新（内部按签名去重；codex 回传后状态自动流转）
       if (state.view === 'oncall') await window.pkg_ATBOncall?.poll(project);
       // REQ-20260908-022：需求抽屉「需求讨论」区块随主轮询刷新（讨论状态不在 /api/board 响应内）；

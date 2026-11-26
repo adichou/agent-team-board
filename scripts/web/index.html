@@ -224,7 +224,9 @@
        （原「不随顶栏项目选择变化」语义保留在副标题 title 辅助说明）。
        头部（标题 / 副标题 / 关闭按钮 / 搜索）为常驻节点，不随内容重渲染——加载 / 失败状态不阻塞关闭；
        任务内容动态渲染于 app.js renderGlobalView（#globalPanelBody）；打开面板不切换当前项目模块 -->
-  <aside id="globalPanel" class="global-panel hidden" role="dialog" aria-label="全局任务（跨项目）">
+  <!-- REQ-20261030-001：面板为非模态侧栏（原 role="dialog" 会让面板打开期间页面上任何
+       确认框/手动复制框的 getByRole('dialog') 产生歧义），改用 region 语义保留 aria-label -->
+  <aside id="globalPanel" class="global-panel hidden" role="region" aria-label="全局任务（跨项目）">
     <header class="global-panel-head">
       <div class="global-panel-title">
         <h2>全局任务</h2>
@@ -236,6 +238,9 @@
       <input id="globalSearchInput" class="search-input" type="search" placeholder="搜项目 / 条目编号…" autocomplete="off" enterkeyhint="search" aria-label="搜索全局任务（跨项目）" />
     </div>
     <div id="globalPanelBody" class="global-panel-body" aria-label="全局任务列表"></div>
+    <!-- REQ-20261030-001 定时测试结果区：容器随面板常驻（aria-label 契约），内容由 f_renderCronRegion
+         按跨项目聚合数据渲染；不放在 #globalPanelBody 内——该容器由批量任务总览整体重渲染会抹掉子节点 -->
+    <div id="cronResultsRegion" class="cron-results-region" aria-label="定时测试结果"></div>
   </aside>
 
   <!-- REQ-20260907-004 设置模块（BUG-20260909-011：运行参数分区已删除，仅剩批量任务分区） -->
