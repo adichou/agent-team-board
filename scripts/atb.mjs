@@ -14,8 +14,9 @@ import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_initData, i_listItems, i_moveBug, i_projectRootOfBoard, i_pruneLocks, i_renameItem, i_report, i_requireDataDir, i_resolveItemDir, i_setStatus } from './lib/core.mjs';
-import { i_cronRunBlock } from './lib/cron-tasks.mjs';
+import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_initData, i_listItems, i_moveBug, i_projectRootOfBoard, i_pruneLocks, i_renameItem, i_report, i_requireDataDir, i_resolveItemDir, i_returnItemToAnalysis, i_setStatus } from './lib/core.mjs';
+// REQ-20261125-005 独立工作区：认领输出 / 详情视图 / 交回分析停放 / 合回后误写提醒
+import { i_parkWorktree, i_readWorktree, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_BATCH_RETENTION_MAX, i_abortBatch, i_batchSummary, i_batchTerminalReason, i_blockedCountAtCreate, i_checkBatch, i_createBatch, i_deleteBatch, i_finishRun, i_getBatch, i_latestBatch, i_listRuns, i_nextItem, i_pauseBatch, i_queueHeadBatch, i_releaseReservation, i_retryAutoCommit } from './lib/batch.mjs';
 import { i_answerTicket, i_appendDiscussionRound, i_askTicket, i_createTicket, i_discussionFull, i_dispatchTickets, i_listTickets, i_readTicketFull, i_saveDiscussionMinutes, i_ticketDir } from './lib/oncall-store.mjs';
 import { i_REFINE_PARALLEL_LIMIT, i_abortRefineBatch, i_autoPlanResultText, i_checkRefineBatch, i_createRefineBatch, i_declareRefineHold, i_finishRefineRun, i_getRefineBatch, i_listRefineRuns, i_nextRefineItem, i_pauseRefineBatch, i_queueHeadRefineBatch, i_refineAutoPlanOn, i_refineBatchPublicView, i_refineBatchTerminalReason, i_refineCommitResultText, i_refineSummary, i_releaseRefineRun } from './lib/refine-store.mjs';
@@ -84,6 +85,9 @@ const USAGE = `atb —— 智能体团队看板 CLI
                                                --force 越过待人工决策未答项的确认完成拦截（显式二次确认后）
   atb report <ID> [--coverage N] [--framework 名称] [--summary 文本] [--by 会话] [--run RUN-ID]
                                                写 test-report.md，标记待人工确认完成（--run 关联批量执行）
+  atb return-analysis <ID> --reason 短句 [--by 会话]
+                                               交回分析（REQ-20261125-005）：怀疑已确认用例有误时，
+                                               条目退回已接受、工作区停放，重新走 AI 分析
   atb batch create                           创建 AI 开发批次（有未结束批次时入队排队，结束后自动接续）
   atb batch next [--batch ID] [--by 会话]      worker 领取本批一项（原子预留 + 项目实施互斥）
   atb batch check [--batch ID]                 主调度最小核对（当前项/计数/nextAction，≤2KiB）
@@ -96,6 +100,9 @@ const USAGE = `atb —— 智能体团队看板 CLI
                                                上报回执（reported 必带 --report-ref：条目 test-report 相对引用）
   atb run receipt <RUN-ID> --result blocked|failed --reason 短句
                                                [--safe-to-continue|--no-safe-to-continue]
+  atb run receipt <RUN-ID> --result returned --reason 短句
+                                               交回分析（REQ-20261125-005）：条目退回已接受、
+                                               工作区停放待重新分析
                                                阻塞/失败回执（必带 reason；≤2KiB，详细错误落盘后引用）
   atb run release <RUN-ID> [--reason 短句]     释放未认领的预留（认领冲突换单等）
   atb run autocommit <RUN-ID>                  重试到待测试自动提交（REQ-20260911-009；幂等，
@@ -377,14 +384,6 @@ async function f_main() {
     const dataDir = i_requireDataDir(cwd);
     const { pos, opts } = f_parseOpts(rest, new Set(['by']));
     if (!pos[0]) f_die('用法：atb claim <ID> [--by <会话标识>]');
-    // REQ-20261030-001 定时测试运行期间的领取互斥（SPEC-07 反向）：立即返回（不挂起等待），
-    // 等待提示与重试指引输出到 stdout（区别于错误信息走 stderr），退出码非 0；不产生认领锁、
-    // 不改动条目状态。定时测试跑完（或被人工终止）后重试即可正常开始，无需人工干预。
-    const cronBlock = i_cronRunBlock(dataDir);
-    if (cronBlock) {
-      console.log(`⏳ 定时测试运行中：${cronBlock.taskName || '定时任务'}（${cronBlock.startedAt} 开始），领取暂缓；请等本次定时测试结束（或人工终止）后重试，届时可直接重新执行本命令正常领取，无需人工干预。`);
-      process.exit(1);
-    }
     const st = i_claim(dataDir, pos[0], opts.by || undefined);
     // 提示与实际流转一致（BUG-20260903-004）：主路径直达 in-progress；存量续认状态不变，不谎报
     const tip =
@@ -392,7 +391,46 @@ async function f_main() {
         ? '状态 in-progress，可直接实施'
         : `状态 ${st.status}（存量条目续认，需人工放行为 in-progress 后实施）`;
     console.log(`✓ 已认领 ${st.id}（owner: ${st.owner}，${tip}）`);
+    // REQ-20261125-005：认领输出说明工作区位置（非 git 项目无此行）；复用工作区同步 dev
+    // 有冲突时照常认领成功，明确列出冲突文件并提示先解决（SPEC-01 / SPEC-07 异常）
+    const wtView = i_worktreeView(dataDir, st.id);
+    if (wtView) {
+      console.log(`工作区：${wtView.path}`);
+      if (Array.isArray(wtView.syncConflicts) && wtView.syncConflicts.length) {
+        console.log(`⚠ 同步 dev 冲突：${wtView.syncConflicts.join('、')}——请在工作区里解决冲突（重跑 lint 与关联用例）后再上报；工作区已保持原样`);
+      }
+    }
     if (jsonOut) console.log(JSON.stringify(st, null, 2));
+    return;
+  }
+
+  if (cmd === 'return-analysis') {
+    // REQ-20261125-005 交回分析：开发子代理怀疑已确认的用例本身写错时，把条目退回
+    // 「已接受」重新走 AI 分析（SPEC-06）。停放工作区、释放认领锁与实施占用、历史留痕
+    // 带原因、完善状态置未完善——都由 core 与 worktree 层完成。
+    const dataDir = i_requireDataDir(cwd);
+    const { pos, opts } = f_parseOpts(rest, new Set(['reason', 'by']));
+    const id = pos[0];
+    if (!id) f_die('用法：atb return-analysis <ID> --reason "怀疑哪个用例、为什么" [--by <会话>]');
+    const reason = String(opts.reason || '').trim();
+    if (!reason) f_die('交回分析必须说明原因：--reason "怀疑哪个用例、为什么"（必填，≤200 字）');
+    if ([...reason].length > 200) f_die('交回分析的原因超过 200 字，请精简为短摘要');
+    const by = opts.by || i_actor();
+    const st0 = i_getItemDetail(dataDir, id);
+    if (st0.owner && by !== st0.owner) {
+      f_die(`${id} 由 ${st0.owner} 认领：只有持有它的会话（或其运行回执）才能交回分析（请用 --by 标明）`);
+    }
+    const st = i_returnItemToAnalysis(dataDir, id, { by, reason });
+    const park = i_parkWorktree({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, reason: `交回分析：${reason}` });
+    const wtRecord = i_readWorktree(dataDir, id);
+    const parkedLine = !wtRecord
+      ? '无工作区，分析产出将直接写看板目录'
+      : (park.ok
+        ? `工作区已停放：书签 ${park.bookmark}，目录保留待重新分析`
+        : `⚠ 书签未建立：${park.error || '未知原因'}（工作区目录与改动原样保留，处理 Git 问题后下次停放或收口会再试）`);
+    console.log(`✓ ${id} 已交回分析：状态 accepted，等待重新分析`);
+    console.log(`  ${parkedLine}`);
+    if (jsonOut) console.log(JSON.stringify({ ...st, worktree: i_worktreeView(dataDir, id), parked: park }, null, 2));
     return;
   }
 
@@ -490,6 +528,14 @@ async function f_main() {
         console.log('  已挂起待人工确认：请到 Status Board 任务页「待人工确认」核对差异并确认后继续（上报已完成，条目进入待测试；确认闭环内完成补交）');
       } else {
         console.log(`= 收口提交：${ac.reason || '本单无待提交改动'}`);
+      }
+    }
+    // REQ-20261125-005：工作区合回后，看板目录里本单条目目录若仍有未提交改动（子代理
+    // 误写），如实提醒——这些改动不会被合回，继续留在看板目录（SPEC-02 异常）。
+    if (closeout && closeout.mergeBack && !closeout.suspended) {
+      const strays = i_strayBoardChangesOf(i_projectRootOfBoard(dataDir), st.id);
+      if (strays.length) {
+        console.log(`⚠ 看板目录里有本单条目目录的未提交改动（不会被合回，请人工核对处理）：${strays.slice(0, 5).join('、')}${strays.length > 5 ? ` 等 ${strays.length} 个` : ''}`);
       }
     }
     if (jsonOut) console.log(JSON.stringify(closeout ? { ...st, closeout } : st, null, 2));
@@ -609,6 +655,10 @@ async function f_main() {
     console.log(`${st.id}  ${st.title}`);
     console.log(`  类型：${f_shortType(st.type)}    状态：${st.status}    归属：${st.parent || '-'}`);
     console.log(`  认领者：${st.owner || '-'}    创建：${st.createdAt}    更新：${st.updatedAt}`);
+    if (st.worktree) {
+      const w = st.worktree;
+      console.log(`  工作区：${w.path}${w.state !== 'active' ? `（${w.state}${w.reason ? `：${w.reason}` : ''}）` : ''}`);
+    }
     if (st.agentCompletedAt) console.log(`  ⚑ Agent 已完成（${st.agentCompletedAt}），等待人工确认`);
     if (st.lastReport) {
       const r = st.lastReport;
@@ -1881,6 +1931,7 @@ const BATCH_USAGE = `用法：
   atb batch delete <BATCH-ID>     删除未在执行的批次（在途/待核对会被拒绝）
   atb run receipt <RUN-ID> --result reported --report-ref <文件>  上报回执（--report-ref 必填）
   atb run receipt <RUN-ID> --result blocked|failed --reason <短句>  阻塞/失败回执（--reason 必填）
+  atb run receipt <RUN-ID> --result returned --reason <短句>  交回分析回执（REQ-20261125-005：条目退回已接受并停放工作区）
   atb run release <RUN-ID> [--reason 短句]  释放未认领的预留
   atb run autocommit <RUN-ID>  重试到待测试自动提交（幂等；仅 reported 运行可重试）`;
 

@@ -24,6 +24,8 @@ import { i_waitingDevelopConfirm } from './confirm-states.mjs';
 import { i_cancelBlockedRunsWithItemDone } from './batch.mjs';
 // REQ-20261107-003：条目界面演示文件判定（getItemDetail 载荷 uiDemo 标记的单一真源）
 import { i_hasItemUiDemo } from './item-ui-demo.mjs';
+// REQ-20261125-005 独立工作区（git worktree）：认领创建/复用、上报同步 dev、详情视图
+import { i_ensureWorktreeForClaim, i_readWorktree, i_syncWorktreeToDev, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
 import {
   i_AtbError,
   i_BOARD_REL_DIR,
@@ -893,10 +895,16 @@ export function i_claim(dataDir, id, owner) {
     // （REQ-20260908-010：调度器从已计划队列取单，认领即进入开发中）；
     // 手工/普通认领同样占用项目实施互斥（BUG-20260906-002），其余实施入口一律阻塞
     f_acquireImplLockForClaim(dataDir, id, owner, now);
+    let worktree = null;
     try {
       i_acquireLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`), CLAIM_LOCK_STALE_MS, { owner, at: now });
+      // REQ-20261125-005：认领即确保独立工作区（git 项目创建/复用并同步 dev）。创建失败
+      // 整个认领失败并回滚刚拿到的锁——认领成功而工作区没建成，会让改动又落回看板目录。
+      // 非 git 项目返回 null，沿用现状。
+      worktree = i_ensureWorktreeForClaim({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id });
     } catch (e) {
-      f_releaseImplLockForManual(dataDir, id); // 条目锁获取失败：回滚刚占用的实施互斥
+      f_releaseImplLockForManual(dataDir, id); // 工作区失败：回滚实施互斥与认领锁，不留半套占用
+      i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
       throw e;
     }
     const from = st.status;
@@ -912,12 +920,21 @@ export function i_claim(dataDir, id, owner) {
     } catch (error) {
       console.warn('工作区快照失败（不阻断认领）', error); // report 收口按缺失快照口径处理
     }
+    st.worktree = worktree ? { path: worktree.path, state: worktree.state } : null;
     return st;
   }
   if (st.status === 'pending-alignment' || st.status === 'in-progress') {
     // 存量待对齐/in-progress 续认：同 owner 放行（补锁），异 owner 已被上方条目级检查拒绝
     f_acquireImplLockForClaim(dataDir, id, owner, now);
     f_acquireLockOrOwned(path.join(dataDir, 'runtime', '.locks', `${id}.lock`), CLAIM_LOCK_STALE_MS, owner);
+    // REQ-20261125-005：续接同样复用（或补建）工作区；失败回滚本次占用并让认领失败
+    try {
+      i_ensureWorktreeForClaim({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id });
+    } catch (e) {
+      f_releaseImplLockForManual(dataDir, id);
+      i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
+      throw e;
+    }
     if (!st.owner) st.owner = owner;
     i_writeStatus(dir, st);
     // 续认同属同一认领周期：captureManualTreeSnapshot 幂等保留最早快照（上一周期已收口则刷新）
@@ -926,6 +943,7 @@ export function i_claim(dataDir, id, owner) {
     } catch (error) {
       console.warn('工作区快照失败（不阻断续认）', error); // 收口按缺失快照口径处理
     }
+    st.worktree = null; // 续认的工作区信息以 atb show 的 worktree 字段为准
     return st;
   }
   throw new i_AtbError(`${id} 当前状态 ${st.status} 不能认领`);
@@ -953,6 +971,36 @@ export function i_resumeItemToPlanned(dataDir, id, { by, note = '' } = {}) {
   i_writeStatus(dir, st);
   i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
   f_releaseImplLockForManual(dataDir, id);
+  return st;
+}
+
+// REQ-20261125-005 交回分析专用通路：开发中 → 已接受。开发子代理怀疑已确认的用例本身
+// 写错时退回本单重新分析——系统自动：停放工作区（调用方在 worktree 层完成）、释放认领锁
+// 与实施占用、条目退回「已接受」、完善状态置「未完善」重新排进分析队列。与
+// i_resumeItemToPlanned 同一种做法：不经通用 setStatus 流转表，Agent 仍不能把条目置为
+// 已接受（atb status <ID> accepted 的守卫拦截不变）。
+export function i_returnItemToAnalysis(dataDir, id, { by = null, reason = '' } = {}) {
+  const { dir } = i_resolveItemDir(dataDir, id);
+  const st = i_readStatus(dir);
+  if (st.status !== 'in-progress') {
+    throw new i_AtbError(`${id} 不是开发中的条目（当前 ${st.status || '未知'}），不能交回分析`);
+  }
+  const clean = String(reason || '').trim();
+  if (!clean) throw new i_AtbError('交回分析必须说明原因：怀疑哪个用例、为什么（--reason 必填，≤200 字）');
+  if ([...clean].length > 200) throw new i_AtbError('交回分析的原因超过 200 字，请精简为短摘要');
+  const from = st.status;
+  const now = new Date().toISOString();
+  st.status = 'accepted';
+  st.owner = null;
+  st.agentCompletedAt = null;
+  st.updatedAt = now;
+  f_pushHistory(st, from, 'accepted', by || i_actor(), `交回分析：${clean}`);
+  i_writeStatus(dir, st);
+  i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
+  f_releaseImplLockForManual(dataDir, id);
+  // 与其他「进入已接受」流转同口径：完善状态置未完善并重新排进分析队列（不写 status.json）
+  const hadRecord = i_refineStateOf(dataDir, id) != null;
+  try { i_setRefineItemState(dataDir, id, 'unrefined', hadRecord ? { reaccepted: true } : {}); } catch (error) { console.error(`refine 索引写失败（不阻断交回分析）：${error.message}`); }
   return st;
 }
 
@@ -988,7 +1036,19 @@ ${summary || '（未填写）'}
 （node --test --experimental-test-coverage）内置报告为准，仅作报告不设套件内自证门槛；
 过程输出仅留存本地临时目录调试）
 `;
-  fs.writeFileSync(path.join(dir, 'test-report.md'), md);
+  // REQ-20261125-005：工作区条目的上报先同步 dev（SPEC-07）——同步冲突在此抛出，上报
+  // 整体不生效（不写报告、不改状态、认领锁原样保留）；报告写进工作区里的条目目录，
+  // 合回时随 doc 组入库。没有工作区（非 git / 旧认领 / 已合回）保持看板目录落点。
+  const projectRoot = i_projectRootOfBoard(dataDir);
+  const worktree = i_readWorktree(dataDir, id);
+  if (worktree) {
+    i_syncWorktreeToDev(projectRoot, worktree);
+    const wtItemDir = i_worktreeItemDirOf(projectRoot, worktree.path, dir);
+    fs.mkdirSync(wtItemDir, { recursive: true });
+    fs.writeFileSync(path.join(wtItemDir, 'test-report.md'), md);
+  } else {
+    fs.writeFileSync(path.join(dir, 'test-report.md'), md);
+  }
   st.lastReport = { at: now, coverage: cov, framework: framework || '', summary: summary || '', runId };
   st.agentCompletedAt = now;
   st.updatedAt = now;
@@ -1074,6 +1134,8 @@ export function i_getItemDetail(dataDir, id) {
   const { dir } = i_resolveItemDir(dataDir, id);
   const st = i_readStatus(dir);
   const detail = { ...st, docs: i_orderedDocs(dir) };
+  // REQ-20261125-005：详情带工作区视图（路径/分支/状态/原因/书签/有效性）；没有记录为 null
+  detail.worktree = i_worktreeView(dataDir, id);
   // REQ-20261107-003：界面演示页签显隐数据源——详情每次打开 / 刷新都重取载荷，天然满足
   // 「重新判断文件存在性」（演示文件增删后刷新即生效）。不动 orderedDocs（ui-demo.html
   // 不是 .md 文档，不入 docs / 全局搜索）。
@@ -1150,8 +1212,36 @@ export function i_boardData(cwd) {
     dataDir,
     projectRoot: i_projectRootOfBoard(dataDir),
     generatedAt: new Date().toISOString(),
-    items: i_listItems(dataDir),
+    items: f_attachWorktreeSummaries(dataDir, i_listItems(dataDir)),
   };
+}
+
+// REQ-20261125-005：看板列表附工作区摘要（卡片标注与详情切换的数据源）。没有记录的条目
+// worktree 为 null；目录已失效（合回删除 / 残留）同样如实给出 valid=false。
+function f_attachWorktreeSummaries(dataDir, items) {
+  const dir = path.join(dataDir, 'runtime', 'workspaces');
+  let names = [];
+  try {
+    names = fs.readdirSync(dir).filter((n) => n.endsWith('.json'));
+  } catch {
+    names = [];
+  }
+  if (!names.length) {
+    for (const it of items) it.worktree = null;
+    return items;
+  }
+  const byId = new Map();
+  for (const name of names) {
+    const rec = i_readWorktree(dataDir, name.replace(/\.json$/, ''));
+    if (rec) byId.set(rec.itemId, rec);
+  }
+  for (const it of items) {
+    const rec = byId.get(it.id);
+    it.worktree = rec
+      ? { path: rec.path, state: rec.state || 'active', reason: rec.reason || null, bookmark: rec.bookmark || null, valid: i_worktreeView(dataDir, it.id).valid }
+      : null;
+  }
+  return items;
 }
 
 // ---------- 看板列表排序（下沉服务端：View 只传排序键，组装与排序都在 API 层完成） ----------
@@ -1169,3 +1259,8 @@ export function i_sortBoardItems(items, sortKey) {
     return d !== 0 ? d : String(a.id || '').localeCompare(String(b.id || ''));
   });
 }
+
+// REQ-20261125-005：向 batch 注册交回分析的状态流转（returned 回执在 finishRun 内调用）。
+// batch 不能静态反向导入 core（会构成依赖循环），经此注册注入；core 被全部入口装载，恒生效。
+import { i_registerReturnedItemTransition } from './batch.mjs';
+i_registerReturnedItemTransition(i_returnItemToAnalysis);

@@ -20,6 +20,7 @@ function f_createApplicationActions(ports) {
     setQuickEntryBusy, closeModal, setNewFormBusy, prepareEditRead, setEditView,
     fillEditForm, editReadError, renderDrawer, activateDrawerTab, showDocPlaceholder,
     renderItemDoc, showUiDemoLoading, showUiDemoFrame, showUiDemoFailed, focusEditTitle, editMsg, openEditPanel, readEditInput,
+    showDocState, // REQ-20261125-005：工作区文档错误态（缺文档 / 读取失败）
     beginConfirmContinue, collectAnalysisAnswers, confirmPanelMsg, endConfirmContinue, renderConfirmResumeCard,
     readConfirmNote, setConfirmButtonsDisabled, restoreSearchInput, restoreGlobalSearchInput, clearSearchInput,
     markConnection, readSearchQuery, refreshReqDiscussions, renderSearchHits, setSearchLoading,
@@ -203,6 +204,7 @@ function f_createApplicationActions(ports) {
       activateDrawerTab,
       showDocPlaceholder,
       renderItemDoc,
+      showDocState,
       showUiDemoLoading,
       showUiDemoFrame,
       showUiDemoFailed,
@@ -315,7 +317,12 @@ function f_createApplicationActions(ports) {
     return { state, renderHolds };
   }
   function commitComponents() {
-    return { state, renderBoard, renderDrawer };
+    return { state, renderBoard, renderDrawer: () => {
+      renderDrawer();
+      // 提交状态刷新会重建抽屉，需要重新加载当前文档。
+      const { doc, tab } = state.drawer;
+      if (doc && doc === tab) return itemInteractionActions().loadDoc(doc, false);
+    } };
   }
   function batchComponents() {
     return {

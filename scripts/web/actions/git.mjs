@@ -60,7 +60,7 @@ async function f_refreshCommitStatusData(components) {
   if (sig === cs.sig) return { changed: false };
   cs.sig = sig;
   components.renderBoard?.();
-  if (components.state.drawer?.id && components.state.drawer.item) components.renderDrawer?.();
+  if (components.state.drawer?.id && components.state.drawer.item) await components.renderDrawer?.();
   return { changed: true };
 }
 

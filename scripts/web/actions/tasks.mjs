@@ -213,7 +213,7 @@ function f_taskAgentModeText(b) {
 }
 
 const f_RUN_RESULT_LABEL = {
-  reported: '已上报', blocked: '受阻', failed: '失败',
+  reported: '已上报', blocked: '受阻', failed: '失败', returned: '交回分析',
   interrupted: '已释放', skipped: '已出局', 'in-flight': '进行中', reserved: '进行中',
 };
 
@@ -368,8 +368,13 @@ function f_cxModelInfo(components, modelId) {
 // 本轮处理记录结果词表（runAttemptsHtml 状态 chip）：与 RUN_RESULT_LABEL 家族同源，
 // 面向项目内任务面板行文——reported / done 归并为「已处理」，reserved / in-flight / running
 // 归并为「处理中」。
+// REQ-20261125-005：运行记录工作区状态词表（SPEC-11，与条目详情 worktree.state 同取值）
+const f_WORKTREE_STATE_LABEL = {
+  active: '在途', parked: '已停放', 'merge-failed': '合回失败', merged: '已合回并删除',
+};
+
 const f_ATTEMPT_RESULT_LABEL = {
-  reported: '已处理', done: '已处理', failed: '异常', blocked: '受阻', interrupted: '已中断',
+  reported: '已处理', done: '已处理', failed: '异常', blocked: '受阻', returned: '交回分析', interrupted: '已中断',
   skipped: '已出局', 'in-flight': '处理中', reserved: '处理中', running: '处理中', queued: '排队中',
 };
 // BUG-20260916-003：已取消的受阻回执标注（后端 listRuns 的 cancelled.kind）——
@@ -698,4 +703,4 @@ function f_createTaskInteractionActions(components) {
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_tasksActions = { fetchBatchGlobal: f_fetchBatchGlobal, fetchBatchCurrent: f_fetchBatchCurrent, fetchBatchPrompt: f_fetchBatchPrompt, fetchBatchRecords: f_fetchBatchRecords, createBatchRun: f_createBatchRun, pauseBatch: f_pauseBatch, retryBatch: f_retryBatch, continueBatch: f_continueBatch, abortBatch: f_abortBatch, deleteBatch: f_deleteBatch, fetchRefineCandidates: f_fetchRefineCandidates, fetchRefineCurrent: f_fetchRefineCurrent, fetchRefineRecords: f_fetchRefineRecords, createRefineRun: f_createRefineRun, pauseRefine: f_pauseRefine, abortRefine: f_abortRefine, retryRefine: f_retryRefine, resumeRefinePrompt: f_resumeRefinePrompt, createRefineForItems: f_createRefineForItems, continueBlockedBatch: f_continueBlockedBatch, retryRefineRun: f_retryRefineRun, retryDevelopRun: f_retryDevelopRun, fetchGlobalBatchOverview: f_fetchGlobalBatchOverview, fetchDevelopPrompt: f_fetchDevelopPrompt, abortDocsSummaryRun: f_abortDocsSummaryRun, abortDocsTranslateRun: f_abortDocsTranslateRun, refreshBatchData: f_refreshBatchData, createBatchFlow: f_createBatchFlow, pauseBatchFlow: f_pauseBatchFlow, abortBatchFlow: f_abortBatchFlow, refreshRefineData: f_refreshRefineData, createRefineBatchFlow: f_createRefineBatchFlow, pauseRefineFlow: f_pauseRefineFlow, abortRefineFlow: f_abortRefineFlow, refreshDocsSummaryData: f_refreshDocsSummaryData, refreshDocsTranslateData: f_refreshDocsTranslateData, batchStatusLabel: f_batchStatusLabel, taskAgentModeText: f_taskAgentModeText, RUN_RESULT_LABEL: f_RUN_RESULT_LABEL, REFINE_RESULT_LABEL: f_REFINE_RESULT_LABEL, itemKindLabel: f_itemKindLabel, autoPlanNoteOf: f_autoPlanNoteOf, GLOBAL_KIND_FILTERS: f_GLOBAL_KIND_FILTERS, GLOBAL_KIND_LABEL: f_GLOBAL_KIND_LABEL, GLOBAL_KIND_PREFIXES: f_GLOBAL_KIND_PREFIXES, globalTaskKind: f_globalTaskKind, globalTaskStatusKey: f_globalTaskStatusKey, globalCountsParts: f_globalCountsParts, globalTaskMatches: f_globalTaskMatches, globalSummaryText: f_globalSummaryText, cxModelInfo: f_cxModelInfo, ATTEMPT_RESULT_LABEL: f_ATTEMPT_RESULT_LABEL, CANCELLED_NOTE_LABEL: f_CANCELLED_NOTE_LABEL, runRecordRetryable: f_runRecordRetryable, GLOBAL_STATUS_FILTERS: f_GLOBAL_STATUS_FILTERS, createTaskInteractionActions: f_createTaskInteractionActions };
+export const i_tasksActions = { fetchBatchGlobal: f_fetchBatchGlobal, fetchBatchCurrent: f_fetchBatchCurrent, fetchBatchPrompt: f_fetchBatchPrompt, fetchBatchRecords: f_fetchBatchRecords, createBatchRun: f_createBatchRun, pauseBatch: f_pauseBatch, retryBatch: f_retryBatch, continueBatch: f_continueBatch, abortBatch: f_abortBatch, deleteBatch: f_deleteBatch, fetchRefineCandidates: f_fetchRefineCandidates, fetchRefineCurrent: f_fetchRefineCurrent, fetchRefineRecords: f_fetchRefineRecords, createRefineRun: f_createRefineRun, pauseRefine: f_pauseRefine, abortRefine: f_abortRefine, retryRefine: f_retryRefine, resumeRefinePrompt: f_resumeRefinePrompt, createRefineForItems: f_createRefineForItems, continueBlockedBatch: f_continueBlockedBatch, retryRefineRun: f_retryRefineRun, retryDevelopRun: f_retryDevelopRun, fetchGlobalBatchOverview: f_fetchGlobalBatchOverview, fetchDevelopPrompt: f_fetchDevelopPrompt, abortDocsSummaryRun: f_abortDocsSummaryRun, abortDocsTranslateRun: f_abortDocsTranslateRun, refreshBatchData: f_refreshBatchData, createBatchFlow: f_createBatchFlow, pauseBatchFlow: f_pauseBatchFlow, abortBatchFlow: f_abortBatchFlow, refreshRefineData: f_refreshRefineData, createRefineBatchFlow: f_createRefineBatchFlow, pauseRefineFlow: f_pauseRefineFlow, abortRefineFlow: f_abortRefineFlow, refreshDocsSummaryData: f_refreshDocsSummaryData, refreshDocsTranslateData: f_refreshDocsTranslateData, batchStatusLabel: f_batchStatusLabel, taskAgentModeText: f_taskAgentModeText, RUN_RESULT_LABEL: f_RUN_RESULT_LABEL, REFINE_RESULT_LABEL: f_REFINE_RESULT_LABEL, itemKindLabel: f_itemKindLabel, autoPlanNoteOf: f_autoPlanNoteOf, GLOBAL_KIND_FILTERS: f_GLOBAL_KIND_FILTERS, GLOBAL_KIND_LABEL: f_GLOBAL_KIND_LABEL, GLOBAL_KIND_PREFIXES: f_GLOBAL_KIND_PREFIXES, globalTaskKind: f_globalTaskKind, globalTaskStatusKey: f_globalTaskStatusKey, globalCountsParts: f_globalCountsParts, globalTaskMatches: f_globalTaskMatches, globalSummaryText: f_globalSummaryText, cxModelInfo: f_cxModelInfo, ATTEMPT_RESULT_LABEL: f_ATTEMPT_RESULT_LABEL, WORKTREE_STATE_LABEL: f_WORKTREE_STATE_LABEL, CANCELLED_NOTE_LABEL: f_CANCELLED_NOTE_LABEL, runRecordRetryable: f_runRecordRetryable, GLOBAL_STATUS_FILTERS: f_GLOBAL_STATUS_FILTERS, createTaskInteractionActions: f_createTaskInteractionActions };

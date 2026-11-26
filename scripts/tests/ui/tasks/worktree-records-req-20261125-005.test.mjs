@@ -18,8 +18,8 @@ const f_OWNER = 'wt-dev';
 const f_NEXT_HINT = 'atb batch next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）';
 
 // 私有：批量领取队首条目并认领，返回 batch next 的返回值。
-async function f_batchReserve(owner) {
-  await f_mockAgent.call(['batch', 'create', '--json']);
+async function f_batchReserve(owner, create = true) {
+  if (create) await f_mockAgent.call(['batch', 'create', '--json']);
   const next = await f_mockAgent.json(['batch', 'next', '--by', owner, '--json']);
   await f_mockAgent.call(['claim', next.itemId, '--by', owner]);
   return next;
@@ -49,7 +49,7 @@ test('SC-40 运行记录显示工作区路径与状态', async function testRunR
   await f_mockAgent.call(['report', a.id, '--summary', '完成', '--by', f_OWNER, '--run', merged.runId]);
   await f_mockAgent.json(['run', 'receipt', merged.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
   // 输入：乙领取后交受阻回执
-  const parked = await f_batchReserve(f_OWNER);
+  const parked = await f_batchReserve(f_OWNER, false);
   assert.equal(parked.itemId, b.id, '甲收口后应领到乙');
   f_writeInWorktree(parked.worktree.path, 'src/wip.js', 'export const wip = 1;\n');
   await f_mockAgent.json(['run', 'receipt', parked.runId, '--result', 'blocked', '--reason', '等待口径确认', '--safe-to-continue']);

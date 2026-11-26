@@ -22,9 +22,10 @@ import { StringDecoder } from 'node:string_decoder';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { spawn, spawnSync } = liteChildProcess;
 import {
-  i_AtbError, i_resolveItemDir, i_readStatus, i_actor,
+  i_AtbError, i_resolveItemDir, i_readStatus, i_actor, i_writeJsonAtomic,
 } from './core-base.mjs';
 import { i_confirmScopeForRun, i_itemTouchedPaths, i_pathStates, i_supplementCommitForRun } from './git-flow.mjs';
+import { i_mergeBack } from './worktree.mjs';
 import { i_TEST_PATH_PREFIX } from './commit-store.mjs';
 import { i_legacyPaths, i_legacyRecoveryStatus } from './legacy-recovery.mjs';
 import {
@@ -559,18 +560,39 @@ export async function i_confirmCommitContinue(dataDir, itemId, { projectRoot = n
       }
     }
   }
-  // 授权补交（无指纹硬错误时也尝试补交剩余路径——人工已明确确认归属）
+  // REQ-20261125-005：工作区运行的确认并继续 = 重试合回（SPEC-05）——替代快照归因补交
+  //（看板目录里没有本单改动，快照补交无从谈起）。失败保持挂起并说明原因；成功后走下方
+  // resolved 收尾（supplement 字段记录合回提交）。
+  const wtRun = run.worktree && run.worktree.path ? run.worktree : null;
   let supplement = null;
-  if (!reasons.length && scope != null) {
+  if (wtRun && !reasons.length) {
+    emit('supplement');
+    const merged = i_mergeBack({ dataDir, projectRoot: root, itemId, run });
+    if (merged.status !== 'committed') {
+      reasons.push(`合回重试失败：${merged.reason || '未知原因'}`);
+    } else {
+      supplement = { status: 'committed', commits: (merged.commits || []).map((c) => ({ hash: c.hash, subject: c.subject })) };
+    }
+    // 运行账本的工作区状态随合回结果落账（成功 merged / 失败 merge-failed），运行记录据此展示
+    try {
+      run.worktree = { ...wtRun, state: merged.worktreeState };
+      i_writeJsonAtomic(path.join(dataDir, 'runtime', 'dispatch', 'runs', rec.runId, 'run.json'), run);
+    } catch (e) {
+      // 账本更新失败不影响确认结论（状态以工作区记录为准），记录不吞
+      console.warn(`合回后更新运行账本的工作区状态失败（不影响确认）：${e.message}`);
+    }
+  }
+  if (!wtRun && !reasons.length && scope != null) {
     emit('supplement');
     supplement = i_supplementCommitForRun({ dataDir, projectRoot: root, run, include: [...includeSet] });
     if (supplement.status === 'failed') {
       reasons.push(`补交失败：${supplement.reason}`);
     }
   }
-  // 完整性 + 测试复验（只按确认范围：本单可归属 + 已计入；排除项保留工作区不算未入库）
+  // 完整性 + 测试复验（只按确认范围：本单可归属 + 已计入；排除项保留工作区不算未入库）。
+  // REQ-20261125-005：工作区合回分支已完成快进合回，不再做快照口径的完整性复验。
   let test = null;
-  if (!reasons.length && scope != null) {
+  if (!reasons.length && !wtRun && scope != null) {
     const after = f_scopeOfRun(dataDir, run, root);
     const left = after ? [
       ...after.attributed,
@@ -680,6 +702,31 @@ function f_requireDevelopWaiting(dataDir, itemId) {
 // 做三方判定，返回拒绝原因（null = 未过期，可合并写回）：
 //   · 记录缺失 / 轮次或声明时间已变 → 过期拒绝（不覆盖新一轮现场）；
 //   · 状态已离开 waiting（resolved / cancelled / closed-done）→ 过期拒绝（终态不回退；
+// REQ-20261125-005：工作区合回成功后关闭该条目的「待人工确认提交」挂起（SPEC-05）。
+// 只处理 develop 类挂起；没有记录 / 已 resolved 时幂等成功。补交字段如实记录合回提交。
+export function i_resolveConfirmAfterMerge(dataDir, itemId, { by = 'system', commits = [] } = {}) {
+  const cur = i_confirmOf(dataDir, itemId);
+  if (!cur || cur.kind !== 'develop') return { ok: true, idempotent: true, itemId };
+  if (cur.state === 'resolved') return { ok: true, idempotent: true, itemId, batchId: cur.batchId };
+  const nowIso = new Date().toISOString();
+  const merged = {
+    ...cur,
+    supplement: {
+      commits,
+      at: nowIso,
+      by,
+      note: '独立工作区合回成功（重试合回入口）',
+    },
+    verify: { lastCheckAt: nowIso, ok: true, reasons: [], remaining: [] },
+    state: 'resolved',
+    resolvedAt: nowIso,
+    events: [...(cur.events || []), f_event('confirmed', by, `重试合回成功：工作区已合回并删除（${commits.length} 组提交），关闭待人工确认`)],
+  };
+  i_saveConfirmRecord(dataDir, itemId, merged);
+  i_renderConfirmDoc(dataDir, itemId, merged.title);
+  return { ok: true, itemId, batchId: merged.batchId };
+}
+
 //     调用方对 resolved 另行走幂等成功口径，绝不复活 waiting）。
 function f_staleWriteBackReason(cur, base) {
   if (!cur) return '确认记录已不存在（可能已归档重开新一轮）：本次过期结果不写回，请按最新记录操作';

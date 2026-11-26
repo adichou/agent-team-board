@@ -561,7 +561,10 @@ function f_pathspecMatchable(root, p) {
   return f_gitRaw(root, ['ls-files', '--error-unmatch', '--', p]).status === 0;
 }
 
-function f_commitPaths(root, paths, subject) {
+// 内部：包内协作（worktree 合回 / 报告补交复用同一收口内核）——指定路径 git add -A 后
+// git commit --only，只 commit 不 push；「索引与磁盘均无」的路径跳过 add（已整体暂存的
+// 删除由 commit --only 一并提交）。
+export function i_commitPaths(root, paths, subject) {
   for (let i = 0; i < paths.length; i += PATH_CHUNK) {
     const chunk = paths.slice(i, i + PATH_CHUNK);
     // REQ-20260916-007 迁移期容错 / BUG-20260917-002 结构化判定：整块 add 失败时逐路径
@@ -645,7 +648,7 @@ export function i_commitItemDeletion({ projectRoot, itemId, itemDir }) {
     }
     // 消息不含标题：恒过 validateCommitSubject（描述 ≤120 字），前缀 doc = 工程单据口径
     const subject = f_commitSubjectOf('doc', '删除待接受条目', itemId);
-    const commit = f_commitPaths(projectRoot, [itemRel], subject);
+    const commit = i_commitPaths(projectRoot, [itemRel], subject);
     const err = i_validateCommitSubject(commit.subject, itemId);
     if (err) throw new i_AtbError(`删除提交消息不合规：${err}`);
     return { status: 'committed', commit, shortHash: String(commit.hash).slice(0, 7), reason: null };
@@ -691,7 +694,7 @@ export function i_commitItemCreation({ projectRoot, itemId, itemDir }) {
       return { status: 'skipped', commit: null, reason: '条目目录无 git 差异（可能被 .gitignore 忽略），跳过创建提交' };
     }
     const subject = f_commitSubjectOf('doc', '创建条目', itemId);
-    const commit = f_commitPaths(projectRoot, [itemRel], subject);
+    const commit = i_commitPaths(projectRoot, [itemRel], subject);
     const err = i_validateCommitSubject(commit.subject, itemId);
     if (err) throw new i_AtbError(`创建提交消息不合规：${err}`);
     return { status: 'committed', commit, shortHash: String(commit.hash).slice(0, 7), reason: null };
@@ -732,7 +735,7 @@ export function i_commitCoverageReport({ projectRoot, itemId, itemDir, fileName,
       return { status: 'skipped', commit: null, reason: '覆盖率报告内容无差异，跳过重复提交' };
     }
     const subject = f_commitSubjectOf('doc', desc, itemId);
-    const commit = f_commitPaths(projectRoot, [fileRel], subject);
+    const commit = i_commitPaths(projectRoot, [fileRel], subject);
     const err = i_validateCommitSubject(commit.subject, itemId);
     if (err) throw new i_AtbError(`覆盖率报告提交消息不合规：${err}`);
     return { status: 'committed', commit, shortHash: String(commit.hash).slice(0, 7), reason: null };
@@ -1085,7 +1088,7 @@ export function i_autoCommitForRun({ dataDir, projectRoot, run }) {
     const commits = [];
     try {
       for (const [kind, paths, subject] of i_plan) {
-        const c = f_commitPaths(projectRoot, paths, subject);
+        const c = i_commitPaths(projectRoot, paths, subject);
         const err = i_validateCommitSubject(c.subject, itemId);
         if (err) throw new i_AtbError(`${kind} 组提交消息不合规：${err}`);
         commits.push(c);
@@ -1382,12 +1385,12 @@ export function i_supplementCommitForRun({ dataDir, projectRoot, run, include = 
     for (const [kind, paths, subject] of i_plan) {
       const err0 = i_validateCommitSubject(subject, itemId);
       if (err0) throw new i_AtbError(`${kind} 组补交消息不合规：${err0}`);
-      const c = f_commitPaths(projectRoot, paths, subject);
+      const c = i_commitPaths(projectRoot, paths, subject);
       commits.push(c);
     }
     f_writeAutoCommitLedger(dataDir, {
       run, itemId, title, commits, excluded: scope.excluded, pendingManual: [], heldGroups: null,
-      summaryNote: '人工确认补交（REQ-20260914-001：确认归属后授权整文件提交；BUG-20260915-003：按显式归属范围）',
+      summaryNote: summaryNote || '人工确认补交（REQ-20260914-001：确认归属后授权整文件提交；BUG-20260915-003：按显式归属范围）',
     });
     return { status: 'committed', commits, excluded: scope.excluded, reason: null };
   } catch (e) {

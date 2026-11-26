@@ -349,6 +349,109 @@ function f_pluginSourceBranchExempt(absNormTarget) {
   return branch !== null && !PLUGIN_PROTECTED_BRANCHES.has(branch);
 }
 
+// ---------- REQ-20261125-005：独立工作区（git worktree）里的源码写入保护（SPEC-08） ----------
+// 写目标落在「本插件所在仓库的 linked worktree」里时，按受保护源码处理，但放行条件只认
+// 「该工作区所属条目」的认领锁（<看板目录>/runtime/.locks/<条目编号>.lock 未过期）：
+//   · 工作区的分支叫什么都不豁免——现有「非 dev/main 分支免锁」例外不适用工作区写入；
+//   · 只有其他条目的认领锁不算数（不看宿主 cwd 的任意锁）；
+//   · 目录名不是条目编号、.git 指针损坏等无法归属的形态按受保护处理（保守拦截）；
+//   · 保护范围与插件根一致（scripts/commands/skills/hooks/清单等；看板数据目录与根第一层
+//     豁免发布文档同口径放行）；看板目录自身的守卫规则不变。
+// 识别是纯 fs 判定（与分支豁免同一做法）：路径向上找到 .git「指针文件」（gitdir: <路径>）
+// 且指向 <插件根>/.git/worktrees/ 之下，即为本仓库的 linked worktree；工作区根 = 指针文件
+// 所在目录，条目编号 = 该目录名。只读文件系统、不起子进程、每次工具调用独立判定。
+
+const WORKTREE_ITEM_ID_RE = /^(REQ|BUG)-\d{8}-\d{3,}$/;
+
+// 返回 { wtRoot, itemId } | null。itemId 为 null = 是本仓库工作区但无法归属条目（保守拦）。
+function f_worktreeHitOf(absPath) {
+  try {
+    let dir = path.resolve(absPath);
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) dir = path.dirname(dir);
+    for (;;) {
+      const dotGit = path.join(dir, '.git');
+      if (fs.existsSync(dotGit)) {
+        let st;
+        try { st = fs.statSync(dotGit); } catch { return null; }
+        if (st.isDirectory()) return null; // 主工作树：走插件根既有逻辑
+        // linked worktree：.git 是「gitdir: <路径>」文件
+        let adminDir = null;
+        try {
+          const m = /^gitdir:\s*(\S.*)$/.exec(fs.readFileSync(dotGit, 'utf8').trim());
+          if (!m) return { wtRoot: dir, itemId: null }; // 指针损坏：按本仓库工作区保守拦
+          adminDir = path.resolve(dir, m[1].trim());
+        } catch {
+          return { wtRoot: dir, itemId: null };
+        }
+        // 只认「本插件所在仓库」的工作区：管理目录必须落在 <插件根>/.git/worktrees/ 之下
+        const worktreesRoot = path.join(PLUGIN_ROOT, '.git', 'worktrees');
+        let inside = false;
+        try {
+          const rel = path.relative(fs.realpathSync(worktreesRoot), fs.realpathSync(adminDir));
+          inside = !rel.startsWith('..') && !path.isAbsolute(rel);
+        } catch { inside = false; }
+        if (!inside) return null; // 别的仓库的工作区：不管辖
+        const base = path.basename(dir);
+        return { wtRoot: dir, itemId: WORKTREE_ITEM_ID_RE.test(base) ? base : null };
+      }
+      const parent = path.dirname(dir);
+      if (parent === dir) return null;
+      dir = parent;
+    }
+  } catch {
+    return null; // 判定失败：不拦截（与分支豁免的保守口径一致——fail-open 于「非本仓库」形态）
+  }
+}
+
+// 工作区内是否命中受保护源码范围（相对工作区根的口径与插件根一致）。
+function f_worktreeSourceHit(hit, absPath) {
+  let rel;
+  try {
+    rel = path.relative(hit.wtRoot, path.resolve(absPath)).split(path.sep).join('/');
+  } catch { return false; }
+  if (!rel || rel === '..' || rel.startsWith('../')) return false;
+  if (rel === 'agent-team-board' || rel.startsWith('agent-team-board/')) return false; // 看板数据（工作区内为条目目录镜像）
+  if (rel === 'docs' || rel.startsWith('docs/')) return false;
+  const segs = rel.split('/');
+  if (segs.length === 1 && f_isExemptRootDocName(segs[0])) return false; // 根第一层豁免发布文档
+  if (f_isReferencedRootDocImageRel(rel)) return false;
+  return true;
+}
+
+// 工作区写入放行条件：该条目自己的认领锁未过期（24h，与认领锁生命周期同口径）。
+function f_denyIfWorktreeLocked(absPath) {
+  const hit = f_worktreeHitOf(absPath);
+  if (!hit) return;
+  if (!f_worktreeSourceHit(hit, absPath)) return;
+  if (!hit.itemId) {
+    f_deny(
+      `工作区目录无法归属到条目（${hit.wtRoot} 的目录名不是条目编号，或 .git 指针已损坏），按受保护源码处理。` +
+      '请人工核对该目录归属后再操作。'
+    );
+  }
+  const lockFile = path.join(PLUGIN_ROOT, 'agent-team-board', 'runtime', '.locks', `${hit.itemId}.lock`);
+  let fresh = false;
+  try {
+    fresh = Date.now() - fs.statSync(lockFile).mtimeMs < CLAIM_LOCK_STALE_MS;
+  } catch { fresh = false; }
+  if (!fresh) {
+    f_deny(
+      `工作区里的源码受看板流程保护（${absPath}）：写入 <${hit.itemId}> 的独立工作区须持有该条目的未过期认领锁` +
+      `（${lockFile}）。请先 atb claim ${hit.itemId} 认领（或由持有会话继续实施）再改工作区里的源码；` +
+      '工作区分支名不带来豁免，其他条目的认领锁不算数。'
+    );
+  }
+}
+
+// token → 绝对路径（~ 展开；相对路径按宿主 cwd 归一）。供工作区写目标判定复用。
+function f_tokenAbsOf(token) {
+  const t = String(token || '').replace(/^(>{1,2})+/, '').replace(/[,:;]+$/, '');
+  if (!t || t.startsWith('-') || t.startsWith('$') || t.includes('://')) return null;
+  const expanded = t.startsWith('~') ? path.join(os.homedir(), t.slice(1)) : t;
+  if (!expanded.includes('/')) return null;
+  return path.resolve(hook.cwd || process.cwd(), expanded);
+}
+
 function f_denyIfSourceLocked(absNorm) {
   // BUG-20260908-001：不再要求目标已存在——新建文件经祖先回溯同样判定（与 Bash 侧同口径）。
   const hit = f_pluginSourceHitAbsOf(absNorm);
@@ -387,6 +490,8 @@ if (mode === 'file') {
       );
     }
     f_denyIfSourceLocked(norm);
+    // REQ-20261125-005：工作区里的源码写入（Write / Edit / apply_patch 与 Bash 同一口径）
+    f_denyIfWorktreeLocked(norm);
   }
   process.exit(0);
 }
@@ -1141,6 +1246,22 @@ if (mode === 'bash') {
     //     hasRewriteIntent 用原始 seg（引号感知）；hitsPluginSource 用 norm（路径可被引号拆词）。
     if (!f_hasValidClaimLock(hook.cwd) && f_bashRewritesPluginSource(seg, norm)) {
       f_deny(`插件源码受看板流程保护，禁止无认领锁时用 Bash 改写（命令片段：${seg.trim()}）。${CODE_GUARD_HINT}`);
+    }
+
+    // (4b) REQ-20261125-005：工作区里的源码改写须持「该条目」的认领锁——只认写目标所属
+    // 工作区的条目锁，不看宿主目录里的任意锁，分支豁免不适用（SPEC-08）。
+    // 改写意图用原始 seg（引号感知，与上方判定同口径）；写目标无法静态解析且命令文本
+    // 命中本仓库工作区路径时，回退按工作区写入保守处理。
+    if (f_hasRewriteIntent(seg)) {
+      const wtTargets = f_rewriteTargetTokens(f_shellTokens(seg));
+      if (wtTargets.length) {
+        for (const t of wtTargets) {
+          const abs = f_tokenAbsOf(t);
+          if (abs) f_denyIfWorktreeLocked(abs);
+        }
+      } else if (f_worktreeHitOf(path.resolve(hook.cwd || process.cwd()))) {
+        f_denyIfWorktreeLocked(path.resolve(hook.cwd || process.cwd(), 'scripts'));
+      }
     }
 
     // (5) REQ-20260911-009 + REQ-20260917-002 流程外 git commit（仅看板项目内）：

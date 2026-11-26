@@ -70,14 +70,16 @@ submitted ──人工──▶ accepted ──人工──▶ planned ──Age
 
 1. **绝不**用 Write/Edit 直接写任何 `agent-team-board/runtime/status/**.json`（条目实时状态）——会被拦截。状态只能通过 `$ATB` 子命令变更。
 2. **绝不**把条目置为 `accepted`、`planned` 或 `done`（包括 `$ATB status <ID> …`、curl 调 Status Board 的 `/api/item/*/status`）。这三个状态**仅限人工**（planned = 已计划排期，REQ-20260908-010）。
-3. 常规开发的状态操作为 claim/report；用户明确授权单项例外开发时，另见 [收尾规则](dev-closeout.md) 的状态收尾边界：
+3. 常规开发的状态操作为 claim/report/return-analysis；用户明确授权单项例外开发时，另见 [收尾规则](dev-closeout.md) 的状态收尾边界：
+   - `$ATB return-analysis <ID> --reason "怀疑哪个用例、为什么"`（REQ-20261125-005）——开发中怀疑已确认的用例本身写错时交回分析：原因必填 ≤200 字，条目由系统退回「已接受」重新排进分析队列，工作区停放保留现场；不得用 `atb status <ID> accepted` 等人工操作代替。
    - `$ATB claim <ID>`——认领（accepted/planned → in-progress，O_EXCL 原子锁防并行冲突），认领即实施；
    - `$ATB report <ID> --coverage N --summary "…"`——写 test-report.md 并标记「待人工确认完成」。
 4. 开发过程中可以并且应该**直接编辑条目下的 markdown**（README/design/test-cases），这是人的阅读界面，不经过状态机。实施要点写入 design.md 作为实施记录。
 5. **需求质量前置（REQ-20260903-001、REQ-20260908-015、REQ-20260908-021）**：涉及 UI 的需求必须在 README 描述里讲清界面布局、交互行为与状态反馈，并提供「界面展示」。两阶段口径：**创建**阶段（/req）README 内嵌 ASCII 线框 / 结构示意即可，人工接受前直观看到界面形态；**完善**阶段（refine 批次）界面展示须升级为条目目录内可交互 `ui-demo.html` 演示（README 链接并保留文字说明，浏览器直接打开可交互）——接受即视为设计认可，Agent 直接按描述实施，不再有方案对齐环节。
 6. **插件源码受认领锁保护（REQ-20260901-003）**：无有效认领锁时 Write/Edit/Bash 改动本插件源码（scripts/commands/skills/hooks/manifest 等）会被钩子拦截——改码前必须先在看板登记并 claim；锁有效期内方可修改，看板用户数据目录（`agent-team-board/data/`）markdown 不受限。**特性分支例外（REQ-20261008-001）**：写目标所属的插件工作区在 dev/main 以外的明确本地分支（如 codex/tdd-mock）时，无认领锁也可修改与新建插件源码（Write/Edit 与 Bash 同一口径，分支按写目标实际工作区实时判定，非 Git / detached HEAD / 判定失败不豁免）；该例外仅放宽源码写入的锁要求——runtime/status 直写、人工专属状态、git 提交门禁与收口规则不变。
 7. **插件改动建议回流源仓库（REQ-20260919-001，建议性）**：ATB 以插件形式（插件缓存 git 克隆）为其他项目服务时，对插件功能源码（scripts/commands/skills/hooks/manifest 等）的任何修改，建议以 PR 形式提交回源仓库——fork 或特性分支 → 向源仓库 GitHub 发起 PR（地址以插件缓存克隆的 remote 为准，当前 `github.com/adichou/agent-team-board`；PR 目标分支 dev / main 待确认）。动机：就地修改停留在缓存副本，不回流即无法进入上游，且可能随插件更新或重装丢失（缓存更新机制待确认）；源仓库保持单一事实源。本建议**不适用**于 agent-team-board 源仓库项目自身——在源仓库内开发本产品走根 AGENTS.md 看板流程（登记 → 人工接受 → 移入计划 → claim → report 自动收口提交到 dev），不经 PR。
-8. **git 提交通道（REQ-20260911-009 / REQ-20260917-002）**：看板项目内 Agent 经 Bash 的 `git commit` 默认拦截，仅以下形态放行（须同时满足）——提交范围**仅含条目目录用户数据**（`agent-team-board/data/{requirements,bugs}/<条目ID>/` 内路径，含嵌套归属 `bugs/` 子目录）、命令**带 pathspec**（目录整体或文件均可，通配符/排除形态除外）、提交**主题含条目编号**（`doc: … REQ-YYYYMMDD-NNN`，讨论轮可含讨论单号）。无 pathspec 裸提交、`-a`/`--amend`/`-F` 等不可静态核验形态、范围含源码或 `runtime/` 应用数据、主题无单号仍拦；`atb report` 后的系统自动收口提交不经 Agent Bash（开发收口仍**不要手工 commit**）。开发收口的提交由系统在 `run receipt` 核验通过后自动完成。
+8. **独立工作区（REQ-20261125-005）**：git 项目认领后，本单的源码、测试与条目文档改动只写在该条目的工作区里（认领输出「工作区：<路径>」，`atb show <ID> --json` 的 `worktree.path`），看板目录保持干净；收口由系统把工作区改动合回 dev 并删除工作区，受阻/失败/交回分析时自动停放（书签分支保留现场，再次认领复用并同步 dev）。守卫对工作区里的源码写入按该条目的认领锁保护（分支豁免不适用，别的条目的锁不算）。
+9. **git 提交通道（REQ-20260911-009 / REQ-20260917-002）**：看板项目内 Agent 经 Bash 的 `git commit` 默认拦截，仅以下形态放行（须同时满足）——提交范围**仅含条目目录用户数据**（`agent-team-board/data/{requirements,bugs}/<条目ID>/` 内路径，含嵌套归属 `bugs/` 子目录）、命令**带 pathspec**（目录整体或文件均可，通配符/排除形态除外）、提交**主题含条目编号**（`doc: … REQ-YYYYMMDD-NNN`，讨论轮可含讨论单号）。无 pathspec 裸提交、`-a`/`--amend`/`-F` 等不可静态核验形态、范围含源码或 `runtime/` 应用数据、主题无单号仍拦；`atb report` 后的系统自动收口提交不经 Agent Bash（开发收口仍**不要手工 commit**）。开发收口的提交由系统在 `run receipt` 核验通过后自动完成。
 
 ## CLI 速查
 

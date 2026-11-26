@@ -24,8 +24,19 @@ import {
 import { i_FOLLOW_SESSION_PROMPT_LINE } from './task-settings.mjs';
 import { i_applyLitenviPrompt } from './litenvi-policy.mjs';
 import { i_autoCommitForRun, i_workingTreeSnapshot } from './git-flow.mjs';
-import { i_commitIncompleteReason, i_declareCommitConfirm } from './confirm-store.mjs';
+import { i_commitIncompleteReason, i_declareCommitConfirm, i_resolveConfirmAfterMerge } from './confirm-store.mjs';
 import { i_waitingDevelopConfirm, i_clipReasonKeepEnds } from './confirm-states.mjs';
+// REQ-20261125-005 独立工作区：批量回执改走合回 / 停放 / 交回分析；领取返回带工作区路径。
+// core 为调用期依赖（ESM 循环导入安全，见 core 顶部说明）。
+import { i_mergeBack, i_parkWorktree, i_predictWorktree, i_readWorktree } from './worktree.mjs';
+
+// REQ-20261125-005：交回分析的条目状态流转（in-progress → accepted）由 core 提供——经注册注入
+// 而非静态导入（core 已静态导入本模块，静态反向边会构成依赖循环，atb/no-import-cycles）。
+// core 模块装载时即注册（见 core.mjs 底部），全部入口必经 core，运行期恒可用。
+let f_returnItemToAnalysisFn = null;
+export function i_registerReturnedItemTransition(fn) {
+  f_returnItemToAnalysisFn = fn;
+}
 
 // REQ-20260908-019：批次上限设置已移除（BATCH_LIMIT_* 常量随之删除）——
 // 上限原本只截断创建时点的初始快照，REQ-20260908-010 实时队列后已无实际约束意义。
@@ -40,8 +51,8 @@ export const i_REASON_MAX_CHARS = 200;
 
 // 批次阶段与运行阶段属于执行账本，不写入条目 status
 export const i_BATCH_STATUSES = ['prepared', 'running', 'paused', 'needs_attention', 'finished'];
-export const i_FINAL_RUN_PHASES = new Set(['reported', 'blocked', 'failed']);
-export const i_RESULTS = ['reported', 'blocked', 'failed'];
+export const i_FINAL_RUN_PHASES = new Set(['reported', 'blocked', 'failed', 'returned']);
+export const i_RESULTS = ['reported', 'blocked', 'failed', 'returned'];
 
 const DISPATCH_LOCK_STALE_MS = 30_000;
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -414,6 +425,7 @@ function f_batchState(dataDir, batch) {
     reported: 0,
     blocked: 0,
     failed: 0,
+    returned: 0, // REQ-20261125-005：交回分析（退回已接受重新分析）
     skipped: 0,
     interrupted: 0, // REQ-20260908-026：中断账计数（面板「异常」口径的组成部分）
     remaining: 0,
@@ -427,6 +439,7 @@ function f_batchState(dataDir, batch) {
     if (r.phase === 'reported') counts.reported++;
     else if (r.phase === 'blocked') counts.blocked++;
     else if (r.phase === 'failed') counts.failed++;
+    else if (r.phase === 'returned') counts.returned++;
     else if (r.phase === 'skipped') counts.skipped++;
   }
   counts.remaining = candidates.filter((id) => !finalByItem.has(id) || retryItems.has(id)).length;
@@ -765,6 +778,9 @@ export function i_nextItem(dataDir, batchId, { owner = null } = {}) {
     batch.status = 'running'; // 有效运行登记：待启动 → 执行中
     f_saveBatch(dataDir, batch);
     const dir = i_resolveItemDir(dataDir, itemId).dir;
+    // REQ-20261125-005：领取返回带工作区路径（不创建目录——工作区在认领时由 claim 确保存在；
+    // 非 git 项目为 null）
+    const worktree = i_predictWorktree(batch.projectRoot, itemId);
     return {
       runId,
       batchId,
@@ -774,6 +790,7 @@ export function i_nextItem(dataDir, batchId, { owner = null } = {}) {
       docs: i_orderedDocs(dir),
       workerSpec: batch.workerSpecPath || path.join(f_dispatchDir(dataDir), 'worker-spec.md'),
       owner,
+      ...(worktree ? { worktree } : {}),
     };
   }
   // 无可实施候选：释放互斥并收尾（含仅余阻塞项——不派空 worker）
@@ -1006,6 +1023,9 @@ export function i_finishRun(dataDir, runId, { result, reason = '', reportRef = n
   const safe = safeToContinue == null ? result === 'blocked' : Boolean(safeToContinue);
   const receipt = f_buildReceipt(run, { result, reportRef, reason, safeToContinue: safe });
 
+  const flowProjectRoot = (() => {
+    try { return i_getBatch(dataDir, run.batchId).projectRoot; } catch { return null; }
+  })();
   // 证据核对（Z10）：reported 必须能关联本次 runId/owner/条目与新的上报时间
   if (result === 'reported') {
     const st = i_readStatus(i_resolveItemDir(dataDir, run.itemId).dir);
@@ -1022,9 +1042,16 @@ export function i_finishRun(dataDir, runId, { result, reason = '', reportRef = n
     if (String(rep.at).localeCompare(String(run.createdAt)) < 0) {
       throw new i_AtbError('证据不符：report 时间早于本次运行创建时间，旧报告不能通过核对');
     }
-    const refAbs = path.resolve(i_resolveItemDir(dataDir, run.itemId).dir, reportRef);
     const itemAbs = i_resolveItemDir(dataDir, run.itemId).dir;
-    if (!(refAbs + path.sep).startsWith(itemAbs + path.sep) || !fs.existsSync(refAbs)) {
+    // REQ-20261125-005：工作区条目的测试报告写在工作区里的条目目录（report 时落盘），
+    // reportRef 核对按同一相对路径解析到工作区；没有工作区时保持看板目录口径。
+    const wtRecord = i_readWorktree(dataDir, run.itemId);
+    // reportRef 相对条目目录解析（工作区条目即工作区里的条目目录）
+    const refItemAbs = wtRecord
+      ? path.join(wtRecord.path, path.relative(flowProjectRoot, itemAbs))
+      : itemAbs;
+    const refAbs = path.resolve(refItemAbs, reportRef);
+    if (!(refAbs + path.sep).startsWith(refItemAbs + path.sep) || !fs.existsSync(refAbs)) {
       throw new i_AtbError(`reportRef 不在条目目录内或不存在：${reportRef}`);
     }
   }
@@ -1036,8 +1063,25 @@ export function i_finishRun(dataDir, runId, { result, reason = '', reportRef = n
   let autoCommit = null;
   let suspendReason = null; // REQ-20260914-001：提交不完整 → 挂起当前条目并暂停队列
   if (result === 'reported') {
-    const flowBatch = i_getBatch(dataDir, run.batchId);
-    autoCommit = i_autoCommitForRun({ dataDir, projectRoot: flowBatch.projectRoot, run });
+    // REQ-20261125-005：工作区条目的收口 = 合回 dev（前置检查 → 整理分组提交 → 只快进 →
+    // 根目录发布文档带回看板目录 → 删除工作区）。失败时工作区保留并记「合回失败」，经下方
+    // suspendReason 通道声明待人工确认；没有工作区的运行保留既有快照归因。
+    const wtRecord = i_readWorktree(dataDir, run.itemId);
+    if (wtRecord) {
+      const merged = i_mergeBack({ dataDir, projectRoot: flowProjectRoot, itemId: run.itemId, run });
+      autoCommit = {
+        status: merged.status,
+        commits: (merged.commits || []).map((c) => ({ hash: c.hash, subject: c.subject })),
+        ...(merged.reason ? { reason: merged.reason } : {}),
+        ...(merged.conflictFiles && merged.conflictFiles.length ? { conflictFiles: merged.conflictFiles } : {}),
+        ...(merged.errorFull ? { errorFull: merged.errorFull } : {}),
+      };
+      run.worktree = { path: wtRecord.path, state: merged.worktreeState };
+    } else if (run.worktree && run.worktree.state === 'merged') {
+      autoCommit = { status: 'skipped', commits: [], reason: '工作区已合回并删除：回执重放不重复提交' };
+    } else {
+      autoCommit = i_autoCommitForRun({ dataDir, projectRoot: flowProjectRoot, run });
+    }
     receipt.autoCommit = {
       status: autoCommit.status,
       commits: (autoCommit.commits || []).map((c) => c.hash),
@@ -1074,8 +1118,31 @@ export function i_finishRun(dataDir, runId, { result, reason = '', reportRef = n
   run.safeToContinue = result === 'reported' ? null : safe;
   run.finishedAt = f_nowIso();
   if (autoCommit) run.autoCommit = autoCommit;
+  // REQ-20261125-005：受阻 / 失败 / 交回分析回执停放工作区（改动提交到书签分支，现场保留，
+  // SPEC-04）；书签失败不阻断回执，如实随回执说明（SPEC-04 异常）。交回分析同时把条目
+  // 退回「已接受」（历史留痕带原因、释放认领锁、完善状态置未完善），运行记录结果为 returned。
+  if (result === 'blocked' || result === 'failed' || result === 'returned') {
+    const wtRecord = i_readWorktree(dataDir, run.itemId);
+    if (wtRecord) {
+      const parkReason = result === 'returned' ? `交回分析：${reason}` : reason;
+      const park = i_parkWorktree({ dataDir, projectRoot: flowProjectRoot, itemId: run.itemId, reason: parkReason });
+      run.worktree = {
+        path: wtRecord.path,
+        state: park.ok ? 'parked' : (wtRecord.state || 'active'),
+        bookmark: park.bookmark || null,
+        ...(park.ok ? {} : { parkError: `停放的书签分支未建立：${park.error || '未知原因'}（工作区目录与改动原样保留）` }),
+      };
+    }
+    if (result === 'returned') {
+      f_returnItemToAnalysisFn(dataDir, run.itemId, { by: run.owner || i_actor(), reason });
+    }
+  }
   f_saveRun(dataDir, run);
   fs.mkdirSync(path.join(f_runsDir(dataDir), runId), { recursive: true });
+  // REQ-20261125-005：书签未建立时随回执如实说明（不阻断回执；工作区目录与改动原样保留）
+  if (run.worktree && run.worktree.parkError) {
+    receipt.worktree = { state: run.worktree.state, bookmark: run.worktree.bookmark || null, parkError: run.worktree.parkError };
+  }
   i_writeJsonAtomic(path.join(f_runsDir(dataDir), runId, 'receipt.json'), receipt);
 
   const batch = i_getBatch(dataDir, run.batchId);
@@ -1110,7 +1177,7 @@ export function i_finishRun(dataDir, runId, { result, reason = '', reportRef = n
     batch.status = 'paused';
     f_saveBatch(dataDir, batch);
     f_holdConfirmAttention(dataDir, run, suspendReason);
-  } else if (result === 'reported' || safe) {
+  } else if (result === 'reported' || result === 'returned' || safe) {
     batch.status = batch.pauseRequested ? 'paused' : (state.counts.remaining > 0 ? 'running' : 'finished');
     f_saveBatch(dataDir, batch);
     f_releaseImplLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
@@ -1134,6 +1201,35 @@ export function i_retryAutoCommit(dataDir, runId) {
     throw new i_AtbError(`运行 ${runId} 当前为 ${run.phase}：只有回执核验通过（reported）的运行才能重试自动提交`);
   }
   const flowBatch = i_getBatch(dataDir, run.batchId);
+  // REQ-20261125-005：工作区运行的重试入口 = 重试合回（SPEC-05）。条目挂着「待人工确认」
+  // 时不再拒绝——重试从没完成的步骤接着做，合回成功后这条待人工确认随之关闭
+  //（README「待确认」第 9 项）；没有工作区的运行保留既有守卫（确认闭环内授权补交）。
+  const wtRecord = i_readWorktree(dataDir, run.itemId);
+  if (wtRecord || (run.worktree && run.worktree.path)) {
+    const merged = i_mergeBack({ dataDir, projectRoot: flowBatch.projectRoot, itemId: run.itemId, run });
+    const autoCommit = {
+      status: merged.status,
+      commits: (merged.commits || []).map((c) => ({ hash: c.hash, subject: c.subject })),
+      ...(merged.reason ? { reason: merged.reason } : {}),
+      ...(merged.conflictFiles && merged.conflictFiles.length ? { conflictFiles: merged.conflictFiles } : {}),
+      ...(merged.errorFull ? { errorFull: merged.errorFull } : {}),
+    };
+    run.worktree = { ...(run.worktree || { path: wtRecord ? wtRecord.path : null }), state: merged.worktreeState };
+    run.autoCommit = autoCommit;
+    f_saveRun(dataDir, run);
+    if (merged.status === 'committed') {
+      try {
+        i_resolveConfirmAfterMerge(dataDir, run.itemId, {
+          by: 'system',
+          commits: autoCommit.commits.map((c) => ({ hash: c.hash, subject: c.subject })),
+        });
+      } catch (e) {
+        // 确认关闭失败不影响合回结果：记录保持 waiting 也可人工处理
+        console.warn(`合回成功后关闭待人工确认失败（不影响合回）：${e.message}`);
+      }
+    }
+    return { ok: true, runId, itemId: run.itemId, autoCommit };
+  }
   const waiting = i_waitingDevelopConfirm(dataDir);
   if (waiting && waiting.itemId === run.itemId) {
     return {
@@ -1390,6 +1486,8 @@ export function i_listRuns(dataDir, batchId, { offset = 0, limit = 20 } = {}) {
       : null,
     reason: r.reason || null,
     reportRef: r.reportRef || null,
+    // REQ-20261125-005：工作区信息透出（运行记录「工作区」一格：在途/已停放/合回失败/已合回并删除）
+    ...(r.worktree ? { worktree: r.worktree } : {}),
     at: r.finishedAt || r.createdAt,
     attempt: attemptByRun.get(r.runId) || 1,
   }));

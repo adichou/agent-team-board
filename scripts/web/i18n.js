@@ -9,6 +9,27 @@
 
 // ---------- 英文词典（静态精确：键 = 中文原文全文） ----------
 const EN = {
+  // REQ-20261125-005 独立工作区：切换按钮 / 提示条 / 卡片标注 / 基本信息格 / 运行记录一格
+  "切换到工作区": "Switch to workspace",
+  "切回看板目录": "Back to board folder",
+  "当前显示工作区里的在途内容，尚未合回 dev": "Showing in-progress content from the workspace; not merged into dev yet",
+  "工作区已合回并删除，已切回看板目录": "Workspace merged and removed; switched back to the board folder",
+  "工作区中未找到": "Not found in workspace",
+  "读取失败": "Failed to load",
+  "工作区目录无效": "Invalid workspace folder",
+  "独立工作区": "Separate workspace",
+  "已停放": "Parked",
+  "合回失败": "Merge failed",
+  "工作区": "Workspace",
+  "在途": "In progress",
+  "已合回并删除": "Merged and removed",
+  "交回分析": "Return to analysis",
+  "复制": "Copy",
+  "已复制": "Copied",
+  "重试": "Retry",
+  "查看该条目独立工作区里的在途内容，尚未合回 dev": "View the in-progress content of this item's separate workspace; not merged into dev yet",
+  "复制完整路径": "Copy the full path",
+  "重新读取工作区里的这份文档": "Re-read this document from the workspace",
   // REQ-20261031-001 测试报告（覆盖率页签升级）：两块结构 + 基本信息生成按钮
   "代码检视": "Code review",
   "检视中…": "Reviewing…",

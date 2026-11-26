@@ -21,7 +21,8 @@ const { spawn, spawnSync } = liteChildProcess;
 // 返回虚拟根——本服务经 lite-cmd-node 进程内执行时，默认项目的启动目录播种落在假根世界。
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
-import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
+import { i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
+import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
 import { i_abortBatch, i_batchBrief, i_batchSummary, i_batchTerminalReason, i_blockedCountAtCreate, i_candidateItems, i_continueRun, i_createBatch, i_deleteBatch, i_depBlocked, i_dependenciesOf, i_effectiveCandidates, i_getBatch, i_latestBatch, i_listRuns, i_pauseBatch, i_queueHeadBatch, i_readPolicies, i_resumeAfterConfirm, i_retryRun, i_setDependencies, i_unfinishedBatches } from './lib/batch.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadItemModelSelection, i_loadSettings, i_readLog, i_runDir, i_saveItemModelSelection, i_saveSettings } from './lib/dispatch-store.mjs';
@@ -4463,6 +4464,27 @@ async function f_handleApi(req, res, u, pathname) {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(docMatch[1]);
     const name = decodeURIComponent(docMatch[2]);
+    // REQ-20261125-005：?source=worktree 读工作区里的条目文档（详情抽屉「切换到工作区」）。
+    // 只读工作区里该条目目录下的白名单 .md；工作区不存在 / 失效 / 文档缺失分别报错，
+    // 前端据此显示「工作区中未找到」或「读取失败」，不拿看板目录的内容顶替（SPEC-09）。
+    const source = u.searchParams.get('source');
+    if (source === 'worktree') {
+      const wt = i_worktreeView(dataDir, id);
+      if (!wt || !wt.valid) {
+        f_sendJson(res, 409, { error: `工作区目录无效：${wt ? wt.path : '无工作区记录'}` });
+        return;
+      }
+      if (!/^\w[\w.-]*\.md$/.test(name)) throw new i_AtbError('只能读取条目目录下的 .md 文档');
+      const { dir } = i_resolveItemDir(dataDir, id);
+      const wtItemDir = i_worktreeItemDirOf(i_projectRootOfBoard(dataDir), wt.path, dir);
+      const file = path.join(wtItemDir, name);
+      if (!(file + path.sep).startsWith(wtItemDir + path.sep) || !fs.existsSync(file)) {
+        f_sendJson(res, 404, { error: `工作区中未找到：${name}` });
+        return;
+      }
+      f_sendJson(res, 200, { id, name, content: fs.readFileSync(file, 'utf8'), mtime: i_readDocMtime(dataDir, id, name), source: 'worktree' });
+      return;
+    }
     return f_sendJson(res, 200, { id, name, content: i_readDoc(dataDir, id, name), mtime: i_readDocMtime(dataDir, id, name) });
   }
 

@@ -94,6 +94,7 @@ function f_applicationActions() {
     renderDrawer: (...args) => f_renderDrawer(...args),
     activateDrawerTab: (...args) => f_activateDrawerTab(...args),
     showDocPlaceholder: (...args) => f_showDocPlaceholder(...args),
+    showDocState: (...args) => f_showDocState(...args), // REQ-20261125-005：工作区文档错误态
     renderItemDoc: (...args) => f_renderItemDoc(...args),
     showUiDemoLoading: (...args) => f_showUiDemoLoading(...args), // REQ-20261107-003：演示内嵌三态视图
     showUiDemoFrame: (...args) => f_showUiDemoFrame(...args),
@@ -160,6 +161,74 @@ function f_testFlagHtml(it) {
 const FILE_VIEWER_FALLBACK_HINT = '<p class="muted">刷新前查看的文件已不存在；请从上方横幅选择其他文件。</p>';
 
 const state = window.ATBActions?.app?.createState() || {};
+
+// REQ-20261125-005：详情抽屉头部下方的常驻提示条（SPEC-09 界面 A）。
+//   active         —— 显示工作区在途内容：说明 + 工作区路径（等宽可选中）+「复制」
+//   merged-removed —— 查看期间工作区被合回删除：固定文案，切换按钮同时消失
+//   invalid        —— 目录存在但不再是有效工作区：提示 + 路径，仍可切回
+function f_wtNoticeHtml(it) {
+  const notice = f_wtDrawerState.notice;
+  if (!notice || f_wtDrawerState.id !== it.id) return '';
+  const w = it.worktree;
+  if (notice === 'merged-removed') {
+    return `<div class="notice wt-notice" data-wt-notice="merged-removed">工作区已合回并删除，已切回看板目录</div>`;
+  }
+  if (notice === 'invalid') {
+    return `<div class="notice warn wt-notice" data-wt-notice="invalid">⚠ 工作区目录无效${w ? `<div class="wt-path mono small">${f_esc(String(w.path || ''))}</div>` : ''}</div>`;
+  }
+  if (!w) return '';
+  // 「ⓘ」独立成元素：外置翻译层按文本节点全文匹配，图标与文案粘连会导致整句不译
+  return `<div class="notice info wt-notice" data-wt-notice="active"><span aria-hidden="true">ⓘ</span> <span class="wt-notice-text">当前显示工作区里的在途内容，尚未合回 dev</span><div class="wt-path mono small">${f_esc(String(w.path || ''))}</div><button type="button" class="btn small" data-copy-wt-notice title="复制完整路径">复制</button></div>`;
+}
+
+// 切换 / 复制 / 重试的事件绑定（renderDrawer 装配后调用）。
+function f_bindWorktreeWidgets(drawer, it) {
+  drawer.querySelector('[data-wt-switch]')?.addEventListener('click', () => {
+    if (f_wtDrawerState.source === 'worktree') {
+      // 切回看板目录：提示消失，内容恢复看板目录（重渲染后按看板数据源重读当前页签文档）
+      f_wtDrawerState.source = 'board';
+      f_wtDrawerState.notice = null;
+      f_renderDrawer();
+      window.ATBActions.items.reloadDrawerDoc?.();
+      return;
+    }
+    // 切到工作区：目录无效时如实提示（不拿看板目录内容顶替），其余显示工作区在途内容
+    if (it.worktree && it.worktree.valid === false) {
+      f_wtDrawerState.source = 'worktree';
+      f_wtDrawerState.notice = 'invalid';
+    } else {
+      f_wtDrawerState.source = 'worktree';
+      f_wtDrawerState.notice = 'active';
+    }
+    f_renderDrawer();
+    window.ATBActions.items.reloadDrawerDoc?.();
+  });
+  const copyPath = String(it.worktree?.path || '');
+  for (const btn of drawer.querySelectorAll('[data-copy-wt],[data-copy-wt-notice]')) {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const ok = await f_copyPlain(copyPath);
+      f_toast(ok ? '已复制' : '复制失败', !ok);
+    });
+  }
+}
+
+// 详情重载后的工作区联动（SPEC-09 异常）：查看期间工作区被合回删除 → 自动切回看板目录并提示；
+// 记录仍存在但目录已失效（valid=false）且正在查看时按目录无效提示。返回是否发生了切换（需重渲染）。
+function f_syncWorktreeOnDetail(it) {
+  if (f_wtDrawerState.id !== it.id) return false;
+  if (f_wtDrawerState.source === 'worktree' && !it.worktree) {
+    f_wtDrawerState.source = 'board';
+    f_wtDrawerState.notice = 'merged-removed';
+    return true;
+  }
+  return false;
+}
+
+// REQ-20261125-005 详情抽屉的工作区视图状态（SPEC-09）：id = 当前条目（换条目复位），
+// source = 数据源（board / worktree），notice = 提示条形态（active / merged-removed / invalid / null）。
+// 跨自动刷新保持（同一 id 重渲染不复位）；合回删除后在下次刷新时自动切回并提示。
+const f_wtDrawerState = { id: null, source: 'board', notice: null };
 
 function f_esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -853,6 +922,25 @@ function f_refineBadgeHtml(it, { clickable = true } = {}) {
   return `<button type="button" class="refine-badge ${m.cls}" ${clickable ? 'data-goto-refine' : 'disabled'} title="${f_esc(m.hint)}">${m.label}</button>`;
 }
 
+// REQ-20261125-005 卡片工作区标注（SPEC-10）：在途「独立工作区」（信息蓝）、停放「已停放」+ 原因
+//（开发中橙）、合回失败「合回失败」+ 原因（警示红）。原因过长截断，悬停 title 带完整原因与
+// 工作区路径；点击打开详情并直接切到工作区视图（SC-37）。没有工作区的条目不渲染（无占位）。
+function f_wtFlagHtml(it) {
+  const w = it.worktree;
+  if (!w) return '';
+  const idAttr = f_esc(it.id);
+  const hoverPath = `工作区路径：${String(w.path || '')}`;
+  if (w.state === 'parked') {
+    const reason = String(w.reason || '');
+    return `<span class="flag hold-flag wt-flag" data-wt-flag="${idAttr}" title="${f_esc(`已停放：${reason || '（无原因）'}；${hoverPath}`)}" data-wt-open="${idAttr}">已停放${reason ? ` · ${f_esc(f_shortOwner(reason))}` : ''}</span>`;
+  }
+  if (w.state === 'merge-failed') {
+    const reason = String(w.reason || '');
+    return `<span class="flag confirm-flag wt-flag" data-wt-flag="${idAttr}" title="${f_esc(`合回失败：${reason || '（无原因）'}；${hoverPath}`)}" data-wt-open="${idAttr}">合回失败${reason ? ` · ${f_esc(f_shortOwner(reason))}` : ''}</span>`;
+  }
+  return `<span class="flag info-flag wt-flag" data-wt-flag="${idAttr}" title="${f_esc(`独立工作区；${hoverPath}`)}" data-wt-open="${idAttr}">独立工作区</span>`;
+}
+
 function f_reqRowEl(it) {
   const im = f_applicationActions().app.itemPresentation(it);
   const i_el = document.createElement('article');
@@ -871,6 +959,7 @@ function f_reqRowEl(it) {
       ${f_refineBadgeHtml(it)}
       ${f_commitBadgeHtml(it, { inline: true })} <!-- BUG-20260912-003：完成条目提交状态原位直显短提交号（无「已提交」徽标与折叠层） -->
       ${it.hold ? `<span class="flag hold-flag" title="待人工决策：${it.hold.unanswered} 项未答；到列表下方「待人工确认」区补决策并复工">⚠ 等人工决策</span>` : ''}
+      ${f_wtFlagHtml(it)} <!-- REQ-20261125-005：工作区状态标注（独立工作区 / 已停放 / 合回失败） -->
       ${im.confirmWaiting ? `<span class="flag confirm-flag" title="${im.confirmDevelop ? '自动提交不完整，队列已挂起' : '分析问题待人工确认，队列已挂起'}：${it.confirm.reason || ''}；到任务页「待人工确认」完成确认">⚠ ${im.confirmDevelop ? '待确认提交' : '待确认分析'}</span>` : ''}
       ${state.codexPending.byItem.has(it.id) ? '<span class="flag warn" title="模型配置待处理：点击行查看，或到设置模块的「模型与推理强度」处理">模型配置待处理</span>' : ''}
       <!-- BUG-20260910-007：四操作仅图标（⧉/✓/✎/🗑），动作与单号由 aria-label/title 提示，顺序与显隐规则不变 -->
@@ -936,6 +1025,14 @@ function f_reqRowEl(it) {
   f_bindCopyIdButtons(i_el);
   f_bindCommitWidgets(i_el); // BUG-20260910-014：提交号复制 / 徽标重试不冒泡打开详情
   i_el.addEventListener('click', () => f_applicationActions().app.openDrawer(it.id));
+  // REQ-20261125-005：点击工作区标注打开详情并直接切到工作区视图（SC-37）；不冒泡触发卡片默认打开
+  i_el.querySelector('[data-wt-open]')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    f_wtDrawerState.id = it.id;
+    f_wtDrawerState.source = 'worktree';
+    f_wtDrawerState.notice = 'active';
+    f_applicationActions().app.openDrawer(it.id);
+  });
   return i_el;
 }
 
@@ -2122,6 +2219,14 @@ function f_renderDrawer() {
   const prevBody = drawer.querySelector('.drawer-body');
   const restoreScroll = prevBody && f_renderDrawer.prevItemId === state.drawer.id ? prevBody.scrollTop : 0;
   f_renderDrawer.prevItemId = state.drawer.id;
+  // REQ-20261125-005：换条目复位工作区视图（默认显示看板目录，无提示条）；自动刷新重渲染
+  // 同一条目时保持所选数据源（SPEC-09）。
+  if (f_wtDrawerState.id !== state.drawer.id) {
+    f_wtDrawerState.id = state.drawer.id;
+    f_wtDrawerState.source = 'board';
+    f_wtDrawerState.notice = null;
+  }
+  const wtViewing = f_wtDrawerState.source === 'worktree';
   drawer.innerHTML = `
     <header class="drawer-head">
       <div class="card-top">
@@ -2132,12 +2237,14 @@ function f_renderDrawer() {
           ${HIDDEN_VIEWS.has('oncall') ? '' : `<button type="button" class="tab drawer-tab${tab === 'disc' ? ' active' : ''}" role="tab" aria-selected="${tab === 'disc' ? 'true' : 'false'}" data-tab="disc">${f_esc(window.ATBActions.items.DOC_LABEL.disc)}</button>`}
         </nav>
         ${f_testFlagHtml(it)}
+        ${it.worktree ? `<button type="button" class="btn small" data-wt-switch title="查看该条目独立工作区里的在途内容，尚未合回 dev">${wtViewing ? '切回看板目录' : '切换到工作区'}</button>` : ''}
         <button class="icon-btn" id="drawerClose" title="关闭" aria-label="关闭">✕</button>
       </div>
       <div class="drawer-title-row">
         <h2>${f_esc(it.title)}</h2>
         <div class="cr-toolbar-host" data-cr-toolbar-host="1"></div>
       </div>
+      ${f_wtNoticeHtml(it)}
     </header>
     <div class="drawer-body">
       <section class="drawer-pane${tab === 'info' ? '' : ' hidden'}" data-pane="info" role="tabpanel" aria-label="基本信息">
@@ -2147,6 +2254,7 @@ function f_renderDrawer() {
         ${it.parent ? `<div><label>归属</label><span class="link" data-goto="${f_esc(it.parent)}">${f_esc(it.parent)}</span></div>` : ''}
         ${!HIDDEN_VIEWS.has('oncall') && it.sourceDiscussion ? `<div><label>来源讨论</label><span class="link" data-goto-disc="${f_esc(it.sourceDiscussion.id)}" title="跳转到来源讨论详情">${f_esc(it.sourceDiscussion.id)}</span></div>` : ''}
         <div><label>认领者</label><span>${f_esc(it.owner || '—')}</span></div>
+        ${it.worktree ? `<div><label>工作区</label><span class="wt-path mono" data-wt-path title="${f_esc(String(it.worktree.path || ''))}">${f_esc(String(it.worktree.path || ''))}</span> <button type="button" class="icon-btn" data-copy-wt title="复制完整路径">复制</button></div>` : ''}
         <div><label>创建</label><span>${f_fmtTime(it.createdAt)}</span></div>
         <div><label>更新</label><span>${f_fmtTime(it.updatedAt)}</span></div>
         ${it.lastReport ? `<div><label>最近报告</label><span>${f_fmtTime(it.lastReport.at)}${it.lastReport.coverage != null ? ` · ${it.lastReport.coverage}%` : ''}</span></div>` : ''}
@@ -2221,6 +2329,7 @@ function f_renderDrawer() {
     b.addEventListener('click', () => f_applicationActions().app.gotoRuns('refine'));
   }
   f_bindBatchSettings(drawer, it);
+  f_bindWorktreeWidgets(drawer, it); // REQ-20261125-005：切换 / 复制 / 重试
   // REQ-20261031-001：基本信息「代码检视」按钮——一键生成测试报告（开发代码变更 + 覆盖率），
   // 完成后切到「代码检视」页签（仅当仍停留本条目详情——生成耗时长，中途可能已切换条目）。
   // 忙态进 reportGenBusy 模块状态：生成期间主轮询（留痕提交 → 提交状态签名变化）会整体重建
@@ -2805,6 +2914,15 @@ function f_pendingQueueHtml(pending, { action = '待处理', q = '' } = {}) {
     </section>`;
 }
 
+// REQ-20261125-005 运行记录的「工作区」一格（SPEC-11）：状态标注（在途 / 已停放 / 合回失败 /
+// 已合回并删除）+ 悬停提示给完整路径；没有工作区信息的运行显示「—」。
+function f_wtRunCellHtml(r) {
+  const w = r.worktree;
+  if (!w || !w.path) return '<span class="muted small">—</span>';
+  const label = window.ATBActions.tasks.WORKTREE_STATE_LABEL[w.state] || (w.state || '—');
+  return `<span data-wt-run="${f_esc(r.runId)}" title="${f_esc(String(w.path || ''))}"><span class="chip rs-${f_esc(w.state || '')}">${f_esc(label)}</span></span>`;
+}
+
 function f_runAttemptsHtml(records, total, kind, q = '') {
   const { ql, all, shown, hidden, n, recent } = f_applicationActions().app.runAttemptsModel(records, total, q);
   const retryable = (r) => f_applicationActions().app.attemptPresentation(r).retryable;
@@ -2816,6 +2934,7 @@ function f_runAttemptsHtml(records, total, kind, q = '') {
         <span class="cid link" data-goto-item="${f_esc(r.itemId)}" role="button" title="查看条目">${f_esc(r.itemId)}</span>
         <span class="small rec-title" title="${f_esc(r.title || '')}">${f_esc(f_shortOwner(r.title || ''))}</span>
       </td>
+      <td>${f_wtRunCellHtml(r)}</td>
       <td>
         <span class="chip rs-${f_esc(r.result)}">${f_esc(window.ATBActions.tasks.ATTEMPT_RESULT_LABEL[r.result] || r.result)}</span>
         ${cancelledNote(r) ? `<div class="muted small" title="${f_esc(cancelledNote(r))}">${f_esc(cancelledNote(r))}</div>` : ''}
@@ -2835,8 +2954,8 @@ function f_runAttemptsHtml(records, total, kind, q = '') {
         <span class="muted small">最近 ${recent.length} 条 / 共 ${n} 条</span>
       </div>
       <div class="attempt-table-wrap"><table class="attempt-table">
-        <thead><tr><th>需求 / Bug</th><th>执行状态</th><th>次数</th><th>操作</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="4" class="muted small">${ql && all.length ? '没有匹配的处理记录，清空搜索恢复。' : '暂无执行记录'}</td></tr>`}</tbody>
+        <thead><tr><th>需求 / Bug</th><th>工作区</th><th>执行状态</th><th>次数</th><th>操作</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="5" class="muted small">${ql && all.length ? '没有匹配的处理记录，清空搜索恢复。' : '暂无执行记录'}</td></tr>`}</tbody>
       </table></div>
     </section>`;
 }
@@ -4404,6 +4523,14 @@ window.addEventListener('atb:goto-view', (e) => f_applicationActions().app.navig
 if (window.ATBActions) f_boot();
 else window.addEventListener('atb:actions-ready', f_boot, { once: true });
 
+// REQ-20261125-005：工作区视图助手暴露给 action 层（items.mjs 的 loadDoc 按数据源取文档、
+// refreshDrawer 检测合回删除自动切回）。atb:actions-ready 之后 window.ATBActions.app 可挂。
+window.addEventListener('atb:actions-ready', () => {
+  if (!window.ATBActions?.app) return;
+  window.ATBActions.app.wtDrawerSourceOf = (itemId) => (f_wtDrawerState.id === itemId && f_wtDrawerState.source === 'worktree' ? 'worktree' : null);
+  window.ATBActions.app.syncWorktreeOnDetail = (it) => f_syncWorktreeOnDetail(it);
+}, { once: true });
+
 
 function f_renderHoldQuestions(d) {
     const rows = d.questions.map((q) => `
@@ -4506,6 +4633,22 @@ function f_prepareEditRead() { f_$('#editSave').disabled = true; }
 function f_fillEditForm(title, desc) { f_$('#eTitle').value = title; f_$('#eDesc').value = desc; f_$('#editSave').disabled = false; }
 function f_editReadError(message) { f_$('#editErrorText').textContent = `读取描述失败：${message}`; f_$('#editRetry').focus(); }
 function f_showDocPlaceholder() { f_$('#docView').innerHTML = '<p class="muted">选择上方文档查看</p>'; }
+
+// REQ-20261125-005：工作区文档读取的两种错误态（SPEC-09 异常）——missing（工作区中未找到）
+// 与 failed（读取失败），都带「重试」按钮；不拿看板目录的内容顶替。
+function f_showDocState(kind, detail = '') {
+  const view = f_$('#docView');
+  if (!view) return;
+  const text = kind === 'missing' ? '工作区中未找到' : '读取失败';
+  // 重试按钮不带文字（aria-label 提供可访问名）：状态元素的文本内容须与提示文案精确一致
+  // 重试按钮不含任何文本（图标走 CSS ::before，aria-label 提供可访问名）：状态元素的文本
+  // 内容须与提示文案精确一致（界面测试按全文断言）
+  view.innerHTML = `<div class="doc-state" data-doc-state="${kind}"><span>${text}</span>${detail ? `<span class="muted small">${f_esc(detail)}</span>` : ''}<button type="button" class="icon-btn wt-retry" data-retry aria-label="重试" title="重新读取工作区里的这份文档"></button></div>`;
+  // 错误态元素由本函数动态创建（装配期绑定落空），重试在创建时自绑
+  view.querySelector('[data-retry]')?.addEventListener('click', () => {
+    window.ATBActions.items.reloadDrawerDoc?.();
+  });
+}
 
 // REQ-20261107-003：界面演示内嵌三态视图（装载编排归 action，View 只渲染）。
 // iframe 沙箱无 allow-same-origin / allow-top-navigation——演示脚本运行在不透明源，拿不到

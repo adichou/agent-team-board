@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
 import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
+import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 const f_ATB_CLI = new URL('../../../atb.mjs', import.meta.url).pathname;
 const f_runAtb = async (args) => {
@@ -44,9 +45,12 @@ test('SC-AGENT-05 手动收口：3 组归因提交与幂等补交', async functi
   // 输入：claim → report（无 run 手动收口）
   const claim = await f_runAtb(['claim', f_ID, '--by', 'w1']);
   assert.equal(claim.status, 0, `claim 应成功：${claim.out}`);
-  // 认领后写本单实现/测试（认领时快照为归因基线——claim 前已脏的改动不归本单）
-  f.environment.fs.writeTextFile('/mock/project/src/fix.js', '本单实现');
-  f.environment.fs.writeTextFile('/mock/project/scripts/tests/fix.test.mjs', '本单测试');
+  // REQ-20261125-005：认领后本单的改动只写在该条目的独立工作区里（路径取自 atb show --json），收口时合回 dev；
+  // claim 前已脏的改动留在看板目录，不归本单
+  const worktree = (await i_createMockAgent({ projectRoot: i_PROJECT_ROOT }).json(['show', f_ID])).worktree;
+  assert.equal(typeof worktree?.path, 'string', 'REQ-20261125-005：认领后 atb show --json 应给出工作区路径');
+  f.environment.fs.writeTextFile(`${worktree.path}/src/fix.js`, '本单实现');
+  f.environment.fs.writeTextFile(`${worktree.path}/scripts/tests/fix.test.mjs`, '本单测试');
   const report = await f_runAtb(['report', f_ID, '--framework', 'node:test', '--summary', '通过', '--by', 'w1']);
   assert.equal(report.status, 0, `report 应成功：${report.out}`);
   assert.match(report.out, /系统收口提交 3 组/, '应说明系统收口提交分组');
