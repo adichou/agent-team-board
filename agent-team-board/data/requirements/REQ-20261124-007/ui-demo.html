@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 开发前的用例执行情况</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f6fb;
+    --panel: #fff;
+    --text: #15233a;
+    --muted: #66748c;
+    --border: #dce4ef;
+    --accent: #275fcc;
+    --badge: #e5edff;
+    --error: #a53332;
+    --meta: rgba(127, 140, 170, .08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #101620; --panel: #161d29; --text: #dce5f3; --muted: #a2afc2; --border: #354258; --accent: #99b9ff; --badge: #263b62; --error: #ffb2ae; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 22px; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, sans-serif; }
+  main { display: grid; grid-template-columns: minmax(220px, .8fr) minmax(360px, 1.3fr); gap: 14px; max-width: 1040px; margin: auto; }
+  .panel { border: 1px solid var(--border); border-radius: 12px; background: var(--panel); padding: 16px; }
+  .settings { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 16px; }
+  h2 { font-size: 17px; margin: 10px 0 16px; }
+  select, button {
+    background: var(--panel); color: var(--text); font: inherit; border: 1px solid var(--border);
+    border-radius: 7px; padding: 6px 9px;
+  }
+  button { cursor: pointer; }
+  button:hover, button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row { width: 100%; margin-top: 11px; padding: 10px; text-align: start; }
+  .row[aria-pressed="true"], .tab { background: var(--badge); color: var(--accent); }
+  .id, .muted, dt, time { color: var(--muted); }
+  .id, dt, time { font-size: 12px; }
+  .row .id { display: block; margin-bottom: 2px; }
+  header { display: flex; align-items: center; gap: 10px; }
+  header button { margin-inline-start: auto; }
+  .tab { padding: 3px 8px; font-size: 12px; border-radius: 6px; }
+  dl { margin: 0; padding: 12px; background: var(--meta); border: 1px solid var(--border); border-radius: 10px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 14px; }
+  dd { margin: 2px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+  .result { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 10px; }
+  .result time { display: block; margin-top: 3px; }
+  .error { color: var(--error); }
+  .error button { display: block; margin-top: 10px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 650px) {
+    body { padding: 12px; }
+    main { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="panel settings">
+    <label for="mode">演示状态</label>
+    <select id="mode">
+      <option value="done">已核验</option>
+      <option value="again">再次上报</option>
+      <option value="declared">声明未执行</option>
+      <option value="empty">暂无记录</option>
+      <option value="loading">加载中</option>
+      <option value="failed">读取失败</option>
+    </select>
+  </div>
+  <section class="panel">
+    <h1>需求</h1>
+    <button type="button" class="row" id="open" aria-pressed="true" aria-controls="drawer">
+      <span class="id">REQ-20261124-007</span>在基本信息查看分析用例执行结果
+    </button>
+  </section>
+  <section class="panel" id="drawer" aria-labelledby="detail-title">
+    <header>
+      <span class="id">REQ-20261124-007</span>
+      <span class="tab">基本信息</span>
+      <button type="button" id="close">关闭</button>
+    </header>
+    <h2 id="detail-title">在基本信息查看分析用例执行结果</h2>
+    <dl id="info">
+      <div><dt>状态</dt><dd id="status">已计划</dd></div>
+      <div><dt>类型</dt><dd>需求</dd></div>
+      <div><dt>认领者</dt><dd>—</dd></div>
+      <div class="result"><dt>AI 开发前的用例执行情况</dt><dd id="value"></dd></div>
+    </dl>
+    <div aria-live="polite">
+      <p id="loading" class="muted" hidden>正在获取需求详情…</p>
+      <div id="failure" class="error" hidden>
+        <p>无法读取需求详情。请重试。</p>
+        <button type="button" id="retry">重试</button>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+  const mode = document.querySelector('#mode');
+  const drawer = document.querySelector('#drawer');
+  const open = document.querySelector('#open');
+  const info = document.querySelector('#info');
+  const value = document.querySelector('#value');
+  const status = document.querySelector('#status');
+  const loading = document.querySelector('#loading');
+  const failure = document.querySelector('#failure');
+  const records = {
+    done: { summary: '已执行 1 条 · 预期红灯 1 条', time: '11-24 16:20', status: '已计划' },
+    again: { summary: '已执行 2 条 · 预期红灯 2 条', time: '11-25 10:12', status: '已计划' },
+    declared: { summary: '未执行 · 已声明无红灯用例', detail: '只核对已有装配，无需新增红灯。', status: '已接受' },
+    empty: { summary: '暂无分析用例执行记录', status: '已接受' },
+  };
+  let recordedMode = 'done';
+  let retryTimer;
+
+  function render(state) {
+    drawer.hidden = false;
+    open.setAttribute('aria-pressed', 'true');
+    info.hidden = !records[state];
+    loading.hidden = state !== 'loading';
+    failure.hidden = state !== 'failed';
+    if (!records[state]) return;
+    const record = records[state];
+    recordedMode = state;
+    status.textContent = record.status;
+    value.classList.toggle('muted', state === 'empty');
+    value.textContent = record.summary;
+    if (record.detail) {
+      const reason = document.createElement('div');
+      reason.textContent = record.detail;
+      value.append(reason);
+    }
+    if (record.time) {
+      const time = document.createElement('time');
+      time.textContent = record.time;
+      value.append(time);
+    }
+  }
+
+  mode.addEventListener('change', () => {
+    clearTimeout(retryTimer);
+    render(mode.value);
+  });
+  open.addEventListener('click', () => render(mode.value));
+  document.querySelector('#close').addEventListener('click', () => {
+    clearTimeout(retryTimer);
+    drawer.hidden = true;
+    open.setAttribute('aria-pressed', 'false');
+    open.focus();
+  });
+  document.querySelector('#retry').addEventListener('click', () => {
+    render('loading');
+    retryTimer = setTimeout(() => {
+      mode.value = recordedMode;
+      render(recordedMode);
+      document.querySelector('#close').focus();
+    }, 350);
+  });
+  render(mode.value);
+</script>
+</body>
+</html>
