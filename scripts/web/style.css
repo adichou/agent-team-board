@@ -1635,6 +1635,8 @@ span.state { color: var(--sc); font-weight: 650; }
 .bug-list .item-id + span { flex: 1; min-width: 120px; }
 .copy-id-btn { flex: none; min-width: 62px; padding: 2px 6px; font-size: 11px; line-height: 1.5; }
 .copy-id-btn:focus-visible { outline: 2px solid var(--inprogress); outline-offset: 2px; }
+/* REQ-20261124-003：详情抽屉头部复制按钮与需求列表同款 ⧉ 图标，尺寸沿用行内 icon-act 口径 */
+.drawer-head .copy-id-btn.icon-act { padding: 3px 5px; font-size: 13px; line-height: 1; min-width: 26px; min-height: 24px; text-align: center; }
 .cid.link {
   cursor: pointer;
   border-radius: 4px;

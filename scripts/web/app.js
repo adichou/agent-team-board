@@ -1122,8 +1122,9 @@ function f_copyIdBtnHtml(id, { icon = false } = {}) {
     : `<button type="button" class="btn copy-id-btn" data-copy-id="${f_esc(id)}" aria-label="复制单号 ${f_esc(id)}" aria-live="polite">复制</button>`;
 }
 
-function f_itemIdHtml(id, { copy = true } = {}) {
-  return `<span class="item-id"><span class="cid">${f_esc(id)}</span>${copy ? f_copyIdBtnHtml(id) : ''}</span>`;
+// REQ-20261124-003：icon 透传给复制按钮——详情抽屉头部与需求列表同款 ⧉ 图标，其余入口保持文字
+function f_itemIdHtml(id, { copy = true, icon = false } = {}) {
+  return `<span class="item-id"><span class="cid">${f_esc(id)}</span>${copy ? f_copyIdBtnHtml(id, { icon }) : ''}</span>`;
 }
 
 function f_bindCopyIdButtons(root) {
@@ -2268,7 +2269,7 @@ function f_renderDrawer() {
   drawer.innerHTML = `
     <header class="drawer-head">
       <div class="card-top">
-        ${f_itemIdHtml(it.id)}
+        ${f_itemIdHtml(it.id, { icon: true })}<!-- REQ-20261124-003：详情顶部复制与需求列表同款图标，下属 Bug 行内仍为文字 -->
         <nav class="tabs drawer-tabs" role="tablist" aria-label="详情分页">
           <button type="button" class="tab drawer-tab${tab === 'info' ? ' active' : ''}" role="tab" aria-selected="${tab === 'info' ? 'true' : 'false'}" data-tab="info">${f_esc(window.ATBActions.items.DOC_LABEL.info)}</button>
           ${window.ATBActions.items.drawerDocTabs(it, { worktree: wtViewing }).map((d) => `<button type="button" class="tab drawer-tab${tab === d ? ' active' : ''}" role="tab" aria-selected="${tab === d ? 'true' : 'false'}" data-tab="${f_esc(d)}">${f_esc(window.ATBActions.items.DOC_LABEL[d] || d)}</button>`).join('')}
