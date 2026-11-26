@@ -1,7 +1,135 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>查看未覆盖代码 · 交互演示</title><style>
-:root{color-scheme:light dark;--bg:#f4f6fa;--panel:#fff;--text:#202632;--muted:#697386;--line:#dce2eb;--blue:#3867d6;--mark:#fff1c9}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif}main{max-width:1100px;margin:44px auto;padding:0 24px}header{display:flex;align-items:center;gap:12px}h1{font-size:23px;flex:1}h2{font-size:18px;margin:0}p{line-height:1.7}.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px;margin-top:20px}button,select{font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);cursor:pointer}button:hover{border-color:var(--blue)}.primary{background:var(--blue);color:white}.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}table{width:100%;border-collapse:collapse;margin-top:20px}td,th{text-align:left;border-bottom:1px solid var(--line);padding:12px}.badge{font-size:12px;background:var(--mark);padding:4px 8px;border-radius:5px}dialog{width:min(1060px,94vw);border:1px solid var(--line);border-radius:14px;padding:0;background:var(--panel);color:var(--text)}dialog::backdrop{background:#10182780}.head{padding:20px;border-bottom:1px solid var(--line)}.head header h2{flex:1}.split{display:grid;grid-template-columns:280px 1fr;min-height:340px}nav{padding:14px;border-right:1px solid var(--line)}nav button{width:100%;text-align:left;margin-bottom:8px}nav button.active{border-color:var(--blue);color:var(--blue);background:#3867d612}article{padding:20px;overflow:auto}pre{font:13px/1.9 ui-monospace,monospace;margin:0;white-space:pre}.row{display:block;padding:0 10px}.number{display:inline-block;width:36px;color:var(--muted);user-select:none}.miss{background:var(--mark);border-left:3px solid #db9a16}.status{padding:28px;line-height:1.8}.error{color:#b53b40}.foot{border-top:1px solid var(--line);padding:14px 20px}.toast{min-height:25px;color:var(--blue)}@media(prefers-color-scheme:dark){:root{--bg:#141923;--panel:#202735;--text:#e5e9f2;--muted:#a0abc0;--line:#394357;--mark:#564423}}@media(max-width:700px){.split{grid-template-columns:1fr}nav{border-right:0;border-bottom:1px solid var(--line)}main{margin:16px auto}}
-</style><main><header><h1>检视报告</h1><span class="badge">REQ-20261124-006 交互演示</span></header><p class="muted">在报告内查看未覆盖代码；演示仅使用示例文本，不访问真实文件。</p><div class="toolbar"><label>报告状态 <select id="mode"><option value="normal">正常</option><option value="empty">无未覆盖行</option><option value="loading">读取中</option><option value="failed">读取失败</option><option value="missing">文件已删除</option><option value="range">行号已失效</option></select></label><span id="hint" class="muted">可选择状态后再点击查看代码</span></div><section class="panel"><p class="muted">报告生成时间：2026-11-24 14:00</p><header><h2>测试用例覆盖率</h2><button id="copy">复制</button><button id="open" class="primary">查看代码</button></header><p>用例 12 · 通过 10 · 失败 2</p><div id="report"><table><thead><tr><th>文件</th><th>未覆盖行</th></tr></thead><tbody><tr><td>scripts/demo.mjs</td><td>2, 4–5</td></tr><tr><td>scripts/other.mjs</td><td>2</td></tr></tbody></table></div><p id="toast" class="toast" role="status"></p></section></main><dialog id="dialog" aria-label="查看未覆盖代码"><div class="head"><header><h2>查看未覆盖代码</h2><button id="close">关闭</button></header><p class="muted">当前工作区源码 · 报告生成时间：2026-11-24 14:00<br>文件可能在报告生成后发生变化，此处不代表报告时的版本。</p></div><div class="split"><nav aria-label="未覆盖文件与区间"><button data-file="demo" data-line="2">scripts/demo.mjs : 2</button><button data-file="demo" data-line="4">scripts/demo.mjs : 4–5</button><button data-file="other" data-line="2">scripts/other.mjs : 2</button></nav><article id="code"></article></div><div class="foot muted">黄色标注为报告列出的未覆盖行；其余为上下文。只读查看不修改报告、源码或条目状态。</div></dialog><script>
-const mode=document.querySelector('#mode'),dialog=document.querySelector('#dialog'),code=document.querySelector('#code'),open=document.querySelector('#open'),report=document.querySelector('#report'),initial=report.innerHTML;let chosen={file:'demo',line:'2'};const files={demo:['// 上下文起点','export const first = 1;','// 中间上下文','export const second = 2;','export const third = 3;','// 上下文终点'],other:['// 另一个文件','export const other = 9;','// 文件结束']};
-function paint(){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.file===chosen.file&&b.dataset.line===chosen.line));code.replaceChildren();if(mode.value==='loading'){code.innerHTML='<div class="status" role="status">正在读取源码…<p class="muted">可关闭，或手动完成演示读取。</p><button id="finish">完成读取</button></div>';document.querySelector('#finish').onclick=()=>{mode.value='normal';paint()};return}const errors={failed:'读取失败，请检查后重试。',missing:'文件已删除，无法读取。请选择其他文件。',range:'报告行号超出当前文件，无法定位。请选择其他区间。'};if(errors[mode.value]){const box=document.createElement('div');box.className='status error';box.textContent=errors[mode.value];code.append(box);if(mode.value==='failed'){const btn=document.createElement('button');btn.textContent='重试';btn.onclick=()=>{mode.value='normal';paint()};box.append(document.createElement('br'),btn)}return}const pre=document.createElement('pre');files[chosen.file].forEach((text,i)=>{const row=document.createElement('span');row.className='row'+((chosen.file==='demo'?[2,4,5]:[2]).includes(i+1)?' miss':'');const n=document.createElement('span');n.className='number';n.textContent=i+1;row.append(n,document.createTextNode(text));pre.append(row)});code.append(pre)}
-open.onclick=()=>{chosen={file:'demo',line:'2'};paint();dialog.showModal()};document.querySelector('#close').onclick=()=>dialog.close();document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{chosen={file:b.dataset.file,line:b.dataset.line};if(mode.value==='missing'||mode.value==='range')mode.value='normal';paint()});mode.onchange=()=>{open.hidden=mode.value==='empty';report.innerHTML=mode.value==='empty'?'<p class="muted">没有未覆盖行。</p>':initial;if(dialog.open)paint()};document.querySelector('#copy').onclick=()=>{document.querySelector('#toast').textContent=mode.value==='empty'?'无未覆盖行可复制':'演示：已复制 2 个文件的未覆盖行（未写入系统剪贴板）'};
+:root{color-scheme:light dark;--bg:#f4f6fa;--panel:#fff;--text:#202632;--muted:#697386;--line:#dce2eb;--blue:#3867d6;--mark:#fff1c9}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif}main{max-width:1100px;margin:44px auto;padding:0 24px}header{display:flex;align-items:center;gap:12px}h1{font-size:23px;flex:1}h2{font-size:18px;margin:0}p{line-height:1.7}.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px;margin-top:20px}button,select{font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--text);cursor:pointer}button:hover{border-color:var(--blue)}.primary{background:var(--blue);color:white}.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}table{width:100%;border-collapse:collapse;margin-top:20px}td,th{text-align:left;border-bottom:1px solid var(--line);padding:12px}dialog{width:min(1060px,94vw);border:1px solid var(--line);border-radius:14px;padding:0;background:var(--panel);color:var(--text)}dialog::backdrop{background:#10182780}.head{padding:20px;border-bottom:1px solid var(--line)}.head header h2{flex:1}.split{display:grid;grid-template-columns:280px 1fr;min-height:340px}nav{padding:14px;border-right:1px solid var(--line)}nav button{width:100%;text-align:left;margin-bottom:8px}nav button[aria-pressed="true"]{border-color:var(--blue);color:var(--blue);background:#3867d612}article{padding:20px;overflow:auto}pre{font:13px/1.9 ui-monospace,monospace;margin:0;white-space:pre}.row{display:block;padding:0 10px;border-left:3px solid transparent}.number{display:inline-block;width:36px;color:var(--muted);user-select:none}.miss{background:var(--mark);border-color:#db9a16}.status{padding:28px;line-height:1.8}.error{color:#b53b40}.location{font:13px ui-monospace,monospace;margin:0 0 14px;overflow-wrap:anywhere}.foot{border-top:1px solid var(--line);padding:14px 20px}.toast{min-height:25px;color:var(--blue)}@media(prefers-color-scheme:dark){:root{--bg:#141923;--panel:#202735;--text:#e5e9f2;--muted:#a0abc0;--line:#394357;--mark:#564423}}@media(max-width:700px){.split{grid-template-columns:1fr}nav{border-right:0;border-bottom:1px solid var(--line)}main{margin:16px auto}}
+</style><main><header><h1>检视报告</h1></header><p class="muted">交互演示使用示例源码。选择报告状态后，点击“查看代码”。</p><div class="toolbar"><label>报告状态 <select id="mode"><option value="normal">正常</option><option value="empty">无未覆盖行</option><option value="loading">读取中</option><option value="failed">读取失败</option><option value="missing">文件已删除</option><option value="range">行号已失效</option></select></label></div><section class="panel"><p class="muted">报告生成时间：2026-11-24 14:00</p><header><h2>测试用例覆盖率</h2><button id="copy">复制</button><button id="open" class="primary">查看代码</button></header><p>用例 12 · 通过 10 · 失败 2</p><div id="report"><table><thead><tr><th>文件</th><th>未覆盖行</th></tr></thead><tbody><tr><td>scripts/demo.mjs</td><td>2, 4–5</td></tr><tr><td>scripts/other.mjs</td><td>2</td></tr></tbody></table></div><p id="toast" class="toast" role="status"></p></section></main><dialog id="dialog" aria-label="查看未覆盖代码"><div class="head"><header><h2>查看未覆盖代码</h2><button id="close">关闭</button></header><p class="muted">当前工作区源码 · 报告生成时间：2026-11-24 14:00<br>文件可能在报告生成后发生变化，此处不代表报告时的版本。</p></div><div class="split"><nav aria-label="未覆盖文件与区间"><button data-file="demo" data-line="2">scripts/demo.mjs : 2</button><button data-file="demo" data-line="4">scripts/demo.mjs : 4–5</button><button data-file="other" data-line="2">scripts/other.mjs : 2</button></nav><article id="code" aria-label="源码与上下文" aria-live="polite"></article></div><div class="foot muted">黄色标注为报告列出的未覆盖行；其余为上下文。只读查看不修改报告、源码或条目状态。</div></dialog><script>
+const mode = document.querySelector('#mode');
+const dialog = document.querySelector('#dialog');
+const code = document.querySelector('#code');
+const open = document.querySelector('#open');
+const report = document.querySelector('#report');
+const reportTable = report.firstElementChild.cloneNode(true);
+const choices = Array.from(dialog.querySelectorAll('nav button'));
+const files = {
+  demo: {
+    path: 'scripts/demo.mjs',
+    lines: ['// 上下文起点', 'export const first = 1;', '// 中间上下文',
+      'export const second = 2;', 'export const third = 3;', '// 上下文终点'],
+    uncovered: [2, 4, 5],
+  },
+  other: {
+    path: 'scripts/other.mjs',
+    lines: ['// 另一个文件', 'export const other = 9;', '// 文件结束'],
+    uncovered: [2],
+  },
+};
+
+let selected = choices[0];
+let defaultFileReady = false;
+
+function showStatus(message, action, isError) {
+  const box = document.createElement('div');
+  box.className = isError ? 'status error' : 'status';
+  box.setAttribute('role', isError ? 'alert' : 'status');
+  const text = document.createElement('p');
+  text.textContent = message;
+  box.append(text);
+  if (action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = action;
+    button.addEventListener('click', () => {
+      defaultFileReady = true;
+      renderSource();
+    });
+    box.append(button);
+  }
+  code.append(box);
+}
+
+function showSource(file, first, last) {
+  const location = document.createElement('p');
+  location.className = 'location';
+  location.textContent = first === last
+    ? file.path + ' · 第 ' + first + ' 行'
+    : file.path + ' · 第 ' + first + '–' + last + ' 行';
+
+  const pre = document.createElement('pre');
+  const start = Math.max(1, first - 2);
+  const end = Math.min(file.lines.length, last + 2);
+  for (let line = start; line <= end; line += 1) {
+    const row = document.createElement('span');
+    row.className = file.uncovered.includes(line) ? 'row miss' : 'row';
+    const number = document.createElement('span');
+    number.className = 'number';
+    number.textContent = line;
+    row.append(number, document.createTextNode(file.lines[line - 1]));
+    pre.append(row);
+  }
+  code.append(location, pre);
+}
+
+function renderSource() {
+  for (const choice of choices) {
+    choice.setAttribute('aria-pressed', String(choice === selected));
+  }
+  code.replaceChildren();
+  const file = files[selected.dataset.file];
+  const first = Number(selected.dataset.line);
+  const last = first === 4 ? 5 : first;
+  if (selected.dataset.file === 'demo' && !defaultFileReady) {
+    switch (mode.value) {
+      case 'loading':
+        showStatus('正在读取 ' + file.path + '…', '完成读取', false);
+        return;
+      case 'failed':
+        showStatus('暂时无法读取 ' + file.path + '，可重试当前位置。', '重试', true);
+        return;
+      case 'missing':
+        showStatus(file.path + ' 已删除，可选择其他文件。', null, true);
+        return;
+      case 'range':
+        if (first === 2) {
+          showStatus('报告中的第 2 行已无法在当前文件定位，可选择其他位置。', null, true);
+          return;
+        }
+        break;
+    }
+  }
+  showSource(file, first, last);
+}
+
+open.addEventListener('click', () => {
+  selected = choices[0];
+  defaultFileReady = false;
+  renderSource();
+  dialog.showModal();
+});
+
+document.querySelector('#close').addEventListener('click', () => dialog.close());
+for (const choice of choices) {
+  choice.addEventListener('click', () => {
+    selected = choice;
+    renderSource();
+  });
+}
+
+mode.addEventListener('change', () => {
+  const empty = mode.value === 'empty';
+  open.hidden = empty;
+  report.replaceChildren();
+  if (empty) {
+    const message = document.createElement('p');
+    message.className = 'muted';
+    message.textContent = '没有未覆盖行。';
+    report.append(message);
+  } else {
+    report.append(reportTable.cloneNode(true));
+  }
+  document.querySelector('#toast').textContent = '';
+});
+
+document.querySelector('#copy').addEventListener('click', () => {
+  document.querySelector('#toast').textContent = mode.value === 'empty'
+    ? '无未覆盖行可复制'
+    : '演示：已复制 2 个文件的未覆盖行（未写入系统剪贴板）';
+});
 </script></html>
