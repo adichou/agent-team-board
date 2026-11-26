@@ -77,6 +77,9 @@ const EN = {
   '无法按用例区分：文件解析失败，未计入用例计数': 'Cannot be broken down by case: the file failed to parse and is not counted in case totals',
   '用例正文未变，用例外代码（导入 / 辅助函数 / 装配）有变更': 'Case bodies unchanged; code outside the cases (imports / helper functions / setup) changed',
   '代码变更（相对 AI 开发开始）': 'Code changes (relative to the start of AI development)',
+  // REQ-20261125-002 测试用例变更详情分框：用例明细区域标题、用例外代码短提示（用例同改时）
+  '用例明细': 'Case details',
+  '用例外代码有变更': 'Code outside the cases changed',
   '无法准确区分 AI 开发后变更': 'Cannot accurately determine AI development changes',
   '—— 缺少开发开始基线：': '— no development-start baseline: ',
   '—— 开发中途退回已计划后重新认领：': '— sent back to planned and re-claimed mid-development: ',
@@ -1927,6 +1930,10 @@ const EN_DYNAMIC = {
   '用例 新增 ◇ · 修改 ◇ · 删除 ◇ · 未改 ◇': 'Cases: $1 added · $2 modified · $3 removed · $4 unchanged',
   '修改：◇（标题未变）': 'Modified: $1 (title unchanged)',
   '未修改，只计入总数：◇': 'Unchanged (counted in the total only): $1',
+  // REQ-20261125-002 用例明细分框：新增 / 删除 / 未改用例的状态标签行（用例名为插值）
+  '新增：◇': 'Added: $1',
+  '删除：◇': 'Removed: $1',
+  '未改：◇': 'Unchanged: $1',
   '另有 ◇ 个文件无法按用例区分（文件解析失败），未计入用例计数': '$1 more file(s) cannot be broken down by case (the file failed to parse) and are not counted in case totals',
   '测试文件 ◇ 的开发开始内容未能留存（◇）。': 'The development-start content of test file $1 was not retained ($2).',
   '测试文件 ◇ 的开发开始内容已丢失或损坏，无法读取。': 'The development-start content of test file $1 is lost or damaged and cannot be read.',

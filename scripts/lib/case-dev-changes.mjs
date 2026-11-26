@@ -18,6 +18,7 @@ import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { parse as f_espreeParse } from 'espree';
+import { structuredPatch as f_jsdiffPatch } from 'diff';
 import { i_commitCoverageReport } from './git-flow.mjs';
 import { i_dataDirFrom } from './core-base.mjs';
 import { i_isTestFilePath, i_loadTestBaseline } from './test-baseline.mjs';
@@ -631,37 +632,50 @@ function f_testCaseSummary({ root, associated, testPaths, baseline, testsList })
   };
 }
 
-// 私有：文件行级变更（多重集对比，配置与测试文件共用）——added/removed 为变化行（与另一
-// 版本对账后剩余）。截断护栏 f_CONFIG_LINE_CAP 仅防病态体量（整文件重写级大 diff 撑爆
-// payload），常规场景不省略（用户口径：右栏展示全量代码变更点）；解析失败按空集（显式
-// 预期失败）。
+// 私有：文件行级变更（按位置的成块差异，配置与测试文件共用，REQ-20261125-002）——用 jsdiff
+// structuredPatch（npm diff 包，BSD-3-Clause，见条目 licenses.md）计算改动块：块按文件顺序
+// 排列，块内旧行紧邻新行（先减后加），并带前后未改动行帮助定位（上下文 f_DIFF_CONTEXT 行）。
+// added/removed 为块内新增/删除行清单（弹层计数与文字报告沿用「行 +N −M」口径），hunks 为
+// 按位置的块清单（start = 旧文件起始行，rows.k ∈ add/del/ctx），弹层据此按文件内位置成对
+// 显示旧行与新行。截断护栏 f_CONFIG_LINE_CAP 仅防病态体量（按加/减行合计数计，上下文行不
+// 计入配额），常规场景不省略（用户口径：右栏展示全量代码变更点）；超限后不再收行，剩余
+// 加/减行计入 addedOmitted / removedOmitted，末尾给省略提示。
 const f_CONFIG_LINE_CAP = 2000;
+const f_DIFF_CONTEXT = 3;
 function f_configLineChanges(oldText, newText) {
-  const oldLines = oldText == null ? [] : String(oldText).split('\n');
-  const newLines = newText == null ? [] : String(newText).split('\n');
-  const oldRemain = new Map();
-  for (const l of oldLines) oldRemain.set(l, (oldRemain.get(l) || 0) + 1);
-  const newRemain = new Map();
-  for (const l of newLines) newRemain.set(l, (newRemain.get(l) || 0) + 1);
-  const addedAll = [], removedAll = [];
-  for (const l of newLines) {
-    const c = oldRemain.get(l) || 0;
-    if (c > 0) oldRemain.set(l, c - 1);
-    else addedAll.push(l);
+  const patch = f_jsdiffPatch('a', 'b', oldText == null ? '' : String(oldText), newText == null ? '' : String(newText), '', '', { context: f_DIFF_CONTEXT });
+  const hunks = [];
+  let shown = 0;
+  let addedOmitted = 0;
+  let removedOmitted = 0;
+  let truncated = false;
+  for (const hunk of patch.hunks) {
+    const rows = [];
+    let changed = false;
+    for (const line of hunk.lines) {
+      const kind = line[0] === '+' ? 'add' : (line[0] === '-' ? 'del' : 'ctx');
+      if (kind === 'ctx') {
+        if (!truncated) rows.push({ k: 'ctx', t: line.slice(1) });
+        continue;
+      }
+      if (truncated || shown >= f_CONFIG_LINE_CAP) {
+        truncated = true; // 超限后本块及后续块的加/减行不再收，只累计省略数
+        if (kind === 'add') addedOmitted += 1;
+        else removedOmitted += 1;
+        continue;
+      }
+      shown += 1;
+      changed = true;
+      rows.push({ k: kind, t: line.slice(1) });
+    }
+    if (changed) hunks.push({ start: hunk.oldStart, rows });
   }
-  for (const l of oldLines) {
-    const c = newRemain.get(l) || 0;
-    if (c > 0) newRemain.set(l, c - 1);
-    else removedAll.push(l);
+  const added = [], removed = [];
+  for (const h of hunks) for (const r of h.rows) {
+    if (r.k === 'add') added.push(r.t);
+    else if (r.k === 'del') removed.push(r.t);
   }
-  const added = addedAll.slice(0, f_CONFIG_LINE_CAP);
-  const removed = removedAll.slice(0, f_CONFIG_LINE_CAP);
-  return {
-    added,
-    removed,
-    addedOmitted: Math.max(0, addedAll.length - added.length),
-    removedOmitted: Math.max(0, removedAll.length - removed.length),
-  };
+  return { added, removed, addedOmitted, removedOmitted, hunks };
 }
 
 // 私有：界面弹层数据（dev-changes-json 围栏，随 md 落盘）——前端测试报告第二块据此渲染

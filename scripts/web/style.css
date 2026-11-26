@@ -4426,6 +4426,11 @@ dl.bld-beta-facts dd { margin: 0; }
 .case-tips .case-tips-split { display: flex; gap: 10px; align-items: stretch; }
 .case-tips .case-tips-split-left { flex: 1 1 33.333%; min-width: 0; max-height: 60vh; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
 .case-tips .case-tips-split-right { flex: 2 1 66.667%; min-width: 0; }
+/* 右栏区域分框（REQ-20261125-002 用例明细 / 代码变更两框）：每框为带标题的 section，
+   末框占满剩余高度并放开 pre 高度上限（同宽版右栏拉伸口径），长差异在框内滚动 */
+.case-tips .case-tips-split-right .case-tips-region { display: flex; flex-direction: column; min-height: 0; }
+.case-tips .case-tips-split-right .case-tips-region:last-child { flex: 1; }
+.case-tips .case-tips-split-right .case-tips-region:last-child .case-tips-pre { flex: 1; min-height: 0; max-height: none; }
 .case-tips .case-tips-file { display: block; width: 100%; text-align: left; appearance: none; border: none; background: transparent; color: var(--text); font-size: 12px; font-family: inherit; padding: 3px 6px; border-radius: 5px; cursor: pointer; word-break: break-all; }
 .case-tips .case-tips-file:hover { background: rgba(127, 140, 170, 0.15); }
 .case-tips .case-tips-file.active { background: rgba(127, 140, 170, 0.22); font-weight: 600; }

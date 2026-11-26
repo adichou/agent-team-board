@@ -267,6 +267,12 @@ function f_esc(s) {
   }[c]));
 }
 
+// 私有：dv 行的复制纯文本（REQ-20261125-002，+ 绿行 / − 红行 / 灰注原样）——弹层右栏
+// 单项复制与区域分框复制共用
+function f_copyLineOf(r) {
+  return r.kind === 'add' ? `+ ${r.text}` : r.kind === 'del' ? `− ${r.text}` : r.text;
+}
+
 function f_fmtTime(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
@@ -5546,14 +5552,24 @@ async function f_loadDevChangesPane(host, restoreScroll = 0) {
     host.innerHTML = '<p class="muted" data-dev-changes-empty="1">尚未生成开发代码变更，点击基本信息「代码检视」按钮生成。</p>';
   } else {
     const f_cat = (label, count, lines, groups = null, notice = '') => ({ label, count, lines: lines.filter(Boolean), groups, notice });
+    // 私有：按位置的差异块 → dv 行（REQ-20261125-002）——块序即文件序，块内旧行紧邻新行
+    //（先减后加），上下文行为灰注；截断余量在末尾给省略提示。旧围栏无 hunks 字段沿用原
+    // 清单顺序（先全部新增、后全部删除），等用户重新生成报告。
+    const f_hunkRows = (hunks, lines) => [
+      ...hunks.flatMap((h) => h.rows.map((r) => ({ kind: r.k === 'ctx' ? 'note' : r.k, text: r.t }))),
+      ...(lines.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${lines.addedOmitted} 行省略）` }] : []),
+      ...(lines.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${lines.removedOmitted} 行省略）` }] : []),
+    ];
     // 私有：测试用例变更左右两栏条目（同配置弹层）——左栏按文件净状态三组（A/M/D）列测试
     // 文件（次文本为彩色用例计数 +N −M，零计数行标注「标题无变化·实现有变更」——代码有变更
     // 的测试文件一律入统计，用户口径），右栏为选中文件的全量代码变更点（行级 diff：+ 绿 /
     // − 红 / 截断省略，用户口径），旧围栏无 lines 字段回退用例标题行；无行变更时给
     // 「实现有变更」空态注；旧围栏无 status 按修改归组。
     // byBaseline（BUG-20261124-001）：报告带可用开发开始基线时，用例计数换成「新增 / 修改 /
-    // 删除 / 未改」四项，右栏先列用例级明细（修改 = 标题未变而实现有改；未改用例只计入
-    // 总数），再列相对 AI 开发开始的代码变更；无法按用例区分的文件（解析失败）如实标注。
+    // 删除 / 未改」四项，右栏按区域分框（REQ-20261125-002）：区域一「用例明细」只放用例级
+    // 状态标签行（修改 = 标题未变而实现有改）与用例外代码有变更的提示；区域二「代码变更
+    //（相对 AI 开发开始）」只放按文件内位置的逐行代码差异；无法按用例区分的文件（解析失败）
+    // 如实标注。
     const f_testsSplit = (list, byBaseline) => ({
       titles: { A: '新增', M: '修改', D: '删除' },
       collapsed: ['A'], // 新增用例无需特意检视，默认折叠；修改/删除（可能放宽断言/删用例）保持展开
@@ -5570,29 +5586,43 @@ async function f_loadDevChangesPane(host, restoreScroll = 0) {
           ? `用例 新增 ${t.added.length} · 修改 ${modified.length} · 删除 ${t.removed.length} · 未改 ${unchanged.length}`
           : `用例 +${t.added.length} −${t.removed.length}`;
         const counts = `（<span class="case-tips-count mid">${caseCounts}</span>${lineCounts}）`;
-        const diffRows = t.lines ? [
-          ...t.lines.added.map((l) => ({ kind: 'add', text: l })),
-          ...t.lines.removed.map((l) => ({ kind: 'del', text: l })),
-          ...(t.lines.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${t.lines.addedOmitted} 行省略）` }] : []),
-          ...(t.lines.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${t.lines.removedOmitted} 行省略）` }] : []),
-        ] : [];
-        const rows = !byBaseline
-          ? (t.lines ? diffRows : [
-            ...t.added.map((n) => ({ kind: 'add', text: n })),
-            ...t.removed.map((n) => ({ kind: 'del', text: n })),
+        const diffRows = t.lines
+          ? (t.lines.hunks ? f_hunkRows(t.lines.hunks, t.lines) : [
+            ...t.lines.added.map((l) => ({ kind: 'add', text: l })),
+            ...t.lines.removed.map((l) => ({ kind: 'del', text: l })),
+            ...(t.lines.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${t.lines.addedOmitted} 行省略）` }] : []),
+            ...(t.lines.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${t.lines.removedOmitted} 行省略）` }] : []),
           ])
-          : [
-            ...(t.unknown
-              ? [{ kind: 'note', text: '无法按用例区分：文件解析失败，未计入用例计数' }]
-              : [
-                ...modified.map((n) => ({ kind: 'note', text: `修改：${n}（标题未变）` })),
-                ...t.added.map((n) => ({ kind: 'add', text: n })),
-                ...t.removed.map((n) => ({ kind: 'del', text: n })),
-                ...(unchanged.length ? [{ kind: 'note', text: `未修改，只计入总数：${unchanged.join('、')}` }] : []),
-                ...(t.harness && !caseChanged ? [{ kind: 'note', text: '用例正文未变，用例外代码（导入 / 辅助函数 / 装配）有变更' }] : []),
-              ]),
-            ...(diffRows.length ? [{ kind: 'note', text: '代码变更（相对 AI 开发开始）' }, ...diffRows] : []),
-          ];
+          : [];
+        // 区域一「用例明细」：四种用例状态统一为带标签的灰注行（不画成代码增删行），只要
+        // 用例之外的代码有变更就在此框提示（用例同改时给短提示，用例未动时沿用完整提示）
+        const caseRows = !byBaseline ? null : [
+          ...(t.unknown
+            ? [{ kind: 'note', text: '无法按用例区分：文件解析失败，未计入用例计数' }]
+            : [
+              ...modified.map((n) => ({ kind: 'note', text: `修改：${n}（标题未变）` })),
+              ...t.added.map((n) => ({ kind: 'note', text: `新增：${n}` })),
+              ...t.removed.map((n) => ({ kind: 'note', text: `删除：${n}` })),
+              ...unchanged.map((n) => ({ kind: 'note', text: `未改：${n}` })),
+              ...(t.harness ? [{ kind: 'note', text: caseChanged ? '用例外代码有变更' : '用例正文未变，用例外代码（导入 / 辅助函数 / 装配）有变更' }] : []),
+            ]),
+        ];
+        // 区域二「代码变更（相对 AI 开发开始）」：只放逐行代码差异，按位置成块显示
+        const codeRows = t.lines && (t.lines.added.length || t.lines.removed.length || t.lines.addedOmitted || t.lines.removedOmitted)
+          ? [{
+            title: '代码变更（相对 AI 开发开始）',
+            countsHtml: `行 <span class="case-tips-cadd">+${t.lines.added.length + t.lines.addedOmitted}</span> <span class="case-tips-cdel">−${t.lines.removed.length + t.lines.removedOmitted}</span>`,
+            rows: diffRows,
+          }]
+          : [];
+        const regions = !byBaseline ? null : [
+          ...(caseRows.length ? [{ title: '用例明细', rows: caseRows }] : []),
+          ...codeRows,
+        ];
+        const rows = regions ? regions.flatMap((rg) => rg.rows) : (t.lines ? diffRows : [
+          ...t.added.map((n) => ({ kind: 'add', text: n })),
+          ...t.removed.map((n) => ({ kind: 'del', text: n })),
+        ]);
         const note = !byBaseline
           ? (t.added.length || t.removed.length ? '' : ' 标题无变化·实现有变更')
           : (t.unknown ? ' 无法按用例区分' : (caseChanged ? '' : ' 用例正文未变，用例外代码有变更'));
@@ -5601,9 +5631,14 @@ async function f_loadDevChangesPane(host, restoreScroll = 0) {
           status: t.status || 'M',
           subHtml: `${counts}${note ? `<span class="muted">${note}</span>` : ''}`,
           rows,
+          regions,
           emptyNote: byBaseline ? '（无用例增删改）' : ((t.status || 'M') === 'M' ? '（用例标题无变化，实现有变更）' : '（无用例标题变更，实现有变更）'),
           copyTitle: `【测试用例变更】${t.path}（${caseCounts}${t.lines ? ` · 行 +${t.lines.added.length + t.lines.addedOmitted} −${t.lines.removed.length + t.lines.removedOmitted}` : ''}）`,
-          copyLines: rows.map((r) => (r.kind === 'add' ? `+ ${r.text}` : r.kind === 'del' ? `− ${r.text}` : r.text)),
+          // 复制（REQ-20261125-002）：按界面顺序各区域先给区域标题行，再给该区域正文；
+          // 代码差异的文字顺序与界面一致（旧行紧邻新行）；旧口径条目沿用单一行清单
+          copyLines: (regions
+            ? regions.flatMap((rg) => [`【${rg.title}】`, ...rg.rows.map(f_copyLineOf)])
+            : rows.map(f_copyLineOf)),
         };
       }),
     });
@@ -5702,23 +5737,21 @@ async function f_loadDevChangesPane(host, restoreScroll = 0) {
       items: [
         ...list.map((c) => {
           const plus = c.added.length + c.addedOmitted, minus = c.removed.length + c.removedOmitted;
+          // 行级差异按文件内位置显示（REQ-20261125-002，同测试详情代码框一种排法）；
+          // 旧围栏无 hunks 字段沿用原清单顺序（先全部新增、后全部删除）
+          const rows = c.hunks ? f_hunkRows(c.hunks, c) : [
+            ...c.added.map((l) => ({ kind: 'add', text: l })),
+            ...c.removed.map((l) => ({ kind: 'del', text: l })),
+            ...(c.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${c.addedOmitted} 行省略）` }] : []),
+            ...(c.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${c.removedOmitted} 行省略）` }] : []),
+          ];
           return {
             label: c.path,
             status: c.status || 'M',
             subHtml: `（<span class="case-tips-cadd">+${plus}</span> <span class="case-tips-cdel">−${minus}</span>）`,
-            rows: [
-              ...c.added.map((l) => ({ kind: 'add', text: l })),
-              ...c.removed.map((l) => ({ kind: 'del', text: l })),
-              ...(c.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${c.addedOmitted} 行省略）` }] : []),
-              ...(c.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${c.removedOmitted} 行省略）` }] : []),
-            ],
+            rows,
             copyTitle: `【配置变更】${c.path} （+${plus} −${minus}）`,
-            copyLines: [
-              ...c.added.map((l) => `+ ${l}`),
-              ...c.removed.map((l) => `− ${l}`),
-              ...(c.addedOmitted ? [`…（新增另有 ${c.addedOmitted} 行省略）`] : []),
-              ...(c.removedOmitted ? [`…（移除另有 ${c.removedOmitted} 行省略）`] : []),
-            ],
+            copyLines: rows.map(f_copyLineOf),
           };
         }),
         f_depsItem(deps),
@@ -5814,9 +5847,18 @@ function f_openDevChangesTips(row) {
     const f_renderDetail = (i) => {
       const it = row.split.items[i];
       if (!it) { detailHost.innerHTML = '<p class="muted">左侧暂无变更项</p>'; return; }
-      detailHost.innerHTML = `<div class="case-tips-sec"><span class="case-tips-file-title">${f_esc(it.label)}<span class="muted"> ${it.subHtml || ''}</span></span><button type="button" class="btn small" data-split-copy>复制</button></div><div class="case-tips-pre case-tips-dv">${f_dvRows(it.rows) || `<div class="dv-line note">${f_esc(it.emptyNote || '（无行级变更）')}</div>`}</div>`;
+      // 区域分框（REQ-20261125-002）：regions 声明时右栏按区域渲染（每框 role=region +
+      // 区域标题，末框占满剩余高度）；无区域数据的条目（配置 / 接口 / 旧报告）沿用单一清单
+      const body = it.regions && it.regions.length
+        ? it.regions.map((rg) => `<section class="case-tips-region" role="region" aria-label="${f_esc(rg.title)}"><div class="case-tips-sec"><span class="case-tips-file-title">${f_esc(rg.title)}</span>${rg.countsHtml ? `<span class="muted"> ${rg.countsHtml}</span>` : ''}</div><div class="case-tips-pre case-tips-dv">${f_dvRows(rg.rows) || `<div class="dv-line note">${f_esc('（无）')}</div>`}</div></section>`).join('')
+        : `<div class="case-tips-pre case-tips-dv">${f_dvRows(it.rows) || `<div class="dv-line note">${f_esc(it.emptyNote || '（无行级变更）')}</div>`}</div>`;
+      detailHost.innerHTML = `<div class="case-tips-sec"><span class="case-tips-file-title">${f_esc(it.label)}<span class="muted"> ${it.subHtml || ''}</span></span><button type="button" class="btn small" data-split-copy>复制</button></div>${body}`;
       detailHost.querySelector('[data-split-copy]')?.addEventListener('click', async () => {
-        const ok = await f_copyPlain([it.copyTitle, ...it.copyLines].join('\n'));
+        // 复制（REQ-20261125-002）：区域条目按界面顺序各带区域标题，文字顺序与界面一致
+        const text = it.regions && it.regions.length
+          ? [it.copyTitle, ...it.regions.flatMap((rg) => [`【${rg.title}】`, ...rg.rows.map(f_copyLineOf)])].join('\n')
+          : [it.copyTitle, ...it.copyLines].join('\n');
+        const ok = await f_copyPlain(text);
         f_toast(ok ? '已复制，可粘贴给 Agent 进一步处理' : '复制失败', !ok);
       });
     };
