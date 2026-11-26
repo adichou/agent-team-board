@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工作区路径与清理状态</title>
+<style>
+*{box-sizing:border-box}body{font:15px system-ui;color:#1e293b;background:#f1f5f9;margin:0}
+main{max-width:750px;margin:2rem auto;padding:0 1rem}fieldset,article{margin:0 0 1rem;border:1px solid #cbd5e1;border-radius:9px;padding:1rem;background:white}
+h1{font-size:1.25rem}h2{font-size:1rem}.notice{padding:.75rem;background:#fffbeb;border-radius:6px;margin-bottom:1rem}.active{background:#eff6ff}
+.path{font:13px ui-monospace,monospace;overflow-wrap:anywhere}.copy{border:0;background:transparent;padding:4px;color:#334155;vertical-align:middle}
+button{cursor:pointer}button:focus-visible,select:focus-visible{outline:2px solid #2563eb;outline-offset:2px}dt{color:#475569}dd{margin:.25rem 0 0}label{display:inline-block;margin:0 .65rem .3rem 0}#feedback{min-height:1.5em}
+</style>
+<main>
+<h1>工作区路径与清理状态</h1>
+<fieldset><legend>演示状态</legend>
+<label>版本 <select id="version"><option value="after">修复后</option><option value="before">修复前</option></select></label>
+<label>场景 <select id="scenario"><option value="active">顶部显示有效路径</option><option value="board">已切回看板目录</option><option value="pending">已合回，清理待处理</option><option value="invalid">工作区目录无效</option><option value="empty">无工作区</option><option value="loading">加载中</option></select></label>
+<label><input id="failure" type="checkbox"> 模拟操作失败</label>
+</fieldset>
+<article aria-label="条目详情">
+<div id="workspace"></div>
+<h2>基本信息</h2>
+<div id="info"></div>
+<p id="feedback" role="status"></p>
+</article>
+</main>
+<script>
+const scenario = document.querySelector('#scenario');
+const version = document.querySelector('#version');
+const workspace = document.querySelector('#workspace');
+const info = document.querySelector('#info');
+const feedback = document.querySelector('#feedback');
+const failure = document.querySelector('#failure');
+const path = '/project-worktrees/REQ-20261125-005';
+let revision = 0;
+function pathControl(old) {
+  return '<code class="path">' + path + '</code> <button type="button" class="copy" aria-label="复制完整路径" title="复制完整路径">' + (old ? '复制' : '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M2 11V2h9"/></svg>') + '</button>';
+}
+function render() {
+  revision++;
+  const state = scenario.value;
+  const old = version.value === 'before';
+  feedback.textContent = '';
+  workspace.innerHTML = '';
+  info.innerHTML = state === 'loading' ? '<p role="status">正在加载基本信息…</p>' : '<dl><dt>条目</dt><dd>REQ-20261125-005</dd></dl>';
+  if (state === 'active') workspace.innerHTML = '<div class="notice active">当前显示工作区里的在途内容<div>' + pathControl(old) + '</div><button id="switch" type="button">切回看板目录</button></div>';
+  if (state === 'pending') workspace.innerHTML = '<div class="notice">已合回，清理待处理 <button id="retry" type="button">重试清理</button><div>旧停放分支仍待清理。</div></div>';
+  if (state === 'invalid') workspace.innerHTML = '<div class="notice">工作区目录无效</div>';
+  if (state === 'board' || (old && ['active','pending','invalid'].includes(state))) info.innerHTML += '<dl><dt>工作区</dt><dd>' + pathControl(old) + '</dd></dl>';
+}
+document.addEventListener('click', async event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const current = revision;
+  if (button.classList.contains('copy')) {
+    try {
+      if (failure.checked) throw new Error();
+      await navigator.clipboard.writeText(path);
+      if (current === revision) feedback.textContent = '已复制';
+    } catch {
+      if (current === revision) feedback.textContent = '复制失败';
+    }
+  }
+  if (button.id === 'switch') { scenario.value = 'board'; render(); }
+  if (button.id === 'retry') {
+    button.disabled = true;
+    feedback.textContent = '正在重试清理…';
+    setTimeout(() => {
+      if (current !== revision) return;
+      if (failure.checked) {
+        feedback.textContent = '清理失败，请重试';
+        button.disabled = false;
+      } else {
+        scenario.value = 'empty';
+        render();
+        feedback.textContent = '工作区和临时分支已清理';
+      }
+    }, 300);
+  }
+});
+version.addEventListener('change', render);
+scenario.addEventListener('change', render);
+render();
+</script>
+</html>
