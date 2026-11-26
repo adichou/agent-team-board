@@ -17,7 +17,7 @@
 | --- | --- |
 | 文件 | `lite-fs` 内存卷；确认 exclude 只开放必要真实源码/静态资源，业务写入不穿透磁盘 |
 | CLI/子进程 | `lite-process` 与 `lite-child_process`；通过真实 CLI 逻辑验证参数、输出、退出和信号 |
-| Git/ESLint | 对应 `lite-cmd-*` 显式 `t_install()`；仅导入不会登记。ESLint 用异步命令入口执行真实引擎，不能伪造 lint 成功 |
+| Git/ESLint | Git 命令集对应 `lite-cmd-git` 显式 `t_install()`；仅导入不会登记。ESLint 直接使用官方 API：规则测试用 RuleTester，配置与源码检查用项目真实配置工厂产出的配置经 Linter.verify / ESLint 官方入口执行，规则读写的项目数据经 lite-fs 装配，不需要内存 ESLint 命令；lint 结果必须来自真实检查，不能伪造 lint 成功 |
 | HTTP | 客户端与服务端门面按传输层、handler 后响应层分别注入；别把 handler 已执行当作请求根本未到达 |
 | 页面 | `lite-browser` 共享浏览器；先退出旧应用文档，再清同源存储、复位环境并加载新页，避免旧回调补写快照；套件结束统一关闭，不每例重启浏览器 |
 | 时间/超时 | Node 时钟与页面 gate 分别控制；页面模块实例需在页面内开启，导航后重新装配 |
