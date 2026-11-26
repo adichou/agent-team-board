@@ -1145,3 +1145,128 @@ npx eslint scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs 
 - 被淘汰的 8 例不要恢复；它们的验证点已经写进 SC-05、SC-13、SC-14、SC-42。
 - 命令行用例的世界不含 litenvi-node；带 litenvi 的行为（用例登记检查、分析核验）不在这 42 例里。
 - 全量 `npm test` 在本单落地之前会一直有这些失败，属于预期内：甲类 16 例，加上 REQ-20261125-004 自己的另外 7 例，合计 23 例。本轮没有跑全量 `npm test`。
+
+## 开发阶段执行结果（2026-11-26，run 开发 REQ-20261125-005）
+
+**一句话结论**：实现全部落地；新增 42 例中 34 例绿，8 例红——这 8 例的断言在内存 Git 能力或既有调度语义下不可满足（明细见下），属用例缺陷，已按流程走 hold 交人工决策，开发未改动任何用例。修订的甲类 16 例中 8 例绿（report-closeout 1、batch-agent 1、confirm-runtime-traces 1、test-changes 5），case-registration 的 8 例按既定预期继续红（要等 REQ-20261125-004 落地）。全仓 lint 退出 0；确认链路、批量链路等护栏样本（confirms 31、confirm-multi-instance 13、batch-agent 12、batch-receipt 5、refine-autocommit 12、receipt-usage 1、i18n-wiring 4 等）全部保持绿。
+
+| 文件 | 绿 / 红 | 红的用例与原因 |
+| --- | --- | --- |
+| worktree-lifecycle | 19 / 24 | SC-04、SC-06、SC-07、SC-09、SC-23（见下） |
+| worktree-guard | 5 / 0 | — |
+| worktree-drawer | 8 / 10 | SC-32、SC-33（见下） |
+| worktree-records | 2 / 3 | SC-40（见下）；SC-41、SC-42 绿 |
+
+### 不可满足断言明细（用例缺陷，待分析修订）
+
+1. **SC-04**（残留无效目录）：测试第 233 行自己删除了 `junk.txt`，第 242 行的 `untouched()` 又断言该文件原样存在——自相矛盾，与实现无关。
+2. **SC-06 / SC-07 / SC-09**（收口与同步）：断言用 `git rev-list --count <区间>` 与 `git rev-list --parents -n 1 <hash>`——内存 Git（litenvi-node lite-cmd-git）不支持这两种形态（区间与 `--parents`/`-n` 解析均 fatal，实测退出 128、stdout 空）。真实 Git 语义下实现产出的提交形态正确（单亲、区间计数 3）。既有用例只用过 `rev-list --count <引用>`（build-merge-snapshot），这两种形态是本单用例首次引入。
+3. **SC-23**（交回分析异常）：锁断言在第二次 `refine next` 之后执行——按 SPEC-08（与 SC-21 的断言一致），重新领取会重新发放该条目认领锁，断言「锁已释放」恒假。应把锁断言移到 re-next 之前。
+4. **SC-32**（自动刷新）：第 179 行调用 `i_openDeveloping`，文件内只定义了 `f_openDeveloping`——引用不存在的函数名。
+5. **SC-33**（合回删除切回）：用例先在工作区写入不同内容（前置需要），上报后该改动**应当**合回进 dev（实现行为正确、规格即如此），看板目录随快进呈现合回后的内容；断言却要求显示合并前的旧文本「需求 1 的原始描述。」——该文本已不存在。用例注释「工作区里没有需要合回的改动」与自身夹具矛盾。
+6. **SC-40**（运行记录）：第二次 `batch create` 撞既有「同一时间只有一轮执行」调度语义——甲的回执完成后队列里仍有乙（实时候选），前一轮保持 running，`i_createBatch` 按既有口径拒绝重复启动（REQ-20260913-003）。分析轮的红灯在第一次 create 后即停止，从未走到第二次 create，故未暴露。用例应沿用同一轮次（`batch next`）或先收尾前一轮。
+
+### 待人工决策
+
+以上 8 例的修订属用例变更（非放宽断言——各自验证点的实现行为已按规格正确落地并有其余用例承接）。请人工决定：交回分析修订用例（`atb return-analysis` 或人工直接修订后 resume），或授权开发按上述明细修订。本单条目保持「待人工决策」，上报与收口在决策后进行。
+
+## 复工验证（2026-11-26）
+
+按看板答复修订 SC-04、SC-06、SC-07、SC-09、SC-23、SC-32、SC-33、SC-40。提交历史检查改用内存 Git 支持的命令，仍分别核验提交数量与单亲历史。SC-33 验证合回后保留当前文档页签，并显示合回后的正文。页面在提交状态刷新重建抽屉后重新读取当前文档。
+
+- 工作区生命周期、写入保护、详情抽屉、运行记录共 42 例通过。旧收口、批量、用例变更与确认留痕回归一并执行，合计 65 例通过。
+- 用例登记的 15 例仍失败，需等 REQ-20261125-004 实现登记门禁。
+- 全仓 lint 在干净起点和本单工作区均报相同 36 项错误。其中时钟注入诊断对应 BUG-20261126-002。未变更 lint 规则。
+- 当前起点含有定时任务的领取入口，但尚未提交其依赖模块 `scripts/lib/cron-tasks.mjs`。为验证本单，在工作区暂时移除了该入口；合回前须和 REQ-20261030-001 的改动对齐。看板目录还在 `worktree-support`，并包含其他条目的未提交改动。
+
+## 第二次复工验证
+
+按看板答复恢复定时测试期间的领取保护，接入已有定时任务实现，清理未使用的导出和内部代码，并改用项目的虚拟时钟验证提交超时边界。定时任务页面的重新加载用例等待恢复后的任务模块，仍独立验证配置落盘与启停状态恢复。
+
+全仓 `npm run lint` 通过。工作区、定时任务、完善提交超时及收口相关用例合计 100 例全部通过。用例登记门禁仍由 REQ-20261125-004 实现。
+
+### SC-43 工作区视图预览和运行同一份测试
+
+看板目录与独立工作区放置同路径、同名的用例。看板目录版本失败，工作区版本通过。切到工作区后，源码预览应显示工作区版本，单例运行和「运行全部」均通过；切回看板目录后，源码预览应显示看板版本，「运行全部」应报告失败。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/worktree-drawer-req-20261125-005.test.mjs","method":"testCaseRunsFollowWorktreeSource"}
+```
+
+复现时，新用例在源码预览处读到了看板目录版本。修复后，工作区详情和测试用例页签的关联测试共 20 例通过。
+
+### SC-44 复制 Git 内容冲突给 Agent
+
+正常状态下不显示冲突复制按钮。同步 dev 遇到内容冲突后，上报应中止，详情应显示「复制给 Agent」。剪贴板应包含条目编号、工作区路径、合并方向、冲突文件、Git 输出和处理指引。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/worktree-drawer-req-20261125-005.test.mjs","method":"testCopyWorktreeMergeConflict"}
+```
+
+### SC-45 从特性分支认领并合回
+
+从含有独有提交的特性分支认领，确认工作区保留来源分支和起点，工作区应可见该特性分支的文件。上报后的改动应出现在原来源分支，dev 保持原样。
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs","method":"testMergeBackToClaimBranch"}
+```
+
+### SC-46 分析不回退到看板目录
+
+交回分析并领取后，让原条目的工作区失效，再修改看板目录的文档。上报分析结论应提示恢复原工作区，条目保持已接受。
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs","method":"testReanalysisRejectsInvalidWorkspace"}
+```
+
+### SC-47 首次 AI 分析与开发共用工作区
+
+启用 litenvi 的 Git 项目首次领取分析时，应返回独立工作区的路径并授予条目写入锁。分析产物留在该目录，回执后释放锁，来源分支和看板目录保留原状。开发认领必须复用原目录并能读到分析写入的用例。
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs","method":"testFirstTestAnalysisCreatesWorkspace"}
+```
+
+关联回归：BUG-20261125-001 的 SC-01 至 SC-12 继续验证已按旧流程领取的运行，保留自动提交、锁、归属与超时断言。REQ-20261031-001 的 SC-LITENVI-SCOPE-06 改用领取返回的条目目录写入演示，保留缺演示时拒绝、补齐后通过的断言。
+
+### 合回后的自动清理与重试
+
+- 正常：停放后备份提交留在备份分支，收口将改动整理为正式提交。用真实 Git 确认备份提交不在 dev 历史里，且工作区目录、工作分支与备份分支均已自动删除。
+- 异常：用真实 Git 的临时引用锁阻止删除备份分支。确认条目显示「已合回，清理待处理」。释放锁后运行 `atb worktree-cleanup <条目编号>`，应清理遗留分支，来源分支提交不变。
+- 内存 Git 暂不支持核对分支检出位置和原子删除引用。SC-06、SC-07、SC-33、SC-40、SC-42 因此验证保守挂起和页面提示。SC-10、SC-24 在夹具中模拟手动处理遗留引用后，再验证重复上报和重新认领。真实 Git 的两条验收分别覆盖正常清理和失败重试。
+
+### SC-48 工作区文档与讨论提示词
+
+有有效工作区时打开详情默认读取工作区，测试用例文档仅存在于工作区时仍能打开。「讨论」复制工作区路径、实际 `test-cases.md` 的路径和写回指引。SC-30 至 SC-36 和 SC-43 的相关用例同步采用新默认，保留手动切换、刷新、错误反馈、源码预览与执行目录断言。
+
+```code-ref-js
+{"path":"scripts/tests/ui/requirements/worktree-drawer-req-20261125-005.test.mjs","method":"testDiscussionPromptPointsToWorktree"}
+```
+
+### SC-49 来源分支前进后重试合回
+
+从特性分支批量认领，首次合回注入 Git 写入故障。来源分支随后新增独立提交，用原运行重试时保留来源分支新增提交和本单实现，dev 不变。Codex 和 ZCode 的批量开发共用这条回执路径。
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs","method":"testRetrySyncsAdvancedSourceBranch"}
+```
+
+本轮用工作区生命周期、测试结果、任务回执与国际化相关套件验证，共 62 例通过，`npm run lint` 通过。来源分支前进场景使用仓库的 Git 测试环境验证，未在实际看板仓库执行合回。
+
+### 真实 Git 验收（2026-11-26）
+
+在三个临时仓库里运行实际 ATB CLI 与本机 Git。每项从特性分支认领并检查 dev 未被改动，验收未操作实际看板仓库的分支。
+
+| 场景 | 通过条件与结果 |
+| --- | --- |
+| 来源分支前进，改动不重叠 | 首次合回被看板目录的未提交改动拦下。清除阻碍并在来源分支新增独立提交后，用原运行重试，保留新增提交和条目改动，工作区清理成功。 |
+| 来源分支前进，发生内容冲突 | 在来源分支与条目工作分支提交对同一行的不同改动。重试时真实 Git 留下进行中的合并，ATB 记录冲突文件并保留工作区，来源分支指针及文件没有被重试改写。 |
+| 已合回，清理待处理 | 只让 Git 拒绝删除工作区。ATB 已完成提交并标记清理待处理。工作区新增未交付文件时，重试清理拒绝删除并保留文件。移除该测试文件后再次重试，清理成功，来源分支提交指针前后相同。 |
+
+### SC-50 插件安装在源码仓库之外时，守卫仍保护条目工作区
+
+把守卫复制到项目外的安装目录，通过补丁和 Shell 写入条目 worktree。在源码仓库持有本条目的认领锁时允许写入，释放该锁后，两种入口均应拦截。补丁使用宿主的 `patch` 字段，以覆盖原先只读取 `command` 时的遗漏。
+
+```code-ref-js
+{"path":"scripts/tests/bin/agent/worktree-guard-req-20261125-005.test.mjs","method":"testInstalledGuardFindsWorktreeLock"}
+```
