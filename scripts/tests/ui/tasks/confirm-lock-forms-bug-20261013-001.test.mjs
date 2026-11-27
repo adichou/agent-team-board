@@ -1,9 +1,10 @@
 // BUG-20261013-001 挂起原因归类与授权补交按 index.lock 失败形态区分：浏览器黑盒用例
 // （lite 链，真实页面 + 生产前后端，环境边界经 litenvi-node：内存 Git 独占索引锁真实复现
 // 残留锁冲突、ps 用户命令替身供服务端持锁进程探测、git 故障注入模拟权限形态报错）。
-// 覆盖面：权限形态归类与如实失败（EXPECT-01）；残留锁归类且归类只读（EXPECT-02）；确认并
-// 继续自动清理残留锁后补交成功并留痕（EXPECT-03）；活动 git 进程持锁不清理不误删（EXPECT-04
-// + EXPECT-05 瞬时回归护栏）；进程探测不可用保守按瞬时且不清理（EXPECT-02 异常 / EXPECT-04）。
+// 覆盖面：权限形态归类与如实失败、权限报错叠加锁文件仍归权限类（EXPECT-01）；残留锁归类且
+// 归类只读、进程探测不可用保守按瞬时且不清理（EXPECT-02）；确认并继续自动清理残留锁后补交
+// 成功并留痕、清理后重试权限失败仍留痕、查看后出现活动 git 进程时不清理、重新核验不清理
+//（EXPECT-03）；活动 git 进程持锁不清理不误删（EXPECT-04 + EXPECT-05 瞬时回归护栏）。
 // 锁文件已消失的瞬时口径回归由 confirms.test.mjs SC-CONFIRM-12 承载，本文件不重复。
 // 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
@@ -331,4 +332,122 @@ test('SC-LK-06 清理后重试权限失败仍留痕', async function test_SC_LK_
   assert.match(String(cleared[0]?.note || ''), /index\.lock/, '清理事件须标明锁对象');
   assert.match(f.environment.fs.readTextFile(f_CONFIRM_DOC), /残留锁/, '人读留痕应保留清理事实');
   await expect(f.page.locator('#confirmPanelMsg'), '补交失败信息应保留权限原因').toContainText('Permission denied');
+});
+
+/**
+ * 场景：权限形态报错叠加「锁文件当前存在、无活动 git 进程」的锁状态——单看锁状态像残留锁，
+ * 但报错文本里的 Permission denied 才是根因：归类必须以报错文本为准（权限/身份类优先于
+ * 残留锁），任务页卡片与确认面板两处归类条结论一致；权限形态不触发清理，查看不改现场。
+ * 输入：【文件】开发确认种子 + error.full 现场同款 Permission denied 报错 + 仓库内残留锁
+ * 文件；【命令】ps 替身返回无 git 进程的进程列表；【界面】打开任务页与确认面板读取全部
+ * 归类条。
+ * 预期：每处归类条结论均为「git 身份无写入权限（权限/身份类，重试无效）」、指引含「ACL」，
+ * 不出现「残留锁」与「可重试」；锁文件存在且内容不变。
+ * 单号：BUG-20261013-001（EXPECT-01 正常流程：无论当前锁文件是否存在均归权限/身份类）。
+ */
+test('SC-LK-07 权限报错叠加锁文件仍归权限类', async function test_SC_LK_07_权限报错叠加锁文件仍归权限类(t) {
+  // 输入：权限形态报错 + 当前存在的锁文件 + 无活动 git 进程（锁状态单看像残留锁）
+  const f = await i_openConfirmation(t, 'develop', {
+    gitChanges: f_DIRTY,
+    seed(fs) { f_seedDevelopWorld(fs); },
+    setup(env) {
+      f_seedConfirmError(env, f_PERMISSION_FULL);
+      env.fs.writeTextFile(f_LOCK_FILE, f_LOCK_CONTENT);
+      f_stubPs([]);
+    },
+  });
+  // 输入（续）：等卡片与面板两处归类条都呈现后一次读齐（面板内容晚于卡片到达）
+  const bars = f.page.locator('.confirm-classify');
+  await expect(bars.nth(1), "SC-LK-07 权限报错叠加锁文件仍归权限类：bars.nth(1)").toBeVisible();
+  const texts = await bars.allInnerTexts();
+  // 预期 1：任务页卡片与确认面板两处归类条齐全（各处口径一致才逐处核对）
+  assert.ok(texts.length >= 2, `SC-LK-07 应呈现任务页卡片与确认面板两处归类条（实际 ${texts.length} 处）`);
+  // 预期 2：每处均归权限/身份类——不因锁文件存在而误归残留锁，且不出现「可重试」承诺
+  for (const [index, text] of texts.entries()) {
+    assert.ok(text.includes('git 身份无写入权限（权限/身份类，重试无效）'), `SC-LK-07 第 ${index + 1} 处归类条应显示git 身份无写入权限（权限/身份类，重试无效），实际：${text}`);
+    assert.ok(text.includes('ACL'), `SC-LK-07 第 ${index + 1} 处归类条指引应含「ACL」，实际：${text}`);
+    assert.ok(!text.includes('残留锁'), `SC-LK-07 第 ${index + 1} 处归类条不得误归残留锁，实际：${text}`);
+    assert.ok(!text.includes('可重试'), `SC-LK-07 第 ${index + 1} 处归类条不得出现「可重试」承诺，实际：${text}`);
+  }
+  // 预期 3：权限形态只归类不处置——查看后锁文件存在且内容不变
+  assert.equal(f.environment.fs.exists(f_LOCK_FILE), true, 'SC-LK-07 权限形态查看不得删除锁文件');
+  assert.equal(f.environment.fs.readTextFile(f_LOCK_FILE), f_LOCK_CONTENT, 'SC-LK-07 权限形态查看不得改写锁文件内容');
+});
+
+/**
+ * 场景：人工查看归类条时无活动 git 进程（呈现残留锁），点击「确认并继续」之前出现活动的
+ * git 进程——清理必须以处置当刻的探测为准，不得沿用查看时的结论：不清理、不误删，补交
+ * 如实失败保持挂起。
+ * 输入：【文件】开发确认种子 + File exists 报错 + 残留锁文件；【命令】ps 替身先返回无
+ * git 进程，查看后改为返回一条活动 git add 进程；【界面】读取归类条后点「确认并继续」。
+ * 预期：查看时归类条为残留锁；确认后补交如实失败、记录保持 waiting；锁文件原样保留；
+ * 无新提交；未发生清理故不产生 stale-lock-cleared 留痕事件。
+ * 单号：BUG-20261013-001（EXPECT-03 异常流程：清理前一刻探测到有活动 git 进程则不清理）。
+ */
+test('SC-LK-08 查看后出现活动git进程时不清理', async function test_SC_LK_08_查看后出现活动git进程时不清理(t) {
+  // 输入：残留锁现场（报错 + 锁文件 + 无活动 git 进程）
+  const f = await i_openConfirmation(t, 'develop', {
+    gitChanges: f_DIRTY,
+    seed(fs) { f_seedDevelopWorld(fs); },
+    setup(env) {
+      f_seedConfirmError(env, f_FILE_EXISTS_FULL);
+      env.fs.writeTextFile(f_LOCK_FILE, f_LOCK_CONTENT);
+      f_stubPs([]);
+    },
+  });
+  // 预期 1：查看时无活动 git 进程——归类条为残留锁
+  const bar = f.page.locator('.confirm-classify').first();
+  await bar.waitFor({ state: 'visible' });
+  assert.ok((await bar.innerText()).includes('git 残留锁（上次 git 进程异常退出遗留，重试无效）'), `SC-LK-08 查看时归类条应显示git 残留锁（上次 git 进程异常退出遗留，重试无效），实际：${await bar.innerText()}`);
+  // 基线：无本单提交、无清理留痕
+  assert.equal(f.environment.git.i_log().length, 0, '触发前不应有本单提交');
+  assert.equal((i_confirmRecord(f).events || []).filter((e) => e.kind === 'stale-lock-cleared').length, 0, '触发前不应有清理留痕事件');
+  // 输入：查看之后、确认之前，进程列表出现活动的 git 进程（并发窗口落在处置当刻）
+  f_stubPs(['  512 ttys000 git add -A -- src/feature.js']);
+  await f.page.locator('#confirmContinueBtn').click();
+  await expect.poll(() => f_lastTask(f)?.status, { timeout: 20_000, message: "SC-LK-08 查看后出现活动git进程时不清理：() => f_lastTask(f)?.status" }).toBe('done');
+  // 预期 2：补交如实失败、保持挂起
+  const task = f_lastTask(f);
+  assert.equal(task?.result?.ok, false, `SC-LK-08 处置当刻有活动 git 进程时补交应如实失败：${JSON.stringify(task?.result).slice(0, 300)}`);
+  await expect.poll(() => i_confirmRecord(f).state, { timeout: 10_000, message: "SC-LK-08 查看后出现活动git进程时不清理：() => i_confirmRecord(f).state" }).toBe('waiting');
+  // 预期 3：处置当刻探测到活动 git 进程——不清理（锁原样保留）、无新提交、无清理留痕
+  assert.equal(f.environment.fs.exists(f_LOCK_FILE), true, 'SC-LK-08 处置当刻有活动 git 进程时不得清理锁文件');
+  assert.equal(f.environment.fs.readTextFile(f_LOCK_FILE), f_LOCK_CONTENT, 'SC-LK-08 处置当刻有活动 git 进程时不得改写锁内容');
+  assert.equal(f.environment.git.i_log().length, 0, 'SC-LK-08 处置当刻有活动 git 进程时不得产生提交');
+  assert.equal((i_confirmRecord(f).events || []).filter((e) => e.kind === 'stale-lock-cleared').length, 0, 'SC-LK-08 未发生清理不得产生清理留痕事件');
+});
+
+/**
+ * 场景：「重新核验」是未授权的只读路径（按钮提示「只检查不改现场」）——即使此刻锁文件存在
+ * 且无活动 git 进程，重新核验也不得清理残留锁；处置只发生在「确认并继续」的授权补交内
+ * ——修复前后均应成立的回归护栏。
+ * 输入：【文件】开发确认种子 + File exists 报错 + 残留锁文件；【命令】ps 替身返回无 git
+ * 进程；【界面】点「重新核验」。
+ * 预期：核验任务结束且不改现场——锁文件原样保留、无新提交、记录保持 waiting、无清理留痕事件。
+ * 单号：BUG-20261013-001（EXPECT-03 不改变的行为：未授权路径不自动清理）。
+ */
+test('SC-LK-09 重新核验不清理残留锁', async function test_SC_LK_09_重新核验不清理残留锁(t) {
+  // 输入：残留锁现场（报错 + 锁文件 + 无活动 git 进程）
+  const f = await i_openConfirmation(t, 'develop', {
+    gitChanges: f_DIRTY,
+    seed(fs) { f_seedDevelopWorld(fs); },
+    setup(env) {
+      f_seedConfirmError(env, f_FILE_EXISTS_FULL);
+      env.fs.writeTextFile(f_LOCK_FILE, f_LOCK_CONTENT);
+      f_stubPs([]);
+    },
+  });
+  // 基线：锁在、无本单提交
+  assert.equal(f.environment.fs.exists(f_LOCK_FILE), true, '基线残留锁应存在');
+  assert.equal(f.environment.git.i_log().length, 0, '基线应无本单提交');
+  // 输入：点「重新核验」（未授权的只读核验路径）
+  await f.page.locator('#confirmVerifyBtn').click();
+  await expect.poll(() => f_lastTask(f)?.status, { timeout: 20_000, message: "SC-LK-09 重新核验不清理残留锁：() => f_lastTask(f)?.status" }).toBe('done');
+  // 预期 1：重新核验只检查不改现场——锁文件原样保留
+  assert.equal(f.environment.fs.exists(f_LOCK_FILE), true, 'SC-LK-09 重新核验不得清理残留锁文件');
+  assert.equal(f.environment.fs.readTextFile(f_LOCK_FILE), f_LOCK_CONTENT, 'SC-LK-09 重新核验不得改写残留锁内容');
+  // 预期 2：核验不补交、不改变挂起状态——无新提交、记录保持 waiting、无清理留痕事件
+  assert.equal(f.environment.git.i_log().length, 0, 'SC-LK-09 重新核验不得产生提交');
+  assert.equal(i_confirmRecord(f).state, 'waiting', 'SC-LK-09 重新核验后确认应保持挂起');
+  assert.equal((i_confirmRecord(f).events || []).filter((e) => e.kind === 'stale-lock-cleared').length, 0, 'SC-LK-09 重新核验未发生清理不得产生清理留痕事件');
 });
