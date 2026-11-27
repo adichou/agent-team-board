@@ -1,12 +1,36 @@
 {
   "name": "agent-team-board",
   "productName": "Agent Team Board",
-  "version": "0.1.0",
+  "version": "0.3.15",
   "private": true,
   "description": "Agent Team Board —— 智能体团队看板",
   "bin": {
     "atb": "bin/atb"
   },
+  "files": [
+    "bin",
+    "scripts/atb.mjs",
+    "scripts/server.mjs",
+    "scripts/state-guard.mjs",
+    "scripts/lib",
+    "scripts/web",
+    "skills",
+    "commands",
+    "hooks",
+    ".zcode-plugin",
+    ".codex-plugin",
+    ".claude-plugin",
+    "README.md",
+    "README_en.md",
+    "CHANGELOG.md",
+    "CHANGELOG_en.md",
+    "FEATURES.md",
+    "FEATURES_en.md",
+    "DESIGN.md",
+    "DESIGN_en.md",
+    "LICENSE.md",
+    "image"
+  ],
   "scripts": {
     "lint": "eslint . --max-warnings 0",
     "pretest": "npm run lint",
@@ -25,6 +49,6 @@
     "cron-parser": "^5.10.6",
     "diff": "9.0.0",
     "espree": "10.4.0",
-    "litenvi-node": "file:../litenvi-node"
+    "litenvi-node": "0.1.0"
   }
 }

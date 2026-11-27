@@ -32,7 +32,6 @@ import { i_commitItemCreation, i_commitItemDeletion, i_itemCommitLog, i_itemOfCo
 import { i_migrateLayout as migrateLayout__migrateLayout } from './lib/migrate-layout.mjs';
 // REQ-20260918-003：clone 后从 git 历史重建看板状态（runtime/status 为空时的恢复入口）。
 import { i_REBUILD_ACTOR, i_rebuildBoardStatus } from './lib/rebuild.mjs';
-import { i_packPlugin } from './lib/plugin-pack.mjs';
 // BUG-20260915-007：无 run 手动 report 的系统收口提交编排（复用批量 autoCommitForRun 内核）。
 import { i_closeoutManualReport } from './lib/manual-closeout.mjs';
 // REQ-20260921-008：发布文档 AI 总结执行账本（独立锁 summary.lock，与实施/完善互斥隔离）。
@@ -74,7 +73,6 @@ const USAGE = `atb —— 智能体团队看板 CLI
   atb migrate                                  旧布局（docs/agent-team-board/）一键迁移到新布局（幂等）
   atb rebuild                                  从 git 历史重建条目状态（clone 后恢复看板；仅 runtime 条目
                                                状态为空时允许；对 git 只读，不产生提交）
-  atb pack <输出目录>                          打包插件分发产物（排除看板数据/AGENTS.md/依赖/桌面链/开发测试 scripts/tests；skills 随包）
   atb new req  <标题> [--desc <描述>] [--accept]  创建需求（缺省状态 submitted；--accept 一步创建并接受）
   atb new bug  <标题> [--desc <描述>] [--accept]  创建 Bug（缺省状态 submitted；--accept 一步创建并接受；
                                                一律独立 Bug，引入来源写 design.md）
@@ -129,10 +127,9 @@ const USAGE = `atb —— 智能体团队看板 CLI
   atb prune-locks [--dry-run]                  清理失效认领锁（条目不在办/不存在/已过期的锁）
   atb serve [--port N] [--open] [--log FILE]   后台启动看板服务；--open 同时打开系统浏览器
 
-终端命令（REQ-20261116-001；经 package.json 的 bin 声明安装，装好后直接敲 atb …，无需 node 全路径）：
-  在已安装依赖的本地源码目录执行 npm install -g <本地源码目录>，即可获得 atb 命令；
-  卸载用 npm uninstall -g agent-team-board。旧版自研安装器建立的 atb 链接请先手动删除，
-  再按上述方式重新安装。
+终端命令（REQ-20261126-001；经 package.json 的 bin 声明安装，装好后直接敲 atb …，无需 node 全路径）：
+  用 npm pack 在发布包目录打出安装包，再 npm install -g <安装包路径> 安装 atb 命令；
+  卸载用 npm uninstall -g agent-team-board。
 
 Oncall 咨询看板（REQ-20260907-001；咨询单独立 ASK 序列，不进 REQ/BUG 状态机）：
   atb oncall new --title <标题> [--req <REQ-ID>] [--question-file <md>]
@@ -277,24 +274,6 @@ async function f_main() {
     console.log(`✓ 已初始化看板数据目录：${dir}`);
     console.log('  Git 工作流已就绪：当前分支 dev（REQ-20260911-009：开发在 dev 分支进行，到待测试自动提交；仅本地操作不 push）');
     console.log('  下一步：atb new req "需求标题"');
-    return;
-  }
-
-  // REQ-20260916-007 插件打包：整仓拷贝 + 分发排除（agent-team-board/、AGENTS.md、
-  // node_modules/、electron/、output/ 等），skills 完整随包，产物自校验。
-  // REQ-20261104-001：另按插件根相对路径精确排除开发测试目录 scripts/tests/。
-  if (cmd === 'pack') {
-    const { pos, opts } = f_parseOpts(rest, new Set(['out']));
-    if (opts.help || opts.h || !pos[0]) {
-      console.log('用法：atb pack <输出目录>\n整仓拷贝打包插件（排除项目看板数据 agent-team-board/、根 AGENTS.md、node_modules/、electron/、output/、.git、dist、日志、开发测试目录 scripts/tests/；skills 完整随包；产物自校验）。输出目录须为空。');
-      return;
-    }
-    const pluginRootHere = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-    const r = i_packPlugin(pluginRootHere, pos[0]);
-    console.log(`✓ 已打包：${r.outDir}（${r.files} 个文件，${(r.bytes / 1024).toFixed(1)} KiB 纯源码量级）`);
-    console.log(`  排除：${r.excludedNames.join('、') || '（无）'}`);
-    console.log('  ZCode/Codex 双宿主安装遵循各自官方插件机制（skills 经 manifest 声明加载）');
-    if (jsonOut) console.log(JSON.stringify(r, null, 2));
     return;
   }
 
@@ -738,11 +717,6 @@ async function f_main() {
 
   if (cmd === 'serve') {
     await f_serveCmd(rest);
-    return;
-  }
-
-  if (cmd === 'cli') {
-    f_cliCmd();
     return;
   }
 
@@ -2187,20 +2161,6 @@ async function f_runCmd(rest) {
   }
 
   f_die(`未知子命令：run ${sub}\n\n${BATCH_USAGE}`);
-}
-
-// ---------- 终端命令旧入口退役（REQ-20261116-001）：自研安装器由 package.json bin 声明取代 ----------
-// 旧 cli 入口（install/uninstall/status 及任意 cli 子命令）一律非零退出并给迁移指引：
-// 不创建或删除任何链接，不触碰任何文件——安装改走 npm install -g <本地源码目录>。
-
-const CLI_RETIRED_NOTICE = `终端命令自研安装器已退役：atb 命令现由 package.json 的 bin 声明提供。
-  安装：在已安装依赖的本地源码目录执行 npm install -g <本地源码目录>
-  卸载：npm uninstall -g agent-team-board
-  旧版自研安装器建立的 atb 链接请先手动删除，再按上述方式重新安装。`;
-
-// 私有：CLI 旧入口统一退役提示（原 cli install/uninstall/status 实现已删除）。
-function f_cliCmd() {
-  f_die(CLI_RETIRED_NOTICE);
 }
 
 // ---------- serve：一键启动看板服务（REQ-20260902-003） ----------
