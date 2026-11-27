@@ -9,7 +9,7 @@ export function createConfig() {
     // Agent hook 的 JSON 配置参与守护检查，其中声明的脚本作为 bin 测试入口。
     hooksDir: 'hooks',
     // UI 分区接线：Status Board 服务经 atb serve 启动（入口文件 ∈ bin 声明）
-    uiTest: { startup: 'scripts/atb.mjs serve' },
+    uiTest: { startup: 'atb serve' },
   });
 }
 
