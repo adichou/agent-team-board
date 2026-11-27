@@ -5,13 +5,11 @@
 // 测试门面 litenvi-node 自身（报告不统计其他项目／门面代码），项目以真实路径显式引用
 // 执行的源码按真实路径归属计入。报告为 Markdown，节序「用例统计 → 覆盖率（末尾原生覆盖
 // 率表）→ 标准错误输出」（REQ-20261031-001），无标题与元信息列表（条目归属由留痕提交主题
-// 承载，运行结果由输出本身呈现）；覆盖率节之后带一行执行日期（生成进程的本地年月日，
-// REQ-20261110-001）。报告只呈现**本单新增代码行**的覆盖情况（未覆盖行清单 + 汇总行）：本单范围 =
+// 承载，运行结果由输出本身呈现）。报告只呈现**本单新增代码行**的覆盖情况（未覆盖行清单 + 汇总行）：本单范围 =
 // 每个文件「本单最早触达提交的父提交」到「工作区当前内容」的净新增代码行（见
 // f_itemFirstTouch / f_netAddedCodeLines），范围外未覆盖行不显示。写入条目目录 coverage-report.md（页签按 Markdown 预览渲染），并经系统
 // 内部 git 通道留痕提交（仅该文件 pathspec、只 commit 不 push；多次生成覆盖原文件后再次
-// 提交，内容（含执行日期）无差异跳过——同一天内内容确定，重复生成通常走跳过路径，跨日
-// 日期变化重新留痕）。命令退出码非 0 仍生成
+// 提交，内容无差异时跳过）。命令退出码非 0 仍生成
 // 报告——覆盖率表在输出中；结果不改变条目状态，不替代全量测试与整体验收。
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import fs from 'litenvi-node/lite-fs.mjs';
@@ -419,13 +417,8 @@ function f_tapStatsOf(stdout) {
 }
 
 // 标准错误输出原样保留。节序：先「用例统计」（TAP 汇总），再「覆盖率」（原生覆盖率表），
-// 最后「标准错误输出」，覆盖率节之后追加一行执行日期（REQ-20261110-001：报告组装时点的
-// new Date() 本地年月日分量拼装，不经 toISOString 等 UTC 口径，避免东八区零点后差一天）；
-// 报告内容（含执行日期）在同一天内确定——同日重复生成内容相同时由留痕通道按无差异跳过
-// 提交，跨本地零点日期变化重新留痕。
+// 最后「标准错误输出」。报告不记录生成日期，内容相同则跳过留痕提交。
 function f_reportText({ run, root, itemId }) {
-  const now = new Date(); // 经模块 Date 绑定取值：生产透传原生，测试经 register hook 注入 lite-timer 控制时钟
-  const executionDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const scope = f_scopeUncovered(f_coverageTableOf(run.stdout), root, f_itemFirstTouch(root, itemId));
   const stats = f_tapStatsOf(run.stdout);
   const statLines = [
@@ -449,9 +442,6 @@ function f_reportText({ run, root, itemId }) {
     '````text',
     scope.table || '（无未覆盖行——本单新增行均已覆盖或无本单新增行）',
     '````',
-    '',
-    // 执行日期（REQ-20261110-001）：独立一行，位置在覆盖率节之后、标准错误输出节之前
-    `执行日期：${executionDate}`,
     '',
     '## 标准错误输出',
     '',

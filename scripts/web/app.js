@@ -5322,7 +5322,7 @@ function f_renderCoveragePane(restoreScroll = 0) {
 // 未覆盖文件与行号区间，右列展示当前工作区源码（真实行号、未覆盖行高亮、前后上下文）。
 // 源码经既有只读接口 /api/fs/file 读取——服务端 f_resolveSafeFsPath 已做相对路径校验与
 // realpath 符号链接防穿越，本侧不重复实现读取逻辑；查看为纯只读，不改报告、源码与条目
-// 状态。当前工作区源码可能与报告生成时不同，弹层标注来源语义并保留报告执行日期。
+// 状态。当前工作区源码可能与报告生成时不同，弹层注明源码来源。
 
 // 私有：解析覆盖率报告「# 文件 | 未覆盖行」清单行——过滤口径与「复制」按钮一致
 //（表头 # file 行、# + 纯占位分隔行、无数字或纯横线的行号列不计）；行号区间按真实报告
@@ -5362,14 +5362,13 @@ function f_mountUncoveredViewer(view, reportText) {
   if (!hasEntries) return;
   const head = view.querySelector('[data-report-block="runs"] .block-head');
   if (!head || head.querySelector('[data-view-uncovered]')) return;
-  const date = /执行日期[：:]\s*(\S+)/.exec(String(reportText || ''))?.[1] || '';
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'btn small';
   btn.setAttribute('data-view-uncovered', '1');
   btn.title = '查看未覆盖行的当前工作区源码';
   btn.textContent = '查看代码';
-  btn.addEventListener('click', () => f_openUncoveredSourceDialog(rows, date));
+  btn.addEventListener('click', () => f_openUncoveredSourceDialog(rows));
   head.appendChild(btn);
 }
 
@@ -5377,7 +5376,7 @@ function f_mountUncoveredViewer(view, reportText) {
 // 竞态口径：每次选择取递增序号，迟到响应（选择已切换）与关闭后的响应一律丢弃，不回填
 // 弹层。上下文固定取目标前后各 5 行（短文件显示到边界），只有报告列出的未覆盖行带
 // data-uncovered-line 标记与高亮，上下文行不标。源码以纯文本节点渲染，不做 HTML 注入。
-function f_openUncoveredSourceDialog(rows, reportDate) {
+function f_openUncoveredSourceDialog(rows) {
   const entries = [];
   const groups = rows.map((row, gi) => {
     const ranges = f_parseUncoveredRanges(row.ranges);
@@ -5392,7 +5391,6 @@ function f_openUncoveredSourceDialog(rows, reportDate) {
     + '<div class="uncovered-src-head"><span class="uncovered-src-title">查看未覆盖源码</span>'
     + '<button type="button" class="icon-btn close" title="关闭" aria-label="关闭">✕</button></div>'
     + '<div class="uncovered-src-meta"><span>当前工作区源码，可能与报告生成时不同</span>'
-    + (reportDate ? `<span data-us-date>报告执行日期：${f_esc(reportDate)}</span>` : '')
     + '</div>'
     + '<div class="uncovered-src-split"><div class="uncovered-src-list" data-us-list></div>'
     + '<div class="uncovered-src-code" data-us-code></div></div></div>';
