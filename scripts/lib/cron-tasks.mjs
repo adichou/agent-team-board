@@ -33,7 +33,7 @@ const ERROR_MAX_CHARS = 400;
 const RERUN_MAX_ROUNDS = 2;
 
 // 进程内运行句柄：dataDir → { runId, child, aborted }。仅用于人工终止时定位并杀死在跑的
-// npm 子进程与抑制迟到回调改写终态；运行事实以账本为准（跨进程读取不依赖本表）。
+// 测试子进程与抑制迟到回调改写终态；运行事实以账本为准（跨进程读取不依赖本表）。
 const f_ACTIVE = new Map();
 // 到期循环句柄：projectRoot → interval 句柄。ensure 时先清旧再建新（测试进程内多次
 // 装配世界时，旧句柄随旧时钟丢弃，重建保证当前世界的节奏生效）。
@@ -465,8 +465,14 @@ function f_escapeRegex(s) {
 
 // 私有：执行一轮重跑（node --test --test-name-pattern <转义正则> <失败文件绝对路径>；
 // 参数以数组传递、不经 shell 拼接）。返回 { code, output }；执行失败返回 null。
-async function f_runNodeTest({ projectRoot, pattern, file }) {
-  const child = liteChildProcess.spawn('node', ['--test', '--test-name-pattern', pattern, file], { cwd: projectRoot });
+async function f_runNodeTest({ projectRoot, pattern, file, handle }) {
+  let child;
+  try {
+    child = liteChildProcess.spawn('node', ['--test', '--test-name-pattern', pattern, file], { cwd: projectRoot });
+  } catch {
+    return null;
+  }
+  handle.child = child;
   let out = '';
   child.stdout?.on('data', (c) => { out += c; });
   child.stderr?.on('data', (c) => { out += c; });
@@ -479,9 +485,9 @@ async function f_runNodeTest({ projectRoot, pattern, file }) {
 }
 
 // 私有：对保留失败执行最多两轮重跑；就地修改 failures（转通过者移除）并返回重跑记录
-async function f_rerunFailures({ projectRoot, failures }) {
+async function f_rerunFailures({ projectRoot, failures, handle }) {
   const passedOnRerun = [];
-  let notes = [];
+  const notes = [];
   let rounds = 0;
   for (const f of failures) f.firstMessage = f.message; // 首轮现场（SPEC-03 passedOnRerun.firstMessage）
   while (rounds < RERUN_MAX_ROUNDS && failures.length) {
@@ -493,27 +499,29 @@ async function f_rerunFailures({ projectRoot, failures }) {
     }
     const stillFailed = [];
     const passed = [];
+    let missingResults = false;
     for (const [file, group] of byFile) {
-      const pattern = group.map((f) => f_escapeRegex(f.name) || '*').join('|');
-      const res = await f_runNodeTest({ projectRoot, pattern, file });
-      if (res == null) {
-        notes.push(`第 ${rounds} 轮重跑未能执行（${path.basename(file || '') || file}）：相关用例按仍失败处理`);
-        for (const f of group) f.rerunRounds = rounds;
-        stillFailed.push(...group);
-        continue;
-      }
-      if (res.code === 0) {
-        for (const f of group) passed.push(f); // 重跑通过：算通过、不计失败（SPEC-10）
-      } else {
-        const still = f_parseTapFailures(res.output);
-        for (const f of group) {
-          const m = still.find((x) => x.name === f.name) || still[0];
-          if (m && m.message) f.message = m.message; // 最后一轮的错误信息（SC-CR-09 口径）
-          f.rerunRounds = rounds;
+      const pattern = group.map((f) => `^${f_escapeRegex(f.name)}$`).join('|');
+      const res = await f_runNodeTest({ projectRoot, pattern, file, handle });
+      if (handle.aborted) return null;
+      const reportedFailures = f_parseTapFailures(res?.output);
+      const reportedPasses = new Set(Array.from(
+        (res?.output || '').matchAll(/^ok\s+\d+\s+-\s+(.+)$/gm),
+        (match) => match[1].trim(),
+      ));
+      for (const f of group) {
+        const reportedFailure = reportedFailures.find((result) => result.name === f.name);
+        if (!reportedFailure && reportedPasses.has(f.name)) {
+          passed.push(f);
+          continue;
         }
-        stillFailed.push(...group);
+        if (!reportedFailure) missingResults = true;
+        if (reportedFailure?.message) f.message = reportedFailure.message;
+        f.rerunRounds = rounds;
+        stillFailed.push(f);
       }
     }
+    if (missingResults) notes.push(`第 ${rounds} 轮重跑未取得结果：相关用例按仍失败处理`);
     for (const f of passed) {
       passedOnRerun.push({ name: f.name, file: f.file, firstMessage: f.firstMessage || f.message, round: rounds });
     }
@@ -636,6 +644,7 @@ function f_finishRun(dataDir, runId, patch) {
   const ledger = f_readLedger(dataDir);
   const cur = ledger.runs.find((r) => r && r.id === runId);
   if (!cur) return;
+  if (f_ACTIVE.get(dataDir)?.runId === runId) f_ACTIVE.delete(dataDir);
   Object.assign(cur, patch);
   f_trimLedger(ledger);
   f_saveLedger(dataDir, ledger);
@@ -687,7 +696,7 @@ async function f_startRun({ projectRoot, dataDir, task, triggerAt }) {
     closeInfo = { code: -1, spawnError: e };
   }
   if (handle.aborted) return; // 已人工终止：账本终态由 abort 写入，迟到回调不改写
-  if (f_ACTIVE.get(dataDir)?.runId === run.id) f_ACTIVE.delete(dataDir);
+  handle.child = null;
   const durationMs = Date.now() - startedMs;
   const outputText = String(output).slice(0, OUTPUT_MAX_CHARS);
   const code = closeInfo ? closeInfo.code : -1;
@@ -747,7 +756,8 @@ async function f_startRun({ projectRoot, dataDir, task, triggerAt }) {
   const failures = f_parseTapFailures(outputText);
   for (const f of failures) f_attributeFailure(f, items, methodIndex);
   const kept = failures.filter((f) => !f.excluded);
-  const rerun = kept.length ? await f_rerunFailures({ projectRoot, failures: kept }) : { rounds: 0, passedOnRerun: [], output: '' };
+  const rerun = kept.length ? await f_rerunFailures({ projectRoot, failures: kept, handle }) : { rounds: 0, passedOnRerun: [], output: '' };
+  if (handle.aborted) return;
   run.rerun = { rounds: rerun.rounds, passedOnRerun: rerun.passedOnRerun, output: rerun.output };
   const excludedCount = failures.filter((f) => f.excluded).length;
   run.failures = [...failures.filter((f) => f.excluded), ...kept]; // 被排除的与最终仍失败的都在明细可查
@@ -756,6 +766,7 @@ async function f_startRun({ projectRoot, dataDir, task, triggerAt }) {
   run.summary = ok
     ? `npm test 退出码 ${code}，经重跑与预期红灯排除后无保留失败（通过 ${rawPass ?? '未知'} · 排除 ${excludedCount}）`
     : `npm test 失败（保留 ${kept.length} 条失败用例 · 排除 ${excludedCount} 条预期红灯）`;
+  if (rerun.output) run.summary += `；${rerun.output}`;
   const bug = ok ? { bugIds: [], error: null } : f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: kept, lintError: '' });
   f_finishRun(dataDir, run.id, {
     status: ok ? 'ok' : 'failed',
