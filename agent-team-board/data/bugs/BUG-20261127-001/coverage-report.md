@@ -22,8 +22,8 @@
 ## 标准错误输出
 
 ````text
-(node:21899) Warning: Using the inspector with --test forces running at a concurrency of 1. Use the inspectPort option to run with concurrency
+(node:27288) Warning: Using the inspector with --test forces running at a concurrency of 1. Use the inspectPort option to run with concurrency
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:21899) ExperimentalWarning: glob is an experimental feature and might change at any time
+(node:27288) ExperimentalWarning: glob is an experimental feature and might change at any time
 
 ````
