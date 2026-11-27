@@ -1747,14 +1747,20 @@ function f_confirmTestSummaryHtml(cases) {
   </div>`;
 }
 
+// BUG-20260915-008 核验任务进度块（任务页卡片与侧拉面板共用）：阶段进度条 + 运行时长/超时上限。
+// BUG-20261124-003 界面词典按整段文本节点精确匹配（词典层不翻译一句话中间的片段）：
+// 阶段名与标记、阶段状态与计时各自拆成独立小段，让每段单独命中既有词条——阶段名命中「核验」等
+// 静态词条，阶段状态命中「测试运行中」等静态词条，计时段命中动态词条「已运行 ◇ 秒 / 超时上限 ◇ 秒」。
+// 段间不得加空白（阶段名与标记之间出现空格会显示成「verify ✓」）；中文原文与既有显示逐字一致，
+// 内层均为行内元素，视觉无变化。
 function f_confirmTaskHtml(task) {
   const model = f_applicationActions().app.confirmTaskModel(task);
   if (!model) return '';
   const { stages: steps, stageText, elapsed, limitSec, testProgress } = model;
-  const stages = steps.map(({ label, mark, cls }) => `<span class="task-stage ${cls}">${label}${mark}</span>`).join('');
+  const stages = steps.map(({ label, mark, cls }) => `<span class="task-stage ${cls}"><span>${label}</span><span>${mark}</span></span>`).join('');
   return `<div class="confirm-task" role="status">
     <span class="task-stages">${stages}</span>
-    <span class="task-elapsed">⟳ ${stageText} · 已运行 ${elapsed} 秒 / 超时上限 ${limitSec} 秒</span>
+    <span class="task-elapsed">⟳ <span>${stageText}</span> · <span>已运行 ${elapsed} 秒 / 超时上限 ${limitSec} 秒</span></span>
     ${f_confirmTestProgressHtml(testProgress)}
   </div>`;
 }

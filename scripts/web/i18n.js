@@ -2274,8 +2274,11 @@ const EN_DYNAMIC = {
   '◇◇ 次尝试 · ◇◇': '$1$2 attempts · $3$4',
   '◇。看板服务版本过旧：请在终端运行 atb serve 自动重启过旧服务，然后刷新页面': '$1. The board service is outdated: run "atb serve" in a terminal to restart it, then reload this page',
   '◇。看板服务版本过旧：请在终端运行 atb serve 自动重启过旧服务，然后重试': '$1. The board service is outdated: run "atb serve" in a terminal to restart it, then retry',
-  // BUG-20260915-008 核验/确认异步任务进度与终态反馈（动态拼接）
-  '⟳ ◇ · 已运行 ◇ 秒 / 超时上限 ◇ 秒': '⟳ $1 · running $2 s / timeout limit $3 s',
+  // BUG-20260915-008 核验/确认异步任务进度与终态反馈（动态拼接）。
+  // BUG-20261124-003 状态行拆段：页面把阶段状态与计时拆成独立文本节点后，阶段状态单独命中静态
+  // 词条（测试运行中 等），计时整段命中下面这条；原整句模板「⟳ ◇ · 已运行 ◇ 秒 / 超时上限 ◇ 秒」
+  // 拆段后不再有整段文本节点能对上（⟳ 与 · 是界面符号不参与翻译），词条随之移除。
+  '已运行 ◇ 秒 / 超时上限 ◇ 秒': 'running $1 s / timeout limit $2 s',
   '核验未启动：◇': 'Verification not started: $1',
   '核验已中断：◇，请重新核验': 'Verification interrupted: $1 — please verify again',
   '确认已中断：◇，请重新确认': 'Confirmation interrupted: $1 — please confirm again',
