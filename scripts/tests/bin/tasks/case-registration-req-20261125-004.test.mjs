@@ -388,13 +388,13 @@ test('SC-08 再次分析只修订文档时没有新增用例也能完成', async
 });
 
 /**
- * 场景：SC-09 完善指引说明领取前已有登记不再要求红灯，经真实 CLI 创建、领取完善任务并打包插件。
- * 输入：【文件】已接受条目；【命令】atb refine create、refine next、atb pack。
+ * 场景：SC-09 完善指引说明领取前已有登记不再要求红灯，经真实 CLI 创建、领取完善任务并读取交付技能。
+ * 输入：【文件】已接受条目；【命令】atb refine create、refine next；读取项目技能。
  * 预期：调度提示词、领取指令与打包的 litenvi-refine 技能都说明该口径，并保留只登记红灯与护栏不登记的要求。
  * 单号：REQ-20261125-004。
  */
 test('SC-09 完善指引说明领取前已有登记不再要求红灯', async function testRefineGuidanceDescribesExistingRegistrationRule(t) {
-  // 输入：SPEC-05，读取真实 create / next 的输出与真实 pack 产物，不读取实现源码。
+  // 输入：SPEC-05，读取真实 create / next 的输出与对应交付技能。
   const { agent } = f_world(t, { status: 'accepted' });
   const created = await agent.run(['refine', 'create', '--json']);
   assert.equal(created.code, 0, `创建完善任务应成功：${created.err}`);
@@ -402,9 +402,7 @@ test('SC-09 完善指引说明领取前已有登记不再要求红灯', async fu
   assert.equal(next.code, 0, `领取完善任务应成功：${next.err}`);
   const prompt = JSON.parse(created.out).prompt;
   const instructions = JSON.parse(next.out).testingInstructions;
-  const packed = await agent.run(['pack', '/mock/refine-skill-registration']);
-  assert.equal(packed.code, 0, `真实插件应可打包：${packed.err}`);
-  const skill = fs.readFileSync('/mock/refine-skill-registration/skills/litenvi-refine/SKILL.md', 'utf8');
+  const skill = fs.readFileSync(path.join(f_REPOSITORY, 'skills/litenvi-refine/SKILL.md'), 'utf8');
 
   // 预期 1：三处实际交付给执行者的文字都说明领取前已有登记不再要求红灯。
   for (const [name, text] of [['主调度提示词', prompt], ['领取指令', instructions], ['打包技能', skill]]) {
@@ -440,20 +438,17 @@ test('SC-10 开发指引要求新增用例登记到用例文档', async function
 });
 
 /**
- * 场景：SC-11 打包的开发技能要求新增用例登记，经真实 CLI 打包插件。
- * 输入：【文件】真实插件树；【命令】atb pack 输出到内存目录。
+ * 场景：SC-11 打包的开发技能要求新增用例登记，读取实际交付的技能。
+ * 输入：【文件】真实插件树；【文件】真实开发技能内容。
  * 预期：分发出的 litenvi-dev 技能要求开发新增用例登记引用块，并说明上报时会检查。
  * 单号：REQ-20261125-004。
  */
 test('SC-11 打包的开发技能要求新增用例登记', async function testPackedDevSkillRequiresRegistration(t) {
-  // 输入：SPEC-01，产物不存在是基线，pack 驱动真实生产打包逻辑。
-  const { agent } = f_world(t);
-  assert.equal(fs.existsSync('/mock/dev-skill-registration'), false, '打包前产物不应存在');
-  const packed = await agent.run(['pack', '/mock/dev-skill-registration']);
+  // 输入：读取仓库的真实交付技能。技能进入安装包由单包交付用例验证。
+  f_world(t);
+  const skill = fs.readFileSync(path.join(f_REPOSITORY, 'skills/litenvi-dev/SKILL.md'), 'utf8');
 
-  // 预期：开发者实际读到的分发技能写明登记要求和上报检查。
-  assert.equal(packed.code, 0, `真实插件应可打包：${packed.err}`);
-  const skill = fs.readFileSync('/mock/dev-skill-registration/skills/litenvi-dev/SKILL.md', 'utf8');
+  // 预期：开发者实际读到的技能写明登记要求和上报检查。
   assert.match(skill, /新增[\s\S]{0,12}用例[\s\S]{0,60}test-cases\.md/, '分发技能应要求开发新增用例登记到 test-cases.md');
   assert.match(skill, /code-ref-js/, '分发技能应要求用 code-ref-js 引用块登记');
   assert.match(skill, /上报[\s\S]{0,40}(检查|拦下|未登记)/, '分发技能应说明上报时会检查用例登记');

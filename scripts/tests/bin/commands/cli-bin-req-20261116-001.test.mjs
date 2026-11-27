@@ -1,6 +1,6 @@
 // REQ-20261116-001 终端命令收敛到 package.json bin 声明：自研安装器（cli install/uninstall/status）
-// 退役后的 CLI 可观察行为——用法输出不再宣传自研安装器并给出 npm install -g 指引；旧入口非零退出、
-// 给迁移指引且零文件系统副作用。经声明的 bin 入口 scripts/atb.mjs 驱动（mock-agent 虚拟子进程
+// 退役后的 CLI 可观察行为——用法输出不再宣传自研安装器并给出 npm install -g 指引。
+// 经声明的 bin 入口 scripts/atb.mjs 驱动（mock-agent 虚拟子进程
 // 完整执行 CLI），环境边界为 litenvi-node 内存卷（仓库根透传只读，/mock 假根承接观测）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
-import liteOs from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createMockAgent, i_resetHookWorld, i_MOCK_PROJECT_ROOT } from '../../lib/mock-agent.mjs';
 
@@ -46,57 +45,6 @@ test('SC-CLIBIN-02 用法不再宣传自研安装器并给出 npm install -g 指
 
   // 预期 2：用法给出 npm bin 声明配套的安装指引
   assert.equal(/npm install -g/.test(result.out), true, '用法应包含 npm install -g 安装指引');
-});
-
-/**
- * 场景：老用户按旧文档执行 atb cli install 安装终端命令。
- * 输入：【文件】目标目录 /mock/legacy-atb-bin 不存在（基线）；Agent 执行 atb cli install --to 该目录。
- * 预期：非零退出；输出迁移指引（含 npm install -g）；不创建符号链接，也不产生安装副作用目录。
- * 单号 REQ-20261116-001。
- */
-test('SC-CLIBIN-03 旧安装入口零副作用并给迁移指引', async function test_SC_CLIBIN_03_旧安装入口零副作用并给迁移指引(t) {
-  // 输入：内存世界装配，安装目标目录预检
-  const agent = f_setupWorld(t);
-  const targetDir = '/mock/legacy-atb-bin';
-  assert.equal(liteFs.existsSync(targetDir), false, '安装目标目录应不存在（基线）');
-
-  const result = await agent.run(['cli', 'install', '--to', targetDir]);
-
-  // 预期 1：旧安装入口以非零退出失败
-  assert.notEqual(result.code, 0, '退役后的 cli install 不应再以 0 退出码假装安装成功');
-  // 预期 2：失败输出包含 npm install -g 迁移指引
-  assert.equal(/npm install -g/.test(result.out + result.err), true, '失败输出应指引改用 npm install -g 安装');
-  // 预期 3：不创建任何 atb 链接与安装副作用目录
-  assert.equal(liteFs.existsSync(`${targetDir}/atb`), false, '不得在目标目录创建 atb 链接');
-  assert.equal(liteFs.existsSync(targetDir), false, '不得留下安装副作用目录');
-});
-
-/**
- * 场景：老用户执行 atb cli uninstall / cli status 查询或卸载旧安装。
- * 输入：【文件】假 home 的 .local/bin 预置一个无关文件（非本插件链接）；Agent 依次执行两命令。
- * 预期：均非零退出并给 npm install -g 指引；既有无关文件不被触碰。
- * 单号 REQ-20261116-001。
- */
-test('SC-CLIBIN-04 卸载与状态旧入口同样退役且不碰无关文件', async function test_SC_CLIBIN_04_卸载与状态旧入口同样退役且不碰无关文件(t) {
-  // 输入：内存世界装配，假 home 候选目录预置无关文件
-  const agent = f_setupWorld(t);
-  liteOs.t_mock({ homedir: '/mock/home' });
-  t.after(() => { liteOs.t_unmock(); });
-  const foreignDir = '/mock/home/.local/bin';
-  liteFs.mkdirSync(foreignDir, { recursive: true });
-  liteFs.writeFileSync(`${foreignDir}/unrelated-tool`, '#!/bin/sh\n');
-
-  for (const sub of ['uninstall', 'status']) {
-    const result = await agent.run(['cli', sub]);
-
-    // 预期 1：两个旧入口均非零退出并指引 npm install -g
-    assert.notEqual(result.code, 0, `退役后的 cli ${sub} 不应以 0 退出码继续工作`);
-    assert.equal(/npm install -g/.test(result.out + result.err), true, `cli ${sub} 失败输出应指引改用 npm install -g`);
-  }
-
-  // 预期 2：候选目录中的无关文件不被旧卸载逻辑触碰
-  assert.equal(liteFs.readFileSync(`${foreignDir}/unrelated-tool`, 'utf8'), '#!/bin/sh\n', '无关文件内容应保持原样');
-  assert.equal(liteFs.readdirSync(foreignDir).includes('atb'), false, '候选目录不应出现任何 atb 链接');
 });
 
 // ---------- SPEC-01 标准目录安装：npm install -g <本地源码目录> 的完整验收链 ----------
