@@ -55,7 +55,7 @@ test('SC-REQ-TABSROW-01 页签行收进单号行', async function test_SC_REQ_TA
 });
 
 /** 场景：页签集合与顺序不变——licenses.md 存在时按固定序列插入，缺失时不出现；
- * test-report.md 文档虽存在（收口报告）但不再渲染「测试报告」页签。
+ * 自测报告页签在有报告与无报告时均显示。
  * 单号 REQ-20261107-002（移动位置不改变 drawerDocTabs 序列）。 */
 test('SC-REQ-TABSROW-02 页签集合顺序与条件显隐', async function test_SC_REQ_TABSROW_02_页签集合顺序与条件显隐(t) {
   // 输入：两个条目——全文档齐备（含 test-report.md）/ 仅 README
@@ -63,16 +63,16 @@ test('SC-REQ-TABSROW-02 页签集合顺序与条件显隐', async function test_
   // 输入：① 打开全文档条目
   await i_openItem(f, full.id);
   // 预期 1：页签序列 info → README.md → design.md → licenses.md → cases → coverage；
-  // test-report.md 文档存在也不出现「测试报告」页签
+  // 有报告时保留固定自测报告页签
   const tabs = await f.page.locator('#drawer .drawer-tab').evaluateAll(els => els.map(el => el.dataset.tab));
-  assert.deepEqual(tabs, ['info', 'README.md', 'design.md', 'licenses.md', 'cases', 'coverage'],
+  assert.deepEqual(tabs, ['info', 'README.md', 'design.md', 'licenses.md', 'cases', 'test-report.md', 'coverage'],
     `页签序列应保持现状（无测试报告页签）：${tabs.join(' → ')}`);
   // 输入：② 打开无文档条目
   await f.page.locator(i_SEL.drawerCloseButton).click();
   await i_openItem(f, bare.id);
   // 预期 2：条件页签不出现，固定页签不减少
   const bareTabs = await f.page.locator('#drawer .drawer-tab').evaluateAll(els => els.map(el => el.dataset.tab));
-  assert.deepEqual(bareTabs, ['info', 'README.md', 'design.md', 'cases', 'coverage'],
+  assert.deepEqual(bareTabs, ['info', 'README.md', 'design.md', 'cases', 'test-report.md', 'coverage'],
     `缺失文档时条件页签应隐藏：${bareTabs.join(' → ')}`);
 });
 

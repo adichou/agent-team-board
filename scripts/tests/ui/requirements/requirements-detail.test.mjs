@@ -33,16 +33,17 @@ test('SC-REQ-DETAIL-01 详情打开高亮与关闭', async function test_SC_REQ_
   await expect(f.page.locator(i_SEL.drawerTitle), "Escape 关闭同样恢复选择提示并清空抽屉：f.page.locator(t_SEL.drawerTitle)").toHaveCount(0);
 });
 
-/** 场景：README/design/licenses 三类文档页签选中态正确并渲染对应真实正文，许可页签以「开源许可」为页签名；
- * 收口报告文档 test-report.md 存在也不再渲染「测试报告」页签。单号 REQ-20261021-001。 单号 REQ-20260909-006（来源 drawer-tabs-20260909-006.test.mjs）。 单号 REQ-20260909-015（来源 oss-reuse-20260909-015.test.mjs）。 */
+/** 场景：说明、设计、许可三类文档页签选中态正确并渲染对应真实正文，许可页签以「开源许可」为页签名；
+ * 自测报告页签展示已有报告原文。单号 REQ-20261021-001。 单号 REQ-20260909-006（来源 drawer-tabs-20260909-006.test.mjs）。 单号 REQ-20260909-015（来源 oss-reuse-20260909-015.test.mjs）。 */
 test('SC-REQ-DETAIL-02 说明设计许可页签', async function test_SC_REQ_DETAIL_02_说明设计许可页签(t) {
   // 输入：一个条目 REQ-20261001-001，种子含全部四种文档：README（默认描述）、design.md、
   // licenses.md、test-report.md（收口报告，回归锚点），各带独特正文词
   const docs = { 'design.md': '# 设计说明\n\n设计正文独特词。', 'licenses.md': '# 开源许可\n\nMIT 许可。', 'test-report.md': '# 测试报告\n\n测试报告独特词。' };
   const a = i_item(1, { docs }), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  // 输入：打开详情后逐一点击三个文档页签
+  // 输入：打开详情后逐一点击四个文档页签
   await i_openItem(f, a.id);
-  for (const [name, text] of [['README.md', a.description], ['design.md', '设计正文独特词'], ['licenses.md', 'MIT 许可']]) {
+  assert.equal(await f.page.getByRole('tab', { name: '自测报告', exact: true }).count(), 1, '历史报告条目应提供自测报告页签');
+  for (const [name, text] of [['README.md', a.description], ['design.md', '设计正文独特词'], ['licenses.md', 'MIT 许可'], ['test-report.md', '测试报告独特词']]) {
     const tab = f.page.locator(i_drawerTab(name));
     await tab.click();
     // 预期 1：每个页签选中态正确、正文为对应文档实际内容，且每个文档都经真实 GET 读取
@@ -52,8 +53,8 @@ test('SC-REQ-DETAIL-02 说明设计许可页签', async function test_SC_REQ_DET
   }
   // 预期 2：licenses.md 页签以「开源许可」语义命名呈现（开源许可台账入口）
   await expect(f.page.locator(i_drawerTab('licenses.md')), "licenses.md 页签以「开源许可」语义命名呈现（开源许可台账入口）：f.page.locator(t_drawerTab('licenses.md'))").toHaveText('开源许可');
-  // 预期 3：test-report.md 文档存在也不渲染「测试报告」页签（页签已删除，不再经 GET 读取）
-  await expect(f.page.locator('#drawer [data-tab="test-report.md"]'), "test-report.md 文档存在也不渲染「测试报告」页签（页签已删除，不再经 GET 读取）：f.page.locator('#drawer [data-tab=\"test-report.md\"]')").toHaveCount(0);
+  // 预期 3：自测报告沿用历史文件，页签使用新名称。
+  await expect(f.page.locator(i_drawerTab('test-report.md')), '历史报告的入口应显示自测报告').toHaveText('自测报告');
 });
 
 /** 场景：缺失文档页签不出现或显示「尚未创建」空态（不伪造内容），固定测试页签始终可见；
@@ -63,10 +64,14 @@ test('SC-REQ-DETAIL-02 说明设计许可页签', async function test_SC_REQ_DET
 test('SC-REQ-DETAIL-03 缺失文档与固定测试页签空态', async function test_SC_REQ_DETAIL_03_缺失文档与固定测试页签空态(t) {
   // 输入：一个条目 REQ-20261001-001，仅有 README（design/cases/coverage/licenses/test-report 均未构造）
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  // 输入：① 确认许可与报告页签不出现
+  // 输入：① 打开详情并查看自测报告。
   await i_openItem(f, a.id);
-  // 预期 1：licenses 与 test-report 页签不出现；「测试」按钮仅待测试条目出现（本条目未上报，不出现）
-  await expect(f.page.locator('#drawer [data-tab="licenses.md"], #drawer [data-tab="test-report.md"]'), "licenses 与 test-report 页签不出现：f.page.locator('#drawer [data-tab=\"licenses.md\"], #drawer [data-tab=\"test-report.md\"]')").toHaveCount(0);
+  // 预期 1：许可页签隐藏，自测报告可打开并显示无报告提示。
+  await expect(f.page.locator(i_drawerTab('licenses.md')), '缺少许可证文档时不显示开源许可页签').toHaveCount(0);
+  const selfReportTab = f.page.getByRole('tab', { name: '自测报告', exact: true });
+  assert.equal(await selfReportTab.count(), 1, '没有报告时仍应显示自测报告页签');
+  await selfReportTab.click();
+  await expect(f.page.locator(i_SEL.docView), '没有自测报告时应显示明确提示').toContainText('尚无自测报告');
   await expect(f.page.locator('#drawer [data-report-gen]'), "「代码检视」按钮仅待测试条目出现：f.page.locator('#drawer [data-report-gen]')").toHaveCount(0);
   // 输入：② 点击 design.md 页签
   await f.page.locator(i_drawerTab('design.md')).click();

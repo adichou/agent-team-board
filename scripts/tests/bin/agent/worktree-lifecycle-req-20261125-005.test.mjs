@@ -296,13 +296,6 @@ test('SC-05 在工作区开发时看板目录不出现本单改动；误写进�
   assert.equal(fs.existsSync(path.join(f_ROOT, 'src/legacy.js')), false, '合回后看板目录里也不应有被删除的文件');
 });
 
-// 私有：内存 Git 不支持清理引用的命令，夹具模拟人工从该临时仓库删除已核对的遗留引用。
-async function f_finishFixtureCleanup(agent, worktree) {
-  const ref = path.join(f_ROOT, '.git', 'refs', 'heads', worktree.branch);
-  fs.unlinkSync(ref);
-  await agent.call(['worktree-cleanup', f_ID_A]);
-}
-
 /**
  * 场景：SC-06 手工收口：合回为标准分组提交并删除工作区。
  * 输入：【命令】认领后在工作区写实现、测试并改条目说明；atb report（不带 --run）；atb commit log。
@@ -343,11 +336,8 @@ test('SC-06 手工收口：合回为标准分组提交并删除工作区', async
   assert.equal(git.i_run(['merge-base', '--is-ancestor', devBefore, 'HEAD']).status, 0, 'dev 应只快进，不出现合并提交');
   // 预期 4：工作区已删除，详情里不再有工作区
   assert.equal(fs.existsSync(worktree.path), false, '合回后工作区目录应删除');
-  assert.equal((await f_worktreeOf(agent, f_ID_A))?.state, 'cleanup-pending', '无法验证内存 Git 的分支检出位置时应保留清理记录');
-  const tip = git.i_run(['rev-parse', 'HEAD']).stdout;
-  await f_finishFixtureCleanup(agent, worktree);
-  assert.equal(await f_worktreeOf(agent, f_ID_A), null, '重试清理后不应再有工作区记录');
-  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout, tip, '重试清理不得新增或改写来源分支提交');
+  assert.equal(await f_worktreeOf(agent, f_ID_A), null, '手工收口成功后不应再有工作区记录');
+  assert.equal(git.i_run(['rev-parse', '--verify', '--quiet', `refs/heads/${worktree.branch}`]).status, 1, '手工收口应删除条目工作分支');
   // 预期 5：条目仍是开发中且已标记待测试，atb commit log 能查到这三笔提交
   const state = f_state(f_ID_A);
   assert.equal(state.status, 'in-progress', '上报后条目仍是开发中（待测试）');
@@ -373,6 +363,7 @@ test('SC-07 批量收口同口径，运行记录留痕', async function testBatc
   // 预期 1：批量领取的返回带工作区路径
   assert.equal(typeof next.worktree?.path, 'string', 'atb batch next 的返回应带工作区路径（REQ-20261125-005 SPEC-01）');
   await agent.call(['claim', next.itemId, '--by', 'b1']);
+  const { branch } = await f_worktreeOf(agent, next.itemId);
   // 输入：在工作区写实现，上报并交回执
   f_write(next.worktree.path, 'src/feat.js', 'export const feat = 1;\n');
   await agent.call(['report', next.itemId, '--summary', '完成', '--by', 'b1', '--run', next.runId]);
@@ -390,7 +381,9 @@ test('SC-07 批量收口同口径，运行记录留痕', async function testBatc
   // 预期 3：工作区已删除，运行账本记下工作区已合回
   assert.equal(fs.existsSync(next.worktree.path), false, '合回后工作区目录应删除');
   const run = f_readJson(f_runFile(next.runId));
-  assert.equal(run.worktree?.state, 'cleanup-pending', '内存 Git 无法清理引用时，运行账本应区分已合回与清理待处理');
+  assert.equal(run.worktree?.state, 'merged', '批量回执完成清理后应在运行账本标记已合回');
+  assert.equal(await f_worktreeOf(agent, next.itemId), null, '批量收口成功后不应再有工作区记录');
+  assert.equal(git.i_run(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).status, 1, '批量收口应删除条目工作分支');
   assert.equal(path.resolve(run.worktree?.path ?? ''), path.resolve(next.worktree.path), '运行账本应记下工作区路径');
   // 预期 4：批次没有被挂起
   assert.notEqual(check.nextAction, 'needs_attention', `批次不应被挂起：${JSON.stringify(check)}`);
@@ -470,7 +463,7 @@ test('SC-10 合回后再次上报不重复提交', async function testReportAfte
   assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);
   f_write(worktree.path, 'src/fix.js', f_FIX_JS);
   await agent.call(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
-  await f_finishFixtureCleanup(agent, worktree);
+  assert.equal(await f_worktreeOf(agent, f_ID_A), null, '前置收口应清理工作区记录');
   const before = git.i_log();
   // 输入：再次上报
   const again = await agent.run(['report', f_ID_A, '--summary', '复验', '--by', 'w1']);
@@ -517,12 +510,12 @@ test('SC-11 同步 dev 有冲突时上报不生效，并指明冲突文件', asy
 });
 
 /**
- * 场景：SC-12 看板目录不在 dev 时合回失败，转人工。
- * 输入：【Git】认领并写实现后，把看板目录切到分支 feature-x；【命令】atb report、atb show、atb confirm list。
+ * 场景：SC-12 看板目录不在 dev 且无法核验目标分支时合回失败，转人工。
+ * 输入：【Git】认领并写实现后，把看板目录切到分支 feature-x，并注入工作树列表查询失败；【命令】atb report、atb show、atb confirm list。
  * 预期：上报本身完成；合回失败并提到当前分支；dev 与看板目录所在分支都不变；工作区保留并标注合回失败；条目进入待人工确认。
  * 单号：REQ-20261125-005。
  */
-test('SC-12 看板目录不在 dev 时合回失败，转人工', async function testMergeBackFailsWhenBoardNotOnDev(t) {
+test('SC-12 无法核验目标分支时合回失败，转人工', async function testMergeBackFailsWhenBoardNotOnDev(t) {
   const { agent, git } = f_world(t);
   // 输入：认领并写实现后，把看板目录切到别的分支
   await agent.call(['claim', f_ID_A, '--by', 'w1']);
@@ -531,6 +524,8 @@ test('SC-12 看板目录不在 dev 时合回失败，转人工', async function 
   f_write(worktree.path, 'src/fix.js', f_FIX_JS);
   const devBefore = git.i_run(['rev-parse', 'dev']).stdout.trim();
   git.i_run(['switch', '-c', 'feature-x']);
+  const undo = mgr.command('git').t_inject({ subcommand: 'worktree', exit: 128, stderr: '无法读取工作树列表', once: true });
+  t.after(undo);
   const report = await agent.run(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
   const shown = await f_worktreeOf(agent, f_ID_A);
   const confirms = await agent.json(['confirm', 'list']);
@@ -992,7 +987,7 @@ test('SC-24 确认完成后被驳回，从 dev 最新提交重新创建工作区
   f_write(worktree.path, 'src/fix.js', f_FIX_JS);
   await agent.call(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
   assert.equal(fs.existsSync(worktree.path), false, '前置：首次收口后工作区应已删除');
-  await f_finishFixtureCleanup(agent, worktree);
+  assert.equal(await f_worktreeOf(agent, f_ID_A), null, '前置收口应清理工作区记录');
   // 输入：人工确认完成、dev 前进一笔、人工驳回完成
   await agent.call(['status', f_ID_A, 'done']);
   f_write(f_ROOT, 'src/other.js', 'export const other = 1;\n');
@@ -1124,4 +1119,302 @@ test('SC-49 重试合回会同步已前进的来源分支', async function testR
   assert.equal(git.i_run(['show', 'feature-retry:src/parallel.js']).stdout, parallel, '不得撤销并行改动');
   assert.equal(git.i_run(['show', 'feature-retry:src/fix.js']).stdout, f_FIX_JS, '应包含本单改动');
   assert.equal(git.i_run(['rev-parse', 'dev']).stdout.trim(), devTip, '不得更新无关的 dev 分支');
+});
+
+// 私有：准备关联测试并从真实报告入口触发收口。
+async function f_prepareCloseoutVerification(agent, { claim = true } = {}) {
+  if (claim) await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  const worktree = await f_worktreeOf(agent, f_ID_A);
+  const rel = 'scripts/tests/bin/example.test.mjs';
+  const ref = JSON.stringify({ path: rel, method: 'testExample' });
+  f_write(worktree.path, f_itemRel(f_ID_A) + '/test-cases.md', '# 测试用例\n\n```code-ref-js\n' + ref + '\n```\n');
+  f_write(worktree.path, rel, "import { test } from 'node:test';\ntest('验证示例', function testExample() {});\n");
+  return { worktree, rel };
+}
+
+/**
+ * 场景：SC-03 本单收口的合回前测试失败。
+ * 输入：【命令】认领后变更关联用例，上报时测试进程从 worktree 返回失败。
+ * 预期：调起 worktree 测试，目标分支不快进。
+ * 单号：REQ-20261127-002。
+ */
+test('本单收口 SC-03 条目工作区测试失败不合回', async function testCloseoutStopsOnPreMergeFailure(t) {
+  const { agent, git } = f_world(t);
+  const { worktree, rel } = await f_prepareCloseoutVerification(agent);
+  const before = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  const cwd = [];
+  t.after(() => mgr.command('node').t_onRun(null));
+  mgr.command('node').t_onRun(call => {
+    if (!call.argv.includes('--test') || !call.argv.some(arg => arg.endsWith(rel))) return undefined;
+    cwd.push(call.options.cwd);
+    return { status: 1, stdout: 'not ok 1 - 验证示例\n', stderr: '' };
+  });
+  await agent.run(['report', f_ID_A, '--summary', '开发自测通过', '--by', 'w1']);
+  assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), before, '合回前关联测试失败必须阻止 dev 快进');
+  assert.deepEqual(cwd, [worktree.path], '只应在条目工作区运行合回前关联用例');
+  assert.equal(fs.existsSync(worktree.path), true, '验证失败应保留条目工作区');
+});
+
+/**
+ * 场景：SC-04 本单收口合回后主工作区测试失败。
+ * 输入：【命令】认领后变更关联用例，上报时第一次测试通过，主工作区复验失败。
+ * 预期：两次测试在各自目录执行，主工作区已快进，并报告复验失败。
+ * 单号：REQ-20261127-002。
+ */
+test('本单收口 SC-04 即使没有依赖变更也复验主工作区', async function testCloseoutRechecksMainAfterFastForward(t) {
+  const { agent, git } = f_world(t);
+  const { worktree, rel } = await f_prepareCloseoutVerification(agent);
+  const before = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
+  const cwd = [];
+  t.after(() => mgr.command('node').t_onRun(null));
+  mgr.command('node').t_onRun(call => {
+    if (!call.argv.includes('--test') || !call.argv.some(arg => arg.endsWith(rel))) return undefined;
+    cwd.push(call.options.cwd);
+    const atRoot = call.options.cwd === f_ROOT;
+    return { status: atRoot ? 1 : 0, stdout: (atRoot ? 'not ok' : 'ok') + ' 1 - 验证示例\n', stderr: '' };
+  });
+  const result = await agent.run(['report', f_ID_A, '--summary', '开发自测通过', '--by', 'w1']);
+  assert.notEqual(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), before, '合回前验证通过应更新 dev');
+  assert.deepEqual(cwd, [worktree.path, f_ROOT], '应先验证条目工作区，再复验主工作区');
+  assert.match(result.out + result.err, /复验[^\n]*(失败|未通过)/, '合回后复验失败应向调用者明确反馈');
+});
+
+/**
+ * 场景：SC-05 本单收口遇到仅锁文件变化且安装失败。
+ * 输入：【命令】在工作区更新锁文件和登记用例，上报触发整个收口；包管理器返回安装失败。
+ * 预期：快进后由主工作区发起安装，失败时没有执行复验。
+ * 单号：REQ-20261127-002。
+ */
+test('本单收口 SC-05 仅锁文件变化也安装依赖', async function testCloseoutInstallsChangedLockfile(t) {
+  const oldLock = '{"name":"demo","lockfileVersion":3,"packages":{}}\n';
+  const newLock = '{"name":"demo","lockfileVersion":3,"packages":{"node_modules/demo-lib":{"version":"1.0.0"}}}\n';
+  const { agent } = f_world(t, { files: { 'package-lock.json': oldLock } });
+  const { worktree, rel } = await f_prepareCloseoutVerification(agent);
+  const calls = [];
+  f_write(worktree.path, 'package-lock.json', newLock);
+  t.after(() => mgr.command('node').t_onRun(null));
+  mgr.command('node').t_onRun(call => {
+    if (!call.argv.includes('--test') || !call.argv.some(arg => arg.endsWith(rel))) return undefined;
+    calls.push({ command: 'test', cwd: call.options.cwd });
+    return { status: 0, stdout: 'ok 1 - 验证示例\n', stderr: '' };
+  });
+  mgr.t_defineUserCommand('npm', {
+    i_runSync(argv, context) {
+      calls.push({ command: argv.join(' '), cwd: context.cwd(), lock: fs.readFileSync(path.join(f_ROOT, 'package-lock.json'), 'utf8') });
+      return { status: 1, stdout: '', stderr: '依赖镜像暂不可用' };
+    },
+  });
+  const result = await agent.run(['report', f_ID_A, '--summary', '开发自测通过', '--by', 'w1']);
+  assert.equal(fs.readFileSync(path.join(f_ROOT, 'package-lock.json'), 'utf8'), newLock, '锁文件应已经合回主工作区');
+  assert.deepEqual(calls, [{ command: 'test', cwd: worktree.path }, { command: 'install', cwd: f_ROOT, lock: newLock }], '安装应在合回后执行，安装失败时不得执行复验');
+  assert.match(result.out + result.err, /依赖镜像暂不可用/, '安装失败需要提供可诊断原因');
+});
+
+/**
+ * 场景：SC-06 本单收口复验失败后仍检视代码。
+ * 输入：【命令】工作区测试通过、主工作区测试失败，从上报触发。
+ * 预期：检视内容已经写入条目目录，失败反馈仍可见。
+ * 单号：REQ-20261127-002。
+ */
+test('本单收口 SC-06 主工作区复验失败也生成检视', async function testCloseoutReviewsAfterRedRecheck(t) {
+  const { agent } = f_world(t);
+  const { rel } = await f_prepareCloseoutVerification(agent);
+  f_write((await f_worktreeOf(agent, f_ID_A)).path, 'src/fix.js', f_FIX_JS);
+  t.after(() => mgr.command('node').t_onRun(null));
+  mgr.command('node').t_onRun(call => {
+    if (!call.argv.includes('--test') || !call.argv.some(arg => arg.endsWith(rel))) return undefined;
+    const failed = call.options.cwd === f_ROOT && !call.argv.includes('--experimental-test-coverage');
+    return { status: failed ? 1 : 0, stdout: (failed ? 'not ok' : 'ok') + ' 1 - 验证示例\n', stderr: '' };
+  });
+  const result = await agent.run(['report', f_ID_A, '--summary', '开发自测通过', '--by', 'w1']);
+  const review = path.join(f_ROOT, f_itemRel(f_ID_A), 'dev-changes.md');
+  assert.equal(fs.existsSync(review), true, '合回后应自动写出代码检视文档，即使本轮复验失败');
+  assert.match(fs.readFileSync(review, 'utf8'), /src\/fix\.js/, '检视文档应包含本次合回的代码改动');
+  assert.match(result.out + result.err, /复验[^\n]*(失败|未通过)/, '生成检视不应盖掉复验失败的状态');
+});
+
+/**
+ * 场景：SC-07 本单收口测试期间 dev 前进。
+ * 输入：【命令】上报触发测试，在第一次测试命令返回前让 dev 多一笔无冲突提交。
+ * 预期：再次同步并验证，最终保留双方代码。
+ * 单号：REQ-20261127-002。
+ */
+test('本单收口 SC-07 dev 前进则重新验证', async function testCloseoutRechecksAdvancedDev(t) {
+  const { agent, git } = f_world(t);
+  const { worktree, rel } = await f_prepareCloseoutVerification(agent);
+  const observed = [];
+  t.after(() => mgr.command('node').t_onRun(null));
+  mgr.command('node').t_onRun(call => {
+    if (call.options.cwd !== worktree.path || !call.argv.includes('--test') || !call.argv.some(arg => arg.endsWith(rel))) return undefined;
+    observed.push(fs.existsSync(path.join(worktree.path, 'src/other.js')));
+    if (observed.length === 1) {
+      f_write(f_ROOT, 'src/other.js', 'export const other = 2;\n');
+      git.i_run(['add', 'src/other.js']);
+      git.i_run(['commit', '-m', 'chore: 开发分支前进']);
+    }
+    return { status: 0, stdout: 'ok 1 - 验证示例\n', stderr: '' };
+  });
+  await agent.run(['report', f_ID_A, '--summary', '开发自测通过', '--by', 'w1']);
+  assert.deepEqual(observed, [false, true], '第一次绿灯失效后必须重新同步 dev 并验证更新后的工作区');
+  assert.equal(fs.readFileSync(path.join(f_ROOT, 'src/other.js'), 'utf8'), 'export const other = 2;\n', '最终合回应保留开发分支的新改动');
+  assert.equal(fs.existsSync(path.join(f_ROOT, rel)), true, '复验通过后本单改动才应合回');
+});
+
+/**
+ * 场景：SC-08 本单收口主工作区复验失败后重试。
+ * 输入：【命令】批量上报和回执后，主工作区测试首次失败，随后重试该运行。
+ * 预期：记录失败并可重试，只再执行失败的主工作区测试，正式合回和成功检视均只有一次。
+ * 单号：REQ-20261127-002。
+ */
+test('本单收口 SC-08 复验重试不重复合回或检视', async function testCloseoutRetriesWithoutAnotherMerge(t) {
+  const { agent, git } = f_world(t);
+  await agent.call(['batch', 'create', '--json']);
+  const next = await agent.json(['batch', 'next', '--by', 'w1', '--json']);
+  await agent.call(['claim', next.itemId, '--by', 'w1']);
+  const { worktree, rel } = await f_prepareCloseoutVerification(agent, { claim: false });
+  f_write(worktree.path, 'src/fix.js', f_FIX_JS);
+  const calls = [];
+  let fail = true;
+  t.after(() => mgr.command('node').t_onRun(null));
+  mgr.command('node').t_onRun(call => {
+    if (!call.argv.includes('--test') || !call.argv.some(arg => arg.endsWith(rel))) return undefined;
+    const isReview = call.argv.includes('--experimental-test-coverage');
+    const failed = fail && !isReview && call.options.cwd === f_ROOT;
+    calls.push([call.options.cwd, isReview]);
+    return { status: failed ? 1 : 0, stdout: (failed ? 'not ok' : 'ok') + ' 1 - 验证示例\n', stderr: '' };
+  });
+  // 预期基线：认领时记录的合回目标是看板分支。
+  assert.equal((await agent.json(['show', next.itemId])).worktree.targetBranch, 'dev', '批量收口须以 dev 为合回目标');
+  await agent.call(['report', next.itemId, '--summary', '开发自测通过', '--by', 'w1', '--run', next.runId]);
+  const receipt = await agent.run(['run', 'receipt', next.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
+  assert.match(receipt.out + receipt.err, /复验[^\n]*(失败|未通过)/, '批量回执应显示代码已合回后的复验失败');
+  const commits = f_commitsOf(git, next.itemId);
+  const count = calls.length;
+  const review = path.join(f_ROOT, f_itemRel(next.itemId), 'dev-changes.md');
+  assert.equal(fs.existsSync(review), true, '第一次整轮收口应已生成检视报告');
+  const reviewBefore = fs.readFileSync(review, 'utf8');
+  fail = false;
+  await agent.run(['run', 'autocommit', next.runId]);
+  assert.deepEqual(calls.slice(count), [[f_ROOT, false]], '重试应只运行此前失败的主工作区复验');
+  assert.deepEqual(f_commitsOf(git, next.itemId), commits, '重试不应产生重复正式提交');
+  assert.equal(fs.readFileSync(review, 'utf8'), reviewBefore, '重试后保留已成功生成的检视报告');
+});
+
+// 私有：在批量开发中认领并上报，等待真实回执入口收口。
+async function f_reportBatchCloseout(agent, prepare) {
+  await agent.call(['batch', 'create', '--json']);
+  const next = await agent.json(['batch', 'next', '--by', 'w1', '--json']);
+  await agent.call(['claim', next.itemId, '--by', 'w1']);
+  const setup = await f_prepareCloseoutVerification(agent, { claim: false });
+  f_write(setup.worktree.path, 'src/fix.js', f_FIX_JS);
+  prepare(setup);
+  await agent.call(['report', next.itemId, '--summary', '开发自测样例通过', '--by', 'w1', '--run', next.runId]);
+  return next;
+}
+
+// 私有：记录验证子进程的目录，按用例输入控制其退出结果。
+function f_observeCloseoutTests(t, rel, calls, failMain = false) {
+  t.after(() => mgr.command('node').t_onRun(null));
+  mgr.command('node').t_onRun(call => {
+    if (!call.argv.includes('--test') || !call.argv.some(arg => arg.endsWith(rel))) return undefined;
+    const review = call.argv.includes('--experimental-test-coverage');
+    const failed = failMain && !review && call.options.cwd === f_ROOT;
+    if (!review) calls.push(['test', call.options.cwd]);
+    return { status: failed ? 1 : 0, stdout: (failed ? 'not ok' : 'ok') + ' 1 - 验证示例\n', stderr: '' };
+  });
+}
+
+/**
+ * 场景：批量合回后的依赖安装失败，重试从安装继续。
+ * 输入：【文件】条目工作区更新 package-lock.json；【命令】第一次 npm install 失败，随后重试该批量运行。
+ * 预期：第一次没有复验或检视，重试按安装、复验、检视顺序完成且不重复合回。
+ * 单号：REQ-20261127-002。
+ */
+test('本单收口 SC-09 依赖安装失败后重试', async function testCloseoutRetriesDependencyInstall(t) {
+  // 输入：锁文件有改动，安装首次报错。
+  const { agent, git } = f_world(t, { files: { 'package-lock.json': '{"lockfileVersion":3,"packages":{}}\n' } });
+  const calls = [];
+  let failed = true;
+  mgr.t_defineUserCommand('npm', {
+    i_runSync(argv, context) {
+      calls.push([argv.join(' '), context.cwd()]);
+      return { status: failed ? 1 : 0, stdout: '', stderr: failed ? '镜像暂不可用' : '' };
+    },
+  });
+  const next = await f_reportBatchCloseout(agent, ({ worktree, rel }) => {
+    f_write(worktree.path, 'package-lock.json', '{"lockfileVersion":3,"packages":{"node_modules/demo":{"version":"1.0.0"}}}\n');
+    f_observeCloseoutTests(t, rel, calls);
+  });
+  // 预期基线：认领时记录的合回目标是看板分支。
+  assert.equal((await agent.json(['show', next.itemId])).worktree.targetBranch, 'dev', '批量收口须以 dev 为合回目标');
+  const review = path.join(f_ROOT, f_itemRel(next.itemId), 'dev-changes.md');
+  const result = await agent.run(['run', 'receipt', next.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
+  const initial = calls.length;
+  const commits = f_commitsOf(git, next.itemId);
+
+  // 预期 1：安装失败时跳过复验和检视。
+  assert.match(result.out + result.err, /镜像暂不可用/, '首次回执应说明安装失败原因');
+  assert.equal(calls.some(([step, cwd]) => step === 'test' && cwd === f_ROOT), false, '安装失败时主工作区不可复验');
+  assert.equal(fs.existsSync(review), false, '复验尚未执行时不可生成检视报告');
+
+  // 预期 2：重试只从主工作区安装继续，再复验和检视。
+  failed = false;
+  await agent.run(['run', 'autocommit', next.runId]);
+  assert.deepEqual(calls.slice(initial), [['install', f_ROOT], ['test', f_ROOT]], '重试应先安装再复验，且不再验证条目工作区');
+  assert.deepEqual(f_commitsOf(git, next.itemId), commits, '安装重试不得重复正式合回');
+  assert.equal(fs.existsSync(review), true, '重试后的复验结束应生成检视报告');
+});
+
+/**
+ * 场景：合回与复验成功，检视写入失败后只重试检视。
+ * 输入：【文件】向 dev-changes.md 写入时注入 EACCES；【命令】批量回执后移除故障并重试。
+ * 预期：失败可见，重试生成检视，不重新验证或合回。
+ * 单号：REQ-20261127-002。
+ */
+test('本单收口 SC-10 单独重试失败的检视', async function testCloseoutRetriesReviewOnly(t) {
+  // 输入：验证子进程通过，仅检视文件不可写。
+  const { agent, git } = f_world(t);
+  const calls = [];
+  const next = await f_reportBatchCloseout(agent, ({ rel }) => f_observeCloseoutTests(t, rel, calls));
+  // 预期基线：认领时记录的合回目标是看板分支。
+  assert.equal((await agent.json(['show', next.itemId])).worktree.targetBranch, 'dev', '批量收口须以 dev 为合回目标');
+  const review = path.join(f_ROOT, f_itemRel(next.itemId), 'dev-changes.md');
+  const undo = fs.t_inject({ op: 'writeFileSync', path: review, code: 'EACCES' });
+  let result;
+  try {
+    result = await agent.run(['run', 'receipt', next.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
+  } finally {
+    undo();
+  }
+  const commits = f_commitsOf(git, next.itemId);
+  const verified = calls.slice();
+
+  // 预期 1：复验已执行，检视失败可查。
+  assert.deepEqual(calls.at(-1), ['test', f_ROOT], '生成检视之前应已运行主工作区复验');
+  assert.match(result.out + result.err, /检视[^\n]*(失败|未完成)/, '回执应单独标明代码检视失败');
+  assert.equal(fs.existsSync(review), false, '检视失败不得留下成功报告');
+
+  // 预期 2：后续重试不重新验证或合回。
+  await agent.run(['run', 'autocommit', next.runId]);
+  assert.deepEqual(calls, verified, '单独重试检视不得重新验证任何工作区');
+  assert.deepEqual(f_commitsOf(git, next.itemId), commits, '单独重试检视不得重复正式合回');
+  assert.match(fs.readFileSync(review, 'utf8'), /src\/fix\.js/, '重试生成的检视应包含本次合回的改动');
+});
+
+/**
+ * 场景：真实报告入口收口后，报告保留开发自测、合回前验证和合回后复验。
+ * 输入：【命令】开发自测摘要通过，条目工作区验证通过，主工作区复验失败。
+ * 预期：看板目录中的报告按顺序展示三阶段并保留复验红灯。
+ * 单号：REQ-20261127-002。
+ */
+test('本单收口 SC-11 报告保留三个阶段', async function testCloseoutWritesThreeReportStages(t) {
+  // 输入：合回前绿灯，合回后红灯。
+  const { agent } = f_world(t);
+  const { rel } = await f_prepareCloseoutVerification(agent);
+  f_observeCloseoutTests(t, rel, [], true);
+  await agent.run(['report', f_ID_A, '--summary', '开发自测样例通过', '--by', 'w1']);
+  const report = fs.readFileSync(path.join(f_ROOT, f_itemRel(f_ID_A), 'test-report.md'), 'utf8');
+
+  // 预期 1：三个阶段分开，并按执行顺序展示结果。
+  assert.match(report, /^#{1,6} [^\n]*开发自测[^\n]*\n[\s\S]*开发自测样例通过[\s\S]*^#{1,6} [^\n]*合回前验证[^\n]*\n[\s\S]*^#{1,6} [^\n]*合回后复验[^\n]*\n[\s\S]*(失败|未通过)/m, '报告应依次保留开发自测、合回前验证和主工作区复验红灯');
 });

@@ -256,9 +256,9 @@ test('SC-39 英文界面显示对应的英文文案', async function testEnglish
 });
 
 /**
- * 场景：SC-33 查看期间工作区被合回删除，自动切回并提示。
- * 输入：【界面】挂起页面周期定时；打开在途条目并切到工作区；【命令】模拟另一个会话收口（atb report）；【界面】手动触发一次自动刷新。
- * 预期：提示条变为「工作区已合回并删除，已切回看板目录」，切换按钮消失，说明显示看板目录的内容。
+ * 场景：SC-33 查看期间工作区被合回删除，分支引用清理失败后可在页面重试。
+ * 输入：【界面】挂起页面周期定时；打开在途条目并切到工作区；【命令】模拟另一个会话收口（atb report），首次删除分支引用失败；【界面】刷新后从页面重试。
+ * 预期：自动切回看板目录并提示清理待处理，切换按钮消失；点击重试后清理完成。
  * 单号：REQ-20261125-005。
  */
 test('SC-33 查看期间工作区被合回删除，自动切回并提示', async function testWorktreeMergedWhileViewingSwitchesBack(t) {
@@ -274,10 +274,12 @@ test('SC-33 查看期间工作区被合回删除，自动切回并提示', async
   await f.page.locator(i_drawerTab('README.md')).click();
   await expect(f_docView(f), '切到工作区后说明应显示工作区里的内容').toContainText(worktreeText);
   // 输入：模拟另一个会话收口（修改后的说明合回看板目录，工作区被删除），再触发一次自动刷新
+  const undo = mgr.command('git').t_inject({ subcommand: 'update-ref', exit: 1, stderr: '分支引用暂时无法删除', once: true });
+  t.after(undo);
   await f_mockAgent.call(['report', a.id, '--summary', '完成', '--by', f_OWNER]);
   await f.environment.timers.i_tickIntervals();
   // 预期：自动切回看板目录的数据并提示，按钮消失
-  await expect(f.page.getByText('已合回，清理待处理', { exact: true }).last(), '目录已删除但内存 Git 无法清理分支时须明确提示').toBeVisible();
+  await expect(f.page.getByText('已合回，清理待处理', { exact: true }).last(), '目录已删除但分支引用清理失败时须明确提示').toBeVisible();
   await expect(f.page.getByRole('button', { name: '重试清理' }), '已合回的条目应提供单独重试入口').toBeVisible();
   await expect(f_switchButton(f), '工作区被合回删除后切换按钮应消失').toHaveCount(0);
   await expect(f_docView(f), '工作区被合回删除后说明应显示看板目录的内容').toContainText(worktreeText);
@@ -286,8 +288,7 @@ test('SC-33 查看期间工作区被合回删除，自动切回并提示', async
   await f.page.locator(i_drawerTab('info')).click();
   await expect(f.page.locator('#drawer [data-pane="info"]'), '基本信息应已打开').toBeVisible();
   assert.equal(await f.page.locator('#drawer [data-wt-path], #drawer [data-copy-wt]').count(), 0, '待清理分支不应让基本信息显示已删除目录的路径或复制入口');
-  // 内存 Git 不支持安全删除引用。模拟外部已清理遗留分支，再走真实页面重试。
-  liteFs.unlinkSync(path.join(i_PROJECT_ROOT, '.git', 'refs', 'heads', worktree.branch));
+  // 输入：首次故障已消耗，从页面重试清理。
   await f.page.getByRole('button', { name: '重试清理' }).click();
   await expect(f.page.getByRole('button', { name: '重试清理' }), '遗留分支已移除后，重试入口应消失').toHaveCount(0);
 

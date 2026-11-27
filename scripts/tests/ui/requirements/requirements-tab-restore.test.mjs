@@ -87,9 +87,9 @@ test('SC-REQ-TAB-04 有效文档页签快照恢复', async function test_SC_REQ_
 /**
  * 场景：详情文档页签序列与文案规则（原 contract 单例 drawerTabRules 中无页面等价的排序/文案段）。
  * 输入：【文件】条目含 design.md/licenses.md/test-report.md 三文档（test-report.md 为收口报告，
- * 回归锚点：文档存在但不再设页签）；【界面】打开详情抽屉读取页签序列与文案。
+ * 回归锚点：历史原文由自测报告页签展示）；【界面】打开详情抽屉读取页签序列与文案。
  * 预期：序列为 info、说明、设计、开源许可（插设计之后）、测试用例、代码检视（固定结构化；REQ-20261031-001 起覆盖率页签更名为代码检视）；
- * 「测试报告」页签不渲染（test-report.md 文档存在也不出现，旧快照深链失效回落基本信息）；
+ * 「自测报告」为固定页签；
  * 页签文案按 DOC_LABEL 中文名展示；disc 页签随讨论模块暂态隐藏不渲染（oncallVisible 恒 false，规则保留在 action 层）。
  * 单号：REQ-20261007-001、BUG-20261102-007；来源 testing-domain.mjs#drawerTabRules。
  */
@@ -103,13 +103,13 @@ test('SC-REQ-TAB-05 页签序列与文案规则', async function test_SC_REQ_TAB
   const f = await i_openBoard(t, i_boardData({ items: [a] }));
   await f_restoreDrawer(f, i_PROJECT_ROOT, a.id, 'design.md');
   // 预期 1：页签序列——info 固定首位，README/design 固定，licenses 插设计之后，cases/coverage
-  // 固定结构化页签（证据空态不隐藏）；「测试报告」页签已删除，test-report.md 文档存在也不出现；
+  // 固定结构化页签，自测报告固定展示；
   // disc 随讨论模块暂态隐藏不出现在序列中
   const tabIds = [];
   for (const b of await f.page.locator('#drawer .drawer-tab').all()) tabIds.push(await b.getAttribute('data-tab'));
-  assert.deepEqual(tabIds, ['info', 'README.md', 'design.md', 'licenses.md', 'cases', 'coverage'],
+  assert.deepEqual(tabIds, ['info', 'README.md', 'design.md', 'licenses.md', 'cases', 'test-report.md', 'coverage'],
     `页签序列应为规则序列（实际 ${tabIds.join(' → ')}）`);
-  assert.equal(await f.page.locator('#drawer [data-tab="test-report.md"]').count(), 0, 'test-report.md 文档存在也不渲染「测试报告」页签');
+  assert.equal(await f.page.getByRole('tab', { name: '自测报告', exact: true }).count(), 1, '应显示一个自测报告页签');
   // 预期 2：文案——DOC_LABEL 页名词统一映射中文标签
   const labelOf = async (id) => (await f.page.locator(`#drawer [data-tab="${id}"]`).textContent()).trim();
   assert.equal(await labelOf('info'), '基本信息', '页签序列与文案规则');

@@ -38,7 +38,7 @@ const f_BUG_DEMO_HTML = f_makeDemoHtml('Bug演示标题');
 const f_FULL_DOCS = {
   'design.md': '# 设计说明\n\n设计正文独特词。',
   'licenses.md': '# 开源许可\n\nMIT 许可。',
-  // 收口报告文档仍播种：回归锚点——test-report.md 存在也不渲染「测试报告」页签
+  // 收口报告用于验证固定自测报告页签
   'test-report.md': '# 测试报告\n\n测试报告独特词。',
   'test-cases.md': '# 测试用例\n\n| # | 用例 |\n| -- | ---- |\n| 1 | 用例正文独特词 |\n',
 };
@@ -77,7 +77,7 @@ test('SC-DEMO-TAB-01/02 页签按演示文件显隐且紧邻说明', async funct
   // 预期 1：需求条目页签序列 info → 说明 → 界面演示 → 设计 → 用例 → 覆盖率（紧邻说明之后）
   await i_openItem(f, demo.id);
   const tabs = await f.page.locator('#drawer .drawer-tab').evaluateAll(els => els.map(el => el.dataset.tab));
-  assert.deepEqual(tabs, ['info', 'README.md', 'ui-demo', 'design.md', 'cases', 'coverage'],
+  assert.deepEqual(tabs, ['info', 'README.md', 'ui-demo', 'design.md', 'cases', 'test-report.md', 'coverage'],
     `界面演示应紧邻说明之后：${tabs.join(' → ')}`);
   // 预期 2：无演示文件条目不显示该页签也不留占位
   await f.page.locator(i_SEL.drawerCloseButton).click();
@@ -282,7 +282,7 @@ test('SC-DEMO-TAB-08 中英文文案随语言切换', async function test_SC_DEM
  * 早退与失败双形态。单号 REQ-20261107-003。 */
 test('COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态', { timeout: 240_000 }, async function test_COV_DEMO_TAB_01_页签函数矩阵_迟到回调隔离与失败形态(t) {
   // 输入：覆盖 drawerDocTabs 全部分支的条目矩阵（licenses / uiDemo 各 T、F 与 docs 缺省右路；
-  // docs 含 test-report.md 但不再产出页签）+ 演示条目
+  // 自测报告固定展示）+ 演示条目
   const demo = i_item(1, { docs: f_FULL_DOCS }); // 全文档 + 演示（三条件全真）
   const bare = i_item(2); // 仅 README（三条件全假）
   const demoOnly = i_item(3); // 仅演示（uiDemo 真、licenses/report 假）
@@ -339,10 +339,10 @@ test('COV-DEMO-TAB-01 页签函数矩阵、迟到回调隔离与失败形态', {
     return out;
   });
   // 预期 1：纯函数矩阵全部落地
-  assert.deepEqual(pure.tabsAll, ['README.md', 'ui-demo', 'design.md', 'licenses.md', 'cases', 'coverage'], '全条件真页签序列（无测试报告页签）');
-  assert.deepEqual(pure.tabsBare, ['README.md', 'design.md', 'cases', 'coverage'], '无演示无附加页签序列');
-  assert.deepEqual(pure.tabsDemoOnly, ['README.md', 'ui-demo', 'design.md', 'cases', 'coverage'], '仅演示页签序列');
-  assert.deepEqual(pure.tabsNoDocs, ['README.md', 'design.md', 'cases', 'coverage'], 'docs 缺省页签序列');
+  assert.deepEqual(pure.tabsAll, ['README.md', 'ui-demo', 'design.md', 'licenses.md', 'cases', 'test-report.md', 'coverage'], '全条件真时固定页签和条件页签均依序展示');
+  assert.deepEqual(pure.tabsBare, ['README.md', 'design.md', 'cases', 'test-report.md', 'coverage'], '无演示无附加页签序列');
+  assert.deepEqual(pure.tabsDemoOnly, ['README.md', 'ui-demo', 'design.md', 'cases', 'test-report.md', 'coverage'], '仅演示页签序列');
+  assert.deepEqual(pure.tabsNoDocs, ['README.md', 'design.md', 'cases', 'test-report.md', 'coverage'], 'docs 缺省页签序列');
   assert.equal(pure.normValid, 'design.md', '有效页签归一透传');
   assert.equal(pure.normInvalidInfo, 'info', '失效页签回落基本信息');
   assert.equal(pure.normDemoFallback, 'README.md', '演示失效回落说明');
