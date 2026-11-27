@@ -140,6 +140,7 @@
     <div class="seg" id="tabSeg">
       <button type="button" data-tab="list" aria-pressed="true">空闲（列表）</button>
       <button type="button" data-tab="running" aria-pressed="false">运行中</button>
+      <button type="button" data-tab="rerunning" aria-pressed="false">失败用例重跑中</button>
       <button type="button" data-tab="deferred" aria-pressed="false">已延后</button>
     </div>
     <button class="btn" id="toggleNewForm" type="button">新建定时任务</button>
@@ -299,6 +300,7 @@
   var hintOf = {
     list: '页签与「AI 分析 / AI 开发 / AI 总结 / AI 翻译」并列；下方为任务列表，每行含名称、cron 表达式、启停开关、最近结果徽标。',
     running: '「运行中」形态：夜间全量测试行出现转动指示与「终止」按钮；其他任务照常可启停、可编辑。',
+    rerunning: '失败用例重跑仍属于这次定时运行。任务行继续显示「运行中」并保留「终止」。确认终止后，迟到结果不会改变已人工终止的状态。',
     deferred: '「已延后」形态：到点时发现有在途的 AI 分析、AI 开发或等待人工处理的条目，这次不启动，一小时后再试；行内写明原因和下次尝试时间。点带下划线的「下次尝试 03:30」可模拟到点仍被阻塞；这时关掉启停开关会取消这次待重试的触发。'
   };
   var tabSeg = $('tabSeg');
@@ -323,7 +325,7 @@
     });
     $('tabHint').textContent = hintOf[key];
     var row = f_row();
-    var running = key === 'running';
+    var running = key === 'running' || key === 'rerunning';
     var badge = row.querySelector('[data-role="result"]');
     var note = row.querySelector('[data-role="deferNote"]');
     row.querySelector('[data-role="runningIndicator"]').hidden = !running;
