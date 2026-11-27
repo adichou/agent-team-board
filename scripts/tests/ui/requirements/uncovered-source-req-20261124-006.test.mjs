@@ -10,7 +10,9 @@ const f_source = '// 上下文起点\nexport const first = 1;\n// 中间上下�
 const f_other = '// 另一个文件\nexport const other = 9;\n';
 const f_markup = '<script>globalThis.sourceExecuted = true</script>\n';
 
-// 私有：只构造初始报告，不预置查看代码的业务输出。
+// 私有：只构造初始报告，不预置查看代码的业务输出。报告正文沿用 REQ-20261110-001 的格式
+//（「覆盖率」节后带一行执行日期）——REQ-20261126-006 取消该行后，这相当于仍带日期行的旧报告；
+// 弹层打开这类报告时也不再显示报告执行日期（已提交的旧报告不会批量改写，这是真实会出现的输入）。
 function f_report(rows) {
   const lines = rows.length
     ? ['# file | uncovered lines', ...rows.map(([file, ranges]) => `# ${file} | ${ranges}`)]
@@ -41,9 +43,11 @@ async function f_open(t, rows, faults = []) {
 
 /**
  * 场景：从条目检视报告查看未覆盖源码并切换文件。
- * 输入：【文件】demo.mjs 2、4-5 行与 other.mjs 2 行，报告日期 2026-11-24；【界面】查看代码→切文件→关闭。
- * 预期：工作区语义、行号/上下文/高亮准确，切换有效，查看无写入。
- * 单号：REQ-20261124-006
+ * 输入：【文件】demo.mjs 2、4-5 行与 other.mjs 2 行，报告是仍带「执行日期：2026-11-24」行的旧报告；
+ * 【界面】查看代码→切文件→关闭。
+ * 预期：工作区语义、行号/上下文/高亮准确，切换有效，查看无写入；弹层不再显示报告执行日期
+ *（REQ-20261126-006 人工裁定：报告取消执行日期行，弹层随之不显示——旧报告带日期行也不显示）。
+ * 单号：REQ-20261124-006；弹层日期预期修订自 REQ-20261126-006
  */
 test('SC-01 查看未覆盖源码并切换区间', async function testViewUncoveredSource(t) {
   // 输入：报告与当前工作区源码有相同目标位置。
@@ -52,14 +56,19 @@ test('SC-01 查看未覆盖源码并切换区间', async function testViewUncove
   const state = JSON.stringify(i_readState(f, f.item.id));
   const commits = f.environment.git.i_log().length;
   const writes = f.requests('POST', /.*/).length;
+  assert.match(report, /^执行日期：2026-11-24$/m, '基线：输入报告应是仍带执行日期行的旧报告');
   // 预期 1：加载完成的检视报告应提供可见的查看入口。
   assert.equal(await f.page.getByRole('button', { name: '查看代码', exact: true }).count(), 1, '有未覆盖行时应提供查看代码入口');
   await f.page.getByRole('button', { name: '查看代码', exact: true }).click();
   const dialog = f.page.getByRole('dialog').filter({ hasText: '当前工作区源码' });
-  // 预期 2：默认位置含实际代码及上下文，报告日期保留。
+  // 预期 2：默认位置含实际代码及上下文；来源说明保留，报告执行日期不再显示。
   await expect(dialog, '弹层应明确当前源码而非历史快照').toBeVisible();
-  await expect(dialog, '弹层应保留报告执行日期').toContainText('2026-11-24');
+  await expect(dialog, '弹层应保留当前工作区来源说明').toContainText('当前工作区源码，可能与报告生成时不同');
   await expect(dialog, '应看到未覆盖代码精确内容').toContainText('export const first = 1;');
+  // 弹层头部与源码都已渲染完成，再整体读取弹层可见文本，核对其中的日期标注与日期值
+  const dialogText = await dialog.innerText();
+  assert.ok(!dialogText.includes('报告执行日期'), `弹层不应再显示报告执行日期标注，实际可见文本：${dialogText}`);
+  assert.ok(!dialogText.includes('2026-11-24'), `旧报告里的执行日期值不应出现在弹层，实际可见文本：${dialogText}`);
   await expect(dialog, '应提供目标相邻上下文').toContainText('// 上下文起点');
   await expect(dialog.locator('[data-uncovered-line="2"]'), '第 2 行应标为未覆盖高亮').toContainText('first');
   await expect(dialog.locator('[data-uncovered-line="3"]'), '第 3 行是上下文，不能标为未覆盖').toHaveCount(0);
@@ -246,9 +255,11 @@ test('SC-06 旧文件迟到不覆盖最新选择', async function testLatestSour
 
 /**
  * 场景：英文界面先看有未覆盖行的报告，再看另一条空报告。
- * 输入：【文件】报告含 demo.mjs 第 2 行，另一报告无未覆盖行；【界面】切英文→查看→关闭→打开空报告。
- * 预期：入口、当前源码提示和关闭控件可用英文操作；空报告保留说明且不读取文件。
- * 单号：REQ-20261124-006
+ * 输入：【文件】报告含 demo.mjs 第 2 行（仍是带「执行日期」行的旧报告），另一报告无未覆盖行；
+ * 【界面】切英文→查看→关闭→打开空报告。
+ * 预期：入口、当前源码提示和关闭控件可用英文操作；英文弹层同样不显示报告执行日期
+ *（REQ-20261126-006：中英文案一并清理）；空报告保留说明且不读取文件。
+ * 单号：REQ-20261124-006；弹层英文日期预期修订自 REQ-20261126-006
  */
 test('SC-07 英文查看源码并返回空报告', async function testUncoveredSourceLocaleAndEmptyReport(t) {
   // 输入：两条已接受需求，一条含未覆盖位置，一条为空报告。
@@ -258,13 +269,17 @@ test('SC-07 英文查看源码并返回空报告', async function testUncoveredS
   await expect(f.page.locator('html'), '切换后页面语言应为英文').toHaveAttribute('lang', 'en');
   await pane.locator('.coverage-report pre').waitFor({ state: 'visible' });
 
-  // 预期 1：英文查看入口与弹层提示可操作，源码原文可见。
+  // 预期 1：英文查看入口与弹层提示可操作，源码原文可见；弹层不显示报告执行日期。
   const open = pane.getByRole('button', { name: /^(View (?:source|code)|View uncovered (?:source|code))$/i });
   assert.equal(await open.count(), 1, '英文页签应显示英文查看源码入口');
   await open.click();
   const dialog = f.page.getByRole('dialog');
   await expect(dialog, '英文界面应明确当前工作区来源').toContainText(/current workspace/i);
   await expect(dialog, '切换英文不改变源码文本').toContainText('export const first = 1;');
+  // 弹层头部与源码都已渲染完成，再整体读取英文弹层可见文本，核对其中的日期标注与日期值
+  const dialogText = await dialog.innerText();
+  assert.ok(!/Report execution date/i.test(dialogText), `英文弹层不应显示报告执行日期，实际可见文本：${dialogText}`);
+  assert.ok(!dialogText.includes('2026-11-24'), `旧报告里的执行日期值不应出现在英文弹层，实际可见文本：${dialogText}`);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   const reads = f.requests('GET', '/api/fs/file').length;
 

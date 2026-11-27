@@ -409,9 +409,9 @@ test('SC-CASES-TAB-05 失败用例上下导航与全部通过态', async functio
  * 引用解析涉及文件（同文件去重、不用名称模式、Node 内置覆盖率机制整体运行），覆盖率报告
  * 落条目目录 coverage-report.md 并经系统通道自动提交（仅该文件 pathspec、消息带单号），
  * 开发代码变更报告同步落盘留痕；测试报告页签只读渲染，不再提供生成按钮（REQ-20261031-001：
- * 生成统一由「代码检视」按钮触发）；重复生成内容无差异时跳过留痕（REQ-20261110-001 起
- * 报告含执行日期行——同一本地日期内内容确定，日期行为唯一允许的元信息）。
- * 单号 REQ-20261107-001、REQ-20261031-001、REQ-20261110-001（日期行口径）。 */
+ * 生成统一由「代码检视」按钮触发）；重复生成内容无差异时跳过留痕（命令输出相同时报告内容确定；
+ * 报告里的执行日期行已由 REQ-20261126-006 取消，报告不含任何元信息行）。
+ * 单号 REQ-20261107-001、REQ-20261031-001。 */
 test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重复生成跳过', async function testCoverageReportGenerationAndCommit(t) {
   // 输入：test-cases.md 引用同一测试文件的两个方法（去重为一次运行）；命令返回相同覆盖率表；预置板外脏文件作对照
   const covMd = [
@@ -491,7 +491,7 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
   const report1 = f.environment.fs.readTextFile(reportPath);
   assert.match(report1, /````text\n/, '运行输出应以代码围栏包裹（Markdown 预览）');
   assert.doesNotMatch(report1, /# 测试覆盖率报告/, '报告不应含 h1 标题（与页签上下文重复）');
-  assert.doesNotMatch(report1, /生成时间|测试文件（|命令：|退出结果：|覆盖机制/, '除执行日期行（REQ-20261110-001）外，报告不回流其他元信息列表');
+  assert.doesNotMatch(report1, /生成时间|测试文件（|命令：|退出结果：|覆盖机制/, '报告不回流任何元信息列表（执行日期行已由 REQ-20261126-006 取消）');
   assert.doesNotMatch(report1, /TAP version 13/, '运行输出应仅保留覆盖率表（TAP 过程输出不进报告）');
   assert.match(report1, /## 标准错误输出\n[\s\S]*覆盖率命令的标准错误/, '报告应保存命令返回的标准错误');
   assert.match(report1, /# file\s*\|\s*uncovered lines/, '覆盖率表为未覆盖行清单（两列：文件 | 未覆盖行）');
@@ -537,7 +537,7 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
   await expect(reportView.locator('pre').first(), "重建后报告预览不丢失：reportView.locator('pre').first()").toContainText('uncovered lines');
   const restored = await f.page.locator('#drawer .drawer-body').evaluate(el => el.scrollTop);
   assert.equal(restored, scrolled, '抽屉重建后应恢复重建前的滚动位置（不页面跳动）');
-  // 预期 4：再次一键生成——报告内容（含执行日期行；同一本地日期内确定，REQ-20261110-001）
+  // 预期 4：再次一键生成——报告内容（命令输出相同即确定；不含执行日期行——REQ-20261126-006）
   // 与上轮完全相同，两份报告均无差异，按既有口径跳过留痕提交（不产生空提交），页签预览
   // 保持最新报告
   const gate2 = f_executionGate(t, f.commandOutputs);
@@ -547,7 +547,7 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
   gate2.releaseGate();
   await expect(f.page.locator(i_drawerTab('coverage')), "再次生成后页签回到测试报告：f.page.locator(t_drawerTab('coverage'))").toHaveClass(/active/, { timeout: 30000 });
   const report2 = f.environment.fs.readTextFile(reportPath);
-  assert.equal(report2, report1, '再次生成覆盖原文件；同一本地日期内内容（含执行日期）与上轮完全一致');
+  assert.equal(report2, report1, '再次生成覆盖原文件；命令输出相同时内容与上轮完全一致');
   await expect(reportView.locator('pre').first(), "再次生成后页签预览保持最新报告：reportView.locator('pre').first()").toContainText('uncovered lines');
   const log2 = f.environment.git.i_log();
   // 再次生成：覆盖率报告内容无差异跳过留痕；开发代码变更报告的概览排除计数 +2（第一轮产生
