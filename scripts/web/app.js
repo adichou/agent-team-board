@@ -169,7 +169,9 @@ const state = window.ATBActions?.app?.createState() || {};
 //   invalid        —— 目录存在但不再是有效工作区：提示 + 路径，仍可切回
 function f_wtNoticeHtml(it) {
   if (it.worktree?.state === 'cleanup-pending') {
-    return `<div class="notice warn wt-notice"><span>已合回，清理待处理</span> <button type="button" class="btn small" data-wt-cleanup>重试清理</button><div>${f_esc(it.worktree.reason || '')}</div></div>`;
+    const title = it.worktree.verificationPending ? '已合回，收口待处理' : '已合回，清理待处理';
+    const retry = it.worktree.verificationPending ? '重试收口' : '重试清理';
+    return `<div class="notice warn wt-notice"><span>${title}</span> <button type="button" class="btn small" data-wt-cleanup>${retry}</button><div>${f_esc(it.worktree.reason || '')}</div></div>`;
   }
   const notice = f_wtDrawerState.notice;
   if (!notice || f_wtDrawerState.id !== it.id) return '';
@@ -215,6 +217,7 @@ function f_bindWorktreeWidgets(drawer, it) {
     f_wtDrawerState.notice = toWorktree ? (it.worktree?.valid ? 'active' : 'invalid') : null;
     state.drawer.doc = null;
     state.drawer.docCache = {};
+    state.drawer.docSeq = (state.drawer.docSeq || 0) + 1;
     f_renderDrawer();
     f_activateDrawerTab(state.drawer.tab);
   });
@@ -2447,6 +2450,10 @@ function f_activateDrawerTab(tab) {
   const result = f_applicationActions().app.drawerDocument(tab);
   if (result.phase === 'absent') {
     // REQ-20261107-001：测试用例页签缺 test-cases.md 时给明确空态，不用占位提示
+    if (tab === 'test-report.md') {
+      view.innerHTML = '<p class="muted">尚无自测报告</p>';
+      return;
+    }
     view.innerHTML = tab === 'cases' ? '<p class="muted" data-cases-empty="1">暂无测试用例文档</p>' : '<p class="muted">尚未创建，开发阶段补充。</p>';
     return;
   }

@@ -1345,7 +1345,16 @@ function f_createAppActions(components) {
       drawer.doc = null;
       return { phase: 'loading' };
     }
-    if (window.ATBActions.app.wtDrawerSourceOf?.(drawer.id) === 'worktree') return { phase: 'loading' };
+    const worktree = window.ATBActions.app.wtDrawerSourceOf?.(drawer.id) === 'worktree';
+    if (tab === 'test-report.md') {
+      drawer.doc = null;
+      const docs = worktree ? it?.worktree?.docs : it?.docs;
+      if (!worktree || it?.worktree?.valid) {
+        if (!(docs || []).includes(tab)) return { phase: 'absent' };
+      }
+      return { phase: 'loading' };
+    }
+    if (worktree) return { phase: 'loading' };
     // REQ-20261107-001：结构化页签（cases）按 backing 文档存在性判定，且不走缓存——
     // 每次激活重新读取渲染，引用块展示当前源码（方法位移后仍定位同一方法）。
     if (window.ATBActions.items.DRAWER_STRUCTURED_TABS.includes(tab)) {

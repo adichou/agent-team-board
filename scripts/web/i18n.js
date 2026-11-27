@@ -23,6 +23,8 @@ const EN = {
   "已停放": "Parked",
   "已合回，清理待处理": "Merged; cleanup pending",
   "重试清理": "Retry cleanup",
+  "已合回，收口待处理": "Merged; verification pending",
+  "重试收口": "Retry verification",
   "工作区和临时分支已清理": "Workspace and temporary branches removed",
   "合回失败": "Merge failed",
   "工作区": "Workspace",
@@ -39,6 +41,8 @@ const EN = {
   "重新读取工作区里的这份文档": "Re-read this document from the workspace",
   // REQ-20261031-001 测试报告（覆盖率页签升级）：两块结构 + 基本信息生成按钮
   "代码检视": "Code review",
+  "自测报告": "Self-test report",
+  "尚无自测报告": "No self-test report yet",
   "检视中…": "Reviewing…",
   "测试用例覆盖率": "Test case coverage",
   "复制全部未覆盖文件及行号": "Copy all uncovered files and line numbers",

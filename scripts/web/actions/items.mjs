@@ -738,10 +738,11 @@ const f_DOC_LABEL = {
   'design.md': '设计',
   'licenses.md': '开源许可', // REQ-20260909-015：条目引用开源库时维护 licenses.md，页签插在「设计」之后
   cases: '测试用例', // REQ-20261007-001：结构化测试用例页签（原 test-cases.md 文档页签升级）
+  'test-report.md': '自测报告',
   coverage: '代码检视', // REQ-20261031-001：覆盖率页签升级为代码检视（用例覆盖率 + 关键代码变更两块；与基本信息「代码检视」按钮同名）
 };
 // 固定文档/结构化页签（必显；证据缺失时渲染层给空态提示，不隐藏——TAB-02）。
-const f_DRAWER_FIXED_DOC_TABS = ['README.md', 'design.md', 'cases', 'coverage'];
+const f_DRAWER_FIXED_DOC_TABS = ['README.md', 'design.md', 'cases', 'test-report.md', 'coverage'];
 // 结构化测试页签（证据经 testing 域读取展示，不按 docs 存在性判定）。
 const f_DRAWER_STRUCTURED_TABS = ['cases', 'coverage'];
 // 旧页签名 → 结构化页签映射（旧快照与深链恢复——TAB-03）。
@@ -756,8 +757,7 @@ function f_backingDocOf(tab) {
 
 // 文档页签序列：固定序列 + 条件附加——ui-demo（条目载荷 uiDemo 标记，REQ-20261107-003）插
 //「说明」之后；licenses.md 插「设计」之后。cases/coverage 为固定结构化页签（REQ-20261007-001）。
-// test-report.md（收口生成的测试报告文档）不设页签：条目详情不再展示，旧快照深链经
-// drawerTabValid 失效回落「基本信息」。
+// 自测报告为固定页签，直接读取当前查看目录的 test-report.md。
 function f_drawerDocTabs(it, { worktree = false } = {}) {
   const docs = worktree ? it.worktree?.docs : it.docs;
   const tabs = [...f_DRAWER_FIXED_DOC_TABS];
@@ -993,7 +993,7 @@ function f_createItemInteractionActions(components) {
       if (drawer.doc) {
         const cur = drawer.doc;
         if (window.ATBActions.app.wtDrawerSourceOf?.(drawer.id) === 'worktree' || item.docs.includes(f_backingDocOf(cur))) await loadDoc(cur, false);
-        else { drawer.doc = null; if (drawer.tab === cur) activateDrawerTab('info'); else showDocPlaceholder(); }
+        else { drawer.doc = null; if (drawer.tab === cur) activateDrawerTab(cur === 'test-report.md' ? cur : 'info'); else showDocPlaceholder(); }
       }
       // REQ-20261107-003：演示页签刷新重建——详情重渲染后仍在演示页签则重新预检装载内嵌框架；
       // 演示文件被删除时页签已回落「说明」，补载说明内容，不残留旧演示画面。

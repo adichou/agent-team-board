@@ -27,7 +27,7 @@ import { i_normalizePromptForDisplay } from './lib/task-settings.mjs';
 import { i_CANDIDATE_KIND_LABEL, i_GROWTH_TYPE_LABEL, i_readAgentRun, i_readGrowth, i_saveAgentRunReceipt } from './lib/growth-store.mjs';
 import { i_answerHold, i_cancelHold, i_declareHold, i_holdDetail, i_listHolds, i_resumeHold, i_waitingText } from './lib/hold-store.mjs';
 import { i_unansweredCount } from './lib/hold-states.mjs';
-import { i_confirmDetail, i_legacyConfirmViews, i_listConfirms, i_waitingText as confirmStore__waitingText } from './lib/confirm-store.mjs';
+import { i_confirmDetail, i_legacyConfirmViews, i_listConfirms, i_waitingText as confirmStore__waitingText, i_resolveConfirmAfterMerge } from './lib/confirm-store.mjs';
 import { i_commitItemCreation, i_commitItemDeletion, i_itemCommitLog, i_itemOfCommit } from './lib/git-flow.mjs';
 import { i_migrateLayout as migrateLayout__migrateLayout } from './lib/migrate-layout.mjs';
 // REQ-20260918-003：clone 后从 git 历史重建看板状态（runtime/status 为空时的恢复入口）。
@@ -515,6 +515,7 @@ async function f_main() {
     const id = rest[0];
     i_resolveItemDir(dataDir, id);
     const result = i_retryWorktreeCleanup({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id });
+    if (result.verifiedCloseout && !result.reason) i_resolveConfirmAfterMerge(dataDir, id, { commits: result.commits });
     if (jsonOut) console.log(JSON.stringify(result));
     else console.log(result.reason || '✓ 工作区和临时分支已清理');
     if (result.reason) process.exitCode = 1;

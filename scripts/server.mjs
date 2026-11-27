@@ -57,7 +57,7 @@ import { i_licenseCatalogView } from './lib/license-catalog.mjs';
 import { i_readRefineStates, i_refineStateOf } from './lib/refine-states.mjs';
 import { i_activeHoldOf, i_readHolds, i_unansweredCount } from './lib/hold-states.mjs';
 import { i_answerHold, i_cancelHold, i_holdDetail, i_listHolds, i_resumeHold } from './lib/hold-store.mjs';
-import { i_answerAnalysisConfirm, i_confirmAnalysisContinue, i_confirmCommitContinue, i_confirmDetail, i_confirmOf, i_confirmTestTimeoutMs, i_declareCommitConfirm, i_keepConfirm, i_legacyConfirmViews, i_listConfirms, i_runProjectTestsAsync, i_verifyCommitConfirm } from './lib/confirm-store.mjs';
+import { i_answerAnalysisConfirm, i_confirmAnalysisContinue, i_confirmCommitContinue, i_confirmDetail, i_confirmOf, i_confirmTestTimeoutMs, i_declareCommitConfirm, i_keepConfirm, i_legacyConfirmViews, i_listConfirms, i_runProjectTestsAsync, i_verifyCommitConfirm, i_resolveConfirmAfterMerge } from './lib/confirm-store.mjs';
 import { i_confirmTaskOf, i_saveConfirmTask } from './lib/confirm-states.mjs';
 import { i_recoverAbandonedConfirmTask, i_recoverConfirmTasks } from './lib/confirm-recovery.mjs';
 import { i_loadTaskSettings, i_normalizePromptForDisplay, i_saveTaskSettings } from './lib/task-settings.mjs';
@@ -4462,7 +4462,9 @@ async function f_handleApi(req, res, u, pathname) {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(cleanupMatch[1]);
     i_resolveItemDir(dataDir, id);
-    return f_sendJson(res, 200, i_retryWorktreeCleanup({ dataDir, projectRoot: root, itemId: id }));
+    const result = i_retryWorktreeCleanup({ dataDir, projectRoot: root, itemId: id });
+    if (result.verifiedCloseout && !result.reason) i_resolveConfirmAfterMerge(dataDir, id, { commits: result.commits });
+    return f_sendJson(res, 200, result);
   }
 
   const itemMatch = pathname.match(/^\/api\/item\/([^/]+)$/);

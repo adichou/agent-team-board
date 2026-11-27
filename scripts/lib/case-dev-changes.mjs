@@ -249,11 +249,15 @@ function f_isProduction(p) {
 // 配置变更 / 依赖引入 / 测试用例变更 / 公开接口变更 / 其它代码变更，写条目目录
 // dev-changes.md 并留痕提交。永不抛错：非仓库按 skipped 返回；单文件导出面解析失败按
 // 空集处理。deps.commit 供测试替身接管留痕提交。
-export async function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
+export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
   const top = f_repoTop(root);
   if (!top) return { status: 'skipped', reason: '非 git 仓库，无法生成开发代码变更报告', reportFile: f_REPORT_NAME };
   const itemRel = itemDir ? path.relative(top, fs.realpathSync(itemDir)).split(path.sep).join('/') : '';
-  const all = f_relatedCommits(root, itemId);
+  const all = deps.commits
+    ? [...deps.commits].reverse().map(({ hash, subject }) => ({
+      hash, short: hash.slice(0, 7), subject, type: subject.split(':', 1)[0],
+    }))
+    : f_relatedCommits(root, itemId);
   const excluded = all.filter((c) => c.type === 'doc');
   const commits = all.filter((c) => c.type !== 'doc')
     .map((c) => ({ ...c, files: f_commitFiles(root, c.hash) }))
@@ -430,7 +434,8 @@ export async function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
   // BUG-20261124-001：关联范围内的用例总数与 AI 开发后变更的用例计数（文件计数与用例计数分列）
   const testCases = f_testCaseSummary({ root, associated, testPaths, baseline, testsList });
   const payload = f_payloadOf({ itemId, commits: commits.length, excluded, groups, apiList, depDetails, entryFields, testsList, configDetails, baseline, testCases });
-  const text = f_reportText({ itemId, commits: commits.length, excluded, groups, apiList, depDetails, entryFields, testsList, payload });
+  const text = f_reportText({ commits: commits.length, excluded, groups, apiList, depDetails, entryFields, testsList, payload,
+    mergedFiles: deps.commits ? [...byPath.keys()] : null });
   const reportPath = path.join(itemDir, f_REPORT_NAME);
   if (itemDir) fs.writeFileSync(reportPath, text, 'utf8');
   const commitResult = (deps.commit || ((args) => i_commitCoverageReport({ projectRoot: root, itemId, itemDir, fileName: f_REPORT_NAME, desc: '开发代码变更报告' })))({ reportName: f_REPORT_NAME });
@@ -732,7 +737,7 @@ function f_caseChangeText(detail) {
 // 文件行只列路径（REQ-20261031-001 用户口径：聚合显示变更内容，不带状态与提交短号）；
 // 测试用例变更额外显示用例标题净增减（新增/移除的用例名）；末尾附 dev-changes-json 围栏
 //（界面弹层数据源，前端解析渲染，人类读者可忽略）。
-function f_reportText({ commits, excluded, groups, apiList, depDetails, entryFields, testsList = [], payload }) {
+function f_reportText({ commits, excluded, groups, apiList, depDetails, entryFields, testsList = [], payload, mergedFiles }) {
   const lines = [];
   lines.push('## 概览');
   lines.push('');
@@ -798,7 +803,10 @@ function f_reportText({ commits, excluded, groups, apiList, depDetails, entryFie
     if (detail.removed.length) parts.push(`删除接口 ${detail.removed.join('、')}`);
     lines.push(`- \`${detail.path}\`：${parts.join('；')} · ${detail.commits.join('、')}${f_apiWarnSuffix(detail)}`);
   }
-  // 用户口径：其它代码变更与排除的分析/文档轮提交不出现在检视报告——不设小节
+  if (mergedFiles?.length) {
+    lines.push('', '## 本次合回的文件', '');
+    for (const file of mergedFiles) lines.push(`- \`${file}\``);
+  }
   lines.push('');
   lines.push('## 界面数据');
   lines.push('');

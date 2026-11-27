@@ -15,12 +15,23 @@ import path from 'node:path';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import {
   i_AtbError,
+  i_acquireLock,
+  i_releaseLock,
   i_ID_RE,
   i_writeJsonAtomic,
   i_projectRootOfBoard,
   i_resolveItemDir,
   i_readStatus,
 } from './core-base.mjs';
+import { i_runDevChanges } from './case-dev-changes.mjs';
+import {
+  i_closeoutCases,
+  i_closeoutCommand,
+  i_closeoutFailure,
+  i_hasCloseoutLint,
+  i_runCloseoutChecks,
+  i_writeCloseoutReport,
+} from './worktree-verification.mjs';
 import { i_commitPaths } from './git-flow.mjs';
 import { i_TEST_PATH_PREFIX, i_validateCommitSubject } from './commit-store.mjs';
 
@@ -33,6 +44,7 @@ const f_bookmarkBranchOf = (itemId) => `atb/parked/${itemId}`;
 const GIT_TIMEOUT_MS = 60_000;
 const REASON_MAX_CHARS = 200;
 const PATH_CHUNK = 200;
+const CLOSEOUT_LOCK_TTL_MS = 4 * 60 * 60_000;
 
 const f_nowIso = () => new Date().toISOString();
 const f_clip = (s, n) => String(s ?? '').slice(0, n);
@@ -119,6 +131,7 @@ export function i_worktreeView(dataDir, itemId) {
     baseCommit: rec.baseCommit || null,
     state: rec.state || 'active',
     reason: rec.reason || null,
+    ...(rec.cleanup?.verification ? { verificationPending: true } : {}),
     bookmark: rec.bookmark || null,
     syncConflicts: Array.isArray(rec.syncConflicts) ? rec.syncConflicts : [],
     syncConflict: rec.syncConflict || null,
@@ -478,8 +491,90 @@ function f_removeCleanupRef(root, branch, expected) {
   f_gitOk(root, ['update-ref', '-d', ref, expected], `删除分支 ${branch}`);
 }
 
-// 内部：只重试已合回条目的本地清理，不创建提交，不改写来源分支。
-export function i_retryWorktreeCleanup({ dataDir, projectRoot, itemId }) {
+// 私有：检查执行前后的输入，包括未暂存和未跟踪的本单文件。
+function f_verificationInput(root, targetTip) {
+  const sha = f_gitOk(root, ['rev-parse', 'HEAD'], '核对工作区提交').trim();
+  const files = f_changedPathsOf(root, targetTip).sort().map(file => [file, f_cleanupFileHash(path.join(root, file))]);
+  return JSON.stringify([sha, files]);
+}
+
+// 私有：检测合回前后的 Node 依赖输入，路径缺失也计入比较。
+function f_dependenciesChanged(root, before, after) {
+  return ['package.json', 'package-lock.json', 'npm-shrinkwrap.json'].some(file => {
+    const old = f_gitRaw(root, ['show', `${before}:${file}`]);
+    const current = f_gitRaw(root, ['show', `${after}:${file}`]);
+    return old.status !== current.status || old.stdout !== current.stdout;
+  });
+}
+
+// 私有：执行结果只归属于当前检出的本次合回提交。
+function f_onMergedRevision(root, mergedTip) {
+  return f_gitOk(root, ['rev-parse', 'HEAD'], '核对主工作区提交').trim() === mergedTip;
+}
+
+// 私有：从持久化的步骤结果继续，复验红灯仍执行一次代码检视。
+function f_verifyMergedWorktree(dataDir, root, rec) {
+  const { target, mergedTip, commits, verification } = rec.cleanup;
+  if (!verification) return null;
+  const checkout = f_targetCheckout(root, target);
+  if (!checkout || !f_onMergedRevision(checkout, mergedTip)) {
+    return `已合回，复验待处理：请在主工作区检出本次合回的 ${mergedTip}`;
+  }
+  const { itemRel, logDir } = verification;
+  const itemDir = path.join(checkout, itemRel);
+  let failure = null;
+  if (verification.installRequired && verification.install?.exitCode !== 0) {
+    verification.install = i_closeoutCommand(logDir, '依赖安装', checkout, mergedTip, 'npm', ['install']);
+    if (!f_onMergedRevision(checkout, mergedTip)) throw new Error('安装期间主工作区提交已变化');
+    f_saveWorktree(dataDir, rec);
+    const error = i_closeoutFailure([verification.install]);
+    if (error) failure = `已合回，依赖安装失败：${error}`;
+  }
+  if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck))) {
+    const cases = i_closeoutCases(checkout, itemDir);
+    const recheck = i_runCloseoutChecks(logDir, '合回后复验', checkout, mergedTip, cases);
+    if (!f_onMergedRevision(checkout, mergedTip)) throw new Error('复验期间主工作区提交已变化');
+    verification.recheck = recheck;
+    f_saveWorktree(dataDir, rec);
+  }
+  if (!failure) {
+    const error = i_closeoutFailure(verification.recheck);
+    if (error) failure = `已合回，复验失败：${error}`;
+    if (!verification.review) {
+      try {
+        const review = i_runDevChanges({ root: checkout, itemDir, itemId: rec.itemId }, { commits, commit: () => null });
+        if (review.status !== 'generated') throw new Error(review.reason);
+        verification.review = true;
+        f_saveWorktree(dataDir, rec);
+      } catch (error) {
+        failure = [failure, `已合回，代码检视失败：${error.message}`].filter(Boolean).join('；');
+      }
+    }
+  }
+  i_writeCloseoutReport(itemDir, { ...verification, error: failure });
+  return failure;
+}
+
+// 私有：同一条目的回执与重试互斥，避免重复安装、检视和清理。
+function f_withCloseoutLock(dataDir, itemId, action) {
+  if (!i_ID_RE.test(itemId)) throw new i_AtbError(`无效条目编号：${itemId}`);
+  const lock = path.join(dataDir, 'runtime', 'workspaces', `${itemId}.closeout.lock`);
+  try { i_acquireLock(lock, CLOSEOUT_LOCK_TTL_MS, { pid: process.pid }); }
+  catch (error) {
+    return { status: 'failed', commits: [], reason: error.message, removed: false,
+      conflictFiles: [], worktreeState: i_readWorktree(dataDir, itemId)?.state };
+  }
+  try { return action(); }
+  finally { i_releaseLock(lock); }
+}
+
+// 内部：重试已合回条目的验证或清理，不重复快进。
+export function i_retryWorktreeCleanup(options) {
+  return f_withCloseoutLock(options.dataDir, options.itemId, () => f_retryWorktreeCleanup(options));
+}
+
+// 私有：只重试已合回条目的本地清理。
+function f_retryWorktreeCleanup({ dataDir, projectRoot, itemId }) {
   const root = path.resolve(projectRoot);
   const rec = i_readWorktree(dataDir, itemId);
   if (!rec?.cleanup) throw new i_AtbError('该条目没有待重试的合回清理');
@@ -488,6 +583,17 @@ export function i_retryWorktreeCleanup({ dataDir, projectRoot, itemId }) {
   try {
     if (f_gitRaw(root, ['merge-base', '--is-ancestor', mergedTip, `refs/heads/${target}`]).status !== 0) {
       throw new i_AtbError(`无法确认正式提交仍在 ${target}，已保留现场`);
+    }
+    if (rec.cleanup.verification) {
+      let failure;
+      try { failure = f_verifyMergedWorktree(dataDir, root, rec); }
+      catch (error) { failure = `已合回，复验未完成：${error.message}`; }
+      if (failure) {
+        rec.reason = f_clip(failure, REASON_MAX_CHARS);
+        f_saveWorktree(dataDir, rec);
+        return { status: 'failed', commits, reason: rec.reason, errorFull: failure, conflictFiles: [],
+          worktreeState: 'cleanup-pending', removed: false };
+      }
     }
     f_restoreCleanupFiles(root, rec);
     if (fs.existsSync(rec.path)) {
@@ -518,7 +624,8 @@ export function i_retryWorktreeCleanup({ dataDir, projectRoot, itemId }) {
     f_saveWorktree(dataDir, rec);
   }
   return { status: 'committed', commits, reason, conflictFiles: [],
-    worktreeState: reason ? 'cleanup-pending' : 'merged', removed: !fs.existsSync(rec.path) };
+    worktreeState: reason ? 'cleanup-pending' : 'merged', removed: !fs.existsSync(rec.path),
+    ...(rec.cleanup.verification ? { verifiedCloseout: true } : {}) };
 }
 
 // 私有：定位已检出目标分支的目录；未检出时返回 null，Git 无法核验时拒绝写入。
@@ -541,7 +648,12 @@ function f_targetCheckout(root, target) {
 // { status:'failed', reason, errorFull } 返回，工作区原样保留并记为「合回失败」；
 // dev 与看板目录里的文件不变。重试只补做没完成的步骤（dev 没进过的提交不重复）。
 // 返回 { status:'committed'|'failed', commits, reason, errorFull, conflictFiles, worktreeState }。
-export function i_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
+export function i_mergeBack(options) {
+  return f_withCloseoutLock(options.dataDir, options.itemId, () => f_mergeBack(options));
+}
+
+// 私有：按验证、快进、复验的顺序执行并记录收口。
+function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
   const root = path.resolve(projectRoot);
   const rec = i_readWorktree(dataDir, itemId);
   const f_fail = (reason, errorFull = null, conflictFiles = []) => {
@@ -554,25 +666,53 @@ export function i_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
     return { status: 'failed', commits: [], reason, ...(errorFull ? { errorFull } : {}), conflictFiles, worktreeState: 'merge-failed' };
   };
   try {
-    if (rec?.cleanup) return i_retryWorktreeCleanup({ dataDir, projectRoot: root, itemId });
+    if (rec?.cleanup) return f_retryWorktreeCleanup({ dataDir, projectRoot: root, itemId });
     if (!rec || !f_isValidWorktreeDir(root, rec)) {
       return f_fail('工作区不存在或已失效，无法合回');
     }
     const target = rec.targetBranch || LEGACY_TARGET;
     const ref = `refs/heads/${target}`;
     const checkout = f_targetCheckout(root, target);
-    const targetTip = f_gitOk(root, ['rev-parse', ref], `读取目标分支 ${target}`).trim();
-    // 上报后目标可能又前进。先同步，再按已核验的提交整理，避免用旧文件覆盖新改动。
-    if (f_gitRaw(rec.path, ['merge-base', '--is-ancestor', targetTip, 'HEAD']).status !== 0) {
-      try {
-        i_syncWorktreeToDev(root, rec);
-      } catch (e) {
-        return f_fail(String(e.message || e), rec.syncConflict?.output || null, rec.syncConflict?.files || []);
+    const itemRel = path.relative(root, i_resolveItemDir(dataDir, itemId).dir);
+    const itemDir = path.join(rec.path, itemRel);
+    const logDir = path.join(dataDir, 'runtime', 'commits', 'verification', itemId, `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`);
+    let targetTip;
+    let verification = null;
+    const development = { root: rec.path, revision: f_gitOk(rec.path, ['rev-parse', 'HEAD'], '读取上报时工作区提交').trim() };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      targetTip = f_gitOk(root, ['rev-parse', ref], `读取目标分支 ${target}`).trim();
+      if (f_gitRaw(rec.path, ['merge-base', '--is-ancestor', targetTip, 'HEAD']).status !== 0) {
+        try {
+          i_syncWorktreeToDev(root, rec);
+        } catch (e) {
+          return f_fail(String(e.message || e), rec.syncConflict?.output || null, rec.syncConflict?.files || []);
+        }
       }
+      if (f_gitRaw(rec.path, ['merge-base', '--is-ancestor', targetTip, 'HEAD']).status !== 0) {
+        return f_fail(`目标分支 ${target} 未同步，无法安全合回；请重新上报`);
+      }
+      const cases = i_closeoutCases(rec.path, itemDir);
+      verification = null;
+      if (cases.size || i_hasCloseoutLint(rec.path)) {
+        const revision = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对合回前工作区提交').trim();
+        const inputs = f_verificationInput(rec.path, targetTip);
+        const before = i_runCloseoutChecks(logDir, '合回前验证', rec.path, revision, cases);
+        if (inputs !== f_verificationInput(rec.path, targetTip)) {
+          if (attempt === 2) return f_fail('验证期间条目工作区持续变化，未合回；请重试');
+          continue;
+        }
+        const error = i_closeoutFailure(before);
+        verification = { itemRel, logDir, before, development };
+        if (error) {
+          const reason = `合回前验证失败：${error}`;
+          i_writeCloseoutReport(itemDir, { ...verification, error: reason });
+          return f_fail(f_clip(reason, REASON_MAX_CHARS), reason);
+        }
+      }
+      if (f_gitOk(root, ['rev-parse', ref], '核对验证期间目标分支').trim() === targetTip) break;
+      if (attempt === 2) return f_fail(`目标分支 ${target} 持续前进，未使用旧验证结果合回；请重试`);
     }
-    if (f_gitRaw(rec.path, ['merge-base', '--is-ancestor', targetTip, 'HEAD']).status !== 0) {
-      return f_fail(`目标分支 ${target} 未同步，无法安全合回；请重新上报`);
-    }
+    if (verification) i_writeCloseoutReport(itemDir, verification);
     const changed = f_changedPathsOf(rec.path, targetTip);
     const groups = f_groupChangedPaths(root, itemId, changed);
     const checks = new Map();
@@ -649,12 +789,14 @@ export function i_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
         return f_fail(`合回失败：快进 ${target} 被 Git 拒绝：${f_clip(error, 120)}`, f_clip(error, 4000));
       }
     }
-    rec.cleanup = { target, mergedTip: commits.length ? workTip : targetTip, workTip, commits, files };
+    const mergedTip = commits.length ? workTip : targetTip;
+    if (verification) verification.installRequired = f_dependenciesChanged(root, targetTip, mergedTip);
+    rec.cleanup = { target, mergedTip, workTip, commits, files, ...(verification ? { verification } : {}) };
     rec.state = 'cleanup-pending';
     rec.reason = '已合回，清理待处理';
     f_saveWorktree(dataDir, rec);
     f_writeMergeLedger(dataDir, { itemId, title, commits, runId: run && run.runId });
-    return i_retryWorktreeCleanup({ dataDir, projectRoot: root, itemId });
+    return f_retryWorktreeCleanup({ dataDir, projectRoot: root, itemId });
   } catch (e) {
     return f_fail(
       `合回失败：${f_clip(String(e && e.message ? e.message : e), 150)}`,
