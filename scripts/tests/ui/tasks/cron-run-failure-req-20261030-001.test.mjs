@@ -371,3 +371,142 @@ test('SC-CR-12 失败用例全是预期红灯时算通过', async function test_
   await expect(region.getByText('通过', { exact: true }), '结果徽标为通过').toBeVisible();
   await expect(region.getByText(/已排除 1 条/), '通过时也展示排除汇总').toBeVisible();
 });
+
+const f_CASES_FILE = '/mock/project/scripts/tests/shared-case.test.mjs';
+const f_RECOVERED = '读取空列表';
+const f_PERSISTENT = '保存后重开';
+
+function f_sharedFileFailure(number, name, message) {
+  return [
+    `not ok ${number} - ${name}`,
+    '  ---',
+    "    code: 'ERR_ASSERTION'",
+    `    message: ${message}`,
+    `    at: Test.<anonymous> (${f_CASES_FILE}:8:3)`,
+    '  ...',
+  ];
+}
+
+/**
+ * 场景：同一文件中的两个失败用例，只有一例在第一轮重跑恢复。
+ * 输入：首轮两个失败；重跑一轮后读取通过、保存失败；第二轮保存仍失败。
+ * 预期：第二轮只执行保存用例，界面与账本按每例分别统计，Bug 只含保存用例。
+ * 单号：REQ-20261030-001（SPEC-10）。
+ */
+test('SC-CR-13 同文件已转通过的用例不进入第二轮', async function testRerunOnlyRemainingFailures(t) {
+  await f_mockClock(t);
+  const reruns = [];
+  const calls = [];
+  const initial = [
+    'TAP version 13', ...f_sharedFileFailure(1, f_RECOVERED, '空列表读取失败'),
+    ...f_sharedFileFailure(2, f_PERSISTENT, '保存后找不到记录'),
+    '# tests 2', '# pass 0', '# fail 2', '',
+  ].join('\n');
+  const firstRerun = [
+    'TAP version 13', `ok 1 - ${f_RECOVERED}`,
+    ...f_sharedFileFailure(2, f_PERSISTENT, '重开后仍缺记录'),
+    '# tests 2', '# pass 1', '# fail 1', '',
+  ].join('\n');
+  const finalRerun = [
+    'TAP version 13', ...f_sharedFileFailure(1, f_PERSISTENT, '再次重开仍缺记录'),
+    '# tests 1', '# pass 0', '# fail 1', '',
+  ].join('\n');
+  const f = await i_openBoard(t, { setup() {
+    f_setupNpm({ exitCode: 1, stdout: initial, calls });
+    f_setupRerun(t, reruns, round => ({ status: 1, stdout: round === 1 ? firstRerun : finalRerun, stderr: '' }));
+  } });
+  assert.deepEqual(f_runs(f), [], '触发前没有运行记录');
+  assert.deepEqual(f_bugDirs(f), [], '触发前没有自动登记的 Bug');
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201, `创建任务应成功：${created.status}`);
+  await liteTimer.t_advanceMs(61_000);
+  await expect.poll(() => f_runs(f)[0]?.status, { message: '重跑完成后保存用例仍失败，应落入失败终态' }).toBe('failed');
+
+  assert.deepEqual(calls, [['test']], '全量 npm test 只执行一次');
+  assert.equal(reruns.length, 2, '持续失败的用例共有两轮重跑机会');
+  const firstPattern = new RegExp(reruns[0][reruns[0].indexOf('--test-name-pattern') + 1]);
+  assert.equal(firstPattern.test(f_RECOVERED) && firstPattern.test(f_PERSISTENT), true, '第一轮包含同文件的两条失败用例');
+  const secondPattern = new RegExp(reruns[1][reruns[1].indexOf('--test-name-pattern') + 1]);
+  assert.equal(secondPattern.test(f_RECOVERED), false, '读取用例第一轮已经转通过，第二轮不应再选中它');
+  assert.equal(secondPattern.test(f_PERSISTENT), true, '保存用例第一轮仍失败，第二轮应选中它');
+
+  const run = f_runs(f)[0];
+  assert.deepEqual([run.test.pass, run.test.fail], [0, 2], '账本保留首轮原始计数');
+  assert.deepEqual(run.rerun.passedOnRerun.map(row => [row.name, row.round]), [[f_RECOVERED, 1]], '账本应记录读取用例在第一轮转通过');
+  assert.deepEqual(run.failures.map(row => [row.name, row.message]), [[f_PERSISTENT, '再次重开仍缺记录']], '最终失败只包含保存用例的末轮错误');
+  const bugs = f_bugDirs(f);
+  assert.equal(bugs.length, 1, '只为最终仍失败的保存用例登记 Bug');
+  const bugReadme = f.environment.fs.readTextFile(`${f_BUGS_DIR}/${bugs[0]}/README.md`);
+  assert.ok(bugReadme.includes(f_PERSISTENT) && !bugReadme.includes(f_RECOVERED), 'Bug 文档只应记录保存用例');
+  await f.page.locator('#btnGlobal').click();
+  await expect(f.page.locator('[aria-label="定时测试结果"]').getByText(/1 通过 \/ 1 失败/), '界面按两条用例的最终结果展示计数').toBeVisible();
+});
+
+/**
+ * 场景：两轮重跑都在执行用例前异常退出。
+ * 输入：首轮有一条失败，随后 Node 重跑非零退出，只有环境错误，没有用例结果。
+ * 预期：原失败保留，两轮没有结果的事实同时进入账本和用户能看到的输出。
+ * 单号：REQ-20261030-001（SPEC-10）。
+ */
+test('SC-CR-14 重跑命令退出却未返回用例结果', async function testRerunWithoutCaseResults(t) {
+  await f_mockClock(t);
+  const reruns = [];
+  const f = await i_openBoard(t, { setup() {
+    f_setupNpm({ exitCode: 1, stdout: f_tapRound(f_MSG_1) });
+    f_setupRerun(t, reruns, () => ({ status: 1, stdout: '', stderr: 'node: 测试环境初始化失败' }));
+  } });
+  assert.deepEqual(f_runs(f), [], '触发前没有运行记录');
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201, `创建任务应成功：${created.status}`);
+  await liteTimer.t_advanceMs(61_000);
+  await expect.poll(() => f_runs(f)[0]?.status, { message: '两轮无法取得结果应按仍失败收尾' }).toBe('failed');
+
+  const [run] = f_runs(f);
+  assert.equal(reruns.length, 2, '两轮重跑命令均已尝试执行');
+  assert.equal(run.failures[0].message, f_MSG_1, '未取得新用例结果时保留首轮错误');
+  assert.deepEqual(run.rerun.passedOnRerun, [], '环境错误不能将用例计为通过');
+  assert.match(run.summary, /第\s*1\s*轮.*重跑.*(?:未能执行|未取得结果|没有结果)/, '账本摘要应明确第一轮重跑没有取得结果');
+  assert.match(run.summary, /第\s*2\s*轮.*重跑.*(?:未能执行|未取得结果|没有结果)/, '账本摘要应明确第二轮重跑没有取得结果');
+
+  await f.page.locator('#btnGlobal').click();
+  const region = f.page.locator('[aria-label="定时测试结果"]');
+  const summary = region.locator('.cron-run-summary-text');
+  await expect(summary, '用户应能在最新结果摘要中区分第 1、2 轮都没有取得结果').toContainText(/第\s*1\s*轮[\s\S]*第\s*2\s*轮/);
+});
+
+/**
+ * 场景：定时测试停在第一轮重跑，用户确认终止，随后子进程迟到返回失败。
+ * 输入：首轮失败，重跑结果由环境闸门暂扣；从定时任务页签点击「终止」并二次确认。
+ * 预期：保留已人工终止状态和界面反馈，迟到失败不能触发第二轮或登记 Bug。
+ * 单号：REQ-20261030-001（SPEC-08 / SPEC-10）。
+ */
+test('SC-CR-15 重跑期间终止后丢弃迟到结果', async function testAbortDuringRerun(t) {
+  await f_mockClock(t);
+  const reruns = [];
+  const gate = Promise.withResolvers();
+  const failed = { status: 1, stdout: f_tapRound(f_MSG_2), stderr: '' };
+  t.after(() => gate.resolve(failed));
+  const f = await i_openBoard(t, { setup() {
+    f_setupNpm({ exitCode: 1, stdout: f_tapRound(f_MSG_1) });
+    f_setupRerun(t, reruns, round => round === 1 ? gate.promise : failed);
+  } });
+  const created = await f_createTask(f);
+  assert.ok(created.status === 200 || created.status === 201, `创建任务应成功：${created.status}`);
+  await liteTimer.t_advanceMs(61_000);
+  await expect.poll(() => reruns.length, { message: '应在全量退出后启动第一轮重跑' }).toBe(1);
+  assert.equal(f_runs(f)[0].status, 'running', '第一轮重跑等待时应仍属于同一次运行');
+  assert.deepEqual(f_bugDirs(f), [], '重跑尚无结果时没有登记 Bug');
+
+  await f.page.getByRole('button', { name: '任务', exact: true }).click();
+  await f.page.locator('#runsView [data-bmode="cron"]').click();
+  await f.page.getByRole('button', { name: '终止', exact: true }).click();
+  await f.page.getByRole('dialog').getByRole('button', { name: '终止', exact: true }).click();
+  await expect.poll(() => f_runs(f)[0]?.status, { message: '用户确认后应写入已人工终止' }).toBe('aborted');
+
+  gate.resolve(failed);
+  await liteTimer.t_advanceMs(100);
+  assert.equal(reruns.length, 1, '丢弃迟到失败后不能再派发第二轮重跑');
+  assert.deepEqual(f_runs(f).map(run => run.status), ['aborted'], '迟到结果不能覆写终止记录或产生新运行');
+  assert.deepEqual(f_bugDirs(f), [], '被人工终止的测试不能按迟到的失败结果提 Bug');
+  await expect(f.page.getByText('已人工终止', { exact: true }), '任务行应继续显示本次运行已人工终止').toBeVisible();
+});
