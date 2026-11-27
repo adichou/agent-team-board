@@ -1351,7 +1351,7 @@ export function i_confirmScopeForRun({ dataDir, projectRoot, run }) {
 // （预留前已脏混合路径与暂扣 test/业务组按确认范围收纳）；不做 hunk 拆分。归属待确认中
 // 未计入的路径保留在工作区（全局文件不得静默整批并入）。doc 组照常 doc 前缀，其余统一
 // fix 前缀「fix: 人工确认补交 <单号>」。幂等：无可归因脏路径时不产生提交。
-export function i_supplementCommitForRun({ dataDir, projectRoot, run, include = [] }) {
+export function i_supplementCommitForRun({ dataDir, projectRoot, run, include = [], summaryNote = null }) {
   const itemId = run.itemId;
   try {
     const scope = i_confirmScopeForRun({ dataDir, projectRoot, run });

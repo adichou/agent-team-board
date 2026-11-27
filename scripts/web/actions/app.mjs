@@ -1976,7 +1976,7 @@ function f_createAppActions(components) {
     const src = String((c.error && (c.error.full || c.error.summary)) || c.reason || '');
     const reason = String(c.reason || ''), full = String((c.error && c.error.full) || '').trim();
     const body = reason && full && reason !== full ? `${reason}\n${full}` : (full || reason);
-    return { classification: src ? window.ATBActions.confirms.classifySuspendReason(src) : null, body, n: [...body].length };
+    return { classification: src ? window.ATBActions.confirms.classifySuspendReason(src, c.lockProbe, c.staleLockCleared) : null, body, n: [...body].length };
   }
   function confirmResumeModel(d) {
     if (!d || d.kind === 'develop' || !confirmSide.open || confirmSide.id !== d.itemId)

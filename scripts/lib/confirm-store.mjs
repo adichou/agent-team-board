@@ -25,6 +25,7 @@ import {
   i_AtbError, i_resolveItemDir, i_readStatus, i_actor, i_writeJsonAtomic,
 } from './core-base.mjs';
 import { i_confirmScopeForRun, i_itemTouchedPaths, i_pathStates, i_saveManualRunResult, i_supplementCommitForRun } from './git-flow.mjs';
+import { i_clearStaleIndexLock, i_isIndexLockConflict, i_probeIndexLock } from './git-index-lock.mjs';
 import { i_mergeBack, i_readWorktree } from './worktree.mjs';
 import { i_TEST_PATH_PREFIX } from './commit-store.mjs';
 import { i_legacyPaths, i_legacyRecoveryStatus } from './legacy-recovery.mjs';
@@ -565,6 +566,7 @@ export async function i_confirmCommitContinue(dataDir, itemId, { projectRoot = n
   //（看板目录里没有本单改动，快照补交无从谈起）。失败保持挂起并说明原因；成功后走下方
   // resolved 收尾（supplement 字段记录合回提交）。
   let supplement = null;
+  let supplementError = null;
   if (wtRun && !reasons.length) {
     emit('supplement');
     const merged = i_mergeBack({ dataDir, projectRoot: root, itemId, run });
@@ -588,8 +590,17 @@ export async function i_confirmCommitContinue(dataDir, itemId, { projectRoot = n
   }
   if (!wtRun && !reasons.length && scope != null) {
     emit('supplement');
-    supplement = i_supplementCommitForRun({ dataDir, projectRoot: root, run, include: [...includeSet] });
+    const options = { dataDir, projectRoot: root, run, include: [...includeSet] };
+    supplement = i_supplementCommitForRun(options);
     if (supplement.status === 'failed') {
+      const cleanup = i_clearStaleIndexLock(root, supplement.errorFull);
+      if (cleanup) {
+        rec.events.push(f_event('stale-lock-cleared', by, cleanup));
+        supplement = i_supplementCommitForRun({ ...options, summaryNote: cleanup });
+      }
+    }
+    if (supplement.status === 'failed') {
+      supplementError = { summary: supplement.reason, full: supplement.errorFull };
       reasons.push(`补交失败：${supplement.reason}`);
     }
   }
@@ -630,6 +641,7 @@ export async function i_confirmCommitContinue(dataDir, itemId, { projectRoot = n
     if (staleReason) return { ok: false, itemId, reasons: [staleReason] };
     const merged = {
       ...cur,
+      ...(supplementError ? { error: supplementError } : {}),
       verify: {
         lastCheckAt: new Date().toISOString(), ok: false, reasons,
         remaining: [], test: test || undefined,
@@ -986,6 +998,9 @@ function f_viewRecord(dataDir, rec, { projectRoot = null } = {}) {
     // 未生成 pendingManual 的现场）；无法扫描 → pendingCount:null（呈现「待核对」，
     // 不显示误导性 0）。
     const scope = f_scopeOfRec(dataDir, projectRoot, rec);
+    const reasonText = rec.error?.full || rec.error?.summary || rec.reason || '';
+    const lockProbe = rec.state === 'waiting' && i_isIndexLockConflict(reasonText)
+      && !i_readWorktree(dataDir, rec.itemId) ? i_probeIndexLock(projectRoot || rec.projectRoot) : null;
     const scopeKnown = scope != null;
     const pendingList = scopeKnown
       ? f_scopePaths(scope).map((x) => x.path)
@@ -1002,6 +1017,8 @@ function f_viewRecord(dataDir, rec, { projectRoot = null } = {}) {
         ? { test: [...(rec.heldGroups.test || [])], biz: [...(rec.heldGroups.biz || [])] }
         : null,
       supplementCommits: supplementHashes,
+      lockProbe,
+      staleLockCleared: rec.state === 'resolved' && (rec.events || []).some((event) => event.kind === 'stale-lock-cleared'),
       verify: rec.verify || null,
       fingerprint: rec.fingerprint || null,
       error: rec.error

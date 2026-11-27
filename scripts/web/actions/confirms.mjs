@@ -107,8 +107,22 @@ async function f_loadDiff(components, id, path) {
 
 // 挂起原因归类：把（历史上可能被截断过的）git 机器输出翻译成「人话结论 + 处理指引」。
 // 只做建议，不自动重试、不代替人工确认；未知错误如实归「原因未知，附原始输出」，不编造原因。
-function f_classifySuspendReason(text) {
+function f_classifySuspendReason(text, lockProbe, staleLockCleared) {
   const raw = String(text || '');
+  if (/permission denied/i.test(raw)) {
+    return {
+      kind: 'permission',
+      cause: 'git 身份无写入权限（权限/身份类，重试无效）',
+      hint: '换有权限身份执行：人工在终端补交本单文件后回看板「重新核验」识别人工补交闭环，或修正 .git 权限（ACL）后再操作，不要反复重试',
+    };
+  }
+  if (staleLockCleared || (lockProbe?.lockExists && lockProbe.holderActive === false && !lockProbe.probeError)) {
+    return {
+      kind: 'stale-lock',
+      cause: 'git 残留锁（上次 git 进程异常退出遗留，重试无效）',
+      hint: '「确认并继续」会在核实无活动 git 进程后自动清理残留锁并重试补交（处置留痕），也可人工删除 .git/index.lock 后再确认',
+    };
+  }
   if (/index\.lock/i.test(raw)) {
     return {
       kind: 'index-lock',
