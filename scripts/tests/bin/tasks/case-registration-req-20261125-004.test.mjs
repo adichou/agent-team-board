@@ -115,8 +115,9 @@ function f_world(t, { status = 'planned', history = f_PLANNED_HISTORY, litenvi =
   fs.mkdirSync(f_DOC, { recursive: true });
   fs.mkdirSync(`${f_ROOT}/hooks`, { recursive: true });
   fs.mkdirSync(`${f_ROOT}/scripts/tests/bin/tasks`, { recursive: true });
+  // 样例清单：litenvi 变体的依赖等字段取自仓库清单；两个变体的命令入口都声明样例自己的桩入口 scripts/atb.mjs。
   fs.writeFileSync(`${f_ROOT}/package.json`, litenvi
-    ? fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8')
+    ? JSON.stringify({ ...JSON.parse(fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8')), bin: { atb: 'scripts/atb.mjs' } }, null, 2) + '\n'
     : `${JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', bin: { atb: 'scripts/atb.mjs' } }, null, 2)}\n`);
   fs.writeFileSync(`${f_ROOT}/eslint.config.mjs`, fs.readFileSync(`${f_REPOSITORY}eslint.config.mjs`, 'utf8'));
   fs.writeFileSync(`${f_ROOT}/scripts/atb.mjs`, `import ${JSON.stringify(new URL('scripts/atb.mjs', new URL('../../../../', import.meta.url)).href)};\n`);

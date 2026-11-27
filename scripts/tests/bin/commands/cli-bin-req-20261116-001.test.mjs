@@ -191,6 +191,11 @@ test('SC-CLIBIN-01 目录安装生成 atb 命令并跨目录执行真实源码',
   assert.equal(detail.title, f_SEED_TITLE, '详情标题应与播种数据一致');
   assert.equal(detail.status, 'accepted', '详情状态应与播种数据一致');
   assert.ok(detail.docs.includes('README.md'), '详情应列出条目文档');
+  const commandLink = path.join(f_ATB_PREFIX, 'bin', 'atb');
+  const target = liteFs.readlinkSync(commandLink);
+  assert.equal(path.resolve(path.dirname(commandLink), target),
+    path.join(f_ATB_PREFIX, 'lib', 'node_modules', 'agent-team-board', 'bin', 'atb'),
+    '标准 npm 安装生成的全局命令应指向可执行的 Shell 启动器');
 });
 
 /**

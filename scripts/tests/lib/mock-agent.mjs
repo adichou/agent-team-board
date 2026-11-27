@@ -7,6 +7,7 @@
 //    临时插件根，mode 取 args[1]，stdin 喂宿主协议 JSON）；退出码 2 = 拦截（stderr 原因回给
 //    Agent），0 = 放行并施加工具效果。夹具懒装配：仅首次工具调用边界使用时才建临时插件根，
 //    纯 CLI 消费方零额外副作用。
+import { i_installedAtbEnv } from './installed-atb.mjs';
 import assert from 'node:assert/strict';
 import { after } from 'node:test';
 import os from 'litenvi-node/lite-os.mjs';
@@ -20,7 +21,6 @@ t_installNodeCommands();
 
 const f_HERE = path.dirname(fileURLToPath(import.meta.url)); // scripts/tests/lib
 const f_REPO_ROOT = path.resolve(f_HERE, '..', '..', '..');
-const f_ATB = path.join(f_REPO_ROOT, 'scripts', 'atb.mjs');
 const f_LITENVI_ROOT = path.dirname(fileURLToPath(new URL(import.meta.resolve('litenvi-node/lite-fs.mjs'))));
 const f_HOOKS_FILE = path.join(f_REPO_ROOT, 'hooks', 'hooks.json');
 const f_PLUGIN_ROOT_VAR = '${ZCODE_PLUGIN_ROOT}';
@@ -157,7 +157,7 @@ export function i_seedStatusFile(name, content, { projectRoot = i_MOCK_PROJECT_R
 }
 
 // ---------- Agent 工厂 ----------
-export function i_createMockAgent({ projectRoot }) {
+export function i_createMockAgent({ projectRoot, cliSource }) {
   if (typeof projectRoot !== 'string' || !path.isAbsolute(projectRoot)) {
     throw new TypeError('模拟 Agent 的 projectRoot 必须是绝对路径');
   }
@@ -166,7 +166,7 @@ export function i_createMockAgent({ projectRoot }) {
   async function run(args) {
     if (!liteFs.isMocked()) throw new Error('模拟 Agent 需要先启用内存文件系统 mock');
     liteChildProcess.t_calls();
-    const child = liteChildProcess.spawn('node', [f_ATB, ...args, '--dir', projectRoot], { cwd: projectRoot });
+    const child = liteChildProcess.spawn('atb', [...args, '--dir', projectRoot], { cwd: projectRoot, env: i_installedAtbEnv(process.env, cliSource) });
     let out = '', err = '';
     child.stdout.on('data', chunk => { out += chunk; });
     child.stderr.on('data', chunk => { err += chunk; });

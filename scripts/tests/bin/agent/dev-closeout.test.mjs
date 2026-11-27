@@ -1,14 +1,14 @@
 // 例外状态收尾（BUG-20260915-002）lite 进程内用例：atb report 经 lite-cmd-node 执行，
 // git 提交经内存 git 账本核验。承接 to-do/dev-closeout-20260915-002.test.mjs。
+import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
 import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
 
-const f_ATB_CLI = new URL('../../../atb.mjs', import.meta.url).pathname;
 const f_runAtb = async (args) => {
-  const child = liteChildProcess.spawn('node', [f_ATB_CLI, ...args], { cwd: i_PROJECT_ROOT });
+  const child = liteChildProcess.spawn('atb', [...args], { cwd: i_PROJECT_ROOT, env: i_installedAtbEnv(process.env) });
   let stdout = '', stderr = '';
   child.stdout.on('data', (c) => { stdout += c; });
   child.stderr.on('data', (c) => { stderr += c; });

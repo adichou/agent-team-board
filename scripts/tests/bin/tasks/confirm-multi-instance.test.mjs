@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
@@ -294,8 +294,8 @@ test('第二实例启动不会中断第一实例正在确认的任务', async fu
   // 第二实例 spawn 前摘 node 钩子：serve 需内置虚拟 node 且依赖流式 stdout（钩子回落会聚合输出）
   mgr.command('node').t_onRun(null);
   const port = await f_freePort();
-  const server = liteChildProcess.spawn('node', [fileURLToPath(new URL('../../../atb.mjs', import.meta.url)), 'serve'], {
-    cwd: i_PROJECT_ROOT, env: { ...process.env, ATB_PORT: String(port) },
+  const server = liteChildProcess.spawn('atb', ['serve'], {
+    cwd: i_PROJECT_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port) }),
   });
   const closed = liteChildProcess.waitForClose(server);
   t.after(async () => { server.kill('SIGKILL'); await closed; });
@@ -366,8 +366,8 @@ test('新实例完成确认后旧测试失败不能回退结果', async function
   // 第二实例 spawn 前摘 node 钩子（serve 需内置虚拟 node 与流式 stdout），就绪后重挂（第二轮确认的测试拦截）
   mgr.command('node').t_onRun(null);
   const port = await f_freePort();
-  const server = liteChildProcess.spawn('node', [fileURLToPath(new URL('../../../atb.mjs', import.meta.url)), 'serve'], {
-    cwd: i_PROJECT_ROOT, env: { ...process.env, ATB_PORT: String(port) },
+  const server = liteChildProcess.spawn('atb', ['serve'], {
+    cwd: i_PROJECT_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port) }),
   });
   const closed = liteChildProcess.waitForClose(server);
   t.after(async () => { server.kill('SIGKILL'); await closed; });
@@ -431,8 +431,8 @@ test('新实例恢复时保留中断留痕和旧核验结论', async function te
   // 第二实例 spawn 前摘 node 钩子（serve 需内置虚拟 node 与流式 stdout）
   mgr.command('node').t_onRun(null);
   const port = await f_freePort();
-  const server = liteChildProcess.spawn('node', [fileURLToPath(new URL('../../../atb.mjs', import.meta.url)), 'serve'], {
-    cwd: i_PROJECT_ROOT, env: { ...process.env, ATB_PORT: String(port) },
+  const server = liteChildProcess.spawn('atb', ['serve'], {
+    cwd: i_PROJECT_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port) }),
   });
   const closed = liteChildProcess.waitForClose(server);
   t.after(async () => { server.kill('SIGKILL'); await closed; });
@@ -476,8 +476,8 @@ test('属主 PID 已被复用时新实例恢复历史确认任务', async functi
   });
   t.after(() => owner.kill('SIGKILL'));
   const port = await f_freePort();
-  const server = liteChildProcess.spawn('node', [fileURLToPath(new URL('../../../atb.mjs', import.meta.url)), 'serve'], {
-    cwd: i_PROJECT_ROOT, env: { ...process.env, ATB_PORT: String(port) },
+  const server = liteChildProcess.spawn('atb', ['serve'], {
+    cwd: i_PROJECT_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port) }),
   });
   const closed = liteChildProcess.waitForClose(server);
   t.after(async () => { server.kill('SIGKILL'); await closed; });
@@ -655,8 +655,8 @@ test('原实例退出后第二实例提示确认任务已中断', async function
   // 第二实例 spawn 前摘 node 钩子（serve 需内置虚拟 node 与流式 stdout），共享实例就绪后重挂（重新核验的测试拦截）
   mgr.command('node').t_onRun(null);
   const isolatedPort = await f_freePort();
-  const isolated = liteChildProcess.spawn('node', [fileURLToPath(new URL('../../../atb.mjs', import.meta.url)), 'serve'], {
-    cwd: '/mock/isolated-project', env: { ...process.env, ATB_PORT: String(isolatedPort), ATB_REGISTRY: '/mock/isolated-registry.json' },
+  const isolated = liteChildProcess.spawn('atb', ['serve'], {
+    cwd: '/mock/isolated-project', env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(isolatedPort), ATB_REGISTRY: '/mock/isolated-registry.json' }),
   });
   const isolatedClosed = liteChildProcess.waitForClose(isolated);
   t.after(async () => { isolated.kill('SIGKILL'); await isolatedClosed; });
@@ -666,8 +666,8 @@ test('原实例退出后第二实例提示确认任务已中断', async function
   });
   assert.equal(task().status, 'running', '独立注册表实例不能恢复其他项目的任务');
   const port = await f_freePort();
-  const server = liteChildProcess.spawn('node', [fileURLToPath(new URL('../../../atb.mjs', import.meta.url)), 'serve'], {
-    cwd: i_PROJECT_ROOT, env: { ...process.env, ATB_PORT: String(port) },
+  const server = liteChildProcess.spawn('atb', ['serve'], {
+    cwd: i_PROJECT_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port) }),
   });
   const closed = liteChildProcess.waitForClose(server);
   t.after(async () => { server.kill('SIGKILL'); await closed; });

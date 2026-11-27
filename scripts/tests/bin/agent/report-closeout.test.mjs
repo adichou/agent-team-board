@@ -2,6 +2,7 @@
 // lite-cmd-node 执行，提交经内存 git 账本核验。承接 to-do/bug-report-closeout-20260915-007
 // .test.mjs 场景 A/B（归因分组 + 幂等）；场景 C（pre-commit hook 注入失败挂起）内存 git 不
 // 建模 hooksPath，为显式非目标（确认闭环行为由 SC-CONFIRM 系列覆盖）。
+import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
@@ -9,9 +10,8 @@ import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.
 import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
-const f_ATB_CLI = new URL('../../../atb.mjs', import.meta.url).pathname;
 const f_runAtb = async (args) => {
-  const child = liteChildProcess.spawn('node', [f_ATB_CLI, ...args], { cwd: i_PROJECT_ROOT });
+  const child = liteChildProcess.spawn('atb', [...args], { cwd: i_PROJECT_ROOT, env: i_installedAtbEnv(process.env) });
   let stdout = '', stderr = '';
   child.stdout.on('data', (c) => { stdout += c; });
   child.stderr.on('data', (c) => { stderr += c; });

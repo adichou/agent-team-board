@@ -4,9 +4,8 @@
 // 进程内 import 直驱生产内部接口（微任务延迟对齐真实子进程事件时序——spawn 返回后
 // 调度器才记录 attempt.startedAt，认领/上报必须晚于它）。
 // 注册时机：register() 在测试文件模块体执行（先于 ensureServer 的 atb 动态导入）。
+import { i_installedAtbEnv } from './installed-atb.mjs';
 import { register } from 'node:module';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
@@ -16,8 +15,6 @@ import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.m
 // mgr 不自动加载命令集；幂等，多测试文件共享进程时重复调用无副作用
 t_installNodeCommands();
 
-const f_REAL_ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url)));
-const f_ATB_CLI = path.join(f_REAL_ROOT, 'scripts', 'atb.mjs');
 
 let f_hookInstalled = false;
 const f_modules = ['scheduler', 'codex-adapter', 'codex-preflight'].map(name => new URL(`../../lib/${name}.mjs`, import.meta.url).href);
@@ -137,14 +134,14 @@ export function i_defineWorker(name, root, decide) {
           if (!act.report || !run) { finish(); return; }
           // ATB_DIR 短路（dataDirFrom 首选）：嵌套 CLI 不依赖 runtime cwd 的传递形态
           const childEnv = { ...(ctx?.env || {}), ATB_DIR: i_dataDirOf(root) };
-          const claim = liteChildProcess.spawn('node', [f_ATB_CLI, 'claim', run.itemId, '--by', run.itemId], { cwd: root, env: childEnv });
+          const claim = liteChildProcess.spawn('atb', ['claim', run.itemId, '--by', run.itemId], { cwd: root, env: i_installedAtbEnv(childEnv) });
           claim.on('error', (e) => { console.error(`worker(${name}) claim 失败：`, e.message); finish(); });
           claim.on('close', () => {
             try {
               // 报告文件按条目类型落位（BUG 在 data/bugs/，verifyCompletion 按类型解析条目目录）
               const itemDir = `${i_dataDirOf(root)}/data/${run.itemId.startsWith('BUG') ? 'bugs' : 'requirements'}/${run.itemId}`;
               liteFs.writeFileSync(`${itemDir}/test-report.md`, '报告正文\n');
-              const report = liteChildProcess.spawn('node', [f_ATB_CLI, 'report', run.itemId, '--summary', '完成上报', '--by', run.itemId, '--run', run.runId], { cwd: root, env: childEnv });
+              const report = liteChildProcess.spawn('atb', ['report', run.itemId, '--summary', '完成上报', '--by', run.itemId, '--run', run.runId], { cwd: root, env: i_installedAtbEnv(childEnv) });
               report.on('error', (e) => { console.error(`worker(${name}) report 失败：`, e.message); finish(); });
               report.on('close', finish);
             } catch (e) { console.error(`worker(${name}) 收尾异常：`, e.stack?.split('\n').slice(0, 3).join(' | ')); finish(); }

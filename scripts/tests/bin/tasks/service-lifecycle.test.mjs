@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
 import { test } from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +17,6 @@ t_installNodeCommands();
 t_installOsCommands();
 
 const f_ROOT = '/mock/project';
-const f_SOURCE = fileURLToPath(new URL('../../../atb.mjs', import.meta.url));
 const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));
 
@@ -48,7 +48,7 @@ async function f_openService(t) {
   liteFs.mkdirSync('/tmp', { recursive: true });
   liteFs.mkdirSync(`${f_ROOT}/agent-team-board/data`, { recursive: true });
   liteFs.writeFileSync('/mock/registry.json', JSON.stringify({ version: 1, projects: [f_ROOT] }));
-  const child = liteChildProcess.spawn('node', [f_SOURCE, 'serve'], { cwd: f_ROOT, env: { ...process.env, ATB_PORT: String(port), ATB_HOST: '127.0.0.1', ATB_REGISTRY: '/mock/registry.json', ATB_SHUTDOWN_FORCE_MS: '300' } });
+  const child = liteChildProcess.spawn('atb', ['serve'], { cwd: f_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_HOST: '127.0.0.1', ATB_REGISTRY: '/mock/registry.json', ATB_SHUTDOWN_FORCE_MS: '300' }) });
   let stderr = '';
   child.stderr.on('data', chunk => { stderr += chunk; });
   const result = await liteChildProcess.waitForClose(child);

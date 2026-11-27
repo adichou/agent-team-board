@@ -1,7 +1,7 @@
 // lite 黑盒骨架：提供页面测试入口（openBoard / fixture.page /
 // fixture.environment.fs / fixture.environment.http.injectFault / fixture.requests /
 // fixture.environment.timers（页面定时门面控制）/ BOARD_ROOT），底层引擎换 initBoard 口径
-// ——lite 四门面内存卷 + CLI 装配（spawn `node scripts/atb.mjs serve`）+ liteBrowser 共享页。
+// ——lite 四门面内存卷 + CLI 装配（spawn `atb serve`）+ liteBrowser 共享页。
 // 差异：浏览器与 socket 服务为进程级共享（原为每用例独立环境），用例间隔离改为「卷复位 +
 // localStorage 清空 + 重新 goto」——数据面与页面态逐例全新。
 // 浏览器经真实 loopback socket 访问服务（lite-server socket 前端回灌进程内故障/观测管线，
@@ -9,6 +9,7 @@
 // 预检空闲口写入 ATB_PORT（server.mjs 模块加载期读取），serve 引导后取实际绑定值。
 // 装配边界：与 Agent 用例同经 CLI 入口（atb.mjs）驱动业务——不进程内 import 生产入口，
 // serve 子命令探活后守护 spawn server.mjs（同为内存执行），健康检查通过即退出。
+import { i_installedAtbEnv } from './installed-atb.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
 import { after } from 'node:test';
@@ -41,7 +42,6 @@ const i_PROJECT_ROOT = '/mock/project';
 export { i_PROJECT_ROOT };
 export const i_BOARD_ROOT = path.join(i_PROJECT_ROOT, 'agent-team-board');
 // CLI 入口（真实仓库根，exclude 白名单内真实盘）：装配与 Agent 用例同一边界
-const f_ATB_CLI = path.join(f_REAL_ROOT, 'scripts', 'atb.mjs');
 // 动态端口：ensureServer 预检空闲口，spawn 装配时经 env 链传给 serve 与守护 server.mjs
 //（模块加载期读取），lite-server socket 前端据此真实绑定；引导后回填实际绑定值——所有用点
 // 均在 openBoard（已 await ensureServer）之后
@@ -96,12 +96,12 @@ async function f_ensureServer() {
   // 假根看板骨架：boot 期 dataDirFrom 向上查找 `<dir>/agent-team-board/data` 须命中——业务
   // 口径由世界装配层自建（通用 lite 层不掺业务路径），先于首个 resetVolume（卷复位会抹掉）
   liteFs.mkdirSync(path.join(i_PROJECT_ROOT, 'agent-team-board', 'data'), { recursive: true });
-  // CLI 装配：spawn `node scripts/atb.mjs serve`（裸名 node 经 mgr 解析到虚拟 node 命令集，
+  // CLI 装配：spawn `atb serve`（裸名 node 经 mgr 解析到虚拟 node 命令集，
   // 不依赖宿主 node 安装路径）；serve 探活后守护 spawn server.mjs（同为内存执行，端口经 env
   // 链传递），健康检查通过即退出——退出码非 0 即装配失败，携 stderr 定位
-  const child = liteChildProcess.spawn('node', [f_ATB_CLI, 'serve'], {
+  const child = liteChildProcess.spawn('atb', ['serve'], {
     cwd: i_PROJECT_ROOT,
-    env: { ...process.env, ATB_PORT: String(port) },
+    env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port) }),
   });
   let stderrText = '';
   child.stderr.on('data', (chunk) => { stderrText += chunk; });

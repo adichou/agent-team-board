@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { i_openSourceFixture } from '../../lib/source-fixture.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
@@ -26,30 +27,28 @@ function f_files(root, prefix = '') {
  * 预期：允许的文件内容完整保留，所有排除项和符号链接不进入产物。
  * 单号 REQ-20260916-007、REQ-20261031-004。
  */
-test('Agent 对内存插件树执行打包排除规则', async function test_Agent_对内存插件树执行打包排除规则() {
+test('Agent 对内存插件树执行打包排除规则', async function test_Agent_对内存插件树执行打包排除规则(t) {
   // 输入：【文件】内存插件树含双宿主清单、技能文件、用户数据、依赖、桌面产物、Git 元数据、日志与覆盖率产物；【Agent】执行 pack。
-  liteFs.t_mock({ exclude: ['/atb-test-system-exclusion'] });
-  liteProcess.t_mock({ cwd: i_PROJECT_ROOT });
-  liteChildProcess.t_mock();
+  const { root, agent, installFiles } = i_openSourceFixture(t, i_PROJECT_ROOT);
   try {
-    liteFs.mkdirSync(i_PROJECT_ROOT, { recursive: true });
     const seeds = {
+      ...installFiles,
       'scripts/atb.mjs': '入口', 'skills/agent-team-board/SKILL.md': '技能', 'skills/agent-team-board/dev-closeout.md': '收口',
       'commands/board.md': '命令', 'hooks/hooks.json': '{}', '.zcode-plugin/plugin.json': '{}', '.codex-plugin/plugin.json': '{}',
-      'package.json': '{}', 'README.md': '说明', 'agent-team-board/data/requirements/REQ-1/README.md': '用户数据',
+      'README.md': '说明', 'agent-team-board/data/requirements/REQ-1/README.md': '用户数据',
       'agent-team-board/runtime/config.json': '{}', 'AGENTS.md': '仓库规则', 'node_modules/example/index.js': '依赖', 'electron/main.mjs': '桌面', 'output/app.dmg': '产物',
       'dist/build.js': '构建', '.git/config': '仓库元数据', 'commands/.git/config': '嵌套仓库元数据', 'debug.log': '日志', 'commands/nested.log': '嵌套日志',
       'coverage/lint-cov/fixture/scripts/tests/lib/bad-helper.mjs': '覆盖率夹具',
     };
     for (const [name, content] of Object.entries(seeds)) {
-      const target = path.join(f_PLUGIN_ROOT, name);
+      const target = path.join(root, name);
       liteFs.mkdirSync(path.dirname(target), { recursive: true });
       liteFs.writeFileSync(target, content);
     }
-    liteFs.symlinkSync('board.md', path.join(f_PLUGIN_ROOT, 'commands/link.md'));
-    const result = await f_agent.run(['pack', f_OUTPUT]);
+    liteFs.symlinkSync('board.md', path.join(root, 'commands/link.md'));
+    const result = await agent.run(['pack', f_OUTPUT]);
     assert.equal(result.code, 0, `打包应成功：${result.err || result.out}`);
-    assert.deepEqual(f_files(f_OUTPUT).sort(), ['.codex-plugin/plugin.json', '.zcode-plugin/plugin.json', 'README.md', 'commands/board.md', 'hooks/hooks.json', 'package.json', 'scripts/atb.mjs', 'skills/agent-team-board/SKILL.md', 'skills/agent-team-board/dev-closeout.md'].sort(), '产物应只包含允许的文件');
+    assert.deepEqual(f_files(f_OUTPUT).sort(), ['.codex-plugin/plugin.json', '.zcode-plugin/plugin.json', 'README.md', 'bin/atb', 'commands/board.md', 'hooks/hooks.json', 'package.json', 'scripts/atb.mjs', 'skills/agent-team-board/SKILL.md', 'skills/agent-team-board/dev-closeout.md'].sort(), '产物应只包含允许的文件');
     assert.equal(liteFs.readFileSync(`${f_OUTPUT}/skills/agent-team-board/SKILL.md`, 'utf8'), '技能', '技能内容应完整保留');
     assert.equal(liteFs.existsSync(`${f_OUTPUT}/commands/link.md`), false, '符号链接不应进入产物');
   } finally {
@@ -72,7 +71,7 @@ test('Agent 打包插件并验证分发内容', async function test_Agent_打包
   const result = await f_agent.run(['pack', f_OUTPUT]);
   assert.equal(result.code, 0, `打包应成功：${result.err || result.out}`);
   assert.match(result.out, /已打包/, '应显示打包成功');
-  for (const name of ['.zcode-plugin/plugin.json', '.codex-plugin/plugin.json', 'scripts/atb.mjs', 'scripts/lib', 'scripts/web', 'package.json']) {
+  for (const name of ['.zcode-plugin/plugin.json', '.codex-plugin/plugin.json', 'bin/atb', 'scripts/atb.mjs', 'scripts/lib', 'scripts/web', 'package.json']) {
     assert.equal(liteFs.existsSync(path.join(f_OUTPUT, name)), true, `分发包应包含 ${name}`);
   }
   for (const name of ['agent-team-board', 'AGENTS.md', 'node_modules', 'electron', 'output', 'dist', 'coverage', '.git', 'scripts/tests']) {

@@ -12,6 +12,6 @@ test('根配置同时守护命令、页面和 hook 配置', function test_根配
   const entry = config.find(block => block.rules?.['atb/no-undeclared-entry-in-test']);
   const guard = config.find(block => block.rules?.['atb/no-missing-config-tests']);
   assert.equal(entry.rules['atb/no-undeclared-entry-in-test'][1].hooksDir, 'hooks', '入口规则应读取真实 hook 目录');
-  assert.equal(entry.rules['atb/no-undeclared-entry-in-test'][1].uiTest.startup, 'scripts/atb.mjs serve', '页面测试应通过真实 serve 命令启动');
+  assert.equal(entry.rules['atb/no-undeclared-entry-in-test'][1].uiTest.startup, 'atb serve', '页面测试应通过真实 serve 命令启动');
   assert.equal(guard.rules['atb/no-missing-config-tests'][1].hooksDir, 'hooks', 'hook JSON 应接入配置守护');
 });

@@ -57,6 +57,10 @@ function f_lintCommand(call) {
   return { status: results.some(r => r.errorCount || r.warningCount) ? 1 : 0, stdout: JSON.stringify(results), stderr: '' };
 }
 const f_ref = (method = 'testNewBehavior', path = f_FILE) => '```code-ref-js\n' + JSON.stringify({ path, method }) + '\n```';
+// 私有：样例项目的清单——依赖等字段取自仓库清单，命令入口声明样例自己的桩入口 scripts/atb.mjs（样例用例驱动的正是它）。
+function f_sampleManifest() {
+  return JSON.stringify({ ...JSON.parse(fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8')), bin: { atb: 'scripts/atb.mjs' } }, null, 2) + '\n';
+}
 
 // 私有：模拟启用测试工作区前已经领取的分析。回执仍使用完整配置核验用例。
 async function f_reserveLegacyRefine(agent, owner) {
@@ -88,9 +92,9 @@ async function f_setup(t, { existing = false, dirty = false, virtualTimeout = fa
   fs.mkdirSync(f_DOC, { recursive: true });
   fs.mkdirSync(`${f_ROOT}/hooks`, { recursive: true });
   fs.mkdirSync(`${f_ROOT}/scripts/tests/bin/tasks`, { recursive: true });
-  // 私有装配：配置原样来自仓库，不另造规则或依赖声明。
+  // 私有装配：ESLint 配置原样来自仓库，不另造规则；清单的依赖声明取自仓库，命令入口声明样例自己的桩入口。
   for (const name of ['package.json', 'eslint.config.mjs']) {
-    fs.writeFileSync(`${f_ROOT}/${name}`, fs.readFileSync(`${f_REPOSITORY}${name}`, 'utf8'));
+    fs.writeFileSync(`${f_ROOT}/${name}`, name === 'package.json' ? f_sampleManifest() : fs.readFileSync(`${f_REPOSITORY}${name}`, 'utf8'));
   }
   fs.writeFileSync(`${f_ROOT}/scripts/atb.mjs`, `import ${JSON.stringify(new URL('scripts/atb.mjs', new URL('../../../../', import.meta.url)).href)};\n`);
   fs.rmSync(`${f_ROOT}/${f_FILE}`, { force: true });

@@ -1,6 +1,7 @@
 // atb claim 提示与流转一致性（BUG-20260903-004）进程内用例：真实 atb.mjs 经 lite-cmd-node
 // 进程内执行（零真实进程），提示文案/实际状态/403 指引全为生产代码产出。承接
 // to-do/claim-msg.test.mjs C1/C2/C3。
+import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
@@ -8,10 +9,9 @@ import { i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
 import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
 
 const f_BOARD_ROOT = `${i_PROJECT_ROOT}/agent-team-board`;
-const f_ATB_CLI = new URL('../../../atb.mjs', import.meta.url).pathname;
 const f_statusOf = (f, id) => JSON.parse(f.environment.fs.readTextFile(`${f_BOARD_ROOT}/runtime/status/${id}.json`));
 const f_runClaim = async (f, id, by) => {
-  const child = liteChildProcess.spawn('node', [f_ATB_CLI, 'claim', id, '--by', by], { cwd: i_PROJECT_ROOT });
+  const child = liteChildProcess.spawn('atb', ['claim', id, '--by', by], { cwd: i_PROJECT_ROOT, env: i_installedAtbEnv(process.env) });
   let stdout = '', stderr = '';
   child.stdout.on('data', (c) => { stdout += c; });
   child.stderr.on('data', (c) => { stderr += c; });

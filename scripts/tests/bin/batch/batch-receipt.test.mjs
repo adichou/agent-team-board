@@ -13,14 +13,15 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 
-const f_ATB = path.join(path.resolve(fileURLToPath(new URL('../../../../', import.meta.url))), 'scripts', 'atb.mjs');
+const f_BIN = fileURLToPath(new URL('../../../../bin/', import.meta.url));
+const f_ENV = { ...process.env, PATH: [f_BIN, process.env.PATH].filter(Boolean).join(path.delimiter) };
 const f_W1 = 'zcode-batch-fake-w1';
 const f_W2 = 'zcode-batch-fake-w2';
 
 // ---------- 动作面：真实 CLI 子进程；观测面：runtime 数据文件直读 ----------
 
 function f_atb(p, args) {
-  const r = liteChildProcess.spawnSync('node', [f_ATB, ...args], { cwd: p.root, encoding: 'utf8' });
+  const r = liteChildProcess.spawnSync('atb', args, { cwd: p.root, encoding: 'utf8', env: f_ENV });
   assert.equal(r.status, 0, `atb ${args.join(' ')} 应成功：${r.stdout}${r.stderr}`);
   return r;
 }
@@ -30,7 +31,7 @@ function f_atbJson(p, args) {
 }
 // 预期失败的 CLI 调用（队列接续/复活判定的可观测行为面），返回完整结果不断言
 function f_atbFail(p, args) {
-  return liteChildProcess.spawnSync('node', [f_ATB, ...args], { cwd: p.root, encoding: 'utf8' });
+  return liteChildProcess.spawnSync('atb', args, { cwd: p.root, encoding: 'utf8', env: f_ENV });
 }
 function f_readBatch(p, batchId) {
   return JSON.parse(fs.readFileSync(path.join(p.dataDir, 'runtime', 'dispatch', 'batches', batchId, 'batch.json'), 'utf8'));
