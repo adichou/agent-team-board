@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>自测报告</title>
+<style>
+:root { color-scheme: light dark; font: 15px system-ui; }
+body { margin: 2rem auto; padding: 0 1rem; max-width: 54rem; }
+header, nav, section { padding: 1rem; border-bottom: 1px solid GrayText; }
+button, select { padding: .45rem .7rem; font: inherit; }
+h1 { font-size: 1.25rem; } h2 { font-size: 1rem; }
+.ok { color: light-dark(#176343,#84d8aa); }
+.error { color: light-dark(#a32c28,#ff9d9a); }
+</style>
+<header><h1>完善 worktree 合回前后验证</h1><label>预览状态 <select id="scenario"><option value="ok">全部通过</option><option value="fail">复验失败</option><option value="loading">加载中</option><option value="empty">尚无报告</option></select></label></header>
+<nav aria-label="条目详情"><button data-tab="info">基本信息</button> <button data-tab="report" aria-current="page">自测报告</button> <button data-tab="review">代码检视</button></nav>
+<main id="content" aria-live="polite"></main>
+<script>
+const select = document.querySelector('#scenario');
+const content = document.querySelector('#content');
+const buttons = [...document.querySelectorAll('[data-tab]')];
+let current = 'report';
+function render() {
+  buttons.forEach(button => button.setAttribute('aria-current', button.dataset.tab === current ? 'page' : 'false'));
+  if (current === 'info') { content.textContent = '条目已上报，待人工测试。'; return; }
+  if (current === 'review') { content.textContent = '代码检视记录本次合回的代码变更与用例统计。'; return; }
+  const state = select.value;
+  if (state === 'empty') { content.textContent = '尚无自测报告'; return; }
+  if (state === 'loading') { content.textContent = '加载自测报告中…'; return; }
+  const passed = state === 'ok';
+  content.innerHTML = '<section><h2>开发自测</h2><p>Agent · 条目 worktree · 6/6 通过</p></section><section><h2>合回前验证</h2><p>ATB · 同步 dev 后的条目 worktree · 6/6 通过</p><details><summary>执行明细</summary><p>6 条关联用例通过</p></details></section><section><h2>合回后复验</h2><p>ATB · 主工作区 · 依赖已安装</p><p class="' + (passed ? 'ok">6/6 通过' : 'error">5/6 通过，1 条失败；详见运行记录') + '</p></section>';
+}
+buttons.forEach(button => button.addEventListener('click', () => { current = button.dataset.tab; render(); }));
+select.addEventListener('change', () => { current = 'report'; render(); });
+render();
+</script>
+</html>
