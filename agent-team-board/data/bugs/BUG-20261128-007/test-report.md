@@ -34,8 +34,15 @@ ok 3 - SC-03 重新认领后以 dev 版本作为受保护的对照版本
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-28T16:26:06.069Z · /Users/adichou/Documents/src/agent-team-board · 052e211be1bcfd7e5fb7d86eb13955ccc5df3888 · `node --test --test-name-pattern ^(?:SC-01 退回后重新认领不把 dev 带入的用例改动算作本单改动|SC-03 重新认领后以 dev 版本作为受保护的对照版本|SC-02 dev 带入的改动与本单改动并存时只拦本单改动)$ scripts/tests/bin/agent/requeue-baseline-bug-20261128-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 退回后重新认领不把 dev 带入的用例改动算作本单改动
+ok 2 - SC-02 dev 带入的改动与本单改动并存时只拦本单改动
+ok 3 - SC-03 重新认领后以 dev 版本作为受保护的对照版本
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261128-007/1795883157290-bfa1ba34`。
