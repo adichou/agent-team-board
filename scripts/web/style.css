@@ -517,6 +517,18 @@ code {
 /* 单号容器允许收缩：常规宽度完整显示，极窄时 .cid 以省略号显式截断（悬停 .cid 可看完整单号） */
 .req-row .item-id { flex: 0 1 auto; min-width: 0; }
 .req-row .item-id .cid { overflow: hidden; text-overflow: ellipsis; }
+/* BUG-20261126-008：工作区标注（已停放 / 合回失败）的原因摘要可能很长——标注在场时单号不参与
+   收缩，让位全部由标注承担：标注按可用空间收缩省略（完整原因与工作区路径仍在悬停提示里），
+   不遮单号、不挤操作按钮；即使亚像素级收缩也不落给单号（.cid 一旦被压过文本宽就会显式截断）。
+   无标注的行不受此规则影响，仍走上方「极窄收缩省略」口径 */
+.req-row .card-top:has(> .wt-flag) .item-id { flex-shrink: 0; }
+.req-row .wt-flag {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .req-row .row-acts {
   margin-left: auto;
   display: inline-flex;
