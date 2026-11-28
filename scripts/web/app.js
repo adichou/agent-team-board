@@ -5656,7 +5656,10 @@ function f_renderCoveragePane(restoreScroll = 0) {
       f_mountUncoveredViewer(view, text);
     },
   });
-  // 「复制」按钮（用户口径）：解析覆盖率表的「文件 | 未覆盖行」两列行，拼「路径: 行号」清单
+  // 「复制」按钮（用户口径）：解析覆盖率表的「文件 | 未覆盖行」两列行，拼「路径: 行号」清单。
+  // BUG-20261126-009：复制内容供粘贴给 Agent，清单前带上点击当时所看条目的编号、标题和一句
+  // 「未覆盖行」说明；条目信息在点击时读 state.drawer（抽屉切换条目会重建），三部分拼成一份
+  // 文本只写一次，主路径、execCommand 回退与失败重试写入的内容一致。
   view.querySelector('[data-copy-uncovered]')?.addEventListener('click', async () => {
     const rows = [...view.querySelectorAll('[data-report-block="runs"] pre')]
       .flatMap((pre) => pre.textContent.split('\n'))
@@ -5667,7 +5670,10 @@ function f_renderCoveragePane(restoreScroll = 0) {
       f_toast('无未覆盖行可复制', true);
       return;
     }
-    const ok = await f_copyPlain(rows.map((cells) => `${cells[0].replace(/^#\s+/, '')}: ${cells[cells.length - 1]}`).join('\n'));
+    const list = rows.map((cells) => `${cells[0].replace(/^#\s+/, '')}: ${cells[cells.length - 1]}`).join('\n');
+    const item = state.drawer.item;
+    const head = item?.title ? `${state.drawer.id} ${item.title}` : state.drawer.id;
+    const ok = await f_copyPlain(`${head}\n以下是本条目新增代码中测试未覆盖的行（文件: 行号）：\n${list}`);
     f_toast(ok ? `已复制 ${rows.length} 个文件的未覆盖行，可粘贴给 Agent 进一步处理` : '复制失败', !ok);
   });
   f_loadDevChangesPane(view.querySelector('[data-report-changes-host]'), restoreScroll);
