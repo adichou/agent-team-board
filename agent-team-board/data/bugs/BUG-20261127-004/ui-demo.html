@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261127-004 · 「确认并继续」补交已入库却报内部错误（缺陷现象 vs 修复后 交互演示）</title>
+<style>
+  :root[data-theme="dark"] {
+    --bg: #1c2128; --panel: #22282f; --panel2: #262d35; --border: #38414c;
+    --text: #d8dee6; --muted: #8b93a1; --code: #79b8ff;
+    --err: #ff8f8f; --errbg: #3a2326; --ok: #7ee2a8; --okbg: #1f3129;
+    --warn: #e3b341; --input-bg: #1a1f25; --hover: #2c3440; --sel: #24405e; --primary: #4f8ef7;
+  }
+  :root[data-theme="light"] {
+    --bg: #f2f4f7; --panel: #ffffff; --panel2: #f6f8fa; --border: #d5dbe3;
+    --text: #24292f; --muted: #66707b; --code: #0969da;
+    --err: #b62324; --errbg: #ffebe9; --ok: #1a7f37; --okbg: #dafbe1;
+    --warn: #9a6700; --input-bg: #ffffff; --hover: #eaeef2; --sel: #d8e5f5; --primary: #2f6fdb;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  button { font: inherit; cursor: pointer; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  code { color: var(--code); }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+
+  /* ---- 顶栏 ---- */
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; }
+  .title .badge { display: inline-block; margin-left: 8px; padding: 1px 8px; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted); font-size: 12px; }
+  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: var(--panel); color: var(--text); padding: 5px 14px; }
+  .seg button.on { background: var(--primary); color: #fff; }
+  .controls > button.plain { background: var(--input-bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; }
+
+  /* ---- 布局：左确认面板 / 右现场账本 ---- */
+  .split { display: flex; gap: 12px; padding: 12px 16px; align-items: flex-start; flex-wrap: wrap; }
+  .panel { flex: 1 1 460px; min-width: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .side { flex: 0 1 380px; min-width: 300px; display: flex; flex-direction: column; gap: 12px; }
+  .side .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .side h3 { margin: 0 0 6px; font-size: 13px; }
+  h2 { margin: 0 0 4px; font-size: 15px; }
+  .explain { border-left: 3px solid var(--primary); background: var(--panel2); border-radius: 0 8px 8px 0; padding: 8px 12px; margin: 0 16px 12px; font-size: 13px; }
+  .explain b { color: var(--primary); }
+
+  /* ---- 确认面板元素（对照生产面板结构） ---- */
+  .confirm-reason { margin: 0 0 6px; }
+  .confirm-counts { margin: 0 0 10px; font-size: 13px; }
+  .confirm-verify { margin: 10px 0 4px; padding: 6px 10px; border-radius: 8px; font-weight: 600; }
+  .confirm-verify.ok { color: var(--ok); background: var(--okbg); }
+  .confirm-verify.bad { color: var(--err); background: var(--errbg); }
+  .confirm-verify.none { color: var(--muted); background: var(--panel2); font-weight: 400; }
+  .confirm-verify-reason { margin: 2px 0; padding-left: 10px; color: var(--err); font-size: 13px; }
+  .confirm-verify-reason.internal { border-left: 2px solid var(--err); background: var(--errbg); border-radius: 4px; padding: 4px 8px; }
+  table.files { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 13px; }
+  table.files th, table.files td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); }
+  table.files th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  .st-dirty { color: var(--warn); } .st-clean { color: var(--ok); }
+  label.field { display: block; margin: 10px 0; font-size: 13px; color: var(--muted); }
+  textarea { width: 100%; background: var(--input-bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font: inherit; }
+  .modal-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; flex-wrap: wrap; }
+  .btn { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 12px; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .panel-msg { min-height: 20px; margin: 8px 0 0; font-size: 13px; }
+  .panel-msg.ok { color: var(--ok); } .panel-msg.bad { color: var(--err); }
+  .statechip { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px; font-size: 12px; border: 1px solid var(--border); color: var(--muted); }
+  .statechip.waiting { color: var(--warn); border-color: var(--warn); }
+  .statechip.resolved { color: var(--ok); border-color: var(--ok); }
+
+  /* ---- 右侧：git 历史 / 明细账本 ---- */
+  ul.log { list-style: none; margin: 0; padding: 0; font-size: 12.5px; }
+  ul.log li { padding: 4px 6px; border-bottom: 1px dashed var(--border); display: flex; gap: 8px; flex-wrap: wrap; }
+  ul.log li .h { color: var(--muted); }
+  .ledger-empty { color: var(--muted); font-size: 12.5px; font-style: italic; }
+  .ledger-line { font-size: 12.5px; margin: 2px 0; }
+  .ledger-line .v { color: var(--code); }
+  .contrast-bad { color: var(--err); } .contrast-good { color: var(--ok); }
+  footer { color: var(--muted); font-size: 12px; padding: 6px 16px 18px; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="title"><strong>BUG-20261127-004</strong>「确认并继续」授权补交<span class="badge">交互演示 · 数据为虚构单据</span></div>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="状态切换">
+      <button type="button" id="modeBefore" class="on">缺陷现象（修复前）</button>
+      <button type="button" id="modeAfter">修复后（当前 dev 口径）</button>
+    </div>
+    <button type="button" class="plain" id="themeBtn">切换深浅色</button>
+  </div>
+</header>
+
+<p class="explain" id="explain"><b>缺陷现象</b>：下面是任务页「待人工确认」面板的复刻。点一次「确认并继续」：右侧 <code>git log</code> 里补交提交真实入库了，但「最近核验」却显示未通过，原因是一句程序内部报错——提交与结论互相矛盾；再点一次才能闭环，而且记的是「0 组补交」。切到右上角「修复后」对照一次点击的期望行为。</p>
+
+<div class="split">
+  <!-- 左：确认面板复刻 -->
+  <section class="panel" aria-label="待人工确认面板复刻">
+    <h2>待确认补交需求 <span class="statechip waiting" id="stateChip">待人工确认</span></h2>
+    <p class="confirm-reason muted small">自动提交不完整：存在归属不明或暂扣待人工路径</p>
+    <p class="confirm-counts">已提交：1 组（补交 <span id="supCount">0</span> 组）· 已提交组取提交账本，口径与文件表 / 最近核验同源</p>
+    <table class="files" aria-label="本单可归属文件">
+      <thead><tr><th>文件</th><th>状态</th><th>本单可归属</th></tr></thead>
+      <tbody>
+        <tr><td><code>scripts/tests/req-mock-feature.test.mjs</code></td><td class="st-dirty" id="st1">??（未入库）</td><td><input type="checkbox" id="chk1" checked aria-label="归属 scripts/tests/req-mock-feature.test.mjs"></td></tr>
+        <tr><td><code>src/feature.js</code></td><td class="st-clean">已入库</td><td class="muted small">—</td></tr>
+      </tbody>
+    </table>
+    <div id="verifyArea">
+      <p class="confirm-verify none">尚未核验：确认时将自动重新核验并运行测试</p>
+    </div>
+    <label class="field">处理说明（保持挂起时记录；确认时可留空）
+      <textarea id="note" rows="2" placeholder="如：已核对归属，整文件归本单"></textarea>
+    </label>
+    <div class="panel-msg" id="panelMsg" role="status" aria-live="polite"></div>
+    <div class="modal-foot">
+      <button type="button" class="btn" id="closeBtn">关闭</button>
+      <button type="button" class="btn" id="keepBtn">保持挂起</button>
+      <button type="button" class="btn" id="verifyBtn">重新核验</button>
+      <button type="button" class="btn primary" id="continueBtn">确认并继续</button>
+    </div>
+  </section>
+
+  <!-- 右：现场独立观测 -->
+  <aside class="side" aria-label="现场独立观测">
+    <div class="card">
+      <h3>git log（提交历史 · 独立观测）</h3>
+      <ul class="log" id="gitLog">
+        <li><span class="h">a1b2c3d</span><span>feat: 收口提交（到待测试自动提交） REQ-MOCK-001</span></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>auto-commit.json（自动提交明细账本 · 独立观测）</h3>
+      <p class="ledger-empty" id="ledgerEmpty">（本运行还没有账本记录）</p>
+      <div id="ledgerBody" hidden>
+        <p class="ledger-line">status：<span class="v" id="ledStatus">—</span></p>
+        <p class="ledger-line">commits：<span class="v" id="ledCommits">—</span></p>
+        <p class="ledger-line">summary：<span class="v" id="ledSummary">—</span></p>
+      </div>
+    </div>
+    <div class="card">
+      <h3>矛盾点对照（本 Bug 的核心现象）</h3>
+      <p class="ledger-line" id="contrast1">git 历史：<span class="muted">还没有补交提交</span></p>
+      <p class="ledger-line" id="contrast2">确认记录：<span class="muted">待人工确认，无补交提交号</span></p>
+      <p class="ledger-line" id="contrast3">明细账本：<span class="muted">未写入</span></p>
+    </div>
+  </aside>
+</div>
+
+<footer>演示为静态复刻，不连接真实看板；生产代码里「确认并继续」= 指纹核验 → 授权补交 → 完整性检查 → 本单涉及用例复验 → 恢复队列（详见条目 README 的预期行为 EXPECT-01～04）。</footer>
+
+<script>
+(function () {
+  'use strict';
+  var mode = 'before';           // before = 缺陷现象；after = 修复后
+  var clicks = 0;                // 「确认并继续」点击次数
+  var busy = false;
+  var HASH = 'e4f5a6b';          // 演示用补交提交号
+  var $ = function (id) { return document.getElementById(id); };
+
+  function setBusy(b, verb) {
+    busy = b;
+    $('continueBtn').disabled = b || $('stateChip').classList.contains('resolved');
+    $('verifyBtn').disabled = b;
+    $('keepBtn').disabled = b;
+    $('continueBtn').textContent = b ? verb : ($('stateChip').classList.contains('resolved') ? '已确认恢复' : '确认并继续');
+  }
+
+  function renderVerify(state, reasons, internal) {
+    var area = $('verifyArea');
+    if (state === 'none') {
+      area.innerHTML = '<p class="confirm-verify none">尚未核验：确认时将自动重新核验并运行测试</p>';
+      return;
+    }
+    var html = '<p class="confirm-verify ' + (state === 'ok' ? 'ok' : 'bad') + '">最近核验（' + new Date().toLocaleTimeString() + '）：' + (state === 'ok' ? '通过' : '未通过') + '</p>';
+    (reasons || []).forEach(function (r) {
+      html += '<p class="confirm-verify-reason' + (internal ? ' internal' : '') + '">· ' + r + '</p>';
+    });
+    if (state === 'ok') html += '<p class="confirm-verify-reason" style="color:var(--ok)">· 涉及用例 1/1 通过（node --test 只跑本单涉及文件）</p>';
+    area.innerHTML = html;
+  }
+
+  function renderLedger(written, status, summary) {
+    $('ledgerEmpty').hidden = written;
+    $('ledgerBody').hidden = !written;
+    if (written) {
+      $('ledStatus').textContent = status;
+      $('ledCommits').textContent = '["' + HASH + ' fix: 人工确认补交 REQ-MOCK-001"]';
+      $('ledSummary').textContent = summary;
+    }
+  }
+
+  function renderContrast(gitHasCommit, recHasCommit, ledgerWritten) {
+    $('contrast1').innerHTML = 'git 历史：' + (gitHasCommit
+      ? '<span class="contrast-good">' + HASH + ' fix: 人工确认补交 REQ-MOCK-001（已入库）</span>'
+      : '<span class="muted">还没有补交提交</span>');
+    $('contrast2').innerHTML = '确认记录：' + (recHasCommit
+      ? '<span class="contrast-good">resolved，补交 ' + HASH + '</span>'
+      : '待人工确认<span class="contrast-bad">，无补交提交号</span>');
+    $('contrast3').innerHTML = '明细账本：' + (ledgerWritten
+      ? '<span class="contrast-good">auto-commit.json 已写入（status=committed）</span>'
+      : '<span class="contrast-bad">未写入——补交无据可查</span>');
+  }
+
+  function reset(keepMode) {
+    clicks = 0;
+    $('supCount').textContent = '0';
+    $('stateChip').textContent = '待人工确认';
+    $('stateChip').className = 'statechip waiting';
+    $('st1').textContent = '??（未入库）'; $('st1').className = 'st-dirty';
+    $('chk1').disabled = false;
+    renderVerify('none');
+    renderLedger(false);
+    $('panelMsg').textContent = ''; $('panelMsg').className = 'panel-msg';
+    setBusy(false);
+    if (!keepMode) {} /* gitLog 基线保留 */
+    renderContrast(false, false, false);
+  }
+
+  function enter(modeNext) {
+    mode = modeNext;
+    $('modeBefore').className = mode === 'before' ? 'on' : '';
+    $('modeAfter').className = mode === 'after' ? 'on' : '';
+    $('explain').innerHTML = mode === 'before'
+      ? '<b>缺陷现象</b>：点一次「确认并继续」——右侧 <code>git log</code> 里补交提交真实入库了，但「最近核验」显示未通过，原因是一句程序内部报错（<code>summaryNote is not defined</code>，变量名错误直接透到界面）；记录停在待确认、账本没写。再点一次才闭环，且记「0 组补交」。'
+      : '<b>修复后</b>：点一次「确认并继续」就闭环——补交入库、核验通过（业务结论，无内部报错）、记录 resolved、账本与确认记录里的补交提交号和 git 历史一致。失败的场合（如涉及用例未通过）仍按业务口径拦截，可重试。';
+    reset(true);
+  }
+
+  /* 确认并继续：before 模式复刻「首次失败、二次幂等闭环」；after 模式一次闭环 */
+  $('continueBtn').addEventListener('click', function () {
+    if (busy || $('stateChip').classList.contains('resolved')) return;
+    if (!$('chk1').checked) {
+      $('panelMsg').textContent = '请先勾选本单可归属文件（或保持挂起）';
+      $('panelMsg').className = 'panel-msg bad';
+      return;
+    }
+    setBusy(true, '正在确认提交与测试…');
+    $('panelMsg').textContent = ''; $('panelMsg').className = 'panel-msg';
+    setTimeout(function () {
+      clicks += 1;
+      var firstCommitLanded = (mode === 'before' && clicks === 1) || mode === 'after';
+      if (firstCommitLanded) {
+        // 补交提交真实入库（独立观测：git log 出现补交提交，工作区转 clean）
+        var log = $('gitLog');
+        if (!log.querySelector('[data-supp]')) {
+          var li = document.createElement('li');
+          li.setAttribute('data-supp', '1');
+          li.innerHTML = '<span class="h">' + HASH + '</span><span>fix: 人工确认补交 REQ-MOCK-001</span>';
+          log.insertBefore(li, log.firstChild);
+        }
+        $('st1').textContent = '已入库（clean）'; $('st1').className = 'st-clean';
+        $('chk1').disabled = true;
+      }
+      if (mode === 'after') {
+        // 修复后：一次闭环，三方记账一致
+        $('supCount').textContent = '1';
+        $('stateChip').textContent = '已确认恢复'; $('stateChip').className = 'statechip resolved';
+        renderVerify('ok', [], false);
+        renderLedger(true, 'committed', '人工确认补交（REQ-20260914-001：确认归属后授权整文件提交…）');
+        renderContrast(true, true, true);
+        $('panelMsg').textContent = '已确认恢复：补交 1 组提交，核验通过，队列已恢复';
+        $('panelMsg').className = 'panel-msg ok';
+        setBusy(false);
+        return;
+      }
+      if (clicks === 1) {
+        // 缺陷现象：提交已入库，但账本写入抛内部错误 → 判补交失败，拒绝确认
+        renderVerify('bad', ['补交失败：summaryNote is not defined'], true);
+        renderLedger(false);
+        renderContrast(true, false, false);
+        $('panelMsg').textContent = '确认未通过：补交失败（记录保持待人工确认）';
+        $('panelMsg').className = 'panel-msg bad';
+        setBusy(false);
+        return;
+      }
+      // 缺陷现象第二次点击：文件已入库、无可补交路径 → 幂等闭环但记 0 组补交
+      $('supCount').textContent = '0';
+      $('stateChip').textContent = '已确认恢复'; $('stateChip').className = 'statechip resolved';
+      renderVerify('ok', [], false);
+      renderLedger(true, 'skipped', '无可归因待补交路径（可能已全部入库）');
+      renderContrast(true, false, true);
+      $('panelMsg').textContent = '已确认恢复：0 组补交——上一次真实入库的补交提交仍挂不到本记录，账本不回填';
+      $('panelMsg').className = 'panel-msg';
+      setBusy(false);
+    }, 350);
+  });
+
+  /* 重新核验：只检查不改现场 */
+  $('verifyBtn').addEventListener('click', function () {
+    if (busy) return;
+    setBusy(true, '正在核验提交与测试…');
+    setTimeout(function () {
+      renderVerify(mode === 'before' ? 'bad' : 'ok',
+        mode === 'before' ? ['本单可归属仍有 1 个路径未入库：scripts/tests/req-mock-feature.test.mjs'] : [], false);
+      $('panelMsg').textContent = mode === 'before' ? '核验未通过：仍有未入库路径（业务口径，如实反馈）' : '核验通过：候选已清零，测试涉及用例通过';
+      $('panelMsg').className = 'panel-msg ' + (mode === 'before' ? 'bad' : 'ok');
+      setBusy(false);
+    }, 300);
+  });
+
+  /* 保持挂起 / 关闭：演示态提示 */
+  $('keepBtn').addEventListener('click', function () {
+    $('panelMsg').textContent = '已保持挂起：处理说明留档，现场与队列暂停保留（演示）';
+    $('panelMsg').className = 'panel-msg';
+  });
+  $('closeBtn').addEventListener('click', function () {
+    $('panelMsg').textContent = '面板关闭后可从任务页「待人工确认」卡片重新打开（演示）';
+    $('panelMsg').className = 'panel-msg';
+  });
+
+  $('modeBefore').addEventListener('click', function () { enter('before'); });
+  $('modeAfter').addEventListener('click', function () { enter('after'); });
+  $('themeBtn').addEventListener('click', function () {
+    var root = document.documentElement;
+    root.setAttribute('data-theme', root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+  });
+
+  enter('before');
+})();
+</script>
+</body>
+</html>
