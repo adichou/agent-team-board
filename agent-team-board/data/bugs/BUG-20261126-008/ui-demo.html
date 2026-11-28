@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261126-008 已停放标注过长 — 缺陷与修复对照演示</title>
+<style>
+  /* 无外网依赖、无构建：全部内联。配色沿用看板主题的浅/深色变量（随系统切换，可手动覆盖）。 */
+  :root {
+    --bg: #f4f5f8; --panel: #ffffff; --border: #d9dee8; --text: #1c2433;
+    --muted: #6b7280; --inprogress: #d97706; --info: #1d4ed8;
+    --shadow: 0 1px 3px rgba(16, 24, 40, 0.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161f; --panel: #1b2130; --border: #2c3446; --text: #e5e9f2;
+      --muted: #9aa3b5; --inprogress: #f59e0b; --info: #60a5fa;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    }
+  }
+  html.force-light { --bg: #f4f5f8; --panel: #ffffff; --border: #d9dee8; --text: #1c2433; --muted: #6b7280; --inprogress: #d97706; --info: #1d4ed8; --shadow: 0 1px 3px rgba(16, 24, 40, 0.08); }
+  html.force-dark { --bg: #12161f; --panel: #1b2130; --border: #2c3446; --text: #e5e9f2; --muted: #9aa3b5; --inprogress: #f59e0b; --info: #60a5fa; --shadow: 0 1px 3px rgba(0, 0, 0, 0.4); }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 18px 48px; background: var(--bg); color: var(--text);
+         font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  .lede { color: var(--muted); margin: 0 0 18px; max-width: 760px; }
+  h2 { font-size: 14px; margin: 26px 0 10px; }
+
+  /* 控制条：切换缺陷/修复、长/短原因、卡片宽度、深浅色 */
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center;
+              background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+              padding: 10px 14px; box-shadow: var(--shadow); max-width: 900px; }
+  .controls label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .controls select, .controls button { font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; }
+  .controls button { cursor: pointer; }
+  .hint { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+
+  /* 舞台：模拟看板「开发中」档的列表栏，宽度可切换以观察窄窗口表现 */
+  .stage-wrap { max-width: 900px; }
+  .stage { margin-top: 12px; background: rgba(127, 140, 170, 0.06); border: 1px solid var(--border);
+           border-radius: 12px; padding: 12px; transition: max-width 0.25s ease; }
+  .stage.wide { max-width: 660px; }   /* 对应宽窗口下约 1/3 列表栏 */
+  .stage.narrow { max-width: 324px; } /* 对应宽屏布局最窄档的列表栏（约 1024px 视口） */
+  .stage-label { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+
+  /* 卡片：结构对照看板 .req-row / .card-top / .item-id / .flag / .row-acts */
+  .req-row { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+             box-shadow: var(--shadow); padding: 10px 12px; margin-bottom: 10px; }
+  .card-top { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+  .item-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+             color: var(--muted); flex: 0 1 auto; min-width: 0; }
+  .item-id .cid { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+  .flag { font-size: 11px; font-weight: 600; border: 1px solid currentColor; border-radius: 99px;
+          padding: 0 7px; flex: none; white-space: nowrap; cursor: pointer; }
+  .flag.hold-flag { color: var(--inprogress); }
+  /* 修复口径：标注有宽度上限，超出以省略号截断；缺陷现状无上限（flex:none 原样撑开） */
+  .card-top.fixed .flag.hold-flag { max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+  .row-acts { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex: none; }
+  .row-acts .btn { flex: none; border: 1px solid var(--border); background: transparent; color: var(--text);
+                   border-radius: 6px; min-width: 26px; min-height: 24px; padding: 3px 5px;
+                   font-size: 13px; line-height: 1; text-align: center; cursor: pointer; }
+  .card-title { font-weight: 600; font-size: 13.5px; margin-bottom: 6px; word-break: break-word; }
+  .card-meta { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11.5px; }
+
+  /* 状态反馈：点击标注/复制按钮的演示 toast */
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+           background: var(--panel); color: var(--text); border: 1px solid var(--border);
+           border-radius: 10px; padding: 8px 14px; box-shadow: var(--shadow);
+           font-size: 13px; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; max-width: 86vw; }
+  .toast.show { opacity: 1; }
+
+  .legend { max-width: 900px; color: var(--muted); font-size: 13px; }
+  .legend b { color: var(--text); }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+         background: rgba(127, 140, 170, 0.12); border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+  <h1>BUG-20261126-008：已停放标注文本过长，遮盖单号、挤占按钮</h1>
+  <p class="lede">下面是看板「开发中」档条目卡片的两种状态对照：左侧清单里可以切换「缺陷现状 / 修复后」「长原因 / 短原因」和卡片宽度。悬停标注可看完整原因与工作区路径，点击标注演示「打开详情工作区视图」的既有交互。</p>
+
+  <div class="controls">
+    <label>实现状态
+      <select id="mode">
+        <option value="bug">缺陷现状（标注无宽度上限）</option>
+        <option value="fixed">修复后（标注按可用空间截断）</option>
+      </select>
+    </label>
+    <label>回执原因
+      <select id="reason">
+        <option value="long">长原因（触发问题）</option>
+        <option value="short">短原因（SC-37 口径，不触发）</option>
+        <option value="none">无原因（只显示「已停放」）</option>
+      </select>
+    </label>
+    <label>卡片宽度
+      <select id="width">
+        <option value="wide">宽窗口（列表栏约 640px）</option>
+        <option value="narrow">最窄档（列表栏约 324px，约 1024px 视口）</option>
+      </select>
+    </label>
+    <button type="button" id="themeBtn">切换深浅色</button>
+  </div>
+  <p class="hint">建议先看「缺陷现状 + 长原因 + 最窄档」：单号被压没、复制按钮被挤出卡片；再切到「修复后」对比。短原因两种状态下都完整显示。</p>
+
+  <h2>看板「开发中」档（演示）</h2>
+  <div class="stage-wrap">
+    <div class="stage narrow" id="stage">
+      <div class="stage-label">列表栏宽度：<span id="stageWidth">324px（最窄档）</span></div>
+
+      <!-- 长原因卡片：本单重点场景 -->
+      <div class="req-row">
+        <div class="card-top" id="topLong">
+          <span class="item-id" title="REQ-20261125-005"><span class="cid">REQ-20261125-005</span></span>
+          <span class="flag hold-flag" id="flagLong" data-open="1"
+                title="已停放：等待人工决策：需要账号在真机上执行登录联调，请提供测试账号后复工；工作区路径：/Users/me/src/agent-team-board-worktrees/REQ-20261125-005"></span>
+          <span class="row-acts">
+            <button type="button" class="btn" data-copy="REQ-20261125-005" aria-label="复制单号" title="复制单号">⧉</button>
+          </span>
+        </div>
+        <div class="card-title">独立工作区：认领即在独立工作区开发，收口自动合回</div>
+        <div class="card-meta"><span title="认领者">👤 wt-dev</span><span>11-26 14:10</span></div>
+      </div>
+
+      <!-- 短原因卡片：既有展示口径（护栏场景，修复不得改变） -->
+      <div class="req-row">
+        <div class="card-top">
+          <span class="item-id" title="BUG-20261125-004"><span class="cid">BUG-20261125-004</span></span>
+          <span class="flag hold-flag" data-open="1"
+                title="已停放：等待口径确认；工作区路径：/Users/me/src/agent-team-board-worktrees/BUG-20261125-004">已停放 · 等待口径确认</span>
+          <span class="row-acts">
+            <button type="button" class="btn" data-copy="BUG-20261125-004" aria-label="复制单号" title="复制单号">⧉</button>
+          </span>
+        </div>
+        <div class="card-title">人工退回后重新认领沿用同名工作区（短原因对照卡）</div>
+        <div class="card-meta"><span title="认领者">👤 wt-dev</span><span>11-25 21:02</span></div>
+      </div>
+    </div>
+  </div>
+
+  <h2>怎么看</h2>
+  <p class="legend">
+    <b>单号</b>（灰色等宽字）应始终完整可读；<b>橙色胶囊</b>是停放标注，长原因时缺陷现状会把它右侧的复制按钮挤出卡片、并把单号压成省略号；<b>修复后</b>标注按可用空间截断为省略号，完整原因仍在悬停提示里。短原因对照卡在两种状态下显示一致，说明修复不改变既有短原因展示与点击行为。
+  </p>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  var LONG_REASON = '等待人工决策：需要账号在真机上执行登录联调，请提供测试账号后复工';
+  var SHORT_REASON = '等待口径确认';
+  var WT_PATH = '/Users/me/src/agent-team-board-worktrees/REQ-20261125-005';
+  function truncate(text, max) { return text.length > max ? text.slice(0, max - 1) + '…' : text; }
+
+  var flagLong = document.getElementById('flagLong');
+  var topLong = document.getElementById('topLong');
+  var mode = document.getElementById('mode');
+  var reason = document.getElementById('reason');
+  var width = document.getElementById('width');
+  var stage = document.getElementById('stage');
+  var stageWidth = document.getElementById('stageWidth');
+  var toastEl = document.getElementById('toast');
+  var toastTimer = null;
+
+  function toast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2200);
+  }
+
+  // 按当前开关重画长原因标注的文字与截断口径；布局行为由 CSS 类切换承担
+  function render() {
+    topLong.classList.toggle('fixed', mode.value === 'fixed');
+    stage.classList.toggle('wide', width.value === 'wide');
+    stage.classList.toggle('narrow', width.value === 'narrow');
+    stageWidth.textContent = width.value === 'wide' ? '640px（宽窗口）' : '324px（最窄档）';
+    var r = reason.value;
+    if (r === 'none') {
+      flagLong.textContent = '已停放';
+      flagLong.title = '已停放：（无原因）；工作区路径：' + WT_PATH;
+    } else {
+      var full = r === 'long' ? LONG_REASON : SHORT_REASON;
+      var shown = '已停放 · ' + truncate(full, 18);
+      // 缺陷现状按生产代码口径显示截断到 18 字的摘要；修复后额外按可用空间省略号截断（CSS 承担）
+      flagLong.textContent = shown;
+      flagLong.title = '已停放：' + full + '；工作区路径：' + WT_PATH;
+    }
+  }
+  mode.addEventListener('change', render);
+  reason.addEventListener('change', render);
+  width.addEventListener('change', render);
+
+  // 交互演示：点标注=打开详情并显示工作区视图（既有行为）；点按钮=复制单号
+  flagLong.addEventListener('click', function () {
+    toast('演示：打开 REQ-20261125-005 详情，并直接显示工作区里的在途内容（交互不变）');
+  });
+  document.addEventListener('click', function (e) {
+    var copy = e.target.closest('[data-copy]');
+    if (copy) toast('演示：已复制单号 ' + copy.getAttribute('data-copy'));
+    var open = e.target.closest('[data-open]');
+    if (open && open !== flagLong) toast('演示：打开详情，并直接显示工作区里的在途内容（交互不变）');
+  });
+
+  // 深浅色：默认随系统；按钮显式覆盖便于对照
+  var themeBtn = document.getElementById('themeBtn');
+  themeBtn.addEventListener('click', function () {
+    var root = document.documentElement;
+    if (root.classList.contains('force-dark')) { root.classList.remove('force-dark'); root.classList.add('force-light'); }
+    else if (root.classList.contains('force-light')) { root.classList.remove('force-light'); }
+    else { root.classList.add('force-dark'); }
+    toast('演示：深浅色已切换（默认随系统）');
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
