@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import fs from 'litenvi-node/lite-fs.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_openReqBoard, i_boardData, i_item, i_itemDirectory, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
-import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_openItem, i_lane, i_drawerTab } from '../../lib/req-selectors.mjs';
 
@@ -29,27 +28,30 @@ async function f_prepare(t, { changed = true, historical = false, finalSource = 
   fs.writeFileSync(`${i_PROJECT_ROOT}/${f_TEST}`, f_SOURCE);
   const agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
   // 历史场景刻意不认领、不留开发基线，保持改造前的形态。
-  let devRoot = i_PROJECT_ROOT;
-  let devGit = f.environment.git;
+  const devGit = f.environment.git;
   if (!historical) {
-    // REQ-20261125-005：工作区从 dev 最新提交创建，不带看板目录里的未跟踪文件——分析阶段的用例文件按现行流程
-    // 已随分析提交入库（BUG-20261125-001），这里先模拟这笔分析提交；本单的改动只写在该条目的独立工作区里
-    //（路径取自 atb show --json），收口时合回 dev
-    f.environment.git.i_run(['add', '--', f_TEST]);
-    f.environment.git.i_run(['commit', '-m', `test: AI 分析用例 ${a.id}`]);
+    // 先模拟分析用例入库，再在开发工作区只改生产代码，按正常门槛上报。
+    devGit.i_run(['add', '--', f_TEST]);
+    devGit.i_run(['commit', '-m', `test: AI 分析用例 ${a.id}`]);
     await agent.call(['claim', a.id, '--by', 'test-baseline']);
     const worktree = (await agent.json(['show', a.id])).worktree;
     assert.equal(typeof worktree?.path, 'string', 'REQ-20261125-005：认领后 atb show --json 应给出工作区路径');
-    devRoot = worktree.path;
-    devGit = i_gitFace(devRoot);
+    if (restored) {
+      const test = `${worktree.path}/${f_TEST}`;
+      fs.writeFileSync(test, f_SOURCE.replace('assert.equal(1, 1)', 'assert.equal(3, 3)'));
+      fs.writeFileSync(test, f_SOURCE);
+    }
+    fs.writeFileSync(`${worktree.path}/production.mjs`, 'export const value = 2;\n');
+    await agent.call(['report', a.id, '--summary', '测试内开发完成', '--by', 'test-baseline']);
   }
-  if (changed) fs.writeFileSync(`${devRoot}/${f_TEST}`, finalSource ?? f_SOURCE.replace('assert.equal(1, 1)', 'assert.equal(3, 3)'));
-  if (restored) fs.writeFileSync(`${devRoot}/${f_TEST}`, f_SOURCE);
-  fs.writeFileSync(`${devRoot}/production.mjs`, 'export const value = 2;\n');
-  // Git 命令为开发阶段外部环境输入；报告归类业务始终真实执行。
-  devGit.i_run(['add', f_TEST, 'production.mjs']);
-  devGit.i_run(['commit', '-m', `test: 开发测试装配 ${a.id}`]);
-  if (!historical) await agent.call(['report', a.id, '--summary', '测试内开发完成']);
+
+  // REQ-20261125-001：修改中的代码检视场景模拟人工维护测试，仍复用真实 Git 与报告生成。
+  if (changed && !restored) fs.writeFileSync(`${i_PROJECT_ROOT}/${f_TEST}`, finalSource ?? f_SOURCE.replace('assert.equal(1, 1)', 'assert.equal(3, 3)'));
+  if (historical) fs.writeFileSync(`${i_PROJECT_ROOT}/production.mjs`, 'export const value = 2;\n');
+  if (historical || (changed && !restored)) {
+    devGit.i_run(['add', f_TEST, 'production.mjs']);
+    devGit.i_run(['commit', '-m', `test: 人工维护测试 ${a.id}`]);
+  }
   await i_lane(f, 'confirming');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
@@ -64,7 +66,7 @@ function f_payload(f) {
   return JSON.parse(/```dev-changes-json\s*\n([\s\S]*?)```/.exec(content)[1]);
 }
 
-/** 场景：页面检视分析阶段已有（已随分析提交入库）、开发修改的文件。输入：【文件】2 个分析用例；【Git】分析提交先入库，开发后再改。预期：修改而非新增。单号：BUG-20261124-001。 */
+/** 场景：页面检视分析阶段已有、上报后由人工修改的文件。输入：【文件】2 个分析用例；【Git】分析提交先入库，上报后人工再改。预期：修改而非新增。单号：BUG-20261124-001。 */
 test('SC-01 分析阶段测试文件开发后修改归修改', async function testAnalysisFileModified(t) {
   // 输入：已有分析文件只修改一个断言。
   const f = await f_prepare(t);
@@ -75,7 +77,7 @@ test('SC-01 分析阶段测试文件开发后修改归修改', async function te
   assert.match(f.environment.fs.readTextFile(`${i_PROJECT_ROOT}/${f_TEST}`), /assert.equal\(2, 2\)/, '未改的分析用例乙应保留');
 });
 
-/** 场景：页面检视分析阶段已有但开发未改的测试。输入：【文件】2 个分析用例；【Git】只改生产代码、测试首次随收口入库。预期：没有测试净变化。单号：BUG-20261124-001。 */
+/** 场景：页面检视分析阶段已有但开发未改的测试。输入：【文件】2 个分析用例；【Git】只改生产代码、分析用例已在认领前入库。预期：没有测试净变化。单号：BUG-20261124-001。 */
 test('SC-02 分析阶段文件开发未改不计开发净变化', async function testAnalysisFileUnchanged(t) {
   // 输入：开发不修改分析测试文件。
   const f = await f_prepare(t, { changed: false });
@@ -106,7 +108,7 @@ test('SC-04 历史条目缺失开发基线不得默认开发新增', async funct
   assert.match(await f.page.locator('#docView [data-report-block="changes"]').innerText(), /无法准确区分/, '无基线时应明确说明不能准确区分开发变化');
 });
 
-/** 场景：开发修改同文件用例并增删各1例。输入：【文件】分析2例；开发删除乙新增丙。预期：用例标题净增删准确且总数2。单号：BUG-20261124-001。 */
+/** 场景：上报后人工修改同文件用例并增删各1例。输入：【文件】分析2例；上报后人工删除乙新增丙。预期：用例标题净增删准确且总数2。单号：BUG-20261124-001。 */
 test('SC-05 开发增删用例计入净变化且删除不计总数', async function testAddedRemovedCases(t) {
   // 输入：删除分析用例乙，新增开发用例丙，甲保持。
   const f = await f_prepare(t, { finalSource: f_SOURCE.replace('分析用例乙', '开发用例丙').replace('caseBeta', 'caseGamma') });
