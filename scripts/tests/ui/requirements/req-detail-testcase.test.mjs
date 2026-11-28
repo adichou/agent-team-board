@@ -724,3 +724,34 @@ test('SC-CASES-TAB-09 大文件净新增行精确计算', async function testCov
   assert.match(report, /本单新增行覆盖：1\/3（33\.33%）/, `大文件应只计入真实新增代码行：${report}`);
   assert.match(report, new RegExp(`# scripts/lib/big-fixture\\.mjs\\s*\\|\\s*${insertedLine} ${lastLine}\\s*\\n`), `未覆盖清单应只含两行新增代码：${report}`);
 });
+
+/**
+ * 场景：从测试用例页打开运行错误弹窗并关闭。
+ * 输入：【界面】运行失败用例 β，再打开错误详情；外部命令返回退出码 1。
+ * 预期：可访问的关闭按钮显示叉号；关闭后保留失败入口且不重跑。
+ * 单号：BUG-20261125-004
+ */
+test('SC-ERR-CLOSE-01 错误弹窗使用看板关闭图标', async function testErrorDialogCloseIcon(t) {
+  // 输入：预置含失败用例 β 的测试用例页。
+  const item = i_item(1, { docs: { 'test-cases.md': f_CASES_MD } });
+  const f = await f_openReqBoard(t, f_boardData({ items: [item], seed: f_seedFixture }));
+  await i_openItem(f, item.id);
+  await f.page.locator(i_drawerTab('cases')).click();
+  await f_awaitCasesRendered(f);
+  const card = f.page.locator(f_cardOf(2));
+  await card.locator('.cr-run').click();
+  const details = card.locator('.tips-btn');
+  await details.click();
+
+  // 预期 1：失败详情显示诊断，关闭按钮采用看板的叉号图标。
+  const dialog = f.page.getByRole('dialog').filter({ hasText: '当前用例运行错误' });
+  await expect(dialog, '错误弹窗应展示失败用例 β 的诊断').toContainText('断言失败说明');
+  const close = dialog.getByRole('button', { name: '关闭', exact: true });
+  assert.equal(await close.textContent(), '✕', '错误弹窗的关闭按钮应显示与看板同类弹窗一致的叉号');
+
+  // 预期 2：关闭仅影响当前弹窗，失败结果仍可查看。
+  await close.click();
+  await expect(dialog, '点击关闭后应退出错误弹窗').toHaveCount(0);
+  await expect(details, '关闭弹窗后应保留用例失败入口').toBeVisible();
+  assert.equal(f.requests('POST', /\/api\/testing\/case-run/).length, 1, '关闭弹窗应保留唯一一次运行请求');
+});
