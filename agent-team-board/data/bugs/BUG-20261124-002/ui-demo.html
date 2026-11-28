@@ -1,0 +1,1287 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261124-002 看板删除的确认说明与结果提示 · 交互演示</title>
+<style>
+:root {
+  /* Status Board 主题变量（浅色），取自产品样式 scripts/web/style.css */
+  --bg: #f4f6f9;
+  --panel: #ffffff;
+  --text: #1b2434;
+  --muted: #5f6d84;
+  --border: #e2e7ef;
+  --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+  --submitted: #64748b;
+  --chip-req: #4f46e5;
+  --on-chip: #ffffff;
+  --primary: #2563eb;
+  --warn: #dc2626;
+  --on-warn: #ffffff;
+  --pending-bg: #fff4df;
+  --tag-warn-text: #8a5300;
+  --inprogress: #d97706;
+  --done: #16a34a;
+  --ok-bg: #ecfdf5;
+  --ok-text: #047857;
+  --info-bg: #eff6ff;
+  --info-text: #1d4ed8;
+  --flag-text: #b45309; /* 「已停放」标记的文字色：沿用产品「开发中」的琥珀色相，加深到白底 5:1 */
+  /* 演示页可调参数：accent 用于文字与描边，accent-fill 用于实底控件（白字对比达标） */
+  --accent: var(--primary);
+  --accent-fill: #2563eb;
+  --font-body: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --fs-caption: 12px;
+  --fs-small: 13px;
+  --fs-body: 14px;
+  --fs-title: 16px;
+  --fs-h2: 20px;
+  --fs-h1: 24px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --motion-fast: 100ms;     /* 按压、悬停 */
+  --motion-base: 150ms;     /* 状态确认 */
+  --motion-enter: 240ms;    /* 进入中的界面：确认框、抽屉、结果提示 */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e131b;
+    --panel: #161d29;
+    --text: #e5eaf3;
+    --muted: #8b98ad;
+    --border: #263041;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+    --submitted: #94a3b8;
+    --chip-req: #818cf8;
+    --on-chip: #141a2a;
+    --primary: #3b82f6;
+    --warn: #f87171;
+    --on-warn: #1a0f0a;
+    --pending-bg: #352d21;
+    --tag-warn-text: #fbbf24;
+    --inprogress: #fbbf24;
+    --done: #4ade80;
+    --ok-bg: #052e1c;
+    --ok-text: #6ee7b7;
+    --info-bg: #0b1d3a;
+    --info-text: #93c5fd;
+    --flag-text: #fbbf24;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font: var(--fs-body)/1.55 var(--font-body);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+button, select { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--font-mono); font-size: var(--fs-caption); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- 页头与控制条 ---------- */
+.topbar {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  background: var(--panel); border-bottom: 1px solid var(--border);
+}
+.eyebrow { margin: 0; font-size: var(--fs-caption); letter-spacing: 0.02em; color: var(--muted); }
+h1 { margin: var(--space-1) 0 0; font-size: var(--fs-h1); line-height: 1.2; letter-spacing: -0.01em; font-weight: 600; }
+.controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4); }
+.control { display: grid; gap: var(--space-1); }
+.control > span { font-size: var(--fs-caption); letter-spacing: 0.02em; color: var(--muted); }
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--panel); }
+.segmented label { display: inline-flex; }
+.segmented input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.segmented span { display: inline-block; padding: 6px 12px; font-size: var(--fs-small); cursor: pointer; border-right: 1px solid var(--border); }
+.segmented label:last-child span { border-right: 0; }
+.segmented input:checked + span { background: var(--accent-fill); color: #fff; }
+.segmented input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: -2px; }
+select {
+  padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); min-width: 260px; max-width: 100%;
+}
+select#reason { min-width: 0; }
+.btn {
+  appearance: none; border: 1px solid var(--border); background: var(--panel); color: var(--text);
+  border-radius: 8px; padding: 7px 14px; font-size: var(--fs-small); font-weight: 550; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.btn:hover { border-color: var(--muted); filter: brightness(1.04); }
+.btn.danger { background: var(--warn); border-color: var(--warn); color: var(--on-warn); }
+.btn.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn:focus-visible, .icon-btn:focus-visible, .card-open:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.icon-btn { border: 0; background: transparent; padding: 4px; border-radius: var(--radius-sm); cursor: pointer; display: inline-flex; color: var(--muted); }
+.icon-btn:hover { background: rgba(127, 140, 170, 0.15); color: var(--text); }
+
+/* ---------- 主体布局 ---------- */
+.layout {
+  flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--space-5);
+  padding: var(--space-5); align-items: start;
+}
+.stage-wrap { display: grid; gap: var(--space-3); min-width: 0; }
+.stage-title { margin: 0; font-size: var(--fs-h2); line-height: 1.3; font-weight: 600; }
+.stage {
+  position: relative; min-height: 520px; background: var(--bg);
+  border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden;
+  display: flex; flex-direction: column; /* 让下面的 board-body 撑满舞台：遮罩和对话框以它为定位基准，才能用上整个舞台的高度 */
+}
+.readout {
+  margin: 0; padding: var(--space-3) var(--space-4); background: var(--panel);
+  border: 1px solid var(--border); border-radius: var(--radius); font-size: var(--fs-body);
+}
+.readout dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px var(--space-3); }
+.readout dt { color: var(--muted); }
+.readout dd { margin: 0; }
+.readout-actions { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px dashed var(--border); }
+.side { display: grid; gap: var(--space-4); min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-4); }
+.panel h2 { margin: 0 0 var(--space-3); font-size: var(--fs-title); font-weight: 600; }
+.panel p { margin: 0 0 var(--space-3); font-size: var(--fs-body); color: var(--muted); }
+/* 面板里的规则清单：把整段说明拆成能一眼扫过的几条 */
+.panel ul.rules { margin: 0 0 var(--space-3); padding-left: 18px; font-size: var(--fs-body); color: var(--muted); line-height: 1.55; }
+.panel ul.rules li { margin-bottom: 2px; }
+/* 「复制工作区路径」的反馈写在对话框里（产品里是一条短提示；演示页不让提示盖住对话框） */
+.copy-state { margin: var(--space-2) 0 0; min-height: 1.5em; font-size: var(--fs-body); color: var(--muted); }
+
+/* ---------- 三类检查与执行的次序（合并规则）：读数下方一行四格 ---------- */
+.steps-wrap { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px dashed var(--border); }
+.steps-title { margin: 0 0 var(--space-2); font-size: var(--fs-small); color: var(--muted); }
+.steps-before { margin: 0; font-size: var(--fs-small); color: var(--muted); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.steps li { min-width: 0; padding: var(--space-2) 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); display: grid; gap: 2px; align-content: start; }
+.steps .num { font-family: var(--font-mono); font-size: var(--fs-caption); color: var(--muted); }
+.steps b { font-size: var(--fs-small); font-weight: 600; }
+.steps .st { font-size: var(--fs-caption); color: var(--muted); overflow-wrap: anywhere; }
+.steps li.pass { border-color: var(--done); background: var(--ok-bg); }
+.steps li.pass .st { color: var(--ok-text); font-weight: 600; }
+.steps li.fail { border-color: var(--warn); }
+.steps li.fail .st { color: var(--warn); font-weight: 600; }
+.steps li.skip { border-style: dashed; }
+.steps li.run { border-color: var(--primary); background: var(--info-bg); }
+.steps li.run .st { color: var(--info-text); }
+
+/* ---------- 模拟的 Status Board 需求页（节选） ---------- */
+.board-bar {
+  display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; flex: none;
+  padding: var(--space-3) var(--space-4); background: var(--panel); border-bottom: 1px solid var(--border);
+}
+.view-tab { font-weight: 600; padding: 4px 10px; border-radius: var(--radius-sm); background: var(--accent-fill); color: #fff; font-size: var(--fs-small); }
+.filter-chip {
+  display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-small); color: var(--muted);
+  border: 1px solid var(--border); border-radius: 99px; padding: 3px 10px; background: var(--panel);
+}
+.filter-chip.active { color: var(--text); border-color: var(--text); }
+.filter-count { font-size: var(--fs-caption); }
+.board-body { position: relative; padding: var(--space-4); min-height: 440px; flex: 1 1 auto; }
+.req-list { display: grid; gap: var(--space-2); max-width: 620px; }
+.req-row {
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 10px 12px; max-width: 620px;
+}
+.card-top { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; flex-wrap: wrap; }
+/* 产品里这两个标签是 10px / 11px；演示页提到 12px 以满足最小字号 */
+.chip { font-size: var(--fs-caption); font-weight: 700; letter-spacing: 0.06em; color: var(--on-chip); border-radius: 5px; padding: 1px 6px; background: var(--chip-req); }
+.cid { font-family: var(--font-mono); font-size: var(--fs-caption); color: var(--muted); }
+.row-acts { margin-left: auto; display: flex; gap: 4px; }
+.row-acts .icon-btn, .row-acts .icon-btn:disabled { min-width: 26px; min-height: 24px; justify-content: center; }
+.card-open {
+  border: 0; background: transparent; padding: 3px 0; min-height: 26px; text-align: left; cursor: pointer; color: var(--text);
+  font-weight: 600; font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px;
+}
+.card-open:hover { text-decoration: underline; }
+.card-meta { font-size: var(--fs-caption); color: var(--muted); }
+/* 卡片上的「已停放」「删除中」标记：沿用产品 .flag 的描边胶囊。产品里是 11px，演示页提到 12px */
+.flag {
+  font-size: var(--fs-caption); font-weight: 600; color: var(--flag-text);
+  border: 1px solid currentColor; border-radius: 99px; padding: 0 7px; line-height: 18px; flex: none;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.flag.info { color: var(--info-text); background: var(--info-bg); }
+.req-empty { max-width: 620px; padding: var(--space-5); text-align: center; color: var(--muted); background: var(--panel); border: 1px dashed var(--border); border-radius: var(--radius); }
+
+/* 详情抽屉（节选）：卡片标题打开，带第二个删除入口 */
+.drawer {
+  position: absolute; top: 0; right: 0; bottom: 0; width: min(340px, 86%);
+  background: var(--panel); border-left: 1px solid var(--border); box-shadow: -8px 0 30px rgba(10, 16, 26, 0.25);
+  display: flex; flex-direction: column; z-index: 5;
+}
+.drawer-head { padding: var(--space-4) 18px var(--space-3); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: var(--space-2); }
+.drawer-head h3 { margin: 0; font-size: var(--fs-title); font-weight: 600; flex: 1; min-width: 0; }
+.drawer-body { padding: var(--space-4) 18px; }
+.drawer-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-3); }
+
+/* 确认框与「无法删除」对话框（沿用产品 .modal-wrap / .modal / .confirm-* 口径）。
+   对话框锚定在操作区下方而不是正中：卡片（删除入口、「已停放」标记）留在上方不被遮挡，两样能同时看到 */
+.modal-wrap { position: absolute; inset: 0; background: rgba(10, 16, 26, 0.4); z-index: 10; display: grid; place-items: end center; padding: var(--space-4); }
+.modal {
+  width: min(480px, 100%); background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: var(--shadow); padding: 16px 18px 18px;
+}
+.confirm-title { font-size: 15px; font-weight: 600; margin: 0; }
+.confirm-message { margin: var(--space-2) 0 0; font-size: var(--fs-body); color: var(--muted); line-height: 1.7; }
+.modal-foot { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
+/* REQ-20261126-005 的界面：确认框的工作区说明行；「无法删除」对话框的工作区路径与 Git 原文 */
+.confirm-worktree { margin-top: var(--space-2); font-size: var(--fs-body); color: var(--muted); line-height: 1.7; }
+.confirm-worktree-path { color: var(--text); font-family: var(--font-mono); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.confirm-blocked-path {
+  margin-top: var(--space-2); padding: var(--space-2) 10px; font-family: var(--font-mono); font-size: var(--fs-small); color: var(--text);
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow-wrap: anywhere;
+}
+.confirm-blocked-detail { margin-top: 6px; font-size: var(--fs-body); color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; font-family: var(--font-mono); }
+
+/* 结果提示：单行沿用产品胶囊；带清单时改为多行卡片，被拒绝时为红色错误样式 */
+.toast {
+  position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%);
+  width: max-content; /* 绝对定位的提示默认只能用到一半宽度；按内容撑开，超出才按 max-width 折行 */
+  background: var(--text); color: var(--bg); z-index: 8;
+  max-width: min(760px, 92%); font-size: var(--fs-small); line-height: 1.5;
+  display: grid; gap: 2px; padding: 9px 20px; border-radius: 99px;
+}
+.toast.list { border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4); gap: 3px; }
+.toast.err { background: var(--warn); color: var(--on-warn); }
+.toast-head { display: flex; align-items: flex-start; gap: 8px; font-weight: 550; }
+.toast-head .icon { margin-top: 3px; }
+.toast-label { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-weight: 550; }
+.toast-label:first-child { margin-top: 0; }
+.toast-path { font-family: var(--font-mono); font-size: var(--fs-caption); overflow-wrap: anywhere; padding-left: 24px; }
+.toast-path .note { font-family: var(--font-body); }
+.toast-path.reminder { padding-left: 24px; font-family: var(--font-body); }
+
+/* ---------- 右侧：后台事实（看板目录里的文件 / 条目的工作区）与终端对照 ---------- */
+.files { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.files li { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); }
+.files .path { font-family: var(--font-mono); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.files li.gone .path { text-decoration: line-through; color: var(--muted); }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag { font-size: var(--fs-caption); letter-spacing: 0.01em; border: 1px solid var(--border); border-radius: 99px; padding: 0 8px; line-height: 18px; color: var(--muted); background: var(--panel); }
+.tag.keep { border-color: currentColor; }
+.tag.check { border-color: currentColor; border-style: dashed; }
+.tag.gone { background: var(--text); border-color: var(--text); color: var(--bg); }
+.tag.warn { color: var(--tag-warn-text); border-color: currentColor; background: var(--pending-bg); }
+.tag.bad { color: var(--warn); border-color: currentColor; font-weight: 600; }
+.tag.restored { color: var(--flag-text); border-color: currentColor; font-weight: 600; }
+.tag.pass { color: var(--ok-text); border-color: currentColor; background: var(--ok-bg); font-weight: 600; }
+.tag.info { color: var(--info-text); border-color: currentColor; background: var(--info-bg); }
+/* 条目的工作区面板：行样式沿用上面的文件清单；sub 是条目下的说明行 */
+.files .sub { font-size: var(--fs-caption); color: var(--muted); overflow-wrap: anywhere; }
+.files .sub code { font-family: var(--font-mono); }
+.cli {
+  margin: 0; padding: var(--space-3); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  font-family: var(--font-mono); font-size: var(--fs-body); line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.legend { margin: var(--space-3) 0 0; padding-left: 18px; font-size: var(--fs-body); color: var(--muted); }
+.legend li { margin-bottom: 2px; }
+footer { padding: var(--space-3) var(--space-5) var(--space-5); font-size: var(--fs-body); color: var(--muted); }
+footer p { margin: 0; max-width: 72ch; }
+
+@media (max-width: 960px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .stage { min-height: 680px; } /* 窄屏下卡片会折行变高，加上英文确认框的高度，舞台要够高，对话框才不会压到卡片 */
+}
+@media (max-width: 520px) {
+  .topbar, .layout, footer { padding-left: var(--space-4); padding-right: var(--space-4); }
+  select { min-width: 0; width: 100%; }
+  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .toast { max-width: 96%; }
+  .toast-path { padding-left: 0; }
+  /* 窄屏下详情抽屉几乎盖满整个列表（产品里也是如此）。被盖住的卡片看不见，这里让它不参与测量，
+     免得卡片的文字被算成叠在抽屉下面；抽屉关掉后卡片原样回来 */
+  .board-body:has(.drawer:not([hidden])) .req-list { visibility: hidden; }
+}
+/* ---------- 动效：只用于进入、离开和等待，不做装饰 ---------- */
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rise-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes slide-in { from { transform: translateX(16px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* 收起：淡出 150ms 后再隐藏 */
+@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes sink-out { from { opacity: 1; transform: translate(-50%, 0); } to { opacity: 0; transform: translate(-50%, 6px); } }
+@keyframes slide-out { from { transform: translateX(0); opacity: 1; } to { transform: translateX(16px); opacity: 0; } }
+.leaving { animation: fade-out var(--motion-base) var(--ease-standard) both !important; pointer-events: none; }
+.toast.leaving { animation-name: sink-out !important; }
+.drawer.leaving { animation-name: slide-out !important; }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn, .segmented span, .icon-btn { transition: background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard); }
+.modal-wrap:not([hidden]) { animation: fade-in var(--motion-enter) var(--ease-standard) both; }
+.modal-wrap:not([hidden]) .modal { animation: dialog-in var(--motion-enter) var(--ease-standard) both; }
+.drawer:not([hidden]) { animation: slide-in var(--motion-enter) var(--ease-standard) both; }
+.toast:not([hidden]) { animation: rise-in var(--motion-enter) var(--ease-standard) both; }
+.req-row { transition: transform 60ms ease; }
+.req-row:hover { transform: translateY(-1px); }
+.sending { display: inline-flex; align-items: center; gap: 6px; }
+.sending::before { content: ""; width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 600ms linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .drawer:not([hidden]), .modal-wrap:not([hidden]) .modal, .toast:not([hidden]) { animation-name: fade-in; }
+  .toast.leaving, .drawer.leaving { animation-name: fade-out !important; }
+  .sending::before { animation: none; border-top-color: var(--text); }
+}
+</style>
+</head>
+<body>
+<header class="topbar" data-od-id="topbar">
+  <div>
+    <p class="eyebrow">BUG-20261124-002 · 交互演示（示例数据）</p>
+    <h1 data-i18n="pageTitle">看板删除的确认说明与结果提示</h1>
+  </div>
+  <form class="controls" id="controls" aria-label="演示控制" data-i18n-aria="controlsLabel">
+    <div class="control">
+      <span id="lbl-version" data-i18n="lblVersion">版本</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="lbl-version">
+        <label><input type="radio" name="version" value="before"><span data-i18n="verBefore">修复前</span></label>
+        <label><input type="radio" name="version" value="after" checked><span data-i18n="verAfter">修复后</span></label>
+      </div>
+    </div>
+    <div class="control">
+      <span id="lbl-scenario" data-i18n="lblScenario">场景</span>
+      <select id="scenario" aria-labelledby="lbl-scenario"></select>
+    </div>
+    <div class="control" id="reason-wrap" hidden>
+      <span id="lbl-reason" data-i18n="lblReason">工作区为什么拦下删除</span>
+      <select id="reason" aria-labelledby="lbl-reason"></select>
+    </div>
+    <div class="control">
+      <span id="lbl-lang" data-i18n="lblLang">界面语言</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="lbl-lang">
+        <label><input type="radio" name="lang" value="zh" checked><span data-i18n="langZh">中文</span></label>
+        <label><input type="radio" name="lang" value="en"><span data-i18n="langEn">EN</span></label>
+      </div>
+    </div>
+    <div class="control">
+      <span class="visually-hidden" data-i18n="lblReset">重新演示</span>
+      <button type="button" class="btn" id="reset" data-i18n="reset">重新演示</button>
+    </div>
+  </form>
+</header>
+
+<main class="layout">
+  <section class="stage-wrap" aria-labelledby="stage-title" data-od-id="stage">
+    <h2 class="stage-title" id="stage-title" data-i18n="stageTitle">操作区：点卡片上的删除图标开始</h2>
+    <div class="stage" id="stage">
+      <div class="board-bar">
+        <span class="view-tab" data-i18n="view">需求</span>
+        <span class="filter-chip active"><span data-i18n="lane">待接受</span><span class="filter-count" id="lane-count">1</span></span>
+      </div>
+      <div class="board-body">
+        <div class="req-list" id="req-list">
+          <article class="req-row" id="card" aria-labelledby="card-title">
+            <div class="card-top">
+              <span class="chip" data-i18n="chip">需求</span>
+              <span class="cid">REQ-20261001-001</span>
+              <span class="flag" id="wt-flag" hidden>已停放 · 分析完成，等待开发复用</span>
+              <span class="flag info" id="busy-flag" data-delete-busy hidden>删除中</span>
+              <span class="row-acts">
+                <button type="button" class="icon-btn" disabled data-i18n-aria="accept" data-i18n-title="demoOnly"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5"/></svg></button>
+                <button type="button" class="icon-btn" disabled data-i18n-aria="edit" data-i18n-title="demoOnly"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13h10M4 10.5l6.3-6.3a1.2 1.2 0 0 1 1.7 0l.3.3a1.2 1.2 0 0 1 0 1.7L6 12.5l-2.6.6z"/></svg></button>
+                <button type="button" class="icon-btn" id="row-delete" data-i18n-aria="del" data-i18n-title="delTitle"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6.5 2.5h3M4 4.5l.7 9a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9l.7-9M6.7 7v5M9.3 7v5"/></svg></button>
+              </span>
+            </div>
+            <button type="button" class="card-open" id="card-open"><span id="card-title">删除测试文件样本</span><span class="muted" data-i18n="openDetail">打开详情</span></button>
+            <div class="card-meta" id="card-meta" data-i18n="meta">AI 分析阶段写过以单号命名的测试文件</div>
+          </article>
+        </div>
+        <p class="req-empty" id="req-empty" hidden data-i18n="empty">待接受栏没有条目</p>
+
+        <aside class="drawer" id="drawer" hidden aria-labelledby="drawer-title">
+          <div class="drawer-head">
+            <span class="chip" data-i18n="chip">需求</span>
+            <span class="cid">REQ-20261001-001</span>
+            <h3 id="drawer-title">删除测试文件样本</h3>
+            <button type="button" class="icon-btn" id="drawer-close" data-i18n-aria="close"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+          </div>
+          <div class="drawer-body">
+            <div class="drawer-actions">
+              <button type="button" class="btn" disabled data-i18n-title="demoOnly"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13h10M4 10.5l6.3-6.3a1.2 1.2 0 0 1 1.7 0l.3.3a1.2 1.2 0 0 1 0 1.7L6 12.5l-2.6.6z"/></svg><span data-i18n="modify">修改</span></button>
+              <button type="button" class="btn danger" id="drawer-delete" data-i18n-aria="del" data-i18n-title="delTitle"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6.5 2.5h3M4 4.5l.7 9a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9l.7-9M6.7 7v5M9.3 7v5"/></svg><span data-i18n="drawerDelete">删除</span></button>
+            </div>
+            <p class="card-meta" data-i18n="drawerNote">详情里的「删除」和卡片上的删除图标走同一个流程。</p>
+          </div>
+        </aside>
+
+        <div class="modal-wrap" id="confirm" hidden>
+          <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+            <h3 class="confirm-title" id="confirm-title">删除 REQ-20261001-001？</h3>
+            <p class="confirm-message" id="confirm-message"></p>
+            <div class="confirm-worktree" id="confirm-worktree" data-confirm-worktree hidden></div>
+            <div class="modal-foot">
+              <button type="button" class="btn" id="confirm-cancel" data-i18n="cancel">取消</button>
+              <button type="button" class="btn danger" id="confirm-ok" data-i18n="confirm">删除</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-wrap" id="blocked" hidden>
+          <div class="modal" role="dialog" aria-modal="true" aria-labelledby="blocked-title" aria-describedby="blocked-reason blocked-guide" data-delete-blocked>
+            <h3 class="confirm-title" id="blocked-title"></h3>
+            <div class="confirm-message" id="blocked-reason" data-block-reason></div>
+            <div class="confirm-blocked-detail" id="blocked-detail"></div>
+            <div class="confirm-blocked-path" id="blocked-path" data-block-path></div>
+            <p class="confirm-message" id="blocked-guide"></p>
+            <div class="modal-foot">
+              <button type="button" class="btn" id="blocked-copy" data-i18n="copyPath">复制工作区路径</button>
+              <button type="button" class="btn" id="blocked-close" data-i18n="close">关闭</button>
+            </div>
+            <p class="copy-state" id="blocked-copy-state" role="status"></p>
+          </div>
+        </div>
+
+        <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+      </div>
+    </div>
+    <div class="readout" data-od-id="readout">
+      <dl>
+        <dt data-i18n="roState">当前状态</dt><dd id="ro-state" aria-live="polite">—</dd>
+        <dt data-i18n="roItem">条目</dt><dd id="ro-item">—</dd>
+        <dt data-i18n="roRequests">删除请求</dt><dd id="ro-requests">0 次</dd>
+        <dt data-i18n="roToast">结果提示停留</dt><dd id="ro-toast">—</dd>
+      </dl>
+      <div class="steps-wrap" id="steps-wrap" data-od-id="steps">
+        <p class="steps-title" id="steps-title" data-i18n="stepsTitle">三类检查与执行的次序</p>
+        <p class="steps-before" id="steps-before" data-i18n="stepsBefore" hidden>修复前：不做工作区核对，也不做测试文件删除前检查，删除直接完成。</p>
+        <ol class="steps" id="steps" aria-labelledby="steps-title"></ol>
+      </div>
+      <div class="readout-actions" id="retry-wrap" hidden>
+        <button type="button" class="btn primary" id="retry"></button>
+      </div>
+    </div>
+  </section>
+
+  <aside class="side" aria-label="演示说明与对照" data-i18n-aria="sideLabel">
+    <section class="panel" aria-labelledby="files-title" data-od-id="files">
+      <h2 id="files-title" data-i18n="filesTitle">看板目录里的文件</h2>
+      <p data-i18n="filesNote">删除前后的对比：「已删除」是随条目一起删掉的文件；「已恢复」是删过又按原内容放回的文件。被阻止或删除失败时，条目和其余文件都留在原处。</p>
+      <ul class="files" id="files"></ul>
+    </section>
+    <section class="panel" aria-labelledby="wt-title" id="worktree" hidden data-od-id="worktree">
+      <h2 id="wt-title" data-i18n="wtTitle">条目的工作区</h2>
+      <p data-i18n="wtNote">AI 分析在条目自己的独立工作区里进行，分析写的测试文件只在工作区里。</p>
+      <ul class="rules">
+        <li data-i18n="wtRule1">干净、没有未合回的提交：删除条目时一并清理。</li>
+        <li data-i18n="wtRule2">有未提交改动，或有未合回的独有提交：阻止删除。</li>
+        <li data-i18n="wtRule3">Git 拒绝清理，或工作区目录无效：阻止删除。</li>
+      </ul>
+      <p data-i18n="wtNote2">本单管的是它和测试文件删除前检查合在一条流程里怎么排。</p>
+      <ul class="files" id="wt-files"></ul>
+    </section>
+    <section class="panel" aria-labelledby="cli-title" data-od-id="cli">
+      <h2 id="cli-title" data-i18n="cliTitle">终端对照：atb delete 的输出</h2>
+      <p data-i18n="cliNote">同一次删除在终端里的输出（终端输出不随界面语言切换）。看板「命令」页签执行的就是这条命令。</p>
+      <pre class="cli" id="cli"></pre>
+      <ul class="legend">
+        <li data-i18n="tip1">点卡片上的删除图标或详情里的「删除」会先弹确认框；点「取消」不会发出删除请求。</li>
+        <li data-i18n="tip2">切换「修复前 / 修复后」对比现象与期望；切换场景、语言会重新开始。</li>
+        <li data-i18n="tip3">条目、文件路径和提交号都是演示用的示例数据。</li>
+      </ul>
+    </section>
+  </aside>
+</main>
+<footer data-od-id="footer">
+  <p data-i18n="footNote">界面样式取自 Status Board 现有主题，随系统切换深浅色。</p>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  var ITEM_ID = 'REQ-20261001-001', COMMIT = '7c3a91e', TARGET = 'dev';
+  // 示例数据：kind = dedicated 专属测试文件 / exclusive 登记为独占的夹具 / idOnly 文件名带单号但未登记 /
+  // shared 共享测试文件 / other 他人单号；orphan = 修复前删除后会留成孤儿的文件
+  var FILES = {
+    test: { path: 'scripts/tests/bin/agent/sample-req-20261001-001.test.mjs', kind: 'dedicated', git: 'committed', orphan: true },
+    second: { path: 'scripts/tests/bin/agent/second-req-20261001-001.test.mjs', kind: 'dedicated', git: 'committed', orphan: true },
+    fixture: { path: 'scripts/tests/lib/sample-req-20261001-001.fixture.mjs', kind: 'exclusive', git: 'committed', orphan: true },
+    untracked: { path: 'scripts/tests/bin/agent/demo-req-20261001-001.test.mjs', kind: 'dedicated', git: 'untracked', orphan: true },
+    idFixture: { path: 'scripts/tests/lib/helper-req-20261001-001.mjs', kind: 'idOnly', git: 'committed', orphan: true },
+    shared: { path: 'scripts/tests/ui/requirements/shared.test.mjs', kind: 'shared', git: 'committed', orphan: false },
+    other: { path: 'scripts/tests/bin/agent/other-req-20261001-002.test.mjs', kind: 'other', git: 'committed', orphan: false }
+  };
+  // 条目的工作区（示例数据）：AI 分析在独立工作区里进行，分析写的测试文件只在工作区里，不在看板目录
+  var WORKTREE = {
+    path: '/path/to/agent-team-board-worktrees/' + ITEM_ID,
+    branch: 'atb/' + ITEM_ID,
+    bookmark: 'atb/parked/' + ITEM_ID,
+    record: 'agent-team-board/runtime/workspaces/' + ITEM_ID + '.json'
+  };
+  // Git 拒绝清理时带回的原文（示例数据）
+  var GIT_ERROR = "fatal: could not lock worktree path '" + WORKTREE.path + "': File exists";
+  // 场景：own = 拟清理文件（专属测试文件 + 独占夹具）；manual = 需人工检查的文件；
+  // conflict = 有未提交改动的文件；fail = 删除失败的文件；unrestored = 恢复也失败的文件；
+  // worktree = clean（干净，没有未合回的提交）/ blocked（有未交付内容或清理受阻，原因见 state.reason）
+  var SCENARIOS = {
+    none: { files: ['other'], own: [], manual: [], conflict: [], fail: [], unrestored: [] },
+    deleted: { files: ['test', 'second', 'fixture', 'other'], own: ['test', 'second', 'fixture'], manual: [], conflict: [], fail: [], unrestored: [] },
+    manual: { files: ['test', 'idFixture', 'shared', 'other'], own: ['test'], manual: ['idFixture', 'shared'], conflict: [], fail: [], unrestored: [] },
+    blocked: { files: ['untracked', 'test', 'other'], own: ['untracked', 'test'], manual: [], conflict: ['untracked'], fail: [], unrestored: [] },
+    restored: { files: ['test', 'second', 'other'], own: ['test', 'second'], manual: [], conflict: [], fail: ['second'], unrestored: [] },
+    unrestored: { files: ['test', 'second', 'other'], own: ['test', 'second'], manual: [], conflict: [], fail: ['second'], unrestored: ['test'] },
+    error: { files: ['test', 'other'], own: ['test'], manual: [], conflict: [], fail: [], unrestored: [], requestFails: true },
+    wtClean: { files: ['test', 'second', 'fixture', 'idFixture', 'other'], own: ['test', 'second', 'fixture'], manual: ['idFixture'], conflict: [], fail: [], unrestored: [], worktree: 'clean' },
+    wtBlocked: { worktree: 'blocked' },
+    wtFailed: { files: ['test', 'second', 'other'], own: ['test', 'second'], manual: [], conflict: [], fail: ['second'], unrestored: [], worktree: 'clean' }
+  };
+  var SCENARIO_ORDER = ['none', 'deleted', 'manual', 'blocked', 'restored', 'unrestored', 'error', 'wtClean', 'wtBlocked', 'wtFailed'];
+  // 工作区拦下删除的原因（REQ-20261126-005 的四种）。Git 拒绝清理发生在「执行」的第一步，那时测试文件
+  // 删除前检查已经通过，所以这种原因下看板目录里不能有未提交的测试文件。
+  var REASONS = ['unique', 'dirty', 'invalid', 'git'];
+  var DWELL_PLAIN = 3200, DWELL_LIST = 8000, REQUEST_MS = 600;
+  var ICON_CHECK = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5"/></svg>';
+  var ICON_ALERT = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5l6 11H2z"/><path d="M8 6.5v3.2M8 11.6v.4"/></svg>';
+  var ICON_RETRY = '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5V5h-2.5"/></svg>';
+
+  var I18N = {
+    zh: {
+      pageTitle: '看板删除的确认说明与结果提示', controlsLabel: '演示控制',
+      lblVersion: '版本', verBefore: '修复前', verAfter: '修复后', lblScenario: '场景', lblReason: '工作区为什么拦下删除', lblLang: '界面语言', langZh: '中文', langEn: 'EN', lblReset: '重新演示', reset: '重新演示',
+      scNone: '没有测试文件', scDeleted: '同步删除成功（3 个文件）', scManual: '有需人工检查的产物', scBlocked: '有未提交改动，删除被阻止',
+      scRestored: '删除失败，已恢复本次删除的文件', scUnrestored: '删除失败，有文件未能恢复', scError: '删除请求失败（接口报错）',
+      scWtClean: '带干净的工作区：一并清理工作区，并同步删除测试文件',
+      scWtBlocked: '工作区有未交付内容：阻止删除，现场原样',
+      scWtFailed: '工作区已清理后测试文件删除失败：重试按没有工作区的条目删除',
+      rUnique: '有未合回的分析产出（独有提交）', rDirty: '有未提交改动', rInvalid: '工作区目录无效', rGit: 'Git 拒绝清理',
+      wtFlag: '已停放 · 分析完成，等待开发复用', wtFlagTitle: '已停放：分析完成，等待开发复用；工作区路径：' + WORKTREE.path, busyFlag: '删除中',
+      wtTitle: '条目的工作区',
+      wtNote: 'AI 分析在条目自己的独立工作区里进行，分析写的测试文件只在工作区里。工作区怎么处理由 REQ-20261126-005 规定：',
+      wtRule1: '干净、没有未合回的提交：删除条目时一并清理。',
+      wtRule2: '有未提交改动，或有未合回的独有提交：阻止删除。',
+      wtRule3: 'Git 拒绝清理，或工作区目录无效：阻止删除。',
+      wtNote2: '本单管的是它和测试文件删除前检查合在一条流程里怎么排（见操作区下方的次序）。卡片上的「已停放」标记是产品现有行为。',
+      wtDir: '工作区目录', wtBranch: '工作分支', wtBookmark: '书签分支', wtRecord: '工作区记录 · 本地文件，不进 git',
+      tCleaned: '已清理', tLeft: '遗留：条目已删，工作区还在', tKeptBlock: '原样保留 · 删除被阻止', tKeptGit: '原样保留 · Git 拒绝清理',
+      tKeptLater: '原样保留 · 还没到清理这一步', tCleanedKeep: '已清理 · 不恢复',
+      wNowClean: '现状：干净，没有未合回的提交', wNowUnique: '现状：有未合回的分析产出', wNowDirty: '现状：有未提交改动', wNowInvalid: '现状：目录无效',
+      wNowGit: '现状：干净，Git 故障待排除', wNowHandled: '现状：已处理，现在干净',
+      wSubClean: '没有未提交改动，工作分支和书签分支都没有未合回 dev 的提交',
+      wSubUnique: '分析写的测试文件停在书签分支上，还没有合回 dev',
+      wSubDirty: '工作区里有没提交的改动（含未跟踪文件）',
+      wSubInvalid: '.git 指针文件不在，这个目录已经不是有效的工作区',
+      wSubGit: '没有未提交改动，也没有未合回的提交；但 Git 拒绝了清理',
+      wSubHandled: '人工已处理：现在干净，也没有未合回的提交',
+      wSubNone: '上一次删除时已清理（里面没有未交付内容，所以不恢复）；这次按没有工作区的条目删除',
+      wSubBookmark: '分析产出作为独有提交停在这条分支上',
+      view: '需求', lane: '待接受', chip: '需求', meta: 'AI 分析阶段写过以单号命名的测试文件',
+      metaWt: 'AI 分析在独立工作区里做过，条目带停放的工作区',
+      metaWtGone: 'AI 分析在独立工作区里做过；工作区已清理，条目现在没有工作区', openDetail: '打开详情',
+      accept: '接受 REQ-20261001-001', edit: '编辑 REQ-20261001-001 标题与描述', del: '删除 REQ-20261001-001',
+      delTitle: '删除（仅待接受，移除整个条目目录且不可恢复）', demoOnly: '本演示只演示删除流程', close: '关闭',
+      modify: '修改', drawerDelete: '删除', drawerNote: '详情里的「删除」和卡片上的删除图标走同一个流程。',
+      confirmTitle: '删除 REQ-20261001-001？',
+      msgBefore: '「删除测试文件样本」仍在待接受阶段；删除将移除整个条目目录（含全部文档），看板层面不可恢复，并将同步产生一条 git 提交留痕。',
+      msgAfter: '「删除测试文件样本」仍在待接受阶段；删除将移除整个条目目录（含全部文档）和本条目专属且已提交的测试文件，看板层面不可恢复，并将同步产生一条 git 提交留痕。专属测试文件有未提交改动时，删除会被阻止。',
+      confirmWt: '该条目有关联的独立工作区，删除时将一并清理：',
+      cancel: '取消', confirm: '删除', empty: '待接受栏没有条目',
+      deletedHead: '✓ 已删除 REQ-20261001-001（提交 ' + COMMIT + '）',
+      deletedHeadWt: '✓ 已删除 REQ-20261001-001，已清理关联工作区（提交 ' + COMMIT + '）',
+      removedLabel: function (n) { return '同步删除 ' + n + ' 个测试文件：'; },
+      manualLabel: '未自动删除，请人工检查：', noteId: '（文件名带单号，但不是专属测试文件，也未登记为独占）',
+      noteShared: '（共享测试文件，登记过本单用例）', reminder: '不带单号也未登记为独占的夹具，系统无法识别，请人工检查',
+      blockedHead: '未删除 REQ-20261001-001：测试文件有未提交改动，请先提交或还原后重试', noteUntracked: '（未跟踪）',
+      restoredHead: '未删除 REQ-20261001-001：测试文件删除失败，已恢复本次删除的文件，条目保持不变',
+      unrestoredHead: '未删除 REQ-20261001-001：测试文件删除失败，条目保持不变，但有已删除的文件未能恢复，请按 Git 记录手动还原',
+      failLine: function (p) { return '删除失败：' + p + '（EACCES）'; }, unrestoredLine: function (p) { return '未能恢复：' + p; },
+      requestError: '删除暂不可用',
+      blockedTitle: '无法删除 REQ-20261001-001',
+      brUnique: '工作区里有尚未合入目标分支的独有提交（书签分支可能存有尚未采纳的分析产出）',
+      brDirty: '工作区里有未提交改动（含未跟踪文件），暂时无法删除',
+      brInvalid: '工作区目录无效（不是有效的 git 工作区）',
+      brGit: 'Git 清理工作区失败',
+      brGuide: '条目与工作区均已保留，处理后可回到原入口重新删除。',
+      copyPath: '复制工作区路径', copied: '已复制工作区路径', copyFail: '复制失败，请手动复制',
+      roState: '当前状态', roItem: '条目', roRequests: '删除请求', roToast: '结果提示停留',
+      stIdle: '空闲，等待点删除', stConfirm: '确认框已打开，尚未发送请求', stSending: '删除请求进行中',
+      stDeleted: '条目已删除',
+      stWtCleaned: '条目已删除，关联工作区一并清理',
+      stWtRetry: '重试成功：按没有工作区的条目删除',
+      stWtBefore: '条目已删除；工作区原样留下，没有任何提示',
+      stBlocked: '删除被阻止，条目和文件都保持原样',
+      stBlockedAfterWt: '工作区已处理；这次被测试文件删除前检查阻止，工作区原样保留',
+      stWtBlocked: '删除被工作区核对阻止：条目、测试文件和工作区都原样保留',
+      stGitBlocked: '清理工作区被 Git 拒绝：整体按未删除处理，测试文件一个都没动',
+      stRestored: '测试文件删除失败，条目保留，已删掉的文件已恢复',
+      stUnrestored: '测试文件删除失败，条目保留，有文件未能恢复',
+      stWtFailed: '测试文件删除失败，条目保留；工作区已清理，不恢复',
+      stRequestFailed: '删除请求失败，条目保留，可重试',
+      itemKept: '仍在待接受', itemGone: '已删除',
+      requests: function (n) { return n + ' 次'; },
+      toastIdle: '—', toastCountdown: function (s) { return s + ' 秒后自动消失'; }, toastGone: '已自动消失',
+      retryBlocked: '模拟处理后重试：未提交的文件已提交入库', retryFault: '模拟排除故障后重试',
+      retryWtUnique: '模拟处理完工作区后重试：已放弃未合回的分析产出', retryWtDirty: '模拟处理完工作区后重试：已丢弃未提交的改动',
+      retryWtInvalid: '模拟处理完工作区后重试：已清走无效目录', retryWtGit: '模拟排除 Git 故障后重试',
+      stageTitle: '操作区：点卡片上的删除图标开始',
+      stepsTitle: '三类检查与执行的次序',
+      stepsBefore: '修复前：不做工作区核对，也不做测试文件删除前检查，删除直接完成。',
+      st1: '既有守卫', st2: '工作区核对', st3: '测试文件删除前检查', st4: '执行',
+      sPass: '通过', sSkipWt: '没有工作区，跳过', sSkipTf: '没有拟清理文件，跳过', sPending: '未开始', sRunning: '进行中',
+      sHitWt: '命中：阻止删除，后面不再检查', sHitTf: '命中：阻止删除',
+      sNotRun: '未执行，也不报告', sNotRun2: '未执行',
+      sExecOkWt: '完成：清理工作区 → 删测试文件 → 删条目 → 提交', sExecOk: '完成：删测试文件 → 删条目 → 提交',
+      sExecGit: '清理工作区被 Git 拒绝', sExecFail: '删测试文件失败，已恢复；条目保留',
+      sUnknown: '请求失败，没有结果',
+      filesTitle: '看板目录里的文件',
+      filesNote: '删除前后的对比：「已删除」是随条目一起删掉的文件；「已恢复」是删过又按原内容放回的文件。被阻止或删除失败时，条目和其余文件都留在原处。条目带工作区、且先被工作区核对拦下时，有未提交改动的测试文件这次不会被报告。',
+      kDedicatedC: '专属测试文件 · 已提交', kDedicatedU: '专属测试文件 · 未提交（未跟踪）', kExclusive: '独占夹具 · 用例文档已登记',
+      kIdOnly: '文件名带单号 · 未登记为独占', kShared: '共享测试文件 · 登记过本单用例', kOther: '他人单号',
+      tGone: '已删除', tKeep: '保留', tCheck: '保留 · 需人工检查', tOrphan: '孤儿：条目已删，文件还在', tBlock: '阻止删除 · 有未提交改动',
+      tSilent: '保留 · 有未提交改动，但这次没有报告',
+      tFail: '删除失败 EACCES', tUnrestored: '未能恢复', tRestored: '已恢复',
+      cliTitle: '终端对照：atb delete 的输出', cliNote: '同一次删除在终端里的输出（终端输出不随界面语言切换）。看板「命令」页签执行的就是这条命令。',
+      tip1: '点卡片上的删除图标或详情里的「删除」会先弹确认框；点「取消」不会发出删除请求。',
+      tip2: '切换「修复前 / 修复后」对比现象与期望；切换场景、语言会重新开始。',
+      tip3: '条目、文件路径、Git 报错原文和提交号都是演示用的示例数据；「工作区有未交付内容」场景可以在「场景」下方切换拦下的原因。',
+      footNote: '界面样式取自 Status Board 现有主题，随系统切换深浅色。与条目工作区有关的界面——确认框的工作区说明行、「无法删除」对话框、「删除中」标注——由 REQ-20261126-005 提供，这里按合并后的口径一并演示；本单自己的改动是测试文件那部分的说明、清单和红色提示。页面布局和入口位置不变；入场动效是演示页的呈现方式，不属于本单要求。',
+      sideLabel: '演示说明与对照'
+    },
+    en: {
+      pageTitle: 'Confirm text and result toast when deleting on the board', controlsLabel: 'Demo controls',
+      lblVersion: 'Version', verBefore: 'Before fix', verAfter: 'After fix', lblScenario: 'Scenario', lblReason: 'Why the workspace blocks deletion', lblLang: 'UI language', langZh: '中文', langEn: 'EN', lblReset: 'Restart', reset: 'Restart',
+      scNone: 'No test files', scDeleted: 'Removed together (3 files)', scManual: 'Files to check manually', scBlocked: 'Uncommitted changes, deletion blocked',
+      scRestored: 'Delete failed, removed files restored', scUnrestored: 'Delete failed, some files not restored', scError: 'Delete request failed (API error)',
+      scWtClean: 'Clean workspace: removed together with the test files',
+      scWtBlocked: 'Workspace holds undelivered work: deletion blocked, nothing touched',
+      scWtFailed: 'Test-file removal fails after the workspace was cleaned: retry deletes as an item without a workspace',
+      rUnique: 'Analysis output not merged (unique commits)', rDirty: 'Uncommitted changes', rInvalid: 'Invalid workspace folder', rGit: 'Git refuses the cleanup',
+      wtFlag: 'Parked · analysis finished, waiting for development', wtFlagTitle: 'Parked: analysis finished, waiting for development; workspace path: ' + WORKTREE.path, busyFlag: 'Deleting',
+      wtTitle: "The item's workspace",
+      wtNote: "AI analysis runs in the item's own separate workspace, so the test files it wrote live only there. REQ-20261126-005 decides what happens to that workspace:",
+      wtRule1: 'Clean, with no unmerged commits: removed together with the item.',
+      wtRule2: 'Uncommitted changes, or commits not merged anywhere: deletion blocked.',
+      wtRule3: 'Git refuses the cleanup, or the folder is invalid: deletion blocked.',
+      wtNote2: 'This bug decides how that check and the test-file pre-check are ordered in one flow (see the order strip under the stage). The "Parked" badge on the card is existing product behavior.',
+      wtDir: 'Workspace folder', wtBranch: 'Work branch', wtBookmark: 'Bookmark branch', wtRecord: 'Workspace record · local file, not in git',
+      tCleaned: 'removed', tLeft: 'left behind: item deleted, workspace still here', tKeptBlock: 'kept · deletion blocked', tKeptGit: 'kept · Git refused the cleanup',
+      tKeptLater: 'kept · cleanup not reached yet', tCleanedKeep: 'removed · not restored',
+      wNowClean: 'now: clean, nothing unmerged', wNowUnique: 'now: analysis output not merged', wNowDirty: 'now: uncommitted changes', wNowInvalid: 'now: invalid folder',
+      wNowGit: 'now: clean, Git fault pending', wNowHandled: 'now: handled, clean',
+      wSubClean: 'No uncommitted changes; neither branch has commits not merged into dev',
+      wSubUnique: 'The test file written by analysis sits on the bookmark branch, not merged into dev',
+      wSubDirty: 'The workspace has uncommitted changes (including untracked files)',
+      wSubInvalid: 'The .git pointer file is gone, so the folder is no longer a valid workspace',
+      wSubGit: 'No uncommitted changes and nothing unmerged, but Git refused the cleanup',
+      wSubHandled: 'Handled by hand: now clean with nothing unmerged',
+      wSubNone: 'Removed during the previous attempt (it held no undelivered work, so it is not restored); this time the item is deleted as an item without a workspace',
+      wSubBookmark: 'The analysis output sits on this branch as commits not merged anywhere',
+      view: 'Requirements', lane: 'Pending', chip: 'REQ', meta: 'AI analysis wrote test files named after this item',
+      metaWt: 'AI analysis ran in a separate workspace; the item has a parked workspace',
+      metaWtGone: 'AI analysis ran in a separate workspace; that workspace was removed, so the item has none now', openDetail: 'Open details',
+      accept: 'Accept REQ-20261001-001', edit: 'Edit title and description of REQ-20261001-001', del: 'Delete REQ-20261001-001',
+      delTitle: 'Delete (pending only; removes the whole item directory and cannot be undone)', demoOnly: 'This demo covers the delete flow only', close: 'Close',
+      modify: 'Edit', drawerDelete: 'Delete', drawerNote: 'The Delete button here and the trash icon on the card run the same flow.',
+      confirmTitle: 'Delete REQ-20261001-001?',
+      msgBefore: '"Delete sample item" is still pending; deleting removes the whole item directory (including all documents), cannot be undone on the board, and also creates a git commit to record the deletion.',
+      msgAfter: '"Delete sample item" is still pending; deleting removes the whole item directory (including all documents) and this item\'s own committed test files, cannot be undone on the board, and also creates a git commit to record the deletion. The deletion is blocked if any of those test files has uncommitted changes.',
+      confirmWt: 'This item has an associated separate workspace; deleting the item also removes it:',
+      cancel: 'Cancel', confirm: 'Delete', empty: 'No pending items',
+      deletedHead: '✓ Deleted REQ-20261001-001 (commit ' + COMMIT + ')',
+      deletedHeadWt: '✓ Deleted REQ-20261001-001, separate workspace removed (commit ' + COMMIT + ')',
+      removedLabel: function (n) { return 'Also removed ' + n + ' test file(s):'; },
+      manualLabel: 'Not deleted automatically. Please check manually:', noteId: ' (file name contains the item number, but it is neither a dedicated test file nor listed as exclusive)',
+      noteShared: ' (shared test file with cases registered for this item)', reminder: 'Fixtures without the item number and not listed as exclusive cannot be identified automatically; please check manually',
+      blockedHead: 'Not deleted REQ-20261001-001: test files have uncommitted changes; commit or revert them first, then retry', noteUntracked: ' (untracked)',
+      restoredHead: 'Not deleted REQ-20261001-001: test files could not be deleted; the files removed in this attempt have been restored and the item is unchanged',
+      unrestoredHead: 'Not deleted REQ-20261001-001: test files could not be deleted and the item is unchanged, but some removed files could not be restored; restore them from git',
+      failLine: function (p) { return 'Delete failed: ' + p + ' (EACCES)'; }, unrestoredLine: function (p) { return 'Could not be restored: ' + p; },
+      requestError: 'Delete temporarily unavailable',
+      blockedTitle: 'Cannot delete REQ-20261001-001',
+      brUnique: 'The workspace has commits not yet merged into the target branch (the bookmark branch may hold analysis output that was not adopted)',
+      brDirty: 'The workspace has uncommitted changes (including untracked files)',
+      brInvalid: 'The workspace folder is not a valid git workspace',
+      brGit: 'Git failed to clean up the workspace',
+      brGuide: 'The item and the separate workspace are all kept; after handling it, delete again from the original entry.',
+      copyPath: 'Copy workspace path', copied: 'Workspace path copied', copyFail: 'Copy failed; please copy manually',
+      roState: 'State', roItem: 'Item', roRequests: 'Delete requests', roToast: 'Result toast',
+      stIdle: 'Idle, waiting for Delete', stConfirm: 'Confirm dialog open, no request sent yet', stSending: 'Delete request in flight',
+      stDeleted: 'Item deleted',
+      stWtCleaned: 'Item deleted; the workspace was removed with it',
+      stWtRetry: 'Retry succeeded: deleted as an item without a workspace',
+      stWtBefore: 'Item deleted; the workspace was left behind without any notice',
+      stBlocked: 'Deletion blocked; the item and every file are untouched',
+      stBlockedAfterWt: 'Workspace handled; this attempt was blocked by the test-file pre-check and the workspace is untouched',
+      stWtBlocked: 'Deletion blocked by the workspace check: the item, the test files and the workspace are all untouched',
+      stGitBlocked: 'Git refused the workspace cleanup: treated as not deleted, no test file was touched',
+      stRestored: 'A test file could not be deleted; item kept, removed files restored',
+      stUnrestored: 'A test file could not be deleted; item kept, some files not restored',
+      stWtFailed: 'A test file could not be deleted; item kept, the workspace was already removed and is not restored',
+      stRequestFailed: 'Delete request failed; item kept, retry allowed',
+      itemKept: 'still pending', itemGone: 'deleted',
+      requests: function (n) { return n + (n === 1 ? ' time' : ' times'); },
+      toastIdle: '—', toastCountdown: function (s) { return 'hides in ' + s + ' s'; }, toastGone: 'hidden',
+      retryBlocked: 'Retry after fixing: the uncommitted file is now committed', retryFault: 'Retry after the fault is cleared',
+      retryWtUnique: 'Retry after handling the workspace: the unmerged analysis output was given up', retryWtDirty: 'Retry after handling the workspace: the uncommitted changes were discarded',
+      retryWtInvalid: 'Retry after handling the workspace: the invalid folder was cleared', retryWtGit: 'Retry after the Git fault is cleared',
+      stageTitle: 'Try it: click the trash icon on the card',
+      stepsTitle: 'Order of the three checks and the execution',
+      stepsBefore: 'Before the fix there is no workspace check and no test-file pre-check: the deletion just completes.',
+      st1: 'Existing guards', st2: 'Workspace check', st3: 'Test-file pre-check', st4: 'Execute',
+      sPass: 'passed', sSkipWt: 'no workspace, skipped', sSkipTf: 'no files to clean, skipped', sPending: 'not started', sRunning: 'running',
+      sHitWt: 'hit: deletion blocked, later checks not run', sHitTf: 'hit: deletion blocked',
+      sNotRun: 'not run, not reported', sNotRun2: 'not run',
+      sExecOkWt: 'done: clean workspace → remove test files → remove item → commit', sExecOk: 'done: remove test files → remove item → commit',
+      sExecGit: 'workspace cleanup refused by Git', sExecFail: 'test-file removal failed, files restored; item kept',
+      sUnknown: 'request failed, no result',
+      filesTitle: 'Files in the board folder',
+      filesNote: 'Before and after: "deleted" files went with the item; "restored" files were removed and put back with their original content. When the deletion is blocked or fails, the item and the other files stay as they are. When the item has a workspace and the workspace check blocks first, a test file with uncommitted changes is not reported in that attempt.',
+      kDedicatedC: 'dedicated test file · committed', kDedicatedU: 'dedicated test file · uncommitted (untracked)', kExclusive: 'exclusive fixture · listed in the test-case doc',
+      kIdOnly: 'item number in the file name · not listed as exclusive', kShared: 'shared test file · cases registered for this item', kOther: 'another item',
+      tGone: 'deleted', tKeep: 'kept', tCheck: 'kept · check manually', tOrphan: 'orphan: item deleted, file still here', tBlock: 'deletion blocked · uncommitted changes',
+      tSilent: 'kept · uncommitted, but not reported this time',
+      tFail: 'delete failed EACCES', tUnrestored: 'not restored', tRestored: 'restored',
+      cliTitle: 'Terminal output of atb delete', cliNote: 'The same deletion as printed in the terminal (terminal output does not switch language). The board\'s Commands tab runs this very command.',
+      tip1: 'The trash icon on the card or Delete in the details pane opens the confirm dialog first; Cancel sends no request.',
+      tip2: 'Switch Before fix / After fix to compare; changing the scenario or the language restarts the demo.',
+      tip3: 'The item, file paths, raw Git error and commit hash are demo data; under "Workspace holds undelivered work" you can switch the blocking reason below the scenario.',
+      footNote: 'Styling follows the existing Status Board theme and switches with the system light/dark setting. The workspace-related UI (the workspace line in the confirm dialog, the "Cannot delete" dialog, the "Deleting" badge) is provided by REQ-20261126-005 and is shown here as it behaves after the merge; this bug\'s own changes are the test-file wording, lists and red toasts. Layout and entry points are unchanged. Enter animations belong to this demo page and are not part of the requirement.',
+      sideLabel: 'Demo notes and comparison'
+    }
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var state = {
+    version: 'after', scenario: 'deleted', reason: 'unique', lang: 'zh', phase: 'idle', requests: 0,
+    fixed: false,      // 模拟「处理后重试」：未提交的文件已入库，或删除故障已排除
+    wtHandled: false,  // 模拟「处理完工作区后重试」：工作区的问题已处理，或 Git 故障已排除
+    wtCleaned: false,  // 工作区已在一次失败的删除里被清理：之后的重试按没有工作区的条目删除
+    retryOpen: false, undoRetry: null, timer: null, tick: null, opener: null, outcome: null
+  };
+  function t(key) { return I18N[state.lang][key]; }
+  function cap(key) { return key.charAt(0).toUpperCase() + key.slice(1); }
+
+  // 当前场景。「工作区有未交付内容」的看板目录内容随拦下的原因变化：Git 拒绝清理发生在测试文件删除前
+  // 检查之后，所以那种原因下看板目录里的测试文件都是已提交的。
+  function scenario() {
+    var sc = SCENARIOS[state.scenario];
+    if (sc.worktree !== 'blocked') return sc;
+    var git = state.reason === 'git';
+    return {
+      worktree: 'blocked', reason: state.reason,
+      files: git ? ['test', 'second', 'other'] : ['untracked', 'test', 'other'],
+      own: git ? ['test', 'second'] : ['untracked', 'test'],
+      manual: [], conflict: git ? [] : ['untracked'], fail: [], unrestored: []
+    };
+  }
+  // 条目现在是否还有工作区：工作区清理成功后记录随之一并删除，条目就成了「没有工作区的条目」
+  function hasWorktree() { return Boolean(scenario().worktree) && !state.wtCleaned; }
+
+  // 这次删除的结果（由版本、场景和「是否已处理」决定）。
+  // 修复后按合并规则走：① 既有守卫 → ② 工作区核对 → ③ 测试文件删除前检查，一次只报先命中的一类；
+  // 都通过才执行：清理工作区 → 删除测试文件 → 移除条目 → 留痕提交。
+  function f_outcome() {
+    var sc = scenario();
+    if (sc.requestFails) return { kind: 'request-error', wtChecked: hasWorktree() };
+    if (state.version === 'before') return { kind: 'deleted', removed: [], manual: [], wt: sc.worktree ? 'left' : null, wtChecked: false };
+    var checked = hasWorktree();
+    if (sc.worktree === 'blocked' && !state.wtHandled) {
+      return { kind: sc.reason === 'git' ? 'git-blocked' : 'wt-blocked', reason: sc.reason, wtChecked: true };
+    }
+    if (sc.conflict.length && !state.fixed) return { kind: 'blocked', conflicts: sc.conflict, wtChecked: checked };
+    if (sc.fail.length && !state.fixed) {
+      return { kind: sc.unrestored.length ? 'unrestored' : 'restored', fail: sc.fail, unrestored: sc.unrestored, wtChecked: checked, wtCleaned: checked };
+    }
+    // wt：cleaned = 这次删除清理了工作区；already = 工作区在上一次失败的删除里已清理，这次按没有工作区的条目删除
+    return { kind: 'deleted', removed: sc.own, manual: sc.manual, wtChecked: checked, wt: checked ? 'cleaned' : (state.wtCleaned ? 'already' : null) };
+  }
+  var STATE_KEY_TEXT = {
+    idle: 'stIdle', confirm: 'stConfirm', sending: 'stSending', 'request-error': 'stRequestFailed',
+    deleted: 'stDeleted', wtCleaned: 'stWtCleaned', wtRetry: 'stWtRetry', wtBefore: 'stWtBefore',
+    blocked: 'stBlocked', blockedAfterWt: 'stBlockedAfterWt', 'wt-blocked': 'stWtBlocked', 'git-blocked': 'stGitBlocked',
+    restored: 'stRestored', unrestored: 'stUnrestored', wtFailed: 'stWtFailed'
+  };
+  function f_stateKey() {
+    if (state.phase !== 'done') return state.phase;
+    var out = state.outcome, sc = scenario();
+    if (out.kind === 'deleted') {
+      if (state.version === 'before') return sc.worktree ? 'wtBefore' : 'deleted';
+      return out.wt === 'cleaned' ? 'wtCleaned' : out.wt === 'already' ? 'wtRetry' : 'deleted';
+    }
+    if (out.kind === 'blocked') return sc.worktree === 'blocked' ? 'blockedAfterWt' : 'blocked';
+    if ((out.kind === 'restored' || out.kind === 'unrestored') && out.wtCleaned) return 'wtFailed';
+    return out.kind;
+  }
+
+  // 收起：先播 150ms 淡出，动画结束（或兜底超时）再真正隐藏；期间若重新展开则作废本次收起
+  function hideSoon(el) {
+    if (el.hidden) return;
+    var ticket = (el.leaveTicket = (el.leaveTicket || 0) + 1);
+    el.classList.add('leaving');
+    var finish = function () {
+      if (el.leaveTicket !== ticket) return;
+      el.classList.remove('leaving'); el.hidden = true;
+    };
+    el.addEventListener('animationend', finish, { once: true });
+    setTimeout(finish, 260);
+  }
+  function showNow(el) {
+    el.leaveTicket = (el.leaveTicket || 0) + 1;
+    el.classList.remove('leaving'); el.hidden = false;
+  }
+  function hideNow(el) {
+    el.leaveTicket = (el.leaveTicket || 0) + 1;
+    el.classList.remove('leaving'); el.hidden = true;
+  }
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; });
+  }
+
+  function renderScenarioOptions() {
+    $('scenario').innerHTML = SCENARIO_ORDER.map(function (key) {
+      return '<option value="' + key + '">' + escapeHtml(t('sc' + cap(key))) + '</option>';
+    }).join('');
+    $('scenario').value = state.scenario;
+    $('reason').innerHTML = REASONS.map(function (key) {
+      return '<option value="' + key + '">' + escapeHtml(t('r' + cap(key))) + '</option>';
+    }).join('');
+    $('reason').value = state.reason;
+    $('reason-wrap').hidden = state.scenario !== 'wtBlocked';
+  }
+
+  function applyLanguage() {
+    document.documentElement.lang = state.lang === 'en' ? 'en' : 'zh-CN';
+    document.querySelectorAll('[data-i18n]').forEach(function (el) { el.textContent = t(el.getAttribute('data-i18n')); });
+    document.querySelectorAll('[data-i18n-aria]').forEach(function (el) { el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria'))); });
+    document.querySelectorAll('[data-i18n-title]').forEach(function (el) { el.title = t(el.getAttribute('data-i18n-title')); });
+    document.title = 'BUG-20261124-002 · ' + t('pageTitle');
+    $('card-title').textContent = ITEM_TITLE[state.lang];
+    $('drawer-title').textContent = ITEM_TITLE[state.lang];
+    $('confirm-title').textContent = t('confirmTitle');
+    $('wt-flag').textContent = t('wtFlag');
+    $('wt-flag').title = t('wtFlagTitle');
+    $('busy-flag').textContent = t('busyFlag');
+    renderScenarioOptions();
+    renderAll();
+  }
+  var ITEM_TITLE = { zh: '删除测试文件样本', en: 'Delete sample item' };
+
+  function renderAll() { renderState(); renderFiles(); renderCli(); }
+
+  function renderState() {
+    $('ro-state').textContent = t(STATE_KEY_TEXT[f_stateKey()]);
+    $('ro-state').classList.toggle('sending', state.phase === 'sending');
+    var gone = state.phase === 'done' && state.outcome.kind === 'deleted';
+    $('ro-item').textContent = gone ? t('itemGone') : t('itemKept');
+    // 「删除中」标注（REQ-20261126-005 的界面，合并后沿用）：修复后请求在途时出现，两个删除入口禁用；
+    // 修复前请求返回前页面没有变化
+    var busy = state.phase === 'sending' && state.version === 'after';
+    $('busy-flag').hidden = !busy;
+    $('row-delete').disabled = busy;
+    $('drawer-delete').disabled = busy;
+    var retry = f_retry();
+    $('retry-wrap').hidden = !retry;
+    if (retry) $('retry').innerHTML = ICON_RETRY + '<span>' + escapeHtml(retry.label) + '</span>';
+    renderSteps();
+    renderWorktree();
+  }
+
+  // 「模拟……后重试」按钮：按上一次的结局给出要模拟的处理动作；取消确认框时撤销
+  function f_retry() {
+    var out = state.phase === 'done' ? state.outcome : null;
+    if (!out) return null;
+    if (out.kind === 'blocked') return { label: t('retryBlocked'), apply: function () { state.fixed = true; } };
+    if (out.kind === 'restored' || out.kind === 'unrestored') return { label: t('retryFault'), apply: function () { state.fixed = true; } };
+    if (out.kind === 'wt-blocked' || out.kind === 'git-blocked') {
+      return { label: t('retryWt' + cap(out.reason)), apply: function () { state.wtHandled = true; } };
+    }
+    return null;
+  }
+
+  // 三类检查与执行的次序：一行四格，标出哪一步通过、哪一步命中、哪一步没有执行
+  function renderSteps() {
+    $('steps-title').hidden = state.version === 'before';
+    $('steps-before').hidden = state.version !== 'before';
+    $('steps').hidden = state.version === 'before';
+    if (state.version === 'before') return;
+    $('steps').innerHTML = f_steps().map(function (step, index) {
+      return '<li class="' + step.cls + '"><span class="num">' + (index + 1) + '</span><b>' + escapeHtml(t('st' + (index + 1))) + '</b><span class="st">' + escapeHtml(step.text) + '</span></li>';
+    }).join('');
+  }
+  function f_steps() {
+    var sc = scenario(), out = state.phase === 'done' ? state.outcome : null;
+    var pending = { cls: 'pending', text: t('sPending') };
+    var pass = { cls: 'pass', text: t('sPass') };
+    var notRun = { cls: 'skip', text: t('sNotRun2') };
+    if (!out) return state.phase === 'sending' ? [{ cls: 'run', text: t('sRunning') }, pending, pending, pending] : [pending, pending, pending, pending];
+    var wtStep = out.wtChecked ? pass : { cls: 'skip', text: t('sSkipWt') };
+    var tfStep = (sc.own.length || sc.manual.length) ? pass : { cls: 'skip', text: t('sSkipTf') };
+    var execOk = { cls: 'pass', text: t(out.wt === 'cleaned' ? 'sExecOkWt' : 'sExecOk') };
+    switch (out.kind) {
+      case 'deleted': return [pass, wtStep, tfStep, execOk];
+      case 'wt-blocked': return [pass, { cls: 'fail', text: t('sHitWt') }, { cls: 'skip', text: t('sNotRun') }, notRun];
+      case 'blocked': return [pass, wtStep, { cls: 'fail', text: t('sHitTf') }, notRun];
+      case 'git-blocked': return [pass, pass, tfStep, { cls: 'fail', text: t('sExecGit') }];
+      case 'restored': case 'unrestored': return [pass, wtStep, tfStep, { cls: 'fail', text: t('sExecFail') }];
+      default: return [{ cls: 'skip', text: t('sUnknown') }, { cls: 'skip', text: t('sUnknown') }, { cls: 'skip', text: t('sUnknown') }, { cls: 'skip', text: t('sUnknown') }];
+    }
+  }
+
+  // 条目的工作区面板：只在条目带工作区的场景出现，列出目录、两条分支和工作区记录，以及它们这次删除的结局
+  function renderWorktree() {
+    var sc = scenario(), on = Boolean(sc.worktree), present = hasWorktree();
+    $('worktree').hidden = !on;
+    $('wt-flag').hidden = !present;
+    $('card-meta').textContent = !on ? t('meta') : present ? t('metaWt') : t('metaWtGone');
+    if (!on) return;
+    var out = state.phase === 'done' ? state.outcome : null;
+    var fate = f_worktreeFate(out); // { cls, key } 或 null：这次删除对工作区的结局
+    var shape = !present ? 'None' : sc.worktree === 'clean' ? 'Clean' : state.wtHandled ? 'Handled' : cap(sc.reason);
+    // 「现状」只标在第一行，而且只在工作区还在的时候（条目删除并清理了工作区之后就没有现状可言了）；
+    // 结局标签四行都带，说明每一样东西的去向
+    var now = present && !(out && out.kind === 'deleted') ? '<span class="tag info">' + escapeHtml(t('wNow' + shape)) + '</span>' : '';
+    var gone = fate && fate.cls === 'gone';
+    var row = function (target, kind, sub) {
+      return '<li' + (gone ? ' class="gone"' : '') + '><span class="path">' + escapeHtml(target) + '</span>' +
+        (sub ? '<span class="sub">' + escapeHtml(sub) + '</span>' : '') +
+        '<span class="tags"><span class="tag">' + escapeHtml(kind) + '</span>' +
+        (fate ? '<span class="tag ' + fate.cls + '">' + escapeHtml(t('t' + fate.key)) + '</span>' : '') + '</span>' +
+        (now ? '<span class="tags">' + now + '</span>' : '') + '</li>';
+    };
+    var bookmarkNote = sc.worktree === 'blocked' && sc.reason === 'unique' && present && !state.wtHandled ? t('wSubBookmark') : '';
+    $('wt-files').innerHTML = [
+      row(WORKTREE.path, t('wtDir'), t('wSub' + shape)),
+      row(WORKTREE.branch, t('wtBranch'), ''),
+      row(WORKTREE.bookmark, t('wtBookmark'), bookmarkNote),
+      row(WORKTREE.record, t('wtRecord'), '')
+    ].join('');
+  }
+  function f_worktreeFate(out) {
+    if (!out) return null;
+    if (out.kind === 'deleted') {
+      if (out.wt === 'cleaned' || out.wt === 'already') return { cls: 'gone', key: 'Cleaned' };
+      return out.wt === 'left' ? { cls: 'warn', key: 'Left' } : null;
+    }
+    if (out.kind === 'wt-blocked') return { cls: 'keep', key: 'KeptBlock' };
+    if (out.kind === 'git-blocked') return { cls: 'keep', key: 'KeptGit' };
+    if (out.kind === 'blocked') return { cls: 'keep', key: 'KeptLater' };
+    if ((out.kind === 'restored' || out.kind === 'unrestored') && out.wtCleaned) return { cls: 'gone', key: 'CleanedKeep' };
+    return null;
+  }
+
+  function renderFiles() {
+    var sc = scenario();
+    $('files').innerHTML = sc.files.map(function (key) {
+      var file = FILES[key];
+      var committed = state.fixed && key === 'untracked';
+      var kind = file.kind === 'dedicated' ? (committed || file.git === 'committed' ? t('kDedicatedC') : t('kDedicatedU'))
+        : file.kind === 'exclusive' ? t('kExclusive') : file.kind === 'idOnly' ? t('kIdOnly') : file.kind === 'shared' ? t('kShared') : t('kOther');
+      var outcomeKey = state.phase === 'done' ? f_fileOutcome(key) : '';
+      var outcome = outcomeKey ? '<span class="tag ' + f_tagClass(outcomeKey) + '">' + escapeHtml(t('t' + cap(outcomeKey))) + '</span>' : '';
+      return '<li' + (outcomeKey === 'gone' ? ' class="gone"' : '') + '><span class="path">' + escapeHtml(file.path) + '</span><span class="tags"><span class="tag">' + escapeHtml(kind) + '</span>' + outcome + '</span></li>';
+    }).join('');
+  }
+  // 单个文件的结局标签
+  function f_fileOutcome(key) {
+    var out = state.outcome, sc = scenario();
+    if (state.version === 'before') return FILES[key].orphan ? 'orphan' : 'keep';
+    if (out.kind === 'request-error' || out.kind === 'git-blocked') return 'keep';
+    if (out.kind === 'wt-blocked') return sc.conflict.indexOf(key) >= 0 ? 'silent' : 'keep';
+    if (out.kind === 'deleted') {
+      if (out.removed.indexOf(key) >= 0) return 'gone';
+      if (out.manual.indexOf(key) >= 0) return 'check';
+      return 'keep';
+    }
+    if (out.kind === 'blocked') return out.conflicts.indexOf(key) >= 0 ? 'block' : 'keep';
+    if (out.fail.indexOf(key) >= 0) return 'fail';
+    if (out.unrestored.indexOf(key) >= 0) return 'unrestored';
+    return sc.own.indexOf(key) >= 0 ? 'restored' : 'keep';
+  }
+  function f_tagClass(outcomeKey) {
+    return { gone: 'gone', keep: 'keep', check: 'check', orphan: 'warn', block: 'warn', silent: 'keep', fail: 'bad', unrestored: 'bad', restored: 'restored' }[outcomeKey];
+  }
+
+  function renderCli() {
+    if (state.phase !== 'done' || state.outcome.kind === 'request-error') { $('cli').textContent = t('cliWait'); return; }
+    var out = state.outcome, lines = [], zh = I18N.zh;
+    if (out.kind === 'deleted') {
+      lines.push(zh.cliHead);
+      if (state.version === 'after') {
+        if (out.wt === 'cleaned') lines.push(zh.cliWtCleaned + WORKTREE.path);
+        if (out.removed.length) {
+          lines.push(zh.cliRemoved(out.removed.length));
+          out.removed.forEach(function (key) { lines.push(zh.cliPath(FILES[key].path)); });
+        }
+        if (out.manual.length) {
+          lines.push(zh.cliManual);
+          out.manual.forEach(function (key) { lines.push(zh.cliPath(FILES[key].path) + zh['note' + (key === 'shared' ? 'Shared' : 'Id')]); });
+        }
+        if (out.removed.length || out.manual.length) lines.push(zh.cliReminder);
+      }
+      lines.push(zh.cliCommit);
+    } else if (out.kind === 'wt-blocked' || out.kind === 'git-blocked') {
+      lines.push(zh['cliWt' + cap(out.reason)]);
+      if (out.reason === 'unique') lines.push(zh.cliWtUniqueBranch);
+      if (out.reason === 'git') lines.push(zh.cliWtGitDetail);
+      lines.push(zh['cliWt' + cap(out.reason) + 'Guide']);
+    } else if (out.kind === 'blocked') {
+      lines.push(zh.cliBlockedHead);
+      out.conflicts.forEach(function (key) { lines.push(zh.cliConflict(FILES[key].path)); });
+    } else {
+      lines.push(zh[out.kind === 'restored' ? 'cliRestoredHead' : 'cliUnrestoredHead']);
+      out.fail.forEach(function (key) { lines.push(zh.cliBullet + t('failLine')(FILES[key].path)); });
+      out.unrestored.forEach(function (key) { lines.push(zh.cliBullet + t('unrestoredLine')(FILES[key].path)); });
+    }
+    $('cli').textContent = lines.join('\n');
+  }
+
+  // 结果提示的清单行：label = 标签行（alert 带警示图标）；path = 路径行（note 为括号说明）
+  function f_toastLines(out) {
+    var lines = [];
+    if (out.kind === 'deleted') {
+      if (out.removed.length) {
+        lines.push({ type: 'label', text: t('removedLabel')(out.removed.length) });
+        out.removed.forEach(function (key) { lines.push({ type: 'path', text: FILES[key].path }); });
+      }
+      if (out.manual.length) {
+        lines.push({ type: 'label', text: t('manualLabel'), alert: true });
+        out.manual.forEach(function (key) { lines.push({ type: 'path', text: FILES[key].path, note: t('note' + (key === 'shared' ? 'Shared' : 'Id')) }); });
+      }
+      // 只要出现了测试文件相关内容，清单末尾就带一句固定提醒
+      if (out.removed.length || out.manual.length) lines.push({ type: 'path', text: t('reminder'), reminder: true });
+    } else if (out.kind === 'blocked') {
+      out.conflicts.forEach(function (key) { lines.push({ type: 'path', text: FILES[key].path, note: t('noteUntracked') }); });
+    } else {
+      out.fail.forEach(function (key) { lines.push({ type: 'path', text: t('failLine')(FILES[key].path) }); });
+      out.unrestored.forEach(function (key) { lines.push({ type: 'path', text: t('unrestoredLine')(FILES[key].path) }); });
+    }
+    return lines;
+  }
+
+  // 第一行：条目带工作区且这次清理了它时，用「已清理关联工作区」的结论行（REQ-20261126-005 的词条）
+  function f_toastHead(out) {
+    if (out.kind === 'deleted') return ICON_CHECK + '<span>' + escapeHtml(out.wt === 'cleaned' ? t('deletedHeadWt') : t('deletedHead')) + '</span>';
+    return ICON_ALERT + '<span>' + escapeHtml(t(out.kind === 'blocked' ? 'blockedHead' : out.kind === 'restored' ? 'restoredHead' : 'unrestoredHead')) + '</span>';
+  }
+
+  function showResult() {
+    var out = state.outcome = f_outcome();
+    state.phase = 'done';
+    clearTimeout(state.timer); clearInterval(state.tick);
+    state.retryOpen = false; state.undoRetry = null;
+    // 工作区清理成功后，后面的步骤失败也不恢复（其中没有未交付内容）；重试时按没有工作区的条目删除
+    if (out.wtCleaned) state.wtCleaned = true;
+    if (out.kind !== 'deleted') $('card').hidden = false;
+    if (out.kind === 'wt-blocked' || out.kind === 'git-blocked') {
+      // 被工作区拦下：不弹结果提示，改弹「无法删除」对话框；条目留在原位，详情抽屉不关
+      hideNow($('toast')); $('ro-toast').textContent = t('toastIdle');
+      $('lane-count').textContent = '1';
+      renderAll();
+      showBlocked(out);
+      return;
+    }
+    var deleted = out.kind === 'deleted';
+    // 删除成功才关详情抽屉；被拒绝时条目还在，抽屉留着，操作者可以直接再点「删除」重试
+    if (deleted) hideNow($('drawer'));
+    if (deleted) { $('card').hidden = true; hideSoon($('req-list')); $('req-empty').hidden = false; }
+    $('lane-count').textContent = deleted ? '0' : '1';
+    var lines = f_toastLines(out);
+    var toast = $('toast');
+    toast.className = 'toast' + (lines.length ? ' list' : '') + (deleted ? '' : ' err');
+    toast.innerHTML = '<span class="toast-head">' + f_toastHead(out) + '</span>' + lines.map(function (line) {
+      if (line.type === 'label') return '<span class="toast-label">' + (line.alert ? ICON_ALERT : '') + '<span>' + escapeHtml(line.text) + '</span></span>';
+      return '<span class="toast-path' + (line.reminder ? ' reminder' : '') + '">' + escapeHtml(line.text) + (line.note ? '<span class="note">' + escapeHtml(line.note) + '</span>' : '') + '</span>';
+    }).join('');
+    showNow(toast);
+    renderAll();
+    startCountdown(lines.length ? DWELL_LIST : DWELL_PLAIN);
+  }
+
+  // 「无法删除」对话框（REQ-20261126-005 的界面）：原因、工作区路径、处理指引；Git 拒绝时另带 Git 原文
+  function showBlocked(out) {
+    $('blocked-title').textContent = t('blockedTitle');
+    $('blocked-reason').textContent = t('br' + cap(out.reason));
+    $('blocked-detail').textContent = out.reason === 'git' ? GIT_ERROR : '';
+    $('blocked-detail').hidden = out.reason !== 'git';
+    $('blocked-path').textContent = WORKTREE.path;
+    $('blocked-guide').textContent = t('brGuide');
+    $('blocked-copy-state').textContent = '';
+    showNow($('blocked'));
+    $('blocked-close').focus();
+  }
+  function closeBlocked() {
+    if ($('blocked').hidden) return;
+    hideSoon($('blocked'));
+    if (state.opener) state.opener.focus();
+  }
+  // 「无法删除」对话框是否还实实在在开着（淡出中的不算：那 150ms 里点「重试」不该被吞掉）
+  function f_blockedOpen() {
+    var el = $('blocked');
+    return !el.hidden && !el.classList.contains('leaving');
+  }
+  // 复制工作区路径：优先用剪贴板接口；不可用（例如直接打开本地文件）时退回选中文本复制。
+  // 反馈写在对话框里（产品里是一条短提示）
+  function copyWorktreePath() {
+    var text = WORKTREE.path, done = function (ok) { $('blocked-copy-state').textContent = t(ok ? 'copied' : 'copyFail'); };
+    var fallback = function () {
+      try {
+        var area = document.createElement('textarea');
+        area.value = text; area.setAttribute('readonly', '');
+        area.style.position = 'fixed'; area.style.opacity = '0';
+        document.body.appendChild(area); area.select();
+        var ok = document.execCommand('copy');
+        document.body.removeChild(area);
+        return ok;
+      } catch (error) { return false; }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(fallback()); });
+    } else done(fallback());
+  }
+
+  function startCountdown(ms) {
+    var end = Date.now() + ms;
+    var update = function () {
+      var left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      $('ro-toast').textContent = left > 0 ? t('toastCountdown')(left) : t('toastGone');
+    };
+    update();
+    state.tick = setInterval(update, 200);
+    state.timer = setTimeout(function () {
+      clearInterval(state.tick); hideSoon($('toast')); $('ro-toast').textContent = t('toastGone');
+    }, ms);
+  }
+
+  function reset() {
+    clearTimeout(state.timer); clearInterval(state.tick);
+    state.phase = 'idle'; state.requests = 0; state.fixed = false; state.wtHandled = false; state.wtCleaned = false;
+    state.retryOpen = false; state.undoRetry = null; state.outcome = null;
+    hideNow($('toast')); hideNow($('confirm')); hideNow($('blocked')); hideNow($('drawer'));
+    $('card').hidden = false; showNow($('req-list')); $('req-empty').hidden = true;
+    $('lane-count').textContent = '1';
+    $('ro-requests').textContent = t('requests')(0); $('ro-toast').textContent = t('toastIdle');
+    renderAll();
+  }
+
+  function openConfirm(opener) {
+    if ($('card').hidden || state.phase === 'confirm' || state.phase === 'sending' || f_blockedOpen()) return;
+    state.opener = opener;
+    $('confirm-message').textContent = state.version === 'after' ? t('msgAfter') : t('msgBefore');
+    // 条目带工作区时多一行工作区说明并给出路径（REQ-20261126-005 的界面）；修复前没有，工作区已清理过的条目也没有
+    var withWorktree = state.version === 'after' && hasWorktree();
+    $('confirm-worktree').hidden = !withWorktree;
+    if (withWorktree) {
+      $('confirm-worktree').textContent = '';
+      $('confirm-worktree').appendChild(document.createTextNode(t('confirmWt')));
+      var path = document.createElement('span');
+      path.className = 'confirm-worktree-path'; path.textContent = WORKTREE.path;
+      $('confirm-worktree').appendChild(path);
+    }
+    // 确认框盖在页面之上，详情抽屉留在遮罩后面（和产品里一样）
+    showNow($('confirm'));
+    state.phase = 'confirm'; renderAll();
+    $('confirm-ok').focus();
+  }
+
+  function closeConfirm() {
+    if (state.phase !== 'confirm') return;
+    hideSoon($('confirm'));
+    if (state.retryOpen) { state.retryOpen = false; if (state.undoRetry) state.undoRetry(); state.phase = 'done'; }
+    else state.phase = 'idle';
+    renderAll();
+    if (state.opener) state.opener.focus();
+  }
+
+  function sendDelete() {
+    if (state.phase !== 'confirm') return;
+    hideSoon($('confirm'));
+    state.requests += 1;
+    $('ro-requests').textContent = t('requests')(state.requests);
+    state.phase = 'sending'; renderAll();
+    setTimeout(showResult, REQUEST_MS);
+  }
+
+  // 模拟「处理后重试」：未提交的文件已提交入库、故障已排除，或工作区的问题已处理；仍然要先过确认框
+  function retryAfterFix() {
+    var retry = f_retry();
+    if (state.phase !== 'done' || !retry || state.retryOpen || f_blockedOpen()) return;
+    var before = { fixed: state.fixed, wtHandled: state.wtHandled };
+    retry.apply(); state.retryOpen = true;
+    state.undoRetry = function () { state.fixed = before.fixed; state.wtHandled = before.wtHandled; };
+    hideNow($('toast')); clearTimeout(state.timer); clearInterval(state.tick); $('ro-toast').textContent = t('toastIdle');
+    renderAll();
+    openConfirm($('retry'));
+  }
+
+  $('row-delete').addEventListener('click', function () { openConfirm($('row-delete')); });
+  $('drawer-delete').addEventListener('click', function () { openConfirm($('drawer-delete')); });
+  $('retry').addEventListener('click', retryAfterFix);
+  $('card-open').addEventListener('click', function () { showNow($('drawer')); $('drawer-close').focus(); });
+  $('drawer-close').addEventListener('click', function () { hideSoon($('drawer')); $('card-open').focus(); });
+  $('confirm-cancel').addEventListener('click', closeConfirm);
+  $('confirm-ok').addEventListener('click', sendDelete);
+  $('blocked-close').addEventListener('click', closeBlocked);
+  $('blocked-copy').addEventListener('click', copyWorktreePath);
+  document.addEventListener('keydown', function (event) {
+    var confirmOpen = !$('confirm').hidden, blockedOpen = f_blockedOpen();
+    // 弹层打开期间焦点只在它的按钮之间循环
+    var trap = function (first, last) {
+      if (event.key !== 'Tab') return;
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    if (blockedOpen) {
+      if (event.key === 'Escape') { event.preventDefault(); closeBlocked(); }
+      trap($('blocked-copy'), $('blocked-close'));
+      return;
+    }
+    if (!confirmOpen && event.key === 'Escape' && !$('drawer').hidden) { event.preventDefault(); hideSoon($('drawer')); $('card-open').focus(); return; }
+    if (!confirmOpen) return;
+    if (event.key === 'Escape') { event.preventDefault(); closeConfirm(); }
+    if (event.key === 'Enter') { event.preventDefault(); sendDelete(); }
+    trap($('confirm-cancel'), $('confirm-ok'));
+  });
+  $('controls').addEventListener('submit', function (event) { event.preventDefault(); });
+  $('controls').addEventListener('change', function (event) {
+    var input = event.target;
+    if (input.name === 'version') state.version = input.value;
+    if (input.name === 'lang') state.lang = input.value;
+    if (input.id === 'scenario') state.scenario = input.value;
+    if (input.id === 'reason') state.reason = input.value;
+    applyLanguage(); reset();
+  });
+  $('reset').addEventListener('click', reset);
+
+  // 文案补充：终端对照的固定句子（终端输出不翻译，两种语言下都是中文）
+  I18N.zh.cliWait = '删除后这里显示 atb delete ' + ITEM_ID + ' 的输出。';
+  I18N.zh.cliHead = '✓ 已删除 ' + ITEM_ID + '「删除测试文件样本」（待接受，条目目录已整体移除，不可恢复）';
+  I18N.zh.cliCommit = '  ↳ 已同步提交 ' + COMMIT + '：doc: 删除待接受条目 ' + ITEM_ID;
+  I18N.zh.cliWtCleaned = '  ↳ 已清理关联工作区：';
+  I18N.zh.cliRemoved = function (n) { return '  ↳ 同步删除 ' + n + ' 个测试文件：'; };
+  I18N.zh.cliPath = function (p) { return '      ' + p; };
+  I18N.zh.cliManual = '  ⚠ 未自动删除，请人工检查：';
+  I18N.zh.cliReminder = '      不带单号也未登记为独占的夹具，系统无法识别，请人工检查';
+  I18N.zh.cliBlockedHead = '✗ 未删除 ' + ITEM_ID + '：测试文件有未提交改动，请先提交或还原后重试';
+  I18N.zh.cliConflict = function (p) { return '  · ' + p + '（未跟踪）'; };
+  I18N.zh.cliRestoredHead = '✗ 未删除 ' + ITEM_ID + '：测试文件删除失败，已恢复本次删除的文件，条目保持不变，处理后可重试';
+  I18N.zh.cliUnrestoredHead = '✗ 未删除 ' + ITEM_ID + '：测试文件删除失败，条目保持不变，但有已删除的文件未能恢复，请按 Git 记录手动还原';
+  I18N.zh.cliBullet = '  · ';
+  // 工作区拦下删除时终端的输出（REQ-20261126-005 的文案）
+  I18N.zh.cliWtUnique = '✗ 工作区有尚未合入目标分支 ' + TARGET + ' 的独有提交，删除已阻止：' + WORKTREE.path;
+  I18N.zh.cliWtUniqueBranch = '    独有提交所在分支：' + WORKTREE.bookmark + '（书签分支可能存有尚未采纳的分析产出）';
+  I18N.zh.cliWtUniqueGuide = '    条目与工作区均已保留；确认放弃这些提交（把工作分支重置到目标分支并删除相应分支）后重试删除';
+  I18N.zh.cliWtDirty = '✗ 工作区里有未提交改动，删除已阻止：' + WORKTREE.path;
+  I18N.zh.cliWtDirtyGuide = '    条目与工作区均已保留；请先处理工作区里的未提交改动（丢弃或提交）后重试删除';
+  I18N.zh.cliWtInvalid = '✗ 工作区目录无效（不是有效的 git 工作区），删除已阻止：' + WORKTREE.path;
+  I18N.zh.cliWtInvalidGuide = '    条目与工作区均已保留；请人工清走该目录后重试删除（遗留的工作分支、书签分支与记录将一并清理）';
+  I18N.zh.cliWtGit = '✗ Git 清理工作区失败，删除已阻止：' + WORKTREE.path;
+  I18N.zh.cliWtGitDetail = '    Git 返回：' + GIT_ERROR;
+  I18N.zh.cliWtGitGuide = '    条目与工作区均已保留；排除 Git 故障后重试删除';
+  ['cliWait', 'cliHead', 'cliCommit', 'cliWtCleaned', 'cliRemoved', 'cliPath', 'cliManual', 'cliReminder', 'cliBlockedHead', 'cliConflict',
+    'cliRestoredHead', 'cliUnrestoredHead', 'cliBullet', 'cliWtUnique', 'cliWtUniqueBranch', 'cliWtUniqueGuide', 'cliWtDirty', 'cliWtDirtyGuide',
+    'cliWtInvalid', 'cliWtInvalidGuide', 'cliWtGit', 'cliWtGitDetail', 'cliWtGitGuide'].forEach(function (key) { I18N.en[key] = I18N.zh[key]; });
+
+  applyLanguage(); reset();
+})();
+</script>
+</body>
+</html>
