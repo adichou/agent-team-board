@@ -1,0 +1,740 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>删除条目时同步清理关联工作区 · 交互演示</title>
+<style>
+/* 可调参数集中在 :root：配色沿用看板页面的浅色 / 深色变量，演示与产品观感一致。 */
+:root {
+  color-scheme: light;
+  --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #5b6880; --border: #dfe5ee;
+  --primary: #2563eb; --on-primary: #ffffff;
+  --danger: #c81e1e; --on-danger: #ffffff;
+  --warn-bg: #fdf1f1; --warn-line: #f0b4b4; --warn-text: #9b1c1c;
+  --ok-bg: #e8f6ed; --ok-text: #13703a;
+  --info-bg: #e8effd; --info-text: #1d4ed8;
+  --hold-bg: #fff3df; --hold-text: #82490a;
+  --soft: rgba(127, 140, 170, 0.14); --soft-strong: rgba(127, 140, 170, 0.26);
+  --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+  --backdrop: rgba(10, 16, 26, 0.45);
+  --radius: 8px; --radius-lg: 14px;
+  --font: system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --mono: ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #9aa8bd; --border: #2a3446;
+    --primary: #3b82f6; --on-primary: #ffffff;
+    --danger: #f87171; --on-danger: #1b1015;
+    --warn-bg: #2b1a1c; --warn-line: #7f3236; --warn-text: #fca5a5;
+    --ok-bg: #12271a; --ok-text: #86efac;
+    --info-bg: #15243f; --info-text: #a9c4ff;
+    --hold-bg: #2b2211; --hold-text: #fbd38d;
+    --soft: rgba(154, 168, 189, 0.16); --soft-strong: rgba(154, 168, 189, 0.28);
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+    --backdrop: rgba(0, 0, 0, 0.62);
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #9aa8bd; --border: #2a3446;
+  --primary: #3b82f6; --on-primary: #ffffff;
+  --danger: #f87171; --on-danger: #1b1015;
+  --warn-bg: #2b1a1c; --warn-line: #7f3236; --warn-text: #fca5a5;
+  --ok-bg: #12271a; --ok-text: #86efac;
+  --info-bg: #15243f; --info-text: #a9c4ff;
+  --hold-bg: #2b2211; --hold-text: #fbd38d;
+  --soft: rgba(154, 168, 189, 0.16); --soft-strong: rgba(154, 168, 189, 0.28);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+  --backdrop: rgba(0, 0, 0, 0.62);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.6 var(--font); }
+h1, h2, h3, p, ul, ol { margin: 0; }
+button, select { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+.muted { color: var(--muted); }
+.icon { flex: none; vertical-align: -0.18em; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ---------- 演示控制区（只用于说明设计，不是要加进产品的控件） ---------- */
+.demo-bar { padding: 20px 24px 18px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.demo-bar h1 { font-size: 18px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; }
+.demo-bar > p { margin-top: 6px; max-width: 72ch; font-size: 14px; color: var(--muted); }
+.controls { display: flex; flex-wrap: wrap; gap: 12px 18px; margin-top: 14px; align-items: flex-end; }
+.control { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.control select { min-height: 34px; max-width: 100%; padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); }
+.segment { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.segment button { min-height: 34px; padding: 5px 14px; border: 0; background: transparent; color: var(--muted); cursor: pointer; letter-spacing: 0.02em; }
+.segment button + button { border-left: 1px solid var(--border); }
+.segment button:hover { color: var(--text); }
+.segment button[aria-pressed='true'] { background: var(--text); color: var(--bg); font-weight: 600; }
+.plain-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 5px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); cursor: pointer; }
+.plain-btn:hover { border-color: var(--muted); }
+.check { display: flex; align-items: center; gap: 8px; min-height: 34px; font-size: 13px; cursor: pointer; }
+.check input { appearance: none; -webkit-appearance: none; width: 24px; height: 24px; margin: 0; flex: none; border: 0; padding: 0; background: transparent; cursor: pointer; }
+.check input::before { content: ''; display: block; width: 16px; height: 16px; margin: 4px; border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); }
+.check input:checked::before { border-color: var(--text); background-color: var(--text); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23f4f6f9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-position: center; background-repeat: no-repeat; background-size: 12px 12px; }
+:root[data-theme='dark'] .check input:checked::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%230e131b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .check input:checked::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%230e131b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+}
+.check input:focus-visible { outline: 2px solid var(--primary); outline-offset: 0; border-radius: 6px; }
+
+/* ---------- 主体：左边还原看板，右边是说明 ---------- */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; padding: 24px 24px 32px; align-items: start; }
+.stage { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.notes { min-width: 0; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px 18px 18px; }
+.notes h2 { margin-top: 18px; font-size: 14px; font-weight: 600; }
+.notes h2:first-child { margin-top: 0; }
+.notes p, .notes li { font-size: 14px; color: var(--muted); }
+.notes ol, .notes ul { margin-top: 6px; padding-left: 18px; }
+.notes li { margin-top: 4px; }
+.notes strong { color: var(--text); font-weight: 600; }
+.notes table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+.notes th, .notes td { padding: 6px 6px 6px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.notes th { color: var(--muted); font-weight: 600; }
+.notes td:first-child { white-space: nowrap; padding-right: 10px; }
+.notes details { margin-top: 16px; }
+.notes summary { font-size: 14px; font-weight: 600; color: var(--text); cursor: pointer; }
+
+/* ---------- 看板「待接受」档位（沿用卡片的标注、图标按钮与标题样式） ---------- */
+.board { padding: 14px 16px 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--shadow); }
+.lane-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.lane-head h2 { font-size: 15px; font-weight: 600; }
+.count { display: inline-block; min-width: 22px; padding: 0 7px; border-radius: 99px; background: var(--soft-strong); font: 12px/20px var(--font); text-align: center; }
+.lane-head p { font-size: 14px; color: var(--muted); }
+.cards { display: grid; gap: 10px; margin-top: 12px; }
+.req-row { padding: 10px 12px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.cid { font: 12px var(--mono); color: var(--muted); }
+.flag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 99px; font-size: 12px; line-height: 18px; }
+.flag.hold-flag { background: var(--hold-bg); color: var(--hold-text); }
+.flag.info-flag { background: var(--info-bg); color: var(--info-text); }
+.row-acts { display: inline-flex; gap: 4px; margin-left: auto; }
+.icon-act { appearance: none; -webkit-appearance: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.icon-act:hover { background: var(--soft); color: var(--text); }
+.icon-act.danger:hover { color: var(--danger); }
+.icon-act:disabled { opacity: 0.45; cursor: not-allowed; }
+.card-title { margin-top: 6px; font-size: 14px; font-weight: 550; overflow-wrap: anywhere; }
+.card-title button { appearance: none; -webkit-appearance: none; display: inline-block; min-height: 24px; padding: 2px 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
+.card-title button:hover { text-decoration-color: var(--muted); }
+.card-meta { margin-top: 4px; font-size: 12px; color: var(--muted); }
+.empty { margin-top: 12px; padding: 28px 16px; border: 1px dashed var(--border); border-radius: 10px; text-align: center; }
+.empty h3 { font-size: 15px; font-weight: 600; }
+.empty p { margin-top: 4px; font-size: 14px; color: var(--muted); }
+.empty .plain-btn { margin-top: 12px; }
+
+/* ---------- 详情抽屉里的删除入口 ---------- */
+.drawer { padding: 14px 16px 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--shadow); }
+.drawer-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.drawer-head h2 { flex: 1 1 240px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.drawer-body { padding-top: 12px; font-size: 14px; }
+.drawer-body p { color: var(--muted); }
+.drawer-body p + p { margin-top: 4px; }
+.btn { appearance: none; -webkit-appearance: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 5px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); font-size: 13px; font-weight: 550; letter-spacing: 0.02em; cursor: pointer; }
+.btn:hover { border-color: var(--muted); }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
+.btn.danger:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn.icon-only { width: 32px; padding: 0; justify-content: center; }
+.drawer-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+
+/* ---------- 后台事实（演示用，真实产品里没有这一栏） ---------- */
+.facts { min-width: 0; padding: 14px 16px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--panel); }
+.facts h2 { font-size: 14px; font-weight: 600; }
+.facts > p { margin-top: 4px; font-size: 14px; color: var(--muted); }
+.table-scroll { margin-top: 8px; overflow-x: auto; }
+.facts table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 13px; }
+.facts th, .facts td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.facts th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.facts td:first-child { font: 12px var(--mono); white-space: nowrap; }
+.facts ul { margin: 0; padding: 0; list-style: none; }
+.facts li { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; }
+.facts li + li { margin-top: 4px; }
+.chip { display: inline-block; padding: 0 7px; border-radius: 99px; background: var(--soft); color: var(--text); font-size: 12px; line-height: 18px; white-space: nowrap; }
+.chip.ok { background: var(--ok-bg); color: var(--ok-text); }
+.chip.left { background: var(--warn-bg); color: var(--warn-text); box-shadow: inset 0 0 0 1px var(--warn-line); }
+.facts .plain-btn { min-height: 28px; margin-top: 6px; padding: 3px 10px; font-size: 13px; }
+
+/* ---------- 页内对话框（确认删除 / 删除被阻止）与提示 ---------- */
+.modal-wrap { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--backdrop); }
+.modal { width: min(500px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 18px 20px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
+.confirm-title { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.confirm-message { margin-top: 10px; font-size: 14px; line-height: 1.7; color: var(--muted); overflow-wrap: anywhere; }
+.hint { margin-top: 12px; padding: 10px 12px; border-radius: var(--radius); background: var(--info-bg); font-size: 14px; }
+.path { display: block; margin-top: 6px; font: 12px/1.6 var(--mono); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.block-reason { display: flex; gap: 8px; margin-top: 10px; font-size: 14px; line-height: 1.7; }
+.block-reason .icon { margin-top: 4px; color: var(--warn-text); }
+.block-detail { margin-top: 8px; padding: 8px 10px; border-radius: var(--radius); background: var(--soft); font: 12px/1.6 var(--mono); overflow-wrap: anywhere; }
+.path-row { margin-top: 12px; font-size: 14px; }
+.path-label { color: var(--muted); }
+.guidance { margin-top: 12px; font-size: 14px; line-height: 1.7; }
+.modal-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.toast { position: fixed; left: 50%; bottom: 22px; z-index: 50; display: inline-flex; align-items: center; gap: 8px; max-width: calc(100vw - 32px); padding: 9px 14px; border-radius: 10px; background: var(--text); color: var(--bg); font-size: 14px; box-shadow: var(--shadow); overflow-wrap: anywhere; opacity: 0; pointer-events: none; transform: translateX(-50%); transition: opacity 0.18s ease-out; }
+.toast.show { opacity: 1; pointer-events: auto; }
+.toast.err { background: var(--danger); color: var(--on-danger); }
+
+@media (max-width: 980px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .layout { padding: 16px; gap: 16px; }
+  .demo-bar { padding: 16px; }
+  .modal-wrap { padding: 12px; }
+  .modal { max-height: calc(100vh - 24px); }
+}
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="icon-trash" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M6.5 2.5h3M4 4.5l.6 8.6a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9L12 4.5M6.6 7v4M9.4 7v4"/></symbol>
+    <symbol id="icon-copy" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5h-7a1 1 0 0 0-1 1v7"/></symbol>
+    <symbol id="icon-close" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+    <symbol id="icon-warn" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5l6 10.5H2L8 2.5z"/><path d="M8 6.5v3.2M8 11.4v.2"/></symbol>
+    <symbol id="icon-clock" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2 1.3"/></symbol>
+    <symbol id="icon-reset" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 4.5"/></symbol>
+  </defs>
+</svg>
+
+<header class="demo-bar">
+  <h1>删除条目时同步清理关联工作区 · 交互演示</h1>
+  <p>用示例数据还原看板「待接受」档位的删除入口，以及删除成功、被阻止、进行中和失败时的反馈。最上面这一栏的切换器只用于说明设计，不是要加进产品的控件。</p>
+  <div class="controls">
+    <div class="control">
+      <label for="mode">对照</label>
+      <div class="segment" role="group" aria-label="对照">
+        <button type="button" id="modeBefore" aria-pressed="false">修改前</button><button type="button" id="modeAfter" aria-pressed="true">修改后</button>
+      </div>
+    </div>
+    <div class="control">
+      <label for="scenario">第一张卡片的工作区状态</label>
+      <select id="scenario">
+        <option value="clean">干净，也没有独有提交</option>
+        <option value="dirty">有未提交改动</option>
+        <option value="unique">有未合入 dev 的独有提交</option>
+        <option value="git">Git 拒绝清理</option>
+        <option value="invalid">工作区目录无效</option>
+      </select>
+    </div>
+    <div class="control">
+      <span id="langLabel">产品文案</span>
+      <div class="segment" role="group" aria-labelledby="langLabel">
+        <button type="button" id="langZh" aria-pressed="true">中文</button><button type="button" id="langEn" aria-pressed="false">English</button>
+      </div>
+    </div>
+    <div class="control">
+      <span id="themeLabel">主题</span>
+      <div class="segment" role="group" aria-labelledby="themeLabel">
+        <button type="button" data-theme-btn="auto" aria-pressed="true">跟随系统</button><button type="button" data-theme-btn="light" aria-pressed="false">浅色</button><button type="button" data-theme-btn="dark" aria-pressed="false">深色</button>
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" id="slow">放慢删除过程，看清进行中状态</label>
+    <label class="check"><input type="checkbox" id="failNext">下一次删除失败（服务暂时不可用）</label>
+    <button type="button" class="plain-btn" id="reset"><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#icon-reset"></use></svg>重置演示</button>
+  </div>
+</header>
+
+<div class="layout">
+  <main class="stage">
+    <section class="board" aria-labelledby="laneTitle">
+      <div class="lane-head">
+        <h2 id="laneTitle"><span data-i18n="lane">待接受</span> <span class="count" id="laneCount">3</span></h2>
+        <p>点卡片上的垃圾桶，或点标题进详情后点「删除」。</p>
+      </div>
+      <div class="cards" id="cards"></div>
+      <div class="empty" id="empty" hidden>
+        <h3 data-i18n="emptyTitle">待接受暂无条目</h3>
+        <p data-i18n="emptyBody">删除后的条目不会留在看板上。</p>
+        <button type="button" class="plain-btn" id="resetEmpty">重置演示</button>
+      </div>
+    </section>
+
+    <section class="drawer" id="drawer" aria-labelledby="drawerTitle" hidden></section>
+
+    <section class="facts" aria-labelledby="factsTitle">
+      <h2 id="factsTitle">后台事实：磁盘与 Git 里留下了什么</h2>
+      <p>真实产品不显示这一栏，这里用来对照看板操作的实际结果：删除之后，工作区目录、工作分支、书签分支和登记记录四样东西还在不在。</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">条目</th><th scope="col">工作区目录</th><th scope="col">工作分支</th><th scope="col">书签分支</th><th scope="col">记录</th><th scope="col">核对结果</th></tr></thead>
+          <tbody id="factsBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <aside class="notes" aria-labelledby="notesTitle">
+    <h2 id="notesTitle">现在的问题</h2>
+    <p>删除只清掉条目目录和状态。条目批量完善时建过工作区、之后又被驳回，再删除时工作区目录和分支都留在原地，看板上却再也找不到它。</p>
+    <h2>改后的四条反馈</h2>
+    <ol>
+      <li><strong>确认框</strong>：有关联工作区时多一行说明，并给出路径。</li>
+      <li><strong>删除成功</strong>：提示里说明关联工作区已清理。</li>
+      <li><strong>删除被阻止</strong>：工作区有未提交改动、有未合入的独有提交、Git 拒绝清理或目录无效时，条目和整个工作区都保留；对话框说明原因和路径，可复制，处理后从原入口重试。</li>
+      <li><strong>删除进行中</strong>：卡片标注「删除中」，删除入口禁用，不会重复提交。</li>
+    </ol>
+    <h2>怎么用这个演示</h2>
+    <ul>
+      <li>切换「修改前 / 修改后」和工作区状态，再点删除，对比提示和「后台事实」。</li>
+      <li>被阻止后，点「后台事实」里的「模拟人工处理」，再回卡片重试。</li>
+      <li>演示里的提示不会自动消失（「已复制」除外），方便对照。</li>
+    </ul>
+    <details>
+      <summary>状态一览</summary>
+      <table>
+        <thead><tr><th scope="col">状态</th><th scope="col">什么时候出现</th><th scope="col">看到什么</th></tr></thead>
+        <tbody>
+          <tr><td>正常</td><td>工作区干净，或没有关联工作区</td><td>确认框（有工作区时带路径），然后是成功提示</td></tr>
+          <tr><td>进行中</td><td>已确认，删除请求还没返回</td><td>卡片「删除中」，入口禁用</td></tr>
+          <tr><td>被阻止</td><td>四种工作区原因</td><td>「无法删除」对话框：原因、路径、可复制</td></tr>
+          <tr><td>失败</td><td>服务暂时不可用</td><td>错误提示，条目保留，可重试</td></tr>
+          <tr><td>空</td><td>待接受条目全部删完</td><td>空档说明</td></tr>
+        </tbody>
+      </table>
+    </details>
+  </aside>
+</div>
+
+<div id="overlayRoot"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // 示例数据：路径、分支名、提交号都是演示用的假数据。
+  var WT_ROOT = '/Users/demo/Documents/src/agent-team-board-worktrees';
+  var DEMO_HASH = 'a1b2c3d';
+  var SEED = [
+    { id: 'REQ-20261126-005', title: '删除条目时没有同步删除对应的 worktree 目录', time: '11-27 18:40', hasWt: true, scenarioItem: true },
+    { id: 'REQ-20261126-006', title: '示例：没有关联工作区的待接受需求', time: '11-27 17:05', hasWt: false, scenarioItem: false },
+    { id: 'BUG-20261126-003', title: '示例：标题很长的待接受缺陷，用来看窄屏、长标题与长路径下，确认框和阻止对话框的排版不会被撑破', time: '11-27 16:20', hasWt: true, scenarioItem: false },
+  ];
+
+  // 产品文案：中文原文与英文对照（条目标题属于用户数据，不随语言切换）。
+  var T = {
+    zh: {
+      lane: '待接受', emptyTitle: '待接受暂无条目', emptyBody: '删除后的条目不会留在看板上。',
+      flagParked: '已停放 · 批量完善后驳回',
+      copyId: function (id) { return '复制单号 ' + id; },
+      openDetail: function (id) { return '打开 ' + id + ' 的详情'; },
+      deleteLabel: function (id) { return '删除 ' + id; },
+      deleteTitle: '删除（仅待接受，移除整个条目目录且不可恢复）',
+      busy: '删除中…', busyTitle: '正在删除，请稍候',
+      drawerState: '待接受 · 没有认领人', drawerWt: '独立工作区：', closeDrawer: '关闭详情', deleteBtn: '删除',
+      confirmTitle: function (id) { return '删除 ' + id + '？'; },
+      confirmMessage: function (title) { return '「' + title + '」仍在待接受阶段；删除将移除整个条目目录（含全部文档），看板层面不可恢复，并将同步产生一条 git 提交留痕。'; },
+      hint: '该条目有关联的独立工作区，删除时将一并清理：',
+      cancel: '取消', confirm: '删除',
+      blockedTitle: function (id) { return '无法删除 ' + id; },
+      reasons: {
+        dirty: '工作区有未提交改动（含未跟踪文件），不能删除条目。',
+        unique: '工作区或它的分支有尚未合入目标分支的独有提交，不能删除条目。',
+        git: '工作区清理失败，不能删除条目。',
+        invalid: '工作区目录无效，不能删除条目。',
+      },
+      details: {
+        dirty: 'README.md（已修改）、notes.txt（未跟踪）',
+        unique: '1 个独有提交 · atb/REQ-20261126-005、atb/parked/REQ-20261126-005 · 目标分支 dev',
+        git: 'fatal: could not lock …：另一个 Git 进程正在运行',
+        invalid: '',
+      },
+      pathLabel: '工作区路径',
+      guidance: '条目、条目文档与工作区均已保留。处理完成后，可回到原入口重新删除。',
+      copyPath: '复制工作区路径', close: '关闭',
+      toastDeleted: function (id, hash, withWt) { return '已删除 ' + id + '（提交 ' + hash + (withWt ? '；已清理关联工作区' : '') + '）'; },
+      toastFailed: '删除暂不可用', copied: '已复制',
+    },
+    en: {
+      lane: 'Pending', emptyTitle: 'No pending items', emptyBody: 'Deleted items do not stay on the board.',
+      flagParked: 'Parked · rejected after refinement',
+      copyId: function (id) { return 'Copy item ID ' + id; },
+      openDetail: function (id) { return 'Open details of ' + id; },
+      deleteLabel: function (id) { return 'Delete ' + id; },
+      deleteTitle: 'Delete (pending only; removes the whole item directory and cannot be undone)',
+      busy: 'Deleting…', busyTitle: 'Deleting; please wait',
+      drawerState: 'Pending · no owner', drawerWt: 'Separate workspace: ', closeDrawer: 'Close details', deleteBtn: 'Delete',
+      confirmTitle: function (id) { return 'Delete ' + id + '?'; },
+      confirmMessage: function (title) { return '"' + title + '" is still pending; deleting removes the whole item directory (including all documents), cannot be undone on the board, and also creates a git commit to record the deletion.'; },
+      hint: 'This item has a separate workspace, which will be removed together:',
+      cancel: 'Cancel', confirm: 'Delete',
+      blockedTitle: function (id) { return 'Cannot delete ' + id; },
+      reasons: {
+        dirty: 'The workspace has uncommitted changes (including untracked files), so the item cannot be deleted.',
+        unique: 'The workspace or its branches have commits not merged into the target branch, so the item cannot be deleted.',
+        git: 'The workspace could not be cleaned up, so the item cannot be deleted.',
+        invalid: 'The workspace folder is invalid, so the item cannot be deleted.',
+      },
+      details: {
+        dirty: 'README.md (modified), notes.txt (untracked)',
+        unique: '1 commit not merged · atb/REQ-20261126-005, atb/parked/REQ-20261126-005 · target branch dev',
+        git: 'fatal: could not lock …: another Git process seems to be running',
+        invalid: '',
+      },
+      pathLabel: 'Workspace path',
+      guidance: 'The item, its documents and the workspace are all kept. Once handled, delete again from the original entry.',
+      copyPath: 'Copy workspace path', close: 'Close',
+      toastDeleted: function (id, hash, withWt) { return 'Deleted ' + id + ' (commit ' + hash + (withWt ? '; separate workspace removed' : '') + ')'; },
+      toastFailed: 'Deletion is temporarily unavailable', copied: 'Copied',
+    },
+  };
+
+  // 「后台事实」一栏的说明（演示专用，不翻译）。
+  var RESULT = {
+    clean: '干净，没有未合入的独有提交',
+    dirty: '有未提交改动（2 个文件）',
+    unique: '有 1 个未合入 dev 的独有提交',
+    git: 'Git 拒绝：清理命令被锁挡住',
+    invalid: '目录里没有 Git 指针文件',
+  };
+  var HANDLE = {
+    dirty: '模拟人工处理：丢弃改动',
+    unique: '模拟人工处理：放弃独有提交',
+    git: '模拟人工处理：排除 Git 故障',
+    invalid: '模拟人工处理：清走无效目录',
+  };
+  var HANDLED = '已模拟人工处理完成，可以从原入口重新删除';
+
+  var state = { mode: 'after', scenario: 'clean', lang: 'zh', slow: false, failNext: false, items: [], busyId: null, drawerId: null, dialog: null, facts: {}, run: 0 };
+  var lastFocus = null;
+
+  function $(selector, root) { return (root || document).querySelector(selector); }
+  function icon(name) { return '<svg class="icon" width="16" height="16" aria-hidden="true"><use href="#icon-' + name + '"></use></svg>'; }
+  function esc(text) { return String(text).replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); }
+  function t(key) { return T[state.lang][key]; }
+  function findItem(id) { return state.items.filter(function (item) { return item.id === id; })[0] || null; }
+  function conditionOf(item) { return item.scenarioItem ? state.scenario : 'clean'; }
+  function blockerOf(item) { var condition = conditionOf(item); return state.mode === 'after' && condition !== 'clean' ? condition : null; }
+
+  // 装配与重置：三条示例条目；带工作区的两条，磁盘与 Git 里的对象都还在。
+  function reset() {
+    state.run += 1;
+    state.items = SEED.map(function (seed) {
+      var item = { id: seed.id, title: seed.title, time: seed.time, deleted: false, scenarioItem: seed.scenarioItem, wt: null };
+      if (seed.hasWt) item.wt = { path: WT_ROOT + '/' + seed.id, branch: 'atb/' + seed.id, bookmark: 'atb/parked/' + seed.id };
+      return item;
+    });
+    state.facts = {};
+    state.items.forEach(function (item) {
+      state.facts[item.id] = item.wt ? { dir: true, branch: true, bookmark: true, record: true } : null;
+    });
+    state.busyId = null;
+    state.drawerId = null;
+    state.failNext = false;
+    $('#failNext').checked = false;
+    closeDialog();
+    hideToast();
+    renderAll();
+  }
+
+  // ---------- 渲染 ----------
+
+  function cardHtml(item) {
+    var busy = state.busyId === item.id;
+    return '<article class="req-row" aria-labelledby="title-' + item.id + '">' +
+      '<div class="card-top">' +
+        '<span class="cid">' + item.id + '</span>' +
+        (item.wt ? '<span class="flag hold-flag" title="' + esc(item.wt.path) + '">' + esc(t('flagParked')) + '</span>' : '') +
+        (busy ? '<span class="flag info-flag" data-delete-busy="' + item.id + '">' + icon('clock') + esc(t('busy')) + '</span>' : '') +
+        '<span class="row-acts">' +
+          '<button type="button" class="icon-act" data-copy-id="' + item.id + '" aria-label="' + esc(t('copyId')(item.id)) + '" title="' + esc(t('copyId')(item.id)) + '">' + icon('copy') + '</button>' +
+          '<button type="button" class="icon-act danger" data-delete-id="' + item.id + '" aria-label="' + esc(t('deleteLabel')(item.id)) + '" title="' + esc(busy ? t('busyTitle') : t('deleteTitle')) + '"' + (busy ? ' disabled aria-busy="true"' : '') + '>' + icon('trash') + '</button>' +
+        '</span>' +
+      '</div>' +
+      '<div class="card-title" id="title-' + item.id + '"><button type="button" data-open-id="' + item.id + '" aria-label="' + esc(t('openDetail')(item.id)) + '">' + esc(item.title) + '</button></div>' +
+      '<div class="card-meta">' + esc(item.time) + '</div>' +
+    '</article>';
+  }
+
+  function chip(exists, deleted) {
+    if (!exists) return '<span class="chip ok">已删除</span>';
+    return deleted ? '<span class="chip left">遗留</span>' : '<span class="chip">存在</span>';
+  }
+
+  function factsRow(item) {
+    var facts = state.facts[item.id];
+    if (!item.wt) {
+      return '<tr><td>' + item.id + '</td><td colspan="4"><span class="muted">—</span></td><td>' + (item.deleted ? '没有关联工作区；条目已按原有流程删除' : '没有关联工作区') + '</td></tr>';
+    }
+    var condition = conditionOf(item);
+    var result;
+    if (item.deleted) {
+      result = state.mode === 'after'
+        ? '工作区、分支与记录已随条目清理'
+        : '条目已删，工作区与分支留在原地、没人认领' + (condition !== 'clean' ? '，其中的内容也还在' : '');
+    } else {
+      result = RESULT[condition];
+      if (blockerOf(item)) result += '<br><button type="button" class="plain-btn" data-handle="' + item.id + '">' + HANDLE[condition] + '</button>';
+    }
+    return '<tr><td>' + item.id + '</td>' +
+      '<td>' + chip(facts.dir, item.deleted) + '</td>' +
+      '<td>' + chip(facts.branch, item.deleted) + '</td>' +
+      '<td>' + chip(facts.bookmark, item.deleted) + '</td>' +
+      '<td>' + chip(facts.record, item.deleted) + '</td>' +
+      '<td>' + result + '</td></tr>';
+  }
+
+  function renderAll() {
+    var live = state.items.filter(function (item) { return !item.deleted; });
+    var byId = {};
+    live.forEach(function (item) { byId[item.id] = item; });
+    $('[data-i18n="lane"]').textContent = t('lane');
+    $('[data-i18n="emptyTitle"]').textContent = t('emptyTitle');
+    $('[data-i18n="emptyBody"]').textContent = t('emptyBody');
+    $('#laneCount').textContent = String(live.length);
+    $('#cards').innerHTML = live.map(cardHtml).join('');
+    $('#empty').hidden = live.length > 0;
+    $('#factsBody').innerHTML = state.items.map(factsRow).join('');
+    if (state.drawerId && !byId[state.drawerId]) state.drawerId = null;
+    renderDrawer();
+  }
+
+  function renderDrawer() {
+    var box = $('#drawer');
+    var item = findItem(state.drawerId);
+    if (!item || item.deleted) { box.hidden = true; box.innerHTML = ''; return; }
+    var busy = state.busyId === item.id;
+    box.hidden = false;
+    box.innerHTML =
+      '<div class="drawer-head"><span class="cid">' + item.id + '</span><h2 id="drawerTitle">' + esc(item.title) + '</h2>' +
+        '<button type="button" class="btn icon-only" data-close-drawer aria-label="' + esc(t('closeDrawer')) + '" title="' + esc(t('closeDrawer')) + '">' + icon('close') + '</button></div>' +
+      '<div class="drawer-body"><p>' + esc(t('drawerState')) + '</p>' +
+        (item.wt ? '<p>' + esc(t('drawerWt')) + '<code class="path">' + esc(item.wt.path) + '</code></p>' : '') +
+        '<div class="drawer-actions"><button type="button" class="btn danger" data-delete-id="' + item.id + '"' + (busy ? ' disabled aria-busy="true"' : '') + '>' + icon('trash') + esc(busy ? t('busy') : t('deleteBtn')) + '</button></div>' +
+      '</div>';
+  }
+
+  // ---------- 对话框（页内自绘，打开即聚焦；Escape 关闭；焦点留在框内） ----------
+
+  function openDialog(options) {
+    closeDialog();
+    lastFocus = document.activeElement;
+    hideToast();
+    var wrap = document.createElement('div');
+    wrap.className = 'modal-wrap';
+    wrap.innerHTML = '<div class="modal ' + options.className + '" role="alertdialog" aria-modal="true"' +
+      (options.attr ? ' ' + options.attr : '') + ' aria-labelledby="dlgTitle"' + (options.describedBy ? ' aria-describedby="' + options.describedBy + '"' : '') + '>' +
+      options.html + '</div>';
+    var modal = wrap.firstElementChild;
+    $('#overlayRoot').appendChild(wrap);
+    state.dialog = { wrap: wrap, modal: modal, on: options.on };
+    wrap.addEventListener('mousedown', function (event) { if (event.target === wrap) closeDialog(); });
+    wrap.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-act]');
+      if (!button || !state.dialog) return;
+      var handler = state.dialog.on[button.getAttribute('data-act')];
+      if (handler) handler();
+    });
+    var target = options.initialFocus ? wrap.querySelector(options.initialFocus) : null;
+    (target || modal).focus();
+  }
+
+  function closeDialog() {
+    var dialog = state.dialog;
+    if (!dialog) return;
+    state.dialog = null;
+    dialog.wrap.remove();
+    if (lastFocus && document.contains(lastFocus) && !lastFocus.disabled) lastFocus.focus();
+  }
+
+  var toastTimer = null;
+  var toastRemain = 0;
+  // 提示：结果类提示一直留到下一次操作；「已复制」这类确认 2.4 秒后自动消失，鼠标悬停时暂停计时。
+  function showToast(html, isError, autoHideMs) {
+    var box = $('#toast');
+    window.clearTimeout(toastTimer);
+    box.classList.toggle('err', Boolean(isError));
+    box.innerHTML = html;
+    box.classList.add('show');
+    if (!autoHideMs) return;
+    toastRemain = autoHideMs;
+    toastTimer = window.setTimeout(function () { box.classList.remove('show'); }, autoHideMs);
+  }
+  function hideToast() { window.clearTimeout(toastTimer); var box = $('#toast'); box.classList.remove('show'); box.innerHTML = ''; }
+  function pauseToast() {
+    if (!toastRemain) return;
+    window.clearTimeout(toastTimer);
+    toastTimer = null;
+  }
+  function resumeToast() {
+    if (!toastRemain || toastTimer || !$('#toast').classList.contains('show')) return;
+    toastRemain = 2400;
+    toastTimer = window.setTimeout(function () { $('#toast').classList.remove('show'); }, toastRemain);
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return legacyCopy(text); });
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+  function legacyCopy(text) {
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (error) { ok = false; }
+    document.body.removeChild(area);
+    return ok;
+  }
+
+  // ---------- 删除流程 ----------
+
+  function requestDelete(itemId) {
+    var item = findItem(itemId);
+    if (!item || item.deleted || state.busyId === itemId) return;
+    openDialog({
+      className: 'confirm-box',
+      describedBy: 'dlgMsg',
+      html:
+        '<h2 class="confirm-title" id="dlgTitle">' + esc(t('confirmTitle')(itemId)) + '</h2>' +
+        '<p class="confirm-message" id="dlgMsg">' + esc(t('confirmMessage')(item.title)) + '</p>' +
+        (item.wt && state.mode === 'after'
+          ? '<div class="hint" data-confirm-worktree>' + esc(t('hint')) + '<code class="path">' + esc(item.wt.path) + '</code></div>'
+          : '') +
+        '<div class="modal-foot"><button type="button" class="btn" data-act="cancel">' + esc(t('cancel')) + '</button>' +
+        '<button type="button" class="btn danger" data-act="ok">' + esc(t('confirm')) + '</button></div>',
+      initialFocus: '[data-act="ok"]',
+      on: { cancel: closeDialog, ok: function () { closeDialog(); runDelete(item); } },
+    });
+  }
+
+  function runDelete(item) {
+    var run = state.run;
+    state.busyId = item.id;
+    renderAll();
+    window.setTimeout(function () {
+      if (run !== state.run) return; // 期间已重置演示
+      state.busyId = null;
+      if (state.failNext) {
+        state.failNext = false;
+        $('#failNext').checked = false;
+        renderAll();
+        showToast(esc(t('toastFailed')), true);
+        return;
+      }
+      var blocker = blockerOf(item);
+      if (blocker) { renderAll(); showBlocked(item, blocker); return; }
+      var withWorktree = Boolean(item.wt) && state.mode === 'after';
+      item.deleted = true;
+      if (item.wt && state.mode === 'after') state.facts[item.id] = { dir: false, branch: false, bookmark: false, record: false };
+      renderAll();
+      showToast(icon('check') + esc(t('toastDeleted')(item.id, DEMO_HASH, withWorktree)));
+    }, state.slow ? 1600 : 450);
+  }
+
+  function showBlocked(item, blocker) {
+    openDialog({
+      className: 'confirm-box',
+      attr: 'data-delete-blocked',
+      html:
+        '<h2 class="confirm-title" id="dlgTitle">' + esc(t('blockedTitle')(item.id)) + '</h2>' +
+        '<p class="block-reason" data-block-reason>' + icon('warn') + '<span>' + esc(t('reasons')[blocker]) + '</span></p>' +
+        (t('details')[blocker] ? '<div class="block-detail">' + esc(t('details')[blocker]) + '</div>' : '') +
+        '<p class="path-row"><span class="path-label">' + esc(t('pathLabel')) + '</span><code class="path" data-block-path>' + esc(item.wt.path) + '</code></p>' +
+        '<p class="guidance">' + esc(t('guidance')) + '</p>' +
+        '<div class="modal-foot"><button type="button" class="btn" data-act="copy">' + esc(t('copyPath')) + '</button>' +
+        '<button type="button" class="btn" data-act="close">' + esc(t('close')) + '</button></div>',
+      initialFocus: '[data-act="close"]',
+      on: {
+        copy: function () {
+          copyText(item.wt.path).then(function (ok) { if (state.dialog) showToast(esc(ok ? t('copied') : item.wt.path), false, 2400); });
+        },
+        close: closeDialog,
+      },
+    });
+  }
+
+  // ---------- 事件 ----------
+
+  $('#cards').addEventListener('click', function (event) {
+    var copyButton = event.target.closest('[data-copy-id]');
+    if (copyButton) { copyText(copyButton.getAttribute('data-copy-id')); return; }
+    var deleteButton = event.target.closest('[data-delete-id]');
+    if (deleteButton) { requestDelete(deleteButton.getAttribute('data-delete-id')); return; }
+    var openButton = event.target.closest('[data-open-id]');
+    if (openButton) { state.drawerId = openButton.getAttribute('data-open-id'); renderDrawer(); $('#drawer').querySelector('[data-close-drawer]').focus(); }
+  });
+  $('#drawer').addEventListener('click', function (event) {
+    if (event.target.closest('[data-close-drawer]')) { state.drawerId = null; renderDrawer(); return; }
+    var deleteButton = event.target.closest('[data-delete-id]');
+    if (deleteButton) requestDelete(deleteButton.getAttribute('data-delete-id'));
+  });
+  $('#factsBody').addEventListener('click', function (event) {
+    var handle = event.target.closest('[data-handle]');
+    if (!handle) return;
+    state.scenario = 'clean';
+    $('#scenario').value = 'clean';
+    renderAll();
+    showToast(esc(HANDLED));
+  });
+
+  function setPressed(selector, valueOf) {
+    document.querySelectorAll(selector).forEach(function (button) { button.setAttribute('aria-pressed', String(valueOf(button))); });
+  }
+  function setMode(mode) {
+    state.mode = mode;
+    setPressed('#modeBefore, #modeAfter', function (button) { return button.id === (mode === 'after' ? 'modeAfter' : 'modeBefore'); });
+    closeDialog();
+    reset();
+  }
+  function setLang(lang) {
+    state.lang = lang;
+    setPressed('#langZh, #langEn', function (button) { return button.id === (lang === 'en' ? 'langEn' : 'langZh'); });
+    closeDialog();
+    renderAll();
+  }
+  function setTheme(theme) {
+    setPressed('[data-theme-btn]', function (button) { return button.getAttribute('data-theme-btn') === theme; });
+    if (theme === 'auto') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
+  }
+
+  $('#modeBefore').addEventListener('click', function () { setMode('before'); });
+  $('#modeAfter').addEventListener('click', function () { setMode('after'); });
+  $('#langZh').addEventListener('click', function () { setLang('zh'); });
+  $('#langEn').addEventListener('click', function () { setLang('en'); });
+  document.querySelectorAll('[data-theme-btn]').forEach(function (button) {
+    button.addEventListener('click', function () { setTheme(button.getAttribute('data-theme-btn')); });
+  });
+  $('#scenario').addEventListener('change', function (event) { state.scenario = event.target.value; closeDialog(); renderAll(); });
+  $('#slow').addEventListener('change', function (event) { state.slow = event.target.checked; });
+  $('#failNext').addEventListener('change', function (event) { state.failNext = event.target.checked; });
+  $('#reset').addEventListener('click', reset);
+  $('#resetEmpty').addEventListener('click', reset);
+  var toastBox = $('#toast');
+  toastBox.addEventListener('mouseenter', pauseToast);
+  toastBox.addEventListener('mouseleave', resumeToast);
+  toastBox.addEventListener('focusin', pauseToast);
+  toastBox.addEventListener('focusout', resumeToast);
+
+  document.addEventListener('keydown', function (event) {
+    var dialog = state.dialog;
+    if (!dialog) return;
+    if (event.key === 'Escape') { event.preventDefault(); closeDialog(); return; }
+    if (event.key !== 'Tab') return;
+    var focusable = Array.prototype.slice.call(dialog.modal.querySelectorAll('button:not([disabled]), [href], select, input, textarea, [tabindex]:not([tabindex="-1"])'));
+    if (!focusable.length) { event.preventDefault(); dialog.modal.focus(); return; }
+    var first = focusable[0];
+    var last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.modal)) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  });
+
+  reset();
+})();
+</script>
+</body>
+</html>
