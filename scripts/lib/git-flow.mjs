@@ -709,6 +709,29 @@ export function i_commitItemCreation({ projectRoot, itemId, itemDir }) {
   }
 }
 
+// ---------- REQ-20261128-001 源头闸：移入计划时条目文档落盘 ----------
+// 「计划即落盘」：人工把条目 accepted → planned（终端 atb status 与网页端均经 i_setStatus）
+// 时，系统先把条目目录内当前有差异的文档入库——目录即归属，与创建/删除留痕同款
+// commitPaths 通道（pathspec 限定条目目录，绝不卷入目录外改动），主题「doc: 标题 单号」。
+// 与创建/删除留痕不同：本提交是移入计划的闸门——提交失败抛错阻止状态流转（SPEC-03：
+// 条目保持已接受、文档现场原样，人工修正后重试），不静默吞掉。执行者从此拿到干净的
+// 认领基线（BUG-20261125-001 的「领取时干净」归因机制无需改动，两机制共存）。
+// 非 git 仓库 / 条目目录无差异 → 跳过放行，不产生空提交；只 commit 不 push、不切分支。
+export function i_commitItemDocumentsForPlan({ projectRoot, itemId, itemDir, title }) {
+  if (!f_isGitRepo(projectRoot)) return null;
+  if (!itemDir || !fs.existsSync(itemDir)) return null;
+  const repoTop = fs.realpathSync(f_gitOk(projectRoot, ['rev-parse', '--show-toplevel'], '定位仓库根').trim());
+  const itemRel = path.relative(repoTop, fs.realpathSync(itemDir)).split(path.sep).join('/');
+  if (!itemRel || itemRel === '..' || itemRel.startsWith('../')) return null;
+  const dirty = String(f_gitRaw(projectRoot, ['status', '--porcelain', '-uall', '--', itemRel]).stdout || '');
+  if (!dirty.trim()) return null;
+  const subject = f_commitSubjectOf('doc', String(title || '').trim() || '条目文档', itemId);
+  const commit = i_commitPaths(projectRoot, [itemRel], subject);
+  const err = i_validateCommitSubject(commit.subject, itemId);
+  if (err) throw new i_AtbError(`条目文档提交消息不合规：${err}`);
+  return commit;
+}
+
 // ---------- REQ-20261107-001 测试覆盖率报告留痕提交 ----------
 // 「生成即留痕」：测试用例页签「生成覆盖率报告」把条目目录内 coverage-report.md 立即入库
 //（仅该文件 pathspec、消息含单号、只 commit 不 push；多次生成覆盖原文件后再次提交，内容

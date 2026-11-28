@@ -441,6 +441,36 @@ export function i_parkWorktree({ dataDir, projectRoot, itemId, reason }) {
   return { ok: parked, bookmark: parked ? bookmark : (rec.bookmark || bookmark), error };
 }
 
+// ---------- 上报前现场收编（REQ-20261128-001 SPEC-02） ----------
+
+// 内部：包内协作——上报同步前把工作区里的未提交改动（含未跟踪、不含被忽略文件）按停放
+// 待遇提交为现场保存提交。软重置合回会把临时提交重新按 doc / test / 业务分组重提，所以
+// 现场提交不进来源分支线性历史。作用：同步（merge 目标分支）不再被未提交改动绊住，同步
+// 时 Git 里的工作区版本已包含全部现场（BUG-20261125-004 场景）。工作区干净时无操作。
+// 永不抛错：提交失败退掉暂存（改动回到未提交形态，不丢内容），返回 ok:false 与原因，
+// 由调用方如实提示——后续同步冲突照旧抛错升级，未提交改动仍由合回分组提交兜底。
+export function i_saveWorktreeScene({ dataDir, projectRoot, itemId }) {
+  const rec = i_readWorktree(dataDir, itemId);
+  const root = path.resolve(projectRoot);
+  if (!rec || !f_isValidWorktreeDir(root, rec)) return { ok: false, saved: false, error: '工作区不存在或已失效' };
+  const dirty = String(f_gitRaw(rec.path, ['status', '--porcelain']).stdout || '').trim();
+  if (!dirty) return { ok: true, saved: false };
+  // 未解决冲突（存在未合并路径）时不收编：把冲突标记提交成现场会把半成品固化进 Git。
+  // 交由既有冲突流程如实报错（merge 拒绝未完成的合并），由人在工作区解决后重新上报。
+  const unmerged = f_gitRaw(rec.path, ['diff', '--name-only', '--diff-filter=U']);
+  if (unmerged.status === 0 && String(unmerged.stdout || '').trim()) {
+    return { ok: false, saved: false, error: '工作区存在未解决冲突，跳过现场保存；请先在解决冲突后重新上报' };
+  }
+  try {
+    f_gitOk(rec.path, ['add', '-A', '--', '.'], '暂存工作区改动');
+    f_gitOk(rec.path, ['commit', '-q', '-m', `chore: 上报前保存现场 ${itemId}`], '现场保存提交');
+    return { ok: true, saved: true };
+  } catch (e) {
+    try { f_gitRaw(rec.path, ['reset']); } catch (e2) { console.warn(`现场保存失败后退暂存失败（忽略，保留现场）：${e2.message}`); } // 不掩盖原始错误
+    return { ok: false, saved: false, error: f_clip(String(e && e.message ? e.message : e), REASON_MAX_CHARS) };
+  }
+}
+
 // ---------- 合回（SPEC-03、SPEC-05） ----------
 
 // 仓库根第一层文档判定（与 git-flow 收口同口径）：相对仓库根无目录分隔且 .md 结尾。
@@ -499,6 +529,20 @@ function f_groupChangedPaths(projectRoot, itemId, paths) {
   }
   for (const key of Object.keys(groups)) groups[key].sort();
   return groups;
+}
+
+// 私有：主仓（目标分支检出目录）里本单条目目录未提交文档的收编提交（REQ-20261128-001
+// SPEC-02 兜底闸）：pathspec 限定条目目录（目录即归属，与合回 doc 组同口径），主题
+// 「doc: 标题 单号」，只 commit 不 push。目录外、基线外的文件一律不碰（沿用
+// BUG-20261125-001 EXPECT-02 口径）。无差异跳过，不产生空提交；提交失败抛错——由
+// f_mergeBack 转为合回失败（现场保留可重试），不静默吞掉。
+function f_collectBoardItemDocs(dir, itemRel, itemId, title) {
+  const dirty = String(f_gitRaw(dir, ['status', '--porcelain', '-uall', '--', itemRel]).stdout || '');
+  if (!dirty.trim()) return null;
+  const commit = i_commitPaths(dir, [itemRel], `doc: ${title} ${itemId}`);
+  const invalid = i_validateCommitSubject(commit.subject, itemId);
+  if (invalid) throw new i_AtbError(`条目文档提交消息不合规：${invalid}`);
+  return commit;
 }
 
 // 合回账本（与 git-flow 自动提交账本同形：runtime/commits/runs/<runId>/run.json，
@@ -755,6 +799,23 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
     const checkout = f_targetCheckout(root, target);
     const itemRel = path.relative(root, i_resolveItemDir(dataDir, itemId).dir);
     const itemDir = path.join(rec.path, itemRel);
+    // REQ-20261128-001 SPEC-02 兜底闸：同步/合回前先收编现场——
+    // 1) 主仓（目标分支检出目录）：补交条目目录内本单未提交文档（doc 组，目录即归属，
+    //    目录外旧改动不碰）。提交失败抛错 → 按合回失败处理：现场保留，人工修正后重试，
+    //    不静默吞掉。目标分支未检出（checkout 为 null）时跳过——无处落提交，差异照旧
+    //    留在看板目录由上报提醒兜底。
+    // 2) 工作区：未提交改动按停放待遇提交为现场保存提交（软重置后按 doc/test/业务重提，
+    //    临时提交不进来源分支历史）；保存失败如实记录，继续既有合回流程兜底。
+    // 3) 条目标题读取前移到收编之前，供本单提交主题使用。
+    let title = itemId;
+    try {
+      title = i_readStatus(i_resolveItemDir(dataDir, itemId).dir).title || itemId;
+    } catch { title = itemId; }
+    if (checkout) f_collectBoardItemDocs(checkout, itemRel, itemId, title);
+    const scene = i_saveWorktreeScene({ dataDir, projectRoot: root, itemId });
+    if (!scene.ok && scene.error) {
+      console.warn(`工作区现场保存失败（继续合回，未提交改动仍由分组提交兜底）：${scene.error}`);
+    }
     const logDir = path.join(dataDir, 'runtime', 'commits', 'verification', itemId, `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`);
     let targetTip;
     let verification = null;
@@ -807,11 +868,6 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
         return f_fail(`合回失败：看板目录或目标分支检出目录里有会冲突的未提交改动（${conflicts.slice(0, 5).join('、')}）；请核对后重试`, null, conflicts);
       }
     }
-    let title = itemId;
-    try {
-      title = i_readStatus(i_resolveItemDir(dataDir, itemId).dir).title || itemId;
-    } catch { title = itemId; }
-
     // 整理提交：工作分支软重置到 dev 最新提交，再按 doc / test / 业务重新分组提交
     //（dev 历史保持线性；草稿与停放提交不进 dev）。提交全部成功后才允许快进。
     f_gitOk(rec.path, ['reset', '--soft', targetTip], '工作分支软重置到已核验的目标提交');

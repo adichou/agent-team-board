@@ -10,7 +10,7 @@ import { i_refineStateOf, i_setRefineItemState } from './refine-states.mjs';
 // REQ-20260911-009 dev 分支工作流（initData 自动 git init + 切 dev）。模块间为调用期
 // 依赖（互不在此处取值），ESM 循环导入可安全加载。
 // BUG-20260915-007：手动 /dev 收口同样以认领时快照为归因基线（report 无 run 分支收口提交）。
-import { i_ensureDevWorkflow, i_captureManualTreeSnapshot } from './git-flow.mjs';
+import { i_commitItemDocumentsForPlan, i_ensureDevWorkflow, i_captureManualTreeSnapshot } from './git-flow.mjs';
 // REQ-20260911-007 待人工决策账本（执行层索引，不写 status.json）——claim / 确认完成防呆钩子
 import {
   i_activeHoldOf, i_unansweredCount, i_saveHoldRecord, i_renderDecisionsDoc,
@@ -26,7 +26,7 @@ import { i_cancelBlockedRunsWithItemDone } from './batch.mjs';
 import { i_hasItemUiDemo } from './item-ui-demo.mjs';
 // REQ-20261125-005 独立工作区（git worktree）：认领创建/复用、上报同步 dev、详情视图
 // REQ-20261126-005：删除待接受条目前的核对与清理（i_cleanupWorktreeForDelete）
-import { i_cleanupWorktreeForDelete, i_ensureWorktreeForClaim, i_readWorktree, i_syncWorktreeToDev, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
+import { i_cleanupWorktreeForDelete, i_ensureWorktreeForClaim, i_readWorktree, i_saveWorktreeScene, i_syncWorktreeToDev, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
 import {
   i_AtbError,
   i_BOARD_REL_DIR,
@@ -797,6 +797,25 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
     f_releaseImplLockForManual(dataDir, id);
     note = note || '人工驳回完成，退回开发';
   }
+  // REQ-20261128-001 源头闸：accepted → planned 时系统先提交条目目录内的文档差异
+  //（「doc: 标题 单号」，与创建条目留痕同通道，只收条目目录内文件、不碰目录外任何文件）。
+  // 提交失败抛错阻止移入计划：条目保持已接受、文档现场原样（SPEC-03），人工修正后重试；
+  // 非 git 项目 / 无差异时直接放行，不产生空提交。必须在状态落盘前执行，保证「提交成功才计划」。
+  if (from === 'accepted' && to === 'planned') {
+    try {
+      i_commitItemDocumentsForPlan({
+        projectRoot: i_projectRootOfBoard(dataDir),
+        itemId: id,
+        itemDir: dir,
+        title: st.title,
+      });
+    } catch (error) {
+      throw new i_AtbError(
+        `${id} 移入计划被阻止：条目文档未能入库（${error.message}）。` +
+        '请修正 Git 问题后重试移入计划；条目保持已接受，待提交文档改动原样保留'
+      );
+    }
+  }
   f_pushHistory(st, from, to, by || i_actor(), note);
   i_writeStatus(dir, st);
   // BUG-20260915-007：例外进入开发（认领受阻例外授权 status → in-progress，及驳回重开）
@@ -1020,6 +1039,14 @@ ${summary || '（未填写）'}
   const worktree = i_readWorktree(dataDir, id);
   if (worktree?.cleanup) throw new i_AtbError('条目已合回，请使用重试清理入口');
   if (worktree) {
+    // REQ-20261128-001 SPEC-02：同步前先收编现场——工作区未提交改动按停放待遇提交为
+    // 现场保存提交（临时提交不进来源分支历史，合回时软重置后按 doc/test/业务重提），
+    // 同步时 Git 里的工作区版本已包含全部现场（BUG-20261125-004 场景）。保存失败不阻断：
+    // 继续既有同步，冲突照旧抛错升级人工，未提交改动仍由合回分组提交兜底。
+    const scene = i_saveWorktreeScene({ dataDir, projectRoot, itemId: id });
+    if (!scene.ok && scene.error) {
+      console.warn(`工作区现场保存失败（继续同步，冲突与合回仍按既有口径处理）：${scene.error}`);
+    }
     i_syncWorktreeToDev(projectRoot, worktree);
     const wtItemDir = i_worktreeItemDirOf(projectRoot, worktree.path, dir);
     fs.mkdirSync(wtItemDir, { recursive: true });
