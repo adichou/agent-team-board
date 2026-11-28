@@ -34,8 +34,15 @@ ok 3 - SC-03 深色外观下搜索图标同样放大
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-28T16:50:02.330Z · /Users/adichou/Documents/src/agent-team-board · de370cfe332fefdd8c25b1ee4f6e15966280200e · `node --test --test-name-pattern ^(?:SC-01 收起状态搜索图标放大且按钮尺寸位置不变|SC-02 展开状态图标放大且展开收起交互照旧|SC-03 深色外观下搜索图标同样放大)$ scripts/tests/ui/site/search-icon-bug-20261128-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 收起状态搜索图标放大且按钮尺寸位置不变
+ok 2 - SC-02 展开状态图标放大且展开收起交互照旧
+ok 3 - SC-03 深色外观下搜索图标同样放大
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261128-009/1795884593820-25a8dd3c`。
