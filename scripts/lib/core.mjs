@@ -233,7 +233,7 @@ function f_releaseImplLockForManual(dataDir, id) {
 
 // ---------- 编号生成（按日重置的全局计数器） ----------
 
-function f_nextId(dataDir, type) {
+function f_reserveItemDir(dataDir, type) {
   if (type !== 'requirement' && type !== 'bug') throw new i_AtbError(`非法类型：${type}`);
   const lockPath = path.join(dataDir, 'runtime', '.locks', 'config.lock');
   i_acquireLock(lockPath, CONFIG_LOCK_STALE_MS, { pid: process.pid, at: new Date().toISOString() });
@@ -245,10 +245,27 @@ function f_nextId(dataDir, type) {
       cfg.date = today;
       cfg.counters = { requirement: 0, bug: 0 };
     }
-    cfg.counters[type] = (cfg.counters[type] || 0) + 1;
-    i_writeJsonAtomic(cfgPath, cfg);
     const prefix = type === 'requirement' ? 'REQ' : 'BUG';
-    return `${prefix}-${today}-${f_padNum(cfg.counters[type], 3)}`;
+    const parentDir = path.join(dataDir, 'data', type === 'requirement' ? 'requirements' : 'bugs');
+    fs.mkdirSync(parentDir, { recursive: true });
+    let count = cfg.counters[type] || 0;
+    let id;
+    let dir;
+    do {
+      count += 1;
+      id = `${prefix}-${today}-${f_padNum(count, 3)}`;
+      dir = path.join(parentDir, id);
+    } while (fs.existsSync(dir));
+    cfg.counters[type] = count;
+    i_writeJsonAtomic(cfgPath, cfg);
+    // 独占创建目录，避免选号后出现的同号目录被覆盖。
+    try {
+      fs.mkdirSync(dir);
+    } catch (error) {
+      if (error.code === 'EEXIST') throw new i_AtbError(`单号 ${id} 已有条目`);
+      throw error;
+    }
+    return { id, dir };
   } finally {
     i_releaseLock(lockPath);
   }
@@ -473,9 +490,7 @@ export function i_createItem(dataDir, { type, title, description = '', parent = 
 
   const atts = i_parseItemAttachments(attachments); // 先全量校验再占号（不合规不消耗单号）
 
-  const id = f_nextId(dataDir, type);
-  const dir = path.join(dataDir, 'data', type === 'requirement' ? 'requirements' : 'bugs', id);
-  fs.mkdirSync(dir, { recursive: true });
+  const { id, dir } = f_reserveItemDir(dataDir, type);
   const now = new Date().toISOString();
   const st = {
     id,
