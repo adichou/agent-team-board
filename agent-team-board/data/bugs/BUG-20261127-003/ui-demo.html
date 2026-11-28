@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>检视报告覆盖率块头按钮对齐</title>
+<style>
+*{box-sizing:border-box}body{font:15px system-ui;color:#1e293b;background:#f1f5f9;margin:0}
+main{max-width:860px;margin:2rem auto;padding:0 1rem}
+fieldset{margin:0 0 1rem;border:1px solid #cbd5e1;border-radius:9px;padding:.75rem 1rem;background:white}
+label{margin-right:1.2rem}
+article{margin:0;border:1px solid #cbd5e1;border-radius:9px;padding:14px 16px;background:white}
+h1{font-size:1.25rem;margin:.2rem 0 1rem}h2{font-size:1rem;margin:.2rem 0}
+.block-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px}
+.block-head h1{margin:0;font-size:17px;font-weight:700;line-height:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 修复前：按钮逐个直接放进块头，space-between 遇三个子项时自动把中间的「复制」推到中部
+   修复后：按钮收进右侧按钮组，标题靠左、按钮组靠右 */
+.block-actions{display:flex;align-items:center;gap:8px}
+.btn{appearance:none;border:1px solid #cbd5e1;background:white;color:#1e293b;border-radius:8px;padding:5px 12px;font-size:12.5px;font-weight:550;cursor:pointer}
+.btn:hover{filter:brightness(1.04);border-color:#94a3b8}
+button:focus-visible,select:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.report-body{font-size:13.5px;color:#475569}
+.report-line{margin:4px 0}
+pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:10px 12px;font:12.5px ui-monospace,Menlo,monospace;overflow:auto}
+#feedback{min-height:1.5em;margin:.6rem 0 0;color:#0f766e}
+.dim{color:#64748b;font-size:12.5px}
+</style>
+<main>
+<h1>检视报告覆盖率块头按钮对齐</h1>
+<fieldset><legend>演示控制</legend>
+<label>版本 <select id="version"><option value="before">修复前（缺陷现象）</option><option value="after">修复后（预期）</option></select></label>
+<label>报告 <select id="scenario"><option value="rows">有未覆盖行（复制 + 查看代码）</option><option value="clean">无未覆盖行（仅复制）</option></select></label>
+<label><input id="emptyRows" type="checkbox"> 模拟复制时无未覆盖行</label>
+</fieldset>
+<article aria-label="条目详情代码检视页签演示">
+<p class="dim">检视报告生成时间：11-27 11:24</p>
+<section aria-label="关键代码变更">
+  <div class="block-head"><h1>关键代码变更</h1></div>
+  <div class="report-body"><p class="report-line">配置变更 · 新增 0 · 修改 1 · 删除 0</p></div>
+</section>
+<section aria-label="测试用例覆盖率" style="margin-top:18px">
+  <div class="block-head" id="runsHead"></div>
+  <div class="report-body" id="runsBody"></div>
+</section>
+<p id="feedback" role="status"></p>
+</article>
+<p class="dim">说明：「复制」「查看代码」的完整功能由检视报告页签真实提供，本演示对照修复前后块头按钮的排布位置。</p>
+</main>
+<script>
+const version = document.querySelector('#version');
+const scenario = document.querySelector('#scenario');
+const emptyRows = document.querySelector('#emptyRows');
+const runsHead = document.querySelector('#runsHead');
+const runsBody = document.querySelector('#runsBody');
+const feedback = document.querySelector('#feedback');
+
+function copyButton() {
+  return '<button type="button" class="btn" data-copy-uncovered title="复制全部未覆盖文件及行号">复制</button>';
+}
+function viewButton() {
+  return '<button type="button" class="btn" data-view-uncovered title="查看未覆盖行的当前工作区源码">查看代码</button>';
+}
+function render() {
+  feedback.textContent = '';
+  const hasRows = scenario.value === 'rows';
+  // 修复前：按钮逐个并排放进块头（space-between 多子项 → 中间按钮悬在中部）
+  // 修复后：按钮收进一个右侧按钮组容器
+  const buttons = copyButton() + (hasRows ? viewButton() : '');
+  runsHead.innerHTML = '<h1>测试用例覆盖率</h1>'
+    + (version.value === 'before'
+      ? buttons
+      : '<div class="block-head-actions">' + buttons + '</div>');
+  runsBody.innerHTML = hasRows
+    ? '<p class="report-line">用例总数 6 · 通过 6 · 失败 0 · 取消 0 · 跳过 0</p>'
+      + '<p class="report-line">本单新增行覆盖 247/248（99.60%）</p>'
+      + '<pre># file | uncovered lines\n# scripts/lib/case-dev-changes.mjs | 664</pre>'
+    : '<p class="report-line">用例总数 6 · 通过 6 · 失败 0 · 取消 0 · 跳过 0</p>'
+      + '<p class="report-line">本单新增行覆盖 248/248（100%）</p>';
+}
+document.addEventListener('click', async event => {
+  const button = event.target.closest('[data-copy-uncovered],[data-view-uncovered]');
+  if (!button) return;
+  if (button.hasAttribute('data-view-uncovered')) {
+    feedback.textContent = '演示：打开未覆盖源码弹层（弹层本身不在本单范围）';
+    return;
+  }
+  try {
+    if (emptyRows.checked) {
+      feedback.textContent = '无未覆盖行可复制';
+      return;
+    }
+    await navigator.clipboard.writeText('scripts/lib/case-dev-changes.mjs: 664');
+    feedback.textContent = '已复制 1 个文件的未覆盖行，可粘贴给 Agent 进一步处理';
+  } catch {
+    feedback.textContent = '复制失败';
+  }
+});
+version.addEventListener('change', render);
+scenario.addEventListener('change', render);
+render();
+</script>
+</html>
