@@ -37,8 +37,18 @@ ok 6 - 未登记的宿主协议在创建时明确报错
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-28T17:27:02.104Z · /Users/adichou/Documents/src/agent-team-board · 5d9344be294a02d816d18404507d1bf57a04df9d · `node --test --test-name-pattern ^(?:ZCode 宿主经 lite-ai-agent 调起守卫并返回完整判定结果|ZCode 宿主未命中条目的工具直接放行|Codex 宿主按 command 型配置拦截状态补丁|Codex 宿主的命令型工具按守卫结论拦截或放行|Codex 宿主未命中条目的工具直接放行|未登记的宿主协议在创建时明确报错)$ scripts/tests/bin/agent/lite-ai-agent-req-20261126-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - ZCode 宿主经 lite-ai-agent 调起守卫并返回完整判定结果
+ok 2 - ZCode 宿主未命中条目的工具直接放行
+ok 3 - Codex 宿主按 command 型配置拦截状态补丁
+ok 4 - Codex 宿主的命令型工具按守卫结论拦截或放行
+ok 5 - Codex 宿主未命中条目的工具直接放行
+ok 6 - 未登记的宿主协议在创建时明确报错
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261126-004/1795886813720-ad69baeb`。
