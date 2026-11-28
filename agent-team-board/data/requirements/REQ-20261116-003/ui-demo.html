@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261116-003 界面演示 — main 本地依赖守护</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --warn: #dc2626; --ok-bg: #ecfdf5; --ok-text: #047857;
+    --info-bg: #eff6ff; --info-text: #1d4ed8; --primary: #2563eb;
+    --code-bg: rgba(127, 127, 127, 0.14);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad;
+      --border: #2a3547; --warn: #f87171; --ok-bg: #10281f; --ok-text: #34d399;
+      --info-bg: #14263e; --info-text: #93b4f5; --primary: #60a5fa;
+      --code-bg: rgba(200, 210, 230, 0.12);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header { padding: 18px 22px 6px; }
+  header h1 { font-size: 17px; margin: 0 0 4px; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  .scenes { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 22px; }
+  .scenes button { border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px; padding: 7px 12px; font-size: 13px; cursor: pointer; }
+  .scenes button.active { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  .stage { display: flex; gap: 24px; flex-wrap: wrap; padding: 4px 22px 28px; align-items: flex-start; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .card h2 { font-size: 14px; margin: 0 0 10px; }
+  .ver-card { width: min(470px, 92vw); }
+  .ver-status { display: inline-block; border-radius: 6px; padding: 1px 8px; font-size: 12px; background: var(--info-bg); color: var(--info-text); }
+  .ver-status.failed { background: rgba(220, 38, 38, 0.12); color: var(--warn); }
+  .ver-status.merged { background: var(--ok-bg); color: var(--ok-text); }
+  .ver-error { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: rgba(220, 38, 38, 0.08); color: var(--warn); font-size: 12.5px; white-space: pre-wrap; }
+  .modal-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; width: min(560px, 92vw); }
+  .modal-wrap h3 { margin: 0 0 8px; font-size: 15px; }
+  .modal-body { font-size: 13.5px; }
+  .modal-body ul { margin: 6px 0; padding-left: 18px; }
+  .modal-body li { margin: 4px 0; }
+  .modal-body li.fail { color: var(--warn); }
+  .modal-body li .detail { display: block; color: var(--muted); font-size: 12.5px; }
+  .modal-body .muted { color: var(--muted); }
+  .plan-box { border: 1px dashed var(--border); border-radius: 8px; padding: 8px 12px; margin-top: 8px; }
+  .plan-box ol { margin: 6px 0 2px; padding-left: 20px; }
+  .modal-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+  .btn { border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .btn.small { padding: 3px 10px; font-size: 12px; }
+  .btn[disabled] { opacity: 0.55; cursor: not-allowed; }
+  .note { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
+  .spin { display: inline-block; animation: r 1.2s linear infinite; }
+  @keyframes r { to { transform: rotate(360deg); } }
+  code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code-bg); padding: 0 4px; border-radius: 4px; }
+  .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .steps { margin: 10px 0 0; padding-left: 20px; font-size: 12.5px; color: var(--muted); }
+  .steps li.done { color: var(--ok-text); }
+  .steps li.now { color: var(--text); font-weight: 600; }
+  .items-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
+  .items-head strong { font-size: 13px; }
+  .item-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13px; }
+  .item-row .grow { flex: 1 1 96px; min-width: 96px; }
+  .st-fail { color: var(--warn); font-weight: 700; }
+  .st-ok { color: var(--ok-text); font-weight: 700; }
+  .assoc { margin: 6px 0 0 12px; padding: 6px 10px; border: 1px dashed var(--border); border-radius: 8px; font-size: 12.5px; }
+  .assoc div { margin: 2px 0; }
+  .assoc .sub { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>REQ-20261116-003 main 本地依赖守护 — 界面演示</h1>
+  <p>守护不新增界面：拦截复用版本卡片 failed 态与合并失败信息（左），报警复用发布检查弹窗的检查项列表（右）。点上方按钮切换场景；场景 5 可按「替换并提交 → 重新添加条目 → 重试」三步逐个点击，观察恢复过程。</p>
+</header>
+
+<div class="scenes" id="scenes">
+  <button data-scene="checking">1 发布检查中</button>
+  <button data-scene="blocked">2 main 含本地依赖 → 检查未通过</button>
+  <button data-scene="passed">3 main 干净（dev 联调）→ 检查通过</button>
+  <button data-scene="no-manifest">4 无 package.json → 如实放行</button>
+  <button data-scene="merge-failed">5 合并被拒 → 替换、重新关联、重试成功</button>
+</div>
+
+<div class="stage">
+  <div class="card ver-card" id="verCard">
+    <h2>版本计划 v1.0 发布版</h2>
+    <div id="verBody"></div>
+  </div>
+  <div class="modal-wrap" id="dialog">
+    <h3 id="dlgTitle"></h3>
+    <div class="modal-body" id="dlgBody"></div>
+    <div class="modal-foot" id="dlgFoot"></div>
+  </div>
+</div>
+
+<script>
+  // 演示数据：label「main 本地依赖」与明细文案即实现契约（见 design.md 错误文案契约）。
+  var SPEC = 'file:../atb-eslint-plugin';
+  var PACKAGE = 'atb-eslint-plugin';
+  var ITEM = 'REQ-20261116-003';
+  var GUIDANCE = '合入 main 前请在开发分支替换为对应依赖包的精确正式版本（如 0.91.5，禁止 latest 等 dist-tag 标签）并提交（主题末尾带条目编号），'
+    + '再到版本计划「选择条目与提交」中重新添加相关条目（已在版本里的先移出，重新添加会带上新提交）后重新合并或重新检查';
+  var FOUND = 'dependencies/' + PACKAGE + '（' + SPEC + '）';
+  var C1 = 'a1b2c3d';
+  var C2 = 'e4f5a6b';
+  var S1 = 'feat: main 分支本地依赖守护 ' + ITEM;
+  var S2 = 'fix: 本地依赖替换为正式版本 ' + ITEM;
+  var TITLE = ITEM + ' main 分支禁止 file:/link: 本地依赖';
+
+  var scenes = {
+    checking: function () {
+      ver({ status: 'merging', label: '合并中' });
+      dialog('发布前检查',
+        '<p class="muted" role="status"><span class="spin">◌</span> 正在按检查规则检查…（main 本地依赖项在检查列表中随其他项一起执行）</p>',
+        [['取消', false], ['发布检查中…', true]]);
+    },
+    blocked: function () {
+      ver({ status: 'merged', label: '已合并' });
+      dialog('检查未通过',
+        '<ul>' + row(false, '发布文档') + row(false, '挑选条目')
+        + '<li class="fail">✕ <strong>main 本地依赖</strong><span class="detail">main 分支 package.json 含本地依赖（file:/link:）：devDependencies/' + PACKAGE + '（' + SPEC + '）；' + GUIDANCE + '</span></li></ul>'
+        + '<p class="small">存在不通过项，本次不进入发布；请按指引处理后重新点击「发布」。</p>',
+        [['返回', false]]);
+    },
+    passed: function () {
+      ver({ status: 'merged', label: '已合并' });
+      dialog('发布二次确认（BLD-20261116-001）',
+        '<ul>' + row(true, '发布文档') + row(true, '挑选条目')
+        + '<li>✓ <strong>main 本地依赖</strong><span class="detail">main 清单四分组无 file:/link: 本地依赖；dev 工作区的联调声明不受影响</span></li></ul>'
+        + '<p>检查已全部通过。即将发布版本 v1.0.1。</p>'
+        + '<div class="plan-box"><strong>发布计划</strong><ol><li>将版本计划 v1.0 状态更新为「已发布」（发布时间取确认时点，不推送远端）</li></ol></div>',
+        [['取消', false], ['确认发布', true]]);
+    },
+    'no-manifest': function () {
+      ver({ status: 'merged', label: '已合并' });
+      dialog('发布二次确认（BLD-20261116-002）',
+        '<ul>' + row(true, '发布文档') + row(true, '挑选条目')
+        + '<li>✓ <strong>main 本地依赖</strong><span class="detail">无 package.json（非 Node 项目），未检测清单依赖</span></li></ul>'
+        + '<p>检查已全部通过。即将发布版本 v2.0.0。</p>',
+        [['取消', false], ['确认发布', true]]);
+    },
+    'merge-failed': function () {
+      recoveryStep = 0;
+      renderRecovery();
+    },
+  };
+
+  // 场景 5 的恢复过程：0 被拒 → 1 已替换并提交 → 2 已移出 → 3 面板重新勾选 → 4 已重新添加 → 5 重试成功。
+  var recoveryStep = 0;
+
+  function stepList(now) {
+    var names = ['在 dev 替换为精确正式版本并提交（主题末尾带条目编号）', '版本计划「选择条目与提交」：移出条目 → 「＋ 添加条目」重新添加', '「重试挑选合并」'];
+    return '<ol class="steps">' + names.map(function (name, i) {
+      var cls = recoveryStep === 5 || i < now ? 'done' : (i === now ? 'now' : '');
+      var mark = cls === 'done' ? '✓ ' : '';
+      return '<li class="' + cls + '">' + mark + name + '</li>';
+    }).join('') + '</ol>';
+  }
+
+  function itemRow(commits, mark, extra) {
+    return '<div class="item-row"><span>' + ITEM + '</span><span class="grow" title="' + TITLE + '">' + TITLE + '</span>'
+      + '<span>' + commits.map(function (c) { return '<code>' + c + '</code>'; }).join(' ') + '</span>'
+      + (mark === 'fail' ? '<span class="st-fail" title="main 分支 package.json 含本地依赖">✕</span>' : (mark === 'ok' ? '<span class="st-ok" title="已合并入 main">✓</span>' : ''))
+      + (extra || '') + '</div>';
+  }
+
+  function renderRecovery() {
+    var body = '';
+    if (recoveryStep === 0) {
+      body = '<p style="margin:0 0 6px"><strong>v1.0 发布版</strong> <span class="ver-status failed">合并失败</span></p>'
+        + '<p class="ver-error">' + ITEM + '：main 分支 package.json 含本地依赖（file:/link:）：' + FOUND + '；' + GUIDANCE + '</p>'
+        + stepList(0)
+        + '<div class="acts"><button type="button" class="btn primary" data-recovery="1">① 已在 dev 替换并提交（0.91.5）</button></div>'
+        + '<p class="note">重试只重放版本计划当前关联的提交：条目此刻只关联引入本地依赖的提交，直接点重试仍会被拒。先完成第 ① 步。</p>';
+      blockedDialog();
+    } else if (recoveryStep === 1) {
+      body = '<p style="margin:0 0 6px"><strong>v1.0 发布版</strong> <span class="ver-status failed">合并失败</span></p>'
+        + stepList(1)
+        + '<div class="items-head"><strong>关联条目与 commit</strong><button type="button" class="btn small" data-recovery="3">＋ 添加条目</button></div>'
+        + itemRow([C1], 'fail', '<button type="button" class="btn small quiet" data-recovery="2">移出</button>')
+        + '<p class="note">替换提交 ' + C2 + ' 已在 dev 上，但条目仍只关联 ' + C1 + '。按指引先「移出」，再「＋ 添加条目」重新加入。</p>';
+      blockedDialog();
+    } else if (recoveryStep === 2) {
+      body = '<p style="margin:0 0 6px"><strong>v1.0 发布版</strong> <span class="ver-status failed">合并失败</span></p>'
+        + stepList(1)
+        + '<div class="items-head"><strong>关联条目与 commit</strong><button type="button" class="btn small" data-recovery="3">＋ 添加条目</button></div>'
+        + '<p class="note" style="margin-top:6px">暂无条目：点「＋ 添加条目」纳入需求单 / Bug 单</p>';
+      blockedDialog();
+    } else if (recoveryStep === 3) {
+      body = '<p style="margin:0 0 6px"><strong>v1.0 发布版</strong> <span class="ver-status failed">合并失败</span></p>'
+        + stepList(1)
+        + '<div class="items-head"><strong>添加条目</strong><span class="note" style="margin:0">已选 1 项 · 2 个提交</span></div>'
+        + '<div class="item-row" style="border-top:none">☑ <span>' + ITEM + '</span><span class="grow">' + TITLE + '</span></div>'
+        + '<div class="assoc"><div>关联提交（自动关联 2 个 · 旧→新 · 只读）</div>'
+        + '<div><code>' + C1 + '</code> <span class="sub">' + S1 + '</span></div>'
+        + '<div><code>' + C2 + '</code> <span class="sub">' + S2 + '</span></div></div>'
+        + '<div class="acts"><button type="button" class="btn primary" data-recovery="4">确认添加</button></div>'
+        + '<p class="note">重新添加时，版本计划按主题末尾的单号自动关联该条目的全部提交，替换提交一并带上。</p>';
+      blockedDialog();
+    } else if (recoveryStep === 4) {
+      body = '<p style="margin:0 0 6px"><strong>v1.0 发布版</strong> <span class="ver-status failed">合并失败</span></p>'
+        + stepList(2)
+        + '<div class="items-head"><strong>关联条目与 commit</strong></div>'
+        + itemRow([C1, C2], 'none', '')
+        + '<div class="acts"><button type="button" class="btn primary" data-recovery="5">③ 重试挑选合并</button></div>'
+        + '<p class="note">条目已关联旧→新两段提交，重试会把它们依次重放进 main。</p>';
+      blockedDialog();
+    } else {
+      body = '<p style="margin:0 0 6px"><strong>v1.0 发布版</strong> <span class="ver-status merged">已合并</span></p>'
+        + stepList(3)
+        + '<div class="items-head"><strong>关联条目与 commit</strong></div>'
+        + itemRow([C1, C2], 'ok', '')
+        + '<p class="note">main 清单落精确版本 0.91.5，四个分组无 file:/link:；main 头前进并与版本快照一致。发布检查随之通过。</p>';
+      scenes.passed();
+    }
+    document.getElementById('verBody').innerHTML = body;
+  }
+
+  function blockedDialog() {
+    dialog('检查未通过',
+      '<ul><li class="fail">✕ <strong>main 本地依赖</strong><span class="detail">main 未前进，发布预检同样报此项；按左侧指引完成三步后再重新检查。</span></li></ul>'
+      + '<p class="small">存在不通过项，本次不进入发布；请处理后重新点击「发布」。</p>',
+      [['返回', false]]);
+  }
+
+  function row(ok, label, detail) {
+    return '<li' + (ok ? '' : ' class="fail"') + '>' + (ok ? '✓' : '✕') + ' <strong>' + label + '</strong>' + (detail ? '<span class="detail">' + detail + '</span>' : '') + '</li>';
+  }
+  function ver(state) {
+    document.getElementById('verBody').innerHTML = '<p style="margin:0 0 6px"><strong>v1.0 发布版</strong> <span class="ver-status ' + (state.status === 'failed' ? 'failed' : state.status) + '">' + state.label + '</span></p>';
+  }
+  function dialog(title, bodyHtml, foot) {
+    document.getElementById('dlgTitle').textContent = title;
+    document.getElementById('dlgBody').innerHTML = bodyHtml;
+    document.getElementById('dlgFoot').innerHTML = foot.map(function (b, i) {
+      return '<button type="button" class="btn' + (i === foot.length - 1 ? ' primary' : '') + '"' + (b[1] ? ' disabled' : '') + '>' + b[0] + '</button>';
+    }).join('');
+  }
+
+  var buttons = document.querySelectorAll('#scenes button');
+  function show(name) {
+    buttons.forEach(function (b) { b.classList.toggle('active', b.dataset.scene === name); });
+    scenes[name]();
+  }
+  buttons.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.scene); }); });
+  // 场景 5 交互闭环：按卡片内按钮逐步推进恢复过程，最后一步转「已合并」且发布检查通过。
+  document.getElementById('verCard').addEventListener('click', function (event) {
+    var step = event.target.dataset && event.target.dataset.recovery;
+    if (!step) return;
+    recoveryStep = Number(step);
+    renderRecovery();
+  });
+  show('blocked');
+</script>
+</body>
+</html>
