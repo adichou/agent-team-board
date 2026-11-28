@@ -249,12 +249,12 @@ test('SC-04 残留无效目录或 Git 命令失败时认领失败，空目录可
 });
 
 /**
- * 场景：SC-05 在工作区开发时看板目录不出现本单改动；误写进看板目录的不会被合回。
+ * 场景：SC-05 在工作区开发时看板目录不出现本单改动；看板目录的本单草稿随上报保存。
  * 输入：【文件】看板目录里有别的条目留下的未提交文件；【命令】认领后在工作区写实现、测试，改条目说明，删一个基线文件，再上报；上报前把一份草稿误写进看板目录。
- * 预期：上报前看板目录的 Git 状态不变；上报后提醒看板目录有本单的未提交改动；工作区的改动（含删除）合回 dev，误写的草稿与别人的文件原样留在看板目录。
- * 单号：REQ-20261125-005。
+ * 预期：上报前看板目录的 Git 状态不变；上报后工作区改动与本单草稿均进入 dev，其他条目的改动留在看板目录。
+ * 单号：REQ-20261128-001。
  */
-test('SC-05 在工作区开发时看板目录不出现本单改动；误写进看板目录的不会被合回', async function testBoardFolderStaysCleanDuringDev(t) {
+test('SC-05 在工作区开发时看板目录不出现本单改动；看板目录的本单草稿随上报保存', async function testBoardFolderStaysCleanDuringDev(t) {
   const { agent, git } = f_world(t, { files: { 'src/legacy.js': 'export const legacy = 1;\n' } });
   const readmeRel = `${f_itemRel(f_ID_A)}/README.md`;
   // 输入：别人的未提交文件 + 认领
@@ -280,16 +280,15 @@ test('SC-05 在工作区开发时看板目录不出现本单改动；误写进�
   const strayText = '误写进看板目录的草稿\n';
   f_write(f_ROOT, strayRel, strayText);
   const report = await agent.run(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
-  // 预期 2：上报成功并提醒看板目录里有本单条目目录的未提交改动
+  // 预期 2：上报成功
   assert.equal(report.code, 0, `上报应成功：${report.err || report.out}`);
-  assert.match(report.out + report.err, /看板目录[\s\S]{0,80}未提交|未提交[\s\S]{0,80}看板目录/, '上报应提醒看板目录里有本单条目目录的未提交改动');
-  // 预期 3：工作区的改动（含删除）合回；误写的草稿和别人的文件不被带走
+  // 预期 3：工作区的改动（含删除）合回；本单草稿进入正式提交，其他条目改动留在看板目录
   const merged = f_commitsOf(git, f_ID_A).flatMap((commit) => commit.paths);
   for (const rel of ['src/fix.js', 'scripts/tests/fix.test.mjs', readmeRel]) {
     assert.ok(merged.includes(rel), `工作区里改的 ${rel} 应随合回进入 dev`);
   }
-  assert.equal(merged.includes(strayRel), false, '误写进看板目录的草稿不得进入任何提交');
-  assert.equal(fs.readFileSync(path.join(f_ROOT, strayRel), 'utf8'), strayText, '误写的草稿应仍是看板目录里的未提交改动');
+  assert.equal(merged.includes(strayRel), true, '主工作区里的本单草稿应进入文档提交');
+  assert.equal(fs.readFileSync(path.join(f_ROOT, strayRel), 'utf8'), strayText, '保存后草稿内容应完整保留');
   assert.equal(fs.readFileSync(path.join(f_ROOT, 'src/others.js'), 'utf8'), '别的条目留下的未提交改动\n', '别人的未提交文件不得被改动');
   assert.equal(git.i_isCommitted('src/others.js'), false, '别人的未提交文件不得被提交');
   assert.equal(git.i_isCommitted('src/legacy.js'), false, '工作区里删除的基线文件应随合回从 dev 上消失');
@@ -1417,4 +1416,86 @@ test('本单收口 SC-11 报告保留三个阶段', async function testCloseoutW
 
   // 预期 1：三个阶段分开，并按执行顺序展示结果。
   assert.match(report, /^#{1,6} [^\n]*开发自测[^\n]*\n[\s\S]*开发自测样例通过[\s\S]*^#{1,6} [^\n]*合回前验证[^\n]*\n[\s\S]*^#{1,6} [^\n]*合回后复验[^\n]*\n[\s\S]*(失败|未通过)/m, '报告应依次保留开发自测、合回前验证和主工作区复验红灯');
+});
+
+/**
+ * 场景：SC-PLAN-01 移入计划时保存本条目文档。
+ * 输入：【文件】本条目 README 有新内容，src/other.js 有独立改动；【命令】移入计划。
+ * 预期：状态为已计划，README 进入单独提交，目录外改动仍未提交。
+ * 单号：REQ-20261128-001
+ */
+test('SC-PLAN-01 移入计划只提交条目文档', async function testPlanSavesItemDocuments(t) {
+  const { agent, git } = f_world(t, { items: [f_item(f_ID_A, 'accepted')], files: { 'src/other.js': '旧内容\n' } });
+  const readme = f_itemRel(f_ID_A) + '/README.md';
+  const text = '# 已确认的条目文档\n';
+  // 输入：保存条目文档，并准备一份无关改动。
+  f_write(f_ROOT, readme, text);
+  f_write(f_ROOT, 'src/other.js', '其他改动\n');
+  await agent.call(['status', f_ID_A, 'planned']);
+
+  // 预期 1：状态变更后，历史中有条目文档的新内容。
+  assert.equal(f_state(f_ID_A).status, 'planned', '文档保存后应移入计划');
+  assert.equal(git.i_run(['show', 'HEAD:' + readme]).stdout, text, '移入计划应将当前条目文档提交到 Git');
+  // 预期 2：条目目录外的改动仍留在工作区。
+  assert.equal(git.i_run(['show', 'HEAD:src/other.js']).stdout, '旧内容\n', '文档提交不得包含条目目录外改动');
+  assert.equal(fs.readFileSync(path.join(f_ROOT, 'src/other.js'), 'utf8'), '其他改动\n', '目录外改动应原样保留');
+});
+
+/**
+ * 场景：SC-PLAN-02 文档提交失败时保留已接受状态。
+ * 输入：【文件】本条目 README 有待提交内容；【Git】提交返回指定错误；【命令】移入计划。
+ * 预期：命令反馈提交错误，已接受状态及文档内容保留。
+ * 单号：REQ-20261128-001
+ */
+test('SC-PLAN-02 文档提交失败保留已接受状态', async function testPlanStopsWhenDocumentCommitFails(t) {
+  const { agent } = f_world(t, { items: [f_item(f_ID_A, 'accepted')] });
+  const readme = f_itemRel(f_ID_A) + '/README.md';
+  const text = '# 待保存的条目文档\n';
+  // 输入：文档有改动，Git 提交将失败。
+  f_write(f_ROOT, readme, text);
+  const undo = mgr.command('git').t_inject({ subcommand: 'commit', exit: 128, stderr: 'fixture: 文档提交被拒绝' });
+  t.after(undo);
+  const result = await agent.run(['status', f_ID_A, 'planned']);
+
+  // 预期 1：失败阻止状态变化且原因可见。
+  assert.notEqual(result.code, 0, '文档未提交时移入计划应失败');
+  assert.match(result.err + result.out, /文档提交被拒绝/, '应报告 Git 提交失败的原因');
+  // 预期 2：维护者仍能读到完整的现场。
+  assert.equal(f_state(f_ID_A).status, 'accepted', '失败后应保持已接受');
+  assert.equal(fs.readFileSync(path.join(f_ROOT, readme), 'utf8'), text, '失败后应保留待提交文档');
+});
+
+/**
+ * 场景：SC-SAVE-01 上报同步前保存条目工作区中的说明。
+ * 输入：【Git】认领后 dev 新增 src/other.js；【文件】条目工作区 README 有未提交修改；【命令】report。
+ * 预期：同步开始前 README 已保存到 Git，同步合回后双方内容均在 dev。
+ * 单号：REQ-20261128-001
+ */
+test('SC-SAVE-01 上报同步前保存条目工作区文档', async function testReportSavesBeforeSync(t) {
+  const { agent, git } = f_world(t);
+  await agent.call(['claim', f_ID_A, '--by', 'w1']);
+  const wt = await f_worktreeOf(agent, f_ID_A);
+  const readme = f_itemRel(f_ID_A) + '/README.md';
+  const changed = '# 工作区中的修订说明\n';
+  // 输入：开发分支前进，条目工作区另有未提交说明。
+  f_write(f_ROOT, 'src/other.js', 'export const other = 1;\n');
+  git.i_run(['add', '--', 'src/other.js']);
+  git.i_run(['commit', '-m', 'chore: 开发分支前进']);
+  f_write(wt.path, readme, changed);
+  const seen = [];
+  t.after(() => mgr.command('git').t_onRun(null));
+  mgr.command('git').t_onRun(call => {
+    if (call.options.cwd === wt.path && call.argv[0] === 'merge' && call.argv[1] === 'dev') {
+      seen.push(f_gitAt(wt.path, ['show', 'HEAD:' + readme]).stdout);
+    }
+  });
+  const result = await agent.run(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
+
+  // 预期 1：读取同步时的工作区提交，核对现场已经保存。
+  assert.equal(seen.length, 1, '上报时应同步前进后的开发分支');
+  assert.equal(seen[0], changed, '同步开始前条目工作区的未提交文档应已写入 Git');
+  // 预期 2：上报结果和开发分支的最终文件与输入一致。
+  assert.equal(result.code, 0, `现场保存后应合回：${result.err || result.out}`);
+  assert.equal(git.i_run(['show', 'HEAD:' + readme]).stdout, changed, '最终提交应保留本条目的说明');
+  assert.equal(git.i_run(['show', 'HEAD:src/other.js']).stdout, 'export const other = 1;\n', '最终提交应保留开发分支改动');
 });
