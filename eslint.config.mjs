@@ -10,6 +10,8 @@ export function createConfig() {
     hooksDir: 'hooks',
     // UI 分区接线：Status Board 服务经 atb serve 启动（入口文件 ∈ bin 声明）
     uiTest: { startup: 'atb serve' },
+    // 测试用例紧邻注释必须带 REQ-/BUG- 条目编号（BUG-20261127-006 恢复迁移前检查）
+    requireItemNumberInTest: true,
   });
 }
 
