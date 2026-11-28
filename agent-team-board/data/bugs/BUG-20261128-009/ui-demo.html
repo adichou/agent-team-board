@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261128-009 搜索按钮图标放大 — 界面演示</title>
+<style>
+  :root {
+    --bg: #f5f7fb; --panel: #ffffff; --text: #1f2937; --muted: #66748c; --border: #d9e0ea;
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 6px 18px rgba(15, 23, 42, 0.08);
+    --viewrail-accent: #4f46e5; --viewrail-accent-soft: rgba(79, 70, 229, 0.1);
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad; --border: #263041;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+    --viewrail-accent: #818cf8; --viewrail-accent-soft: rgba(129, 140, 248, 0.16);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.6 -apple-system, "PingFang SC", "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 20px 24px 8px; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  header p { margin: 0; color: var(--muted); }
+  .controls { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; padding: 12px 24px; border-bottom: 1px solid var(--border); }
+  .group { display: flex; align-items: center; gap: 8px; }
+  .group > span { color: var(--muted); }
+  button.opt { font: inherit; padding: 4px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); cursor: pointer; }
+  button.opt[aria-pressed="true"] { color: var(--viewrail-accent); border-color: var(--viewrail-accent); background: var(--viewrail-accent-soft); font-weight: 600; }
+  .board { position: relative; height: 420px; margin: 16px 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); overflow: hidden; }
+  .list { padding: 16px; }
+  .row { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; color: var(--muted); }
+  .row b { color: var(--text); font-weight: 600; }
+  /* 以下搜索工具条样式与 style.css 中 .search-dock / .search-toggle / .search-body 一致 */
+  .search-dock { position: absolute; left: 12px; bottom: 12px; display: flex; align-items: center; height: 40px; width: 40px; padding: 0;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 99px; box-shadow: var(--shadow); transition: border-color 0.15s ease; }
+  .search-dock.expanded { width: min(320px, calc(100% - 24px)); padding: 0 10px 0 4px; }
+  .search-dock:focus-within { border-color: var(--viewrail-accent); }
+  .search-dock:not(.expanded) .search-body { display: none; }
+  .search-toggle { appearance: none; flex: none; width: 38px; height: 38px; display: grid; place-items: center; border: none; border-radius: 50%;
+    background: transparent; color: var(--muted); cursor: pointer; padding: 0; }
+  .search-toggle:hover { color: var(--text); }
+  .search-dock.expanded .search-toggle { color: var(--viewrail-accent); }
+  .search-toggle:focus-visible { outline: 2px solid var(--viewrail-accent); outline-offset: 1px; }
+  .gs-icon { color: var(--muted); flex: none; user-select: none; }
+  /* 修复前：字号 14px（现状） */
+  .before .gs-icon { font-size: 14px; }
+  /* 修复后：仅搜索按钮内的图标放大到 24px */
+  .after .gs-icon { font-size: 24px; line-height: 1; }
+  .search-body { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; }
+  .search-scope { color: var(--viewrail-accent); font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .search-input { appearance: none; border: none; outline: none; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; min-width: 0; flex: 1 1 auto; }
+  .kbd-hint { font: 11px/1 ui-monospace, monospace; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 2px 5px; }
+  .search-clear { border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; }
+  .hidden { display: none !important; }
+  .measure { padding: 0 24px 24px; }
+  .measure table { border-collapse: collapse; }
+  .measure td, .measure th { text-align: left; padding: 4px 14px 4px 0; border-bottom: 1px solid var(--border); }
+  .measure th { color: var(--muted); font-weight: 500; }
+  .ok { color: #16a34a; font-weight: 600; }
+  .bad { color: #dc2626; font-weight: 600; }
+  .hint { color: var(--muted); padding: 0 24px 24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261128-009 搜索按钮的图标放大</h1>
+  <p>左下角的圆形搜索按钮里，放大镜图标原来只有约 8 像素宽。本单只把图标放大，按钮大小、位置和用法都不变。</p>
+</header>
+<div class="controls">
+  <div class="group" role="group" aria-label="版本">
+    <span>版本</span>
+    <button type="button" class="opt" data-fix="before" aria-pressed="true">修复前</button>
+    <button type="button" class="opt" data-fix="after" aria-pressed="false">修复后</button>
+  </div>
+  <div class="group" role="group" aria-label="外观">
+    <span>外观</span>
+    <button type="button" class="opt" data-theme="light" aria-pressed="true">浅色</button>
+    <button type="button" class="opt" data-theme="dark" aria-pressed="false">深色</button>
+  </div>
+  <div class="group">
+    <span>提示：点左下角图标展开 / 收起；在非输入状态按「/」也可展开；空输入框按 Esc 收起。</span>
+  </div>
+</div>
+
+<div class="board" id="board">
+  <div class="list">
+    <div class="row"><b>REQ-20261124-001</b> 界面布局优化</div>
+    <div class="row"><b>REQ-20261125-005</b> 开发中的条目改用独立 worktree</div>
+    <div class="row"><b>BUG-20261128-009</b> 搜索按钮的图标要大一点</div>
+  </div>
+
+  <div id="searchDock" class="search-dock before">
+    <button type="button" id="searchToggle" class="search-toggle" aria-expanded="false" aria-controls="searchInput" aria-label="搜索当前模块" title="搜索当前模块">
+      <span class="gs-icon" aria-hidden="true">⌕</span>
+    </button>
+    <div class="search-body">
+      <span id="searchScope" class="search-scope">需求</span>
+      <input id="searchInput" class="search-input" type="search" placeholder="搜需求 / Bug / 文档…" autocomplete="off" aria-label="搜索当前模块">
+      <button type="button" id="searchClear" class="search-clear hidden" aria-label="清除搜索">✕</button>
+      <kbd class="kbd-hint" aria-hidden="true">/</kbd>
+    </div>
+  </div>
+</div>
+
+<section class="measure" aria-live="polite">
+  <table>
+    <tr><th>项目</th><th>实测</th><th>验收要求</th><th>结论</th></tr>
+    <tr><td>图标可见宽度</td><td id="mWidth">—</td><td>12px 到 20px</td><td id="vWidth">—</td></tr>
+    <tr><td>按钮尺寸</td><td id="mButton">—</td><td>38×38</td><td id="vButton">—</td></tr>
+    <tr><td>工具条尺寸</td><td id="mDock">—</td><td>收起 40×40；展开为胶囊</td><td id="vDock">—</td></tr>
+  </table>
+</section>
+<p class="hint">说明：演示页量的是图标字符本身的宽度（不含按钮留白），与自动化用例的量法一致。不同系统的字体会让数值略有出入。</p>
+
+<script>
+  const dock = document.getElementById('searchDock');
+  const toggle = document.getElementById('searchToggle');
+  const input = document.getElementById('searchInput');
+  const clear = document.getElementById('searchClear');
+  const icon = dock.querySelector('.gs-icon');
+
+  function setPressed(group, attr, value) {
+    for (const b of document.querySelectorAll(`button.opt[${attr}]`)) b.setAttribute('aria-pressed', String(b.getAttribute(attr) === value));
+  }
+  for (const b of document.querySelectorAll('button.opt[data-fix]')) {
+    b.addEventListener('click', () => {
+      dock.classList.toggle('before', b.dataset.fix === 'before');
+      dock.classList.toggle('after', b.dataset.fix === 'after');
+      setPressed(null, 'data-fix', b.dataset.fix);
+      measure();
+    });
+  }
+  for (const b of document.querySelectorAll('button.opt[data-theme]')) {
+    b.addEventListener('click', () => {
+      document.documentElement.dataset.theme = b.dataset.theme;
+      setPressed(null, 'data-theme', b.dataset.theme);
+    });
+  }
+
+  function setExpanded(open) {
+    dock.classList.toggle('expanded', open);
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open) { input.focus(); } else { input.value = ''; clear.classList.add('hidden'); }
+  }
+  toggle.addEventListener('click', () => setExpanded(toggle.getAttribute('aria-expanded') !== 'true'));
+  input.addEventListener('input', () => clear.classList.toggle('hidden', !input.value));
+  clear.addEventListener('click', () => { input.value = ''; clear.classList.add('hidden'); input.focus(); });
+  document.addEventListener('keydown', e => {
+    const expanded = toggle.getAttribute('aria-expanded') === 'true';
+    if (e.key === '/' && !expanded && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); setExpanded(true); }
+    if (e.key === 'Escape' && expanded && !input.value) setExpanded(false);
+  });
+  document.addEventListener('click', e => {
+    const expanded = toggle.getAttribute('aria-expanded') === 'true';
+    if (expanded && !input.value && !dock.contains(e.target)) setExpanded(false);
+  });
+
+  function verdict(el, good, text) {
+    el.textContent = text;
+    el.className = good ? 'ok' : 'bad';
+  }
+  function measure() {
+    const r = document.createRange(); r.selectNodeContents(icon);
+    const w = r.getBoundingClientRect().width;
+    const b = toggle.getBoundingClientRect();
+    const d = dock.getBoundingClientRect();
+    const expanded = dock.classList.contains('expanded');
+    document.getElementById('mWidth').textContent = w.toFixed(2) + 'px';
+    document.getElementById('mButton').textContent = `${b.width}×${b.height}`;
+    document.getElementById('mDock').textContent = `${d.width.toFixed(0)}×${d.height}`;
+    verdict(document.getElementById('vWidth'), w >= 12 && w <= 20, w >= 12 && w <= 20 ? '符合' : '不符合（太小）');
+    verdict(document.getElementById('vButton'), b.width === 38 && b.height === 38, b.width === 38 && b.height === 38 ? '符合' : '不符合');
+    verdict(document.getElementById('vDock'), !expanded ? d.width === 40 && d.height === 40 : d.width > 40 && d.height === 40, '符合');
+  }
+  measure();
+</script>
+</body>
+</html>
