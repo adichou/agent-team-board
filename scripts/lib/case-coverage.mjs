@@ -5,7 +5,10 @@
 // 测试门面 litenvi-node 自身（报告不统计其他项目／门面代码），项目以真实路径显式引用
 // 执行的源码按真实路径归属计入。报告为 Markdown，节序「用例统计 → 覆盖率（末尾原生覆盖
 // 率表）→ 标准错误输出」（REQ-20261031-001），无标题与元信息列表（条目归属由留痕提交主题
-// 承载，运行结果由输出本身呈现）。报告只呈现**本单新增代码行**的覆盖情况（未覆盖行清单 + 汇总行）：本单范围 =
+// 承载，运行结果由输出本身呈现）。「用例统计」自 BUG-20261126-001 起按登记口径：只计
+// test-cases.md 登记引用解析到的具名用例并逐个对号 TAP 结果行（与检视报告「用例总数」同一
+// 解析），不再取整份测试文件的 TAP 汇总；失效登记引用不计入并注明，节内注明统计口径。
+// 报告只呈现**本单新增代码行**的覆盖情况（未覆盖行清单 + 汇总行）：本单范围 =
 // 每个文件「本单最早触达提交的父提交」到「工作区当前内容」的净新增代码行（见
 // f_itemFirstTouch / f_netAddedCodeLines），范围外未覆盖行不显示。写入条目目录 coverage-report.md（页签按 Markdown 预览渲染），并经系统
 // 内部 git 通道留痕提交（仅该文件 pathspec、只 commit 不 push；多次生成覆盖原文件后再次
@@ -16,34 +19,31 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { i_commitCoverageReport } from './git-flow.mjs';
+import { i_codeRefJsBlocks, i_resolveRegisteredCases } from './case-source.mjs';
 
 const DEFAULT_TIMEOUT_MS = 600_000; // 覆盖率运行整个测试文件，超时上限高于单用例（case-run 120s）
 const MAX_FILES = 50;
 
 const f_COVERAGE_REPORT_NAME = 'coverage-report.md';
 
-// 从条目 test-cases.md 提取 code-ref-js 围栏引用的测试文件（JSON path 字段、保序去重）；
+// 从条目 test-cases.md 提取 code-ref-js 围栏引用（解析委托 i_codeRefJsBlocks），返回
+// { refs, files }：refs 保序全量引用（登记解析用），files 为按文件去重的运行范围。
 // 缺文档或无有效引用时报错（路由层 400）。
-function f_coverageFilesFromCasesDoc(itemDir) {
+function f_coverageRefsFromCasesDoc(itemDir) {
   let text = '';
   try {
     text = fs.readFileSync(path.join(itemDir, 'test-cases.md'), 'utf8');
   } catch {
     throw new Error('条目缺少 test-cases.md，无法确定覆盖率运行范围');
   }
+  const refs = i_codeRefJsBlocks(text);
   const files = [];
-  const seen = new Set();
-  for (const m of text.matchAll(/```code-ref-js[ \t]*\n([\s\S]*?)```/g)) {
-    let ref = null;
-    try { ref = JSON.parse(m[1]); } catch { continue; }
-    if (!ref || typeof ref !== 'object' || Array.isArray(ref)) continue;
-    if (typeof ref.path !== 'string' || !ref.path.trim()) continue;
-    if (seen.has(ref.path)) continue;
-    seen.add(ref.path);
+  for (const ref of refs) {
+    if (files.includes(ref.path)) continue;
     files.push(ref.path);
   }
   if (!files.length) throw new Error('test-cases.md 中没有 code-ref-js 引用，无法确定覆盖率运行范围');
-  return files;
+  return { refs, files };
 }
 
 // 路径校验与去重：项目根相对路径、resolve 后必须落在项目根内，保序去重，超上限拒绝。
@@ -91,8 +91,12 @@ export async function i_runCoverage({ root, itemDir, itemId }, deps = {}) {
   const spawnFn = deps.spawn || ((...args) => liteChildProcess.spawn(...args));
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const timers = deps.timers || { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) };
-  const files = f_uniqueWithinRoot(root, f_coverageFilesFromCasesDoc(itemDir));
-  const abs = files.map((rel) => path.resolve(root, rel));
+  const { refs, files } = f_coverageRefsFromCasesDoc(itemDir);
+  // 登记口径用例（BUG-20261126-001）：运行前按当前工作区源码解析登记引用——解析不到具名
+  // 用例的引用进 invalid（报告注明、不计入用例统计），与检视报告用例总数同一解析。
+  const registrations = i_resolveRegisteredCases({ root, refs });
+  const checkedFiles = f_uniqueWithinRoot(root, files);
+  const abs = checkedFiles.map((rel) => path.resolve(root, rel));
   const args = ['--test', '--experimental-test-coverage', ...f_coverageExcludeArgs(), ...abs];
   const command = `node ${args.join(' ')}`;
   const started = Date.now();
@@ -127,7 +131,7 @@ export async function i_runCoverage({ root, itemDir, itemId }, deps = {}) {
     child.on('error', (e) => { spawnError = f_errText(e); finish(); });
     child.on('close', (code, sig) => { exitCode = code; signal = sig; finish(); });
   });
-  const i_report = f_reportText({ run, root, itemId });
+  const i_report = f_reportText({ run, root, itemId, registrations });
   fs.writeFileSync(path.join(itemDir, f_COVERAGE_REPORT_NAME), i_report, 'utf8');
   const commit = i_commitCoverageReport({ projectRoot: root, itemId, itemDir, fileName: f_COVERAGE_REPORT_NAME });
   return {
@@ -136,7 +140,7 @@ export async function i_runCoverage({ root, itemDir, itemId }, deps = {}) {
     timedOut: run.timedOut,
     spawnError: run.spawnError,
     durationMs: Date.now() - started,
-    files,
+    files: checkedFiles,
     command,
     reportFile: f_COVERAGE_REPORT_NAME,
     stdout: run.stdout,
@@ -396,31 +400,76 @@ function f_scopeUncovered(table, root, firstTouch) {
 }
 
 // 报告正文（Markdown，REQ-20261031-001 起节序为「用例统计 → 覆盖率 → 标准错误输出」）：
-// 「用例统计」来自 TAP 尾部汇总行（先统计，后覆盖率情况——评审报告第一块的阅读顺序）；
-// 「覆盖率」仅保留末尾原生覆盖率表，且未覆盖行按本单关联提交的变更行过滤（4 反引号围栏——
-// 覆盖率表偶含 3 反引号不破围栏；text 语言标注等宽渲染）；人工反馈的元信息列表（生成时间/
-// 文件清单/命令/退出结果）仍不进报告，条目归属由留痕提交主题承载。
-// 私有：TAP 汇总统计——node:test 的 TAP 尾部汇总行（# tests / # pass / # fail / #
-// cancelled / # skipped），缺失的维度不显示（如 --test 只跑部分文件时无全量口径）。
-function f_tapStatsOf(stdout) {
-  const pick = (re) => {
-    const m = re.exec(stdout);
-    return m ? Number(m[1]) : null;
-  };
+// 「用例统计」自 BUG-20261126-001 起按登记口径——只计 test-cases.md 登记引用解析到的
+// 用例（与检视报告「用例总数」同一口径），节内注明统计口径与失效引用；不再取整份测试
+// 文件的 TAP 汇总（同文件里其他条目的用例不进统计）。「覆盖率」仅保留末尾原生覆盖率表，
+// 且未覆盖行按本单关联提交的变更行过滤（4 反引号围栏——覆盖率表偶含 3 反引号不破围栏；
+// text 语言标注等宽渲染）；人工反馈的元信息列表（生成时间/文件清单/命令/退出结果）仍不
+// 进报告，条目归属由留痕提交主题承载。
+// 私有：TAP 名称反转义（单趟扫描防 \\# 误判，与 case-run 同因）：\\ → \，\# → #。
+function f_unescapeTapName(text) {
+  const s = String(text ?? '');
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === '\\' && s[i + 1] === '\\') { out += '\\'; i++; continue; }
+    if (s[i] === '\\' && s[i + 1] === '#') { out += '#'; i++; continue; }
+    out += s[i];
+  }
+  return out;
+}
+
+// 私有：TAP 顶层（非缩进）用例结果行逐条解析——ok/not ok 行 + SKIP/TODO 指令；「not ok」
+// 行紧随的两空格缩进细节块内 failureType: 'testAborted' 判定被取消（实测 Node 22：被取消
+// 用例不带指令、只落在细节块）。用于把登记用例逐个对号运行结果。
+function f_tapCaseRows(stdout) {
+  const rows = [];
+  const lines = String(stdout ?? '').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(ok|not ok) \d+ - (.*)$/.exec(lines[i]);
+    if (!m) continue;
+    const dm = /^(.*?)(?: # (SKIP|TODO)\b.*)?$/.exec(m[2]);
+    let cancelled = false;
+    for (let j = i + 1; j < lines.length; j++) {
+      if (!/^ {2}\S/.test(lines[j])) break; // 细节块止于非两空格缩进行（新 point / 汇总 / 1..N）
+      if (/^ {2}failureType: ?['"]testAborted['"]/.test(lines[j])) cancelled = true;
+    }
+    rows.push({ status: m[1], name: f_unescapeTapName(dm[1]), skipped: dm[2] === 'SKIP', todo: dm[2] === 'TODO', cancelled });
+  }
+  return rows;
+}
+
+// 私有：登记口径用例统计——每个登记用例按用例名对号 TAP 顶层结果行：ok 且无指令计通过、
+// not ok 且未被取消计失败、SKIP 指令计跳过、被取消计取消；TODO 指令与输出中找不到结果行
+// 的登记用例只计入总数（未运行 / 无输出，不冒充通过或失败，缺席用例名单随统计注明）。
+// total = 登记引用解析到的用例数（与检视报告用例总数同一来源）；取消与跳过仅在大于 0 时
+// 给出维度。
+function f_registeredCaseStats(stdout, registrations) {
+  const rows = f_tapCaseRows(stdout);
+  const stats = { total: registrations.cases.length, pass: 0, fail: 0, cancelled: 0, skipped: 0 };
+  const absent = [];
+  for (const c of registrations.cases) {
+    const row = rows.find((r) => r.name === c.caseName);
+    if (!row) { absent.push(c.caseName); continue; }
+    if (row.skipped) stats.skipped += 1;
+    else if (row.cancelled) stats.cancelled += 1;
+    else if (row.status === 'ok' && !row.todo) stats.pass += 1;
+    else if (row.status === 'not ok') stats.fail += 1;
+  }
   return {
-    total: pick(/# tests (\d+)/),
-    pass: pick(/# pass (\d+)/),
-    fail: pick(/# fail (\d+)/),
-    cancelled: pick(/# cancelled (\d+)/),
-    skipped: pick(/# skipped (\d+)/),
+    ...stats,
+    cancelled: stats.cancelled || null,
+    skipped: stats.skipped || null,
+    absent,
   };
 }
 
-// 标准错误输出原样保留。节序：先「用例统计」（TAP 汇总），再「覆盖率」（原生覆盖率表），
-// 最后「标准错误输出」。报告不记录生成日期，内容相同则跳过留痕提交。
-function f_reportText({ run, root, itemId }) {
+// 标准错误输出原样保留。节序：先「用例统计」（登记口径逐用例统计），再「覆盖率」（原生
+// 覆盖率表），最后「标准错误输出」。报告不记录生成日期，内容相同则跳过留痕提交。
+// 口径注明与失效引用说明用普通段落（不进列表）：页面把每个列表折成一行统计，口径文字
+// 不应混进统计项（与 item-report 页签断言一致）。
+function f_reportText({ run, root, itemId, registrations }) {
   const scope = f_scopeUncovered(f_coverageTableOf(run.stdout), root, f_itemFirstTouch(root, itemId));
-  const stats = f_tapStatsOf(run.stdout);
+  const stats = f_registeredCaseStats(run.stdout, registrations);
   const statLines = [
     ['用例总数', stats.total],
     ['通过', stats.pass],
@@ -428,10 +477,22 @@ function f_reportText({ run, root, itemId }) {
     ['取消', stats.cancelled],
     ['跳过', stats.skipped],
   ].filter(([, v]) => v != null).map(([label, v]) => `- ${label}：${v}`);
+  const notes = [];
+  if (stats.absent.length) {
+    // 登记用例缺席运行输出（命令启动失败 / 中断 / 未执行到）按总数计、不计通过失败，
+    // 名单如实注明（design.md 方案 3：缺席注明）
+    notes.push(`登记用例未在运行输出中匹配到结果行（未运行或无输出，不计通过/失败）：${stats.absent.slice(0, 5).join('、')}${stats.absent.length > 5 ? ` 等 ${stats.absent.length} 例` : ''}。`);
+  }
+  for (const ref of registrations.invalid) {
+    notes.push(`无法解析的登记引用：\`${ref.path}\` 的 ${ref.method}（${ref.error}）——不计入用例统计。`);
+  }
   return [
     '## 用例统计',
     '',
-    ...(statLines.length ? statLines : ['- （命令输出未含用例统计）']),
+    '统计口径：按 test-cases.md 登记引用逐用例统计（未登记的用例不计入），与检视报告的用例总数同一口径。',
+    '',
+    ...statLines,
+    ...(notes.length ? ['', ...notes] : []),
     '',
     '## 覆盖率',
     '',

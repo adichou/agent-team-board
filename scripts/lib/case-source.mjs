@@ -42,6 +42,50 @@ export function i_resolveCaseRef({ root, path: rel, method, lang }) {
   return { ok: true, lang, path: rel, method, caseName: parsed.caseName ?? null, runnable: parsed.runnable === true, code };
 }
 
+// 内部：包内协作——从用例文档原文提取 code-ref-js 围栏引用（JSON 的 path/method 字段）。
+// 坏块（JSON 解析失败、缺 path）整块跳过；同一引用保序返回、不在此去重（文件级去重与
+// 引用级去重口径不同，由调用方按用途选择）。覆盖率运行范围与检视用例总数共用同一解析。
+export function i_codeRefJsBlocks(text) {
+  const refs = [];
+  for (const m of String(text ?? '').matchAll(/```code-ref-js[ \t]*\n([\s\S]*?)```/g)) {
+    let ref = null;
+    try { ref = JSON.parse(m[1]); } catch { continue; }
+    if (!ref || typeof ref !== 'object' || Array.isArray(ref)) continue;
+    if (typeof ref.path !== 'string' || !ref.path.trim()) continue;
+    refs.push({ path: ref.path, method: typeof ref.method === 'string' ? ref.method : '' });
+  }
+  return refs;
+}
+
+// 内部：包内协作——登记引用逐条解析为当前源码中的测试用例（BUG-20261126-001 统一口径的
+// 唯一事实源）：同一（文件，方法）引用去重后逐一经 i_resolveCaseRef 解析当前工作区源码；
+// 解析到具名 test()/it() 注册（runnable 且有用例名）的记入 cases，其余（文件缺失 / 方法
+// 不存在或不唯一 / 解析失败 / 缺 method / 非 Node 用例形态）连同原因记入 invalid，由
+// 报告向读者注明。覆盖率用例统计与检视用例总数共用，保证两处数字同一口径。
+export function i_resolveRegisteredCases({ root, refs }) {
+  const seen = new Set();
+  const cases = [];
+  const invalid = [];
+  for (const ref of Array.isArray(refs) ? refs : []) {
+    const key = `${ref.path}\u0000${ref.method}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const resolved = ref.method
+      ? i_resolveCaseRef({ root, path: ref.path, method: ref.method, lang: 'js' })
+      : { ok: false, error: '引用缺少 method 字段' };
+    if (resolved.ok && resolved.runnable && resolved.caseName) {
+      cases.push({ path: ref.path, method: ref.method, caseName: resolved.caseName });
+    } else {
+      invalid.push({
+        path: ref.path,
+        method: ref.method,
+        error: resolved.ok ? '方法无法对应到 Node 测试用例（缺少具名 test()/it() 注册）' : resolved.error,
+      });
+    }
+  }
+  return { cases, invalid };
+}
+
 // ---------- JS（espree AST） ----------
 
 function f_resolveJs(source, method) {

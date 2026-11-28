@@ -11,9 +11,13 @@
 // 不显示 A/M/D 状态与提交短号——提交溯源由排除清单与 git 历史承担。
 // 测试用例变更的基线（BUG-20261124-001）：条目有开发开始基线（认领时留存的测试文件内容，见
 // test-baseline.mjs）时，测试文件的状态、用例增删改与代码差异一律相对「本轮 AI 开发开始时的
-// 工作区 → 当前工作区」求净变化，并给出关联范围内的用例总数——分析阶段已有、开发阶段才首次
-// 入库的测试文件不再被算成开发新增。没有可用基线（历史条目 / 开发中途退回重排 / 基线损坏）
-// 时沿用关联提交口径，并在报告中明确说明无法准确区分，不把未知统计冒充准确值。
+// 工作区 → 当前工作区」求净变化——分析阶段已有、开发阶段才首次入库的测试文件不再被算成开
+// 发新增。没有可用基线（历史条目 / 开发中途退回重排 / 基线损坏）时沿用关联提交口径，并在报
+// 告中明确说明无法准确区分，不把未知统计冒充准确值。
+// 用例总数口径（BUG-20261126-001）：三个用例数统一以登记引用为准——「用例总数」只计用例文档
+// code-ref-js 登记引用解析到的现存具名用例（与覆盖率报告用例统计同一解析），失效引用不计入
+// 并逐条注明原因，无登记引用时说明原因、不出示其他口径数字；关联提交触达或按单号命名的未登
+// 记测试文件不再混入该数字。
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
@@ -22,6 +26,7 @@ import { structuredPatch as f_jsdiffPatch } from 'diff';
 import { i_commitCoverageReport } from './git-flow.mjs';
 import { i_dataDirFrom } from './core-base.mjs';
 import { i_isTestFilePath, i_loadTestBaseline } from './test-baseline.mjs';
+import { i_codeRefJsBlocks, i_resolveRegisteredCases } from './case-source.mjs';
 
 const f_REPORT_NAME = 'dev-changes.md';
 const f_COMMIT_LIMIT = 200;
@@ -297,7 +302,6 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
       }
     }
   }
-  const testPaths = [...new Set([...committedTestPaths, ...pendingPaths])];
   const f_isTestPath = (p) => i_isTestFilePath(p) || Boolean(itemRel && p.startsWith(`${itemRel}/`) && /\/(test-cases|testcase)\.md$/.test(p));
 
   // 外部接口定义：入口集合文件本身（用户口径：入口即接口面，不做 import 传递链分析）——
@@ -431,8 +435,10 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
   // 分析阶段测试文件、尚未入库的改动）不进任何提交，只能相对基线发现——补入测试用例变更
   for (const p of pendingPaths) f_pushBaselineTest({ path: p, commits: [], hashes: [] });
 
-  // BUG-20261124-001：关联范围内的用例总数与 AI 开发后变更的用例计数（文件计数与用例计数分列）
-  const testCases = f_testCaseSummary({ root, associated, testPaths, baseline, testsList });
+  // BUG-20261126-001：用例总数按登记口径——用例文档登记引用解析到的现存用例（与覆盖率报告
+  // 同一解析），无登记引用时不可知；AI 开发后变更的用例计数维持 BUG-20261124-001 基线口径。
+  const registrations = f_registeredCasesOf(root, itemDir);
+  const testCases = f_testCaseSummary({ registrations, baseline, testsList });
   const payload = f_payloadOf({ itemId, commits: commits.length, excluded, groups, apiList, depDetails, entryFields, testsList, configDetails, baseline, testCases });
   const text = f_reportText({ commits: commits.length, excluded, groups, apiList, depDetails, entryFields, testsList, payload,
     mergedFiles: deps.commits ? [...byPath.keys()] : null });
@@ -499,28 +505,26 @@ function f_worktreeText(root, rel) {
   }
 }
 
-// 私有：条目 test-cases.md（存量项目名 testcase.md）里 code-ref-js 围栏引用的测试文件路径
-//（取 JSON path 字段，保序去重，与覆盖率报告同一解析口径）；缺文档或无有效引用返回空表。
-function f_caseRefPaths(itemDir) {
-  if (!itemDir) return [];
+// 私有：条目用例文档原文——test-cases.md 优先，存量项目名 testcase.md 兜底；都缺失返回空串。
+function f_casesDocText(itemDir) {
+  if (!itemDir) return '';
   let text = '';
   for (const name of ['test-cases.md', 'testcase.md']) {
     try {
       text = fs.readFileSync(path.join(itemDir, name), 'utf8');
       break;
     } catch (error) {
-      text = ''; // 无此文档：尝试存量文件名
+      text = ''; // 显式预期失败：无此文档即无登记来源，尝试存量文件名
     }
   }
+  return text;
+}
+
+// 私有：条目用例文档里 code-ref-js 围栏引用的测试文件路径（取 JSON path 字段，保序去重，
+// 与覆盖率报告同一解析口径）；缺文档或无有效引用返回空表。
+function f_caseRefPaths(itemDir) {
   const paths = [];
-  for (const m of text.matchAll(/```code-ref-js[ \t]*\n([\s\S]*?)```/g)) {
-    let ref = null;
-    try {
-      ref = JSON.parse(m[1]);
-    } catch (error) {
-      ref = null;
-    }
-    if (!ref || typeof ref !== 'object' || Array.isArray(ref) || typeof ref.path !== 'string' || !ref.path.trim()) continue;
+  for (const ref of i_codeRefJsBlocks(f_casesDocText(itemDir))) {
     if (!paths.includes(ref.path)) paths.push(ref.path);
   }
   return paths;
@@ -546,22 +550,15 @@ function f_associatedTestPaths(root, itemDir, itemId, baselinePaths) {
   return paths;
 }
 
-// 私有：用例总数——关联范围内开发完成后（当前工作区）仍存在的用例数：含分析已有且开发未改
-// 的用例，不含已删除文件或用例；不是全项目用例数，也不是文件数。范围内任一脚本无法解析时
-// 总数不可知（返回 null，不报部分和）；范围无法确定（无引用、无单号命名文件且无关联提交
-// 触达的测试脚本）同为 null。
-function f_testScope(root, associated, testPaths) {
-  const scope = [...new Set([...associated, ...testPaths])];
-  if (!scope.length) return { total: null };
-  let total = 0;
-  for (const p of scope) {
-    const text = f_worktreeText(root, p);
-    if (text == null) continue; // 开发完成后已不存在：其中的用例不计入总数
-    const parsed = f_testCases(text);
-    if (!parsed.ok) return { total: null };
-    total += parsed.cases.length;
-  }
-  return { total };
+// 私有：本条目登记口径用例（BUG-20261126-001）——用例文档的 code-ref-js 引用逐一经
+// i_resolveRegisteredCases 解析当前工作区源码：解析到具名 test()/it() 注册的记入 cases
+// （即「登记用例」），其余（文件缺失 / 方法不存在或不唯一 / 解析失败 / 缺 method）连同
+// 原因记入 invalid。refs 为解析前的引用条数：为 0 表示用例文档没有任何系统能读取的登记
+// 引用，用例总数不可知（不给其他口径的数字凑数）。
+function f_registeredCasesOf(root, itemDir) {
+  const refs = i_codeRefJsBlocks(f_casesDocText(itemDir));
+  const resolved = i_resolveRegisteredCases({ root, refs });
+  return { refs: refs.length, ...resolved };
 }
 
 // 私有：无脚本用例明细时的空结果；unknown=true 表示文件有变化但无法按用例区分（解析失败）。
@@ -622,14 +619,17 @@ function f_caseChanges(oldText, newText) {
   return { added, removed, modified, unchanged, harness, unknown: false };
 }
 
-// 私有：报告的用例口径数据——用例总数（关联范围内现存用例）与 AI 开发后变更的用例计数。
-// 基线缺失时变更计数为 null（未知不报成 0），总数仍如实给出。
-function f_testCaseSummary({ root, associated, testPaths, baseline, testsList }) {
-  const total = f_testScope(root, associated, testPaths).total;
-  if (baseline.state !== 'ok') return { total, added: null, modified: null, removed: null, unknownFiles: 0 };
+// 私有：报告的用例口径数据——用例总数（BUG-20261126-001 起按登记口径：登记引用解析到的
+// 现存用例，与覆盖率报告同一解析；无登记引用时为 null，不拿其他口径数字凑数）与 AI 开发
+// 后变更的用例计数（BUG-20261124-001 基线口径，EXPECT-03 保持；基线缺失时为 null，未知不
+// 报成 0）。invalidRefs 原样带给界面载荷（失效登记引用清单）。
+function f_testCaseSummary({ registrations, baseline, testsList }) {
+  const total = registrations.refs ? registrations.cases.length : null;
+  if (baseline.state !== 'ok') return { total, invalidRefs: registrations.invalid, added: null, modified: null, removed: null, unknownFiles: 0 };
   const count = (key) => testsList.reduce((n, t) => n + t[key].length, 0);
   return {
     total,
+    invalidRefs: registrations.invalid,
     added: count('added'),
     modified: count('modified'),
     removed: count('removed'),
@@ -688,9 +688,10 @@ function f_configLineChanges(oldText, newText) {
 // configDetails：配置文件的行级变更（路径 → { added, removed, omitted }），供弹层显示变更内容。
 // 用户口径：其它代码变更与排除的分析/文档轮提交不出现在检视报告（摘要行、md 小节、payload
 // 均不产出；概览的「分析/文档轮 N 条不计入」与开发变更文件计数仍如实呈现）。
-// baseline / testCases（BUG-20261124-001）：测试用例变更的开发开始基线状态与用例口径数据
-//（基线缺失时附短因与详述）；基线可用时测试文件行附带按用例配对的 modified / unchanged 与
-// 用例外代码、可区分性标记。
+// baseline / testCases（BUG-20261124-001 / BUG-20261126-001）：测试用例变更的开发开始基线
+// 状态与用例口径数据（基线缺失时附短因与详述；用例总数按登记口径，含失效登记引用清单
+// invalidRefs）；基线可用时测试文件行附带按用例配对的 modified / unchanged 与用例外代码、
+// 可区分性标记。
 function f_payloadOf({ itemId, commits, excluded, groups, apiList, depDetails, entryFields, testsList = [], configDetails = new Map(), baseline = null, testCases = null }) {
   return {
     itemId,
@@ -771,8 +772,15 @@ function f_reportText({ commits, excluded, groups, apiList, depDetails, entryFie
   const cases = payload.testCases;
   if (cases && cases.total != null) {
     lines.push(base.state === 'ok'
-      ? `- 用例总数：${cases.total}（本条目关联测试内现存用例，含开发未改）· AI 开发后变更：新增 ${cases.added} · 修改 ${cases.modified} · 删除 ${cases.removed}${cases.unknownFiles ? ` · 另有 ${cases.unknownFiles} 个文件无法按用例区分，未计入` : ''}`
-      : `- 用例总数：${cases.total}（本条目关联测试内现存用例；下列文件数为 Git 提交口径，不等于开发新增）`);
+      ? `- 用例总数：${cases.total}（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 ${cases.added} · 修改 ${cases.modified} · 删除 ${cases.removed}${cases.unknownFiles ? ` · 另有 ${cases.unknownFiles} 个文件无法按用例区分，未计入` : ''}`
+      : `- 用例总数：${cases.total}（test-cases.md 登记引用解析到的现存用例；下列文件数为 Git 提交口径，不等于开发新增）`);
+  } else if (cases) {
+    // BUG-20261126-001（EXPECT-02）：范围无法确定时如实说明——不拿其他口径的数字凑数
+    lines.push('- 用例总数：无法统计——test-cases.md（或 testcase.md）无登记引用（code-ref-js），无法确定本条目登记用例');
+  }
+  // BUG-20261126-001（EXPECT-02）：失效登记引用逐条注明（方法名与原因），不静默丢弃
+  for (const ref of cases?.invalidRefs || []) {
+    lines.push(`- 无法解析的登记引用：\`${ref.path}\` 的 ${ref.method}（${ref.error}），不计入用例总数`);
   }
   for (const t of groups.tests) {
     const detail = testsList.find((x) => x.path === t.path);

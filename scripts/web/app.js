@@ -5999,23 +5999,34 @@ async function f_loadDevChangesPane(host, restoreScroll = 0) {
         };
       }),
     });
-    // 私有：测试用例变更行的口径补充（BUG-20261124-001）——「用例总数」（本条目关联测试内现存
-    // 用例，含 AI 开发未改的）与「AI 开发后变更」的用例计数（开发开始基线可用时）；基线缺失
-    // 时给「无法准确区分」说明，不把 Git 提交口径的文件数冒充开发新增。旧报告无基线数据不追加。
+    // 私有：测试用例变更行的口径补充（BUG-20261124-001）——「用例总数」（BUG-20261126-001 起
+    // 按登记口径：test-cases.md 登记引用解析到的现存用例）与「AI 开发后变更」的用例计数（开发
+    // 开始基线可用时）；基线缺失时给「无法准确区分」说明，不把 Git 提交口径的文件数冒充开发新增。
+    // 旧报告无基线数据不追加。
     const f_testsScopeHtml = (payload) => {
       const base = payload.testBaseline;
       if (!base) return '';
       const cases = payload.testCases;
       const total = cases && cases.total != null
-        ? `<span class="muted" title="${f_esc('用例总数：本条目关联测试内现存的全部用例（含 AI 开发未改的用例）；不是全项目用例数，也不是文件数')}"> · ${f_esc(`用例总数 ${cases.total}`)}</span>`
+        ? `<span class="muted" title="${f_esc('用例总数：test-cases.md 登记引用解析到的现存用例（失效或未登记的引用不计入）；不是全项目用例数，也不是文件数')}"> · ${f_esc(`用例总数 ${cases.total}`)}</span>`
+        : cases
+          // BUG-20261126-001（EXPECT-02）：无登记引用时在原位置说明原因，不拿其他口径的数字凑数
+          //（旧报告缺 testCases 字段时 cases 为空，保持不追加）
+          ? `<span class="report-unknown" title="${f_esc('test-cases.md（或 testcase.md）里没有 code-ref-js 登记引用，无法确定本条目登记了哪些用例')}"> · ${f_esc('用例总数：无法统计（无登记引用）')}</span>`
+          : '';
+      // BUG-20261126-001（EXPECT-02）：失效的登记引用不静默丢弃——紧跟用例总数注明个数与方法名，
+      // 悬停逐条给出原因；与开发开始基线是否可用无关
+      const invalidRefs = (cases && cases.invalidRefs) || [];
+      const invalid = invalidRefs.length
+        ? `<span class="report-unknown" title="${f_esc(invalidRefs.map((r) => `${r.path} 的 ${r.method}（${r.error}），不计入用例总数`).join('\n'))}"> · ${f_esc(`${invalidRefs.length} 个登记引用无法解析：${invalidRefs.map((r) => r.method).join('、')}`)}</span>`
         : '';
       if (base.state !== 'ok') {
-        return `${total}<span class="report-unknown" title="${f_esc('文件数为 Git 提交口径：分析阶段已有、开发阶段才首次入库的文件会显示为新增，不等于 AI 开发新增')}"> · ${f_esc(`无法准确区分 AI 开发后变更：${base.reason}`)}</span>`;
+        return `${total}${invalid}<span class="report-unknown" title="${f_esc('文件数为 Git 提交口径：分析阶段已有、开发阶段才首次入库的文件会显示为新增，不等于 AI 开发新增')}"> · ${f_esc(`无法准确区分 AI 开发后变更：${base.reason}`)}</span>`;
       }
       const unknown = cases && cases.unknownFiles
         ? `<span class="report-unknown"> · ${f_esc(`另有 ${cases.unknownFiles} 个文件无法按用例区分`)}</span>`
         : '';
-      return `${total}<span title="${f_esc('相对 AI 开发开始时的新增 / 修改 / 删除用例；修改 = 标题未变而实现有改')}"> · ${f_esc(`AI 开发后变更：新增 ${cases.added} · 修改 ${cases.modified} · 删除 ${cases.removed}`)}</span>${unknown}`;
+      return `${total}${invalid}<span title="${f_esc('相对 AI 开发开始时的新增 / 修改 / 删除用例；修改 = 标题未变而实现有改')}"> · ${f_esc(`AI 开发后变更：新增 ${cases.added} · 修改 ${cases.modified} · 删除 ${cases.removed}`)}</span>${unknown}`;
     };
     // 私有：测试用例变更详情弹层顶部说明（BUG-20261124-001）——基线缺失时解释无法准确区分的
     // 原因与下列数据的口径；基线可用但有文件无法按用例区分时提示未计数。每段独立成节点。
