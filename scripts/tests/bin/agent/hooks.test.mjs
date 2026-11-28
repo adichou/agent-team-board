@@ -1,6 +1,7 @@
 // hooks/hooks.json 用户场景黑盒用例（blackbox/hooks）：被 hook 的 mock Agent（装配与双边界
 // 说明见 ../../lib/mock-agent.mjs）——Agent 发起工具调用（Write/Edit/Bash/exec_command/apply_patch/Read），
-// mock 宿主按真实 hooks.json 匹配 matcher 并调起 state-guard.mjs，断言 Agent 侧最终看到的
+// 宿主钩子流程由 litenvi-node 的 lite-ai-agent 按真实 hooks.json 匹配 matcher 并调起
+// state-guard.mjs（REQ-20261126-004），断言 Agent 侧最终看到的
 // 结果（拦截原因指引 / 放行后操作生效）。Write 与 Edit、Bash 与 exec_command 分别共用同一
 // matcher，各工具名均有独立场景证明等价拦截。
 import assert from 'node:assert/strict';
@@ -211,4 +212,26 @@ test('S11 Agent Read 文件不命中 matcher，零守卫调起直接放行', asy
   const result = await agent.read(f_SOURCE_SAMPLE);
   assert.equal(result.blocked, false, 'Read 应放行');
   assert.equal(result.content, '// plugin source sample\n', '应读到卷内文件内容');
+});
+
+/** 场景：Agent 用 exec_command 运行只读的 atb 命令，守卫放行后命令确实可执行。
+ * 输入：mock Agent execCommand('node scripts/atb.mjs list --json')；随后经 CLI 边界 run() 真实执行同一命令。
+ * 预期：1. 放行，且宿主确实调起一次守卫并以退出码 0 结束（不是「没匹配到」的放行）；
+ *       2. 同一命令在夹具的 CLI 边界执行成功，退出码 0、空看板清单为空。
+ * 说明：本例同时是本文件的 bin 入口证据——守卫经 lite-ai-agent 派发后无法被静态追踪（REQ-20261126-004）。
+ * 单号：BUG-20261117-001 */
+test('S12 Agent exec_command 运行只读 atb 命令经守卫放行且可执行', async function test_S12_Agent_exec_command_运行只读_atb_命令经守卫放行且可执行() {
+  // 输入：空看板世界，mock Agent execCommand() 运行只读 atb list 命令
+  i_resetHookWorld();
+  const agent = i_createMockAgent({ projectRoot: i_MOCK_PROJECT_ROOT });
+  const command = 'node scripts/atb.mjs list --json';
+  const verdict = await agent.dispatchTool('exec_command', { command });
+  assert.equal(verdict.decision, 'allow', '只读 atb 命令应放行');
+  assert.equal(verdict.matched, true, 'exec_command 应命中 Bash|exec_command 条目');
+  assert.equal(verdict.runs.length, 1, '命中条目应调起一次守卫');
+  assert.equal(verdict.runs[0].code, 0, '守卫应以退出码 0 表示放行');
+  assert.equal((await agent.execCommand(command)).blocked, false, 'exec_command 工具方法应返回放行');
+  const executed = await agent.run(['list', '--json']);
+  assert.equal(executed.code, 0, `放行的命令应能执行成功：${executed.err || executed.out}`);
+  assert.deepEqual(JSON.parse(executed.out.trim()).items, [], '空看板的条目清单应为空');
 });

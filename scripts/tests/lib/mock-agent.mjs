@@ -2,17 +2,14 @@
 // ① CLI 边界（原有）：run/call/json —— Agent 从终端执行完整 atb.mjs，进程与数据操作均在已装配
 //    的内存环境（消费方：blackbox/batch、tasks、commands、build 等）。
 // ② 工具调用边界（宿主 PreToolUse 管线）：write/edit/bash/execCommand/applyPatch/read ——
-//    Agent 发起工具调用，mock 宿主解析真实 hooks/hooks.json，按 matcher 匹配 tool_name，
-//    命中条目则按其 process handler 调起 state-guard.mjs（${ZCODE_PLUGIN_ROOT} 展开为真盘
-//    临时插件根，mode 取 args[1]，stdin 喂宿主协议 JSON）；退出码 2 = 拦截（stderr 原因回给
-//    Agent），0 = 放行并施加工具效果。夹具懒装配：仅首次工具调用边界使用时才建临时插件根，
-//    纯 CLI 消费方零额外副作用。
+//    lite-ai-agent 按 ZCode 或 Codex 的真实配置运行守卫并返回判定。仅首次调用工具时装配宿主。
 import { i_installedAtbEnv } from './installed-atb.mjs';
 import assert from 'node:assert/strict';
 import { after } from 'node:test';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHost, getAdapter } from 'litenvi-node/lite-ai-agent.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
@@ -22,8 +19,7 @@ t_installNodeCommands();
 const f_HERE = path.dirname(fileURLToPath(import.meta.url)); // scripts/tests/lib
 const f_REPO_ROOT = path.resolve(f_HERE, '..', '..', '..');
 const f_LITENVI_ROOT = path.dirname(fileURLToPath(new URL(import.meta.resolve('litenvi-node/lite-fs.mjs'))));
-const f_HOOKS_FILE = path.join(f_REPO_ROOT, 'hooks', 'hooks.json');
-const f_PLUGIN_ROOT_VAR = '${ZCODE_PLUGIN_ROOT}';
+const f_HOOK_CONFIG_FILES = new Map([['zcode', 'hooks.json'], ['codex', 'codex.json']]);
 
 // 工具调用边界的缺省项目根（虚拟假根，对齐 lite 世界惯例）；CLI 边界仍由消费方显式传入。
 export const i_MOCK_PROJECT_ROOT = '/mock/project';
@@ -72,48 +68,6 @@ export function i_hookPluginRoot() {
   return f_ensureHookFixture().pluginRoot;
 }
 
-// ---------- Mock 宿主：按 hooks.json 匹配 matcher 并调起守卫 ----------
-function f_hooksEntries() {
-  const config = JSON.parse(liteFs.readFileSync(f_HOOKS_FILE, 'utf8'));
-  return config.hooks.PreToolUse;
-}
-
-// 宿主 matcher 语义：对 tool_name 做整词正则匹配（"Edit|Write" → ^(Edit|Write)$）。
-function f_matcherMatches(matcher, toolName) {
-  return new RegExp(`^(?:${matcher})$`).test(toolName);
-}
-
-/**
- * PreToolUse 分发（宿主语义）：
- * 1. 依序取 hooks.json 中 matcher 命中 tool_name 的条目；
- * 2. 逐条执行其 handler（type=process：node + ${ZCODE_PLUGIN_ROOT} 展开后的守卫路径 + mode 参数），
- *    stdin 喂宿主协议 JSON；退出码 2 即拦截（stderr 原因回给 Agent），0 继续下一条；
- * 3. 全部通过或无条目命中 → 放行。
- * 返回 { decision: 'allow'|'deny', reason?, matched }——matched 表示是否有钩子条目被调起。
- */
-async function f_dispatchPreToolUse(toolName, toolInput, { cwd = i_MOCK_PROJECT_ROOT } = {}) {
-  const { pluginRoot } = f_ensureHookFixture();
-  const matchedEntries = f_hooksEntries().filter((entry) => f_matcherMatches(entry.matcher, toolName));
-  for (const entry of matchedEntries) {
-    for (const handler of entry.hooks) {
-      assert.equal(handler.type, 'process', '宿主仅实现 process 型 handler');
-      assert.equal(handler.command, 'node', '守卫须经 node 调起');
-      const guardPath = handler.args[0].replace(f_PLUGIN_ROOT_VAR, pluginRoot);
-      const mode = handler.args[1];
-      const child = liteChildProcess.spawn('node', [guardPath, mode], {
-        cwd,
-        input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: toolName, cwd, tool_input: toolInput ?? {} }),
-      });
-      let stderr = '';
-      child.stderr.on('data', (chunk) => { stderr += chunk; });
-      const closed = await liteChildProcess.waitForClose(child);
-      if (closed.code === 2) return { decision: 'deny', reason: stderr, matched: true };
-      assert.equal(closed.code, 0, `守卫异常退出（code=${closed.code}，signal=${closed.signal}）：${stderr}`);
-    }
-  }
-  return { decision: 'allow', matched: matchedEntries.length > 0 };
-}
-
 // ---------- 钩子世界（lite 内存卷播种 / 逐例复位） ----------
 function f_seedWorldSkeleton(projectRoot) {
   for (const base of [i_hookPluginRoot(), projectRoot]) {
@@ -157,10 +111,12 @@ export function i_seedStatusFile(name, content, { projectRoot = i_MOCK_PROJECT_R
 }
 
 // ---------- Agent 工厂 ----------
-export function i_createMockAgent({ projectRoot, cliSource }) {
+export function i_createMockAgent({ projectRoot, cliSource, protocol = 'zcode' }) {
   if (typeof projectRoot !== 'string' || !path.isAbsolute(projectRoot)) {
     throw new TypeError('模拟 Agent 的 projectRoot 必须是绝对路径');
   }
+
+  getAdapter(protocol);
 
   // ---- CLI 边界：Agent 从终端执行完整 atb（原有形态，消费方契约不变） ----
   async function run(args) {
@@ -183,8 +139,22 @@ export function i_createMockAgent({ projectRoot, cliSource }) {
   }
 
   // ---- 工具调用边界：先过宿主 PreToolUse 管线，放行才施加工具效果 ----
+  let f_host;
   async function dispatchTool(toolName, toolInput) {
-    return f_dispatchPreToolUse(toolName, toolInput, { cwd: projectRoot });
+    const configFile = f_HOOK_CONFIG_FILES.get(protocol);
+    f_host ??= createHost({
+      protocol,
+      config: configFile && path.join(f_REPO_ROOT, 'hooks', configFile),
+      pluginRoot: i_hookPluginRoot(),
+      cwd: projectRoot,
+    });
+    const verdict = await f_host.dispatchToolCall(toolName, toolInput);
+    const failedRun = verdict.runs.find((run) => run.failed);
+    if (failedRun) {
+      const { code, signal, stderr, timedOut } = failedRun;
+      throw new Error(`守卫执行异常（code=${code}，signal=${signal}，timedOut=${timedOut}）：${stderr}`);
+    }
+    return verdict;
   }
   const passOrBlock = (verdict) => (verdict.decision === 'deny' ? { blocked: true, reason: verdict.reason } : { blocked: false });
 
@@ -226,5 +196,5 @@ export function i_createMockAgent({ projectRoot, cliSource }) {
     return { blocked: false, content: liteFs.readFileSync(filePath, 'utf8') };
   }
 
-  return Object.freeze({ projectRoot, run, call, json, write, edit, bash, execCommand, applyPatch, read });
+  return Object.freeze({ projectRoot, protocol, run, call, json, write, edit, bash, execCommand, applyPatch, read, dispatchTool });
 }
