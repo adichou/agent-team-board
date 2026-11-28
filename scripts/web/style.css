@@ -1225,6 +1225,33 @@ span.state { color: var(--sc); font-weight: 650; }
 }
 .btn.danger { background: var(--warn); border-color: var(--warn); color: #fff; }
 
+/* REQ-20261126-005：删除确认框的工作区说明行与「无法删除」对话框的路径 / Git 原文展示
+（沿用确认框既有字号与配色，路径等宽长句可断行换行） */
+.confirm-worktree {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.7;
+  word-break: break-all;
+}
+.confirm-worktree-path { color: var(--text); }
+.confirm-blocked-path {
+  margin-top: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border, #ccc);
+  border-radius: 6px;
+  word-break: break-all;
+}
+.confirm-blocked-detail {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: pre-line;
+}
+
 /* REQ-20260907-011：页面内输入对话框（同 confirm 尺寸口径） */
 .prompt-input {
   width: 100%;

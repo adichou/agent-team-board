@@ -4474,10 +4474,19 @@ async function f_handleApi(req, res, u, pathname) {
   if (itemMatch && req.method === 'DELETE') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(itemMatch[1]);
-    const r = i_deleteItem(dataDir, id, { by: 'board' });
+    // REQ-20261126-005：工作区核对或清理不通过时以 409 回应带回 blocked（原因代码 + 工作区
+    // 路径），页面据此弹「无法删除」对话框；其余错误维持既有 400/500 口径。
+    let r;
+    try {
+      r = i_deleteItem(dataDir, id, { by: 'board' });
+    } catch (e) {
+      if (e && e.blocked) return f_sendJson(res, 409, { ok: false, blocked: e.blocked });
+      throw e;
+    }
     const gc = i_commitItemDeletion({ projectRoot: root, itemId: r.id, itemDir: r.dir });
     return f_sendJson(res, 200, {
       ok: true, id: r.id, title: r.title, type: r.type,
+      ...(r.worktree ? { worktree: r.worktree } : {}),
       gitCommit: gc.status === 'committed'
         ? { status: gc.status, shortHash: gc.shortHash, subject: gc.commit.subject }
         : { status: gc.status, reason: gc.reason },

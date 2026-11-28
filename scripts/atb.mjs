@@ -81,7 +81,7 @@ const USAGE = `atb —— 智能体团队看板 CLI
   atb claim <ID> [--by <会话标识>]             认领条目（accepted/planned → in-progress，原子锁）
   atb rename <ID> <新标题> [--desc <文本|->]   更改待接受条目标题与描述（仅待接受；--desc - 从 stdin 读多行，
                                                可省略标题仅改描述，标题/描述一次保存）
-  atb delete <ID>                              删除待接受条目（目录整体移除，不可恢复）
+  atb delete <ID>                              删除待接受条目（目录整体移除，不可恢复；有关联工作区时一并清理）
   atb status <ID> <状态> [--force]            变更状态；accepted/planned/done 仅限人工在终端执行；
                                                --force 越过待人工决策未答项的确认完成拦截（显式二次确认后）
   atb report <ID> [--coverage N] [--framework 名称] [--summary 文本] [--by 会话] [--run RUN-ID]
@@ -459,6 +459,8 @@ async function f_main() {
     if (!id) f_die('用法：atb delete <ID>');
     const r = i_deleteItem(dataDir, id, { by: i_actor() });
     console.log(`✓ 已删除 ${r.id}「${r.title}」（待接受，条目目录已整体移除，不可恢复）`);
+    // REQ-20261126-005：删除前已同步清理关联工作区（目录、工作分支、书签分支与记录）
+    if (r.worktree) console.log(`  ↳ 已清理关联工作区：${r.worktree.path}`);
     // REQ-20260923-004：删除即留痕——同步提交被删目录的删除差异（只 commit 不 push、
     // 不卷入其他改动）；失败不回滚删除，差异留工作区，按 reason 指引人工补提交。
     const gc = i_commitItemDeletion({ projectRoot: cwd, itemId: r.id, itemDir: r.dir });

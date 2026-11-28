@@ -303,6 +303,86 @@ function f_deleteWorktreeRecord(dataDir, itemId) {
   }
 }
 
+// ---------- 删除条目前的核对与清理（REQ-20261126-005） ----------
+
+// 私有：删除被阻止的结构化错误——message 供 CLI 直接输出（原因说明、工作区路径与重试指引
+// 齐备），blocked 供网页端以 409 回应带回原因代码、工作区路径（与 Git 原文 detail）。
+function f_deleteBlockedError(message, reason, wtPath, detail = null) {
+  const e = new i_AtbError(message);
+  e.blocked = { reason, path: wtPath, ...(detail ? { detail } : {}) };
+  return e;
+}
+
+// 内部：包内协作（core.i_deleteItem 删除落盘前调用）——核对并清理待接受条目的关联工作区。
+// 全有或全无：核对（记录存在 → 目录有效性 → 未提交改动 → 未合入的独有提交）与 Git 清理
+//（worktree remove、删工作分支与书签分支引用）全部成功后才删除工作区记录；任何一步不满足
+// 都抛带 blocked 的 i_AtbError 拒绝，此时条目目录、状态文件与工作区现场全部原样（调用方
+// 尚未落盘）。没有工作区记录返回 null（无清理动作，删除行为与既有口径一致）。
+// 清理范围只动本条目名下：记录里的路径、atb/<编号>、atb/parked/<编号> 与该条记录；目标
+// 分支只读核对（merge-base），绝不移动或改写。引用已不存在时按「已干净」跳过，保证可重入。
+export function i_cleanupWorktreeForDelete({ dataDir, projectRoot, itemId }) {
+  const root = path.resolve(projectRoot);
+  const rec = i_readWorktree(dataDir, itemId);
+  if (!rec) return null;
+  const wtPath = rec.path;
+  const dirExists = fs.existsSync(wtPath);
+  const kept = '条目与工作区均已保留';
+  if (dirExists && !f_isValidWorktreeDir(root, rec)) {
+    throw f_deleteBlockedError(
+      `工作区目录无效（不是有效的 git 工作区），删除已阻止：${wtPath}\n`
+      + `  ${kept}；请人工清走该目录后重试删除（遗留的工作分支、书签分支与记录将一并清理）`,
+      'invalid-worktree', wtPath,
+    );
+  }
+  if (dirExists) {
+    const dirty = String(f_gitRaw(wtPath, ['status', '--porcelain', '-uall']).stdout || '').trim();
+    if (dirty) {
+      throw f_deleteBlockedError(
+        `工作区里有未提交改动，删除已阻止：${wtPath}\n`
+        + `  ${kept}；请先处理工作区里的未提交改动（丢弃或提交）后重试删除`,
+        'uncommitted-changes', wtPath,
+      );
+    }
+  }
+  const target = rec.targetBranch || LEGACY_TARGET;
+  const targetRef = `refs/heads/${target}`;
+  const unique = [];
+  for (const branch of [rec.branch, rec.bookmark]) {
+    if (!branch) continue;
+    const ref = `refs/heads/${branch}`;
+    if (f_gitRaw(root, ['rev-parse', '--verify', '--quiet', ref]).status !== 0) continue;
+    if (f_gitRaw(root, ['merge-base', '--is-ancestor', ref, targetRef]).status !== 0) unique.push(branch);
+  }
+  if (unique.length) {
+    throw f_deleteBlockedError(
+      `工作区有尚未合入目标分支 ${target} 的独有提交，删除已阻止：${wtPath}\n`
+      + `  独有提交所在分支：${unique.join('、')}（书签分支可能存有尚未采纳的分析产出）\n`
+      + `  ${kept}；确认放弃这些提交（把工作分支重置到目标分支并删除相应分支）后重试删除`,
+      'unique-commits', wtPath,
+    );
+  }
+  try {
+    if (dirExists) f_gitOk(root, ['worktree', 'remove', wtPath], '删除工作区目录');
+    for (const branch of [rec.branch, rec.bookmark]) {
+      if (!branch) continue;
+      const ref = `refs/heads/${branch}`;
+      const tip = f_gitRaw(root, ['rev-parse', '--verify', '--quiet', ref]);
+      if (tip.status !== 0) continue;
+      // 旧值作 Git 的原子比较条件（与 f_removeCleanupRef 同口径，防清理期间指向被并发移动）
+      f_gitOk(root, ['update-ref', '-d', ref, String(tip.stdout).trim()], `删除分支 ${branch}`);
+    }
+  } catch (e) {
+    throw f_deleteBlockedError(
+      `Git 清理工作区失败，删除已阻止：${wtPath}\n`
+      + `  Git 返回：${e.message}\n`
+      + `  ${kept}；排除 Git 故障后重试删除`,
+      'git-failed', wtPath, String(e && e.message ? e.message : e),
+    );
+  }
+  f_deleteWorktreeRecord(dataDir, itemId);
+  return { path: wtPath, state: rec.state || 'active' };
+}
+
 // ---------- 停放（SPEC-04） ----------
 
 // 内部：包内协作——把工作区里的全部改动（含未跟踪、不含被忽略文件）提交到书签分支。

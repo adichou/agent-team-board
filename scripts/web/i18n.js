@@ -232,6 +232,17 @@ const EN = {
   // REQ-20260923-004：删除同步提交反馈的兜底短句（server reason 缺省时前端兜底文案）
   '同步提交失败：请在终端人工补提交该删除差异': 'Sync commit failed: please commit the deletion manually in the terminal',
   '已跳过同步提交': 'sync commit skipped',
+  // REQ-20261126-005：删除与关联工作区——确认框说明行（路径单独节点不翻译）、「删除中」
+  // 忙态标注、「无法删除」对话框的四种阻止原因 / 处理指引 / 复制按钮（关闭沿用既有词条）
+  '该条目有关联的独立工作区，删除时将一并清理：': 'This item has an associated separate workspace; deleting the item also removes it: ',
+  '删除中': 'Deleting',
+  '工作区里有未提交改动（含未跟踪文件），暂时无法删除': 'The workspace has uncommitted changes (including untracked files)',
+  '工作区里有尚未合入目标分支的独有提交（书签分支可能存有尚未采纳的分析产出）': 'The workspace has commits not yet merged into the target branch (the bookmark branch may hold analysis output that was not adopted)',
+  'Git 清理工作区失败': 'Git failed to clean up the workspace',
+  '工作区目录无效（不是有效的 git 工作区）': 'The workspace folder is not a valid git workspace',
+  '工作区未能清理，暂时无法删除': 'The workspace could not be cleaned up; deletion is blocked for now',
+  '条目与工作区均已保留，处理后可回到原入口重新删除。': 'The item and the separate workspace are all kept; after handling it, delete again from the original entry.',
+  '复制工作区路径': 'Copy workspace path',
   'fetch --all --prune 拉取远端，再推送本地开发分支（main 除外）：确保本地与远端一致': 'fetch --all --prune to pull from the remote, then push local development branches (main excluded): keep local and remote consistent',
   '✓ 已同步远端：fetch 完成，没有可推送的开发分支；main 必须通过发布流程推送': '✓ Remote synced: fetch done; no development branch to push; main must be pushed through the release process',
   '✓ 已同步远端：fetch 完成，无可推送的开发分支': '✓ Remote synced: fetch done; no branch to push',
@@ -2320,6 +2331,14 @@ const EN_DYNAMIC = {
   '✓ 已删除 ◇（提交 ◇）': '✓ Deleted $1 (commit $2)',
   '✓ 已删除 ◇（◇）': '✓ Deleted $1 ($2)',
   '已删除 ◇，但◇': 'Deleted $1, but$2',
+  // REQ-20261126-005：删除成功且已同步清理关联工作区（同上三种提交反馈 + 无反馈兜底；
+  // 键按长度降序匹配，「✓ 已删除 ◇（提交 ◇）」等短键不会截走带清理说明的完整句）
+  '✓ 已删除 ◇，已清理关联工作区（提交 ◇）': '✓ Deleted $1, separate workspace removed (commit $2)',
+  '✓ 已删除 ◇，已清理关联工作区（◇）': '✓ Deleted $1, separate workspace removed ($2)',
+  '已删除 ◇，已清理关联工作区，但◇': 'Deleted $1, separate workspace removed, but $2',
+  '✓ 已删除 ◇，已清理关联工作区': '✓ Deleted $1, separate workspace removed',
+  // REQ-20261126-005：「无法删除」对话框标题（编号为插值）
+  '无法删除 ◇': 'Cannot delete $1',
   '✓ 已导入并切换到 ◇（条目与状态保持原样）': '✓ Imported and switched to $1 (items and statuses untouched)',
   '✓ 已按原配置恢复执行：◇': '✓ Resumed with the original config: $1',
   '✓ 已终止完善任务：◇': '✓ Refine task aborted: $1',
@@ -2795,6 +2814,16 @@ function f_init() {
   if (typeof MutationObserver !== 'undefined') {
     observer = new MutationObserver(f_scheduleTranslate);
     f_observeBody();
+  }
+  // REQ-20261126-005：动态弹层打开即就地翻译——MutationObserver 的重翻经定时器异步执行，
+  // 弹层（确认框 / 阻止对话框）在打开瞬间就可能被读到，异步间隙会露出原文。View 打开弹层时
+  // 派发 atb:overlay-open（事件名与翻译机制解耦），本层对弹层子树同步翻译一次；词典未命中的
+  // 文本保持原文，与 translateTree 同口径。
+  if (typeof CustomEvent !== 'undefined' && typeof window !== 'undefined') {
+    window.addEventListener('atb:overlay-open', (e) => {
+      const target = e.detail;
+      if (target && target.nodeType === 1) f_translateTree(target);
+    });
   }
 }
 

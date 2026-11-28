@@ -89,7 +89,7 @@ const f_CLI_GROUPS = [
       },
       {
         name: 'delete',
-        desc: '删除待接受条目（目录整体移除，不可恢复）',
+        desc: '删除待接受条目（目录整体移除，不可恢复；有关联工作区时一并清理）',
         args: [{ label: 'ID', required: true, placeholder: 'REQ-20260920-004' }],
         danger: true,
       },

@@ -12,6 +12,7 @@ function f_createApplicationActions(ports) {
     hideDrawer, showEditPanel, hideEditPanel, showHoldPanel, hideHoldPanel,
     showConfirmPanel, hideConfirmPanel, paintView, showProjBatchConfirm, hideProjBatchConfirm,
     showProjRemoveConfirm, hideProjRemoveConfirm, projSetBusy, uiConfirm, showDispatchBadge,
+    uiDeleteBlocked, paintDeleteBusy, // REQ-20261126-005：删除被工作区核对阻止的对话框 + 忙态重绘
     paintRunLog, paintProbeBusy, bindSearchOnce, syncSearchClearBtn, renderGlobalView,
     showGlobalPanel, hideGlobalPanel, copyDispatchText, copyPlain, uiCopyBox,
     showProjPanel, rememberNavigation, clearProjectPreviewView, hideProjectManagementPanel, restoreProjectManagementFocus,
@@ -227,7 +228,10 @@ function f_createApplicationActions(ports) {
       setEditBusy,
       state,
       toast,
-      uiConfirm
+      uiConfirm,
+      // REQ-20261126-005：删除被工作区核对阻止的对话框 + 删除进行中的忙态重绘回调
+      uiDeleteBlocked,
+      paintDeleteBusy
     });
     return itemInteractionActionsInstance;
   }

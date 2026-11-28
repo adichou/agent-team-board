@@ -229,12 +229,24 @@ async function f_loadDrawerItem(components, id) {
 }
 
 // 删除待接受条目（REQ-20260908-003 / REQ-20260923-004）：返回 gitCommit 留痕反馈
-// （committed 含 shortHash / failed 带 reason / skipped 说明原因）或 null（旧服务无反馈）；
-// 非 2xx 抛错（非待接受守卫、条目不存在）。
+// （committed 含 shortHash / failed 带 reason / skipped 说明原因）+ worktree 清理反馈
+// （REQ-20261126-005：有关联工作区时为 { path }）；被工作区核对阻止（409）时返回
+// { blocked }（原因代码 + 工作区路径，调用方弹「无法删除」对话框）；其余非 2xx 抛错
+// （非待接受守卫、条目不存在）。
 async function f_deleteItemFlow(components, id) {
   const { state } = components;
-  const r = await i_fetchApi(`/api/item/${encodeURIComponent(id)}`, { method: 'DELETE' }, state.project);
-  return r?.gitCommit ?? null;
+  const r = await i_fetchApiResponse(`/api/item/${encodeURIComponent(id)}`, { method: 'DELETE' }, state.project);
+  if (r.ok) return { gitCommit: r.body?.gitCommit ?? null, worktree: r.body?.worktree ?? null };
+  if (r.status === 409 && r.body?.blocked) return { blocked: r.body.blocked };
+  throw i_apiError(r.status, r.statusText, r.body);
+}
+
+// REQ-20261126-005：删除进行中标记（卡片「删除中」标注 + 两个删除入口禁用 + 防重复提交）。
+// 忙态事实在本域，渲染经 deleteBusyOf 读取、paintDeleteBusy 回调即时重绘；请求返回
+//（无论成败）即解除。同一条目在途时 deleteItem 直接早退，不再发第二次请求。
+const f_deleteBusy = new Set();
+function f_deleteBusyOf(id) {
+  return f_deleteBusy.has(id);
 }
 
 // ---------- 改标题 / 编辑内容 / 文档与附件 / 搜索（读取与更新通道；渲染归 View） ----------
@@ -813,7 +825,10 @@ function f_createItemInteractionActions(components) {
     setEditBusy,
     state,
     toast,
-    uiConfirm
+    uiConfirm,
+    // REQ-20261126-005：删除被工作区核对阻止的对话框 + 删除进行中的忙态重绘回调
+    uiDeleteBlocked,
+    paintDeleteBusy
   } = components;
 
   async function submitEditPanel() {
@@ -861,30 +876,51 @@ function f_createItemInteractionActions(components) {
   async function deleteItem(id) {
     const it = (state.board?.items || []).find((x) => x.id === id) || state.drawer.item;
     if (!it || it.status !== 'submitted') return;
+    if (f_deleteBusy.has(id)) return; // 删除进行中：重复点击不再发请求（REQ-20261126-005）
+    // 条目有关联工作区时确认框多一行「删除时将一并清理」说明并给出工作区路径
     const ok = await uiConfirm({
       title: `删除 ${id}？`,
       message: `「${it.title}」仍在待接受阶段；删除将移除整个条目目录（含全部文档），看板层面不可恢复，并将同步产生一条 git 提交留痕。`,
       confirmText: '删除',
       danger: true,
+      worktree: it.worktree?.path ? { path: it.worktree.path } : null,
     });
     if (!ok) return;
+    f_deleteBusy.add(id);
+    paintDeleteBusy?.(id, true); // 忙态标注与入口禁用随渲染写入
+    let r = null;
+    let fetchError = null;
     try {
-      // 删除委托 action（gitCommit 留痕反馈归一：committed/failed/skipped/null）
-      const gc = await window.ATBActions.items.deleteItemFlow({ state }, id);
-      if (gc && gc.status === 'failed') {
-        toast(`已删除 ${id}，但${gc.reason || '同步提交失败：请在终端人工补提交该删除差异'}`, true);
-      } else if (gc && gc.status === 'committed') {
-        toast(`✓ 已删除 ${id}（提交 ${gc.shortHash}）`);
-      } else if (gc) {
-        toast(`✓ 已删除 ${id}（${gc.reason || '已跳过同步提交'}）`);
-      } else {
-        toast(`✓ 已删除 ${id}`); // 旧服务无提交反馈：保持旧文案
-      }
-      if (state.drawer.id === id) closeDrawer();
-      await poll();
+      // 删除委托 action（gitCommit 留痕反馈归一：committed/failed/skipped/null；blocked 为
+      // 工作区核对阻止，条目与工作区原样保留）
+      r = await window.ATBActions.items.deleteItemFlow({ state }, id);
     } catch (e) {
-      toast(e.message, true);
+      fetchError = e;
     }
+    f_deleteBusy.delete(id);
+    paintDeleteBusy?.(id, false); // 忙态解除（含被阻止路径：条目还在，入口恢复可用）
+    if (fetchError) {
+      toast(fetchError.message, true);
+      return;
+    }
+    if (r.blocked) {
+      uiDeleteBlocked?.({ id, blocked: r.blocked });
+      return;
+    }
+    // 成功提示（有工作区时附「已清理关联工作区」，SC-10 / SC-12 断言的中英文案）
+    const gc = r.gitCommit;
+    const cleaned = r.worktree ? '，已清理关联工作区' : '';
+    if (gc && gc.status === 'failed') {
+      toast(`已删除 ${id}${cleaned}，但${gc.reason || '同步提交失败：请在终端人工补提交该删除差异'}`, true);
+    } else if (gc && gc.status === 'committed') {
+      toast(`✓ 已删除 ${id}${cleaned}（提交 ${gc.shortHash}）`);
+    } else if (gc) {
+      toast(`✓ 已删除 ${id}${cleaned}（${gc.reason || '已跳过同步提交'}）`);
+    } else {
+      toast(`✓ 已删除 ${id}${cleaned}`); // 旧服务无提交反馈：保持旧文案
+    }
+    if (state.drawer.id === id) closeDrawer();
+    await poll();
   }
 
   async function attemptTransition(id, to, label) {
@@ -1104,4 +1140,4 @@ async function f_demoNavigation(href) {
 // REQ-20261125-005：抽屉文档重读的运行期引用（由 createItemInteractionActions 闭包挂接）
 let f_reloadDrawerDocRef = null;
 
-export const i_itemsActions = { submitNewItem: f_submitNewItem, ACTION_UNDO: f_ACTION_UNDO, undoTargetFor: f_undoTargetFor, STATE_LABEL: f_STATE_LABEL, ACTION_LABEL: f_ACTION_LABEL, postTransition: f_postTransition, acceptItems: f_acceptItems, moveToPlanItems: f_moveToPlanItems, removeFromPlanItems: f_removeFromPlanItems, rejectToSubmittedItems: f_rejectToSubmittedItems, loadItemDetail: f_loadItemDetail, loadDrawerItem: f_loadDrawerItem, deleteItemFlow: f_deleteItemFlow, renameItemTitle: f_renameItemTitle, editItemContent: f_editItemContent, loadItemDoc: f_loadItemDoc, reloadDrawerDoc: (...args) => f_reloadDrawerDocRef?.(...args), generateItemReport: f_generateItemReport, fetchItemPolicy: f_fetchItemPolicy, saveItemPolicy: f_saveItemPolicy, fetchItemTickets: f_fetchItemTickets, probeItemAttachmentRoute: f_probeItemAttachmentRoute, probeDiscussionAttachmentRoute: f_probeDiscussionAttachmentRoute, loadItemAttachment: f_loadItemAttachment, docDemoUrl: f_docDemoUrl, docAttachmentUrl: f_docAttachmentUrl, uiDemoEmbedUrl: f_uiDemoEmbedUrl, probeUiDemoEmbed: f_probeUiDemoEmbed, probeDemoLink: f_probeDemoLink, createNewFormActions: f_createNewFormActions, descHeadingOf: f_descHeadingOf, extractDocSection: f_extractDocSection, discStatusLabel: f_discStatusLabel, docKindOfLine: f_docKindOfLine, parseDocBlocks: f_parseDocBlocks, docBlockMatches: f_docBlockMatches, docSelLines: f_docSelLines, docRefPath: f_docRefPath, buildDocRef: f_buildDocRef, SHOT_MAX_COUNT: f_SHOT_MAX_COUNT, SHOT_MAX_BYTES: f_SHOT_MAX_BYTES, SHOT_IMAGE_EXT: f_SHOT_IMAGE_EXT, SHOT_MIME_EXT: f_SHOT_MIME_EXT, shotExtOf: f_shotExtOf, shotPasteName: f_shotPasteName, shotSizeText: f_shotSizeText, shotValidate: f_shotValidate, itemAttachmentSupport: f_itemAttachmentSupport, discussionAttachmentSupport: f_discussionAttachmentSupport, reqDiscPhase: f_reqDiscPhase, reqDiscLatestRound: f_reqDiscLatestRound, reqDiscKindOfLine: f_reqDiscKindOfLine, reqDiscParseBlocks: f_reqDiscParseBlocks, searchVisibleItems: f_searchVisibleItems, submittedItems: f_submittedItems, planCandidates: f_planCandidates, implCandidates: f_implCandidates, plannedQueue: f_plannedQueue, LANE_SELECTION: f_LANE_SELECTION, currentLaneSelection: f_currentLaneSelection, scopeIdsFor: f_scopeIdsFor, drawerNeighbors: f_drawerNeighbors, DOC_LABEL: f_DOC_LABEL, DRAWER_FIXED_DOC_TABS: f_DRAWER_FIXED_DOC_TABS, DRAWER_STRUCTURED_TABS: f_DRAWER_STRUCTURED_TABS, STRUCTURED_BACKING_DOC: f_STRUCTURED_BACKING_DOC, LEGACY_TAB_ALIASES: f_LEGACY_TAB_ALIASES, normalizeDrawerTab: f_normalizeDrawerTab, backingDocOf: f_backingDocOf, drawerDocTabs: f_drawerDocTabs, drawerTabValid: f_drawerTabValid, searchItems: f_searchItems, createItemInteractionActions: f_createItemInteractionActions, refineBadgeInfo: f_refineBadgeInfo, docDemoName: f_docDemoName, docImageName: f_docImageName, demoNavigation: f_demoNavigation };
+export const i_itemsActions = { submitNewItem: f_submitNewItem, ACTION_UNDO: f_ACTION_UNDO, undoTargetFor: f_undoTargetFor, STATE_LABEL: f_STATE_LABEL, ACTION_LABEL: f_ACTION_LABEL, postTransition: f_postTransition, acceptItems: f_acceptItems, moveToPlanItems: f_moveToPlanItems, removeFromPlanItems: f_removeFromPlanItems, rejectToSubmittedItems: f_rejectToSubmittedItems, loadItemDetail: f_loadItemDetail, loadDrawerItem: f_loadDrawerItem, deleteItemFlow: f_deleteItemFlow, deleteBusyOf: f_deleteBusyOf, renameItemTitle: f_renameItemTitle, editItemContent: f_editItemContent, loadItemDoc: f_loadItemDoc, reloadDrawerDoc: (...args) => f_reloadDrawerDocRef?.(...args), generateItemReport: f_generateItemReport, fetchItemPolicy: f_fetchItemPolicy, saveItemPolicy: f_saveItemPolicy, fetchItemTickets: f_fetchItemTickets, probeItemAttachmentRoute: f_probeItemAttachmentRoute, probeDiscussionAttachmentRoute: f_probeDiscussionAttachmentRoute, loadItemAttachment: f_loadItemAttachment, docDemoUrl: f_docDemoUrl, docAttachmentUrl: f_docAttachmentUrl, uiDemoEmbedUrl: f_uiDemoEmbedUrl, probeUiDemoEmbed: f_probeUiDemoEmbed, probeDemoLink: f_probeDemoLink, createNewFormActions: f_createNewFormActions, descHeadingOf: f_descHeadingOf, extractDocSection: f_extractDocSection, discStatusLabel: f_discStatusLabel, docKindOfLine: f_docKindOfLine, parseDocBlocks: f_parseDocBlocks, docBlockMatches: f_docBlockMatches, docSelLines: f_docSelLines, docRefPath: f_docRefPath, buildDocRef: f_buildDocRef, SHOT_MAX_COUNT: f_SHOT_MAX_COUNT, SHOT_MAX_BYTES: f_SHOT_MAX_BYTES, SHOT_IMAGE_EXT: f_SHOT_IMAGE_EXT, SHOT_MIME_EXT: f_SHOT_MIME_EXT, shotExtOf: f_shotExtOf, shotPasteName: f_shotPasteName, shotSizeText: f_shotSizeText, shotValidate: f_shotValidate, itemAttachmentSupport: f_itemAttachmentSupport, discussionAttachmentSupport: f_discussionAttachmentSupport, reqDiscPhase: f_reqDiscPhase, reqDiscLatestRound: f_reqDiscLatestRound, reqDiscKindOfLine: f_reqDiscKindOfLine, reqDiscParseBlocks: f_reqDiscParseBlocks, searchVisibleItems: f_searchVisibleItems, submittedItems: f_submittedItems, planCandidates: f_planCandidates, implCandidates: f_implCandidates, plannedQueue: f_plannedQueue, LANE_SELECTION: f_LANE_SELECTION, currentLaneSelection: f_currentLaneSelection, scopeIdsFor: f_scopeIdsFor, drawerNeighbors: f_drawerNeighbors, DOC_LABEL: f_DOC_LABEL, DRAWER_FIXED_DOC_TABS: f_DRAWER_FIXED_DOC_TABS, DRAWER_STRUCTURED_TABS: f_DRAWER_STRUCTURED_TABS, STRUCTURED_BACKING_DOC: f_STRUCTURED_BACKING_DOC, LEGACY_TAB_ALIASES: f_LEGACY_TAB_ALIASES, normalizeDrawerTab: f_normalizeDrawerTab, backingDocOf: f_backingDocOf, drawerDocTabs: f_drawerDocTabs, drawerTabValid: f_drawerTabValid, searchItems: f_searchItems, createItemInteractionActions: f_createItemInteractionActions, refineBadgeInfo: f_refineBadgeInfo, docDemoName: f_docDemoName, docImageName: f_docImageName, demoNavigation: f_demoNavigation };

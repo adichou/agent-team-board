@@ -59,6 +59,9 @@ function f_applicationActions() {
     hideProjRemoveConfirm: (...args) => f_hideProjRemoveConfirm(...args),
     projSetBusy: (...args) => f_projSetBusy(...args),
     uiConfirm: (...args) => f_uiConfirm(...args),
+    // REQ-20261126-005：删除被工作区核对阻止的对话框 + 删除进行中的忙态重绘
+    uiDeleteBlocked: (...args) => f_uiDeleteBlocked(...args),
+    paintDeleteBusy: (...args) => f_paintDeleteBusy(...args),
     showDispatchBadge: (...args) => f_showDispatchBadge(...args),
     paintRunLog: (...args) => f_paintRunLog(...args),
     paintProbeBusy: (...args) => f_paintProbeBusy(...args),
@@ -339,7 +342,7 @@ let confirmActive = null; // 未决确认的收尾函数：同屏互斥，后来
 // 抽屉（留痕提交落库 → 提交状态签名变化），忙态只挂在按钮节点上会被重建冲掉，看起来像
 // 提前完成；按条目记录，重建后的按钮渲染据此恢复「检视中…」禁用态。
 const reportGenBusy = new Set();
-function f_uiConfirm({ title, message = '', confirmText = '确定', cancelText = '取消', danger = false } = {}) {
+function f_uiConfirm({ title, message = '', confirmText = '确定', cancelText = '取消', danger = false, worktree = null } = {}) {
   return new Promise((resolve) => {
     if (confirmActive) confirmActive(false); // 同屏至多一个确认框
     const close = (ok) => {
@@ -368,6 +371,18 @@ function f_uiConfirm({ title, message = '', confirmText = '确定', cancelText =
       body.textContent = message;
       box.appendChild(body);
     }
+    // REQ-20261126-005：条目有关联工作区时多一行说明「删除时将一并清理」并给出工作区路径；
+    // 没有关联工作区的条目不出现这一行。说明文案与路径分节点渲染（路径是数据不翻译）。
+    if (worktree?.path) {
+      const hint = document.createElement('div');
+      hint.className = 'confirm-worktree';
+      hint.setAttribute('data-confirm-worktree', '');
+      hint.append(
+        '该条目有关联的独立工作区，删除时将一并清理：',
+        Object.assign(document.createElement('span'), { className: 'confirm-worktree-path', textContent: worktree.path }),
+      );
+      box.appendChild(hint);
+    }
     const actions = document.createElement('div');
     actions.className = 'modal-foot';
     const cancel = document.createElement('button');
@@ -386,10 +401,107 @@ function f_uiConfirm({ title, message = '', confirmText = '确定', cancelText =
     overlay.appendChild(box);
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(false); });
     document.body.appendChild(overlay);
+    window.dispatchEvent?.(new CustomEvent('atb:overlay-open', { detail: overlay })); // 弹层打开即派发打开事件（语言翻译层据此就地翻译弹层文案）
     window.addEventListener('keydown', onKey, true);
     confirmActive = close;
     ok.focus(); // 打开即聚焦确认按钮，Enter/Escape 可达
   });
+}
+
+/* ---------- 删除被工作区核对阻止的对话框（REQ-20261126-005） ---------- */
+
+// 私有：按服务端 blocked.reason 映射四种阻止原因的说明文案（Git 原文经 detail 单独一行展示）。
+function f_deleteBlockedReasonText(reason) {
+  switch (reason) {
+    case 'uncommitted-changes': return '工作区里有未提交改动（含未跟踪文件），暂时无法删除';
+    case 'unique-commits': return '工作区里有尚未合入目标分支的独有提交（书签分支可能存有尚未采纳的分析产出）';
+    case 'git-failed': return 'Git 清理工作区失败';
+    case 'invalid-worktree': return '工作区目录无效（不是有效的 git 工作区）';
+    default: return '工作区未能清理，暂时无法删除';
+  }
+}
+
+// 页内自绘「无法删除」对话框（自绘原因同 uiConfirm）：说明原因、工作区路径与处理指引，
+// 提供复制工作区路径；关闭后原删除入口仍可用，人工处理完可从原入口重试。
+function f_uiDeleteBlocked({ id, blocked = {} } = {}) {
+  return new Promise((resolve) => {
+    if (confirmActive) confirmActive(false); // 同屏至多一个确认框
+    const close = () => {
+      window.removeEventListener('keydown', onKey, true);
+      overlay.remove();
+      confirmActive = null;
+      resolve();
+    };
+    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-wrap confirm-wrap';
+    const box = document.createElement('div');
+    box.className = 'modal confirm-box';
+    box.setAttribute('data-delete-blocked', '');
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    const head = document.createElement('div');
+    head.className = 'confirm-title';
+    head.textContent = `无法删除 ${id}`;
+    box.appendChild(head);
+    const reason = document.createElement('div');
+    reason.className = 'confirm-message';
+    reason.setAttribute('data-block-reason', '');
+    reason.textContent = f_deleteBlockedReasonText(blocked.reason);
+    if (blocked.detail) {
+      // Git 原文如实带回（BLOCK-GIT），供人工定位；单独节点，不参与翻译
+      reason.appendChild(Object.assign(document.createElement('div'), { className: 'confirm-blocked-detail', textContent: blocked.detail }));
+    }
+    box.appendChild(reason);
+    if (blocked.path) {
+      const pathEl = document.createElement('div');
+      pathEl.className = 'confirm-blocked-path';
+      pathEl.setAttribute('data-block-path', '');
+      pathEl.textContent = blocked.path;
+      box.appendChild(pathEl);
+    }
+    const guide = document.createElement('div');
+    guide.className = 'confirm-message';
+    guide.textContent = '条目与工作区均已保留，处理后可回到原入口重新删除。';
+    box.appendChild(guide);
+    const actions = document.createElement('div');
+    actions.className = 'modal-foot';
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'btn';
+    copy.setAttribute('data-delete-copy-path', '');
+    copy.textContent = '复制工作区路径';
+    copy.addEventListener('click', async () => {
+      const okCopy = await f_copyPlain(blocked.path || '');
+      f_toast(okCopy ? `已复制 ${blocked.path}` : '复制失败，请手动复制', !okCopy);
+    });
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'btn';
+    closeBtn.textContent = '关闭';
+    closeBtn.addEventListener('click', () => close());
+    actions.appendChild(copy);
+    actions.appendChild(closeBtn);
+    box.appendChild(actions);
+    overlay.appendChild(box);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+    document.body.appendChild(overlay);
+    window.dispatchEvent?.(new CustomEvent('atb:overlay-open', { detail: overlay })); // 弹层打开即派发打开事件（语言翻译层据此就地翻译弹层文案）
+    window.addEventListener('keydown', onKey, true);
+    confirmActive = close;
+    closeBtn.focus();
+  });
+}
+
+// 私有：REQ-20261126-005 删除进行中的忙态随渲染写入——重绘看板卡片（「删除中」标注与
+// 两个删除入口的禁用按 deleteBusyOf 渲染恢复，主轮询重建卡片不冲掉），详情打开时同步
+// 更新抽屉删除入口的禁用态；忙态事实由 actions 层 deleteBusyOf 提供。忙态不在列表内容
+// 签名里，先清签名再重绘，保证本次重绘不被增量渲染门禁跳过。
+function f_paintDeleteBusy(id, on) {
+  state.listSig = '';
+  f_renderBoard();
+  const btn = f_$('#drawer')?.querySelector('[data-delete-id]');
+  if (btn && state.drawer.id === id) btn.disabled = on;
 }
 
 /* ---------- 项目定位与切换 ---------- */
@@ -1016,12 +1128,13 @@ function f_reqRowEl(it) {
       ${f_wtFlagHtml(it)} <!-- REQ-20261125-005：工作区状态标注（独立工作区 / 已停放 / 合回失败） -->
       ${im.confirmWaiting ? `<span class="flag confirm-flag" title="${im.confirmDevelop ? '自动提交不完整，队列已挂起' : '分析问题待人工确认，队列已挂起'}：${it.confirm.reason || ''}；到任务页「待人工确认」完成确认">⚠ ${im.confirmDevelop ? '待确认提交' : '待确认分析'}</span>` : ''}
       ${state.codexPending.byItem.has(it.id) ? '<span class="flag warn" title="模型配置待处理：点击行查看，或到设置模块的「模型与推理强度」处理">模型配置待处理</span>' : ''}
+      ${im.submitted && window.ATBActions.items.deleteBusyOf(it.id) ? `<span class="flag info-flag" data-delete-busy="${f_esc(it.id)}" title="删除请求进行中">删除中</span>` : ''}
       <!-- BUG-20260910-007：四操作仅图标（⧉/✓/✎/🗑），动作与单号由 aria-label/title 提示，顺序与显隐规则不变 -->
       <span class="row-acts">
         ${f_copyIdBtnHtml(it.id, { icon: true })}
         ${im.submitted ? `<button type="button" class="btn small card-accept-btn icon-act" data-accept-id="${f_esc(it.id)}" aria-label="接受 ${f_esc(it.id)}" title="接受（仅待接受）">✓</button>` : ''}
         ${im.submitted ? `<button type="button" class="btn small card-rename-btn icon-act" data-rename-id="${f_esc(it.id)}" aria-label="编辑 ${f_esc(it.id)} 标题与描述" title="编辑标题与描述（仅待接受）">✎</button>` : ''}
-        ${im.submitted ? `<button type="button" class="btn small card-del-btn icon-act" data-delete-id="${f_esc(it.id)}" aria-label="删除 ${f_esc(it.id)}" title="删除（仅待接受，移除整个条目目录且不可恢复）">🗑</button>` : ''}
+        ${im.submitted ? `<button type="button" class="btn small card-del-btn icon-act" data-delete-id="${f_esc(it.id)}" aria-label="删除 ${f_esc(it.id)}" title="删除（仅待接受，移除整个条目目录且不可恢复）"${window.ATBActions.items.deleteBusyOf(it.id) ? ' disabled' : ''}>🗑</button>` : ''}
       </span>
     </div>
     <div class="card-title">${f_esc(it.title)}</div>
@@ -2246,7 +2359,7 @@ function f_drawerActionsButtonHtml(it) {
     case 'submitted':
       return `<button class="btn primary" data-act="accepted">✓ 接受</button>
         <button class="btn" data-rename-id="${f_esc(it.id)}" aria-label="编辑 ${f_esc(it.id)} 标题与描述" title="编辑标题与描述（仅待接受）">✎ 修改</button>
-        <button class="btn danger" data-delete-id="${f_esc(it.id)}" aria-label="删除 ${f_esc(it.id)}" title="删除（仅待接受，移除整个条目目录且不可恢复）">🗑 删除</button>`;
+        <button class="btn danger" data-delete-id="${f_esc(it.id)}" aria-label="删除 ${f_esc(it.id)}" title="删除（仅待接受，移除整个条目目录且不可恢复）"${window.ATBActions.items.deleteBusyOf(it.id) ? ' disabled title="删除进行中"' : ''}>🗑 删除</button>`;
     case 'accepted': {
       const refining = im.refining;
       return `<button class="btn" data-act="planned" data-label="移入计划">➤ 移入计划</button>
