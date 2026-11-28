@@ -41,8 +41,22 @@ ok 1 - SC-04 关联用例未通过时面板归类不再显示原因未知
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-28T16:12:03.037Z · /Users/adichou/Documents/src/agent-team-board · 735d9a1ca7470266959d03a005f7bdf931f2a982 · `node --test --test-name-pattern ^(?:SC-01 单条用例红灯时原因写明用例名、期望与实际|SC-02 多条用例红灯时原因按顺序列出全部失败用例|SC-03 用例名过长时原因保留条数、前几条与剩余条数|SC-05 合回后复验失败的原因同口径)$ scripts/tests/bin/agent/closeout-failure-reason-bug-20261128-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 单条用例红灯时原因写明用例名、期望与实际
+ok 2 - SC-02 多条用例红灯时原因按顺序列出全部失败用例
+ok 3 - SC-03 用例名过长时原因保留条数、前几条与剩余条数
+ok 4 - SC-05 合回后复验失败的原因同口径
+````
+
+- 2026-11-28T16:12:03.354Z · /Users/adichou/Documents/src/agent-team-board · 735d9a1ca7470266959d03a005f7bdf931f2a982 · `node --test --test-name-pattern ^(?:SC-04 关联用例未通过时面板归类不再显示原因未知)$ scripts/tests/ui/tasks/confirm-closeout-reason-bug-20261128-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-04 关联用例未通过时面板归类不再显示原因未知
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261128-005/1795882313217-e8f1f04c`。
