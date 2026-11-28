@@ -1,0 +1,22 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>版本发布</title>
+<style>body{font:16px system-ui;background:#f1f5f9;color:#182230;margin:40px}main{max-width:660px;background:white;padding:24px;border:1px solid #d0d5dd;border-radius:12px}button,select{padding:8px 12px;margin:4px}dialog{max-width:560px;border:1px solid #d0d5dd;border-radius:12px}dt{font-weight:bold}dd{margin:0 0 10px}</style>
+<main><h1>发布版 1.2.3</h1><h2>版本发布</h2>
+<label>演示情景 <select id="scenario"><option>成功</option><option>检查失败</option><option>仓库拒绝</option><option>超时后已发布</option><option>超时后查询失败</option><option>无 npm 配置</option></select></label>
+<button id="start">发布到 npm</button><p id="result" role="status">未发布</p></main>
+<dialog id="panel"><h2>确认发布</h2><dl><dt>包名</dt><dd>release-demo</dd><dt>版本</dt><dd>1.2.3</dd><dt>仓库</dt><dd>https://registry.example.test/</dd><dt>产物</dt><dd>release-demo-1.2.3.tgz</dd></dl>
+<p id="notice" role="status"></p><button id="cancel">取消</button><button id="confirm">确认发布</button></dialog>
+<script>
+const el=id=>document.getElementById(id);
+const start=el('start'), panel=el('panel'), notice=el('notice'), confirm=el('confirm'), cancel=el('cancel'), scenario=el('scenario'), result=el('result');
+let action;
+function state(message,label,next){notice.textContent=message;confirm.textContent=label;action=next;confirm.disabled=!next;cancel.disabled=!next;}
+function check(){state('正在检查包名、版本与仓库…','确认发布');setTimeout(()=>{if(scenario.value==='检查失败')state('检查失败：未找到待发布的包。','重试检查',check);else state('检查通过，等待确认。','确认发布',upload);},450);}
+function verified(){panel.close();result.textContent='已发布';start.disabled=true;}
+function verify(){state('正在查询目标仓库的版本…','查询版本');setTimeout(()=>{if(scenario.value==='超时后已发布')verified();else state('结果待核对：仓库暂不可用。','查询版本',verify);},450);}
+function upload(){state('正在发布到 npm…','发布中');setTimeout(()=>{if(scenario.value==='成功')verified();else if(scenario.value==='仓库拒绝')state('发布失败：目标仓库拒绝访问。','重新检查',check);else verify();},450);}
+start.onclick=()=>{panel.showModal();check();};
+confirm.onclick=()=>action?.();
+cancel.onclick=()=>panel.close();
+panel.oncancel=event=>{if(cancel.disabled)event.preventDefault();};
+scenario.onchange=()=>{start.hidden=scenario.value==='无 npm 配置';start.disabled=false;result.textContent='未发布';};
+</script></html>
