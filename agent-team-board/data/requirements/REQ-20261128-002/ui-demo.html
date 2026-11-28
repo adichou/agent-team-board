@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>复制问题与背景（REQ-20261128-002 演示）</title>
+<style>
+/* 颜色与看板 style.css 的设计令牌一致，浅色 / 深色随系统，可手动切换 */
+:root{--bg:#f4f6f9;--panel:#fff;--text:#1b2434;--muted:#66748c;--border:#e2e7ef;--primary:#2563eb;--warn:#dc2626;--ok-bg:#ecfdf5;--ok-text:#047857}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e131b;--panel:#161d29;--text:#e5eaf3;--muted:#8b98ad;--border:#2a3446;--primary:#3b82f6;--warn:#f87171;--ok-bg:rgba(52,211,153,.1);--ok-text:#34d399}}
+:root[data-theme="dark"]{--bg:#0e131b;--panel:#161d29;--text:#e5eaf3;--muted:#8b98ad;--border:#2a3446;--primary:#3b82f6;--warn:#f87171;--ok-bg:rgba(52,211,153,.1);--ok-text:#34d399}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1100px;margin:24px auto 48px;padding:0 16px}
+h1{font-size:22px;margin:0 0 4px}
+.hint{color:var(--muted);font-size:13px;margin:4px 0 12px}
+button,select,input,textarea{font:inherit;color:inherit}
+.controls{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:12px 0;padding:10px 14px;background:var(--panel);border:1px dashed var(--border);border-radius:10px;font-size:14px}
+.controls label{display:inline-flex;gap:6px;align-items:center}
+.controls select{padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:var(--panel)}
+.stage{position:relative;height:560px;border:1px solid var(--border);border-radius:14px;background:repeating-linear-gradient(135deg,transparent 0 14px,rgba(128,128,128,.06) 14px 15px);overflow:hidden}
+.stage .board{position:absolute;inset:0;padding:18px;color:var(--muted);font-size:13px}
+.sp{position:absolute;top:0;right:0;bottom:0;width:min(560px,92vw);display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--border);box-shadow:-8px 0 24px rgba(20,30,50,.12)}
+.sp-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--border)}
+.sp-head h3{margin:0;font-size:15px}
+.sp-head p{margin:4px 0 0;font-size:12.5px;color:var(--muted)}
+.sp-head .x{border:0;background:none;cursor:pointer;font-size:15px;color:var(--muted)}
+.sp-body{flex:1;min-height:0;overflow-y:auto;padding:14px 16px 28px}
+.sp-foot{border-top:1px solid var(--border);padding:10px 16px}
+.sp-msg{min-height:20px;margin:0 0 8px;font-size:13px}
+.foot-row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{padding:7px 14px;border-radius:8px;border:1px solid var(--border);background:var(--panel);cursor:pointer}
+.btn:hover:not([disabled]){border-color:var(--primary)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn[disabled]{opacity:.55;cursor:default}
+.bg{margin:0 0 10px}
+.counts{margin:0 0 12px;color:var(--muted);font-size:13px}
+.q{margin:0 0 12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px}
+.q legend{padding:0 4px;font-weight:600}
+.q.open legend{color:#c2410c}
+.q textarea,.q input{display:block;width:100%;margin-top:6px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--panel)}
+.opt{display:block;font-size:13px;margin:2px 0 0}
+.opt em{color:var(--ok-text);font-style:normal}
+.opt small{color:var(--muted)}
+.field{display:block;margin-top:12px;font-size:13px;color:var(--muted)}
+.field textarea{display:block;width:100%;margin-top:4px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--text)}
+.state{padding:40px 16px;text-align:center;color:var(--muted)}
+.state.err{color:var(--warn)}
+.toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);padding:8px 16px;border-radius:10px;background:var(--panel);border:1px solid var(--border);box-shadow:0 4px 14px rgba(20,30,50,.15);font-size:13px;opacity:0;transition:opacity .15s;pointer-events:none}
+.toast.show{opacity:1}
+.toast.err{color:var(--warn);border-color:var(--warn)}
+.out{margin-top:14px;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px}
+.out h4{margin:0 0 6px;font-size:14px}
+.out pre{margin:0;white-space:pre-wrap;word-break:break-word;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;max-height:260px;overflow:auto}
+.out .empty{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <h1>复制问题与背景 · 界面演示</h1>
+  <p class="hint">REQ-20261128-002。在「待人工确认分析」和「人工决策」两个侧拉面板的底部各加一个「复制问题与背景」按钮，按一下把标题、背景、问题和当前答复复制成一段纯文本，贴到 Agent 里分析。本页是独立的交互演示，不连接看板。</p>
+
+  <div class="controls">
+    <label>面板
+      <select id="panel">
+        <option value="analysis">待人工确认分析</option>
+        <option value="hold">人工决策</option>
+      </select>
+    </label>
+    <label>面板状态
+      <select id="state">
+        <option value="form">表单（正常）</option>
+        <option value="loading">读取中</option>
+        <option value="error">读取失败</option>
+        <option value="confirmed">已确认续跑中（仅分析面板）</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="noBg"> 背景为空</label>
+    <label><input type="checkbox" id="fail"> 模拟剪贴板失败</label>
+    <label><input type="checkbox" id="dark"> 深色</label>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="board">任务页 · 待人工确认（1）——阻塞队列，确认后才继续<br>「查看并确认 / 补决策」打开右侧面板</div>
+    <section class="sp" id="sp" role="dialog" aria-label="侧拉面板"></section>
+    <div class="toast" id="toast" role="status"></div>
+  </div>
+
+  <div class="out">
+    <h4>剪贴板内容（点击按钮后显示）</h4>
+    <pre id="out" class="empty">尚未复制。点上面的「复制问题与背景」试试；可以直接修改答复框，复制会带上你当前输入的内容。</pre>
+  </div>
+
+<script>
+// 两个面板的示例数据，结构与看板服务端返回的记录一致
+const analysis = {
+  title: '待人工确认分析 · BUG-20261124-002',
+  scope: '逐项作答后确认：答案回传当前条目继续分析，未决问题清零才处理下一条',
+  background: '已知：标题要求提供复制按钮，把「问题和背景」复制到剪贴板。缺口：复制出的文字贴到哪、要带哪些内容、加在哪几个界面。',
+  questions: [
+    { id: 'q1', text: '复制出来的文字主要贴到哪里、用来做什么？', required: true,
+      options: [{ label: '贴到 Agent 会话分析', recommended: true, impact: '文本需适合直接阅读' }, { label: '贴到文档留存', recommended: false, impact: null }],
+      answer: '贴到 Agent 中分析' },
+    { id: 'q2', text: '除了背景和问题原文，还要带什么？', required: true, options: [], answer: '' },
+  ],
+};
+const hold = {
+  title: '人工决策 · REQ-20261001-001',
+  scope: '逐项作答后复工；支持保存未答完的草稿',
+  background: '等待产品决策',
+  questions: [
+    { id: 'q1', text: '接口采用哪种鉴权？', required: true, answer: '采用令牌鉴权', note: '下周前给出文档' },
+    { id: 'q2', text: '是否兼容历史数据？', required: true, answer: '', note: '' },
+  ],
+};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const current = () => ($('panel').value === 'hold' ? hold : analysis);
+let toastTimer = null;
+
+function toast(text, isErr) {
+  const el = $('toast');
+  el.textContent = text;
+  el.classList.toggle('err', !!isErr);
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function render() {
+  const d = current();
+  const state = $('state').value === 'confirmed' && $('panel').value === 'analysis' ? 'confirmed' : $('state').value;
+  const sp = $('sp');
+  if (state === 'loading' || state === 'error') {
+    sp.innerHTML = `<header class="sp-head"><div><h3>${esc(d.title)}</h3><p>${esc(d.scope)}</p></div><button class="x" aria-label="关闭">✕</button></header>
+      <div class="state ${state === 'error' ? 'err' : ''}">${state === 'loading' ? '正在读取…' : '读取失败：网络中断<br><br>这种状态下没有内容可复制，不显示复制按钮。<br><button class="btn" id="retry">重试</button>'}</div>`;
+    sp.querySelector('.x').onclick = () => toast('面板关闭（演示）');
+    sp.querySelector('#retry')?.addEventListener('click', () => { $('state').value = 'form'; render(); });
+    return;
+  }
+  const bg = $('noBg').checked ? '' : d.background;
+  const locked = state === 'confirmed';
+  const body = `
+    <header class="sp-head"><div><h3>${esc(d.title)}</h3><p>${esc(d.scope)}</p></div><button class="x" aria-label="关闭">✕</button></header>
+    <div class="sp-body">
+      ${locked ? `<p class="counts" style="color:var(--ok-text)">已确认，答案续跑中</p>` : ''}
+      ${bg ? `<p class="bg">背景：${esc(bg)}</p>` : ''}
+      <p class="counts">问题 ${d.questions.length} 项 · 已答 ${d.questions.filter((q) => q.answer.trim()).length} · 必答未答 ${d.questions.filter((q) => q.required && !q.answer.trim()).length}</p>
+      ${d.questions.map((q) => `<fieldset class="q ${q.answer.trim() ? '' : 'open'}">
+        <legend>${q.answer.trim() ? '✓' : '○'} ${esc(q.id)} · ${esc(q.text)}${q.required ? '' : '（选答）'}</legend>
+        ${(q.options || []).map((o, i) => `<label class="opt"><input type="radio" name="cq-${esc(q.id)}" data-opt="${esc(q.id)}" data-label="${esc(o.label)}" ${q.answer === o.label ? 'checked' : ''} ${locked ? 'disabled' : ''}> ${esc(o.label)}${o.recommended ? '<em>（推荐）</em>' : ''}${o.impact ? `<small>——${esc(o.impact)}</small>` : ''}</label>`).join('')}
+        <textarea rows="2" data-ans="${esc(q.id)}" ${locked ? 'disabled' : ''} placeholder="${(q.options || []).length ? '选择方案，可在此补充意见' : '人工答复（必答）'}">${esc(q.answer)}</textarea>
+        ${q.note !== undefined ? `<input type="text" data-note="${esc(q.id)}" placeholder="补充说明（可选）" value="${esc(q.note)}" ${locked ? 'disabled' : ''}>` : ''}
+      </fieldset>`).join('')}
+      <label class="field">处理说明（保持挂起时记录）<textarea rows="2" placeholder="可留空"></textarea></label>
+    </div>
+    <div class="sp-foot">
+      <p class="sp-msg"></p>
+      <div class="foot-row">
+        <button type="button" class="btn" id="copyBtn" title="复制标题、背景、问题和当前答复，贴到 Agent 中分析">复制问题与背景</button>
+        <button type="button" class="btn" id="closeBtn">关闭</button>
+        ${$('panel').value === 'analysis'
+          ? `<button type="button" class="btn" ${locked ? 'disabled' : ''}>保持挂起</button><button type="button" class="btn" ${locked ? 'disabled' : ''}>保存草稿</button><button type="button" class="btn primary" ${locked ? 'disabled' : ''}>${locked ? '已确认续跑' : '确认并继续'}</button>`
+          : `<button type="button" class="btn primary" ${locked ? 'disabled' : ''}>保存决策</button>`}
+      </div>
+    </div>`;
+  sp.innerHTML = body;
+  sp.querySelector('.x').onclick = () => toast('面板关闭（演示）');
+  sp.querySelector('#closeBtn').onclick = () => toast('面板关闭（演示）');
+  sp.querySelectorAll('[data-opt]').forEach((r) => r.addEventListener('change', () => {
+    const q = d.questions.find((x) => x.id === r.dataset.opt);
+    const extra = sp.querySelector(`[data-ans="${q.id}"]`).value.trim();
+    q.answer = r.dataset.label + (extra ? `（补充：${extra}）` : '');
+    sp.querySelector(`[data-ans="${q.id}"]`).value = q.answer;
+  }));
+  sp.querySelectorAll('[data-ans]').forEach((t) => t.addEventListener('input', () => { d.questions.find((x) => x.id === t.dataset.ans).answer = t.value; }));
+  sp.querySelectorAll('[data-note]').forEach((n) => n.addEventListener('input', () => { d.questions.find((x) => x.id === n.dataset.note).note = n.value; }));
+  sp.querySelector('#copyBtn').onclick = () => copyText(buildText(d, bg), sp.querySelector('#copyBtn'));
+}
+
+// 按规格拼接纯文本：标题 → 背景（为空省略）→ 每个问题一段，问题之间空一行
+function buildText(d, bg) {
+  const lines = [d.title, ''];
+  if (bg) lines.push(`背景：${bg}`, '');
+  d.questions.forEach((q, i) => {
+    if (i) lines.push('');
+    lines.push(`${q.id} · ${q.text}${q.required ? '' : '（选答）'}`);
+    if ((q.options || []).length) {
+      lines.push('  选项：');
+      for (const o of q.options) lines.push(`  - ${o.label}${o.recommended ? '（推荐）' : ''}${o.impact ? `——${o.impact}` : ''}`);
+    }
+    lines.push(`  答复：${q.answer.trim() || '（未答复）'}`);
+    if (q.note !== undefined && q.note.trim()) lines.push(`  补充说明：${q.note.trim()}`);
+  });
+  return lines.join('\n');
+}
+
+async function copyText(text, btn) {
+  if ($('fail').checked) {
+    // 失败态：提示手动框选，面板和已输入内容保持不变，按钮仍可再点
+    $('out').className = 'empty';
+    $('out').textContent = '复制失败：剪贴板原内容保持不变，面板没有变化，可以再点一次重试（取消「模拟剪贴板失败」后重试）。';
+    toast('复制失败，请手动框选', true);
+    return;
+  }
+  try { await navigator.clipboard.writeText(text); } catch { /* 非安全上下文下演示页只展示文本 */ }
+  $('out').className = '';
+  $('out').textContent = text;
+  toast('已复制问题和背景');
+}
+
+for (const id of ['panel', 'state', 'noBg', 'fail']) $(id).addEventListener('change', render);
+$('dark').addEventListener('change', (e) => { document.documentElement.dataset.theme = e.target.checked ? 'dark' : 'light'; });
+render();
+</script>
+</body>
+</html>
