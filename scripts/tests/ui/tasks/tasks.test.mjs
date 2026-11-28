@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_openBoard, i_clipboard, i_BOARD_ROOT, i_boardData, i_item } from '../../lib/lite-board.mjs';
+import { i_search } from '../../lib/req-selectors.mjs';
 
 async function f_openTasks(t, mode, options = {}) {
   const f = await i_openBoard(t, options);
@@ -111,7 +112,7 @@ test('SC-TASK-04 开发任务生命周期与提示词', async function test_SC_T
   await f.page.locator('#batchRecopy').click();
   await expect.poll(() => i_clipboard(f), { message: "SC-TASK-04 开发任务生命周期与提示词：() => t_clipboard(f)" }).toContain('/mock/project');
   // 输入：模块搜索填入无关关键词（只影响列表/队列过滤显示）
-  await f.page.locator('#searchInput').fill('无关检索词');
+  await i_search(f, '无关检索词');
   await f.page.locator('#searchInput').press('Enter');
   // 预期 1：运行面板不受模块搜索过滤——当前提示词分区保持（记录区/概况不重建）
   await expect(f.page.locator('#batchPrompt'), "运行面板不受模块搜索过滤——当前提示词分区保持（记录区/概况不重建）：f.page.locator('#batchPrompt')").toBeVisible();
@@ -397,7 +398,7 @@ test('SC-TASK-13 启动预览排除已认领与离开面板零确认读', async 
   const text = await bar.innerText();
   assert.ok(text.indexOf(older.id) >= 0 && text.indexOf(older.id) < text.indexOf(a.id), '预览应最旧优先');
   // 输入：模块搜索填入与条目无关的关键词
-  await f.page.locator('#searchInput').fill('无关启动词');
+  await i_search(f, '无关启动词');
   await f.page.locator('#searchInput').press('Enter');
   // 预期 1b：搜索不缩小启动集合（预览仍列全部未认领候选）
   await expect(bar, "搜索不缩小启动集合（预览仍列全部未认领候选）：bar").toContainText(a.id);
@@ -598,7 +599,7 @@ test('SC-TASK-19 队列记录搜索保留总数与顺序', async function test_S
     fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/batches/${batchId}/batch.json`, JSON.stringify({ version: 1, batchId, mode: 'zcode', status: 'paused', pauseRequested: true, candidates: pending.map(a => a.id), currentRunId: null, activeRunIds: [], createdAt: '2026-10-08T04:00:00Z', prompt: '提示词' }));
     for (let n = 1; n <= 7; n++) fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/runs/run-record-${n}/run.json`, JSON.stringify({ version: 1, runId: `run-record-${n}`, batchId, itemId: `REQ-20261008-${100 + n}`, title: n === 7 ? 'needle record' : `other record${n}`, phase: 'reported', createdAt: `2026-10-08T04:0${n}:00Z` }));
   } }));
-  await f.page.locator('#searchInput').fill('  NeEdLe  '); await f.page.locator('#searchInput').press('Enter');
+  await i_search(f, '  NeEdLe  '); await f.page.locator('#searchInput').press('Enter');
   await f.page.locator('[data-task-pane="queue"][data-task-scope="develop"]').click();
   await expect(f.page.locator('.task-queue'), "SC-TASK-19 队列记录搜索保留总数与顺序：f.page.locator('.task-queue')").toContainText('1 条被搜索过滤');
   await expect(f.page.locator('.task-queue'), "SC-TASK-19 队列记录搜索保留总数与顺序：f.page.locator('.task-queue')").toContainText('最近 2 条 / 共 3 条');
@@ -637,14 +638,14 @@ test('仅分析批次的队列和记录随搜索及清空刷新', async function
   await queue.click();
   await expect(f.page.locator('.task-queue'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.task-queue')").toContainText(items[0].id);
   await expect(f.page.locator('.task-queue'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.task-queue')").toContainText(items[1].id);
-  await f.page.locator('#searchInput').fill(items[0].id);
+  await i_search(f, items[0].id);
   await f.page.locator('#searchInput').press('Enter');
   await expect(f.page.locator('.task-queue'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.task-queue')").toContainText(items[0].id);
   await expect(f.page.locator('.task-queue'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.task-queue')").not.toContainText(items[1].id);
   await records.click();
   await expect(f.page.locator('.attempt-table'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.attempt-table')").toContainText(items[0].id);
   await expect(f.page.locator('.attempt-table'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.attempt-table')").not.toContainText(items[1].id);
-  await f.page.locator('#searchInput').fill('没有匹配的条目');
+  await i_search(f, '没有匹配的条目');
   await f.page.locator('#searchInput').press('Enter');
   await expect(f.page.locator('.task-records'), "仅分析批次的队列和记录随搜索及清空刷新：f.page.locator('.task-records')").not.toContainText(items[0].id);
   await queue.click();

@@ -1,5 +1,7 @@
 // 需求页面纯选择器与页面操作：零环境依赖，不 import 旧链 utils；旧链绑定项
 //（openReqBoard/itemDirectory/readState/readItems）留在 req-util.mjs。
+// REQ-20261124-001：搜索入口移到窗口左下角的悬浮工具条（默认收起，点击图标展开），排序入口从
+// 副标题行的下拉改为筛选栏底部的图标按钮 + 选项菜单；行为不变，操作步骤多一步「先展开」。
 import { expect } from '@playwright/test';
 
 export const i_SEL = {
@@ -11,7 +13,11 @@ export const i_SEL = {
   searchFeedback: '#searchFeedback',
   searchRetry: '#searchFeedback .hits-retry',
   searchClear: '#searchClear',
-  sortSelect: '#reqSort',
+  searchDock: '#searchDock',
+  searchToggle: '#searchToggle',
+  sortToggle: '#reqSortToggle',
+  sortMenu: '#reqSortMenu',
+  sortOptionOf: value => `#reqSortMenu input[data-sort="${value}"]`,
   // 列表与档位
   board: '#board',
   reqList: '#reqList',
@@ -175,6 +181,41 @@ export async function i_lane(fixture, key) {
 
 export function i_row(fixture, id) {
   return fixture.page.locator(`#reqList .req-row[data-id="${id}"]`);
+}
+
+/** 展开左下角的搜索工具条（REQ-20261124-001）：输入框默认收起，先点搜索图标再等输入框可见；已展开则不重复点击。 */
+export async function i_openSearch(fixture) {
+  const toggle = fixture.page.locator(i_SEL.searchToggle);
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+  await expect(fixture.page.locator(i_SEL.searchInput), '检查当前操作结果：搜索输入框应可见').toBeVisible();
+}
+
+/** 在搜索框里输入关键词（REQ-20261124-001）：工具条收起时先展开，再输入；回车与断言留在用例里。 */
+export async function i_search(fixture, text) {
+  const toggle = fixture.page.locator(i_SEL.searchToggle);
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+  await fixture.page.locator(i_SEL.searchInput).fill(text);
+}
+
+/** 选择一种排序（REQ-20261124-001）：菜单收起时先点筛选栏底部的排序图标展开，再点击该排序对应的文字选项。 */
+export async function i_pickSort(fixture, value) {
+  const toggle = fixture.page.locator(i_SEL.sortToggle);
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+  await fixture.page.locator(i_SEL.sortOptionOf(value)).locator('..').click();
+}
+
+/** 读取排序菜单里当前选中的排序键（如 updated-desc）；没有选中项时返回 null。 */
+export function i_checkedSort(fixture) {
+  return fixture.page.locator('#reqSortMenu input[data-sort]:checked').getAttribute('data-sort');
+}
+
+/** 元素中心点是否命中它自己或它的子元素：用来确认控件没被别的元素遮挡、也没被容器裁切。入参是页面定位器。 */
+export function i_hitsItself(target) {
+  return target.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return !!hit && (hit === el || el.contains(hit));
+  });
 }
 
 

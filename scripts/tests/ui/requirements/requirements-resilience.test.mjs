@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_PROJECT_ROOT, i_BOARD_ROOT, i_SCRATCH_ROOT, i_REGISTRY_FILE, i_openReqBoard, i_readItems } from '../../lib/lite-board.mjs';
 import path from 'node:path';
-import { i_row, i_openItem, i_SEL, i_drawerTab, i_rowOf, i_rowAcceptOf } from '../../lib/req-selectors.mjs';
+import { i_row, i_openItem, i_search, i_SEL, i_drawerTab, i_rowOf, i_rowAcceptOf } from '../../lib/req-selectors.mjs';
 
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
@@ -80,10 +80,10 @@ test('SC-REQ-ROBUST-04 搜索旧响应不覆盖新关键词', async function tes
   await f.environment.http.injectFault({ method: 'GET', path: '/api/search', query: { q: '旧词' }, wait: gate.promise, once: true });
   try {
     // 输入：搜「旧词」（请求挂起中），不等结果直接改搜「新词」
-    await f.page.locator(i_SEL.searchInput).fill('旧词');
+    await i_search(f, '旧词');
     await f.page.locator(i_SEL.searchInput).press('Enter');
     await expect.poll(() => f.requests('GET', '/api/search').length, { message: "SC-REQ-ROBUST-04 搜索旧响应不覆盖新关键词：() => f.requests('GET', '/api/search').length" }).toBe(1);
-    await f.page.locator(i_SEL.searchInput).fill('新词');
+    await i_search(f, '新词');
     await f.page.locator(i_SEL.searchInput).press('Enter');
     // 预期 1：新词结果与输入框保持，旧条目不出现
     await expect(i_row(f, b.id), "新词结果与输入框保持，旧条目不出现：t_row(f, b.id)").toBeVisible();

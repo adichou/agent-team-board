@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { i_SEL, i_row } from '../../lib/req-selectors.mjs';
+import { i_search, i_SEL, i_row } from '../../lib/req-selectors.mjs';
 import { i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
@@ -18,10 +18,10 @@ test('SC-REQ-SEARCH-01 新搜索胜过迟到旧响应', async function test_SC_R
   await f.environment.http.injectFault({ method: 'GET', path: '/api/search', phase: 'response', wait: gate.promise, once: true });
   try {
     // 输入：先搜旧词「旧词甲」，响应挂起期间再搜新词「新词乙」
-    await f.page.locator(i_SEL.searchInput).fill('旧词甲');
+    await i_search(f, '旧词甲');
     await f.page.locator(i_SEL.searchInput).press('Enter');
     await expect.poll(() => f.requests('GET', '/api/search').length, { message: "SC-REQ-SEARCH-01 新搜索胜过迟到旧响应：() => f.requests('GET', '/api/search').length" }).toBe(1);
-    await f.page.locator(i_SEL.searchInput).fill('新词乙');
+    await i_search(f, '新词乙');
     await f.page.locator(i_SEL.searchInput).press('Enter');
     // 预期 1：新搜索结果显示乙
     await expect(i_row(f, b.id), "新搜索结果显示乙：t_row(f, b.id)").toBeVisible();
@@ -44,7 +44,7 @@ test('SC-REQ-SEARCH-02 清空搜索使在途响应失效', async function test_S
   await f.environment.http.injectFault({ method: 'GET', path: '/api/search', phase: 'response', wait: gate.promise, once: true });
   try {
     // 输入：搜索「需求 1」（响应挂起中）后点「清空搜索」
-    await f.page.locator(i_SEL.searchInput).fill('需求 1');
+    await i_search(f, '需求 1');
     await f.page.locator(i_SEL.searchInput).press('Enter');
     await expect.poll(() => f.requests('GET', '/api/search').length, { message: "SC-REQ-SEARCH-02 清空搜索使在途响应失效：() => f.requests('GET', '/api/search').length" }).toBe(1);
     await f.page.locator(i_SEL.searchClear).click();

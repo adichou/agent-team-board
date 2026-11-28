@@ -302,9 +302,11 @@ test('SC-SETTING-12 工作台壳层与模块页签布局', async function test_S
   // 预期 2：当前模块页签有激活态视觉区分（active 类，非激活页签没有）
   await expect(f.page.locator('.module-nav [data-view="settings"]'), "当前模块页签有激活态视觉区分（active 类，非激活页签没有）：f.page.locator('.module-nav [data-view=\"settings\"]')").toHaveClass(/active/);
   await expect(f.page.locator('.module-nav [data-view="status"]'), "当前模块页签有激活态视觉区分（active 类，非激活页签没有）：f.page.locator('.module-nav [data-view=\"status\"]')").not.toHaveClass(/active/);
-  // 预期 3：第三行（#pageHead）承载搜索与定位控件（不在顶栏内）
-  await expect(f.page.locator('#pageHead'), "第三行（#pageHead）承载搜索与定位控件（不在顶栏内）：f.page.locator('#pageHead')").toBeVisible();
-  assert.equal(await f.page.locator('.topbar #searchInput').count(), 0, '顶栏不得承载搜索框');
+  // 预期 3（REQ-20261124-001 修订）：搜索与排序不再放在副标题行——搜索入口移到窗口左下角的悬浮工具条、
+  // 排序入口移到筛选栏底部；设置模块没有副标题，副标题行整行收起；顶栏仍不承载搜索框
+  assert.equal(await f.page.locator('.topbar #searchInput, .topbar #searchToggle').count(), 0, '顶栏不得承载搜索框');
+  assert.equal(await f.page.locator('#pageHead #searchInput, #pageHead #searchToggle, #pageHead #reqSortToggle').count(), 0, '副标题行不再承载搜索与排序');
+  assert.equal(await f.page.locator('#pageHead').isVisible(), false, '设置模块没有副标题时副标题行应整行收起');
   // 预期 4：全局任务入口位于顶栏「管理项目」右侧同行（跨项目总览入口）
   const manageBox = await f.page.locator('#btnProjManage').boundingBox();
   const globalBox = await f.page.locator('#btnGlobal').boundingBox();

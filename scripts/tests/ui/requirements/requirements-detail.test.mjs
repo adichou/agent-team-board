@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_clipboard, i_BOARD_ROOT, i_openReqBoard, i_readState } from '../../lib/lite-board.mjs';
-import { i_row, i_lane, i_openItem, i_SEL, i_drawerTab } from '../../lib/req-selectors.mjs';
+import { i_row, i_lane, i_openItem, i_search, i_SEL, i_drawerTab } from '../../lib/req-selectors.mjs';
 
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
@@ -153,7 +153,7 @@ test('SC-REQ-DETAIL-07 刷新恢复筛选搜索详情与文档', async function 
   const a = i_item(1, { status: 'accepted', title: '恢复快照需求' }), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   // 输入：① 切已接受档、搜索「恢复快照」、打开条目并切 README 页签
   await i_lane(f, 'accepted');
-  await f.page.locator(i_SEL.searchInput).fill('恢复快照');
+  await i_search(f, '恢复快照');
   await f.page.locator(i_SEL.searchInput).press('Enter');
   await i_openItem(f, a.id);
   await f.page.locator(i_drawerTab('README.md')).click();

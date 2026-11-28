@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import { i_openBoard, i_PROJECT_ROOT, i_BOARD_ROOT, i_REGISTRY_FILE, i_boardData, i_item } from '../../lib/lite-board.mjs';
-import { i_openItem, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_openItem, i_search, i_SEL } from '../../lib/req-selectors.mjs';
 
 async function f_openProjects(t, options = {}) {
   const f = await i_openBoard(t, options);
@@ -458,7 +458,7 @@ test('SC-PROJECT-20 切项目清理选择并重发搜索', async function test_S
     fs.writeFileSync(`${other}/agent-team-board/data/requirements/${a.id}/README.md`, '# 共享词 第二项目\n');
     fs.writeFileSync(i_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [i_PROJECT_ROOT, other] }));
   } }));
-  await f.page.locator(i_SEL.searchInput).fill('共享词'); await f.page.locator(i_SEL.searchInput).press('Enter');
+  await i_search(f, '共享词'); await f.page.locator(i_SEL.searchInput).press('Enter');
   await expect(f.page.locator(i_SEL.reqRows), "SC-PROJECT-20 切项目清理选择并重发搜索：f.page.locator(t_SEL.reqRows)").toHaveCount(1);
   await f.page.locator(i_SEL.selectAllButton).click(); await i_openItem(f, a.id);
   await f.page.locator('#projectSel').selectOption(other);

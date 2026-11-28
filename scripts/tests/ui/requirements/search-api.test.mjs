@@ -10,7 +10,7 @@ import { expect } from '@playwright/test';
 
 import { i_PROJECT_ROOT, i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
-import { i_SEL,  } from '../../lib/req-selectors.mjs';
+import { i_search, i_SEL } from '../../lib/req-selectors.mjs';
 
 const f_RAW_PROJECT = '/mock/search-raw';
 const f_ZEBRA = 'ZEBRA-CROSSING';
@@ -37,13 +37,13 @@ test('SC-SEARCH-01 单号片段跨类型命中大小写不敏感', async functio
     i_item(3, { id: 'BUG-20261001-003', type: 'bug', title: '无关的标题完全不同' }),
   ]));
   for (const q of ['req-', 'REQ-']) {
-    await f.page.locator(i_SEL.searchInput).fill(q);
+    await i_search(f, q);
     await f.page.locator(i_SEL.searchInput).press('Enter');
     // 预期 1：REQ 片段命中需求，两个 Bug 单号不出现
     await expect.poll(() => f_hitIds(f), { message: "REQ 片段命中需求，两个 Bug 单号不出现：() => f_hitIds(f)" }).toEqual(['REQ-20261001-001']);
   }
   // 输入：bug- 片段搜索
-  await f.page.locator(i_SEL.searchInput).fill('bug-');
+  await i_search(f, 'bug-');
   await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 2：bug- 命中归属 Bug 与独立 Bug（大小写不敏感）
   await expect.poll(() => f_hitIds(f), { message: "bug- 命中归属 Bug 与独立 Bug（大小写不敏感）：() => f_hitIds(f)" }).toEqual(['BUG-20261001-002', 'BUG-20261001-003']);
@@ -62,7 +62,7 @@ test('SC-SEARCH-02 标题关键词跨类型精确命中', async function test_SC
     i_item(2, { id: 'BUG-20261001-002', type: 'bug', parent: 'REQ-20261001-001', title: '验证码输入框闪烁' }),
     i_item(3, { id: 'BUG-20261001-003', type: 'bug', title: '无关的标题完全不同' }),
   ]));
-  await f.page.locator(i_SEL.searchInput).fill('验证码');
+  await i_search(f, '验证码');
   await f.page.locator(i_SEL.searchInput).press('Enter');
   await expect.poll(() => f_hitIds(f), { message: "SC-SEARCH-02 标题关键词跨类型精确命中：() => f_hitIds(f)" }).toEqual(['REQ-20261001-001', 'BUG-20261001-002']);
 });
@@ -80,7 +80,7 @@ test('SC-SEARCH-03 文档双命中结构与行号正文', async function test_SC
       docs: { 'design.md': `# 设计\n\n## 实施记录\n\n方案采用 ${f_ZEBRA} 布局算法。\n` },
     }),
   ]));
-  await f.page.locator(i_SEL.searchInput).fill(f_ZEBRA);
+  await i_search(f, f_ZEBRA);
   await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 1：两份文档命中该条目，文档名恰为 README.md 与 design.md
   await expect.poll(() => f.page.locator('#searchFeedback .hit-row.doc').count(), { timeout: 5_000 , message: "两份文档命中该条目，文档名恰为 README.md 与 design.md：() => f.page.locator('#searchFeedback .hit-row.doc').count()"}).toBe(2);
@@ -112,7 +112,7 @@ test('SC-SEARCH-04 H1 不算内容命中', async function test_SC_SEARCH_04_H1_�
   const f = await i_openReqBoard(t, f_searchSeed([
     i_item(1, { id: 'BUG-20261001-001', type: 'bug', title: '无关的标题完全不同' }),
   ]));
-  await f.page.locator(i_SEL.searchInput).fill('BUG-20261001-001');
+  await i_search(f, 'BUG-20261001-001');
   await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 1：条目桶命中该 Bug
   await expect.poll(() => f_hitIds(f), { message: "条目桶命中该 Bug：() => f_hitIds(f)" }).toEqual(['BUG-20261001-001']);
@@ -181,7 +181,7 @@ test('SC-SEARCH-07 每类五十条截断与页面提示', async function test_SC
   assert.equal(j.json.files.length, 50, `files 应截断为 50（实际 ${j.json.files.length}）`);
   assert.ok(Array.isArray(j.json.truncated) && j.json.truncated.includes('files'), `truncated 应标记 files：${JSON.stringify(j.json.truncated)}`);
   // 输入：页面同词搜索
-  await f.page.locator(i_SEL.searchInput).fill('zzmatch');
+  await i_search(f, 'zzmatch');
   await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 2：反馈条出现截断提示（文件桶页面展示未接线，提示为该口径的页面可见面）
   await expect(f.page.locator(i_SEL.searchFeedback), "反馈条出现截断提示（文件桶页面展示未接线，提示为该口径的页面可见面）：f.page.locator(t_SEL.searchFeedback)").toContainText('仅显示部分结果');

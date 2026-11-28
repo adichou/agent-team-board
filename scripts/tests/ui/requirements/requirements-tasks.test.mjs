@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_clipboard, i_BOARD_ROOT, i_PROJECT_ROOT, i_openReqBoard } from '../../lib/lite-board.mjs';
-import { i_row, i_lane, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_row, i_lane, i_search, i_SEL } from '../../lib/req-selectors.mjs';
 
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
@@ -49,7 +49,7 @@ test('SC-REQ-TASK-02 AI 分析创建与提示词复制不受搜索勾选收窄',
   const f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
   await i_lane(f, 'accepted');
   // 输入：搜索「␣␣分析候选甲␣␣」（带首尾空白）回车（列表只剩 1 行），勾选候选甲复选框
-  await f.page.locator(i_SEL.searchInput).fill('  分析候选甲  ');
+  await i_search(f, '  分析候选甲  ');
   await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 1：搜索词归一进请求（q 去首尾空白），列表只剩 1 行
   const searches = f.requests('GET', '/api/search');

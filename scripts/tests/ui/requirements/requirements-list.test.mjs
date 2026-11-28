@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { i_lane, i_row, i_openItem, i_SEL, i_searchDocHit, i_drawerTab } from '../../lib/req-selectors.mjs';
+import { i_checkedSort, i_hitsItself, i_lane, i_openItem, i_pickSort, i_row, i_search, i_searchDocHit, i_drawerTab, i_SEL } from '../../lib/req-selectors.mjs';
 
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openReqBoard, i_readState, i_readItems } from '../../lib/lite-board.mjs';
 import { i_boardData, i_item, i_itemDirectory, i_seedHomepageData, i_CONFIG_FILE, i_INITIAL_CONFIG, i_UPDATED_ROOT } from '../../lib/lite-board.mjs';
@@ -137,10 +137,11 @@ test('SC-REQ-LIST-04 排序与浏览器刷新记忆', async function test_SC_REQ
   const b = i_item(2, { createdAt: '2026-10-02T01:00:00Z', updatedAt: '2026-10-01T01:00:00Z' });
   const c = i_item(3, { createdAt: '2026-10-03T01:00:00Z', updatedAt: '2026-10-02T01:00:00Z' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a, b, c] }));
-  // 输入：依次在下拉中选 updated-desc/updated-asc/created-desc/created-asc/id-asc
+  // 输入：依次在排序菜单中选 updated-desc/updated-asc/created-desc/created-asc/id-asc
+  //（REQ-20261124-001：排序入口从副标题行的下拉改为筛选栏底部的图标按钮 + 选项菜单，行为不变）
   for (const [sort, expected] of [['updated-desc', [a.id, c.id, b.id]], ['updated-asc', [b.id, c.id, a.id]],
     ['created-desc', [c.id, b.id, a.id]], ['created-asc', [a.id, b.id, c.id]], ['id-asc', [a.id, b.id, c.id]]]) {
-    await f.page.locator(i_SEL.sortSelect).selectOption(sort);
+    await i_pickSort(f, sort);
     // 预期 1：每种排序的列表顺序与期望一致
     await expect.poll(() => f.page.locator(i_SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id)), { message: "每种排序的列表顺序与期望一致：() => f.page.locator(t_SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id))" }).toEqual(expected);
   }
@@ -148,8 +149,8 @@ test('SC-REQ-LIST-04 排序与浏览器刷新记忆', async function test_SC_REQ
   await expect.poll(() => f.requests('GET', '/api/board').some(r => new URLSearchParams(r.query).get('sort') === 'id-asc'), { message: "排序请求带 sort 参数：() => f.requests('GET', '/api/board').some(r => new URLSearchParams(r.query).get('sort') === 'id-asc')" }).toBe(true);
   // 输入：reload 页面
   await f.page.reload();
-  // 预期 3：刷新后排序选择保持 id-asc
-  await expect(f.page.locator(i_SEL.sortSelect), "刷新后排序选择保持 id-asc：f.page.locator(t_SEL.sortSelect)").toHaveValue('id-asc');
+  // 预期 3：刷新后排序选择保持 id-asc（排序菜单里的选中项）
+  assert.equal(await i_checkedSort(f), 'id-asc', '刷新后排序选择保持 id-asc');
 });
 
 /** 场景：标题、单号搜索及清除，反馈条呈现关键词、范围与清除入口。单号 REQ-20261021-001。 单号 REQ-20260910-009（来源 search-module-20260910-009.test.mjs）。 单号 REQ-20261031-004（来源 application-composition.mjs#searchUsesRealDomainAndCurrentInput）。 */
@@ -158,7 +159,7 @@ test('SC-REQ-LIST-05 搜索标题和编号并清除', async function test_SC_REQ
   const a = i_item(1, { title: '支持星际检索' }), b = i_item(2, { title: '本地文件管理' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
   // 输入：先按带首尾空白的标题词「␣␣星际␣␣」搜索回车（真实搜索域与当前原始输入）
-  await f.page.locator(i_SEL.searchInput).fill('  星际  ');
+  await i_search(f, '  星际  ');
   await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 1：恰一次搜索请求，关键词归一（去首尾空白）且绑定当前项目，命中甲
   await expect(i_row(f, a.id), "恰一次搜索请求，关键词归一（去首尾空白）且绑定当前项目，命中甲：t_row(f, a.id)").toBeVisible();
@@ -171,7 +172,7 @@ test('SC-REQ-LIST-05 搜索标题和编号并清除', async function test_SC_REQ
   await expect(f.page.locator(i_SEL.searchFeedback), "恰一次搜索请求，关键词归一（去首尾空白）且绑定当前项目，命中甲：f.page.locator(t_SEL.searchFeedback)").toContainText('「星际」');
   // 输入：分别按标题词「星际」与完整单号搜索回车
   for (const query of ['星际', a.id]) {
-    await f.page.locator(i_SEL.searchInput).fill(query);
+    await i_search(f, query);
     await f.page.locator(i_SEL.searchInput).press('Enter');
     // 预期 2：每次只命中目标条目，搜索反馈可见且回显关键词与模块范围
     await expect(i_row(f, a.id), "每次只命中目标条目，搜索反馈可见且回显关键词与模块范围：t_row(f, a.id)").toBeVisible();
@@ -194,7 +195,7 @@ test('SC-REQ-LIST-06 文档命中可打开对应说明', async function test_SC_
   const a = i_item(1, { description: '说明包含量子桥接关键字。' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   // 输入：搜索「量子桥接」回车
-  await f.page.locator(i_SEL.searchInput).fill('量子桥接');
+  await i_search(f, '量子桥接');
   await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 1：搜索返回文档级命中（反馈区文档命中条目 data-hit-doc=README.md 可见）
   const hit = f.page.locator(i_searchDocHit(a.id)).first();
@@ -209,13 +210,13 @@ test('SC-REQ-LIST-06 文档命中可打开对应说明', async function test_SC_
 test('SC-REQ-LIST-07 搜索空态与失败重试', async function test_SC_REQ_LIST_07_搜索空态与失败重试(t) {
   // 输入：一个待接受条目 REQ-20261001-001，搜索不存在的独特关键词（空态）
   const f = await i_openReqBoard(t, i_boardData({ items: [i_item(1)] }));
-  await f.page.locator(i_SEL.searchInput).fill('不存在的独特关键词');
+  await i_search(f, '不存在的独特关键词');
   await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 1：空结果有明确反馈
   await expect(f.page.locator(i_SEL.searchFeedback), "空结果有明确反馈：f.page.locator(t_SEL.searchFeedback)").toContainText(/没有|无.*命中|未找到/);
   // 输入：注入一次性故障（搜索 GET 返回 503）后搜索「需求」
   await f.environment.http.injectFault({ method: 'GET', path: '/api/search', status: 503, body: { error: '搜索服务暂不可用' }, once: true });
-  await f.page.locator(i_SEL.searchInput).fill('需求');
+  await i_search(f, '需求');
   await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 2：失败不伪装成空结果，错误文案可见
   await expect(f.page.locator(i_SEL.searchFeedback), "失败不伪装成空结果，错误文案可见：f.page.locator(t_SEL.searchFeedback)").toContainText('搜索服务暂不可用');
@@ -238,7 +239,7 @@ test('SC-REQ-LIST-08 已完成上限和历史定位', async function test_SC_REQ
   await expect(f.page.locator(i_SEL.reqRows), "列表恰 100 行且提示条数为 100（截断说明）：f.page.locator(t_SEL.reqRows)").toHaveCount(100);
   await expect(f.page.locator(i_SEL.reqCount), "列表恰 100 行且提示条数为 100（截断说明）：f.page.locator(t_SEL.reqCount)").toContainText('100');
   // 输入：搜索最早一条的独特标题
-  await f.page.locator(i_SEL.searchInput).fill('归档需求001');
+  await i_search(f, '归档需求001');
   await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 2：搜索可命中被截断的历史条目并显示
   await expect(i_row(f, items[0].id), "搜索可命中被截断的历史条目并显示：t_row(f, items[0].id)").toBeVisible();
@@ -332,20 +333,31 @@ test('SC-REQ-VISUAL-06 图标盒尺寸边界与布局口径', async function tes
   assert.notEqual(gs.ml, 'auto', '.sel-group 不自带靠右（靠右仅属 .caption-actions）');
 });
 
-/** 场景：排序下拉与搜索框同排同高平齐，窄视口下组内仍不堆叠。单号 REQ-20260910-025（来源 sort-search-align-20260910-025.test.mjs）。 单号 BUG-20260910-018（来源 bug-sort-search-flat-20260910-018.test.mjs）。 单号 BUG-20260911-001（来源 bug-sort-search-flat-recurrence-20260911-001.test.mjs）。 */
-test('SC-REQ-VISUAL-03 排序搜索平齐不堆叠', async function test_SC_REQ_VISUAL_03_排序搜索平齐不堆叠(t) {
-  // 输入：已初始化空看板（排序选择器在需求模块初始化后可见）
-  const f = await i_openReqBoard(t, i_boardData());
-  const sort = f.page.locator(i_SEL.sortSelect), search = f.page.locator(i_SEL.searchInput);
-  // 预期 1：常规宽度下排序与搜索同排（y 一致）且等高平齐
-  let sortBox = await sort.boundingBox(), searchBox = await search.boundingBox();
-  assert.ok(Math.abs(sortBox.y - searchBox.y) < 2, `排序与搜索应同排：y ${sortBox.y} vs ${searchBox.y}`);
-  assert.ok(Math.abs(sortBox.height - searchBox.height) < 2, `排序与搜索应等高：${sortBox.height} vs ${searchBox.height}`);
-  // 输入：视口收窄到 502px（低于排序固有宽 + 间距 + 搜索包宽 380px 的打包阈值）
-  await f.page.setViewportSize({ width: 502, height: 900 });
-  // 预期 2：组内 nowrap 保证仍同排，不出现上下堆叠
-  sortBox = await sort.boundingBox(); searchBox = await search.boundingBox();
-  assert.ok(sortBox && searchBox && Math.abs(sortBox.y - searchBox.y) < 2, '窄视口下排序与搜索仍应同排（组内换行堆叠结构性不可达）');
+/** 场景：排序入口与搜索入口分处筛选栏底部和窗口左下角，两者不重叠；窄视口（502px）下都完整可见、可点。
+ * 原场景「排序下拉与搜索框同排等高、窄视口不堆叠」随 REQ-20261124-001 取消：排序不再是副标题行里的下拉、
+ * 搜索也不再与它同排，替代验证为两个新入口互不遮挡、窄视口下仍可用。
+ * 单号 REQ-20261124-001（修订）。 单号 REQ-20260910-025（来源 sort-search-align-20260910-025.test.mjs）。 单号 BUG-20260910-018（来源 bug-sort-search-flat-20260910-018.test.mjs）。 单号 BUG-20260911-001（来源 bug-sort-search-flat-recurrence-20260911-001.test.mjs）。 */
+test('SC-REQ-VISUAL-03 排序搜索分置不重叠', async function test_SC_REQ_VISUAL_03_排序搜索分置不重叠(t) {
+  // 输入：已初始化看板（排序入口在筛选栏底部，搜索入口在窗口左下角），依次用 1440px 与 502px 视口观察
+  const f = await i_openReqBoard(t, i_boardData({ items: [i_item(1)] }));
+  const sort = f.page.locator(i_SEL.sortToggle), search = f.page.locator(i_SEL.searchToggle);
+  assert.equal(await sort.count(), 1, '筛选栏底部应有排序图标按钮');
+  for (const [width, height] of [[1440, 1000], [502, 900]]) {
+    await f.page.setViewportSize({ width, height });
+    // 预期 1：两个入口都完整落在视口内
+    const sortBox = await sort.boundingBox(), searchBox = await search.boundingBox();
+    for (const [name, box] of [['排序', sortBox], ['搜索', searchBox]]) {
+      assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height,
+        `${width}px 视口下${name}入口应完整可见（实得 ${JSON.stringify(box)}）`);
+    }
+    // 预期 2：两个入口不重叠
+    const apart = sortBox.x + sortBox.width <= searchBox.x || searchBox.x + searchBox.width <= sortBox.x
+      || sortBox.y + sortBox.height <= searchBox.y || searchBox.y + searchBox.height <= sortBox.y;
+    assert.equal(apart, true, `${width}px 视口下排序入口与搜索入口不应重叠（排序 ${JSON.stringify(sortBox)}，搜索 ${JSON.stringify(searchBox)}）`);
+    // 预期 3：两个入口的中心点都能点到自己（没有被遮挡或裁切）
+    assert.equal(await i_hitsItself(sort), true, `${width}px 视口下排序入口应可点`);
+    assert.equal(await i_hitsItself(search), true, `${width}px 视口下搜索入口应可点`);
+  }
 });
 
 /**
@@ -363,7 +375,7 @@ test('SC-REQ-LIST-10 搜索防抖与Enter立即执行', async function test_SC_R
   await f.page.clock.pauseAt(new Date('2026-10-08T04:00:00Z'));
   const reads0 = f.requests('GET', '/api/search').length;
   // 输入：输入关键词不回车，推进 249ms
-  await f.page.locator(i_SEL.searchInput).fill('防抖甲');
+  await i_search(f, '防抖甲');
   await f.page.clock.fastForward(249);
   assert.equal(f.requests('GET', '/api/search').length, reads0, '防抖窗口（249ms）内不得发出搜索');
   // 输入：推进到 250ms
@@ -372,7 +384,7 @@ test('SC-REQ-LIST-10 搜索防抖与Enter立即执行', async function test_SC_R
   await expect.poll(() => f.requests('GET', '/api/search').length, { message: "到点恰一次搜索并命中：() => f.requests('GET', '/api/search').length" }).toBe(reads0 + 1);
   await expect(i_row(f, a.id), "到点恰一次搜索并命中：t_row(f, a.id)").toBeVisible();
   // 输入：换新词直接回车（Enter 立即执行），随后推进 400ms
-  await f.page.locator(i_SEL.searchInput).fill('防抖乙');
+  await i_search(f, '防抖乙');
   await f.page.locator(i_SEL.searchInput).press('Enter');
   await expect.poll(() => f.requests('GET', '/api/search').length, { message: "到点恰一次搜索并命中：() => f.requests('GET', '/api/search').length" }).toBe(reads0 + 2);
   await expect(i_row(f, b.id), "到点恰一次搜索并命中：t_row(f, b.id)").toBeVisible();
@@ -413,12 +425,12 @@ test('SC-REQ-LIST-12 同秒排序稳定与切换恢复', async function test_SC_
   const a = i_item(1, { createdAt: '2026-10-01T01:00:00Z', updatedAt: '2026-10-02T00:00:00Z' });
   const b = i_item(2, { createdAt: '2026-10-02T01:00:00Z', updatedAt: '2026-10-02T00:00:00Z' });
   const f = await i_openReqBoard(t, i_boardData({ items: [b, a] }));
-  await f.page.locator(i_SEL.sortSelect).selectOption('updated-desc');
+  await i_pickSort(f, 'updated-desc');
   // 预期 1：同秒更新的两条按单号升序稳定排列（不因种子顺序抖动）
   await expect.poll(() => f.page.locator(i_SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id)), { message: "同秒更新的两条按单号升序稳定排列（不因种子顺序抖动）：() => f.page.locator(t_SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id))" }).toEqual([a.id, b.id]);
-  await f.page.locator(i_SEL.sortSelect).selectOption('created-desc');
+  await i_pickSort(f, 'created-desc');
   await expect.poll(() => f.page.locator(i_SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id)), { message: "同秒更新的两条按单号升序稳定排列（不因种子顺序抖动）：() => f.page.locator(t_SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id))" }).toEqual([b.id, a.id]);
-  await f.page.locator(i_SEL.sortSelect).selectOption('updated-desc');
+  await i_pickSort(f, 'updated-desc');
   await expect.poll(() => f.page.locator(i_SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id)), { message: "同秒更新的两条按单号升序稳定排列（不因种子顺序抖动）：() => f.page.locator(t_SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id))" }).toEqual([a.id, b.id]);
 });
 
@@ -431,7 +443,7 @@ test('SC-REQ-LIST-12 同秒排序稳定与切换恢复', async function test_SC_
 test('SC-REQ-LIST-13 搜索重查失败保留既有结果', async function test_SC_REQ_LIST_13_搜索重查失败保留既有结果(t) {
   // 输入：【文件】两个标题含共享词的条目；【界面】先搜索成功，再挂起相同查询503响应、放行后点击重试。
   const f = await i_openReqBoard(t, i_boardData({ items: [i_item(1, { title: '共享搜索甲' }), i_item(2, { title: '共享搜索乙' })] }));
-  await f.page.locator(i_SEL.searchInput).fill('共享搜索'); await f.page.locator(i_SEL.searchInput).press('Enter');
+  await i_search(f, '共享搜索'); await f.page.locator(i_SEL.searchInput).press('Enter');
   await expect(f.page.locator(i_SEL.reqRows), "SC-REQ-LIST-13 搜索重查失败保留既有结果：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
   const gate = Promise.withResolvers();
   await f.environment.http.injectFault({ method: 'GET', path: '/api/search', phase: 'response', wait: gate.promise, status: 503, body: { error: '搜索重查离线' }, once: true });

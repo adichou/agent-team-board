@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import { i_BOARD_ROOT, i_REGISTRY_FILE, i_openReqBoard, i_readState } from '../../lib/lite-board.mjs';
-import { i_row, i_lane, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_row, i_lane, i_search, i_SEL } from '../../lib/req-selectors.mjs';
 
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
@@ -44,7 +44,7 @@ test('SC-REQ-BATCH-02 搜索范围内批量接受', async function test_SC_REQ_B
   const planned = i_item(4, { status: 'planned', title: '待处理丁' });
   const f = await i_openReqBoard(t, i_boardData({ items: [...items, planned] }));
   // 输入：① 搜索「待处理」回车
-  await f.page.locator(i_SEL.searchInput).fill('待处理');
+  await i_search(f, '待处理');
   await f.page.locator(i_SEL.searchInput).press('Enter');
   // 预期 1：列表只剩当前档命中的 2 行（已计划档的丁不可见）
   await expect(f.page.locator(i_SEL.reqRows), "列表只剩当前档命中的 2 行（已计划档的丁不可见）：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
