@@ -4287,6 +4287,7 @@ function f_cronCopyRunText(root, run, deferLineText) {
   if (!run.lintOk) lines.push(`lint 失败：${run.lintError || ''}`);
   if (!run.testRan && run.status !== 'aborted') lines.push('测试未运行');
   if (run.rerunRounds) lines.push(`重跑：${run.rerunRounds} 轮`);
+  if (run.mutation) lines.push(f_cronMutationSummaryText(run.mutation));
   if (deferLineText) lines.push(`延后说明：${deferLineText}`);
   lines.push('');
   const kept = run.keptFailures || [];
@@ -4295,9 +4296,87 @@ function f_cronCopyRunText(root, run, deferLineText) {
     for (const n of kept) lines.push(`- ${n}`);
     lines.push('');
   }
+  const mutationText = f_cronMutationCopyText(run.mutation);
+  if (mutationText) {
+    lines.push(mutationText);
+    lines.push('');
+  }
   lines.push('输出：');
   lines.push(run.output || '（无输出摘要）');
   return lines.join('\n');
+}
+
+// REQ-20261127-001 变异测试摘要一句话（复制文本用）：核验 / 断言失败 / 断言成功 / 未真正执行
+function f_cronMutationSummaryText(m) {
+  if (!m) return '';
+  if (m.status === 'unverified') return `变异测试未完成：${m.reason || '原因未知'}`;
+  const parts = [`变异测试：核验 ${m.total} 条 · 断言失败 ${m.verified} 条（没问题）`];
+  const rest = [];
+  if (m.green) rest.push(`断言成功 ${m.green} 条（有问题）`);
+  if (m.unstable) rest.push(`不稳定 ${m.unstable} 条`);
+  if (m.unverified) rest.push(`未真正执行 ${m.unverified} 条`);
+  if (rest.length) parts.push(rest.join(' · '));
+  return parts.join('，');
+}
+
+// REQ-20261127-001 复制文本的变异段：与「查看输出」展开的两段一致（断言成功 + 未真正执行）
+function f_cronMutationCopyText(m) {
+  if (!m) return '';
+  const out = [];
+  const greens = m.results.filter((r) => r.status === 'stable-green');
+  if (greens.length) {
+    out.push('变异测试断言成功的用例：');
+    for (const r of greens) {
+      out.push(`- 所属条目：${r.itemId || '未定位'} · 测试文件：${r.file} · 用例名：${r.cases.join('、') || '（未记录）'}${r.bugId ? ` · Bug：${r.bugId}` : ''}`);
+    }
+  }
+  const unverifies = m.results.filter((r) => r.status === 'unverified');
+  if (unverifies.length) {
+    out.push('未真正执行的用例：');
+    for (const r of unverifies) {
+      out.push(`- 所属条目：${r.itemId || '未定位'} · 测试文件：${r.file}${r.message ? ` · 原因：${r.message}` : ''}${r.bugId ? ` · Bug：${r.bugId}` : ''}`);
+    }
+  }
+  return out.join('\n');
+}
+
+// REQ-20261127-001 变异测试摘要行（最近一次摘要卡）：核验 / 断言失败 / 断言成功 / 未真正执行；
+// 未核验时给出原因；跳过（昨日无合入）不显示变异行——跳过原因随运行摘要一并展示。
+// 每个计数独立成行（与 i18n 动态词条一一对应）
+function f_cronMutationSummaryHtml(m) {
+  if (!m) return '';
+  if (m.status === 'unverified') {
+    return `<div class="muted small cron-mutation-note">变异测试未完成：${f_esc(m.reason || '原因未知')}</div>`;
+  }
+  const lines = [`变异测试：核验 ${m.total} 条 · 断言失败 ${m.verified} 条（没问题）`];
+  if (m.green) lines.push(`断言成功 ${m.green} 条（有问题）`);
+  if (m.unstable) lines.push(`不稳定 ${m.unstable} 条`);
+  if (m.unverified) lines.push(`未真正执行 ${m.unverified} 条`);
+  return lines.map((l) => `<div class="muted small cron-mutation-note">${f_esc(l)}</div>`).join('');
+}
+
+// REQ-20261127-001 历史展开里的变异明细：基线 + 「变异测试断言成功的用例」「未真正执行的用例」
+// 两段，每条写明所属条目、测试文件、用例名和关联的 Bug
+function f_cronMutationDetailHtml(m) {
+  if (!m) return '';
+  const sections = [];
+  if (m.baseline) sections.push(`<div class="cron-mutation-line">基线：${f_esc(m.baseline)}</div>`);
+  const greens = m.results.filter((r) => r.status === 'stable-green');
+  if (greens.length) {
+    sections.push('<div class="cron-mutation-line">变异测试断言成功的用例：</div>');
+    for (const r of greens) {
+      sections.push(`<div class="cron-mutation-line">${f_esc(`- 所属条目：${r.itemId || '未定位'} · 测试文件：${r.file} · 用例名：${r.cases.join('、') || '（未记录）'}${r.bugId ? ` · Bug：${r.bugId}` : ''}`)}</div>`);
+    }
+  }
+  const unverifies = m.results.filter((r) => r.status === 'unverified');
+  if (unverifies.length) {
+    sections.push('<div class="cron-mutation-line">未真正执行的用例：</div>');
+    for (const r of unverifies) {
+      sections.push(`<div class="cron-mutation-line">${f_esc(`- 所属条目：${r.itemId || '未定位'} · 测试文件：${r.file}${r.message ? ` · 原因：${r.message}` : ''}${r.bugId ? ` · Bug：${r.bugId}` : ''}`)}</div>`);
+    }
+  }
+  if (m.status === 'unverified' && m.reason) sections.push(`<div class="cron-mutation-line">变异测试未完成：${f_esc(m.reason)}</div>`);
+  return sections.length ? `<div class="muted small cron-mutation-detail">${sections.join('')}</div>` : '';
 }
 
 // 复制结果与输出：剪贴板成功后按钮短暂显示「已复制」；浏览器拒绝时弹手动复制框（文本全选）
@@ -4357,6 +4436,7 @@ function f_cronProjectHtml(p) {
       </div>
       ${r.testRan ? `<div class="cron-counts">${r.displayPass} 通过 / ${r.displayFail} 失败</div>` : ''}
       ${r.excludedCount ? `<div class="muted small cron-excluded-note">已排除 ${r.excludedCount} 条未开发条目的预期红灯</div>` : ''}
+      ${f_cronMutationSummaryHtml(r.mutation)}
       ${r.bugIds && r.bugIds.length ? `<div class="muted small cron-bug-note">关联 Bug ${r.bugIds.length} 条：${f_esc(r.bugIds.join('、'))}</div>` : ''}
       ${!r.lintOk ? `<div class="notice warn cron-lint-note">lint 失败：${f_esc(r.lintError || '')}，测试未运行</div>` : ''}
       ${(r.keptFailures || []).length ? `<div class="muted small cron-kept-failures">保留失败：${r.keptFailures.map((n) => `<span class="cron-kept-failure">${f_esc(n)}</span>`).join('、')}</div>` : ''}
@@ -4395,6 +4475,7 @@ function f_cronHistoryRowHtml(run) {
         ${run.summary ? `<div class="muted small">${f_esc(run.summary)}</div>` : ''}
         ${(run.keptFailures || []).length ? `<div class="muted small cron-kept-failures">保留失败：${run.keptFailures.map((n) => f_esc(n)).join('、')}</div>` : ''}
         ${run.excludedCount ? `<div class="muted small">已排除 ${run.excludedCount} 条未开发条目的预期红灯</div>` : ''}
+        ${f_cronMutationDetailHtml(run.mutation)}
         <pre class="cron-run-output">${f_esc(run.output || '')}</pre>
       </div>` : ''}
     </div>`;

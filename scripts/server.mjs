@@ -3368,7 +3368,8 @@ async function f_handleCronApi(req, res, u, pathname, root, dataDir) {
   }
   if (req.method === 'POST' && pathname === '/api/cron-tasks') {
     const body = JSON.parse((await f_readBody(req)) || '{}');
-    const task = i_createCronTask(dataDir, { name: body.name, cron: body.cron, enabled: body.enabled });
+    // timezone 可选（IANA 名称）：变异测试的昨日窗口按任务时区取日界（REQ-20261127-001）
+    const task = i_createCronTask(dataDir, { name: body.name, cron: body.cron, enabled: body.enabled, timezone: body.timezone });
     return f_sendJson(res, 201, { ok: true, task });
   }
   const cronTaskMatch = pathname.match(/^\/api\/cron-tasks\/([^/]+)(\/abort)?$/);
@@ -3379,6 +3380,7 @@ async function f_handleCronApi(req, res, u, pathname, root, dataDir) {
       const patch = {};
       if (body.name !== undefined) patch.name = body.name;
       if (body.cron !== undefined) patch.cron = body.cron;
+      if (body.timezone !== undefined) patch.timezone = body.timezone;
       if (body.enabled !== undefined) patch.enabled = body.enabled === true;
       const task = i_updateCronTask(dataDir, id, patch);
       return f_sendJson(res, 200, { ok: true, task });

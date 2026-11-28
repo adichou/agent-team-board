@@ -1707,6 +1707,9 @@ const EN = {
   '任务类型固定为「跑自动化测试（npm test）」：先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，自动从失败结果里排除；第一版不接受自定义命令。': 'The task type is fixed to "run automated tests (npm test)": lint first, then all test files; failed cases are rerun automatically up to twice, rerun passes count as passed, lint failures are not rerun; failures of not-yet-developed items (submitted / accepted / planned) are expected red lights and are excluded automatically; custom commands are not accepted in this version.',
   'cron 表达式为五段式「分 时 日 月 周」，按看板服务所在机器的本地时区解释；如': 'A cron expression has five fields "minute hour day month weekday", interpreted in the board server\'s local timezone; e.g.',
   '表示每天 02:30。': 'means 02:30 every day.',
+  // REQ-20261127-001 变异测试：固定小节标题（带数字的拼接句见 EN_DYNAMIC）
+  '变异测试断言成功的用例：': 'Mutation checks — cases that passed (suspects):',
+  '未真正执行的用例：': 'Cases not actually run:',
 };
 
 // 命令注册表词条（REQ-20260920-004，scripts/lib/cli-registry.mjs 数据：分组名 / 说明 / 参数
@@ -2590,6 +2593,17 @@ const EN_DYNAMIC = {
   '删除后不再触发；已产生的运行记录保留在账本里。': 'It will never trigger again; existing run records stay in the ledger.',
   '终止后本次运行记为「已人工终止」（◇），等待中的新任务即可开始。': 'After aborting, this run is recorded as "manually aborted" ($1) and waiting tasks can start right away.',
   '复制 ◇ 这次运行的结果与输出': 'Copy result & output of the run at $1',
+  // REQ-20261127-001 变异测试：带数字 / 名称 / 路径的拼接句（◇ = 插值占位，$1..$n 取值）
+  '变异测试：核验 ◇ 条 · 断言失败 ◇ 条（没问题）': 'Mutation checks: $1 verified · $2 assertion failed (no problem)',
+  '断言成功 ◇ 条（有问题）': '$1 passed (suspect)',
+  '不稳定 ◇ 条': '$1 unstable',
+  '未真正执行 ◇ 条': '$1 not actually run',
+  '变异测试未完成：◇': 'Mutation phase did not finish: $1',
+  '基线：◇': 'Baseline: $1',
+  '- 所属条目：◇ · 测试文件：◇ · 用例名：◇ · Bug：◇': '- item $1 · file $2 · case: $3 · bug: $4',
+  '- 所属条目：◇ · 测试文件：◇ · 用例名：◇': '- item $1 · file $2 · case: $3',
+  '- 所属条目：◇ · 测试文件：◇ · 原因：◇ · Bug：◇': '- item $1 · file $2 · reason: $3 · bug: $4',
+  '- 所属条目：◇ · 测试文件：◇ · 原因：◇': '- item $1 · file $2 · reason: $3',
   '复制失败，请手动复制（已全选）': 'Copy failed — please copy manually (text pre-selected)',
   '项目：◇': 'Project: $1',
   '任务：◇': 'Task: $1',
