@@ -70,37 +70,11 @@
 
   <!-- REQ-20260910-012：原独立第二行模块导航已上移并入顶栏（见 header 内 .module-nav） -->
 
-  <!-- REQ-20260907-004 第三行：模块副标题 + 当前模块搜索框（搜索随模块解释）。
-    REQ-20260910-009：搜索范围以常显标签 #searchScope 表达（输入前后均可见，不再只靠占位符），
-    显式清除按钮 #searchClear 有词时出现，点击 / Esc 清空并把焦点交还输入框。
-    REQ-20260910-016：排序菜单迁入本行定位控件组（#locateGroup），紧邻搜索框左侧——
-    按时间/单号浏览与关键词定位集中在同一组控件；宽屏整组靠右、副标题保持左侧；
-    #reqSort 仅需求模块且已初始化时可见（app.js syncReqSortVisibility），初始 hidden；
-    REQ-20260910-025：定位组内排序下拉与搜索组等高平齐（同高 32px，见 style.css）；
-    BUG-20260910-018：组内左右相邻结构保证（定位组内搜索组全宽度 min-width:0，见 style.css）；
-    BUG-20260911-001（018 复发）：组内改 flex-wrap:nowrap——断行按 flex-basis 380px 打包，
-    min-width:0 不阻止换行；nowrap 下任意宽度组内恒同一行，空间不足整组随 .page-head wrap 下移 -->
-  <section id="pageHead" class="page-head">
+  <!-- REQ-20260907-004 第三行：模块副标题行。REQ-20261124-001：需求 / 发布 / 任务模块不再显示
+    副标题（整行收起，见 app.js f_updatePageHead 与 MODULE_SUB），仅命令模块保留一句；
+    排序与搜索已移出本行（排序 → #filterBar 底部，搜索 → #searchDock 左下角悬浮）。 -->
+  <section id="pageHead" class="page-head hidden">
     <p id="moduleSub" class="module-sub"></p>
-    <div id="locateGroup" class="locate-group">
-      <!-- REQ-20260908-002：所有列表提供排序——五档列表共用排序键，选择记忆 localStorage；
-        REQ-20260910-016 自列表工具栏迁入定位组（Tab 顺序：排序 → 搜索） -->
-      <select id="reqSort" class="sort-select hidden" title="列表排序（更新 / 创建 / 单号）" aria-label="列表排序">
-        <option value="updated-desc">最新更新</option>
-        <option value="updated-asc">最早更新</option>
-        <option value="created-desc">最新创建</option>
-        <option value="created-asc">最早创建</option>
-        <option value="id-asc">单号</option>
-      </select>
-      <div class="global-search module-search" title="搜索当前模块">
-        <span class="gs-icon" aria-hidden="true">⌕</span>
-        <span id="searchScope" class="search-scope">需求</span>
-        <input id="searchInput" class="search-input" type="search" placeholder="搜需求 / Bug / 文档…" autocomplete="off" enterkeyhint="search" aria-label="搜索当前模块" aria-describedby="searchScope" />
-        <button type="button" id="searchClear" class="search-clear hidden" aria-label="清除搜索" title="清空搜索并恢复模块内容">✕</button>
-        <!-- REQ-20260910-007：键位提示——非输入态按 / 聚焦本框 -->
-        <kbd class="kbd-hint" aria-hidden="true">/</kbd>
-      </div>
-    </div>
   </section>
 
   <!-- REQ-20260910-009：统一搜索反馈条（id="searchFeedback"，五模块共用；替代原 #docHits / #fileSearchHits
@@ -112,7 +86,15 @@
     纵向竖排栏（原独立第四行取消，chips 由 app.js renderFilterBar 渲染、机制不变） -->
   <!-- REQ-20260907-004 需求工作区：宽屏列表与详情并排，窄屏进入详情可返回 -->
   <main id="reqView" class="req-view hidden">
-    <nav id="filterBar" class="filter-bar hidden" aria-label="按状态筛选需求"></nav>
+    <!-- REQ-20261124-001：六档筛选收进 #filterChips 内层容器（自动刷新只重写这一层，
+      排序图标 #reqSortToggle 与菜单 #reqSortMenu 不随刷新重建）；栏底固定排序图标，
+      padding-bottom 为悬浮的左下角搜索图标留位（见 style.css .filter-bar） -->
+    <nav id="filterBar" class="filter-bar hidden" aria-label="按状态筛选需求">
+      <div id="filterChips" class="filter-chips"></div>
+      <button type="button" id="reqSortToggle" class="sort-toggle" aria-expanded="false" aria-controls="reqSortMenu" aria-label="排序：最新更新" title="排序：最新更新">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 3v10M5 13l-2.5-2.5M5 13l2.5-2.5M11 13V3M11 3 8.5 5.5M11 3l2.5 2.5"/></svg>
+      </button>
+    </nav>
     <section id="emptyState" class="empty hidden">
       <!-- REQ-20260910-005：空态双卡——当前项目未初始化（初始化卡）/ 暂无项目（引导卡），app.js syncEmptyCards 切换 -->
       <div class="empty-card" id="initCard">
@@ -177,6 +159,35 @@
     <!-- REQ-20260908-005：遮罩随详情抽屉入工作区——窄屏覆盖层不越过状态筛选行 -->
     <div id="mask" class="mask hidden"></div>
   </main>
+
+  <!-- REQ-20261124-001：搜索工具条悬浮在窗口左下角（body 直挂子元素，不属顶栏 / 副标题行 / 内容区）。
+    收起时只显示圆形搜索图标；点击图标或非输入态按「/」展开为胶囊搜索框（沿用原搜索框部件与编号：
+    #searchScope 范围标签、#searchInput 输入框、#searchClear 清除按钮、键位提示「/」）。
+    显隐随模块（需求 / 发布 / 任务显示，命令 / 设置隐藏，见 app.js f_syncSearchDock）；
+    刷新后有关键词直接展开并恢复关键词（快照恢复后由 f_syncSearchDock 依据输入框取值判定） -->
+  <div id="searchDock" class="search-dock hidden">
+    <button type="button" id="searchToggle" class="search-toggle" aria-expanded="false" aria-controls="searchInput" aria-label="搜索当前模块" title="搜索当前模块">
+      <span class="gs-icon" aria-hidden="true">⌕</span>
+    </button>
+    <div class="search-body module-search">
+      <span id="searchScope" class="search-scope">需求</span>
+      <input id="searchInput" class="search-input" type="search" placeholder="搜需求 / Bug / 文档…" autocomplete="off" enterkeyhint="search" aria-label="搜索当前模块" aria-describedby="searchScope" />
+      <button type="button" id="searchClear" class="search-clear hidden" aria-label="清除搜索" title="清空搜索并恢复模块内容">✕</button>
+      <!-- REQ-20260910-007：键位提示——非输入态按 / 展开并聚焦本框 -->
+      <kbd class="kbd-hint" aria-hidden="true">/</kbd>
+    </div>
+  </div>
+
+  <!-- REQ-20261124-001：列表排序菜单（取代原 #reqSort 下拉，排序键与记忆存储键不变）。
+    常驻 DOM、隐藏定位（position:fixed，展开时贴 #reqSortToggle 上方），不随看板刷新重建；
+    五个原生单选按钮 name=reqSort，data-sort 为排序键，文字标签包住单选按钮（点文字即选择） -->
+  <div id="reqSortMenu" class="sort-menu" role="radiogroup" aria-label="列表排序" hidden>
+    <label><input type="radio" name="reqSort" data-sort="updated-desc" checked><svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg><span>最新更新</span></label>
+    <label><input type="radio" name="reqSort" data-sort="updated-asc"><svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg><span>最早更新</span></label>
+    <label><input type="radio" name="reqSort" data-sort="created-desc"><svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg><span>最新创建</span></label>
+    <label><input type="radio" name="reqSort" data-sort="created-asc"><svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg><span>最早创建</span></label>
+    <label><input type="radio" name="reqSort" data-sort="id-asc"><svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg><span>单号</span></label>
+  </div>
 
   <!-- REQ-20260906-007：目录树改横幅呈现（面包屑 + 分层横幅条带），文件内容占满剩余高度。
     REQ-20260910-009：文件搜索命中统一在 #searchFeedback 呈现，横幅保持模块原有内容不再被替代 -->

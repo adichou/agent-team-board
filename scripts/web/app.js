@@ -135,14 +135,14 @@ function f_clearSearchInput() {
   const input = f_$('#searchInput');
   if (!input) return;
   input.value = '';
-  input.closest('.global-search')?.classList.remove('loading');
+  input.closest('.search-dock')?.classList.remove('loading');
   input.focus();
 }
 
 function f_readEditInput() { return { title: f_$('#eTitle').value || '', desc: String(f_$('#eDesc').value || '') }; }
 function f_focusEditTitle() { f_$('#eTitle').focus(); }
 function f_readSearchQuery() { return f_$('#searchInput')?.value || ''; }
-function f_setSearchLoading(loading) { f_$('#searchInput')?.closest('.global-search')?.classList.toggle('loading', loading); }
+function f_setSearchLoading(loading) { f_$('#searchInput')?.closest('.search-dock')?.classList.toggle('loading', loading); }
 function f_markConnection(online) { const i_el = f_$('#pollState'); if (!i_el) return; i_el.textContent = online ? '●' : '○'; i_el.title = online ? '实时连接：每 2 秒自动刷新' : '服务离线：数据停止刷新'; i_el.classList.toggle('off', !online); }
 function f_readConfirmNote() { return f_$('#confirmForm #confirmNote')?.value || ''; }
 function f_beginConfirmContinue(isDev) { const btn = f_$('#confirmContinueBtn'); const prev = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = isDev ? '正在核验提交与测试…' : '确认中…'; } return prev; }
@@ -696,12 +696,10 @@ const HL_LANG = {
   java: 'java', go: 'go', rs: 'rust', rb: 'ruby', sql: 'sql',
 };
 
+// REQ-20261124-001：模块副标题收敛——需求 / 发布 / 任务模块的副标题随布局调整删除（原三句不再显示），
+// 仅命令模块保留一句；设置模块本无副标题。整行（#pageHead）只在有副标题的模块出现，其余整行收起
 const MODULE_SUB = {
-  status: '从想法到验收，跟进每一项工作',
-  build: '发布计划与流程，集中在这里',
-  runs: '进度、队列与结果集中在这里',
   commands: 'atb 命令统一入口：选择命令，按提示填参执行',
-  settings: '',
 };
 
 const VIEWS = ['status', 'oncall', 'build', 'runs', 'files', 'marketing', 'release', 'commands', 'settings'];
@@ -710,24 +708,73 @@ const HIDDEN_VIEWS = new Set(['oncall', 'files', 'marketing', 'release']);
 
 const HIDDEN_VIEW_LABEL = { oncall: '讨论', files: '文件', marketing: '营销', release: '发布' };
 
-// 第三行内容同步：副标题 + 搜索框显隐（设置模块无搜索对象）
+// 第三行内容同步：副标题整行显隐（REQ-20261124-001：无副标题的模块整行收起、不占高度）
 function f_updatePageHead() {
   const sub = f_$('#moduleSub');
-  if (sub) sub.textContent = MODULE_SUB[state.view] || '';
-  const search = f_$('#pageHead .module-search');
-  if (search) search.classList.toggle('hidden', state.view === 'settings' || state.view === 'marketing' || state.view === 'release' || state.view === 'commands');
+  const text = MODULE_SUB[state.view] || '';
+  if (sub) sub.textContent = text;
+  f_$('#pageHead')?.classList.toggle('hidden', !text);
 }
 
-function f_syncReqSortVisibility() {
-  const sel = f_$('#reqSort');
-  if (sel) {
-    sel.classList.toggle('hidden', state.view !== 'status' || !state.board?.initialized);
-    // BUG-20261021-001：app.js（同步脚本）先于 deferred 的 action 桥执行，顶层初始化时
-    // state.reqSort 尚未恢复 localStorage 记忆；boot 恢复后经 renderBoard / setView 到达这里，
-    // 回写选择器值——刷新后回显已记忆排序（REQ-20260908-002）。
-    if (state.reqSort) sel.value = state.reqSort;
+/* ---------- 左下角搜索工具条（REQ-20261124-001：搜索入口从副标题行移到窗口左下角悬浮，
+   默认收起只显示图标，点击图标或非输入态按「/」展开；搜索行为本身不变） ---------- */
+
+// 展开状态为页面会话内的界面状态：刷新后由快照恢复的关键词在 f_paintView 里重新展开
+let searchDockExpanded = false;
+
+// 工具条显隐与开合同步：命令 / 设置（及隐藏的营销 / 发布模块）不显示搜索，与调整前口径一致
+function f_syncSearchDock() {
+  const dock = f_$('#searchDock');
+  if (!dock) return;
+  const searchable = state.view !== 'settings' && state.view !== 'commands'
+    && state.view !== 'marketing' && state.view !== 'release';
+  dock.classList.toggle('hidden', !searchable);
+  dock.classList.toggle('expanded', searchDockExpanded);
+  f_$('#searchToggle')?.setAttribute('aria-expanded', String(searchDockExpanded));
+}
+
+function f_setSearchDockExpanded(open) {
+  searchDockExpanded = !!open;
+  f_syncSearchDock();
+}
+
+function f_syncReqSortEntry() {
+  const toggle = f_$('#reqSortToggle');
+  if (!toggle) return;
+  // BUG-20261021-001 同口径：app.js（同步脚本）先于 deferred 的 action 桥执行时 state.reqSort
+  // 尚未恢复 localStorage 记忆；boot 恢复后经 renderBoard / setView 到达这里回写——
+  // 刷新后图标提示与菜单选中项回显已记忆排序（REQ-20260908-002）。
+  const sort = state.reqSort || 'updated-desc';
+  const label = REQ_SORT_LABEL[sort];
+  if (label) {
+    const name = `排序：${label}`;
+    const changed = toggle.getAttribute('aria-label') !== name || toggle.getAttribute('title') !== name;
+    if (toggle.getAttribute('aria-label') !== name) toggle.setAttribute('aria-label', name);
+    if (toggle.getAttribute('title') !== name) toggle.setAttribute('title', name);
+    // 重设成中文原文后立即请翻译层就地翻译一次：等 MutationObserver 的异步重翻，英文界面会短暂
+    // 读到中文提示（点选排序后当场读到）。事件同弹层打开所用，翻译层不认识排序入口
+    if (changed) window.dispatchEvent?.(new CustomEvent('atb:overlay-open', { detail: toggle }));
+  }
+  // 只改选中项，不重建菜单——看板自动刷新期间展开的菜单与选中标记保持不变（REQ-20261124-001）
+  const menu = f_$('#reqSortMenu');
+  if (menu) {
+    const target = menu.querySelector(`input[data-sort="${sort}"]`);
+    const current = menu.querySelector('input[data-sort]:checked');
+    if (target && current !== target) {
+      if (current) current.checked = false;
+      target.checked = true;
+    }
   }
 }
+
+// 五个排序键的读屏名称文案（与菜单选项一致；「排序：」+ 选项名的动态拼接句由外置翻译层的动态词典翻译）
+const REQ_SORT_LABEL = {
+  'updated-desc': '最新更新',
+  'updated-asc': '最早更新',
+  'created-desc': '最新创建',
+  'created-asc': '最早创建',
+  'id-asc': '单号',
+};
 
 /* ---------- 模块搜索（REQ-20260906-015；REQ-20260907-004 移至第三行随模块解释） ---------- */
 
@@ -774,6 +821,10 @@ function f_bindSearchOnce() {
     if (e.key === 'Escape') {
       e.stopPropagation();
       if (input.value) f_applicationActions().board.clearSearch();
+      else {
+        f_setSearchDockExpanded(false); // REQ-20261124-001：空词 Esc 收起工具条，焦点交还图标
+        f_$('#searchToggle')?.focus();
+      }
     }
   });
   f_$('#searchClear')?.addEventListener('click', () => f_applicationActions().board.clearSearch());
@@ -1058,12 +1109,13 @@ async function f_initFileBoard() {
 }
 
 function f_renderFilterBar() {
-  const bar = f_$('#filterBar');
-  if (!bar) return;
+  // REQ-20261124-001：六档 chips 收进 #filterChips 内层容器重写——排序图标与浮层菜单不随刷新重建
+  const chips = f_$('#filterChips');
+  if (!chips) return;
   const items = state.board?.items || [];
   // chips 数据由 action 提供（key/label/count/active）
-  const chips = window.ATBActions.board.laneCounts({ state }, items);
-  bar.innerHTML = chips.map(({ key, label, count }) =>
+  const laneChips = window.ATBActions.board.laneCounts({ state }, items);
+  chips.innerHTML = laneChips.map(({ key, label, count }) =>
     `<button type="button" class="filter-chip${state.reqFilter === key ? ' active' : ''}" data-filter="${key}">${label} <span class="filter-count">${count}</span></button>`).join('');
 }
 
@@ -1217,7 +1269,7 @@ function f_renderBoard() {
   f_$('#emptyState').classList.toggle('hidden', !showStatus || b.initialized);
   f_syncEmptyCards(); // 未初始化与无项目共用空态容器，按载荷切换卡片
   f_$('#filterBar')?.classList.toggle('hidden', !showStatus || !b.initialized); // BUG-20260907-016 恢复第四行筛选条
-  f_syncReqSortVisibility(); // REQ-20260910-016：定位组排序入口随初始化状态显隐（未初始化 / 无项目隐藏）
+  f_syncReqSortEntry(); // REQ-20261124-001：排序图标提示与菜单选中项随看板数据同步（入口显隐随整栏）
   f_renderHolds(); // REQ-20260911-007：待人工确认聚合区随看板渲染（未初始化 / 非需求模块隐藏）
   if (!b.initialized) return;
 
@@ -1354,10 +1406,10 @@ function f_isEditableTarget(i_t) {
     return !!document.querySelector('.confirm-wrap'); // uiConfirm 动态弹层
   }
 
-// 当前模块搜索入口可用（设置模块隐藏搜索行时不响应 /）
+// 当前模块搜索入口可用（REQ-20261124-001：命令 / 设置模块左下角工具条隐藏时不响应 /）
 function f_searchEntryAvailable() {
-  const box = f_$('#pageHead .module-search');
-  return !!box && !box.classList.contains('hidden');
+  const dock = f_$('#searchDock');
+  return !!dock && !dock.classList.contains('hidden');
 }
 
 // 快捷键帮助面板：节点常驻 index.html；打开记录入口焦点，关闭恢复；重复打开直接返回（不叠加面板）
@@ -1426,7 +1478,8 @@ function f_onGlobalKeydown(e) {
       return;
     }
     if (f_searchEntryAvailable()) {
-      e.preventDefault(); // 阻止 / 落入页面；聚焦后输入框内输入不受影响
+      e.preventDefault(); // 阻止 / 落入页面；展开工具条并聚焦后输入不受影响
+      f_setSearchDockExpanded(true); // REQ-20261124-001：先展开左下角工具条再聚焦输入框
       f_$('#searchInput')?.focus();
       return;
     }
@@ -1450,6 +1503,12 @@ function f_onGlobalKeydown(e) {
   // BUG-20260910-004：全局任务面板覆盖主工作区（含需求抽屉），优先于抽屉关闭；
   // REQ-20260910-014：新建 / 项目管理已迁侧拉面板，链序不变
   if (e.key === 'Escape') {
+    // REQ-20261124-001：排序菜单开启时 Esc 只收起菜单（焦点回图标），不关抽屉 / 面板；
+    // 焦点在菜单内时由菜单自身 keydown 先行拦截，此处为焦点落在图标等位置的兜底
+    if (f_reqSortMenuOpen()) {
+      f_closeReqSortMenu(true);
+      return;
+    }
     // REQ-20260910-017：截图预览处于最上层（覆盖新建面板）→ 只关预览一次只关一层；
     // 正常路径由 onShotPreviewKey 窗口捕获先拦截，此处为同一语义的链上兜底
     if (f_shotPreviewOpen()) {
@@ -4994,15 +5053,105 @@ f_$('#filterBar')?.addEventListener('click', (e) => {
   if (!chip) return;
   f_applicationActions().app.changeRequirementFilter(chip.dataset.filter);
 });
-const reqSortSel = f_$('#reqSort');
-if (reqSortSel) {
-  // BUG-20261021-001：此处执行时 action 桥尚未就绪、state 为空，不再对选择器赋值
-  // （曾把 value 置空且 boot 后无人回写）；初始值由 HTML 默认选项承载，
-  // 记忆恢复后的回显收敛到 syncReqSortVisibility。
-  reqSortSel.addEventListener('change', () => {
-    f_applicationActions().app.changeRequirementSort(reqSortSel.value);
+/* ---------- REQ-20261124-001：筛选栏底部的排序入口（图标按钮 + 浮层菜单，取代原 #reqSort 下拉）。
+   排序键与记忆存储键不变：选择仍经 changeRequirementSort → setReqSort → poll 走原服务端排序链路。
+   菜单为 body 层 fixed 浮层（展开时贴图标上方），不受筛选栏 overflow 裁切，也不随看板刷新重建 ---------- */
+f_$('#reqSortToggle')?.addEventListener('click', () => {
+  const menu = f_$('#reqSortMenu');
+  if (!menu) return;
+  if (menu.hidden) f_openReqSortMenu();
+  else f_closeReqSortMenu(true);
+});
+
+const reqSortMenuEl = f_$('#reqSortMenu');
+if (reqSortMenuEl) {
+  // 点选（或键盘上下键换选）即应用排序：收起菜单并把焦点交还图标
+  reqSortMenuEl.addEventListener('change', () => {
+    const checked = reqSortMenuEl.querySelector('input[data-sort]:checked');
+    if (!checked) return;
+    f_closeReqSortMenu(true);
+    f_applicationActions().app.changeRequirementSort(checked.dataset.sort);
+    // 排序键已同步写入 state：图标的读屏名称与悬浮提示立即跟上，不等看板重新拉取
+    f_syncReqSortEntry();
+  });
+  // 菜单内按 Esc：只收起菜单（拦截冒泡，不进全局 Esc 链，不关抽屉 / 面板）
+  reqSortMenuEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      f_closeReqSortMenu(true);
+    }
+  });
+  // 键盘把焦点移出菜单时收起。鼠标按在文字标签上时浏览器先把焦点移到页面空白处
+  //（relatedTarget 为空）——这种情况不能当成「点了菜单外面」提前收起，否则点击尚未生效菜单先关；
+  // 点击菜单外面由下方 pointerdown 判定，这里只管焦点确实移到了另一控件
+  reqSortMenuEl.addEventListener('focusout', (e) => {
+    if (e.relatedTarget && !reqSortMenuEl.contains(e.relatedTarget)
+      && e.relatedTarget !== f_$('#reqSortToggle')) f_closeReqSortMenu(false);
   });
 }
+
+// 点击菜单与排序图标以外的位置：只收起菜单，不改变排序、不重新拉取看板
+document.addEventListener('pointerdown', (e) => {
+  const menu = f_$('#reqSortMenu');
+  if (!menu || menu.hidden) return;
+  if (menu.contains(e.target) || e.target?.closest?.('#reqSortToggle')) return;
+  f_closeReqSortMenu(false);
+});
+// 窗口尺寸变化时菜单重贴图标上方（fixed 浮层坐标按视口计算，须随视口刷新）
+window.addEventListener('resize', () => {
+  const menu = f_$('#reqSortMenu');
+  if (menu && !menu.hidden) f_positionReqSortMenu();
+});
+
+// 展开排序菜单：贴图标上方、标记展开态，焦点进入当前选中项（键盘上下键可直接换排序）
+function f_openReqSortMenu() {
+  const toggle = f_$('#reqSortToggle'), menu = f_$('#reqSortMenu');
+  if (!toggle || !menu || !menu.hidden) return;
+  menu.hidden = false;
+  toggle.setAttribute('aria-expanded', 'true');
+  f_positionReqSortMenu();
+  menu.querySelector('input[data-sort]:checked')?.focus({ preventScroll: true });
+}
+
+// 收起排序菜单；refocus 为 true 时焦点回到排序图标（Esc / 点选后），点击外面不抢焦点
+function f_closeReqSortMenu(refocus) {
+  const toggle = f_$('#reqSortToggle'), menu = f_$('#reqSortMenu');
+  if (!menu || menu.hidden) return;
+  menu.hidden = true;
+  toggle?.setAttribute('aria-expanded', 'false');
+  if (refocus) toggle?.focus();
+}
+
+function f_reqSortMenuOpen() {
+  const menu = f_$('#reqSortMenu');
+  return !!menu && !menu.hidden;
+}
+
+// 菜单定位：左缘对齐排序图标，底边贴图标上方 8px（向上展开，完整落在视口内）
+function f_positionReqSortMenu() {
+  const toggle = f_$('#reqSortToggle'), menu = f_$('#reqSortMenu');
+  if (!toggle || !menu || menu.hidden) return;
+  const rect = toggle.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, rect.left)}px`;
+  menu.style.top = 'auto';
+  menu.style.bottom = `${Math.max(8, window.innerHeight - rect.top + 8)}px`;
+}
+
+/* ---------- 左下角搜索工具条事件（REQ-20261124-001） ---------- */
+f_$('#searchToggle')?.addEventListener('click', () => {
+  // 点击图标开合：展开时焦点进输入框，收起时焦点留在图标上
+  f_setSearchDockExpanded(!searchDockExpanded);
+  if (searchDockExpanded) f_$('#searchInput')?.focus();
+  else f_$('#searchToggle')?.focus();
+});
+// 输入框为空时点击工具条以外收起；有内容时不收起，让当前关键词始终可见
+document.addEventListener('pointerdown', (e) => {
+  if (!searchDockExpanded) return;
+  const dock = f_$('#searchDock');
+  if (!dock || dock.contains(e.target)) return;
+  if (f_readSearchQuery()) return;
+  f_setSearchDockExpanded(false);
+});
 
 /* ---------- 设置模块（REQ-20260907-004；BUG-20260909-002 精简：模型/强度配置与运行环境检查移除） ---------- */
 
@@ -6152,7 +6301,11 @@ function f_paintView(v) {
 
 
   f_updatePageHead();
-  f_syncReqSortVisibility(); // REQ-20260910-016：切模块隐藏需求排序菜单 / 回到需求恢复
+  // REQ-20261124-001：切模块时左下角搜索工具条随模块显隐；恢复的关键词让工具条直接展开
+  //（刷新恢复与跨模块共用同一口径：进入模块时有关键词即展开）
+  if (f_readSearchQuery()) searchDockExpanded = true;
+  f_syncSearchDock();
+  f_syncReqSortEntry();
   f_updateSearchPlaceholder();
   f_renderSearchHits(); // 关键词保留，按新视图重新解释（REQ-20260906-015）
 

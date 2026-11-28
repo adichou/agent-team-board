@@ -495,7 +495,7 @@ const EN = {
   '仅待接受条目可改': 'Only pending items can be edited',
   '仅显示最近 2 条；其余条目仍在本轮处理范围内，实际领取顺序不变。': 'Only the latest 2 shown; the rest remain in this round and their pickup order is unchanged.',
   '仅显示部分结果（每类前 50 条），请缩小关键词': 'Partial results only (top 50 per category); narrow the keywords',
-  '从想法到验收，跟进每一项工作': 'From idea to acceptance, track every piece of work',
+  // 「从想法到验收，跟进每一项工作」（需求模块副标题）随 REQ-20261124-001 布局调整删除
   '以已计划队列（最旧优先）重建任务并复制提示词': 'Rebuild the task from the planned queue (oldest first) and copy the prompt',
   '以当前已完成候选创建新任务并复制提示词': 'Create a new task from current done candidates and copy the prompt',
   '以当前已接受未完善候选创建新任务': 'Create a new task from current accepted-but-unrefined candidates',
@@ -1115,7 +1115,7 @@ const EN = {
   '任务已创建，但复制失败：请到「任务」页 AI 分析面板「提示词」页签手动复制（不会产生新任务）': 'Task created, but copying failed: copy the prompt manually from the "Prompt" tab of the AI analysis panel on the Tasks page (no new task is created)',
   '任务已创建，但复制失败：请到「任务」页 AI 开发面板「提示词」页签手动复制（不会产生新任务）': 'Task created, but copying failed: copy the prompt manually from the "Prompt" tab of the AI development panel on the Tasks page (no new task is created)',
   '进入项目任务': 'Open project tasks',
-  '进度、队列与结果集中在这里': 'Progress, queues and results live here',
+  // 「进度、队列与结果集中在这里」（任务模块副标题）随 REQ-20261124-001 布局调整删除
   '进行中': 'In progress',
   '连接中…': 'Connecting…',
   '选择上方文档查看': 'Pick a document above to view',
@@ -1312,7 +1312,7 @@ const EN = {
   // 四按钮 / 门禁 / 审查对话框 / 任务面板新词条；旧键「AI 写作」「TRAE CN 打开」「TRAE 打开」
   //「提交文档到 Git」随界面移除清理（官网侧旧键当时保留、不在 008 范围；REQ-20260921-007
   // 起随统一更名「官网 AI 总结」一并清理，全库无「AI 写作 / AI writing」残留）。
-  '发布计划与流程，集中在这里': 'Release plans and the release flow, all in one place',
+  // 「发布计划与流程，集中在这里」（发布模块副标题）随 REQ-20261124-001 布局调整删除
   '关联条目与提交': 'Linked items and commits',
   '文档编写': 'Write docs',
   '正式发布': 'Official release',
@@ -2640,6 +2640,9 @@ const EN_DYNAMIC = {
   '（无输出摘要）': '(no output summary)',
   // REQ-20261124-007 基本信息「AI 开发前的用例执行情况」：执行计数拼接句（◇ = 用例数，数字插值）
   '已执行 ◇ 条 · 预期红灯 ◇ 条': '$1 executed · $2 expected red',
+  // REQ-20261124-001 筛选栏底部排序图标：读屏名称与悬浮提示（◇ = 五个排序选项名称之一，
+  // 选项名已有精确词条；反向往返由下一次看板渲染重设中文键兜底）
+  '排序：◇': 'Sort: $1',
 };
 
 // ---------- 豁免清单（不翻译的源码中文片段：键 = 片段，值 = 豁免原因） ----------
@@ -2733,19 +2736,35 @@ function f_escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// 动态词条的占位符内容：只有整段恰好是静态词典里的一条界面文案时才跟着翻译（如「排序：◇」里的
+// 选项名「最新更新」）。标题、路径、单号、服务端消息等数据不在静态词典里，保持原文；不再套用
+// 动态词条，避免数据里的片段被当成模板（REQ-20261124-001）。
+function f_tSlot(s) {
+  const dict = lang === 'en' ? EN : ZH_EXACT;
+  return typeof s === 'string' && Object.prototype.hasOwnProperty.call(dict, s) ? dict[s] : s;
+}
+
+// 私有：按模板填回占位符，$N 处放已翻译的第 N 个捕获组；模板引用了不存在的组号时保留原写法
+function f_fill(tpl, groups) {
+  return tpl.replace(/\$(\d+)/g, (m, n) => {
+    const idx = Number(n) - 1;
+    return idx >= 0 && idx < groups.length ? f_tSlot(groups[idx]) : m;
+  });
+}
+
 function f_t(s) {
   if (typeof s !== 'string') return s;
   if (lang === 'en') {
     if (Object.prototype.hasOwnProperty.call(EN, s)) return EN[s];
     for (const { re, tpl } of DYNAMIC_COMPILED) {
-      if (re.test(s)) return s.replace(re, tpl);
+      if (re.test(s)) return s.replace(re, (...args) => f_fill(tpl, args.slice(1, args.length - 2)));
     }
     return s;
   }
   // zh：已是中文的文本不命中英文模式、原样返回；已译成英文的文本译回中文（往返）
   if (Object.prototype.hasOwnProperty.call(ZH_EXACT, s)) return ZH_EXACT[s];
   for (const { re, tpl } of ZH_PATTERNS) {
-    if (re.test(s)) return s.replace(re, tpl);
+    if (re.test(s)) return s.replace(re, (...args) => f_fill(tpl, args.slice(1, args.length - 2)));
   }
   return s;
 }

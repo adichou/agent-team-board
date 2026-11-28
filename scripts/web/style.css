@@ -197,7 +197,10 @@ code {
 .module-nav .view-tab.active { color: var(--viewrail-accent); background: var(--viewrail-accent-soft); }
 .module-nav .view-tab.nav-extra { margin-left: auto; font-weight: 500; }
 
-/* ---------- 第三行：模块副标题 + 当前模块搜索（REQ-20260907-004） ---------- */
+/* ---------- 第三行：模块副标题行（REQ-20260907-004 建立；REQ-20261124-001 收窄）----------
+   需求 / 发布 / 任务 / 设置模块不再显示副标题，整行由 app.js f_updatePageHead 加 .hidden 收起
+   （内容区顶边紧贴顶栏底边）；仅命令模块保留一句副标题。搜索与排序已移出本行：
+   搜索 → #searchDock（窗口左下角悬浮），排序 → #filterBar 底部图标（见下方样式）。 */
 .page-head {
   display: flex;
   align-items: center;
@@ -207,53 +210,6 @@ code {
   flex: none;
 }
 .module-sub { margin: 0; color: var(--muted); font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
-/* REQ-20260910-016：定位控件组——排序菜单紧邻搜索框左侧，宽屏整组靠右（副标题保持左侧）、
-   垂直居中相邻呈现。
-   BUG-20260911-001（BUG-20260910-018 复发）：组内改 flex-wrap:nowrap——多行 flex 断行按各项
-   假设主尺寸（flex-basis 经 min/max 截断）打包，搜索组 0 1 380px 的假设主尺寸恒为 380px，
-   min-width:0（018 修复）不参与断行判定；组可用宽度 < 排序固有(~80px)+gap+380px ≈ 466px
-   （视口 ≲ ~502px）时搜索组仍被打包到第二行、上下堆叠。nowrap 让组内断行结构性不可达：
-   任意宽度排序在左、搜索在右恒同一行，空间不足时整组随 .page-head 的 wrap 移至副标题下方
-   （期望行为，非组内堆叠）。极窄退化与最小支持视口 320px 口径见下方 480px 媒体查询
-   （≤480px 隐藏辅助键位提示；320px 下组宽 284px ≥ 排序~80+6+搜索内容最小~75，不溢出不堆叠；
-   <320px 为未支持边界，不以此解释常规窗口堆叠） */
-.page-head .locate-group {
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
-  margin-left: auto;
-}
-/* REQ-20260910-009：搜索组（含范围标签与清除按钮）；REQ-20260910-016 靠右职责移交定位组 */
-.page-head .module-search { flex: 0 1 380px; }
-
-/* REQ-20260910-025：定位组内排序下拉与搜索组等高平齐——同一规则块声明显式同高 32px
-   （全局 border-box，含边框等高、上下边缘对齐；垂直居中沿用 .locate-group 的 align-items:center），
-   消除原 .sort-select 24px 与搜索组约 31-32px 的高矮不齐。等高仅限定第三行定位组作用域：
-   讨论筛选条行末复用的 .sort-select 与全局面板复用的 .global-search / .search-input 维持原口径不受影响 */
-.page-head .locate-group .sort-select,
-.page-head .locate-group .module-search {
-  height: 32px;
-}
-.page-head .locate-group .sort-select { padding: 0 8px; } /* 加高后水平内边距同步放宽，保持可读 */
-
-/* BUG-20260910-018：左右相邻结构保证——定位组内搜索组全宽度 min-width:0（解除基础 .global-search
-   140px 保底在组内的作用，此前仅 ≤720px 媒体查询内生效）。BUG-20260911-001（复发）修正认知：
-   该声明只解除收缩 / 最小内容保底，不参与 wrap 断行判定（断行按 flex-basis 380px 打包），
-   组内恒不换行的结构保证由上方 nowrap 承担；本规则在 nowrap 下继续保证搜索组可收缩到 0、
-   不裁切、无页面横向滚动。作用域限定定位组，顶栏 / 全局面板复用的 .global-search 140px 保底不受影响 */
-.page-head .locate-group .module-search { min-width: 0; }
-
-/* BUG-20260911-001：极窄退化方式显式化（配合组内 nowrap）——≤480px 隐藏定位组搜索内辅助键位提示
-   「/」（REQ-20260910-007 键位提示为辅助信息，非主控件），扩大搜索组可用收缩范围；
-   输入、范围标签、清除按钮不裁切。仅定位组作用域，快捷键帮助面板等其余 .kbd-hint 不受影响。
-   最小支持视口 320px：组宽 284px ≥ 排序固有(~80px) + gap(6px) + 搜索内容最小(图标+范围标签+间距 ≈75px)，
-   恒一行不溢出；<320px 为未支持边界（允许溢出口径，不以此解释常规窗口堆叠） */
-@media (max-width: 480px) {
-  .page-head .module-search .kbd-hint { display: none; }
-}
 
 /* REQ-20260910-009：搜索范围标签（常显，输入前后均可见，不再只靠占位符表达范围） */
 .search-scope {
@@ -294,20 +250,90 @@ code {
 }
 
 /* ---------- 需求左缘纵向筛选栏（REQ-20260910-012：原独立第四行横向筛选条迁入 #reqView 左缘；
-   BUG-20260907-016 恢复的六档 chips 机制不变——固定窄条不挤占内容区最小可用宽度，
-   高度不足时竖向滚动，六档均可到达、不换列不裁切） ---------- */
+   BUG-20260907-016 恢复的六档 chips 机制不变——固定窄条不挤占内容区最小可用宽度。
+   REQ-20261124-001：六档收进 #filterChips 内层滚动容器（看板自动刷新只重写这一层，
+   底部排序图标与浮层菜单不随刷新重建），栏底 padding 为悬浮的左下角搜索图标留位） ---------- */
 .filter-bar {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
   flex-wrap: nowrap;
-  padding: 14px 10px;
+  padding: 14px 10px 60px;
   flex: none;
   width: 64px;
+}
+/* 六档滚动容器：高度不足时竖向滚动，六档均可到达、不换列不裁切；排序图标始终贴栏底 */
+.filter-chips {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
 }
+/* REQ-20261124-001：筛选栏底部的排序入口——图标按钮展开五项排序菜单（#reqSortMenu，
+   浮层定位见 .sort-menu）；与档位按钮同宽同中轴、带边框方角造型，不是档位按钮（无 .filter-chip） */
+.sort-toggle {
+  appearance: none;
+  flex: none;
+  width: 44px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0;
+  transition: border-color 0.18s ease, color 0.18s ease, background-color 0.18s ease;
+}
+.sort-toggle:hover { color: var(--text); border-color: var(--muted); }
+.sort-toggle[aria-expanded="true"] { color: var(--viewrail-accent); border-color: var(--viewrail-accent); background: var(--viewrail-accent-soft); }
+.sort-toggle:focus-visible { outline: 2px solid var(--viewrail-accent); outline-offset: 1px; }
+/* 排序菜单：浮在筛选栏裁切范围之外（fixed 定位，JS 展开时按 #reqSortToggle 视口坐标贴其上方） */
+.sort-menu {
+  position: fixed;
+  z-index: 22;
+  display: grid;
+  gap: 2px;
+  min-width: 140px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+/* hidden 态显式隐藏：display:grid 会盖过浏览器默认的 [hidden] 规则，菜单收起时不得拦截指针 */
+.sort-menu[hidden] { display: none; }
+.sort-menu label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+.sort-menu label:hover { background: rgba(127, 140, 170, 0.12); }
+/* 原生单选按钮视觉隐藏（保留键盘可达），选中态由左侧对勾与强调色表达 */
+.sort-menu input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
+}
+.sort-menu .check { width: 14px; height: 14px; flex: none; color: var(--viewrail-accent); opacity: 0; }
+.sort-menu label:has(input:checked) { color: var(--viewrail-accent); font-weight: 600; }
+.sort-menu label:has(input:checked) .check { opacity: 1; }
+.sort-menu label:has(input:focus-visible) { outline: 2px solid var(--viewrail-accent); outline-offset: -2px; }
 .filter-chip {
   appearance: none;
   border: 1px solid var(--border);
@@ -462,18 +488,7 @@ code {
 .sel-count { font-weight: 600; font-size: 12.5px; color: var(--viewrail-accent); }
 .sel-group .btn { padding: 4px 10px; font-size: 12px; }
 .sel-group .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-/* REQ-20260908-002：列表排序下拉；REQ-20260910-016 自列表工具栏迁至第三行定位组（搜索框左侧）与讨论筛选条行末共用 */
-.sort-select {
-  height: 24px;
-  padding: 0 4px;
-  font-size: 12px;
-  color: var(--muted);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  cursor: pointer;
-}
-.sort-select:hover { color: var(--text); border-color: var(--muted); }
+/* REQ-20260908-002：列表排序（原 .sort-select 下拉随 REQ-20261124-001 退役，入口见 .sort-toggle） */
 .btn.quiet {
   border-color: transparent;
   background: transparent;
@@ -1326,27 +1341,14 @@ span.state { color: var(--sc); font-weight: 650; }
   .drawer-back { display: inline-flex; }
 }
 
-/* ---------- 全局搜索（REQ-20260906-015）：顶栏输入框 + 两个视图的结果命中条带 ---------- */
-.global-search {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: 0 1 220px; /* 可收缩，但保底不被压没 */
-  min-width: 140px;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  border-radius: 99px;
-  padding: 0 10px;
-  transition: border-color 0.15s ease;
-}
-.global-search:focus-within { border-color: var(--viewrail-accent); }
-.global-search .gs-icon {
+/* ---------- 搜索输入部件（REQ-20260906-015 建立输入框；REQ-20261124-001 起容器为左下角
+   #searchDock，见下方样式；全局面板等处复用 .search-input） ---------- */
+.gs-icon {
   color: var(--muted);
   font-size: 14px;
   flex: none;
   user-select: none;
 }
-.global-search.loading .gs-icon::after { content: '…'; } /* 请求进行中指示 */
 .search-input {
   appearance: none;
   border: none;
@@ -1361,6 +1363,50 @@ span.state { color: var(--sc); font-weight: 650; }
 }
 .search-input::placeholder { color: var(--muted); }
 .search-input::-webkit-search-cancel-button { cursor: pointer; }
+
+/* ---------- REQ-20261124-001：窗口左下角固定悬浮的搜索工具条（body 直挂，不属顶栏 / 副标题行 /
+   内容区）。收起时只有圆形搜索图标；点击图标或非输入态按「/」展开为胶囊搜索框，
+   展开宽度取 320px 与「窗口宽度 - 24px」中的较小者，从左下角向右展开。
+   层级：高于内容区与窄屏详情覆盖层（#mask 19 / 抽屉 20），低于侧拉面板（25）/ 弹窗（30）/ toast（40） ---------- */
+.search-dock {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  width: 40px;
+  padding: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  box-shadow: var(--shadow);
+  transition: border-color 0.15s ease;
+}
+.search-dock.expanded { width: min(320px, calc(100vw - 24px)); padding: 0 10px 0 4px; }
+.search-dock:focus-within { border-color: var(--viewrail-accent); }
+.search-dock.loading .gs-icon::after { content: '…'; } /* 请求进行中指示（沿用原搜索框口径） */
+.search-dock:not(.expanded) .search-body { display: none; }
+.search-toggle {
+  appearance: none;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0;
+}
+.search-toggle:hover { color: var(--text); }
+.search-dock.expanded .search-toggle { color: var(--viewrail-accent); }
+.search-toggle:focus-visible { outline: 2px solid var(--viewrail-accent); outline-offset: 1px; }
+/* 展开后的搜索框内容行：沿用原搜索框部件（范围标签 / 输入框 / 清除按钮 / 键位提示） */
+.search-dock .search-body { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; }
 
 /* REQ-20260910-009 统一搜索反馈条 #searchFeedback（沿用 .hits-strip 基础造型，五模块共用，
    替代原需求视图 #docHits / 文件视图 #fileSearchHits 两条带） */
@@ -1935,10 +1981,6 @@ span.state { color: var(--sc); font-weight: 650; }
 @media (max-width: 720px) {
   .batch-drawer { max-width: none; border: none; }
   .dep-title { max-width: 40vw; }
-  /* REQ-20260910-009 分行适配；REQ-20260910-016：窄屏副标题与定位组分行、组独占整行，
-     组内排序仍在搜索左侧（排序 → 搜索同行），搜索可伸缩不强制换行、无页面横向溢出 */
-  .page-head .locate-group { flex: 1 1 100%; margin-left: 0; }
-  .page-head .module-search { flex: 1 1 auto; min-width: 0; }
 }
 
 /* ---------- 开发启动条（REQ-20260908-010）：统一 zcode / codex 启动入口 ---------- */
