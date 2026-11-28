@@ -445,13 +445,17 @@ function f_denyIfWorktreeLocked(absPath) {
   }
 }
 
-// token → 绝对路径（~ 展开；相对路径按宿主 cwd 归一）。供工作区写目标判定复用。
-function f_tokenAbsOf(token) {
+// token → 绝对路径（~ 展开；相对路径按给定基准目录归一）。供工作区写目标判定复用。
+// BUG-20261126-006：相对路径的基准不再是固定会话目录，由调用方按「命令实际执行目录」给入
+// ——宿主工作目录或命令内 cd 切换后的目录（见 bash 模式 baseDirCwd 两步定基准）。baseDir
+// 为 null（切换落点静态不可知）时相对路径无法归一，返回 null，调用方按保守口径回退。
+function f_tokenAbsOf(token, baseDir = hook.cwd || process.cwd()) {
   const t = String(token || '').replace(/^(>{1,2})+/, '').replace(/[,:;]+$/, '');
   if (!t || t.startsWith('-') || t.startsWith('$') || t.includes('://')) return null;
   const expanded = t.startsWith('~') ? path.join(os.homedir(), t.slice(1)) : t;
   if (!expanded.includes('/')) return null;
-  return path.resolve(hook.cwd || process.cwd(), expanded);
+  if (baseDir == null && !path.isAbsolute(expanded)) return null;
+  return path.resolve(baseDir == null ? process.cwd() : baseDir, expanded);
 }
 
 function f_denyIfSourceLocked(absNorm) {
@@ -1122,6 +1126,68 @@ function f_boardDataDirOf(cwd) {
   }
 }
 
+// ---------- BUG-20261126-006：Bash 相对路径写目标的基准目录（两步定） ----------
+// 相对写目标按「命令实际执行目录」归一，否则先 cd 进独立工作区再用相对路径写源码会被按
+// 会话目录归一而漏拦（工作区专属保护不命中，主仓库保护又因存在其他条目认领锁放行）：
+//   第一步，宿主工具输入带工作目录（Codex exec_command 的 tool_input.workdir）用它；
+//   第二步，同一次调用里出现 cd / pushd / popd 切换目录时，其后各段按切换后的目录归一。
+// 切换落点静态不可知（cd - / cd $VAR / 多操作数 / popd 回栈 / pushd 交换栈顶）时基准记
+// null，其后相对写目标无法归一，回退保守口径：命令文本出现本仓库 linked worktree 路径且
+// 带改写意图，按工作区写入拦（落点不能被证明在工作区之外）。
+
+// 第一步：宿主工作目录。ZCode 的 Bash 工具无工作目录参数（目录切换只发生在命令里的 cd，
+// 且 cd 进工作区不会保留到下一次调用），Codex 的 exec_command 带 workdir 参数。
+function f_hostWorkdirOf() {
+  const wd = toolInput.workdir;
+  if (typeof wd === 'string' && wd.trim()) return path.resolve(wd.trim());
+  return hook.cwd || process.cwd();
+}
+
+// 第二步：段是否为目录切换命令。返回 { to }（切换后的绝对目录）、{ unknown: true }（切换了
+// 目录但落点静态不可知）或 null（非目录切换段）。只认命令位（环境变量赋值前缀之后）是
+// cd / pushd / popd 的段，cd 字样出现在参数文本不算；目标目录取首个非选项操作数
+// （-L / -P / -n 等选项跳过），多操作数（shell 报错不改目录、写命令可能继续执行）按 unknown
+// 保守处理；cd 无参回 HOME，pushd 无参交换栈顶与 -n 只入栈不切换均不可静态跟踪。
+function f_dirShiftOf(seg, from) {
+  const tokens = f_shellTokens(seg);
+  let i = 0;
+  while (i < tokens.length && ENV_ASSIGN_RE.test(tokens[i])) i++;
+  if (i >= tokens.length) return null;
+  const name = f_commandName(tokens[i]);
+  if (name !== 'cd' && name !== 'pushd' && name !== 'popd') return null;
+  if (name === 'popd') return { unknown: true }; // 目录栈内容不可静态跟踪
+  const operands = [];
+  for (let j = i + 1; j < tokens.length; j++) {
+    const t = tokens[j];
+    if (t === '--' || t === '') continue;
+    if (t.length > 1 && t.startsWith('-')) continue;
+    operands.push(t);
+  }
+  if (name === 'pushd' && (operands.length !== 1 || tokens.slice(i + 1).includes('-n'))) {
+    return { unknown: true };
+  }
+  if (operands.length === 0) return { to: os.homedir() }; // cd 无参 → HOME
+  if (operands.length > 1) return { unknown: true };
+  const target = operands[0];
+  if (target === '-' || target.startsWith('$')) return { unknown: true }; // OLDPWD / 变量落点不可知
+  const expanded = target.startsWith('~') ? path.join(os.homedir(), target.slice(1)) : target;
+  if (!path.isAbsolute(expanded) && from == null) return { unknown: true }; // 基准已不可知，相对目录无从归一
+  return { to: path.resolve(from == null ? process.cwd() : from, expanded) };
+}
+
+// 保守回退用：整条命令文本是否提及本仓库 linked worktree 的路径形态 token。逐段逐 token
+// 与写目标同一清洗口径（~ 展开、按基准目录归一）后做工作区归属判定，命中返回归属信息。
+function f_commandWorktreeMention(command, baseDir) {
+  for (const seg of f_splitShellSegments(command)) {
+    for (const t of f_shellTokens(seg)) {
+      const abs = f_tokenAbsOf(t, baseDir);
+      const hit = abs ? f_worktreeHitOf(abs) : null;
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
 if (mode === 'bash') {
   const cmd = String(toolInput.command || '');
   if (!cmd) process.exit(0);
@@ -1131,7 +1197,14 @@ if (mode === 'bash') {
   // REQ-20260917-002：预扫描「stdin 消费的解释器」段（| bash / | python 等）——
   // 与段内 git→commit 字样序列跨段关联，堵 `echo "git commit …" | bash` 型绕过。
   const stdinShellConsumer = f_hasStdinShellConsumer(segments);
+  // BUG-20261126-006：命令实际执行目录基准——第一步取宿主工作目录（workdir / 会话目录），
+  // 第二步随命令内目录切换段逐段更新；切换落点不可知记 null，其后相对写目标走保守回退。
+  let baseDirCwd = f_hostWorkdirOf();
   for (const seg of segments) {
+    // BUG-20261126-006：目录切换段（cd / pushd / popd）先更新基准再进入各检查——其后段的
+    // 相对写目标按切换后的目录归一；落点不可知（cd - / $VAR / popd 回栈）记 null 保守处理。
+    const dirShift = f_dirShiftOf(seg, baseDirCwd);
+    if (dirShift) baseDirCwd = dirShift.unknown ? null : dirShift.to;
     // 先做引号内拼接归一（BUG-20260907-006），再切 token / 子串匹配：st""atus → status。
     const norm = f_stripPairedQuotes(seg);
     const tokens = norm.split(/\s+/).filter(Boolean);
@@ -1255,15 +1328,27 @@ if (mode === 'bash') {
     // 工作区的条目锁，不看宿主目录里的任意锁，分支豁免不适用（SPEC-08）。
     // 改写意图用原始 seg（引号感知，与上方判定同口径）；写目标无法静态解析且命令文本
     // 命中本仓库工作区路径时，回退按工作区写入保守处理。
+    // BUG-20261126-006：相对写目标按命令实际执行目录（baseDirCwd 两步定基准）归一——
+    // 先 cd 进工作区再用相对路径写源码不再按会话目录归一漏拦。写目标存在无法静态归一者
+    // （基准落点不可知、裸文件名等）或整段不可解析时，命令文本出现本仓库 linked worktree
+    // 路径即按工作区写入保守拦——落点不能被证明在工作区之外。
     if (f_hasRewriteIntent(seg)) {
       const wtTargets = f_rewriteTargetTokens(f_shellTokens(seg));
       if (wtTargets.length) {
+        let unresolvedTarget = false;
         for (const t of wtTargets) {
-          const abs = f_tokenAbsOf(t);
+          const abs = f_tokenAbsOf(t, baseDirCwd);
           if (abs) f_denyIfWorktreeLocked(abs);
+          else unresolvedTarget = true;
         }
-      } else if (f_worktreeHitOf(path.resolve(hook.cwd || process.cwd()))) {
-        f_denyIfWorktreeLocked(path.resolve(hook.cwd || process.cwd(), 'scripts'));
+        if (unresolvedTarget) {
+          const mention = f_commandWorktreeMention(cmd, f_hostWorkdirOf());
+          if (mention) f_denyIfWorktreeLocked(path.join(mention.wtRoot, 'scripts'));
+        }
+      } else {
+        const here = path.resolve(baseDirCwd || hook.cwd || process.cwd());
+        const hit = f_worktreeHitOf(here) || f_commandWorktreeMention(cmd, f_hostWorkdirOf());
+        if (hit) f_denyIfWorktreeLocked(path.join(hit.wtRoot, 'scripts'));
       }
     }
 
