@@ -40,3 +40,86 @@ test('bin 命令入口是可执行的 Shell 启动器', function test_bin命令�
     assert.equal(fs.statSync(new URL('../../../scripts/atb.mjs', import.meta.url)).mode & 0o111, 0, 'CLI 实现应由 Node 读取，保持普通文件权限');
   } finally { fs.t_unmock(); }
 });
+
+// REQ-20261106-003 生态依赖双写法登记守护：package.json 是 JSON、写不了注释，改用 npm 会忽略的
+// 顶层 "//" 字符串键，登记「开发态 / 发布态」两种依赖写法与切换步骤。登记条目一行一条，形如
+// 「开发态 devDependencies.atb-eslint-plugin=file:../atb-eslint-plugin」；其余行是给人看的说明。
+const DEP_GROUPS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
+const ECOSYSTEM_PACKAGES = ['atb-eslint-plugin', 'litenvi-node'];
+const LOCAL_SPEC = /^(?:file|link):/;
+const EXACT_VERSION = /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/;
+
+// 私有：读取仓库真实清单（经 lite-fs 门面并完成 mock 装配，排除仓库根透传真实清单）。
+function f_readManifest() {
+  fs.t_mock({ exclude: [REAL_ROOT] });
+  try {
+    return JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
+  } finally { fs.t_unmock(); }
+}
+
+// 私有：解析登记键里的条目行「开发态|发布态 <分组>.<包名>=<写法>」，一行一条；说明行不参与。
+function f_registryOf(note) {
+  return String(note).split('\n').map(line => /^(开发态|发布态)\s+(\w+)\.(\S+?)=(\S+)$/.exec(line.trim()))
+    .filter(Boolean).map(([, form, group, name, spec]) => ({ form, group, name, spec }));
+}
+
+/** 场景：真实清单用 npm 会忽略的顶层登记键，预置生态依赖的开发态与发布态两种写法。
+ * 输入：【文件】仓库 package.json 顶层 "//" 登记键。
+ * 预期：登记键是字符串并注明来源单号；atb-eslint-plugin、litenvi-node 各恰有一条开发态登记（指向平级仓目录）和一条发布态登记（精确正式版本）。
+ * 单号：REQ-20261106-003 */
+test('清单登记键预置生态依赖的开发态与发布态写法', function testManifestRegistersBothDependencyForms() {
+  const manifest = f_readManifest();
+  assert.equal(typeof manifest['//'], 'string', 'package.json 顶层应有 npm 会忽略的 "//" 登记键，值是字符串');
+  const registry = f_registryOf(manifest['//']);
+  for (const name of ECOSYSTEM_PACKAGES) {
+    const devEntries = registry.filter(entry => entry.form === '开发态' && entry.name === name);
+    const releaseEntries = registry.filter(entry => entry.form === '发布态' && entry.name === name);
+    assert.equal(devEntries.length, 1, `${name} 应恰有一条开发态登记`);
+    assert.equal(devEntries[0].spec, `file:../${name}`, `${name} 的开发态写法应指向平级仓目录`);
+    assert.equal(releaseEntries.length, 1, `${name} 应恰有一条发布态登记`);
+    assert.match(releaseEntries[0].spec, EXACT_VERSION, `${name} 的发布态写法应是精确正式版本，不带 ^、~ 或 dist-tag`);
+  }
+  assert.match(manifest['//'], /REQ-20261106-003/, '登记键应注明约定来源单号');
+});
+
+/** 场景：登记键给出切换到发布态的操作步骤，照做即可把依赖从本地写法换成 npm 版本并清干净锁文件。
+ * 输入：【文件】仓库 package.json 顶层 "//" 登记键。
+ * 预期：步骤写明先用 npm view 核对版本、逐包执行 npm install <包名>@<精确版本> --save-exact 重置锁文件、核对 package-lock.json 不再有本地链接、清单与锁文件一起提交、提交主题末尾带条目编号。
+ * 单号：REQ-20261106-003 */
+test('清单登记键含切换到发布态的操作步骤', function testManifestRegistrationGuidesReleaseSwitch() {
+  const note = f_readManifest()['//'];
+  assert.equal(typeof note, 'string', 'package.json 顶层应有 npm 会忽略的 "//" 登记键，值是字符串');
+  assert.match(note, /npm view/, '步骤应先用 npm view 核对依赖包已发布的正式版本');
+  assert.match(note, /npm install <包名>@<精确版本> --save-exact/, '步骤应逐包重装并重置锁文件：只跑裸 npm install 时，平级目录里的包版本号与清单相同会保留本地链接');
+  assert.match(note, /package-lock\.json/, '步骤应写明要核对的锁文件');
+  assert.match(note, /本地链接/, '步骤应写明核对锁文件不再有本地链接');
+  assert.match(note, /一起提交/, '步骤应写明 package.json 与 package-lock.json 一起提交');
+  assert.match(note, /条目编号/, '步骤应写明提交主题末尾带条目编号');
+});
+
+/** 场景：登记与清单真实依赖字段保持一致，登记不随依赖变化而过期。
+ * 输入：【文件】仓库 package.json 四个依赖分组的真实写法与顶层 "//" 登记键。
+ * 预期：真实字段里用 file:/link: 本地写法的依赖，在登记的开发态里分组、包名、写法逐字相同；真实字段已是 npm 版本的生态依赖，与登记的发布态版本相同。
+ * 单号：REQ-20261106-003 */
+test('清单登记与真实依赖字段保持一致', function testManifestRegistrationMatchesRealDependencies() {
+  const manifest = f_readManifest();
+  const registry = f_registryOf(manifest['//']);
+  for (const group of DEP_GROUPS) {
+    for (const [name, spec] of Object.entries(manifest[group] || {})) {
+      if (!LOCAL_SPEC.test(spec)) continue;
+      const devEntries = registry.filter(entry => entry.form === '开发态' && entry.group === group && entry.name === name);
+      assert.equal(devEntries.length, 1, `${group}/${name} 在真实字段里用本地写法，应在登记的开发态里逐字登记`);
+      assert.equal(devEntries[0].spec, spec, `${group}/${name} 的开发态登记应与真实字段的写法一致`);
+    }
+  }
+  for (const name of ECOSYSTEM_PACKAGES) {
+    const realEntries = DEP_GROUPS.flatMap(group => Object.entries(manifest[group] || {})
+      .filter(([realName]) => realName === name).map(([, spec]) => ({ group, spec })));
+    for (const real of realEntries) {
+      if (LOCAL_SPEC.test(real.spec)) continue;
+      const releaseEntries = registry.filter(entry => entry.form === '发布态' && entry.group === real.group && entry.name === name);
+      assert.equal(releaseEntries.length, 1, `${real.group}/${name} 的真实字段已是 npm 版本，登记的发布态应恰有一条`);
+      assert.equal(releaseEntries[0].spec, real.spec, `${real.group}/${name} 登记的发布态版本应与真实字段一致`);
+    }
+  }
+});
