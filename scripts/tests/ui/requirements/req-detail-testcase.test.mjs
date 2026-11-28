@@ -410,8 +410,9 @@ test('SC-CASES-TAB-05 失败用例上下导航与全部通过态', async functio
  * 落条目目录 coverage-report.md 并经系统通道自动提交（仅该文件 pathspec、消息带单号），
  * 开发代码变更报告同步落盘留痕；测试报告页签只读渲染，不再提供生成按钮（REQ-20261031-001：
  * 生成统一由「代码检视」按钮触发）；重复生成内容无差异时跳过留痕（命令输出相同时报告内容确定；
- * 报告里的执行日期行已由 REQ-20261126-006 取消，报告不含任何元信息行）。
- * 单号 REQ-20261107-001、REQ-20261031-001。 */
+ * 报告里的执行日期行已由 REQ-20261126-006 取消，报告不含任何元信息行）；块头「复制」写入剪贴板
+ * 的内容带条目编号、标题与「未覆盖」说明，清单部分仍是「路径: 行号」（BUG-20261126-009）。
+ * 单号 REQ-20261107-001、REQ-20261031-001、BUG-20261126-009。 */
 test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重复生成跳过', async function testCoverageReportGenerationAndCommit(t) {
   // 输入：test-cases.md 引用同一测试文件的两个方法（去重为一次运行）；命令返回相同覆盖率表；预置板外脏文件作对照
   const covMd = [
@@ -508,11 +509,17 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
   assert.ok(uncoveredCol.trim(), `demo 行应有未覆盖行：${demoRow}`);
   assert.match(uncoveredCol, new RegExp(`\\b${scopeLine}\\b`), `未覆盖行应含条目提交新增的 scopeProbe 行（${scopeLine}）：${demoRow}`);
   assert.doesNotMatch(uncoveredCol, new RegExp(`\\b${baseLine}\\b`), `未覆盖行不应含基线纳入的 neverBase 行（${baseLine}）——范围限定本单变更代码：${demoRow}`);
-  // 复制未覆盖按钮（用户口径）：复制全部未覆盖文件及行号（路径: 行号）
+  // 复制未覆盖按钮：复制内容带条目编号、标题与「未覆盖」说明（BUG-20261126-009），清单部分仍是
+  // 「路径: 行号」且只列本单新增行中的未覆盖行（scopeProbe 行，不含 neverBase 行），文件恰好一个
   await f.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await f.page.locator('[data-copy-uncovered]').click();
+  await f.page.locator(i_SEL.toast, { hasText: '已复制' }).waitFor({ state: 'visible' });
   const copiedUncovered = await f.page.evaluate(() => navigator.clipboard.readText());
-  assert.equal(copiedUncovered, `scripts/tests/demo.test.mjs: ${scopeLine}`, `复制内容应为「路径: 行号」清单：${copiedUncovered}`);
+  assert.ok(copiedUncovered.includes(a.id), `复制内容应包含条目完整编号 ${a.id}：${copiedUncovered}`);
+  assert.ok(copiedUncovered.includes(a.title), `复制内容应包含条目标题原文「${a.title}」：${copiedUncovered}`);
+  assert.ok(copiedUncovered.includes('未覆盖'), `复制内容应说明清单是未覆盖行：${copiedUncovered}`);
+  const copiedLines = copiedUncovered.split('\n').filter((line) => /^(?:# )?\S+\.[a-z]+:\s+[\d,\s-]+$/i.test(line));
+  assert.deepEqual(copiedLines, [`scripts/tests/demo.test.mjs: ${scopeLine}`], `复制内容的清单应只有「路径: 行号」一行且列本单新增的未覆盖行（不含 neverBase 行 ${baseLine}）：${copiedUncovered}`);
   assert.equal(liteFs.t_isPassthrough(reportPath), false, '报告路径必须属于内存域');
   assert.equal(liteFs.t_isPassthrough(path.join(f_PROJECT_ROOT, '.git')), false, 'Git 数据路径必须属于内存域');
   const log1 = f.environment.git.i_log();
