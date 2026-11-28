@@ -863,6 +863,8 @@ const EN = {
   // BUG-20260915-004 挂起原因归类：琥珀结论条（默认人话结论 + 处理指引；未知错误如实兜底）
   'git 索引被并发进程占用（瞬时冲突，可重试）': 'Git index is held by another git process (transient conflict, retryable)',
   '「重新核验」或「确认并继续」即可重试补交': '"Re-verify" or "Confirm & continue" retries the supplement commit',
+  '关联用例未通过': 'Related tests failed',
+  '查看失败用例和完整输出，修复后重新核验。': 'Review the failed tests and full output, then recheck after fixing the failures.',
   '原因未知（未匹配已知失败归类）': 'Cause unknown (no known failure class matched)',
   '展开完整原始输出结合现场判断，再选择重新核验 / 确认并继续 / 保持挂起': 'Expand the full raw output and judge by the scene, then Re-verify / Confirm & continue / Keep suspended',
   // BUG-20261013-001 挂起原因归类按失败形态细分：权限/身份类与残留锁（重试无效，红色警示，

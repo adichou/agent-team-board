@@ -73,17 +73,65 @@ export function i_runCloseoutChecks(logDir, step, root, revision, cases) {
   return results;
 }
 
-// 内部：退出失败或执行错误时提取可读原因，完整输出留在运行记录。
-export function i_closeoutFailure(entries) {
-  const failed = entries.find(entry => entry.exitCode !== 0);
-  if (!failed) return null;
-  return [failed.error, failed.stderr.trim(), failed.stdout.trim(), `退出码 ${failed.exitCode ?? '无'}`].find(Boolean);
+// 私有：提取 Node TAP 的失败用例与诊断，不把失败的父套件计作一条用例。
+function f_tapFailures(entry) {
+  if (entry.command !== 'node' || !entry.args.includes('--test')) return [];
+  const failures = [];
+  for (const [, indent, name, diagnostics] of entry.stdout.matchAll(/^([ \t]*)not ok \d+ - ([^\r\n]+)((?:\r?\n(?![ \t]*(?:# Subtest:|(?:not )?ok \d+ - ))[^\r\n]*)*)/gm)) {
+    const field = key => diagnostics.match(new RegExp(`^${indent}  ${key}: ([^\\r\\n]+)`, 'm'))?.[1];
+    if (field('failureType') === "'subtestsFailed'") continue;
+    const expected = field('expected');
+    const actual = field('actual');
+    const error = field('error');
+    const detail = expected != null && actual != null
+      ? `期望 ${expected}，实际 ${actual}`
+      : (/^[|>][-+]?$/u.test(error || '') ? diagnostics.match(/^ {4,}(\S[^\r\n]*)/m)?.[1] : error);
+    failures.push({ name, detail });
+  }
+  return failures;
+}
+
+// 私有：先给完整用例名预留空间，再补充能放下的诊断。
+function f_caseSummary(failures, limit) {
+  const header = `关联用例未通过（${failures.length} 条）：`;
+  const names = [];
+  for (const { name } of failures) {
+    const remaining = failures.length - names.length - 1;
+    const suffix = remaining ? `；另 ${remaining} 条` : '';
+    if ((header + [...names, name].join('；') + suffix).length > limit) break;
+    names.push(name);
+  }
+  const remaining = failures.length - names.length;
+  const suffix = remaining ? `；另 ${remaining} 条` : '';
+  if (!names.length) {
+    const first = failures[0].name.slice(0, Math.max(0, limit - header.length - suffix.length - 1));
+    return `${header}${first}…${suffix}`;
+  }
+  let summary = header + names.join('；') + suffix;
+  for (const { detail } of failures.slice(0, names.length)) {
+    if (detail && summary.length + detail.length + 1 <= limit) summary += `；${detail}`;
+  }
+  return summary;
+}
+
+// 内部：短原因优先保留用例，完整原因另附标准错误输出。
+export function i_closeoutFailure(entries, limit = Infinity) {
+  const failed = entries.filter(entry => entry.exitCode !== 0);
+  if (!failed.length) return null;
+  const failures = failed.flatMap(f_tapFailures);
+  if (failures.length) {
+    const summary = f_caseSummary(failures, limit);
+    const extra = failed.map(entry => entry.stderr.trim()).filter(Boolean).join('\n');
+    return limit === Infinity && extra ? `${summary}\n附：${extra}` : summary;
+  }
+  const [first] = failed;
+  return [first.error, first.stderr.trim(), first.stdout.trim(), `退出码 ${first.exitCode ?? '无'}`].find(Boolean);
 }
 
 // 私有：阶段中保留可读结果与 TAP 用例明细；完整输出另外存档。
 function f_stage(entries) {
   return entries.map(entry => {
-    const detail = entry.stderr.trim() || entry.stdout.split('\n').filter(line => /^(?:not )?ok \d+ - /.test(line)).join('\n');
+    const detail = [entry.stdout.split('\n').filter(line => /^\s*(?:not )?ok \d+ - /.test(line)).join('\n'), entry.stderr.trim()].filter(Boolean).join('\n');
     return [
       `- ${entry.at} · ${entry.root} · ${entry.revision} · \`${entry.command} ${entry.args.join(' ')}\` · ${entry.exitCode === 0 ? '通过' : '失败'}（退出码 ${entry.exitCode ?? '无'}）`,
       detail ? ['\n````text', detail, '````\n'].join('\n') : '',

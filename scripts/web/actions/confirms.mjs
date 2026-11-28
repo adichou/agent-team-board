@@ -109,6 +109,13 @@ async function f_loadDiff(components, id, path) {
 // 只做建议，不自动重试、不代替人工确认；未知错误如实归「原因未知，附原始输出」，不编造原因。
 function f_classifySuspendReason(text, lockProbe, staleLockCleared) {
   const raw = String(text || '');
+  if (/^(?:自动提交失败：)?(?:合回前验证失败：|已合回，复验失败：)?关联用例未通过（/u.test(raw)) {
+    return {
+      kind: 'case-failed',
+      cause: '关联用例未通过',
+      hint: '查看失败用例和完整输出，修复后重新核验。',
+    };
+  }
   if (/permission denied/i.test(raw)) {
     return {
       kind: 'permission',

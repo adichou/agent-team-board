@@ -692,8 +692,9 @@ function f_verifyMergedWorktree(dataDir, root, rec) {
     f_saveWorktree(dataDir, rec);
   }
   if (!failure) {
-    const error = i_closeoutFailure(verification.recheck);
-    if (error) failure = `已合回，复验失败：${error}`;
+    const prefix = '已合回，复验失败：';
+    const error = i_closeoutFailure(verification.recheck, REASON_MAX_CHARS - prefix.length);
+    if (error) failure = prefix + error;
     if (!verification.review) {
       try {
         // 与非工作区路径一致：检视报告走默认留痕提交，提交失败如实记为检视失败。
@@ -935,7 +936,9 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
         if (error) {
           const reason = `合回前验证失败：${error}`;
           i_writeCloseoutReport(itemDir, { ...verification, error: reason });
-          return f_fail(f_clip(reason, REASON_MAX_CHARS), reason);
+          const prefix = '合回前验证失败：';
+          const summary = prefix + i_closeoutFailure(before, REASON_MAX_CHARS - prefix.length);
+          return f_fail(f_clip(summary, REASON_MAX_CHARS), reason);
         }
       }
       if (f_gitOk(root, ['rev-parse', ref], '核对验证期间目标分支').trim() === targetTip) break;
