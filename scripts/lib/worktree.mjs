@@ -631,25 +631,55 @@ function f_dependenciesChanged(root, before, after) {
   });
 }
 
-// 私有：执行结果只归属于当前检出的本次合回提交。
-function f_onMergedRevision(root, mergedTip) {
-  return f_gitOk(root, ['rev-parse', 'HEAD'], '核对主工作区提交').trim() === mergedTip;
+// 私有：主工作区检出停在本次合回提交上，或只多出复验阶段的报告提交
+// （BUG-20261128-001：检视报告与复验节会各自提交一次，提交号记在 verification.reportCommits）。
+// 没登记到记录里的提交，只有形态是「本单的报告提交」才认（见 f_isReportCommitOf）：
+// 提交成功但登记前进程中断、或人工按提示补提交，都属于这种情况。
+// 中间夹着别人的提交时返回 false——此时复验结果和报告提交都不能再归到本次合回。
+function f_onMergedRevision(root, { mergedTip, verification, itemId }) {
+  const head = f_gitOk(root, ['rev-parse', 'HEAD'], '核对主工作区提交').trim();
+  if (head === mergedTip) return true;
+  if (f_gitRaw(root, ['merge-base', '--is-ancestor', mergedTip, head]).status !== 0) return false;
+  const own = new Set(verification?.reportCommits || []);
+  const range = f_gitRaw(root, ['rev-list', head, `^${mergedTip}`]);
+  if (range.status !== 0) return false;
+  const { itemRel } = verification || {};
+  return String(range.stdout || '').split('\n').filter(Boolean)
+    .every((hash) => own.has(hash) || (itemId && f_isReportCommitOf(root, hash, { itemId, itemRel })));
 }
 
-// 私有：从持久化的步骤结果继续，复验红灯仍执行一次代码检视。
+// 私有：判断一笔提交是不是「本单的报告提交」（BUG-20261128-001）。只放行两种形态同时满足的提交：
+// 主题含本单单号，且改动的文件全部是本单条目目录里的 test-report.md 或 dev-changes.md、至少一个。
+// 改动了别的文件、别的条目或不带单号的提交都不认，照旧当作别人的提交拦下复验。
+function f_isReportCommitOf(root, hash, { itemId, itemRel }) {
+  if (typeof itemRel !== 'string' || !itemRel) return false;
+  const subject = f_gitRaw(root, ['log', '-1', '--format=%s', hash]);
+  if (subject.status !== 0 || !String(subject.stdout || '').includes(itemId)) return false;
+  const files = f_gitRaw(root, ['diff-tree', '--no-commit-id', '--name-only', '-r', hash]);
+  if (files.status !== 0) return false;
+  const changed = String(files.stdout || '').split('\n').filter(Boolean);
+  const allowed = new Set([`${itemRel}/test-report.md`, `${itemRel}/dev-changes.md`]);
+  return changed.length > 0 && changed.every((file) => allowed.has(file));
+}
+
+// 私有：从持久化的步骤结果继续，复验红灯仍执行一次代码检视。复验节与检视报告
+// 在主工作区生成后各自留痕提交（BUG-20261128-001），主工作区不残留本单报告。
 function f_verifyMergedWorktree(dataDir, root, rec) {
-  const { target, mergedTip, commits, verification } = rec.cleanup;
+  const { target, commits, verification } = rec.cleanup;
   if (!verification) return null;
+  const { mergedTip } = rec.cleanup;
   const checkout = f_targetCheckout(root, target);
-  if (!checkout || !f_onMergedRevision(checkout, mergedTip)) {
+  if (!checkout || !f_onMergedRevision(checkout, { ...rec.cleanup, itemId: rec.itemId })) {
     return `已合回，复验待处理：请在主工作区检出本次合回的 ${mergedTip}`;
   }
   const { itemRel, logDir } = verification;
   const itemDir = path.join(checkout, itemRel);
+  // 没登记的本单报告提交（提交后登记前中断、人工补提交）在这里补登记，之后按原样识别。
+  f_adoptReportCommits(dataDir, checkout, rec);
   let failure = null;
   if (verification.installRequired && verification.install?.exitCode !== 0) {
     verification.install = i_closeoutCommand(logDir, '依赖安装', checkout, mergedTip, 'npm', ['install']);
-    if (!f_onMergedRevision(checkout, mergedTip)) throw new Error('安装期间主工作区提交已变化');
+    if (!f_onMergedRevision(checkout, { ...rec.cleanup, itemId: rec.itemId })) throw new Error('安装期间主工作区提交已变化');
     f_saveWorktree(dataDir, rec);
     const error = i_closeoutFailure([verification.install]);
     if (error) failure = `已合回，依赖安装失败：${error}`;
@@ -657,7 +687,7 @@ function f_verifyMergedWorktree(dataDir, root, rec) {
   if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck))) {
     const cases = i_closeoutCases(checkout, itemDir);
     const recheck = i_runCloseoutChecks(logDir, '合回后复验', checkout, mergedTip, cases);
-    if (!f_onMergedRevision(checkout, mergedTip)) throw new Error('复验期间主工作区提交已变化');
+    if (!f_onMergedRevision(checkout, { ...rec.cleanup, itemId: rec.itemId })) throw new Error('复验期间主工作区提交已变化');
     verification.recheck = recheck;
     f_saveWorktree(dataDir, rec);
   }
@@ -666,8 +696,12 @@ function f_verifyMergedWorktree(dataDir, root, rec) {
     if (error) failure = `已合回，复验失败：${error}`;
     if (!verification.review) {
       try {
-        const review = i_runDevChanges({ root: checkout, itemDir, itemId: rec.itemId }, { commits, commit: () => null });
+        // 与非工作区路径一致：检视报告走默认留痕提交，提交失败如实记为检视失败。
+        const review = i_runDevChanges({ root: checkout, itemDir, itemId: rec.itemId }, { commits });
         if (review.status !== 'generated') throw new Error(review.reason);
+        if (review.commit?.status === 'failed') throw new Error(review.commit.reason);
+        f_noteReportCommit(dataDir, rec, review.commit?.commit);
+        if (!f_onMergedRevision(checkout, { ...rec.cleanup, itemId: rec.itemId })) throw new Error('检视期间主工作区提交已变化');
         verification.review = true;
         f_saveWorktree(dataDir, rec);
       } catch (error) {
@@ -676,7 +710,61 @@ function f_verifyMergedWorktree(dataDir, root, rec) {
     }
   }
   i_writeCloseoutReport(itemDir, { ...verification, error: failure });
+  try {
+    f_noteReportCommit(dataDir, rec, f_commitCloseoutReport(checkout, rec, dataDir));
+  } catch (error) {
+    failure = [failure, `已合回，测试报告留痕提交失败：${error.message}`].filter(Boolean).join('；');
+  }
   return failure;
+}
+
+// 私有：把复验阶段的一份报告提交登记到复验记录（BUG-20261128-001），
+// 供 f_onMergedRevision 认作本次合回自己的提交。
+function f_noteReportCommit(dataDir, rec, commit) {
+  if (!commit?.hash) return;
+  f_saveReportCommits(dataDir, rec, [commit.hash]);
+}
+
+// 私有：合并登记一批报告提交号（去重，保持先后顺序）。
+function f_saveReportCommits(dataDir, rec, hashes) {
+  const { verification } = rec.cleanup;
+  const next = [...new Set([...(verification.reportCommits || []), ...hashes])];
+  if (next.length === (verification.reportCommits || []).length) return;
+  verification.reportCommits = next;
+  f_saveWorktree(dataDir, rec);
+}
+
+// 私有：本次合回之后、主工作区最新提交之前，形态上是本单报告提交却还没登记的那些，
+// 补登记到复验记录（BUG-20261128-001：提交成功后登记前进程中断，或人工按提示补提交）。
+// 只登记，不提交也不改动文件；是不是本单报告提交由 f_isReportCommitOf 判定。
+function f_adoptReportCommits(dataDir, checkout, rec) {
+  const { mergedTip, verification } = rec.cleanup;
+  const own = new Set(verification.reportCommits || []);
+  const { itemId } = rec;
+  const { itemRel } = verification;
+  const known = new Set([mergedTip, ...own]);
+  const range = f_gitRaw(checkout, ['rev-list', 'HEAD', `^${mergedTip}`]);
+  if (range.status !== 0) return;
+  const unregistered = String(range.stdout || '').split('\n').filter(Boolean)
+    .filter((hash) => !known.has(hash) && f_isReportCommitOf(checkout, hash, { itemId, itemRel }));
+  f_saveReportCommits(dataDir, rec, unregistered);
+}
+
+// 私有：合回后复验报告（test-report.md 的复验节）的留痕提交（BUG-20261128-001）。口径与
+// 普通路径的报告提交一致：pathspec 只限本单 test-report.md、主题「doc: 标题 单号」、
+// 只 commit 不 push；内容无差异时跳过，不产生空提交。提交失败抛错，由调用方记为复验失败。
+function f_commitCloseoutReport(checkout, rec, dataDir) {
+  const { itemRel } = rec.cleanup.verification;
+  const reportRel = `${itemRel}/test-report.md`;
+  const dirty = String(f_gitRaw(checkout, ['status', '--porcelain', '--', reportRel]).stdout || '');
+  if (!dirty.trim()) return null;
+  const itemId = rec.itemId;
+  let title = itemId;
+  try { title = i_readStatus(i_resolveItemDir(dataDir, itemId).dir).title || itemId; } catch { title = itemId; }
+  const commit = i_commitPaths(checkout, [reportRel], `doc: ${title} ${itemId}`);
+  const invalid = i_validateCommitSubject(commit.subject, itemId);
+  if (invalid) throw new i_AtbError(`条目文档提交消息不合规：${invalid}`);
+  return commit;
 }
 
 // 私有：同一条目的回执与重试互斥，避免重复安装、检视和清理。
