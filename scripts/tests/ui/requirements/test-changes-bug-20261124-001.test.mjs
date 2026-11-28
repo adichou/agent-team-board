@@ -108,15 +108,22 @@ test('SC-04 历史条目缺失开发基线不得默认开发新增', async funct
   assert.match(await f.page.locator('#docView [data-report-block="changes"]').innerText(), /无法准确区分/, '无基线时应明确说明不能准确区分开发变化');
 });
 
-/** 场景：上报后人工修改同文件用例并增删各1例。输入：【文件】分析2例；上报后人工删除乙新增丙。预期：用例标题净增删准确且总数2。单号：BUG-20261124-001。 */
+/** 场景：上报后人工修改同文件用例并增删各1例。输入：【文件】分析2例（登记甲、乙）；上报后人工删除乙新增丙。
+ * 预期：用例标题净增删准确；用例总数按登记口径为 1（BUG-20261126-001：登记引用中仅甲仍可解析——
+ * 乙被改名后登记失效、丙未登记），不再出示混入未登记用例的范围口径总数（甲+丙=2）。
+ * 单号：BUG-20261124-001（总数断言按 BUG-20261126-001 修订）。 */
 test('SC-05 开发增删用例计入净变化且删除不计总数', async function testAddedRemovedCases(t) {
-  // 输入：删除分析用例乙，新增开发用例丙，甲保持。
+  // 输入：上报后人工删除分析用例乙、新增开发用例丙，甲保持。
   const f = await f_prepare(t, { finalSource: f_SOURCE.replace('分析用例乙', '开发用例丙').replace('caseBeta', 'caseGamma') });
   const entry = f_payload(f).tests.find(row => row.path === f_TEST);
+  const row = f.page.locator('#docView .report-row').filter({ hasText: '测试用例变更' });
   // 预期 1：同文件净增删须相对开发开始内容，而非空文件。
   assert.deepEqual(entry.added, ['开发用例丙'], '仅开发新建用例丙应计新增，甲不能重复新增');
   assert.deepEqual(entry.removed, ['分析用例乙'], '分析用例乙在开发删除后应列删除明细');
-  assert.match(await f.page.locator('#docView .report-row').filter({ hasText: '测试用例变更' }).innerText(), /用例总数 2/, '2减1加1后总数应为2，删除用例不再计总数');
+  // 预期 2（BUG-20261126-001 修订）：用例总数按登记口径——登记甲、乙，乙已不存在，总数 1
+  assert.equal(f_payload(f).testCases.total, 1, '用例总数应只计仍可解析的登记用例（甲），失效的乙不计、未登记的丙不计');
+  assert.match(await row.innerText(), /用例总数 1/, '检视行应显示登记口径总数 1');
+  assert.doesNotMatch(await row.innerText(), /用例总数 2/, '不再出示混入未登记用例的范围口径总数');
 });
 
 /** 场景：开发先改后还原分析文件。输入：【文件】2个分析用例，开发临时改断言后恢复原文。预期：无开发净变更。单号：BUG-20261124-001。 */

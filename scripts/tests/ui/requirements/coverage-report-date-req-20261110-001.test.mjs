@@ -145,16 +145,30 @@ test('SC-01 覆盖率报告不再带执行日期', async function testCoverageRe
 
 /** 场景：覆盖率命令退出码非 0（有用例失败）时报告照常生成，同样不带执行日期行——去掉日期不以
  * 退出码为条件，「标准错误输出」节保留命令的标准错误原文。
- * 输入：【文件】内存卷项目根与被引测试文件；【命令】覆盖率命令返回失败 TAP（# fail 1）、
- * 退出码 1 与标准错误；【时钟】冻结在 2026-11-24T18:00:00.000Z（东八区本地 2026-11-25 02:00）。
+ * 输入：【文件】内存卷项目根与被引测试文件；【命令】覆盖率命令返回真实失败形态 TAP（夹具两例
+ * 一过一败）与退出码 1、标准错误；【时钟】冻结在 2026-11-24T18:00:00.000Z（东八区本地
+ * 2026-11-25 02:00）。
  * 预期：报告生成且不含「执行日期」，覆盖率围栏之后直接是标准错误输出节；失败计数与标准错误原文保留。
+ * 修订依据（BUG-20261126-001）：用例统计自该单起按登记口径——本例登记夹具全部两例
+ * （passCase + failCase），TAP 输入改为含「not ok」行的真实失败形态，使「一过一败」在统计口径
+ * 统一前后都是 2/1/1，断言在两阶段都成立。
  * 单号：REQ-20261126-006（修订自 REQ-20261110-001 的同名用例，预期按新规格翻转）。 */
 test('SC-02 命令失败的报告同样不带执行日期', async function testFailedCoverageReportStillCarriesDate(t) {
-  const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': f_casesMd() } });
+  // 登记夹具全部两例：统计口径以登记为准（BUG-20261126-001），失败用例β也须登记才进统计行
+  const dualCasesMd = [
+    '# 测试用例', '',
+    '```code-ref-js', JSON.stringify({ path: f_DEMO_TEST_FILE, method: 'passCase' }, null, 2), '```', '',
+    '```code-ref-js', JSON.stringify({ path: f_DEMO_TEST_FILE, method: 'failCase' }, null, 2), '```', '',
+  ].join('\n');
+  const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': dualCasesMd } });
   const f = await f_openBoard(t, f_boardData({ items: [a], seed(fs) {
     fs.writeFileSync(`${f_PROJECT_ROOT}/${f_DEMO_TEST_FILE}`, f_DEMO_SOURCE);
   } }));
-  f.commandOutputs.coverage = { status: 1, stderr: '覆盖率命令的标准错误\n', stdout: f_coverageStdout().replace('# fail 0', '# fail 1') };
+  const failingStdout = f_coverageStdout()
+    .replace('ok 1 - 通过用例α', 'ok 1 - 通过用例α\nnot ok 2 - 失败用例β')
+    .replace('# tests 1', '# tests 2')
+    .replace('# fail 0', '# fail 1');
+  f.commandOutputs.coverage = { status: 1, stderr: '覆盖率命令的标准错误\n', stdout: failingStdout };
   f_freezeClockAt(t, '2026-11-24T18:00:00.000Z'); // 东八区本地 2026-11-25 02:00
   const reportPath = `${f_itemDirectory(a)}/coverage-report.md`;
   assert.equal(f.environment.fs.exists(reportPath), false, '生成前不应已有覆盖率报告');
@@ -169,14 +183,15 @@ test('SC-02 命令失败的报告同样不带执行日期', async function testF
   const report = f.environment.fs.readTextFile(reportPath);
   assert.doesNotMatch(report, /执行日期/, `命令失败的报告不应带执行日期行：\n${report}`);
   assert.match(report, f_FENCE_TO_STDERR, `覆盖率节之后应直接是标准错误输出节：\n${report}`);
-  assert.match(report, /- 用例总数：1\n- 通过：1\n- 失败：1/, `失败计数应照常写入用例统计：\n${report}`);
+  assert.match(report, /- 用例总数：2\n- 通过：1\n- 失败：1/, `失败计数应照常写入用例统计（登记口径：登记两例一过一败）：\n${report}`);
   assert.match(report, /## 标准错误输出\n\n````text\n覆盖率命令的标准错误/, `失败运行的标准错误仍应保留：\n${report}`);
 });
 
 /** 场景：执行日期行取消后，报告内容不再含任何时间信息——命令输出相同的重复生成，无论同日还是
  * 跨过本地零点，报告逐字节相同，留痕提交按无差异跳过；命令输出变化时照常重新留痕。
  * 输入：【文件】内存卷项目根与被引测试文件；【命令】前三轮生成返回相同覆盖率输出（退出码 0），
- * 第四轮返回用例数变为 2 的输出；【时钟】东八区，起始于 2026-11-25T09:00:00.000Z（本地 17:00），
+ * 第四轮返回登记用例转败的输出（BUG-20261126-001 修订：统计按登记口径后，用登记用例结果变化
+ * 验证「输出变化反映到报告」）；【时钟】东八区，起始于 2026-11-25T09:00:00.000Z（本地 17:00），
  * 第二轮前推进 2 小时（本地同日 19:00），第三轮前再推进 7 小时（跨本地零点至 2026-11-26 02:00）。
  * 预期：- 第一轮报告不带执行日期，产生一次覆盖率留痕提交；
  *       - 第二轮（同日）报告与第一轮逐字节一致，覆盖率留痕因无差异跳过（提交数不增）；
@@ -220,11 +235,16 @@ test('SC-03 跨日重复生成内容不变且不再重新留痕', async function
   assert.doesNotMatch(report3, /执行日期/, `跨过本地零点生成的报告不应带执行日期行：\n${report3}`);
   assert.equal(report3, report2, '跨过本地零点再生成且命令输出相同：报告内容不含时间信息，应与上轮逐字节相同');
   assert.equal(f_coverageCommits().length, 1, '跨日重复生成内容无差异：不应再产生覆盖率留痕提交');
-  // 第四轮：命令输出变化（用例数 1 → 2）——内容有差异，照常重新留痕
-  f.commandOutputs.coverage = { status: 0, stderr: '', stdout: f_coverageStdout().replace('# tests 1', '# tests 2').replace('# pass 1', '# pass 2') };
+  // 第四轮：命令输出变化——BUG-20261126-001 修订：用例统计按登记口径后，「整份文件 # tests 变多
+  // 而登记用例结果不变」不再引起报告差异；改为登记用例自身转败（not ok），验证「命令输出变化应
+  // 反映到报告、照常重新留痕」的原意
+  f.commandOutputs.coverage = { status: 1, stderr: '', stdout: f_coverageStdout()
+    .replace('ok 1 - 通过用例α', 'not ok 1 - 通过用例α')
+    .replace('# pass 1', '# pass 0')
+    .replace('# fail 0', '# fail 1') };
   await f_generate();
   const report4 = f.environment.fs.readTextFile(reportPath);
-  assert.match(report4, /- 用例总数：2\n- 通过：2/, `命令输出变化应反映到报告：\n${report4}`);
+  assert.match(report4, /- 用例总数：1\n- 通过：0\n- 失败：1/, `命令输出变化应反映到报告（登记用例转败，统计行同步）：\n${report4}`);
   assert.doesNotMatch(report4, /执行日期/, `命令输出变化后的报告同样不应带执行日期行：\n${report4}`);
   assert.notEqual(report4, report3, '命令输出变化后报告内容应产生差异');
   assert.equal(f_coverageCommits().length, 2, '命令输出变化时应照常重新留痕（提交数 +1）');
