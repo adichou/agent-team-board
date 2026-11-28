@@ -398,9 +398,13 @@ function f_openTips(card) {
   box.setAttribute('aria-modal', 'true');
   const headEl = f_el('div', 'confirm-title case-tips-head');
   headEl.appendChild(f_el('span', '', f_t99('当前用例运行错误')));
-  const close = f_el('button', 'close');
+  // BUG-20261125-004：关闭按钮沿用看板统一叉号口径（icon-btn close + ✕，title / aria-label
+  // 「关闭」，同「变更明细」弹窗），不再落入浏览器默认样式的文字按钮；保留 close 类兼容既有定位。
+  const close = f_el('button', 'icon-btn close');
   close.type = 'button';
-  close.textContent = f_t99('关闭');
+  close.title = f_t99('关闭');
+  close.setAttribute('aria-label', f_t99('关闭'));
+  close.textContent = '✕';
   close.addEventListener('click', f_closeTips);
   headEl.appendChild(close);
   box.appendChild(headEl);
