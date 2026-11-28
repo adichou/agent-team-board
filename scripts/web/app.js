@@ -1814,6 +1814,30 @@ function f_holdPanelOpen() {
   return !!p && !p.classList.contains('hidden');
 }
 
+function f_questionCopySection(question, answer, note) {
+  const heading = `${question.id} · ${question.text}${question.required === false ? '（选答）' : ''}`;
+  const lines = [heading];
+  if (question.options?.length) {
+    lines.push('  选项：');
+    for (const option of question.options) {
+      const recommended = option.recommended ? '（推荐）' : '';
+      const impact = option.impact ? `——${option.impact}` : '';
+      lines.push(`  - ${option.label}${recommended}${impact}`);
+    }
+  }
+  lines.push(`  答复：${answer || '（未答复）'}`);
+  if (note) lines.push(`  补充说明：${note}`);
+  return lines.join('\n');
+}
+
+async function f_copyPanelQuestions(title, background, questions) {
+  const sections = [title];
+  if (background) sections.push(`背景：${background}`);
+  sections.push(...questions);
+  const ok = await f_copyPlain(sections.join('\n\n'));
+  f_toast(ok ? '已复制问题和背景' : '复制失败，请手动框选', !ok);
+}
+
 function f_setHoldPanelView(mode, error) {
   if (error) f_$('#holdPanelErrorText').textContent = `决策项读取失败：${error}`;
   f_$('#holdPanelLoading').classList.toggle('hidden', mode !== 'loading');
@@ -1821,6 +1845,7 @@ function f_setHoldPanelView(mode, error) {
   f_$('#holdForm').classList.toggle('hidden', mode !== 'form');
   // REQ-20260919-002：常驻进度条与保存按钮随表单态显隐（底部区本身常驻不滚动）
   f_$('#holdProgress').classList.toggle('hidden', mode !== 'form');
+  f_$('#holdCopyQuestionsBtn').classList.toggle('hidden', mode !== 'form');
   f_$('#holdPanelSave').classList.toggle('hidden', mode !== 'form');
 }
 
@@ -2191,6 +2216,7 @@ function f_renderConfirmForm(d) {
       <div id="confirmResumeCard"></div>
       ${resolved ? '' : '<p class="muted small confirm-btn-guide">保持挂起＝暂不处理，说明留档，队列保持暂停 · 保存草稿＝暂存作答，不确认不续跑 · 确认并继续＝答案回传当前条目继续分析，未决问题清零才处理下一条</p>'}
       <footer class="modal-foot">
+        <button type="button" class="btn" id="confirmCopyQuestionsBtn" title="复制标题、背景、问题和当前答复，贴到 Agent 中分析">复制问题与背景</button>
         <button type="button" class="btn" id="confirmPanelCancel">关闭</button>
         <button type="button" class="btn" id="confirmKeepBtn"${controls.actionDisabled ? ' disabled' : ''} title="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来" aria-label="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来">保持挂起</button>
         <button type="button" class="btn" id="confirmDraftBtn"${controls.actionDisabled ? ' disabled' : ''} title="保存草稿：暂存当前作答，不确认不续跑，稍后可继续作答" aria-label="保存草稿：暂存当前作答，不确认不续跑，稍后可继续作答">保存草稿</button>
@@ -2213,6 +2239,11 @@ function f_updateConfirmScopeSummary(d) { const i_el = f_$('#confirmScopeSummary
 function f_bindConfirmFormActions(d) {
   const form = f_$('#confirmForm');
   const foot = f_$('#confirmFormFoot');
+  foot.querySelector('#confirmCopyQuestionsBtn')?.addEventListener('click', () => {
+    const answers = new Map([...form.querySelectorAll('[data-cq]')].map((field) => [field.dataset.cq, field.value]));
+    const questions = (d.questions || []).map((question) => f_questionCopySection(question, answers.get(question.id)));
+    return f_copyPanelQuestions(f_$('#confirmPanelTitle').textContent, d.background, questions);
+  });
   foot.querySelector('#confirmPanelCancel')?.addEventListener('click', () => f_applicationActions().app.closeConfirmPanel());
   foot.querySelector('#confirmKeepBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmKeepAction(d); });
   foot.querySelector('#confirmVerifyBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_verifyConfirmItem(d.itemId, null).then(() => {}); });
@@ -5476,6 +5507,15 @@ function f_renderHoldQuestions(d) {
         <input type="text" data-hq-note="${f_esc(q.id)}" placeholder="补充说明（可选）" value="${f_esc(q.note || '')}">
       </fieldset>`).join('');
     f_$('#holdQuestions').innerHTML = rows;
+    f_$('#holdCopyQuestionsBtn').onclick = () => {
+      const fields = [...f_$('#holdQuestions').querySelectorAll('.hold-q')];
+      const questions = d.questions.map((question, index) => {
+        const field = fields[index];
+        return f_questionCopySection(question, field.querySelector('[data-hq]').value, field.querySelector('[data-hq-note]').value);
+      });
+      return f_copyPanelQuestions(f_$('#holdPanelTitle').textContent, d.reason, questions);
+    };
+
     f_$('#holdFormMeta').textContent = `声明：${f_fmtTime(d.declaredAt)}（${d.declaredBy || '?'}）${d.reason ? ` · ${d.reason}` : ''} · 未答 ${d.unanswered}/${d.total}`;
     f_renderHoldProgress(d.unanswered, d.total);
     for (const ta of f_$('#holdQuestions').querySelectorAll('textarea[data-hold-grow]')) {
