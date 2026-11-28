@@ -16,6 +16,7 @@ import path from 'node:path';
 import { i_AtbError } from './core.mjs';
 import { i_DEV_BRANCH, i_resolveMainBranch } from './git-flow.mjs';
 import { i_docLangsOf, i_customDocsOf } from './publish-flow.mjs';
+import { i_scanLocalDeps, i_localDepsMessage } from './build-local-deps.mjs';
 
 const GIT_TIMEOUT_MS = 120_000;
 // 临时工作树根：优先系统临时目录；不可用（或挂载不允许执行 git）时回退项目内 .git/atb-tmp
@@ -483,6 +484,17 @@ function f_isReleaseDocCommit(files, docNames) {
   return files.every((f) => docNames.has(f));
 }
 
+// 私有：读目录内 package.json 并解析（REQ-20261116-003 合并结果树扫描用）。文件不存在或
+// JSON 解析失败返回 null——清单缺失按无本地依赖放行（非 Node 项目；清单合法性与 dist-tag
+// 口径不在此判定，与发布预检「无 package.json 如实放行」一致）。
+function f_manifestAt(dir) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
 // 受限写（隔离合并）：把版本所选条目的 commit 逐条 cherry-pick 重放入主分支（-x 保留原始
 // 提交溯源）。与旧 merge --no-ff 的关键差异：cherry-pick 只重放所选提交自身的变更，不把其
 // 未选祖先带入 main（共享 dev 上只选 B 不再夹带先前未选 A）。执行隔离：非主分支时在临时
@@ -496,9 +508,14 @@ function f_isReleaseDocCommit(files, docNames) {
 // REQ-20260926-002：条目与提交多对多——一个提交关联多个条目时按提交 hash 去重只执行一次
 //（不因多对多关系报混合提交错误），每个关联条目各记一行一致结果；冲突报错附冲突文件清单
 // 与该提交主题（可诊断：展示具体提交、文件和原因）。
+// REQ-20261116-003：全部提交重放成功后、清理工作树前，扫描合并结果树的 package.json——
+// 检出 file:/link: 本地依赖即整批拒绝（reset --hard 回退到合并前主分支头，main 引用零变动、
+// 无部分合入），全部提交记失败并附检出明细与替换指引（重试在 dev 替换为正式版本后重开）。
 export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = [], replays = [] } = {}) {
   const baseBranch = i_precheckMerge(root, items);
   const targetBranch = i_resolveMainBranch(root) || 'main';
+  // REQ-20261116-003：合并前主分支头——本地依赖拦截整批回退的基准（回退后 main 引用与合并前一致）
+  const mainHeadBefore = String(f_gitRaw(root, ['rev-parse', '--verify', `refs/heads/${targetBranch}`]).stdout || '').trim().toLowerCase();
   const knownReplays = new Map((Array.isArray(replays) ? replays : [])
     .filter((r) => r && r.original && r.replayed)
     .map((r) => [String(r.original).toLowerCase(), String(r.replayed).toLowerCase()]));
@@ -556,6 +573,25 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
         error: `隔离合并冲突（提交 ${commit.slice(0, 12)}${subject ? `「${subject.slice(0, 80)}」` : ''}${conflictFiles.length ? `；冲突文件：${conflictFiles.join('、')}` : ''}）：${(detail || '冲突').slice(0, 240)}`.slice(0, 400),
       });
       break; // 逐条推进：一条失败即中止，保留已成功条目供重试续传
+    }
+    // REQ-20261116-003：全部提交重放成功（无冲突中止行）后、清理工作树前，扫描合并结果树的
+    // package.json（隔离工作树即 main 的合并结果树；main 原本没有清单而重放引入时同样覆盖）。
+    // 检出 file:/link: 本地依赖 → 本次合并整批拒绝：reset --hard 回退到合并前主分支头（main
+    // 引用零变动、无部分合入），全部提交记失败并附检出明细与替换指引；重放证据一并作废
+    //（重放提交已随回退离开 main，重试按原始提交重新重放）。存在失败行（冲突中止）时跳过
+    // 扫描，保持冲突结果口径。inPlace 兜底（当前分支即主分支）就地回退，与该路径既有就地
+    // 合并口径一致。
+    if (![...outcome.values()].some((o) => o.ok === false)) {
+      const found = i_scanLocalDeps(f_manifestAt(cwd));
+      if (found.length) {
+        const guardError = i_localDepsMessage(found);
+        const reset = f_gitRaw(cwd, ['reset', '--hard', mainHeadBefore]);
+        if (reset.status !== 0) {
+          warnings.push(`本地依赖拦截后 ${targetBranch} 回退失败（${String(reset.stderr || reset.stdout || '').split('\n').filter(Boolean).slice(0, 2).join('；')}），main 引用可能已前进：请手工核对`.slice(0, 300));
+        }
+        for (const commit of uniqueCommits) outcome.set(commit, { ok: false, error: guardError });
+        replayRows.length = 0;
+      }
     }
   } finally {
     if (wt) {

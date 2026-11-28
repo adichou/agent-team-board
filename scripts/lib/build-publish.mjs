@@ -16,6 +16,7 @@ import { i_DOCS_FLOW_LABEL, i_evaluateDocsFlow, i_evaluateDocsState } from './pu
 import { i_createBetaAdapter } from './beta-flow.mjs';
 import { i_summaryMarksForVer } from './docs-summary-store.mjs';
 import { i_translateMarksForVer } from './docs-translate-store.mjs';
+import { i_scanLocalDeps, i_localDepsMessage } from './build-local-deps.mjs';
 const exec=promisify(execFile);
 const active=new Map();
 // git 一律经 lite-git 门面（默认原样本机 spawnSync，测试可 mock 换内存实现）；口径与 command
@@ -26,6 +27,15 @@ const f_git=(root,...args)=>{const r=liteChildProcess.spawnSync('git', args,{cwd
 // rev-parse refs/heads/main 报错路径不变。覆盖冻结 mainSha、文档合并核验与条目包含性核验。
 const f_mainBranchOf=(root)=>i_resolveMainBranch(root)||i_MAIN_BRANCH;
 const f_mainRef=(root)=>`refs/heads/${f_mainBranchOf(root)}`;
+// REQ-20261116-003 main 本地依赖预检：读 main 引用上的 package.json（经 lite-git 只读，不读
+// dev 工作区——dev 分支的 file:/link: 联调形态不受影响）。git show 失败（main 无清单，含非
+// Node 项目）返回 null，如实放行；读到内容按 JSON 解析，解析失败抛错（清单损坏按检查不
+// 通过，安全侧不静默放行）。存在性判定口径与 case-dev-changes.f_fileAt 一致（状态码判缺失）。
+function f_mainManifestOf(root){
+ const r=liteChildProcess.spawnSync('git',['show',`${f_mainRef(root)}:package.json`],{cwd:root,encoding:'utf8',timeout:60000});
+ if(r.status!==0)return null;
+ try{return JSON.parse(String(r.stdout||''));}catch(e){throw new i_AtbError(`main 分支 package.json 解析失败：${String(e.message||e).slice(0,200)}`);}
+}
 // REQ-20261127-003 npm 发布项目识别（SPEC-01）：项目根 package.json 配置 publishConfig.registry
 // 才启用 npm 发布；缺清单 / 未配置 / 读取失败一律按未配置处理——发布行为与现状完全一致（零回归）。
 const f_npmConfigOf=(root)=>{try{const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));const registry=String(pkg?.publishConfig?.registry||'').trim();return pkg.name&&registry?{name:String(pkg.name),version:String(pkg.version||''),registry}:null;}catch(e){console.warn(`npm 发布配置读取失败（按未配置处理）：${e.message}`);return null;}};
@@ -213,6 +223,17 @@ export async function i_precheck(dataDir,root,id,opts={}){
    // 按版本计划当前清单核验（运行冻结后补入的条目同样覆盖；版本记录缺失回退冻结快照）
    await f_assertItemsIncluded(root,v?.items?.length?v.items:run.frozen.items,await f_git(root,'rev-parse',f_mainRef(root)),v?.merge?.replays||run.frozen.replays||[]);
   });
+  // REQ-20261116-003：main 本地依赖检查（报警兜底）——读 main 引用上的清单并扫描四个依赖
+  // 分组的 file:/link: 本地依赖：无清单如实放行（非 Node 项目）；有检出列为不通过项（明细含
+  // 分组 / 包名 / 原始 spec 与替换指引），替换后可重新检查；检查只读，不写任何引用与文件。
+  try{
+   const manifest=f_mainManifestOf(root);
+   if(!manifest)checks.push({label:'main 本地依赖',ok:true,detail:'无 package.json（非 Node 项目），未检测清单依赖'});
+   else{
+    const found=i_scanLocalDeps(manifest);
+    checks.push(found.length?{label:'main 本地依赖',ok:false,detail:i_localDepsMessage(found)}:{label:'main 本地依赖',ok:true,detail:'main 清单四分组无 file:/link: 本地依赖'});
+   }
+  }catch(e){checks.push({label:'main 本地依赖',ok:false,detail:e.message});}
   if(releaseTarget==='app-store'){
    const adapter=opts.adapter||i_createBetaAdapter();
    await check('ASC 上架状态',()=>f_assertStorefrontLive(dataDir,run,adapter));
