@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>三个用例数统一口径 · 界面演示 · BUG-20261126-001</title>
+<style>
+/* 颜色与字体沿用本项目看板样式（scripts/web/style.css）的同一组取值，深色随系统外观切换。
+   可调值都放在 :root：--gen-ms 是演示里「生成报告」的模拟耗时，--motion 是状态切换的过渡时长。 */
+:root {
+  --bg: #f4f6f9;
+  --panel: #ffffff;
+  --text: #1b2434;
+  --muted: #66748c;
+  --border: #e2e7ef;
+  --primary: #2563eb;
+  --warn: #dc2626;
+  --ok-bg: #ecfdf5;
+  --ok-text: #047857;
+  --info-bg: #eff6ff;
+  --info-text: #1d4ed8;
+  --soft: rgba(127, 140, 170, 0.12);
+  --muted-ink: #5f6d85; /* 页面底色上的次级文字：比 --muted 略深，保证 4.5:1 对比 */
+  --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius: 10px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 18px;
+  --space-5: 24px;
+  --gen-ms: 900ms;
+  --motion: 160ms;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e131b;
+    --panel: #161d29;
+    --text: #e5eaf3;
+    --muted: #8b98ad;
+    --border: #263041;
+    --primary: #3b82f6;
+    --warn: #f87171;
+    --ok-bg: #052e1c;
+    --ok-text: #6ee7b7;
+    --info-bg: #0b1d3a;
+    --info-text: #93c5fd;
+    --soft: rgba(139, 152, 173, 0.14);
+    --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  padding: var(--space-5) 16px 96px;
+  font: 14px/1.55 var(--font);
+  color: var(--text);
+  background: var(--bg);
+}
+main { max-width: 880px; margin: 0 auto; }
+h1 { margin: var(--space-1) 0 var(--space-2); font-size: 24px; line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; }
+h2 { margin: 0; font-size: 17px; font-weight: 700; }
+p { margin: 0; }
+.eyebrow { color: var(--muted-ink); font-size: 12px; letter-spacing: 0.02em; }
+.lede { color: var(--muted-ink); max-width: 62ch; }
+main > section { margin-top: var(--space-4); }
+.caption { color: var(--muted-ink); font-size: 13px; font-weight: 600; letter-spacing: 0.02em; margin-bottom: var(--space-2); }
+
+/* 演示控制区（不属于产品界面） */
+.controls {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: var(--space-3) var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+}
+@media (min-width: 760px) {
+  body { padding-inline: var(--space-5); }
+  .controls { grid-template-columns: auto auto 1fr; align-items: start; }
+}
+.control { display: grid; gap: var(--space-2); justify-items: start; }
+.control > span { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: var(--space-1); }
+.control > span svg { width: 14px; height: 14px; flex: none; }
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.seg button {
+  appearance: none;
+  border: 0;
+  border-right: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+  transition: background-color var(--motion) ease-out, color var(--motion) ease-out;
+}
+.seg button:last-child { border-right: 0; }
+.seg button:hover { background: var(--soft); }
+.seg button[aria-pressed="true"] { background: var(--primary); color: #fff; }
+.seg button:focus-visible, .btn:focus-visible, .drawer-tab:focus-visible, .retry:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.check { display: flex; align-items: center; gap: var(--space-2); min-height: 34px; cursor: pointer; }
+.check input {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  flex: none;
+  border: 1.5px solid var(--muted);
+  border-radius: 6px;
+  background: var(--panel);
+  display: grid;
+  place-content: center;
+  cursor: pointer;
+  transition: background-color var(--motion) ease-out, border-color var(--motion) ease-out;
+}
+.check input::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  transform: scale(0);
+  transition: transform var(--motion) ease-out;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M3 8.5l3.2 3.2L13 4.5%27 fill=%27none%27 stroke=%27black%27 stroke-width=%272.2%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M3 8.5l3.2 3.2L13 4.5%27 fill=%27none%27 stroke=%27black%27 stroke-width=%272.2%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.check input:checked { background: var(--primary); border-color: var(--primary); color: #fff; }
+.check input:checked::before { transform: scale(1); }
+
+/* 三处数字对照 */
+.tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.tiles li {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+  display: grid;
+  gap: 2px;
+}
+.tiles .where { color: var(--muted); font-size: 12px; }
+.tiles .value { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tiles .value.pending { color: var(--muted); font-size: 14px; font-weight: 400; }
+.tiles .value.na { color: var(--warn); font-size: 14px; font-weight: 600; }
+.verdict { margin-top: var(--space-2); padding: var(--space-1) var(--space-3); border-radius: 8px; display: inline-block; }
+.verdict.bad { color: var(--warn); background: var(--panel); border: 1px solid var(--warn); }
+.verdict.good { color: var(--ok-text); background: var(--ok-bg); }
+.verdict.na { color: var(--info-text); background: var(--info-bg); }
+
+/* 条目详情示意（对应真实页面的详情抽屉） */
+.drawer {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+.drawer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.drawer-head .item-id { color: var(--muted); font-size: 12px; }
+.drawer-head .item-title { font-size: 15px; font-weight: 600; }
+.gen-time { margin-top: var(--space-2); color: var(--muted); font-size: 12px; min-height: 1.55em; }
+.btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  padding: var(--space-1) 10px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter var(--motion) ease-out, border-color var(--motion) ease-out;
+}
+.btn:hover { filter: brightness(1.04); border-color: var(--muted); }
+.btn.accent { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.drawer-tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-2); border-bottom: 1px solid var(--border); }
+.drawer-tab {
+  appearance: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  padding: var(--space-1) var(--space-2);
+  margin-bottom: -1px;
+  cursor: pointer;
+  transition: color var(--motion) ease-out, border-color var(--motion) ease-out;
+}
+.drawer-tab:hover { color: var(--text); }
+.drawer-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--primary); font-weight: 600; }
+.pane { padding-top: var(--space-3); }
+.pane[hidden] { display: none; }
+
+/* 测试用例页签：沿用 test-cases.md「用例统计」的说法 */
+.cases-doc h3 { margin: 0 0 var(--space-1); font-size: 12.5px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+.cases-doc p { margin-bottom: var(--space-2); }
+.case-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.case-list li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--border); }
+.case-list li:last-child { border-bottom: 0; }
+.case-list code { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+.case-list .st { flex: none; color: var(--ok-text); font-size: 12px; }
+.case-list .st.bad { color: var(--warn); }
+
+/* 测试报告页签：关键代码变更 + 测试用例覆盖率 */
+.report-block + .report-block { margin-top: var(--space-4); }
+.block-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: var(--space-2); }
+.report-list { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.report-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+.report-row:last-child { border-bottom: 0; }
+.report-row .muted { color: var(--muted); font-weight: 400; }
+.report-row .report-unknown { color: var(--warn); }
+.report-row > span { min-width: 0; }
+.detail { padding: var(--space-2) 12px var(--space-3); border-bottom: 1px solid var(--border); background: var(--bg); }
+.detail table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.detail th, .detail td { text-align: left; padding: 2px var(--space-2) 2px 0; vertical-align: top; }
+.detail th { color: var(--muted); font-weight: 600; }
+.detail td:last-child, .detail th:last-child { text-align: right; white-space: nowrap; padding-right: 0; }
+.detail code { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+.detail p { margin-top: var(--space-1); }
+.md h3 { margin: var(--space-3) 0 var(--space-1); font-size: 12.5px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+.md .stat-line { padding: var(--space-1) 0; }
+.md pre {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: var(--mono);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere; /* 先在空格处换行，超长的连续片段才从中间断开 */
+}
+.md code { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+.hint { color: var(--muted); }
+.state-box { padding: var(--space-3); border: 1px dashed var(--border); border-radius: var(--radius); display: grid; gap: var(--space-1); justify-items: start; }
+.state-box p:first-child { font-weight: 600; }
+.spinner { width: 14px; height: 14px; flex: none; border: 2px solid var(--soft); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite; }
+.loading-line { display: flex; align-items: center; gap: var(--space-2); }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 1.6s; }
+  .seg button, .btn, .drawer-tab, .check input, .check input::before { transition: none; }
+}
+.retry {
+  appearance: none;
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--warn);
+  font: inherit;
+  font-size: 12px;
+  padding: var(--space-1) 10px;
+  cursor: pointer;
+}
+
+/* 「怎么看」说明：随版本、登记情况与生成状态变化 */
+.note { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-2) var(--space-3); background: var(--info-bg); color: var(--info-text); }
+.note strong { font-weight: 600; }
+
+/* 轻提示：容器先于内容存在，供读屏播报 */
+.toast-region { position: fixed; left: 0; right: 0; bottom: var(--space-4); display: grid; justify-items: center; pointer-events: none; padding: 0 var(--space-3); }
+.toast {
+  pointer-events: auto;
+  max-width: 680px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  padding: var(--space-2) var(--space-3);
+  font-size: 13px;
+}
+.toast.err { background: var(--warn); border-color: var(--warn); color: #fff; }
+@media (prefers-color-scheme: dark) {
+  .toast.err { color: var(--bg); }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">BUG-20261126-001 · 界面演示 · 演示数据</p>
+    <h1>同一条目里的三个「用例数」</h1>
+    <p class="lede">登记了几个用例、覆盖率报告跑出几个用例、检视报告算出几个用例，本该是同一批用例。修复前三个数字各算各的；修复后都按「test-cases.md 里登记、且能解析到的用例」计数。数字取自 REQ-20261116-001 在 2026-11-28 已落盘的报告，界面为示意。</p>
+  </header>
+
+  <section class="controls" aria-label="演示控制">
+    <div class="control">
+      <span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h6.4M12.4 4.5H14M2 11.5h1.6M7.6 11.5H14"/><circle cx="10.4" cy="4.5" r="1.8"/><circle cx="5.6" cy="11.5" r="1.8"/></svg>版本</span>
+      <div class="seg" id="mode" role="group" aria-label="版本">
+        <button type="button" data-mode="before" aria-pressed="true">修复前</button>
+        <button type="button" data-mode="after" aria-pressed="false">修复后</button>
+      </div>
+    </div>
+    <div class="control">
+      <span>test-cases.md 的登记情况</span>
+      <div class="seg" id="scene" role="group" aria-label="登记情况">
+        <button type="button" data-scene="full" aria-pressed="true">登记完整（4 个引用）</button>
+        <button type="button" data-scene="invalid" aria-pressed="false">含失效引用</button>
+        <button type="button" data-scene="none" aria-pressed="false">无登记引用</button>
+      </div>
+    </div>
+    <div class="control">
+      <span>故障模拟</span>
+      <label class="check"><input type="checkbox" id="failNext">下一次点「代码检视」时模拟生成失败</label>
+      <button type="button" class="btn" id="reset">回到「未生成」</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="tiles-title">
+    <h2 class="caption" id="tiles-title">三处数字对照</h2>
+    <ul class="tiles" id="tiles"></ul>
+    <p class="verdict" id="verdict"></p>
+  </section>
+
+  <section class="drawer" aria-label="条目详情（示意）">
+    <header class="drawer-head">
+      <div>
+        <p class="item-id">REQ-20261116-001 · 待确认（演示条目）</p>
+        <p class="item-title">标准目录安装后 atb 命令可用，用法不再宣传自研安装器</p>
+      </div>
+      <button type="button" class="btn accent" id="gen" title="代码检视（生成评审报告：用例统计 + 覆盖率 + 代码变更）">代码检视</button>
+    </header>
+    <p class="gen-time" id="genTime"></p>
+    <div class="drawer-tabs" role="tablist" aria-label="条目文档页签">
+      <button type="button" class="drawer-tab" id="tab-cases" role="tab" aria-selected="false" aria-controls="pane-cases" tabindex="-1">测试用例</button>
+      <button type="button" class="drawer-tab" id="tab-report" role="tab" aria-selected="true" aria-controls="pane-report">测试报告</button>
+    </div>
+    <div class="pane cases-doc" id="pane-cases" role="tabpanel" aria-labelledby="tab-cases" hidden></div>
+    <div class="pane" id="pane-report" role="tabpanel" aria-labelledby="tab-report">
+      <section class="report-block" aria-labelledby="changes-title">
+        <div class="block-head"><h2 id="changes-title">关键代码变更</h2></div>
+        <div class="report-list" id="changes"></div>
+      </section>
+      <section class="report-block" aria-labelledby="coverage-title">
+        <div class="block-head">
+          <h2 id="coverage-title">测试用例覆盖率</h2>
+          <button type="button" class="btn" id="copy">复制</button>
+        </div>
+        <div class="md" id="coverage"></div>
+      </section>
+    </div>
+  </section>
+
+  <section class="note" id="note" aria-live="polite"></section>
+</main>
+<div class="toast-region" id="toasts" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // 演示数据：取自 REQ-20261116-001 在 2026-11-28 的已落盘报告（登记 4 / 覆盖率报告 20 / 检视报告 22）。
+  var FILES = [
+    { path: 'scripts/tests/bin/commands/cli-bin-req-20261116-001.test.mjs', total: 6, registered: 3, note: 'SC-CLIBIN-02 / 03 / 04 已登记；另 3 例是本单的绿灯用例，未登记' },
+    { path: 'scripts/tests/ui/commands/commands.test.mjs', total: 14, registered: 1, note: 'SC-CMD-09 已登记；另 13 例属于其他条目' },
+    { path: 'scripts/tests/config/package.test.mjs', total: 2, registered: 0, note: '关联提交改过的护栏用例，不属于本单登记' }
+  ];
+  var CMD09 = 'test_SC_CMD_09_终端命令禁用与serve影响提示';
+  var CASES = {
+    full: { refs: 4, resolvable: 4, list: [
+      { id: 'SC-CLIBIN-02', method: 'test_SC_CLIBIN_02_用法不再宣传自研安装器并给出npm_install_g指引' },
+      { id: 'SC-CLIBIN-03', method: 'test_SC_CLIBIN_03_旧安装入口零副作用并给迁移指引' },
+      { id: 'SC-CLIBIN-04', method: 'test_SC_CLIBIN_04_卸载与状态旧入口同样退役且不碰无关文件' },
+      { id: 'SC-CMD-09', method: CMD09 }
+    ], invalid: [] },
+    invalid: { refs: 4, resolvable: 3, list: [
+      { id: 'SC-CLIBIN-02', method: 'test_SC_CLIBIN_02_用法不再宣传自研安装器并给出npm_install_g指引' },
+      { id: 'SC-CLIBIN-03', method: 'test_SC_CLIBIN_03_旧安装入口零副作用并给迁移指引' },
+      { id: 'SC-CLIBIN-04', method: 'test_SC_CLIBIN_04_卸载与状态旧入口同样退役且不碰无关文件' }
+    ], invalid: [{ path: 'scripts/tests/ui/commands/commands.test.mjs', method: CMD09, reason: '未找到方法：' + CMD09 }] },
+    none: { refs: 0, resolvable: 0, list: [], invalid: [] }
+  };
+  var BEFORE = { coverageTotal: 20, reviewTotal: 22 };
+  var UNCOVERED = '# file            | uncovered lines\n#                 | -------------------------------------------------------------------\n# scripts/atb.mjs | 392-396 406-413 415-416 422-444 514-522 547 558-563 682-684 744 1189 2043 2201-2202';
+  var STDERR = '(node:99219) Warning: Using the inspector with --test forces running at a concurrency of 1. Use the inspectPort option to run with concurrency\n(Use `node --trace-warnings ...` to show where the warning was created)\n(node:99219) ExperimentalWarning: glob is an experimental feature and might change at any time';
+  var TEXT = {
+    tooltipBefore: '用例总数：本条目关联测试内现存的全部用例（含 AI 开发未改的用例）；不是全项目用例数，也不是文件数',
+    tooltipAfter: '用例总数：test-cases.md 登记引用解析到的现存用例（失效或未登记的引用不计入）；不是全项目用例数，也不是文件数',
+    tooltipNone: 'test-cases.md（或 testcase.md）里没有 code-ref-js 登记引用，无法确定本条目登记了哪些用例',
+    tooltipChanges: '相对 AI 开发开始时的新增 / 修改 / 删除用例；修改 = 标题未变而实现有改',
+    caliber: '统计口径：按 test-cases.md 登记引用逐用例统计（未登记的用例不计入），与检视报告的用例总数同一口径。',
+    noRefError: 'test-cases.md 中没有 code-ref-js 引用，无法确定覆盖率运行范围',
+    failCause: '测试命令未能启动（演示里模拟的原因）。',
+    emptyCoverage: '点击基本信息「代码检视」按钮生成：运行测试用例页签引用的测试文件并生成覆盖率报告'
+  };
+
+  var state = { mode: 'before', scene: 'full', report: 'ready', detailOpen: false };
+  var genTimer = null;
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+  };
+  var span = function (cls, title, text) {
+    return '<span' + (cls ? ' class="' + cls + '"' : '') + ' title="' + esc(title) + '">' + esc(text) + '</span>';
+  };
+  var data = function () { return CASES[state.scene]; };
+  var after = function () { return state.mode === 'after'; };
+  var scopeTotal = function () { return after() ? (state.scene === 'none' ? null : data().resolvable) : BEFORE.reviewTotal; };
+  var coverageTotal = function () { return after() ? data().resolvable : BEFORE.coverageTotal; };
+  var coverageRefused = function () { return state.scene === 'none'; };
+  var scopeSum = function () { return FILES.reduce(function (n, f) { return n + f.total; }, 0); };
+
+  // 轻提示：容器常驻；鼠标悬停或键盘聚焦时暂停自动消失。
+  function toast(text, isError) {
+    var region = $('toasts');
+    region.innerHTML = '';
+    var node = document.createElement('div');
+    node.className = 'toast' + (isError ? ' err' : '');
+    node.setAttribute('role', isError ? 'alert' : 'status');
+    node.tabIndex = 0;
+    node.textContent = text;
+    region.appendChild(node);
+    var left = 6000;
+    var last = Date.now();
+    var ticker = setInterval(function () {
+      var now = Date.now();
+      if (node.dataset.hold !== '1') left -= now - last;
+      last = now;
+      if (left <= 0) { clearInterval(ticker); if (node.parentNode) node.parentNode.removeChild(node); }
+    }, 200);
+    var hold = function (on) { node.dataset.hold = on ? '1' : '0'; };
+    node.addEventListener('mouseenter', function () { hold(true); });
+    node.addEventListener('mouseleave', function () { hold(false); });
+    node.addEventListener('focus', function () { hold(true); });
+    node.addEventListener('blur', function () { hold(false); });
+  }
+
+  function tabTo(name) {
+    var cases = name === 'cases';
+    $('tab-cases').setAttribute('aria-selected', String(cases));
+    $('tab-cases').tabIndex = cases ? 0 : -1;
+    $('tab-report').setAttribute('aria-selected', String(!cases));
+    $('tab-report').tabIndex = cases ? -1 : 0;
+    $('pane-cases').hidden = !cases;
+    $('pane-report').hidden = cases;
+  }
+
+  function renderCases() {
+    var d = data();
+    var html = '<h3>用例统计</h3>';
+    if (state.scene === 'none') {
+      html += '<p>本条目的用例文档里没有 code-ref-js 登记引用：页签上没有可运行的登记用例，系统也读不出「登记了几个」。</p>';
+    } else {
+      html += '<p>登记 ' + d.refs + ' 个用例（test-cases.md 里带 code-ref-js 引用的用例）。</p><ul class="case-list">';
+      d.list.forEach(function (c) {
+        html += '<li><span><strong>' + esc(c.id) + '</strong> <code>' + esc(c.method) + '</code></span><span class="st">可运行</span></li>';
+      });
+      d.invalid.forEach(function (ref) {
+        html += '<li><span><strong>登记引用</strong> <code>' + esc(ref.method) + '</code></span><span class="st bad">无法解析</span></li>';
+      });
+      html += '</ul>';
+    }
+    $('pane-cases').innerHTML = html;
+  }
+
+  function renderChanges() {
+    var rows = '';
+    var d = data();
+    if (state.report === 'ready') {
+      var total = scopeTotal();
+      var scope = total === null
+        ? span('report-unknown', TEXT.tooltipNone, ' · 用例总数：无法统计（无登记引用）')
+        : span('muted', after() ? TEXT.tooltipAfter : TEXT.tooltipBefore, ' · 用例总数 ' + total);
+      if (after() && d.invalid.length) {
+        var names = d.invalid.map(function (ref) { return ref.method; }).join('、');
+        var detailTitle = d.invalid.map(function (ref) { return ref.path + ' 的 ' + ref.method + '（' + ref.reason + '）'; }).join('\n');
+        scope += span('report-unknown', detailTitle, ' · ' + d.invalid.length + ' 个登记引用无法解析：' + names);
+      }
+      scope += span('', TEXT.tooltipChanges, ' · AI 开发后变更：新增 0 · 修改 0 · 删除 0');
+      rows = '<div class="report-row"><span>配置变更 <span class="muted">· 新增 0 · 修改 0 · 删除 0</span></span></div>'
+        + '<div class="report-row"><span>测试用例变更 <span class="muted">· 新增 0 · 修改 0 · 删除 0（按文件）</span>' + scope + '</span>'
+        + '<button type="button" class="btn toggle-detail" aria-expanded="' + String(state.detailOpen) + '">' + (state.detailOpen ? '收起明细' : '详情') + '</button></div>';
+      if (state.detailOpen) {
+        rows += '<div class="detail"><table><thead><tr><th scope="col">测试文件</th><th scope="col">说明</th><th scope="col">现存用例</th></tr></thead><tbody>';
+        FILES.forEach(function (f) {
+          rows += '<tr><td><code>' + esc(f.path) + '</code></td><td>' + esc(f.note) + '</td><td>' + f.total + '</td></tr>';
+        });
+        rows += '</tbody></table>';
+        if (after()) {
+          d.invalid.forEach(function (ref) {
+            rows += '<p>无法解析的登记引用：<code>' + esc(ref.path) + '</code> 的 ' + esc(ref.method) + '（' + esc(ref.reason) + '），不计入用例总数</p>';
+          });
+          rows += '<p>用例总数只计登记引用解析到的用例：' + (total === null ? '当前没有登记引用，无法统计。' : total + ' 个；文件里其余 ' + (scopeSum() - total) + ' 个现存用例不属于本条目的登记，不计。') + '</p>';
+        } else {
+          rows += '<p>修复前的口径：把关联范围内全部现存用例都算进来，共 ' + scopeSum() + ' 个。</p>';
+        }
+        rows += '</div>';
+      }
+      rows += '<div class="report-row"><span>公开接口变更 <span class="muted">· 新增 0 · 修改 0 · 删除 0</span></span></div>';
+    } else if (state.report === 'loading') {
+      rows = '<div class="report-row"><span class="loading-line"><span class="spinner" aria-hidden="true"></span>正在生成检视报告…</span></div>';
+    } else if (state.report === 'failed') {
+      rows = '<div class="report-row"><span>检视报告生成失败：' + esc(TEXT.failCause) + '</span><button type="button" class="retry">重试</button></div>';
+    } else {
+      rows = '<div class="report-row"><span class="hint">尚未生成检视报告。点右上角「代码检视」生成。</span></div>';
+    }
+    $('changes').innerHTML = rows;
+  }
+
+  function renderCoverage() {
+    var d = data();
+    var html = '';
+    if (state.report === 'loading') {
+      html = '<div class="state-box"><p class="loading-line"><span class="spinner" aria-hidden="true"></span>正在运行登记用例所在的测试文件并统计覆盖率…</p><p class="hint">完成后自动切到「测试报告」页签。</p></div>';
+    } else if (state.report === 'failed') {
+      html = '<div class="state-box"><p>覆盖率生成失败：' + esc(TEXT.failCause) + '</p><p class="hint">可以重新点「代码检视」，或点下面的「重试」。</p><button type="button" class="retry">重试</button></div>';
+    } else if (state.report !== 'ready' || coverageRefused()) {
+      html = '<div class="state-box"><p>尚未生成覆盖率报告</p><p class="hint">' + esc(TEXT.emptyCoverage) + '</p></div>';
+    } else {
+      var total = coverageTotal();
+      if (after()) html += '<p>' + esc(TEXT.caliber) + '</p>';
+      html += '<p class="stat-line">用例总数 ' + total + ' · 通过 ' + total + ' · 失败 0' + (after() ? '' : ' · 取消 0 · 跳过 0') + '</p>';
+      if (after()) {
+        d.invalid.forEach(function (ref) {
+          html += '<p>无法解析的登记引用：<code>' + esc(ref.path) + '</code> 的 ' + esc(ref.method) + '（' + esc(ref.reason) + '）——不计入用例统计。</p>';
+        });
+      }
+      html += '<h3>覆盖率</h3><p class="stat-line">本单新增行覆盖：176/238（73.95%）</p><pre>' + esc(UNCOVERED) + '</pre>';
+      html += '<h3>标准错误输出</h3><pre>' + esc(STDERR) + '</pre>';
+    }
+    $('coverage').innerHTML = html;
+  }
+
+  function renderTiles() {
+    var d = data();
+    var ready = state.report === 'ready';
+    var registeredLabel = after() ? '测试用例页签 · 登记（可解析的登记引用）' : '测试用例页签 · 登记（文首人写的数字）';
+    var registered = after() ? d.resolvable + ' 个' + (d.invalid.length ? '（另有 ' + d.invalid.length + ' 个引用失效）' : '') : d.refs + ' 个';
+    var cov = ready && !coverageRefused() ? coverageTotal() : null;
+    var rev = ready ? scopeTotal() : null;
+    var tiles = [
+      { where: registeredLabel, value: registered, kind: '' },
+      { where: '测试用例覆盖率 · 用例总数', value: cov === null ? '未生成' : String(cov), kind: cov === null ? 'pending' : '' },
+      { where: '测试用例变更 · 用例总数', value: rev === null ? (ready ? '无法统计' : '未生成') : String(rev), kind: rev === null ? (ready ? 'na' : 'pending') : '' }
+    ];
+    $('tiles').innerHTML = tiles.map(function (t) {
+      return '<li><span class="where">' + esc(t.where) + '</span><span class="value ' + t.kind + '">' + esc(t.value) + '</span></li>';
+    }).join('');
+    var verdict = $('verdict');
+    var text = '';
+    var kind = 'na';
+    if (!ready) {
+      text = state.report === 'loading' ? '报告生成中，三处数字还没就位。' : state.report === 'failed' ? '生成失败：重试成功后才会显示数字。' : '检视与覆盖率报告还没生成：点「代码检视」。';
+    } else if (coverageRefused()) {
+      kind = after() ? 'na' : 'bad';
+      text = after()
+        ? '没有登记引用，用例总数无法统计：如实说明原因，不拿其他口径的数字凑数。'
+        : '缺陷现象：没有登记，检视报告却出示「用例总数 ' + BEFORE.reviewTotal + '」（关联范围内的现存用例）。';
+    } else if (after() && cov !== null && rev !== null && cov === rev) {
+      kind = 'good';
+      text = after() && d.invalid.length
+        ? '登记 ' + d.refs + ' 个引用里有 ' + d.invalid.length + ' 个无法解析：两份报告都只计可解析的 ' + rev + ' 个，并在页面注明失效引用。'
+        : '三处一致：都是 ' + rev + '。';
+    } else {
+      kind = 'bad';
+      text = '三处不一致：登记 ' + d.refs + ' 个，覆盖率 ' + cov + '，检视 ' + rev + '。';
+    }
+    verdict.className = 'verdict ' + kind;
+    verdict.textContent = text;
+  }
+
+  function renderNote() {
+    var html = '';
+    if (state.report === 'loading') {
+      html = '<strong>生成中：</strong>按钮变成「检视中…」并禁用，避免重复点击；完成后自动切到「测试报告」。';
+    } else if (state.report === 'failed') {
+      html = '<strong>生成失败：</strong>说明原因，两个区块各给一个「重试」入口；也可以直接再点「代码检视」。';
+    } else if (state.report !== 'ready') {
+      html = '<strong>还没生成：</strong>点右上角「代码检视」生成检视与覆盖率报告；勾选「模拟生成失败」可以看失败与重试。';
+    } else if (!after()) {
+      html = '<strong>缺陷现象：</strong>登记的是 ' + data().refs + ' 个用例，覆盖率报告却显示 ' + BEFORE.coverageTotal + '（引用到的测试文件整份运行后的汇总，含其他条目的用例），检视报告显示 ' + BEFORE.reviewTotal + '（关联范围内全部现存用例）。三个数字各算各的。点「详情」可以看这些数字从哪些文件来。';
+    } else if (state.scene === 'none') {
+      html = '<strong>修复后 · 无登记引用：</strong>不出示任何用例总数数字，在原位置说明「无法统计（无登记引用）」；覆盖率报告照旧拒绝生成，并用轻提示说明原因。';
+    } else if (state.scene === 'invalid') {
+      html = '<strong>修复后 · 含失效引用：</strong>失效的登记引用不计入总数，页面在原位置注明个数与方法名，不静默丢弃；把鼠标停在红色文字上可以看逐条原因。';
+    } else {
+      html = '<strong>修复后：</strong>三处都按「test-cases.md 里登记、且能解析到的用例」计数，都是 ' + coverageTotal() + '。把鼠标停在「用例总数」上可以看口径说明。';
+    }
+    $('note').innerHTML = html;
+  }
+
+  function stamp(d) {
+    var p = function (n) { return String(n).padStart(2, '0'); };
+    return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  function render() {
+    document.querySelectorAll('#mode button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)); });
+    document.querySelectorAll('#scene button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.scene === state.scene)); });
+    var loading = state.report === 'loading';
+    $('gen').disabled = loading;
+    $('gen').textContent = loading ? '检视中…' : '代码检视';
+    renderCases();
+    renderChanges();
+    renderCoverage();
+    renderTiles();
+    renderNote();
+  }
+
+  function generate() {
+    if (state.report === 'loading') return;
+    var fail = $('failNext').checked;
+    $('failNext').checked = false;
+    state.report = 'loading';
+    render();
+    var ms = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gen-ms')) || 900;
+    genTimer = setTimeout(function () {
+      genTimer = null;
+      state.detailOpen = false;
+      state.report = fail ? 'failed' : 'ready';
+      render();
+      tabTo('report');
+      if (fail) toast('生成失败：' + TEXT.failCause + '可以重新点「代码检视」。', true);
+      else if (coverageRefused()) toast('覆盖率生成失败：' + TEXT.noRefError, true);
+      if (!fail) $('genTime').textContent = '检视报告生成时间：' + stamp(new Date());
+    }, ms);
+  }
+
+  $('gen').addEventListener('click', generate);
+  $('reset').addEventListener('click', function () {
+    if (genTimer) { clearTimeout(genTimer); genTimer = null; }
+    state.report = 'idle';
+    state.detailOpen = false;
+    $('genTime').textContent = '';
+    render();
+  });
+  $('mode').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-mode]');
+    if (!btn) return;
+    state.mode = btn.dataset.mode;
+    render();
+  });
+  $('scene').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-scene]');
+    if (!btn) return;
+    state.scene = btn.dataset.scene;
+    state.detailOpen = false;
+    render();
+  });
+  [['tab-cases', 'cases'], ['tab-report', 'report']].forEach(function (pair) {
+    $(pair[0]).addEventListener('click', function () { tabTo(pair[1]); });
+    $(pair[0]).addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      var next = pair[1] === 'cases' ? 'tab-report' : 'tab-cases';
+      tabTo(next === 'tab-cases' ? 'cases' : 'report');
+      $(next).focus();
+    });
+  });
+  $('changes').addEventListener('click', function (e) {
+    if (e.target.closest('.toggle-detail')) { state.detailOpen = !state.detailOpen; renderChanges(); return; }
+    if (e.target.closest('.retry')) generate();
+  });
+  $('coverage').addEventListener('click', function (e) {
+    if (e.target.closest('.retry')) generate();
+  });
+  $('copy').addEventListener('click', function () {
+    var done = function (ok) { toast(ok ? '已复制覆盖率区块的文字。' : '复制失败：当前浏览器不允许访问剪贴板，请手动选中文字复制。', !ok); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText($('coverage').innerText).then(function () { done(true); }, function () { done(false); });
+    } else {
+      done(false);
+    }
+  });
+
+  // 初始：直接展示「修复前 · 登记完整」的已生成状态，打开就能看到缺陷现象。
+  $('genTime').textContent = '检视报告生成时间：' + stamp(new Date());
+  render();
+})();
+</script>
+</body>
+</html>
