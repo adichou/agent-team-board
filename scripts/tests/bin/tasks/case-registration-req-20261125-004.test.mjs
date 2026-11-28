@@ -16,9 +16,11 @@ import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
-const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-case-registration-')));
-fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), `${f_ROOT}/node_modules`, 'dir');
-after(() => { fs.t_unmock(); fs.rmSync(f_ROOT, { recursive: true, force: true }); });
+const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-case-registration-')));
+const f_ROOT = path.join(f_TEMP, 'project');
+// Node 的真实依赖解析同时服务内存项目和与其同级的条目工作区。
+fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), path.join(f_TEMP, 'node_modules'), 'dir');
+after(() => { fs.t_unmock(); fs.rmSync(f_TEMP, { recursive: true, force: true }); });
 const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_ID = 'REQ-20261008-001';
 const f_DOC = `${f_BOARD}/data/requirements/${f_ID}`;
@@ -28,6 +30,7 @@ const f_BASELINE = `${f_BOARD}/runtime/dispatch/baseline/items/${f_ID}.json`;
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_FILE = 'scripts/tests/bin/tasks/sample.test.mjs';
 const f_EXTRA_FILE = 'scripts/tests/bin/tasks/extra.test.mjs';
+const f_OTHER_FILE = 'scripts/tests/bin/tasks/extra-req-20261008-099.test.mjs';
 const f_ITEM_FILE = 'scripts/tests/bin/tasks/sample-req-20261008-001.test.mjs';
 
 // 样本测试文件的导入区：每个样本用例经真实 CLI 帮助命令取得退出码后断言。
@@ -66,11 +69,15 @@ test('${title}', async function ${name}(t) {
 `;
 }
 
-// 私有：外部 Node 测试运行器的输出是环境输入——按名称模式逐个给出样本用例的结果：期望退出码为 1 的用例是断言失败，其余通过。
-function f_runnerOutput(argv) {
+// 私有：外部 Node 测试运行器的输出是环境输入——按名称模式逐个给出样本用例的结果。两个消费方：
+// 完善回执的红灯核验（异步 spawn，options 无 timeout）按用例文档口径回答——期望退出码为 1 的用例
+// 报断言失败（红灯输入），其余通过；收口合回验证（spawnSync，options 带 timeout）在开发完成阶段
+// 重跑条目已登记的用例，此时样本用例应已实现为绿灯，全部回答通过。
+function f_runnerOutput(argv, options = {}) {
   const at = argv.indexOf('--test-name-pattern');
   const names = at === -1 ? [] : argv[at + 1].replace(/^\^\(\?:/, '').replace(/\)\$$/, '').split('|').filter(Boolean);
-  const red = new Set([f_ANALYSIS_CASE.title, f_DEV_CASE.title, f_DEV_CASE_FIRST.title, f_DEV_CASE_SECOND.title, f_NEW_FILE_CASE.title, f_REREFINE_CASE.title, f_PLAIN_TEXT_CASE.title, f_LEGACY_CASE.title]);
+  const red = Number(options.timeout) > 0 ? new Set()
+    : new Set([f_ANALYSIS_CASE.title, f_DEV_CASE.title, f_DEV_CASE_FIRST.title, f_DEV_CASE_SECOND.title, f_NEW_FILE_CASE.title, f_REREFINE_CASE.title, f_PLAIN_TEXT_CASE.title, f_LEGACY_CASE.title]);
   const rows = names.map((name, index) => (red.has(name)
     ? `not ok ${index + 1} - ${name}\n  ---\n  code: 'ERR_ASSERTION'\n  ...\n`
     : `ok ${index + 1} - ${name}\n`));
@@ -80,16 +87,20 @@ function f_runnerOutput(argv) {
 
 // 私有：外部命令边界。Node 测试运行器的输出按样本用例给出；ESLint 用仓库真实配置和官方 Linter 检查目标文件；其余调用回落内置实现。
 function f_boundaryCommand(call) {
-  if (call.argv.includes('--test')) return f_runnerOutput(call.argv);
-  if (!call.argv[0]?.includes('eslint') || call.options.cwd !== f_ROOT) return undefined;
+  if (call.argv.includes('--test')) return f_runnerOutput(call.argv, call.options);
+  if (!call.argv[0]?.includes('eslint')) return undefined;
+  const cwd = call.options.cwd;
   const files = call.argv.filter(arg => arg.endsWith('.mjs') && !arg.includes('eslint'));
   const results = files.map(file => {
-    const filename = path.resolve(f_ROOT, file);
-    const messages = new Linter({ cwd: f_ROOT }).verify(fs.readFileSync(filename, 'utf8'), createConfig(), { filename });
+    const filename = path.resolve(cwd, file);
+    const messages = new Linter({ cwd }).verify(fs.readFileSync(filename, 'utf8'), createConfig(), { filename });
     return { filePath: filename, messages, errorCount: messages.filter(m => m.severity === 2).length, warningCount: messages.filter(m => m.severity === 1).length };
   });
   return { status: results.some(r => r.errorCount || r.warningCount) ? 1 : 0, stdout: JSON.stringify(results), stderr: '' };
 }
+// 私有：账本里的 ESLint 调用——完善回执的核验器用 node 启动 ESLint 命令行入口（…/eslint/bin/eslint.js）。
+// 只认这个入口：世界装配建立基线提交时的 git add（参数含 eslint.config.mjs）不是 lint 调用。
+const f_lintCalls = (calls) => calls.filter(call => call.command === 'node' && call.args.some(arg => arg.endsWith(path.join('eslint', 'bin', 'eslint.js'))));
 
 const f_ref = (method, file = f_FILE) => '```code-ref-js\n' + JSON.stringify({ path: file, method }) + '\n```';
 // REQ-20261125-005：认领后本单的改动只写在该条目的独立工作区里，收口时合回 dev；工作区路径取自 atb show --json。
@@ -111,10 +122,22 @@ function f_world(t, { status = 'planned', history = f_PLANNED_HISTORY, litenvi =
   liteProcess.t_mock({ cwd: f_ROOT });
   t.after(() => { mgr.command('git').t_onRun(null); mgr.command('node').t_onRun(null); child.t_unmock(); liteProcess.t_unmock(); fs.t_unmock(); });
   mgr.command('node').t_onRun(f_boundaryCommand);
+  // 样例世界的 npm 边界：收口合回验证（worktree-verification）按项目清单的 lint 入口执行
+  // 「npm run lint」，样例项目照常通过；其余 npm 调用一律失败，未被装配的命令不得静默通过。
+  mgr.t_defineUserCommand('npm', {
+    i_runSync(argv) {
+      if (argv[0] === 'run' && argv[1] === 'lint') return { status: 0, stdout: '', stderr: '' };
+      return { status: 1, stdout: '', stderr: '样例世界只装配了 npm run lint\n' };
+    },
+  });
   for (const dir of ['data/requirements', 'data/bugs', 'runtime/status', 'runtime/.locks', 'runtime/tasks']) fs.mkdirSync(`${f_BOARD}/${dir}`, { recursive: true });
   fs.mkdirSync(f_DOC, { recursive: true });
   fs.mkdirSync(`${f_ROOT}/hooks`, { recursive: true });
+  for (const name of ['hooks.json', 'codex.json']) {
+    fs.copyFileSync(`${f_REPOSITORY}hooks/${name}`, `${f_ROOT}/hooks/${name}`);
+  }
   fs.mkdirSync(`${f_ROOT}/scripts/tests/bin/tasks`, { recursive: true });
+  fs.copyFileSync(`${f_REPOSITORY}scripts/state-guard.mjs`, `${f_ROOT}/scripts/state-guard.mjs`);
   // 样例清单：litenvi 变体的依赖等字段取自仓库清单；两个变体的命令入口都声明样例自己的桩入口 scripts/atb.mjs。
   fs.writeFileSync(`${f_ROOT}/package.json`, litenvi
     ? JSON.stringify({ ...JSON.parse(fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8')), bin: { atb: 'scripts/atb.mjs' } }, null, 2) + '\n'
@@ -129,13 +152,22 @@ function f_world(t, { status = 'planned', history = f_PLANNED_HISTORY, litenvi =
   const git = i_gitFace(f_ROOT);
   git.i_run(['init', '-b', 'dev']);
   fs.writeFileSync(`${f_ROOT}/.gitignore`, 'agent-team-board/runtime/\nnode_modules/\n');
-  git.i_run(['add', '--', '.gitignore', 'package.json', 'eslint.config.mjs', 'scripts/atb.mjs', 'agent-team-board/data', ...Object.keys(tests)]);
+  git.i_run(['add', '--', '.gitignore', 'package.json', 'eslint.config.mjs', 'hooks', 'scripts/atb.mjs', 'scripts/state-guard.mjs', 'agent-team-board/data', ...Object.keys(tests)]);
   git.i_run(['commit', '-m', 'chore: 测试基线']);
   return { agent: i_createMockAgent({ projectRoot: f_ROOT }), git };
 }
 
 // 私有：读回条目状态文件的原文（用于比对上报前后是否被改写）。
 function f_statusText() { return fs.readFileSync(f_STATUS, 'utf8'); }
+
+// 私有：该条目在完善运行账本里的全部记录，按创建时间升序——用于核对前置（在途被终止、出局）与落盘事实。
+function f_itemRuns() {
+  const dir = `${f_BOARD}/runtime/refine/runs`;
+  return fs.readdirSync(dir)
+    .map(name => JSON.parse(fs.readFileSync(`${dir}/${name}/run.json`, 'utf8')))
+    .filter(run => run.itemId === f_ID)
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || String(a.runId).localeCompare(String(b.runId)));
+}
 
 /**
  * 场景：SC-01 开发新增用例未登记时上报被拦下，补登记后重新上报成功，从 Agent CLI 上报。
@@ -154,7 +186,8 @@ test('SC-01 开发新增用例未登记时上报被拦下，补登记后重新�
   f_appendCase(worktree.path, f_FILE, f_DEV_CASE);
   const statusBefore = f_statusText();
   const commitsBefore = git.i_log().length;
-  assert.equal(fs.existsSync(`${f_DOC}/test-report.md`), false, '基线：上报前条目没有测试报告');
+  assert.equal(fs.existsSync(`${f_DOC}/test-report.md`), false, '基线：上报前看板目录没有测试报告');
+  assert.equal(fs.existsSync(`${f_worktreeDoc(worktree.path)}/test-report.md`), false, '基线：上报前工作区没有测试报告');
   assert.equal(fs.existsSync(f_LOCK), true, '基线：认领后持有认领锁');
   assert.equal(JSON.parse(statusBefore).status, 'in-progress', '基线：认领后条目处于开发中');
   const blocked = await agent.run(['report', f_ID, '--summary', '开发完成']);
@@ -168,7 +201,8 @@ test('SC-01 开发新增用例未登记时上报被拦下，补登记后重新�
   assert.match(blocked.err + blocked.out, /code-ref-js/, '失败反馈应说明用引用块登记');
 
   // 预期 2：拦下不产生上报副作用——不写报告、不改状态、不释放认领锁、不提交。
-  assert.equal(fs.existsSync(`${f_DOC}/test-report.md`), false, '被拦下时不得写入测试报告');
+  assert.equal(fs.existsSync(`${f_DOC}/test-report.md`), false, '被拦下时不得在看板目录写报告');
+  assert.equal(fs.existsSync(`${f_worktreeDoc(worktree.path)}/test-report.md`), false, '被拦下时不得在工作区写报告');
   assert.equal(f_statusText(), statusBefore, '被拦下时不得改写条目状态文件');
   assert.equal(fs.existsSync(f_LOCK), true, '被拦下时不得释放认领锁');
   assert.equal(git.i_log().length, commitsBefore, '被拦下时不得产生提交');
@@ -188,12 +222,12 @@ test('SC-01 开发新增用例未登记时上报被拦下，补登记后重新�
 
 /**
  * 场景：SC-02 只登记一部分时仍被拦下，且只列出还没登记的用例，从 Agent CLI 上报。
- * 输入：【Git】已分析入库的条目；【命令】atb claim 后新增两个用例，只登记其中一个，再 atb report。
+ * 输入：【Git】已分析入库的条目；【命令】atb claim 后新增用例甲、乙，甲引用正确，乙引用指向不存在的方法，再 atb report。
  * 预期：上报非零退出；反馈包含未登记用例乙，不包含已登记用例甲。
  * 单号：REQ-20261125-004。
  */
 test('SC-02 只登记一部分时仍被拦下且只列出未登记的用例', async function testPartiallyRegisteredCasesStillBlock(t) {
-  // 输入：SPEC-03，开发新增两个用例，只在用例文档登记甲。
+  // 输入：SPEC-03，开发新增两个用例，乙的引用无法定位。
   const { agent } = f_world(t);
   const claimed = await agent.run(['claim', f_ID, '--by', 'dev-test']);
   assert.equal(claimed.code, 0, `认领应成功：${claimed.err}`);
@@ -201,7 +235,7 @@ test('SC-02 只登记一部分时仍被拦下且只列出未登记的用例', as
   assert.equal(typeof worktree?.path, 'string', 'REQ-20261125-005：认领后 atb show --json 应给出工作区路径');
   f_appendCase(worktree.path, f_FILE, f_DEV_CASE_FIRST);
   f_appendCase(worktree.path, f_FILE, f_DEV_CASE_SECOND);
-  fs.appendFileSync(`${f_worktreeDoc(worktree.path)}/test-cases.md`, `\n${f_ref(f_DEV_CASE_FIRST.name)}\n`);
+  fs.appendFileSync(`${f_worktreeDoc(worktree.path)}/test-cases.md`, `\n${f_ref(f_DEV_CASE_FIRST.name)}\n\n${f_ref('testMissingDevCaseSecond')}\n`);
   const blocked = await agent.run(['report', f_ID, '--summary', '开发完成']);
 
   // 预期 1：还有未登记用例时照常拦下，清单只含未登记的那一个。
@@ -213,24 +247,26 @@ test('SC-02 只登记一部分时仍被拦下且只列出未登记的用例', as
 
 /**
  * 场景：SC-03 开发期间新建的测试文件里有未登记用例也被拦下，从 Agent CLI 上报。
- * 输入：【Git】已分析入库的条目；【命令】atb claim 后新建一个未被引用的测试文件并写入用例，不登记，再 atb report。
- * 预期：上报非零退出；反馈列出新建文件与用例，并提示文件不属于本单时不要登记到本单。
+ * 输入：【Git】已分析入库的条目；【命令】atb claim 后新建两个未登记的测试文件，一个通用，另一个带其他条目编号，再 atb report。
+ * 预期：上报非零退出；反馈列出通用文件与用例、提醒核对归属；其他条目的专属文件不出现在清单。
  * 单号：REQ-20261125-004。
  */
 test('SC-03 开发期间新建的测试文件里有未登记用例也被拦下', async function testNewTestFileCaseMustBeRegistered(t) {
-  // 输入：SPEC-03，开发新建测试文件，用例文档完全没有引用它。
+  // 输入：SPEC-03，两个新测试文件均未被引用，其中一个专属其他条目。
   const { agent } = f_world(t);
   const claimed = await agent.run(['claim', f_ID, '--by', 'dev-test']);
   assert.equal(claimed.code, 0, `认领应成功：${claimed.err}`);
   const worktree = await f_worktreeOf(agent);
   assert.equal(typeof worktree?.path, 'string', 'REQ-20261125-005：认领后 atb show --json 应给出工作区路径');
   fs.writeFileSync(`${worktree.path}/${f_EXTRA_FILE}`, f_SAMPLE_HEAD + f_sampleCase(f_NEW_FILE_CASE));
+  fs.writeFileSync(`${worktree.path}/${f_OTHER_FILE}`, f_SAMPLE_HEAD + f_sampleCase(f_DEV_CASE_SECOND));
   const blocked = await agent.run(['report', f_ID, '--summary', '开发完成']);
 
   // 预期 1：新建文件里的用例同样要登记，否则拦下并指明文件与用例。
   assert.notEqual(blocked.code, 0, '新建测试文件里的未登记用例必须拦下上报');
   assert.match(blocked.err + blocked.out, /extra\.test\.mjs/, '反馈应列出新建的测试文件');
   assert.match(blocked.err + blocked.out, /新文件用例/, '反馈应列出新建文件里的用例名称');
+  assert.doesNotMatch(blocked.err + blocked.out, /extra-req-20261008-099|开发新增用例乙/, '反馈不得列出其他条目的专属测试文件或用例');
   // 预期 2：反馈提醒先确认文件归属，避免把别的条目的改动登记到本单。
   assert.match(blocked.err + blocked.out, /不属于本单/, '反馈应提示文件可能不属于本单、不要登记到本单');
   assert.equal(JSON.parse(f_statusText()).lastReport, undefined, '被拦下时不得标记已上报');
@@ -333,7 +369,7 @@ test('SC-06 批量开发的上报与回执都检查用例登记', async function
 /**
  * 场景：SC-07 再次分析时领取前已登记的用例不再要求红灯，从 Agent CLI 交完善回执。
  * 输入：【Git】开发完成后回到已接受的条目，用例文档已有一个绿灯用例的登记；【命令】refine create、refine next 后新增一个红灯用例并登记，再 refine done。
- * 预期：回执成功并自动转入计划；只执行本轮新增的红灯用例，不执行领取前已登记的用例。
+ * 预期：回执成功并自动转入计划；本轮新登记所在的测试文件先经过一次 lint，只执行本轮新增的红灯用例，不执行领取前已登记的用例。
  * 单号：REQ-20261125-004。
  */
 test('SC-07 再次分析时领取前已登记的用例不再要求红灯', async function testRerefineExemptsExistingRegistration(t) {
@@ -344,8 +380,10 @@ test('SC-07 再次分析时领取前已登记的用例不再要求红灯', async
   const next = await agent.run(['refine', 'next', '--by', 'refine-test', '--json']);
   assert.equal(next.code, 0, `领取完善任务应成功：${next.err}`);
   const run = JSON.parse(next.out);
-  f_appendCase(f_ROOT, f_FILE, f_REREFINE_CASE);
-  fs.appendFileSync(`${f_DOC}/test-cases.md`, `\n#### SC 再次分析补充\n\n再次分析新增用例的说明。\n\n${f_ref(f_REREFINE_CASE.name)}\n`);
+  assert.equal(typeof run.worktree?.path, 'string', '再次分析领取应返回可读写的条目工作区');
+  assert.equal(run.itemDir, f_worktreeDoc(run.worktree.path), '领取应返回工作区内的条目目录');
+  f_appendCase(run.worktree.path, f_FILE, f_REREFINE_CASE);
+  fs.appendFileSync(`${run.itemDir}/test-cases.md`, `\n#### SC 再次分析补充\n\n再次分析新增用例的说明。\n\n${f_ref(f_REREFINE_CASE.name)}\n`);
   const done = await agent.run(['refine', 'done', run.runId, '--summary', '再次分析补充新行为', '--json']);
 
   // 预期 1：领取前已登记的绿灯用例不再卡回执，本轮新增的红灯用例仍被核验。
@@ -354,6 +392,9 @@ test('SC-07 再次分析时领取前已登记的用例不再要求红灯', async
   assert.equal(executions.length, 1, '本轮新增的红灯用例应真实执行一次');
   assert.ok(executions[0].args.some(arg => arg.includes(f_REREFINE_CASE.title)), '执行范围应包含本轮新增的红灯用例');
   assert.ok(executions[0].args.every(arg => !arg.includes(f_IMPLEMENTED_CASE.title)), '执行范围不应包含领取前已登记的用例');
+  const lints = f_lintCalls(child.t_calls());
+  assert.equal(lints.length, 1, '本轮新登记的引用块应先经过一次 lint');
+  assert.ok(lints[0].args.some(arg => arg.endsWith(f_FILE)), 'lint 范围应包含本轮新登记所在的测试文件');
 
   // 预期 2：回执完成并自动转入计划（独立落盘事实）。
   assert.equal(JSON.parse(fs.readFileSync(`${f_BOARD}/runtime/refine/runs/${run.runId}/run.json`, 'utf8')).phase, 'done', '核验通过后运行才记完成');
@@ -363,7 +404,7 @@ test('SC-07 再次分析时领取前已登记的用例不再要求红灯', async
 /**
  * 场景：SC-08 再次分析只修订文档时没有新增用例也能完成，从 Agent CLI 交完善回执。
  * 输入：【Git】开发完成后回到已接受的条目，用例文档已有登记；【命令】refine create、refine next 后只修订说明文档，再 refine done（不带无红灯声明）。
- * 预期：回执成功并自动转入计划；不执行任何测试，也不对领取前已登记的文件跑 lint。
+ * 预期：回执成功并自动转入计划；不执行任何测试，也不对领取前已登记的文件跑 lint（以 node 启动 ESLint 命令行入口的调用为 0 次）。
  * 单号：REQ-20261125-004。
  */
 test('SC-08 再次分析只修订文档时没有新增用例也能完成', async function testRerefineWithoutNewRedCaseCompletes(t) {
@@ -374,7 +415,9 @@ test('SC-08 再次分析只修订文档时没有新增用例也能完成', async
   const next = await agent.run(['refine', 'next', '--by', 'refine-test', '--json']);
   assert.equal(next.code, 0, `领取完善任务应成功：${next.err}`);
   const run = JSON.parse(next.out);
-  fs.appendFileSync(`${f_DOC}/README.md`, '\n补充说明：只修订文字，没有行为变化。\n');
+  assert.equal(typeof run.worktree?.path, 'string', '只修订文档也应在本条目工作区进行');
+  assert.equal(run.itemDir, f_worktreeDoc(run.worktree.path), '领取应返回工作区内的条目目录');
+  fs.appendFileSync(`${run.itemDir}/README.md`, '\n补充说明：只修订文字，没有行为变化。\n');
   const done = await agent.run(['refine', 'done', run.runId, '--summary', '只修订说明文档', '--json']);
 
   // 预期 1：没有本轮新增用例时不因已有登记被拒，也不需要无红灯声明。
@@ -382,7 +425,7 @@ test('SC-08 再次分析只修订文档时没有新增用例也能完成', async
   // 预期 2：本轮没有新增登记，不执行测试，也不对领取前已登记的文件跑 lint。
   const calls = child.t_calls();
   assert.equal(calls.filter(call => call.command === 'node' && call.args.includes('--test')).length, 0, '没有本轮新增登记时不得执行测试');
-  assert.equal(calls.filter(call => call.args.some(arg => arg.includes('eslint'))).length, 0, '没有本轮新增登记时不得对已登记文件跑 lint');
+  assert.equal(f_lintCalls(calls).length, 0, '没有本轮新增登记时不得对已登记文件跑 lint');
   assert.equal(JSON.parse(fs.readFileSync(`${f_BOARD}/runtime/refine/runs/${run.runId}/run.json`, 'utf8')).phase, 'done', '核验通过后运行才记完成');
   assert.equal(JSON.parse(f_statusText()).status, 'planned', '开启自动计划时有效回执应转入 planned');
 });
@@ -479,7 +522,8 @@ test('SC-12 试运行列出未登记用例且不产生上报副作用', async fu
   assert.match(dry.err + dry.out, /testDevAddedCase/, '试运行应给出可直接登记的回调方法名');
 
   // 预期 2：试运行只读——不写报告、不改状态、不动认领锁、不提交。
-  assert.equal(fs.existsSync(`${f_DOC}/test-report.md`), false, '试运行不得写入测试报告');
+  assert.equal(fs.existsSync(`${f_DOC}/test-report.md`), false, '试运行不得在看板目录写报告');
+  assert.equal(fs.existsSync(`${f_worktreeDoc(worktree.path)}/test-report.md`), false, '试运行不得在工作区写报告');
   assert.equal(f_statusText(), statusBefore, '试运行不得改写条目状态文件');
   assert.equal(fs.existsSync(f_LOCK), true, '试运行不得释放认领锁');
   assert.equal(git.i_log().length, commitsBefore, '试运行不得产生提交');
@@ -532,7 +576,8 @@ test('SC-14 全部已登记时试运行通过且不上报', async function testD
   assert.equal(dry.code, 0, `全部已登记时试运行应成功：${dry.err}`);
   assert.match(dry.err + dry.out, /均已登记|没有未登记/, '全部已登记时试运行应说明没有未登记用例');
   // 预期 2：试运行不上报——不写报告、不改状态、不动认领锁。
-  assert.equal(fs.existsSync(`${f_DOC}/test-report.md`), false, '试运行不得写入测试报告');
+  assert.equal(fs.existsSync(`${f_DOC}/test-report.md`), false, '试运行不得在看板目录写报告');
+  assert.equal(fs.existsSync(`${f_worktreeDoc(worktree.path)}/test-report.md`), false, '试运行不得在工作区写报告');
   assert.equal(f_statusText(), statusBefore, '试运行不得改写条目状态文件');
   assert.equal(fs.existsSync(f_LOCK), true, '试运行不得释放认领锁');
 });
@@ -558,6 +603,193 @@ test('SC-15 未引入 litenvi-node 的项目试运行提示不检查', async fun
   assert.equal(dry.code, 0, `未引入 litenvi-node 时试运行应成功：${dry.err}`);
   assert.match(dry.err + dry.out, /litenvi-node/, '应提示检查以项目引入 litenvi-node 为前提');
   // 预期 2：试运行不上报。
-  assert.equal(fs.existsSync(`${f_DOC}/test-report.md`), false, '试运行不得写入测试报告');
+  assert.equal(fs.existsSync(`${f_DOC}/test-report.md`), false, '试运行不得在看板目录写报告');
+  assert.equal(fs.existsSync(`${f_worktreeDoc(worktree.path)}/test-report.md`), false, '试运行不得在工作区写报告');
   assert.equal(f_statusText(), statusBefore, '试运行不得改写条目状态文件');
+});
+
+/**
+ * 场景：SC-16 批量上报成功后新增未登记用例，经 Agent CLI 交原运行回执。
+ * 输入：【Git】已计划条目；【命令】批量领取并认领，不增加测试即上报。在回执前增加用例乙但不登记。
+ * 预期：回执只指出新增未登记用例，保留原报告、运行阶段及提交数；补登记后原运行的回执成功。
+ * 单号：REQ-20261125-004。
+ */
+test('SC-16 上报之后新增未登记用例时回执被拦下', async function testReceiptBlocksCasesAddedAfterReport(t) {
+  // 输入：用真实批量上报建立基线，此时没有新增用例。
+  const { agent, git } = f_world(t);
+  const created = await agent.run(['batch', 'create', '--json']);
+  assert.equal(created.code, 0, `创建开发批次应成功：${created.err}`);
+  const next = await agent.run(['batch', 'next', '--by', 'dev-batch', '--json']);
+  assert.equal(next.code, 0, `批量领取应成功：${next.err}`);
+  const { runId } = JSON.parse(next.out);
+  const claimed = await agent.run(['claim', f_ID, '--by', 'dev-batch']);
+  assert.equal(claimed.code, 0, `认领应成功：${claimed.err}`);
+  assert.equal(fs.existsSync(f_BASELINE), true, '基线：认领应留存开发开始基线');
+  const worktree = await f_worktreeOf(agent);
+  assert.equal(typeof worktree?.path, 'string', '认领应返回条目工作区');
+  const reported = await agent.run(['report', f_ID, '--summary', '批量上报完成', '--run', runId]);
+  assert.equal(reported.code, 0, `没有新增用例时批量上报应成功：${reported.err}`);
+  const reportFile = path.join(f_worktreeDoc(worktree.path), 'test-report.md');
+  const savedReport = fs.readFileSync(reportFile, 'utf8');
+  assert.match(savedReport, /批量上报完成/, '基线：本次上报的报告已写入条目工作区');
+  const ledger = `${f_BOARD}/runtime/dispatch/runs/${runId}/run.json`;
+  const phaseBefore = JSON.parse(fs.readFileSync(ledger, 'utf8')).phase;
+  assert.notEqual(phaseBefore, 'reported', '基线：上报后交回执前尚未记为 reported');
+  const commitsBefore = git.i_log().length;
+
+  // 输入：上报之后追加没有登记的新用例，并交原运行的回执。
+  f_appendCase(worktree.path, f_FILE, f_DEV_CASE_SECOND);
+  const receiptArgs = ['run', 'receipt', runId, '--result', 'reported', '--report-ref', 'test-report.md'];
+  const blocked = await agent.run(receiptArgs);
+
+  // 预期 1：回执独立拦住新用例，保留报告和运行现场。
+  assert.notEqual(blocked.code, 0, '回执必须拦住上报后新增但未登记的用例');
+  assert.match(blocked.err + blocked.out, /开发新增用例乙/, '回执应指出新增未登记的用例乙');
+  assert.equal(fs.readFileSync(reportFile, 'utf8'), savedReport, '回执被拦后原报告应原样保留');
+  assert.equal(JSON.parse(fs.readFileSync(ledger, 'utf8')).phase, phaseBefore, '回执被拦后运行阶段应保持提交前的值');
+  assert.equal(git.i_log().length, commitsBefore, '回执被拦后不得执行收口提交');
+
+  // 预期 2：补登记后，原运行可以重新交回执。
+  fs.appendFileSync(`${f_worktreeDoc(worktree.path)}/test-cases.md`, `\n${f_ref(f_DEV_CASE_SECOND.name)}\n`);
+  const completed = await agent.run(receiptArgs);
+  assert.equal(completed.code, 0, `补登记后原回执应成功：${completed.err}`);
+  assert.equal(JSON.parse(fs.readFileSync(ledger, 'utf8')).phase, 'reported', '补登记后原运行应记为 reported');
+});
+
+/**
+ * 场景：SC-17 经 Agent CLI 释放未完成的分析，再次领取后核验先前新增的红灯。
+ * 输入：【Git】已接受条目带一个已实现的用例引用；【命令】领取后登记新红灯，释放，再次领取并补充说明后交回执。
+ * 预期：复用原工作区，仅执行尚未核验的新红灯，回执完成并转入计划。
+ * 单号：REQ-20261125-004。
+ */
+test('SC-17 释放后重领仍执行上一轮尚未核验的登记', async function testReleasedRefineStillVerifiesUnreviewedCases(t) {
+  // 输入：首次领取时只有既有绿灯，领取后追加新的红灯及其登记。
+  const { agent } = f_world(t, { status: 'accepted', tests: { [f_FILE]: [f_IMPLEMENTED_CASE] }, refs: f_ref(f_IMPLEMENTED_CASE.name) });
+  const created = await agent.run(['refine', 'create', '--json']);
+  assert.equal(created.code, 0, `创建完善任务应成功：${created.err}`);
+  const next = await agent.run(['refine', 'next', '--by', 'refine-first', '--json']);
+  assert.equal(next.code, 0, `首次领取完善任务应成功：${next.err}`);
+  const first = JSON.parse(next.out);
+  assert.equal(typeof first.worktree?.path, 'string', '首次领取应返回条目工作区');
+  f_appendCase(first.worktree.path, f_FILE, f_REREFINE_CASE);
+  fs.appendFileSync(`${first.itemDir}/test-cases.md`, `\n${f_ref(f_REREFINE_CASE.name)}\n`);
+  const released = await agent.run(['refine', 'release', first.runId, '--reason', '模拟分析中断']);
+  assert.equal(released.code, 0, `释放未提交的完善运行应成功：${released.err}`);
+  assert.equal(JSON.parse(f_statusText()).status, 'accepted', '释放后条目仍为 accepted');
+
+  // 输入：再次领取同一项，保留尚未核验的引用并补写说明。
+  const resumedNext = await agent.run(['refine', 'next', '--by', 'refine-resumed', '--json']);
+  assert.equal(resumedNext.code, 0, `释放后应能再次领取同一条目：${resumedNext.err}`);
+  const resumed = JSON.parse(resumedNext.out);
+  assert.notEqual(resumed.runId, first.runId, '再次领取应创建独立的运行编号');
+  assert.equal(resumed.itemDir, first.itemDir, '再次领取应复用原运行的条目目录');
+  assert.match(fs.readFileSync(`${resumed.itemDir}/test-cases.md`, 'utf8'), /testRerefineNewCase/, '首次运行未核验的引用应留在工作区');
+  fs.appendFileSync(`${resumed.itemDir}/README.md`, '\n续接分析后补齐验收条件。\n');
+
+  // 预期：仍按本轮首次领取的登记基准核验，上一执行留下的新用例也要真实经过测试运行器。
+  const done = await agent.run(['refine', 'done', resumed.runId, '--summary', '续接并补齐分析', '--json']);
+  assert.equal(done.code, 0, `续接回执应接纳既有绿灯和仍待核验的新红灯：${done.err}`);
+  const executions = child.t_calls().filter(call => call.command === 'node' && call.args.includes('--test'));
+  assert.equal(executions.length, 1, '重领之后应仍然执行上一运行留下的红灯');
+  assert.ok(executions[0].args.some(arg => arg.includes(f_REREFINE_CASE.title)), '执行范围必须含首次运行新增但尚未核验的用例');
+  assert.ok(executions[0].args.every(arg => !arg.includes(f_IMPLEMENTED_CASE.title)), '执行范围应排除本轮第一次领取时就有的绿灯用例');
+  const runFile = `${f_BOARD}/runtime/refine/runs/${resumed.runId}/run.json`;
+  assert.equal(JSON.parse(fs.readFileSync(runFile, 'utf8')).phase, 'done', '完成核验后续接运行才记为 done');
+  assert.equal(JSON.parse(f_statusText()).status, 'planned', '开启自动转计划时续接成功同样转入 planned');
+});
+
+/**
+ * 场景：SC-18 批次终止时尚未被领取的条目再次领取以领取时的文档为准，经 Agent CLI 创建、终止、再次创建并领取完善任务后交回执。
+ * 输入：【Git】已接受条目，用例文档已有一个绿灯用例的登记；【命令】refine create 后不领取直接 refine abort（条目作为剩余项出局），再 refine create、refine next，新增一个红灯用例并登记，再 refine done。
+ * 预期：回执成功并自动转入计划；只执行本轮新增的红灯用例，不执行领取前已登记的用例。
+ * 单号：REQ-20261125-004。
+ */
+test('SC-18 批次终止时尚未被领取的条目再次领取以领取时的文档为准', async function testSkippedPriorRunKeepsExistingRegistration(t) {
+  // 输入：SPEC-05 的续接规则，条目在上一批完善任务里还没被任何执行者领取，批次就终止了（出局记录）。
+  const { agent } = f_world(t, { status: 'accepted', tests: { [f_FILE]: [f_IMPLEMENTED_CASE] }, refs: f_ref(f_IMPLEMENTED_CASE.name) });
+  const created = await agent.run(['refine', 'create', '--json']);
+  assert.equal(created.code, 0, `创建完善任务应成功：${created.err}`);
+  const aborted = await agent.run(['refine', 'abort', '--batch', JSON.parse(created.out).batchId, '--json']);
+  assert.equal(aborted.code, 0, `终止完善任务应成功：${aborted.err}`);
+  assert.equal(JSON.parse(aborted.out).counts.skipped, 1, '前置：条目应作为剩余项出局，没有被任何执行者领取');
+
+  // 输入：新的完善任务里第一次真正领取该条目，追加一个红灯用例并登记。
+  const recreated = await agent.run(['refine', 'create', '--json']);
+  assert.equal(recreated.code, 0, `出局后应能重新创建完善任务：${recreated.err}`);
+  const next = await agent.run(['refine', 'next', '--by', 'refine-test', '--json']);
+  assert.equal(next.code, 0, `再次领取完善任务应成功：${next.err}`);
+  const run = JSON.parse(next.out);
+  assert.equal(typeof run.worktree?.path, 'string', '出局后再次领取应返回可读写的条目工作区');
+  f_appendCase(run.worktree.path, f_FILE, f_REREFINE_CASE);
+  fs.appendFileSync(`${run.itemDir}/test-cases.md`, `\n#### SC 再次分析补充\n\n再次分析新增用例的说明。\n\n${f_ref(f_REREFINE_CASE.name)}\n`);
+  const done = await agent.run(['refine', 'done', run.runId, '--summary', '再次分析补充新行为', '--json']);
+
+  // 预期 1：出局记录不算一次领取——领取前已登记的绿灯用例不卡回执，本轮新增的红灯用例仍被核验。
+  assert.equal(done.code, 0, `出局记录不应把领取前已登记的用例算成本轮新增：${done.err}`);
+  const executions = child.t_calls().filter(call => call.command === 'node' && call.args.includes('--test'));
+  assert.equal(executions.length, 1, '本轮新增的红灯用例应真实执行一次');
+  assert.ok(executions[0].args.some(arg => arg.includes(f_REREFINE_CASE.title)), '执行范围应包含本轮新增的红灯用例');
+  assert.ok(executions[0].args.every(arg => !arg.includes(f_IMPLEMENTED_CASE.title)), '执行范围不应包含领取前已登记的用例');
+
+  // 预期 2：回执完成并自动转入计划（独立落盘事实）。
+  assert.equal(JSON.parse(fs.readFileSync(`${f_BOARD}/runtime/refine/runs/${run.runId}/run.json`, 'utf8')).phase, 'done', '核验通过后运行才记完成');
+  assert.equal(JSON.parse(f_statusText()).status, 'planned', '开启自动计划时有效回执应转入 planned');
+});
+
+/**
+ * 场景：SC-19 在途运行被终止后条目又出局，再次领取仍核验上一轮未核验的登记，经 Agent CLI 创建、领取、终止批次、再创建并终止、再创建并领取完善任务后交回执。
+ * 输入：【Git】已接受条目，用例文档已有一个绿灯用例的登记；【命令】首次领取后登记一个新红灯，不交回执直接 refine abort（在途运行被人工终止）；新批次不领取直接 refine abort（条目作为剩余项出局）；再 refine create、refine next，补写说明后 refine done。
+ * 预期：回执成功并自动转入计划；上一轮写入、尚未核验的红灯用例仍被真实执行一次，领取前已登记的绿灯用例不被执行。
+ * 单号：REQ-20261125-004。
+ */
+test('SC-19 在途运行被终止后条目又出局时再次领取仍核验上一轮未核验的登记', async function testAbortedRunBeforeSkipStillVerifiesUnreviewedCases(t) {
+  // 输入：首次领取时只有既有绿灯；领取后追加新的红灯用例并登记，但不交回执。
+  const { agent } = f_world(t, { status: 'accepted', tests: { [f_FILE]: [f_IMPLEMENTED_CASE] }, refs: f_ref(f_IMPLEMENTED_CASE.name) });
+  const created = await agent.run(['refine', 'create', '--json']);
+  assert.equal(created.code, 0, `创建完善任务应成功：${created.err}`);
+  const firstNext = await agent.run(['refine', 'next', '--by', 'refine-first', '--json']);
+  assert.equal(firstNext.code, 0, `首次领取完善任务应成功：${firstNext.err}`);
+  const first = JSON.parse(firstNext.out);
+  assert.equal(typeof first.worktree?.path, 'string', '首次领取应返回条目工作区');
+  f_appendCase(first.worktree.path, f_FILE, f_REREFINE_CASE);
+  fs.appendFileSync(`${first.itemDir}/test-cases.md`, `\n${f_ref(f_REREFINE_CASE.name)}\n`);
+
+  // 输入：批次终止——在途运行被人工终止（运行落 interrupted），这一轮写的登记还没有经过核验。
+  const aborted = await agent.run(['refine', 'abort', '--batch', JSON.parse(created.out).batchId, '--json']);
+  assert.equal(aborted.code, 0, `终止完善任务应成功：${aborted.err}`);
+  const terminated = f_itemRuns().find(run => run.phase === 'interrupted');
+  assert.equal(terminated?.runId, first.runId, '前置：在途运行应随批次终止被标为中断');
+  assert.match(terminated.reason, /人工终止/, '前置：中断原因应是人工终止任务');
+  assert.equal(JSON.parse(f_statusText()).status, 'accepted', '终止后条目仍为已接受');
+
+  // 输入：新的批次里条目还没被任何执行者领取就又终止了（出局记录）。
+  const recreated = await agent.run(['refine', 'create', '--json']);
+  assert.equal(recreated.code, 0, `终止后应能重新创建完善任务：${recreated.err}`);
+  const reAborted = await agent.run(['refine', 'abort', '--batch', JSON.parse(recreated.out).batchId, '--json']);
+  assert.equal(reAborted.code, 0, `终止新批次应成功：${reAborted.err}`);
+  const skipped = f_itemRuns().find(run => run.phase === 'skipped');
+  assert.equal(skipped?.batchId, JSON.parse(recreated.out).batchId, '前置：条目应在新的批次里作为剩余项出局，没有被任何执行者领取');
+  assert.ok(String(skipped.createdAt) > String(terminated.createdAt), '前置：出局记录应晚于被终止的那一轮（账本能分出先后）');
+
+  // 输入：再次领取同一项——上一轮写入的红灯用例和登记都还在工作区，本轮只补写说明。
+  const third = await agent.run(['refine', 'create', '--json']);
+  assert.equal(third.code, 0, `出局后应能再次创建完善任务：${third.err}`);
+  const next = await agent.run(['refine', 'next', '--by', 'refine-resumed', '--json']);
+  assert.equal(next.code, 0, `再次领取完善任务应成功：${next.err}`);
+  const run = JSON.parse(next.out);
+  assert.equal(run.itemDir, first.itemDir, '再次领取应复用被终止那一轮的条目工作区');
+  assert.match(fs.readFileSync(`${run.itemDir}/test-cases.md`, 'utf8'), /testRerefineNewCase/, '被终止那一轮写入的登记应留在工作区');
+  fs.appendFileSync(`${run.itemDir}/README.md`, '\n续接后补齐验收条件。\n');
+  const done = await agent.run(['refine', 'done', run.runId, '--summary', '续接并补齐分析', '--json']);
+
+  // 预期 1：出局记录不盖过真正被领取过的那一轮——领取前已登记的绿灯不卡回执，上一轮未核验的红灯仍被真实执行。
+  assert.equal(done.code, 0, `出局记录不应盖过被终止那一轮领取时的登记：${done.err}`);
+  const executions = child.t_calls().filter(call => call.command === 'node' && call.args.includes('--test'));
+  assert.equal(executions.length, 1, '被终止那一轮写入、尚未核验的红灯用例应真实执行一次');
+  assert.ok(executions[0].args.some(arg => arg.includes(f_REREFINE_CASE.title)), '执行范围必须含被终止那一轮新增但尚未核验的用例');
+  assert.ok(executions[0].args.every(arg => !arg.includes(f_IMPLEMENTED_CASE.title)), '执行范围应排除首次领取时就有的绿灯用例');
+
+  // 预期 2：回执完成并自动转入计划（独立落盘事实）。
+  assert.equal(JSON.parse(fs.readFileSync(`${f_BOARD}/runtime/refine/runs/${run.runId}/run.json`, 'utf8')).phase, 'done', '核验通过后续接运行才记为 done');
+  assert.equal(JSON.parse(f_statusText()).status, 'planned', '开启自动转计划时续接成功同样转入 planned');
 });
