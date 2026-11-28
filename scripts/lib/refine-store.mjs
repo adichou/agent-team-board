@@ -850,6 +850,22 @@ function f_releaseRefineLockIf(dataDir, pred) {
   }
 }
 
+// 私有（BUG-20261127-005）：按持有者释放条目认领锁。确认续跑只解除自己上一轮领取时发放的锁
+// （owner = refine:<run.owner>）；锁已不存在（过期清理等）按已释放幂等返回，持有者不符
+// （陈旧锁已被新领取接管）不删除，避免误删新运行的互斥保护。
+function f_releaseRefineItemLockIf(dataDir, itemId, owner) {
+  const lockPath = path.join(dataDir, 'runtime', '.locks', `${itemId}.lock`);
+  let lock = null;
+  try {
+    lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+  } catch {
+    return false; // 锁不存在或读取失败：视为已释放（幂等）
+  }
+  if (!lock || lock.owner !== owner) return false;
+  i_releaseLock(lockPath);
+  return true;
+}
+
 // 供 codex 执行器尝试占用（busy 时由调用方决定等待/跳过）
 
 
@@ -1177,6 +1193,11 @@ export function i_resumeAfterAnalysisConfirm(dataDir, runId) {
   const counts = f_refineBatchState(dataDir, batch).counts;
   batch.status = counts.remaining > 0 ? 'running' : 'finished';
   f_saveRefineBatch(dataDir, batch);
+  // BUG-20261127-005：确认续跑时随之释放本条目的分析认领锁（REQ-20261125-005 领取时发放，
+  // 原先只在回执/释放/终止路径释放——续跑路径漏了，锁留存到过期或人工清锁，续跑领取被自己
+  // 上一轮的锁挡住）。只释放仍归本轮运行持有者的锁；工作区现场保持原状（active），供下一次
+  // refine next 复用并由新运行重新持有锁。等待人工确认期间锁照旧占用（本函数仅在确认后调用）。
+  f_releaseRefineItemLockIf(dataDir, run.itemId, `refine:${run.owner}`);
   f_releaseRefineLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
   return { ok: true, runId, itemId: run.itemId, batchId: batch.batchId };
 }
