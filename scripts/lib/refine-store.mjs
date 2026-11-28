@@ -651,6 +651,51 @@ function f_saveRefineRun(dataDir, run) {
   i_writeJsonAtomic(path.join(f_refineRunDir(dataDir, run.runId), 'run.json'), run);
 }
 
+// REQ-20261125-004 SPEC-05：条目用例文档（test-cases.md，存量名 testcase.md）里 code-ref-js
+// 引用块的原文清单——领取时记入运行记录，回执核验只对「本轮新登记」（原文不在清单里）的引用块
+// 要求红灯；原文逐字一致即领取时已有，不执行、不 lint。围栏正则与 refine-verification 一致，
+// 保证原文比对逐字相同。
+function f_caseRefBlockTexts(docDir) {
+  let text = '';
+  for (const name of ['test-cases.md', 'testcase.md']) {
+    try {
+      text = fs.readFileSync(path.join(docDir, name), 'utf8');
+      break;
+    } catch {
+      text = ''; // 无此文档：尝试存量文件名
+    }
+  }
+  return [...text.matchAll(/```code-ref-js[ \t]*\r?\n([\s\S]*?)```/g)].map((m) => m[1]);
+}
+
+// REQ-20261125-004 SPEC-05 续接规则：条目上一次完善运行没有完成（挂起续跑、重新执行、释放、
+// 终止——运行账本里最后一轮 phase 不是 done）就再次领取时，沿用那轮领取记下的清单，而不是重读
+// 文档——上一轮执行者写进文档、还没通过核验的引用块仍算本轮新登记，仍要过红灯核验。只有上一轮
+// 已经 done、条目之后被人工重新接受（或运行账本丢失，可接受降级），才算新的一轮，按当时的文档
+// 读取。旧格式运行记录没有该清单时按空清单（全部引用块按本轮新登记核验）——从严不放宽。
+// 出局记录（phase skipped）不算一次领取：它是批次终止时给「从未被任何执行者领取」的条目落的账，
+// 没有执行者写过登记，也没有领取时的清单；沿用它会把领取前已有的登记错算成本轮新登记（SC-18），
+// 或盖过更早那轮真正被领取、还没核验的登记（SC-19）。挑选「上一轮」时跳过出局记录，只看真领取过
+// 的运行（reserved 在途 / interrupted / failed / done）；上一轮是 done 才按当前文档重读。
+function f_existingCaseRefsForClaim(dataDir, docDir, itemId) {
+  let prior = null;
+  try {
+    const runsDir = f_refineRunsDir(dataDir);
+    for (const name of fs.readdirSync(runsDir)) {
+      const r = f_readJson(path.join(runsDir, name, 'run.json'));
+      if (!r || r.itemId !== itemId) continue;
+      if (r.phase === 'skipped') continue; // 出局记录不是一次领取，不作续接基准（SC-18 / SC-19）
+      if (!prior
+        || String(r.createdAt).localeCompare(String(prior.createdAt)) > 0
+        || (String(r.createdAt) === String(prior.createdAt) && String(r.runId) > String(prior.runId))) prior = r;
+    }
+  } catch {
+    prior = null; // 运行账本不可读：按新的一轮处理
+  }
+  if (prior && prior.phase !== 'done') return Array.isArray(prior.existingCaseRefs) ? prior.existingCaseRefs : [];
+  return f_caseRefBlockTexts(docDir);
+}
+
 function f_newRefineRun(dataDir, { batchId, item, owner, mode = 'zcode', phase = 'reserved', prompt = null, executor = null, snapshot = null }) {
   f_ensureRefine(dataDir);
   const runId = f_newRunId(dataDir);
@@ -964,6 +1009,9 @@ export function i_nextRefineItem(dataDir, batchId, { owner = null } = {}) {
       // cand.baseline，即以领取时点为准：领取后无论子代理还是人工再编辑都算「领取后变更」，
       // 领取后未做任何修改仍拒绝记完成（「基线一致不能记完成」语义不变）。
       cand.baseline = f_docsFingerprint(worktreeDir || dir);
+      // REQ-20261125-004 SPEC-05：领取时记下用例文档里已有的引用块原文（续接沿用上一轮清单），
+      // 供 done 回执区分「领取时已有的登记」（不再要求红灯）与「本轮新登记」（照旧核验红灯）。
+      const existingCaseRefs = f_existingCaseRefsForClaim(dataDir, worktreeDir || dir, cand.id);
       // BUG-20260908-013：领取落账继承批次执行 Agent（batch.agent 缺省回退 batch.mode，兼容旧批次），
       // 与 skipRun()/newCodexRefineRun() 口径一致，codex 批次不得误标 zcode
       // BUG-20261125-001：同时冻结领取时的工作区基线（与开发认领快照同构）——done 回执的系统收纳
@@ -978,6 +1026,8 @@ export function i_nextRefineItem(dataDir, batchId, { owner = null } = {}) {
         phase: 'reserved',
         snapshot: reserveSnapshot,
       });
+      run.existingCaseRefs = existingCaseRefs; // REQ-20261125-004 SPEC-05：领取时已有的引用块原文清单
+      f_saveRefineRun(dataDir, run);
       if (worktreeDir) {
         run.worktree = { path: wtRecord.path, state: wtRecord.state || 'parked' };
         f_saveRefineRun(dataDir, run);
@@ -1258,7 +1308,14 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
     // 工作区的 node_modules 链接到看板目录那份，模块解析与 ESLint 可用。
     const wtRun = run.worktree || null;
     const verifyRoot = wtRun ? wtRun.path : i_projectRootOfBoard(dataDir);
-    const declaration = await i_verifyRefineTests({ root: verifyRoot, itemDir: dir, noRedTests, reason });
+    const declaration = await i_verifyRefineTests({
+      root: verifyRoot,
+      itemDir: dir,
+      noRedTests,
+      reason,
+      // REQ-20261125-004 SPEC-05：领取时已有的引用块（原文一致）不再要求红灯、不执行、不 lint
+      existingRefs: Array.isArray(run.existingCaseRefs) ? run.existingCaseRefs : [],
+    });
     // 私有流程：异步核验 / 系统提交期间若运行已结束或条目被人工移走，不得用旧快照覆盖新状态——
     // 核验后与系统提交的每个等待点之后都要复核（BUG-20261125-001：提交在途时被释放的运行，
     // 迟到结果不得复活为完成）。

@@ -1,0 +1,261 @@
+// REQ-20261125-004 用例登记检查：AI 开发阶段新增的测试用例必须以 code-ref-js 引用块登记进
+// 条目 test-cases.md（存量名 testcase.md 沿用），否则「测试用例」页签看不到、跑不了。本模块
+// 提供 atb report、批量 run receipt（reported）与 atb report --dry-run 共用的同一判定，避免
+// 三处口径走样。判定边界（README SPEC-03/04/06）：
+//   · 只看 scripts/tests/ 下**现在有未提交改动**的 JS 测试文件（与开发收口提交范围对齐）；
+//     文件名带**其他**条目编号的专属文件不属本单，不检查；不带编号或多条目共用的文件属于本单。
+//   · 「开发新增的用例」= 对照开发开始基线（test-baseline.mjs，认领时留存的测试文件内容），
+//     现在有、基线里没有的用例（按 test()/it() 字符串标题对比，与代码检视报告同口径）；
+//     开发开始时不存在的文件，其中用例全部算开发新增。
+//   · 「已登记」= 条目用例文档里的 code-ref-js 引用块经 case-source 解析到「文件 + 用例名」
+//     的具名用例；只用普通文字写「文件 · 方法」不算登记，定位不到的引用块也不算。
+//   · 未引入 litenvi-node 或没有可用基线时系统判断不了，不拦截，如实注明「未校验」，不把
+//     没检查显示成检查通过。--dry-run 另提供无基线条目的只读排查：列出条目专属测试文件里
+//     所有未登记用例并说明无法判断来源。检查只读文件与账本，不写任何状态、不提交。
+import fs from 'litenvi-node/lite-fs.mjs';
+import path from 'node:path';
+import { parse as f_espreeParse } from 'espree';
+import { i_projectRootOfBoard, i_resolveItemDir } from './core-base.mjs';
+import { i_isTestFilePath, i_loadTestBaseline } from './test-baseline.mjs';
+import { i_resolveCaseRef } from './case-source.mjs';
+import { i_workingTreeSnapshot } from './git-flow.mjs';
+import { i_readWorktree, i_worktreeItemDirOf } from './worktree.mjs';
+
+// test()/it() 的修饰形式（test.skip / test.todo 等）同样是已登记的用例（与检视报告同口径）
+const f_CASE_MODIFIERS = new Set(['skip', 'todo', 'only', 'concurrent']);
+const f_JS_RE = /\.(mjs|cjs|js)$/i;
+// 文件名里的条目编号标记（AGENTS.md 约定 <前缀>-<单号小写>.test.mjs）
+const f_ITEM_ID_RE = /-(req|bug)-(\d{8}-\d{3,})\./g;
+// 用例文档里 code-ref-js 围栏（与 refine-verification 同一正则，保证原文比对逐字一致）
+const f_REF_BLOCK_RE = /```code-ref-js[ \t]*\r?\n([\s\S]*?)```/g;
+
+function f_normRel(p) {
+  return String(p || '').replace(/\\/g, '/').replace(/^\.\//, '');
+}
+
+// 私有：项目清单 dependencies/devDependencies 是否声明 litenvi-node（本检查的适用前提，
+// SPEC-03/SPEC-06：只认 litenvi-node，Swift 项目的清单声明不适用）。
+function f_litenviNodeEnabled(projectRoot) {
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
+    const deps = { ...manifest.dependencies, ...manifest.devDependencies };
+    return Object.hasOwn(deps, 'litenvi-node');
+  } catch (error) {
+    return false; // 清单缺失或损坏：按未引入处理，不在检查层放大故障
+  }
+}
+
+// 私有：读条目用例文档（test-cases.md，存量名 testcase.md 沿用）原文；无文档返回空串。
+function f_casesDocText(itemDir) {
+  let text = '';
+  for (const name of ['test-cases.md', 'testcase.md']) {
+    try {
+      text = fs.readFileSync(path.join(itemDir, name), 'utf8');
+      break;
+    } catch (error) {
+      text = ''; // 无此文档：尝试存量文件名
+    }
+  }
+  return text;
+}
+
+// 私有：条目用例文档里的 code-ref-js 引用块清单（保序）：raw 为围栏内原文（供领取时记录与
+// 本轮新登记比对），path / method 为 JSON 字段（供登记定位）；JSON 损坏或字段缺失的块按
+// 引用错误处理——它登记不了任何用例，只回传可解析的部分。
+function f_caseRefBlocks(itemDir) {
+  const blocks = [];
+  for (const m of f_casesDocText(itemDir).matchAll(f_REF_BLOCK_RE)) {
+    let ref = null;
+    try {
+      ref = JSON.parse(m[1]);
+    } catch (error) {
+      ref = null;
+    }
+    blocks.push({
+      raw: m[1],
+      path: ref && typeof ref === 'object' && !Array.isArray(ref) && typeof ref.path === 'string' ? ref.path : null,
+      method: ref && typeof ref === 'object' && !Array.isArray(ref) && typeof ref.method === 'string' ? ref.method : null,
+    });
+  }
+  return blocks;
+}
+
+// 私有：测试脚本里的用例清单（标题 + 回调方法名，匿名回调方法名为 null）——test()/it() 或
+// 其修饰形式且首参为字符串字面量；先按模块语法解析，失败再按脚本语法；都失败 ok=false，
+// 调用方按「无法按用例区分」处理，不猜测、不拦截。
+function f_casesOf(source) {
+  const f_parse = (sourceType) => {
+    try {
+      const ast = f_espreeParse(source, { ecmaVersion: 'latest', sourceType });
+      const cases = [];
+      const f_visit = (node) => {
+        if (!node || typeof node !== 'object') return;
+        if (node.type === 'CallExpression') {
+          const callee = node.callee;
+          let name = null;
+          if (callee?.type === 'Identifier') name = callee.name;
+          else if (callee?.type === 'MemberExpression' && !callee.computed && callee.object?.type === 'Identifier' && f_CASE_MODIFIERS.has(callee.property?.name)) name = callee.object.name;
+          if ((name === 'test' || name === 'it') && node.arguments?.[0]?.type === 'Literal' && typeof node.arguments[0].value === 'string') {
+            const callback = node.arguments.find((a) => a.type === 'FunctionExpression' || a.type === 'ArrowFunctionExpression');
+            cases.push({ title: node.arguments[0].value, method: callback?.id?.type === 'Identifier' ? callback.id.name : null });
+          }
+        }
+        for (const key of Object.keys(node)) {
+          if (key === 'loc' || key === 'range' || key === 'regex') continue;
+          const child = node[key];
+          if (Array.isArray(child)) {
+            for (const c of child) f_visit(c);
+          } else if (child && typeof child === 'object') f_visit(child);
+        }
+      };
+      f_visit(ast);
+      return { ok: true, cases };
+    } catch (error) {
+      return null;
+    }
+  };
+  return f_parse('module') || f_parse('script') || { ok: false, cases: [] };
+}
+
+// 私有：文件名归属判定——本单专属文件（文件名带本条目编号）与不带任何条目编号的通用文件
+// 都在检查范围内；文件名带**其他**条目编号的专属文件是别的条目的分析/开发产出，不检查，
+// 避免把并行条目的改动算到本单头上。
+function f_inScope(p, itemId) {
+  const lower = String(p).toLowerCase();
+  if (lower.includes(`-${String(itemId).toLowerCase()}.`)) return true; // 本单专属文件
+  return ![...lower.matchAll(f_ITEM_ID_RE)].length; // 其余：通用文件在范围内，带别的编号不在
+}
+
+// 私有：登记集合——引用块经 i_resolveCaseRef 解析到「文件 + 用例名」的具名用例键；定位失败
+// （文件缺失、方法写错、回调匿名）的引用块登记不了任何用例，对应用例仍算未登记（SPEC-03）。
+function f_registeredKeys(root, blocks) {
+  const keys = new Set();
+  for (const block of blocks) {
+    if (!block.path?.trim() || !block.method?.trim()) continue;
+    const resolved = i_resolveCaseRef({ root, path: block.path, method: block.method, lang: 'js' });
+    if (resolved.ok && resolved.runnable && resolved.caseName) keys.add(`${f_normRel(block.path)}\u0000${resolved.caseName}`);
+  }
+  return keys;
+}
+
+// 私有：一行用例清单文案——列文件、用例名与回调方法名；回调没有具名方法时注明无法登记。
+function f_caseLine(entry) {
+  const method = entry.method
+    ? `回调 \`${entry.method}\``
+    : '回调没有具名方法，无法登记，请先给回调起名';
+  return `- 用例「${entry.title}」 \`${entry.path}\` · ${method}`;
+}
+
+// 私有：拦截反馈全文——逐条列未登记用例，说明登记到条目用例文档的引用块写法，并提醒先核对
+// 文件归属（开发期间别的条目可能留下了共用文件的改动，不要登记到本单）。
+function f_blockedText(unregistered) {
+  return [
+    `用例登记检查未通过：发现 ${unregistered.length} 个未登记的开发新增用例，已拦下上报。`,
+    ...unregistered.map(f_caseLine),
+    '请在条目 test-cases.md 对应用例说明处用 code-ref-js 引用块（path、method）登记，并同步更新文档开头的用例统计，然后重新上报。',
+    '注意：如果列出的文件不属于本单（例如其他条目留在工作区的改动），不要登记到本单，先处理那边的改动。',
+  ].join('\n');
+}
+
+// 私有：工作区（或项目根）scripts/tests/ 下带本条目编号的现存测试文件——无基线排查（SPEC-06）
+// 的检查范围：无基线时分不出开发新增，只能按条目专属文件列出可疑用例，由人决定是否补登记。
+function f_itemTestFiles(root, itemId) {
+  const testRoot = path.join(root, 'scripts', 'tests');
+  const files = [];
+  const f_walk = (dir) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (error) {
+      return; // 目录不存在：无文件可查
+    }
+    for (const entry of entries) {
+      const abs = path.join(dir, entry.name);
+      if (entry.isDirectory()) f_walk(abs);
+      else if (entry.isFile() && f_JS_RE.test(entry.name)) {
+        const rel = f_normRel(path.relative(root, abs));
+        if (rel.toLowerCase().includes(`-${String(itemId).toLowerCase()}.`)) files.push(rel);
+      }
+    }
+  };
+  f_walk(testRoot);
+  return files.sort();
+}
+
+// 内部：包内协作——用例登记检查的统一判定，三个调用点（atb report、批量 run receipt、
+// atb report --dry-run）共用。只读文件与账本，不改条目状态、不动认领锁、不提交；条目不存在
+// 时按现有「找不到条目」错误抛出。返回 { kind, lines }：
+//   · skip        未引入 litenvi-node，本检查不适用（dry-run 提示，上报路径静默照旧）；
+//   · unverified  没有可用的开发开始基线，不拦截；lines 附「未校验」原因；dry-run 时按
+//                 SPEC-06 无基线口径附条目专属测试文件里的未登记用例清单；
+//   · pass        检查通过（开发新增用例均已登记，或没有开发新增用例）；
+//   · blocked     有未登记的开发新增用例，上报/回执应拦下，lines 为逐条清单与处理办法。
+export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false }) {
+  const { dir } = i_resolveItemDir(dataDir, itemId);
+  const projectRoot = i_projectRootOfBoard(dataDir);
+  // REQ-20261125-005：工作区条目的开发改动（含用例文档登记）都在工作区里，检查以工作区为
+  // 项目根；记录存在但目录已合回/失效时回落看板目录口径（此时没有待检查的开发改动）。
+  const wt = i_readWorktree(dataDir, itemId);
+  const wtValid = Boolean(wt?.path && !wt.cleanup && fs.existsSync(path.join(wt.path, '.git')));
+  const root = wtValid ? wt.path : projectRoot;
+  const itemDir = wtValid ? i_worktreeItemDirOf(projectRoot, wt.path, dir) : dir;
+  if (!f_litenviNodeEnabled(root)) {
+    return { kind: 'skip', lines: ['= 本项目清单未声明 litenvi-node，不做用例登记检查。'] };
+  }
+  const blocks = f_caseRefBlocks(itemDir);
+  const baseline = i_loadTestBaseline({ dataDir, itemId });
+  if (baseline.state !== 'ok') {
+    // SPEC-04 / SPEC-06 无基线：判断不了哪些是开发新增的用例——上报路径只注明未校验；
+    // dry-run 另按条目专属测试文件列出未登记用例并说明无法判断来源，由人决定是否补登记。
+    const lines = [`⚠ 未校验用例登记：${baseline.reason}。${baseline.detail}请人工核对开发新增用例是否都已登记到条目用例文档。`];
+    if (!dryRun) return { kind: 'unverified', lines };
+    const registered = f_registeredKeys(root, blocks);
+    const unregistered = [];
+    for (const rel of f_itemTestFiles(root, itemId)) {
+      const parsed = f_casesOf(fs.readFileSync(path.join(root, rel), 'utf8'));
+      if (!parsed.ok) continue; // 解析失败：无法按用例区分，不猜测
+      for (const c of parsed.cases) {
+        if (!registered.has(`${rel}\u0000${c.title}`)) unregistered.push({ path: rel, title: c.title, method: c.method });
+      }
+    }
+    if (!unregistered.length) lines.push('条目专属测试文件里没有发现未登记用例。');
+    else {
+      lines.push(`条目专属测试文件里发现 ${unregistered.length} 个未登记用例（缺少基线，无法判断它们是开发新增的，还是分析阶段有意不登记的护栏用例，由人工决定是否补登记）：`);
+      lines.push(...unregistered.map(f_caseLine));
+    }
+    return { kind: unregistered.length ? 'blocked' : 'unverified', lines };
+  }
+  // SPEC-03：只看现有未提交改动的测试文件；基线原文先读齐，任何一份不可读即整体按基线缺失
+  // 处理（与开发代码变更报告同口径），不让缺失内容混成「开发前不存在」。
+  const snapshot = i_workingTreeSnapshot(root);
+  const dirtyTestFiles = snapshot
+    ? Object.keys(snapshot.entries)
+      .filter((p) => i_isTestFilePath(p) && f_JS_RE.test(p) && f_inScope(p, itemId))
+      .sort()
+    : [];
+  for (const rel of dirtyTestFiles) baseline.contentOf(rel);
+  if (baseline.problem) {
+    const damaged = baseline.missingNow();
+    return { kind: 'unverified', lines: [`⚠ 未校验用例登记：${damaged.reason}。${damaged.detail}请人工核对开发新增用例是否都已登记到条目用例文档。`] };
+  }
+  const registered = f_registeredKeys(root, blocks);
+  const added = [];
+  for (const rel of dirtyTestFiles) {
+    const before = baseline.contentOf(rel); // 开发开始时无此文件返回 null：其中用例全部算开发新增
+    const after = fs.readFileSync(path.join(root, rel), 'utf8');
+    const beforeTitles = new Set((before == null ? { ok: true, cases: [] } : f_casesOf(before)).cases.map((c) => c.title));
+    const parsed = f_casesOf(after);
+    if (!parsed.ok) continue; // 解析失败：无法按用例区分，不猜测、不拦截
+    for (const c of parsed.cases) {
+      if (!beforeTitles.has(c.title)) added.push({ path: rel, title: c.title, method: c.method, registered: registered.has(`${rel}\u0000${c.title}`) });
+    }
+  }
+  const unregistered = added.filter((c) => !c.registered);
+  if (unregistered.length) {
+    return { kind: 'blocked', lines: f_blockedText(unregistered).split('\n') };
+  }
+  const summary = added.length
+    ? `用例登记检查通过：开发新增 ${added.length} 个用例，均已登记`
+    : '用例登记检查通过：没有发现开发新增用例';
+  return { kind: 'pass', lines: [summary], added: added.length };
+}

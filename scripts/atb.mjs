@@ -24,6 +24,8 @@ import { i_REFINE_PARALLEL_LIMIT, i_abortRefineBatch, i_autoPlanResultText, i_ch
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
 import { i_normalizePromptForDisplay } from './lib/task-settings.mjs';
+// REQ-20261125-004 用例登记检查：report 拦截 / --dry-run 只读试运行（判定与批量回执共用）
+import { i_checkCaseRegistration } from './lib/case-registration.mjs';
 import { i_CANDIDATE_KIND_LABEL, i_GROWTH_TYPE_LABEL, i_readAgentRun, i_readGrowth, i_saveAgentRunReceipt } from './lib/growth-store.mjs';
 import { i_answerHold, i_cancelHold, i_declareHold, i_holdDetail, i_listHolds, i_resumeHold, i_waitingText } from './lib/hold-store.mjs';
 import { i_unansweredCount } from './lib/hold-states.mjs';
@@ -504,7 +506,22 @@ async function f_main() {
   if (cmd === 'report') {
     const dataDir = i_requireDataDir(cwd);
     const { pos, opts } = f_parseOpts(rest, new Set(['coverage', 'framework', 'summary', 'by', 'run']));
-    if (!pos[0]) f_die('用法：atb report <ID> [--coverage N] [--framework 名称] [--summary 文本] [--by 会话] [--run RUN-ID]');
+    if (!pos[0]) f_die('用法：atb report <ID> [--coverage N] [--framework 名称] [--summary 文本] [--by 会话] [--run RUN-ID] [--dry-run]');
+    // REQ-20261125-004：用例登记检查（写报告、改状态之前）——开发新增的用例必须以 code-ref-js
+    // 引用块登记进条目用例文档，发现未登记的用例时拦下上报、逐条列出，补登记后重新上报；
+    // 未引入 litenvi-node 或没有可用基线时不拦截（未校验时注明原因，不显示成检查通过）。
+    const registration = i_checkCaseRegistration({ dataDir, itemId: pos[0], dryRun: opts['dry-run'] === true });
+    if (opts['dry-run']) {
+      // SPEC-06 只读试运行：只输出判定结果，不做任何上报动作（不写报告、不改状态、不动认领锁、不提交），
+      // 条目处于任何状态都可执行，用于排查已经开发完的存量条目。
+      for (const line of registration.lines) console.log(line);
+      process.exitCode = registration.kind === 'blocked' ? 1 : 0;
+      if (jsonOut) console.log(JSON.stringify({ itemId: pos[0], dryRun: true, kind: registration.kind, lines: registration.lines }, null, 2));
+      return;
+    }
+    if (registration.kind === 'blocked') f_die(registration.lines.join('\n'));
+    if (registration.kind === 'unverified') console.log(registration.lines[0]);
+    else if (registration.kind === 'pass') console.log(`✓ ${registration.lines[0]}`);
     const st = i_report(dataDir, pos[0], {
       coverage: opts.coverage,
       framework: opts.framework || '',

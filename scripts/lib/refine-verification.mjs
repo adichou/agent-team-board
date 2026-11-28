@@ -34,8 +34,10 @@ function f_execute(root, args, file) {
   });
 }
 
-// 私有：每个引用必须解析到唯一具名测试，收集所有错误后一次反馈。
-function f_references(root, blocks) {
+// 私有：每个引用必须解析到唯一具名测试，收集所有错误后一次反馈。existingRaw 为领取时已有的
+// 引用块原文（REQ-20261125-004 SPEC-05）：全部引用块照旧解析（解析不了的照旧拒绝），但只有
+// 本轮新登记的引用块进入 lint 与执行集合——领取时已有的用例不执行、不 lint。
+function f_references(root, blocks, existingRaw = new Set()) {
   const files = new Map(), errors = [];
   blocks.forEach((block, index) => {
     try {
@@ -47,6 +49,7 @@ function f_references(root, blocks) {
       if (!resolved.runnable || !resolved.caseName) throw new Error('方法不是具名测试用例，必须使用具名 test()/it() 回调');
       const filename = path.resolve(root, ref.path);
       if (!fs.realpathSync(filename).startsWith(fs.realpathSync(root) + path.sep)) throw new Error('测试文件真实路径越出项目根');
+      if (existingRaw.has(block[1])) return; // 领取时已有的登记：只解析不核验
       if (!files.has(filename)) files.set(filename, new Set());
       files.get(filename).add(resolved.caseName);
     } catch (error) { errors.push(`引用块 ${index + 1}：${error.message}`); }
@@ -104,7 +107,10 @@ function f_checkRed(result, file, names) {
 }
 
 // 内部：新增门槛仅对引入 litenvi-node 的项目生效，声明与实际核验均不修改账本。
-export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, reason = '' }) {
+// existingRefs（REQ-20261125-004 SPEC-05）：领取时已有的引用块原文清单——原文逐字一致的引用块
+// 属「领取时已有的登记」，不再要求红灯、不执行、也不对其文件跑 lint；本轮新登记的引用块照旧
+// 要求真实执行的有效断言红灯。声明与引用块冲突、无引用块等行为不变。
+export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, reason = '', existingRefs = [] }) {
   const manifestFile = path.join(root, 'package.json');
   if (!fs.existsSync(manifestFile)) return {};
   const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
@@ -120,7 +126,13 @@ export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, r
     return { noRedTests: true, reason };
   }
   if (!blocks.length) throw new Error(`test-cases.md 缺少 code-ref-js 引用块，请逐例登记，例如：\n${f_REF_EXAMPLE}`);
-  const files = f_references(root, blocks);
+  const existingRaw = new Set(Array.isArray(existingRefs) ? existingRefs.filter(item => typeof item === 'string') : []);
+  const files = f_references(root, blocks, existingRaw);
+  if (!files.size) {
+    // 领取时已有的登记全部原样保留、本轮没有新增登记：只修订文档的再次分析无需执行测试，
+    // 也不对领取时已登记的文件跑 lint；已执行的用例数为 0（如实随账本落盘，REQ-20261124-007）。
+    return { analysisTests: { executed: 0, expectedRed: 0 } };
+  }
   await f_lint(root, files);
   let total = 0;
   for (const [file, names] of files) {
