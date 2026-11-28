@@ -1,6 +1,6 @@
 ## 概览
 
-- 关联提交：3 条（其中分析/文档轮 1 条不计入本报告）
+- 关联提交：6 条（其中分析/文档轮 4 条不计入本报告）
 - 开发变更文件：4 个
 
 ## 配置变更
@@ -17,16 +17,8 @@
 
 - 本轮无
 
-## 本次合回的文件
-
-- `scripts/lib/core.mjs`
-- `scripts/lib/git-flow.mjs`
-- `scripts/lib/test-baseline.mjs`
-- `scripts/lib/worktree.mjs`
-- `scripts/tests/bin/agent/requeue-baseline-bug-20261128-007.test.mjs`
-
 ## 界面数据
 
 ```dev-changes-json
-{"itemId":"BUG-20261128-007","commits":2,"excluded":1,"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":3,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
+{"itemId":"BUG-20261128-007","commits":2,"excluded":4,"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[],"api":[],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":3,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":0}}
 ```
