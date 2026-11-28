@@ -26,6 +26,8 @@ import { i_REFINE_PARALLEL_LIMIT, i_abortRefineBatch, i_autoPlanResultText, i_ch
 import { i_normalizePromptForDisplay } from './lib/task-settings.mjs';
 // REQ-20261125-004 用例登记检查：report 拦截 / --dry-run 只读试运行（判定与批量回执共用）
 import { i_checkCaseRegistration } from './lib/case-registration.mjs';
+// REQ-20261125-001 已确认用例保护：report 与批量成功回执拦截已确认用例的修改 / 删除（判定共用）
+import { i_checkConfirmedCases } from './lib/case-protection.mjs';
 import { i_CANDIDATE_KIND_LABEL, i_GROWTH_TYPE_LABEL, i_readAgentRun, i_readGrowth, i_saveAgentRunReceipt } from './lib/growth-store.mjs';
 import { i_answerHold, i_cancelHold, i_declareHold, i_holdDetail, i_listHolds, i_resumeHold, i_waitingText } from './lib/hold-store.mjs';
 import { i_unansweredCount } from './lib/hold-states.mjs';
@@ -509,6 +511,11 @@ async function f_main() {
     const dataDir = i_requireDataDir(cwd);
     const { pos, opts } = f_parseOpts(rest, new Set(['coverage', 'framework', 'summary', 'by', 'run']));
     if (!pos[0]) f_die('用法：atb report <ID> [--coverage N] [--framework 名称] [--summary 文本] [--by 会话] [--run RUN-ID] [--dry-run]');
+    // REQ-20261125-001：已确认用例保护（写报告、改状态之前）——修改、改名或删除认领时已确认
+    // 的测试用例会拦下上报，逐条列出并给出恢复重报 / 交回分析两条出路；没有可用对照版本时不
+    // 拦截，注明「未校验用例是否被改动」。检查先于用例登记检查执行：整文件删除的现场不能进入
+    // 登记检查的逐文件读取口径。试运行（--dry-run）不输出本检查结果，仅登记口径照旧。
+    const confirmed = i_checkConfirmedCases({ dataDir, itemId: pos[0] });
     // REQ-20261125-004：用例登记检查（写报告、改状态之前）——开发新增的用例必须以 code-ref-js
     // 引用块登记进条目用例文档，发现未登记的用例时拦下上报、逐条列出，补登记后重新上报；
     // 未引入 litenvi-node 或没有可用基线时不拦截（未校验时注明原因，不显示成检查通过）。
@@ -521,6 +528,9 @@ async function f_main() {
       if (jsonOut) console.log(JSON.stringify({ itemId: pos[0], dryRun: true, kind: registration.kind, lines: registration.lines }, null, 2));
       return;
     }
+    if (confirmed.kind === 'blocked') f_die(confirmed.lines.join('\n'));
+    if (confirmed.kind === 'unverified') console.log(confirmed.lines[0]);
+    else if (confirmed.kind === 'pass') console.log(`✓ ${confirmed.lines[0]}`);
     if (registration.kind === 'blocked') f_die(registration.lines.join('\n'));
     if (registration.kind === 'unverified') console.log(registration.lines[0]);
     else if (registration.kind === 'pass') console.log(`✓ ${registration.lines[0]}`);

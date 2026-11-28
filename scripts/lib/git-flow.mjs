@@ -448,12 +448,18 @@ function f_archiveManualCycleSnapshot(dataDir, itemId, cur) {
 // 非 git 项目 treeSnapshot=null（report 收口按「非 git」既有跳过口径处理）。
 // cycleStart（BUG-20261124-001）：调用点是否为开发周期起点（认领 / 例外进入开发 / 驳回重开
 // ——状态刚流转为 in-progress）。为真时在同一时刻留存测试基线（测试目录现存文件的工作区
-// 内容，供代码检视区分分析阶段已有用例与开发后净变化；同周期幂等保留最早一份）；同状态
+// 内容，供代码检视区分分析阶段已有用例与开发后净变化、供上报拦截已确认用例改动）；同状态
 // 续认不带此标记，不在开发中途补拍基线。基线留存失败不影响本函数的快照与记录行为。
-export function i_captureManualTreeSnapshot({ dataDir, projectRoot, itemId, owner = null, note = null, cycleStart = false }) {
+// worktreePath（REQ-20261125-001）：条目独立工作区路径。有可用工作区时，测试基线从工作区
+// 留存（确认用例与开发改动都在工作区里，项目根看不到分析阶段修订）；工作区失效或未传时
+// 回落项目根。归因快照（treeSnapshot）仍按项目根口径，仅供无工作区收口归因使用。
+export function i_captureManualTreeSnapshot({ dataDir, projectRoot, itemId, owner = null, note = null, cycleStart = false, worktreePath = null }) {
   const cur = i_readManualRun(dataDir, itemId);
   if (cur && cur.phase === 'reserved') {
-    if (cycleStart) i_captureTestBaseline({ dataDir, projectRoot, itemId, owner, snapshot: i_workingTreeSnapshot(projectRoot) });
+    if (cycleStart) {
+      const baselineRoot = f_baselineRootOf(projectRoot, worktreePath);
+      i_captureTestBaseline({ dataDir, projectRoot: baselineRoot, itemId, owner, snapshot: i_workingTreeSnapshot(baselineRoot) });
+    }
     return cur;
   }
   f_ensureLedgerIgnore(dataDir);
@@ -481,8 +487,18 @@ export function i_captureManualTreeSnapshot({ dataDir, projectRoot, itemId, owne
   };
   fs.mkdirSync(path.dirname(f_manualRunPath(dataDir, itemId)), { recursive: true });
   i_writeJsonAtomic(f_manualRunPath(dataDir, itemId), rec);
-  if (cycleStart) i_captureTestBaseline({ dataDir, projectRoot, itemId, owner, snapshot: rec.treeSnapshot });
+  if (cycleStart) {
+    const baselineRoot = f_baselineRootOf(projectRoot, worktreePath);
+    i_captureTestBaseline({ dataDir, projectRoot: baselineRoot, itemId, owner, snapshot: i_workingTreeSnapshot(baselineRoot) });
+  }
   return rec;
+}
+
+// 私有：测试基线的留存根——工作区路径可用（目录存在且为 git 工作树）时用工作区，否则回落
+// 项目根。只做存在性判断，不读看板工作区记录（worktree.mjs 反向依赖本模块，避免循环导入）。
+function f_baselineRootOf(projectRoot, worktreePath) {
+  if (worktreePath && fs.existsSync(path.join(worktreePath, '.git'))) return worktreePath;
+  return projectRoot;
 }
 
 // report 收口结果落账：phase='reported'（本轮上报已完成系统收口尝试），autoCommit 供

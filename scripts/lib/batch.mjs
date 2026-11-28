@@ -26,6 +26,8 @@ import { i_applyLitenviPrompt } from './litenvi-policy.mjs';
 import { i_autoCommitForRun, i_workingTreeSnapshot } from './git-flow.mjs';
 // REQ-20261125-004 用例登记检查：reported 回执在自动提交前再查一次（与 atb report 同一判定）
 import { i_checkCaseRegistration } from './case-registration.mjs';
+// REQ-20261125-001 已确认用例保护：reported 回执在自动提交前核对认领基线（与 atb report 同一判定）
+import { i_checkConfirmedCases } from './case-protection.mjs';
 import { i_commitIncompleteReason, i_declareCommitConfirm, i_resolveConfirmAfterMerge } from './confirm-store.mjs';
 import { i_waitingDevelopConfirm, i_clipReasonKeepEnds } from './confirm-states.mjs';
 // REQ-20261125-005 独立工作区：批量回执改走合回 / 停放 / 交回分析；领取返回带工作区路径。
@@ -1055,6 +1057,15 @@ export function i_finishRun(dataDir, runId, { result, reason = '', reportRef = n
     if (!(refAbs + path.sep).startsWith(refItemAbs + path.sep) || !fs.existsSync(refAbs)) {
       throw new i_AtbError(`reportRef 不在条目目录内或不存在：${reportRef}`);
     }
+    // REQ-20261125-001：回执在自动提交之前核对已确认用例——防住「上报之后、交回执之前又改了
+    // 已确认用例」的情况，用例改动不得随收口提交入库。拦下时运行不记 reported、不自动提交、
+    // 保留已提出的上报记录和工作区，恢复原用例后可用同一运行编号重新交回执；确需改动旧用例，
+    // 交回 AI 分析阶段修订。检查先于用例登记检查：整文件删除的现场不进登记检查的逐文件读取。
+    const confirmed = i_checkConfirmedCases({ dataDir, itemId: run.itemId });
+    if (confirmed.kind === 'blocked') {
+      throw new i_AtbError(`已确认用例检查未通过，已拦下回执（运行不记 reported、不自动提交）：\n${confirmed.lines.join('\n')}\n请将用例恢复到认领时的版本后，用原来的运行重新交回执。`);
+    }
+    if (confirmed.kind === 'unverified') receipt.confirmedCases = { checked: false, note: confirmed.lines[0] };
     // REQ-20261125-004：回执在自动提交之前再查一次用例登记——防住「上报之后、交回执之前又加了
     // 未登记用例」的情况，未登记的用例不得随收口提交入库。拦下时运行不记 reported、不自动提交；
     // 未引入 litenvi-node 或没有可用基线时不拦截（skip / unverified，与 atb report 同一判定）。

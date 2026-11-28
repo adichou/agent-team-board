@@ -1,0 +1,202 @@
+// REQ-20261125-001 已确认用例保护检查：AI 开发上报（atb report，含批量 report --run）与批量
+// 成功回执（run receipt --result reported）在写报告 / 改状态 / 自动提交之前，把工作区测试文件
+// 与「认领那一刻留存的测试基线」（test-baseline.mjs）逐用例对照——已确认用例被修改、改名或
+// 删除（含整文件删除）时拦下，给出恢复重报与交回分析两条出路；新增用例与用例之外的辅助代码
+// （测试装配、夹具等）不受此检查限制，仍由开发变更报告列出供人工审阅。
+// 判定边界：
+//   · 「已确认的用例」= 认领那一刻测试文件里已经存在的每个用例（标题加正文），以认领时留存
+//     的版本为准；改名按原题删除处理；比对范围是基线清单里的全部测试文件（含认领时未跟踪
+//     的文件），净结果口径——开发期间改过、上报前已恢复原文的用例不拦。
+//   · 重排周期沿用第一次认领留存的版本对照（留存方按该口径写盘）；期间有新一轮分析完成时
+//     以修订后的版本为准（均由 test-baseline.mjs 留存口径保证，本模块只读清单）。
+//   · 基线记录读不了或损坏：有版本但读不出来须先恢复再上报，按拦截处理（不当作没有版本放行）；
+//     记录完全缺失（历史条目 / 认领时留存失败 / 非 git 项目）判断不了，不拦截，注明「未校验
+//     用例是否被改动」提醒人工核对。
+//   · 相对基线有变化但任一侧解析失败：无法按用例区分，不猜测、不拦截，注明未校验由人工核对。
+//   · 只读文件与账本，不写任何状态、不动认领锁、不提交。
+import fs from 'litenvi-node/lite-fs.mjs';
+import path from 'node:path';
+import { parse as f_espreeParse } from 'espree';
+import { i_projectRootOfBoard, i_resolveItemDir } from './core-base.mjs';
+import { i_loadConfirmedCaseBaseline } from './test-baseline.mjs';
+import { i_readWorktree } from './worktree.mjs';
+
+// test()/it() 的修饰形式（test.skip / test.todo 等）同样是已确认的用例（与检视报告同口径）
+const f_CASE_MODIFIERS = new Set(['skip', 'todo', 'only', 'concurrent']);
+
+// 私有：测试脚本的用例清单（标题 + 用例调用原文）——test()/it() 或其修饰形式且首参为字符串
+// 字面量；先按模块语法解析，失败再按脚本语法（CommonJS 测试文件）；都失败 ok=false，调用方
+// 按「无法按用例区分」处理，不猜测、不拦截。
+function f_casesOf(source) {
+  const f_parse = (sourceType) => {
+    try {
+      const ast = f_espreeParse(source, { ecmaVersion: 'latest', sourceType });
+      const cases = [];
+      const f_visit = (node) => {
+        if (!node || typeof node !== 'object') return;
+        if (node.type === 'CallExpression') {
+          const callee = node.callee;
+          let name = null;
+          if (callee?.type === 'Identifier') name = callee.name;
+          else if (callee?.type === 'MemberExpression' && !callee.computed && callee.object?.type === 'Identifier' && f_CASE_MODIFIERS.has(callee.property?.name)) name = callee.object.name;
+          if ((name === 'test' || name === 'it') && node.arguments?.[0]?.type === 'Literal' && typeof node.arguments[0].value === 'string') {
+            cases.push({ title: node.arguments[0].value, text: source.slice(node.start, node.end) });
+          }
+        }
+        for (const key of Object.keys(node)) {
+          if (key === 'loc' || key === 'range' || key === 'regex') continue;
+          const child = node[key];
+          if (Array.isArray(child)) {
+            for (const c of child) f_visit(c);
+          } else if (child && typeof child === 'object') f_visit(child);
+        }
+      };
+      f_visit(ast);
+      return { ok: true, cases };
+    } catch (error) {
+      return null;
+    }
+  };
+  return f_parse('module') || f_parse('script') || { ok: false, cases: [] };
+}
+
+// 私有：按标题分组用例原文（同名重复用例逐个配对）。
+function f_groupCases(cases) {
+  const grouped = new Map();
+  for (const c of cases) grouped.set(c.title, [...(grouped.get(c.title) || []), c.text]);
+  return grouped;
+}
+
+// 私有：用例级对照——按标题配对认领时与当前的用例：原文一致记配对抵消；标题相同但原文不同
+// 记修改；只在认领时存在的标题记删除（含整文件删除、用例改名时的原题）。返回 null 表示任一
+// 侧解析失败，无法按用例区分。
+function f_caseDiff(beforeText, afterText) {
+  const before = f_casesOf(beforeText);
+  const after = afterText == null ? { ok: true, cases: [] } : f_casesOf(afterText);
+  if (!before.ok || !after.ok) return null;
+  const beforeBy = f_groupCases(before.cases);
+  const afterBy = f_groupCases(after.cases);
+  const modified = [];
+  const removed = [];
+  for (const [title, afterTexts] of afterBy) {
+    const olds = [...(beforeBy.get(title) || [])];
+    const fresh = [];
+    for (const text of afterTexts) {
+      const at = olds.indexOf(text);
+      if (at >= 0) olds.splice(at, 1); // 正文与认领时一致：配对抵消
+      else fresh.push(text);
+    }
+    const pairs = Math.min(olds.length, fresh.length);
+    for (let k = 0; k < pairs; k++) modified.push(title);
+    for (let k = pairs; k < olds.length; k++) removed.push(title);
+  }
+  for (const [title, beforeTexts] of beforeBy) {
+    if (!afterBy.has(title)) for (let k = 0; k < beforeTexts.length; k++) removed.push(title);
+  }
+  return { modified, removed };
+}
+
+// 私有：工作区文件原文；文件不存在或不可读返回 null（按开发后已不存在处理）。
+function f_worktreeText(root, rel) {
+  try {
+    return fs.readFileSync(path.join(root, rel), 'utf8');
+  } catch (error) {
+    return null;
+  }
+}
+
+// 私有：拦截反馈——逐条列出被修改、被删除的用例（文件 + 用例名），说明判定依据与两条出路。
+function f_blockedText(modified, removed) {
+  const lines = [`用例保护检查未通过：发现 ${modified.length + removed.length} 个已确认测试用例被修改或删除，已拦下上报。`];
+  if (modified.length) {
+    lines.push('已修改的用例：');
+    lines.push(...modified.map((m) => `- 用例「${m.title}」 \`${m.path}\``));
+  }
+  if (removed.length) {
+    lines.push('已删除的用例（含整文件删除、用例改名）：');
+    lines.push(...removed.map((m) => `- 用例「${m.title}」 \`${m.path}\``));
+  }
+  lines.push('已确认的用例指认领那一刻测试文件里已有的每个用例（标题加正文），以认领时留存的版本为准；新增用例和用例之外的辅助代码调整不受此检查限制。');
+  lines.push('两条处理路径：');
+  lines.push('1. 将上述用例恢复到认领时的版本，再重新上报；');
+  lines.push('2. 用例确需变动时，交回 AI 分析阶段修订后再继续开发。');
+  return lines;
+}
+
+// 内部：包内协作——已确认用例保护的统一判定，atb report 与批量 run receipt（reported）共用。
+// 只读文件与账本，不改条目状态、不动认领锁、不提交；条目不存在时按现有「找不到条目」错误抛出。
+// 返回 { kind, lines }：
+//   · unverified  没有可用的对照版本（基线缺失或变化的文件无法按用例区分），不拦截；lines
+//                 注明「未校验用例是否被改动」及原因，提醒人工核对；
+//   · pass        对照通过（已确认用例均保持原样，或改后已恢复原文）；
+//   · blocked     有已确认用例被修改或删除（或对照基准不可读），应拦下上报 / 回执，lines 为
+//                 逐条清单与两条处理路径。
+export function i_checkConfirmedCases({ dataDir, itemId }) {
+  i_resolveItemDir(dataDir, itemId);
+  const projectRoot = i_projectRootOfBoard(dataDir);
+  // REQ-20261125-005：工作区条目的开发改动都在工作区里，对照以工作区为项目根；记录存在但
+  // 目录已合回 / 失效时回落看板目录口径（此时没有待检查的开发改动）。
+  const wt = i_readWorktree(dataDir, itemId);
+  const wtValid = Boolean(wt?.path && !wt.cleanup && fs.existsSync(path.join(wt.path, '.git')));
+  const root = wtValid ? wt.path : projectRoot;
+  const baseline = i_loadConfirmedCaseBaseline({ dataDir, itemId });
+  if (baseline.state === 'missing') {
+    return { kind: 'unverified', lines: [`⚠ 未校验用例是否被改动：${baseline.reason}。${baseline.detail}请人工核对已确认的测试用例是否保持原样。`] };
+  }
+  if (baseline.state === 'damaged') {
+    return {
+      kind: 'blocked',
+      lines: [
+        `用例保护检查未通过：${baseline.reason}，已拦下上报。`,
+        baseline.detail,
+        '须恢复用例对照基准（认领时留存的测试文件版本）后再上报；确需改动旧用例，交回 AI 分析阶段修订。',
+      ],
+    };
+  }
+  const paths = [...baseline.paths()].sort();
+  const modified = [];
+  const removed = [];
+  const uncheckable = [];
+  for (const rel of paths) baseline.contentOf(rel);
+  if (baseline.problem) {
+    const damaged = baseline.missingNow();
+    return {
+      kind: 'blocked',
+      lines: [
+        '用例保护检查未通过：用例对照基准不可用，已拦下上报。',
+        damaged.detail,
+        '须恢复用例对照基准（认领时留存的测试文件版本）后再上报；确需改动旧用例，交回 AI 分析阶段修订。',
+      ],
+    };
+  }
+  for (const rel of paths) {
+    const before = baseline.contentOf(rel);
+    const after = f_worktreeText(root, rel);
+    if (before === after) continue; // 与认领时逐字一致（含改后恢复原文的净结果口径）
+    const diff = f_caseDiff(before, after);
+    if (!diff) {
+      uncheckable.push(rel); // 解析失败：无法按用例区分，不猜测、不拦截
+      continue;
+    }
+    for (const title of diff.modified) modified.push({ path: rel, title });
+    for (const title of diff.removed) removed.push({ path: rel, title });
+  }
+  if (modified.length || removed.length) {
+    const lines = f_blockedText(modified, removed);
+    if (uncheckable.length) lines.push(`另有 ${uncheckable.length} 个测试文件相对认领基线有变化但解析失败，无法按用例区分，请人工核对：${uncheckable.join('、')}`);
+    return { kind: 'blocked', lines, modified: modified.length, removed: removed.length };
+  }
+  if (uncheckable.length) {
+    return {
+      kind: 'unverified',
+      lines: [
+        `⚠ 未校验用例是否被改动：${uncheckable.length} 个测试文件相对认领基线有变化，但解析失败无法按用例区分，请人工核对：`,
+        ...uncheckable.map((rel) => `- \`${rel}\``),
+      ],
+    };
+  }
+  const summary = paths.length
+    ? `已确认用例检查通过：对照认领时留存的版本，${paths.length} 个测试文件的用例均保持原样`
+    : '已确认用例检查通过：认领时没有已确认的测试用例';
+  return { kind: 'pass', lines: [summary] };
+}

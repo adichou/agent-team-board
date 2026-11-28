@@ -822,8 +822,9 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
   // 捕获工作区快照，作为 report 无 run 收口提交的归因基线兜底（已 claim 的同周期保留最早快照）。
   if (to === 'in-progress') {
     try {
-      // cycleStart：状态刚流转为 in-progress，属开发周期起点——同刻留存测试基线（BUG-20261124-001）
-      i_captureManualTreeSnapshot({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, owner: by || i_actor(), note: 'status → in-progress（例外授权/驳回重开）', cycleStart: true });
+      // cycleStart：状态刚流转为 in-progress，属开发周期起点——同刻留存测试基线（BUG-20261124-001）；
+      // worktreePath（REQ-20261125-001）：有工作区记录时基线从工作区留存（失效由留存方回落项目根）
+      i_captureManualTreeSnapshot({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, owner: by || i_actor(), note: 'status → in-progress（例外授权/驳回重开）', cycleStart: true, worktreePath: i_readWorktree(dataDir, id)?.path || null });
     } catch (error) {
       console.warn('工作区快照失败（不阻断状态流转）', error); // report 收口按缺失快照口径处理
     }
@@ -911,8 +912,9 @@ export function i_claim(dataDir, id, owner) {
     i_writeStatus(dir, st);
     // BUG-20260915-007：认领即拍工作区快照（与批量预留 nextItem 同构）——report 无 run
     // 收口提交以此为归因基线。快照失败不阻断认领（收口按缺失快照口径处理）。
+    // worktreePath（REQ-20261125-001）：测试基线从工作区留存——确认用例与开发改动都在工作区。
     try {
-      i_captureManualTreeSnapshot({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, owner, cycleStart: true });
+      i_captureManualTreeSnapshot({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, owner, cycleStart: true, worktreePath: worktree?.path || null });
     } catch (error) {
       console.warn('工作区快照失败（不阻断认领）', error); // report 收口按缺失快照口径处理
     }

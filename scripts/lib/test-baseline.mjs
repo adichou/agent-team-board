@@ -6,14 +6,24 @@
 // 存储（agent-team-board/runtime/dispatch/baseline/，应用数据本地留存、不进 git）：
 //   items/<条目编号>.json      条目当前开发周期的基线清单：周期序号、留存状态、路径 → 内容对象哈希
 //   objects/<前两位>/<sha1>    内容对象（按内容寻址，跨条目、跨周期去重；不再被引用时回收）
+// 留存根（REQ-20261125-001）：独立工作区的条目，开发改动与确认用例都在工作区里，认领时从
+// 工作区留存（调用方传入 worktreePath，失效回落项目根）；无工作区沿用项目根，两处口径一致。
 // 周期口径：以状态历史里「进入开发中」的真实流转次数为周期序号；同一周期重复留存保持最早
-// 一份（续认不覆写）。开发中途退回已计划再重新认领（撤单重排 / 待人工决策复工）后的周期
-// 不提供可用基线——被退回轮次的改动已混入工作区，不猜测归属。读取时清单缺失、周期不符、
-// 记录损坏或原文不可读一律按「基线缺失」返回，不把缺失内容当作开发前不存在。
+// 一份（续认不覆写）。重排 / 重分析的周期口径（REQ-20261125-001）：
+//   · 干净周期（首次进入开发中，或上一轮已完成被驳回重开）：按当前工作区重新留存；
+//   · 退回已计划后重新认领（撤单重排 / 待人工决策复工）：沿用第一次认领留存的文件版本
+//     （被退回轮次的改动已混入工作区，不得把它们 blessed 成新基线）；
+//   · 期间有新一轮分析完成（完善状态 refined 且 runId 变化）时：分析修订后的工作区版本
+//     重新留存，作为下一轮开发的对照基准（SPEC-02）。
+// 两个读取口径共存：i_loadTestBaseline（检视报告用）对重排周期仍按「基线缺失」返回——检视
+// 无法区分被退回轮次的改动归属，不猜测；i_loadConfirmedCaseBaseline（上报拦截用）按清单里
+// 留存的文件版本逐用例对照，重排周期沿用第一次认领版本。读取时清单缺失、周期不符、记录
+// 损坏或原文不可读按各自口径返回，不把缺失内容当作开发前不存在。
 import crypto from 'node:crypto';
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+import { i_readRefineStates } from './refine-states.mjs';
 import { i_readStatus, i_resolveItemDir, i_writeJsonAtomic } from './core-base.mjs';
 
 const f_TEST_DIR = 'scripts/tests';
@@ -67,6 +77,14 @@ function f_cycleFromHistory(history) {
 
 function f_missing(reason, detail) {
   return { state: 'missing', reason, detail };
+}
+
+// 私有：条目当前完善状态里的分析轮次 runId——仅「已完善（refined）」且带 runId 时返回，
+// 其余（未完善 / 完善中 / 无记录）返回 null。上报拦截以此为「认领之间是否有新一轮分析完成」
+// 的判定：runId 相对上一份基线记录变化，说明分析修订过用例，下一轮认领按修订版重新留存。
+function f_refineRunIdOf(dataDir, itemId) {
+  const rec = i_readRefineStates(dataDir)[itemId];
+  return rec && rec.state === 'refined' && typeof rec.runId === 'string' && rec.runId ? rec.runId : null;
 }
 
 // 私有：读取并校验基线清单；缺失或结构不合法返回 null（按基线缺失处理，不猜测）。
@@ -152,8 +170,13 @@ function f_collectGarbage(dataDir) {
 }
 
 // 内部：开发周期起点留存测试基线（认领 / 例外进入开发 / 驳回重开时由 git-flow 调用）。
-// snapshot 为同一时刻的工作区快照（git-flow i_workingTreeSnapshot 产物）。永不抛错：失败只
-// 告警并返回 null，认领与自动收口行为不变，检视按基线缺失口径处理。
+// snapshot 为同一时刻、同一留存根的工作区快照（git-flow i_workingTreeSnapshot 产物；有独立
+// 工作区的条目由调用方传工作区路径与其快照）。永不抛错：失败只告警并返回 null，认领与自动
+// 收口行为不变，检视按基线缺失口径处理。
+// 周期留存口径（REQ-20261125-001）：干净周期按当前工作区留存；退回已计划后的非干净周期沿用
+// 上一份记录留存的文件版本（不把被退回轮次混入工作区的改动 blessed 成新基线）；期间有新一轮
+// 分析完成（refined 且 runId 变化）或上一份记录缺失时，按当前工作区重新留存。清单里始终记录
+// 本轮判定所依据的 refineRunId，供下一轮认领比较。
 export function i_captureTestBaseline({ dataDir, projectRoot, itemId, owner = null, snapshot }) {
   try {
     if (!dataDir || !snapshot || !snapshot.entries) return null; // 非 git 项目 / 快照失败：无基线可留
@@ -164,6 +187,13 @@ export function i_captureTestBaseline({ dataDir, projectRoot, itemId, owner = nu
     const file = f_itemFile(dataDir, itemId);
     const previous = f_readRecord(file);
     if (previous && previous.cycleKey === cycle.key) return previous; // 同周期续认：保留最早基线
+    const refineRunId = f_refineRunIdOf(dataDir, itemId);
+    const reanalyzed = previous != null && refineRunId != null && previous.refineRunId !== refineRunId;
+    // 非干净周期且上一份记录存在时沿用其文件版本（可能是空清单：老格式重排记录或当轮留存失败，
+    // 如实沿用，不把中途工作区内容补拍成基线）；其余（干净周期 / 无记录可沿用 / 已重新分析）重新留存
+    const files = (cycle.clean || previous == null || reanalyzed)
+      ? f_retainFiles({ dataDir, projectRoot, snapshot })
+      : previous.files;
     const record = {
       version: f_RECORD_VERSION,
       itemId,
@@ -171,7 +201,8 @@ export function i_captureTestBaseline({ dataDir, projectRoot, itemId, owner = nu
       state: cycle.clean ? 'ok' : 'requeued',
       owner: owner || null,
       capturedAt: new Date().toISOString(),
-      files: cycle.clean ? f_retainFiles({ dataDir, projectRoot, snapshot }) : {},
+      refineRunId,
+      files,
     };
     fs.mkdirSync(path.dirname(file), { recursive: true });
     i_writeJsonAtomic(file, record);
@@ -193,27 +224,18 @@ function f_historyOf(dataDir, itemId) {
   }
 }
 
-// 内部：读取条目当前开发周期的测试基线，供开发代码变更报告计算测试文件净变化。
-// 返回 { state: 'ok', problem, paths, contentOf, missingNow } 或 { state: 'missing', reason, detail }：
-//   · paths() → 开发开始时留存过内容的测试文件路径；
-//   · contentOf(相对路径) → 开发开始时的工作区原文；开发开始时无此文件返回 null；
+// 私有：按一份已通过校验的清单记录构造可逐文件读取的基线对象（两个读取口径共用）：
+//   · paths() → 留存过内容的测试文件路径；
+//   · contentOf(相对路径) → 留存时的工作区原文；清单里没有的文件返回 null（不算问题——
+//     「留存时不存在」与「留存失败」是两回事，后者记入 problem）；
 //   · 原文不可读时不抛错：contentOf 返回 null 并记下问题，调用方读完所需路径后调用
-//     missingNow()——有问题即得到「基线缺失」结果，由调用方整体改按旧口径处理，
-//     不让缺失内容混成「开发前不存在」。
-export function i_loadTestBaseline({ dataDir, itemId }) {
-  if (!dataDir) return f_missing(f_REASON_NOT_CAPTURED, f_DETAIL_NOT_CAPTURED);
-  const record = f_readRecord(f_itemFile(dataDir, itemId));
-  if (!record || record.itemId !== itemId) return f_missing(f_REASON_NOT_CAPTURED, f_DETAIL_NOT_CAPTURED);
-  const history = f_historyOf(dataDir, itemId);
-  const cycle = history ? f_cycleFromHistory(history) : { key: 0, clean: false };
-  if (cycle.key !== record.cycleKey) return f_missing(f_REASON_NOT_CAPTURED, f_DETAIL_NOT_CAPTURED);
-  if (record.state === 'requeued') return f_missing(f_REASON_REQUEUED, f_DETAIL_REQUEUED);
-  if (record.state !== 'ok') return f_missing(f_REASON_DAMAGED, '基线清单记录的状态无法识别。');
+//     missingNow()——有问题即得到「基线缺失」结果，由调用方整体改按各自口径处理，
+//     不让缺失内容混成「当时不存在」。
+function f_okBaselineOf(dataDir, record) {
   const cache = new Map();
   const baseline = {
     state: 'ok',
     problem: null,
-    // 开发开始时留存过内容的全部测试文件路径（条目关联范围的判定素材之一）
     paths() {
       return Object.keys(record.files);
     },
@@ -248,4 +270,64 @@ export function i_loadTestBaseline({ dataDir, itemId }) {
     },
   };
   return baseline;
+}
+
+// 内部：读取条目当前开发周期的测试基线，供开发代码变更报告计算测试文件净变化。
+// 返回 { state: 'ok', problem, paths, contentOf, missingNow } 或 { state: 'missing', reason, detail }。
+// 重排周期（state requeued，无论清单是否沿用文件版本）一律按缺失返回：检视无法区分被退回
+// 轮次的改动归属，不猜测；上报拦截用的对照版本请用 i_loadConfirmedCaseBaseline。
+export function i_loadTestBaseline({ dataDir, itemId }) {
+  if (!dataDir) return f_missing(f_REASON_NOT_CAPTURED, f_DETAIL_NOT_CAPTURED);
+  const record = f_readRecord(f_itemFile(dataDir, itemId));
+  if (!record || record.itemId !== itemId) return f_missing(f_REASON_NOT_CAPTURED, f_DETAIL_NOT_CAPTURED);
+  const history = f_historyOf(dataDir, itemId);
+  const cycle = history ? f_cycleFromHistory(history) : { key: 0, clean: false };
+  if (cycle.key !== record.cycleKey) return f_missing(f_REASON_NOT_CAPTURED, f_DETAIL_NOT_CAPTURED);
+  if (record.state === 'requeued') return f_missing(f_REASON_REQUEUED, f_DETAIL_REQUEUED);
+  if (record.state !== 'ok') return f_missing(f_REASON_DAMAGED, '基线清单记录的状态无法识别。');
+  return f_okBaselineOf(dataDir, record);
+}
+
+// 内部：读取上报拦截用的已确认用例对照基准（REQ-20261125-001）。「已确认的用例」指 AI 认领
+// 那一刻测试文件里已经存在的每个用例（标题加正文），以认领时留存的版本为准。与检视口径
+// （i_loadTestBaseline）的差别：
+//   · 重排周期沿用清单里留存的文件版本（认领时已按「沿用第一次认领版本」写盘）参与对照；
+//   · 老格式重排记录（清单无文件版本，如功能上线前已重排的条目）没有可对照版本，按缺失返回
+//     （上报注明未校验，不拦截）；
+//   · 记录文件读不了（权限等）或结构损坏时按 damaged 返回——有版本但读不出来须先恢复再上报，
+//     不能当作「没有版本」静默放行。
+// 返回 { state: 'ok', problem, paths, contentOf, missingNow } / { state: 'missing', reason, detail }
+// / { state: 'damaged', reason, detail }。
+export function i_loadConfirmedCaseBaseline({ dataDir, itemId }) {
+  if (!dataDir) return f_missing(f_REASON_NOT_CAPTURED, f_DETAIL_NOT_CAPTURED);
+  const file = f_itemFile(dataDir, itemId);
+  let text = null;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return f_missing(f_REASON_NOT_CAPTURED, f_DETAIL_NOT_CAPTURED);
+    return { state: 'damaged', reason: '用例对照基准记录不可读', detail: `读取基线清单失败（${error.code || error.message}）。` };
+  }
+  let record = null;
+  try {
+    record = JSON.parse(text);
+  } catch (error) {
+    record = null;
+  }
+  const f_validShape = (r) => r && typeof r === 'object' && r.version === f_RECORD_VERSION
+    && r.itemId === itemId && Number.isInteger(r.cycleKey) && r.cycleKey >= 1
+    && r.files && typeof r.files === 'object' && !Array.isArray(r.files);
+  if (!f_validShape(record)) {
+    return { state: 'damaged', reason: '用例对照基准记录损坏', detail: '基线清单结构无法识别，无法逐用例对照。' };
+  }
+  const history = f_historyOf(dataDir, itemId);
+  const cycle = history ? f_cycleFromHistory(history) : { key: 0, clean: false };
+  if (cycle.key !== record.cycleKey) return f_missing(f_REASON_NOT_CAPTURED, f_DETAIL_NOT_CAPTURED);
+  if (!Object.keys(record.files).length) {
+    // 空清单：干净周期可能是认领时测试目录本就为空（无已确认用例，可直接上报）；重排周期则
+    // 表示没有可对照的留存版本（老格式记录 / 留存失败），按缺失注明未校验。
+    if (record.state === 'ok') return f_okBaselineOf(dataDir, record);
+    return f_missing(f_REASON_REQUEUED, f_DETAIL_REQUEUED);
+  }
+  return f_okBaselineOf(dataDir, record);
 }
