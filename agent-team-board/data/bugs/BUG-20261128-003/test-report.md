@@ -42,8 +42,23 @@ ok 2 - SC-05 看板新建时跳过预放的同号目录且预放内容不变
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-28T23:27:38.707Z · /Users/adichou/Documents/src/agent-team-board · 4044248235171bd0ab3f69ab957553631cf714d8 · `node --test --test-name-pattern ^(?:SC-01 计数器重置后新建条目顺延单号且不覆盖已有条目|SC-02 需求计数器重置后新建需求顺延单号|SC-04 下一号目录已被预放时新建条目跳过它且预放内容不变|SC-06 计数器文件内容损坏时新建条目按计数为 0 顺延且不报错)$ scripts/tests/bin/commands/new-id-collision-bug-20261128-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 计数器重置后新建条目顺延单号且不覆盖已有条目
+ok 2 - SC-02 需求计数器重置后新建需求顺延单号
+ok 3 - SC-04 下一号目录已被预放时新建条目跳过它且预放内容不变
+ok 4 - SC-06 计数器文件内容损坏时新建条目按计数为 0 顺延且不报错
+````
+
+- 2026-11-28T23:27:38.947Z · /Users/adichou/Documents/src/agent-team-board · 4044248235171bd0ab3f69ab957553631cf714d8 · `node --test --test-name-pattern ^(?:SC-03 看板新建表单在计数器丢失后顺延单号且不覆盖|SC-05 看板新建时跳过预放的同号目录且预放内容不变)$ scripts/tests/ui/requirements/new-id-collision-bug-20261128-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-03 看板新建表单在计数器丢失后顺延单号且不覆盖
+ok 2 - SC-05 看板新建时跳过预放的同号目录且预放内容不变
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261128-003/1795908449348-fac32c5c`。
