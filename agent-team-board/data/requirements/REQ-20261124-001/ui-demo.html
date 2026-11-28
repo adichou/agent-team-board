@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>界面布局优化 · 交互演示</title>
+<style>
+  /* 主题变量取自看板 style.css：深浅两套，跟随系统或由演示控制条切换 */
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f6f9;
+    --panel: #ffffff;
+    --text: #1b2434;
+    --muted: #66748c;
+    /* 直接落在页面底色上的次要文字：现有 --muted 在浅色底上只有 4.37:1，向正文色加深一点以读到 4.5:1 */
+    --muted-on-bg: color-mix(in srgb, var(--muted) 86%, var(--text));
+    --border: #e2e7ef;
+    --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+    --primary: #2563eb;
+    --on-accent: #ffffff;
+    --accent: #4f46e5;
+    --accent-soft: rgba(79, 70, 229, 0.1);
+    --logo-end: #0ea5e9;
+    --warn: #dc2626;
+    --submitted: #64748b;
+    --accepted: #2563eb;
+    --planned: #0891b2;
+    --inprogress: #d97706;
+    --confirming: #7c3aed;
+    --done: #16a34a;
+    --hover: rgba(127, 140, 170, 0.12);
+    --list-bg: rgba(127, 140, 170, 0.05);
+    --font-body: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e131b;
+      --panel: #161d29;
+      --text: #e5eaf3;
+      --muted: #8b98ad;
+      --border: #263041;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+      --primary: #3b82f6;
+      --accent: #818cf8;
+      --accent-soft: rgba(129, 140, 248, 0.16);
+      --warn: #f87171;
+      --submitted: #94a3b8;
+      --accepted: #60a5fa;
+      --planned: #22d3ee;
+      --inprogress: #fbbf24;
+      --confirming: #a78bfa;
+      --done: #4ade80;
+      --hover: rgba(127, 140, 170, 0.12);
+      --list-bg: rgba(127, 140, 170, 0.05);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e131b;
+    --panel: #161d29;
+    --text: #e5eaf3;
+    --muted: #8b98ad;
+    --border: #263041;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+    --primary: #3b82f6;
+    --accent: #818cf8;
+    --accent-soft: rgba(129, 140, 248, 0.16);
+    --warn: #f87171;
+    --submitted: #94a3b8;
+    --accepted: #60a5fa;
+    --planned: #22d3ee;
+    --inprogress: #fbbf24;
+    --confirming: #a78bfa;
+    --done: #4ade80;
+    --hover: rgba(127, 140, 170, 0.12);
+    --list-bg: rgba(127, 140, 170, 0.05);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.55 var(--font-body); }
+  [hidden] { display: none !important; }
+  button, select, input { font: inherit; color: inherit; }
+  h1, h2, h3, p { margin: 0; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ---------- 演示控制条 ---------- */
+  .demo-bar { background: var(--panel); border-bottom: 1px solid var(--border); padding: 14px 24px; display: grid; gap: 10px; }
+  .demo-bar h1 { font-size: 16px; font-weight: 650; }
+  .demo-bar .intro { color: var(--muted); max-width: 78ch; }
+  .demo-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 24px; }
+  .ctl { display: grid; gap: 6px; }
+  .ctl-label { font-size: 12px; color: var(--muted); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
+  .seg button { appearance: none; border: 0; background: transparent; color: var(--muted); padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .ctl select { appearance: auto; height: 30px; padding: 0 8px; font-size: 13px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+  .btn { appearance: none; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px; padding: 7px 14px; font-size: 13px; font-weight: 550; cursor: pointer; }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-accent); }
+  .btn.small { padding: 4px 10px; font-size: 12px; }
+  .btn.warn { background: transparent; border-color: var(--warn); color: var(--warn); }
+
+  /* ---------- 模拟的看板窗口 ---------- */
+  .stage { padding: 24px; }
+  .app {
+    position: relative; container-type: inline-size;
+    display: flex; flex-direction: column; overflow: hidden;
+    height: min(72vh, 720px); min-height: 440px; max-width: 1180px; margin: 0 auto;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
+  }
+  .app[data-width="narrow"] { max-width: min(520px, 100%); }
+
+  /* 顶栏（与看板一致，只保留可操作的控件） */
+  .topbar { display: flex; align-items: center; flex-wrap: nowrap; gap: 16px; padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--border); flex: none; }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .logo-badge { position: relative; display: inline-flex; flex: none; }
+  .logo { width: 34px; height: 34px; display: grid; place-items: center; color: var(--on-accent); background: linear-gradient(135deg, var(--accent), var(--logo-end)); border-radius: 9px; }
+  .poll { position: absolute; top: -5px; right: -6px; width: 10px; height: 10px; border-radius: 50%; background: var(--done); box-shadow: 0 0 0 2px var(--panel); }
+  .brand h2 { font-size: 15px; font-weight: 650; white-space: nowrap; }
+  .module-nav { display: flex; align-items: center; gap: 4px; padding: 2px; overflow-x: auto; flex: none; }
+  .view-tab { appearance: none; border: 0; background: transparent; color: var(--muted); padding: 6px 14px; border-radius: 8px; font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .view-tab:hover { color: var(--text); background: var(--hover); }
+  .view-tab.active { color: var(--accent); background: var(--accent-soft); }
+  .lang-btn { margin-left: auto; }
+
+  /* 副标题行：调整前各模块常驻；调整后只在命令模块出现 */
+  .page-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 18px; flex: none; }
+  .module-sub { color: var(--muted-on-bg); font-size: 13px; min-width: 0; }
+  .locate-group { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; min-width: 0; max-width: 100%; margin-left: auto; }
+  .locate-group .module-search { flex: 0 1 380px; min-width: 0; }
+  .sort-select { height: 32px; padding: 0 8px; font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+
+  /* 搜索框（调整前在副标题行右侧，调整后在左下角工具条里，外观是同一套） */
+  .module-search, .search-dock { display: flex; align-items: center; gap: 4px; height: 32px; border: 1px solid var(--border); background: var(--panel); border-radius: 99px; padding: 0 10px; }
+  .module-search:focus-within, .search-dock.expanded:focus-within { border-color: var(--accent); }
+  .gs-icon { color: var(--muted); flex: none; display: inline-flex; align-items: center; }
+  .dots { display: none; }
+  .loading .dots { display: inline; }
+  .search-body { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
+  .search-scope { flex: none; font-size: 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 99px; padding: 1px 8px; white-space: nowrap; }
+  .search-input { appearance: none; border: 0; outline: none; background: transparent; color: var(--text); font-size: 13px; min-width: 0; flex: 1; padding: 6px 2px; }
+  .search-input::placeholder { color: var(--muted); }
+  /* 清除入口只保留自定义的圆形按钮，隐藏浏览器自带的取消叉号 */
+  .search-input::-webkit-search-cancel-button { appearance: none; }
+  .search-clear { appearance: none; flex: none; width: 24px; height: 24px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center; padding: 0; }
+  .search-clear:hover { background: var(--hover); color: var(--text); }
+  .kbd-hint { border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; font-size: 12px; color: var(--muted); font-family: var(--font-mono); line-height: 1.4; }
+
+  /* 左下角悬浮的搜索工具条（调整后）：收起是圆形图标，展开是胶囊搜索框 */
+  .search-dock { position: absolute; left: 12px; bottom: 12px; z-index: 21; height: 40px; border-radius: 99px; padding: 0; box-shadow: var(--shadow); }
+  .search-dock.expanded { width: min(320px, calc(100% - 24px)); padding: 0 10px 0 4px; }
+  .search-dock:not(.expanded) .search-body { display: none; }
+  .search-toggle { appearance: none; flex: none; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; padding: 0; }
+  .search-toggle:hover, .search-dock.expanded .search-toggle { color: var(--accent); }
+
+  /* 搜索结果反馈条：位置与外观不变 */
+  .hits-strip { flex: none; display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; margin: 12px 18px 0; max-height: 220px; overflow: auto; }
+  .hits-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .hits-title { font-size: 13px; font-weight: 600; }
+  .hits-title .search-scope { border: 0; padding: 0; }
+  .hits-loading, .hits-note { color: var(--muted); font-size: 13px; }
+  .hits-error { color: var(--warn); font-weight: 600; font-size: 13px; }
+  .hits-clear { margin-left: auto; }
+  .hits-body { display: flex; flex-direction: column; gap: 2px; }
+  .hits-group { display: flex; flex-direction: column; gap: 2px; }
+  .hits-group-title { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .hit-row { appearance: none; display: flex; align-items: baseline; gap: 8px; border: 0; background: transparent; padding: 4px 0; text-align: left; cursor: pointer; font-size: 13px; }
+  .hit-row:hover { color: var(--accent); }
+  .hit-id { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+
+  /* 需求模块：左侧筛选栏 + 列表 / 详情 */
+  .req-view { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: row; overflow: hidden; }
+  .filter-bar { display: flex; flex-direction: column; gap: 8px; flex: none; width: 64px; padding: 14px 10px 60px; }
+  .app[data-mode="before"] .filter-bar { padding-bottom: 14px; }
+  .filter-chips { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .filter-chip { appearance: none; border: 1px solid var(--border); background: transparent; color: var(--muted-on-bg); padding: 10px 5px; border-radius: 10px; font-size: 13px; font-weight: 550; cursor: pointer; white-space: nowrap; writing-mode: vertical-rl; text-orientation: mixed; display: flex; align-items: center; justify-content: flex-start; gap: 4px; min-height: 76px; }
+  .filter-chip:hover { color: var(--text); border-color: var(--muted); }
+  .filter-chip.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .filter-count { color: inherit; font-weight: 500; }
+  .sort-toggle { appearance: none; flex: none; width: 44px; height: 40px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; margin-top: auto; padding: 0; }
+  .sort-toggle:hover { color: var(--text); border-color: var(--muted); }
+  .sort-toggle[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .sort-menu { position: absolute; z-index: 22; display: grid; gap: 2px; min-width: 140px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); }
+  .sort-menu label { position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+  .sort-menu label:hover { background: var(--hover); }
+  .sort-menu input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+  .sort-menu .check { width: 14px; height: 14px; flex: none; color: var(--accent); opacity: 0; }
+  .sort-menu label:has(input:checked) { color: var(--accent); font-weight: 600; }
+  .sort-menu label:has(input:checked) .check { opacity: 1; }
+  .sort-menu label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .req-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); grid-template-rows: minmax(0, 1fr); gap: 14px; padding: 14px 18px 24px; }
+  .req-list-wrap { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--list-bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px 12px; }
+  .req-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .req-row { appearance: none; width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 10px 12px; cursor: pointer; text-align: left; display: grid; gap: 4px; }
+  .req-row:hover { border-color: var(--muted); }
+  .req-row.picked { border-color: var(--text); box-shadow: inset 3px 0 var(--text); }
+  .req-empty { margin: 18px 6px; text-align: center; color: var(--muted-on-bg); }
+  .row-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .cid { font-family: var(--font-mono); font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+  .state { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .state-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--sc); }
+  .row-title { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .drawer { min-width: 0; min-height: 0; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .drawer-head { display: flex; align-items: flex-start; gap: 10px; }
+  .drawer h3 { font-size: 15px; font-weight: 650; }
+  .drawer .close { margin-left: auto; }
+  .drawer dl { margin: 12px 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 13px; }
+  .drawer dt { color: var(--muted); }
+  .drawer dd { margin: 0; }
+  .drawer-empty { color: var(--muted); text-align: center; margin: 18px 6px; }
+  .mask { position: absolute; inset: 0; z-index: 19; background: rgba(10, 16, 26, 0.35); }
+
+  /* 其他模块：只放演示用的简表，用于观察副标题行与搜索入口的显隐 */
+  .module-view { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px 24px; display: grid; gap: 10px; align-content: start; }
+  .module-view h3 { font-size: 15px; font-weight: 650; }
+  .card-list { display: grid; gap: 10px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 10px 12px; display: grid; gap: 4px; }
+  .card-top { display: flex; align-items: center; gap: 8px; }
+  .card .state { margin-left: auto; }
+  .cmd-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .settings-list { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 13px; }
+  .settings-list dt { color: var(--muted-on-bg); }
+  .settings-list dd { margin: 0; }
+
+  /* 窄窗口：顶栏换行、详情改为覆盖层（搜索图标仍浮在覆盖层之上） */
+  @container (max-width: 640px) {
+    .topbar { flex-wrap: wrap; row-gap: 6px; }
+    .brand { flex: 1 1 100%; }
+    .module-nav { flex: 1 1 auto; }
+    .lang-btn { margin-left: auto; }
+    .req-split { grid-template-columns: minmax(0, 1fr); padding: 10px 12px 20px; }
+    .drawer { display: none; }
+    .drawer.has-item { display: block; position: absolute; top: 0; right: 0; bottom: 0; width: min(560px, 92%); z-index: 20; box-shadow: -8px 0 30px rgba(10, 16, 26, 0.25); }
+    .page-head .locate-group { flex: 1 1 100%; margin-left: 0; }
+    .page-head .module-search { flex: 1 1 auto; }
+  }
+  @media (max-width: 600px) {
+    .demo-bar { padding: 12px 16px; }
+    .stage { padding: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+<header class="demo-bar">
+  <h1 data-i18n="界面布局优化 · 交互演示">界面布局优化 · 交互演示</h1>
+  <p class="intro" data-i18n="下面是一个模拟的看板窗口，里面的条目、版本和任务都是演示用的示例数据。先用「调整前 / 调整后」对照布局，再直接操作窗口里的搜索图标、排序图标和模块页签；右上角的 EN 可以切换中英文。">下面是一个模拟的看板窗口，里面的条目、版本和任务都是演示用的示例数据。先用「调整前 / 调整后」对照布局，再直接操作窗口里的搜索图标、排序图标和模块页签；右上角的 EN 可以切换中英文。</p>
+  <div class="demo-controls">
+    <div class="ctl">
+      <span class="ctl-label" id="lbl-mode" data-i18n="布局">布局</span>
+      <div class="seg" role="group" aria-labelledby="lbl-mode">
+        <button type="button" data-set="mode" data-val="before" aria-pressed="false" data-i18n="调整前">调整前</button>
+        <button type="button" data-set="mode" data-val="after" aria-pressed="true" data-i18n="调整后">调整后</button>
+      </div>
+    </div>
+    <div class="ctl">
+      <label class="ctl-label" for="outcome" data-i18n="下一次搜索的结果">下一次搜索的结果</label>
+      <select id="outcome">
+        <option value="ok" data-i18n="有结果">有结果</option>
+        <option value="loading" data-i18n="加载中">加载中</option>
+        <option value="empty" data-i18n="无结果">无结果</option>
+        <option value="error" data-i18n="失败">失败</option>
+      </select>
+    </div>
+    <div class="ctl">
+      <span class="ctl-label" id="lbl-data" data-i18n="看板数据">看板数据</span>
+      <div class="seg" role="group" aria-labelledby="lbl-data">
+        <button type="button" data-set="data" data-val="items" aria-pressed="true" data-i18n="有条目">有条目</button>
+        <button type="button" data-set="data" data-val="empty" aria-pressed="false" data-i18n="空看板">空看板</button>
+      </div>
+    </div>
+    <div class="ctl">
+      <span class="ctl-label" id="lbl-width" data-i18n="窗口">窗口</span>
+      <div class="seg" role="group" aria-labelledby="lbl-width">
+        <button type="button" data-set="width" data-val="wide" aria-pressed="true" data-i18n="宽屏">宽屏</button>
+        <button type="button" data-set="width" data-val="narrow" aria-pressed="false" data-i18n="窄屏">窄屏</button>
+      </div>
+    </div>
+    <div class="ctl">
+      <span class="ctl-label" id="lbl-theme" data-i18n="主题">主题</span>
+      <div class="seg" role="group" aria-labelledby="lbl-theme">
+        <button type="button" data-set="theme" data-val="auto" aria-pressed="true" data-i18n="跟随系统">跟随系统</button>
+        <button type="button" data-set="theme" data-val="light" aria-pressed="false" data-i18n="浅色">浅色</button>
+        <button type="button" data-set="theme" data-val="dark" aria-pressed="false" data-i18n="深色">深色</button>
+      </div>
+    </div>
+    <button type="button" class="btn" id="reload" data-i18n="模拟刷新">模拟刷新</button>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="app" id="app" data-mode="after" data-width="wide" aria-label="看板窗口演示">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo-badge">
+          <span class="logo" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" aria-hidden="true" focusable="false"><rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/><rect x="1" y="9" width="6" height="6" rx="1"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>
+          </span>
+          <span class="poll" title="实时连接：每 2 秒自动刷新" data-i18n-title="实时连接：每 2 秒自动刷新"></span>
+        </span>
+        <h2 data-i18n="智能体团队看板">智能体团队看板</h2>
+      </div>
+      <nav class="module-nav" aria-label="模块导航" data-i18n-aria="模块导航">
+        <button type="button" class="view-tab active" data-view="status" data-i18n="需求">需求</button>
+        <button type="button" class="view-tab" data-view="build" data-i18n="发布">发布</button>
+        <button type="button" class="view-tab" data-view="runs" data-i18n="任务">任务</button>
+        <button type="button" class="view-tab" data-view="commands" data-i18n="命令">命令</button>
+        <button type="button" class="view-tab" data-view="settings" data-i18n="设置">设置</button>
+      </nav>
+      <button type="button" class="btn lang-btn" id="langBtn" title="Switch to English · 当前：中文">EN</button>
+    </header>
+
+    <section id="pageHead" class="page-head" hidden>
+      <p id="moduleSub" class="module-sub"></p>
+      <div id="locateGroup" class="locate-group">
+        <select id="reqSortBefore" class="sort-select" aria-label="列表排序" data-i18n-aria="列表排序">
+          <option value="updated-desc" data-i18n="最新更新">最新更新</option>
+          <option value="updated-asc" data-i18n="最早更新">最早更新</option>
+          <option value="created-desc" data-i18n="最新创建">最新创建</option>
+          <option value="created-asc" data-i18n="最早创建">最早创建</option>
+          <option value="id-asc" data-i18n="单号">单号</option>
+        </select>
+        <div id="searchBefore" class="module-search" title="搜索当前模块" data-i18n-title="搜索当前模块">
+          <span class="gs-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><span class="dots">…</span>
+          </span>
+          <kbd class="kbd-hint" aria-hidden="true">/</kbd>
+        </div>
+      </div>
+    </section>
+
+    <section id="searchFeedback" class="hits-strip" role="region" aria-live="polite" aria-label="搜索结果反馈" data-i18n-aria="搜索结果反馈" hidden></section>
+
+    <section id="reqView" class="req-view">
+      <nav id="filterBar" class="filter-bar" aria-label="按状态筛选需求" data-i18n-aria="按状态筛选需求">
+        <div class="filter-chips" id="filterChips"></div>
+        <button type="button" id="reqSortToggle" class="sort-toggle" aria-expanded="false" aria-controls="reqSortMenu" aria-label="排序：最新更新">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 3v10M5 13l-2.5-2.5M5 13l2.5-2.5M11 13V3M11 3 8.5 5.5M11 3l2.5 2.5"/></svg>
+        </button>
+      </nav>
+      <div class="req-split">
+        <div id="board" class="req-list-wrap">
+          <div id="reqList" class="req-list" aria-label="需求列表" data-i18n-aria="需求列表"></div>
+        </div>
+        <aside id="drawer" class="drawer" aria-label="条目详情" data-i18n-aria="条目详情"></aside>
+      </div>
+      <div id="mask" class="mask" hidden></div>
+    </section>
+
+    <section id="buildView" class="module-view" hidden>
+      <h3 data-i18n="版本计划">版本计划</h3>
+      <div id="buildList" class="card-list"></div>
+    </section>
+    <section id="runsView" class="module-view" hidden>
+      <h3 data-i18n="任务轮次">任务轮次</h3>
+      <div id="runsList" class="card-list"></div>
+    </section>
+    <section id="commandsView" class="module-view" hidden>
+      <div class="cmd-tabs" role="group" aria-label="命令页签" data-i18n-aria="命令页签">
+        <button type="button" class="btn small" data-cmd-tab="recent" aria-pressed="true" data-i18n="最近执行">最近执行</button>
+        <button type="button" class="btn small" data-cmd-tab="all" aria-pressed="false" data-i18n="全部命令">全部命令</button>
+      </div>
+      <div class="card" id="cmdBody"></div>
+    </section>
+    <section id="settingsView" class="module-view" hidden>
+      <h3 data-i18n="批量任务">批量任务</h3>
+      <dl class="settings-list">
+        <dt data-i18n="并行上限">并行上限</dt><dd>3</dd>
+        <dt data-i18n="完善后自动转入计划">完善后自动转入计划</dt><dd data-i18n="已开启">已开启</dd>
+      </dl>
+    </section>
+
+    <div id="reqSortMenu" class="sort-menu" role="radiogroup" aria-label="列表排序" data-i18n-aria="列表排序" hidden></div>
+
+    <div id="searchDock" class="search-dock">
+      <button type="button" id="searchToggle" class="search-toggle" aria-expanded="false" aria-controls="searchInput" aria-label="搜索当前模块" title="搜索当前模块">
+        <span class="gs-icon" aria-hidden="true">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><span class="dots">…</span>
+        </span>
+      </button>
+      <div id="searchAfter" class="search-body">
+        <kbd class="kbd-hint" aria-hidden="true">/</kbd>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  // 中文原文 → 英文。界面文案的译法取自看板的 i18n.js；演示自有的几条为本演示补译。
+  const EN = {
+    '智能体团队看板': 'Agent Team Board', '模块导航': 'Module navigation', '实时连接：每 2 秒自动刷新': 'Live connection: auto-refreshes every 2s',
+    '需求': 'Requirements', '发布': 'Release', '任务': 'Tasks', '命令': 'Commands', '设置': 'Settings',
+    '从想法到验收，跟进每一项工作': 'From idea to acceptance, track every piece of work',
+    '发布计划与流程，集中在这里': 'Release plans and the release flow, all in one place',
+    '进度、队列与结果集中在这里': 'Progress, queues and results live here',
+    'atb 命令统一入口：选择命令，按提示填参执行': 'Unified entry for atb commands: pick a command, fill in parameters, run',
+    '列表排序': 'Sort list', '排序': 'Sort',
+    '最新更新': 'Recently updated', '最早更新': 'Oldest updated', '最新创建': 'Newest created', '最早创建': 'Oldest created', '单号': 'ID',
+    '搜索当前模块': 'Search this module', '清除搜索': 'Clear search', '清空搜索并恢复模块内容': 'Clear the search and restore module content',
+    '搜需求 / Bug / 文档…': 'Search reqs / bugs / docs…', '搜版本 / 单号 / 分支…': 'Search versions / items / branches…', '搜任务、编号或执行器…': 'Search tasks, IDs or executors…',
+    '搜索结果反馈': 'Search feedback', '正在搜索……': 'Searching…', '搜索失败': 'Search failed', '重试': 'Retry',
+    '未找到匹配结果：换个关键词试试，或清除搜索恢复模块内容。': 'No matches: try different keywords, or clear the search to restore the module.',
+    '关键词已保留：点击「重试」用当前词重新搜索，或修改关键词后再试。': 'Keywords kept: click "Retry" to search again with the current terms, or edit them first.',
+    '条目': 'Items',
+    '待接受': 'Pending', '已接受': 'Accepted', '已计划': 'Planned', '开发中': 'Developing', '待测试': 'In test', '已完成': 'Done',
+    '按状态筛选需求': 'Filter requirements by status', '需求列表': 'Requirements list', '条目详情': 'Item detail',
+    '暂无需求或 Bug': 'No requirements or bugs yet', '没有匹配的条目': 'No matching items',
+    '选择左侧列表中的条目查看详情': 'Select an item on the left to see details',
+    '状态': 'Status', '创建时间': 'Created', '更新时间': 'Updated', '关闭': 'Close',
+    '看板窗口演示': 'Board window demo', '版本计划': 'Version plans', '任务轮次': 'Task rounds', '命令页签': 'Command tabs',
+    '最近执行': 'Recent', '全部命令': 'All commands', '批量任务': 'Batch tasks', '并行上限': 'Parallel limit',
+    '完善后自动转入计划': 'Auto-plan after refinement', '已开启': 'On',
+    '个版本': 'versions', '关键词在下方列表内过滤，不发请求': 'Filtered in the list below; no request sent',
+    '搜索服务暂不可用（演示）': 'Search service unavailable (demo)',
+    '界面布局优化 · 交互演示': 'Layout refinement · interactive demo',
+    '下面是一个模拟的看板窗口，里面的条目、版本和任务都是演示用的示例数据。先用「调整前 / 调整后」对照布局，再直接操作窗口里的搜索图标、排序图标和模块页签；右上角的 EN 可以切换中英文。': 'Below is a mock board window; the items, versions and tasks in it are sample data. Compare "Before" and "After", then operate the search icon, the sort icon and the module tabs directly. The EN button in the top right switches the language.',
+    '布局': 'Layout', '调整前': 'Before', '调整后': 'After', '下一次搜索的结果': 'Result of the next search',
+    '有结果': 'Matches', '加载中': 'Loading', '无结果': 'No match', '失败': 'Failure',
+    '看板数据': 'Board data', '有条目': 'With items', '空看板': 'Empty board',
+    '窗口': 'Window', '宽屏': 'Wide', '窄屏': 'Narrow', '主题': 'Theme', '跟随系统': 'System', '浅色': 'Light', '深色': 'Dark',
+    '模拟刷新': 'Simulate reload',
+  };
+
+  const LANES = [
+    { key: 'submitted', label: '待接受' }, { key: 'accepted', label: '已接受' }, { key: 'planned', label: '已计划' },
+    { key: 'developing', label: '开发中' }, { key: 'confirming', label: '待测试' }, { key: 'done', label: '已完成' },
+  ];
+  const LANE_COLOR = { submitted: 'var(--submitted)', accepted: 'var(--accepted)', planned: 'var(--planned)', developing: 'var(--inprogress)', confirming: 'var(--confirming)', done: 'var(--done)' };
+  const SORTS = [['updated-desc', '最新更新'], ['updated-asc', '最早更新'], ['created-desc', '最新创建'], ['created-asc', '最早创建'], ['id-asc', '单号']];
+  const SORT_FN = {
+    'updated-desc': (a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id),
+    'updated-asc': (a, b) => a.updatedAt.localeCompare(b.updatedAt) || a.id.localeCompare(b.id),
+    'created-desc': (a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id),
+    'created-asc': (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+    'id-asc': (a, b) => a.id.localeCompare(b.id),
+  };
+  // 每个模块的副标题、搜索范围与占位提示。search 为 false 的模块不显示搜索入口。
+  const VIEWS = {
+    status: { el: 'reqView', sub: '从想法到验收，跟进每一项工作', scope: '需求', ph: '搜需求 / Bug / 文档…', search: true, remote: true },
+    build: { el: 'buildView', sub: '发布计划与流程，集中在这里', scope: '发布', ph: '搜版本 / 单号 / 分支…', search: true },
+    runs: { el: 'runsView', sub: '进度、队列与结果集中在这里', scope: '任务', ph: '搜任务、编号或执行器…', search: true },
+    commands: { el: 'commandsView', sub: 'atb 命令统一入口：选择命令，按提示填参执行', search: false },
+    settings: { el: 'settingsView', sub: '', search: false },
+  };
+
+  // 演示用的示例数据（非真实条目）。
+  const f_item = (id, title, status, createdAt, updatedAt, reported) => ({ id, title, status, createdAt, updatedAt, reported: !!reported });
+  const f_seedItems = () => [
+    f_item('REQ-20261125-003', '支持按单号搜索历史条目', 'accepted', '2026-11-20T02:00:00Z', '2026-11-27T07:40:00Z'),
+    f_item('REQ-20261125-004', '详情页增加代码检视页签', 'planned', '2026-11-21T06:30:00Z', '2026-11-26T09:10:00Z'),
+    f_item('REQ-20261124-002', '列表排序增加按负责人', 'submitted', '2026-11-19T01:00:00Z', '2026-11-25T03:20:00Z'),
+    f_item('BUG-20261126-001', '窄屏下抽屉关闭后遮罩残留', 'submitted', '2026-11-18T08:00:00Z', '2026-11-24T05:45:00Z'),
+    f_item('REQ-20261120-006', '批量任务失败后一键重试', 'in-progress', '2026-11-22T03:00:00Z', '2026-11-27T06:00:00Z'),
+    f_item('REQ-20261118-002', '导出需求清单为 Markdown', 'in-progress', '2026-11-17T05:00:00Z', '2026-11-23T02:30:00Z', true),
+    f_item('REQ-20261112-001', '搜索框支持文档正文命中', 'done', '2026-11-10T01:00:00Z', '2026-11-19T09:00:00Z'),
+    f_item('REQ-20261110-003', '版本计划关联提交展示', 'done', '2026-11-15T02:00:00Z', '2026-11-21T08:00:00Z'),
+    f_item('REQ-20261108-004', '看板轮询间隔可配置', 'done', '2026-11-23T04:00:00Z', '2026-11-26T01:00:00Z'),
+  ];
+  const BUILDS = [
+    { id: 'VP-20261127-002', name: 'v1.0.1 版本计划', state: '进行中' },
+    { id: 'VP-20261120-001', name: 'v1.0.0 正式发布', state: '已发布' },
+    { id: 'VP-20261108-003', name: 'v0.9.9 内测', state: '已取消' },
+  ];
+  const RUNS = [
+    { id: 'RFB-20261127-101', name: 'AI 分析批次 · 已接受条目', state: '运行中' },
+    { id: 'run-20261126-018', name: 'AI 开发 · 详情页代码检视', state: '已完成' },
+    { id: 'run-20261125-007', name: '发布说明翻译', state: '排队中' },
+  ];
+  const CMDS = {
+    recent: [['atb refine next', '领取下一条待完善的条目'], ['atb board', '打开看板页面']],
+    all: [['atb refine', 'AI 分析：领取、回执、挂起'], ['atb claim', '认领条目'], ['atb report', '开发完成后收口'], ['atb board', '看板与人工操作']],
+  };
+
+  const state = {
+    mode: 'after', lang: 'zh', view: 'status', q: '', lane: 'submitted', sort: 'updated-desc', outcome: 'ok',
+    empty: false, expanded: false, loading: false, error: '', hits: null, selected: null, cmdTab: 'recent',
+  };
+  let ITEMS = f_seedItems();
+  let searchTimer = null;
+  let runToken = 0;
+
+  const $ = id => document.getElementById(id);
+  const app = $('app');
+  const t = zh => (state.lang === 'en' && EN[zh] ? EN[zh] : zh);
+  const esc = text => String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const laneOf = it => (it.status === 'in-progress' ? (it.reported ? 'confirming' : 'developing') : it.status);
+  const laneLabel = key => t(LANES.find(lane => lane.key === key).label);
+  const f_span = (cls, text) => { const el = document.createElement('span'); el.className = cls; el.textContent = text; return el; };
+  const f_button = (cls, text) => { const el = document.createElement('button'); el.type = 'button'; el.className = cls; el.textContent = text; return el; };
+  const f_day = iso => iso.slice(0, 10);
+  const isNarrow = () => app.dataset.width === 'narrow' || app.clientWidth <= 640;
+
+  // 搜索框的三个部件只有一套：调整前挂在副标题行，调整后挂在左下角工具条。
+  const scope = f_span('search-scope', ''); scope.id = 'searchScope';
+  const input = document.createElement('input'); input.id = 'searchInput'; input.type = 'search'; input.className = 'search-input';
+  input.autocomplete = 'off'; input.setAttribute('aria-label', '搜索当前模块');
+  const clearBtn = document.createElement('button'); clearBtn.type = 'button'; clearBtn.id = 'searchClear'; clearBtn.className = 'search-clear';
+  clearBtn.innerHTML = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+  function mountSearch() {
+    const kbd = (state.mode === 'after' ? $('searchAfter') : $('searchBefore')).querySelector('.kbd-hint');
+    kbd.before(scope, input, clearBtn);
+  }
+
+  // ---------- 渲染 ----------
+  function renderShell() {
+    const meta = VIEWS[state.view];
+    document.querySelectorAll('.view-tab').forEach(tab => tab.classList.toggle('active', tab.dataset.view === state.view));
+    Object.values(VIEWS).forEach(view => { $(view.el).hidden = view.el !== meta.el; });
+    const head = $('pageHead'), sub = $('moduleSub'), locate = $('locateGroup');
+    if (state.mode === 'before') {
+      head.hidden = false; sub.textContent = t(meta.sub);
+      $('reqSortBefore').hidden = state.view !== 'status';
+      $('searchBefore').hidden = !meta.search;
+      locate.hidden = false;
+    } else {
+      // 调整后：只有命令模块还保留副标题，其余模块整行收起
+      const kept = state.view === 'commands';
+      head.hidden = !kept; sub.textContent = kept ? t(meta.sub) : ''; locate.hidden = true;
+    }
+  }
+
+  function renderFeedback() {
+    const el = $('searchFeedback'), meta = VIEWS[state.view];
+    if (!state.q || !meta.search) { el.hidden = true; el.replaceChildren(); return; }
+    el.hidden = false;
+    const head = document.createElement('div'); head.className = 'hits-head';
+    const title = f_span('hits-title', `「${state.q}」`);
+    title.append(f_span('search-scope', `· ${t(meta.scope)}`));
+    head.append(title);
+    const body = document.createElement('div'); body.className = 'hits-body';
+    if (state.error) {
+      head.append(f_span('hits-error', `${t('搜索失败')}：${state.error}`));
+      const retry = f_button('btn small warn hits-retry', t('重试'));
+      retry.addEventListener('click', () => { state.outcome = 'ok'; syncOutcome(); runSearch(); });
+      head.append(retry);
+      body.append(f_span('hits-note', t('关键词已保留：点击「重试」用当前词重新搜索，或修改关键词后再试。')));
+    } else if (state.loading) {
+      head.append(f_span('hits-loading', t('正在搜索……')));
+    } else if (state.view === 'status') {
+      if (!state.hits.length) body.append(f_span('hits-note', t('未找到匹配结果：换个关键词试试，或清除搜索恢复模块内容。')));
+      else {
+        const group = document.createElement('div'); group.className = 'hits-group';
+        group.append(f_span('hits-group-title', `${t('条目')} ${state.hits.length}`));
+        state.hits.forEach(it => {
+          const row = f_button('hit-row', '');
+          row.title = `${it.id} ${it.title}`;
+          row.append(f_span('hit-id', it.id), document.createTextNode(t(it.title)));
+          row.addEventListener('click', () => { state.selected = it.id; renderBoard(); });
+          group.append(row);
+        });
+        body.append(group);
+      }
+    } else if (state.view === 'build') {
+      body.append(f_span('hits-note', `${f_matchCount(BUILDS)} / ${BUILDS.length} ${t('个版本')}`));
+    } else {
+      body.append(f_span('hits-note', t('关键词在下方列表内过滤，不发请求')));
+    }
+    const clear = f_button('btn small hits-clear', t('清除搜索'));
+    clear.addEventListener('click', () => clearSearch());
+    head.append(clear);
+    el.replaceChildren(head, body);
+  }
+
+  function renderSearch() {
+    const meta = VIEWS[state.view], before = $('searchBefore'), dock = $('searchDock'), toggle = $('searchToggle');
+    before.hidden = state.mode !== 'before' || !meta.search;
+    dock.hidden = state.mode !== 'after' || !meta.search;
+    before.classList.toggle('loading', state.loading);
+    dock.classList.toggle('loading', state.loading);
+    dock.classList.toggle('expanded', state.expanded);
+    toggle.setAttribute('aria-expanded', String(state.expanded));
+    toggle.setAttribute('aria-label', t('搜索当前模块')); toggle.title = t('搜索当前模块');
+    scope.textContent = meta.scope ? t(meta.scope) : '';
+    scope.hidden = !meta.scope;
+    input.placeholder = meta.ph ? t(meta.ph) : '';
+    clearBtn.hidden = !input.value;
+    clearBtn.setAttribute('aria-label', t('清除搜索')); clearBtn.title = t('清空搜索并恢复模块内容');
+    renderFeedback();
+  }
+
+  function visibleItems() {
+    // 搜索有结果（含在途时保留的上一轮）就显示命中项；否则按当前档位显示
+    const rows = state.q && state.hits ? state.hits.slice() : ITEMS.filter(it => laneOf(it) === state.lane);
+    return rows.sort(SORT_FN[state.sort]);
+  }
+
+  function f_row(it) {
+    const lane = laneOf(it);
+    const row = f_button('req-row', '');
+    row.dataset.id = it.id;
+    row.classList.toggle('picked', state.selected === it.id);
+    row.innerHTML = `<span class="row-top"><span class="cid">${esc(it.id)}</span><span class="state"><span class="state-dot" style="--sc: ${LANE_COLOR[lane]}"></span>${esc(laneLabel(lane))}</span></span><span class="row-title">${esc(it.title)}</span>`;
+    row.addEventListener('click', () => { state.selected = it.id; renderBoard(); });
+    return row;
+  }
+
+  function renderBoard() {
+    const chips = $('filterChips'); chips.replaceChildren();
+    LANES.forEach(lane => {
+      const count = ITEMS.filter(it => laneOf(it) === lane.key).length;
+      const chip = f_button('filter-chip', t(lane.label));
+      chip.classList.toggle('active', state.lane === lane.key);
+      chip.dataset.filter = lane.key;
+      chip.append(document.createTextNode(' '), f_span('filter-count', String(count)));
+      chips.append(chip);
+    });
+    const sortToggle = $('reqSortToggle'), sortBefore = $('reqSortBefore'), menu = $('reqSortMenu');
+    sortToggle.hidden = state.mode !== 'after';
+    sortBefore.hidden = state.mode !== 'before' || state.view !== 'status';
+    sortBefore.value = state.sort;
+    menu.querySelectorAll('input').forEach(radio => { radio.checked = radio.value === state.sort; });
+    const sortLabel = SORTS.find(([key]) => key === state.sort)[1];
+    const sortName = state.lang === 'en' ? `${t('排序')}: ${t(sortLabel)}` : `${t('排序')}：${t(sortLabel)}`;
+    sortToggle.setAttribute('aria-label', sortName); sortToggle.title = sortName;
+    const list = $('reqList'); list.replaceChildren();
+    const rows = visibleItems();
+    if (!rows.length) list.append(f_span('req-empty', ITEMS.length ? t('没有匹配的条目') : t('暂无需求或 Bug')));
+    rows.forEach(it => list.append(f_row(it)));
+    renderDrawer();
+    renderModules();
+  }
+
+  function renderDrawer() {
+    const drawer = $('drawer'), it = ITEMS.find(one => one.id === state.selected);
+    if (!it) {
+      drawer.classList.remove('has-item');
+      drawer.replaceChildren(f_span('drawer-empty', t('选择左侧列表中的条目查看详情')));
+      $('mask').hidden = true;
+      return;
+    }
+    const close = f_button('btn small close', t('关闭'));
+    close.addEventListener('click', () => { state.selected = null; renderBoard(); });
+    drawer.classList.add('has-item');
+    drawer.innerHTML = `<div class="drawer-head"><h3>${esc(it.title)}</h3></div>
+      <dl><dt>${t('单号')}</dt><dd>${esc(it.id)}</dd><dt>${t('状态')}</dt><dd>${esc(laneLabel(laneOf(it)))}</dd>
+      <dt>${t('创建时间')}</dt><dd>${f_day(it.createdAt)}</dd><dt>${t('更新时间')}</dt><dd>${f_day(it.updatedAt)}</dd></dl>`;
+    drawer.querySelector('.drawer-head').append(close);
+    // 窄窗口里详情是覆盖层；搜索图标层级更高，仍然可见可点
+    $('mask').hidden = !isNarrow();
+  }
+
+  function renderModules() {
+    $('buildList').replaceChildren(...BUILDS.filter(one => f_matchRow(one)).map(one => f_card(one.id, one.name, one.state)));
+    $('runsList').replaceChildren(...RUNS.filter(one => f_matchRow(one)).map(one => f_card(one.id, one.name, one.state)));
+    $('cmdBody').replaceChildren(...CMDS[state.cmdTab].map(([name, desc]) => {
+      const line = document.createElement('div'); line.className = 'card-top';
+      line.append(f_span('cid', name), f_span('row-title', desc));
+      return line;
+    }));
+  }
+  // 发布 / 任务模块的关键词在各自列表内过滤（版本名 / 单号，任务名 / 编号），不发请求
+  function f_matchRow(one) {
+    const keyword = state.q.trim().toLowerCase();
+    return !keyword || `${one.name} ${one.id}`.toLowerCase().includes(keyword);
+  }
+  function f_matchCount(list) { return list.filter(one => f_matchRow(one)).length; }
+  function f_card(id, name, stateText) {
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<div class="card-top"><span class="cid">${esc(id)}</span><span class="state">${esc(stateText)}</span></div><span class="row-title">${esc(name)}</span>`;
+    return card;
+  }
+
+  function renderAll() { renderShell(); renderSearch(); renderBoard(); }
+
+  function applyLang() {
+    document.documentElement.lang = state.lang === 'en' ? 'en' : 'zh-CN';
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+    document.querySelectorAll('[data-i18n-aria]').forEach(el => el.setAttribute('aria-label', t(el.dataset.i18nAria)));
+    document.querySelectorAll('[data-i18n-title]').forEach(el => el.setAttribute('title', t(el.dataset.i18nTitle)));
+    $('langBtn').textContent = state.lang === 'en' ? '中' : 'EN';
+    $('langBtn').title = state.lang === 'en' ? '切换到中文 · current: English' : 'Switch to English · 当前：中文';
+    renderAll();
+  }
+
+  // ---------- 搜索：250 毫秒防抖，回车立即；需求模块模拟服务端搜索，其余模块在列表内即时过滤 ----------
+  function scheduleSearch(immediate) {
+    clearTimeout(searchTimer);
+    if (immediate) { runSearch(); return; }
+    searchTimer = setTimeout(runSearch, 250);
+  }
+  function f_matchItems(q) {
+    const word = q.toLowerCase();
+    return ITEMS.filter(it => it.title.includes(q) || it.id.toLowerCase().includes(word));
+  }
+  function runSearch() {
+    clearTimeout(searchTimer);
+    const q = input.value.trim();
+    if (!q) { resetSearch(); return; }
+    state.q = q; state.error = ''; state.outcome = $('outcome').value;
+    if (!VIEWS[state.view].remote) { state.loading = false; renderSearch(); renderBoard(); return; }
+    // 新一轮搜索期间保留上一轮结果，结果到达后再替换（与看板一致）；失败时同样保留既有结果
+    state.loading = true;
+    renderSearch(); renderBoard();
+    const token = ++runToken, outcome = state.outcome;
+    setTimeout(() => {
+      if (token !== runToken || state.q !== q) return;
+      state.loading = false;
+      if (outcome === 'error') state.error = t('搜索服务暂不可用（演示）');
+      else state.hits = outcome === 'empty' ? [] : f_matchItems(q);
+      // 「加载中 / 无结果 / 失败」是一次性场景，用完回到「有结果」
+      if (outcome !== 'ok') { state.outcome = 'ok'; syncOutcome(); }
+      renderSearch(); renderBoard();
+    }, outcome === 'loading' ? 2000 : 150);
+  }
+  function resetSearch() {
+    state.q = ''; state.loading = false; state.error = ''; state.hits = null; runToken++;
+    renderSearch(); renderBoard();
+  }
+  // 清除按钮点击后会隐藏自己：必须先把焦点交还输入框再重渲染，否则焦点掉到页面空白处会触发收起
+  function clearSearch() { input.value = ''; input.focus(); resetSearch(); }
+  function setExpanded(open) { state.expanded = open; renderSearch(); }
+  function syncOutcome() { $('outcome').value = state.outcome; }
+
+  // ---------- 排序菜单 ----------
+  const sortToggle = $('reqSortToggle'), menu = $('reqSortMenu');
+  const checkIcon = '<svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg>';
+  SORTS.forEach(([key, label]) => {
+    const item = document.createElement('label');
+    item.innerHTML = checkIcon;
+    const radio = document.createElement('input');
+    radio.type = 'radio'; radio.name = 'reqSort'; radio.value = key; radio.dataset.sort = key;
+    const text = document.createElement('span'); text.dataset.i18n = label; text.textContent = label;
+    item.prepend(radio); item.append(text);
+    menu.append(item);
+  });
+  function positionMenu() {
+    const anchor = sortToggle.getBoundingClientRect(), base = app.getBoundingClientRect();
+    menu.style.left = `${Math.max(8, anchor.left - base.left)}px`;
+    menu.style.top = 'auto';
+    menu.style.bottom = `${base.bottom - anchor.top + 8}px`;
+  }
+  function openMenu() {
+    menu.hidden = false; sortToggle.setAttribute('aria-expanded', 'true'); positionMenu();
+    const current = menu.querySelector('input:checked');
+    if (current) current.focus({ preventScroll: true });
+  }
+  function closeMenu(refocus) {
+    if (menu.hidden) return;
+    menu.hidden = true; sortToggle.setAttribute('aria-expanded', 'false');
+    if (refocus) sortToggle.focus();
+  }
+
+  // ---------- 事件 ----------
+  input.addEventListener('input', () => scheduleSearch(false));
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); scheduleSearch(true); }
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      if (input.value) { clearSearch(); return; }
+      if (state.mode === 'after') { setExpanded(false); $('searchToggle').focus(); }
+    }
+  });
+  clearBtn.addEventListener('click', () => clearSearch());
+  $('searchToggle').addEventListener('click', () => { setExpanded(!state.expanded); if (state.expanded) input.focus(); });
+  $('searchDock').addEventListener('focusout', event => {
+    if (!state.expanded || input.value) return;
+    if (event.relatedTarget && $('searchDock').contains(event.relatedTarget)) return;
+    setExpanded(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.repeat) return;
+    const target = event.target;
+    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    if (!VIEWS[state.view].search) return;
+    event.preventDefault();
+    if (state.mode === 'after') setExpanded(true);
+    input.focus();
+  });
+
+  sortToggle.addEventListener('click', () => { if (menu.hidden) openMenu(); else closeMenu(true); });
+  menu.addEventListener('change', event => {
+    if (event.target.name !== 'reqSort') return;
+    state.sort = event.target.value; closeMenu(true); renderBoard();
+  });
+  menu.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); closeMenu(true); } });
+  // 鼠标按在文字标签上时，浏览器会先把焦点移到页面空白处（relatedTarget 为空）。
+  // 这种情况不能当成「点了菜单外面」提前收起，否则点击还没生效菜单就关了；
+  // 点击菜单外面由下面的 pointerdown 处理，这里只管键盘把焦点移到别的控件。
+  menu.addEventListener('focusout', event => {
+    if (event.relatedTarget && !menu.contains(event.relatedTarget) && event.relatedTarget !== sortToggle) closeMenu(false);
+  });
+  document.addEventListener('pointerdown', event => {
+    if (menu.hidden || menu.contains(event.target) || event.target === sortToggle) return;
+    closeMenu(false);
+  });
+  $('reqSortBefore').addEventListener('change', event => { state.sort = event.target.value; renderBoard(); });
+  $('filterChips').addEventListener('click', event => {
+    const chip = event.target.closest('.filter-chip');
+    if (chip) { state.lane = chip.dataset.filter; renderBoard(); }
+  });
+  $('mask').addEventListener('click', () => { state.selected = null; renderBoard(); });
+  document.querySelectorAll('.view-tab').forEach(tab => tab.addEventListener('click', () => {
+    state.view = tab.dataset.view; closeMenu(false);
+    // 关键词保留并按新模块重新解释（与看板一致）
+    if (state.q) runSearch(); else renderAll();
+  }));
+  document.querySelectorAll('[data-cmd-tab]').forEach(tab => tab.addEventListener('click', () => {
+    state.cmdTab = tab.dataset.cmdTab;
+    document.querySelectorAll('[data-cmd-tab]').forEach(one => one.setAttribute('aria-pressed', String(one === tab)));
+    renderModules();
+  }));
+  $('langBtn').addEventListener('click', () => { state.lang = state.lang === 'en' ? 'zh' : 'en'; applyLang(); });
+
+  // 演示控制条
+  document.querySelectorAll('.seg button').forEach(button => button.addEventListener('click', () => {
+    const key = button.dataset.set, value = button.dataset.val;
+    document.querySelectorAll(`.seg button[data-set="${key}"]`).forEach(one => one.setAttribute('aria-pressed', String(one === button)));
+    if (key === 'mode') { state.mode = value; app.dataset.mode = value; mountSearch(); closeMenu(false); renderAll(); }
+    if (key === 'width') { app.dataset.width = value; renderBoard(); }
+    if (key === 'theme') { if (value === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = value; }
+    if (key === 'data') { state.empty = value === 'empty'; ITEMS = state.empty ? [] : f_seedItems(); state.selected = null; input.value = ''; resetSearch(); }
+  }));
+  $('outcome').addEventListener('change', () => { state.outcome = $('outcome').value; });
+  // 模拟刷新：页面重新打开后，有关键词就展开搜索框，没有就收起；菜单与加载态清空
+  $('reload').addEventListener('click', () => {
+    closeMenu(false); state.loading = false; state.expanded = !!state.q;
+    if (state.q) runSearch(); else renderAll();
+  });
+  window.addEventListener('resize', () => { if (!menu.hidden) positionMenu(); renderDrawer(); });
+
+  // ---------- 启动 ----------
+  mountSearch();
+  applyLang();
+}());
+</script>
+</body>
+</html>
