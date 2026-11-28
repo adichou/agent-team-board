@@ -17,7 +17,7 @@ import {
 } from './hold-states.mjs';
 // REQ-20260914-001 挂起确认账本（执行层索引，不写 status.json）——claim 项目级挂起防呆钩子。
 // confirm-states 自包含（不 import core），此处引用无循环依赖。
-import { i_waitingDevelopConfirm } from './confirm-states.mjs';
+import { i_waitingDevelopConfirm, i_confirmOf, i_closeAnalysisConfirmOnPlan } from './confirm-states.mjs';
 // BUG-20260916-003：确认完成自动关闭该条目名下仍处 blocked 终态的批次 run（留痕不抹除）。
 // 与 git-flow 同款调用期依赖（batch 顶层不取本模块值，本模块仅在 setStatus 内调用），
 // ESM 循环导入可安全加载。
@@ -762,6 +762,22 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
   if (st.status === 'accepted' && to === 'submitted' && i_refineStateOf(dataDir, id) === 'refining') {
     throw new i_AtbError(`${id} 完善中，待本轮 AI 分析结束后再驳回回待接受`);
   }
+  // BUG-20261128-004 进入已计划防呆与闭环（CLI 与看板双侧同口径）：条目带「待人工确认」
+  // （未作答 / 仅草稿）的分析记录时拒绝进入已计划——先作答确认或作废该记录；「已确认续跑」
+  // （confirmed）的分析记录则随进入已计划闭环（closed-done），不再残留待人工确认面板。
+  // 拦截在状态落盘之前，被拒绝时条目状态、认领锁与确认记录零附带变化。
+  if (to === 'planned' && (st.status === 'accepted' || st.status === 'in-progress')) {
+    const confirmRec = i_confirmOf(dataDir, id);
+    if (confirmRec && confirmRec.kind === 'analyze') {
+      if (confirmRec.state === 'waiting') {
+        throw new i_AtbError(
+          `${id} 有未作答的分析确认记录（待人工确认分析）：` +
+          '请先在 Status Board「待人工确认」作答并确认继续，或作废该记录，再置为已计划'
+        );
+      }
+      i_closeAnalysisConfirmOnPlan(dataDir, id, { by: by || i_actor() });
+    }
+  }
   const from = st.status;
   const now = new Date().toISOString();
   st.status = to;
@@ -975,6 +991,15 @@ export function i_resumeItemToPlanned(dataDir, id, { by, note = '' } = {}) {
       '请核对当前状态后人工处理（如已完成则确认完成，仍需开发请按状态机流转）'
     );
   }
+  // BUG-20261128-004 复工不得绕过未作答拦截：条目带「待人工确认」分析记录时，复工（回已计划）
+  // 与人工置为已计划同口径拒绝——先作答确认或作废该记录；拦截在任何落盘之前，零附带变化。
+  const confirmRec = i_confirmOf(dataDir, id);
+  if (confirmRec && confirmRec.kind === 'analyze' && confirmRec.state === 'waiting') {
+    throw new i_AtbError(
+      `${id} 有未作答的分析确认记录（待人工确认分析）：` +
+      '请先在 Status Board「待人工确认」作答并确认继续，或作废该记录，再复工回已计划'
+    );
+  }
   const from = st.status;
   const now = new Date().toISOString();
   st.status = 'planned';
@@ -984,6 +1009,9 @@ export function i_resumeItemToPlanned(dataDir, id, { by, note = '' } = {}) {
   i_writeStatus(dir, st);
   i_releaseLock(path.join(dataDir, 'runtime', '.locks', `${id}.lock`));
   f_releaseImplLockForManual(dataDir, id);
+  // BUG-20261128-004：复工回到已计划时，「已确认续跑」的分析记录随进入已计划闭环
+  //（幂等：非 confirmed 记录不写任何东西）
+  i_closeAnalysisConfirmOnPlan(dataDir, id, { by: by || i_actor() });
   return st;
 }
 

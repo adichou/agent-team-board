@@ -1269,10 +1269,15 @@ export function i_refineCommitResultText(commit) {
 
 export async function i_finishRefineRun(dataDir, runId, { result, summary = '', reason = '', noRedTests = false } = {}) {
   const run = f_getRefineRun(dataDir, runId);
-  if (f_FINAL_REFINE_PHASES.has(run.phase)) {
+  const batch = i_getRefineBatch(dataDir, run.batchId);
+  // BUG-20261128-004：确认续跑交接形态的 interrupted（batch.retryItems 指向本运行）不是真正
+  // 收尾——续跑一直没被领取、条目已被人工直接排期时，原运行仍可补记失败回执（受理但不改写
+  // 已随进入已计划闭环的确认记录）；其余终态照旧拒绝重复回执。
+  const continuationHandoff = run.phase === 'interrupted'
+    && Boolean(batch.retryItems) && batch.retryItems[run.itemId] === runId;
+  if (f_FINAL_REFINE_PHASES.has(run.phase) && !continuationHandoff) {
     throw new i_AtbError(`运行 ${runId} 已收尾（${run.phase}），同一运行不得重复回执`);
   }
-  const batch = i_getRefineBatch(dataDir, run.batchId);
   const cand = batch.candidates.find((c) => c.id === run.itemId);
   let receipt;
   if (result === 'done') {

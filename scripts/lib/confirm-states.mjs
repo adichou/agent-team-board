@@ -154,6 +154,28 @@ export function i_archiveConfirmRecord(dataDir, itemId) {
 
 
 
+// BUG-20261128-004 进入已计划时的分析确认闭环（i_setStatus / 待人工决策复工通路调用）：
+// 条目人工进入「已计划」时，本条目「已确认续跑」（confirmed）的分析记录随完成闭环
+//（closed-done），事件留痕说明是随进入已计划闭环；问题与作答原样保留可追溯。
+// 幂等：非 confirmed（waiting / 已闭环 / 已作废 / 开发类记录）直接返回 false，不写任何东西。
+export function i_closeAnalysisConfirmOnPlan(dataDir, itemId, { by = 'human' } = {}) {
+  const rec = i_confirmOf(dataDir, itemId);
+  if (!rec || rec.kind !== 'analyze' || rec.state !== 'confirmed') return false;
+  const closed = {
+    ...rec,
+    state: 'closed-done',
+    events: [...(rec.events || []), {
+      at: new Date().toISOString(),
+      kind: 'closed-done',
+      by: by || 'human',
+      note: '人工把条目置为已计划，随进入已计划闭环（续跑分析未收尾的残留闭环出口）',
+    }],
+  };
+  i_saveConfirmRecord(dataDir, itemId, closed);
+  i_renderConfirmDoc(dataDir, itemId, closed.title);
+  return true;
+}
+
 // ---------- BUG-20260915-008 核验/确认异步任务账本（服务进程运行态持久化） ----------
 // <dataDir>/confirms/tasks.json → { version, tasks: { [itemId]: task } }（每条目仅最近一次任务）。
 // 背景：verify/continue 的测试复验原先用 spawnSync 同步执行，测试期间整个服务事件循环

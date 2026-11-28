@@ -638,6 +638,9 @@ async function f_handleFsApi(req, res, u, pathname, root) {
 // REQ-20260927-003：in-progress → planned 人工退回已计划——活跃 hold 由 core.setStatus 拦截）
 function f_boardTransitionAllowed(from, to) {
   if (from === 'submitted' && to === 'accepted') return true;
+  // BUG-20261128-004：重复「移入已计划」幂等放行——setStatus 对同状态直接返回 changed:false，
+  // 不写历史、不重复闭环确认记录（终端同状态本就幂等成功，网页端同口径）。
+  if (from === 'planned' && to === 'planned') return true;
   if (from === 'accepted' && to === 'planned') return true; // 人工置计划（REQ-20260908-010）
   if (from === 'planned' && to === 'accepted') return true; // 人工移出计划（REQ-20260908-010）
   if (from === 'accepted' && to === 'submitted') return true; // 人工驳回接受（REQ-20260907-011）
