@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>界面演示页签 × 工作区目录</title>
+<style>
+*{box-sizing:border-box}body{font:15px system-ui;color:#1e293b;background:#f1f5f9;margin:0}
+main{max-width:780px;margin:2rem auto;padding:0 1rem}fieldset,article{margin:0 0 1rem;border:1px solid #cbd5e1;border-radius:9px;padding:1rem;background:white}
+h1{font-size:1.25rem}h2{font-size:1rem;margin:0 0 .5rem}
+.notice{padding:.6rem .75rem;background:#eff6ff;border-radius:6px;margin-bottom:.75rem;font-size:14px}
+.notice .wt-path{font:12px ui-monospace,monospace;overflow-wrap:anywhere;color:#475569}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin-bottom:.75rem}
+.tab{border:1px solid transparent;background:transparent;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:14px;color:#475569}
+.tab.active{background:#1e293b;color:white}
+.demo-frame{border:1px solid #cbd5e1;border-radius:8px;padding:1rem;background:#f8fafc;min-height:150px}
+.demo-frame h3{margin:.2rem 0 .6rem;font-size:15px}
+.demo-frame input{padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;margin-right:6px}
+.demo-frame button{padding:4px 12px;cursor:pointer;border:1px solid #94a3b8;border-radius:6px;background:white}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+label{display:inline-block;margin:0 .9rem .3rem 0}#feedback{min-height:1.4em;color:#475569;font-size:14px}
+.muted{color:#64748b;font-size:14px}.switchbar{display:flex;justify-content:flex-end;margin:-0.2rem 0 .6rem}
+</style>
+<main>
+<h1>界面演示页签 × 工作区目录</h1>
+<p class="muted">对照 BUG-20261126-007 修复前后的详情页：页签显隐与演示内容应跟随「当前查看的目录」（工作区视图 / 看板目录视图），不再恒按看板目录判定。</p>
+<fieldset><legend>演示状态</legend>
+<label>版本 <select id="version"><option value="after">修复后</option><option value="before">修复前</option></select></label>
+<label>演示文件 <select id="scenario">
+<option value="wt-only">甲：工作区有，看板目录没有</option>
+<option value="both">乙：两边都有，内容不同</option>
+<option value="board-only">丙：看板目录有，工作区没有</option>
+</select></label>
+</fieldset>
+<article aria-label="条目详情">
+<div class="switchbar"><button id="switch" type="button">切回看板目录</button></div>
+<div id="wtbar"></div>
+<h2>BUG-20261126-007 工作区目录场景演示条目</h2>
+<nav class="tabs" id="tabbar" role="tablist" aria-label="详情分页"></nav>
+<div id="content" role="tabpanel"></div>
+<p id="feedback" role="status"></p>
+</article>
+</main>
+<script>
+const version = document.querySelector('#version');
+const scenario = document.querySelector('#scenario');
+const wtbar = document.querySelector('#wtbar');
+const tabbar = document.querySelector('#tabbar');
+const content = document.querySelector('#content');
+const feedback = document.querySelector('#feedback');
+const switchBtn = document.querySelector('#switch');
+// 三个形态下两个目录里演示文件的标题（内容不同，便于分辨装载的是哪一边）
+const DEMO_TITLES = { worktree: '工作区演示标题', board: '看板演示标题' };
+const HAS = { 'wt-only': { worktree: true, board: false }, 'both': { worktree: true, board: true }, 'board-only': { worktree: false, board: true } };
+const TABS = ['基本信息', '说明', '界面演示', '设计', '测试用例', '自测报告', '代码检视'];
+let view = 'worktree'; // 当前查看目录：worktree（默认，认领后有有效工作区）/ board
+let activeTab = '说明';
+let loadTimer = null;
+function demoVisibleFor(v) {
+  const has = HAS[scenario.value];
+  return version.value === 'before' ? has.board : has[v]; // 修复前恒按看板目录判定
+}
+function renderBar() {
+  const on = view === 'worktree';
+  switchBtn.textContent = on ? '切回看板目录' : '切换到工作区';
+  wtbar.innerHTML = on
+    ? '<div class="notice">当前显示工作区里的在途内容，尚未合回 dev<div class="wt-path">/project-worktrees/BUG-20261126-007</div></div>'
+    : '';
+}
+function renderTabs() {
+  const visible = TABS.filter((t) => t !== '界面演示' || demoVisibleFor(view));
+  tabbar.innerHTML = visible.map((t) =>
+    `<button type="button" role="tab" aria-selected="${t === activeTab}" class="tab${t === activeTab ? ' active' : ''}" data-tab="${t}">${t}</button>`).join('');
+}
+function demoHtml(title) {
+  return `<div class="demo-frame" aria-label="内嵌演示"><h3>${title}</h3>`
+    + '<input id="demo-input" placeholder="输入" aria-label="演示输入"> '
+    + '<button id="demo-btn" type="button">点我</button> '
+    + `<p id="demo-out">等待操作</p></div>`;
+}
+function renderContent() {
+  if (activeTab === '界面演示') {
+    const source = view === 'worktree' ? 'worktree' : 'board';
+    const title = version.value === 'before' ? DEMO_TITLES.board : DEMO_TITLES[source]; // 修复前恒装载看板目录版本
+    feedback.textContent = `正在加载界面演示…（数据源：${view === 'worktree' ? '工作区条目目录' : '看板条目目录'}）`;
+    if (loadTimer) clearTimeout(loadTimer);
+    loadTimer = setTimeout(() => {
+      content.innerHTML = demoHtml(title);
+      feedback.textContent = `已装载：${view === 'worktree' ? '工作区条目目录' : '看板条目目录'} 里的 ui-demo.html`;
+    }, 400);
+    content.innerHTML = '<p class="muted" role="status">正在加载界面演示…</p>';
+    return;
+  }
+  if (loadTimer) { clearTimeout(loadTimer); loadTimer = null; }
+  content.innerHTML = `<p class="muted">「${activeTab}」内容占位——本演示只展开「界面演示」页签。</p>`;
+}
+document.addEventListener('click', (event) => {
+  const tab = event.target.closest('[data-tab]');
+  if (tab) { activeTab = tab.dataset.tab; renderTabs(); renderContent(); return; }
+  if (event.target.closest('#demo-btn')) {
+    const v = document.querySelector('#demo-input').value || '（空）';
+    document.querySelector('#demo-out').textContent = '已点击：' + v;
+    return;
+  }
+  if (event.target === switchBtn) {
+    view = view === 'worktree' ? 'board' : 'worktree';
+    // 切换目录后当前页签若失效（界面演示在新目录不存在）按既有规则回落「说明」
+    if (activeTab === '界面演示' && !demoVisibleFor(view)) activeTab = '说明';
+    renderBar(); renderTabs(); renderContent();
+  }
+});
+version.addEventListener('change', () => {
+  if (activeTab === '界面演示' && !demoVisibleFor(view)) activeTab = '说明';
+  renderTabs(); renderContent();
+});
+scenario.addEventListener('change', () => {
+  if (activeTab === '界面演示' && !demoVisibleFor(view)) activeTab = '说明';
+  renderTabs(); renderContent();
+});
+renderBar();
+renderTabs();
+renderContent();
+</script>
+</html>
