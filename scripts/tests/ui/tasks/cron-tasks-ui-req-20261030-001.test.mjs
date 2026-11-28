@@ -259,7 +259,7 @@ function f_seedHistory(fs, deferrals = []) {
   ] }));
 }
 
-/** 场景：SC-CT-04 任务列表显示所属项目；输入新建任务并切换页签；预期项目路径始终一致、配置仍归当前项目。 */
+/** 场景：SC-CT-04 任务列表显示所属项目；输入新建任务并切换页签；预期项目路径始终一致、配置仍归当前项目。 单号：REQ-20261030-001 */
 test('SC-CT-04 页签任务列表标明所属项目', async function test_SC_CT_04_页签任务列表标明所属项目(t) {
   const f = await i_openBoard(t, {});
   await f_openTasks(f);
@@ -280,7 +280,7 @@ test('SC-CT-04 页签任务列表标明所属项目', async function test_SC_CT_
   await expect(region.getByText(`项目 ${i_PROJECT_ROOT}`, { exact: true }), '切回后所属项目不变').toBeVisible();
 });
 
-/** 场景：SC-GT-04 标题复制最新、历史复制旧记录，剪贴板拒绝则手动复制；预期内容无串单且全选完整文本。 */
+/** 场景：SC-GT-04 标题复制最新、历史复制旧记录，剪贴板拒绝则手动复制；预期内容无串单且全选完整文本。 单号：REQ-20261030-001 */
 test('SC-GT-04 复制结果与输出', async function test_SC_GT_04_复制结果与输出(t) {
   const f = await i_openBoard(t, { seed: f_seedHistory });
   await f_openGlobal(f);
@@ -309,7 +309,7 @@ test('SC-GT-04 复制结果与输出', async function test_SC_GT_04_复制结果
   await expect(dialog, '可关闭手动复制框').toHaveCount(0);
 });
 
-/** 场景：SC-GT-05 最新到点被延后但上次已完成；预期说明在摘要之前、摘要不替换、复制包含延后原因及时间。 */
+/** 场景：SC-GT-05 最新到点被延后但上次已完成；预期说明在摘要之前、摘要不替换、复制包含延后原因及时间。 单号：REQ-20261030-001 */
 test('SC-GT-05 到点被延后时结果区的说明', async function test_SC_GT_05_到点被延后时结果区的说明(t) {
   const f = await i_openBoard(t, { seed(fs) {
     f_seedHistory(fs, [{ at: '2026-11-26T02:30:00.000Z', taskId: 'ct-seed-1', reason: 'REQ-20261101-003 等待人工决策', nextAttemptAt: '2026-11-26T03:30:00.000Z' }]);

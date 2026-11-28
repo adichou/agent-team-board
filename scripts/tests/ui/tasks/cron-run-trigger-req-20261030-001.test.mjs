@@ -272,7 +272,7 @@ test('SC-CR-07 运行中人工终止后等待任务可开始', async function te
   assert.equal(state.status, 'in-progress', '终止后领取应正常认领');
 });
 
-/** 场景：SC-CR-11 历史满额后先延后再运行；预期两组都裁最旧，累计裁剪数增加且有时间留痕。 */
+/** 场景：SC-CR-11 历史满额后先延后再运行；预期两组都裁最旧，累计裁剪数增加且有时间留痕。 单号：REQ-20261030-001 */
 test('SC-CR-11 账本超出保留上限时裁最旧并留痕', async function test_SC_CR_11_账本超出保留上限时裁最旧并留痕(t) {
   await f_mockClock(t);
   const calls = [];
@@ -303,7 +303,7 @@ test('SC-CR-11 账本超出保留上限时裁最旧并留痕', async function te
   assert.ok(Date.parse(ledger.trimmed.lastTrimmedAt) >= f_FIRST_DUE, '更新最近裁剪时间');
 });
 
-/** 场景：SC-CT-05 在途时到点与再次延后；预期显示原因/下次时间而非运行中，停用取消待重试。 */
+/** 场景：SC-CT-05 在途时到点与再次延后；预期显示原因/下次时间而非运行中，停用取消待重试。 单号：REQ-20261030-001 */
 test('SC-CT-05 到点被延后时的任务行', async function test_SC_CT_05_到点被延后时的任务行(t) {
   await f_mockClock(t);
   const calls = [];
@@ -332,7 +332,7 @@ test('SC-CT-05 到点被延后时的任务行', async function test_SC_CT_05_到
   assert.equal(f_readJson(f, f_RUNS_FILE).deferrals.length, 2, '停用后不再追加延后尝试');
 });
 
-/** 场景：SC-TP-01 定时测试挂起期间查看分析/开发页签；预期提示等待、终止需确认、取消不终止，运行结束提示解除。 */
+/** 场景：SC-TP-01 定时测试挂起期间查看分析/开发页签；预期提示等待、终止需确认、取消不终止，运行结束提示解除。 单号：REQ-20261030-001 */
 test('SC-TP-01 定时测试运行期间AI面板的提示', async function test_SC_TP_01_定时测试运行期间AI面板的提示(t) {
   await f_mockClock(t);
   const calls = [];

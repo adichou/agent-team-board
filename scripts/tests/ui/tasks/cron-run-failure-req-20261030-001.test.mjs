@@ -267,7 +267,7 @@ test('SC-CR-06 同一用例再次失败追加不重复提单', async function te
   assert.match(readme, new RegExp(f_MSG_2.slice(0, 12)), '第二轮失败记录应追加到同一 Bug');
 });
 
-/** 场景：SC-CR-08 首轮失败第一次重跑通过；输入失败 TAP 后成功 TAP；预期同次运行通过、无 Bug、不再重跑。 */
+/** 场景：SC-CR-08 首轮失败第一次重跑通过；输入失败 TAP 后成功 TAP；预期同次运行通过、无 Bug、不再重跑。 单号：REQ-20261030-001 */
 test('SC-CR-08 首轮失败重跑后通过算通过', async function test_SC_CR_08_首轮失败重跑后通过算通过(t) {
   await f_mockClock(t);
   const reruns = [];
@@ -296,7 +296,7 @@ test('SC-CR-08 首轮失败重跑后通过算通过', async function test_SC_CR_
   await expect(f.page.locator('[aria-label="定时测试结果"]').getByText(/1 通过 \/ 0 失败/), '展示按重跑折算的计数').toBeVisible();
 });
 
-/** 场景：SC-CR-09 首轮与两轮重跑均失败；输入同用例连续失败；预期两轮后停止、只提一单并保留最后错误。 */
+/** 场景：SC-CR-09 首轮与两轮重跑均失败；输入同用例连续失败；预期两轮后停止、只提一单并保留最后错误。 单号：REQ-20261030-001 */
 test('SC-CR-09 重跑两次仍失败才算失败', async function test_SC_CR_09_重跑两次仍失败才算失败(t) {
   await f_mockClock(t);
   const reruns = [];
@@ -318,7 +318,7 @@ test('SC-CR-09 重跑两次仍失败才算失败', async function test_SC_CR_09_
   assert.equal(f_bugDirs(f).length, 1, '最终失败仅创建一条 Bug');
 });
 
-/** 场景：SC-CR-10 首轮含预期红灯和未知失败；预期只重跑未知失败、预期红灯零轮次且不提单。 */
+/** 场景：SC-CR-10 首轮含预期红灯和未知失败；预期只重跑未知失败、预期红灯零轮次且不提单。 单号：REQ-20261030-001 */
 test('SC-CR-10 预期红灯不重跑', async function test_SC_CR_10_预期红灯不重跑(t) {
   await f_mockClock(t);
   const reruns = [];
@@ -344,7 +344,7 @@ test('SC-CR-10 预期红灯不重跑', async function test_SC_CR_10_预期红灯
   assert.equal(f_bugDirs(f).length, 1, '只为未知失败提 Bug');
 });
 
-/** 场景：SC-CR-12 所有失败都属于未开发条目；输入只有一条计划内红灯；预期通过、零重跑、零 Bug、显示排除汇总。 */
+/** 场景：SC-CR-12 所有失败都属于未开发条目；输入只有一条计划内红灯；预期通过、零重跑、零 Bug、显示排除汇总。 单号：REQ-20261030-001 */
 test('SC-CR-12 失败用例全是预期红灯时算通过', async function test_SC_CR_12_失败用例全是预期红灯时算通过(t) {
   await f_mockClock(t);
   const reruns = [];
