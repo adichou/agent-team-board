@@ -4476,6 +4476,9 @@ async function f_handleApi(req, res, u, pathname) {
   // REQ-20260908-003：删除待接受条目（仅 submitted；目录整体移除。跨站防护已在 /api/* 入口统一生效）
   // REQ-20260923-004：删除即留痕——CLI 与网页端同口径同步提交被删目录的删除差异
   //（只 commit 不 push），gitCommit 反馈随响应下发（toast 体现提交结果）。
+  // BUG-20261124-002：与终端同口径同步清理归属本条目的测试产物（拟清理文件有未提交改动时
+  // 抛 AtbError → 400 拒绝）；响应带 removed / manual / unrecognized 清单与停放工作区提示，
+  // 前端 toast 据此逐行列出处理情况。
   if (itemMatch && req.method === 'DELETE') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(itemMatch[1]);
@@ -4483,14 +4486,16 @@ async function f_handleApi(req, res, u, pathname) {
     // 路径），页面据此弹「无法删除」对话框；其余错误维持既有 400/500 口径。
     let r;
     try {
-      r = i_deleteItem(dataDir, id, { by: 'board' });
+      r = i_deleteItem(dataDir, id, { by: 'board', projectRoot: root });
     } catch (e) {
       if (e && e.blocked) return f_sendJson(res, 409, { ok: false, blocked: e.blocked });
       throw e;
     }
-    const gc = i_commitItemDeletion({ projectRoot: root, itemId: r.id, itemDir: r.dir });
+    const gc = i_commitItemDeletion({ projectRoot: root, itemId: r.id, itemDir: r.dir, extraPaths: r.cleanup.removed });
     return f_sendJson(res, 200, {
       ok: true, id: r.id, title: r.title, type: r.type,
+      removed: r.cleanup.removed,
+      manual: r.cleanup.manual,
       ...(r.worktree ? { worktree: r.worktree } : {}),
       gitCommit: gc.status === 'committed'
         ? { status: gc.status, shortHash: gc.shortHash, subject: gc.commit.subject }

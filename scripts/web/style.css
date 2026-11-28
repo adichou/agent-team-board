@@ -1299,6 +1299,20 @@ span.state { color: var(--sc); font-weight: 650; }
   gap: 10px;
 }
 .toast.err { background: var(--warn); color: #fff; }
+/* BUG-20261124-002：带清单的删除结果提示——多行纵向排版，路径行可换行，读完再消失 */
+.toast.toast-lines {
+  border-radius: 14px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 11px 18px;
+  text-align: left;
+}
+.toast.toast-lines .toast-line {
+  display: block;
+  max-width: 76vw;
+  overflow-wrap: anywhere;
+}
 /* REQ-20260906-014：toast 内「撤销」按钮（详情页免二次确认后的事后回退入口） */
 .toast-act {
   margin-left: 12px;

@@ -1194,6 +1194,10 @@ const EN = {
   '切换自动换行（设置在切换文件后保持）': 'Toggle line wrap (persists across files)',
   '创建任务并复制通用主调度提示词（子代理模型跟随主调度会话）': 'Create the task and copy the generic dispatch prompt (subagent model follows the dispatch session)',
   '删除（仅待接受，移除整个条目目录且不可恢复）': 'Delete (pending only; removes the whole item directory and cannot be undone)',
+  // BUG-20261124-002 删除结果提示：需人工检查清单头、固定提醒与停放工作区提示头（路径与
+  // 分支名逐行列出，不翻译；带数字 / 路径 / 分支名的拼接句见 EN_DYNAMIC）
+  '未自动删除，请人工检查：': 'Not removed automatically; please check manually:',
+  '（不带单号也未登记为独占的夹具，系统无法识别，请人工检查）': '(Fixtures without the item ID in the name and without an exclusive-list entry cannot be identified by the system; please check manually)',
   '复制失败可重试；重试复制不会创建新任务': 'If copying fails you can retry; recopying does not create a new task',
   '如 gpt-6-astra': 'e.g. gpt-6-astra',
   '如 high': 'e.g. high',
@@ -1771,7 +1775,8 @@ const EN_CLI = {
   '创建 Bug（一律独立 Bug，引入来源写 design.md）': 'Create a bug (always standalone; the introducing source goes in design.md)',
   '认领条目（accepted/planned → in-progress，原子锁）': 'Claim an item (accepted/planned → in-progress, atomic lock)',
   '更改待接受条目标题与描述（仅待接受；--desc - 从 stdin 读多行）': 'Rename a pending item and update its description (pending only; --desc - reads multiple lines from stdin)',
-  '删除待接受条目（目录整体移除，不可恢复）': 'Delete a pending item (the whole directory is removed; irreversible)',
+  // BUG-20261124-002：命令说明补测试文件清理与工作区提示（终端 --help 与看板「命令」页签共用）
+  '删除待接受条目（目录整体移除，不可恢复；一并清理关联工作区及专属且已提交的测试文件）': 'Delete a pending item (irreversible; also removes its separate workspace and owned committed test files)',
   '变更状态；accepted/planned/done 仅限人工在终端（或本界面）执行': 'Change status; accepted/planned/done are manual-only (terminal or this UI)',
   '写 test-report.md 并标记待人工确认完成（开发收口，提交由系统自动完成）': 'Write test-report.md and mark the item as awaiting manual completion confirmation (dev closeout; commits are automated by the system)',
   '移动 Bug 归属（改挂需求或改独立）': "Move a bug's parent (attach to a requirement or make it standalone)",
@@ -2371,6 +2376,8 @@ const EN_DYNAMIC = {
   '✓ 已删除 ◇（提交 ◇）': '✓ Deleted $1 (commit $2)',
   '✓ 已删除 ◇（◇）': '✓ Deleted $1 ($2)',
   '已删除 ◇，但◇': 'Deleted $1, but$2',
+  '同步删除 ◇ 个测试文件：': 'Also removed $1 test file(s):',
+  '未删除 ◇：◇': 'Not deleted $1: $2',
   // REQ-20261126-005：删除成功且已同步清理关联工作区（同上三种提交反馈 + 无反馈兜底；
   // 键按长度降序匹配，「✓ 已删除 ◇（提交 ◇）」等短键不会截走带清理说明的完整句）
   '✓ 已删除 ◇，已清理关联工作区（提交 ◇）': '✓ Deleted $1, separate workspace removed (commit $2)',
@@ -2386,8 +2393,9 @@ const EN_DYNAMIC = {
   // REQ-20260924-002：AI 总结 / AI 翻译终止成功 toast（notice 为插值）
   '✓ 已终止 AI 总结任务：◇': '✓ AI summary task aborted: $1',
   '✓ 已终止 AI 翻译任务：◇': '✓ AI translation task aborted: $1',
-  // REQ-20260923-004：确认文案补「同步产生一条 git 提交留痕」说明（删除即入库）
-  '「◇」仍在待接受阶段；删除将移除整个条目目录（含全部文档），看板层面不可恢复，并将同步产生一条 git 提交留痕。': '"$1" is still pending; deleting removes the whole item directory (including all documents), cannot be undone on the board, and also creates a git commit to record the deletion.',
+  // REQ-20260923-004 / BUG-20261124-002：确认文案说明会一并删除专属且已提交的测试文件、
+  // 有未提交改动时会阻止删除（删除即入库留痕）
+  '「◇」仍在待接受阶段；删除将移除整个条目目录（含全部文档），并一并删除归属本条目、专属且已提交的测试文件；测试文件有未提交改动时会阻止删除；看板层面不可恢复，并将同步产生一条 git 提交留痕。': '"$1" is still pending; deleting removes the whole item directory (including all documents) and also removes this item\'s own committed test files; deletion is blocked when test files have uncommitted changes; cannot be undone on the board, and also creates a git commit to record the deletion.',
   '「◇」模块已暂时隐藏，已回到需求模块': 'The "$1" module is temporarily hidden; returned to Requirements',
   '下属 Bug（◇，未完成 ◇）': 'Child bugs ($1, $2 unfinished)',
   '仅待接受条目可改；保存后标题与条目文档首行同步，描述整体替换 README「◇」节。': 'Only pending items can be edited; after saving, the title syncs with the first line of the item document and the description replaces the "$1" section of the README.',

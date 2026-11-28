@@ -645,10 +645,12 @@ function f_realpathDeep(dir) {
 //（DELETE /api/item/:id）两条通道调用，把该目录的删除差异立即入库——消息含被删单号
 //（git 历史可检索），路径 --only 限定绝不卷入工作区其他脏改动，只 commit、不 push、
 // 不切分支（与 autoCommitForRun 同收口内核 commitPaths + 消息规范核验）。
+// BUG-20261124-002：extraPaths 带上本次一并删除的测试产物（仓库相对路径，相对 projectRoot），
+// 与条目目录进同一条留痕提交；越出仓库根、解析不了或与条目目录重复的路径跳过。
 // 永不抛错：提交失败不回滚删除（目录已移除的事实保持），差异保留在工作区，reason
 // 携带人工补提交指引，不静默吞错。不写 commits 账本（committedItemIndex）：被删条目
 // 已不在看板，「已提交」徽标无从挂靠，只留 git 历史。
-export function i_commitItemDeletion({ projectRoot, itemId, itemDir }) {
+export function i_commitItemDeletion({ projectRoot, itemId, itemDir, extraPaths = [] }) {
   try {
     if (!f_isGitRepo(projectRoot)) {
       return { status: 'skipped', commit: null, reason: '非 git 仓库，无法同步提交' };
@@ -658,14 +660,22 @@ export function i_commitItemDeletion({ projectRoot, itemId, itemDir }) {
     if (!itemRel || itemRel === '..' || itemRel.startsWith('../')) {
       return { status: 'skipped', commit: null, reason: '被删条目目录不在当前 git 仓库内，无法同步提交' };
     }
-    // 无差异（条目目录从未入库，如新建即删）→ 跳过，不产生空提交
-    const dirty = String(f_gitRaw(projectRoot, ['status', '--porcelain', '--', itemRel]).stdout || '');
+    const extraRels = [];
+    for (const p of (Array.isArray(extraPaths) ? extraPaths : [])) {
+      if (typeof p !== 'string' || !p.trim()) continue;
+      const rel = path.relative(repoTop, f_realpathDeep(path.resolve(projectRoot, p))).split(path.sep).join('/');
+      if (!rel || rel === '..' || rel.startsWith('../') || rel === itemRel || extraRels.includes(rel)) continue;
+      extraRels.push(rel);
+    }
+    const paths = [itemRel, ...extraRels];
+    // 无差异（条目目录与测试产物均从未入库，如新建即删）→ 跳过，不产生空提交
+    const dirty = String(f_gitRaw(projectRoot, ['status', '--porcelain', '--', ...paths]).stdout || '');
     if (!dirty.trim()) {
       return { status: 'skipped', commit: null, reason: '被删条目目录无 git 差异（从未入库），无需同步提交' };
     }
     // 消息不含标题：恒过 validateCommitSubject（描述 ≤120 字），前缀 doc = 工程单据口径
     const subject = f_commitSubjectOf('doc', '删除待接受条目', itemId);
-    const commit = i_commitPaths(projectRoot, [itemRel], subject);
+    const commit = i_commitPaths(projectRoot, paths, subject);
     const err = i_validateCommitSubject(commit.subject, itemId);
     if (err) throw new i_AtbError(`删除提交消息不合规：${err}`);
     return { status: 'committed', commit, shortHash: String(commit.hash).slice(0, 7), reason: null };

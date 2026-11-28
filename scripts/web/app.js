@@ -306,10 +306,13 @@ function f_renderMd(md) {
 }
 
 let toastTimer = null;
-function f_toast(msg, isErr = false, action = null) {
+// BUG-20261124-002：opts.lines 带多行清单时逐行渲染（.toast-lines 纵向排版），opts.stayMs
+// 自定义停留时长——带清单的删除结果提示停留更久，读得完再自动消失。
+function f_toast(msg, isErr = false, action = null, opts = null) {
   const i_el = f_$('#toast');
   i_el.classList.toggle('err', isErr);
   i_el.classList.remove('hidden');
+  i_el.classList.toggle('toast-lines', Boolean(opts && Array.isArray(opts.lines) && opts.lines.length > 1));
   if (action) {
     const text = document.createElement('span');
     text.textContent = msg;
@@ -324,12 +327,21 @@ function f_toast(msg, isErr = false, action = null) {
       try { await action.run(); } catch (e) { f_toast(e.message, true); }
     });
     i_el.replaceChildren(text, btn);
+  } else if (opts && Array.isArray(opts.lines) && opts.lines.length > 1) {
+    const lines = opts.lines.map((line) => {
+      const el = document.createElement('span');
+      el.className = 'toast-line';
+      el.textContent = line;
+      return el;
+    });
+    i_el.replaceChildren(...lines);
   } else {
     i_el.replaceChildren();
     i_el.textContent = msg;
   }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => i_el.classList.add('hidden'), action ? 8000 : 3200);
+  const stay = action ? 8000 : (opts && opts.stayMs) || 3200;
+  toastTimer = setTimeout(() => i_el.classList.add('hidden'), stay);
 }
 
 /* ---------- 页内确认对话框（BUG-20260907-009） ---------- */

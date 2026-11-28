@@ -83,7 +83,7 @@ const USAGE = `atb —— 智能体团队看板 CLI
   atb claim <ID> [--by <会话标识>]             认领条目（accepted/planned → in-progress，原子锁）
   atb rename <ID> <新标题> [--desc <文本|->]   更改待接受条目标题与描述（仅待接受；--desc - 从 stdin 读多行，
                                                可省略标题仅改描述，标题/描述一次保存）
-  atb delete <ID>                              删除待接受条目（目录整体移除，不可恢复；有关联工作区时一并清理）
+  atb delete <ID>                              删除待接受条目（目录整体移除，不可恢复；一并清理关联工作区及专属且已提交的测试文件）
   atb status <ID> <状态> [--force]            变更状态；accepted/planned/done 仅限人工在终端执行；
                                                --force 越过待人工决策未答项的确认完成拦截（显式二次确认后）
   atb report <ID> [--coverage N] [--framework 名称] [--summary 文本] [--by 会话] [--run RUN-ID]
@@ -455,21 +455,34 @@ async function f_main() {
   if (cmd === 'delete') {
     // REQ-20260908-003：删除待接受条目（仅 submitted；目录整体移除，单号计数器不回退）。
     // 删除为人工清理操作，Agent 侧请遵循「不代替人工处置条目」的看板纪律。
+    // BUG-20261124-002：同步清理归属本条目的专属测试文件与登记为独占的夹具；拟清理文件有
+    // 未提交改动时阻止删除，清理失败保留条目并恢复已删文件；结果列出处理清单供人工核对。
     const dataDir = i_requireDataDir(cwd);
     const { pos } = f_parseOpts(rest, new Set());
     const id = pos[0];
     if (!id) f_die('用法：atb delete <ID>');
-    const r = i_deleteItem(dataDir, id, { by: i_actor() });
+    const r = i_deleteItem(dataDir, id, { by: i_actor(), projectRoot: cwd });
     console.log(`✓ 已删除 ${r.id}「${r.title}」（待接受，条目目录已整体移除，不可恢复）`);
-    // REQ-20261126-005：删除前已同步清理关联工作区（目录、工作分支、书签分支与记录）
     if (r.worktree) console.log(`  ↳ 已清理关联工作区：${r.worktree.path}`);
-    // REQ-20260923-004：删除即留痕——同步提交被删目录的删除差异（只 commit 不 push、
-    // 不卷入其他改动）；失败不回滚删除，差异留工作区，按 reason 指引人工补提交。
-    const gc = i_commitItemDeletion({ projectRoot: cwd, itemId: r.id, itemDir: r.dir });
+    const c = r.cleanup || { removed: [], manual: [] };
+    if (c.removed.length) {
+      console.log(`  ↳ 同步删除 ${c.removed.length} 个测试文件：`);
+      for (const p of c.removed) console.log(`    - ${p}`);
+    }
+    if (c.manual.length) {
+      console.log('  ↳ 未自动删除，请人工检查：');
+      for (const m of c.manual) console.log(`    - ${m.path}（${m.reason}）`);
+    }
+    if (c.removed.length || c.manual.length) {
+      console.log('    （不带单号也未登记为独占的夹具，系统无法识别，请人工检查）');
+    }
+    // REQ-20260923-004：删除即留痕——同步提交被删目录与已删测试文件的删除差异（只 commit
+    // 不 push、不卷入其他改动）；失败不回滚删除，差异留工作区，按 reason 指引人工补提交。
+    const gc = i_commitItemDeletion({ projectRoot: cwd, itemId: r.id, itemDir: r.dir, extraPaths: c.removed });
     if (gc.status === 'committed') console.log(`  ↳ 已同步提交 ${gc.shortHash}：${gc.commit.subject}`);
     else if (gc.status === 'failed') console.log(`  ⚠ ${gc.reason}`);
     else console.log(`  ↳ ${gc.reason}`);
-    if (jsonOut) console.log(JSON.stringify({ ok: true, id: r.id, title: r.title, type: r.type, gitCommit: { status: gc.status, ...(gc.commit ? { shortHash: gc.shortHash, subject: gc.commit.subject } : { reason: gc.reason }) } }, null, 2));
+    if (jsonOut) console.log(JSON.stringify({ ok: true, id: r.id, title: r.title, type: r.type, cleanup: c, worktree: r.worktree, gitCommit: { status: gc.status, ...(gc.commit ? { shortHash: gc.shortHash, subject: gc.commit.subject } : { reason: gc.reason }) } }, null, 2));
     return;
   }
 

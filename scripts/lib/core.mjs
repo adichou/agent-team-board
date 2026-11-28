@@ -25,8 +25,10 @@ import { i_cancelBlockedRunsWithItemDone } from './batch.mjs';
 // REQ-20261107-003：条目界面演示文件判定（getItemDetail 载荷 uiDemo 标记的单一真源）
 import { i_hasItemUiDemo } from './item-ui-demo.mjs';
 // REQ-20261125-005 独立工作区（git worktree）：认领创建/复用、上报同步 dev、详情视图
-// REQ-20261126-005：删除待接受条目前的核对与清理（i_cleanupWorktreeForDelete）
-import { i_cleanupWorktreeForDelete, i_ensureWorktreeForClaim, i_readWorktree, i_saveWorktreeScene, i_syncWorktreeToDev, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
+// REQ-20261126-005：删除待接受条目前的工作区核对与清理
+import { i_checkWorktreeForDelete, i_cleanupWorktreeForDelete, i_ensureWorktreeForClaim, i_readWorktree, i_saveWorktreeScene, i_syncWorktreeToDev, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
+// BUG-20261124-002 删除条目时同步清理归属本条目的测试产物（盘点 / 预检 / 删除恢复）
+import { i_checkTestCleanupConflicts, i_planItemTestCleanup, i_removeOwnedTestFiles } from './item-delete-cleanup.mjs';
 import {
   i_AtbError,
   i_BOARD_REL_DIR,
@@ -673,10 +675,8 @@ export function i_editItem(dataDir, id, { title, description, by } = {}) {
 // 物理删除条目目录（条目文档）与 runtime 状态文件。删除后无处留痕，
 // 故无 history 记录；追溯依赖 git 历史（data/ 随代码进版本控制）。
 // 单号计数器（runtime/config.json）不回退：单号全局唯一不复用，避免与外部引用错位。
-// REQ-20261126-005：落盘前先核对并清理关联工作区（全有或全无）——工作区有未提交改动、
-// 有未合入目标分支的独有提交、Git 拒绝清理或目录无效时抛带 blocked 的错误（原因代码 +
-// 工作区路径），条目与现场原样；清理成功后返回 worktree 字段供终端与网页端反馈。
-export function i_deleteItem(dataDir, id, { by } = {}) {
+// 删除前依次检查关联工作区和专属测试文件。
+export function i_deleteItem(dataDir, id, { by, projectRoot = i_projectRootOfBoard(dataDir) } = {}) {
   const { dir, type } = i_resolveItemDir(dataDir, id);
   const st = i_readStatus(dir);
   if (st.status !== 'submitted') {
@@ -694,11 +694,30 @@ export function i_deleteItem(dataDir, id, { by } = {}) {
       );
     }
   }
-  const worktree = i_cleanupWorktreeForDelete({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id });
+  const worktreePlan = i_checkWorktreeForDelete({ dataDir, projectRoot, itemId: id });
+  const plan = i_planItemTestCleanup({ projectRoot, itemId: id, itemDir: dir });
+  const conflicts = i_checkTestCleanupConflicts(projectRoot, plan.precheck);
+  if (conflicts.length) {
+    throw new i_AtbError(
+      `未删除 ${id}：以下测试文件有未提交改动，请先处理后重试：${conflicts.join('、')}`
+    );
+  }
+  const worktree = i_cleanupWorktreeForDelete({ dataDir, projectRoot, itemId: id, plan: worktreePlan });
+  const removal = i_removeOwnedTestFiles({ projectRoot, files: plan.owned });
+  if (!removal.ok) {
+    const unrestoredNote = removal.unrestored.length
+      ? `；本次已删除的文件未能恢复：${removal.unrestored.join('、')}，请人工检查`
+      : '';
+    throw new i_AtbError(
+      `未删除 ${id}：测试文件删除失败：${removal.failed}（${removal.reason}）` +
+      `${unrestoredNote}；条目与状态保留，排除故障后可重试`
+    );
+  }
+  const cleanup = { removed: removal.removed, manual: plan.manual };
   fs.rmSync(dir, { recursive: true, force: true });
   // 状态文件已不存在（旧布局随条目目录一并删除）则忽略；其余失败记录不阻断删除主流程
   try { fs.unlinkSync(i_statusFileOfItemDir(dir)); } catch (error) { if (error.code !== 'ENOENT') console.error(`状态文件删除失败（不阻断）：${error.message}`); }
-  return { id, title: st.title, type, dir, ...(worktree ? { worktree: { path: worktree.path } } : {}) };
+  return { id, title: st.title, type, dir, cleanup, ...(worktree ? { worktree: { path: worktree.path } } : {}) };
 }
 
 // ---------- 状态流转 ----------

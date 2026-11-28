@@ -236,7 +236,7 @@ async function f_loadDrawerItem(components, id) {
 async function f_deleteItemFlow(components, id) {
   const { state } = components;
   const r = await i_fetchApiResponse(`/api/item/${encodeURIComponent(id)}`, { method: 'DELETE' }, state.project);
-  if (r.ok) return { gitCommit: r.body?.gitCommit ?? null, worktree: r.body?.worktree ?? null };
+  if (r.ok) return { ...r.body, gitCommit: r.body?.gitCommit ?? null, worktree: r.body?.worktree ?? null };
   if (r.status === 409 && r.body?.blocked) return { blocked: r.body.blocked };
   throw i_apiError(r.status, r.statusText, r.body);
 }
@@ -880,7 +880,7 @@ function f_createItemInteractionActions(components) {
     // 条目有关联工作区时确认框多一行「删除时将一并清理」说明并给出工作区路径
     const ok = await uiConfirm({
       title: `删除 ${id}？`,
-      message: `「${it.title}」仍在待接受阶段；删除将移除整个条目目录（含全部文档），看板层面不可恢复，并将同步产生一条 git 提交留痕。`,
+      message: `「${it.title}」仍在待接受阶段；删除将移除整个条目目录（含全部文档），并一并删除归属本条目、专属且已提交的测试文件；测试文件有未提交改动时会阻止删除；看板层面不可恢复，并将同步产生一条 git 提交留痕。`,
       confirmText: '删除',
       danger: true,
       worktree: it.worktree?.path ? { path: it.worktree.path } : null,
@@ -907,18 +907,24 @@ function f_createItemInteractionActions(components) {
       uiDeleteBlocked?.({ id, blocked: r.blocked });
       return;
     }
-    // 成功提示（有工作区时附「已清理关联工作区」，SC-10 / SC-12 断言的中英文案）
     const gc = r.gitCommit;
     const cleaned = r.worktree ? '，已清理关联工作区' : '';
-    if (gc && gc.status === 'failed') {
-      toast(`已删除 ${id}${cleaned}，但${gc.reason || '同步提交失败：请在终端人工补提交该删除差异'}`, true);
-    } else if (gc && gc.status === 'committed') {
-      toast(`✓ 已删除 ${id}${cleaned}（提交 ${gc.shortHash}）`);
-    } else if (gc) {
-      toast(`✓ 已删除 ${id}${cleaned}（${gc.reason || '已跳过同步提交'}）`);
-    } else {
-      toast(`✓ 已删除 ${id}${cleaned}`); // 旧服务无提交反馈：保持旧文案
+    const lines = [];
+    if (gc?.status === 'failed') lines.push(`已删除 ${id}${cleaned}，但${gc.reason || '同步提交失败：请在终端人工补提交该删除差异'}`);
+    else if (gc?.status === 'committed') lines.push(`✓ 已删除 ${id}${cleaned}（提交 ${gc.shortHash}）`);
+    else if (gc) lines.push(`✓ 已删除 ${id}${cleaned}（${gc.reason || '已跳过同步提交'}）`);
+    else lines.push(`✓ 已删除 ${id}${cleaned}`);
+    if (r.removed?.length) {
+      lines.push(`同步删除 ${r.removed.length} 个测试文件：`, ...r.removed);
     }
+    if (r.manual?.length) {
+      lines.push('未自动删除，请人工检查：');
+      for (const m of r.manual) lines.push(`${m.path}（${m.reason}）`);
+    }
+    if (lines.length > 1) {
+      lines.push('（不带单号也未登记为独占的夹具，系统无法识别，请人工检查）');
+      toast(lines[0], gc?.status === 'failed', null, { lines, stayMs: 8500 });
+    } else toast(lines[0], gc?.status === 'failed');
     if (state.drawer.id === id) closeDrawer();
     await poll();
   }
