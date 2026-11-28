@@ -994,6 +994,12 @@ const ATBBuild = (() => {
     return buildActions().doPublishConfirm(...arguments);
   }
 
+  // REQ-20261127-003 npm 发布结果待核对出口：向目标仓库查询该版本是否已存在（POST query，
+  // 只查询不提交）；确认已在仓库即落盘已发布，查询失败停留待核对可再次查询。
+  async function doNpmQuery() {
+    return buildActions().doNpmQuery(...arguments);
+  }
+
   function refreshReleasePane() {
     return buildActions().refreshReleasePane(...arguments);
   }
@@ -1264,11 +1270,46 @@ const ATBBuild = (() => {
       footer = foot(cancelBtn(true), '<button type="button" class="btn primary" id="bldRelGo" disabled>发布检查中…</button>');
     } else if (flow.phase === 'confirm') {
       title = `发布二次确认（${v.id}）`;
+      // REQ-20261127-003：npm 发布项目确认窗列出包名 / 版本 / 仓库 / 产物（SPEC-01——检查
+      // 结果在确认前向维护者展示；检查中禁用确认，此阶段已开放确认）。
+      const npmBox = flow.npm ? `<div class="bld-rel-plan"><strong>npm 发布</strong><ul class="bld-rel-npm">
+          <li><strong>包名</strong><span class="muted">${i_esc(flow.npm.name)}</span></li>
+          <li><strong>版本</strong><span class="muted">v${i_esc(flow.npm.version)}</span></li>
+          <li><strong>仓库</strong><span class="muted">${i_esc(flow.npm.registry)}</span></li>
+          <li><strong>产物</strong><span class="muted">${i_esc(flow.npm.filename)}</span></li>
+        </ul></div>` : '';
       body = `<div class="rel-modal-body">
           ${checksHtml(flow.checks)}
+          ${npmBox}
           <p>检查已全部通过。即将发布版本 v${i_esc(flow.version)}。</p>
           <div class="bld-rel-plan"><strong>发布计划</strong><ol>${(flow.planSteps || []).map((s) => `<li>${i_esc(s)}</li>`).join('')}</ol></div></div>`;
       footer = foot(cancelBtn(false), '<button type="button" class="btn primary" id="bldRelGo">确认发布</button>');
+    } else if (flow.phase === 'publishing') {
+      // REQ-20261127-003（SPEC-02）：发布中显示进度并禁止重复提交（取消与确认均禁用）。
+      title = `发布到 npm（${v.id}）`;
+      body = `<div class="rel-modal-body"><p class="muted" role="status">正在发布到 npm 仓库…</p>
+          ${flow.npm ? `<p class="muted small">${i_esc(flow.npm.name)}@${i_esc(flow.npm.version)} → ${i_esc(flow.npm.registry)}</p>` : ''}</div>`;
+      footer = foot(cancelBtn(true), '<button type="button" class="btn primary" id="bldRelGo" disabled>发布中…</button>');
+    } else if (flow.phase === 'querying') {
+      // REQ-20261127-003（SPEC-04）：仓库版本查询进行中，不提供提交入口。
+      title = '查询仓库版本';
+      body = `<div class="rel-modal-body"><p class="muted" role="status">正在查询仓库版本…</p></div>`;
+      footer = foot(cancelBtn(true), '<button type="button" class="btn primary" id="bldRelQuery" disabled>查询版本</button>');
+    } else if (flow.phase === 'pending') {
+      // REQ-20261127-003（SPEC-04）：上传结果不明且查询未确认——停留待核对，只允许再次查询
+      //（标题不含「待核对」，该状态词由下方服务端原因独占承载，避免同文重复）。
+      title = 'npm 发布结果未确认';
+      body = `<div class="rel-modal-body">
+          ${flow.error ? `<p class="rel-form-err" role="alert">${i_esc(flow.error)}</p>` : ''}
+          <p class="small">上传结果不明，仓库查询未确认该版本；确认前不会重复提交，可稍后再次查询。</p></div>`;
+      footer = foot(cancelBtn(false), '<button type="button" class="btn primary" id="bldRelQuery">查询版本</button>');
+    } else if (flow.phase === 'failed-publish') {
+      // REQ-20261127-003（SPEC-03）：明确失败保持未发布，展示失败原因，返回后可重新检查发布。
+      title = 'npm 发布失败';
+      body = `<div class="rel-modal-body">
+          ${flow.error ? `<p class="rel-form-err" role="alert">${i_esc(flow.error)}</p>` : ''}
+          <p class="small">本次未发布到 npm；请处理上方原因后重新点击「发布」。</p></div>`;
+      footer = '<footer class="modal-foot"><button type="button" class="btn" id="bldRelBack">返回</button></footer>';
     } else {
       title = '检查未通过';
       body = `<div class="rel-modal-body">
@@ -1331,6 +1372,14 @@ const ATBBuild = (() => {
       return pane(''); // 执行中：无中间进度界面（人工口径），仅按钮「发布中…」
     }
     const failedRun = runs.find((r) => r.status === 'failed');
+    if (failedRun?.npmPending) {
+      // REQ-20261127-003（SPEC-04）：npm 发布结果待核对——保留查询入口，确认前不重复提交
+      //（主按钮已由 publishControls 禁用并说明；确认弹窗开着时入口由弹窗独占，不在面板重复渲染）。
+      const flowOpenHere = state.releaseFlow?.verId === v.id;
+      return pane(`<p class="meta small" role="alert"><strong>npm 发布结果待核对</strong>${failedRun.error?.message ? `<span class="muted small">${i_esc(failedRun.error.message)}</span>` : ''}</p>
+        ${flowOpenHere ? '' : `<p><button type="button" class="btn small primary" data-rel-query="${i_esc(v.id)}">查询版本</button>
+          <span class="muted small">查询确认版本已在仓库才标记已发布；确认前不会重复提交。</span></p>`}`);
+    }
     if (failedRun) {
       const failedStage = (failedRun.stages || []).find((s) => s.status === 'failed');
       const errMsg = failedRun.error?.message || failedStage?.error || null;
@@ -3340,7 +3389,7 @@ ${langsField}
     '[data-doc-add-open]', '[data-doc-add-confirm]', '[data-doc-rm]', '[data-review-approve]',
     '[data-chk-edit]', '[data-chk-accept]', '[data-chk-reject]', '[data-chk-retry]', '[data-edit-save]', '[data-edit-keep]',
     '[data-edit-mode="edit"]', '[data-license-confirm]', '[data-license-skip]',
-    '[data-rel-publish]', '[data-rel-retry-publish]', '#bldRelGo',
+    '[data-rel-publish]', '[data-rel-retry-publish]', '#bldRelGo', '#bldRelQuery', '[data-rel-query]',
     '[data-beta-push]', '[data-beta-complete]', '[data-sf-run]', '#bldBetaConfirmGo',
     '[data-beta-fixcap]', '#bldBetaFixGo', '[data-beta-rebuild]', '#bldBetaRebuildGo',
   ].join(',');
@@ -3606,6 +3655,11 @@ ${langsField}
       if (phase === 'version') doPublishCheck();
       else if (phase === 'confirm') doPublishConfirm();
     });
+    // REQ-20261127-003：结果待核对「查询版本」出口（弹窗内主按钮 + 结果面板入口，只查询不提交）
+    q('#bldRelQuery')?.addEventListener('click', () => doNpmQuery());
+    for (const i_el of view.querySelectorAll('[data-rel-query]')) {
+      i_el.addEventListener('click', () => doNpmQuery(i_el.dataset.relQuery));
+    }
     q('#bldPublishWrap')?.addEventListener('click', (e) => {
       if (e.target?.id === 'bldPublishWrap') closePublishFlow();
     });

@@ -367,6 +367,26 @@ const EN = {
   '✕ 检查未通过，未进入发布': '✕ Checks failed — publishing not started',
   '✓ 检查已全部通过，请二次确认': '✓ All checks passed — confirm to publish',
   '✓ 发布已开始，执行结束后在本页显示结果': '✓ Release started — the result will appear here when it finishes',
+  // REQ-20261127-003 npm 发布（已配置 publishConfig.registry 的 Node 项目）：「发布到 npm」
+  // 入口 / 确认窗包信息四项 / 发布与查询进度 / 待核对与失败出口（拼接句见 EN_DYNAMIC）。
+  '发布到 npm': 'Release to npm',
+  'npm 发布': 'npm release',
+  '包名': 'Package name',
+  '版本': 'Version',
+  '仓库': 'Registry',
+  '产物': 'Artifact',
+  '正在发布到 npm 仓库…': 'Publishing to the npm registry…',
+  '正在查询仓库版本…': 'Querying the registry for this version…',
+  '查询版本': 'Query version',
+  'npm 发布结果待核对': 'npm release result pending verification',
+  'npm 发布结果未确认': 'npm release result unconfirmed',
+  'npm 发布失败': 'npm release failed',
+  '上传结果不明，仓库查询未确认该版本；确认前不会重复提交，可稍后再次查询。': 'Upload result unknown — the registry has not confirmed this version. Nothing is re-submitted before confirmation; you can query again later.',
+  '本次未发布到 npm；请处理上方原因后重新点击「发布」。': 'Nothing was published to npm this time; resolve the reason above and click "Release" again.',
+  '结果待核对，请先查询仓库': 'Result pending verification — query the registry first',
+  '查询确认版本已在仓库才标记已发布；确认前不会重复提交。': 'It is marked published only after the registry confirms the version exists; nothing is re-submitted before confirmation.',
+  '✓ npm 包已发布，版本计划已更新为「已发布」': '✓ npm package published — the version plan is now "Published"',
+  '✓ 已确认版本在仓库，版本计划已更新为「已发布」': '✓ Version confirmed in the registry — the version plan is now "Published"',
   // REQ-20260929-002 二次确认弹窗发布计划区（步骤文案为服务端动态拼接，见 EN_DYNAMIC）
   '发布计划': 'Release plan',
   '当前版本未合并，请先完成合并入 main。': 'This version is not merged yet — merge into main first.',
@@ -2130,6 +2150,11 @@ const EN_DYNAMIC = {
   '创建失败（◇）': 'Create failed ($1)',
   '预检失败（◇）': 'Precheck failed ($1)',
   '发布启动失败（◇）': 'Failed to start the release ($1)',
+  // REQ-20261127-003 npm 发布：弹窗标题带版本号 / 查询与发布的失败反馈（动态拼接）
+  '发布到 npm（◇）': 'Release to npm ($1)',
+  '✕ npm 发布失败：◇': '✕ npm release failed: $1',
+  '查询失败：◇': 'Query failed: $1',
+  '✕ 查询失败：◇': '✕ Query failed: $1',
   // BUG-20260928-011 预检新口径动态句：必选项①发布文档（审核缺口 / 未提交 / 未合并 main）、
   // 必选项②挑选条目（复用 assertItemsIncluded 报错句）、提醒项（已完成未挑选条目）。
   '发布文档未全部审核通过：缺 ◇ 个（◇）': 'Release docs not fully approved: $1 file(s) missing ($2)',

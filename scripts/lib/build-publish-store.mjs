@@ -69,6 +69,9 @@ export function i_ascConfigured(){
 }
 const f_runsRoot=dataDir=>path.join(dataDir,'runtime','builds','publish-runs'); // REQ-20260916-007：应用数据
 function f_runDir(dataDir,id){if(!/^BPUB-[a-f0-9-]{36}$/.test(id))throw new i_AtbError('构建发布运行编号非法');return path.join(f_runsRoot(dataDir),id);}
+// 内部：发布运行目录绝对路径（REQ-20261127-003 npm 发布检查把打包产物快照落在此处，
+// 确认后原样提交该产物，不重新打包）。
+export function i_runDir(dataDir,id){return f_runDir(dataDir,id);}
 export function i_readRun(dataDir,id){try{return JSON.parse(fs.readFileSync(path.join(f_runDir(dataDir,id),'run.json'),'utf8'));}catch(e){throw new i_AtbError(`构建发布运行读取失败：${e.message}`);}}
 export function i_listRuns(dataDir,bldId){
  if(!fs.existsSync(f_runsRoot(dataDir)))return [];

@@ -5,7 +5,7 @@
 // 存在性，不读内容）——设置页「上架目标」分区读写共用本接口。
 import path from 'node:path';
 import { i_ascConfigured, i_directoryInfo, i_fingerprint, i_listRuns, i_readConfig, i_readRun, i_releaseTargetOf, i_resolveProductId, i_saveConfig, i_saveProductId, i_saveReleaseTarget } from './build-publish-store.mjs';
-import { i_cancel, i_create, i_inputs, i_openDirectory, i_plan, i_precheck, i_recover, i_refreeze, i_start } from './build-publish.mjs';
+import { i_cancel, i_create, i_inputs, i_npmPublishConfigOf, i_npmReconcile, i_openDirectory, i_plan, i_precheck, i_recover, i_refreeze, i_start } from './build-publish.mjs';
 // REQ-20260929-002：已发布写守卫迁至 build-store（确认动作直接写版本计划发布态）。
 import { i_readVersion, i_assertUnpublished } from './build-store.mjs';
 import { i_AtbError } from './core.mjs';
@@ -29,7 +29,9 @@ export async function i_buildPublishApi({method,pathname,body={},root,dataDir}){
  }
  if(!dataDir)throw new i_AtbError('请先初始化项目看板');
  if(method==='GET'&&pathname==='/api/build-publish/state'){
-  i_recover(dataDir);return {runs:i_listRuns(dataDir),config:i_readConfig()};
+  // REQ-20261127-003：附带项目 npm 发布配置（package.json publishConfig.registry）——前端
+  // 据此为已配置项目显示「发布到 npm」入口。
+  i_recover(dataDir);return {runs:i_listRuns(dataDir),config:i_readConfig(),npm:i_npmPublishConfigOf(root)};
  }
  if(method==='POST'&&body.bldId)i_assertUnpublished(dataDir,body.bldId);
  if(method==='POST'&&pathname==='/api/build-publish/from-build')return {run:await i_create(dataDir,root,i_readVersion(dataDir,body.bldId),body.version)};
@@ -48,6 +50,8 @@ export async function i_buildPublishApi({method,pathname,body={},root,dataDir}){
   if(action==='precheck')return {run:await i_precheck(dataDir,root,id)};
   if(action==='refreeze')return {run:await i_refreeze(dataDir,root,id)};
   if(action==='start'||action==='retry'){const {run}=await i_start(dataDir,root,id,body.token);return {run};}
+  // REQ-20261127-003：结果待核对出口——只查询目标仓库是否已有该版本，不重新提交（SPEC-04）。
+  if(action==='query')return {run:await i_npmReconcile(dataDir,root,id)};
   if(action==='cancel')return {run:i_cancel(dataDir,id)};
   if(action==='open')return i_openDirectory(dataDir,id,body.target);
  }

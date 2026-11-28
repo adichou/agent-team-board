@@ -984,6 +984,7 @@ function f_createBuildActions(components) {
       if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
       if (state.rel !== rel || rel.seq !== seq) return;
       rel.config = data.config || {};
+      rel.npm = data.npm || null; // REQ-20261127-003：项目 npm 发布配置（「发布到 npm」入口）
       rel.runs = (data.runs || []).filter((x) => x.bldId === v.id);
       rel.phase = 'ready';
     } catch (e) {
@@ -1088,6 +1089,7 @@ function f_createBuildActions(components) {
         if (!lr.ok) throw new Error(ldata.error || `发布计划读取失败（${lr.status}）`);
         if (state.releaseFlow !== flow) return;
         flow.planSteps = ldata.plan?.steps || [];
+        flow.npm = ldata.plan?.npm || null; // REQ-20261127-003：确认弹窗列包名 / 版本 / 仓库 / 产物
         flow.phase = 'confirm';
         toast('✓ 检查已全部通过，请二次确认');
       }
@@ -1110,6 +1112,10 @@ function f_createBuildActions(components) {
     const project = state.project;
     flow.busy = true;
     flow.error = null;
+    // REQ-20261127-003 npm 发布：确认后弹窗内直显进度（发布中禁止重复提交），结果就地反馈
+    //（成功关闭弹窗；失败与结果待核对留在弹窗展示原因与出口，SPEC-02/03/04）。
+    const npmFlow = !!flow.npm;
+    if (npmFlow) flow.phase = 'publishing';
     render();
     try {
       const q = `?project=${encodeURIComponent(project)}`;
@@ -1120,18 +1126,83 @@ function f_createBuildActions(components) {
       });
       const sdata = await sr.json().catch(() => ({}));
       if (!sr.ok) throw new Error(sdata.error || `发布启动失败（${sr.status}）`);
-      state.releaseFlow = null;
-      toast('✓ 发布已开始，执行结束后在本页显示结果');
-      if (state.selVerId !== v.id) selectVersion(v.id);
-      state.step = 'release';
+      if (npmFlow) {
+        const run = sdata.run || {};
+        if (run.status === 'succeeded') {
+          state.releaseFlow = null;
+          toast('✓ npm 包已发布，版本计划已更新为「已发布」');
+        } else if (run.npmPending) {
+          flow.phase = 'pending';
+          flow.error = run.error?.message || 'npm 发布结果待核对：请稍后再次查询';
+        } else {
+          flow.phase = 'failed-publish';
+          flow.error = run.error?.message || 'npm 发布失败：请修正后重新发布';
+        }
+      } else {
+        state.releaseFlow = null;
+        toast('✓ 发布已开始，执行结束后在本页显示结果');
+        if (state.selVerId !== v.id) selectVersion(v.id);
+        state.step = 'release';
+      }
       render();
-      await ensureReleaseData(true); // 立即以 running 态驱动按钮（轮询随之自愈启动）
-      await refresh(); // 构建状态（已发布标签等）随发布进展更新
     } catch (e) {
-      state.releaseFlow = null;
-      const relNow = relOf(v);
-      if (relNow && state.project === project) relNow.publishError = `发布中止：${e.message}`;
-      toast(`✕ 发布中止：${e.message}`, true);
+      if (npmFlow) {
+        // 请求级失败（网络 / 服务端拒绝）：保持未发布，弹窗展示原因可返回重试
+        flow.phase = 'failed-publish';
+        flow.error = e.message;
+        toast(`✕ npm 发布失败：${e.message}`, true);
+      } else {
+        state.releaseFlow = null;
+        const relNow = relOf(v);
+        if (relNow && state.project === project) relNow.publishError = `发布中止：${e.message}`;
+        toast(`✕ 发布中止：${e.message}`, true);
+      }
+      render();
+    } finally {
+      flow.busy = false;
+      render();
+      await ensureReleaseData(true); // 按钮与结果面板随最新运行记录刷新（npm 成功即已发布）
+      await refresh();
+      render();
+    }
+  }
+
+  // REQ-20261127-003 结果待核对出口（SPEC-04）：只查询目标仓库是否已有该版本、不重新提交——
+  // 确认版本已在仓库才落盘已发布；查询失败停留待核对，可再次查询。
+  async function doNpmQuery(runIdArg) {
+    const flow = state.releaseFlow;
+    const v = flow ? findVersion(flow.verId) : selVersion();
+    if (!v) return;
+    const pendingRun = (relOf(v)?.runs || []).find((r) => r.npmPending);
+    const runId = runIdArg || flow?.runId || pendingRun?.id;
+    if (!runId) return;
+    if (flow && flow.busy) return;
+    const project = state.project;
+    if (flow) { flow.busy = true; flow.phase = 'querying'; flow.error = null; render(); }
+    try {
+      const q = `?project=${encodeURIComponent(project)}`;
+      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(runId)}/query${q}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `查询失败（${r.status}）`);
+      const run = data.run || {};
+      if (run.status === 'succeeded') {
+        if (flow) state.releaseFlow = null;
+        toast('✓ 已确认版本在仓库，版本计划已更新为「已发布」');
+      } else if (flow) {
+        flow.phase = 'pending';
+        flow.error = run.error?.message || 'npm 发布结果待核对：请稍后再次查询';
+      }
+    } catch (e) {
+      if (flow) { flow.phase = 'pending'; flow.error = `查询失败：${e.message}`; }
+      else toast(`✕ 查询失败：${e.message}`, true);
+    } finally {
+      if (flow) flow.busy = false;
+      await ensureReleaseData(true);
+      await refresh();
       render();
     }
   }
@@ -2629,7 +2700,9 @@ function f_createBuildActions(components) {
     if(!pf?.plan)return {ready:false};const flow=normalizeFlowEval(pf.plan),committed=pf.plan.docs?.overall==='committed'&&pf.plan.docs?.commitHash,missing=flow.missing||[],ok=flow.canCommit===true;
     return {ready:true,committed,busy:pf.busy,ok,reason:ok?'把语言集内文档与 LICENSE.md 提交到本地 dev 分支（pathspec 限定，不夹带业务源码）':`还需 ${missing.length} 个文件通过审查：${missing.map(m=>`${m.file}（${DOCS_FLOW_LABEL[m.state]||m.state}）`).join('、')}`};
   }
-  function publishControls(v,rel) {const flowBusy=!!state.releaseFlow,running=flowBusy||(rel?.runs||[]).some(r=>['running','prechecking'].includes(r.status)),succeeded=(rel?.runs||[]).some(r=>r.status==='succeeded'),reason=v.status!=='merged'?'请先完成合并入 main':running?'发布中…':succeeded?'已发布':'';return {flowBusy,running,succeeded,reason,label:running?'发布中…':succeeded?'已发布':'发布'};}
+  // REQ-20261127-003：npm 发布项目（package.json 配置 publishConfig.registry）主按钮显示
+  //「发布到 npm」；结果待核对（超时后查询未确认）时禁用发布并就近说明——确认前不重复提交。
+  function publishControls(v,rel) {const runs=rel?.runs||[],flowBusy=!!state.releaseFlow,running=flowBusy||runs.some(r=>['running','prechecking'].includes(r.status)),succeeded=runs.some(r=>r.status==='succeeded'),pending=!running&&!succeeded&&runs.some(r=>r.npmPending),reason=v.status!=='merged'?'请先完成合并入 main':running?'发布中…':succeeded?'已发布':pending?'结果待核对，请先查询仓库':'';return {flowBusy,running,succeeded,pending,reason,label:running?'发布中…':succeeded?'已发布':rel?.npm?.configured?'发布到 npm':'发布'};}
   function betaPresentation(beta) {return {done:beta.status==='done',failed:beta.status==='failed',pushing:beta.status==='pushing',processing:beta.status==='processing',fixDisabled:beta.status==='pushing'||beta.status==='processing',testing:beta.status==='testing'};}
   function documentStageControls(flow){const defTotal=flow.defaultFiles.length,restTotal=flow.restFiles.length;return {defTotal,restTotal,defDone:defTotal>0&&flow.defaultReviewedCount===defTotal,restDone:restTotal===0||flow.restReviewedCount===restTotal};}
   function reviewTabModel(review,key){const files=review.files.filter(f=>f.key===key);return {files,reviewed:files.filter(f=>review.stateOf(f.file)==='reviewed').length};}
@@ -2771,6 +2844,7 @@ function f_createBuildActions(components) {
     ensureReleasePoll,
     releasePoll,
     doPublishConfirm,
+    doNpmQuery,
     refreshReleasePane,
     defaultPf,
     ensurePublishPlan,
