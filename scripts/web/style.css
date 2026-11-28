@@ -1402,6 +1402,7 @@ span.state { color: var(--sc); font-weight: 650; }
   cursor: pointer;
   padding: 0;
 }
+.search-toggle .gs-icon { font-size: 24px; line-height: 1; }
 .search-toggle:hover { color: var(--text); }
 .search-dock.expanded .search-toggle { color: var(--viewrail-accent); }
 .search-toggle:focus-visible { outline: 2px solid var(--viewrail-accent); outline-offset: 1px; }
