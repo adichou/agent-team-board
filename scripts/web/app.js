@@ -5626,7 +5626,7 @@ function f_renderCoveragePane(restoreScroll = 0) {
       <div class="block-body" data-report-changes-host><p class="muted" data-dev-changes-loading="1">正在加载关键代码变更…</p></div>
     </section>
     <section class="report-block" data-report-block="runs">
-      <div class="block-head"><h1>测试用例覆盖率</h1><button type="button" class="btn small" data-copy-uncovered title="复制全部未覆盖文件及行号">复制</button></div>
+      <div class="block-head"><h1>测试用例覆盖率</h1><div class="block-actions"><button type="button" class="btn small" data-copy-uncovered title="复制全部未覆盖文件及行号">复制</button></div></div>
       <div class="block-body" data-report-runs-host></div>
     </section>`;
   const runsHost = view.querySelector('[data-report-runs-host]');
@@ -5710,8 +5710,10 @@ function f_parseUncoveredRanges(rangesText) {
   return out;
 }
 
-// 私有：在覆盖率块头部挂「查看代码」入口——报告解析出未覆盖行才挂（无未覆盖行沿用
-// 现有空态，不提供无效入口）；重复装载同一头部时跳过。
+// 私有：在覆盖率块头按钮组挂「查看代码」入口——报告解析出未覆盖行才挂（无未覆盖行沿用
+// 现有空态，不提供无效入口）；重复装载同一头部时跳过。入口挂进 .block-actions 按钮组
+//（BUG-20261127-003）：块头 space-between 只有「标题 + 按钮组」两个子项，追加按钮直接
+// 放块头会把既有按钮顶到水平中部，成组才能整体贴右缘。
 function f_mountUncoveredViewer(view, reportText) {
   const rows = f_parseUncoveredRows(reportText);
   const hasEntries = rows.some((row) => f_parseUncoveredRanges(row.ranges).length);
@@ -5725,7 +5727,8 @@ function f_mountUncoveredViewer(view, reportText) {
   btn.title = '查看未覆盖行的当前工作区源码';
   btn.textContent = '查看代码';
   btn.addEventListener('click', () => f_openUncoveredSourceDialog(rows));
-  head.appendChild(btn);
+  const actions = head.querySelector('.block-actions') ?? head;
+  actions.appendChild(btn);
 }
 
 // 私有：未覆盖源码只读弹层——左列文件与区间按钮（文件按钮选首个区间），右列源码视图。

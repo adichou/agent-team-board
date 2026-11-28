@@ -4464,6 +4464,9 @@ dl.bld-beta-facts dd { margin: 0; }
 .report-meta { margin: 0 0 10px; font-size: 12.5px; }
 .report-block > .block-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .report-block > .block-head h1 { margin: 0; font-size: 17px; font-weight: 700; line-height: inherit; }
+/* BUG-20261127-003 块头操作按钮成组：space-between 只认「标题 + 按钮组」两个子项，组内按钮
+   并排贴右缘；块头直接追加按钮会把既有按钮顶到水平中部 */
+.report-block > .block-head .block-actions { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; min-width: 0; }
 .report-block > .block-body { min-width: 0; }
 .report-list { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
 .report-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--border); }
