@@ -317,11 +317,15 @@ function f_docDemoUrl(components, itemId, name) {
 
 // REQ-20261107-003：界面演示内嵌——demo-embed 端点 URL（iframe src）与预检原始响应形态
 // （不抛错保留状态码；失败态与重试数据源由编排层判定）。均固定约定文件 ui-demo.html。
-function f_uiDemoEmbedUrl(components, itemId) {
-  return i_apiUrl(`/api/item/${encodeURIComponent(itemId)}/demo-embed/ui-demo.html`, components.state.project);
+// BUG-20261126-007：source=worktree 时追加 ?source=worktree（工作区视图装载工作区条目目录
+// 里的演示，i_apiUrl 对已带查询串的路径自动改用 & 拼 project 参数）。
+function f_uiDemoEmbedUrl(components, itemId, source = null) {
+  const suffix = source ? `?source=${encodeURIComponent(source)}` : '';
+  return i_apiUrl(`/api/item/${encodeURIComponent(itemId)}/demo-embed/ui-demo.html${suffix}`, components.state.project);
 }
-function f_probeUiDemoEmbed(components, itemId) {
-  return i_fetchApiResponse(`/api/item/${encodeURIComponent(itemId)}/demo-embed/ui-demo.html`, {}, components.state.project);
+function f_probeUiDemoEmbed(components, itemId, source = null) {
+  const suffix = source ? `?source=${encodeURIComponent(source)}` : '';
+  return i_fetchApiResponse(`/api/item/${encodeURIComponent(itemId)}/demo-embed/ui-demo.html${suffix}`, {}, components.state.project);
 }
 function f_docAttachmentUrl(components, itemId, name) {
   return i_apiUrl(`/api/item/${encodeURIComponent(itemId)}/attachment/${encodeURIComponent(name)}`, components.state.project);
@@ -758,13 +762,16 @@ function f_backingDocOf(tab) {
 // 文档页签序列：固定序列 + 条件附加——ui-demo（条目载荷 uiDemo 标记，REQ-20261107-003）插
 //「说明」之后；licenses.md 插「设计」之后。cases/coverage 为固定结构化页签（REQ-20261007-001）。
 // 自测报告为固定页签，直接读取当前查看目录的 test-report.md。
+// BUG-20261126-007：演示页签与文档页签同规则——显隐按当前查看目录取标记（工作区视图取
+// worktree.uiDemo），该显示时没有、不该显示时有、内容取错目录的三种失真都由此消除。
 function f_drawerDocTabs(it, { worktree = false } = {}) {
   const docs = worktree ? it.worktree?.docs : it.docs;
+  const demo = worktree ? it.worktree?.uiDemo : it.uiDemo;
   const tabs = [...f_DRAWER_FIXED_DOC_TABS];
   if ((docs || []).includes('licenses.md')) {
     tabs.splice(tabs.indexOf('design.md') + 1, 0, 'licenses.md');
   }
-  if (it.uiDemo) tabs.splice(tabs.indexOf('README.md') + 1, 0, 'ui-demo');
+  if (demo) tabs.splice(tabs.indexOf('README.md') + 1, 0, 'ui-demo');
   return tabs;
 }
 
@@ -1040,9 +1047,14 @@ function f_createItemInteractionActions(components) {
 
   // REQ-20261107-003：界面演示内嵌装载——预检 demo-embed 端点（原始响应），成功装载 iframe，
   // 失败保留页签给失败态与重试。seq + 页签复核隔离迟到回调（切页签 / 切条目后旧预检不落画面）。
+  // BUG-20261126-007：按当前查看目录取显隐标记与数据源——工作区视图取 worktree.uiDemo 并带
+  // source=worktree 预检/装载；工作区目录无效（409）或文件缺失（404）时失败态直接展示原因，
+  // 「重试」按同一数据源重读（refreshDrawer / 页签重建路径读取本函数，自动携带新数据源）。
   async function loadUiDemoFrame() {
     const drawer = state.drawer, project = state.project, id = drawer.id, it = drawer.item;
-    if (!id || !it || !it.uiDemo) return;
+    if (!id || !it) return;
+    const source = window.ATBActions.app.wtDrawerSourceOf?.(drawer.id) || null;
+    if (!(source === 'worktree' ? it.worktree?.uiDemo : it.uiDemo)) return;
     if (drawer.tab !== 'ui-demo') return;
     const seq = drawer.uiDemoSeq = (drawer.uiDemoSeq || 0) + 1;
     const mine = () => state.drawer === drawer && state.project === project
@@ -1050,14 +1062,14 @@ function f_createItemInteractionActions(components) {
     showUiDemoLoading();
     let res;
     try {
-      res = await f_probeUiDemoEmbed({ state }, id);
+      res = await f_probeUiDemoEmbed({ state }, id, source);
     } catch {
       if (mine()) showUiDemoFailed('网络异常或看板服务不可用');
       return;
     }
     if (!mine()) return;
     if (res.ok) {
-      showUiDemoFrame(f_uiDemoEmbedUrl({ state }, id));
+      showUiDemoFrame(f_uiDemoEmbedUrl({ state }, id, source));
       return;
     }
     showUiDemoFailed(res.body && typeof res.body.error === 'string' ? res.body.error : `${res.status} ${res.statusText}`);

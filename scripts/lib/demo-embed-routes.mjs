@@ -1,6 +1,8 @@
 // REQ-20261107-003 条目界面演示内嵌路由（独立模块，server.mjs 在 handleCaseApiRoutes 之后一行
 // 分派；未匹配返回 false 放行——对齐 REQ-20261107-001 case-routes 模式）。
 //   GET /api/item/:id/demo-embed/:name —— 条目目录内演示 HTML 的 iframe 内嵌回包
+//   ?source=worktree —— 改读工作区条目目录里的同名演示（BUG-20261126-007，详情页「切换到
+//   工作区」视图）；工作区记录缺失 / 目录失效 409、文件缺失 404「工作区中未找到」，不回落看板目录。
 // 守卫链与既有 /demo/ 端点（server.mjs BUG-20260908-021）完全同口径：文件名白名单（无斜杠、
 // 无前导点、html/htm 后缀）、realpath 必须落在条目目录内、2MB 上限、nosniff、no-store、同款
 // 沙箱 CSP；唯一差异 frame-ancestors 'none' → 'self'——允许看板详情页以 iframe 内嵌。
@@ -11,6 +13,8 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
 import { i_resolveItemDir } from './core.mjs';
+// BUG-20261126-007：?source=worktree 读工作区条目目录里的演示（详情页「切换到工作区」视图）
+import { i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
 
 const f_REGISTRY_PATH = () => process.env.ATB_REGISTRY || path.join(os.homedir(), '.agent-team-board', 'projects.json');
 
@@ -163,12 +167,26 @@ export function i_handleDemoEmbedApiRoutes(req, res, u, pathname) {
     }
     const id = decodeURIComponent(match[1]);
     const name = decodeURIComponent(match[2]);
+    // BUG-20261126-007：?source=worktree 读工作区条目目录里的演示（对齐 server.mjs 文档路由守卫：
+    // 工作区记录缺失或目录失效 409「工作区目录无效」，工作区内文件缺失 404「工作区中未找到」，
+    // 不拿看板目录的内容顶替）；其余 source 值与缺省都按看板目录取，无工作区条目行为不变。
+    const source = u.searchParams.get('source');
     let dir;
     try {
       dir = i_resolveItemDir(board, id).dir;
     } catch {
       f_respondError(res, 404, `条目 ${id} 在当前项目中不存在（或已删除）。`, asHtml);
       return true;
+    }
+    if (source === 'worktree') {
+      const wt = i_worktreeView(board, id);
+      if (!wt || !wt.valid) {
+        f_respondError(res, 409, `工作区目录无效：${wt ? wt.path : '无工作区记录'}`, asHtml);
+        return true;
+      }
+      // 项目根 = 注册表解析出的 realpath 根（与 i_projectRootOfBoard(board) 同值），工作区条目
+      // 目录 = 工作区根下同一段仓库相对路径；目录缺位时下方白名单守卫按文件缺失报错
+      dir = i_worktreeItemDirOf(root, wt.path, dir);
     }
     if (!DEMO_NAME_RE.test(name)) {
       f_respondError(res, 400, `演示路径非法：仅支持条目目录内的单文件名 .html（收到：${name}）`, asHtml);
@@ -178,7 +196,9 @@ export function i_handleDemoEmbedApiRoutes(req, res, u, pathname) {
     try {
       real = fs.realpathSync(path.join(dir, name));
     } catch {
-      f_respondError(res, 404, `演示文件不存在：${name}（条目 ${id} 目录内未找到）`, asHtml);
+      f_respondError(res, 404, source === 'worktree'
+        ? `工作区中未找到：${name}`
+        : `演示文件不存在：${name}（条目 ${id} 目录内未找到）`, asHtml);
       return true;
     }
     const realDir = fs.realpathSync(dir);

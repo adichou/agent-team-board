@@ -1108,6 +1108,9 @@ export function i_getItemDetail(dataDir, id) {
   if (detail.worktree?.valid) {
     const worktreeDir = i_worktreeItemDirOf(i_projectRootOfBoard(dataDir), detail.worktree.path, dir);
     detail.worktree.docs = fs.existsSync(worktreeDir) ? i_orderedDocs(worktreeDir) : [];
+    // BUG-20261126-007：界面演示显隐按当前查看目录判定——工作区条目目录的演示标记随载荷下发，
+    // 前端工作区视图取本标记（看板目录的 detail.uiDemo 语义不变，无工作区条目行为不变）。
+    detail.worktree.uiDemo = i_hasItemUiDemo(worktreeDir);
   }
   // REQ-20261107-003：界面演示页签显隐数据源——详情每次打开 / 刷新都重取载荷，天然满足
   // 「重新判断文件存在性」（演示文件增删后刷新即生效）。不动 orderedDocs（ui-demo.html
