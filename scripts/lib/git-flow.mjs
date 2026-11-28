@@ -453,12 +453,12 @@ function f_archiveManualCycleSnapshot(dataDir, itemId, cur) {
 // worktreePath（REQ-20261125-001）：条目独立工作区路径。有可用工作区时，测试基线从工作区
 // 留存（确认用例与开发改动都在工作区里，项目根看不到分析阶段修订）；工作区失效或未传时
 // 回落项目根。归因快照（treeSnapshot）仍按项目根口径，仅供无工作区收口归因使用。
-export function i_captureManualTreeSnapshot({ dataDir, projectRoot, itemId, owner = null, note = null, cycleStart = false, worktreePath = null }) {
+export function i_captureManualTreeSnapshot({ dataDir, projectRoot, itemId, owner = null, note = null, cycleStart = false, worktreePath = null, baselineSync = null }) {
   const cur = i_readManualRun(dataDir, itemId);
   if (cur && cur.phase === 'reserved') {
     if (cycleStart) {
       const baselineRoot = f_baselineRootOf(projectRoot, worktreePath);
-      i_captureTestBaseline({ dataDir, projectRoot: baselineRoot, itemId, owner, snapshot: i_workingTreeSnapshot(baselineRoot) });
+      i_captureTestBaseline({ dataDir, projectRoot: baselineRoot, itemId, owner, snapshot: i_workingTreeSnapshot(baselineRoot), baselineSync });
     }
     return cur;
   }
@@ -489,7 +489,7 @@ export function i_captureManualTreeSnapshot({ dataDir, projectRoot, itemId, owne
   i_writeJsonAtomic(f_manualRunPath(dataDir, itemId), rec);
   if (cycleStart) {
     const baselineRoot = f_baselineRootOf(projectRoot, worktreePath);
-    i_captureTestBaseline({ dataDir, projectRoot: baselineRoot, itemId, owner, snapshot: i_workingTreeSnapshot(baselineRoot) });
+    i_captureTestBaseline({ dataDir, projectRoot: baselineRoot, itemId, owner, snapshot: i_workingTreeSnapshot(baselineRoot), baselineSync });
   }
   return rec;
 }

@@ -914,7 +914,7 @@ export function i_claim(dataDir, id, owner) {
     // 收口提交以此为归因基线。快照失败不阻断认领（收口按缺失快照口径处理）。
     // worktreePath（REQ-20261125-001）：测试基线从工作区留存——确认用例与开发改动都在工作区。
     try {
-      i_captureManualTreeSnapshot({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, owner, cycleStart: true, worktreePath: worktree?.path || null });
+      i_captureManualTreeSnapshot({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, owner, cycleStart: true, worktreePath: worktree?.path || null, baselineSync: worktree?.baselineSync });
     } catch (error) {
       console.warn('工作区快照失败（不阻断认领）', error); // report 收口按缺失快照口径处理
     }

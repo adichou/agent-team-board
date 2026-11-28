@@ -235,15 +235,19 @@ export function i_ensureWorktreeForClaim({ dataDir, projectRoot, itemId }) {
       prev.state = 'active';
       prev.targetBranch = targetBranch;
       delete prev.reason;
+      const prior = f_gitRaw(wtPath, ['rev-parse', 'HEAD']);
+      const priorHead = prior.status === 0 ? prior.stdout.trim() : null;
       let syncConflicts = [];
+      let baselineSync = null;
       try {
         i_syncWorktreeToDev(root, prev);
+        if (priorHead && priorHead !== targetTip) baselineSync = { priorHead, targetTip };
       } catch (e) {
         syncConflicts = f_conflictFilesOf(String(e.message || e));
         prev.syncConflicts = syncConflicts;
       }
       f_saveWorktree(dataDir, prev);
-      return { path: wtPath, branch, state: 'active', bookmark: prev.bookmark || null, syncConflicts };
+      return { path: wtPath, branch, state: 'active', bookmark: prev.bookmark || null, syncConflicts, baselineSync };
     }
   }
   // 新建（或目录缺失后的重建）：工作分支缺失先建；已存在（上一轮合回后清理失败的残留）

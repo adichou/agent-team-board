@@ -12,12 +12,12 @@
 // 一份（续认不覆写）。重排 / 重分析的周期口径（REQ-20261125-001）：
 //   · 干净周期（首次进入开发中，或上一轮已完成被驳回重开）：按当前工作区重新留存；
 //   · 退回已计划后重新认领（撤单重排 / 待人工决策复工）：沿用第一次认领留存的文件版本
-//     （被退回轮次的改动已混入工作区，不得把它们 blessed 成新基线）；
+//     （只更新能确认由目标分支同步带入的版本，保留被退回轮次中本单改动的对照）；
 //   · 期间有新一轮分析完成（完善状态 refined 且 runId 变化）时：分析修订后的工作区版本
 //     重新留存，作为下一轮开发的对照基准（SPEC-02）。
 // 两个读取口径共存：i_loadTestBaseline（检视报告用）对重排周期仍按「基线缺失」返回——检视
 // 无法区分被退回轮次的改动归属，不猜测；i_loadConfirmedCaseBaseline（上报拦截用）按清单里
-// 留存的文件版本逐用例对照，重排周期沿用第一次认领版本。读取时清单缺失、周期不符、记录
+// 留存的文件版本逐用例对照，重排周期沿用上一轮经同步校正的版本。读取时清单缺失、周期不符、记录
 // 损坏或原文不可读按各自口径返回，不把缺失内容当作开发前不存在。
 import crypto from 'node:crypto';
 import fs from 'litenvi-node/lite-fs.mjs';
@@ -103,8 +103,8 @@ function f_readRecord(file) {
 
 // 私有：留存单个文件的工作区内容。known 为快照已算出的哈希（未跟踪 / 已脏路径才有）：
 // 对象已在则免读。读不到或超过上限的文件记 missing 原因，不伪造内容。
-function f_retainObject({ dataDir, projectRoot, rel, known }) {
-  if (typeof known === 'string' && f_SHA1_RE.test(known) && fs.existsSync(f_objectFile(dataDir, known))) return { object: known };
+function f_retainObject({ dataDir, projectRoot, rel, known, verifyKnown = false }) {
+  if (!verifyKnown && typeof known === 'string' && f_SHA1_RE.test(known) && fs.existsSync(f_objectFile(dataDir, known))) return { object: known };
   let data;
   try {
     data = fs.readFileSync(path.join(projectRoot, rel));
@@ -169,15 +169,34 @@ function f_collectGarbage(dataDir) {
   }
 }
 
+// 私有：只更新同步前仍对应受保护版本、同步后与目标分支一致的文件。
+function f_refreshSyncedFiles({ dataDir, projectRoot, previousFiles, baselineSync, snapshot }) {
+  if (!baselineSync) return previousFiles;
+  const { priorHead, targetTip } = baselineSync;
+  const files = { ...previousFiles };
+  for (const [rel, entry] of Object.entries(previousFiles)) {
+    if (!entry?.object || !i_isTestFilePath(rel) || snapshot.entries[rel]) continue;
+    const before = f_git(projectRoot, ['show', `${priorHead}:${rel}`]);
+    if (before.status !== 0 || crypto.createHash('sha1').update(before.stdout).digest('hex') !== entry.object) continue;
+    const after = f_git(projectRoot, ['show', `${targetTip}:${rel}`]);
+    if (after.status !== 0) continue;
+    const hash = crypto.createHash('sha1').update(after.stdout).digest('hex');
+    if (hash === entry.object) continue;
+    const retained = f_retainObject({ dataDir, projectRoot, rel, known: hash, verifyKnown: true });
+    if (retained.object) files[rel] = retained;
+  }
+  return files;
+}
+
 // 内部：开发周期起点留存测试基线（认领 / 例外进入开发 / 驳回重开时由 git-flow 调用）。
 // snapshot 为同一时刻、同一留存根的工作区快照（git-flow i_workingTreeSnapshot 产物；有独立
 // 工作区的条目由调用方传工作区路径与其快照）。永不抛错：失败只告警并返回 null，认领与自动
 // 收口行为不变，检视按基线缺失口径处理。
 // 周期留存口径（REQ-20261125-001）：干净周期按当前工作区留存；退回已计划后的非干净周期沿用
-// 上一份记录留存的文件版本（不把被退回轮次混入工作区的改动 blessed 成新基线）；期间有新一轮
+// 上一份记录留存的文件版本，并校正确认来自目标分支同步的改动；期间有新一轮
 // 分析完成（refined 且 runId 变化）或上一份记录缺失时，按当前工作区重新留存。清单里始终记录
 // 本轮判定所依据的 refineRunId，供下一轮认领比较。
-export function i_captureTestBaseline({ dataDir, projectRoot, itemId, owner = null, snapshot }) {
+export function i_captureTestBaseline({ dataDir, projectRoot, itemId, owner = null, snapshot, baselineSync = null }) {
   try {
     if (!dataDir || !snapshot || !snapshot.entries) return null; // 非 git 项目 / 快照失败：无基线可留
     const history = f_historyOf(dataDir, itemId);
@@ -193,7 +212,7 @@ export function i_captureTestBaseline({ dataDir, projectRoot, itemId, owner = nu
     // 如实沿用，不把中途工作区内容补拍成基线）；其余（干净周期 / 无记录可沿用 / 已重新分析）重新留存
     const files = (cycle.clean || previous == null || reanalyzed)
       ? f_retainFiles({ dataDir, projectRoot, snapshot })
-      : previous.files;
+      : f_refreshSyncedFiles({ dataDir, projectRoot, previousFiles: previous.files, baselineSync, snapshot });
     const record = {
       version: f_RECORD_VERSION,
       itemId,
@@ -291,7 +310,7 @@ export function i_loadTestBaseline({ dataDir, itemId }) {
 // 内部：读取上报拦截用的已确认用例对照基准（REQ-20261125-001）。「已确认的用例」指 AI 认领
 // 那一刻测试文件里已经存在的每个用例（标题加正文），以认领时留存的版本为准。与检视口径
 // （i_loadTestBaseline）的差别：
-//   · 重排周期沿用清单里留存的文件版本（认领时已按「沿用第一次认领版本」写盘）参与对照；
+//   · 重排周期沿用清单里留存的文件版本（认领时已校正由目标分支同步带入的版本）参与对照；
 //   · 老格式重排记录（清单无文件版本，如功能上线前已重排的条目）没有可对照版本，按缺失返回
 //     （上报注明未校验，不拦截）；
 //   · 记录文件读不了（权限等）或结构损坏时按 damaged 返回——有版本但读不出来须先恢复再上报，
