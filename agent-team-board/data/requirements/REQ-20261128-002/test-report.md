@@ -35,8 +35,16 @@ ok 4 - SC-HOLD-COPY-01 人工决策面板复制原因与决策项
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-28T23:26:33.755Z · /Users/adichou/Documents/src/agent-team-board · f7466104fa748ff429c5e5f89cf00b073c09217f · `node --test --test-name-pattern ^(?:SC-CONFIRM-COPY-01 分析面板复制背景与问题全文|SC-CONFIRM-COPY-02 分析面板无背景并复制未保存答复|SC-HOLD-COPY-01 人工决策面板复制原因与决策项|SC-CONFIRM-COPY-03 分析面板复制失败保留原剪贴板并可重试)$ scripts/tests/ui/tasks/confirm-copy-questions-req-20261128-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-CONFIRM-COPY-01 分析面板复制背景与问题全文
+ok 2 - SC-CONFIRM-COPY-02 分析面板无背景并复制未保存答复
+ok 3 - SC-CONFIRM-COPY-03 分析面板复制失败保留原剪贴板并可重试
+ok 4 - SC-HOLD-COPY-01 人工决策面板复制原因与决策项
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261128-002/1795908384162-3e6eb0eb`。
