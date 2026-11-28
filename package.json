@@ -4,6 +4,7 @@
   "version": "0.3.15",
   "private": true,
   "description": "Agent Team Board —— 智能体团队看板",
+  "//": "【依赖写法登记｜约定来源 REQ-20261106-003】npm 会忽略本键；改依赖写法时同步维护本键。package.json 是 JSON、写不了注释，所以在这里预置「开发态 / 发布态」两种写法，条目行格式：<开发态|发布态> <分组>.<包名>=<写法>，一行一条。登记不随切换改动，当前生效的是哪种写法以真实依赖分组为准。\n开发态 devDependencies.atb-eslint-plugin=file:../atb-eslint-plugin\n开发态 dependencies.litenvi-node=file:../litenvi-node\n发布态 devDependencies.atb-eslint-plugin=0.1.0\n发布态 dependencies.litenvi-node=0.1.0\n切换到发布态（版本发布前、合入 main 前操作；依赖包先于使用方发布：litenvi-node → atb-eslint-plugin → agent-team-board）：\n1 核对版本：执行 npm view <包名> versions，确认依赖包已发布所需正式版本，并把上面「发布态」登记改成届时要用的精确版本。\n2 改写法：把真实依赖分组里的 file: / link: 写法改成「发布态」登记的精确正式版本（不用 dist-tag，不用 ^ ~ 范围）。\n3 重装并重置锁文件：对每个切换的包执行 npm install <包名>@<精确版本> --save-exact。不要只跑裸 npm install：平级目录里的包版本号与清单相同时，裸安装会保留本地链接。\n4 核对锁文件：检查 package-lock.json——packages 里没有以 ../ 开头的键、没有指向本地目录的 link 条目，packages[\"\"] 的声明与 package.json 一致，即锁内不再有本地链接。\n5 提交：package.json 与 package-lock.json 一起提交，提交主题末尾带条目编号；再到版本计划重新添加相关条目并重试挑选合并。\n出错处置：查不到所需正式版本时先发布依赖包再从第 1 步重来，不得改用 dist-tag 或范围绕过；安装中途失败时用 git diff -- package.json package-lock.json 核对并恢复到切换前；锁内仍有本地链接时回到第 3 步逐包重装，不要提交。",
   "bin": {
     "atb": "bin/atb"
   },
