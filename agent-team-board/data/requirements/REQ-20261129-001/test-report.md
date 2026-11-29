@@ -56,17 +56,34 @@ ok 10 - SC-D10 两条待确认提交并存时逐项确认后队列可派发
 
 依赖清单和锁文件无变更，无需安装。
 
-- 2026-11-29T13:50:22.257Z · /Users/adichou/Documents/src/agent-team-board · 66dae396a1b804678d448a382dfb43eeeca34f84 · `npm run lint` · 失败（退出码 1）
+- 2026-11-29T14:10:17.065Z · /Users/adichou/Documents/src/agent-team-board · f36a3964bf31b2cccaa83f2e1ec38ad2d56c4366 · `npm run lint` · 通过（退出码 0）
+- 2026-11-29T14:10:25.451Z · /Users/adichou/Documents/src/agent-team-board · f36a3964bf31b2cccaa83f2e1ec38ad2d56c4366 · `node --test --test-name-pattern ^(?:SC-01 挂起当前条目后继续领取下一条|SC-02 挂起条目让出并行槽位|SC-03 人工暂停优先于挂起续领|SC-04 确认后续跑原条目并带回答案|SC-05 仅剩挂起项时如实提示待确认|SC-06 完善任务页按「单条挂起、其余继续」展示|SC-07 人工暂停期间确认挂起条目不解除人工暂停|SC-08 完善任务页待确认横幅中英文同步)$ scripts/tests/ui/tasks/refine-hold-continue-req-20261129-001.test.mjs` · 通过（退出码 0）
 
-已合回，复验失败：> agent-team-board@0.3.15 lint
-> eslint . --max-warnings 0
+````text
+ok 1 - SC-01 挂起当前条目后继续领取下一条
+ok 2 - SC-02 挂起条目让出并行槽位
+ok 3 - SC-03 人工暂停优先于挂起续领
+ok 4 - SC-04 确认后续跑原条目并带回答案
+ok 5 - SC-05 仅剩挂起项时如实提示待确认
+ok 6 - SC-06 完善任务页按「单条挂起、其余继续」展示
+ok 7 - SC-07 人工暂停期间确认挂起条目不解除人工暂停
+ok 8 - SC-08 完善任务页待确认横幅中英文同步
+````
 
+- 2026-11-29T14:10:32.160Z · /Users/adichou/Documents/src/agent-team-board · f36a3964bf31b2cccaa83f2e1ec38ad2d56c4366 · `node --test --test-name-pattern ^(?:SC-D01 待确认提交不阻塞后续派发|SC-D02 依赖待确认提交条目的后续条目继续等待|SC-D03 开发面板显示待确认提交数量而非队列暂停|SC-D04 待确认提交期间可认领其他条目，本条目不能再次认领|SC-D05 收尾提交不完整挂起后批次不暂停且可领取下一条|SC-D06 只剩待确认提交时核对与领取同报待确认|SC-D07 旧版挂起的暂停标志与占用随确认解除|SC-D08 开发面板待确认提交横幅中英文同步|SC-D09 待确认提交期间独立条目可领而依赖条目继续等待|SC-D10 两条待确认提交并存时逐项确认后队列可派发)$ scripts/tests/ui/batch/batch-commit-confirm-continue-req-20261129-001.test.mjs` · 通过（退出码 0）
 
-/Users/adichou/Documents/src/agent-team-board/docs/agent-team-board/dispatch/runs/run-20261128-541/pre-abort-backup/item-delete-tests-bug-20261124-002.test.mjs
-    8:1   error  生产代码不能依赖仅开发依赖：@playwright/test 仅在 devDependencies 声明且当前文件不是开发路径代码（testDir、buildToolDir、根配置内置识别）——devDependencies 只对开发代码开放，运行时依赖须列入 dependencies           atb/no-undeclared-dependencies-imports
-  233:27  error  't_inject' 是测试专用接口（t_ 前缀），生产文件 docs/agent-team-board/dispatch/runs/run-20261128-541/pre-abort-backup/item-delete-tests-bug-20261124-002.test.mjs 禁止引用或调用  atb/no-out-of-level-access
-  234:31  error  't_inject' 是测试专用接口（t_ 前缀），生产文件 docs/agent-team-board/dispatch/runs/run-20261128-541/pre-abort-backup/item-delete-tests-bug-20261124-002.test.mjs 禁止引用或调用  atb/no-out-of-level-access
+````text
+ok 1 - SC-D01 待确认提交不阻塞后续派发
+ok 2 - SC-D02 依赖待确认提交条目的后续条目继续等待
+ok 3 - SC-D03 开发面板显示待确认提交数量而非队列暂停
+ok 4 - SC-D04 待确认提交期间可认领其他条目，本条目不能再次认领
+ok 5 - SC-D05 收尾提交不完整挂起后批次不暂停且可领取下一条
+ok 6 - SC-D06 只剩待确认提交时核对与领取同报待确认
+ok 7 - SC-D07 旧版挂起的暂停标志与占用随确认解除
+ok 8 - SC-D08 开发面板待确认提交横幅中英文同步
+ok 9 - SC-D09 待确认提交期间独立条目可领而依赖条目继续等待
+ok 10 - SC-D10 两条待确认提交并存时逐项确认后队列可派发
+````
 
-✖ 3 problems (3 errors, 0 warnings)
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261129-001/1795940856613-085443d4`。
