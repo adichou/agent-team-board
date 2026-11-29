@@ -22,7 +22,7 @@ const f_FULL_DOCS = {
 
 /** 场景：页签行收进单号行——nav 位于 .card-top 内紧随条目编号右方，编号→页签→关闭按钮同排，
  * 标题仍在单号行之下，头部与内容区分隔线保留，#drawer 下不再有独立页签行。
- * 单号 REQ-20261107-002。 */
+ * 单号 REQ-20261107-002。 单号 BUG-20261129-006（上报通知不再带自报覆盖率）。 */
 test('SC-REQ-TABSROW-01 页签行收进单号行', async function test_SC_REQ_TABSROW_01_页签行收进单号行(t) {
   // 输入：一个条目（全文档齐备），打开详情
   const a = i_item(1, { docs: f_FULL_DOCS }), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -207,9 +207,10 @@ test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_00
   // 输入：点下属 Bug 链（data-goto 监听器执行 → Bug 单详情）
   await f.page.locator(`#drawer [data-goto="${bugChild.id}"]`).first().click();
   await expect(f.page.locator(i_SEL.drawerTitle), "SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵：f.page.locator(t_SEL.drawerTitle)").toHaveText(bugChild.title);
-  // 预期 1：Bug 单详情提交状态 + 上报通知（覆盖率 85%）
+  // 预期 1：Bug 单详情提交状态 + 上报通知（经 BUG-20261129-006 修订：通知不再带 Agent 自报的覆盖率）
   await expect(f.page.locator('#drawer .commit-status-cell-wide'), "Bug 单详情提交状态 + 上报通知（覆盖率 85%）：f.page.locator('#drawer .commit-status-cell-wide')").toContainText('提交状态');
-  await expect(f.page.locator('#drawer .notice.ok'), "Bug 单详情提交状态 + 上报通知（覆盖率 85%）：f.page.locator('#drawer .notice.ok')").toContainText('覆盖率 85%');
+  await expect(f.page.locator('#drawer .notice.ok'), "Bug 单详情提交状态 + 上报通知（覆盖率 85%）：f.page.locator('#drawer .notice.ok')").toContainText('Agent 已上报完成');
+  await expect(f.page.locator('#drawer .notice.ok'), "Bug 单详情提交状态 + 上报通知（覆盖率 85%）：f.page.locator('#drawer .notice.ok')").not.toContainText('覆盖率');
   await f.page.locator(i_SEL.drawerCloseButton).click();
   await i_lane(f, 'developing');
   await i_openItem(f, devQuiet.id); // 开发中未上报（提交状态不出现）

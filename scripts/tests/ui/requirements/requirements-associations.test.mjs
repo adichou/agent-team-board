@@ -11,10 +11,10 @@ import { i_row, i_lane, i_openItem, i_SEL, i_drawerTab, i_drawerGoto } from '../
 
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
-/** 场景：待测试条目列表与详情展示报告元信息（认领者、覆盖率），无关联提交时明确「未提交」。单号 REQ-20261021-001。 */
+/** 场景：待测试条目列表与详情展示报告元信息（认领者、上报时间），无关联提交时明确「未提交」。单号 REQ-20261021-001。 单号 BUG-20261129-006（最近报告不再展示自报覆盖率）。 */
 test('SC-REQ-ASSOC-01 待测试报告元信息与无提交标记', async function test_SC_REQ_ASSOC_01_待测试报告元信息与无提交标记(t) {
   // 输入：条目 REQ-20261001-001 状态 in-progress（待测试档）、认领者 codex-worker、
-  // agentCompletedAt 已设、lastReport 上报覆盖率 85%
+  // agentCompletedAt 已设、lastReport 上报时间 2026-10-07T10:00:00Z（显示为浏览器本地时间的「月-日 时:分」；存量数据带自报覆盖率 85——BUG-20261129-006 起不再展示）
   const a = i_item(1, { status: 'in-progress', owner: 'codex-worker', agentCompletedAt: '2026-10-07T10:00:00Z', lastReport: { at: '2026-10-07T10:00:00Z', coverage: 85 } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   // 输入：① 切「待测试」档看列表行
@@ -23,8 +23,9 @@ test('SC-REQ-ASSOC-01 待测试报告元信息与无提交标记', async functio
   await expect(i_row(f, a.id), "列表行展示认领者 codex：t_row(f, a.id)").toContainText('codex');
   // 输入：② 点开条目详情抽屉
   await i_openItem(f, a.id);
-  // 预期 2：详情展示覆盖率 85% 与待人工测试提示
-  await expect(f.page.locator(i_SEL.drawer), "详情展示覆盖率 85% 与待人工测试提示：f.page.locator(t_SEL.drawer)").toContainText('85%');
+  // 预期 2：详情展示最近报告的上报时间与待人工测试提示（经 BUG-20261129-006 修订：不再展示 Agent 自报的覆盖率 85%）
+  await expect(f.page.locator('#drawer label', { hasText: '最近报告' }).locator('xpath=..'), "详情展示最近报告时间与待人工测试提示：最近报告一行").toHaveText(/^最近报告\s*\d{2}-\d{2} \d{2}:\d{2}$/);
+  await expect(f.page.locator(i_SEL.drawer), "详情展示最近报告时间与待人工测试提示：f.page.locator(t_SEL.drawer)").not.toContainText('85%');
   await expect(f.page.locator(i_SEL.drawer), "详情展示覆盖率 85% 与待人工测试提示：f.page.locator(t_SEL.drawer)").toContainText('请人工测试');
   // 预期 3：无关联提交时明确「未提交」
   await expect(f.page.locator(i_SEL.drawer), "无关联提交时明确「未提交」：f.page.locator(t_SEL.drawer)").toContainText('未提交');
