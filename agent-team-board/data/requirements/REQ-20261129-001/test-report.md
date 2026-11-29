@@ -56,7 +56,7 @@ ok 10 - SC-D10 两条待确认提交并存时逐项确认后队列可派发
 
 依赖清单和锁文件无变更，无需安装。
 
-- 2026-11-29T08:28:02.701Z · /Users/adichou/Documents/src/agent-team-board · 0f9351cb3c5752c9a248e4dcc989a7507f989889 · `node --test --test-name-pattern ^(?:SC-01 挂起当前条目后继续领取下一条|SC-02 挂起条目让出并行槽位|SC-03 人工暂停优先于挂起续领|SC-04 确认后续跑原条目并带回答案|SC-05 仅剩挂起项时如实提示待确认|SC-06 完善任务页按「单条挂起、其余继续」展示|SC-07 人工暂停期间确认挂起条目不解除人工暂停|SC-08 完善任务页待确认横幅中英文同步)$ scripts/tests/ui/tasks/refine-hold-continue-req-20261129-001.test.mjs` · 通过（退出码 0）
+- 2026-11-29T08:44:23.640Z · /Users/adichou/Documents/src/agent-team-board · 0f9351cb3c5752c9a248e4dcc989a7507f989889 · `node --test --test-name-pattern ^(?:SC-01 挂起当前条目后继续领取下一条|SC-02 挂起条目让出并行槽位|SC-03 人工暂停优先于挂起续领|SC-04 确认后续跑原条目并带回答案|SC-05 仅剩挂起项时如实提示待确认|SC-06 完善任务页按「单条挂起、其余继续」展示|SC-07 人工暂停期间确认挂起条目不解除人工暂停|SC-08 完善任务页待确认横幅中英文同步)$ scripts/tests/ui/tasks/refine-hold-continue-req-20261129-001.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-01 挂起当前条目后继续领取下一条
@@ -67,9 +67,11 @@ ok 5 - SC-05 仅剩挂起项时如实提示待确认
 ok 6 - SC-06 完善任务页按「单条挂起、其余继续」展示
 ok 7 - SC-07 人工暂停期间确认挂起条目不解除人工暂停
 ok 8 - SC-08 完善任务页待确认横幅中英文同步
+(node:47338) Warning: Using the inspector with --test forces running at a concurrency of 1. Use the inspectPort option to run with concurrency
+(Use `node --trace-warnings ...` to show where the warning was created)
 ````
 
-- 2026-11-29T08:28:09.494Z · /Users/adichou/Documents/src/agent-team-board · 0f9351cb3c5752c9a248e4dcc989a7507f989889 · `node --test --test-name-pattern ^(?:SC-D01 待确认提交不阻塞后续派发|SC-D02 依赖待确认提交条目的后续条目继续等待|SC-D03 开发面板显示待确认提交数量而非队列暂停|SC-D04 待确认提交期间可认领其他条目，本条目不能再次认领|SC-D05 收尾提交不完整挂起后批次不暂停且可领取下一条|SC-D06 只剩待确认提交时核对与领取同报待确认|SC-D07 旧版挂起的暂停标志与占用随确认解除|SC-D08 开发面板待确认提交横幅中英文同步|SC-D09 待确认提交期间独立条目可领而依赖条目继续等待|SC-D10 两条待确认提交并存时逐项确认后队列可派发)$ scripts/tests/ui/batch/batch-commit-confirm-continue-req-20261129-001.test.mjs` · 失败（退出码 1）
+- 2026-11-29T08:44:30.686Z · /Users/adichou/Documents/src/agent-team-board · 0f9351cb3c5752c9a248e4dcc989a7507f989889 · `node --test --test-name-pattern ^(?:SC-D01 待确认提交不阻塞后续派发|SC-D02 依赖待确认提交条目的后续条目继续等待|SC-D03 开发面板显示待确认提交数量而非队列暂停|SC-D04 待确认提交期间可认领其他条目，本条目不能再次认领|SC-D05 收尾提交不完整挂起后批次不暂停且可领取下一条|SC-D06 只剩待确认提交时核对与领取同报待确认|SC-D07 旧版挂起的暂停标志与占用随确认解除|SC-D08 开发面板待确认提交横幅中英文同步|SC-D09 待确认提交期间独立条目可领而依赖条目继续等待|SC-D10 两条待确认提交并存时逐项确认后队列可派发)$ scripts/tests/ui/batch/batch-commit-confirm-continue-req-20261129-001.test.mjs` · 失败（退出码 1）
 
 ````text
 ok 1 - SC-D01 待确认提交不阻塞后续派发
@@ -82,6 +84,8 @@ ok 7 - SC-D07 旧版挂起的暂停标志与占用随确认解除
 ok 8 - SC-D08 开发面板待确认提交横幅中英文同步
 ok 9 - SC-D09 待确认提交期间独立条目可领而依赖条目继续等待
 not ok 10 - SC-D10 两条待确认提交并存时逐项确认后队列可派发
+(node:47354) Warning: Using the inspector with --test forces running at a concurrency of 1. Use the inspectPort option to run with concurrency
+(Use `node --trace-warnings ...` to show where the warning was created)
 ````
 
 
