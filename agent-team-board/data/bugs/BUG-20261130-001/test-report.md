@@ -34,8 +34,16 @@ ok 4 - SC-CRONFOOT-04 切换英文后空状态提示整段显示英文
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-29T16:39:40.346Z · /Users/adichou/Documents/src/agent-team-board · c67a64b95c7221c7a697449193ab9fc1d4f6707b · `node --test --test-name-pattern ^(?:SC-CRONFOOT-01 空列表时底部说明写明全量测试与变异测试两步|SC-CRONFOOT-02 切换英文后底部说明同步更新|SC-CRONFOOT-03 空状态提示补充变异测试说明|SC-CRONFOOT-04 切换英文后空状态提示整段显示英文)$ scripts/tests/ui/tasks/cron-footer-bug-20261130-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-CRONFOOT-01 空列表时底部说明写明全量测试与变异测试两步
+ok 2 - SC-CRONFOOT-02 切换英文后底部说明同步更新
+ok 3 - SC-CRONFOOT-03 空状态提示补充变异测试说明
+ok 4 - SC-CRONFOOT-04 切换英文后空状态提示整段显示英文
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261130-001/1795970360721-f37245d9`。
