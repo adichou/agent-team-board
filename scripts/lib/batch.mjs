@@ -1066,6 +1066,11 @@ export function i_finishRun(dataDir, runId, { result, reason = '', reportRef = n
       throw new i_AtbError(`已确认用例检查未通过，已拦下回执（运行不记 reported、不自动提交）：\n${confirmed.lines.join('\n')}\n请将用例恢复到认领时的版本后，用原来的运行重新交回执。`);
     }
     if (confirmed.kind === 'unverified') receipt.confirmedCases = { checked: false, note: confirmed.lines[0] };
+    // BUG-20261129-002：随目标分支同步被别的条目删除的测试文件不算本单删除，随回执如实注明，
+    // 让主会话与人工看到这份文件没有按已确认用例对照。
+    if (confirmed.kind === 'pass' && confirmed.targetDeleted?.length) {
+      receipt.confirmedCases = { checked: true, targetDeleted: confirmed.targetDeleted.slice(), note: confirmed.lines[1] };
+    }
     // REQ-20261125-004：回执在自动提交之前再查一次用例登记——防住「上报之后、交回执之前又加了
     // 未登记用例」的情况，未登记的用例不得随收口提交入库。拦下时运行不记 reported、不自动提交；
     // 未引入 litenvi-node 或没有可用基线时不拦截（skip / unverified，与 atb report 同一判定）。
