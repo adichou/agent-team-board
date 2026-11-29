@@ -36,13 +36,14 @@ const f_readJson = (f, path) => JSON.parse(f.environment.fs.readTextFile(path));
  * 输入：【文件】两条已计划需求与显式 CLI/模型派发设置；【命令】执行流回线程事件后挂起
  *（gate 不退出）；【界面】开启自动派发，等待当前执行与强杀结算。【时钟】lite-timer 从固定
  * 纪元起步，advanceMs 推进（虚拟时钟仅注入 scheduler/codex-adapter）。
- * 预期：- run 进入 running、记录线程、条目保持 planned（执行器不伪造认领）
+ * 预期：- run 进入 running、记录线程、条目在执行者启动前已被调度器认领（in-progress、owner 为条目编号，
+ *         REQ-20261129-003 SPEC-01：调度器先认领拿到工作区再启动执行者；本项目非 Git，没有工作区）
  *       - 推过 60 分钟后 run=failed、reason=timeout、明细含「超过单项时限（60 分钟）」，
  *         attempt 记 SIGINT、尝试预算恰 1 次不跨 run 重置
  *       - 执行器不因超时暂停（enabled 保持开启、无暂停原因），当前执行清空、实施锁释放
  *       - 失败条目不产生第二个 run；第二条已计划条目被正常派发进入 running
  * 单号：REQ-20260906-003（来源 scheduler-unclaimed.test.mjs timeout-sleep 段；BUG-20260906-006 /
- * BUG-20260910-012）。
+ * BUG-20260910-012）；REQ-20261129-003（SPEC-01 调度器先认领，修订三处条目状态断言与运行目录取数）。
  */
 test('SC-DISPATCH-20 超时强杀：SIGINT 回收、failed(timeout) 落账、不重派不阻塞', async function test_SC_DISPATCH_20_超时强杀_SIGINT_回收_failed_timeout_落账_不重派不阻塞(t) {
   const gate = Promise.withResolvers();
@@ -75,14 +76,15 @@ test('SC-DISPATCH-20 超时强杀：SIGINT 回收、failed(timeout) 落账、不
     await f.page.locator('#cxToggle').check();
     await expect.poll(() => !!f.requests('POST', '/api/dispatch/codex/toggle').at(-1)?.serverResponse, { message: "SC-DISPATCH-20 超时强杀：SIGINT 回收、failed(timeout) 落账、不重派不阻塞：() => !!f.requests('POST', '/api/dispatch/codex/toggle').at(-1)?.serverResponse" }).toBe(true);
     assert.equal(f.requests('POST', '/api/dispatch/codex/toggle').at(-1).serverResponse.status, 200, '开启应成功');
-    // 预期 1：真实调度同步领取——当前执行可见、run running、线程已记录、条目保持 planned
+    // 预期 1：真实调度同步领取——当前执行可见、run running、线程已记录、条目已被调度器认领（先认领后启动执行者）
     await expect(f.page.locator('#cxStopCurrent'), "真实调度同步领取——当前执行可见、run running、线程已记录、条目保持 planned：f.page.locator('#cxStopCurrent')").toBeVisible({ timeout: 15_000 });
     runId = f.requests('GET', '/api/dispatch/status').at(-1).serverResponse.json.current.runId;
     const runFile = `${runsDir}/${runId}/run.json`;
     await expect.poll(() => f_readJson(f, runFile).phase, { message: "真实调度同步领取——当前执行可见、run running、线程已记录、条目保持 planned：() => f_readJson(f, runFile).phase" }).toBe('running');
     assert.equal(f_readJson(f, runFile).threadId, 'hang-thread', '执行线程应已持久化');
     assert.equal(f_readJson(f, runFile).attempts.length, 1, '初始尝试恰一次');
-    assert.equal(i_readState(f, 'REQ-20261001-001').status, 'planned', '执行器不能伪造认领');
+    assert.equal(i_readState(f, 'REQ-20261001-001').status, 'in-progress', '执行者启动前调度器应以条目编号认领（REQ-20261129-003 SPEC-01）');
+    assert.equal(i_readState(f, 'REQ-20261001-001').owner, 'REQ-20261001-001', '认领 owner 应为条目编号');
 
     // 输入：推进虚拟时钟越过生产单项时限（60 分钟默认；途中 900 次 tick < 时钟循环上限）
     await liteTimer.t_advanceMs(60 * 60_000);
@@ -92,7 +94,7 @@ test('SC-DISPATCH-20 超时强杀：SIGINT 回收、failed(timeout) 落账、不
     assert.ok(f_readJson(f, runFile).result.detail.includes('超过单项时限（60 分钟）'), `明细应含真实时限：${f_readJson(f, runFile).result.detail}`);
     assert.equal(f_readJson(f, runFile).attempts.length, 1, '尝试预算不得跨 run 重置');
     assert.equal(f_readJson(f, runFile).attempts[0].signal, 'SIGINT', '看门狗应以 SIGINT 中断执行');
-    assert.equal(i_readState(f, 'REQ-20261001-001').status, 'planned', '超时后条目仍不得被伪造认领');
+    assert.equal(i_readState(f, 'REQ-20261001-001').status, 'in-progress', '超时不改变认领状态：条目仍由条目编号持有，等待人工处理');
 
     // 预期 3：执行器不因超时暂停——开关保持开启、无暂停原因、当前执行清空
     assert.equal(f_readJson(f, settingsFile).codex.enabled, true, '超时不是环境级失败，开关应保持开启');
@@ -102,12 +104,14 @@ test('SC-DISPATCH-20 超时强杀：SIGINT 回收、failed(timeout) 落账、不
 
     // 预期 4：失败条目不重派，后续已计划条目正常派发
     await liteTimer.t_advanceMs(30_000);
-    const runIds = f.environment.fs.listDir(runsDir);
+    // 运行目录里另有认领时落的手工收口账本目录（manual-<条目编号>，任何认领都会产生），只数调度器的 run- 目录
+    const runIds = f.environment.fs.listDir(runsDir).filter(id => id.startsWith('run-'));
     assert.equal(runIds.length, 2, '失败条目不得被自动重派出第二个 run');
     const nextId = runIds.find(id => id !== runId);
     await expect.poll(() => f_readJson(f, `${runsDir}/${nextId}/run.json`).phase, { message: "失败条目不重派，后续已计划条目正常派发：() => f_readJson(f, `${runsDir}/${nextId}/run.json`).phase" }).toBe('running', { timeout: 15_000 });
     assert.equal(f_readJson(f, `${runsDir}/${nextId}/run.json`).itemId, 'REQ-20261001-002', '失败项不得阻塞后续条目派发');
-    assert.equal(i_readState(f, 'REQ-20261001-001').status, 'planned', '后续派发不得改写失败条目状态');
+    assert.equal(i_readState(f, 'REQ-20261001-001').status, 'in-progress', '后续派发不得改写超时条目的状态');
+    assert.equal(i_readState(f, 'REQ-20261001-002').status, 'in-progress', '后续条目同样由调度器先认领再派发');
   } finally {
     gate.resolve();
     liteTimer.t_unmock();
