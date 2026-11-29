@@ -367,6 +367,8 @@ test('SC-D10 两条待确认提交并存时逐项确认后队列可派发', asyn
   // 预期 1：确认区如实显示两项待确认，批次保持可恢复
   await expect(banner, '两条待确认提交的横幅可见').toBeVisible();
   await expect(banner, '横幅应显示两项待确认提交').toContainText('2 项待确认提交，后续条目继续派发');
+  // BUG-20261129-007：基线——横幅此时列出 A、B 两个可点击编号
+  await expect(banner.locator('[data-goto-item]'), '基线：横幅应列出 A、B 两个编号').toHaveCount(2);
   assert.equal(f_readBatch(f).status, 'running', '还有待确认提交时批次不应被就地结束');
   assert.equal(f_readBatch(f).pauseRequested, false, '批次不应被打暂停标志');
 
@@ -377,6 +379,10 @@ test('SC-D10 两条待确认提交并存时逐项确认后队列可派发', asyn
 
   // 预期 2：还剩一项待确认，数量随之更新
   await expect(banner, '确认 A 后横幅应显示还剩一项待确认提交').toContainText('1 项待确认提交，后续条目继续派发', { timeout: 30_000 });
+  // BUG-20261129-007：数量文字变了还不够，编号列表也要只剩 B（A 已确认，不得继续挂在横幅上）
+  await expect(banner.locator(`[data-goto-item="${i_CONFIRM_ID}"]`), '确认 A 后横幅不应再列出 A 的编号').toHaveCount(0);
+  await expect(banner.locator(`[data-goto-item="${secondId}"]`), '确认 A 后横幅应只列出仍待确认的 B，且编号可点击跳转').toHaveCount(1);
+  await expect(banner.locator('[data-goto-item]'), '确认 A 后横幅列出的编号总数应为 1').toHaveCount(1);
   assert.equal(f_stateOf(secondId), 'waiting', '确认 A 不得闭环 B 的确认记录');
   assert.equal(f_readBatch(f).status, 'running', '仍有待确认提交时批次不应被就地结束');
 
