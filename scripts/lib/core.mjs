@@ -17,11 +17,13 @@ import {
 } from './hold-states.mjs';
 // REQ-20260914-001 挂起确认账本（执行层索引，不写 status.json）——claim 项目级挂起防呆钩子。
 // confirm-states 自包含（不 import core），此处引用无循环依赖。
-import { i_waitingDevelopConfirm, i_confirmOf, i_closeAnalysisConfirmOnPlan } from './confirm-states.mjs';
+// BUG-20261128-006：退回已计划时作废该条目的「待人工确认提交」记录（作废原语同在 confirm-states）。
+import { i_waitingDevelopConfirm, i_confirmOf, i_closeAnalysisConfirmOnPlan, i_cancelCommitConfirm } from './confirm-states.mjs';
 // BUG-20260916-003：确认完成自动关闭该条目名下仍处 blocked 终态的批次 run（留痕不抹除）。
 // 与 git-flow 同款调用期依赖（batch 顶层不取本模块值，本模块仅在 setStatus 内调用），
 // ESM 循环导入可安全加载。
-import { i_cancelBlockedRunsWithItemDone } from './batch.mjs';
+// BUG-20261128-006：提交挂起作废后沿用「确认并继续」的队列恢复通路（解除该批次因挂起而设的暂停）。
+import { i_cancelBlockedRunsWithItemDone, i_resumeAfterConfirmCancel } from './batch.mjs';
 // REQ-20261107-003：条目界面演示文件判定（getItemDetail 载荷 uiDemo 标记的单一真源）
 import { i_hasItemUiDemo } from './item-ui-demo.mjs';
 // REQ-20261125-005 独立工作区（git worktree）：认领创建/复用、上报同步 dev、详情视图
@@ -231,6 +233,40 @@ function f_releaseImplLockForManual(dataDir, id) {
   if (impl && impl.kind === 'manual' && impl.itemId === id) {
     i_releaseLock(f_implLockPathOf(dataDir));
   }
+}
+
+// BUG-20261128-006 解除项目实施占用上属于该条目的「提交挂起」标记（attentionKind=confirm）。
+// 该占用只代表「等人工确认提交」的项目暂停——关联运行已经收尾（reported），它不保护任何在途
+// 执行；挂起记录作废后它若还留着，认领会改报「项目已挂起」，队列等于没恢复。只动属于本条目的
+// 提交挂起标记：失败待核对等其他标记、别的条目的挂起标记不归本单处理，保持不变。
+function f_releaseConfirmAttentionFor(dataDir, id) {
+  const impl = i_readImplLockIfExists(dataDir);
+  if (impl && impl.attention && impl.attentionKind === 'confirm' && impl.itemId === id) {
+    i_releaseLock(f_implLockPathOf(dataDir));
+  }
+}
+
+// BUG-20261128-006 条目回到已计划（人工退回 / 待人工决策复工）时，作废它名下「待人工确认提交」的挂起。
+// 此前这条收尾只清认领者、删认领锁、释放手工实施占用，挂起记录仍是 waiting，批次核对、派发与
+// 认领继续把它当成有效的队列挂起——一条已经没人处理的记录卡死整个项目的队列。
+// 顺序：先作废落账，再解除实施占用上的提交挂起标记。作废落账失败（例如确认账本写不进去）就
+// 抛错，此时调用方还没有写任何状态——退回整体不生效，不会出现「条目已回已计划、挂起还在」的
+// 半截状态。名下没有等待中的提交挂起（没有记录 / 分析挂起 / 已作废或已闭环）时返回 null，
+// 退回已计划的行为与原先完全一致。返回作废原语的结果（含挂起来源的 batchId，供恢复队列用）。
+function f_cancelCommitConfirmOnReturn(dataDir, id, by) {
+  const rec = i_confirmOf(dataDir, id);
+  if (!rec || rec.kind !== 'develop' || rec.state !== 'waiting') return null;
+  let cancelled;
+  try {
+    cancelled = i_cancelCommitConfirm(dataDir, id, { by, note: '随退回已计划作废：条目撤单重排，提交挂起不再阻塞队列' });
+  } catch (error) {
+    throw new i_AtbError(
+      `${id} 退回已计划被阻止：待人工确认提交记录作废失败（${error.message}）。` +
+      '条目保持开发中、挂起记录原样保留；排除故障后重试退回'
+    );
+  }
+  f_releaseConfirmAttentionFor(dataDir, id);
+  return cancelled;
 }
 
 // ---------- 编号生成（按日重置的全局计数器） ----------
@@ -797,6 +833,13 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
       i_closeAnalysisConfirmOnPlan(dataDir, id, { by: by || i_actor() });
     }
   }
+  // BUG-20261128-006 退回已计划时作废该条目的「待人工确认提交」挂起：记录转 cancelled（原因与
+  // 失败原文保留）、项目实施占用上属于它的提交挂起标记一并解除。放在任何状态落盘之前——作废
+  // 落账失败则抛错、退回整体不生效。名下没有等待中的提交挂起时什么都不做（护栏：既有行为不变）。
+  let cancelledConfirm = null;
+  if (st.status === 'in-progress' && to === 'planned') {
+    cancelledConfirm = f_cancelCommitConfirmOnReturn(dataDir, id, by || i_actor());
+  }
   const from = st.status;
   const now = new Date().toISOString();
   st.status = to;
@@ -868,6 +911,9 @@ export function i_setStatus(dataDir, id, to, { by, note = '', force = false } = 
   }
   f_pushHistory(st, from, to, by || i_actor(), note);
   i_writeStatus(dir, st);
+  // BUG-20261128-006：提交挂起已随退回作废，且没有别的条目还在等人工确认提交时，
+  // 解除该挂起给来源批次设下的暂停——队列恢复派发与认领不需要人工再点一次恢复。
+  i_resumeAfterConfirmCancel(dataDir, cancelledConfirm);
   // BUG-20260915-007：例外进入开发（认领受阻例外授权 status → in-progress，及驳回重开）
   // 捕获工作区快照，作为 report 无 run 收口提交的归因基线兜底（已 claim 的同周期保留最早快照）。
   if (to === 'in-progress') {
@@ -1019,6 +1065,9 @@ export function i_resumeItemToPlanned(dataDir, id, { by, note = '' } = {}) {
       '请先在 Status Board「待人工确认」作答并确认继续，或作废该记录，再复工回已计划'
     );
   }
+  // BUG-20261128-006：复工回已计划与人工退回同口径——名下有等待中的提交挂起先作废（落账失败
+  // 则抛错，此时尚未写任何状态），否则条目回了已计划、挂起还在，整个项目的队列继续被卡住。
+  const cancelledConfirm = f_cancelCommitConfirmOnReturn(dataDir, id, by || i_actor());
   const from = st.status;
   const now = new Date().toISOString();
   st.status = 'planned';
@@ -1031,6 +1080,8 @@ export function i_resumeItemToPlanned(dataDir, id, { by, note = '' } = {}) {
   // BUG-20261128-004：复工回到已计划时，「已确认续跑」的分析记录随进入已计划闭环
   //（幂等：非 confirmed 记录不写任何东西）
   i_closeAnalysisConfirmOnPlan(dataDir, id, { by: by || i_actor() });
+  // BUG-20261128-006：提交挂起随复工作废后，解除来源批次的挂起暂停（无其他等待中的挂起时）
+  i_resumeAfterConfirmCancel(dataDir, cancelledConfirm);
   return st;
 }
 

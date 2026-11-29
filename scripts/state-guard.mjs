@@ -1307,10 +1307,12 @@ if (mode === 'bash') {
 
     // (3c) REQ-20260914-001：挂起确认写接口（/api/confirms/<id>/(answer|verify|keep|continue)）人工专属；
     //      GET /api/confirms 清单 / 详情 / diff 为只读呈现，不在此列。
-    if (/(7736|8888)|agent-team-board.*\/api\//i.test(norm) && /\/api\/confirms\/[^/\s"']*\/(answer|verify|keep|continue)\b/i.test(norm)) {
+    //      BUG-20261128-006：解除挂起（cancel，作废待人工确认提交）同为人工专属——作废直接恢复队列派发，
+    //      不得由 Agent 代人工决定。
+    if (/(7736|8888)|agent-team-board.*\/api\//i.test(norm) && /\/api\/confirms\/[^/\s"']*\/(answer|verify|keep|continue|cancel)\b/i.test(norm)) {
       f_deny(
         `Agent 不能通过 HTTP 代人工完成挂起确认（命令片段：${seg.trim()}）。` +
-        '重新核验 / 保持挂起 / 作答 / 确认并继续仅限人工：请在 Status Board 任务页「待人工确认」操作。'
+        '重新核验 / 保持挂起 / 作答 / 确认并继续 / 解除挂起仅限人工：请在 Status Board 任务页「待人工确认」操作。'
       );
     }
 

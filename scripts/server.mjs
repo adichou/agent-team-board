@@ -23,7 +23,7 @@ import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { i_retryWorktreeCleanup, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
-import { i_abortBatch, i_batchBrief, i_batchSummary, i_batchTerminalReason, i_blockedCountAtCreate, i_candidateItems, i_continueRun, i_createBatch, i_deleteBatch, i_depBlocked, i_dependenciesOf, i_effectiveCandidates, i_getBatch, i_latestBatch, i_listRuns, i_pauseBatch, i_queueHeadBatch, i_readPolicies, i_resumeAfterConfirm, i_retryRun, i_setDependencies, i_unfinishedBatches } from './lib/batch.mjs';
+import { i_abortBatch, i_batchBrief, i_batchSummary, i_batchTerminalReason, i_blockedCountAtCreate, i_candidateItems, i_continueRun, i_createBatch, i_deleteBatch, i_depBlocked, i_dependenciesOf, i_effectiveCandidates, i_getBatch, i_latestBatch, i_listRuns, i_pauseBatch, i_queueHeadBatch, i_readPolicies, i_resumeAfterConfirm, i_resumeAfterConfirmCancel, i_retryRun, i_setDependencies, i_unfinishedBatches } from './lib/batch.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadItemModelSelection, i_loadSettings, i_readLog, i_runDir, i_saveItemModelSelection, i_saveSettings } from './lib/dispatch-store.mjs';
 import { i_answerTicket, i_appendOncallEvent, i_appendOncallStderr, i_archiveDiscussion, i_askTicket, i_attachmentMime as oncall__attachmentMime, i_buildOncallWorkerPrompt, i_createDiscussion, i_createItems, i_createTicket, i_discussionFull, i_dispatchTickets, i_failRound, i_getOncallRun, i_getTicket, i_listDiscussions, i_listDispatches, i_listOncallRuns, i_listTickets, i_newOncallRun, i_oncallRunDir, i_oncallSessionName, i_readAttachment, i_readOutcome, i_readTicketFull, i_redispatchTicket, i_requestFinish, i_resumeDiscussion, i_updateOncallRun } from './lib/oncall-store.mjs';
@@ -57,7 +57,7 @@ import { i_licenseCatalogView } from './lib/license-catalog.mjs';
 import { i_readRefineStates, i_refineStateOf } from './lib/refine-states.mjs';
 import { i_activeHoldOf, i_readHolds, i_unansweredCount } from './lib/hold-states.mjs';
 import { i_answerHold, i_cancelHold, i_holdDetail, i_listHolds, i_resumeHold } from './lib/hold-store.mjs';
-import { i_answerAnalysisConfirm, i_confirmAnalysisContinue, i_confirmCommitContinue, i_confirmDetail, i_confirmOf, i_confirmTestTimeoutMs, i_declareCommitConfirm, i_keepConfirm, i_legacyConfirmViews, i_listConfirms, i_runProjectTestsAsync, i_verifyCommitConfirm, i_resolveConfirmAfterMerge } from './lib/confirm-store.mjs';
+import { i_answerAnalysisConfirm, i_confirmAnalysisContinue, i_confirmCommitContinue, i_confirmDetail, i_confirmOf, i_confirmTestTimeoutMs, i_declareCommitConfirm, i_keepConfirm, i_legacyConfirmViews, i_listConfirms, i_releaseCommitConfirm, i_runProjectTestsAsync, i_verifyCommitConfirm, i_resolveConfirmAfterMerge } from './lib/confirm-store.mjs';
 import { i_confirmTaskOf, i_saveConfirmTask } from './lib/confirm-states.mjs';
 import { i_recoverAbandonedConfirmTask, i_recoverConfirmTasks } from './lib/confirm-recovery.mjs';
 import { i_loadTaskSettings, i_normalizePromptForDisplay, i_saveTaskSettings } from './lib/task-settings.mjs';
@@ -4152,7 +4152,7 @@ async function f_handleApi(req, res, u, pathname) {
   }
 
   // ---------- REQ-20260914-001 挂起确认（自动提交不完整 / AI 分析问题）----------
-  // 只读：清单（含历史账本恢复视图）/ 详情 / 单文件差异；写操作（answer|verify|keep|continue）
+  // 只读：清单（含历史账本恢复视图）/ 详情 / 单文件差异；写操作（answer|verify|keep|continue|cancel）
   // 为人工专属：Agent 的 curl 调用会被 state-guard 拦截（与 /api/hold 同口径）。
   if (req.method === 'GET' && pathname === '/api/confirms') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
@@ -4173,6 +4173,32 @@ async function f_handleApi(req, res, u, pathname) {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(confirmTaskMatch[1]);
     return f_sendJson(res, 200, { itemId: id, task: f_confirmTaskView(i_confirmTaskOf(dataDir, id)) });
+  }
+
+  // BUG-20261128-006 解除挂起（人工专属）：不核验、不补交、不跑测试，直接作废一条「待人工确认提交」。
+  // 背景：此前面板只有 关闭 / 保持挂起 / 重新核验 / 确认并继续——后两者都会重跑合回前验证，实现
+  // 没完成时必然失败，没有任何入口能关掉这条挂起，整个项目的派发与认领被它卡住。
+  // 互斥：该条目的核验 / 确认任务运行中返回 409（与重新触发核验同口径）——任务会写回同一条记录，
+  // 运行中作废会出现「结论覆盖作废」的竞态；遗留 running 任务先按恢复口径核对归属实例是否仍存活。
+  // 拒绝：没有记录 / 非提交挂起 / 已闭环记录经 AtbError → 400（分析问题挂起不提供解除）。
+  // 成功后沿用「确认并继续」的恢复通路：没有别的条目还在等人工确认提交时，解除该挂起给来源
+  // 批次设下的暂停。全程不启动确认任务——不写 tasks.json、不写核验结论，条目状态不变。
+  const confirmCancelMatch = pathname.match(/^\/api\/confirms\/([^/]+)\/cancel$/);
+  if (confirmCancelMatch && req.method === 'POST') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const id = decodeURIComponent(confirmCancelMatch[1]);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    const cur = i_confirmTaskOf(dataDir, id);
+    if (cur && cur.status === 'running' && !i_recoverAbandonedConfirmTask(dataDir, cur)) {
+      return f_sendJson(res, 409, {
+        ok: false,
+        error: `${id} 核验/确认任务运行中（${CONFIRM_TASK_ACTION_LABEL[cur.action] || cur.action}，开始于 ${String(cur.startedAt || '').slice(11, 19)}）：完成后再解除挂起`,
+        task: f_confirmTaskView(cur),
+      });
+    }
+    const r = i_releaseCommitConfirm(dataDir, id, { note: body.note || '', by: 'board' });
+    i_resumeAfterConfirmCancel(dataDir, r);
+    return f_sendJson(res, 200, r);
   }
 
   const confirmActMatch = pathname.match(/^\/api\/confirms\/([^/]+)\/(answer|verify|keep|continue)$/);

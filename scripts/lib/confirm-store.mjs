@@ -34,6 +34,7 @@ import {
   i_renderConfirmDoc, i_unansweredRequired, i_answeredCount, i_questionsVersionOf,
   i_REASON_MAX_CHARS, i_CONFIRM_TEXT_MAX_CHARS, i_CONFIRM_MAX_QUESTIONS,
   i_BLOCK_TYPE_LABEL, i_KIND_LABEL, i_CONFIRM_STATE_LABEL, i_clipReasonKeepEnds,
+  i_cancelCommitConfirm,
 } from './confirm-states.mjs';
 
 // 原语再导出（server / CLI 直接引用；保持调用方单一 import 源）
@@ -488,6 +489,34 @@ export function i_keepConfirm(dataDir, itemId, { note = '', by = 'human' } = {})
   i_saveConfirmRecord(dataDir, itemId, rec);
   i_renderConfirmDoc(dataDir, itemId, rec.title);
   return { ok: true, itemId, state: rec.state };
+}
+
+// BUG-20261128-006 解除挂起（人工专属）：不核验、不补交、不跑测试，直接作废一条「待人工确认提交」。
+// 适用场景：这一轮不再补交（例如条目将被退回已计划重新排队）。此前面板只有 关闭 / 保持挂起 /
+// 重新核验 / 确认并继续——后两者都会重跑合回前验证，实现没完成时必然失败，没有任何入口能关掉
+// 这条挂起，整个项目的派发与认领都被它卡住。
+// 结果：记录转 cancelled 并追加一条 cancelled 事件（操作者 + 处理说明），原因与 Git 失败原文保留；
+// 条目状态不变（仍为开发中），后续由人工决定「退回已计划」或「确认完成」。返回 batchId 供调用方
+// 恢复队列暂停。幂等：已作废的记录再次解除按成功返回，不重复追加事件。
+// 拒绝：没有记录；非提交挂起（分析问题请作答确认或随进入已计划闭环）；已闭环（已确认恢复）无需解除。
+export function i_releaseCommitConfirm(dataDir, itemId, { note = '', by = 'human' } = {}) {
+  const rec = i_confirmOf(dataDir, itemId);
+  if (!rec) throw new i_AtbError(`${itemId} 没有挂起确认记录（atb confirm list 查看全部）`);
+  if (rec.kind !== 'develop') {
+    throw new i_AtbError(
+      `${itemId} 的挂起是「${i_BLOCK_TYPE_LABEL[rec.blockType] || rec.blockType}」：只有「${i_BLOCK_TYPE_LABEL.commit}」可以解除挂起` +
+      '（分析问题请作答后确认继续，或作废该记录）'
+    );
+  }
+  if (rec.state !== 'waiting' && rec.state !== 'cancelled') {
+    throw new i_AtbError(
+      `${itemId} 的待人工确认提交已闭环（${i_CONFIRM_STATE_LABEL[rec.state] || rec.state}），无需解除挂起`
+    );
+  }
+  note = f_cleanText(note);
+  if (f_clipped(note) > i_CONFIRM_TEXT_MAX_CHARS) throw new i_AtbError(`处理说明过长（≤${i_CONFIRM_TEXT_MAX_CHARS} 字）`);
+  const r = i_cancelCommitConfirm(dataDir, itemId, { by, note });
+  return { ok: true, itemId, state: 'cancelled', idempotent: r.outcome === 'already-cancelled', batchId: r.batchId };
 }
 
 // 确认并继续（人工专属，C05–C08；BUG-20260915-003 范围收口）：

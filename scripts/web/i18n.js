@@ -861,6 +861,10 @@ const EN = {
   '确认并继续：答案回传当前条目继续分析；必答项全部作答才能确认': 'Confirm & continue: answers are sent back to the item to continue analysis; all required questions must be answered before confirming',
   '保持挂起＝暂不处理，说明留档，队列保持暂停 · 保存草稿＝暂存作答，不确认不续跑 · 确认并继续＝答案回传当前条目继续分析，未决问题清零才处理下一条': 'Keep suspended = not now; note archived, queue stays paused · Save draft = store answers without confirming or resuming · Confirm & continue = answers return to the item to continue analysis; open questions must reach zero before the next item',
   '打开侧拉面板：核对文件、差异与核验结论后处理': 'Open the side panel: review files, diffs and the verification conclusion, then act',
+  // BUG-20261128-006 待人工确认提交面板「解除挂起」：按钮文字、在途态、悬停与读屏说明、确认对话框标题与按钮
+  '解除挂起': 'Lift suspension',
+  '正在解除…': 'Lifting…',
+  '解除挂起：作废这条待人工确认提交记录，队列恢复派发；不核验、不补交、不运行测试，条目状态不变（不可撤销）': 'Lift suspension: void this pending commit confirmation record and resume queue dispatch; no verification, no supplement commit, no test run; the item status stays unchanged (cannot be undone)',
   '打开侧拉面板：查看问题并逐项作答后确认': 'Open the side panel: review the questions, answer them one by one, then confirm',
   '确认范围：待核对（无法扫描工作区确定候选范围，确认前请人工核对）': 'Confirm scope: to be determined (worktree not scannable; review manually before confirming)',
   '｜口径：与文件表 / 最近核验同源': ' | basis: same source as the file table / latest verification',
@@ -2285,6 +2289,11 @@ const EN_DYNAMIC = {
   '✓ ◇ 核验通过：提交完整◇': '✓ $1 verification passed: commits complete$2',
   '作答保存失败：◇': 'Failed to save answers: $1',
   '保持挂起失败：◇': 'Failed to keep suspended: $1',
+  // BUG-20261128-006 解除挂起（作废待人工确认提交）：确认对话框正文、成功 / 失败反馈（◇ = 条目编号 / 服务端错误原因）
+  '将作废 ◇ 的待人工确认提交记录：队列恢复派发，不会核验、不会补交、不运行测试，条目状态保持不变。此操作不可撤销。': 'This voids the pending commit confirmation record of $1: queue dispatch resumes; no verification, no supplement commit and no test run; the item status stays unchanged. This cannot be undone.',
+  '已解除挂起：◇：记录已作废，队列已恢复派发；条目仍为开发中，可退回已计划或继续处理': 'Suspension lifted: $1: record voided, queue dispatch resumed; the item stays in development — return it to planned or continue',
+  '✓ ◇ 已解除挂起：记录已作废': '✓ $1 suspension lifted: record voided',
+  '解除挂起失败：◇（可重试）': 'Failed to lift suspension: $1 (retryable)',
   '保持挂起说明：◇': 'Keep-suspended note: $1',
   '差异读取失败：◇': 'Failed to load diff: $1',
   '已保持挂起 ◇': 'Kept suspended $1',

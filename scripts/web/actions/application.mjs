@@ -23,7 +23,7 @@ function f_createApplicationActions(ports) {
     renderItemDoc, showUiDemoLoading, showUiDemoFrame, showUiDemoFailed, focusEditTitle, editMsg, openEditPanel, readEditInput,
     showDocState, // REQ-20261125-005：工作区文档错误态（缺文档 / 读取失败）
     beginConfirmContinue, collectAnalysisAnswers, confirmPanelMsg, endConfirmContinue, renderConfirmResumeCard,
-    readConfirmNote, setConfirmButtonsDisabled, restoreSearchInput, restoreGlobalSearchInput, clearSearchInput,
+    readConfirmNote, setConfirmButtonsDisabled, setConfirmCancelBusy, restoreSearchInput, restoreGlobalSearchInput, clearSearchInput,
     markConnection, readSearchQuery, refreshReqDiscussions, renderSearchHits, setSearchLoading,
     renderNewProjBanner, renderConfirmArea, paintSettingsView, hideBoard,
   } = ports;
@@ -252,8 +252,11 @@ function f_createApplicationActions(ports) {
       readConfirmNote,
       refreshConfirms: (...args) => appActions().refreshConfirms(...args),
       setConfirmButtonsDisabled,
+      // BUG-20261128-006 解除挂起：确认对话框与「解除挂起」按钮在途态（按钮文字 / 停用）由 View 提供
+      setConfirmCancelBusy,
       state,
-      toast
+      toast,
+      uiConfirm
     });
     return confirmInteractionActionsInstance;
   }

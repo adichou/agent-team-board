@@ -1393,6 +1393,23 @@ export function i_resumeAfterConfirm(dataDir, batchId) {
   };
 }
 
+// BUG-20261128-006 提交挂起作废后的队列恢复（退回已计划、面板「解除挂起」两个入口共用）：挂起
+// 来自某个批次、且项目里已没有其他等待中的提交挂起时，沿用「确认并继续」的恢复通路
+//（i_resumeAfterConfirm：解除该批次因挂起而设的暂停），不需要人工再点一次恢复。别的条目确实
+// 还在等人工确认提交时不动批次——队列本来就该继续挂起。批次已删除 / 已终止时无需恢复，如实
+// 跳过，不阻断调用方。返回是否执行了恢复。
+// 内部：包内协作（core 退回已计划收尾、server 解除挂起接口调用）
+export function i_resumeAfterConfirmCancel(dataDir, cancelled) {
+  if (!cancelled || !cancelled.batchId || i_waitingDevelopConfirm(dataDir)) return false;
+  try {
+    i_resumeAfterConfirm(dataDir, cancelled.batchId);
+    return true;
+  } catch (error) {
+    console.warn(`提交挂起作废后队列恢复跳过（批次已删除/终止，不阻断）：${error && error.message ? error.message : error}`);
+    return false;
+  }
+}
+
 // REQ-20260908-020 终止出局账（不占 currentRun；直接写终态 run 供记录展示）
 function f_skipBatchRun(dataDir, batch, itemId, reason) {
   const runId = f_nextDispatchId(dataDir, 'run');

@@ -1,8 +1,8 @@
 // 挂起确认域 action：聚合清单 / 详情 / 差异 / 任务状态读取，与已答确认、保留挂起、
-// 重新核验（异步任务）与指纹确认继续。
+// 重新核验（异步任务）、指纹确认继续与解除挂起（BUG-20261128-006：作废待人工确认提交）。
 // 两层形态：
 // - 数据薄壳（fetchConfirms / fetchConfirm / fetchConfirmDiff / answerConfirm / keepConfirm /
-//   fetchConfirmTask / triggerConfirmVerify / confirmContinue）：透传原始响应，调用方判定契约。
+//   fetchConfirmTask / triggerConfirmVerify / confirmContinue / cancelConfirm）：透传原始响应，调用方判定契约。
 // - 业务 action（View–Action 契约，行为覆盖见 web-actions/confirms-flow.mjs）：清单收敛
 //   （busyId 防打断 / 失败保留旧值）、详情写入、核验触发与任务态读取、保留挂起、草稿作答、
 //   挂起原因归类。面板业务编排（seq 迟到丢弃 / busy / 显式归属校验）归本模块；DOM 归 View。
@@ -22,6 +22,8 @@ const f_keepConfirm = (components, id, payload) => f_post(components, `/api/conf
 const f_fetchConfirmTask = (components, id) => f_call(components, `/api/confirms/${encodeURIComponent(id)}/task`);
 const f_triggerConfirmVerify = (components, id, payload) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/verify`, payload ?? {});
 const f_confirmContinue = (components, id, payload) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/continue`, payload ?? {});
+// BUG-20261128-006 解除挂起：作废一条待人工确认提交（服务端人工专属接口；不核验、不补交、不跑测试）。
+const f_cancelConfirm = (components, id, payload) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/cancel`, payload ?? {});
 
 // ---------- 业务 action（View–Action 契约，行为覆盖见 web-actions/confirms-flow.mjs） ----------
 
@@ -96,6 +98,14 @@ async function f_answerPending(components, id, answers) {
 async function f_continuePending(components, id, body) {
   const { state } = components;
   return i_fetchApi(`/api/confirms/${encodeURIComponent(id)}/continue`, f_reqOpts({ method: 'POST', body }), state.project);
+}
+
+// BUG-20261128-006 解除挂起（同步）：返回 { ok, itemId, state:'cancelled', idempotent, batchId }；
+// 服务端拒绝（非提交挂起 / 已闭环 / 无记录 → 400，核验或确认任务运行中 → 409）按非 2xx 抛错，
+// 错误文案取服务端 error。
+async function f_releasePending(components, id, note = '') {
+  const { state } = components;
+  return i_fetchApi(`/api/confirms/${encodeURIComponent(id)}/cancel`, f_reqOpts({ method: 'POST', body: { note } }), state.project);
 }
 
 // 差异读取：返回 { diff }（空差异 = 工作区与 Git 基线一致；语义渲染归 View）。
@@ -174,8 +184,10 @@ function f_createConfirmInteractionActions(components) {
     readConfirmNote,
     refreshConfirms,
     setConfirmButtonsDisabled,
+    setConfirmCancelBusy,
     state,
-    toast
+    toast,
+    uiConfirm
   } = components;
 
   async function verifyConfirmItem(id, disabled = false) {
@@ -410,6 +422,53 @@ function f_createConfirmInteractionActions(components) {
     }
   }
 
+  // BUG-20261128-006 解除挂起：不核验、不补交、不跑测试，直接作废这条「待人工确认提交」。
+  // 适用场景：这一轮不再补交（例如条目将被退回已计划重新排队）——「重新核验 / 确认并继续」都会
+  // 重跑合回前验证，实现没完成时必然失败，此前没有任何入口能关掉这条挂起。
+  // 流程：先弹确认对话框（危险操作样式，说明后果与不可撤销）；对话框点「取消」或按 Esc 不发任何
+  // 请求。确认后：按钮进入「正在解除…」在途态（其余操作按钮一并禁用，面板可随时关闭）→ POST。
+  // 成功：面板提示「已解除挂起」，刷新清单与看板（卡片离开活动清单、队列阻塞横幅随之消失）；
+  // 记录已作废，面板内不再有可操作对象，操作按钮保持停用；条目状态不变。
+  // 失败：面板提示「解除挂起失败：<原因>（可重试）」，记录保持 waiting，按钮恢复可用，可重试。
+  // 迟到隔离沿用面板代 token（同 confirmKeepAction）：面板已关闭 / 切换时只保留全局刷新。
+  async function confirmCancelAction(d) {
+    if (confirmSide.busy) return;
+    const confirmed = await uiConfirm({
+      title: '解除挂起',
+      message: `将作废 ${d.itemId} 的待人工确认提交记录：队列恢复派发，不会核验、不会补交、不运行测试，条目状态保持不变。此操作不可撤销。`,
+      confirmText: '解除挂起',
+      cancelText: '取消',
+      danger: true,
+    });
+    if (!confirmed) return;
+    const token = confirmSide.seq;
+    const mine = () => confirmSide.open && confirmSide.seq === token && confirmSide.id === d.itemId;
+    const note = String(readConfirmNote() || '').trim();
+    confirmSide.busy = true;
+    setConfirmButtonsDisabled(true);
+    setConfirmCancelBusy(true);
+    let released = false;
+    try {
+      await window.ATBActions.confirms.releasePending(confirmComponents(), d.itemId, note); // 解除挂起委托 action
+      released = true;
+      if (mine()) {
+        confirmPanelMsg(`已解除挂起：${d.itemId}：记录已作废，队列已恢复派发；条目仍为开发中，可退回已计划或继续处理`);
+        toast(`✓ ${d.itemId} 已解除挂起：记录已作废`);
+      }
+      await refreshConfirms(true);
+      await poll();
+    } catch (e) {
+      if (mine()) confirmPanelMsg(`解除挂起失败：${confirmReqErr(e)}（可重试）`, true);
+    } finally {
+      if (mine()) {
+        confirmSide.busy = false;
+        // 失败：按钮恢复可用（可重试）；成功：记录已作废，面板内不再有可操作对象，按钮保持停用
+        setConfirmButtonsDisabled(released);
+        setConfirmCancelBusy(false, released);
+      }
+    }
+  }
+
   async function fetchAndCopyResumePrompt(d, batchId = null) {
     const confirms = state.confirms, project = state.project;
     const mine = () => state.confirms === confirms && state.project === project;
@@ -453,7 +512,7 @@ function f_createConfirmInteractionActions(components) {
     }
   }
 
-  return { confirmKeepAction, fetchAndCopyResumePrompt, recopyResumePrompt, watchConfirmTask, verifyConfirmItem, confirmDraftAction, confirmContinueAction };
+  return { confirmKeepAction, confirmCancelAction, fetchAndCopyResumePrompt, recopyResumePrompt, watchConfirmTask, verifyConfirmItem, confirmDraftAction, confirmContinueAction };
 }
 
 // 分析答复归一：文本去空白，与所选方案不同的补充意见合并，空答复不保存。
@@ -468,4 +527,4 @@ function f_normalizeAnalysisAnswers(inputs) {
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_confirmsActions = { fetchConfirms: f_fetchConfirms, fetchConfirm: f_fetchConfirm, fetchConfirmDiff: f_fetchConfirmDiff, answerConfirm: f_answerConfirm, keepConfirm: f_keepConfirm, fetchConfirmTask: f_fetchConfirmTask, triggerConfirmVerify: f_triggerConfirmVerify, confirmContinue: f_confirmContinue, refreshConfirmList: f_refreshConfirmList, loadConfirmDetailData: f_loadConfirmDetailData, confirmRequestError: f_confirmRequestError, triggerVerify: f_triggerVerify, fetchTaskState: f_fetchTaskState, keepPending: f_keepPending, answerPending: f_answerPending, continuePending: f_continuePending, loadDiff: f_loadDiff, classifySuspendReason: f_classifySuspendReason, confirmScopeText: f_confirmScopeText, createConfirmInteractionActions: f_createConfirmInteractionActions, normalizeAnalysisAnswers: f_normalizeAnalysisAnswers };
+export const i_confirmsActions = { fetchConfirms: f_fetchConfirms, fetchConfirm: f_fetchConfirm, fetchConfirmDiff: f_fetchConfirmDiff, answerConfirm: f_answerConfirm, keepConfirm: f_keepConfirm, fetchConfirmTask: f_fetchConfirmTask, triggerConfirmVerify: f_triggerConfirmVerify, confirmContinue: f_confirmContinue, cancelConfirm: f_cancelConfirm, refreshConfirmList: f_refreshConfirmList, loadConfirmDetailData: f_loadConfirmDetailData, confirmRequestError: f_confirmRequestError, triggerVerify: f_triggerVerify, fetchTaskState: f_fetchTaskState, keepPending: f_keepPending, answerPending: f_answerPending, continuePending: f_continuePending, releasePending: f_releasePending, loadDiff: f_loadDiff, classifySuspendReason: f_classifySuspendReason, confirmScopeText: f_confirmScopeText, createConfirmInteractionActions: f_createConfirmInteractionActions, normalizeAnalysisAnswers: f_normalizeAnalysisAnswers };

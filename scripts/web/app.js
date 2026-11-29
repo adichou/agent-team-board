@@ -114,6 +114,7 @@ function f_applicationActions() {
     renderConfirmResumeCard: (...args) => f_renderConfirmResumeCard(...args),
     readConfirmNote: (...args) => f_readConfirmNote(...args),
     setConfirmButtonsDisabled: (...args) => f_setConfirmButtonsDisabled(...args),
+    setConfirmCancelBusy: (...args) => f_setConfirmCancelBusy(...args), // BUG-20261128-006 解除挂起按钮在途态
     restoreSearchInput: (...args) => f_restoreSearchInput(...args),
     restoreGlobalSearchInput: (...args) => f_restoreGlobalSearchInput(...args),
     clearSearchInput: (...args) => f_clearSearchInput(...args),
@@ -2194,6 +2195,7 @@ function f_renderConfirmForm(d) {
       ${resolved ? '' : '<p class="muted small confirm-btn-guide">保持挂起＝暂不处理，说明留档，现场与队列暂停保留 · 重新核验＝只检查不改现场，重核提交状态并跑测试，刷新「最近核验」结论 · 确认并继续＝授权补交剩余路径＋复验测试＋恢复队列</p>'}
       <footer class="modal-foot">
         <button type="button" class="btn" id="confirmPanelCancel">关闭</button>
+        ${cm.waiting ? `<button type="button" class="btn" id="confirmCancelBtn"${controls.actionDisabled ? ' disabled' : ''} title="解除挂起：作废这条待人工确认提交记录，队列恢复派发；不核验、不补交、不运行测试，条目状态不变（不可撤销）" aria-label="解除挂起：作废这条待人工确认提交记录，队列恢复派发；不核验、不补交、不运行测试，条目状态不变（不可撤销）">解除挂起</button>` : ''}
         <button type="button" class="btn" id="confirmKeepBtn"${controls.actionDisabled ? ' disabled' : ''} title="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来" aria-label="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来">保持挂起</button>
         <button type="button" class="btn" id="confirmVerifyBtn"${controls.actionDisabled ? ' disabled' : ''} title="重新核验：只检查不改现场（重算候选路径并运行测试）；终端已自行补交后或怀疑状态已变化时，用它刷新「最近核验」结论" aria-label="重新核验：只检查不改现场（重算候选路径并运行测试）；终端已自行补交后或怀疑状态已变化时，用它刷新「最近核验」结论">${busy ? '正在核验提交与测试…' : '重新核验'}</button>
         <button type="button" class="btn primary" id="confirmContinueBtn"${controls.continueDisabled ? ' disabled' : ''} title="${needReverify ? '内容或候选范围已变化：先「重新核验」核对最新差异' : '确认并继续：授权补交选中文件、复验测试，通过后恢复队列，一步闭环'}" aria-label="${needReverify ? '内容或候选范围已变化：先「重新核验」核对最新差异' : '确认并继续：授权补交选中文件、复验测试，通过后恢复队列，一步闭环'}">${resolved ? '已确认恢复' : '确认并继续'}</button>
@@ -2258,6 +2260,8 @@ function f_bindConfirmFormActions(d) {
   });
   foot.querySelector('#confirmPanelCancel')?.addEventListener('click', () => f_applicationActions().app.closeConfirmPanel());
   foot.querySelector('#confirmKeepBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmKeepAction(d); });
+  // BUG-20261128-006 解除挂起（仅提交挂起面板渲染该按钮；分析面板没有此节点，绑定自然落空）
+  foot.querySelector('#confirmCancelBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmCancelAction(d); });
   foot.querySelector('#confirmVerifyBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_verifyConfirmItem(d.itemId, null).then(() => {}); });
   foot.querySelector('#confirmDraftBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmDraftAction(d); });
   foot.querySelector('#confirmContinueBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmContinueAction(d); });
@@ -2329,10 +2333,19 @@ function f_collectAnalysisAnswers() {
 }
 
 function f_setConfirmButtonsDisabled(disabled) {
-  for (const sel of ['#confirmKeepBtn', '#confirmVerifyBtn', '#confirmDraftBtn', '#confirmContinueBtn']) {
+  for (const sel of ['#confirmCancelBtn', '#confirmKeepBtn', '#confirmVerifyBtn', '#confirmDraftBtn', '#confirmContinueBtn']) {
     const i_el = f_$(sel);
     if (i_el) i_el.disabled = disabled;
   }
+}
+
+// BUG-20261128-006「解除挂起」按钮在途态：请求进行中禁用并显示「正在解除…」；结束后恢复文字——
+// 记录已作废（done）时保持停用（面板内已无可操作对象），失败时恢复可用以便重试。
+function f_setConfirmCancelBusy(busy, done = false) {
+  const btn = f_$('#confirmCancelBtn');
+  if (!btn) return;
+  btn.textContent = busy ? '正在解除…' : '解除挂起';
+  btn.disabled = busy || done;
 }
 
 /* ---------- BUG-20260920-003 分析确认续跑提示词（确认成功自动复制一次 + 面板常驻引导卡） ----------

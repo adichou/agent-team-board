@@ -176,6 +176,37 @@ export function i_closeAnalysisConfirmOnPlan(dataDir, itemId, { by = 'human' } =
   return true;
 }
 
+// BUG-20261128-006 作废一条「待人工确认提交」记录：waiting → cancelled（人工作废终态）。
+// 背景：cancelled 终态和「已作废」文案早已定义，却没有任何入口能把记录置为它——条目被退回
+// 已计划后挂起记录仍然 waiting，批次核对、派发与认领继续把它当成有效的队列挂起，整个项目的
+// 队列被一条已经没人处理的记录卡死。作废只表示「不再阻塞」，不代表提交已完整：原因、Git 失败
+// 摘要与完整原文、此前所有事件原样保留，记录不删除、不归档，只追加一条 cancelled 事件。
+// 幂等：已是 cancelled 不重复追加事件。本原语不抛业务错误——无记录 / 非提交挂起 / 已闭环时
+// 不写任何东西，由返回值的 outcome 说明，调用方（core 退回已计划、服务端解除挂起接口）据此
+// 决定如何提示。返回 { outcome, batchId }，outcome 取值：
+//   cancelled（本次作废）| already-cancelled（幂等）| missing | not-commit | closed
+export function i_cancelCommitConfirm(dataDir, itemId, { by = 'human', note = '' } = {}) {
+  const rec = i_confirmOf(dataDir, itemId);
+  if (!rec) return { outcome: 'missing', batchId: null };
+  if (rec.kind !== 'develop') return { outcome: 'not-commit', batchId: rec.batchId || null };
+  if (rec.state === 'cancelled') return { outcome: 'already-cancelled', batchId: rec.batchId || null };
+  if (rec.state !== 'waiting') return { outcome: 'closed', state: rec.state, batchId: rec.batchId || null };
+  const text = String(note || '').trim();
+  const cancelled = {
+    ...rec,
+    state: 'cancelled',
+    events: [...(rec.events || []), {
+      at: new Date().toISOString(),
+      kind: 'cancelled',
+      by: by || 'human',
+      note: text || '人工作废：解除挂起，队列恢复派发（未核验、未补交，条目状态不变）',
+    }],
+  };
+  i_saveConfirmRecord(dataDir, itemId, cancelled);
+  i_renderConfirmDoc(dataDir, itemId, cancelled.title);
+  return { outcome: 'cancelled', batchId: cancelled.batchId || null };
+}
+
 // ---------- BUG-20260915-008 核验/确认异步任务账本（服务进程运行态持久化） ----------
 // <dataDir>/confirms/tasks.json → { version, tasks: { [itemId]: task } }（每条目仅最近一次任务）。
 // 背景：verify/continue 的测试复验原先用 spawnSync 同步执行，测试期间整个服务事件循环
