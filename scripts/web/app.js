@@ -4348,7 +4348,7 @@ function f_renderCronPanel() {
   const rows = tasks.map((t) => f_cronTaskRowHtml(t)).join('');
   const list = tasks.length
     ? `<div class="cron-task-list">${rows}</div>`
-    : '<div class="empty"><div class="empty-card"><h3>还没有定时任务</h3><p>定时任务按 cron 表达式（分 时 日 月 周）到点自动在服务端跑一遍 <code>npm test</code>（先 lint 再全部测试文件），结果在顶栏「全局」面板的「定时测试结果」区查看。点「新建定时任务」创建第一条。</p></div></div>';
+    : '<div class="empty"><div class="empty-card"><h3>还没有定时任务</h3><p>定时任务按 cron 表达式（分 时 日 月 周）到点自动在服务端跑一遍 <code>npm test</code>（先 lint 再全部测试文件），接着做变异测试：用昨天 0 点的代码核对昨天合入的测试用例，用例跑绿的自动提 Bug。结果在顶栏「全局」面板的「定时测试结果」区查看。点「新建定时任务」创建第一条。</p></div></div>';
   const runningNote = data.running
     ? `<p class="muted small cron-running-note">运行中：${f_esc(data.running.taskName || '定时任务')}（${f_esc(f_cronTime(data.running.startedAt))} 开始）。</p>`
     : '';
@@ -4357,7 +4357,7 @@ function f_renderCronPanel() {
     ${form}
     ${runningNote}
     ${list}
-    <p class="muted small">任务类型固定为「跑自动化测试（npm test）」：先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，自动从失败结果里排除；第一版不接受自定义命令。</p>
+    <p class="muted small">任务类型固定为「跑自动化测试（npm test）」，分两步执行，不接受自定义命令。第一步跑全量测试：先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，自动从失败结果里排除。第二步做变异测试：用昨天 0 点的代码核对昨天合入的测试用例，用例跑绿或没有真正执行就算有问题，自动提 Bug，这次运行记为失败；昨天没有条目提交、或提交没改测试文件时跳过这一步；变异测试没做完时这次运行也不算通过。</p>
   </section>`;
 }
 
