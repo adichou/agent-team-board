@@ -58,32 +58,19 @@ ok 9 - SC-23 英文界面下清理工作区与同步删除测试文件的说明�
 
 依赖清单和锁文件无变更，无需安装。
 
-- 2026-11-28T23:58:49.841Z · /Users/adichou/Documents/src/agent-team-board · 680145ec94d360079aa8c54d700d07fe66ec65cf · `node --test --test-name-pattern ^(?:SC-01 删除条目时只同步删除专属测试文件和登记为独占的夹具|SC-07 非 git 仓库删除条目同样清理专属测试文件和独占夹具|SC-02 认不清归属的产物不删除并在结果里列为需人工检查|SC-03 未跟踪的专属测试文件阻止删除，处理后可重试|SC-04 专属测试文件有暂存或未暂存改动时阻止删除且现状不变|SC-05 测试文件删除失败时保留条目并恢复已删除的文件，处理后可重试|SC-06 已删除的测试文件恢复失败时明确列出未恢复的路径|SC-18 工作区有未合回的分析产出时阻止删除，只报工作区这一类且测试文件原样|SC-19 工作区干净时删除一并清理工作区并同步删除测试文件，结果同时说明两样|SC-20 工作区已清理后测试文件删除失败则恢复测试文件且工作区不恢复，重试按没有工作区的条目删除|SC-21 工作区清理被 Git 拒绝时整体未删除且测试文件原样，排除故障后重试成功)$ scripts/tests/bin/agent/item-delete-tests-bug-20261124-002.test.mjs` · 失败（退出码 1）
+- 2026-11-29T03:36:55.739Z · /Users/adichou/Documents/src/agent-team-board · 680145ec94d360079aa8c54d700d07fe66ec65cf · `node --test --test-name-pattern ^(?:SC-01 删除条目时只同步删除专属测试文件和登记为独占的夹具|SC-07 非 git 仓库删除条目同样清理专属测试文件和独占夹具|SC-02 认不清归属的产物不删除并在结果里列为需人工检查|SC-03 未跟踪的专属测试文件阻止删除，处理后可重试|SC-04 专属测试文件有暂存或未暂存改动时阻止删除且现状不变|SC-05 测试文件删除失败时保留条目并恢复已删除的文件，处理后可重试|SC-06 已删除的测试文件恢复失败时明确列出未恢复的路径|SC-18 工作区有未合回的分析产出时阻止删除，只报工作区这一类且测试文件原样|SC-19 工作区干净时删除一并清理工作区并同步删除测试文件，结果同时说明两样|SC-20 工作区已清理后测试文件删除失败则恢复测试文件且工作区不恢复，重试按没有工作区的条目删除|SC-21 工作区清理被 Git 拒绝时整体未删除且测试文件原样，排除故障后重试成功)$ scripts/tests/bin/agent/item-delete-tests-bug-20261124-002.test.mjs` · 通过（退出码 0）
 
 ````text
-not ok 1 - SC-01 删除条目时只同步删除专属测试文件和登记为独占的夹具
-not ok 2 - SC-02 认不清归属的产物不删除并在结果里列为需人工检查
-not ok 3 - SC-03 未跟踪的专属测试文件阻止删除，处理后可重试
-not ok 4 - SC-04 专属测试文件有暂存或未暂存改动时阻止删除且现状不变
-not ok 5 - SC-05 测试文件删除失败时保留条目并恢复已删除的文件，处理后可重试
-not ok 6 - SC-06 已删除的测试文件恢复失败时明确列出未恢复的路径
-not ok 7 - SC-07 非 git 仓库删除条目同样清理专属测试文件和独占夹具
-not ok 8 - SC-18 工作区有未合回的分析产出时阻止删除，只报工作区这一类且测试文件原样
+(node:59851) Warning: Using the inspector with --test forces running at a concurrency of 1. Use the inspectPort option to run with concurrency
+(Use `node --trace-warnings ...` to show where the warning was created)
 ````
 
-- 2026-11-28T23:58:50.100Z · /Users/adichou/Documents/src/agent-team-board · 680145ec94d360079aa8c54d700d07fe66ec65cf · `node --test --test-name-pattern ^(?:SC-09 看板删除时共享文件与未登记的带单号夹具列为需人工检查|SC-10 看板删除时测试文件有未提交改动则阻止删除|SC-14 英文界面下删除被阻止的提示同步译出|SC-11 看板删除时测试文件删除失败则保留条目并恢复已删文件|SC-08 看板删除的确认说明与结果提示列出同步删除的文件|SC-12 看板删除后带清单的结果提示停留时间足够读完|SC-13 英文界面下删除确认说明与同步删除清单同步译出|SC-22 看板删除带干净工作区的条目时一并清理工作区和测试文件并同时说明两样|SC-23 英文界面下清理工作区与同步删除测试文件的说明同步译出)$ scripts/tests/ui/requirements/item-delete-tests-bug-20261124-002.test.mjs` · 失败（退出码 1）
+- 2026-11-29T03:36:56.116Z · /Users/adichou/Documents/src/agent-team-board · 680145ec94d360079aa8c54d700d07fe66ec65cf · `node --test --test-name-pattern ^(?:SC-09 看板删除时共享文件与未登记的带单号夹具列为需人工检查|SC-10 看板删除时测试文件有未提交改动则阻止删除|SC-14 英文界面下删除被阻止的提示同步译出|SC-11 看板删除时测试文件删除失败则保留条目并恢复已删文件|SC-08 看板删除的确认说明与结果提示列出同步删除的文件|SC-12 看板删除后带清单的结果提示停留时间足够读完|SC-13 英文界面下删除确认说明与同步删除清单同步译出|SC-22 看板删除带干净工作区的条目时一并清理工作区和测试文件并同时说明两样|SC-23 英文界面下清理工作区与同步删除测试文件的说明同步译出)$ scripts/tests/ui/requirements/item-delete-tests-bug-20261124-002.test.mjs` · 通过（退出码 0）
 
 ````text
-not ok 1 - SC-08 看板删除的确认说明与结果提示列出同步删除的文件
-not ok 2 - SC-09 看板删除时共享文件与未登记的带单号夹具列为需人工检查
-not ok 3 - SC-10 看板删除时测试文件有未提交改动则阻止删除
-not ok 4 - SC-11 看板删除时测试文件删除失败则保留条目并恢复已删文件
-not ok 5 - SC-12 看板删除后带清单的结果提示停留时间足够读完
-not ok 6 - SC-13 英文界面下删除确认说明与同步删除清单同步译出
-not ok 7 - SC-14 英文界面下删除被阻止的提示同步译出
+(node:59855) Warning: Using the inspector with --test forces running at a concurrency of 1. Use the inspectPort option to run with concurrency
+(Use `node --trace-warnings ...` to show where the warning was created)
 ````
 
-
-已合回，复验失败：关联用例未通过（15 条）：SC-01 删除条目时只同步删除专属测试文件和登记为独占的夹具；SC-02 认不清归属的产物不删除并在结果里列为需人工检查；SC-03 未跟踪的专属测试文件阻止删除，处理后可重试；SC-04 专属测试文件有暂存或未暂存改动时阻止删除且现状不变；SC-05 测试文件删除失败时保留条目并恢复已删除的文件，处理后可重试；另 10 条；期望 0，实际 1
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261124-002/1795910317327-f40c0d12`。
