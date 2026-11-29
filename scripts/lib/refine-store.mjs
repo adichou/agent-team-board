@@ -672,27 +672,34 @@ function f_caseRefBlockTexts(docDir) {
 // 终止——运行账本里最后一轮 phase 不是 done）就再次领取时，沿用那轮领取记下的清单，而不是重读
 // 文档——上一轮执行者写进文档、还没通过核验的引用块仍算本轮新登记，仍要过红灯核验。只有上一轮
 // 已经 done、条目之后被人工重新接受（或运行账本丢失，可接受降级），才算新的一轮，按当时的文档
-// 读取。旧格式运行记录没有该清单时按空清单（全部引用块按本轮新登记核验）——从严不放宽。
+// 读取。
 // 出局记录（phase skipped）不算一次领取：它是批次终止时给「从未被任何执行者领取」的条目落的账，
 // 没有执行者写过登记，也没有领取时的清单；沿用它会把领取前已有的登记错算成本轮新登记（SC-18），
-// 或盖过更早那轮真正被领取、还没核验的登记（SC-19）。挑选「上一轮」时跳过出局记录，只看真领取过
-// 的运行（reserved 在途 / interrupted / failed / done）；上一轮是 done 才按当前文档重读。
+// 或盖过更早那轮真正被领取、还没核验的登记（SC-19）。
+// 旧格式记录（清单功能上线前的运行记录，没有 existingCaseRefs 字段）同样没有记过领取时的清单，
+// 不能当续接基准（BUG-20261128-008）：此前它被当成空清单，成功完成那轮留下的既有登记全被算成
+// 本轮新登记、被要求红灯，开发交回分析后的回执过不了。现在从新到旧找「最近一次记过清单的领取」：
+// 未完成且带清单的运行——沿用它的清单；已完成的运行——按当前文档重读。出局记录和旧格式记录跳过。
+// 带清单的未完成运行盖在旧格式记录前面时，旧格式记录不改变续接基准，未核验的登记仍要核验。
 function f_existingCaseRefsForClaim(dataDir, docDir, itemId) {
-  let prior = null;
+  const runs = [];
   try {
     const runsDir = f_refineRunsDir(dataDir);
     for (const name of fs.readdirSync(runsDir)) {
       const r = f_readJson(path.join(runsDir, name, 'run.json'));
       if (!r || r.itemId !== itemId) continue;
       if (r.phase === 'skipped') continue; // 出局记录不是一次领取，不作续接基准（SC-18 / SC-19）
-      if (!prior
-        || String(r.createdAt).localeCompare(String(prior.createdAt)) > 0
-        || (String(r.createdAt) === String(prior.createdAt) && String(r.runId) > String(prior.runId))) prior = r;
+      runs.push(r);
     }
   } catch {
-    prior = null; // 运行账本不可读：按新的一轮处理
+    return f_caseRefBlockTexts(docDir); // 运行账本不可读：按新的一轮处理
   }
-  if (prior && prior.phase !== 'done') return Array.isArray(prior.existingCaseRefs) ? prior.existingCaseRefs : [];
+  const f_newerFirst = (a, b) => String(b.createdAt).localeCompare(String(a.createdAt))
+    || (String(b.createdAt) === String(a.createdAt) ? String(b.runId).localeCompare(String(a.runId)) : 0);
+  for (const r of runs.sort(f_newerFirst)) {
+    if (r.phase === 'done') break; // 上一轮已成功完成：按当前文档重读
+    if (Array.isArray(r.existingCaseRefs)) return r.existingCaseRefs; // 未完成且带清单：沿用
+  }
   return f_caseRefBlockTexts(docDir);
 }
 
