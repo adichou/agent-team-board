@@ -88,7 +88,7 @@ const USAGE = `atb —— 智能体团队看板 CLI
                                                --force 越过待人工决策未答项的确认完成拦截（显式二次确认后）
   atb report <ID> [--coverage N] [--framework 名称] [--summary 文本] [--by 会话] [--run RUN-ID]
                                                写 test-report.md，标记待人工确认完成（--run 关联批量执行）
-  atb worktree-cleanup <ID>                 重试已合回条目的工作区清理
+  atb worktree-cleanup <ID> [--at-current]  重试已合回条目的工作区清理；--at-current 在包含原合回提交的当前 dev 上重新复验
   atb return-analysis <ID> --reason 短句 [--by 会话]
                                                交回分析（REQ-20261125-005）：怀疑已确认用例有误时，
                                                条目退回已接受、工作区停放，重新走 AI 分析
@@ -512,10 +512,18 @@ async function f_main() {
     const dataDir = i_requireDataDir(cwd);
     const id = rest[0];
     i_resolveItemDir(dataDir, id);
-    const result = i_retryWorktreeCleanup({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id });
+    const atCurrent = rest.includes('--at-current');
+    const result = i_retryWorktreeCleanup({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, atCurrent });
     if (result.verifiedCloseout && !result.reason) i_resolveConfirmAfterMerge(dataDir, id, { commits: result.commits });
     if (jsonOut) console.log(JSON.stringify(result));
-    else console.log(result.reason || '✓ 工作区和临时分支已清理');
+    else {
+      // BUG-20261129-008：在当前 dev 上重新复验时，如实回显本次核验的提交与原合回提交。
+      if (result.verifiedTip && result.verifiedTip !== result.mergedTip) {
+        console.log(`本次复验的提交：${result.verifiedTip}（原合回提交 ${result.mergedTip}）`);
+      }
+      if (!result.reason && atCurrent && result.verifiedTip) console.log('✓ 已在当前 dev 上复验通过，工作区和临时分支已清理');
+      else console.log(result.reason || '✓ 工作区和临时分支已清理');
+    }
     if (result.reason) process.exitCode = 1;
     return;
   }

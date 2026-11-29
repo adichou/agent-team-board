@@ -1016,11 +1016,13 @@ function f_createItemInteractionActions(components) {
       editSide.origDesc = desc; fillEditForm(editSide.origTitle, desc); setEditView('form'); focusEditTitle();
     } catch (e) { if (editSide.open && token === editSide.seq) { editReadError(e.message); setEditView('error'); } }
   }
-  // 私有：清理只操作已合回的条目，并刷新当前详情。
-  async function retryWorkspaceCleanup(id) {
+  // 私有：清理只操作已合回的条目，并刷新当前详情。atCurrent（BUG-20261129-008）：
+  // 人工已在确认框里选定当前 dev 版本，请求体声明 atCurrent，服务端在该版本上重新复验。
+  async function retryWorkspaceCleanup(id, { atCurrent = false } = {}) {
     try {
-      const result = await i_fetchApi(`/api/item/${encodeURIComponent(id)}/worktree-cleanup`, { method: 'POST' }, state.project);
-      toast(result.reason || '工作区和临时分支已清理', Boolean(result.reason));
+      const result = await i_fetchApi(`/api/item/${encodeURIComponent(id)}/worktree-cleanup`,
+        { method: 'POST', ...(atCurrent ? { body: { atCurrent: true } } : {}) }, state.project);
+      toast(result.reason || (atCurrent ? '已在当前 dev 上重新复验通过' : '工作区和临时分支已清理'), Boolean(result.reason));
       if (state.drawer.id === id) await refreshDrawer();
     } catch (e) { toast(e.message, true); }
   }

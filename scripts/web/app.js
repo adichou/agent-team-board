@@ -171,11 +171,17 @@ const state = window.ATBActions?.app?.createState() || {};
 //   active         —— 显示工作区在途内容：说明 + 工作区路径（等宽可选中）+ 纯图标「复制完整路径」（BUG-20261126-004）
 //   merged-removed —— 查看期间工作区被合回删除：固定文案，切换按钮同时消失
 //   invalid        —— 目录存在但不再是有效工作区：提示 + 路径，仍可切回
+// 收口待处理且 dev 已在合回提交之后前进（修复已入库）时，多一个「在当前 dev 上重新复验」入口
+//（BUG-20261129-008）；目标分支没有被任何目录检出时拿不到当前提交，按钮置灰并说明原因。
 function f_wtNoticeHtml(it) {
   if (it.worktree?.state === 'cleanup-pending') {
     const title = it.worktree.verificationPending ? '已合回，收口待处理' : '已合回，清理待处理';
     const retry = it.worktree.verificationPending ? '重试收口' : '重试清理';
-    return `<div class="notice warn wt-notice"><span>${title}</span> <button type="button" class="btn small" data-wt-cleanup>${retry}</button><div>${f_esc(it.worktree.reason || '')}</div></div>`;
+    const w = it.worktree;
+    const reverify = w.verificationPending && w.mergedTip && (w.targetTip ? w.targetTip !== w.mergedTip : true)
+      ? `<button type="button" class="btn small primary" data-wt-reverify${w.targetTip ? '' : ' disabled title="dev 未检出，无法确定要验证的提交"'}>在当前 dev 上重新复验</button>`
+      : '';
+    return `<div class="notice warn wt-notice"><span>${title}</span> <button type="button" class="btn small" data-wt-cleanup>${retry}</button>${reverify}<div>${f_esc(it.worktree.reason || '')}</div></div>`;
   }
   const notice = f_wtDrawerState.notice;
   if (!notice || f_wtDrawerState.id !== it.id) return '';
@@ -213,6 +219,24 @@ function f_bindWorktreeWidgets(drawer, it) {
     const button = event.currentTarget;
     button.disabled = true;
     try { await f_applicationActions().items.retryWorkspaceCleanup(it.id); }
+    finally { button.disabled = false; }
+  });
+  // BUG-20261129-008：「在当前 dev 上重新复验」先弹确认框列出原合回提交与本次要验证的提交，确认后才发请求。
+  drawer.querySelector('[data-wt-reverify]')?.addEventListener('click', async event => {
+    const button = event.currentTarget;
+    const w = it.worktree || {};
+    const ok = await f_uiConfirm({
+      title: '在当前 dev 上重新复验',
+      lines: [
+        `原合回提交：${w.mergedTip || ''}`,
+        `本次验证的提交：${w.targetTip || ''}`,
+        '将在该版本上重新运行 lint 和本单登记用例。复验期间 dev 再次前进时，本次结果作废。',
+      ],
+      confirmText: '开始复验',
+    });
+    if (!ok) return;
+    button.disabled = true;
+    try { await f_applicationActions().items.retryWorkspaceCleanup(it.id, { atCurrent: true }); }
     finally { button.disabled = false; }
   });
   drawer.querySelector('[data-wt-switch]')?.addEventListener('click', () => {
@@ -355,7 +379,9 @@ let confirmActive = null; // 未决确认的收尾函数：同屏互斥，后来
 // 抽屉（留痕提交落库 → 提交状态签名变化），忙态只挂在按钮节点上会被重建冲掉，看起来像
 // 提前完成；按条目记录，重建后的按钮渲染据此恢复「检视中…」禁用态。
 const reportGenBusy = new Set();
-function f_uiConfirm({ title, message = '', confirmText = '确定', cancelText = '取消', danger = false, worktree = null } = {}) {
+// lines：多行说明（BUG-20261129-008），每行独立一个说明节点——页面按整个文本节点处理文案，
+// 带提交号的行与固定说明句分开后各自独立；与 message 同时给出时先渲染 message。
+function f_uiConfirm({ title, message = '', lines = [], confirmText = '确定', cancelText = '取消', danger = false, worktree = null } = {}) {
   return new Promise((resolve) => {
     if (confirmActive) confirmActive(false); // 同屏至多一个确认框
     const close = (ok) => {
@@ -382,6 +408,12 @@ function f_uiConfirm({ title, message = '', confirmText = '确定', cancelText =
       const body = document.createElement('div');
       body.className = 'confirm-message';
       body.textContent = message;
+      box.appendChild(body);
+    }
+    for (const line of lines) {
+      const body = document.createElement('div');
+      body.className = 'confirm-message';
+      body.textContent = line;
       box.appendChild(body);
     }
     // REQ-20261126-005：条目有关联工作区时多一行说明「删除时将一并清理」并给出工作区路径；

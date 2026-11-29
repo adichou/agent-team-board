@@ -4493,7 +4493,9 @@ async function f_handleApi(req, res, u, pathname) {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(cleanupMatch[1]);
     i_resolveItemDir(dataDir, id);
-    const result = i_retryWorktreeCleanup({ dataDir, projectRoot: root, itemId: id });
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    // BUG-20261129-008：请求体 atCurrent=true 表示人工已选定当前 dev 版本重新复验。
+    const result = i_retryWorktreeCleanup({ dataDir, projectRoot: root, itemId: id, atCurrent: body.atCurrent === true });
     if (result.verifiedCloseout && !result.reason) i_resolveConfirmAfterMerge(dataDir, id, { commits: result.commits });
     return f_sendJson(res, 200, result);
   }

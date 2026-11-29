@@ -134,11 +134,20 @@ export function i_worktreeView(dataDir, itemId) {
     state: rec.state || 'active',
     reason: rec.reason || null,
     ...(rec.cleanup?.verification ? { verificationPending: true } : {}),
+    ...(rec.cleanup?.verification ? f_reverifyView(dataDir, rec) : {}),
     bookmark: rec.bookmark || null,
     syncConflicts: Array.isArray(rec.syncConflicts) ? rec.syncConflicts : [],
     syncConflict: rec.syncConflict || null,
     valid: f_isValidWorktreeDir(i_projectRootOfBoard(dataDir), rec),
   };
+}
+
+// 私有：收口待处理条目的「在当前 dev 上重新复验」所需信息（BUG-20261129-008）。mergedTip 是原合回提交；
+// targetTip 是目标分支检出目录的当前提交，目标分支没有被任何目录检出时为 null（界面据此置灰按钮并说明原因）。
+function f_reverifyView(dataDir, rec) {
+  const { target, mergedTip } = rec.cleanup;
+  const checkout = f_targetCheckout(i_projectRootOfBoard(dataDir), target);
+  return { mergedTip, targetTip: checkout ? f_gitOk(checkout, ['rev-parse', 'HEAD'], '核对主工作区提交').trim() : null };
 }
 
 // 内部：包内协作——批量领取（batch next）返回用的工作区预测：不创建目录，只给确定路径
@@ -220,7 +229,12 @@ export function i_ensureWorktreeForClaim({ dataDir, projectRoot, itemId }) {
   const wtPath = f_worktreePathOf(root, itemId);
   const branch = f_workBranchOf(itemId);
   const prev = i_readWorktree(dataDir, itemId);
-  if (prev?.cleanup) throw new i_AtbError('已合回但尚未完成清理，请先重试清理');
+  if (prev?.cleanup) {
+    // BUG-20261129-008：复验未通过前不能重新认领；提示指向两条恢复入口——dev 没前进时重试收口，
+    // dev 已前进（修复已入库）时在当前 dev 上重新复验。
+    throw new i_AtbError(`已合回但尚未完成清理，请先执行 atb worktree-cleanup ${itemId} 重试收口；`
+      + `dev 已前进时用 atb worktree-cleanup ${itemId} --at-current 在当前 dev 上重新复验（看板条目详情同名按钮）`);
+  }
   const branchTip = f_gitRaw(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
   const branchExists = branchTip.status === 0;
   const targetBranch = prev ? (prev.targetBranch || LEGACY_TARGET) : f_gitOk(root, ['branch', '--show-current'], '读取认领来源分支').trim();
@@ -675,39 +689,88 @@ function f_isReportCommitOf(root, hash, { itemId, itemRel }) {
 
 // 私有：从持久化的步骤结果继续，复验红灯仍执行一次代码检视。复验节与检视报告
 // 在主工作区生成后各自留痕提交（BUG-20261128-001），主工作区不残留本单报告。
-function f_verifyMergedWorktree(dataDir, root, rec) {
+// atCurrent（BUG-20261129-008）：人工明确选定「包含原合回提交的当前 dev 版本」重新复验——
+// 在选定提交上重跑 lint 与原登记用例，执行期间 dev 再有提交则本次结果作废。
+function f_verifyMergedWorktree(dataDir, root, rec, { atCurrent = false } = {}) {
   const { target, commits, verification } = rec.cleanup;
   if (!verification) return null;
   const { mergedTip } = rec.cleanup;
   const checkout = f_targetCheckout(root, target);
-  if (!checkout || !f_onMergedRevision(checkout, { ...rec.cleanup, itemId: rec.itemId })) {
-    return `已合回，复验待处理：请在主工作区检出本次合回的 ${mergedTip}`;
+  // 私有：主工作区当前提交。
+  const f_head = () => f_gitOk(checkout, ['rev-parse', 'HEAD'], '核对主工作区提交').trim();
+  if (!checkout) return `已合回，复验待处理：请在主工作区检出本次合回的 ${mergedTip}`;
+  // selected：本次要验证并记入报告的提交。普通重试只认原合回提交（及其后的本单报告提交），
+  // 选定值为 null；在当前 dev 上重新复验时为主工作区当前提交。
+  let selected = null;
+  if (atCurrent) {
+    const head = f_head();
+    if (f_gitRaw(checkout, ['merge-base', '--is-ancestor', mergedTip, head]).status !== 0) {
+      return `已合回，复验待处理：当前提交 ${head} 不包含本次合回的提交 ${mergedTip}，未在该版本上复验`;
+    }
+    selected = head;
+  } else if (!f_onMergedRevision(checkout, { ...rec.cleanup, itemId: rec.itemId })) {
+    const head = f_head();
+    const advanced = f_gitRaw(checkout, ['merge-base', '--is-ancestor', mergedTip, head]).status === 0;
+    if (!advanced) return `已合回，复验待处理：请在主工作区检出本次合回的 ${mergedTip}`;
+    return `已合回，复验待处理：主工作区已前进（当前 ${head}，本次合回的 ${mergedTip}）；`
+      + `请执行 atb worktree-cleanup ${rec.itemId} --at-current，或在看板点「在当前 dev 上重新复验」`;
   }
+  // 记录本次实际核验的提交（重新复验才有；普通重试不保留上一次的值），供命令行与界面回显。
+  if (selected) verification.verifiedTip = selected;
+  else delete verification.verifiedTip;
+  // 私有：每一步执行前后核对主工作区提交没变。重新复验时只认选定提交，变了就作废本次结果。
+  const f_unchanged = (stage) => {
+    // 重新复验时选定提交之后本来就有别人的提交，只核对当前提交仍等于选定提交。
+    if (selected ? f_head() === selected : f_onMergedRevision(checkout, { ...rec.cleanup, itemId: rec.itemId })) return;
+    throw new Error(selected
+      ? `复验期间 dev 已前进（本次选定 ${selected}，现为 ${f_head()}），本次结果作废，请重新选定版本后再复验`
+      : `${stage}期间主工作区提交已变化`);
+  };
   const { itemRel, logDir } = verification;
   const itemDir = path.join(checkout, itemRel);
   // 没登记的本单报告提交（提交后登记前中断、人工补提交）在这里补登记，之后按原样识别。
   f_adoptReportCommits(dataDir, checkout, rec);
+  if (selected && f_dependenciesChanged(checkout, mergedTip, selected)) {
+    // 合回之后依赖清单或锁文件有变化：沿用合回后的依赖安装步骤，在选定提交上重装。
+    verification.installRequired = true;
+    verification.install = null;
+  }
   let failure = null;
   if (verification.installRequired && verification.install?.exitCode !== 0) {
-    verification.install = i_closeoutCommand(logDir, '依赖安装', checkout, mergedTip, 'npm', ['install']);
-    if (!f_onMergedRevision(checkout, { ...rec.cleanup, itemId: rec.itemId })) throw new Error('安装期间主工作区提交已变化');
+    verification.install = i_closeoutCommand(logDir, '依赖安装', checkout, selected || mergedTip, 'npm', ['install']);
+    f_unchanged('安装');
     f_saveWorktree(dataDir, rec);
     const error = i_closeoutFailure([verification.install]);
     if (error) failure = `已合回，依赖安装失败：${error}`;
   }
-  if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck))) {
+  if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck) || selected)) {
     // 与合回前共用同一判定和指引（BUG-20261129-003）：代码已合回，只是登记的文件在 dev 上已被删除。
-    const deleted = i_deletedCaseFiles(checkout, itemDir, mergedTip);
+    const deleted = i_deletedCaseFiles(checkout, itemDir, selected || mergedTip);
     if (deleted.length) failure = `已合回，${i_deletedCaseFilesReason(rec.itemId, target, deleted, REASON_MAX_CHARS - '已合回，'.length)}`;
   }
-  if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck))) {
+  if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck) || selected)) {
     const cases = i_closeoutCases(checkout, itemDir);
-    const recheck = i_runCloseoutChecks(logDir, '合回后复验', checkout, mergedTip, cases);
-    if (!f_onMergedRevision(checkout, { ...rec.cleanup, itemId: rec.itemId })) throw new Error('复验期间主工作区提交已变化');
-    verification.recheck = recheck;
-    f_saveWorktree(dataDir, rec);
+    let recheck;
+    try { recheck = i_runCloseoutChecks(logDir, '合回后复验', checkout, selected || mergedTip, cases, { withLint: Boolean(selected) }); }
+    catch (error) {
+      if (!selected) throw error;
+      // 重新复验时登记用例跑不起来：如实记为本次复验未完成，原结果与现场保留。
+      recheck = null;
+      failure = `已合回，复验未完成：${error.message}`;
+    }
+    if (recheck) {
+      // 选定提交上复验期间 dev 又前进：结果作废，不落为复验结果，也不进代码检视与清理。
+      if (selected && f_head() !== selected) failure = 'void';
+      else {
+        verification.recheck = recheck;
+        f_unchanged('复验');
+      }
+    }
   }
-  if (!failure) {
+  f_saveWorktree(dataDir, rec);
+  if (failure === 'void') {
+    failure = `已合回，复验未完成：复验期间 dev 已前进（本次选定 ${selected}，现为 ${f_head()}），本次结果作废，请重新选定版本后再复验`;
+  } else if (!failure) {
     const prefix = '已合回，复验失败：';
     const error = i_closeoutFailure(verification.recheck, REASON_MAX_CHARS - prefix.length);
     if (error) failure = prefix + error;
@@ -718,7 +781,7 @@ function f_verifyMergedWorktree(dataDir, root, rec) {
         if (review.status !== 'generated') throw new Error(review.reason);
         if (review.commit?.status === 'failed') throw new Error(review.commit.reason);
         f_noteReportCommit(dataDir, rec, review.commit?.commit);
-        if (!f_onMergedRevision(checkout, { ...rec.cleanup, itemId: rec.itemId })) throw new Error('检视期间主工作区提交已变化');
+        f_unchanged('检视');
         verification.review = true;
         f_saveWorktree(dataDir, rec);
       } catch (error) {
@@ -797,33 +860,46 @@ function f_withCloseoutLock(dataDir, itemId, action) {
   finally { i_releaseLock(lock); }
 }
 
-// 内部：重试已合回条目的验证或清理，不重复快进。
+// 内部：重试已合回条目的验证或清理，不重复快进。atCurrent 为 true 时在包含原合回提交的
+// 当前 dev 版本上重新复验（BUG-20261129-008），见 f_verifyMergedWorktree。
 export function i_retryWorktreeCleanup(options) {
   return f_withCloseoutLock(options.dataDir, options.itemId, () => f_retryWorktreeCleanup(options));
 }
 
 // 私有：只重试已合回条目的本地清理。
-function f_retryWorktreeCleanup({ dataDir, projectRoot, itemId }) {
+function f_retryWorktreeCleanup({ dataDir, projectRoot, itemId, atCurrent = false }) {
   const root = path.resolve(projectRoot);
   const rec = i_readWorktree(dataDir, itemId);
   if (!rec?.cleanup) throw new i_AtbError('该条目没有待重试的合回清理');
   const { target, mergedTip, workTip, commits } = rec.cleanup;
   let reason = null;
-  try {
+  // verifiedTip：本次实际核验通过的提交。普通重试就是合回提交；在当前 dev 上重新复验时是选定的提交。
+  let verifiedTip = null;
+  // 私有：正式提交必须仍在目标分支上。在当前 dev 上重新复验时先做复验判定，它会说明
+  //「当前版本不包含合回提交」这一更具体的原因，所以挪到复验之后再核对。
+  const f_assertMerged = () => {
     if (f_gitRaw(root, ['merge-base', '--is-ancestor', mergedTip, `refs/heads/${target}`]).status !== 0) {
       throw new i_AtbError(`无法确认正式提交仍在 ${target}，已保留现场`);
     }
+  };
+  try {
+    if (!(rec.cleanup.verification && atCurrent)) f_assertMerged();
     if (rec.cleanup.verification) {
       let failure;
-      try { failure = f_verifyMergedWorktree(dataDir, root, rec); }
+      let verified = null;
+      try { failure = f_verifyMergedWorktree(dataDir, root, rec, { atCurrent }); }
       catch (error) { failure = `已合回，复验未完成：${error.message}`; }
+      verified = rec.cleanup.verification.verifiedTip || null;
       if (failure) {
         rec.reason = f_clip(failure, REASON_MAX_CHARS);
         f_saveWorktree(dataDir, rec);
+        // 失败或作废时带上实际核验过的提交（没有则不带），不把它记成已通过。
         return { status: 'failed', commits, reason: rec.reason, errorFull: failure, conflictFiles: [],
-          worktreeState: 'cleanup-pending', removed: false };
+          ...(verified ? { verifiedTip: verified } : {}), worktreeState: 'cleanup-pending', removed: false };
       }
+      verifiedTip = verified || (atCurrent ? null : mergedTip);
     }
+    f_assertMerged();
     f_restoreCleanupFiles(root, rec);
     if (fs.existsSync(rec.path)) {
       if (!f_isValidWorktreeDir(root, rec)
@@ -854,7 +930,9 @@ function f_retryWorktreeCleanup({ dataDir, projectRoot, itemId }) {
   }
   return { status: 'committed', commits, reason, conflictFiles: [],
     worktreeState: reason ? 'cleanup-pending' : 'merged', removed: !fs.existsSync(rec.path),
-    ...(rec.cleanup.verification ? { verifiedCloseout: true } : {}) };
+    ...(rec.cleanup.verification ? { verifiedCloseout: true } : {}),
+    ...(verifiedTip ? { verifiedTip } : {}),
+    ...(rec.cleanup.verification ? { mergedTip } : {}) };
 }
 
 // 私有：定位已检出目标分支的目录；未检出时返回 null，Git 无法核验时拒绝写入。

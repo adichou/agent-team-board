@@ -25,6 +25,12 @@ const EN = {
   "重试清理": "Retry cleanup",
   "已合回，收口待处理": "Merged; verification pending",
   "重试收口": "Retry verification",
+  // BUG-20261129-008：在当前 dev 上重新复验（提示条按钮 / 确认框标题与按钮 / 置灰原因 / 成功提示与固定说明句）
+  "在当前 dev 上重新复验": "Re-verify on current dev",
+  "开始复验": "Start verification",
+  "dev 未检出，无法确定要验证的提交": "dev is not checked out, so the commit to verify is unknown",
+  "已在当前 dev 上重新复验通过": "Re-verified on current dev",
+  "将在该版本上重新运行 lint 和本单登记用例。复验期间 dev 再次前进时，本次结果作废。": "Lint and the registered cases of this item will run again on this commit. If dev moves forward again during the run, the result is void.",
   "工作区和临时分支已清理": "Workspace and temporary branches removed",
   "合回失败": "Merge failed",
   "工作区": "Workspace",
@@ -1963,6 +1969,9 @@ Object.assign(EN, EN_CLI);
 
 // ---------- 英文词典（动态：键中 ◇ = 插值占位，编译为 ^…(.+?)…$ 锚定正则） ----------
 const EN_DYNAMIC = {
+  // BUG-20261129-008：重新复验确认框里带提交号的两行
+  '原合回提交：◇': 'Merged commit: $1',
+  '本次验证的提交：◇': 'Commit to verify: $1',
   '当前显示工作区里的在途内容，尚未合回 ◇': 'Showing in-progress content from the workspace; not merged into $1 yet',
   '查看该条目独立工作区里的在途内容，尚未合回 ◇': "View the in-progress content of this item's separate workspace; not merged into $1 yet",
   // REQ-20261107-001 测试用例引用块：服务端错误插值 / 运行退出结果插值

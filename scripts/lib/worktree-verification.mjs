@@ -131,9 +131,11 @@ export function i_hasCloseoutLint(root) {
 }
 
 // 内部：运行合回前的项目 lint，以及各指定文件里已登记的关联用例。
-export function i_runCloseoutChecks(logDir, step, root, revision, cases) {
+// withLint：合回后复验默认不跑 lint；人工选定当前 dev 版本重新复验时传 true，与关联用例一起重跑
+//（BUG-20261129-008）。
+export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withLint = false } = {}) {
   const results = [];
-  if (step === '合回前验证' && i_hasCloseoutLint(root)) {
+  if ((step === '合回前验证' || withLint) && i_hasCloseoutLint(root)) {
     const lint = i_closeoutCommand(logDir, step, root, revision, 'npm', ['run', 'lint']);
     results.push(lint);
     if (lint.exitCode !== 0) return results;
