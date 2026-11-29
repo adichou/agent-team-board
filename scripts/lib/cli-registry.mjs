@@ -107,7 +107,7 @@ const f_CLI_GROUPS = [
         name: 'report',
         desc: '写 test-report.md 并标记待人工确认完成（开发收口，提交由系统自动完成）',
         args: [{ label: 'ID', required: true, placeholder: 'REQ-20260920-004' }],
-        options: '--coverage N · --framework 名称 · --summary 摘要 · --by 会话 · --run RUN-ID',
+        options: '--framework 名称 · --summary 摘要 · --by 会话 · --run RUN-ID',
         agentOnly: true, // REQ-20260922-001：Agent 常规状态操作（根 AGENTS.md），看板隐藏
       },
       {

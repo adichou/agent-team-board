@@ -66,7 +66,7 @@ function f_buildWorkerPrompt({ itemId, title, projectRoot, atbCliPath, runId, wo
     '   禁止复制开源库源码进项目仓库；仅用开源友好许可（MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC /',
     '   0BSD / Unlicense），GPL / LGPL / AGPL / SSPL 及 License 不明禁止引入；引入开源库须在条目目录维护',
     '   licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），未使用开源库不创建该文件；自研须写三选一理由。',
-    `4. 上报：node ${JSON.stringify(atbCliPath)} report ${itemId} --coverage <0-100> --framework <框架> --summary "<要点>" --by ${itemId} --run ${runId}`,
+    `4. 上报：node ${JSON.stringify(atbCliPath)} report ${itemId} --framework <框架> --summary "<要点>" --by ${itemId} --run ${runId}`,
     '',
     '完成后输出简短总结并结束本轮；不要继续处理其他条目，不要派发子任务。',
   ].join('\n');
@@ -78,7 +78,7 @@ function f_buildResumePrompt({ itemId, atbCliPath, runId, missing, projectRoot =
     `继续条目 ${itemId} 的执行（执行编号 ${runId}，本项此前一轮已结束但未完成上报）。`,
     ...(worktreePath ? [`条目工作区：${worktreePath}（codex 的工作目录已指定到该工作区，请勿切换目录；本单改动一律写在工作区里）。`] : []),
     `缺失证据：${missing || '未收到有效 test-report 上报'}`,
-    `若实施已完毕：node ${JSON.stringify(atbCliPath)} report ${itemId} --coverage <0-100> --framework <框架> --summary "<要点>" --by ${itemId} --run ${runId}`,
+    `若实施已完毕：node ${JSON.stringify(atbCliPath)} report ${itemId} --framework <框架> --summary "<要点>" --by ${itemId} --run ${runId}`,
     '若未完毕：继续按条目文档 TDD 实施后上报。',
     '只处理这一个条目；不要引入其他条目的历史；完成后结束本轮。',
   ].join('\n');

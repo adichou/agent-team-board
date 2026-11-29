@@ -86,7 +86,7 @@ const USAGE = `atb —— 智能体团队看板 CLI
   atb delete <ID>                              删除待接受条目（目录整体移除，不可恢复；一并清理关联工作区及专属且已提交的测试文件）
   atb status <ID> <状态> [--force]            变更状态；accepted/planned/done 仅限人工在终端执行；
                                                --force 越过待人工决策未答项的确认完成拦截（显式二次确认后）
-  atb report <ID> [--coverage N] [--framework 名称] [--summary 文本] [--by 会话] [--run RUN-ID]
+  atb report <ID> [--framework 名称] [--summary 文本] [--by 会话] [--run RUN-ID]
                                                写 test-report.md，标记待人工确认完成（--run 关联批量执行）
   atb worktree-cleanup <ID> [--at-current]  重试已合回条目的工作区清理；--at-current 在包含原合回提交的当前 dev 上重新复验
   atb return-analysis <ID> --reason 短句 [--by 会话]
@@ -540,8 +540,9 @@ async function f_main() {
 
   if (cmd === 'report') {
     const dataDir = i_requireDataDir(cwd);
+    // BUG-20261129-006：--coverage 不再有意义——旧版本 atb 仍会传，为兼容保留解析（任意值都忽略、不报错）。
     const { pos, opts } = f_parseOpts(rest, new Set(['coverage', 'framework', 'summary', 'by', 'run']));
-    if (!pos[0]) f_die('用法：atb report <ID> [--coverage N] [--framework 名称] [--summary 文本] [--by 会话] [--run RUN-ID] [--dry-run]');
+    if (!pos[0]) f_die('用法：atb report <ID> [--framework 名称] [--summary 文本] [--by 会话] [--run RUN-ID] [--dry-run]');
     // REQ-20261125-001：已确认用例保护（写报告、改状态之前）——修改、改名或删除认领时已确认
     // 的测试用例会拦下上报，逐条列出并给出恢复重报 / 交回分析两条出路；没有可用对照版本时不
     // 拦截，注明「未校验用例是否被改动」。检查先于用例登记检查执行：整文件删除的现场不能进入
@@ -566,15 +567,13 @@ async function f_main() {
     if (registration.kind === 'unverified') console.log(registration.lines[0]);
     else if (registration.kind === 'pass') console.log(`✓ ${registration.lines[0]}`);
     const st = i_report(dataDir, pos[0], {
-      coverage: opts.coverage,
       framework: opts.framework || '',
       summary: opts.summary || '',
       by: opts.by || undefined,
       run: opts.run ? { runId: opts.run } : null,
     });
-    const cov = st.lastReport?.coverage;
     console.log(`✓ 已写入测试报告：${i_resolveItemDir(dataDir, st.id).dir}/test-report.md`);
-    console.log(`  ${st.id} 标记为「待人工确认完成」${cov != null ? `（覆盖率 ${cov}%）` : ''}${opts.run ? ` · 关联运行 ${opts.run}` : ''}`);
+    console.log(`  ${st.id} 标记为「待人工确认完成」${opts.run ? ` · 关联运行 ${opts.run}` : ''}`);
     // BUG-20260915-007：无 run 的手动上报在 report 成功后走系统收口提交——与批量 run
     // receipt 同口径（认领时快照归因、doc/test/业务分组、消息带单号、只 commit 不 push、
     // 失败/归属不明挂起待人工确认）；上报本身不受收口结果影响，条目已进入待测试。
@@ -731,7 +730,7 @@ async function f_main() {
     if (st.agentCompletedAt) console.log(`  ⚑ Agent 已完成（${st.agentCompletedAt}），等待人工确认`);
     if (st.lastReport) {
       const r = st.lastReport;
-      console.log(`  最近报告：${r.at}${r.coverage != null ? ` · 覆盖率 ${r.coverage}%` : ''}${r.framework ? ` · ${r.framework}` : ''}`);
+      console.log(`  最近报告：${r.at}${r.framework ? ` · ${r.framework}` : ''}`);
     }
     if (st.type === 'requirement') {
       console.log(`  Bug：${st.bugCount}（未完成 ${st.openBugCount}）${(st.bugs || []).map((b) => b.id).join(' ')}`);

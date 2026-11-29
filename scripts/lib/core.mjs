@@ -1115,7 +1115,10 @@ export function i_returnItemToAnalysis(dataDir, id, { by = null, reason = '' } =
   return st;
 }
 
-export function i_report(dataDir, id, { coverage = null, framework = '', summary = '', by, run = null } = {}) {
+// BUG-20261129-006：上报不再记入 Agent 自报的覆盖率——系统不测量、不核对，自报数字（常见的是
+// 未测量时顺手填的 0）会被当成实测值展示。覆盖率只认「代码检视」页实际跑出来的报告；
+// lastReport.coverage 固定写 null（保留键，旧读取方按 null 判断）。
+export function i_report(dataDir, id, { framework = '', summary = '', by, run = null } = {}) {
   const { dir } = i_resolveItemDir(dataDir, id);
   const st = i_readStatus(dir);
   if (st.status !== 'in-progress') {
@@ -1126,16 +1129,11 @@ export function i_report(dataDir, id, { coverage = null, framework = '', summary
   // 不带 run 的旧调用保持兼容（runId 为 null）。
   const runId = run && run.runId ? String(run.runId) : null;
   const now = new Date().toISOString();
-  const cov = coverage == null || coverage === '' ? null : Number(coverage);
-  if (cov != null && (!Number.isFinite(cov) || cov < 0 || cov > 100)) {
-    throw new i_AtbError('覆盖率必须是 0-100 的数字');
-  }
   const md = `# 测试报告 — ${id} ${st.title}
 
 - 时间：${now}
 - 执行者：${by}
 - 测试框架：${framework || '未填写'}
-- 覆盖率：${cov == null ? '未统计' : `${cov}%`}
 
 ## 总结
 
@@ -1143,9 +1141,9 @@ ${summary || '（未填写）'}
 
 ## 明细
 
-（过程证据口径：「npm test」全量退出码 0 即为本单证据；覆盖率统一以「npm run test:coverage」
-（node --test --experimental-test-coverage）内置报告为准，仅作报告不设套件内自证门槛；
-过程输出仅留存本地临时目录调试）
+（过程证据口径：「npm test」全量退出码 0 即为本单证据；覆盖率不在此自报，统一以
+「npm run test:coverage」（node --test --experimental-test-coverage）内置报告与
+「代码检视」页的实测报告为准，仅作报告不设套件内自证门槛；过程输出仅留存本地临时目录调试）
 `;
   // REQ-20261125-005：工作区条目的上报先同步目标分支（SPEC-07）——同步冲突在此抛出，上报
   // 整体不生效（不写报告、不改状态、认领锁原样保留）；报告写进工作区里的条目目录，
@@ -1169,10 +1167,10 @@ ${summary || '（未填写）'}
   } else {
     fs.writeFileSync(path.join(dir, 'test-report.md'), md);
   }
-  st.lastReport = { at: now, coverage: cov, framework: framework || '', summary: summary || '', runId };
+  st.lastReport = { at: now, coverage: null, framework: framework || '', summary: summary || '', runId };
   st.agentCompletedAt = now;
   st.updatedAt = now;
-  f_pushHistory(st, st.status, st.status, by, `上报测试报告${cov != null ? `（覆盖率 ${cov}%）` : ''}，待人工确认完成`);
+  f_pushHistory(st, st.status, st.status, by, `上报测试报告，待人工确认完成`);
   i_writeStatus(dir, st);
   // 上报即停止开发：释放认领锁（BUG-20260903-002）。条目仍为 in-progress（待人工确认），
   // 原认领者可随时 claim 续认补锁继续开发；guard 的「有锁=在开发中」放行条件因此重新收紧。

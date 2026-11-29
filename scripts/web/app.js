@@ -2597,14 +2597,14 @@ function f_renderDrawer() {
         ${wtInfoPath && !wtPathAtTop ? `<div><label>工作区</label><div class="wt-path-row"><span class="wt-path mono" data-wt-path title="${f_esc(wtInfoPath)}">${f_esc(wtInfoPath)}</span>${f_wtCopyButtonHtml('info')}</div></div>` : ''}
         <div><label>创建</label><span>${f_fmtTime(it.createdAt)}</span></div>
         <div><label>更新</label><span>${f_fmtTime(it.updatedAt)}</span></div>
-        ${it.lastReport ? `<div><label>最近报告</label><span>${f_fmtTime(it.lastReport.at)}${it.lastReport.coverage != null ? ` · ${it.lastReport.coverage}%` : ''}</span></div>` : ''}
+        ${it.lastReport ? `<div><label>最近报告</label><span>${f_fmtTime(it.lastReport.at)}${it.lastReport.framework ? ` · ${it.lastReport.framework}` : ''}</span></div>` : ''}
         ${im.done || (im.developing && it.agentCompletedAt) // REQ-20260911-009：待测试条目同样展示提交状态
           ? `<div class="commit-status-cell-wide"><label>提交状态</label><span class="commit-status-cell">${f_commitBadgeHtml(it)}${f_commitStatusDetailHtml(it)}</span></div>` : ''}
         ${(im.isRequirement || it.analysisTestResult) // REQ-20261124-007：网格底部只读整行——需求恒显（无记录为空态），Bug 仅在有记录时显示
           ? `<div class="analysis-test-row"><label>AI 开发前的用例执行情况</label><span class="analysis-test-value${it.analysisTestResult ? '' : ' muted'}">${f_analysisTestResultHtml(it.analysisTestResult)}</span></div>` : ''}
       </section>
       ${it.agentCompletedAt && !im.done // REQ-20260907-005：已完成界面去掉上报待确认提示
-        ? `<div class="notice ok">⚑ Agent 已上报完成${it.lastReport && it.lastReport.coverage != null ? `（覆盖率 ${it.lastReport.coverage}%）` : ''}，请人工测试。</div>`
+        ? `<div class="notice ok">⚑ Agent 已上报完成，请人工测试。</div>`
         : ''}
       ${f_drawerActionsNoticeHtml(it)}
       <div class="drawer-actions">

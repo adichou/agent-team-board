@@ -449,6 +449,7 @@ const EN = {
   '关闭': 'Close',
   '搜需求 / Bug / 文档…': 'Search reqs / bugs / docs…',
   'Agent 已上报完成，等待人工测试': 'Agent reported; awaiting manual testing',
+  '⚑ Agent 已上报完成，请人工测试。': '⚑ Agent reported completion; please test manually.', // BUG-20261129-006：通知不再带自报覆盖率
   'Agent 开发中（未上报）': 'Agent in progress (not reported)',
   'Bug 单暂不支持关联讨论；如需讨论请到「讨论」模块发起。': 'Bugs do not support linked discussions yet; start one in the Discussions module.',
   'CLI 入口': 'CLI entry',
@@ -1851,8 +1852,8 @@ const EN_CLI = {
   '--by 会话标识': '--by session id',
   '--by 会话': '--by session',
   '--desc 描述': '--desc description',
+  '--framework 名称 · --summary 摘要 · --by 会话 · --run RUN-ID': '--framework name · --summary summary · --by session · --run RUN-ID',
   '--force 越过未答项的确认完成拦截': '--force bypasses the completion guard for unanswered items',
-  '--coverage N · --framework 名称 · --summary 摘要 · --by 会话 · --run RUN-ID': '--coverage N · --framework name · --summary summary · --by session · --run RUN-ID',
   '--dry-run 预览不删除': '--dry-run preview without deleting',
   '--batch ID · --by 会话': '--batch ID · --by session',
   '--off 恢复 · --batch ID': '--off resume · --batch ID',
@@ -2369,7 +2370,6 @@ const EN_DYNAMIC = {
   '◇已排入开发计划，开发启动后最旧优先自动处理；未进入开发中前可「移出计划」退回已接受。': '$1 is planned; development processes the oldest first automatically. Before it starts, "Remove from plan" reverts it to accepted.',
   '◇详情打开中（右侧抽屉正展示此条目）': '$1 detail open (this item is shown in the right drawer)',
   '◇（续跑/重试计入）': '$1 (resumes/retries included)',
-  '⚑ Agent 已上报完成◇，请人工测试。': '⚑ Agent reported completion$1; please test manually.',
   '⚠ 图片加载失败：◇（超过 8MB 或读取异常）': '⚠ Image failed to load: $1 (over 8MB or read error)',
   '⚠ 文件横幅初始化失败：◇': '⚠ File banner failed to initialize: $1',
   // BUG-20260912-004：泛化兜底词条 '✓ ◇ 已◇' 移除——其英文模板 '✓ $1 $2' 无 ASCII 锚点，
@@ -2571,7 +2571,6 @@ const EN_DYNAMIC = {
   '（仅列前 ◇ 项，共 ◇ 项）': '(top $1 of $2 shown)',
   '（另 ◇ 条已进入开发中，不能移出计划）': '(another $1 item(s) already in development and cannot be unplanned)',
   '（目录位于 git 仓库内，数据写入仓库根；输入：◇）': '(directory is inside a git repo; data goes to the repo root; input: $1)',
-  '（覆盖率 ◇%）': '(coverage $1%)',
   '（默认 ◇）': '(default $1)',
   '◇ · 双击查看大图': '$1 · double-click to enlarge',
   '◇下的条目': 'Items under $1',

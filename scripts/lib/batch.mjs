@@ -973,7 +973,7 @@ export function i_continueRun(dataDir, runId, { projectRoot = null, atbPath = AT
     '2. 以原认领身份幂等续认（同 owner 放行补锁，不改动业务状态）：',
     `   node ${atbPath} claim ${run.itemId} --by ${run.owner}`,
     '3. 按单项 /dev 流程继续实施：读条目 README.md 与 design.md → TDD（测试先红后绿，npm test 全量通过）→ 收口上报（report 不带 --run，由系统按认领快照自动收口提交）：',
-    `   node ${atbPath} report ${run.itemId} --coverage <N> --framework <框架> --summary "<要点>" --by ${run.owner}`,
+    `   node ${atbPath} report ${run.itemId} --framework <框架> --summary "<要点>" --by ${run.owner}`,
     '',
     '红线（必须遵守）：',
     '- 不走普通新批次入队（不 batch next / batch create）；',

@@ -19,7 +19,7 @@
 4. **TDD 实施**：test-cases.md 补用例跑红 → 实现 → 跑绿 → 重构。新问题按 /bug 登记（不填引入来源）。
    修 Bug 必须归因引入来源（REQ-/BUG- 编号经 `atb list` 核验，或写「未定位（排查过程）」）。
 5. **上报**：
-   - 成功：`$ATB report <itemId> --coverage <N> --framework <框架> --summary "<要点>" --by <同上> --run <runId>`，
+   - 成功：`$ATB report <itemId> --framework <框架> --summary "<要点>" --by <同上> --run <runId>`，
      然后 `$ATB run receipt <runId> --result reported --report-ref test-report.md`。
    - 阻塞（依赖/信息缺失，可继续其他项）：`$ATB run receipt <runId> --result blocked --reason "<短句>"`。
    - 交回分析（REQ-20261125-005，怀疑已确认的用例本身写错）：`$ATB run receipt <runId> --result returned --reason "<怀疑哪个用例、为什么，≤200 字>"`。
