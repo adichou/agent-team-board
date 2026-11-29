@@ -27,6 +27,8 @@ import { i_runDevChanges } from './case-dev-changes.mjs';
 import {
   i_closeoutCases,
   i_closeoutCommand,
+  i_deletedCaseFiles,
+  i_deletedCaseFilesReason,
   i_closeoutFailure,
   i_hasCloseoutLint,
   i_runCloseoutChecks,
@@ -694,6 +696,11 @@ function f_verifyMergedWorktree(dataDir, root, rec) {
     if (error) failure = `已合回，依赖安装失败：${error}`;
   }
   if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck))) {
+    // 与合回前共用同一判定和指引（BUG-20261129-003）：代码已合回，只是登记的文件在 dev 上已被删除。
+    const deleted = i_deletedCaseFiles(checkout, itemDir, mergedTip);
+    if (deleted.length) failure = `已合回，${i_deletedCaseFilesReason(rec.itemId, target, deleted, REASON_MAX_CHARS - '已合回，'.length)}`;
+  }
+  if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck))) {
     const cases = i_closeoutCases(checkout, itemDir);
     const recheck = i_runCloseoutChecks(logDir, '合回后复验', checkout, mergedTip, cases);
     if (!f_onMergedRevision(checkout, { ...rec.cleanup, itemId: rec.itemId })) throw new Error('复验期间主工作区提交已变化');
@@ -883,6 +890,9 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
       rec.state = 'merge-failed';
       rec.reason = f_clip(reason, REASON_MAX_CHARS);
       delete rec.syncConflicts;
+      // 完整原因随记录保存，供看板和人工核对（短原因只有 200 字）。
+      if (errorFull) rec.errorFull = String(errorFull);
+      else delete rec.errorFull;
       f_saveWorktree(dataDir, rec);
     }
     return { status: 'failed', commits: [], reason, ...(errorFull ? { errorFull } : {}), conflictFiles, worktreeState: 'merge-failed' };
@@ -929,6 +939,12 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
       }
       if (f_gitRaw(rec.path, ['merge-base', '--is-ancestor', targetTip, 'HEAD']).status !== 0) {
         return f_fail(`目标分支 ${target} 未同步，无法安全合回；请重新上报`);
+      }
+      // 登记文件是被 dev 上别的提交删除时，本单无从修复：不合回，点名文件、方法与删除提交，
+      // 指引交回分析修订登记（BUG-20261129-003）。其他缺失仍走下方 i_closeoutCases 的原有报错。
+      const deleted = i_deletedCaseFiles(rec.path, itemDir, targetTip);
+      if (deleted.length) {
+        return f_fail(i_deletedCaseFilesReason(itemId, target, deleted, REASON_MAX_CHARS), i_deletedCaseFilesReason(itemId, target, deleted));
       }
       const cases = i_closeoutCases(rec.path, itemDir);
       verification = null;

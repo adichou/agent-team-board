@@ -5,19 +5,24 @@ import path from 'node:path';
 import { i_resolveCaseRef } from './case-source.mjs';
 import { i_writeJsonAtomic } from './core-base.mjs';
 
+const GIT_TIMEOUT_MS = 60_000;
 const REPORT = 'test-report.md';
 const BEFORE = '## 合回前验证';
 const AFTER = '## 合回后复验';
 const REPORT_START = '<!-- atb-closeout-verification -->';
 
+// 私有：读出条目用例文档里按登记顺序排列的引用块（path、method）。
+function f_caseRefs(itemDir) {
+  const filename = ['test-cases.md', 'testcase.md'].map(name => path.join(itemDir, name)).find(file => fs.existsSync(file));
+  if (!filename) return [];
+  const text = fs.readFileSync(filename, 'utf8');
+  return [...text.matchAll(/```code-ref-js[ \t]*\r?\n([\s\S]*?)```/g)].map(([, json]) => JSON.parse(json));
+}
+
 // 内部：收集已登记的可运行用例，同一个文件内按实际用例名筛选。
 export function i_closeoutCases(root, itemDir) {
-  const filename = ['test-cases.md', 'testcase.md'].map(name => path.join(itemDir, name)).find(file => fs.existsSync(file));
   const files = new Map();
-  if (!filename) return files;
-  const text = fs.readFileSync(filename, 'utf8');
-  for (const [, json] of text.matchAll(/```code-ref-js[ \t]*\r?\n([\s\S]*?)```/g)) {
-    const ref = JSON.parse(json);
+  for (const ref of f_caseRefs(itemDir)) {
     const result = i_resolveCaseRef({ root, path: ref.path, method: ref.method, lang: 'js' });
     if (!result.ok || !result.runnable || !result.caseName) {
       throw new Error(`无法运行关联用例 ${ref.path} / ${ref.method}：${result.error || '不是具名 Node 测试'}`);
@@ -28,6 +33,73 @@ export function i_closeoutCases(root, itemDir) {
     files.get(ref.path).add(result.caseName);
   }
   return files;
+}
+
+// 私有：只读 Git 查询（不抢锁），返回退出码与输出。
+function f_gitQuery(root, args) {
+  const result = child.spawnSync('git', ['--no-optional-locks', ...args], { cwd: root, encoding: 'utf8', timeout: GIT_TIMEOUT_MS });
+  return { status: result.status, stdout: String(result.stdout || ''), error: String(result.stderr || result.error?.message || '').trim() };
+}
+
+// 私有：某个提交里有没有这个文件（内容不读出，只看查得到查不到）。
+function f_fileAt(root, rev, rel) {
+  return f_gitQuery(root, ['show', `${rev}:${rel}`]).status === 0;
+}
+
+// 私有：目标分支历史里每笔提交改过的路径，新到旧。合并提交不列路径（与 git log 默认一致）。
+function f_changedPathsByCommit(root, targetTip) {
+  const log = f_gitQuery(root, ['log', '--format=%H', '--name-only', '--no-renames', targetTip]);
+  if (log.status !== 0) throw new Error(`读不到目标分支的提交历史：${log.error}`);
+  const records = [];
+  for (const line of log.stdout.split('\n')) {
+    if (!line.trim()) continue;
+    if (/^[0-9a-f]{40}$/.test(line)) records.push({ commit: line, paths: [] });
+    else if (records.length) records.at(-1).paths.push(line);
+  }
+  return records;
+}
+
+// 内部：合回前与合回后复验共用的判定（BUG-20261129-003）——登记用例所在文件在工作区里找不到、
+// 目标分支最新提交上也没有，并且目标分支历史里有一笔提交删掉了它，才算「被目标分支删除」，
+// 按登记顺序列出每条的文件、方法和删除提交。文件还在目标分支上（本单自己删的）、路径写错、
+// 方法改名都不在这里，照旧走原有报错。只有文件确实缺失时才查 Git 历史。
+export function i_deletedCaseFiles(root, itemDir, targetTip) {
+  const refs = f_caseRefs(itemDir);
+  const missing = refs.filter(ref => !fs.existsSync(path.join(root, ref.path)));
+  if (!missing.length) return [];
+  const candidates = missing.filter(ref => !f_fileAt(root, targetTip, ref.path));
+  if (!candidates.length) return [];
+  const history = f_changedPathsByCommit(root, targetTip);
+  const deleted = new Map();
+  for (const ref of candidates) {
+    const record = history.find(({ commit, paths }) => paths.includes(ref.path) && !f_fileAt(root, commit, ref.path) && f_fileAt(root, `${commit}^`, ref.path));
+    if (record) deleted.set(ref.path, record.commit);
+  }
+  return refs.filter(ref => deleted.has(ref.path)).map(ref => ({ path: ref.path, method: ref.method, commit: deleted.get(ref.path) }));
+}
+
+// 内部：上面判定命中时的原因文案。不限长度时逐条列全；给了上限时先保证指引放得下，
+// 列得下的逐条列出，其余写明「另 N 条」。
+export function i_deletedCaseFilesReason(itemId, target, deleted, limit = Infinity) {
+  const head = `登记用例所在文件已被 ${target} 删除，未合回：`;
+  const guide = `请执行 atb return-analysis ${itemId} 修订用例登记`;
+  const line = ({ path: rel, method, commit }) => `${rel} / ${method}（提交 ${commit.slice(0, 7)}）`;
+  if (limit === Infinity) return head + deleted.map(line).join('；') + `。${guide}`;
+  const budget = limit;
+  const fits = text => [...text].length <= budget;
+  const listed = [];
+  let rest = deleted;
+  while (rest.length && fits(head + [...listed, line(rest[0])].join('；') + (rest.length > 1 ? `；另 ${rest.length - 1} 条` : '') + `；${guide}`)) {
+    listed.push(line(rest[0]));
+    rest = rest.slice(1);
+  }
+  const extra = rest.length - (listed.length ? 0 : 1);
+  let first = '';
+  if (!listed.length && rest.length) {
+    const room = budget - [...head + `…${extra > 0 ? `；另 ${extra} 条` : ''}；${guide}`].length - 1;
+    first = [...line(rest[0])].slice(0, Math.max(0, room)).join('') + '…';
+  }
+  return head + [...listed, first].filter(Boolean).join('；') + (extra > 0 ? `；另 ${extra} 条` : '') + `；${guide}`;
 }
 
 // 内部：执行外部命令并记录退出码、目录、输出和被验证的提交。
