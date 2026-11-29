@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>BUG-20261129-007 演示：确认一条待提交后横幅是否更新</title>
+<style>
+  :root { color-scheme: light; --bg:#f5f6f8; --card:#fff; --line:#d9dce1; --text:#1f2329; --muted:#646a73; --warn-bg:#fff7e6; --warn-bd:#ffd591; --warn-t:#ad6800; --ok:#389e0d; --bad:#cf1322; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px; font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; color:var(--text); background:var(--bg); }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .lead { color:var(--muted); margin:0 0 16px; }
+  .bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+  .bar label { display:inline-flex; gap:4px; align-items:center; }
+  button { font:inherit; padding:5px 12px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; }
+  button.primary { background:#1677ff; color:#fff; border-color:#1677ff; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 16px; max-width:860px; }
+  .panel h2 { font-size:15px; margin:0 0 8px; }
+  .notice.warn { margin-bottom:10px; padding:6px 10px; background:var(--warn-bg); border:1px solid var(--warn-bd); color:var(--warn-t); border-radius:6px; }
+  .cid { font-family:ui-monospace,Menlo,monospace; text-decoration:underline dotted; cursor:pointer; }
+  .cards { display:flex; gap:10px; flex-wrap:wrap; margin-top:8px; }
+  .card { border:1px solid var(--line); border-radius:6px; padding:8px 10px; min-width:240px; }
+  .card.waiting { border-color:var(--warn-bd); background:var(--warn-bg); }
+  .card.resolved { opacity:.6; }
+  .tag { font-size:12px; padding:0 6px; border-radius:4px; border:1px solid var(--line); color:var(--muted); }
+  .tag.waiting { color:var(--warn-t); border-color:var(--warn-bd); }
+  .tag.resolved { color:var(--ok); border-color:#b7eb8f; }
+  .ledger { margin-top:12px; font-size:13px; color:var(--muted); font-family:ui-monospace,Menlo,monospace; white-space:pre-wrap; }
+  .verdict { margin-top:12px; font-weight:600; }
+  .verdict.ok { color:var(--ok); } .verdict.bad { color:var(--bad); }
+  dialog { border:0; border-radius:10px; padding:18px; width:420px; box-shadow:0 8px 30px rgba(0,0,0,.18); }
+  dialog::backdrop { background:rgba(0,0,0,.35); }
+  dialog h3 { margin:0 0 8px; font-size:16px; }
+  dialog p { margin:0 0 12px; color:var(--muted); }
+  .actions { display:flex; gap:8px; justify-content:flex-end; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<h1>BUG-20261129-007 演示：确认一条待提交后横幅是否更新</h1>
+<p class="lead">两条条目 A、B 都在等人工确认提交。先确认 A，看顶部横幅的数量和编号有没有跟着变。切换「修复前 / 修复后」对照差异。</p>
+
+<div class="bar">
+  <label><input type="radio" name="mode" value="before" checked> 修复前</label>
+  <label><input type="radio" name="mode" value="after"> 修复后</label>
+  <button id="reset">重置演示</button>
+</div>
+
+<div class="panel">
+  <h2>开发面板（概况区）</h2>
+  <div id="banner"></div>
+  <div id="cards" class="cards"></div>
+  <div id="ledger" class="ledger"></div>
+  <div id="verdict" class="verdict"></div>
+</div>
+
+<dialog id="dlg">
+  <h3 id="dlgTitle"></h3>
+  <p>该条目自动提交不完整：存在归属不明或暂扣待人工路径。确认后继续收口。</p>
+  <div class="actions">
+    <button id="cancel">取消</button>
+    <button id="confirm" class="primary">确认并继续</button>
+  </div>
+</dialog>
+
+<script>
+  const A = 'REQ-20261008-001', B = 'REQ-20261008-002';
+  const $ = (id) => document.getElementById(id);
+  const banner = $('banner'), cards = $('cards'), ledger = $('ledger'), verdict = $('verdict'), dlg = $('dlg');
+  let mode = 'before', items, pendingId, bannerShown;
+
+  function reset() {
+    items = [{ id: A, title: '第一条待确认补交需求', state: 'waiting' }, { id: B, title: '第二条待确认补交需求', state: 'waiting' }];
+    bannerShown = bannerHtml();
+    render();
+  }
+
+  // 修复后：横幅直接按确认账本画。数量 = 仍在等待的条目数，编号 = 仍在等待的条目。
+  function bannerHtml() {
+    const waiting = items.filter((c) => c.state === 'waiting');
+    if (!waiting.length) return '';
+    const ids = waiting.map((c) => `<span class="cid" data-goto-item="${c.id}" role="button">${c.id}</span>`).join('、');
+    return `<div class="notice warn confirm-queue-banner">开发队列：${waiting.length} 项待确认提交，后续条目继续派发 · ${ids} · （自动提交不完整：存在归属不明或暂扣待人工路径）</div>`;
+  }
+
+  // 修复前：面板只在「批次数据签名」变化时重画；人工确认只改确认账本，签名不变，横幅保持旧画面。
+  // 演示用「全部处理完」代表批次数据变化（派发结论改变）这一刻。
+  function refreshPanel() {
+    const batchSig = items.filter((c) => c.state === 'waiting').length === 0 ? 'all-done' : 'has-waiting';
+    if (mode === 'after' || batchSig !== refreshPanel.sig) {
+      refreshPanel.sig = batchSig;
+      bannerShown = bannerHtml();
+    }
+  }
+
+  function render() {
+    banner.innerHTML = bannerShown;
+    cards.innerHTML = items.map((c) => `
+      <div class="card ${c.state}">
+        <div><strong>${c.id}</strong> <span class="tag ${c.state}">${c.state === 'waiting' ? '待确认' : '已确认'}</span></div>
+        <div>${c.title}</div>
+        ${c.state === 'waiting' ? `<button data-confirm-panel="${c.id}">查看并确认</button>` : ''}
+      </div>`).join('');
+    ledger.textContent = `确认账本：\n  ${A}: ${items[0].state}\n  ${B}: ${items[1].state}\n批次账本：running（未暂停）`;
+    const waiting = items.filter((c) => c.state === 'waiting').map((c) => c.id);
+    const shown = [...banner.querySelectorAll('[data-goto-item]')].map((n) => n.dataset.gotoItem);
+    let text, ok;
+    if (!items.some((c) => c.state === 'resolved')) { text = '初始状态：横幅显示 2 项及 A、B。请先确认 A。'; ok = true; }
+    else if (waiting.length) {
+      ok = banner.textContent.includes(`${waiting.length} 项待确认提交`) && shown.length === waiting.length && shown.every((id) => waiting.includes(id));
+      text = ok ? '符合预期：横幅已更新为 1 项，只剩 B，并保留「后续条目继续派发」。' : '缺陷现象：A 已确认，但横幅仍显示 2 项并列出 A、B（确认账本是对的，横幅没重画）。';
+    } else {
+      ok = bannerShown === '';
+      text = ok ? '两项都处理完：横幅消失，队列可派发独立条目。' : '两项都处理完，但横幅尚未消失。';
+    }
+    verdict.textContent = text;
+    verdict.className = `verdict ${ok ? 'ok' : 'bad'}`;
+    for (const b of cards.querySelectorAll('[data-confirm-panel]')) b.addEventListener('click', () => open(b.dataset.confirmPanel));
+    for (const n of banner.querySelectorAll('[data-goto-item]')) n.addEventListener('click', () => { verdict.textContent = `跳转到条目 ${n.dataset.gotoItem}（演示不导航）`; verdict.className = 'verdict ok'; });
+  }
+
+  function open(id) { pendingId = id; $('dlgTitle').textContent = `确认并继续 · ${id}`; dlg.showModal(); }
+
+  $('confirm').addEventListener('click', () => {
+    dlg.close();
+    items.find((c) => c.id === pendingId).state = 'resolved';
+    refreshPanel();
+    render();
+  });
+  $('cancel').addEventListener('click', () => dlg.close());
+  for (const r of document.querySelectorAll('input[name=mode]')) r.addEventListener('change', () => { mode = r.value; refreshPanel.sig = undefined; reset(); });
+  $('reset').addEventListener('click', () => { refreshPanel.sig = undefined; reset(); });
+  reset();
+</script>
+</body>
+</html>
