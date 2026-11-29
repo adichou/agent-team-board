@@ -53,8 +53,35 @@ ok 1 - SC-PROJECT-24 提交索引轮询联动与签名剪枝
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-29T15:48:03.769Z · /Users/adichou/Documents/src/agent-team-board · 3c2201655f826309da39199906c1a14784d3bce3 · `node --test --test-name-pattern ^(?:SC-01 待测试档需求卡片不再出现提交号（多条关联提交）|SC-02 已完成档 Bug 卡片不再出现提交号（单条关联提交）|SC-03 外部新增提交并经轮询刷新后卡片仍不出现提交号|SC-04 同屏有关联提交的卡片不留提交标记、无关联提交的卡片仍显示「未提交」|SC-05 提交状态查询失败与恢复后，有关联提交的卡片都不出现提交号)$ scripts/tests/ui/requirements/card-commit-hash-bug-20261129-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 待测试档需求卡片不再出现提交号（多条关联提交）
+ok 2 - SC-02 已完成档 Bug 卡片不再出现提交号（单条关联提交）
+ok 3 - SC-03 外部新增提交并经轮询刷新后卡片仍不出现提交号
+ok 4 - SC-04 同屏有关联提交的卡片不留提交标记、无关联提交的卡片仍显示「未提交」
+ok 5 - SC-05 提交状态查询失败与恢复后，有关联提交的卡片都不出现提交号
+````
+
+- 2026-11-29T15:48:27.134Z · /Users/adichou/Documents/src/agent-team-board · 3c2201655f826309da39199906c1a14784d3bce3 · `node --test --test-name-pattern ^(?:SC-REQ-ASSOC-02 关联 Git 提交号展示及复制)$ scripts/tests/ui/requirements/requirements-associations.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-REQ-ASSOC-02 关联 Git 提交号展示及复制
+````
+
+- 2026-11-29T15:48:28.262Z · /Users/adichou/Documents/src/agent-team-board · 3c2201655f826309da39199906c1a14784d3bce3 · `node --test --test-name-pattern ^(?:SC-BATCH-COMMIT-04 已完成条目关联提交不在卡片直显短号)$ scripts/tests/ui/batch/batch-commit-retire.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BATCH-COMMIT-04 已完成条目关联提交不在卡片直显短号
+````
+
+- 2026-11-29T15:48:29.352Z · /Users/adichou/Documents/src/agent-team-board · 3c2201655f826309da39199906c1a14784d3bce3 · `node --test --test-name-pattern ^(?:SC-PROJECT-24 提交索引轮询联动与签名剪枝)$ scripts/tests/ui/project/project-init.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-PROJECT-24 提交索引轮询联动与签名剪枝
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261129-010/1795967238229-099e7d44`。
