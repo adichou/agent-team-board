@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>批量任务确认区演示</title>
+<style>
+body{font:16px system-ui,sans-serif;margin:2rem;max-width:42rem;color:#222}
+section{border:1px solid #aaa;border-radius:.5rem;padding:1rem;margin-top:1rem}
+label,select{font:inherit} button{font:inherit}
+</style>
+<label>批次状态
+<select id="mode"><option>可继续派发</option><option>仅剩待确认</option><option>人工暂停</option><option>全部处理完</option></select>
+</label>
+<section id="confirm" aria-live="polite"><strong id="heading"></strong><p id="notice"></p></section>
+<p id="complete" hidden>批次已结束</p>
+<script>
+const mode = document.getElementById('mode');
+const confirmArea = document.getElementById('confirm');
+const complete = document.getElementById('complete');
+const messages = ['其他符合条件的条目继续派发。', '等待人工确认后继续处理。', '已人工暂停后续派发。'];
+function render() {
+  const index = mode.selectedIndex;
+  confirmArea.hidden = index === 3;
+  complete.hidden = index !== 3;
+  document.getElementById('heading').textContent = '待人工确认（2）';
+  document.getElementById('notice').textContent = messages[index] || '';
+}
+mode.addEventListener('change', render);
+render();
+</script>
+</html>
