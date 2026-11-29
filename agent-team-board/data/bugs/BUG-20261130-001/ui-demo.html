@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>定时任务页 · 说明文字演示（BUG-20261130-001）</title>
+<style>
+  :root { color-scheme: light; --bg:#f2f5fa; --panel:#fff; --border:#d8e0ed; --text:#202938; --muted:#6b7787; --warn-bg:#fff6e0; --warn-text:#8a5a00; }
+  body { margin:0; font:15px system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; color:var(--text); background:var(--bg); }
+  .wrap { max-width: 860px; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 20px; margin: 0 0 .4rem; }
+  .lead { color: var(--muted); margin: 0 0 1rem; }
+  .bar { display:flex; flex-wrap:wrap; gap:.8rem; align-items:center; background:#fff; border:1px solid var(--border); border-radius:10px; padding:.7rem .9rem; margin-bottom:1rem; }
+  .bar label { display:flex; align-items:center; gap:.35rem; font-size:13px; color:var(--muted); }
+  select, button { font: inherit; font-size: 13px; padding: .3rem .5rem; border:1px solid var(--border); border-radius:6px; background:#fff; color:var(--text); }
+  button[aria-pressed="true"] { background:#2b62d9; color:#fff; border-color:#2b62d9; }
+  .board { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:1.1rem 1.2rem; }
+  .tabs { display:flex; gap:.5rem; border-bottom:1px solid var(--border); margin-bottom:.9rem; }
+  .tab { padding:.35rem .7rem; font-size:13px; color:var(--muted); border:0; background:none; border-bottom:2px solid transparent; }
+  .tab[aria-selected="true"] { color:#2b62d9; border-bottom-color:#2b62d9; }
+  .cron-panel { display:flex; flex-direction:column; gap:10px; min-width:0; }
+  .cron-toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .muted { color:var(--muted); }
+  .small { font-size:12.5px; }
+  .primary { background:#2b62d9; color:#fff; border-color:#2b62d9; }
+  .empty { }
+  .empty-card { border:1px dashed var(--border); border-radius:8px; padding:1.4rem; text-align:center; }
+  .empty-card h3 { margin:0 0 .35rem; font-size:15px; }
+  .empty-card p { margin:0; color:var(--muted); font-size:13px; }
+  code { background:#f3f6fa; padding:.05rem .3rem; border-radius:4px; }
+  .cron-task-list { display:flex; flex-direction:column; gap:8px; }
+  .cron-task { display:flex; align-items:center; gap:10px; padding:10px; border:1px solid var(--border); border-radius:8px; background:#fff; }
+  .cron-task-name { font-weight:600; }
+  .cron-task-cron { font-size:12px; color:var(--muted); }
+  .cron-task-actions { margin-left:auto; display:flex; gap:8px; }
+  .switch { width:34px; height:20px; border-radius:999px; border:1px solid var(--border); background:#c4ccd8; position:relative; cursor:pointer; padding:0; }
+  .switch[aria-checked="true"] { background:#2f9e5b; }
+  .switch::after { content:""; position:absolute; top:2px; left:2px; width:14px; height:14px; border-radius:50%; background:#fff; transition:left .15s; }
+  .switch[aria-checked="false"]::after { left:16px; }
+  .notice { padding:.6rem .8rem; border-radius:8px; font-size:13px; }
+  .warn { background:var(--warn-bg); color:var(--warn-text); border:1px solid #f0d9a0; }
+  footer.note { margin-top:1rem; font-size:13px; color:var(--muted); }
+  .highlight { outline: 2px dashed #e08a00; outline-offset: 4px; border-radius: 4px; }
+  .legend { font-size: 12px; color:#8a5a00; margin:.4rem 0 0; }
+</style>
+<div class="wrap">
+  <h1 id="h1">定时任务页 · 说明文字演示</h1>
+  <p class="lead" id="lead">对照缺陷现象（修复前）与修复后：底部灰色说明和空状态提示是否讲清「先全量测试、再做变异测试」两步。</p>
+  <div class="bar" role="group" aria-label="演示控制">
+    <label><span id="l-ver">版本</span>
+      <select id="ver"><option value="before" id="o-before">修复前（缺陷）</option><option value="after" id="o-after" selected>修复后</option></select></label>
+    <label><span id="l-state">状态</span>
+      <select id="state"><option value="loading" id="s-loading">加载中</option><option value="error" id="s-error">读取失败</option><option value="empty" id="s-empty" selected>没有任务</option><option value="tasks" id="s-tasks">已有任务</option></select></label>
+    <button id="lang" type="button" aria-pressed="false">EN</button>
+    <button id="retry" type="button">模拟恢复（重新读取）</button>
+  </div>
+  <div class="board">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="false" id="t-refine">AI 分析</button>
+      <button class="tab" role="tab" aria-selected="false" id="t-dev">AI 开发</button>
+      <button class="tab" role="tab" aria-selected="true" id="t-cron">定时任务</button>
+    </div>
+    <section class="cron-panel" id="panel" aria-label="定时任务"></section>
+  </div>
+  <p class="legend" id="legend">橙色虚线框标出的就是本单要改的底部说明。</p>
+  <footer class="note" id="foot">说明：加载中和读取失败时沿用产品原有提示，不显示底部说明；点「模拟恢复」从读取失败回到正常显示。</footer>
+</div>
+<script>
+(function () {
+  'use strict';
+
+  var OLD_ZH = '任务类型固定为「跑自动化测试（npm test）」：先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，自动从失败结果里排除；第一版不接受自定义命令。';
+  var OLD_EN = 'The task type is fixed to "run automated tests (npm test)": lint first, then all test files; failed cases are rerun automatically up to twice, rerun passes count as passed, lint failures are not rerun; failures of not-yet-developed items (submitted / accepted / planned) are expected red lights and are excluded automatically; custom commands are not accepted in this version.';
+  var NEW_ZH = '任务类型固定为「跑自动化测试（npm test）」，分两步执行，不接受自定义命令。第一步跑全量测试：先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，自动从失败结果里排除。第二步做变异测试：用昨天 0 点的代码核对昨天合入的测试用例，用例跑绿或没有真正执行就算有问题，自动提 Bug，这次运行记为失败；昨天没有条目提交、或提交没改测试文件时跳过这一步；变异测试没做完时这次运行也不算通过。';
+  var OLD_EMPTY_ZH = '定时任务按 cron 表达式（分 时 日 月 周）到点自动在服务端跑一遍 <code>npm test</code>（先 lint 再全部测试文件），结果在顶栏「全局」面板的「定时测试结果」区查看。点「新建定时任务」创建第一条。';
+  // 修复前：词典里没有这段话的英文，英文界面下它仍是中文（产品现状）
+  var NEW_EMPTY_ZH = '定时任务按 cron 表达式（分 时 日 月 周）到点自动在服务端跑一遍 <code>npm test</code>（先 lint 再全部测试文件），接着做变异测试：用昨天 0 点的代码核对昨天合入的测试用例，用例跑绿的自动提 Bug。结果在顶栏「全局」面板的「定时测试结果」区查看。点「新建定时任务」创建第一条。';
+  var NEW_EMPTY_EN = 'Scheduled tasks run <code>npm test</code> (lint first, then all test files) automatically on the server at the cron schedule (minute hour day month weekday), then run mutation checks: test cases merged yesterday are run against the code as of midnight yesterday, and a case that passes leads to a Bug filed automatically. Results appear under "Scheduled test results" in the Global panel. Click "New scheduled task" to create the first one.';
+  var NEW_EN = 'The task type is fixed to "run automated tests (npm test)" and runs in two steps; custom commands are not accepted. Step 1 runs the full test suite: lint first, then all test files; failed cases are rerun automatically up to twice, rerun passes count as passed, lint failures are not rerun; failures of not-yet-developed items (submitted / accepted / planned) are expected red lights and are excluded automatically. Step 2 runs mutation checks: test cases merged yesterday are run against the code as of midnight yesterday; a case that passes or never really ran is treated as a problem, a Bug is filed automatically and this run counts as failed. This step is skipped when no item commit was made yesterday or those commits changed no test files; when the mutation checks do not finish, the run does not count as passed either.';
+
+  var T = {
+    zh: {
+      h1: '定时任务页 · 说明文字演示', lead: '对照缺陷现象（修复前）与修复后：底部灰色说明和空状态提示是否讲清「先全量测试、再做变异测试」两步。',
+      ver: '版本', state: '状态', before: '修复前（缺陷）', after: '修复后', loading: '加载中', error: '读取失败', empty: '没有任务', tasks: '已有任务',
+      retry: '模拟恢复（重新读取）', refine: 'AI 分析', dev: 'AI 开发', cron: '定时任务', project: '项目',
+      create: '新建定时任务', loadingText: '定时任务加载中…', errorText: '定时任务读取失败：磁盘不可读（随轮询自动重试）',
+      emptyTitle: '还没有定时任务',
+      tasksLabel: '夜间全量测试', cron: '30 2 * * *', on: '已启用', legend: '橙色虚线框标出的就是本单要改的两处文字：底部说明，以及没有任务时卡片里的提示。',
+      foot: '说明：加载中和读取失败时沿用产品原有提示，不显示底部说明；点「模拟恢复」从读取失败回到正常显示。'
+    },
+    en: {
+      h1: 'Scheduled tasks · wording demo', lead: 'Compare the defect (before fix) with the fix: do the grey footer and the empty-state hint explain both steps — full test run, then mutation checks?',
+      ver: 'Version', state: 'State', before: 'Before fix (defect)', after: 'After fix', loading: 'Loading', error: 'Load failed', empty: 'No tasks', tasks: 'Has tasks',
+      retry: 'Simulate recovery (reload)', refine: 'AI analysis', dev: 'AI development', cron: 'Scheduled tasks', project: 'Project',
+      create: 'New scheduled task', loadingText: 'Loading scheduled tasks…', errorText: 'Failed to load scheduled tasks: disk unreadable (retried automatically with polling)',
+      emptyTitle: 'No scheduled tasks yet',
+      tasksLabel: 'Nightly full test run', cron: '30 2 * * *', on: 'Enabled', legend: 'The orange dashed box marks the two texts this bug changes: the footer, and the hint inside the empty-state card.',
+      foot: 'Note: Loading and failure states reuse the existing product messages; the footer is not shown. Click "Simulate recovery" to return from the failure state.'
+    }
+  };
+
+  var ver = document.getElementById('ver');
+  var state = document.getElementById('state');
+  var langBtn = document.getElementById('lang');
+  var retry = document.getElementById('retry');
+  var panel = document.getElementById('panel');
+  var lang = 'zh';
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function head(t) {
+    return '<div class="cron-toolbar"><p class="muted small">' + esc(t.project) + ' /path/to/project</p><button type="button" class="primary">' + esc(t.create) + '</button></div>';
+  }
+
+  function render() {
+    var t = T[lang];
+    var html = head(t);
+    var footer = ver.value === 'before' ? (lang === 'zh' ? OLD_ZH : OLD_EN) : (lang === 'zh' ? NEW_ZH : NEW_EN);
+    if (state.value === 'loading') {
+      html += '<p class="muted small">' + esc(t.loadingText) + '</p>';
+    } else if (state.value === 'error') {
+      html += '<div class="notice warn" role="alert">' + esc(t.errorText) + '</div>';
+    } else if (state.value === 'empty') {
+      // 空状态提示：修复前后的中文原文；修复前 + 英文 = 产品现状（仍是中文）
+      var hint = ver.value === 'before' ? OLD_EMPTY_ZH : (lang === 'zh' ? NEW_EMPTY_ZH : NEW_EMPTY_EN);
+      html += '<div class="empty"><div class="empty-card"><h3>' + esc(t.emptyTitle) + '</h3><p class="highlight">' + hint + '</p></div></div>';
+      html += '<p class="muted small highlight" data-footer="1">' + esc(footer) + '</p>';
+    } else {
+      html += '<div class="cron-task-list"><div class="cron-task"><span class="cron-task-name">' + esc(t.tasksLabel) + '</span><span class="cron-task-cron">' + esc(t.cron) + '</span>' +
+        '<span class="cron-task-actions"><button type="button" class="switch" role="switch" aria-checked="true" aria-label="' + esc(t.on) + '"></button></span></div></div>';
+      html += '<p class="muted small highlight" data-footer="1">' + esc(footer) + '</p>';
+    }
+    panel.innerHTML = html;
+    var sw = panel.querySelector('.switch');
+    if (sw) sw.addEventListener('click', function () { sw.setAttribute('aria-checked', sw.getAttribute('aria-checked') === 'true' ? 'false' : 'true'); });
+  }
+
+  function applyStatic() {
+    var t = T[lang];
+    document.documentElement.setAttribute('lang', lang === 'zh' ? 'zh' : 'en');
+    document.getElementById('h1').textContent = t.h1;
+    document.getElementById('lead').textContent = t.lead;
+    document.getElementById('l-ver').textContent = t.ver;
+    document.getElementById('l-state').textContent = t.state;
+    document.getElementById('o-before').textContent = t.before;
+    document.getElementById('o-after').textContent = t.after;
+    document.getElementById('s-loading').textContent = t.loading;
+    document.getElementById('s-error').textContent = t.error;
+    document.getElementById('s-empty').textContent = t.empty;
+    document.getElementById('s-tasks').textContent = t.tasks;
+    document.getElementById('t-refine').textContent = t.refine;
+    document.getElementById('t-dev').textContent = t.dev;
+    document.getElementById('t-cron').textContent = t.cron;
+    retry.textContent = t.retry;
+    document.getElementById('legend').textContent = t.legend;
+    document.getElementById('foot').textContent = t.foot;
+    langBtn.textContent = lang === 'zh' ? 'EN' : '中';
+    langBtn.setAttribute('aria-pressed', lang === 'en' ? 'true' : 'false');
+  }
+
+  function update() { applyStatic(); render(); }
+
+  ver.addEventListener('change', render);
+  state.addEventListener('change', render);
+  langBtn.addEventListener('click', function () { lang = lang === 'zh' ? 'en' : 'zh'; update(); });
+  retry.addEventListener('click', function () { state.value = 'tasks'; render(); });
+  // 其他两个页签只是占位，点它们回到「定时任务」页签，演示焦点保持在底部说明上
+  [document.getElementById('t-refine'), document.getElementById('t-dev'), document.getElementById('t-cron')].forEach(function (tab) {
+    tab.addEventListener('click', function () { tab.setAttribute('aria-selected', 'true'); });
+  });
+  update();
+})();
+</script>
+</html>
