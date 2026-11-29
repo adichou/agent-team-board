@@ -1813,8 +1813,8 @@ test('SC-POST-REPORT-07 报告提交后提交号未登记时中断，重试仍�
  * 场景：SC-POST-REPORT-08 复验失败待重试时，主工作区出现别人的提交，重试停下交人工处理。
  * 输入：【命令】认领条目、装配关联测试，执行 report（主工作区复验失败）；【Git】重试前别人在看板目录提交一笔无关改动；
  *       随后 atb worktree-cleanup 重试。
- * 预期：重试不把结果归到本次合回：不重跑复验、不新增提交，反馈要求人工处理，现场保留。
- * 单号：BUG-20261128-001。
+ * 预期：重试不把结果归到本次合回：不重跑复验、不新增提交，反馈要求人工处理并指向「在当前 dev 上重新复验」入口，现场保留。
+ * 单号：BUG-20261128-001；BUG-20261129-008 修订拒绝原因的断言（仍保持拒绝，原因改指向恢复入口）。
  */
 test('SC-POST-REPORT-08 复验待重试时主工作区出现别人的提交，重试停下待人工处理', async function testRetryStopsOnForeignCommit(t) {
   // 输入：合回后主工作区复验失败；重试前别人在看板目录提交一笔无关改动。
@@ -1833,7 +1833,9 @@ test('SC-POST-REPORT-08 复验待重试时主工作区出现别人的提交，�
   // 预期：重试不把结果归到本次合回——不重跑复验、不新增提交、提示人工处理，现场保留。
   const retried = await agent.run(['worktree-cleanup', f_ID_A, '--json']);
   assert.notEqual(retried.code, 0, `主工作区有别人的提交时重试不得继续：${retried.out}`);
-  assert.match(retried.out + retried.err, /检出本次合回/, `应提示主工作区已不在本次合回的提交上：${retried.out}${retried.err}`);
+  const text = retried.out + retried.err;
+  assert.match(text, /主工作区已前进/, `应提示主工作区已不在本次合回的提交上：${text}`);
+  assert.ok(text.includes('--at-current'), `应指向在当前 dev 上重新复验的恢复入口：${text}`);
   assert.equal(calls.length, count, '主工作区提交已变化时不得重跑复验');
   assert.deepEqual(f_commitsOf(git, f_ID_A), own, '不得为本次合回新增任何提交');
   assert.equal(typeof (await f_worktreeOf(agent, f_ID_A))?.path, 'string', '现场应保留待人工处理');
