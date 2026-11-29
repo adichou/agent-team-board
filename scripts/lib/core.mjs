@@ -18,7 +18,7 @@ import {
 // REQ-20260914-001 挂起确认账本（执行层索引，不写 status.json）——claim 项目级挂起防呆钩子。
 // confirm-states 自包含（不 import core），此处引用无循环依赖。
 // BUG-20261128-006：退回已计划时作废该条目的「待人工确认提交」记录（作废原语同在 confirm-states）。
-import { i_waitingDevelopConfirm, i_confirmOf, i_closeAnalysisConfirmOnPlan, i_cancelCommitConfirm } from './confirm-states.mjs';
+import { i_confirmOf, i_closeAnalysisConfirmOnPlan, i_cancelCommitConfirm } from './confirm-states.mjs';
 // BUG-20260916-003：确认完成自动关闭该条目名下仍处 blocked 终态的批次 run（留痕不抹除）。
 // 与 git-flow 同款调用期依赖（batch 顶层不取本模块值，本模块仅在 setStatus 内调用），
 // ESM 循环导入可安全加载。
@@ -966,14 +966,14 @@ export function i_claim(dataDir, id, owner) {
       '请在 Status Board「待人工确认」（或 atb hold list）补齐决策并复工后再实施'
     );
   }
-  // REQ-20260914-001 项目级挂起防呆：存在「待人工确认提交」的挂起条目时整个开发队列暂停，
-  // 任何条目的认领（含 /dev loop、手工、其他条目）一律拒绝——不得绕过人工确认放大混合修改；
-  // 确认并继续（核验+补交+测试通过）后自动恢复。
-  const confirmWaiting = i_waitingDevelopConfirm(dataDir);
-  if (confirmWaiting) {
+  // REQ-20260914-001 挂起防呆（REQ-20261129-001 收窄到条目自身）：「待人工确认提交」只挂起该
+  // 条目的收口，不再暂停整个项目——其他条目照常可认领；本条目在确认闭环前不得再次认领
+  //（不绕过人工确认继续往同一现场叠加改动），确认并继续后从收口环节恢复。
+  const confirmWaiting = i_confirmOf(dataDir, id);
+  if (confirmWaiting && confirmWaiting.kind === 'develop' && confirmWaiting.state === 'waiting') {
     throw new i_AtbError(
-      `项目挂起：${confirmWaiting.itemId} 自动提交不完整（${confirmWaiting.reason || '待人工确认提交'}），` +
-      `暂停期间不得认领 ${id}；请到 Status Board 任务页「待人工确认」完成确认后继续`
+      `${id} 待人工确认提交（${confirmWaiting.reason || '自动提交不完整'}），` +
+      `确认完成前不能再次认领 ${id}；请到 Status Board 任务页「待人工确认」核对差异并确认后继续。其他条目不受影响`
     );
   }
   // 条目级冲突先行：异 owner 续认同一条目 → 提示指向条目本身

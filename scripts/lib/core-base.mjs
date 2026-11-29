@@ -160,8 +160,9 @@ export function i_readImplLockIfExists(dataDir) {
 // 失败待核对占用（BUG-20260906-003）：failed 且 safeToContinue=false 的回执不释放项目实施占用，
 // 而是把锁标记为 attention（项目暂停）。所有实施入口（含原锁属主）都不得再开工，
 // 直到人工在批次上恢复（暂停→恢复）后由批次层解除。
-// REQ-20260914-001：attentionKind='confirm' 为自动提交不完整挂起（待人工确认提交），
-// 恢复入口是任务页「待人工确认」的确认并继续（核验+补交通过后自动恢复）。
+// REQ-20260914-001：attentionKind='confirm' 曾用于自动提交不完整挂起（待人工确认提交）。
+// REQ-20261129-001 起挂起不再写这种占用（只挂起该条目的收口，队列继续）；这里保留对升级前
+// 存量占用的识别——人工确认并继续后由 resumeAfterConfirm 解除。
 export function i_implAttentionError(impl) {
   if (impl.attentionKind === 'confirm') {
     return new i_AtbError(

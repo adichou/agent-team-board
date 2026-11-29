@@ -7,11 +7,12 @@
 //
 // 记录两型（kind / blockType）：
 //   develop / commit   —— 自动提交不完整（归属不明 pendingManual、test/业务组暂扣 heldGroups、
-//                         提交失败、无快照无法归因等）：挂起当前条目并暂停开发队列，人工
-//                         「重新核验 / 保持挂起 / 确认并继续」闭环后恢复；
-//   analyze / analysis —— AI 分析遇到必须人工确认的问题（歧义/方案选择/信息缺失）：挂起当前
-//                         条目并暂停分析队列，人工逐项作答（支持草稿）后「确认并继续」把答案
-//                         回传当前条目续跑。
+//                         提交失败、无快照无法归因等）：只挂起当前条目的收口，队列继续派发
+//                         其他条目（REQ-20261129-001），人工「重新核验 / 保持挂起 / 确认并继续」
+//                         闭环后该条目从收口环节继续；
+//   analyze / analysis —— AI 分析遇到必须人工确认的问题（歧义/方案选择/信息缺失）：只挂起当前
+//                         条目，队列继续领取后面的条目（REQ-20261129-001），人工逐项作答
+//                         （支持草稿）后「确认并继续」把答案回传、该条目优先续跑。
 // 状态机：waiting（活动：待人工确认）→ resolved（开发：确认+补交+核验通过闭环）/
 //   confirmed（分析：答案齐备已回传续跑）→ closed-done（分析收尾闭环）；
 //   cancelled 为人工作废。新一轮声明前旧记录整体归档（保留全部历史轮次）。
@@ -125,12 +126,32 @@ function f_waitingConfirms(dataDir, kind = null) {
   return recs;
 }
 
-export function i_waitingDevelopConfirm(dataDir) {
-  return f_waitingConfirms(dataDir, 'develop')[0] || null;
+// 内部：全部「待人工确认提交」记录（waiting，最早声明在前）。REQ-20261129-001 起队列派发
+// 不再被单条挂起拦住：领取时跳过挂着确认记录的条目，只在没有可派发条目时按这份清单如实
+// 提示还剩几项待确认。
+export function i_waitingDevelopConfirms(dataDir) {
+  return f_waitingConfirms(dataDir, 'develop');
 }
 
-export function i_waitingAnalyzeConfirm(dataDir) {
-  return f_waitingConfirms(dataDir, 'analyze')[0] || null;
+// 内部：全部「待人工确认分析」记录（waiting，最早声明在前）——分析队列据此判定哪些条目
+// 在等人（不占并行槽位、不可再领取）以及只剩待确认项时的提示。
+export function i_waitingAnalyzeConfirms(dataDir) {
+  return f_waitingConfirms(dataDir, 'analyze');
+}
+
+// 私有：停止提示里的待确认编号清单——「A、B、C」，超过 20 项时只列前 20 项并加「等」
+//（核对响应有 2 KiB 上限，挂起条目数不设上限，不能让提示把响应撑爆）。
+function f_waitingIdsText(recs) {
+  const shown = recs.slice(0, 20).map((r) => r.itemId).join('、');
+  return recs.length > 20 ? `${shown} 等` : shown;
+}
+
+// 内部：没有可派发条目、只剩待人工确认项时的停止提示（队列 next / check 两处共用，逐字一致）：
+// 「<标题>：共 N 项（编号…）；<最早声明一条的原因>；<处理入口>」。
+export function i_waitingConfirmNotice(title, recs, entrance) {
+  if (!recs.length) return '';
+  const first = recs[0];
+  return `${title}：共 ${recs.length} 项（${f_waitingIdsText(recs)}）；${first.reason || '存在待人工确认事项'}；${entrance}`;
 }
 
 // 保存（整体替换该条目记录；调用方保证结构合法——confirm-store 负责校验）

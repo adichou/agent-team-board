@@ -2061,15 +2061,29 @@ function f_renderConfirmArea() {
   }
 }
 
-// 队列区暂停横幅（develop / refine 面板 overview 共用）
-function f_confirmQueueBannerHtml(kind) {
+// 队列区待人工确认横幅（develop / refine 面板 overview 共用）。
+// REQ-20261129-001：挂起只针对单条、其余条目继续——不再显示「队列：已暂停 · 阻塞于」。
+// 队列仍在往下派（还有可派发条目，或在途执行等回执后继续补派）时说明后续条目继续；人工
+// 暂停、终止、失败待核对由各自的状态提示单独显示，这里只报待确认数量。条目编号可点击跳转。
+// data 为所在面板的当前轮数据（batch / nextAction）；没有任何待确认项时不显示。
+function f_confirmQueueBannerHtml(kind, data) {
   const items = f_applicationActions().app.confirmationList(kind);
   if (!items.length) return '';
-  const c = items[0];
+  const b = (data && data.batch) || {};
+  const nextAction = (data && data.nextAction) || '';
+  const flowing = !b.pauseRequested && !b.aborted && !b.abortRequested && b.status !== 'needs_attention'
+    && (nextAction === 'continue' || nextAction === 'needs_attention');
+  const isDev = kind === 'develop';
+  const head = isDev
+    ? `开发队列：${items.length} 项待确认提交${flowing ? '，后续条目继续派发' : ''}`
+    : `${items.length} 项待人工确认${flowing ? '，后续条目继续处理' : ''}`;
+  const ids = items.map((c) => `<span class="cid" data-goto-item="${f_esc(c.itemId)}" role="button">${f_esc(c.itemId)}</span>`).join('、');
   // BUG-20260915-004：git 失败现场与卡片同款分层（归类结论条 + 折叠完整原始输出），
   // 不再裸透传截断串；无 error 的挂起原因维持括号短句。
-  const reasonPart = c.error ? f_confirmReasonLayeredHtml(c) : `（${f_esc(c.reason || '')}）`;
-  return `<div class="notice warn confirm-queue-banner">${f_esc(c.kindLabel)}队列：已暂停 · 阻塞于 <span class="cid" data-goto-item="${f_esc(c.itemId)}" role="button">${f_esc(c.itemId)}</span> · ${f_esc(c.blockTypeLabel)}${reasonPart}</div>`;
+  const first = items[0];
+  const reasonPart = !isDev ? ''
+    : first.error ? f_confirmReasonLayeredHtml(first) : `（${f_esc(first.reason || '')}）`;
+  return `<div class="notice warn confirm-queue-banner">${head} · ${ids}${isDev ? ` · ${reasonPart}` : ''}</div>`;
 }
 
 async function f_verifyConfirmItem(id, btn) {
@@ -4017,7 +4031,7 @@ function f_renderZcodeBatchPanel() {
         <span class="muted small">${window.ATBActions.tasks.taskAgentModeText(b)} · 创建 ${f_fmtTime(b.createdAt)}</span>
       </div>
       ${data.nextAction === 'needs_attention' ? `<div class="notice warn">${f_esc(data.notice || '执行状态待核对')}</div>` : ''}
-      ${f_confirmQueueBannerHtml('develop')}
+      ${f_confirmQueueBannerHtml('develop', data)}
       ${b.aborted ? '<div class="notice warn">任务已人工终止：本轮全部处理记录已保留；在途子代理请在对应子代理会话人工停止。</div>' : ''}
       ${b.pauseRequested ? '<div class="notice info">已请求暂停后续领取：当前项继续执行，完成后暂停，不再领取下一项。</div>' : ''}
       ${batchDone && !b.aborted ? `<div class="notice ok">${f_esc(data.notice || '本轮已处理完毕')}</div>` : ''}
@@ -4090,7 +4104,7 @@ function f_renderRefinePanel() {
         <span class="muted small">${window.ATBActions.tasks.taskAgentModeText(b)} · 创建 ${f_fmtTime(b.createdAt)}</span>
       </div>
       ${data.notice && !doneNoticeOnly ? `<div class="notice">${f_esc(data.notice)}</div>` : ''}
-      ${f_confirmQueueBannerHtml('analyze')}
+      ${f_confirmQueueBannerHtml('analyze', data)}
       ${b.aborted ? '<div class="notice warn">任务已人工终止：本轮全部处理记录已保留；在途子代理请在对应子代理会话人工停止；终止后可立即「启动新一轮」。</div>' : ''}
       ${b.pauseRequested ? '<div class="notice info">已请求暂停后续领取：当前项继续执行，完成后暂停，不再领取下一项。</div>' : ''}
       ${batchDone && !b.aborted ? `<div class="notice ok">${f_esc(data.notice || '本轮完善队列已处理完毕（条目均保持已接受，后续流转由人工判断）')}</div>` : ''}

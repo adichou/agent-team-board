@@ -123,7 +123,7 @@ const USAGE = `atb —— 智能体团队看板 CLI
   atb confirm list [--all]                     挂起确认清单（自动提交不完整 / AI 分析问题；REQ-20260914-001）
   atb confirm show <ID>                        单条详情（文件状态 / 问题与作答 / 核验结果 / 事件留痕）
   atb refine hold <RUN-ID> --reason 短句 (--question 问题)... [--background 背景]
-                                               worker 声明分析挂起（待人工确认分析；队列随声明暂停）
+                                               worker 声明分析挂起（待人工确认分析；只挂起当前条目，队列继续）
   atb list [--type req|bug] [--status <状态>]  列出条目（--json 输出 JSON）
   atb show <ID>                                查看条目详情（--json 输出 JSON）
   atb move <BUG-ID> [--req <REQ-ID>|--standalone]
@@ -1110,7 +1110,7 @@ const REFINE_USAGE = `用法：
                                                核验通过后系统提交本单文档与登记用例，提交完成才记完善成功）
   atb refine fail <RUN-ID> --reason <短句>      失败回执
   atb refine hold <RUN-ID> --reason <短句> (--question <问题>)... [--background <背景>]
-                                               声明分析挂起（REQ-20260914-001：待人工确认分析，队列暂停）
+                                               声明分析挂起（REQ-20260914-001：待人工确认分析，只挂起当前条目、队列继续）
   atb refine release <RUN-ID> [--reason 短句]   释放未回执的预留
   atb refine check [--batch ID]                 主调度最小核对（≤2KiB；在途列表 + nextAction：continue=可补派）
   atb refine summary [--batch ID]               批次摘要
@@ -1192,12 +1192,16 @@ async function f_refineCmd(rest) {
         console.log(`  计数：${JSON.stringify(r.counts)}`);
         return;
       }
-      const explain = {
-        paused: '已暂停后续领取（在途执行不受影响）',
-        blocked: '剩余项暂不可完善（不派空 worker）',
-        finished: '本批完善范围已处理完毕',
-        aborted: '任务已终止：不再派发后续项',
-      }[r.stop] || r.stop;
+      // REQ-20261129-001：只剩等人工确认分析的条目——队列没有暂停，确认后该条目优先续跑；
+      // 提示先逐项指名，再给出与 check 逐字一致的同一句
+      const explain = r.stop === 'confirm'
+        ? `待人工确认分析：${(r.waiting || []).join('、')}（队列未暂停，确认后优先续跑）`
+        : {
+          paused: '已暂停后续领取（在途执行不受影响）',
+          blocked: '剩余项暂不可完善（不派空 worker）',
+          finished: '本批完善范围已处理完毕',
+          aborted: '任务已终止：不再派发后续项',
+        }[r.stop] || r.stop;
       f_die(`完善批次 ${batchId} 未派发：${explain}${r.notice ? `\n  ${r.notice}` : ''}\n  计数：${JSON.stringify(r.counts)}`);
     }
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
@@ -1267,7 +1271,7 @@ async function f_refineCmd(rest) {
       by: opts.by || undefined,
     });
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    console.log(`✓ 已声明 ${r.itemId} 待人工确认分析（第 ${r.round} 轮，${r.total} 项问题），完善队列已暂停`);
+    console.log(`✓ 已声明 ${r.itemId} 待人工确认分析（第 ${r.round} 轮，${r.total} 项问题），已挂起该条目、队列继续`);
     console.log('  人工确认视图：Status Board 任务页「待人工确认」· atb confirm list · 运行留痕 agent-team-board/runtime/confirms/confirmations/<ID>.md');
     console.log('  下一步：结束本轮子代理（不写 done）；人工作答确认后，答案会随续跑领取回传当前条目');
     return;
@@ -2047,12 +2051,16 @@ async function f_batchCmd(rest) {
     const batchId = needBatch(opts);
     const r = i_nextItem(dataDir, batchId, { owner: opts.by || undefined });
     if (r.stop) {
-      const explain = {
-        paused: '已暂停后续领取（在途执行不受影响；立即停止请到 Zcode 原生任务界面操作）',
-        blocked: '本批仅余依赖受阻项，暂无可实施候选（不派空 worker）',
-        finished: '本批范围已处理完毕（新接受的条目留给下一批）',
-      }[r.stop] || r.stop;
-      f_die(`批次 ${batchId} 未派发：${explain}\n  计数：${JSON.stringify(r.counts)}`);
+      // REQ-20261129-001：只剩待人工确认提交的条目——队列没有暂停，确认后从收口环节继续；
+      // 提示先逐项指名，再给出与 check 逐字一致的同一句
+      const explain = r.stop === 'confirm'
+        ? `待人工确认提交：${(r.waiting || []).join('、')}（队列未暂停，确认后从收口环节继续）`
+        : {
+          paused: '已暂停后续领取（在途执行不受影响；立即停止请到 Zcode 原生任务界面操作）',
+          blocked: '本批仅余依赖受阻项，暂无可实施候选（不派空 worker）',
+          finished: '本批范围已处理完毕（新接受的条目留给下一批）',
+        }[r.stop] || r.stop;
+      f_die(`批次 ${batchId} 未派发：${explain}${r.notice && r.stop !== 'paused' ? `\n  ${r.notice}` : ''}\n  计数：${JSON.stringify(r.counts)}`);
     }
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     console.log(`✓ 已预留 ${r.itemId}（runId: ${r.runId}，owner: ${r.owner}）`);

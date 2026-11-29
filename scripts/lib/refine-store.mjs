@@ -44,7 +44,7 @@ import {
 } from './task-settings.mjs';
 import { i_readRefineStates, i_setRefineItemState } from './refine-states.mjs';
 import { i_closeAnalysisConfirm, i_declareAnalysisConfirm } from './confirm-store.mjs';
-import { i_waitingAnalyzeConfirm, i_confirmOf as confirmRecordOf } from './confirm-states.mjs';
+import { i_waitingAnalyzeConfirms, i_waitingConfirmNotice, i_confirmOf as confirmRecordOf } from './confirm-states.mjs';
 // BUG-20261125-001：领取时冻结工作区基线、done 核验通过后系统收纳分析产出（git-flow 不反向依赖本模块）
 import { i_commitItemDocumentsForPlan, i_commitRefineOutputs, i_workingTreeSnapshot } from './git-flow.mjs';
 // REQ-20261125-005 独立工作区：带工作区的条目在停放的工作区里重新分析——分析目录指向
@@ -463,7 +463,7 @@ function f_buildRefinePrompt({ projectRoot, batchId = null, developer = null, ag
     '3. 回执：atb refine done <RUN-ID> --summary "<补全要点>"（须真实改过文档）；',
     '   无法完善用 atb refine fail <RUN-ID> --reason "<短句>"；认领冲突用 atb refine release。',
     '   遇到必须人工确认的问题用 atb refine hold <RUN-ID> --reason "<短句>" --question "<问题>"：',
-    '   声明后队列暂停、人工看板作答确认后答案随续跑回传（REQ-20260914-001）。',
+    '   声明后只挂起当前条目（不占并行名额、不再领取它），队列继续领取后面的条目；人工在看板作答并确认后，该条目优先续跑、答案随续跑回传（REQ-20260914-001、REQ-20261129-001）。',
     i_REFINE_DEMO_PERMIT_LINE,
     '4. 主会话核对：atb refine check --dir <项目根>',
     '   nextAction=continue 时在途不足 3 且队列有余，补派下一个子代理；needs_attention 时等待在途子代理回执后再核对；stop 时结束。主会话只接收规定的短回执，不复制子代理的完整文档内容。',
@@ -527,7 +527,8 @@ export function i_createRefineBatch(dataDir, { ids = null, mode = f_REFINE_SUBAG
   for (const b of i_unfinishedRefineBatches(dataDir)) {
     const st = f_refineBatchState(dataDir, b);
     const active = st.activeRuns.length > 0; // REQ-20260922-004：多在途口径（相位盘点）
-    if (!active && st.counts.remaining === 0) {
+    // REQ-20261129-001：还有条目在等人工确认分析时同样算进行中的一轮，不就地收尾
+    if (!active && st.counts.remaining === 0 && st.heldConfirms.length === 0) {
       if (b.status !== 'finished') {
         b.status = 'finished';
         f_saveRefineBatch(dataDir, b);
@@ -770,19 +771,30 @@ function f_refineRunsOfBatch(dataDir, batchId) {
 // 事实源为 runs 账本相位（batch.activeRunIds 仅为领取/回执维护的冗余账本，读取以相位为准，
 // 存量账本无该字段不迁移不误判）；currentRun = currentRunId 指向且非终态，否则回退最新在途
 // （兼容字段：多在途下指向最新领取，供旧读取方 / 全局简报单条展示）。
+// REQ-20261129-001：等人工确认分析的条目（heldConfirms / heldByItem）单独盘点——它未收尾的
+// 运行不算在途（让出并行槽位，不进 activeRuns / currentRun），但条目仍计入待处理、不可再领取
+//（busyByItem = 在途 ∪ 等待确认，领取时据此跳过）。等待事实只认确认账本的 waiting 记录，不靠
+// 批次暂停标志；只统计与本批有关的记录（声明属于本批、条目在本批候选里、或本批有它的运行），
+// 其他批次遗留的待确认不拖住本批收尾。nextable = 现在就能领取的条目数（待处理里去掉在途和等待确认）。
 function f_refineBatchState(dataDir, batch) {
   const runs = f_refineRunsOfBatch(dataDir, batch.batchId);
   const finalByItem = new Map();
+  for (const r of runs) {
+    if (f_FINAL_REFINE_PHASES.has(r.phase) && !finalByItem.has(r.itemId)) finalByItem.set(r.itemId, r);
+  }
+  const candidates = i_effectiveRefineCandidates(dataDir, batch);
+  const candidateIds = new Set(candidates.map((c) => c.id));
+  const runItemIds = new Set(runs.map((r) => r.itemId));
+  const heldConfirms = i_waitingAnalyzeConfirms(dataDir).filter((c) =>
+    c.batchId === batch.batchId || candidateIds.has(c.itemId) || runItemIds.has(c.itemId));
+  const heldByItem = new Set(heldConfirms.map((c) => c.itemId));
   const activeByItem = new Set();
   for (const r of runs) {
-    if (f_FINAL_REFINE_PHASES.has(r.phase)) {
-      if (!finalByItem.has(r.itemId)) finalByItem.set(r.itemId, r);
-    } else {
-      activeByItem.add(r.itemId);
-    }
+    if (!f_FINAL_REFINE_PHASES.has(r.phase) && !heldByItem.has(r.itemId)) activeByItem.add(r.itemId);
   }
+  const busyByItem = new Set([...activeByItem, ...heldByItem]);
   const activeRuns = runs
-    .filter((r) => !f_FINAL_REFINE_PHASES.has(r.phase))
+    .filter((r) => activeByItem.has(r.itemId) && !f_FINAL_REFINE_PHASES.has(r.phase))
     .sort((a, b) =>
       String(a.createdAt || '').localeCompare(String(b.createdAt || '')) ||
       String(a.runId).localeCompare(String(b.runId)));
@@ -796,11 +808,10 @@ function f_refineBatchState(dataDir, batch) {
   let currentRun = null;
   if (batch.currentRunId) {
     currentRun = runs.find((r) => r.runId === batch.currentRunId) || null;
-    if (currentRun && f_FINAL_REFINE_PHASES.has(currentRun.phase)) currentRun = null;
+    if (currentRun && (f_FINAL_REFINE_PHASES.has(currentRun.phase) || heldByItem.has(currentRun.itemId))) currentRun = null;
   }
   if (!currentRun) currentRun = activeRuns[activeRuns.length - 1] || null; // REQ-20260922-004：回退最新在途
   // REQ-20260913-003：候选按实时口径盘点（不再依赖建轮时冻结快照）
-  const candidates = i_effectiveRefineCandidates(dataDir, batch);
   const counts = { total: candidates.length, done: 0, failed: 0, skipped: 0, interrupted: 0, remaining: 0 };
   for (const r of finalByItem.values()) {
     if (reacceptable.has(r.itemId) || retryItems.has(r.itemId)) continue; // 重新排队待处理：不占终态计数
@@ -809,9 +820,25 @@ function f_refineBatchState(dataDir, batch) {
     else if (r.phase === 'skipped') counts.skipped++;
     else if (r.phase === 'interrupted') counts.interrupted++;
   }
-  counts.remaining = candidates
-    .filter((c) => !finalByItem.has(c.id) || reacceptable.has(c.id) || retryItems.has(c.id)).length;
-  return { runs, finalByItem, activeByItem, activeRuns, reacceptable, retryItems, currentRun, counts };
+  let nextable = 0;
+  counts.remaining = candidates.filter((c) => {
+    if (finalByItem.has(c.id) && !reacceptable.has(c.id) && !retryItems.has(c.id)) return false;
+    if (!busyByItem.has(c.id)) nextable++;
+    return true;
+  }).length;
+  return { runs, finalByItem, activeByItem, heldByItem, busyByItem, activeRuns, heldConfirms, reacceptable, retryItems, currentRun, counts, nextable };
+}
+
+// REQ-20261129-001：回执 / 释放 / 确认续跑之后重算批次状态——人工暂停照旧生效；还有待处理
+// 条目或等人工确认的条目时保持运行中（未结束，可恢复），两者都没有才结束。
+function f_refineStatusAfter(batch, state) {
+  if (batch.pauseRequested) return 'paused';
+  return state.counts.remaining > 0 || state.heldConfirms.length > 0 ? 'running' : 'finished';
+}
+
+// REQ-20261129-001：只剩待人工确认分析的条目时的停止提示（next 与 check 共用，逐字一致）
+function f_waitingAnalysisNotice(heldConfirms) {
+  return i_waitingConfirmNotice('待人工确认分析', heldConfirms, '请到 Status Board 任务页「待人工确认」作答并确认后续跑');
 }
 
 // REQ-20260922-004：账本在途 runId 列表（activeRunIds 缺失回退 currentRunId 单值——存量账本兼容）。
@@ -976,18 +1003,9 @@ export function i_nextRefineItem(dataDir, batchId, { owner = null } = {}) {
     f_absorbNewRefineCandidates(dataDir, batch); // 实时队列：先吸收新接受的未完善条目再盘点
     f_requeueReacceptedRefineItems(dataDir, batch); // BUG-20260908-010：终态后重新接受的条目重排队尾并重冻结基线
     const state0 = f_refineBatchState(dataDir, batch);
-    // REQ-20260914-001：存在「待人工确认分析」挂起时后续分析条目不得领取/派发（人工恢复领取
-    // 也不放行，只有当前条目答案确认并续跑收尾后才继续）——不派空 worker。先于槽位判定：
-    // 声明挂起的运行保持 reserved 是预期形态（等待人工确认后 interrupted 续跑），提示须直达确认
-    // 入口而非误导「核对旧子代理」。只看 waiting（confirmed 已回传续跑，队列须能派发该条目）。
-    const waitingAnalyze = i_waitingAnalyzeConfirm(dataDir);
-    if (waitingAnalyze) {
-      return {
-        stop: 'paused',
-        counts: state0.counts,
-        notice: `分析队列挂起：${waitingAnalyze.itemId} 待人工确认分析（${waitingAnalyze.reason || '存在必答问题'}）；请到 Status Board 任务页「待人工确认」作答并确认后继续`,
-      };
-    }
+    // REQ-20261129-001：「待人工确认分析」只挂起当前条目，不再拦住整个队列——等确认的条目
+    // 不占并行槽位（见 f_refineBatchState），队列有余、在途不足时照常领取后面的条目；
+    // 只在一条都领不到时才停下并如实说明还剩几项待确认（见下方收尾分支）。人工暂停照旧优先。
     if (batch.pauseRequested) {
       return { stop: 'paused', counts: state0.counts, notice: '已暂停后续领取' };
     }
@@ -1004,7 +1022,8 @@ export function i_nextRefineItem(dataDir, batchId, { owner = null } = {}) {
       // BUG-20260908-010：finalByItem 历史终态不排除「终态后重新接受（重排队）」的条目；
       // REQ-20260908-026：retryItems 标记的异常记录同样重新领取（新执行尝试）
       if (state0.finalByItem.has(cand.id) && !state0.reacceptable.has(cand.id) && !state0.retryItems.has(cand.id)) continue;
-      if (state0.activeByItem.has(cand.id)) continue;
+      // REQ-20261129-001：在途或等人工确认分析的条目都不可再领（等确认的条目确认后重排队首续跑）
+      if (state0.busyByItem.has(cand.id)) continue;
       let st = null;
       let dir = null;
       try {
@@ -1120,6 +1139,20 @@ export function i_nextRefineItem(dataDir, batchId, { owner = null } = {}) {
     }
     // 无可领取：在途未清零时不收尾落账（等待回执后核对），在途清零才收尾并释放互斥
     const state = f_refineBatchState(dataDir, batch);
+    if (state.nextable > 0) {
+      // 防御：盘点显示还有可领条目，但本轮一条都没领到——不派空 worker，也不就地收尾
+      return { stop: 'blocked', counts: state.counts };
+    }
+    // REQ-20261129-001：还有条目在等人工确认分析——停止领取并同 check 报同一句提示；批次不收尾
+    //（确认后续跑），也不给「队列已取空 / 处理完毕」的误导
+    if (state.heldConfirms.length) {
+      return {
+        stop: 'confirm',
+        counts: state.counts,
+        notice: f_waitingAnalysisNotice(state.heldConfirms),
+        waiting: state.heldConfirms.slice(0, 20).map((c) => c.itemId), // CLI 文本输出逐项指名
+      };
+    }
     if (state.activeRuns.length > 0) {
       return {
         stop: 'finished',
@@ -1147,7 +1180,9 @@ export function i_nextRefineItem(dataDir, batchId, { owner = null } = {}) {
 
 // worker 声明分析挂起（atb refine hold <RUN-ID>）：当前运行遇到必须人工确认的问题
 // （需求歧义/方案选择/信息缺失）时调用——记录问题、背景、备选方案及影响，进入
-// 「挂起：待人工确认分析」，持久化暂停本完善队列（pauseRequested，后续领取/派发均被拒）。
+// 「挂起：待人工确认分析」。REQ-20261129-001 起只挂起当前条目：不给批次打暂停标志、
+// 不改变批次状态，队列继续领取后面的条目（等确认的条目不占并行槽位、不可再领取，
+// 见 f_refineBatchState）；工作区与认领锁在等待期间保留（BUG-20261127-005）。
 // 不得用文档已生成/部分分析完成代替人工确认：done 回执在有活动挂起时被拒（见 finishRefineRun）。
 export function i_declareRefineHold(dataDir, runId, { reason = '', background = '', questions = [], by = null } = {}) {
   const run = f_getRefineRun(dataDir, runId);
@@ -1155,7 +1190,7 @@ export function i_declareRefineHold(dataDir, runId, { reason = '', background = 
     throw new i_AtbError(`运行 ${runId} 已收尾（${run.phase}）：不能声明挂起，请核对后换单或重建任务`);
   }
   // REQ-20260922-004：并行下任一在途运行可声明挂起（旧口径要求 = currentRunId 单值已移除；
-  // 终态校验在前，声明只影响自身条目与队列暂停，其他在途不受影响）
+  // 终态校验在前，声明只影响自身条目，其他在途不受影响）
   const batch = i_getRefineBatch(dataDir, run.batchId);
   const { dir } = i_resolveItemDir(dataDir, run.itemId);
   const st = i_readStatus(dir);
@@ -1171,10 +1206,6 @@ export function i_declareRefineHold(dataDir, runId, { reason = '', background = 
     questions,
     by: by || run.owner,
   });
-  // 持久化暂停本完善队列（在途声明运行不受影响；后续 next 一律 stop=paused）
-  batch.pauseRequested = true;
-  if (batch.status === 'prepared' || batch.status === 'running') batch.status = 'paused';
-  f_saveRefineBatch(dataDir, batch);
   return {
     ok: true,
     runId,
@@ -1182,13 +1213,15 @@ export function i_declareRefineHold(dataDir, runId, { reason = '', background = 
     round: rec.round,
     total: rec.questions.length,
     unansweredRequired: rec.questions.filter((q) => q.required !== false && !(q.answer || '').trim()).length,
-    notice: '已声明待人工确认分析并暂停完善队列：worker 结束本轮即可（不写 done）；人工在看板作答并确认后答案将随续跑回传',
+    notice: '已挂起该条目待人工确认分析，队列继续领取后面的条目：worker 结束本轮即可（不写 done）；人工在看板作答并确认后答案将随续跑回传',
   };
 }
 
 // 人工确认后的续跑（confirmAnalysisContinue 成功后由服务端调用）：当前运行落 interrupted
-// （注明人工已确认），条目重排队首并标记 retryItems，按当前文档重冻结基线，解除队列暂停
+// （注明人工已确认），条目重排队首并标记 retryItems，按当前文档重冻结基线
 // ——下一次 refine next 优先领取该条目并携带人工答案（continuation）继续未完成步骤。
+// REQ-20261129-001：不再改写批次的人工暂停标志——等待期间人工点了「暂停后续领取」的，
+// 确认后批次仍保持暂停，直到人工恢复领取。
 // 幂等：重复调用不产生重复启动（run 已 interrupted 直接返回）。
 export function i_resumeAfterAnalysisConfirm(dataDir, runId) {
   const run = f_getRefineRun(dataDir, runId);
@@ -1218,9 +1251,7 @@ export function i_resumeAfterAnalysisConfirm(dataDir, runId) {
   }
   batch.retryItems = { ...(batch.retryItems || {}), [run.itemId]: runId };
   f_removeActiveRunId(batch, runId); // REQ-20260922-004：仅移除自身（其余在途不受影响）
-  batch.pauseRequested = false; // 确认闭环：解除队列暂停（当前条目队首续跑，完成后才到下一条）
-  const counts = f_refineBatchState(dataDir, batch).counts;
-  batch.status = counts.remaining > 0 ? 'running' : 'finished';
+  batch.status = f_refineStatusAfter(batch, f_refineBatchState(dataDir, batch)); // 人工暂停标志不动，见函数头说明
   f_saveRefineBatch(dataDir, batch);
   // BUG-20261127-005：确认续跑时随之释放本条目的分析认领锁（REQ-20261125-005 领取时发放，
   // 原先只在回执/释放/终止路径释放——续跑路径漏了，锁留存到过期或人工清锁，续跑领取被自己
@@ -1445,8 +1476,7 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
     i_setRefineItemState(dataDir, run.itemId, result === 'done' ? 'refined' : 'unrefined', { runId });
   }
 
-  // REQ-20260914-001：分析确认续跑后完成收尾——confirmed 记录随完成闭环（closed-done），
-  // 队列此后才继续下一条（收尾本身不解除其他挂起）。
+  // REQ-20260914-001：分析确认续跑后完成收尾——confirmed 记录随完成闭环（closed-done）。
   if (result === 'done') {
     i_closeAnalysisConfirm(dataDir, run.itemId, { by: 'system' });
   }
@@ -1479,8 +1509,7 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
   f_closeRefineWorkspace(dataDir, run, result === 'done' ? '分析完成，等待开发复用' : '分析未完成，保留现场');
   f_removeActiveRunId(batch, runId); // REQ-20260922-004：仅结算自身（currentRunId 等值时重指向剩余最新在途，其余在途不受影响）
   f_absorbNewRefineCandidates(dataDir, batch); // BUG-20260908-010：收尾判定前实时吸收，运行中新接受的单不得漏
-  const state = f_refineBatchState(dataDir, batch);
-  batch.status = batch.pauseRequested ? 'paused' : (state.counts.remaining > 0 ? 'running' : 'finished');
+  batch.status = f_refineStatusAfter(batch, f_refineBatchState(dataDir, batch));
   f_saveRefineBatch(dataDir, batch);
   f_releaseRefineLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
 
@@ -1528,10 +1557,7 @@ export function i_releaseRefineRun(dataDir, runId, { reason = '' } = {}) {
   const batch = i_getRefineBatch(dataDir, run.batchId);
   f_removeActiveRunId(batch, runId); // REQ-20260922-004：仅释放自身，其余在途不受影响
   f_absorbNewRefineCandidates(dataDir, batch); // BUG-20260908-010：收尾判定前实时吸收
-  const state = f_refineBatchState(dataDir, batch);
-  if (!batch.pauseRequested) {
-    batch.status = state.counts.remaining > 0 ? 'running' : 'finished';
-  }
+  batch.status = f_refineStatusAfter(batch, f_refineBatchState(dataDir, batch));
   f_saveRefineBatch(dataDir, batch);
   f_releaseRefineLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
   return { ok: true, runId, itemId: run.itemId };
@@ -1619,42 +1645,45 @@ export function i_checkRefineBatch(dataDir, batchId) {
   // REQ-20260922-004 多在途核对协议：current 保留单条（最新在途，兼容旧读取方），currents 为
   // 在途列表（≤ 上限，精简字段控体积）；nextAction 按「在途 < 上限且队列有余 → continue（补派）；
   // 满槽或队列余量全部在途 → needs_attention（等待任一回执）；队列取空且在途清零 → stop」。
-  // 可领数 = remaining − 在途数（在途条目计入 remaining 但本轮不可再领）。
+  // 可领数 nextable = 待处理 − 在途 − 等人工确认（见 f_refineBatchState）。
   const activeRuns = state.activeRuns;
   const active = activeRuns.length;
   const latest = activeRuns[activeRuns.length - 1] || null;
-  const nextable = Math.max(0, state.counts.remaining - active);
+  const nextable = state.nextable;
 
-  // BUG-20261104-001：与 nextRefineItem 的挂起守卫同源同序（判定顺序：终止 → 挂起 → 暂停 →
-  // 满槽 → 取空）——「待人工确认分析」以确认账本 waiting 记录为唯一事实源，先于 pauseRequested
-  // 标志、先于「队列取空」与满槽判定：标志可被人工「暂停→恢复」单独清掉，账本记录未闭环时
-  // check 必须与 next 同报挂起 stop，不得误报 continue / 处理完毕 / 等待回执补派，也不得就地
-  // 置 finished。只看 waiting（confirmed 已回传续跑，不阻塞）。
-  const waitingAnalyze = i_waitingAnalyzeConfirm(dataDir);
+  // REQ-20261129-001：判定顺序与 nextRefineItem 同源同序（终止 → 人工暂停 → 有无可领条目）。
+  // 「待人工确认分析」以确认账本 waiting 记录为唯一事实源：还有可领条目时照常 continue /
+  // needs_attention（挂起不再拦住队列）；一条都领不到且还有条目等确认时才 stop，并与 next
+  // 同报「待人工确认分析：共 N 项（…）」——不就地置 finished、不误报处理完毕。人工暂停照旧优先。
   let nextAction = 'continue';
   let notice = '';
   if (batch.abortRequested) {
     nextAction = 'stop';
     notice = '任务已人工终止：不再派发后续项；在途子代理请在对应子代理会话人工停止';
-  } else if (waitingAnalyze) {
-    // REQ-20260914-001：挂起待人工确认分析时给出阻塞条目与入口（文案与 next 挂起分支逐字一致）
-    nextAction = 'stop';
-    notice = `分析队列挂起：${waitingAnalyze.itemId} 待人工确认分析（${waitingAnalyze.reason || '存在必答问题'}）；请到 Status Board 任务页「待人工确认」作答并确认后继续`;
   } else if (batch.pauseRequested) {
     nextAction = 'stop';
     notice = '已暂停后续领取（在途执行不受影响）';
-  } else if (state.counts.remaining === 0) {
-    nextAction = 'stop';
-    notice = '本轮完善队列已处理完毕（条目均保持已接受，后续流转由人工判断）';
-    if (batch.status !== 'finished') {
-      batch.status = 'finished';
-      f_saveRefineBatch(dataDir, batch);
+  } else if (nextable <= 0) {
+    if (state.heldConfirms.length) {
+      nextAction = 'stop';
+      notice = f_waitingAnalysisNotice(state.heldConfirms);
+    } else if (state.counts.remaining === 0) {
+      nextAction = 'stop';
+      notice = '本轮完善队列已处理完毕（条目均保持已接受，后续流转由人工判断）';
+      if (batch.status !== 'finished') {
+        batch.status = 'finished';
+        f_saveRefineBatch(dataDir, batch);
+      }
+    } else {
+      // REQ-20260922-004：队列余量全部在途——等待任一子代理回执后核对补派；
+      // 单在途串行退化形态（可领数 0）与旧口径 needs_attention 一致，行为零回归。
+      nextAction = 'needs_attention';
+      notice = `在途 ${active}/${i_REFINE_PARALLEL_LIMIT}：等待任一子代理回执后核对`;
     }
-  } else if (nextable <= 0 || active >= i_REFINE_PARALLEL_LIMIT) {
-    // REQ-20260922-004：满槽（在途 = 上限）或队列余量全部在途——等待任一子代理回执后核对补派；
-    // 单在途串行退化形态（可领数 0）与旧口径 needs_attention 一致，行为零回归。
+  } else if (active >= i_REFINE_PARALLEL_LIMIT) {
+    // REQ-20260922-004：满槽（在途 = 上限）——等待任一子代理回执后核对补派。
     nextAction = 'needs_attention';
-    notice = `在途 ${active}/${i_REFINE_PARALLEL_LIMIT}${nextable > 0 ? '（队列还有可领项）' : ''}：等待任一子代理回执后核对`;
+    notice = `在途 ${active}/${i_REFINE_PARALLEL_LIMIT}（队列还有可领项）：等待任一子代理回执后核对`;
   }
   const payload = {
     version: 1,
@@ -1776,8 +1805,7 @@ export function i_retryRefineRun(dataDir, runId) {
     }
   }
   batch.retryItems = { ...(batch.retryItems || {}), [run.itemId]: runId };
-  const counts = f_refineBatchState(dataDir, batch).counts;
-  batch.status = batch.pauseRequested ? 'paused' : (counts.remaining > 0 ? 'running' : 'finished');
+  batch.status = f_refineStatusAfter(batch, f_refineBatchState(dataDir, batch));
   batch.lastActivityAt = f_nowIso();
   f_saveRefineBatch(dataDir, batch);
   const attempt = state.runs.filter((r) => r.itemId === run.itemId).length + 1;

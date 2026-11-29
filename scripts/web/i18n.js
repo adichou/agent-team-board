@@ -2279,7 +2279,12 @@ const EN_DYNAMIC = {
   '完整原始输出（◇ 字符，不截断）': 'Full raw output ($1 chars, untruncated)',
   '确认被拦截：归属待确认项未处理（◇）——每个路径须显式选择「计入本次补交 / 排除」，全局文件不得静默整批归为本单': 'Confirmation blocked: unresolved ownership ($1) — each path needs an explicit "include/exclude" choice; global files are never silently batched into this item',
   // REQ-20260914-001 补充：卡片 / 面板 / 反馈动态片段
-  '◇队列：已暂停 · 阻塞于': '$1 queue: paused · blocked on',
+  // REQ-20261129-001：任务页队列横幅改为「单条挂起、其余继续」——旧键「◇队列：已暂停 · 阻塞于」
+  // 随横幅改版移除；四个新键是横幅首段（数量 + 是否继续派发 + 分隔点），编号与原因为数据不翻译
+  '开发队列：◇ 项待确认提交，后续条目继续派发 ·': 'Dev queue: $1 item(s) pending commit confirmation — later items keep dispatching ·',
+  '开发队列：◇ 项待确认提交 ·': 'Dev queue: $1 item(s) pending commit confirmation ·',
+  '◇ 项待人工确认，后续条目继续处理 ·': '$1 item(s) awaiting human confirmation — later items keep processing ·',
+  '◇ 项待人工确认 ·': '$1 item(s) awaiting human confirmation ·',
   '◇阻塞': '$1 block',
   '◇（补充：◇）': '$1 (note: $2)',
   '◇：◇；到任务页「待人工确认」完成确认': '$1: $2; complete the confirmation in the "Pending confirmations" area of the tasks page',

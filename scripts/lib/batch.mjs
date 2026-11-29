@@ -29,7 +29,7 @@ import { i_checkCaseRegistration } from './case-registration.mjs';
 // REQ-20261125-001 已确认用例保护：reported 回执在自动提交前核对认领基线（与 atb report 同一判定）
 import { i_checkConfirmedCases } from './case-protection.mjs';
 import { i_commitIncompleteReason, i_declareCommitConfirm, i_resolveConfirmAfterMerge } from './confirm-store.mjs';
-import { i_waitingDevelopConfirm, i_clipReasonKeepEnds } from './confirm-states.mjs';
+import { i_waitingDevelopConfirms, i_waitingConfirmNotice, i_clipReasonKeepEnds } from './confirm-states.mjs';
 // REQ-20261125-005 独立工作区：批量回执改走合回 / 停放 / 交回分析；领取返回带工作区路径。
 // core 为调用期依赖（ESM 循环导入安全，见 core 顶部说明）。
 import { i_mergeBack, i_parkWorktree, i_predictWorktree, i_readWorktree } from './worktree.mjs';
@@ -451,11 +451,14 @@ function f_batchState(dataDir, batch) {
 
 // 剩余候选的当前可派发性盘点（BUG-20260906-001）：与 nextItem 的逐候选出局判定同口径——
 // 已有终态运行跳过；目录损坏 / 盘点后被认领或流转（含升级前遗留的 accepted 候选）→ 出局；
+// 待人工确认提交（REQ-20261129-001：条目自己挂着确认记录，确认闭环前不派发）→ 待确认；
 // 依赖未满足 → 受阻；否则可派发。check 的 stop 判定与 next 的 stop=blocked 收尾共用，保证两处不会口径漂移。
 function f_remainingDisposition(dataDir, batch, state, policies = null) {
   const pol = policies || i_readPolicies(dataDir);
+  const confirmItemIds = new Set(i_waitingDevelopConfirms(dataDir).map((c) => c.itemId));
   const blockedIds = [];
   const outIds = [];
+  const confirmIds = [];
   let dispatchable = 0;
   for (const itemId of i_effectiveCandidates(dataDir, batch)) {
     // REQ-20260908-026：retryItems 标记的条目已回到待处理，按普通候选盘点
@@ -468,10 +471,31 @@ function f_remainingDisposition(dataDir, batch, state, policies = null) {
       continue;
     }
     if (st.status !== 'planned' || st.owner) { outIds.push(itemId); continue; }
+    if (confirmItemIds.has(itemId)) { confirmIds.push(itemId); continue; }
     if (i_depBlocked(dataDir, itemId, pol)) { blockedIds.push(itemId); continue; }
     dispatchable++;
   }
-  return { dispatchable, blockedIds, outIds };
+  return { dispatchable, blockedIds, outIds, confirmIds };
+}
+
+// REQ-20261129-001：本轮没有可派发条目时的停止提示——next 与 check 两处共用（逐字一致）。
+// 仍有条目等人工确认提交：批次不就地收尾，提示说明还剩几项待确认；剩余项本身因依赖 / 流转 /
+// 待确认不可实施的，先说这一层原因。返回 null 表示与待确认无关（沿用原有收尾口径）。
+function f_waitingCommitStop(dataDir, state, dispo) {
+  const waiting = i_waitingDevelopConfirms(dataDir);
+  if (!waiting.length) return null;
+  const parts = [];
+  if (dispo.blockedIds.length) parts.push(`依赖受阻 ${dispo.blockedIds.length} 项`);
+  if (dispo.outIds.length) parts.push(`已被认领或流转 ${dispo.outIds.length} 项`);
+  if (dispo.confirmIds.length) parts.push(`待人工确认提交 ${dispo.confirmIds.length} 项`);
+  const undispatchable = parts.length
+    ? `本轮剩余 ${state.counts.remaining} 项暂不可实施（${parts.join('，')}），不派空 worker；`
+    : '';
+  return {
+    waiting,
+    blocked: parts.length > 0,
+    notice: `${undispatchable}${i_waitingConfirmNotice('待人工确认提交', waiting, '请到 Status Board 任务页「待人工确认」核对差异并确认后继续')}`,
+  };
 }
 
 // 主调度提示词（REQ-20260913-003 去批次化：不含批次号/批次摘要入口/排队接续，核对入口不依赖
@@ -656,22 +680,10 @@ function f_holdImplAttention(dataDir, run, reason) {
   }
 }
 
-// REQ-20260914-001 提交不完整挂起占用：与失败待核对同锁同语义（项目暂停、所有实施入口被拒），
-// 但恢复入口是「待人工确认提交」的确认并继续（核验+补交通过后 resumeAfterConfirm 解除），
-// 不依赖暂停→恢复按钮；attentionKind='confirm' 供提示文案区分指引。
-function f_holdConfirmAttention(dataDir, run, reason) {
-  const lock = i_readImplLockIfExists(dataDir);
-  if (lock && (lock.runId === run.runId || lock.owner === run.owner)) {
-    try {
-      fs.writeFileSync(f_implLockPath(dataDir), JSON.stringify({
-        ...lock, attention: true, attentionKind: 'confirm', attentionReason: reason, attentionAt: f_nowIso(),
-      }));
-    } catch (error) {
-      console.error(`实施互斥 attention 标记写入失败（项目暂停可能未生效，请人工核对实施锁）：${error.message}`); // 安全标记写失败不抛错（不改变返回面），但必须显式留痕
-    }
-  }
-}
-
+// REQ-20260914-001 提交不完整挂起占用（attentionKind='confirm'）：旧版「待人工确认提交」会把项目
+// 实施占用标成待核对、挡住后续所有领取。REQ-20261129-001 起挂起只针对该条目的收口，不再写这种
+// 占用（收尾照常释放实施锁）；这里只保留对存量占用标记的识别与解除（resumeAfterConfirm /
+// pauseBatch），升级前留下的挂起确认后照旧恢复。
 function f_releaseImplLockIf(dataDir, pred) {
   const lock = i_readImplLockIfExists(dataDir);
   if (lock && pred(lock)) {
@@ -720,17 +732,9 @@ export function i_nextItem(dataDir, batchId, { owner = null } = {}) {
       '先核对旧子 Agent 是否结束，不得创建第二个实施任务'
     );
   }
-  // REQ-20260914-001：存在活动的「待人工确认提交」挂起时不得派发后续项（人工恢复领取也不放行，
-  // 只有确认并继续闭环后才恢复）——notice 指明阻塞条目与原因，不派空 worker。先于 pauseRequested
-  // 判定：挂起暂停是最具体的原因，提示须直达确认入口。只看 waiting（resolved 已闭环不阻塞）。
-  const waitingConfirm = i_waitingDevelopConfirm(dataDir);
-  if (waitingConfirm) {
-    return {
-      stop: 'paused',
-      counts: state0.counts,
-      notice: `队列挂起：${waitingConfirm.itemId} 待人工确认提交（${waitingConfirm.reason || '自动提交不完整'}）；请到 Status Board 任务页「待人工确认」完成确认并继续`,
-    };
-  }
+  // REQ-20261129-001：「待人工确认提交」只挂起该条目的收口，不再拦住整个队列——后续条目
+  // 照常领取（人工暂停 / 终止 / 在途保护的判定都在前面）。条目自己挂着确认记录的不可再派发
+  //（下方逐候选跳过）；一条都领不到且还有待确认时才停下并如实说明（见收尾分支）。
   if (batch.pauseRequested) {
     return { stop: 'paused', counts: state0.counts, notice: '已暂停后续领取（在途执行不受影响）' };
   }
@@ -740,6 +744,8 @@ export function i_nextItem(dataDir, batchId, { owner = null } = {}) {
   f_acquireImplLock(dataDir, { kind: 'batch', batchId, owner, at: f_nowIso() });
   const policies = i_readPolicies(dataDir);
   const candidates = i_effectiveCandidates(dataDir, batch);
+  // REQ-20261129-001：挂着「待人工确认提交」的条目在确认闭环前不派发（认领入口同样只拦该条目）
+  const confirmItemIds = new Set(i_waitingDevelopConfirms(dataDir).map((c) => c.itemId));
   for (const itemId of candidates) {
     // 已有终态运行跳过；REQ-20260908-026：retryItems 标记的条目重新领取（新执行尝试）
     if (state0.finalByItem.has(itemId) && !state0.retryItems.has(itemId)) continue;
@@ -750,6 +756,7 @@ export function i_nextItem(dataDir, batchId, { owner = null } = {}) {
       continue; // 条目目录损坏：跳过，不派发
     }
     if (st.status !== 'planned' || st.owner) continue; // 已被认领/流转：自然出局
+    if (confirmItemIds.has(itemId)) continue; // 待人工确认提交：确认闭环前不派发
     if (i_depBlocked(dataDir, itemId, policies)) continue; // 依赖未满足：本轮跳过
     if (batch.retryItems && batch.retryItems[itemId]) {
       delete batch.retryItems[itemId]; // 重新领取成功：清除重试标记（随下方 saveBatch 落盘）
@@ -799,12 +806,23 @@ export function i_nextItem(dataDir, batchId, { owner = null } = {}) {
   // 无可实施候选：释放互斥并收尾（含仅余阻塞项——不派空 worker）
   const state = f_batchState(dataDir, batch);
   const dispo = f_remainingDisposition(dataDir, batch, state, policies);
+  // REQ-20261129-001：还有条目待人工确认提交时批次不就地收尾（保持可恢复，确认后从收口
+  // 环节继续）；提示与 check 逐字一致。没有待确认时沿用原收尾口径。
+  const confirmStop = f_waitingCommitStop(dataDir, state, dispo);
   batch.currentRunId = null;
-  batch.status = 'finished';
+  if (!confirmStop) batch.status = 'finished';
   f_saveBatch(dataDir, batch);
   f_releaseImplLockIf(dataDir, () => true);
   const counts = { ...state.counts };
   if (dispo.blockedIds.length) counts.blockedPending = dispo.blockedIds.length;
+  if (confirmStop) {
+    return {
+      stop: confirmStop.blocked ? 'blocked' : 'confirm',
+      counts,
+      notice: confirmStop.notice,
+      waiting: confirmStop.waiting.slice(0, 20).map((c) => c.itemId), // CLI 文本输出逐项指名
+    };
+  }
   return {
     stop: state.counts.remaining > 0 ? 'blocked' : 'finished',
     counts,
@@ -1120,9 +1138,9 @@ export function i_finishRun(dataDir, runId, { result, reason = '', reportRef = n
         : {}),
       ...(autoCommit.reason ? { reason: autoCommit.reason } : {}),
     };
-    // REQ-20260914-001：提交完整性是收尾与后续派发的前置——归属不明 / 暂扣 / 失败 /
-    // 无法确认完整时挂起当前条目（待人工确认提交）并持久化暂停队列，文档或部分文件
-    // 提交成功不得视为开发完成，后续项不得继续执行。
+    // REQ-20260914-001：提交完整性是该条目收尾的前置——归属不明 / 暂扣 / 失败 /
+    // 无法确认完整时挂起当前条目（待人工确认提交），文档或部分文件提交成功不得视为
+    // 开发完成。REQ-20261129-001：挂起只针对本条目，后续条目继续派发。
     suspendReason = i_commitIncompleteReason(autoCommit);
     if (suspendReason) {
       // BUG-20260915-004：回执挂起原因不再 slice(0, 120) 拦腰截断（会把报错中段关键结论
@@ -1184,10 +1202,10 @@ export function i_finishRun(dataDir, runId, { result, reason = '', reportRef = n
   }
   const state = f_batchState(dataDir, batch);
   if (suspendReason) {
-    // REQ-20260914-001 提交不完整挂起：持久化暂停队列（pauseRequested）+ 声明待人工确认
-    // 提交记录 + 项目实施占用转 attentionKind='confirm'（不释放为可被后续任务占用的
-    // 执行权；当前条目的核验/补交/恢复入口不经实施锁，不发生死锁）。确认并继续闭环
-    // （核验+补交+测试全过）后由服务端 resumeAfterConfirm 解除。
+    // REQ-20260914-001 提交不完整挂起：登记「待人工确认提交」记录，人工「重新核验 / 保持挂起 /
+    // 确认并继续」闭环后该条目从收口环节继续。REQ-20261129-001 起只挂起本条目的收口：不再给
+    // 批次打暂停标志、不再把项目实施占用标成待核对——后续条目照常领取；这里和正常收尾一样
+    // 释放实施锁，批次状态按人工暂停标志重算（有待确认即保持未结束）。
     try {
       i_declareCommitConfirm(dataDir, {
         run, batch, autoCommit, projectRoot: batch.projectRoot,
@@ -1197,10 +1215,9 @@ export function i_finishRun(dataDir, runId, { result, reason = '', reportRef = n
       // BUG-20260915-004：原因同样保头保尾，不再拦腰截断丢关键段
       suspendReason = `${i_clipReasonKeepEnds(suspendReason, 120)}；挂起登记失败：${String(e.message || e).slice(0, 60)}`;
     }
-    batch.pauseRequested = true;
-    batch.status = 'paused';
+    batch.status = batch.pauseRequested ? 'paused' : 'running';
     f_saveBatch(dataDir, batch);
-    f_holdConfirmAttention(dataDir, run, suspendReason);
+    f_releaseImplLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
   } else if (result === 'reported' || result === 'returned' || safe) {
     batch.status = batch.pauseRequested ? 'paused' : (state.counts.remaining > 0 ? 'running' : 'finished');
     f_saveBatch(dataDir, batch);
@@ -1254,8 +1271,8 @@ export function i_retryAutoCommit(dataDir, runId) {
     }
     return { ok: true, runId, itemId: run.itemId, autoCommit };
   }
-  const waiting = i_waitingDevelopConfirm(dataDir);
-  if (waiting && waiting.itemId === run.itemId) {
+  const waitingHere = i_waitingDevelopConfirms(dataDir).some((c) => c.itemId === run.itemId);
+  if (waitingHere) {
     return {
       ok: true, runId, itemId: run.itemId,
       autoCommit: {
@@ -1276,10 +1293,11 @@ export function i_checkBatch(dataDir, batchId) {
   const state = f_batchState(dataDir, batch);
   const currentRun = state.currentRun;
   const active = currentRun && !f_FINAL_RUN_PHASES.has(currentRun.phase) && currentRun.phase !== 'interrupted';
-  // BUG-20261025-001：挂起事实源与 nextItem 同口径——只看确认账本 waiting 记录（权威事实源），
-  // 不看可被人工「暂停→恢复」单独清掉的 batch.pauseRequested 标志，两入口判定不再分叉
-  const waitingConfirm = i_waitingDevelopConfirm(dataDir);
 
+  // REQ-20261129-001：判定顺序与 nextItem 同源同序（在途 → 待核对 → 终止 → 人工暂停 →
+  // 有无可派发条目）。「待人工确认提交」只挂起该条目：还有可派发条目时照常 continue；
+  // 一条都派不了且还有待确认时才 stop，并与 next 同报「待人工确认提交：共 N 项（…）」——
+  // 不就地置 finished、不提示可启动新一轮（BUG-20261025-001）。人工暂停与终止照旧优先。
   let nextAction = 'continue';
   let notice = '';
   let blockedPending = 0;
@@ -1294,24 +1312,20 @@ export function i_checkBatch(dataDir, batchId) {
   } else if (batch.abortRequested) {
     nextAction = 'stop';
     notice = '任务已人工终止：不再派发后续项；在途子代理请在对应子代理会话人工停止';
-  } else if (waitingConfirm) {
-    // BUG-20261025-001：存在活动的「待人工确认提交」时与 nextItem 挂起守卫同口径——
-    // 不放行 continue（调度员依据 check 派发会在 next 被拒，产生空派发）。先于
-    // pauseRequested（挂起是更具体的原因，提示须直达确认入口）、先于「队列取空」判定
-    // （挂起期间不就地置 finished、不给「可启动新一轮」误导）。notice 与 nextItem
-    // 挂起分支逐字一致：阻塞条目 + 原因 + Status Board「待人工确认」入口。
-    nextAction = 'stop';
-    notice = `队列挂起：${waitingConfirm.itemId} 待人工确认提交（${waitingConfirm.reason || '自动提交不完整'}）；请到 Status Board 任务页「待人工确认」完成确认并继续`;
   } else if (batch.pauseRequested) {
     nextAction = 'stop';
-    // 纯人工暂停：挂起场景已由上方 waitingConfirm 分支承接，收敛为单一文案
     notice = '已暂停后续领取（在途执行不受影响；立即停止请到 Zcode 原生任务界面操作）';
   } else if (state.counts.remaining === 0) {
+    const confirmStop = f_waitingCommitStop(dataDir, state, f_remainingDisposition(dataDir, batch, state));
     nextAction = 'stop';
-    notice = '本轮队列已处理完毕：实时队列已取空，可启动新一轮';
-    if (batch.status !== 'finished') {
-      batch.status = 'finished';
-      f_saveBatch(dataDir, batch);
+    if (confirmStop) {
+      notice = confirmStop.notice;
+    } else {
+      notice = '本轮队列已处理完毕：实时队列已取空，可启动新一轮';
+      if (batch.status !== 'finished') {
+        batch.status = 'finished';
+        f_saveBatch(dataDir, batch);
+      }
     }
   } else {
     // BUG-20260906-001：remaining 只看终态运行，覆盖不了「剩余项当前全部不可派发」——
@@ -1321,13 +1335,18 @@ export function i_checkBatch(dataDir, batchId) {
     blockedPending = dispo.blockedIds.length;
     if (dispo.dispatchable === 0) {
       nextAction = 'stop';
-      const parts = [];
-      if (dispo.blockedIds.length) parts.push(`依赖受阻 ${dispo.blockedIds.length} 项`);
-      if (dispo.outIds.length) parts.push(`已被认领或流转 ${dispo.outIds.length} 项`);
-      notice = `本轮剩余 ${state.counts.remaining} 项暂不可实施（${parts.join('，')}），不派空 worker`;
-      if (batch.status !== 'finished') {
-        batch.status = 'finished';
-        f_saveBatch(dataDir, batch);
+      const confirmStop = f_waitingCommitStop(dataDir, state, dispo);
+      if (confirmStop) {
+        notice = confirmStop.notice;
+      } else {
+        const parts = [];
+        if (dispo.blockedIds.length) parts.push(`依赖受阻 ${dispo.blockedIds.length} 项`);
+        if (dispo.outIds.length) parts.push(`已被认领或流转 ${dispo.outIds.length} 项`);
+        notice = `本轮剩余 ${state.counts.remaining} 项暂不可实施（${parts.join('，')}），不派空 worker`;
+        if (batch.status !== 'finished') {
+          batch.status = 'finished';
+          f_saveBatch(dataDir, batch);
+        }
       }
     }
   }
@@ -1377,9 +1396,11 @@ export function i_pauseBatch(dataDir, batchId, paused) {
   return batch;
 }
 
-// REQ-20260914-001 确认并继续（提交核验通过后恢复队列）：由服务端在 confirmCommitContinue
-// 成功后调用。语义 = 解除该批次的挂起暂停 + 释放 attentionKind='confirm' 的项目实施占用；
-// 与人工「恢复后续领取」按钮共用通路（幂等），队列从下一条继续（当前条目已收尾 reported）。
+// REQ-20260914-001 确认并继续（提交核验通过后恢复）：由服务端在 confirmCommitContinue
+// 成功后调用。REQ-20261129-001：挂起不再给批次打暂停标志、不再把项目实施占用标成待核对，
+// 所以这里不再解除人工暂停——等待期间人工点了「暂停后续领取」的，确认后批次仍保持暂停，
+// 直到人工恢复领取。唯一例外是升级前旧版挂起留下的占用（attentionKind='confirm'）：它和
+// 配套写入的旧版暂停标志一起随确认解除，存量挂起确认后照旧恢复派发。
 export function i_resumeAfterConfirm(dataDir, batchId) {
   const batch = i_getBatch(dataDir, batchId);
   const term = i_batchTerminalReason(batch);
@@ -1388,7 +1409,10 @@ export function i_resumeAfterConfirm(dataDir, batchId) {
     return { ok: true, batchId, alreadyTerminal: true, notice: term };
   }
   const before = i_readImplLockIfExists(dataDir);
-  i_pauseBatch(dataDir, batchId, false);
+  if (before && before.attentionKind === 'confirm') {
+    if (batch.pauseRequested) i_pauseBatch(dataDir, batchId, false);
+    f_releaseImplLockIf(dataDir, (l) => l.attentionKind === 'confirm');
+  }
   const after = i_readImplLockIfExists(dataDir);
   return {
     ok: true,
@@ -1405,7 +1429,7 @@ export function i_resumeAfterConfirm(dataDir, batchId) {
 // 跳过，不阻断调用方。返回是否执行了恢复。
 // 内部：包内协作（core 退回已计划收尾、server 解除挂起接口调用）
 export function i_resumeAfterConfirmCancel(dataDir, cancelled) {
-  if (!cancelled || !cancelled.batchId || i_waitingDevelopConfirm(dataDir)) return false;
+  if (!cancelled || !cancelled.batchId || i_waitingDevelopConfirms(dataDir).length) return false;
   try {
     i_resumeAfterConfirm(dataDir, cancelled.batchId);
     return true;

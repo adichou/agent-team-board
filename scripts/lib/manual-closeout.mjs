@@ -103,9 +103,8 @@ export function i_closeoutManualReport({ dataDir, projectRoot, itemId }) {
     return { skipped: false, suspended: null, autoCommit };
   }
   // 提交不完整挂起：declareCommitConfirm 登记「待人工确认提交」（confirms 账本 +
-  // runtime/confirms/confirmations/<ID>.md 留痕，BUG-20260918-003 起不进 git），
-  // waitingDevelopConfirm 使认领/派发在确认闭环前一律拒绝；
-  // 手动通道无批次可暂停，项目级防呆即批量 pauseRequested 的等价物。声明失败不吞错，
+  // runtime/confirms/confirmations/<ID>.md 留痕，BUG-20260918-003 起不进 git）。REQ-20261129-001：
+  // 挂起只针对本条目——core.claim 只拒绝再次认领本条目，其他条目照常可认领。声明失败不吞错，
   // 如实并入挂起原因供人工核对。
   let suspended = { itemId, reason };
   try {
