@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261129-008 界面演示：在当前 dev 上重新复验</title>
+<style>
+  :root { --bg:#f4f6f9; --panel:#fff; --text:#1b2434; --muted:#66748c; --border:#e2e7ef;
+    --shadow:0 1px 3px rgba(20,30,50,.08),0 4px 14px rgba(20,30,50,.06); --primary:#2563eb; --warn:#dc2626;
+    --ok-bg:#ecfdf5; --ok-text:#047857; --pending-bg:#fff4df; --chip-req:#4f46e5; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif; color:var(--text); background:var(--bg); }
+  .toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:12px 16px; background:var(--panel); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:5; }
+  .toolbar .label { color:var(--muted); margin-right:4px; }
+  .btn { border:1px solid var(--border); background:var(--panel); color:var(--text); border-radius:6px; padding:4px 10px; font-size:13px; cursor:pointer; }
+  .btn:hover:not(:disabled) { border-color:#c3ccda; }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .btn.primary { background:var(--primary); border-color:var(--primary); color:#fff; }
+  .btn.small { padding:2px 9px; font-size:12px; }
+  .btn.active { outline:2px solid var(--primary); outline-offset:1px; }
+  .toolbar .spacer { flex:1; }
+  .wrap { display:grid; grid-template-columns:minmax(0,1fr) 280px; gap:16px; padding:16px; }
+  @media (max-width:900px) { .wrap { grid-template-columns:1fr; } }
+  .drawer { background:var(--panel); border:1px solid var(--border); border-radius:10px; box-shadow:var(--shadow); overflow:hidden; }
+  .drawer-head { display:flex; gap:8px; align-items:center; padding:12px 16px 4px; }
+  .chip { font-size:11px; padding:1px 7px; border-radius:999px; background:var(--chip-req); color:#fff; }
+  .chip.status { background:#7c3aed; }
+  .drawer h2 { margin:6px 16px 10px; font-size:17px; }
+  .tabs { display:flex; gap:4px; padding:0 16px 10px; border-bottom:1px solid var(--border); color:var(--muted); }
+  .tabs span { padding:4px 10px; border-radius:6px; }
+  .tabs .on { background:var(--pending-bg); color:var(--text); }
+  .notice { margin:10px 16px; padding:10px 12px; border-radius:8px; font-size:13px; }
+  .notice.warn { background:var(--pending-bg); }
+  .notice-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .notice-head strong { margin-right:auto; }
+  .notice .reason { margin-top:6px; color:#92400e; word-break:break-all; }
+  .doc { padding:12px 16px 16px; color:var(--muted); }
+  .side { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:12px 14px; height:max-content; }
+  .side h3 { margin:0 0 8px; font-size:14px; }
+  .side dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:4px 10px; font-size:13px; }
+  .side dt { color:var(--muted); }
+  .side dd { margin:0; }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  .small { font-size:12px; }
+  .modal-wrap { position:fixed; inset:0; background:rgba(20,30,50,.35); display:flex; align-items:center; justify-content:center; z-index:20; }
+  .modal-wrap[hidden] { display:none; }
+  .modal { background:var(--panel); border-radius:10px; box-shadow:var(--shadow); width:min(520px,92vw); padding:16px 18px; }
+  .confirm-title { font-weight:600; font-size:16px; margin-bottom:10px; }
+  .confirm-message { font-size:13px; }
+  .confirm-row { display:grid; grid-template-columns:auto 1fr; gap:6px 12px; padding:8px 10px; background:var(--bg); border-radius:6px; margin:8px 0; }
+  .confirm-note { color:var(--muted); }
+  .modal-foot { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
+  .toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:var(--text); color:#fff; padding:9px 16px; border-radius:8px; box-shadow:var(--shadow); z-index:30; max-width:90vw; }
+  .toast[hidden] { display:none; }
+  .toast.ok { background:var(--ok-text); }
+  .toast.err { background:var(--warn); }
+  .hint { color:var(--muted); font-size:12px; margin-top:10px; }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <span class="label" data-t="state">演示状态</span>
+  <button type="button" class="btn" data-state="advanced">dev 已前进</button>
+  <button type="button" class="btn" data-state="failed">复验失败</button>
+  <button type="button" class="btn" data-state="voided">复验期间又前进</button>
+  <button type="button" class="btn" data-state="unchecked">dev 未检出</button>
+  <button type="button" class="btn" data-state="same">dev 未前进</button>
+  <button type="button" class="btn" data-state="done">已收口</button>
+  <span class="spacer"></span>
+  <span class="label" data-t="result">点「开始复验」后的结果</span>
+  <button type="button" class="btn" data-result="pass">通过</button>
+  <button type="button" class="btn" data-result="fail">失败</button>
+  <button type="button" class="btn" data-result="race">作废</button>
+  <span class="spacer"></span>
+  <button type="button" class="btn" id="lang">English</button>
+</div>
+<div class="wrap">
+  <section class="drawer" aria-label="条目详情">
+    <div class="drawer-head"><span class="chip">REQ</span><span class="mono small">REQ-20261129-001</span><span class="chip status" data-t="status">待确认</span></div>
+    <h2 data-t="title">开发面板横幅与确认闭环</h2>
+    <div class="tabs"><span data-t="tabInfo">说明</span><span class="on" data-t="tabCases">用例</span><span data-t="tabReport">测试报告</span></div>
+    <div id="notice"></div>
+    <div class="doc" id="doc"></div>
+  </section>
+  <aside class="side">
+    <h3 data-t="sideTitle">当前状态说明</h3>
+    <dl>
+      <dt data-t="merged">原合回提交</dt><dd class="mono" id="merged"></dd>
+      <dt data-t="current">dev 当前提交</dt><dd class="mono" id="current"></dd>
+      <dt data-t="record">工作区记录</dt><dd id="record"></dd>
+      <dt data-t="confirm">挂起确认</dt><dd id="confirm"></dd>
+    </dl>
+    <p class="hint" data-t="hint"></p>
+  </aside>
+</div>
+
+<div class="modal-wrap" id="overlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+    <div class="confirm-title" id="dlgTitle"></div>
+    <div class="confirm-row">
+      <span data-t="merged"></span><span class="mono small" id="dlgMerged"></span>
+      <span data-t="current"></span><span class="mono small" id="dlgCurrent"></span>
+    </div>
+    <div class="confirm-note" data-t="note"></div>
+    <div class="modal-foot"><button type="button" class="btn" id="cancel"></button><button type="button" class="btn primary" id="start"></button></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function () {
+  'use strict';
+  var MERGED = '0f9351cb3c0a4d9e8b7f2a1c6d5e4f3a2b1c0d9e';
+  var CURRENT = '0401aad9e1f2a3b4c5d6e7f8091a2b3c4d5e6f7a';
+  var T = {
+    zh: {
+      state: '演示状态', result: '点「开始复验」后的结果', status: '待确认', title: '开发面板横幅与确认闭环',
+      tabInfo: '说明', tabCases: '用例', tabReport: '测试报告', sideTitle: '当前状态说明',
+      merged: '原合回提交', current: 'dev 当前提交', record: '工作区记录', confirm: '挂起确认',
+      retry: '重试收口', reverify: '在当前 dev 上重新复验', pending: '已合回，收口待处理',
+      dlgTitle: '在当前 dev 上重新复验',
+      note: '将在该版本上重新运行 lint 和本单登记用例。复验期间 dev 再次前进时，本次结果作废。',
+      cancel: '取消', start: '开始复验', lang: 'English',
+      reverifyPass: '已在当前 dev 上重新复验通过，工作区和临时分支已清理',
+      reasonAdvanced: '已合回，复验失败：关联用例未通过（1 条）：SC-D10',
+      reasonFailed: '已合回，复验失败：关联用例未通过（1 条）：SC-D10',
+      reasonVoided: '已合回，复验未完成：复验期间 dev 已前进（本次选定 ' + CURRENT + '，现为 9c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d），本次结果作废，请重新选定版本后再复验',
+      uncheckedTitle: 'dev 未检出，无法确定要验证的提交',
+      doc: '（条目文档内容区。提示条在头部下方，收口完成后消失。）',
+      recKept: '已合回，清理待处理（保留）', recGone: '已清理', confirmWaiting: '等待人工确认', confirmResolved: '已关闭',
+      hints: {
+        advanced: 'dev 上在合回提交之后多了一笔修复提交。提示条多出「在当前 dev 上重新复验」按钮，这是本 Bug 新增的入口。',
+        failed: '在当前 dev 上重新复验没有通过。原因更新为本次失败，工作区和挂起确认都保留，修好后可以再点一次。',
+        voided: '复验执行期间 dev 又有新提交。本次结果作废：不解除挂起、不删除工作区，需要重新选定版本。',
+        unchecked: 'dev 没有被任何工作区检出，页面拿不到当前提交，新按钮置灰并说明原因。',
+        same: 'dev 没有前进（当前提交就是合回提交）。用原来的「重试收口」即可，不显示新按钮。',
+        done: '复验通过并清理后：提示条消失，工作区记录删除，挂起确认关闭。'
+      }
+    },
+    en: {
+      state: 'Demo state', result: 'Result after "Start"', status: 'Confirming', title: 'Dev panel banner and confirm loop',
+      tabInfo: 'Description', tabCases: 'Test cases', tabReport: 'Test report', sideTitle: 'About this state',
+      merged: 'Merged commit', current: 'Current dev commit', record: 'Worktree record', confirm: 'Pending confirm',
+      retry: 'Retry verification', reverify: 'Re-verify on current dev', pending: 'Merged; verification pending',
+      dlgTitle: 'Re-verify on current dev',
+      note: 'Lint and the registered cases will run again on this commit. If dev moves forward during the run, the result is void.',
+      cancel: 'Cancel', start: 'Start', lang: '中文',
+      reverifyPass: 'Re-verified on current dev; worktree and temporary branches cleaned up',
+      reasonAdvanced: 'Merged; re-verification failed: registered case failed (1): SC-D10',
+      reasonFailed: 'Merged; re-verification failed: registered case failed (1): SC-D10',
+      reasonVoided: 'Merged; re-verification incomplete: dev moved forward during the run (selected ' + CURRENT + ', now 0401aad9e1f2a3b4c5d6e7f8091a2b3c4d5e6f7a). Result void; select a version again',
+      uncheckedTitle: 'dev is not checked out; the commit to verify is unknown',
+      doc: '(Item document area. The notice sits under the header and disappears once close-out completes.)',
+      recKept: 'Merged; cleanup pending (kept)', recGone: 'Cleaned up', confirmWaiting: 'Waiting for a human', confirmResolved: 'Closed',
+      hints: {
+        advanced: 'A fix commit landed on dev after the merge commit. The notice shows the new "Re-verify on current dev" button added by this bug.',
+        failed: 'Re-verification on current dev did not pass. The reason is updated, worktree and pending confirm are kept; try again after fixing.',
+        voided: 'dev moved forward while re-verification was running. The result is void: the confirm stays, the worktree stays, pick a version again.',
+        unchecked: 'No worktree has dev checked out, so the current commit is unknown; the new button is disabled with a reason.',
+        same: 'dev did not move (current commit equals the merge commit). The existing "Retry verification" is enough; the new button is hidden.',
+        done: 'After a passing re-verification and cleanup: the notice disappears, the worktree record is deleted, the pending confirm closes.'
+      }
+    }
+  };
+  var lang = 'zh';
+  var state = 'advanced';
+  var result = 'pass';
+  var busy = false;
+  var done = false;
+  var toastTimer = null;
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+
+  function toast(text, ok) {
+    var el = $('toast');
+    el.textContent = text;
+    el.className = 'toast ' + (ok ? 'ok' : 'err');
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, ok ? 8000 : 6000);
+  }
+  function reason() {
+    var t = T[lang];
+    if (state === 'failed') return t.reasonFailed;
+    if (state === 'voided') return t.reasonVoided;
+    return t.reasonAdvanced;
+  }
+  function showNotice() {
+    var t = T[lang];
+    var box = $('notice');
+    if (done || state === 'done' || state === 'same') {
+      box.innerHTML = state === 'same'
+        ? '<div class="notice warn"><div class="notice-head"><strong>' + esc(t.pending) + '</strong><button type="button" class="btn small" id="retry">' + esc(t.retry) + '</button></div><div class="reason">' + esc(t.reasonAdvanced) + '</div></div>'
+        : '';
+      if (state === 'same') $('retry').addEventListener('click', function () { toast(t.reasonFailed, false); });
+      return;
+    }
+    var unchecked = state === 'unchecked';
+    var html = '<div class="notice warn"><div class="notice-head"><strong>' + esc(t.pending) + '</strong>'
+      + '<button type="button" class="btn small" id="retry"' + (busy ? ' disabled' : '') + '>' + esc(t.retry) + '</button>';
+    if (state !== 'failed' && state !== 'voided') {
+      html += '<button type="button" class="btn small primary" id="reverify"' + ((busy || unchecked) ? ' disabled' : '')
+        + (unchecked ? ' title="' + esc(t.uncheckedTitle) + '"' : '') + '>' + esc(t.reverify) + '</button>';
+    }
+    html += '</div><div class="reason">' + esc(reason()) + '</div></div>';
+    box.innerHTML = html;
+    $('retry').addEventListener('click', function () { toast(reason(), false); });
+    var rv = $('reverify');
+    if (rv) rv.addEventListener('click', function () {
+      if (unchecked) { toast(t.uncheckedTitle, false); return; }
+      openDialog();
+    });
+  }
+  function render() {
+    var t = T[lang];
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-t]').forEach(function (el) { var k = el.getAttribute('data-t'); if (t[k]) el.textContent = t[k]; });
+    document.querySelector('[data-t=title]').textContent = t.title;
+    $('lang').textContent = t.lang;
+    $('merged').textContent = MERGED;
+    var cur = $('current');
+    cur.textContent = state === 'unchecked' ? '—' : (state === 'voided' ? '9c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d' : (state === 'same' ? MERGED : CURRENT));
+    var closed = done || state === 'done';
+    $('record').textContent = closed ? t.recGone : t.recKept;
+    $('confirm').textContent = closed ? t.confirmResolved : t.confirmWaiting;
+    document.querySelector('.hint').textContent = t.hints[state] || '';
+    $('doc').textContent = t.doc;
+    $('dlgTitle').textContent = t.dlgTitle;
+    $('dlgMerged').textContent = MERGED;
+    $('dlgMerged').title = MERGED;
+    $('dlgCurrent').textContent = CURRENT;
+    $('dlgCurrent').title = CURRENT;
+    $('cancel').textContent = t.cancel;
+    $('start').textContent = t.start;
+    showNotice();
+  }
+  function openDialog() {
+    $('overlay').hidden = false;
+    $('start').focus();
+  }
+  function closeDialog() { $('overlay').hidden = true; }
+
+  $('start').addEventListener('click', function () {
+    closeDialog();
+    var t = T[lang];
+    busy = true;
+    showNotice();
+    setTimeout(function () {
+      busy = false;
+      var outcome = result;
+      if (outcome === 'pass') { done = true; toast(t.reverifyPass, true); }
+      else if (outcome === 'fail') { done = false; state = 'failed'; toast(t.reasonFailed, false); }
+      else { done = false; state = 'voided'; toast(t.reasonVoided, false); }
+      document.querySelectorAll('[data-state]').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-state') === state); });
+      render();
+    }, 900);
+  });
+  $('cancel').addEventListener('click', closeDialog);
+  $('overlay').addEventListener('click', function (e) { if (e.target === $('overlay')) closeDialog(); });
+  document.addEventListener('keydown', function (e) {
+    if ($('overlay').hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeDialog(false); }
+    else if (e.key === 'Enter') { e.preventDefault(); $('start').click(); }
+  });
+  document.querySelectorAll('[data-state]').forEach(function (b) {
+    b.addEventListener('click', function () { state = b.getAttribute('data-state'); done = false; render(); document.querySelectorAll('[data-state]').forEach(function (x) { x.classList.toggle('active', x === b); }); });
+  });
+  document.querySelectorAll('[data-result]').forEach(function (b) {
+    b.addEventListener('click', function () { result = b.getAttribute('data-result'); document.querySelectorAll('[data-result]').forEach(function (x) { x.classList.toggle('active', x === b); }); });
+  });
+  $('lang').addEventListener('click', function () { lang = lang === 'zh' ? 'en' : 'zh'; render(); });
+  document.querySelector('[data-state=advanced]').classList.add('active');
+  document.querySelector('[data-result=pass]').classList.add('active');
+  render();
+})();
+</script>
+</body>
+</html>
