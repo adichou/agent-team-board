@@ -49,8 +49,30 @@ ok 2 - SC-05 存量旧覆盖率 85 不再显示且无框架时只显示时间
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-29T13:22:06.867Z · /Users/adichou/Documents/src/agent-team-board · 7e567c088f3ecf76e0106cfad99015a9bb1b8948 · `node --test --test-name-pattern ^(?:SC-01 带 --coverage 0 上报被忽略且不报错|SC-02 存量旧覆盖率数据不再输出|SC-03 帮助与用法说明不再列出 --coverage)$ scripts/tests/bin/agent/report-coverage-bug-20261129-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 带 --coverage 0 上报被忽略且不报错
+ok 2 - SC-02 存量旧覆盖率数据不再输出
+ok 3 - SC-03 帮助与用法说明不再列出 --coverage
+````
+
+- 2026-11-29T13:22:07.971Z · /Users/adichou/Documents/src/agent-team-board · 7e567c088f3ecf76e0106cfad99015a9bb1b8948 · `node --test --test-name-pattern ^(?:SC-06 手动批次的主调度提示词与执行规范不再出现 --coverage|SC-07 自动派发的执行者提示词不再要求填写覆盖率|SC-08 受阻续接提示词不再要求填写覆盖率)$ scripts/tests/ui/tasks/report-coverage-prompt-bug-20261129-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-06 手动批次的主调度提示词与执行规范不再出现 --coverage
+ok 2 - SC-07 自动派发的执行者提示词不再要求填写覆盖率
+ok 3 - SC-08 受阻续接提示词不再要求填写覆盖率
+````
+
+- 2026-11-29T13:22:09.665Z · /Users/adichou/Documents/src/agent-team-board · 7e567c088f3ecf76e0106cfad99015a9bb1b8948 · `node --test --test-name-pattern ^(?:SC-04 存量旧覆盖率 0 不再显示且时间与框架名保留|SC-05 存量旧覆盖率 85 不再显示且无框架时只显示时间)$ scripts/tests/ui/requirements/report-coverage-bug-20261129-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-04 存量旧覆盖率 0 不再显示且时间与框架名保留
+ok 2 - SC-05 存量旧覆盖率 85 不再显示且无框架时只显示时间
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261129-006/1795958514735-2f4aa178`。
