@@ -35,8 +35,16 @@ ok 4 - SC-04 回退之后本轮新登记的绿用例仍被拒绝
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-29T06:26:34.444Z · /Users/adichou/Documents/src/agent-team-board · 26a1558455ce47d16b46b4f56c0d7bc0ee02e988 · `node --test --test-name-pattern ^(?:SC-01 成功完成之后只留下旧格式失败记录时既有登记不再被要求红灯|SC-02 从未记过清单时旧格式记录不作为续接基准|SC-03 旧格式记录不盖过更早那轮带清单的未完成运行|SC-04 回退之后本轮新登记的绿用例仍被拒绝)$ scripts/tests/bin/tasks/refine-existing-refs-bug-20261128-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 成功完成之后只留下旧格式失败记录时既有登记不再被要求红灯
+ok 2 - SC-02 从未记过清单时旧格式记录不作为续接基准
+ok 3 - SC-03 旧格式记录不盖过更早那轮带清单的未完成运行
+ok 4 - SC-04 回退之后本轮新登记的绿用例仍被拒绝
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261128-008/1795933586192-b1be3e6f`。
