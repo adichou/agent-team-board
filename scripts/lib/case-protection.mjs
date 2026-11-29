@@ -9,6 +9,9 @@
 //     的文件），净结果口径——开发期间改过、上报前已恢复原文的用例不拦。
 //   · 重排周期沿用第一次认领留存的版本对照（留存方按该口径写盘）；期间有新一轮分析完成时
 //     以修订后的版本为准（均由 test-baseline.mjs 留存口径保证，本模块只读清单）。
+//   · 清单里「留存时不存在」的条目（认领时文件不在磁盘上，如暂存删除）按认领时无此文件对照：
+//     现在仍不存在即无差异，后来出现的用例全部算开发新增、不受本检查限制；它不是留存失败，
+//     不按基准不可用拦截（BUG-20261129-001）。
 //   · 基线记录读不了或损坏：有版本但读不出来须先恢复再上报，按拦截处理（不当作没有版本放行）；
 //     记录完全缺失（历史条目 / 认领时留存失败 / 非 git 项目）判断不了，不拦截，注明「未校验
 //     用例是否被改动」提醒人工核对。
@@ -169,10 +172,13 @@ export function i_checkConfirmedCases({ dataDir, itemId }) {
       ],
     };
   }
+  // 认领时就有留存内容、参与对照的文件数（「留存时不存在」的条目没有可对照的用例，不计入）
+  const compared = paths.filter((rel) => baseline.contentOf(rel) != null).length;
   for (const rel of paths) {
     const before = baseline.contentOf(rel);
     const after = f_worktreeText(root, rel);
     if (before === after) continue; // 与认领时逐字一致（含改后恢复原文的净结果口径）
+    if (before == null) continue; // 认领时不存在：现在出现的用例全部算开发新增，不在本检查范围
     const diff = f_caseDiff(before, after);
     if (!diff) {
       uncheckable.push(rel); // 解析失败：无法按用例区分，不猜测、不拦截
@@ -195,8 +201,8 @@ export function i_checkConfirmedCases({ dataDir, itemId }) {
       ],
     };
   }
-  const summary = paths.length
-    ? `已确认用例检查通过：对照认领时留存的版本，${paths.length} 个测试文件的用例均保持原样`
+  const summary = compared
+    ? `已确认用例检查通过：对照认领时留存的版本，${compared} 个测试文件的用例均保持原样`
     : '已确认用例检查通过：认领时没有已确认的测试用例';
   return { kind: 'pass', lines: [summary] };
 }

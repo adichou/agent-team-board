@@ -225,8 +225,10 @@ export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false }) {
     }
     return { kind: unregistered.length ? 'blocked' : 'unverified', lines };
   }
-  // SPEC-03：只看现有未提交改动的测试文件；基线原文先读齐，任何一份不可读即整体按基线缺失
-  // 处理（与开发代码变更报告同口径），不让缺失内容混成「开发前不存在」。
+  // SPEC-03：只看现有未提交改动的测试文件；基线原文先读齐，留存失败的条目（内容对象丢失、权限等）
+  // 任何一份出现即整体按基线缺失处理（与开发代码变更报告同口径），不让缺失内容混成「开发前不存在」。
+  // 「留存时不存在」的条目（BUG-20261129-001，如认领时就暂存删除的文件）不算失败：读取返回
+  // 「开发开始时无此文件」，工作区里该文件也不存在时没有用例可登记，下面逐文件读取时跳过。
   const snapshot = i_workingTreeSnapshot(root);
   const dirtyTestFiles = snapshot
     ? Object.keys(snapshot.entries)
@@ -241,6 +243,8 @@ export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false }) {
   const registered = f_registeredKeys(root, blocks);
   const added = [];
   for (const rel of dirtyTestFiles) {
+    // 工作区里已不存在的文件（暂存删除等）没有用例可登记，也不进逐文件读取
+    if (!fs.existsSync(path.join(root, rel))) continue;
     const before = baseline.contentOf(rel); // 开发开始时无此文件返回 null：其中用例全部算开发新增
     const after = fs.readFileSync(path.join(root, rel), 'utf8');
     const beforeTitles = new Set((before == null ? { ok: true, cases: [] } : f_casesOf(before)).cases.map((c) => c.title));

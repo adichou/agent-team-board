@@ -18,7 +18,11 @@
 // 两个读取口径共存：i_loadTestBaseline（检视报告用）对重排周期仍按「基线缺失」返回——检视
 // 无法区分被退回轮次的改动归属，不猜测；i_loadConfirmedCaseBaseline（上报拦截用）按清单里
 // 留存的文件版本逐用例对照，重排周期沿用上一轮经同步校正的版本。读取时清单缺失、周期不符、记录
-// 损坏或原文不可读按各自口径返回，不把缺失内容当作开发前不存在。
+// 损坏或原文不可读按各自口径返回，不把留存失败（内容对象丢失、权限、超过上限等）当作开发前不存在。
+// 清单里的「留存时不存在」条目（BUG-20261129-001）：认领时文件不在磁盘上（暂存删除、合并冲突里
+// 本方已删等），读不到的原因是 ENOENT，没有留存内容。它与留存失败是两回事——读取时按「认领时
+// 无此文件」处理、不记问题；重排周期同步目标分支时，目标分支上已删除、同步后的工作区里也不复
+// 存在的文件条目从清单移出（删除来自目标分支，留着旧条目会把其中用例误判为本单删除）。
 import crypto from 'node:crypto';
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
@@ -79,6 +83,18 @@ function f_missing(reason, detail) {
   return { state: 'missing', reason, detail };
 }
 
+// 私有：文件读不到时写进清单的说明（留存失败与「留存时不存在」共用这一种写法，靠原因区分）。
+function f_unreadable(code) {
+  return `无法读取（${code}）`;
+}
+
+// 私有：「留存时不存在」的条目——没有留存内容，且读不到的原因是文件不存在（ENOENT）。认领时
+// 该文件不在磁盘上，没有已确认用例可对照，读取时不算问题；权限错误、超过留存上限、内容在留存
+// 期间变化等其余原因仍属留存失败（BUG-20261129-001）。
+function f_isAbsentEntry(entry) {
+  return Boolean(entry && typeof entry === 'object' && !entry.object && entry.missing === f_unreadable('ENOENT'));
+}
+
 // 私有：条目当前完善状态里的分析轮次 runId——仅「已完善（refined）」且带 runId 时返回，
 // 其余（未完善 / 完善中 / 无记录）返回 null。上报拦截以此为「认领之间是否有新一轮分析完成」
 // 的判定：runId 相对上一份基线记录变化，说明分析修订过用例，下一轮认领按修订版重新留存。
@@ -109,7 +125,7 @@ function f_retainObject({ dataDir, projectRoot, rel, known, verifyKnown = false 
   try {
     data = fs.readFileSync(path.join(projectRoot, rel));
   } catch (error) {
-    return { missing: `无法读取（${error.code || error.message}）` };
+    return { missing: f_unreadable(error.code || error.message) };
   }
   const hash = crypto.createHash('sha1').update(data).digest('hex');
   if (data.length > f_OBJECT_MAX_BYTES) return { missing: `文件超过留存上限（${data.length} 字节）` };
@@ -123,7 +139,10 @@ function f_retainObject({ dataDir, projectRoot, rel, known, verifyKnown = false 
 }
 
 // 私有：枚举开发开始时测试目录内的现存文件并留存——已跟踪（git ls-files）与未跟踪 / 已脏
-//（快照已列）取并集；工作区已删除的已跟踪文件视为开发开始时不存在于工作区。
+//（快照已列）取并集；工作区已删除的已跟踪文件视为开发开始时不存在于工作区。只有未暂存的删除
+//（状态码第二位为 D）在这里跳过；暂存删除（D ）、合并冲突里本方已删（DU）等状态下文件已不在
+// 磁盘上却仍在索引里，会照样列入清单并记为读不到（ENOENT）——这类条目读取时按「留存时不存在」
+// 处理，不算留存失败（见 f_isAbsentEntry）。
 function f_retainFiles({ dataDir, projectRoot, snapshot }) {
   const listed = f_git(projectRoot, ['ls-files', '--', f_TEST_DIR]);
   if (listed.status !== 0) throw new Error(`git ls-files 失败：${String(listed.stderr || listed.stdout || '').trim().slice(0, 200)}`);
@@ -170,6 +189,12 @@ function f_collectGarbage(dataDir) {
 }
 
 // 私有：只更新同步前仍对应受保护版本、同步后与目标分支一致的文件。
+// 目标分支上已删除的文件（BUG-20261129-001）：同步前它在工作区分支上仍是受保护版本、工作区里
+// 也没有它的改动痕迹，而同步后的工作区里它已不复存在——说明删除是随目标分支同步带进来的，
+// 不是本单改动，从清单移出，免得上报时把其中用例误判为本单删除。下列情形一律保留条目、上报
+// 时照常拦截：本单在分支上提交过该文件的改动或删除（同步前版本对不上留存版本）；本单在工作区
+// 里删了目标分支仍保留的文件（状态条目还在）；文件只存在于本单工作分支、目标分支上从来没有
+//（如分析阶段产出、尚未合回的用例文件——同步后它仍在工作区里）。
 function f_refreshSyncedFiles({ dataDir, projectRoot, previousFiles, baselineSync, snapshot }) {
   if (!baselineSync) return previousFiles;
   const { priorHead, targetTip } = baselineSync;
@@ -179,7 +204,10 @@ function f_refreshSyncedFiles({ dataDir, projectRoot, previousFiles, baselineSyn
     const before = f_git(projectRoot, ['show', `${priorHead}:${rel}`]);
     if (before.status !== 0 || crypto.createHash('sha1').update(before.stdout).digest('hex') !== entry.object) continue;
     const after = f_git(projectRoot, ['show', `${targetTip}:${rel}`]);
-    if (after.status !== 0) continue;
+    if (after.status !== 0) {
+      if (!fs.existsSync(path.join(projectRoot, rel))) delete files[rel]; // 目标分支已删除且同步后工作区里也没有
+      continue;
+    }
     const hash = crypto.createHash('sha1').update(after.stdout).digest('hex');
     if (hash === entry.object) continue;
     const retained = f_retainObject({ dataDir, projectRoot, rel, known: hash, verifyKnown: true });
@@ -193,7 +221,8 @@ function f_refreshSyncedFiles({ dataDir, projectRoot, previousFiles, baselineSyn
 // 工作区的条目由调用方传工作区路径与其快照）。永不抛错：失败只告警并返回 null，认领与自动
 // 收口行为不变，检视按基线缺失口径处理。
 // 周期留存口径（REQ-20261125-001）：干净周期按当前工作区留存；退回已计划后的非干净周期沿用
-// 上一份记录留存的文件版本，并校正确认来自目标分支同步的改动；期间有新一轮
+// 上一份记录留存的文件版本，并校正确认来自目标分支同步的改动（目标分支改过的文件换成目标分支
+// 版本，目标分支已删除的文件移出清单——BUG-20261129-001）；期间有新一轮
 // 分析完成（refined 且 runId 变化）或上一份记录缺失时，按当前工作区重新留存。清单里始终记录
 // 本轮判定所依据的 refineRunId，供下一轮认领比较。
 export function i_captureTestBaseline({ dataDir, projectRoot, itemId, owner = null, snapshot, baselineSync = null }) {
@@ -244,9 +273,10 @@ function f_historyOf(dataDir, itemId) {
 }
 
 // 私有：按一份已通过校验的清单记录构造可逐文件读取的基线对象（两个读取口径共用）：
-//   · paths() → 留存过内容的测试文件路径；
-//   · contentOf(相对路径) → 留存时的工作区原文；清单里没有的文件返回 null（不算问题——
-//     「留存时不存在」与「留存失败」是两回事，后者记入 problem）；
+//   · paths() → 清单里的全部测试文件路径（含「留存时不存在」的条目）；
+//   · contentOf(相对路径) → 留存时的工作区原文；清单里没有的文件、以及「留存时不存在」的条目
+//     （f_isAbsentEntry）返回 null——认领时无此文件，其中后来出现的用例都算开发新增，不算问题；
+//     「留存失败」（其余没有内容对象的条目）记入 problem；
 //   · 原文不可读时不抛错：contentOf 返回 null 并记下问题，调用方读完所需路径后调用
 //     missingNow()——有问题即得到「基线缺失」结果，由调用方整体改按各自口径处理，
 //     不让缺失内容混成「当时不存在」。
@@ -264,7 +294,9 @@ function f_okBaselineOf(dataDir, record) {
       let content = null;
       if (entry != null) {
         const object = typeof entry.object === 'string' && f_SHA1_RE.test(entry.object) ? entry.object : null;
-        if (!object) {
+        if (f_isAbsentEntry(entry)) {
+          content = null; // 留存时不存在：按认领时无此文件处理，不记问题
+        } else if (!object) {
           baseline.problem = `测试文件 ${rel} 的开发开始内容未能留存${entry.missing ? `（${entry.missing}）` : ''}。`;
         } else {
           const file = f_objectFile(dataDir, object);
@@ -314,7 +346,10 @@ export function i_loadTestBaseline({ dataDir, itemId }) {
 //   · 老格式重排记录（清单无文件版本，如功能上线前已重排的条目）没有可对照版本，按缺失返回
 //     （上报注明未校验，不拦截）；
 //   · 记录文件读不了（权限等）或结构损坏时按 damaged 返回——有版本但读不出来须先恢复再上报，
-//     不能当作「没有版本」静默放行。
+//     不能当作「没有版本」静默放行；
+//   · 清单里「留存时不存在」的条目（读不到的原因是 ENOENT）按认领时无此文件对照，不算基准
+//     不可用；其余没有留存内容的条目（留存失败）以及内容对象丢失、损坏仍按不可用拦截
+//     （BUG-20261129-001）。
 // 返回 { state: 'ok', problem, paths, contentOf, missingNow } / { state: 'missing', reason, detail }
 // / { state: 'damaged', reason, detail }。
 export function i_loadConfirmedCaseBaseline({ dataDir, itemId }) {
