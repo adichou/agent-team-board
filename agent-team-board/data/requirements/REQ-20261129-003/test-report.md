@@ -55,8 +55,36 @@ ok 2 - SC-05 遗留文件超过 5 个时提醒给出总数
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-29T13:16:49.876Z · /Users/adichou/Documents/src/agent-team-board · 42ab0ee27f55fea9c490fa6bcf1fb8919adb359c · `node --test --test-name-pattern ^(?:SC-06 开发派发提示词开头写明以条目工作区为工作目录|SC-07 开发领取回执给出工作区绝对路径与进入工作目录的要求|SC-08 分析派发提示词开头与领取回执写明工作目录规则)$ scripts/tests/bin/agent/subagent-workdir-req-20261129-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-06 开发派发提示词开头写明以条目工作区为工作目录
+ok 2 - SC-07 开发领取回执给出工作区绝对路径与进入工作目录的要求
+ok 3 - SC-08 分析派发提示词开头与领取回执写明工作目录规则
+````
+
+- 2026-11-29T13:16:50.092Z · /Users/adichou/Documents/src/agent-team-board · 42ab0ee27f55fea9c490fa6bcf1fb8919adb359c · `node --test --test-name-pattern ^(?:SC-09 Codex 模式先认领并以条目工作区为工作目录启动执行者)$ scripts/tests/ui/tasks/codex-workdir-req-20261129-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-09 Codex 模式先认领并以条目工作区为工作目录启动执行者
+````
+
+- 2026-11-29T13:16:51.390Z · /Users/adichou/Documents/src/agent-team-board · 42ab0ee27f55fea9c490fa6bcf1fb8919adb359c · `node --test --test-name-pattern ^(?:SC-01 有带独立工作区的在途条目时，往主仓写源码被拦下并给出工作区路径|SC-02 多个带工作区的在途条目并存时，拦截提示列出全部条目与工作区路径|SC-03 有带独立工作区的在途条目时，用 Bash 往主仓写源码同样被拦下)$ scripts/tests/bin/agent/worktree-main-guard-req-20261129-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 有带独立工作区的在途条目时，往主仓写源码被拦下并给出工作区路径
+ok 2 - SC-02 多个带工作区的在途条目并存时，拦截提示列出全部条目与工作区路径
+ok 3 - SC-03 有带独立工作区的在途条目时，用 Bash 往主仓写源码同样被拦下
+````
+
+- 2026-11-29T13:16:51.673Z · /Users/adichou/Documents/src/agent-team-board · 42ab0ee27f55fea9c490fa6bcf1fb8919adb359c · `node --test --test-name-pattern ^(?:SC-04 上报时主仓里的遗留改动与未跟踪文件被逐个列进提醒|SC-05 遗留文件超过 5 个时提醒给出总数)$ scripts/tests/bin/agent/worktree-stray-reminder-req-20261129-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-04 上报时主仓里的遗留改动与未跟踪文件被逐个列进提醒
+ok 2 - SC-05 遗留文件超过 5 个时提醒给出总数
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261129-003/1795958199617-09e04236`。
