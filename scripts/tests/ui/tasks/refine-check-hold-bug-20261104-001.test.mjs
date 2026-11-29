@@ -1,5 +1,5 @@
 // BUG-20261104-001：完善队列 refine check 与 refine next 对「待人工确认分析」挂起的判定口径
-// 一致性（黑盒）。断言口径：用户与调度员可见的业务事实——check 的 nextAction/notice 与 next
+// 一致性（黑盒）。REQ-20261129-001 起挂起只针对单条、队列继续；本文件按新规格修订（见各用例注释）。断言口径：用户与调度员可见的业务事实——check 的 nextAction/notice 与 next
 // 的停止提示必须同源同文案（确认账本 waiting 记录为唯一事实源），check 不得改写批次账本。
 // 驱动边界：真实 atb CLI（refine create/next/hold/pause/check/abort，经 bin 声明入口）；人工
 // 确认闭环与条目驳回经看板共享服务生产 HTTP 接口（/api/confirms/<id>/answer|continue、
@@ -37,12 +37,14 @@ function f_batchVerdict(batch) {
 }
 
 /**
- * 场景：清除暂停标志后，仍须按等待人工确认记录阻止调度，不让前置文案红灯遮住核心判定。
- * 输入：【文件】两条已接受需求；【Agent】领取 A、声明需求歧义挂起、清标志后领取与核对。
- * 预期：领取拒绝，核对 stop 且与领取提示一致；核对不改批次，A 保持已接受。
- * 单号：BUG-20261104-001（EXPECT-01，SC-07）。
+ * 场景：A 声明挂起后不再阻止派发，B 照常可领，A 仍在等待人工。
+ * 输入：【文件】两条已接受需求；【Agent】领取 A、声明需求歧义挂起、check 与 next。
+ * 预期：批次无暂停标志；check 放行；next 领到 B；A 保持已接受且确认记录 waiting。
+ * 单号：BUG-20261104-001（SC-07，经 REQ-20261129-001 修订：挂起只针对单条）。
  */
-test('清除暂停标志后仍以确认账本阻止派发', async function test_清除暂停标志后仍以确认账本阻止派发(t) {
+test('挂起不阻止领取后续条目', async function test_挂起不阻止领取后续条目(t) {
+  // REQ-20261129-001 修订：原用例断言「清掉暂停标志后仍以确认账本阻止派发」，规格改为只挂起
+  // 当前条目、队列继续领取后面的条目；这里改为验证 A 挂起后 B 可领、A 仍在等待人工。
   const first = i_item(1, { status: 'accepted', description: '待补充' });
   const second = i_item(2, { status: 'accepted', description: '待补充' });
   const f = await i_openBoard(t, i_boardData({ items: [first, second] }));
@@ -50,85 +52,65 @@ test('清除暂停标志后仍以确认账本阻止派发', async function test_
   const run = await f_agent.json(['refine', 'next', '--by', 'clear-flag-repro']);
   assert.equal(run.itemId, first.id, '初始应领取第一条需求');
   await f_agent.call(['refine', 'hold', run.runId, '--reason', '需求歧义', '--question', '采用哪种方案？']);
-  await f_agent.call(['refine', 'pause', '--off']);
-  assert.equal(f_confirmOf(f, first.id).state, 'waiting', '清除标志后确认记录仍须等待人工');
-  const before = f_batchVerdict(f_batchOf(f, run.batchId));
-  assert.equal(before.pauseRequested, false, '本场景必须先清除暂停标志');
-  const next = await f_agent.run(['refine', 'next', '--by', 'clear-flag-repro-b']);
-  assert.notEqual(next.code, 0, '尚未确认时领取仍须拒绝');
-  assert.match(next.err, /分析队列挂起：/, '领取应报告分析挂起');
+  assert.equal(f_confirmOf(f, first.id).state, 'waiting', '挂起后确认记录应等待人工');
+  assert.equal(f_batchOf(f, run.batchId).pauseRequested, false, '挂起单条不应给批次打暂停标志');
   const check = await f_agent.json(['refine', 'check']);
-  assert.equal(check.nextAction, 'stop', '暂停标志已清但确认仍 waiting 时核对必须停止派发');
-  assert.match(check.notice, new RegExp(`^分析队列挂起：${first.id} 待人工确认分析（需求歧义）`), '核对须说明阻塞条目及原因');
-  assert.ok(next.err.includes(check.notice), '核对提示必须与领取拒绝提示逐字一致');
-  assert.deepEqual(f_batchVerdict(f_batchOf(f, run.batchId)), before, '只读核对不得改变批次判定字段');
+  assert.equal(check.nextAction, 'continue', '还有后续条目时核对应放行');
+  const next = await f_agent.json(['refine', 'next', '--by', 'clear-flag-repro-b']);
+  assert.equal(next.itemId, second.id, 'A 挂起后应领取 B');
   const status = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${first.id}.json`));
   assert.equal(status.status, 'accepted', '分析挂起期间条目仍应已接受');
 });
 
 /**
- * 场景：真实 hold 声明后人工清掉暂停标志（确认未闭环），核对与领取必须同报挂起。
- * 输入：【文件】两条已接受未完善需求；【Agent】领取 A、hold 声明挂起、清标志后 check 与 next。
- * 预期：标志在时 check 即用「分析队列挂起」文案；清标志后 check 返回 stop 且 notice 与 next 输出
- * 逐字一致（指明 A 与原因、指向任务页确认入口）；check 不改写批次账本（状态与标志保持）。
- * 单号：BUG-20261104-001（EXPECT-01，SC-01；当前实现 check 误报 continue 属预期红灯）。
+ * 场景：真实 hold 声明后核对放行且不改写批次账本。
+ * 输入：【文件】两条已接受未完善需求；【Agent】领取 A、hold 声明挂起、check 与 next。
+ * 预期：声明只落确认账本、不暂停批次；check 返回 continue 且无整队挂起文案；next 领到 B；
+ * check 不改写批次账本。
+ * 单号：BUG-20261104-001（SC-01，经 REQ-20261129-001 修订：挂起只针对单条）。
  */
-test('挂起清标志后核对与领取同报挂起', async function test_挂起清标志后核对与领取同报挂起(t) {
-  // 输入：两条已接受未完善需求（A 领取并挂起，B 撑起「还有剩余」盘点）
+test('挂起后核对放行且不改批次账本', async function test_挂起后核对放行且不改批次账本(t) {
+  // REQ-20261129-001 修订：原用例断言「声明即暂停批次、清标志后 check 仍 stop」，规格改为只挂起
+  // 当前条目；这里改为验证 hold 不暂停批次、check 放行、核对不改写批次账本。
+  // 输入：两条已接受未完善需求（A 领取并挂起，B 是后面的可领条目）
   const first = i_item(1, { status: 'accepted', description: '待补充' });
   const second = i_item(2, { status: 'accepted', description: '待补充' });
   const f = await i_openBoard(t, i_boardData({ items: [first, second] }));
-  await f_agent.json(['refine', 'create']);
+  const created = await f_agent.json(['refine', 'create']);
   const run = await f_agent.json(['refine', 'next', '--by', 'hold-repro']);
   assert.equal(run.itemId, first.id, '应先领取条目 A');
 
-  // 输入：真实声明挂起（写确认账本 + 暂停批次）
+  // 输入：真实声明挂起（写确认账本，不暂停批次）
   await f_agent.call(['refine', 'hold', run.runId, '--reason', '需求歧义', '--question', '采用哪种方案？']);
   const declared = f_confirmOf(f, first.id);
   assert.equal(declared.kind, 'analyze', '声明后应落分析确认记录');
   assert.equal(declared.state, 'waiting', '声明后确认记录应为等待人工');
   const batchOnHold = f_batchOf(f, run.batchId);
-  assert.equal(batchOnHold.pauseRequested, true, '声明挂起应伴随批次暂停标志');
-  assert.equal(batchOnHold.status, 'paused', '声明挂起后批次应为已暂停');
+  assert.equal(batchOnHold.pauseRequested, false, '声明挂起不应给批次打暂停标志');
+  assert.equal(batchOnHold.status, 'running', '声明挂起后批次应保持运行中');
 
-  // 预期 1：标志还在时 check 也用挂起文案（与 next 统一，不再说「分析队列已暂停」）
-  const checkOnHold = await f_agent.json(['refine', 'check']);
-  assert.equal(checkOnHold.nextAction, 'stop', '挂起期间核对不得放行');
-  assert.match(checkOnHold.notice, /^分析队列挂起：/, '标志在时核对文案应与领取入口统一为挂起');
-
-  // 输入：人工「暂停→恢复」清掉标志（确认仍未闭环）
-  await f_agent.call(['refine', 'pause', '--off']);
-  assert.equal(f_batchOf(f, run.batchId).pauseRequested, false, '恢复操作应清掉暂停标志');
-  assert.equal(f_confirmOf(f, first.id).state, 'waiting', '清标志不得闭环确认记录');
-
-  // 预期 2：清标志后 check 仍如实报挂起（修复目标；当前实现误报 continue）
+  // 预期 1：check 放行补派，提示不含整队挂起字样
   const before = f_batchVerdict(f_batchOf(f, run.batchId));
-  const check = await f_agent.json(['refine', 'check']);
-  assert.equal(check.nextAction, 'stop', '确认未闭环时核对不得继续派发');
-  assert.match(
-    check.notice,
-    new RegExp(`^分析队列挂起：${first.id} 待人工确认分析（需求歧义）；请到 Status Board 任务页「待人工确认」作答并确认后继续$`),
-    '核对提示应指明阻塞条目、原因与任务页确认入口',
-  );
+  const check = await f_agent.json(['refine', 'check', '--batch', created.batchId]);
+  assert.equal(check.nextAction, 'continue', '挂起单条时核对应允许继续补派');
+  assert.doesNotMatch(check.notice || '', /队列挂起|已暂停/, '核对提示不应再把整个队列描述为挂起或暂停');
 
-  // 预期 3：next 的停止提示与 check.notice 逐字一致（同一句完整出现）
-  const next = await f_agent.run(['refine', 'next', '--by', 'hold-repro-b']);
-  assert.notEqual(next.code, 0, '确认未闭环时领取应被拒绝');
-  assert.ok(next.err.includes(check.notice), `领取提示应与核对 notice 逐字一致（核对：「${check.notice}」，领取输出：「${next.err}」）`);
-
-  // 预期 4：核对不改写批次账本（不置 finished、不动标志与在途登记）
+  // 核对前后账本一致。下面领取 B 会登记新的运行。
   assert.deepEqual(f_batchVerdict(f_batchOf(f, run.batchId)), before, '核对前后批次判定字段应保持不变');
+
+  const next = await f_agent.json(['refine', 'next', '--by', 'hold-repro-b']);
+  assert.equal(next.itemId, second.id, 'A 挂起后应继续领取 B');
 });
 
 /**
- * 场景：挂起与满槽并存（标志已被人工清掉），核对不得提示等待回执补派。
- * 输入：【文件】三条已接受未完善需求；【Agent】三个会话各领取一条（在途达并行上限 3），对 C 声明
- * 挂起后清标志，再 check 与 next。
- * 预期：check 返回 stop 且 notice 命中挂起文案（指明 C），不返回「在途 3/3 等待回执」；next 同报
- * 挂起——两入口判定顺序一致（挂起先于满槽）。
- * 单号：BUG-20261104-001（EXPECT-01/EXPECT-04，SC-02；当前实现报 needs_attention 属预期红灯）。
+ * 场景：三路占满后对 C 挂起、队列再无可领条目，核对与领取须同报待确认并指名 C。
+ * 输入：【文件】三条已接受未完善需求；【Agent】三个会话各领取一条，对 C 声明挂起，再 check 与 next。
+ * 预期：check 返回 stop 且 notice 指名 C 与原因；next 停止且提示包含同一句 notice。
+ * 单号：BUG-20261104-001（SC-02，经 REQ-20261129-001 修订：挂起只针对单条）。
  */
-test('挂起与满槽并存时核对与领取同报挂起', async function test_挂起与满槽并存时核对与领取同报挂起(t) {
+test('挂起后取空时核对与领取同报待确认', async function test_挂起后取空时核对与领取同报待确认(t) {
+  // REQ-20261129-001 修订：原用例断言「挂起与满槽并存时同报挂起（挂起先于满槽）」，规格改为只
+  // 挂起当前条目；三条取空且仅剩 C 待确认时，check 与 next 仍须同报「待人工确认分析」并指名 C。
   // 输入：三条已接受未完善需求（三路领取占满并行上限）
   const items = [i_item(1, { status: 'accepted', description: '待补充' }), i_item(2, { status: 'accepted', description: '待补充' }), i_item(3, { status: 'accepted', description: '待补充' })];
   const f = await i_openBoard(t, i_boardData({ items }));
@@ -139,31 +121,31 @@ test('挂起与满槽并存时核对与领取同报挂起', async function test_
   }
   assert.deepEqual(runs.map((r) => r.itemId), items.map((it) => it.id), '三路应各领一条不同条目');
 
-  // 输入：对 C（第三条）声明挂起，随后人工清掉标志（确认未闭环）
+  // 输入：对 C（第三条）声明挂起（队列再无可领条目）
   await f_agent.call(['refine', 'hold', runs[2].runId, '--reason', '信息不足', '--question', '补充哪个字段？']);
-  await f_agent.call(['refine', 'pause', '--off']);
 
-  // 预期 1：check 与满槽语义同口径收敛为挂起 stop（当前实现误报等待回执）
+  // 预期 1：check 停止派发并指名待确认条目
   const check = await f_agent.json(['refine', 'check', '--batch', created.batchId]);
-  assert.equal(check.nextAction, 'stop', '满槽且挂起未闭环时核对应停止而非引导补派');
-  assert.match(check.notice, new RegExp(`^分析队列挂起：${items[2].id} 待人工确认分析（信息不足）`), '核对提示应指明挂起条目与原因');
+  assert.equal(check.nextAction, 'stop', '没有可领条目时核对应停止');
+  assert.match(check.notice, new RegExp(`^待人工确认分析：共 1 项（${items[2].id}）；信息不足；`), '核对提示应指名待确认条目数量、编号与原因');
 
-  // 预期 2：next 同报挂起（领取口径现状即正确，回归保护）
+  // 预期 2：next 与 check 同报（提示逐字一致）
   const next = await f_agent.run(['refine', 'next', '--by', 'slot-extra']);
-  assert.notEqual(next.code, 0, '挂起未闭环时领取应被拒绝');
+  assert.notEqual(next.code, 0, '没有可领条目时领取应停止');
   assert.ok(next.err.includes(check.notice), '领取提示应与核对 notice 逐字一致');
 });
 
 /**
- * 场景：候选取空但确认未闭环，核对不得提示处理完毕、不得就地收尾批次。
- * 输入：【文件】一条已接受未完善需求；【Agent】领取并 hold（done 被拒时系统提示可改用 fail 登记）
- * → 以 fail 登记放弃（条目落终态、剩余归零，批次因挂起标志保持 paused）→ 人工 pause --off
- * （标志清、批次回 running）→ 再 check 与 next。
- * 预期：check 返回 stop 且 notice 命中挂起文案（指明该条目），不出现「本轮完善队列已处理完毕」；
- * 批次 status 保持核对前原值 running（不就地置 finished）；next 仍被挂起拦下，与 check 同报。
- * 单号：BUG-20261104-001（EXPECT-02，SC-03；当前实现报「已处理完毕」并置 finished 属预期红灯）。
+ * 场景：候选取空但待人工确认未闭环，核对不得提示处理完毕、不得就地收尾批次。
+ * 输入：【文件】一条已接受未完善需求；【Agent】领取并 hold → 以 fail 登记放弃（条目落终态、
+ * 候选取空）→ 再 check 与 next。
+ * 预期：check 返回 stop 且 notice 指名该条目，不出现「本轮完善队列已处理完毕」；批次保持
+ * running（不就地置 finished）；next 停止且与 check 同报。
+ * 单号：BUG-20261104-001（SC-03，经 REQ-20261129-001 修订：挂起不暂停批次）。
  */
 test('取空后遗留挂起不误报处理完毕', async function test_取空后遗留挂起不误报处理完毕(t) {
+  // REQ-20261129-001 修订：原用例依赖「挂起即暂停批次、fail 收尾保持 paused、再 pause --off 回
+  // running」；规格改为挂起不暂停批次，去掉清标志步骤，其余预期（不误报处理完毕、不就地收尾）保留。
   // 输入：单条已接受未完善需求（领取挂起后以 fail 登记，候选即取空）
   const target = i_item(1, { status: 'accepted', description: '待补充' });
   const f = await i_openBoard(t, i_boardData({ items: [target] }));
@@ -175,23 +157,21 @@ test('取空后遗留挂起不误报处理完毕', async function test_取空后
   await f_agent.call(['refine', 'fail', run.runId, '--reason', '信息不足放弃']);
   assert.equal(f_runOf(f, run.runId).phase, 'failed', 'fail 回执应落失败终态');
   assert.equal(f_confirmOf(f, target.id).state, 'waiting', 'fail 登记不得闭环人工确认');
-  assert.equal(f_batchOf(f, created.batchId).status, 'paused', '挂起标志在时收尾应保持已暂停');
-  await f_agent.call(['refine', 'pause', '--off']);
+  assert.equal(f_batchOf(f, created.batchId).status, 'running', '仍有待确认条目时收尾不得置已结束');
 
-  // 预期 1：取空 + 挂起未闭环时 check 同报挂起，不给「处理完毕」误导
+  // 预期 1：取空 + 待确认未闭环时 check 指名待确认条目，不给「处理完毕」误导
   const before = f_batchVerdict(f_batchOf(f, created.batchId));
-  assert.equal(before.status, 'running', '清标志后批次应回到运行中（剩余归零但未收尾）');
   const check = await f_agent.json(['refine', 'check', '--batch', created.batchId]);
-  assert.equal(check.nextAction, 'stop', '遗留挂起时核对不得放行');
-  assert.match(check.notice, new RegExp(`^分析队列挂起：${target.id} 待人工确认分析（需求歧义）`), '核对提示应为挂起文案');
-  assert.doesNotMatch(check.notice || '', /处理完毕/, '挂起未闭环不得提示本轮已处理完毕');
+  assert.equal(check.nextAction, 'stop', '遗留待确认条目时核对不得放行');
+  assert.match(check.notice, new RegExp(`^待人工确认分析：共 1 项（${target.id}）；需求歧义；`), '核对提示应指名待确认条目数量、编号与原因');
+  assert.doesNotMatch(check.notice || '', /处理完毕/, '待确认未闭环不得提示本轮已处理完毕');
 
   // 预期 2：核对不就地收尾批次（不置 finished、不改标志）
   assert.deepEqual(f_batchVerdict(f_batchOf(f, created.batchId)), before, '核对前后批次判定字段应保持不变');
 
-  // 预期 3：next 与 check 同报（项目级挂起守卫拦截任何批次领取）
+  // 预期 3：next 与 check 同报
   const next = await f_agent.run(['refine', 'next', '--by', 'drain-repro-b']);
-  assert.notEqual(next.code, 0, '遗留挂起时领取应被拒绝');
+  assert.notEqual(next.code, 0, '遗留待确认条目时领取应停止');
   assert.ok(next.err.includes(check.notice), '领取提示应与核对 notice 逐字一致');
 });
 

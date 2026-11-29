@@ -14,13 +14,15 @@ import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 const f_mockAgent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 
 /**
- * 场景：等待人工确认时从页面暂停再恢复，Agent 核对和领取仍应受阻；人工确认后继续领取。
- * 输入：【文件】待确认提交、运行中批次及另一条已计划需求；【界面】暂停、恢复并确认补交；【Agent】核对和领取。
- * 预期：确认前核对说明待人工确认且领取受阻，确认后放行后续条目。
- * 单号：BUG-20261025-001。
+ * 场景：A 等待人工确认提交时，B 照常可被领走，A 等待确认；人确认并继续后确认闭环、核对继续放行。
+ * 输入：【文件】待确认提交、运行中批次及另一条已计划需求；【界面】确认补交；【Agent】核对和领取。
+ * 预期：确认前核对放行（不再整队暂停）、B 可被领取；确认记录在领取后仍 waiting；人确认后
+ * 记录 resolved、核对仍为 continue。
+ * 单号：BUG-20261025-001；经 REQ-20261129-001 修订——原用例断言「待确认提交阻塞 Agent 领取」，
+ * 现规格为待确认提交只暂停该条目的收口，后续条目继续派发。
  */
-test('待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续派发', async function test_待确认提交在暂停恢复后仍阻塞_Agent_确认完成后继续派发(t) {
-  // 输入：【文件】待确认提交、运行中批次及另一条已计划需求；【界面】暂停、恢复并确认补交；【Agent】核对和领取。
+test('待确认提交不阻塞 Agent 领取，确认完成后继续派发', async function test_待确认提交不阻塞_Agent_领取_确认完成后继续派发(t) {
+  // 输入：装载收尾挂起世界并打开任务面板（批次未暂停）
   let f;
   const dirty = ['?? .gitignore', '?? package.json', '?? src/feature.js'];
   f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
@@ -28,24 +30,19 @@ test('待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续�
     fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }));
     i_seedBatch(fs, { pauseRequested: false });
   }, gitChanges: dirty }));
-  await expect(f.page.locator(`[data-confirm-card="${i_CONFIRM_ID}"]`), "待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续派发：f.page.locator(`[data-confirm-card=\"${t_CONFIRM_ID}\"]`)").toBeVisible();
-  await f.page.locator('#batchPause').click();
-  await expect(f.page.locator('#batchPause'), "待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续派发：f.page.locator('#batchPause')").toContainText('恢复后续领取');
-  await f.page.locator('#batchPause').click();
-  await expect(f.page.locator('#batchPause'), "待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续派发：f.page.locator('#batchPause')").toContainText('暂停后续领取');
+  await expect(f.page.locator(`[data-confirm-card="${i_CONFIRM_ID}"]`), '待确认提交不阻塞 Agent 领取，确认完成后继续派发：待确认提交卡片应可见').toBeVisible();
+  await expect(f.page.locator('#batchPause'), "待确认提交不阻塞 Agent 领取，确认完成后继续派发：f.page.locator('#batchPause')").toContainText('暂停后续领取');
   const check = await f_mockAgent.json(['batch', 'check']);
-  const next = await f_mockAgent.run(['batch', 'next', '--by', 'mock-agent']);
-  assert.equal(check.nextAction, 'stop', '待确认期间核对不得放行');
-  assert.notEqual(next.code, 0, '待确认期间领取应暂停');
-  assert.match(next.err, /暂停后续领取/, '领取应提示队列已暂停');
-  assert.match(check.notice, /待人工确认/, '挂起提示应指出需要人工确认');
+  const next = await f_mockAgent.json(['batch', 'next', '--by', 'mock-agent']);
+  assert.equal(check.nextAction, 'continue', '待确认期间核对应放行后续条目');
+  assert.equal(next.itemId, 'REQ-20261001-001', '待确认期间应能领取下一条已计划需求');
+  assert.doesNotMatch(check.notice || '', /队列挂起/, '核对提示不应再说整个队列挂起');
+  assert.equal(i_confirmRecord(f).state, 'waiting', '领取后续条目不得闭环待确认提交');
   await f.page.locator(`[data-confirm-panel="${i_CONFIRM_ID}"]`).click();
   await f.page.locator('#confirmContinueBtn').click();
-  await expect.poll(() => i_confirmRecord(f).state, { timeout: 20_000 , message: "待确认提交在暂停恢复后仍阻塞 Agent，确认完成后继续派发：() => t_confirmRecord(f).state"}).toBe('resolved');
+  await expect.poll(() => i_confirmRecord(f).state, { timeout: 20_000 , message: "待确认提交不阻塞 Agent 领取，确认完成后继续派发：() => i_confirmRecord(f).state"}).toBe('resolved');
   const resumed = await f_mockAgent.json(['batch', 'check']);
-  assert.equal(resumed.nextAction, 'continue', '确认完成后核对应允许继续');
-  const assigned = await f_mockAgent.json(['batch', 'next', '--by', 'mock-agent']);
-  assert.equal(assigned.itemId, 'REQ-20261001-001', '确认后应领取下一条已计划需求');
+  assert.equal(resumed.nextAction, 'needs_attention', 'A 确认完成后仍应等待已领取的 B 回执');
 });
 
 /**
