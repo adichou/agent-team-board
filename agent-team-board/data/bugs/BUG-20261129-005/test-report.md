@@ -33,8 +33,15 @@ ok 3 - SC-CONTINUATION-03 答案含引号换行井号时原样带出且 JSON 与
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-29T15:00:23.958Z · /Users/adichou/Documents/src/agent-team-board · f9f679744118af3cbfefe3c963f7fc0b96b5c4ed · `node --test --test-name-pattern ^(?:SC-CONTINUATION-01 续跑领取的文本输出带出已确认的人工作答|SC-CONTINUATION-03 答案含引号换行井号时原样带出且 JSON 与文本一致|SC-CONTINUATION-02 再次挂起时逐字相同的问题沿用已确认答案)$ scripts/tests/ui/tasks/refine-next-continuation-bug-20261129-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-CONTINUATION-01 续跑领取的文本输出带出已确认的人工作答
+ok 2 - SC-CONTINUATION-02 再次挂起时逐字相同的问题沿用已确认答案
+ok 3 - SC-CONTINUATION-03 答案含引号换行井号时原样带出且 JSON 与文本一致
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261129-005/1795964406225-d23c6293`。
