@@ -9,7 +9,8 @@ import path from 'node:path';
 import { i_applyLitenviPrompt } from './litenvi-policy.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { execFileSync, spawnSync } = liteChildProcess;
-import { i_getItemDetail, i_listItems } from './core.mjs';
+import { i_claim, i_getItemDetail, i_listItems } from './core.mjs';
+import { i_worktreeView } from './worktree.mjs';
 import { i_acquireProjectLock, i_addModelPending, i_appendEvent, i_appendStderr, i_depsSatisfied, i_getRun, i_isTerminalPhase, i_lastRunForItem, i_listOpenRuns, i_loadItemModelSelection, i_loadSettings, i_newRun, i_readProjectLock, i_releaseProjectLock, i_resolveModelPending, i_runDir, i_saveItemModelSelection, i_saveSettings, i_stampProjectLock, i_updateRun } from './dispatch-store.mjs';
 import { i_startCodexExec, i_classifyFailure, i_readPidStartTime } from './codex-adapter.mjs';
 import { i_verifyCompletion } from './execution-verifier.mjs';
@@ -44,14 +45,21 @@ export function i_createHub() {
 
 // ---------- 提示词 ----------
 
-function f_buildWorkerPrompt({ itemId, title, projectRoot, atbCliPath, runId }) {
+// REQ-20261129-003：调度器先以执行者身份（owner = 条目编号）认领条目拿到独立工作区，再以该工作区
+// 为工作目录启动执行者。有工作区时提示词写明工作区绝对路径，「认领」步骤改为同身份幂等续认；
+// 非 Git 项目没有工作区，提示词与原来相同。
+function f_buildWorkerPrompt({ itemId, title, projectRoot, atbCliPath, runId, worktreePath = null }) {
   const prompt = [
     `请将当前会话名改为 ${itemId}。`,
     `你是本项目的开发执行者，处理智能体团队看板条目 ${itemId}：${title}`,
-    `项目根：${projectRoot}（codex 已以 -C 指定工作目录，请勿切换目录）。执行编号：${runId}。`,
+    worktreePath
+      ? `项目根：${projectRoot}；条目工作区：${worktreePath}（codex 已以 -C 把工作目录指定到该工作区，请勿切换目录；本单改动一律写在工作区里，文件操作用工作区下的绝对路径，不要写进主仓）。执行编号：${runId}。`
+      : `项目根：${projectRoot}（codex 已以 -C 指定工作目录，请勿切换目录）。执行编号：${runId}。`,
     '',
     '按以下步骤完成，只处理这一个条目：',
-    `1. 认领：node ${JSON.stringify(atbCliPath)} claim ${itemId} --by ${itemId}`,
+    worktreePath
+      ? `1. 续认（调度器已以本身份认领并建好工作区，本步只补认领锁，幂等）：node ${JSON.stringify(atbCliPath)} claim ${itemId} --by ${itemId}`
+      : `1. 认领：node ${JSON.stringify(atbCliPath)} claim ${itemId} --by ${itemId}`,
     `2. 读取条目文档：agent-team-board/data/**/${itemId}/ 下的 README.md、design.md、test-cases.md`,
     '3. 按 TDD 实施：先补用例跑红 → 实现 → 跑绿 → 重构；不改动无关文件；不执行 git commit/push',
     '   开源选型牵引（REQ-20260909-015）：方案优先复用成熟开源库，以依赖方式引入（npm / SPM / CocoaPods），',
@@ -65,9 +73,10 @@ function f_buildWorkerPrompt({ itemId, title, projectRoot, atbCliPath, runId }) 
   return i_applyLitenviPrompt(prompt, projectRoot, 'develop');
 }
 
-function f_buildResumePrompt({ itemId, atbCliPath, runId, missing, projectRoot = null }) {
+function f_buildResumePrompt({ itemId, atbCliPath, runId, missing, projectRoot = null, worktreePath = null }) {
   const prompt = [
     `继续条目 ${itemId} 的执行（执行编号 ${runId}，本项此前一轮已结束但未完成上报）。`,
+    ...(worktreePath ? [`条目工作区：${worktreePath}（codex 的工作目录已指定到该工作区，请勿切换目录；本单改动一律写在工作区里）。`] : []),
     `缺失证据：${missing || '未收到有效 test-report 上报'}`,
     `若实施已完毕：node ${JSON.stringify(atbCliPath)} report ${itemId} --coverage <0-100> --framework <框架> --summary "<要点>" --by ${itemId} --run ${runId}`,
     '若未完毕：继续按条目文档 TDD 实施后上报。',
@@ -247,6 +256,19 @@ export function i_createScheduler({
   // 后来修改的项目/全局设置不影响同项续跑与重试。
   function spawnAttempt(run, { kind, resumeThreadId = null, prompt }) {
     const attemptNo = run.attempts.length + 1;
+    // REQ-20261129-003：执行者以条目工作区为工作目录（续跑、自动重试沿用）。工作区记录存在但目录
+    // 已删除或损坏时，运行记为受阻并说明「条目工作区失效」，不回落到主仓启动；非 Git 项目无记录，
+    // 仍以项目根为工作目录。
+    const worktree = i_worktreeView(dataDir, run.itemId);
+    if (worktree && !worktree.valid) {
+      const detail = `条目工作区失效：${worktree.path} 不存在或不是有效的工作区；请人工核对工作区后再恢复`;
+      i_updateRun(dataDir, run.runId, {
+        phase: 'blocked', endedAt: new Date().toISOString(),
+        result: { reason: 'worktree-invalid', detail },
+      });
+      i_finishRun('blocked');
+      return false;
+    }
     const finalMessageFile = path.join(i_runDir(dataDir, run.runId), 'final-message.md');
     i_updateRun(dataDir, run.runId, { phase: 'starting' });
     S.current.phase = 'starting';
@@ -256,6 +278,7 @@ export function i_createScheduler({
       cliPath: cli.path || settings().cliPath,
       spawnArgs: cli.spawnArgs || null,
       projectRoot,
+      workDir: worktree ? worktree.path : null,
       prompt,
       resumeThreadId,
       finalMessageFile,
@@ -322,6 +345,24 @@ export function i_createScheduler({
     handle.promise.then((res) => {
       settleAttempt(run, attempt, res); // 取消/关停路径同样走统一结算（含 SIGTERM 后的 interrupted 落账）
     }).catch(() => {});
+    return true;
+  }
+
+  // 私有：调度器以执行者身份（owner = 条目编号）认领条目——认领同时建好独立工作区。失败时认领
+  // 自身已回滚（不留半套锁与占用），条目不进入在途。返回 { ok, worktree, error }。
+  function f_claimForRun(itemId) {
+    try {
+      i_claim(dataDir, itemId, itemId);
+    } catch (e) {
+      return { ok: false, worktree: null, error: e.message };
+    }
+    return { ok: true, worktree: i_worktreeView(dataDir, itemId), error: null };
+  }
+
+  // 私有：条目当前的工作区绝对路径（续跑、重试的提示词与工作目录用）；无记录（非 Git 项目）返回 null。
+  function f_worktreePathOf(itemId) {
+    const view = i_worktreeView(dataDir, itemId);
+    return view ? view.path : null;
   }
 
   // ---- 尝试结算 ----
@@ -447,7 +488,7 @@ export function i_createScheduler({
     if (!fresh.cancelRequested && run.threadId && resumeCount < maxResumeRounds) {
       i_updateRun(dataDir, run.runId, { attempts: run.attempts });
       S.waiting = { kind: 'continuation', attempt: resumeCount + 1 };
-      const prompt = f_buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: v.reason, projectRoot });
+      const prompt = f_buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: v.reason, projectRoot, worktreePath: f_worktreePathOf(run.itemId) });
       setTimeout(() => {
         if (S.current?.runId !== run.runId || S.stopping) return;
         if (i_getRun(dataDir, run.runId).cancelRequested) return; // 二次核对：竞态下仍可能已请求停止
@@ -476,7 +517,7 @@ export function i_createScheduler({
       const cancelled = S.stopping || !cur || cur.runId !== run.runId
         || cur.cancelRequested || i_getRun(dataDir, run.runId).cancelRequested;
       if (!cancelled) {
-        const prompt = f_buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: '网络错误自动重试', projectRoot });
+        const prompt = f_buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: '网络错误自动重试', projectRoot, worktreePath: f_worktreePathOf(run.itemId) });
         spawnAttempt(run, { kind: 'retry', resumeThreadId: run.threadId || undefined, prompt });
       }
     }, waitMs);
@@ -573,14 +614,24 @@ export function i_createScheduler({
         error: `条目已不在已计划状态（当前 ${detail ? detail.status : '不存在'}），不能派发`,
       };
     }
+    // REQ-20261129-003：先认领（以执行者身份）拿到独立工作区，再以工作区为工作目录启动执行者。
+    // 认领失败（含工作区创建失败）不启动执行者、不建运行：暂停本项目自动派发并说明原因，待人工处理。
+    const claim = f_claimForRun(item.id);
+    if (!claim.ok) {
+      hub.release(projectRoot);
+      i_releaseProjectLock(dataDir, item.id);
+      pauseExecutor(`认领 ${item.id} 失败，未启动执行者：${claim.error}`);
+      return { ok: false, error: `认领 ${item.id} 失败：${claim.error}` };
+    }
+    const worktreePath = claim.worktree ? claim.worktree.path : null;
     const run = i_newRun(dataDir, {
       itemId: item.id,
       projectRoot,
-      prompt: f_buildWorkerPrompt({ itemId: item.id, title: item.title, projectRoot, atbCliPath, runId: 'pending' }),
+      prompt: f_buildWorkerPrompt({ itemId: item.id, title: item.title, projectRoot, atbCliPath, runId: 'pending', worktreePath }),
       config: settings(),
       modelSnapshot: model.snapshot, // REQ-20260906-024：配置快照随运行创建固定
     });
-    run.prompt = f_buildWorkerPrompt({ itemId: item.id, title: item.title, projectRoot, atbCliPath, runId: run.runId });
+    run.prompt = f_buildWorkerPrompt({ itemId: item.id, title: item.title, projectRoot, atbCliPath, runId: run.runId, worktreePath });
     fs.writeFileSync(path.join(i_runDir(dataDir, run.runId), 'prompt.md'), run.prompt);
     i_updateRun(dataDir, run.runId, { prompt: run.prompt });
     i_stampProjectLock(dataDir, { runId: run.runId, itemId: item.id });
@@ -714,7 +765,7 @@ export function i_createScheduler({
         reasoningEffort: run.modelSnapshot ? run.modelSnapshot.reasoningEffort : null,
         modelSource: run.modelSnapshot ? run.modelSnapshot.source : null,
       };
-      const prompt = f_buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: '人工触发的恢复本项', projectRoot });
+      const prompt = f_buildResumePrompt({ itemId: run.itemId, atbCliPath, runId: run.runId, missing: '人工触发的恢复本项', projectRoot, worktreePath: f_worktreePathOf(run.itemId) });
       spawnAttempt(run, { kind: 'resume', resumeThreadId: run.threadId, prompt });
       return { ok: true, runId: run.runId };
     },
@@ -764,14 +815,24 @@ export function i_createScheduler({
       if (!got.ok) return { ok: false, error: '全局执行中' };
       const lock = i_acquireProjectLock(dataDir, target.itemId, { itemId: target.itemId });
       if (!lock.ok) { hub.release(projectRoot); return { ok: false, error: '项目被占用' }; }
+      // REQ-20261129-003：条目仍在已计划时同样先以执行者身份认领拿到工作区；已在开发中的沿用现有工作区
+      if (detail.status === 'planned') {
+        const claim = f_claimForRun(target.itemId);
+        if (!claim.ok) {
+          hub.release(projectRoot);
+          i_releaseProjectLock(dataDir, target.itemId);
+          return { ok: false, error: `认领 ${target.itemId} 失败：${claim.error}` };
+        }
+      }
+      const worktreePath = f_worktreePathOf(target.itemId);
       const prompt = f_buildWorkerPrompt({
-        itemId: target.itemId, title: detail.title, projectRoot, atbCliPath, runId: 'pending',
+        itemId: target.itemId, title: detail.title, projectRoot, atbCliPath, runId: 'pending', worktreePath,
       });
       const run = i_newRun(dataDir, {
         itemId: target.itemId, projectRoot, prompt, config: settings(),
         modelSnapshot: model.snapshot,
       });
-      run.prompt = f_buildWorkerPrompt({ itemId: target.itemId, title: detail.title, projectRoot, atbCliPath, runId: run.runId });
+      run.prompt = f_buildWorkerPrompt({ itemId: target.itemId, title: detail.title, projectRoot, atbCliPath, runId: run.runId, worktreePath });
       fs.writeFileSync(path.join(i_runDir(dataDir, run.runId), 'prompt.md'), run.prompt);
       i_updateRun(dataDir, run.runId, {
         prompt: run.prompt,

@@ -443,6 +443,7 @@ function f_buildRefinePrompt({ projectRoot, batchId = null, developer = null, ag
   const constraintLines = autoPlan ? i_REFINE_SCHEDULER_AUTO_PLAN_LINES : [i_REFINE_SCHEDULER_KEEP_ACCEPTED_LINE];
   const common = [
     '你是当前项目的 AI 分析调度员，只负责派发与接收短回执。',
+    '工作目录规则：子代理领取条目后，先进入领取回执给出的条目工作区（cd <工作区绝对路径>）；文件操作一律使用该工作区下的绝对路径，不要写进主仓；执行 Git、测试等命令时显式指定工作目录。',
     '在当前项目的 Agent 会话中执行本提示词：可同时展开最多 3 个子代理并行完善，各自领取不同的已接受条目补全文档。',
     '实时取单：任一子代理回执后立即核对（refine check），在途不足 3 且队列有余即补派下一项（需求优先、最旧优先）；运行中新接受的单立即可领取，无需任何并入操作；实时队列取空即本轮结束。',
     '子代理会话命名统一为：<条目编号>（与主调度会话区分）。',

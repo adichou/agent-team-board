@@ -284,6 +284,49 @@ function f_hasValidClaimLock(cwd) {
   }
 }
 
+// ---------- REQ-20261129-003：带独立工作区的在途条目存在时，主仓源码不可写（SPEC-02） ----------
+// 痛点：往主仓写源码只要求「看板里有任意一把未过期认领锁」，批量运行期间锁总是存在，主仓源码
+// 实际不设防，草稿因此被误写进主仓。新规则：只要有至少一个「带独立工作区的在途条目」——工作区
+// 记录（runtime/workspaces/<编号>.json）状态为 active 且该条目认领锁未过期——往主仓写受保护源码
+// 一律拒绝，并逐个列出触发拦截的条目与工作区绝对路径，提示应写到工作区里。该判定不看主仓当前
+// 分支（用户确认口径），也不因其他条目的锁而放行；工作区内写入、看板数据目录、根第一层豁免
+// 发布文档的规则不变。记录或锁读取失败时跳过该条目（不因读取失败新增拦截）。
+
+// 返回 [{ itemId, path }]：写目标所在看板里全部「带独立工作区的在途条目」。无法定位看板时返回空。
+function f_inFlightWorktreeItems() {
+  const items = [];
+  let names = [];
+  try {
+    names = fs.readdirSync(path.join(PLUGIN_ROOT, 'agent-team-board', 'runtime', 'workspaces'));
+  } catch { return items; } // 无工作区记录目录或不可读：没有在途工作区条目
+  for (const name of names) {
+    if (!name.endsWith('.json')) continue;
+    let record;
+    try {
+      record = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, 'agent-team-board', 'runtime', 'workspaces', name), 'utf8'));
+    } catch { continue; } // 单条记录损坏：跳过，继续检查其余
+    if (!record || record.state !== 'active' || typeof record.itemId !== 'string' || typeof record.path !== 'string') continue;
+    try {
+      const st = fs.statSync(path.join(PLUGIN_ROOT, 'agent-team-board', 'runtime', '.locks', `${record.itemId}.lock`));
+      if (Date.now() - st.mtimeMs >= CLAIM_LOCK_STALE_MS) continue;
+    } catch { continue; } // 无锁或 stat 失败：不算在途
+    items.push({ itemId: record.itemId, path: record.path });
+  }
+  return items.sort((a, b) => a.itemId.localeCompare(b.itemId));
+}
+
+// 私有：写目标命中主仓受保护源码时，若存在带独立工作区的在途条目则拒绝。
+function f_denyIfMainRepoShadowedByWorktrees(absNorm) {
+  const items = f_inFlightWorktreeItems();
+  if (items.length === 0) return;
+  const listing = items.map((it) => `  · ${it.itemId} → ${it.path}`).join('\n');
+  f_deny(
+    `主仓源码不可写（${absNorm}）：当前有带独立工作区的在途条目，本单改动应写进它的工作区，而不是主仓。\n` +
+    `触发拦截的在途条目（条目 → 工作区绝对路径）：\n${listing}\n` +
+    '请改写到上面对应的工作区路径下（文件操作用工作区下的绝对路径，命令显式指定工作目录）。'
+  );
+}
+
 // ---------- REQ-20261008-001：非 dev/main 分支的插件源码写入豁免 ----------
 // 写目标所属的实际插件 Git 工作区（按归一落点最近上溯 .git，worktree 的 .git 文件重定向
 // 到其私有 gitdir）在明确的本地符号分支且不叫 dev/main 时，豁免该写目标的认领锁要求。
@@ -461,6 +504,8 @@ function f_tokenAbsOf(token, baseDir = hook.cwd || process.cwd()) {
 function f_denyIfSourceLocked(absNorm) {
   // BUG-20260908-001：不再要求目标已存在——新建文件经祖先回溯同样判定（与 Bash 侧同口径）。
   const hit = f_pluginSourceHitAbsOf(absNorm);
+  // REQ-20261129-003：有带独立工作区的在途条目时，主仓受保护源码一律不可写（先于锁与分支豁免判定）
+  if (hit !== null) f_denyIfMainRepoShadowedByWorktrees(hit);
   // REQ-20261008-001：写目标工作区在非 dev/main 明确分支时豁免锁要求（fail-closed 不变）。
   if (hit !== null && !f_hasValidClaimLock(hook.cwd) && !f_pluginSourceBranchExempt(hit)) {
     f_deny(`插件源码受保护（${absNorm}）。${CODE_GUARD_HINT}`);
@@ -889,6 +934,22 @@ function f_bashRewritesPluginSource(seg, norm) {
     const hit = f_tokenPluginSourceHitAbs(t);
     return hit !== null && !f_pluginSourceBranchExempt(hit);
   });
+}
+
+// REQ-20261129-003：Bash 写动作的落盘目标是否命中主仓受保护源码（不看分支豁免——主仓拦截
+// 口径不看主仓当前分支）。返回首个命中的归一落点（供拦截提示给出路径），未命中返回 null。
+function f_bashMainRepoSourceTarget(seg, norm) {
+  if (!f_hasRewriteIntent(seg) || !f_hitsPluginSource(norm)) return null;
+  const targets = f_rewriteTargetTokens(f_shellTokens(seg));
+  if (targets.length === 0) {
+    const n = f_pluginRootNormOf(path.resolve(hook.cwd || process.cwd(), '.'));
+    return n && n.relPosix === '' ? n.absNorm : null; // 目标不可静态解析：按命令所在目录保守拦截
+  }
+  for (const t of targets) {
+    const hit = f_tokenPluginSourceHitAbs(t);
+    if (hit !== null) return hit;
+  }
+  return null;
 }
 
 // ---------- REQ-20260911-009 + REQ-20260917-002 流程外 git commit 拦截（仅看板项目内） ----------
@@ -1325,6 +1386,11 @@ if (mode === 'bash') {
     if (!f_hasValidClaimLock(hook.cwd) && f_bashRewritesPluginSource(seg, norm)) {
       f_deny(`插件源码受看板流程保护，禁止无认领锁时用 Bash 改写（命令片段：${seg.trim()}）。${CODE_GUARD_HINT}`);
     }
+
+    // (4a) REQ-20261129-003：有带独立工作区的在途条目时，用 Bash 往主仓写受保护源码一律拦截
+    //     （不看认领锁与分支豁免）；提示列出全部在途条目与工作区路径。
+    const mainRepoTarget = f_bashMainRepoSourceTarget(seg, norm);
+    if (mainRepoTarget !== null) f_denyIfMainRepoShadowedByWorktrees(mainRepoTarget);
 
     // (4b) REQ-20261125-005：工作区里的源码改写须持「该条目」的认领锁——只认写目标所属
     // 工作区的条目锁，不看宿主目录里的任意锁，分支豁免不适用（SPEC-08）。

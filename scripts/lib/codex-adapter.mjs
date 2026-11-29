@@ -14,9 +14,15 @@ import { i_validateModelId, i_validateReasoningEffort, i_classifyModelFailure } 
 // 参数构造：数组直传 spawn，绝无 shell 拼接；'-' 表示提示词从 stdin 读
 // REQ-20260906-024：model/reasoningEffort 为有类型字段（HTTP 不接收任意 CLI 参数）。
 // 模型与强度必须成对出现：只覆盖其一会让另一个落在别的模型的默认值上，故缺一即全部不传。
-export function i_buildExecArgs({ projectRoot, finalMessageFile, resumeThreadId, allowNonGit = false, extraArgs = [], model = null, reasoningEffort = null }) {
+// 内部：包内协作——构造 codex exec 参数。workDir（REQ-20261129-003）是进程的工作目录与 -C 参数：
+// 缺省为项目根；条目有独立工作区时由调度器传入工作区绝对路径（执行者以工作区为工作目录）。
+export function i_buildExecArgs({ projectRoot, workDir = null, finalMessageFile, resumeThreadId, allowNonGit = false, extraArgs = [], model = null, reasoningEffort = null }) {
   if (typeof projectRoot !== 'string' || !path.isAbsolute(projectRoot)) {
     throw new Error(`projectRoot 必须是绝对路径：${projectRoot}`);
+  }
+  const workdir = workDir || projectRoot;
+  if (typeof workdir !== 'string' || !path.isAbsolute(workdir)) {
+    throw new Error(`workDir 必须是绝对路径：${workdir}`);
   }
   const hasModel = model != null && model !== '';
   const hasEffort = reasoningEffort != null && reasoningEffort !== '';
@@ -37,7 +43,7 @@ export function i_buildExecArgs({ projectRoot, finalMessageFile, resumeThreadId,
     args.push('resume', resumeThreadId);
   }
   args.push('--json');
-  if (!resumeThreadId) args.push('-C', projectRoot);
+  if (!resumeThreadId) args.push('-C', workdir);
   if (hasModel) {
     args.push('--model', model);
     // TOML 值编码：字符串必须带引号；形态校验已排除引号/控制字符，无需转义面
@@ -131,6 +137,7 @@ export function i_startCodexExec({
   cliPath,
   spawnArgs = null,     // 测试接缝：以 [fixture, ...] 形式替换被拉起目标
   projectRoot,
+  workDir = null,        // REQ-20261129-003：进程工作目录与 -C 参数（条目工作区绝对路径）；缺省为项目根
   prompt,
   resumeThreadId = null,
   finalMessageFile = null,
@@ -146,13 +153,13 @@ export function i_startCodexExec({
   onStderr = () => {},
   onPid = () => {},
 } = {}) {
-  const args = i_buildExecArgs({ projectRoot, finalMessageFile, resumeThreadId, allowNonGit, extraArgs, model, reasoningEffort });
+  const args = i_buildExecArgs({ projectRoot, workDir, finalMessageFile, resumeThreadId, allowNonGit, extraArgs, model, reasoningEffort });
   const fullArgs = spawnArgs ? [...spawnArgs, ...args] : args;
 
   let child;
   try {
     child = spawn(cliPath, fullArgs, {
-      cwd: projectRoot,
+      cwd: workDir || projectRoot,
       env: f_controlledEnv(envMode),
       stdio: ['pipe', 'pipe', 'pipe'],
       detached: true, // 独立进程组：组身份 = child.pid，可整组精确回收，不误伤别的 Codex

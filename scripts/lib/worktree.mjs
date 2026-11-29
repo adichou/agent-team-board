@@ -1162,6 +1162,25 @@ export function i_commitReportDocOnly({ dataDir, projectRoot, itemId }) {
   }
 }
 
+// 内部：包内协作——主仓遗留文件（REQ-20261129-003 SPEC-03）：主仓里不属于任何条目目录、未被 Git
+// 忽略的已跟踪改动（已暂存、未暂存、删除）与未跟踪文件，路径相对仓库根。只读扫描，不清理、不提交、
+// 不改动这些文件；Git 状态读取失败返回空（提醒静默跳过，不影响上报本身）。
+const ITEM_DIR_PATH_RE = /^agent-team-board\/data\/(?:requirements|bugs)\/[^/]+\//;
+
+export function i_mainRepoStrayOf(projectRoot) {
+  const root = path.resolve(projectRoot);
+  try {
+    const repoTop = f_gitOk(root, ['rev-parse', '--show-toplevel'], '定位仓库根').trim();
+    const out = String(f_gitRaw(root, ['status', '--porcelain', '-uall']).stdout || '');
+    return out.split('\n')
+      .filter(Boolean)
+      .map((line) => line.slice(3).trim().replace(/^"|"$/g, ''))
+      .filter((rel) => rel !== '' && !ITEM_DIR_PATH_RE.test(rel));
+  } catch {
+    return [];
+  }
+}
+
 // 内部：包内协作——看板目录里本单条目目录的未提交改动（工作区模式下不会被合回，
 // 上报时提醒，SPEC-02 异常）。
 export function i_strayBoardChangesOf(projectRoot, itemId) {

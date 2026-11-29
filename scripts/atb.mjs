@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_initData, i_listItems, i_moveBug, i_projectRootOfBoard, i_pruneLocks, i_renameItem, i_report, i_requireDataDir, i_resolveItemDir, i_returnItemToAnalysis, i_setStatus } from './lib/core.mjs';
 // REQ-20261125-005 独立工作区：认领输出 / 详情视图 / 交回分析停放 / 合回后误写提醒
 import { i_cronRunBlock } from './lib/cron-tasks.mjs';
-import { i_parkWorktree, i_readWorktree, i_retryWorktreeCleanup, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
+import { i_parkWorktree, i_readWorktree, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_BATCH_RETENTION_MAX, i_abortBatch, i_batchSummary, i_batchTerminalReason, i_blockedCountAtCreate, i_checkBatch, i_createBatch, i_deleteBatch, i_finishRun, i_getBatch, i_latestBatch, i_listRuns, i_nextItem, i_pauseBatch, i_queueHeadBatch, i_releaseReservation, i_retryAutoCommit } from './lib/batch.mjs';
 import { i_answerTicket, i_appendDiscussionRound, i_askTicket, i_createTicket, i_discussionFull, i_dispatchTickets, i_listTickets, i_readTicketFull, i_saveDiscussionMinutes, i_ticketDir } from './lib/oncall-store.mjs';
 import { i_REFINE_PARALLEL_LIMIT, i_abortRefineBatch, i_autoPlanResultText, i_checkRefineBatch, i_createRefineBatch, i_declareRefineHold, i_finishRefineRun, i_getRefineBatch, i_listRefineRuns, i_nextRefineItem, i_pauseRefineBatch, i_queueHeadRefineBatch, i_refineAutoPlanOn, i_refineBatchPublicView, i_refineBatchTerminalReason, i_refineCommitResultText, i_refineSummary, i_releaseRefineRun } from './lib/refine-store.mjs';
@@ -213,6 +213,16 @@ Oncall 咨询看板（REQ-20260907-001；咨询单独立 ASK 序列，不进 REQ
   atb growth show <RUN-ID>                    查看任务（输入引用及版本 / 状态 / 摘要 / 草稿引用 / 回执日志；
                                               新会话按任务 ID 读取接续上下文）
   atb growth list                             任务列表（waiting / received / done 与执行结果）`;
+
+// REQ-20261129-003：领取回执里的工作目录要求——宿主不能为子代理指定工作目录，所以随工作区
+// 绝对路径一并写明：先进入工作区，文件操作用工作区下的绝对路径，命令显式指定工作目录。
+// 私有：只在文本回执里逐行输出。
+function f_workdirReceiptLines(worktreePath) {
+  return [
+    `  cd ${worktreePath}`,
+    '  先进入该工作区再操作：文件操作一律使用工作区下的绝对路径（不要写进主仓）；Git、测试等命令显式指定工作目录。',
+  ];
+}
 
 // 把 ["--flag", "值"] 与位置参数拆开；值里允许带空格（shell 引号保证成一个 token）
 function f_parseOpts(tokens, valueFlags) {
@@ -589,6 +599,12 @@ async function f_main() {
       const strays = i_strayBoardChangesOf(i_projectRootOfBoard(dataDir), st.id);
       if (strays.length) {
         console.log(`⚠ 看板目录里有本单条目目录的未提交改动（不会被合回，请人工核对处理）：${strays.slice(0, 5).join('、')}${strays.length > 5 ? ` 等 ${strays.length} 个` : ''}`);
+      }
+      // REQ-20261129-003：主仓里不属于任何条目目录、未被忽略的改动与未跟踪文件（误写遗留）同样
+      // 列出路径——只提醒，不清理、不提交、不改动，由人工决定如何处理（合回后按当时实际重新扫描）。
+      const mainStrays = i_mainRepoStrayOf(i_projectRootOfBoard(dataDir));
+      if (mainStrays.length) {
+        console.log(`⚠ 主仓遗留（不属于任何条目目录的源码改动与未跟踪文件，不会被合回，请人工核对处理）：${mainStrays.slice(0, 5).join('、')}${mainStrays.length > 5 ? ` 等 ${mainStrays.length} 个` : ''}`);
       }
     }
     if (jsonOut) console.log(JSON.stringify(closeout ? { ...st, closeout } : st, null, 2));
@@ -1215,7 +1231,10 @@ async function f_refineCmd(rest) {
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     console.log(`✓ 已预留 ${r.itemId}（runId: ${r.runId}，owner: ${r.owner}）`);
     console.log(`  条目目录：${r.itemDir}`);
-    if (r.worktree) console.log(`  分析工作区：${r.worktree.path}（在此读取代码、修订用例和运行验证）`);
+    if (r.worktree) {
+      console.log(`  条目工作区：${r.worktree.path}（在此读取代码、修订用例和运行验证）`);
+      console.log(f_workdirReceiptLines(r.worktree.path).join('\n'));
+    }
     console.log(`  缺失原因：${r.reasons.join('、')}`);
     console.log(`  文档：${(r.docs || []).join(' · ') || '无'}`);
     if (r.testingInstructions) console.log(r.testingInstructions);
@@ -2073,7 +2092,7 @@ async function f_batchCmd(rest) {
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     console.log(`✓ 已预留 ${r.itemId}（runId: ${r.runId}，owner: ${r.owner}）`);
     console.log(`  条目目录：${r.itemDir}`);
-    if (r.worktree) console.log(`  分析工作区：${r.worktree.path}（在此读取代码、修订用例和运行验证）`);
+    if (r.worktree) console.log(f_workdirReceiptLines(r.worktree.path).join('\n'));
     console.log(`  执行规范：${r.workerSpec}`);
     console.log(`  文档：${(r.docs || []).join(' · ') || '无'}`);
     console.log('  下一步：claim 同一 owner → TDD 实施 → report --run → run receipt');
