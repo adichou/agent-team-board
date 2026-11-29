@@ -1214,6 +1214,8 @@ export function i_declareRefineHold(dataDir, runId, { reason = '', background = 
     round: rec.round,
     total: rec.questions.length,
     unansweredRequired: rec.questions.filter((q) => q.required !== false && !(q.answer || '').trim()).length,
+    // BUG-20261129-005：本轮逐字相同的问题里沿用上一轮已确认答案的题数
+    carried: rec.carriedCount || 0,
     notice: '已挂起该条目待人工确认分析，队列继续领取后面的条目：worker 结束本轮即可（不写 done）；人工在看板作答并确认后答案将随续跑回传',
   };
 }

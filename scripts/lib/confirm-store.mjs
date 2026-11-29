@@ -849,8 +849,28 @@ export function i_declareAnalysisConfirm(dataDir, { itemId, runId, batchId, reas
   // 活动轮（waiting 未答 / confirmed 已回传续跑未收尾）重新声明 = 问题清单更新：旧轮整体归档
   // （人工已答内容留痕可追溯），开新一轮并刷新版本绑定（旧确认自然过期，C19）。校验全部通过
   // 后才归档，非法入参不破坏在答现场。
+  // BUG-20261129-005：上一轮已由人工确认续跑时，逐字相同的问题沿用已确认答案——重新领取的
+  // 子代理若再挂起，不必让人工把答过的题重答一遍。只认「已确认」的轮次：仅有草稿（未确认）
+  // 的答案不算定论，不沿用；改了措辞的问题算新问题，答案留空待人工作答。
   const cur = i_confirmOf(dataDir, itemId);
-  if (cur) i_archiveConfirmRecord(dataDir, itemId);
+  let carriedCount = 0;
+  if (cur) {
+    if (cur.kind === 'analyze' && cur.state === 'confirmed') {
+      const confirmedByText = new Map((cur.questions || []).map((q) => [q.text, q]));
+      for (const q of qs) {
+        const prev = confirmedByText.get(q.text);
+        if (prev && (prev.answer || '').trim()) {
+          q.answer = prev.answer;
+          q.answeredAt = prev.answeredAt || null;
+          q.answeredBy = prev.answeredBy || null;
+          q.note = prev.note || null;
+          q.carriedFromRound = cur.round || 1;
+          carriedCount += 1;
+        }
+      }
+    }
+    i_archiveConfirmRecord(dataDir, itemId);
+  }
   const rounds = i_readConfirms(dataDir).archived[itemId] || [];
   const now = new Date().toISOString();
   // 文档指纹绑定（C19）：确认时重算比对，声明后被编辑即过期须重新确认
@@ -879,9 +899,10 @@ export function i_declareAnalysisConfirm(dataDir, { itemId, runId, batchId, reas
     events: [f_event('declared', by || i_actor(), reason.slice(0, 120))],
   };
   rec.questionsVersion = i_questionsVersionOf(rec);
-  i_saveConfirmRecord(dataDir, itemId, rec);
+  if (carriedCount) rec.events.push(f_event('answers-carried', 'system', `沿用第 ${cur.round || 1} 轮已确认答案 ${carriedCount} 项`));
+  const saved = i_saveConfirmRecord(dataDir, itemId, rec);
   i_renderConfirmDoc(dataDir, itemId, st.title);
-  return i_saveConfirmRecord(dataDir, itemId, rec);
+  return { ...saved, carriedCount };
 }
 
 // 文档指纹（分析侧绑定）：README + design + test-cases + ui-demo 内容 sha1（与 refine 指纹同文件集口径）

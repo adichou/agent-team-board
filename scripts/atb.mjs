@@ -1236,6 +1236,9 @@ async function f_refineCmd(rest) {
     }
     console.log(`  缺失原因：${r.reasons.join('、')}`);
     console.log(`  文档：${(r.docs || []).join(' · ') || '无'}`);
+    // BUG-20261129-005：上一轮人工已作答确认的，续跑领取在文本输出里直接带出全部答案——
+    // 子代理按提示词原文领取（不带 --json）也能看到，不必读账本，也不该把答过的问题再问一遍
+    if (r.continuation) console.log(f_refineContinuationText(r.continuation));
     if (r.testingInstructions) console.log(r.testingInstructions);
     // REQ-20260908-015 / REQ-20260908-021 / BUG-20260908-017：完善口径收敛——需求只补 README（涉及 UI 界面展示须为
     // 可交互 html 演示：条目目录 ui-demo.html + README 界面展示节链接），design/test-cases 留待开发阶段；
@@ -1245,7 +1248,10 @@ async function f_refineCmd(rest) {
       : r.type === 'requirement'
       ? '需求只补 README（描述 + 验收标准；涉及 UI 需含界面布局、交互行为、状态反馈与界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html）'
       : 'Bug 补现象/复现步骤/期望行为/验收说明（涉及 UI 的 Bug 同样须界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html）';
-    console.log(`  下一步：直接编辑条目 markdown 补全——${target}（未知事实写「待确认」）→ refine done → 主会话 refine check`);
+    const carry = r.continuation && r.continuation.questions.some((q) => (q.answer || '').trim())
+      ? '。本次是续跑：上面已带出人工作答，按作答继续，已答的问题不要再问，只对确实没答过的问题重新挂起'
+      : '';
+    console.log(`  下一步：直接编辑条目 markdown 补全——${target}（未知事实写「待确认」）→ refine done → 主会话 refine check${carry}`);
     return;
   }
 
@@ -1297,7 +1303,7 @@ async function f_refineCmd(rest) {
       by: opts.by || undefined,
     });
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    console.log(`✓ 已声明 ${r.itemId} 待人工确认分析（第 ${r.round} 轮，${r.total} 项问题），已挂起该条目、队列继续`);
+    console.log(`✓ 已声明 ${r.itemId} 待人工确认分析（第 ${r.round} 轮，${r.total} 项问题${r.carried ? `，${r.carried} 项沿用上一轮已确认答案、无需重答` : ''}），已挂起该条目、队列继续`);
     console.log('  人工确认视图：Status Board 任务页「待人工确认」· atb confirm list · 运行留痕 agent-team-board/runtime/confirms/confirmations/<ID>.md');
     console.log('  下一步：结束本轮子代理（不写 done）；人工作答确认后，答案会随续跑领取回传当前条目');
     return;
@@ -1781,6 +1787,22 @@ const HOLD_USAGE = `用法：
   atb hold resume <ID> [--by 人工]      人工复工（决策齐备后条目回已计划队列，被 AI 开发重新取单）
   atb hold cancel <ID> [--note 说明] [--by 人工]
                                         人工作废声明（条目状态不变，按其他方式处理）`;
+
+// BUG-20261129-005：refine next 文本输出里的「人工作答」区块。答案按原文打印（不裁剪、不转义、
+// 不截断），每题一段，方便子代理直接照着继续分析。
+function f_refineContinuationText(continuation) {
+  const lines = [
+    `  人工作答（第 ${continuation.round} 轮，人工已确认续跑；下面是上一轮挂起问题的答复，按作答继续）：`,
+  ];
+  if (continuation.background) lines.push(`    背景：${continuation.background}`);
+  if (continuation.reason) lines.push(`    挂起原因：${continuation.reason}`);
+  for (const q of continuation.questions || []) {
+    lines.push(`    问题 ${q.id}：${q.text}`);
+    lines.push(`    答复 ${q.id}：${(q.answer || '').trim() ? q.answer : '（未作答）'}`);
+    if (q.note) lines.push(`    补充 ${q.id}：${q.note}`);
+  }
+  return lines.join('\n');
+}
 
 // 可重复值参数收集：--question a --question b → [a, b]（parseOpts 会覆盖重复键，此处手工收集）
 function f_collectRepeated(tokens, name, pos, opts) {
