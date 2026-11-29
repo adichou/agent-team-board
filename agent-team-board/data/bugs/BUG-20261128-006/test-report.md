@@ -43,8 +43,24 @@ ok 4 - SC-07 分析类挂起不提供解除入口且接口拒绝
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-29T06:04:37.690Z · /Users/adichou/Documents/src/agent-team-board · b9a283f476bdca6fef0b317d2d3d6ab4017b4a54 · `node --test --test-name-pattern ^(?:SC-01 退回已计划作废提交挂起并保留失败现场|SC-02 作废后批次恢复派发且其他条目可以认领|SC-03 其他条目的真实待确认提交仍然挂起队列)$ scripts/tests/bin/tasks/confirm-cancel-return-planned-bug-20261128-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 退回已计划作废提交挂起并保留失败现场
+ok 2 - SC-02 作废后批次恢复派发且其他条目可以认领
+ok 3 - SC-03 其他条目的真实待确认提交仍然挂起队列
+````
+
+- 2026-11-29T06:04:44.634Z · /Users/adichou/Documents/src/agent-team-board · b9a283f476bdca6fef0b317d2d3d6ab4017b4a54 · `node --test --test-name-pattern ^(?:SC-04 解除挂起入口作废记录且不触发核验|SC-06 放弃解除挂起不改变记录|SC-05 解除挂起失败保留现场且可重试|SC-07 分析类挂起不提供解除入口且接口拒绝)$ scripts/tests/ui/tasks/confirm-cancel-entry-bug-20261128-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-04 解除挂起入口作废记录且不触发核验
+ok 2 - SC-05 解除挂起失败保留现场且可重试
+ok 3 - SC-06 放弃解除挂起不改变记录
+ok 4 - SC-07 分析类挂起不提供解除入口且接口拒绝
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261128-006/1795932258860-68b470be`。
