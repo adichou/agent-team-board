@@ -1220,7 +1220,7 @@ function f_reqRowEl(it) {
       ${im.planned ? `<input type="checkbox" class="accept-check" data-impl-id="${f_esc(it.id)}" aria-label="选择 ${f_esc(it.id)}">` : ''}
       ${f_itemIdHtml(it.id, { copy: false })} <!-- REQ-20260910-006：单号归信息区；BUG-20260910-007：操作图标化并与单号同排 -->
       ${f_refineBadgeHtml(it)}
-      ${f_commitBadgeHtml(it, { inline: true })} <!-- BUG-20260912-003：完成条目提交状态原位直显短提交号（无「已提交」徽标与折叠层） -->
+      ${f_commitBadgeHtml(it)} <!-- BUG-20260912-003 → BUG-20261129-010：卡片只留「未提交」标记与重试按钮，不再直显短提交号 -->
       ${it.hold ? `<span class="flag hold-flag" title="待人工决策：${it.hold.unanswered} 项未答；到列表下方「待人工确认」区补决策并复工">⚠ 等人工决策</span>` : ''}
       ${f_wtFlagHtml(it)} <!-- REQ-20261125-005：工作区状态标注（独立工作区 / 已停放 / 合回失败） -->
       ${im.confirmWaiting ? `<span class="flag confirm-flag" title="${im.confirmDevelop ? '自动提交不完整，队列已挂起' : '分析问题待人工确认，队列已挂起'}：${it.confirm.reason || ''}；到任务页「待人工确认」完成确认">⚠ ${im.confirmDevelop ? '待确认提交' : '待确认分析'}</span>` : ''}
@@ -4803,7 +4803,9 @@ async function f_laneQuickCreate() {
 /* REQ-20260911-010：批量 Commit 面板（页签/启动区/运行面板/记录/创建/暂停/终止）已随人工
    批量提交流程回退整体移除；本节仅保留提交状态展示（取数换源 /api/commit/item-status →
    REQ-20260911-009 索引）。BUG-20260912-003：展示格式调整——去掉「已提交」徽标与
-   「N 个提交号」折叠层，提交号只显示前 5 位短号直显，双击短号复制完整 40 位 hash。 */
+   「N 个提交号」折叠层，提交号只显示前 5 位短号直显，双击短号复制完整 40 位 hash。
+   BUG-20261129-010：列表卡片不再展示提交号（只保留「未提交」标记与重试按钮）；
+   短提交号与双击复制只在详情抽屉「提交状态」行保留。 */
 
 function f_commitShortHash(h) {
   return String(h).slice(0, 5);
@@ -4816,7 +4818,7 @@ function f_commitHashListHtml(hashes) {
     <code class="commit-hash" title="完整提交号：${f_esc(h)}（双击复制完整值）" data-copy-hash="${f_esc(h)}">${f_esc(f_commitShortHash(h))}</code>`).join('')}</div>`;
 }
 
-function f_commitBadgeHtml(it, { inline = false } = {}) {
+function f_commitBadgeHtml(it) {
   const im = f_applicationActions().app.itemPresentation(it);
   if (!im.commitVisible) return '';
   const cs = state.commitStatus || { map: {}, error: null };
@@ -4828,7 +4830,8 @@ function f_commitBadgeHtml(it, { inline = false } = {}) {
   if (!hashes.length) {
     return `<span class="commit-badge cm-uncommitted" title="尚无关联提交（自动提交完成后更新标记）">未提交</span>`;
   }
-  return inline ? f_commitHashListHtml(hashes) : '';
+  // BUG-20261129-010：名下有关联提交时列表卡片不留任何提交标记（提交号只在详情里看）
+  return '';
 }
 
 // 详情页提交状态补充：短提交号列表（双击逐个复制完整值）；错误态给重试按钮
