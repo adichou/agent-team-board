@@ -35,8 +35,16 @@ ok 4 - SC-05 登记稿未提交时完善后开发收口合回不再冲突
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-29T08:07:10.117Z · /Users/adichou/Documents/src/agent-team-board · 04969f11165c1dd9b582c5bafd614cc2b888dabf · `node --test --test-name-pattern ^(?:SC-01 领取分析先把登记稿提交到 dev 再创建工作区|SC-03 自动转入计划前先把条目目录的新改动提交入库|SC-04 自动转入计划提交失败保持已接受并可用原运行重试|SC-05 登记稿未提交时完善后开发收口合回不再冲突)$ scripts/tests/bin/tasks/autoplan-doc-commit-bug-20261129-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 领取分析先把登记稿提交到 dev 再创建工作区
+ok 2 - SC-03 自动转入计划前先把条目目录的新改动提交入库
+ok 3 - SC-04 自动转入计划提交失败保持已接受并可用原运行重试
+ok 4 - SC-05 登记稿未提交时完善后开发收口合回不再冲突
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261129-004/1795939621205-dc75a37f`。
