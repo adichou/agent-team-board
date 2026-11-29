@@ -317,14 +317,9 @@ function f_deleteBlockedError(message, reason, wtPath, detail = null) {
   return e;
 }
 
-// 内部：包内协作（core.i_deleteItem 删除落盘前调用）——核对并清理待接受条目的关联工作区。
-// 全有或全无：核对（记录存在 → 目录有效性 → 未提交改动 → 未合入的独有提交）与 Git 清理
-//（worktree remove、删工作分支与书签分支引用）全部成功后才删除工作区记录；任何一步不满足
-// 都抛带 blocked 的 i_AtbError 拒绝，此时条目目录、状态文件与工作区现场全部原样（调用方
-// 尚未落盘）。没有工作区记录返回 null（无清理动作，删除行为与既有口径一致）。
-// 清理范围只动本条目名下：记录里的路径、atb/<编号>、atb/parked/<编号> 与该条记录；目标
-// 分支只读核对（merge-base），绝不移动或改写。引用已不存在时按「已干净」跳过，保证可重入。
-export function i_cleanupWorktreeForDelete({ dataDir, projectRoot, itemId }) {
+// 内部：包内协作——只读核对待接受条目的关联工作区；没有记录时返回 null。
+// 核对失败抛出带 blocked 的错误，调用方可在检查测试文件前反馈工作区问题。
+export function i_checkWorktreeForDelete({ dataDir, projectRoot, itemId }) {
   const root = path.resolve(projectRoot);
   const rec = i_readWorktree(dataDir, itemId);
   if (!rec) return null;
@@ -365,6 +360,16 @@ export function i_cleanupWorktreeForDelete({ dataDir, projectRoot, itemId }) {
       'unique-commits', wtPath,
     );
   }
+  return { rec, dirExists };
+}
+
+// 内部：包内协作——执行已通过核对的工作区清理。
+export function i_cleanupWorktreeForDelete({ dataDir, projectRoot, itemId, plan }) {
+  if (!plan) return null;
+  const { rec, dirExists } = plan;
+  const root = path.resolve(projectRoot);
+  const wtPath = rec.path;
+  const kept = '条目与工作区均已保留';
   try {
     if (dirExists) f_gitOk(root, ['worktree', 'remove', wtPath], '删除工作区目录');
     for (const branch of [rec.branch, rec.bookmark]) {
