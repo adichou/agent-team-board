@@ -33,8 +33,14 @@ ok 2 - SC-02 dev 删除与本单改动并存时只拦本单改动
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-29T06:30:22.374Z · /Users/adichou/Documents/src/agent-team-board · 942abaceaae80cd06e326ccd4bcdb75ce5abe285 · `node --test --test-name-pattern ^(?:SC-01 dev 删除的测试文件不算本单删除，回执正常通过|SC-02 dev 删除与本单改动并存时只拦本单改动)$ scripts/tests/bin/agent/receipt-dev-deleted-baseline-bug-20261129-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 dev 删除的测试文件不算本单删除，回执正常通过
+ok 2 - SC-02 dev 删除与本单改动并存时只拦本单改动
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261129-002/1795933813682-da1d8d37`。
