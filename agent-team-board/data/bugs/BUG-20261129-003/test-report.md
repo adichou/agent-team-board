@@ -33,8 +33,14 @@ ok 2 - SC-02 多个登记文件被 dev 删除时短原因列得下的逐条列�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-29T08:04:27.073Z · /Users/adichou/Documents/src/agent-team-board · 7b0d0ebed19e842290763d80196322ea0a8487dd · `node --test --test-name-pattern ^(?:SC-01 登记文件被 dev 删除时拦下合回并给出交回分析的指引|SC-02 多个登记文件被 dev 删除时短原因列得下的逐条列出、完整原因列全)$ scripts/tests/bin/agent/deleted-case-file-bug-20261129-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 登记文件被 dev 删除时拦下合回并给出交回分析的指引
+ok 2 - SC-02 多个登记文件被 dev 删除时短原因列得下的逐条列出、完整原因列全
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261129-003/1795939458125-908e37bb`。
