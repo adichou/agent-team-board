@@ -44,8 +44,25 @@ ok 1 - SC-08 看板详情经「在当前 dev 上重新复验」选定当前提�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-29T12:06:37.315Z · /Users/adichou/Documents/src/agent-team-board · 6d72872751efa65a7f86620703d7df91f8603c8b · `node --test --test-name-pattern ^(?:SC-01 dev 前进后在当前提交上重新复验通过并完成收口|SC-03 选定版本不包含合回提交时拒绝且不复验|SC-02 当前提交上的复验仍失败时如实记录并保留现场|SC-04 复验期间 dev 再次前进时本次结果作废|SC-07 复验通过并清理后可以重新认领|SC-05 普通重试在 dev 已前进时拒绝并指向恢复入口|SC-06 复验未通过前重新认领被挡住并指向恢复入口)$ scripts/tests/bin/agent/worktree-reverify-bug-20261129-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 dev 前进后在当前提交上重新复验通过并完成收口
+ok 2 - SC-02 当前提交上的复验仍失败时如实记录并保留现场
+ok 3 - SC-03 选定版本不包含合回提交时拒绝且不复验
+ok 4 - SC-04 复验期间 dev 再次前进时本次结果作废
+ok 5 - SC-05 普通重试在 dev 已前进时拒绝并指向恢复入口
+ok 6 - SC-06 复验未通过前重新认领被挡住并指向恢复入口
+ok 7 - SC-07 复验通过并清理后可以重新认领
+````
+
+- 2026-11-29T12:06:37.857Z · /Users/adichou/Documents/src/agent-team-board · 6d72872751efa65a7f86620703d7df91f8603c8b · `node --test --test-name-pattern ^(?:SC-08 看板详情经「在当前 dev 上重新复验」选定当前提交并完成收口)$ scripts/tests/ui/requirements/worktree-reverify-bug-20261129-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-08 看板详情经「在当前 dev 上重新复验」选定当前提交并完成收口
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261129-008/1795953984994-95e01e86`。
