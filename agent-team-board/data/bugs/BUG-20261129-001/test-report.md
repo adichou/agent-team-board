@@ -42,8 +42,23 @@ ok 9 - SC-09 干净周期里留存时就不存在的条目不影响登记检查
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-29T06:17:21.757Z · /Users/adichou/Documents/src/agent-team-board · be3e541443a7dae4200786821c48eeed30c71e32 · `node --test --test-name-pattern ^(?:SC-01 留存时就不存在的文件条目不拦下上报|SC-04 留存时就不存在的文件后来出现时按新增用例对待|SC-05 留存内容对象丢失仍拦下上报|SC-06 留存失败不是文件不存在时仍按基准不可用拦下|SC-09 干净周期里留存时就不存在的条目不影响登记检查|SC-02 同步 dev 后清理已删除文件的陈旧条目|SC-03 陈旧条目清理不包庇本单改动的已确认用例|SC-07 同步清理不移除本单自己删除、目标分支仍保留的文件条目|SC-08 同步清理不移除只在本单工作分支上的用例文件条目)$ scripts/tests/bin/agent/baseline-stale-entries-bug-20261129-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 留存时就不存在的文件条目不拦下上报
+ok 2 - SC-02 同步 dev 后清理已删除文件的陈旧条目
+ok 3 - SC-03 陈旧条目清理不包庇本单改动的已确认用例
+ok 4 - SC-04 留存时就不存在的文件后来出现时按新增用例对待
+ok 5 - SC-05 留存内容对象丢失仍拦下上报
+ok 6 - SC-06 留存失败不是文件不存在时仍按基准不可用拦下
+ok 7 - SC-07 同步清理不移除本单自己删除、目标分支仍保留的文件条目
+ok 8 - SC-08 同步清理不移除只在本单工作分支上的用例文件条目
+ok 9 - SC-09 干净周期里留存时就不存在的条目不影响登记检查
+(node:5814) Warning: Using the inspector with --test forces running at a concurrency of 1. Use the inspectPort option to run with concurrency
+(Use `node --trace-warnings ...` to show where the warning was created)
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261129-001/1795933033582-21b7e671`。
