@@ -46,7 +46,7 @@ import { i_readRefineStates, i_setRefineItemState } from './refine-states.mjs';
 import { i_closeAnalysisConfirm, i_declareAnalysisConfirm } from './confirm-store.mjs';
 import { i_waitingAnalyzeConfirm, i_confirmOf as confirmRecordOf } from './confirm-states.mjs';
 // BUG-20261125-001：领取时冻结工作区基线、done 核验通过后系统收纳分析产出（git-flow 不反向依赖本模块）
-import { i_commitRefineOutputs, i_workingTreeSnapshot } from './git-flow.mjs';
+import { i_commitItemDocumentsForPlan, i_commitRefineOutputs, i_workingTreeSnapshot } from './git-flow.mjs';
 // REQ-20261125-005 独立工作区：带工作区的条目在停放的工作区里重新分析——分析目录指向
 // 工作区、领取时由系统发放该条目的认领锁（回执释放）、done 核验按工作区口径且不向 dev 提交。
 import { i_ensureWorktreeForClaim, i_parkWorktree, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
@@ -622,8 +622,12 @@ function f_docsUnchangedSince(dir, baseline) {
 
 // REQ-20260909-010：完善 done 后自动转入计划（系统流转，非 Agent 命令）。返回 plan 对象：
 // { transitioned: true } 成功流转；{ reason: 'not-enabled' } 开关关闭；{ reason: 'not-accepted:<状态>' }
-// 条目不在 accepted；{ reason: 'status-read-failed' } 状态读取失败。任何异常不阻断回执，由
+// 条目不在 accepted；{ reason: 'status-read-failed' } 状态读取失败。前置读取的异常不阻断回执，由
 // 调用方随运行账本落盘。
+// BUG-20261129-004：流转前先走人工移入计划同款的「移入计划即落盘」——把看板目录（主工作区）
+// 条目目录内有差异的文档以「doc: 标题 单号」提交入库，提交成功才流转；条目目录无差异不产生提交。
+// 提交失败抛错（不再静默记为流转异常）：条目保持已接受、待提交文档原样保留，调用方据此让本次
+// 回执失败并保持运行未收尾，人工修正后用原 RUN-ID 重试即可只补「提交 → 转入计划」这一步。
 function f_autoPlanRefinedItem(dataDir, itemId, runId) {
   if (!i_refineAutoPlanOn(dataDir)) return { reason: 'not-enabled' };
   let st;
@@ -633,6 +637,19 @@ function f_autoPlanRefinedItem(dataDir, itemId, runId) {
     return { reason: 'status-read-failed' };
   }
   if (st.status !== 'accepted') return { reason: `not-accepted:${st.status}` };
+  try {
+    i_commitItemDocumentsForPlan({
+      projectRoot: i_projectRootOfBoard(dataDir),
+      itemId,
+      itemDir: i_resolveItemDir(dataDir, itemId).dir,
+      title: st.title,
+    });
+  } catch (error) {
+    throw new i_AtbError(
+      `自动转入计划失败：条目文档未能入库（${error.message}）。` +
+      '请修正 Git 问题后用原 RUN-ID 重新执行 refine done；条目保持已接受，待提交文档改动与分析工作区原样保留'
+    );
+  }
   const now = new Date().toISOString();
   const next = {
     ...st,
@@ -1018,6 +1035,11 @@ export function i_nextRefineItem(dataDir, batchId, { owner = null } = {}) {
           continue;
         }
         try {
+          // BUG-20261129-004：创建（或同步）条目工作区之前，先把看板目录条目目录里有差异的登记稿
+          // 以「doc: 标题 单号」提交到来源分支（只收条目目录内文件、不 push、无差异不提交）——
+          // 工作区以登记稿为起点，分析稿是登记稿之后的正常改写，开发收口合回不再因两边各改
+          // 模板的同一段而冲突。提交失败按创建工作区失败同口径处理：本次领取不出队，条目保持已接受。
+          i_commitItemDocumentsForPlan({ projectRoot, itemId: cand.id, itemDir: dir, title: st.title });
           wtRecord ||= i_ensureWorktreeForClaim({ dataDir, projectRoot, itemId: cand.id });
           if (wtRecord) worktreeDir = i_worktreeItemDirOf(projectRoot, wtRecord.path, dir);
           else i_releaseLock(lockFile); // 非 Git 项目沿用原分析流程。
@@ -1277,6 +1299,7 @@ export function i_refineCommitResultText(commit) {
 export async function i_finishRefineRun(dataDir, runId, { result, summary = '', reason = '', noRedTests = false } = {}) {
   const run = f_getRefineRun(dataDir, runId);
   const batch = i_getRefineBatch(dataDir, run.batchId);
+  const phaseBeforeDone = run.phase; // BUG-20261129-004：自动转入计划的提交失败时运行退回这个阶段，便于原 RUN-ID 重试
   // BUG-20261128-004：确认续跑交接形态的 interrupted（batch.retryItems 指向本运行）不是真正
   // 收尾——续跑一直没被领取、条目已被人工直接排期时，原运行仍可补记失败回执（受理但不改写
   // 已随进入已计划闭环的确认记录）；其余终态照旧拒绝重复回执。
@@ -1431,8 +1454,22 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
   // REQ-20260909-010：完善完成后自动转入计划（默认关闭）。done 终态与完善账本先落（完成事实不丢），
   // 流转由回执处理内部系统执行（非 Agent 命令，Agent 纪律与 state-guard 拦截不变）；任何异常都不
   // 阻断回执——结果随运行账本落盘（面板记录标注数据源）并并入回执 JSON。
+  // 例外（BUG-20261129-004）：自动转入计划前的条目文档提交失败时，回执必须以失败退出并保持
+  // 运行未收尾（回到 done 之前的阶段、条目账本回到完善中），人工修正后用原 RUN-ID 重试只补
+  // 「提交 → 转入计划」这一步，不要求重跑分析。
   if (result === 'done') {
-    const i_plan = run.noRedTests ? { transitioned: false, reason: 'no-red-tests' } : f_autoPlanRefinedItem(dataDir, run.itemId, runId);
+    let i_plan;
+    try {
+      i_plan = run.noRedTests ? { transitioned: false, reason: 'no-red-tests' } : f_autoPlanRefinedItem(dataDir, run.itemId, runId);
+    } catch (error) {
+      run.phase = phaseBeforeDone;
+      delete run.finishedAt;
+      delete run.summary;
+      delete run.analysisCommit;
+      f_saveRefineRun(dataDir, run);
+      i_setRefineItemState(dataDir, run.itemId, 'refining', { runId });
+      throw error;
+    }
     run.autoPlan = i_plan;
     f_saveRefineRun(dataDir, run);
     receipt.autoPlan = i_plan;
