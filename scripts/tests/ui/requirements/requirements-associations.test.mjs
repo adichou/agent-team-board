@@ -1,7 +1,7 @@
 // 需求页关联能力（Status Board「需求」模块）浏览器功能用例：真实页面与生产前后端，环境边界
-// 使用 litenvi-node（lite 链）。覆盖面：待测试报告元信息与无提交标记、关联 Git 提交徽标展示
-// 与双击复制、提交查询失败就地重试、存量下属 Bug 关联与抽屉导航、Markdown 文档脚本与事件属
-// 性清理、文档截图灯箱与缺失占位。
+// 使用 litenvi-node（lite 链）。覆盖面：待测试报告元信息与无提交标记、详情抽屉里关联 Git 提交
+// 短号展示与双击复制（列表卡片自 BUG-20261129-010 起不再展示提交号）、提交查询失败就地重试、
+// 存量下属 Bug 关联与抽屉导航、Markdown 文档脚本与事件属性清理、文档截图灯箱与缺失占位。
 // 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -31,7 +31,7 @@ test('SC-REQ-ASSOC-01 待测试报告元信息与无提交标记', async functio
   await expect(f.page.locator(i_SEL.drawer), "无关联提交时明确「未提交」：f.page.locator(t_SEL.drawer)").toContainText('未提交');
 });
 
-/** 场景：已完成条目列表行展示关联 Git 提交徽标（dev 到待测试自动提交与快照归因提交同链路呈现），双击徽标复制完整 hash 且不误开详情。单号 REQ-20261021-001。 单号 BUG-20260912-003（来源 bug-commit-hash-display-20260912-003.test.mjs）。 单号 BUG-20260910-014（来源 commit-ui-20260910-014.test.mjs）。 单号 REQ-20260911-009（来源 dev-flow-20260911-009.test.mjs）。 */
+/** 场景：已完成条目详情抽屉「提交状态」行展示关联 Git 提交短号（dev 到待测试自动提交与快照归因提交同链路呈现），双击短号复制完整 hash 且不离开当前条目详情；列表卡片不再展示提交号（BUG-20261129-010：只去掉卡片上的提交号，详情抽屉保留）。单号 REQ-20261021-001。 单号 BUG-20260912-003（来源 bug-commit-hash-display-20260912-003.test.mjs）。 单号 BUG-20260910-014（来源 commit-ui-20260910-014.test.mjs）。 单号 REQ-20260911-009（来源 dev-flow-20260911-009.test.mjs）。 单号 BUG-20261129-010。 */
 test('SC-REQ-ASSOC-02 关联 Git 提交号展示及复制', async function test_SC_REQ_ASSOC_02_关联_Git_提交号展示及复制(t) {
   // 输入：条目 REQ-20261001-001 状态 done；内存仓库 init main 后提交一次（主题 feat: 需求提交
   // REQ-…，仅该条目 README）
@@ -40,19 +40,30 @@ test('SC-REQ-ASSOC-02 关联 Git 提交号展示及复制', async function test_
     environment.git.i_run(['init', '-b', 'main']);
     environment.git.i_run(['commit', '--only', '-m', `feat: 需求提交 ${a.id}`, '--', `agent-team-board/data/requirements/${a.id}/README.md`]);
   } }));
-  // 输入：① 切「已完成」档看列表行的提交徽标
+  // 输入：① 切「已完成」档看列表卡片
   await i_lane(f, 'done');
   const hash = f.environment.git.i_log()[0].hash;
-  // 预期 1：徽标 data-copy-hash 等于真实提交 hash
-  await expect(i_row(f, a.id).locator(i_SEL.commitHashBadge), "徽标 data-copy-hash 等于真实提交 hash：t_row(f, a.id).locator(t_SEL.commitHashBadge)").toHaveAttribute('data-copy-hash', hash);
+  const card = i_row(f, a.id);
+  // 等列表按取回的提交状态重绘完成（名下有提交后「未提交」徽标消失），再判定
+  await expect(card.locator('.commit-badge'), "列表按取回的提交状态重绘：card.locator('.commit-badge')").toHaveCount(0);
+  // 预期 1（BUG-20261129-010）：列表卡片不再出现提交号
+  const cardHashes = await card.locator(i_SEL.commitHashBadge).count();
+  assert.equal(cardHashes, 0, `列表卡片不应出现提交号（实得 ${cardHashes} 个）`);
   // 预期 1b：关联提交主题含条目单号（开发到待测试自动 commit 的条目/提交索引口径）
   assert.match(f.environment.git.i_log()[0].subject, new RegExp(a.id), '关联提交主题含条目单号（开发到待测试自动 commit 的条目/提交索引口径）');
-  // 输入：② 双击徽标复制完整 hash
-  await i_row(f, a.id).locator(i_SEL.commitHashBadge).dblclick();
-  // 预期 2：双击后剪贴板为完整 hash
+  // 输入：② 点开条目，在详情抽屉「提交状态」行看提交短号
+  await i_openItem(f, a.id);
+  // 预期 2：详情「提交状态」行列出提交短号——显示前 5 位，data-copy-hash 等于真实提交 hash
+  await expect(f.page.locator('#drawer .commit-status-cell-wide'), "详情列出「提交状态」行：f.page.locator('#drawer .commit-status-cell-wide')").toContainText('提交状态');
+  await expect(f.page.locator('#drawer .commit-hash'), "详情提交短号显示前 5 位：f.page.locator('#drawer .commit-hash')").toHaveText(hash.slice(0, 5));
+  await expect(f.page.locator('#drawer .commit-hash'), "详情短号 data-copy-hash 等于真实提交 hash：f.page.locator('#drawer .commit-hash')").toHaveAttribute('data-copy-hash', hash);
+  // 输入：③ 双击详情里的短号复制完整 hash
+  await f.page.locator('#drawer .commit-hash').dblclick();
+  // 预期 3：双击后剪贴板为完整 hash
   await expect.poll(() => i_clipboard(f), { message: "双击后剪贴板为完整 hash：() => t_clipboard(f)" }).toBe(hash);
-  // 预期 3：不误打开详情抽屉
-  await expect(f.page.locator(i_SEL.drawerTitle), "不误打开详情抽屉：f.page.locator(t_SEL.drawerTitle)").toHaveCount(0);
+  // 预期 4：双击复制不离开当前条目的详情
+  await expect(f.page.locator(i_SEL.drawerTitle), "双击复制不离开当前条目详情：f.page.locator(t_SEL.drawerTitle)").toHaveText(a.title);
+  await expect(f.page.locator(i_SEL.drawerItemId).first(), "双击复制不离开当前条目详情：f.page.locator(t_SEL.drawerItemId)").toHaveText(a.id);
 });
 
 /** 场景：提交状态查询失败就地显示重试徽标，重试后恢复真实「未提交」状态。单号 REQ-20261021-001。 单号 BUG-20260910-014（来源 commit-ui-20260910-014.test.mjs）。 */

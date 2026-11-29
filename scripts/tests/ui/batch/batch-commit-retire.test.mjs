@@ -1,8 +1,9 @@
 // 批量 Commit 回退与提交徽标（任务模块 / 全局面板）页面黑盒：真实页面与生产前后端，环境边界
 // 使用 litenvi-node（lite 链）。覆盖面：任务模块无批量 Commit 面板与入口（2026-11-02 承接顶层
 // 退役的 commit-rollback-20260911-010 R7~R10 页面等价面）、全局面板无 commit 行且存量账本只读、
-// 已完成条目提交徽标换源直显（未提交 / 关联提交短号）。CLI / 服务端 404 / 数据层 / state-guard
-// 等非页面契约不在本面（随顶层文件退役剥离）。
+// 已完成条目提交徽标换源直显（「未提交」徽标保留；关联提交短号自 BUG-20261129-010 起不在列表
+// 卡片展示，详情抽屉仍可查看）。CLI / 服务端 404 / 数据层 / state-guard 等非页面契约不在本面
+// （随顶层文件退役剥离）。
 // 用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -71,9 +72,8 @@ test('SC-BATCH-COMMIT-03 已完成条目未提交徽标', async function test_SC
   assert.equal(f.requests('GET', /\/api\/commit\/(current|records)/).length, 0, '不应请求已回退端点');
 });
 
-/** 场景：已完成条目关联提交短号直显——git 历史中携带条目单号的提交经换源合并后在行内直显
- * 短号（无「已提交」徽标与折叠层）。 单号 REQ-20260911-009（来源 commit-rollback-20260911-010.test.mjs#R5、R10）。 单号 BUG-20260912-003（来源 commit-rollback-20260911-010.test.mjs#R10）。 */
-test('SC-BATCH-COMMIT-04 关联提交短号直显', async function test_SC_BATCH_COMMIT_04_关联提交短号直显(t) {
+/** 场景：已完成条目名下有关联提交时，列表卡片不再直显短号——git 历史中携带条目单号的提交仍进入换源后的提交索引（/api/commit/item-status），但卡片上既没有短号、也没有「未提交」徽标（BUG-20261129-010：卡片只去掉提交号本身；修订前本例断言卡片直显 1 枚短号）。 单号 REQ-20260911-009（来源 commit-rollback-20260911-010.test.mjs#R5、R10）。 单号 BUG-20260912-003（来源 commit-rollback-20260911-010.test.mjs#R10）。 单号 BUG-20261129-010。 */
+test('SC-BATCH-COMMIT-04 已完成条目关联提交不在卡片直显短号', async function test_SC_BATCH_COMMIT_04_已完成条目关联提交不在卡片直显短号(t) {
   // 输入：一个已完成条目 + 工作区文件；制造一条携带单号的关联提交后重载页面取数
   const a = i_item(1, { status: 'done' });
   const f = await i_openBoard(t, i_boardData({ items: [a], seed(fs) {
@@ -82,13 +82,18 @@ test('SC-BATCH-COMMIT-04 关联提交短号直显', async function test_SC_BATCH
   f.environment.fs.writeTextFile(`${i_PROJECT_ROOT}/src/feature.js`, 'export const x = 2;\n');
   assert.equal(f.environment.git.i_run(['add', '.']).status, 0, '关联改动应实际暂存');
   assert.equal(f.environment.git.i_run(['commit', '-m', 'feat: 页面用例关联提交 REQ-20261001-001']).status, 0, '应创建可供页面关联的实际提交');
+  const hash = f.environment.git.i_log()[0].hash;
   await f.page.reload();
   await i_lane(f, 'done');
-  // 预期 1：行内直显关联提交短号（.commit-hash，短号形态）
-  const hash = i_row(f, a.id).locator('.commit-hash');
-  await expect(hash, "行内直显关联提交短号（.commit-hash，短号形态）：hash").toHaveCount(1);
-  const short = await hash.first().textContent();
-  assert.match(short, /^[0-9a-f]{4,12}$/, `应直显提交短号（实得 ${short}）`);
-  // 预期 2：短号携带完整提交号复制契约（data-copy-hash）
-  assert.match(await hash.first().getAttribute('data-copy-hash'), /^[0-9a-f]{10,40}$/, '应携带完整提交号供复制');
+  const card = i_row(f, a.id);
+  // 等列表按取回的提交状态重绘完成（名下有提交后「未提交」徽标消失），再判定
+  await expect(card.locator('.commit-badge'), "列表按取回的提交状态重绘：card.locator('.commit-badge')").toHaveCount(0);
+  // 预期 1（BUG-20261129-010）：关联提交不再在列表卡片直显短号
+  const shown = await card.locator('.commit-hash, [data-copy-hash]').count();
+  assert.equal(shown, 0, `列表卡片不应直显关联提交短号（实得 ${shown} 个）`);
+  // 预期 2：这条提交仍进入换源后的提交索引（数据都在，只是卡片不展示）
+  await expect.poll(() => f.requests('GET', '/api/commit/item-status').length, { message: '应经 item-status 取提交状态' }).toBeGreaterThan(0);
+  const indexed = await f.environment.http.request('GET', '/api/commit/item-status');
+  assert.equal(indexed.status, 200, '读取提交索引应成功');
+  assert.deepEqual(indexed.json.statuses[a.id].commits, [hash], '提交索引应包含这条携带单号的真实提交');
 });

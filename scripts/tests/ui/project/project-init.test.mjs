@@ -96,8 +96,9 @@ test('SC-PROJECT-16 Git工作流幂等与真实提交索引', async function tes
 /**
  * 场景：外部Git新增条目提交后，轮询同时更新列表与已打开详情；签名不变不重建详情。
  * 输入：【文件/Git】done条目，main基线无关联单号；【界面】打开详情后外部提交主题带单号，再推进三个轮询周期。
- * 预期：列表和详情均显示真实新hash；重复轮询保留同一详情标题节点；无条目POST且读不追加Git提交。
- * 单号：REQ-20261031-004；来源dispatch-flow.mjs#commitStatusConvergence。
+ * 预期：详情显示真实新hash；列表随索引联动重绘（卡片「未提交」徽标随新提交消失）但不再直显提交号
+ * （BUG-20261129-010 修订：修订前本例断言列表也显示新hash）；重复轮询保留同一详情标题节点；无条目POST且读不追加Git提交。
+ * 单号：REQ-20261031-004；来源dispatch-flow.mjs#commitStatusConvergence。 单号 BUG-20261129-010。
  */
 test('SC-PROJECT-24 提交索引轮询联动与签名剪枝', async function test_SC_PROJECT_24_提交索引轮询联动与签名剪枝(t) {
   // 输入：【文件/Git】done条目，main基线无关联单号；【界面】打开详情后外部提交主题带单号，再推进三个轮询周期。
@@ -107,13 +108,19 @@ test('SC-PROJECT-24 提交索引轮询联动与签名剪枝', async function tes
     await env.git.i_run(['add', '.']); await env.git.i_run(['commit', '-m', 'chore: 基线']);
   } }));
   await i_lane(f, 'done'); await i_openItem(f, a.id); await expect(f.page.locator('#drawer .commit-hash'), "SC-PROJECT-24 提交索引轮询联动与签名剪枝：f.page.locator('#drawer .commit-hash')").toHaveCount(0);
+  // 基线：外部提交之前，列表卡片显示「未提交」
+  await expect(f.page.locator(`#reqList [data-id="${a.id}"] .commit-badge`), "SC-PROJECT-24 提交索引轮询联动与签名剪枝：外部提交前卡片应显示「未提交」").toHaveText('未提交');
   await f.page.clock.install(); await f.page.clock.pauseAt(new Date());
   f.environment.fs.writeTextFile(`${i_PROJECT_ROOT}/source.js`, 'v2\n');
   await f.environment.git.i_run(['add', 'source.js']); await f.environment.git.i_run(['commit', '-m', `feat: 外部提交 ${a.id}`]);
   const hash = (await f.environment.git.i_run(['rev-parse', 'HEAD'])).stdout.trim();
   await f.page.clock.fastForward(2100);
   await expect(f.page.locator('#drawer .commit-hash').first(), "SC-PROJECT-24 提交索引轮询联动与签名剪枝：f.page.locator('#drawer .commit-hash').first()").toHaveAttribute('data-copy-hash', hash);
-  await expect(f.page.locator(`#reqList [data-id="${a.id}"] .commit-hash`).first(), "SC-PROJECT-24 提交索引轮询联动与签名剪枝：f.page.locator(`#reqList [data-id=\"${a.id}\"] .commit-hash`).first()").toHaveAttribute('data-copy-hash', hash);
+  // 预期（BUG-20261129-010 修订）：列表随提交索引联动重绘——卡片上的「未提交」徽标随新提交消失，但卡片不再直显提交号
+  const card = f.page.locator(`#reqList [data-id="${a.id}"]`);
+  await expect(card.locator('.commit-badge'), "SC-PROJECT-24 提交索引轮询联动与签名剪枝：轮询后卡片「未提交」徽标应随新提交消失").toHaveCount(0);
+  const shown = await card.locator('.commit-hash, [data-copy-hash]').count();
+  assert.equal(shown, 0, `SC-PROJECT-24 轮询联动后列表卡片不应直显提交号（实得 ${shown} 个）`);
   const title = await f.page.locator('#drawer h2').elementHandle(), commits = f.environment.git.i_log();
   for (let read = 0; read < 2; read++) {
     await f.page.clock.fastForward(2100);
