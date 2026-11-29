@@ -102,6 +102,12 @@ async function f_refreshBatchData(components) {
     b: data.batch, c: data.current, n: data.counts, s: data.stats,
     p: data.pending, rt: data.recordsTotal,
     r: (data.records || []).map((x) => x.runId + x.result + x.attempt),
+    // REQ-20261129-001：概况区待确认提交横幅按确认账本和核对结论显示数量与「后续继续派发」；
+    // 人工确认只改确认账本、不改批次账本，这两项不进签名时横幅会停留在旧数量
+    a: data.nextAction,
+    q: (state.confirms?.data?.items || [])
+      .filter((c) => c.kind === 'develop' && (c.state === 'waiting' || c.state === 'confirmed'))
+      .map((c) => c.itemId + c.state),
   });
   const changed = sig !== state.batchSig;
   if (changed) state.batchSig = sig;
