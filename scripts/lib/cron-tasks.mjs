@@ -397,10 +397,12 @@ function f_findCronBlocker(dataDir) {
     }
   }
   // 2) 在途的 AI 开发运行：已领取、未回执。/dev 认领生成的 manual-<ID> 是认领周期的归因记录
-  //    （不随上报收尾），不算在途——与批次调度 f_itemInFlightRun 的口径一致（BUG-20261130-002）
+  //    （不随上报收尾），不算在途——与批次调度 f_itemInFlightRun 的口径一致（BUG-20261130-002）；
+  //    批次终止时剩余条目的 skipped（出局）与完成本轮开发交回分析的 returned 也是终态
+  //    记录，不再占用执行（BUG-20261130-004）
   for (const r of f_readRunDirEntries(path.join(dataDir, 'runtime', 'dispatch', 'runs'))) {
     if (r.executor === 'manual') continue;
-    if (!['reported', 'blocked', 'failed', 'interrupted'].includes(r.phase)) {
+    if (!['reported', 'blocked', 'failed', 'interrupted', 'skipped', 'returned'].includes(r.phase)) {
       return { itemId: r.itemId || null, reason: `${r.itemId || 'AI 开发'} AI 开发运行在途（run ${r.runId || ''}）` };
     }
   }
