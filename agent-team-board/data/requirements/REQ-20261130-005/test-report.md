@@ -32,8 +32,14 @@ ok 2 - SC-02 展开查询失败，重试后显示空状态
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-30T19:41:50.836Z · /Users/adichou/Documents/src/agent-team-board · 70392a95bebdd0fc5fe9596772beb3b48b0744fe · `node --test --test-name-pattern ^(?:SC-01 打开详情无查询，展开关联提交|SC-02 展开查询失败，重试后显示空状态)$ scripts/tests/ui/requirements/detail-commit-req-20261130-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 打开详情无查询，展开关联提交
+ok 2 - SC-02 展开查询失败，重试后显示空状态
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261130-005/1796067657255-102bff5e`。
