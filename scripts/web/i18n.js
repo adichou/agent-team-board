@@ -912,6 +912,10 @@ const EN = {
   '提交号': 'Commit hash',
   '提交状态': 'Commit status',
   '提交状态加载失败': 'Failed to load commit status',
+  // REQ-20261130-005：详情提交状态默认收起——开关 title 两条（按钮文本「提交状态」与
+  // 展开区「读取中…」沿用既有词条）
+  '展开读取本条目的提交状态': 'Expand to load this item\'s commit status',
+  '收起本条目的提交状态': 'Collapse this item\'s commit status',
   '提供方身份变化': 'Provider identity changed',
   '提示词': 'Prompt',
   '插件元数据': 'Plugin metadata',

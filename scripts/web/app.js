@@ -2599,7 +2599,7 @@ function f_renderDrawer() {
         <div><label>更新</label><span>${f_fmtTime(it.updatedAt)}</span></div>
         ${it.lastReport ? `<div><label>最近报告</label><span>${f_fmtTime(it.lastReport.at)}${it.lastReport.framework ? ` · ${it.lastReport.framework}` : ''}</span></div>` : ''}
         ${im.done || (im.developing && it.agentCompletedAt) // REQ-20260911-009：待测试条目同样展示提交状态
-          ? `<div class="commit-status-cell-wide"><label>提交状态</label><span class="commit-status-cell">${f_commitBadgeHtml(it)}${f_commitStatusDetailHtml(it)}</span></div>` : ''}
+          ? `<div class="commit-status-cell-wide">${f_commitStatusToggleHtml(it)}</div>` : ''}
         ${(im.isRequirement || it.analysisTestResult) // REQ-20261124-007：网格底部只读整行——需求恒显（无记录为空态），Bug 仅在有记录时显示
           ? `<div class="analysis-test-row"><label>AI 开发前的用例执行情况</label><span class="analysis-test-value${it.analysisTestResult ? '' : ' muted'}">${f_analysisTestResultHtml(it.analysisTestResult)}</span></div>` : ''}
       </section>
@@ -4872,8 +4872,28 @@ function f_commitStatusDetailHtml(it) {
   return hashes.length ? f_commitHashListHtml(hashes) : '';
 }
 
-// 提交号双击复制 / 状态重试：均不冒泡（不打断行点击打开详情）
+// REQ-20261130-005：详情提交状态默认收起——原位置只留「提交状态」开关（鼠标/键盘可操作的
+// 按钮），打开详情不发起提交状态读取，列表徽标仍走主轮询。点击开关展开后才由 action 读取，
+// 展开区依次给「读取中」提示或徽标 + 短提交号（含失败提示与重试）；再次点击收起。
+// 展开态存 state.drawer.commitOpen：轮询重建抽屉后保持现状（不自行展开已收起区域），
+// 打开/切换条目时随 state.drawer 重置回收起，不显示上一条目的明细。
+function f_commitStatusToggleHtml(it) {
+  const open = !!state.drawer.commitOpen;
+  const cs = state.commitStatus || {};
+  const body = !open ? ''
+    : cs.loading ? '<span class="commit-status-cell"><span class="muted">读取中…</span></span>'
+      : `<span class="commit-status-cell">${f_commitBadgeHtml(it)}${f_commitStatusDetailHtml(it)}</span>`;
+  return `<button type="button" class="commit-status-toggle" data-commit-toggle aria-expanded="${open ? 'true' : 'false'}" title="${open ? '收起本条目的提交状态' : '展开读取本条目的提交状态'}">提交状态</button>${body}`;
+}
+
+// 提交号双击复制 / 状态重试 / 详情收起开关：均不冒泡（不打断行点击打开详情）
 function f_bindCommitWidgets(root) {
+  for (const i_el of root.querySelectorAll('[data-commit-toggle]')) {
+    i_el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      return f_applicationActions().app.toggleCommitStatus(); // REQ-20261130-005：展开才读取，收起不请求
+    });
+  }
   for (const i_el of root.querySelectorAll('[data-copy-hash]')) {
     i_el.addEventListener('click', (e) => e.stopPropagation()); // BUG-20260912-003：双击前的单击不冒泡（不误开详情抽屉）
     i_el.addEventListener('dblclick', (e) => {

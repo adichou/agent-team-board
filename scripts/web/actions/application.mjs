@@ -64,6 +64,7 @@ function f_createApplicationActions(ports) {
       scopeIdsFor: (...args) => i_scopeIdsFor(...args),
       renderBoard,
       refreshDrawer: (...args) => itemInteractionActions().refreshDrawer(...args),
+      renderDrawer: (...args) => renderDrawerKeepDoc(...args), // REQ-20261130-005：详情提交状态展开/收起开关即时重绘（与提交状态刷新同口径，重建后重载当前文档）
       closeDocCtxMenu,
       renderDrawerEmpty,
       loadEditContent: (...args) => itemInteractionActions().loadEditContent(...args),
@@ -325,13 +326,15 @@ function f_createApplicationActions(ports) {
   function holdComponents() {
     return { state, renderHolds };
   }
+  // 提交状态相关重建统一走这里：抽屉整体重建后需要重新加载当前文档；REQ-20261130-005 起
+  // 详情「提交状态」展开/收起开关的即时重绘也经它，避免重建后文档区丢内容。
+  function renderDrawerKeepDoc() {
+    renderDrawer();
+    const { doc, tab } = state.drawer;
+    if (doc && doc === tab) return itemInteractionActions().loadDoc(doc, false);
+  }
   function commitComponents() {
-    return { state, renderBoard, renderDrawer: () => {
-      renderDrawer();
-      // 提交状态刷新会重建抽屉，需要重新加载当前文档。
-      const { doc, tab } = state.drawer;
-      if (doc && doc === tab) return itemInteractionActions().loadDoc(doc, false);
-    } };
+    return { state, renderBoard, renderDrawer: renderDrawerKeepDoc };
   }
   function batchComponents() {
     return {
