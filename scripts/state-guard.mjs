@@ -516,6 +516,7 @@ function f_denyIfSourceLocked(absNorm) {
 
 // Codex 宿主的文件编辑经 apply_patch 工具下发：目标路径在 patch 文本头部行，
 // tool_input 没有 file_path 字段（BUG-20260906-014）——无此解析时 file 模式会静默放行。
+// 补丁文本的载体按宿主不同：Codex 是 command，ZCode 是 patch_text（REQ-20261130-002）。
 function f_patchTargetPaths(command) {
   const paths = [];
   const text = String(command || '');
@@ -529,7 +530,7 @@ function f_patchTargetPaths(command) {
 
 if (mode === 'file') {
   const targets = [String(toolInput.file_path || toolInput.path || ''), ...f_patchTargetPaths(toolInput.command), ...f_patchTargetPaths(toolInput.patch),
-    ...f_patchTargetPaths(typeof toolInput === 'string' ? toolInput : '')];
+    ...f_patchTargetPaths(toolInput.patch_text), ...f_patchTargetPaths(typeof toolInput === 'string' ? toolInput : '')];
   for (const fp of targets) {
     if (!fp) continue;
     const norm = path.resolve(hook.cwd || process.cwd(), fp);
