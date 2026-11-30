@@ -1,15 +1,18 @@
 // 模拟 Agent（双边界，lite 虚拟子进程驱动真实脚本）：
-// ① CLI 边界（原有）：run/call/json —— Agent 从终端执行完整 atb.mjs，进程与数据操作均在已装配
-//    的内存环境（消费方：blackbox/batch、tasks、commands、build 等）。
-// ② 工具调用边界（宿主 PreToolUse 管线）：write/edit/bash/execCommand/applyPatch/read ——
-//    lite-ai-agent 按 ZCode 或 Codex 的真实配置运行守卫并返回判定。仅首次调用工具时装配宿主。
+// ① 命令行边界：run/call/json —— Agent 经宿主终端工具（ZCode 的 Bash、Codex 的 exec_command）
+//    执行完整 atb 命令，命令执行前自动经过宿主 PreToolUse 钩子（看板守卫）。消费方看到的
+//    { code, signal, out, err } 是本文件的便捷返回值，不是宿主工具的原样返回值。
+// ② 文件与补丁边界：write/edit/read/bash/execCommand/applyPatch —— 经 lite-ai-agent 的
+//    initAdapter 创建的宿主实例发起真实工具调用：钩子放行后才施加工具效果。
+// 宿主在首次使用工具时创建，钩子配置按宿主在初始化时传入（缺省读仓库 hooks/ 下的宿主配置）。
+// 人工在终端的操作不属于 Agent 行为，不经宿主工具与钩子：用 i_createHumanTerminal。
 import { i_installedAtbEnv } from './installed-atb.mjs';
 import assert from 'node:assert/strict';
 import { after } from 'node:test';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHost, getAdapter } from 'litenvi-node/lite-ai-agent.mjs';
+import { initAdapter } from 'litenvi-node/lite-ai-agent.mjs';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
@@ -18,8 +21,10 @@ t_installNodeCommands();
 
 const f_HERE = path.dirname(fileURLToPath(import.meta.url)); // scripts/tests/lib
 const f_REPO_ROOT = path.resolve(f_HERE, '..', '..', '..');
-const f_LITENVI_ROOT = path.dirname(fileURLToPath(new URL(import.meta.resolve('litenvi-node/lite-fs.mjs'))));
+const f_LITENVI_ROOT = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-fs.mjs')));
 const f_HOOK_CONFIG_FILES = new Map([['zcode', 'hooks.json'], ['codex', 'codex.json']]);
+const f_PROTOCOLS = ['zcode', 'codex'];
+const f_HOOK_BLOCKED = 'HOOK_BLOCKED'; // lite-ai-agent：钩子拒绝时工具抛出的错误码
 
 // 工具调用边界的缺省项目根（虚拟假根，对齐 lite 世界惯例）；CLI 边界仍由消费方显式传入。
 export const i_MOCK_PROJECT_ROOT = '/mock/project';
@@ -68,6 +73,23 @@ export function i_hookPluginRoot() {
   return f_ensureHookFixture().pluginRoot;
 }
 
+// 命令行边界现在也经过守卫，任何用到本装配的测试都需要钩子夹具：尽量在导入时（文件卷通常
+// 尚未 mock）准备好；导入时文件卷已被 mock 的测试建不了夹具，退回真实仓库根（见 f_hostPluginRoot）。
+try {
+  i_hookPluginRoot();
+} catch (error) {
+  if (!(error instanceof Error) || !error.message.includes('文件卷 mock 前')) throw error;
+}
+
+// 私有：宿主初始化用的插件根。工具调用边界的世界（i_resetHookWorld）把临时夹具根排除在 mock 外，
+// 守卫从夹具副本运行；其他测试世界各自声明排除目录，看不到临时根（或夹具未建），此时退回真实
+// 仓库根（这类世界都把仓库根排除在 mock 外以读取源码），守卫从仓库里的同一份源码运行。
+function f_hostPluginRoot() {
+  if (!f_hookFixture) return f_REPO_ROOT;
+  const guard = path.join(i_hookPluginRoot(), 'scripts', 'state-guard.mjs');
+  return liteFs.existsSync(guard) ? i_hookPluginRoot() : f_REPO_ROOT;
+}
+
 // ---------- 钩子世界（lite 内存卷播种 / 逐例复位） ----------
 function f_seedWorldSkeleton(projectRoot) {
   for (const base of [i_hookPluginRoot(), projectRoot]) {
@@ -110,91 +132,160 @@ export function i_seedStatusFile(name, content, { projectRoot = i_MOCK_PROJECT_R
   liteFs.writeFileSync(path.join(projectRoot, 'agent-team-board', 'runtime', 'status', name), content);
 }
 
-// ---------- Agent 工厂 ----------
-export function i_createMockAgent({ projectRoot, cliSource, protocol = 'zcode' }) {
-  if (typeof projectRoot !== 'string' || !path.isAbsolute(projectRoot)) {
-    throw new TypeError('模拟 Agent 的 projectRoot 必须是绝对路径');
-  }
+// ---------- 终端边界共用 ----------
+// 私有：把单个参数包成 shell 单引号字面量（内部单引号按 '\'' 断开重开），供命令串拼接。
+function f_shellArg(value) {
+  return `'${String(value).replaceAll("'", "'\\''")}'`;
+}
 
-  getAdapter(protocol);
+// 私有：缺省的 atb 命令串——完整 CLI，指定项目目录。首个命令词写成字面量，测试入口的静态核验
+//（atb/no-undeclared-entry-in-test）据此认出这是 package.json 声明的 bin 命令；动态参数只出现在其后。
+function f_atbCommand(args, projectRoot) {
+  return `atb ${[...args, '--dir', projectRoot].map(f_shellArg).join(' ')}`;
+}
 
-  // ---- CLI 边界：Agent 从终端执行完整 atb（原有形态，消费方契约不变） ----
-  async function run(args) {
-    if (!liteFs.isMocked()) throw new Error('模拟 Agent 需要先启用内存文件系统 mock');
-    liteChildProcess.t_calls();
-    const child = liteChildProcess.spawn('atb', [...args, '--dir', projectRoot], { cwd: projectRoot, env: i_installedAtbEnv(process.env, cliSource) });
-    let out = '', err = '';
-    child.stdout.on('data', chunk => { out += chunk; });
-    child.stderr.on('data', chunk => { err += chunk; });
-    const { code, signal } = await liteChildProcess.waitForClose(child);
-    return { code, signal, out, err };
-  }
+// 私有：Agent 的便捷返回值统一为 { code, signal, out, err }；被钩子拦截时 code 为 null 并带 blocked 与原因。
+function f_terminalResult({ code, signal, out, err }) {
+  return { blocked: false, code, signal, out, err };
+}
+
+// 私有：命令行边界的 run/call/json——tool(args) 给出宿主侧结果，这里统一断言与 JSON 解析。
+function f_cliBoundary(run) {
   async function call(args) {
     const result = await run(args);
-    assert.equal(result.code, 0, `模拟 Agent ${args.join(' ')} 应成功：${result.err || result.out}`);
+    assert.equal(result.code, 0, `模拟终端 ${args.join(' ')} 应成功：${result.err || result.out}`);
     return result.out.trim();
   }
   async function json(args) {
     return JSON.parse(await call([...args, '--json']));
   }
+  return { run, call, json };
+}
 
-  // ---- 工具调用边界：先过宿主 PreToolUse 管线，放行才施加工具效果 ----
-  let f_host;
-  async function dispatchTool(toolName, toolInput) {
-    const configFile = f_HOOK_CONFIG_FILES.get(protocol);
-    f_host ??= createHost({
-      protocol,
-      config: configFile && path.join(f_REPO_ROOT, 'hooks', configFile),
-      pluginRoot: i_hookPluginRoot(),
-      cwd: projectRoot,
-    });
-    const verdict = await f_host.dispatchToolCall(toolName, toolInput);
-    const failedRun = verdict.runs.find((run) => run.failed);
-    if (failedRun) {
-      const { code, signal, stderr, timedOut } = failedRun;
-      throw new Error(`守卫执行异常（code=${code}，signal=${signal}，timedOut=${timedOut}）：${stderr}`);
+// 私有：钩子拒绝变成便捷返回值，其他错误（工具自身失败、装配故障）原样抛出。
+async function f_toolResult(invoke) {
+  try {
+    return { blocked: false, result: await invoke() };
+  } catch (error) {
+    if (error.code === f_HOOK_BLOCKED) return { blocked: true, reason: error.message };
+    throw error;
+  }
+}
+
+// 私有：确保本次内存卷里装有 atb，返回含安装目录的 PATH。测试世界每个用例会重建内存卷，上一次的
+// 安装随卷清掉，所以每次执行命令前都要确认（已装时只做一次存在性检查）。
+function f_installedPath(cliSource) {
+  return i_installedAtbEnv(process.env, cliSource).PATH;
+}
+
+// ---------- 人工终端（不经宿主工具与钩子） ----------
+// 人工在终端执行完整 atb（直接启动命令）：用于接受、置计划、确认完成等人工专属操作。
+export function i_createHumanTerminal({ projectRoot, cliSource } = {}) {
+  if (typeof projectRoot !== 'string' || !path.isAbsolute(projectRoot)) {
+    throw new TypeError('人工终端的 projectRoot 必须是绝对路径');
+  }
+  async function run(args) {
+    if (!liteFs.isMocked()) throw new Error('人工终端需要先启用内存文件系统 mock');
+    const child = liteChildProcess.spawn('atb', [...args, '--dir', projectRoot], { cwd: projectRoot, env: { ...process.env, PATH: f_installedPath(cliSource) } });
+    let out = '', err = '';
+    child.stdout.on('data', chunk => { out += chunk; });
+    child.stderr.on('data', chunk => { err += chunk; });
+    const { code, signal } = await liteChildProcess.waitForClose(child);
+    return f_terminalResult({ code, signal, out, err });
+  }
+  return Object.freeze({ projectRoot, ...f_cliBoundary(run) });
+}
+
+// ---------- Agent 工厂 ----------
+export function i_createMockAgent({ projectRoot, cliSource, protocol = 'zcode', hooks, env = {} } = {}) {
+  if (typeof projectRoot !== 'string' || !path.isAbsolute(projectRoot)) {
+    throw new TypeError('模拟 Agent 的 projectRoot 必须是绝对路径');
+  }
+  if (!f_PROTOCOLS.includes(protocol)) throw new TypeError(`未支持宿主协议「${String(protocol)}」，可用：${f_PROTOCOLS.join('、')}`);
+  if (typeof env !== 'object' || env === null || Array.isArray(env) || Object.values(env).some((value) => typeof value !== 'string')) {
+    throw new TypeError('模拟 Agent 的 env 须为字符串值的对象');
+  }
+
+  // ---- 命令行边界：Agent 经宿主终端工具执行完整 atb，执行前自动经过守卫 ----
+  // 宿主终端调用直接写在本函数体里：测试入口的静态核验沿「调用 → 取宿主实例 → 终端工具」追到入口，
+  // 包在通用包装函数后面会看不到。
+  async function run(args) {
+    if (!liteFs.isMocked()) throw new Error('模拟 Agent 需要先启用内存文件系统 mock');
+    const command = f_atbCommand(args, projectRoot);
+    const adapter = f_adapter(f_installedPath(cliSource));
+    let raw;
+    try {
+      if (protocol === 'codex') {
+        // Codex 终端在命令未结束时返回会话号，需轮询到会话结束；输出按宿主契约合并在 output。
+        raw = await adapter.exec_command({ cmd: command, workdir: projectRoot });
+        for (let polls = 0; raw.session_id !== undefined && polls < 1000; polls++) {
+          raw = await adapter.write_stdin({ session_id: raw.session_id, chars: '', yield_time_ms: 1000 });
+        }
+        if (raw.session_id !== undefined) throw new Error('Codex 执行会话在轮询上限内未结束');
+      } else {
+        raw = await adapter.Bash({ command });
+      }
+    } catch (error) {
+      // 守卫拒绝：命令没有执行，便捷返回值标明拦截与原因，退出码为空。
+      if (error.code === f_HOOK_BLOCKED) return { blocked: true, reason: error.message, code: null, signal: null, out: '', err: error.message };
+      throw error;
     }
-    return verdict;
-  }
-  const passOrBlock = (verdict) => (verdict.decision === 'deny' ? { blocked: true, reason: verdict.reason } : { blocked: false });
-
-  // Write 工具：被拦截则文件不动；放行则整文件写入。
-  async function write(filePath, content) {
-    const verdict = await dispatchTool('Write', { file_path: filePath, content });
-    if (verdict.decision === 'deny') return { blocked: true, reason: verdict.reason };
-    liteFs.writeFileSync(filePath, content);
-    return { blocked: false };
-  }
-  // Edit 工具：被拦截则文件不动；放行则做 old_string → new_string 替换（old_string 不存在时
-  // 工具自身失败 replaced=false——此时守卫已放行，失败属工具语义而非钩子拦截）。
-  async function edit(filePath, oldString, newString) {
-    const verdict = await dispatchTool('Edit', { file_path: filePath, old_string: oldString, new_string: newString });
-    if (verdict.decision === 'deny') return { blocked: true, reason: verdict.reason };
-    const before = liteFs.readFileSync(filePath, 'utf8');
-    if (!before.includes(oldString)) return { blocked: false, replaced: false };
-    liteFs.writeFileSync(filePath, before.replace(oldString, newString));
-    return { blocked: false, replaced: true };
-  }
-  // Bash / exec_command 工具：同 matcher（Bash|exec_command）两个宿主工具名，载荷统一用
-  // command 字段（dev 版守卫只读 toolInput.command，不归一 cmd 字段）。
-  async function bash(command) {
-    return passOrBlock(await dispatchTool('Bash', { command }));
-  }
-  async function execCommand(command) {
-    return passOrBlock(await dispatchTool('exec_command', { command }));
-  }
-  // apply_patch 工具（Codex 形态）：目标路径在 patch 文本头部行，无 file_path 字段。
-  async function applyPatch(patchText) {
-    return passOrBlock(await dispatchTool('apply_patch', { command: patchText }));
-  }
-  // Read 工具：hooks.json 无条目命中（控制组）——不调起任何守卫，直接读卷。
-  async function read(filePath) {
-    const before = liteChildProcess.t_calls().length;
-    const verdict = await dispatchTool('Read', { file_path: filePath });
-    assert.equal(verdict.decision, 'allow', '未匹配 matcher 的工具应放行');
-    assert.equal(liteChildProcess.t_calls().length, before, '未匹配 matcher 不应调起守卫');
-    return { blocked: false, content: liteFs.readFileSync(filePath, 'utf8') };
+    return protocol === 'codex'
+      ? f_terminalResult({ code: raw.exit_code, signal: null, out: raw.output, err: '' })
+      : f_terminalResult({ code: raw.exitCode ?? null, signal: raw.signal ?? null, out: raw.stdout, err: raw.stderr });
   }
 
-  return Object.freeze({ projectRoot, protocol, run, call, json, write, edit, bash, execCommand, applyPatch, read, dispatchTool });
+  // ---- 文件与补丁边界：经宿主实例发起真实工具调用，钩子放行才施加效果 ----
+  // 私有：宿主实例懒创建——钩子配置、插件根、项目目录与安装环境在初始化时一次传入。
+  // 安装目录的 PATH 在每次命令前确认（卷复位会清掉安装），值不变所以只需初始化时传一次。
+  let f_hostAdapter;
+  function f_adapter(installedPath = f_installedPath(cliSource)) {
+    f_hostAdapter ??= initAdapter({
+      protocol,
+      hooks: hooks ?? path.join(f_REPO_ROOT, 'hooks', f_HOOK_CONFIG_FILES.get(protocol)),
+      pluginRoot: f_hostPluginRoot(),
+      cwd: projectRoot,
+      env: { PATH: installedPath, ...env },
+    });
+    return f_hostAdapter;
+  }
+  const write = (filePath, content) => f_toolResult(() => f_adapter().Write({ file_path: filePath, content }));
+  const edit = async (filePath, oldString, newString) => {
+    const outcome = await f_toolResult(() => f_adapter().Edit({ file_path: filePath, old_string: oldString, new_string: newString }));
+    return outcome.blocked ? outcome : { ...outcome, replaced: true };
+  };
+  // Codex 补丁工具接收补丁字符串；ZCode 接收 { patch_text }。
+  const applyPatch = (patchText) => f_toolResult(() => (protocol === 'codex'
+    ? f_adapter().apply_patch(patchText)
+    : f_adapter().apply_patch({ patch_text: patchText })));
+  // exec_command 是 Codex 宿主的终端工具；ZCode 宿主只有 Bash。
+  const execCommand = (command) => f_toolResult(async () => {
+    if (protocol !== 'codex') throw new TypeError('ZCode 宿主没有 exec_command 工具，可用：Bash');
+    const adapter = f_adapter(f_installedPath(cliSource));
+    let raw = await adapter.exec_command({ cmd: command, workdir: projectRoot });
+    for (let polls = 0; raw.session_id !== undefined && polls < 1000; polls++) {
+      raw = await adapter.write_stdin({ session_id: raw.session_id, chars: '', yield_time_ms: 1000 });
+    }
+    if (raw.session_id !== undefined) throw new Error('Codex 执行会话在轮询上限内未结束');
+    return raw;
+  });
+  const read = async (filePath) => {
+    const outcome = await f_toolResult(() => f_adapter().Read({ file_path: filePath }));
+    return outcome.blocked ? outcome : { ...outcome, content: outcome.result.content };
+  };
+
+  return Object.freeze({
+    projectRoot,
+    protocol,
+    run,
+    ...f_cliBoundary(run),
+    write,
+    edit,
+    applyPatch,
+    read,
+    bash: (command, options = {}) => f_toolResult(() => f_adapter().Bash({ command, ...options })),
+    execCommand,
+    // 宿主实例本身：需要工具原样返回值（与上面的便捷返回值区分）或会话级操作时使用。
+    get adapter() { return f_adapter(); },
+  });
 }

@@ -15,7 +15,7 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
-import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-delete-worktree-')));
@@ -422,7 +422,7 @@ test('SC-06 已合回但清理待处理的遗留记录随条目删除一并清�
   const mergedCommits = git.i_log();
   // 输入：人工依次退回：确认完成 → 驳回完成 → 退回已计划 → 移出计划 → 驳回接受
   for (const to of ['done', 'in-progress', 'planned', 'accepted', 'submitted']) {
-    await agent.call(['status', f_ID, to]);
+    await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, to]);
   }
   assert.equal(JSON.parse(fs.readFileSync(f_statusFile(f_ID), 'utf8')).status, 'submitted', '前置：条目应已回到待接受');
   // 输入：从命令行删除

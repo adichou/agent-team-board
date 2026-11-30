@@ -15,7 +15,7 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
-import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-refine-existing-refs-')));
 const f_ROOT = path.join(f_TEMP, 'project');
@@ -160,8 +160,8 @@ async function f_completedRound(agent, owner, spec) {
 }
 
 // 私有：模拟人工把条目退回分析——回执成功后条目自动进了计划，这里经真实 CLI 把条目移回已接受（人工操作）。
-async function f_backToAccepted(agent) {
-  const moved = await agent.run(['status', f_ID, 'accepted']);
+async function f_backToAccepted() {
+  const moved = await i_createHumanTerminal({ projectRoot: f_ROOT }).run(['status', f_ID, 'accepted']);
   assert.equal(moved.code, 0, `前置：人工应能把条目移回已接受：${moved.err}`);
   assert.equal(JSON.parse(f_statusText()).status, 'accepted', '前置：条目应回到已接受');
 }
@@ -223,7 +223,7 @@ test('SC-01 成功完成之后只留下旧格式失败记录时既有登记不�
   const first = await f_completedRound(agent, 'refine-first', f_FIRST_ROUND_CASE);
   assert.equal(f_run(first.runId).phase, 'done', '前置：上一轮运行应是成功完成');
   assert.ok(Array.isArray(f_run(first.runId).existingCaseRefs), '前置：成功完成的运行记有领取时的清单');
-  await f_backToAccepted(agent);
+  await f_backToAccepted();
   f_seedLegacyRun('failed', '1');
   const legacy = f_itemRuns().at(-1);
   assert.equal(legacy.phase, 'failed', '前置：账本最后一条应是失败记录');

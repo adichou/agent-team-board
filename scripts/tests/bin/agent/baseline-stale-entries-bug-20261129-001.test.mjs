@@ -13,7 +13,7 @@ import child from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
-import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';
 import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
 
@@ -221,7 +221,7 @@ test('SC-02 同步 dev 后清理已删除文件的陈旧条目', async function 
   // 输入：第一轮认领留存三份文件；退回已计划后别的条目在 dev 修改库存并删除第三仓。
   await agent.call(['claim', f_ID, '--by', 'worker']);
   const worktree = await f_path(agent);
-  await agent.call(['status', f_ID, 'planned']);
+  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);
   f_changeOnDev(git, f_TEST, f_STOCK_DEV);
   f_deleteOnDev(git, f_THIRD);
   await agent.call(['claim', f_ID, '--by', 'worker']);
@@ -255,7 +255,7 @@ test('SC-03 陈旧条目清理不包庇本单改动的已确认用例', async fu
   await agent.call(['claim', f_ID, '--by', 'worker']);
   const worktree = await f_path(agent);
   fs.writeFileSync(`${worktree}/${f_TEST}`, f_STOCK_OWN);
-  await agent.call(['status', f_ID, 'planned']);
+  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);
   f_deleteOnDev(git, f_THIRD);
   await agent.call(['claim', f_ID, '--by', 'worker']);
   assert.equal(fs.readFileSync(`${worktree}/${f_TEST}`, 'utf8'), f_STOCK_OWN, '本单改动应仍留在工作区（输入前置）');
@@ -440,7 +440,7 @@ test('SC-07 同步清理不移除本单自己删除、目标分支仍保留的�
   await agent.call(['claim', f_ID, '--by', 'worker']);
   const worktree = await f_path(agent);
   fs.rmSync(`${worktree}/${f_RETURNS}`);
-  await agent.call(['status', f_ID, 'planned']);
+  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);
   f_deleteOnDev(git, f_THIRD);
   await agent.call(['claim', f_ID, '--by', 'worker']);
   const record = f_readBaseline();
@@ -484,7 +484,7 @@ test('SC-08 同步清理不移除只在本单工作分支上的用例文件条�
   assert.notEqual(git.i_run(['show', `dev:${f_OWN}`]).status, 0, '该用例文件不应在 dev 上（输入前置）');
 
   // 输入：退回已计划后别的条目在 dev 删除第三仓文件，重新认领同步 dev。
-  await agent.call(['status', f_ID, 'planned']);
+  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);
   f_deleteOnDev(git, f_THIRD);
   await agent.call(['claim', f_ID, '--by', 'worker']);
   const record = f_readBaseline();

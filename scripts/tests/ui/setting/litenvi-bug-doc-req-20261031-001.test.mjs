@@ -44,6 +44,8 @@ test('SC-LITENVI-BUGDOC-01 Bug三段正文保留信息与界面演示门槛', as
 
   // 输入：工具写入真实文档变化后，先提交缺演示的回执，再补齐演示。
   const directory = `${i_BOARD_ROOT}/data/bugs/${ids[4]}`;
+  // 覆盖已有文件前先经同一实例读取（REQ-20261130-002：宿主文件工具的读取状态检查）。
+  await agent.read(`${directory}/README.md`);
   const write = await agent.write(`${directory}/README.md`, uiDocument + '\n异常恢复：导出失败后保留原文件，允许再次操作。\n');
   assert.equal(write.blocked, false, '分析工具应能修改 Bug 用户文档');
   const rejected = await agent.run(['refine', 'done', uiRun.runId, '--summary', '补充 Bug 预期行为']);

@@ -11,7 +11,7 @@ import { i_createMockAgent, i_MOCK_PROJECT_ROOT, i_resetHookWorld } from '../../
 /**
  * 场景：Codex 发布配置中的 Write hook 通过声明命令执行守卫，阻止状态直写。
  * 输入：【文件】真实 hooks/codex.json；【数据】经 atb new req 创建的条目（状态 submitted）；
- *       【操作】codex 宿主的 mock Agent 对该条目状态文件发起 Write（stdin 为 Write 宿主载荷）。
+ *       【操作】codex 宿主的 mock Agent 用补丁改写该条目状态文件（补丁在钩子中按 Write/Edit 别名匹配）。
  * 预期：配置含 command 型 Node 守卫；守卫退出码为 2 且说明拦截原因；状态内容保持不变。
  * 单号：BUG-20261117-001（REQ-20261126-004 修订驱动方式）
  */
@@ -32,11 +32,12 @@ test('Codex command hook 按配置执行守卫并拦截状态直写', async func
     const original = liteFs.readFileSync(target, 'utf8');
     assert.match(original, /submitted/, '新建条目的初始状态应为 submitted');
 
-    assert.equal(typeof agent.dispatchTool, 'function', 'codex 宿主的 mock Agent 应提供工具调用入口 dispatchTool');
-    const verdict = await agent.dispatchTool('Write', { file_path: target, content: '{"status":"done"}' });
-    assert.equal(verdict.runs.length, 1, 'Write 应按 codex.json 调起一次守卫');
-    assert.equal(verdict.runs[0].code, 2, `状态直写应被守卫拒绝：${verdict.runs[0].stderr}`);
-    assert.match(verdict.reason, /已拦截|状态/, '守卫应返回可读的状态保护原因');
+    // Codex 宿主没有独立的 Write 工具：文件改动经 apply_patch 下发，钩子按 Write/Edit 别名命中同一条 file 守卫
+    //（REQ-20261130-002 迁移到 initAdapter 新宿主接口后，断言工具调用的可观察结果）。
+    const patch = `*** Begin Patch\n*** Update File: ${target}\n@@\n-${original.trim()}\n+{"status":"done"}\n*** End Patch`;
+    const result = await agent.applyPatch(patch);
+    assert.equal(result.blocked, true, `状态直写应被守卫拒绝：${result.err || result.out}`);
+    assert.match(result.reason, /已拦截|状态/, '守卫应返回可读的状态保护原因');
     assert.equal(liteFs.readFileSync(target, 'utf8'), original, '被拒绝后状态文件应保持原内容');
   } finally {
     liteChildProcess.t_unmock();

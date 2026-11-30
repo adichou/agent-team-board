@@ -14,7 +14,7 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
-import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-worktree-life-')));
@@ -142,7 +142,10 @@ function f_world(t, { items = [f_item(f_ID_A)], files = {}, git: withGit = true,
     gitFace.i_run(['add', '-A', '--', '.']);
     gitFace.i_run(['commit', '-m', 'chore: 测试基线']);
   }
-  return { agent: i_createMockAgent({ projectRoot: f_ROOT }), git: gitFace };
+  // 人工终端：接受、置计划、确认完成、答复待决策并复工等人工专属操作经它直接执行命令，不经宿主工具
+  //（REQ-20261130-002：这些操作由人在终端完成，不属于 Agent 行为）。
+  const human = i_createHumanTerminal({ projectRoot: f_ROOT });
+  return { agent: i_createMockAgent({ projectRoot: f_ROOT }), human, git: gitFace };
 }
 
 /**
@@ -186,7 +189,7 @@ test('SC-01 认领即创建独立工作区', async function testClaimCreatesSepa
  * 单号：REQ-20261125-005。
  */
 test('SC-02 退回后再次认领复用同名工作区', async function testReclaimReusesSameWorktree(t) {
-  const { agent } = f_world(t);
+  const { agent, human } = f_world(t);
   // 输入：认领并在工作区里留一个文件
   await agent.call(['claim', f_ID_A, '--by', 'w1']);
   const worktree = await f_worktreeOf(agent, f_ID_A);
@@ -194,7 +197,7 @@ test('SC-02 退回后再次认领复用同名工作区', async function testRecl
   f_write(worktree.path, 'notes.txt', '工作区里的草稿\n');
   const headBefore = f_gitAt(worktree.path, ['rev-parse', 'HEAD']).stdout;
   // 输入：人工退回已计划，另一会话再次认领
-  await agent.call(['status', f_ID_A, 'planned']);
+  await human.call(['status', f_ID_A, 'planned']);
   await agent.call(['claim', f_ID_A, '--by', 'w2']);
   const again = await f_worktreeOf(agent, f_ID_A);
   // 预期：路径完全相同，草稿还在，HEAD 没变，条目由 w2 认领
@@ -233,12 +236,12 @@ test('SC-03 非 git 项目不创建工作区', async function testNonGitProjectH
  * 单号：REQ-20261125-005。
  */
 test('SC-04 残留无效目录或 Git 命令失败时认领失败，空目录可以直接用', async function testInvalidLeftoverDirFailsClaim(t) {
-  const { agent } = f_world(t, { items: [f_item(f_ID_A), f_item(f_ID_B)] });
+  const { agent, human } = f_world(t, { items: [f_item(f_ID_A), f_item(f_ID_B)] });
   // 输入：先认领另一条目得知工作区放在哪个上级目录，再把它退回已计划释放实施占用
   await agent.call(['claim', f_ID_A, '--by', 'w1']);
   const worktreeA = await f_worktreeOf(agent, f_ID_A);
   assert.equal(typeof worktreeA?.path, 'string', f_WORKTREE_HINT);
-  await agent.call(['status', f_ID_A, 'planned']);
+  await human.call(['status', f_ID_A, 'planned']);
   const leftover = path.join(path.dirname(worktreeA.path), f_ID_B);
   fs.mkdirSync(leftover, { recursive: true });
   fs.writeFileSync(path.join(leftover, 'junk.txt'), '残留内容\n');
@@ -726,7 +729,7 @@ test('SC-16 下一单从 dev 最新创建，不带停放条目的改动', async 
  * 单号：REQ-20261125-005。
  */
 test('SC-17 手工声明待人工决策后停放，复工再认领复用工作区并同步 dev', async function testManualHoldParksAndResumeReusesWithSync(t) {
-  const { agent, git } = f_world(t, { items: [f_item(f_ID_A), f_item(f_ID_B)] });
+  const { agent, human, git } = f_world(t, { items: [f_item(f_ID_A), f_item(f_ID_B)] });
   // 输入：乙先完整收口，让 dev 多一笔 src/b.js（实施互斥：同一时间只能有一个实施任务，所以乙排在甲前面）
   await agent.call(['claim', f_ID_B, '--by', 'w3']);
   const worktreeB = await f_worktreeOf(agent, f_ID_B);
@@ -746,8 +749,8 @@ test('SC-17 手工声明待人工决策后停放，复工再认领复用工作�
   assert.match(String(parked?.reason), /鉴权方式待定/, '停放原因应是声明的原因');
   assert.equal(git.i_run(['show', `${parked?.bookmark}:src/wip.js`]).stdout, wip, '书签分支应包含停放时的改动');
   // 输入：人工作答并复工
-  await agent.call(['hold', 'answer', f_ID_A, '--q', 'q1', '--text', '用 Bearer', '--by', 'human']);
-  await agent.call(['hold', 'resume', f_ID_A, '--by', 'human']);
+  await human.call(['hold', 'answer', f_ID_A, '--q', 'q1', '--text', '用 Bearer', '--by', 'human']);
+  await human.call(['hold', 'resume', f_ID_A, '--by', 'human']);
   // 预期 2：复工后条目回到已计划
   assert.equal(f_state(f_ID_A).status, 'planned', '复工后条目应回到已计划');
   // 输入：另一会话再次认领
@@ -1007,7 +1010,7 @@ test('SC-23 交回分析被拒绝、重新分析中途退出时，现场不被�
  * 单号：REQ-20261125-005。
  */
 test('SC-24 确认完成后被驳回，从 dev 最新提交重新创建工作区', async function testRejectedAfterDoneRebuildsFromDev(t) {
-  const { agent, git } = f_world(t);
+  const { agent, human, git } = f_world(t);
   // 前置：完成一次收口（工作区随之删除）
   await agent.call(['claim', f_ID_A, '--by', 'w1']);
   const worktree = await f_worktreeOf(agent, f_ID_A);
@@ -1017,7 +1020,7 @@ test('SC-24 确认完成后被驳回，从 dev 最新提交重新创建工作区
   assert.equal(fs.existsSync(worktree.path), false, '前置：首次收口后工作区应已删除');
   assert.equal(await f_worktreeOf(agent, f_ID_A), null, '前置收口应清理工作区记录');
   // 输入：人工确认完成、dev 前进一笔、人工驳回完成
-  await agent.call(['status', f_ID_A, 'done']);
+  await human.call(['status', f_ID_A, 'done']);
   f_write(f_ROOT, 'src/other.js', 'export const other = 1;\n');
   git.i_run(['add', '--', 'src/other.js']);
   git.i_run(['commit', '-m', 'chore: 别人的改动']);
@@ -1091,7 +1094,7 @@ test('SC-46 交回分析不能用看板目录代替失效工作区', async funct
  * 单号：REQ-20261125-005。
  */
 test('SC-47 首次测试分析与后续开发共用条目工作区', async function testFirstTestAnalysisCreatesWorkspace(t) {
-  const { agent, git } = f_world(t, {
+  const { agent, human, git } = f_world(t, {
     items: [f_item(f_ID_A, 'accepted')],
     files: { 'package.json': JSON.stringify({ name: 'fixture', devDependencies: { 'litenvi-node': '0.1.0' } }) },
   });
@@ -1108,7 +1111,7 @@ test('SC-47 首次测试分析与后续开发共用条目工作区', async funct
   assert.equal(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), start, '分析不应在来源分支提交');
   assert.equal(fs.existsSync(path.join(f_ROOT, rel)), false, '看板目录不应出现测试文件');
   assert.equal(fs.existsSync(f_lockFile(f_ID_A)), false, '分析回执后应释放本条目写入锁');
-  await agent.call(['status', f_ID_A, 'planned']);
+  await human.call(['status', f_ID_A, 'planned']);
   await agent.call(['claim', f_ID_A, '--by', 'w1']);
   const worktree = await f_worktreeOf(agent, f_ID_A);
   assert.equal(worktree?.path, refine.worktree.path, '开发应复用首次分析创建的工作区');
@@ -1472,13 +1475,13 @@ test('本单收口 SC-11 报告保留三个阶段', async function testCloseoutW
  * 单号：REQ-20261128-001
  */
 test('SC-PLAN-01 移入计划只提交条目文档', async function testPlanSavesItemDocuments(t) {
-  const { agent, git } = f_world(t, { items: [f_item(f_ID_A, 'accepted')], files: { 'src/other.js': '旧内容\n' } });
+  const { agent, human, git } = f_world(t, { items: [f_item(f_ID_A, 'accepted')], files: { 'src/other.js': '旧内容\n' } });
   const readme = f_itemRel(f_ID_A) + '/README.md';
   const text = '# 已确认的条目文档\n';
   // 输入：保存条目文档，并准备一份无关改动。
   f_write(f_ROOT, readme, text);
   f_write(f_ROOT, 'src/other.js', '其他改动\n');
-  await agent.call(['status', f_ID_A, 'planned']);
+  await human.call(['status', f_ID_A, 'planned']);
 
   // 预期 1：状态变更后，历史中有条目文档的新内容。
   assert.equal(f_state(f_ID_A).status, 'planned', '文档保存后应移入计划');
@@ -1495,14 +1498,14 @@ test('SC-PLAN-01 移入计划只提交条目文档', async function testPlanSave
  * 单号：REQ-20261128-001
  */
 test('SC-PLAN-02 文档提交失败保留已接受状态', async function testPlanStopsWhenDocumentCommitFails(t) {
-  const { agent } = f_world(t, { items: [f_item(f_ID_A, 'accepted')] });
+  const { agent, human } = f_world(t, { items: [f_item(f_ID_A, 'accepted')] });
   const readme = f_itemRel(f_ID_A) + '/README.md';
   const text = '# 待保存的条目文档\n';
   // 输入：文档有改动，Git 提交将失败。
   f_write(f_ROOT, readme, text);
   const undo = mgr.command('git').t_inject({ subcommand: 'commit', exit: 128, stderr: 'fixture: 文档提交被拒绝' });
   t.after(undo);
-  const result = await agent.run(['status', f_ID_A, 'planned']);
+  const result = await human.run(['status', f_ID_A, 'planned']);
 
   // 预期 1：失败阻止状态变化且原因可见。
   assert.notEqual(result.code, 0, '文档未提交时移入计划应失败');

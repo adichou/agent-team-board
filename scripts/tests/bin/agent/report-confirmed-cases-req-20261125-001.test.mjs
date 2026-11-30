@@ -10,7 +10,7 @@ import child from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
-import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';
 import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
 
@@ -313,7 +313,7 @@ test('SC-05 重排后继续保护第一次认领的版本', async function testR
   await agent.call(['claim', f_ID, '--by', 'worker']);
   const worktree = await f_path(agent);
   fs.writeFileSync(worktree + '/' + f_TEST, f_STOCK_DEV);
-  await agent.call(['status', f_ID, 'planned']);
+  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);
   await agent.call(['claim', f_ID, '--by', 'worker']);
 
   // 预期 1：同一工作区仍按第一次认领版本来比对。

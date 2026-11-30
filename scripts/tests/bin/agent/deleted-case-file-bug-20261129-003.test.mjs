@@ -13,7 +13,7 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
-import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-deleted-case-file-')));
@@ -109,7 +109,7 @@ async function f_path(agent) {
 // 指定文件并提交、重新认领。返回工作区路径与每笔删除提交号。
 async function f_requeueAfterDevDeletion(agent, git, files) {
   await agent.call(['claim', f_ID, '--by', 'w1']);
-  await agent.call(['status', f_ID, 'planned']);
+  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);
   const deletions = new Map(files.map(file => [file, f_deleteOnDev(git, file)]));
   await agent.call(['claim', f_ID, '--by', 'w1']);
   // devTip：删除提交之后、上报之前的 dev 最新提交（本用例的「操作前基线」）。

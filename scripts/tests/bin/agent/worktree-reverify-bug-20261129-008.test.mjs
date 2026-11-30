@@ -14,7 +14,7 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
-import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-reverify-')));
@@ -376,7 +376,7 @@ test('SC-06 复验未通过前重新认领被挡住并指向恢复入口', async
   const calls = [];
   const { worktree } = await f_reportWithFailedRecheck(t, agent, calls);
   f_commitFixOnDev(git);
-  await agent.call(['status', f_ID, 'planned']);
+  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);
   assert.equal(f_state(f_ID).status, 'planned', '前置：条目应已退回已计划');
 
   // 输入：另一会话重新认领
@@ -409,7 +409,7 @@ test('SC-07 复验通过并清理后可以重新认领', async function testClai
   const reverified = await agent.run(['worktree-cleanup', f_ID, '--at-current']);
   assert.equal(reverified.code, 0, `前置：重新复验应通过并完成清理：${reverified.out}${reverified.err}`);
   assert.equal(await f_worktreeOf(agent, f_ID), null, '前置：清理后不应再有工作区记录');
-  await agent.call(['status', f_ID, 'planned']);
+  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);
 
   // 输入：另一会话重新认领
   const devTip = git.i_run(['rev-parse', 'dev']).stdout.trim();

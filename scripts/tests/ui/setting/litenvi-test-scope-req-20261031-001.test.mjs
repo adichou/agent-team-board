@@ -186,6 +186,8 @@ test('SC-LITENVI-SCOPE-06 三段式正文与界面演示检查兼容', async fun
 
   // 输入：分析工具实际修改文档，再提交缺演示的完成回执。
   const uiRun = observations.get(ids[3]);
+  // 覆盖已有文件前先经同一实例读取（REQ-20261130-002：宿主文件工具的读取状态检查）。
+  await agent.read(`${uiRun.itemDir}/README.md`);
   const write = await agent.write(`${uiRun.itemDir}/README.md`, uiText + '\n补充设计：失败后恢复保存入口，并保留当前草稿。\n');
   assert.equal(write.blocked, false, '分析工具应能写入条目设计文档');
   const rejected = await agent.run(['refine', 'done', uiRun.runId, '--summary', '三段式界面设计']);

@@ -10,7 +10,7 @@ import child from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
-import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';
 import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
 
@@ -153,7 +153,7 @@ test('SC-01 退回后重新认领不把 dev 带入的用例改动算作本单改
   await agent.call(['claim', f_ID, '--by', 'worker']);
   const firstWorktree = await f_path(agent);
   assert.equal(fs.readFileSync(`${firstWorktree}/${f_TEST}`, 'utf8'), f_STOCK, '第一次认领时库存文件应是原版本');
-  await agent.call(['status', f_ID, 'planned']);
+  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);
   f_mergeOtherItemToDev(git, f_TEST, f_STOCK_DEV);
   await agent.call(['claim', f_ID, '--by', 'worker']);
   const worktree = await f_path(agent);
@@ -185,7 +185,7 @@ test('SC-02 dev 带入的改动与本单改动并存时只拦本单改动', asyn
   await agent.call(['claim', f_ID, '--by', 'worker']);
   const worktree = await f_path(agent);
   fs.writeFileSync(`${worktree}/${f_TEST}`, f_STOCK_OWN);
-  await agent.call(['status', f_ID, 'planned']);
+  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);
   f_mergeOtherItemToDev(git, f_OTHER, f_RETURNS_DEV);
   await agent.call(['claim', f_ID, '--by', 'worker']);
   assert.equal(await f_path(agent), worktree, '重新认领应复用原工作区');
@@ -222,7 +222,7 @@ test('SC-03 重新认领后以 dev 版本作为受保护的对照版本', async 
   const { agent, git } = f_world(t);
   // 输入：重新认领后，本单在 dev 版本基础上又改了库存断言。
   await agent.call(['claim', f_ID, '--by', 'worker']);
-  await agent.call(['status', f_ID, 'planned']);
+  await i_createHumanTerminal({ projectRoot: f_ROOT }).call(['status', f_ID, 'planned']);
   f_mergeOtherItemToDev(git, f_TEST, f_STOCK_DEV);
   await agent.call(['claim', f_ID, '--by', 'worker']);
   const worktree = await f_path(agent);

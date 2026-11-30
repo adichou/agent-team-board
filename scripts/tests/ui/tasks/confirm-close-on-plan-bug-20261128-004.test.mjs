@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { i_openBoard, i_boardData, i_item, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
-import { i_createMockAgent, i_hookPluginRoot } from '../../lib/mock-agent.mjs';
+import { i_createHumanTerminal, i_createMockAgent, i_hookPluginRoot } from '../../lib/mock-agent.mjs';
 import { i_SEL, i_lane, i_openItem, i_drawerAct } from '../../lib/req-selectors.mjs';
 
 // 源码夹具先于内存卷装配准备（mock-agent 既有契约：钩子临时根须在文件卷 mock 前落真盘）。
@@ -59,7 +59,7 @@ async function f_inProgressWithAnalysis(t, { answer }) {
   const f = await i_openBoard(t, i_boardData({ items: [target] }));
   await f_agent.json(['refine', 'create']);
   const run = await f_agent.json(['refine', 'next', '--by', 'back-plan-repro']);
-  await f_agent.call(['status', target.id, 'planned']);
+  await i_createHumanTerminal({ projectRoot: i_PROJECT_ROOT }).call(['status', target.id, 'planned']);
   await f_agent.call(['refine', 'hold', run.runId, '--reason', '需求歧义', '--question', f_QUESTION]);
   if (answer) await f_answerAndContinue(f, target.id, answer);
   await f_agent.call(['claim', target.id, '--by', 'dev-worker']);
@@ -137,7 +137,7 @@ test('终端置为已计划后分析记录闭环且确认清单不再列出', as
   const { f } = await f_confirmedAnalysisBoard(t, [target]);
   assert.equal(f_confirmOf(f, target.id).state, 'confirmed', '前置：确认后记录应处于已确认续跑');
 
-  const moved = await f_agent.run(['status', target.id, 'planned']);
+  const moved = await i_createHumanTerminal({ projectRoot: i_PROJECT_ROOT }).run(['status', target.id, 'planned']);
 
   assert.equal(moved.code, 0, `终端置为已计划应成功（输出：${moved.err || moved.out}）`);
   assert.equal(f_statusOf(f, target.id).status, 'planned', '条目应变为已计划');
@@ -163,7 +163,7 @@ test('开发中退回已计划后已确认续跑的分析记录随计划闭环',
   assert.equal(f_statusOf(f, target.id).status, 'in-progress', '前置：条目应已进入开发中');
   assert.equal(f_confirmOf(f, target.id).state, 'confirmed', '前置：确认后记录应处于已确认续跑');
 
-  const back = await f_agent.run(['status', target.id, 'planned']);
+  const back = await i_createHumanTerminal({ projectRoot: i_PROJECT_ROOT }).run(['status', target.id, 'planned']);
 
   assert.equal(back.code, 0, `退回已计划应成功（输出：${back.err || back.out}）`);
   const status = f_statusOf(f, target.id);
@@ -295,7 +295,7 @@ test('未作答的分析记录阻止终端置为已计划且不留附带变化',
   assert.equal(before.record.state, 'waiting', '前置：记录应处于待人工确认');
   assert.equal(before.status.status, 'accepted', '前置：条目应为已接受');
 
-  const moved = await f_agent.run(['status', target.id, 'planned']);
+  const moved = await i_createHumanTerminal({ projectRoot: i_PROJECT_ROOT }).run(['status', target.id, 'planned']);
 
   assert.notEqual(moved.code, 0, `未作答时置为已计划应被拒绝（输出：${moved.err || moved.out}）`);
   const output = `${moved.err}${moved.out}`;
@@ -354,7 +354,7 @@ test('仅有作答草稿未确认继续时仍阻止置为已计划', async funct
   const before = f_rejectedObservations(f, target.id);
   assert.equal(before.record.state, 'waiting', '前置：只保存草稿时记录仍是待人工确认');
 
-  const moved = await f_agent.run(['status', target.id, 'planned']);
+  const moved = await i_createHumanTerminal({ projectRoot: i_PROJECT_ROOT }).run(['status', target.id, 'planned']);
 
   assert.notEqual(moved.code, 0, `未确认继续时置为已计划应被拒绝（输出：${moved.err || moved.out}）`);
   assert.match(`${moved.err}${moved.out}`, /作答/, '拒绝提示应说明需要先完成作答确认');
@@ -379,7 +379,7 @@ test('未作答的分析记录阻止开发中退回已计划', async function te
   assert.equal(before.status.status, 'in-progress', '前置：条目应已进入开发中');
   assert.ok(before.lock, '前置：开发中条目应持有认领锁');
 
-  const back = await f_agent.run(['status', target.id, 'planned']);
+  const back = await i_createHumanTerminal({ projectRoot: i_PROJECT_ROOT }).run(['status', target.id, 'planned']);
 
   assert.notEqual(back.code, 0, `未作答时退回已计划应被拒绝（输出：${back.err || back.out}）`);
   assert.match(`${back.err}${back.out}`, /作答/, '拒绝提示应说明需要先作答');
@@ -402,14 +402,14 @@ test('未作答的分析记录阻止开发中退回已计划', async function te
 test('未作答的分析记录阻止待人工决策复工且补答后可复工', async function test_未作答的分析记录阻止待人工决策复工且补答后可复工(t) {
   const { f, target } = await f_inProgressWithAnalysis(t, { answer: null });
   await f_agent.call(['hold', 'declare', target.id, '--question', '接口字段用哪种命名？', '--reason', '实现受阻', '--by', 'dev-worker']);
-  await f_agent.call(['hold', 'answer', target.id, '--q', 'q1', '--text', '用驼峰命名', '--by', 'human']);
+  await i_createHumanTerminal({ projectRoot: i_PROJECT_ROOT }).call(['hold', 'answer', target.id, '--q', 'q1', '--text', '用驼峰命名', '--by', 'human']);
   const before = f_rejectedObservations(f, target.id);
   const hold = f_holdOf(f, target.id);
   assert.equal(before.record.state, 'waiting', '前置：分析记录应处于待人工确认');
   assert.equal(before.status.status, 'in-progress', '前置：条目应已进入开发中');
   assert.equal(hold?.state, 'holding', '前置：决策记录应仍是待人工决策（已答未复工）');
 
-  const resumed = await f_agent.run(['hold', 'resume', target.id, '--by', 'human']);
+  const resumed = await i_createHumanTerminal({ projectRoot: i_PROJECT_ROOT }).run(['hold', 'resume', target.id, '--by', 'human']);
 
   assert.notEqual(resumed.code, 0, `有未作答分析记录时复工应被拒绝（输出：${resumed.err || resumed.out}）`);
   assert.match(`${resumed.err}${resumed.out}`, /作答/, '拒绝提示应说明需要先作答');
@@ -421,7 +421,7 @@ test('未作答的分析记录阻止待人工决策复工且补答后可复工',
   assert.deepEqual(f_holdOf(f, target.id), hold, '被拒绝时决策记录不得变化（已答内容保留）');
 
   await f_answerAndContinue(f, target.id, '采用方案 A');
-  const retried = await f_agent.run(['hold', 'resume', target.id, '--by', 'human']);
+  const retried = await i_createHumanTerminal({ projectRoot: i_PROJECT_ROOT }).run(['hold', 'resume', target.id, '--by', 'human']);
 
   assert.equal(retried.code, 0, `补答确认后复工应成功（输出：${retried.err || retried.out}）`);
   assert.equal(f_statusOf(f, target.id).status, 'planned', '复工后条目应回到已计划');
