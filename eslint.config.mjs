@@ -8,6 +8,8 @@ export function createConfig() {
   return createLayoutConfig({
     // Agent hook 的 JSON 配置参与守护检查，其中声明的脚本作为 bin 测试入口。
     hooksDir: 'hooks',
+    // 交付给 Agent 的开发技能文件登记为 config 分区可测配置（skills/<name>/SKILL.md → config/<name>.test.mjs 守护，不强制每个技能都有守护）。
+    skillsDir: 'skills',
     // UI 分区接线：Status Board 服务经 atb serve 启动（入口文件 ∈ bin 声明）
     uiTest: { startup: 'atb serve' },
     // 测试用例紧邻注释必须带 REQ-/BUG- 条目编号（BUG-20261127-006 恢复迁移前检查）

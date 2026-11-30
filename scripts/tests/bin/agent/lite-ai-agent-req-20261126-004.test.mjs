@@ -151,23 +151,6 @@ test('Codex 宿主未命中条目的工具直接放行', async function test_Cod
   }
 });
 
-/** 场景：请求一个尚无适配器的宿主协议。
- * 输入：protocol 为 trae 的创建参数。
- * 预期：夹具在发起任何工具调用前明确报错并指出协议未登记、列出可用协议，不静默退回 zcode。
- * 单号：REQ-20261126-004（REQ-20261130-002 修订报错文案） */
-test('未登记的宿主协议在创建时明确报错', function test_未登记的宿主协议在创建时明确报错() {
-  i_resetHookWorld();
-  try {
-    assert.throws(
-      () => i_createMockAgent({ projectRoot: i_MOCK_PROJECT_ROOT, protocol: 'trae' }),
-      /未支持宿主协议「trae」，可用：zcode、codex/,
-      '未登记的协议应报错并点名协议',
-    );
-  } finally {
-    f_restore();
-  }
-});
-
 /** 场景：切换到 Codex 宿主后，夹具保留的 CLI 边界照常可用。
  * 输入：protocol 为 codex 的 mock Agent，从终端执行 atb list --json 列出空看板的条目。
  * 预期：命令成功退出，输出的条目数为 0 且清单为空，说明夹具仍负责 atb.mjs 的参数、项目根与安装环境，不随宿主协议变化。

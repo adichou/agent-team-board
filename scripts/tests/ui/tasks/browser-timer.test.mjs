@@ -92,6 +92,8 @@ test('模块故障：缺失、读取错误与恢复', async function test_模块
   await f.page.goto('about:blank');
   liteFs.t_unmock();
   liteFs.t_mock({ exclude: [fileURLToPath(new URL('../../../', import.meta.url))] });
+  // 装配：本例自建的内存卷随用例卸载，不泄漏到后续用例
+  t.after(() => liteFs.t_unmock());
   // 预期 1：依赖缺失返回 500 且不泄露磁盘路径
   const missing = await f.page.request.get(`${origin}${f_resource}`);
   assert.equal(missing.status(), 500, '依赖缺失应明确返回服务错误');

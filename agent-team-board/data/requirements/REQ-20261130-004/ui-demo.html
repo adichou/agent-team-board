@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261130-004 定时任务立即运行 · 交互演示</title>
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --border:#d9dde3; --text:#1f2933; --muted:#6b7280; --warn:#b91c1c; --warn-bg:#fef2f2; --ok:#15803d; --ok-bg:#dcfce7; --info:#1d4ed8; --info-bg:#dbeafe; --run:#b45309; --run-bg:#fef3c7; --tag:#475569; --tag-bg:#e2e8f0; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111418; --panel:#1a1f26; --border:#333a44; --text:#e5e7eb; --muted:#9aa3af; --warn:#fca5a5; --warn-bg:#3b1414; --ok:#86efac; --ok-bg:#14532d; --info:#93c5fd; --info-bg:#172554; --run:#fcd34d; --run-bg:#422006; --tag:#cbd5e1; --tag-bg:#334155; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 -apple-system,"PingFang SC","Helvetica Neue",Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:14px 20px; border-bottom:1px solid var(--border); background:var(--panel); }
+  header h1 { margin:0 0 8px; font-size:17px; }
+  header p { margin:0; color:var(--muted); font-size:13px; }
+  .scenes { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .scenes button { font:inherit; padding:5px 10px; border:1px solid var(--border); border-radius:999px; background:var(--panel); color:var(--text); cursor:pointer; }
+  .scenes button[aria-pressed="true"] { background:var(--info-bg); color:var(--info); border-color:var(--info); }
+  main { display:grid; grid-template-columns: 1.4fr 1fr; gap:16px; padding:16px 20px; align-items:start; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  h2 { font-size:14px; margin:0 0 8px; }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px; }
+  .tabs { display:flex; gap:6px; margin-bottom:10px; }
+  .tabs span { padding:4px 10px; border-radius:6px; color:var(--muted); border:1px solid transparent; }
+  .tabs span[aria-selected="true"] { color:var(--info); border-color:var(--info); background:var(--info-bg); }
+  .project-line { margin:0 0 10px; color:var(--muted); font-size:13px; }
+  .task { display:flex; flex-direction:column; gap:6px; padding:10px; border:1px solid var(--border); border-radius:8px; margin-bottom:8px; }
+  .task-main { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .task-main code { font-size:12px; color:var(--muted); }
+  .task-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .badge { border-radius:999px; padding:2px 10px; font-size:12px; background:var(--info-bg); color:var(--info); white-space:nowrap; }
+  .badge.ok { background:var(--ok-bg); color:var(--ok); }
+  .badge.fail { background:var(--warn-bg); color:var(--warn); }
+  .badge.aborted, .badge.off { background:var(--tag-bg); color:var(--tag); }
+  .badge.running { background:var(--run-bg); color:var(--run); }
+  .tag { border-radius:999px; padding:1px 8px; font-size:11px; background:var(--tag-bg); color:var(--tag); }
+  .btn { font:inherit; padding:4px 10px; border:1px solid var(--border); border-radius:6px; background:var(--panel); color:var(--text); cursor:pointer; }
+  .btn:disabled { opacity:.55; cursor:default; }
+  .btn.danger { color:var(--warn); border-color:var(--warn); }
+  .switch { width:34px; height:20px; border-radius:999px; border:1px solid var(--border); background:var(--border); position:relative; cursor:pointer; padding:0; }
+  .switch::after { content:''; position:absolute; top:1px; left:1px; width:16px; height:16px; border-radius:50%; background:var(--panel); transition:left .15s; }
+  .switch[aria-checked="true"] { background:var(--ok); border-color:var(--ok); }
+  .switch[aria-checked="true"]::after { left:15px; }
+  .note { margin:0; color:var(--muted); font-size:13px; }
+  .alert { margin:0; padding:6px 10px; border-radius:6px; background:var(--warn-bg); color:var(--warn); font-size:13px; }
+  .empty { padding:16px; text-align:center; color:var(--muted); border:1px dashed var(--border); border-radius:8px; }
+  .banner { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 10px; border-radius:6px; background:var(--warn-bg); color:var(--warn); margin-bottom:8px; }
+  .card { border:1px solid var(--border); border-radius:6px; padding:8px; display:flex; flex-direction:column; gap:6px; }
+  .card-head, .run-main { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .row { border:1px solid var(--border); border-radius:6px; padding:6px 8px; margin-top:6px; }
+  .muted { color:var(--muted); }
+  small { font-size:12px; }
+  dialog { border:1px solid var(--border); border-radius:10px; padding:16px; width:min(420px,90vw); background:var(--panel); color:var(--text); }
+  dialog::backdrop { background:rgba(0,0,0,.35); }
+  dialog menu { display:flex; gap:8px; justify-content:flex-end; margin:12px 0 0; padding:0; }
+  dialog menu button { font:inherit; padding:5px 12px; border-radius:6px; border:1px solid var(--border); background:var(--panel); color:var(--text); cursor:pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>定时任务「立即运行」交互演示</h1>
+  <p>演示只模拟界面行为，不连接真实服务。任务行的「立即运行」点击后直接提交，没有二次确认；运行中沿用既有的「终止」。</p>
+  <div class="scenes" id="scenes" role="group" aria-label="演示场景">
+    <button type="button" data-scene="idle" aria-pressed="true">空闲：启用 + 停用任务</button>
+    <button type="button" data-scene="running" aria-pressed="false">已有定时测试在运行</button>
+    <button type="button" data-scene="blocked" aria-pressed="false">AI 任务在途</button>
+    <button type="button" data-scene="loading" aria-pressed="false">加载中</button>
+    <button type="button" data-scene="error" aria-pressed="false">读取失败</button>
+    <button type="button" data-scene="empty" aria-pressed="false">空列表</button>
+  </div>
+</header>
+<main>
+  <section class="panel" aria-label="定时任务页签">
+    <div class="tabs" role="tablist"><span role="tab">AI 分析</span><span role="tab">AI 开发</span><span role="tab">AI 总结</span><span role="tab">AI 翻译</span><span role="tab" aria-selected="true">定时任务</span></div>
+    <div id="aiBanner"></div>
+    <p class="project-line">项目 /Users/me/demo-project</p>
+    <div id="tasks"></div>
+    <p class="note">任务类型固定为「跑自动化测试（npm test）」：有失败用例时自动重跑，最多两次；全量通过后做变异测试。</p>
+  </section>
+  <section class="panel" aria-label="定时测试结果">
+    <h2>全局 · 定时测试结果</h2>
+    <div id="results"></div>
+  </section>
+</main>
+
+<dialog id="confirm" role="dialog" aria-labelledby="confirmTitle">
+  <h2 id="confirmTitle">确认终止本次定时测试？</h2>
+  <menu><li><button type="button" id="confirmCancel">取消</button></li><li><button type="button" id="confirmOk">终止</button></li></menu>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+  // 演示状态：tasks 是当前项目的任务；running 是正在跑的运行；ledger 是运行账本（新的在前）
+  var state = { scene: 'idle', tasks: [], running: null, ledger: [], errors: {}, submitting: null, load: 'ready' };
+  var $tasks = document.getElementById('tasks');
+  var $results = document.getElementById('results');
+  var $banner = document.getElementById('aiBanner');
+  var $confirm = document.getElementById('confirm');
+  var seq = { run: 0 };
+  var now = '11-30 15:54';
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function findTask(id) { return state.tasks.filter(function (t) { return t.id === id; })[0]; }
+
+  function reset(scene) {
+    state.scene = scene; state.running = null; state.ledger = []; state.errors = {}; state.submitting = null; state.load = 'ready';
+    if (scene === 'empty') { state.tasks = []; }
+    else if (scene === 'running') {
+      state.tasks = [{ id: 'a', name: '夜间全量测试', cron: '30 2 * * *', enabled: true }, { id: 'b', name: '午间回归', cron: '30 12 * * *', enabled: true }];
+      state.running = { taskId: 'a', taskName: '夜间全量测试', manual: false, startedAt: '11-30 16:00' };
+    }
+    else if (scene === 'blocked') { state.tasks = [{ id: 'a', name: '夜间全量测试', cron: '30 2 * * *', enabled: true }]; }
+    else if (scene === 'loading' || scene === 'error') { state.tasks = []; state.load = scene; }
+    else { state.tasks = [{ id: 'a', name: '夜间全量测试', cron: '30 2 * * *', enabled: true }, { id: 'b', name: '停用的夜间任务', cron: '0 3 * * *', enabled: false }]; }
+    render();
+  }
+
+  // 「立即运行」：直接提交（无确认框）。服务端规则在演示里的对应：已有运行 / 场景为 AI 在途 → 拒绝并给原因
+  function runNow(id) {
+    var t = findTask(id); if (!t || state.submitting) return;
+    delete state.errors[id]; render();
+    state.submitting = id; render();
+    setTimeout(function () {
+      state.submitting = null;
+      var reason = null;
+      if (state.running) reason = '定时测试运行中：' + state.running.taskName;
+      else if (state.scene === 'blocked') reason = 'REQ-20261001-001 等待人工决策';
+      if (reason) { state.errors[id] = '无法立即运行：' + reason + '，请稍后重试'; render(); return; }
+      state.running = { taskId: t.id, taskName: t.name, manual: true, startedAt: now };
+      render();
+      setTimeout(finish, 2500);
+    }, 600);
+  }
+
+  function finish(status) {
+    var r = state.running; if (!r) return;
+    state.running = null;
+    state.ledger.unshift({ id: 'run-' + (++seq.run), taskName: r.taskName, manual: r.manual, status: status || (r.manual && state.scene === 'idle' && r.taskId === 'a' ? 'failed' : 'ok'), at: r.startedAt, pass: r.manual && r.taskId === 'a' ? 2 : 3, fail: r.manual && r.taskId === 'a' ? 1 : 0, dur: '1s' });
+    render();
+  }
+
+  function toggle(id) { var t = findTask(id); if (t) { t.enabled = !t.enabled; render(); } }
+
+  function badgeFor(t) {
+    if (state.running && state.running.taskId === t.id) return '<span class="badge running">运行中</span>';
+    if (t.enabled === false) return '<span class="badge off">已停用</span>';
+    var last = state.ledger.filter(function (r) { return r.taskName === t.name; })[0];
+    return last ? '<span class="badge ' + (last.status === 'ok' ? 'ok' : last.status === 'aborted' ? 'aborted' : 'fail') + '">' + label(last) + '</span>' : '';
+  }
+  function label(r) { return r.status === 'ok' ? '通过' : r.status === 'aborted' ? '已人工终止' : '失败'; }
+
+  function rowHtml(t) {
+    var isRunning = !!(state.running && state.running.taskId === t.id);
+    var submitting = state.submitting === t.id;
+    var last = state.ledger.filter(function (r) { return r.taskName === t.name; })[0];
+    var lastNote = (!isRunning && last) ? '<p class="note">' + (last.manual ? '手动触发 · ' : '') + '最近一次 ' + esc(last.at) + '：' + label(last) + ' · ' + last.pass + ' 通过 / ' + last.fail + ' 失败 · 耗时 ' + last.dur + '</p>' : '';
+    var runNote = (isRunning && state.running.manual) ? '<p class="note">运行中（手动触发）</p>' : '';
+    var err = state.errors[t.id] ? '<p class="alert" role="alert" data-cron-run-error="' + t.id + '">' + esc(state.errors[t.id]) + '</p>' : '';
+    var runBtn = isRunning
+      ? '<button type="button" class="btn danger" data-abort="' + t.id + '">终止</button>'
+      : '<button type="button" class="btn" data-run="' + t.id + '" aria-label="立即运行：' + esc(t.name) + '"' + (submitting ? ' disabled' : '') + '>' + (submitting ? '提交中…' : '立即运行') + '</button>';
+    return '<div class="task" data-task-id="' + t.id + '"><div class="task-main"><span>' + esc(t.name) + '</span><code>' + esc(t.cron) + '</code>' + badgeFor(t) + '</div>' + runNote + lastNote + err +
+      '<div class="task-actions"><button type="button" class="switch" role="switch" aria-checked="' + (t.enabled !== false) + '" aria-label="启停：' + esc(t.name) + '" data-toggle="' + t.id + '"></button>' + runBtn +
+      '<button type="button" class="btn">编辑</button><button type="button" class="btn">删除</button></div></div>';
+  }
+
+  function renderTasks() {
+    if (state.load === 'loading') { $tasks.innerHTML = '<p class="note">定时任务加载中…</p>'; return; }
+    if (state.load === 'error') { $tasks.innerHTML = '<p class="alert">定时任务读取失败：连接服务失败（随轮询自动重试）</p>'; return; }
+    if (!state.tasks.length) { $tasks.innerHTML = '<div class="empty"><strong>还没有定时任务</strong><br><small class="muted">点「新建定时任务」创建第一条。</small></div>'; return; }
+    $tasks.innerHTML = '<div>' + state.tasks.map(rowHtml).join('') + '</div>';
+  }
+
+  function renderResults() {
+    var r = state.running;
+    var banner = r ? '<p class="note">运行中：' + esc(r.taskName) + '（' + esc(r.startedAt) + ' 开始）</p>' : '';
+    if (!state.ledger.length && !r) { $results.innerHTML = '<div class="empty">暂无运行记录</div>'; return; }
+    var latest = r ? { taskName: r.taskName, manual: r.manual, status: 'running', at: r.startedAt, pass: 0, fail: 0, dur: '—' } : state.ledger[0];
+    var card = '<div class="card"><div class="card-head"><span class="badge ' + (latest.status === 'ok' ? 'ok' : latest.status === 'running' ? 'running' : latest.status === 'aborted' ? 'aborted' : 'fail') + '">' + (latest.status === 'running' ? '运行中' : label(latest)) + '</span>' + (latest.manual ? '<span class="tag">手动触发</span>' : '') +
+      '<span>' + esc(latest.taskName) + '</span><small class="muted">触发 ' + esc(latest.at) + ' · 耗时 ' + esc(latest.dur) + '</small></div>' +
+      (latest.status !== 'running' ? '<div>' + latest.pass + ' 通过 / ' + latest.fail + ' 失败</div>' : '') + '</div>';
+    var rest = r ? state.ledger : state.ledger.slice(1);
+    var history = rest.map(function (x) {
+      return '<div class="row" data-run-id="' + x.id + '"><div class="run-main"><small>' + esc(x.at) + '</small><span class="badge ' + (x.status === 'ok' ? 'ok' : x.status === 'aborted' ? 'aborted' : 'fail') + '">' + label(x) + '</span>' + (x.manual ? '<span class="tag">手动触发</span>' : '') +
+        '<small class="muted">耗时 ' + esc(x.dur) + '</small><button type="button" class="btn" data-copy="' + x.id + '">复制</button></div></div>';
+    }).join('');
+    $results.innerHTML = banner + '<div class="dep-toolbar"><button type="button" class="btn" data-copy="latest">复制结果与输出</button></div><div style="margin:8px 0">' + card + '</div>' +
+      (history ? '<h2>更早的运行</h2>' + history : '<p class="note">没有更早的运行记录</p>');
+  }
+
+  function render() {
+    renderTasks(); renderResults();
+    var r = state.running;
+    $banner.innerHTML = r ? '<div class="banner"><span>定时测试运行中：' + esc(r.taskName) + '（' + esc(r.startedAt) + ' 开始）——领取暂缓，跑完后自动继续。状态：等待定时测试结束（跑完后自动继续领取）。</span><button type="button" class="btn danger" data-abort="' + r.taskId + '">终止测试</button></div>' : '';
+    var pressed = document.querySelectorAll('#scenes button');
+    for (var i = 0; i < pressed.length; i++) pressed[i].setAttribute('aria-pressed', pressed[i].dataset.scene === state.scene ? 'true' : 'false');
+  }
+
+  // 复制文本：手动运行的触发时间行带「（手动触发）」，到点运行不带
+  function copyText(run) {
+    return ['项目：/Users/me/demo-project', '任务：' + run.taskName, '触发时间：' + run.at + (run.manual ? '（手动触发）' : ''), '结果：' + (run.status === 'running' ? '运行中' : label(run)), '耗时：' + run.dur, '用例计数：' + run.pass + ' 通过 / ' + run.fail + ' 失败', '', '输出：', '（演示输出摘要）'].join('\n');
+  }
+
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('button'); if (!el) return;
+    var d = el.dataset;
+    if (d.scene) { reset(d.scene); return; }
+    if (d.run) { runNow(d.run); return; }
+    if (d.toggle) { toggle(d.toggle); return; }
+    if (d.abort) { $confirm.showModal(); $confirm.dataset.task = d.abort; return; }
+    if (d.copy) {
+      var run = d.copy === 'latest' ? (state.running ? { taskName: state.running.taskName, manual: state.running.manual, status: 'running', at: state.running.startedAt, dur: '—', pass: 0, fail: 0 } : state.ledger[0]) : state.ledger.filter(function (x) { return x.id === d.copy; })[0];
+      if (!run) return;
+      var text = copyText(run);
+      var done = function () { var o = el.textContent; el.textContent = '已复制'; setTimeout(function () { el.textContent = o; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { window.prompt('复制失败，请手动复制', text); }); else window.prompt('复制失败，请手动复制', text);
+    }
+  });
+  document.getElementById('confirmCancel').addEventListener('click', function () { $confirm.close(); });
+  document.getElementById('confirmOk').addEventListener('click', function () { $confirm.close(); finish('aborted'); });
+  $confirm.addEventListener('cancel', function (e) { e.preventDefault(); $confirm.close(); });
+
+  reset('idle');
+})();
+</script>
+</body>
+</html>

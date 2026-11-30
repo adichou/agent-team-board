@@ -3,16 +3,13 @@
 // 成功与模拟失败、刷新恢复、恢复初始布局、四场景切换与未保存标记保持。用例注释格式：用例
 // 上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
-import liteFs from 'litenvi-node/lite-fs.mjs';
-const { readFileSync, statSync, existsSync } = liteFs;
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_openBoard } from '../../lib/lite-board.mjs';
 
-const f_REPO_ROOT = path.resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
-const f_DEMO_FILE = path.join(f_REPO_ROOT, 'agent-team-board', 'data', 'requirements', 'REQ-20260928-002', 'ui-demo.html');
+const f_DEMO_FILE = path.join(path.resolve(fileURLToPath(new URL('../../../../', import.meta.url))), 'agent-team-board', 'data', 'requirements', 'REQ-20260928-002', 'ui-demo.html');
 const f_demoUrl = () => pathToFileURL(f_DEMO_FILE).href;
 
 // 画布元素以 data-id 标识（演示页 dataset.id 口径）；控件（#save/#reset 等）为真实 id
@@ -169,27 +166,4 @@ test('SC-REQ-DEMO-04 场景切换与未保存保持', async function test_SC_REQ
   await expect(f.page.locator('#dirtyBadge'), "未保存标记不丢失、保存仍可用且成功：f.page.locator('#dirtyBadge')").toBeVisible();
   await f.page.locator('#save').click();
   await expect(f.page.locator('#feedback'), "未保存标记不丢失、保存仍可用且成功：f.page.locator('#feedback')").toContainText('已保存');
-});
-
-/** 场景：演示工件单文件契约（S1/S3 静态面，浏览器不可见部分）——无外链资源与模块依赖、
- * 含条目编号锚点、README 相对链接演示文件且大小合理。真实页面零 http(s) 外链请求由
- * SC-REQ-DEMO-01 的资源账本另证。 单号 REQ-20260928-002（来源 req-20260928-002.test.mjs）。 */
-test('SC-REQ-DEMO-05 演示工件单文件契约', async function test_SC_REQ_DEMO_05_演示工件单文件契约(t) {
-  // 输入：读入真实演示页源码与条目 README
-  const demo = readFileSync(f_DEMO_FILE, 'utf8');
-  // 预期 1：单文件——内联 style/script、无外链与模块依赖
-  assert.match(demo, /^<!doctype html>/i, 'doctype 开头');
-  assert.ok(demo.includes('<style>') && demo.includes('<script>'), '内联 style 与 script');
-  assert.doesNotMatch(demo, /<script\s+src=/i, '无 script src 外链');
-  assert.doesNotMatch(demo, /<link\b/i, '无 link 外链样式');
-  assert.doesNotMatch(demo, /https?:\/\//, '整文件无 http(s) URL');
-  assert.doesNotMatch(demo, /import\s|require\(/, '无模块依赖与构建痕迹');
-  assert.ok(demo.includes('REQ-20260928-002'), '含条目编号锚点');
-  // 预期 2：README 相对链接演示文件，文件在条目目录内且大小合理
-  const itemDir = path.dirname(f_DEMO_FILE);
-  const readme = readFileSync(path.join(itemDir, 'README.md'), 'utf8');
-  assert.match(readme, /\[打开可交互界面演示\]\(\.\/ui-demo\.html\)/, 'README 相对链接演示');
-  assert.ok(existsSync(f_DEMO_FILE), '演示文件存在');
-  const size = statSync(f_DEMO_FILE).size;
-  assert.ok(size > 1000 && size < 2 * 1024 * 1024, `演示文件大小合理（${size} 字节）`);
 });

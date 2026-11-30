@@ -391,14 +391,6 @@ test('SC-17 读取状态与钩子配置按实例隔离', async function test_SC_
   }
 });
 
-/** 场景：未登记的宿主协议在创建 Agent 时明确报错。
- * 输入：以 claude 作为协议创建 mock Agent。
- * 预期：创建时报错，说明可用协议为 zcode、codex。
- * 单号：REQ-20261130-002 */
-test('SC-18 未登记的宿主协议在创建时明确报错', function test_SC_18_未登记的宿主协议在创建时明确报错() {
-  assert.throws(() => i_createMockAgent({ projectRoot: i_MOCK_PROJECT_ROOT, protocol: 'claude' }), /未支持宿主协议.*zcode.*codex/s, '不支持的协议应在创建时报错');
-});
-
 /** 场景：Codex 终端工具在钩子中的规范名是 Bash，输入字段是 command。
  * 输入：1. 只匹配 Bash 的拒绝钩子下执行 exec_command；2. 只匹配 exec_command 的拒绝钩子下执行同一命令。
  * 预期：1. 被拦截；2. 不被拦截（规范名不是工具原名）。

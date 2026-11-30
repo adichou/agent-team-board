@@ -71,7 +71,7 @@ import { i_handleDemoEmbedApiRoutes } from './lib/demo-embed-routes.mjs';
 import { i_detectWorkspaceApps } from './lib/dispatch.mjs';
 import { i_createScheduler, i_createHub, i_detectCli, i_probeCliVersion,  } from './lib/scheduler.mjs';
 // REQ-20261030-001 定时任务能力：任务 CRUD / 到期触发 / 执行账本 / 延后与终止（服务端受控执行）
-import { i_abortCronRun, i_createCronTask, i_cronGlobalView, i_cronTasksView, i_deleteCronTask, i_ensureCronLoop, i_readTaskConfig, i_updateCronTask } from './lib/cron-tasks.mjs';
+import { i_abortCronRun, i_createCronTask, i_cronGlobalView, i_cronTasksView, i_deleteCronTask, i_ensureCronLoop, i_readTaskConfig, i_triggerCronRun, i_updateCronTask } from './lib/cron-tasks.mjs';
 import { i_startCodexExec, i_classifyFailure } from './lib/codex-adapter.mjs';
 import { i_checkCodexEnvironment } from './lib/codex-preflight.mjs';
 import {
@@ -3375,10 +3375,10 @@ async function f_handleCronApi(req, res, u, pathname, root, dataDir) {
     const task = i_createCronTask(dataDir, { name: body.name, cron: body.cron, enabled: body.enabled, timezone: body.timezone });
     return f_sendJson(res, 201, { ok: true, task });
   }
-  const cronTaskMatch = pathname.match(/^\/api\/cron-tasks\/([^/]+)(\/abort)?$/);
+  const cronTaskMatch = pathname.match(/^\/api\/cron-tasks\/([^/]+)(\/(?:abort|run))?$/);
   if (cronTaskMatch) {
     const id = decodeURIComponent(cronTaskMatch[1]);
-    if (req.method === 'PUT') {
+    if (req.method === 'PUT' && !cronTaskMatch[2]) {
       const body = JSON.parse((await f_readBody(req)) || '{}');
       const patch = {};
       if (body.name !== undefined) patch.name = body.name;
@@ -3388,9 +3388,13 @@ async function f_handleCronApi(req, res, u, pathname, root, dataDir) {
       const task = i_updateCronTask(dataDir, id, patch);
       return f_sendJson(res, 200, { ok: true, task });
     }
-    if (req.method === 'DELETE') {
+    if (req.method === 'DELETE' && !cronTaskMatch[2]) {
       i_deleteCronTask(dataDir, id);
       return f_sendJson(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && cronTaskMatch[2] === '/run') {
+      const result = i_triggerCronRun({ projectRoot: root, dataDir, taskId: id });
+      return f_sendJson(res, result.ok ? 200 : 409, result);
     }
     if (req.method === 'POST' && cronTaskMatch[2] === '/abort') {
       const r = i_abortCronRun(dataDir);
