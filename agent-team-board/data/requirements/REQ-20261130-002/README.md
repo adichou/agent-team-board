@@ -18,14 +18,6 @@ litenvi-node 的 lite-ai-agent 已改为通过 initAdapter 创建独立宿主实
 5. 文件用例遵循新接口的读取状态检查：覆盖或编辑现有文件前通过同一 ZCode 实例读取，外部改写后须重读。区分权限拒绝 HOOK_BLOCKED、文件工具自身失败、普通命令非零退出与 hook 装配故障，不把失败当作放行成功。
 6. 分析阶段先盘点 mock-agent 消费方，在 test-cases.md 记录受影响用例、现有行为及修订依据，再调整可执行用例。保留正常、拒绝、错误、超时、取消以及会话隔离等适用分支；不放宽断言、跳过用例或修改 lint 来掩盖迁移问题。实际依赖以安装和锁文件为准，确认消费的是包含新接口的 litenvi-node。
 
-### 验收要求
-
-- ATB 不再导入或调用 lite-ai-agent 已移除的公开接口，模块加载正常。
-- ZCode、Codex 的正常与拦截场景均通过真实 hooks 配置验证，命令和文件效果在 lite 内存世界中发生，不访问真实业务文件或外部服务。
-- report/receipt 等 Agent 发起的业务用例通过适配器执行完整 CLI，能验证输出、退出结果和业务状态，不用预置业务结果代替执行。
-- 放行补丁、读取后编辑、旧文本不匹配、过期读取、hook 拒绝、错误及 Codex 会话处理有明确可观察断言；原有工具入口的守卫覆盖不丢失。
-- 按项目当前 litenvi 策略完成 lint 和全部受影响用例验证，记录测试结果、依赖版本及尚未支持能力。缺失能力先明确登记，不在 ATB 补造 lite-ai-agent 实现。
-
 ### 初步影响范围与边界
 
 直接迁移点为 scripts/tests/lib/mock-agent.mjs；已发现 agent/hooks.test.mjs、agent/codex.test.mjs、agent/lite-ai-agent-req-20261126-004.test.mjs 及其他 helper 消费方，完整清单在分析阶段核实。仓库中匹配 mock-agent 导入或工厂使用的文件当前有 57 个，此数量仅为检索范围，不代表每个文件都必须修改。
@@ -35,4 +27,8 @@ litenvi-node 的 lite-ai-agent 已改为通过 initAdapter 创建独立宿主实
 
 ## 验收标准
 
-- [ ] （待补充）
+- [ ] ATB 不再导入或调用 lite-ai-agent 已移除的公开接口，模块加载正常。
+- [ ] ZCode、Codex 的正常与拦截场景均通过真实 hooks 配置验证，命令和文件效果在 lite 内存世界中发生，不访问真实业务文件或外部服务。
+- [ ] report/receipt 等 Agent 发起的业务用例通过适配器执行完整 CLI，能验证输出、退出结果和业务状态，不用预置业务结果代替执行。
+- [ ] 放行补丁、读取后编辑、旧文本不匹配、过期读取、hook 拒绝、错误及 Codex 会话处理有明确可观察断言；原有工具入口的守卫覆盖不丢失。
+- [ ] 按项目当前 litenvi 策略完成 lint 和全部受影响用例验证，记录测试结果、依赖版本及尚未支持能力。缺失能力先明确登记，不在 ATB 补造 lite-ai-agent 实现。
