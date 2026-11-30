@@ -46,7 +46,15 @@ import { i_readRefineStates, i_setRefineItemState } from './refine-states.mjs';
 import { i_closeAnalysisConfirm, i_declareAnalysisConfirm } from './confirm-store.mjs';
 import { i_waitingAnalyzeConfirms, i_waitingConfirmNotice, i_confirmOf as confirmRecordOf } from './confirm-states.mjs';
 // BUG-20261125-001：领取时冻结工作区基线、done 核验通过后系统收纳分析产出（git-flow 不反向依赖本模块）
-import { i_commitItemDocumentsForPlan, i_commitRefineOutputs, i_workingTreeSnapshot } from './git-flow.mjs';
+// REQ-20261201-001：带工作区条目上报时把条目文档提交到条目分支，并从提交版本读取两份文档核对规格映射
+import {
+  i_commitAnalysisDocumentsToWorkBranch,
+  i_commitItemDocumentsForPlan,
+  i_commitRefineOutputs,
+  i_readAnalysisDocumentsAt,
+  i_workingTreeSnapshot,
+} from './git-flow.mjs';
+import { i_verifySpecMapping } from './refine-spec-mapping.mjs';
 // REQ-20261125-005 独立工作区：带工作区的条目在停放的工作区里重新分析——分析目录指向
 // 工作区、领取时由系统发放该条目的认领锁（回执释放）、done 核验按工作区口径且不向 dev 提交。
 import { i_ensureWorktreeForClaim, i_parkWorktree, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
@@ -461,6 +469,14 @@ function f_buildRefinePrompt({ projectRoot, batchId = null, developer = null, ag
     // BUG-20260910-011：Bug 分支四行收敛为 task-settings 常量（与展示归一层共用唯一事实源）
     ...i_REFINE_BUG_DOC_LINES,
     '   项目里查不到的事实一律写「待确认」，不要编造。',
+    // REQ-20261201-001 SPEC-01/SPEC-02：规格清单与用例映射的统一要求——README 列带编号规格清单，
+    // 用例文档按同一编号与完整规格文字逐项映射；refine done 从提交版本核对映射，不一致退回。
+    '   规格与用例映射：README 的「规格」节列出带唯一编号的规格清单——能改变结果的环境与操作组合逐项列出',
+    '   （等价组合可合并并写明依据，子组合用子编号），每项写明前置环境、用户操作或系统触发、预期结果；',
+    '   用例文档（test-cases.md，条目既有 testcase.md 时沿用）按同一编号与完整规格文字逐项列出用例，',
+    '   注明现有用例的可定位引用或新增用例，每项规格至少一个 code-ref-js 用例引用。无编号的旧 README',
+    '   在形成规格时补齐编号；回执时 ATB 从本次提交的版本核对映射，缺项、多项、重复编号、规格文字',
+    '   不一致或没有用例引用都会退回，以 README 规格清单为准修订后重新上报。',
     '3. 回执：atb refine done <RUN-ID> --summary "<补全要点>"（须真实改过文档）；',
     '   无法完善用 atb refine fail <RUN-ID> --reason "<短句>"；认领冲突用 atb refine release。',
     '   遇到必须人工确认的问题用 atb refine hold <RUN-ID> --reason "<短句>" --question "<问题>"：',
@@ -1092,6 +1108,10 @@ export function i_nextRefineItem(dataDir, batchId, { owner = null } = {}) {
         snapshot: reserveSnapshot,
       });
       run.existingCaseRefs = existingCaseRefs; // REQ-20261125-004 SPEC-05：领取时已有的引用块原文清单
+      // REQ-20261201-001 SPEC-06：领取时点切换——领取后的运行在上报时按提交版本核验规格映射；
+      // 本功能启用前领取的在途运行没有该标记，沿用原回执规则直至该轮结束（同一轮重报仍是旧规则），
+      // 启用后重新领取的条目在新一轮应用映射核验。
+      run.specMapping = { version: 1 };
       f_saveRefineRun(dataDir, run);
       if (worktreeDir) {
         run.worktree = { path: wtRecord.path, state: wtRecord.state || 'parked' };
@@ -1330,6 +1350,56 @@ export function i_refineCommitResultText(commit) {
   return `分析产出未自动提交：${text}`;
 }
 
+// 私有：规格映射核验不通过时的统一退回（REQ-20261201-001 SPEC-03/04）：逐条列出不一致的
+// 编号与原因，指明以提交版 README 为准修订用例文档后用原 RUN-ID 重报。抛错即退回——运行
+// 不记完成（同轮可原 RUN-ID 重报），本次提交按 SPEC-04 保留，由调用方保证抛错前已完成提交。
+function f_rejectSpecMapping(problems, place) {
+  throw new i_AtbError(
+    `规格映射核验未通过（REQ-20261201-001 SPEC-03，${place}）：${problems.join('；')}。` +
+    '请以提交版 README 的规格清单为准修订用例文档——逐项列出同编号条目与完整规格文字，每项至少一个 code-ref-js 用例引用；' +
+    '修好后用原 RUN-ID 重新执行 refine done，ATB 从新提交复核',
+  );
+}
+
+// 私有：带独立工作区条目的分析上报收纳（REQ-20261201-001 SPEC-03/04）：先把本轮条目文档
+// 提交到条目分支（工作区自己的分支，不向看板目录、不向来源分支提交），再从这笔提交的版本
+// 读取 README 与用例文档核对规格映射；映射不一致抛错退回——提交保留在条目分支、来源分支
+// 不动，修正后原 RUN-ID 重报，ATB 从新提交复核。本轮登记的测试与装配文件仍留在工作区，
+// 沿用原口径随开发收口合回。无差异（如退回重报但文档未再改动）时按条目分支头的提交版本核对。
+async function f_commitWorktreeAnalysisRound({ run, wtRun, dir }) {
+  const landed = await i_commitAnalysisDocumentsToWorkBranch({
+    worktreePath: wtRun.path,
+    itemDir: dir,
+    itemId: run.itemId,
+    title: run.itemTitle,
+  });
+  const rev = landed.status === 'committed' ? landed.commits.doc.hash : 'HEAD';
+  const docs = i_readAnalysisDocumentsAt({ root: wtRun.path, itemDir: dir, rev });
+  const verdict = i_verifySpecMapping({ readme: docs.readme, cases: docs.cases });
+  if (!verdict.ok) {
+    const place = landed.status === 'committed'
+      ? `条目分支提交 ${String(landed.commits.doc.hash).slice(0, 7)}`
+      : '条目分支头提交';
+    f_rejectSpecMapping(verdict.problems, place);
+  }
+  return landed;
+}
+
+// 私有：不带工作区条目的分析上报映射核验（REQ-20261201-001 SPEC-03/04）：分析产出已由
+// i_commitRefineOutputs 提交入库，从 doc 组提交（无差异时为分支头）的版本读取两份文档核对
+// 规格映射；不一致抛错退回，运行不记完成，已入库的提交保留（重报只补新差异）。非 git 项目
+// 没有提交版本可读，跳过映射核验。
+function f_verifyBoardSpecMapping({ dataDir, run, dir, commit }) {
+  if (commit.status !== 'committed' && commit.reason !== 'nothing-to-commit') return;
+  const rev = commit.commits.doc ? commit.commits.doc.hash : 'HEAD';
+  const docs = i_readAnalysisDocumentsAt({ root: i_projectRootOfBoard(dataDir), itemDir: dir, rev });
+  const verdict = i_verifySpecMapping({ readme: docs.readme, cases: docs.cases });
+  if (!verdict.ok) {
+    const place = commit.commits.doc ? `提交 ${String(commit.commits.doc.hash).slice(0, 7)}` : '分支头提交';
+    f_rejectSpecMapping(verdict.problems, place);
+  }
+}
+
 export async function i_finishRefineRun(dataDir, runId, { result, summary = '', reason = '', noRedTests = false } = {}) {
   const run = f_getRefineRun(dataDir, runId);
   const batch = i_getRefineBatch(dataDir, run.batchId);
@@ -1420,7 +1490,16 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
     // 可达装配 test 组），提交完成才记完善成功与自动计划。归属冲突 / Git 失败在此抛错——运行保持
     // 未收尾、条目保持原状；人工处理后用原 RUN-ID 重试，已入库的组不重复提交。
     const commit = wtRun
-      ? { status: 'skipped', commits: {}, leftOver: [], reason: 'worktree-deferred', reasonText: '带工作区的条目：分析产出留在工作区，待开发收口合回来源分支时一并提交（不向看板目录提交）' }
+      ? (run.specMapping
+        ? await f_commitWorktreeAnalysisRound({ run, wtRun, dir })
+        : {
+          // REQ-20261201-001 SPEC-06：本功能启用前领取的在途运行沿用原回执规则——分析产出留在工作区
+          status: 'skipped',
+          commits: {},
+          leftOver: [],
+          reason: 'worktree-deferred',
+          reasonText: '带工作区的条目：分析产出留在工作区，待开发收口合回来源分支时一并提交（不向看板目录提交）',
+        })
       : await i_commitRefineOutputs({
         dataDir,
         projectRoot: i_projectRootOfBoard(dataDir),
@@ -1429,6 +1508,9 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
         snapshot: run.treeSnapshot,
         guard: stillOpen,
       });
+    // REQ-20261201-001 SPEC-03/04：不带工作区的运行在系统提交后按提交版文档核对规格映射
+    //（带工作区的运行已在条目分支提交后核对过）；非 git 项目没有提交版本，跳过。
+    if (!wtRun && run.specMapping) f_verifyBoardSpecMapping({ dataDir, run, dir, commit });
     Object.assign(run, declaration);
     run.phase = 'done';
     run.summary = summary;

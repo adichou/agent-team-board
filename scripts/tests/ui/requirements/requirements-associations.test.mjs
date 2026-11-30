@@ -27,6 +27,7 @@ test('SC-REQ-ASSOC-01 待测试报告元信息与无提交标记', async functio
   await expect(f.page.locator('#drawer label', { hasText: '最近报告' }).locator('xpath=..'), "详情展示最近报告时间与待人工测试提示：最近报告一行").toHaveText(/^最近报告\s*\d{2}-\d{2} \d{2}:\d{2}$/);
   await expect(f.page.locator(i_SEL.drawer), "详情展示最近报告时间与待人工测试提示：f.page.locator(t_SEL.drawer)").not.toContainText('85%');
   await expect(f.page.locator(i_SEL.drawer), "详情展示覆盖率 85% 与待人工测试提示：f.page.locator(t_SEL.drawer)").toContainText('请人工测试');
+  await f.page.locator(i_SEL.drawer).getByText("提交状态", { exact: true }).click();
   // 预期 3：无关联提交时明确「未提交」
   await expect(f.page.locator(i_SEL.drawer), "无关联提交时明确「未提交」：f.page.locator(t_SEL.drawer)").toContainText('未提交');
 });
@@ -53,6 +54,7 @@ test('SC-REQ-ASSOC-02 关联 Git 提交号展示及复制', async function test_
   assert.match(f.environment.git.i_log()[0].subject, new RegExp(a.id), '关联提交主题含条目单号（开发到待测试自动 commit 的条目/提交索引口径）');
   // 输入：② 点开条目，在详情抽屉「提交状态」行看提交短号
   await i_openItem(f, a.id);
+  await f.page.locator(i_SEL.drawer).getByText("提交状态", { exact: true }).click();
   // 预期 2：详情「提交状态」行列出提交短号——显示前 5 位，data-copy-hash 等于真实提交 hash
   await expect(f.page.locator('#drawer .commit-status-cell-wide'), "详情列出「提交状态」行：f.page.locator('#drawer .commit-status-cell-wide')").toContainText('提交状态');
   await expect(f.page.locator('#drawer .commit-hash'), "详情提交短号显示前 5 位：f.page.locator('#drawer .commit-hash')").toHaveText(hash.slice(0, 5));

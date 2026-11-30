@@ -58,7 +58,20 @@ let f_gitBaseline = null;
 // 进程级收尾：共享浏览器与 lite-server 真实 socket 是事件循环的两个常驻句柄，双关才退——
 // 不关则用例跑完进程不退、被聚合入口按文件预算强杀判失败——随骨架注册根级 after，导入即收口
 //（unmock 即真实关停 socket，浏览器先关避免半开连接拖住 close）
-after(async () => { await f_liteBrowser.close(); liteServer.t_unmock(); });
+// 共享装配的四个进程级单例（lite-http / lite-child_process / lite-process / lite-fs，见 f_ensureServer）随同一文件级
+// after 交还原生实现：排在浏览器关闭与 lite-server 复位之后——此时已无在途连接与虚拟命令，内存卷
+// 也不再被读取；不交还则会整卷、虚拟命令与虚拟网络泄漏给同进程后续文件。卸载幂等，用例自行复位过也无妨。
+after(async () => {
+  try {
+    await f_liteBrowser.close();
+  } finally {
+    liteServer.t_unmock();
+    liteHttp.t_unmock();
+    liteChildProcess.t_unmock();
+    liteProcess.t_unmock();
+    liteFs.t_unmock();
+  }
+});
 const f_excludeRoots = () => [f_REAL_ROOT, path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-browser-timer.mjs')))]; // 系统源码与浏览器依赖走真实盘，业务数据留在内存卷。
 
 // 预检一个空闲端口（绑后即放）：动态端口世界，避免与开发态 8888 常驻服务撞口
@@ -182,20 +195,35 @@ function f_httpRequest(method, pathname, body, headers) {
 }
 
 // 故障注入按阶段分派：response（handler 已执行、回包被挂起/替换）属服务端，经 lite-server；
-// 其余（请求未达服务端的传输层拦截）经 lite-http。phase 字段由本面消费，两门面本身不接受
-function f_injectFault(fault) {
+// 其余（请求未达服务端的传输层拦截）经 lite-http。phase 字段由本面消费，两门面本身不接受。
+// 卸载随例登记：每个门面的移除函数在各自作用域里直接交给用例的 t.after（同例清理），
+// f_faultRemovers 仅作兜底（上一例异常退出未走到 after 时，下一例开头统一清障）。
+function f_injectTransportFault(t, fault) {
+  const rm = liteHttp.t_inject(fault);
+  t.after(rm);
+  return rm;
+}
+
+function f_injectResponseFault(t, transport) {
+  const rm = liteServer.t_inject(transport);
+  t.after(rm);
+  return rm;
+}
+
+function f_injectFault(t, fault) {
   const { phase, ...transport } = fault;
-  const rm = phase === 'response' ? liteServer.t_inject(transport) : liteHttp.t_inject(fault);
+  const rm = phase === 'response' ? f_injectResponseFault(t, transport) : f_injectTransportFault(t, fault);
   f_faultRemovers.push(rm);
   return rm;
 }
 
-function f_envHttpFace() {
+function f_envHttpFace(t) {
   return {
-    injectFault: f_injectFault,
+    injectFault: (fault) => f_injectFault(t, fault),
     request: f_httpRequest,
   };
 }
+
 
 function f_envGit(projectRoot = i_PROJECT_ROOT) {
   return i_gitFace(projectRoot, f_gitBaseline);
@@ -217,10 +245,10 @@ export async function i_openBoard(t, provided = {}) {
   options.seed(f_seedApi());
   f_gitBaseline = options.uninitializedBoard || options.git === false ? null : i_seedGitRepository(options.projectRoot, options.gitChanges);
   liteChildProcess.t_reset();
-  if (options.setup) await options.setup({ fs: f_envFs(), http: { ...f_envHttpFace(), get requests() { return liteServer.t_requests(); } }, git: f_envGit(options.projectRoot) }); // 旧契约：setup 先于故障注入（快照 getter——每次访问重取，poll 轮询语义等价活账本）
+  if (options.setup) await options.setup({ fs: f_envFs(), http: { ...f_envHttpFace(t), get requests() { return liteServer.t_requests(); } }, git: f_envGit(options.projectRoot) }); // 旧契约：setup 先于故障注入（快照 getter——每次访问重取，poll 轮询语义等价活账本）
   // 视口逐例复位再按需收窄：共享页的视口是跨用例残留态，不复位会毒化后续用例（窄屏布局改变点击目标）
   await page.setViewportSize(options.viewport ?? { width: 1440, height: 1000 });
-  for (const fault of options.faults) f_injectFault(fault);
+  for (const fault of options.faults) f_injectFault(t, fault);
   await page.goto(`${f_ORIGIN}/?project=${encodeURIComponent(options.projectRoot)}`);
   await page.locator('#reqView').waitFor({ timeout: 10_000 });
   // 引导完成信号：首轮轮询落定——pollState 标题离开初始「连接中…」（成功/失败都算：故障注入
@@ -241,7 +269,7 @@ export async function i_openBoard(t, provided = {}) {
     environment: {
       fs: f_envFs(),
       http: {
-        ...f_envHttpFace(),
+        ...f_envHttpFace(t),
         get requests() { return liteServer.t_requests(); }, // 快照 getter（旧 environment.http.requests 契约：访问即重取——poll 轮询与活账本等价）
       },
       git: f_envGit(options.projectRoot),

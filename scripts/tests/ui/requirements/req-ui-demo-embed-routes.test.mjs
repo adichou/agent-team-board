@@ -89,6 +89,11 @@ test('demo-embed 路由匹配与放行', async function test_demo_embed_路由�
 test('demo-embed 项目解析守卫', async function test_demo_embed_项目解析守卫(t) {
   // 输入：注册表与数据目录各形态（缺参 / 未注册 / 注册表不可读 / 缺 projects 数组 / 无看板数据）
   const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed) });
+  // 本例多次改写 ATB_REGISTRY：开头存原值，用例收尾等价还原（finally 的删除只清本例输入，不还原宿主值）
+  const savedRegistry = process.env.ATB_REGISTRY;
+  t.after(() => {
+    if (savedRegistry === undefined) delete process.env.ATB_REGISTRY; else process.env.ATB_REGISTRY = savedRegistry;
+  });
   try {
     // 预期 1：缺 project 参数 400
     const missing = await f_get(f, f_URL, { project: undefined });

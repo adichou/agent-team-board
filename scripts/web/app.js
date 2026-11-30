@@ -2599,7 +2599,7 @@ function f_renderDrawer() {
         <div><label>更新</label><span>${f_fmtTime(it.updatedAt)}</span></div>
         ${it.lastReport ? `<div><label>最近报告</label><span>${f_fmtTime(it.lastReport.at)}${it.lastReport.framework ? ` · ${it.lastReport.framework}` : ''}</span></div>` : ''}
         ${im.done || (im.developing && it.agentCompletedAt) // REQ-20260911-009：待测试条目同样展示提交状态
-          ? `<div class="commit-status-cell-wide"><label>提交状态</label><span class="commit-status-cell">${f_commitBadgeHtml(it)}${f_commitStatusDetailHtml(it)}</span></div>` : ''}
+          ? `<div class="commit-status-cell-wide">${f_commitStatusToggleHtml(it)}</div>` : ''}
         ${(im.isRequirement || it.analysisTestResult) // REQ-20261124-007：网格底部只读整行——需求恒显（无记录为空态），Bug 仅在有记录时显示
           ? `<div class="analysis-test-row"><label>AI 开发前的用例执行情况</label><span class="analysis-test-value${it.analysisTestResult ? '' : ' muted'}">${f_analysisTestResultHtml(it.analysisTestResult)}</span></div>` : ''}
       </section>
@@ -4285,6 +4285,7 @@ let cronGlobalSig = '';      // 全局聚合载荷签名（无变化不重绘结
 let cronFormOpen = false;    // 新建 / 编辑表单显示态（保存成功或取消后关闭）
 let cronFormEditId = null;   // 编辑中的任务 id（null = 新建）
 let cronFormError = '';      // 表单校验错误（服务端 400 可读原因，即时显示、不清空已填内容）
+const f_cronRunRequests = new Map(); // 按项目及任务保留提交状态与拒绝提示
 const cronExpanded = new Set(); // 已展开「查看输出」的历史运行 id
 
 // 界面显示口径「MM-DD HH:mm」（本地时区，README SPEC-03 时间字段口径）
@@ -4315,6 +4316,10 @@ function f_cronResultLabel(run) {
 function f_cronBadge(run) {
   const cls = { ok: 'ok', failed: 'fail', aborted: 'aborted', running: 'running' }[run?.status] || 'muted';
   return `<span class="cron-badge ${cls}">${f_esc(f_cronResultLabel(run))}</span>`;
+}
+
+function f_cronManualBadge(run) {
+  return run?.trigger === 'manual' ? '<span class="cron-badge muted">手动触发</span>' : '';
 }
 
 // AI 分析 / AI 开发面板顶部的「定时测试运行中」提示（SPEC-07 界面提示；仅这两个页签显示）
@@ -4396,6 +4401,7 @@ function f_cronDeferLineText(d) {
 
 function f_cronLastRunText(run) {
   const parts = [`最近一次 ${f_cronTime(run?.triggerAt)}：${f_cronResultLabel(run)}`];
+  if (run?.trigger === 'manual') parts.unshift('手动触发');
   if (run?.testRan) parts.push(`${run.displayPass} 通过 / ${run.displayFail} 失败`);
   if (run?.excludedCount) parts.push(`已排除 ${run.excludedCount} 条`);
   parts.push(`耗时 ${f_cronDuration(run?.durationMs)}`);
@@ -4404,8 +4410,10 @@ function f_cronLastRunText(run) {
 
 function f_cronTaskRowHtml(t) {
   const running = !!(state.cronTasks?.running && state.cronTasks.running.taskId === t.id);
+  const request = f_cronRunRequests.get(JSON.stringify([state.project, t.id]));
+  const errorNote = request?.error ? `<div class="notice warn" role="alert" data-cron-run-error="${f_esc(t.id)}">${f_esc(`无法立即运行：${request.error}。请稍后重试。`)}</div>` : '';
   const badge = running
-    ? '<span class="cron-badge running">运行中</span>'
+    ? `<span class="cron-badge running">${state.cronTasks.running.trigger === 'manual' ? '运行中（手动触发）' : '运行中'}</span>`
     : t.pendingRetry
       ? '<span class="cron-badge defer">已延后</span>'
       : t.enabled === false
@@ -4422,11 +4430,11 @@ function f_cronTaskRowHtml(t) {
         <code class="cron-task-cron">${f_esc(t.cron)}</code>
         ${badge}
       </div>
-      ${deferNote}
-      ${lastRunNote}
+      ${errorNote || deferNote || lastRunNote}
       <div class="cron-task-actions dep-toolbar">
         <button type="button" class="cron-switch" role="switch" aria-checked="${t.enabled !== false ? 'true' : 'false'}" aria-label="启停：${f_esc(t.name)}" data-cron-toggle="${f_esc(t.id)}"></button>
-        ${running ? `<button type="button" class="btn danger" data-cron-abort="${f_esc(t.id)}">终止</button>` : ''}
+        ${running ? `<button type="button" class="btn danger" data-cron-abort="${f_esc(t.id)}">终止</button>`
+          : `<button type="button" class="btn" data-cron-run="${f_esc(t.id)}" aria-label="立即运行：${f_esc(t.name)}" ${request?.pending ? 'disabled' : ''}>${request?.pending ? '提交中…' : '立即运行'}</button>`}
         <button type="button" class="btn" data-cron-edit="${f_esc(t.id)}">编辑</button>
         <button type="button" class="btn" data-cron-del="${f_esc(t.id)}">删除</button>
       </div>
@@ -4439,7 +4447,7 @@ function f_cronCopyRunText(root, run, deferLineText) {
   const lines = [];
   lines.push(`项目：${root}`);
   lines.push(`任务：${run.taskName || ''}`);
-  lines.push(`触发时间：${f_cronTime(run.triggerAt)}`);
+  lines.push(`触发时间：${f_cronTime(run.triggerAt)}${run.trigger === 'manual' ? '（手动触发）' : ''}`);
   lines.push(`结果：${f_cronResultLabel(run)}`);
   lines.push(`耗时：${f_cronDuration(run.durationMs)}`);
   if (run.testRan) lines.push(`用例计数：${run.displayPass} 通过 / ${run.displayFail} 失败`);
@@ -4591,7 +4599,7 @@ function f_cronProjectHtml(p) {
   const card = r ? `
     <div class="cron-summary-card" data-cron-latest="${f_esc(r.id)}">
       <div class="cron-summary-head">
-        ${f_cronBadge(r)}
+        ${f_cronBadge(r)}${f_cronManualBadge(r)}
         <span class="cron-task-name">${f_esc(r.taskName || '')}</span>
         <span class="muted small">触发 ${f_esc(f_cronTime(r.triggerAt))} · 耗时 ${f_esc(f_cronDuration(r.durationMs))}</span>
       </div>
@@ -4625,7 +4633,7 @@ function f_cronHistoryRowHtml(run) {
     <div class="cron-run-row" data-run-id="${f_esc(run.id)}">
       <div class="cron-run-row-main">
         <span class="cron-run-time">${f_esc(f_cronTime(run.triggerAt))}</span>
-        ${f_cronBadge(run)}
+        ${f_cronBadge(run)}${f_cronManualBadge(run)}
         <span class="muted small">耗时 ${f_esc(f_cronDuration(run.durationMs))}</span>
         <span class="cron-run-row-actions dep-toolbar">
           <button type="button" class="btn" data-cron-expand="${f_esc(run.id)}">查看输出</button>
@@ -4719,9 +4727,28 @@ function f_bindCronPanel(drawer) {
       } catch (e) { f_toast(e.message, true); }
     });
   }
+  for (const i_el of drawer.querySelectorAll('[data-cron-run]')) {
+    i_el.addEventListener('click', () => f_submitCronRun(i_el.dataset.cronRun));
+  }
   for (const i_el of drawer.querySelectorAll('[data-cron-abort]')) {
     i_el.addEventListener('click', () => f_cronAbortConfirm());
   }
+}
+
+async function f_submitCronRun(id) {
+  const project = state.project;
+  const key = JSON.stringify([project, id]);
+  if (f_cronRunRequests.get(key)?.pending) return;
+  f_cronRunRequests.set(key, { pending: true });
+  f_renderBatchDrawer();
+  try {
+    await window.ATBActions.tasks.triggerCronRun({ state }, id);
+    if (state.project === project) await f_refreshCronTasks();
+    f_cronRunRequests.delete(key);
+  } catch (error) {
+    f_cronRunRequests.set(key, { error: error.message });
+  }
+  if (state.project === project && state.view === 'runs') f_renderBatchDrawer();
 }
 
 // 保存（新建 / 编辑）：失败在表单即时显示服务端可读原因，不关闭表单、不清空已填内容
@@ -4845,8 +4872,28 @@ function f_commitStatusDetailHtml(it) {
   return hashes.length ? f_commitHashListHtml(hashes) : '';
 }
 
-// 提交号双击复制 / 状态重试：均不冒泡（不打断行点击打开详情）
+// REQ-20261130-005：详情提交状态默认收起——原位置只留「提交状态」开关（鼠标/键盘可操作的
+// 按钮），打开详情不发起提交状态读取，列表徽标仍走主轮询。点击开关展开后才由 action 读取，
+// 展开区依次给「读取中」提示或徽标 + 短提交号（含失败提示与重试）；再次点击收起。
+// 展开态存 state.drawer.commitOpen：轮询重建抽屉后保持现状（不自行展开已收起区域），
+// 打开/切换条目时随 state.drawer 重置回收起，不显示上一条目的明细。
+function f_commitStatusToggleHtml(it) {
+  const open = !!state.drawer.commitOpen;
+  const cs = state.commitStatus || {};
+  const body = !open ? ''
+    : cs.loading ? '<span class="commit-status-cell"><span class="muted">读取中…</span></span>'
+      : `<span class="commit-status-cell">${f_commitBadgeHtml(it)}${f_commitStatusDetailHtml(it)}</span>`;
+  return `<button type="button" class="commit-status-toggle" data-commit-toggle aria-expanded="${open ? 'true' : 'false'}" title="${open ? '收起本条目的提交状态' : '展开读取本条目的提交状态'}">提交状态</button>${body}`;
+}
+
+// 提交号双击复制 / 状态重试 / 详情收起开关：均不冒泡（不打断行点击打开详情）
 function f_bindCommitWidgets(root) {
+  for (const i_el of root.querySelectorAll('[data-commit-toggle]')) {
+    i_el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      return f_applicationActions().app.toggleCommitStatus(); // REQ-20261130-005：展开才读取，收起不请求
+    });
+  }
   for (const i_el of root.querySelectorAll('[data-copy-hash]')) {
     i_el.addEventListener('click', (e) => e.stopPropagation()); // BUG-20260912-003：双击前的单击不冒泡（不误开详情抽屉）
     i_el.addEventListener('dblclick', (e) => {
@@ -6253,12 +6300,136 @@ async function f_loadDevChangesPane(host, restoreScroll = 0) {
     // 测试用例行的文件计数注明按文件计（BUG-20261124-001：文件数与用例数是两个口径）；
     // extraHtml 追加用例总数与 AI 开发后变更（或无法准确区分的说明），notices 供详情弹层顶部说明
     const testsByBaseline = payload.testBaseline?.state === 'ok';
+    // REQ-20261201-002 逐笔检视：新报告带 timeline（每笔提交 × 四类文件触达，旧 → 新）——弹层
+    // 左栏仍按状态分组，组内条目按提交从旧到新排列，次文本附该笔提交编号与主题；右栏为该笔
+    // 提交相对其父版本的差异。旧报告（无 timeline）沿用聚合弹层；开发开始基线可用的测试弹层
+    // 沿用「相对 AI 开发开始」的聚合分框（BUG-20261124-001 确认口径）。
+    const timeline = Array.isArray(payload.timeline) ? payload.timeline : null;
+    const f_touches = (cat) => timeline.flatMap((c) => (c[cat] || []).map((f) => ({ ...f, commitShort: c.short, commitSubject: c.subject })));
+    const f_commitNote = (t) => `<span class="muted"> · ${f_esc(t.commitShort)} ${f_esc(t.commitSubject)}</span>`;
+    const f_configTimelineItems = () => f_touches('config').map((c) => {
+      if (c.deps) {
+        const base = f_depsItem(c.deps);
+        return base ? { ...base, commitShort: c.commitShort, commitSubject: c.commitSubject, subHtml: `${base.subHtml}${f_commitNote(c)}` } : null;
+      }
+      const plus = c.lines.added.length + c.lines.addedOmitted;
+      const minus = c.lines.removed.length + c.lines.removedOmitted;
+      const rowsOut = c.lines.hunks ? f_hunkRows(c.lines.hunks, c.lines) : [
+        ...c.lines.added.map((l) => ({ kind: 'add', text: l })),
+        ...c.lines.removed.map((l) => ({ kind: 'del', text: l })),
+        ...(c.lines.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${c.lines.addedOmitted} 行省略）` }] : []),
+        ...(c.lines.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${c.lines.removedOmitted} 行省略）` }] : []),
+      ];
+      return {
+        label: c.path,
+        status: c.status,
+        commitShort: c.commitShort,
+        commitSubject: c.commitSubject,
+        subHtml: `（<span class="case-tips-cadd">+${plus}</span> <span class="case-tips-cdel">−${minus}</span>）${f_commitNote(c)}`,
+        rows: rowsOut,
+        copyTitle: `【配置变更】${c.path} · ${c.commitShort} （+${plus} −${minus}）`,
+        copyLines: rowsOut.map(f_copyLineOf),
+      };
+    }).filter(Boolean);
+    const f_testsTimelineItems = () => f_touches('tests').map((t) => {
+      const lineCounts = t.lines
+        ? ` · 行 <span class="case-tips-cadd">+${t.lines.added.length + t.lines.addedOmitted}</span> <span class="case-tips-cdel">−${t.lines.removed.length + t.lines.removedOmitted}</span>`
+        : '';
+      const modified = t.modified || [];
+      const caseCounts = `用例 +${t.added.length} −${t.removed.length}${modified.length ? ` · 修改 ${modified.length}` : ''}`;
+      const counts = `（<span class="case-tips-count mid">${caseCounts}</span>${lineCounts}）`;
+      const rowsOut = t.lines
+        ? (t.lines.hunks ? f_hunkRows(t.lines.hunks, t.lines) : [
+          ...t.lines.added.map((l) => ({ kind: 'add', text: l })),
+          ...t.lines.removed.map((l) => ({ kind: 'del', text: l })),
+          ...(t.lines.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${t.lines.addedOmitted} 行省略）` }] : []),
+          ...(t.lines.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${t.lines.removedOmitted} 行省略）` }] : []),
+        ])
+        : [];
+      const note = t.unknown ? ' 无法按用例区分' : (t.added.length || t.removed.length || modified.length ? '' : ' 标题无变化·实现有变更');
+      return {
+        label: t.path,
+        status: t.status,
+        commitShort: t.commitShort,
+        commitSubject: t.commitSubject,
+        subHtml: `${counts}${note ? `<span class="muted">${note}</span>` : ''}${f_commitNote(t)}`,
+        rows: rowsOut,
+        emptyNote: '（无行级变更）',
+        copyTitle: `【测试用例变更】${t.path} · ${t.commitShort}（${caseCounts}${t.lines ? ` · 行 +${t.lines.added.length + t.lines.addedOmitted} −${t.lines.removed.length + t.lines.removedOmitted}` : ''}）`,
+        copyLines: rowsOut.map(f_copyLineOf),
+      };
+    });
+    const f_apiTimelineItems = () => f_touches('api').map((x) => {
+      const added = x.added || [], changed = x.changed || [], removed = x.external === false ? [] : x.removed;
+      const rowsOut = [
+        ...added.map((n) => ({ kind: 'add', text: n, flag: x.external === false ? '非外部接口定义' : '' })),
+        ...changed.map((n) => ({ kind: 'note', text: n, flag: x.external !== false ? '外部接口变更' : '' })),
+        ...removed.map((n) => ({ kind: 'del', text: n, flag: '外部接口变更' })),
+      ];
+      return {
+        label: x.path,
+        status: x.status,
+        commitShort: x.commitShort,
+        commitSubject: x.commitSubject,
+        subHtml: `（<span class="case-tips-cadd">新增 ${added.length}</span> · <span class="case-tips-count mid">修改 ${changed.length}</span> · <span class="case-tips-cdel">删除 ${removed.length}</span>）${f_commitNote(x)}`,
+        rows: rowsOut,
+        emptyNote: '（无接口变更明细）',
+        copyTitle: `【公开接口变更】${x.path}（新增 ${added.length} · 修改 ${changed.length} · 删除 ${removed.length}）`,
+        copyLines: rowsOut.map((r) => `${r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : '±'} ${r.text}${r.flag ? ` ⚠ ${r.flag}` : ''}`),
+      };
+    });
+    const f_docsTimelineItems = () => f_touches('docs').map((d) => {
+      const plus = d.lines.added.length + d.lines.addedOmitted;
+      const minus = d.lines.removed.length + d.lines.removedOmitted;
+      const rowsOut = d.lines.hunks ? f_hunkRows(d.lines.hunks, d.lines) : [
+        ...d.lines.added.map((l) => ({ kind: 'add', text: l })),
+        ...d.lines.removed.map((l) => ({ kind: 'del', text: l })),
+        ...(d.lines.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${d.lines.addedOmitted} 行省略）` }] : []),
+        ...(d.lines.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${d.lines.removedOmitted} 行省略）` }] : []),
+      ];
+      return {
+        label: d.path,
+        status: d.status,
+        commitShort: d.commitShort,
+        commitSubject: d.commitSubject,
+        subHtml: `（<span class="case-tips-cadd">+${plus}</span> <span class="case-tips-cdel">−${minus}</span>）${f_commitNote(d)}`,
+        rows: rowsOut,
+        emptyNote: '（无行级变更）',
+        copyTitle: `【需求说明文档变更】${d.path} · ${d.commitShort} （+${plus} −${minus}）`,
+        copyLines: rowsOut.map(f_copyLineOf),
+      };
+    });
+    const f_timelineSplit = (kind) => {
+      const items = kind === 'config' ? f_configTimelineItems() : kind === 'tests' ? f_testsTimelineItems() : kind === 'api' ? f_apiTimelineItems() : f_docsTimelineItems();
+      const groupCommits = {};
+      for (const key of ['A', 'M', 'D']) {
+        const commits = [];
+        for (const it of items) {
+          if ((it.status || 'M') !== key) continue;
+          const label = `${it.commitShort} ${it.commitSubject}`;
+          if (!commits.includes(label)) commits.push(label);
+        }
+        if (commits.length) groupCommits[key] = commits.join('、');
+      }
+      return {
+        titles: { A: '新增', M: '修改', D: '删除' },
+        collapsed: kind === 'tests' ? ['A'] : [], // 新增用例无需特意检视，默认折叠（同聚合口径）
+        items,
+        groupCommits,
+      };
+    };
+    const f_splitOf = (kind, legacy) => (!timeline || (kind === 'tests' && testsByBaseline) ? legacy : f_timelineSplit(kind));
     const rows = [
-      { ...f_cat('配置变更', f_statusSummary(configItems), []), split: f_configSplit(payload.config, payload.deps) },
-      { ...f_cat('测试用例变更', `${f_statusSummary(payload.tests)}（按文件）`, []), split: f_testsSplit(payload.tests, testsByBaseline), extraHtml: f_testsScopeHtml(payload), notices: f_testsNotices(payload) },
-      { ...f_cat('公开接口变更', `新增 ${f_apiCount(payload.api, 'added')} · 修改 ${f_apiCount(payload.api, 'changed')} · 删除 ${f_apiDelCount(payload.api)}`, [], null, f_apiNotice(payload.api)), split: f_apiSplit(payload.api) },
+      { ...f_cat('配置变更', f_statusSummary(configItems), []), split: f_splitOf('config', f_configSplit(payload.config, payload.deps)) },
+      { ...f_cat('测试用例变更', `${f_statusSummary(payload.tests)}（按文件）`, []), split: f_splitOf('tests', f_testsSplit(payload.tests, testsByBaseline)), extraHtml: f_testsScopeHtml(payload), notices: f_testsNotices(payload) },
+      { ...f_cat('公开接口变更', `新增 ${f_apiCount(payload.api, 'added')} · 修改 ${f_apiCount(payload.api, 'changed')} · 删除 ${f_apiDelCount(payload.api)}`, [], null, f_apiNotice(payload.api)), split: f_splitOf('api', f_apiSplit(payload.api)) },
+      // 需求说明文档变更（REQ-20261201-002 第四分类）：条目 README 等规格文档的逐笔变更；
+      // 旧报告无 docs 数据不补空行
+      ...(!timeline ? [] : [{ ...f_cat('需求说明文档变更', payload.docs?.length ? f_statusSummary(payload.docs) : '无变更', []), split: f_splitOf('docs', null) }]),
     ];
-    host.innerHTML = `<div class="report-list">${rows.map((r, i) => `<div class="report-row"><span>${f_esc(r.label)} <span class="muted">· ${f_esc(r.count)}</span>${r.extraHtml || ''}</span>${(r.lines.length || (r.groups && r.groups.some((g) => g.lines.length)) || (r.split && r.split.items.length)) ? `<button type="button" class="btn small" data-report-tips="${i}">详情</button>` : ''}</div>`).join('')}</div>`;
+    // 无法读取的提交（REQ-20261201-002 SPEC-06）：摘要行下方如实标明编号与主题，其余提交仍可检视
+    const unreadableHtml = (payload.unreadable || []).map((u) => `<p class="muted" data-report-unreadable>无法读取 ${f_esc(u.short)} ${f_esc(u.subject)}：这一笔的变更内容缺失，其余提交仍可检视。</p>`).join('');
+    host.innerHTML = `<div class="report-list">${rows.map((r, i) => `<div class="report-row"><span>${f_esc(r.label)} <span class="muted">· ${f_esc(r.count)}</span>${r.extraHtml || ''}</span>${(r.lines.length || (r.groups && r.groups.some((g) => g.lines.length)) || (r.split && r.split.items.length)) ? `<button type="button" class="btn small" data-report-tips="${i}">详情</button>` : ''}</div>`).join('')}</div>${unreadableHtml}`;
     for (const [i, row] of rows.entries()) {
       host.querySelector(`[data-report-tips="${i}"]`)?.addEventListener('click', () => f_openDevChangesTips(row));
     }
@@ -6297,12 +6468,15 @@ function f_openDevChangesTips(row) {
     // 左栏：按状态三组的统计清单（可点选按钮；组名随分类：配置 新增/修改/删除、依赖 新增/变更/
     // 移除）；collapsed 声明的组渲染为默认折叠的 details（用户口径：新增用例无需特意检视，
     // 修改/删除保持展开），右栏：详情宿主
-    const { titles, items, collapsed = [] } = row.split;
+    const { titles, items, collapsed = [], groupCommits = null } = row.split;
     const leftParts = [];
     for (const key of ['A', 'M', 'D']) {
       const title = titles[key];
       const groupIdx = items.map((it, i) => [it, i]).filter(([it]) => (it.status || 'M') === key);
-      const header = `${title}<span class="case-tips-count ${f_groupTone(title)}">（${groupIdx.length}）</span>`;
+      // 逐笔检视（REQ-20261201-002）：组头附该组涉及的提交编号与主题（旧 → 新）——折叠组的
+      // summary 仍可见，保证从旧到新的提交顺序在弹层文字里可追溯
+      const commitsNote = groupCommits?.[key] ? `<span class="muted"> · ${f_esc(groupCommits[key])}</span>` : '';
+      const header = `${title}<span class="case-tips-count ${f_groupTone(title)}">（${groupIdx.length}）</span>${commitsNote}`;
       const buttons = groupIdx.length
         ? groupIdx.map(([it, i]) => `<button type="button" class="case-tips-file" data-split-file="${i}">${f_esc(it.label)}<span class="muted"> ${it.subHtml || ''}</span></button>`).join('')
         : '<div class="muted case-tips-empty">（无）</div>';

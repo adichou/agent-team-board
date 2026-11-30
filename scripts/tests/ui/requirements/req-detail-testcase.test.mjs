@@ -557,16 +557,11 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
   assert.equal(report2, report1, '再次生成覆盖原文件；命令输出相同时内容与上轮完全一致');
   await expect(reportView.locator('pre').first(), "再次生成后页签预览保持最新报告：reportView.locator('pre').first()").toContainText('uncovered lines');
   const log2 = f.environment.git.i_log();
-  // 再次生成：覆盖率报告内容无差异跳过留痕；开发代码变更报告的概览排除计数 +2（第一轮产生
-  // 的两条 doc 报告提交进入排除集，排除明细不设小节——用户口径不出现在检视报告）——内容确有
-  // 变化，应再留痕一次
-  assert.equal(log2.length, before + 3, `再次生成应仅开发代码变更报告再留痕一次：新增 ${log2.slice(before + 2).map(c => `${c.subject} [${(c.paths || []).join(',')}]`).join(' | ')}`);
-  const changeRecommit = log2.at(-1);
-  assert.match(changeRecommit.subject, new RegExp(`^doc: 开发代码变更报告 ${a.id}$`), `再留痕应为开发代码变更报告：${changeRecommit.subject}`);
-  assert.deepEqual(changeRecommit.paths, [`agent-team-board/data/requirements/${a.id}/dev-changes.md`], '再留痕 pathspec 应仅变更报告文件');
+  // 预期：重复生成无需重复提交覆盖率，首轮的纯报告留痕不能成为逐笔检视的内容。
+  assert.equal(log2.filter(commit => commit.subject === covCommit.subject).length, 1, '覆盖率内容不变时不应追加覆盖率留痕');
   const devChangesNow = f.environment.fs.readTextFile(`${f_itemDirectory(a)}/dev-changes.md`);
-  assert.match(devChangesNow, /关联提交：[0-9]+ 条（其中分析\/文档轮 2 条不计入本报告）/, '更新后的概览应如实计排除提交数（首轮两条报告提交进入排除集）');
-  assert.doesNotMatch(devChangesNow, /## 排除的分析|## 其它代码变更/, '排除与其它小节不出现在检视报告（用户口径）');
+  assert.ok(!devChangesNow.includes(covCommit.hash.slice(0, 7)), '纯覆盖率留痕不得作为检视提交');
+  assert.ok(!devChangesNow.includes(changeCommit.hash.slice(0, 7)), '纯代码检视留痕不得作为检视提交');
 });
 
 /** 场景：覆盖率页签经真实页面一键生成——覆盖率命令经 lite-cmd-node 真实执行官方 Linter

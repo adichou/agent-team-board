@@ -758,6 +758,66 @@ export function i_commitItemDocumentsForPlan({ projectRoot, itemId, itemDir, tit
   return commit;
 }
 
+// ---------- REQ-20261201-001 分析上报的条目分支提交与提交版文档读取 ----------
+
+// 内部：包内协作——带独立工作区的条目在分析上报时，把本轮条目目录的文档提交到条目分支
+//（工作区自己检出的分支，REQ-20261201-001 SPEC-03）：pathspec 限定条目目录、只 commit
+// 不 push、不切分支；无差异不产生空提交（重报时上一轮退回提交已在分支上，天然不重复）。
+// 只在工作区内提交，来源分支哈希保持原值，开发收口合回时随工作区改动一并并入。提交失败
+// 抛 i_AtbError——SPEC-04 要求保留现场、映射核对不进入成功状态，修正后用原 RUN-ID 重报。
+// 返回形态与 i_commitRefineOutputs 对齐：{ status: committed|skipped, commits, leftOver,
+// reason?, reasonText? }。
+export async function i_commitAnalysisDocumentsToWorkBranch({ worktreePath, itemDir, itemId, title }) {
+  if (!f_isGitRepo(worktreePath)) {
+    return { status: 'skipped', commits: {}, leftOver: [], reason: 'no-git', reasonText: '工作区不是 git 目录，本轮条目文档未提交' };
+  }
+  const repoTop = fs.realpathSync(f_gitOk(worktreePath, ['rev-parse', '--show-toplevel'], '定位工作区仓库根').trim());
+  const itemRel = path.relative(repoTop, fs.realpathSync(itemDir)).split(path.sep).join('/');
+  if (!itemRel || itemRel === '..' || itemRel.startsWith('../')) {
+    return { status: 'skipped', commits: {}, leftOver: [], reason: 'item-dir-outside', reasonText: '条目目录不在工作区仓库内，本轮条目文档未提交' };
+  }
+  const dirty = String(f_gitRaw(worktreePath, ['status', '--porcelain', '-uall', '--', itemRel]).stdout || '');
+  if (!dirty.trim()) {
+    return { status: 'skipped', commits: {}, leftOver: [], reason: 'nothing-to-commit', reasonText: '本轮条目文档相对条目分支无差异，未产生新提交（核对按分支头提交版本进行）' };
+  }
+  const subject = f_commitSubjectOf('doc', String(title || '').trim() || '条目文档', itemId);
+  const invalid = i_validateCommitSubject(subject, itemId);
+  if (invalid) throw new i_AtbError(`条目分支提交消息不合规：${invalid}`);
+  try {
+    const commit = await f_commitPathsAsync(worktreePath, [itemRel], subject);
+    return {
+      status: 'committed',
+      commits: { doc: commit },
+      leftOver: [],
+      reason: 'worktree-branch',
+      reasonText: '带独立工作区的条目：本轮条目文档已提交到条目分支（只 commit 不 push），开发收口合回来源分支时一并并入',
+    };
+  } catch (error) {
+    throw new i_AtbError(
+      `条目分支提交失败（${itemRel}）：${error.message}；` +
+      '条目分支与来源分支保持原状，本轮条目文档改动原样保留在工作区；' +
+      '处理 Git 问题后用原 RUN-ID 重试 refine done，或改用 refine fail 登记原因',
+    );
+  }
+}
+
+// 内部：包内协作——从指定提交读取条目目录里的 README 与用例文档原文（REQ-20261201-001
+// SPEC-03：规格映射核对以成功提交的版本为准）。root 是执行 git 命令的目录（主仓库或条目
+// 工作区）；rev 是提交号或 HEAD。提交里没有的文档返回空串——无编号文档按「没有映射要求」
+// 处理，不在这里报缺失（README 缺失由候选与领取口径先行暴露）。
+export function i_readAnalysisDocumentsAt({ root, itemDir, rev = 'HEAD' }) {
+  const repoTop = fs.realpathSync(f_gitOk(root, ['rev-parse', '--show-toplevel'], '定位仓库根').trim());
+  const itemRel = path.relative(repoTop, fs.realpathSync(itemDir)).split(path.sep).join('/');
+  const readAt = (name) => {
+    const result = f_gitRaw(root, ['show', `${rev}:${itemRel}/${name}`]);
+    return result.status === 0 ? String(result.stdout || '') : '';
+  };
+  return {
+    readme: readAt('README.md'),
+    cases: readAt('test-cases.md') || readAt('testcase.md'),
+  };
+}
+
 // ---------- REQ-20261107-001 测试覆盖率报告留痕提交 ----------
 // 「生成即留痕」：测试用例页签「生成覆盖率报告」把条目目录内 coverage-report.md 立即入库
 //（仅该文件 pathspec、消息含单号、只 commit 不 push；多次生成覆盖原文件后再次提交，内容

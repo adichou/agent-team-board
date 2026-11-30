@@ -1251,7 +1251,10 @@ async function f_refineCmd(rest) {
     const carry = r.continuation && r.continuation.questions.some((q) => (q.answer || '').trim())
       ? '。本次是续跑：上面已带出人工作答，按作答继续，已答的问题不要再问，只对确实没答过的问题重新挂起'
       : '';
-    console.log(`  下一步：直接编辑条目 markdown 补全——${target}（未知事实写「待确认」）→ refine done → 主会话 refine check${carry}`);
+    // REQ-20261201-001 SPEC-01：领取指引带上映射要求——README 列带编号规格清单、用例文档逐项映射，
+    // refine done 按提交版本核对（批次提示词里有完整口径）
+    const specMapping = '。规格与用例映射：README 的「规格」节列带唯一编号的规格清单，test-cases.md（既有 testcase.md 时沿用）按同一编号与完整规格文字逐项列出用例，每项至少一个 code-ref-js 用例引用——refine done 会按本次提交的版本核对，不一致退回';
+    console.log(`  下一步：直接编辑条目 markdown 补全——${target}（未知事实写「待确认」）${specMapping} → refine done → 主会话 refine check${carry}`);
     return;
   }
 
@@ -1271,7 +1274,9 @@ async function f_refineCmd(rest) {
     if (receipt.result === 'done' && landed) {
       if (landed.status === 'committed') {
         const parts = ['doc', 'test'].filter((group) => landed[group]).map((group) => `${group} ${landed[group]}`);
-        console.log(`  分析产出已由系统提交（只 commit 不 push）：${parts.join(' · ')}${landed.leftOver ? `；另有 ${landed.leftOver} 个领取后新增但无归属依据的文件保留在工作区` : ''}`);
+        // REQ-20261201-001：带独立工作区的条目分析产出提交到条目分支（开发收口合回时并入来源分支），回执注明去向
+        const where = landed.reason === 'worktree-branch' ? '（条目分支，待开发收口合回来源分支）' : '';
+        console.log(`  分析产出已由系统提交（只 commit 不 push）：${parts.join(' · ')}${where}${landed.leftOver ? `；另有 ${landed.leftOver} 个领取后新增但无归属依据的文件保留在工作区` : ''}`);
       } else {
         console.log(`  ${i_refineCommitResultText(landed)}`);
       }

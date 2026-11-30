@@ -184,6 +184,7 @@ function f_createAppActions(components) {
     scopeIdsFor: i_scopeIdsFor,
     renderBoard,
     refreshDrawer,
+    renderDrawer,
     closeDocCtxMenu,
     renderDrawerEmpty,
     loadEditContent,
@@ -643,7 +644,9 @@ function f_createAppActions(components) {
   }
   async function openDrawer(id, keepScope = false) {
     const navIds = keepScope && state.drawer.navIds?.length ? state.drawer.navIds : i_scopeIdsFor(id);
-    state.drawer = { id, item: null, doc: null, navIds: navIds || null, deps: null, depsFetched: false, depFilter: '', tab: 'info', docCache: {} };
+    // commitOpen（REQ-20261130-005）：详情提交状态展开态——打开/切换条目一律回收起，
+    // 不显示上一条目的提交明细，也不因打开详情触发提交状态读取
+    state.drawer = { id, item: null, doc: null, navIds: navIds || null, deps: null, depsFetched: false, depFilter: '', tab: 'info', docCache: {}, commitOpen: false };
     if (state.view !== 'status')
       setView('status');
     showDrawerLoading();
@@ -655,7 +658,7 @@ function f_createAppActions(components) {
   }
   function closeDrawer() {
     closeDocCtxMenu();
-    state.drawer = { id: null, item: null, doc: null, navIds: null, deps: null, depsFetched: false, depFilter: '', tab: 'info', docCache: {} };
+    state.drawer = { id: null, item: null, doc: null, navIds: null, deps: null, depsFetched: false, depFilter: '', tab: 'info', docCache: {}, commitOpen: false };
     hideDrawer();
     state.listSig = '';
     if (state.board?.initialized)
@@ -2110,6 +2113,22 @@ function f_createAppActions(components) {
     invalidateCommitStatus();
     await refreshCommitStatus();
   }
+  // REQ-20261130-005：详情提交状态收起/展开开关。收起只重绘不请求；展开才读取提交状态
+  //（清签名让本轮结果无论变化与否都经回调重绘展开区，失败态同样回流），先出「读取中」
+  // 骨架再等数据。展开态存 state.drawer.commitOpen：轮询/异步重建抽屉后保持现状，
+  // 不会自行展开已收起区域；打开/切换条目时该字段随 state.drawer 重置回收起。
+  async function toggleCommitStatus() {
+    if (!state.drawer?.id) return;
+    state.drawer.commitOpen = !state.drawer.commitOpen;
+    if (state.drawer.commitOpen) {
+      invalidateCommitStatus();
+      state.commitStatus.loading = true;
+      renderDrawer();
+      await refreshCommitStatus();
+    } else {
+      renderDrawer();
+    }
+  }
   async function recopyRefinePrompt() {
     const p = state.refine.data?.batch?.prompt;
     const copied = p ? await copyDispatchText(p) : false;
@@ -2429,6 +2448,7 @@ function f_createAppActions(components) {
     openDiscussion,
     retryConfiguration,
     retryCommitStatus,
+    toggleCommitStatus,
     recopyRefinePrompt,
     verificationModel,
     modelBlockPresentation,

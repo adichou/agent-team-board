@@ -66,6 +66,8 @@ const EN = {
   "配置变更": "Config changes",
   "测试用例变更": "Test case changes",
   "公开接口变更": "Public interface changes",
+  // REQ-20261201-002 代码检视按提交逐笔：第四分类需求说明文档变更（条目 README 等规格文档）
+  "需求说明文档变更": "Requirement doc changes",
   "详情": "Details",
   "变更明细": "Change details",
   "个文件": " file(s)",
@@ -912,6 +914,10 @@ const EN = {
   '提交号': 'Commit hash',
   '提交状态': 'Commit status',
   '提交状态加载失败': 'Failed to load commit status',
+  // REQ-20261130-005：详情提交状态默认收起——开关 title 两条（按钮文本「提交状态」与
+  // 展开区「读取中…」沿用既有词条）
+  '展开读取本条目的提交状态': 'Expand to load this item\'s commit status',
+  '收起本条目的提交状态': 'Collapse this item\'s commit status',
   '提供方身份变化': 'Provider identity changed',
   '提示词': 'Prompt',
   '插件元数据': 'Plugin metadata',
@@ -1734,6 +1740,9 @@ const EN = {
   '查看输出': 'View output',
   '关闭': 'Close',
   '运行中': 'Running',
+  '立即运行': 'Run now',
+  '手动触发': 'Manual run',
+  '运行中（手动触发）': 'Running (manual run)',
   '已延后': 'Deferred',
   '已停用': 'Disabled',
   '通过': 'Passed',
@@ -1992,6 +2001,10 @@ const EN_DYNAMIC = {
   // BUG-20261124-001 代码检视：测试用例变更行的文件数（注明按文件）、用例总数、AI 开发后变更
   // 计数，详情弹层的用例四项计数、修改 / 未改用例明细与分段说明（数字 / 路径 / 标题为插值）
   '· 新增 ◇ · 修改 ◇ · 删除 ◇（按文件）': '· $1 added · $2 modified · $3 deleted (files)',
+  // REQ-20261201-002 代码检视按提交逐笔：需求说明文档变更分类的空态计数、无法读取提交的
+  // 标注行（提交号与主题为插值）
+  '· 无变更': '· no changes',
+  '无法读取 ◇ ◇：这一笔的变更内容缺失，其余提交仍可检视。': "Unable to read $1 $2: this commit's changes are missing; other commits remain reviewable.",
   '· 用例总数 ◇': '· Total cases: $1',
   '· AI 开发后变更：新增 ◇ · 修改 ◇ · 删除 ◇': '· AI development changes: $1 added · $2 modified · $3 removed',
   '· 另有 ◇ 个文件无法按用例区分': '· $1 more file(s) cannot be broken down by case',
@@ -2659,6 +2672,11 @@ const EN_DYNAMIC = {
   '触发 ◇ · 耗时 ◇': 'Triggered $1 · duration $2',
   '读取失败：◇（随轮询自动重试）': 'Read failed: $1 (auto-retries with polling)',
   '启停：◇': 'Toggle: $1',
+  '立即运行：◇': 'Run now: $1',
+  '无法立即运行：◇。请稍后重试。': 'Could not run now: $1. Try again later.',
+  '定时测试运行中：◇': 'Scheduled test running: $1',
+  '定时任务不存在：◇': 'Scheduled task not found: $1',
+  '手动触发 · 最近一次 ◇：◇': 'Manual run · Last run $1: $2',
   '确认删除定时任务「◇」？': 'Delete scheduled task "$1"?',
   '删除后不再触发；已产生的运行记录保留在账本里。': 'It will never trigger again; existing run records stay in the ledger.',
   '终止后本次运行记为「已人工终止」（◇），等待中的新任务即可开始。': 'After aborting, this run is recorded as "manually aborted" ($1) and waiting tasks can start right away.',

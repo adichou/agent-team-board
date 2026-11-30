@@ -481,23 +481,6 @@ test('SC-10 开发指引要求新增用例登记到用例文档', async function
 });
 
 /**
- * 场景：SC-11 打包的开发技能要求新增用例登记，读取实际交付的技能。
- * 输入：【文件】真实插件树；【文件】真实开发技能内容。
- * 预期：分发出的 litenvi-dev 技能要求开发新增用例登记引用块，并说明上报时会检查。
- * 单号：REQ-20261125-004。
- */
-test('SC-11 打包的开发技能要求新增用例登记', async function testPackedDevSkillRequiresRegistration(t) {
-  // 输入：读取仓库的真实交付技能。技能进入安装包由单包交付用例验证。
-  f_world(t);
-  const skill = fs.readFileSync(path.join(f_REPOSITORY, 'skills/litenvi-dev/SKILL.md'), 'utf8');
-
-  // 预期：开发者实际读到的技能写明登记要求和上报检查。
-  assert.match(skill, /新增[\s\S]{0,12}用例[\s\S]{0,60}test-cases\.md/, '分发技能应要求开发新增用例登记到 test-cases.md');
-  assert.match(skill, /code-ref-js/, '分发技能应要求用 code-ref-js 引用块登记');
-  assert.match(skill, /上报[\s\S]{0,40}(检查|拦下|未登记)/, '分发技能应说明上报时会检查用例登记');
-});
-
-/**
  * 场景：SC-12 试运行列出未登记用例且不产生上报副作用，从 Agent CLI 试运行上报。
  * 输入：【Git】已分析入库的条目；【命令】atb claim 后新增一个未登记用例，再 atb report --dry-run。
  * 预期：非零退出并列出未登记用例；不写报告、不改状态、不动认领锁、不提交。

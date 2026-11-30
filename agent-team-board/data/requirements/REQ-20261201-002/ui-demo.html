@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>代码检视</title>
+<style>
+body{font:15px system-ui;color:#242832;background:#f5f6f8;margin:32px auto;padding:0 16px;max-width:920px}
+main{background:white;padding:20px;border:1px solid #d8dee6;border-radius:12px}button,select{font:inherit;padding:6px 10px}
+.grid{display:grid;grid-template-columns:1fr 2fr;gap:16px}.row{padding:12px;border-bottom:1px solid #d8dee6}
+nav button{margin:4px}pre{white-space:pre-wrap;background:#f0f5fb;padding:12px}.warn{color:#962f24}
+@media(max-width:650px){.grid{grid-template-columns:1fr}}
+</style><main><h1>关键代码变更</h1><label>演示状态 <select id="state"><option value="ready">正常</option><option value="empty">空</option><option value="loading">加载</option><option value="failed">部分提交无法读取</option></select></label>
+<div class="row"><nav id="categories" aria-label="变更分类"></nav></div><p id="notice" role="status"></p>
+<div class="grid"><nav id="commits" aria-label="关联提交"></nav><pre id="diff" aria-live="polite"></pre></div></main>
+<script>
+const state=document.querySelector('#state'), categories=document.querySelector('#categories'), commits=document.querySelector('#commits'), notice=document.querySelector('#notice'), diff=document.querySelector('#diff');
+const rows={
+'测试用例变更':[['101bd34','新增临时测试','check.test.mjs','+ assert.equal(result, 1)'],['b22a4e5','更新预期','check.test.mjs','− assert.equal(result, 1)\n+ assert.equal(result, 2)'],['d10cf08','删除临时测试','check.test.mjs','− assert.equal(result, 2)']],
+'需求说明文档变更':[['101bd34','新增临时测试','README.md','+ 验收：结果显示成功。'],['b22a4e5','更新预期','README.md','− 结果显示成功。\n+ 结果显示详情。']],
+'配置变更':[['101bd34','新增临时测试','eslint.config.mjs','+ rules: { eqeqeq: "error" }']],
+'公开接口变更':[['101bd34','新增临时测试','index.mjs','+ export function result() {}']]
+};
+let category=Object.keys(rows)[0];
+function render(){
+ commits.replaceChildren(); diff.textContent=''; notice.classList.toggle('warn',state.value==='failed');
+ if(state.value==='loading'){notice.textContent='正在读取关联提交…';return}
+ if(state.value==='empty'){notice.textContent='此分类没有变更。';return}
+ notice.textContent=state.value==='failed'?'无法读取 b22a4e5。其余关联提交可检视。':'按提交时间从旧到新排列。';
+ for(const [hash,title,file,patch] of rows[category]){
+  const button=document.createElement('button'); button.textContent=hash+' · '+title+' · '+file;
+  button.disabled=state.value==='failed'&&hash==='b22a4e5';
+  button.onclick=()=>{diff.textContent=file+'\n'+patch}; commits.append(button);
+ }
+}
+for(const name of Object.keys(rows)){const button=document.createElement('button');button.textContent=name;button.onclick=()=>{category=name;render()};categories.append(button)}
+state.onchange=render;render();
+</script></html>

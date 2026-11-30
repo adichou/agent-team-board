@@ -1,8 +1,12 @@
 // REQ-20261031-001 测试报告第二块「AI 开发代码变更」生成：按条目单号枚举关联提交，
-// 排除分析/文档轮提交（doc 组——分析阶段只改条目文档与讨论，其提交为 doc 组），其余提交的
-// 变更文件按用途归档：配置变更、依赖引入、测试用例变更、公开接口变更（生产文件公开导出面
-// espree 前后对比 + package.json 入口字段）与其它代码变更兜底。报告 Markdown 写条目目录
-// dev-changes.md，经系统内部通道留痕提交（仅该文件、不 push；内容无差异跳过）。
+// 变更文件按用途归档：配置变更（含依赖引入）、测试用例变更、需求说明文档变更（条目 README
+// 等规格文档）、公开接口变更（生产文件公开导出面 espree 对比 + package.json 入口字段）。
+// REQ-20261201-002 起改为按提交逐笔检视：关联提交从旧到新展示，每笔与父版本比较，同一文件
+// 跨提交反复修改时每笔分别保留；不再按 doc 前缀整类排除分析/文档轮——只要触达四类文件就按
+// 原编号入报告；条目报告工件（dev-changes / coverage-report / test-report.md）是留痕文件，
+// 混合提交里过滤、仅剩留痕文件的提交整笔排除；某笔提交文件清单读取失败时如实标明该笔，
+// 其余提交继续检视。报告 Markdown 写条目目录 dev-changes.md，经系统内部通道留痕提交
+//（仅该文件、不 push；内容无差异跳过）。
 // 分类边界（如实声明）：公开接口 = 无前缀导出（外部接口面）与 t_ 测试专用函数/成员变量，
 // i_（包内协作）/pkg_/f_ 前缀导出不属公开接口（与 api-extract 分组口径一致）；公开接口
 // 对比顶层导出名与 package.json 入口字段，不展开对象导出的方法键；依赖引入解析
@@ -33,6 +37,11 @@ const f_COMMIT_LIMIT = 200;
 const f_JS_RE = /\.(mjs|cjs|js)$/; // 测试脚本扩展名（用例级统计只对脚本文件）
 // test()/it() 的修饰形式（test.skip / test.todo 等）同样是已登记的用例
 const f_CASE_MODIFIERS = new Set(['skip', 'todo', 'only', 'concurrent']);
+// 报告留痕工件（REQ-20261201-002 SPEC-05）：条目目录内三份系统报告是留痕文件——混合提交里
+// 过滤，仅剩留痕文件的提交整笔排除（纯留痕提交不进逐笔检视）。
+const f_TRACE_REPORT_RE = /^(?:dev-changes|coverage-report|test-report)\.md$/;
+// 文件触达状态中文（逐笔块与聚合块共用）。
+const f_STATUS_LABELS = { A: '新增文件', M: '修改文件', D: '删除文件' };
 
 function f_git(root, args) {
   return liteChildProcess.spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -49,17 +58,18 @@ function f_relatedCommits(root, itemId) {
     .slice(0, f_COMMIT_LIMIT);
 }
 
-// 私有：单提交变更文件（相对路径 + 状态 A/M/D）。lite-cmd-git 的 diff-tree 只支持
-// --name-only（无 --name-status），状态按父提交有无该文件自行判定：新增 / 修改 / 删除。
+// 私有：单提交变更文件（相对路径 + 状态 A/M/D + 前后存在标记）。lite-cmd-git 的 diff-tree
+// 只支持 --name-only（无 --name-status），状态按父提交有无该文件自行判定：新增 / 修改 / 删除。
+// 命令失败返回 null——调用方把该笔标为「无法读取」，不冒充空提交（REQ-20261201-002 SPEC-06）。
 function f_commitFiles(root, hash) {
   const tree = f_git(root, ['diff-tree', '--root', '--no-commit-id', '--name-only', '-r', hash]);
-  if (tree.status !== 0) return [];
+  if (tree.status !== 0) return null;
   const parent = f_parentOf(root, hash);
   const files = [];
   for (const rel of String(tree.stdout || '').split('\n').filter(Boolean)) {
     const hadBefore = parent != null && f_fileAt(root, parent, rel) != null;
     const existsNow = f_fileAt(root, hash, rel) != null;
-    files.push({ status: existsNow ? (hadBefore ? 'M' : 'A') : 'D', path: rel });
+    files.push({ status: existsNow ? (hadBefore ? 'M' : 'A') : 'D', path: rel, existedBefore: hadBefore, existsAfter: existsNow });
   }
   return files;
 }
@@ -263,16 +273,32 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
       hash, short: hash.slice(0, 7), subject, type: subject.split(':', 1)[0],
     }))
     : f_relatedCommits(root, itemId);
-  const excluded = all.filter((c) => c.type === 'doc');
-  const commits = all.filter((c) => c.type !== 'doc')
-    .map((c) => ({ ...c, files: f_commitFiles(root, c.hash) }))
-    .filter((c) => c.files.length > 0);
+  // REQ-20261201-002 提交范围：不再按 doc 前缀整类排除分析/文档轮——测试 / 需求说明 / 配置 /
+  // 公开接口四类文件的变更按原提交编号逐笔入报告；条目报告工件是留痕文件：混合提交里过滤，
+  // 仅剩留痕文件的提交整笔排除；某笔提交文件清单读取失败时如实标明（unreadable），其余继续。
+  const f_isTraceFile = (p) => Boolean(itemRel) && p.startsWith(`${itemRel}/`) && f_TRACE_REPORT_RE.test(p.slice(itemRel.length + 1));
+  // 需求说明文档（SPEC-03）：条目目录内除报告工件与用例文档（test-cases/testcase.md 随用例
+  // 口径，不进本分类）之外的 Markdown——至少覆盖条目 README.md。
+  const f_isItemDoc = (p) => Boolean(itemRel) && p.startsWith(`${itemRel}/`) && p.toLowerCase().endsWith('.md')
+    && !f_TRACE_REPORT_RE.test(p.slice(itemRel.length + 1))
+    && !/(^|\/)(?:test-cases|testcase)\.md$/.test(p);
+  const included = []; // 逐笔检视清单（旧 → 新，SPEC-01）
+  const unreadable = []; // 文件清单读取失败的提交：如实标明编号与主题，不阻塞其余提交（SPEC-06）
+  let excluded = 0; // 纯报告留痕（整笔排除）条数
+  for (const c of [...all].reverse()) {
+    const files = f_commitFiles(root, c.hash);
+    if (!files) { unreadable.push({ short: c.short, subject: c.subject }); continue; }
+    const kept = files.filter((file) => !f_isTraceFile(file.path));
+    if (!kept.length) { excluded += 1; continue; }
+    included.push({ ...c, files: kept });
+  }
 
-  // 提交 × 文件 → 聚合记录（path → 触达短号、触达哈希）；看板数据目录不参与
+  // 提交 × 文件 → 聚合记录（path → 触达短号、触达哈希）：逐笔触达聚合为文件净状态，摘要行
+  // 与口径行沿用既有净口径；条目目录的需求说明文档参与聚合，其余看板数据不参与
   const byPath = new Map();
-  for (const commit of commits) {
+  for (const commit of [...included].reverse()) { // 新 → 旧：触达清单首位保持最新提交
     for (const file of commit.files) {
-      if (file.path.startsWith('agent-team-board/')) continue;
+      if (file.path.startsWith('agent-team-board/') && !f_isItemDoc(file.path)) continue;
       const rec = byPath.get(file.path) || { path: file.path, commits: [], hashes: [] };
       if (!rec.commits.includes(commit.short)) rec.commits.push(commit.short);
       if (!rec.hashes.includes(commit.hash)) rec.hashes.push(commit.hash);
@@ -306,14 +332,14 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
 
   // 外部接口定义：入口集合文件本身（用户口径：入口即接口面，不做 import 传递链分析）——
   // 公开接口弹层对入口之外模块的导出与 t_ 测试专用导出显著提示；无关联提交时不判定（不提示）。
-  const snapshot = commits[0]?.hash ?? null;
+  const snapshot = included.at(-1)?.hash ?? null; // 最新逐笔触达（入口集合 snapshot 判定）
   const entries = snapshot ? f_entryPaths(root, snapshot) : null;
   const manifestEntries = snapshot ? f_manifestEntryPaths(root, snapshot) : null;
 
   // 公开接口与依赖明细（净变化口径）：对比「条目首触前」与「最后触达后」的公开导出面与
   // 清单——条目内中间演化（如无前缀 → i_ 的政策改名）相互抵消，只报告本单净增减；
   // package.json 入口字段（bin/exports/main）单独登记。
-  const groups = { config: [], deps: [], tests: [], api: [], other: [] };
+  const groups = { config: [], deps: [], tests: [], api: [], docs: [], other: [] };
   const apiList = [], depDetails = [], entryFields = [], testsList = [], configDetails = new Map();
   // 私有：基线口径下登记一个测试脚本的净变化（开发开始工作区 → 当前工作区）；无净变化不入统计
   const f_pushBaselineTest = (rec) => {
@@ -397,6 +423,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
       }
       continue;
     }
+    if (f_isItemDoc(p)) { groups.docs.push(rec); continue; } // 需求说明文档（README 等，SPEC-03）
     if (itemRel && p.startsWith(`${itemRel}/`)) continue; // 条目目录其余文件（看板数据）不入代码变更
     if (f_isProduction(p)) {
       const beforeExports = f_publicExports(existedBefore ? f_fileAt(root, baselineParent, p) : null);
@@ -439,13 +466,85 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
   // 同一解析），无登记引用时不可知；AI 开发后变更的用例计数维持 BUG-20261124-001 基线口径。
   const registrations = f_registeredCasesOf(root, itemDir);
   const testCases = f_testCaseSummary({ registrations, baseline, testsList });
-  const payload = f_payloadOf({ itemId, commits: commits.length, excluded, groups, apiList, depDetails, entryFields, testsList, configDetails, baseline, testCases });
-  const text = f_reportText({ commits: commits.length, excluded, groups, apiList, depDetails, entryFields, testsList, payload,
+
+  // REQ-20261201-002 逐笔差异（SPEC-01/02/04）：每笔与父版本比较，从旧到新排列；同一文件跨
+  // 提交反复修改时每笔分别保留。读取失败的提交不在逐笔清单（已在 unreadable 如实标明）。
+  const timeline = included.map((c) => {
+    const parentHash = f_parentOf(root, c.hash);
+    const commitManifestEntries = f_manifestEntryPaths(root, c.hash);
+    const commitEntries = f_entryPaths(root, c.hash);
+    const entry = { short: c.short, subject: c.subject, config: [], tests: [], api: [], docs: [], entryFields: [] };
+    for (const file of c.files) {
+      const p = file.path;
+      const before = file.existedBefore ? f_fileAt(root, parentHash, p) : null;
+      const after = file.existsAfter ? f_fileAt(root, c.hash, p) : null;
+      const lines = f_configLineChanges(before, after);
+      if (p === 'package.json' || p === 'package-lock.json') {
+        const diff = p === 'package.json' ? f_dependencyDiff(root, file.existedBefore ? parentHash : null, c.hash) : [];
+        entry.config.push({
+          path: p, status: file.status, lines,
+          ...(p === 'package.json' ? { deps: {
+            added: diff.filter((d) => d.action === '新增').map((d) => ({ name: d.name, version: d.version, section: d.section })),
+            changed: diff.filter((d) => d.action === '变更').map((d) => ({ name: d.name, section: d.section, from: d.from, to: d.to })),
+            removed: diff.filter((d) => d.action === '移除').map((d) => ({ name: d.name, version: d.version, section: d.section })),
+          } } : {}),
+        });
+        if (p === 'package.json') {
+          const beforeManifest = f_jsonOrNull(before);
+          const afterManifest = f_jsonOrNull(after);
+          for (const key of ['bin', 'exports', 'main']) {
+            if (JSON.stringify(beforeManifest?.[key] ?? null) !== JSON.stringify(afterManifest?.[key] ?? null)) entry.entryFields.push(`"${key}"`);
+          }
+        }
+        continue;
+      }
+      if (p === 'eslint.config.mjs' || p === '.gitignore' || p.startsWith('hooks/') || /(^|\/)[^/]*\.config\.(mjs|js|cjs)$/.test(p)) {
+        entry.config.push({ path: p, status: file.status, lines });
+        continue;
+      }
+      if (itemRel && p.startsWith(`${itemRel}/`) && /(^|\/)(?:test-cases|testcase)\.md$/.test(p)) continue; // 用例文档：登记变化随用例口径，不单列
+      if (f_isTestPath(p)) {
+        if (f_JS_RE.test(p)) {
+          const change = f_caseChanges(before, after);
+          entry.tests.push({ path: p, status: file.status, added: change.added, removed: change.removed, modified: change.modified, unchanged: change.unchanged, harness: change.harness, unknown: change.unknown, lines });
+        } else {
+          entry.tests.push({ path: p, status: file.status, added: [], removed: [], lines });
+        }
+        continue;
+      }
+      if (f_isItemDoc(p)) {
+        entry.docs.push({ path: p, status: file.status, lines });
+        continue;
+      }
+      if (itemRel && p.startsWith(`${itemRel}/`)) continue; // 条目目录其余文件（看板数据）
+      if (f_isProduction(p)) {
+        const beforeExports = f_publicExports(before);
+        const afterExports = f_publicExports(after);
+        const added = [...afterExports.keys()].filter((n) => !beforeExports.has(n));
+        const changedAll = [...afterExports.keys()].filter((n) => beforeExports.has(n) && beforeExports.get(n) !== afterExports.get(n));
+        const removedAll = [...beforeExports.keys()].filter((n) => !afterExports.has(n));
+        // 修改/删除接口仅列举 package.json 入口文件中的变更（该笔提交时点的清单）；新增接口
+        // 覆盖全部生产代码；external 按该笔时点的入口集合判定 ⚠ 标注
+        const inManifest = commitManifestEntries.has(p);
+        const changed = inManifest ? changedAll : [];
+        const removed = inManifest ? removedAll : [];
+        if (added.length || removed.length || changed.length) {
+          entry.api.push({ path: p, status: file.status, external: commitEntries.has(p), added, changed, removed, removedFile: !file.existsAfter && file.existedBefore && inManifest });
+          continue;
+        }
+      }
+      // 其它代码变更：不进检视区（概览文件计数仍计入）
+    }
+    return entry;
+  });
+
+  const payload = f_payloadOf({ itemId, commits: included.length, excluded, unreadable, timeline, groups, apiList, depDetails, entryFields, testsList, configDetails, baseline, testCases });
+  const text = f_reportText({ included, unreadable, excluded, groups, payload,
     mergedFiles: deps.commits ? [...byPath.keys()] : null });
   const reportPath = path.join(itemDir, f_REPORT_NAME);
   if (itemDir) fs.writeFileSync(reportPath, text, 'utf8');
   const commitResult = (deps.commit || ((args) => i_commitCoverageReport({ projectRoot: root, itemId, itemDir, fileName: f_REPORT_NAME, desc: '开发代码变更报告' })))({ reportName: f_REPORT_NAME });
-  return { status: 'generated', reportFile: f_REPORT_NAME, commit: commitResult, commits: commits.length, excluded: excluded.length };
+  return { status: 'generated', reportFile: f_REPORT_NAME, commit: commitResult, commits: included.length, excluded, unreadable: unreadable.length };
 }
 
 // 私有：测试文件用例标题集合（关联提交口径的弹层计数用）——见 f_testCases。
@@ -685,18 +784,23 @@ function f_configLineChanges(oldText, newText) {
 
 // 私有：界面弹层数据（dev-changes-json 围栏，随 md 落盘）——前端测试报告第二块据此渲染
 // 聚合摘要行与「详情」弹提示框；结构与 md 各节一一对应。
-// configDetails：配置文件的行级变更（路径 → { added, removed, omitted }），供弹层显示变更内容。
-// 用户口径：其它代码变更与排除的分析/文档轮提交不出现在检视报告（摘要行、md 小节、payload
-// 均不产出；概览的「分析/文档轮 N 条不计入」与开发变更文件计数仍如实呈现）。
+// timeline（REQ-20261201-002）：逐笔检视清单（旧 → 新）——每笔提交 × 四类文件触达（config/
+// tests/api/docs，各带该笔相对父版本的差异），前端弹层按提交从旧到新组织；unreadable 为读取
+// 失败的提交清单（编号 + 主题），页面在摘要行下方如实标明。
+// configDetails：配置文件的行级变更（路径 → { added, removed, omitted }），供旧报告弹层显示。
+// 用户口径：其它代码变更与纯留痕排除提交不出现在检视报告（摘要行、md 小节、payload 均不产出；
+// 概览的纯留痕计数与开发变更文件计数仍如实呈现）。
 // baseline / testCases（BUG-20261124-001 / BUG-20261126-001）：测试用例变更的开发开始基线
 // 状态与用例口径数据（基线缺失时附短因与详述；用例总数按登记口径，含失效登记引用清单
 // invalidRefs）；基线可用时测试文件行附带按用例配对的 modified / unchanged 与用例外代码、
 // 可区分性标记。
-function f_payloadOf({ itemId, commits, excluded, groups, apiList, depDetails, entryFields, testsList = [], configDetails = new Map(), baseline = null, testCases = null }) {
+function f_payloadOf({ itemId, commits, excluded, unreadable = [], timeline = [], groups, apiList, depDetails, entryFields, testsList = [], configDetails = new Map(), baseline = null, testCases = null }) {
   return {
     itemId,
     commits,
-    excluded: excluded.length,
+    excluded,
+    unreadable,
+    timeline,
     config: groups.config.map((r) => ({ path: r.path, status: r.status, ...(configDetails.get(r.path) || { added: [], removed: [], addedOmitted: 0, removedOmitted: 0 }) })),
     deps: {
       files: groups.deps.map((r) => r.path),
@@ -714,6 +818,7 @@ function f_payloadOf({ itemId, commits, excluded, groups, apiList, depDetails, e
       };
     }),
     api: apiList.map((x) => ({ path: x.path, status: x.status, external: x.external === true, added: x.added, changed: x.changed, removed: x.removed, removedFile: x.removedFile === true })),
+    docs: groups.docs.map((r) => ({ path: r.path, status: r.status })),
     entryFields,
     ...(baseline ? { testBaseline: baseline.state === 'ok' ? { state: 'ok' } : { state: 'missing', reason: baseline.reason, detail: baseline.detail }, testCases } : {}),
   };
@@ -734,30 +839,51 @@ function f_caseChangeText(detail) {
   return parts.join('；');
 }
 
+// 私有：逐笔块的行级差异 md 行（+ 新增 / − 删除，含省略提示）——按提交展示该笔的实际变更行，
+// 便于评审从报告文字直接追溯每笔对规格、用例与配置的具体修改（REQ-20261201-002）。
+function f_mdDiffLines(lines, indent) {
+  const out = [];
+  for (const t of lines.added) out.push(`${indent}- + ${t}`);
+  for (const t of lines.removed) out.push(`${indent}- − ${t}`);
+  if (lines.addedOmitted) out.push(`${indent}- …（新增另有 ${lines.addedOmitted} 行省略）`);
+  if (lines.removedOmitted) out.push(`${indent}- …（移除另有 ${lines.removedOmitted} 行省略）`);
+  return out;
+}
+
 // 私有：报告 Markdown（确定性输出，无时间戳——重复生成内容一致走提交跳过路径）。
-// 文件行只列路径（REQ-20261031-001 用户口径：聚合显示变更内容，不带状态与提交短号）；
-// 测试用例变更额外显示用例标题净增减（新增/移除的用例名）；末尾附 dev-changes-json 围栏
+// REQ-20261201-002：四个检视区（配置 / 测试用例 / 公开接口 / 需求说明文档）均按提交从旧到新
+// 逐笔组织——每笔先给「提交短号 主题」，再缩进列出该笔的文件与实际差异行（每笔与父版本比较）；
+// 纯报告留痕提交整笔排除，无法读取的提交在概览标明编号。末尾附 dev-changes-json 围栏
 //（界面弹层数据源，前端解析渲染，人类读者可忽略）。
-function f_reportText({ commits, excluded, groups, apiList, depDetails, entryFields, testsList = [], payload, mergedFiles }) {
+function f_reportText({ included, unreadable, excluded, groups, payload, mergedFiles }) {
   const lines = [];
+  const timeline = payload.timeline || [];
+  const f_plusMinus = (l) => `+${l.added.length + l.addedOmitted} −${l.removed.length + l.removedOmitted}`;
   lines.push('## 概览');
   lines.push('');
-  lines.push(`- 关联提交：${commits + excluded.length} 条（其中分析/文档轮 ${excluded.length} 条不计入本报告）`);
-  lines.push(`- 开发变更文件：${groups.config.length + groups.deps.length + groups.tests.length + groups.api.length + groups.other.length} 个`);
+  lines.push(`- 关联提交：${included.length + excluded + unreadable.length} 条（其中纯报告留痕 ${excluded} 条不计入本报告）`);
+  for (const u of unreadable) lines.push(`- 无法读取的提交：${u.short} ${u.subject}（这一笔的变更内容缺失，其余提交正常检视）`);
+  lines.push(`- 开发变更文件：${groups.config.length + groups.deps.length + groups.tests.length + groups.api.length + groups.docs.length + groups.other.length} 个`);
   lines.push('');
   // 配置变更小节并入依赖明细（用户口径：依赖变更合并到配置变更，package.json 也是配置文件）
   lines.push('## 配置变更');
   lines.push('');
-  for (const r of groups.config) {
-    const changes = payload.config.find((c) => c.path === r.path);
-    const counts = changes ? `（+${changes.added.length + changes.addedOmitted} −${changes.removed.length + changes.removedOmitted}）` : '';
-    lines.push(`- \`${r.path}\`${counts}`);
+  let configShown = false;
+  for (const entry of timeline) {
+    const parts = [];
+    for (const c of entry.config) {
+      if (c.deps) {
+        for (const d of c.deps.added) parts.push(`  - package.json 新增依赖：${d.name}@${d.version}（${d.section}）`);
+        for (const d of c.deps.changed) parts.push(`  - package.json 依赖：${d.name}@${d.from} → ${d.to}（${d.section}）`);
+        for (const d of c.deps.removed) parts.push(`  - package.json 移除依赖：${d.name}@${d.version}（${d.section}）`);
+        continue;
+      }
+      parts.push(`  - \`${c.path}\`（${f_plusMinus(c.lines)}）`);
+      parts.push(...f_mdDiffLines(c.lines, '    '));
+    }
+    if (parts.length) { lines.push(`- ${entry.short} ${entry.subject}`, ...parts); configShown = true; }
   }
-  if (depDetails.length) for (const d of depDetails) {
-    if (d.action === '变更') lines.push(`- package.json 依赖：${d.name}@${d.from} → ${d.to}（${d.section}）`);
-    else lines.push(`- package.json ${d.action}依赖：${d.name}@${d.version}（${d.section}）`);
-  }
-  if (!groups.config.length && !depDetails.length) lines.push('- 本轮无');
+  if (!configShown) lines.push('- 本轮无');
   lines.push('');
   lines.push('## 测试用例变更');
   lines.push('');
@@ -767,13 +893,13 @@ function f_reportText({ commits, excluded, groups, apiList, depDetails, entryFie
   if (base) {
     lines.push(base.state === 'ok'
       ? '- 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更'
-      : `- 统计口径：无法准确区分 AI 开发后变更——${base.reason}。${base.detail}下列文件数与用例标题按 Git 提交统计，不等于开发新增`);
+      : `- 统计口径：无法准确区分 AI 开发后变更——${base.reason}。${base.detail}下列差异按 Git 提交逐笔展示，不等于开发新增`);
   }
   const cases = payload.testCases;
   if (cases && cases.total != null) {
     lines.push(base.state === 'ok'
       ? `- 用例总数：${cases.total}（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 ${cases.added} · 修改 ${cases.modified} · 删除 ${cases.removed}${cases.unknownFiles ? ` · 另有 ${cases.unknownFiles} 个文件无法按用例区分，未计入` : ''}`
-      : `- 用例总数：${cases.total}（test-cases.md 登记引用解析到的现存用例；下列文件数为 Git 提交口径，不等于开发新增）`);
+      : `- 用例总数：${cases.total}（test-cases.md 登记引用解析到的现存用例；下列差异为 Git 提交逐笔口径，不等于开发新增）`);
   } else if (cases) {
     // BUG-20261126-001（EXPECT-02）：范围无法确定时如实说明——不拿其他口径的数字凑数
     lines.push('- 用例总数：无法统计——test-cases.md（或 testcase.md）无登记引用（code-ref-js），无法确定本条目登记用例');
@@ -782,35 +908,48 @@ function f_reportText({ commits, excluded, groups, apiList, depDetails, entryFie
   for (const ref of cases?.invalidRefs || []) {
     lines.push(`- 无法解析的登记引用：\`${ref.path}\` 的 ${ref.method}（${ref.error}），不计入用例总数`);
   }
-  for (const t of groups.tests) {
-    const detail = testsList.find((x) => x.path === t.path);
-    if (base && base.state === 'ok') {
-      lines.push(`- \`${t.path}\`（${{ A: '新增文件', M: '修改文件', D: '删除文件' }[t.status] || '变更文件'}）：${f_caseChangeText(detail)}`);
-      continue;
+  let testsShown = false;
+  for (const entry of timeline) {
+    const parts = [];
+    for (const t of entry.tests) {
+      const detail = { unknown: t.unknown === true, added: t.added || [], modified: t.modified || [], removed: t.removed || [], unchanged: t.unchanged || [], harness: t.harness === true, lines: t.lines };
+      parts.push(`  - \`${t.path}\`（${f_STATUS_LABELS[t.status] || '变更文件'}）：${f_caseChangeText(detail)}`);
+      parts.push(...f_mdDiffLines(t.lines, '    '));
     }
-    if (detail && (detail.added.length || detail.removed.length)) {
-      const parts = [];
-      if (detail.added.length) parts.push(`新增用例「${detail.added.join('」「')}」`);
-      if (detail.removed.length) parts.push(`移除用例「${detail.removed.join('」「')}」`);
-      lines.push(`- \`${t.path}\`：${parts.join('；')}`);
-    } else {
-      lines.push(`- \`${t.path}\``);
-    }
+    if (parts.length) { lines.push(`- ${entry.short} ${entry.subject}`, ...parts); testsShown = true; }
   }
-  if (!groups.tests.length) lines.push('- 本轮无');
+  if (!testsShown) lines.push('- 本轮无');
   lines.push('');
   lines.push('## 公开接口变更');
   lines.push('');
-  if (entryFields.length) for (const e of entryFields) lines.push(`- package.json 入口字段 ${e.key} 变更 · ${e.short}`);
-  if (!apiList.length && !entryFields.length) lines.push('- 本轮无');
-  for (const detail of apiList) {
+  let apiShown = false;
+  for (const entry of timeline) {
     const parts = [];
-    if (detail.removedFile) parts.push('文件删除，接口面整体移除');
-    if (detail.added.length) parts.push(`新增接口 ${detail.added.join('、')}`);
-    if (detail.changed.length) parts.push(`修改接口 ${detail.changed.join('、')}`);
-    if (detail.removed.length) parts.push(`删除接口 ${detail.removed.join('、')}`);
-    lines.push(`- \`${detail.path}\`：${parts.join('；')} · ${detail.commits.join('、')}${f_apiWarnSuffix(detail)}`);
+    for (const key of entry.entryFields) parts.push(`  - package.json 入口字段 ${key} 变更 · ${entry.short}`);
+    for (const detail of entry.api) {
+      const bits = [];
+      if (detail.removedFile) bits.push('文件删除，接口面整体移除');
+      if (detail.added.length) bits.push(`新增接口 ${detail.added.join('、')}`);
+      if (detail.changed.length) bits.push(`修改接口 ${detail.changed.join('、')}`);
+      if (detail.removed.length) bits.push(`删除接口 ${detail.removed.join('、')}`);
+      parts.push(`  - \`${detail.path}\`：${bits.join('；')} · ${entry.short}${f_apiWarnSuffix(detail)}`);
+    }
+    if (parts.length) { lines.push(`- ${entry.short} ${entry.subject}`, ...parts); apiShown = true; }
   }
+  if (!apiShown) lines.push('- 本轮无');
+  lines.push('');
+  lines.push('## 需求说明文档变更');
+  lines.push('');
+  let docsShown = false;
+  for (const entry of timeline) {
+    const parts = [];
+    for (const d of entry.docs) {
+      parts.push(`  - \`${d.path}\`（${f_STATUS_LABELS[d.status] || '变更文件'}）：行 ${f_plusMinus(d.lines)}`);
+      parts.push(...f_mdDiffLines(d.lines, '    '));
+    }
+    if (parts.length) { lines.push(`- ${entry.short} ${entry.subject}`, ...parts); docsShown = true; }
+  }
+  if (!docsShown) lines.push('- 本轮无');
   if (mergedFiles?.length) {
     lines.push('', '## 本次合回的文件', '');
     for (const file of mergedFiles) lines.push(`- \`${file}\``);

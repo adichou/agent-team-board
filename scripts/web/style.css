@@ -2262,6 +2262,23 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
 .commit-hash.copied { color: var(--ok-text); }
 .commit-status-cell { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .commit-status-cell-wide { grid-column: 1 / -1; }
+/* REQ-20261130-005：详情提交状态收起开关——外观对齐 meta-grid 字段标签（灰、小号），
+   按钮语义保证鼠标与键盘可达；hover 下划线与 .link 同口径，focus 有可见描边 */
+.commit-status-toggle {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  margin-bottom: 2px;
+  cursor: pointer;
+  text-align: left;
+}
+.commit-status-toggle:hover { text-decoration: underline; color: var(--text); }
+.commit-status-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
 
 /* 批次/任务终止态徽标 */
 .chip.batch-st.s-aborted { background: rgba(107, 114, 128, 0.16); color: #6b7280; }

@@ -1,5 +1,5 @@
 // REQ-20261031-001 测试报告：基本信息「代码检视」按钮一键生成两块报告并切到「测试报告」页签。
-// 第一块关键代码变更（关联提交三类呈现：配置/测试用例/公开接口，其它与排除不出现在检视
+// 第一块关键代码变更（关联提交四类呈现：配置/测试用例/需求说明/公开接口，其它与排除不出现在检视
 // 报告）；第二块测试用例覆盖率（先统计、后未覆盖行清单，真实生成管线）。命令经 litenvi 钩子
 // 预置输出，数据与 git 均在内存卷。
 import assert from 'node:assert/strict';
@@ -49,7 +49,7 @@ async function f_openReqBoard(t, provided) {
  * 修改导出 base/default）；测试用例详情弹层按新增/修改/删除三组拆分（新文件归新增组、
  * 存量文件归修改组、删除文件仅列路径）；公开接口详情弹层按导出（函数/变量，含 default）
  * 粒度三组拆分，入口之外模块导出与 t_ 均行内 ⚠ 并顶部汇总提示；
- * 其它与排除部分不出现在检视报告（概览仍计排除数）；dev-changes.md 落条目目录并留痕提交（pathspec 仅该文件）。
+ * 分析轮条目 README 在需求说明分类可见；dev-changes.md 落条目目录并留痕提交（pathspec 仅该文件）。
  * 单号：REQ-20261031-001。 */
 test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async function testItemReportGeneration(t) {
   // 输入：JS 项目 + test-cases.md 引用 demo 用例；条目为待测试（开发中 + Agent 已上报）；种子含配置、清单与生产模块
@@ -89,7 +89,7 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async funct
   assert.equal(addResult.status, 0, `开发变更暂存应成功：${addResult.stderr || addResult.stdout} · 状态：${statusProbe.stdout}`);
   const commitResult = f.environment.git.i_run(['commit', '-m', `feat: 开发变更样本 ${a.id}`]);
   assert.equal(commitResult.status, 0, `开发提交应成功：${commitResult.stderr || commitResult.stdout} · 状态：${statusProbe.stdout}`);
-  // 分析轮 doc 提交（主题含单号，仅条目目录文档）：计入概览排除数、不出现在检视分类
+  // 分析轮 doc 提交（主题含单号，仅条目目录文档）：应出现在需求说明分类
   f.environment.fs.writeTextFile(`${f_itemDirectory(a)}/README.md`, '# 条目（分析轮补充）\n');
   f.environment.git.i_run(['add', `agent-team-board/data/requirements/${a.id}/README.md`]);
   assert.equal(f.environment.git.i_run(['commit', '-m', `doc: 分析轮补充 ${a.id}`]).status, 0, '分析轮提交应成功');
@@ -158,7 +158,8 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async funct
   const devChangesText = f.environment.fs.readTextFile(`${f_itemDirectory(a)}/dev-changes.md`);
   assert.match(devChangesText, /```dev-changes-json\n\{/, 'md 末尾应附界面弹层数据围栏');
   const changes = f.page.locator('#docView [data-report-block="changes"] .report-list');
-  await expect(changes.locator('.report-row'), '三行分类摘要（其它与排除部分不出现在检视报告）').toHaveCount(3);
+  await changes.waitFor();
+  assert.equal(await changes.locator('.report-row').count(), 4, '报告应摘要显示配置、测试、公开接口与需求说明四类');
   // 摘要行统计口径统一（用户口径）：配置/测试用例变更按文件净状态 新增·修改·删除 计数
   await expect(changes, '配置行应为状态计数（gitignore+eslint+package.json 均修改）').toContainText('配置变更 · 新增 0 · 修改 3 · 删除 0');
   await expect(changes, '测试用例行应为状态计数（extra 新增 / demo、muted 修改 / gone 删除）').toContainText('测试用例变更 · 新增 1 · 修改 2 · 删除 1');
@@ -275,12 +276,15 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async funct
   assert.doesNotMatch(devChangesText, /i_pointHelper/, 'i_ 包内协作导出不属公开接口（随文件归其它代码变更，不单列）');
   assert.match(devChangesText, /## 界面数据[\s\S]*```dev-changes-json/, 'md 末尾应附界面弹层数据围栏');
 
-  // 预期 4：其它代码变更与排除的分析/文档轮提交不出现在检视报告（用户口径）——无摘要行、
-  // 无弹层入口；概览行仍如实计排除提交数；基线 chore（不含单号）不入关联提交
+  // 预期 4：分析轮规格差异可见，其他代码和无条目编号的基线不进入分类。
   const reportText = f.environment.fs.readTextFile(`${f_itemDirectory(a)}/dev-changes.md`);
   assert.doesNotMatch(reportText, /## 其它代码变更|## 排除的分析/, '检视报告 md 不设其它/排除小节');
   assert.doesNotMatch(JSON.stringify(devChangesText), /"other":\[|"excludedCommits":\[?/, 'payload 不携带 other/excludedCommits');
-  assert.match(reportText, /关联提交：[0-9]+ 条（其中分析\/文档轮 1 条不计入本报告）/, '概览应如实计排除提交数');
+  const analysisCommit = f.environment.git.i_log().find(commit => commit.subject === `doc: 分析轮补充 ${a.id}`);
+  assert.ok(reportText.includes(analysisCommit.hash.slice(0, 7)), '落盘报告应标明分析轮 README 的提交编号');
+  await changes.locator('.report-row').filter({ hasText: '需求说明文档变更' }).getByRole('button', { name: '详情' }).click();
+  await expect(f.page.getByRole('dialog'), '需求说明详情应展示分析轮的提交主题').toContainText('分析轮补充');
+  await f.page.getByRole('dialog').getByRole('button', { name: '关闭' }).click();
   assert.doesNotMatch(reportText, /不含单号/, '不含单号的提交不应入报告');
   assert.match(reportText, /## 配置变更[\s\S]*eslint\.config\.mjs/, '配置变更应归档 eslint.config.mjs');
   assert.match(reportText, /## 配置变更[\s\S]*package\.json 新增依赖：demo-lib@\^1\.0\.0/, '依赖明细应并入配置变更小节归档（带版本）');
