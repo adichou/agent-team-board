@@ -66,6 +66,8 @@ const EN = {
   "配置变更": "Config changes",
   "测试用例变更": "Test case changes",
   "公开接口变更": "Public interface changes",
+  // REQ-20261201-002 代码检视按提交逐笔：第四分类需求说明文档变更（条目 README 等规格文档）
+  "需求说明文档变更": "Requirement doc changes",
   "详情": "Details",
   "变更明细": "Change details",
   "个文件": " file(s)",
@@ -1999,6 +2001,10 @@ const EN_DYNAMIC = {
   // BUG-20261124-001 代码检视：测试用例变更行的文件数（注明按文件）、用例总数、AI 开发后变更
   // 计数，详情弹层的用例四项计数、修改 / 未改用例明细与分段说明（数字 / 路径 / 标题为插值）
   '· 新增 ◇ · 修改 ◇ · 删除 ◇（按文件）': '· $1 added · $2 modified · $3 deleted (files)',
+  // REQ-20261201-002 代码检视按提交逐笔：需求说明文档变更分类的空态计数、无法读取提交的
+  // 标注行（提交号与主题为插值）
+  '· 无变更': '· no changes',
+  '无法读取 ◇ ◇：这一笔的变更内容缺失，其余提交仍可检视。': "Unable to read $1 $2: this commit's changes are missing; other commits remain reviewable.",
   '· 用例总数 ◇': '· Total cases: $1',
   '· AI 开发后变更：新增 ◇ · 修改 ◇ · 删除 ◇': '· AI development changes: $1 added · $2 modified · $3 removed',
   '· 另有 ◇ 个文件无法按用例区分': '· $1 more file(s) cannot be broken down by case',

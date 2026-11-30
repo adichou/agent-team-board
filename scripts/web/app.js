@@ -6300,12 +6300,136 @@ async function f_loadDevChangesPane(host, restoreScroll = 0) {
     // 测试用例行的文件计数注明按文件计（BUG-20261124-001：文件数与用例数是两个口径）；
     // extraHtml 追加用例总数与 AI 开发后变更（或无法准确区分的说明），notices 供详情弹层顶部说明
     const testsByBaseline = payload.testBaseline?.state === 'ok';
+    // REQ-20261201-002 逐笔检视：新报告带 timeline（每笔提交 × 四类文件触达，旧 → 新）——弹层
+    // 左栏仍按状态分组，组内条目按提交从旧到新排列，次文本附该笔提交编号与主题；右栏为该笔
+    // 提交相对其父版本的差异。旧报告（无 timeline）沿用聚合弹层；开发开始基线可用的测试弹层
+    // 沿用「相对 AI 开发开始」的聚合分框（BUG-20261124-001 确认口径）。
+    const timeline = Array.isArray(payload.timeline) ? payload.timeline : null;
+    const f_touches = (cat) => timeline.flatMap((c) => (c[cat] || []).map((f) => ({ ...f, commitShort: c.short, commitSubject: c.subject })));
+    const f_commitNote = (t) => `<span class="muted"> · ${f_esc(t.commitShort)} ${f_esc(t.commitSubject)}</span>`;
+    const f_configTimelineItems = () => f_touches('config').map((c) => {
+      if (c.deps) {
+        const base = f_depsItem(c.deps);
+        return base ? { ...base, commitShort: c.commitShort, commitSubject: c.commitSubject, subHtml: `${base.subHtml}${f_commitNote(c)}` } : null;
+      }
+      const plus = c.lines.added.length + c.lines.addedOmitted;
+      const minus = c.lines.removed.length + c.lines.removedOmitted;
+      const rowsOut = c.lines.hunks ? f_hunkRows(c.lines.hunks, c.lines) : [
+        ...c.lines.added.map((l) => ({ kind: 'add', text: l })),
+        ...c.lines.removed.map((l) => ({ kind: 'del', text: l })),
+        ...(c.lines.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${c.lines.addedOmitted} 行省略）` }] : []),
+        ...(c.lines.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${c.lines.removedOmitted} 行省略）` }] : []),
+      ];
+      return {
+        label: c.path,
+        status: c.status,
+        commitShort: c.commitShort,
+        commitSubject: c.commitSubject,
+        subHtml: `（<span class="case-tips-cadd">+${plus}</span> <span class="case-tips-cdel">−${minus}</span>）${f_commitNote(c)}`,
+        rows: rowsOut,
+        copyTitle: `【配置变更】${c.path} · ${c.commitShort} （+${plus} −${minus}）`,
+        copyLines: rowsOut.map(f_copyLineOf),
+      };
+    }).filter(Boolean);
+    const f_testsTimelineItems = () => f_touches('tests').map((t) => {
+      const lineCounts = t.lines
+        ? ` · 行 <span class="case-tips-cadd">+${t.lines.added.length + t.lines.addedOmitted}</span> <span class="case-tips-cdel">−${t.lines.removed.length + t.lines.removedOmitted}</span>`
+        : '';
+      const modified = t.modified || [];
+      const caseCounts = `用例 +${t.added.length} −${t.removed.length}${modified.length ? ` · 修改 ${modified.length}` : ''}`;
+      const counts = `（<span class="case-tips-count mid">${caseCounts}</span>${lineCounts}）`;
+      const rowsOut = t.lines
+        ? (t.lines.hunks ? f_hunkRows(t.lines.hunks, t.lines) : [
+          ...t.lines.added.map((l) => ({ kind: 'add', text: l })),
+          ...t.lines.removed.map((l) => ({ kind: 'del', text: l })),
+          ...(t.lines.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${t.lines.addedOmitted} 行省略）` }] : []),
+          ...(t.lines.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${t.lines.removedOmitted} 行省略）` }] : []),
+        ])
+        : [];
+      const note = t.unknown ? ' 无法按用例区分' : (t.added.length || t.removed.length || modified.length ? '' : ' 标题无变化·实现有变更');
+      return {
+        label: t.path,
+        status: t.status,
+        commitShort: t.commitShort,
+        commitSubject: t.commitSubject,
+        subHtml: `${counts}${note ? `<span class="muted">${note}</span>` : ''}${f_commitNote(t)}`,
+        rows: rowsOut,
+        emptyNote: '（无行级变更）',
+        copyTitle: `【测试用例变更】${t.path} · ${t.commitShort}（${caseCounts}${t.lines ? ` · 行 +${t.lines.added.length + t.lines.addedOmitted} −${t.lines.removed.length + t.lines.removedOmitted}` : ''}）`,
+        copyLines: rowsOut.map(f_copyLineOf),
+      };
+    });
+    const f_apiTimelineItems = () => f_touches('api').map((x) => {
+      const added = x.added || [], changed = x.changed || [], removed = x.external === false ? [] : x.removed;
+      const rowsOut = [
+        ...added.map((n) => ({ kind: 'add', text: n, flag: x.external === false ? '非外部接口定义' : '' })),
+        ...changed.map((n) => ({ kind: 'note', text: n, flag: x.external !== false ? '外部接口变更' : '' })),
+        ...removed.map((n) => ({ kind: 'del', text: n, flag: '外部接口变更' })),
+      ];
+      return {
+        label: x.path,
+        status: x.status,
+        commitShort: x.commitShort,
+        commitSubject: x.commitSubject,
+        subHtml: `（<span class="case-tips-cadd">新增 ${added.length}</span> · <span class="case-tips-count mid">修改 ${changed.length}</span> · <span class="case-tips-cdel">删除 ${removed.length}</span>）${f_commitNote(x)}`,
+        rows: rowsOut,
+        emptyNote: '（无接口变更明细）',
+        copyTitle: `【公开接口变更】${x.path}（新增 ${added.length} · 修改 ${changed.length} · 删除 ${removed.length}）`,
+        copyLines: rowsOut.map((r) => `${r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : '±'} ${r.text}${r.flag ? ` ⚠ ${r.flag}` : ''}`),
+      };
+    });
+    const f_docsTimelineItems = () => f_touches('docs').map((d) => {
+      const plus = d.lines.added.length + d.lines.addedOmitted;
+      const minus = d.lines.removed.length + d.lines.removedOmitted;
+      const rowsOut = d.lines.hunks ? f_hunkRows(d.lines.hunks, d.lines) : [
+        ...d.lines.added.map((l) => ({ kind: 'add', text: l })),
+        ...d.lines.removed.map((l) => ({ kind: 'del', text: l })),
+        ...(d.lines.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${d.lines.addedOmitted} 行省略）` }] : []),
+        ...(d.lines.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${d.lines.removedOmitted} 行省略）` }] : []),
+      ];
+      return {
+        label: d.path,
+        status: d.status,
+        commitShort: d.commitShort,
+        commitSubject: d.commitSubject,
+        subHtml: `（<span class="case-tips-cadd">+${plus}</span> <span class="case-tips-cdel">−${minus}</span>）${f_commitNote(d)}`,
+        rows: rowsOut,
+        emptyNote: '（无行级变更）',
+        copyTitle: `【需求说明文档变更】${d.path} · ${d.commitShort} （+${plus} −${minus}）`,
+        copyLines: rowsOut.map(f_copyLineOf),
+      };
+    });
+    const f_timelineSplit = (kind) => {
+      const items = kind === 'config' ? f_configTimelineItems() : kind === 'tests' ? f_testsTimelineItems() : kind === 'api' ? f_apiTimelineItems() : f_docsTimelineItems();
+      const groupCommits = {};
+      for (const key of ['A', 'M', 'D']) {
+        const commits = [];
+        for (const it of items) {
+          if ((it.status || 'M') !== key) continue;
+          const label = `${it.commitShort} ${it.commitSubject}`;
+          if (!commits.includes(label)) commits.push(label);
+        }
+        if (commits.length) groupCommits[key] = commits.join('、');
+      }
+      return {
+        titles: { A: '新增', M: '修改', D: '删除' },
+        collapsed: kind === 'tests' ? ['A'] : [], // 新增用例无需特意检视，默认折叠（同聚合口径）
+        items,
+        groupCommits,
+      };
+    };
+    const f_splitOf = (kind, legacy) => (!timeline || (kind === 'tests' && testsByBaseline) ? legacy : f_timelineSplit(kind));
     const rows = [
-      { ...f_cat('配置变更', f_statusSummary(configItems), []), split: f_configSplit(payload.config, payload.deps) },
-      { ...f_cat('测试用例变更', `${f_statusSummary(payload.tests)}（按文件）`, []), split: f_testsSplit(payload.tests, testsByBaseline), extraHtml: f_testsScopeHtml(payload), notices: f_testsNotices(payload) },
-      { ...f_cat('公开接口变更', `新增 ${f_apiCount(payload.api, 'added')} · 修改 ${f_apiCount(payload.api, 'changed')} · 删除 ${f_apiDelCount(payload.api)}`, [], null, f_apiNotice(payload.api)), split: f_apiSplit(payload.api) },
+      { ...f_cat('配置变更', f_statusSummary(configItems), []), split: f_splitOf('config', f_configSplit(payload.config, payload.deps)) },
+      { ...f_cat('测试用例变更', `${f_statusSummary(payload.tests)}（按文件）`, []), split: f_splitOf('tests', f_testsSplit(payload.tests, testsByBaseline)), extraHtml: f_testsScopeHtml(payload), notices: f_testsNotices(payload) },
+      { ...f_cat('公开接口变更', `新增 ${f_apiCount(payload.api, 'added')} · 修改 ${f_apiCount(payload.api, 'changed')} · 删除 ${f_apiDelCount(payload.api)}`, [], null, f_apiNotice(payload.api)), split: f_splitOf('api', f_apiSplit(payload.api)) },
+      // 需求说明文档变更（REQ-20261201-002 第四分类）：条目 README 等规格文档的逐笔变更；
+      // 旧报告无 docs 数据不补空行
+      ...(!timeline ? [] : [{ ...f_cat('需求说明文档变更', payload.docs?.length ? f_statusSummary(payload.docs) : '无变更', []), split: f_splitOf('docs', null) }]),
     ];
-    host.innerHTML = `<div class="report-list">${rows.map((r, i) => `<div class="report-row"><span>${f_esc(r.label)} <span class="muted">· ${f_esc(r.count)}</span>${r.extraHtml || ''}</span>${(r.lines.length || (r.groups && r.groups.some((g) => g.lines.length)) || (r.split && r.split.items.length)) ? `<button type="button" class="btn small" data-report-tips="${i}">详情</button>` : ''}</div>`).join('')}</div>`;
+    // 无法读取的提交（REQ-20261201-002 SPEC-06）：摘要行下方如实标明编号与主题，其余提交仍可检视
+    const unreadableHtml = (payload.unreadable || []).map((u) => `<p class="muted" data-report-unreadable>无法读取 ${f_esc(u.short)} ${f_esc(u.subject)}：这一笔的变更内容缺失，其余提交仍可检视。</p>`).join('');
+    host.innerHTML = `<div class="report-list">${rows.map((r, i) => `<div class="report-row"><span>${f_esc(r.label)} <span class="muted">· ${f_esc(r.count)}</span>${r.extraHtml || ''}</span>${(r.lines.length || (r.groups && r.groups.some((g) => g.lines.length)) || (r.split && r.split.items.length)) ? `<button type="button" class="btn small" data-report-tips="${i}">详情</button>` : ''}</div>`).join('')}</div>${unreadableHtml}`;
     for (const [i, row] of rows.entries()) {
       host.querySelector(`[data-report-tips="${i}"]`)?.addEventListener('click', () => f_openDevChangesTips(row));
     }
@@ -6344,12 +6468,15 @@ function f_openDevChangesTips(row) {
     // 左栏：按状态三组的统计清单（可点选按钮；组名随分类：配置 新增/修改/删除、依赖 新增/变更/
     // 移除）；collapsed 声明的组渲染为默认折叠的 details（用户口径：新增用例无需特意检视，
     // 修改/删除保持展开），右栏：详情宿主
-    const { titles, items, collapsed = [] } = row.split;
+    const { titles, items, collapsed = [], groupCommits = null } = row.split;
     const leftParts = [];
     for (const key of ['A', 'M', 'D']) {
       const title = titles[key];
       const groupIdx = items.map((it, i) => [it, i]).filter(([it]) => (it.status || 'M') === key);
-      const header = `${title}<span class="case-tips-count ${f_groupTone(title)}">（${groupIdx.length}）</span>`;
+      // 逐笔检视（REQ-20261201-002）：组头附该组涉及的提交编号与主题（旧 → 新）——折叠组的
+      // summary 仍可见，保证从旧到新的提交顺序在弹层文字里可追溯
+      const commitsNote = groupCommits?.[key] ? `<span class="muted"> · ${f_esc(groupCommits[key])}</span>` : '';
+      const header = `${title}<span class="case-tips-count ${f_groupTone(title)}">（${groupIdx.length}）</span>${commitsNote}`;
       const buttons = groupIdx.length
         ? groupIdx.map(([it, i]) => `<button type="button" class="case-tips-file" data-split-file="${i}">${f_esc(it.label)}<span class="muted"> ${it.subHtml || ''}</span></button>`).join('')
         : '<div class="muted case-tips-empty">（无）</div>';
