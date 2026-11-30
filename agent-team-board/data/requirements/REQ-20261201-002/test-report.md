@@ -57,8 +57,20 @@ ok 2 - SC-PER-COMMIT-02 无法读取一笔时保留其余记录
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-30T20:23:03.258Z · /Users/adichou/Documents/src/agent-team-board · a6595e34d9f75613eaf73f4229c2ed344e832f28 · `node --test --test-name-pattern ^(?:SC-ITEM-REPORT-01 一键生成测试报告两块并切页签)$ scripts/tests/ui/requirements/item-report.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-ITEM-REPORT-01 一键生成测试报告两块并切页签
+````
+
+- 2026-11-30T20:23:05.086Z · /Users/adichou/Documents/src/agent-team-board · a6595e34d9f75613eaf73f4229c2ed344e832f28 · `node --test --test-name-pattern ^(?:SC-PER-COMMIT-01 保留临时测试及分析与混合提交|SC-PER-COMMIT-02 无法读取一笔时保留其余记录)$ scripts/tests/ui/requirements/per-commit-req-20261201-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-PER-COMMIT-01 保留临时测试及分析与混合提交
+ok 2 - SC-PER-COMMIT-02 无法读取一笔时保留其余记录
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261201-002/1796070132367-28d33fa9`。
