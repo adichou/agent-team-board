@@ -12,6 +12,5 @@
     "bugs",
     "tdd",
     "workflow"
-  ],
-  "hooks": "./hooks/claude.json"
+  ]
 }
