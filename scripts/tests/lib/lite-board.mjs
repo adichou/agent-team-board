@@ -62,12 +62,15 @@ let f_gitBaseline = null;
 // after 交还原生实现：排在浏览器关闭与 lite-server 复位之后——此时已无在途连接与虚拟命令，内存卷
 // 也不再被读取；不交还则会整卷、虚拟命令与虚拟网络泄漏给同进程后续文件。卸载幂等，用例自行复位过也无妨。
 after(async () => {
-  await f_liteBrowser.close();
-  liteServer.t_unmock();
-  liteHttp.t_unmock();
-  liteChildProcess.t_unmock();
-  liteProcess.t_unmock();
-  liteFs.t_unmock();
+  try {
+    await f_liteBrowser.close();
+  } finally {
+    liteServer.t_unmock();
+    liteHttp.t_unmock();
+    liteChildProcess.t_unmock();
+    liteProcess.t_unmock();
+    liteFs.t_unmock();
+  }
 });
 const f_excludeRoots = () => [f_REAL_ROOT, path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-browser-timer.mjs')))]; // 系统源码与浏览器依赖走真实盘，业务数据留在内存卷。
 

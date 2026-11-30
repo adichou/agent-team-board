@@ -81,9 +81,11 @@ test('SC-PROJECT-16 Git工作流幂等与真实提交索引', async function tes
   for (let read = 0; read < 2; read++) {
     await f.page.locator('[data-view="status"]').first().click();
     await i_lane(f, 'done'); await i_openItem(f, a.id);
+    await f.page.locator('#drawer').getByText('提交状态', { exact: true }).click();
     await expect(f.page.locator('#drawer .commit-hash').first(), "SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('#drawer .commit-hash').first()").toHaveText(hash.slice(0, 5));
     await expect(f.page.locator('#drawer .commit-hash').first(), "SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('#drawer .commit-hash').first()").toHaveAttribute('data-copy-hash', hash);
     await i_openItem(f, b.id);
+    await f.page.locator('#drawer').getByText('提交状态', { exact: true }).click();
     await expect(f.page.locator('#drawer .commit-hash'), "SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('#drawer .commit-hash')").toHaveCount(0);
     await f.page.getByRole('button', { name: '设置', exact: true }).click();
     await i_switchSettingsPanel(f.page, 'Git 工作流');
@@ -107,7 +109,9 @@ test('SC-PROJECT-24 提交索引轮询联动与签名剪枝', async function tes
     env.fs.writeTextFile(`${i_PROJECT_ROOT}/.gitignore`, 'agent-team-board/runtime/\n'); env.fs.writeTextFile(`${i_PROJECT_ROOT}/source.js`, 'v1\n');
     await env.git.i_run(['add', '.']); await env.git.i_run(['commit', '-m', 'chore: 基线']);
   } }));
-  await i_lane(f, 'done'); await i_openItem(f, a.id); await expect(f.page.locator('#drawer .commit-hash'), "SC-PROJECT-24 提交索引轮询联动与签名剪枝：f.page.locator('#drawer .commit-hash')").toHaveCount(0);
+  await i_lane(f, 'done'); await i_openItem(f, a.id);
+  await f.page.locator('#drawer').getByText('提交状态', { exact: true }).click();
+  await expect(f.page.locator('#drawer .commit-hash'), "SC-PROJECT-24 提交索引轮询联动与签名剪枝：f.page.locator('#drawer .commit-hash')").toHaveCount(0);
   // 基线：外部提交之前，列表卡片显示「未提交」
   await expect(f.page.locator(`#reqList [data-id="${a.id}"] .commit-badge`), "SC-PROJECT-24 提交索引轮询联动与签名剪枝：外部提交前卡片应显示「未提交」").toHaveText('未提交');
   await f.page.clock.install(); await f.page.clock.pauseAt(new Date());
