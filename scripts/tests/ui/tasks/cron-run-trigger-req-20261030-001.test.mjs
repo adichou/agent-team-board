@@ -363,3 +363,114 @@ test('SC-TP-01 定时测试运行期间AI面板的提示', async function test_S
     await expect(f.page.getByRole('button', { name: '终止测试', exact: true }), '运行结束不残留终止入口').toHaveCount(0);
   }
 });
+
+// 私有：播种已完结条目留下的手工归因。
+function f_seedManualAttribution(fs) {
+  const itemId = 'REQ-20261001-001';
+  const runId = `manual-${itemId}`;
+  const dir = `${i_BOARD_ROOT}/runtime/dispatch/runs/${runId}`;
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(`${dir}/run.json`, JSON.stringify({ itemId, runId, executor: 'manual', batchId: null, phase: 'reserved' }));
+}
+
+/**
+ * 场景：仅有手工认领归因时，经定时任务公开接口创建任务并到点。
+ * 输入：【文件】已完结需求及 manual-REQ-20261001-001；【命令】npm 测试成功；【时钟】推进至 10:01。
+ * 预期：执行一次 npm test，无延后记录。
+ * 单号：BUG-20261130-002。
+ */
+test('SC-MANUAL-01 手工归因不阻塞定时任务', async function testManualAttributionAllowsCron(t) {
+  // 输入：已结束的条目留下 reserved 手工归因。
+  await f_mockClock(t);
+  const calls = [];
+  const f = await i_openBoard(t, i_boardData({
+    items: [i_item(1, { status: 'done' })],
+    seed: f_seedManualAttribution,
+    setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); },
+  }));
+  assert.equal(f_runs(f).length, 0, '到点前无定时运行');
+  const created = await f_createTask(f);
+  assert.ok([200, 201].includes(created.status), '公开接口应成功创建定时任务');
+  await liteTimer.t_advanceMs(61_000);
+
+  // 预期 1：到点启动且未新增延后。
+  assert.equal(f_runs(f).length, 1, '已结束条目的手工归因不应挡住定时任务');
+  assert.deepEqual(calls, [['test']], '到点应执行一次 npm test');
+  assert.deepEqual(f_readJson(f, f_RUNS_FILE).deferrals, [], '不应为手工归因新增延后记录');
+});
+
+/**
+ * 场景：服务接续已被延后的任务，在重试时间重新判断空闲。
+ * 输入：【文件】手工归因、原任务及历史延后记录；【接口】PUT 编辑任务名拉起到期检查（GET 只读不拉起）；
+ * 【时钟】推进到 10:01 重试。
+ * 预期：原任务如期启动，历史延后留痕保留，待重试标记清除。
+ * 单号：BUG-20261130-002。
+ */
+test('SC-MANUAL-02 已延后的任务自动恢复', async function testCronRetriesPastManualAttribution(t) {
+  // 输入：09:01 曾被手工归因误挡，10:01 重试。
+  await f_mockClock(t);
+  const calls = [];
+  const at = '2026-11-25T09:01:00.000Z';
+  const nextAttemptAt = '2026-11-25T10:01:00.000Z';
+  const reason = 'REQ-20261001-001 AI 开发运行在途（run manual-REQ-20261001-001）';
+  const history = { at, nextAttemptAt, reason, taskId: 'legacy', taskName: '恢复测试' };
+  const f = await i_openBoard(t, i_boardData({
+    items: [i_item(1, { status: 'done' })],
+    seed(fs) {
+      f_seedManualAttribution(fs);
+      fs.mkdirSync(`${i_BOARD_ROOT}/runtime/cron`, { recursive: true });
+      fs.writeFileSync(f_TASKS_FILE, JSON.stringify({ version: 1, tasks: [{
+        id: 'legacy', name: '恢复测试', cron: '1 9 * * *', enabled: true, createdAt: at,
+        pendingRetry: { at, reason, nextAttemptAt, count: 1 },
+      }] }));
+      fs.writeFileSync(f_RUNS_FILE, JSON.stringify({ version: 1, runs: [], deferrals: [history] }));
+    },
+    setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); },
+  }));
+  assert.equal(f_runs(f).length, 0, '重试时间前无运行记录');
+  // 经变更入口拉起到期检查循环：只改任务名，不动开关与待重试标记（GET 只读不拉起循环）。
+  const edited = await f.environment.http.request('PUT', `/api/cron-tasks/legacy?project=${encodeURIComponent(i_PROJECT_ROOT)}`, { name: '恢复测试' });
+  assert.equal(edited.status, 200, '编辑任务应成功并拉起到期检查');
+  await liteTimer.t_advanceMs(61_000);
+
+  // 预期 1：重试执行原任务并保留历史。
+  assert.equal(f_runs(f).length, 1, '历史延后任务应在重试时间启动');
+  assert.equal(f_runs(f)[0].taskId, 'legacy', '重试应运行原任务');
+  assert.deepEqual(f_readJson(f, f_RUNS_FILE).deferrals, [history], '历史延后记录应保留且无新增');
+  assert.equal(f_readJson(f, f_TASKS_FILE).tasks[0].pendingRetry ?? null, null, '启动后应清除待重试标记');
+  assert.deepEqual(calls, [['test']], '重试应执行一次 npm test');
+});
+
+/**
+ * 场景：手工归因与真实批次运行共存时，定时任务仍延后。
+ * 输入：【文件】手工归因及未回执的 run-real；【时钟】推进至 10:01。
+ * 预期：到点不启动，延后原因指向 run-real，下次 11:01 尝试。
+ * 单号：BUG-20261130-002。
+ */
+test('SC-MANUAL-03 真实运行仍触发延后', async function testCronPointsToRealDispatch(t) {
+  // 输入：同时存在两类运行记录。
+  await f_mockClock(t);
+  const calls = [];
+  const f = await i_openBoard(t, i_boardData({
+    seed(fs) {
+      f_seedManualAttribution(fs);
+      const dir = `${i_BOARD_ROOT}/runtime/dispatch/runs/run-real`;
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(`${dir}/run.json`, JSON.stringify({
+        itemId: 'REQ-20261001-002', runId: 'run-real', executor: 'codex', batchId: 'batch-real', phase: 'reserved',
+      }));
+    },
+    setup() { f_setupNpm({ stdout: f_TAP_OK, calls }); },
+  }));
+  const created = await f_createTask(f);
+  assert.ok([200, 201].includes(created.status), '公开接口应成功创建定时任务');
+  assert.equal(f_exists(f, f_RUNS_FILE), false, '触发前无延后账本');
+  await liteTimer.t_advanceMs(61_000);
+
+  // 预期 1：只为真实开发运行延后。
+  assert.equal(f_runs(f).length, 0, '真实开发未回执时定时任务应继续等待');
+  assert.deepEqual(calls, [], '延后期间不能执行 npm test');
+  const [deferral] = f_readJson(f, f_RUNS_FILE).deferrals;
+  assert.match(deferral.reason, /REQ-20261001-002.*run-real/, '延后原因应指向真实的批次开发运行');
+  assert.equal(Date.parse(deferral.nextAttemptAt), f_FIRST_DUE + 3_600_000, '下次应在一小时后尝试');
+});
