@@ -25,13 +25,12 @@ node --test scripts/tests/bin/commands/test-spec-skill-req-20261130-003.test.mjs
 
 5 例全部红灯，失败原因都是 `ERR_ASSERTION`（文档尚未迁移）：SC-01 缺 `skills/agent-team-board/atb-test-writing.md`；SC-02 主技能没有指向真源的链接；SC-03 `node.md` 没有指向真源的链接；SC-04 真源尚不存在；SC-05 真源尚不存在。这是预期红灯，不是环境问题。
 
-**lint 当前等待入口规则支持**：`npx eslint scripts/tests/bin/commands/test-spec-skill-req-20261130-003.test.mjs --max-warnings 0` 报 1 个错误（`atb/no-undeclared-entry-in-test`：bin 分区测试必须实际调用 `atb` 命令或钩子脚本）。本单没有相关的 `atb` 命令可调，入口识别范围见 README「已确认的实施条件」。除入口错误外没有其他 lint 诊断。入口问题解决后，本文件需重新 lint 到 0 错误 0 警告。
+**2026-12-01 续跑核验**：使用工作区现有本地链接依赖运行上述五例，均抵达预期断言并红灯。定向运行 `node node_modules/eslint/bin/eslint.js scripts/tests/bin/commands/test-spec-skill-req-20261130-003.test.mjs --max-warnings 0`，0 错误、0 警告。前次唯一诊断位于只读工作区的 SC-05；本轮为该例补充真实分发比对。
 
 ### 测试入口分区与 helper 链（项目启用 `atb/no-undeclared-entry-in-test`）
 
 - 本单测试文件放在 `scripts/tests/bin/commands/`，与同样核对分发产物的既有文件 `plugin-publish-req-20261126-001.test.mjs` 同目录。
-- 实际调用的 helper 链：用例 → `i_packAtbSnapshot`（`scripts/tests/lib/npm-atb-snapshot.mjs`）→ litenvi 模拟的 `npm pack --json`，产物只写内存卷 `/mock/atb-npm-output`；SC-01 至 SC-04 另经 `i_resetHookWorld`、`i_MOCK_PROJECT_ROOT`（`scripts/tests/lib/mock-agent.mjs`）复位测试世界。SC-05 直接用 `lite-fs` 只读真实仓库文件。
-- 没有调用 `package.json` 声明的 `atb` 命令——这就是上面 lint 报错的原因。
+- 实际调用的 helper 链：用例 → `i_packAtbSnapshot`（`scripts/tests/lib/npm-atb-snapshot.mjs`）→ litenvi 模拟的 `npm pack --json`，产物只写内存卷 `/mock/atb-npm-output`；SC-01 至 SC-04 另经 `i_resetHookWorld`、`i_MOCK_PROJECT_ROOT`（`scripts/tests/lib/mock-agent.mjs`）复位测试世界。SC-05 经同一打包入口取得分发产物，并用 `lite-fs` 只读真实工作区，确认唯一真源和包内正文一致。
 - 不涉及页面，没有 UI 首跳页面。
 
 **litenvi 装配**：文件与子进程走 `lite-fs`、`lite-child_process`、`lite-process` 门面，用例结束统一 `t_unmock` 复位；`litenvi-node` 复用项目已有依赖（npm 正式版 0.1.0），本单没有新增依赖，也没有发现 litenvi 能力缺口。
@@ -56,6 +55,8 @@ node --test scripts/tests/bin/commands/test-spec-skill-req-20261130-003.test.mjs
 - SPEC-02 里「适用范围说明」的文字是否清楚：链接是否有效由 SC-02 验证，文字是否恰当由人工核对。
 - 各宿主（ZCode、Codex、Trae）是否真的能在自己的界面里发现并打开这份规范：自动化测试只能证明文件在包里、链接能解析，宿主侧的实际发现需要人工在目标宿主抽查。
 - 根 `AGENTS.md` 与主 `SKILL.md` 的职责划分是否仍然清楚：人工核对。
+
+本轮装配修订：SC-05 增加对模拟 npm 包与工作区正文一致性的验证，以覆盖迁移后的实际分发结果。保留唯一真源与旧入口删除断言。
 
 SC-05 修订（`testOldPathsKeepNoSpecBody`）：根据续跑答复，两处旧路径均须删除。输入仍为真实工作区，预期改为对应父目录不含旧入口文件名，覆盖空文件和断开的软链接。
 

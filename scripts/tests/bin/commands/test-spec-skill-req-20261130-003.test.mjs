@@ -128,7 +128,7 @@ test('SC-04 测试规范与主技能的站内相对链接在包内全部有效',
 
 /**
  * 场景：SC-05 仓库旧路径不再保留测试规范正文。
- * 输入：【文件】真实仓库的 skills、.codex、.trae 目录。
+ * 输入：【文件】真实仓库的 skills、.codex、.trae 目录；【命令】模拟 npm pack。
  * 预期：规范正文标题只出现在 skills/agent-team-board/atb-test-writing.md；.codex 与 .trae 下的旧路径均已删除。
  * 单号：REQ-20261130-003。
  */
@@ -136,10 +136,15 @@ test('SC-05 仓库旧路径不再保留测试规范正文', function testOldPath
   // 输入：真实仓库文件（只读）。
   i_resetHookWorld();
   try {
-    // 预期 1：新位置有正文。
+    const { result, report, read } = i_packAtbSnapshot();
+    // 预期 1：新位置的正文原样进入分发包。
+    assert.equal(result.status, 0, `模拟 npm pack 应生成包快照：${result.stderr}`);
     const specPath = path.join(f_ROOT, f_SPEC);
     assert.equal(liteFs.existsSync(specPath), true, `仓库应有测试规范真源 ${f_SPEC}`);
     assert.ok(liteFs.readFileSync(specPath, 'utf8').includes(f_TITLE), `${f_SPEC} 应是标题为「ATB 测试用例编写规范」的规范正文`);
+
+    assert.ok(report.files.some(file => file.path === f_SPEC), `分发包应包含工作区真源 ${f_SPEC}`);
+    assert.equal(read(f_SPEC), liteFs.readFileSync(specPath, 'utf8'), `包内 ${f_SPEC} 内容应与工作区真源一致`);
 
     // 预期 2：skills 目录下带正文标题的文件只有真源这一份。
     const inSkills = liteFs.readdirSync(path.join(f_ROOT, 'skills'), { recursive: true })
