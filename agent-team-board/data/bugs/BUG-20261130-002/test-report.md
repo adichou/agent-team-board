@@ -33,8 +33,15 @@ ok 3 - SC-MANUAL-03 真实运行仍触发延后
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-30T06:06:43.377Z · /Users/adichou/Documents/src/agent-team-board · 1b3ddd3df342484065200b76f31605c7fd29bb5c · `node --test --test-name-pattern ^(?:SC-MANUAL-01 手工归因不阻塞定时任务|SC-MANUAL-02 已延后的任务自动恢复|SC-MANUAL-03 真实运行仍触发延后)$ scripts/tests/ui/tasks/cron-run-trigger-req-20261030-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-MANUAL-01 手工归因不阻塞定时任务
+ok 2 - SC-MANUAL-02 已延后的任务自动恢复
+ok 3 - SC-MANUAL-03 真实运行仍触发延后
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261130-002/1796018793983-9e0a405a`。
