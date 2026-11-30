@@ -309,6 +309,7 @@ function f_runView(run) {
     taskId: run.taskId,
     taskName: run.taskName || '',
     triggerAt: run.triggerAt ?? null,
+    trigger: run.trigger ?? '',
     startedAt: run.startedAt ?? null,
     finishedAt: run.finishedAt ?? null,
     status: run.status,
@@ -338,7 +339,7 @@ function i_cronTasksView(dataDir) {
   return {
     ok: true,
     running: running
-      ? { runId: running.id, taskId: running.taskId, taskName: running.taskName || '', startedAt: running.startedAt ?? null }
+      ? { runId: running.id, taskId: running.taskId, taskName: running.taskName || '', trigger: running.trigger ?? '', startedAt: running.startedAt ?? null }
       : null,
     tasks: cfg.tasks.map((t) => ({
       ...f_taskView(t),
@@ -1162,7 +1163,7 @@ function f_finishRun(dataDir, runId, patch) {
 
 // 私有：单次运行的完整链路：running 落账 → npm test → lint/test 判定 → 归属排除 →
 // 重跑 → 自动提 Bug → 终态落账。人工终止后迟到回调不再改写终态（SPEC-08）。
-async function f_startRun({ projectRoot, dataDir, task, triggerAt }) {
+function f_startRun({ projectRoot, dataDir, task, triggerAt, trigger }) {
   const ledger0 = f_readLedger(dataDir);
   if (ledger0.runs.some((r) => r && r.status === 'running')) return; // 双保险：同项目一次只跑一个
   const startedAt = new Date().toISOString();
@@ -1171,6 +1172,7 @@ async function f_startRun({ projectRoot, dataDir, task, triggerAt }) {
     taskId: task.id,
     taskName: task.name,
     triggerAt,
+    ...(trigger ? { trigger } : {}),
     startedAt,
     status: 'running',
     exitCode: null,
@@ -1186,6 +1188,10 @@ async function f_startRun({ projectRoot, dataDir, task, triggerAt }) {
   ledger0.runs.push(run);
   f_trimLedger(ledger0);
   f_saveLedger(dataDir, ledger0);
+  return { runId: run.id, completion: f_executeRun({ projectRoot, dataDir, task, run }) };
+}
+
+async function f_executeRun({ projectRoot, dataDir, task, run }) {
   const startedMs = Date.now();
   const handle = { runId: run.id, child: null, aborted: false };
   f_ACTIVE.set(dataDir, handle);
@@ -1379,7 +1385,7 @@ async function f_tickProject({ projectRoot, dataDir }) {
     cfg.__dirty = true;
     if (ledger.__dirty) f_saveLedger(dataDir, ledger);
     if (cfg.__dirty) f_saveTaskConfig(dataDir, cfg);
-    return f_startRun({ projectRoot, dataDir, task, triggerAt: atIso });
+    return f_startRun({ projectRoot, dataDir, task, triggerAt: atIso })?.completion;
   }
   if (ledger.__dirty) f_saveLedger(dataDir, ledger);
   if (cfg.__dirty) f_saveTaskConfig(dataDir, cfg);
@@ -1401,6 +1407,20 @@ function i_ensureCronLoop({ projectRoot, dataDir }) {
   if (timer && typeof timer.unref === 'function') timer.unref();
   f_LOOPS.set(projectRoot, timer);
   return timer;
+}
+
+// 内部：看板手动触发，检查和写入运行记录在同一次同步调用内完成。
+function i_triggerCronRun({ projectRoot, dataDir, taskId }) {
+  const task = i_readTaskConfig(dataDir).tasks.find((entry) => entry.id === taskId);
+  if (!task) throw new i_AtbError(`定时任务不存在：${taskId}`);
+  const running = f_readLedger(dataDir).runs.find((run) => run?.status === 'running');
+  if (running) return { ok: false, error: `定时测试运行中：${running.taskName}` };
+  const blocker = f_findCronBlocker(dataDir);
+  if (blocker) return { ok: false, error: blocker.reason };
+  const trigger = 'manual';
+  const { runId, completion } = f_startRun({ projectRoot, dataDir, task, triggerAt: new Date().toISOString(), trigger });
+  completion.catch((error) => console.warn(`定时测试执行失败（${projectRoot}）：`, error));
+  return { ok: true, runId, taskId, trigger };
 }
 
 // 内部：人工终止运行中的定时测试（SPEC-08）：杀子进程、账本记 aborted（不记通过）
@@ -1437,4 +1457,5 @@ export {
   i_cronRunBlock,
   i_ensureCronLoop,
   i_abortCronRun,
+  i_triggerCronRun,
 };

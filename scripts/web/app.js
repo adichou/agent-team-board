@@ -4285,6 +4285,7 @@ let cronGlobalSig = '';      // 全局聚合载荷签名（无变化不重绘结
 let cronFormOpen = false;    // 新建 / 编辑表单显示态（保存成功或取消后关闭）
 let cronFormEditId = null;   // 编辑中的任务 id（null = 新建）
 let cronFormError = '';      // 表单校验错误（服务端 400 可读原因，即时显示、不清空已填内容）
+const f_cronRunRequests = new Map(); // 按项目及任务保留提交状态与拒绝提示
 const cronExpanded = new Set(); // 已展开「查看输出」的历史运行 id
 
 // 界面显示口径「MM-DD HH:mm」（本地时区，README SPEC-03 时间字段口径）
@@ -4315,6 +4316,10 @@ function f_cronResultLabel(run) {
 function f_cronBadge(run) {
   const cls = { ok: 'ok', failed: 'fail', aborted: 'aborted', running: 'running' }[run?.status] || 'muted';
   return `<span class="cron-badge ${cls}">${f_esc(f_cronResultLabel(run))}</span>`;
+}
+
+function f_cronManualBadge(run) {
+  return run?.trigger === 'manual' ? '<span class="cron-badge muted">手动触发</span>' : '';
 }
 
 // AI 分析 / AI 开发面板顶部的「定时测试运行中」提示（SPEC-07 界面提示；仅这两个页签显示）
@@ -4396,6 +4401,7 @@ function f_cronDeferLineText(d) {
 
 function f_cronLastRunText(run) {
   const parts = [`最近一次 ${f_cronTime(run?.triggerAt)}：${f_cronResultLabel(run)}`];
+  if (run?.trigger === 'manual') parts.unshift('手动触发');
   if (run?.testRan) parts.push(`${run.displayPass} 通过 / ${run.displayFail} 失败`);
   if (run?.excludedCount) parts.push(`已排除 ${run.excludedCount} 条`);
   parts.push(`耗时 ${f_cronDuration(run?.durationMs)}`);
@@ -4404,8 +4410,10 @@ function f_cronLastRunText(run) {
 
 function f_cronTaskRowHtml(t) {
   const running = !!(state.cronTasks?.running && state.cronTasks.running.taskId === t.id);
+  const request = f_cronRunRequests.get(JSON.stringify([state.project, t.id]));
+  const errorNote = request?.error ? `<div class="notice warn" role="alert" data-cron-run-error="${f_esc(t.id)}">${f_esc(`无法立即运行：${request.error}。请稍后重试。`)}</div>` : '';
   const badge = running
-    ? '<span class="cron-badge running">运行中</span>'
+    ? `<span class="cron-badge running">${state.cronTasks.running.trigger === 'manual' ? '运行中（手动触发）' : '运行中'}</span>`
     : t.pendingRetry
       ? '<span class="cron-badge defer">已延后</span>'
       : t.enabled === false
@@ -4422,11 +4430,11 @@ function f_cronTaskRowHtml(t) {
         <code class="cron-task-cron">${f_esc(t.cron)}</code>
         ${badge}
       </div>
-      ${deferNote}
-      ${lastRunNote}
+      ${errorNote || deferNote || lastRunNote}
       <div class="cron-task-actions dep-toolbar">
         <button type="button" class="cron-switch" role="switch" aria-checked="${t.enabled !== false ? 'true' : 'false'}" aria-label="启停：${f_esc(t.name)}" data-cron-toggle="${f_esc(t.id)}"></button>
-        ${running ? `<button type="button" class="btn danger" data-cron-abort="${f_esc(t.id)}">终止</button>` : ''}
+        ${running ? `<button type="button" class="btn danger" data-cron-abort="${f_esc(t.id)}">终止</button>`
+          : `<button type="button" class="btn" data-cron-run="${f_esc(t.id)}" aria-label="立即运行：${f_esc(t.name)}" ${request?.pending ? 'disabled' : ''}>${request?.pending ? '提交中…' : '立即运行'}</button>`}
         <button type="button" class="btn" data-cron-edit="${f_esc(t.id)}">编辑</button>
         <button type="button" class="btn" data-cron-del="${f_esc(t.id)}">删除</button>
       </div>
@@ -4439,7 +4447,7 @@ function f_cronCopyRunText(root, run, deferLineText) {
   const lines = [];
   lines.push(`项目：${root}`);
   lines.push(`任务：${run.taskName || ''}`);
-  lines.push(`触发时间：${f_cronTime(run.triggerAt)}`);
+  lines.push(`触发时间：${f_cronTime(run.triggerAt)}${run.trigger === 'manual' ? '（手动触发）' : ''}`);
   lines.push(`结果：${f_cronResultLabel(run)}`);
   lines.push(`耗时：${f_cronDuration(run.durationMs)}`);
   if (run.testRan) lines.push(`用例计数：${run.displayPass} 通过 / ${run.displayFail} 失败`);
@@ -4591,7 +4599,7 @@ function f_cronProjectHtml(p) {
   const card = r ? `
     <div class="cron-summary-card" data-cron-latest="${f_esc(r.id)}">
       <div class="cron-summary-head">
-        ${f_cronBadge(r)}
+        ${f_cronBadge(r)}${f_cronManualBadge(r)}
         <span class="cron-task-name">${f_esc(r.taskName || '')}</span>
         <span class="muted small">触发 ${f_esc(f_cronTime(r.triggerAt))} · 耗时 ${f_esc(f_cronDuration(r.durationMs))}</span>
       </div>
@@ -4625,7 +4633,7 @@ function f_cronHistoryRowHtml(run) {
     <div class="cron-run-row" data-run-id="${f_esc(run.id)}">
       <div class="cron-run-row-main">
         <span class="cron-run-time">${f_esc(f_cronTime(run.triggerAt))}</span>
-        ${f_cronBadge(run)}
+        ${f_cronBadge(run)}${f_cronManualBadge(run)}
         <span class="muted small">耗时 ${f_esc(f_cronDuration(run.durationMs))}</span>
         <span class="cron-run-row-actions dep-toolbar">
           <button type="button" class="btn" data-cron-expand="${f_esc(run.id)}">查看输出</button>
@@ -4719,9 +4727,28 @@ function f_bindCronPanel(drawer) {
       } catch (e) { f_toast(e.message, true); }
     });
   }
+  for (const i_el of drawer.querySelectorAll('[data-cron-run]')) {
+    i_el.addEventListener('click', () => f_submitCronRun(i_el.dataset.cronRun));
+  }
   for (const i_el of drawer.querySelectorAll('[data-cron-abort]')) {
     i_el.addEventListener('click', () => f_cronAbortConfirm());
   }
+}
+
+async function f_submitCronRun(id) {
+  const project = state.project;
+  const key = JSON.stringify([project, id]);
+  if (f_cronRunRequests.get(key)?.pending) return;
+  f_cronRunRequests.set(key, { pending: true });
+  f_renderBatchDrawer();
+  try {
+    await window.ATBActions.tasks.triggerCronRun({ state }, id);
+    if (state.project === project) await f_refreshCronTasks();
+    f_cronRunRequests.delete(key);
+  } catch (error) {
+    f_cronRunRequests.set(key, { error: error.message });
+  }
+  if (state.project === project && state.view === 'runs') f_renderBatchDrawer();
 }
 
 // 保存（新建 / 编辑）：失败在表单即时显示服务端可读原因，不关闭表单、不清空已填内容
