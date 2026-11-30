@@ -65,11 +65,16 @@ after(() => {
   if (f_originalTz === undefined) delete process.env.TZ; else process.env.TZ = f_originalTz;
 });
 
-// 私有：钉住东八区并冻结虚拟时钟到指定纪元；虚拟时钟经用例收尾 t_unmock 恢复真实时间。
+// 私有：钉住东八区并冻结虚拟时钟到指定纪元；时区与虚拟时钟都经本用例收尾恢复（TZ 原值可能未设置，
+// 恢复时删除键而不是写回字符串），不依赖文件级 after 兜底。
 function f_freezeClockAt(t, now) {
+  const originalTz = process.env.TZ;
   process.env.TZ = f_TZ;
   liteTimer.t_mock({ now });
-  t.after(() => { liteTimer.t_unmock(); });
+  t.after(() => {
+    if (originalTz === undefined) delete process.env.TZ; else process.env.TZ = originalTz;
+    liteTimer.t_unmock();
+  });
 }
 
 // 私有：最小 test-cases.md——单个 code-ref-js 引用（覆盖率运行范围解析的真实输入）。

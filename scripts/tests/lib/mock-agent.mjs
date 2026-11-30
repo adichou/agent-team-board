@@ -5,6 +5,7 @@
 // ② 文件与补丁边界：write/edit/read/bash/execCommand/applyPatch —— 经 lite-ai-agent 的
 //    initAdapter 创建的宿主实例发起真实工具调用：钩子放行后才施加工具效果。
 // 宿主在首次使用工具时创建，钩子配置按宿主在初始化时传入（缺省读仓库 hooks/ 下的宿主配置）。
+// 宿主协议本夹具不校验：未登记的协议由 litenvi-node 的 initAdapter 报错（REQ-20261130-004）。
 // 人工在终端的操作不属于 Agent 行为，不经宿主工具与钩子：用 i_createHumanTerminal。
 import { i_installedAtbEnv } from './installed-atb.mjs';
 import assert from 'node:assert/strict';
@@ -23,7 +24,6 @@ const f_HERE = path.dirname(fileURLToPath(import.meta.url)); // scripts/tests/li
 const f_REPO_ROOT = path.resolve(f_HERE, '..', '..', '..');
 const f_LITENVI_ROOT = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-fs.mjs')));
 const f_HOOK_CONFIG_FILES = new Map([['zcode', 'hooks.json'], ['codex', 'codex.json']]);
-const f_PROTOCOLS = ['zcode', 'codex'];
 const f_HOOK_BLOCKED = 'HOOK_BLOCKED'; // lite-ai-agent：钩子拒绝时工具抛出的错误码
 
 // 工具调用边界的缺省项目根（虚拟假根，对齐 lite 世界惯例）；CLI 边界仍由消费方显式传入。
@@ -39,6 +39,9 @@ after(() => {
   liteFs.t_unmock();
   liteFs.rmSync(f_hookFixture.tmpRoot, { recursive: true, force: true });
   f_hookFixture = null;
+  // 虚拟子进程门面由 f_ensureHookFixture / i_resetHookWorld 装配，同样在文件级交还——卸载幂等，
+  // 用例自行复位过也无妨；不交还会把进程级虚拟命令泄漏给同进程后续文件。
+  liteChildProcess.t_unmock();
 });
 
 function f_ensureHookFixture() {
@@ -201,7 +204,8 @@ export function i_createMockAgent({ projectRoot, cliSource, protocol = 'zcode', 
   if (typeof projectRoot !== 'string' || !path.isAbsolute(projectRoot)) {
     throw new TypeError('模拟 Agent 的 projectRoot 必须是绝对路径');
   }
-  if (!f_PROTOCOLS.includes(protocol)) throw new TypeError(`未支持宿主协议「${String(protocol)}」，可用：${f_PROTOCOLS.join('、')}`);
+  // 宿主协议（zcode / codex）在这里不校验：未登记的协议原样交给 initAdapter，由 litenvi-node 在创建宿主时
+  // 报「未支持宿主协议」。宿主是首次使用工具时才创建的，所以这个错误在第一次用工具时才会出现。
   if (typeof env !== 'object' || env === null || Array.isArray(env) || Object.values(env).some((value) => typeof value !== 'string')) {
     throw new TypeError('模拟 Agent 的 env 须为字符串值的对象');
   }

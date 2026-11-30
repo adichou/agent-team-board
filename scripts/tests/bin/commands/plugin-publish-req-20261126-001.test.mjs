@@ -14,6 +14,13 @@ function f_setup(t) {
   return i_createMockAgent({ projectRoot: i_MOCK_PROJECT_ROOT });
 }
 
+// 私有：只复位环境并登记清理，不创建 mock Agent；供直接调用打包辅助函数、不需要 Agent 的用例使用。
+function f_setupPack(t) {
+  i_resetHookWorld();
+  liteProcess.t_mock({ cwd: i_MOCK_PROJECT_ROOT });
+  t.after(() => { liteChildProcess.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock(); });
+}
+
 /**
  * 场景：SC-NPM-01 通过标准 npm 打出用户包。
  * 输入：【文件】真实项目根；【命令】模拟 npm pack。
@@ -22,7 +29,7 @@ function f_setup(t) {
  */
 test('SC-NPM-01 单包收录用户文件并排除开发文件', function testNpmPackageFiles(t) {
   // 输入：生产仓库文件及清单。
-  f_setup(t);
+  f_setupPack(t);
   const { result, report } = i_packAtbSnapshot();
 
   // 预期 1：生成安装包清单。
@@ -46,7 +53,7 @@ test('SC-NPM-01 单包收录用户文件并排除开发文件', function testNpm
  */
 test('SC-NPM-02 包入口存在且各清单版本一致', function testNpmPackageVersions(t) {
   // 输入：生产仓库文件及清单。
-  f_setup(t);
+  f_setupPack(t);
   const { result, files, read } = i_packAtbSnapshot();
 
   // 预期：实际打包内容可以读取并匹配。
@@ -67,7 +74,7 @@ test('SC-NPM-02 包入口存在且各清单版本一致', function testNpmPackag
  */
 test('SC-NPM-03 发行包依赖不引用本机路径', function testNpmPackageDependencies(t) {
   // 输入：生产仓库文件及清单。
-  f_setup(t);
+  f_setupPack(t);
   const { result, read } = i_packAtbSnapshot();
 
   // 预期：实际包内依赖可脱离开发机解析。

@@ -141,9 +141,9 @@ async function f_rejectedWithWorktree(agent, id, { edit = null, finish = 'releas
   if (finish === 'done') {
     await agent.call(['refine', 'done', run.runId, '--summary', '完善验证口径', '--no-red-tests', '--reason', '该夹具仅验证文件交接']);
   } else {
-    const undoParkFault = parkFault
-      ? mgr.command('git').t_inject({ subcommand: 'commit', exit: 1, stderr: 'fatal: fixture: 停放提交被拒绝\n' })
-      : null;
+    // 装配：按开关直接取得注入的移除函数，finally 里调用（三元写法规则认不出移除关系）
+    let undoParkFault = null;
+    if (parkFault) undoParkFault = mgr.command('git').t_inject({ subcommand: 'commit', exit: 1, stderr: 'fatal: fixture: 停放提交被拒绝\n' });
     try {
       await agent.call(['refine', 'release', run.runId, '--reason', '换人重做']);
     } finally {
