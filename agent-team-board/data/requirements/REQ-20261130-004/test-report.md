@@ -71,8 +71,24 @@ ok 10 - SC-MR-10 任务不存在时触发返回400
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-11-30T18:42:28.803Z · /Users/adichou/Documents/src/agent-team-board · 1463ba0b72f1969dfd89fc326f07ce5dd9db0407 · `node --test --test-name-pattern ^(?:SC-MR-01 空闲时立即运行直接提交并落账|SC-MR-02 手动运行不改变下一次cron触发|SC-MR-03 停用任务立即运行后保持停用|SC-MR-06 已有定时测试运行时拒绝并提示原因|SC-MR-07 AI任务在途时拒绝并写在途来源|SC-MR-08 并发触发只启动一次运行|SC-MR-10 任务不存在时触发返回400|SC-MR-04 手动运行失败后复用重跑流程|SC-MR-05 手动运行可人工终止|SC-MR-09 全局结果区标记手动触发与复制文本)$ scripts/tests/ui/tasks/cron-run-now-req-20261130-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-MR-01 空闲时立即运行直接提交并落账
+ok 2 - SC-MR-02 手动运行不改变下一次cron触发
+ok 3 - SC-MR-03 停用任务立即运行后保持停用
+ok 4 - SC-MR-04 手动运行失败后复用重跑流程
+ok 5 - SC-MR-05 手动运行可人工终止
+ok 6 - SC-MR-06 已有定时测试运行时拒绝并提示原因
+ok 7 - SC-MR-07 AI任务在途时拒绝并写在途来源
+ok 8 - SC-MR-08 并发触发只启动一次运行
+ok 9 - SC-MR-09 全局结果区标记手动触发与复制文本
+ok 10 - SC-MR-10 任务不存在时触发返回400
+(node:58312) Warning: Using the inspector with --test forces running at a concurrency of 1. Use the inspectPort option to run with concurrency
+(Use `node --trace-warnings ...` to show where the warning was created)
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261130-004/1796064075591-158dd67c`。
