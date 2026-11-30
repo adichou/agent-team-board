@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>定时任务到点演示</title>
+<style>body{font:16px system-ui;background:#f4f6fa;color:#182432;margin:3rem auto;padding:1rem;max-width:42rem}article{background:white;padding:1.5rem;border-radius:.7rem;border:1px solid #d4dce7}label,button{display:block;margin:.8rem 0}button{padding:.5rem .8rem}output{display:block;padding:.8rem;background:#eef2f8}</style>
+<h1>定时任务</h1>
+<article><h2>每晚自动化测试</h2><p>每天 02:30 · 已启用</p>
+<label>运行环境 <select id="mode"><option>仅有手工归因</option><option>真实开发在途</option><option>尚无运行记录</option><option>读取失败</option></select></label>
+<label><input id="fixed" type="checkbox"> 使用修复后的判断</label>
+<button id="tick">模拟到点</button><output id="result" aria-live="polite">等待下一次触发</output>
+</article>
+<script>
+const mode = document.querySelector('#mode');
+const fixed = document.querySelector('#fixed');
+const tick = document.querySelector('#tick');
+const result = document.querySelector('#result');
+tick.onclick = () => {
+  tick.disabled = true;
+  result.textContent = '正在检查项目是否空闲…';
+  setTimeout(() => {
+    const states = [fixed.checked ? '定时测试已启动' : '被在途任务挡住：manual-BUG-20260915-008。下次尝试 03:30', '被在途任务挡住：批次开发运行未回执。下次尝试 03:30', '定时测试已启动', '运行信息读取失败，请重试'];
+    result.textContent = states[mode.selectedIndex];
+    tick.disabled = false;
+  }, 250);
+};
+</script>
+</html>
