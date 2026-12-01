@@ -1272,23 +1272,34 @@ const ATBBuild = (() => {
       title = `发布二次确认（${v.id}）`;
       // REQ-20261127-003：npm 发布项目确认窗列出包名 / 版本 / 仓库 / 产物（SPEC-01——检查
       // 结果在确认前向维护者展示；检查中禁用确认，此阶段已开放确认）。
-      const npmBox = flow.npm ? `<div class="bld-rel-plan"><strong>npm 发布</strong><ul class="bld-rel-npm">
+      // REQ-20261201-004（SPEC-03）：确认窗说明版本号回写计划（package.json 当前 → 发行号；lock
+      // 同步更新或不涉及；已一致标明不改动）与将生成的产物文件名；带仓库保留 npm 发布块并显示仓库。
+      const wbBox = flow.npm ? `<div class="bld-rel-plan"><strong>版本号回写</strong><ul class="bld-rel-npm">
+          <li><strong>package.json</strong><span class="muted">${flow.npm.current === flow.npm.version ? `已是 ${i_esc(flow.npm.version)}，不改动` : `${i_esc(flow.npm.current)} → ${i_esc(flow.npm.version)}`}</span></li>
+          <li><strong>package-lock.json</strong><span class="muted">${flow.npm.hasLock ? '同步更新' : '不涉及'}</span></li>
+        </ul></div>` : '';
+      const npmBox = !flow.npm?.registry ? (flow.npm ? `<div class="bld-rel-plan"><strong>本地版本包</strong><ul class="bld-rel-npm">
+          <li><strong>产物</strong><span class="muted">${i_esc(flow.npm.filename)}（确认后生成）</span></li>
+        </ul></div>` : '') : `<div class="bld-rel-plan"><strong>npm 发布</strong><ul class="bld-rel-npm">
           <li><strong>包名</strong><span class="muted">${i_esc(flow.npm.name)}</span></li>
           <li><strong>版本</strong><span class="muted">v${i_esc(flow.npm.version)}</span></li>
           <li><strong>仓库</strong><span class="muted">${i_esc(flow.npm.registry)}</span></li>
-          <li><strong>产物</strong><span class="muted">${i_esc(flow.npm.filename)}</span></li>
-        </ul></div>` : '';
+          <li><strong>产物</strong><span class="muted">${i_esc(flow.npm.filename)}（确认后生成）</span></li>
+        </ul></div>`;
       body = `<div class="rel-modal-body">
           ${checksHtml(flow.checks)}
+          ${wbBox}
           ${npmBox}
           <p>检查已全部通过。即将发布版本 v${i_esc(flow.version)}。</p>
           <div class="bld-rel-plan"><strong>发布计划</strong><ol>${(flow.planSteps || []).map((s) => `<li>${i_esc(s)}</li>`).join('')}</ol></div></div>`;
       footer = foot(cancelBtn(false), '<button type="button" class="btn primary" id="bldRelGo">确认发布</button>');
     } else if (flow.phase === 'publishing') {
       // REQ-20261127-003（SPEC-02）：发布中显示进度并禁止重复提交（取消与确认均禁用）。
-      title = `发布到 npm（${v.id}）`;
-      body = `<div class="rel-modal-body"><p class="muted" role="status">正在发布到 npm 仓库…</p>
-          ${flow.npm ? `<p class="muted small">${i_esc(flow.npm.name)}@${i_esc(flow.npm.version)} → ${i_esc(flow.npm.registry)}</p>` : ''}</div>`;
+      // REQ-20261201-004：本地模式提示「正在回写版本号并生成本地版本包…」，带仓库沿用 npm 文案。
+      const localPack = !!flow.npm && !flow.npm.registry;
+      title = localPack ? `生成本地版本包（${v.id}）` : `发布到 npm（${v.id}）`;
+      body = `<div class="rel-modal-body"><p class="muted" role="status">${localPack ? '正在回写版本号并生成本地版本包…' : '正在发布到 npm 仓库…'}</p>
+          ${flow.npm ? `<p class="muted small">${i_esc(flow.npm.name)} → v${i_esc(flow.npm.version)}${flow.npm.registry ? ` → ${i_esc(flow.npm.registry)}` : `（${i_esc(flow.npm.filename)}）`}</p>` : ''}</div>`;
       footer = foot(cancelBtn(true), '<button type="button" class="btn primary" id="bldRelGo" disabled>发布中…</button>');
     } else if (flow.phase === 'querying') {
       // REQ-20261127-003（SPEC-04）：仓库版本查询进行中，不提供提交入口。
@@ -1305,10 +1316,15 @@ const ATBBuild = (() => {
       footer = foot(cancelBtn(false), '<button type="button" class="btn primary" id="bldRelQuery">查询版本</button>');
     } else if (flow.phase === 'failed-publish') {
       // REQ-20261127-003（SPEC-03）：明确失败保持未发布，展示失败原因，返回后可重新检查发布。
-      title = 'npm 发布失败';
+      // REQ-20261201-004：按失败环节提示——回写失败（文件保持原样，未打包）/ 打包或产物核对失败
+      //（版本号已回写并保留）/ 上传失败（沿用 npm 文案）。
+      title = flow.errorKind === 'publish' ? 'npm 发布失败' : '发布失败';
+      const hint = flow.errorKind === 'writeback' ? '本次未打包、未发布；版本文件保持原样。请处理上方原因后重新点击「发布」。'
+        : flow.errorKind === 'pack' || flow.errorKind === 'verify' ? `本次未发布；版本号已回写为 v${i_esc(flow.version)}（保留）。请处理上方原因后重新点击「发布」。`
+        : '本次未发布到 npm；请处理上方原因后重新点击「发布」。';
       body = `<div class="rel-modal-body">
           ${flow.error ? `<p class="rel-form-err" role="alert">${i_esc(flow.error)}</p>` : ''}
-          <p class="small">本次未发布到 npm；请处理上方原因后重新点击「发布」。</p></div>`;
+          <p class="small">${hint}</p></div>`;
       footer = '<footer class="modal-foot"><button type="button" class="btn" id="bldRelBack">返回</button></footer>';
     } else {
       title = '检查未通过';
@@ -1364,7 +1380,10 @@ const ATBBuild = (() => {
     const succeededRun = runs.find((r) => r.status === 'succeeded');
     if (succeededRun) {
       // BUG-20260928-002 已发布态从简 + BUG-20260928-012 发布时间本地时区格式化
+      // REQ-20261201-004（SPEC-06）：本地模式成功后在「发布成功」下方显示产物路径。
+      const localPackage = succeededRun.npm && !succeededRun.npm.registry ? succeededRun.npm.tarball : null;
       return pane(`<p class="small"><span class="st st-ok">✓ 发布成功</span>（v${i_esc(succeededRun.version || '未提供')}）</p>
+        ${localPackage ? `<p class="small">本地版本包：<code>${i_esc(localPackage)}</code></p>` : ''}
         <p class="bld-rel-pubtime">发布时间：${i_esc(fmtTimeLocal(succeededRun.updatedAt))}（本地时间）</p>
         <p class="bld-iso-note" role="status">发布成功：版本计划标签已更新为「已发布」，发布计划已锁定、不允许再修改（关联条目与提交 / 合并入 main / AI 完善 / 文档合并等不可再调整，如需调整请新建版本）。</p>`);
     }

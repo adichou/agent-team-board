@@ -41,23 +41,106 @@ function f_mainManifestOf(root){
 const f_npmConfigOf=(root)=>{try{const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));const registry=String(pkg?.publishConfig?.registry||'').trim();return pkg.name&&registry?{name:String(pkg.name),version:String(pkg.version||''),registry}:null;}catch(e){console.warn(`npm 发布配置读取失败（按未配置处理）：${e.message}`);return null;}};
 // 内部：面向 state 接口的项目 npm 发布配置（前端据此显示「发布到 npm」入口）。
 export function i_npmPublishConfigOf(root){const npm=f_npmConfigOf(root);return npm?{configured:true,...npm}:{configured:false};}
-// 私有：npm 发布检查（SPEC-01）——核对包名 / 版本 / 目标仓库并 npm pack 生成待发布产物
-//（快照落在发布运行目录内，确认后原样提交该产物）；各项不合格抛错列为不通过项，修正后可重试。
-async function f_checkNpmPackage(dataDir,root,run){
- let pkg;try{pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));}catch(e){throw new i_AtbError(`无法读取项目 package.json：${e.message}`);}
+// REQ-20261201-004：版本号回写与本地版本包。检查阶段只读清单（SPEC-02），不再打包；
+// 确认后才回写 package.json / package-lock.json（SPEC-04）并 npm pack（SPEC-05）。
+// 发行号按 SemVer 2.0.0「主.次.修订」形式校验（允许预发布号与构建号）。这里没有引入 semver
+// 依赖：只有这一处校验，用官方规范的正则即可，避免为单点用法新增依赖和锁文件变更。
+const f_SEMVER_RE=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
+const f_manifestFile=(root)=>path.join(root,'package.json');
+const f_lockFile=(root)=>path.join(root,'package-lock.json');
+// 私有：读项目根 package.json。返回 null 表示没有 package.json（非 Node 项目，不启用版本检查项）；
+// 读不到或不是合法 JSON 时抛错，由检查项列为不通过（SPEC-09）。
+function f_readManifest(root){
+ const file=f_manifestFile(root);
+ if(!fs.existsSync(file))return null;
+ try{return JSON.parse(fs.readFileSync(file,'utf8'));}
+ catch(e){throw new i_AtbError(`无法读取项目 package.json：${e.message}`);}
+}
+// 私有：项目根是否存在 package-lock.json（存在时回写同步更新，不存在不新建）。
+const f_hasLockFile=(root)=>!!fs.statSync(f_lockFile(root),{throwIfNoEntry:false})?.isFile();
+// 私有：npm 产物文件名「<包名>-<版本>.tgz」；scoped 包名去掉 @ 并把 / 换成 -（SPEC-03）。
+const f_tarballName=(name,version)=>`${String(name).replace(/^@/,'').replace(/\//g,'-')}-${version}.tgz`;
+// 私有：版本检查项（SPEC-02/08/09）——只读：校验发行号形式、清单可用且有包名与版本；带仓库的
+// 继续核对 private 与仓库地址。通过时返回确认窗与执行阶段要用的信息；不改动文件、不打包。
+function f_checkVersionItem(root,run){
+ const release=String(run.version||'');
+ if(!f_SEMVER_RE.test(release))throw new i_AtbError(`发行号 ${release||'（空）'} 不是合法版本号（需形如 1.2.0，可带预发布号如 1.2.0-beta.1）`);
+ const pkg=f_readManifest(root);
+ if(!pkg||typeof pkg!=='object'||Array.isArray(pkg))throw new i_AtbError('package.json 内容不是 JSON 对象');
+ if(!pkg.name||typeof pkg.name!=='string')throw new i_AtbError('package.json 缺少包名（name）');
+ if(typeof pkg.version!=='string')throw new i_AtbError('package.json 缺少版本号（version）');
+ const name=pkg.name,current=pkg.version;
  const registry=String(pkg?.publishConfig?.registry||'').trim();
- if(!registry)throw new i_AtbError('package.json 未配置 publishConfig.registry：请先配置 npm 发布仓库');
- if(pkg.private===true)throw new i_AtbError('package.json 标记 private:true：私有包不能发布到 npm');
- let origin;try{origin=new URL(registry);}catch{throw new i_AtbError(`npm 仓库地址无效（需要 HTTP(S) URL）：${registry}`);}
- if(!['http:','https:'].includes(origin.protocol)||origin.username||origin.password||origin.search||origin.hash)throw new i_AtbError(`npm 仓库地址无效（需要不含凭据、查询和片段的 HTTP(S) URL）：${registry}`);
- const version=String(pkg.version||'');
- if(version!==run.version)throw new i_AtbError(`包版本与发行号不一致：package.json 为 ${version||'（缺失）'}，发行号为 ${run.version}`);
- const dest=i_runDir(dataDir,run.id);fs.mkdirSync(dest,{recursive:true});
- let packed;try{packed=JSON.parse((await exec('npm',['pack','--json','--pack-destination',dest],{cwd:root,encoding:'utf8',timeout:600000,maxBuffer:8*1024*1024})).stdout);}catch(e){throw new i_AtbError(`npm pack 失败：${String(e.stderr||e.message||'').trim().slice(0,500)}`);}
- const info=Array.isArray(packed)?packed[0]:null;
- if(!info?.filename||info.name!==pkg.name||info.version!==version)throw new i_AtbError('npm pack 产物校验失败：包名或版本与清单不一致');
- if(!fs.statSync(path.join(dest,info.filename),{throwIfNoEntry:false})?.isFile())throw new i_AtbError(`npm pack 产物缺失：${info.filename}`);
- return {name:String(pkg.name),version,registry:origin.href,filename:info.filename,tarball:path.join(dest,info.filename)};
+ if(registry){
+  if(pkg.private===true)throw new i_AtbError('package.json 标记 private:true：私有包不能发布到 npm');
+  let origin;try{origin=new URL(registry);}catch{throw new i_AtbError(`npm 仓库地址无效（需要 HTTP(S) URL）：${registry}`);}
+  if(!['http:','https:'].includes(origin.protocol)||origin.username||origin.password||origin.search||origin.hash)throw new i_AtbError(`npm 仓库地址无效（需要不含凭据、查询和片段的 HTTP(S) URL）：${registry}`);
+  return {name,current,version:release,registry:origin.href,local:false,filename:f_tarballName(name,release),hasLock:f_hasLockFile(root)};
+ }
+ return {name,current,version:release,registry:null,local:true,filename:f_tarballName(name,release),hasLock:f_hasLockFile(root)};
+}
+// 私有：在已通过 JSON.parse 校验的文本里定位每个值所在的键路径与字符区间（只定位、不改写），
+// 供回写时精确替换 version 字面量、其他字节（缩进 / 顺序 / 末尾换行）原样保留。
+function f_jsonValueSpans(text){
+ const spans=[];let i=0;
+ const ws=()=>{while(i<text.length&&/\s/.test(text[i]))i++;};
+ const str=()=>{const s=i;i++;for(;;){const c=text[i];if(c==='\\'){i+=2;continue;}i++;if(c==='"')break;}return JSON.parse(text.slice(s,i));};
+ const value=(p)=>{
+  ws();const c=text[i];
+  if(c==='{'){i++;ws();if(text[i]!=='}'){for(;;){ws();const k=str();ws();i++;value([...p,k]);ws();if(text[i]===','){i++;continue;}break;}}i++;return;}
+  if(c==='['){i++;ws();if(text[i]!==']'){let n=0;for(;;){value([...p,n]);ws();if(text[i]===','){i++;n++;continue;}break;}}i++;return;}
+  const s=i;if(c==='"')str();else while(i<text.length&&!/[,\]}\s]/.test(text[i]))i++;
+  spans.push({path:p,start:s,end:i});
+ };
+ value([]);
+ return spans;
+}
+// 私有：把 JSON 文本里指定键路径（如 ['version']、['packages','','version']）的值替换为
+// version；路径不存在时跳过（不新增字段）。文本不是合法 JSON 时抛错。
+function f_replaceVersionIn(text,paths,version){
+ let spans;try{spans=f_jsonValueSpans(text);}catch(e){throw new i_AtbError(`不是合法 JSON（${String(e.message||e).slice(0,200)}）`);}
+ const hits=paths.map((p)=>spans.filter(s=>s.path.length===p.length&&s.path.every((k,j)=>k===p[j]))).flat().sort((a,b)=>b.start-a.start);
+ let out=text;
+ for(const h of hits)out=out.slice(0,h.start)+JSON.stringify(version)+out.slice(h.end);
+ return out;
+}
+// 私有：确认后回写版本号（SPEC-04 / 11 / 14）。顺序：两个文件先读入内存算出新内容（读失败
+// 时还没写任何东西）→ 写 package.json → 写 lock；lock 写失败时把 package.json 恢复原文。
+// 版本已一致时新内容等于原文，写入不改变文件内容。没有 lock 文件不新建。
+function f_writeBackVersions(root,release){
+ const pkgFile=f_manifestFile(root),lockFile=f_lockFile(root);
+ let pkgText;try{pkgText=fs.readFileSync(pkgFile,'utf8');}catch(e){throw new i_AtbError(`无法读取 package.json：${e.message}`);}
+ const pkgNew=f_replaceVersionIn(pkgText,[['version']],release);
+ const hasLock=f_hasLockFile(root);
+ let lockText=null,lockNew=null;
+ if(hasLock){
+  try{lockText=fs.readFileSync(lockFile,'utf8');}catch(e){throw new i_AtbError(`无法读取 package-lock.json：${e.message}`);}
+  lockNew=f_replaceVersionIn(lockText,[['version'],['packages','','version']],release);
+ }
+ try{fs.writeFileSync(pkgFile,pkgNew);}catch(e){throw new i_AtbError(`无法写入 package.json：${e.message}`);}
+ if(lockNew!==null&&lockNew!==lockText){
+  try{fs.writeFileSync(lockFile,lockNew);}
+  catch(e){
+   let restored=true;
+   if(pkgNew!==pkgText){try{fs.writeFileSync(pkgFile,pkgText);}catch{restored=false;}}
+   throw new i_AtbError(`无法写入 package-lock.json：${e.message}${restored?'':'（package.json 已改为新版本号但恢复失败，请手工检查）'}`);
+  }
+ }
+ return {pkgFile,lockFile,hasLock};
+}
+// 私有：确认后打包（SPEC-05 / 12 / 13）——在项目根 npm pack 到发布运行目录，并核对返回的
+// 包名 / 版本 / 文件名与产物文件。非零退出或核对失败均抛错（kind: pack / verify），由调用方把
+// 运行置为失败并带上原因。
+async function f_packToRunDir(dataDir,root,run){
+ const npm=run.npm,dest=i_runDir(dataDir,run.id);fs.mkdirSync(dest,{recursive:true});
+ const r=await f_npmExec(root,['pack','--json','--pack-destination',dest]);
+ if(r.status!==0)throw Object.assign(new i_AtbError(`npm pack 失败：${f_npmReason(r.stderr)}`),{kind:'pack'});
+ let info=null;try{info=JSON.parse(r.stdout);}catch{info=null;} // 输出不是 JSON：按产物核对失败处理
+ const first=Array.isArray(info)?info[0]:null;
+ const expect=`${npm.name}@${npm.version}（${npm.filename}）`;
+ if(!first?.filename||first.name!==npm.name||first.version!==npm.version||first.filename!==npm.filename)throw Object.assign(new i_AtbError(`npm pack 产物校验失败：期望 ${expect}，实际 ${first?.name||'?'}@${first?.version||'?'}（${first?.filename||'无文件名'}）`),{kind:'verify'});
+ if(!fs.statSync(path.join(dest,first.filename),{throwIfNoEntry:false})?.isFile())throw Object.assign(new i_AtbError(`npm pack 产物缺失：运行目录里找不到 ${first.filename}`),{kind:'verify'});
+ return {...npm,tarball:path.join(dest,first.filename)};
 }
 // REQ-20261127-003 结果不明识别（SPEC-04）：npm 超时 / 连接中断类错误代表响应未达、上传结果
 // 未知；其余（E403 禁止、EPUBLISHCONFLICT 冲突等）为仓库明确拒绝——保持未发布并展示原因（SPEC-03）。
@@ -88,7 +171,7 @@ async function f_npmReconcile(dataDir,root,id){
 export async function i_npmReconcile(dataDir,root,id){
  f_assertIdle(dataDir,id);
  const run=i_readRun(dataDir,id);
- if(!run.npm)throw new i_AtbError('该发布未配置 npm 仓库，无需查询');
+ if(!run.npm?.registry)throw new i_AtbError('该发布未配置 npm 仓库，无需查询');
  if(run.status==='succeeded')throw new i_AtbError('该版本已发布，无需查询');
  return f_npmReconcile(dataDir,root,id);
 }
@@ -238,12 +321,13 @@ export async function i_precheck(dataDir,root,id,opts={}){
    const adapter=opts.adapter||i_createBetaAdapter();
    await check('ASC 上架状态',()=>f_assertStorefrontLive(dataDir,run,adapter));
   }
-  // REQ-20261127-003：npm 发布项目（package.json 配置 publishConfig.registry）追加「npm 发布」
-  // 检查项（SPEC-01：核对包名 / 版本 / 仓库并打包产物）——未配置项目跳过，行为与现状一致；
-  // 不通过列为失败项（SPEC-03：展示失败环节与原因，修正后可重试）。
-  if(f_npmConfigOf(root)){
-   try{npmInfo=await f_checkNpmPackage(dataDir,root,run);checks.push({label:'npm 发布',ok:true,detail:`${npmInfo.name}@${npmInfo.version} → ${npmInfo.registry}（${npmInfo.filename}）`});}
-   catch(e){checks.push({label:'npm 发布',ok:false,detail:e.message});}
+  // REQ-20261127-003 + REQ-20261201-004：项目根有 package.json 才追加版本检查项（带仓库叫
+  //「npm 发布」，不带叫「本地版本包」）——只读清单、校验发行号与仓库，不再打包、不改文件；
+  // 结果记入运行记录供确认窗展示回写计划。不通过列为失败项，修正后可重试。
+  const label=fs.existsSync(f_manifestFile(root))?(f_npmConfigOf(root)?'npm 发布':'本地版本包'):null;
+  if(label){
+   try{npmInfo=f_checkVersionItem(root,run);checks.push({label,ok:true,detail:`${npmInfo.name} ${npmInfo.current} → ${npmInfo.version}${npmInfo.registry?` → ${npmInfo.registry}`:''}`});}
+   catch(e){checks.push({label,ok:false,detail:e.message});}
   }
   const remind=f_unpickedDoneItems(dataDir);
   if(remind.length)checks.push({label:'已完成未挑选条目',ok:true,advisory:true,detail:`存在 ${remind.length} 个已完成但未纳入任何版本计划的条目：${remind.join('、')}（不阻塞本次发布，可考虑纳入后续版本）`});
@@ -272,8 +356,14 @@ export async function i_plan(dataDir,root,id,opts={}){
  const releaseTarget=f_resolveTargetOf(root,opts.releaseTarget);
  const steps=[`将版本计划 ${run.bldName||run.bldId} 状态更新为「已发布」（v${run.version}；发布时间取确认时点，不推送远端、不构建官网仓库）`];
  if(releaseTarget==='app-store')steps.push('上架状态说明：上架目标为 App Store，发布检测已确认 ASC 上架成功（已上线 / Ready for Sale；上架信息随发布结果保留在版本计划）');
- // REQ-20261127-003：npm 发布项目首步上传检查过的包（SPEC-01/02）——计划明示包、仓库与产物。
- if(run.npm)steps.unshift(`将包 ${run.npm.name}@${run.npm.version}（${run.npm.filename}）发布到 npm 仓库 ${run.npm.registry}`);
+ // REQ-20261201-004：有 package.json 的项目先回写版本号、再打包（SPEC-03）；REQ-20261127-003：
+ // 带仓库的项目再上传这次生成的包（SPEC-07）——计划明示文件、产物与仓库。
+ if(run.npm){
+  const npm=run.npm,files=npm.hasLock?'package.json 和 package-lock.json':'package.json';
+  steps.unshift(`执行 npm pack 生成 ${npm.filename}`);
+  steps.unshift(npm.current===npm.version?`回写版本号到 ${files}（已是 ${npm.version}，不改动）`:`回写版本号到 ${files}（${npm.current} → ${npm.version}）`);
+  if(npm.registry)steps.splice(2,0,`将包 ${npm.name}@${npm.version}（${npm.filename}）发布到 npm 仓库 ${npm.registry}`);
+ }
  return {token:run.precheck.fingerprint,frozen:run.frozen,steps,warning:run.frozen.extraCommits?.length?`冻结范围含额外提交：${run.frozen.extraCommits.join('；')}`:null,npm:run.npm||null};
 }
 // BUG-20260928-015 确认锁回退：发布运行以失败 / 取消终态收尾时调用（取消 ≠ 发布成功）。
@@ -291,9 +381,29 @@ export async function i_start(dataDir,root,id,token){
  f_assertIdle(dataDir,id);const key=`${dataDir}:${id}`;active.set(key,true);
  try{
   i_updateRun(dataDir,id,r=>{r.status='running';r.cancelRequested=false;r.error=null;});
-  // REQ-20261127-003：npm 发布项目先上传（SPEC-02）——仓库确认成功（或对账确认版本已在
-  // 仓库）才落账已发布；明确失败 / 结果不明保持未发布（SPEC-03/04）。
-  if(run.npm)return {run:await f_publishNpm(dataDir,root,id)};
+  // REQ-20261201-004：有 package.json 的项目确认后先回写版本号（SPEC-04）、再打包并核对产物
+  //（SPEC-05）。回写失败：不打包、不上传、文件保持原样；打包 / 核对失败：不上传、已回写的
+  // 版本号保留。两种失败都把运行置为失败并带原因（kind 供界面区分提示）。
+  if(run.npm){
+   try{i_updateRun(dataDir,id,r=>{r.npm={...r.npm,hasLock:f_hasLockFile(root)};});f_writeBackVersions(root,run.version);}
+   catch(e){return {run:i_updateRun(dataDir,id,r=>{r.status='failed';r.error={message:`回写版本号失败：${e.message}`,kind:'writeback'};})};}
+   let packed;
+   try{packed=await f_packToRunDir(dataDir,root,i_readRun(dataDir,id));}
+   catch(e){return {run:i_updateRun(dataDir,id,r=>{r.status='failed';r.error={message:e.message,kind:e.kind||'pack'};})};}
+   const ready=i_updateRun(dataDir,id,r=>{r.npm=packed;});
+   // REQ-20261127-003（SPEC-07）：带仓库的项目沿用上传流程——仓库确认成功（或对账确认版本
+   // 已在仓库）才落账已发布；明确失败 / 结果不明保持未发布（SPEC-03/04）。
+   if(packed.registry)return {run:await f_publishNpm(dataDir,root,id)};
+   // REQ-20261201-004（SPEC-06）：本地模式产物核对通过即落账已发布，不执行 npm publish。
+   try{
+    if(ready.bldId)i_recordReleaseConfirm(dataDir,ready.bldId,{runId:ready.id});
+   }catch(e){
+    const failed=i_updateRun(dataDir,id,r=>{r.status='failed';r.error={message:e.message,kind:'confirm'};});
+    f_rollbackConfirm(dataDir,failed);
+    throw e;
+   }
+   return {run:i_updateRun(dataDir,id,r=>{r.status='succeeded';})};
+  }
   // REQ-20260929-002 发布动作收敛为状态更新：确认落账即正式发布（version.json
   // release.confirmedAt 幂等首认固化，releasedAt 取确认时点）——状态更新是唯一动作，落账
   // 失败即发布失败（不再吞错：run 置 failed 并回退确认锁，反馈原因可重试，不产生假成功）。
@@ -310,7 +420,7 @@ export async function i_start(dataDir,root,id,token){
  }finally{active.delete(key);}
 }
 export function i_cancel(dataDir,id){const run=i_updateRun(dataDir,id,r=>{if(['running','prechecking'].includes(r.status))r.cancelRequested=true;else if(r.status!=='succeeded')r.status='canceled';});if(run.status==='canceled')f_rollbackConfirm(dataDir,run);return run;}
-export function i_recover(dataDir){for(const r of i_listRuns(dataDir))if(['running','prechecking'].includes(r.status)&&!active.has(`${dataDir}:${r.id}`)){i_updateRun(dataDir,r.id,x=>{x.status='failed';if(r.npm){x.npmPending=true;x.error={message:'npm 发布结果待核对：服务中断导致上传结果不明，请查询仓库确认版本状态'};}else{x.error={message:'服务中断，请重新预检并确认重试'};}});f_rollbackConfirm(dataDir,r);}}
+export function i_recover(dataDir){for(const r of i_listRuns(dataDir))if(['running','prechecking'].includes(r.status)&&!active.has(`${dataDir}:${r.id}`)){i_updateRun(dataDir,r.id,x=>{x.status='failed';if(r.npm?.registry){x.npmPending=true;x.error={message:'npm 发布结果待核对：服务中断导致上传结果不明，请查询仓库确认版本状态'};}else{x.error={message:'服务中断，请重新预检并确认重试'};}});f_rollbackConfirm(dataDir,r);}}
 export async function i_openDirectory(dataDir,id,target,{platform=process.platform,open=p=>exec('/usr/bin/open',['-a','Finder',p])}={}){
  // REQ-20260929-002：目录查看仅对存量旧运行有意义（新发布不产生目录数据），保留既有读取。
  const info=i_directoryInfo(i_readRun(dataDir,id),target);

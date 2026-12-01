@@ -1115,7 +1115,9 @@ function f_createBuildActions(components) {
     // REQ-20261127-003 npm 发布：确认后弹窗内直显进度（发布中禁止重复提交），结果就地反馈
     //（成功关闭弹窗；失败与结果待核对留在弹窗展示原因与出口，SPEC-02/03/04）。
     const npmFlow = !!flow.npm;
+    const localPack = npmFlow && !flow.npm.registry; // REQ-20261201-004：本地版本包模式（不上传）
     if (npmFlow) flow.phase = 'publishing';
+    flow.errorKind = null;
     render();
     try {
       const q = `?project=${encodeURIComponent(project)}`;
@@ -1130,13 +1132,16 @@ function f_createBuildActions(components) {
         const run = sdata.run || {};
         if (run.status === 'succeeded') {
           state.releaseFlow = null;
-          toast('✓ npm 包已发布，版本计划已更新为「已发布」');
+          // REQ-20261201-004：本地模式成功提示产物已生成（不上传）；带仓库沿用 npm 文案。
+          toast(localPack ? '✓ 本地版本包已生成，版本计划已更新为「已发布」' : '✓ npm 包已发布，版本计划已更新为「已发布」');
         } else if (run.npmPending) {
           flow.phase = 'pending';
           flow.error = run.error?.message || 'npm 发布结果待核对：请稍后再次查询';
         } else {
+          // 失败环节由服务端 error.kind 给出（writeback / pack / verify / confirm）；没有 kind 的按上传失败提示。
           flow.phase = 'failed-publish';
-          flow.error = run.error?.message || 'npm 发布失败：请修正后重新发布';
+          flow.error = run.error?.message || (localPack ? '生成本地版本包失败：请修正后重新发布' : 'npm 发布失败：请修正后重新发布');
+          flow.errorKind = run.error?.kind || 'publish';
         }
       } else {
         state.releaseFlow = null;
@@ -1150,7 +1155,8 @@ function f_createBuildActions(components) {
         // 请求级失败（网络 / 服务端拒绝）：保持未发布，弹窗展示原因可返回重试
         flow.phase = 'failed-publish';
         flow.error = e.message;
-        toast(`✕ npm 发布失败：${e.message}`, true);
+        flow.errorKind = 'publish';
+        toast(localPack ? `✕ 生成本地版本包失败：${e.message}` : `✕ npm 发布失败：${e.message}`, true);
       } else {
         state.releaseFlow = null;
         const relNow = relOf(v);

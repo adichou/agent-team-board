@@ -2201,7 +2201,24 @@ const EN_DYNAMIC = {
   '发布启动失败（◇）': 'Failed to start the release ($1)',
   // REQ-20261127-003 npm 发布：弹窗标题带版本号 / 查询与发布的失败反馈（动态拼接）
   '发布到 npm（◇）': 'Release to npm ($1)',
+  // REQ-20261201-004：本地版本包弹窗标题 / 回写计划动态句 / 失败提示
+  '生成本地版本包（◇）': 'Build local package ($1)',
+  '已是 ◇，不改动': 'Already $1 — no change',
+  '◇（确认后生成）': '$1 (created after confirmation)',
+  '本次未发布；版本号已回写为 v◇（保留）。请处理上方原因后重新点击「发布」。': 'Nothing was published; the version was written back as v$1 (kept). Resolve the reason above and click "Release" again.',
+  '✕ 生成本地版本包失败：◇': '✕ Failed to build the local package: $1',
   '✕ npm 发布失败：◇': '✕ npm release failed: $1',
+  // REQ-20261201-004 版本号回写与本地版本包：检查项 / 确认窗回写计划与产物 / 进度 / 失败出口 / 成功提示
+  '本地版本包': 'Local package',
+  '本地版本包：': 'Local package: ',
+  '版本号回写': 'Version write-back',
+  '同步更新': 'Updated together',
+  '不涉及': 'Not applicable',
+  '发布失败': 'Release failed',
+  '正在回写版本号并生成本地版本包…': 'Writing the version back and building the local package…',
+  '本次未打包、未发布；版本文件保持原样。请处理上方原因后重新点击「发布」。': 'Nothing was packed or published; the version files are untouched. Resolve the reason above and click "Release" again.',
+  '生成本地版本包失败：请修正后重新发布': 'Failed to build the local package: fix the problem and release again',
+  '✓ 本地版本包已生成，版本计划已更新为「已发布」': '✓ Local package built — the version plan is now "Published"',
   '查询失败：◇': 'Query failed: $1',
   '✕ 查询失败：◇': '✕ Query failed: $1',
   // BUG-20260928-011 预检新口径动态句：必选项①发布文档（审核缺口 / 未提交 / 未合并 main）、
