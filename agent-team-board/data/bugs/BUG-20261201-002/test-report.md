@@ -31,8 +31,13 @@ ok 1 - W1c app.js 不引用 i18n 机制
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-01T02:44:11.215Z · /Users/adichou/Documents/src/agent-team-board · bce00b84d8aedb6cc01b02b2e9003c568a9634e3 · `node --test --test-name-pattern ^(?:W1c app\.js 不引用 i18n 机制)$ scripts/tests/ui/i18n/i18n-wiring.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - W1c app.js 不引用 i18n 机制
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261201-002/1796092967351-8106c194`。
