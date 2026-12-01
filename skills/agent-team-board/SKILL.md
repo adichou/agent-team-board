@@ -146,6 +146,8 @@ $ATB hold resume <ID> | cancel <ID> [--note "…"] # 人工复工（决策齐备
 
 ## TDD 开发流程（/dev 触发）
 
+> 开发 ATB 本体且编写或修改测试时，先读同目录的 [ATB 测试用例编写规范](./atb-test-writing.md)（用例结构、litenvi 假世界装配、断言与 lint 边界）；使用 ATB 管理其他项目时不需要读。
+
 1. 确定目标：`/dev <ID>` 用指定条目；`/dev next` 则 `$ATB list --json` 选第一条 planned（已计划；同类型取创建最早的）。没有 planned 的条目就告诉用户先在看板上接受并「移入计划」（调度/开发启动均从已计划队列取单，REQ-20260908-010）。
 2. **读文档**：条目 `README.md`、`design.md`、`test-cases.md`（Bug 读 README 与 design 的引入来源节）。信息不足先澄清或补文档（直接编辑 markdown，允许）；实施要点写入 design.md 作为实施记录。
 3. `$ATB claim <ID> --by <会话名>`（accepted/planned → in-progress）。失败说明被其他会话认领或状态不对，如实转告用户。
