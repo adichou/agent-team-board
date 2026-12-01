@@ -1,15 +1,15 @@
 # 测试报告 — REQ-20261201-001 AI 分析按规格逐项映射测试用例并在上报时校验 README 基线
 
-- 时间：2026-11-30T19:59:47.144Z
-- 执行者：zcode-batch-164-4
+- 时间：2026-12-01T09:44:22.835Z
+- 执行者：sess_subagent_agent_b1ff08fb-e9d3-42da-82e1-0642e5fc950f
 - 测试框架：node --test + eslint
 
 ## 开发自测
 
 - 工作区：/Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261201-001
-- 上报时工作区 HEAD：3ec4cebc635db6baa250c423160cd5f4dbf28463
+- 上报时工作区 HEAD：70f0ef6eee870b6ce52c9d836cd546bcaee60872
 
-refine done 增加规格映射核验：带工作区条目先提交条目分支、按提交版 README/用例文档逐项核对（SPEC-02/03），不一致退回并保留提交与来源分支哈希（SPEC-04）；首次成功提交为规格基线（SPEC-05）；领取时点切换新旧规则（SPEC-06）；分析提示词补映射要求（SPEC-01）。lint 通过；本单用例 1/1 绿，相邻套件 92/92 绿
+重新领取复验：实现已在 dev（8e209660），本轮未改源码/用例/lint 配置。npm run lint 退出码 0；本单用例 refine-spec-baseline-req-20261201-001 1/1 通过；相邻套件 31/31、12/12、18/18 通过。覆盖率未测量不报数字。
 
 ## 明细
 
@@ -21,8 +21,8 @@ refine done 增加规格映射核验：带工作区条目先提交条目分支�
 
 ## 合回前验证
 
-- 2026-11-30T19:59:50.950Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261201-001 · 3ec4cebc635db6baa250c423160cd5f4dbf28463 · `npm run lint` · 通过（退出码 0）
-- 2026-11-30T20:00:38.462Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261201-001 · 3ec4cebc635db6baa250c423160cd5f4dbf28463 · `node --test --test-name-pattern ^(?:SC-02 不一致退回后使用新提交复核)$ scripts/tests/bin/tasks/refine-spec-baseline-req-20261201-001.test.mjs` · 通过（退出码 0）
+- 2026-12-01T09:44:26.551Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261201-001 · 70f0ef6eee870b6ce52c9d836cd546bcaee60872 · `npm run lint` · 通过（退出码 0）
+- 2026-12-01T09:45:15.774Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261201-001 · 70f0ef6eee870b6ce52c9d836cd546bcaee60872 · `node --test --test-name-pattern ^(?:SC-02 不一致退回后使用新提交复核)$ scripts/tests/bin/tasks/refine-spec-baseline-req-20261201-001.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-02 不一致退回后使用新提交复核
@@ -31,13 +31,8 @@ ok 1 - SC-02 不一致退回后使用新提交复核
 
 ## 合回后复验
 
-依赖清单和锁文件无变更，无需安装。
+依赖安装尚未运行。
 
-- 2026-11-30T20:00:39.048Z · /Users/adichou/Documents/src/agent-team-board · 6521f0707bfc4f557355ca162a34a75698c5ac91 · `node --test --test-name-pattern ^(?:SC-02 不一致退回后使用新提交复核)$ scripts/tests/bin/tasks/refine-spec-baseline-req-20261201-001.test.mjs` · 通过（退出码 0）
+关联用例尚未运行。
 
-````text
-ok 1 - SC-02 不一致退回后使用新提交复核
-````
-
-
-完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261201-001/1796068790900-ed570869`。
+完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261201-001/1796118266500-509c6bfa`。
