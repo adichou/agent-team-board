@@ -32,8 +32,14 @@ ok 2 - SC-DETAIL-LOAD-02 Git查询失败时详情首屏照常显示
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-01T23:52:39.721Z · /Users/adichou/Documents/src/agent-team-board · f91f09dbc11ab2147cd720d924c741ec70078ba9 · `node --test --test-name-pattern ^(?:SC-DETAIL-LOAD-01 详情首屏在Git查询保持进行中时照常显示|SC-DETAIL-LOAD-02 Git查询失败时详情首屏照常显示)$ scripts/tests/ui/requirements/detail-loading-bug-20261130-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-DETAIL-LOAD-01 详情首屏在Git查询保持进行中时照常显示
+ok 2 - SC-DETAIL-LOAD-02 Git查询失败时详情首屏照常显示
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261130-003/1796169053329-b27146bc`。
