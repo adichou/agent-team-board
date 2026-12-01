@@ -41,8 +41,23 @@ ok 11 - SC-VP-11 已配置仓库回写后打包并上传
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-01T10:10:34.916Z · /Users/adichou/Documents/src/agent-team-board · 5d6b532c068096916c2d430bf89d14f58b14e556 · `node --test --test-name-pattern ^(?:SC-VP-01 本地项目检查显示版本且不改文件|SC-VP-11 已配置仓库回写后打包并上传|SC-VP-02 取消确认不改文件不打包|SC-VP-03 本地项目确认后回写并打包|SC-VP-04 没有 lock 文件时只改 package\.json|SC-VP-06 发行号不合法检查不通过|SC-VP-07 清单不可用检查不通过|SC-VP-08 回写失败发布失败|SC-VP-09 打包失败保留回写|SC-VP-10 产物校验失败|SC-VP-05 版本已一致时照常发布)$ scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-VP-01 本地项目检查显示版本且不改文件
+ok 2 - SC-VP-02 取消确认不改文件不打包
+ok 3 - SC-VP-03 本地项目确认后回写并打包
+ok 4 - SC-VP-04 没有 lock 文件时只改 package.json
+ok 5 - SC-VP-05 版本已一致时照常发布
+ok 6 - SC-VP-06 发行号不合法检查不通过
+ok 7 - SC-VP-07 清单不可用检查不通过
+ok 8 - SC-VP-08 回写失败发布失败
+ok 9 - SC-VP-09 打包失败保留回写
+ok 10 - SC-VP-10 产物校验失败
+ok 11 - SC-VP-11 已配置仓库回写后打包并上传
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261201-004/1796119767061-5201a9ed`。
