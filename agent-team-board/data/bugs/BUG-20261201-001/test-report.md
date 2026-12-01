@@ -33,8 +33,15 @@ ok 1 - SC-CLAUDE-01 发行包移除 Claude 专用写入守卫
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-01T10:03:48.069Z · /Users/adichou/Documents/src/agent-team-board · 8beac9a9d5d7d0e034a822e2b814c5d268dd6c82 · `node --test --test-name-pattern ^(?:SC-CLAUDE-01 发行包移除 Claude 专用写入守卫)$ scripts/tests/bin/commands/plugin-publish-req-20261126-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-CLAUDE-01 发行包移除 Claude 专用写入守卫
+(node:13916) Warning: Using the inspector with --test forces running at a concurrency of 1. Use the inspectPort option to run with concurrency
+(Use `node --trace-warnings ...` to show where the warning was created)
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261201-001/1796119374266-cb114c95`。
