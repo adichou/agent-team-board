@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>BUG-20261201-004 界面演示：定时任务页脚说明</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; font: 14px/1.6 -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; background: #f4f5f7; color: #1f2329; }
+  header { padding: 16px 24px; background: #fff; border-bottom: 1px solid #e5e6eb; }
+  header h1 { margin: 0 0 6px; font-size: 18px; }
+  header p { margin: 0; color: #646a73; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 24px; align-items: center; }
+  .bar button, .lang { border: 1px solid #d0d3d6; background: #fff; border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+  .bar button.on { background: #2b5fd9; color: #fff; border-color: #2b5fd9; }
+  .bar span.label { color: #646a73; margin-right: 4px; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 0 24px 24px; }
+  .col h2 { font-size: 14px; color: #646a73; margin: 8px 0; font-weight: 500; }
+  .cron-panel { background: #fff; border: 1px solid #e5e6eb; border-radius: 8px; padding: 16px; }
+  .cron-panel .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .cron-panel .head h3 { margin: 0; font-size: 15px; }
+  .cron-panel .head button { border: 1px solid #2b5fd9; color: #2b5fd9; background: #fff; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eff0f1; }
+  .muted { color: #8f959e; }
+  .small { font-size: 12px; }
+  .empty-card { border: 1px dashed #d0d3d6; border-radius: 8px; padding: 16px; text-align: center; }
+  .empty-card h3 { margin: 0 0 6px; font-size: 14px; }
+  .empty-card p { margin: 0; color: #8f959e; font-size: 12px; }
+  .notice { padding: 10px 12px; border-radius: 6px; font-size: 13px; }
+  .notice.warn { background: #fff4e5; color: #a15c00; border: 1px solid #ffd699; }
+  .fixed { white-space: pre-line; }
+  mark { background: #fff1b8; }
+  .new mark { background: #d9f2e1; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>定时任务页脚说明：修改前 / 修改后对照</h1>
+  <p>左边是现在的说明（一整段，提 Bug 条件藏在第二步长句里，且「没有真正执行」被错写成会提 Bug）。右边是修复后的五行版本：做什么 → 第一步 → 第二步 → 什么情况会自动提 Bug → 运行结果怎么算。用下面按钮切换列表状态和语言。</p>
+</header>
+<div class="bar">
+  <span class="label">列表状态</span>
+  <button data-state="tasks" class="on">有定时任务</button>
+  <button data-state="empty">没有定时任务</button>
+  <button data-state="loading">加载中</button>
+  <button data-state="error">读取失败</button>
+  <span class="label" style="margin-left:12px">语言</span>
+  <button class="lang" id="btnLang">切换 EN</button>
+  <span class="label" style="margin-left:12px">高亮</span>
+  <span class="small muted">黄色 = 修改前的问题；绿色 = 修改后新增或改正的事实</span>
+</div>
+<main>
+  <section class="col old"><h2>修改前</h2><div class="cron-panel" id="old"></div></section>
+  <section class="col new"><h2>修改后</h2><div class="cron-panel" id="new"></div></section>
+</main>
+<script>
+  const OLD_ZH = '任务类型固定为「跑自动化测试（npm test）」，分两步执行，不接受自定义命令。第一步跑全量测试：先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，自动从失败结果里排除。第二步做变异测试：用昨天 0 点的代码核对昨天合入的测试用例，<mark>用例跑绿或没有真正执行就算有问题，自动提 Bug，这次运行记为失败</mark>；昨天没有条目提交、或提交没改测试文件时跳过这一步；<mark>变异测试没做完时这次运行也不算通过</mark>。';
+  const OLD_EN = 'The task type is fixed to "run automated tests (npm test)" and runs in two steps; custom commands are not accepted. Step 1 runs the full test suite: lint first, then all test files; failed cases are rerun automatically up to twice, rerun passes count as passed, lint failures are not rerun; failures of not-yet-developed items (submitted / accepted / planned) are expected red lights and are excluded automatically. Step 2 runs mutation checks: test cases merged yesterday are run against the code as of midnight yesterday; <mark>a case that passes or never really ran is treated as a problem, a Bug is filed automatically and this run counts as failed</mark>. This step is skipped when no item commit was made yesterday or those commits changed no test files; <mark>when the mutation checks do not finish, the run does not count as passed either.</mark>';
+  const NEW_ZH = [
+    '任务类型固定为「跑自动化测试（npm test）」，分两步执行，不接受自定义命令。',
+    '第一步跑全量测试：先 lint 再跑全部测试文件；有失败用例时自动重跑，最多两次，重跑后通过的算通过，lint 失败不重跑；尚未开始开发的条目（待接受 / 已接受 / 已计划）的用例失败属预期红灯，不算问题。',
+    '第二步做变异测试：用昨天 0 点的代码核对昨天合入的测试用例；昨天没有条目提交、或提交没改测试文件时跳过这一步。',
+    '<mark>什么情况会自动提 Bug：第一步 lint 失败，或有用例重跑后仍失败；第二步有用例跑绿</mark>（说明用例没有验证到当天合入的实现）。<mark>同一用例不会重复提，会追加到之前未完成的 Bug 上。</mark>',
+    '运行结果怎么算：第一步 lint 失败或有保留失败、或第二步有用例跑绿<mark>或没有真正执行</mark>，这次运行记为失败；变异测试没做完时也不算通过。'
+  ].join('\n');
+  const NEW_EN = [
+    'The task type is fixed to "run automated tests (npm test)" and runs in two steps; custom commands are not accepted.',
+    'Step 1 runs the full test suite: lint first, then all test files; failed cases are rerun automatically up to twice, rerun passes count as passed, lint failures are not rerun; failures of not-yet-developed items (submitted / accepted / planned) are expected red lights and are not treated as problems.',
+    'Step 2 runs mutation checks: test cases merged yesterday are run against the code as of midnight yesterday. This step is skipped when no item commit was made yesterday or those commits changed no test files.',
+    '<mark>When a Bug is filed automatically: in Step 1, when lint fails or a case still fails after the reruns; in Step 2, when a case passes</mark> (the case does not verify the implementation merged that day). <mark>The same case is not filed twice; new records are appended to the earlier Bug that is still open.</mark>',
+    'How the run result is decided: the run counts as failed when Step 1 has a lint failure or retained failures, or when Step 2 has cases that pass <mark>or never really ran</mark>; when the mutation checks do not finish, the run does not count as passed either.'
+  ].join('\n');
+  const EMPTY_ZH = ['还没有定时任务', '定时任务按 cron 表达式（分 时 日 月 周）到点自动在服务端跑一遍 <code>npm test</code>（先 lint 再全部测试文件），接着做变异测试：用昨天 0 点的代码核对昨天合入的测试用例，用例跑绿的自动提 Bug。结果在顶栏「全局」面板的「定时测试结果」区查看。点「新建定时任务」创建第一条。'];
+  const EMPTY_EN = ['No scheduled tasks yet', 'Scheduled tasks run <code>npm test</code> (lint first, then all test files) automatically on the server at the cron schedule (minute hour day month weekday), then run mutation checks: test cases merged yesterday are run against the code as of midnight yesterday, and a case that passes leads to a Bug filed automatically. Results appear under "Scheduled test results" in the Global panel. Click "New scheduled task" to create the first one.'];
+  const TXT = {
+    zh: { title: '定时任务', create: '新建定时任务', name: '名称', cron: 'cron 表达式', enabled: '启用', loading: '定时任务加载中…', error: '定时任务读取失败：磁盘不可读（随轮询自动重试）', task: ['夜间全量测试', '30 2 * * *', '是'] },
+    en: { title: 'Scheduled tasks', create: 'New scheduled task', name: 'Name', cron: 'Cron', enabled: 'Enabled', loading: 'Loading scheduled tasks…', error: 'Failed to read scheduled tasks: disk unreadable (retries automatically)', task: ['Nightly full test', '30 2 * * *', 'Yes'] }
+  };
+  let state = 'tasks', lang = 'zh';
+  function panel(kind) {
+    const t = TXT[lang];
+    const head = `<div class="head"><h3>${t.title}</h3><button>${t.create}</button></div>`;
+    if (state === 'loading') return `${head}<p class="muted small">${t.loading}</p>`;
+    if (state === 'error') return `${head}<div class="notice warn">${t.error}</div>`;
+    const footer = kind === 'old' ? (lang === 'zh' ? OLD_ZH : OLD_EN) : (lang === 'zh' ? NEW_ZH : NEW_EN);
+    if (state === 'empty') {
+      const e = lang === 'zh' ? EMPTY_ZH : EMPTY_EN;
+      return `${head}<div class="empty"><div class="empty-card"><h3>${e[0]}</h3><p>${e[1]}</p></div></div><p class="muted small fixed">${footer}</p>`;
+    }
+    return `${head}<table><tr><th>${t.name}</th><th>${t.cron}</th><th>${t.enabled}</th></tr><tr><td>${t.task[0]}</td><td><code>${t.task[1]}</code></td><td>${t.task[2]}</td></tr></table><p class="muted small fixed">${footer}</p>`;
+  }
+  function render() {
+    document.getElementById('old').innerHTML = panel('old');
+    document.getElementById('new').innerHTML = panel('new');
+    document.getElementById('btnLang').textContent = lang === 'zh' ? '切换 EN' : 'Switch to 中文';
+    document.querySelectorAll('[data-state]').forEach(b => b.classList.toggle('on', b.dataset.state === state));
+  }
+  document.querySelectorAll('[data-state]').forEach(b => b.addEventListener('click', () => { state = b.dataset.state; render(); }));
+  document.getElementById('btnLang').addEventListener('click', () => { lang = lang === 'zh' ? 'en' : 'zh'; render(); });
+  document.getElementById('new').addEventListener('click', e => { if (e.target.tagName === 'BUTTON') e.target.textContent = lang === 'zh' ? '演示：真实页面会打开新建表单' : 'Demo: the real page opens the create form'; });
+  render();
+</script>
+</body>
+</html>
