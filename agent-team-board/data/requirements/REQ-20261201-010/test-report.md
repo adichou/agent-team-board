@@ -58,8 +58,40 @@ ok 4 - SC-NPM-05 查询失败时维持待核对且保留已发布
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-01T12:24:48.601Z · /Users/adichou/Documents/src/agent-team-board · b9df4cca941642f689e7dbc02af60f5b80f45fc1 · `node --test --test-name-pattern ^(?:SC-01 发布按顺序推送 main 和 dev 后才置为已发布|SC-02 远端 main 有新提交时拒绝推送并可重试|SC-04 没有 origin 远端时发布失败并说明|SC-03 推送 dev 失败后重试不重复推送 main|SC-09 置为已发布后才上传 npm|SC-10 npm 上传失败保留已发布且重试只发 npm|SC-11 npm 结果不明先查仓库再重试只发 npm|SC-08 main 全量测试失败后不推送|SC-07 结果不明且远端查不到时失败待核对|SC-05 推送结果不明时先查远端且不重复推送|SC-06 结果不明且远端没有时重新推送)$ scripts/tests/ui/build/publish-push-req-20261201-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 发布按顺序推送 main 和 dev 后才置为已发布
+ok 2 - SC-02 远端 main 有新提交时拒绝推送并可重试
+ok 3 - SC-03 推送 dev 失败后重试不重复推送 main
+ok 4 - SC-04 没有 origin 远端时发布失败并说明
+ok 5 - SC-05 推送结果不明时先查远端且不重复推送
+ok 6 - SC-06 结果不明且远端没有时重新推送
+ok 7 - SC-07 结果不明且远端查不到时失败待核对
+ok 8 - SC-08 main 全量测试失败后不推送
+ok 9 - SC-09 置为已发布后才上传 npm
+ok 10 - SC-10 npm 上传失败保留已发布且重试只发 npm
+ok 11 - SC-11 npm 结果不明先查仓库再重试只发 npm
+````
+
+- 2026-12-01T12:24:54.853Z · /Users/adichou/Documents/src/agent-team-board · b9df4cca941642f689e7dbc02af60f5b80f45fc1 · `node --test --test-name-pattern ^(?:SC-BUILD-PUBLISH-01 检查与明确确认分离|SC-BUILD-PUBLISH-06 发布零 git 工作区操作|SC-BUILD-PUBLISH-07 冻结链主分支解析)$ scripts/tests/ui/build/build-publish.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUILD-PUBLISH-01 检查与明确确认分离
+ok 2 - SC-BUILD-PUBLISH-06 发布零 git 工作区操作
+ok 3 - SC-BUILD-PUBLISH-07 冻结链主分支解析
+````
+
+- 2026-12-01T12:24:56.939Z · /Users/adichou/Documents/src/agent-team-board · b9df4cca941642f689e7dbc02af60f5b80f45fc1 · `node --test --test-name-pattern ^(?:SC-NPM-01 二次确认才提交到仓库|SC-NPM-03 仓库拒绝后保留已发布|SC-NPM-04 响应超时后查询已提交版本|SC-NPM-05 查询失败时维持待核对且保留已发布)$ scripts/tests/ui/build/publish-npm-req-20261127-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-NPM-01 二次确认才提交到仓库
+ok 2 - SC-NPM-03 仓库拒绝后保留已发布
+ok 3 - SC-NPM-04 响应超时后查询已提交版本
+ok 4 - SC-NPM-05 查询失败时维持待核对且保留已发布
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261201-010/1796127815554-08e17f24`。
