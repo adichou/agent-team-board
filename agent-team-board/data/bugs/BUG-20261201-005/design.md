@@ -23,6 +23,8 @@
 - 四行摘要的计数全部改读逐笔数据，与各自弹层同源；公开接口行由按接口计数改为按文件计数，接口数保留在弹层文件条目的次文本里。
 - 弹层左栏按 README「界面展示」重做：提交的竖向时间线 → 目录 → 文件，四个分类共用 `f_timelineSplit` 这一条路径。
 - 用例计数部分沿用现有 `extraHtml` / `notices`。
+- 测试用例变更行的右栏保留两个分框（人工确认）：用例明细按所选这一笔提交计算，第二个分框标题改为「代码变更（相对上一笔）」，`scripts/web/i18n.js` 补英文翻译；逐笔数据里每笔的测试文件已带相对父提交的新增 / 修改 / 删除 / 未改用例信息（`case-dev-changes.mjs` 的 timeline.tests），不需要改落盘格式。
+- 弹层默认只展开一笔提交：第一笔；第一笔在该分类下没有文件时改为第一笔有文件的提交。原「新增组默认折叠」取消。
 - 旧报告没有逐笔数据时，各分类保留现有聚合弹层作为回退。
 
 ## 风险与边界
@@ -42,3 +44,9 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 未使用开源库的条目不创建该文件。
 
 ## 风险与边界
+
+## 实施记录（本轮复工收口，2026-12-01）
+
+- 认领复用停放工作区时，发现上一轮撤单停放在「sync 合并 dev 未完成」现场（scripts/web/app.js 与 dev 上 REQ-20261124-004 的摘要区重构单点冲突）。本轮按并集解决：保留本单「新报告四行都保留详情（timeline || hasEntries）」口径 + dev 的 marks 属性映射（摘要区 data-summary-* 复用同一渲染），以 `git merge --continue` 完成被中断的系统同步合并（f9e2e9af，条目分支上的合并提交，收口合回时软重置重提、不直接进 dev）。
+- 同在工作区发现分析轮修订的两处可执行用例未提交（item-report.test.mjs 两处 toHaveCount(1)→(2)、tests-row-timeline 预期 3/4 的关闭步骤与完整路径定位），与 test-cases.md 修订记录一致，随本单收口入库。
+- 验证（litenvi 口径）：`npx eslint`（app.js / i18n.js / 本单与受影响测试文件）零诊断；`tests-row-timeline-bug-20261201-005.test.mjs` 3/3 绿、`item-report.test.mjs` 2/2 绿、`per-commit-req-20261201-002.test.mjs` 2/2 绿、`test-changes-bug-20261124-001.test.mjs` 6/6 绿、`case-count-consistency-bug-20261126-001.test.mjs` 6/6 绿、`i18n-wiring.test.mjs` 4/4 绿；`test-change-details-req-20261125-002.test.mjs` 6 例红为 dev 既有失败（用例保护夹具冲突，BUG-20261201-008 范围，本单文档已注明、三处修订无法实跑只能代码检视核对）。
