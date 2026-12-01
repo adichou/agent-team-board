@@ -251,3 +251,27 @@ test('SC-SKILL-04-02 开发技能的 Node 节不再要求 ESLint 使用异步命
   assert.match(text, /配置工厂|createConfig/, '开发技能应说明检查使用项目配置工厂产出的配置');
   assert.match(text, /不能伪造结果或退出码/, '开发技能应保留不能伪造结果或退出码的约束');
 });
+
+/**
+ * 场景：发布包撤除 Claude 专用写入守卫。
+ * 输入：【文件】项目清单与钩子配置；【命令】模拟 npm pack。
+ * 预期：保留插件和其他宿主的守卫，移除 Claude 专用配置及其清单接线。
+ * 单号：BUG-20261201-001
+ */
+test('SC-CLAUDE-01 发行包移除 Claude 专用写入守卫', function testClaudePackageOmitsWriteGuard(t) {
+  // 输入：打包当前项目。
+  f_setup(t);
+  const { result, report, read } = i_packAtbSnapshot();
+
+  // 预期 1：保留其他宿主的接线与共用脚本。
+  assert.equal(result.status, 0, '模拟 npm 应成功生成发行包');
+  const files = new Set(report.files.map(file => file.path));
+  for (const name of ['hooks/hooks.json', 'hooks/codex.json', 'scripts/state-guard.mjs']) {
+    assert.ok(files.has(name), `发行包应保留 ${name}`);
+  }
+  const manifest = JSON.parse(read('.claude-plugin/plugin.json'));
+
+  // 预期 2：撤除 Claude 专用配置和显式接线。
+  assert.equal(files.has('hooks/claude.json'), false, '发行包应移除 hooks/claude.json');
+  assert.equal(Object.hasOwn(manifest, 'hooks'), false, 'Claude 清单应撤除显式钩子接线');
+});
