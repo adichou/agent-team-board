@@ -39,8 +39,21 @@ ok 1 - SC-PK-01 命令目录不再列出已删除的pack
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-01T04:40:43.954Z · /Users/adichou/Documents/src/agent-team-board · 5ca1eeb48494e100503bb2db7a7db8eca89da9af · `node --test --test-name-pattern ^(?:SC-TR-01 输出截断且有失败用例时如实报告测试失败|SC-TR-02 输出截断但全部通过时仍说明已截断|SC-TR-03 输出截断且看不到用例结果时说明无法判断)$ scripts/tests/ui/tasks/cron-truncated-output-bug-20261201-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-TR-01 输出截断且有失败用例时如实报告测试失败
+ok 2 - SC-TR-02 输出截断但全部通过时仍说明已截断
+ok 3 - SC-TR-03 输出截断且看不到用例结果时说明无法判断
+````
+
+- 2026-12-01T04:40:46.327Z · /Users/adichou/Documents/src/agent-team-board · 5ca1eeb48494e100503bb2db7a7db8eca89da9af · `node --test --test-name-pattern ^(?:SC-PK-01 命令目录不再列出已删除的pack)$ scripts/tests/ui/commands/command-pack-removed-bug-20261201-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-PK-01 命令目录不再列出已删除的pack
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261201-003/1796099982961-3f56dc24`。
