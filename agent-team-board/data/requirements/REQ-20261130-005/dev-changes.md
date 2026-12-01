@@ -1,7 +1,7 @@
 ## 概览
 
-- 关联提交：3 条（其中分析/文档轮 1 条不计入本报告）
-- 开发变更文件：6 个
+- 关联提交：6 条（其中纯报告留痕 2 条不计入本报告）
+- 开发变更文件：8 个
 
 ## 配置变更
 
@@ -11,26 +11,204 @@
 
 - 统计口径：文件状态、用例增删改与代码差异均相对本轮 AI 开发开始时的工作区（认领时留存基线）；开发前已有且内容未改的测试文件不计开发变更
 - 用例总数：2（test-cases.md 登记引用解析到的现存用例）· AI 开发后变更：新增 0 · 修改 0 · 删除 0 · 另有 1 个文件无法按用例区分，未计入
-- `scripts/tests/lib/lite-board.mjs`（修改文件）：无法按用例区分（文件解析失败，未计入用例计数）；行 +4 −14
+- 96010ad test: 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据 REQ-20261130-005
+  - `scripts/tests/lib/lite-board.mjs`（修改文件）：用例正文未变，用例外代码有变更；行 +9 −6
+    - +   try {
+    - +     await f_liteBrowser.close();
+    - +   } finally {
+    - +     liteServer.t_unmock();
+    - +     liteHttp.t_unmock();
+    - +     liteChildProcess.t_unmock();
+    - +     liteProcess.t_unmock();
+    - +     liteFs.t_unmock();
+    - +   }
+    - −   await f_liteBrowser.close();
+    - −   liteServer.t_unmock();
+    - −   liteHttp.t_unmock();
+    - −   liteChildProcess.t_unmock();
+    - −   liteProcess.t_unmock();
+    - −   liteFs.t_unmock();
+  - `scripts/tests/ui/project/project-init.test.mjs`（修改文件）：修改用例「SC-PROJECT-16 Git工作流幂等与真实提交索引」「SC-PROJECT-24 提交索引轮询联动与签名剪枝」；未改 1 个；行 +5 −1
+    - +     await f.page.locator('#drawer').getByText('提交状态', { exact: true }).click();
+    - +     await f.page.locator('#drawer').getByText('提交状态', { exact: true }).click();
+    - +   await i_lane(f, 'done'); await i_openItem(f, a.id);
+    - +   await f.page.locator('#drawer').getByText('提交状态', { exact: true }).click();
+    - +   await expect(f.page.locator('#drawer .commit-hash'), "SC-PROJECT-24 提交索引轮询联动与签名剪枝：f.page.locator('#drawer .commit-hash')").toHaveCount(0);
+    - −   await i_lane(f, 'done'); await i_openItem(f, a.id); await expect(f.page.locator('#drawer .commit-hash'), "SC-PROJECT-24 提交索引轮询联动与签名剪枝：f.page.locator('#drawer .commit-hash')").toHaveCount(0);
+  - `scripts/tests/ui/requirements/detail-commit-req-20261130-005.test.mjs`（新增文件）：新增用例「SC-01 打开详情无查询，展开关联提交」「SC-02 展开查询失败，重试后显示空状态」；行 +68 −0
+    - + import assert from 'node:assert/strict';
+    - + import { test } from 'node:test';
+    - + import { expect } from '@playwright/test';
+    - + import liteServer from 'litenvi-node/lite-server.mjs';
+    - + import { i_boardData, i_item, i_openReqBoard } from '../../lib/lite-board.mjs';
+    - + import { i_lane, i_openItem, i_row, i_SEL } from '../../lib/req-selectors.mjs';
+    - + 
+    - + const f_commitPath = '/api/commit/item-status';
+    - + 
+    - + /** 场景：关闭默认展开，按需读取，且收起时隐藏真实 Git 提交号。单号 REQ-20261130-005。 */
+    - + test('SC-01 打开详情无查询，展开关联提交', async function testCommitDetailsLoadOnDemand(t) {
+    - +   // 输入：已完成条目和主题带单号的一条 Git 提交。
+    - +   const item = i_item(1, { status: 'done' });
+    - +   const f = await i_openReqBoard(t, i_boardData({ git: false, items: [item], async setup(env) {
+    - +     await env.git.i_run(['init', '-b', 'main']);
+    - +     await env.git.i_run(['commit', '--only', '-m', `feat: 交付 ${item.id}`, '--', `agent-team-board/data/requirements/${item.id}/README.md`]);
+    - +   } }));
+    - +   const commits = f.environment.git.i_log();
+    - +   const hash = commits[0]?.hash;
+    - +   assert.ok(hash, '内存仓库须有一条关联提交');
+    - +   await expect.poll(() => f.requests('GET', f_commitPath).at(-1)?.serverResponse?.status, { message: '列表先完成首轮提交状态查询' }).toBe(200);
+    - +   await f.page.clock.install();
+    - +   await f.page.clock.pauseAt(new Date());
+    - +   await i_lane(f, 'done');
+    - +   const beforeOpen = f.requests('GET', f_commitPath).length;
+    - +   await i_openItem(f, item.id);
+    - +   const drawer = f.page.locator(i_SEL.drawer);
+    - +   const toggle = drawer.getByText('提交状态', { exact: true });
+    - +   const short = drawer.getByText(hash.slice(0, 5), { exact: true });
+    - +   await expect(toggle, '详情保留提交状态入口').toBeVisible();
+    - +   assert.equal(await short.isVisible(), false, '打开详情时关联提交号默认隐藏');
+    - +   assert.equal(f.requests('GET', f_commitPath).length, beforeOpen, '打开详情不得额外读取 Git 提交状态');
+    - + 
+    - +   await toggle.click();
+    - +   await expect.poll(() => f.requests('GET', f_commitPath).length, { message: '主动展开才发起读取' }).toBeGreaterThan(beforeOpen);
+    - +   await expect(short, '展开后展示真实关联提交号').toBeVisible();
+    - +   await toggle.click();
+    - +   await expect(short, '再次点击可收起提交号').toBeHidden();
+    - +   assert.deepEqual(f.environment.git.i_log(), commits, '展开和收起不得改写 Git 历史');
+    - + });
+    - + 
+    - + /** 场景：按需读取失败后在详情内重试，恢复正常空态。单号 REQ-20261130-005。 */
+    - + test('SC-02 展开查询失败，重试后显示空状态', async function testExpandedCommitDetailsCanRetry(t) {
+    - +   // 输入：完成条目无关联提交，详情打开后注入一次读取故障。
+    - +   const item = i_item(1, { status: 'done' });
+    - +   const f = await i_openReqBoard(t, i_boardData({ items: [item] }));
+    - +   await i_lane(f, 'done');
+    - +   await expect(i_row(f, item.id), '列表正常装载并呈现未提交基线').toContainText('未提交');
+    - +   await f.page.clock.install();
+    - +   await f.page.clock.pauseAt(new Date());
+    - +   await i_openItem(f, item.id);
+    - +   const drawer = f.page.locator(i_SEL.drawer);
+    - +   const clearFault = liteServer.t_inject({ method: 'GET', path: f_commitPath, status: 503, body: { error: '提交查询故障' }, once: true });
+    - +   try {
+    - +     await drawer.getByText('提交状态', { exact: true }).click();
+    - +     const failed = drawer.getByText('提交状态加载失败', { exact: true });
+    - +     const empty = drawer.getByText('未提交', { exact: true });
+    - +     await expect(failed.or(empty).first(), '等待读取错误反馈或当前显示的空态').toBeVisible();
+    - +     assert.equal(await failed.isVisible(), true, '展开查询失败时详情内展示失败提示');
+    - +     const beforeRetry = f.requests('GET', f_commitPath).length;
+    - +     await drawer.getByRole('button', { name: '重试读取', exact: true }).click();
+    - +     await expect.poll(() => f.requests('GET', f_commitPath).length, { message: '点击重试重新发起读取' }).toBeGreaterThan(beforeRetry);
+    - +     await expect(drawer, '重试成功后按真实索引显示未提交').toContainText('未提交');
+    - +     assert.equal(f.requests('POST', /./).length, 0, '查询和重试均不得写入条目');
+    - +   } finally {
+    - +     clearFault();
+    - +   }
+    - + });
+  - `scripts/tests/ui/requirements/requirements-associations.test.mjs`（修改文件）：修改用例「SC-REQ-ASSOC-01 待测试报告元信息与无提交标记」「SC-REQ-ASSOC-02 关联 Git 提交号展示及复制」；未改 4 个；行 +2 −0
+    - +   await f.page.locator(i_SEL.drawer).getByText("提交状态", { exact: true }).click();
+    - +   await f.page.locator(i_SEL.drawer).getByText("提交状态", { exact: true }).click();
 
 ## 公开接口变更
 
 - 本轮无
 
-## 本次合回的文件
+## 需求说明文档变更
 
-- `scripts/web/actions/app.mjs`
-- `scripts/web/actions/application.mjs`
-- `scripts/web/app.js`
-- `scripts/web/i18n.js`
-- `scripts/web/style.css`
-- `scripts/tests/lib/lite-board.mjs`
-- `scripts/tests/ui/project/project-init.test.mjs`
-- `scripts/tests/ui/requirements/detail-commit-req-20261130-005.test.mjs`
-- `scripts/tests/ui/requirements/requirements-associations.test.mjs`
+- c47c9d4 doc: 创建条目 REQ-20261130-005
+  - `agent-team-board/data/requirements/REQ-20261130-005/README.md`（新增文件）：行 +12 −0
+    - + # REQ-20261130-005 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据
+    - + 
+    - + - 状态：submitted（待人工接受）
+    - + - 创建：2026-11-30T15:10:40.508Z
+    - + 
+    - + ## 描述
+    - + 
+    - + （待补充）
+    - + 
+    - + ## 验收标准
+    - + 
+    - + - [ ] （待补充）
+  - `agent-team-board/data/requirements/REQ-20261130-005/design.md`（新增文件）：行 +19 −0
+    - + # 设计 — REQ-20261130-005 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据
+    - + 
+    - + > 由 Agent 在 /dev 开发前补充，人可随时批注。
+    - + 
+    - + ## 背景
+    - + 
+    - + ## 方案
+    - + 
+    - + （技术选型、接口设计、影响面）
+    - + 
+    - + **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - + （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - + 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - + MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - + 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - + 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - + 未使用开源库的条目不创建该文件。
+    - + 
+    - + ## 风险与边界
+- 982d238 doc: 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据 REQ-20261130-005
+  - `agent-team-board/data/requirements/REQ-20261130-005/README.md`（修改文件）：行 +25 −6
+    - + # REQ-20261130-005 按需展开条目详情的提交状态
+    - + ## 背景
+    - + 看板在已完成或已上报待人工测试的条目详情中展示 Git 提交状态。有关联提交时，可以双击短提交号复制完整编号。
+    - + ## 痛点
+    - + 用户常常只想读条目说明。提交明细随详情直接显示，使用户无法选择何时读取提交数据。
+    - + 
+    - + ## 规格
+    - + 
+    - + ### SPEC-01 默认收起，点击读取
+    - + 
+    - + 首次打开或重新打开条目详情时，原位置显示可点击的「提交状态」控件，内容收起。打开详情的操作不额外触发 Git 提交状态读取。看板列表仍按现有机制刷新自己的徽标。
+    - + 
+    - + 点击后展开并查询，等待时显示加载提示。成功后展示本条目关联的短提交号，保留双击复制完整编号的操作。无关联提交时显示「未提交」。再次点击可收起。轮询或异步响应不得自行展开已收起的区域，切换条目时也不能显示上一条目的明细。
+    - + 
+    - + ### SPEC-02 读取失败可重试
+    - + 
+    - + 查询失败时在展开区显示失败提示与重试入口。点击重试会重新读取，成功后显示提交号或「未提交」。查询及重试不修改条目或 Git 历史。
+    - + 
+    - + ### 界面设计
+    - + 
+    - + 「提交状态」位于条目基本信息区域。折叠控件可由鼠标或键盘操作，展开内容紧接在控件下方。加载、空、正常和失败状态均在展开区反馈。
+    - + 
+    - + #### 界面展示
+    - + 
+    - + [交互演示](./ui-demo.html)
+    - − # REQ-20261130-005 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据
+    - − - 状态：submitted（待人工接受）
+    - − ## 描述
+    - − （待补充）
+    - − ## 验收标准
+    - − - [ ] （待补充）
+  - `agent-team-board/data/requirements/REQ-20261130-005/design.md`（修改文件）：行 +15 −9
+    - + # 设计 — REQ-20261130-005 按需展开条目详情的提交状态
+    - + 看板主轮询会周期性读取提交状态索引（`/api/commit/item-status`），服务端每次都要扫一遍 Git 提交历史；详情抽屉又把提交徽标和短提交号直接铺在基本信息里。用户常常只想读条目说明，却没法选择何时读取提交数据。
+    - + 
+    - + 把「展示」和「读取」都改成点击驱动，只动前端三个文件，不改服务端接口：
+    - + - **折叠开关（scripts/web/app.js）**：详情基本信息里的「提交状态」一行，由原来的 label + 徽标/短号直显，换成一个可点击（鼠标/键盘都能操作）的「提交状态」按钮。收起时只渲染这个按钮，页面不含提交号；展开时按钮后面依次给「读取中」提示、或徽标 + 短提交号（失败时是失败徽标 + 「重试读取」，沿用 BUG-20260910-014 以来的既有错误态）。
+    - + - **展开态存哪（scripts/web/actions/app.mjs）**：`state.drawer.commitOpen`。打开/切换/关闭条目时随 `state.drawer` 一起重置回收起；主轮询重建抽屉后按该字段原样渲染，已收起的不会被异步响应自动展开。新增 `toggleCommitStatus` action：收起只重绘不请求；展开先清签名、置「读取中」、立即重绘出骨架，再走既有 `refreshCommitStatusData` 读取，数据回来经签名变化回调刷新展开区（失败态同样回流）。
+    - + - **装配补线（scripts/web/actions/application.mjs）**：把提交状态刷新已有的「重建抽屉后重载当前文档」包装提取成 `renderDrawerKeepDoc`，commitComponents 与开关即时重绘共用，避免展开/收起重绘后文档页签丢内容。
+    - + - **保持不变**：列表卡片的「未提交」徽标、短号双击复制、错误重试按钮、主轮询的提交状态刷新节奏（README 规格：看板列表仍按现有机制刷新自己的徽标）；服务端 `/api/commit/item-status` 只读口径不变。
+    - + - **样式与双语**：开关外观对齐 meta-grid 字段标签（灰色小号、hover 下划线、focus 可见描边），新增 `.commit-status-toggle` 样式；两条新增 title 文案在 scripts/web/i18n.js 同步英文，按钮文本「提交状态」与「读取中…」沿用既有词条。
+    - + **开源选型（REQ-20260909-015）**：本轮为既有界面行为的交互改造，全部使用项目现有代码与依赖（litenvi-node 既有测试门面），无新增开源库，不创建 licenses.md。
+    - + 
+    - + 
+    - + - 读取时机后移：打开详情不再触发提交状态读取，但列表轮询仍会周期性读取——本单只承诺「打开详情」这一个动作不新增请求（SC-01 断言口径），不改变轮询频率。
+    - + - 请求失败只影响展开区反馈与列表徽标错误态（既有行为），不会把失败伪装成「未提交」。
+    - + - 未覆盖范围：服务端索引性能、非 Git 项目的账本聚合口径均不在本单范围；litenvi 策略下只跑本单关联用例（detail-commit-req-20261130-005 + requirements-associations + project-init），不做全量测试与覆盖率测量。
+    - − # 设计 — REQ-20261130-005 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据
+    - − （技术选型、接口设计、影响面）
+    - − **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
+    - − （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
+    - − 且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
+    - − MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
+    - − 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
+    - − 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
+    - − 未使用开源库的条目不创建该文件。
 
 ## 界面数据
 
 ```dev-changes-json
-{"itemId":"REQ-20261130-005","commits":2,"excluded":1,"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[{"path":"scripts/tests/lib/lite-board.mjs","status":"M","added":[],"removed":[],"lines":{"added":["// 共享装配的四个进程级单例（lite-http / lite-child_process / lite-process / lite-fs，见 f_ensureServer）随同一文件级","// after 交还原生实现：排在浏览器关闭与 lite-server 复位之后——此时已无在途连接与虚拟命令，内存卷","// 也不再被读取；不交还则会整卷、虚拟命令与虚拟网络泄漏给同进程后续文件。卸载幂等，用例自行复位过也无妨。","    liteFs.t_unmock();"],"removed":["<<<<<<< HEAD","    liteFs.t_unmock();","=======","// 共享装配的四个进程级单例（lite-http / lite-child_process / lite-process / lite-fs，见 f_ensureServer）随同一文件级","// after 交还原生实现：排在浏览器关闭与 lite-server 复位之后——此时已无在途连接与虚拟命令，内存卷","// 也不再被读取；不交还则会整卷、虚拟命令与虚拟网络泄漏给同进程后续文件。卸载幂等，用例自行复位过也无妨。","after(async () => {","  await f_liteBrowser.close();","  liteServer.t_unmock();","  liteHttp.t_unmock();","  liteChildProcess.t_unmock();","  liteProcess.t_unmock();","  liteFs.t_unmock();",">>>>>>> dev"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":58,"rows":[{"k":"ctx","t":"// 进程级收尾：共享浏览器与 lite-server 真实 socket 是事件循环的两个常驻句柄，双关才退——"},{"k":"ctx","t":"// 不关则用例跑完进程不退、被聚合入口按文件预算强杀判失败——随骨架注册根级 after，导入即收口"},{"k":"ctx","t":"//（unmock 即真实关停 socket，浏览器先关避免半开连接拖住 close）"},{"k":"del","t":"<<<<<<< HEAD"},{"k":"add","t":"// 共享装配的四个进程级单例（lite-http / lite-child_process / lite-process / lite-fs，见 f_ensureServer）随同一文件级"},{"k":"add","t":"// after 交还原生实现：排在浏览器关闭与 lite-server 复位之后——此时已无在途连接与虚拟命令，内存卷"},{"k":"add","t":"// 也不再被读取；不交还则会整卷、虚拟命令与虚拟网络泄漏给同进程后续文件。卸载幂等，用例自行复位过也无妨。"},{"k":"ctx","t":"after(async () => {"},{"k":"ctx","t":"  try {"},{"k":"ctx","t":"    await f_liteBrowser.close();"}]},{"start":66,"rows":[{"k":"ctx","t":"    liteServer.t_unmock();"},{"k":"ctx","t":"    liteHttp.t_unmock();"},{"k":"ctx","t":"    liteChildProcess.t_unmock();"},{"k":"del","t":"    liteFs.t_unmock();"},{"k":"ctx","t":"    liteProcess.t_unmock();"},{"k":"add","t":"    liteFs.t_unmock();"},{"k":"ctx","t":"  }"},{"k":"del","t":"======="},{"k":"del","t":"// 共享装配的四个进程级单例（lite-http / lite-child_process / lite-process / lite-fs，见 f_ensureServer）随同一文件级"},{"k":"del","t":"// after 交还原生实现：排在浏览器关闭与 lite-server 复位之后——此时已无在途连接与虚拟命令，内存卷"},{"k":"del","t":"// 也不再被读取；不交还则会整卷、虚拟命令与虚拟网络泄漏给同进程后续文件。卸载幂等，用例自行复位过也无妨。"},{"k":"del","t":"after(async () => {"},{"k":"del","t":"  await f_liteBrowser.close();"},{"k":"del","t":"  liteServer.t_unmock();"},{"k":"del","t":"  liteHttp.t_unmock();"},{"k":"del","t":"  liteChildProcess.t_unmock();"},{"k":"del","t":"  liteProcess.t_unmock();"},{"k":"del","t":"  liteFs.t_unmock();"},{"k":"del","t":">>>>>>> dev"},{"k":"ctx","t":"});"},{"k":"ctx","t":"const f_excludeRoots = () => [f_REAL_ROOT, path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-browser-timer.mjs')))]; // 系统源码与浏览器依赖走真实盘，业务数据留在内存卷。"},{"k":"ctx","t":""}]}]},"modified":[],"unchanged":[],"harness":false,"unknown":true}],"api":[],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":2,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":1}}
+{"itemId":"REQ-20261130-005","commits":4,"excluded":2,"unreadable":[],"timeline":[{"short":"c47c9d4","subject":"doc: 创建条目 REQ-20261130-005","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261130-005/README.md","status":"A","lines":{"added":["# REQ-20261130-005 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据","","- 状态：submitted（待人工接受）","- 创建：2026-11-30T15:10:40.508Z","","## 描述","","（待补充）","","## 验收标准","","- [ ] （待补充）"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"# REQ-20261130-005 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据"},{"k":"add","t":""},{"k":"add","t":"- 状态：submitted（待人工接受）"},{"k":"add","t":"- 创建：2026-11-30T15:10:40.508Z"},{"k":"add","t":""},{"k":"add","t":"## 描述"},{"k":"add","t":""},{"k":"add","t":"（待补充）"},{"k":"add","t":""},{"k":"add","t":"## 验收标准"},{"k":"add","t":""},{"k":"add","t":"- [ ] （待补充）"}]}]}},{"path":"agent-team-board/data/requirements/REQ-20261130-005/design.md","status":"A","lines":{"added":["# 设计 — REQ-20261130-005 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据","","> 由 Agent 在 /dev 开发前补充，人可随时批注。","","## 背景","","## 方案","","（技术选型、接口设计、影响面）","","**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。","","## 风险与边界"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"# 设计 — REQ-20261130-005 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据"},{"k":"add","t":""},{"k":"add","t":"> 由 Agent 在 /dev 开发前补充，人可随时批注。"},{"k":"add","t":""},{"k":"add","t":"## 背景"},{"k":"add","t":""},{"k":"add","t":"## 方案"},{"k":"add","t":""},{"k":"add","t":"（技术选型、接口设计、影响面）"},{"k":"add","t":""},{"k":"add","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"add","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"add","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"add","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"add","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"add","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"add","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":""},{"k":"add","t":"## 风险与边界"}]}]}}],"entryFields":[]},{"short":"982d238","subject":"doc: 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据 REQ-20261130-005","config":[],"tests":[],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261130-005/README.md","status":"M","lines":{"added":["# REQ-20261130-005 按需展开条目详情的提交状态","## 背景","看板在已完成或已上报待人工测试的条目详情中展示 Git 提交状态。有关联提交时，可以双击短提交号复制完整编号。","## 痛点","用户常常只想读条目说明。提交明细随详情直接显示，使用户无法选择何时读取提交数据。","","## 规格","","### SPEC-01 默认收起，点击读取","","首次打开或重新打开条目详情时，原位置显示可点击的「提交状态」控件，内容收起。打开详情的操作不额外触发 Git 提交状态读取。看板列表仍按现有机制刷新自己的徽标。","","点击后展开并查询，等待时显示加载提示。成功后展示本条目关联的短提交号，保留双击复制完整编号的操作。无关联提交时显示「未提交」。再次点击可收起。轮询或异步响应不得自行展开已收起的区域，切换条目时也不能显示上一条目的明细。","","### SPEC-02 读取失败可重试","","查询失败时在展开区显示失败提示与重试入口。点击重试会重新读取，成功后显示提交号或「未提交」。查询及重试不修改条目或 Git 历史。","","### 界面设计","","「提交状态」位于条目基本信息区域。折叠控件可由鼠标或键盘操作，展开内容紧接在控件下方。加载、空、正常和失败状态均在展开区反馈。","","#### 界面展示","","[交互演示](./ui-demo.html)"],"removed":["# REQ-20261130-005 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据","- 状态：submitted（待人工接受）","## 描述","（待补充）","## 验收标准","- [ ] （待补充）"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"del","t":"# REQ-20261130-005 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据"},{"k":"add","t":"# REQ-20261130-005 按需展开条目详情的提交状态"},{"k":"ctx","t":""},{"k":"del","t":"- 状态：submitted（待人工接受）"},{"k":"ctx","t":"- 创建：2026-11-30T15:10:40.508Z"},{"k":"ctx","t":""},{"k":"del","t":"## 描述"},{"k":"add","t":"## 背景"},{"k":"ctx","t":""},{"k":"del","t":"（待补充）"},{"k":"add","t":"看板在已完成或已上报待人工测试的条目详情中展示 Git 提交状态。有关联提交时，可以双击短提交号复制完整编号。"},{"k":"ctx","t":""},{"k":"del","t":"## 验收标准"},{"k":"add","t":"## 痛点"},{"k":"ctx","t":""},{"k":"del","t":"- [ ] （待补充）"},{"k":"add","t":"用户常常只想读条目说明。提交明细随详情直接显示，使用户无法选择何时读取提交数据。"},{"k":"add","t":""},{"k":"add","t":"## 规格"},{"k":"add","t":""},{"k":"add","t":"### SPEC-01 默认收起，点击读取"},{"k":"add","t":""},{"k":"add","t":"首次打开或重新打开条目详情时，原位置显示可点击的「提交状态」控件，内容收起。打开详情的操作不额外触发 Git 提交状态读取。看板列表仍按现有机制刷新自己的徽标。"},{"k":"add","t":""},{"k":"add","t":"点击后展开并查询，等待时显示加载提示。成功后展示本条目关联的短提交号，保留双击复制完整编号的操作。无关联提交时显示「未提交」。再次点击可收起。轮询或异步响应不得自行展开已收起的区域，切换条目时也不能显示上一条目的明细。"},{"k":"add","t":""},{"k":"add","t":"### SPEC-02 读取失败可重试"},{"k":"add","t":""},{"k":"add","t":"查询失败时在展开区显示失败提示与重试入口。点击重试会重新读取，成功后显示提交号或「未提交」。查询及重试不修改条目或 Git 历史。"},{"k":"add","t":""},{"k":"add","t":"### 界面设计"},{"k":"add","t":""},{"k":"add","t":"「提交状态」位于条目基本信息区域。折叠控件可由鼠标或键盘操作，展开内容紧接在控件下方。加载、空、正常和失败状态均在展开区反馈。"},{"k":"add","t":""},{"k":"add","t":"#### 界面展示"},{"k":"add","t":""},{"k":"add","t":"[交互演示](./ui-demo.html)"}]}]}},{"path":"agent-team-board/data/requirements/REQ-20261130-005/design.md","status":"M","lines":{"added":["# 设计 — REQ-20261130-005 按需展开条目详情的提交状态","看板主轮询会周期性读取提交状态索引（\u0060/api/commit/item-status\u0060），服务端每次都要扫一遍 Git 提交历史；详情抽屉又把提交徽标和短提交号直接铺在基本信息里。用户常常只想读条目说明，却没法选择何时读取提交数据。","","把「展示」和「读取」都改成点击驱动，只动前端三个文件，不改服务端接口：","- **折叠开关（scripts/web/app.js）**：详情基本信息里的「提交状态」一行，由原来的 label + 徽标/短号直显，换成一个可点击（鼠标/键盘都能操作）的「提交状态」按钮。收起时只渲染这个按钮，页面不含提交号；展开时按钮后面依次给「读取中」提示、或徽标 + 短提交号（失败时是失败徽标 + 「重试读取」，沿用 BUG-20260910-014 以来的既有错误态）。","- **展开态存哪（scripts/web/actions/app.mjs）**：\u0060state.drawer.commitOpen\u0060。打开/切换/关闭条目时随 \u0060state.drawer\u0060 一起重置回收起；主轮询重建抽屉后按该字段原样渲染，已收起的不会被异步响应自动展开。新增 \u0060toggleCommitStatus\u0060 action：收起只重绘不请求；展开先清签名、置「读取中」、立即重绘出骨架，再走既有 \u0060refreshCommitStatusData\u0060 读取，数据回来经签名变化回调刷新展开区（失败态同样回流）。","- **装配补线（scripts/web/actions/application.mjs）**：把提交状态刷新已有的「重建抽屉后重载当前文档」包装提取成 \u0060renderDrawerKeepDoc\u0060，commitComponents 与开关即时重绘共用，避免展开/收起重绘后文档页签丢内容。","- **保持不变**：列表卡片的「未提交」徽标、短号双击复制、错误重试按钮、主轮询的提交状态刷新节奏（README 规格：看板列表仍按现有机制刷新自己的徽标）；服务端 \u0060/api/commit/item-status\u0060 只读口径不变。","- **样式与双语**：开关外观对齐 meta-grid 字段标签（灰色小号、hover 下划线、focus 可见描边），新增 \u0060.commit-status-toggle\u0060 样式；两条新增 title 文案在 scripts/web/i18n.js 同步英文，按钮文本「提交状态」与「读取中…」沿用既有词条。","**开源选型（REQ-20260909-015）**：本轮为既有界面行为的交互改造，全部使用项目现有代码与依赖（litenvi-node 既有测试门面），无新增开源库，不创建 licenses.md。","","","- 读取时机后移：打开详情不再触发提交状态读取，但列表轮询仍会周期性读取——本单只承诺「打开详情」这一个动作不新增请求（SC-01 断言口径），不改变轮询频率。","- 请求失败只影响展开区反馈与列表徽标错误态（既有行为），不会把失败伪装成「未提交」。","- 未覆盖范围：服务端索引性能、非 Git 项目的账本聚合口径均不在本单范围；litenvi 策略下只跑本单关联用例（detail-commit-req-20261130-005 + requirements-associations + project-init），不做全量测试与覆盖率测量。"],"removed":["# 设计 — REQ-20261130-005 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据","（技术选型、接口设计、影响面）","**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入","（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道","且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：","MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等","强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /","引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），","未使用开源库的条目不创建该文件。"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"del","t":"# 设计 — REQ-20261130-005 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据"},{"k":"add","t":"# 设计 — REQ-20261130-005 按需展开条目详情的提交状态"},{"k":"ctx","t":""},{"k":"ctx","t":"> 由 Agent 在 /dev 开发前补充，人可随时批注。"},{"k":"ctx","t":""},{"k":"ctx","t":"## 背景"},{"k":"ctx","t":""},{"k":"add","t":"看板主轮询会周期性读取提交状态索引（\u0060/api/commit/item-status\u0060），服务端每次都要扫一遍 Git 提交历史；详情抽屉又把提交徽标和短提交号直接铺在基本信息里。用户常常只想读条目说明，却没法选择何时读取提交数据。"},{"k":"add","t":""},{"k":"ctx","t":"## 方案"},{"k":"ctx","t":""},{"k":"del","t":"（技术选型、接口设计、影响面）"},{"k":"add","t":"把「展示」和「读取」都改成点击驱动，只动前端三个文件，不改服务端接口："},{"k":"ctx","t":""},{"k":"del","t":"**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入"},{"k":"del","t":"（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道"},{"k":"del","t":"且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单："},{"k":"del","t":"MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等"},{"k":"del","t":"强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /"},{"k":"del","t":"引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），"},{"k":"del","t":"未使用开源库的条目不创建该文件。"},{"k":"add","t":"- **折叠开关（scripts/web/app.js）**：详情基本信息里的「提交状态」一行，由原来的 label + 徽标/短号直显，换成一个可点击（鼠标/键盘都能操作）的「提交状态」按钮。收起时只渲染这个按钮，页面不含提交号；展开时按钮后面依次给「读取中」提示、或徽标 + 短提交号（失败时是失败徽标 + 「重试读取」，沿用 BUG-20260910-014 以来的既有错误态）。"},{"k":"add","t":"- **展开态存哪（scripts/web/actions/app.mjs）**：\u0060state.drawer.commitOpen\u0060。打开/切换/关闭条目时随 \u0060state.drawer\u0060 一起重置回收起；主轮询重建抽屉后按该字段原样渲染，已收起的不会被异步响应自动展开。新增 \u0060toggleCommitStatus\u0060 action：收起只重绘不请求；展开先清签名、置「读取中」、立即重绘出骨架，再走既有 \u0060refreshCommitStatusData\u0060 读取，数据回来经签名变化回调刷新展开区（失败态同样回流）。"},{"k":"add","t":"- **装配补线（scripts/web/actions/application.mjs）**：把提交状态刷新已有的「重建抽屉后重载当前文档」包装提取成 \u0060renderDrawerKeepDoc\u0060，commitComponents 与开关即时重绘共用，避免展开/收起重绘后文档页签丢内容。"},{"k":"add","t":"- **保持不变**：列表卡片的「未提交」徽标、短号双击复制、错误重试按钮、主轮询的提交状态刷新节奏（README 规格：看板列表仍按现有机制刷新自己的徽标）；服务端 \u0060/api/commit/item-status\u0060 只读口径不变。"},{"k":"add","t":"- **样式与双语**：开关外观对齐 meta-grid 字段标签（灰色小号、hover 下划线、focus 可见描边），新增 \u0060.commit-status-toggle\u0060 样式；两条新增 title 文案在 scripts/web/i18n.js 同步英文，按钮文本「提交状态」与「读取中…」沿用既有词条。"},{"k":"ctx","t":""},{"k":"add","t":"**开源选型（REQ-20260909-015）**：本轮为既有界面行为的交互改造，全部使用项目现有代码与依赖（litenvi-node 既有测试门面），无新增开源库，不创建 licenses.md。"},{"k":"add","t":""},{"k":"ctx","t":"## 风险与边界"},{"k":"add","t":""},{"k":"add","t":"- 读取时机后移：打开详情不再触发提交状态读取，但列表轮询仍会周期性读取——本单只承诺「打开详情」这一个动作不新增请求（SC-01 断言口径），不改变轮询频率。"},{"k":"add","t":"- 请求失败只影响展开区反馈与列表徽标错误态（既有行为），不会把失败伪装成「未提交」。"},{"k":"add","t":"- 未覆盖范围：服务端索引性能、非 Git 项目的账本聚合口径均不在本单范围；litenvi 策略下只跑本单关联用例（detail-commit-req-20261130-005 + requirements-associations + project-init），不做全量测试与覆盖率测量。"}]}]}}],"entryFields":[]},{"short":"96010ad","subject":"test: 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据 REQ-20261130-005","config":[],"tests":[{"path":"scripts/tests/lib/lite-board.mjs","status":"M","added":[],"removed":[],"modified":[],"unchanged":[],"harness":true,"unknown":false,"lines":{"added":["  try {","    await f_liteBrowser.close();","  } finally {","    liteServer.t_unmock();","    liteHttp.t_unmock();","    liteChildProcess.t_unmock();","    liteProcess.t_unmock();","    liteFs.t_unmock();","  }"],"removed":["  await f_liteBrowser.close();","  liteServer.t_unmock();","  liteHttp.t_unmock();","  liteChildProcess.t_unmock();","  liteProcess.t_unmock();","  liteFs.t_unmock();"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":62,"rows":[{"k":"ctx","t":"// after 交还原生实现：排在浏览器关闭与 lite-server 复位之后——此时已无在途连接与虚拟命令，内存卷"},{"k":"ctx","t":"// 也不再被读取；不交还则会整卷、虚拟命令与虚拟网络泄漏给同进程后续文件。卸载幂等，用例自行复位过也无妨。"},{"k":"ctx","t":"after(async () => {"},{"k":"del","t":"  await f_liteBrowser.close();"},{"k":"del","t":"  liteServer.t_unmock();"},{"k":"del","t":"  liteHttp.t_unmock();"},{"k":"del","t":"  liteChildProcess.t_unmock();"},{"k":"del","t":"  liteProcess.t_unmock();"},{"k":"del","t":"  liteFs.t_unmock();"},{"k":"add","t":"  try {"},{"k":"add","t":"    await f_liteBrowser.close();"},{"k":"add","t":"  } finally {"},{"k":"add","t":"    liteServer.t_unmock();"},{"k":"add","t":"    liteHttp.t_unmock();"},{"k":"add","t":"    liteChildProcess.t_unmock();"},{"k":"add","t":"    liteProcess.t_unmock();"},{"k":"add","t":"    liteFs.t_unmock();"},{"k":"add","t":"  }"},{"k":"ctx","t":"});"},{"k":"ctx","t":"const f_excludeRoots = () => [f_REAL_ROOT, path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-browser-timer.mjs')))]; // 系统源码与浏览器依赖走真实盘，业务数据留在内存卷。"},{"k":"ctx","t":""}]}]}},{"path":"scripts/tests/ui/project/project-init.test.mjs","status":"M","added":[],"removed":[],"modified":["SC-PROJECT-16 Git工作流幂等与真实提交索引","SC-PROJECT-24 提交索引轮询联动与签名剪枝"],"unchanged":["SC-PROJECT-15 初始化落盘分支与首单"],"harness":false,"unknown":false,"lines":{"added":["    await f.page.locator('#drawer').getByText('提交状态', { exact: true }).click();","    await f.page.locator('#drawer').getByText('提交状态', { exact: true }).click();","  await i_lane(f, 'done'); await i_openItem(f, a.id);","  await f.page.locator('#drawer').getByText('提交状态', { exact: true }).click();","  await expect(f.page.locator('#drawer .commit-hash'), \"SC-PROJECT-24 提交索引轮询联动与签名剪枝：f.page.locator('#drawer .commit-hash')\").toHaveCount(0);"],"removed":["  await i_lane(f, 'done'); await i_openItem(f, a.id); await expect(f.page.locator('#drawer .commit-hash'), \"SC-PROJECT-24 提交索引轮询联动与签名剪枝：f.page.locator('#drawer .commit-hash')\").toHaveCount(0);"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":81,"rows":[{"k":"ctx","t":"  for (let read = 0; read < 2; read++) {"},{"k":"ctx","t":"    await f.page.locator('[data-view=\"status\"]').first().click();"},{"k":"ctx","t":"    await i_lane(f, 'done'); await i_openItem(f, a.id);"},{"k":"add","t":"    await f.page.locator('#drawer').getByText('提交状态', { exact: true }).click();"},{"k":"ctx","t":"    await expect(f.page.locator('#drawer .commit-hash').first(), \"SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('#drawer .commit-hash').first()\").toHaveText(hash.slice(0, 5));"},{"k":"ctx","t":"    await expect(f.page.locator('#drawer .commit-hash').first(), \"SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('#drawer .commit-hash').first()\").toHaveAttribute('data-copy-hash', hash);"},{"k":"ctx","t":"    await i_openItem(f, b.id);"},{"k":"add","t":"    await f.page.locator('#drawer').getByText('提交状态', { exact: true }).click();"},{"k":"ctx","t":"    await expect(f.page.locator('#drawer .commit-hash'), \"SC-PROJECT-16 Git工作流幂等与真实提交索引：f.page.locator('#drawer .commit-hash')\").toHaveCount(0);"},{"k":"ctx","t":"    await f.page.getByRole('button', { name: '设置', exact: true }).click();"},{"k":"ctx","t":"    await i_switchSettingsPanel(f.page, 'Git 工作流');"}]},{"start":107,"rows":[{"k":"ctx","t":"    env.fs.writeTextFile(\u0060${i_PROJECT_ROOT}/.gitignore\u0060, 'agent-team-board/runtime/\\n'); env.fs.writeTextFile(\u0060${i_PROJECT_ROOT}/source.js\u0060, 'v1\\n');"},{"k":"ctx","t":"    await env.git.i_run(['add', '.']); await env.git.i_run(['commit', '-m', 'chore: 基线']);"},{"k":"ctx","t":"  } }));"},{"k":"del","t":"  await i_lane(f, 'done'); await i_openItem(f, a.id); await expect(f.page.locator('#drawer .commit-hash'), \"SC-PROJECT-24 提交索引轮询联动与签名剪枝：f.page.locator('#drawer .commit-hash')\").toHaveCount(0);"},{"k":"add","t":"  await i_lane(f, 'done'); await i_openItem(f, a.id);"},{"k":"add","t":"  await f.page.locator('#drawer').getByText('提交状态', { exact: true }).click();"},{"k":"add","t":"  await expect(f.page.locator('#drawer .commit-hash'), \"SC-PROJECT-24 提交索引轮询联动与签名剪枝：f.page.locator('#drawer .commit-hash')\").toHaveCount(0);"},{"k":"ctx","t":"  // 基线：外部提交之前，列表卡片显示「未提交」"},{"k":"ctx","t":"  await expect(f.page.locator(\u0060#reqList [data-id=\"${a.id}\"] .commit-badge\u0060), \"SC-PROJECT-24 提交索引轮询联动与签名剪枝：外部提交前卡片应显示「未提交」\").toHaveText('未提交');"},{"k":"ctx","t":"  await f.page.clock.install(); await f.page.clock.pauseAt(new Date());"}]}]}},{"path":"scripts/tests/ui/requirements/detail-commit-req-20261130-005.test.mjs","status":"A","added":["SC-01 打开详情无查询，展开关联提交","SC-02 展开查询失败，重试后显示空状态"],"removed":[],"modified":[],"unchanged":[],"harness":false,"unknown":false,"lines":{"added":["import assert from 'node:assert/strict';","import { test } from 'node:test';","import { expect } from '@playwright/test';","import liteServer from 'litenvi-node/lite-server.mjs';","import { i_boardData, i_item, i_openReqBoard } from '../../lib/lite-board.mjs';","import { i_lane, i_openItem, i_row, i_SEL } from '../../lib/req-selectors.mjs';","","const f_commitPath = '/api/commit/item-status';","","/** 场景：关闭默认展开，按需读取，且收起时隐藏真实 Git 提交号。单号 REQ-20261130-005。 */","test('SC-01 打开详情无查询，展开关联提交', async function testCommitDetailsLoadOnDemand(t) {","  // 输入：已完成条目和主题带单号的一条 Git 提交。","  const item = i_item(1, { status: 'done' });","  const f = await i_openReqBoard(t, i_boardData({ git: false, items: [item], async setup(env) {","    await env.git.i_run(['init', '-b', 'main']);","    await env.git.i_run(['commit', '--only', '-m', \u0060feat: 交付 ${item.id}\u0060, '--', \u0060agent-team-board/data/requirements/${item.id}/README.md\u0060]);","  } }));","  const commits = f.environment.git.i_log();","  const hash = commits[0]?.hash;","  assert.ok(hash, '内存仓库须有一条关联提交');","  await expect.poll(() => f.requests('GET', f_commitPath).at(-1)?.serverResponse?.status, { message: '列表先完成首轮提交状态查询' }).toBe(200);","  await f.page.clock.install();","  await f.page.clock.pauseAt(new Date());","  await i_lane(f, 'done');","  const beforeOpen = f.requests('GET', f_commitPath).length;","  await i_openItem(f, item.id);","  const drawer = f.page.locator(i_SEL.drawer);","  const toggle = drawer.getByText('提交状态', { exact: true });","  const short = drawer.getByText(hash.slice(0, 5), { exact: true });","  await expect(toggle, '详情保留提交状态入口').toBeVisible();","  assert.equal(await short.isVisible(), false, '打开详情时关联提交号默认隐藏');","  assert.equal(f.requests('GET', f_commitPath).length, beforeOpen, '打开详情不得额外读取 Git 提交状态');","","  await toggle.click();","  await expect.poll(() => f.requests('GET', f_commitPath).length, { message: '主动展开才发起读取' }).toBeGreaterThan(beforeOpen);","  await expect(short, '展开后展示真实关联提交号').toBeVisible();","  await toggle.click();","  await expect(short, '再次点击可收起提交号').toBeHidden();","  assert.deepEqual(f.environment.git.i_log(), commits, '展开和收起不得改写 Git 历史');","});","","/** 场景：按需读取失败后在详情内重试，恢复正常空态。单号 REQ-20261130-005。 */","test('SC-02 展开查询失败，重试后显示空状态', async function testExpandedCommitDetailsCanRetry(t) {","  // 输入：完成条目无关联提交，详情打开后注入一次读取故障。","  const item = i_item(1, { status: 'done' });","  const f = await i_openReqBoard(t, i_boardData({ items: [item] }));","  await i_lane(f, 'done');","  await expect(i_row(f, item.id), '列表正常装载并呈现未提交基线').toContainText('未提交');","  await f.page.clock.install();","  await f.page.clock.pauseAt(new Date());","  await i_openItem(f, item.id);","  const drawer = f.page.locator(i_SEL.drawer);","  const clearFault = liteServer.t_inject({ method: 'GET', path: f_commitPath, status: 503, body: { error: '提交查询故障' }, once: true });","  try {","    await drawer.getByText('提交状态', { exact: true }).click();","    const failed = drawer.getByText('提交状态加载失败', { exact: true });","    const empty = drawer.getByText('未提交', { exact: true });","    await expect(failed.or(empty).first(), '等待读取错误反馈或当前显示的空态').toBeVisible();","    assert.equal(await failed.isVisible(), true, '展开查询失败时详情内展示失败提示');","    const beforeRetry = f.requests('GET', f_commitPath).length;","    await drawer.getByRole('button', { name: '重试读取', exact: true }).click();","    await expect.poll(() => f.requests('GET', f_commitPath).length, { message: '点击重试重新发起读取' }).toBeGreaterThan(beforeRetry);","    await expect(drawer, '重试成功后按真实索引显示未提交').toContainText('未提交');","    assert.equal(f.requests('POST', /./).length, 0, '查询和重试均不得写入条目');","  } finally {","    clearFault();","  }","});"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":1,"rows":[{"k":"add","t":"import assert from 'node:assert/strict';"},{"k":"add","t":"import { test } from 'node:test';"},{"k":"add","t":"import { expect } from '@playwright/test';"},{"k":"add","t":"import liteServer from 'litenvi-node/lite-server.mjs';"},{"k":"add","t":"import { i_boardData, i_item, i_openReqBoard } from '../../lib/lite-board.mjs';"},{"k":"add","t":"import { i_lane, i_openItem, i_row, i_SEL } from '../../lib/req-selectors.mjs';"},{"k":"add","t":""},{"k":"add","t":"const f_commitPath = '/api/commit/item-status';"},{"k":"add","t":""},{"k":"add","t":"/** 场景：关闭默认展开，按需读取，且收起时隐藏真实 Git 提交号。单号 REQ-20261130-005。 */"},{"k":"add","t":"test('SC-01 打开详情无查询，展开关联提交', async function testCommitDetailsLoadOnDemand(t) {"},{"k":"add","t":"  // 输入：已完成条目和主题带单号的一条 Git 提交。"},{"k":"add","t":"  const item = i_item(1, { status: 'done' });"},{"k":"add","t":"  const f = await i_openReqBoard(t, i_boardData({ git: false, items: [item], async setup(env) {"},{"k":"add","t":"    await env.git.i_run(['init', '-b', 'main']);"},{"k":"add","t":"    await env.git.i_run(['commit', '--only', '-m', \u0060feat: 交付 ${item.id}\u0060, '--', \u0060agent-team-board/data/requirements/${item.id}/README.md\u0060]);"},{"k":"add","t":"  } }));"},{"k":"add","t":"  const commits = f.environment.git.i_log();"},{"k":"add","t":"  const hash = commits[0]?.hash;"},{"k":"add","t":"  assert.ok(hash, '内存仓库须有一条关联提交');"},{"k":"add","t":"  await expect.poll(() => f.requests('GET', f_commitPath).at(-1)?.serverResponse?.status, { message: '列表先完成首轮提交状态查询' }).toBe(200);"},{"k":"add","t":"  await f.page.clock.install();"},{"k":"add","t":"  await f.page.clock.pauseAt(new Date());"},{"k":"add","t":"  await i_lane(f, 'done');"},{"k":"add","t":"  const beforeOpen = f.requests('GET', f_commitPath).length;"},{"k":"add","t":"  await i_openItem(f, item.id);"},{"k":"add","t":"  const drawer = f.page.locator(i_SEL.drawer);"},{"k":"add","t":"  const toggle = drawer.getByText('提交状态', { exact: true });"},{"k":"add","t":"  const short = drawer.getByText(hash.slice(0, 5), { exact: true });"},{"k":"add","t":"  await expect(toggle, '详情保留提交状态入口').toBeVisible();"},{"k":"add","t":"  assert.equal(await short.isVisible(), false, '打开详情时关联提交号默认隐藏');"},{"k":"add","t":"  assert.equal(f.requests('GET', f_commitPath).length, beforeOpen, '打开详情不得额外读取 Git 提交状态');"},{"k":"add","t":""},{"k":"add","t":"  await toggle.click();"},{"k":"add","t":"  await expect.poll(() => f.requests('GET', f_commitPath).length, { message: '主动展开才发起读取' }).toBeGreaterThan(beforeOpen);"},{"k":"add","t":"  await expect(short, '展开后展示真实关联提交号').toBeVisible();"},{"k":"add","t":"  await toggle.click();"},{"k":"add","t":"  await expect(short, '再次点击可收起提交号').toBeHidden();"},{"k":"add","t":"  assert.deepEqual(f.environment.git.i_log(), commits, '展开和收起不得改写 Git 历史');"},{"k":"add","t":"});"},{"k":"add","t":""},{"k":"add","t":"/** 场景：按需读取失败后在详情内重试，恢复正常空态。单号 REQ-20261130-005。 */"},{"k":"add","t":"test('SC-02 展开查询失败，重试后显示空状态', async function testExpandedCommitDetailsCanRetry(t) {"},{"k":"add","t":"  // 输入：完成条目无关联提交，详情打开后注入一次读取故障。"},{"k":"add","t":"  const item = i_item(1, { status: 'done' });"},{"k":"add","t":"  const f = await i_openReqBoard(t, i_boardData({ items: [item] }));"},{"k":"add","t":"  await i_lane(f, 'done');"},{"k":"add","t":"  await expect(i_row(f, item.id), '列表正常装载并呈现未提交基线').toContainText('未提交');"},{"k":"add","t":"  await f.page.clock.install();"},{"k":"add","t":"  await f.page.clock.pauseAt(new Date());"},{"k":"add","t":"  await i_openItem(f, item.id);"},{"k":"add","t":"  const drawer = f.page.locator(i_SEL.drawer);"},{"k":"add","t":"  const clearFault = liteServer.t_inject({ method: 'GET', path: f_commitPath, status: 503, body: { error: '提交查询故障' }, once: true });"},{"k":"add","t":"  try {"},{"k":"add","t":"    await drawer.getByText('提交状态', { exact: true }).click();"},{"k":"add","t":"    const failed = drawer.getByText('提交状态加载失败', { exact: true });"},{"k":"add","t":"    const empty = drawer.getByText('未提交', { exact: true });"},{"k":"add","t":"    await expect(failed.or(empty).first(), '等待读取错误反馈或当前显示的空态').toBeVisible();"},{"k":"add","t":"    assert.equal(await failed.isVisible(), true, '展开查询失败时详情内展示失败提示');"},{"k":"add","t":"    const beforeRetry = f.requests('GET', f_commitPath).length;"},{"k":"add","t":"    await drawer.getByRole('button', { name: '重试读取', exact: true }).click();"},{"k":"add","t":"    await expect.poll(() => f.requests('GET', f_commitPath).length, { message: '点击重试重新发起读取' }).toBeGreaterThan(beforeRetry);"},{"k":"add","t":"    await expect(drawer, '重试成功后按真实索引显示未提交').toContainText('未提交');"},{"k":"add","t":"    assert.equal(f.requests('POST', /./).length, 0, '查询和重试均不得写入条目');"},{"k":"add","t":"  } finally {"},{"k":"add","t":"    clearFault();"},{"k":"add","t":"  }"},{"k":"add","t":"});"}]}]}},{"path":"scripts/tests/ui/requirements/requirements-associations.test.mjs","status":"M","added":[],"removed":[],"modified":["SC-REQ-ASSOC-01 待测试报告元信息与无提交标记","SC-REQ-ASSOC-02 关联 Git 提交号展示及复制"],"unchanged":["SC-REQ-ASSOC-03 提交查询失败可就地重试","SC-REQ-ASSOC-04 存量下属 Bug 关联与导航","SC-REQ-ASSOC-05 Markdown 文档移除脚本和事件属性","SC-REQ-ASSOC-06 文档截图灯箱与失效占位"],"harness":false,"unknown":false,"lines":{"added":["  await f.page.locator(i_SEL.drawer).getByText(\"提交状态\", { exact: true }).click();","  await f.page.locator(i_SEL.drawer).getByText(\"提交状态\", { exact: true }).click();"],"removed":[],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":27,"rows":[{"k":"ctx","t":"  await expect(f.page.locator('#drawer label', { hasText: '最近报告' }).locator('xpath=..'), \"详情展示最近报告时间与待人工测试提示：最近报告一行\").toHaveText(/^最近报告\\s*\\d{2}-\\d{2} \\d{2}:\\d{2}$/);"},{"k":"ctx","t":"  await expect(f.page.locator(i_SEL.drawer), \"详情展示最近报告时间与待人工测试提示：f.page.locator(t_SEL.drawer)\").not.toContainText('85%');"},{"k":"ctx","t":"  await expect(f.page.locator(i_SEL.drawer), \"详情展示覆盖率 85% 与待人工测试提示：f.page.locator(t_SEL.drawer)\").toContainText('请人工测试');"},{"k":"add","t":"  await f.page.locator(i_SEL.drawer).getByText(\"提交状态\", { exact: true }).click();"},{"k":"ctx","t":"  // 预期 3：无关联提交时明确「未提交」"},{"k":"ctx","t":"  await expect(f.page.locator(i_SEL.drawer), \"无关联提交时明确「未提交」：f.page.locator(t_SEL.drawer)\").toContainText('未提交');"},{"k":"ctx","t":"});"}]},{"start":53,"rows":[{"k":"ctx","t":"  assert.match(f.environment.git.i_log()[0].subject, new RegExp(a.id), '关联提交主题含条目单号（开发到待测试自动 commit 的条目/提交索引口径）');"},{"k":"ctx","t":"  // 输入：② 点开条目，在详情抽屉「提交状态」行看提交短号"},{"k":"ctx","t":"  await i_openItem(f, a.id);"},{"k":"add","t":"  await f.page.locator(i_SEL.drawer).getByText(\"提交状态\", { exact: true }).click();"},{"k":"ctx","t":"  // 预期 2：详情「提交状态」行列出提交短号——显示前 5 位，data-copy-hash 等于真实提交 hash"},{"k":"ctx","t":"  await expect(f.page.locator('#drawer .commit-status-cell-wide'), \"详情列出「提交状态」行：f.page.locator('#drawer .commit-status-cell-wide')\").toContainText('提交状态');"},{"k":"ctx","t":"  await expect(f.page.locator('#drawer .commit-hash'), \"详情提交短号显示前 5 位：f.page.locator('#drawer .commit-hash')\").toHaveText(hash.slice(0, 5));"}]}]}}],"api":[],"docs":[],"entryFields":[]},{"short":"70392a9","subject":"feat: 条目详情页面的提交状态默认不展开显示，只有点击才显示，这样子打开详情页面就不用去获取 git 数据 REQ-20261130-005","config":[],"tests":[],"api":[],"docs":[],"entryFields":[]}],"config":[],"deps":{"files":[],"added":[],"changed":[],"removed":[]},"tests":[{"path":"scripts/tests/lib/lite-board.mjs","status":"M","added":[],"removed":[],"lines":{"added":["// 共享装配的四个进程级单例（lite-http / lite-child_process / lite-process / lite-fs，见 f_ensureServer）随同一文件级","// after 交还原生实现：排在浏览器关闭与 lite-server 复位之后——此时已无在途连接与虚拟命令，内存卷","// 也不再被读取；不交还则会整卷、虚拟命令与虚拟网络泄漏给同进程后续文件。卸载幂等，用例自行复位过也无妨。","    liteFs.t_unmock();"],"removed":["<<<<<<< HEAD","    liteFs.t_unmock();","=======","// 共享装配的四个进程级单例（lite-http / lite-child_process / lite-process / lite-fs，见 f_ensureServer）随同一文件级","// after 交还原生实现：排在浏览器关闭与 lite-server 复位之后——此时已无在途连接与虚拟命令，内存卷","// 也不再被读取；不交还则会整卷、虚拟命令与虚拟网络泄漏给同进程后续文件。卸载幂等，用例自行复位过也无妨。","after(async () => {","  await f_liteBrowser.close();","  liteServer.t_unmock();","  liteHttp.t_unmock();","  liteChildProcess.t_unmock();","  liteProcess.t_unmock();","  liteFs.t_unmock();",">>>>>>> dev"],"addedOmitted":0,"removedOmitted":0,"hunks":[{"start":58,"rows":[{"k":"ctx","t":"// 进程级收尾：共享浏览器与 lite-server 真实 socket 是事件循环的两个常驻句柄，双关才退——"},{"k":"ctx","t":"// 不关则用例跑完进程不退、被聚合入口按文件预算强杀判失败——随骨架注册根级 after，导入即收口"},{"k":"ctx","t":"//（unmock 即真实关停 socket，浏览器先关避免半开连接拖住 close）"},{"k":"del","t":"<<<<<<< HEAD"},{"k":"add","t":"// 共享装配的四个进程级单例（lite-http / lite-child_process / lite-process / lite-fs，见 f_ensureServer）随同一文件级"},{"k":"add","t":"// after 交还原生实现：排在浏览器关闭与 lite-server 复位之后——此时已无在途连接与虚拟命令，内存卷"},{"k":"add","t":"// 也不再被读取；不交还则会整卷、虚拟命令与虚拟网络泄漏给同进程后续文件。卸载幂等，用例自行复位过也无妨。"},{"k":"ctx","t":"after(async () => {"},{"k":"ctx","t":"  try {"},{"k":"ctx","t":"    await f_liteBrowser.close();"}]},{"start":66,"rows":[{"k":"ctx","t":"    liteServer.t_unmock();"},{"k":"ctx","t":"    liteHttp.t_unmock();"},{"k":"ctx","t":"    liteChildProcess.t_unmock();"},{"k":"del","t":"    liteFs.t_unmock();"},{"k":"ctx","t":"    liteProcess.t_unmock();"},{"k":"add","t":"    liteFs.t_unmock();"},{"k":"ctx","t":"  }"},{"k":"del","t":"======="},{"k":"del","t":"// 共享装配的四个进程级单例（lite-http / lite-child_process / lite-process / lite-fs，见 f_ensureServer）随同一文件级"},{"k":"del","t":"// after 交还原生实现：排在浏览器关闭与 lite-server 复位之后——此时已无在途连接与虚拟命令，内存卷"},{"k":"del","t":"// 也不再被读取；不交还则会整卷、虚拟命令与虚拟网络泄漏给同进程后续文件。卸载幂等，用例自行复位过也无妨。"},{"k":"del","t":"after(async () => {"},{"k":"del","t":"  await f_liteBrowser.close();"},{"k":"del","t":"  liteServer.t_unmock();"},{"k":"del","t":"  liteHttp.t_unmock();"},{"k":"del","t":"  liteChildProcess.t_unmock();"},{"k":"del","t":"  liteProcess.t_unmock();"},{"k":"del","t":"  liteFs.t_unmock();"},{"k":"del","t":">>>>>>> dev"},{"k":"ctx","t":"});"},{"k":"ctx","t":"const f_excludeRoots = () => [f_REAL_ROOT, path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-browser-timer.mjs')))]; // 系统源码与浏览器依赖走真实盘，业务数据留在内存卷。"},{"k":"ctx","t":""}]}]},"modified":[],"unchanged":[],"harness":false,"unknown":true}],"api":[],"docs":[{"path":"agent-team-board/data/requirements/REQ-20261130-005/README.md","status":"A"},{"path":"agent-team-board/data/requirements/REQ-20261130-005/design.md","status":"A"}],"entryFields":[],"testBaseline":{"state":"ok"},"testCases":{"total":2,"invalidRefs":[],"added":0,"modified":0,"removed":0,"unknownFiles":1}}
 ```
