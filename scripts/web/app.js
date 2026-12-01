@@ -4511,7 +4511,7 @@ function f_cronMutationCopyText(m) {
 
 // REQ-20261127-001 变异测试摘要行（最近一次摘要卡）：核验 / 断言失败 / 断言成功 / 未真正执行；
 // 未核验时给出原因；跳过（昨日无合入）不显示变异行——跳过原因随运行摘要一并展示。
-// 每个计数独立成行（与 i18n 动态词条一一对应）
+// 每个计数独立成行（与外置翻译层的动态词条一一对应；本文件不出现翻译层名称，REQ-20260911-005）
 function f_cronMutationSummaryHtml(m) {
   if (!m) return '';
   if (m.status === 'unverified') {
