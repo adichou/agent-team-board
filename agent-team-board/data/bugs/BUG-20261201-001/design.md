@@ -6,11 +6,11 @@
 
 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
 
-- 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
-- 引入来源：未定位（排查过程：…）
-- （登记时暂空：尚未排查）
+- 引入来源：REQ-20261126-001（统一 npm 包交付时新增 `.claude-plugin/plugin.json` 与 `hooks/claude.json`，并在清单里接线；已用 `git log -- hooks/claude.json` 核验该文件的引入提交属于此单）
 
 ## 根因分析
+
+不是代码缺陷。REQ-20261126-001 按「三宿主都提供守卫」的目标加了 Claude 专用配置，人工随后确认 Claude 不需要这份守卫，于是整体撤除。处理方式只有两步：删除 `hooks/claude.json`，删除 `.claude-plugin/plugin.json` 的 `hooks` 字段；同时淘汰只为这份配置服务的守护用例（见 test-cases.md「用例影响」）。不涉及开源选型。
 
 ## 方案
 
