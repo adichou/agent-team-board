@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<title>版本发布：回写版本号与本地版本包</title>
+<style>
+body{font:15px system-ui,-apple-system,sans-serif;background:#f1f5f9;color:#182230;margin:32px;line-height:1.5}
+main{max-width:720px;background:#fff;padding:24px 28px;border:1px solid #d0d5dd;border-radius:12px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:20px 0 8px}
+.muted{color:#667085}.small{font-size:13px}
+button,select{font:inherit;padding:7px 14px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer}
+button.primary{background:#2563eb;border-color:#2563eb;color:#fff}
+button:disabled{opacity:.55;cursor:not-allowed}
+label{display:inline-flex;gap:8px;align-items:center;margin-right:12px}
+.files{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:#f8fafc;border:1px solid #e4e7ec;border-radius:8px;padding:10px 12px;white-space:pre-wrap}
+.rel-pane{margin-top:12px;border-top:1px solid #eaecf0;padding-top:12px}
+dialog{border:0;border-radius:12px;padding:0;max-width:560px;width:560px;box-shadow:0 20px 50px rgba(16,24,40,.25)}
+dialog::backdrop{background:rgba(16,24,40,.45)}
+.rel-modal{padding:20px 24px}
+.rel-modal h3{margin:0 0 12px;font-size:17px}
+.bld-rel-checks{list-style:none;padding:0;margin:0 0 12px}
+.bld-rel-checks li{padding:6px 0;border-bottom:1px solid #f2f4f7}
+.bld-rel-checks .fail{color:#b42318}
+.bld-rel-plan{background:#f8fafc;border:1px solid #e4e7ec;border-radius:8px;padding:10px 12px;margin:8px 0}
+.bld-rel-plan ul{margin:6px 0 0;padding-left:18px}
+.bld-rel-plan li{margin:2px 0}
+.err{color:#b42318;margin:8px 0}
+.modal-foot{display:flex;justify-content:space-between;margin-top:16px}
+</style>
+<main>
+<h1>发布版 1.2.3</h1>
+<p class="muted small">演示：版本计划已合并，处于「版本发布」步骤。下方是项目根当前的版本文件。</p>
+
+<h2>演示情景</h2>
+<label>情景
+<select id="scenario">
+<option value="local">本地模式成功（未配置仓库）</option>
+<option value="registry">带仓库成功</option>
+<option value="same">版本已一致</option>
+<option value="invalid">发行号不合法</option>
+<option value="writeFail">回写失败</option>
+<option value="packFail">打包失败</option>
+</select></label>
+
+<h2>项目根版本文件</h2>
+<div class="files" id="files"></div>
+
+<h2>版本发布</h2>
+<section class="rel-pane" id="pane"></section>
+</main>
+
+<dialog id="bldPublishWrap">
+<div class="rel-modal" id="modal"></div>
+</dialog>
+
+<script>
+const el = id => document.getElementById(id);
+const scenarios = {
+  local:     { release: '1.2.3', pkg: '1.2.2', lock: true,  registry: null },
+  registry:  { release: '1.2.3', pkg: '1.2.2', lock: true,  registry: 'https://registry.example.test/' },
+  same:      { release: '1.2.3', pkg: '1.2.3', lock: false, registry: null },
+  invalid:   { release: 'next',  pkg: '1.2.2', lock: true,  registry: null },
+  writeFail: { release: '1.2.3', pkg: '1.2.2', lock: true,  registry: null },
+  packFail:  { release: '1.2.3', pkg: '1.2.2', lock: true,  registry: null },
+};
+const RUN_DIR = 'agent-team-board/runtime/builds/publish-runs/BPUB-…/';
+let world, published, error, phase, resultPath;
+
+function reset() {
+  world = { ...scenarios[el('scenario').value] };
+  published = false; error = null; phase = 'idle'; resultPath = null;
+  renderFiles(); renderPane();
+}
+function renderFiles() {
+  const lock = world.lock ? `\npackage-lock.json  version ${world.pkg}\n  packages[""]     version ${world.pkg}` : '\npackage-lock.json  （不存在）';
+  el('files').textContent = `package.json     version ${world.pkg}${world.registry ? `\n                 publishConfig.registry ${world.registry}` : ''}${lock}`;
+}
+function renderPane() {
+  const busy = phase === 'checking' || phase === 'running';
+  const button = published ? '已发布' : busy ? '发布中…' : world.registry ? '发布到 npm' : '发布';
+  let body;
+  if (published) {
+    body = `<p><span>✓ 发布成功</span>（v${world.release}）</p><p class="muted small">发布时间：2026-12-01 10:30（本地时间）</p>` +
+      (resultPath ? `<p class="small">本地版本包：<code>${resultPath}</code></p>` : '') +
+      `<p class="muted small">版本计划标签已更新为「已发布」，发布计划已锁定。</p>`;
+  } else if (phase === 'running') {
+    body = '';
+  } else if (error) {
+    body = `<p class="err" role="alert">✕ 发布失败：${error}</p><p class="muted small">处理上方原因后重新点击「发布」。</p>`;
+  } else if (busy) {
+    body = '';
+  } else {
+    body = `<p class="muted small">尚未发布。点击「发布」：先检查，全部通过并二次确认后，回写版本号并生成本地安装包，再把版本计划置为「已发布」。</p>`;
+  }
+  el('pane').innerHTML = `<p><button class="primary" id="publish" ${published || busy ? 'disabled' : ''}>${button}</button></p>${body}`;
+  el('publish').onclick = start;
+}
+
+const modal = el('modal');
+function show(title, body, foot) { modal.innerHTML = `<h3>${title}</h3>${body}${foot}`; el('bldPublishWrap').showModal(); }
+const foot = (cancelDisabled, main) => `<footer class="modal-foot"><button id="cancel" ${cancelDisabled ? 'disabled' : ''}>取消</button>${main}</footer>`;
+const checkItem = (ok, label, detail) => `<li class="${ok ? '' : 'fail'}">${ok ? '✓' : '✕'} <strong>${label}</strong>${detail ? `<span class="muted small"> ${detail}</span>` : ''}</li>`;
+const tarball = `release-demo-${world.release}.tgz`;
+const isLocal = !world.registry;
+
+function start() {
+  phase = 'checking'; renderPane();
+  show('发布前检查', '<p class="muted" role="status">正在按检查规则检查…</p>', foot(true, '<button class="primary" disabled>发布检查中…</button>'));
+  setTimeout(finishCheck, 450);
+}
+function finishCheck() {
+  const s = el('scenario').value;
+  const invalid = s === 'invalid';
+  const label = isLocal ? '本地版本包' : 'npm 发布';
+  const detail = invalid ? `发行号 next 不是合法版本号（需形如 1.2.0）` : `release-demo ${world.pkg} → ${world.release}${world.registry ? ` → ${world.registry}` : ''}`;
+  const checks = [checkItem(true, '发布文档'), checkItem(true, '挑选条目'), checkItem(true, 'main 本地依赖'), checkItem(!invalid, label, detail)];
+  if (invalid) {
+    phase = 'idle';
+    show('检查未通过', `<ul class="bld-rel-checks">${checks.join('')}</ul><p class="small">存在不通过项，本次不进入发布；请处理后重新点击「发布」。</p>`,
+      '<footer class="modal-foot"><button id="back">返回</button></footer>');
+    el('back').onclick = close; renderPane(); return;
+  }
+  phase = 'confirm';
+  const same = world.pkg === world.release;
+  const writeBack = `<div class="bld-rel-plan"><strong>版本号回写</strong><ul>
+      <li><strong>package.json</strong>${same ? `已是 ${world.release}，不改动` : `${world.pkg} → ${world.release}`}</li>
+      <li><strong>package-lock.json</strong>${world.lock ? '同步更新' : '不涉及'}</li></ul></div>`;
+  const product = world.registry
+    ? `<div class="bld-rel-plan"><strong>npm 发布</strong><ul><li><strong>包名</strong>release-demo</li><li><strong>版本</strong>v${world.release}</li><li><strong>仓库</strong>${world.registry}</li><li><strong>产物</strong>${tarball}</li></ul></div>`
+    : `<div class="bld-rel-plan"><strong>本地版本包</strong><ul><li><strong>产物</strong>${tarball}（确认后生成）</li></ul></div>`;
+  const steps = [`回写版本号到 package.json${world.lock ? ' 和 package-lock.json' : ''}`, `执行 npm pack 生成 ${tarball}`];
+  if (world.registry) steps.push(`将包 release-demo@${world.release}（${tarball}）发布到 npm 仓库 ${world.registry}`);
+  steps.push('将版本计划 状态更新为「已发布」');
+  show(`发布二次确认（BLD-…）`, `<ul class="bld-rel-checks">${checks.join('')}</ul>${writeBack}${product}
+      <p>检查已全部通过。即将发布版本 v${world.release}。</p><div class="bld-rel-plan"><strong>发布计划</strong><ol>${steps.map(x => `<li>${x}</li>`).join('')}</ol></div>`,
+    foot(false, '<button class="primary" id="go">确认发布</button>'));
+  el('go').onclick = confirmRelease;
+}
+function confirmRelease() {
+  phase = 'running'; renderPane();
+  show(world.registry ? '发布到 npm（BLD-…）' : '生成本地版本包（BLD-…）',
+    `<p class="muted" role="status">${world.registry ? '正在回写版本号、打包并发布到 npm 仓库…' : '正在回写版本号并生成本地版本包…'}<br>release-demo → v${world.release}</p>`,
+    foot(true, '<button class="primary" disabled>发布中…</button>'));
+  setTimeout(finishRelease, 600);
+}
+function finishRelease() {
+  const s = el('scenario').value;
+  if (s === 'writeFail') {
+    phase = 'idle'; error = '无法写入 package.json：EACCES，权限不足';
+    show('发布失败', `<p class="err" role="alert">${error}</p><p class="small">本次未打包、未发布；版本文件保持原样。请处理后重新点击「发布」。</p>`,
+      '<footer class="modal-foot"><button id="back">返回</button></footer>');
+    el('back').onclick = close; return;
+  }
+  world.pkg = world.release;
+  if (s === 'packFail') {
+    phase = 'idle'; error = 'npm pack 失败：npm error 打包脚本失败';
+    renderFiles();
+    show('发布失败', `<p class="err" role="alert">${error}</p><p class="small">本次未发布；版本号已回写为 ${world.release}（保留）。请处理后重新点击「发布」。</p>`,
+      '<footer class="modal-foot"><button id="back">返回</button></footer>');
+    el('back').onclick = close; return;
+  }
+  phase = 'idle'; published = true;
+  if (isLocal) resultPath = `${RUN_DIR}${tarball}`;
+  close(); renderFiles();
+}
+function close() { el('bldPublishWrap').close(); renderPane(); }
+el('bldPublishWrap').addEventListener('click', e => {
+  if (e.target.id === 'cancel' || e.target.id === 'bldPublishWrap') close();
+});
+el('scenario').onchange = () => { el('bldPublishWrap').close(); reset(); };
+reset();
+</script>
+</html>
