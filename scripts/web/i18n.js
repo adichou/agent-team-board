@@ -95,6 +95,11 @@ const EN = {
   '无法按用例区分：文件解析失败，未计入用例计数': 'Cannot be broken down by case: the file failed to parse and is not counted in case totals',
   '用例正文未变，用例外代码（导入 / 辅助函数 / 装配）有变更': 'Case bodies unchanged; code outside the cases (imports / helper functions / setup) changed',
   '代码变更（相对 AI 开发开始）': 'Code changes (relative to the start of AI development)',
+  // BUG-20261201-005 代码检视详情弹层按提交时间线组织：测试行右栏第二个分框改按所选提交计算、
+  // 空分类与无文件提交的唯一空态文字、根目录文件的目录名
+  '代码变更（相对上一笔）': 'Code changes (relative to the previous commit)',
+  '无变更': 'No changes',
+  '根目录': 'Root',
   // REQ-20261125-002 测试用例变更详情分框：用例明细区域标题、用例外代码短提示（用例同改时）
   '用例明细': 'Case details',
   '用例外代码有变更': 'Code outside the cases changed',

@@ -6311,16 +6311,17 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
     // extraHtml 追加用例总数与 AI 开发后变更（或无法准确区分的说明），notices 供详情弹层顶部说明
     const testsByBaseline = payload.testBaseline?.state === 'ok';
     // REQ-20261201-002 逐笔检视：新报告带 timeline（每笔提交 × 四类文件触达，旧 → 新）——弹层
-    // 左栏仍按状态分组，组内条目按提交从旧到新排列，次文本附该笔提交编号与主题；右栏为该笔
-    // 提交相对其父版本的差异。旧报告（无 timeline）沿用聚合弹层；开发开始基线可用的测试弹层
-    // 沿用「相对 AI 开发开始」的聚合分框（BUG-20261124-001 确认口径）。
+    // 左栏按提交时间线组织（BUG-20261201-005）：从旧到新列出每一笔提交，展开后按「目录 → 文件」
+    // 两级显示；右栏为该文件在该笔提交相对其父版本的差异。四行摘要的计数也取自这里（每笔提交
+    // 里的每个文件各算一次），与弹层文件行的状态标记同源。旧报告（无 timeline）沿用聚合弹层。
     const timeline = Array.isArray(payload.timeline) ? payload.timeline : null;
     const f_touches = (cat) => timeline.flatMap((c) => (c[cat] || []).map((f) => ({ ...f, commitShort: c.short, commitSubject: c.subject })));
-    const f_commitNote = (t) => `<span class="muted"> · ${f_esc(t.commitShort)} ${f_esc(t.commitSubject)}</span>`;
     const f_configTimelineItems = () => f_touches('config').map((c) => {
       if (c.deps) {
         const base = f_depsItem(c.deps);
-        return base ? { ...base, commitShort: c.commitShort, commitSubject: c.commitSubject, subHtml: `${base.subHtml}${f_commitNote(c)}` } : null;
+        // 依赖「变更 N」是次级计数而不是状态标记：逐笔左栏里状态标记（新增 / 修改 / 删除）独占
+        // case-tips-count 的 ok / mid / warn 三色，次级计数改用同色的 case-tips-cchg
+        return base ? { ...base, commitShort: c.commitShort, commitSubject: c.commitSubject, subHtml: base.subHtml.replaceAll('case-tips-count mid', 'case-tips-cchg') } : null;
       }
       const plus = c.lines.added.length + c.lines.addedOmitted;
       const minus = c.lines.removed.length + c.lines.removedOmitted;
@@ -6335,7 +6336,7 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
         status: c.status,
         commitShort: c.commitShort,
         commitSubject: c.commitSubject,
-        subHtml: `（<span class="case-tips-cadd">+${plus}</span> <span class="case-tips-cdel">−${minus}</span>）${f_commitNote(c)}`,
+        subHtml: `（<span class="case-tips-cadd">+${plus}</span> <span class="case-tips-cdel">−${minus}</span>）`,
         rows: rowsOut,
         copyTitle: `【配置变更】${c.path} · ${c.commitShort} （+${plus} −${minus}）`,
         copyLines: rowsOut.map(f_copyLineOf),
@@ -6347,7 +6348,7 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
         : '';
       const modified = t.modified || [];
       const caseCounts = `用例 +${t.added.length} −${t.removed.length}${modified.length ? ` · 修改 ${modified.length}` : ''}`;
-      const counts = `（<span class="case-tips-count mid">${caseCounts}</span>${lineCounts}）`;
+      const counts = `（<span class="case-tips-cchg">${caseCounts}</span>${lineCounts}）`;
       const rowsOut = t.lines
         ? (t.lines.hunks ? f_hunkRows(t.lines.hunks, t.lines) : [
           ...t.lines.added.map((l) => ({ kind: 'add', text: l })),
@@ -6357,16 +6358,44 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
         ])
         : [];
       const note = t.unknown ? ' 无法按用例区分' : (t.added.length || t.removed.length || modified.length ? '' : ' 标题无变化·实现有变更');
+      // 右栏两个分框（BUG-20261201-005，人工确认）：逐笔数据带用例信息的 JS 测试文件，右栏沿用
+      // REQ-20261125-002 的「用例明细 / 代码变更」两框，只是都按所选这一笔提交相对上一笔计算；
+      // 不带用例信息的文件（非 JS 测试文件）沿用单一行级差异清单
+      const perCase = Array.isArray(t.modified);
+      const unchanged = t.unchanged || [];
+      const caseRows = perCase ? [
+        ...(t.unknown
+          ? [{ kind: 'note', text: '无法按用例区分：文件解析失败，未计入用例计数' }]
+          : [
+            ...modified.map((n) => ({ kind: 'note', text: `修改：${n}（标题未变）` })),
+            ...t.added.map((n) => ({ kind: 'note', text: `新增：${n}` })),
+            ...t.removed.map((n) => ({ kind: 'note', text: `删除：${n}` })),
+            ...unchanged.map((n) => ({ kind: 'note', text: `未改：${n}` })),
+            ...(t.harness ? [{ kind: 'note', text: (t.added.length || t.removed.length || modified.length) ? '用例外代码有变更' : '用例正文未变，用例外代码（导入 / 辅助函数 / 装配）有变更' }] : []),
+          ]),
+      ] : null;
+      const regions = perCase ? [
+        ...(caseRows.length ? [{ title: '用例明细', rows: caseRows }] : []),
+        ...(rowsOut.length ? [{
+          title: '代码变更（相对上一笔）',
+          countsHtml: `行 <span class="case-tips-cadd">+${t.lines.added.length + t.lines.addedOmitted}</span> <span class="case-tips-cdel">−${t.lines.removed.length + t.lines.removedOmitted}</span>`,
+          rows: rowsOut,
+        }] : []),
+      ] : null;
       return {
         label: t.path,
         status: t.status,
         commitShort: t.commitShort,
         commitSubject: t.commitSubject,
-        subHtml: `${counts}${note ? `<span class="muted">${note}</span>` : ''}${f_commitNote(t)}`,
+        subHtml: `${counts}${note ? `<span class="muted">${note}</span>` : ''}`,
         rows: rowsOut,
+        regions,
         emptyNote: '（无行级变更）',
         copyTitle: `【测试用例变更】${t.path} · ${t.commitShort}（${caseCounts}${t.lines ? ` · 行 +${t.lines.added.length + t.lines.addedOmitted} −${t.lines.removed.length + t.lines.removedOmitted}` : ''}）`,
-        copyLines: rowsOut.map(f_copyLineOf),
+        // 复制：有分框时按界面顺序各带框标题（REQ-20261125-002 口径）
+        copyLines: regions
+          ? regions.flatMap((rg) => [`【${rg.title}】`, ...rg.rows.map(f_copyLineOf)])
+          : rowsOut.map(f_copyLineOf),
       };
     });
     const f_apiTimelineItems = () => f_touches('api').map((x) => {
@@ -6381,7 +6410,7 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
         status: x.status,
         commitShort: x.commitShort,
         commitSubject: x.commitSubject,
-        subHtml: `（<span class="case-tips-cadd">新增 ${added.length}</span> · <span class="case-tips-count mid">修改 ${changed.length}</span> · <span class="case-tips-cdel">删除 ${removed.length}</span>）${f_commitNote(x)}`,
+        subHtml: `（<span class="case-tips-cadd">新增 ${added.length}</span> · <span class="case-tips-count mid">修改 ${changed.length}</span> · <span class="case-tips-cdel">删除 ${removed.length}</span>）`,
         rows: rowsOut,
         emptyNote: '（无接口变更明细）',
         copyTitle: `【公开接口变更】${x.path}（新增 ${added.length} · 修改 ${changed.length} · 删除 ${removed.length}）`,
@@ -6402,44 +6431,43 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
         status: d.status,
         commitShort: d.commitShort,
         commitSubject: d.commitSubject,
-        subHtml: `（<span class="case-tips-cadd">+${plus}</span> <span class="case-tips-cdel">−${minus}</span>）${f_commitNote(d)}`,
+        subHtml: `（<span class="case-tips-cadd">+${plus}</span> <span class="case-tips-cdel">−${minus}</span>）`,
         rows: rowsOut,
         emptyNote: '（无行级变更）',
         copyTitle: `【需求说明文档变更】${d.path} · ${d.commitShort} （+${plus} −${minus}）`,
         copyLines: rowsOut.map(f_copyLineOf),
       };
     });
+    // 私有：某分类的逐笔数据——commits 按从旧到新列出本单每一笔提交（该笔在此分类下没有文件也
+    // 列出，展开后显示「无变更」），items 为全部文件条目的平铺清单（文件按钮的 data-split-file
+    // 即其在 items 中的序号，右栏按序号取条目）。
     const f_timelineSplit = (kind) => {
       const items = kind === 'config' ? f_configTimelineItems() : kind === 'tests' ? f_testsTimelineItems() : kind === 'api' ? f_apiTimelineItems() : f_docsTimelineItems();
-      const groupCommits = {};
-      for (const key of ['A', 'M', 'D']) {
-        const commits = [];
-        for (const it of items) {
-          if ((it.status || 'M') !== key) continue;
-          const label = `${it.commitShort} ${it.commitSubject}`;
-          if (!commits.includes(label)) commits.push(label);
-        }
-        if (commits.length) groupCommits[key] = commits.join('、');
-      }
-      return {
-        titles: { A: '新增', M: '修改', D: '删除' },
-        collapsed: kind === 'tests' ? ['A'] : [], // 新增用例无需特意检视，默认折叠（同聚合口径）
-        items,
-        groupCommits,
-      };
+      const commits = timeline.map((c) => ({ short: c.short, subject: c.subject, idx: [] }));
+      const byCommit = new Map(commits.map((c) => [c.short, c]));
+      items.forEach((it, i) => byCommit.get(it.commitShort)?.idx.push(i));
+      return { items, commits };
     };
-    const f_splitOf = (kind, legacy) => (!timeline || (kind === 'tests' && testsByBaseline) ? legacy : f_timelineSplit(kind));
+    // 私有：旧报告（无 timeline）的聚合弹层；新报告四类都走逐笔（BUG-20261201-005：测试行不再
+    // 因开发基线可用而沿用聚合弹层——聚合为空时报告有、页面没有）
+    const f_splitOf = (kind, legacy) => (!timeline ? legacy : f_timelineSplit(kind));
+    // 新报告摘要行计数取逐笔数据（每笔提交里的每个文件各算一次），与弹层文件行状态标记同源；
+    // 旧报告沿用聚合计数（公开接口行按接口数）
+    const perCommit = timeline ? Object.fromEntries(['config', 'tests', 'api', 'docs'].map((k) => [k, f_timelineSplit(k).items])) : null;
     const rows = [
-      { ...f_cat('配置变更', f_statusSummary(configItems), []), split: f_splitOf('config', f_configSplit(payload.config, payload.deps)) },
-      { ...f_cat('测试用例变更', `${f_statusSummary(payload.tests)}（按文件）`, []), split: f_splitOf('tests', f_testsSplit(payload.tests, testsByBaseline)), extraHtml: f_testsScopeHtml(payload), notices: f_testsNotices(payload) },
-      { ...f_cat('公开接口变更', `新增 ${f_apiCount(payload.api, 'added')} · 修改 ${f_apiCount(payload.api, 'changed')} · 删除 ${f_apiDelCount(payload.api)}`, [], null, f_apiNotice(payload.api)), split: f_splitOf('api', f_apiSplit(payload.api)) },
+      { ...f_cat('配置变更', timeline ? f_statusSummary(perCommit.config) : f_statusSummary(configItems), []), split: f_splitOf('config', f_configSplit(payload.config, payload.deps)) },
+      { ...f_cat('测试用例变更', `${timeline ? f_statusSummary(perCommit.tests) : f_statusSummary(payload.tests)}（按文件）`, []), split: f_splitOf('tests', f_testsSplit(payload.tests, testsByBaseline)), extraHtml: f_testsScopeHtml(payload), notices: f_testsNotices(payload) },
+      { ...f_cat('公开接口变更', timeline ? f_statusSummary(perCommit.api) : `新增 ${f_apiCount(payload.api, 'added')} · 修改 ${f_apiCount(payload.api, 'changed')} · 删除 ${f_apiDelCount(payload.api)}`, [], null, f_apiNotice(payload.api)), split: f_splitOf('api', f_apiSplit(payload.api)) },
       // 需求说明文档变更（REQ-20261201-002 第四分类）：条目 README 等规格文档的逐笔变更；
       // 旧报告无 docs 数据不补空行
-      ...(!timeline ? [] : [{ ...f_cat('需求说明文档变更', payload.docs?.length ? f_statusSummary(payload.docs) : '无变更', []), split: f_splitOf('docs', null) }]),
+      ...(!timeline ? [] : [{ ...f_cat('需求说明文档变更', perCommit.docs.length ? f_statusSummary(perCommit.docs) : '无变更', []), split: f_timelineSplit('docs') }]),
     ];
     // 无法读取的提交（REQ-20261201-002 SPEC-06）：摘要行下方如实标明编号与主题，其余提交仍可检视
     const unreadableHtml = (payload.unreadable || []).map((u) => `<p class="muted" ${marks.unreadable}>无法读取 ${f_esc(u.short)} ${f_esc(u.subject)}：这一笔的变更内容缺失，其余提交仍可检视。</p>`).join('');
-    host.innerHTML = `<div class="report-list">${rows.map((r, i) => `<div class="report-row"><span>${f_esc(r.label)} <span class="muted">· ${f_esc(r.count)}</span>${r.extraHtml || ''}</span>${(r.lines.length || (r.groups && r.groups.some((g) => g.lines.length)) || (r.split && r.split.items.length)) ? `<button type="button" class="btn small" ${marks.tips}="${i}">详情</button>` : ''}</div>`).join('')}</div>${unreadableHtml}`;
+    // 新报告四行都保留「详情」（空分类点开显示「无变更」，BUG-20261201-005）；旧报告仅有条目时给按钮。
+    // 标记经 marks 映射（REQ-20261124-004：摘要区复用同一渲染，data-report-* 可映射为 data-summary-*）。
+    const hasEntries = (r) => r.lines.length || (r.groups && r.groups.some((g) => g.lines.length)) || (r.split && r.split.items.length);
+    host.innerHTML = `<div class="report-list">${rows.map((r, i) => `<div class="report-row"><span>${f_esc(r.label)} <span class="muted">· ${f_esc(r.count)}</span>${r.extraHtml || ''}</span>${(timeline || hasEntries(r)) ? `<button type="button" class="btn small" ${marks.tips}="${i}">详情</button>` : ''}</div>`).join('')}</div>${unreadableHtml}`;
     for (const [i, row] of rows.entries()) {
       host.querySelector(`[${marks.tips}="${i}"]`)?.addEventListener('click', () => f_openDevChangesTips(row));
     }
@@ -6454,6 +6482,11 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
 // 其余分类：⚠ 标注以 warn 色徽标显著高亮（行文本转义后仅注入固定徽标标签），分组各带独立
 // 「复制」（复制该组全文），平铺分类保留单个「复制内容」；f_copyPlain 剪贴板优先 +
 // execCommand 降级，结果 toast 反馈；关闭按钮沿用 icon-btn ✕ 图标口径，遮罩点击均可关闭。
+// 私有：右栏头部的提交标注——「 · 短编号 提交主题」（REQ-20261201-002 逐笔条目）
+function f_commitNoteOf(it) {
+  return `<span class="muted"> · ${f_esc(it.commitShort)} ${f_esc(it.commitSubject || '')}</span>`;
+}
+
 function f_openDevChangesTips(row) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-wrap confirm-wrap case-tips-overlay';
@@ -6475,20 +6508,54 @@ function f_openDevChangesTips(row) {
     return `<div class="dv-line note">${f_esc(r.text)}${flag}</div>`;
   }).join('');
   if (row.split) {
-    // 左栏：按状态三组的统计清单（可点选按钮；组名随分类：配置 新增/修改/删除、依赖 新增/变更/
-    // 移除）；collapsed 声明的组渲染为默认折叠的 details（用户口径：新增用例无需特意检视，
-    // 修改/删除保持展开），右栏：详情宿主
-    const { titles, items, collapsed = [], groupCommits = null } = row.split;
+    // 左栏（旧报告，无逐笔数据）：按状态三组的统计清单（可点选按钮；组名随分类：配置
+    // 新增/修改/删除、依赖 新增/变更/移除）；collapsed 声明的组渲染为默认折叠的 details（用户
+    // 口径：新增用例无需特意检视，修改/删除保持展开）。新报告按提交时间线组织（见下）。
+    const { titles, items, collapsed = [] } = row.split;
     const leftParts = [];
-    for (const key of ['A', 'M', 'D']) {
+    if (row.split.commits) {
+      // 逐笔检视（BUG-20261201-005）：左栏按提交时间线组织——从旧到新每笔提交一个容器
+      // [data-split-commit]（data-open 记录展开态），点提交行或箭头展开 / 收起；展开后按「目录 → 文件」
+      // 两级显示（目录为默认展开的 details，可收起），文件行最右侧是状态标记（新增 ok / 修改 mid /
+      // 删除 warn，与摘要行计数同源）。默认只展开第一笔有文件的提交；整类无文件时显示「无变更」
+      const f_statusTone = { A: 'ok', M: 'mid', D: 'warn' };
+      const f_statusText = { A: '新增', M: '修改', D: '删除' };
+      // 私有：目录分组——按文件所在目录归并（根目录文件归「根目录」），目录内保持路径序
+      const f_dirOf = (file) => {
+        const slash = file.lastIndexOf('/');
+        return slash < 0 ? '根目录' : file.slice(0, slash);
+      };
+      const f_fileButton = (i) => {
+        const it = items[i];
+        const status = it.status || 'M';
+        // 文件行只显示文件名（完整路径见悬停提示与右栏头部）；data-split-file 为完整文件路径，同一
+        // 文件可在多笔提交下各出现一次，按所属提交容器区分；data-split-index 为它在条目平铺清单里
+        // 的序号，右栏据此取条目
+        const name = it.label.slice(it.label.lastIndexOf('/') + 1);
+        return `<button type="button" class="case-tips-file" data-split-file="${f_esc(it.label)}" data-split-index="${i}" data-split-status="${status}" title="${f_esc(it.label)}">${f_esc(name)}<span class="muted"> ${it.subHtml || ''}</span><span class="case-tips-count ${f_statusTone[status]}">${f_statusText[status]}</span></button>`;
+      };
+      const f_dirGroups = (idx) => {
+        const dirs = new Map();
+        for (const i of idx) {
+          const dir = f_dirOf(items[i].label);
+          if (!dirs.has(dir)) dirs.set(dir, []);
+          dirs.get(dir).push(i);
+        }
+        return [...dirs].map(([dir, list]) => `<details class="case-tips-dir" open><summary class="muted" title="${f_esc(dir)}">${f_esc(dir)}</summary>${list.map(f_fileButton).join('')}</details>`).join('');
+      };
+      if (items.length) {
+        for (const c of row.split.commits) {
+          leftParts.push(`<div class="case-tips-commit" data-split-commit="${f_esc(c.short)}" data-open="false"><button type="button" class="case-tips-commit-toggle" data-split-commit-toggle aria-expanded="false" title="${f_esc(`${c.short} ${c.subject}`)}"><span class="case-tips-caret" aria-hidden="true">▸</span><span class="case-tips-dot" aria-hidden="true"></span><span class="case-tips-commit-text"><span class="mono">${f_esc(c.short)}</span> ${f_esc(c.subject)}</span></button><div class="case-tips-commit-body" hidden>${c.idx.length ? f_dirGroups(c.idx) : '<div class="muted case-tips-empty">无变更</div>'}</div></div>`);
+        }
+      } else {
+        leftParts.push('<div class="muted case-tips-empty">无变更</div>');
+      }
+    } else for (const key of ['A', 'M', 'D']) {
       const title = titles[key];
       const groupIdx = items.map((it, i) => [it, i]).filter(([it]) => (it.status || 'M') === key);
-      // 逐笔检视（REQ-20261201-002）：组头附该组涉及的提交编号与主题（旧 → 新）——折叠组的
-      // summary 仍可见，保证从旧到新的提交顺序在弹层文字里可追溯
-      const commitsNote = groupCommits?.[key] ? `<span class="muted"> · ${f_esc(groupCommits[key])}</span>` : '';
-      const header = `${title}<span class="case-tips-count ${f_groupTone(title)}">（${groupIdx.length}）</span>${commitsNote}`;
+      const header = `${title}<span class="case-tips-count ${f_groupTone(title)}">（${groupIdx.length}）</span>`;
       const buttons = groupIdx.length
-        ? groupIdx.map(([it, i]) => `<button type="button" class="case-tips-file" data-split-file="${i}">${f_esc(it.label)}<span class="muted"> ${it.subHtml || ''}</span></button>`).join('')
+        ? groupIdx.map(([it, i]) => `<button type="button" class="case-tips-file" data-split-file="${i}" data-split-status="${key}">${f_esc(it.label)}<span class="muted"> ${it.subHtml || ''}</span></button>`).join('')
         : '<div class="muted case-tips-empty">（无）</div>';
       if (groupIdx.length && collapsed.includes(key)) {
         leftParts.push(`<details class="case-tips-group"><summary class="case-tips-sec">${header}</summary><div class="case-tips-group-body">${buttons}</div></details>`);
@@ -6524,7 +6591,9 @@ function f_openDevChangesTips(row) {
       const body = it.regions && it.regions.length
         ? it.regions.map((rg) => `<section class="case-tips-region" role="region" aria-label="${f_esc(rg.title)}"><div class="case-tips-sec"><span class="case-tips-file-title">${f_esc(rg.title)}</span>${rg.countsHtml ? `<span class="muted"> ${rg.countsHtml}</span>` : ''}</div><div class="case-tips-pre case-tips-dv">${f_dvRows(rg.rows) || `<div class="dv-line note">${f_esc('（无）')}</div>`}</div></section>`).join('')
         : `<div class="case-tips-pre case-tips-dv">${f_dvRows(it.rows) || `<div class="dv-line note">${f_esc(it.emptyNote || '（无行级变更）')}</div>`}</div>`;
-      detailHost.innerHTML = `<div class="case-tips-sec"><span class="case-tips-file-title">${f_esc(it.label)}<span class="muted"> ${it.subHtml || ''}</span></span><button type="button" class="btn small" data-split-copy>复制</button></div>${body}`;
+      // 逐笔条目的右栏头部带这笔提交的短编号与主题（REQ-20261201-002）
+      const commitNote = it.commitShort ? f_commitNoteOf(it) : '';
+      detailHost.innerHTML = `<div class="case-tips-sec"><span class="case-tips-file-title">${f_esc(it.label)}<span class="muted"> ${it.subHtml || ''}</span>${commitNote}</span><button type="button" class="btn small" data-split-copy>复制</button></div>${body}`;
       detailHost.querySelector('[data-split-copy]')?.addEventListener('click', async () => {
         // 复制（REQ-20261125-002）：区域条目按界面顺序各带区域标题，文字顺序与界面一致
         const text = it.regions && it.regions.length
@@ -6535,19 +6604,49 @@ function f_openDevChangesTips(row) {
       });
     };
     const files = [...overlay.querySelectorAll('[data-split-file]')];
-    // 默认选中首个展开可见的按钮（折叠组如新增不作为默认检视项）；全部处于折叠组时自动展开
-    let candidates = files.filter((b) => !b.closest('details:not([open])'));
-    if (files.length && !candidates.length) {
-      overlay.querySelectorAll('details.case-tips-group').forEach((d) => d.setAttribute('open', ''));
-      candidates = files;
+    const commitBoxes = [...overlay.querySelectorAll('[data-split-commit]')];
+    // 私有：展开 / 收起一笔提交（逐笔左栏）：同步 data-open、aria-expanded、箭头与正文显隐
+    const f_setOpen = (box, open) => {
+      box.dataset.open = String(open);
+      const toggle = box.querySelector('[data-split-commit-toggle]');
+      if (toggle) {
+        toggle.setAttribute('aria-expanded', String(open));
+        const caret = toggle.querySelector('.case-tips-caret');
+        if (caret) caret.textContent = open ? '▾' : '▸';
+      }
+      const body = box.querySelector('.case-tips-commit-body');
+      if (body) body.hidden = !open;
+    };
+    let first;
+    if (row.split.commits) {
+      // 逐笔左栏（BUG-20261201-005）：默认只展开第一笔有文件的提交并选中它的第一个文件，
+      // 其余提交默认收起；点提交行切换展开 / 收起，点文件时高亮所属提交
+      const opened = commitBoxes.find((box) => box.querySelector('[data-split-file]')) || null;
+      for (const box of commitBoxes) f_setOpen(box, box === opened);
+      for (const box of commitBoxes) {
+        box.querySelector('[data-split-commit-toggle]')?.addEventListener('click', () => f_setOpen(box, box.dataset.open !== 'true'));
+      }
+      first = opened?.querySelector('[data-split-file]') || null;
+      if (opened) opened.classList.add('active');
+      if (first) first.classList.add('active');
+    } else {
+      // 旧报告左栏：默认选中首个展开可见的按钮（折叠组如新增不作为默认检视项）；全部处于折叠组时自动展开
+      let candidates = files.filter((b) => !b.closest('details:not([open])'));
+      if (files.length && !candidates.length) {
+        overlay.querySelectorAll('details.case-tips-group').forEach((d) => d.setAttribute('open', ''));
+        candidates = files;
+      }
+      first = candidates[0] || files[0];
+      if (first) first.classList.add('active');
     }
-    const first = candidates[0] || files[0];
-    if (first) first.classList.add('active');
-    f_renderDetail(first ? Number(first.dataset.splitFile) : -1);
+    // 私有：文件按钮对应的条目序号（逐笔左栏用 data-split-index；旧报告左栏沿用 data-split-file 序号）
+    const f_indexOf = (b) => Number(row.split.commits ? b.dataset.splitIndex : b.dataset.splitFile);
+    f_renderDetail(first ? f_indexOf(first) : -1);
     for (const b of files) {
       b.addEventListener('click', () => {
         files.forEach((x) => x.classList.toggle('active', x === b));
-        f_renderDetail(Number(b.dataset.splitFile));
+        commitBoxes.forEach((x) => x.classList.toggle('active', x === b.closest('[data-split-commit]')));
+        f_renderDetail(f_indexOf(b));
       });
     }
   }

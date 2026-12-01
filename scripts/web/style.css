@@ -4582,6 +4582,27 @@ dl.bld-beta-facts dd { margin: 0; }
 .case-tips .case-tips-split-left details.case-tips-group > summary::after { content: '▸'; margin-left: 4px; color: var(--muted); }
 .case-tips .case-tips-split-left details.case-tips-group[open] > summary::after { content: '▾'; }
 .case-tips .case-tips-split-left details.case-tips-group .case-tips-group-body { padding-left: 4px; }
+/* BUG-20261201-005 代码检视「详情」左栏：按提交时间线组织（从旧到新），每笔提交一个圆点 + 竖线，
+   提交行可展开 / 收起，展开后先列目录（默认展开的 details）再列文件；文件行最右侧为状态标记
+   （新增 ok 绿 / 修改 mid 橙 / 删除 warn 红，沿用组计数色板）；选中提交高亮 */
+.case-tips .case-tips-split-left .case-tips-commit { position: relative; padding-left: 16px; }
+.case-tips .case-tips-split-left .case-tips-commit::before { content: ''; position: absolute; left: 5px; top: 14px; bottom: -6px; width: 2px; background: var(--border); }
+.case-tips .case-tips-split-left .case-tips-commit:last-child::before { display: none; }
+.case-tips .case-tips-split-left .case-tips-dot { position: absolute; left: -16px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--muted); }
+.case-tips .case-tips-split-left .case-tips-commit.active .case-tips-dot { background: var(--accent, var(--inprogress)); }
+.case-tips .case-tips-split-left .case-tips-commit-toggle { position: relative; display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; appearance: none; border: none; background: transparent; color: var(--text); font-size: 12px; font-family: inherit; padding: 4px 6px; border-radius: 5px; cursor: pointer; }
+.case-tips .case-tips-split-left .case-tips-commit-toggle:hover { background: rgba(127, 140, 170, 0.15); }
+.case-tips .case-tips-split-left .case-tips-commit.active .case-tips-commit-toggle { background: rgba(127, 140, 170, 0.22); font-weight: 600; }
+.case-tips .case-tips-split-left .case-tips-caret { flex: none; width: 10px; color: var(--muted); font-size: 11px; }
+.case-tips .case-tips-split-left .case-tips-commit-text { flex: 1; min-width: 0; word-break: break-all; }
+.case-tips .case-tips-split-left .case-tips-commit-body { padding: 0 0 4px 16px; }
+.case-tips .case-tips-split-left details.case-tips-dir > summary { list-style: none; cursor: pointer; font-size: 12px; padding: 2px 6px; border-radius: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.case-tips .case-tips-split-left details.case-tips-dir > summary::-webkit-details-marker { display: none; }
+.case-tips .case-tips-split-left details.case-tips-dir > summary::before { content: '▾'; margin-right: 4px; }
+.case-tips .case-tips-split-left details.case-tips-dir:not([open]) > summary::before { content: '▸'; }
+.case-tips .case-tips-split-left .case-tips-file { display: flex; align-items: center; gap: 6px; }
+.case-tips .case-tips-split-left .case-tips-file > span:first-of-type { flex: 1; min-width: 0; }
+.case-tips .case-tips-split-left .case-tips-file > .case-tips-count { flex: none; margin-left: auto; font-size: 11px; }
 /* 变更详情 git diff 配色：行级新增/删除复用 --dv-add-*/--dv-del-* 既有 diff 色板（深浅色随
    系统）；组计数与文件 +N −M 计数按 新增绿(ok-text) / 修改橙(inprogress) / 删除红(warn) 标识 */
 .case-tips .case-tips-dv { padding: 4px 0; }
@@ -4597,6 +4618,7 @@ dl.bld-beta-facts dd { margin: 0; }
 .case-tips .case-tips-cdel { color: var(--warn); font-weight: 600; }
 .case-tips .case-tips-count.ok { color: var(--ok-text); font-weight: 600; }
 .case-tips .case-tips-count.mid { color: var(--inprogress); font-weight: 600; }
+.case-tips .case-tips-cchg { color: var(--inprogress); font-weight: 600; }
 .case-tips .case-tips-count.warn { color: var(--warn); font-weight: 600; }
 
 /* ---------- REQ-20261030-001 定时任务（任务模块页签 + 全局「定时测试结果」区） ---------- */
