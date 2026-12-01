@@ -127,13 +127,13 @@ async function f_appendRunLogData(components, runId, name, { manual = false } = 
 
 // ---------- 派发域词表与文案规则（无状态；View 留薄壳 / 经桥取用） ----------
 
-// 执行阶段词表（运行列表 / 详情头部 / 条目设置「最近 Codex 执行」行共用）
+// 执行阶段词表（运行列表 / 详情头部共用）
 const f_CX_PHASE_LABEL = {
   reserved: '准备中', starting: '启动中', running: '执行中', reported: '已上报',
   blocked: '受阻', failed: '失败', interrupted: '已中断',
   cleanup_pending: '收尾待核对', needs_attention: '待人工核对',
 };
-// 等待原因词表（当前执行区「等待中」提示；deps-blocked 另经 cxDepBlockedText 展开）
+// 等待原因词表（当前执行区「等待中」提示）
 const f_CX_WAITING_LABEL = {
   empty: '队列已空：等待已计划条目（新置计划的条目可继续派发）',
   disabled: '自动派发未开启',
@@ -151,7 +151,7 @@ const f_CX_PENDING_LABEL = {
   'model-mismatch': '请求与运行时模型不一致',
   'provider-changed': '提供方身份变化',
 };
-// 模型 / 强度来源词表（继承解析展示 / 详情配置快照 / 条目设置行共用）
+// 模型 / 强度来源词表（继承解析展示 / 详情配置快照 / 「以新配置重试」共用）
 const f_CX_SOURCE_LABEL = {
   'item-explicit': '本项指定', 'project-explicit': '项目指定', inherit: '继承本机配置',
   'user-config': '用户配置', 'profile-table': 'Profile', 'profile-file': 'Profile 文件',
@@ -163,20 +163,6 @@ const f_esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[c]));
 
-// BUG-20260906-005 依赖阻塞文案：指出被阻塞条目与需完成的前置条目，区别于空队列。
-// 动态值在拼入前逐一经 esc()（who/deps 为已转义片段），数字（count/items.length）无注入面。
-function f_cxDepBlockedText(w) {
-  const items = Array.isArray(w.items) ? w.items : [];
-  const parts = items.map((x) => {
-    const who = x.title ? `${f_esc(x.id)} ${f_esc(x.title)}` : f_esc(String(x.id || ''));
-    const deps = (x.unsatisfied || []).map((u) => f_esc(String(u))).join('、') || '未知';
-    return `${who} ← 前置未完成：${deps}`;
-  });
-  const count = Number(w.count) || items.length;
-  const more = count > items.length ? `（仅列前 ${items.length} 项，共 ${count} 项）` : '';
-  return `依赖阻塞：${count} 项已计划条目因前置条目未完成暂不派发${more} —— ${parts.join('；')}。这与队列已空不同：前置条目完成人工验收后将自动继续派发。`;
-}
-
 // 当前执行「等待中」文案：按等待类型归为人话结论（返回 HTML 安全片段——reason/holder
 // 可能包含错误正文/路径，统一在此 esc 后返回，调用方不再重复转义）。
 function f_cxWaitingText(w) {
@@ -184,9 +170,8 @@ function f_cxWaitingText(w) {
   if (w.kind === 'paused') return `执行器已暂停：${f_esc(w.reason || '环境错误')}`;
   if (w.kind === 'project-busy') return `项目被占用：${f_esc(w.holder || '未知执行')}（核对后自动继续）`;
   if (w.kind === 'global-busy') return `全局执行中（首期全服务并发 1）：等待 ${f_esc(w.holder || '其他项目')}`;
-  if (w.kind === 'deps-blocked') return f_cxDepBlockedText(w); // BUG-20260906-005：与队列已空明确区分
   return f_esc(f_CX_WAITING_LABEL[w.kind] || w.kind);
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_dispatchActions = { fetchDispatchStatus: f_fetchDispatchStatus, fetchDispatchRuns: f_fetchDispatchRuns, fetchDispatchRun: f_fetchDispatchRun, fetchDispatchRunLog: f_fetchDispatchRunLog, fetchDispatchPending: f_fetchDispatchPending, fetchDispatchSettings: f_fetchDispatchSettings, saveDispatchSettings: f_saveDispatchSettings, fetchCodexModels: f_fetchCodexModels, fetchCodexModelInherit: f_fetchCodexModelInherit, fetchDispatchPreflight: f_fetchDispatchPreflight, probeDispatchModel: f_probeDispatchModel, toggleCodexDispatch: f_toggleCodexDispatch, stopCodexRun: f_stopCodexRun, resumeDispatchItem: f_resumeDispatchItem, retryDispatchItem: f_retryDispatchItem, refreshDispatchData: f_refreshDispatchData, refreshDispatchPending: f_refreshDispatchPending, appendRunLogData: f_appendRunLogData, CX_PHASE_LABEL: f_CX_PHASE_LABEL, CX_WAITING_LABEL: f_CX_WAITING_LABEL, CX_PENDING_LABEL: f_CX_PENDING_LABEL, CX_SOURCE_LABEL: f_CX_SOURCE_LABEL, cxDepBlockedText: f_cxDepBlockedText, cxWaitingText: f_cxWaitingText };
+export const i_dispatchActions = { fetchDispatchStatus: f_fetchDispatchStatus, fetchDispatchRuns: f_fetchDispatchRuns, fetchDispatchRun: f_fetchDispatchRun, fetchDispatchRunLog: f_fetchDispatchRunLog, fetchDispatchPending: f_fetchDispatchPending, fetchDispatchSettings: f_fetchDispatchSettings, saveDispatchSettings: f_saveDispatchSettings, fetchCodexModels: f_fetchCodexModels, fetchCodexModelInherit: f_fetchCodexModelInherit, fetchDispatchPreflight: f_fetchDispatchPreflight, probeDispatchModel: f_probeDispatchModel, toggleCodexDispatch: f_toggleCodexDispatch, stopCodexRun: f_stopCodexRun, resumeDispatchItem: f_resumeDispatchItem, retryDispatchItem: f_retryDispatchItem, refreshDispatchData: f_refreshDispatchData, refreshDispatchPending: f_refreshDispatchPending, appendRunLogData: f_appendRunLogData, CX_PHASE_LABEL: f_CX_PHASE_LABEL, CX_WAITING_LABEL: f_CX_WAITING_LABEL, CX_PENDING_LABEL: f_CX_PENDING_LABEL, CX_SOURCE_LABEL: f_CX_SOURCE_LABEL, cxWaitingText: f_cxWaitingText };

@@ -14,7 +14,7 @@ function f_createState() {
   return {
       board: null,
       boardJson: '',
-      drawer: { id: null, item: null, doc: null, navIds: null, deps: null, depsFetched: false, depFilter: '', itemModel: null, tab: 'info', docCache: {} },
+      drawer: { id: null, item: null, doc: null, navIds: null, tab: 'info', docCache: {} },
       batch: { open: false, mode: 'refine', pane: 'overview' },
       // pane：批量开发运行面板二级页签记忆（REQ-20260909-008，概况/队列/提示词/记录）；
       // REQ-20260909-011：devAgent / refine.mode Agent 选择草稿已随启动区去 Agent 化移除
@@ -197,9 +197,6 @@ function f_createAppActions(components) {
     showProjTarget,
     focusProjPath,
     showConfirmReadError,
-    showItemPolicy,
-    showPolicyError,
-    showModelError,
     showDrawerLoading,
     hideDrawer,
     showEditPanel,
@@ -646,7 +643,7 @@ function f_createAppActions(components) {
     const navIds = keepScope && state.drawer.navIds?.length ? state.drawer.navIds : i_scopeIdsFor(id);
     // commitOpen（REQ-20261130-005）：详情提交状态展开态——打开/切换条目一律回收起，
     // 不显示上一条目的提交明细，也不因打开详情触发提交状态读取
-    state.drawer = { id, item: null, doc: null, navIds: navIds || null, deps: null, depsFetched: false, depFilter: '', tab: 'info', docCache: {}, commitOpen: false };
+    state.drawer = { id, item: null, doc: null, navIds: navIds || null, tab: 'info', docCache: {}, commitOpen: false };
     if (state.view !== 'status')
       setView('status');
     showDrawerLoading();
@@ -658,7 +655,7 @@ function f_createAppActions(components) {
   }
   function closeDrawer() {
     closeDocCtxMenu();
-    state.drawer = { id: null, item: null, doc: null, navIds: null, deps: null, depsFetched: false, depFilter: '', tab: 'info', docCache: {}, commitOpen: false };
+    state.drawer = { id: null, item: null, doc: null, navIds: null, tab: 'info', docCache: {}, commitOpen: false };
     hideDrawer();
     state.listSig = '';
     if (state.board?.initialized)
@@ -794,77 +791,8 @@ function f_createAppActions(components) {
     projPanel.pendingRemove = null;
     hideProjRemoveConfirm();
   }
-  async function loadItemPolicy(id, apply = showItemPolicy) {
-    const drawer = state.drawer, project = state.project;
-    if (drawer.id !== id || drawer.depsFetched)
-      return;
-    drawer.depsFetched = true;
-    const mine = () => state.drawer === drawer && state.project === project;
-    if (state.codex.models === undefined) {
-      const codex = state.codex;
-      try {
-        const models = await window.ATBActions.dispatch.fetchCodexModels({ state });
-        if (mine())
-          codex.models = models;
-      }
-      catch {
-        if (mine())
-          codex.models = null;
-      }
-    }
-    if (!mine())
-      return;
-    try {
-      const p = await window.ATBActions.items.fetchItemPolicy({ state }, id);
-      if (!mine())
-        return;
-      drawer.deps = p.dependsOn || [];
-      drawer.itemModel = p.modelSelection || { mode: 'inherit' };
-      const selection = drawer.itemModel, explicit = selection.mode === 'explicit';
-      apply({ deps: drawer.deps, mode: explicit ? 'explicit' : 'inherit', modelId: explicit ? selection.modelId || '' : '', effortId: explicit ? selection.reasoningEffort || '' : '', models: state.codex.models?.ok ? state.codex.models.models : [] });
-    }
-    catch (e) {
-      if (mine())
-        toast(e.message, true);
-    }
-  }
-  function setDependencyFilter(value) {
-    state.drawer.depFilter = value;
-  }
-  async function saveDependencies(id, ids, error = showPolicyError) {
-    const drawer = state.drawer, project = state.project;
-    const mine = () => state.drawer === drawer && state.project === project;
-    error('');
-    try {
-      const res = await window.ATBActions.items.saveItemPolicy({ state }, id, { dependsOn: ids });
-      if (!mine())
-        return;
-      drawer.deps = res.dependsOn || [];
-      toast(`✓ 已保存 ${id} 的批量执行依赖（${drawer.deps.length} 项）`);
-    }
-    catch (e) {
-      if (mine())
-        error(e.message);
-    }
-  }
   function normalizeModelSelection(input) {
     return input.mode === 'explicit' ? { mode: 'explicit', modelId: String(input.modelId || '').trim(), reasoningEffort: String(input.reasoningEffort || '').trim() } : { mode: 'inherit' };
-  }
-  async function saveItemModel(id, input, error = showModelError) {
-    const drawer = state.drawer, project = state.project;
-    const mine = () => state.drawer === drawer && state.project === project;
-    error('');
-    try {
-      const res = await window.ATBActions.items.saveItemPolicy({ state }, id, { modelSelection: normalizeModelSelection(input) });
-      if (!mine())
-        return;
-      drawer.itemModel = res.modelSelection;
-      toast(`✓ 已保存 ${id} 的模型设置：将用于后续新执行；当前执行与续跑保持原设置`);
-    }
-    catch (e) {
-      if (mine())
-        error(e.message);
-    }
   }
   async function openItemRun(runId) {
     await gotoRuns('codex');
@@ -1428,14 +1356,6 @@ function f_createAppActions(components) {
     const recent = shown.slice(0, 2); // 记录本身最新在前
     return { ql, all, shown, hidden, n, recent };
   }
-  function dependencyOptionsModel(it) {
-    const q = (state.drawer.depFilter || '').toLowerCase();
-    const deps = new Set(state.drawer.deps || []);
-    const items = (state.board?.items || [])
-      .filter((x) => x.id !== it.id)
-      .filter((x) => !q || x.id.toLowerCase().includes(q) || String(x.title || '').toLowerCase().includes(q));
-    return { q, deps, items };
-  }
   function codexRunsModel(q = "") {
     const c = state.codex;
     // 任务搜索（REQ-20260907-004）：覆盖执行编号、条目编号与执行来源，前端过滤
@@ -1490,13 +1410,11 @@ function f_createAppActions(components) {
     const terminal = b.aborted || b.status === 'finished';
     const batchDone = b.status === 'finished' && (counts.remaining ?? 0) === 0;
     // 无当前项按真实阶段展示：待启动 / 等待领取 / 已暂停 / 已结束（终态绝不显示等待领取）
-    // 异常口径：失败 + 受阻回执 + 中断账（真实计数；出局/受阻待处理以附注保留账面）
+    // 异常口径：失败 + 受阻回执 + 中断账（真实计数；出局以附注保留账面）
     const abnormal = (counts.failed ?? 0) + (counts.blockedRuns ?? 0) + (counts.interrupted ?? 0);
     const extraParts = [];
     if (counts.skipped)
       extraParts.push(`出局 ${counts.skipped}`);
-    if (counts.blocked)
-      extraParts.push(`受阻待处理 ${counts.blocked}`);
     const nextDisabled = !nextCandidates;
     const nextTitle = nextCandidates ? '以已计划队列（最旧优先）重建任务并复制提示词' : '暂无已计划候选：请先在看板接受条目并「移入计划」';
     const currentLabel = rec ? '' : (b.aborted ? '任务已终止' : batchDone ? '本轮已结束' : b.pauseRequested ? '已暂停，等待恢复' : b.status === 'prepared' ? '待启动：请在 Agent 会话粘贴调度提示词' : '等待领取下一项');
@@ -2070,10 +1988,6 @@ function f_createAppActions(components) {
     const d = state.drawer;
     return (d.item?.type === 'requirement' || d.item?.type === 'bug') && !!d.doc && d.tab === d.doc;
   }
-  function batchSettingsModel(it) {
-    const deps = state.drawer.deps || [], lastRec = (state.batchData?.records || []).find(r => r.itemId === it.id), lastCx = it.lastCodexRun, cxModel = lastCx && lastCx.model, itemModel = state.drawer.itemModel || { mode: 'inherit' };
-    return { deps, lastRec, lastCx, cxModel, explicit: itemModel.mode === 'explicit', catalog: state.codex.models?.ok ? state.codex.models.models : [] };
-  }
   function batchResultPresentation(modules) {
     return { hidden: !modules.some(m => m.message), error: modules.some(m => m.failures.length > 0) };
   }
@@ -2321,11 +2235,7 @@ function f_createAppActions(components) {
     hideBatchRemoveConfirm,
     showRemoveConfirm,
     hideRemoveConfirm,
-    loadItemPolicy,
-    setDependencyFilter,
-    saveDependencies,
     normalizeModelSelection,
-    saveItemModel,
     openItemRun,
     readModelForm,
     toggleDispatch,
@@ -2365,7 +2275,6 @@ function f_createAppActions(components) {
     setBatchMode,
     pendingQueueModel,
     runAttemptsModel,
-    dependencyOptionsModel,
     codexRunsModel,
     codexCurrentModel,
     refinePanelModel,
@@ -2440,7 +2349,6 @@ function f_createAppActions(components) {
     globalRenderModel,
     newFormPresentation,
     docContextAvailable,
-    batchSettingsModel,
     batchResultPresentation,
     resetModulesForProject,
     openBuildRelease,

@@ -18,7 +18,7 @@ import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFro
 // REQ-20261125-005 独立工作区：认领输出 / 详情视图 / 交回分析停放 / 合回后误写提醒
 import { i_cronRunBlock } from './lib/cron-tasks.mjs';
 import { i_parkWorktree, i_readWorktree, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
-import { i_BATCH_RETENTION_MAX, i_abortBatch, i_batchSummary, i_batchTerminalReason, i_blockedCountAtCreate, i_checkBatch, i_createBatch, i_deleteBatch, i_finishRun, i_getBatch, i_latestBatch, i_listRuns, i_nextItem, i_pauseBatch, i_queueHeadBatch, i_releaseReservation, i_retryAutoCommit } from './lib/batch.mjs';
+import { i_BATCH_RETENTION_MAX, i_abortBatch, i_batchSummary, i_batchTerminalReason, i_checkBatch, i_createBatch, i_deleteBatch, i_effectiveCandidates, i_finishRun, i_getBatch, i_latestBatch, i_listRuns, i_nextItem, i_pauseBatch, i_queueHeadBatch, i_releaseReservation, i_retryAutoCommit } from './lib/batch.mjs';
 import { i_answerTicket, i_appendDiscussionRound, i_askTicket, i_createTicket, i_discussionFull, i_dispatchTickets, i_listTickets, i_readTicketFull, i_saveDiscussionMinutes, i_ticketDir } from './lib/oncall-store.mjs';
 import { i_REFINE_PARALLEL_LIMIT, i_abortRefineBatch, i_autoPlanResultText, i_checkRefineBatch, i_createRefineBatch, i_declareRefineHold, i_finishRefineRun, i_getRefineBatch, i_listRefineRuns, i_nextRefineItem, i_pauseRefineBatch, i_queueHeadRefineBatch, i_refineAutoPlanOn, i_refineBatchPublicView, i_refineBatchTerminalReason, i_refineCommitResultText, i_refineSummary, i_releaseRefineRun } from './lib/refine-store.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
@@ -2206,11 +2206,10 @@ async function f_batchCmd(rest) {
       projectRoot,
       modelSource: 'follow',
     });
-    const blocked = i_blockedCountAtCreate(dataDir, b);
     const prunedCount = created && pruned ? pruned.removed.length : 0;
     // BUG-20260910-001：幂等返回存量批次时回显 prompt 按当前口径归一（新建路径幂等无变化；账本不回写）
     const prompt = i_normalizePromptForDisplay(b.prompt);
-    const payload = { batchId: b.batchId, created, queued: queued || undefined, queuePosition, counts: { candidates: b.candidates.length, blocked, pruned: prunedCount }, prompt };
+    const payload = { batchId: b.batchId, created, queued: queued || undefined, queuePosition, counts: { candidates: i_effectiveCandidates(dataDir, b).length, pruned: prunedCount }, prompt };
     if (jsonOut) { console.log(JSON.stringify(payload)); return; }
     if (created && queued) {
       console.log(`✓ 已创建批次 ${b.batchId} 并已加入队列，排第 ${queuePosition} 位，当前批次结束后自动开始`);
@@ -2221,7 +2220,7 @@ async function f_batchCmd(rest) {
     } else {
       console.log(`= 已有未结束批次（幂等返回，未新建）：${b.batchId}`);
     }
-    console.log(`  候选 ${b.candidates.length} · 受依赖阻塞 ${blocked}`);
+    console.log(`  已计划候选 ${i_effectiveCandidates(dataDir, b).length}`);
     if (prunedCount) {
       console.log(`  已清理最旧批次 ${prunedCount} 个（最多保留 ${i_BATCH_RETENTION_MAX} 个）：${pruned.removed.join('、')}`);
     }
@@ -2250,7 +2249,7 @@ async function f_batchCmd(rest) {
         ? `待人工确认提交：${(r.waiting || []).join('、')}（队列未暂停，确认后从收口环节继续）`
         : {
           paused: '已暂停后续领取（在途执行不受影响；立即停止请到 Zcode 原生任务界面操作）',
-          blocked: '本批仅余依赖受阻项，暂无可实施候选（不派空 worker）',
+          blocked: '本批剩余条目已被认领或流转，暂无可实施候选（不派空 worker）',
           finished: '本批范围已处理完毕（新接受的条目留给下一批）',
         }[r.stop] || r.stop;
       f_die(`批次 ${batchId} 未派发：${explain}${r.notice && r.stop !== 'paused' ? `\n  ${r.notice}` : ''}\n  计数：${JSON.stringify(r.counts)}`);
@@ -2279,7 +2278,7 @@ async function f_batchCmd(rest) {
     const cur = r.current ? `${r.current.itemId}（${r.current.runId}，owner ${r.current.owner}，${r.current.phase}）` : '—';
     console.log(`批次 ${r.batchId} [${r.status}]  nextAction: ${r.nextAction}`);
     console.log(`  当前执行：${cur}`);
-    console.log(`  计数：总计 ${r.counts.total} · 已上报 ${r.counts.reported} · 受阻 ${r.counts.blocked} · 失败 ${r.counts.failed} · 待处理 ${r.counts.remaining}${r.counts.blockedPending ? ` · 受阻待处理 ${r.counts.blockedPending}` : ''}`);
+    console.log(`  计数：总计 ${r.counts.total} · 已上报 ${r.counts.reported} · 受阻 ${r.counts.blocked} · 失败 ${r.counts.failed} · 待处理 ${r.counts.remaining}`);
     if (r.notice) console.log(`  ${r.notice}`);
     return;
   }
@@ -2292,14 +2291,13 @@ async function f_batchCmd(rest) {
       batch: f_batchPublicView(s.batch),
       current: s.currentRun,
       counts: s.counts,
-      blockedCount: s.blockedIds.length,
       records: s.records,
       nextAction: s.check.nextAction,
       notice: s.check.notice || null,
     };
     if (jsonOut) { console.log(JSON.stringify(payload)); return; }
     console.log(`批次 ${s.batch.batchId} [${s.batch.status}]  nextAction: ${s.check.nextAction}`);
-    console.log(`  计数：${JSON.stringify(s.counts)} · 受阻 ${s.blockedIds.length} 项`);
+    console.log(`  计数：${JSON.stringify(s.counts)}`);
     if (s.currentRun) console.log(`  当前执行：${s.currentRun.itemId}（${s.currentRun.runId}，${s.currentRun.phase}）`);
     for (const rec of s.records) console.log(`  · ${rec.itemId} ${rec.result} ${rec.at}${rec.reason ? `（${rec.reason}）` : ''}`);
     if (s.check.notice) console.log(`  ${s.check.notice}`);

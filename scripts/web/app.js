@@ -41,9 +41,6 @@ function f_applicationActions() {
     showProjTarget: (...args) => f_showProjTarget(...args),
     focusProjPath: (...args) => f_focusProjPath(...args),
     showConfirmReadError: (...args) => f_showConfirmReadError(...args),
-    showItemPolicy: (...args) => f_showItemPolicy(...args),
-    showPolicyError: (...args) => f_showPolicyError(...args),
-    showModelError: (...args) => f_showModelError(...args),
     showDrawerLoading: (...args) => f_showDrawerLoading(...args),
     hideDrawer: (...args) => f_hideDrawer(...args),
     showEditPanel: (...args) => f_showEditPanel(...args),
@@ -2632,7 +2629,7 @@ function f_renderDrawer() {
             </ul>
           </section>`
         : ''}
-      ${f_batchSettingsHtml(it)}
+      ${f_reportSummaryHtml()}
       </section>
       <section class="drawer-pane${tab !== 'info' && tab !== 'disc' ? '' : ' hidden'}" data-pane="doc" role="tabpanel" aria-label="文档">
         <article id="docView" class="md"><p class="muted">选择上方文档查看</p></article>
@@ -2670,32 +2667,11 @@ function f_renderDrawer() {
   for (const b of drawer.querySelectorAll('[data-goto-refine]')) {
     b.addEventListener('click', () => f_applicationActions().app.gotoRuns('refine'));
   }
-  f_bindBatchSettings(drawer, it);
+  f_bindReportSummary(it);
   f_bindWorktreeWidgets(drawer, it); // REQ-20261125-005：切换 / 复制 / 重试
-  // REQ-20261031-001：基本信息「代码检视」按钮——一键生成测试报告（开发代码变更 + 覆盖率），
-  // 完成后切到「代码检视」页签（仅当仍停留本条目详情——生成耗时长，中途可能已切换条目）。
-  // 忙态进 reportGenBusy 模块状态：生成期间主轮询（留痕提交 → 提交状态签名变化）会整体重建
-  // 抽屉，忙态只写在按钮节点上会被重建冲掉，用户误以为提前完成；重建后的按钮按 reportGenBusy
-  // 渲染恢复「检视中…」禁用态，收尾经实时查询更新活按钮（闭包内旧节点可能已脱离文档）。
-  drawer.querySelector('[data-report-gen]')?.addEventListener('click', async () => {
-    if (reportGenBusy.has(it.id)) return; // 生成中防重复点击（忙态随抽屉重建保留）
-    reportGenBusy.add(it.id);
-    const f_setBusy = (on) => {
-      const live = f_$('#drawer')?.querySelector('[data-report-gen]');
-      if (live && state.drawer.id === it.id) { live.disabled = on; live.textContent = on ? '检视中…' : '代码检视'; }
-    };
-    f_setBusy(true);
-    try {
-      const result = await window.ATBActions.items.generateItemReport({ state }, it.id);
-      if (result?.coverage?.status === 'failed') f_toast(`覆盖率生成失败：${result.coverage.error || '未知原因'}`, true);
-      if (state.drawer.id === it.id) f_activateDrawerTab('coverage');
-    } catch (e) {
-      f_toast(`生成失败：${e.message}`, true);
-    } finally {
-      reportGenBusy.delete(it.id);
-      f_setBusy(false);
-    }
-  });
+  // REQ-20261031-001 / REQ-20261124-004：基本信息「代码检视」按钮与摘要区按钮——一键生成测试报告
+  //（开发代码变更 + 覆盖率），见 f_generateItemReport。
+  f_bindReportGeneration(drawer, it);
   if (!HIDDEN_VIEWS.has('oncall')) f_bindReqDiscussions(it);
   if (!HIDDEN_VIEWS.has('oncall') && im.isRequirement) window.pkg_ATBReqDisc?.mount(it.id, state.project);
   f_syncAcceptance();
@@ -4043,7 +4019,7 @@ function f_renderZcodeBatchPanel() {
     const { stats, queue } = f_applicationActions().app.developmentStartModel(data);
     return `
       <section class="batch-create">
-        <div class="batch-stats">已计划候选 <b>${stats.candidates}</b> · 受依赖阻塞 <b>${stats.blocked}</b>（最旧优先，实时读取；运行中新置计划的条目自动进入队列）</div>
+        <div class="batch-stats">已计划候选 <b>${stats.candidates}</b>（最旧优先，实时读取；运行中新置计划的条目自动进入队列）</div>
         ${stats.candidates ? '' : '<div class="notice">暂无已计划候选：请先在看板接受条目，并在详情页「移入计划」（仅已计划且未被认领的条目进入实时队列）。</div>'}
       </section>
       ${f_pendingQueueHtml(queue, { action: '待开发', q: ql })}`;
@@ -5015,92 +4991,84 @@ function f_bindBatchDrawer() {
   }
 }
 
-/* ---------- 条目详情：批量执行设置（依赖策略，REQ-20260906-002） ---------- */
-
-function f_depOptionsHtml(it) {
-  const { q, deps, items } = f_applicationActions().app.dependencyOptionsModel(it);
-  if (!items.length) return '<p class="muted small">没有匹配的条目</p>';
-  return items.map((x) => `
-    <label class="dep-option">
-      <input type="checkbox" value="${f_esc(x.id)}" ${deps.has(x.id) ? 'checked' : ''}>
-      <span class="state-dot s-${x.status}"></span>
-      <span class="cid dep-id">${f_esc(x.id)}</span>
-      <span class="dep-title">${f_esc(x.title)}</span>
-    </label>`).join('');
+/* ---------- 条目详情：代码检视报告摘要（REQ-20261124-004，位置沿用原「批量执行设置」） ---------- */
+// 基本信息里的摘要区容器：空壳，内容由 f_renderReportSummary 装载——与「代码检视」页签读同一份
+// dev-changes.md / coverage-report.md，不另存数据、不重复生成。
+function f_reportSummaryHtml() {
+  return '<section class="report-summary" id="reportSummary" aria-label="代码检视报告摘要"></section>';
 }
 
-function f_batchSettingsHtml(it) {
-  const { deps, lastRec, lastCx, cxModel, explicit, catalog } = f_applicationActions().app.batchSettingsModel(it);
-  return `
-    <details class="dep-settings" id="depSettings">
-      <summary>批量执行设置（依赖 ${deps.length} 项）</summary>
-      <p class="muted small">前置条目人工验收完成后才自动实施；父子归属不算依赖。</p>
-      ${lastRec ? `<p class="small dep-last">最近 Zcode 执行：${window.ATBActions.tasks.RUN_RESULT_LABEL[lastRec.result] || f_esc(lastRec.result)} · ${f_fmtTime(lastRec.at)} · <span class="link" id="depOpenRecords" role="button">查看执行记录</span></p>` : ''}
-      ${lastCx ? `<p class="small dep-last">最近 Codex 执行：${window.ATBActions.dispatch.CX_PHASE_LABEL[lastCx.phase] || f_esc(lastCx.phase)} · ${f_fmtTime(lastCx.endedAt)}${cxModel ? ` · 模型 <code>${f_esc(cxModel.modelId)}</code> / ${f_esc(cxModel.reasoningEffort)}（${f_esc(window.ATBActions.dispatch.CX_SOURCE_LABEL[cxModel.source] || cxModel.source || '')}）` : ' · 历史记录未记录模型'} · <span class="link" id="depOpenCodexRun" data-cxrun="${f_esc(lastCx.runId)}" role="button">查看执行记录</span></p>` : ''}
-      ${it.modelPending ? `<div class="notice warn">模型配置待处理：${f_esc(window.ATBActions.dispatch.CX_PENDING_LABEL[it.modelPending.kind] || it.modelPending.kind)} —— ${f_esc(String(it.modelPending.summary || '').slice(0, 140))}。请到「设置 → 模型与推理强度」处理。</div>` : ''}
-      <div class="dep-toolbar"><input id="depFilter" type="search" placeholder="搜索编号 / 标题过滤条目"></div>
-      <div class="dep-list" id="depList">${f_depOptionsHtml(it)}</div>
-      <div class="dep-foot">
-        <span id="depError" class="dep-error"></span>
-        <button type="button" class="btn" id="depSave">保存依赖</button>
-      </div>
-      <details class="dep-settings cx-item-model" id="cxItemModel" style="margin-top:8px">
-        <summary>Codex 模型（默认继承项目设置）</summary>
-        <p class="muted small">本项指定优先于项目默认；保存仅影响本项后续新执行，进行中的执行与续跑保持原设置。</p>
-        <label class="field-inline">配置方式
-          <select id="cxItemModelMode">
-            <option value="inherit" ${!explicit ? 'selected' : ''}>继承项目设置</option>
-            <option value="explicit" ${explicit ? 'selected' : ''}>本项指定</option>
-          </select>
-        </label>
-        <div id="cxItemModelForm" class="cx-model-form">
-          <label class="field-inline">模型
-            <input id="cxItemModelId" list="cxItemModelList" value="${f_esc((state.drawer.itemModel || {}).modelId || '')}" placeholder="模型 ID" size="24">
-            <datalist id="cxItemModelList">${catalog.map((m) => `<option value="${f_esc(m.slug)}">`).join('')}</datalist>
-            <span class="muted small">不在目录中也可输入（标注尚未验证）</span>
-          </label>
-          <label class="field-inline">推理强度
-            <input id="cxItemEffortId" value="${f_esc((state.drawer.itemModel || {}).reasoningEffort || '')}" placeholder="如 high" size="12">
-          </label>
-        </div>
-        <div class="dep-foot">
-          <span id="cxItemModelError" class="dep-error"></span>
-          <button type="button" class="btn" id="cxItemModelSave">保存本项模型设置</button>
-        </div>
-      </details>
-    </details>`;
+// 私有：摘要区头部（标题 + 「代码检视」按钮）。忙态按条目存放在 reportGenBusy：抽屉重建后
+// 摘要区按钮与基本信息原按钮都按它渲染「检视中…」禁用，两处状态同步。
+function f_reportSummaryHeadHtml(it) {
+  const busy = reportGenBusy.has(it.id);
+  return `<div class="report-summary-head"><h4>代码检视报告摘要</h4><button type="button" class="btn small" data-summary-gen${busy ? ' disabled' : ''} title="代码检视（生成评审报告：用例统计 + 覆盖率 + 代码变更）">${busy ? '检视中…' : '代码检视'}</button></div>`;
 }
 
-function f_bindBatchSettings(drawer, it) {
-  const details = drawer.querySelector('#depSettings');
-  if (!details) return;
-  details.addEventListener('toggle', () => { if (details.open) f_applicationActions().app.loadItemPolicy(it.id, (p) => f_paintItemPolicy(details, it, p)); });
-  const filter = drawer.querySelector('#depFilter');
-  if (filter) filter.addEventListener('input', () => { f_applicationActions().app.setDependencyFilter(filter.value); details.querySelector('#depList').innerHTML = f_depOptionsHtml(it); });
-  drawer.querySelector('#depSave')?.addEventListener('click', () => {
-    const ids = [...drawer.querySelectorAll('#depList input[type="checkbox"]:checked')].map((x) => x.value);
-    return f_applicationActions().app.saveDependencies(it.id, ids, (text) => { const err = drawer.querySelector('#depError'); if (err) err.textContent = text; });
+// 私有：摘要区空态——尚未生成检视报告时的说明（生成入口在头部）。只换正文、保留头部按钮，
+// 头部按钮上的生成监听不被冲掉。
+function f_renderReportSummaryEmpty(it) {
+  const host = f_$('#reportSummary');
+  if (!host) return;
+  const empty = '<p class="report-summary-empty muted" data-summary-empty>尚未生成代码检视报告</p>';
+  const body = host.querySelector('[data-summary-body]');
+  if (body) body.innerHTML = empty;
+  else host.innerHTML = f_reportSummaryHeadHtml(it) + empty;
+}
+
+// 私有：装载摘要区。有检视报告时画与页签相同的两块（同一管线，逐行一致）；没有时给说明。
+// 报告重新生成后也调它就地重读，抽屉重建时随 f_bindReportSummary 再读一次。
+function f_renderReportSummary(it) {
+  const host = f_$('#reportSummary');
+  if (!host || state.drawer.id !== it.id) return;
+  host.innerHTML = `${f_reportSummaryHeadHtml(it)}<div data-summary-body></div>`;
+  f_bindReportGeneration(f_$('#drawer'), it, '[data-summary-gen]'); // 头部按钮随重画换新节点，重新挂生成入口
+  f_renderReportBlocks(host.querySelector('[data-summary-body]'), f_SUMMARY_MARKS, 0, () => {
+    if (host.isConnected && state.drawer.id === it.id) f_renderReportSummaryEmpty(it);
   });
-  drawer.querySelector('#depOpenCodexRun')?.addEventListener('click', (e) => { e.preventDefault(); f_applicationActions().app.openItemRun(e.currentTarget.dataset.cxrun); });
-  drawer.querySelector('#depOpenRecords')?.addEventListener('click', () => f_applicationActions().app.gotoRuns('develop'));
-  f_bindCxItemModel(drawer, it);
 }
 
-// REQ-20260906-024：条目级「Codex 模型」折叠区交互（保存仅影响本项后续新执行）
-function f_syncItemModelForm(scope) {
-  const mode = scope.querySelector('#cxItemModelMode');
-  const form = scope.querySelector('#cxItemModelForm');
-  if (mode && form) form.style.display = mode.value === 'explicit' ? '' : 'none';
+function f_bindReportSummary(it) {
+  f_renderReportSummary(it);
 }
 
-function f_bindCxItemModel(drawer, it) {
-  const scope = drawer.querySelector('#cxItemModel');
-  if (!scope) return;
-  const mode = scope.querySelector('#cxItemModelMode');
-  if (mode) mode.addEventListener('change', () => f_syncItemModelForm(scope));
-  scope.querySelector('#cxItemModelSave')?.addEventListener('click', () => f_applicationActions().app.saveItemModel(it.id, {
-    mode: mode.value, modelId: scope.querySelector('#cxItemModelId').value, reasoningEffort: scope.querySelector('#cxItemEffortId').value,
-  }, (text) => { const err = scope.querySelector('#cxItemModelError'); if (err) err.textContent = text; }));
+// REQ-20261124-004：两处「代码检视」入口（基本信息原按钮、摘要区按钮）共用同一生成流程与忙态，
+// 区别只在收尾——从摘要区点的不切换页签、就地重读报告；从原按钮点的保持原行为（完成后切到
+// 「代码检视」页签，SC-ITEM-REPORT-01）。两处收尾都重读摘要区，保证与页签同源。
+function f_bindReportGeneration(drawer, it, selector = '[data-report-gen], [data-summary-gen]') {
+  drawer?.querySelectorAll(selector).forEach((btn) => {
+    btn.addEventListener('click', () => f_generateItemReport(it, btn.hasAttribute('data-summary-gen')));
+  });
+}
+
+// 忙态进 reportGenBusy 模块状态：生成期间主轮询（留痕提交 → 提交状态签名变化）会整体重建
+// 抽屉，忙态只写在按钮节点上会被重建冲掉，用户误以为提前完成；重建后的按钮按 reportGenBusy
+// 渲染恢复「检视中…」禁用态，收尾经实时查询更新活按钮（闭包内旧节点可能已脱离文档）。
+async function f_generateItemReport(it, fromSummary) {
+  if (reportGenBusy.has(it.id)) return; // 生成中防重复点击（忙态随抽屉重建保留）
+  reportGenBusy.add(it.id);
+  const f_setBusy = (on) => {
+    if (state.drawer.id !== it.id) return;
+    for (const live of f_$('#drawer')?.querySelectorAll('[data-report-gen], [data-summary-gen]') ?? []) {
+      live.disabled = on;
+      live.textContent = on ? '检视中…' : '代码检视';
+    }
+  };
+  f_setBusy(true);
+  try {
+    const result = await window.ATBActions.items.generateItemReport({ state }, it.id);
+    if (result?.coverage?.status === 'failed') f_toast(`覆盖率生成失败：${result.coverage.error || '未知原因'}`, true);
+    // 仅当仍停留本条目详情才更新（生成耗时长，中途可能已切换条目）
+    if (state.drawer.id === it.id) {
+      f_renderReportSummary(it);
+      if (!fromSummary) f_activateDrawerTab('coverage');
+    }
+  } catch (e) {
+    f_toast(`生成失败：${e.message}`, true);
+  } finally {
+    reportGenBusy.delete(it.id);
+    f_setBusy(false);
+  }
 }
 
 /* ---------- 事件绑定与启动 ---------- */
@@ -5777,52 +5745,76 @@ function f_showUiDemoFrame(url) {
 // 基本信息「代码检视」按钮生成；按文档端点读取，未生成给空态指引），第二块测试用例覆盖率
 //（先统计、后未覆盖行清单，沿用覆盖率报告展示；用户口径：两块换位，关键代码变更在上）。
 // 两块平铺不折叠（用户口径去掉折叠显示），块头为一级标题行（h1 + 行内操作按钮）。
-function f_renderCoveragePane(restoreScroll = 0) {
-  const view = f_$('#docView');
-  if (!view) return;
-  view.innerHTML = `
-    <p class="report-meta muted" data-report-meta></p>
-    <section class="report-block" data-report-block="changes">
+// REQ-20261124-004：两处展示同一份检视报告——「代码检视」页签与基本信息摘要区共用下面这条
+// 「读报告 → 画两块」的管线，只差容器标记：页签用 data-report-*（既有定位不变），摘要区用
+// data-summary-*，互不复用，页签既有用例的全局定位不会命中两个元素。
+const f_REPORT_MARKS = { meta: 'data-report-meta', block: 'data-report-block', unreadable: 'data-report-unreadable', changesHost: 'data-report-changes-host', runsHost: 'data-report-runs-host', tips: 'data-report-tips', copy: 'data-copy-uncovered', viewUncovered: 'data-view-uncovered' };
+const f_SUMMARY_MARKS = { meta: 'data-summary-meta', block: 'data-summary-block', unreadable: 'data-summary-unreadable', changesHost: 'data-summary-changes', runsHost: 'data-summary-runs', tips: 'data-summary-tips', copy: 'data-summary-copy', viewUncovered: 'data-summary-view-uncovered' };
+
+// 私有：覆盖率报告的展示层渲染（页签与摘要区逐行一致——同一函数）。只做展示层转换，md 工件不改。
+function f_renderCoverageMarkdown(root, marks, restoreScroll, target, text) {
+  target.innerHTML = f_renderMd(text);
+  // 二级标题「用例统计」「覆盖率」不在页签展示（用户口径）：块标题已表意、统计项自带
+  // 标签。仅展示层去掉——md 工件保留这两个标题以自成文档（文字与 case-coverage.mjs 的
+  // f_reportText 小节名一致）；「标准错误输出」标题保留。
+  for (const h of target.querySelectorAll('h2')) {
+    if (/^(用例统计|覆盖率)$/.test(h.textContent.trim())) h.remove();
+  }
+  // 列表改为普通行（用户口径）：报告里的无序列表不按列表渲染——各项去掉「：」后以「 · 」
+  // 连成一行（用例统计一行、本单新增行覆盖一行）。仅展示层转换，md 工件保留列表。
+  for (const ul of target.querySelectorAll('ul')) {
+    const line = document.createElement('p');
+    line.className = 'report-line';
+    line.textContent = [...ul.querySelectorAll(':scope > li')]
+      .map((li) => li.textContent.trim().replace(/：\s*/, ' '))
+      .join(' · ');
+    ul.replaceWith(line);
+  }
+  globalThis.ATBMdRich?.enhance(target);
+  // 摘要区在基本信息里：报告自带的小节标题不能再用 h1～h6——抽屉标题定位（#drawer h2）会被
+  // 报告里的「标准错误输出」等标题撞上。文字不变，只换成普通块并沿用页签同款样式。
+  if (marks !== f_REPORT_MARKS) f_demoteHeadings(target);
+  f_mountUncoveredViewer(root, text, marks);
+  const scroller = root.closest('.drawer-body');
+  if (scroller && restoreScroll) scroller.scrollTop = restoreScroll;
+}
+
+// 私有：把容器内的标题元素换成带同款类名的 div（md-h1～md-h6），文字与内部结构不变。
+function f_demoteHeadings(container) {
+  for (const h of container.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+    const block = document.createElement('div');
+    block.className = `md-head md-h${h.tagName[1]}`;
+    block.innerHTML = h.innerHTML;
+    h.replaceWith(block);
+  }
+}
+
+// 私有：往 root 里画检视报告两块（生成时间、关键代码变更、测试用例覆盖率）并装载。
+// 页签与摘要区都调它；marks 决定属性标记，onEmpty 是「尚未生成检视报告」时的空态回调。
+function f_renderReportBlocks(root, marks, restoreScroll, onEmpty) {
+  root.innerHTML = `
+    <p class="report-meta muted" ${marks.meta}></p>
+    <section class="report-block" ${marks.block}="changes">
       <div class="block-head"><h1>关键代码变更</h1></div>
-      <div class="block-body" data-report-changes-host><p class="muted" data-dev-changes-loading="1">正在加载关键代码变更…</p></div>
+      <div class="block-body" ${marks.changesHost}><p class="muted" data-dev-changes-loading="1">正在加载关键代码变更…</p></div>
     </section>
-    <section class="report-block" data-report-block="runs">
-      <div class="block-head"><h1>测试用例覆盖率</h1><div class="block-actions"><button type="button" class="btn small" data-copy-uncovered title="复制全部未覆盖文件及行号">复制</button></div></div>
-      <div class="block-body" data-report-runs-host></div>
+    <section class="report-block" ${marks.block}="runs">
+      <div class="block-head"><h1>测试用例覆盖率</h1><div class="block-actions"><button type="button" class="btn small" ${marks.copy} title="复制全部未覆盖文件及行号">复制</button></div></div>
+      <div class="block-body" ${marks.runsHost}></div>
     </section>`;
-  const runsHost = view.querySelector('[data-report-runs-host]');
+  const runsHost = root.querySelector(`[${marks.runsHost}]`);
   globalThis.ATBCaseRef?.enhanceCoverage(runsHost, {
     project: state.project,
     item: state.drawer.id,
     restoreScroll,
-    renderMarkdown(target, text) {
-      target.innerHTML = f_renderMd(text);
-      // 二级标题「用例统计」「覆盖率」不在页签展示（用户口径）：块标题已表意、统计项自带
-      // 标签。仅展示层去掉——md 工件保留这两个标题以自成文档（文字与 case-coverage.mjs 的
-      // f_reportText 小节名一致）；「标准错误输出」标题保留。
-      for (const h of target.querySelectorAll('h2')) {
-        if (/^(用例统计|覆盖率)$/.test(h.textContent.trim())) h.remove();
-      }
-      // 列表改为普通行（用户口径）：报告里的无序列表不按列表渲染——各项去掉「：」后以「 · 」
-      // 连成一行（用例统计一行、本单新增行覆盖一行）。仅展示层转换，md 工件保留列表。
-      for (const ul of target.querySelectorAll('ul')) {
-        const line = document.createElement('p');
-        line.className = 'report-line';
-        line.textContent = [...ul.querySelectorAll(':scope > li')]
-          .map((li) => li.textContent.trim().replace(/：\s*/, ' '))
-          .join(' · ');
-        ul.replaceWith(line);
-      }
-      globalThis.ATBMdRich?.enhance(target);
-      f_mountUncoveredViewer(view, text);
-    },
+    renderMarkdown: (target, text) => f_renderCoverageMarkdown(root, marks, restoreScroll, target, text),
   });
   // 「复制」按钮（用户口径）：解析覆盖率表的「文件 | 未覆盖行」两列行，拼「路径: 行号」清单。
   // BUG-20261126-009：复制内容供粘贴给 Agent，清单前带上点击当时所看条目的编号、标题和一句
   // 「未覆盖行」说明；条目信息在点击时读 state.drawer（抽屉切换条目会重建），三部分拼成一份
   // 文本只写一次，主路径、execCommand 回退与失败重试写入的内容一致。
-  view.querySelector('[data-copy-uncovered]')?.addEventListener('click', async () => {
-    const rows = [...view.querySelectorAll('[data-report-block="runs"] pre')]
+  root.querySelector(`[${marks.copy}]`)?.addEventListener('click', async () => {
+    const rows = [...root.querySelectorAll(`[${marks.block}="runs"] pre`)]
       .flatMap((pre) => pre.textContent.split('\n'))
       .filter((l) => l.includes('|'))
       .map((l) => l.split('|').map((c) => c.trim()))
@@ -5837,7 +5829,19 @@ function f_renderCoveragePane(restoreScroll = 0) {
     const ok = await f_copyPlain(`${head}\n以下是本条目新增代码中测试未覆盖的行（文件: 行号）：\n${list}`);
     f_toast(ok ? `已复制 ${rows.length} 个文件的未覆盖行，可粘贴给 Agent 进一步处理` : '复制失败', !ok);
   });
-  f_loadDevChangesPane(view.querySelector('[data-report-changes-host]'), restoreScroll);
+  f_loadDevChangesPane(root.querySelector(`[${marks.changesHost}]`), root, marks, restoreScroll, onEmpty);
+}
+
+// 滚动位置（renderDrawer 传入）：报告异步渲染，装载完成后恢复，重建不把视图拽回顶部。
+// REQ-20261031-001：页签升级为「检视报告」两块——顶部为报告生成时间（dev-changes.md 的
+// mtime，随关键代码变更块装载回填；未生成不显示），第一块关键代码变更（dev-changes.md，
+// 基本信息「代码检视」按钮生成；按文档端点读取，未生成给空态指引），第二块测试用例覆盖率
+//（先统计、后未覆盖行清单，沿用覆盖率报告展示；用户口径：两块换位，关键代码变更在上）。
+// 两块平铺不折叠（用户口径去掉折叠显示），块头为一级标题行（h1 + 行内操作按钮）。
+function f_renderCoveragePane(restoreScroll = 0) {
+  const view = f_$('#docView');
+  if (!view) return;
+  f_renderReportBlocks(view, f_REPORT_MARKS, restoreScroll, null);
 }
 
 // ---------- REQ-20261124-006 未覆盖源码查看 ----------
@@ -5881,16 +5885,16 @@ function f_parseUncoveredRanges(rangesText) {
 // 现有空态，不提供无效入口）；重复装载同一头部时跳过。入口挂进 .block-actions 按钮组
 //（BUG-20261127-003）：块头 space-between 只有「标题 + 按钮组」两个子项，追加按钮直接
 // 放块头会把既有按钮顶到水平中部，成组才能整体贴右缘。
-function f_mountUncoveredViewer(view, reportText) {
+function f_mountUncoveredViewer(view, reportText, marks = f_REPORT_MARKS) {
   const rows = f_parseUncoveredRows(reportText);
   const hasEntries = rows.some((row) => f_parseUncoveredRanges(row.ranges).length);
   if (!hasEntries) return;
-  const head = view.querySelector('[data-report-block="runs"] .block-head');
-  if (!head || head.querySelector('[data-view-uncovered]')) return;
+  const head = view.querySelector(`[${marks.block}="runs"] .block-head`);
+  if (!head || head.querySelector(`[${marks.viewUncovered}]`)) return;
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'btn small';
-  btn.setAttribute('data-view-uncovered', '1');
+  btn.setAttribute(marks.viewUncovered, '1');
   btn.title = '查看未覆盖行的当前工作区源码';
   btn.textContent = '查看代码';
   btn.addEventListener('click', () => f_openUncoveredSourceDialog(rows));
@@ -6050,7 +6054,7 @@ function f_openUncoveredSourceDialog(rows) {
 // 渲染聚合摘要行（分类 · 数量 + 「详情」弹提示框展示变更内容）；未生成给空态指引。
 // restoreScroll：两块异步渲染存在时序差；本块位于上方，其高度会影响下方覆盖率块的滚动
 // 位置，故本块渲染落定后再做一次抽屉保位。
-async function f_loadDevChangesPane(host, restoreScroll = 0) {
+async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpty = null) {
   if (!host) return;
   const q = new URLSearchParams({ project: state.project || '' });
   let content = null;
@@ -6067,12 +6071,17 @@ async function f_loadDevChangesPane(host, restoreScroll = 0) {
   }
   if (!host.isConnected) return;
   // 顶部生成时间行（用户口径）：报告工件每次生成重写，mtime 即最近一次检视生成时刻
-  const metaHost = host.closest('#docView')?.querySelector('[data-report-meta]');
+  const metaHost = root.querySelector(`[${marks.meta}]`);
   if (metaHost) metaHost.textContent = mtime ? `检视报告生成时间：${f_fmtTime(mtime)}` : '';
   const fence = content == null ? null : /```dev-changes-json[ \t]*\n([\s\S]*?)```/.exec(content);
   let payload = null;
   if (fence) { try { payload = JSON.parse(fence[1]); } catch (error) { payload = null; } }
   if (!payload) {
+    // 未生成：页签给空态指引；摘要区（传 onEmpty）改画「尚未生成代码检视报告」+ 生成入口
+    if (onEmpty) {
+      onEmpty();
+      return;
+    }
     host.innerHTML = '<p class="muted" data-dev-changes-empty="1">尚未生成开发代码变更，点击基本信息「代码检视」按钮生成。</p>';
   } else {
     const f_cat = (label, count, lines, groups = null, notice = '') => ({ label, count, lines: lines.filter(Boolean), groups, notice });
@@ -6247,13 +6256,14 @@ async function f_loadDevChangesPane(host, restoreScroll = 0) {
     // 特殊项，用户口径：依赖变更合并到配置变更）：split 结构 { titles（A/M/D 组名）, items
     //（label 主文本 / subHtml 次文本 HTML / status / rows 右栏 dv 行 / emptyNote 空态注 /
     // copyTitle + copyLines 单项复制纯文本） }。
-    const f_depsItem = (deps) => (deps.added.length || deps.changed.length || deps.removed.length ? {
+    // 旧报告 / 手写报告缺 deps 字段时按「无依赖变更」处理，不让摘要区与页签整块渲染失败
+    const f_depsItem = (deps = {}) => ((deps.added || []).length || (deps.changed || []).length || (deps.removed || []).length ? {
       label: 'package.json',
       status: 'M',
-      subHtml: `（<span class="case-tips-cadd">新增 ${deps.added.length}</span> · <span class="case-tips-count mid">变更 ${deps.changed.length}</span> · <span class="case-tips-cdel">移除 ${deps.removed.length}</span>）`,
+      subHtml: `（<span class="case-tips-cadd">新增 ${(deps.added || []).length}</span> · <span class="case-tips-count mid">变更 ${(deps.changed || []).length}</span> · <span class="case-tips-cdel">移除 ${(deps.removed || []).length}</span>）`,
       rows: [
-        ...deps.added.map((d) => ({ kind: 'add', text: `${d.name}@${d.version}（${d.section}）` })),
-        ...deps.changed.flatMap((d) => [
+        ...(deps.added || []).map((d) => ({ kind: 'add', text: `${d.name}@${d.version}（${d.section}）` })),
+        ...(deps.changed || []).flatMap((d) => [
           { kind: 'del', text: `${d.name}@${d.from}（${d.section}）` },
           { kind: 'add', text: `${d.name}@${d.to}（${d.section}）` },
         ]),
@@ -6428,10 +6438,10 @@ async function f_loadDevChangesPane(host, restoreScroll = 0) {
       ...(!timeline ? [] : [{ ...f_cat('需求说明文档变更', payload.docs?.length ? f_statusSummary(payload.docs) : '无变更', []), split: f_splitOf('docs', null) }]),
     ];
     // 无法读取的提交（REQ-20261201-002 SPEC-06）：摘要行下方如实标明编号与主题，其余提交仍可检视
-    const unreadableHtml = (payload.unreadable || []).map((u) => `<p class="muted" data-report-unreadable>无法读取 ${f_esc(u.short)} ${f_esc(u.subject)}：这一笔的变更内容缺失，其余提交仍可检视。</p>`).join('');
-    host.innerHTML = `<div class="report-list">${rows.map((r, i) => `<div class="report-row"><span>${f_esc(r.label)} <span class="muted">· ${f_esc(r.count)}</span>${r.extraHtml || ''}</span>${(r.lines.length || (r.groups && r.groups.some((g) => g.lines.length)) || (r.split && r.split.items.length)) ? `<button type="button" class="btn small" data-report-tips="${i}">详情</button>` : ''}</div>`).join('')}</div>${unreadableHtml}`;
+    const unreadableHtml = (payload.unreadable || []).map((u) => `<p class="muted" ${marks.unreadable}>无法读取 ${f_esc(u.short)} ${f_esc(u.subject)}：这一笔的变更内容缺失，其余提交仍可检视。</p>`).join('');
+    host.innerHTML = `<div class="report-list">${rows.map((r, i) => `<div class="report-row"><span>${f_esc(r.label)} <span class="muted">· ${f_esc(r.count)}</span>${r.extraHtml || ''}</span>${(r.lines.length || (r.groups && r.groups.some((g) => g.lines.length)) || (r.split && r.split.items.length)) ? `<button type="button" class="btn small" ${marks.tips}="${i}">详情</button>` : ''}</div>`).join('')}</div>${unreadableHtml}`;
     for (const [i, row] of rows.entries()) {
-      host.querySelector(`[data-report-tips="${i}"]`)?.addEventListener('click', () => f_openDevChangesTips(row));
+      host.querySelector(`[${marks.tips}="${i}"]`)?.addEventListener('click', () => f_openDevChangesTips(row));
     }
   }
   const scroller = host.closest('.drawer-body');
@@ -6623,17 +6633,6 @@ function f_showProjBatchConfirm(list) { f_$('#projBatchText').textContent = `将
 function f_hideProjBatchConfirm() { f_$('#projBatchConfirm')?.classList.add('hidden'); }
 function f_showProjRemoveConfirm(p) { f_$('#projConfirmText').textContent = `移出 ${f_shortProject(p)}？\n${p}\n仅从列表移出，目录及需求、Bug 文档保留；之后可重新导入。`; f_$('#projConfirm').classList.remove('hidden'); }
 function f_hideProjRemoveConfirm() { f_$('#projConfirm').classList.add('hidden'); }
-
-function f_paintItemPolicy(details, it, p) {
-  details.querySelector('#depList').innerHTML = f_depOptionsHtml(it);
-  const sum = details.querySelector('summary'); if (sum) sum.textContent = `批量执行设置（依赖 ${p.deps.length} 项）`;
-  for (const [id, value] of [['#cxItemModelMode', p.mode], ['#cxItemModelId', p.modelId], ['#cxItemEffortId', p.effortId]]) { const i_el = details.querySelector(id); if (i_el) i_el.value = value; }
-  const dl = details.querySelector('#cxItemModelList'); if (dl) dl.innerHTML = p.models.map((m) => `<option value="${f_esc(m.slug)}">`).join('');
-  f_syncItemModelForm(details);
-}
-function f_showItemPolicy(p) { const details = f_$('#depSettings'); if (details) f_paintItemPolicy(details, state.drawer.item, p); }
-function f_showPolicyError(text) { const i_el = f_$('#depError'); if (i_el) i_el.textContent = text; }
-function f_showModelError(text) { const i_el = f_$('#cxItemModelError'); if (i_el) i_el.textContent = text; }
 
 function f_paintRunLog(d) { const pre = document.querySelector('#cxLogPre'); if (!pre) return; pre.textContent = d.logData || ''; pre.scrollTop = pre.scrollHeight; const more = pre.parentElement.querySelector('.dep-foot')?.querySelector('#cxMoreLog'); if (more) more.style.display = d.logEof ? 'none' : ''; }
 function f_paintProbeBusy(busy) { const probe = f_$('#cxModelProbe'); if (probe) { probe.disabled = busy; probe.textContent = busy ? '验证中…（真实最小执行）' : '验证模型可达'; } }

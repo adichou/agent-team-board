@@ -175,17 +175,15 @@ export function i_resolveInheritedModel(layers, { keys = f_extractTomlKeys } = {
   return { ok: unresolved.length === 0, modelId, reasoningEffort, provider, sources, unresolved };
 }
 
-// ---------- 选择优先级（M02：本项 explicit > 项目 explicit > 继承） ----------
+// ---------- 选择优先级（REQ-20261124-004：项目 explicit > 继承；条目层本项指定已下线） ----------
 
 function f_norm(sel) {
   const r = i_normalizeModelSelection(sel);
   return r.ok ? r.value : { mode: 'inherit' };
 }
 
-export function i_effectiveSelection({ itemSelection = null, projectSelection = null } = {}) {
-  const item = f_norm(itemSelection);
+export function i_effectiveSelection({ projectSelection = null } = {}) {
   const project = f_norm(projectSelection);
-  if (item.mode === 'explicit') return { selection: item, source: 'item-explicit' };
   if (project.mode === 'explicit') return { selection: project, source: 'project-explicit' };
   return { selection: { mode: 'inherit' }, source: 'inherit' };
 }

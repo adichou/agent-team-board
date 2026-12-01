@@ -520,7 +520,7 @@ function f_createTaskInteractionActions(components) {
         const copied = await copyDispatchText(res.prompt);
         if (copied) {
           // REQ-20260908-026：统一成功口径——任务已创建、提示词已复制
-          toast(`✓ 任务已创建、提示词已复制，请在对应项目会话粘贴发送（候选 ${res.counts.candidates}，受阻 ${res.counts.blocked}；状态：待启动）`);
+          toast(`✓ 任务已创建、提示词已复制，请在对应项目会话粘贴发送（候选 ${res.counts.candidates}；状态：待启动）`);
         } else if (fromLane) {
           toast('任务已创建，但复制失败：请到「任务」页 AI 开发面板「提示词」页签手动复制（不会产生新任务）', true);
         } else {

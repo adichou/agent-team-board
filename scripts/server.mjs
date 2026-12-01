@@ -23,9 +23,9 @@ import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { i_retryWorktreeCleanup, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
 import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
-import { i_abortBatch, i_batchBrief, i_batchSummary, i_batchTerminalReason, i_blockedCountAtCreate, i_candidateItems, i_continueRun, i_createBatch, i_deleteBatch, i_depBlocked, i_dependenciesOf, i_effectiveCandidates, i_getBatch, i_latestBatch, i_listRuns, i_pauseBatch, i_queueHeadBatch, i_readPolicies, i_resumeAfterConfirm, i_resumeAfterConfirmCancel, i_retryRun, i_setDependencies, i_unfinishedBatches } from './lib/batch.mjs';
+import { i_abortBatch, i_batchBrief, i_batchSummary, i_batchTerminalReason, i_candidateItems, i_continueRun, i_createBatch, i_deleteBatch, i_effectiveCandidates, i_getBatch, i_latestBatch, i_listRuns, i_pauseBatch, i_queueHeadBatch, i_resumeAfterConfirm, i_resumeAfterConfirmCancel, i_retryRun, i_unfinishedBatches } from './lib/batch.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
-import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadItemModelSelection, i_loadSettings, i_readLog, i_runDir, i_saveItemModelSelection, i_saveSettings } from './lib/dispatch-store.mjs';
+import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
 import { i_answerTicket, i_appendOncallEvent, i_appendOncallStderr, i_archiveDiscussion, i_askTicket, i_attachmentMime as oncall__attachmentMime, i_buildOncallWorkerPrompt, i_createDiscussion, i_createItems, i_createTicket, i_discussionFull, i_dispatchTickets, i_failRound, i_getOncallRun, i_getTicket, i_listDiscussions, i_listDispatches, i_listOncallRuns, i_listTickets, i_newOncallRun, i_oncallRunDir, i_oncallSessionName, i_readAttachment, i_readOutcome, i_readTicketFull, i_redispatchTicket, i_requestFinish, i_resumeDiscussion, i_updateOncallRun } from './lib/oncall-store.mjs';
 import { i_MarketingConflictError, i_addMetricDefinition, i_commitImportCsv, i_copyExperiment, i_correctActivityStatus, i_createActivity, i_createChannel, i_createExperiment, i_createReview, i_importTemplateCsv, i_initProfile, i_linkActivityReq, i_previewImportCsv, i_readBoard, i_readEffect, i_readState, i_recordObservation, i_saveActivity, i_saveChannel, i_saveExperiment, i_savePricing, i_saveProfile, i_setActivityStatus, i_setCurrentPricing } from './lib/marketing-store.mjs';
 import { i_RUN_STATUS_LABEL, i_ReleaseConflictError, i_assertTargetFree, i_cancelRemaining, i_createRun, i_listRuns as releaseStore__listRuns, i_mutateRun, i_readModuleConfig, i_readRun, i_readRunLogs, i_recoverInterrupted, i_resetForRetry, i_saveHomepageRepoRoot, i_saveSkuMapping, i_validateRunConfig } from './lib/release-store.mjs';
@@ -812,7 +812,7 @@ async function f_modelPreflight(root, dataDir, cliPath, bodySelection = null) {
   const settings = i_loadSettings(dataDir);
   const allowNonGit = settings.codex.allowNonGit;
   // 解析优先级与调度一致：请求携带选择 > 项目设置 > 继承（不因验证放宽规则）
-  const eff = i_effectiveSelection({ itemSelection: null, projectSelection: bodySelection || settings.codex.modelSelection });
+  const eff = i_effectiveSelection({ projectSelection: bodySelection || settings.codex.modelSelection });
   const catalog = i_loadModelCatalog({ cliPath, cwd: root, noCache: true });
   let model = null;
   if (eff.selection.mode === 'explicit') {
@@ -3846,42 +3846,8 @@ async function f_handleApi(req, res, u, pathname) {
     return f_sendJson(res, 404, { error: `未知接口：${req.method} ${pathname}` });
   }
 
-  // ---------- 批量开发（REQ-20260906-002；REQ-20260908-010 改名）：批次/运行账本/依赖策略接口，绑定 ?project= ----------
-
-  const policyMatch = pathname.match(/^\/api\/item\/([^/]+)\/policy$/);
-  if (policyMatch && (req.method === 'GET' || req.method === 'POST')) {
-    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
-    const id = decodeURIComponent(policyMatch[1]);
-    if (req.method === 'GET') {
-      // REQ-20260906-024：一并返回本项模型策略（缺省继承）
-      return f_sendJson(res, 200, {
-        id,
-        dependsOn: i_dependenciesOf(dataDir, id),
-        modelSelection: i_loadItemModelSelection(dataDir, id),
-      });
-    }
-    const body = JSON.parse((await f_readBody(req)) || '{}');
-    // REQ-20260906-024：支持只改模型策略（缺省 dependsOn 时保留既有依赖，不互相清空）
-    if (body.modelSelection !== undefined) {
-      try {
-        i_saveItemModelSelection(dataDir, id, body.modelSelection ?? { mode: 'inherit' });
-      } catch (e) {
-        return f_sendJson(res, 400, { error: e.message });
-      }
-    }
-    if (body.dependsOn !== undefined) {
-      const r = i_setDependencies(dataDir, id, Array.isArray(body.dependsOn) ? body.dependsOn : []);
-      if (!r.ok) {
-        // 字段级错误就地反馈（存在性/自依赖/环），不笼统 500
-        return f_sendJson(res, 400, { error: r.errors.join('；'), errors: r.errors });
-      }
-    }
-    return f_sendJson(res, 200, {
-      ok: true, id,
-      dependsOn: i_dependenciesOf(dataDir, id),
-      modelSelection: i_loadItemModelSelection(dataDir, id),
-    });
-  }
+  // ---------- 批量开发（REQ-20260906-002；REQ-20260908-010 改名）：批次/运行账本接口，绑定 ?project= ----------
+  // REQ-20261124-004：条目依赖与本项模型已下线，/api/item/{编号}/policy 不再注册，落到末尾「未知接口」404
 
   if (req.method === 'POST' && pathname === '/api/batch/create') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
@@ -3901,8 +3867,8 @@ async function f_handleApi(req, res, u, pathname) {
       ok: true,
       created,
       agent: b.agent,
-      // 实时候选计数（建轮不冻结：账本 candidates 为空，按实时口径盘点）
-      counts: { candidates: i_effectiveCandidates(dataDir, b).length, blocked: i_blockedCountAtCreate(dataDir, b) },
+      // 实时候选计数（领取不按账本登记的候选冻结，按实时口径盘点）
+      counts: { candidates: i_effectiveCandidates(dataDir, b).length },
       // BUG-20260910-001：存量批次幂等返回时按当前口径归一（与批量完善同口径；新建路径幂等无变化）
       prompt: i_normalizePromptForDisplay(b.prompt),
     });
@@ -3959,14 +3925,12 @@ async function f_handleApi(req, res, u, pathname) {
     // 缺省解析队首（REQ-20260906-025）：面板始终显示正在执行的批次，排队批次进 queue
     const b = i_queueHeadBatch(dataDir) || i_latestBatch(dataDir);
     if (!b) {
-      // 创建表单数据：当前可入批候选与受阻数（实时，不建批次）。
+      // 创建表单数据：当前可入批候选数（实时，不建批次）。
       // BUG-20260909-006：勾选范围统计过滤已随列表「进入批量开发」入口移除——
       // 统计恒为已计划队列全量口径，残留的 ?ids= 参数被忽略
-      const policies = i_readPolicies(dataDir);
       const cands = i_candidateItems(dataDir);
-      const blocked = cands.filter((x) => i_depBlocked(dataDir, x.id, policies)).length;
       // REQ-20260910-027：git user.name 预填字段已随开发人员输入框移除
-      return f_sendJson(res, 200, { batch: null, stats: { candidates: cands.length, blocked } });
+      return f_sendJson(res, 200, { batch: null, stats: { candidates: cands.length } });
     }
     const s = i_batchSummary(dataDir, b.batchId);
     let current = null;
@@ -3992,17 +3956,15 @@ async function f_handleApi(req, res, u, pathname) {
         prompt: i_normalizePromptForDisplay(s.batch.prompt),
       },
       current,
-      // blocked = 当前因依赖未满足而受阻的待处理项（面板口径）；blockedRuns = 已按 blocked 收尾的运行数
+      // blockedRuns = 已按 blocked 收尾的运行数（worker 上交的受阻回执，照常展示）
       counts: {
         total: s.counts.total,
         reported: s.counts.reported,
         failed: s.counts.failed,
         interrupted: s.counts.interrupted, // REQ-20260908-026：中断账计数（面板「异常」口径组成部分）
         remaining: s.counts.remaining,
-        blocked: s.blockedIds.length,
         blockedRuns: s.counts.blocked,
       },
-      blockedIds: s.blockedIds,
       records: s.records,
       recordsTotal: s.recordsTotal, // REQ-20260908-026：完整账面数（面板仅展示最近 2 次）
       pending: s.pending, // REQ-20260908-026：待处理队列（领取顺序，面板仅展示最近 2 条）
@@ -4101,7 +4063,7 @@ async function f_handleApi(req, res, u, pathname) {
       created,
       mode: b.mode,
       agent: b.agent || b.mode,
-      // 实时候选计数（建轮不冻结：账本 candidates 为空，按实时口径盘点）
+      // 实时候选计数（领取不按账本登记的候选冻结，按实时口径盘点）
       counts: { candidates: i_effectiveRefineCandidates(dataDir, b).length },
       // BUG-20260909-017：幂等返回存量批次时按当前口径归一（旧模型行不再透出；账本不回写）
       // BUG-20260910-001：归一升级为全量口径（执行端段/旧领取前缀一并归一）

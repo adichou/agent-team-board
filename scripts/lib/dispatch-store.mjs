@@ -1,7 +1,6 @@
 // REQ-20260906-003 执行账本（RunStore）—— Codex 自动派发存储层（与 REQ-20260906-002 共用 dispatch/ 规范）。
 // 目录（agent-team-board/runtime/dispatch/，应用数据本地留存，账本由受控函数维护）：
 //   settings.json          共用：批次/run 计数器 + codex 自动派发配置（不含任何密钥）
-//   policies.json          共用：条目依赖策略（deps schema，读写委托 batch.mjs，单一事实源）
 //   .locks/impl.lock       共用：项目实施互斥（core 层，Zcode/Codex/手工 claim 均检查）
 //   runs/<runId>/          每次执行：run.json + events.jsonl + stderr.log + final-message.md + prompt.md
 // 运行阶段属于执行账本，绝不写入条目 status.json。
@@ -12,10 +11,9 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {
-  i_AtbError, i_writeJsonAtomic, i_resolveItemDir,
+  i_AtbError, i_writeJsonAtomic,
   i_acquireLock, i_releaseLock, i_readImplLockIfExists,
 } from './core.mjs';
-import { i_dependenciesOf, i_readPolicies, i_saveItemPolicyFields } from './batch.mjs';
 import { i_normalizeModelSelection } from './codex-model-config.mjs';
 
 // 账本运行阶段（batch-execution.md §5 状态与回执）
@@ -128,37 +126,8 @@ export function i_saveSettings(dataDir, patch) {
   return next;
 }
 
-// ---------- 依赖策略（共用 policies.json：deps schema，委托 batch.mjs 单一事实源） ----------
-
-function f_loadItemPolicy(dataDir, itemId) {
-  return { dependsOn: i_dependenciesOf(dataDir, itemId) };
-}
-
-// 依赖是否满足：statusOf(id) 回调返回条目状态；默认要求 done（人工验收完成）
-export function i_depsSatisfied(dataDir, itemId, statusOf) {
-  const { dependsOn } = f_loadItemPolicy(dataDir, itemId);
-  if (!dependsOn.length) return { ok: true, unsatisfied: [] };
-  const unsatisfied = dependsOn.filter((id) => statusOf(id) !== 'done');
-  return { ok: unsatisfied.length === 0, unsatisfied };
-}
-
-// ---------- 条目模型策略（REQ-20260906-024：本项指定 > 项目默认 > 继承；缺省 inherit） ----------
-
-export function i_loadItemModelSelection(dataDir, itemId) {
-  const p = i_readPolicies(dataDir);
-  const sel = (p.items[itemId] || {}).modelSelection;
-  const n = i_normalizeModelSelection(sel == null ? { mode: 'inherit' } : sel);
-  return n.ok ? n.value : { mode: 'inherit' }; // 历史脏数据不致命：按继承处理并在预检暴露
-}
-
-export function i_saveItemModelSelection(dataDir, itemId, selection) {
-  i_resolveItemDir(dataDir, itemId); // 校验条目存在
-  const n = i_normalizeModelSelection(selection == null ? { mode: 'inherit' } : selection);
-  if (!n.ok) throw new i_AtbError(`modelSelection 非法：${n.error}`);
-  const r = i_saveItemPolicyFields(dataDir, itemId, { modelSelection: n.value });
-  if (!r.ok) throw new i_AtbError(r.errors.join('；'));
-  return n.value;
-}
+// REQ-20261124-004：条目依赖与条目模型策略（policies.json 读写）已随详情页「批量执行设置」下线，
+// 自动派发选单不再检查依赖，运行模型只取项目设置 → 继承。
 
 // ---------- 运行记录 ----------
 

@@ -11,17 +11,17 @@ import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { execFileSync, spawnSync } = liteChildProcess;
 import { i_claim, i_getItemDetail, i_listItems } from './core.mjs';
 import { i_worktreeView } from './worktree.mjs';
-import { i_acquireProjectLock, i_addModelPending, i_appendEvent, i_appendStderr, i_depsSatisfied, i_getRun, i_isTerminalPhase, i_lastRunForItem, i_listOpenRuns, i_loadItemModelSelection, i_loadSettings, i_newRun, i_readProjectLock, i_releaseProjectLock, i_resolveModelPending, i_runDir, i_saveItemModelSelection, i_saveSettings, i_stampProjectLock, i_updateRun } from './dispatch-store.mjs';
+import { i_acquireProjectLock, i_addModelPending, i_appendEvent, i_appendStderr, i_getRun, i_isTerminalPhase, i_lastRunForItem, i_listOpenRuns, i_loadSettings, i_newRun, i_readProjectLock, i_releaseProjectLock, i_resolveModelPending, i_runDir, i_saveSettings, i_stampProjectLock, i_updateRun } from './dispatch-store.mjs';
 import { i_startCodexExec, i_classifyFailure, i_readPidStartTime } from './codex-adapter.mjs';
 import { i_verifyCompletion } from './execution-verifier.mjs';
 import {
-  i_buildModelSnapshot, i_effectiveSelection, i_loadModelCatalog,
+  i_buildModelSnapshot, i_effectiveSelection, i_loadModelCatalog, i_normalizeModelSelection,
   i_readModelConfigLayers, i_resolveInheritedModel, i_MODEL_FAILURE_KINDS,
 } from './codex-model-config.mjs';
 
 
 // ---------- 模型配置解析（REQ-20260906-024：新执行启动前解析并落盘快照） ----------
-// 优先级：本项 explicit > 项目 explicit > 本机有效配置继承。
+// 优先级：项目 explicit > 本机有效配置继承（REQ-20261124-004：条目层本项指定已下线）。
 // 解析失败返回可诊断错误（kind=config-unresolved），由调用方阻止派发并登记待处理；绝不猜默认模型。
 
 
@@ -201,38 +201,17 @@ export function i_createScheduler({
     const items = i_listItems(dataDir);
     const blocker = findProjectBlocker(items); // 互斥优先：项目被占时即便有候选也不取
     if (blocker) return { item: null, blocker };
-    const statusOf = (id) => items.find((x) => x.id === id)?.status || 'submitted';
     const openItemIds = new Set(i_listOpenRuns(dataDir).map((r) => r.itemId));
-    // BUG-20260906-005：收集仅因依赖未满足被排除的已计划条目，用于把「依赖阻塞」与「队列已空」区分开
-    const i_depBlocked = [];
     const cands = items
       .filter((x) => x.status === 'planned' && !openItemIds.has(x.id))
       .filter((x) => {
         // 失败、受阻或中断过的条目不自动重派，避免新建 run 重置有限尝试预算。
         // 以持久化账本为准，关闭再开启或服务重启也必须等待人工恢复。
         const last = i_lastRunForItem(dataDir, x.id);
-        if (last && ['blocked', 'failed', 'interrupted'].includes(last.phase)) return false;
-        const dep = i_depsSatisfied(dataDir, x.id, statusOf);
-        if (!dep.ok) {
-          i_depBlocked.push({ id: x.id, title: x.title, unsatisfied: dep.unsatisfied });
-          return false;
-        }
-        return true;
+        return !last || !['blocked', 'failed', 'interrupted'].includes(last.phase);
       });
-    if (!cands.length) {
-      if (i_depBlocked.length) {
-        return {
-          item: null,
-          // 上限截断防 waiting 载荷膨胀；count 保留真实总数
-          blocker: {
-            kind: 'deps-blocked',
-            count: i_depBlocked.length,
-            items: i_depBlocked.slice(0, 3).map((x) => ({ ...x, unsatisfied: x.unsatisfied.slice(0, 5) })),
-          },
-        };
-      }
-      return { item: null, blocker: { kind: 'empty' } };
-    }
+    // REQ-20261124-004：条目依赖已下线——没有候选就是队列已空，不再有「依赖阻塞」等待状态
+    if (!cands.length) return { item: null, blocker: { kind: 'empty' } };
     cands.sort((a, b) =>
       // REQ-20260908-010 最旧优先：纯创建时间序（需求优先于 Bug 的旧规则随已计划口径退役）
       (a.createdAt || '').localeCompare(b.createdAt || '') ||
@@ -543,15 +522,22 @@ export function i_createScheduler({
       // 待处理状态文件读写失败罕见且不阻断收尾：记录保持 open，下次上报再收敛
       try { i_resolveModelPending(dataDir, { itemId: cur.itemId }); } catch (error) { console.warn(`模型待处理状态更新失败（不阻断收尾）：${error.message}`); }
     }
-    if (S.enabled && !S.paused) S.waiting = { kind: 'empty' };
+    if (!S.enabled || S.paused) return;
+    // 收尾后到下一轮 tick 之间还有已计划条目时不能报「队列已空」：先如实复算等待原因
+    //（与 tick 同口径），再立即补一轮调度，不让下一条白等一个 tick
+    const { blocker } = selectCandidate();
+    S.waiting = blocker || null;
+    if (!blocker) tick().catch((error) => { console.warn(`执行器收尾后调度失败（${projectRoot}）：`, error); });
   }
 
-  // 私有：解析条目与项目的生效选择，复用配置模块的校验并返回 { ok, snapshot, error? }。
+  // 私有：解析项目设置（或「以新配置重试本项」一次性指定）的生效选择，复用配置模块的校验并
+  // 返回 { ok, snapshot, error? }。REQ-20261124-004：不再有条目层的本项模型设置。
   // 目录不可用时，显式配置仍可形成尚未验证的快照；继承缺失与已知不兼容组合由构建器拒绝。
-  function f_resolveModelForItem({ dataDir, projectRoot, itemId, cliPath = null, noCache = false, catalogRun = null } = {}) {
-    const itemSelection = i_loadItemModelSelection(dataDir, itemId);
+  function f_resolveModelForItem({ dataDir, projectRoot, itemId, cliPath = null, noCache = false, catalogRun = null, retrySelection = null } = {}) {
     const projectSelection = (i_loadSettings(dataDir)?.codex?.modelSelection) || null;
-    const eff = i_effectiveSelection({ itemSelection, projectSelection });
+    const eff = retrySelection && retrySelection.mode === 'explicit'
+      ? { selection: retrySelection, source: 'item-explicit' }
+      : i_effectiveSelection({ projectSelection });
     const layers = i_readModelConfigLayers({ projectRoot });
     const inherit = eff.source === 'inherit' ? i_resolveInheritedModel(layers, {}) : null;
     const catalog = i_loadModelCatalog({ cliPath, cwd: projectRoot, runSync: catalogRun || null, noCache });
@@ -793,17 +779,14 @@ export function i_createScheduler({
       if (detail.status !== 'planned' && detail.status !== 'in-progress') {
         return { ok: false, error: `条目当前状态不支持重试（${detail.status}）` };
       }
-      // 先保存本项模型策略（影响本项后续新执行），再按新选择解析快照；解析失败不创建运行
-      let savedSel = null;
-      try {
-        savedSel = i_saveItemModelSelection(dataDir, target.itemId, modelSelection ?? { mode: 'inherit' });
-      } catch (e) {
-        return { ok: false, error: e.message };
-      }
+      // REQ-20261124-004：新配置只作用于这一次执行，不再写成本条目的设置；校验后按它解析快照，
+      // 解析失败不创建运行。未带新配置时按项目设置解析。
+      const picked = i_normalizeModelSelection(modelSelection ?? { mode: 'inherit' });
+      if (!picked.ok) return { ok: false, error: `modelSelection 非法：${picked.error}` };
       const model = f_resolveModelForItem({
         dataDir, projectRoot, itemId: target.itemId,
         cliPath: cli.path || settings().cliPath || null, noCache: true,
-        catalogRun: modelCatalogRun,
+        catalogRun: modelCatalogRun, retrySelection: picked.value,
       });
       if (!model.ok) {
         i_addModelPending(dataDir, {
@@ -846,7 +829,7 @@ export function i_createScheduler({
         model: model.snapshot.modelId, reasoningEffort: model.snapshot.reasoningEffort, modelSource: model.snapshot.source,
       };
       spawnAttempt(i_getRun(dataDir, run.runId), { kind: 'new', prompt: run.prompt });
-      return { ok: true, runId: run.runId, modelSelection: savedSel, supersedes: target.runId };
+      return { ok: true, runId: run.runId, modelSelection: picked.value, supersedes: target.runId };
     },
     // REQ-20260907-007：一键派发 dispatchItem 已删除，派单只能通过批量开发；
     // 自动派发 tick 仍经 startRunForItem 创建执行，互斥/账本/结算路径不变

@@ -1,7 +1,7 @@
 // REQ-20260906-002 Zcode 批量开发 —— 共用批次/执行账本核心层。
-// 与 REQ-20260906-003（Codex 自动派发）共用：存储规范、项目实施互斥、依赖策略与回执协议。
+// 与 REQ-20260906-003（Codex 自动派发）共用：存储规范、项目实施互斥与回执协议。
 // REQ-20260908-010：选单口径从 accepted 切换为 planned（已计划），领取时实时吸收新置计划条目。
-// 事实源：<dataDir>/dispatch/{settings.json, policies.json, worker-spec.md, batches/<batchId>/batch.json, runs/<runId>/run.json}
+// 事实源：<dataDir>/dispatch/{settings.json, worker-spec.md, batches/<batchId>/batch.json, runs/<runId>/run.json}
 // 全部 JSON 经本模块原子写入；Agent 不手写。条目业务状态仍走 core.claim/report 状态机。
 
 import fs from 'litenvi-node/lite-fs.mjs';
@@ -101,10 +101,8 @@ function f_ensureDispatch(dataDir) {
     // REQ-20260908-019：defaults.batchLimit 随上限设置移除，初始化只写计数器
     i_writeJsonAtomic(settingsPath, { version: 1, counters: { batch: 0, run: 0 } });
   }
-  const policiesPath = path.join(f_dispatchDir(dataDir), 'policies.json');
-  if (!f_readJson(policiesPath)) {
-    i_writeJsonAtomic(policiesPath, { version: 1, items: {} });
-  }
+  // REQ-20261124-004：条目依赖与本项模型已下线，旧策略文件只存这两项设置——存在即清理，不再新建
+  fs.rmSync(path.join(f_dispatchDir(dataDir), 'policies.json'), { force: true });
   // 执行规范快照进项目数据目录：提示词引用项目内路径，插件升级不致悬空
   const specDst = path.join(f_dispatchDir(dataDir), 'worker-spec.md');
   if (!fs.existsSync(specDst)) {
@@ -138,131 +136,6 @@ function f_nextDispatchId(dataDir, kind) {
   } finally {
     i_releaseLock(lockPath);
   }
-}
-
-// ---------- 依赖策略 ----------
-
-// 结构与 REQ-20260906-003 dispatch-store 对齐：{ version, items: { <id>: { dependsOn } } }；
-// 读取兼容历史 deps 形态，写入统一 items，避免两个调度器互相清空依赖。
-export function i_readPolicies(dataDir) {
-  f_ensureDispatch(dataDir);
-  const saved = f_readJson(path.join(f_dispatchDir(dataDir), 'policies.json'));
-  const items = saved && typeof saved.items === 'object' ? saved.items : (saved && typeof saved.deps === 'object' ? saved.deps : {});
-  return { version: 1, items };
-}
-
-function f_writePolicies(dataDir, policies) {
-  i_writeJsonAtomic(path.join(f_dispatchDir(dataDir), 'policies.json'), policies);
-}
-
-// 校验并保存依赖：不存在 / 自依赖 / 成环就地报错（供 UI 400 与 CLI 提示共用）
-export function i_setDependencies(dataDir, itemId, dependsOn) {
-  try {
-    i_resolveItemDir(dataDir, itemId);
-  } catch {
-    return { ok: false, errors: [`条目不存在：${itemId}`] };
-  }
-  if (!Array.isArray(dependsOn)) return { ok: false, errors: ['dependsOn 必须是编号数组'] };
-  const errors = [];
-  const seen = new Set();
-  for (const dep of dependsOn) {
-    if (typeof dep !== 'string' || !/^(?:REQ|BUG)-\d{8}-\d{3,}$/.test(dep)) {
-      errors.push(`非法编号：${dep}`);
-      continue;
-    }
-    if (seen.has(dep)) continue;
-    seen.add(dep);
-    if (dep === itemId) {
-      errors.push(`不能依赖自身：${dep}`);
-      continue;
-    }
-    try {
-      i_resolveItemDir(dataDir, dep);
-    } catch {
-      errors.push(`依赖不存在：${dep}`);
-    }
-  }
-  // 成环检测：以「其余条目现有策略 + 本次改动」构成的图做 DFS
-  const policies = i_readPolicies(dataDir);
-  const graph = {};
-  for (const [id, v] of Object.entries(policies.items)) {
-    if (id !== itemId) graph[id] = [...(v.dependsOn || [])];
-  }
-  graph[itemId] = [...seen];
-  const visiting = new Set();
-  const done = new Set();
-  const visit = (node, trail) => {
-    if (done.has(node)) return false;
-    if (visiting.has(node)) return trail.slice(trail.indexOf(node)).concat(node).join(' → ');
-    visiting.add(node);
-    for (const next of graph[node] || []) {
-      const cyc = visit(next, [...trail, node]);
-      if (cyc) return cyc;
-    }
-    visiting.delete(node);
-    done.add(node);
-    return false;
-  };
-  for (const id of Object.keys(graph)) {
-    const cyc = visit(id, []);
-    if (cyc) {
-      errors.push(`依赖成环：${cyc}`);
-      break;
-    }
-  }
-  if (errors.length) return { ok: false, errors };
-
-  const next = { version: 1, items: { ...policies.items } };
-  // REQ-20260906-024：保存依赖时保留条目策略的其他字段（如 modelSelection），清空依赖仅移除该键
-  if (seen.size) next.items[itemId] = { ...(policies.items[itemId] || {}), dependsOn: [...seen] };
-  else if (policies.items[itemId]) {
-    const rest = { ...policies.items[itemId] };
-    delete rest.dependsOn;
-    if (Object.keys(rest).length) next.items[itemId] = rest;
-    else delete next.items[itemId];
-  } else delete next.items[itemId];
-  f_writePolicies(dataDir, next);
-  return { ok: true, dependsOn: [...seen] };
-}
-
-// REQ-20260906-024：合并写入条目策略的附加字段（如 modelSelection），保留 dependsOn 等既有字段。
-// 调用方负责字段校验（dispatch-store.normalizeModelSelection）；此处只做存在性校验与合并落盘。
-export function i_saveItemPolicyFields(dataDir, itemId, patch) {
-  try {
-    i_resolveItemDir(dataDir, itemId);
-  } catch {
-    return { ok: false, errors: [`条目不存在：${itemId}`] };
-  }
-  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
-    return { ok: false, errors: ['patch 必须是对象'] };
-  }
-  const policies = i_readPolicies(dataDir);
-  const cur = policies.items[itemId] || {};
-  const next = { version: 1, items: { ...policies.items, [itemId]: { ...cur, ...patch } } };
-  f_writePolicies(dataDir, next);
-  return { ok: true, fields: next.items[itemId] };
-}
-
-export function i_dependenciesOf(dataDir, itemId) {
-  const p = i_readPolicies(dataDir);
-  return [...((p.items[itemId] || {}).dependsOn || [])];
-}
-
-// 依赖未全部人工验收（done）→ 返回阻塞原因；父子归属不算依赖
-export function i_depBlocked(dataDir, itemId, policies = null) {
-  const deps = (policies || i_readPolicies(dataDir)).items[itemId];
-  const list = (deps && deps.dependsOn) || [];
-  if (!list.length) return null;
-  for (const dep of list) {
-    let st = null;
-    try {
-      st = i_readStatus(i_resolveItemDir(dataDir, dep).dir);
-    } catch {
-      return `依赖不存在：${dep}`;
-    }
-    if (st.status !== 'done') return `依赖未验收：${dep}（当前 ${st.status}，需人工确认 done）`;
-  }
-  return null;
 }
 
 // ---------- 候选选单（REQ-20260908-010：仅 planned 未认领；最旧优先 = 创建时间升序 → 编号） ----------
@@ -460,11 +333,9 @@ function f_batchState(dataDir, batch) {
 // 剩余候选的当前可派发性盘点（BUG-20260906-001）：与 nextItem 的逐候选出局判定同口径——
 // 已有终态运行跳过；目录损坏 / 盘点后被认领或流转（含升级前遗留的 accepted 候选）→ 出局；
 // 待人工确认提交（REQ-20261129-001：条目自己挂着确认记录，确认闭环前不派发）→ 待确认；
-// 依赖未满足 → 受阻；否则可派发。check 的 stop 判定与 next 的 stop=blocked 收尾共用，保证两处不会口径漂移。
-function f_remainingDisposition(dataDir, batch, state, policies = null) {
-  const pol = policies || i_readPolicies(dataDir);
+// 否则可派发。check 的 stop 判定与 next 的收尾共用，保证两处不会口径漂移。
+function f_remainingDisposition(dataDir, batch, state) {
   const confirmItemIds = new Set(i_waitingDevelopConfirms(dataDir).map((c) => c.itemId));
-  const blockedIds = [];
   const outIds = [];
   const confirmIds = [];
   let dispatchable = 0;
@@ -480,20 +351,18 @@ function f_remainingDisposition(dataDir, batch, state, policies = null) {
     }
     if (st.status !== 'planned' || st.owner) { outIds.push(itemId); continue; }
     if (confirmItemIds.has(itemId)) { confirmIds.push(itemId); continue; }
-    if (i_depBlocked(dataDir, itemId, pol)) { blockedIds.push(itemId); continue; }
     dispatchable++;
   }
-  return { dispatchable, blockedIds, outIds, confirmIds };
+  return { dispatchable, outIds, confirmIds };
 }
 
 // REQ-20261129-001：本轮没有可派发条目时的停止提示——next 与 check 两处共用（逐字一致）。
-// 仍有条目等人工确认提交：批次不就地收尾，提示说明还剩几项待确认；剩余项本身因依赖 / 流转 /
+// 仍有条目等人工确认提交：批次不就地收尾，提示说明还剩几项待确认；剩余项本身因流转 /
 // 待确认不可实施的，先说这一层原因。返回 null 表示与待确认无关（沿用原有收尾口径）。
 function f_waitingCommitStop(dataDir, state, dispo) {
   const waiting = i_waitingDevelopConfirms(dataDir);
   if (!waiting.length) return null;
   const parts = [];
-  if (dispo.blockedIds.length) parts.push(`依赖受阻 ${dispo.blockedIds.length} 项`);
   if (dispo.outIds.length) parts.push(`已被认领或流转 ${dispo.outIds.length} 项`);
   if (dispo.confirmIds.length) parts.push(`待人工确认提交 ${dispo.confirmIds.length} 项`);
   const undispatchable = parts.length
@@ -501,7 +370,7 @@ function f_waitingCommitStop(dataDir, state, dispo) {
     : '';
   return {
     waiting,
-    blocked: parts.length > 0,
+    blocked: parts.length > 0, // 仍有不可实施项（非待确认原因）：沿用 stop=blocked 的收尾口径
     notice: `${undispatchable}${i_waitingConfirmNotice('待人工确认提交', waiting, '请到 Status Board 任务页「待人工确认」核对差异并确认后继续')}`,
   };
 }
@@ -551,9 +420,10 @@ function f_generatePrompt({ projectRoot, workerSpecPath, batchId = null, develop
   return i_applyLitenviPrompt([...common, '', ...params].join('\n'), projectRoot, 'develop');
 }
 
-// 启动一轮批量开发（REQ-20260913-003 去批次化）：不再冻结候选快照、不再排队——
-// - 账本 candidates 置空（显式 ids 仅作队首种子，供终态任务单条目重建路径），每次领取实时读取
-//   当前已计划队列（见 effectiveCandidates / nextItem）；
+// 启动一轮批量开发（REQ-20260913-003 去批次化）：不再排队——
+// - 账本 candidates 记下启动时登记的候选（显式 ids 时为队首种子，供终态任务单条目重建路径）；
+//   领取并不按它冻结：每次领取仍实时读取当前已计划队列（见 effectiveCandidates / nextItem），
+//   登记后已认领 / 流转的条目领取时自然出局（REQ-20261124-004 起缺省启动同样登记候选）；
 // - 同一项目同一时间只有一轮执行：创建前盘点未结束账本，空转（无在途运行且无剩余）账本就地
 //   收尾后仍存在未结束账本（待启动/执行中/暂停/待核对）→ 抛「已有进行中的任务」，不产生排队对象；
 // - 启动行为保持「复制调度提示词，登记运行后才算执行中」口径。
@@ -621,9 +491,8 @@ export function i_createBatch(dataDir, { ids = null, projectRoot, mode = 'zcode'
     createdAt: f_nowIso(),
     lastActivityAt: f_nowIso(),
     // REQ-20260910-027：developer 字段不再写（存量账本保留不迁移，读取侧不透出）
-    // REQ-20260913-003：不再冻结候选——缺省 candidates 为空（领取时实时读取已计划队列），
-    // 仅显式 ids（终态任务单条目重建）作为队首种子落账。
-    candidates: scoped ? base.map((x) => x.id) : [],
+    // 登记候选：启动时的规范候选序（显式 ids 时已按 ids 过滤）。只是账面登记，领取仍实时读取。
+    candidates: base.map((x) => x.id),
     prompt,
     ...(selectedSpec !== originalSpec ? { workerSpecPath } : {}),
     status: 'prepared',
@@ -636,20 +505,6 @@ export function i_createBatch(dataDir, { ids = null, projectRoot, mode = 'zcode'
   // REQ-20260906-023：新账本落盘后清理超出保留上限的最旧记录
   const pruned = f_pruneBatches(dataDir);
   return { batch, created: true, pruned };
-}
-
-// 创建时的受阻计数（供看板展示，依赖后续满足会动态解除；实时口径含未入账候选）
-export function i_blockedCountAtCreate(dataDir, batch) {
-  const policies = i_readPolicies(dataDir);
-  return i_effectiveCandidates(dataDir, batch)
-    .filter((id) => {
-      try {
-        return i_readStatus(i_resolveItemDir(dataDir, id).dir).status === 'planned';
-      } catch {
-        return false;
-      }
-    })
-    .filter((id) => i_depBlocked(dataDir, id, policies)).length;
 }
 
 // ---------- 实施互斥（.locks/impl.lock；无超时接管，异常走人工核对） ----------
@@ -751,7 +606,6 @@ export function i_nextItem(dataDir, batchId, { owner = null } = {}) {
   // 项目实施互斥：预留 → 认领 → 实施 → 收尾核对 全程持有（跨进程文件锁），
   // 回执收尾（finishRun/releaseReservation）才释放；获取失败即说明被占用（Z04）
   f_acquireImplLock(dataDir, { kind: 'batch', batchId, owner, at: f_nowIso() });
-  const policies = i_readPolicies(dataDir);
   const candidates = i_effectiveCandidates(dataDir, batch);
   // REQ-20261129-001：挂着「待人工确认提交」的条目在确认闭环前不派发（认领入口同样只拦该条目）
   const confirmItemIds = new Set(i_waitingDevelopConfirms(dataDir).map((c) => c.itemId));
@@ -766,7 +620,6 @@ export function i_nextItem(dataDir, batchId, { owner = null } = {}) {
     }
     if (st.status !== 'planned' || st.owner) continue; // 已被认领/流转：自然出局
     if (confirmItemIds.has(itemId)) continue; // 待人工确认提交：确认闭环前不派发
-    if (i_depBlocked(dataDir, itemId, policies)) continue; // 依赖未满足：本轮跳过
     if (batch.retryItems && batch.retryItems[itemId]) {
       delete batch.retryItems[itemId]; // 重新领取成功：清除重试标记（随下方 saveBatch 落盘）
       if (!Object.keys(batch.retryItems).length) delete batch.retryItems;
@@ -819,7 +672,7 @@ export function i_nextItem(dataDir, batchId, { owner = null } = {}) {
   }
   // 无可实施候选：释放互斥并收尾（含仅余阻塞项——不派空 worker）
   const state = f_batchState(dataDir, batch);
-  const dispo = f_remainingDisposition(dataDir, batch, state, policies);
+  const dispo = f_remainingDisposition(dataDir, batch, state);
   // REQ-20261129-001：还有条目待人工确认提交时批次不就地收尾（保持可恢复，确认后从收口
   // 环节继续）；提示与 check 逐字一致。没有待确认时沿用原收尾口径。
   const confirmStop = f_waitingCommitStop(dataDir, state, dispo);
@@ -828,7 +681,6 @@ export function i_nextItem(dataDir, batchId, { owner = null } = {}) {
   f_saveBatch(dataDir, batch);
   f_releaseImplLockIf(dataDir, () => true);
   const counts = { ...state.counts };
-  if (dispo.blockedIds.length) counts.blockedPending = dispo.blockedIds.length;
   if (confirmStop) {
     return {
       stop: confirmStop.blocked ? 'blocked' : 'confirm',
@@ -1358,7 +1210,6 @@ export function i_checkBatch(dataDir, batchId) {
   // 不就地置 finished、不提示可启动新一轮（BUG-20261025-001）。人工暂停与终止照旧优先。
   let nextAction = 'continue';
   let notice = '';
-  let blockedPending = 0;
   if (active) {
     nextAction = 'needs_attention';
     notice = `当前执行未收尾（${currentRun.runId} ${currentRun.itemId} owner ${currentRun.owner}），执行状态待核对`;
@@ -1387,10 +1238,9 @@ export function i_checkBatch(dataDir, batchId) {
     }
   } else {
     // BUG-20260906-001：remaining 只看终态运行，覆盖不了「剩余项当前全部不可派发」——
-    // 全部依赖受阻（或盘点后被认领/流转）时若仍返回 continue，主调度会反复派空 worker
-    // （next 每轮都 stop=blocked）。须与 next 同口径判 stop，并带准确受阻计数。
+    // 全部不可派发（盘点后被认领/流转）时若仍返回 continue，主调度会反复派空 worker
+    // （next 每轮都 stop=blocked）。须与 next 同口径判 stop。
     const dispo = f_remainingDisposition(dataDir, batch, state);
-    blockedPending = dispo.blockedIds.length;
     if (dispo.dispatchable === 0) {
       nextAction = 'stop';
       const confirmStop = f_waitingCommitStop(dataDir, state, dispo);
@@ -1398,7 +1248,6 @@ export function i_checkBatch(dataDir, batchId) {
         notice = confirmStop.notice;
       } else {
         const parts = [];
-        if (dispo.blockedIds.length) parts.push(`依赖受阻 ${dispo.blockedIds.length} 项`);
         if (dispo.outIds.length) parts.push(`已被认领或流转 ${dispo.outIds.length} 项`);
         notice = `本轮剩余 ${state.counts.remaining} 项暂不可实施（${parts.join('，')}），不派空 worker`;
         if (batch.status !== 'finished') {
@@ -1416,7 +1265,7 @@ export function i_checkBatch(dataDir, batchId) {
     current: active
       ? { runId: currentRun.runId, itemId: currentRun.itemId, owner: currentRun.owner, phase: currentRun.phase, at: currentRun.createdAt }
       : null,
-    counts: blockedPending ? { ...state.counts, blockedPending } : state.counts,
+    counts: state.counts,
     nextAction,
     notice: notice || undefined,
   };
@@ -1639,16 +1488,6 @@ export function i_batchSummary(dataDir, batchId = null) {
     : (i_queueHeadBatch(dataDir) || i_latestBatch(dataDir));
   if (!batch) throw new i_AtbError('尚无进行中的任务：请先在看板启动');
   const state = f_batchState(dataDir, batch);
-  const policies = i_readPolicies(dataDir);
-  const blockedIds = i_effectiveCandidates(dataDir, batch)
-    .filter((id) => (!state.finalByItem.has(id) || state.retryItems.has(id)) && i_depBlocked(dataDir, id, policies))
-    .filter((id) => {
-      try {
-        return i_readStatus(i_resolveItemDir(dataDir, id).dir).status === 'planned';
-      } catch {
-        return false;
-      }
-    });
   const { records, total: recordsTotal } = i_listRuns(dataDir, batch.batchId, { offset: 0, limit: 5 });
   // REQ-20260908-026：待处理队列（按领取顺序，含重试标记条目）——面板仅展示最近 2 条
   const pending = i_effectiveCandidates(dataDir, batch)
@@ -1658,7 +1497,6 @@ export function i_batchSummary(dataDir, batchId = null) {
     batch,
     currentRun: state.currentRun,
     counts: state.counts,
-    blockedIds,
     records,
     recordsTotal, // REQ-20260908-026：完整账面数（展示上限仅为界面限制）
     pending,
