@@ -1,15 +1,15 @@
 # 测试报告 — REQ-20261201-004 发布模块的版本号要针对 nodejs 技术栈的，要回写到 package.json 中。并且支持在版本发布中发布本地版本包（npm pack）
 
-- 时间：2026-12-01T10:09:23.743Z
-- 执行者：zcode-batch-20261201-165-1
-- 测试框架：node:test + playwright
+- 时间：2026-12-01T15:48:55.982Z
+- 执行者：zcode-dev-loop-1201
+- 测试框架：node:test + playwright（lite 链黑盒：版本发布页真实操作 + npm 命令账本与落盘核对）
 
 ## 开发自测
 
 - 工作区：/Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261201-004
-- 上报时工作区 HEAD：5268a7f36c1528f0ff31c8f58067477944accbc7
+- 上报时工作区 HEAD：8899b5845b0c868d8c4cf9fb42d340c4d2c1c554
 
-版本发布步骤：有 package.json 的项目检查阶段只读展示版本（npm 发布 / 本地版本包），确认后回写 package.json 与 package-lock.json 的 version（保留原格式）、npm pack 到发布运行目录并核对产物；本地模式不上传、结果显示产物路径；带仓库沿用上传恰好一次；回写/打包/核对失败按环节反馈且运行置为失败。lint 通过；本单 11 例红转绿，关联既有 15 例通过。
+发布模块版本号回写与本地版本包：有 package.json 的项目发布检查阶段只读展示当前版本（npm 发布/本地版本包两类），确认后把发行号回写 package.json 与 package-lock.json 的 version（保留原格式），本地模式 npm pack 到发布运行目录并核对产物（不上传、结果显示产物路径），带仓库项目沿用上传恰好一次；回写/打包/核对失败按环节反馈且运行置失败、版本号保留。主体实现已随首轮上报合入 dev，本轮为人工退回重排后的复工收口：lint 零诊断（含改动文件与本单用例），本单 11 例全绿，相邻 publish-npm 5 例与 build-publish 10 例全绿（夹具行为不变确认）。
 
 ## 明细
 
@@ -21,8 +21,8 @@
 
 ## 合回前验证
 
-- 2026-12-01T10:09:27.146Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261201-004 · 5268a7f36c1528f0ff31c8f58067477944accbc7 · `npm run lint` · 通过（退出码 0）
-- 2026-12-01T10:10:28.603Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261201-004 · 5268a7f36c1528f0ff31c8f58067477944accbc7 · `node --test --test-name-pattern ^(?:SC-VP-01 本地项目检查显示版本且不改文件|SC-VP-11 已配置仓库回写后打包并上传|SC-VP-02 取消确认不改文件不打包|SC-VP-03 本地项目确认后回写并打包|SC-VP-04 没有 lock 文件时只改 package\.json|SC-VP-06 发行号不合法检查不通过|SC-VP-07 清单不可用检查不通过|SC-VP-08 回写失败发布失败|SC-VP-09 打包失败保留回写|SC-VP-10 产物校验失败|SC-VP-05 版本已一致时照常发布)$ scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs` · 通过（退出码 0）
+- 2026-12-01T15:48:56.309Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261201-004 · 8899b5845b0c868d8c4cf9fb42d340c4d2c1c554 · `npm run lint` · 通过（退出码 0）
+- 2026-12-01T15:50:33.829Z · /Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261201-004 · 8899b5845b0c868d8c4cf9fb42d340c4d2c1c554 · `node --test --test-name-pattern ^(?:SC-VP-01 本地项目检查显示版本且不改文件|SC-VP-11 已配置仓库回写后打包并上传|SC-VP-02 取消确认不改文件不打包|SC-VP-03 本地项目确认后回写并打包|SC-VP-04 没有 lock 文件时只改 package\.json|SC-VP-06 发行号不合法检查不通过|SC-VP-07 清单不可用检查不通过|SC-VP-08 回写失败发布失败|SC-VP-09 打包失败保留回写|SC-VP-10 产物校验失败|SC-VP-05 版本已一致时照常发布)$ scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-VP-01 本地项目检查显示版本且不改文件
@@ -41,23 +41,8 @@ ok 11 - SC-VP-11 已配置仓库回写后打包并上传
 
 ## 合回后复验
 
-依赖清单和锁文件无变更，无需安装。
+依赖安装尚未运行。
 
-- 2026-12-01T10:10:34.916Z · /Users/adichou/Documents/src/agent-team-board · 5d6b532c068096916c2d430bf89d14f58b14e556 · `node --test --test-name-pattern ^(?:SC-VP-01 本地项目检查显示版本且不改文件|SC-VP-11 已配置仓库回写后打包并上传|SC-VP-02 取消确认不改文件不打包|SC-VP-03 本地项目确认后回写并打包|SC-VP-04 没有 lock 文件时只改 package\.json|SC-VP-06 发行号不合法检查不通过|SC-VP-07 清单不可用检查不通过|SC-VP-08 回写失败发布失败|SC-VP-09 打包失败保留回写|SC-VP-10 产物校验失败|SC-VP-05 版本已一致时照常发布)$ scripts/tests/ui/build/publish-version-req-20261201-004.test.mjs` · 通过（退出码 0）
+关联用例尚未运行。
 
-````text
-ok 1 - SC-VP-01 本地项目检查显示版本且不改文件
-ok 2 - SC-VP-02 取消确认不改文件不打包
-ok 3 - SC-VP-03 本地项目确认后回写并打包
-ok 4 - SC-VP-04 没有 lock 文件时只改 package.json
-ok 5 - SC-VP-05 版本已一致时照常发布
-ok 6 - SC-VP-06 发行号不合法检查不通过
-ok 7 - SC-VP-07 清单不可用检查不通过
-ok 8 - SC-VP-08 回写失败发布失败
-ok 9 - SC-VP-09 打包失败保留回写
-ok 10 - SC-VP-10 产物校验失败
-ok 11 - SC-VP-11 已配置仓库回写后打包并上传
-````
-
-
-完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261201-004/1796119767061-5201a9ed`。
+完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261201-004/1796140136140-ab586444`。
