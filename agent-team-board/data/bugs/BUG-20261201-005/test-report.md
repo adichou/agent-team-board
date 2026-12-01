@@ -33,8 +33,15 @@ ok 3 - SC-BUG-05-03 左栏按提交时间线列出全部提交
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-01T15:45:58.276Z · /Users/adichou/Documents/src/agent-team-board · d9b19dc129cd7c8d9db551503dc62eef1d4f7b88 · `node --test --test-name-pattern ^(?:SC-BUG-05-01 聚合为空时测试用例变更行仍按逐笔显示并可打开详情|SC-BUG-05-02 四行摘要与各自弹层同源且公开接口按文件计数|SC-BUG-05-03 左栏按提交时间线列出全部提交)$ scripts/tests/ui/requirements/tests-row-timeline-bug-20261201-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG-05-01 聚合为空时测试用例变更行仍按逐笔显示并可打开详情
+ok 2 - SC-BUG-05-02 四行摘要与各自弹层同源且公开接口按文件计数
+ok 3 - SC-BUG-05-03 左栏按提交时间线列出全部提交
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261201-005/1796139840977-06dd3a1b`。
