@@ -1309,10 +1309,14 @@ const ATBBuild = (() => {
     } else if (flow.phase === 'publishing') {
       // REQ-20261127-003（SPEC-02）：发布中显示进度并禁止重复提交（取消与确认均禁用）。
       // REQ-20261201-004：本地模式提示「正在回写版本号并生成本地版本包…」，带仓库沿用 npm 文案。
+      // REQ-20261201-010：弹窗里同时列出五个发布动作（执行期间不可中断；逐行结果在结束后的发布页签）。
       const localPack = !!flow.npm && !flow.npm.registry;
-      title = localPack ? `生成本地版本包（${v.id}）` : `发布到 npm（${v.id}）`;
-      body = `<div class="rel-modal-body"><p class="muted" role="status">${localPack ? '正在回写版本号并生成本地版本包…' : '正在发布到 npm 仓库…'}</p>
-          ${flow.npm ? `<p class="muted small">${i_esc(flow.npm.name)} → v${i_esc(flow.npm.version)}${flow.npm.registry ? ` → ${i_esc(flow.npm.registry)}` : `（${i_esc(flow.npm.filename)}）`}</p>` : ''}</div>`;
+      title = localPack ? `生成本地版本包（${v.id}）` : flow.npm ? `发布到 npm（${v.id}）` : `发布（${v.id}）`;
+      const actions = flow.planActions || [];
+      const firstOpen = actions.findIndex((a) => a.key !== 'main-test');
+      body = `<div class="rel-modal-body"><p class="muted" role="status">${localPack ? '正在回写版本号并生成本地版本包…' : flow.npm ? '正在发布到 npm 仓库…' : '正在执行发布动作…'}</p>
+          ${flow.npm ? `<p class="muted small">${i_esc(flow.npm.name)} → v${i_esc(flow.npm.version)}${flow.npm.registry ? ` → ${i_esc(flow.npm.registry)}` : `（${i_esc(flow.npm.filename)}）`}</p>` : ''}
+          ${actions.length ? renderRelSteps(actions.map((a, idx) => ({ ...a, status: idx === firstOpen ? 'running' : 'pending' })), 'bldPublishWrap') : ''}</div>`;
       footer = foot(cancelBtn(true), '<button type="button" class="btn primary" id="bldRelGo" disabled>发布中…</button>');
     } else if (flow.phase === 'querying') {
       // REQ-20261127-003（SPEC-04）：仓库版本查询进行中，不提供提交入口。
@@ -1357,6 +1361,31 @@ const ATBBuild = (() => {
       </div>`;
   }
 
+  // REQ-20261201-010（SPEC-06）发布动作清单：五个动作各占一行，带一个状态。每行标记 data-rel-step
+  //（main-test / push-main / push-dev / released / npm）与 data-status（pending / running / done /
+  // failed / skipped）；失败行写明原因，成功行写时间与说明。发布页签与执行中的弹窗共用。
+  const REL_STEP_ICON = { pending: '○', running: '…', done: '✓', failed: '✗', skipped: '－' };
+  function renderRelSteps(steps) {
+    const row = (s) => {
+      const status = REL_STEP_ICON[s.status] ? s.status : 'pending';
+      const text = status === 'pending' ? '等待前一步完成'
+        : status === 'running' ? '进行中…'
+          : status === 'failed' ? (s.error || '失败')
+            : status === 'done' ? [s.at ? fmtTimeLocal(s.at) : '', s.detail || ''].filter(Boolean).join(' · ')
+              : (s.detail || '');
+      return `<li data-rel-step="${i_esc(s.key)}" data-status="${status}"><span class="bld-rel-step-icon" aria-hidden="true">${REL_STEP_ICON[status]}</span> <strong>${i_esc(s.label)}</strong>${text ? `<span class="muted small">${i_esc(text)}</span>` : ''}</li>`;
+    };
+    return `<ul class="bld-rel-steps">${(steps || []).map(row).join('')}</ul>`;
+  }
+  // REQ-20261201-010：npm 一步是否还能续跑——版本已置为已发布（步骤清单 released 成功）且运行
+  // 以失败收尾（npm 被拒或结果待核对）。此时主按钮已是「已发布」，重试 / 查询入口单独给出。
+  function npmStepOutcome(run) {
+    const steps = Array.isArray(run?.steps) ? run.steps : [];
+    const released = steps.find((s) => s.key === 'released');
+    const npm = steps.find((s) => s.key === 'npm');
+    return released?.status === 'done' && run.status === 'failed' ? npm : null;
+  }
+
   /* ---------- BUG-20260928-012 发布页签渲染（运行记录展示模块已删除：直线流程 + 结果面板） ---------- */
 
   // BUG-20260928-012：发布区收敛为唯一「发布」主按钮（BUG-20260928-002 口径保留）——点击
@@ -1365,10 +1394,10 @@ const ATBBuild = (() => {
   // 就近反馈（publishError，role=alert）。REQ-20260929-002：删除「未配置官网仓库」禁用提示
   // 与「前往设置」入口（发布不依赖官网仓库配置）。发布主按钮始终可见。
   function renderPublishActions(v, rel) {
-    const { flowBusy, running, succeeded, reason, label } = buildActions().publishControls(v, rel);
+    const { flowBusy, running, succeeded, released, reason, label } = buildActions().publishControls(v, rel);
     return `<section class="bld-publish-actions"><p>
       <button type="button" class="btn primary bld-publish-btn" data-rel-publish="${i_esc(v.id)}"${reason || flowBusy ? ' disabled' : ''}>${label}</button>
-      ${reason && !succeeded ? `<span class="muted">${i_esc(reason)}</span>` : ''}</p>
+      ${reason && !succeeded && !released ? `<span class="muted">${i_esc(reason)}</span>` : ''}</p>
       ${rel?.publishError ? `<p class="rel-form-err" role="alert">${i_esc(rel.publishError)}</p>` : ''}</section>`;
   }
 
@@ -1378,6 +1407,9 @@ const ATBBuild = (() => {
   // draft / canceled 运行不上屏（内部草稿复用机制保留，无取消草稿入口）。
   // REQ-20260929-004：目标为 App Store 时页签顶部渲染「上架（App Store Connect）」区域卡片
   //（上架状态徽标 + 自动化配置项清单逐项反馈 + 自动配置 / 重试失败项 + ASC 版本页链接）。
+  // REQ-20261201-010（SPEC-06 / 07 / 05-1 / 05-2）：执行结束后弹窗关闭，同一张动作清单留在页签里
+  //（离开再回来还能看到每一步结果）；失败时清单下方是原因和「重试」——从失败的那一步继续。npm
+  // 一步失败 / 待核对时版本已是「已发布」：清单下方显示「npm 上传未完成」与单独的「重试」/「查询版本」。
   function renderReleasePane(v) {
     const rel = relOf(v);
     const pane = (body) => `<div class="bld-rel-pane" data-rel-ver="${i_esc(v.id)}">${renderStorefrontCard(v)}${renderPublishActions(v, rel)}${body}</div>`;
@@ -1395,33 +1427,44 @@ const ATBBuild = (() => {
       // BUG-20260928-002 已发布态从简 + BUG-20260928-012 发布时间本地时区格式化
       // REQ-20261201-004（SPEC-06）：本地模式成功后在「发布成功」下方显示产物路径。
       const localPackage = succeededRun.npm && !succeededRun.npm.registry ? succeededRun.npm.tarball : null;
-      return pane(`<p class="small"><span class="st st-ok">✓ 发布成功</span>（v${i_esc(succeededRun.version || '未提供')}）</p>
+      return pane(`${renderRelSteps(succeededRun.steps)}<p class="small"><span class="st st-ok">✓ 发布成功</span>（v${i_esc(succeededRun.version || '未提供')}）</p>
         ${localPackage ? `<p class="small">本地版本包：<code>${i_esc(localPackage)}</code></p>` : ''}
         <p class="bld-rel-pubtime">发布时间：${i_esc(fmtTimeLocal(succeededRun.updatedAt))}（本地时间）</p>
         <p class="bld-iso-note" role="status">发布成功：版本计划标签已更新为「已发布」，发布计划已锁定、不允许再修改（关联条目与提交 / 合并入 main / AI 完善 / 文档合并等不可再调整，如需调整请新建版本）。</p>`);
     }
     if (runs.some((r) => ['running', 'prechecking'].includes(r.status))) {
-      return pane(''); // 执行中：无中间进度界面（人工口径），仅按钮「发布中…」
+      const runningRun = runs.find((r) => r.status === 'running');
+      return pane(runningRun?.steps?.length ? renderRelSteps(runningRun.steps) : ''); // 执行中：无中间进度界面（人工口径），仅按钮「发布中…」
     }
     const failedRun = runs.find((r) => r.status === 'failed');
+    const npmOutcome = npmStepOutcome(failedRun);
     if (failedRun?.npmPending) {
       // REQ-20261127-003（SPEC-04）：npm 发布结果待核对——保留查询入口，确认前不重复提交
       //（主按钮已由 publishControls 禁用并说明；确认弹窗开着时入口由弹窗独占，不在面板重复渲染）。
       const flowOpenHere = state.releaseFlow?.verId === v.id;
-      return pane(`<p class="meta small" role="alert"><strong>npm 发布结果待核对</strong>${failedRun.error?.message ? `<span class="muted small">${i_esc(failedRun.error.message)}</span>` : ''}</p>
+      return pane(`${renderRelSteps(failedRun.steps)}<p class="meta small" role="alert"><strong>npm 发布结果待核对</strong>${failedRun.error?.message ? `<span class="muted small">${i_esc(failedRun.error.message)}</span>` : ''}</p>
         ${flowOpenHere ? '' : `<p><button type="button" class="btn small primary" data-rel-query="${i_esc(v.id)}">查询版本</button>
-          <span class="muted small">查询确认版本已在仓库才标记已发布；确认前不会重复提交。</span></p>`}`);
+          <span class="muted small">${npmOutcome ? '版本已是「已发布」（main、dev 已推送）。查询确认版本已在仓库即完成；确认前不会重复上传。' : '查询确认版本已在仓库才标记已发布；确认前不会重复提交。'}</span></p>`}`);
     }
     if (failedRun) {
-      const failedStage = (failedRun.stages || []).find((s) => s.status === 'failed');
-      const errMsg = failedRun.error?.message || failedStage?.error || null;
-      return pane(`<p class="meta err small" role="alert">✕ 发布失败：${i_esc(String(errMsg || '未提供'))}</p>
+      const failedStep = (failedRun.steps || []).find((s) => s.status === 'failed');
+      const errMsg = failedStep?.error || failedRun.error?.message || null;
+      const stepsHtml = failedRun.steps?.length ? renderRelSteps(failedRun.steps) : '';
+      if (npmOutcome) {
+        // REQ-20261201-010（SPEC-05-1）：版本保持已发布，只重发 npm
+        return pane(`${stepsHtml}<p class="meta err small" role="alert">✕ npm 上传未完成：${i_esc(String(errMsg || '未提供'))}</p>
+          <p class="muted small">版本已是「已发布」（main、dev 已推送）。点「重试」只重新上传 npm（先重新检查、再次确认）。</p>
+          <p><button type="button" class="btn small primary" data-rel-retry-publish="${i_esc(v.id)}">重试</button></p>`);
+      }
+      const failedStage = (failedRun.stages || []).find((s) => s.status === 'failed'); // 存量旧运行（有执行阶段）沿用失败阶段说明
+      return pane(`${stepsHtml}<p class="meta err small" role="alert">✕ 发布失败：${i_esc(String(errMsg || failedStage?.error || '未提供'))}</p>
         ${failedStage?.label ? `<p class="muted small">失败阶段：${i_esc(failedStage.label)}</p>` : ''}
         <p><button type="button" class="btn small primary" data-rel-retry-publish="${i_esc(v.id)}">重试</button>
-          <span class="muted small">重试重新走发布流程（检查 → 确认，不跳过确认）。</span></p>`);
+          <span class="muted small">版本保持未发布。解决后点「重试」（重新检查 → 确认，不跳过确认），从失败的一步继续，已成功的动作不重做。</span></p>`);
     }
-    // REQ-20260929-002：发布不再执行推送 / 构建——确认后即更新版本计划状态（空闲说明同步）。
-    return pane(`<p class="muted small">尚未发布。点击「发布」：先按检查规则检查，有不通过项会明确提示且不进入发布；全部通过并二次确认后，版本计划状态即更新为「已发布」（不推送远端、不构建官网仓库），发布时间取确认时点。${!buildActions().versionControls(v).merged ? '当前版本未合并，请先完成合并入 main。' : ''}</p>`);
+    // REQ-20260929-002：不构建产品源码、不构建官网；REQ-20261201-010：确认后先跑 main 全量测试、
+    // 推送 main 与 dev，都成功才置为已发布，再发布到 npm（已配置的项目）。
+    return pane(`<p class="muted small">尚未发布。点击「发布」：先按检查规则检查，有不通过项会明确提示且不进入发布；全部通过并二次确认后，依次执行 main 全量测试、推送 main 与 dev 到 origin、把版本计划状态更新为「已发布」、发布到 npm（未配置 npm 时跳过），前一步成功才做下一步；不构建产品源码、不构建官网仓库，发布时间取置为已发布那一步的时点。${!buildActions().versionControls(v).merged ? '当前版本未合并，请先完成合并入 main。' : ''}</p>`);
   }
 
   /* ---------- REQ-20260929-004 内测页签与发布页上架区域（App Store 目标） ---------- */
@@ -3532,15 +3575,24 @@ ${langsField}
     if (i_el.closest?.('#bldPublishWrap')) return findVersion(state.releaseFlow?.verId);
     return selVersion();
   }
+  // REQ-20261201-010（SPEC-05-1 / 05-2）：版本已是「已发布」而 npm 一步失败 / 待核对时，发布页签的
+  //「重试」「查询版本」与它们带起的确认弹窗不受已发布只读锁限制——重试只续跑 npm 一步（重新
+  // 检查、再次确认，不跳过确认）。其余已发布版本的写操作照旧锁定。
+  function npmResumeControl(i_el, v) {
+    return !!v && buildActions().npmResumable(v)
+      && !!i_el.matches?.('[data-rel-retry-publish], [data-rel-query], #bldRelGo, #bldRelQuery, #bldRelCancel, #bldRelBack, #bldRelVersion');
+  }
   function stopPublishedEvent(e) {
     const i_el = e.target?.closest?.(VERSION_WRITE_CONTROLS);
     if (!i_el || !publishedOf(controlVersion(i_el))) return;
+    if (npmResumeControl(i_el, controlVersion(i_el))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
   }
   function lockPublishedControls(view) {
     for (const i_el of view.querySelectorAll(VERSION_WRITE_CONTROLS)) {
       if (!publishedOf(controlVersion(i_el))) continue;
+      if (npmResumeControl(i_el, controlVersion(i_el))) continue;
       i_el.disabled = true;
       i_el.setAttribute('aria-disabled', 'true');
       i_el.setAttribute('title', PUBLISHED_READ_ONLY);

@@ -275,9 +275,12 @@ function f_publishRunOf(dataDir, runId) {
 }
 
 // 失败口径（写侧回退与读取侧兜底共用的同一判定）：运行账本存在且终态为 failed / canceled。
+// REQ-20261201-010（SPEC-05-1）：动作清单里「版本计划置为已发布」已成功的运行不算失败——
+// main、dev 已推送，之后 npm 上传失败 / 结果不明 / 服务中断都不回退已发布。
 function f_publishRunFailedLike(dataDir, runId) {
   const run = f_publishRunOf(dataDir, runId);
-  return !!run && ['failed', 'canceled'].includes(run.status);
+  if (!run || !['failed', 'canceled'].includes(run.status)) return false;
+  return !(Array.isArray(run.steps) && run.steps.some((s) => s.key === 'released' && s.status === 'done'));
 }
 
 // REQ-20260929-002 已发布汇总迁入本层（原 build-publish-store.publishedByBld，落账口径由

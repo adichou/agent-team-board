@@ -21,7 +21,10 @@ const exec=promisify(execFile);
 const active=new Map();
 // git 一律经 lite-git 门面（默认原样本机 spawnSync，测试可 mock 换内存实现）；口径与 command
 // 的 execFile 相同——失败带 stderr 抛错、成功取 stdout（调用侧 await 兼容同步返回）
-const f_git=(root,...args)=>{const r=liteChildProcess.spawnSync('git', args,{cwd:root,encoding:'utf8',timeout:180000,maxBuffer:8*1024*1024});if(r.status!==0)throw new i_AtbError(`git ${args[0]} 失败：${String(r.stderr||r.error||'').slice(0,1000)}`);return String(r.stdout||'').trim();};
+// REQ-20261201-010：命令被超时 / 信号打断（没有退出码）时抛出的错误带 unknown=true——推送
+// 一侧据此先查远端再决定按成功、重推还是「结果待核对」处理（SPEC-08）。
+const f_gitUnknown=(r)=>r.status===null||!!r.signal||['ETIMEDOUT','ESOCKETTIMEDOUT'].includes(String(r.error?.code||'')); // 超时 / 被信号打断：没有可信退出码
+const f_git=(root,...args)=>{const r=liteChildProcess.spawnSync('git', args,{cwd:root,encoding:'utf8',timeout:180000,maxBuffer:8*1024*1024});if(r.status!==0)throw Object.assign(new i_AtbError(`git ${args[0]} 失败：${String(r.stderr||r.error||'').slice(0,1000)}`),{unknown:f_gitUnknown(r)});if(f_gitUnknown(r))throw Object.assign(new i_AtbError(`git ${args[0]} 结果不明：命令超时或被中断`),{unknown:true});return String(r.stdout||'').trim();};
 // BUG-20260929-003：主分支名统一按 resolveMainBranch() 解析取用（REQ-20260916-005 的
 // main→master 回退，git-flow 同源）；解析为 null（空仓库等无基点）时回退 main——维持既有
 // rev-parse refs/heads/main 报错路径不变。覆盖冻结 mainSha、文档合并核验与条目包含性核验。
@@ -153,21 +156,46 @@ async function f_npmExec(root,args){
  try{const r=await exec('npm',args,{cwd:root,encoding:'utf8',timeout:600000,maxBuffer:8*1024*1024});return {status:0,stdout:String(r.stdout||''),stderr:''};}
  catch(e){return {status:1,stdout:String(e.stdout||''),stderr:String(e.stderr||e.message||'').trim().slice(0,1000)};}
 }
+// REQ-20261201-010（SPEC-06）：发布动作清单的五个步骤。键与界面 data-rel-step 一一对应；
+// status 取 pending / running / done / failed / skipped，detail 是成功或跳过时的说明，
+// error 是失败原因。清单记在运行记录里：重试时已成功 / 已跳过的步骤不重做（SPEC-07）。
+const f_STEP_KEYS=['main-test','push-main','push-dev','released','npm'];
+const f_STEP_LABELS=(mainBranch)=>({'main-test':'main 全量测试','push-main':`推送 ${mainBranch} 到 origin`,'push-dev':'推送 dev 到 origin','released':'版本计划置为已发布','npm':'发布到 npm'});
+// 私有：更新运行记录里某一步的状态（清单不存在或没有该步时不做任何事）。
+function f_stepPatch(dataDir,id,key,patch){
+ return i_updateRun(dataDir,id,r=>{const s=Array.isArray(r.steps)?r.steps.find(x=>x.key===key):null;if(s)Object.assign(s,patch);});
+}
+const f_stepRunning=(dataDir,id,key)=>f_stepPatch(dataDir,id,key,{status:'running',detail:null,error:null,at:null});
+const f_stepDone=(dataDir,id,key,detail='')=>f_stepPatch(dataDir,id,key,{status:'done',detail,error:null,at:new Date().toISOString()});
+const f_stepSkipped=(dataDir,id,key,detail='')=>f_stepPatch(dataDir,id,key,{status:'skipped',detail,error:null,at:null});
+const f_stepFailed=(dataDir,id,key,error)=>f_stepPatch(dataDir,id,key,{status:'failed',detail:null,error:String(error||'').slice(0,600),at:new Date().toISOString()});
+// 私有：步骤失败时把运行置为失败（extra 并入 error，如 npmPending / kind）。
+function f_failRun(dataDir,id,error,extra){
+ return i_updateRun(dataDir,id,r=>{r.status='failed';r.error={message:String(error?.message||error||'').slice(0,600),...(extra||{})};});
+}
 // 私有：对账主体（不加锁检查——由调用方持锁；start 对账段与 query 接口共用）。向同一仓库
 // 查询同一精确版本（SPEC-04）：查到即视为已发布（补确认落账）；确认不存在才允许重新提交；
-// 查询失败保留「待核对」——不再次提交，可再次查询。
+// 查询失败保留「待核对」——不再次提交，可再次查询。REQ-20261201-010 起版本在推送成功时
+// 已置为已发布，这里的落账只是兜底，npm 一步的结果单独记在步骤清单里。
 async function f_npmReconcile(dataDir,root,id){
  const run=i_readRun(dataDir,id),npm=run.npm;
  const view=await f_npmExec(root,['view',`${npm.name}@${npm.version}`,'version','--registry',npm.registry]);
  if(view.status===0){
   try{if(run.bldId)i_recordReleaseConfirm(dataDir,run.bldId,{runId:run.id});}
-  catch(e){return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=true;r.error={message:`版本已在仓库，但发布确认落账失败（${e.message}）：请稍后再次查询`};});}
+  catch(e){f_stepFailed(dataDir,id,'npm',`版本已在仓库，但发布确认落账失败（${e.message}）：请稍后再次查询`);return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=true;r.error={message:`版本已在仓库，但发布确认落账失败（${e.message}）：请稍后再次查询`};});}
+  f_stepDone(dataDir,id,'npm','仓库已有该版本');
   return i_updateRun(dataDir,id,r=>{r.status='succeeded';r.npmPending=false;r.error=null;});
  }
- if(/E404|NOT_FOUND/i.test(view.stderr))return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=false;r.error={message:`仓库确认该版本尚未发布（${f_npmReason(view.stderr)}）：可修正后重新发布`};});
- return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=true;r.error={message:`npm 发布结果待核对：仓库查询失败（${f_npmReason(view.stderr)}）；请稍后再次查询，确认前不会重复提交`};});
+ if(/E404|NOT_FOUND/i.test(view.stderr)){
+  const message=`npm 发布失败：仓库确认该版本尚未发布（${f_npmReason(view.stderr)}）：可修正后重试`;
+  f_stepFailed(dataDir,id,'npm',message);
+  return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=false;r.error={message};});
+ }
+ const pending=`npm 发布结果待核对：仓库查询失败（${f_npmReason(view.stderr)}）；请稍后再次查询，确认前不会重复提交`;
+ f_stepFailed(dataDir,id,'npm',pending);
+ return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=true;r.error={message:pending};});
 }
-// 内部：结果待核对出口（发布确认弹窗「查询版本」与结果面板共用）——只查询、不提交。
+// 内部：结果待核对出口（发布页签「查询版本」与结果面板共用）——只查询、不提交。
 export async function i_npmReconcile(dataDir,root,id){
  f_assertIdle(dataDir,id);
  const run=i_readRun(dataDir,id);
@@ -175,19 +203,77 @@ export async function i_npmReconcile(dataDir,root,id){
  if(run.status==='succeeded')throw new i_AtbError('该版本已发布，无需查询');
  return f_npmReconcile(dataDir,root,id);
 }
-// 私有：npm 发布执行（SPEC-02/03/04）——提交预检打包产物恰好一次；仓库确认成功即落账
-// 已发布；明确失败保持未发布；响应丢失等结果不明交仓库对账（不重复提交）。
+// 私有：npm 发布执行（第⑤步）——提交打包产物恰好一次；成功即本步成功；仓库明确拒绝时本步
+// 失败、版本保持已发布（SPEC-05-1）；响应丢失等结果不明交仓库对账（不重复提交，SPEC-05-2）。
 async function f_publishNpm(dataDir,root,id){
  const run=i_readRun(dataDir,id),npm=run.npm;
  const pub=await f_npmExec(root,['publish',npm.tarball,'--registry',npm.registry]);
- if(pub.status!==0&&!f_NPM_UNKNOWN_RE.test(pub.stderr))return i_updateRun(dataDir,id,r=>{r.status='failed';r.error={message:`npm 发布失败：${f_npmReason(pub.stderr)}`};});
+ if(pub.status!==0&&!f_NPM_UNKNOWN_RE.test(pub.stderr)){
+  const message=`npm 发布失败：${f_npmReason(pub.stderr)}`;
+  f_stepFailed(dataDir,id,'npm',message);
+  return i_updateRun(dataDir,id,r=>{r.status='failed';r.npmPending=false;r.error={message};});
+ }
  if(pub.status===0){
   try{if(run.bldId)i_recordReleaseConfirm(dataDir,run.bldId,{runId:run.id});}
   catch(e){console.warn(`npm 上传成功但发布确认落账失败，转入仓库对账：${e.message}`);return f_npmReconcile(dataDir,root,id);}
+  f_stepDone(dataDir,id,'npm',`${npm.name}@${npm.version}`);
   return i_updateRun(dataDir,id,r=>{r.status='succeeded';r.error=null;});
  }
  console.warn('npm 发布响应不明（超时 / 中断），转入仓库对账');
  return f_npmReconcile(dataDir,root,id);
+}
+// REQ-20261201-010 第①步 main 全量测试。有没有 test 脚本以 main 引用上的 package.json 为准：
+// 没有（含非 Node 项目）按已跳过处理（SPEC-02 / REQ-20261201-009 SPEC-08）。注意：REQ-20261201-009
+//（隔离工作树检出 main、先装依赖、失败自动提 Bug、超时口径）尚未落地，这里先按「在项目目录
+// 执行同一 test 脚本」的简化口径运行；009 实现后由它替换执行方式，本步的顺序、状态与
+//「失败即停、不推送」口径不变。失败原因带上输出里的失败用例行。
+async function f_runMainTest(root){
+ const manifest=f_mainManifestOf(root);
+ const script=manifest?.scripts?.test;
+ if(!script)return {skipped:true,detail:'项目未配置 test 脚本'};
+ const started=Date.now();
+ let r;
+ try{const out=await exec('npm',['test'],{cwd:root,encoding:'utf8',timeout:1800000,maxBuffer:32*1024*1024});r={status:0,stdout:String(out.stdout||''),stderr:''};}
+ catch(e){r={status:1,stdout:String(e.stdout||''),stderr:String(e.stderr||e.message||'')};}
+ const secs=Math.max(1,Math.round((Date.now()-started)/1000));
+ if(r.status!==0)throw new i_AtbError(`main 全量测试失败：${f_testFailures(`${r.stdout}\n${r.stderr}`)}`);
+ const m=/^# pass (\d+)/m.exec(r.stdout);
+ return {skipped:false,detail:m?`通过 · ${m[1]} 个用例 · ${secs}s`:`通过 · ${secs}s`};
+}
+// 私有：从测试输出里挑出失败用例（TAP 的 not ok 行、node:test 的 ✖ 行与 failing 段），最多 10 行；
+// 挑不到时给输出末尾几行，保证失败原因不空。
+function f_testFailures(text){
+ const lines=String(text||'').split('\n').map(l=>l.trim()).filter(Boolean);
+ const hits=lines.filter(l=>/^not ok|✖|failing tests/i.test(l)).slice(0,10);
+ const picked=(hits.length?hits:lines.slice(-5)).join('；');
+ return (picked||'未提供输出').slice(0,500);
+}
+// REQ-20261201-010 第②③步：把本地分支普通推送到 origin（不加任何强制参数；远端有本地没有的
+// 提交时由 Git 拒绝）。推送命令结果不明（超时 / 被打断）时先 ls-remote 查远端指向（SPEC-08）：
+// 远端已是本地提交按成功处理；远端不是本地提交时重推一次；远端查不到则按「结果待核对」失败。
+async function f_pushBranch(root,branch){
+ const local=await f_git(root,'rev-parse','--verify',`refs/heads/${branch}`);
+ const push=()=>f_git(root,'push','origin',`refs/heads/${branch}:refs/heads/${branch}`);
+ const remoteSha=async()=>{
+  const out=await f_git(root,'ls-remote','origin',`refs/heads/${branch}`);
+  const hit=out.split('\n').map(l=>l.trim()).find(l=>l.endsWith(`\trefs/heads/${branch}`)||l.endsWith(`refs/heads/${branch}`));
+  return hit?hit.split(/\s+/)[0]:'';
+ };
+ const label=`推送 ${branch} 到 origin`;
+ let first;
+ try{await push();return {sha:local,detail:local.slice(0,8)};}
+ catch(e){first=e;}
+ if(!first.unknown)throw new i_AtbError(`${label}失败：${first.message}`);
+ let seen;
+ try{seen=await remoteSha();}
+ catch(e){throw new i_AtbError(`${label}结果待核对：推送命令超时或被中断，且无法查询远端（${e.message}）。请到远端确认后再重试`);}
+ if(seen===local)return {sha:local,detail:`${local.slice(0,8)}（远端已确认）`};
+ try{await push();}
+ catch(e){
+  if(!e.unknown)throw new i_AtbError(`${label}失败：${e.message}`);
+  throw new i_AtbError(`${label}结果待核对：重推后仍超时或被中断。请到远端确认后再重试`);
+ }
+ return {sha:local,detail:local.slice(0,8)};
 }
 export async function i_inputs(root,run){
  // REQ-20260929-002：冻结输入收敛为本地只读 refs——不再解析源码远端、不读官网配置与物料
@@ -331,8 +417,11 @@ export async function i_precheck(dataDir,root,id,opts={}){
   }
   const remind=f_unpickedDoneItems(dataDir);
   if(remind.length)checks.push({label:'已完成未挑选条目',ok:true,advisory:true,detail:`存在 ${remind.length} 个已完成但未纳入任何版本计划的条目：${remind.join('、')}（不阻塞本次发布，可考虑纳入后续版本）`});
+  // REQ-20261201-010：重试时保留上一次已打好的产物路径（文件仍在才算）——npm 一步的重试只重新上传，
+  // 不重复打包；文件不在（运行目录被清理）时如实丢弃，由 start 重新打包。
+  const keptTarball=run.npm?.tarball&&fs.statSync(run.npm.tarball,{throwIfNoEntry:false})?.isFile()?run.npm.tarball:null;
   return i_updateRun(dataDir,id,r=>{
-   r.status=run.status==='failed'?'failed':'draft';if(npmInfo)r.npm=npmInfo;else delete r.npm;r.precheck={ok:checks.every(c=>c.ok),checks,inputs:current,fingerprint:i_fingerprint(current),at:new Date().toISOString()};
+   r.status=run.status==='failed'?'failed':'draft';r.npm=npmInfo?{...(keptTarball?{tarball:keptTarball}:{}),...npmInfo}:null;if(!npmInfo)delete r.npm;r.precheck={ok:checks.every(c=>c.ok),checks,inputs:current,fingerprint:i_fingerprint(current),at:new Date().toISOString()};
   });
  }finally{active.delete(key);}
 }
@@ -351,20 +440,30 @@ export async function i_plan(dataDir,root,id,opts={}){
  if(!run.precheck?.ok||run.precheck.fingerprint!==i_fingerprint(current))throw new i_AtbError('预检未通过或已失效，请重新预检');
  // REQ-20260929-002：发布计划收敛为 1 条——确认后仅更新版本计划状态（原 3 条：原子推送
  // master/dev、构建 Web App 并本机回验、官网仓库 npm install / npm run build 并回验，全删）。
+ // REQ-20261201-010 起把推送加回来（人工确认保留推送、不构建官网）：发布计划按执行顺序列出
+ // main 全量测试 → 推送主干 → 推送 dev → 置为已发布 → 发布到 npm。
  // REQ-20260929-004：目标为 App Store 时追加 1 条上架状态说明行（二次确认弹窗与发布计划
  // 呈现上架状态说明；检测结果以预检「ASC 上架状态」项为准，本行只做口径说明不重复检测）。
  const releaseTarget=f_resolveTargetOf(root,opts.releaseTarget);
- const steps=[`将版本计划 ${run.bldName||run.bldId} 状态更新为「已发布」（v${run.version}；发布时间取确认时点，不推送远端、不构建官网仓库）`];
+ const mainBranch=run.frozen?.mainBranch||f_mainBranchOf(root);
+ const steps=[
+  `运行 main 全量测试（项目配置了 test 脚本时执行，通过后才继续）`,
+  `推送本地 ${mainBranch} 到 origin（普通推送，不强制；远端有新提交时会被拒绝并停止）`,
+  `推送本地 dev 到 origin（普通推送，不强制；远端有新提交时会被拒绝并停止）`,
+  `将版本计划 ${run.bldName||run.bldId} 状态更新为「已发布」（v${run.version}；发布时间取这一步完成的时点，不构建官网仓库）`,
+ ];
  if(releaseTarget==='app-store')steps.push('上架状态说明：上架目标为 App Store，发布检测已确认 ASC 上架成功（已上线 / Ready for Sale；上架信息随发布结果保留在版本计划）');
  // REQ-20261201-004：有 package.json 的项目先回写版本号、再打包（SPEC-03）；REQ-20261127-003：
- // 带仓库的项目再上传这次生成的包（SPEC-07）——计划明示文件、产物与仓库。
+ // 带仓库的项目再上传这次生成的包（SPEC-07）——计划明示文件、产物与仓库。REQ-20261201-010：
+ // 回写与打包在动作清单开始前完成（只做一次），上传排在「置为已发布」之后。
  if(run.npm){
   const npm=run.npm,files=npm.hasLock?'package.json 和 package-lock.json':'package.json';
   steps.unshift(`执行 npm pack 生成 ${npm.filename}`);
   steps.unshift(npm.current===npm.version?`回写版本号到 ${files}（已是 ${npm.version}，不改动）`:`回写版本号到 ${files}（${npm.current} → ${npm.version}）`);
-  if(npm.registry)steps.splice(2,0,`将包 ${npm.name}@${npm.version}（${npm.filename}）发布到 npm 仓库 ${npm.registry}`);
+  if(npm.registry)steps.push(`将包 ${npm.name}@${npm.version}（${npm.filename}）发布到 npm 仓库 ${npm.registry}`);
+  else steps.push('生成本地版本包（未配置 npm 仓库，不上传）');
  }
- return {token:run.precheck.fingerprint,frozen:run.frozen,steps,warning:run.frozen.extraCommits?.length?`冻结范围含额外提交：${run.frozen.extraCommits.join('；')}`:null,npm:run.npm||null};
+ return {token:run.precheck.fingerprint,frozen:run.frozen,steps,warning:run.frozen.extraCommits?.length?`冻结范围含额外提交：${run.frozen.extraCommits.join('；')}`:null,npm:run.npm||null,actions:f_STEP_KEYS.map(key=>({key,label:f_STEP_LABELS(mainBranch)[key]}))};
 }
 // BUG-20260928-015 确认锁回退：发布运行以失败 / 取消终态收尾时调用（取消 ≠ 发布成功）。
 // 仅当该运行的确认仍挂账（confirmedRunId 匹配）且按失败口径判定时清除确认锁（成功不可逆）；
@@ -380,47 +479,74 @@ export async function i_start(dataDir,root,id,token){
  // await 后重新抢占，防两个同时通过新鲜度检查的启动重复执行。
  f_assertIdle(dataDir,id);const key=`${dataDir}:${id}`;active.set(key,true);
  try{
-  i_updateRun(dataDir,id,r=>{r.status='running';r.cancelRequested=false;r.error=null;});
+  // REQ-20261201-010（SPEC-06 / 07）：动作清单随运行记录持久化——首次发布五步都是「未开始」；
+  // 重试时已成功 / 已跳过的步骤原样保留，其余（上次失败或没轮到的）回到「未开始」。
+  i_updateRun(dataDir,id,r=>{
+   r.status='running';r.cancelRequested=false;r.error=null;
+   const labels=f_STEP_LABELS(f_mainBranchOf(root));
+   r.steps=f_STEP_KEYS.map((key)=>{const prev=Array.isArray(r.steps)?r.steps.find(s=>s.key===key):null;return prev&&['done','skipped'].includes(prev.status)?prev:{key,label:labels[key],status:'pending',detail:null,error:null,at:null};});
+   // 项目没有 package.json（未配置 npm）：npm 一步一开始就是「已跳过」（SPEC-10），不随前面的失败停在「未开始」；
+   // 没有 publishConfig.registry 的本地版本包项目（REQ-20261201-004）不上传，npm 一步同样按已跳过展示
+   if(!r.npm?.registry)r.steps[r.steps.length-1]={key:'npm',label:labels.npm,status:'skipped',detail:r.npm?'本地版本包已生成，未配置 npm 仓库':'项目未配置 npm 仓库',error:null,at:null};
+  });
   // REQ-20261201-004：有 package.json 的项目确认后先回写版本号（SPEC-04）、再打包并核对产物
   //（SPEC-05）。回写失败：不打包、不上传、文件保持原样；打包 / 核对失败：不上传、已回写的
-  // 版本号保留。两种失败都把运行置为失败并带原因（kind 供界面区分提示）。
+  // 版本号保留。两种失败都把运行置为失败并带原因（kind 供界面区分提示）。重试时产物仍在
+  // 就不重复回写打包（REQ-20261201-010：重试只做失败及之后的动作）。
   if(run.npm){
-   try{i_updateRun(dataDir,id,r=>{r.npm={...r.npm,hasLock:f_hasLockFile(root)};});f_writeBackVersions(root,run.version);}
-   catch(e){return {run:i_updateRun(dataDir,id,r=>{r.status='failed';r.error={message:`回写版本号失败：${e.message}`,kind:'writeback'};})};}
-   let packed;
-   try{packed=await f_packToRunDir(dataDir,root,i_readRun(dataDir,id));}
-   catch(e){return {run:i_updateRun(dataDir,id,r=>{r.status='failed';r.error={message:e.message,kind:e.kind||'pack'};})};}
-   const ready=i_updateRun(dataDir,id,r=>{r.npm=packed;});
-   // REQ-20261127-003（SPEC-07）：带仓库的项目沿用上传流程——仓库确认成功（或对账确认版本
-   // 已在仓库）才落账已发布；明确失败 / 结果不明保持未发布（SPEC-03/04）。
-   if(packed.registry)return {run:await f_publishNpm(dataDir,root,id)};
-   // REQ-20261201-004（SPEC-06）：本地模式产物核对通过即落账已发布，不执行 npm publish。
-   try{
-    if(ready.bldId)i_recordReleaseConfirm(dataDir,ready.bldId,{runId:ready.id});
-   }catch(e){
-    const failed=i_updateRun(dataDir,id,r=>{r.status='failed';r.error={message:e.message,kind:'confirm'};});
-    f_rollbackConfirm(dataDir,failed);
-    throw e;
+   const packedBefore=i_readRun(dataDir,id).npm?.tarball;
+   if(!(packedBefore&&fs.statSync(packedBefore,{throwIfNoEntry:false})?.isFile())){
+    try{i_updateRun(dataDir,id,r=>{r.npm={...r.npm,hasLock:f_hasLockFile(root)};});f_writeBackVersions(root,run.version);}
+    catch(e){return {run:i_updateRun(dataDir,id,r=>{r.status='failed';r.error={message:`回写版本号失败：${e.message}`,kind:'writeback'};})};}
+    let packed;
+    try{packed=await f_packToRunDir(dataDir,root,i_readRun(dataDir,id));}
+    catch(e){return {run:i_updateRun(dataDir,id,r=>{r.status='failed';r.error={message:e.message,kind:e.kind||'pack'};})};}
+    i_updateRun(dataDir,id,r=>{r.npm=packed;});
    }
-   return {run:i_updateRun(dataDir,id,r=>{r.status='succeeded';})};
   }
-  // REQ-20260929-002 发布动作收敛为状态更新：确认落账即正式发布（version.json
-  // release.confirmedAt 幂等首认固化，releasedAt 取确认时点）——状态更新是唯一动作，落账
-  // 失败即发布失败（不再吞错：run 置 failed 并回退确认锁，反馈原因可重试，不产生假成功）。
-  try{
-   if(run.bldId)i_recordReleaseConfirm(dataDir,run.bldId,{runId:run.id});
-  }catch(e){
-   const failed=i_updateRun(dataDir,id,r=>{r.status='failed';r.error={message:e.message};});
-   f_rollbackConfirm(dataDir,failed);
-   throw e;
+  const ready=i_readRun(dataDir,id);
+  // REQ-20261201-010（SPEC-01）：五个动作串行执行，前一步成功才做下一步；任一步失败即停，
+  // 后面的动作都不执行。已成功 / 已跳过的步骤（重试）直接越过。
+  for(const key of f_STEP_KEYS){
+   if(['done','skipped'].includes(ready.steps.find(s=>s.key===key).status))continue;
+   f_stepRunning(dataDir,id,key);
+   try{
+    if(key==='main-test'){
+     const result=await f_runMainTest(root);
+     if(result.skipped)f_stepSkipped(dataDir,id,key,result.detail);else f_stepDone(dataDir,id,key,result.detail);
+    }else if(key==='push-main'||key==='push-dev'){
+     const branch=key==='push-main'?f_mainBranchOf(root):'dev';
+     // 没有 origin（或远端配置读不出来）时这一步直接失败并说明，不发推送命令
+     let hasOrigin=false;
+     try{hasOrigin=(await f_git(root,'remote')).split('\n').map(s=>s.trim()).includes('origin');}
+     catch(e){throw new i_AtbError(`推送 ${branch} 到 origin 失败：项目没有可用的 origin 远端（${e.message}）`);}
+     if(!hasOrigin)throw new i_AtbError(`推送 ${branch} 到 origin 失败：项目没有名为 origin 的远端，请先添加 origin`);
+     const result=await f_pushBranch(root,branch);
+     f_stepDone(dataDir,id,key,result.detail);
+    }else if(key==='released'){
+     // 确认落账即正式发布（version.json release.confirmedAt 幂等首认固化，releasedAt 取这一步的时点）。
+     try{if(ready.bldId)i_recordReleaseConfirm(dataDir,ready.bldId,{runId:ready.id});}
+     catch(e){f_stepFailed(dataDir,id,key,e.message);const failed=f_failRun(dataDir,id,e);f_rollbackConfirm(dataDir,failed);throw e;}
+     f_stepDone(dataDir,id,key);
+    }else if(key==='npm'){
+     if(!ready.npm?.registry)f_stepSkipped(dataDir,id,key,ready.npm?'本地版本包已生成，未配置 npm 仓库':'项目未配置 npm 仓库');
+     else await f_publishNpm(dataDir,root,id);
+    }
+   }catch(e){f_stepFailed(dataDir,id,key,e.message);return {run:f_failRun(dataDir,id,e)};}
+   if(key==='npm'&&ready.npm?.registry){
+    const fin=i_readRun(dataDir,id);
+    return {run:fin};
+   }
   }
-  // 无执行阶段：确认成功即终态 succeeded（不产生 stages / targets / directories）。
+  // 全部动作完成：确认成功即终态 succeeded（不产生 stages / targets / directories）。
   const fin=i_updateRun(dataDir,id,r=>{r.status='succeeded';});
   return {run:fin};
  }finally{active.delete(key);}
 }
 export function i_cancel(dataDir,id){const run=i_updateRun(dataDir,id,r=>{if(['running','prechecking'].includes(r.status))r.cancelRequested=true;else if(r.status!=='succeeded')r.status='canceled';});if(run.status==='canceled')f_rollbackConfirm(dataDir,run);return run;}
-export function i_recover(dataDir){for(const r of i_listRuns(dataDir))if(['running','prechecking'].includes(r.status)&&!active.has(`${dataDir}:${r.id}`)){i_updateRun(dataDir,r.id,x=>{x.status='failed';if(r.npm?.registry){x.npmPending=true;x.error={message:'npm 发布结果待核对：服务中断导致上传结果不明，请查询仓库确认版本状态'};}else{x.error={message:'服务中断，请重新预检并确认重试'};}});f_rollbackConfirm(dataDir,r);}}
+// REQ-20261201-010：服务中断恢复时，动作清单里「进行中」的那一步记为失败（不残留假结果）；
+// 已置为已发布而 npm 结果不明的运行保留已发布（确认锁不回退，见 build-store 的失败口径）。
+export function i_recover(dataDir){for(const r of i_listRuns(dataDir))if(['running','prechecking'].includes(r.status)&&!active.has(`${dataDir}:${r.id}`)){i_updateRun(dataDir,r.id,x=>{x.status='failed';for(const s of x.steps||[])if(s.status==='running'){s.status='failed';s.error='服务中断，这一步没有完成';s.at=new Date().toISOString();}if(r.npm?.registry){x.npmPending=true;x.error={message:'npm 发布结果待核对：服务中断导致上传结果不明，请查询仓库确认版本状态'};}else{x.error={message:'服务中断，请重新预检并确认重试'};}});f_rollbackConfirm(dataDir,r);}}
 export async function i_openDirectory(dataDir,id,target,{platform=process.platform,open=p=>exec('/usr/bin/open',['-a','Finder',p])}={}){
  // REQ-20260929-002：目录查看仅对存量旧运行有意义（新发布不产生目录数据），保留既有读取。
  const info=i_directoryInfo(i_readRun(dataDir,id),target);

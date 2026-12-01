@@ -3401,6 +3401,16 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
    详情页签行紧凑化）；发布区左运行列表 + 右运行详情分栏，窄屏纵向堆叠 */
 .bld-detail-tabs { margin: 8px 0 10px; padding-bottom: 6px; }
 .bld-rel-pane { display: flex; flex-direction: column; gap: 8px; min-height: 80px; }
+/* REQ-20261201-010 发布动作清单（发布页签与执行中弹窗共用）：五个动作各一行，行首状态图标取
+   四态色（成功绿 / 失败红 / 进行中橙 / 未开始与已跳过灰），沿用看板状态色变量 */
+.bld-rel-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.bld-rel-steps li { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.bld-rel-steps .bld-rel-step-icon { display: inline-block; width: 1.2em; text-align: center; color: var(--muted); }
+.bld-rel-steps li[data-status="done"] .bld-rel-step-icon { color: var(--ok-text); }
+.bld-rel-steps li[data-status="running"] { color: var(--info-text); font-weight: 600; }
+.bld-rel-steps li[data-status="running"] .bld-rel-step-icon { color: var(--info-text); }
+.bld-rel-steps li[data-status="failed"] { color: var(--warn); }
+.bld-rel-steps li[data-status="failed"] .bld-rel-step-icon { color: var(--warn); }
 /* BUG-20260928-002：发布区收敛为唯一「发布」主按钮——按钮加大加粗保持醒目（唯一发布入口） */
 .bld-publish-actions { margin: 0; }
 .bld-publish-actions .bld-publish-btn { font-size: 15px; font-weight: 600; padding: 8px 22px; }

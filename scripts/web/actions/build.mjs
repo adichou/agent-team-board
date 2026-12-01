@@ -925,9 +925,10 @@ function f_createBuildActions(components) {
     }
   }
 
-  function openPublishConfirm(verId) {
-    if (blockPublished(verId ? findVersion(verId) : selVersion())) return;
+  function openPublishConfirm(verId, { npmResume = false } = {}) {
     const v = verId ? findVersion(verId) : selVersion();
+    // REQ-20261201-010：npm 一步的续跑（版本已发布、npm 失败 / 待核对）放行只读锁；其余已发布版本照旧拦截
+    if (blockPublished(v, { npmResume })) return;
     if (!v) return;
     if (v.status !== 'merged') {
       toast('仅已合并（merged）的版本计划可发布：请先完成「合并入 main」', true);
@@ -939,7 +940,7 @@ function f_createBuildActions(components) {
     // REQ-20260929-002：发布不再要求配置官网仓库（「未配置官网仓库」守卫与提示删除）。
     const version = v.version ? String(v.version).replace(/^v/, '') : '';
     // busy 由 doPublishCheck 自管（请求进行中防重复）；此处只定 phase：有版本号直接检查
-    state.releaseFlow = { verId: v.id, version, phase: version ? 'checking' : 'version', checks: null, runId: null, fingerprint: null, planSteps: null, error: null, busy: false };
+    state.releaseFlow = { verId: v.id, version, phase: version ? 'checking' : 'version', checks: null, runId: null, fingerprint: null, planSteps: null, planActions: null, error: null, busy: false, npmResume };
     render();
     if (version) doPublishCheck();
   }
@@ -951,10 +952,12 @@ function f_createBuildActions(components) {
     render();
   }
 
+  // REQ-20261201-010（SPEC-07 / 05-1）：「重试」重新走检查 → 确认，确认后由服务端从失败的那一步
+  // 继续；版本已是已发布而 npm 失败时同样走这条路径，只续跑 npm 一步。
   function retryPublish() {
     const v = selVersion();
     if (!v) return;
-    return openPublishConfirm(v.id);
+    return openPublishConfirm(v.id, { npmResume: true });
   }
 
   function defaultRel(verId) {
@@ -1032,8 +1035,8 @@ function f_createBuildActions(components) {
   }
 
   async function doPublishCheck() {
-    if (blockPublished(findVersion(state.releaseFlow?.verId))) return;
     const flow = state.releaseFlow;
+    if (blockPublished(findVersion(flow?.verId), { npmResume: !!flow?.npmResume })) return;
     if (!flow || flow.busy) return;
     if (flow.phase === 'version') {
       const val = String(readPublishVersion() || flow.version || '').trim();
@@ -1089,6 +1092,7 @@ function f_createBuildActions(components) {
         if (!lr.ok) throw new Error(ldata.error || `发布计划读取失败（${lr.status}）`);
         if (state.releaseFlow !== flow) return;
         flow.planSteps = ldata.plan?.steps || [];
+        flow.planActions = ldata.plan?.actions || null; // REQ-20261201-010：执行中弹窗列五个发布动作
         flow.npm = ldata.plan?.npm || null; // REQ-20261127-003：确认弹窗列包名 / 版本 / 仓库 / 产物
         flow.phase = 'confirm';
         toast('✓ 检查已全部通过，请二次确认');
@@ -1104,23 +1108,25 @@ function f_createBuildActions(components) {
   }
 
   async function doPublishConfirm() {
-    if (blockPublished(findVersion(state.releaseFlow?.verId))) return;
     const flow = state.releaseFlow;
+    if (blockPublished(findVersion(flow?.verId), { npmResume: !!flow?.npmResume })) return;
     if (!flow || flow.phase !== 'confirm' || flow.busy) return;
     const v = findVersion(flow.verId);
     if (!v) { state.releaseFlow = null; render(); return; }
     const project = state.project;
     flow.busy = true;
     flow.error = null;
-    // REQ-20261127-003 npm 发布：确认后弹窗内直显进度（发布中禁止重复提交），结果就地反馈
-    //（成功关闭弹窗；失败与结果待核对留在弹窗展示原因与出口，SPEC-02/03/04）。
+    // REQ-20261127-003 npm 发布：确认后弹窗内直显进度（发布中禁止重复提交）。
+    // REQ-20261201-010：确认后弹窗列五个发布动作；动作执行完弹窗关闭，逐行结果、失败原因与
+    //「重试」/「查询版本」入口都在发布页签显示（SPEC-06 / 07 / 05-1 / 05-2）。只有版本号回写 /
+    // 打包这类动作清单之前的准备失败（REQ-20261201-004）仍留在弹窗里说明处理办法。
     const npmFlow = !!flow.npm;
     const localPack = npmFlow && !flow.npm.registry; // REQ-20261201-004：本地版本包模式（不上传）
-    if (npmFlow) flow.phase = 'publishing';
+    flow.phase = 'publishing';
     flow.errorKind = null;
     render();
     try {
-      const q = `?project=${encodeURIComponent(project)}`;
+      const q = `?project=${encodeURIComponent(state.project)}`;
       const sr = await fetch(`/api/build-publish/run/${encodeURIComponent(flow.runId)}/start${q}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1128,24 +1134,23 @@ function f_createBuildActions(components) {
       });
       const sdata = await sr.json().catch(() => ({}));
       if (!sr.ok) throw new Error(sdata.error || `发布启动失败（${sr.status}）`);
-      if (npmFlow) {
-        const run = sdata.run || {};
-        if (run.status === 'succeeded') {
-          state.releaseFlow = null;
-          // REQ-20261201-004：本地模式成功提示产物已生成（不上传）；带仓库沿用 npm 文案。
-          toast(localPack ? '✓ 本地版本包已生成，版本计划已更新为「已发布」' : '✓ npm 包已发布，版本计划已更新为「已发布」');
-        } else if (run.npmPending) {
-          flow.phase = 'pending';
-          flow.error = run.error?.message || 'npm 发布结果待核对：请稍后再次查询';
-        } else {
-          // 失败环节由服务端 error.kind 给出（writeback / pack / verify / confirm）；没有 kind 的按上传失败提示。
-          flow.phase = 'failed-publish';
-          flow.error = run.error?.message || (localPack ? '生成本地版本包失败：请修正后重新发布' : 'npm 发布失败：请修正后重新发布');
-          flow.errorKind = run.error?.kind || 'publish';
-        }
-      } else {
+      const run = sdata.run || {};
+      const prepKind = run.error?.kind;
+      if (run.status === 'succeeded') {
         state.releaseFlow = null;
-        toast('✓ 发布已开始，执行结束后在本页显示结果');
+        // REQ-20261201-004：本地模式成功提示产物已生成（不上传）；带仓库沿用 npm 文案。
+        toast(localPack ? '✓ 本地版本包已生成，版本计划已更新为「已发布」' : npmFlow ? '✓ npm 包已发布，版本计划已更新为「已发布」' : '✓ 发布成功，版本计划已更新为「已发布」');
+      } else if (npmFlow && ['writeback', 'pack', 'verify', 'confirm'].includes(prepKind)) {
+        // 失败环节由服务端 error.kind 给出（writeback / pack / verify / confirm）：弹窗展示原因与处理办法
+        flow.phase = 'failed-publish';
+        flow.error = run.error?.message || (localPack ? '生成本地版本包失败：请修正后重新发布' : 'npm 发布失败：请修正后重新发布');
+        flow.errorKind = prepKind || 'publish';
+      } else {
+        // 动作清单里有一步失败（或 npm 结果待核对）：版本是否已发布以页签步骤清单为准
+        state.releaseFlow = null;
+        toast(run.npmPending ? 'npm 发布结果待核对：请在发布页签点「查询版本」' : `✕ 发布未完成：${run.error?.message || '请在发布页签查看失败原因'}`, true);
+      }
+      if (!state.releaseFlow) {
         if (state.selVerId !== v.id) selectVersion(v.id);
         state.step = 'release';
       }
@@ -1179,8 +1184,10 @@ function f_createBuildActions(components) {
     const flow = state.releaseFlow;
     const v = flow ? findVersion(flow.verId) : selVersion();
     if (!v) return;
+    // REQ-20261201-010：结果面板的「查询版本」入口带的是版本号（data-rel-query），不是发布运行编号——
+    // 只认发布运行编号形态的入参，否则取待核对的运行（或当前弹窗的运行）
     const pendingRun = (relOf(v)?.runs || []).find((r) => r.npmPending);
-    const runId = runIdArg || flow?.runId || pendingRun?.id;
+    const runId = /^BPUB-/.test(String(runIdArg || '')) ? runIdArg : pendingRun?.id || flow?.runId;
     if (!runId) return;
     if (flow && flow.busy) return;
     const project = state.project;
@@ -2518,8 +2525,18 @@ function f_createBuildActions(components) {
     await persistChkDecision(pf, run, file, idx, 'rejected');
   }
 
-  function blockPublished(v) {
+  // REQ-20261201-010：npm 一步还能续跑的版本——版本已置为已发布（步骤清单 released 成功）而运行
+  // 以失败收尾。此时允许走发布流程续跑 npm（重试 / 查询），不受已发布只读锁限制。
+  function npmResumable(v) {
+    const rel = relOf(v);
+    return !!v && !!rel && (rel.runs || []).some((r) => {
+      const steps = Array.isArray(r.steps) ? r.steps : [];
+      return r.status === 'failed' && steps.some((s) => s.key === 'released' && s.status === 'done');
+    });
+  }
+  function blockPublished(v, { npmResume = false } = {}) {
     if (!publishedOf(v)) return false;
+    if (npmResume && npmResumable(v)) return false;
     toast(PUBLISHED_READ_ONLY, true);
     return true;
   }
@@ -2828,7 +2845,9 @@ function f_createBuildActions(components) {
   }
   // REQ-20261127-003：npm 发布项目（package.json 配置 publishConfig.registry）主按钮显示
   //「发布到 npm」；结果待核对（超时后查询未确认）时禁用发布并就近说明——确认前不重复提交。
-  function publishControls(v,rel) {const runs=rel?.runs||[],flowBusy=!!state.releaseFlow,running=flowBusy||runs.some(r=>['running','prechecking'].includes(r.status)),succeeded=runs.some(r=>r.status==='succeeded'),pending=!running&&!succeeded&&runs.some(r=>r.npmPending),reason=v.status!=='merged'?'请先完成合并入 main':running?'发布中…':succeeded?'已发布':pending?'结果待核对，请先查询仓库':'';return {flowBusy,running,succeeded,pending,reason,label:running?'发布中…':succeeded?'已发布':rel?.npm?.configured?'发布到 npm':'发布'};}
+  // REQ-20261201-010：版本已置为已发布而 npm 一步失败 / 待核对时，主按钮同样显示「已发布」且不可再点
+  //（SPEC-05-1）——续跑入口在结果区单独给出；released 即「已发布」的汇总口径（成功运行或 released 步骤成功）。
+  function publishControls(v,rel) {const runs=rel?.runs||[],flowBusy=!!state.releaseFlow,running=flowBusy||runs.some(r=>['running','prechecking'].includes(r.status)),succeeded=runs.some(r=>r.status==='succeeded'),released=succeeded||npmResumable(v),pending=!running&&!succeeded&&runs.some(r=>r.npmPending),reason=v.status!=='merged'?'请先完成合并入 main':running?'发布中…':released?'已发布':pending?'结果待核对，请先查询仓库':'';return {flowBusy,running,succeeded,released,pending,reason,label:running?'发布中…':released?'已发布':rel?.npm?.configured?'发布到 npm':'发布'};}
   function betaPresentation(beta) {return {done:beta.status==='done',failed:beta.status==='failed',pushing:beta.status==='pushing',processing:beta.status==='processing',fixDisabled:beta.status==='pushing'||beta.status==='processing',testing:beta.status==='testing'};}
   function documentStageControls(flow){const defTotal=flow.defaultFiles.length,restTotal=flow.restFiles.length;return {defTotal,restTotal,defDone:defTotal>0&&flow.defaultReviewedCount===defTotal,restDone:restTotal===0||flow.restReviewedCount===restTotal};}
   function reviewTabModel(review,key){const files=review.files.filter(f=>f.key===key);return {files,reviewed:files.filter(f=>review.stateOf(f.file)==='reviewed').length};}
@@ -2902,7 +2921,7 @@ function f_createBuildActions(components) {
     return {gate,an,onDev,depN,docN,affectedN,depRows,docRows,docCommits};
   }
 
-  return { mergeScopeModel, copyPromptAndOpenSession, translationControls, commitControls, publishControls, betaPresentation, documentStageControls, reviewTabModel, isNameEmpty, selectableItem, branchHasUpstream, proofreadFiles, languageFiles, currentPanelKey, retryCandidatePanel, newSessionTarget, versionControls, reviewModel, selectLogRow, beginInlineEdit, submitInlineEdit, cancelInlineEdit, closeConfirmation, closeAnswer, closeBetaConfirmation, selectDocLanguage, selectProofreadFile, setEditMode, selectLicense, retryLicenses, cancelEditPending, cleanInvalidConfirmations, dismissOverlay, openLicensePicker, closeLicensePicker, openAddDoc, closeAddDoc, openReview, closeReview, switchReviewTab, openReleaseTab, openPushConfirm, openSecondaryEdit, requestEditSwitch, requestEditRefresh, requestEditClose, doEditSwitch, doEditRefresh, closeEditDialog, paginateItems, itemsPageView, submitItemsSearch, clearItemsSearch, gotoItemsPage, setItemsQueryInput, updateCreateDraft, updateLogQueryInput, updateSecondaryEditContent, updatePublishDraft, updateAnswerText, reconcileLifecycle, snapshot, restoreView, applyPendingRestore, setTab,
+  return { mergeScopeModel, copyPromptAndOpenSession, translationControls, commitControls, publishControls, npmResumable, betaPresentation, documentStageControls, reviewTabModel, isNameEmpty, selectableItem, branchHasUpstream, proofreadFiles, languageFiles, currentPanelKey, retryCandidatePanel, newSessionTarget, versionControls, reviewModel, selectLogRow, beginInlineEdit, submitInlineEdit, cancelInlineEdit, closeConfirmation, closeAnswer, closeBetaConfirmation, selectDocLanguage, selectProofreadFile, setEditMode, selectLicense, retryLicenses, cancelEditPending, cleanInvalidConfirmations, dismissOverlay, openLicensePicker, closeLicensePicker, openAddDoc, closeAddDoc, openReview, closeReview, switchReviewTab, openReleaseTab, openPushConfirm, openSecondaryEdit, requestEditSwitch, requestEditRefresh, requestEditClose, doEditSwitch, doEditRefresh, closeEditDialog, paginateItems, itemsPageView, submitItemsSearch, clearItemsSearch, gotoItemsPage, setItemsQueryInput, updateCreateDraft, updateLogQueryInput, updateSecondaryEditContent, updatePublishDraft, updateAnswerText, reconcileLifecycle, snapshot, restoreView, applyPendingRestore, setTab,
     openPublishConfirm,
     closePublishFlow,
     setQuery,
