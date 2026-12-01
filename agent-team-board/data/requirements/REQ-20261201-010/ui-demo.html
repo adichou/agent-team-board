@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<title>发布动作顺序 · REQ-20261201-010</title>
+<style>
+  body { font: 15px system-ui, sans-serif; background: #f1f5f9; color: #182230; margin: 32px; }
+  main { max-width: 720px; background: #fff; border: 1px solid #d0d5dd; border-radius: 12px; padding: 20px 24px; }
+  h1 { font-size: 18px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 18px 0 8px; color: #475467; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  select, button { font: inherit; padding: 6px 12px; border: 1px solid #98a2b3; border-radius: 8px; background: #fff; }
+  button.primary { background: #1570ef; color: #fff; border-color: #1570ef; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .card { border: 1px solid #d0d5dd; border-radius: 10px; padding: 12px 16px; margin: 10px 0; }
+  .card.sel { border-color: #1570ef; box-shadow: 0 0 0 2px #d1e9ff; }
+  .tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid #98a2b3; }
+  .tag.ok { color: #067647; border-color: #abefc6; background: #ecfdf3; }
+  dialog { border: 1px solid #d0d5dd; border-radius: 12px; width: 560px; padding: 0; }
+  dialog h3 { margin: 0; padding: 14px 20px; border-bottom: 1px solid #eaecf0; font-size: 16px; }
+  dialog .body { padding: 12px 20px; } dialog footer { padding: 12px 20px; display: flex; justify-content: flex-end; gap: 8px; }
+  ol.steps { list-style: none; margin: 0; padding: 0; }
+  ol.steps li { display: grid; grid-template-columns: 20px 170px 1fr; gap: 8px; padding: 7px 0; border-bottom: 1px dashed #eaecf0; }
+  ol.steps li:last-child { border-bottom: 0; }
+  .icon { text-align: center; } .icon.done { color: #067647; } .icon.failed { color: #b42318; } .icon.running { color: #1570ef; } .icon.skipped { color: #98a2b3; }
+  .detail { color: #475467; } .detail.err { color: #b42318; }
+  .alert { color: #b42318; } .muted { color: #667085; } .small { font-size: 13px; }
+</style>
+<main>
+  <h1>版本发布 · 发布版 v1.2.3</h1>
+  <p class="muted small">演示「发布」步：点发布并确认后，动作按顺序一个接一个执行，每一步分别显示状态。可以切换情景看成功、失败和重试。</p>
+  <h2>演示情景</h2>
+  <div class="row">
+    <label>情景 <select id="scenario">
+      <option value="ok">全部成功（配置了 npm）</option>
+      <option value="no-npm">成功，但项目未配置 npm</option>
+      <option value="dev-rejected">推送 dev 被拒（远端有本地没有的提交）</option>
+      <option value="no-origin">项目没有 origin 远端</option>
+      <option value="unknown">推送 main 结果不明，远端已有同一提交</option>
+      <option value="test-fail">main 全量测试失败</option>
+      <option value="npm-fail">npm 上传被仓库拒绝（版本已置为已发布）</option>
+      <option value="npm-unknown">npm 上传结果不明，仓库暂时查不到</option>
+    </select></label>
+    <button id="reset">重置演示</button>
+  </div>
+  <h2>发布</h2>
+  <div class="card">
+    <div class="row">
+      <button id="publish" class="primary">发布</button>
+      <button id="retry" hidden>重试</button>
+      <button id="query" hidden>查询版本</button>
+      <span id="state" class="muted small">尚未发布</span>
+    </div>
+    <div id="result"></div>
+  </div>
+</main>
+<dialog id="confirm">
+  <h3>发布二次确认</h3>
+  <div class="body">
+    <ol class="steps" id="checks">
+      <li><span class="icon done">✓</span><span>发布文档</span><span class="detail">9 份文档已审核并合并入 main</span></li>
+      <li><span class="icon done">✓</span><span>挑选条目</span><span class="detail">6 个条目均已在 main</span></li>
+    </ol>
+    <p>检查已全部通过。即将发布版本 v1.2.3。</p>
+    <p class="small"><strong>发布计划</strong></p>
+    <ol class="small">
+      <li>main 全量测试</li><li>推送 main 到 origin</li><li>推送 dev 到 origin</li>
+      <li>将版本计划状态更新为「已发布」</li><li class="npm-line">发布到 npm 仓库</li>
+    </ol>
+    <p class="small muted">前四步任一步失败则停止，版本保持未发布；重试只从失败的一步继续。版本置为已发布后 npm 上传失败不回退已发布，重试只重发 npm。</p>
+  </div>
+  <footer><button id="cancel">取消</button><button id="go" class="primary">确认发布</button></footer>
+</dialog>
+<dialog id="running">
+  <h3>发布 · v1.2.3</h3>
+  <div class="body"><ol class="steps" id="live"></ol><p class="small muted">执行期间不能取消：推送一旦发出无法撤回。可以离开页面，回来后在「发布」页签查看结果。</p></div>
+  <footer><button disabled>取消</button><button disabled>发布中…</button></footer>
+</dialog>
+<script>
+const el = id => document.getElementById(id);
+const STEPS = [
+  { key: 'main-test', label: 'main 全量测试' },
+  { key: 'push-main', label: '推送 main 到 origin' },
+  { key: 'push-dev', label: '推送 dev 到 origin' },
+  { key: 'released', label: '版本计划置为已发布' },
+  { key: 'npm', label: '发布到 npm' },
+];
+const TEXT = {
+  done: { 'main-test': '通过 · 1250 个用例 · 3m12s', 'push-main': '13:37:12 · 34219641', 'push-dev': '13:37:15 · 1ab0ce04', released: '13:37:15', npm: '13:37:55 · release-demo@1.2.3' },
+  skipped: { 'main-test': '项目未配置 test 脚本，未做全量测试', npm: '项目未配置 npm 发布，已跳过' },
+  fail: {
+    'push-dev': '被拒绝：远端 dev 有本地没有的提交，请先拉取合并后再发布',
+    'push-main': "推送失败：'origin' does not appear to be a git repository",
+    'main-test': '失败 1 个用例 · 已提 BUG-20261201-011',
+    npm: 'npm 发布失败：E403 仓库拒绝上传',
+  },
+  pendingNpm: 'npm 发布结果待核对：仓库查询失败（EAI_AGAIN 仓库暂不可用）；请稍后再次查询，确认前不会重复提交',
+};
+const ICON = { pending: '○', running: '…', done: '✓', failed: '✗', skipped: '－' };
+const NAME = { pending: '未开始', running: '进行中', done: '成功', failed: '失败', skipped: '已跳过' };
+// 每个情景：步骤状态、失败原因、是否已发布（npm 一步失败时版本仍算已发布：main、dev 已推送）
+function planFor(scenario) {
+  const s = Object.fromEntries(STEPS.map(step => [step.key, 'done']));
+  if (scenario === 'npm-fail' || scenario === 'npm-unknown') s.npm = 'failed';
+  if (scenario === 'no-npm') s.npm = 'skipped';
+  if (scenario === 'dev-rejected') Object.assign(s, { 'push-dev': 'failed', released: 'pending', npm: 'pending' });
+  if (scenario === 'no-origin') Object.assign(s, { 'push-main': 'failed', 'push-dev': 'pending', released: 'pending', npm: 'pending' });
+  if (scenario === 'test-fail') Object.assign(s, { 'main-test': 'failed', 'push-main': 'pending', 'push-dev': 'pending', released: 'pending', npm: 'pending' });
+  const failed = Object.keys(s).find(key => s[key] === 'failed');
+  return { states: s, failed, released: !failed || failed === 'npm', npmUnknown: scenario === 'npm-unknown' };
+}
+let timers = [], retryFrom = null, npmAbsentConfirmed = false;
+const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
+function row(step, status, extra) {
+  const detail = extra ?? (status === 'done' ? TEXT.done[step.key] : status === 'skipped' ? TEXT.skipped[step.key] : status === 'failed' ? TEXT.fail[step.key] : status === 'pending' ? '等待前一步完成' : '进行中…');
+  return `<li data-rel-step="${step.key}" data-status="${status}"><span class="icon ${status}">${ICON[status]}</span><span>${step.label}</span><span class="detail ${status === 'failed' ? 'err' : ''}">${detail} <span class="tag ${status === 'done' ? 'ok' : ''}">${NAME[status]}</span></span></li>`;
+}
+function render(target, states, extra = {}) { el(target).innerHTML = STEPS.map(step => row(step, states[step.key], extra[step.key])).join(''); }
+function reset() {
+  clearTimers(); retryFrom = null; npmAbsentConfirmed = false;
+  el('query').hidden = true;
+  const scenario = el('scenario').value;
+  el('state').textContent = '尚未发布';
+  el('result').innerHTML = '<p class="muted small">点击「发布」：先按检查规则检查，全部通过并二次确认后，按顺序执行 main 全量测试 → 推送 main → 推送 dev → 置为已发布 → 发布到 npm。</p>';
+  el('publish').disabled = false; el('publish').hidden = false; el('publish').textContent = '发布';
+  el('retry').hidden = true;
+  document.querySelectorAll('.npm-line').forEach(node => node.hidden = scenario === 'no-npm');
+}
+// 逐步推进：从 from 开始，到失败或结束
+function advance(states, scenario, from, onDone) {
+  const final = planFor(scenario).states;
+  const order = STEPS.map(step => step.key);
+  const run = index => {
+    const key = order[index];
+    if (!key) return onDone();
+    if (final[key] === 'skipped') { states[key] = 'skipped'; render('live', states); return run(index + 1); }
+    states[key] = 'running'; render('live', states);
+    timers.push(setTimeout(() => {
+      states[key] = final[key]; render('live', states);
+      if (states[key] === 'failed') return onDone();
+      run(index + 1);
+    }, 450));
+  };
+  run(order.indexOf(from));
+}
+function finish(states, scenario, npmOnly) {
+  el('running').close();
+  const plan = planFor(scenario);
+  // npm 结果不明后再次上传：查询已确认仓库没有该版本，这次按成功处理
+  if (npmOnly && plan.npmUnknown) { states.npm = 'done'; plan.failed = undefined; }
+  render('result', states);
+  if (plan.released && plan.failed === 'npm') {
+    // 版本已发布（main、dev 已推送），只有 npm 一步没成：主按钮保持「已发布」，结果区给 npm 专用重试
+    el('state').textContent = plan.npmUnknown ? '已发布 · npm 待核对' : '已发布 · npm 上传失败';
+    el('publish').textContent = '已发布'; el('publish').disabled = true; el('publish').hidden = false;
+    const why = plan.npmUnknown && !npmAbsentConfirmed ? TEXT.pendingNpm : TEXT.fail.npm;
+    el('result').insertAdjacentHTML('beforeend', `<p class="alert small" role="alert">✕ npm 上传未完成：${why}</p><p class="small muted">版本已是「已发布」（main、dev 已推送）。${plan.npmUnknown && !npmAbsentConfirmed ? '点「查询版本」向 npm 仓库确认；确认版本不在仓库后才能重试。' : '点「重试」只重新上传 npm，不再推送、不重复置为已发布。'}</p>`);
+    el('query').hidden = !(plan.npmUnknown && !npmAbsentConfirmed);
+    el('retry').hidden = plan.npmUnknown && !npmAbsentConfirmed;
+    return;
+  }
+  if (plan.released) {
+    el('state').textContent = '已发布';
+    el('result').insertAdjacentHTML('beforeend', '<p class="small"><span class="tag ok">✓ 发布成功</span>（v1.2.3）</p><p class="small muted">发布时间：2026-12-01 13:37:55（本地时间）。版本计划标签已更新为「已发布」，发布计划已锁定。</p>');
+    el('publish').textContent = '已发布'; el('publish').disabled = true;
+  } else {
+    const step = STEPS.find(item => item.key === plan.failed);
+    el('state').textContent = '发布失败';
+    el('result').insertAdjacentHTML('beforeend', `<p class="alert small" role="alert">✕ 发布失败：${TEXT.fail[plan.failed]}</p><p class="small muted">失败步骤：${step.label}。版本保持未发布。解决后点「重试」，只从失败的一步继续。</p>`);
+    el('publish').hidden = true; el('retry').hidden = false;
+  }
+}
+el('publish').onclick = () => el('confirm').showModal();
+el('cancel').onclick = () => el('confirm').close();
+el('go').onclick = () => {
+  el('confirm').close();
+  const scenario = el('scenario').value;
+  const states = Object.fromEntries(STEPS.map(step => [step.key, retryFrom && STEPS.findIndex(s => s.key === step.key) < STEPS.findIndex(s => s.key === retryFrom) ? 'done' : 'pending']));
+  if (retryFrom === 'npm') { el('state').textContent = '已发布 · npm 上传中…'; }
+  else { el('publish').textContent = '发布中…'; el('publish').disabled = true; }
+  render('live', states); el('running').showModal();
+  advance(states, scenario, retryFrom || 'main-test', () => { const from = retryFrom; retryFrom = null; finish(states, scenario, from === 'npm'); });
+};
+el('retry').onclick = () => {
+  // 重试：重新检查并再次确认，然后从失败的那一步继续（之前成功的不重做）
+  const failed = planFor(el('scenario').value).failed;
+  if (failed === 'test-fail' || failed === 'main-test') { el('state').textContent = '已解决测试问题，等待确认'; }
+  if (failed === 'push-main') el('state').textContent = '已配置 origin，等待确认';
+  if (failed === 'push-dev') el('state').textContent = '已拉取合并远端 dev，等待确认';
+  retryFrom = failed; el('retry').hidden = true;
+  if (failed === 'npm') { el('publish').hidden = false; el('state').textContent = '已解决 npm 上传问题，等待确认'; }
+  else { el('publish').hidden = false; el('publish').disabled = false; el('publish').textContent = '重试'; }
+  el('confirm').showModal();
+};
+// 查询版本：只查询、不上传。仓库确认没有该版本后才开放 npm 重试
+el('query').onclick = () => {
+  npmAbsentConfirmed = true; el('query').hidden = true; el('retry').hidden = false;
+  el('state').textContent = '已发布 · npm 待重试';
+  const alert = el('result').querySelector('[role="alert"]');
+  if (alert) alert.textContent = '✕ npm 上传未完成：仓库确认该版本尚未发布（E404 Not Found）：可修正后重试，只重发 npm';
+};
+el('scenario').onchange = reset;
+el('reset').onclick = reset;
+reset();
+</script>
+</html>
