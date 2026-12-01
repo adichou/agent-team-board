@@ -163,7 +163,8 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async funct
   // 摘要行统计口径统一（用户口径）：配置/测试用例变更按文件净状态 新增·修改·删除 计数
   await expect(changes, '配置行应为状态计数（gitignore+eslint+package.json 均修改）').toContainText('配置变更 · 新增 0 · 修改 3 · 删除 0');
   await expect(changes, '测试用例行应为状态计数（extra 新增 / demo、muted 修改 / gone 删除）').toContainText('测试用例变更 · 新增 1 · 修改 2 · 删除 1');
-  // 详情弹提示框：配置变更左右两栏——左栏按新增/修改/删除三组列文件统计（可点选），右栏显示
+  // 详情弹提示框：配置变更左右两栏——左栏按提交时间线列出该笔提交下的文件（BUG-20261201-005：
+  // 由「新增/修改/删除三组」改为「提交 → 目录 → 文件」，文件行带状态标记；可点选），右栏显示
   // 选中文件的行级增删（+新增/−移除），点击左栏文件即刷新右栏
   await changes.locator('[data-report-tips="0"]').click();
   const configTips = f.page.locator('.case-tips-overlay .case-tips');
@@ -180,13 +181,17 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async funct
   const tipsBox = await configTips.boundingBox();
   assert.ok(tipsBox.height > 450, `宽版弹层应加高（>450px），实际 ${tipsBox.height}`);
   assert.ok(Math.abs(leftBox.height - rightBox.height) < 4, `两栏应等高拉伸，实际 ${leftBox.height}/${rightBox.height}`);
-  await expect(configLeft, '配置弹层左栏新增组空态应显式呈现').toContainText('新增（0）');
-  await expect(configLeft, '配置弹层左栏修改组应含两配置文件与 package.json 依赖项').toContainText('修改（3）');
+  // BUG-20261201-005：三组计数改为按文件行状态标记核对——三个文件均为修改，没有新增/删除
+  await expect(configLeft.locator('[data-split-file][data-split-status="M"]'), '配置弹层左栏应有三个修改文件（两配置文件与 package.json 依赖项）').toHaveCount(3);
+  await expect(configLeft.locator('[data-split-file][data-split-status="A"]'), '配置弹层左栏不应有新增文件').toHaveCount(0);
+  await expect(configLeft.locator('[data-split-file][data-split-status="D"]'), '配置弹层左栏不应有删除文件').toHaveCount(0);
+  // BUG-20261201-005 开发交回修订：夹具有 feat 与「doc: 分析轮补充」两笔带单号提交，配置分类下第二笔没有文件，
+  // 按 EXPECT-03-5 没有文件的提交也要列出，所以是两笔（此前断言 1 与规格矛盾）。
+  await expect(configLeft.locator('[data-split-commit]'), '配置弹层左栏应列出两笔提交（无文件的一笔也列出）').toHaveCount(2);
   await expect(configLeft, '左栏应列 .gitignore 与行数').toContainText('.gitignore （+1 −0）');
   await expect(configLeft, '左栏应列 eslint.config.mjs 与行数').toContainText('eslint.config.mjs （+1 −1）');
   await expect(configLeft, '左栏应列 package.json 依赖项与彩色计数').toContainText('package.json');
   await expect(configLeft, '左栏应含彩色依赖计数').toContainText('新增 1');
-  await expect(configLeft, '配置弹层左栏删除组空态应显式呈现').toContainText('删除（0）');
   // 默认选中首文件（.gitignore 按路径序在前）：右栏显示其详情（git diff 配色行：+ 绿 / − 红）
   await expect(configLeft.locator('.case-tips-file').first(), '首文件应默认选中').toHaveClass(/active/);
   await expect(configRight, '右栏应默认显示首文件详情').toContainText('.gitignore');
@@ -200,8 +205,8 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async funct
   // git diff 计数配色：文件行 +N 绿 −M 红，组计数 新增绿/修改橙/删除红
   await expect(configLeft.locator('.case-tips-cadd').first(), '文件行 +N 应为绿色计数').toHaveText('+1');
   await expect(configLeft.locator('.case-tips-cdel').first(), '文件行 −M 应为红色计数').toHaveText('−0');
-  await expect(configLeft.locator('.case-tips-count.mid').first(), '修改组计数应为橙色').toHaveText('（3）');
-  await expect(configLeft.locator('.case-tips-count.warn').first(), '删除组计数应为红色').toHaveText('（0）');
+  // BUG-20261201-005：状态标记配色沿用组计数色板——修改橙（mid）
+  await expect(configLeft.locator('[data-split-file][data-split-status="M"] .case-tips-count.mid'), '三个修改文件行的状态标记应为橙色「修改」').toHaveText(['修改', '修改', '修改']);
   // 点选 package.json 依赖项：右栏切为依赖明细（绿色新增行带版本与区块）
   await configLeft.locator('button', { hasText: 'package.json' }).click();
   await expect(configRight.locator('.dv-line.add .dv-text'), 'package.json 项右栏应为绿色新增依赖行').toContainText('demo-lib@^1.0.0（dependencies）');
@@ -220,9 +225,11 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async funct
   const apiLeft = apiTips.locator('.case-tips-split-left');
   const apiRight = apiTips.locator('.case-tips-split-right');
   await expect(apiTips, '公开接口弹层应加宽为宽版两栏').toHaveClass(/case-tips-wide/);
-  await expect(apiLeft, '左栏新增组应列入口外新文件').toContainText('新增（1）');
-  await expect(apiLeft, '左栏修改组应列入口文件').toContainText('修改（1）');
-  await expect(apiLeft, '左栏删除组空态应显式呈现').toContainText('删除（0）');
+  // BUG-20261201-005：三组计数改为按文件行状态标记核对——入口外新文件为新增、入口文件为修改、没有删除
+  await expect(apiLeft.locator('[data-split-file][data-split-status="A"]'), '左栏新增文件应为入口外新文件').toHaveText(/extra\.mjs/);
+  await expect(apiLeft.locator('[data-split-file][data-split-status="M"]'), '左栏修改文件应为入口文件').toHaveText(/point\.mjs/);
+  await expect(apiLeft.locator('[data-split-file][data-split-status="D"]'), '左栏不应有删除文件').toHaveCount(0);
+  await expect(apiLeft.locator('[data-split-file][data-split-status="A"] .case-tips-count.ok'), '新增文件行的状态标记应为绿色「新增」').toHaveText('新增');
   await expect(apiLeft.locator('.case-tips-file').first(), '默认选中新增组首文件 extra.mjs').toHaveClass(/active/);
   await expect(apiRight, '右栏入口外新增接口为绿行').toContainText('extraFn');
   await expect(apiTips.locator('.case-tips-flag'), '入口外新增接口应高亮徽标').toHaveText(['⚠ 非外部接口定义']);
@@ -244,25 +251,25 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并切页签', async funct
   assert.doesNotMatch(await apiTips.textContent(), /i_pointHelper/, 'i_ 包内协作导出不入公开接口弹层');
   await apiTips.locator('.close').click();
   await expect(f.page.locator('.case-tips-overlay'), '关闭后弹层应移除').toHaveCount(0);
-  // 测试用例变更弹层：左右两栏（同配置弹层）——左栏按文件状态三组列测试文件（彩色双计数；
-  // 代码有变更的测试文件一律入统计，零计数行标注「标题无变化·实现有变更」），**新增组默认
-  // 折叠**（新写用例无需特意检视），修改/删除保持展开且默认选中修改组首项；右栏为选中文件的
-  // 全量代码变更点（行级 diff：+ 绿 / − 红）
+  // 测试用例变更弹层：左右两栏（同配置弹层）——BUG-20261201-005：左栏由「文件状态三组（新增组
+  // 默认折叠）」改为按提交时间线列出该笔提交下的测试文件（文件行带状态标记，彩色双计数；
+  // 代码有变更的测试文件一律入统计，零计数行标注「标题无变化·实现有变更」），默认选中首笔
+  // 提交的首个文件；右栏为选中文件的全量代码变更点（行级 diff：+ 绿 / − 红）
   await changes.locator('[data-report-tips="1"]').click();
   const testTips = f.page.locator('.case-tips-overlay .case-tips');
   const testLeft = testTips.locator('.case-tips-split-left');
   const testRight = testTips.locator('.case-tips-split-right');
   await expect(testTips, '用例弹层应加宽为宽版两栏').toHaveClass(/case-tips-wide/);
-  await expect(testLeft, '左栏新增组摘要应含新测试文件计数').toContainText('新增（1）');
-  await expect(testLeft.locator('details.case-tips-group'), '新增组应渲染为折叠组').toHaveCount(1);
-  await expect(testLeft.locator('details.case-tips-group'), '新增组应默认折叠（无需特意检视）').not.toHaveAttribute('open', '');
-  await expect(testLeft, '左栏修改组应含存量测试文件与无标题变化文件').toContainText('修改（2）');
-  await expect(testLeft, '左栏删除组应含删除测试文件').toContainText('删除（1）');
+  // 同配置弹层口径：测试分类下第二笔（doc）没有文件也照列，共两笔（EXPECT-03-5）。
+  await expect(testLeft.locator('[data-split-commit]'), '左栏应列出两笔提交（无文件的一笔也列出）').toHaveCount(2);
+  await expect(testLeft.locator('[data-split-file][data-split-status="A"]'), '左栏新增文件应为新测试文件').toHaveText(/extra\.test\.mjs/);
+  await expect(testLeft.locator('[data-split-file][data-split-status="M"]'), '左栏修改文件应为存量测试文件与无标题变化文件').toHaveText([/demo\.test\.mjs/, /muted-helper\.mjs/]);
+  await expect(testLeft.locator('[data-split-file][data-split-status="D"]'), '左栏删除文件应为删除的测试文件').toHaveText(/gone-helper\.mjs/);
+  await expect(testLeft.locator('[data-split-file][data-split-status="D"] .case-tips-count.warn'), '删除文件行的状态标记应为红色「删除」').toHaveText('删除');
   await expect(testLeft, '零计数行应标注实现有变更').toContainText('muted-helper.mjs');
   await expect(testLeft, '零计数标注文案应呈现').toContainText('标题无变化·实现有变更');
   await expect(testLeft.locator('button', { hasText: 'demo.test.mjs' }), '默认应选中修改组首项（检视重点）').toHaveClass(/active/);
   await expect(testRight, '右栏默认展示修改文件 diff').toContainText('test("新增的演示用例"');
-  await testLeft.locator('details.case-tips-group summary').click();
   await testLeft.locator('button', { hasText: 'extra.test.mjs' }).click();
   await expect(testRight, '展开新增组点选后右栏为其 diff').toContainText('test("额外的演示用例"');
   await testLeft.locator('button', { hasText: 'muted-helper.mjs' }).click();

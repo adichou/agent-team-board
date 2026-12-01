@@ -16,7 +16,8 @@ const f_HELPER = 'scripts/tests/fixture-data.mjs';
 const f_CONFIG = 'review.config.mjs';
 const f_ADDED = 'scripts/tests/added.test.mjs';
 const f_REMOVED = 'scripts/tests/removed.test.mjs';
-const f_CODE_TITLE = '代码变更（相对 AI 开发开始）';
+// BUG-20261201-005（人工确认）：测试行右栏切到逐笔后保留两个分框，第二个分框改为「相对上一笔」
+const f_CODE_TITLE = '代码变更（相对上一笔）';
 
 const f_IMPORTS = 'import { test } from "node:test";\nimport assert from "node:assert/strict";\n';
 const f_KEPT = 'test("保持的用例", function kept() { assert.equal(1, 1); });';
@@ -113,14 +114,17 @@ async function f_review(t, { longDiff = false } = {}) {
 }
 
 // 私有：从用户可见的报告条目打开弹层；按需用文件名选中右侧详情。
+// BUG-20261201-005：左栏改为「提交 → 目录 → 文件」，不再有「新增组默认折叠」——先逐笔展开
+// 收起的提交，再按文件名点选（目录默认展开）。
 async function f_details(f, category, file) {
   await f.page.locator('#docView .report-row').filter({ hasText: category })
     .locator('[data-report-tips]').click();
   const dialog = f.page.getByRole('dialog');
   const left = dialog.locator('.case-tips-split-left');
   const button = left.getByRole('button', { name: new RegExp(file.replaceAll('.', '\\.')) });
-  if (!await button.isVisible()) {
-    await left.locator('details.case-tips-group summary').click();
+  await left.locator('[data-split-commit]').first().waitFor();
+  for (const toggle of await left.locator('[data-split-commit-toggle][aria-expanded="false"]').all()) {
+    await toggle.click();
   }
   await button.click();
   return dialog.locator('.case-tips-split-right');
@@ -186,7 +190,8 @@ test('SC-01 用例明细分框并提示用例外代码变化', async function te
   await expect(cases.getByText('用例外代码有变更', { exact: true }), '用例同步变化时仍应提示辅助代码变更').toBeVisible();
 
   // 预期 2：源码仅出现在差异区，且静态提示来自真实生成的报告内容。
-  await expect(code, '右栏应独立呈现按基线比较的代码框').toContainText('const early = 11;');
+  // BUG-20261201-005：夹具只有一笔提交，相对上一笔与相对开发开始的差异相同，差异行断言不变。
+  await expect(code, '右栏应独立呈现这一笔相对上一笔的代码框').toContainText('const early = 11;');
   await expect(cases, '用例明细框不能混入代码正文').not.toContainText('const early = 11;');
   assert.match(f.report, /用例外代码有变更/, '代码检视的文本产物应同步记录用例外代码变化');
 });
@@ -242,7 +247,7 @@ test('SC-04 复制结果保留区域标题提示和差异顺序', async function
   await expect.poll(() => i_clipboard(f), { message: '复制异步完成后，应取得所选测试文件的文本' }).toContain(f_MIXED);
   assert.match(
     await i_clipboard(f),
-    /用例明细[\s\S]*新增：新增的用例[\s\S]*用例外代码有变更[\s\S]*代码变更（相对 AI 开发开始）[\s\S]*[−-] const early = 10;\n\+ const early = 11;[\s\S]*[−-] const late = 20;\n\+ const late = 21;/,
+    new RegExp(`用例明细[\\s\\S]*新增：新增的用例[\\s\\S]*用例外代码有变更[\\s\\S]*${f_CODE_TITLE}[\\s\\S]*[−-] const early = 10;\\n\\+ const early = 11;[\\s\\S]*[−-] const late = 20;\\n\\+ const late = 21;`),
     '复制结果应依次含用例明细、混合提示和从旧到新的代码差异',
   );
   assert.equal(f.environment.fs.readTextFile(f.reportPath), f.report, '复制只读，应保留同一份报告文字与数据');
