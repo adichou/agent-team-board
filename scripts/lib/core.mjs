@@ -1264,8 +1264,10 @@ export function i_getItemDetail(dataDir, id) {
   const { dir } = i_resolveItemDir(dataDir, id);
   const st = i_readStatus(dir);
   const detail = { ...st, docs: i_orderedDocs(dir) };
-  // REQ-20261125-005：详情带工作区视图（路径/分支/状态/原因/书签/有效性）；没有记录为 null
-  detail.worktree = i_worktreeView(dataDir, id);
+  // REQ-20261125-005：详情带工作区视图（路径/分支/状态/原因/书签/有效性）；没有记录为 null。
+  // BUG-20261130-003：详情首屏不得内联同步 Git（收口待复验的检出核对曾把详情与无关请求一并拖住）——
+  // 跳过核对，targetTipPending 标记待前端异步补齐（GET /api/item/<编号>/worktree）。
+  detail.worktree = i_worktreeView(dataDir, id, { reverify: false });
   if (detail.worktree?.valid) {
     const worktreeDir = i_worktreeItemDirOf(i_projectRootOfBoard(dataDir), detail.worktree.path, dir);
     detail.worktree.docs = fs.existsSync(worktreeDir) ? i_orderedDocs(worktreeDir) : [];

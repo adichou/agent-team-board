@@ -1015,6 +1015,11 @@ function f_createItemInteractionActions(components) {
       if (state.drawer.id === id) await refreshDrawer();
     } catch (e) { toast(e.message, true); }
   }
+  // BUG-20261130-003：详情首屏不内联核对 dev 提交——工作区复验视图（含同步 Git 核对）经本动作
+  // 在抽屉打开后异步补齐；Git 失败向上抛错，由调用方降级为复验信息区提示，不影响详情其余部分。
+  async function fetchWorktreeView(id) {
+    return i_fetchApi(`/api/item/${encodeURIComponent(id)}/worktree`, {}, state.project);
+  }
   async function refreshDrawer() {
     const drawer = state.drawer, project = state.project;
     if (!drawer.id) return;
@@ -1108,7 +1113,7 @@ function f_createItemInteractionActions(components) {
     showUiDemoFailed(res.body && typeof res.body.error === 'string' ? res.body.error : `${res.status} ${res.statusText}`);
   }
 
-  return { loadEditContent, refreshDrawer, retryWorkspaceCleanup, loadDoc, loadUiDemoFrame, submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction };
+  return { loadEditContent, refreshDrawer, retryWorkspaceCleanup, fetchWorktreeView, loadDoc, loadUiDemoFrame, submitEditPanel, editItem, deleteItem, attemptTransition, undoActionTo, undoActionFor, drawerAction };
 }
 
 // 完善徽标的三态与存量缺字段回退口径。

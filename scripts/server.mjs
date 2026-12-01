@@ -4587,6 +4587,14 @@ async function f_handleApi(req, res, u, pathname) {
   }
 
   const itemMatch = pathname.match(/^\/api\/item\/([^/]+)$/);
+  // BUG-20261130-003：工作区复验视图（含目标检出核对，属同步 Git）独立成只读端点——
+  // 详情首屏不再内联核对（reverify:false），前端打开抽屉后经本端点异步补齐 targetTip。
+  const worktreeMatch = pathname.match(/^\/api\/item\/([^/]+)\/worktree$/);
+  if (worktreeMatch && req.method === 'GET') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const id = decodeURIComponent(worktreeMatch[1]);
+    return f_sendJson(res, 200, i_worktreeView(dataDir, id));
+  }
   // REQ-20260908-003：删除待接受条目（仅 submitted；目录整体移除。跨站防护已在 /api/* 入口统一生效）
   // REQ-20260923-004：删除即留痕——CLI 与网页端同口径同步提交被删目录的删除差异
   //（只 commit 不 push），gitCommit 反馈随响应下发（toast 体现提交结果）。

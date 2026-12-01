@@ -29,6 +29,9 @@ const EN = {
   "在当前 dev 上重新复验": "Re-verify on current dev",
   "开始复验": "Start verification",
   "dev 未检出，无法确定要验证的提交": "dev is not checked out, so the commit to verify is unknown",
+  // BUG-20261130-003：复验信息异步核对的进行中提示与失败降级提示
+  "正在核对 dev 提交…": "Checking the dev commit…",
+  "Git 查询失败，复验信息暂不可用": "Git query failed; verification info is temporarily unavailable",
   "已在当前 dev 上重新复验通过": "Re-verified on current dev",
   "将在该版本上重新运行 lint 和本单登记用例。复验期间 dev 再次前进时，本次结果作废。": "Lint and the registered cases of this item will run again on this commit. If dev moves forward again during the run, the result is void.",
   "工作区和临时分支已清理": "Workspace and temporary branches removed",

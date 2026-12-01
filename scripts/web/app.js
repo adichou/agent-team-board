@@ -175,10 +175,15 @@ function f_wtNoticeHtml(it) {
     const title = it.worktree.verificationPending ? '已合回，收口待处理' : '已合回，清理待处理';
     const retry = it.worktree.verificationPending ? '重试收口' : '重试清理';
     const w = it.worktree;
-    const reverify = w.verificationPending && w.mergedTip && (w.targetTip ? w.targetTip !== w.mergedTip : true)
-      ? `<button type="button" class="btn small primary" data-wt-reverify${w.targetTip ? '' : ' disabled title="dev 未检出，无法确定要验证的提交"'}>在当前 dev 上重新复验</button>`
+    // BUG-20261130-003：targetTip 改为抽屉打开后异步核对——进行中按钮先以等待态同步渲染
+    //（点击会等待核对完成再弹确认框），失败只影响复验信息区，详情与其余区块照常可用。
+    const tipNote = w.targetTipPending
+      ? '<span class="muted" data-wt-tip-loading>正在核对 dev 提交…</span>'
+      : (w.targetTipFailed ? '<span class="muted" data-wt-tip-failed>Git 查询失败，复验信息暂不可用</span>' : '');
+    const reverify = w.verificationPending && w.mergedTip && !w.targetTipFailed && (w.targetTip ? w.targetTip !== w.mergedTip : true)
+      ? `<button type="button" class="btn small primary" data-wt-reverify${w.targetTip ? '' : ` disabled title="${w.targetTipPending ? '正在核对 dev 提交…' : 'dev 未检出，无法确定要验证的提交'}"`}>在当前 dev 上重新复验</button>`
       : '';
-    return `<div class="notice warn wt-notice"><span>${title}</span> <button type="button" class="btn small" data-wt-cleanup>${retry}</button>${reverify}<div>${f_esc(it.worktree.reason || '')}</div></div>`;
+    return `<div class="notice warn wt-notice"><span>${title}</span> <button type="button" class="btn small" data-wt-cleanup>${retry}</button>${reverify}${tipNote}<div>${f_esc(it.worktree.reason || '')}</div></div>`;
   }
   const notice = f_wtDrawerState.notice;
   if (!notice || f_wtDrawerState.id !== it.id) return '';
@@ -210,6 +215,37 @@ function f_wtCopyButtonHtml(where) {
   return `<button type="button" class="icon-btn wt-copy" ${marker} aria-label="复制完整路径" title="复制完整路径"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M2 11V2h9"/></svg></button>`;
 }
 
+// BUG-20261130-003：工作区复验信息的异步补齐（详情首屏不再内联核对）。每条目在途去重；
+// 成功后把完整视图并入当前抽屉条目并重渲染（按钮按真实 targetTip 启停），失败降级为
+// 复验信息区提示（targetTipFailed），不阻塞详情与其余请求。
+const f_wtTipLoads = new Map();
+function f_loadWtTargetTip(it) {
+  const id = it.id;
+  let load = f_wtTipLoads.get(id);
+  if (!load) {
+    load = f_applicationActions().items.fetchWorktreeView(id)
+      .then((view) => {
+        if (state.drawer.item?.id === id && state.drawer.item.worktree) {
+          Object.assign(state.drawer.item.worktree, view, { targetTipPending: false });
+          delete state.drawer.item.worktree.targetTipFailed;
+          f_renderDrawer();
+          f_activateDrawerTab(state.drawer.tab);
+        }
+      })
+      .catch(() => {
+        if (state.drawer.item?.id === id && state.drawer.item.worktree) {
+          state.drawer.item.worktree.targetTipFailed = true;
+          delete state.drawer.item.worktree.targetTipPending;
+          f_renderDrawer();
+          f_activateDrawerTab(state.drawer.tab);
+        }
+      })
+      .finally(() => f_wtTipLoads.delete(id));
+    f_wtTipLoads.set(id, load);
+  }
+  return load;
+}
+
 // 切换 / 复制 / 重试的事件绑定（renderDrawer 装配后调用）。
 function f_bindWorktreeWidgets(drawer, it) {
   drawer.querySelector('[data-wt-cleanup]')?.addEventListener('click', async event => {
@@ -218,10 +254,20 @@ function f_bindWorktreeWidgets(drawer, it) {
     try { await f_applicationActions().items.retryWorkspaceCleanup(it.id); }
     finally { button.disabled = false; }
   });
+  // BUG-20261130-003：详情首屏不再内联核对 dev 提交——抽屉装配后异步补齐复验信息（每条目在途
+  // 去重），完成或失败都只更新提示条区域；点击「重新复验」时会先等待在途核对再弹确认框。
+  if (it.worktree?.targetTipPending) f_loadWtTargetTip(it);
   // BUG-20261129-008：「在当前 dev 上重新复验」先弹确认框列出原合回提交与本次要验证的提交，确认后才发请求。
   drawer.querySelector('[data-wt-reverify]')?.addEventListener('click', async event => {
     const button = event.currentTarget;
+    // BUG-20261130-003：核对可能在途（按钮为等待态）——先等它完成再弹确认框，避免用空提交信息确认。
+    if (it.worktree?.targetTipPending) {
+      button.disabled = true;
+      try { await f_loadWtTargetTip(it); } finally { button.disabled = false; }
+    }
     const w = it.worktree || {};
+    if (w.targetTipFailed) { f_toast('Git 查询失败，复验信息暂不可用', true); return; }
+    if (w.targetTipPending) return; // 核对仍未完成（异常兜底）：不弹空信息的确认框
     const ok = await f_uiConfirm({
       title: '在当前 dev 上重新复验',
       lines: [

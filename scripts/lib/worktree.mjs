@@ -123,9 +123,14 @@ function f_isValidWorktreeDir(projectRoot, wt) {
 
 // 内部：包内协作（供 core / atb / server 读取）——条目详情 / 界面用的工作区视图。没有记录时为 null；
 // 目录被合回删除、损坏或残留时 valid=false（界面据此提示「工作区目录无效」）。
-export function i_worktreeView(dataDir, itemId) {
+export function i_worktreeView(dataDir, itemId, { reverify = true } = {}) {
   const rec = i_readWorktree(dataDir, itemId);
   if (!rec) return null;
+  // BUG-20261130-003：收口待复验的目标检出核对（branch/worktree list/rev-parse）是同步 Git，
+  // 曾经内联在条目详情读取里，Git 慢时详情与无关请求一并被拖住。reverify:false 供详情首屏使用：
+  // 跳过核对、以 targetTipPending 标记待异步补齐（mergedTip 只是记录字段读取，仍然随视图下发）；
+  // 默认保持原有同步核对口径，供 CLI show、收口重试等需要即时提交信息的场景使用。
+  const pendingVerification = Boolean(rec.cleanup?.verification);
   return {
     path: rec.path,
     branch: rec.branch || null,
@@ -133,8 +138,11 @@ export function i_worktreeView(dataDir, itemId) {
     baseCommit: rec.baseCommit || null,
     state: rec.state || 'active',
     reason: rec.reason || null,
-    ...(rec.cleanup?.verification ? { verificationPending: true } : {}),
-    ...(rec.cleanup?.verification ? f_reverifyView(dataDir, rec) : {}),
+    ...(pendingVerification ? { verificationPending: true } : {}),
+    ...(pendingVerification && !reverify
+      ? { targetTipPending: true, mergedTip: rec.cleanup.mergedTip || null }
+      : {}),
+    ...(pendingVerification && reverify ? f_reverifyView(dataDir, rec) : {}),
     bookmark: rec.bookmark || null,
     syncConflicts: Array.isArray(rec.syncConflicts) ? rec.syncConflicts : [],
     syncConflict: rec.syncConflict || null,
