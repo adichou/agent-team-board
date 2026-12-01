@@ -26,6 +26,8 @@ import { i_REFINE_PARALLEL_LIMIT, i_abortRefineBatch, i_autoPlanResultText, i_ch
 import { i_normalizePromptForDisplay } from './lib/task-settings.mjs';
 // REQ-20261125-004 用例登记检查：report 拦截 / --dry-run 只读试运行（判定与批量回执共用）
 import { i_checkCaseRegistration } from './lib/case-registration.mjs';
+// REQ-20261201-003 规格映射核对：report（含 --dry-run）在登记检查之后核对 README 规格与用例文档的逐项对应
+import { i_checkReportSpecMapping } from './lib/report-spec-mapping.mjs';
 // REQ-20261125-001 已确认用例保护：report 与批量成功回执拦截已确认用例的修改 / 删除（判定共用）
 import { i_checkConfirmedCases } from './lib/case-protection.mjs';
 import { i_CANDIDATE_KIND_LABEL, i_GROWTH_TYPE_LABEL, i_readAgentRun, i_readGrowth, i_saveAgentRunReceipt } from './lib/growth-store.mjs';
@@ -68,6 +70,14 @@ const jsonOut = args.includes('--json');
 function f_die(msg) {
   console.error(`✗ ${msg}`);
   liteProcess.exit(1);
+}
+
+// REQ-20261201-003：规格映射核对的反馈写法（沿用命令行既有口径）——通过用 ✓、未核对用 ⚠ / =，
+// 都缩进排在用例登记检查结果之后；不通过由调用方经 f_die 以 ✗ 开头逐条列出。
+function f_printSpecMapping(mapping) {
+  if (mapping.kind === 'blocked') return;
+  const mark = mapping.kind === 'pass' ? '✓' : mapping.kind === 'skipped' ? '⚠' : '=';
+  console.log(`  ${mark} ${mapping.lines[0]}`);
 }
 
 const USAGE = `atb —— 智能体团队看板 CLI
@@ -557,6 +567,17 @@ async function f_main() {
       // 条目处于任何状态都可执行，用于排查已经开发完的存量条目。
       for (const line of registration.lines) console.log(line);
       process.exitCode = registration.kind === 'blocked' ? 1 : 0;
+      // REQ-20261201-003 SPEC-06：登记检查没拦下时，试运行同样列出规格映射问题——按工作区当前文档
+      // 核对（不提交），原因行与随后正式上报列出的相同；登记检查先不通过时不进入映射核对。
+      if (registration.kind !== 'blocked') {
+        const mapping = await i_checkReportSpecMapping({ dataDir, itemId: pos[0], dryRun: true });
+        if (mapping.kind === 'blocked') {
+          console.log(`✗ ${mapping.lines.join('\n')}`);
+          process.exitCode = 1;
+        } else {
+          f_printSpecMapping(mapping);
+        }
+      }
       if (jsonOut) console.log(JSON.stringify({ itemId: pos[0], dryRun: true, kind: registration.kind, lines: registration.lines }, null, 2));
       return;
     }
@@ -566,6 +587,11 @@ async function f_main() {
     if (registration.kind === 'blocked') f_die(registration.lines.join('\n'));
     if (registration.kind === 'unverified') console.log(registration.lines[0]);
     else if (registration.kind === 'pass') console.log(`✓ ${registration.lines[0]}`);
+    // REQ-20261201-003 SPEC-01～03：用例登记检查之后核对规格映射（带工作区的条目先把本轮条目文档提交
+    // 到条目分支，再从该提交核对）。不通过在此拦下——写报告、改状态之前，不触发收口提交。
+    const specMapping = await i_checkReportSpecMapping({ dataDir, itemId: pos[0] });
+    f_printSpecMapping(specMapping);
+    if (specMapping.kind === 'blocked') f_die(specMapping.lines.join('\n'));
     const st = i_report(dataDir, pos[0], {
       framework: opts.framework || '',
       summary: opts.summary || '',
@@ -2230,7 +2256,7 @@ async function f_runCmd(rest) {
     let safe = null;
     if (opts['safe-to-continue']) safe = true;
     if (opts['no-safe-to-continue']) safe = false;
-    const { receipt } = i_finishRun(dataDir, runId, {
+    const { receipt } = await i_finishRun(dataDir, runId, {
       result: opts.result,
       reportRef: opts['report-ref'] || null,
       reason: opts.reason || '',

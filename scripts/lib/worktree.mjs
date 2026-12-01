@@ -516,9 +516,8 @@ function f_owningItemIdOf(p) {
   return m[1];
 }
 
-// 汇总工作区相对 dev 的全部改动路径：未提交改动（porcelain）+ 工作分支上的草稿提交
-//（dev..HEAD 里非合并提交的路径）。书签停放过的现场以草稿提交形态存在，必须计入。
-function f_changedPathsOf(wtPath, target) {
+// 私有：工作区当前未提交改动的路径（porcelain，含未跟踪）。
+function f_porcelainPathsOf(wtPath) {
   const paths = new Set();
   const st = f_gitOk(wtPath, ['status', '--porcelain', '-uall'], '读取工作区改动');
   for (const line of String(st || '').split('\n')) {
@@ -528,7 +527,15 @@ function f_changedPathsOf(wtPath, target) {
     if (p.includes(' -> ')) p = p.split(' -> ').pop().trim();
     if (p) paths.add(p);
   }
-  const log = f_gitRaw(wtPath, ['log', '--format=%H', '--name-only', `${target}..HEAD`]);
+  return paths;
+}
+
+// 汇总工作区相对 dev 的全部改动路径：未提交改动（porcelain）+ 工作分支上的草稿提交
+//（base..HEAD 里非合并提交的路径）。书签停放过的现场以草稿提交形态存在，必须计入。
+// base 缺省为目标分支提交。
+function f_changedPathsOf(wtPath, target, base = target) {
+  const paths = f_porcelainPathsOf(wtPath);
+  const log = f_gitRaw(wtPath, ['log', '--format=%H', '--name-only', `${base}..HEAD`]);
   if (log.status === 0) {
     for (const line of String(log.stdout || '').split('\n')) {
       const t = line.trim();
@@ -536,6 +543,38 @@ function f_changedPathsOf(wtPath, target) {
     }
   }
   return [...paths];
+}
+
+// 私有：分支上从 dev 最新提交起、排在最前面的连续「系统条目文档提交」（REQ-20261201-003）。
+// 上报前的规格映射核对会把本轮条目文档先提交到条目分支，主题固定为「doc: 标题 单号」、路径
+// 全在条目目录内——这本身就是合规的 doc 组提交。只有当分支上其余提交（现场保存等）也全都
+// 只动条目目录、没有任何源码或测试改动时，这些提交才原样保留，其后的提交软重置后重提：
+// 内容与 dev 上原版本相同的文档（例如被拦下后又改回原样）只有这样才能以 doc 提交的形式留在
+// 来源分支历史里。分支上一旦有源码 / 测试改动，照旧把全部提交软重置后按 doc / test / 业务
+// 各重提一组（REQ-20261125-005 的标准分组不变）。返回按时间升序；不满足时为空表。
+function f_keptItemDocCommits(wtPath, target, itemRel, subject) {
+  const log = f_gitRaw(wtPath, ['log', '--format=%H%x00%P%x00%s', '--name-only', `${target}..HEAD`]);
+  if (log.status !== 0) return [];
+  const commits = []; // 解析期间 [0] 是当前（最新）提交；解析完按时间升序
+  for (const line of String(log.stdout || '').split('\n')) {
+    if (!line.includes('\0')) {
+      const t = line.trim();
+      if (t && commits.length) commits[0].paths.push(t);
+      continue;
+    }
+    const [hash, parents, text] = line.split('\0');
+    commits.unshift({ hash, parents: parents.trim().split(/\s+/).filter(Boolean), subject: text, paths: [] });
+  }
+  if (!commits.length) return [];
+  // 分支上有合并提交或任何条目目录之外的改动：走标准软重置重提。
+  if (commits.some((commit) => commit.parents.length > 1 || !commit.paths.length
+    || !commit.paths.every((p) => p.startsWith(`${itemRel}/`)))) return [];
+  const kept = [];
+  for (const commit of commits) {
+    if (commit.subject !== subject) break;
+    kept.push(commit);
+  }
+  return kept;
 }
 
 // 分组（与收口规范一致）：根第一层发布文档带回看板目录不提交；看板数据路径（含本单条目
@@ -1050,7 +1089,11 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
       if (attempt === 2) return f_fail(`目标分支 ${target} 持续前进，未使用旧验证结果合回；请重试`);
     }
     if (verification) i_writeCloseoutReport(itemDir, verification);
-    const changed = f_changedPathsOf(rec.path, targetTip);
+    // REQ-20261201-003：分支最前面从 dev 起连续的系统条目文档提交（上报前规格映射核对所留）原样
+    // 保留——它们本身就是合规的 doc 组提交；只整理其后的草稿 / 现场保存提交与未提交改动。
+    const keptDocCommits = f_keptItemDocCommits(rec.path, targetTip, itemRel, `doc: ${title} ${itemId}`);
+    const regroupBase = keptDocCommits.length ? keptDocCommits.at(-1).hash : targetTip;
+    const changed = f_changedPathsOf(rec.path, targetTip, regroupBase);
     const groups = f_groupChangedPaths(root, itemId, changed);
     const checks = new Map();
     if (checkout) checks.set(checkout, [...groups.doc, ...groups.test, ...groups.biz]);
@@ -1064,9 +1107,9 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
         return f_fail(`合回失败：看板目录或目标分支检出目录里有会冲突的未提交改动（${conflicts.slice(0, 5).join('、')}）；请核对后重试`, null, conflicts);
       }
     }
-    // 整理提交：工作分支软重置到 dev 最新提交，再按 doc / test / 业务重新分组提交
-    //（dev 历史保持线性；草稿与停放提交不进 dev）。提交全部成功后才允许快进。
-    f_gitOk(rec.path, ['reset', '--soft', targetTip], '工作分支软重置到已核验的目标提交');
+    // 整理提交：工作分支软重置到 dev 最新提交（前面有保留的系统文档提交时重置到其最后一笔），再按
+    // doc / test / 业务重新分组提交（dev 历史保持线性；草稿与停放提交不进 dev）。提交全部成功后才允许快进。
+    f_gitOk(rec.path, ['reset', '--soft', regroupBase], '工作分支软重置到已核验的目标提交');
     f_gitRaw(rec.path, ['reset']); // 对齐暂存区到 dev（草稿差异改为未提交形态，供下方提交读取）
     const bizType = itemId.startsWith('REQ') ? 'feat' : 'fix';
     const plan = [

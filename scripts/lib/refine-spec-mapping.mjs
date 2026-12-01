@@ -87,11 +87,13 @@ function f_caseSpecEntries(text) {
 }
 
 // 内部：包内协作——refine done 上报的规格映射核验（REQ-20261201-001 SPEC-03）。readme 与
-// cases 分别是提交版本里 README.md 与用例文档的原文。返回 { ok, problems }：ok = 是否全部
-// 一致；problems 是逐条人话原因（含不一致的规格编号），由调用方并入退回信息。
+// cases 分别是提交版本里 README.md 与用例文档的原文。返回 { ok, problems, itemCount }：
+// ok = 是否全部一致；problems 是逐条人话原因（含不一致的规格编号），由调用方并入退回信息；
+// itemCount = README 带编号规格的项数（0 表示无编号规格、没有映射要求），供调用方写
+// 「N 项规格均有对应用例」这类反馈（REQ-20261201-003 开发上报复用）。
 export function i_verifySpecMapping({ readme, cases } = {}) {
   const items = f_readmeSpecItems(readme);
-  if (!items.length) return { ok: true, problems: [] }; // README 没有编号规格清单：没有映射要求
+  if (!items.length) return { ok: true, problems: [], itemCount: 0 }; // README 没有编号规格清单：没有映射要求
   const problems = [];
   const f_duplicateIds = (rows) => {
     const seen = new Map();
@@ -118,5 +120,5 @@ export function i_verifySpecMapping({ readme, cases } = {}) {
   const extra = entries.filter((entry) => !items.some((item) => item.id === entry.id))
     .filter((entry, index, all) => all.findIndex((first) => first.id === entry.id) === index);
   for (const entry of extra) problems.push(`用例文档的规格编号 ${entry.id} 不在 README 规格清单中`);
-  return { ok: problems.length === 0, problems };
+  return { ok: problems.length === 0, problems, itemCount: items.length };
 }

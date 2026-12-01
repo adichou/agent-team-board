@@ -26,6 +26,8 @@ import { i_applyLitenviPrompt } from './litenvi-policy.mjs';
 import { i_autoCommitForRun, i_workingTreeSnapshot } from './git-flow.mjs';
 // REQ-20261125-004 用例登记检查：reported 回执在自动提交前再查一次（与 atb report 同一判定）
 import { i_checkCaseRegistration } from './case-registration.mjs';
+// REQ-20261201-003 规格映射核对：reported 回执在自动提交前再核对 README 规格与用例文档（与 atb report 同一判定）
+import { i_checkReportSpecMapping } from './report-spec-mapping.mjs';
 // REQ-20261125-001 已确认用例保护：reported 回执在自动提交前核对认领基线（与 atb report 同一判定）
 import { i_checkConfirmedCases } from './case-protection.mjs';
 import { i_commitIncompleteReason, i_declareCommitConfirm, i_resolveConfirmAfterMerge } from './confirm-store.mjs';
@@ -1059,7 +1061,9 @@ function f_blockedReasonDocContradiction(dataDir, run, reason) {
   return null;
 }
 
-export function i_finishRun(dataDir, runId, { result, reason = '', reportRef = null, safeToContinue = null } = {}) {
+// 内部：包内协作——运行回执收尾（reported / blocked / failed）。异步：reported 回执在自动提交前
+// 把本轮条目文档提交到条目分支再核对规格映射（REQ-20261201-003），调用方须 await。
+export async function i_finishRun(dataDir, runId, { result, reason = '', reportRef = null, safeToContinue = null } = {}) {
   const run = f_getRun(dataDir, runId);
   if (f_FINAL_RUN_PHASES.has(run.phase)) {
     const same =
@@ -1141,6 +1145,15 @@ export function i_finishRun(dataDir, runId, { result, reason = '', reportRef = n
     if (registration.kind === 'blocked') {
       throw new i_AtbError(`用例登记检查未通过，已拦下回执（运行不记 reported、不自动提交）：\n${registration.lines.join('\n')}\n请在条目用例文档补登记后，用原来的运行重新交回执。`);
     }
+    // REQ-20261201-003 SPEC-01/SPEC-03-4/SPEC-04-2：回执在自动提交之前再核对一次规格映射——防住
+    // 「上报之后、交回执之前又改坏了规格与用例的对应」的情况。与 atb report 同一判定：带工作区的
+    // 条目先把本轮条目文档提交到条目分支再从该提交核对。拦下时运行不记 reported、不自动提交，
+    // 已写入的测试报告原样保留；补齐后用同一运行重新交回执。
+    const specMapping = await i_checkReportSpecMapping({ dataDir, itemId: run.itemId });
+    if (specMapping.kind === 'blocked') {
+      throw new i_AtbError(`${specMapping.lines.join('\n')}\n已拦下回执（运行不记 reported、不自动提交）：补齐后用原来的运行重新交回执。`);
+    }
+    receipt.specMapping = { checked: specMapping.kind === 'pass', itemCount: specMapping.itemCount, note: specMapping.lines[0] };
   }
 
   // REQ-20260911-009 到待测试自动 commit：回执核验通过即把本单改动按现行分组规范提交
