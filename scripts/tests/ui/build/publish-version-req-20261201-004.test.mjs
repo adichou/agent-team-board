@@ -11,6 +11,7 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 
 import { i_openBuild, i_VERSION, i_versionFile } from '../../lib/lite-build-util.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_createPublishRemote, i_installPublishRemote } from '../../lib/publish-remote.mjs';
 
 const f_registry = 'https://registry.example.test/';
 const f_runsRoot = `${i_BOARD_ROOT}/runtime/builds/publish-runs`;
@@ -32,6 +33,9 @@ async function f_openPublish(t, { release = '1.2.3', pkgVersion = '1.2.2', lock 
     fs.writeFileSync(f_pkgFile, pkgText ?? f_manifest(pkgVersion, registry));
     if (lock) fs.writeFileSync(f_lockFile, f_lock(pkgVersion));
   }, async setup(env) {
+    // REQ-20261201-010：发布改为先推送 main、dev（内存 Git 无传输能力，用「git 命令」边界上的极简
+    // 远端代替本地裸仓库，见 scripts/tests/lib/publish-remote.mjs）；只加环境夹具，断言不变
+    t.after(i_installPublishRemote(i_createPublishRemote()));
     assert.equal(env.git.i_run(['init', '-b', 'main']).status, 0, '发布夹具应初始化实际 main 分支');
     assert.equal(env.git.i_run(['add', '--', ...f_names]).status, 0, '发布文档应实际暂存');
     assert.equal(env.git.i_run(['commit', '-m', 'feat: 发布条目 REQ-20261008-001']).status, 0, '发布文档应实际提交');

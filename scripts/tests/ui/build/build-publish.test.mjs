@@ -11,6 +11,7 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 
 import { i_openBuild, i_VERSION, i_versionFile } from '../../lib/lite-build-util.mjs';
 import { i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
+import { i_createPublishRemote, i_installPublishRemote } from '../../lib/publish-remote.mjs';
 
 const f_names = ['README.md', 'CHANGELOG.md', 'FEATURES.md', 'AGENTS.md', 'README_en.md', 'CHANGELOG_en.md', 'FEATURES_en.md', 'AGENTS_en.md', 'LICENSE.md'];
 const f_files = Object.fromEntries(f_names.map(name => [name, createHash('sha256').update(`# ${name}\n`).digest('hex')]));
@@ -19,6 +20,7 @@ const f_version = { ...i_VERSION, version: '1.2.3', name: '发布版', status: '
 
 async function f_openPublish(t, options = {}) {
   // 输入：九份发布文档落盘 + 对应条目提交与 dev 分支（审查记录与文档哈希在版本对象内）
+  let remote;
   const f = await i_openBuild(t, { git: false, versions: [{ ...f_version, ...options.version }], faults: options.faults || [], seed(fs) {
     for (const name of f_names) fs.writeFileSync(`${i_PROJECT_ROOT}/${name}`, `# ${name}\n`);
     if (options.version?.release) {
@@ -27,6 +29,10 @@ async function f_openPublish(t, options = {}) {
       fs.writeFileSync(`${i_BOARD_ROOT}/runtime/builds/publish-runs/${id}/run.json`, JSON.stringify({ id, bldId: i_VERSION.id, status: 'succeeded', version: '1.2.3' }));
     }
   }, async setup(env) {
+    // REQ-20261201-010：发布改为先推送 main、dev，夹具配上可推送的测试远端（内存 Git 没有传输能力，
+    // 用「git 命令」边界上的极简远端代替本地裸仓库，见 scripts/tests/lib/publish-remote.mjs）
+    remote = i_createPublishRemote();
+    t.after(i_installPublishRemote(remote));
     assert.equal(env.git.i_run(['init', '-b', 'main']).status, 0, '发布夹具应初始化实际 main 分支');
     assert.equal(env.git.i_run(['add', '--', ...f_names]).status, 0, '发布文档应实际暂存');
     assert.equal(env.git.i_run(['commit', '-m', 'feat: 发布条目 REQ-20261008-001']).status, 0, '发布文档应实际提交');
@@ -41,6 +47,7 @@ async function f_openPublish(t, options = {}) {
   await f.page.locator(`[data-ver-id="${i_VERSION.id}"]`).click();
   await f.page.locator('[data-step="release"]').click();
   await expect(f.page.locator('[data-rel-publish]'), "检查当前操作结果：f.page.locator('[data-rel-publish]')").toBeVisible();
+  f.remote = remote;
   return f;
 }
 
@@ -70,6 +77,9 @@ test('SC-BUILD-PUBLISH-01 检查与明确确认分离', async function test_SC_B
   // 预期 4b：发布时间取确认时点——releasedAt 与 release.confirmedAt 同刻落账
   const published = JSON.parse(f.environment.fs.readTextFile(i_versionFile(i_VERSION.id)));
   assert.equal(published.releasedAt, published.release.confirmedAt, 'releasedAt 应与确认时点同刻');
+  // 预期 4c（REQ-20261201-010）：确认后先推送 main、dev 各一次且不强制，推送成功才置为已发布
+  assert.deepEqual(f.remote.pushes.map(p => p.branch), ['main', 'dev'], '发布应推送 main、dev 各一次');
+  assert.equal(f.remote.pushes.some(p => p.forced), false, '推送不得带强制参数');
   // 预期 5：发布成功后左侧版本卡片显示「已发布」标签（release 汇总联动刷新）
   await expect(f.page.locator(`[data-ver-id="${i_VERSION.id}"]`), "发布成功后左侧版本卡片显示「已发布」标签（release 汇总联动刷新）：f.page.locator(`[data-ver-id=\"${t_VERSION.id}\"]`)").toContainText('已发布');
   await expect(f.page.locator('[data-rel-publish]'), "发布成功后左侧版本卡片显示「已发布」标签（release 汇总联动刷新）：f.page.locator('[data-rel-publish]')").toHaveText('已发布');
@@ -146,8 +156,9 @@ test('SC-BUILD-PUBLISH-05 预检口径必选项缺口', async function test_SC_B
   assert.equal(f.environment.http.requests.filter(r => r.path.endsWith('/start')).length, 0, '重试检查仍不发布');
 });
 
-/** 场景：发布全程零 git 工作区操作——确认发布后账本无 checkout / switch / push 等工作区
- * 变更调用，当前分支保持在 dev（不切 main）。 单号 BUG-20260928-014（来源 bug-20260928-014.test.mjs 发布不切 main 段）。 */
+/** 场景：发布全程零 git 工作区变更——确认发布后账本无 checkout / switch / pull 等工作区变更调用，
+ * 当前分支保持在 dev（不切 main）；REQ-20261201-010 起发布改为推送 main、dev 各一次且不强制。
+ * 单号 BUG-20260928-014（来源 bug-20260928-014.test.mjs 发布不切 main 段）。 单号 REQ-20261201-010。 */
 test('SC-BUILD-PUBLISH-06 发布零 git 工作区操作', async function test_SC_BUILD_PUBLISH_06_发布零_git_工作区操作(t) {
   const f = await f_openPublish(t);
   assert.equal(f.environment.git.i_run(['branch', '--show-current']).stdout.trim(), 'dev', '发布前应在 dev');
@@ -157,17 +168,20 @@ test('SC-BUILD-PUBLISH-06 发布零 git 工作区操作', async function test_SC
   await expect(f.page.locator('#bldRelGo'), "SC-BUILD-PUBLISH-06 发布零 git 工作区操作：f.page.locator('#bldRelGo')").toHaveText('确认发布');
   await f.page.locator('#bldRelGo').click();
   await expect(f.page.locator('[data-rel-publish]'), "SC-BUILD-PUBLISH-06 发布零 git 工作区操作：f.page.locator('[data-rel-publish]')").toHaveText('已发布');
-  // 预期 1：账本无工作区变更类 git 调用（发布确认即终态，不切分支不推送）
+  // 预期 1：账本无工作区变更类 git 调用（发布不切分支、不 pull / reset / revert / merge）
   const gitArgs = liteChildProcess.t_calls().slice(callsBefore).filter(r => r.command === 'git').map(r => r.args);
-  const writes = gitArgs.filter(a => ['checkout', 'switch', 'push', 'pull', 'reset', 'revert', 'merge'].includes(a[0] === '--no-optional-locks' ? a[1] : a[0]));
-  assert.equal(writes.length, 0, `发布全程不得切换/推送工作区（实际：${JSON.stringify(writes)}）`);
+  const writes = gitArgs.filter(a => ['checkout', 'switch', 'pull', 'reset', 'revert', 'merge'].includes(a[0] === '--no-optional-locks' ? a[1] : a[0]));
+  assert.equal(writes.length, 0, `发布全程不得变更工作区（实际：${JSON.stringify(writes)}）`);
+  // 预期 1b（REQ-20261201-010）：首次正常发布时，main 和 dev 各执行一次普通推送，禁用强制推送
+  assert.deepEqual(f.remote.pushes.map(p => p.branch), ['main', 'dev'], '发布应推送 main、dev 各一次');
+  assert.equal(f.remote.pushes.some(p => p.forced || !p.ok), false, '推送不得强制，且都应成功');
   // 预期 2：工作区当前分支仍为 dev
   const cur = f.environment.git.i_run(['branch', '--show-current']).stdout.trim();
   assert.equal(cur, 'dev', `发布后工作区应仍在 dev（实际：${cur}）`);
 });
 
 /** 场景：发布冻结链主分支按 resolveMainBranch 解析——main 主干项目冻结 mainBranch=main。
- * 单号 BUG-20260929-003（来源 bug-20260929-003.test.mjs P1/P2 主干解析段）。 */
+ * 单号 BUG-20260929-003（来源 bug-20260929-003.test.mjs P1/P2 主干解析段）。 单号 REQ-20261201-010。 */
 test('SC-BUILD-PUBLISH-07 冻结链主分支解析', async function test_SC_BUILD_PUBLISH_07_冻结链主分支解析(t) {
   const f = await f_openPublish(t);
   // 输入：检查并确认发布（冻结链创建发布运行）
@@ -181,13 +195,17 @@ test('SC-BUILD-PUBLISH-07 冻结链主分支解析', async function test_SC_BUIL
   assert.ok(ids.length >= 1, '发布确认应创建发布运行记录');
   const run = JSON.parse(f.environment.fs.readTextFile(`${runDir}/${ids[0]}/run.json`));
   assert.equal(run.frozen.mainBranch, 'main', `冻结主分支应为 main（实际：${run.frozen.mainBranch}）`);
+  // 预期（REQ-20261201-010）：推送 main、dev 各一次且不强制后版本才置为已发布
+  assert.deepEqual(f.remote.pushes.map(p => p.branch), ['main', 'dev'], '发布应推送 main、dev 各一次');
+  assert.equal(f.remote.pushes.some(p => p.forced), false, '推送不得带强制参数');
 });
 
 /**
  * 场景：项目使用 main 或 master 作为唯一主干，用户从页面发布已合并版本。
  * 输入：【文件】审核通过的发布文档；【Git】主干与 dev 分支，冻结后主干前进；【界面】检查并确认发布。
- * 预期：发布成功，冻结原主干提交，工作区保持 dev，发布过程中不推送。
- * 单号：BUG-20260928-014、BUG-20260929-003、REQ-20261031-004。
+ * 预期：发布成功，冻结原主干提交，工作区保持 dev；REQ-20261201-010 起首次正常发布时主干与 dev
+ * 各执行一次普通推送、不强制推送。
+ * 单号：BUG-20260928-014、BUG-20260929-003、REQ-20261031-004、REQ-20261201-010。
  */
 for (const branch of ['main', 'master']) {
   // 场景：项目使用 main 或 master 作为唯一主干，用户从页面发布已合并版本（循环矩阵逐项）。单号：BUG-20260928-014、BUG-20260929-003、REQ-20261031-004。
@@ -199,12 +217,16 @@ test(`${branch} 主干前进后仍可以从页面发布`, async function test_bu
     return result.stdout.trim();
   }
   let masterHead;
+  let remote;
   let release;
   const gate = new Promise(resolve => { release = resolve; });
   t.after(() => release());
   const f = await i_openBuild(t, { git: false, versions: [f_version], faults: [{ method: 'POST', path: '/api/build-publish/from-build', phase: 'response', wait: gate, once: true }], seed(fs) {
     for (const name of f_names) fs.writeFileSync(`${i_PROJECT_ROOT}/${name}`, `# ${name}\n`);
   }, setup() {
+    // REQ-20261201-010：配上测试远端（内存 Git 无传输能力，见 scripts/tests/lib/publish-remote.mjs）
+    remote = i_createPublishRemote();
+    t.after(i_installPublishRemote(remote));
     git(['init', '-b', branch]);
     git(['add', '--', ...f_names]);
     git(['commit', '-m', '发布文档及条目']);
@@ -235,7 +257,9 @@ test(`${branch} 主干前进后仍可以从页面发布`, async function test_bu
   await expect(f.page.locator('[data-rel-publish]'), "检查当前操作结果：f.page.locator('[data-rel-publish]')").toHaveText('已发布');
   assert.equal(git(['branch', '--show-current']), 'dev', '发布完成应停在 dev 分支');
   assert.equal(git(['rev-parse', 'HEAD']), masterHead, '发布后 HEAD 应保持冻结的主干提交');
-  assert.equal(liteChildProcess.t_calls().filter(call => call.command === 'git' && call.args[0] === 'push').length, 0, '发布不推送远端');
+  // 预期（REQ-20261201-010）：主干与 dev 各一次普通推送，不强制
+  assert.deepEqual(remote.pushes.map(p => p.branch), [branch, 'dev'], '发布应推送主干与 dev 各一次');
+  assert.equal(remote.pushes.some(p => p.forced || !p.ok), false, '推送不得强制，且都应成功');
 });
 }
 
