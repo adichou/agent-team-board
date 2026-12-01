@@ -34,8 +34,16 @@ ok 4 - SC-WN-06 手动重试同步发送转换后文本
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-01T15:23:11.341Z · /Users/adichou/Documents/src/agent-team-board · 14af14968a756000ecbbd95c60ac965c05f34f56 · `node --test --test-name-pattern ^(?:SC-WN-03 既有本地化 PATCH 通路收到转换后文本|SC-WN-01 Markdown 小节转换为纯文本写入 ASC|SC-WN-04 转换后超长文本按 4000 上限截断|SC-WN-06 手动重试同步发送转换后文本)$ scripts/tests/ui/build/build-beta-req-20261001-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-WN-01 Markdown 小节转换为纯文本写入 ASC
+ok 2 - SC-WN-03 既有本地化 PATCH 通路收到转换后文本
+ok 3 - SC-WN-04 转换后超长文本按 4000 上限截断
+ok 4 - SC-WN-06 手动重试同步发送转换后文本
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261001-002/1796138472954-6b994531`。
