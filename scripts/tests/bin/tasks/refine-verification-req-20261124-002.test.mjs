@@ -30,7 +30,7 @@ import { fileURLToPath } from 'node:url';
 import child from 'litenvi-node/lite-child_process.mjs';
 import fs from 'litenvi-node/lite-fs.mjs';
 import { t_install } from 'litenvi-node/lite-cmd-node.mjs';
-/** 场景：给核验器提供真实断言失败输入，真实帮助命令成功但样本期望退出码 1。 */
+/** 场景：REQ-20261008-001 给核验器提供真实断言失败输入，真实帮助命令成功但样本期望退出码 1。 */
 test('新行为', async function testNewBehavior(t) {
   fs.t_mock({ exclude: [${JSON.stringify(f_REPOSITORY)}, ${JSON.stringify(f_SOURCE_ROOT)}] });
   child.t_mock();
@@ -643,19 +643,17 @@ test('SC-23 核验拒绝后原运行可重试', async function testRetrySameRun(
   assert.equal(f_state().status, 'planned', '重试通过才能计划');
 });
 /**
- * 场景：SC-24 分发技能的真实打包产物同步核验合同。
- * 输入：【文件】真实插件树；【命令】pack 输出到内存目录。
+ * 场景：SC-24 分发技能同步核验合同。
+ * 输入：【文件】仓库内随插件分发的 skills/litenvi-refine/SKILL.md（atb pack 已随 REQ-20261126-001
+ * SPEC-05 删除，分发改由 npm 包收录 skills/ 目录）；真实 CLI 领取一次完善运行作为入口。
  * 预期：交付的 litenvi-refine 技能包含只登记红灯、声明参数和技能行为要求。
- * 单号：REQ-20261124-002。
+ * 单号：REQ-20261124-002；改写依据 BUG-20261201-003。
  */
-test('SC-24 打包技能同步核验合同', async function testPackedSkillContract(t) {
-  // 输入：产物不存在是基线，pack 驱动真实生产打包逻辑。
-  const { agent } = await f_setup(t);
-  assert.equal(fs.existsSync('/mock/refine-skill-pack'), false, '打包前产物不应存在');
-  const packed = await agent.run(['pack', '/mock/refine-skill-pack']);
+test('SC-24 分发技能同步核验合同', async function testPackedSkillContract(t) {
+  // 输入：真实 CLI 领取一次完善运行（入口），再读取仓库内随插件分发的技能说明。
+  await f_setup(t);
+  const skill = fs.readFileSync(`${f_REPOSITORY}skills/litenvi-refine/SKILL.md`, 'utf8');
   // 预期：用户实际获得的技能说明完整。
-  assert.equal(packed.code, 0, `真实插件应可打包：${packed.err}`);
-  const skill = fs.readFileSync('/mock/refine-skill-pack/skills/litenvi-refine/SKILL.md', 'utf8');
   assert.match(skill, /code-ref-js/, '分发技能必须规定引用块');
   assert.match(skill, /--no-red-tests/, '分发技能应说明无红灯声明参数');
   assert.match(skill, /护栏.*不.*登记|不.*登记.*护栏/, '分发技能应排除护栏登记');

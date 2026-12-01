@@ -57,7 +57,7 @@ const f_LEGACY_HISTORY = [{ from: 'planned', to: 'in-progress', at: '2026-11-20T
 
 // 私有：样本用例正文——回调具名，经真实 CLI 帮助命令取得退出码后断言；expected 为断言期望的退出码。
 function f_sampleCase({ title, name, scene, expected = 1 }) {
-  return `/** 场景：${scene} */
+  return `/** 场景：${f_ID} ${scene} */
 test('${title}', async function ${name}(t) {
   child.t_mock();
   t_install();
