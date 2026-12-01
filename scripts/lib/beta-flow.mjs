@@ -90,8 +90,9 @@ export function i_assertPlanVersion({ given, plan: i_plan }) {
 //   版本 token：标题文本中允许 `v` 前缀 / 可选方括号 `[1.1.0]`，前后边界为非
 //     [A-Za-z0-9._-] 字符（1.1.0 不误命中 11.1.0 / 1.1.0-beta.1 / 1.1.01）；
 //   小节文本：命中标题之后到下一个 ≤ 该层级标题之前（更深层子标题保留），剥离尾部
-//     空行与 Markdown 链接引用定义（`[x]: url`）；多处命中取首个；空小节视为未命中；
-//   长度上限 4000 字符（ASC whatsNew 字段上限），超出截断加省略号。
+//     空行与 Markdown 链接引用定义（`[x]: url`）；多处命中取首个；空小节视为未命中。
+//   REQ-20261001-002：解析不再截断——4000 上限的截断挪到 Markdown 转换之后
+//   （见 i_markdownToPlainText 调用方），避免先截断源码、再转换出残缺语法符号。
 const CHANGELOG_HEADING_RE = /^(#{1,3})\s+(.+?)\s*$/;
 const CHANGELOG_LINK_DEF_RE = /^\[[^\]]+\]:\s*\S/;
 const f_WHATS_NEW_MAX = 4000;
@@ -123,7 +124,89 @@ function f_parseChangelogSection(md, version) {
   }
   const text = out.join('\n').trim();
   if (!text) return { found: false, text: null };
-  return { found: true, text: text.length > f_WHATS_NEW_MAX ? `${text.slice(0, f_WHATS_NEW_MAX - 1)}…` : text };
+  return { found: true, text };
+}
+
+// ---------- REQ-20261001-002：更新说明 Markdown 判定与转换 ----------
+
+// 私有：行首构造判定（判定与转换同源，命中任一即视为 Markdown 整段进入转换）。
+const WN_HEADING_LINE_RE = /^#{1,6}(?:\s|$)/;
+const WN_ULIST_LINE_RE = /^[-*+]\s/;
+const WN_OLIST_LINE_RE = /^\d+\.\s/;
+const WN_QUOTE_LINE_RE = /^>/;
+const WN_FENCE_LINE_RE = /^```|^~~~/;
+const WN_HR_LINE_RE = /^-{3,}$|^\*{3,}$|^_{3,}$/;
+// 私有：行内构造（图片先于链接；强调类下划线只在词边界外侧匹配——`SC_CASE_01` 类
+// 蛇形命名标识符中的下划线不当作强调，纯文本整段透传因此不受影响）。
+const WN_IMAGE_RE = /!\[([^\]]*)\]\(([^)]*)\)/g;
+const WN_LINK_RE = /\[([^\]]+)\]\(([^)]*)\)/g;
+const WN_CODE_RE = /`([^`]*)`/g;
+const WN_EMPHASIS_RES = [
+  /\*\*([^*]+)\*\*/g,
+  /(?<![\w])__([^_]+)__(?![\w])/g,
+  /~~([^~]+)~~/g,
+  /\*([^*\s][^*]*)\*/g,
+  /(?<![\w])_([^_\s][^_]*)_(?![\w])/g,
+];
+
+// 私有：单行不在围栏内时的行级与行内转换（引用前缀先剥，块级标记随后，行内最后）。
+function f_convertWhatsNewLine(line) {
+  let s = line;
+  if (WN_QUOTE_LINE_RE.test(s)) s = s.replace(/^>\s?/, '');
+  if (WN_HEADING_LINE_RE.test(s)) s = s.replace(/^#{1,6}\s+/, '');
+  if (WN_ULIST_LINE_RE.test(s)) s = s.replace(/^[-*+]\s+/, '');
+  else if (WN_OLIST_LINE_RE.test(s)) s = s.replace(/^\d+\.\s+/, '');
+  s = s.replace(WN_IMAGE_RE, '$1').replace(WN_LINK_RE, '$1 ($2)').replace(WN_CODE_RE, '$1');
+  for (const re of WN_EMPHASIS_RES) s = s.replace(re, '$1');
+  return s;
+}
+
+// 私有：判定文本是否含 Markdown 构造，命中则整段转换为 ASC What's New 可读的普通文本；
+// 未命中任何构造则原样透传（逐字节不变）。转换规则表见条目 README SPEC-02：按行处理，
+// 行序、换行与空行结构保持；围栏行删除、块内文字原样保留；水平分割线整行删除；连续空行
+// 压缩为一个；未列出的构造原样保留。仅本文件消费（黑盒用例经页面驱动），不导出。
+// 开源选型结论（REQ-20260909-015）：strip-markdown@6 会整体删除代码块内容、默认丢弃链接
+// 地址并按段落重排换行，与规则表相悖，故自研。
+function f_markdownToPlainText(text) {
+  const source = String(text ?? '');
+  const lines = source.split('\n');
+  let markdown = false;
+  for (const line of lines) {
+    if (WN_HEADING_LINE_RE.test(line) || WN_ULIST_LINE_RE.test(line) || WN_OLIST_LINE_RE.test(line)
+      || WN_QUOTE_LINE_RE.test(line) || WN_FENCE_LINE_RE.test(line) || WN_HR_LINE_RE.test(line)) {
+      markdown = true;
+      break;
+    }
+  }
+  if (!markdown) {
+    markdown = [WN_IMAGE_RE, WN_LINK_RE, WN_CODE_RE, ...WN_EMPHASIS_RES].some((re) => re.test(source));
+    [WN_IMAGE_RE, WN_LINK_RE, WN_CODE_RE, ...WN_EMPHASIS_RES].forEach((re) => re.lastIndex = 0);
+    if (!markdown) return { markdown: false, text: source };
+  }
+  const converted = [];
+  let inFence = false;
+  for (const line of lines) {
+    if (inFence) {
+      if (WN_FENCE_LINE_RE.test(line)) inFence = false; // 围栏闭合行删除，块内文字行原样保留
+      else converted.push(line);
+      continue;
+    }
+    if (WN_FENCE_LINE_RE.test(line)) {
+      inFence = true; // 围栏开启行删除
+      continue;
+    }
+    if (WN_HR_LINE_RE.test(line)) continue; // 水平分割线整行删除（整行仅为 --- / *** / ___）
+    converted.push(f_convertWhatsNewLine(line));
+  }
+  const collapsed = [];
+  let prevBlank = false;
+  for (const line of converted) {
+    const blank = line.trim() === '';
+    if (blank && prevBlank) continue; // 整行构造删除后不残留空行堆积：连续空行压缩为一个
+    collapsed.push(line);
+    prevBlank = blank;
+  }
+  return { markdown: true, text: collapsed.join('\n') };
 }
 
 // REQ-20260930-003：What's New 自动取 CHANGELOG 同步——解析项目根 CHANGELOG.md 当前版本
@@ -160,9 +243,13 @@ export async function i_syncWhatsNewFromChangelog({ dataDir, verId, projectRoot,
     patch((b) => { b.infoSync = { state: 'missing', error, at: f_nowIso() }; });
     return i_readVersion(dataDir, verId).beta;
   }
+  // REQ-20261001-002：发送前判定 Markdown 并转换为普通文本（SPEC-01/02）；截断在转换之后
+  //（SPEC-03，口径 3999 字符 + `…` 沿用）。板内 v.beta.whatsNew 落账与实际发往 ASC 同为转换后文本。
+  const plain = f_markdownToPlainText(parsed.text);
+  const whatsNew = plain.text.length > f_WHATS_NEW_MAX ? `${plain.text.slice(0, f_WHATS_NEW_MAX - 1)}…` : plain.text;
   return f_syncBetaInfo({
-    dataDir, verId, version: ver, whatsNew: parsed.text,
-    source: `CHANGELOG · ${ver} 小节`,
+    dataDir, verId, version: ver, whatsNew,
+    source: plain.markdown ? `CHANGELOG · ${ver} 小节（Markdown 转普通文本）` : `CHANGELOG · ${ver} 小节`,
     adapter,
     ...(retryMark ? { retryMark } : {}),
   });
