@@ -33,8 +33,15 @@ ok 3 - SC-03 认领前已同步 dev 时基线刷新不洗白本单已提交到�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-01T08:36:41.760Z · /Users/adichou/Documents/src/agent-team-board · 47c152c958a8981af18d70b6e65e95eedf69d102 · `node --test --test-name-pattern ^(?:SC-01 认领前已同步 dev 时重新认领的对照版本随目标分支刷新|SC-02 认领前已同步 dev 时基线刷新不包庇本单改动的已确认用例|SC-03 认领前已同步 dev 时基线刷新不洗白本单已提交到工作分支的用例改动)$ scripts/tests/bin/agent/baseline-presync-bug-20261201-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 认领前已同步 dev 时重新认领的对照版本随目标分支刷新
+ok 2 - SC-02 认领前已同步 dev 时基线刷新不包庇本单改动的已确认用例
+ok 3 - SC-03 认领前已同步 dev 时基线刷新不洗白本单已提交到工作分支的用例改动
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261201-006/1796114078305-dc31b362`。
