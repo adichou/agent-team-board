@@ -37,8 +37,19 @@ ok 7 - SC-SKILL-07 原文已变化时暂停应用
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-01T12:00:04.936Z · /Users/adichou/Documents/src/agent-team-board · 9484a66ac71eefb2658fa9703c8763aeb7b382eb · `node --test --test-name-pattern ^(?:SC-SKILL-01 检测并列出技能及配套文档|SC-SKILL-05 文档合并前的技能核对门禁|SC-SKILL-02 技能核对提示词与启动门禁|SC-SKILL-03 核对回执与清单展示|SC-SKILL-04 人工确认与决断持久化|SC-SKILL-06 文档合并时应用已接受的技能文档修改|SC-SKILL-07 原文已变化时暂停应用)$ scripts/tests/ui/build/build-skills-doc-req-20261201-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-SKILL-01 检测并列出技能及配套文档
+ok 2 - SC-SKILL-02 技能核对提示词与启动门禁
+ok 3 - SC-SKILL-03 核对回执与清单展示
+ok 4 - SC-SKILL-04 人工确认与决断持久化
+ok 5 - SC-SKILL-05 文档合并前的技能核对门禁
+ok 6 - SC-SKILL-06 文档合并时应用已接受的技能文档修改
+ok 7 - SC-SKILL-07 原文已变化时暂停应用
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261201-007/1796126270879-167e22b7`。
