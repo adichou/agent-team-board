@@ -318,6 +318,8 @@ function f_runView(run) {
     lintOk: run.lint ? run.lint.ok !== false : true,
     lintError: (run.lint && run.lint.error) || '',
     testRan: !!(run.test && run.test.ran),
+    // 汇总行被截断时通过 / 失败总数未知（pass / fail 为 null）：界面不拿 0 冒充计数（BUG-20261201-003）
+    countsUnknown: !!(run.test && run.test.ran && run.test.pass == null && run.test.fail == null),
     output: (run.test && run.test.output) || '',
     summary: run.summary || '',
     displayPass: rawPass + passedOnRerun,
@@ -613,6 +615,8 @@ async function f_rerunFailures({ projectRoot, failures, handle }) {
 // ---------- 自动提 Bug（SPEC-09：待接受 + 创建留痕提交 + 同用例去重追加） ----------
 
 const f_AUTO_BUG_MARKER = '- 来源：定时任务自动登记（REQ-20261030-001）';
+// 输出截断类自动 Bug 的去重识别键（BUG-20261201-003）：README 含此行即同一现场，再次截断时追加
+const f_TRUNCATED_BUG_KEY = '- 输出截断：';
 
 // 私有：读条目目录 README
 function f_readItemReadme(dataDir, type, id) {
@@ -624,7 +628,7 @@ function f_readItemReadme(dataDir, type, id) {
 }
 
 // 私有：找可承接追加的自动 Bug（未 done 且 README 含自动登记标记与同一失败现场标识）
-function f_findOpenAutoBug(dataDir, { failures, lintError }) {
+function f_findOpenAutoBug(dataDir, { failures, lintError, truncated }) {
   let states = [];
   try {
     states = fs.readdirSync(path.join(dataDir, 'runtime', 'status'))
@@ -637,6 +641,10 @@ function f_findOpenAutoBug(dataDir, { failures, lintError }) {
     if (st.status === 'done') continue;
     const readme = f_readItemReadme(dataDir, 'bug', st.id);
     if (!readme.includes(f_AUTO_BUG_MARKER)) continue;
+    if (truncated) {
+      if (readme.includes(f_TRUNCATED_BUG_KEY)) return st;
+      continue;
+    }
     if (lintError) {
       if (readme.includes('测试未运行')) return st;
       continue;
@@ -654,27 +662,44 @@ function f_appendBugRecord(dataDir, bugId, lines) {
   fs.writeFileSync(file, `${cur.replace(/\n*$/, '\n')}\n${lines.join('\n')}\n`);
 }
 
-// 私有：为保留失败 / lint 失败创建（或追加）自动 Bug；失败路径如实返回原因，不抛错
-function f_ensureAutoBug({ dataDir, projectRoot, task, run, failures, lintError }) {
+// 私有：为保留失败 / lint 失败 / 输出截断创建（或追加）自动 Bug；失败路径如实返回原因，不抛错
+// truncated：输出被截断且看不到任何用例结果时的说明文字（BUG-20261201-003）——这时既不是测试失败
+// 也不是 lint 失败，Bug 正文只陈述「被截断、无法判断」，不写「测试未运行」，不拿报错片段当 lint 原因
+function f_ensureAutoBug({ dataDir, projectRoot, task, run, failures, lintError, truncated }) {
   try {
-    const existing = f_findOpenAutoBug(dataDir, { failures, lintError });
+    const existing = f_findOpenAutoBug(dataDir, { failures, lintError, truncated });
     if (existing) {
       const lines = [
         `## 追加失败记录 ${new Date().toISOString()}`,
         '',
         `- 运行：${run.id} · 触发 ${run.triggerAt} · 结果摘要：${run.summary || ''}`,
+        ...(truncated ? [`${f_TRUNCATED_BUG_KEY}${truncated}`] : []),
         ...(lintError ? [`- lint 错误原因：${lintError}`, '- 测试未运行：lint（npm test 前置检查）失败，测试阶段没有执行'] : []),
         ...(failures || []).map((f) => `- 失败用例：${f.name}\n- 所在测试文件：${f.file}\n- 错误信息：${f.message}`),
       ];
       f_appendBugRecord(dataDir, existing.id, lines);
       return { bugIds: [existing.id], error: null };
     }
-    const title = lintError
-      ? `定时测试 lint 失败（${task.name}）`
-      : `定时测试失败：${String(failures[0].name).slice(0, 80)}${failures.length > 1 ? ` 等 ${failures.length} 条用例` : ''}`;
+    const title = truncated
+      ? `定时测试输出过长被截断，无法判断结果（${task.name}）`
+      : lintError
+        ? `定时测试 lint 失败（${task.name}）`
+        : `定时测试失败：${String(failures[0].name).slice(0, 80)}${failures.length > 1 ? ` 等 ${failures.length} 条用例` : ''}`;
     const shortTitle = [...title].length > 120 ? [...title].slice(0, 119).join('') + '…' : title;
     const runLine = `- 当次运行：${run.id} · 触发 ${run.triggerAt} · 退出码 ${run.exitCode ?? '无'} · 耗时 ${run.durationMs ?? 0}ms\n- 结果摘要：${run.summary || ''}`;
-    const description = lintError
+    const description = truncated
+      ? [
+        f_AUTO_BUG_MARKER, // 去重识别标记：再次截断时追加到本 Bug（f_findOpenAutoBug 判据）
+        `看板定时任务「${task.name}」在 ${run.triggerAt} 触发的全量检查退出码 ${run.exitCode ?? '无'}，输出超过保存上限被截断，由看板自动登记。`,
+        '',
+        `${f_TRUNCATED_BUG_KEY}${truncated}`,
+        '- 这不是「测试失败」，也不能断定是「lint 失败」：保存范围内没有任何用例结果，lint 与测试是否执行都无法判断。本次运行按失败处理。',
+        '- 处理建议：在项目里手动跑一次 npm test 看完整输出；输出过长通常是因为报错太多，可以先修掉已知的失败用例再重试。',
+        runLine,
+        '',
+        '引入来源：未定位（定时全量测试发现，排查过程见当次运行记录）。',
+      ].join('\n')
+      : lintError
       ? [
         f_AUTO_BUG_MARKER, // 去重识别标记：同用例再次失败时追加到本 Bug（f_findOpenAutoBug 判据）
         `看板定时任务「${task.name}」在 ${run.triggerAt} 触发的全量检查未通过，由看板自动登记。`,
@@ -1216,7 +1241,12 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   if (handle.aborted) return; // 已人工终止：账本终态由 abort 写入，迟到回调不改写
   handle.child = null;
   const durationMs = Date.now() - startedMs;
-  const outputText = String(output).slice(0, OUTPUT_MAX_CHARS);
+  const rawOutput = String(output);
+  // BUG-20261201-003：完整输出超过保存上限才算截断——截断后结尾的 TAP 汇总行必然丢失，
+  // 「没有汇总」不再等于「lint 失败」，改按保存范围内有没有用例行来判断（见下方分支）。
+  const truncated = rawOutput.length > OUTPUT_MAX_CHARS;
+  const outputText = rawOutput.slice(0, OUTPUT_MAX_CHARS);
+  const truncNote = `输出过长已截断（保存前 ${OUTPUT_MAX_CHARS} 字符），通过/失败总数未知`;
   const code = closeInfo ? closeInfo.code : -1;
   const spawnError = closeInfo ? closeInfo.spawnError : null;
 
@@ -1235,10 +1265,33 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
 
   const passMatch = outputText.match(/^\s*#\s*pass\s+(\d+)/m);
   const failMatch = outputText.match(/^\s*#\s*fail\s+(\d+)/m);
+  // 保存范围内是否出现过 TAP 用例行：出现过说明测试已经执行（npm test 先 lint 再测试，用例
+  // 既然跑了，lint 必然已通过），汇总行丢了只是数字未知
+  const hasCaseLines = /^\s*(?:not )?ok\s+\d+\s+-/m.test(outputText);
   const finishedAt = new Date().toISOString();
 
+  // 输出被截断、保存范围内连用例行都没有（如 pretest 阶段的 lint 报错极多把后面挤出保存范围）：
+  // lint 与测试各自的情况都无法判断——不得猜成「lint 失败、测试未运行」，如实说明并提 Bug（BUG-20261201-003）
+  if (code !== 0 && (!passMatch || !failMatch) && truncated && !hasCaseLines) {
+    const detail = `${truncNote}，保存范围内没有任何用例结果`;
+    run.exitCode = code;
+    run.durationMs = durationMs;
+    run.lint = { ok: null, error: `${detail}，无法判断 lint 与测试是否执行` }; // ok = null：未知，不是失败
+    run.test = { ran: false, pass: null, fail: null, output: outputText };
+    run.summary = `npm test 退出码 ${code}；${detail}，无法判断 lint 与测试是否执行`;
+    const bug = f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: [], truncated: detail });
+    f_finishRun(dataDir, run.id, {
+      status: 'failed', finishedAt, exitCode: code, durationMs,
+      lint: run.lint, test: run.test, summary: run.summary,
+      failures: [], excludedCount: 0,
+      bugIds: bug.bugIds, bugError: bug.error,
+    });
+    return;
+  }
+
   // lint 失败（npm test 前置检查非零且无 TAP 汇总）：测试未运行，确定性报错，不重跑（SPEC-09/10）
-  if (code !== 0 && (!passMatch || !failMatch)) {
+  // 输出被截断的情况不走这里：有用法例行说明测试实际跑过，走下方的正常失败路径（汇总行丢了只是数字未知）
+  if (code !== 0 && (!passMatch || !failMatch) && !truncated) {
     const lintError = f_lintErrorSummary(outputText);
     run.exitCode = code;
     run.durationMs = durationMs;
@@ -1263,7 +1316,8 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   run.test = { ran: true, pass: rawPass, fail: rawFail, output: outputText };
 
   if (code === 0) {
-    run.summary = `npm test 通过（通过 ${rawPass ?? '未知'} · 失败 ${rawFail ?? '未知'}）`;
+    // 汇总行被截掉时不拿「通过 未知 · 失败 未知」当结果，改为说明输出已截断（BUG-20261201-003）
+    run.summary = truncated ? `npm test 通过；${truncNote}` : `npm test 通过（通过 ${rawPass ?? '未知'} · 失败 ${rawFail ?? '未知'}）`;
     // 全量通过后接变异测试（REQ-20261127-001）：昨日基线核验当日合入用例
     const mutation = await f_runMutationPhase({ projectRoot, dataDir, task, run, handle, keptFailures: [] });
     if (handle.aborted) return; // 人工终止：迟到回调不改写终态
@@ -1304,6 +1358,7 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   run.summary = ok
     ? `npm test 退出码 ${code}，经重跑与预期红灯排除后无保留失败（通过 ${rawPass ?? '未知'} · 排除 ${excludedCount}）`
     : `npm test 失败（保留 ${kept.length} 条失败用例 · 排除 ${excludedCount} 条预期红灯）`;
+  if (truncated) run.summary += `；${truncNote}`; // 汇总行被截掉：保留数来自保存范围内的失败明细，总数如实说未知
   if (rerun.output) run.summary += `；${rerun.output}`;
   const bug = ok ? { bugIds: [], error: null } : f_ensureAutoBug({ dataDir, projectRoot, task, run, failures: kept, lintError: '' });
   const mutation = await f_runMutationPhase({ projectRoot, dataDir, task, run, handle, keptFailures: kept });

@@ -4603,7 +4603,7 @@ function f_cronProjectHtml(p) {
         <span class="cron-task-name">${f_esc(r.taskName || '')}</span>
         <span class="muted small">触发 ${f_esc(f_cronTime(r.triggerAt))} · 耗时 ${f_esc(f_cronDuration(r.durationMs))}</span>
       </div>
-      ${r.testRan ? `<div class="cron-counts">${r.displayPass} 通过 / ${r.displayFail} 失败</div>` : ''}
+      ${r.testRan && !r.countsUnknown ? `<div class="cron-counts">${r.displayPass} 通过 / ${r.displayFail} 失败</div>` : ''}
       ${r.excludedCount ? `<div class="muted small cron-excluded-note">已排除 ${r.excludedCount} 条未开发条目的预期红灯</div>` : ''}
       ${f_cronMutationSummaryHtml(r.mutation)}
       ${r.bugIds && r.bugIds.length ? `<div class="muted small cron-bug-note">关联 Bug ${r.bugIds.length} 条：${f_esc(r.bugIds.join('、'))}</div>` : ''}

@@ -1797,7 +1797,6 @@ const EN_CLI = {
   '初始化 agent-team-board/（data 用户数据 + runtime 应用数据）': 'Initialize agent-team-board/ (data/ user data + runtime/ app data)',
   '旧布局（docs/agent-team-board/）一键迁移到新布局（幂等，不自动提交）': 'One-click migration from the legacy layout (docs/agent-team-board/) to the new one (idempotent, no automatic commit)',
   '从 git 历史重建条目状态（clone 后恢复看板；仅 runtime 条目状态为空时允许，对 git 只读）': 'Rebuild item statuses from git history (board recovery after clone; allowed only when runtime item statuses are empty; read-only for git)',
-  '打包插件分发产物（排除看板数据 / AGENTS.md / 依赖 / 桌面链，skills 随包）': 'Pack the plugin distribution artifact (board data / AGENTS.md / dependencies / desktop links excluded; skills included)',
   '创建需求（缺省状态 submitted）': 'Create a requirement (default status submitted)',
   '创建 Bug（一律独立 Bug，引入来源写 design.md）': 'Create a bug (always standalone; the introducing source goes in design.md)',
   '认领条目（accepted/planned → in-progress，原子锁）': 'Claim an item (accepted/planned → in-progress, atomic lock)',
@@ -1863,7 +1862,6 @@ const EN_CLI = {
   '补全要点': 'Refinement summary',
   '失败原因短句': 'Short failure reason',
   // 常用选项说明（分隔点 · 与 CLI help 一致）
-  '输出目录须为空': 'The output directory must be empty',
   '--desc 描述 · --accept 一步创建并接受': '--desc description · --accept create and accept in one step',
   '--by 会话标识': '--by session id',
   '--by 会话': '--by session',

@@ -44,15 +44,6 @@ const f_CLI_GROUPS = [
         danger: true,
         long: true,
       },
-      {
-        name: 'pack',
-        desc: '打包插件分发产物（排除看板数据 / AGENTS.md / 依赖 / 桌面链，skills 随包）',
-        args: [{ label: '输出目录', required: true, placeholder: 'dist-plugin' }],
-        options: '输出目录须为空',
-        danger: true,
-        long: true,
-        needsBoard: false,
-      },
     ],
   },
   {
