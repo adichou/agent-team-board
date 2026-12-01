@@ -257,7 +257,9 @@ export function i_ensureWorktreeForClaim({ dataDir, projectRoot, itemId }) {
       let baselineSync = null;
       try {
         i_syncWorktreeToDev(root, prev);
-        if (priorHead && priorHead !== targetTip) baselineSync = { priorHead, targetTip };
+        // BUG-20261201-006：同步成功就把目标分支提交交给基线校正，不再要求「认领时工作区提交确实变了」——
+        // 工作区在认领前已与目标分支一致时（priorHead === targetTip）同样需要校正沿用的旧清单。
+        if (priorHead) baselineSync = { priorHead, targetTip };
       } catch (e) {
         syncConflicts = f_conflictFilesOf(String(e.message || e));
         prev.syncConflicts = syncConflicts;

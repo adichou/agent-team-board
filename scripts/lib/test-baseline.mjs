@@ -188,29 +188,39 @@ function f_collectGarbage(dataDir) {
   }
 }
 
-// 私有：只更新同步前仍对应受保护版本、同步后与目标分支一致的文件。
-// 目标分支上已删除的文件（BUG-20261129-001）：同步前它在工作区分支上仍是受保护版本、工作区里
-// 也没有它的改动痕迹，而同步后的工作区里它已不复存在——说明删除是随目标分支同步带进来的，
-// 不是本单改动，从清单移出，免得上报时把其中用例误判为本单删除。下列情形一律保留条目、上报
-// 时照常拦截：本单在分支上提交过该文件的改动或删除（同步前版本对不上留存版本）；本单在工作区
-// 里删了目标分支仍保留的文件（状态条目还在）；文件只存在于本单工作分支、目标分支上从来没有
-//（如分析阶段产出、尚未合回的用例文件——同步后它仍在工作区里）。
+// 私有：重新认领（重排周期）时，把清单里「本单没有改动过」的测试文件换成目标分支最新版本。
+// 判定口径（BUG-20261201-006）：认领会先把目标分支最新提交合进工作区（合不进时不进本函数），
+// 所以本单没动过的文件，在工作区当前提交里的版本就是目标分支最新版本——它和留存版本的差异
+// 全部来自目标分支，换成目标分支最新版本。不再以「同步前版本」为参照：那个参照点取的是本次认领
+// 时工作区碰巧所在的提交，工作区在认领前已同步过 dev（人工合并、上一轮上报时的自动同步）时，
+// 它里面的文件已经是 dev 版本、与留存版本对不上，校正就被跳过，沿用旧版本会把 dev 带入的改动
+// 误判为本单改动。
+// 目标分支上已删除的文件（BUG-20261129-001）：工作区当前提交与目标分支上都没有、工作区里也没有
+// 它的改动痕迹——说明删除是随目标分支同步带进来的，不是本单改动，从清单移出，免得上报时把其中
+// 用例误判为本单删除。下列情形一律保留条目、上报时照常拦截：本单在分支上提交过该文件的改动或
+// 删除（工作区版本与目标分支对不上）；本单在工作区里删了或改了目标分支仍保留的文件（状态条目
+// 还在）；文件只存在于本单工作分支、目标分支上从来没有（如分析阶段产出、尚未合回的用例文件）。
 function f_refreshSyncedFiles({ dataDir, projectRoot, previousFiles, baselineSync, snapshot }) {
   if (!baselineSync) return previousFiles;
-  const { priorHead, targetTip } = baselineSync;
+  const { targetTip } = baselineSync;
+  const head = f_git(projectRoot, ['rev-parse', 'HEAD']);
+  if (head.status !== 0) return previousFiles;
+  const headTip = String(head.stdout).trim();
+  const f_blobHash = (tip, rel) => {
+    const shown = f_git(projectRoot, ['show', `${tip}:${rel}`]);
+    return shown.status === 0 ? crypto.createHash('sha1').update(shown.stdout).digest('hex') : null;
+  };
   const files = { ...previousFiles };
   for (const [rel, entry] of Object.entries(previousFiles)) {
     if (!entry?.object || !i_isTestFilePath(rel) || snapshot.entries[rel]) continue;
-    const before = f_git(projectRoot, ['show', `${priorHead}:${rel}`]);
-    if (before.status !== 0 || crypto.createHash('sha1').update(before.stdout).digest('hex') !== entry.object) continue;
-    const after = f_git(projectRoot, ['show', `${targetTip}:${rel}`]);
-    if (after.status !== 0) {
-      if (!fs.existsSync(path.join(projectRoot, rel))) delete files[rel]; // 目标分支已删除且同步后工作区里也没有
+    const inHead = f_blobHash(headTip, rel);
+    const onTarget = f_blobHash(targetTip, rel);
+    if (inHead == null) {
+      if (onTarget == null && !fs.existsSync(path.join(projectRoot, rel))) delete files[rel]; // 目标分支已删除且工作区里也没有
       continue;
     }
-    const hash = crypto.createHash('sha1').update(after.stdout).digest('hex');
-    if (hash === entry.object) continue;
-    const retained = f_retainObject({ dataDir, projectRoot, rel, known: hash, verifyKnown: true });
+    if (onTarget == null || onTarget === entry.object || inHead !== onTarget) continue;
+    const retained = f_retainObject({ dataDir, projectRoot, rel, known: onTarget, verifyKnown: true });
     if (retained.object) files[rel] = retained;
   }
   return files;
