@@ -617,7 +617,7 @@ export function i_mergeIsolatedIntoMain(root, { versionId, versionName, items = 
 // 重放提交在 main → alreadyIncluded 不重复执行（重试不产生重复提交）。执行隔离与冲突中止
 // 口径同 mergeIsolatedIntoMain；返回 { ok, commitHash, replayedHash, mainSha, replays,
 // alreadyIncluded? }。
-export function i_mergeDocsCommitIntoMain(root, { versionId, commitHash, replays = [], docFiles = [] } = {}) {
+export function i_mergeDocsCommitIntoMain(root, { versionId, commitHash, replays = [], docFiles = [], extraCommits = [] } = {}) {
   if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再合并文档');
   const targetBranch = i_resolveMainBranch(root) || 'main';
   const h = String(commitHash || '').trim().toLowerCase();
@@ -629,14 +629,49 @@ export function i_mergeDocsCommitIntoMain(root, { versionId, commitHash, replays
     .filter((r) => r && r.original && r.replayed)
     .map((r) => ({ original: String(r.original).toLowerCase(), replayed: String(r.replayed).toLowerCase() }));
   const known = new Map(knownReplays.map((r) => [r.original, r.replayed]));
-  const evidence = () => [{ itemId: 'docs', original: h, replayed: known.get(h) || h }];
+  // REQ-20261201-007：随文档提交一起重放进 main 的附加提交（技能文档提交）——[{ hash, files, label }]。
+  // 只重放尚不在 main 上的；重放证据并入返回值 replays（itemId = label）。
+  const extras = (Array.isArray(extraCommits) ? extraCommits : [])
+    .filter((c) => c && /^[0-9a-f]{40}$/i.test(String(c.hash || '')))
+    .map((c) => ({ hash: String(c.hash).toLowerCase(), files: (Array.isArray(c.files) ? c.files : []).map(String), label: String(c.label || 'extra') }))
+    .filter((c) => !(known.get(c.hash) && f_isAncestorOf(root, known.get(c.hash), targetBranch)) && !f_isAncestorOf(root, c.hash, targetBranch));
+  const replayExtras = (wt) => {
+    const rows = [];
+    for (const c of extras) {
+      const knownReplayed = known.get(c.hash);
+      if (knownReplayed && f_isAncestorOf(root, knownReplayed, targetBranch)) { rows.push({ itemId: c.label, original: c.hash, replayed: knownReplayed }); continue; }
+      const pickExtra = f_gitRaw(wt, ['cherry-pick', '-x', c.hash]);
+      if (pickExtra.status === 0) {
+        rows.push({ itemId: c.label, original: c.hash, replayed: String(f_gitRaw(wt, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase() });
+        continue;
+      }
+      // 冲突兜底：按文件完整路径从该提交树中检出内容（技能文档带目录，不能用 basename），重建重放提交
+      f_gitRaw(wt, ['cherry-pick', '--abort']);
+      const treeFiles = new Set(String(f_gitRaw(root, ['ls-tree', '--name-only', '-r', c.hash]).stdout || '').split('\n').map((s) => s.trim()).filter(Boolean));
+      const files = c.files.filter((f) => treeFiles.has(f));
+      if (!files.length) throw new i_AtbError(`附加文档提交重放冲突（提交 ${c.hash.slice(0, 12)}）：${(String(pickExtra.stderr || pickExtra.stdout || '').split('\n').filter(Boolean)[0] || '冲突').slice(0, 200)}`);
+      f_gitOk(wt, ['checkout', c.hash, '--', ...files], '检出附加文档内容');
+      if (f_gitRaw(wt, ['diff', '--cached', '--quiet']).status !== 0) {
+        f_gitOk(wt, ['commit', '-m', `docs: ${c.label} ${versionId || ''}（重放 ${c.hash.slice(0, 12)}）`.trim()], '提交附加文档重放');
+      }
+      rows.push({ itemId: c.label, original: c.hash, replayed: String(f_gitRaw(wt, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase() });
+    }
+    return rows;
+  };
+  const withExtras = (r, wt) => {
+    const extraRows = replayExtras(wt);
+    if (!extraRows.length) return r;
+    const mainSha = String(f_gitRaw(wt, ['rev-parse', targetBranch]).stdout || '').trim().toLowerCase();
+    return { ...r, mainSha, replays: [...r.replays, ...extraRows] };
+  };
+  const evidence = () => [{ itemId: 'docs', original: h, replayed: known.get(h) || h }, ...extras.map((c) => ({ itemId: c.label, original: c.hash, replayed: known.get(c.hash) || c.hash }))];
   // 幂等：该文档提交此前已重放且重放提交在 main → 不重复 cherry-pick
   const replayedKnown = known.get(h);
-  if (replayedKnown && f_isAncestorOf(root, replayedKnown, targetBranch)) {
+  if (replayedKnown && f_isAncestorOf(root, replayedKnown, targetBranch) && !extras.length) {
     return { ok: true, alreadyIncluded: true, commitHash: h, replayedHash: replayedKnown, replays: evidence() };
   }
   // 幂等：原始文档提交已在 main（旧流程先文档后合并的存量计划）→ 不重放
-  if (f_isAncestorOf(root, h, targetBranch)) {
+  if (f_isAncestorOf(root, h, targetBranch) && !extras.length) {
     return { ok: true, alreadyIncluded: true, commitHash: h, replayedHash: h, replays: evidence() };
   }
   const wt = path.join(f_realTmpdir(), `atb-docmerge-${versionId || 'v'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
@@ -650,13 +685,13 @@ export function i_mergeDocsCommitIntoMain(root, { versionId, commitHash, replays
     if (pick.status === 0) {
       const replayedHash = String(f_gitRaw(wt, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
       const mainSha = String(f_gitRaw(wt, ['rev-parse', targetBranch]).stdout || '').trim().toLowerCase();
-      return {
+      return withExtras({
         ok: true,
         commitHash: h,
         replayedHash,
         mainSha,
         replays: [{ itemId: 'docs', original: h, replayed: replayedHash }],
-      };
+      }, wt);
     }
     // 冲突兜底（存量「先文档后合并」计划的增量文档提交，其差异基于上一文档提交而 main
     // 尚无基础文件，补丁形态无法直接重放）：abort 后按文档白名单从该提交**树中**检出全部
@@ -677,18 +712,18 @@ export function i_mergeDocsCommitIntoMain(root, { versionId, commitHash, replays
     if (diff.status === 0) {
       // 内容已与 main 一致（等价已合入）：不制造空提交
       const mainSha = String(f_gitRaw(wt, ['rev-parse', targetBranch]).stdout || '').trim().toLowerCase();
-      return { ok: true, alreadyIncluded: true, commitHash: h, replayedHash: mainSha, mainSha, replays: [{ itemId: 'docs', original: h, replayed: mainSha }] };
+      return withExtras({ ok: true, alreadyIncluded: true, commitHash: h, replayedHash: mainSha, mainSha, replays: [{ itemId: 'docs', original: h, replayed: mainSha }] }, wt);
     }
     f_gitOk(wt, ['commit', '-m', `docs: 发布文档 ${versionId || ''}（重放 ${h.slice(0, 12)}）`.trim()], '提交文档重放');
     const replayedHash = String(f_gitRaw(wt, ['rev-parse', 'HEAD']).stdout || '').trim().toLowerCase();
     const mainSha = String(f_gitRaw(wt, ['rev-parse', targetBranch]).stdout || '').trim().toLowerCase();
-    return {
+    return withExtras({
       ok: true,
       commitHash: h,
       replayedHash,
       mainSha,
       replays: [{ itemId: 'docs', original: h, replayed: replayedHash }],
-    };
+    }, wt);
   } finally {
     const rm = f_gitRaw(root, ['worktree', 'remove', '--force', wt]);
     if (rm.status !== 0) f_gitRaw(root, ['worktree', 'prune']);
@@ -801,6 +836,24 @@ function f_docReferencedImages(root, docFiles) {
     }
   }
   return [...rels].filter((rel) => f_gitRaw(root, ['check-ignore', '--quiet', '--', rel]).status !== 0);
+}
+
+// 受限写（REQ-20261201-007 技能文档提交）：把文档合并时已接受的技能文档建议写入磁盘，并在
+// 当前分支单独提交一笔（pathspec 限定这些技能文档，不夹带其他改动；无变化不制造空提交，返回
+// noop）。changes = [{ file, content }]（file 为项目根内相对路径，带目录）。写入前由调用方
+// 完成「原文片段恰好出现一次」的校验，本函数只负责落盘与提交。
+export function i_commitSkillDocs(root, { message, changes = [] } = {}) {
+  const list = (Array.isArray(changes) ? changes : []).filter((c) => c && typeof c.file === 'string' && c.file && typeof c.content === 'string');
+  if (!list.length) return { ok: true, noop: true, files: [] };
+  if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再提交技能文档');
+  const files = [...new Set(list.map((c) => c.file))];
+  for (const c of list) fs.writeFileSync(path.join(root, c.file), c.content);
+  f_gitOk(root, ['add', '--', ...files], '暂存技能文档');
+  const diff = f_gitRaw(root, ['diff', '--cached', '--quiet', '--', ...files]);
+  if (diff.status === 0) return { ok: true, noop: true, files };
+  f_gitOk(root, ['commit', '-m', String(message || 'docs: 技能文档'), '--', ...files], '提交技能文档');
+  const commitHash = f_gitOk(root, ['rev-parse', 'HEAD'], '读取技能文档提交').trim();
+  return { ok: true, noop: false, files, commitHash };
 }
 
 // 受限写（文档提交）：只提交给定清单（REQ-20260921-010 起由调用方按语言集展开，如

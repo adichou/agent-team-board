@@ -486,6 +486,46 @@ export function i_buildDocProofreadPrompt({ projectRoot, planId, runId = null, l
   return [...common, '', ...params].join('\n');
 }
 
+// 内部：包内协作——AI 技能核对提示词（REQ-20261201-007）：派发给「技能文档核对」子代理，以
+// 人工已审核的默认语言发布文档为口径，逐份只读核对项目根 skills/ 下的技能及配套文档；结论经
+// atb skillscheck CLI 逐条回执（目标文件 / 位置 / 原文片段 / 替换文字 / 说明），看板在文档合并时
+// 校验原文后应用。技能文档不进 AI 总结 / AI 翻译，只走这一轮。形态沿用「静态段在前 + 尾部
+// 运行参数区」（REQ-20260921-006）。
+export function i_buildSkillsCheckPrompt({ projectRoot, planId, runId = null, docs = [], reviewedFiles = [], items = [], atbPath = 'node scripts/atb.mjs', version = null } = {}) {
+  const ver = version || i_versionNumberOf(planId) || planId;
+  const common = [
+    '你是技能文档核对人员，以子代理身份完成当前版本的技能文档核对任务：把本版发布文档（已人工审核）与技能及配套文档逐份对照，找出技能文档里已经过时或缺失的写法；主会话只派发本提示词并接收短回执。',
+    '核对口径：以运行参数「已审核的发布文档清单」为本版变化的唯一依据；技能及配套文档清单（运行参数）逐份读取磁盘内容核对，清单以外的文件不核对、不回执。',
+    '',
+    '逐条回执（在项目根执行；atb 指运行参数「CLI 入口」给出的命令，占位符以运行参数实际值为准）：',
+    '1. 发现一条问题：atb skillscheck issue <执行编号> --file <技能文档路径> --type <过时|缺失> --at <位置> --orig "<原文片段>" --new "<替换文字>" --note "<说明>"',
+    '2. 全部完成：atb skillscheck done <执行编号> --summary "<一两句要点>"',
+    '3. 中断 / 无法完成：atb skillscheck fail <执行编号> --reason "<短句原因>"',
+    '',
+    '核对约束：',
+    '- 只读核对：不修改、不保存、不提交任何技能文档；发现问题只回执，不代改。',
+    '- 每条建议必须给出目标文件（--file，技能及配套文档清单里的相对路径）、位置（--at，如章节标题或行号）、原文片段（--orig，文件里恰好出现一次、足够定位的连续原文）、替换文字（--new）和说明（--note）。',
+    '- 类型分开标注：--type 过时 = 本版已改掉或删掉的写法（技能文档仍按旧做法写，需替换原文片段）；--type 缺失 = 本版新增但技能文档没写的行为（在 --at 位置插入 --new，--orig 给空串 ""）。',
+    '- 拿不准的不报：只报有已审核发布文档或本版关联范围可依据的问题，不推测、不编造，不重写技能文档风格。',
+    '- 不修改本阶段清单以外的任何文件，不翻译技能文档。',
+    '- 完成后以短回执汇报（哪些文件有问题、共几处），不粘贴全文。',
+  ];
+  const params = [
+    '运行参数（随任务变化，命令占位符以本区实际值为准）：',
+    `项目路径：${projectRoot || '（未提供）'}`,
+    `发布计划号：${planId}（版本号 ${ver}）`,
+    `执行编号：${runId || '（未提供——回执命令需执行编号，请先经看板或 atb skillscheck start 获取）'}`,
+    `CLI 入口：${atbPath}`,
+    `技能及配套文档清单（共 ${docs.length} 份）：`,
+    ...docs.map((d) => `- ${d.file}（${d.skill}）`),
+    `已审核的发布文档清单（默认语言，核对口径依据，共 ${reviewedFiles.length} 份）：`,
+    ...reviewedFiles.map((f) => `- ${f}`),
+    '本版关联范围（按实际代码与提交核实变化，不简单罗列需求 / Bug 原文）：',
+    ...f_docScopeLines(items),
+  ];
+  return [...common, '', ...params].join('\n');
+}
+
 // 官网 AI 总结提示词（REQ-20260921-007 前旧称官网 AI 写作提示词）：在官网仓库执行；读取本项目
 // 已发布版本的 CHANGELOG / FEATURES 中英文材料，按官网自身架构更新内容；完成提交消息带完整计划号。
 // 不强制官网技术栈 / 目录 / 构建。

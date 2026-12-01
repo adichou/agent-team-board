@@ -4159,6 +4159,35 @@ dl.bld-beta-facts dd { margin: 0; }
 .bld-chk-diff summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
 .bld-chk-diff-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
 @media (max-width: 640px) { .bld-chk-diff-grid { grid-template-columns: 1fr; } }
+/* REQ-20261201-007 技能及配套文档块（通栏）：标题行 / 清单 / 核对状态 / 建议卡——沿用校对建议栏的
+   边框、圆角、类型章与差异块样式；过时章橙色、缺失章蓝色（文字标签区分，不只靠颜色） */
+.bld-docs-skills {
+  border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-top: 12px;
+  display: flex; flex-direction: column; gap: 8px; font-size: 13px; min-width: 0;
+}
+.bld-skills-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.bld-skills-title { font-weight: 600; }
+.bld-skills-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.bld-skills-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px auto; gap: 8px; align-items: center; font-size: 12.5px; }
+@media (max-width: 640px) { .bld-skills-row { grid-template-columns: 1fr; } }
+.bld-skills-path { font-family: var(--mono-font, ui-monospace, SFMono-Regular, Menlo, monospace); word-break: break-all; }
+.bld-skills-skill { color: var(--muted); }
+.bld-skills-status { white-space: nowrap; color: var(--muted); }
+.bld-skills-empty { margin: 0; }
+.bld-skc-status { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bld-docs-skc-count { font-size: 12px; background: rgba(217, 119, 6, 0.12); color: var(--inprogress); border-radius: 999px; padding: 2px 8px; }
+.bld-docs-skc-count.ok { background: var(--ok-bg, #ecfdf5); color: var(--ok-text, #047857); }
+.bld-skc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.bld-skc-issue { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.bld-skc-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bld-skc-type { font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; color: var(--muted); }
+.bld-skc-type-outdated { border-color: rgba(217, 119, 6, 0.4); color: var(--inprogress); }
+.bld-skc-type-missing { border-color: rgba(37, 99, 235, 0.4); color: #2563eb; }
+.bld-skc-at { font-size: 12px; color: var(--muted); }
+.bld-skc-file { font-size: 12px; word-break: break-all; }
+.bld-skc-note { margin: 0; font-size: 12.5px; line-height: 1.6; word-break: break-word; }
+.bld-skc-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.bld-skc-foot { margin: 0; }
 /* 前后差异高亮：删除浅红 / 新增浅绿 + 文字标签（不只靠颜色区分），深色随 CSS 变量适配 */
 .bld-chk-tag { display: inline-block; font-size: 11.5px; margin-bottom: 4px; border-radius: 4px; padding: 1px 6px; }
 .bld-chk-tag.del { background: rgba(220, 38, 38, 0.1); color: var(--warn); }

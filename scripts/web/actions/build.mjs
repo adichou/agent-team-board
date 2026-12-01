@@ -1558,6 +1558,111 @@ function f_createBuildActions(components) {
     }
   }
 
+  /* ---------- REQ-20261201-007 技能及配套文档块 / AI 技能核对 ---------- */
+
+  // 技能文档块的展示与按钮模型（纯函数）：检测清单（plan.skillsDocs）、最新一轮核对
+  //（plan.skillsCheck）与待处理数；「AI 技能核对」按钮禁用口径 = 核对进行中，或默认语言非单文件
+  // 文档尚未全部审核（title 点名缺口文件）。没有技能文档时 hasSkills=false，按钮不渲染。
+  function skillsControls(pf) {
+    const plan = pf?.plan || null;
+    const check = plan?.skillsCheck || null;
+    // 清单行状态来自核对视图（check.docs 带 state）；尚无视图时退回裸检测清单（状态「未核对」）
+    const docs = Array.isArray(check?.docs) && check.docs.length
+      ? check.docs
+      : (Array.isArray(plan?.skillsDocs) ? plan.skillsDocs : []);
+    const phase = check?.phase || null;
+    const missing = plan ? normalizeFlowEval(plan).defaultFiles.filter((f) => !f.single && f.state !== 'reviewed') : [];
+    let disabled = false;
+    let reason = '复制 AI 技能核对提示词：以已审核的发布文档为口径，只读核对技能及配套文档；建议回执到本区，逐条接受或拒绝后在「文档合并」时应用';
+    if (phase === 'running') {
+      disabled = true;
+      reason = 'AI 技能核对进行中：提示词已交给 AI Agent，建议经 atb skillscheck 逐条回执，本页自动刷新';
+    } else if (pf?.skcBusy) {
+      disabled = true;
+      reason = '正在处理建议，请稍候';
+    } else if (missing.length) {
+      disabled = true;
+      reason = `AI 技能核对未解锁：默认语言尚缺 ${missing.length} 个文件审核（${missing.map((m) => `${m.file}（${DOCS_FLOW_LABEL[m.state] || m.state}）`).join('、')}）；请先在「审查」中完成默认语言文档的人工审核`;
+    }
+    return { ready: !!plan, hasSkills: docs.length > 0, docs, check, phase, pending: check ? (check.pending || 0) : 0, disabled, reason };
+  }
+
+  // 文档合并的技能核对门禁（纯函数，与服务端 i_skillsMergeGate 同文案）：没有技能文档不设门禁
+  //（空串）；否则未核对 / 进行中 / 中断 / 还有待确认建议时返回禁用原因，全部决断后放行。
+  function skillsMergeGate(plan) {
+    const docs = Array.isArray(plan?.skillsDocs) ? plan.skillsDocs : [];
+    if (!docs.length) return '';
+    const c = plan?.skillsCheck || null;
+    const phase = c?.phase || null;
+    if (!phase) return '尚未进行 AI 技能核对：请先在「文档与翻译」页启动核对并处理全部建议';
+    if (phase === 'running') return 'AI 技能核对进行中：等 Agent 收尾并处理全部建议后再合并';
+    if (phase === 'failed') return `AI 技能核对中断：${c.reason || '未知原因'}；请重新核对并处理全部建议后再合并`;
+    if ((c.pending || 0) > 0) return `技能文档核对还有 ${c.pending} 条建议待确认：逐条接受或拒绝后再合并`;
+    return '';
+  }
+
+  // 启动 AI 技能核对：服务端创建一轮（独立锁）并返回提示词，复制到剪贴板并在技能文档块展开预览；
+  // 进行中 / 未审核 / 无技能由服务端 400 给出原因（toast）。
+  async function startSkillsCheck() {
+    if (blockPublished(selVersion())) return;
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    if (!pf || pf.phase !== 'ready' || pf.skcBusy || !state.project) return;
+    pf.skcBusy = true;
+    render();
+    try {
+      const r = await fetch(`/api/build/docs-skills/start?project=${encodeURIComponent(state.project)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: v.id }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `启动失败（${r.status}）`);
+      pf.skillsPrompt = { text: data.prompt };
+      pf.plan = { ...(pf.plan || {}), skillsCheck: data.run || null, ...(Array.isArray(data.skillsDocs) ? { skillsDocs: data.skillsDocs } : {}) };
+      const ok = await copyText(data.prompt);
+      if (ok) toast('✓ AI 技能核对提示词已复制：交给 AI Agent 以已审核发布文档为口径只读核对技能文档，建议自动回执到本页');
+      else toast('提示词已生成但复制失败：请在下方提示词文本框中全选（⌘A）并手动复制', true);
+    } catch (e) {
+      toast(`✕ AI 技能核对启动失败：${e.message}`, true);
+    } finally {
+      pf.skcBusy = false;
+      if (state.pf === pf) render();
+    }
+  }
+
+  // 建议决断（接受 / 拒绝单条；all=true 为「全部采纳建议」）：只记录决断，不改磁盘文件
+  //（应用发生在文档合并时）；成功后用服务端视图整体替换（计数 / 状态章 / 行状态同步）。
+  async function decideSkillsSuggestion(file, idx, decision, all = false) {
+    if (blockPublished(selVersion())) return;
+    const v = selVersion();
+    const pf = v ? pfOf(v) : null;
+    const run = pf?.plan?.skillsCheck || null;
+    if (!pf || pf.phase !== 'ready' || pf.skcBusy || !state.project || !run || run.phase !== 'done') return;
+    pf.skcBusy = true;
+    render();
+    try {
+      const body = all
+        ? { id: pf.verId, runId: run.runId, all: true }
+        : { id: pf.verId, runId: run.runId, file, idx, decision };
+      const r = await fetch(`/api/build/docs-skills/decision?project=${encodeURIComponent(state.project)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `决断失败（${r.status}）`);
+      pf.plan = { ...(pf.plan || {}), skillsCheck: data.run || null };
+    } catch (e) {
+      toast(`✕ 建议处理失败：${e.message}（技能文档未修改，可重试）`, true);
+    } finally {
+      pf.skcBusy = false;
+      if (state.pf === pf) render();
+    }
+  }
+
+  async function acceptAllSkills() {
+    return decideSkillsSuggestion(null, null, null, true);
+  }
+
   async function submitAddDoc() {
     if (blockPublished(selVersion())) return;
     const v = selVersion();
@@ -1743,13 +1848,28 @@ function f_createBuildActions(components) {
       const next = data.run || null;
       const nextTr = data.translate || null;
       const nextChk = data.docsCheck || null;
+      // REQ-20261201-007：技能核对（Agent 经 atb skillscheck 回执）与检测清单随同一轮询吸收
+      const prevSkc = pf.plan?.skillsCheck || null;
+      const nextSkc = data.skillsCheck || null;
+      const prevSkd = pf.plan?.skillsDocs || null;
+      const nextSkd = Array.isArray(data.skillsDocs) ? data.skillsDocs : null;
       const changed = JSON.stringify(prev) !== JSON.stringify(next)
         || JSON.stringify(prevTr) !== JSON.stringify(nextTr)
         || JSON.stringify(prevChk) !== JSON.stringify(nextChk)
+        || JSON.stringify(prevSkc) !== JSON.stringify(nextSkc)
+        || (nextSkd ? JSON.stringify(prevSkd) !== JSON.stringify(nextSkd) : false)
         || JSON.stringify(pf.plan?.docsFlow || null) !== JSON.stringify(data.docsFlow || null);
       if (!changed) return;
       // REQ-20260924-001：docsCheck（AI 校对 run）随单次轮询同吸——校对建议栏结果自动刷新
-      pf.plan = { ...(pf.plan || {}), summary: next, translate: nextTr, ...(data.docsFlow ? { docsFlow: data.docsFlow } : {}), docsCheck: nextChk };
+      pf.plan = {
+        ...(pf.plan || {}),
+        summary: next,
+        translate: nextTr,
+        ...(data.docsFlow ? { docsFlow: data.docsFlow } : {}),
+        docsCheck: nextChk,
+        ...(nextSkc ? { skillsCheck: nextSkc } : {}),
+        ...(nextSkd ? { skillsDocs: nextSkd } : {}),
+      };
       seedChkDecisions(pf); // BUG-20260925-002：docsCheck 替换后决断重播种（服务端账本 + 本会话同 run 覆盖）
       render();
     } catch (error) { console.debug('build：文档进度轮询单轮失败，下轮再试', error); }
@@ -2865,6 +2985,11 @@ function f_createBuildActions(components) {
     doStartSummary,
     startTranslation,
     startProofread,
+    skillsControls,
+    skillsMergeGate,
+    startSkillsCheck,
+    decideSkillsSuggestion,
+    acceptAllSkills,
     submitAddDoc,
     removeCustomDocFile,
     loadReviewPair,

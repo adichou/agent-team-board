@@ -347,6 +347,46 @@ const f_CLI_GROUPS = [
     ],
   },
   {
+    id: 'skillscheck',
+    label: 'AI 技能核对',
+    agentOnly: true, // REQ-20261201-007：技能文档核对轮次回执，整组看板隐藏
+    commands: [
+      {
+        name: 'skillscheck start',
+        desc: '启动一轮 AI 技能核对（以已审核发布文档为口径只读核对 skills/ 技能文档；返回 runId + 提示词；独立锁 skillscheck）',
+        args: [{ label: 'BLD-ID', required: true, flag: '--id', placeholder: 'BLD-20261201-007' }],
+        options: '--by 会话',
+      },
+      {
+        name: 'skillscheck issue',
+        desc: '回执一条建议（过时 = 替换原文片段；缺失 = 在位置后插入；--orig / --new 不可省略）',
+        args: [
+          { label: 'RUN-ID', required: true, placeholder: 'skc-20261201-120000-a1b2' },
+          { label: '技能文档路径', required: true, flag: '--file', placeholder: 'skills/demo-skill/SKILL.md' },
+          { label: '类型', required: true, flag: '--type', placeholder: '过时|缺失' },
+        ],
+        options: '--at 位置 · --orig 原文片段 · --new 替换文字 · --note 说明',
+      },
+      {
+        name: 'skillscheck done',
+        desc: '完成回执（建议自动回显看板，供人工逐条接受 / 拒绝）',
+        args: [
+          { label: 'RUN-ID', required: true, placeholder: 'skc-20261201-120000-a1b2' },
+          { label: '要点', required: true, flag: '--summary', placeholder: '核对要点' },
+        ],
+      },
+      {
+        name: 'skillscheck fail',
+        desc: '中断回执（看板显示原因并提供重试入口）',
+        args: [
+          { label: 'RUN-ID', required: true, placeholder: 'skc-20261201-120000-a1b2' },
+          { label: '短句', required: true, flag: '--reason', placeholder: '中断原因短句' },
+        ],
+      },
+      { name: 'skillscheck show', desc: '结果视图（技能文档清单 / 建议 / 决断）' },
+    ],
+  },
+  {
     id: 'query',
     label: '查询',
     commands: [

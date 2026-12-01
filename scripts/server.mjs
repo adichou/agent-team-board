@@ -29,8 +29,8 @@ import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchS
 import { i_answerTicket, i_appendOncallEvent, i_appendOncallStderr, i_archiveDiscussion, i_askTicket, i_attachmentMime as oncall__attachmentMime, i_buildOncallWorkerPrompt, i_createDiscussion, i_createItems, i_createTicket, i_discussionFull, i_dispatchTickets, i_failRound, i_getOncallRun, i_getTicket, i_listDiscussions, i_listDispatches, i_listOncallRuns, i_listTickets, i_newOncallRun, i_oncallRunDir, i_oncallSessionName, i_readAttachment, i_readOutcome, i_readTicketFull, i_redispatchTicket, i_requestFinish, i_resumeDiscussion, i_updateOncallRun } from './lib/oncall-store.mjs';
 import { i_MarketingConflictError, i_addMetricDefinition, i_commitImportCsv, i_copyExperiment, i_correctActivityStatus, i_createActivity, i_createChannel, i_createExperiment, i_createReview, i_importTemplateCsv, i_initProfile, i_linkActivityReq, i_previewImportCsv, i_readBoard, i_readEffect, i_readState, i_recordObservation, i_saveActivity, i_saveChannel, i_saveExperiment, i_savePricing, i_saveProfile, i_setActivityStatus, i_setCurrentPricing } from './lib/marketing-store.mjs';
 import { i_RUN_STATUS_LABEL, i_ReleaseConflictError, i_assertTargetFree, i_cancelRemaining, i_createRun, i_listRuns as releaseStore__listRuns, i_mutateRun, i_readModuleConfig, i_readRun, i_readRunLogs, i_recoverInterrupted, i_resetForRetry, i_saveHomepageRepoRoot, i_saveSkuMapping, i_validateRunConfig } from './lib/release-store.mjs';
-import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_addItems, i_assertUnpublished, i_beginMerge, i_commitsOf, i_createVersion, i_deleteVersion, i_finishMerge, i_isReleased, i_listVersions, i_occupiedItemMap, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_removeItems, i_saveDocLangs, i_saveInfo, i_saveMergeReplays, i_setItemCommit } from './lib/build-store.mjs';
-import { i_analyzePublishIsolation, i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_mergeIsolatedIntoMain, i_precheckMerge, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
+import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_addItems, i_assertUnpublished, i_beginMerge, i_commitsOf, i_createVersion, i_deleteVersion, i_finishMerge, i_isReleased, i_listVersions, i_occupiedItemMap, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_removeItems, i_saveDocLangs, i_saveInfo, i_saveMergeReplays, i_setItemCommit } from './lib/build-store.mjs';
+import { i_analyzePublishIsolation, i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_mergeIsolatedIntoMain, i_precheckMerge, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
 // REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
@@ -50,6 +50,8 @@ import { i_createSummaryRun, i_finishSummaryRun, i_getSummaryRun, i_latestSummar
 import { i_createTranslateRun, i_finishTranslateRun, i_getTranslateRun, i_latestTranslateRun, i_translateBrief, i_translateMarksForVer, i_translateRunView, i_unfinishedTranslateRuns } from './lib/docs-translate-store.mjs';
 // REQ-20260924-001：发布文档 AI 校对执行账本（独立锁 docscheck.lock）。
 import { i_checkBrief, i_checkRunView, i_createCheckRun, i_latestCheckRun, i_recordCheckDecision, i_supersededCheckDecisionCount, i_unfinishedCheckRuns } from './lib/docs-check-store.mjs';
+// REQ-20261201-007：技能文档检测 + AI 技能核对执行账本（独立锁 skillscheck.lock）。
+import { i_detectSkillDocs, i_latestSkillsCheckRun, i_markSkillsStale, i_recordSkillsDecision, i_skillsCheckView, i_skillsMergeGate, i_startSkillsCheck } from './lib/skills-check-store.mjs';
 // REQ-20260922-005：主流开源协议目录（弹框「选择开源协议」静态数据源，含 SPDX 标准文本）。
 import { i_licenseCatalogView } from './lib/license-catalog.mjs';
 // REQ-20260911-010：commit-store（提交规范内核/已提交索引）不再被服务端直接引用——
@@ -2546,6 +2548,12 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       supersededDecided: i_supersededCheckDecisionCount(dir, verId, run.runId),
     };
   };
+  // REQ-20261201-007 技能文档视图：检测清单（每次求值读盘，文件增减即时反映）+ 该版本最新一轮
+  // AI 技能核对（建议 / 决断 / 每行状态）。没有技能时 docs 为空数组、前端按空态渲染。
+  const skillsViewOf = (dir, verId) => {
+    const docs = i_detectSkillDocs(root);
+    return { docs, check: i_skillsCheckView(i_latestSkillsCheckRun(dir, verId), docs) };
+  };
 
   // GET /api/build/publish-plan?id=：五步导航装配（版本号 / 步骤门禁 / 文档状态 / AI 总结与
   // 官网提示词 / 合并影响分析 / 当前分支与主分支 / 发布状态），只读。
@@ -2597,6 +2605,9 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       // REQ-20260924-001：AI 校对 run 视图（默认语言错别字与行文规范核查结果，BUG-20260926-002）；
       // BUG-20260925-002：decisions（决断账本）与 supersededDecided（上一轮决断数）随视图透出
       docsCheck: docsCheckView(dataDir, v.id),
+      // REQ-20261201-007：技能及配套文档清单 + AI 技能核对视图（文档与翻译页技能文档块 / 合并步门禁提示）
+      skillsDocs: skillsViewOf(dataDir, v.id).docs,
+      skillsCheck: skillsViewOf(dataDir, v.id).check,
       // BUG-20260928-006：官网提示词版本号同源——传入计划 x.y.z version（存量计划无该字段时
       // 由构建函数回退计划编号派生口径），与 versionNumber 展示口径一致（REQ-20260922-006）。
       sitePrompt: config.homepageRepoRoot
@@ -2750,7 +2761,9 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     // REQ-20260924-001：单次轮询同吸总结 / 翻译 / 校对进度与阶段求值；
     // BUG-20260925-002：docsCheck 视图带决断字段（decisions / supersededDecided）
     const docsCheckRun = verId ? docsCheckView(board, verId) : null;
-    return f_sendJson(res, 200, { run: i_summaryRunView(latest), translate, docsCheck: docsCheckRun, docsFlow });
+    // REQ-20261201-007：技能核对进度随同一轮询吸收（Agent 经 atb skillscheck 回执后页面自动回显）
+    const skills = verId ? skillsViewOf(board, verId) : { docs: [], check: null };
+    return f_sendJson(res, 200, { run: i_summaryRunView(latest), translate, docsCheck: docsCheckRun, docsFlow, skillsDocs: skills.docs, skillsCheck: skills.check });
   }
 
   // REQ-20260921-012 AI 翻译启动：门禁 = 非 merging、默认语言四文件全部已审核（canTranslate，
@@ -2983,8 +2996,13 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       if (docsEval.overall !== 'committed') {
         throw new i_AtbError(`文档未就绪，暂不可合并：${docsEval.reasons[0] || '请先提交最新文档'}`);
       }
+      // REQ-20261201-007 技能核对门禁：项目有技能文档时，未核对 / 核对进行中（或中断）/ 还有未决断
+      // 建议一律不合并（与页面按钮禁用原因同文案）；没有技能文档的项目不设这道门禁。
+      const skillsGate = i_skillsMergeGate(root, board, v.id);
+      if (skillsGate) throw new i_AtbError(skillsGate);
       // 与发布模块互斥（同合并入 main 口径）：release 有活动 git 目标运行时拒绝文档合并
       i_assertTargetFree(board, 'git', {});
+      const skillsCommit = i_applyAcceptedSkills(root, board, v);
       const r = i_mergeDocsCommitIntoMain(root, {
         versionId: v.id,
         commitHash: v.docs.commitHash,
@@ -2992,6 +3010,8 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         // 文档白名单（语言集 + 自定义文档展开）：兜底重放按其从文档提交树中检出内容，
         // 防止把 dev 上的业务文件带进 main
         docFiles: i_publishDocFiles(i_docLangsOf(v), i_customDocsOf(v)).map((f) => f.file),
+        // REQ-20261201-007：技能文档提交（dev 上单独一笔）随文档提交一起重放进 main
+        extraCommits: skillsCommit ? [{ hash: skillsCommit.commitHash, files: skillsCommit.files, label: '技能文档' }] : [],
       });
       if (r.alreadyIncluded) {
         // 幂等：该文档提交（或其重放提交）已在 main——补一次落账容错（历史记录缺失时回填）
@@ -3008,6 +3028,106 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
         replays: r.replays,
       });
       return f_sendJson(res, 200, { ok: true, version });
+    });
+  }
+
+  // REQ-20261201-007 应用已接受的技能文档建议（文档合并时执行）：先逐条校验每条已接受建议的
+  // 原文片段在当前磁盘文件里恰好出现一次——任何一条对不上就整批停下，把这些建议标为「过期」
+  // 并提示重新核对，不写任何文件、不产生提交；全部通过才在 dev 上写盘并单独提交一笔
+  //「docs: 技能文档 <计划号>」（被拒绝 / 未决断的建议不应用，不在建议范围内的文件不动）。
+  // 同一轮核对已应用过（v.docsSkills.runId 相同）则不重复应用，只把既有提交交给合并重放。
+  // 返回 { commitHash, files } 或 null（没有需要应用的改动）。前置：当前分支必须是 dev。
+  function i_applyAcceptedSkills(root, board, v) {
+    const run = i_latestSkillsCheckRun(board, v.id);
+    if (!run || run.phase !== 'done') return null;
+    const applied = v.docsSkills || null;
+    if (applied && applied.commitHash && applied.runId === run.runId) {
+      return { commitHash: applied.commitHash, files: applied.files || [] };
+    }
+    const accepted = (run.issues || []).filter((x) => (run.decisions || {})[`${x.file}|${x.idx}`] === 'accepted');
+    if (!accepted.length) return null;
+    i_assertOnDev(root);
+    const byFile = new Map();
+    for (const x of accepted) {
+      if (!byFile.has(x.file)) byFile.set(x.file, docReadFile(x.file));
+      if (byFile.get(x.file) == null) byFile.set(x.file, null);
+    }
+    const staleKeys = [];
+    const changes = [];
+    for (const [file, content] of byFile) {
+      const issues = accepted.filter((x) => x.file === file).sort((a, b) => a.idx - b.idx);
+      // 文件缺失：全部建议过期（技能文档在核对后被删 / 移走）
+      if (content == null) { for (const x of issues) staleKeys.push(`${file}|${x.idx}`); continue; }
+      let text = content;
+      for (const x of issues) {
+        if (x.type === '缺失') {
+          // 缺失类：在 --at 指定的行（章节标题等，恰好出现一次）之后插入；--at 为空或找不到时追加到文末
+          const lines = text.split('\n');
+          const hits = x.at ? lines.map((l, i) => (l.trim() === String(x.at).trim() ? i : -1)).filter((i) => i >= 0) : [];
+          if (!x.at || hits.length === 0) {
+            text = text.endsWith('\n') ? `${text}${x.new}\n` : `${text}\n${x.new}\n`;
+          } else if (hits.length === 1) {
+            lines.splice(hits[0] + 1, 0, x.new);
+            text = lines.join('\n');
+          } else {
+            staleKeys.push(`${file}|${x.idx}`);
+          }
+          continue;
+        }
+        const count = text.split(x.orig).length - 1;
+        if (count !== 1) { staleKeys.push(`${file}|${x.idx}`); continue; }
+        text = text.replace(x.orig, () => x.new);
+      }
+      if (!issues.some((x) => staleKeys.includes(`${file}|${x.idx}`))) changes.push({ file, content: text });
+    }
+    if (staleKeys.length) {
+      i_markSkillsStale(board, run.runId, staleKeys);
+      const files = [...new Set(staleKeys.map((k) => k.split('|')[0]))].join('、');
+      throw new i_AtbError(`原文已变化：${files} 的技能文档在核对后被改过（原文片段找不到或出现不止一次），已暂停合并、未改写任何文件；请重新核对 AI 技能核对后再合并`);
+    }
+    const committed = i_commitSkillDocs(root, { message: `docs: 技能文档 ${v.id}`, changes });
+    if (committed.noop) return null;
+    i_recordDocsSkillsCommit(board, v.id, { commitHash: committed.commitHash, runId: run.runId, files: committed.files });
+    return { commitHash: committed.commitHash, files: committed.files };
+  }
+
+  // REQ-20261201-007 AI 技能核对启动（独立一轮，独立锁 skillscheck.lock）：门禁 = 非 merging +
+  // 检测到技能文档 + 默认语言非单文件文档全部已审核 + 没有进行中的核对；返回 runId + 提示词
+  //（与 atb skillscheck start 同一份），前端复制给 AI Agent 执行。
+  if (req.method === 'POST' && pathname === '/api/build/docs-skills/start') {
+    return runPost((body) => {
+      const board = requireBoard();
+      const v = i_readVersion(board, body.id);
+      const flowEval = docsFlowOf(board, v);
+      const started = i_startSkillsCheck(root, board, {
+        v,
+        owner: 'skillscheck',
+        flowEval,
+        items: v.items,
+        atbPath: `node ${JSON.stringify(ATB_CLI)}`,
+      });
+      const skills = skillsViewOf(board, v.id);
+      return f_sendJson(res, 200, { ok: true, runId: started.run.runId, prompt: started.prompt, run: skills.check, skillsDocs: skills.docs });
+    });
+  }
+
+  // REQ-20261201-007 技能核对建议决断落库：接受 / 拒绝逐条持久化（all=true 为「全部采纳建议」）。
+  // 校验：run 属本版本、已收尾、file 在检测清单、idx 在该文件建议数内、decision 二值；
+  // 非法一律 400 不记决断。决断只是记录，不改磁盘文件（应用发生在文档合并时）。
+  if (req.method === 'POST' && pathname === '/api/build/docs-skills/decision') {
+    return runPost((body) => {
+      const board = requireBoard();
+      const verId = String(body.id || '');
+      i_readVersion(board, verId); // 版本不存在 → AtbError → 400
+      const run = i_recordSkillsDecision(board, {
+        verId,
+        runId: String(body.runId || ''),
+        file: String(body.file || ''),
+        idx: body.idx,
+        decision: String(body.decision || ''),
+        all: body.all === true,
+      });
+      return f_sendJson(res, 200, { ok: true, run: i_skillsCheckView(run, i_detectSkillDocs(root)) });
     });
   }
 

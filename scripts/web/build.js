@@ -1065,6 +1065,19 @@ const ATBBuild = (() => {
     return buildActions().startSummary(...arguments);
   }
 
+  // REQ-20261201-007 技能文档块动作：AI 技能核对启动 / 单条决断 / 全部采纳
+  function startSkillsCheck() {
+    return buildActions().startSkillsCheck(...arguments);
+  }
+
+  function decideSkillsSuggestion(file, idx, decision) {
+    return buildActions().decideSkillsSuggestion(...arguments);
+  }
+
+  function acceptAllSkills() {
+    return buildActions().acceptAllSkills(...arguments);
+  }
+
   // 弹框触发条件：当前版本文档清单里 LICENSE.md（单文件类，002 A1 口径）状态 = 未编写
   //（在盘（待审核 / 已审核）不弹框，用户改协议 = 审查对话框人工编辑，不走快捷入口）。
   function licenseGuardNeeded() {
@@ -2292,6 +2305,98 @@ ${langsField}
         : '';
       return `${dirtyNote}<ul class="bld-chk-list">${cards}</ul>`;
     })();
+    // REQ-20261201-007 技能及配套文档块（通栏，文档列表下方、提交门禁条上方）：上半是检测清单
+    //（标题计数 + 每份文档一行：路径 / 所属技能 / 状态），下半是核对结果（运行状态 + 建议卡 +
+    // 操作按钮）。没有技能文档时只显示空态说明、没有核对按钮。清单不进发布文档文件列表与计数。
+    const skc = buildActions().skillsControls(pf);
+    const skcRun = skc.check;
+    const skcPhase = skc.phase;
+    const skcSkillsCount = new Set(skc.docs.map((d) => d.skill)).size;
+    const skcRunning = skcPhase === 'running';
+    const skcCheckBtn = skc.hasSkills
+      ? `<button type="button" class="btn small" data-pf-skillscheck${skc.disabled ? ' aria-disabled="true"' : ''} title="${i_esc(skc.reason)}">${skcRunning ? '核对中' : 'AI 技能核对'}</button>`
+      : '';
+    const skcRowsHtml = skc.hasSkills
+      ? `<ul class="bld-skills-list">${skc.docs.map((d) => `
+            <li class="bld-skills-row">
+              <span class="bld-skills-path" data-i18n-skip>${i_esc(d.file)}</span>
+              <span class="bld-skills-skill" data-i18n-skip>${i_esc(d.skill)}</span>
+              <span class="bld-skills-status">${i_esc(d.state || '未核对')}</span>
+            </li>`).join('')}</ul>`
+      : '<p class="muted small bld-skills-empty" role="status">未检测到技能文档</p>';
+    const skcHeadHtml = skc.hasSkills
+      ? `<div class="bld-skills-head"><span class="bld-skills-title">技能及配套文档 · 共 ${skcSkillsCount} 个技能 · ${skc.docs.length} 份文档</span>${skcCheckBtn}</div>`
+      : `<div class="bld-skills-head"><span class="bld-skills-title">技能及配套文档</span></div>`;
+    // 运行状态行：进行中（已回执 N 条）/ 已完成 / 中断（原因 + 重试）；「待处理 N 项」在有核对运行时常驻
+    const skcStatusHtml = (() => {
+      if (!skcRun || !skcPhase) return skc.hasSkills ? '<p class="muted small bld-skc-status" role="status">尚未核对：点击「AI 技能核对」复制提示词并交给 AI Agent，结果自动回显到本区</p>' : '';
+      const count = `<span class="bld-docs-skc-count${skc.pending ? '' : ' ok'}" title="还没接受或拒绝的建议数：全部决断后「文档合并」解锁">待处理 ${skc.pending} 项</span>`;
+      if (skcPhase === 'running') {
+        return `<p class="small bld-skc-status" role="status"><span>AI 技能核对进行中 · 已回执 ${(skcRun.issues || []).length} 条建议</span>${count}</p>`;
+      }
+      if (skcPhase === 'failed') {
+        return `<p class="rel-form-err small bld-skc-status" role="alert">AI 技能核对中断：${i_esc(skcRun.reason || '未知原因')}——已回执的建议保留，可重试新一轮核对。</p>
+          <p class="bld-skc-status"><button type="button" class="btn small" data-skc-retry title="重新复制 AI 技能核对提示词并派发（新一轮核对覆盖旧结论，上一轮的接受 / 拒绝不带入）">重试 AI 技能核对</button>${count}</p>`;
+      }
+      return `<p class="small bld-skc-status" role="status"><span>AI 技能核对已完成${skc.pending ? '' : '：未发现问题'}</span>${count}</p>`;
+    })();
+    const skcStateChip = (state) => {
+      const cls = state === 'accepted' ? 'st-ok' : state === 'rejected' ? 'st-mute' : state === 'stale' ? 'st-wait' : 'st-run';
+      const label = state === 'accepted' ? '已接受' : state === 'rejected' ? '已拒绝' : state === 'stale' ? '过期' : '待处理';
+      return `<span class="st ${cls} bld-skc-state" title="${label}"><i class="st-ico" aria-hidden="true">${state === 'accepted' ? '✔' : state ? '●' : '◐'}</i>${label}</span>`;
+    };
+    // 建议卡：类型章 / 位置 / 目标文件 / 状态章 + 说明 + 修改前后差异（默认展开，可折叠）+ 接受 / 拒绝
+    const skcIssues = (skcRun?.issues || []);
+    const skcCardsHtml = skcIssues.map((x) => {
+      const dec = x.decision || null;
+      const key = `${x.file}|${x.idx}`;
+      const busy = pf.skcBusy ? ' disabled' : '';
+      const acts = dec ? '' : `
+              <div class="bld-skc-acts">
+                <button type="button" class="btn small primary" data-skc-accept="${i_esc(key)}"${skcPhase === 'done' ? busy : ' disabled'} title="记录为接受：文档合并时校验原文片段恰好出现一次后替换写入并提交（现在不改文件）">接受</button>
+                <button type="button" class="btn small" data-skc-reject="${i_esc(key)}"${skcPhase === 'done' ? busy : ' disabled'} title="记录为拒绝：技能文档保持原样">拒绝</button>
+              </div>`;
+      const diffHtml = x.orig || x.new
+        ? `<details class="bld-chk-diff" open>
+              <summary>查看修改前后差异</summary>
+              <div class="bld-chk-diff-grid">
+                <div class="bld-chk-before"><span class="bld-chk-tag del">修改前（原文片段）</span><pre data-i18n-skip><del>${i_esc(x.orig || '（无：在下方位置插入）')}</del></pre></div>
+                <div class="bld-chk-after"><span class="bld-chk-tag ins">修改后（替换文字）</span><pre data-i18n-skip><ins>${i_esc(x.new)}</ins></pre></div>
+              </div>
+            </details>`
+        : '';
+      return `
+            <li class="bld-skc-issue" data-skc-idx="${x.idx}">
+              <div class="bld-skc-head">
+                <span class="bld-skc-type bld-skc-type-${x.type === '缺失' ? 'missing' : 'outdated'}">${i_esc(x.type)}</span>
+                <span class="bld-skc-at" data-i18n-skip>${i_esc(x.at || '（无位置）')}</span>
+                <code class="bld-skc-file" data-i18n-skip>${i_esc(x.file)}</code>
+                ${skcStateChip(dec)}
+              </div>
+              ${x.note ? `<p class="bld-skc-note" data-i18n-skip>${i_esc(x.note)}</p>` : ''}
+              ${diffHtml}
+              ${dec === 'stale' ? '<p class="muted small" role="note">原文片段在核对后已变化：合并已暂停，请重新核对。</p>' : ''}
+              ${acts}
+            </li>`;
+    }).join('');
+    const skcBodyHtml = skcIssues.length
+      ? `<ul class="bld-skc-list">${skcCardsHtml}</ul>${skcPhase === 'done' && skc.pending > 0 ? '<p class="bld-skc-foot"><button type="button" class="btn small" data-skc-accept-all title="把剩余未决断的建议全部记为接受（不改变磁盘文件，应用发生在文档合并时）">全部采纳建议</button></p>' : ''}`
+      : '';
+    const skcPromptBox = pf.skillsPrompt
+      ? `<details class="bld-docs-prompt-box">
+          <summary>AI 技能核对提示词（已复制到剪贴板，交给 AI Agent 执行；建议经 atb skillscheck 逐条回执，本页自动刷新）</summary>
+          <textarea class="bld-docs-prompt" rows="7" readonly>${i_esc(pf.skillsPrompt.text || '')}</textarea>
+          <p><button type="button" class="btn small" data-pf-copy-sprompt>复制提示词</button></p>
+        </details>`
+      : '';
+    const skillsBlockHtml = `
+        <section class="bld-docs-skills" aria-label="技能及配套文档">
+          ${skcHeadHtml}
+          ${skcRowsHtml}
+          ${skcStatusHtml}
+          ${skcPromptBox}
+          ${skcBodyHtml}
+        </section>`;
     const chkPanelHtml = `
         <aside class="bld-docs-chk" aria-label="校对建议">
           <div class="bld-docs-chk-head">
@@ -2325,6 +2430,7 @@ ${langsField}
         </section>
         ${chkPanelHtml}
         </div>
+        ${skillsBlockHtml}
         ${gateBar}
         ${pf.commitMsg ? `<p class="small" role="status">${i_esc(pf.commitMsg)}</p>` : ''}
         ${docs.overall !== 'committed' && (docs.reasons || []).length && !flowEval.canCommit ? `<p class="muted small">${docs.reasons.map((x) => i_esc(x)).join('；')}</p>` : ''}
@@ -2884,6 +2990,9 @@ ${langsField}
     }
     const p = pf.plan;
     const gate = (p.steps || []).find((s) => s.key === 'docmerge');
+    // REQ-20261201-007：技能核对门禁（没有技能文档的项目不设），与服务端合并接口同文案
+    const skillsGate = buildActions().skillsMergeGate(p);
+    const mergeReason = skillsGate || (gate?.locked ? (gate.reason || '前置条件未满足') : '');
     const docs = p.docs || {};
     const committed = docs.overall === 'committed';
     const dm = v.docsMerge || null;
@@ -2897,7 +3006,8 @@ ${langsField}
             : '<p class="small muted">尚未提交发布文档：请先在「文档与翻译」步完成编写、翻译、审核并提交。</p>'}
           ${dm ? `<p class="small" role="status">已合并入 main：重放提交 <code data-i18n-skip>${i_esc(short(dm.replayedHash || dm.commitHash))}</code>${dm.mainSha ? ` · main 头 <code data-i18n-skip>${i_esc(short(dm.mainSha))}</code>` : ''}${dmTime ? `（合并时间 ${i_esc(i_fmtTime(dmTime))}）` : ''}；重放证据 ${(dm.replays || []).length} 条。</p>` : ''}
           ${gate?.locked ? `<p class="bld-iso-note" role="alert">⚠ 暂不可合并文档：${i_esc(gate.reason || '前置条件未满足')}</p>` : ''}
-          <p><button type="button" class="btn primary" data-docs-merge="${i_esc(v.id)}"${pf.dmBusy ? ' disabled' : (gate?.locked ? ' aria-disabled="true" title="前置条件未满足"' : '')}>${pf.dmBusy ? '合并中…' : (dm ? '重新执行文档合并（幂等）' : '文档合并入 main')}</button>
+          ${skillsGate ? `<p class="bld-iso-note" role="alert">⚠ ${i_esc(skillsGate)}</p>` : ''}
+          <p><button type="button" class="btn primary" data-docs-merge="${i_esc(v.id)}"${pf.dmBusy ? ' disabled' : (mergeReason ? ` aria-disabled="true" title="${i_esc(mergeReason)}"` : '')}>${pf.dmBusy ? '合并中…' : (dm ? '重新执行文档合并（幂等）' : '文档合并入 main')}</button>
             <span class="muted small">已合入的文档提交重试不重复执行；失败保留已完成结果，可重试。</span></p>
         </section>
       </div>`;
@@ -3404,7 +3514,8 @@ ${langsField}
     '#bldEditInfo', '#bldPlanSave', '#bldSaveName', '#bldSaveDesc', '#bldApplyBtn', '#bldAddItem', '#bldAddSubmit',
     '[data-ver-answer]', '[data-ver-merge]', '[data-ver-delete]', '[data-remove-item]', '[data-commit-item]',
     '#bldMergeGo', '#bldDeleteGo', '[data-docs-merge]', '[data-pf-edit]', '[data-pf-langs]',
-    '[data-pf-summary]', '[data-pf-translate]', '[data-pf-proofstep]', '[data-pf-commit]',
+    '[data-pf-summary]', '[data-pf-translate]', '[data-pf-proofstep]', '[data-pf-commit]', '[data-pf-skillscheck]',
+    '[data-skc-accept]', '[data-skc-reject]', '[data-skc-accept-all]', '[data-skc-retry]',
     '[data-doc-add-open]', '[data-doc-add-confirm]', '[data-doc-rm]', '[data-review-approve]',
     '[data-chk-edit]', '[data-chk-accept]', '[data-chk-reject]', '[data-chk-retry]', '[data-edit-save]', '[data-edit-keep]',
     '[data-edit-mode="edit"]', '[data-license-confirm]', '[data-license-skip]',
@@ -3751,6 +3862,22 @@ ${langsField}
     q('[data-pf-translate]')?.addEventListener('click', startTranslation);
     q('[data-pf-review]')?.addEventListener('click', () => openReview()); // REQ-20260924-004：无参调用保持现状（防事件对象被误作跳转目标）
     q('[data-pf-commit]')?.addEventListener('click', commitDocs);
+    // REQ-20261201-007 技能及配套文档块：AI 技能核对启动 / 重试 / 单条接受拒绝 / 全部采纳
+    q('[data-pf-skillscheck]')?.addEventListener('click', startSkillsCheck);
+    q('[data-skc-retry]')?.addEventListener('click', startSkillsCheck);
+    for (const i_el of view.querySelectorAll('[data-skc-accept]')) {
+      i_el.addEventListener('click', () => {
+        const [file, idx] = String(i_el.dataset.skcAccept || '').split('|');
+        decideSkillsSuggestion(file, parseInt(idx, 10), 'accepted');
+      });
+    }
+    for (const i_el of view.querySelectorAll('[data-skc-reject]')) {
+      i_el.addEventListener('click', () => {
+        const [file, idx] = String(i_el.dataset.skcReject || '').split('|');
+        decideSkillsSuggestion(file, parseInt(idx, 10), 'rejected');
+      });
+    }
+    q('[data-skc-accept-all]')?.addEventListener('click', () => acceptAllSkills());
     // REQ-20260924-006 五步条新增入口：② 二次编辑（默认语言单语言弹窗）与 ③ AI 校对（直接启动）
     q('[data-pf-edit]')?.addEventListener('click', () => openSecondaryEdit());
     q('[data-pf-proofstep]')?.addEventListener('click', startProofread);
@@ -3841,6 +3968,12 @@ ${langsField}
       const box = q('.bld-docs-prompt');
       const ok = await copyText(box?.value || '');
       if (ok) i_toast('✓ AI 总结提示词已复制：交给 AI Agent 逐文件执行，进度在本页与任务模块自动刷新');
+      else i_toast('剪贴板不可用：请在提示词文本框中全选（⌘A）并手动复制', true);
+    });
+    q('[data-pf-copy-sprompt]')?.addEventListener('click', async () => {
+      const box = q('.bld-docs-skills .bld-docs-prompt');
+      const ok = await copyText(box?.value || '');
+      if (ok) i_toast('✓ AI 技能核对提示词已复制：交给 AI Agent 只读核对技能文档，建议自动回执到本页');
       else i_toast('剪贴板不可用：请在提示词文本框中全选（⌘A）并手动复制', true);
     });
     q('[data-pf-copy-tprompt]')?.addEventListener('click', async () => {

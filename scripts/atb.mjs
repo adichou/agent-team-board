@@ -48,6 +48,8 @@ import { i_createTranslateRun, i_finishTranslateRun, i_getTranslateRun, i_latest
 // 默认语言文档错别字与行文规范核查，校对只读不改文档，核查结果经本账本自动上报看板）。
 import { i_checkRunView, i_createCheckRun, i_finishCheckRun, i_getCheckRun, i_latestCheckRun, i_markCheckFile } from './lib/docs-check-store.mjs';
 import { i_readVersion } from './lib/build-store.mjs';
+// REQ-20261201-007：技能文档检测 + AI 技能核对执行账本（独立锁 skillscheck.lock，只读核对项目根 skills/）。
+import { i_addSkillsCheckIssue, i_finishSkillsCheckRun, i_getSkillsCheckRun, i_latestSkillsCheckRun, i_skillsCheckView, i_startSkillsCheck } from './lib/skills-check-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow } from './lib/publish-flow.mjs';
 
 const args = liteProcess.argv.slice(2);
@@ -207,6 +209,15 @@ Oncall 咨询看板（REQ-20260907-001；咨询单独立 ASK 序列，不进 REQ
   atb docscheck done <RUN-ID> --summary <要点>  完成回执（核查结果自动上报看板展示）
   atb docscheck fail <RUN-ID> --reason <短句>   中断回执（残留「核查中」回落，不悬挂）
   atb docscheck show [RUN-ID]                   结果视图（pass/fail/pending、问题清单；缺省最新 run）
+
+AI 技能核对（REQ-20261201-007；以已审核的发布文档为口径，只读核对项目根 skills/ 下的技能及配套文档，
+只读核对：不修改、不保存、不提交任何技能文档；独立锁 skillscheck.lock，与总结/翻译/校对/分析/开发互不占用）：
+  atb skillscheck start --id <BLD-ID> [--by 会话] 启动一轮 AI 技能核对（返回 runId + 提示词；默认语言文档全部已审核才可启动）
+  atb skillscheck issue <RUN-ID> --file <技能文档路径> --type <过时|缺失> --at <位置> --orig "<原文片段>" --new "<替换文字>" --note "<说明>"
+                                                回执一条建议（缺失类建议 --orig 可为空串，但不可省略）
+  atb skillscheck done <RUN-ID> --summary <要点>  完成回执（建议自动回显到看板，供人工逐条接受 / 拒绝）
+  atb skillscheck fail <RUN-ID> --reason <短句>   中断回执（看板显示原因并提供重试入口）
+  atb skillscheck show [RUN-ID]                   结果视图（清单 / 建议 / 决断 / 锁占用；缺省最新 run）
 
 提交索引（REQ-20260911-009；条目 ↔ commit 双向查询，只读）：
   atb commit log <ITEM-ID>                     查该单全部提交（hash+消息；账本与 git 历史合并）
@@ -682,6 +693,13 @@ async function f_main() {
 
   if (cmd === 'docscheck') {
     await f_docsCheckCmd(rest);
+    return;
+  }
+
+  // ---------- AI 技能核对（REQ-20261201-007） ----------
+
+  if (cmd === 'skillscheck') {
+    await f_skillsCheckCmd(rest);
     return;
   }
 
@@ -1743,6 +1761,102 @@ async function f_docsCheckCmd(rest) {
   }
 
   f_die(DOCS_CHECK_USAGE);
+}
+
+// ---------- AI 技能核对（REQ-20261201-007）：skillscheck 子命令 ----------
+// 供「AI 技能核对」提示词派发的子代理逐条回执建议（独立锁 skillscheck.lock，与总结 / 翻译 /
+// 校对 / 分析 / 开发互不占用）；看板轮询同一账本展示清单状态与建议卡。只读口径：核对不修改
+// 技能文档，人工接受的建议由看板在文档合并时校验原文后应用并提交。
+
+const SKILLS_CHECK_USAGE = `用法：
+  atb skillscheck start --id <BLD-ID> [--by 会话] 启动一轮 AI 技能核对（返回 runId + 提示词；默认语言文档全部已审核才可启动）
+  atb skillscheck issue <RUN-ID> --file <技能文档路径> --type <过时|缺失> --at <位置> --orig "<原文片段>" --new "<替换文字>" --note "<说明>"
+                                                回执一条建议（缺失类建议 --orig 可为空串，但不可省略）
+  atb skillscheck done <RUN-ID> --summary <要点>  完成回执（建议自动回显到看板，供人工逐条接受 / 拒绝）
+  atb skillscheck fail <RUN-ID> --reason <短句>   中断回执（看板显示原因并提供重试入口）
+  atb skillscheck show [RUN-ID]                   结果视图（清单 / 建议 / 决断 / 锁占用；缺省最新 run）
+
+口径：文档与翻译的独立一轮（REQ-20261201-007）——以人工已审核的默认语言发布文档为口径，只读
+核对项目根 skills/ 下每个含 SKILL.md 的技能目录里的全部 .md；只读核对：不修改、不保存、不提交
+任何技能文档。建议经看板人工逐条接受 / 拒绝后，由看板在「文档合并」时校验原文、写盘并单独提交。`;
+
+async function f_skillsCheckCmd(rest) {
+  const [sub, ...subRest] = rest;
+  if (!sub) f_die(SKILLS_CHECK_USAGE);
+  const dataDir = i_requireDataDir(cwd);
+  const projectRoot = i_projectRootOfBoard(dataDir);
+
+  if (sub === 'start') {
+    const { opts } = f_parseOpts(subRest, new Set(['id', 'by']));
+    if (!opts.id) f_die('用法：atb skillscheck start --id <BLD-ID> [--by 会话]');
+    const v = i_readVersion(dataDir, opts.id);
+    // 启动门禁与看板按钮同口径：默认语言非单文件文档全部已审核（i_startSkillsCheck 内校验）
+    const readDoc = (f) => { try { return fs.readFileSync(path.join(projectRoot, f), 'utf8'); } catch { return null; } };
+    const statDoc = (f) => { try { return fs.statSync(path.join(projectRoot, f)).mtimeMs; } catch { return null; } };
+    const flowEval = i_evaluateDocsFlow(
+      v,
+      readDoc,
+      { ...i_summaryMarksForVer(dataDir, v.id), ...i_translateMarksForVer(dataDir, v.id) },
+      { statFile: statDoc },
+    );
+    const started = i_startSkillsCheck(projectRoot, dataDir, { v, owner: opts.by || 'skillscheck', flowEval, items: v.items, atbPath: 'node scripts/atb.mjs' });
+    const payload = { runId: started.run.runId, verId: v.id, owner: started.run.owner, phase: started.run.phase, prompt: started.prompt };
+    if (jsonOut) { console.log(JSON.stringify(payload)); return; }
+    console.log(`✓ 已启动 AI 技能核对执行：${started.run.runId}（版本 ${v.id}，独立锁 skillscheck.lock）`);
+    console.log('  逐条回执：atb skillscheck issue <RUN-ID> --file <技能文档路径> --type <过时|缺失> --at <位置> --orig "<原文片段>" --new "<替换文字>" --note "<说明>"');
+    console.log('  提示词（复制后在当前项目的 Agent 会话发送）：');
+    console.log('  -----');
+    for (const line of started.prompt.split('\n')) console.log(`  ${line}`);
+    console.log('  -----');
+    return;
+  }
+
+  if (sub === 'issue') {
+    const { pos, opts } = f_parseOpts(subRest, new Set(['file', 'type', 'at', 'orig', 'new', 'note']));
+    const runId = pos[0];
+    if (!runId || !opts.file) f_die('用法：atb skillscheck issue <RUN-ID> --file <技能文档路径> --type <过时|缺失> --at <位置> --orig "<原文片段>" --new "<替换文字>" --note "<说明>"');
+    const run = i_addSkillsCheckIssue(dataDir, runId, { file: opts.file, type: opts.type, at: opts.at, orig: opts.orig, newText: opts.new, note: opts.note });
+    if (jsonOut) { console.log(JSON.stringify(i_skillsCheckView(run, run.docs))); return; }
+    console.log(`✓ 已回执建议：${opts.file}（${opts.type}）→ ${run.runId}`);
+    return;
+  }
+
+  if (sub === 'done' || sub === 'fail') {
+    const { pos, opts } = f_parseOpts(subRest, new Set(['summary', 'reason']));
+    const runId = pos[0];
+    if (!runId) f_die(sub === 'done' ? '用法：atb skillscheck done <RUN-ID> --summary <要点>' : '用法：atb skillscheck fail <RUN-ID> --reason <短句>');
+    const run = sub === 'done'
+      ? i_finishSkillsCheckRun(dataDir, runId, { result: 'done', summary: opts.summary || '' })
+      : i_finishSkillsCheckRun(dataDir, runId, { result: 'failed', reason: opts.reason || '' });
+    if (jsonOut) { console.log(JSON.stringify(i_skillsCheckView(run, run.docs))); return; }
+    console.log(sub === 'done'
+      ? `✓ AI 技能核对完成（${run.runId}）：共回执 ${run.issues.length} 条建议，已自动回显到看板「文档与翻译」页，请逐条接受或拒绝`
+      : `✓ AI 技能核对中断（${run.runId}）：${run.reason}；看板提供「重试 AI 技能核对」入口`);
+    return;
+  }
+
+  if (sub === 'show') {
+    const { pos } = f_parseOpts(subRest, new Set());
+    const run = pos[0] ? i_getSkillsCheckRun(dataDir, pos[0]) : i_latestSkillsCheckRun(dataDir);
+    if (!run) {
+      if (jsonOut) { console.log(JSON.stringify({ run: null })); return; }
+      console.log('（暂无 AI 技能核对执行：看板「文档与翻译」页点击「AI 技能核对」，或 atb skillscheck start --id <BLD-ID>）');
+      return;
+    }
+    const view = i_skillsCheckView(run, run.docs);
+    if (jsonOut) { console.log(JSON.stringify(view)); return; }
+    const PHASE_LABEL = { running: '进行中', done: '已完成', failed: '中断' };
+    console.log(`AI 技能核对 ${run.runId}（版本 ${run.verId}，owner ${run.owner}）：${PHASE_LABEL[run.phase] || run.phase}`);
+    console.log(`  技能及配套文档 ${view.docs.length} 份 · 建议 ${view.issues.length} 条 · 待处理 ${view.pending} 条`);
+    for (const d of view.docs) console.log(`  · ${d.file}（${d.skill}）：${d.state}`);
+    for (const x of view.issues) console.log(`  ${x.type} · ${x.file} · ${x.at || '（无位置）'} · ${x.decision || '待处理'}${x.note ? ` · ${x.note}` : ''}`);
+    if (view.reason) console.log(`  原因：${view.reason}`);
+    if (view.summary) console.log(`  要点：${view.summary}`);
+    console.log('  锁：skillscheck（独立锁，与 AI 总结 / AI 翻译 / AI 校对 / AI 分析 / AI 开发互不占用）');
+    return;
+  }
+
+  f_die(SKILLS_CHECK_USAGE);
 }
 
 // ---------- 提交索引查询（REQ-20260911-009）：commit 子命令 ----------

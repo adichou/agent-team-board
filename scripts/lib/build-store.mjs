@@ -681,6 +681,22 @@ export function i_recordDocsMerge(dataDir, id, { commitHash, replayedHash = null
   return f_writeVersion(dataDir, v);
 }
 
+// REQ-20261201-007 技能文档提交落账：文档合并时把已接受的技能文档建议写入并在 dev 上单独提交
+//（主题 docs: 技能文档 <计划号>）后，把「提交号 + 所属核对执行 + 改动文件」固化到 v.docsSkills。
+// 重试文档合并时据此跳过再次应用（幂等：原文片段已被替换，不能再按原文校验第二次）。
+export function i_recordDocsSkillsCommit(dataDir, id, { commitHash, runId, files = [] } = {}) {
+  const v = i_readVersion(dataDir, id);
+  if (!/^[0-9a-f]{40}$/i.test(String(commitHash || ''))) throw new i_AtbError('技能文档提交记录缺少有效 commit hash');
+  v.docsSkills = {
+    commitHash: String(commitHash).toLowerCase(),
+    runId: String(runId || ''),
+    files: [...new Set((Array.isArray(files) ? files : []).map(String))],
+    committedAt: f_nowIso(),
+  };
+  v.by = 'board';
+  return f_writeVersion(dataDir, v);
+}
+
 // 推送成功记录：同基准（同 sha）重试 / 页面重载不重置起点；基准变化（main 前进后重新推送
 // 成功）更新起点并作废旧官网命中证据（需重新核对目标范围）。
 export function i_recordPushSuccess(dataDir, id, { remote, sha } = {}) {
