@@ -32,8 +32,14 @@ ok 2 - SC-02 受阻原因与工作区文档矛盾时拦下回执
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-01T07:45:10.995Z · /Users/adichou/Documents/src/agent-team-board · b4b2a04601fe40804241fea0b3297c7b194a6527 · `node --test --test-name-pattern ^(?:SC-01 条目已有工作区时 batch next 给出工作区里的条目目录与文档|SC-02 受阻原因与工作区文档矛盾时拦下回执)$ scripts/tests/bin/batch/batch-next-workdir-bug-20261201-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 条目已有工作区时 batch next 给出工作区里的条目目录与文档
+ok 2 - SC-02 受阻原因与工作区文档矛盾时拦下回执
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261201-007/1796111009665-fe3a98d5`。
