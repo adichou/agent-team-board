@@ -35,8 +35,19 @@ ok 5 - SC-05 仓库旧路径不再保留测试规范正文
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-01T15:34:32.038Z · /Users/adichou/Documents/src/agent-team-board · 2ebcf0910452b5d285630fca6da452f51ad84814 · `node --test --test-name-pattern ^(?:SC-01 分发包内的 ATB 测试规范只有一份且位于主技能目录|SC-05 仓库旧路径不再保留测试规范正文|SC-02 主技能 SKILL\.md 有指向测试规范的可用入口|SC-03 通用 Node 分析指引链接到测试规范的新位置|SC-04 测试规范与主技能的站内相对链接在包内全部有效)$ scripts/tests/bin/commands/test-spec-skill-req-20261130-003.test.mjs` · 失败（退出码 1）
+
+````text
+ok 1 - SC-01 分发包内的 ATB 测试规范只有一份且位于主技能目录
+ok 2 - SC-02 主技能 SKILL.md 有指向测试规范的可用入口
+ok 3 - SC-03 通用 Node 分析指引链接到测试规范的新位置
+ok 4 - SC-04 测试规范与主技能的站内相对链接在包内全部有效
+not ok 5 - SC-05 仓库旧路径不再保留测试规范正文
+````
+
+
+已合回，复验失败：关联用例未通过（1 条）：SC-05 仓库旧路径不再保留测试规范正文；期望 false，实际 true
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261130-003/1796139170881-19a186d9`。
