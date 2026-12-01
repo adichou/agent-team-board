@@ -29,3 +29,14 @@
 - **下划线强调与蛇形命名的冲突**：`_x_` 形态仅在词边界外侧匹配，`SC_CASE_01` 等标识符不受影响（用例 SC-02 覆盖）。
 - **转换不得改变缺省 / 失败语义**：missing 不写空文本、瞬时重试与手动重试口径不变（用例 SC-05 / SC-06 覆盖）；转换自身异常走既有 failed 链路，不静默改发原文。
 - **边界明确不做**：不解析 setext 标题（`===` 下划线式）、表格、脚注等 CHANGELOG 小节罕见构造（规则表未列出者原样保留）；不修改 `CHANGELOG.md` 源文件；不涉及 App Store 版本描述（releaseNotes）——当前代码无该字段的写入通路。
+
+## 实施记录（开发阶段补）
+
+- **开源选型核验结论（REQ-20260909-015）**：strip-markdown@6.0.0（MIT，npm）按官方 README 逐条对照规则表——会整体删除 `code` 节点及其内容（规则 5 要求保留围栏内文字）、链接默认只留文字丢地址（规则 9 要求 `文字 (地址)`）、按段落渲染会重排换行与空行结构（转换要求行序/空行结构保持），且不提供「判定」能力——不一致，不引入；自研理由与本文件「方案」节预写一致（约十类确定性行级 / 行内替换、无嵌套语义解析需求，引入 remark 解析链依赖面与对齐成本高于自研）。未使用开源库，不创建 licenses.md。
+- **实现落点**：`scripts/lib/beta-flow.mjs` 新增 `f_markdownToPlainText(text) → { markdown, text }`（文件私有纯函数：行首六类构造 + 行内四类构造命中任一即整段转换；引用前缀先剥、块级标记随后、行内最后；围栏行删除块内保留；分割线整行删除；连续空行压缩为一个；未命中构造逐字节透传）。`i_syncWhatsNewFromChangelog` 在解析出小节后调用转换、转换后按 4000 上限截断（3999 + `…`）；`f_parseChangelogSection` 不再截断（避免先截断源码再转换出残缺符号）。板内 `v.beta.whatsNew` 与 source 标注落账同一份转换后文本（`CHANGELOG · x.y.z 小节（Markdown 转普通文本）`）。
+- **接口级别修正**：方案节原建议导出 `i_markdownToPlainText` 供测试协作；实际用例为黑盒驱动（不经页面不导入 beta-flow），无跨文件消费方，按 `no-unused-exports` 与访问级别口径改为文件私有 `f_` 前缀、不导出。
+- **验证记录**（lint + 本单关联用例，litenvi 范围）：
+  - `npx eslint scripts/lib/beta-flow.mjs scripts/tests/ui/build/build-beta-req-20261001-002.test.mjs scripts/tests/ui/build/build-beta-boundary.test.mjs --max-warnings 0` → 通过（零诊断）。
+  - `node --test scripts/tests/ui/build/build-beta-req-20261001-002.test.mjs` → 6/6 绿（分析阶段 4 红 2 绿全部转绿）。
+  - `node --test scripts/tests/ui/build/build-beta-boundary.test.mjs` → 25/25 绿（分析阶段修订的 5 处内容断言全绿）。
+  - build 分区 26 个文件全量回归：唯一失败 `build-docs-prompt.test.mjs` SC-BUILD-DOC-PROMPT-03（翻译提示词不带单号）在未含本单改动的主仓 dev 同样失败——dev 既有失败，不属本单范围、不在本单登记用例内（归属在途条目，不由本单处置）。

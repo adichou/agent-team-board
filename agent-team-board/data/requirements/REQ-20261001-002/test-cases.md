@@ -12,6 +12,8 @@
   - `node --test scripts/tests/ui/build/build-beta-req-20261001-002.test.mjs` → 6 例：**2 绿**（SC-WN-02、SC-WN-05——现状行为已符合，作回归守护）**4 红**（SC-WN-01、SC-WN-03、SC-WN-04、SC-WN-06——转换未实现，ASC 实收仍为 Markdown 源码的真实行为红灯，作为开发输入）。
   - `node --test scripts/tests/ui/build/build-beta-boundary.test.mjs` → 25 例：20 绿 5 红；5 红（#10 创建、#11 更新、#12 恢复、#14 拒绝、#15 暂不可见）全部为本单修订的内容断言（转换未实现），耗尽分支（#13）无成功写入、不涉内容断言，保持绿。
   - 覆盖率：未测量（未运行 test:coverage，不宣称数字）。
+  - 复入分析复验（2026-12-01，条目驳回后重新接受）：上述两命令重跑，lint 仍零诊断、本单 6 例仍 2 绿 4 红、boundary 25 例红绿分布不变——代码与登记时点一致，用例登记与红灯结论照旧有效，无需新增修订。
+  - 登记口径（复入轮补登记）：4 条红灯用例（SC-WN-01 / 03 / 04 / 06）以 code-ref-js 登记为开发输入；SC-WN-02、SC-WN-05 为护栏用例（现状行为已符合、绿灯），按「护栏用例不登记」口径不作引用登记，仅保留文字用例说明。
 - **用例影响（既有用例修订）**——SPEC-02「列表标记去除」口径使既有 whatsNew 内容断言的预期值变化，输入种子不变：
 
 | 用例编号与名称 | 实际文件/方法 | 对应规格或预期行为变化 | 受影响输入、预期或副作用 | 修订动作及原因 | 本轮执行命令 |
@@ -49,6 +51,10 @@
 - 实际文件/方法：同文件 `test_SC_WN_03_既有本地化_PATCH_通路收到转换后文本`。
 - 本轮结果：红（转换未实现，实收 Markdown 源码）。
 
+```code-ref-js
+{"path":"scripts/tests/ui/build/build-beta-req-20261001-002.test.mjs","method":"test_SC_WN_03_既有本地化_PATCH_通路收到转换后文本"}
+```
+
 ### SPEC-02 Markdown 判定与转换规则表
 
 #### 正常流程
@@ -62,6 +68,10 @@
 - 独立观测：模拟 ASC 调用账本＋本地化终值＋`f.environment.fs.readTextFile('/mock/project/CHANGELOG.md')` 前后对照。
 - 实际文件/方法：同文件 `test_SC_WN_01_Markdown_小节转换为纯文本写入_ASC`。
 - 本轮结果：红（转换未实现，实收 Markdown 源码）。
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/build-beta-req-20261001-002.test.mjs","method":"test_SC_WN_01_Markdown_小节转换为纯文本写入_ASC"}
+```
 
 ### SPEC-03 长度上限沿用
 
@@ -77,6 +87,10 @@
 - 实际文件/方法：同文件 `test_SC_WN_04_转换后超长文本按_4000_上限截断`。
 - 本轮结果：红（现状按原始 Markdown 截断，开头残留 `**` 且截断位置不同）。
 
+```code-ref-js
+{"path":"scripts/tests/ui/build/build-beta-req-20261001-002.test.mjs","method":"test_SC_WN_04_转换后超长文本按_4000_上限截断"}
+```
+
 ### SPEC-04 既有缺省与失败语义不因转换改变
 
 #### 正常流程（重试恢复）
@@ -90,6 +104,10 @@
 - 独立观测：页面请求账本（`f.requests`）＋ 模拟 ASC 本地化终值＋版本记录。
 - 实际文件/方法：同文件 `test_SC_WN_06_手动重试同步发送转换后文本`。
 - 本轮结果：红（转换未实现）。
+
+```code-ref-js
+{"path":"scripts/tests/ui/build/build-beta-req-20261001-002.test.mjs","method":"test_SC_WN_06_手动重试同步发送转换后文本"}
+```
 
 #### 异常流程（缺省）
 
