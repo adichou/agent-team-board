@@ -39,8 +39,21 @@ ok 2 - SC-CRONFOOT-02 切换英文后底部说明同步更新
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-01T02:49:51.498Z · /Users/adichou/Documents/src/agent-team-board · 5711a8375fdb91370f0c2673da4f34514cd7c1b4 · `node --test --test-name-pattern ^(?:SC-CRONFOOT2-01 有任务时底部说明分五行讲清提 Bug 条件|SC-CRONFOOT2-02 切换英文后底部说明分五行同步更新)$ scripts/tests/ui/tasks/cron-footer-bug-20261201-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-CRONFOOT2-01 有任务时底部说明分五行讲清提 Bug 条件
+ok 2 - SC-CRONFOOT2-02 切换英文后底部说明分五行同步更新
+````
+
+- 2026-12-01T02:49:57.699Z · /Users/adichou/Documents/src/agent-team-board · 5711a8375fdb91370f0c2673da4f34514cd7c1b4 · `node --test --test-name-pattern ^(?:SC-CRONFOOT-01 空列表时底部说明写明全量测试与变异测试两步|SC-CRONFOOT-02 切换英文后底部说明同步更新)$ scripts/tests/ui/tasks/cron-footer-bug-20261130-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-CRONFOOT-01 空列表时底部说明写明全量测试与变异测试两步
+ok 2 - SC-CRONFOOT-02 切换英文后底部说明同步更新
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261201-004/1796093286079-bd3ffc18`。
