@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261201-003 界面演示：开发上报的规格映射核对反馈</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1f2329; --muted: #646a73; --line: #dee0e3;
+    --accent: #3370ff; --ok: #2ea121; --bad: #d83931; --warn: #c8781d; --term-bg: #1e1f22; --term-text: #d7dae0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Helvetica Neue", Arial, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .layout { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+  .card h2 { font-size: 14px; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
+  .tabs { display: grid; gap: 8px; }
+  .tab { text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; font: inherit; color: var(--text); }
+  .tab[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(51, 112, 255, .18); }
+  .tab small { display: block; color: var(--muted); }
+  .problems { margin-top: 16px; display: grid; gap: 6px; }
+  .problems label { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+  .problems label:hover { background: #f2f3f5; }
+  .problems[hidden] { display: none; }
+  .terminal { background: var(--term-bg); color: var(--term-text); border-radius: 8px; padding: 14px 16px; font: 13px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; min-height: 220px; }
+  .terminal .ok { color: #6fbe6f; }
+  .terminal .bad { color: #f0766f; }
+  .terminal .warn { color: #e6b45a; }
+  .terminal .dim { color: #8a8f98; }
+  .exit { margin-top: 10px; color: var(--muted); }
+  .exit code { color: var(--text); }
+  .note { margin-top: 14px; padding: 10px 12px; background: #f2f3f5; border-radius: 6px; color: var(--muted); }
+  .state-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; background: #e8eefc; color: var(--accent); margin-left: 8px; }
+</style>
+</head>
+<body>
+<h1>开发上报的规格映射核对反馈<span class="state-tag" id="stateTag">核对通过</span></h1>
+<p class="sub">REQ-20261201-003 界面演示。本单没有新的页面控件，变化只在命令行反馈里。下面是一个模拟终端：左边选择上报时的情况，右边是 <code>atb report</code> 会打印的文字。文字用于对照写法，真实输出以 CLI 为准。</p>
+
+<div class="layout">
+  <section class="card" aria-label="场景选择">
+    <h2>上报时的情况</h2>
+    <div class="tabs" role="group" aria-label="反馈状态">
+      <button class="tab" type="button" data-mode="pass" aria-pressed="true">核对通过<small>README 每项规格都有同编号条目、同样文字和用例引用</small></button>
+      <button class="tab" type="button" data-mode="fail" aria-pressed="false">核对不通过<small>有缺项、多项、重复、文字不一致或没有引用</small></button>
+      <button class="tab" type="button" data-mode="plain" aria-pressed="false">没有编号规格<small>存量条目的 README 规格节没有编号清单</small></button>
+      <button class="tab" type="button" data-mode="dry" aria-pressed="false">只读试运行<small>带 --dry-run 执行，只看问题、不改任何东西</small></button>
+    </div>
+    <div class="problems" id="problems" hidden>
+      <h2>勾选存在的不一致</h2>
+      <label><input type="checkbox" data-problem="missing" checked> 用例文档缺少 SPEC-01、SPEC-06 的条目</label>
+      <label><input type="checkbox" data-problem="extra"> 用例文档多出不存在的 SPEC-09</label>
+      <label><input type="checkbox" data-problem="dup"> 同一编号 SPEC-02 重复出现</label>
+      <label><input type="checkbox" data-problem="text"> SPEC-03 的规格文字与 README 不一致</label>
+      <label><input type="checkbox" data-problem="noref"> SPEC-04 条目下没有用例引用</label>
+    </div>
+  </section>
+
+  <section class="card" aria-label="命令行反馈">
+    <h2>命令行反馈</h2>
+    <div class="terminal" id="terminal" aria-live="polite"></div>
+    <p class="exit">退出码：<code id="exitCode">0</code>　·　<span id="sideEffect"></span></p>
+    <div class="note" id="note"></div>
+  </section>
+</div>
+
+<script>
+(function () {
+  var ITEM = 'REQ-20261201-003';
+  var PROBLEM_LINES = {
+    missing: ['规格 SPEC-01 在用例文档没有对应条目（缺映射）', '规格 SPEC-06 在用例文档没有对应条目（缺映射）'],
+    extra: ['用例文档的规格编号 SPEC-09 不在 README 规格清单中'],
+    dup: ['用例文档规格编号重复：SPEC-02'],
+    text: ['规格 SPEC-03 的完整规格文字与用例文档不一致'],
+    noref: ['规格 SPEC-04 没有用例引用（code-ref-js）']
+  };
+  var ORDER = ['missing', 'extra', 'dup', 'text', 'noref'];
+  var terminal = document.getElementById('terminal');
+  var exitCode = document.getElementById('exitCode');
+  var sideEffect = document.getElementById('sideEffect');
+  var note = document.getElementById('note');
+  var problems = document.getElementById('problems');
+  var stateTag = document.getElementById('stateTag');
+  var mode = 'pass';
+
+  function esc(text) { return text.replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+  function selectedProblems() {
+    var lines = [];
+    ORDER.forEach(function (key) {
+      var box = problems.querySelector('[data-problem="' + key + '"]');
+      if (box && box.checked) lines = lines.concat(PROBLEM_LINES[key]);
+    });
+    return lines;
+  }
+  // 与 CLI 真实写法一致：标题行括号里写明核对读的是哪一份文档；原因行缩进两格、不带项目符号；末尾的处理提示不缩进。
+  function failBlock(lines, place) {
+    var body = '✗ 规格映射核验未通过（' + ITEM + '，' + place + '），已拦下上报：\n'
+      + lines.map(function (line) { return '  ' + line; }).join('\n')
+      + '\n请以 README 规格为准补齐用例文档后重新上报。';
+    return '<span class="bad">' + esc(body) + '</span>';
+  }
+  function render() {
+    var lines = selectedProblems();
+    var html = '';
+    var exit = 0;
+    var effect = '';
+    var tip = '';
+    var place = mode === 'dry' ? '工作区当前文档' : '条目分支提交 3f9c2a1';
+    if (mode === 'pass') {
+      html = '<span class="ok">✓ 上报成功，条目已标记为待测试</span>\n'
+        + '  <span class="ok">✓ 用例登记检查通过：开发新增 3 个用例，均已登记</span>\n'
+        + '  <span class="ok">✓ 规格映射核对通过：README 6 项规格均有对应用例</span>';
+      effect = '已写测试报告、进入待测试、释放认领锁、系统自动收口提交';
+      tip = '两项检查先后执行：用例登记检查在前，规格映射核对在后。都通过时上报照常进入「待测试」。';
+      stateTag.textContent = '核对通过';
+    } else if (mode === 'fail') {
+      html = '✓ 用例登记检查通过：没有发现开发新增用例\n' + failBlock(lines.length ? lines : ['（没有勾选任何不一致时不会进入这个状态）'], place);
+      exit = 1;
+      effect = '不写报告、状态不变、认领锁保留、来源分支不新增提交；条目分支上已提交的文档保留';
+      tip = '每条原因都带规格编号，末尾给出处理办法：以 README 规格为准补齐用例文档，然后重新上报。补齐后再上报会读取新提交复核。';
+      stateTag.textContent = '核对不通过';
+    } else if (mode === 'plain') {
+      html = '<span class="ok">✓ 上报成功，条目已标记为待测试</span>\n'
+        + '  <span class="ok">✓ 用例登记检查通过：没有发现开发新增用例</span>\n'
+        + '  <span class="warn">⚠ README 无编号规格，未做规格映射核对。</span>';
+      effect = '上报照常进行，不受影响';
+      tip = '存量条目的 README 没有带编号的规格清单时不做核对，并如实注明「未做」，不显示成核对通过。';
+      stateTag.textContent = '没有编号规格';
+    } else {
+      if (lines.length) {
+        html = failBlock(lines, place);
+        exit = 1;
+        effect = '不写报告、不改状态、不动认领锁、不提交（来源分支与条目分支都不变）';
+        tip = '试运行按工作区当前的文档核对，列出的问题行与随后正式上报被拦下时相同。确认后去掉 --dry-run 正式上报。';
+      } else {
+        html = '✓ 用例登记检查通过：没有发现开发新增用例\n  <span class="ok">✓ 规格映射核对通过：README 6 项规格均有对应用例</span>';
+        effect = '不写报告、不改状态、不动认领锁、不提交';
+        tip = '没有映射问题时试运行退出码为 0。它只是预览，不会真的上报。';
+      }
+      stateTag.textContent = '只读试运行';
+    }
+    terminal.innerHTML = html;
+    exitCode.textContent = String(exit);
+    exitCode.style.color = exit ? '#d83931' : '';
+    sideEffect.textContent = effect;
+    note.textContent = tip;
+    problems.hidden = !(mode === 'fail' || mode === 'dry');
+  }
+
+  document.querySelectorAll('.tab').forEach(function (button) {
+    button.addEventListener('click', function () {
+      mode = button.getAttribute('data-mode');
+      document.querySelectorAll('.tab').forEach(function (other) { other.setAttribute('aria-pressed', String(other === button)); });
+      render();
+    });
+  });
+  problems.addEventListener('change', render);
+  render();
+})();
+</script>
+</body>
+</html>
