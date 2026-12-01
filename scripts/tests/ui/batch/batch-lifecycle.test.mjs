@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
-import { i_openDevelop, i_openPane, i_seedBatch, i_readBatchLedger, i_BOARD_ROOT, i_boardData, i_item } from '../../lib/batch-util.mjs';
+import { i_openDevelop, i_seedBatch, i_readBatchLedger, i_BOARD_ROOT, i_boardData, i_item } from '../../lib/batch-util.mjs';
 
 /**
  * 场景：已有待启动批次时不渲染启动区。
@@ -38,25 +38,27 @@ test('SC-BATCH-02 无候选时启动禁用并指引', async function test_SC_BAT
 });
 
 /**
- * 场景：依赖受阻条目建轮后被就地收尾。
- * 输入：【文件】planned 条目依赖不存在的单号；【界面】点击启动。
- * 预期：恰建一轮；批次收尾显示已结束；无任何运行记录。
- * 单号：REQ-20261031-004；来源batch-core.test.mjs#Z02c、BUG-20260906-001（CLI 孪生 SC-BATCH-25）。
+ * 场景：存量策略文件给已计划条目配了未完成的前置条目，启动后条目照常进入批次，不再被当作依赖受阻就地收尾。
+ * 输入：【文件】planned 条目 + 旧策略文件；【界面】点击启动。
+ * 预期：批次状态为待启动（不是已结束）；恰建一轮；批次候选包含该条目。
+ * 单号：REQ-20261031-004；来源 batch-core.test.mjs#Z02c；REQ-20261124-004（SPEC-04-1，原「全受阻建轮就地收尾」口径随依赖下线）。
  */
-test('SC-BATCH-03 全受阻建轮就地收尾', async function test_SC_BATCH_03_全受阻建轮就地收尾(t) {
-  // 输入：planned 条目 + 缺失依赖策略种子，点击启动
+test('SC-BATCH-03 存量依赖条目照常进入批次', async function test_SC_BATCH_03_全受阻建轮就地收尾(t) {
+  // 输入：planned 条目 + 旧策略文件，点击启动
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     fs.mkdirSync(`${i_BOARD_ROOT}/runtime/dispatch`, { recursive: true });
     fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/policies.json`, JSON.stringify({ items: { 'REQ-20261001-001': { dependsOn: ['REQ-20260901-001'] } } }));
   } }));
   await f.page.locator('#devStart').click();
-  // 预期 1：队列取空判受阻，批次收尾显示已结束
-  await expect(f.page.locator('#batchDrawer .chip.batch-st'), "队列取空判受阻，批次收尾显示已结束：f.page.locator('#batchDrawer .chip.batch-st')").toContainText('已结束');
+  // 预期 1：批次进入待启动，不再因全部受依赖阻塞而就地结束
+  await expect(f.page.locator('#batchDrawer .chip.batch-st'), "存量依赖条目照常进入批次：f.page.locator('#batchDrawer .chip.batch-st')").toContainText('待启动');
   // 预期 2：恰建一轮
   assert.equal(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/dispatch/settings.json`)).counters.batch, 1, '恰建一轮');
-  // 预期 3：未派任何运行
-  const records = await i_openPane(f, 'records');
-  await expect(records.locator('.attempt-table'), "未派任何运行：records.locator('.attempt-table')").toContainText('暂无执行记录');
+  // 预期 3：批次候选包含该条目（独立读取批次账本）
+  const ledgerDir = `${i_BOARD_ROOT}/runtime/dispatch/batches`;
+  const ledgers = f.environment.fs.listDir(ledgerDir).map(name => JSON.parse(f.environment.fs.readTextFile(`${ledgerDir}/${name}/batch.json`)));
+  assert.deepEqual(ledgers.map(batch => batch.candidates), [['REQ-20261001-001']], '已计划条目应进入批次候选');
+  assert.equal(ledgers[0].status, 'prepared', '批次账本应为待启动');
 });
 
 /**

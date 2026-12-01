@@ -72,6 +72,7 @@ export function i_seedDispatchSettings(root, cliName, extra = {}) {
   }));
 }
 
+// 播种下线前的旧策略文件（REQ-20261124-004）：只作为「存量项目遗留数据」的初始输入，验证它不再生效并被清理。
 export function i_seedPolicies(root, items) {
   liteFs.mkdirSync(`${f_runtimeOf(root)}/dispatch`, { recursive: true });
   liteFs.writeFileSync(`${f_runtimeOf(root)}/dispatch/policies.json`, JSON.stringify({ version: 1, items }));

@@ -100,20 +100,6 @@ export const i_SEL = {
   shotPreview: '#shotPreview',
   shotPreviewName: '#shotPreviewName',
   shotPreviewImage: '#shotPreviewBody img',
-  // 依赖与条目模型
-  depSettingsToggle: '#depSettings > summary',
-  depSummary: '#depSettings > summary',
-  depOptions: '#depList input',
-  depFilter: '#depFilter',
-  depSaveButton: '#depSave',
-  depError: '#depError',
-  itemModelToggle: '#cxItemModel > summary',
-  itemModelMode: '#cxItemModelMode',
-  itemModelId: '#cxItemModelId',
-  itemModelEffort: '#cxItemEffortId',
-  itemModelSaveButton: '#cxItemModelSave',
-  itemModelForm: '#cxItemModelForm',
-  itemModelError: '#cxItemModelError',
   // 待决（hold）
   holdArea: '#holdArea',
   holdAreaRetry: '#holdArea [data-hold-retry]',
@@ -154,9 +140,6 @@ export const i_drawerGoto = id => `#drawer [data-goto="${id}"]`;
 
 /** 详情抽屉状态操作按钮选择器（如 accepted/planned/submitted/done/in-progress）。 */
 export const i_drawerAct = status => `#drawer [data-act="${status}"]`;
-
-/** 依赖候选列表中指定条目的复选框选择器。 */
-export const i_depOption = id => `#depList input[value="${id}"]`;
 
 /** 待决问题输入框选择器。 */
 export const i_holdQuestion = qid => `[data-hq="${qid}"]`;

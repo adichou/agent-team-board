@@ -90,21 +90,21 @@ const f_waitDone = (f, root, expect_ = {}) => expect.poll(() => {
   return runs.every(r => expect_.phase ? r.phase === expect_.phase : ['reported', 'blocked', 'interrupted', 'failed'].includes(r.phase));
 }, { timeout: 25_000 , message: "检查当前操作结果：() => { const runs = f_runsOf(f, root); return runs.every(r => expect_.phase ? r.phase === expect_.phase : ['r"}).toBe(true);
 
-/** 场景：选单最旧优先（纯创建时间序），依赖未满足与 submitted 不进候选；前两项终态后等待原因转依赖阻塞。
- * 输入：【文件】独立根内最旧 Bug、需求、依赖未满足需求（policies 指向前置）、submitted 各一条；
- * 【命令】worker 认领并上报；【界面】开启派发等两项跑完。
- * 预期：- 首个 run 为最旧 Bug，两条 planned 按最旧序各得一 run
- *       - 依赖项与 submitted 零 run；waiting=deps-blocked 且 count=1
- * 单号：REQ-20260906-003（来源 scheduler.test.mjs D1）；REQ-20260908-010。 */
-test('SC-DISPATCH-21 选单最旧优先与依赖排除', async function test_SC_DISPATCH_21_选单最旧优先与依赖排除(t) {
-  // 输入：【文件】独立根内最旧 Bug、需求、依赖未满足需求（policies 指向前置）、submitted 各一条；  【命令】worker 认领并上报；【界面】开启派发等两项跑完。
+/** 场景：选单最旧优先（纯创建时间序）；存量 policies.json 里的依赖不再排除已计划条目，submitted 仍不进候选。
+ * 输入：【文件】独立根内最旧 Bug、需求、旧策略标记「依赖未满足」的需求、submitted 各一条；
+ * 【命令】worker 认领并上报；【界面】开启派发等三项跑完。
+ * 预期：- 首个 run 为最旧 Bug，三条 planned 按最旧序各得一 run
+ *       - submitted 零 run；三项完成后等待原因为队列已空，不再出现「依赖阻塞」
+ * 单号：REQ-20260906-003（来源 scheduler.test.mjs D1）；REQ-20260908-010；REQ-20261124-004（SPEC-05-1）。 */
+test('SC-DISPATCH-21 选单最旧优先且存量依赖不再排除条目', async function test_SC_DISPATCH_21_选单最旧优先与依赖排除(t) {
+  // 输入：【文件】独立根内最旧 Bug、需求、旧策略标记依赖的需求、submitted 各一条；【命令】worker 认领并上报；【界面】开启派发等三项跑完。
   i_installDispatchHook();
   const root = i_newDispatchRoot();
   const cli = `codex-w-${root.slice(-2)}`;
   const f = await f_openDispatch(t, { root, worker: { name: cli, decide: () => ({ report: true }) }, seed(fs) {
     i_seedLedgerItem(root, { id: 'BUG-20260901-001', type: 'bug', title: '最旧 Bug', createdAt: '2026-09-01T00:00:00.000Z' });
     i_seedLedgerItem(root, { id: 'REQ-20260902-002', title: '需求乙', createdAt: '2026-09-02T00:00:00.000Z' });
-    i_seedLedgerItem(root, { id: 'REQ-20260903-003', title: '依赖未满足', createdAt: '2026-09-03T00:00:00.000Z' });
+    i_seedLedgerItem(root, { id: 'REQ-20260903-003', title: '旧策略标记依赖', createdAt: '2026-09-03T00:00:00.000Z' });
     i_seedLedgerItem(root, { id: 'REQ-20260904-004', title: '未接受', status: 'submitted', createdAt: '2026-09-04T00:00:00.000Z' });
     i_seedDispatchSettings(root, cli);
     i_seedPolicies(root, { 'REQ-20260903-003': { dependsOn: ['BUG-20260901-001'] } });
@@ -114,19 +114,49 @@ test('SC-DISPATCH-21 选单最旧优先与依赖排除', async function test_SC_
     // 预期 1：首个 run 为创建最早的 Bug
     await expect.poll(() => f_runsOf(f, root).length, { timeout: 15_000 , message: "首个 run 为创建最早的 Bug：() => f_runsOf(f, root).length"}).toBeGreaterThanOrEqual(1);
     assert.equal(f_runsOf(f, root)[0].itemId, 'BUG-20260901-001', '创建最早的 Bug 应最先被处理');
-    // 预期 2：两条 planned 依次各得一 run，依赖项与 submitted 零 run
-    await expect.poll(() => f_runsOf(f, root).length, { timeout: 25_000 , message: "两条 planned 依次各得一 run，依赖项与 submitted 零 run：() => f_runsOf(f, root).length"}).toBe(2);
+    // 等到调度器进入等待（无可派发项时才给出等待原因），再核对派发结果
+    await expect.poll(() => f_statusApi(f, root).then(s => s.waiting !== null), { timeout: 40_000 , message: "调度器应进入等待：() => f_statusApi(f, root).then(s => s.waiting !== null)"}).toBe(true);
     await f_waitDone(f, root);
-    assert.deepEqual(f_runsOf(f, root).map(r => r.itemId), ['BUG-20260901-001', 'REQ-20260902-002'], '应按最旧序派发两条 planned');
-    // 预期 3：下一个调度周期内等待原因转为依赖阻塞
-    await expect.poll(() => f_statusApi(f, root).then(s => s.waiting?.kind), { timeout: 10_000 , message: "下一个调度周期内等待原因转为依赖阻塞：() => f_statusApi(f, root).then(s => s.waiting?.kind)"}).toBe('deps-blocked');
-    assert.equal((await f_statusApi(f, root)).waiting.count, 1, '依赖阻塞计数应为 1');
+    // 预期 2：三条 planned 依次各得一 run（旧策略里的依赖不再跳过条目）
+    assert.deepEqual(f_runsOf(f, root).map(r => r.itemId), ['BUG-20260901-001', 'REQ-20260902-002', 'REQ-20260903-003'], '应按最旧序派发三条 planned，旧策略里的依赖不再跳过条目');
+    // 预期 3：等待原因为队列已空，不再是依赖阻塞
+    assert.equal((await f_statusApi(f, root)).waiting.kind, 'empty', '三项派完后的等待原因应是队列已空');
+    assert.equal(f_runsOf(f, root).some(r => r.itemId === 'REQ-20260904-004'), false, 'submitted 条目仍不应被派发');
   } finally {
     i_releaseHangs();
     await f_disable(f, root);
   }
 });
 
+/** 场景：存量 policies.json 给条目指定了本项模型，自动派发的运行模型只取项目设置。
+ * 输入：【文件】一条已计划条目，旧策略文件给它指定 fake-mini；项目设置显式 test-model / high；
+ * 【命令】worker 认领并上报；【界面】开启派发等跑完。
+ * 预期：条目被派发并上报完成；运行记录的模型快照为 test-model / high，来源是项目设置，而不是本项指定。
+ * 单号：REQ-20261124-004（SPEC-05-2）。 */
+test('SC-11 存量本项模型不生效运行模型只取项目设置', async function testLegacyItemModelIgnoredByDispatch(t) {
+  // 输入：已计划条目 + 旧策略文件里的本项模型 + 项目设置显式模型
+  i_installDispatchHook();
+  const root = i_newDispatchRoot();
+  const cli = `codex-w-${root.slice(-2)}`;
+  const f = await f_openDispatch(t, { root, worker: { name: cli, decide: () => ({ report: true }) }, seed(fs) {
+    i_seedLedgerItem(root, { id: 'REQ-20260901-001', title: '旧本项模型', createdAt: '2026-09-01T00:00:00.000Z' });
+    i_seedDispatchSettings(root, cli);
+    i_seedPolicies(root, { 'REQ-20260901-001': { modelSelection: { mode: 'explicit', modelId: 'fake-mini', reasoningEffort: 'medium' } } });
+  } });
+  try {
+    await f_enable(f, root);
+    // 预期 1：条目照常被派发并上报完成，没有因旧本项模型停住
+    await expect.poll(() => f_runsOf(f, root).length, { timeout: 15_000 , message: "条目应被派发：() => f_runsOf(f, root).length"}).toBe(1);
+    await f_waitDone(f, root);
+    assert.equal(f_itemStatus(f, root, 'REQ-20260901-001').status, 'in-progress', '条目应已被认领进入实施');
+    // 预期 2：运行模型取项目设置，不取旧策略里的本项指定
+    const snapshot = f_runsOf(f, root)[0].modelSnapshot;
+    assert.deepEqual([snapshot.modelId, snapshot.reasoningEffort, snapshot.source], ['test-model', 'high', 'project-explicit'], '运行模型应只取项目设置');
+  } finally {
+    i_releaseHangs();
+    await f_disable(f, root);
+  }
+});
 /** 场景：空队列不调用模型（waiting=empty）；accepted 条目被移入计划后实时领取执行。
  * 输入：【文件】accepted 条目（未计划）；【命令】worker 认领并上报；【界面】开启派发观察等待，
  * 切需求视图勾选条目移入计划。预期：空队列期间零运行记录；置计划后 run 创建并上报成功。

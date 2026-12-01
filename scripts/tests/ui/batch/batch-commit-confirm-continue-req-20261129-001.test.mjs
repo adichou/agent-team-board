@@ -74,12 +74,16 @@ test('SC-D01 待确认提交不阻塞后续派发', async function testCommitCon
 });
 
 /**
- * 场景：B 明确依赖 A（A 的改动还没合回，A 在等待确认提交）——B 继续等待，不被派发。
- * 输入：【文件】同 SC-D01，另在批量执行设置里登记 B 依赖 A；【Agent】batch next。
- * 预期：next 不领 B（退出码非 0），提示依赖受阻 1 项；A 的确认记录仍 waiting。
- * 单号：REQ-20261129-001（SPEC-D2，SC-D02）。
+ * 场景：A 等待确认提交；旧策略文件曾登记 B 依赖 A。依赖设置已下线（REQ-20261124-004），
+ * 存量依赖记录不再生效——B 照常可被领取，A 的确认记录仍 waiting。
+ * 输入：【文件】同 SC-D01，另留有旧策略文件登记 B 依赖 A；【Agent】batch next、claim。
+ * 预期：next 领到 B（退出码 0，领取的正是 B）；输出不含「依赖受阻」；worker 认领后 B 进入
+ * 实施中并有认领人；A 的确认记录仍 waiting。
+ * 单号：REQ-20261129-001（SC-D02 原口径「依赖条目继续等待」随 REQ-20261124-004 SPEC-04-1 改写；
+ * 领取=预留、认领是独立的 claim 步骤，与 SC-D04 的真实 worker 流程一致）。
  */
-test('SC-D02 依赖待确认提交条目的后续条目继续等待', async function testDependentItemKeepsWaiting(t) {
+test('SC-D02 存量依赖记录不再阻止领取后续条目', async function testDependentItemKeepsWaiting(t) {
+  // 输入：待确认提交的 A、已计划的 B、旧策略文件登记 B 依赖 A、运行中批次
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' })], seed(fs) {
     i_seedDevelopConfirm(fs);
     fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }));
@@ -88,14 +92,19 @@ test('SC-D02 依赖待确认提交条目的后续条目继续等待', async func
   }, gitChanges: ['?? .gitignore', '?? package.json', '?? src/feature.js'] }));
   assert.equal(i_confirmRecord(f).state, 'waiting', '基线：A 应处于待人工确认提交');
 
-  // 预期：B 因依赖未合回的 A 而等待，不被派发；提示指明依赖受阻
+  // 预期 1：B 照常被领走（被预留的正是登记过存量依赖的 B，输出不含依赖受阻）
   const next = await f_agent.run(['batch', 'next', '--batch', i_BATCH_ID, '--by', 'dep-worker']);
-  assert.notEqual(next.code, 0, '唯一剩余条目依赖待确认条目时不应派发');
-  assert.match(next.err, /依赖受阻 1 项/, '停止提示应说明有 1 项因依赖等待');
-  assert.doesNotMatch(next.err, /队列挂起/, '停止原因应是依赖等待，不是整队挂起');
+  assert.equal(next.code, 0, `存量依赖记录不应再阻止领取 B，实际输出：${next.err || next.out}`);
+  assert.match(next.out, /已预留 REQ-20261001-001/, '被领取的应是登记过存量依赖的 B，不得被跳过');
+  assert.doesNotMatch(`${next.out}\n${next.err}`, /依赖受阻/, '领取输出不应再提依赖受阻');
+
+  // 预期 2：worker 认领后 B 进入实施中并有认领人（预留与认领是两步，同 SC-D04 的真实流程）
+  await f_agent.call(['claim', 'REQ-20261001-001', '--by', 'dep-worker']);
   const statusB = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json`));
-  assert.equal(statusB.status, 'planned', 'B 应保持已计划，未被认领');
-  assert.equal(statusB.owner, null, 'B 的认领人应保持为空');
+  assert.equal(statusB.status, 'in-progress', 'B 应已被认领进入实施');
+  assert.equal(statusB.owner, 'dep-worker', 'B 的认领人应为本次领取的 worker');
+
+  // 预期 3：A 仍在等待确认提交
   assert.equal(i_confirmRecord(f).state, 'waiting', 'A 仍在等待确认提交');
 });
 
@@ -300,13 +309,14 @@ test('SC-D08 开发面板待确认提交横幅中英文同步', async function t
 });
 
 /**
- * 场景：A 等待确认提交；B 明确依赖 A，C 独立。A 等待期间，依赖它的 B 继续等，独立的 C 照常可领。
- * 输入：【文件】待确认提交的 A、已计划的 B（依赖 A）和 C（独立）、运行中批次；【Agent】batch next 两次。
- * 预期：领取拿到 C（B 在队列顺序里排在 C 前，却因依赖 A 没被领走）；B 保持已计划且无认领人；
- * A 的确认记录仍 waiting。B 单独剩余时「依赖受阻」的提示见 SC-D02。
- * 单号：REQ-20261129-001（SPEC-02 依赖规则沿用；开发阶段新增）。
+ * 场景：A 等待确认提交；旧策略文件曾登记 B 依赖 A，C 独立。依赖设置已下线（REQ-20261124-004），
+ * 领取不再跳过 B——按创建时间顺序先领到 B，独立的 C 留在队列；A 的确认记录仍 waiting。
+ * 输入：【文件】待确认提交的 A、已计划的 B（旧策略登记依赖 A）和 C（独立）、运行中批次；【Agent】batch next。
+ * 预期：领取拿到 B；C 保持已计划且无认领人；A 的确认记录仍 waiting；批次继续运行。
+ * 单号：REQ-20261129-001（SC-D09 原口径「独立条目可领而依赖条目继续等待」随 REQ-20261124-004 SPEC-04-1 改写）。
  */
-test('SC-D09 待确认提交期间独立条目可领而依赖条目继续等待', async function testIndependentItemDispatchedWhileDependentWaits(t) {
+test('SC-D09 存量依赖条目按队列顺序照常可领', async function testIndependentItemDispatchedWhileDependentWaits(t) {
+  // 输入：待确认提交的 A、已计划的 B（旧策略登记依赖 A）和 C、运行中批次
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'planned' }), i_item(2, { status: 'planned' })], seed(fs) {
     i_seedDevelopConfirm(fs);
     fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'mock-project', version: '0.0.0' }));
@@ -315,14 +325,14 @@ test('SC-D09 待确认提交期间独立条目可领而依赖条目继续等待'
   }, gitChanges: f_DIRTY }));
   assert.equal(i_confirmRecord(f).state, 'waiting', '基线：A 应处于待人工确认提交');
 
-  // 预期 1：独立的 C 照常被领走，不被 A 的确认或 B 的依赖拖住
+  // 预期 1：按队列顺序领到排在前的 B，旧依赖登记不再让它被跳过
   const assigned = await f_agent.json(['batch', 'next', '--batch', i_BATCH_ID, '--by', f_OWNER]);
-  assert.equal(assigned.itemId, 'REQ-20261001-002', 'A 等待确认提交期间应能领取独立的 C');
+  assert.equal(assigned.itemId, 'REQ-20261001-001', '队列顺序里排在前的 B 应照常被领走');
 
-  // 预期 2：依赖 A 的 B 没有被一起领走——队列顺序里 B 排在 C 前面，轮到的却是 C
-  const statusB = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json`));
-  assert.equal(statusB.status, 'planned', 'B 应保持已计划，未被认领');
-  assert.equal(statusB.owner, null, 'B 的认领人应保持为空');
+  // 预期 2：C 保持已计划未被认领；A 仍在等待确认提交；批次继续运行
+  const statusC = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/REQ-20261001-002.json`));
+  assert.equal(statusC.status, 'planned', 'C 应保持已计划，未被本次领取带走');
+  assert.equal(statusC.owner, null, 'C 的认领人应保持为空');
   assert.equal(i_confirmRecord(f).state, 'waiting', 'A 仍在等待确认提交');
   const ledger = f_readBatch(f);
   assert.equal(ledger.status, 'running', '批次不应被就地结束');

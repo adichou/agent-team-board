@@ -71,35 +71,27 @@ test('SC-DISPATCH-16 当前执行停止取消与开关持久化', async function
 });
 
 /**
- * 场景：真实派发等待区分空队列与依赖阻塞，用户标题作为文字展示。
- * 输入：【文件】空项目或两条已计划依赖未满足的需求，标题含HTML；【命令】只读CLI预检通过、执行命令不得启动；【界面】开启派发读等待说明再关闭。
- * 预期：空队列说明等待已计划项；依赖场景准确两项及前置单号，标题转义；两种场景均不产生执行记录。
- * 单号：REQ-20261031-004；来源dispatch-flow.mjs#domainVocabsAndRules。
+ * 场景：真实派发空队列时说明等待已计划条目。
+ * 输入：【文件】空项目；【命令】只读 CLI 预检通过、执行命令不得启动；【界面】开启派发读等待说明再关闭。
+ * 预期：说明等待已计划项；等待原因来自真实调度；不产生执行记录。
+ * 单号：REQ-20261031-004；来源 dispatch-flow.mjs#domainVocabsAndRules；REQ-20261124-004（依赖阻塞分支随 SPEC-05-1 删除）。
  */
-test('SC-DISPATCH-19 空队列与依赖等待真实文案', async function test_SC_DISPATCH_19_空队列与依赖等待真实文案(t) {
-  // 输入：【文件】空项目或两条已计划依赖未满足的需求，标题含HTML；【命令】只读CLI预检通过、执行命令不得启动；【界面】开启派发读等待说明再关闭。
-  for (const blocked of [false, true]) {
-    const a = i_item(1, { status: 'planned', title: '<b>标题</b>' }), b = i_item(2, { status: 'planned' }), prerequisite = i_item(3);
-    const f = await i_openBoard(t, i_boardData({ items: blocked ? [a, b, prerequisite] : [], seed(fs) {
-      fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/settings.json`, JSON.stringify({ version: 1, codex: { cliPath: '/mock/bin/codex-wait', cliPathExplicit: true, enabled: false, allowNonGit: true, modelSelection: { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' } } }));
-      if (blocked) fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/policies.json`, JSON.stringify({ version: 1, items: { [a.id]: { dependsOn: [prerequisite.id] }, [b.id]: { dependsOn: [prerequisite.id] } } }));
-    }, setup() {
-      mgr.t_defineUserCommand('codex-wait', { i_runSync: () => ({ status: 0, stdout: 'codex test --json --output-last-message --skip-git-repo-check\n', stderr: '' }), i_run() { throw new Error('等待场景不得启动模型'); } });
-      liteFs.chmodSync('/mock/bin/codex-wait', 0o755);
-    } }));
-    await f.page.evaluate(key => sessionStorage.setItem(key, JSON.stringify({ v: 1, view: 'runs', batchMode: 'codex' })), `atb.viewstate:${i_PROJECT_ROOT}`);
-    const url = new URL(f.page.url()); url.searchParams.set('view', 'runs'); await f.page.goto(url.href);
-    try {
-      await f.page.locator('#cxToggle').check();
-      await expect(f.page.locator('#batchDrawer'), "SC-DISPATCH-19 空队列与依赖等待真实文案：f.page.locator('#batchDrawer')").toContainText(blocked ? '依赖阻塞：2 项' : '队列已空：等待已计划条目');
-      const status = f.requests('GET', '/api/dispatch/status').at(-1).serverResponse.json;
-      assert.equal(status.waiting.kind, blocked ? 'deps-blocked' : 'empty', '说明应来自真实调度等待原因');
-      if (blocked) {
-        await expect(f.page.locator('#batchDrawer'), "SC-DISPATCH-19 空队列与依赖等待真实文案：f.page.locator('#batchDrawer')").toContainText('<b>标题</b>');
-        await expect(f.page.locator('#batchDrawer b').filter({ hasText: '标题' }), "SC-DISPATCH-19 空队列与依赖等待真实文案：f.page.locator('#batchDrawer b').filter({ hasText: '标题' })").toHaveCount(0);
-        await expect(f.page.locator('#batchDrawer'), "SC-DISPATCH-19 空队列与依赖等待真实文案：f.page.locator('#batchDrawer')").toContainText(`前置未完成：${prerequisite.id}`);
-      }
-      assert.equal(f.environment.fs.exists(`${i_BOARD_ROOT}/runtime/dispatch/runs`), false, '无可派发条目不得生成模型运行');
-    } finally { if (await f.page.locator('#cxToggle').isChecked()) await f.page.locator('#cxToggle').uncheck(); }
-  }
+test('SC-DISPATCH-19 空队列等待真实文案', async function test_SC_DISPATCH_19_空队列与依赖等待真实文案(t) {
+  // 输入：空项目；只读 CLI 预检通过、执行命令不得启动
+  const f = await i_openBoard(t, i_boardData({ items: [], seed(fs) {
+    fs.writeFileSync(`${i_BOARD_ROOT}/runtime/dispatch/settings.json`, JSON.stringify({ version: 1, codex: { cliPath: '/mock/bin/codex-wait', cliPathExplicit: true, enabled: false, allowNonGit: true, modelSelection: { mode: 'explicit', modelId: 'test-model', reasoningEffort: 'high' } } }));
+  }, setup() {
+    mgr.t_defineUserCommand('codex-wait', { i_runSync: () => ({ status: 0, stdout: 'codex test --json --output-last-message --skip-git-repo-check\n', stderr: '' }), i_run() { throw new Error('等待场景不得启动模型'); } });
+    liteFs.chmodSync('/mock/bin/codex-wait', 0o755);
+  } }));
+  await f.page.evaluate(key => sessionStorage.setItem(key, JSON.stringify({ v: 1, view: 'runs', batchMode: 'codex' })), `atb.viewstate:${i_PROJECT_ROOT}`);
+  const url = new URL(f.page.url()); url.searchParams.set('view', 'runs'); await f.page.goto(url.href);
+  try {
+    await f.page.locator('#cxToggle').check();
+    // 预期：空队列说明等待已计划项，说明来自真实调度等待原因
+    await expect(f.page.locator('#batchDrawer'), "SC-DISPATCH-19 空队列等待真实文案：f.page.locator('#batchDrawer')").toContainText('队列已空：等待已计划条目');
+    const status = f.requests('GET', '/api/dispatch/status').at(-1).serverResponse.json;
+    assert.equal(status.waiting.kind, 'empty', '说明应来自真实调度等待原因');
+    assert.equal(f.environment.fs.exists(`${i_BOARD_ROOT}/runtime/dispatch/runs`), false, '无可派发条目不得生成模型运行');
+  } finally { if (await f.page.locator('#cxToggle').isChecked()) await f.page.locator('#cxToggle').uncheck(); }
 });

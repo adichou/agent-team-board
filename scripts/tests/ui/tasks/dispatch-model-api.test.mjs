@@ -1,11 +1,12 @@
-// Codex 派发模型配置 API 独有残余（REQ-20260906-024）：设置非法矩阵、条目策略与依赖共存。
+// Codex 派发模型配置 API 独有残余（REQ-20260906-024）：设置非法矩阵。
+// 条目策略 API 用例随依赖与本项模型下线删除（REQ-20261124-004 SPEC-02）。
 // 直调 API 面（Agent/direct-call 入口），页侧流程已由 SC-DISPATCH 系列覆盖。
 // 承接 to-do/codex-model-api.test.mjs T1/T2 独有段。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_openBoard } from '../../lib/lite-board.mjs';
-import { i_seedLedgerItem, i_installDispatchHook } from '../../lib/dispatch-world.mjs';
+import { i_installDispatchHook } from '../../lib/dispatch-world.mjs';
 
 i_installDispatchHook();
 
@@ -43,26 +44,4 @@ test('T1-lite 设置非法选择矩阵与计数器保留', async function test_T
   assert.equal(ok.status, 200, '合法显式应 200');
   assert.ok(ok.json.settings.counters?.batch != null, '共用计数器应保留');
   assert.ok(!ok.json.settings.defaults?.batchLimit, '不得补写 batchLimit');
-});
-
-/** 场景：T2-lite 条目策略 API——模型字段与依赖共存；只改模型不清依赖；清依赖保模型；回继承；非法 400。
- * 单号：REQ-20260906-024（来源 codex-model-api.test.mjs T2）。 */
-test('T2-lite 条目策略与依赖共存', async function test_T2_lite_条目策略与依赖共存(t) {
-// 输入：播种两条条目后经条目策略 API 提交模型/依赖变更与非法形态
-  const f = await i_openBoard(t, { seed(fs) { i_seedLedgerItem('/mock/project', { id: 'REQ-20260901-001', title: 'A' }); i_seedLedgerItem('/mock/project', { id: 'REQ-20260901-002', title: 'B' }); } });
-  const policy = (id, body) => f_http(f, 'POST', `/api/item/${id}/policy?${f_P.slice(1)}`, body);
-  const a = 'REQ-20260901-001';
-  const setModel = await policy(a, { modelSelection: { mode: 'explicit', modelId: 'fake-mini', reasoningEffort: 'medium' } });
-  assert.equal(setModel.status, 200, setModel.text);
-  assert.deepEqual(setModel.json.modelSelection, { mode: 'explicit', modelId: 'fake-mini', reasoningEffort: 'medium' }, 'lite 条目策略与依赖共存');
-  const setDeps = await policy(a, { dependsOn: ['REQ-20260901-002'] });
-  assert.deepEqual(setDeps.json.dependsOn, ['REQ-20260901-002'], '依赖应保存');
-  assert.equal(setDeps.json.modelSelection?.modelId, 'fake-mini', '保存依赖不得清空模型字段');
-  const clear = await policy(a, { dependsOn: [] });
-  assert.deepEqual(clear.json.dependsOn, [], 'lite 条目策略与依赖共存');
-  assert.equal(clear.json.modelSelection?.modelId, 'fake-mini', '清依赖不得清模型');
-  const inherit = await policy(a, { modelSelection: { mode: 'inherit' } });
-  assert.deepEqual(inherit.json.modelSelection, { mode: 'inherit' }, '回继承应生效');
-  const bad = await policy(a, { modelSelection: { mode: 'explicit', modelId: '-x', reasoningEffort: 'low' } });
-  assert.equal(bad.status, 400, '非法模型 ID 应 400');
 });
