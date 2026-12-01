@@ -2118,7 +2118,13 @@ async function f_batchCmd(rest) {
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     console.log(`✓ 已预留 ${r.itemId}（runId: ${r.runId}，owner: ${r.owner}）`);
     console.log(`  条目目录：${r.itemDir}`);
-    if (r.worktree) console.log(f_workdirReceiptLines(r.worktree.path).join('\n'));
+    if (r.worktree) {
+      console.log(f_workdirReceiptLines(r.worktree.path).join('\n'));
+      // BUG-20261201-007：条目目录取自工作区时明说——看板目录里的同名文档可能只是登记模板，不要读
+      if (path.resolve(r.itemDir).startsWith(`${path.resolve(r.worktree.path)}${path.sep}`)) {
+        console.log('  上面的「条目目录」和文档清单取自工作区；看板目录里的同名文档可能只是登记模板，不要按它判断。');
+      }
+    }
     console.log(`  执行规范：${r.workerSpec}`);
     console.log(`  文档：${(r.docs || []).join(' · ') || '无'}`);
     console.log('  下一步：claim 同一 owner → TDD 实施 → report --run → run receipt');

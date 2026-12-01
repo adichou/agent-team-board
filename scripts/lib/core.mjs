@@ -503,6 +503,23 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 `;
 }
 
+// BUG-20261201-007：判断一份条目文档是否仍是登记时生成的模板（批量受阻回执据此核对「设计为空 / 无用例」
+// 是否属实）。首行标题会被改名同步改写，不参与比较；Bug 的用例文档等登记时不生成的文档没有模板，恒为 false。
+// batch 不能静态导入本模块，运行期经文末注册取得本函数。
+function f_isItemDocTemplate({ itemId, type, title, name, text }) {
+  const generator = {
+    requirement: { 'design.md': f_reqDesign, 'test-cases.md': f_reqTestCases },
+    bug: { 'design.md': f_bugDesign },
+  }[type]?.[name];
+  if (!generator) return false;
+  return f_withoutTitleLine(text) === f_withoutTitleLine(generator(itemId, title));
+}
+
+// 私有：去掉首行标题后的正文（首尾空白不计）。
+function f_withoutTitleLine(text) {
+  return String(text ?? '').replace(/^#[^\n]*\n?/, '').trim();
+}
+
 // REQ-20260909-009：attachments = [{ name, dataBase64 }]，先全量校验（张数/白名单/大小/数据）
 // 再占号落盘——任一附件非法整单拒绝，不留半写入条目目录（对齐 core.editItem 原子性口径）。
 // 附件落盘 <条目目录>/attachments/（同名自动加序号不覆盖），README 描述（需求）/ 现象（Bug）
@@ -559,8 +576,7 @@ export function i_createItem(dataDir, { type, title, description = '', parent = 
     fs.writeFileSync(path.join(dir, 'test-cases.md'), f_reqTestCases(id, title));
   } else {
     fs.writeFileSync(path.join(dir, 'README.md'), f_bugReadme(id, title, descBody));
-    fs.writeFileSync(path.join(dir, 'design.md'), f_bugDesign(id, title));
-  }
+    fs.writeFileSync(path.join(dir, 'design.md'), f_bugDesign(id, title));  }
 
   // REQ-20260910-015：创建并接受——文档全部落盘后再接受，失败回滚删除目录（要么完整 accepted、要么不留）
   if (accept) {
@@ -1383,5 +1399,7 @@ export function i_sortBoardItems(items, sortKey) {
 
 // REQ-20261125-005：向 batch 注册交回分析的状态流转（returned 回执在 finishRun 内调用）。
 // batch 不能静态反向导入 core（会构成依赖循环），经此注册注入；core 被全部入口装载，恒生效。
-import { i_registerReturnedItemTransition } from './batch.mjs';
+import { i_registerItemDocTemplateJudge, i_registerReturnedItemTransition } from './batch.mjs';
 i_registerReturnedItemTransition(i_returnItemToAnalysis);
+// BUG-20261201-007：登记模板的文字在本模块生成，同款注册给 batch 做受阻回执核对。
+i_registerItemDocTemplateJudge(f_isItemDocTemplate);

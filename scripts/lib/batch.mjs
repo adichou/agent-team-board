@@ -32,7 +32,7 @@ import { i_commitIncompleteReason, i_declareCommitConfirm, i_resolveConfirmAfter
 import { i_waitingDevelopConfirms, i_waitingConfirmNotice, i_clipReasonKeepEnds } from './confirm-states.mjs';
 // REQ-20261125-005 独立工作区：批量回执改走合回 / 停放 / 交回分析；领取返回带工作区路径。
 // core 为调用期依赖（ESM 循环导入安全，见 core 顶部说明）。
-import { i_mergeBack, i_parkWorktree, i_predictWorktree, i_readWorktree } from './worktree.mjs';
+import { i_mergeBack, i_parkWorktree, i_predictWorktree, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
 
 // REQ-20261125-005：交回分析的条目状态流转（in-progress → accepted）由 core 提供——经注册注入
 // 而非静态导入（core 已静态导入本模块，静态反向边会构成依赖循环，atb/no-import-cycles）。
@@ -40,6 +40,12 @@ import { i_mergeBack, i_parkWorktree, i_predictWorktree, i_readWorktree } from '
 let f_returnItemToAnalysisFn = null;
 export function i_registerReturnedItemTransition(fn) {
   f_returnItemToAnalysisFn = fn;
+}
+
+// BUG-20261201-007：条目文档是否仍是登记模板的判定（登记模板的文字在 core 里生成）——同上经注册注入。
+let f_itemDocTemplateJudgeFn = null;
+export function i_registerItemDocTemplateJudge(fn) {
+  f_itemDocTemplateJudgeFn = fn;
 }
 
 // REQ-20260908-019：批次上限设置已移除（BATCH_LIMIT_* 常量随之删除）——
@@ -788,10 +794,15 @@ export function i_nextItem(dataDir, batchId, { owner = null } = {}) {
     batch.currentRunId = runId;
     batch.status = 'running'; // 有效运行登记：待启动 → 执行中
     f_saveBatch(dataDir, batch);
-    const dir = i_resolveItemDir(dataDir, itemId).dir;
+    const boardDir = i_resolveItemDir(dataDir, itemId).dir;
     // REQ-20261125-005：领取返回带工作区路径（不创建目录——工作区在认领时由 claim 确保存在；
     // 非 git 项目为 null）
     const worktree = i_predictWorktree(batch.projectRoot, itemId);
+    // BUG-20261201-007：条目已有有效工作区时，条目目录与文档清单改取工作区里的——分析稿、停放现场的
+    // 改动都只在工作区里，看板目录里的同名文档可能还是登记模板；执行者照「条目目录」读到模板会误判受阻。
+    const worktreeRec = i_readWorktree(dataDir, itemId);
+    const usableWorktree = worktreeRec && i_worktreeView(dataDir, itemId)?.valid ? worktreeRec : null;
+    const dir = usableWorktree ? i_worktreeItemDirOf(batch.projectRoot, usableWorktree.path, boardDir) : boardDir;
     return {
       runId,
       batchId,
@@ -1019,6 +1030,35 @@ function f_buildReceipt(run, { result, reportRef, reason, safeToContinue }) {
   return receipt;
 }
 
+// BUG-20261201-007：受阻原因里指向某份条目文档的说法——说哪份文档空，就对照工作区里的哪一份。
+const f_BLOCKED_DOC_CLAIMS = [
+  { pattern: /设计为空/, name: 'design.md', label: '设计为空' },
+  { pattern: /没有用例|无用例/, name: 'test-cases.md', label: '无用例' },
+];
+
+// 私有：受阻回执说「设计为空 / 无用例」，而条目工作区里那份文档存在且不是登记模板时，返回拦截说明；
+// 没有工作区、文档不存在或仍是模板、原因不含这些说法时返回 null（回执照常收下）。
+function f_blockedReasonDocContradiction(dataDir, run, reason) {
+  if (!f_itemDocTemplateJudgeFn) return null;
+  const claims = f_BLOCKED_DOC_CLAIMS.filter((claim) => claim.pattern.test(reason));
+  if (!claims.length) return null;
+  const worktree = i_readWorktree(dataDir, run.itemId);
+  if (!worktree || !i_worktreeView(dataDir, run.itemId)?.valid) return null;
+  let projectRoot = null;
+  try { projectRoot = i_getBatch(dataDir, run.batchId).projectRoot; } catch { return null; }
+  const boardDir = i_resolveItemDir(dataDir, run.itemId).dir;
+  const worktreeDir = i_worktreeItemDirOf(projectRoot, worktree.path, boardDir);
+  const st = i_readStatus(boardDir);
+  for (const claim of claims) {
+    const file = path.join(worktreeDir, claim.name);
+    if (!fs.existsSync(file)) continue;
+    const text = fs.readFileSync(file, 'utf8');
+    if (f_itemDocTemplateJudgeFn({ itemId: run.itemId, type: st.type, title: st.title, name: claim.name, text })) continue;
+    return `受阻原因与条目工作区里的文档矛盾，已拦下回执（运行不记受阻、工作区不停放）：原因称「${claim.label}」，但工作区里的 ${claim.name} 不是登记模板：\n  ${file}\n请先进入条目工作区（cd ${worktree.path}）读取文档，核实后用原来的运行重新交回执。`;
+  }
+  return null;
+}
+
 export function i_finishRun(dataDir, runId, { result, reason = '', reportRef = null, safeToContinue = null } = {}) {
   const run = f_getRun(dataDir, runId);
   if (f_FINAL_RUN_PHASES.has(run.phase)) {
@@ -1043,6 +1083,10 @@ export function i_finishRun(dataDir, runId, { result, reason = '', reportRef = n
     }
   }
   const safe = safeToContinue == null ? result === 'blocked' : Boolean(safeToContinue);
+  if (result === 'blocked') {
+    const contradiction = f_blockedReasonDocContradiction(dataDir, run, reason);
+    if (contradiction) throw new i_AtbError(contradiction);
+  }
   const receipt = f_buildReceipt(run, { result, reportRef, reason, safeToContinue: safe });
 
   const flowProjectRoot = (() => {
