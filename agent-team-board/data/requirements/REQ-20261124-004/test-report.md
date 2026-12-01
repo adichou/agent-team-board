@@ -65,8 +65,47 @@ ok 2 - SC-11 存量本项模型不生效运行模型只取项目设置
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-01T15:28:08.194Z · /Users/adichou/Documents/src/agent-team-board · c7c72aad717421a6b62d5ff9ec3942d3cb63daed · `node --test --test-name-pattern ^(?:SC-01 详情页不再出现批量执行设置|SC-02 条目策略接口按未知接口返回|SC-03 派发目录初始化不再新建策略文件|SC-04 旧策略文件在初始化时被删除|SC-05 检视报告摘要区与页签内容一致|SC-06 摘要区按钮与页签按钮效果相同|SC-07 未生成报告时从摘要区生成并就地填入|SC-08 重新生成后摘要区与页签同步更新)$ scripts/tests/ui/requirements/retire-batch-settings-req-20261124-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 详情页不再出现批量执行设置
+ok 2 - SC-02 条目策略接口按未知接口返回
+ok 3 - SC-03 派发目录初始化不再新建策略文件
+ok 4 - SC-04 旧策略文件在初始化时被删除
+ok 5 - SC-05 检视报告摘要区与页签内容一致
+ok 6 - SC-06 摘要区按钮与页签按钮效果相同
+ok 7 - SC-07 未生成报告时从摘要区生成并就地填入
+ok 8 - SC-08 重新生成后摘要区与页签同步更新
+````
+
+- 2026-12-01T15:28:13.101Z · /Users/adichou/Documents/src/agent-team-board · c7c72aad717421a6b62d5ff9ec3942d3cb63daed · `node --test --test-name-pattern ^(?:SC-BATCH-03 存量依赖条目照常进入批次)$ scripts/tests/ui/batch/batch-lifecycle.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BATCH-03 存量依赖条目照常进入批次
+````
+
+- 2026-12-01T15:28:15.064Z · /Users/adichou/Documents/src/agent-team-board · c7c72aad717421a6b62d5ff9ec3942d3cb63daed · `node --test --test-name-pattern ^(?:SC-D02 存量依赖记录不再阻止领取后续条目|SC-D09 存量依赖条目按队列顺序照常可领)$ scripts/tests/ui/batch/batch-commit-confirm-continue-req-20261129-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-D02 存量依赖记录不再阻止领取后续条目
+ok 2 - SC-D09 存量依赖条目按队列顺序照常可领
+````
+
+- 2026-12-01T15:28:17.157Z · /Users/adichou/Documents/src/agent-team-board · c7c72aad717421a6b62d5ff9ec3942d3cb63daed · `node --test --test-name-pattern ^(?:SC-09 AI 开发面板不再提受依赖阻塞|SC-10 批次命令输出不再提依赖受阻)$ scripts/tests/ui/batch/retire-dep-blocked-req-20261124-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-09 AI 开发面板不再提受依赖阻塞
+ok 2 - SC-10 批次命令输出不再提依赖受阻
+````
+
+- 2026-12-01T15:28:19.443Z · /Users/adichou/Documents/src/agent-team-board · c7c72aad717421a6b62d5ff9ec3942d3cb63daed · `node --test --test-name-pattern ^(?:SC-DISPATCH-21 选单最旧优先且存量依赖不再排除条目|SC-11 存量本项模型不生效运行模型只取项目设置)$ scripts/tests/ui/tasks/dispatch-scheduling.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-DISPATCH-21 选单最旧优先且存量依赖不再排除条目
+ok 2 - SC-11 存量本项模型不生效运行模型只取项目设置
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261124-004/1796138773130-5beea6c1`。
