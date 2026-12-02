@@ -31,8 +31,13 @@ ok 1 - SC-BUG19-01 窗口内仅删用例与非断言重构时不判稳定跑绿�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T22:59:01.408Z · /Users/adichou/Documents/src/agent-team-board · f353a4b55507596d77b6397d21f46e28ed07de89 · `node --test --test-name-pattern ^(?:SC-BUG19-01 窗口内仅删用例与非断言重构时不判稳定跑绿不提单)$ scripts/tests/ui/tasks/cron-mutation-bug-20261202-019.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-BUG19-01 窗口内仅删用例与非断言重构时不判稳定跑绿不提单
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-019/1796252279742-6c9c38d3`。
