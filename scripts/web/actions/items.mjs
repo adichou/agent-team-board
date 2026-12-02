@@ -589,11 +589,15 @@ const f_DOC_LABEL = {
   coverage: '代码检视', // REQ-20261031-001：覆盖率页签升级为代码检视（用例覆盖率 + 关键代码变更两块；与基本信息「代码检视」按钮同名）
 };
 // 固定文档/结构化页签（必显；证据缺失时渲染层给空态提示，不隐藏——TAB-02）。
-const f_DRAWER_FIXED_DOC_TABS = ['README.md', 'design.md', 'cases', 'test-report.md', 'coverage'];
+// BUG-20261202-005 EXPECT-11：「代码检视」（coverage）页签取消——检视报告只在基本信息
+// 摘要区显示，不再作为页签。
+const f_DRAWER_FIXED_DOC_TABS = ['README.md', 'design.md', 'cases', 'test-report.md'];
 // 结构化测试页签（证据经 testing 域读取展示，不按 docs 存在性判定）。
-const f_DRAWER_STRUCTURED_TABS = ['cases', 'coverage'];
+const f_DRAWER_STRUCTURED_TABS = ['cases'];
 // 旧页签名 → 结构化页签映射（旧快照与深链恢复——TAB-03）。
-const f_LEGACY_TAB_ALIASES = { 'test-cases.md': 'cases' };
+// BUG-20261202-005 EXPECT-13：coverage 归一为 info——旧浏览快照停在已删除的「代码检视」
+// 页签时回落基本信息，恢复过程不修改条目、不触发生成。
+const f_LEGACY_TAB_ALIASES = { 'test-cases.md': 'cases', coverage: 'info' };
 const f_normalizeDrawerTab = (tab) => f_LEGACY_TAB_ALIASES[tab] || tab;
 
 // REQ-20261107-001：结构化页签 → 条目目录 backing 文档映射（cases 页签内容来自 test-cases.md）。

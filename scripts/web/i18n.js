@@ -107,6 +107,9 @@ const EN = {
   // 空分类与无文件提交的唯一空态文字、根目录文件的目录名
   '代码变更（相对上一笔）': 'Code changes (relative to the previous commit)',
   '无变更': 'No changes',
+  // BUG-20261202-005 EXPECT-09/10：变更明细弹层按分类列出有文件的提交；分类下没有提交的空态与英文译文
+  '本分类无变更': 'No changes in this category',
+  '左侧暂无变更项': 'No changes on the left',
   '根目录': 'Root',
   // REQ-20261125-002 测试用例变更详情分框：用例明细区域标题、用例外代码短提示（用例同改时）
   '用例明细': 'Case details',

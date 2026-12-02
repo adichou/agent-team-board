@@ -4871,10 +4871,11 @@ function f_bindBatchDrawer() {
 }
 
 /* ---------- 条目详情：代码检视报告摘要（REQ-20261124-004，位置沿用原「批量执行设置」） ---------- */
-// 基本信息里的摘要区容器：空壳，内容由 f_renderReportSummary 装载——与「代码检视」页签读同一份
-// dev-changes.md / coverage-report.md，不另存数据、不重复生成。
+// 基本信息里的摘要区容器：空壳（默认 hidden），内容由 f_renderReportSummary 探测报告后装载——
+// BUG-20261202-005 EXPECT-15：没有任何检视报告（dev-changes.md / coverage-report.md 都没有）
+// 时整块不显示，读取落定前后都不闪现；生成入口只在基本信息操作按钮行。
 function f_reportSummaryHtml() {
-  return '<section class="report-summary" id="reportSummary" aria-label="代码检视报告摘要"></section>';
+  return '<section class="report-summary" id="reportSummary" aria-label="代码检视报告摘要" hidden></section>';
 }
 
 // 私有：摘要区头部（标题 + 「代码检视」按钮）。忙态按条目存放在 reportGenBusy：抽屉重建后
@@ -4884,26 +4885,35 @@ function f_reportSummaryHeadHtml(it) {
   return `<div class="report-summary-head"><h4>代码检视报告摘要</h4><button type="button" class="btn small" data-summary-gen${busy ? ' disabled' : ''} title="代码检视（生成评审报告：用例统计 + 覆盖率 + 代码变更）">${busy ? '检视中…' : '代码检视'}</button></div>`;
 }
 
-// 私有：摘要区空态——尚未生成检视报告时的说明（生成入口在头部）。只换正文、保留头部按钮，
-// 头部按钮上的生成监听不被冲掉。
-function f_renderReportSummaryEmpty(it) {
-  const host = f_$('#reportSummary');
-  if (!host) return;
-  const empty = '<p class="report-summary-empty muted" data-summary-empty>尚未生成代码检视报告</p>';
-  const body = host.querySelector('[data-summary-body]');
-  if (body) body.innerHTML = empty;
-  else host.innerHTML = f_reportSummaryHeadHtml(it) + empty;
-}
-
-// 私有：装载摘要区。有检视报告时画与页签相同的两块（同一管线，逐行一致）；没有时给说明。
-// 报告重新生成后也调它就地重读，抽屉重建时随 f_bindReportSummary 再读一次。
-function f_renderReportSummary(it) {
+// 私有：装载摘要区。先探测两份报告文件是否存在：至少一份时显示并画与检视报告相同的两块
+//（同一管线，逐行一致）；两份都没有时整块保持隐藏（EXPECT-15），只有覆盖率报告时照常显示、
+// 关键代码变更块显示既有空态说明（EXPECT-16）。报告重新生成后也调它就地重读，抽屉重建时
+// 随 f_bindReportSummary 再读一次。
+async function f_renderReportSummary(it) {
   const host = f_$('#reportSummary');
   if (!host || state.drawer.id !== it.id) return;
+  host.hidden = true;
+  host.innerHTML = '';
+  const q = `?project=${encodeURIComponent(state.project)}`;
+  const probe = async (doc) => {
+    try {
+      const r = await fetch(`/api/item/${encodeURIComponent(it.id)}/doc/${doc}${q}`, { cache: 'no-store' });
+      if (!r.ok) return false;
+      const text = await r.text();
+      return Boolean(text && text.trim());
+    } catch { return false; }
+  };
+  const [hasChanges, hasCoverage] = await Promise.all([probe('dev-changes.md'), probe('coverage-report.md')]);
+  if (!host.isConnected || state.drawer.id !== it.id) return;
+  if (!hasChanges && !hasCoverage) return; // 没有任何报告：整块不显示，不闪现标题与「尚未生成」
+  host.hidden = false;
   host.innerHTML = `${f_reportSummaryHeadHtml(it)}<div data-summary-body></div>`;
   f_bindReportGeneration(f_$('#drawer'), it, '[data-summary-gen]'); // 头部按钮随重画换新节点，重新挂生成入口
   f_renderReportBlocks(host.querySelector('[data-summary-body]'), f_SUMMARY_MARKS, 0, () => {
-    if (host.isConnected && state.drawer.id === it.id) f_renderReportSummaryEmpty(it);
+    // 缺开发代码变更报告（EXPECT-16）：只把关键代码变更块换成本文档说明，摘要区与覆盖率块保留
+    const changesBody = host.querySelector(`[${f_SUMMARY_MARKS.changesHost}]`);
+    if (changesBody) changesBody.innerHTML = '<p class="muted" data-dev-changes-empty="1">尚未生成开发代码变更，点击基本信息「代码检视」按钮生成。</p>';
+    else host.hidden = true;
   });
 }
 
@@ -4916,14 +4926,14 @@ function f_bindReportSummary(it) {
 // 「代码检视」页签，SC-ITEM-REPORT-01）。两处收尾都重读摘要区，保证与页签同源。
 function f_bindReportGeneration(drawer, it, selector = '[data-report-gen], [data-summary-gen]') {
   drawer?.querySelectorAll(selector).forEach((btn) => {
-    btn.addEventListener('click', () => f_generateItemReport(it, btn.hasAttribute('data-summary-gen')));
+    btn.addEventListener('click', () => f_generateItemReport(it));
   });
 }
 
 // 忙态进 reportGenBusy 模块状态：生成期间主轮询（留痕提交 → 提交状态签名变化）会整体重建
 // 抽屉，忙态只写在按钮节点上会被重建冲掉，用户误以为提前完成；重建后的按钮按 reportGenBusy
 // 渲染恢复「检视中…」禁用态，收尾经实时查询更新活按钮（闭包内旧节点可能已脱离文档）。
-async function f_generateItemReport(it, fromSummary) {
+async function f_generateItemReport(it) {
   if (reportGenBusy.has(it.id)) return; // 生成中防重复点击（忙态随抽屉重建保留）
   reportGenBusy.add(it.id);
   const f_setBusy = (on) => {
@@ -4937,11 +4947,10 @@ async function f_generateItemReport(it, fromSummary) {
   try {
     const result = await window.ATBActions.items.generateItemReport({ state }, it.id);
     if (result?.coverage?.status === 'failed') f_toast(`覆盖率生成失败：${result.coverage.error || '未知原因'}`, true);
-    // 仅当仍停留本条目详情才更新（生成耗时长，中途可能已切换条目）
-    if (state.drawer.id === it.id) {
-      f_renderReportSummary(it);
-      if (!fromSummary) f_activateDrawerTab('coverage');
-    }
+    // 仅当仍停留本条目详情才更新（生成耗时长，中途可能已切换条目）。
+    // BUG-20261202-005 EXPECT-12：「代码检视」页签已取消，无论从哪个按钮发起都留在基本
+    // 信息，摘要区就地重读最新报告
+    if (state.drawer.id === it.id) f_renderReportSummary(it);
   } catch (e) {
     f_toast(`生成失败：${e.message}`, true);
   } finally {
@@ -6178,7 +6187,7 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
     }).filter(Boolean);
     const f_testsTimelineItems = () => f_touches('tests').map((t) => {
       const lineCounts = t.lines
-        ? ` · 行 <span class="case-tips-cadd">+${t.lines.added.length + t.lines.addedOmitted}</span> <span class="case-tips-cdel">−${t.lines.removed.length + t.lines.removedOmitted}</span>`
+        ? ` · <span class="case-tips-lchg">行 <span class="case-tips-cadd">+${t.lines.added.length + t.lines.addedOmitted}</span> <span class="case-tips-cdel">−${t.lines.removed.length + t.lines.removedOmitted}</span></span>`
         : '';
       const modified = t.modified || [];
       const caseCounts = `用例 +${t.added.length} −${t.removed.length}${modified.length ? ` · 修改 ${modified.length}` : ''}`;
@@ -6277,9 +6286,12 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
     // 即其在 items 中的序号，右栏按序号取条目）。
     const f_timelineSplit = (kind) => {
       const items = kind === 'config' ? f_configTimelineItems() : kind === 'tests' ? f_testsTimelineItems() : kind === 'api' ? f_apiTimelineItems() : f_docsTimelineItems();
-      const commits = timeline.map((c) => ({ short: c.short, subject: c.subject, idx: [] }));
-      const byCommit = new Map(commits.map((c) => [c.short, c]));
+      // BUG-20261202-005 EXPECT-05：只列当前分类下有文件的提交——没有文件的提交不再出现在
+      // 弹层时间线里（不再有展开后写「无变更」的提交行），计算公式（后端分类）不变
+      const allCommits = timeline.map((c) => ({ short: c.short, subject: c.subject, idx: [] }));
+      const byCommit = new Map(allCommits.map((c) => [c.short, c]));
       items.forEach((it, i) => byCommit.get(it.commitShort)?.idx.push(i));
+      const commits = allCommits.filter((c) => c.idx.length);
       return { items, commits };
     };
     // 私有：旧报告（无 timeline）的聚合弹层；新报告四类都走逐笔（BUG-20261201-005：测试行不再
@@ -6366,7 +6378,7 @@ function f_openDevChangesTips(row) {
         // 文件可在多笔提交下各出现一次，按所属提交容器区分；data-split-index 为它在条目平铺清单里
         // 的序号，右栏据此取条目
         const name = it.label.slice(it.label.lastIndexOf('/') + 1);
-        return `<button type="button" class="case-tips-file" data-split-file="${f_esc(it.label)}" data-split-index="${i}" data-split-status="${status}" title="${f_esc(it.label)}">${f_esc(name)}<span class="muted"> ${it.subHtml || ''}</span><span class="case-tips-count ${f_statusTone[status]}">${f_statusText[status]}</span></button>`;
+        return `<button type="button" class="case-tips-file" data-split-file="${f_esc(it.label)}" data-split-index="${i}" data-split-status="${status}" title="${f_esc(it.label)}"><span class="case-tips-file-head"><span class="case-tips-file-name">${f_esc(name)}</span><span class="case-tips-count ${f_statusTone[status]}">${f_statusText[status]}</span></span><span class="case-tips-file-sub muted">${it.subHtml || ''}</span></button>`;
       };
       const f_dirGroups = (idx) => {
         const dirs = new Map();
@@ -6379,10 +6391,12 @@ function f_openDevChangesTips(row) {
       };
       if (items.length) {
         for (const c of row.split.commits) {
-          leftParts.push(`<div class="case-tips-commit" data-split-commit="${f_esc(c.short)}" data-open="false"><button type="button" class="case-tips-commit-toggle" data-split-commit-toggle aria-expanded="false" title="${f_esc(`${c.short} ${c.subject}`)}"><span class="case-tips-caret" aria-hidden="true">▸</span><span class="case-tips-dot" aria-hidden="true"></span><span class="case-tips-commit-text"><span class="mono">${f_esc(c.short)}</span> ${f_esc(c.subject)}</span></button><div class="case-tips-commit-body" hidden>${c.idx.length ? f_dirGroups(c.idx) : '<div class="muted case-tips-empty">无变更</div>'}</div></div>`);
+          // BUG-20261202-005 EXPECT-05：进入逐笔容器的提交都带文件（无文件的提交不再列出）
+          leftParts.push(`<div class="case-tips-commit" data-split-commit="${f_esc(c.short)}" data-open="false"><button type="button" class="case-tips-commit-toggle" data-split-commit-toggle aria-expanded="false" title="${f_esc(`${c.short} ${c.subject}`)}"><span class="case-tips-caret" aria-hidden="true">▸</span><span class="case-tips-dot" aria-hidden="true"></span><span class="case-tips-commit-text"><span class="mono">${f_esc(c.short)}</span> ${f_esc(c.subject)}</span></button><div class="case-tips-commit-body" hidden>${f_dirGroups(c.idx)}</div></div>`);
         }
       } else {
-        leftParts.push('<div class="muted case-tips-empty">无变更</div>');
+        // BUG-20261202-005 EXPECT-09：分类下没有任何提交时显示「本分类无变更」
+        leftParts.push('<div class="muted case-tips-empty">本分类无变更</div>');
       }
     } else for (const key of ['A', 'M', 'D']) {
       const title = titles[key];
@@ -6499,6 +6513,7 @@ function f_openDevChangesTips(row) {
     });
   });
   document.body.appendChild(overlay);
+  window.dispatchEvent?.(new CustomEvent('atb:overlay-open', { detail: overlay })); // 弹层打开即派发打开事件（语言翻译层据此就地翻译弹层文案，含「本分类无变更」空态）
 }
 
 function f_showUiDemoFailed(message) {

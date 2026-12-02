@@ -4348,15 +4348,16 @@ dl.bld-beta-facts dd { margin: 0; }
 /* 配置变更弹层左右两栏：左统计（分组文件清单，可点选）右详情（选中文件行级增删）——
    左栏独立滚动，点选底色同 .icon-btn hover 口径（深浅色随系统）；弹层加宽加高且尺寸恒定
    （定高 72vh，不随右栏内容增减变化，内容多时内部滚动），左栏 1/3 右栏 2/3 */
-.case-tips.case-tips-wide { max-width: 1080px; height: 72vh; }
+/* BUG-20261202-005：弹层放宽 10%（1080→1188、72vh→79vh），左栏约四成，文件行两行排版 */
+.case-tips.case-tips-wide { max-width: 1188px; height: 79vh; }
 .case-tips.case-tips-wide .case-tips-body { display: flex; flex-direction: column; }
 .case-tips.case-tips-wide .case-tips-split { flex: 1; min-height: 0; }
 .case-tips.case-tips-wide .case-tips-split-left { max-height: none; }
 .case-tips.case-tips-wide .case-tips-split-right { display: flex; flex-direction: column; }
 .case-tips.case-tips-wide .case-tips-split-right .case-tips-pre { flex: 1; min-height: 0; max-height: none; }
 .case-tips .case-tips-split { display: flex; gap: 10px; align-items: stretch; }
-.case-tips .case-tips-split-left { flex: 1 1 33.333%; min-width: 0; max-height: 60vh; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
-.case-tips .case-tips-split-right { flex: 2 1 66.667%; min-width: 0; }
+.case-tips .case-tips-split-left { flex: 0 0 40%; min-width: 0; max-height: 60vh; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
+.case-tips .case-tips-split-right { flex: 1 1 0; min-width: 0; }
 /* 右栏区域分框（REQ-20261125-002 用例明细 / 代码变更两框）：每框为带标题的 section，
    末框占满剩余高度并放开 pre 高度上限（同宽版右栏拉伸口径），长差异在框内滚动 */
 .case-tips .case-tips-split-right .case-tips-region { display: flex; flex-direction: column; min-height: 0; }
@@ -4365,6 +4366,13 @@ dl.bld-beta-facts dd { margin: 0; }
 .case-tips .case-tips-file { display: block; width: 100%; text-align: left; appearance: none; border: none; background: transparent; color: var(--text); font-size: 12px; font-family: inherit; padding: 3px 6px; border-radius: 5px; cursor: pointer; word-break: break-all; }
 .case-tips .case-tips-file:hover { background: rgba(127, 140, 170, 0.15); }
 .case-tips .case-tips-file.active { background: rgba(127, 140, 170, 0.22); font-weight: 600; }
+/* 文件行两行排版（BUG-20261202-005）：第一行文件名（左）+ 状态标记（右），第二行计数组；
+   计数组自身不拆行（nowrap），组之间允许在空格处换行（窄屏口径） */
+.case-tips .case-tips-file { word-break: normal; }
+.case-tips .case-tips-file-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.case-tips .case-tips-file-name { overflow-wrap: anywhere; }
+.case-tips .case-tips-file-sub { display: block; text-align: left; }
+.case-tips .case-tips-file-sub .case-tips-cchg, .case-tips .case-tips-file-sub .case-tips-lchg { white-space: nowrap; }
 .case-tips .case-tips-file-title { word-break: break-all; }
 .case-tips .case-tips-empty { padding: 2px 6px; font-size: 12px; }
 /* 左栏折叠组（如测试用例新增组，无需特意检视）：summary 承组头样式，▸/▾ 指示可展开 */
@@ -4391,9 +4399,13 @@ dl.bld-beta-facts dd { margin: 0; }
 .case-tips .case-tips-split-left details.case-tips-dir > summary::-webkit-details-marker { display: none; }
 .case-tips .case-tips-split-left details.case-tips-dir > summary::before { content: '▾'; margin-right: 4px; }
 .case-tips .case-tips-split-left details.case-tips-dir:not([open]) > summary::before { content: '▸'; }
-.case-tips .case-tips-split-left .case-tips-file { display: flex; align-items: center; gap: 6px; }
-.case-tips .case-tips-split-left .case-tips-file > span:first-of-type { flex: 1; min-width: 0; }
+.case-tips .case-tips-split-left .case-tips-file { display: flex; flex-direction: column; align-items: stretch; gap: 1px; }
+.case-tips .case-tips-split-left .case-tips-file > span:first-of-type { flex: none; min-width: 0; }
 .case-tips .case-tips-split-left .case-tips-file > .case-tips-count { flex: none; margin-left: auto; font-size: 11px; }
+/* BUG-20261202-005：文件行两行排版覆盖逐笔左栏的横排口径——文件名与状态标记在第一行
+   （case-tips-file-head 内部横排），计数组整体在第二行 */
+.case-tips .case-tips-split-left .case-tips-file .case-tips-file-head { display: flex; flex-direction: row; align-items: baseline; }
+.case-tips .case-tips-split-left .case-tips-file .case-tips-file-head .case-tips-count { margin-left: auto; font-size: 11px; }
 /* 变更详情 git diff 配色：行级新增/删除复用 --dv-add-*/--dv-del-* 既有 diff 色板（深浅色随
    系统）；组计数与文件 +N −M 计数按 新增绿(ok-text) / 修改橙(inprogress) / 删除红(warn) 标识 */
 .case-tips .case-tips-dv { padding: 4px 0; }
