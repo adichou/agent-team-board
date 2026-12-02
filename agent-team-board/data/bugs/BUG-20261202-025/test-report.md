@@ -31,8 +31,13 @@ ok 1 - SC-MB-01 跑绿提单点名窗口内变更用例
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-02T23:05:26.921Z · /Users/adichou/Documents/src/agent-team-board · 1a0e3d77626e9add28c4a7a905ee36c1e9c67594 · `node --test --test-name-pattern ^(?:SC-MB-01 跑绿提单点名窗口内变更用例)$ scripts/tests/ui/tasks/cron-mutation-case-bug-20261202-025.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-MB-01 跑绿提单点名窗口内变更用例
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261202-025/1796252665965-1ab62e53`。
